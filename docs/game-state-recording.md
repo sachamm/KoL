@@ -5,8 +5,10 @@ A comprehensive live capture completed on November 27, 2026 at 14:29 Pacific
 The capture was authorized by Sacha, coordinated through the account ownership
 lease, and followed `refresh all`. No gameplay spending commands were issued.
 
-Private account state remains outside Git, following the workspace instructions.
-The immutable local bundle is:
+Sacha explicitly requested the sanitized capture files be committed, pushed and
+merged into this repository. The versioned bundle is
+[docs/data/game-state/tquilla-20261127T222920Z](data/game-state/tquilla-20261127T222920Z/README.md).
+Credentials and raw client settings remain excluded. The original local bundle is:
 
 `C:\Users\sacha\Projects\runtime\kol\verify-state-recording\tquilla-20261127T222920Z`
 
