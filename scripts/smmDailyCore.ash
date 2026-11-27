@@ -18,6 +18,8 @@
 
 boolean smmDTestMode;
 string [string] smmDTestProps;
+string smmDTestEpoch; // tests only: simulate rollover without a live account
+string smmDRunEpoch;
 
 string smmDGet(string name) {
 	if (smmDTestMode) return (smmDTestProps contains name) ? smmDTestProps[name] : "";
@@ -56,7 +58,7 @@ int smmDSettingInt(string name) { return smmDSetting(name).to_int(); }
 boolean smmDSettingBool(string name) { return smmDSetting(name) == "true"; }
 
 boolean smmDCoreSettings =
-	smmDDeclare("profile", "legacy", "legacy = today's code in the new order; plan = the plan's target (garbo as the Meat engine, Oasis and sandworms off)")
+	smmDDeclare("profile", "plan", "legacy = today's code in the new order; plan = the plan's target (garbo as the Meat engine, Oasis and sandworms off)")
 	&& smmDDeclare("runner", "false", "true on the one machine that runs the day; anywhere else 'run' is a dry run. Never put this in smm-prefs.txt")
 	&& smmDDeclare("dryRun", "false", "true makes every 'run' a dry run")
 	&& smmDDeclare("museumTurns", "100", "most paid turns a day for the Museum grinds (beer lens, ghost costume, Spacegate, FantasyRealm, PirateRealm, Daily Dungeon, Drip, Gingerbread)")
@@ -64,6 +66,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("garboArgs", "", "extra garbo arguments; ascend, workshed= and quick are refused")
 	&& smmDDeclare("garboReserveTurns", "30", "adventures a Museum grind must leave for garbo, on top of garboLeaveTurns, while the garbo task is on")
 	&& smmDDeclare("mpFloor", "2000", "MP to restore to after breakfast, from free sources only")
+	&& smmDDeclare("combatMpBudget", "5000", "maximum daily Meat for capped, freshly bought MP recovery before overdrunk fights; 0 keeps recovery free-only")
 	&& smmDDeclare("mpLow", "400", "no task starts under this much MP while a free restore is left")
 	&& smmDDeclare("rolloverBufferMin", "10", "no turn-spending task starts this close to rollover")
 	&& smmDDeclare("fenceItems", "drum machine|Special Seasoning|inflammable leaf|Cincho de Mayo", "items closeted while garbo runs, separated by |. The Cincho de Mayo keeps garbo from spending the free rests and Cinch, which are kept for Fiesta Exits")
@@ -76,7 +79,20 @@ boolean smmDCoreSettings =
 // planner and the spending ledger already use, so nothing has to migrate.
 
 string smmDEpoch() {
+	if (smmDTestMode && smmDTestEpoch != "") return smmDTestEpoch;
 	return today_to_string() + ":" + my_ascensions() + ":" + my_id();
+}
+
+void smmDRequireEpoch(string expected) {
+	if (expected != "" && expected != smmDEpoch())
+		abort("smmDaily: game day changed; no further task action or completion checkpoint is authorized. Inspect the interrupted run before restarting.");
+}
+
+// Separate pre-adventure invocations cannot see the engine's local variables.
+// A fresh engine run deliberately claims today's epoch; a stale active marker
+// must never authorize another adventure or recovery on a newly reset day.
+void smmDRequireActiveDay() {
+	smmDRequireEpoch(smmDRunEpoch != "" ? smmDRunEpoch : smmDGet("smm.daily.active"));
 }
 
 // ---------------------------------------------------------------------------
@@ -98,7 +114,9 @@ record SmmDLine {
 };
 SmmDLine [int] smmDJournal;
 boolean smmDJournalLoaded;
+string smmDJournalEpoch;
 string smmDJournalOverride; // tests
+boolean smmDTestRejectJournalWrite; // tests: prove no action follows failed intent persistence
 
 string smmDJournalFile() {
 	if (smmDJournalOverride != "") return smmDJournalOverride;
@@ -111,9 +129,18 @@ int smmDJournalNext() {
 	return last + 1;
 }
 
+string smmDJournalArchiveFile(string epoch) {
+ if (!create_matcher("^[0-9-]+:[0-9-]+:[0-9-]+$", epoch).find()) abort("smmDaily: invalid journal epoch");
+ return smmDJournalFile().replace_string(".txt", "-" + epoch.replace_string(":", "-") + ".txt");
+}
+
 void smmDJournalWrite() {
-	if (!map_to_file(smmDJournal, smmDJournalFile()))
-		print("smmDaily: could not write the journal " + smmDJournalFile(), "red");
+ smmDRequireEpoch(smmDRunEpoch);
+ smmDRequireEpoch(smmDJournalEpoch);
+ // Archive first: a truncated compatibility file can be recovered next run.
+ if ((smmDTestMode && smmDTestRejectJournalWrite) || !map_to_file(smmDJournal, smmDJournalArchiveFile(smmDEpoch()))
+  || !map_to_file(smmDJournal, smmDJournalFile()))
+  abort("smmDaily: could not write the journal; no further task is authorized");
 }
 
 SmmDLine smmDLineNow(string task, string event, string note) {
@@ -134,7 +161,13 @@ SmmDLine smmDLineNow(string task, string event, string note) {
 // fewer lines come back than this day has written (the file was lost, or cut
 // short), a GAP line records it instead of the day silently starting again.
 void smmDJournalLoad() {
-	if (smmDJournalLoaded) return;
+	smmDRequireEpoch(smmDRunEpoch);
+	if (smmDJournalLoaded) {
+		if (smmDJournalEpoch == "") smmDJournalEpoch = smmDEpoch();
+		smmDRequireEpoch(smmDJournalEpoch);
+		return;
+	}
+	smmDJournalEpoch = smmDEpoch();
 	smmDJournalLoaded = true;
 	SmmDLine [int] stored;
 	file_to_map(smmDJournalFile(), stored);
@@ -145,8 +178,20 @@ void smmDJournalLoad() {
 		if (line.epoch == epoch) smmDJournal[seq] = line;
 		else earlier[seq] = line;
 	}
-	if (count(earlier) > 0)
-		map_to_file(earlier, smmDJournalFile().replace_string(".txt", "-prev.txt").to_string());
+ if (count(earlier) > 0) {
+  boolean [string] epochs;
+  foreach seq, line in earlier epochs[line.epoch] = true;
+  foreach oldEpoch in epochs {
+   SmmDLine [int] archive;
+   file_to_map(smmDJournalArchiveFile(oldEpoch), archive);
+   foreach seq, line in earlier if (line.epoch == oldEpoch) archive[seq] = line;
+   if (!map_to_file(archive, smmDJournalArchiveFile(oldEpoch))) abort("smmDaily: could not archive the earlier journal");
+  }
+  if (!map_to_file(earlier, smmDJournalFile().replace_string(".txt", "-prev.txt"))) abort("smmDaily: could not preserve the previous journal");
+ }
+ SmmDLine [int] recovered;
+ file_to_map(smmDJournalArchiveFile(epoch), recovered);
+ foreach seq, line in recovered if (line.epoch == epoch) smmDJournal[seq] = line;
 	int written = smmDGet("_smm.daily.journalLines").to_int();
 	if (count(smmDJournal) < written) {
 		smmDJournal[max(written, smmDJournalNext())] = smmDLineNow("journal", "GAP",
@@ -180,6 +225,42 @@ int smmDJournalOpenSeq() {
 string smmDJournalOpenTask() {
 	int open = smmDJournalOpenSeq();
 	return open > 0 ? smmDJournal[open].task : "";
+}
+
+// Journal checkpoints are the authority after a process crash. Preferences
+// are a cache: they may not have reached disk after the durable END did.
+// Keep the existing record columns readable by older journal tools.
+string smmDCheckpointNote(string note, int tries, boolean done, boolean failed, int museum, string error) {
+ return note + "; engine-v1 " + tries + "|" + done + "|" + failed + "|" + museum + "|" + url_encode(error);
+}
+
+void smmDApplyCheckpoint(SmmDLine line) {
+ smmDRequireEpoch(line.epoch);
+ matcher state = create_matcher("; engine-v1 ([0-9]+)\\|(true|false)\\|(true|false)\\|([0-9]+)\\|([^\\r\\n]*)$", line.note);
+ if (!state.find()) return; // pre-checkpoint journals keep their existing preferences
+ smmDSet("_smm.daily.tries." + line.task, state.group(1));
+ smmDSet("_smm.daily.done." + line.task, state.group(2) == "true" ? line.epoch : "");
+ smmDSet("_smm.daily.failed." + line.task, state.group(3) == "true" ? line.epoch : "");
+ smmDSet("_smm.daily.museumTurnsUsed", state.group(4));
+ smmDSet("_smm.daily.error." + line.task, url_decode(state.group(5)));
+}
+
+void smmDRecoverState() {
+ smmDJournalLoad();
+ foreach seq, line in smmDJournal {
+  if (line.event == "GAP") abort("smmDaily: journal gap requires reconciliation from a backup before more tasks may run");
+  smmDApplyCheckpoint(line);
+ }
+}
+
+void smmDCheckpoint(string task, string event, string note, int tries, boolean done, boolean failed, int museum, string error) {
+ SmmDLine saved = smmDLog(task, event, smmDCheckpointNote(note, tries, done, failed, museum, error));
+ smmDApplyCheckpoint(saved); // only after both journal copies are durable
+}
+
+void smmDRetry(string task) {
+ smmDRecoverState();
+ smmDCheckpoint(task, "RETRY", "retry requested", 0, false, false, smmDGet("_smm.daily.museumTurnsUsed").to_int(), "");
 }
 
 // ---------------------------------------------------------------------------
@@ -352,6 +433,13 @@ string smmDTaskStatus(SmmDTask t) {
 // ---------------------------------------------------------------------------
 // The run
 
+string smmDTaskProblem;       // explicit command failure; never recorded as task completion
+boolean smmDCommandResult(string command, boolean ok) {
+ if (!ok) smmDTaskProblem = "command failed: " + command;
+ return ok;
+}
+boolean smmDCommand(string command) { return smmDCommandResult(command, cli_execute(command)); }
+
 string smmDStopRun;           // a task sets this to end the run after itself
 string smmDHookBeforeTask;    // void fn(string id): set by the gate (MP floor)
 string smmDHookRunStart;      // void fn(): set by the task files (prompt presets)
@@ -366,23 +454,26 @@ string smmDPreflight() {
 
 // selector: "" for everything, a phase name, or a task id.
 boolean smmDSelected(SmmDTask t, string selector) {
-	return selector == "" || selector == t.id || selector == smmDPhaseNames[t.phase];
+	return selector == "" || selector == t.id || selector == smmDPhaseNames[t.phase]
+  || (selector == "goodnight.adv" && t.id.starts_with("goodnight.adv."));
 }
 
 boolean smmDKnownSelector(string selector) {
+	if (selector == "goodnight.adv") return true;
 	if (selector == "" || (smmDTaskIndex contains selector)) return true;
 	foreach i, name in smmDPhaseNames if (name == selector) return true;
 	return false;
 }
 
 void smmDRunTask(SmmDTask t) {
+	string taskEpoch = smmDEpoch();
+	smmDRequireEpoch(smmDRunEpoch);
 	string mode = smmDMode(t);
 	if (mode == "off") return;
 	if (smmDTaskDone(t)) return;
 	if (t.done_fn != "" && smmDCallBool(t.done_fn)) {
 		if (mode != "dry") {
-			smmDSet("_smm.daily.done." + t.id, smmDEpoch());
-			smmDLog(t.id, "DONE", "already done (game state)");
+			smmDCheckpoint(t.id, "DONE", "already done (game state)", 0, true, false, smmDMuseumTurnsUsed(), "");
 		}
 		return;
 	}
@@ -413,30 +504,38 @@ void smmDRunTask(SmmDTask t) {
 	}
 	int tries = smmDGet("_smm.daily.tries." + t.id).to_int();
 	if (!t.repeatable && tries >= smmDSettingInt("maxAttempts")) {
-		smmDSet("_smm.daily.failed." + t.id, smmDEpoch());
-		smmDLog(t.id, "FAIL", "started " + tries + " times without finishing");
+		smmDCheckpoint(t.id, "FAIL", "started " + tries + " times without finishing", tries, false, true, smmDMuseumTurnsUsed(), smmDGet("_smm.daily.error." + t.id));
 		print("smmDaily: " + t.id + " started " + tries + " times without finishing; marked failed for today.", "red");
 		return;
 	}
-	smmDSet("_smm.daily.tries." + t.id, tries + 1);
-	if (smmDHookBeforeTask != "") call void smmDHookBeforeTask(t.id);
+	smmDTaskProblem = "";
 
 	print("smmDaily: " + t.id + " [" + mode + "] - " + t.about, "blue");
-	SmmDLine before = smmDLog(t.id, "BEGIN", mode + (tries > 0 ? ", attempt " + (tries + 1) : ""));
+	SmmDLine before = smmDLog(t.id, "BEGIN", smmDCheckpointNote(mode + (tries > 0 ? ", attempt " + (tries + 1) : ""), tries + 1, false, false, smmDMuseumTurnsUsed(), ""));
+ smmDApplyCheckpoint(before);
+ smmDRequireEpoch(taskEpoch);
+ if (smmDHookBeforeTask != "") call void smmDHookBeforeTask(t.id);
+	smmDRequireEpoch(taskEpoch);
 	call void fn();
+	smmDRequireEpoch(taskEpoch);
 	int turns = total_turns_played() - before.turns;
 	int meat = my_meat() + my_closet_meat() + my_storage_meat() - before.meat;
 	string note = "turns " + turns + ", Meat " + (meat >= 0 ? "+" : "") + meat;
-	boolean finished = t.done_fn == "" || smmDCallBool(t.done_fn);
+	boolean finished = smmDTaskProblem == "" && (t.done_fn == "" || smmDCallBool(t.done_fn));
+	smmDRequireEpoch(taskEpoch);
+ if (smmDTaskProblem != "") {
+  note += "; " + smmDTaskProblem;
+  smmDStopRun = smmDTaskProblem + "; this task remains unfinished";
+ }
 	if (!finished) note += "; done-test still false";
 	boolean ranOut = smmDRanOutOfAdventures(t, turns, my_adventures());
 	if (ranOut) note += "; out of adventures, so it stays open";
-	smmDLog(t.id, "END", note);
-	if (t.museum && turns > 0) smmDSet("_smm.daily.museumTurnsUsed", smmDMuseumTurnsUsed() + turns);
-	if (finished && !ranOut && !t.repeatable) smmDSet("_smm.daily.done." + t.id, smmDEpoch());
-	if (t.repeatable) smmDSet("_smm.daily.tries." + t.id, 0);
-	// running out of turns is not a failed attempt
-	if (ranOut) smmDSet("_smm.daily.tries." + t.id, tries);
+ string outcomeProblem = smmDTaskProblem;
+ if (outcomeProblem == "" && !finished) outcomeProblem = "postcondition remains false";
+ if (outcomeProblem == "" && ranOut) outcomeProblem = "out of adventures; task remains open";
+ int museum = smmDMuseumTurnsUsed() + (t.museum ? max(0, turns) : 0);
+ int nextTries = ranOut ? tries : (t.repeatable && finished ? 0 : tries + 1);
+ smmDCheckpoint(t.id, "END", note, nextTries, finished && !ranOut && !t.repeatable, false, museum, outcomeProblem);
 }
 
 // A task that began and never ended (an abort, a crash, a closed window) is
@@ -448,8 +547,9 @@ void smmDCloseInterrupted() {
 	SmmDLine begin = smmDJournal[open];
 	int turns = max(0, total_turns_played() - begin.turns);
 	boolean museum = (smmDTaskIndex contains begin.task) && smmDTasks[smmDTaskIndex[begin.task]].museum;
-	if (museum && turns > 0) smmDSet("_smm.daily.museumTurnsUsed", smmDMuseumTurnsUsed() + turns);
-	smmDLog(begin.task, "END", "interrupted; closed by the next run, " + turns + " turns played since it began");
+ smmDCheckpoint(begin.task, "END", "interrupted; closed by the next run, " + turns + " turns played since it began",
+  smmDGet("_smm.daily.tries." + begin.task).to_int(), false, false,
+  smmDMuseumTurnsUsed() + (museum ? turns : 0), "interrupted; outcome unconfirmed");
 	print("smmDaily: the last run stopped inside " + begin.task + " (" + turns + " turns played since it began).", "orange");
 }
 
@@ -468,14 +568,18 @@ void smmDRun(string selector) {
 		print("smmDaily: this machine is not the runner, so this is a dry run. To run for real here: set smm.daily.runner = true", "orange");
 
 	string epoch = smmDEpoch();
+	smmDRunEpoch = epoch;
+	smmDStopRun = "";
+	try {
 	if (!dry) {
+		smmDRecoverState();
+		smmDSet("_smm.daily.complete", "");
 		smmDCloseInterrupted();
 		if (smmDGet("smm.daily.active") == epoch) print("smmDaily: the last run did not end cleanly.", "orange");
 		smmDSet("smm.daily.active", epoch);
 	}
-	smmDStopRun = "";
-	try {
 		if (!dry && smmDHookRunStart != "") call void smmDHookRunStart();
+		smmDRequireEpoch(epoch);
 		foreach i, t in smmDTasks {
 			if (!smmDSelected(t, selector)) continue;
 			smmDRunTask(t);
@@ -496,21 +600,35 @@ void smmDRun(string selector) {
 				print("smmDaily: stopped after " + t.id + " (smm.daily.halt).", "orange");
 				break;
 			}
-			if (epoch != smmDEpoch()) {
-				print("smmDaily: rollover passed during the run; stopping.", "orange");
-				break;
-			}
+			smmDRequireEpoch(epoch);
 		}
 	} finally {
 		if (!dry) {
 			if (smmDHookRunEnd != "") call void smmDHookRunEnd();
 			smmDSet("smm.daily.active", "");
 		}
+		smmDRunEpoch = "";
 	}
 }
 
 // ---------------------------------------------------------------------------
 // Reports
+
+// Completion is an outcome, not merely a return from the command loop.
+string smmDCompletionProblem() {
+ foreach i, t in smmDTasks {
+  if (smmDConfiguredMode(t) == "off") continue;
+  if (smmDGet("_smm.daily.failed." + t.id) == smmDEpoch()) return "failed task " + t.id;
+  if (smmDGet("_smm.daily.error." + t.id) != "") return "unfinished task " + t.id + ": " + smmDGet("_smm.daily.error." + t.id);
+ }
+ foreach i, t in smmDTasks {
+  if (!t.id.starts_with("goodnight")) continue;
+  if (smmDConfiguredMode(t) == "off" || smmDConfiguredMode(t) == "dry") return "end-of-day task disabled: " + t.id;
+  if (!smmDTaskDone(t)) return "unfinished end-of-day task " + t.id;
+ }
+ return "";
+}
+
 
 void smmDPrintTasks(string selector) {
 	int phase = -1;

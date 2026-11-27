@@ -14,9 +14,11 @@
 
 import <smmDailyCore.ash>
 import <smmSpend.ash>
+import <smmDailyPolicy.ash>
+import <smmDailyFence.ash>
 
 boolean smmDGateSettings =
-	smmDDeclare("priceCheckLookups", "15", "how many of the day's biggest mall purchases the audit checks against the average sale price")
+	smmDDeclare("priceCheckLookups", "150", "maximum distinct mall items to quote; unknown or unchecked requests leave price compliance unverified")
 	&& smmDDeclare("fullRestoreAt", "2000", "License to Chill (a full restore) is used only when this much MP is missing");
 
 // ---------------------------------------------------------------------------
@@ -83,7 +85,7 @@ void smmDDietReport() {
 // `paid` together. 0 when the average is unknown.
 int smmDOverpaid(int quantity, int paid, float average) {
 	if (average <= 0 || quantity <= 0) return 0;
-	return max(0, paid - ceil(average * quantity));
+	return max(0, paid - floor(average) * quantity);
 }
 
 string smmDTodaysLog() {
@@ -130,34 +132,109 @@ SmmDBought [int] smmDMallBought(SmmDPurchase [int] purchases) {
 	return bought;
 }
 
-// Rule 3 after the fact: the old code and garbo buy at the mall price, which
-// can be above the average sale price. This reports where that happened.
-void smmDPriceCheck() {
-	SmmDBought [int] bought = smmDMallBought(smmDParsePurchases(smmDTodaysLog()));
-	int lookups = smmDSettingInt("priceCheckLookups");
-	int checked = 0;
-	int checkedMeat = 0;
-	int allMeat = 0;
-	int over = 0;
-	foreach i, b in bought {
-		allMeat += b.paid;
-		if (checked >= lookups) continue;
-		item it = b.name.to_item();
-		if (it == $item[none]) continue;
-		checked += 1;
-		checkedMeat += b.paid;
-		float average = smmSpendAveragePrice(it);
-		if (average <= 0) {
-			print("&nbsp;&nbsp;" + b.quantity + " " + b.name + " for " + b.paid + ": no average sale price on record", "gray");
-			continue;
-		}
-		int extra = smmDOverpaid(b.quantity, b.paid, average);
-		if (extra <= 0) continue;
-		over += extra;
-		print("&nbsp;&nbsp;" + b.quantity + " " + b.name + " for " + b.paid + " Meat: " + extra + " above the average sale price of " + floor(average) + " each", "orange");
-	}
-	print("smmDaily: mall purchases today " + allMeat + " Meat over " + count(bought) + " items; checked the " + checked + " biggest (" + checkedMeat
-		+ " Meat), " + over + " Meat of it above the average sale price.", over > 0 ? "orange" : "blue");
+record SmmDPriceAudit {
+ int items;
+ int quotedItems;
+ int unknownItems;
+ int uncheckedItems;
+ int requests;
+ int flaggedRequests;
+ int requestMeat;
+ int quotedMeat;
+ int potentialExcess;
+ string evidenceProblem;
+};
+string smmDPriceAuditPrefixOverride; // logged-out fixture files only
+
+// Check each request independently: a cheap purchase cannot cancel a later
+// above-cap request for the same item. These lines are requests, not fills.
+SmmDPriceAudit smmDAuditPrices(SmmDPurchase [int] purchases, float [string] quotes) {
+ SmmDPriceAudit audit;
+ boolean [string] seen;
+ foreach i, p in purchases {
+  if (!p.mall) continue;
+  if (!seen[p.name]) {
+   seen[p.name] = true;
+   audit.items += 1;
+   if (!(quotes contains p.name)) audit.uncheckedItems += 1;
+   else if (quotes[p.name] <= 0) audit.unknownItems += 1;
+   else audit.quotedItems += 1;
+  }
+  audit.requests += 1;
+  audit.requestMeat += p.quantity * p.price;
+  if (!(quotes contains p.name) || quotes[p.name] <= 0) continue;
+  audit.quotedMeat += p.quantity * p.price;
+  int excess = smmDOverpaid(p.quantity, p.quantity * p.price, quotes[p.name]);
+  if (excess > 0) { audit.flaggedRequests += 1; audit.potentialExcess += excess; }
+ }
+ return audit;
+}
+
+string smmDPriceAuditProblem(SmmDPriceAudit audit) {
+ if (audit.potentialExcess > 0) return "potential above-average purchase requests: " + audit.flaggedRequests + "; inspect actual fills and quote timing";
+ if (audit.evidenceProblem != "") return audit.evidenceProblem;
+ if (audit.unknownItems > 0 || audit.uncheckedItems > 0)
+  return "price audit incomplete: " + audit.unknownItems + " unknown averages, " + audit.uncheckedItems + " unchecked items";
+ return "";
+}
+
+string smmDBudgetProblem(int net, int spent, int operating, int dietPurchases, float fraction) {
+ int cap = floor(max(0, net) * min(0.5, max(0.0, fraction)));
+ int committed = max(0, spent) + max(0, operating) + max(0, dietPurchases);
+ return committed > cap ? "recorded spending exceeds the shared cap by " + (committed - cap) + " Meat, including diet purchases" : "";
+}
+
+SmmDPriceAudit smmDPriceCheck() {
+ smmDLog("price.audit", "NOTE", "price request audit started");
+ int auditSeq = smmDJournalNext() - 1;
+ SmmDPurchase [int] purchases = smmDParsePurchases(smmDTodaysLog());
+ SmmDBought [int] bought = smmDMallBought(purchases);
+ float [string] quotes;
+ int lookups = 0;
+ foreach i, b in bought {
+  item it = b.name.to_item();
+  if (it == $item[none]) { quotes[b.name] = 0; continue; }
+  if (lookups >= max(0, smmDSettingInt("priceCheckLookups"))) continue;
+  if (lookups % 10 == 0) print("smmDaily: quoting mall price audit item " + (lookups + 1) + " of " + count(bought));
+  quotes[b.name] = smmSpendAveragePrice(it);
+  lookups += 1;
+ }
+ SmmDPriceAudit audit = smmDAuditPrices(purchases, quotes);
+ string [string, string] evidence;
+ evidence["meta", "kind"] = "purchase requests, not confirmed fills; quotes from this script's Pricegun cache";
+ evidence["meta", "epoch"] = smmDEpoch();
+ int details = 0;
+ foreach i, p in purchases {
+  if (!p.mall) continue;
+  string key = i.to_string();
+  float average = quotes contains p.name ? quotes[p.name] : 0;
+  string coverage = !(quotes contains p.name) ? "unchecked" : average <= 0 ? "unknown" : "quoted";
+  int extra = smmDOverpaid(p.quantity, p.quantity * p.price, average);
+  evidence[key, "item"] = p.name;
+  evidence[key, "quantity"] = p.quantity.to_string();
+  evidence[key, "requestedUnitPrice"] = p.price.to_string();
+  evidence[key, "average"] = average.to_string();
+  evidence[key, "coverage"] = coverage;
+  evidence[key, "potentialExcess"] = extra.to_string();
+  if ((extra > 0 || coverage != "quoted") && details < 20) {
+   details += 1;
+   print("&nbsp;&nbsp;request " + p.quantity + " " + p.name + " at " + p.price + " each: "
+    + (extra > 0 ? extra + " potentially above the per-copy average cap " + floor(average) : coverage + " average"), "orange");
+  }
+ }
+ string prefix = smmDTestMode && smmDPriceAuditPrefixOverride != "" ? smmDPriceAuditPrefixOverride : "smm-price-audit-" + smmDEpoch().replace_string(":", "-");
+ string evidenceFile = prefix + "-" + auditSeq + ".txt";
+ if (!map_to_file(evidence, evidenceFile)) {
+  audit.evidenceProblem = "could not write the price audit evidence";
+  print("smmDaily: " + audit.evidenceProblem, "red");
+ }
+ string issue = smmDPriceAuditProblem(audit);
+ print("smmDaily: mall request audit: " + audit.requests + " requests, " + audit.requestMeat + " Meat; " + audit.quotedItems + "/" + audit.items
+  + " items quoted, " + audit.unknownItems + " unknown, " + audit.uncheckedItems + " unchecked; potential excess " + audit.potentialExcess + " Meat", issue == "" ? "blue" : "orange");
+ print("SMM_DAILY_PRICE_AUDIT " + (audit.potentialExcess > 0 ? "POTENTIAL_OVERPAYMENT" : issue == "" ? "VERIFIED_REQUEST_CAPS" : "UNVERIFIED"));
+ smmDLog("price.audit", "NOTE", "evidence " + evidenceFile + "; quoted " + audit.quotedItems + "/" + audit.items
+  + "; potential excess " + audit.potentialExcess + (issue != "" ? "; " + issue : ""));
+ return audit;
 }
 
 // ---------------------------------------------------------------------------
@@ -187,6 +264,7 @@ string smmDNextFreeMP(int missing) {
 
 // Every return value is captured: an uncaptured failure would abort the day.
 void smmDUseFreeMP(string source) {
+	smmDRequireActiveDay();
 	boolean ok = true;
 	switch (source) {
 	case "License to Chill":
@@ -195,6 +273,7 @@ void smmDUseFreeMP(string source) {
 	case "bat wings":
 		item back = equipped_item($slot[back]);
 		if (back != $item[bat wings]) ok = equip($slot[back], $item[bat wings]);
+		smmDRequireActiveDay();
 		if (ok) ok = use_skill(1, $skill[Rest upside down]);
 		if (back != $item[bat wings]) {
 			boolean restored = equip($slot[back], back); // $item[none] takes the wings off again
@@ -232,6 +311,94 @@ int smmDFreeMP(int target) {
 	return my_mp();
 }
 
+// The old nightcap can reach 12 MP after free restores are exhausted.
+// Buy only fresh medicine, at a verified average-price ceiling, within both
+// a small daily cap and the remaining spending allowance. Owned stock stays.
+void smmDOverdrunkMP(int target) {
+ if (!isOverdrunk() || my_mp() >= target) return;
+ item medicine = $item[Doc Galaktik's Invigorating Tonic];
+ int limit = smmDailyPurchaseLimit(npc_price(medicine), smmSpendAveragePrice(medicine));
+ if (limit <= 0) return;
+ for attempt from 1 upto 15 {
+  smmDRequireActiveDay();
+  if (my_mp() >= target) break;
+  int left = smmDSettingInt("combatMpBudget") - get_property("_smm.daily.combatMpSpent").to_int();
+  if (left < limit || smmSpendBudget() < limit || my_meat() < limit) break;
+  int copiesBefore = item_amount(medicine);
+  int meatBefore = my_meat();
+  smmDRequireActiveDay();
+  int bought = buy(1, medicine, limit);
+  smmDRequireActiveDay();
+  int paid = max(0, meatBefore - my_meat());
+  set_property("_smm.daily.combatMpSpent", get_property("_smm.daily.combatMpSpent").to_int() + paid);
+  if (bought <= 0 || item_amount(medicine) <= copiesBefore) break;
+  int mpBefore = my_mp();
+  boolean restored = use(1, medicine); // exactly the freshly acquired copy
+  if (!restored || my_mp() <= mpBefore) break;
+ }
+}
+
+record SmmDHealingState {
+ int hp;
+ int mp;
+ boolean cocoon;
+ boolean walrus;
+ int cocoonCost;
+ int walrusCost;
+};
+SmmDHealingState smmDTestHealingState;
+string smmDTestHealAction; // only used by the engine's offline test mode
+
+SmmDHealingState smmDReadHealingState() {
+ if (smmDTestMode) return smmDTestHealingState;
+ SmmDHealingState state;
+ state.hp = my_hp(); state.mp = my_mp();
+ state.cocoon = have_skill($skill[Cannelloni Cocoon]); state.cocoonCost = mp_cost($skill[Cannelloni Cocoon]);
+ state.walrus = have_skill($skill[Tongue of the Walrus]); state.walrusCost = mp_cost($skill[Tongue of the Walrus]);
+ return state;
+}
+
+boolean smmDHealToTarget(int target) {
+ // Every successful iteration strictly increases HP toward a fixed target.
+ // Affordability is rechecked before each cast; this never buys MP or rests.
+ while (true) {
+  SmmDHealingState state = smmDReadHealingState();
+  if (state.hp >= target) return true;
+  skill healer = $skill[none];
+  if (state.cocoon && state.cocoonCost >= 0 && state.mp >= state.cocoonCost) healer = $skill[Cannelloni Cocoon];
+  else if (state.walrus && state.walrusCost >= 0 && state.mp >= state.walrusCost) healer = $skill[Tongue of the Walrus];
+  if (healer == $skill[none]) return false;
+  int before = state.hp; // snapshot scalar: ASH record assignment aliases
+  smmDRequireActiveDay();
+  boolean healed;
+  if (smmDTestMode) {
+   if (smmDTestHealAction == "") abort("healing test callback is required");
+   healed = call boolean smmDTestHealAction(healer);
+  } else healed = use_skill(1, healer);
+  smmDRequireActiveDay();
+  if (!healed || smmDReadHealingState().hp <= before) return false;
+ }
+ return false;
+}
+
+// Called after the final outfit change, immediately before opening a fight.
+// Free recovery first; only the bounded overdrunk fallback may buy medicine.
+// Campsite rests are never used.
+void smmDCombatPrepare() {
+	smmDRequireActiveDay();
+	if (get_property("smm.daily.active") == "" || current_round() > 0 || handling_choice()) return;
+	string grind = get_property("_smm.grind.active");
+ if (grind != "" && smmDailyFundedTurnsLeft(total_turns_played(), get_property("_smm.grind.startTurns").to_int(), get_property("_smm.grind.turnLimit").to_int()) == 0)
+  abort("smmDaily: funded paid-turn limit reached for " + grind + "; collection work is held for another day");
+ smmDFreeMP(min(my_maxmp(), max(100, smmDSettingInt("mpLow"))));
+ smmDOverdrunkMP(min(my_maxmp(), 100));
+	int target = smmDailyCombatHpTarget(my_maxhp());
+ boolean healingReady = smmDHealToTarget(target);
+ smmDOverdrunkMP(min(my_maxmp(), 100));
+	if (!healingReady || my_hp() < target)
+		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
+}
+
 // Before each task: no task starts nearly out of MP while a free restore is
 // left. The line is low on purpose. Today's burnMP spends MP down to about
 // base Mysticality after most tasks, and topping up to the breakfast floor
@@ -258,85 +425,6 @@ void smmDMpHook(string task) {
 // Fence: items moved to the closet while garbo runs. garbo does not take from
 // the closet while autoSatisfyWithCloset is false. The record is a plain
 // preference (no leading underscore) so it survives rollover with the items.
-
-string kSmmDFencedKey = "smm.daily.fenced"; // "itemId:count|itemId:count"
-
-int [item] smmDParseFenced(string stored) {
-	int [item] fenced;
-	foreach i, part in stored.split_string("\\|") {
-		string [int] fields = part.split_string(":");
-		if (count(fields) != 2) continue;
-		item it = fields[0].to_int().to_item();
-		int amount = fields[1].to_int();
-		if (it != $item[none] && amount > 0) fenced[it] += amount;
-	}
-	return fenced;
-}
-
-string smmDFencedToString(int [item] fenced) {
-	buffer out;
-	foreach it, amount in fenced {
-		if (amount <= 0) continue;
-		if (out.length() > 0) out.append("|");
-		out.append(it.to_int() + ":" + amount);
-	}
-	return out.to_string();
-}
-
-boolean [item] smmDFenceItems() {
-	boolean [item] items;
-	foreach i, name in smmDSetting("fenceItems").split_string("\\|") {
-		item it = name.to_item();
-		if (it != $item[none]) items[it] = true;
-		else if (name != "") print("smmDaily: smm.daily.fenceItems names '" + name + "', which is not an item.", "orange");
-	}
-	return items;
-}
-
-// Takes an item off wherever it is worn, so it can go into the closet.
-void smmDTakeOff(item it) {
-	if (equipped_amount(it) <= 0) return;
-	foreach sl in $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3, familiar] {
-		if (equipped_item(sl) != it) continue;
-		boolean off = equip(sl, $item[none]);
-		if (!off) print("smmDaily: could not take " + it + " off.", "orange");
-	}
-}
-
-// Closets every copy in inventory of the fenced items. The record is written
-// after each move, so an interruption never loses track of a closeted copy.
-void smmDFence() {
-	if (get_property("autoSatisfyWithCloset") == "true")
-		print("smmDaily: autoSatisfyWithCloset is true, so the closet does not protect anything from garbo.", "red");
-	int [item] fenced = smmDParseFenced(get_property(kSmmDFencedKey));
-	foreach it in smmDFenceItems() {
-		smmDTakeOff(it); // garbo can wear what is equipped
-		int amount = item_amount(it);
-		if (amount <= 0) continue;
-		if (put_closet(amount, it)) {
-			fenced[it] += amount;
-			set_property(kSmmDFencedKey, smmDFencedToString(fenced));
-			print("smmDaily: closeted " + amount + " " + it + " for the garbo run.", "blue");
-		} else
-			print("smmDaily: could not closet " + amount + " " + it + ".", "red");
-	}
-}
-
-void smmDUnfence() {
-	int [item] fenced = smmDParseFenced(get_property(kSmmDFencedKey));
-	foreach it, amount in fenced {
-		int take = min(amount, closet_amount(it));
-		if (take < amount)
-			print("smmDaily: " + amount + " " + it + " were fenced but the closet holds " + closet_amount(it) + ".", "orange");
-		if (take > 0 && !take_closet(take, it)) {
-			print("smmDaily: could not take " + take + " " + it + " back out of the closet.", "red");
-			continue; // stays on record for the next try
-		}
-		fenced[it] = 0;
-		set_property(kSmmDFencedKey, smmDFencedToString(fenced));
-		if (take > 0) print("smmDaily: took " + take + " " + it + " back out of the closet.", "blue");
-	}
-}
 
 boolean smmDGateHooks() {
 	smmDHookBeforeTask = "smmDMpHook";

@@ -30,6 +30,12 @@ void testAllowance() {
 	check(smmSpendAllowance(999, 0, 0, 0.5) == 499, "rounds down");
 	check(smmSpendAllowance(1000000, 0, 0, 0.25) == 250000, "a smaller fraction");
 	check(smmSpendAllowance(1000000, -5, -5, 0.5) == 500000, "negative inputs cannot add allowance");
+ check(smmSpendAllowance(1000000, 100000, 100000, 50000, 0.5) == 250000, "diet cash shares the same half-net cap instead of funding extra collection purchases");
+ check(smmSpendAllowance(1000000, 0, 0, 1.0) == 500000, "even direct arithmetic callers cannot exceed half the net");
+ check(smmSpendAllowance(1000000, 0, 0, -5, 0.5) == 500000, "negative diet input cannot increase allowance");
+ check(smmDBudgetProblem(1000000, 200000, 200000, 100000, 0.5) == "", "all cash commitments exactly at the shared cap pass");
+ check(smmDBudgetProblem(1000000, 200000, 200000, 100001, 0.5) != "", "one Meat over the shared cap remains a financial problem");
+ check(smmDBudgetProblem(-1000, 0, 0, 1, 0.5) != "", "a losing day cannot claim compliant positive spending");
 }
 
 string kLog =
@@ -88,10 +94,73 @@ void testBooking() {
 	check(smmDOverpaid(3, 3300, 1000.0) == 300, "Meat above the average sale price");
 	check(smmDOverpaid(3, 2700, 1000.0) == 0, "under the average is not overpaying");
 	check(smmDOverpaid(3, 3300, 0.0) == 0, "an unknown average claims nothing");
-	check(smmDOverpaid(2, 2001, 1000.4) == 0, "the average is rounded up before comparing");
+	check(smmDOverpaid(2, 2001, 1000.4) == 1, "the per-copy integer price cap rounds down, as purchases do");
+}
+
+void testPriceAuditCoverage() {
+ string log = "buy 1 seal tooth for 10 each from shop #1 on 20261126\n"
+  + "buy 1 seal tooth for 100 each from shop #2 on 20261126\n"
+  + "buy 1 drum machine for 1000 each from shop #3 on 20261126\n"
+  + "buy 1 oversized sparkler for 900 each from Clan Underground Fireworks Shop\n";
+ SmmDPurchase [int] purchases = smmDParsePurchases(log);
+ float [string] quotes;
+ quotes["seal tooth"] = 60;
+ quotes["drum machine"] = 1000;
+ SmmDPriceAudit audit = smmDAuditPrices(purchases, quotes);
+ check(audit.requests == 3 && audit.items == 2 && audit.requestMeat == 1110, "mall audit excludes NPC transactions but includes every mall request");
+ check(audit.flaggedRequests == 1 && audit.potentialExcess == 40, "a cheap first purchase cannot mask an expensive later purchase of the same item");
+ check(smmDPriceAuditProblem(audit).contains_text("potential"), "request evidence does not claim confirmed fills or proven overpayment");
+ check(audit.quotedItems == 2 && audit.quotedMeat == 1110, "coverage is distinct from whether requests pass the cap");
+ quotes["seal tooth"] = 100;
+ audit = smmDAuditPrices(purchases, quotes);
+ check(smmDPriceAuditProblem(audit) == "", "complete quoted coverage with every request capped passes");
+ quotes["drum machine"] = 0;
+ audit = smmDAuditPrices(purchases, quotes);
+ check(audit.unknownItems == 1 && audit.uncheckedItems == 0 && audit.quotedMeat == 110, "unknown averages are not silently counted as verified prices");
+ check(smmDPriceAuditProblem(audit).contains_text("incomplete"), "unknown prices cannot yield a verified close");
+ remove quotes["drum machine"];
+ audit = smmDAuditPrices(purchases, quotes);
+ check(audit.unknownItems == 0 && audit.uncheckedItems == 1, "quota-limited items remain explicitly unchecked");
+ clear(quotes);
+ audit = smmDAuditPrices(purchases, quotes);
+ check(audit.uncheckedItems == 2 && smmDPriceAuditProblem(audit) != "", "zero quote coverage does not claim success");
+ audit = smmDAuditPrices(smmDParsePurchases("buy 1 oversized sparkler for 900 each from Clan Underground Fireworks Shop\n"), quotes);
+ check(audit.items == 0 && smmDPriceAuditProblem(audit) == "", "no mall requests require no mall price quotes");
+ audit.evidenceProblem = "could not write the price audit evidence";
+ check(smmDPriceAuditProblem(audit) != "", "missing evidence persistence cannot yield a verified audit");
+}
+
+void testPriceAuditPersistence() {
+ smmDTestMode = true;
+ clear(smmDTestProps);
+ clear(smmDJournal);
+ smmDJournalLoaded = true;
+ smmDJournalOverride = "smm-daily-test-price-audit-journal.txt";
+ smmDPriceAuditPrefixOverride = "smm-daily-test-price-evidence";
+ SmmDPriceAudit first = smmDPriceCheck();
+ SmmDPriceAudit second = smmDPriceCheck();
+ check(first.requests == 0 && second.requests == 0, "logged-out audit persistence fixture sends no market requests");
+ check(count(smmDJournal) == 4, "each audit retains start and end journal references");
+ string [string, string] firstFile;
+ string [string, string] secondFile;
+ file_to_map("smm-daily-test-price-evidence-1.txt", firstFile);
+ file_to_map("smm-daily-test-price-evidence-3.txt", secondFile);
+ check(firstFile["meta", "epoch"] == smmDEpoch() && secondFile["meta", "epoch"] == smmDEpoch(), "rerunning an audit preserves both independent evidence snapshots");
+ check(smmDJournal[2].note.contains_text("evidence-1.txt") && smmDJournal[4].note.contains_text("evidence-3.txt"), "journal references identify the matching audit evidence");
+ smmDTestMode = false;
+ smmDJournalLoaded = false;
+ smmDJournalOverride = "";
+ smmDPriceAuditPrefixOverride = "";
+ clear(smmDJournal);
+ clear(smmDTestProps);
 }
 
 void testFence() {
+ check(smmDFenceRemaining(10, 10, 0, 0) == 10, "a missing closet item is not silently forgotten");
+ check(smmDFenceRemaining(10, 10, 0, 3) == 7, "only observed returned copies clear the fence");
+ check(smmDFenceRemaining(10, 2, 0, 3) == 8, "unrelated inventory gains cannot clear more than requested");
+ check(smmDFenceRemaining(10, 10, 5, 3) == 10, "inventory loss cannot clear the fence");
+ check(smmDFenceRemaining(10, 10, 2, 12) == 0, "a fully observed return closes the fence");
 	int drum = $item[drum machine].to_int();
 	int leaf = $item[inflammable leaf].to_int();
 	check(drum > 0 && leaf > 0, "the fence test items exist");
@@ -113,10 +182,14 @@ void testFence() {
 }
 
 void testGarbo() {
-	same(smmDTGarboCommand(10, ""), "garbo -10", "garbo leaves N turns");
-	same(smmDTGarboCommand(0, ""), "garbo -1", "never 'garbo 0' or a bare 'garbo': those mean no limit");
-	same(smmDTGarboCommand(-5, ""), "garbo -1", "a negative setting cannot become a positive turn count");
-	same(smmDTGarboCommand(25, "nobarf"), "garbo -25 nobarf", "extra arguments follow the turn count");
+	check(!smmDTGarboCompletion("", ""), "missing worker completion remains unfinished");
+	check(smmDTGarboCompletion("fixture completion", ""), "normal worker completion without a paid hold is usable");
+	check(!smmDTGarboCompletion("fixture completion", "ticket above ceiling"), "partial native completion cannot release the nightcap gate");
+	check(!smmDTGarboCompletion("", "ticket above ceiling"), "an interrupted partial worker remains held after restart");
+	same(smmDTGarboCommand(10, ""), "smmDailyGarbo -10", "garbo leaves N turns");
+	same(smmDTGarboCommand(0, ""), "smmDailyGarbo -1", "never 'garbo 0' or a bare 'garbo': those mean no limit");
+	same(smmDTGarboCommand(-5, ""), "smmDailyGarbo -1", "a negative setting cannot become a positive turn count");
+	same(smmDTGarboCommand(25, "nobarf"), "smmDailyGarbo -25 nobarf", "extra arguments follow the turn count");
 	same(smmDTGarboArgsProblem(""), "", "no extra arguments is fine");
 	same(smmDTGarboArgsProblem("nobarf"), "", "a harmless argument is allowed");
 	check(smmDTGarboArgsProblem("ascend") != "", "ascend is refused");
@@ -132,9 +205,9 @@ void testGarbo() {
 	// the second garbo run stops at the diet's stop point
 	check(smmDTStopPoint("") == 0 && smmDTStopPoint("x") == 0 && smmDTStopPoint("-3") == 0, "no usable stop point holds nothing back");
 	check(smmDTStopPoint("17") == 17, "the stop point diet.ash recorded");
-	same(smmDTGarboFinalCommand(0, ""), "garbo", "with nothing to hold, the last garbo run spends every adventure");
-	same(smmDTGarboFinalCommand(17, ""), "garbo -17", "otherwise it leaves the stop point");
-	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf", "extra arguments follow");
+	same(smmDTGarboFinalCommand(0, ""), "smmDailyGarbo", "with nothing to hold, the last garbo run spends every adventure");
+	same(smmDTGarboFinalCommand(17, ""), "smmDailyGarbo -17", "otherwise it leaves the stop point");
+	same(smmDTGarboFinalCommand(17, "nobarf"), "smmDailyGarbo -17 nobarf", "extra arguments follow");
 	same(smmDTDietCommand("execute"), "call diet.ash execute yes", "diet.ash is told yes: smmdaily never waits on a question");
 }
 
@@ -291,6 +364,8 @@ void main() {
 	testAllowance();
 	testPurchases();
 	testBooking();
+ testPriceAuditCoverage();
+ testPriceAuditPersistence();
 	testFence();
 	testGarbo();
 	testHold();

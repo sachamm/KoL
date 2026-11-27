@@ -2,6 +2,7 @@
 // See docs/daily-script.md.
 
 import <smmDailyLegacy.ash>
+import <smmDailyIncome.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -23,8 +24,45 @@ string [int] smmDTSettingWarnings() {
 	return warnings;
 }
 
+string smmDTCaseFile() { return "smm-daily-case-" + my_id() + ".txt"; }
+void smmDTCaseOpen() {
+ if (get_property("_smm.daily.caseEpoch") == smmDEpoch()) return;
+ int [item] opening = get_display();
+ if (!map_to_file(opening, smmDTCaseFile())) abort("smmDaily: could not save opening Display Case counts");
+ set_property("_smm.daily.caseEpoch", smmDEpoch());
+}
+void smmDTMuseumReport() {
+ if (get_property("_smm.daily.caseEpoch") != smmDEpoch()) {
+  print("Museum: opening case snapshot missing; no daily rank gains claimed", "orange"); return;
+ }
+ int [item] opening;
+ if (!file_to_map(smmDTCaseFile(), opening)) {
+  print("Museum: opening case snapshot unreadable; no daily rank gains claimed", "orange"); return;
+ }
+ int copies = 0;
+ int items = 0;
+ int topTen = 0;
+ int first = 0;
+ foreach it, now in get_display() {
+  int gained = now - opening[it];
+  if (gained <= 0) continue;
+  copies += gained; items += 1;
+  SmmMuseumGoal goal = smmMuseumBounds(smmMuseumCachedCollection(it), my_name(), 11);
+  if (goal.known && opening[it] < goal.tenth && now >= goal.tenth) topTen += 1;
+  if (goal.known && opening[it] < goal.first_minimum && now >= goal.first_minimum) first += 1;
+  print("Museum: confirmed case +" + gained + " " + it + " (" + opening[it] + " -> " + now + ")"
+   + (goal.known ? ", short of cached top ten " + max(0, goal.tenth - now) + ", #1 " + max(0, goal.first_minimum - now) : ", ranking unknown"));
+ }
+ print("Museum: confirmed " + copies + " added copies across " + items + " items; crossed " + topTen + " top-ten and " + first
+  + " #1 thresholds against cached competitors. Refresh ranks to confirm current standings.", "blue");
+ print("Collection loss: committed " + get_property("_smm.grind.collectionCommitted") + " / " + dailyGrindCollectionBudget()
+  + "; observed opportunity loss " + get_property("_smm.grind.collectionLoss"), "blue");
+}
+
 void smmDTOpen() {
+ smmDTCaseOpen();
 	smmSpendDayStart(); // opening Meat for the day's spending budget, before anything is earned or bought
+ smmIncomeOpen(smmSpendLiquidMeat(), get_property(kSmmSpendStartKey).to_int(), smmDTodaysLog());
 	foreach i, warning in smmDTSettingWarnings() {
 		print("smmDaily: " + warning + ".", "orange");
 		smmDLog("day.open", "NOTE", warning);
@@ -40,6 +78,20 @@ boolean smmDTSettings =
 // ---------------------------------------------------------------------------
 // Phase 1: MP before anything casts
 
+string smmDTTestBreakfast; // only used by the engine's offline test mode
+void smmDTBreakfast() {
+ if (smmDGet("breakfastCompleted") == "true" && smmDGet("_smm.daily.breakfastDeferred") != "true") return;
+ smmDRequireActiveDay();
+ boolean ok;
+ if (smmDTestMode) {
+  if (smmDTTestBreakfast == "") abort("breakfast test callback is required");
+  ok = smmDCallBool(smmDTTestBreakfast);
+ } else ok = smmDCommand("breakfast");
+ smmDRequireActiveDay();
+ if (ok && smmDGet("breakfastCompleted") == "true") smmDSet("_smm.daily.breakfastDeferred", "false");
+ else if (smmDTaskProblem == "") smmDTaskProblem = "breakfast did not confirm its configured summons; retry after checking MP and settings";
+}
+
 // Gear is left as it is: the floor is capped at the MP the current outfit
 // holds, and second breakfast dresses for the day straight afterwards.
 void smmDTBootstrap() {
@@ -49,8 +101,8 @@ void smmDTBootstrap() {
 	smmDFreeMP(target);
 	// Breakfast summons that failed for lack of MP: KoLmafia's breakfast casts
 	// only what still has casts left, so running it again is the repair.
-	if (get_property("breakfastCompleted") != "true") {
-		unused = cli_execute("breakfast");
+	if (smmDGet("breakfastCompleted") != "true" || smmDGet("_smm.daily.breakfastDeferred") == "true") {
+		smmDTBreakfast();
 		smmDFreeMP(target);
 	}
 	string note = "MP " + before + " to " + my_mp() + " (floor " + target + ", maximum " + my_maxmp() + "), breakfastCompleted=" + get_property("breakfastCompleted");
@@ -79,7 +131,7 @@ string smmDTDietReady() {
 }
 
 void smmDTDiet() {
-	boolean unused = cli_execute(smmDTDietCommand("execute"));
+	boolean unused = smmDCommand(smmDTDietCommand("execute"));
 }
 
 // ---------------------------------------------------------------------------
@@ -133,7 +185,7 @@ string smmDTGarboArgsProblem(string args) {
 
 // Always an explicit negative number: "garbo 0" and a bare "garbo" mean no limit.
 string smmDTGarboCommand(int leaveTurns, string args) {
-	return "garbo -" + max(1, leaveTurns) + (args != "" ? " " + args : "");
+	return "smmDailyGarbo -" + max(1, leaveTurns) + (args != "" ? " " + args : "");
 }
 
 string smmDTGarboReady() {
@@ -147,28 +199,40 @@ string smmDTGarboReady() {
 // garbo clears _garboCompleted when it starts and sets it when it finishes.
 // Few adventures left is not a sign that it ran: garbo eats and drinks the
 // day's diet first, which is where its adventures come from.
+boolean smmDTGarboCompletion(string completed, string paidHold) {
+	return completed != "" && paidHold == "";
+}
+
 boolean smmDTGarboDone() {
-	return get_property("_garboCompleted") != "";
+	return smmDTGarboCompletion(get_property("_garboCompleted"), get_property("_smm.daily.garboPaidHold"));
 }
 
 void smmDTGarboRun(string task, string command) {
 	int operatingBefore = smmDBookPurchases();
 	boolean finished = false;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
-	string confirmBefore = get_property("garbo_autoUserConfirm");
+	string confirmBefore = smmDGet("garbo_autoUserConfirm");
+ string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
-		if (autoConfirm) set_property("garbo_autoUserConfirm", "true");
+		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+  smmDSet("autoSatisfyWithCloset", "false");
 		smmDFence();
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
-		finished = cli_execute(command);
+		finished = smmDCommand(command);
 	} finally {
-		smmDUnfence();
-		if (autoConfirm) set_property("garbo_autoUserConfirm", confirmBefore);
+  try { smmDUnfence(); }
+  finally {
+   if (autoConfirm) smmDSet("garbo_autoUserConfirm", confirmBefore);
+   smmDSet("autoSatisfyWithCloset", closetBefore);
+  }
 	}
 	int bought = smmDBookPurchases() - operatingBefore;
 	smmDLog(task, "NOTE", "garbo bought " + bought + " Meat of items; its own count: Meat " + get_property("garboResultsMeat")
 		+ ", items " + get_property("garboResultsItems") + ", turns " + get_property("garboResultsTurns"));
 	if (!finished) smmDStopRun = "garbo did not finish; smmdaily run starts it again";
+ if (finished && get_property("_smm.daily.garboPaidHold") != "")
+  smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + get_property("_smm.daily.garboPaidHold");
+ if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 }
 
 void smmDTGarbo() {
@@ -190,7 +254,7 @@ string smmDTSoberAfterGarboReady() {
 }
 
 void smmDTDietTurngen() {
-	boolean unused = cli_execute(smmDTDietCommand("turngen"));
+	boolean unused = smmDCommand(smmDTDietCommand("turngen"));
 }
 
 // diet.ash records the stop point of its last plan in _smm.diet.stopAt: the
@@ -201,7 +265,7 @@ int smmDTStopPoint(string stored) {
 }
 
 string smmDTGarboFinalCommand(int stopAt, string args) {
-	return (stopAt > 0 ? "garbo -" + stopAt : "garbo") + (args != "" ? " " + args : "");
+	return (stopAt > 0 ? "smmDailyGarbo -" + stopAt : "smmDailyGarbo") + (args != "" ? " " + args : "");
 }
 
 string smmDTGarboFinalReady() {
@@ -230,7 +294,8 @@ boolean smmDTOverdrunk() {
 void smmDTDietFinish() {
 	int spendDowns = 0;
 	while (true) {
-		boolean unused = cli_execute(smmDTDietCommand("finish"));
+		boolean unused = smmDCommand(smmDTDietCommand("finish"));
+  if (smmDTaskProblem != "") return;
 		if (smmDTOverdrunk() || smmDStopRun != "") return;
 		int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 		if (my_adventures() <= stopAt || spendDowns >= 2) return; // refused for another reason, or not settling
@@ -270,11 +335,14 @@ string smmDTOverdrunkTurnsReady() {
 // Phase 5: close
 
 boolean smmDTUnfenceDone() {
-	return get_property(kSmmDFencedKey) == "";
+ SmmDFenceState fence = smmDFenceRead();
+ return fence.direction == 0 && fence.fenced == "";
 }
 
 void smmDTUnfence() {
 	smmDUnfence();
+ SmmDFenceState fence = smmDFenceRead();
+ if (fence.direction != 0 || fence.fenced != "") smmDTaskProblem = "fenced items remain unreconciled";
 }
 
 void smmDTBook() {
@@ -393,9 +461,29 @@ int smmDTPoolUsed(string value) {
 	return value.to_int();
 }
 
+string smmDTPoolOwner(SmmDPool pool) {
+ string pref = pool.pref.to_lower_case();
+ if (pref == "timesrested" || pref.contains_text("cinch") || pref.contains_text("spikolodon") || pref.contains_text("avalanche")) return "forced.nc";
+ if (pref.contains_text("restused") || pref == "nunsvisits" || pref == "_eternalcarbatteryused" || pref.contains_text("licensetochill")) return "mp.bootstrap / goodnight";
+ if (pref == "_powerfulglovebatterypowerused") return "route / garbo";
+ if (pref.contains_text("hatred") || pref.contains_text("snoke") || pref.contains_text("tranquilizer") || pref.contains_text("saberforce")) return "grinds / garbo";
+ if (pref.contains_text("neverendingparty")) return "nep";
+ if (pref.contains_text("sweatout")) return "diet.finish";
+ if (pref.contains_text("timespinner")) return "goodnight.adv.spinner";
+ if (pref.contains_text("photocopy")) return "goodnight.adv.fax";
+ return "route / garbo / goodnight";
+}
+string smmDTPoolBlocked(SmmDPool pool) {
+ if (pool.pref == "_neverendingPartyFreeTurns") return get_property("_smm.nep.blocked");
+ if ((pool.pref == "_cinchUsed" || pool.pref == "timesRested") && smmDTFiestaExitsLeft(get_property("_cinchUsed").to_int(),
+  get_property("_cinchoRests").to_int(), max(0, total_free_rests() - get_property("timesRested").to_int())) == 0)
+  return "remaining Cinch and free rests cannot fund another Fiesta Exit";
+ return "";
+}
+
 void smmDTAudit() {
 	int open = 0;
-	print("smmDaily: daily resources with uses left:", "blue");
+	print("smmDaily: daily resource outcomes (unspent does not by itself mean wasted):", "blue");
 	// the nightcap and good_night spend much of this list
 	if (my_inebriety() <= inebriety_limit())
 		print("&nbsp;&nbsp;(before the nightcap: the nightcap steps and good_night still spend the free fights, free kills and the rest of the Cinch. The close phase after them shows what really went unused.)", "gray");
@@ -407,9 +495,13 @@ void smmDTAudit() {
 		if (smmDTPoolProblem(pool) != "" || !smmDTPoolOwned(pool)) continue;
 		int limit = pool.limit > 0 ? pool.limit : total_free_rests();
 		int used = smmDTPoolUsed(get_property(pool.pref));
-		if (used >= limit) continue;
-		open += 1;
-		print("&nbsp;&nbsp;" + pool.label + ": " + used + " of " + limit + " used");
+  string owner = smmDTPoolOwner(pool);
+  boolean failed = false;
+  foreach j, task in owner.split_string(" / ")
+   if (get_property("_smm.daily.failed." + task) == smmDEpoch()) failed = true;
+  string state = smmDailyResourceState(used, limit, smmDTPoolBlocked(pool), get_property("smm.daily.resourceReason." + pool.pref), owner, failed);
+  if (used < limit) open += 1;
+  print("&nbsp;&nbsp;" + pool.label + ": " + used + " of " + limit + "; owner " + owner + "; " + state);
 	}
 	if (open == 0) print("&nbsp;&nbsp;none");
 	smmDLog("close.report", "NOTE", open + " daily resources still have uses left; Museum grinds used " + smmDMuseumTurnsUsed() + " of "
@@ -420,6 +512,12 @@ void smmDTAudit() {
 // The day is over only when the nightcap is in. A diet.ash finish that refused
 // (more adventures held than its stop point) leaves the day open: say so.
 string smmDTDayEndProblem() {
+ SmmDFenceState fence = smmDFenceRead();
+ if (fence.direction != 0) return "pending fence transfer requires reconciliation";
+ if (fence.fenced != "") return "fenced items remain unreconciled";
+ if (get_property(kSmmDFencedKey) != "") return "fenced items remain unreconciled";
+ string taskProblem = smmDCompletionProblem();
+ if (taskProblem != "") return taskProblem;
 	if (!smmDTGarboDone()) return "garbo has not finished today";
 	if (!smmDTOverdrunk()) return "the nightcap is not in: spend down to the diet's stop point (_smm.diet.stopAt = " + get_property("_smm.diet.stopAt") + "), then smmdaily run nightcap";
 	return "";
@@ -427,14 +525,30 @@ string smmDTDayEndProblem() {
 
 void smmDTReport() {
 	string open = smmDTDayEndProblem();
-	if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
+ if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
+
+ smmDTMuseumReport();
 	smmDLLedger();
 	smmDBookPurchases();
 	smmSpendReport();
 	smmDDietReport();
-	smmDPriceCheck();
+	SmmDPriceAudit prices = smmDPriceCheck();
+ string finance = smmDPriceAuditProblem(prices);
+ string budget = smmDBudgetProblem(smmSpendNet(), smmSpendSpent(), smmSpendOperating(), smmSpendDietPurchases(), smmSpendFraction());
+ if (budget != "") {
+  print("smmDaily: " + budget, "orange");
+  if (finance == "") finance = budget;
+ }
+ if (finance != "") {
+  print("smmDaily: financial review required: " + finance, "orange");
+  smmDTaskProblem = finance;
+  if (open == "") open = finance;
+ }
 	smmDTAudit();
+ smmIncomeReport(smmSpendLiquidMeat(), smmDTodaysLog());
 	timeToRollover();
+ set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
+ print("SMM_DAILY_RESULT " + (open == "" ? "COMPLETE" : "INCOMPLETE: " + open), open == "" ? "green" : "red");
 }
 
 // ---------------------------------------------------------------------------
@@ -507,7 +621,12 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "garbo.final", "fence, garbo down to the diet's stop point, unfence", "smmDTGarboFinalReady", "", "smmDTGarboFinal", "", "turns", "on", "on");
 	smmDTAdd(5, "diet.finish", "diet.ash: the rest of the diet and the nightcap drink", "smmDTSoberAfterGarboReady", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
 	smmDTAdd(5, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightAdv", "", "legacy", "legacy");
-	smmDTAdd(5, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "", "smmDLGoodNight", "", "legacy", "legacy");
+ smmDTAdd(5, "goodnight.adv.fax", "overdrunk fax fight", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightFax", "", "legacy", "legacy");
+ smmDTAdd(5, "goodnight.adv.spinner", "overdrunk Time-Spinner fights", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightSpinner", "", "legacy", "legacy");
+ smmDTAdd(5, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightLocket", "", "legacy", "legacy");
+ smmDTAdd(5, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightDaycare", "", "legacy", "legacy");
+ smmDTAdd(5, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightExcess", "", "legacy", "legacy");
+ smmDTAdd(5, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "", "smmDLGoodNight", "", "legacy", "legacy");
 	// 6 close
 	smmDTAdd(6, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat", "on", "on");
 	smmDTAdd(6, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat", "on", "on");

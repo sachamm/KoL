@@ -3,6 +3,8 @@ import "smmAutomation.ash";
 import "VotingBooth.ash";
 import <smmIotmRoute.ash>
 import <smmSpend.ash>
+import <smmDailyReceipts.ash>
+import <smmFantasyTargets.ash>
 string __unrestricted_version = "0.9";
 
 /*
@@ -749,20 +751,30 @@ string kGrindTurnsTotalKey = "_smm.grind.turnsTotal";
 int gGrindTurnMark;
 int gGrindMeatMark;
 int [item] gGrindInventoryMark;
+int [item] gGrindResaleStockMark;
+int gGrindLogMark;
+int gGrindCollectionLossMark;
 
-// The grind history before 2026-11-25 was valued at listing prices (above).
-// It is cleared once, so the turn-value test starts again from honest figures.
+string dailyGrindSessionLog() {
+ string [int] logs = session_logs(1);
+ return count(logs) > 0 ? logs[0] : "";
+}
+
+// Version 6 includes free pulls and canonical equipped counts (active and
+// inactive familiars). Ownership transfers must not manufacture income.
 string kGrindValueVersionKey = "smm.grind.valueVersion";
+string kGrindValueVersion = "6";
 boolean [string] kDailyGrindNames = $strings[oasis, beerLens, ghostCostume, spacegate, fantasyRealm, pirateRealm, dailyDungeon, drip, gingerbread];
 
 void dailyGrindMigrateHistory() {
-	if (get_property(kGrindValueVersionKey) == "2") return;
+	if (get_property(kGrindValueVersionKey) == kGrindValueVersion) return;
 	foreach name in kDailyGrindNames {
 		foreach key in $strings[histTurns, histValue, histRuns, histMuseumAt, histMuseumItems]
 			set_property("smm.grind." + key + "." + name, "");
+  set_property("_smm.grind.counted." + name, "");
 	}
-	set_property(kGrindValueVersionKey, "2");
-	print("dailyGrind: cleared the grind history, which valued items at their listing price instead of their sale price", "orange");
+	set_property(kGrindValueVersionKey, kGrindValueVersion);
+	print("dailyGrind: cleared obsolete grind history; marginal estimates include demand, backlog and complete equipped/free-pull ownership", "orange");
 }
 
 int dailyGrindMinDays() {
@@ -794,22 +806,59 @@ int dailyGrindReturnPerTurn(string name) {
 	return get_property("smm.grind.histValue." + name).to_int() / turns;
 }
 
-// True while the grind brought in, within the last minDays logged days, an
-// untradeable item the Display Case is still short of. The items are kept in
-// smm.grind.histMuseumItems.<name>; history from before that list counts as
-// still short.
-boolean dailyGrindMuseumRecent(string name) {
-	string at = get_property("smm.grind.histMuseumAt." + name);
-	if (at == "" || get_property("smm.grind.histRuns." + name).to_int() - at.to_int() >= dailyGrindMinDays()) return false;
-	string ids = get_property("smm.grind.histMuseumItems." + name);
-	if (ids == "") return true;
-	foreach i, id in split_string(ids, ",") {
-		item it = id.to_int().to_item();
-		if (it == $item[none]) continue;
-		SmmMuseumGoal goal = smmMuseumGoal(it);
-		if (!goal.known || smmMuseumMissing(it, goal) > 0) return true;
-	}
-	return false;
+// Compatibility name for the report: only a current named and funded target
+// exempts a collection grind. Incidental drops never grant an exemption.
+boolean dailyGrindCollectionFunded(string name);
+boolean dailyGrindMuseumRecent(string name) { return dailyGrindCollectionFunded(name); }
+
+// Collection exemptions name an intended output, never incidental gear.
+item dailyGrindCollectionTarget(string name) {
+ string configured = get_property("smm.dailyGrind.target." + name);
+ if (configured != "") return configured.to_item();
+ switch (name) {
+ case "ghostCostume": return $item[li'l ghost costume];
+ case "spacegate": return $item[Spacegate Research];
+ case "fantasyRealm":
+  item remembered = get_property("_smm.frTarget").to_item();
+  return remembered != $item[none] ? remembered : frChooseTarget(false);
+ case "pirateRealm": return $item[Red Roger's reliquary];
+ case "dailyDungeon": return $item[fat loot token];
+ }
+ return $item[none];
+}
+
+int dailyGrindCollectionTurns(string name) {
+ string explicit = get_property("smm.dailyGrind.targetTurns." + name);
+ if (explicit != "") return max(1, explicit.to_int());
+ switch (name) {
+ case "ghostCostume": return 11;
+ case "spacegate": return 20;
+ case "fantasyRealm": return 30;
+ case "pirateRealm": return 35;
+ case "dailyDungeon": return 15;
+ case "drip": return 15;
+ }
+ return 20;
+}
+
+int dailyGrindCollectionBudget() {
+ string setting = get_property("smm.dailyGrind.collectionLossBudget");
+ return setting == "" ? 450000 : max(0, setting.to_int());
+}
+
+boolean dailyGrindCollectionNeeded(string name) {
+ item target = dailyGrindCollectionTarget(name);
+ if (target == $item[none] || target.tradeable || !is_displayable(target)) return false;
+ if (!smmMuseumStored(target)) return false; // readiness never fetches a missing rank
+ SmmMuseumGoal goal = smmMuseumGoal(target);
+ if (!goal.known) return false;
+ return smmDailyCollectionEligible(!target.tradeable, is_displayable(target), goal.known, smmMuseumMissing(target, goal));
+}
+
+boolean dailyGrindCollectionFunded(string name) {
+ return dailyGrindCollectionNeeded(name)
+  && smmDailyCollectionCanFund(get_property("_smm.grind.collectionCommitted").to_int(), get_property("_smm.grind.reserved." + name).to_int(),
+   dailyGrindCollectionTurns(name), kTurnValue, dailyGrindCollectionBudget());
 }
 
 boolean dailyGrindMayRun(string name) {
@@ -818,19 +867,28 @@ boolean dailyGrindMayRun(string name) {
 		print("dailyGrind: skipping " + name + " (smm.dailyGrind." + name + "=false)", "blue");
 		return false;
 	}
+ if (dailyGrindCollectionNeeded(name) && !dailyGrindCollectionFunded(name)) {
+  print("dailyGrind: holding " + name + ": its named Museum target exceeds the remaining funded loss budget", "orange");
+  return false;
+ }
+ if (get_property("_smm.grind.reserved." + name).to_int() > 0
+  && total_turns_played() - get_property("_smm.grind.start." + name).to_int() >= get_property("_smm.grind.limit." + name).to_int()) {
+  print("dailyGrind: holding " + name + ": its funded paid-turn limit was reached", "orange");
+  return false;
+ }
 	string limit = get_property("smm.dailyGrind.maxPaidTurns");
 	if (limit != "" && get_property(kGrindTurnsTotalKey).to_int() >= limit.to_int()) {
 		print("dailyGrind: skipping " + name + ", the day's paid-turn budget of " + limit + " is used up", "blue");
 		return false;
 	}
 	// history from before the sale-price valuation is cleared at the next grind, and never skips one before that
-	boolean honestHistory = get_property(kGrindValueVersionKey) == "2";
+	boolean honestHistory = get_property(kGrindValueVersionKey) == kGrindValueVersion;
 	int runs = get_property("smm.grind.histRuns." + name).to_int();
 	if (preset != "true" && honestHistory && runs >= min(dailyGrindEarlyDays(), dailyGrindMinDays())) {
 		int perTurn = dailyGrindReturnPerTurn(name);
 		// the Museum check reads the Display Case, so it comes last
 		string why = dailyGrindSkipReason(runs, perTurn, dailyGrindMinDays(), dailyGrindEarlyDays(), kTurnValue, false);
-		if (why != "" && !dailyGrindMuseumRecent(name)) {
+		if (why != "" && !dailyGrindCollectionFunded(name)) {
 			print("dailyGrind: skipping " + name + ", " + why + " (smm.dailyGrind." + name + "=true runs it anyway)", "orange");
 			return false;
 		}
@@ -838,22 +896,64 @@ boolean dailyGrindMayRun(string name) {
 	return true;
 }
 
-// Copies held in inventory, closet and Display Case together. The grinds move
-// what they farm between the three (the Spacegate closets its samples, dc top10
-// fills the case), so gains are measured over all of them.
+// All physical ownership locations, including inactive familiar equipment.
+// Moving a copy between these places cannot manufacture income.
 int [item] dailyGrindHoldings() {
-	int [item] held;
-	foreach it, amount in get_inventory() held[it] += amount;
-	foreach it, amount in get_closet() held[it] += amount;
-	foreach it, amount in get_display() held[it] += amount;
-	return held;
+ int [item] held;
+ foreach it, amount in get_inventory() held[it] += amount;
+ foreach it, amount in get_closet() held[it] += amount;
+ foreach it, amount in get_display() held[it] += amount;
+ foreach it, amount in get_storage() held[it] += amount;
+ foreach it, amount in get_free_pulls() held[it] += amount;
+ foreach it, amount in get_shop() held[it] += amount;
+ boolean [item] equipped;
+ foreach sl in $slots[]
+  if (sl != $slot[none] && equipped_item(sl) != $item[none]) equipped[equipped_item(sl)] = true;
+ foreach fam, it in all_familiar_equipped_equipment()
+  if (it != $item[none]) equipped[it] = true;
+ // The helper above excludes the active familiar; its item came from the
+ // familiar slot. Count each item type once through Mafia's canonical count,
+ // including inactive familiars and excluding consumed installed parts.
+ foreach it in equipped held[it] += equipped_amount(it, true);
+ return held;
 }
 
 void dailyGrindBegin() {
-	dailyGrindMigrateHistory();
-	gGrindTurnMark = total_turns_played();
-	gGrindMeatMark = my_meat();
-	gGrindInventoryMark = dailyGrindHoldings();
+ dailyGrindMigrateHistory();
+ gGrindTurnMark = total_turns_played();
+ gGrindMeatMark = my_meat() + my_closet_meat() + my_storage_meat();
+ gGrindInventoryMark = dailyGrindHoldings();
+ clear(gGrindResaleStockMark);
+ int [item] displayed = get_display();
+ foreach it, amount in gGrindInventoryMark gGrindResaleStockMark[it] = max(0, amount - displayed[it]);
+ gGrindLogMark = dailyGrindSessionLog().length();
+ gGrindCollectionLossMark = get_property("_smm.grind.collectionLoss").to_int();
+}
+
+// Reserve the maximum funded loss up front. Unused reservation is released
+// on success; an interrupted grind keeps its reservation until explicitly retried.
+void dailyGrindBegin(string name) {
+ dailyGrindBegin();
+ set_property("_smm.grind.active", "");
+ if (!dailyGrindCollectionNeeded(name)) return;
+ int cost = dailyGrindCollectionTurns(name) * kTurnValue;
+ int old = get_property("_smm.grind.reserved." + name).to_int();
+ int committed = get_property("_smm.grind.collectionCommitted").to_int() - old;
+ if (old > 0) cost = old;
+ if (committed + cost > dailyGrindCollectionBudget())
+  abort("dailyGrind: collection loss budget cannot fund " + name);
+ set_property("_smm.grind.collectionCommitted", committed + cost);
+ set_property("_smm.grind.reserved." + name, cost);
+ set_property("_smm.grind.active", name);
+ if (old == 0) {
+  set_property("_smm.grind.start." + name, total_turns_played());
+  set_property("_smm.grind.limit." + name, dailyGrindCollectionTurns(name));
+ }
+ set_property("_smm.grind.startTurns", get_property("_smm.grind.start." + name));
+ set_property("_smm.grind.turnLimit", get_property("_smm.grind.limit." + name));
+ print("Collection target: " + dailyGrindCollectionTarget(name) + ", short "
+  + smmMuseumMissing(dailyGrindCollectionTarget(name), smmMuseumGoal(dailyGrindCollectionTarget(name)))
+  + ", at most " + dailyGrindCollectionTurns(name) + " paid turns, funded loss " + cost, "blue");
 }
 
 // What one gained copy is worth for the log: what it really sells for. The
@@ -875,55 +975,121 @@ int dailyGrindItemValue(item it) {
 	return dailyGrindItemValueFrom(true, historical_price(it), smmSpendAveragePrice(it), autosell_price(it));
 }
 
+int dailyGrindLiquidationDays() {
+ string setting = get_property("smm.dailyGrind.liquidationDays");
+ return setting == "" ? 7 : min(30, max(0, setting.to_int()));
+}
+
+float dailyGrindMarketShare() {
+ string setting = get_property("smm.dailyGrind.marketShare");
+ return setting == "" ? 0.1 : min(0.25, max(0.0, setting.to_float()));
+}
+
+SmmNRMarket dailyGrindMarket(item it) {
+ if (!it.tradeable) return new SmmNRMarket();
+ int average = floor(smmSpendAveragePrice(it));
+ SmmNRMarket market = smmNRMarketFrom(smmSpendMarketResponses[it], average, now_to_int() / 86400000);
+ if (market.volume < smmSpendMinSales()) market.valid = false;
+ if (market.valid) market.price = dailyGrindItemValueFrom(true, historical_price(it), market.price, autosell_price(it));
+ return market;
+}
+
 
 void dailyGrindEnd(string name) {
-	int turns = total_turns_played() - gGrindTurnMark;
-	int meat = my_meat() - gGrindMeatMark;
-	int itemValue = 0;
-	boolean museumGain = false;
-	string museumIds = "";
-	// Only gains count: copies used up or sold along the way are not losses here.
-	foreach it, amount in dailyGrindHoldings() {
-		int gained = amount - gGrindInventoryMark[it];
-		if (gained <= 0) continue;
-		itemValue += gained * dailyGrindItemValue(it);
-		if (!it.tradeable && is_displayable(it)) {
-			SmmMuseumGoal goal = smmMuseumGoal(it);
-			if (goal.known && smmMuseumMissing(it, goal) > 0) {
-				museumGain = true;
-				museumIds += (museumIds == "" ? "" : ",") + it.to_int();
-			}
-		}
-	}
-	if (turns <= 0 && meat == 0 && itemValue == 0) return;
-
-	set_property("_smm.grind.turns." + name, get_property("_smm.grind.turns." + name).to_int() + turns);
-	set_property("_smm.grind.meat." + name, get_property("_smm.grind.meat." + name).to_int() + meat);
-	set_property("_smm.grind.items." + name, get_property("_smm.grind.items." + name).to_int() + itemValue);
-	set_property(kGrindTurnsTotalKey, get_property(kGrindTurnsTotalKey).to_int() + turns);
-
-	// history across days: about the last 14 logged days, older days fading out
-	int histTurns = get_property("smm.grind.histTurns." + name).to_int();
-	int histValue = get_property("smm.grind.histValue." + name).to_int();
-	int histRuns = get_property("smm.grind.histRuns." + name).to_int();
-	if (!get_property("_smm.grind.counted." + name).to_boolean()) {
-		if (histRuns >= 14) {
-			histTurns = histTurns * 13 / 14;
-			histValue = histValue * 13 / 14;
-		}
-		histRuns += 1;
-		set_property("smm.grind.histRuns." + name, histRuns);
-		set_property("_smm.grind.counted." + name, "true");
-	}
-	set_property("smm.grind.histTurns." + name, histTurns + turns);
-	set_property("smm.grind.histValue." + name, histValue + meat + itemValue);
-	if (museumGain) {
-		set_property("smm.grind.histMuseumAt." + name, histRuns);
-		set_property("smm.grind.histMuseumItems." + name, museumIds);
-	}
-
-	print("dailyGrind: " + name + " took " + turns + " turns, Meat " + (meat >= 0 ? "+" : "") + meat + ", items worth " + itemValue
-		+ (museumGain ? ", including an untradeable item the Museum needs" : ""), "blue");
+ int turns = total_turns_played() - gGrindTurnMark;
+ int meat = my_meat() + my_closet_meat() + my_storage_meat() - gGrindMeatMark;
+ int itemValue = 0;
+ int nativeValue = 0;
+ int liquidValue = 0;
+ boolean museumGain = false;
+ string museumIds = "";
+ string log = dailyGrindSessionLog();
+ boolean completeLog = log.length() >= gGrindLogMark;
+ SmmDailyItemReceipt [item] receipts = smmDailyItemReceipts(completeLog ? log.substring(gGrindLogMark) : "");
+ int [item] after = dailyGrindHoldings();
+ boolean [item] items;
+ foreach it in after items[it] = true;
+ foreach it in gGrindInventoryMark items[it] = true;
+ // Durable per-item quantities and transaction evidence, outside Git.
+ int [item, string] evidence;
+ item target = dailyGrindCollectionTarget(name);
+ foreach it in items {
+  int delta = smmDailyValuedDelta(it, gGrindInventoryMark[it], after[it], receipts[it].nativeDrops);
+  if (delta == 0) continue;
+  int price = dailyGrindItemValue(it);
+  int signedValue = delta > 0 ? delta * price : -ceil(min(1000000000.0, smmMuseumOwnedValue(it, -delta)));
+  SmmNRMarket market = dailyGrindMarket(it);
+  int capacity = market.valid ? smmDailyLiquidCapacity(market.volume, dailyGrindLiquidationDays(), dailyGrindMarketShare()) : 0;
+  int marginalValue = delta > 0 ? smmDailyLiquidValue(delta, gGrindResaleStockMark[it], capacity, market.price, autosell_price(it)) : signedValue;
+  itemValue += signedValue;
+  liquidValue += marginalValue;
+  nativeValue += min(max(0, delta), receipts[it].nativeDrops) * price;
+  evidence[it, "before"] = gGrindInventoryMark[it];
+  evidence[it, "after"] = after[it];
+  evidence[it, "delta"] = delta;
+  evidence[it, "unitEstimate"] = price;
+  evidence[it, "signedValue"] = signedValue;
+  evidence[it, "marginalValue"] = marginalValue;
+  evidence[it, "marketVolume14Days"] = market.volume;
+  evidence[it, "marketValid"] = market.valid ? 1 : 0;
+  evidence[it, "marginalSalePrice"] = market.price;
+  evidence[it, "saleCapacity"] = capacity;
+  evidence[it, "existingResaleStock"] = gGrindResaleStockMark[it];
+  evidence[it, "acquired"] = receipts[it].acquired;
+  evidence[it, "nativeDrops"] = receipts[it].nativeDrops;
+  evidence[it, "requestedBuys"] = receipts[it].requestedBuys;
+  evidence[it, "requestedMeat"] = receipts[it].requestedMeat;
+  if (delta > 0 && it == target && !it.tradeable && is_displayable(it)) {
+   SmmMuseumGoal goal = smmMuseumGoal(it);
+   if (goal.known) { museumGain = true; museumIds = it.to_int().to_string(); }
+  }
+ }
+ if (!map_to_file(evidence, "smm-grind-" + my_id() + "-" + today_to_string() + "-" + name + "-" + gGrindTurnMark + ".txt"))
+  print("dailyGrind: could not write the " + name + " item receipt", "red");
+ if (!completeLog) print("dailyGrind: session log shortened; native-drop classification is incomplete", "orange");
+ set_property("_smm.grind.active", "");
+ if (turns <= 0 && meat == 0 && itemValue == 0 && liquidValue == 0) {
+  int held = get_property("_smm.grind.reserved." + name).to_int();
+  int priorLoss = held > 0 ? min(held, max(0, total_turns_played() - get_property("_smm.grind.start." + name).to_int()) * kTurnValue) : 0;
+  set_property("_smm.grind.collectionCommitted", max(0, get_property("_smm.grind.collectionCommitted").to_int() - held) + priorLoss);
+  set_property("_smm.grind.collectionLoss", gGrindCollectionLossMark + priorLoss);
+  set_property("_smm.grind.reserved." + name, "0");
+  return;
+ }
+ set_property("_smm.grind.turns." + name, get_property("_smm.grind.turns." + name).to_int() + turns);
+ set_property("_smm.grind.meat." + name, get_property("_smm.grind.meat." + name).to_int() + meat);
+ set_property("_smm.grind.items." + name, get_property("_smm.grind.items." + name).to_int() + itemValue);
+ set_property("_smm.grind.native." + name, get_property("_smm.grind.native." + name).to_int() + nativeValue);
+ set_property("_smm.grind.liquid." + name, get_property("_smm.grind.liquid." + name).to_int() + liquidValue);
+ set_property(kGrindTurnsTotalKey, get_property(kGrindTurnsTotalKey).to_int() + turns);
+ if (target != $item[none]) {
+  int reservedTurns = get_property("_smm.grind.reserved." + name).to_int() > 0
+   ? max(turns, total_turns_played() - get_property("_smm.grind.start." + name).to_int()) : turns;
+  int loss = max(0, reservedTurns * kTurnValue - meat - liquidValue);
+  int reserved = get_property("_smm.grind.reserved." + name).to_int();
+  if (reserved > 0) {
+   set_property("_smm.grind.collectionCommitted", max(0, get_property("_smm.grind.collectionCommitted").to_int() - reserved) + loss);
+   set_property("_smm.grind.reserved." + name, "0");
+  }
+  set_property("_smm.grind.collectionLoss", gGrindCollectionLossMark + loss);
+ }
+ int histTurns = get_property("smm.grind.histTurns." + name).to_int();
+ int histValue = get_property("smm.grind.histValue." + name).to_int();
+ int histRuns = get_property("smm.grind.histRuns." + name).to_int();
+ if (!get_property("_smm.grind.counted." + name).to_boolean()) {
+  if (histRuns >= 14) { histTurns = histTurns * 13 / 14; histValue = histValue * 13 / 14; }
+  histRuns += 1;
+  set_property("smm.grind.histRuns." + name, histRuns);
+  set_property("_smm.grind.counted." + name, "true");
+ }
+ set_property("smm.grind.histTurns." + name, histTurns + turns);
+ set_property("smm.grind.histValue." + name, histValue + meat + liquidValue);
+ if (museumGain) {
+  set_property("smm.grind.histMuseumAt." + name, histRuns);
+  set_property("smm.grind.histMuseumItems." + name, museumIds);
+ }
+ print("dailyGrind: " + name + " took " + turns + " turns, Meat " + meat + ", signed inventory estimate " + itemValue
+  + ", native retained loot estimate " + nativeValue + ", marginal liquidation estimate " + liquidValue + "; estimates are not realized sales", "blue");
 }
 
 void printDailyGrindLedger() {
@@ -934,10 +1100,11 @@ void printDailyGrindLedger() {
 		if (turns <= 0 && perTurn < 0) continue;
 		int meat = get_property("_smm.grind.meat." + name).to_int();
 		int items = get_property("_smm.grind.items." + name).to_int();
-		print(name + ": today " + turns + " turns, Meat " + meat + ", items " + items
-			+ (turns > 0 ? " (" + ((meat + items) / turns) + " per turn)" : "")
-			+ "; over " + get_property("smm.grind.histRuns." + name).to_int() + " logged days " + perTurn + " per turn"
-			+ (dailyGrindMuseumRecent(name) ? ", Museum item gained recently" : ""));
+		int liquid = get_property("_smm.grind.liquid." + name).to_int();
+		print(name + ": today " + turns + " turns, Meat " + meat + ", signed inventory estimate " + items + ", native retained loot estimate " + get_property("_smm.grind.native." + name)
+			+ ", marginal liquidation estimate " + liquid + (turns > 0 ? " (" + ((meat + liquid) / turns) + " selection value per turn)" : "")
+			+ "; over " + get_property("smm.grind.histRuns." + name).to_int() + " logged days " + perTurn + " selection value per turn"
+			+ (dailyGrindMuseumRecent(name) ? ", named collection target funded" : ""));
 	}
 	print("total paid turns: " + get_property(kGrindTurnsTotalKey).to_int());
 }
@@ -1619,29 +1786,33 @@ void grindMolehillMountain() {
 
 void grindToothFairy() {
 	print("grindToothFairy", "green");
-	if (!canAugustSkill(22))
+	if (!canAugustSkill(22) || !have_skill($skill[Aug. 22nd: Tooth Fairy Day!])) {
+		smmAdventureUnavailableReason = "Tooth Fairy Day is unavailable";
 		return;
+	}
 
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
 	healIfRequiredWithMPRestore();
 	restore_mp(100);
 
-	use_skill($skill[Aug. 22nd: Tooth Fairy Day!]);
+	smmStartFreeSkillFight($skill[Aug. 22nd: Tooth Fairy Day!]);
 }
 
 
 void grindCatDay() {
 	print("grindCatDay", "green");
-	if (!canAugustSkill(8))
+	if (!canAugustSkill(8) || !have_skill($skill[Aug. 8th: Cat Day!])) {
+		smmAdventureUnavailableReason = "Cat Day is unavailable";
 		return;
+	}
 
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
 	healIfRequiredWithMPRestore();
 	restore_mp(100);
 
-	use_skill($skill[Aug. 8th: Cat Day!]);
+	smmStartFreeSkillFight($skill[Aug. 8th: Cat Day!]);
 }
 
 
@@ -3958,7 +4129,7 @@ void burnFreeCombats() {
 
 	while (freeCombatsAvailable() > 0) {
 		AdventureRecord ar = chooseFreeCombat();
-		anyAdventure(ar);
+		assert(anyAdventure(ar), "burnFreeCombats: unavailable carrier: " + smmAdventureUnavailableReason);
 	}
 
 // 	grindGlitchSeasonReward();
@@ -4204,6 +4375,111 @@ int avalanchesUsed() {
 	return get_property("_mcHugeLargeAvalancheUses").to_int();
 }
 
+string forcedNcFailure;
+string forcedNcTestLaunch; // callbacks require the engine's offline test mode
+string forcedNcTestFiesta;
+boolean forcedNcCarrierUnavailable;
+string [string] forcedNcRejectedFree;
+AdventureRecord [int] forcedNcTestFreeData;
+AdventureRecord forcedNcTestCarrier;
+string forcedNcTestRefresh;
+
+string forcedNcCarrierKey(AdventureRecord ar) {
+	return ar.funcString + "|" + ar.locationToUse.to_int() + "|" + ar.itemToUse.to_int() + "|" + ar.skillToUse.to_int();
+}
+
+AdventureRecord [int] forcedNcFreeData() {
+	AdventureRecord [int] data = smmDTestMode ? forcedNcTestFreeData : freeCombatData();
+	AdventureRecord [int] eligible;
+	foreach i, ar in data {
+		if (forcedNcRejectedFree contains forcedNcCarrierKey(ar)) continue;
+		if (!smmDTestMode && ar.skillToUse != $skill[none] && !have_skill(ar.skillToUse)) continue;
+		eligible[count(eligible)] = ar;
+	}
+	return eligible;
+}
+
+int forcedNcFreeCount() { return count(forcedNcFreeData()); }
+AdventureRecord forcedNcChooseFree() { return forcedNcFreeData()[0]; }
+
+boolean forcedNcRefreshAfterDecline() {
+	if (smmDTestMode) return forcedNcTestRefresh == "" || smmDCallBool(forcedNcTestRefresh);
+	return cli_execute("refresh status");
+}
+
+boolean forcedNcObserved(string what, int before, int after, int expected, boolean ok) {
+	if (ok && after - before == expected) return true;
+	forcedNcFailure = what + " was not confirmed (counter " + before + " -> " + after
+		+ ", expected +" + expected + "); inspect any pending force before retrying";
+	print("forced noncombat: " + forcedNcFailure + "; no target adventure or further launch is authorized", "red");
+	return false;
+}
+
+// Each launch owns its queued consult flag only for this carrier. A failure
+// must not drain more free fights/kills or divert the next adventure to Rufus.
+boolean forcedNcTryLaunch(string key, string what, string usesPref, string carrier, AdventureRecord ar) {
+	if (carrier != "free" && carrier != "kill" && carrier != "paid") abort("unknown forced-noncombat carrier");
+	smmDRequireActiveDay();
+	string epoch = smmDEpoch();
+	int before = smmDGet(usesPref).to_int();
+	string encounter = smmDGet("lastEncounter");
+	string forcers = smmDGet("noncombatForcers");
+	boolean unclaimed;
+	forcedNcCarrierUnavailable = false;
+	smmAdventureUnavailableReason = "";
+	smmDSet(key, "true");
+	try {
+		if (smmDTestMode) {
+			forcedNcTestCarrier = ar;
+			if (forcedNcTestLaunch == "") abort("forced-noncombat test callback is required");
+			call void forcedNcTestLaunch();
+		} else if (carrier == "free") {
+			healIfRequiredWithMPRestore();
+			anyAdventure(ar);
+		} else if (carrier == "kill") burnInstaKill();
+		else grindRufusAndTheShadowRifts(1);
+		unclaimed = smmDGet(key) == "true";
+	} finally { smmDSet(key, "false"); }
+	smmDRequireEpoch(epoch);
+	if (current_round() > 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0) {
+		forcedNcFailure = what + " carrier did not return in a ready state; inspect the fight, choice and any pending force";
+		print("forced noncombat: " + forcedNcFailure, "red");
+		return false;
+	}
+	if (carrier == "free" && smmAdventureUnavailableReason != "" && unclaimed
+		&& smmDGet(usesPref).to_int() == before && smmDGet("lastEncounter") == encounter
+		&& forcers == "" && smmDGet("noncombatForcers") == "") {
+		// Only an explicit no-fight rejection can reselect. Refresh is read-only;
+		// a changed counter, pending force or unready state still requires review.
+		boolean refreshed = forcedNcRefreshAfterDecline();
+		smmDRequireEpoch(epoch);
+		if (refreshed && smmDGet(usesPref).to_int() == before && smmDGet("lastEncounter") == encounter && smmDGet("noncombatForcers") == ""
+			&& current_round() == 0 && !handling_choice() && have_effect($effect[Beaten Up]) == 0) {
+			forcedNcRejectedFree[forcedNcCarrierKey(ar)] = smmAdventureUnavailableReason;
+			forcedNcCarrierUnavailable = true;
+			print("forced noncombat: free carrier unavailable: " + smmAdventureUnavailableReason + "; reselecting without dispatching a target", "orange");
+			return false;
+		}
+		forcedNcFailure = "could not reconcile a declined free carrier; inspect its counter and pending force";
+		print("forced noncombat: " + forcedNcFailure, "red");
+		return false;
+	}
+	return forcedNcObserved(what, before, smmDGet(usesPref).to_int(), 1, true);
+}
+
+boolean forcedNcFiesta() {
+	smmDRequireActiveDay();
+	string epoch = smmDEpoch();
+	int before = smmDGet("_cinchUsed").to_int();
+	boolean ok;
+	if (smmDTestMode) {
+		if (forcedNcTestFiesta == "") abort("forced-noncombat test callback is required");
+		ok = smmDCallBool(forcedNcTestFiesta);
+	} else ok = use_skill(1, $skill[Cincho: Fiesta Exit]);
+	smmDRequireEpoch(epoch);
+	return forcedNcObserved("Fiesta Exit", before, smmDGet("_cinchUsed").to_int(), 60, ok);
+}
+
 // Spikes and Avalanches need a fight to be cast in. Once the free fights and
 // free kills are gone, one paid Shadow Rift fight still pays for itself: the
 // noncombat it forces finishes a Rufus quest, and the lodestone gives about
@@ -4214,19 +4490,11 @@ boolean forcedNcPaidFightAllowed() {
 
 // One paid Rift fight with the given key set (the consult script casts the
 // skill and clears it), then the forced noncombat and the free Rift fights.
-// Returns false when the skill was not cast.
+// Returns false when the cast or carrier's outcome could not be confirmed.
 boolean forcedNcPaidFight(string key, string what, int usedBefore, string usesPref) {
 	print("no free fight left: using a paid Shadow Rift fight to cast " + what, "green");
-	set_property(key, "true");
-	try {
-		grindRufusAndTheShadowRifts(1);
-	} finally {
-		set_property(key, "false");
-	}
-	if (get_property(usesPref).to_int() <= usedBefore) {
-		print("grindRufusAndTheShadowRiftsForFree: " + what + " was not cast in the paid fight, so the rest are left", "orange");
-		return false;
-	}
+	AdventureRecord carrier;
+	if (!forcedNcTryLaunch(key, what, usesPref, "paid", carrier)) return false;
 	grindRufusAndTheShadowRifts(1); // should be the boss
 	grindRufusAndTheShadowRiftsForFreeHelper();
 	return true;
@@ -4292,7 +4560,7 @@ void forcedNcTargets() {
 			boolean adventured = false;
 			set_property(key, t.option.to_string());
 			try {
-				use_skill($skill[Cincho: Fiesta Exit]);
+				if (!forcedNcFiesta()) return;
 				healIfRequiredWithMPRestore();
 				adventured = adv1(t.where, -1, "");
 			} finally {
@@ -4312,6 +4580,8 @@ void forcedNcTargets() {
 }
 
 void grindRufusAndTheShadowRiftsForFree() {
+	forcedNcFailure = "";
+	clear(forcedNcRejectedFree);
 	print("grindRufusAndTheShadowRiftsForFree: " + (5 - spikolodonSpikesUsed()) + " spikolodon spikes available and " + cinchUsed() + " cinch used with " + cinchRestsUsed() + " cinch rests used and " + total_free_rests() + " total free rests", "green");
 
 	// FIRST, make sure we are in a known state with the quest started, no lodestone, and no Shadow Affinity buff
@@ -4327,13 +4597,14 @@ void grindRufusAndTheShadowRiftsForFree() {
 	// trigger spikes on free combats
 	// the spikes need the Jurassic Parka: without one, the dressup would stop the run
 	boolean ownParka = available_amount($item[Jurassic Parka]) > 0;
-	while (ownParka && spikolodonSpikesUsed() < 5 && freeCombatsAvailable() > 0 && questStage("questRufus") == 0) {
-		set_property("_smm.kSpikolodonNextCombat", "true");
-		AdventureRecord ar = chooseFreeCombat();
+	while (ownParka && spikolodonSpikesUsed() < 5 && forcedNcFreeCount() > 0 && questStage("questRufus") == 0) {
+		AdventureRecord ar = forcedNcChooseFree();
 		print("using free combat " + ar.toString() + " to trigger spikolodon spikes", "green");
 
-		healIfRequiredWithMPRestore();
-		anyAdventure(ar);
+		if (!forcedNcTryLaunch(kSpikolodonNextCombatKey, "spikolodon spikes", "_spikolodonSpikeUses", "free", ar)) {
+			if (forcedNcCarrierUnavailable) continue;
+			return;
+		}
 
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
@@ -4343,9 +4614,9 @@ void grindRufusAndTheShadowRiftsForFree() {
 
 	// trigger any remaining spikes on instakills
 	while (ownParka && spikolodonSpikesUsed() < 5 && instaKillsAvailable() > 0 && questStage("questRufus") == 0) {
-		set_property("_smm.kSpikolodonNextCombat", "true");
 		print("using instakill to trigger spikolodon spikes", "green");
-		burnInstaKill();
+		AdventureRecord carrier;
+		if (!forcedNcTryLaunch(kSpikolodonNextCombatKey, "spikolodon spikes", "_spikolodonSpikeUses", "kill", carrier)) return;
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 
@@ -4356,47 +4627,48 @@ void grindRufusAndTheShadowRiftsForFree() {
 
 	// then paid fights
 	while (ownParka && spikolodonSpikesUsed() < 5 && questStage("questRufus") == 0 && forcedNcPaidFightAllowed()) {
-		if (!forcedNcPaidFight("_smm.kSpikolodonNextCombat", "spikolodon spikes", spikolodonSpikesUsed(), "_spikolodonSpikeUses")) break;
+		if (!forcedNcPaidFight("_smm.kSpikolodonNextCombat", "spikolodon spikes", spikolodonSpikesUsed(), "_spikolodonSpikeUses")) return;
 	}
 
 	// McHUGELARGE AVALANCHE: 3 a day, cast in a fight like the spikes, forces the next noncombat
 	boolean haveSki = available_amount($item[McHugeLarge left ski]) > 0;
-	while (haveSki && avalanchesUsed() < 3 && (freeCombatsAvailable() > 0 || instaKillsAvailable() > 0) && questStage("questRufus") == 0) {
-		int before = avalanchesUsed();
-		set_property(kAvalancheNextCombatKey, "true");
-		if (freeCombatsAvailable() > 0) {
-			AdventureRecord ar = chooseFreeCombat();
-			print("using free combat " + ar.toString() + " to cast McHugeLarge Avalanche", "green");
-			healIfRequiredWithMPRestore();
-			anyAdventure(ar);
+	while (haveSki && avalanchesUsed() < 3 && (forcedNcFreeCount() > 0 || instaKillsAvailable() > 0) && questStage("questRufus") == 0) {
+		AdventureRecord carrier;
+		string kind;
+		if (forcedNcFreeCount() > 0) {
+			carrier = forcedNcChooseFree();
+			kind = "free";
+			print("using free combat " + carrier.toString() + " to cast McHugeLarge Avalanche", "green");
 		} else {
 			print("using instakill to cast McHugeLarge Avalanche", "green");
-			burnInstaKill();
+			kind = "kill";
 		}
-		set_property(kAvalancheNextCombatKey, "false");
-		if (avalanchesUsed() <= before) {
-			print("grindRufusAndTheShadowRiftsForFree: McHugeLarge Avalanche was not cast, so the rest are left", "orange");
-			break;
+		if (!forcedNcTryLaunch(kAvalancheNextCombatKey, "McHugeLarge Avalanche", "_mcHugeLargeAvalancheUses", kind, carrier)) {
+			if (forcedNcCarrierUnavailable) continue;
+			return;
 		}
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 		assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: Avalanche: we haven't started the quest!");
 	}
 	while (haveSki && avalanchesUsed() < 3 && questStage("questRufus") == 0 && forcedNcPaidFightAllowed()) {
-		if (!forcedNcPaidFight(kAvalancheNextCombatKey, "McHugeLarge Avalanche", avalanchesUsed(), "_mcHugeLargeAvalancheUses")) break;
+		if (!forcedNcPaidFight(kAvalancheNextCombatKey, "McHugeLarge Avalanche", avalanchesUsed(), "_mcHugeLargeAvalancheUses")) return;
 	}
 
 	// running out of free combats and free kills before the spikes is normal; leftover spikes are a
-	// missed opportunity, not a reason to abort the rest of the free Rufus/Cincho work and the day
+	// missed opportunity. This differs from an attempted but unconfirmed cast,
+	// which stops above before another carrier or target can consume resources.
 	cprint(ownParka && spikolodonSpikesUsed() < 5, "grindRufusAndTheShadowRiftsForFree: " + (5 - spikolodonSpikesUsed()) + " spikolodon spikes left unused: no free combats (" + freeCombatsAvailable() + ") or free kills (" + instaKillsAvailable() + ") left to trigger them, and no paid fight (smm.forcedNC.paidTurns, adventures, sobriety)", "orange");
 
 
 	// CINCHO DE MAYO: first the day's chosen targets, then the Rift
+	if (available_amount($item[Cincho de Mayo]) <= 0) return;
 	equip($item[Cincho de Mayo]);
 	forcedNcTargets();
+	if (forcedNcFailure != "") return;
 	equip($item[Cincho de Mayo]);
 	while (readyCinch(60) && questStage("questRufus") == 0) {
-		use_skill($skill[Cincho: Fiesta Exit]);
+		if (!forcedNcFiesta()) return;
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 

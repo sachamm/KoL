@@ -38,6 +38,7 @@ void stubGarbo() { ran["garbo"] += 1; }
 void stubR() { ran["r"] += 1; }
 boolean stubAlready() { return true; }
 void stubF() { ran["f"] += 1; }
+void stubCommandFailure() { ran["bad"] += 1; boolean unused = smmDCommandResult("fixture command", false); }
 void stubFreeNew() { ran["g.new"] += 1; }
 void stubPaidOld() { ran["g.old"] += 1; }
 
@@ -64,9 +65,11 @@ void fresh() {
 	smmDJournalLoaded = true;
 	smmDJournalWrite();
 	smmDForceDry = false;
+ smmDTestRejectJournalWrite = false;
 	neverDone = false;
 	notReady = "";
 	stopAfter = "";
+	smmDSet("smm.daily.profile", "legacy"); // fixtures explicitly exercise the legacy modes
 	smmDSet("smm.daily.runner", "true");
 	smmDSet("smm.daily.garboLeaveTurns", "-1"); // logged out there are 0 adventures; don't let that block turn tasks
 }
@@ -154,6 +157,7 @@ void testAttempts() {
 	fresh();
 	neverDone = true;
 	smmDRun("t.c");
+ check(smmDCompletionProblem().contains_text("unfinished task t.c"), "a returned task with a false postcondition prevents complete-day reporting");
 	smmDRun("t.c");
 	check(ran["c"] == 2, "a task whose done-test stays false is tried twice");
 	smmDRun("t.c");
@@ -164,13 +168,13 @@ void testAttempts() {
 	check(ran["c"] == 2 && ran["a"] == 1 && ran["e"] == 1, "a failed task blocks only itself");
 	check(smmDTaskStatus(smmDTasks[smmDTaskIndex["t.c"]]).starts_with("FAILED"), "status says FAILED");
 	// what 'smmdaily retry' does
-	smmDSet("_smm.daily.failed.t.c", "");
-	smmDSet("_smm.daily.tries.t.c", "0");
+	smmDRetry("t.c");
 	neverDone = false;
 	ran["c"] = 0;
 	smmDRun("t.c");
 	check(ran["c"] == 1, "retry lets it run again");
 	check(smmDTaskDone(smmDTasks[smmDTaskIndex["t.c"]]), "and finish");
+ same(smmDGet("_smm.daily.error.t.c"), "", "successful retry clears the postcondition error");
 }
 
 void testStops() {
@@ -221,6 +225,7 @@ void testSelectors() {
 	smmDRun("no.such.thing");
 	check(count(ran) == 0, "an unknown selector runs nothing");
 	check(smmDKnownSelector("") && smmDKnownSelector("close") && smmDKnownSelector("t.a") && !smmDKnownSelector("clos"), "selector lookup");
+ check(smmDKnownSelector("goodnight.adv"), "the old nightcap group is accepted before child selection");
 }
 
 void testTurnLimits() {
@@ -314,10 +319,17 @@ void testJournal() {
 	SmmDLine [int] cut;
 	cut[1] = smmDJournal[1];
 	map_to_file(cut, smmDJournalFile());
-	clear(smmDJournal);
-	smmDJournalLoaded = false;
-	smmDJournalLoad();
-	check(journalCount("journal", "GAP") == 1, "missing lines are recorded as a GAP");
+ clear(smmDJournal);
+ smmDJournalLoaded = false;
+ smmDJournalLoad();
+ check(count(smmDJournal) == 3, "dated archive recovers a truncated compatibility journal");
+ check(journalCount("journal", "GAP") == 0, "successful archive recovery is not a lost journal");
+ map_to_file(cut, smmDJournalFile());
+ map_to_file(cut, smmDJournalArchiveFile(smmDEpoch()));
+ clear(smmDJournal);
+ smmDJournalLoaded = false;
+ smmDJournalLoad();
+ check(journalCount("journal", "GAP") == 1, "missing lines are recorded as a GAP");
 	check(count(smmDJournal) == 2, "the surviving line is kept");
 
 	// an earlier day's lines move out of today's journal
@@ -326,6 +338,8 @@ void testJournal() {
 	old.epoch = "20000101:0:0";
 	mixed[1] = old;
 	mixed[2] = smmDLineNow("x", "BEGIN", "today");
+ SmmDLine [int] noCurrentArchive;
+ map_to_file(noCurrentArchive, smmDJournalArchiveFile(smmDEpoch()));
 	map_to_file(mixed, smmDJournalFile());
 	smmDSet("_smm.daily.journalLines", "1");
 	clear(smmDJournal);
@@ -334,7 +348,10 @@ void testJournal() {
 	check(count(smmDJournal) == 1 && smmDJournal[2].task == "x", "only today's lines are loaded");
 	SmmDLine [int] previous;
 	file_to_map("smm-daily-test-prev.txt", previous);
-	check(count(previous) == 1 && previous[1].task == "z", "earlier lines are kept in the -prev file");
+ check(count(previous) == 1 && previous[1].task == "z", "earlier lines are kept in the -prev file");
+ SmmDLine [int] dated;
+ file_to_map(smmDJournalArchiveFile(old.epoch), dated);
+ check(count(dated) == 1 && dated[1].task == "z", "older epochs also retain independent dated evidence");
 
 	// an interrupted task is closed by the next run, then runs again
 	fresh();
@@ -345,6 +362,70 @@ void testJournal() {
 	check(journalCount("t.a", "BEGIN") == 2 && journalCount("t.a", "END") == 2, "the interrupted BEGIN gets its END");
 	same(smmDJournalOpenTask(), "", "nothing is left open");
 	check(smmDJournalOpenSeq() == 0, "no open line");
+}
+
+void testCommandFailure() {
+ fresh();
+ smmDSet("smm.daily.task.t.bad", "on");
+ smmDRun("t.bad");
+ check(ran["bad"] == 1, "failed command was attempted once");
+ check(!smmDTaskDone(smmDTasks[smmDTaskIndex["t.bad"]]), "failed CLI command cannot be marked done");
+ check(smmDGet("_smm.daily.error.t.bad") != "", "failure reason persists for the close report");
+ check(smmDStopRun != "", "dependent work cannot follow an explicit command failure");
+}
+
+void reloadAfterCrash() {
+ clear(smmDJournal);
+ smmDJournalLoaded = false;
+ // Simulate a process crash before preference flushing, not a normal retry.
+ foreach key in smmDTestProps if (key.starts_with("_smm.daily.")) remove smmDTestProps[key];
+}
+
+void testDurableRecovery() {
+ fresh();
+ smmDRun("t.a");
+ reloadAfterCrash();
+ smmDRun("t.a");
+ check(ran["a"] == 1, "durable END prevents duplicate work after all daily preferences are lost");
+ check(smmDTaskDone(smmDTasks[smmDTaskIndex["t.a"]]), "completion is rebuilt from the journal");
+ smmDRetry("t.a");
+ reloadAfterCrash();
+ smmDRun("t.a");
+ check(ran["a"] == 2, "explicit retry remains authorized after losing its preference updates");
+
+ fresh();
+ smmDCheckpoint("t.m", "BEGIN", "fixture", 1, false, false, 21, "");
+ smmDCheckpoint("t.m", "END", "fixture", 1, true, false, 34, "");
+ reloadAfterCrash();
+ smmDRecoverState();
+ check(smmDMuseumTurnsUsed() == 34, "Museum charges survive missing preferences");
+ smmDRecoverState();
+ check(smmDMuseumTurnsUsed() == 34, "replaying an END never adds its Museum charge twice");
+
+ fresh();
+ smmDCheckpoint("t.c", "BEGIN", "fixture interrupted before END", 2, false, false, 0, "");
+ reloadAfterCrash();
+ neverDone = true;
+ smmDRun("t.c");
+ check(ran["c"] == 0 && journalCount("t.c", "FAIL") == 1, "durable BEGIN preserves the attempt ceiling after a crash");
+ reloadAfterCrash();
+ smmDRecoverState();
+ check(smmDGet("_smm.daily.failed.t.c") == smmDEpoch(), "failed state is durable too");
+
+ fresh();
+ string error = "command failed: fixture | value % [tab]\tnewline\n";
+ smmDCheckpoint("t.bad", "END", "fixture", 1, false, false, 0, error);
+ reloadAfterCrash();
+ smmDRecoverState();
+ same(smmDGet("_smm.daily.error.t.bad"), error, "failure details survive safe journal encoding");
+ check(!smmDTaskDone(smmDTasks[smmDTaskIndex["t.bad"]]), "a failed command cannot recover as a successful task");
+
+ fresh();
+ smmDCheckpoint("t.a", "END", "fixture", 1, true, false, 10, "");
+ reloadAfterCrash();
+ smmDSet("smm.daily.runner", "false");
+ smmDRun("t.a");
+ same(smmDGet("_smm.daily.done.t.a"), "", "dry run does not mutate preferences while inspecting recovery");
 }
 
 void main() {
@@ -362,6 +443,8 @@ void main() {
 	addStub(4, "garbo", "", "", "stubGarbo", "", "turns", "dry", "on");
 	addStub(5, "t.r", "", "", "stubR", "", "repeat", "on", "on");
 
+ addStub(6, "t.bad", "", "", "stubCommandFailure", "", "", "off", "off");
+ smmDSet("smm.daily.task.t.bad", "off");
 	testSettings();
 	testModes();
 	testRunOnceAndResume();
@@ -374,6 +457,14 @@ void main() {
 	testRanOutOfAdventures();
 	testAdventuresNeeded();
 	testJournal();
+ testCommandFailure();
+ testDurableRecovery();
+
+ fresh();
+ smmDSet("smm.daily.active", "20000101:0:0");
+ smmDRun("t.a");
+ check(ran["a"] == 1 && smmDTaskDone(smmDTasks[smmDTaskIndex["t.a"]]), "fresh run claims today despite an earlier day's stale active marker");
+ same(smmDGet("smm.daily.active"), "", "fresh run clears its active marker on exit");
 
 	fresh(); // leave an empty test journal behind
 	if (failures == 0) print("PASS smmDailyCoreTest: " + checks + " checks");

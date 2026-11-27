@@ -11,7 +11,9 @@
 
 import <smmUtils.ash>
 import <smmMuseumPolicy.ash>
+import <smmDailyReceipts.ash>
 import <smmNpcResale.ash>
+
 
 string kSmmSpendStartKey = "_smm.spend.startMeat";   // cleared at rollover
 string kSmmSpendCloseKey = "smm.spend.lastClose";    // kept across days: Meat held when the spending step last finished
@@ -104,13 +106,36 @@ int smmSpendOperating() { return get_property(kSmmSpendOperatingKey).to_int(); }
 // Rule 2 as arithmetic: this script's purchases and the day's other purchases
 // together stay within the fraction of the day's net. Nothing on a losing day.
 int smmSpendAllowance(int net, int spent, int operating, float fraction) {
-	int allowed = floor(max(0, net) * fraction);
+	int allowed = floor(max(0, net) * min(0.5, max(0.0, fraction)));
 	return max(0, allowed - max(0, spent) - max(0, operating));
 }
 
+int smmSpendAllowance(int net, int spent, int operating, int dietPurchases, float fraction) {
+ return smmSpendAllowance(net, spent, max(0, operating) + max(0, dietPurchases), fraction);
+}
+
+int smmSpendDietPurchases() { return max(0, get_property("_smm.diet.bought").to_int()); }
+
 // Meat still allowed to be spent today. Never more than the Meat on hand.
+// Refresh immediately before every allowance decision, including the buying
+// inside good_night. Purchase requests conservatively overbook partial fills.
+int smmSpendLogOffset;
+int smmSpendLogPurchases;
+void smmSpendRefreshOperating() {
+ if (get_property("smm.daily.active") == "") return;
+ string [int] logs = session_logs(1);
+ if (count(logs) == 0) return;
+ if (logs[0].length() < smmSpendLogOffset) { smmSpendLogOffset = 0; smmSpendLogPurchases = 0; }
+ matcher buys = create_matcher("(?m-s)^buy ([0-9,]+) .+ for ([0-9,]+) each from .+$", logs[0].substring(smmSpendLogOffset));
+ while (buys.find()) smmSpendLogPurchases += buys.group(1).to_int() * buys.group(2).to_int();
+ smmSpendLogOffset = logs[0].length();
+ int elsewhere = smmSpendLoggedSpent() + max(0, get_property("_smm.diet.bought").to_int());
+ set_property(kSmmSpendOperatingKey, max(smmSpendOperating(), max(0, smmSpendLogPurchases - elsewhere)));
+}
+
 int smmSpendBudget() {
-	return min(smmSpendAllowance(smmSpendNet(), smmSpendSpent(), smmSpendOperating(), smmSpendFraction()), my_meat());
+ smmSpendRefreshOperating();
+	return min(smmSpendAllowance(smmSpendNet(), smmSpendSpent(), smmSpendOperating(), smmSpendDietPurchases(), smmSpendFraction()), my_meat());
 }
 
 void smmSpendReport() {
@@ -118,9 +143,10 @@ void smmSpendReport() {
 		print("Spending: no opening Meat recorded today, so the budget is 0.", "orange");
 		return;
 	}
+ int remaining = smmSpendBudget(); // refresh before printing the booked totals
 	print("Spending: opened at " + get_property(kSmmSpendStartKey) + " Meat, netted " + smmSpendNet()
 		+ ", spent " + smmSpendSpent() + (smmSpendOperating() > 0 ? ", other purchases " + smmSpendOperating() : "")
-		+ ", still allowed " + smmSpendBudget(), "blue");
+		+ ", diet purchases " + smmSpendDietPurchases() + ", still allowed " + remaining, "blue");
 }
 
 // ---------------------------------------------------------------------------
@@ -180,7 +206,11 @@ int smmSpendSalesVolume(item it) {
 // remaining budget. Returns the Meat actually spent, measured, not estimated.
 int smmSpendBuy(SmmSpendOffer offer, string reason) {
 	int budget = smmSpendBudget();
-	if (offer.limit <= 0) return 0;
+ offer.limit = smmDailyPurchaseLimit(offer.limit, smmSpendAveragePrice(offer.it));
+ if (offer.limit <= 0) {
+  print("Spending: no verified average-price allowance for " + offer.it + "; skipped", "orange");
+  return 0;
+ }
 	// buy() may pay up to the limit for each copy, so the limit sizes the purchase:
 	// the budget can't be exceeded whatever the listings turn out to cost
 	int quantity = min(offer.quantity, budget / offer.limit);
@@ -221,10 +251,9 @@ void smmSpendPositiveReturn() {
 		int price = mall_price(it);
 		if (price <= 0 || price >= worth) continue;
 
-		// rule 3: never above the average sale price. With no sales on record,
-		// pay no more than the current listing.
+		// Rule 3: a verified average is required before buying.
 		float average = smmSpendAveragePrice(it);
-		int limit = average > 0 ? min(worth, floor(average)) : min(worth, price);
+		int limit = smmDailyPurchaseLimit(worth, average);
 		if (limit < price) continue;
 
 		SmmSpendOffer offer;
@@ -462,9 +491,17 @@ int smmSpendTenGap(item it) {
 }
 
 void smmSpendDeposit(item it) {
-	int deposit = smmMuseumDepositAmount(it);
-	if (deposit > 0 && !smmMuseumDeposit(it, deposit))
-		print("Spending: could not add " + it + " to the Display Case, the copies stay in inventory", "orange");
+ int deposit = smmMuseumDepositAmount(it);
+ int before = display_amount(it);
+ if (deposit <= 0) return;
+ boolean moved = smmMuseumDeposit(it, deposit);
+ int confirmed = max(0, display_amount(it) - before);
+ if (!moved || confirmed != deposit)
+  print("Spending: Display Case transfer for " + it + " confirmed " + confirmed + " of " + deposit, "orange");
+ if (confirmed > 0) {
+  set_property("_smm.spend.deposited", get_property("_smm.spend.deposited").to_int() + confirmed);
+  print("Museum deposit confirmed: " + confirmed + " " + it + ", case now " + display_amount(it), "blue");
+ }
 }
 
 // Pass 2: Display Case items on sale. Only items with a stored Museum ranking
@@ -552,9 +589,11 @@ void smmSpendMuseumSales() {
 // Pass 3: Museum places at no more than the average sale price. What the
 // budget still allows after the first two passes goes to the cheapest whole
 // gaps: to the top ten for every item before any toward first place, the
-// cheapest gap first (estimated at the stored mall price, so no request is
-// made to sort them). Rule 3 holds: nothing is paid above the average sale
-// price. Only whole gaps are bought, because part of a gap gains no place.
+// cheapest verified quote first within the bounded lookup pool. Historical
+// prices only seed discovery order, never purchase order or affordability.
+// Rule 3 holds: nothing is paid above the average sale
+// price. Only gaps whose full ceiling cost fits are attempted; limited
+// listings can still cause partial fills, which do not establish a place.
 // On 2026-11-24 nine such gaps (about 2.5M Meat for nine #1 places) were
 // bought by hand after the day was over.
 boolean smmSpendRankPassOn() { return get_property("smm.spend.rankPass") != "false"; }
@@ -564,11 +603,46 @@ record SmmSpendGap {
 	int quantity;
 	int estimate;
 	boolean toTen;
+	int limit;
 };
 
-// Sorting key: every top-ten gap before any first-place gap, cheapest first.
-int smmSpendGapOrder(boolean toTen, int estimate) {
-	return (toTen ? 0 : 1000000000000) + max(0, estimate);
+// Separate tiers avoid a fixed numeric offset putting a very large top-ten
+// gap behind a first-place gap. Quoted costs replace discovery estimates.
+SmmSpendGap [int] smmSpendRankOrder(SmmSpendGap [int] gaps, boolean quoted) {
+	SmmSpendGap [int] ten;
+	SmmSpendGap [int] first;
+	foreach i, gap in gaps {
+		if (gap.quantity <= 0 || (quoted && gap.limit <= 0)) continue;
+		SmmSpendGap ranked; // ASH record assignment aliases the original record
+		ranked.it = gap.it;
+		ranked.quantity = gap.quantity;
+		ranked.estimate = quoted ? gap.quantity * gap.limit : gap.estimate;
+		ranked.limit = gap.limit;
+		ranked.toTen = gap.toTen;
+		if (ranked.toTen) ten[count(ten)] = ranked;
+		else first[count(first)] = ranked;
+	}
+	sort ten by value.estimate;
+	sort first by value.estimate;
+	SmmSpendGap [int] ordered;
+	foreach i, gap in ten ordered[count(ordered)] = gap;
+	foreach i, gap in first ordered[count(ordered)] = gap;
+	return ordered;
+}
+
+// Discovery continues after the last examined item; a bounded quote pool
+// cannot silently starve later candidates behind stale or unaffordable ones.
+SmmSpendGap [int] smmSpendRankScan(SmmSpendGap [int] gaps, int cursor) {
+	int start = 0;
+	foreach i, gap in gaps if (gap.it.to_int() == cursor) start = i + 1;
+	SmmSpendGap [int] ordered;
+	foreach i, gap in gaps if (i >= start) ordered[count(ordered)] = gap;
+	foreach i, gap in gaps if (i < start) ordered[count(ordered)] = gap;
+	return ordered;
+}
+
+boolean smmSpendRankAffordable(SmmSpendGap gap, int budget) {
+	return gap.quantity > 0 && gap.limit > 0 && gap.quantity <= max(0, budget) / gap.limit;
 }
 
 // A gap whose lookup came to nothing (no sales history, too few sales, nothing
@@ -619,41 +693,51 @@ void smmSpendMuseumRanks() {
 		int missing = smmMuseumMissing(it, goal);
 		if (missing < 1) continue;
 		int price = historical_price(it);
-		if (price <= 0) continue;
 		int toTen = smmSpendTenGap(it);
 		SmmSpendGap gap;
 		gap.it = it;
 		gap.toTen = toTen > 0;
 		gap.quantity = toTen > 0 ? toTen : missing;
-		gap.estimate = gap.quantity * price;
+		gap.estimate = gap.quantity * max(0, price);
 		gaps[count(gaps)] = gap;
 	}
-	sort gaps by smmSpendGapOrder(value.toTen, value.estimate);
-	print("Spending: " + count(gaps) + " Display Case gaps to price at their average sale price, cheapest first", "blue");
+	gaps = smmSpendRankOrder(gaps, false);
+	gaps = smmSpendRankScan(gaps, get_property("smm.spend.rankCursor").to_int());
+	print("Spending: " + count(gaps) + " Display Case gaps; quoting at most " + smmSpendMaxLookups() + " before ordering purchases by verified cost", "blue");
 
 	int today = smmSpendToday();
 	int retryDays = smmSpendRankRetryDays();
 	int [int] misses = smmSpendRankMisses(get_property(kSmmSpendRankMissKey));
 	int lookups = 0;
+	SmmSpendGap [int] quoted;
 	foreach i, gap in gaps {
 		int budget = smmSpendBudget();
 		if (budget < 1 || lookups >= smmSpendMaxLookups()) break;
-		if (gap.estimate > budget) continue; // cannot close this gap today
 		int id = gap.it.to_int();
 		if (!smmSpendRankDue(misses[id], today, retryDays)) continue; // looked at lately, came to nothing
 		lookups += 1;
+		if (!smmSpendDryRun()) set_property("smm.spend.rankCursor", id);
 		misses[id] = today; // cleared below when it buys
 		float average = smmSpendAveragePrice(gap.it);
 		if (average <= 0 || smmSpendSalesVolume(gap.it) < smmSpendMinSales()) continue;
-		SmmSpendOffer offer;
-		offer.it = gap.it;
-		offer.average = floor(average);
-		offer.limit = floor(average); // rule 3: never above the average sale price
-		offer.quantity = gap.quantity;
-		if (offer.limit < 1 || offer.quantity * offer.limit > budget) {
-			remove misses[id]; // affordable on another day, not a dead end
+		gap.limit = floor(average);
+		quoted[count(quoted)] = gap;
+	}
+	quoted = smmSpendRankOrder(quoted, true);
+	print("Spending: " + count(quoted) + " verified gaps from " + lookups + " quotes; cheapest within each quoted rank tier, not a global optimum", "blue");
+	foreach i, gap in quoted {
+		int id = gap.it.to_int();
+		// Earlier purchases and transfers may have changed both stock and cash.
+		gap.quantity = gap.toTen ? smmSpendTenGap(gap.it) : smmMuseumMissing(gap.it, smmMuseumGoal(gap.it));
+		if (!smmSpendRankAffordable(gap, smmSpendBudget())) {
+			remove misses[id]; // retry when this whole gap becomes affordable
 			continue;
 		}
+		SmmSpendOffer offer;
+		offer.it = gap.it;
+		offer.average = gap.limit;
+		offer.limit = gap.limit; // rule 3: never above the verified average sale price
+		offer.quantity = gap.quantity;
 		// KoLmafia has no ASH call for how many copies are listed under a price, so
 		// a gap can be bought only in part. Those copies still go in the case and
 		// shrink the gap; the rest waits the retry window, so it cannot take the

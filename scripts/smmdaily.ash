@@ -56,7 +56,7 @@ void main(string command) {
 		smmDailyHeader();
 		smmDPrintTasks("");
 		smmSpendReport();
-		if (get_property(kSmmDFencedKey) != "") print("Fenced in the closet: " + get_property(kSmmDFencedKey), "orange");
+		smmDFenceStatus();
 		if (smmDGet("smm.daily.active") != "") print("A run is marked active (" + smmDGet("smm.daily.active") + "). If none is running: smmdaily reset", "orange");
 		break;
 	case "journal":
@@ -64,10 +64,7 @@ void main(string command) {
 		break;
 	case "retry":
 		if (!(smmDTaskIndex contains rest)) abort("No task is called '" + rest + "'. Try smmdaily plan.");
-		smmDSet("_smm.daily.failed." + rest, "");
-		smmDSet("_smm.daily.tries." + rest, "0");
-		smmDSet("_smm.daily.done." + rest, "");
-		smmDLog(rest, "NOTE", "retry requested");
+		smmDRetry(rest);
 		print("smmDaily: " + rest + " may run again. Daily counters and spending were kept.");
 		break;
 	case "book":
@@ -85,6 +82,12 @@ void main(string command) {
 	case "unfence":
 		smmDUnfence();
 		break;
+	case "fence-status":
+		smmDFenceStatus();
+		break;
+	case "income":
+		smmIncomeReport(smmSpendLiquidMeat(), smmDTodaysLog());
+		break;
 	case "settings":
 		smmDPrintSettings();
 		break;
@@ -95,6 +98,6 @@ void main(string command) {
 		print("smmDaily: cleared the run lock. Finished tasks, daily counters and spending were kept.");
 		break;
 	default:
-		abort("Use smmdaily plan | dry | run [phase|task] | status | journal [n] | retry <task> | book | audit | unfence | settings | reset");
+		abort("Use smmdaily plan | dry | run [phase|task] | status | journal [n] | retry <task> | book | audit | income | fence-status | unfence | settings | reset");
 	}
 }

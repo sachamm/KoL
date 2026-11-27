@@ -42,7 +42,7 @@ KOLUTILS="${SMM_KOLUTILS:-$RUNTIME/ext/KoLUtils}"
 fetch Voting-Booth https://github.com/Ezandora/Voting-Booth.git
 fetch Bastille https://github.com/Ezandora/Bastille.git Release
 
-ln -sf "$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$KOLUTILS"/scripts/*.ash \
+ln -sf "$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js "$KOLUTILS"/scripts/*.ash \
 	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" "$RUNTIME/ext/Bastille/scripts/bastille.ash" "$RUNTIME/scripts/"
 ln -sf "$RUNTIME"/ext/Bastille/relay/* "$RUNTIME/relay/"
 ln -sf "$REPO"/data/* "$RUNTIME/data/"
@@ -54,21 +54,77 @@ mafia() { # mafia <gCLI command>...   The empty first line answers the login pro
 
 # --- 1. everything compiles --------------------------------------------------
 
-out="$(mafia "verify smmdaily.ash")"
-if grep -q "Script verification complete" <<<"$out"; then pass "smmdaily.ash and everything it imports compiles"
-else fail "smmdaily.ash does not compile"; grep -n "smmDaily\|smmdaily\|smmSpend" <<<"$out" | head -20; fi
+for entry in smmdaily.ash fr.ash; do
+ out="$(mafia "verify $entry")"
+ if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
+ else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
+done
 
 # --- 2. the ASH tests --------------------------------------------------------
 
-for t in smmDailyCoreTest smmDailyGateTest smmDressupTest smmDietTest smmNpcResaleTest; do
+for t in smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest; do
 	out="$(mafia "$t")"
-	if grep -qE "^[[:space:]]*(> )?PASS $t" <<<"$out"; then pass "$(grep -E "^[[:space:]]*(> )?PASS $t" <<<"$out")"
+	verdict="^[[:space:]]*(>[[:space:]]*)?PASS $t:"
+	if grep -Eq "$verdict" <<<"$out"; then pass "$(grep -E "$verdict" <<<"$out" | sed 's/^[[:space:]>]*//')"
+
 	else
 		fail "$t"
 		grep "FAIL\|Expected\|undefined\|aborted\|not an integer" <<<"$out" | head -40
 		# no verdict at all means KoLmafia itself did not get through the script: show where it stopped
 		grep -q "FAIL" <<<"$out" || { echo "  last lines of KoLmafia's output:"; tail -15 <<<"$out" | sed 's/^/  /'; }
 	fi
+done
+
+# The expected abort proves intent must reach disk before a task can act.
+out="$(mafia "smmDailyGarbo -10")"
+if grep -q 'guarded garbo requires a logged-in active daily run' <<<"$out"; then pass "guarded garbo refuses a logged-out or inactive run before loading its worker"
+else fail "guarded garbo did not refuse the inactive run"; tail -12 <<<"$out"; fi
+
+out="$(mafia "smmDailyGarboAbortTest")"
+if grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' <<<"$out" && grep -q 'SMM_RETRIEVAL_FIXTURE_FENCED true' <<<"$out" && grep -q 'SMM_RETRIEVAL_FIXTURE_RESTORED true' <<<"$out" && ! grep -qE 'UNSAFE_(RETRIEVAL|BUY)_EXECUTED' <<<"$out"; then pass "real ASH abort restores fixture retrieval settings before any transfer"
+else fail "retrieval ASH abort did not restore settings safely"; tail -12 <<<"$out"; fi
+
+out="$(mafia "smmDailyJournalFailureTest")"
+if grep -q "could not write the journal" <<<"$out" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" <<<"$out"; then pass "journal failure stops before the task action"
+else fail "journal failure did not prevent the task action"; fi
+
+out="$(mafia "smmDailyJournalGapTest")"
+if grep -q "journal gap requires reconciliation" <<<"$out" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" <<<"$out"; then pass "unrecoverable journal gap stops before any task or recovery hook"
+else fail "journal gap did not prevent the task action"; fi
+
+# Simulated day changes must stop before another worker or checkpoint.
+for scenario in start before body active journal checkpoint; do
+ out="$(mafia "smmDailyRolloverTest $scenario")"
+ workers=0
+ [ "$scenario" != body ] || workers=1
+ if grep -q 'game day changed; no further task action' <<<"$out" && grep -q "ROLLOVER_STATE workers=$workers ended=0 wrongDay=0 done= museum=0" <<<"$out" && ! grep -q UNSAFE_NEXT_EXECUTED <<<"$out"; then
+  pass "rollover $scenario stops without new-day completion or charges"
+ else fail "rollover $scenario did not stop safely"; tail -12 <<<"$out"; fi
+done
+
+for scenario in abort epoch; do
+ expected='FORCED_LAUNCH_FIXTURE_ABORT'
+ [ "$scenario" != epoch ] || expected='game day changed; no further task action'
+ out="$(mafia "smmDailyForcesFailureTest $scenario")"
+ if grep -q "$expected" <<<"$out" && grep -q 'FORCED_LAUNCH_CLEANUP flag=false launches=1' <<<"$out" && ! grep -q 'UNSAFE_FORCE_TARGET_EXECUTED' <<<"$out"; then pass "forced launch $scenario clears its flag without dispatching a target"
+ else fail "forced launch $scenario cleanup failed"; tail -12 <<<"$out"; fi
+done
+
+# Persistent fencing fails closed before another game move. The garbo case
+# also verifies its settings are restored despite an abort during fencing.
+for scenario in write garbo pending ambiguous corrupt conflict; do
+ case "$scenario" in
+  write|garbo) expected="could not write the fence record"; moves=0 ;;
+  pending) expected="pending fence transfer"; moves=0 ;;
+  ambiguous) expected="ambiguous pending fence transfer"; moves=1 ;;
+  corrupt) expected="unreadable fence records"; moves=0 ;;
+  conflict) expected="conflicting fence records"; moves=0 ;;
+ esac
+ out="$(mafia "smmDailyFenceFailureTest $scenario")"
+ if grep -q "$expected" <<<"$out" && grep -q "FENCE_TEST_MOVES $moves" <<<"$out" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' <<<"$out"; then
+  if [ "$scenario" != garbo ] || grep -q 'FENCE_TEST_RESTORED true fixture-original' <<<"$out"; then pass "fence $scenario fails closed with correct cleanup"
+  else fail "garbo settings not restored on fence abort"; fi
+ else fail "fence $scenario did not stop safely"; tail -12 <<<"$out"; fi
 done
 
 # --- 3. the plan prints logged out, start to finish --------------------------
@@ -79,7 +135,7 @@ else fail "smmdaily plan did not list the whole day"; tail -20 <<<"$out"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyLegacy.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyLegacy.ash"
 if grep -n "user_confirm\|user_prompt\|user_notify" $NEW; then fail "the engine must never ask a question"
 else pass "no user_confirm, user_prompt or user_notify in the smmDaily files"; fi
 
