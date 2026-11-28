@@ -22,7 +22,7 @@ import <smmDailyCore.ash>
 import <smmHeartstone.ash>
 
 boolean smmCSettings =
-	smmDDeclare("completionTurns", "20", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
+	smmDDeclare("completionTurns", "100", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
 	&& smmDDeclare("completionLeprecondoTurns", "6", "most of those turns a day that go to Leprecondo furniture (the first piece of a day takes 6 encounters in its zone); 0 turns it off")
 	&& smmDDeclare("completionHeartstoneTurns", "8", "most of those turns a day that go to Heartstone letters; 0 turns it off (letters are still taken on the phase's other fights)")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use zones that also hold noncombat adventures. An unanswered choice stops the day, so the default keeps to all-combat zones")
