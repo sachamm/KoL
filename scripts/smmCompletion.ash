@@ -508,6 +508,9 @@ void smmCSweep(string mode) {
 	familiar wasOut = my_familiar();
 	item wasOn = equipped_item($slot[familiar]);
 	boolean rode = false;
+	familiar bowHome = $familiar[none]; // the familiar the bow was on
+	foreach f in $familiars[]
+		if (have_familiar(f) && familiar_equipped_equipment(f) == $item[toy Cupid bow]) bowHome = f;
 	int gear = 0;       // familiar equipment from the toy Cupid bow
 	int found = 0;       // new locket monsters
 	int letters = 0;     // Heartstone letters taken
@@ -592,11 +595,16 @@ void smmCSweep(string mode) {
 	} finally {
 		smmDSet(kSmmHStealKey, "false");
 		if (rode && current_round() == 0 && !handling_choice()) {
-			// The bow goes back to the familiar it came from, which also frees
-			// the last rider's slot.
+			// The bow goes back to the familiar it came from, and the first
+			// familiar gets back what it wore, an empty slot included.
+			item bow = $item[toy Cupid bow];
+			if (bowHome != $familiar[none] && bowHome != wasOut && familiar_equipped_equipment(bowHome) != bow) {
+				use_familiar(bowHome);
+				if (!equip($slot[familiar], bow)) print("smmDaily: " + smmCSweepName(mode) + " could not put the toy Cupid bow back on " + bowHome + ".", "orange");
+			}
 			if (my_familiar() != wasOut) use_familiar(wasOut);
-			if (wasOn != $item[none] && equipped_item($slot[familiar]) != wasOn && !equip($slot[familiar], wasOn))
-				print("smmDaily: " + smmCSweepName(mode) + " could not put " + wasOn + " back on " + wasOut + ".", "orange");
+			if (equipped_item($slot[familiar]) != wasOn && !equip($slot[familiar], wasOn))
+				print("smmDaily: " + smmCSweepName(mode) + " could not put " + (wasOn == $item[none] ? "the empty slot" : wasOn.to_string()) + " back on " + wasOut + ".", "orange");
 		}
 		if (current_round() == 0 && !handling_choice())
 			foreach acc in $slots[acc1, acc2, acc3]
