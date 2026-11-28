@@ -31,7 +31,7 @@ The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns
 
 - **3 were still in their packages** on 2026-11-27. Sacha opened them on 2026-11-28.
 - **1 is the locket**, whose state needs a live read. It is expected to be the largest job by far.
-- **4 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone, Leprecondo, Gingerbread City and the Lil' Doctor bag.
+- **3 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone, Leprecondo and the Lil' Doctor bag. Gingerbread City's two upgrades are done (Sacha, 2026-11-28).
 - **2 more need a live read** before anything can be said: the toy Cupid bow and tattoos.
 - The rest are either complete or have no permanent progress to make.
 
@@ -57,7 +57,6 @@ Completionism is permanent progress only (Sacha, 2026-11-28). A row is left out 
 | **Combat lover's locket** | Owned and worn on Spacegate turns. Collection unknown (see limits). KoLmafia r29462 lists 1,449 monsters that are copyable and not bosses. | Fight each missing monster once with the locket equipped. | One fight per monster. Free when the monster is met on a turn or free fight that happens anyway, at the price of an accessory slot. Otherwise 1 turn each, more for rare monsters. Some need a day pass, an event zone or a wish. | Yes, in two parts: keep the locket on whenever the current zone still holds a missing monster, and sweep zones with leftover turns. The live read gives the per-zone list. |
 | **Heartstone** | `heartstoneKillUnlocked`, `BanishUnlocked`, `StunUnlocked`, `LuckUnlocked`, `PalsUnlocked` and `BuffUnlocked` are all `false`; `heartstoneLetters` is empty; the stone is in inventory, not worn. Preference only. | Spell the six four-letter words, one per skill. They are BOOM, GONE, STUN, LUCK, BUDS and BUFF (the KoL wiki's Heartstone page, read 2026-11-28). A letter is taken in combat with the Steal Monster's Heart skill, from a monster whose name (spaces removed) has an odd length; the letter is the middle one. | One Steal Monster's Heart per letter, 24 in all. Free if they ride on scheduled fights against suitable monsters, at the price of an accessory slot; otherwise a turn each. | Yes, but it needs the combat script to cast the skill on chosen monsters. Unlocked words are permanent; loose letters are lost on ascension, so finish a word once started. **Automated:** `completion.heartstone`, and every other fight of the phase, takes a letter only when it continues a locked word. |
 | **Leprecondo** | 19 of 27 furniture pieces discovered. Missing: 7, 10, 15, 16, 18, 19, 24, 26. | Adventure in each missing piece's zone with the Leprecondo in inventory. List under [Leprecondo furniture](#leprecondo-furniture). | A few turns per piece. The sensory deprivation tank also needs the Marinara Trench map, which is not bought. | Yes. KoLmafia records `leprecondoDiscovered`. At most five of the eight are reachable this ascension. **Automated:** `completion.leprecondo` looks for one piece a day (the first of a day takes 6 encounters in its zone, later ones 36 and more). |
-| **Gingerbread City** | Clock, retail district and sewers are unlocked. `gingerExtraAdventures=false` and `gingerTrainScheduleStudies=0`. **Unconfirmed:** Sacha believes both are done (2026-11-28). KoLmafia sets these two preferences only when it watches the choice being made, so the values cannot settle it. If done, `set gingerExtraAdventures=true` and `set gingerTrainScheduleStudies=10` clear the row. The dig, law, gym and blackmail chains and the subway line reset on ascension and are excluded. | Buy the extra-adventures upgrade if it is truly missing, and study the train schedule (KoLmafia counts up to 10 studies). | Sprinkles for the upgrade. The studies use the city's noon choice, one a day, so they ride on the existing daily Gingerbread grind. | Yes, by choice settings inside the existing grind. Confirm each state in game first. |
 | **Lil' Doctor bag** | `doctorBagUpgrades=7`. A house call is open: bring anti-anti-antidote to the Hidden Hospital. | Finish the open house call, and keep doing them if the bag is not at its upgrade cap. | An item at mall price and about a turn per call. | Yes. The upgrade cap was not confirmed. |
 
 ### Leprecondo furniture
@@ -97,6 +96,7 @@ Nothing can be said about these from files.
 
 Complete on the evidence available:
 
+- **Gingerbread City:** clock, retail district and sewers unlocked, extra adventures bought and the train schedule studied 10 times. Sacha confirmed the last two on 2026-11-28; KoLmafia had never watched them, so `data/smm-prefs.txt` sets `gingerExtraAdventures=true` and `gingerTrainScheduleStudies=10` on every machine. The dig, law, gym and blackmail chains and the subway line reset on ascension and are excluded.
 - **Beach Comb:** all 11 beach heads unlocked.
 - **PirateRealm:** all 18 Fun-a-Log unlocks, both skill books learned.
 - **Spacegate:** all three vaccines unlocked.
@@ -149,5 +149,5 @@ Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receive
 ## What the phase needs next
 
 1. A live run of the `completion` phase, to size the locket work and to see how many zones the sweep can reach with its cautious defaults.
-2. A first live run of the Heartstone and Leprecondo tasks (built 2026-11-28, tested offline only). Still without a worker: the Gingerbread City upgrades, which wait on Sacha confirming whether they are already done, and the Lil' Doctor bag.
+2. A first live run of the Heartstone and Leprecondo tasks (built 2026-11-28, tested offline only). Still without a worker: the Lil' Doctor bag.
 3. A reader for the toy Cupid bow and tattoos.
