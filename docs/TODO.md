@@ -2,6 +2,15 @@
 
 Collected 2026-11-28 from every document in `docs/`, the code's own notes and the run logs of November 25 to 28. This is the one list of open work; each line points at the document that explains it. When an item is done, remove it here and update that document. The goal all of it serves is in [aftercore-goals.md](aftercore-goals.md).
 
+## Where this stands
+
+A pass on 2026-11-28 did everything here that could be done and tested offline. What is left falls into four groups, and none of it should be built blind:
+
+- **Needs a live run** (section 1). Tonight's run is the first for most of this. Read its log before adding more unproven code on top.
+- **Needs Sacha's answer** (section 2).
+- **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
+- **Needs access these sessions do not have**: KoLUtils (`burnMP`, `moodExecute`, `postAdventure`), and a saved copy of the tattoo page.
+
 ## 1. Check in the game first
 
 Built and tested offline, never run against the game. One nightly run answers most of these.
@@ -45,7 +54,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 ## 5. Museum and collection
 
 - [ ] **Refresh the rankings.** Unknown rankings block spending and selling. Confirm the nine cheap first places bought on November 24 still hold. [resource-ledger.md](resource-ledger.md)
-- [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Its measured rate covers grind targets only; log other sources and show the days-to-rank estimate in the table. [target-register.md](target-register.md)
+- [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Its measured rate covers grind targets only; log other sources too. [target-register.md](target-register.md)
 - [ ] **Portfolio.** One budgeted buy-or-sell decision across many items, an audit of legacy consumers outside the route, and collection-aware production chains. [collection-objective.md](collection-objective.md)
 - [ ] **Shop gear never bought** with an IoTM's own currency (Sept-Ember, lathe, Mini Kiwi, Spacegate gear): Display Case targets.
 

@@ -62,6 +62,7 @@ The Museum page lists every collector, with tied players sharing a row. The regi
 | case / held | Copies in the Display Case, and copies in inventory, closet, storage or equipped. |
 | short of top 10 | Copies still to acquire to match the tenth-largest other collection. A tie counts as a top-ten place. |
 | short of #1 | Copies still to acquire for sole first place, with no buffer. |
+| days to top 10 | Days of its daily grind to close the top-ten gap at the measured rate. `-` when nothing is measured yet. |
 | rank / holders | Your rank and the number of collectors, as the Museum last saw them. |
 
 When every listed collector has exactly one copy, the source column says the item is probably one per account.
@@ -74,5 +75,5 @@ When a daily grind that names a collection target completes, it adds to three pr
 
 ## Not done yet
 
-- The measured rate only covers the named target of a daily grind. Other sources (a drop met on the route, a coinmaster) are not logged, and the register table does not show the estimate yet.
+- The measured rate only covers the named target of a daily grind. Other sources (a drop met on the route, a coinmaster) are not logged.
 - The register does not yet steer `dailyGrind()` or the IoTM route.
