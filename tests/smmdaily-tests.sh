@@ -150,7 +150,7 @@ else fail "smmdaily plan did not list the whole day"; tail -20 <<<"$out"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmCompletion.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 if grep -n "user_confirm\|user_prompt\|user_notify" $NEW; then fail "the engine must never ask a question"
 else pass "no user_confirm, user_prompt or user_notify in the smmDaily files"; fi
 
@@ -174,7 +174,9 @@ missing=0
 audited="$(sed -n '/^string \[int\] smmDTPools/,/^};/p' "$REPO/scripts/smmDailyTasks.ash" | grep '^	"' | cut -d'|' -f2)"
 needed="$(grep -o 'pref:[A-Za-z_]*' "$REPO/scripts/smmDailyTasks.ash" | cut -d: -f2)"
 read_directly="$(grep -oh 'get_property("[A-Za-z_]*")' $NEW | cut -d'"' -f2)"
-for pref in $(printf '%s\n' $audited $needed $read_directly | sort -u); do
+heartstone="$(grep -o 'return "heartstone[A-Za-z]*Unlocked"' "$REPO/scripts/smmHeartstone.ash" | cut -d'"' -f2)"
+[ "$(wc -w <<<"$heartstone")" -eq 6 ] || { fail "smmHeartstone.ash should name six unlock preferences"; missing=1; }
+for pref in $(printf '%s\n' $audited $needed $read_directly $heartstone | sort -u); do
 	case "$pref" in _smm*|smm*|_garbo*|garbo*|pref|_fantasyRealmDone) continue ;; esac # ours, garbo's, or the old code's own
 	grep -qx "$pref" <<<"$defaults" || { fail "KoLmafia r$REVISION has no preference called $pref"; missing=1; }
 done

@@ -54,7 +54,7 @@ boolean smmGuardCraft(int quantity, item product) {
 
 int smmGuardBuy(int quantity, item it, int requested) {
  smmGuardReady();
- float average = smmSpendAveragePrice(it);
+ float average = smmDCeilingAverage(it, smmSpendAveragePrice(it));
  SmmGuardOffer offer = smmGuardOfferFor(quantity, requested, average, smmSpendBudget());
  if (offer.quantity <= 0) {
   print("smmDaily: direct garbo buy held for " + it + "; no verified price or shared allowance", "orange");
@@ -109,7 +109,7 @@ string smmGuardBarfHold() {
  if (get_property("stenchAirportAlways") == "true" || get_property("_stenchAirportToday") == "true") return "";
  item ticket = $item[one-day ticket to Dinseylandfill];
  if (available_amount(ticket) > 0) return "";
- float average = smmSpendAveragePrice(ticket);
+ float average = smmDCeilingAverage(ticket, smmSpendAveragePrice(ticket));
  int quote = mall_price(ticket);
  string reason = smmGuardBarfHold(false, 0, average, quote, smmSpendBudget());
  smmGuardReady();

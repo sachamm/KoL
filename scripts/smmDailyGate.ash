@@ -196,7 +196,7 @@ SmmDPriceAudit smmDPriceCheck() {
   if (it == $item[none]) { quotes[b.name] = 0; continue; }
   if (lookups >= max(0, smmDSettingInt("priceCheckLookups"))) continue;
   if (lookups % 10 == 0) print("smmDaily: quoting mall price audit item " + (lookups + 1) + " of " + count(bought));
-  quotes[b.name] = smmSpendAveragePrice(it);
+  quotes[b.name] = smmDCeilingAverage(it, smmSpendAveragePrice(it)); // the Dinsey ticket's ceiling carries its tolerance
   lookups += 1;
  }
  SmmDPriceAudit audit = smmDAuditPrices(purchases, quotes);
@@ -381,6 +381,24 @@ boolean smmDHealToTarget(int target) {
  return false;
 }
 
+// A deliberate Beaten Up is not a lost fight. The June cleaver's Poetic
+// Justice (choice 1467, option 3) trades it for 5 adventures; left standing it
+// halves the next fight's stats and stops any task that reads Beaten Up as a
+// defeat (forced.nc did, 2026-11-28). Tongue of the Walrus removes it for MP
+// already on hand. PirateRealm's own Beaten Up is wanted and is never cured
+// here: this only acts straight after the choice that gave it.
+boolean smmDDeliberateBeatenUp(int beatenUp, string lastEncounter) {
+	return beatenUp > 0 && lastEncounter == "Poetic Justice";
+}
+
+// True when no Beaten Up is left.
+boolean smmDCureBeatenUp() {
+	if (have_effect($effect[Beaten Up]) <= 0) return true;
+	skill walrus = $skill[Tongue of the Walrus];
+	if (have_skill(walrus) && my_mp() >= mp_cost(walrus)) use_skill(1, walrus);
+	return have_effect($effect[Beaten Up]) <= 0;
+}
+
 // Called after the final outfit change, immediately before opening a fight.
 // Free recovery first; only the bounded overdrunk fallback may buy medicine.
 // Campsite rests are never used.
@@ -392,6 +410,7 @@ void smmDCombatPrepare() {
   abort("smmDaily: funded paid-turn limit reached for " + grind + "; collection work is held for another day");
  smmDFreeMP(min(my_maxmp(), max(100, smmDSettingInt("mpLow"))));
  smmDOverdrunkMP(min(my_maxmp(), 100));
+	if (smmDDeliberateBeatenUp(have_effect($effect[Beaten Up]), get_property("lastEncounter"))) smmDCureBeatenUp();
 	int target = smmDailyCombatHpTarget(my_maxhp());
  boolean healingReady = smmDHealToTarget(target);
  smmDOverdrunkMP(min(my_maxmp(), 100));
