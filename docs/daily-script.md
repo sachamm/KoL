@@ -64,7 +64,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | legacy |
 | | `route.paid` | The IoTM route again, with paid turns | off | legacy |
 | completion | `completion.read` | Reads the completionism checklist from the game and prints it: the locket's missing monsters (also written to `data/smm-completion-live-<playerid>.txt`), Heartstone words, Leprecondo furniture, Gingerbread City upgrades, IoTM familiars under 20 lb, Tot costumes. Spends nothing. | on | on |
-| | `completion.locket` | Fights monsters the combat lover's locket lacks: up to `smm.daily.completionTurns` paid turns in the reachable zone most likely to hold one, with the locket on and the least trained IoTM familiar out | on | on |
+| | `completion.locket` | Fights monsters the combat lover's locket lacks: up to `smm.daily.completionTurns` paid turns in the reachable zone most likely to hold one, with the locket on | on | on |
 | garbo | `forced.nc` | `grindRufusAndTheShadowRiftsForFree`: spikolodon spikes, McHugeLarge Avalanches and Fiesta Exits (resting for Cinch) at the Shadow Rift, before garbo can spend the rests and Cinch | legacy | legacy |
 | | `garbo` | Fence, `garbo -N`, unfence | on | on |
 | nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | legacy |
@@ -88,11 +88,11 @@ The existing `smm.dailyGrind.<name>` switches, the paid-turn budget and the turn
 
 The `completion` phase serves the second goal in [aftercore-goals.md](aftercore-goals.md). What it works from is in [iotm-completion-audit.md](iotm-completion-audit.md). It runs after the Museum grinds and before garbo.
 
-- **`completion.read`** changes nothing. Each row it prints names what is left and whether a task does it yet. Heartstone, Leprecondo, Gingerbread City and Tot costumes are read but not automated.
+- **`completion.read`** changes nothing. Each row it prints names what is left and whether a task does it yet. Heartstone, Leprecondo and Gingerbread City are read but not automated. It only lists permanent progress: nothing that resets on ascension (familiar weight included), no quest items and nothing that disappears at the end of the day.
 - **`completion.locket`** is the only part that spends anything. Before each turn it reads the locket again, scores every zone it may enter by the chance that one adventure meets a missing monster, and adventures once in the best one. It stops at the daily cap, when the adventures kept for garbo and the end of the day would be touched, at low HP or Beaten Up, or when no zone qualifies.
 - **Zones it will not enter:** zones that also hold noncombat adventures (an unanswered choice stops the day; `smm.daily.completionNoncombatZones = true` allows them), underwater zones without Fishy, and the groups in `smm.daily.completionSkipZones` (daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard, event zones). Zones KoLmafia would open by using up an item (Spaaace, the Suburbs of Dis, Wormwood, the Astral trips, the Rabbit Hole, Mt. Molehill, the Deep Machine Tunnels) are entered only while their effect is already running. A zone that refuses to start is left alone for the rest of the day.
 - **Cost.** Each turn is one not given to garbo, so 20 turns forgo about 90,000 Meat at the 4,500 turn value. It buys nothing. The turns are counted in `_smm.completion.turnsUsed` and are separate from the Museum grind cap.
-- It puts the locket in the third accessory slot and takes out the least trained IoTM familiar under 20 lb, then puts back what was there.
+- It puts the locket in the third accessory slot, then puts back what was there. The familiar is left alone.
 
 It has compiled and its arithmetic is tested offline (`tests/ash/smmCompletionTest.ash`). It has not run against the game.
 
@@ -139,7 +139,6 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.completionTurns` | 20 | Most paid turns a day for the locket sweep. 0 turns it off. |
 | `smm.daily.completionNoncombatZones` | false | `true` lets the sweep use zones that also hold noncombat adventures. |
 | `smm.daily.completionSkipZones` | see `smmdaily settings` | Zone groups the sweep never enters, separated by `\|`. |
-| `smm.daily.completionTrainFamiliars` | true | Take the least trained IoTM familiar under 20 lb on the sweep. |
 | `smm.daily.halt` | | Set before a run: stop after this task, then clear itself. |
 | `smm.daily.applyPrefs` | true | `day.open` runs `smmPrefs apply`, so settings that `git update` brought in apply the same day. `false` only checks. |
 

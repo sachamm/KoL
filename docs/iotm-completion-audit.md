@@ -29,13 +29,21 @@ Limits to keep in mind:
 
 The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns 129 of them, does not own 9, and 2 subscriptions could not be told from files. Nothing older is owned apart from a clan VIP key. Of the 129:
 
-- **3 were still in their packages** on 2026-11-27. Sacha opened them on 2026-11-28; the familiars and the club still need training and first use.
+- **3 were still in their packages** on 2026-11-27. Sacha opened them on 2026-11-28.
 - **1 is the locket**, whose state needs a live read. It is expected to be the largest job by far.
-- **6 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone, Leprecondo, Gingerbread City, familiar training, Tot costumes and the Lil' Doctor bag.
+- **4 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone, Leprecondo, Gingerbread City and the Lil' Doctor bag.
 - **2 more need a live read** before anything can be said: the toy Cupid bow and tattoos.
 - The rest are either complete or have no permanent progress to make.
 
 Suggested order for the phase, cheapest first: start Heartstone letters and locket ride-alongs on fights that happen anyway, then spend leftover turns on Leprecondo furniture and targeted locket sweeps.
+
+## What counts
+
+Completionism is permanent progress only (Sacha, 2026-11-28). A row is left out when it is any of these:
+
+- **Reset on ascension.** Unlocks KoLmafia marks as reset on ascension, and by Sacha's ruling familiar weight too.
+- **A quest item.** An item whose description says "Quest Item" is taken away on ascension, so owning it is not a target. In ASH this is `item.quest`; `smmCItemCounts()` in `scripts/smmCompletion.ash` applies it.
+- **Gone at the end of the day.** An item marked "This item will disappear at the end of the day". KoLmafia has no flag for this, so it is checked by hand before a row is added.
 
 ## Needs action
 
@@ -43,15 +51,13 @@ Suggested order for the phase, cheapest first: start Heartstone letters and lock
 
 | IoTM | State found | Action | Cost | Automatable |
 |---|---|---|---|---|
-| **Skeleton of Crimbo Past** (stocking full of bones) | Package in inventory. No such familiar in the terrarium; the nightly log never mentions it or knucklebones. | Use the package. Then train the familiar and start earning knucklebones. | Sacha opened all three on 2026-11-28. | Done by hand. |
+| **Skeleton of Crimbo Past** (stocking full of bones) | Package in inventory. No such familiar in the terrarium; the nightly log never mentions it or knucklebones. | Use the package. | Sacha opened all three on 2026-11-28. | Done by hand. |
 | **Legendary seal-clubbing club** (seal-clubbing club loot box) | Package in inventory. No club owned. The route lists its three skills as "pools available, no worker". | Use the package. | Opened 2026-11-28. | Done by hand. |
-| **Meat Shield Maiden** (meat shield toddler) | Package in inventory. No such familiar. The route already has blessing workers that cannot run. | Use the package, then train the familiar. | Opened 2026-11-28. | Done by hand. |
+| **Meat Shield Maiden** (meat shield toddler) | Package in inventory. No such familiar. The route already has blessing workers that cannot run. | Use the package. | Opened 2026-11-28. | Done by hand. |
 | **Combat lover's locket** | Owned and worn on Spacegate turns. Collection unknown (see limits). KoLmafia r29462 lists 1,449 monsters that are copyable and not bosses. | Fight each missing monster once with the locket equipped. | One fight per monster. Free when the monster is met on a turn or free fight that happens anyway, at the price of an accessory slot. Otherwise 1 turn each, more for rare monsters. Some need a day pass, an event zone or a wish. | Yes, in two parts: keep the locket on whenever the current zone still holds a missing monster, and sweep zones with leftover turns. The live read gives the per-zone list. |
 | **Heartstone** | `heartstoneKillUnlocked`, `BanishUnlocked`, `StunUnlocked`, `LuckUnlocked`, `PalsUnlocked` and `BuffUnlocked` are all `false`; `heartstoneLetters` is empty; the stone is in inventory, not worn. Preference only. | Spell the six four-letter words, one per skill. The Loathers analysis of the item gives them as BOOM, GONE, STUN, LUCK, BUDS and BUFF; this was not checked in game. A letter is taken in combat with the Steal Monster's Heart skill, from a monster whose name (spaces removed) has an odd length; the letter is the middle one. | One Steal Monster's Heart per letter, 24 in all. Free if they ride on scheduled fights against suitable monsters, at the price of an accessory slot; otherwise a turn each. | Yes, but it needs the combat script to cast the skill on chosen monsters. Unlocked words are permanent; loose letters are lost on ascension, so finish a word once started. Not automated yet. |
 | **Leprecondo** | 19 of 27 furniture pieces discovered. Missing: 7, 10, 15, 16, 18, 19, 24, 26. | Adventure in each missing piece's zone with the Leprecondo in inventory. List under [Leprecondo furniture](#leprecondo-furniture). | A few turns per piece. The sensory deprivation tank also needs the Marinara Trench map, which is not bought. | Yes. KoLmafia records `leprecondoDiscovered`. At most five of the eight are reachable this ascension. |
-| **Gingerbread City** | Clock, retail district and sewers are unlocked. `gingerExtraAdventures=false` and `gingerTrainScheduleStudies=0`. Preference only. The dig, law, gym and blackmail chains and the subway line reset on ascension and are excluded. | Buy the extra-adventures upgrade if it is truly missing, and study the train schedule (KoLmafia counts up to 10 studies). | Sprinkles for the upgrade. The studies use the city's noon choice, one a day, so they ride on the existing daily Gingerbread grind. | Yes, by choice settings inside the existing grind. Confirm each state in game first. |
-| **IoTM familiars under 20 lb** | Cooler Yeti 1 lb (0 XP), Grey Goose 5, Optimistic Candle 10, God Lobster 10, Melodramedary 10, Mini Kiwi 10, Peace Turkey 10, Elf Operative 10, Garbage Fire 13, Vampire Vintner 14, the three Crimbo ghosts 17 each. | Train each to 400 XP. | About 3,260 familiar XP in total, plus 400 for each of the two packaged familiars once hatched. No Meat. The Mayam fur ring (100 XP a day) and the Apriling piccolo (120 XP a day) would cover it in about three weeks if nothing else claims them. | Yes. The planner already has pools for both sources. |
-| **Trick-or-Treating Tot** | Costumes owned: unicorn, pirate, ninja, candy corn, knight, ghost. Missing: robot, liberty, eyeball, clown. | Buy the four missing costumes. | Mall price, under the spending rules. | Yes, through `smmSpend`. |
+| **Gingerbread City** | Clock, retail district and sewers are unlocked. `gingerExtraAdventures=false` and `gingerTrainScheduleStudies=0`. **Unconfirmed:** Sacha believes both are done (2026-11-28). KoLmafia sets these two preferences only when it watches the choice being made, so the values cannot settle it. If done, `set gingerExtraAdventures=true` and `set gingerTrainScheduleStudies=10` clear the row. The dig, law, gym and blackmail chains and the subway line reset on ascension and are excluded. | Buy the extra-adventures upgrade if it is truly missing, and study the train schedule (KoLmafia counts up to 10 studies). | Sprinkles for the upgrade. The studies use the city's noon choice, one a day, so they ride on the existing daily Gingerbread grind. | Yes, by choice settings inside the existing grind. Confirm each state in game first. |
 | **Lil' Doctor bag** | `doctorBagUpgrades=7`. A house call is open: bring anti-anti-antidote to the Hidden Hospital. | Finish the open house call, and keep doing them if the bag is not at its upgrade cap. | An item at mall price and about a turn per call. | Yes. The upgrade cap was not confirmed. |
 
 ### Leprecondo furniture
@@ -112,7 +118,7 @@ Several of the daily-use items have abilities the route does not use yet. Those 
 
 ## Excluded: resets on ascension
 
-These are wiped when Tquilla ascends, so they are not completion work. KoLmafia marks each preference as reset on ascension.
+These are wiped when Tquilla ascends, so they are not completion work. KoLmafia marks each preference as reset on ascension. Sacha set the last two rows on 2026-11-28.
 
 | IoTM | What resets | State on 2026-11-28 |
 |---|---|---|
@@ -126,6 +132,8 @@ These are wiped when Tquilla ascends, so they are not completion work. KoLmafia 
 | Boxing Daycare | Toddlers, equipment and instructors | Not audited |
 | Heartstone | Loose letters only. Unlocked words are kept. | No letters |
 | Kremlin's Greatest Briefcase | Briefcase upgrades | Not audited |
+| IoTM familiars | Familiar weight and training | 13 under 20 lb |
+| Trick-or-Treating Tot | The four costumes not owned (robot, liberty, eyeball, clown) are quest items. | 6 of 10 owned |
 
 Finishing these can still pay for itself within a long ascension. That is a question for the [resource ledger](resource-ledger.md), not for completionism.
 
@@ -136,11 +144,10 @@ Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receive
 ## Not covered
 
 - Zones that no IoTM opens, such as the unbought sea maps (Marinara Trench, Dive Bar, Madness Reef, Skate Park).
-- The 140 familiars under 20 lb that are not IoTMs.
 - Shop gear that was never bought with an IoTM's own currency (Sept-Ember gear, lathe weapons, Mini Kiwi gear, Spacegate gear). These are Display Case targets and belong to the [target register](target-register.md).
 
 ## What the phase needs next
 
 1. A live run of the `completion` phase, to size the locket work and to see how many zones the sweep can reach with its cautious defaults.
-2. Workers for the rows the checklist reads but does not act on: Heartstone letters, Leprecondo furniture, the Gingerbread City upgrades, Tot costumes and the Lil' Doctor bag.
+2. Workers for the rows the checklist reads but does not act on: Heartstone letters, Leprecondo furniture, the Gingerbread City upgrades and the Lil' Doctor bag.
 3. A reader for the toy Cupid bow and tattoos.

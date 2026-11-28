@@ -5,7 +5,7 @@
 //                    checklist. Spends nothing.
 // completion.locket  spends a capped number of paid turns in the zone with the
 //                    most monsters the combat lover's locket still lacks, with
-//                    the locket on and an untrained IoTM familiar out.
+//                    the locket on.
 //
 // Progress that resets on ascension (latte ingredients, autumn-aton upgrades
 // and the like) is not completion work and is not read here.
@@ -15,8 +15,7 @@ import <smmDailyCore.ash>
 boolean smmCSettings =
 	smmDDeclare("completionTurns", "20", "most paid turns a day the completionism phase spends filling the combat lover's locket; 0 turns the sweep off")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use zones that also hold noncombat adventures. An unanswered choice stops the day, so the default keeps to all-combat zones")
-	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands) and event zones")
-	&& smmDDeclare("completionTrainFamiliars", "true", "true takes the least trained IoTM familiar under 20 lb along on the locket sweep");
+	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands) and event zones");
 
 // ---------------------------------------------------------------------------
 // Pure parts, tested offline in tests/ash/smmCompletionTest.ash
@@ -87,9 +86,6 @@ string kSmmCTurnsKey = "_smm.completion.turnsUsed";
 string kSmmCBadZonesKey = "_smm.completion.badZones";
 string kSmmCNewKey = "_smm.completion.newMonsters";
 
-// IoTM familiars, by name so that one this KoLmafia does not know yet is skipped.
-string kSmmCFamiliars = "Trick-or-Treating Tot|Space Jellyfish|Optimistic Candle|Robortender|XO Skeleton|Garbage Fire|God Lobster|Cat Burglar|Elf Operative|Pocket Professor|Red-Nosed Snapper|Left-Hand Man|Melodramedary|Ghost of Crimbo Carols|Ghost of Crimbo Cheer|Ghost of Crimbo Commerce|Shorter-Order Cook|Vampire Vintner|Grey Goose|Cookbookbat|Hobo in Sheep's Clothing|Patriotic Eagle|Jill-of-All-Trades|Chest Mimic|Mini Kiwi|Peace Turkey|Cooler Yeti|Skeleton of Crimbo Past|Sword of S Words|Meat Shield Maiden";
-string kSmmCTotCostumes = "li'l unicorn costume|li'l pirate costume|li'l ninja costume|li'l candy corn costume|li'l robot costume|li'l liberty costume|li'l eyeball costume|li'l knight costume|li'l clown costume|li'l ghost costume";
 string kSmmCPackages = "stocking full of bones|seal-clubbing club loot box|meat shield toddler";
 
 boolean smmCHasLocket() { return available_amount($item[combat lover's locket]) > 0; }
@@ -103,22 +99,12 @@ boolean [monster] smmCLocket() {
 	return get_locket_monsters();
 }
 
-// Owned IoTM familiars under 20 lb, with their experience.
-int [familiar] smmCUntrained() {
-	int [familiar] low;
-	foreach i, name in split_string(kSmmCFamiliars, "\\|") {
-		familiar f = to_familiar(name);
-		if (f == $familiar[none] || !have_familiar(f)) continue;
-		if (f.experience < 400) low[f] = f.experience;
-	}
-	return low;
-}
-
-familiar smmCLeastTrained() {
-	familiar pick = $familiar[none];
-	foreach f, experience in smmCUntrained()
-		if (pick == $familiar[none] || experience < pick.experience) pick = f;
-	return pick;
+// Completionism counts permanent progress only. An item flagged "Quest Item"
+// is taken away on ascension, so owning one is never a completion target.
+// (Items that vanish at rollover carry no flag KoLmafia exposes; no row may
+// name one.) See "What counts" in docs/iotm-completion-audit.md.
+boolean smmCItemCounts(item it) {
+	return it != $item[none] && !it.quest;
 }
 
 string smmCZoneSkip(location place) {
@@ -209,24 +195,13 @@ void smmDCompletionRead() {
 		smmCRow("Leprecondo", found + " of 27 furniture pieces discovered", found < 27 ? "not automated yet" : "");
 	}
 	if (get_property("gingerbreadCityAvailable") == "true") {
-		boolean extra = get_property("gingerExtraAdventures") == "true";
+		// KoLmafia records these only when it watches the choice being made, so
+		// "false" and 0 can also mean "done before KoLmafia was looking". More
+		// than 20 turns in the city in one day proves the extra adventures.
+		boolean extra = get_property("gingerExtraAdventures") == "true" || get_property("_gingerbreadCityTurns").to_int() > 20;
 		int studies = get_property("gingerTrainScheduleStudies").to_int();
-		smmCRow("Gingerbread City", "extra adventures " + (extra ? "bought" : "not bought") + ", train schedule studies " + studies + " of 10",
-			(!extra || studies < 10) ? "not automated yet" : "");
-	}
-	int [familiar] low = smmCUntrained();
-	buffer names;
-	foreach f, experience in low names.append((names.length() > 0 ? ", " : "") + f + " " + experience);
-	smmCRow("IoTM familiars under 20 lb", count(low) == 0 ? "none" : count(low) + " (experience of 400): " + names.to_string(),
-		count(low) == 0 ? "" : "the least trained one rides on the locket sweep");
-	if (have_familiar($familiar[Trick-or-Treating Tot])) {
-		buffer lacking;
-		foreach i, name in split_string(kSmmCTotCostumes, "\\|") {
-			item costume = to_item(name);
-			if (costume != $item[none] && available_amount(costume) + storage_amount(costume) + display_amount(costume) < 1)
-				lacking.append((lacking.length() > 0 ? ", " : "") + name);
-		}
-		smmCRow("Trick-or-Treating Tot", lacking.length() == 0 ? "every costume owned" : "missing " + lacking.to_string(), lacking.length() == 0 ? "" : "not automated yet");
+		smmCRow("Gingerbread City", "extra adventures " + (extra ? "bought" : "not on KoLmafia's record") + ", train schedule studies " + studies + " of 10 on KoLmafia's record",
+			(!extra || studies < 10) ? "unconfirmed: KoLmafia only records what it sees. If already done, type: set gingerExtraAdventures=true; set gingerTrainScheduleStudies=10" : "");
 	}
 }
 
@@ -246,16 +221,11 @@ string smmDCompletionLocketReady() {
 void smmDCompletionLocket() {
 	item locket = $item[combat lover's locket];
 	item wasWorn = equipped_item($slot[acc3]);
-	familiar wasOut = my_familiar();
 	int found = 0;
 	try {
 		if (equipped_amount(locket) < 1 && !equip($slot[acc3], locket)) {
 			print("smmDaily: completion.locket could not equip the combat lover's locket.", "orange");
 			return;
-		}
-		if (smmDSettingBool("completionTrainFamiliars")) {
-			familiar trainee = smmCLeastTrained();
-			if (trainee != $familiar[none]) use_familiar(trainee);
 		}
 		int refused = 0;
 		for attempt from 1 to smmDSettingInt("completionTurns") + 3 {
@@ -289,7 +259,6 @@ void smmDCompletionLocket() {
 			}
 		}
 	} finally {
-		if (my_familiar() != wasOut) use_familiar(wasOut);
 		if (equipped_item($slot[acc3]) != wasWorn) {
 			if (wasWorn == $item[none]) equip($slot[acc3], $item[none]);
 			else equip($slot[acc3], wasWorn);

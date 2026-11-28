@@ -73,7 +73,7 @@ void main() {
 	check(smmCTurnsLeft(0, 0, 200, 40) == 0, "a cap of 0 turns the sweep off");
 
 	// the settings and the task list
-	check(smmDSettingInt("completionTurns") == 20 && !smmDSettingBool("completionNoncombatZones") && smmDSettingBool("completionTrainFamiliars"), "defaults: 20 turns, all-combat zones only, familiar training on");
+	check(smmDSettingInt("completionTurns") == 20 && !smmDSettingBool("completionNoncombatZones"), "defaults: 20 turns, all-combat zones only");
 	check(smmDPhaseNames[4] == "completion" && kSmmDPhaseGarbo == 5, "completion is its own phase, before garbo");
 	check((smmDTaskIndex contains "completion.read") && (smmDTaskIndex contains "completion.locket"), "both tasks are registered");
 	SmmDTask read = smmDTasks[smmDTaskIndex["completion.read"]];
@@ -82,8 +82,9 @@ void main() {
 	check(read.phase == 4 && locket.phase == 4 && smmDTaskIndex["completion.locket"] < smmDTaskIndex["forced.nc"] && smmDTaskIndex["completion.locket"] > smmDTaskIndex["route.paid"], "they run after the grinds and before garbo");
 	smmDTestProps["smm.daily.completionTurns"] = "0";
 	check(smmDSettingInt("completionTurns") == 0, "the cap is a setting");
-	check(to_familiar("Cooler Yeti") != $familiar[none] && to_item("li'l clown costume") != $item[none], "names in the tables resolve");
-	foreach i, name in split_string(kSmmCTotCostumes, "\\|") check(to_item(name) != $item[none], name + " is an item");
+	check(!smmCItemCounts($item[li'l clown costume]) && !smmCItemCounts($item[li'l robot costume]), "quest items are not completion targets");
+	check(smmCItemCounts($item[combat lover's locket]) && !smmCItemCounts($item[none]), "an ordinary item counts, no item does not");
+	foreach i, name in split_string(kSmmCPackages, "\\|") check(smmCItemCounts(to_item(name)), name + " is a real, permanent item");
 	foreach i, name in split_string(kSmmCPackages, "\\|") check(to_item(name) != $item[none], name + " is an item");
 
 	if (failures == 0) print("PASS smmCompletionTest: " + checks + " checks", "green");
