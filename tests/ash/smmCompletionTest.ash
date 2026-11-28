@@ -73,7 +73,7 @@ void main() {
 	check(smmCTurnsLeft(0, 0, 200, 40) == 0, "a cap of 0 turns the sweep off");
 
 	// the settings and the task list
-	check(smmDSettingInt("completionTurns") == 20 && !smmDSettingBool("completionNoncombatZones"), "defaults: 20 turns, all-combat zones only");
+	check(smmDSettingInt("completionTurns") == 100 && !smmDSettingBool("completionNoncombatZones"), "defaults: 100 turns, all-combat zones only");
 	check(smmDPhaseNames[4] == "completion" && kSmmDPhaseGarbo == 5, "completion is its own phase, before garbo");
 	check((smmDTaskIndex contains "completion.read") && (smmDTaskIndex contains "completion.locket"), "both tasks are registered");
 	check((smmDTaskIndex contains "completion.leprecondo") && (smmDTaskIndex contains "completion.heartstone"), "so are the Leprecondo and Heartstone tasks");
@@ -83,7 +83,7 @@ void main() {
 		SmmDTask t = smmDTasks[smmDTaskIndex[id]];
 		check(t.spends_turns && !t.museum && t.phase == 4 && t.ready_fn != "", id + " spends completion turns behind a readiness test");
 	}
-	check(smmDSettingInt("completionLeprecondoTurns") == 6 && smmDSettingInt("completionHeartstoneTurns") == 8, "defaults: 6 Leprecondo and 8 Heartstone turns inside the 20");
+	check(smmDSettingInt("completionLeprecondoTurns") == 6 && smmDSettingInt("completionHeartstoneTurns") == 8, "defaults: 6 Leprecondo and 8 Heartstone turns inside the 100");
 	check(smmDCompletionLeprecondoReady() != "" && smmDCompletionHeartstoneReady() != "", "without the items neither task is ready");
 	SmmDTask read = smmDTasks[smmDTaskIndex["completion.read"]];
 	SmmDTask locket = smmDTasks[smmDTaskIndex["completion.locket"]];

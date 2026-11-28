@@ -6,6 +6,7 @@ This is Sacha's personal Kingdom of Loathing code: KoLmafia scripts (ASH and Jav
 
 Further documents in `docs/`:
 
+- [TODO.md](docs/TODO.md): the one list of open work, collected from all the documents below. Add new residual work there.
 - [collection-objective.md](docs/collection-objective.md): Museum ranking policy, protected copies and item values.
 - [target-register.md](docs/target-register.md): unbuyable Display Case items and where they come from.
 - [resource-ledger.md](docs/resource-ledger.md): Tquilla's net-positive resources with a best use for each, plus bottlenecks and surpluses.
