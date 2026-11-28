@@ -145,7 +145,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.completionTurns` | 20 | Most paid turns a day for the whole completionism phase. 0 turns its fights off. |
 | `smm.daily.completionLeprecondoTurns` | 6 | Most of those turns that go to Leprecondo furniture. 0 turns it off. |
 | `smm.daily.completionHeartstoneTurns` | 8 | Most of those turns that go to Heartstone letters. 0 turns it off; letters are still taken on the phase's other fights. |
-| `smm.daily.accessTolerancePercent` | 0 | How far above its average sale price the day's ticket to Dinseylandfill may be bought, 0 to 10 percent. 0 keeps the strict ceiling. See **garbo** above. |
+| `smm.daily.accessTolerancePercent` | 0 (shared settings set 5) | How far above its average sale price the day's ticket to Dinseylandfill may be bought, 0 to 10 percent. 0 keeps the strict ceiling. `data/smm-prefs.txt` sets 5, Sacha's choice on 2026-11-28. See **garbo** above. |
 | `smm.daily.completionNoncombatZones` | false | `true` lets the sweep use zones that also hold noncombat adventures. |
 | `smm.daily.completionSkipZones` | see `smmdaily settings` | Zone groups the sweep never enters, separated by `\|`. |
 | `smm.daily.halt` | | Set before a run: stop after this task, then clear itself. |
