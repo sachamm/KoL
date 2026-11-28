@@ -195,10 +195,13 @@ void smmDCompletionRead() {
 		smmCRow("Leprecondo", found + " of 27 furniture pieces discovered", found < 27 ? "not automated yet" : "");
 	}
 	if (get_property("gingerbreadCityAvailable") == "true") {
-		boolean extra = get_property("gingerExtraAdventures") == "true";
+		// KoLmafia records these only when it watches the choice being made, so
+		// "false" and 0 can also mean "done before KoLmafia was looking". More
+		// than 20 turns in the city in one day proves the extra adventures.
+		boolean extra = get_property("gingerExtraAdventures") == "true" || get_property("_gingerbreadCityTurns").to_int() > 20;
 		int studies = get_property("gingerTrainScheduleStudies").to_int();
-		smmCRow("Gingerbread City", "extra adventures " + (extra ? "bought" : "not bought") + ", train schedule studies " + studies + " of 10",
-			(!extra || studies < 10) ? "not automated yet" : "");
+		smmCRow("Gingerbread City", "extra adventures " + (extra ? "bought" : "not on KoLmafia's record") + ", train schedule studies " + studies + " of 10 on KoLmafia's record",
+			(!extra || studies < 10) ? "unconfirmed: KoLmafia only records what it sees. If already done, type: set gingerExtraAdventures=true; set gingerTrainScheduleStudies=10" : "");
 	}
 }
 
