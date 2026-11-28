@@ -16,7 +16,6 @@ Built and tested offline, never run against the game. One nightly run answers mo
 
 ## 2. Waiting on Sacha
 
-- [ ] **Gingerbread City.** Are the extra adventures and the train schedule studies already done? KoLmafia cannot tell. If yes, type `set gingerExtraAdventures=true; set gingerTrainScheduleStudies=10` and the row closes; if no, it needs a worker. [iotm-completion-audit.md](iotm-completion-audit.md)
 - [ ] **Diet budget.** `smm.diet.budget` is 500,000 Meat a day, a figure that was never confirmed. [daily-spending.md](daily-spending.md)
 - [ ] **Diet optimizer licence.** Permission to redistribute the port of tehtmi's calculator is an open question. [diet.md](diet.md)
 - [ ] **Value of a turn.** 4,500 Meat is provisional; replace it with measured marginal farming income. [resource-ledger.md](resource-ledger.md)

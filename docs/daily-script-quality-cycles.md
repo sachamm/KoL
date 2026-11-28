@@ -11,7 +11,7 @@ Reviewed 2026-11-28 from the scheduled run of November 27 (9 PM) and the manual 
 - **Completionism.** The Heartstone letters and the Leprecondo furniture now have tasks (`completion.heartstone`, `completion.leprecondo`); see [daily-script.md](daily-script.md#completionism). They share the phase's turn cap with the locket sweep. Sacha raised that cap from 20 to 100 turns a day on November 28.
 - **The Dinsey ticket.** The ticket listed at 153,000 against a 152,142 average on November 27 and again when garbo was run by hand on November 28. Under the strict ceiling the adapter holds garbo's paid turns and the nightcap on such a day. `smm.daily.accessTolerancePercent` (default 0, so nothing changes until it is set) raises the ceiling for this one item. Sacha chose 5 percent on November 28, and `data/smm-prefs.txt` now sets it; the code default stays 0.
 
-All open work is now listed in [TODO.md](TODO.md). Still open, unchanged: the Gingerbread City row (unconfirmed, not known to be missing), the Lil' Doctor bag, `gbc win` by hand (garbo uses the city's turns when it is left alone), a forced-noncombat target chooser, and the five unattended days.
+All open work is now listed in [TODO.md](TODO.md). The Gingerbread City upgrades were confirmed done by Sacha on November 28. Still open, unchanged: the Lil' Doctor bag, `gbc win` by hand (garbo uses the city's turns when it is left alone), a forced-noncombat target chooser, and the five unattended days.
 
 ## Cycle 32: final checks and capped native evidence
 
