@@ -3,6 +3,7 @@
 
 import <smmDailyLegacy.ash>
 import <smmDailyIncome.ash>
+import <smmCompletion.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -159,7 +160,7 @@ void smmDTDiet() {
 }
 
 // ---------------------------------------------------------------------------
-// Phase 4: forced noncombats, before garbo
+// Phase 5: forced noncombats, before garbo
 
 // Fiesta Exits the Cincho de Mayo can still pay for: what is left of today's
 // Cinch, plus what the free rests left would refill (30 for each of the first
@@ -192,7 +193,7 @@ string smmDTForcedReady() {
 }
 
 // ---------------------------------------------------------------------------
-// Phase 4: garbo
+// Phase 5: garbo
 
 // Why these extra garbo arguments are refused, "" when they are fine.
 string smmDTGarboArgsProblem(string args) {
@@ -277,7 +278,7 @@ void smmDTGarbo() {
 }
 
 // ---------------------------------------------------------------------------
-// Phase 5: the nightcap, in the order it was run by hand: the free work held
+// Phase 6: the nightcap, in the order it was run by hand: the free work held
 // for the end of the day, the diet's turn generation, garbo down to the
 // diet's stop point, the nightcap drink, the overdrunk turns, good_night.
 
@@ -376,7 +377,7 @@ boolean smmDTLocketDone() {
 }
 
 // ---------------------------------------------------------------------------
-// Phase 5: close
+// Phase 7: close
 
 boolean smmDTUnfenceDone() {
  SmmDFenceState fence = smmDFenceRead();
@@ -666,27 +667,30 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "workshed", "fuel Driving Observantly, then swap the Asdon for the model train set", "smmDLWorkshedReady", "", "", "smmDLWorkshed", "", "legacy", "legacy");
 	smmDTAdd(3, "gingerbread", "Gingerbread City items", "", "", "", "smmDLGingerbread", "turns museum need=20", "legacy", "legacy");
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "", "smmDLRouteAll", "turns museum", "off", "legacy");
-	// 4 garbo. The forced noncombats go first: garbo spends free rests and Cinch otherwise.
-	smmDTAdd(4, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "", "smmDLForcedNoncombats", "turns", "legacy", "legacy");
-	smmDTAdd(4, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
-	// 5 nightcap
-	smmDTAdd(5, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "", "smmDLBeforeOverdrunk", "turns", "legacy", "legacy");
-	smmDTAdd(5, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
-	smmDTAdd(5, "garbo.final", "fence, garbo down to the diet's stop point, unfence", "smmDTGarboFinalReady", "", "smmDTGarboFinal", "", "turns", "on", "on");
-	smmDTAdd(5, "diet.finish", "diet.ash: the rest of the diet and the nightcap drink", "smmDTSoberAfterGarboReady", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
-	smmDTAdd(5, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightAdv", "", "legacy", "legacy");
- smmDTAdd(5, "goodnight.adv.fax", "overdrunk fax fight", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightFax", "", "legacy", "legacy");
- smmDTAdd(5, "goodnight.adv.spinner", "overdrunk Time-Spinner fights", "smmDTOverdrunkTurnsReady", "smmDTSpinnerDone", "", "smmDLGoodNightSpinner", "", "legacy", "legacy");
- smmDTAdd(5, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "", "smmDLGoodNightLocket", "", "legacy", "legacy");
- smmDTAdd(5, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightDaycare", "", "legacy", "legacy");
- smmDTAdd(5, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightExcess", "", "legacy", "legacy");
- smmDTAdd(5, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "", "smmDLGoodNight", "", "legacy", "legacy");
-	// 6 close
-	smmDTAdd(6, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat", "on", "on");
-	smmDTAdd(6, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat", "on", "on");
-	smmDTAdd(6, "close.store", "restock the store", "", "", "", "smmDLStore", "repeat", "legacy", "legacy");
-	smmDTAdd(6, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "", "", "", "smmDLSpend", "repeat", "legacy", "legacy");
-	smmDTAdd(6, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat", "on", "on");
+	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
+	smmDTAdd(4, "completion.read", "read the completionism checklist: locket, Heartstone, Leprecondo, Gingerbread City, familiars", "", "", "smmDCompletionRead", "", "", "on", "on");
+	smmDTAdd(4, "completion.locket", "fight monsters the combat lover's locket lacks, up to smm.daily.completionTurns paid turns", "smmDCompletionLocketReady", "", "smmDCompletionLocket", "", "turns", "on", "on");
+	// 5 garbo. The forced noncombats go first: garbo spends free rests and Cinch otherwise.
+	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "", "smmDLForcedNoncombats", "turns", "legacy", "legacy");
+	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
+	// 6 nightcap
+	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "", "smmDLBeforeOverdrunk", "turns", "legacy", "legacy");
+	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
+	smmDTAdd(6, "garbo.final", "fence, garbo down to the diet's stop point, unfence", "smmDTGarboFinalReady", "", "smmDTGarboFinal", "", "turns", "on", "on");
+	smmDTAdd(6, "diet.finish", "diet.ash: the rest of the diet and the nightcap drink", "smmDTSoberAfterGarboReady", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
+	smmDTAdd(6, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightAdv", "", "legacy", "legacy");
+ smmDTAdd(6, "goodnight.adv.fax", "overdrunk fax fight", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightFax", "", "legacy", "legacy");
+ smmDTAdd(6, "goodnight.adv.spinner", "overdrunk Time-Spinner fights", "smmDTOverdrunkTurnsReady", "smmDTSpinnerDone", "", "smmDLGoodNightSpinner", "", "legacy", "legacy");
+ smmDTAdd(6, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "", "smmDLGoodNightLocket", "", "legacy", "legacy");
+ smmDTAdd(6, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightDaycare", "", "legacy", "legacy");
+ smmDTAdd(6, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightExcess", "", "legacy", "legacy");
+ smmDTAdd(6, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "", "smmDLGoodNight", "", "legacy", "legacy");
+	// 7 close
+	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat", "on", "on");
+	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat", "on", "on");
+	smmDTAdd(7, "close.store", "restock the store", "", "", "", "smmDLStore", "repeat", "legacy", "legacy");
+	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "", "", "", "smmDLSpend", "repeat", "legacy", "legacy");
+	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat", "on", "on");
 
 	smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDLRunEnd";

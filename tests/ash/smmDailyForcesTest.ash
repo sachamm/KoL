@@ -90,7 +90,7 @@ void main() {
  fresh(); delta = 60; skillOk = false;
  check(!forcedNcFiesta() && forcedNcFailure != "", "false skill result remains unconfirmed even when state changed");
  fresh(); delta = 0;
- SmmDTask t = smmDNewTask("force.fixture", 4, "synthetic launch then target");
+ SmmDTask t = smmDNewTask("force.fixture", 5, "synthetic launch then target");
  t.do_fn = "workerFixture"; t.mode_plan = "on";
  smmDRunTask(t);
  check(targets == 0 && launches == 1, "failed launch never dispatches its target adventure");
