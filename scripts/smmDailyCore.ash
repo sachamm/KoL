@@ -288,10 +288,10 @@ record SmmDTask {
 SmmDTask [int] smmDTasks;
 int [string] smmDTaskIndex;
 
-string [int] smmDPhaseNames = {0: "preflight", 1: "breakfast", 2: "free", 3: "grinds", 4: "garbo", 5: "nightcap", 6: "close"};
+string [int] smmDPhaseNames = {0: "preflight", 1: "breakfast", 2: "free", 3: "grinds", 4: "completion", 5: "garbo", 6: "nightcap", 7: "close"};
 // From this phase on, tasks spend the adventures held back for the end of the
 // day: garbo, then the nightcap.
-int kSmmDPhaseGarbo = 4;
+int kSmmDPhaseGarbo = 5;
 
 SmmDTask smmDNewTask(string id, int phase, string about) {
 	SmmDTask t;

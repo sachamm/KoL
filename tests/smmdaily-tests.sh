@@ -69,7 +69,7 @@ done
 
 # --- 2. the ASH tests --------------------------------------------------------
 
-for t in smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest; do
+for t in smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest; do
 	out="$(mafia "$t")"
 	verdict="^[[:space:]]*(>[[:space:]]*)?PASS $t:"
 	if grep -Eq "$verdict" <<<"$out"; then pass "$(grep -E "$verdict" <<<"$out" | sed 's/^[[:space:]>]*//')"
@@ -150,7 +150,7 @@ else fail "smmdaily plan did not list the whole day"; tail -20 <<<"$out"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyLegacy.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmCompletion.ash"
 if grep -n "user_confirm\|user_prompt\|user_notify" $NEW; then fail "the engine must never ask a question"
 else pass "no user_confirm, user_prompt or user_notify in the smmDaily files"; fi
 

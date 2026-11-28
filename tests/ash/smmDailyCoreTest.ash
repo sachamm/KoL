@@ -440,10 +440,10 @@ void main() {
 	addStub(2, "t.g", "", "", "stubFreeNew", "stubPaidOld", "turns on-free", "legacy", "on");
 	addStub(3, "t.m", "", "", "stubM", "", "turns museum", "on", "on");
 	addStub(3, "t.e", "", "", "stubE", "", "turns", "on", "on");
-	addStub(4, "garbo", "", "", "stubGarbo", "", "turns", "dry", "on");
-	addStub(5, "t.r", "", "", "stubR", "", "repeat", "on", "on");
+	addStub(5, "garbo", "", "", "stubGarbo", "", "turns", "dry", "on");
+	addStub(6, "t.r", "", "", "stubR", "", "repeat", "on", "on");
 
- addStub(6, "t.bad", "", "", "stubCommandFailure", "", "", "off", "off");
+ addStub(7, "t.bad", "", "", "stubCommandFailure", "", "", "off", "off");
  smmDSet("smm.daily.task.t.bad", "off");
 	testSettings();
 	testModes();

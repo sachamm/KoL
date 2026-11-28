@@ -29,7 +29,7 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 |---|---|
 | `smmdaily plan [phase\|task]` | Lists the tasks and where each stands. Changes nothing. |
 | `smmdaily dry [phase\|task]` | Walks the day and prints what would run. Changes nothing. |
-| `smmdaily run [phase\|task]` | Runs the day, or one phase (`preflight`, `breakfast`, `free`, `grinds`, `garbo`, `close`) or one task. |
+| `smmdaily run [phase\|task]` | Runs the day, or one phase (`preflight`, `breakfast`, `free`, `grinds`, `completion`, `garbo`, `nightcap`, `close`) or one task. |
 | `smmdaily status` | The plan, the spending ledger, the fence and the run lock. |
 | `smmdaily journal [n]` | Today's journal, or its last n lines. |
 | `smmdaily retry <task>` | Lets a failed or finished task run again. Counters and spending are kept. |
@@ -63,6 +63,8 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `champagne`, `oasis` | As in `dailyGrind()` | legacy | off |
 | | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | legacy |
 | | `route.paid` | The IoTM route again, with paid turns | off | legacy |
+| completion | `completion.read` | Reads the completionism checklist from the game and prints it: the locket's missing monsters (also written to `data/smm-completion-live-<playerid>.txt`), Heartstone words, Leprecondo furniture, Gingerbread City upgrades, IoTM familiars under 20 lb, Tot costumes. Spends nothing. | on | on |
+| | `completion.locket` | Fights monsters the combat lover's locket lacks: up to `smm.daily.completionTurns` paid turns in the reachable zone most likely to hold one, with the locket on and the least trained IoTM familiar out | on | on |
 | garbo | `forced.nc` | `grindRufusAndTheShadowRiftsForFree`: spikolodon spikes, McHugeLarge Avalanches and Fiesta Exits (resting for Cinch) at the Shadow Rift, before garbo can spend the rests and Cinch | legacy | legacy |
 | | `garbo` | Fence, `garbo -N`, unfence | on | on |
 | nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | legacy |
@@ -81,6 +83,18 @@ The `close` tasks run on every `smmdaily run`, and come after `good_night`, so t
 The nightcap tasks wait for garbo to have finished today, so with `smm.daily.task.garbo = dry` you can still run garbo by hand and then `smmdaily run` again for the rest. `goodnight.adv` and `goodnight` wait for the nightcap drink.
 
 The existing `smm.dailyGrind.<name>` switches, the paid-turn budget and the turn-value test in [daily-spending.md](daily-spending.md) still apply to the grinds, because the tasks call the same code.
+
+## Completionism
+
+The `completion` phase serves the second goal in [aftercore-goals.md](aftercore-goals.md). What it works from is in [iotm-completion-audit.md](iotm-completion-audit.md). It runs after the Museum grinds and before garbo.
+
+- **`completion.read`** changes nothing. Each row it prints names what is left and whether a task does it yet. Heartstone, Leprecondo, Gingerbread City and Tot costumes are read but not automated.
+- **`completion.locket`** is the only part that spends anything. Before each turn it reads the locket again, scores every zone it may enter by the chance that one adventure meets a missing monster, and adventures once in the best one. It stops at the daily cap, when the adventures kept for garbo and the end of the day would be touched, at low HP or Beaten Up, or when no zone qualifies.
+- **Zones it will not enter:** zones that also hold noncombat adventures (an unanswered choice stops the day; `smm.daily.completionNoncombatZones = true` allows them), underwater zones without Fishy, and the groups in `smm.daily.completionSkipZones` (daily-limited zones that belong to other tasks, clan dungeons, event zones). A zone that refuses to start is left alone for the rest of the day.
+- **Cost.** Each turn is one not given to garbo, so 20 turns forgo about 90,000 Meat at the 4,500 turn value. It buys nothing. The turns are counted in `_smm.completion.turnsUsed` and are separate from the Museum grind cap.
+- It puts the locket in the third accessory slot and takes out the least trained IoTM familiar under 20 lb, then puts back what was there.
+
+It has compiled and its arithmetic is tested offline (`tests/ash/smmCompletionTest.ash`). It has not run against the game.
 
 ## Safeguards
 
@@ -122,6 +136,10 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.garboAutoConfirm` | false | `true` sets `garbo_autoUserConfirm` while smmdaily runs garbo, so garbo answers its own questions. garbo calls that option experimental; left off, a garbo question waits with no timeout. |
 | `smm.daily.mpFloor` | 2000 | MP restored to after breakfast. |
 | `smm.daily.mpLow` | 400 | No task starts under this while a free restore is left. |
+| `smm.daily.completionTurns` | 20 | Most paid turns a day for the locket sweep. 0 turns it off. |
+| `smm.daily.completionNoncombatZones` | false | `true` lets the sweep use zones that also hold noncombat adventures. |
+| `smm.daily.completionSkipZones` | see `smmdaily settings` | Zone groups the sweep never enters, separated by `\|`. |
+| `smm.daily.completionTrainFamiliars` | true | Take the least trained IoTM familiar under 20 lb on the sweep. |
 | `smm.daily.halt` | | Set before a run: stop after this task, then clear itself. |
 | `smm.daily.applyPrefs` | true | `day.open` runs `smmPrefs apply`, so settings that `git update` brought in apply the same day. `false` only checks. |
 
@@ -180,6 +198,7 @@ The added `smmDailyReviewTest` covers combat policies, signed item changes, tran
 | `scripts/smmDailyFence.ash` | Persistent fence ownership, transfer intent and recovery. |
 | `scripts/smmDailyLegacy.ash` | Today's code, one function per task. |
 | `scripts/smmDailyTasks.ash` | The new tasks, the audit table, and the day's task list. |
+| `scripts/smmCompletion.ash` | The completionism phase: the checklist and the locket sweep. |
 | `scripts/smmSpend.ash` | Gained the operating-spend figure in the budget. |
 
 ## Tests
@@ -194,6 +213,7 @@ The added `smmDailyReviewTest` covers combat policies, signed item changes, tran
 - every function a task names exists, and every KoLmafia preference the new files read exists in r29462;
 - the Day 0 settings are in `data/smm-prefs.txt` and `smm.daily.runner` is not.
 - `diet.ash` compiles, plans a day logged out, keeps its price rule, budget and adventure bounds (`tests/ash/smmDietTest.ash`), and has the same default budget as `smmDailyGate.ash`.
+- the completionism phase picks its targets, zones and turn budget correctly (`tests/ash/smmCompletionTest.ash`);
 - NPC resale respects the fourteen-day demand window, one-year stock ceiling, remaining spending budget, jelly versus pants-only profit, exact vendor rows and receipt checks, and reconciles the NPC log's pants-only charge (`tests/ash/smmNpcResaleTest.ash`). See [daily-spending.md](daily-spending.md#npc-resale-batches).
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
