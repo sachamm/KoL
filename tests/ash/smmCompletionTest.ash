@@ -55,6 +55,14 @@ void main() {
 	check(smmCSkipReason("Hobopolis Town Square", "Hobopolis", "Clan Basement", "indoor", 100.0, false, true, skip, "") != "", "clan dungeons are refused");
 	check(smmCSkipReason("The Slime Tube", "Clan Basement", "Clan Basement", "indoor", 100.0, false, true, skip, "") != "", "a zone refused by its group");
 	check(smmCSkipReason("Noob Cave", "Mountain", "Mountain", "indoor", 100.0, false, true, skip, "Noob Cave|The Dire Warren") != "", "a zone that refused to start is not tried again");
+	check(smmCSkipReason("The Feeding Chamber", "Orchard", "IsleWar", "indoor", 100.0, false, true, skip, "") != "", "the orchard chambers use up glands");
+	foreach group in $strings[Astral, Shape of Mole, Rabbit Hole, Suburbs, Wormwood, Spaaace, Deep Machine Tunnels] {
+		check(smmCAccessEffect(group) != "", group + " is gated on its access effect");
+		check(to_effect(smmCAccessEffect(group)) != $effect[none], group + " names a real effect");
+	}
+	check(smmCAccessEffect("Manor0") == "", "an ordinary zone group has no access effect");
+	check(smmCZoneSkip($location[Domed City of Ronaldus]) != "", "Spaaace is refused without Transpondent");
+	check(smmCZoneSkip($location[The Clumsiness Grove]) != "", "the Suburbs are refused without Dis Abled");
 	check(smmCListed("a|B|c", "b") && !smmCListed("a|b", "") && !smmCListed("", "a"), "list matching ignores case and empty names");
 
 	// the turn budget

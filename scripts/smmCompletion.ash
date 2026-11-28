@@ -15,7 +15,7 @@ import <smmDailyCore.ash>
 boolean smmCSettings =
 	smmDDeclare("completionTurns", "20", "most paid turns a day the completionism phase spends filling the combat lover's locket; 0 turns the sweep off")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use zones that also hold noncombat adventures. An unanswered choice stops the day, so the default keeps to all-combat zones")
-	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Events|Crimbo|Twitch|Removed", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons and event zones")
+	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands) and event zones")
 	&& smmDDeclare("completionTrainFamiliars", "true", "true takes the least trained IoTM familiar under 20 lb along on the locket sweep");
 
 // ---------------------------------------------------------------------------
@@ -45,6 +45,23 @@ boolean smmCListed(string list, string name) {
 	foreach i, entry in split_string(list, "\\|")
 		if (entry != "" && entry.to_lower_case() == name.to_lower_case()) return true;
 	return false;
+}
+
+// Zone groups KoLmafia opens by using up an item when their effect is not
+// running (a transporter transponder for Spaaace, a devilish folio for the
+// Suburbs of Dis, and so on). The sweep only enters them while the effect is
+// already active, so it never spends an access item. "" for any other group.
+string smmCAccessEffect(string zone) {
+	switch (zone) {
+		case "Astral": return "Half-Astral";
+		case "Shape of Mole": return "Shape of...Mole!";
+		case "Rabbit Hole": return "Down the Rabbit Hole";
+		case "Suburbs": return "Dis Abled";
+		case "Wormwood": return "Absinthe-Minded";
+		case "Spaaace": return "Transpondent";
+		case "Deep Machine Tunnels": return "Inside The Snowglobe";
+	}
+	return "";
 }
 
 // Why the sweep stays out of a zone, "" when it may go in.
@@ -105,6 +122,8 @@ familiar smmCLeastTrained() {
 }
 
 string smmCZoneSkip(location place) {
+	string access = smmCAccessEffect(place.zone);
+	if (access != "" && have_effect(to_effect(access)) <= 0) return "it would use up an access item (" + access + " is not active)";
 	return smmCSkipReason(place.to_string(), place.zone, place.parent, place.environment, place.combat_percent,
 		have_effect($effect[Fishy]) > 0, smmDSettingBool("completionNoncombatZones"),
 		smmDSetting("completionSkipZones"), smmDGet(kSmmCBadZonesKey));
