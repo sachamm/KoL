@@ -25,6 +25,7 @@ boolean smmCSettings =
 	smmDDeclare("completionTurns", "100", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
 	&& smmDDeclare("completionLeprecondoTurns", "6", "most of those turns a day that go to Leprecondo furniture (the first piece of a day takes 6 encounters in its zone); 0 turns it off")
 	&& smmDDeclare("completionHeartstoneTurns", "8", "most of those turns a day that go to Heartstone letters; 0 turns it off (letters are still taken on the phase's other fights)")
+	&& smmDDeclare("completionCupidBow", "true", "true takes a familiar whose own equipment is not owned along on the phase's fights with the toy Cupid bow on: five fights with one familiar give its equipment, once a day each")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use zones that also hold noncombat adventures. An unanswered choice stops the day, so the default keeps to all-combat zones")
 	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands) and event zones");
 
@@ -326,6 +327,84 @@ void smmCReadLeprecondo() {
 	smmCRow("Leprecondo", (kSmmCFurnitureCount - count(missing)) + " of " + kSmmCFurnitureCount + " furniture pieces discovered", next);
 }
 
+// ---------------------------------------------------------------------------
+// Toy Cupid bow. Five fights with the bow on one familiar give that familiar's
+// own equipment, once a day for each familiar. KoLmafia counts the fights in
+// cupidBowFights for cupidBowLastFamiliar and lists the familiars done today in
+// _cupidBowFamiliars. The phase's fights are otherwise empty of familiar work,
+// so a familiar whose equipment is owned nowhere rides along.
+
+int kSmmCBowFights = 5;
+
+// Familiar ids listed in _cupidBowFamiliars, whatever separates them.
+boolean [int] smmCBowDone(string list) {
+	boolean [int] done;
+	matcher m = create_matcher("\\d+", list);
+	while (m.find()) done[m.group(0).to_int()] = true;
+	return done;
+}
+
+// The familiar to take: the one already under way if it still lacks its
+// equipment, else the lacking one with the lowest id not done today. 0 = none.
+int smmCBowPick(boolean [int] lacking, boolean [int] done, int last, int fights) {
+	if (last > 0 && fights > 0 && fights < kSmmCBowFights && (lacking contains last) && !(done contains last)) return last;
+	int pick = 0;
+	foreach id in lacking
+		if (!(done contains id) && (pick == 0 || id < pick)) pick = id;
+	return pick;
+}
+
+int smmCOwnedAnywhere(item it) {
+	int n = item_amount(it) + closet_amount(it) + storage_amount(it) + display_amount(it);
+	foreach f in $familiars[]
+		if (have_familiar(f) && familiar_equipped_equipment(f) == it) n += 1;
+	return n;
+}
+
+// Owned familiars whose own equipment is owned nowhere, by familiar id.
+boolean [int] smmCBowLacking() {
+	boolean [int] lacking;
+	foreach f in $familiars[] {
+		if (!have_familiar(f)) continue;
+		item gear = familiar_equipment(f);
+		if (gear == $item[none] || gear == $item[toy Cupid bow]) continue;
+		if (smmCOwnedAnywhere(gear) < 1) lacking[f.to_int()] = true;
+	}
+	return lacking;
+}
+
+boolean smmCHasBow() { return smmCOwnedAnywhere($item[toy Cupid bow]) - storage_amount($item[toy Cupid bow]) - display_amount($item[toy Cupid bow]) > 0; }
+
+familiar smmCBowNext() {
+	if (!smmDSettingBool("completionCupidBow") || !smmCHasBow()) return $familiar[none];
+	int id = smmCBowPick(smmCBowLacking(), smmCBowDone(get_property("_cupidBowFamiliars")),
+		get_property("cupidBowLastFamiliar").to_int(), get_property("cupidBowFights").to_int());
+	return id == 0 ? $familiar[none] : to_familiar(id);
+}
+
+void smmCReadBow() {
+	boolean [int] lacking = smmCBowLacking();
+	string names = "";
+	int shown = 0;
+	foreach id in lacking {
+		if (shown < 8) names += (names == "" ? "" : ", ") + to_familiar(id);
+		shown += 1;
+	}
+	if (shown > 8) names += " and " + (shown - 8) + " more";
+	familiar next = smmCBowNext();
+	smmCRow("toy Cupid bow", count(lacking) == 0 ? "every owned familiar's own equipment is owned" : count(lacking) + " owned familiars lack their own equipment: " + names,
+		count(lacking) == 0 ? "" : (next == $familiar[none] ? "none can ride today (each familiar once a day; smm.daily.completionCupidBow)" : next + " rides on the phase's fights next, " + kSmmCBowFights + " fights for each"));
+}
+
+// Takes the next familiar out with the bow on. False = nothing changed.
+boolean smmCBowRide() {
+	familiar rider = smmCBowNext();
+	if (rider == $familiar[none]) return false;
+	if (my_familiar() != rider && !use_familiar(rider)) return false;
+	if (equipped_item($slot[familiar]) != $item[toy Cupid bow] && !equip($slot[familiar], $item[toy Cupid bow])) return false;
+	return true;
+}
+
 void smmDCompletionRead() {
 	print("Completionism checklist (docs/iotm-completion-audit.md)", "blue");
 	foreach i, name in split_string(kSmmCPackages, "\\|") {
@@ -346,6 +425,7 @@ void smmDCompletionRead() {
 	}
 	if (smmCHasHeartstone()) smmCReadHeartstone(missing);
 	if (available_amount($item[Leprecondo]) > 0) smmCReadLeprecondo();
+	if (smmCHasBow()) smmCReadBow();
 	if (get_property("gingerbreadCityAvailable") == "true") {
 		// KoLmafia records these only when it watches the choice being made, so
 		// "false" and 0 can also mean "done before KoLmafia was looking". More
@@ -425,6 +505,10 @@ boolean smmCWear(string mode) {
 void smmCSweep(string mode) {
 	item [slot] worn;
 	foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
+	familiar wasOut = my_familiar();
+	item wasOn = equipped_item($slot[familiar]);
+	boolean rode = false;
+	int gear = 0;       // familiar equipment from the toy Cupid bow
 	int found = 0;       // new locket monsters
 	int letters = 0;     // Heartstone letters taken
 	int pieces = 0;      // furniture found
@@ -471,6 +555,8 @@ void smmCSweep(string mode) {
 				print("smmDaily: " + smmCSweepName(mode) + " has no reachable zone for its next target. smm.daily.completionNoncombatZones = true widens the search.", "gray");
 				break;
 			}
+			string bowBefore = get_property("_cupidBowFamiliars");
+			if (smmCBowRide()) rode = true;
 			int before = total_turns_played();
 			int held = count(have);
 			boolean went = adv1(place, -1, "");
@@ -487,6 +573,7 @@ void smmCSweep(string mode) {
 				} else if (went) set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
 			}
 			if (current_round() > 0 || handling_choice()) break; // the engine stops the run and says why
+			if (get_property("_cupidBowFamiliars") != bowBefore) gear += 1;
 			// A wanted monster was met and the letters did not move: the steal is
 			// not registering. Twice in a day stops the Heartstone sweep.
 			if (get_property("heartstoneLetters") != lettersBefore) letters += 1;
@@ -504,6 +591,13 @@ void smmCSweep(string mode) {
 		}
 	} finally {
 		smmDSet(kSmmHStealKey, "false");
+		if (rode && current_round() == 0 && !handling_choice()) {
+			// The bow goes back to the familiar it came from, which also frees
+			// the last rider's slot.
+			if (my_familiar() != wasOut) use_familiar(wasOut);
+			if (wasOn != $item[none] && equipped_item($slot[familiar]) != wasOn && !equip($slot[familiar], wasOn))
+				print("smmDaily: " + smmCSweepName(mode) + " could not put " + wasOn + " back on " + wasOut + ".", "orange");
+		}
 		if (current_round() == 0 && !handling_choice())
 			foreach acc in $slots[acc1, acc2, acc3]
 				if (equipped_item(acc) != worn[acc] && !equip(acc, worn[acc]))
@@ -512,7 +606,7 @@ void smmCSweep(string mode) {
 	smmDSet(kSmmCNewKey, (smmDGet(kSmmCNewKey).to_int() + found).to_string());
 	print("smmDaily: " + smmCSweepName(mode) + " spent " + turns + " turns (" + smmDGet(kSmmCTurnsKey) + " of " + smmDSettingInt("completionTurns")
 		+ " completion turns today): " + found + " new locket monsters, " + letters + " Heartstone letters (now '" + get_property("heartstoneLetters") + "'), "
-		+ pieces + " Leprecondo pieces.", "blue");
+		+ pieces + " Leprecondo pieces, " + gear + " familiar equipment from the toy Cupid bow.", "blue");
 }
 
 void smmDCompletionLocket() { smmCSweep("locket"); }

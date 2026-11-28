@@ -38,6 +38,8 @@ In a source line, `*` marks an input Meat cannot buy. `[boss]` drops are usually
 
 ## The source file
 
+**IoTM packages.** The map from each Item of the Month to its opened form and products lives in `scripts/smmIotmItems.ash`, shared with `dc.ash`. An item with no other source that the map lists is no longer `unknown`: when its package is sold in the mall it counts as obtainable with Meat (`package-buy`) and leaves the register; when the package cannot be traded it is a `oneoff` whose source names the package.
+
 `data/smm-target-sources.txt` holds what Mafia's data cannot say. It is tab-separated: item (name or number), kind, attempts per day, source, note.
 
 | Kind | Use it for |
@@ -66,8 +68,11 @@ When every listed collector has exactly one copy, the source column says the ite
 
 `targets item` also shows what a copy is worth if spent or sold, from `smmValue`. The spending rules in `smmMuseumPolicy.ash` are separate and stricter: they reserve owned copies up to first place plus the buffer.
 
+## Measured rate
+
+When a daily grind that names a collection target completes, it adds to three preferences for that item: `smm.target.<item id>.days`, `.turns` and `.gained`. `targets item <name>` prints them and, from the stored ranking, how many more days of that grind the top ten and sole first place would take at that rate. Nothing is estimated before a first completed grind.
+
 ## Not done yet
 
-- Attempts and outcomes are not logged, so there are no measured drop rates and no days-to-top-ten estimate.
+- The measured rate only covers the named target of a daily grind. Other sources (a drop met on the route, a coinmaster) are not logged, and the register table does not show the estimate yet.
 - The register does not yet steer `dailyGrind()` or the IoTM route.
-- `dc.ash` has a map from each IoTM to its opened form and products. The register does not read it, so an opened IoTM shows as `unknown` even though the package is sold in the mall.

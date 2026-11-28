@@ -58,8 +58,8 @@ void smmTGSummary() {
         kinds[smmTGKind(it)] += 1;
     }
     print("Display Case items: " + displayable, "blue");
-    print("Obtainable with Meat: mall " + how["mall"] + ", NPC store " + how["npc"] + ", coinmaster with buyable currency " + how["coin-buy"] + ", crafted from buyable parts " + how["craft-buy"]);
-    print("Not obtainable with Meat: monster drop " + how["drop"] + ", coinmaster with unbuyable currency " + how["coin"] + ", crafted from unbuyable parts " + how["craft"] + ", no known source " + how["unknown"]);
+    print("Obtainable with Meat: mall " + how["mall"] + ", NPC store " + how["npc"] + ", coinmaster with buyable currency " + how["coin-buy"] + ", crafted from buyable parts " + how["craft-buy"] + ", out of an IoTM package sold in the mall " + how["package-buy"]);
+    print("Not obtainable with Meat: monster drop " + how["drop"] + ", coinmaster with unbuyable currency " + how["coin"] + ", crafted from unbuyable parts " + how["craft"] + ", out of an IoTM package that cannot be traded " + how["package"] + ", no known source " + how["unknown"]);
     print("Register kinds: repeatable " + kinds["repeatable"] + ", one-off " + kinds["oneoff"] + ", ignored " + kinds["ignore"] + ", unknown " + kinds["unknown"] + ", buyable " + kinds["buyable"]);
 }
 
@@ -89,6 +89,13 @@ void smmTGItem(string name) {
         print("Museum: " + rank.holders + " collectors, largest " + rank.top + "; we are " + (rank.my_rank > 0 ? "#" + rank.my_rank + " with " + rank.mine : "not listed") + ".");
         print("Top ten needs " + rank.top10 + " (ties count): " + max(0, rank.top10 - owned) + " more to acquire, " + max(0, min(smmTGHeld(it), rank.top10 - smmTGCase(it))) + " to move into the case.");
         print("Sole first needs " + rank.top1 + ": " + max(0, rank.top1 - owned) + " more to acquire.");
+        string measured = smmTGMeasured(it);
+        if (measured != "") {
+            int ten = smmTGDaysTo(it, max(0, rank.top10 - owned));
+            int first = smmTGDaysTo(it, max(0, rank.top1 - owned));
+            print("Measured: " + measured + ". At that rate: top ten in " + (ten < 0 ? "an unknown number of" : ten.to_string()) + " days, sole first in "
+                + (first < 0 ? "an unknown number of" : first.to_string()) + " days of the grind.");
+        } else print("Measured: nothing yet. A completed daily grind that names this item as its target logs its days, turns and copies.");
     } else print("Museum ranking unavailable.", "orange");
 }
 

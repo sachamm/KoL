@@ -31,8 +31,8 @@ The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns
 
 - **3 were still in their packages** on 2026-11-27. Sacha opened them on 2026-11-28.
 - **1 is the locket**, whose state needs a live read. It is expected to be the largest job by far.
-- **3 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone, Leprecondo and the Lil' Doctor bag. Gingerbread City's two upgrades are done (Sacha, 2026-11-28).
-- **2 more need a live read** before anything can be said: the toy Cupid bow and tattoos.
+- **2 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone and Leprecondo. The Lil' Doctor bag is at its cap (7 upgrades, 35 house calls). Gingerbread City's two upgrades are done (Sacha, 2026-11-28).
+- **1 more needs a live read** before anything can be said: tattoos. The toy Cupid bow is read by `completion.read` and rides on the phase's fights.
 - The rest are either complete or have no permanent progress to make.
 
 Suggested order for the phase, cheapest first: start Heartstone letters and locket ride-alongs on fights that happen anyway, then spend leftover turns on Leprecondo furniture and targeted locket sweeps.
@@ -57,7 +57,6 @@ Completionism is permanent progress only (Sacha, 2026-11-28). A row is left out 
 | **Combat lover's locket** | Owned and worn on Spacegate turns. Collection unknown (see limits). KoLmafia r29462 lists 1,449 monsters that are copyable and not bosses. | Fight each missing monster once with the locket equipped. | One fight per monster. Free when the monster is met on a turn or free fight that happens anyway, at the price of an accessory slot. Otherwise 1 turn each, more for rare monsters. Some need a day pass, an event zone or a wish. | Yes, in two parts: keep the locket on whenever the current zone still holds a missing monster, and sweep zones with leftover turns. The live read gives the per-zone list. |
 | **Heartstone** | `heartstoneKillUnlocked`, `BanishUnlocked`, `StunUnlocked`, `LuckUnlocked`, `PalsUnlocked` and `BuffUnlocked` are all `false`; `heartstoneLetters` is empty; the stone is in inventory, not worn. Preference only. | Spell the six four-letter words, one per skill. They are BOOM, GONE, STUN, LUCK, BUDS and BUFF (the KoL wiki's Heartstone page, read 2026-11-28). A letter is taken in combat with the Steal Monster's Heart skill, from a monster whose name (spaces removed) has an odd length; the letter is the middle one. | One Steal Monster's Heart per letter, 24 in all. Free if they ride on scheduled fights against suitable monsters, at the price of an accessory slot; otherwise a turn each. | Yes, but it needs the combat script to cast the skill on chosen monsters. Unlocked words are permanent; loose letters are lost on ascension, so finish a word once started. **Automated:** `completion.heartstone`, and every other fight of the phase, takes a letter only when it continues a locked word. |
 | **Leprecondo** | 19 of 27 furniture pieces discovered. Missing: 7, 10, 15, 16, 18, 19, 24, 26. | Adventure in each missing piece's zone with the Leprecondo in inventory. List under [Leprecondo furniture](#leprecondo-furniture). | A few turns per piece. The sensory deprivation tank also needs the Marinara Trench map, which is not bought. | Yes. KoLmafia records `leprecondoDiscovered`. At most five of the eight are reachable this ascension. **Automated:** `completion.leprecondo` looks for one piece a day (the first of a day takes 6 encounters in its zone, later ones 36 and more). |
-| **Lil' Doctor bag** | `doctorBagUpgrades=7`. A house call is open: bring anti-anti-antidote to the Hidden Hospital. | Finish the open house call, and keep doing them if the bag is not at its upgrade cap. | An item at mall price and about a turn per call. | Yes. The upgrade cap was not confirmed. |
 
 ### Leprecondo furniture
 
@@ -79,7 +78,6 @@ Nothing can be said about these from files.
 | IoTM | What is unknown | How to read it | Likely action |
 |---|---|---|---|
 | Combat lover's locket | Which monsters it holds. | `smmdaily run completion.read` | See [Needs action](#needs-action). |
-| Toy Cupid bow | Which familiars have already had their equipment from the bow. | Compare owned familiar equipment against the 173 familiars. Not done here. | Five fights with the bow on each remaining familiar. Rides on any fights. Overlaps the Museum goal, since familiar equipment is displayable. |
 | IoTM tattoos and trophies | FantasyRealm, Spacegate, PirateRealm, TakerSpace, burning leaves, Interesting Coin and similar tattoos; the state capture does not include tattoos. | Read the tattoo page. | Buy or craft any that are missing with the item's own currency. |
 
 ### Live read
@@ -97,6 +95,7 @@ Nothing can be said about these from files.
 Complete on the evidence available:
 
 - **Gingerbread City:** clock, retail district and sewers unlocked, extra adventures bought and the train schedule studied 10 times. Sacha confirmed the last two on 2026-11-28; KoLmafia had never watched them, so `data/smm-prefs.txt` sets `gingerExtraAdventures=true` and `gingerTrainScheduleStudies=10` on every machine. The dig, law, gym and blackmail chains and the subway line reset on ascension and are excluded.
+- **Lil' Doctor bag:** `doctorBagUpgrades=7`, which is the cap: one upgrade for each five house calls, up to seven (KoL wiki, read 2026-11-28). Further house calls only pay Meat.
 - **Beach Comb:** all 11 beach heads unlocked.
 - **PirateRealm:** all 18 Fun-a-Log unlocks, both skill books learned.
 - **Spacegate:** all three vaccines unlocked.
@@ -149,5 +148,6 @@ Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receive
 ## What the phase needs next
 
 1. A live run of the `completion` phase, to size the locket work and to see how many zones the sweep can reach with its cautious defaults.
-2. A first live run of the Heartstone and Leprecondo tasks (built 2026-11-28, tested offline only). Still without a worker: the Lil' Doctor bag.
-3. A reader for the toy Cupid bow and tattoos.
+2. A first live run of the Heartstone and Leprecondo tasks (built 2026-11-28, tested offline only).
+3. A first live run of the toy Cupid bow ride-along (built 2026-11-28).
+4. A reader for tattoos, which needs a saved copy of the tattoo page to be written against.
