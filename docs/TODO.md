@@ -6,7 +6,7 @@ Collected 2026-11-28 from every document in `docs/`, the code's own notes and th
 
 Built and tested offline, never run against the game. One nightly run answers most of these.
 
-- [ ] **Completionism turns.** `completion.heartstone`, `completion.leprecondo` and `completion.locket` have never spent a turn. Check that letters are stolen, furniture is found, the sweep reaches zones, and what 100 turns a day (the cap since 2026-11-28) costs garbo. [daily-script.md](daily-script.md#completionism)
+- [ ] **Completionism turns.** `completion.heartstone`, `completion.leprecondo` and `completion.locket` have never spent a turn, and neither has the toy Cupid bow ride-along. Check that letters are stolen, furniture is found, the sweep reaches zones, and what 100 turns a day (the cap since 2026-11-28) costs garbo. [daily-script.md](daily-script.md#completionism)
 - [ ] **Dinsey ticket at 5 percent.** Check that the ticket is bought when it lists within 5 percent of its average, and that garbo's paid turns and the nightcap follow. [daily-script.md](daily-script.md)
 - [ ] **Beaten Up before a forced noncombat.** The cure after the June cleaver's Poetic Justice, and the refusal to launch a carrier while Beaten Up. [quality cycle 33](daily-script-quality-cycles.md)
 - [ ] **Black Rose Garden guard.** Fixed in cycles 22 and 23; no run has reached the task through the adapter since. [quality cycles](daily-script-quality-cycles.md)
@@ -22,9 +22,8 @@ Built and tested offline, never run against the game. One nightly run answers mo
 
 ## 3. Completionism
 
-- [ ] **Lil' Doctor bag.** Seven upgrades and a house call open (anti-anti-antidote to the Hidden Hospital). No worker; the upgrade cap is unconfirmed. [iotm-completion-audit.md](iotm-completion-audit.md)
-- [ ] **Toy Cupid bow.** No reader for which familiars have had their equipment. Five fights with the bow on each one that has not. Also Museum work, since familiar equipment is displayable.
-- [ ] **IoTM tattoos and trophies.** No reader for the tattoo page (FantasyRealm, Spacegate, PirateRealm, TakerSpace, burning leaves, Interesting Coin and others).
+- [ ] **Toy Cupid bow as a Museum farm.** The completion phase now takes familiars that own none of their equipment. Each familiar gives one a day, so further copies for Museum rank are a route item, not built.
+- [ ] **IoTM tattoos and trophies.** No reader for the tattoo page (FantasyRealm, Spacegate, PirateRealm, TakerSpace, burning leaves, Interesting Coin and others). Needs a saved copy of the tattoo page (`account_tattoos.php`) to write the reader against.
 - [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
 - [ ] **Locket route carriers.** Broader conditional-drop evaluation and an exhaustive target search. [iotm-route.md](iotm-route.md)
@@ -38,17 +37,15 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 - [ ] **Block a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying and are checked afterwards.
 - [ ] **New implementations of the legacy tasks.** Only `day.open`, `mp.bootstrap`, `garbo`, the completion phase and the close tasks are new code; the rest wraps `dailyGrind()`.
 - [ ] **Planner pools** for MP, banishes, paid turns and organs. Banishes need a per-source model (uses, slots, duration, turn cost).
-- [ ] **Free-fight adapters** for Snojo and CyberRealm with access checks, and the `burnMP` and `moodExecute` fixes in KoLUtils.
+- [ ] **CyberRealm free-fight adapter** with an access check (garbo fights there today; Tquilla has no Snojo). The `burnMP` and `moodExecute` fixes are in KoLUtils, a repository these sessions cannot reach.
 - [ ] **Museum valuation**: the Meat price of a Museum place, liquidity values, garbo's price overrides file.
-- [ ] **Values in the audit.** It lists unused daily resources without a value or an owner for each.
+- [ ] **Values in the audit.** It lists unused daily resources with an owner for each, without a value. The values wait on the measurements in section 7.
 - [ ] **`gbc win` by hand.** Its buff-cost question is in code no task runs; garbo uses the city's turns when left alone.
-- [ ] **`grindDrip()` on prism day** (`smmDailyLegacy.ash`): should not run on the day the prism breaks.
-- [ ] **Offline tests in the cloud.** Ten checks in `tests/smmdaily-tests.sh` fail there because JavaScript tests cannot resolve modules through the test symlinks. Copy the files instead of linking them.
 
 ## 5. Museum and collection
 
 - [ ] **Refresh the rankings.** Unknown rankings block spending and selling. Confirm the nine cheap first places bought on November 24 still hold. [resource-ledger.md](resource-ledger.md)
-- [ ] **Target register.** Log attempts and outcomes (drop rates, days to top ten); let the register steer `dailyGrind()` and the IoTM route; read `dc.ash`'s map so an opened IoTM is not `unknown`. [target-register.md](target-register.md)
+- [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Its measured rate covers grind targets only; log other sources and show the days-to-rank estimate in the table. [target-register.md](target-register.md)
 - [ ] **Portfolio.** One budgeted buy-or-sell decision across many items, an audit of legacy consumers outside the route, and collection-aware production chains. [collection-objective.md](collection-objective.md)
 - [ ] **Shop gear never bought** with an IoTM's own currency (Sept-Ember, lathe, Mini Kiwi, Spacegate gear): Display Case targets.
 
@@ -56,7 +53,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 - [ ] **Items without an adapter**, newest first: shrunken head, Monodent wave and lightning, Möbius ring, Cooler Yeti, Peridot of Peril, toy Cupid bow, Peace Turkey, Clan Photo Booth, then everything from August 2024 back that the route does not list. [iotm-route.md](iotm-route.md)
 - [ ] **Parts left out of existing adapters**: TakerSpace workshed comparison, bat wings' other abilities, Sept-Ember fights, the kiwitini, leaf monsters.
-- [ ] **Workers for the three IoTMs opened on November 28**: Skeleton of Crimbo Past, legendary seal-clubbing club, Meat Shield Maiden.
+- [ ] **The legendary seal-clubbing club** has no worker by design: its three skills need a valuation first (Across the Battlefield, Next Week, Back in Time). The Skeleton of Crimbo Past and Meat Shield Maiden workers already exist and start now that the familiars are owned; check them on a live run.
 
 ## 7. Measurements
 
@@ -68,5 +65,7 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 - [ ] Calibrate the liquidation model against realised sales.
 
 ## 8. Old notes in the scripts
+
+`grindDrip()` carries a note not to run on the day the prism breaks; that only matters after an ascension.
 
 Roughly 90 `TODO` comments sit in the older scripts, mostly `smmUnrestricted.ash`, `smmAutomation.ash` and `smmConsult.ash`. Most are small ideas, not commitments. To list them: `grep -n TODO scripts/*.ash`.

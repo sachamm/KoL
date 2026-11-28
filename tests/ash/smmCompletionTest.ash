@@ -150,6 +150,22 @@ void main() {
 	check(count(early) == 6 && smmCFurniturePick(early, blocked, tried) == 0, "the six any-zone pieces have no zone to search");
 	check(smmCFurnitureBlock(26) != "" && smmCFurnitureBlock(27) != "" && smmCFurnitureBlock(7) != "", "clan dungeons and the sea floor without Fishy are out of reach");
 
+	// toy Cupid bow
+	check(smmDSettingBool("completionCupidBow"), "the bow rides by default");
+	boolean [int] doneToday = smmCBowDone("12;40, 7");
+	check(count(doneToday) == 3 && (doneToday contains 12) && (doneToday contains 40) && (doneToday contains 7), "today's familiars are read whatever separates them");
+	check(count(smmCBowDone("")) == 0, "an empty list is no familiars");
+	boolean [int] noGear;
+	noGear[40] = true; noGear[12] = true; noGear[90] = true;
+	boolean [int] nobody;
+	check(smmCBowPick(noGear, nobody, 0, 0) == 12, "the lowest id goes first");
+	check(smmCBowPick(noGear, nobody, 90, 3) == 90, "a familiar under way is finished first");
+	check(smmCBowPick(noGear, nobody, 90, 0) == 12 && smmCBowPick(noGear, nobody, 90, 5) == 12, "no fights counted, or all five, is not under way");
+	check(smmCBowPick(noGear, nobody, 55, 3) == 12, "a familiar under way that has its equipment is left");
+	check(smmCBowPick(noGear, doneToday, 40, 2) == 90, "a familiar done today waits for tomorrow");
+	check(smmCBowPick(nobody, nobody, 0, 0) == 0, "nothing lacking, nobody rides");
+	check(familiar_equipment($familiar[Mosquito]) != $item[none], "KoLmafia knows a familiar's own equipment");
+
 	if (failures == 0) print("PASS smmCompletionTest: " + checks + " checks", "green");
 	else print("FAIL smmCompletionTest: " + failures + " of " + checks + " checks failed", "red");
 }

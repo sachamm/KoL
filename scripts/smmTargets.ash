@@ -8,6 +8,7 @@
 
 import <smmUtils.ash>
 import <smmValue.ash>
+import <smmIotmItems.ash>
 
 record SmmTGDrop {
     monster mon;
@@ -118,8 +119,8 @@ string smmTGDropText(SmmTGDrop d) {
 }
 
 // ---------------------------------------------------------------------------
-// Can Meat get it?  mall | npc | coin-buy | craft-buy mean yes.
-// drop | coin | craft | unknown mean no, and name the best known source.
+// Can Meat get it?  mall | npc | coin-buy | craft-buy | package-buy mean yes.
+// drop | coin | craft | package | unknown mean no, and name the best known source.
 //
 // Shops and recipes come from smmValue.ash's conversion graph, which reads
 // Mafia's own coinmaster, shop-row, recipe and NPC-store data. That is the same
@@ -149,6 +150,19 @@ int smmTGBestConversion(item it) {
     return best;
 }
 
+// The Item of the Month package an item comes out of, from the map dc.ash
+// keeps: the opened form of a package, or something only that IoTM makes.
+item [item] smmTGPackages;
+boolean smmTGPackagesBuilt = false;
+item smmTGPackage(item it) {
+    if (!smmTGPackagesBuilt) {
+        smmTGPackagesBuilt = true;
+        foreach box, i, product in iotmItems()
+            if (product != box && !(smmTGPackages contains product)) smmTGPackages[product] = box;
+    }
+    return (smmTGPackages contains it) ? smmTGPackages[it] : $item[none];
+}
+
 string smmTGAcquire(item it) {
     if (smmTGMemo contains it) return smmTGMemo[it];
     if (smmTGBusy contains it) return "unknown"; // a recipe that loops back on itself
@@ -170,18 +184,22 @@ string smmTGAcquire(item it) {
             else result = payable ? "coin-buy" : "coin";
         }
         if (!payable && smmTGHasDrop(it)) result = "drop";
+        // Nothing else explains it: an IoTM's opened form or product. The
+        // package is what Meat can or cannot buy.
+        if (result == "unknown" && smmTGPackage(it) != $item[none])
+            result = is_tradeable(smmTGPackage(it)) ? "package-buy" : "package";
     }
 
     remove smmTGBusy[it];
     // A verdict reached while another item was still being worked out may have
     // been cut short by the loop guard, so only keep it once nothing is pending.
-    if (count(smmTGBusy) == 0 || result == "mall" || result == "npc" || result == "coin-buy" || result == "craft-buy") smmTGMemo[it] = result;
+    if (count(smmTGBusy) == 0 || result == "mall" || result == "npc" || result == "coin-buy" || result == "craft-buy" || result == "package-buy") smmTGMemo[it] = result;
     return result;
 }
 
 boolean smmTGBuyable(item it) {
     string how = smmTGAcquire(it);
-    return how == "mall" || how == "npc" || how == "coin-buy" || how == "craft-buy";
+    return how == "mall" || how == "npc" || how == "coin-buy" || how == "craft-buy" || how == "package-buy";
 }
 
 // "25 FunFunds* @ The Dinsey Company Store"; * marks an input Meat cannot buy.
@@ -213,6 +231,7 @@ string smmTGSource(item it) {
         int more = count(smmTGDrops[it]) - 1;
         return smmTGDropText(best) + (more > 0 ? " +" + more + " more" : "");
     }
+    if (how == "package" || how == "package-buy") return "from " + smmTGPackage(it) + (how == "package-buy" ? " (sold in the mall)" : " (cannot be traded)");
     int id = smmTGBestConversion(it);
     return id >= 0 ? smmTGConversionText(smmVConversions[id]) : "";
 }
@@ -222,7 +241,30 @@ string smmTGKind(item it) {
     smmTGLoadSeeds();
     if (smmTGSeeds contains it && smmTGSeeds[it].kind != "") return smmTGSeeds[it].kind;
     if (smmTGBuyable(it)) return "buyable";
-    return smmTGAcquire(it) == "unknown" ? "unknown" : "repeatable";
+    string how = smmTGAcquire(it);
+    if (how == "package") return "oneoff"; // one a package, and the package cannot be bought
+    return how == "unknown" ? "unknown" : "repeatable";
+}
+
+// Measured rate. A completed daily grind adds its named target's days, turns
+// and copies to smm.target.<item id>.days / .turns / .gained (dailyGrindEnd).
+// Days of grinding still needed for a shortfall; -1 when nothing is measured.
+int smmTGDaysTo(int short, int gained, int days) {
+    if (short <= 0) return 0;
+    if (days <= 0 || gained <= 0) return -1;
+    return ceil(short.to_float() * days / gained);
+}
+
+string smmTGMeasured(item it) {
+    string key = "smm.target." + it.to_int();
+    int days = get_property(key + ".days").to_int();
+    if (days <= 0) return "";
+    return get_property(key + ".gained").to_int() + " copies in " + days + " logged days (" + get_property(key + ".turns").to_int() + " turns)";
+}
+
+int smmTGDaysTo(item it, int short) {
+    string key = "smm.target." + it.to_int();
+    return smmTGDaysTo(short, get_property(key + ".gained").to_int(), get_property(key + ".days").to_int());
 }
 
 // Display Case count, asked of Mafia once per item per run.

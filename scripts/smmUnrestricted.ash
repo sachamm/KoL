@@ -1094,6 +1094,17 @@ void dailyGrindEnd(string name, boolean completed) {
  }
  set_property("smm.grind.histTurns." + name, histTurns + turns);
  set_property("smm.grind.histValue." + name, histValue + meat + liquidValue);
+ // The target register's measured rate: days, turns and copies for the named
+ // target of a completed grind (smmTargets.ash reads these).
+ if (target != $item[none]) {
+  string targetKey = "smm.target." + target.to_int();
+  if (!get_property("_" + targetKey + ".counted").to_boolean()) {
+   set_property(targetKey + ".days", get_property(targetKey + ".days").to_int() + 1);
+   set_property("_" + targetKey + ".counted", "true");
+  }
+  set_property(targetKey + ".turns", get_property(targetKey + ".turns").to_int() + max(0, turns));
+  set_property(targetKey + ".gained", get_property(targetKey + ".gained").to_int() + max(0, evidence[target, "delta"]));
+ }
  if (museumGain) {
   set_property("smm.grind.histMuseumAt." + name, histRuns);
   set_property("smm.grind.histMuseumItems." + name, museumIds);
