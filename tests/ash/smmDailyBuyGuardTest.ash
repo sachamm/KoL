@@ -38,6 +38,15 @@ void main() {
  check(!(smmGuardDeniedBuys contains it) && !smmGuardMayTryBuy(it, 0), "no positive proposal is invented from a zero ceiling");
  smmGuardBuyObserved(it, 0, 200); clear(smmGuardDeniedBuys);
  check(smmGuardMayTryBuy(it, 100), "worker-local reset leaves game counters out of this state");
+ // The Dinsey ticket's access tolerance (smm.daily.accessTolerancePercent)
+ item dinseyTicket = $item[one-day ticket to Dinseylandfill];
+ smmDTestMode = true;
+ check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 153000, 1000000) != "", "by default a ticket quoted over its average is held, as on 2026-11-27");
+ smmDTestProps["smm.daily.accessTolerancePercent"] = "2";
+ check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 153000, 1000000) == "", "a 2 percent tolerance lets that ticket through");
+ check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 155185, 1000000) != "", "and still holds one Meat over the raised ceiling");
+ check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 153000, 150000) != "", "the shared allowance still has to cover it");
+ remove smmDTestProps["smm.daily.accessTolerancePercent"];
  if (failures == 0) print("PASS smmDailyBuyGuardTest: " + checks + " checks");
  else print("FAILED smmDailyBuyGuardTest: " + failures + " of " + checks);
 }

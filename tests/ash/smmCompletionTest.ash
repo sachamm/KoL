@@ -76,6 +76,15 @@ void main() {
 	check(smmDSettingInt("completionTurns") == 20 && !smmDSettingBool("completionNoncombatZones"), "defaults: 20 turns, all-combat zones only");
 	check(smmDPhaseNames[4] == "completion" && kSmmDPhaseGarbo == 5, "completion is its own phase, before garbo");
 	check((smmDTaskIndex contains "completion.read") && (smmDTaskIndex contains "completion.locket"), "both tasks are registered");
+	check((smmDTaskIndex contains "completion.leprecondo") && (smmDTaskIndex contains "completion.heartstone"), "so are the Leprecondo and Heartstone tasks");
+	check(smmDTaskIndex["completion.read"] < smmDTaskIndex["completion.leprecondo"] && smmDTaskIndex["completion.leprecondo"] < smmDTaskIndex["completion.heartstone"]
+		&& smmDTaskIndex["completion.heartstone"] < smmDTaskIndex["completion.locket"], "the finite jobs come before the open-ended locket sweep");
+	foreach id in $strings[completion.leprecondo, completion.heartstone] {
+		SmmDTask t = smmDTasks[smmDTaskIndex[id]];
+		check(t.spends_turns && !t.museum && t.phase == 4 && t.ready_fn != "", id + " spends completion turns behind a readiness test");
+	}
+	check(smmDSettingInt("completionLeprecondoTurns") == 6 && smmDSettingInt("completionHeartstoneTurns") == 8, "defaults: 6 Leprecondo and 8 Heartstone turns inside the 20");
+	check(smmDCompletionLeprecondoReady() != "" && smmDCompletionHeartstoneReady() != "", "without the items neither task is ready");
 	SmmDTask read = smmDTasks[smmDTaskIndex["completion.read"]];
 	SmmDTask locket = smmDTasks[smmDTaskIndex["completion.locket"]];
 	check(!read.spends_turns && locket.spends_turns && !locket.museum, "only the sweep spends turns, outside the Museum cap");
@@ -86,6 +95,60 @@ void main() {
 	check(smmCItemCounts($item[combat lover's locket]) && !smmCItemCounts($item[none]), "an ordinary item counts, no item does not");
 	foreach i, name in split_string(kSmmCPackages, "\\|") check(smmCItemCounts(to_item(name)), name + " is a real, permanent item");
 	foreach i, name in split_string(kSmmCPackages, "\\|") check(to_item(name) != $item[none], name + " is an item");
+
+	// Heartstone: the middle letter
+	check(smmHMiddleLetter("spooky vampire") == "V", "spaces are left out and the middle letter is upper case");
+	check(smmHMiddleLetter("fluffy bunny") == "Y", "an eleven-letter name gives its sixth letter");
+	check(smmHMiddleLetter("rat") == "A" && smmHMiddleLetter("a") == "A", "short odd names work");
+	check(smmHMiddleLetter("goat") == "" && smmHMiddleLetter("") == "" && smmHMiddleLetter("   ") == "", "an even count or no name gives nothing");
+	check(smmHMiddleLetter("War Frat 151st Captain") == "", "a middle digit cannot be stolen");
+	check(smmHMiddleLetter("ab'cd") == "", "nor can punctuation");
+	check(smmHMiddleLetter("cr\u00eaeps") == "" && smmHMiddleLetter("Black Crayon&trade; Man") == "" && smmHMiddleLetter("C<i>bzzt</i>er") == "",
+		"names with accents, entities or markup are left alone, since the game counts bytes");
+	check(smmHMiddleLetter($monster[spooky vampire].manuel_name) == "V", "a monster's Manuel name is what is read");
+
+	// Heartstone: which letters to take
+	string words = kSmmHWords;
+	check(smmHWanted("", words) == "BGSL", "with nothing held, the first letter of every locked word");
+	check(smmHWanted("B", words) == "OU", "B continues BOOM, BUDS and BUFF");
+	check(smmHWanted("BU", words) == "DF" && smmHWanted("BUD", words) == "S" && smmHWanted("bo", words) == "O", "prefixes narrow the choice, in any case");
+	check(smmHWanted("BOOM", words) == "BGSL" && smmHWanted("XQZW", words) == "BGSL", "four held letters are a finished set");
+	check(smmHWanted("X", words) == "" && smmHWanted("BX", words) == "", "letters that begin no locked word stop the stealing");
+	check(smmHWanted("B", "GONE|STUN") == "" && smmHWanted("", "GONE|STUN") == "GS" && smmHWanted("", "") == "", "only locked words count");
+	check(smmHLockedOf("", "") == words && smmHLockedOf("BOOM|LUCK", "BUFF") == "GONE|STUN|BUDS" && smmHLockedOf(words, "") == "", "unlocked and spelled words are no longer locked");
+	foreach i, word in split_string(words, "\\|") {
+		check(word.length() == 4 && smmHUnlockKey(word).contains_text("heartstone"), word + " has an unlock preference");
+	}
+	check(smmHUnlockKey("NOPE") == "", "an unknown word has none");
+	check(to_skill(kSmmHStealSkill) == $skill[Steal Monster's Heart] && $item[Heartstone] != $item[none], "the skill number is Steal Monster's Heart");
+	check(smmHWantsMonster($monster[spooky vampire], "XV") && !smmHWantsMonster($monster[spooky vampire], "BG") && !smmHWantsMonster($monster[spooky vampire], "")
+		&& !smmHWantsMonster($monster[none], "V"), "a monster is wanted for its middle letter");
+	check(smmHStealMacro($monster[spooky vampire]) == "", "nothing is stolen outside a completionism fight");
+	float [monster] heartRates;
+	heartRates[$monster[spooky vampire]] = 40.0;
+	heartRates[$monster[fluffy bunny]] = 35.0;
+	heartRates[$monster[none]] = 25.0;
+	check(smmCHeartScore(heartRates, "V") == 0.4 && smmCHeartScore(heartRates, "VY") == 0.75 && smmCHeartScore(heartRates, "") == 0.0 && smmCHeartScore(heartRates, "Q") == 0.0,
+		"a zone scores the chance of a wanted letter");
+
+	// Leprecondo furniture
+	check(count(smmCFurnitureMissing("")) == 27 && count(smmCFurnitureMissing("1,2,3")) == 24, "undiscovered pieces are counted from KoLmafia's list");
+	boolean [int] lacking = smmCFurnitureMissing("1,2,3,4,5,6,8,9,11,12,13,14,17,20,21,22,23,25,27");
+	check(count(lacking) == 8 && (lacking contains 7) && (lacking contains 24) && !(lacking contains 27), "Tquilla's eight on 2026-11-28");
+	check(count(kSmmCFurnitureZone) == 21 && count(kSmmCFurnitureName) == 27, "21 pieces have a zone of their own");
+	foreach id, name in kSmmCFurnitureZone check(to_location(name) != $location[none] && to_location(name).to_string() == name, name + " is a zone KoLmafia knows");
+	string [int] blocked;
+	int [int] tried;
+	check(smmCFurniturePick(lacking, blocked, tried) == 7, "with no progress anywhere the lowest number goes first");
+	blocked[7] = "underwater without Fishy"; blocked[15] = "the zone is not open"; blocked[16] = "the zone is not open"; blocked[26] = "clan";
+	check(smmCFurniturePick(lacking, blocked, tried) == 10, "a piece whose zone is out of reach is passed over");
+	tried[24] = 4;
+	check(smmCFurniturePick(lacking, blocked, tried) == 24, "turns already spent in a zone are finished first");
+	tried[24] = kSmmCFurnitureGiveUp;
+	check(smmCFurniturePick(lacking, blocked, tried) == 10, "a piece past the give-up line is left for a look by hand");
+	boolean [int] early = smmCFurnitureMissing("7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27");
+	check(count(early) == 6 && smmCFurniturePick(early, blocked, tried) == 0, "the six any-zone pieces have no zone to search");
+	check(smmCFurnitureBlock(26) != "" && smmCFurnitureBlock(27) != "" && smmCFurnitureBlock(7) != "", "clan dungeons and the sea floor without Fishy are out of reach");
 
 	if (failures == 0) print("PASS smmCompletionTest: " + checks + " checks", "green");
 	else print("FAIL smmCompletionTest: " + failures + " of " + checks + " checks failed", "red");

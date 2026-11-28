@@ -1,19 +1,30 @@
 // smmDaily: the completionism phase. See docs/iotm-completion-audit.md and the
 // completionism goal in docs/aftercore-goals.md.
 //
-// completion.read    reads the state the goal is measured by and prints the
-//                    checklist. Spends nothing.
-// completion.locket  spends a capped number of paid turns in the zone with the
-//                    most monsters the combat lover's locket still lacks, with
-//                    the locket on.
+// completion.read        reads the state the goal is measured by and prints
+//                        the checklist. Spends nothing.
+// completion.leprecondo  spends a few paid turns in the zone of a Leprecondo
+//                        furniture piece not yet discovered: one piece a day.
+// completion.heartstone  spends a few paid turns where monsters carry the
+//                        next letter of a Heartstone word still locked.
+// completion.locket      spends what is left of the day's completion turns in
+//                        the zone with the most monsters the combat lover's
+//                        locket still lacks.
+//
+// All three wear the locket and the Heartstone, so every fight of the phase
+// can add a locket monster and a Heartstone letter. They share one daily cap,
+// smm.daily.completionTurns.
 //
 // Progress that resets on ascension (latte ingredients, autumn-aton upgrades
 // and the like) is not completion work and is not read here.
 
 import <smmDailyCore.ash>
+import <smmHeartstone.ash>
 
 boolean smmCSettings =
-	smmDDeclare("completionTurns", "20", "most paid turns a day the completionism phase spends filling the combat lover's locket; 0 turns the sweep off")
+	smmDDeclare("completionTurns", "20", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
+	&& smmDDeclare("completionLeprecondoTurns", "6", "most of those turns a day that go to Leprecondo furniture (the first piece of a day takes 6 encounters in its zone); 0 turns it off")
+	&& smmDDeclare("completionHeartstoneTurns", "8", "most of those turns a day that go to Heartstone letters; 0 turns it off (letters are still taken on the phase's other fights)")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use zones that also hold noncombat adventures. An unanswered choice stops the day, so the default keeps to all-combat zones")
 	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands) and event zones");
 
@@ -79,6 +90,64 @@ int smmCTurnsLeft(int cap, int used, int adventures, int keep) {
 	return max(0, min(cap - used, adventures - keep));
 }
 
+// Chance that one adventure with these encounter rates meets a monster whose
+// middle letter is one of the wanted Heartstone letters.
+float smmCHeartScore(float [monster] rates, string wanted) {
+	float score = 0.0;
+	foreach foe, rate in rates
+		if (rate > 0.0 && smmHWantsMonster(foe, wanted)) score += rate / 100.0;
+	return score;
+}
+
+// Leprecondo furniture found only in one zone, by KoLmafia's furniture number
+// (LeprecondoManager). Pieces 1 to 6 turn up in any of these zones.
+string [int] kSmmCFurnitureZone = {
+	7: "An Octopus's Garden", 8: "Infernal Rackets Backstage", 9: "Madness Bakery", 10: "The Orcish Frat House",
+	11: "The Degrassi Knoll Garage", 12: "The Hidden Office Building", 13: "The Haunted Kitchen", 14: "Cobb's Knob Kitchens",
+	15: "The Marinara Trench", 16: "Wartime Hippy Camp (Frat Disguise)", 17: "A Barroom Brawl", 18: "The Orcish Frat House",
+	19: "The Orcish Frat House (Bombed Back to the Stone Age)", 20: "The Hidden Apartment Building",
+	21: "The Castle in the Clouds in the Sky (Ground Floor)", 22: "The Degrassi Knoll Gym", 23: "The Haunted Library",
+	24: "Megalo-City", 25: "Cobb's Knob Laboratory", 26: "The Purple Light District", 27: "Dreadsylvanian Castle"
+};
+string [int] kSmmCFurnitureName = {
+	1: "buckets of concrete", 2: "thrift store oil painting", 3: "boxes of old comic books", 4: "second-hand hot plate",
+	5: "beer cooler", 6: "free mattress", 7: "gigantic chess set", 8: "UltraDance karaoke machine", 9: "cupcake treadmill",
+	10: "beer pong table", 11: "padded weight bench", 12: "internet-connected laptop", 13: "sous vide laboratory",
+	14: "programmable blender", 15: "sensory deprivation tank", 16: "fruit-smashing robot", 17: "ManCave sports bar set",
+	18: "couch and flatscreen", 19: "kegerator", 20: "fine upholstered dining table set", 21: "whiskeybed",
+	22: "high-end home workout system", 23: "complete classics library", 24: "ultimate retro game console", 25: "Omnipot",
+	26: "fully-stocked wet bar", 27: "four-poster bed"
+};
+int kSmmCFurnitureCount = 27;
+// Encounters in its zone the first piece of a day takes, and the turns after
+// which a piece that still has not turned up is left for a look by hand.
+int kSmmCFurnitureEncounters = 6;
+int kSmmCFurnitureGiveUp = 18;
+
+// The furniture numbers missing from KoLmafia's leprecondoDiscovered list.
+boolean [int] smmCFurnitureMissing(string discovered) {
+	boolean [int] found;
+	foreach i, entry in split_string(discovered, ",")
+		if (entry.is_integer()) found[entry.to_int()] = true;
+	boolean [int] missing;
+	for id from 1 to kSmmCFurnitureCount
+		if (!(found contains id)) missing[id] = true;
+	return missing;
+}
+
+// Which missing piece to look for: the one with the most turns already spent
+// in its zone (the game keeps that progress from day to day), then the lowest
+// number. blocked maps a piece to why its zone is out of reach; a piece past
+// the give-up line is skipped too. 0 when there is none.
+int smmCFurniturePick(boolean [int] missing, string [int] blocked, int [int] tried) {
+	int best = 0;
+	foreach id in missing {
+		if (!(kSmmCFurnitureZone contains id) || (blocked contains id) || tried[id] >= kSmmCFurnitureGiveUp) continue;
+		if (best == 0 || tried[id] > tried[best]) best = id;
+	}
+	return best;
+}
+
 // ---------------------------------------------------------------------------
 // Game state
 
@@ -140,6 +209,60 @@ int smmCSweepTurnsLeft() {
 }
 
 // ---------------------------------------------------------------------------
+// Heartstone and Leprecondo state
+
+string kSmmCHeartTurnsKey = "_smm.completion.heartstoneTurns";
+string kSmmCHeartMissKey = "_smm.completion.heartstoneMisses";
+string kSmmCFurnitureTurnsKey = "_smm.completion.leprecondoTurns";
+string kSmmCFurnitureTriedPrefix = "smm.completion.leprecondoTried."; // kept from day to day, as the game keeps the progress
+
+boolean smmCHasHeartstone() { return available_amount($item[Heartstone]) > 0; }
+boolean smmCHasLeprecondo() { return item_amount($item[Leprecondo]) > 0; }
+
+// The reachable zone where one adventure is most likely to meet a monster
+// carrying a wanted letter; a missing locket monster breaks ties.
+location smmCBestHeartZone(string wanted, boolean [monster] missing) {
+	location best = $location[none];
+	float bestScore = 0.0;
+	if (wanted == "") return best;
+	foreach place in $locations[] {
+		if (place == $location[none] || smmCZoneSkip(place) != "" || !can_adventure(place)) continue;
+		float [monster] rates = appearance_rates(place);
+		float score = smmCHeartScore(rates, wanted);
+		if (score <= 0.0) continue;
+		score += 0.01 * smmCZoneScore(rates, missing);
+		if (score > bestScore) {
+			bestScore = score;
+			best = place;
+		}
+	}
+	return best;
+}
+
+// Why a furniture piece's zone cannot be searched now, "" when it can.
+string smmCFurnitureBlock(int id) {
+	if (!(kSmmCFurnitureZone contains id)) return "it turns up in any furniture zone";
+	location place = to_location(kSmmCFurnitureZone[id]);
+	if (place == $location[none]) return "KoLmafia does not know " + kSmmCFurnitureZone[id];
+	string skip = smmCZoneSkip(place);
+	if (skip != "") return skip;
+	if (!can_adventure(place)) return "the zone is not open";
+	return "";
+}
+
+int smmCFurnitureNext() {
+	boolean [int] missing = smmCFurnitureMissing(get_property("leprecondoDiscovered"));
+	string [int] blocked;
+	int [int] tried;
+	foreach id in missing {
+		string why = smmCFurnitureBlock(id);
+		if (why != "") blocked[id] = why;
+		tried[id] = get_property(kSmmCFurnitureTriedPrefix + id).to_int();
+	}
+	return smmCFurniturePick(missing, blocked, tried);
+}
+
+// ---------------------------------------------------------------------------
 // completion.read
 
 string smmCLiveFile() { return "smm-completion-live-" + my_id() + ".txt"; }
@@ -167,33 +290,62 @@ void smmCWriteLocket(boolean [monster] have, boolean [monster] missing) {
 	if (!buffer_to_file(report, smmCLiveFile())) print("smmDaily: could not write data/" + smmCLiveFile(), "orange");
 }
 
+void smmCReadHeartstone(boolean [monster] missing) {
+	string locked = smmHLocked();
+	string letters = get_property("heartstoneLetters");
+	int words = 6 - (locked == "" ? 0 : count(split_string(locked, "\\|")));
+	string next = "";
+	if (locked != "") {
+		string wanted = smmHWanted(letters, locked);
+		if (wanted == "") next = "the letters held begin none of the locked words (" + locked + "): nothing is stolen until they are used up by hand or lost on ascension";
+		else {
+			location place = smmCBestHeartZone(wanted, missing);
+			next = "words left " + locked + ", next letter one of '" + wanted + "'; "
+				+ (place == $location[none] ? "no reachable zone has a monster with it under the current settings" : "completion.heartstone steals in " + place + " next");
+		}
+	}
+	smmCRow("Heartstone", words + " of 6 skills unlocked, letters held: '" + letters + "'", next);
+}
+
+void smmCReadLeprecondo() {
+	boolean [int] missing = smmCFurnitureMissing(get_property("leprecondoDiscovered"));
+	string next = "";
+	if (count(missing) > 0) {
+		int pick = smmCFurnitureNext();
+		string held = "";
+		foreach id in missing {
+			if (id == pick) continue;
+			string why = smmCFurnitureBlock(id);
+			if (why == "" && get_property(kSmmCFurnitureTriedPrefix + id).to_int() >= kSmmCFurnitureGiveUp)
+				why = "not found in " + kSmmCFurnitureGiveUp + " turns there; look by hand, then set " + kSmmCFurnitureTriedPrefix + id + " = 0";
+			if (why != "") held += (held == "" ? "" : "; ") + kSmmCFurnitureName[id] + " (" + why + ")";
+		}
+		if (pick != 0) next = "completion.leprecondo looks for the " + kSmmCFurnitureName[pick] + " in " + kSmmCFurnitureZone[pick] + " next";
+		if (held != "") next += (next == "" ? "" : ". ") + "Out of reach: " + held;
+	}
+	smmCRow("Leprecondo", (kSmmCFurnitureCount - count(missing)) + " of " + kSmmCFurnitureCount + " furniture pieces discovered", next);
+}
+
 void smmDCompletionRead() {
 	print("Completionism checklist (docs/iotm-completion-audit.md)", "blue");
 	foreach i, name in split_string(kSmmCPackages, "\\|") {
 		item box = to_item(name);
 		if (box != $item[none] && item_amount(box) > 0) smmCRow(name, "still packaged", "use it by hand; the run never opens a package");
 	}
+	boolean [monster] missing;
 	if (smmCHasLocket()) {
 		boolean [monster] have = smmCLocket();
 		if (count(have) == 0) smmCRow("combat lover's locket", "could not be read", "nothing written; open the locket's reminisce page and run completion.read again");
 		else {
-			boolean [monster] missing = smmCMissing(have);
+			missing = smmCMissing(have);
 			smmCWriteLocket(have, missing);
 			location next = smmCBestZone(missing);
 			smmCRow("combat lover's locket", count(have) + " held, " + count(missing) + " copyable monsters missing (data/" + smmCLiveFile() + ")",
 				next == $location[none] ? "no reachable zone under the current settings" : "completion.locket sweeps " + next + " next");
 		}
 	}
-	if (available_amount($item[Heartstone]) > 0) {
-		int words = 0;
-		foreach i, word in split_string("Kill|Banish|Stun|Luck|Pals|Buff", "\\|")
-			if (get_property("heartstone" + word + "Unlocked") == "true") words += 1;
-		smmCRow("Heartstone", words + " of 6 skills unlocked, letters held: '" + get_property("heartstoneLetters") + "'", words < 6 ? "not automated yet" : "");
-	}
-	if (available_amount($item[Leprecondo]) > 0) {
-		int found = get_property("leprecondoDiscovered") == "" ? 0 : count(split_string(get_property("leprecondoDiscovered"), ","));
-		smmCRow("Leprecondo", found + " of 27 furniture pieces discovered", found < 27 ? "not automated yet" : "");
-	}
+	if (smmCHasHeartstone()) smmCReadHeartstone(missing);
+	if (available_amount($item[Leprecondo]) > 0) smmCReadLeprecondo();
 	if (get_property("gingerbreadCityAvailable") == "true") {
 		// KoLmafia records these only when it watches the choice being made, so
 		// "false" and 0 can also mean "done before KoLmafia was looking". More
@@ -206,10 +358,20 @@ void smmDCompletionRead() {
 }
 
 // ---------------------------------------------------------------------------
-// completion.locket
+// The three sweeps. One loop: wear the locket and the Heartstone, pick a zone
+// for the sweep's own target, adventure once, count the turn, look again.
 
-string smmDCompletionLocketReady() {
-	if (!smmCHasLocket()) return "no combat lover's locket";
+string smmCSweepName(string mode) { return "completion." + mode; }
+
+// Turns this sweep may still spend today: its own share, inside the phase's cap.
+int smmCModeTurnsLeft(string mode) {
+	int left = smmCSweepTurnsLeft();
+	if (mode == "heartstone") left = min(left, smmDSettingInt("completionHeartstoneTurns") - smmDGet(kSmmCHeartTurnsKey).to_int());
+	if (mode == "leprecondo") left = min(left, smmDSettingInt("completionLeprecondoTurns") - smmDGet(kSmmCFurnitureTurnsKey).to_int());
+	return max(0, left);
+}
+
+string smmCSharedReady() {
 	if (smmDSettingInt("completionTurns") < 1) return "smm.daily.completionTurns is 0";
 	if (smmDGet(kSmmCTurnsKey).to_int() >= smmDSettingInt("completionTurns"))
 		return "today's " + smmDSettingInt("completionTurns") + " completion turns are spent";
@@ -218,52 +380,141 @@ string smmDCompletionLocketReady() {
 	return "";
 }
 
-void smmDCompletionLocket() {
+string smmDCompletionLocketReady() {
+	if (!smmCHasLocket()) return "no combat lover's locket";
+	return smmCSharedReady();
+}
+
+string smmDCompletionHeartstoneReady() {
+	if (!smmCHasHeartstone()) return "no Heartstone";
+	if (smmHLocked() == "") return "all six Heartstone skills are unlocked";
+	if (smmHWantedNow() == "") return "the letters held ('" + get_property("heartstoneLetters") + "') begin none of the locked words";
+	if (smmDSettingInt("completionHeartstoneTurns") < 1) return "smm.daily.completionHeartstoneTurns is 0";
+	if (smmDGet(kSmmCHeartMissKey).to_int() >= 2) return "the steal did not register twice today; look at a fight by hand";
+	string shared = smmCSharedReady();
+	if (shared != "") return shared;
+	if (smmCModeTurnsLeft("heartstone") < 1) return "today's " + smmDSettingInt("completionHeartstoneTurns") + " Heartstone turns are spent";
+	return "";
+}
+
+string smmDCompletionLeprecondoReady() {
+	if (!smmCHasLeprecondo()) return "no Leprecondo in inventory";
+	if (count(smmCFurnitureMissing(get_property("leprecondoDiscovered"))) == 0) return "all " + kSmmCFurnitureCount + " furniture pieces are discovered";
+	if (get_property("_leprecondoFurniture").to_int() > 0) return "a piece was found today; the next one would take 36 encounters";
+	if (smmDSettingInt("completionLeprecondoTurns") < 1) return "smm.daily.completionLeprecondoTurns is 0";
+	string shared = smmCSharedReady();
+	if (shared != "") return shared;
+	if (smmCModeTurnsLeft("leprecondo") < 1) return "today's " + smmDSettingInt("completionLeprecondoTurns") + " Leprecondo turns are spent";
+	if (smmCFurnitureNext() == 0) return "no missing piece's zone can be searched now (see completion.read)";
+	return "";
+}
+
+// Puts the locket and the Heartstone on spare accessory slots. Returns false
+// when the sweep's own item could not be worn.
+boolean smmCWear(string mode) {
 	item locket = $item[combat lover's locket];
-	item wasWorn = equipped_item($slot[acc3]);
-	int found = 0;
+	item stone = $item[Heartstone];
+	if (smmCHasLocket() && equipped_amount(locket) < 1 && !equip($slot[acc3], locket) && mode == "locket") return false;
+	if (smmCHasHeartstone() && smmHLocked() != "" && equipped_amount(stone) < 1) {
+		slot where = equipped_item($slot[acc2]) == locket ? $slot[acc1] : $slot[acc2];
+		if (!equip(where, stone) && mode == "heartstone") return false;
+	}
+	return true;
+}
+
+void smmCSweep(string mode) {
+	item [slot] worn;
+	foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
+	int found = 0;       // new locket monsters
+	int letters = 0;     // Heartstone letters taken
+	int pieces = 0;      // furniture found
+	int turns = 0;
+	smmDSet(kSmmHStealKey, "true");
 	try {
-		if (equipped_amount(locket) < 1 && !equip($slot[acc3], locket)) {
-			print("smmDaily: completion.locket could not equip the combat lover's locket.", "orange");
+		if (!smmCWear(mode)) {
+			print("smmDaily: " + smmCSweepName(mode) + " could not put on what it needs.", "orange");
 			return;
 		}
 		int refused = 0;
 		for attempt from 1 to smmDSettingInt("completionTurns") + 3 {
-			if (smmCSweepTurnsLeft() < 1 || refused >= 3) break;
+			if (smmCModeTurnsLeft(mode) < 1 || refused >= 3) break;
 			if (my_hp() < my_maxhp() / 3 || have_effect($effect[Beaten Up]) > 0) {
-				print("smmDaily: completion.locket stops: HP is low or Beaten Up.", "orange");
+				print("smmDaily: " + smmCSweepName(mode) + " stops: HP is low or Beaten Up.", "orange");
 				break;
 			}
-			boolean [monster] have = smmCLocket();
-			if (handling_choice()) break;
-			if (count(have) == 0) {
+			boolean [monster] have;
+			if (smmCHasLocket()) {
+				have = smmCLocket();
+				if (handling_choice()) break;
+			}
+			if (mode == "locket" && count(have) == 0) {
 				print("smmDaily: completion.locket could not read the locket, so it spends nothing.", "orange");
 				break;
 			}
-			location place = smmCBestZone(smmCMissing(have));
+			boolean [monster] missing;
+			if (count(have) > 0) missing = smmCMissing(have);
+			string wanted = smmCHasHeartstone() ? smmHWantedNow() : "";
+			string lettersBefore = get_property("heartstoneLetters");
+			int furnitureBefore = get_property("_leprecondoFurniture").to_int();
+			int piece = 0;
+			location place = $location[none];
+			if (mode == "locket") place = smmCBestZone(missing);
+			else if (mode == "heartstone") {
+				if (wanted == "" || smmDGet(kSmmCHeartMissKey).to_int() >= 2) break;
+				place = smmCBestHeartZone(wanted, missing);
+			} else {
+				if (furnitureBefore > 0) break; // one piece a day: the next takes 36 encounters
+				piece = smmCFurnitureNext();
+				if (piece != 0) place = to_location(kSmmCFurnitureZone[piece]);
+			}
 			if (place == $location[none]) {
-				print("smmDaily: completion.locket has no reachable zone with a missing monster. smm.daily.completionNoncombatZones = true widens the search.", "gray");
+				print("smmDaily: " + smmCSweepName(mode) + " has no reachable zone for its next target. smm.daily.completionNoncombatZones = true widens the search.", "gray");
 				break;
 			}
 			int before = total_turns_played();
 			int held = count(have);
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
+			turns += spent;
 			smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + spent).to_string());
+			if (mode == "heartstone") smmDSet(kSmmCHeartTurnsKey, (smmDGet(kSmmCHeartTurnsKey).to_int() + spent).to_string());
+			if (mode == "leprecondo") {
+				smmDSet(kSmmCFurnitureTurnsKey, (smmDGet(kSmmCFurnitureTurnsKey).to_int() + spent).to_string());
+				string triedKey = kSmmCFurnitureTriedPrefix + piece;
+				if (get_property("_leprecondoFurniture").to_int() > furnitureBefore) {
+					pieces += 1;
+					set_property(triedKey, "0");
+				} else if (went) set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
+			}
 			if (current_round() > 0 || handling_choice()) break; // the engine stops the run and says why
-			found += max(0, count(smmCLocket()) - held);
-			if (handling_choice()) break;
+			// A wanted monster was met and the letters did not move: the steal is
+			// not registering. Twice in a day stops the Heartstone sweep.
+			if (get_property("heartstoneLetters") != lettersBefore) letters += 1;
+			else if (went && spent > 0 && have_equipped($item[Heartstone]) && smmHWantsMonster(last_monster(), wanted))
+				smmDSet(kSmmCHeartMissKey, (smmDGet(kSmmCHeartMissKey).to_int() + 1).to_string());
+			smmHLocked(); // remembers a word that now stands complete
+			if (smmCHasLocket() && held > 0) {
+				found += max(0, count(smmCLocket()) - held);
+				if (handling_choice()) break;
+			}
 			if (!went && spent == 0) {
 				refused += 1;
 				smmDSet(kSmmCBadZonesKey, smmDGet(kSmmCBadZonesKey) + (smmDGet(kSmmCBadZonesKey) == "" ? "" : "|") + place);
 			}
 		}
 	} finally {
-		if (equipped_item($slot[acc3]) != wasWorn) {
-			if (wasWorn == $item[none]) equip($slot[acc3], $item[none]);
-			else equip($slot[acc3], wasWorn);
-		}
+		smmDSet(kSmmHStealKey, "false");
+		if (current_round() == 0 && !handling_choice())
+			foreach acc in $slots[acc1, acc2, acc3]
+				if (equipped_item(acc) != worn[acc] && !equip(acc, worn[acc]))
+					print("smmDaily: " + smmCSweepName(mode) + " could not put " + worn[acc] + " back on " + acc + ".", "orange");
 	}
 	smmDSet(kSmmCNewKey, (smmDGet(kSmmCNewKey).to_int() + found).to_string());
-	print("smmDaily: completion.locket added " + found + " monsters to the locket in " + smmDGet(kSmmCTurnsKey) + " of " + smmDSettingInt("completionTurns") + " turns today.", "blue");
+	print("smmDaily: " + smmCSweepName(mode) + " spent " + turns + " turns (" + smmDGet(kSmmCTurnsKey) + " of " + smmDSettingInt("completionTurns")
+		+ " completion turns today): " + found + " new locket monsters, " + letters + " Heartstone letters (now '" + get_property("heartstoneLetters") + "'), "
+		+ pieces + " Leprecondo pieces.", "blue");
 }
+
+void smmDCompletionLocket() { smmCSweep("locket"); }
+void smmDCompletionHeartstone() { smmCSweep("heartstone"); }
+void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }

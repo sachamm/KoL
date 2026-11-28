@@ -4490,6 +4490,15 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 	boolean unclaimed;
 	forcedNcCarrierUnavailable = false;
 	smmAdventureUnavailableReason = "";
+	// Beaten Up from before this carrier (the June cleaver's Poetic Justice gives
+	// it on purpose) says nothing about the carrier. Cure it first, so that
+	// Beaten Up afterwards can only mean this fight was lost. Nothing is spent
+	// when it cannot be cured.
+	if (!smmDTestMode && have_effect($effect[Beaten Up]) > 0 && !smmDCureBeatenUp()) {
+		forcedNcFailure = what + " not launched: Beaten Up from before the carrier could not be cured (Tongue of the Walrus); nothing was spent";
+		print("forced noncombat: " + forcedNcFailure, "red");
+		return false;
+	}
 	smmDSet(key, "true");
 	try {
 		if (smmDTestMode) {

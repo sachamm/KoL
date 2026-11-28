@@ -1,5 +1,6 @@
 import <smmUtils.ash>
 import <smmDailyPolicy.ash>
+import <smmHeartstone.ash>
 string __smm_consult_version = "0.1";
 
 /**
@@ -1482,6 +1483,14 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
         && (last_monster() == $monster[Racecar Bob] || last_monster() == $monster[Bob Racecar])) {
         scriptString += "use disposable instant camera;";
     }
+
+	// HEARTSTONE: in a completionism fight, steal the middle letter of the monster's name when it
+	// continues a word that still unlocks a Heartstone skill (smmHeartstone.ash). Once a fight, no MP.
+	string stealHeart = smmHStealMacro(foe);
+	if (stealHeart != "") {
+		print("stealing the heart of " + foe + ": '" + smmHMiddleLetter(foe.manuel_name) + "' after '" + get_property("heartstoneLetters") + "'", "blue");
+		scriptString += stealHeart;
+	}
 
 	// SPIKOLODON
 	if (kSpikolodonNextCombatKey.get_property().to_boolean()) {

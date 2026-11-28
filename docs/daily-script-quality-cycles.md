@@ -2,6 +2,17 @@
 
 The target is 9.9 under the existing scorecard rubric. A new code assessment does not replace the demonstrated live score. Live tests require explicit account ownership and authorization; information-only logins and synthetic checks do not qualify as corrected unattended days.
 
+## Cycle 33: backlog after the November 27–28 runs
+
+Reviewed 2026-11-28 from the scheduled run of November 27 (9 PM) and the manual reruns of November 28. Scores are unchanged: nothing here has run in the game.
+
+- **Forced noncombats stopped on a deliberate Beaten Up.** In the November 28 rerun the June cleaver's Poetic Justice (choice 1467, option 3: 5 adventures for Beaten Up) came up two adventures before a spikes carrier. The carrier check read the leftover Beaten Up as a lost fight and stopped the day after `forced.nc`, with a force pending. The launcher now cures Beaten Up before a carrier and refuses to launch if it cannot, so Beaten Up afterwards can only come from that fight. Combat preparation also cures it straight after that choice. PirateRealm's own Beaten Up is untouched.
+- **Black Rose Garden guard.** The "Plant Black Rose Garden failed its guard" stops of November 26–27 were closed by cycles 22 and 23. No later run reached that task through the adapter (the November 27 runs were overdrunk, the November 28 run stopped at `forced.nc`), so the fix is still without live evidence.
+- **Completionism.** The Heartstone letters and the Leprecondo furniture now have tasks (`completion.heartstone`, `completion.leprecondo`); see [daily-script.md](daily-script.md#completionism). They share the phase's 20 turns with the locket sweep, so the phase costs garbo no more than before.
+- **The Dinsey ticket.** The ticket listed at 153,000 against a 152,142 average on November 27 and again when garbo was run by hand on November 28. Under the strict ceiling the adapter holds garbo's paid turns and the nightcap on such a day. `smm.daily.accessTolerancePercent` (default 0, so nothing changes until it is set) raises the ceiling for this one item. Sacha chose 5 percent on November 28, and `data/smm-prefs.txt` now sets it; the code default stays 0.
+
+Still open, unchanged: the Gingerbread City row (unconfirmed, not known to be missing), the Lil' Doctor bag, `gbc win` by hand (garbo uses the city's turns when it is left alone), a forced-noncombat target chooser, and the five unattended days.
+
 ## Cycle 32: final checks and capped native evidence
 
 PR84 merged as `31c39f1f09b8d283be2522be6c7ddaeb081ac32d`. Its exact integrated suite passed **1566 assertions (1274 ASH + 292 JavaScript)**, **20 refusal/abort scenarios**, compilation, planning and static checks. Windows safeguards passed **140 cases** (40 diagnostics, 45 evidence, 37 login, 18 ownership). Five installed script updates and all five runner modules matched tested source; four installed entry points compiled in r29482. A logged-out standalone budget check safely returned zero allowance with unverified coverage.

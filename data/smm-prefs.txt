@@ -86,6 +86,8 @@ stationaryButton5	4034
 # it is set by hand on the one machine that runs the day.
 smm.TurnValue	4500
 smm.IR.maxPaidTurns	100
+# Sacha's choice, 2026-11-28: the day's Dinsey ticket may cost up to 5% over its average sale price.
+smm.daily.accessTolerancePercent	5
 smm.dailyGrind.sea	true
 smm.dailyGrind.stopForBounty	false
 smm.dailyGrind.useBanishers	true

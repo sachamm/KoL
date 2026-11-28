@@ -182,6 +182,20 @@ void testFence() {
 }
 
 void testGarbo() {
+	check(smmDDeliberateBeatenUp(5, "Poetic Justice") && !smmDDeliberateBeatenUp(0, "Poetic Justice") && !smmDDeliberateBeatenUp(5, "Cunning Puzzle Monster")
+		&& !smmDDeliberateBeatenUp(40, ""), "only Beaten Up straight after the June cleaver's trade is cured before a fight");
+	check(smmDCureBeatenUp(), "with no Beaten Up there is nothing to cure");
+	check(smmDAccessCeiling(152142.0, 0) == 152142.0 && floor(smmDAccessCeiling(152142.0, 2)) == 155184, "the access tolerance raises the ticket's ceiling by its percentage");
+	check(smmDAccessCeiling(1000.0, 50) == 1100.0 && smmDAccessCeiling(1000.0, -5) == 1000.0 && smmDAccessCeiling(0.0, 5) == 0.0, "bounded to 10 percent, never below the average, and an unknown average stays unknown");
+	check(smmDSettingInt("accessTolerancePercent") == 0, "the default keeps the strict average-price ceiling");
+	item dinseyTicket = $item[one-day ticket to Dinseylandfill];
+	check(smmDCeilingAverage(dinseyTicket, 152142.0) == 152142.0 && smmDCeilingAverage($item[bubblin' crude], 500.0) == 500.0, "with the default nothing changes");
+	boolean toleranceTestMode = smmDTestMode;
+	smmDTestMode = true;
+	smmDTestProps["smm.daily.accessTolerancePercent"] = "2";
+	check(floor(smmDCeilingAverage(dinseyTicket, 152142.0)) == 155184 && smmDCeilingAverage($item[bubblin' crude], 500.0) == 500.0, "only the Dinsey ticket carries the tolerance");
+	remove smmDTestProps["smm.daily.accessTolerancePercent"];
+	smmDTestMode = toleranceTestMode;
 	check(!smmDTGarboCompletion("", ""), "missing worker completion remains unfinished");
 	check(smmDTGarboCompletion("fixture completion", ""), "normal worker completion without a paid hold is usable");
 	check(!smmDTGarboCompletion("fixture completion", "ticket above ceiling"), "partial native completion cannot release the nightcap gate");
