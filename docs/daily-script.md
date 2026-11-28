@@ -168,7 +168,7 @@ These are in the plan and not in this milestone:
 - **New implementations of the tasks.** Only `day.open`, `mp.bootstrap`, `garbo` and the close tasks are new code.
 - **Museum valuation** (the Meat price of a Museum place), liquidity values and garbo's price overrides file.
 - **The planner pools** for MP, banishes, paid turns and organs. The Museum turn cap is a simple counter.
-- **Free-fight adapters** for Snojo and CyberRealm, and the fixes to `burnMP` and `moodExecute` in KoLUtils.
+- **A free-fight adapter** for CyberRealm (garbo fights there today; Tquilla has no Snojo). The `burnMP` and `moodExecute` fixes were made in KoLUtils on 2026-11-28.
 - **Values in the audit.** It lists the daily resources with uses left, without a value or an owner for each.
 - **Choosing where each forced noncombat goes on its own.** `forced.nc` aims them at the Shadow Rift unless `smm.forcedNC.targets` names better ones (see Forced noncombats); nothing picks a target by itself yet.
 

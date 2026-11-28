@@ -9,7 +9,7 @@ A pass on 2026-11-28 did everything here that could be done and tested offline. 
 - **Needs a live run** (section 1). Tonight's run is the first for most of this. Read its log before adding more unproven code on top.
 - **Needs Sacha's answer** (section 2).
 - **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
-- **Needs access these sessions do not have**: KoLUtils (`burnMP`, `moodExecute`, `postAdventure`), and a saved copy of the tattoo page.
+- **Needs something these sessions do not have**: a saved copy of the tattoo page.
 
 ## 1. Check in the game first
 
@@ -21,6 +21,7 @@ Built and tested offline, never run against the game. One nightly run answers mo
 - [ ] **Black Rose Garden guard.** Fixed in cycles 22 and 23; no run has reached the task through the adapter since. [quality cycles](daily-script-quality-cycles.md)
 - [ ] **`diet.ash`.** Matches the old `diet.js` offline on 36 catalogs; not yet seen planning and buying a real day. [diet.md](diet.md)
 - [ ] **The second batch of IoTM route workers** (`more.*` in `smmIotmRouteMore.ash`). [iotm-route.md](iotm-route.md)
+- [ ] **`burnMP` and `moodExecute`** (KoLUtils, fixed 2026-11-28): `burnMP` keeps its reserve before running the mood, and a failed mood cast is reported and no longer stops the day. Check that buffs stay up on a day that starts with little MP.
 - [ ] **Five unattended days in a row.** The acceptance milestone for `smmdaily`: no intervention, no unexplained failed task, reconciled spending. Re-score from those days. [daily-script-scorecard.md](daily-script-scorecard.md)
 
 ## 2. Waiting on Sacha
@@ -46,7 +47,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 - [ ] **Block a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying and are checked afterwards.
 - [ ] **New implementations of the legacy tasks.** Only `day.open`, `mp.bootstrap`, `garbo`, the completion phase and the close tasks are new code; the rest wraps `dailyGrind()`.
 - [ ] **Planner pools** for MP, banishes, paid turns and organs. Banishes need a per-source model (uses, slots, duration, turn cost).
-- [ ] **CyberRealm free-fight adapter** with an access check (garbo fights there today; Tquilla has no Snojo). The `burnMP` and `moodExecute` fixes are in KoLUtils, a repository these sessions cannot reach.
+- [ ] **CyberRealm free-fight adapter** with an access check (garbo fights there today; Tquilla has no Snojo).
 - [ ] **Museum valuation**: the Meat price of a Museum place, liquidity values, garbo's price overrides file.
 - [ ] **Values in the audit.** It lists unused daily resources with an owner for each, without a value. The values wait on the measurements in section 7.
 - [ ] **`gbc win` by hand.** Its buff-cost question is in code no task runs; garbo uses the city's turns when left alone.
