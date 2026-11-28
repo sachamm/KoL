@@ -214,8 +214,13 @@ AbortRecord defaultAborts(monster foe) {
 
 	}
 
-	// these monsters run the razor's edge by default
-	if (foe == $monster[Slime Tube monster] || foe == $monster[spooky ghost]) {
+	// these monsters run the razor's edge by default. The glitch season reward
+	// monster (%monster%) is very weak (attack 173, HP 177 against 790+ HP on
+	// 2026-11-25 and 2026-11-27), but its fight can start right after an outfit
+	// raised max HP, and "abort hppercentbelow 20" then stopped round 1 and the
+	// whole daily run. Its stats scale with ours (KoLmafia lists base attack and
+	// HP of 1), so it stays harmless after an ascension too: no HP abort.
+	if (foe == $monster[Slime Tube monster] || foe == $monster[spooky ghost] || foe == $monster[%monster%]) {
 		rval.hpbelow = 0;
 		rval.hppercentbelow = 0;
 	}
