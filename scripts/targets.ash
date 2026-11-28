@@ -3,15 +3,22 @@ import <smmTargets.ash>
 
 string smmTGCell(int amount) { return amount < 0 ? "?" : amount.to_string(); }
 
+// Days of its grind to the top ten at the measured rate; "-" when unmeasured.
+string smmTGDaysCell(SmmTGRow row) {
+    if (row.short10 < 0) return "?";
+    int days = smmTGDaysTo(to_item(row.id), row.short10);
+    return days < 0 ? "-" : days.to_string();
+}
+
 void smmTGPrintRows(SmmTGRow [int] rows, int limit) {
     buffer html;
-    html.append("<table border=1 cellpadding=2><tr><th>item</th><th>kind</th><th>case</th><th>held</th><th>short of top 10</th><th>short of #1</th><th>rank</th><th>holders</th><th>checked</th><th>source</th></tr>");
+    html.append("<table border=1 cellpadding=2><tr><th>item</th><th>kind</th><th>case</th><th>held</th><th>short of top 10</th><th>short of #1</th><th>days to top 10</th><th>rank</th><th>holders</th><th>checked</th><th>source</th></tr>");
     int shown = 0;
     foreach i, row in rows {
         if (shown >= limit) break;
         shown += 1;
         html.append("<tr><td>" + row.name + "</td><td>" + row.kind + "</td><td>" + row.in_case + "</td><td>" + row.held + "</td><td>"
-            + smmTGCell(row.short10) + "</td><td>" + smmTGCell(row.short1) + "</td><td>" + (row.my_rank > 0 ? "#" + row.my_rank : "-") + "</td><td>"
+            + smmTGCell(row.short10) + "</td><td>" + smmTGCell(row.short1) + "</td><td>" + smmTGDaysCell(row) + "</td><td>" + (row.my_rank > 0 ? "#" + row.my_rank : "-") + "</td><td>"
             + (row.checked == "" ? "?" : row.holders.to_string()) + "</td><td>" + (row.checked == "" ? "never" : row.checked) + "</td><td>" + row.source + "</td></tr>");
     }
     html.append("</table>");
