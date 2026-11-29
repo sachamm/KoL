@@ -67,7 +67,7 @@
 //                  don't look up their average sale prices: buying is still
 //                  capped at the average, so an overpriced item stops the run)
 //   budget=N       meat the diet may pay today (default: smm.diet.budget,
-//                  else 500,000). What earlier runs paid today counts
+//                  else 1,000,000). What earlier runs paid today counts
 //                  (_smm.diet.spent). A plan that would pass it is re-planned
 //                  at a lower value per adventure until it fits, and no
 //                  purchase is made that the Meat left does not cover
@@ -133,7 +133,7 @@ string smmDietFmt(float n) { return to_string(round(n), "%,d"); }
 // ---------------------------------------------------------------------------
 // Constants
 
-int kSmmDietBudget = 500000;    // the diet's own daily budget (smmDailyGate.ash has the same default)
+int kSmmDietBudget = 1000000;    // the diet's own daily budget (smmDailyGate.ash has the same default)
 float kSmmDietBudgetStep = 0.85; // each re-plan values an adventure this much lower
 int kSmmDietPlanPasses = 16;     // re-plans for changed prices and for the budget
 float kSmmDietPriceSlack = 1.3;  // pay at most 30% over the planned price

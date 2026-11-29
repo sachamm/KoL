@@ -71,7 +71,7 @@ int smmDDietBought() { return max(0, get_property("_smm.diet.bought").to_int());
 
 // The diet's budget for the day. The default is kSmmDietBudget in smmDiet.ash
 // (tests/smmdaily-tests.sh checks that the two agree).
-int kSmmDDietBudget = 500000;
+int kSmmDDietBudget = 1000000;
 int smmDDietBudgetFrom(string setting) {
 	return setting.is_integer() ? max(0, setting.to_int()) : kSmmDDietBudget;
 }

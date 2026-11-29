@@ -8,6 +8,7 @@
 commandLineNamespace	smmUnrestricted,smmEcon
 
 # Character
+# Measured 2026-11-29: 4,592 Meat a Barf Mountain turn over six days (docs/resource-ledger.md).
 valueOfAdventure	4500
 valueOfInventory	1.8
 autoBuyPriceLimit	20000
@@ -88,6 +89,8 @@ smm.TurnValue	4500
 smm.IR.maxPaidTurns	100
 # Sacha's choice, 2026-11-28: the day's Dinsey ticket may cost up to 5% over its average sale price.
 smm.daily.accessTolerancePercent	5
+# Sacha's choice, 2026-11-29: the diet may pay up to 1,000,000 Meat a day.
+smm.diet.budget	1000000
 smm.dailyGrind.sea	true
 smm.dailyGrind.stopForBounty	false
 smm.dailyGrind.useBanishers	true

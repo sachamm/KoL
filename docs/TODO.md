@@ -26,9 +26,7 @@ Built and tested offline, never run against the game. One nightly run answers mo
 
 ## 2. Waiting on Sacha
 
-- [ ] **Diet budget.** `smm.diet.budget` is 500,000 Meat a day, a figure that was never confirmed. [daily-spending.md](daily-spending.md)
 - [ ] **Diet optimizer licence.** Permission to redistribute the port of tehtmi's calculator is an open question. [diet.md](diet.md)
-- [ ] **Value of a turn.** 4,500 Meat is provisional; replace it with measured marginal farming income. [resource-ledger.md](resource-ledger.md)
 
 ## 3. Completionism
 
@@ -69,7 +67,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 From [resource-ledger.md](resource-ledger.md) and the scorecard.
 
-- [ ] Marginal cash-farm return, real sales volume and operating costs; Barf against the Oasis with item proceeds counted.
+- [ ] Real sales volume and what a turn costs in buffs; Barf against the Oasis with item proceeds counted. The cash return of a Barf turn is measured: 4,592 Meat ([resource-ledger.md](resource-ledger.md#measured-turn-value-november-2328-2026)).
 - [ ] Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded.
 - [ ] The best forced-choice targets against the full Rift reward sequence.
 - [ ] Calibrate the liquidation model against realised sales.

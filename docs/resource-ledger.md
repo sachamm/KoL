@@ -10,7 +10,7 @@ Read this with [aftercore goals](aftercore-goals.md), [collection policy](collec
 
 ## Decisions that change the allocation
 
-- **Start at 4,500 Meat per paid adventure.** Both `valueOfAdventure` and `smm.TurnValue` are 4,500 in `data/smm-prefs.txt`. Replace that provisional figure with measured marginal farming income. Do not restore the ledger's stale 500-versus-5,000 mismatch.
+- **A paid adventure is worth 4,500 Meat, and that is now measured.** Both `valueOfAdventure` and `smm.TurnValue` are 4,500 in `data/smm-prefs.txt`. Six days of logs put a Barf Mountain turn at 4,592 Meat in cash (see [Measured turn value](#measured-turn-value-november-2328-2026)), so the figure stays. Do not restore the ledger's stale 500-versus-5,000 mismatch.
 - **The Oasis is a collection farm when a gap justifies it.** Barf is the documented cash alternative. Historical Barf raw Meat was 3,723–4,329 per turn, versus 2,367 in the cited Oasis block, before comparing liquid item proceeds and operating costs. Large existing Oasis stockpiles sharply limit the value of further surplus.
 - **Sword loot is important, but separate from ordinary farming income.** Its historical LED-block and stuffing haul was valued at listing prices, not booked sales. Charge for native item loot replaced and the other familiar displaced. Garbo already spent its charges on completed days; the missing guarantee concerns days that stop or omit that work.
 - **The nine cheap #1 purchases were reported completed on November 24.** Refresh and defend their ranks rather than repeating the old purchase quantities.
@@ -570,11 +570,32 @@ The old `dc rankup` ceiling of 1.05 times a mall quote is not necessarily the al
 8. Place needed outputs, sell realistic surplus quantities and spend the permitted share of realized net.
 9. Finish diet/nightcap and rollover preparation without consuming protected stock or wasting adventures at the cap.
 
+## Measured turn value, November 23–28, 2026
+
+Measured on 2026-11-29 from the session logs of six farming days with `tools/measure_turn_value.py`, which counts the adventures in Barf Mountain (the turns garbo farms with) and the Meat gained in them.
+
+| Day | Turns | Meat | Meat per turn | Last 100 turns | garbo's marginal raw |
+|---|---|---|---|---|---|
+| Nov 23 | 286 | 1,367,891 | 4,783 | 4,586 | 5,276 |
+| Nov 24 | 314 | 1,337,729 | 4,260 | 4,820 | 2,922 |
+| Nov 25 | 237 | 1,104,658 | 4,661 | 4,082 | 4,830 |
+| Nov 26 | 330 | 1,596,951 | 4,839 | 5,619 | 3,557 |
+| Nov 27 | 371 | 1,685,124 | 4,542 | 5,279 | 3,496 |
+| Nov 28 | 360 | 1,623,209 | 4,509 | 4,830 | 2,953 |
+| **All** | **1,898** | **8,715,562** | **4,592** | 4,869 | 3,839 |
+
+- **Cash: 4,592 Meat a turn**, between 4,260 and 4,839 from day to day. The last 100 turns of a day, the closest thing to one more turn, average 4,869.
+- **garbo's own marginal raw figure averages 3,839** over its six full runs (median 3,526). It is taken from a short window at the end of a run and swings from 2,922 to 5,276, so it is the low end of the range, not a better number.
+- **Items are not in the cash figure.** A turn drops about 1.05 bags of park garbage, 0.73 cold powder and 0.14 expensive cameras, among smaller things. At the prices the logs happen to show (206, 100 and 300 Meat) that is roughly 350 Meat a turn, at floor prices and before asking whether that many sell. garbo's marginal item figure is useless for this: it ran from -21,769 to 44,523 a turn, because the Sword's loot and one-off items land in its window.
+- **What a turn costs is not measured.** The Meat comes with buffs and potions garbo pays for; the logs do not split that by turn.
+
+So a turn is worth somewhere between 3,800 and 4,950 Meat, and 4,500 sits in the middle of it. The setting stays at 4,500 and is no longer provisional. Measure again when the farming setup changes: `python3 tools/measure_turn_value.py <session logs>`.
+
 ## What still needs current evidence
 
 - Read current ownership, unlocks, source counters, wallets and garden/workshed state. Script references and old preferences are not proof of availability today.
 - Refresh the Museum ranking store and target register; compare actual case counts, held stock and competitors. Unknown rankings block speculative consumption/sales.
-- Measure marginal cash-farm return, liquid sales volume and operating costs. Keep Sword replacement gains and one-off stock liquidation separate.
+- Measure liquid sales volume and operating costs (the cash return of a turn is measured above). Keep Sword replacement gains and one-off stock liquidation separate.
 - Check actual free status and eligible combat abilities for every carrier/replacement chain. Record setup costs, consumed inputs, banish overwrites and failed actions that spent resources.
 - Compare the best forced-choice targets with the full Rift reward sequence. Source-specific restrictions and paid launch costs can change the winner.
 - Review coverage and execution receipts. The current scorecard reports remaining unlock/automation gaps and code that still needs live validation; this ledger does not close them by documentation alone.
