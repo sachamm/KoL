@@ -350,7 +350,7 @@ SmmSpendNPCJelly smmSpendNPCQuote() {
 	int price = mall_price(jelly);
 	quote.usable = average > 0 && price > 0 && (spare || price <= smmPriceCap(average));
 	if (quote.usable) {
-		quote.cash = spare ? 0 : average;
+		quote.cash = spare ? 0 : smmPriceCap(average); // the buy limit: anything eligible must be able to fill
 		quote.value = max(quote.cash, ceil(spare ? smmMuseumOwnedValue(jelly, 1) : average)) + smmSpendNPCSpleenValue();
 	}
 	return quote;
