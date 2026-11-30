@@ -1365,6 +1365,31 @@ void automate_dressup(location aLocation, string selector, string familiar_selec
 
 int [location] gLockedLocationWaitWarningTime;
 
+// Sot's parcel zones a redirect may send turns to. The Cyber Realm zones only
+// take cyber skills, which smmConsult does not fight with: on 2026-11-30 the
+// parcel was in Cyberzone 3 and both deeds and nep died there. Shadow Rift
+// turns are free anyway; the ziggurat and shrines are not open in aftercore.
+boolean sotsRedirectAllowed(location l) {
+	if (l == $location[none] || l == $location[A Massive Ziggurat]
+		|| l == $location[An Overgrown Shrine (Northwest)] || l == $location[An Overgrown Shrine (Northeast)]
+		|| l == $location[An Overgrown Shrine (Southwest)] || l == $location[An Overgrown Shrine (Southeast)])
+		return false;
+	string name = l.to_string();
+	return !name.contains_text("Shadow Rift") && !name.contains_text("Cyberzone");
+}
+
+// A noncombat the forced.nc task forced (spikes, Avalanche, Fiesta Exit) and
+// has not yet used. The value is the noncombatForcers entry the launch added;
+// it stops counting as soon as KoLmafia no longer lists that entry. While it
+// is pending no turn is redirected: on 2026-11-30 a sausage-goblin redirect
+// took the turn meant for a spike's noncombat, and the next spike was refused
+// because KoL allows only one pending force.
+string kForcedNcPendingKey = "_smm.forcedNC.pending";
+boolean forcedNcPending() {
+	string pending = get_property(kForcedNcPendingKey);
+	return pending != "" && get_property("noncombatForcers").contains_text(pending);
+}
+
 // returns the location we should go when we do a wandering-monster redirect
 // this should be the most important place to burn delay
 location redirectionDelayLocation() { // #locationfordelay #redirect delay location #redirectdelaylocation
@@ -1459,16 +1484,9 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 
 
 	// OLIVER's PLACE
-	} else if (sotsQuestLocation != $location[none]
-        // these locations are not available in ronin
-		&& sotsQuestLocation != $location[A Massive Ziggurat]
-		&& sotsQuestLocation != $location[An Overgrown Shrine (Northwest)]
-		&& sotsQuestLocation != $location[An Overgrown Shrine (Northeast)]
-		&& sotsQuestLocation != $location[An Overgrown Shrine (Southwest)]
-		&& sotsQuestLocation != $location[An Overgrown Shrine (Southeast)]
+	} else if (sotsRedirectAllowed(sotsQuestLocation)
 		// these locations will get done automatically elsewhere
 		&& (sotsQuestLocation != $location[The Neverending Party] || ("_neverendingPartyFreeTurns".get_property().to_int() >= 9 && !"_neverendingPartyToday".get_property().to_boolean()))
-		&& !sotsQuestLocation.to_string().contains_text("Shadow Rift") // and in this case we don't want to redirect into the shadow rift as these turns are free anyway
 	) {
 		reason = "Milky-Eyed Sot's quest";
 		rval = sotsQuestLocation;
@@ -1656,7 +1674,9 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 
 	// REDIRECT
-	if (!inRonin()) { // no redirect in ronin, ever
+	if (forcedNcPending()) {
+		if (shouldPrep) print("advURLWithWanderingMonsterRedirect: not redirecting from " + aLocation + ": a forced noncombat (" + get_property(kForcedNcPendingKey) + ") is pending", "orange");
+	} else if (!inRonin()) { // no redirect in ronin, ever
 		location sotLoc = "_sotParcelLocation".get_property().to_location();
 
         // LUCKY!
@@ -1671,11 +1691,8 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 		// JUNE CLEAVER -- these NC's generally don't advance delay() but they do for the Sot's quest
 		} else if (!"_sotParcelReturned".get_property().to_boolean() && "_juneCleaverFightsLeft".get_property().to_int() <= 0
-			&& sotLoc != $location[none] && sotLoc != $location[A Massive Ziggurat]
-			&& sotLoc != $location[An Overgrown Shrine (Northwest)] && sotLoc != $location[An Overgrown Shrine (Northeast)]
-			&& sotLoc != $location[An Overgrown Shrine (Southwest)] && sotLoc != $location[An Overgrown Shrine (Southeast)]
-			&& (sotLoc != $location[The Neverending Party] || "_neverendingPartyFreeTurns".get_property().to_int() >= 9 || "_neverendingPartyToday".get_property().to_boolean())
-			&& !sotLoc.to_string().contains_text("Shadow Rift")) {
+			&& sotsRedirectAllowed(sotLoc)
+			&& (sotLoc != $location[The Neverending Party] || "_neverendingPartyFreeTurns".get_property().to_int() >= 9 || "_neverendingPartyToday".get_property().to_boolean())) {
 			actualLocation = sotLoc;
 			redirectOutfitSelector = "equip June Cleaver"; // cleaver adventures never risk a NC (???????????????)
 			redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants"); // we don't need exp for cleaver adventures, so overwrite this instead of adding to it
