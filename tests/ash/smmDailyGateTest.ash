@@ -91,10 +91,11 @@ void testBooking() {
 	check(smmDOperatingFrom(10000, 4000, 9000) == 9000, "never goes down within a day");
 	check(smmDOperatingFrom(0, 0, 0) == 0, "an empty log books nothing");
 
-	check(smmDOverpaid(3, 3300, 1000.0) == 300, "Meat above the average sale price");
+	check(smmDOverpaid(3, 3600, 1000.0) == 300, "Meat above the price cap (the average sale price plus 10%)");
+	check(smmDOverpaid(3, 3300, 1000.0) == 0, "up to the average plus 10% is not overpaying");
 	check(smmDOverpaid(3, 2700, 1000.0) == 0, "under the average is not overpaying");
 	check(smmDOverpaid(3, 3300, 0.0) == 0, "an unknown average claims nothing");
-	check(smmDOverpaid(2, 2001, 1000.4) == 1, "the per-copy integer price cap rounds down, as purchases do");
+	check(smmDOverpaid(2, 2201, 1000.4) == 1, "the per-copy integer price cap rounds down, as purchases do");
 }
 
 void testPriceAuditCoverage() {
@@ -108,7 +109,7 @@ void testPriceAuditCoverage() {
  quotes["drum machine"] = 1000;
  SmmDPriceAudit audit = smmDAuditPrices(purchases, quotes);
  check(audit.requests == 3 && audit.items == 2 && audit.requestMeat == 1110, "mall audit excludes NPC transactions but includes every mall request");
- check(audit.flaggedRequests == 1 && audit.potentialExcess == 40, "a cheap first purchase cannot mask an expensive later purchase of the same item");
+ check(audit.flaggedRequests == 1 && audit.potentialExcess == 34, "a cheap first purchase cannot mask an expensive later purchase of the same item");
  check(smmDPriceAuditProblem(audit).contains_text("potential"), "request evidence does not claim confirmed fills or proven overpayment");
  check(audit.quotedItems == 2 && audit.quotedMeat == 1110, "coverage is distinct from whether requests pass the cap");
  quotes["seal tooth"] = 100;

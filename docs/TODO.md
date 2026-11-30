@@ -16,7 +16,8 @@ A pass on 2026-11-28 did everything here that could be done and tested offline. 
 Built and tested offline, never run against the game. One nightly run answers most of these.
 
 - [ ] **Completionism turns.** `completion.heartstone`, `completion.leprecondo` and `completion.locket` have never spent a turn, and neither has the toy Cupid bow ride-along. Check that letters are stolen, furniture is found, the sweep reaches zones, and what 100 turns a day (the cap since 2026-11-28) costs garbo. [daily-script.md](daily-script.md#completionism)
-- [ ] **Dinsey ticket at 5 percent.** Check that the ticket is bought when it lists within 5 percent of its average, and that garbo's paid turns and the nightcap follow. [daily-script.md](daily-script.md)
+- [ ] **Price cap at the average plus 10% (2026-11-30).** Every buy (smmSpend, diet, garbo's guarded buys, the Dinsey ticket) may now pay up to 10% over the average sale price; the ticket's own 5% tolerance is set to 0 so the two do not stack. Check that the ticket is bought and that garbo's paid turns and the nightcap follow. [daily-script.md](daily-script.md)
+- [ ] **Garbo's diet skips a refused step (2026-11-30).** A diet item with no copy within the cap, or held for the Museum, is skipped (`_smm.daily.garboDietSkipped`) instead of ending garbo; a ticket garbo buys is no longer held back as Museum stock. Check both on the next run. [daily-script.md](daily-script.md)
 - [ ] **Beaten Up before a forced noncombat.** The cure after the June cleaver's Poetic Justice, and the refusal to launch a carrier while Beaten Up. [quality cycle 33](daily-script-quality-cycles.md)
 - [ ] **Black Rose Garden guard.** Fixed in cycles 22 and 23; no run has reached the task through the adapter since. [quality cycles](daily-script-quality-cycles.md)
 - [ ] **`diet.ash`.** Matches the old `diet.js` offline on 36 catalogs; not yet seen planning and buying a real day. [diet.md](diet.md)

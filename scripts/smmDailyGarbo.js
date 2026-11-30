@@ -6,6 +6,7 @@ const evidence = require("smmDailyGarboEvidence.ash");
 
 exports.main = function (args) {
   bridge.smmGuardBeginWorker();
+  let held = 0;
   const wrapped = adapter.createModule(km, {
     ready: function () { bridge.smmGuardReady(); },
     buy: function (quantity, item, limit) { return bridge.smmGuardBuy(quantity, item, limit); },
@@ -15,7 +16,8 @@ exports.main = function (args) {
       return bridge.smmGuardConsume(quantity, item, usingItem, adapter.automaticBuyLimit(km.getProperty("autoBuyPriceLimit")));
     },
     consumptionQuantity: function (quantity, item, usingItem) { return bridge.smmGuardConsumptionQuantity(quantity, item, usingItem); },
-    afterUse: function (item, result) { bridge.smmGuardAfterUse(item, result); }
+    afterUse: function (item, result) { bridge.smmGuardAfterUse(item, result); },
+    held: function () { held++; }
   });
   const source = String(km.fileToBuffer("scripts/garbage-collector/garbo.js"));
   const worker = adapter.loadWorker(source, wrapped,
@@ -27,6 +29,13 @@ exports.main = function (args) {
     }, {
       begin: function (phase) { evidence.smmGarboEvidenceBegin(phase); },
       end: function (phase, completed) { evidence.smmGarboEvidenceEnd(phase, completed); }
+    }, {
+      heldCount: function () { return held; },
+      skipped: function (quantity, item, reason) {
+        const key = "_smm.daily.garboDietSkipped", before = km.getProperty(key);
+        km.setProperty(key, (before ? before + "|" : "") + quantity + " " + item + ": " + reason);
+        km.print("smmDaily: garbo's diet skipped " + quantity + " " + item + " (" + reason + "); garbo goes on with the rest", "orange");
+      }
     });
   adapter.runWorker(worker, args, km, {
     ready: function () { bridge.smmGuardReady(); },

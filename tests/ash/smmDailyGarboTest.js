@@ -50,7 +50,7 @@ exports.main = function () {
   throws(function () { adapter.loadWorker("require('other'); exports.main=function(){};", wrapped); }, "unknown dependency rejected without fallback");
   throws(function () { adapter.loadWorker("exports.other=function(){};", wrapped); }, "missing main rejected");
   const offer = bridge.smmGuardOfferFor(10, 500, 100.9, 250);
-  check(offer.quantity === 2 && offer.limit === 100, "real JS-to-ASH bridge preserves offer fields and argument order");
+  check(offer.quantity === 2 && offer.limit === 110, "real JS-to-ASH bridge preserves offer fields and argument order");
   check(typeof bridge.smmGuardReady === "function" && typeof bridge.smmGuardBuy === "function", "production ASH bridge exports resolve");
   check(ready > guarded.length, "every overload checks readiness including rejected requests");
   km.print((failures ? "FAILED" : "PASS") + " smmDailyGarboTest: " + checks + " checks");

@@ -348,7 +348,7 @@ SmmSpendNPCJelly smmSpendNPCQuote() {
 	boolean spare = item_amount(jelly) > 0 && smmMuseumSpareCopies(jelly) > 0;
 	int average = floor(smmSpendAveragePrice(jelly));
 	int price = mall_price(jelly);
-	quote.usable = average > 0 && price > 0 && (spare || price <= average);
+	quote.usable = average > 0 && price > 0 && (spare || price <= smmPriceCap(average));
 	if (quote.usable) {
 		quote.cash = spare ? 0 : average;
 		quote.value = max(quote.cash, ceil(spare ? smmMuseumOwnedValue(jelly, 1) : average)) + smmSpendNPCSpleenValue();
@@ -739,7 +739,7 @@ void smmSpendMuseumRanks() {
 		misses[id] = today; // cleared below when it buys
 		float average = smmSpendAveragePrice(gap.it);
 		if (average <= 0 || smmSpendSalesVolume(gap.it) < smmSpendMinSales()) continue;
-		gap.limit = floor(average);
+		gap.limit = smmPriceCap(average);
 		quoted[count(quoted)] = gap;
 	}
 	quoted = smmSpendRankOrder(quoted, true);

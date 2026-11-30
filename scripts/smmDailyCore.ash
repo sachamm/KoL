@@ -67,7 +67,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("garboReserveTurns", "30", "adventures a Museum grind must leave for garbo, on top of garboLeaveTurns, while the garbo task is on")
 	&& smmDDeclare("mpFloor", "2000", "MP to restore to after breakfast, from free sources only")
 	&& smmDDeclare("combatMpBudget", "5000", "maximum daily Meat for capped, freshly bought MP recovery before overdrunk fights; 0 keeps recovery free-only")
-	&& smmDDeclare("accessTolerancePercent", "0", "how far above its average sale price the day's ticket to Dinseylandfill may be bought, in percent, 0 to 10. The ticket opens garbo's Barf Mountain turns: while it is held, garbo's paid turns and the nightcap do not run. 0 keeps the strict average-price ceiling")
+	&& smmDDeclare("accessTolerancePercent", "0", "how much further above its average sale price the day's ticket to Dinseylandfill may be bought, in percent, 0 to 10, on top of the 10% every buy may pay. The ticket opens garbo's Barf Mountain turns: while it is held, garbo's paid turns and the nightcap do not run. 0 keeps the general price cap")
 	&& smmDDeclare("mpLow", "400", "no task starts under this much MP while a free restore is left")
 	&& smmDDeclare("rolloverBufferMin", "10", "no turn-spending task starts this close to rollover")
 	&& smmDDeclare("fenceItems", "drum machine|Special Seasoning|inflammable leaf|Cincho de Mayo", "items closeted while garbo runs, separated by |. The Cincho de Mayo keeps garbo from spending the free rests and Cinch, which are kept for Fiesta Exits")
@@ -292,8 +292,9 @@ int [string] smmDTaskIndex;
 // The one purchase the day cannot finish without is the day's ticket to
 // Dinseylandfill: it opens the Barf Mountain turns garbo farms, and the mall's
 // lowest listing often sits a little over the average of recent sales. Its
-// ceiling is that average plus smm.daily.accessTolerancePercent (0 to 10; the
-// default 0 changes nothing). Every other item keeps the plain average.
+// ceiling average is raised by smm.daily.accessTolerancePercent (0 to 10; the
+// default 0 changes nothing) before the general price cap (smmPriceCap, the
+// average plus 10%) applies. Every other item keeps the plain average.
 float smmDAccessCeiling(float average, int tolerancePercent) {
 	return average > 0 ? average * (100 + min(10, max(0, tolerancePercent))) / 100.0 : 0.0;
 }
