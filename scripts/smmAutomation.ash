@@ -1452,6 +1452,7 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 			rval = guzLoc;
 		} else {
 			print(guzLoc + " is not yet unlocked, skipping Guzzlr quest!!!!!!!!!!!!!!!!!!", "red");
+			reason = "Guzzlr " + guzTier + " quest zone locked";
 			waitq(max(0, 10 - gLockedLocationWaitWarningTime[guzLoc]++));
 // 			abort(guzLoc + " is not yet unlocked");
 		}
@@ -1521,11 +1522,18 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 
 	// DEFAULT go to the smut orc logging camp to get smut orc pervert
 	} else {
+		reason = "";
+	}
+
+	// DEFAULT also catches a branch above that matched but chose nothing,
+	// such as a Guzzlr quest in a zone that is not unlocked yet. Returning
+	// none would send the redirect to $location[none] and abort the caller.
+	if (rval == $location[none]) {
 		int turnsToPervert = 19 - smutOrcPervertProgress();
 		if (turnsToPervert == 0)
 			if (!smmConfirm(turnsToPervert + " turns to Smut Orc Pervert, " + $location[The Smut Orc Logging Camp].turns_spent + " turns spent -- adventuring here will overwrite it. Continue?", false))
 				abort();
-		reason = "smut orc keepsake box. Progress to pervert BEFORE adventure: " + smutOrcPervertProgress();
+		reason = (reason == "" ? "" : reason + ", falling back to ") + "smut orc keepsake box. Progress to pervert BEFORE adventure: " + smutOrcPervertProgress();
 		rval = $location[The Smut Orc Logging Camp];
 	}
 
