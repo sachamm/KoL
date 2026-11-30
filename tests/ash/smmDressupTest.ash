@@ -34,16 +34,24 @@ void main() {
 	int [item] ram;
 	ram[$item[cybervisor]] = 1;
 	ram[$item[datastick]] = 2;
-	expect("ram gear, empty max string", maxStringForRamGear("", ram), "equip cybervisor, equip datastick");
-	expect("ram gear, after the selector", maxStringForRamGear("meat", ram), "meat, equip cybervisor, equip datastick");
-	expect("ram gear, hat already chosen", maxStringForRamGear("meat, equip Dolph Bossin's Crimbo hat", ram), "meat, equip Dolph Bossin's Crimbo hat, equip datastick");
-	expect("ram gear, -equip respected", maxStringForRamGear("meat, -equip datastick", ram), "meat, -equip datastick, equip cybervisor");
-	expect("ram gear, accessories full", maxStringForRamGear("equip mafia thumb ring, equip Lil' Doctor&trade; bag, equip Everfull Dart Holster", ram),
+	expect("ram gear, empty max string", maxStringForCyberRealmGear("", ram), "equip cybervisor, equip datastick");
+	expect("ram gear, after the selector", maxStringForCyberRealmGear("meat", ram), "meat, equip cybervisor, equip datastick");
+	expect("ram gear, hat already chosen", maxStringForCyberRealmGear("meat, equip Dolph Bossin's Crimbo hat", ram), "meat, equip Dolph Bossin's Crimbo hat, equip datastick");
+	expect("ram gear, -equip respected", maxStringForCyberRealmGear("meat, -equip datastick", ram), "meat, -equip datastick, equip cybervisor");
+	expect("ram gear, accessories full", maxStringForCyberRealmGear("equip mafia thumb ring, equip Lil' Doctor&trade; bag, equip Everfull Dart Holster", ram),
 		"equip mafia thumb ring, equip Lil' Doctor&trade; bag, equip Everfull Dart Holster, equip cybervisor");
+	// the skill gear: one weapon, first in Sacha's order, and the malware injector in the off-hand
+	ram[$item[geofencing rapier]] = 1;
+	ram[$item[brute force hammer]] = 1;
+	ram[$item[malware injector]] = 1;
+	expect("skill gear", maxStringForCyberRealmGear("meat", ram), "meat, equip cybervisor, equip datastick, equip brute force hammer, equip malware injector");
+	ram[$item[encrypted shuriken]] = 1;
+	expect("skill gear, shuriken first", maxStringForCyberRealmGear("meat", ram), "meat, equip cybervisor, equip datastick, equip encrypted shuriken, equip malware injector");
+	expect("skill gear, weapon already chosen", maxStringForCyberRealmGear("meat, equip June cleaver", ram), "meat, equip June cleaver, equip cybervisor, equip datastick, equip malware injector");
 	int [item] none;
-	expect("ram gear, none owned", maxStringForRamGear("meat", none), "meat");
+	expect("ram gear, none owned", maxStringForCyberRealmGear("meat", none), "meat");
 	expect("cyberzone owns nothing logged out", maxStringForLocation($location[Cyberzone 2], "meat"), "meat");
-	expect("ram scan finds nothing logged out", count(ownedRamGear()).to_string(), "0");
+	expect("ram scan finds nothing logged out", count(ownedCyberRealmGear()).to_string(), "0");
 
 	if (failed == 0)
 		print("PASS smmDressupTest: " + checks + " checks");

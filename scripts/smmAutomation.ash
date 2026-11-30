@@ -612,29 +612,57 @@ string storedDressupMaxString() {
 
 
 
-// CYBERREALM: RAM is the CyberRealm's combat resource, so we wear every +RAM item we own in Cyberzones 1-3.
+// CYBERREALM: RAM is the CyberRealm's combat resource, so in Cyberzones 1-3 we wear every +RAM item we own,
+// plus the CyberRealm gear whose combat skills we want there (Sacha's list, in order of preference).
+// The three weapons share the weapon slot, so only the first one we own is worn.
+item [int] kCyberRealmSkillGear = {
+	$item[encrypted shuriken],
+	$item[brute force hammer],
+	$item[geofencing rapier],
+	$item[malware injector],
+};
 
-// Every equippable +RAM item we have, with how many (available_amount, so the closet etc. count too).
-// Scans mafia's item data so new +RAM gear is picked up without a code change.
-int [item] ownedRamGear() {
+// Every equippable +RAM item, and every item in kCyberRealmSkillGear, that we have, with how many
+// (available_amount, so the closet etc. count too). Scans mafia's item data for RAM, so new +RAM gear
+// is picked up without a code change.
+int [item] ownedCyberRealmGear() {
 	int [item] rval;
+	boolean [item] wanted;
+	foreach i, it in kCyberRealmSkillGear wanted[it] = true;
 	foreach it in $items[] {
-		if (it.to_slot() == $slot[none] || numeric_modifier(it, "RAM") <= 0) continue;
+		if (it.to_slot() == $slot[none] || (numeric_modifier(it, "RAM") <= 0 && !(wanted contains it))) continue;
 		int amount = available_amount(it);
 		if (amount > 0 && can_equip(it)) rval[it] = amount;
 	}
 	return rval;
 }
 
-// Appends "equip X" for the +RAM gear in owned to maxString: the most RAM in each slot, and accessories while
+// Where an item stands in line for its slot: +RAM gear by RAM first, then kCyberRealmSkillGear in list order.
+int cyberRealmGearRank(item it) {
+	int ram = numeric_modifier(it, "RAM").to_int();
+	if (ram > 0) return 1000 * ram;
+	foreach i, listed in kCyberRealmSkillGear
+		if (listed == it) return 100 - i;
+	return 0;
+}
+
+// true if maxString already equips a weapon
+boolean hasWeaponEquip(string maxString) {
+	matcher m = create_matcher("(?<!-)equip\\s+([^,]+)", expandOutfits(maxString));
+	while (find(m))
+		if (to_item(strip(group(m, 1), "' \"")).to_slot() == $slot[weapon]) return true;
+	return false;
+}
+
+// Appends "equip X" for the gear in owned to maxString: the best ranked item in each slot, and accessories while
 // fewer than three are equipped. Each item once: the maximizer's "equip" is a set, so a second "equip datastick"
 // would not put on a second one. Slots the max string already fills, and items it -equips, are left alone.
 // Pure apart from item data, so it can be tested logged out.
-string maxStringForRamGear(string maxString, int [item] owned) {
+string maxStringForCyberRealmGear(string maxString, int [item] owned) {
 	item [int] candidates;
 	foreach it in owned
 		if (owned[it] > 0 && !wantsToNotEquip(maxString, it)) candidates[count(candidates)] = it;
-	sort candidates by -numeric_modifier(value, "RAM");
+	sort candidates by -cyberRealmGearRank(value);
 
 	boolean [slot] filled;
 	foreach i, it in candidates {
@@ -645,6 +673,8 @@ string maxStringForRamGear(string maxString, int [item] owned) {
 			continue;
 		}
 		if (filled[s] || wantsToEquip(maxString, s)) continue;
+		// wantsToEquip counts a second weapon as going in the off-hand; we only wear one
+		if (s == $slot[weapon] && hasWeaponEquip(maxString)) continue;
 		if (s == $slot[off-hand] && countHandsUsed(maxString) >= 2) continue;
 		if (s == $slot[weapon] && weapon_hands(it) > 1 && wantsToEquip(maxString, $slot[off-hand])) continue;
 		maxString = maxStringAppend(maxString, "equip " + it);
@@ -758,11 +788,11 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 				abort("can't dress for location: " + advLocation);
 			break;
 
-		// CYBERREALM: wear all our +RAM gear
+		// CYBERREALM: wear all our +RAM gear and the CyberRealm skill gear
 		case $location[Cyberzone 1]:
 		case $location[Cyberzone 2]:
 		case $location[Cyberzone 3]:
-			maxString = maxStringForRamGear(maxString, ownedRamGear());
+			maxString = maxStringForCyberRealmGear(maxString, ownedCyberRealmGear());
 			break;
 
 		case $location[The Briny Deeps]:
