@@ -30,6 +30,21 @@ void main() {
 	// the maximizer chose the familiar, so its choice comes back with the outfit
 	expect("switch, another familiar out", dressupCacheFamiliarAction("-combat, switch Disgeist", $familiar[Disgeist], bat), kDressupCacheRestoreFamiliar);
 
+	// CyberRealm: every +RAM item we own, but not over what the max string already wants
+	int [item] ram;
+	ram[$item[cybervisor]] = 1;
+	ram[$item[datastick]] = 2;
+	expect("ram gear, empty max string", maxStringForRamGear("", ram), "equip cybervisor, equip datastick");
+	expect("ram gear, after the selector", maxStringForRamGear("meat", ram), "meat, equip cybervisor, equip datastick");
+	expect("ram gear, hat already chosen", maxStringForRamGear("meat, equip Dolph Bossin's Crimbo hat", ram), "meat, equip Dolph Bossin's Crimbo hat, equip datastick");
+	expect("ram gear, -equip respected", maxStringForRamGear("meat, -equip datastick", ram), "meat, -equip datastick, equip cybervisor");
+	expect("ram gear, accessories full", maxStringForRamGear("equip mafia thumb ring, equip Lil' Doctor&trade; bag, equip Everfull Dart Holster", ram),
+		"equip mafia thumb ring, equip Lil' Doctor&trade; bag, equip Everfull Dart Holster, equip cybervisor");
+	int [item] none;
+	expect("ram gear, none owned", maxStringForRamGear("meat", none), "meat");
+	expect("cyberzone owns nothing logged out", maxStringForLocation($location[Cyberzone 2], "meat"), "meat");
+	expect("ram scan finds nothing logged out", count(ownedRamGear()).to_string(), "0");
+
 	if (failed == 0)
 		print("PASS smmDressupTest: " + checks + " checks");
 	else
