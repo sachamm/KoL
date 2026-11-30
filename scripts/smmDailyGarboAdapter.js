@@ -117,7 +117,10 @@ exports.createModule = function (native, policy) {
         if (name === "use" && policy.afterUse) policy.afterUse(item, result);
         return result;
       }
-      if (!policy.consume(quantity, item, name === "use")) return finish(false);
+      if (!policy.consume(quantity, item, name === "use")) {
+        if (policy.held) policy.held(item);
+        return finish(false);
+      }
       // Supplying the finished item first prevents implicit native sourcing
       // inside these consumption calls from escaping the purchase guard.
       // Bare Mafia JS items do not expose ASH proxy-record metadata reliably.
@@ -165,7 +168,20 @@ exports.createModule = function (native, policy) {
   return wrapped;
 };
 
-exports.loadWorker = function (source, wrapped, routeEligible, gardenEligible, drumEligible, evidence) {
+// Why one of garbo's diet steps may be skipped instead of ending the whole run,
+// or "" to let the error stand. Only the two refusals this guard causes:
+// libram's acquire finding no copy within the price cap, and a consumption the
+// Museum guard held (garbo throws a plain string after a false eat/drink/chew).
+function dietSkipReason(error, heldItem) {
+  const text = String(error && typeof error === "object" && "message" in error ? error.message : error);
+  if (/^Failed to purchase sufficient quantities of .+ from the mall\.$/.test(text))
+    return "no copy within the price cap";
+  if (heldItem && /^Failed to (?:eat|drink|chew) safely$/.test(text)) return "its owned copies are kept for the Museum";
+  return "";
+}
+exports.dietSkipReason = dietSkipReason;
+
+exports.loadWorker = function (source, wrapped, routeEligible, gardenEligible, drumEligible, evidence, dietGuard) {
   if (typeof source !== "string" || source.trim() === "") throw new Error("smmDaily: garbo source is missing");
   const module = { exports: {} };
   // Return the bundle's actual zone objects, without rewriting its selector
@@ -175,6 +191,7 @@ exports.loadWorker = function (source, wrapped, routeEligible, gardenEligible, d
     "zones: typeof itemStealZones === 'undefined' ? null : itemStealZones,",
     "garden: typeof refreshBlackRoseGardenMonsters === 'function' && typeof cachedBlackRoseGardenMonsters !== 'undefined' ? {tasks:typeof FreeFightTasks === 'undefined' ? null : FreeFightTasks, refresh:refreshBlackRoseGardenMonsters, replace:function(fn){refreshBlackRoseGardenMonsters=fn;}, clear:function(){cachedBlackRoseGardenMonsters=[];}} : null,",
     "worms: typeof SandwormTasks !== 'undefined' && typeof SANDWORM_TASK_DEFINITIONS !== 'undefined' && typeof DEFAULT_SANDWORM_TASK !== 'undefined' && typeof sandwormValue === 'function' ? {tasks:SandwormTasks, definitions:SANDWORM_TASK_DEFINITIONS, action:DEFAULT_SANDWORM_TASK.do, cap:function(){return sandwormValue()-1;}, invalidate:function(){_hasWorms=undefined;}} : null,",
+    "diet: typeof consumeSafe === 'function' && typeof runDiet === 'function' && typeof globalOptions !== 'undefined' && typeof shrugBadEffects === 'function' ? {consume:consumeSafe, replace:function(fn){consumeSafe=fn;}, run:runDiet, replaceRun:function(fn){runDiet=fn;}, finish:function(){globalOptions.dietCompleted=true;shrugBadEffects();}} : null,",
     "phases: typeof freeFights === 'function' && typeof dailyFights === 'function' && typeof runGarboFarmQuests === 'function' ? {free:freeFights,copy:dailyFights,paid:runGarboFarmQuests,replace:function(key,fn){if(key==='free')freeFights=fn;else if(key==='copy')dailyFights=fn;else if(key==='paid')runGarboFarmQuests=fn;}} : null",
     "};"
   ].join("\n");
@@ -246,6 +263,37 @@ exports.loadWorker = function (source, wrapped, routeEligible, gardenEligible, d
         try { const result = original.apply(this, arguments); completed = true; return result; }
         finally { evidence.end("garbo." + key, completed); }
       });
+    });
+  }
+  if (dietGuard !== undefined) {
+    // A refused diet purchase must not end garbo: libram's acquire throws, and
+    // garbo then runs no turns at all (2026-11-30, Sacramento wine). Skip that
+    // one step; the rest of the diet and garbo's turns go on.
+    const diet = hooks.diet;
+    if (!diet || typeof dietGuard.heldCount !== "function" || typeof dietGuard.skipped !== "function")
+      throw new Error("smmDaily: unsupported garbo diet hook");
+    const consume = diet.consume, run = diet.run;
+    let skips = 0;
+    diet.replace(function (qty, item) {
+      const before = dietGuard.heldCount();
+      try { return consume.apply(this, arguments); }
+      catch (error) {
+        const reason = dietSkipReason(error, dietGuard.heldCount() > before);
+        if (!reason) throw error;
+        skips++;
+        dietGuard.skipped(qty, item, reason);
+      }
+    });
+    // With a step skipped, garbo's closing check finds an organ not full and
+    // throws. That alone is expected: finish the diet the way garbo would.
+    diet.replaceRun(function () {
+      const before = skips;
+      try { return run.apply(this, arguments); }
+      catch (error) {
+        const text = String(error && typeof error === "object" && "message" in error ? error.message : error);
+        if (skips === before || text !== "Tried to fill our organs but couldn't!") throw error;
+        diet.finish();
+      }
     });
   }
   return module.exports.main;

@@ -42,6 +42,9 @@ exports.main = function (path) {
       function () { throw new Error("sandworm eligibility must not run during bundle load"); }, {
         begin: function () { throw new Error("measurement must not run during bundle load"); },
         end: function () { throw new Error("measurement must not run during bundle load"); }
+      }, {
+        heldCount: function () { throw new Error("the diet guard must not run during bundle load"); },
+        skipped: function () { throw new Error("the diet guard must not run during bundle load"); }
       });
     if (typeof worker !== "function") throw new Error("missing worker");
     km.print("PASS smmDailyGarboLoadTest: main loaded, never called; synthetic state; calls=" + JSON.stringify(calls));

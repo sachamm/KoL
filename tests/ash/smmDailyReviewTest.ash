@@ -41,7 +41,7 @@ void testReceipts() {
  check(receipt[$item[cosmic bowling ball]].nativeDrops == 0, "returned equipment is not a monster's native drop");
 }
 void testPrices() {
- check(smmDailyPurchaseLimit(500, 300.9) == 300, "purchase boundary enforces the average");
+ check(smmDailyPurchaseLimit(500, 300.9) == 330, "purchase boundary enforces the average plus 10%");
  check(smmDailyPurchaseLimit(200, 300.9) == 200, "a tighter caller limit survives");
  check(smmDailyPurchaseLimit(500, 0) == 0, "unknown average cannot authorize a purchase");
  check(smmDailyPurchaseLimit(500, -1) == 0, "bad average fails closed");

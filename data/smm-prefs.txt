@@ -88,7 +88,9 @@ stationaryButton5	4034
 smm.TurnValue	4500
 smm.IR.maxPaidTurns	100
 # Sacha's choice, 2026-11-28: the day's Dinsey ticket may cost up to 5% over its average sale price.
-smm.daily.accessTolerancePercent	5
+# Since 2026-11-30 every buy may pay the average plus 10% (smmPriceCap), which covers that;
+# the tolerance would stack on top of it, so it is 0.
+smm.daily.accessTolerancePercent	0
 # Sacha's choice, 2026-11-29: the diet may pay up to 1,000,000 Meat a day.
 smm.diet.budget	1000000
 smm.dailyGrind.sea	true
