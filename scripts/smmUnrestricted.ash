@@ -1019,7 +1019,13 @@ void dailyGrindEnd(string name, boolean completed) {
   int delta = smmDailyValuedDelta(it, gGrindInventoryMark[it], after[it], receipts[it].nativeDrops);
   if (delta == 0) continue;
   int price = dailyGrindItemValue(it);
-  int signedValue = delta > 0 ? delta * price : -ceil(min(1000000000.0, smmMuseumOwnedValue(it, -delta)));
+  float ownedLoss = delta < 0 ? smmMuseumOwnedValue(it, -delta) : 0;
+  // smmMuseumInput's 1,000,000,000 means a copy the Museum still needs, with
+  // nothing to replace it. That is not a Meat loss: added to the history it
+  // made fantasyRealm read -9,999,732 a turn for days (2026-11-30).
+  boolean unpricedLoss = ownedLoss >= 1000000000.0;
+  if (unpricedLoss) print("dailyGrind: " + name + " spent " + (-delta) + " " + it + " that the Museum still needs and nothing replaces; left out of its value per turn", "orange");
+  int signedValue = delta > 0 ? delta * price : (unpricedLoss ? 0 : -ceil(ownedLoss));
   SmmNRMarket market = dailyGrindMarket(it);
   int capacity = market.valid ? smmDailyLiquidCapacity(market.volume, dailyGrindLiquidationDays(), dailyGrindMarketShare()) : 0;
   int marginalValue = delta > 0 ? smmDailyLiquidValue(delta, gGrindResaleStockMark[it], capacity, market.price, autosell_price(it)) : signedValue;
@@ -4481,6 +4487,44 @@ boolean forcedNcRefreshAfterDecline() {
 	return cli_execute("refresh status");
 }
 
+// The noncombatForcers entry a launch added ("spikolodon" when "stench jelly"
+// becomes "spikolodon|stench jelly"), or "" when it added none.
+string forcedNcNewForcer(string before, string after) {
+	boolean [string] old;
+	foreach i, f in before.split_string("\\|") old[f] = true;
+	foreach i, f in after.split_string("\\|") if (f != "" && !(old contains f)) return f;
+	return "";
+}
+
+// Remember the force a confirmed launch left pending, so that its target turn
+// is not redirected (see forcedNcPending in smmAutomation.ash).
+void forcedNcMarkPending(string before) {
+	string added = forcedNcNewForcer(before, smmDGet("noncombatForcers"));
+	if (added != "") smmDSet(kForcedNcPendingKey, added);
+}
+
+// A force still pending from an earlier launch, including one from before this
+// code knew about it, is spent in the Rift before another launch: KoL refuses
+// a second spike while one is pending (2026-11-30). False when it is still
+// pending after three Rift turns.
+boolean forcedNcSpendPending() {
+	if (smmDTestMode) return true;
+	string forcers = get_property("noncombatForcers");
+	if (get_property(kForcedNcPendingKey) == "") {
+		if (forcers.contains_text("spikolodon")) set_property(kForcedNcPendingKey, "spikolodon");
+		else if (forcers.contains_text("avalanche")) set_property(kForcedNcPendingKey, "avalanche");
+	}
+	for i from 1 to 3 {
+		if (!forcedNcPending()) break;
+		if (questStage("questRufus") != 0 || have_effect($effect[Shadow Affinity]) > 0) break;
+		print("forced noncombat: " + get_property(kForcedNcPendingKey) + " is still pending; spending it in the Shadow Rift before another launch", "orange");
+		grindRufusAndTheShadowRifts(1);
+		grindRufusAndTheShadowRiftsForFreeHelper();
+	}
+	if (!forcedNcPending()) set_property(kForcedNcPendingKey, "");
+	return !forcedNcPending();
+}
+
 boolean forcedNcObserved(string what, int before, int after, int expected, boolean ok) {
 	if (ok && after - before == expected) return true;
 	forcedNcFailure = what + " was not confirmed (counter " + before + " -> " + after
@@ -4493,6 +4537,11 @@ boolean forcedNcObserved(string what, int before, int after, int expected, boole
 // must not drain more free fights/kills or divert the next adventure to Rufus.
 boolean forcedNcTryLaunch(string key, string what, string usesPref, string carrier, AdventureRecord ar) {
 	if (carrier != "free" && carrier != "kill" && carrier != "paid") abort("unknown forced-noncombat carrier");
+	if (!forcedNcSpendPending()) {
+		forcedNcFailure = what + " not launched: an earlier forced noncombat (" + get_property(kForcedNcPendingKey) + ") is still pending after three Rift turns; nothing was spent";
+		print("forced noncombat: " + forcedNcFailure, "red");
+		return false;
+	}
 	smmDRequireActiveDay();
 	string epoch = smmDEpoch();
 	int before = smmDGet(usesPref).to_int();
@@ -4547,20 +4596,30 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 		print("forced noncombat: " + forcedNcFailure, "red");
 		return false;
 	}
-	return forcedNcObserved(what, before, smmDGet(usesPref).to_int(), 1, true);
+	if (!forcedNcObserved(what, before, smmDGet(usesPref).to_int(), 1, true)) return false;
+	forcedNcMarkPending(forcers);
+	return true;
 }
 
 boolean forcedNcFiesta() {
+	if (!forcedNcSpendPending()) {
+		forcedNcFailure = "Fiesta Exit not cast: an earlier forced noncombat (" + get_property(kForcedNcPendingKey) + ") is still pending after three Rift turns; nothing was spent";
+		print("forced noncombat: " + forcedNcFailure, "red");
+		return false;
+	}
 	smmDRequireActiveDay();
 	string epoch = smmDEpoch();
 	int before = smmDGet("_cinchUsed").to_int();
+	string forcers = smmDGet("noncombatForcers");
 	boolean ok;
 	if (smmDTestMode) {
 		if (forcedNcTestFiesta == "") abort("forced-noncombat test callback is required");
 		ok = smmDCallBool(forcedNcTestFiesta);
 	} else ok = use_skill(1, $skill[Cincho: Fiesta Exit]);
 	smmDRequireEpoch(epoch);
-	return forcedNcObserved("Fiesta Exit", before, smmDGet("_cinchUsed").to_int(), 60, ok);
+	if (!forcedNcObserved("Fiesta Exit", before, smmDGet("_cinchUsed").to_int(), 60, ok)) return false;
+	forcedNcMarkPending(forcers);
+	return true;
 }
 
 // Spikes and Avalanches need a fight to be cast in. Once the free fights and
