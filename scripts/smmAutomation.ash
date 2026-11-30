@@ -612,6 +612,49 @@ string storedDressupMaxString() {
 
 
 
+// CYBERREALM: RAM is the CyberRealm's combat resource, so we wear every +RAM item we own in Cyberzones 1-3.
+
+// Every equippable +RAM item we have, with how many (available_amount, so the closet etc. count too).
+// Scans mafia's item data so new +RAM gear is picked up without a code change.
+int [item] ownedRamGear() {
+	int [item] rval;
+	foreach it in $items[] {
+		if (it.to_slot() == $slot[none] || numeric_modifier(it, "RAM") <= 0) continue;
+		int amount = available_amount(it);
+		if (amount > 0 && can_equip(it)) rval[it] = amount;
+	}
+	return rval;
+}
+
+// Appends "equip X" for the +RAM gear in owned to maxString: the most RAM in each slot, and accessories while
+// fewer than three are equipped. Each item once: the maximizer's "equip" is a set, so a second "equip datastick"
+// would not put on a second one. Slots the max string already fills, and items it -equips, are left alone.
+// Pure apart from item data, so it can be tested logged out.
+string maxStringForRamGear(string maxString, int [item] owned) {
+	item [int] candidates;
+	foreach it in owned
+		if (owned[it] > 0 && !wantsToNotEquip(maxString, it)) candidates[count(candidates)] = it;
+	sort candidates by -numeric_modifier(value, "RAM");
+
+	boolean [slot] filled;
+	foreach i, it in candidates {
+		slot s = it.to_slot();
+		if (s == $slot[acc1] || s == $slot[acc2] || s == $slot[acc3]) {
+			if (count_accessories(maxString) < 3 && !wantsToEquip(maxString, it))
+				maxString = maxStringAppend(maxString, "equip " + it);
+			continue;
+		}
+		if (filled[s] || wantsToEquip(maxString, s)) continue;
+		if (s == $slot[off-hand] && countHandsUsed(maxString) >= 2) continue;
+		if (s == $slot[weapon] && weapon_hands(it) > 1 && wantsToEquip(maxString, $slot[off-hand])) continue;
+		maxString = maxStringAppend(maxString, "equip " + it);
+		filled[s] = true;
+	}
+	return maxString;
+}
+
+
+
 // Appends to given maxString a maximizer string that will enable adventuring in the given location and returns it.
 // Most locations will require nothing. Prototypical example is the pirate fledges required for adventuring in the Obligatory Pirate Cove.
 // TODO Since these are required items only, will not check if the existing maxString allows dressing with the returned item(s)????
@@ -713,6 +756,13 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 				maxString = maxStringAppend(maxString, "equip continuum transfunctioner");
 			else
 				abort("can't dress for location: " + advLocation);
+			break;
+
+		// CYBERREALM: wear all our +RAM gear
+		case $location[Cyberzone 1]:
+		case $location[Cyberzone 2]:
+		case $location[Cyberzone 3]:
+			maxString = maxStringForRamGear(maxString, ownedRamGear());
 			break;
 
 		case $location[The Briny Deeps]:
