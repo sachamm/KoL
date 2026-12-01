@@ -51,8 +51,6 @@ void testRule() {
 	check(smmDietAverageRule(326000, 216771.5, 2) == "owned", "above the average with spare copies: only those");
 	check(smmDietAverageRule(216771, 216771.5, 0) == "buy", "at the average: bought");
 	check(smmDietAverageRule(150000, 216771.5, 0) == "buy", "under the average: bought");
-	check(smmDietAverageRule(238448, 216771.5, 0) == "buy", "at the average plus 10%: bought");
-	check(smmDietAverageRule(238449, 216771.5, 0) == "drop", "one Meat over the average plus 10%: left out");
 	check(smmDietAverageRule(326000, 0, 0) == "drop", "unknown average: no unverified mall purchase");
 }
 
@@ -60,9 +58,9 @@ void testRule() {
 
 void testBuyCap() {
 	float none = kSmmDietHuge;
-	check(smmDietBuyCap(200000, 216771.5, none, 0) == 238448, "the slack on the plan never passes the average plus 10%");
+	check(smmDietBuyCap(200000, 216771.5, none, 0) == 216771, "the slack on the plan never passes the average");
 	check(smmDietBuyCap(100000, 216771.5, none, 0) == 130000, "under the average the plan and its slack decide");
-	check(smmDietBuyCap(326000, 216771.5, none, 0) == 238448, "a plan above the cap is still capped");
+	check(smmDietBuyCap(326000, 216771.5, none, 0) == 216771, "a plan above the average is still capped");
 	check(smmDietBuyCap(1000, 0, none, 0) == 0, "unknown average: no purchase allowance");
 	check(smmDietBuyCap(0, 216771.5, none, 0) == 0, "an unplanned item is not bought");
 	check(smmDietBuyCap(100000, 216771.5, none, 2) == 130000, "no budget to mind: unchanged");

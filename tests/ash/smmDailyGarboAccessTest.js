@@ -8,8 +8,8 @@ exports.main = function () {
   function throws(fn, why) { let caught = false; try { fn(); } catch (_) { caught = true; } check(caught, why); }
   check(bridge.smmGuardBarfHold(true, 0, 0, 0, 0) === "", "existing access needs no ticket quote or allowance");
   check(bridge.smmGuardBarfHold(false, 1, 0, 0, 0) === "", "owned ticket leaves acquisition and consumption to the guarded worker");
-  check(bridge.smmGuardBarfHold(false, 0, 200.9, 220, 220) === "", "a ticket at the price cap (average plus 10%, rounded down) can be attempted");
-  check(bridge.smmGuardBarfHold(false, 0, 200.9, 221, 1000) !== "", "one Meat above the price cap holds paid access");
+  check(bridge.smmGuardBarfHold(false, 0, 200.9, 200, 200) === "", "a ticket at the floor of the average can be attempted");
+  check(bridge.smmGuardBarfHold(false, 0, 200.9, 201, 1000) !== "", "one Meat above the average ceiling holds paid access");
   check(bridge.smmGuardBarfHold(false, 0, 0, 100, 1000) !== "", "unknown average holds paid access");
   check(bridge.smmGuardBarfHold(false, 0, 200, 0, 1000) !== "", "unknown current quote holds paid access");
   check(bridge.smmGuardBarfHold(false, 0, 200, 100, 199) !== "", "insufficient existing allowance holds paid access");

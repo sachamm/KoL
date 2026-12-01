@@ -8,7 +8,7 @@ import <smmDailyPolicy.ash>
 record SmmGuardOffer { int quantity; int limit; };
 SmmGuardOffer smmGuardOfferFor(int quantity, int requested, float average, int budget) {
  SmmGuardOffer offer;
- offer.limit = smmDailyPurchaseLimit(requested > 0 ? requested : smmPriceCap(average), average);
+ offer.limit = smmDailyPurchaseLimit(requested > 0 ? requested : floor(average), average);
  if (offer.limit > 0) offer.quantity = min(max(0, quantity), max(0, budget) / offer.limit);
  return offer;
 }
@@ -31,18 +31,9 @@ void smmGuardReady() {
  if (!smmSpendStarted()) abort("smmDaily: guarded garbo requires today's opening ledger");
  if (count(session_logs(1)) == 0) abort("smmDaily: guarded garbo requires the purchase log before buying");
 }
-// The Museum reserve of each item as it stood before this worker's first
-// guarded buy of it. Copies garbo buys in order to consume are not collection
-// stock: on 2026-11-30 a 150,000 Meat Dinsey ticket was bought and then held
-// as the Museum's, so garbo never used it.
-int [item] smmGuardReserveBeforeBuy;
 void smmGuardBeginWorker() {
  smmGuardReady();
  clear(smmGuardDeniedBuys); // worker-local observations, never game counters
- clear(smmGuardReserveBeforeBuy);
-}
-int smmGuardReserve(item it, int reserved) {
- return smmGuardReserveBeforeBuy contains it ? min(reserved, smmGuardReserveBeforeBuy[it]) : reserved;
 }
 
 boolean smmGuardCraft(int quantity, item product) {
@@ -69,9 +60,7 @@ int smmGuardBuy(int quantity, item it, int requested) {
   print("smmDaily: direct garbo buy held for " + it + "; no verified price or shared allowance", "orange");
   return 0;
  }
- // No Museum lookup here: without a stored ranking every owned copy counts as reserved.
- if (!(smmGuardReserveBeforeBuy contains it)) smmGuardReserveBeforeBuy[it] = smmMuseumReservedCopies(it, false);
- smmGuardReady(); // quote, ledger and Museum lookups may have made requests
+ smmGuardReady(); // quote and ledger refresh may have made requests
  int operating = smmSpendOperating();
  int cash = my_meat();
  int bought = buy(offer.quantity, it, offer.limit);
@@ -119,8 +108,7 @@ string smmGuardBarfHold() {
  smmGuardReady();
  if (get_property("stenchAirportAlways") == "true" || get_property("_stenchAirportToday") == "true") return "";
  item ticket = $item[one-day ticket to Dinseylandfill];
- // A ticket the Museum keeps does not open Barf Mountain; garbo must buy one.
- if (available_amount(ticket) > smmGuardReserve(ticket, smmMuseumReservedCopies(ticket))) return "";
+ if (available_amount(ticket) > 0) return "";
  float average = smmDCeilingAverage(ticket, smmSpendAveragePrice(ticket));
  int quote = mall_price(ticket);
  string reason = smmGuardBarfHold(false, 0, average, quote, smmSpendBudget());
@@ -249,14 +237,10 @@ int smmGuardConsumptionQuantity(int quantity, item it, boolean usingItem) {
 boolean smmGuardConsume(int quantity, item it, boolean usingItem, int limit) {
  smmGuardReady();
  if (quantity <= 0 || it == $item[none] || (usingItem && smmGuardUsePreservesItem(it))) return true;
- int reserved = smmGuardReserve(it, smmMuseumReservedCopies(it));
+ int reserved = smmMuseumReservedCopies(it);
  smmGuardReady();
  if (reserved <= 0) return true; // ordinary finished-item retrieval handles acquisition
  int missing = smmGuardConsumptionMissing(quantity, smmMuseumOwnedCopies(it), reserved);
- // The ticket is bought for its access, at the access ceiling garbo asks for
- // (smmGuardBuy still caps it at the average plus the tolerances), never at
- // the 20,000 automatic limit that no ticket listing meets.
- if (it == $item[one-day ticket to Dinseylandfill] && limit > 0) limit = max(limit, 500000);
  if (missing > 0 && it.tradeable && get_property("autoSatisfyWithMall") == "true" && get_property("autoSatisfyWithNPCs") == "true") {
   if (limit > 0) smmGuardBuy(missing, it, limit);
  }

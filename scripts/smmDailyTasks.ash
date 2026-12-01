@@ -286,19 +286,6 @@ string smmDTAfterGarboReady() {
 	return smmDTGarboDone() ? "" : "garbo has not finished today (run it, or set smm.daily.task.garbo = on)";
 }
 
-// The spending step uses the whole day's allowance. On 2026-11-30 it ran
-// while garbo was still unfinished, left 113 Meat, and the buy guard then
-// refused garbo's 1 tied-up flaming leaflet, which ended garbo. Buying waits
-// for garbo unless garbo is off or smm.daily.spendBeforeGarbo=true.
-string smmDTSpendReadyFrom(boolean garboDone, string garboMode, string override) {
-	if (garboDone || garboMode == "off" || garboMode == "dry" || override == "true") return "";
-	return "garbo has not finished today: its buys come out of the same allowance (smmdaily retry garbo, or smm.daily.spendBeforeGarbo=true)";
-}
-
-string smmDTSpendReady() {
-	return smmDTSpendReadyFrom(smmDTGarboDone(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
-}
-
 string smmDTSoberAfterGarboReady() {
 	if (my_inebriety() > inebriety_limit()) return "overdrunk: the nightcap is in";
 	return smmDTAfterGarboReady();
@@ -704,7 +691,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat", "on", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "", "smmDLStore", "repeat", "legacy", "legacy");
-	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "", "smmDLSpend", "repeat", "legacy", "legacy");
+	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "", "", "", "smmDLSpend", "repeat", "legacy", "legacy");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat", "on", "on");
 
 	smmDHookRunStart = "smmDTRunStart";
