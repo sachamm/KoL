@@ -63,6 +63,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("dryRun", "false", "true makes every 'run' a dry run")
 	&& smmDDeclare("museumTurns", "100", "most paid turns a day for the Museum grinds (beer lens, ghost costume, Spacegate, FantasyRealm, PirateRealm, Daily Dungeon, Drip, Gingerbread)")
 	&& smmDDeclare("garboLeaveTurns", "10", "adventures garbo leaves unspent (garbo -N); also what a paid task must leave")
+	&& smmDDeclare("garboGuarded", "false", "true runs garbo through smmDailyGarbo, which holds Museum copies and caps garbo's buys at the price cap and the shared allowance; false (Sacha's choice, 2026-11-30) runs plain garbo with nothing held")
 	&& smmDDeclare("garboArgs", "", "extra garbo arguments; ascend, workshed= and quick are refused")
 	&& smmDDeclare("garboReserveTurns", "30", "adventures a Museum grind must leave for garbo, on top of garboLeaveTurns, while the garbo task is on")
 	&& smmDDeclare("mpFloor", "2000", "MP to restore to after breakfast, from free sources only")

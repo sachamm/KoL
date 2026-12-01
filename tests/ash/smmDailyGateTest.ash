@@ -201,10 +201,14 @@ void testGarbo() {
 	check(smmDTGarboCompletion("fixture completion", ""), "normal worker completion without a paid hold is usable");
 	check(!smmDTGarboCompletion("fixture completion", "ticket above ceiling"), "partial native completion cannot release the nightcap gate");
 	check(!smmDTGarboCompletion("", "ticket above ceiling"), "an interrupted partial worker remains held after restart");
-	same(smmDTGarboCommand(10, ""), "smmDailyGarbo -10", "garbo leaves N turns");
-	same(smmDTGarboCommand(0, ""), "smmDailyGarbo -1", "never 'garbo 0' or a bare 'garbo': those mean no limit");
-	same(smmDTGarboCommand(-5, ""), "smmDailyGarbo -1", "a negative setting cannot become a positive turn count");
-	same(smmDTGarboCommand(25, "nobarf"), "smmDailyGarbo -25 nobarf", "extra arguments follow the turn count");
+	same(smmDTGarboScript(false), "garbo", "plain garbo unless smm.daily.garboGuarded is true");
+	same(smmDTGarboScript(true), "smmDailyGarbo", "the guarded worker only on request");
+	same(smmDTGarboCommand("garbo", 10, ""), "garbo -10", "plain garbo leaves N turns");
+	same(smmDTGarboFinalCommand("garbo", 0, ""), "garbo", "plain garbo with nothing to hold");
+	same(smmDTGarboCommand("smmDailyGarbo", 10, ""), "smmDailyGarbo -10", "garbo leaves N turns");
+	same(smmDTGarboCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo -1", "never 'garbo 0' or a bare 'garbo': those mean no limit");
+	same(smmDTGarboCommand("smmDailyGarbo", -5, ""), "smmDailyGarbo -1", "a negative setting cannot become a positive turn count");
+	same(smmDTGarboCommand("smmDailyGarbo", 25, "nobarf"), "smmDailyGarbo -25 nobarf", "extra arguments follow the turn count");
 	same(smmDTGarboArgsProblem(""), "", "no extra arguments is fine");
 	same(smmDTGarboArgsProblem("nobarf"), "", "a harmless argument is allowed");
 	check(smmDTGarboArgsProblem("ascend") != "", "ascend is refused");
@@ -220,9 +224,9 @@ void testGarbo() {
 	// the second garbo run stops at the diet's stop point
 	check(smmDTStopPoint("") == 0 && smmDTStopPoint("x") == 0 && smmDTStopPoint("-3") == 0, "no usable stop point holds nothing back");
 	check(smmDTStopPoint("17") == 17, "the stop point diet.ash recorded");
-	same(smmDTGarboFinalCommand(0, ""), "smmDailyGarbo", "with nothing to hold, the last garbo run spends every adventure");
-	same(smmDTGarboFinalCommand(17, ""), "smmDailyGarbo -17", "otherwise it leaves the stop point");
-	same(smmDTGarboFinalCommand(17, "nobarf"), "smmDailyGarbo -17 nobarf", "extra arguments follow");
+	same(smmDTGarboFinalCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo", "with nothing to hold, the last garbo run spends every adventure");
+	same(smmDTGarboFinalCommand("smmDailyGarbo", 17, ""), "smmDailyGarbo -17", "otherwise it leaves the stop point");
+	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf", "extra arguments follow, and plain garbo is the default");
 	same(smmDTDietCommand("execute"), "call diet.ash execute yes", "diet.ash is told yes: smmdaily never waits on a question");
 }
 

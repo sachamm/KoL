@@ -208,9 +208,18 @@ string smmDTGarboArgsProblem(string args) {
 	return "";
 }
 
+// Plain garbo unless smm.daily.garboGuarded is true. Sacha, 2026-11-30: garbo
+// always does its job; the guard held its Sacramento wine for the Museum and
+// garbo then ran no turns.
+string smmDTGarboScript(boolean guarded) { return guarded ? "smmDailyGarbo" : "garbo"; }
+string smmDTGarboScript() { return smmDTGarboScript(smmDSettingBool("garboGuarded")); }
+
 // Always an explicit negative number: "garbo 0" and a bare "garbo" mean no limit.
+string smmDTGarboCommand(string script, int leaveTurns, string args) {
+	return script + " -" + max(1, leaveTurns) + (args != "" ? " " + args : "");
+}
 string smmDTGarboCommand(int leaveTurns, string args) {
-	return "smmDailyGarbo -" + max(1, leaveTurns) + (args != "" ? " " + args : "");
+	return smmDTGarboCommand(smmDTGarboScript(), leaveTurns, args);
 }
 
 string smmDTGarboReady() {
@@ -253,6 +262,9 @@ void smmDTGarboRun(string task, string command) {
  string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
 		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+  // Only the guarded worker sets or clears the paid-farming hold; plain garbo
+  // has none, so an old one must not keep the day's later tasks waiting.
+  if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
   smmDSet("autoSatisfyWithCloset", "false");
 		smmDFence();
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
@@ -315,8 +327,11 @@ int smmDTStopPoint(string stored) {
 	return stored.is_integer() ? max(0, stored.to_int()) : 0;
 }
 
+string smmDTGarboFinalCommand(string script, int stopAt, string args) {
+	return (stopAt > 0 ? script + " -" + stopAt : script) + (args != "" ? " " + args : "");
+}
 string smmDTGarboFinalCommand(int stopAt, string args) {
-	return (stopAt > 0 ? "smmDailyGarbo -" + stopAt : "smmDailyGarbo") + (args != "" ? " " + args : "");
+	return smmDTGarboFinalCommand(smmDTGarboScript(), stopAt, args);
 }
 
 string smmDTGarboFinalReady() {

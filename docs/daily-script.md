@@ -82,6 +82,8 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 
 The `close` tasks run on every `smmdaily run`, and come after `good_night`, so the report's list of unused daily resources is the day's real one. If the nightcap is not in when the report runs, it says so first.
 
+**Garbo runs unguarded.** Since 2026-11-30 (Sacha: garbo always does its job) the `garbo`, `garbo.final` and `diet.finish` tasks run plain `garbo`: nothing is held for the Museum, and garbo buys at its own limits, outside the price cap and the shared allowance. Its buys are still booked from the purchase log. The guarded worker `smmDailyGarbo` (Museum holds, direct-buy and allowance holds, the paid-farming hold, the route and crafting holds) stays in the repository and runs again with `smm.daily.garboGuarded = true`. The fence is unchanged.
+
 The nightcap tasks wait for garbo to have finished today, so with `smm.daily.task.garbo = dry` you can still run garbo by hand and then `smmdaily run` again for the rest. `goodnight.adv` and `goodnight` wait for the nightcap drink.
 
 The existing `smm.dailyGrind.<name>` switches, the paid-turn budget and the turn-value test in [daily-spending.md](daily-spending.md) still apply to the grinds, because the tasks call the same code.
