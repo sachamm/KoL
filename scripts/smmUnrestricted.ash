@@ -4378,7 +4378,23 @@ void prepForRufusAndTheShadowRifts(int turns, location advLocation) {
 }
 
 
+// Like a Loded Stone (choice 1500) comes up on the next Rift adventure while we hold
+// Rufus's shadow lodestone, which can be in the middle of a grind. Same picks as
+// useRufusLodestone: 3 loots the Shadow Forest once a day, otherwise 2, the fountain.
+// 1, the forge, is never taken.
+int rufusLodestoneChoice() {
+	boolean shouldLootShadowForest = !"_shadowForestLooted".get_property().to_boolean();
+	return shouldLootShadowForest && available_choice_options() contains 3 ? 3 : 2;
+}
+
 string runRufusTurn(string pageString, string scriptString) {
+	if (handling_choice() && last_choice() == 1500) {
+		int choice = rufusLodestoneChoice();
+		print("runRufusTurn: Like a Loded Stone, taking option " + choice, "green");
+		string rval = run_choice(choice);
+		assert(!handling_choice(), "runRufusTurn: still in a choice after Like a Loded Stone");
+		return rval;
+	}
 // 	boolean [monster] shadowBosses = {$monster[shadow cauldron] : true, $monster[shadow matrix] : true, $monster[shadow orrery] : true, $monster[shadow scythe] : true, $monster[shadow spire] : true, $monster[shadow tongue] : true, };
 // 	if (inCombat() && shadowBosses contains last_monster())
 // 		abort("boss!");
@@ -4418,20 +4434,14 @@ void useRufusLodestone() {
 	assert(!inCombat() && !in_multi_fight(), "we're in combat!");
 	assert(!handling_choice(), "we're in a choice!");
 
-	boolean shouldLootShadowForest = !"_shadowForestLooted".get_property().to_boolean();
 	location advLocation = shadowEconomics(false)[0]; // false = don't print
 
 	string maxString = maxStringForLocation(advLocation, "");
 	if (maxString != "")
 		maximize(maxString + ", -tie", false); // -tie should make it only change the minimum required to satisfy the max string
 
-	if (shouldLootShadowForest) {
-		advURL(advLocation);
-		run_choice(3);
-	} else {
-		advURL(advLocation);
-		run_choice(2);
-	}
+	advURL(advLocation);
+	run_choice(rufusLodestoneChoice());
 }
 
 
