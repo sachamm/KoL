@@ -81,12 +81,9 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 - [ ] Collect live garbo phase samples and reconcile source costs with realised proceeds.
 - [ ] A profitable use for the last Sword charge (99 of 100 used) and saber use (4 of 5) on 2026-11-27; none confirmed.
 
-## 8. Only if the garbo guard is turned back on
+## 8. (Dropped 2026-12-01)
 
-Since 2026-11-30 smmdaily runs plain `garbo` (Sacha: garbo always does its job). These matter only with `smm.daily.garboGuarded=true`.
-
-- [ ] A buy the guard refuses inside one of garbo's free-fight tasks ends garbo ("unable to acquire 1 tied-up flaming leaflet", 2026-11-30). The diet skips such a step (#101, `_smm.daily.garboDietSkipped`); free-fight and other grimoire tasks should skip the task the same way. #106 stops garbo after five refusals of one item in a row instead of looping.
-- [ ] Copies garbo buys in one run and does not use (Dinsey ticket, Sacramento wine on 2026-11-30) count as Museum stock in the next run. Workaround: `smm.IR.museumSpend.<item id>=true`.
+The garbo-guard items were dropped by Sacha on 2026-12-01: garbo always runs unguarded. The guard code stays, off (`smm.daily.garboGuarded`).
 
 ## 9. Old notes in the scripts
 
