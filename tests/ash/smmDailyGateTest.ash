@@ -82,20 +82,19 @@ void testBooking() {
 	check(smmDOperatingFrom(10000, 4000, 0) == 6000, "the log's total less smmSpend's own buys");
 	check(smmDOperatingFrom(10000, 0, 0) == 10000, "all of it when smmSpend bought nothing");
 	check(smmDOperatingFrom(10000, 4000 + 3500, 0) == 2500, "the diet's purchases are on its own budget, so they come off too");
-	check(smmDDietBudgetFrom("") == 1000000, "the diet's budget has a default");
+	check(smmDDietBudgetFrom("") == 500000, "the diet's budget has a default");
 	check(smmDDietBudgetFrom("250000") == 250000, "smm.diet.budget sets the diet's budget");
 	check(smmDDietBudgetFrom("0") == 0, "a budget of 0 buys nothing");
 	check(smmDDietBudgetFrom("-5") == 0, "a negative budget is 0");
-	check(smmDDietBudgetFrom("lots") == 1000000, "a budget that is not a number is the default");
+	check(smmDDietBudgetFrom("lots") == 500000, "a budget that is not a number is the default");
 	check(smmDOperatingFrom(3000, 4000, 0) == 0, "never negative");
 	check(smmDOperatingFrom(10000, 4000, 9000) == 9000, "never goes down within a day");
 	check(smmDOperatingFrom(0, 0, 0) == 0, "an empty log books nothing");
 
-	check(smmDOverpaid(3, 3600, 1000.0) == 300, "Meat above the price cap (the average sale price plus 10%)");
-	check(smmDOverpaid(3, 3300, 1000.0) == 0, "up to the average plus 10% is not overpaying");
+	check(smmDOverpaid(3, 3300, 1000.0) == 300, "Meat above the average sale price");
 	check(smmDOverpaid(3, 2700, 1000.0) == 0, "under the average is not overpaying");
 	check(smmDOverpaid(3, 3300, 0.0) == 0, "an unknown average claims nothing");
-	check(smmDOverpaid(2, 2201, 1000.4) == 1, "the per-copy integer price cap rounds down, as purchases do");
+	check(smmDOverpaid(2, 2001, 1000.4) == 1, "the per-copy integer price cap rounds down, as purchases do");
 }
 
 void testPriceAuditCoverage() {
@@ -109,7 +108,7 @@ void testPriceAuditCoverage() {
  quotes["drum machine"] = 1000;
  SmmDPriceAudit audit = smmDAuditPrices(purchases, quotes);
  check(audit.requests == 3 && audit.items == 2 && audit.requestMeat == 1110, "mall audit excludes NPC transactions but includes every mall request");
- check(audit.flaggedRequests == 1 && audit.potentialExcess == 34, "a cheap first purchase cannot mask an expensive later purchase of the same item");
+ check(audit.flaggedRequests == 1 && audit.potentialExcess == 40, "a cheap first purchase cannot mask an expensive later purchase of the same item");
  check(smmDPriceAuditProblem(audit).contains_text("potential"), "request evidence does not claim confirmed fills or proven overpayment");
  check(audit.quotedItems == 2 && audit.quotedMeat == 1110, "coverage is distinct from whether requests pass the cap");
  quotes["seal tooth"] = 100;
@@ -366,7 +365,6 @@ void testRegistry() {
 		"the last garbo run spends turns; the overdrunk turns are not blocked as turns");
 	same(smmDTasks[smmDTaskIndex["route.paid"]].mode_legacy, "off", "the route runs once in the legacy profile");
 	same(smmDTasks[smmDTaskIndex["oasis"]].mode_plan, "off", "the plan profile leaves the Oasis turns to garbo");
-	check(smmDTSpendReadyFrom(false, "on", "") != "" && smmDTSpendReadyFrom(true, "on", "") == "" && smmDTSpendReadyFrom(false, "off", "") == "" && smmDTSpendReadyFrom(false, "", "true") == "", "the spending step waits for garbo unless garbo is off or overridden");
 	check(smmDPhaseNames[smmDTasks[smmDTaskIndex["close.book"]].phase] == "close" && smmDTaskIndex["close.book"] < smmDTaskIndex["close.spend"], "purchases are booked before the spending step");
 	check(smmDTaskIndex["mp.bootstrap"] < smmDTaskIndex["breakfast.second"], "MP is restored before second breakfast");
 	check(smmDTaskIndex["day.open"] == 0, "the day opens first");

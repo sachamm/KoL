@@ -55,10 +55,5 @@ exports.main = function () {
   check(bridge.smmGuardConsumptionMissing(3, 1, 1) === 3, "unknown ranking can preserve all existing copies");
   check(bridge.smmGuardConsumptionMissing(3, 0, 0) === 3, "absent items need finished copies");
   check(typeof bridge.smmGuardConsume === "function", "production consumption bridge resolves");
-  stale = false; changeOnConsume = false; fill = true; allowed = false;
-  for (let i = 0; i < 4; i++) check(wrapped.eat(tooth) === false, "held consumption " + (i + 1) + " returns false");
-  throws(function () { wrapped.eat(tooth); }, "the fifth refusal in a row for one item stops the worker instead of looping");
-  allowed = true; check(wrapped.eat(tooth) === true, "a consumption that goes through clears the count");
-  allowed = false; check(wrapped.eat(tooth) === false, "and the count starts again");
   km.print((failures ? "FAILED" : "PASS") + " smmDailyGarboConsumeTest: " + checks + " checks");
 };

@@ -11,9 +11,8 @@ void offer(int quantity, int requested, float average, int budget, int wantQty, 
  }
 }
 void main() {
- // The price cap is the average plus 10% (Sacha, 2026-11-30): 100.9 caps at 110.
- offer(10, 0, 100.9, 1000, 9, 110);
- offer(10, 200, 100.9, 1000, 9, 110);
+ offer(10, 0, 100.9, 1000, 10, 100);
+ offer(10, 200, 100.9, 1000, 10, 100);
  offer(10, 80, 100.9, 1000, 10, 80);
  offer(10, 100, 100.9, 250, 2, 100);
  offer(10, 100, 100.9, 99, 0, 100);
@@ -23,7 +22,7 @@ void main() {
  offer(10, 100, 0.9, 1000, 0, 0);
  offer(0, 100, 100, 1000, 0, 100);
  offer(-1, 100, 100, 1000, 0, 100);
- offer(1, -1, 100, 1000, 1, 110);
+ offer(1, -1, 100, 1000, 1, 100);
  item it = $item[seal tooth];
  clear(smmGuardDeniedBuys);
  check(smmGuardMayTryBuy(it, 100), "a new worker can assess its first offer");
@@ -42,21 +41,12 @@ void main() {
  // The Dinsey ticket's access tolerance (smm.daily.accessTolerancePercent)
  item dinseyTicket = $item[one-day ticket to Dinseylandfill];
  smmDTestMode = true;
- check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 153000, 1000000) == "", "the 10% price cap lets the 2026-11-27 ticket through");
- check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 167357, 1000000) != "", "and holds one Meat over the average plus 10%");
+ check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 153000, 1000000) != "", "by default a ticket quoted over its average is held, as on 2026-11-27");
  smmDTestProps["smm.daily.accessTolerancePercent"] = "2";
- check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 170703, 1000000) == "", "a 2 percent tolerance raises the ceiling further");
- check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 170704, 1000000) != "", "and still holds one Meat over the raised ceiling");
+ check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 153000, 1000000) == "", "a 2 percent tolerance lets that ticket through");
+ check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 155185, 1000000) != "", "and still holds one Meat over the raised ceiling");
  check(smmGuardBarfHold(false, 0, smmDCeilingAverage(dinseyTicket, 152142.0), 153000, 150000) != "", "the shared allowance still has to cover it");
  remove smmDTestProps["smm.daily.accessTolerancePercent"];
- // Copies bought for garbo to consume are not Museum stock (the 2026-11-30 ticket).
- clear(smmGuardReserveBeforeBuy);
- check(smmGuardReserve(dinseyTicket, 1) == 1, "without a guarded buy the Museum reserve stands");
- smmGuardReserveBeforeBuy[dinseyTicket] = 0;
- check(smmGuardReserve(dinseyTicket, 1) == 0, "a ticket bought from no reserved stock may be used");
- smmGuardReserveBeforeBuy[dinseyTicket] = 2;
- check(smmGuardReserve(dinseyTicket, 3) == 2 && smmGuardReserve(dinseyTicket, 1) == 1, "the reserve is frozen at its pre-buy size and never raised");
- clear(smmGuardReserveBeforeBuy);
  if (failures == 0) print("PASS smmDailyBuyGuardTest: " + checks + " checks");
  else print("FAILED smmDailyBuyGuardTest: " + failures + " of " + checks);
 }

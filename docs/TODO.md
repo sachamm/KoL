@@ -11,6 +11,10 @@ A pass on 2026-11-28 did everything here that could be done and tested offline. 
 - **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
 - **Needs something these sessions do not have**: a saved copy of the tattoo page.
 
+## Rolled back on 2026-11-30
+
+At Sacha's request the scripts, tests and `data/smm-prefs.txt` were restored to `2e12778` (PR #96), the code the 2026-11-29 run used, and KoLUtils to `4adb302`. PRs #97 to #106 (KoL) and #6 (KoLUtils) are undone in the code; only the 1,000,000 diet budget was kept, as a line in `data/smm-prefs.txt`. The documents still describe those PRs. Before re-landing any of them, take it back one at a time from its merge commit and read the next run's log.
+
 ## 1. Check in the game first
 
 Built and tested offline, never run against the game. One nightly run answers most of these.

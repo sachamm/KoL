@@ -612,79 +612,6 @@ string storedDressupMaxString() {
 
 
 
-// CYBERREALM: RAM is the CyberRealm's combat resource, so in Cyberzones 1-3 we wear every +RAM item we own,
-// plus the CyberRealm gear whose combat skills we want there (Sacha's list, in order of preference).
-// The three weapons share the weapon slot, so only the first one we own is worn.
-item [int] kCyberRealmSkillGear = {
-	$item[encrypted shuriken],
-	$item[brute force hammer],
-	$item[geofencing rapier],
-	$item[malware injector],
-};
-
-// Every equippable +RAM item, and every item in kCyberRealmSkillGear, that we have, with how many
-// (available_amount, so the closet etc. count too). Scans mafia's item data for RAM, so new +RAM gear
-// is picked up without a code change.
-int [item] ownedCyberRealmGear() {
-	int [item] rval;
-	boolean [item] wanted;
-	foreach i, it in kCyberRealmSkillGear wanted[it] = true;
-	foreach it in $items[] {
-		if (it.to_slot() == $slot[none] || (numeric_modifier(it, "RAM") <= 0 && !(wanted contains it))) continue;
-		int amount = available_amount(it);
-		if (amount > 0 && can_equip(it)) rval[it] = amount;
-	}
-	return rval;
-}
-
-// Where an item stands in line for its slot: +RAM gear by RAM first, then kCyberRealmSkillGear in list order.
-int cyberRealmGearRank(item it) {
-	int ram = numeric_modifier(it, "RAM").to_int();
-	if (ram > 0) return 1000 * ram;
-	foreach i, listed in kCyberRealmSkillGear
-		if (listed == it) return 100 - i;
-	return 0;
-}
-
-// true if maxString already equips a weapon
-boolean hasWeaponEquip(string maxString) {
-	matcher m = create_matcher("(?<!-)equip\\s+([^,]+)", expandOutfits(maxString));
-	while (find(m))
-		if (to_item(strip(group(m, 1), "' \"")).to_slot() == $slot[weapon]) return true;
-	return false;
-}
-
-// Appends "equip X" for the gear in owned to maxString: the best ranked item in each slot, and accessories while
-// fewer than three are equipped. Each item once: the maximizer's "equip" is a set, so a second "equip datastick"
-// would not put on a second one. Slots the max string already fills, and items it -equips, are left alone.
-// Pure apart from item data, so it can be tested logged out.
-string maxStringForCyberRealmGear(string maxString, int [item] owned) {
-	item [int] candidates;
-	foreach it in owned
-		if (owned[it] > 0 && !wantsToNotEquip(maxString, it)) candidates[count(candidates)] = it;
-	sort candidates by -cyberRealmGearRank(value);
-
-	boolean [slot] filled;
-	foreach i, it in candidates {
-		slot s = it.to_slot();
-		if (s == $slot[acc1] || s == $slot[acc2] || s == $slot[acc3]) {
-			if (count_accessories(maxString) < 3 && !wantsToEquip(maxString, it))
-				maxString = maxStringAppend(maxString, "equip " + it);
-			continue;
-		}
-		if (filled[s] || wantsToEquip(maxString, s)) continue;
-		// wantsToEquip counts a second weapon as going in the off-hand; we only wear one
-		if (s == $slot[weapon] && hasWeaponEquip(maxString)) continue;
-		if (s == $slot[off-hand] && countHandsUsed(maxString) >= 2) continue;
-		if (s == $slot[weapon] && weapon_hands(it) > 1 && wantsToEquip(maxString, $slot[off-hand])) continue;
-		maxString = maxStringAppend(maxString, "equip " + it);
-		filled[s] = true;
-	}
-	return maxString;
-}
-
-
-
 // Appends to given maxString a maximizer string that will enable adventuring in the given location and returns it.
 // Most locations will require nothing. Prototypical example is the pirate fledges required for adventuring in the Obligatory Pirate Cove.
 // TODO Since these are required items only, will not check if the existing maxString allows dressing with the returned item(s)????
@@ -786,13 +713,6 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 				maxString = maxStringAppend(maxString, "equip continuum transfunctioner");
 			else
 				abort("can't dress for location: " + advLocation);
-			break;
-
-		// CYBERREALM: wear all our +RAM gear and the CyberRealm skill gear
-		case $location[Cyberzone 1]:
-		case $location[Cyberzone 2]:
-		case $location[Cyberzone 3]:
-			maxString = maxStringForCyberRealmGear(maxString, ownedCyberRealmGear());
 			break;
 
 		case $location[The Briny Deeps]:
@@ -1179,25 +1099,31 @@ void dressup(location advLocation, string selector, string familiarSelector, str
 	} else {
 		saveAndSetProperty("logPreferenceChange", "false"); // try to avoid log spam
 		try {
+print("here111");
 			if (!maximize(maxString, false)) {
+print("here11");
 				unequipAll(false); // don't need to unequip familiar
 				maximize(maxString, false);
 			}
+print("here1");
 
 			// finally, do a maximize with a close-to-right outfit and see if there's a tweak
 			if (!maximize(maxString, false))
 				abort("dressup: maximizer failed");
 
+print("here2");
 			if (kSpikolodonNextCombatKey.get_property().to_boolean()) {
 				assert(equipped_amount($item[Jurassic Parka]) >= 1, "we're not wearing the Jurassic Parka after dressing, but we want to cast Spikes next combat!");
 				cli_execute("parka spikolodon");
 			}
 
+print("here3");
 			// short term cache: if kDressupLastFullMaxStringKey is equal to our current max string, we don't maximize at all
 			// could theoretically be bad if we don't change up the outfit in a long time
 			set_property(kDressupLastFullMaxStringKey, maxString);
 			saveOutfit(kDressupSavedEquipSetKey);
 
+print("here4");
 			// long-term cache: if we have the outfit stored here, we dress into the cached outfit as our first maximize
 			// (which is then followed up by a maximize to ensure we catch any changes since last time we dressed in this outfit)
 			saveOutfit(kDressupOutfitPrefixKey + maxString);
@@ -1359,31 +1285,6 @@ void automate_dressup(location aLocation, string selector, string familiar_selec
 
 int [location] gLockedLocationWaitWarningTime;
 
-// Sot's parcel zones a redirect may send turns to. The Cyber Realm zones only
-// take cyber skills, which smmConsult does not fight with: on 2026-11-30 the
-// parcel was in Cyberzone 3 and both deeds and nep died there. Shadow Rift
-// turns are free anyway; the ziggurat and shrines are not open in aftercore.
-boolean sotsRedirectAllowed(location l) {
-	if (l == $location[none] || l == $location[A Massive Ziggurat]
-		|| l == $location[An Overgrown Shrine (Northwest)] || l == $location[An Overgrown Shrine (Northeast)]
-		|| l == $location[An Overgrown Shrine (Southwest)] || l == $location[An Overgrown Shrine (Southeast)])
-		return false;
-	string name = l.to_string();
-	return !name.contains_text("Shadow Rift") && !name.contains_text("Cyberzone");
-}
-
-// A noncombat the forced.nc task forced (spikes, Avalanche, Fiesta Exit) and
-// has not yet used. The value is the noncombatForcers entry the launch added;
-// it stops counting as soon as KoLmafia no longer lists that entry. While it
-// is pending no turn is redirected: on 2026-11-30 a sausage-goblin redirect
-// took the turn meant for a spike's noncombat, and the next spike was refused
-// because KoL allows only one pending force.
-string kForcedNcPendingKey = "_smm.forcedNC.pending";
-boolean forcedNcPending() {
-	string pending = get_property(kForcedNcPendingKey);
-	return pending != "" && get_property("noncombatForcers").contains_text(pending);
-}
-
 // returns the location we should go when we do a wandering-monster redirect
 // this should be the most important place to burn delay
 location redirectionDelayLocation() { // #locationfordelay #redirect delay location #redirectdelaylocation
@@ -1471,16 +1372,22 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 			rval = guzLoc;
 		} else {
 			print(guzLoc + " is not yet unlocked, skipping Guzzlr quest!!!!!!!!!!!!!!!!!!", "red");
-			reason = "Guzzlr " + guzTier + " quest zone locked";
 			waitq(max(0, 10 - gLockedLocationWaitWarningTime[guzLoc]++));
 // 			abort(guzLoc + " is not yet unlocked");
 		}
 
 
 	// OLIVER's PLACE
-	} else if (sotsRedirectAllowed(sotsQuestLocation)
+	} else if (sotsQuestLocation != $location[none]
+        // these locations are not available in ronin
+		&& sotsQuestLocation != $location[A Massive Ziggurat]
+		&& sotsQuestLocation != $location[An Overgrown Shrine (Northwest)]
+		&& sotsQuestLocation != $location[An Overgrown Shrine (Northeast)]
+		&& sotsQuestLocation != $location[An Overgrown Shrine (Southwest)]
+		&& sotsQuestLocation != $location[An Overgrown Shrine (Southeast)]
 		// these locations will get done automatically elsewhere
 		&& (sotsQuestLocation != $location[The Neverending Party] || ("_neverendingPartyFreeTurns".get_property().to_int() >= 9 && !"_neverendingPartyToday".get_property().to_boolean()))
+		&& !sotsQuestLocation.to_string().contains_text("Shadow Rift") // and in this case we don't want to redirect into the shadow rift as these turns are free anyway
 	) {
 		reason = "Milky-Eyed Sot's quest";
 		rval = sotsQuestLocation;
@@ -1534,18 +1441,11 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 
 	// DEFAULT go to the smut orc logging camp to get smut orc pervert
 	} else {
-		reason = "";
-	}
-
-	// DEFAULT also catches a branch above that matched but chose nothing,
-	// such as a Guzzlr quest in a zone that is not unlocked yet. Returning
-	// none would send the redirect to $location[none] and abort the caller.
-	if (rval == $location[none]) {
 		int turnsToPervert = 19 - smutOrcPervertProgress();
 		if (turnsToPervert == 0)
 			if (!smmConfirm(turnsToPervert + " turns to Smut Orc Pervert, " + $location[The Smut Orc Logging Camp].turns_spent + " turns spent -- adventuring here will overwrite it. Continue?", false))
 				abort();
-		reason = (reason == "" ? "" : reason + ", falling back to ") + "smut orc keepsake box. Progress to pervert BEFORE adventure: " + smutOrcPervertProgress();
+		reason = "smut orc keepsake box. Progress to pervert BEFORE adventure: " + smutOrcPervertProgress();
 		rval = $location[The Smut Orc Logging Camp];
 	}
 
@@ -1668,9 +1568,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 
 	// REDIRECT
-	if (forcedNcPending()) {
-		if (shouldPrep) print("advURLWithWanderingMonsterRedirect: not redirecting from " + aLocation + ": a forced noncombat (" + get_property(kForcedNcPendingKey) + ") is pending", "orange");
-	} else if (!inRonin()) { // no redirect in ronin, ever
+	if (!inRonin()) { // no redirect in ronin, ever
 		location sotLoc = "_sotParcelLocation".get_property().to_location();
 
         // LUCKY!
@@ -1685,8 +1583,11 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 		// JUNE CLEAVER -- these NC's generally don't advance delay() but they do for the Sot's quest
 		} else if (!"_sotParcelReturned".get_property().to_boolean() && "_juneCleaverFightsLeft".get_property().to_int() <= 0
-			&& sotsRedirectAllowed(sotLoc)
-			&& (sotLoc != $location[The Neverending Party] || "_neverendingPartyFreeTurns".get_property().to_int() >= 9 || "_neverendingPartyToday".get_property().to_boolean())) {
+			&& sotLoc != $location[none] && sotLoc != $location[A Massive Ziggurat]
+			&& sotLoc != $location[An Overgrown Shrine (Northwest)] && sotLoc != $location[An Overgrown Shrine (Northeast)]
+			&& sotLoc != $location[An Overgrown Shrine (Southwest)] && sotLoc != $location[An Overgrown Shrine (Southeast)]
+			&& (sotLoc != $location[The Neverending Party] || "_neverendingPartyFreeTurns".get_property().to_int() >= 9 || "_neverendingPartyToday".get_property().to_boolean())
+			&& !sotLoc.to_string().contains_text("Shadow Rift")) {
 			actualLocation = sotLoc;
 			redirectOutfitSelector = "equip June Cleaver"; // cleaver adventures never risk a NC (???????????????)
 			redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants"); // we don't need exp for cleaver adventures, so overwrite this instead of adding to it
