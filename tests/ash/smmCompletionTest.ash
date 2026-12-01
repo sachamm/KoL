@@ -50,6 +50,8 @@ void main() {
 	check(smmCSkipReason("The Haunted Pantry", "Manor0", "Manor", "indoor", 85.0, false, false, skip, "") != "", "a zone with noncombats is refused by default");
 	check(smmCSkipReason("The Haunted Pantry", "Manor0", "Manor", "indoor", 85.0, false, true, skip, "") == "", "and allowed when the setting says so");
 	check(smmCSkipReason("The Briny Deeps", "The Sea", "The Sea", "underwater", 100.0, false, true, skip, "") != "", "underwater needs Fishy");
+	check(smmCSkipReason("The Nemesis' Lair", "Volcano", "Island", "underground", 100.0, false, true, skip, "") != "", "the Nemesis' Lair is skipped (2026-12-01 stop)");
+	check(smmCSkipReason("The Fungal Nethers", "Nemesis Cave", "Island", "underground", 100.0, false, true, skip, "") != "", "the Nemesis cave is skipped");
 	check(smmCSkipReason("The Briny Deeps", "The Sea", "The Sea", "underwater", 100.0, true, true, skip, "") == "", "underwater with Fishy is allowed");
 	check(smmCSkipReason("Through the Spacegate", "Spacegate", "Mountain", "outdoor", 100.0, false, true, skip, "") != "", "Spacegate belongs to its own grind");
 	check(smmCSkipReason("Hobopolis Town Square", "Hobopolis", "Clan Basement", "indoor", 100.0, false, true, skip, "") != "", "clan dungeons are refused");
