@@ -65,9 +65,9 @@
 //                  0 ignores that modifier
 //   noRefresh      don't re-check live mall prices of the chosen items (and
 //                  don't look up their average sale prices: buying is still
-//                  capped at the average, so an overpriced item stops the run)
+//                  capped at the average plus 10%, so an overpriced item stops the run)
 //   budget=N       meat the diet may pay today (default: smm.diet.budget,
-//                  else 500,000). What earlier runs paid today counts
+//                  else 1,000,000). What earlier runs paid today counts
 //                  (_smm.diet.spent). A plan that would pass it is re-planned
 //                  at a lower value per adventure until it fits, and no
 //                  purchase is made that the Meat left does not cover
@@ -82,6 +82,7 @@
 
 import <smmDietOptimizer.ash>
 import <smmMuseumPolicy.ash>
+import <smmDailyPolicy.ash>
 
 string smmDietTrim(string s) {
 	matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
@@ -133,7 +134,7 @@ string smmDietFmt(float n) { return to_string(round(n), "%,d"); }
 // ---------------------------------------------------------------------------
 // Constants
 
-int kSmmDietBudget = 500000;    // the diet's own daily budget (smmDailyGate.ash has the same default)
+int kSmmDietBudget = 1000000;    // the diet's own daily budget (smmDailyGate.ash has the same default)
 float kSmmDietBudgetStep = 0.85; // each re-plan values an adventure this much lower
 int kSmmDietPlanPasses = 16;     // re-plans for changed prices and for the budget
 float kSmmDietPriceSlack = 1.3;  // pay at most 30% over the planned price
@@ -406,22 +407,23 @@ float smmDietAverageSalePrice(item it) {
 }
 
 // What to do with a planned item the mall sells at price:
-//   "buy"   at or under a verified average; an unknown average cannot buy;
-//   "owned" above the average, but spare copies are owned: use only those;
-//   "drop"  above the average and none to spare: leave it out of the diet.
+//   "buy"   at or under the price cap (a verified average plus 10%, see
+//           smmPriceCap); an unknown average cannot buy;
+//   "owned" above the cap, but spare copies are owned: use only those;
+//   "drop"  above the cap and none to spare: leave it out of the diet.
 string smmDietAverageRule(float price, float average, int spare) {
-	if (average > 0 && price <= average) return "buy";
+	if (average > 0 && price <= smmPriceCap(average)) return "buy";
 	return spare > 0 ? "owned" : "drop";
 }
 
 // The most the diet may pay for one copy: the planned price with its slack,
-// never more than the average sale price when that is known, and never more
+// never more than the price cap (average sale price plus 10%), and never more
 // than an equal share of the Meat left in the budget (left, for n copies;
 // kSmmDietHuge for no budget to mind). Prices can rise between plan and purchase.
 int smmDietBuyCap(float planned, float average, float left, int n) {
 	int cap = ceil(planned * kSmmDietPriceSlack);
 	if (average <= 0) return 0;
- cap = min(cap, floor(average));
+ cap = min(cap, smmPriceCap(average));
 	if (n > 0 && left < kSmmDietHuge) cap = min(cap, floor(left / n));
 	return max(0, cap);
 }
@@ -1724,7 +1726,7 @@ boolean smmDietAcquire(string name, int n) {
 	}
 	int npc = npc_price(it);
 	if (is_tradeable(it) && can_interact()) {
-		// never above the average sale price, whatever the plan says
+		// never above the price cap (average plus 10%), whatever the plan says
 		float planned = smmDietPlannedPrice(name);
 		int cap = smmDietBuyCap(planned, npc > 0 && npc <= planned ? npc : smmDietAverageSalePrice(it), smmDietBudgetLeftNow(), n - have);
 		int meatBefore = my_meat();

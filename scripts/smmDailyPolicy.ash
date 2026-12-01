@@ -60,8 +60,16 @@ boolean smmDailyCanReconcileGarbo(string completed, string hold, boolean access,
  return standard.group(1) == "" || standard.group(1).to_int() <= stopAt;
 }
 
+// The most any buy may pay for one copy: the verified average sale price plus
+// kSmmPriceCapPercent (Sacha, 2026-11-30: "average price plus 10%"). 0 when
+// the average is unknown, so an unknown average still cannot buy.
+int kSmmPriceCapPercent = 10;
+int smmPriceCap(float average) {
+	return average > 0 ? floor(average * (100 + kSmmPriceCapPercent) / 100.0) : 0;
+}
+
 int smmDailyPurchaseLimit(int requested, float average) {
-	return average > 0 ? max(0, min(requested, floor(average))) : 0;
+	return average > 0 ? max(0, min(requested, smmPriceCap(average))) : 0;
 }
 
 string smmDailyResourceState(int used, int limit, string blocked, string reserved, string owner, boolean failed) {

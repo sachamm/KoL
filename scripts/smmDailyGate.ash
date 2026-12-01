@@ -71,7 +71,7 @@ int smmDDietBought() { return max(0, get_property("_smm.diet.bought").to_int());
 
 // The diet's budget for the day. The default is kSmmDietBudget in smmDiet.ash
 // (tests/smmdaily-tests.sh checks that the two agree).
-int kSmmDDietBudget = 500000;
+int kSmmDDietBudget = 1000000;
 int smmDDietBudgetFrom(string setting) {
 	return setting.is_integer() ? max(0, setting.to_int()) : kSmmDDietBudget;
 }
@@ -81,11 +81,12 @@ void smmDDietReport() {
 		+ smmDDietBudgetFrom(get_property("smm.diet.budget")) + " (smm.diet.budget).", "blue");
 }
 
-// Meat paid above the average sale price for `quantity` copies that cost
-// `paid` together. 0 when the average is unknown.
+// Meat paid above the price cap (the average sale price plus
+// kSmmPriceCapPercent) for `quantity` copies that cost `paid` together. 0 when
+// the average is unknown.
 int smmDOverpaid(int quantity, int paid, float average) {
 	if (average <= 0 || quantity <= 0) return 0;
-	return max(0, paid - floor(average) * quantity);
+	return max(0, paid - smmPriceCap(average) * quantity);
 }
 
 string smmDTodaysLog() {
@@ -219,7 +220,7 @@ SmmDPriceAudit smmDPriceCheck() {
   if ((extra > 0 || coverage != "quoted") && details < 20) {
    details += 1;
    print("&nbsp;&nbsp;request " + p.quantity + " " + p.name + " at " + p.price + " each: "
-    + (extra > 0 ? extra + " potentially above the per-copy average cap " + floor(average) : coverage + " average"), "orange");
+    + (extra > 0 ? extra + " potentially above the per-copy price cap " + smmPriceCap(average) : coverage + " average"), "orange");
   }
  }
  string prefix = smmDTestMode && smmDPriceAuditPrefixOverride != "" ? smmDPriceAuditPrefixOverride : "smm-price-audit-" + smmDEpoch().replace_string(":", "-");
