@@ -78,3 +78,6 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 `grindDrip()` carries a note not to run on the day the prism breaks; that only matters after an ascension.
 
 Roughly 90 `TODO` comments sit in the older scripts, mostly `smmUnrestricted.ash`, `smmAutomation.ash` and `smmConsult.ash`. Most are small ideas, not commitments. To list them: `grep -n TODO scripts/*.ash`.
+- A buy the guard refuses inside one of garbo's free-fight tasks still ends garbo ("unable to acquire 1 tied-up flaming leaflet", 2026-11-30). The diet skips such a step (#101); free-fight and other grimoire tasks should skip the task the same way. Since 2026-12-01 `close.spend` waits for garbo, so the allowance is no longer empty when garbo runs, but a price over the cap can still refuse a buy.
+- Copies garbo buys in one run and does not use (Dinsey ticket, Sacramento wine on 2026-11-30) count as Museum stock in the next run. Workaround: `smm.IR.museumSpend.<item id>=true`.
+- NPC resale in `smmSpend` has no sales-volume cap: 14,261 bowls of rye sprouts (3.85M Meat) were bought in one pass on 2026-11-30.
