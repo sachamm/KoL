@@ -366,6 +366,7 @@ void testRegistry() {
 		"the last garbo run spends turns; the overdrunk turns are not blocked as turns");
 	same(smmDTasks[smmDTaskIndex["route.paid"]].mode_legacy, "off", "the route runs once in the legacy profile");
 	same(smmDTasks[smmDTaskIndex["oasis"]].mode_plan, "off", "the plan profile leaves the Oasis turns to garbo");
+	check(smmDTSpendReadyFrom(false, "on", "") != "" && smmDTSpendReadyFrom(true, "on", "") == "" && smmDTSpendReadyFrom(false, "off", "") == "" && smmDTSpendReadyFrom(false, "", "true") == "", "the spending step waits for garbo unless garbo is off or overridden");
 	check(smmDPhaseNames[smmDTasks[smmDTaskIndex["close.book"]].phase] == "close" && smmDTaskIndex["close.book"] < smmDTaskIndex["close.spend"], "purchases are booked before the spending step");
 	check(smmDTaskIndex["mp.bootstrap"] < smmDTaskIndex["breakfast.second"], "MP is restored before second breakfast");
 	check(smmDTaskIndex["day.open"] == 0, "the day opens first");
