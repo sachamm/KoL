@@ -7,7 +7,6 @@ Collected 2026-11-28 from every document in `docs/`, the code's own notes and th
 A pass on 2026-11-28 did everything here that could be done and tested offline. What is left falls into four groups, and none of it should be built blind:
 
 - **Needs a live run** (section 1). Tonight's run is the first for most of this. Read its log before adding more unproven code on top.
-- **Needs Sacha's answer** (section 2).
 - **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
 - **Needs something these sessions do not have**: a saved copy of the tattoo page.
 
@@ -30,7 +29,7 @@ Built and tested offline, never run against the game. One nightly run answers mo
 
 ## 2. Waiting on Sacha
 
-- [ ] **Diet optimizer licence.** Permission to redistribute the port of tehtmi's calculator is an open question. [diet.md](diet.md)
+Nothing at the moment. (The diet optimizer licence was settled on 2026-12-01: the repository stays private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md))
 
 ## 3. Completionism
 
@@ -54,7 +53,6 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 - [ ] **CyberRealm free-fight adapter** with an access check (garbo fights there today; Tquilla has no Snojo).
 - [ ] **Museum valuation**: the Meat price of a Museum place, liquidity values, garbo's price overrides file.
 - [ ] **Values in the audit.** It lists unused daily resources with an owner for each, without a value. The values wait on the measurements in section 7.
-- [ ] **`gbc win` by hand.** Its buff-cost question is in code no task runs; garbo uses the city's turns when left alone.
 
 ## 5. Museum and collection
 
@@ -82,12 +80,9 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 - [ ] Collect live garbo phase samples and reconcile source costs with realised proceeds.
 - [ ] A profitable use for the last Sword charge (99 of 100 used) and saber use (4 of 5) on 2026-11-27; none confirmed.
 
-## 8. Only if the garbo guard is turned back on
+## 8. (Dropped 2026-12-01)
 
-Since 2026-11-30 smmdaily runs plain `garbo` (Sacha: garbo always does its job). These matter only with `smm.daily.garboGuarded=true`.
-
-- [ ] A buy the guard refuses inside one of garbo's free-fight tasks ends garbo ("unable to acquire 1 tied-up flaming leaflet", 2026-11-30). The diet skips such a step (#101, `_smm.daily.garboDietSkipped`); free-fight and other grimoire tasks should skip the task the same way. #106 stops garbo after five refusals of one item in a row instead of looping.
-- [ ] Copies garbo buys in one run and does not use (Dinsey ticket, Sacramento wine on 2026-11-30) count as Museum stock in the next run. Workaround: `smm.IR.museumSpend.<item id>=true`.
+The garbo-guard items were dropped by Sacha on 2026-12-01: garbo always runs unguarded. The guard code stays, off (`smm.daily.garboGuarded`).
 
 ## 9. Old notes in the scripts
 

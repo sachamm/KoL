@@ -12,7 +12,7 @@ It replaced `scripts/diet.js` on 2026-11-25. The commands, options, preferences 
 
 ## Credit
 
-The optimizer is an ASH port of the diet calculator by **tehtmi** at [lethe.xyz/kol/diets.php](https://www.lethe.xyz/kol/diets.php), which in turn credits **Eleron** and **houeland** for earlier work. `diet.js` carried the same code in JavaScript from 2023. Local changes are marked `smm:` in the file. [LICENSING.md](../LICENSING.md) records the open question about permission to redistribute it.
+The optimizer is an ASH port of the diet calculator by **tehtmi** at [lethe.xyz/kol/diets.php](https://www.lethe.xyz/kol/diets.php), which in turn credits **Eleron** and **houeland** for earlier work. `diet.js` carried the same code in JavaScript from 2023. Local changes are marked `smm:` in the file. [LICENSING.md](../LICENSING.md) records that permission to redistribute it was never established; Sacha decided on 2026-12-01 to keep the repository private and the port as is, and to ask tehtmi before publishing it.
 
 ## Changes from diet.js
 
