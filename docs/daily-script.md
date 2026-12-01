@@ -58,7 +58,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `diet` | `call diet.ash execute yes`: the first part of the day's diet | on | on |
 | free | `route` | The IoTM route. `legacy` runs all of it, `on` only its free actions | legacy | on |
 | | `deeds` | `dailyDeedsAdv` | legacy | legacy |
-| grinds | `fishing`, `bounty`, `science`, `nep`, `pregrind`, `dolphin`, `workshed` | As in `dailyGrind()`. `nep` also fights the free party turns left after the quest finishes (it finished on the 9th of 10 on 2026-11-24). | legacy | legacy |
+| grinds | `fishing`, `bounty`, `science`, `nep`, `pregrind`, `dolphin`, `workshed` | As in `dailyGrind()`. Handing in the snack or booze quest ends the party until rollover ("Party's Over", seen on 2026-11-26 and 2026-11-30), so `nep` fights at that noncombat instead while doing so loses more free turns than the paid turns it takes to reach the next one, and records any free turns lost after the quest in `_smm.nep.blocked`. | legacy | legacy |
 | | `hold` | Stops the run after the bounty when `smm.dailyGrind.useBanishers` is `false`, or `highItem` is `false` with the champagne bottle still usable | legacy | legacy |
 | | `champagne`, `oasis` | As in `dailyGrind()` | legacy | off |
 | | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | legacy |
