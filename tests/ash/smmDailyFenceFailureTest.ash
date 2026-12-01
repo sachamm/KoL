@@ -17,6 +17,7 @@ void main(string mode) {
     smmDSet("autoSatisfyWithCloset", "true");
     smmDSet("garbo_autoUserConfirm", "fixture-original");
     smmDSet("smm.daily.garboAutoConfirm", "true");
+    smmDSet("smm.daily.garboFence", "true"); // off by default since #109; this checks it when on
     smmDTGarboRun("garbo", "ash print(\"UNSAFE_GARBO_EXECUTED\");");
    } else smmDFence();
   } else if (mode == "pending") {
