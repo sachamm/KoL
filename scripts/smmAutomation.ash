@@ -1179,31 +1179,25 @@ void dressup(location advLocation, string selector, string familiarSelector, str
 	} else {
 		saveAndSetProperty("logPreferenceChange", "false"); // try to avoid log spam
 		try {
-print("here111");
 			if (!maximize(maxString, false)) {
-print("here11");
 				unequipAll(false); // don't need to unequip familiar
 				maximize(maxString, false);
 			}
-print("here1");
 
 			// finally, do a maximize with a close-to-right outfit and see if there's a tweak
 			if (!maximize(maxString, false))
 				abort("dressup: maximizer failed");
 
-print("here2");
 			if (kSpikolodonNextCombatKey.get_property().to_boolean()) {
 				assert(equipped_amount($item[Jurassic Parka]) >= 1, "we're not wearing the Jurassic Parka after dressing, but we want to cast Spikes next combat!");
 				cli_execute("parka spikolodon");
 			}
 
-print("here3");
 			// short term cache: if kDressupLastFullMaxStringKey is equal to our current max string, we don't maximize at all
 			// could theoretically be bad if we don't change up the outfit in a long time
 			set_property(kDressupLastFullMaxStringKey, maxString);
 			saveOutfit(kDressupSavedEquipSetKey);
 
-print("here4");
 			// long-term cache: if we have the outfit stored here, we dress into the cached outfit as our first maximize
 			// (which is then followed up by a maximize to ensure we catch any changes since last time we dressed in this outfit)
 			saveOutfit(kDressupOutfitPrefixKey + maxString);
