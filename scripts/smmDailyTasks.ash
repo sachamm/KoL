@@ -208,9 +208,18 @@ string smmDTGarboArgsProblem(string args) {
 	return "";
 }
 
+// Plain garbo unless smm.daily.garboGuarded is true. Sacha, 2026-11-30: garbo
+// always does its job; the guard held its Sacramento wine for the Museum and
+// garbo then ran no turns.
+string smmDTGarboScript(boolean guarded) { return guarded ? "smmDailyGarbo" : "garbo"; }
+string smmDTGarboScript() { return smmDTGarboScript(smmDSettingBool("garboGuarded")); }
+
 // Always an explicit negative number: "garbo 0" and a bare "garbo" mean no limit.
+string smmDTGarboCommand(string script, int leaveTurns, string args) {
+	return script + " -" + max(1, leaveTurns) + (args != "" ? " " + args : "");
+}
 string smmDTGarboCommand(int leaveTurns, string args) {
-	return "smmDailyGarbo -" + max(1, leaveTurns) + (args != "" ? " " + args : "");
+	return smmDTGarboCommand(smmDTGarboScript(), leaveTurns, args);
 }
 
 string smmDTGarboReady() {
@@ -253,6 +262,9 @@ void smmDTGarboRun(string task, string command) {
  string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
 		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+  // Only the guarded worker sets or clears the paid-farming hold; plain garbo
+  // has none, so an old one must not keep the day's later tasks waiting.
+  if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
   smmDSet("autoSatisfyWithCloset", "false");
 		smmDFence();
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
@@ -286,6 +298,19 @@ string smmDTAfterGarboReady() {
 	return smmDTGarboDone() ? "" : "garbo has not finished today (run it, or set smm.daily.task.garbo = on)";
 }
 
+// The spending step uses the whole day's allowance. On 2026-11-30 it ran
+// while garbo was still unfinished, left 113 Meat, and the buy guard then
+// refused garbo's 1 tied-up flaming leaflet, which ended garbo. Buying waits
+// for garbo unless garbo is off or smm.daily.spendBeforeGarbo=true.
+string smmDTSpendReadyFrom(boolean garboDone, string garboMode, string override) {
+	if (garboDone || garboMode == "off" || garboMode == "dry" || override == "true") return "";
+	return "garbo has not finished today: its buys come out of the same allowance (smmdaily retry garbo, or smm.daily.spendBeforeGarbo=true)";
+}
+
+string smmDTSpendReady() {
+	return smmDTSpendReadyFrom(smmDTGarboDone(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
+}
+
 string smmDTSoberAfterGarboReady() {
 	if (my_inebriety() > inebriety_limit()) return "overdrunk: the nightcap is in";
 	return smmDTAfterGarboReady();
@@ -302,8 +327,11 @@ int smmDTStopPoint(string stored) {
 	return stored.is_integer() ? max(0, stored.to_int()) : 0;
 }
 
+string smmDTGarboFinalCommand(string script, int stopAt, string args) {
+	return (stopAt > 0 ? script + " -" + stopAt : script) + (args != "" ? " " + args : "");
+}
 string smmDTGarboFinalCommand(int stopAt, string args) {
-	return (stopAt > 0 ? "smmDailyGarbo -" + stopAt : "smmDailyGarbo") + (args != "" ? " " + args : "");
+	return smmDTGarboFinalCommand(smmDTGarboScript(), stopAt, args);
 }
 
 string smmDTGarboFinalReady() {
@@ -691,7 +719,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat", "on", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "", "smmDLStore", "repeat", "legacy", "legacy");
-	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "", "", "", "smmDLSpend", "repeat", "legacy", "legacy");
+	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "", "smmDLSpend", "repeat", "legacy", "legacy");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat", "on", "on");
 
 	smmDHookRunStart = "smmDTRunStart";

@@ -34,6 +34,11 @@ void launchFixture() {
  sawFlag = smmDGet(fixtureKey) == "true";
  smmDSet(fixturePref, smmDGet(fixturePref).to_int() + delta);
 }
+void pendingFixture() {
+ launches += 1;
+ smmDSet(fixturePref, smmDGet(fixturePref).to_int() + 1);
+ smmDSet("noncombatForcers", "spikolodon|" + smmDGet("noncombatForcers"));
+}
 boolean fiestaFixture() { launches += 1; smmDSet("_cinchUsed", smmDGet("_cinchUsed").to_int() + delta); return skillOk; }
 void fresh() {
  clear(smmDTestProps); clear(smmDJournal);
@@ -129,6 +134,13 @@ void main() {
   fresh(); forcedNcTestLaunch = "declineFixture"; forcedNcTestRefresh = "refreshFixture"; refreshMode = mode;
   check(!forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && !forcedNcCarrierUnavailable && forcedNcFailure != "", "refresh " + mode + " holds instead of reselecting");
  }
+ // the force a launch added is remembered so its target turn is not redirected
+ check(forcedNcNewForcer("stench jelly", "spikolodon|stench jelly") == "spikolodon", "the added forcer is found among older ones");
+ check(forcedNcNewForcer("", "ski avalanche") == "ski avalanche", "a first forcer is found");
+ check(forcedNcNewForcer("stench jelly", "stench jelly") == "", "no new forcer gives nothing");
+ fresh(); forcedNcTestLaunch = "launchFixture"; delta = 1; smmDSet("noncombatForcers", "stench jelly");
+ forcedNcTestLaunch = "pendingFixture";
+ check(forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && smmDGet(kForcedNcPendingKey) == "spikolodon", "a confirmed spike marks its force pending");
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);
 }
