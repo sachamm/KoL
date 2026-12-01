@@ -7,7 +7,6 @@ Collected 2026-11-28 from every document in `docs/`, the code's own notes and th
 A pass on 2026-11-28 did everything here that could be done and tested offline. What is left falls into four groups, and none of it should be built blind:
 
 - **Needs a live run** (section 1). Tonight's run is the first for most of this. Read its log before adding more unproven code on top.
-- **Needs Sacha's answer** (section 2).
 - **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
 - **Needs something these sessions do not have**: a saved copy of the tattoo page.
 
@@ -30,7 +29,7 @@ Built and tested offline, never run against the game. One nightly run answers mo
 
 ## 2. Waiting on Sacha
 
-- [ ] **Diet optimizer licence.** Permission to redistribute the port of tehtmi's calculator is an open question. [diet.md](diet.md)
+Nothing at the moment. (The diet optimizer licence was settled on 2026-12-01: the repository stays private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md))
 
 ## 3. Completionism
 
