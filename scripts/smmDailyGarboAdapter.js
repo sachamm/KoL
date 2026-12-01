@@ -99,6 +99,7 @@ exports.createModule = function (native, policy) {
       for (let i = settings.length - 1; i >= 0; i--) native.setProperty(settings[i], saved[i]);
     }
   };
+  let heldItem = null, heldRun = 0;
   ["use", "eat", "drink", "overdrink", "chew"].forEach(function (name) {
     if (typeof native[name] !== "function") return;
     wrapped[name] = function () {
@@ -119,8 +120,16 @@ exports.createModule = function (native, policy) {
       }
       if (!policy.consume(quantity, item, name === "use")) {
         if (policy.held) policy.held(item);
+        // A garbo task that only ends once the item is consumed asks again
+        // forever (2026-11-30: Turn Gen/Sausage looped on a held magical
+        // sausage). The fifth refusal in a row for one item ends the run.
+        heldRun = heldItem === item ? heldRun + 1 : 1;
+        heldItem = item;
+        if (heldRun >= 5)
+          throw new Error("smmDaily: garbo asked " + heldRun + " times in a row to " + name + " " + item + ", which is kept for the Museum; stopping instead of looping. To let garbo spend it: ash set_property(\"smm.IR.museumSpend.\" + to_int($item[" + item + "]), \"true\")");
         return finish(false);
       }
+      heldItem = null; heldRun = 0;
       // Supplying the finished item first prevents implicit native sourcing
       // inside these consumption calls from escaping the purchase guard.
       // Bare Mafia JS items do not expose ASH proxy-record metadata reliably.
