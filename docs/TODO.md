@@ -79,6 +79,8 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 - [ ] Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded.
 - [ ] The best forced-choice targets against the full Rift reward sequence.
 - [ ] Calibrate the liquidation model against realised sales.
+- [ ] Collect live garbo phase samples and reconcile source costs with realised proceeds.
+- [ ] A profitable use for the last Sword charge (99 of 100 used) and saber use (4 of 5) on 2026-11-27; none confirmed.
 
 ## 8. Only if the garbo guard is turned back on
 
