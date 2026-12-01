@@ -77,10 +77,15 @@ SmmNRMarket smmNRMarketFrom(string response, int average, int today) {
 	return out;
 }
 
-int smmNRStockGap(int volume, int days, int held) {
-	if (volume <= 0 || days <= 0) return 0;
-	int ceiling = min(16777215, floor(volume / 14.0 * min(365, days)));
+// share is the part of the whole mall's sales our one shop expects to make.
+int smmNRStockGap(int volume, int days, float share, int held) {
+	if (volume <= 0 || days <= 0 || share <= 0) return 0;
+	int ceiling = min(16777215, floor(volume / 14.0 * min(365, days) * min(1.0, share)));
 	return max(0, ceiling - max(0, held));
+}
+
+int smmNRStockGap(int volume, int days, int held) {
+	return smmNRStockGap(volume, days, 1.0, held);
 }
 
 int smmNRUnitCost(int base, boolean fiveFinger, boolean jelly) {

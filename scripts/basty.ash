@@ -23,7 +23,7 @@ int gkBastilleWinThreshold = 1900;
 
 void printHelp() {
 	print_html("<h2>basty</h2>");
-	print_html("<br>Will burn all your Bastille Battalion games in an attempt to get a high score. Locks in whenever it gets over 1900, regardless of other high scores. TODO: sniff high scores and only stop when you've hit that.</br>");
+	print_html("<br>Will burn all your Bastille Battalion games in an attempt to get a high score. Locks in whenever it gets over 1900, regardless of other high scores.</br>");
 	print_html("<h3>Commands:</h3>");
 	print_html("<br/><strong style=\"color:blue;\">win</strong>: just do 'basty win' from the CLI to 'win' Bastille Battalion!");
 	print_html("<strong style=\"color:blue;\">list</strong>: list the high scores (unimplemented)");

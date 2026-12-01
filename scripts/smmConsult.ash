@@ -12,7 +12,6 @@ To use any of the functions from the command line, do this:
 using smmConsult.ash
 */
 
-// TODO add Army of Toddlers when wearing xp shirt
 
 // -------------------------------------
 // GLOBALS, DATA TYPES, CONSTANTS, AND DATA
@@ -81,7 +80,6 @@ record DamageRecord {
 };
 
 
-// TODO these pickpocket array constants should probably be removed and a more general check done
 string [] NoPPMonsters = {
 	"beefy bodyguard bat",
 	"sabre-toothed lime",
@@ -435,7 +433,6 @@ int safeExpectedDamageTaken() {
 	return safeExpectedDamageTaken(last_monster());
 }
 
-// TODO some monsters can't be staggered
 boolean canStagger(monster foe) {
 	if (arrayContains(get_monsters($location[Through the Spacegate]), foe) && get_property("_spacegateCoordinates") > "R")
 		return false;
@@ -462,7 +459,7 @@ int expectedRoundsToKill(monster foe, int monsterHP, int damageDone) {
 // does NOT take into consideration any debuffing that might happen
 int expectedRoundsToKill(monster foe, int monsterHP, ActionRecord anAttack) {
 	// if we're going to use an instaKill, we're going to kill it in 1 rd
-// 	if (instaKillSkillData().theSkill contains defAction.skillToUse) // TODO could be any insta kill
+// 	if (instaKillSkillData().theSkill contains defAction.skillToUse)
 	if (anAttack.skillToUse == $skill[Free-for-All])
 		return 1;
 
@@ -533,7 +530,6 @@ string executeScriptAndExitOnWinFight(monster foe, string script) {
 
 // returns true if at least one drop of this given monster is pickpocketable and
 // we're not going to take too much damage by pickpocketing (too much = more than 50% our current hp)
-// TODO don't steal if no pp-only item and all items are both 100% pp AND 100% drop
 boolean pickpocketable(monster foe) {
 	// if it is a new monster, default to true since we have no idea
 	if (foe.image == "") return true;
@@ -582,7 +578,6 @@ int monsterDefenseDebuffNeededAbsolute() {
 
 // returns an array of debuff actions we will use to achieve the needed debuffs
 // all debuffs will cause staggering with the possible exception of when a non-staggering debuff was the last to bring us over debuffNeeded
-// TODO Stealth Mistletoe
 item [int] smmConsultDebuffItems(item [int] candidates, int [item] physical, int [item] spare) {
  item [int] eligible;
  int [item] left; int [item] free;
@@ -755,7 +750,7 @@ DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction
 			fractionDone = fractionDone - (weaksauceFraction * delevellingMultiplier); // weaksauce will take the same amount each turn, so use MINUS instead of multiplying
 			statisRounds++;
 		}
-		// SILENT skill stagger for debuff with weaksauce TODO figure best one ----- DOESN'T STAGGER?
+		// SILENT skill stagger for debuff with weaksauce
 		if (fractionDone > debuffNeeded || statisRounds < wantedStatisRounds) {
 // 			if (equipped_item($slot[weapon]).type == "knife" || )
 			actions[i++] = new ActionRecord(false, false, $skill[Silent Slice], $item[none]);
@@ -892,7 +887,6 @@ DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction
 }
 
 
-// TODO add survivable rounds to debuff needed
 DebuffMonsterRecord debuffMonsterRecords(int wantedStatisRounds) {
 	float monsterAttackDebuffNeededFraction = monsterAttackDebuffNeededFraction();
 	float monsterDefenseDebuffNeededFraction = monsterDefenseDebuffNeededFraction();
@@ -1105,7 +1099,7 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 
 	// if we're a TT, try out the Kneebutt
 	} else if (my_class() == $class[turtle tamer]) {
-		if (expected_damage() < monsterHP && safeExpectedDamageTaken(foe) > (my_maxhp() / 25) && mp_cost($skill[Kneebutt]) < my_mp()) // TODO if we take more damage than we heal
+		if (expected_damage() < monsterHP && safeExpectedDamageTaken(foe) > (my_maxhp() / 25) && mp_cost($skill[Kneebutt]) < my_mp())
 			theAction.skillToUse = $skill[Kneebutt];
 		else
 			theAction.attack = true;
@@ -1130,7 +1124,7 @@ boolean doingEnoughDamage(monster foe, int currentMonHp, int damageDone) {
 
 	// SAFE FIGHT
 	if (expectedRounds < roundsRemaining // doing enough damage
-		&& (my_hp() / 2) > safeExpectedDamageTaken() * (expectedRounds - 1)) // and not taking too much damage -- never want to take more than 1/2 hp in a fight TODO figure the amount of hp we're regaining?
+		&& (my_hp() / 2) > safeExpectedDamageTaken() * (expectedRounds - 1)) // and not taking too much damage -- never want to take more than 1/2 hp in a fight
 		return true;
 
 	// ONE HIT KILL
@@ -1280,7 +1274,7 @@ string resyncMonsterStats() {
 // 		// if we're pickpocketing or something else, that will suffice
 // 	} else { // otherwise do some kind of default action
 // 		if (inRonin())
-// 			scriptString += macroForAction(defaultAttack(foe)); // means we're doing the default action twice -- TODO figure something else to do?
+// 			scriptString += macroForAction(defaultAttack(foe)); // means we're doing the default action twice
 // 		else {
 // 			if (my_hp() < 200)
 // 				scriptString += "skill Silent Treatment;";
@@ -1535,7 +1529,7 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	if (get_property(kDressupSelectorKey).contains_text("item")) {
 	}
 
-	// BIG BOOK OF PIRATE INSULTS for pirates TODO only if we need it
+	// BIG BOOK OF PIRATE INSULTS for pirates
 	if (monster_phylum(foe) == $phylum[pirate]) {
 		if (have_item($item[The Big Book of Pirate Insults]))
 			scriptString += "use big book of pirate insults;";
@@ -1660,7 +1654,6 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
     // THINGS THAT DO DAMAGE AND MIGHT KILL THE ENEMY
 
     // EVERFUL DART HOLSTER -- if we're dressing for item or meat, throw a dart at the proper location to get a buff
-    // TODO might have to figure which parts we can hit
     if (have_equipped($item[Everfull Dart Holster]) && "_dartsLeft".get_property().to_int() > 2 && have_effect($effect[Everything Looks Red]) > 0) { // we might throw 2 darts and we want to save a dart in case we want to use it for the instakill
         if (kDressupSelectorKey.get_property().contains_text("item") || kDressupFamiliarSelectorKey.get_property().contains_text("item"))
             scriptString += "skill Darts: Throw at Butt;";
@@ -1839,7 +1832,7 @@ ActionRecord chooseActionRecord(monster foe, int monsterHP, ActionRecord attackD
 	// ESCALATE? if we're taking too much damage, or we're not doing enough damage and we're near our max rounds (within 5), escalate
 	if (takingTooMuchDamage
 		|| (notDoingEnoughDamage && attackDone.itemToUse != $item[none]) // if we're using items, we have no hope of increasing dmg down the line
-		|| ((notDoingEnoughDamage || !wantToStasis()) && (maxRounds(foe) - current_round()) < 5)) { // TODO: figure out how to include increasing debuff from curse of weaksauce? will the current round > maxRounds() work?
+		|| ((notDoingEnoughDamage || !wantToStasis()) && (maxRounds(foe) - current_round()) < 5)) {
 		print("not enough damage (" + damageDone + "), and/or taking too much damage (" + safeExpectedDamageTaken() + ") expected rounds: " + expectedRounds + ", recommending escalation", "orange");
 
 		ActionRecord [int] escalationProfile = { // attack, pickpocket, skillToUse, itemToUse, item2Touse
@@ -2143,14 +2136,13 @@ string customScriptWithDefaultKillHelperTop(int initround, monster foe, string a
 	if (currentRound == 1)
 		scriptString = doPickpocketAndDebuff(foe, monsterHP, scriptString);
 	else {
-		// TODO redo this WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
 		string pageString = resyncMonsterStats();
 		monsterHP = real_monster_hp(pageString);
 		scriptString = doDebuff(foe, monsterHP, scriptString);
 	}
 	currentRound = current_round();
 
-	if ((expected_damage() > (my_maxhp() * 0.02)) && canStagger(foe)) // TODO expected_damage() > the amount healed at the end of a fight
+	if ((expected_damage() > (my_maxhp() * 0.02)) && canStagger(foe))
 		scriptString = doClassStun(foe, monsterHP, scriptString);
 
 	return scriptString;

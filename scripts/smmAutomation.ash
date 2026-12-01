@@ -22,7 +22,7 @@ Automation, with 3 main functions: automated dressing, automated redirection, an
 Automated dressing attempts to fill equipment slots with useful items that would not otherwise be equipped
 (or, in the case of the broken champagne bottle and possibly others, to ensure items WON'T be equipped unless
 explicitly called for). Things that automated dressing might do:
-- Equip a pickpocket-enabling item if you're not DB or AT if there's pickpocketable items (TODO: look for pp-only items only??)
+- Equip a pickpocket-enabling item if you're not DB or AT if there's pickpocketable items
 - Wear "i voted!" sticker on the turn the vote monster is due (if it's a free turn OR the property smm.FreeWanderingMonstersOnly is false)
 - Wear maple magnet in the places where grinding with it is useful
 - Wear the Kramco Sausage-o-Matic if there's a high chance of getting a sausage goblin
@@ -46,10 +46,9 @@ Places that redirection might go to (in priority order as of 2022-02-16):
 - Join guild locations if we haven't joined our guild (haunted pantry, sleazy back alley, outskirts of cobb's knob)
 - Guild quest locations when they are needed (currently: the unquiet garves, the "fun" house)
 - Guzzlr gold quest locations
-- Pirate unlocks (TODO)
 - 10 turns in The Valley of Rof L'm Fao for A Quest, LOL
 - Guzzlr bronze quest locations
-- Smut orc logging camp to get a smut orc keepsake box (last-ditch default if nothing else) TODO figure something better
+- Smut orc logging camp to get a smut orc keepsake box (last-ditch default if nothing else)
 In all cases, you have to finish the quest manually at this time. The main function to use
 for auto redirection is redirectAdventure() or ra () on the gCLI.
 
@@ -93,7 +92,6 @@ string kRedirectSavedEquipSetKey = "smm.RedirectSavedEquipSet";
 string kTargetMobSavedEquipSetKey = "smm.TargetMobEquipSet";
 
 
-// TODO make these properties
 string [] kDefaultLatteIngredients = {"carrot", "cajun", "rawhide"}; // ingredients must appear in kLatteLocations
 string [] kDefaultLatteLastRefillIngredients = {"carrot", "cajun", "guarna"}; // ingredients must appear in kLatteLocations
 string [] kExtraLatteIngredients = {}; // extra ingredients to unlock (other than those in the above 2 lists) -- ingredients must appear in kLatteLocations
@@ -170,7 +168,7 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 		return maxStringAppend(rval, get_property("smm.ChooseFamiliarOverrideEquipString"));
 	}
 
-	// TRACKER TODO this will never trigger as we always have On the Trail now
+	// TRACKER
 	// [tracker] -- use the red-nosed snapper until we find what we're looking for, then back to our regular choice -- "guide me" MUST be set up by calling function
 	matcher selectorMatcher = create_matcher(" \\[.*\\]", selector);
 	string famSelector = replace_first(selectorMatcher, "");
@@ -283,7 +281,7 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
  		use_familiar($familiar[Pocket Professor]);
 		// rval = maxStringAppend(rval, "switch Pocket Professor"); // if we use_familiar we don't need to switch
 		famEEToEquip = $item[Pocket Professor memory chip];
-		if (friars_available()) // TODO move this to where the pocket professor is used
+		if (friars_available())
 			cli_execute("friars familiar");
 
 	// SHORTER-ORDER COOK -- make sure our previous familiar can use XP, since shorter-order cook gives the last fam 1 xp #short-order #short order #shortorder
@@ -513,7 +511,7 @@ boolean wantVoteMonster() {
 	return (freeVoteFightsDone < 3 || !freeWanderingMonstersOnly())
 			&& (freeVoteFightsDone < 3
 				|| voteMonster == $monster[terrible mutant] || voteMonster == $monster[annoyed snake] || voteMonster == $monster[slime blob]
-				|| monsterTotalMeatValue(voteMonster, true, max(400, item_drop_modifier()), max(400, meat_drop_modifier())) > kTurnValue) // TODO only guessing at the redirection outfit... can we calculate it?
+				|| monsterTotalMeatValue(voteMonster, true, max(400, item_drop_modifier()), max(400, meat_drop_modifier())) > kTurnValue)
 			&& (!wanderingMonstersBad(dressupMaxString))
 	;
 }
@@ -687,7 +685,6 @@ string maxStringForCyberRealmGear(string maxString, int [item] owned) {
 
 // Appends to given maxString a maximizer string that will enable adventuring in the given location and returns it.
 // Most locations will require nothing. Prototypical example is the pirate fledges required for adventuring in the Obligatory Pirate Cove.
-// TODO Since these are required items only, will not check if the existing maxString allows dressing with the returned item(s)????
 string maxStringForLocation(location advLocation, string maxString) { // #dressForLocation
 	switch (advLocation) {
 		// PIRATES
@@ -859,7 +856,7 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 
 	// CLASS-SPECIFIC
 	if (my_class() == $class[Turtle Tamer])
-		maxString = maxStringAppend(maxString, "-equip fiberglass foil"); // has a bad habit of killing things before we get into combat, which means we can't do things like yellow ray -- TODO might be useful against scaling foes???
+		maxString = maxStringAppend(maxString, "-equip fiberglass foil"); // has a bad habit of killing things before we get into combat, which means we can't do things like yellow ray
 
 	boolean highChanceOfSausageGoblin = (chanceOfSausageGoblinNextTurn() > 0.20 && to_int(get_property("_sausageFights")) < kSausagesToGet) || chanceOfSausageGoblinNextTurn() > 0.50;
 	boolean lowChanceOfSausageGoblin = (chanceOfSausageGoblinNextTurn() > 0.10 && to_int(get_property("_sausageFights")) < kSausagesToGet) || chanceOfSausageGoblinNextTurn() > 0.25;
@@ -989,7 +986,6 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 			|| (!selector.contains_text("item") && !selector.contains_text("meat"))))
 		maxString = maxStringAppend(maxString, "equip mafia thumb ring");
 
-	// TODO lucky golden ring -- wear whenever we have access to spring break beach, conspiracy island, dinseylandfill, etc., not sure how to figure out if we have access
 
 	// DOLPHINS -- NB: doesn't have to be underwater
 	if (get_property("dolphinItem") != "" && get_property("dolphinItem").to_item().cheapest_price() >= kTurnValue / 2
@@ -1060,7 +1056,6 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 	}
 
     // CANDY CANE SWORD CANE adds options to many NCs -- mostly low value crap drops, but if we don't have anything in the weapon slot, equip in some locations
-    // TODO most of these only drop once per day
     if (!inRonin() && !wantsToEquip(maxString, $slot[weapon]) && !wantsToNotEquip(maxString, $item[Candy cane sword cane])
         && (advLocation == $location[Madness Bakery] || advLocation == $location[The Sleazy Back Alley] || advLocation == $location[The Overgrown Lot]
             || advLocation == $location[The Haunted Bedroom] || advLocation == $location[The Haunted Library] || advLocation == $location[The Spooky Forest]
@@ -1095,7 +1090,6 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 
 
 	// melee vs ranged -- need to be careful with vote monsters as they scale, done last in case we equip any weapons during auto dressup
-	// TODO not sure if we actually want to do this
 	if (!wantsToEquip(maxString, $slot[weapon])) {
 		if (my_primestat() == $stat[muscle]) {
 // 			if (my_class() == $class[seal clubber] && have_effect($effect[Fishy]) == 0) {
@@ -1428,7 +1422,6 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 		rval = $location[inside the palindome];
 
 
-	// TODO zap wand
 	} else if (get_property("lastPlusSignUnlock").to_int() < my_ascensions() && !have_item($item[plus sign])) {
 		reason = "zap wand: looking for plus sign";
 		rval = $location[The Enormous Greater-Than Sign];
@@ -1448,7 +1441,6 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 		rval = $location[The Outskirts of Cobb's Knob];
 
 
-	// TODO hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
 	} else if (get_property("questG04Nemesis") == "started" && $location[The Unquiet Garves].turns_spent < 5) {
 		reason = "guild quest";
 		rval = $location[The Unquiet Garves];
@@ -1461,7 +1453,6 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 		rval = $location[The "Fun" House]; // looking for Adventurer, $1.99 -- a superlikely, so we DO NOT need -combat
 
 
-	// TODO poop deck
 
 	// GUZZLR gold or platinum quest -- gold and platinum get precedence, see below for bronze
 	} else if (guzItem != $item[none] && guzLoc != $location[none] && (guzTier == "gold" || guzTier == "platinum")) {
@@ -1675,7 +1666,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
         // LUCKY!
         if (have_effect($effect[Lucky!]) > 0) {
-            // get Ultrahydrated -- TODO figure out better things to do with lucky
+            // get Ultrahydrated
             // it's a guaranteed NC
 			actualLocation = redirectionDelayLocation();
 			redirectOutfitSelector = "mp regen";
@@ -1844,7 +1835,7 @@ string runTurn(string pageString, string scriptString) {
 	// CHOICE
 	} else if (handling_choice() || choice_follows_fight()) {
 		rval += run_choice(-1);
-		assert(!handling_choice(), "still handling a choice"); // TODO choice follow fight
+		assert(!handling_choice(), "still handling a choice");
 
 	// "NO ACTION" ADVENTURE (?)
 	} else if (!contains_text(pageString, "fight.php")) {
@@ -2133,7 +2124,7 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 	int kStartingKills = kills;
 	if (kills == 0) kills = 1; // need 1 to get into the loop, we'll detect kStartingKills and break out below
 
-	// TRACKER FAMILIAR AUTOMATION -- TODO not sure this works as intended -- should be in dressup()???
+	// TRACKER FAMILIAR AUTOMATION
 	// the familiar is set by chooseFamiliar(), called by dressup() below, but we have to set the phylum in targetMob because chooseFamiliar doesn't know anything about the target
 	boolean tracking = get_property(kDressupFamiliarSelectorKey).contains_text("[tracker]"); // true if we're tracking with Red-nosed Snapper... or Nosy Nose???
 	if (tracking && monsterQueueCopies(target_monsters[0]) < 4) { // we only want to track until we have olfacted the target
@@ -2310,7 +2301,6 @@ boolean tm(location aLocation, monster target_monster, skill skillToUse, int kil
 // scriptToUse is the script to use against monsters in the targetMonsters array -- wandering monsters use the script in the CCS
 // Returns the page returned by adventuring.
 // if the script passed in doesn't kill the monster, will return true while still in combat (since we know it is a target monster)
-// TODO: refactor to amalgamate this with targetMob??: only thing that needs to be done is to allow targetMob take a script to pass to run_combat??????
 string adv1TargetingMobs(location aLocation, monster [] targetMonsters, int maxPerTurnCost, boolean shouldOlfact, string scriptToUse) {
 	string page;
 	print("adv1TargetingMobs: going to " + aLocation + " and targeting mob: " + targetMonsters[0] + " (" + count(targetMonsters) + " total targets), maxPerTurnCost: " + maxPerTurnCost + ", olfact: " + shouldOlfact + ", script: " + scriptToUse, "green");
@@ -2325,7 +2315,6 @@ string adv1TargetingMobs(location aLocation, monster [] targetMonsters, int maxP
 
 	int maxNonTargetsUnbanished = 0;
 // 	if (have_skill($skill[Macrometeorite]) || item_amount($item[fish-oil smoke bomb]) > 0) maxNonTargetsUnbanished = 1;
-	// TODO use the replace skill data
 	if (have_skill($skill[Macrometeorite])) maxNonTargetsUnbanished = 1;
 	boolean banishingPhylum = (my_familiar() == $familiar[Patriotic Eagle] && "screechCombats".get_property().to_int() == 0 && !"banishedPhyla".get_property().contains_text("Patriotic Screech"));
 
@@ -2399,7 +2388,6 @@ void adv1TargetingMob(location aLocation, monster targetMonster, int maxPerTurnC
 
 
 // burn all buffs to maximize meat drop
-// TODO: use a cost threshold instead of "useSweetSynthesis"
 void buffForMeatDrop(int turnsToBuffFor, boolean useSweetSynthesis) {
 	setCurrentMood("meat");
 
@@ -2441,7 +2429,6 @@ void buffForMeatDrop(int turnsToBuffFor) {
 }
 
 
-// TODO: add item-specific equips
 string maximizeStringForMeatDrop() {
 	string maxString = "meat";
 	return maxString;
@@ -2479,7 +2466,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		cli_execute("cast incredible self-esteem");
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 5)
-		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], min(turnsToBuffFor, (5 - "_monkeyPawWishesUsed".get_property().to_int()) * 30)); // TODO this underestimates the possible if we already have turns of the effect
+		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], min(turnsToBuffFor, (5 - "_monkeyPawWishesUsed".get_property().to_int()) * 30));
 
 	if (!"_portableSteamUnitUsed".get_property().to_boolean())
 		use($item[portable steam unit]);

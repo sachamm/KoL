@@ -345,14 +345,7 @@ Commands: `tests/smmdaily-tests.sh` and `tests/kol-daily-diagnostics-tests.ps1`.
 
 ### What still limits the score
 
-- A fresh live day must validate combat, recovery, task boundaries and the complete marker together. Missing safe recovery or an affordable spell still causes a deliberate stop.
-- Third-party direct purchases are booked and audited; this code cannot universally intercept them. The medicine fallback can also refuse when no verified average is available.
-- The adventure guard covers the automation paths and configured pre-adventure hook. Arbitrary third-party requests bypassing both cannot be stopped by it. Collection reservations conservatively charge other turns played during an interruption.
-- A marginal liquidation model is not realized sales. Its horizon and market-share assumptions need calibration, farm history needs useful corrected samples, and one-off resource gains still need marginal attribution; 4,500 Meat/adventure remains provisional. Profitable bulk resale still depends on future sales.
-- Forced-noncombat targeting remains partly configured rather than globally optimized. Resource dispositions identify blocked or unspent capacity without establishing every best alternative.
-- Case-count increases are confirmed; threshold crossings use cached competitors. Fresh rankings are required to confirm current places and successful rank defense.
-
-The next acceptance milestone is **five consecutive corrected live days that finish without intervention**, with no unexplained failed tasks, reconciled per-grind quantities and spending, and confirmed collection results. Re-score from those outcomes; do not award points merely because the tests pass.
+The open items are listed in [TODO.md](TODO.md), mainly under "Check in the game first" and "Measurements". The next acceptance milestone is **five consecutive corrected live days that finish without intervention**, with no unexplained failed tasks, reconciled per-grind quantities and spending, and confirmed collection results. Re-score from those outcomes; do not award points merely because the tests pass.
 
 ## Historical scores
 

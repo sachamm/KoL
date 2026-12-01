@@ -593,12 +593,7 @@ So a turn is worth somewhere between 3,800 and 4,950 Meat, and 4,500 sits in the
 
 ## What still needs current evidence
 
-- Read current ownership, unlocks, source counters, wallets and garden/workshed state. Script references and old preferences are not proof of availability today.
-- Refresh the Museum ranking store and target register; compare actual case counts, held stock and competitors. Unknown rankings block speculative consumption/sales.
-- Measure liquid sales volume and operating costs (the cash return of a turn is measured above). Keep Sword replacement gains and one-off stock liquidation separate.
-- Check actual free status and eligible combat abilities for every carrier/replacement chain. Record setup costs, consumed inputs, banish overwrites and failed actions that spent resources.
-- Compare the best forced-choice targets with the full Rift reward sequence. Source-specific restrictions and paid launch costs can change the winner.
-- Review coverage and execution receipts. The current scorecard reports remaining unlock/automation gaps and code that still needs live validation; this ledger does not close them by documentation alone.
+The measurements and checks this ledger still needs are listed in [TODO.md](TODO.md#7-measurements).
 
 ## Evidence and sources
 

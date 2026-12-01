@@ -66,7 +66,7 @@ void getFantasyrealmQuest() {
 void dressForFRZone(location frloc) {
 	string maxString;
 
-// 		if (monstersKilled[$monster[Cursed Villager]] >= 5) return; // TODO figure out how to detect if we've done the monsters AND the choice at the end
+// 		if (monstersKilled[$monster[Cursed Villager]] >= 5) return;
 
 	switch (frloc) {
 		case $location[The Cursed Village]: // cursed villager

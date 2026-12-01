@@ -29,7 +29,6 @@ have to re-"using" them after resetting the name space)
 
 
 
-// TODO economics of frat/hippy war items
 void warProfiteering() {
 }
 
@@ -383,7 +382,6 @@ string mpCostHTML(item anItem) {
 	return rval;
 }
 
-// TODO update
 void cheapestMPRegenHTML() {
 	string mpTable = "<table><thead><tr><td>name</td><td>mp restored</td><td>mall price</td><td>meat/mp</td></tr></thead><tbody>";
 	mpTable += "<tr><td>magical mystery juice</td><td>" + ((my_level() * 1.5) + 5) + "mp</td><td>45</td><td>" + to_string(45 / ((my_level() * 1.5) + 5), "%.3f") + "</td></tr>";
@@ -788,7 +786,6 @@ void prEconomics () {
 
 
 
-// TODO calculation is just a first rough pass, needs more detail to get it right
 int autumnatonLocationMeatValue(location aloc, int acuityUpgrades) {
 	float rval;
 

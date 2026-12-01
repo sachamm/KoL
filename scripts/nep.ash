@@ -176,6 +176,18 @@ void nepPrep(boolean partyHard) {
 
 
 
+// The snack and booze quests end at a noncombat. If it comes while free turns
+// are left, turning in loses the rest of them; fighting there instead means
+// the next noncombat (about 8 turns later) may come after the free turns,
+// costing paid turns. Delay while the free turns lost exceed the paid ones.
+boolean nepDelayTurnIn(int freeTurnsUsed, int freeTurns) {
+	int lostFree = max(0, freeTurns - (freeTurnsUsed + 1));
+	int paidToNext = max(0, freeTurnsUsed + 1 + kTurnsPerNC - freeTurns);
+	return lostFree > paidToNext;
+}
+
+
+
 void nepQuestAutomation() {
 	boolean partyHard = "_partyHard".get_property().to_boolean();
 	string partyQuest = "_questPartyFairQuest".get_property();
@@ -233,6 +245,14 @@ void nepQuestAutomation() {
 
 				set_property("choiceAdventure1326", "4"); // return the food to Geraldine
 				set_property("choiceAdventure1327", "4"); // return the booze to Gerald
+
+				// Handing the items over ends the party for the day, free turns
+				// and all. Fight at the noncombat instead while that loses more
+				// free turns than the paid turns it takes to reach the next one.
+				if (nepDelayTurnIn(partyTurn, 10))
+					set_property("choiceAdventure1324", "5"); // fight
+				else
+					set_property("choiceAdventure1324", partyQuest == kNEPSnack ? "2" : "3"); // kitchen or back yard
 			}
 			break;
 
@@ -270,25 +290,15 @@ void nepQuestAutomation() {
 
 
 
-// The quest can finish before the day's 10 free party turns are used (on
-// 2026-11-24 it finished on the 9th). The rest cost nothing: fight them.
+// Finishing the quest ends the party until rollover: on 2026-11-30 the next
+// visit returned "Party's Over" with 8 of the 10 free turns unused. Any free
+// turns left then are lost, so record that instead of trying to fight them.
 void nepFightFreeLeftovers() {
 	if (get_property("_questPartyFair") != "finished") return;
-	set_property("choiceAdventure1324", "5"); // fight
-	try {
-		while ("_neverendingPartyFreeTurns".get_property().to_int() < 10) {
-			int before = "_neverendingPartyFreeTurns".get_property().to_int();
-			print("Neverending Party: free turn " + (before + 1) + " of 10 after the quest", "green");
-			healIfRequiredWithMPRestore();
-			redirectAdventure($location[The Neverending Party], 1);
-			if ("_neverendingPartyFreeTurns".get_property().to_int() <= before) {
-				set_property("_smm.nep.blocked", get_property("lastEncounter") == "Party's Over" ? "server returned Party's Over" : "attempt did not advance the free-turn counter");
-				break;
-			}
-		}
-	} finally {
-		remove_property("choiceAdventure1324");
-	}
+	int used = "_neverendingPartyFreeTurns".get_property().to_int();
+	if (used >= 10) return;
+	set_property("_smm.nep.blocked", "the quest is finished, so the party is over until rollover (" + (10 - used) + " free turns lost)");
+	print("Neverending Party: the quest is finished and the party is over until rollover; " + (10 - used) + " free turns are lost", "orange");
 }
 
 

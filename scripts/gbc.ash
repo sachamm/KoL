@@ -431,7 +431,7 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 		if (!to_boolean(get_property("_madTeaParty")))
 			unused = cli_execute_if_needed("hatter 24", $effect[You Can Really Taste the Dormouse], buffTurnsNeeded);
 
-		// ACQUIRE AND CONSUME ITEMS -- TODO only acquire if we need to use it to buff
+		// ACQUIRE AND CONSUME ITEMS
 		foreach idx, anItem in sortArray {
 			int amt = ceil(buffTurnsNeeded.to_float() / itemsToAnalyze[anItem].duration.to_float());
 			int costPerBuffPercent = costPerBuffPercentage(anItem, itemsToAnalyze[anItem].buffAmount, amt, itemsToAnalyze[anItem].opportunityCost);
@@ -495,7 +495,7 @@ void gingerGrind(int gingerMode) {
 	boolean progressBlackmail;
 	switch (gingerMode) {
 		case 0:
-			grindSprinkles(); // TODO integrate this into the main function
+			grindSprinkles();
 			return;
 
 		case -1:

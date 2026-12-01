@@ -28,6 +28,11 @@ void testMarket() {
 	check(smmNRStockGap(result.volume, 365, 65) == 300, "subtract existing inventory, closet, storage and shop copies");
 	check(smmNRStockGap(result.volume, 999, 0) == 365, "buffer cannot exceed a year");
 	check(smmNRStockGap(result.volume, 30, 0) == 30, "shorter configurable horizon");
+	check(smmNRStockGap(result.volume, 30, 0.25, 0) == 7, "a quarter of the mall's sales for 30 days");
+	check(smmNRStockGap(547, 365, 1.0, 0) == 14261, "the 2026-11-30 rye sprouts batch was a year of the whole mall");
+	check(smmNRStockGap(547, 30, 0.25, 0) == 293, "the same market now allows 293 copies");
+	check(smmNRStockGap(547, 30, 0.25, 300) == 0 && smmNRStockGap(547, 30, 0.0, 0) == 0, "held copies and a zero share stop restocking");
+	check(smmNRStockGap(14, 365, 5.0, 0) == 365, "share is capped at the whole market");
 	check(smmNRStockGap(1, 365, 0) == 26, "missing dates count as zero and quantities round down");
 	check(smmNRStockGap(14, 365, 366) == 0 && smmNRStockGap(14, 0, 0) == 0, "no restock above ceiling or with zero horizon");
 	check(smmNRMarketFrom(market(history + "," + bucket(26, 100000)), 470, today).volume == 14, "exclude today's partial whale bucket");
