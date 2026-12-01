@@ -43,7 +43,7 @@ The runner correctly returned **INCOMPLETE**, with no live-review candidate: **6
 
 The provisional code increase is **0.15**: daily resources **+0.05** for exhausted-source checks before preparation and shared phase dispositions; paid allocation **+0.05** for zero-default paid Daycare and separate phase evidence; spending **+0.05** for constrained crafting and standalone operating-cost coverage. These are behavior improvements, not points for assertion counts or assumed profit. Museum stays at 0.90: fresh-row verification improves evidence but does not itself produce a better placement. Whole-day, scarce allocation, safety and every live score stay unchanged.
 
-**Remaining work toward 9.9:** calibrate source/target alternatives and joint scarce-resource allocation; close unsupported native sourcing, purchase-URL, delegated-worker and recovery boundaries with contemporaneous price/fill evidence; collect useful live garbo phase samples and reconcile source costs with realized proceeds; verify matching fresh Museum rows and broader cheapest-target selection. Then complete **five consecutive corrected unattended days (currently 0/5)** with reconciled quantities, caps and outcomes. This manually played, resumed and financially flagged day cannot qualify retrospectively. Repeating its closing report cannot supply those missing outcomes.
+**Remaining work toward 9.9** is in [TODO.md](TODO.md) (sections 1, 4, 5 and 7). This manually played, resumed and financially flagged day cannot qualify retrospectively.
 
 ### Quality cycle 31: standalone spending books manual costs too
 
