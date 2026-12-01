@@ -40,7 +40,7 @@ Price lookups are capped per pass per run. NPC resale and the Display Case sale 
 
 Demand is Pricegun's observed market sales over the **previous 14 complete UTC dates**, with zero for dates without sales and today's partial bucket excluded. At least three selling dates and `smm.spend.minSales` units are required; a single date contributing over 80% of volume is rejected as a spike. This is sampled market demand, not a promise that our shop will capture those sales.
 
-The stock ceiling is `floor(volume / 14 × min(365, npcBufferDays))`. Subtract all copies already in inventory, closet, storage, equipped or in the mall shop; Display Case copies stay out of this resale stock calculation. Thus one sale per day allows 365 total resale copies, or a batch of 300 if 65 are already held. Repeated runs cannot buy another year's stock on top of unsold copies. A lower remaining budget shrinks the batch, and a batch that no longer covers its costs is skipped.
+The stock ceiling is `floor(volume / 14 × min(365, npcBufferDays) × npcMarketShare)`: the share of the whole mall's sales one shop expects to make, over the horizon. The defaults are 30 days and 25%, set on 2026-12-01 after a year of the whole mall's sales (14,261 bowls of rye sprouts, 3.85M Meat) was bought in one pass on 2026-11-30. Subtract all copies already in inventory, closet, storage, equipped or in the mall shop; Display Case copies stay out of this resale stock calculation. Thus 39 sales a day across the mall allow 293 copies, and none while 293 are held. Repeated runs cannot buy more stock on top of unsold copies. A lower remaining budget shrinks the batch, and a batch that no longer covers its costs is skipped.
 
 The listing price is the lower of the recent average sale price and the median of Pricegun's returned recent transaction prices, rounded down. An existing lower shop price is retained and used to calculate profitability. NPC quotes in Mafia's mall-price cache are not evidence of mall resale proceeds. Newly bought copies are listed at this price, retaining any existing per-buyer limit; old copies are not added to the listing. These are projected proceeds; prices and demand can change while stock is selling.
 
@@ -68,7 +68,8 @@ This replaces the old trigger in `secondBreakfast()` that ran `buyMallSpecials()
 | `smm.spend.maxLookups`     | 60                  | Items priced per pass per run.                                                                            |
 | `smm.spend.rankPass`       | true                | `false` turns off Display Case places at the average sale price.                                          |
 | `smm.spend.npcResale`      | true                | `false` turns off the NPC resale pass.                                                                    |
-| `smm.spend.npcBufferDays`  | 365                 | Total resale-stock horizon, clamped to 0–365 days. Zero disables restocking.                              |
+| `smm.spend.npcBufferDays`  | 30                  | Total resale-stock horizon, clamped to 0–365 days. Zero disables restocking.                              |
+| `smm.spend.npcMarketShare` | 0.25                | Share of the mall's recent sales one shop expects to make, 0–1. Zero disables restocking.                 |
 | `smm.spend.npcSpleenValue` | `1.88 × turn value` | Opportunity cost per spleen spent on jelly, in Meat.                                                      |
 
 ## The diet's purchases

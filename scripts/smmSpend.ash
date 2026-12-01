@@ -304,9 +304,20 @@ int [int] smmSpendRotate(int [int] ids, string cursorKey) {
 // ---------------------------------------------------------------------------
 // NPC resale: a positive-return pass before collection purchases.
 
+// 14,261 bowls of rye sprouts (3.85M Meat) were bought in one pass on
+// 2026-11-30 under a year of the whole mall's sales. The defaults now hold a
+// month of a quarter of the mall's sales.
+int kSmmSpendNPCDays = 30;
+float kSmmSpendNPCShare = 0.25;
+
 int smmSpendNPCDays() {
 	string setting = get_property("smm.spend.npcBufferDays");
-	return setting == "" ? 365 : min(365, max(0, setting.to_int()));
+	return setting == "" ? kSmmSpendNPCDays : min(365, max(0, setting.to_int()));
+}
+
+float smmSpendNPCShare() {
+	string setting = get_property("smm.spend.npcMarketShare");
+	return setting == "" ? kSmmSpendNPCShare : min(1.0, max(0.0, setting.to_float()));
 }
 
 int smmSpendNPCSpleenValue() {
@@ -364,7 +375,7 @@ boolean smmSpendNPCBuy(SmmSpendNPCOffer offer, item pants, boolean fiveFinger,
 	item jelly = $item[sleaze jelly];
 	int resale = offer.market.price;
 	if (shop_amount(it) > 0) resale = min(resale, shop_price(it));
-	int wanted = smmNRStockGap(offer.market.volume, smmSpendNPCDays(), smmSpendNPCHeld(it));
+	int wanted = smmNRStockGap(offer.market.volume, smmSpendNPCDays(), smmSpendNPCShare(), smmSpendNPCHeld(it));
 	SmmNRBatch batch = smmNRPlan(wanted, smmSpendBudget(), offer.vendor.base, resale, fiveFinger,
 		canJelly && my_spleen_use() < spleen_limit(), jellyCash, jellyValue);
 	if (batch.quantity < 1) return true;
@@ -472,7 +483,7 @@ boolean smmSpendNPCResale() {
 			SmmNRMarket market = smmNRMarketFrom(smmSpendMarketResponses[it], average, now_to_int() / 86400000);
 			if (!market.valid || market.volume < smmSpendMinSales()) continue;
 			int resale = shop_amount(it) > 0 ? min(market.price, shop_price(it)) : market.price;
-			int wanted = smmNRStockGap(market.volume, smmSpendNPCDays(), smmSpendNPCHeld(it));
+			int wanted = smmNRStockGap(market.volume, smmSpendNPCDays(), smmSpendNPCShare(), smmSpendNPCHeld(it));
 			SmmSpendNPCOffer best;
 			foreach v, vendor in vendors {
 				if (vendor.it != it) continue;
