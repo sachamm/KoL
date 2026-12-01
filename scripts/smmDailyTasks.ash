@@ -266,7 +266,8 @@ void smmDTGarboRun(string task, string command) {
   // has none, so an old one must not keep the day's later tasks waiting.
   if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
   smmDSet("autoSatisfyWithCloset", "false");
-		smmDFence();
+		// Sacha, 2026-11-30: nothing is closeted from garbo unless smm.daily.garboFence is true.
+		if (smmDSettingBool("garboFence")) smmDFence();
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
 		finished = smmDCommand(command);
 	} finally {
