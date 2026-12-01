@@ -11,7 +11,7 @@ Reviewed 2026-11-28 from the scheduled run of November 27 (9 PM) and the manual 
 - **Completionism.** The Heartstone letters and the Leprecondo furniture now have tasks (`completion.heartstone`, `completion.leprecondo`); see [daily-script.md](daily-script.md#completionism). They share the phase's turn cap with the locket sweep. Sacha raised that cap from 20 to 100 turns a day on November 28.
 - **The Dinsey ticket.** The ticket listed at 153,000 against a 152,142 average on November 27 and again when garbo was run by hand on November 28. Under the strict ceiling the adapter holds garbo's paid turns and the nightcap on such a day. `smm.daily.accessTolerancePercent` (default 0, so nothing changes until it is set) raises the ceiling for this one item. Sacha chose 5 percent on November 28, and `data/smm-prefs.txt` now sets it; the code default stays 0.
 
-All open work is now listed in [TODO.md](TODO.md). The Gingerbread City upgrades were confirmed done by Sacha on November 28. Still open, unchanged: `gbc win` by hand (garbo uses the city's turns when it is left alone), a forced-noncombat target chooser, and the five unattended days.
+All open work is listed in [TODO.md](TODO.md). The Gingerbread City upgrades were confirmed done by Sacha on November 28.
 
 ## Cycle 32: final checks and capped native evidence
 
@@ -278,9 +278,9 @@ Diet cash purchases now reduce the same half-net collection allowance as operati
 
 A logged-out r29481 probe inspected the native JavaScript `buy` export: it is non-writable and non-configurable, and assigning a fake replacement did not replace it. The probe never called the native purchase function. A separate source-factory experiment successfully injected a fake module and read a public script file; that proves dependency injection is possible, not that a production adapter covers every spending path.
 
-Cycles 9–10 install an adapter for direct buys and explicit finished-item retrieval through a copied import rather than modifying native exports; cycle 28 constrains supported native cooking/mixing. Implicit sourcing inside other native methods, unsupported creation methods, purchase URLs, delegated CLI/scripts and recovery/crafting costs still require broader enforcement with complete bookkeeping and fail-closed behavior on unsupported paths. Merely wrapping `cli_execute("garbo")`, or changing garbo's valuation overrides, does not establish a universal purchase ceiling.
+Cycles 9–10 install an adapter for direct buys and explicit finished-item retrieval through a copied import rather than modifying native exports; cycle 28 constrains supported native cooking/mixing. Broader enforcement is an open item in [TODO.md](TODO.md#4-the-daily-run-smmdaily). Merely wrapping `cli_execute("garbo")`, or changing garbo's valuation overrides, does not establish a universal purchase ceiling.
 
-The current score is 8.85 provisional code / 6.0 demonstrated live after cycle 32's integrated checks and capped native verification. The 9.9 objective remains open. The next evidence gate is corrected unattended days with source provenance, reconciled spending and quantities, calibrated marginal values and fresh confirmed Museum results. The adopted acceptance milestone is five consecutive qualifying days; manual/resumed work and information-only login/plan/audit are not qualifying runs. Do not relabel them or increase the score to meet the target.
+The current score is 8.85 provisional code / 6.0 demonstrated live after cycle 32's integrated checks and capped native verification. The 9.9 objective and its evidence gate (five consecutive qualifying unattended days) are tracked in [TODO.md](TODO.md#1-check-in-the-game-first). Manual/resumed work and information-only login/plan/audit are not qualifying runs. Do not relabel them or increase the score to meet the target.
 
 ## Cycle 7: observed cash sources without inventing profit
 

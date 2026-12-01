@@ -312,7 +312,7 @@ string smmDLDripReady() { return smmDLControls("drip"); }
 
 void smmDLDrip() {
 	dailyGrindBegin("drip");
-	grindDrip(); // TODO: don't run on the day of breaking the prism
+	grindDrip();
 	dailyGrindEnd("drip");
 }
 

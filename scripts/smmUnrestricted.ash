@@ -87,7 +87,7 @@ string gDailyFishingGrindKey = "_smm.DailyFishingGrind";
 int gStoreSaveAmount = get_property("smm.StoreSaveAmount") == "" ? 11 : get_property("smm.StoreSaveAmount").to_int(); // amount to save from going on sale default 11
 
 
-// COLD RES BUFFS TODO KGB, pillkeeper, frosty hand (cargo pocket)
+// COLD RES BUFFS
 AnalyzeRecord [item] gkColdResistanceItems = { // buff amt, is % based?, duration, opportunity cost, effect, effectactivationString // CLI string where %d is number of activations, e.g. "synthesize %d Synthesis: Cold". default activations are handled automatically (use, chew, eat, drink)
 	$item[Dreadsylvanian grimlet]: new AnalyzeRecord(5, false, 200, (gkDrinkAdvGains - 9.5) * kTurnValue, $effect[Dreadful Fear]),
 	$item[Dreadsylvanian spooky pocket]: new AnalyzeRecord(5, false, 200, (gkFoodAdvGains - 9.5) * kTurnValue, $effect[Dreadful Fear]),
@@ -102,8 +102,8 @@ AnalyzeRecord [item] gkColdResistanceItems = { // buff amt, is % based?, duratio
 	$item[moosemeat pie]: new AnalyzeRecord(5, false, 50, (gkFoodAdvGains - 3.0) * kTurnValue, $effect[Moose-Warmed Belly]),
 	$item[warm war shawarma]: new AnalyzeRecord(3, false, 30, (gkFoodAdvGains - 5.5) * kTurnValue, $effect[Shawarma Warm War]),
 	$item[cold wad]: new AnalyzeRecord(2, false, 20, (gkSpleenAdvGains - 0) * kTurnValue, $effect[Cold Blooded]),
-	$item[lotion of hotness]: new AnalyzeRecord(2, false, 15, 0, $effect[Hot Hands]), // TODO More duration for saucerors
-	$item[lotion of spookiness]: new AnalyzeRecord(2, false, 15, 0, $effect[Spooky Hands]), // TODO More duration for saucerors
+	$item[lotion of hotness]: new AnalyzeRecord(2, false, 15, 0, $effect[Hot Hands]),
+	$item[lotion of spookiness]: new AnalyzeRecord(2, false, 15, 0, $effect[Spooky Hands]),
 	$item[penguin paste]: new AnalyzeRecord(2, false, 15, (gkSpleenAdvGains - 1.88) * kTurnValue, $effect[Penguinny Flavor]),
 	$item[cold powder]: new AnalyzeRecord(1, false, 5, 0, $effect[Insulated Trousers]),
 	$item[cyan seashell]: new AnalyzeRecord(1, false, 20, 0, $effect[Shells of the Damned]),
@@ -261,7 +261,7 @@ void stockStore(int waitTime) {
 	stockTop10Item($item[personal graffiti kit], 150, 0, 1, 0.05);
 
 	// BoomBox -- theItem, minPrice, limit, targetRank, stockFraction
-	stockTop10Item($item[Special Seasoning], kTurnValue, 0, 3, 0.06); // TODO should change kTurnValue to 5000???? and set this minPrice to kTurnValue
+	stockTop10Item($item[Special Seasoning], kTurnValue, 0, 3, 0.06);
 
 	// Robortender
 	int kRobortenderLowestPrice = 25000;
@@ -1358,7 +1358,7 @@ void grindNextBackupCameraWithDressup() {
 
 	else if (advLocation == "guzzlrQuestLocation".get_property().to_location()) {
 		copiesToMake = min(copiesToMake, max(1, guzzlrQuestTurns(true) - 1));
-        cli_execute("goal clear; goal add Guzzlrbuck;"); // TODO this shouldn't be necessary as we know the number of turns
+        cli_execute("goal clear; goal add Guzzlrbuck;");
 		unknownCopiesToMake = false;
 
 	} else if (!"_sotParcelReturned".get_property().to_boolean() && advLocation == sotsQuestLocation()) {
@@ -1992,7 +1992,7 @@ void grindGuzzlr(string tweakOutfit) {
 	}
 
 	string testString = maxStringAppend(maxString, maxStringForLocation(locationToGoTo, maxString)); // looking ahead to what automate_dressup WILL do
-	// guzzlr equipment shoes = less adv, pants = more bucks, hat = more stats TODO should warn or something if we aren't equipping everything we need to properly finish the GUZZLR quest
+	// guzzlr equipment shoes = less adv, pants = more bucks, hat = more stats
 	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr shoes]);
 	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr pants]);
 	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr hat]);
@@ -2196,7 +2196,6 @@ void grindGoldAndPlatinumGuzzlr() {
 
 
 
-// TODO: complete this...
 // CAN ONLY GRIND BEFORE BEATING THE GHOST, i.e. before completing the Spookyraven quests
 void grindPoolSkill() {
 	setDefaultState();
@@ -2676,7 +2675,7 @@ void grindTotCostume(item costume) {
 		selector = "-combat";
 		if ("screechCombats".get_property().to_int() == 0) {
 			famSelector = "Patriotic Eagle";
-			maxString += ", equip tiny rake"; // TODO need a better way to get default fam equip
+			maxString += ", equip tiny rake";
 		}
 	} else if (costume == $item[li'l pirate costume]) {
 		// need to handle non-combats
@@ -2743,7 +2742,7 @@ void applyMummingBuffs() {
 		safeMumming($familiar[Robortender], "hp"); // extra mys gain, extra meat drop, extra hp
 		if (my_daycount() != 1)
 			safeMumming($familiar[Optimistic Candle], "myst"); // hot dmg (mp), extra mys gain
-	} else { // TODO figure a fam to use hp, mys buffs
+	} else {
 		safeMumming($familiar[Trick-or-Treating Tot], "item"); // extra meat, item drop, extra mys gain
 		safeMumming($familiar[Robortender], "meat"); // extra mys gain, extra meat drop, extra hp
 		// 		safeMumming($familiar[Robortender], "hp"); // extra mys gain, extra meat drop, extra hp
@@ -2891,7 +2890,7 @@ void burnFax(boolean putFax) {
 	if (!cllHasReminiscence(monsterToFight))
 		maxString = "equip combat lover's locket";
 
-	if (roboEconomicsForMonster(monsterToFight) >= 3333) { // TODO figure out benefit from other fams
+	if (roboEconomicsForMonster(monsterToFight) >= 3333) {
 		familiarSelector = "robortender";
 	}
 	automate_dressup($location[none], selector, familiarSelector, maxString);
@@ -3293,7 +3292,6 @@ void setupChoiceAdventures() {
 
 
 
-// TODO Jingle Bells TT buff bot buff
 string gkSecondBreakfastDoneKey = "_smm.SecondBreakfastDone";
 void secondBreakfast(int [location] endGameTurnsSpent) {
 	boolean unused;
@@ -3383,7 +3381,7 @@ boolean LOVprep() {
 		cli_execute("fr quest"); // getFantasyrealmQuest(); // need the FantasyRealm G. E. M.
 	cli_execute("uneffect arrowsmith, sonata, cantata, ur-kel");
 	buffIfNeededWithUneffect($skill[The Magical Mojomuscular Melody]);
-	if (my_class() == $class[pastamancer] && have_skill($skill[Dismiss Pasta Thrall])) // TODO detect specific thrall that causes a problem
+	if (my_class() == $class[pastamancer] && have_skill($skill[Dismiss Pasta Thrall]))
 		use_skill($skill[Dismiss Pasta Thrall]);
 
 	string maxString = "-familiar, -melee, pickpocket chance, init";
@@ -3718,8 +3716,8 @@ int idealAdvToOverdrink() {
 
 	int drunkTurnsPending = drunkTurnsPending(true);
 
-	int foodGains = 0; // TODO
-	int drinkGains = 0; // TODO
+	int foodGains = 0;
+	int drinkGains = 0;
 	int chocolatesUsed = "_chocolatesUsed".get_property().to_int();
 	int chocolateGains = chocolatesUsed == 3 ? 0 : chocolatesUsed == 2 ? 1 : chocolatesUsed == 1 ? 3 : 6;
 	int tofuGains = ("_essentialTofuUsed".get_property().to_boolean() ? 0 : 5);
@@ -3837,7 +3835,6 @@ void burnCampAwayBuffs() {
 
 
 
-// TODO conditional-ize this to make it faster
 void burnBuffs() {
 //	burn_kgb("item");
 //	burnFortuneTeller("item", true, true, true); //  buffString, compatible1, compatible2, compatible3
@@ -4252,7 +4249,6 @@ void burnFreeUseItems() {
 	if (!get_property("_defectiveTokenUsed").to_boolean())
 		use($item[defective Game Grid token], 1);
 
-	// TODO burn Strange Stalagmite
 
 	burnFreeCombs(0);
 
@@ -4275,7 +4271,7 @@ void burnFreeUseItems() {
 	if (!get_property("_cargoPocketEmptied").to_boolean())
 		cli_execute("cargo " + bestCargoPocket());
 
-	// Spend 2002 Mr. Store credits TODO sniff best and buy that catalogueEconomics
+	// Spend 2002 Mr. Store credits
 	int availableMrStore2002Credits = "availableMrStore2002Credits".get_property().to_int();
 	if (availableMrStore2002Credits >= 1)
 		for i from 1 to availableMrStore2002Credits
@@ -4285,7 +4281,7 @@ void burnFreeUseItems() {
 
 
 // trigger a spikolodon sneak by using a free kill and/or insta kill. #spikolodon spikes
-// will change outfits TODO which outfit is best for each free combat?
+// will change outfits
 void spikolodonSneak() {
 	int spikolodonUsesBefore = spikolodonSpikesUsed();
 
@@ -5071,7 +5067,7 @@ boolean tquillaDrink(item drinkItem, int spleenReduction, int numberToDrink, ite
 	return museumSafeDrink(numberToDrink, drinkItem);
 }
 
-// tries to fill our liver -- TODO Hollow Leg
+// tries to fill our liver
 void tquillaDrinks(boolean drippyDrinks, boolean refillSpleen) {
 	int myLimitWithoutStooper = inebriety_limit();
 	if (kgSaveRoomForStillsuitSweat)
@@ -5372,7 +5368,6 @@ void bossMonster(monster whichBoss) {
 // AUTOMATION -- GRINDING -- IOTM
 // -------------------------------------
 
-// TODO do first before grinding scarab beatles, use red-nosed snapper to track undead (sheet ghost), check others for tracking possibility
 void grindGhostCostume() {
 	if (to_boolean(get_property("_smm.GotGhostCostume")) || banishesAvailable(kMaxInt) < 3 || my_session_items($item[li'l ghost costume]) >= 1) {
 		print("grindGhostCostume: already got it or not enough banishers", "green");
@@ -5462,7 +5457,7 @@ void grindJelly(item jellyType, int numberToGet) {
 	add_item_condition(numberToGet, jellyType);
 
 	// burn the LOV potion if we haven't already
-	if (have_item($item[Love Potion #XYZ])) museumSafeUse(1, $item[Love Potion #XYZ]); // TODO: make this more general, look for specific buffs
+	if (have_item($item[Love Potion #XYZ])) museumSafeUse(1, $item[Love Potion #XYZ]);
 
 	if (jellyType == $item[stench jelly]) {
 		set_location(mysterious_island_camp("hippy"));
@@ -5609,7 +5604,7 @@ void grindSpacegate(string gateString) {
 			set_property("choiceAdventure1238", "3"); // A Complicated Plant: complex alien plant sample
 			set_property("choiceAdventure1239", "3"); // What a Plant!: fascinating alien plant sample
 		} else {
-			familiarSelector = "robortender"; // TODO sniff value and switch based on that???
+			familiarSelector = "robortender";
 			set_property("choiceAdventure1237", "1"); // A Simple Plant: edible alien plant bit
 			set_property("choiceAdventure1238", "1"); // A Complicated Plant: edible alien plant bit
 			set_property("choiceAdventure1239", "1"); // What a Plant!: edible alien plant bit
@@ -5860,7 +5855,7 @@ void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, 
 		sweetSynthesis($effect[Synthesis: Greed], kBuffTurns);
 
 	// DRESS UP
-	// TODO skateboard is equivalent to +100% PLUS all the existing drop bonuses
+	// skateboard is equivalent to +100% PLUS all the existing drop bonuses
 	int chargesAvailable = to_int(get_property("garbageChampagneCharge"));
 	if (chargesAvailable == 0 && !to_boolean(get_property("_garbageItemChanged"))) {
 		cli_execute("tote 2");
@@ -6021,7 +6016,7 @@ void grindDrumMachine(int numberToGet, int maxPerTurnCost, boolean getBeatlesOnY
 
 			PrioritySkillRecord psr = chooseYellowRaySkill();
 			skillToUse = psr.theSkill;
-			if (psr.theItem != $item[none] && can_equip(psr.theItem)) // meant to catch non-equippable items like yellow rocket -- TODO we might not be able to equip because of stats
+			if (psr.theItem != $item[none] && can_equip(psr.theItem)) // meant to catch non-equippable items like yellow rocket
 				dressupTweak = "equip " + psr.theItem;
 		}
 		if (skillToUse == $skill[none] &&  !isOlfacted($monster[blur])) {
@@ -6038,7 +6033,7 @@ void grindDrumMachine(int numberToGet, int maxPerTurnCost, boolean getBeatlesOnY
 		}
 
 		// target that mob
-		assert(item_drop_modifier() >= kTargetItemDrop, "grindDrumMachine: not enough +item"); // TODO: this might get triggered when we redirect
+		assert(item_drop_modifier() >= kTargetItemDrop, "grindDrumMachine: not enough +item");
 		dressup(dressupTweak);
 		if (targetMob($location[The Oasis], monsterArray, skillToUse, 0, true, maxPerTurnCost))
 			numberToGet--;
@@ -6943,7 +6938,7 @@ void slimetubeWithDressup(boolean wantEngulfed, boolean burnSpleen, int runawayM
 	int slimeResPriority = 200 / (coatedTurns ** 1.5); // increase slime res with each less Coated in Slime turn
 
 	use_familiar($familiar[robortender]); equip($item[toggle switch (Bartend)]);
-	clearAutomateDressup(); // we're running close to the wire at the end of each run, so no auto dressup (TODO early turns could work)
+	clearAutomateDressup(); // we're running close to the wire at the end of each run, so no auto dressup
 	maximize("0.1 ml, " + slimeResPriority + " slime res, -familiar, item", false);
 	maximize("0.1 ml, " + slimeResPriority + " slime res, -familiar, item", false);
 	logEquipment(true);
@@ -7059,7 +7054,7 @@ void grindPlatinumYendoranExpressCard(int times) {
 
 		if (get_property("lastPlusSignUnlock").to_int() < my_ascensions()) {
 			// target the Quantum Mechanic for it's PP-only item (stack of cash)
-			// TODO targetting doesn't work because mafia reports the location as Dungeon of Doom, which means all the monsters are detected as wanderers
+			// targetting doesn't work because mafia reports the location as Dungeon of Doom, which means all the monsters are detected as wanderers
 			automate_dressup($location[The Enormous Greater-Than Sign], "item", "default", "+20 combat 20 min");
 			healAndRemoveDebuffsWithMPRestore();
 			redirectAdventure($location[The Enormous Greater-Than Sign], times);
@@ -7219,7 +7214,7 @@ void dailyFishingGrind(int [location] endGameTurnsSpent, int maxPerTurnCost) {
             return;
 
 		if (get_property("seahorseName") == "")
-			abort("sea quest isn't complete!"); // TODO automate sea quest
+			abort("sea quest isn't complete!");
 		else {
 			location grindLoc = $location[The Marinara Trench];
 			if ( ! "mapToTheMarinaraTrenchPurchased".get_property().to_boolean()) {
@@ -7415,7 +7410,7 @@ void dailyGrind() {
 	}
 	if (dailyGrindMayRun("drip")) {
 		dailyGrindBegin();
-		grindDrip(); // TODO: don't run on the day of breaking the prism
+		grindDrip();
 		dailyGrindEnd("drip");
 	}
 
@@ -7598,7 +7593,6 @@ void grindLatteIngredients() {
 
 
 
-// TODO identify Dungeon of Doom potions?? i think these are being done in smmConsult.ash
 void outOfRonin() {
 	boolean unused;
 	print("outOfRonin", "green");

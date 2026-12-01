@@ -75,5 +75,4 @@ When a daily grind that names a collection target completes, it adds to three pr
 
 ## Not done yet
 
-- The measured rate only covers the named target of a daily grind. Other sources (a drop met on the route, a coinmaster) are not logged.
-- The register does not yet steer `dailyGrind()` or the IoTM route.
+Open work on the register is in [TODO.md](TODO.md#5-museum-and-collection).

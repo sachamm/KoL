@@ -13,7 +13,6 @@ gCLI display case utilities centered around maintaining top 10 collections while
 
 Reads top 10 collections from Museum and caches that info for the day.
 
-# TODO check Item Filters in preferences (bottom group), Keep One
 
 @author Sacha Mallais (TQuilla #2771003)
 */

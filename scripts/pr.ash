@@ -519,7 +519,7 @@ boolean grindSeaAndIsland(boolean onSeas, boolean islandNeeded) {
 }
 
 
-// goLong = get a slow ship to do as many turns as possible in PR (TODO)
+// goLong = get a slow ship to do as many turns as possible in PR
 void grindPirateRealm(PRStatusRecord status, boolean goLong) {
 	setNoMood(); // we might need to remove buffs
 

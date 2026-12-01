@@ -164,15 +164,7 @@ Run `smmdaily settings` for the full list with current values.
 
 ## Not built yet
 
-These are in the plan and not in this milestone:
-
-- **Blocking a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying. Their purchases are booked and price-checked afterwards.
-- **New implementations of the tasks.** Only `day.open`, `mp.bootstrap`, `garbo` and the close tasks are new code.
-- **Museum valuation** (the Meat price of a Museum place), liquidity values and garbo's price overrides file.
-- **The planner pools** for MP, banishes, paid turns and organs. The Museum turn cap is a simple counter.
-- **A free-fight adapter** for CyberRealm (garbo fights there today; Tquilla has no Snojo). The `burnMP` and `moodExecute` fixes were made in KoLUtils on 2026-11-28.
-- **Values in the audit.** It lists the daily resources with uses left, without a value or an owner for each.
-- **Choosing where each forced noncombat goes on its own.** `forced.nc` aims them at the Shadow Rift unless `smm.forcedNC.targets` names better ones (see Forced noncombats); nothing picks a target by itself yet.
+What the plan still has to build is listed in [TODO.md](TODO.md#4-the-daily-run-smmdaily).
 
 Known limits of what is built:
 

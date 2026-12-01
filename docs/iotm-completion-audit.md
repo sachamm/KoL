@@ -140,14 +140,6 @@ Finishing these can still pay for itself within a long ascension. That is a ques
 
 Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receiver Unit, New-You Club, Horsery, lucky Tam O'Shatner, wardrobe-o-matic, Allied Radio Backpack, Eternity Codpiece, Portable Laughing Stock. Nothing older than the Time-Spinner is owned, which also rules out the Snojo, the Chateau, the Source Terminal, Witchess, the elemental airports and the other older zones the goal names. Two subscriptions could not be told from files: Our Daily Candles and the Black and White Apron (946 meal kits are on hand, so the Apron is probably owned).
 
-## Not covered
+## Not covered, and what the phase needs next
 
-- Zones that no IoTM opens, such as the unbought sea maps (Marinara Trench, Dive Bar, Madness Reef, Skate Park).
-- Shop gear that was never bought with an IoTM's own currency (Sept-Ember gear, lathe weapons, Mini Kiwi gear, Spacegate gear). These are Display Case targets and belong to the [target register](target-register.md).
-
-## What the phase needs next
-
-1. A live run of the `completion` phase, to size the locket work and to see how many zones the sweep can reach with its cautious defaults.
-2. A first live run of the Heartstone and Leprecondo tasks (built 2026-11-28, tested offline only).
-3. A first live run of the toy Cupid bow ride-along (built 2026-11-28).
-4. A reader for tattoos, which needs a saved copy of the tattoo page to be written against.
+Zones no IoTM opens, shop gear never bought with an IoTM currency, and the live checks and tattoo reader the phase still needs are listed in [TODO.md](TODO.md#3-completionism).
