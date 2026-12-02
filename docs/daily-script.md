@@ -231,3 +231,13 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 - NPC resale respects the fourteen-day demand window, one-year stock ceiling, remaining spending budget, jelly versus pants-only profit, exact vendor rows and receipt checks, and reconciles the NPC log's pants-only charge (`tests/ash/smmNpcResaleTest.ash`). See [daily-spending.md](daily-spending.md#npc-resale-batches).
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
+
+## Combat utility corrections (2026-12-02)
+
+The consult skips pickpocketing when every stealable item has both a guaranteed
+steal and a guaranteed normal drop: stealing cannot add another copy. Exclusive
+pickpocket drops, unknown rates, negative modifiers and uncapped chances retain
+the attempt. Nine offline cases cover the boundary. The Big Book of Pirate
+Insults is used only while at least one of the eight insults is unlearned;
+Tquilla's live read found all eight learned. `runTurn` already processes
+`choice_follows_fight()` after combat, so its contrary legacy note was removed.

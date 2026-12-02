@@ -530,6 +530,15 @@ string executeScriptAndExitOnWinFight(monster foe, string script) {
 
 // returns true if at least one drop of this given monster is pickpocketable and
 // we're not going to take too much damage by pickpocketing (too much = more than 50% our current hp)
+boolean smmPickpocketDropUseful(float rate, string type, float itemDrop, float pocketDrop) {
+	if (type=="p" || type=="0") return true;
+	if (type!="") return false;
+	// Unknown rates retain the old attempt. A steal that always succeeds cannot
+	// add a copy when the same item is already guaranteed after the fight.
+	if (rate<=0) return true;
+	return rate*(1.0+itemDrop/100.0)<100.0 || rate*(1.0+pocketDrop/100.0)<100.0;
+}
+
 boolean pickpocketable(monster foe) {
 	// if it is a new monster, default to true since we have no idea
 	if (foe.image == "") return true;
@@ -540,7 +549,7 @@ boolean pickpocketable(monster foe) {
 
 	// if it has any known pickpocket-able items, return true
 	foreach index, rec in item_drops_array(foe)
-		if (rec.type == "p" || rec.type == "" || rec.type == "0")
+		if (smmPickpocketDropUseful(rec.rate,rec.type,item_drop_modifier(),numeric_modifier("Pickpocket Chance")))
 			return true;
 
 	// otherwise, false
@@ -1530,7 +1539,10 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	}
 
 	// BIG BOOK OF PIRATE INSULTS for pirates
-	if (monster_phylum(foe) == $phylum[pirate]) {
+	boolean insultsComplete=true;
+	for insult from 1 to 8
+		if (!get_property("lastPirateInsult"+insult).to_boolean()) insultsComplete=false;
+	if (monster_phylum(foe) == $phylum[pirate] && !insultsComplete) {
 		if (have_item($item[The Big Book of Pirate Insults]))
 			scriptString += "use big book of pirate insults;";
 		else {
