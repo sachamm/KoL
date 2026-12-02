@@ -202,12 +202,18 @@ void smmIRGenerateKiwi() {
 // 2023-11 A Guide to Burning Leaves: the free daily jump, and a bounded number
 // of leaf conversions. Leaves are themselves a Museum item, so the shared
 // consumption rules decide whether any may be burned at all.
+int smmIRLeafJumpOption(string [int] options) {
+    foreach option, label in options
+        if (label.to_lower_case()=="jump in the flames") return option;
+    return 0;
+}
+
 void smmIRGenerateLeaves() {
     if (!(get_campground() contains $item[A Guide to Burning Leaves])) return;
     if (!get_property("_leavesJumped").to_boolean()) {
         SmmIRWork work; work.kind="more.leaves.jump"; work.counter="_leavesJumped";
-        work.why="The daily leaf-pile jump costs no adventure and yields inflammable leaves, which are Museum items and crafting inputs.";
-        work.expect="Some inflammable leaves are added to inventory and the daily jumped flag becomes true.";
+        work.why="When the leaf page offers Jump in the Flames, the daily jump costs no adventure and grants Aura of Fire. It makes no leaves; the worker never burns leaves to enable it.";
+        work.expect="The offered jump grants Aura of Fire and the daily jumped flag becomes true.";
         smmIRAdd("2023-11.leaves.jump","Jump in the burning leaf pile (free, daily)",work,0,0,"",0);
         smmIRUtility("2023-11.leaves.jump");
     }
@@ -267,9 +273,16 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
         if (get_property(work.counter).to_boolean()) return false;
         smmIRVisit("campground.php?preaction=leaves");
         if (!handling_choice() || last_choice()!=1510) return false;
-        run_choice(2);
+        int option=smmIRLeafJumpOption(available_choice_options());
+        if (option<1) {
+            smmIRNote("Jump in the Flames is not offered; leaving the leaf pile without burning leaves.");
+            smmIRWalkAway(1510);
+            return false;
+        }
+        int before=have_effect($effect[Aura of Fire]);
+        run_choice(option);
         smmIRWalkAway(1510);
-        return get_property(work.counter).to_boolean();
+        return get_property(work.counter).to_boolean() && have_effect($effect[Aura of Fire])>before;
     }
     if (work.kind=="more.buy") {
         coinmaster shop=$coinmaster[Sept-Ember Censer];
