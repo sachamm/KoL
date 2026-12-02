@@ -1835,6 +1835,13 @@ string advURLWithWanderingMonsterRedirect(location aLocation) {
 	if (forcedNcPending() && actualLocation.to_string().contains_text("Shadow Rift")) {
 		print("advURLWithWanderingMonsterRedirect: a forced noncombat is pending in " + actualLocation + "; healing to max HP for a possible boss", "blue");
 		healToMaxWithMPRestore();
+		// Keep a shard of double-ice on hand for the boss (Sacha, 2026-12-02): the
+		// shadow orrery section of unrestricted.ccs uses one, and without it KoL
+		// refuses the macro ("Could not match item(s) for use: use 5048").
+		if (item_amount($item[shard of double-ice]) < 1)
+			buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
+		if (item_amount($item[shard of double-ice]) < 1)
+			print("advURLWithWanderingMonsterRedirect: no shard of double-ice; a shadow boss fight will stop in round 1", "red");
 	}
 	string aPage;
 	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations

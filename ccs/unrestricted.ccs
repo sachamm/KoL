@@ -98,6 +98,17 @@ call foreboding_cave
 
 [ global prefix ]
 scrollwhendone
+# Rufus's shadow bosses: Saucegeyser until it dies. Their HP and elemental
+# resistance grow with _shadowRiftCombats, not with our stats; one Saucegeyser
+# killed the scythe on 2026-12-02. The orrery reflects spells and keeps its own
+# section. No shard of double-ice: it was used first every fight, and without
+# one KoL refused the whole macro.
+sub shadow_boss
+    "abort haseffect beaten up"
+    "abort pastround 15"
+    skill saucegeyser
+    "repeat"
+endsub
 #turtle tamer
 sub setup_aborts
     "abort haseffect beaten up"
@@ -353,13 +364,11 @@ section infernal seal
 
 [ shadow cauldron ]
 "abort hppercentbelow 50"
-item shard of double-ice
-skill saucegeyser
+call shadow_boss
 
 [ shadow matrix ]
 "abort hppercentbelow 50"
-item shard of double-ice
-skill saucegeyser
+call shadow_boss
 
 [ shadow orrery ]
 "abort hppercentbelow 50"
@@ -373,19 +382,15 @@ abort
 
 [ shadow scythe ]
 "abort hppercentbelow 50"
-item shard of double-ice
-skill saucegeyser
-abort
+call shadow_boss
 
 [ shadow spire ]
 "abort hppercentbelow 66"
-item shard of double-ice
-skill saucegeyser
+call shadow_boss
 
 [ shadow tongue ]
 "abort hppercentbelow 50"
-item shard of double-ice
-skill saucegeyser
+call shadow_boss
 
 [ spectre of war ]
 try to steal an item
