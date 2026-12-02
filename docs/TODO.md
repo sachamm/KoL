@@ -4,22 +4,26 @@ Collected 2026-11-28 from every document in `docs/`, the code's own notes and th
 
 ## Where this stands
 
-A pass on 2026-11-28 did everything here that could be done and tested offline. What is left falls into four groups, and none of it should be built blind:
+The 2026-12-02 pass fixed the leaf-jump precondition and reward, tattoo reading,
+latte unlock preferences, redundant combat actions, Guzzlr equipment, buff
+duration accounting, Gingerbread buff purchases, diagnostics and the referenced
+KoLUtils helpers. Resolved and stale notes were removed below. The supporting
+documents record the changes and checks.
 
-- **Needs a live run** (section 1). Tonight's run is the first for most of this. Read its log before adding more unproven code on top.
+- **Needs a live run** (section 1). The existing logs were reviewed; the current run was interrupted and does not qualify as unattended. Sacha allowed login and work but no turns for this pass. Adventure-dependent acceptance waits for a future day.
 - **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
-- **Needs something these sessions do not have**: a saved copy of the tattoo page.
+- **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. The tattoo-page blocker is resolved; tattoo-kit mapping and acquisition remain in section 3.
 
 ## 1. Check in the game first
 
-Built and tested offline, never run against the game. One nightly run answers most of these.
+These need the specific live scenario and its outcome, not just a successful compile.
 
-- [ ] **Completionism turns.** First seen on the 2026-12-01 run: `completion.leprecondo` spent 1 turn and `completion.heartstone` 8; the toy Cupid bow rode on the Helix Fossil. `completion.locket` stopped in The Nemesis' Lair (fixed in #114) and has not swept yet. Check that the sweep reaches zones, and what 100 turns a day (the cap since 2026-11-28) costs garbo. [daily-script.md](daily-script.md#completionism)
+- [ ] **Completionism turn allocation.** The December 2 journal confirms a Leprecondo piece, three Heartstone letter gains, familiar equipment and one new locket monster. The locket required an interrupted attempt and a retry; 19 completion turns were charged across the phase. Measure the full 100-turn cap's cost to garbo before widening the sweep. [daily-script.md](daily-script.md#completionism)
 - [ ] **Neverending Party hand-in (2026-12-01).** The snack and booze quests now wait to hand in until free turns would no longer be lost (`nepDelayTurnIn` in `nep.ash`). The 2026-12-01 run drew the Pay the DJ quest instead: dressed for Meat, it paid the DJ in 6 free fights and lost the other 4. The DJ quest now dresses for items until the free fights left could not pay what is owed, and stops after the free fights unless one more fight finishes it (`nepDJSelector`, `nepDJKeepGoing`). Check both on a live run. [daily-script.md](daily-script.md)
 - [ ] **NPC resale stock (2026-12-01).** The ceiling is now 30 days of a 25% share of the mall's sales (`smm.spend.npcBufferDays`, `smm.spend.npcMarketShare`), down from a year of all of it. The first pass under it, on 2026-12-01, still bought 6,954 Bowls of Scorpions for 3,129,300 Meat, listed at 460 for a projected profit of 69,540 (2%): a high-volume item fills the ceiling. Check whether they sell, and whether such a thin margin is worth the Meat it ties up. [daily-spending.md](daily-spending.md#npc-resale-batches)
 - [ ] **Beaten Up before a forced noncombat.** The cure after the June cleaver's Poetic Justice, and the refusal to launch a carrier while Beaten Up. [quality cycle 33](daily-script-quality-cycles.md)
 - [ ] **Black Rose Garden guard.** Fixed in cycles 22 and 23; no run has reached the task through the adapter since. [quality cycles](daily-script-quality-cycles.md)
-- [ ] **`diet.ash`.** Matches the old `diet.js` offline on 36 catalogs; not yet seen planning and buying a real day. [diet.md](diet.md)
+- [ ] **`diet.ash` later phases.** Phase 1 was confirmed live: 288 adventures for 89,073 Meat, without spending a turn. Verify turngen and finish through the unattended runner with reconciled purchases; manual later consumption does not establish the full sequence. [diet.md](diet.md)
 - [ ] **The second batch of IoTM route workers** (`more.*` in `smmIotmRouteMore.ash`). [iotm-route.md](iotm-route.md)
 - [ ] **`burnMP` and `moodExecute`** (KoLUtils, fixed 2026-11-28): `burnMP` keeps its reserve before running the mood, and a failed mood cast is reported and no longer stops the day. Check that buffs stay up on a day that starts with little MP.
 - [ ] **Five unattended days in a row.** The acceptance milestone for `smmdaily`: no intervention, no unexplained failed task, reconciled spending. Re-score from those days. [daily-script-scorecard.md](daily-script-scorecard.md)
@@ -52,7 +56,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 ## 5. Museum and collection
 
-- [ ] **Refresh the rankings.** Unknown rankings block spending and selling. Confirm the nine cheap first places bought on November 24 still hold. [resource-ledger.md](resource-ledger.md)
+- [ ] **Six stale Museum rows.** The turn-free December 2 pass refreshed all 86 items changed through `dc` on November 24: 80 current top-ten rows, including 55 first places, matched the actual case count. Beer lens, drum machine, porcelain candy dish, Dragonscale breastplate, unremarkable duffel bag and van key still had older player counts. Recheck these when the Museum catches up; do not claim their stale ranks as current. [resource ledger](resource-ledger.md#museum-refresh-2026-12-02)
 - [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Its measured rate covers grind targets only; log other sources too. [target-register.md](target-register.md)
 - [ ] **Portfolio.** One budgeted buy-or-sell decision across many items, an audit of legacy consumers outside the route, and collection-aware production chains. [collection-objective.md](collection-objective.md)
 - [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
@@ -68,7 +72,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 From [resource-ledger.md](resource-ledger.md) and the scorecard.
 
-- [ ] Read current ownership, unlocks, source counters, wallets and garden and workshed state. Script references and old preferences are not proof that something is available today.
+- [ ] **Interpret remaining unlock availability.** A refreshed live snapshot of current ownership, gameplay counters, wallets, campground and workshed was captured on December 2 without turns. It is client-observed state, not an exhaustive proof of every unlock; verify the access of each remaining adapter before scheduling it. The raw snapshot stays outside Git.
 - [ ] Real sales volume and what a turn costs in buffs; Barf against the Oasis with item proceeds counted. The cash return of a Barf turn is measured: 4,592 Meat ([resource-ledger.md](resource-ledger.md#measured-turn-value-november-2328-2026)).
 - [ ] Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded.
 - [ ] The best forced-choice targets against the full Rift reward sequence.

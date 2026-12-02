@@ -13,7 +13,23 @@ pass, including the actual failure and macro forms. This is no evidence of a
 successful unattended day. The obsolete Feel Envy note was also removed: its
 current value calculation already uses `item_drops_array`, not fixed arrays.
 
+The final source passed the logged-out daily suite: **1,883 assertions in 36
+groups**, plus the suite's refusal, compilation, planning and static checks.
+The four Windows suites passed **143 checks** (43 diagnostics, 45 evidence, 37
+login, 18 ownership). Snapshot tests passed four cases; the separate KoLUtils
+branch `codex/todo-helpers-dec02` passed 11 utility regressions. The daily suite
+used that branch as its dependency. Local source commits are `0d0fde6` (KoL)
+and `d777e11` (KoLUtils); subsequent changes in this pass are documentation.
+
+The authorised live checks spent zero turns and zero adventures, refreshed the
+gameplay snapshot, inspected the leaf refusal and tattoo page, and fetched 86
+Museum rows (80 current top-ten matches, 55 first places). These inspections do
+not qualify as an unattended day or validate new combat workers. Login/logout
+hooks and automatic-login settings were restored and the account lease released.
+The remaining scenarios and measurements stay in TODO.md.
+
 ## Cycle 33: backlog after the November 27–28 runs
+
 
 Reviewed 2026-11-28 from the scheduled run of November 27 (9 PM) and the manual reruns of November 28. Scores are unchanged: nothing here has run in the game.
 

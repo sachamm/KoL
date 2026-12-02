@@ -30,6 +30,9 @@ PR #19's independent planner was not used. It never ran in game, did not have th
 - Before diet.js was removed, both optimizers were run on the same 37 random catalogs built from KoLmafia's item data, with random prices, organs, skills and helpers. Six were full size, about 1,400 items. diet.js crashed on one full-size catalog (the beer nuts case above). On the other 36 the plans matched exactly. In ASH a full-size plan takes about 0.5 to 1.5 seconds; diet.js took 30 to 100 ms.
 - `tests/ash/smmDietTest.ash` (run by `tests/smmdaily-tests.sh`) covers the price rule, the buying cap, sausages, the budget and owned-only plans, every paid resource in the cost estimate, the adventure bounds behind the stop point, the phase split and the options. The suite also plans a day logged out and checks that the default budget matches `smmDailyGate.ash`.
 
-None of this has run in game yet.
+The December 2 game-day journal confirms phase 1 buying and consuming a live
+plan: 288 adventures gained for 89,073 Meat, with zero turns spent. The later
+manual diet purchases and overdrunk state do not establish an unattended
+four-phase sequence. That acceptance check remains in TODO.md.
 
 On a machine whose `scripts/` folder still has an old `diet.js` next to `diet.ash`, type `call diet.ash`. A bare `diet` is ambiguous there. smmdaily always uses `call diet.ash`.

@@ -162,7 +162,7 @@ The 2026-12-02 correction selects the option labelled `Jump in the Flames` from
 the current choice, rather than submitting option 2 without checking it. The
 worker leaves if no jump is offered and never burns leaves to enable one. A
 successful jump must increase Aura of Fire and set `_leavesJumped`; it produces
-no inflammable leaves. Four offline cases cover absent, unrelated and offered
+no inflammable leaves. Offline cases cover absent, unrelated and offered
 options. The official [request tests](https://github.com/kolmafia/kolmafia/blob/main/src/test/java/net/sourceforge/kolmafia/request/concoction/BurningLeavesRequestTest.java)
 and [jump response](https://github.com/kolmafia/kolmafia/blob/main/src/test/root/request/test_choice_burning_leaves_just_jumped.html)
 establish option 2 and the buff. The live check on December 2 confirmed the
