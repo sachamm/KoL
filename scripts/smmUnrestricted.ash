@@ -2196,16 +2196,6 @@ void grindGoldAndPlatinumGuzzlr() {
 
 
 
-// CAN ONLY GRIND BEFORE BEATING THE GHOST, i.e. before completing the Spookyraven quests
-void grindPoolSkill() {
-	setDefaultState();
-	setCurrentMood("-combat, meat");
-	automate_dressup($location[The Haunted Billiards Room], "-combat", "default", "equip staff of fats");
-	if (combat_rate_modifier() > -25) abort("not enough -combat");
-}
-
-
-
 // One recipe execution, priced using the full output and ingredient quantities.
 record FreeCraftingChoice {
 	item result;
@@ -7115,19 +7105,6 @@ void donateResourcesCrimbo2020(boolean allResources, string player) {
 		print("sent candy to " + player);
 	else
 		print("send failed!", "red");
-}
-
-
-
-void grindCrimbo2024Boss(location crimboLo) {
-    if (mayamCalendarUsesAvailable() >= 1 && !"_mayamSymbolsUsed".get_property().contains_text("chair"))
-		cli_execute("mayam rings chair yam cheese explosion"); // 5 free rests
-
-	// boss is guaranteed??
-	if (currentlySneaking()) {
-		automate_dressup(crimboLo, "-combat", "shorter-order cook", "prismatic dmg");
-//		adventure(crimboLo, 1);
-	}
 }
 
 
