@@ -4441,8 +4441,22 @@ void useRufusLodestone() {
 
 
 
+// Hands a finished Rufus quest (step1) in on the pay phone, for the lodestone.
+// postAdventure in smmUtils.ash does the same after an adventure, but a quest
+// finished on a turn it did not see stays at step1: on 2026-12-02
+// beforeOverdrunkGoodNight found it there and stopped.
+void turnInRufusQuest() {
+	if (questStage("questRufus") != 1) return;
+	print("turnInRufusQuest: questRufus is " + get_property("questRufus") + "; handing it in to Rufus", "green");
+	visit_url("/inv_use.php?pwd&which=3&whichitem=11169", true, false);
+	string pageString = run_choice(1);
+	assert(have_item($item[Rufus's shadow lodestone]), "turnInRufusQuest: no lodestone after calling Rufus back, page: " + pageString);
+	assert(questStage("questRufus") < 0, "turnInRufusQuest: handed the quest in, but questRufus is still " + get_property("questRufus"));
+}
+
 void grindRufusAndTheShadowRiftsForFreeHelper() {
-	// postadv should return the quest
+	// postadv should return the quest, but not every finishing turn goes through it
+	turnInRufusQuest();
 	if (have_item($item[Rufus's shadow lodestone]))
 		useRufusLodestone();
 
@@ -4755,10 +4769,6 @@ void grindRufusAndTheShadowRiftsForFree() {
 	// the Rufus quest was not back at "started".
 	if (forcedNcNothingLeft()) {
 		print("grindRufusAndTheShadowRiftsForFree: no spikes, Avalanches or Fiesta Exits left today; questRufus is " + get_property("questRufus"), "blue");
-		return;
-	}
-	if (questStage("questRufus") != 0) {
-		print("grindRufusAndTheShadowRiftsForFree: questRufus is " + get_property("questRufus") + ", not started; no forced noncombats today. Hand the quest in to Rufus, then run this again.", "orange");
 		return;
 	}
 
