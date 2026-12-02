@@ -165,7 +165,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `stockStore()`: should change kTurnValue to 5000???? and set this minPrice to kTurnValue
 - `grindNextBackupCameraWithDressup()`: this shouldn't be necessary as we know the number of turns
 - `grindGuzzlr()`: should warn or something if we aren't equipping everything we need to properly finish the GUZZLR quest
-- `grindPoolSkill()` is unfinished
 - `grindTotCostume()`: need a better way to get default fam equip
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
 - `burnFax()`: figure out benefit from other fams
@@ -215,7 +214,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `banishSkillData()`: the skill seems to be bugged??? Seems to work now
 - `chooseFreeRunaway()`: make this use the same PrioritySkillRecord as everything else
 - `prepForYellowRay()`: detect which YR we're using and only prep for that
-- `currentlySneaking()` is unimplemented (asserts false)
 - `preAdventureChecks()`: tiny stillsuit placement needs work
 - `postAdventure()`: play with the boombox (11 a day)
 - `postAdventure()`: LOVe potion #0 and tainted LOVe potion
