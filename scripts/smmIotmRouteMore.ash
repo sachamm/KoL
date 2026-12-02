@@ -204,7 +204,7 @@ void smmIRGenerateKiwi() {
 // consumption rules decide whether any may be burned at all.
 int smmIRLeafJumpOption(string [int] options) {
     foreach option, label in options
-        if (label.to_lower_case()=="jump in the flames") return option;
+        if (label.to_lower_case().starts_with("jump in the flames")) return option;
     return 0;
 }
 

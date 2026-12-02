@@ -16,6 +16,8 @@ void main() {
     remove options[3];
     options[2]="Jump in the Flames";
     check(smmIRLeafJumpOption(options)==2,"the official jump option remains supported");
+    options[2]="Jump in the Flames! (once per day)";
+    check(smmIRLeafJumpOption(options)==2,"the official HTML button includes punctuation and a daily-use suffix");
     if (failures==0) print("PASS smmIotmLeavesTest: "+checks+" checks");
     else print("FAILED smmIotmLeavesTest: "+failures+" of "+checks);
 }
