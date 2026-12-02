@@ -32,7 +32,7 @@ Nothing at the moment. (The diet optimizer licence was settled on 2026-12-01: th
 ## 3. Completionism
 
 - [ ] **Toy Cupid bow as a Museum farm.** The completion phase now takes familiars that own none of their equipment. Each familiar gives one a day, so further copies for Museum rank are a route item, not built.
-- [ ] **IoTM tattoos and trophies.** No reader for the tattoo page (FantasyRealm, Spacegate, PirateRealm, TakerSpace, burning leaves, Interesting Coin and others). Needs a saved copy of the tattoo page (`account_tattoos.php`) to write the reader against.
+- [ ] **IoTM tattoo acquisition and trophies.** `completion.read` now reads unlocked tattoo image identifiers from `account_tattoos.php` (2026-12-02, six parser regressions; page structure inspected live without turns). Map the IoTM kits to these identifiers and price missing unlocks against their currencies before buying them; trophy discovery remains separate. [Completion audit](iotm-completion-audit.md#tattoo-reading)
 - [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
 - [ ] **Locket route carriers.** Broader conditional-drop evaluation and an exhaustive target search. [iotm-route.md](iotm-route.md)

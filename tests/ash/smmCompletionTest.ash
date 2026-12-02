@@ -13,6 +13,18 @@ void check(boolean ok, string what) {
 
 void main() {
 	smmDTestMode = true;
+	string tattooPage="<b>Change Your Tattoo:</b><img src='otherimages/sigils/current.gif'>"
+		+"These are the tattoos you have unlocked:<img src=\"https://images.kingdomofloathing.com/otherimages/sigils/one.gif\">"
+		+"<img src='/otherimages/sigils/two.gif'><img src=otherimages/sigils/one.gif>"
+		+"<img src='otherimages/itemimages/three.gif'>";
+	check(smmCTattooPageValid(tattooPage),"the inspected live tattoo page headings identify a valid list");
+	boolean [string] tattoos=smmCTattoos(tattooPage);
+	check(count(tattoos)==2 && tattoos["one"] && tattoos["two"],"quoted and unquoted tattoo images are deduplicated");
+	check(!(tattoos contains "current") && !(tattoos contains "three"),"current tattoo and unrelated artwork are excluded");
+	check(!smmCTattooPageValid("Please log in") && count(smmCTattoos("Please log in"))==0,"login failures are unknown, not an empty owned collection");
+	check(!smmCTattooPageValid("These are the tattoos you have unlocked:"),"partial pages are not trusted");
+	check(smmCTattooPageValid("Change Your Tattoo: These are the tattoos you have unlocked:")
+		&& count(smmCTattoos("Change Your Tattoo: These are the tattoos you have unlocked:"))==0,"a valid empty list is readable");
 
 	// what the locket lacks
 	boolean [monster] none;
