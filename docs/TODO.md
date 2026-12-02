@@ -113,7 +113,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `smmConfirm()`: header: the pickpocket item should look for pickpocket-only items only
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
 - `smmConfirm()`: the smut orc camp is a poor last-ditch redirect default; find something better
-- `targetMob()`: make the latte ingredient lists preferences
 - `chooseFamiliar()`: the [tracker] familiar branch never triggers now that On the Trail is always owned
 - `chooseFamiliar()`: move this to where the pocket professor is used
 - `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it

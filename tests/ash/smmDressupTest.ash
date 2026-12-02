@@ -14,6 +14,11 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	string [int] latte=smmLatteIngredients(" INK, carrot,ink, ,not-a-latte ","cajun");
+	expect("latte preferences preserve order and deduplicate",count(latte)+":"+latte[0]+":"+latte[1],"2:ink:carrot");
+	expect("latte preference empty uses defaults",smmLatteIngredients("","carrot,cajun")[1],"cajun");
+	expect("latte preference none disables list",count(smmLatteIngredients("none","carrot")).to_string(),"0");
+	expect("empty extra latte list stays empty",count(smmLatteIngredients("","")).to_string(),"0");
 	familiar bat = $familiar[cookbookbat];
 	familiar jill = $familiar[Jill-of-All-Trades];
 

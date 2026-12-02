@@ -92,9 +92,30 @@ string kRedirectSavedEquipSetKey = "smm.RedirectSavedEquipSet";
 string kTargetMobSavedEquipSetKey = "smm.TargetMobEquipSet";
 
 
-string [] kDefaultLatteIngredients = {"carrot", "cajun", "rawhide"}; // ingredients must appear in kLatteLocations
-string [] kDefaultLatteLastRefillIngredients = {"carrot", "cajun", "guarna"}; // ingredients must appear in kLatteLocations
-string [] kExtraLatteIngredients = {}; // extra ingredients to unlock (other than those in the above 2 lists) -- ingredients must appear in kLatteLocations
+// Comma-separated unlock priorities; an empty preference retains the defaults,
+// and "none" disables that list. Only known latte ingredients are accepted.
+string smmLatteTrim(string value) { return replace_all(create_matcher("^\\s+|\\s+$",value),""); }
+string [int] smmLatteIngredients(string configured, string defaults) {
+	string [int] ingredients;
+	boolean [string] seen;
+	string list=smmLatteTrim(configured)=="" ? defaults : configured;
+	if (smmLatteTrim(list).to_lower_case()=="none") return ingredients;
+	foreach i, entry in split_string(list,",") {
+		string ingredient=smmLatteTrim(entry).to_lower_case();
+		if (ingredient=="" || (seen contains ingredient)) continue;
+		if (!(kLatteLocations contains ingredient)) {
+			print("Ignoring unrecognised latte unlock ingredient: "+ingredient,"orange");
+			continue;
+		}
+		ingredients[count(ingredients)]=ingredient;
+		seen[ingredient]=true;
+	}
+	return ingredients;
+}
+
+string [] kDefaultLatteIngredients = smmLatteIngredients(get_property("smm.latte.ingredients"),"carrot,cajun,rawhide");
+string [] kDefaultLatteLastRefillIngredients = smmLatteIngredients(get_property("smm.latte.lastRefillIngredients"),"carrot,cajun,guarna");
+string [] kExtraLatteIngredients = smmLatteIngredients(get_property("smm.latte.extraIngredients"),"");
 
 
 // returns true iff the given ingredient is a priority ingredient
