@@ -1954,10 +1954,17 @@ void grind_poke_familiar_items() {
 
 
 // find an existing guzzlr quest and do it, doesn't do special dressup or using items like the platinum- and gold-specific scripts below
-string smmGuzzlrGear(string maxString) {
+string smmGuzzlrGear(string maxString,int [item] owned) {
 	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat]
-		maxString=maxStringAppendIfPossibleToEquip(maxString,gear);
+		if (owned[gear]>0) maxString=maxStringAppendIfPossibleToEquip(maxString,gear);
 	return maxString;
+}
+
+string smmGuzzlrGear(string maxString) {
+	int [item] owned;
+	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat]
+		if (can_equip(gear)) owned[gear]=available_amount(gear);
+	return smmGuzzlrGear(maxString,owned);
 }
 
 void grindGuzzlr(string tweakOutfit) {

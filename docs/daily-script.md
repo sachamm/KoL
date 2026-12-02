@@ -247,6 +247,12 @@ verify this correction.
 
 ## Combat utility corrections (2026-12-02)
 
+KoLUtils branch `codex/todo-helpers-dec02`, commit `c22c395`, fixes positive
+combat-page recognition, filters unusable enabling gear before skill ranking,
+and excludes `none` from the data-driven hatchling map. Its separate logged-out
+suite passes 11 checks. The old cold-medicine static-map note was stale: the
+current helper already extracts the offered item names from the live HTML.
+
 The consult skips pickpocketing when every stealable item has both a guaranteed
 steal and a guaranteed normal drop: stealing cannot add another copy. Exclusive
 pickpocket drops, unknown rates, negative modifiers and uncapped chances retain

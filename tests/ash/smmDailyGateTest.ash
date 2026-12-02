@@ -388,10 +388,14 @@ void testRegistry() {
 }
 
 void main() {
-	string guzzlr=smmGuzzlrGear("item");
+	int [item] guzzlrOwned;
+	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat] guzzlrOwned[gear]=1;
+	string guzzlr=smmGuzzlrGear("item",guzzlrOwned);
 	check(guzzlr.contains_text("equip Guzzlr shoes") && guzzlr.contains_text("equip Guzzlr pants") && guzzlr.contains_text("equip Guzzlr hat"),"Guzzlr gear additions accumulate instead of replacing one another");
-	string guzzlrLocked=smmGuzzlrGear("equip spring shoes, equip mafia thumb ring, equip ring of Detect Boring Doors, equip pantogram pants, -equip Guzzlr hat");
+	string guzzlrLocked=smmGuzzlrGear("equip spring shoes, equip mafia thumb ring, equip ring of Detect Boring Doors, equip pantogram pants, -equip Guzzlr hat",guzzlrOwned);
 	check(!guzzlrLocked.contains_text(", equip Guzzlr") && guzzlrLocked.contains_text("equip spring shoes"),"Guzzlr gear respects occupied slots and exclusions");
+	clear(guzzlrOwned);
+	check(smmGuzzlrGear("item",guzzlrOwned)=="item","unowned Guzzlr gear cannot become a required purchase");
 	testAllowance();
 	testPurchases();
 	testBooking();
