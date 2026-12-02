@@ -13,6 +13,8 @@ function Test-KolDailyProblemLine {
  $dailyLine = ($Line -replace '^\s*>\s*', '').Trim()
  if (-not $dailyLine) { return $false }
  if ($dailyLine -match '^(Preference |executing script:|Macro:|commandBufferGCLI|ash if \(my_name)') { return $false }
+ if ($dailyLine -match '^redirectAdventure: base location: .+, turns to adventure: [0-9]+, script: ') { return $false }
+ if ($dailyLine -match '^[A-Za-z][A-Za-z0-9_.]*: failed adventuring\b') { return $true }
  # These are setting echoes and rendered journal history, not fresh failures.
  # Current stops have their own smmDaily message below; strict completion
  # evidence still requires a result inside this run's boundaries.

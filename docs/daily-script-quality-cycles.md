@@ -2,6 +2,17 @@
 
 The target is 9.9 under the existing scorecard rubric. A new code assessment does not replace the demonstrated live score. Live tests require explicit account ownership and authorization; information-only logins and synthetic checks do not qualify as corrected unattended days.
 
+## Todo pass: diagnostic accuracy (2026-12-02)
+
+The December 1 scheduled invocation stopped in the Daily Dungeon, after a
+redirect to inaccessible Spaaace. The integrated code already checks its access.
+The diagnostic classifier now recognises the worker's `failed adventuring`
+message and ignores the printed `redirectAdventure` macro definition, whose
+literal `abort` had been reported as a separate failure. All 43 diagnostic cases
+pass, including the actual failure and macro forms. This is no evidence of a
+successful unattended day. The obsolete Feel Envy note was also removed: its
+current value calculation already uses `item_drops_array`, not fixed arrays.
+
 ## Cycle 33: backlog after the November 27–28 runs
 
 Reviewed 2026-11-28 from the scheduled run of November 27 (9 PM) and the manual reruns of November 28. Scores are unchanged: nothing here has run in the game.

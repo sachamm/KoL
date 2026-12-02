@@ -1,6 +1,9 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\tools\KolDailyDiagnostics.ps1')
 $diagnosticCases = @(
+ @{Line="redirectAdventure: base location: Belowdecks, turns to adventure: 1, script: pickpocket;skill Chest X-Ray;abort;"; Error=$false},
+ @{Line='grindDailyDungeon: failed adventuring in the Daily Dungeon'; Error=$true},
+ @{Line='grindDrip: failed adventuring at The Dripping Hall'; Error=$true},
  @{Line='> executing script: abort missed 8;abort hppercentbelow 20;use blue rocket;'; Error=$false},
  @{Line='executing script: abort pastround 25;skill sing along;'; Error=$false},
  @{Line='> doMainLoop: stopping automation at the first execution. in combat? false, aborted? false'; Error=$false},

@@ -135,7 +135,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmConsult.ash`**
 
 - add Army of Toddlers when wearing xp shirt
-- `feelEnvyMinGain()`: these pickpocket array constants should probably be removed and a more general check done
 - `canStagger()`: some monsters can't be staggered
 - `expectedRoundsToKill()`: could be any insta kill
 - `smmConsultDebuffItems()`: stealth Mistletoe
