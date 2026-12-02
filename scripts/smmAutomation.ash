@@ -421,10 +421,31 @@ string smmMapAction(string action, int decision, location where) {
 
 // A known single-step interruption, using the user's configured and currently
 // offered decision. Unknown choices and unavailable skip options stay open.
+boolean smmMapIsLightsOut(int choice) { return choice >= 890 && choice <= 903; }
+
 boolean smmMapRecoverInterrupt() {
 	SmmMapWaitState state = readMapWaitState();
+	// Lights Out (choices 890-903) comes every 37 turns in the Spookyraven
+	// rooms and takes precedence over a pending map (2026-11-30 9 PM run,
+	// Haunted Storage Room). KoLmafia answers it from lightsOutAutomation, so
+	// run_choice(-1) lets it decide; with automation off it stays open and holds.
+	if (state.mapping && smmMapIsLightsOut(state.choice)) {
+		int before = state.choice;
+		smmMapAction("choice", -1, $location[none]);
+		SmmMapWaitState after = readMapWaitState();
+		if (after.choice == before) {
+			smmMapHold("Lights Out choice " + before + " remained open (is lightsOutAutomation 0?)");
+			return false;
+		}
+		if (after.beaten || after.fight || (!after.mapping && after.choice != 1435)) {
+			smmMapHold("the Lights Out choice " + before + " did not leave a ready active map");
+			return false;
+		}
+		print("mapping: resolved Lights Out choice " + before + " with KoLmafia's lightsOutAutomation", "blue");
+		return true;
+	}
 	if (!state.mapping || state.choice < 1467 || state.choice > 1475 || state.decision <= 0 || !state.decisionAvailable) {
-		smmMapHold("choice " + state.choice + " is not a configured, available June Cleaver interruption of an active map");
+		smmMapHold("choice " + state.choice + " is not a configured, available June Cleaver or Lights Out interruption of an active map");
 		return false;
 	}
 	int before = state.choice;
