@@ -1839,7 +1839,7 @@ string advURLWithWanderingMonsterRedirect(location aLocation) {
 		// shadow orrery section of unrestricted.ccs uses one, and without it KoL
 		// refuses the macro ("Could not match item(s) for use: use 5048").
 		if (item_amount($item[shard of double-ice]) < 1)
-			fullAcquire($item[shard of double-ice], 1, 100000);
+			buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
 		if (item_amount($item[shard of double-ice]) < 1)
 			print("advURLWithWanderingMonsterRedirect: no shard of double-ice; a shadow boss fight will stop in round 1", "red");
 	}
