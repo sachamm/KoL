@@ -29,11 +29,11 @@ Offline checks: `node --test tests/smmSnapshot-tests.cjs` and
 and refusal of interrupted or changing captures. They do not establish
 live compatibility or freshness.
 
-## November 27 capture attempt
+## Recorded November 27 capture
 
-The authenticated Tquilla KoLmafia r29482 window was observed. Desktop
-control approval timed out, so no capture command has been submitted.
-The prepared script is installed as `smmCaptureState20261127.js` in the
-running client's scripts directory to avoid replacing another script.
-Run `refresh all; smmCaptureState20261127` there to complete the export.
-No new live state has been recorded in this branch yet.
+A later capture completed on November 27, 2026 at 14:29 Pacific using
+the authenticated Tquilla KoLmafia r29482 session. The sanitized bundle
+and its exact exporter are now versioned in this repository. See
+[Recorded game state](game-state-recording.md) for coverage, integrity
+hashes, and limits. This is historical evidence; run a new, coordinated
+capture when current state is needed.
