@@ -6,6 +6,9 @@ void check(boolean ok, string why) {
     if (!ok) { failures+=1; print("FAIL: "+why); }
 }
 void main() {
+    check(!smmIRLeafJumpReady(false,0),"live refusal: an unstoked fire cannot grant Aura of Fire");
+    check(!smmIRLeafJumpReady(true,5),"an already-used jump is not repeated");
+    check(smmIRLeafJumpReady(false,1),"only an already-stoked fire may be inspected for its offered jump");
     string [int] options;
     check(smmIRLeafJumpOption(options)==0,"an absent jump never submits an option");
     options[1]="Throw leaves into the fire";

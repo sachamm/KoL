@@ -208,9 +208,11 @@ int smmIRLeafJumpOption(string [int] options) {
     return 0;
 }
 
+boolean smmIRLeafJumpReady(boolean jumped,int leavesBurned) { return !jumped && leavesBurned>0; }
+
 void smmIRGenerateLeaves() {
     if (!(get_campground() contains $item[A Guide to Burning Leaves])) return;
-    if (!get_property("_leavesJumped").to_boolean()) {
+    if (smmIRLeafJumpReady(get_property("_leavesJumped").to_boolean(),get_property("_leavesBurned").to_int())) {
         SmmIRWork work; work.kind="more.leaves.jump"; work.counter="_leavesJumped";
         work.why="When the leaf page offers Jump in the Flames, the daily jump costs no adventure and grants Aura of Fire. It makes no leaves; the worker never burns leaves to enable it.";
         work.expect="The offered jump grants Aura of Fire and the daily jumped flag becomes true.";
@@ -270,7 +272,7 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
         return get_property(work.counter).to_boolean();
     }
     if (work.kind=="more.leaves.jump") {
-        if (get_property(work.counter).to_boolean()) return false;
+        if (!smmIRLeafJumpReady(get_property(work.counter).to_boolean(),get_property("_leavesBurned").to_int())) return false;
         smmIRVisit("campground.php?preaction=leaves");
         if (!handling_choice() || last_choice()!=1510) return false;
         int option=smmIRLeafJumpOption(available_choice_options());
