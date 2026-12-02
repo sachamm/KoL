@@ -66,6 +66,25 @@ string nepGetQuest(boolean partyHard) {
 
 
 
+// Pay the DJ: none of the Meat is kept, a free fight gives at most 1,000 of
+// it, and the quest ends the party once paid. Dressing for Meat from the start
+// paid the DJ in 6 free fights on 2026-12-01 and lost the other 4. Dress for
+// items instead, and for Meat only once the free fights left (all but the one
+// in hand at the cap) could not pay what is still owed.
+int kNEPFreeFightMeatCap = 1000;
+string nepDJSelector(int meatOwed, int freeTurnsUsed, int freeTurns) {
+	int freeLeft = max(0, freeTurns - freeTurnsUsed);
+	return meatOwed > kNEPFreeFightMeatCap * max(0, freeLeft - 1) ? "meat" : "item";
+}
+
+// After the free fights, a paid turn only pays the DJ (no Meat is kept), so
+// keep going only when one more fight finishes the quest and earns the favor.
+boolean nepDJKeepGoing(int meatOwed, int freeTurnsUsed, int freeTurns) {
+	return freeTurnsUsed < freeTurns || meatOwed <= kNEPFreeFightMeatCap;
+}
+
+
+
 void nepDressup(boolean partyHard) {
 	string partyQuest = "_questPartyFairQuest".get_property();
 
@@ -109,7 +128,7 @@ void nepDressup(boolean partyHard) {
 			break;
 
 		case kNEPPayTheDJ:
-			selectorString = "meat";
+			selectorString = nepDJSelector("_questPartyFairProgress".get_property().to_int(), "_neverendingPartyFreeTurns".get_property().to_int(), 10);
 			additionalString = maxStringAppend(additionalString, "mox 300 min");
 			break;
 
@@ -325,6 +344,11 @@ void grindNeverendingParty() {
 
 			if (partyQuest == kNEPClearGuests && partyTurn >= 10)
 				break;
+			if (partyQuest == kNEPPayTheDJ && partyQuestStep != "finished"
+				&& !nepDJKeepGoing("_questPartyFairProgress".get_property().to_int(), partyTurn, 10)) {
+				print("Neverending Party: the free fights are used and the DJ is still owed more than one fight's Meat; leaving the quest unfinished", "orange");
+				break;
+			}
 		}
 		nepFightFreeLeftovers();
 
