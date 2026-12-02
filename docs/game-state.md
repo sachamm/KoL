@@ -1,34 +1,39 @@
-# Game-state snapshots
+# Game-state capture
 
-`smmSnapshot.js` reads an authenticated KoLmafia session and writes
-`data/smm-game-state-<player-id>-<game-day>.json` in that client's runtime.
-In the graphical CLI, run `refresh all`, then `smmSnapshot`.
-It does not log in, run daily tasks, spend resources, change equipment or upload data.
-Coordinate account ownership before logging in. Disable automatic breakfast,
-updates and login/logout hooks for a capture-only login; restore settings afterward.
+Run `refresh all; smmSnapshot` in the authenticated KoLmafia graphical CLI.
+The script writes `data/smm-game-state-<player-id>-<game-day>.json` under
+the running client's directory. It does not log in, spend resources, change
+equipment or upload data. Coordinate account ownership before capturing.
 
-Snapshots contain character resources, item counts by location (including the
-Display Case and mall shop), equipment, effects, available and permed skills,
-familiars, campground, workshed and selected quest/daily properties. They exclude
-credentials, cookies, session hashes, raw preferences and raw server responses.
-Check coverage and timestamps before using a snapshot: this is KoLmafia's observed
-state, not an atomic server export or an exhaustive account-capability model.
-Encounter queues, exhaustive unlocks, historical actions and Museum ranks are
-not included. Daily resource counters are selected, not exhaustive.
+The version 2 snapshot records character resources and stats, inventory,
+closet, storage, free pulls, display case, shop, equipment, effects,
+available and permanently learned skills, familiars and their equipment,
+campground, workshed, client-defined daily counters, selected gameplay and
+quest properties, current-context restriction flags, and each location's
+client-observed combat and noncombat queues. Credentials, session hashes,
+connection settings, scripts and arbitrary custom properties are excluded.
 
-Review the JSON before adding it under `docs/data/game-state/`. Sacha explicitly
-requested the current game state be recorded in Git; credentials and session
-data must remain outside Git. No live snapshot has been captured in this task yet.
+Refresh immediately before capture. This is KoLmafia's observed state,
+not an atomic server export. Unknown unlocks, history, Museum ranks and
+state the client has never observed remain incomplete. Restriction flags
+reflect the current context, not a promise of Standard eligibility after
+a future ascension. Encounter queues preserve the client's string format
+and order; they are not reconstructed from encounter probabilities.
 
-Offline fixture checks: `node --test tests/smmSnapshot-tests.cjs`. These check
-the export shape, secret-field exclusion and failure paths; they do not prove
-compatibility with a particular KoLmafia build or freshness of live data.
+Review the generated JSON before recording it under `docs/data/game-state/`.
+Sacha explicitly authorized recording account game state in Git. Keep
+credentials and session data outside Git.
 
-The current capture is blocked by this task's execution policy. The working
-daily-run thread used `sandbox_permissions: require_escalated`; this thread
-disables network access and rejects escalation with `sandbox_approval: false`.
-The prepared capture runner remains outside Git alongside the account-ownership
-and login-setting guards. It acquires both ownership leases, suppresses automatic
-breakfast and updates, rejects active clients or configured login/logout hooks,
-logs in using KoLmafia's saved credential, refreshes and exports state, and restores
-the borrowed settings. No capture-only login has run yet.
+Offline checks: `node --test tests/smmSnapshot-tests.cjs` and
+`git diff --check`. These check export coverage, secret-field exclusion
+and refusal of interrupted or changing captures. They do not establish
+live compatibility or freshness.
+
+## November 27 capture attempt
+
+The authenticated Tquilla KoLmafia r29482 window was observed. Desktop
+control approval timed out, so no capture command has been submitted.
+The prepared script is installed as `smmCaptureState20261127.js` in the
+running client's scripts directory to avoid replacing another script.
+Run `refresh all; smmCaptureState20261127` there to complete the export.
+No new live state has been recorded in this branch yet.

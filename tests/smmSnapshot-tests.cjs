@@ -13,11 +13,14 @@ function fixture(overrides = {}) {
         if (!entities.has(name)) entities.set(name, { id: entities.size + 1, name, toString() { return name; } });
         return entities.get(name);
     }
-    const preferences = { questL13Final: 'finished', questInjected: 'secret', _chestXRayUsed: '2', password: 'secret', sessionHash: 'secret', loginScript: 'secret' };
+    const preferences = { questL13Final: 'finished', questInjected: 'secret', _chestXRayUsed: '2', _customSecret: 'secret', _sessionToken: 'secret', sourceTerminalEducate1: 'extract.edu', password: 'secret', sessionHash: 'secret', loginScript: 'secret' };
     const api = {
         myId: () => 2771003, myName: () => 'Tquilla', currentRound: () => 0, handlingChoice: () => false,
         myTurncount: () => 500, myAdventures: () => 100, myMeat: () => 10000,
         Slot: { all: () => [entity('hat')] }, Skill: { all: () => [entity('skill')] }, Familiar: { all: () => [entity('fam')] },
+        Item: { all: () => [entity('widget')] },
+        Location: { all: () => [Object.assign(entity('zone'), { combatQueue: 'monster; monster', noncombatQueue: 'choice', turnsSpent: 4, lastNoncombatTurnsSpent: 2 })] },
+        isUnrestricted: () => false,
         equippedItem: () => entity('helmet'), toInt: value => value.id,
         toItem: entity, toEffect: entity, toSkill: entity, toStat: entity,
         myBasestat: () => 100, myBuffedstat: () => 200,
@@ -32,7 +35,11 @@ function fixture(overrides = {}) {
         myEffects: () => ({ buff: 10 }), haveSkill: () => true, getPermedSkills: () => ({ skill: true }),
         myFamiliar: () => entity('fam'), haveFamiliar: () => true, familiarWeight: () => 20,
         familiarEquippedEquipment: () => entity('none'), getCampground: () => ({}), getWorkshed: () => entity('none'),
-        getAllProperties: () => preferences, propertyHasDefault: name => name === 'questL13Final',
+        getAllProperties: () => preferences, propertyHasDefault: name => ['questL13Final', '_chestXRayUsed', '_sessionToken', 'sourceTerminalEducate1'].includes(name),
+        pullsRemaining: () => -1, totalFreeRests: () => 5,
+        freeCrafts: () => 2, freeCooks: () => 1, freeMixes: () => 1, freeSmiths: () => 0,
+        stillsAvailable: () => 10, pvpAttacksLeft: () => 8,
+        mySoulsauce: () => 0, myFury: () => 0, myThunder: () => 0, myRain: () => 0, myLightning: () => 0, getFuel: () => 3,
         propertyExists: name => Object.hasOwn(preferences, name),
         getProperty: name => { seen.push(name); return preferences[name]; },
         bufferToFile: (text, name) => { writes.push({ name, data: JSON.parse(text) }); return true; },
@@ -51,7 +58,11 @@ test('captures item locations and permed skills without reading secret preferenc
     assert.equal(snapshot.items.display[0].quantity, 50);
     assert.equal(snapshot.permedSkills[0].hardcore, true);
     assert.equal(snapshot.preferences.questL13Final, 'finished');
-    assert.deepEqual(f.seen, ['_chestXRayUsed', 'questL13Final']);
+    assert.deepEqual(f.seen, ['_chestXRayUsed', 'questL13Final', 'sourceTerminalEducate1']);
+    assert.equal(snapshot.locations[0].combatQueue, 'monster; monster');
+    assert.equal(snapshot.locations[0].noncombatQueue, 'choice');
+    assert.equal(snapshot.restrictions.items[0].unrestricted, false);
+    assert.equal(snapshot.resources.pullsRemaining, -1);
     assert.equal(JSON.stringify(snapshot).includes('secret'), false);
 });
 

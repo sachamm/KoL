@@ -39,10 +39,14 @@ function preferences() {
         '_eldritchTentacleFought', '_sausageFights', '_shadowRiftCombats',
         'fullnessLimit', 'inebrietyLimit', 'spleenLimit'
     ];
-    Object.keys(k.getAllProperties('quest', false)).forEach(function (name) {
-        if (/^quest[LMES][0-9A-Z]/.test(name) && k.propertyHasDefault(name)) names.push(name);
+    Object.keys(k.getAllProperties('', false)).forEach(function (name) {
+        // Only KoLmafia-defined gameplay fields. Do not include arbitrary user
+        // properties, scripts, connection settings, paths or authentication.
+        if (!k.propertyHasDefault(name)) return;
+        if (/password|token|cookie|session|hash|login|logout|script|server|proxy|directory|browser|chat|git|svn/i.test(name)) return;
+        if (/^_|^quest[LMES][0-9A-Z]|^last[A-Z]|^knownAscensions$|^ascensionsToday$|^timesRested$|^kingLiberated$|^currentML$|^banished|^tracked|^olfacted|^sourceTerminal|^loveTunnel|^chateau|^campAway|^daycare|^snojo|^neverendingParty|^spacegate|^ginger|^horsery|^autumnaton|^mummery|^pastaThrall|^saber|^latte|^boomBox|^voter|^vote|^florist|^guzzlr|^coldMedicine|^workshed|^cinch|^sweat|^familiar|^telescope|^louvre|^manor|^desert|^hidden|^pyramid|^zeppelin|^copperhead|^middleChamber|^oilPeak|^twinPeak|^booPeak|^chasm|^shen|^quest|^warProgress$|^sidequest|^nuns|^flyeredML$|^poolSkill$|^skillLevel|^available|^has[A-Z]|^getaway|^owns[A-Z]|^total[A-Z]|^boots|^camel|^bird|^pokefam|^spaceJellyfish|^optimisticCandle|^garbage|^juneCleaver|^greyYou|^your[A-Z]|^locket|^clan[A-Z]|^current[A-Z]|^next[A-Z]|^permanent[A-Z]|^hardcore[A-Z]|^softcore[A-Z]|^banked[A-Z]|^pulls[A-Z]|^replica[A-Z]|^standard[A-Z]|^restricted[A-Z]|^spleenLimit$|^fullnessLimit$|^inebrietyLimit$/.test(name)) names.push(name);
     });
-    names.sort().forEach(function (name) {
+    names.filter(function (name, index) { return names.indexOf(name) === index; }).sort().forEach(function (name) {
         if (k.propertyExists(name)) result[name] = k.getProperty(name);
     });
     return result;
@@ -62,13 +66,15 @@ function main() {
         stats[name] = { base: k.myBasestat(stat), buffed: k.myBuffedstat(stat) };
     });
     var snapshot = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         capturedAt: started,
         source: { client: 'KoLmafia', revision: k.getRevision(), gameDay: k.todayToString() },
         coverage: {
             freshness: 'Run refresh all immediately before capture. Values reflect KoLmafia knowledge, not an atomic server transaction.',
-            preferences: 'Selected gameplay counters and default quest properties only; not an exhaustive daily-resource inventory.',
-            limitations: 'No exhaustive unlock, encounter-queue, combat-history, ascension-history or Museum-rank capture.'
+            preferences: 'KoLmafia-defined daily counters and selected gameplay namespaces; custom settings and credentials excluded. Counters reflect client knowledge.',
+            restrictions: 'Current client isUnrestricted results, including the current session context; these are not a guarantee of legality in a future ascension or Standard year.',
+            queues: 'Client-observed per-zone combat and noncombat queues, which are not reconstructable server history.',
+            limitations: 'No exhaustive unlock, combat-history, ascension-history or Museum-rank capture. Server state not yet observed by this client may be unknown.'
         },
         character: {
             id: k.myId(), name: k.myName(), class: String(k.myClass()), path: String(k.myPath()),
@@ -101,7 +107,30 @@ function main() {
         }),
         campground: counts(k.getCampground(), k.toItem),
         workshed: entity(k.getWorkshed()),
-        preferences: preferences()
+        preferences: preferences(),
+        restrictions: {
+            items: k.Item.all().map(function (item) { var row = entity(item); row.unrestricted = k.isUnrestricted(item); return row; }),
+            skills: k.Skill.all().map(function (skill) { var row = entity(skill); row.unrestricted = k.isUnrestricted(skill); return row; }),
+            familiars: k.Familiar.all().map(function (familiar) { var row = entity(familiar); row.unrestricted = k.isUnrestricted(familiar); return row; })
+        },
+        locations: k.Location.all().map(function (location) {
+            if (location.combatQueue === undefined || location.noncombatQueue === undefined) {
+                throw new Error('This client does not expose encounter queues for ' + location);
+            }
+            var row = entity(location);
+            row.combatQueue = String(location.combatQueue);
+            row.noncombatQueue = String(location.noncombatQueue);
+            row.turnsSpent = location.turnsSpent;
+            row.lastNoncombatTurnsSpent = location.lastNoncombatTurnsSpent;
+            return row;
+        }),
+        resources: {
+            pullsRemaining: k.pullsRemaining(), freeRests: k.totalFreeRests(),
+            freeCrafts: k.freeCrafts(), freeCooks: k.freeCooks(), freeMixes: k.freeMixes(), freeSmiths: k.freeSmiths(),
+            stillUses: k.stillsAvailable(), pvpAttacks: k.pvpAttacksLeft(),
+            soulsauce: k.mySoulsauce(), fury: k.myFury(), thunder: k.myThunder(), rain: k.myRain(), lightning: k.myLightning(),
+            fuel: k.getFuel()
+        }
     };
     var after = { turns: k.myTurncount(), adventures: k.myAdventures(), meat: k.myMeat() };
     if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error('State changed during capture; no snapshot written.');
