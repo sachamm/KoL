@@ -1829,6 +1829,13 @@ string advURLWithWanderingMonsterRedirect(location aLocation) {
 	// ADVENTURE
 	setDefaultMoodForLocation(actualLocation);
  smmDCombatPrepare();
+	// A forced noncombat in a Shadow Rift brings the Rufus boss on an entity
+	// quest. Enter it at full HP, after the dressup: on 2026-12-02 the shadow
+	// scythe's first hit took us under the 50% abort in its CCS section.
+	if (forcedNcPending() && actualLocation.to_string().contains_text("Shadow Rift")) {
+		print("advURLWithWanderingMonsterRedirect: a forced noncombat is pending in " + actualLocation + "; healing to max HP for a possible boss", "blue");
+		healToMaxWithMPRestore();
+	}
 	string aPage;
 	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations
 		aPage = advUrl(bugfixMap[actualLocation]);
