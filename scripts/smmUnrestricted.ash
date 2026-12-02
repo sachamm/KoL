@@ -4726,6 +4726,21 @@ void forcedNcTargets() {
 	}
 }
 
+// True when no forced noncombat is left today: spikes and Avalanches are used
+// up (or their gear is missing) and the Cincho cannot reach a Fiesta Exit
+// (60 cinch) even after the free rests that are left. Reads only.
+boolean forcedNcNothingLeft() {
+	boolean spikes = available_amount($item[Jurassic Parka]) > 0 && spikolodonSpikesUsed() < 5;
+	boolean avalanches = available_amount($item[McHugeLarge left ski]) > 0 && avalanchesUsed() < 3;
+	// Same count as smmDTFiestaExitsLeft in smmDailyTasks.ash, which imports this file.
+	int cinch = max(0, 100 - cinchUsed());
+	int restsLeft = max(0, total_free_rests() - get_property("timesRested").to_int());
+	for i from 0 upto restsLeft - 1
+		cinch += max(5, min(30, 50 - (cinchRestsUsed() + i) * 5));
+	boolean fiesta = available_amount($item[Cincho de Mayo]) > 0 && cinch >= 60;
+	return !spikes && !avalanches && !fiesta;
+}
+
 void grindRufusAndTheShadowRiftsForFree() {
 	forcedNcFailure = "";
 	clear(forcedNcRejectedFree);
@@ -4735,7 +4750,17 @@ void grindRufusAndTheShadowRiftsForFree() {
 	grindRufusAndTheShadowRiftsForFreeHelper();
 
 	assert(!have_item($item[Rufus's shadow lodestone]), "grindRufusAndTheShadowRiftsForFree: we haven't cashed in the lodestone!");
-	assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: before checking for shadow affinity: we haven't started the quest!");
+	// Nothing to force: return quietly. On 2026-12-01 beforeOverdrunkGoodNight
+	// stopped here with every spike, Avalanche and Cinch already spent, because
+	// the Rufus quest was not back at "started".
+	if (forcedNcNothingLeft()) {
+		print("grindRufusAndTheShadowRiftsForFree: no spikes, Avalanches or Fiesta Exits left today; questRufus is " + get_property("questRufus"), "blue");
+		return;
+	}
+	if (questStage("questRufus") != 0) {
+		print("grindRufusAndTheShadowRiftsForFree: questRufus is " + get_property("questRufus") + ", not started; no forced noncombats today. Hand the quest in to Rufus, then run this again.", "orange");
+		return;
+	}
 
 	assert(have_effect($effect[Shadow Affinity]) == 0, "grindRufusAndTheShadowRiftsForFree: we haven't spent all turns of Shadow Affinity!");
 	assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: we haven't started the quest!");
