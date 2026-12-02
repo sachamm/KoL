@@ -2813,6 +2813,13 @@ void burn_timespinner_pranks() {
 		}
 }
 
+// Each Way Back in Time fight costs 1 of the Time-Spinner's 10 daily minutes.
+// Asking for one more left the spinner's choice open and stopped the
+// 2026-12-01 run (11 - used fights were tried, one too many).
+int timeSpinnerWayBackFightsLeft(int minutesUsed) {
+	return max(0, 10 - minutesUsed);
+}
+
 void burnTimeSpinnerWayBackInTime() {
 	print("burn_timespinner_fights", "green");
 	setDefaultMood();
@@ -2828,7 +2835,9 @@ void burnTimeSpinnerWayBackInTime() {
 	clearAutomateDressup();
 	dressup($location[none], "0.1 hp", "default", "-mys, -mus, -mox, -ml, 0.1 mp, -equip wristwatch of the white knight");
 
-	for i from 1 to 11 - to_int(get_property("_timeSpinnerMinutesUsed")) {
+	int fights = timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed")));
+	for i from 1 to fights {
+			if (timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed"))) <= 0) break;
 			healAndRemoveDebuffsWithMPRestore();
 			visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);
 			run_choice(3);

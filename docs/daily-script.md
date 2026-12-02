@@ -177,7 +177,7 @@ Known limits of what is built:
 ## November 26 operational corrections
 
 - The default profile is **plan**. An explicitly chosen profile is respected. It leaves Oasis and champagne adventures to garbo. Explicit task overrides still apply. Both adventure values are 4,500, which six days of Barf Mountain turns support (4,592 Meat a turn in cash; see the [resource ledger](resource-ledger.md#measured-turn-value-november-2328-2026)). Whole-day loot estimates and short-run NaNs are not calibration data.
-- Combat preparation runs after dressing in the automation/redirection path and in `smmPreAdventure`. It uses free MP recovery and HP skills, preserving campsite rests. Overdrunk fights can buy fresh Doc Galaktik tonic at no more than a verified average price, within both `smm.daily.combatMpBudget` (5,000 Meat/day; 0 disables purchases) and the spending allowance. The consult checks rocket inventory and uses an affordable spell plan while overdrunk. It stops safely if none exists.
+- Combat preparation runs after dressing in the automation/redirection path and in `smmPreAdventure`. It uses free MP recovery and HP skills, preserving campsite rests. Overdrunk fights can buy fresh Doc Galaktik tonic at no more than the average sale price plus 10%, or at the store's own price when no average is known (`smmDNpcRestorerLimit`), within both `smm.daily.combatMpBudget` (5,000 Meat/day; 0 disables purchases) and the spending allowance. The consult checks rocket inventory and uses an affordable spell plan while overdrunk. It stops safely if none exists.
 - `goodnight.adv` now runs the route pass, followed by separately journaled `goodnight.adv.fax`, `goodnight.adv.spinner`, `goodnight.adv.locket`, `goodnight.adv.daycare` and `goodnight.adv.excess`. Selecting the old group name selects its children; retrying a child affects only that child. An old completed parent does not mark the new children complete; their workers check actual usage counters.
 - A collection exemption requires a **named unbuyable output, known cached rank gap and funded adventures**. Defaults name the ghost costume, Spacegate Research, selected FantasyRealm reward, Red Roger's reliquary and fat loot token. `smm.dailyGrind.target.<name>` overrides the item; `smm.dailyGrind.targetTurns.<name>` overrides its maximum funded paid adventures. Unknown ranks and incidental untradeable drops grant no exemption. Readiness does not fetch missing ranks.
 - `smm.dailyGrind.collectionLossBudget` defaults to 450,000 Meat of forgone farming income. A collection task reserves its maximum turn cost before starting, checks remaining paid turns before the next automated fight, and settles against observed results. Interrupted work retains its reservation and original start. External/manual turns during an interruption are conservatively charged. Third-party actions bypassing both automation and the configured pre-adventure hook cannot be intercepted.
@@ -191,6 +191,15 @@ Known limits of what is built:
 - Runner checks: `tests/kol-daily-diagnostics-tests.ps1`, `tests/kol-daily-ownership-tests.ps1`, `tests/kol-daily-evidence-tests.ps1` and `tests/kol-daily-login-tests.ps1`. These use fixtures and fake process APIs, without logging into an account.
 
 The added `smmDailyReviewTest` covers combat policies, signed item changes, transaction classification, price ceilings, child selection, incomplete days and collection budgets. Offline success does not establish live unattended completion or market liquidity.
+
+## Seen in the game
+
+The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
+
+- `garbo` runs plain: it spent 499 turns for 2,587,353 Meat by the journal, and bought the Dinsey ticket at 150,000. The Cinch was used to 100 of 100 by the end of the day.
+- `ghostCostume` finishes once the day is past the Lights Out stop.
+- A task started twice without finishing is marked failed and the day carries on (`completion.locket`).
+- The overdrunk Time-Spinner step tried one Way Back in Time fight too many and left the spinner's choice open; fixed (`timeSpinnerWayBackFightsLeft`).
 
 ## Implementation files
 

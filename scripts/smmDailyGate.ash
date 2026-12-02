@@ -312,13 +312,22 @@ int smmDFreeMP(int target) {
 	return my_mp();
 }
 
+// The most to pay for one copy of an NPC-stocked restorer. A known average
+// sale price caps it as for every buy; without one, the store's own price is
+// a verified price, so the store copy may still be bought at exactly that.
+int smmDNpcRestorerLimit(int npcPrice, float average) {
+ if (npcPrice <= 0) return 0;
+ if (average > 0) return smmDailyPurchaseLimit(npcPrice, average);
+ return npcPrice;
+}
+
 // The old nightcap can reach 12 MP after free restores are exhausted.
-// Buy only fresh medicine, at a verified average-price ceiling, within both
+// Buy only fresh medicine, at a verified price ceiling, within both
 // a small daily cap and the remaining spending allowance. Owned stock stays.
 void smmDOverdrunkMP(int target) {
  if (!isOverdrunk() || my_mp() >= target) return;
  item medicine = $item[Doc Galaktik's Invigorating Tonic];
- int limit = smmDailyPurchaseLimit(npc_price(medicine), smmSpendAveragePrice(medicine));
+ int limit = smmDNpcRestorerLimit(npc_price(medicine), smmSpendAveragePrice(medicine));
  if (limit <= 0) return;
  for attempt from 1 upto 15 {
   smmDRequireActiveDay();
