@@ -319,6 +319,10 @@ void testMpSources() {
 	check(restsListed, "free rests are still reported in the audit");
 	check(!smmDMpWorthRestoring(100), "no free restore is spent while maximum MP is 100");
 	check(smmDMpWorthRestoring(20122), "free restores are used at a normal maximum");
+	check(smmDNpcRestorerLimit(90, 0) == 90, "no average: the store price itself is the limit");
+	check(smmDNpcRestorerLimit(90, 200) == 90, "a higher average never raises the store price");
+	check(smmDNpcRestorerLimit(90, 50) == 55, "a lower average caps the buy at the average plus 10%");
+	check(smmDNpcRestorerLimit(0, 200) == 0, "not stocked by a store: nothing is bought");
 }
 
 void testAuditTable() {
