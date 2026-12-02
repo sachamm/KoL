@@ -1835,9 +1835,9 @@ string advURLWithWanderingMonsterRedirect(location aLocation) {
 	if (forcedNcPending() && actualLocation.to_string().contains_text("Shadow Rift")) {
 		print("advURLWithWanderingMonsterRedirect: a forced noncombat is pending in " + actualLocation + "; healing to max HP for a possible boss", "blue");
 		healToMaxWithMPRestore();
-		// Every shadow boss section of unrestricted.ccs opens with a shard of
-		// double-ice; without one KoL refuses the macro ("Could not match
-		// item(s) for use: use 5048") and the fight aborts in round 1 (2026-12-02).
+		// Keep a shard of double-ice on hand for the boss (Sacha, 2026-12-02): the
+		// shadow orrery section of unrestricted.ccs uses one, and without it KoL
+		// refuses the macro ("Could not match item(s) for use: use 5048").
 		if (item_amount($item[shard of double-ice]) < 1)
 			fullAcquire($item[shard of double-ice], 1, 100000);
 		if (item_amount($item[shard of double-ice]) < 1)
