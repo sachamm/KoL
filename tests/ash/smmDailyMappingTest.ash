@@ -67,6 +67,17 @@ void main() {
  check(smmMapRecoverInterrupt() && actions == 1 && smmMapTestState.choice == 0 && smmMapTestState.mapping, "explicit recovery can settle a pending known interruption without adventuring");
  fresh(); smmMapTestState.choice = 1435; smmMapTestState.beaten = true;
  check(smmAwaitMapChoice($location[The Haunted Storage Room], mapPage) == "" && actions == 0, "an open map does not bypass Beaten Up readiness");
+ fresh(); smmMapTestState.choice = 890; smmMapTestState.decision = 0;
+ check(waitMap() == mapPage && trace == "choice:-1|adventure:0|", "Lights Out is answered by KoLmafia's automation, then the map continues");
+ fresh(); smmMapTestState.choice = 903; smmMapTestState.decision = 0; mode = 1;
+ check(waitMap() == "" && actions == 1 && smmMapFailure.contains_text("Lights Out"), "a Lights Out choice left open (automation off) holds without retrying");
+ fresh(); smmMapTestState.choice = 895; mode = 5;
+ check(waitMap() == "" && actions == 1, "a map lost to Lights Out stops without another request");
+ fresh(); smmMapTestState.choice = 889;
+ check(waitMap() == "" && actions == 0, "choices outside the Lights Out range stay unknown");
+ check(!sotsRedirectAllowed($location[Domed City of Grimacia]), "a Spaaace parcel zone is not a redirect target without Transpondent");
+ check(sotsRedirectAllowed($location[The Haunted Kitchen]), "an ordinary parcel zone can still be a redirect target");
+ check(!sotsRedirectAllowed($location[none]), "no parcel zone is never a redirect target");
  if (failures == 0) print("PASS smmDailyMappingTest: " + checks + " checks");
  else print("FAILED smmDailyMappingTest: " + failures + " of " + checks);
 }
