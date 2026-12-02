@@ -192,6 +192,15 @@ Known limits of what is built:
 
 The added `smmDailyReviewTest` covers combat policies, signed item changes, transaction classification, price ceilings, child selection, incomplete days and collection budgets. Offline success does not establish live unattended completion or market liquidity.
 
+## Seen in the game
+
+The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
+
+- `garbo` runs plain: it spent 499 turns for 2,587,353 Meat by the journal, and bought the Dinsey ticket at 150,000. The Cinch was used to 100 of 100 by the end of the day.
+- `ghostCostume` finishes once the day is past the Lights Out stop.
+- A task started twice without finishing is marked failed and the day carries on (`completion.locket`).
+- The overdrunk Time-Spinner step tried one Way Back in Time fight too many and left the spinner's choice open; fixed (`timeSpinnerWayBackFightsLeft`).
+
 ## Implementation files
 
 | File | Contents |

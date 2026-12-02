@@ -1,4 +1,4 @@
-// Offline only: when the Neverending Party snack and booze quests hand in.
+// Offline only: when the Neverending Party snack and booze quests hand in, and how the DJ quest dresses.
 import <nep.ash>
 
 int checks;
@@ -17,6 +17,15 @@ void main() {
 	check(!nepDelayTurnIn(5, 10), "sixth free turn: 4 lost against 4 paid, hand in");
 	check(!nepDelayTurnIn(9, 10), "last free turn: nothing lost, hand in");
 	check(!nepDelayTurnIn(12, 10), "free turns already gone: hand in");
+	// Pay the DJ: dress for items until the free fights left could not pay.
+	check(nepDJSelector(5000, 0, 10) == "item", "a fresh DJ quest dresses for items");
+	check(nepDJSelector(3500, 6, 10) == "meat", "3,500 owed with 4 free fights left: dress for Meat");
+	check(nepDJSelector(2000, 7, 10) == "item", "2,000 owed with 3 left fits: stay on items");
+	check(nepDJSelector(10000, 0, 10) == "meat", "hard mode needs the cap every fight");
+	check(nepDJSelector(500, 10, 10) == "meat", "free fights gone: Meat finishes fastest");
+	check(nepDJKeepGoing(4000, 9, 10), "a free fight is left: keep going");
+	check(nepDJKeepGoing(800, 10, 10), "one paid fight finishes the quest: keep going");
+	check(!nepDJKeepGoing(2500, 10, 10), "several paid fights to pay the DJ: stop");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }

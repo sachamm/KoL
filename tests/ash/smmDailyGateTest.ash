@@ -319,6 +319,9 @@ void testMpSources() {
 	check(restsListed, "free rests are still reported in the audit");
 	check(!smmDMpWorthRestoring(100), "no free restore is spent while maximum MP is 100");
 	check(smmDMpWorthRestoring(20122), "free restores are used at a normal maximum");
+	check(timeSpinnerWayBackFightsLeft(8) == 2, "8 Time-Spinner minutes used: 2 fights, not 3 (2026-12-01 stop)");
+	check(timeSpinnerWayBackFightsLeft(10) == 0, "all 10 minutes used: no fight");
+	check(timeSpinnerWayBackFightsLeft(0) == 10, "a fresh spinner: 10 fights");
 	check(smmDNpcRestorerLimit(90, 0) == 90, "no average: the store price itself is the limit");
 	check(smmDNpcRestorerLimit(90, 200) == 90, "a higher average never raises the store price");
 	check(smmDNpcRestorerLimit(90, 50) == 55, "a lower average caps the buy at the average plus 10%");
