@@ -100,7 +100,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **`gbc.ash`**
 
-- `winSprinkles()`: only acquire if we need to use it to buff
 - `gingerGrind()`: integrate this into the main function
 
 **`pr.ash`**

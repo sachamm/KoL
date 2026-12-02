@@ -330,6 +330,10 @@ void grindSprinkles() {
 
 
 // NOTE: monster copying doesn't work!
+int smmGbcBuffCopies(int wanted,int active,int duration) {
+	return duration>0 ? ceil(max(0,wanted-max(0,active))/duration.to_float()) : 0;
+}
+
 void winSprinkles(int maxMeatCostPerBuffPercentage) {
 	boolean unused;
 	printGingerbreadLeaderboard();
@@ -433,7 +437,8 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 
 		// ACQUIRE AND CONSUME ITEMS
 		foreach idx, anItem in sortArray {
-			int amt = ceil(buffTurnsNeeded.to_float() / itemsToAnalyze[anItem].duration.to_float());
+			int amt = smmGbcBuffCopies(buffTurnsNeeded,have_effect(itemsToAnalyze[anItem].theEffect),itemsToAnalyze[anItem].duration);
+			if (amt<1) continue;
 			int costPerBuffPercent = costPerBuffPercentage(anItem, itemsToAnalyze[anItem].buffAmount, amt, itemsToAnalyze[anItem].opportunityCost);
 			if (costPerBuffPercent <= maxMeatCostPerBuffPercentage && haveRoom(anItem)) {
 				if (fullAcquire(anItem, amt) < amt)

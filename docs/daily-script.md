@@ -232,6 +232,14 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
 
+## Gingerbread buff purchases (2026-12-02)
+
+`gbc winSprinkles` buys buff consumables only for duration not already supplied
+by an active effect. A sufficient buff skips acquisition; a partially active
+buff buys only the missing copies. Six offline cases cover rounding, existing
+coverage, no pending turns and unknown duration. No live buff was bought to
+verify this correction.
+
 ## Combat utility corrections (2026-12-02)
 
 The consult skips pickpocketing when every stealable item has both a guaranteed
