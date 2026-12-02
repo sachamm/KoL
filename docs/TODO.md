@@ -48,7 +48,6 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 - [ ] **Forced-noncombat target chooser.** `forced.nc` goes to the Shadow Rift unless `smm.forcedNC.targets` names something; nothing picks the best target by itself.
 - [ ] **Block a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying and are checked afterwards. Direct buys and finished-item retrieval go through an adapter; implicit sourcing inside other native methods, unsupported creation methods, purchase URLs, delegated CLI commands and scripts, and recovery and crafting costs do not. [quality cycles](daily-script-quality-cycles.md#remaining-purchase-boundary-and-live-acceptance-work)
 - [ ] **garbo's own questions.** garbo can still stop on a question of its own unless `smm.daily.garboAutoConfirm` is true, which garbo calls experimental.
-- [ ] **Overdrunk MP fallback.** Buying Doc Galaktik tonic for an overdrunk fight refuses when no verified average price is known, and the fight then stops on purpose.
 - [ ] **New implementations of the legacy tasks.** Only `day.open`, `mp.bootstrap`, `garbo`, the completion phase and the close tasks are new code; the rest wraps `dailyGrind()`.
 - [ ] **Planner pools** for MP, banishes, paid turns and organs. Banishes need a per-source model (uses, slots, duration, turn cost).
 - [ ] **CyberRealm free-fight adapter** with an access check (garbo fights there today; Tquilla has no Snojo).
