@@ -75,6 +75,9 @@ void main() {
  check(waitMap() == "" && actions == 1, "a map lost to Lights Out stops without another request");
  fresh(); smmMapTestState.choice = 889;
  check(waitMap() == "" && actions == 0, "choices outside the Lights Out range stay unknown");
+ check(!sotsRedirectAllowed($location[Domed City of Grimacia]), "a Spaaace parcel zone is not a redirect target without Transpondent");
+ check(sotsRedirectAllowed($location[The Haunted Kitchen]), "an ordinary parcel zone can still be a redirect target");
+ check(!sotsRedirectAllowed($location[none]), "no parcel zone is never a redirect target");
  if (failures == 0) print("PASS smmDailyMappingTest: " + checks + " checks");
  else print("FAILED smmDailyMappingTest: " + failures + " of " + checks);
 }

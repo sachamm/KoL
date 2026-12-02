@@ -1384,7 +1384,12 @@ boolean sotsRedirectAllowed(location l) {
 		|| l == $location[An Overgrown Shrine (Southwest)] || l == $location[An Overgrown Shrine (Southeast)])
 		return false;
 	string name = l.to_string();
-	return !name.contains_text("Shadow Rift") && !name.contains_text("Cyberzone");
+	if (name.contains_text("Shadow Rift") || name.contains_text("Cyberzone")) return false;
+	// The parcel zone must still be open. On 2026-12-01 a Daily Dungeon turn
+	// was redirected to Domed City of Grimacia after Transpondent ran out; KoL
+	// answered "you don't know the transporter frequency" and the run stopped.
+	if (l.zone == "Spaaace" && have_effect($effect[Transpondent]) <= 0) return false;
+	return smmDTestMode || can_adventure(l);
 }
 
 // A noncombat the forced.nc task forced (spikes, Avalanche, Fiesta Exit) and
