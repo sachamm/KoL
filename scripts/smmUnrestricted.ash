@@ -1954,6 +1954,12 @@ void grind_poke_familiar_items() {
 
 
 // find an existing guzzlr quest and do it, doesn't do special dressup or using items like the platinum- and gold-specific scripts below
+string smmGuzzlrGear(string maxString) {
+	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat]
+		maxString=maxStringAppendIfPossibleToEquip(maxString,gear);
+	return maxString;
+}
+
 void grindGuzzlr(string tweakOutfit) {
 	assert(onGuzzlrQuest(), "grindGuzzlr: we're not on a guzzlr quest");
 
@@ -1991,13 +1997,14 @@ void grindGuzzlr(string tweakOutfit) {
 		maxString = maxStringAppend("0.01 mp regen, +combat 25 max", maxString);
 	}
 
-	string testString = maxStringAppend(maxString, maxStringForLocation(locationToGoTo, maxString)); // looking ahead to what automate_dressup WILL do
-	// guzzlr equipment shoes = less adv, pants = more bucks, hat = more stats
-	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr shoes]);
-	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr pants]);
-	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr hat]);
+	// Preserve every addition and the location's required slots. Shoes save
+	// turns, pants add bucks and the hat adds stats.
+	maxString = smmGuzzlrGear(maxStringForLocation(locationToGoTo,maxString));
 
 	automate_dressup(locationToGoTo, selector, familiarSelector, maxString);
+	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat]
+		if (!have_equipped(gear))
+			print("Guzzlr delivery outfit is missing "+gear+"; its bonus is not assumed (check ownership and outfit constraints).","orange");
 
 	// DO IT
 	clearGoals();

@@ -158,7 +158,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - lotions of hotness and spookiness last longer for a Sauceror
 - `stockStore()`: should change kTurnValue to 5000???? and set this minPrice to kTurnValue
 - `grindNextBackupCameraWithDressup()`: this shouldn't be necessary as we know the number of turns
-- `grindGuzzlr()`: should warn or something if we aren't equipping everything we need to properly finish the GUZZLR quest
 - `grindTotCostume()`: need a better way to get default fam equip
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
 - `burnFax()`: figure out benefit from other fams

@@ -234,6 +234,11 @@ The tests cannot log in, so nothing that touches the game is exercised by them: 
 
 ## Gingerbread buff purchases (2026-12-02)
 
+`grindGuzzlr` now accumulates its shoes, pants and hat constraints instead of
+replacing each previous addition. It preserves location requirements and
+explicit exclusions, and warns before adventuring when a Guzzlr piece is absent
+from the dressed outfit. Two offline cases verify accumulation and conflicts.
+
 `gbc winSprinkles` buys buff consumables only for duration not already supplied
 by an active effect. A sufficient buff skips acquisition; a partially active
 buff buys only the missing copies. Six offline cases cover rounding, existing
