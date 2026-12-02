@@ -128,7 +128,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `adv1TargetingMobs()`: use the replace skill data
 - `buffForMeatDrop()`: use a cost threshold instead of "useSweetSynthesis"
 - `maximizeStringForMeatDrop()`: add item-specific equips
-- `buffForItemDrop()`: this underestimates the possible if we already have turns of the effect
 
 **`smmConsult.ash`**
 
@@ -163,7 +162,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `burnFax()`: figure out benefit from other fams
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `LOVprep()`: detect specific thrall that causes a problem
-- `idealAdvToOverdrink()`: `foodGains` and `drinkGains` are always 0
 - `burnBuffs()`: conditional-ize this to make it faster
 - `burnFreeUseItems()`: burn Strange Stalagmite
 - `burnFreeUseItems()`: sniff best and buy that catalogueEconomics
@@ -194,7 +192,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `monsterTotalMeatValue()`: does not consider pickpocketing
 - `getFreeGoofballs()` is unfinished
 - `saveState()` is a stub that returns true
-- `useMoMifNeeded()`: probably only need one of the running-out-check or the fullAcquire
 - `endGameTurnsSpent()`: can probably do everything in xpath...
 - `pickpocketonomics()`: should be copyable OR able to get to via (relatively) normal adventuring
 - `frEnsureHoursNeeded()` returns at once; its check is commented out

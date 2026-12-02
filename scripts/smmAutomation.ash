@@ -2495,6 +2495,10 @@ void maximizeForMeatDrop(int turnsToBuffFor, location aLocation) {
 
 
 
+int smmBuffReachableDuration(int wanted,int active,int uses,int duration) {
+	return max(0,min(wanted,max(0,active)+max(0,uses)*max(0,duration)));
+}
+
 void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSynthesis) {
 	print("buffForItemDrop: " + turnsToBuffFor + ", use sweet Synthesis: " + useSweetSynthesis, "green");
 	if (turnsToBuffFor <= 0) return;
@@ -2513,7 +2517,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		cli_execute("cast incredible self-esteem");
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 5)
-		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], min(turnsToBuffFor, (5 - "_monkeyPawWishesUsed".get_property().to_int()) * 30));
+		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),5-get_property("_monkeyPawWishesUsed").to_int(),30));
 
 	if (!"_portableSteamUnitUsed".get_property().to_boolean())
 		use($item[portable steam unit]);
@@ -2523,7 +2527,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 
 	int thingfinderCastsAvailable = 10 - to_int(get_property("_thingfinderCasts"));
 	if (my_class() == $class[Accordion Thief] && thingfinderCastsAvailable > 0 && my_level() >= 15)
-		buffIfNeededWithUneffect($skill[The Ballad of Richie Thingfinder], min(turnsToBuffFor, thingfinderCastsAvailable * 20));
+		buffIfNeededWithUneffect($skill[The Ballad of Richie Thingfinder], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[The Ballad of Richie Thingfinder]),thingfinderCastsAvailable,20));
 
 	// FOOD: roasted vegetable of Jarlsberg
 	consumeIfNeeded($item[roasted vegetable of Jarlsberg], $effect[Wizard Sight], turnsToBuffFor);
@@ -2540,9 +2544,10 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	// SPLEEN -- Sweet Synthesis
 	if (useSweetSynthesis) {
 		int availableSpleen = spleen_limit() - my_spleen_use();
-		if (availableSpleen < ceil(turnsToBuffFor / 30.0))
+		int active=have_effect($effect[Synthesis: Collection]);
+		if (availableSpleen < ceil(max(0,turnsToBuffFor-active) / 30.0))
 			print("WARNING: wanted to use Sweet Synthesis, but we didn't have enough spleen, will fill as much as we can.", "orange");
-		sweetSynthesis($effect[Synthesis: Collection], min(turnsToBuffFor, availableSpleen * 30));
+		sweetSynthesis($effect[Synthesis: Collection], smmBuffReachableDuration(turnsToBuffFor,active,availableSpleen,30));
 	}
 }
 

@@ -247,6 +247,16 @@ verify this correction.
 
 ## Combat utility corrections (2026-12-02)
 
+`buffForItemDrop` includes active Frosty, Thingfinder and Synthesis: Collection
+turns when calculating how far the remaining wishes, casts and spleen can
+extend them. Six boundary checks cover existing coverage and exhausted or
+negative remaining resources. `idealAdvToOverdrink` no longer carries zero-valued
+food and drink placeholders: its existing readiness check requires full ordinary
+organs, and Stooper and daily organ changes are counted separately.
+
+KoLUtils commit `d777e11` removes milk's redundant low-stock acquisition and
+returns before any acquisition when `_milkOfMagnesiumUsed` is already true.
+
 KoLUtils branch `codex/todo-helpers-dec02`, commit `c22c395`, fixes positive
 combat-page recognition, filters unusable enabling gear before skill ranking,
 and excludes `none` from the data-driven hatchling map. Its separate logged-out

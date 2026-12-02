@@ -3729,8 +3729,8 @@ int idealAdvToOverdrink() {
 
 	int drunkTurnsPending = drunkTurnsPending(true);
 
-	int foodGains = 0;
-	int drinkGains = 0;
+	// readyToOverdrink requires a full stomach and the ordinary liver full.
+	// Stooper, the nightcap and daily organ changes are counted separately.
 	int chocolatesUsed = "_chocolatesUsed".get_property().to_int();
 	int chocolateGains = chocolatesUsed == 3 ? 0 : chocolatesUsed == 2 ? 1 : chocolatesUsed == 1 ? 3 : 6;
 	int tofuGains = ("_essentialTofuUsed".get_property().to_boolean() ? 0 : 5);
@@ -3744,15 +3744,12 @@ int idealAdvToOverdrink() {
 	int sneakyPeteGains = isSneakyPeteDay() ? (2 * (10 - 1 - gkOverdrinkDrinkItem.inebriety)) : 0;
 	int rolloverGains = adventureGainAtRollover(true);
 
-	int totalGains = foodGains + drinkGains
-	   + chocolateGains + tofuGains + sausageGains + licenseToChillGains + aug16Gains + mayamCalendarGains
+	int totalGains = chocolateGains + tofuGains + sausageGains + licenseToChillGains + aug16Gains + mayamCalendarGains
 	   + spleenGains
 	   + stooperGains + overdrinkGains + sneakyPeteGains
 	   + rolloverGains;
 
-	print("food gains: " + foodGains
-	   + ", drink gains: " + drinkGains
-	   + ", chocolate gains: " + chocolateGains
+	print("chocolate gains: " + chocolateGains
 	   + ", tofu gains: " + tofuGains
        + ", magical sausage gains: " + sausageGains
        + ", license to chill gains: " + licenseToChillGains

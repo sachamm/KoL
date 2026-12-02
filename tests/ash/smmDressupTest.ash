@@ -14,6 +14,12 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	expect("existing Thingfinder turns plus two casts",smmBuffReachableDuration(100,50,2,20).to_string(),"90");
+	expect("existing Synthesis plus one spleen",smmBuffReachableDuration(60,40,1,30).to_string(),"60");
+	expect("existing Frosty plus one wish",smmBuffReachableDuration(80,40,1,30).to_string(),"70");
+	expect("no casts do not erase existing duration",smmBuffReachableDuration(100,40,0,20).to_string(),"40");
+	expect("enough active duration never asks for more",smmBuffReachableDuration(30,40,5,20).to_string(),"30");
+	expect("negative available resources grant no extra buff",smmBuffReachableDuration(100,40,-1,20).to_string(),"40");
 	string [int] latte=smmLatteIngredients(" INK, carrot,ink, ,not-a-latte ","cajun");
 	expect("latte preferences preserve order and deduplicate",count(latte)+":"+latte[0]+":"+latte[1],"2:ink:carrot");
 	expect("latte preference empty uses defaults",smmLatteIngredients("","carrot,cajun")[1],"cajun");
