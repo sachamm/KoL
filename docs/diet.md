@@ -25,6 +25,16 @@ The optimizer is an ASH port of the diet calculator by **tehtmi** at [lethe.xyz/
 
 PR #19's independent planner was not used. It never ran in game, did not have the stop point or budget work from PRs #13, #25 and #26, and its search would be slow in ASH. The first four items above come from it.
 
+The December 3 branch retirement review retained its finite-chocolate-stock
+regression scenarios in the current ASH suite. They exposed a missing bound:
+the planner could select one owned chocolate for multiple daily tiers. Planning
+now counts selected copies by item across those tiers, leaving the caller's
+stock unchanged and resetting the count on every replan. Shared fancy/class
+chocolates and the separate cigar, capsule and sculpture counters remain
+independent as appropriate. Eight additional cases pass (104 diet checks total);
+four of those cases failed before the stock-accounting fix. The obsolete JS
+runtime is not reintroduced.
+
 ## Checks
 
 - Before diet.js was removed, both optimizers were run on the same 37 random catalogs built from KoLmafia's item data, with random prices, organs, skills and helpers. Six were full size, about 1,400 items. diet.js crashed on one full-size catalog (the beer nuts case above). On the other 36 the plans matched exactly. In ASH a full-size plan takes about 0.5 to 1.5 seconds; diet.js took 30 to 100 ms.

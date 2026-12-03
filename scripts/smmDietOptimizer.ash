@@ -953,10 +953,14 @@ record DietChocolate {
 int dtoDiet;  // the result being built (a node)
 
 void dtoTryChocolate(DietChocolate [int] list, int already_used) {
+	int [string] planned;
 	for (int i = already_used; i < 3; i++) {
 		int best = -1;
+		string bestName;
 		boolean found = false;
 		foreach j, entry in list {
+			// smm: owned-only and bounded stock is shared across chocolate tiers.
+			if (entry.item.limit>0 && planned[entry.item.name]>=entry.item.limit) continue;
 			int adv = entry.adv[i];
 			if (adv <= 0) continue;
 			float value = adv * dtoAdvValue - entry.item.price;
@@ -968,11 +972,13 @@ void dtoTryChocolate(DietChocolate [int] list, int already_used) {
 				dtoSpecs[sid].adv = adv;
 				dtoSpecs[sid].price = entry.item.price;
 				best = dtoNode(sid, dtoDiet, total);
+				bestName = entry.item.name;
 				found = true;
 			}
 		}
 		if (!found) break;
 		dtoDiet = best;
+		planned[bestName]+=1;
 	}
 }
 

@@ -384,6 +384,41 @@ void testArgs() {
 	check(smmDietBudget(smmDietParseArgs("budget=1234")) == 1234, "budget=N");
 }
 
+// Regression ideas retained from the superseded independent JS planner.
+void testChocolateStock() {
+	clear(dietConsumables);
+	DietSettings s=toySettings(1000);
+	s.organs=dtoSize(0,0,0); s.base=dtoSize(0,0,0);
+	s.overdrinkCandidates=false;
+	s.chocCigar=1; s.chocVita=2; s.chocSculpture=3;
+	DietItem fancy=toy("fancy chocolate",0,"",0,0,0,1);
+	fancy.limit=1; fancy.owned=true;
+	smmDietAdd(fancy);
+	smmDietAdd(toy("chocolate seal-clubbing club",0,"",0,0,0,1));
+	smmDietAdd(toy("chocolate cigar",0,"",0,0,0,1));
+	smmDietAdd(toy("vitachoconutriment capsule",0,"",0,0,0,1));
+	smmDietAdd(toy("fancy chocolate sculpture",0,"",0,0,0,1));
+	DietResult result=smmDietOptimize(s);
+	int [string] units;
+	float turns;
+	foreach i, row in result.rows { units[row.name]+=row.amount; turns+=row.turns; }
+	check(units["fancy chocolate"]==1 && units["chocolate seal-clubbing club"]==2,"finite fancy stock and class chocolates share the daily pool");
+	check(units["chocolate cigar"]==2 && units["vitachoconutriment capsule"]==1 && units["fancy chocolate sculpture"]==0,"independent chocolate counters retain their own remaining tiers");
+	near(turns,13,"limited mixed chocolate stock has only its real marginal turns");
+	check(dietConsumables[0].limit==1,"planning does not consume the caller's stock bound");
+	clear(dietConsumables); smmDietAdd(fancy);
+	result=smmDietOptimize(s);
+	check(count(result.rows)==1 && result.rows[0].amount==1 && result.rows[0].turns==5,"one spare chocolate cannot become three servings");
+	result=smmDietOptimize(s);
+	check(count(result.rows)==1 && result.rows[0].amount==1,"replanning starts with a fresh per-plan stock count");
+	clear(dietConsumables);
+	smmDietAdd(toy("chocolate turtle totem",0,"",0,0,0,1));
+	result=smmDietOptimize(s);
+	check(count(result.rows)==1 && result.rows[0].amount==2 && result.rows[0].turns==3,"other-class chocolates retain their two profitable tiers");
+	s.chocFancy=3;
+	check(count(smmDietOptimize(s).rows)==0,"an exhausted shared chocolate counter produces no serving");
+}
+
 void main() {
 	testAverage();
 	testRule();
@@ -395,6 +430,7 @@ void main() {
 	testBounds();
 	testPhases();
 	testArgs();
+	testChocolateStock();
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }
