@@ -4240,6 +4240,34 @@ void burnFreeCombats() {
 
 
 
+boolean burnStrangeStalagmite() {
+	item rock=$item[strange stalagmite];
+	if (item_amount(rock)<1 || get_property("_strangeStalagmiteUsed").to_boolean()) return false;
+	stat train;
+	int option;
+	switch (my_primestat()) {
+	case $stat[Muscle]: train=$stat[submuscle]; option=1; break;
+	case $stat[Mysticality]: train=$stat[submysticality]; option=2; break;
+	case $stat[Moxie]: train=$stat[submoxie]; option=3; break;
+	default: return false;
+	}
+	assert(!inCombat() && !handling_choice(),"Cannot use the strange stalagmite during another encounter");
+	int before=my_basestat(train);
+	int turns=my_turncount();
+	string priorChoice=get_property("choiceAdventure1491");
+	boolean used;
+	try {
+		set_property("choiceAdventure1491",option);
+		used=use(1,rock);
+	} finally {
+		set_property("choiceAdventure1491",priorChoice);
+	}
+	assert(my_turncount()==turns,"Strange stalagmite unexpectedly consumed an adventure");
+	assert(used && !handling_choice() && get_property("_strangeStalagmiteUsed").to_boolean()
+		&& my_basestat(train)>before,"Strange stalagmite did not confirm its daily mainstat gain");
+	return true;
+}
+
 void burnFreeUseItems() {
 	boolean unused;
 
@@ -4259,6 +4287,7 @@ void burnFreeUseItems() {
 	if (!get_property("_defectiveTokenUsed").to_boolean())
 		use($item[defective Game Grid token], 1);
 
+	burnStrangeStalagmite();
 
 	burnFreeCombs(0);
 

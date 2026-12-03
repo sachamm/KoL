@@ -449,3 +449,11 @@ is a current estimate, not a guarantee of a specific next encounter. The
 explicit reachable-map overload supports offline reporting and tests. Two
 utility cases cover a reachable unrecorded target and an inaccessible one
 (94 utility checks total).
+
+`burnFreeUseItems` now uses an inventory-owned strange stalagmite once daily,
+choosing the current class's mainstat. It never purchases or retrieves one.
+Mafia r29462 identifies `_strangeStalagmiteUsed` and choice 1491's Muscle,
+Mysticality and Moxie options (1, 2 and 3). The helper temporarily sets that
+choice and restores the prior value even after an abort; it verifies the daily
+flag, gained substats, completed choice and unchanged turn count. It has been
+compiled offline; the daily reward has not been claimed for live validation.
