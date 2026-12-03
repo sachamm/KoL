@@ -97,6 +97,20 @@ void main() {
 		SmmDTask t = smmDTasks[smmDTaskIndex[id]];
 		check(t.spends_turns && !t.museum && t.phase == 4 && t.ready_fn != "", id + " spends completion turns behind a readiness test");
 	}
+	// sea maps: best first, only what Big Brother sells and the sand dollars cover
+	int [item] seaPrice = {$item[map to the Marinara Trench]: 50, $item[map to the Dive Bar]: 50, $item[map to Madness Reef]: 50, $item[map to Anemone Mine]: 50, $item[map to the Skate Park]: 25};
+	boolean [string] seaBought = {"mapToAnemoneMinePurchased": true};
+	check(smmCNextSeaMap(seaBought, seaPrice, 60) == $item[map to the Marinara Trench], "the Marinara Trench map comes first");
+	check(smmCNextSeaMap(seaBought, seaPrice, 30) == $item[map to the Skate Park], "with 30 sand dollars only the Skate Park map fits");
+	check(smmCNextSeaMap(seaBought, seaPrice, 10) == $item[none], "10 sand dollars buy nothing");
+	seaPrice[$item[map to the Marinara Trench]] = 0;
+	check(smmCNextSeaMap(seaBought, seaPrice, 60) == $item[map to the Dive Bar], "a map Big Brother does not sell is passed over");
+	seaBought = {"mapToAnemoneMinePurchased": true, "mapToTheDiveBarPurchased": true, "mapToMadnessReefPurchased": true, "mapToTheSkateParkPurchased": true};
+	check(smmCNextSeaMap(seaBought, seaPrice, 500) == $item[none], "nothing left that is sold");
+	foreach i, pair in split_string(kSmmCSeaMaps, "\\|") check(to_item(split_string(pair, ":")[0]) != $item[none], pair + " names a real item");
+	SmmDTask seaMaps = smmDTasks[smmDTaskIndex["completion.seamaps"]];
+	check((smmDTaskIndex contains "completion.seamaps") && !seaMaps.spends_turns && seaMaps.ready_fn != "" && smmDTaskIndex["completion.seamaps"] < smmDTaskIndex["completion.leprecondo"], "the sea maps task spends no turns and comes before the sweeps");
+	check(smmDCompletionSeaMapsReady() != "", "logged out, Big Brother is not reachable");
 	check(smmDSettingInt("completionLeprecondoTurns") == 6 && smmDSettingInt("completionHeartstoneTurns") == 8, "defaults: 6 Leprecondo and 8 Heartstone turns inside the 100");
 	check(smmDCompletionLeprecondoReady() != "" && smmDCompletionHeartstoneReady() != "", "without the items neither task is ready");
 	SmmDTask read = smmDTasks[smmDTaskIndex["completion.read"]];
