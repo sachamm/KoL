@@ -2118,17 +2118,11 @@ string olfactionScript(monster aMonster) {
 
 // returns true if we fought the main target and won, false otherwise
 skill [int] smmTargetScriptSkills(string targetScript) {
-	skill [int] result;
-	matcher commands=create_matcher("(?i)(?:^|;)\\s*skill\\s+([^;]+)",targetScript);
-	while (commands.find()) result[count(result)]=commands.group(1).to_skill();
-	return result;
+	return smmListedMacroSkills(targetScript);
 }
 
 int smmTargetScriptMPCost(string targetScript) {
-	int result;
-	foreach i, cast in smmTargetScriptSkills(targetScript)
-		if (cast!=$skill[none]) result+=mp_cost(cast);
-	return result;
+	return smmListedSkillMPCost(targetScript);
 }
 
 boolean smmTargetScriptUsesSkill(string targetScript,skill wanted) {

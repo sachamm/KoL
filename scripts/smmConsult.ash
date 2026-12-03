@@ -452,7 +452,8 @@ boolean canInjureWithSpells(monster foe) {
 
 // does NOT take into consideration any debuffing that might happen
 int expectedRoundsToKill(monster foe, int monsterHP, int damageDone) {
-	if (damageDone == 0) damageDone++; // make sure we're not dividing by zero
+	if (monsterHP<=0) return 0;
+	if (damageDone<=0) return 1000000; // no demonstrated progress is not one damage per round
 	return ceil(monsterHP / to_float(damageDone)); // int/int = int, which will truncate any fraction instead of rounding up
 }
 
@@ -480,35 +481,32 @@ int expectedRoundsToKill(monster foe, int monsterHP, ActionRecord anAttack) {
 
 // does NOT take into consideration any debuffing that might happen
 boolean willKillBeforeTimeout(monster foe, int monsterHP, int damageDone) {
-	return expectedRoundsToKill(foe, monsterHP, damageDone) <= maxRounds(foe);
+	return expectedRoundsToKill(foe, monsterHP, damageDone) <= max(0,maxRounds(foe)-current_round());
 }
 
 // uses estimates of future damage done
 // does NOT take into consideration any debuffing that might happen
 boolean willKillBeforeTimeout(monster foe, int monsterHP, ActionRecord anAttack) {
-	int expectedDamageDone = expectedDamageDone(anAttack, foe);
-	return willKillBeforeTimeout(foe, monsterHP, expectedDamageDone);
+	return expectedRoundsToKill(foe,monsterHP,anAttack) <= max(0,maxRounds(foe)-current_round());
 }
 
 
 // does NOT take into consideration any debuffing that might happen
-boolean willKillBeforeDying(monster foe, int monsterHP, int damageDone, int damageTaken) {
-	assert(damageDone > 0, "willKillBeforeDying got a zero damageDone");
-	assert(damageTaken > 0, "willKillBeforeDying got a zero damageTaken");
+boolean smmConsultSurvives(int hp,int rounds,int damageTaken) {
+	if (hp<1 || rounds<0 || rounds>=1000000 || damageTaken<0) return false;
+	// A successful final blow ends the fight before the enemy retaliates.
+	// Healing is deliberately uncredited without a guaranteed source.
+	return max(0,rounds-1)*to_float(damageTaken)<hp;
+}
 
-	// int/int = int, which will truncate any fraction instead of rounding up -- hence the conversion to float
-	int expectedRoundsToKill = ceil(monsterHP / to_float(damageDone));
-	int expectedRoundsToDie = floor(my_hp() / to_float(damageTaken));
-	return expectedRoundsToKill <= expectedRoundsToDie;
+boolean willKillBeforeDying(monster foe, int monsterHP, int damageDone, int damageTaken) {
+	return smmConsultSurvives(my_hp(),expectedRoundsToKill(foe,monsterHP,damageDone),damageTaken);
 }
 
 // uses estimates of future damage taken and given
 // does NOT take into consideration any debuffing that might happen
 boolean willKillBeforeDying(monster foe, int monsterHP, ActionRecord anAttack) {
-	// ensure neither of these are assigned 0, which will result in a div by zero error
-	int expectedDamageDone = max(1, expectedDamageDone(anAttack, foe));
-	int expectedDamageTaken = max(1, safeExpectedDamageTaken());
-	return willKillBeforeDying(foe, monsterHP, expectedDamageDone, expectedDamageTaken);
+	return smmConsultSurvives(my_hp(),expectedRoundsToKill(foe,monsterHP,anAttack),max(0,safeExpectedDamageTaken()));
 }
 
 
@@ -1135,7 +1133,7 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 
 
 boolean doingEnoughDamage(monster foe, int currentMonHp, int damageDone) {
-	int expectedRounds = ceil(currentMonHp / to_float(damageDone));
+	int expectedRounds = expectedRoundsToKill(foe,currentMonHp,damageDone);
 	int roundsRemaining = maxRounds(foe) - current_round();
 	print("expecting to take " + expected_damage() + " damage (or " + safeExpectedDamageTaken() + " with the safety margin) per round. rounds remaining: " + roundsRemaining, "green");
 
@@ -1145,7 +1143,7 @@ boolean doingEnoughDamage(monster foe, int currentMonHp, int damageDone) {
 		return true;
 
 	// ONE HIT KILL
-	if (damageDone > currentMonHp)
+	if (damageDone >= currentMonHp && damageDone>0)
 		return true;
 
 	return false;
@@ -1462,6 +1460,25 @@ string smmDartBuffMacro(boolean wantItem,boolean wantMeat,skill [string] targets
 	return macro;
 }
 
+boolean smmToddlerXPWorthwhile(int shirtCharges,int monsterHP,int spareMP,int cost,int damageTaken,int hp) {
+	return shirtCharges>0 && monsterHP>=625 && cost>=0 && spareMP>=cost
+		&& hp>0 && damageTaken>=0 && damageTaken<hp/2.0;
+}
+
+string smmToddlerXPMacro(monster foe,int monsterHP,string pending) {
+	skill toddlers=$skill[Army of Toddlers];
+	if (!have_skill(toddlers) || get_property("_armyToddlerCast").to_boolean()
+		|| equipped_amount($item[makeshift garbage shirt])<1 || get_property("garbageShirtCharge").to_int()<1) return "";
+	if (create_matcher("(?i)(?:^|;)\\s*(?:repeat|goto)\\b",pending).find()) return "";
+	ActionRecord kill=defaultAttack(foe,monsterHP);
+	if (!willKillBeforeTimeout(foe,monsterHP,kill)) return "";
+	int reserve=expectedRoundsToKill(foe,monsterHP,kill)*mp_cost(kill.skillToUse)+smmListedSkillMPCost(pending);
+	if (have_skill($skill[Feel Pride]) && get_property("_feelPrideUsed").to_int()<3) reserve+=mp_cost($skill[Feel Pride]);
+	if (!smmToddlerXPWorthwhile(get_property("garbageShirtCharge").to_int(),monsterHP,my_mp()-reserve,
+		mp_cost(toddlers),safeExpectedDamageTaken(foe),my_hp())) return "";
+	return "if hasskill "+toddlers.to_int()+";skill "+toddlers.to_int()+";endif;";
+}
+
 // assumes the class stun is either done or not needed
 string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	print("doItemsAndBuffs");
@@ -1470,6 +1487,8 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 
 	if (my_familiar() == $familiar[space jellyfish])
 		scriptString += "skill extract jelly;";
+
+	scriptString+=smmToddlerXPMacro(foe,monsterHP,scriptString);
 
 	if (get_property("_feelPrideUsed").to_int() < 3 && equipped_amount($item[makeshift garbage shirt]) > 0
 		&& monsterHP >= 625) // any high-xp monster will do
@@ -1842,7 +1861,7 @@ ActionRecord chooseActionRecord(monster foe, int monsterHP, ActionRecord attackD
 	if (attackDone.isEmptyAction())
 		return defaultAttack(foe, monsterHP);
 
-	int expectedRounds = ceil(monsterHP / to_float(damageDone));
+	int expectedRounds = expectedRoundsToKill(foe,monsterHP,damageDone);
 	print("expecting " + expectedRounds + " rds", "blue");
 
 	// FEEL SUPERIOR
@@ -1851,14 +1870,14 @@ ActionRecord chooseActionRecord(monster foe, int monsterHP, ActionRecord attackD
 
 	// DOING ENOUGH DAMAGE?
 	boolean notDoingEnoughDamage = false;
-	if (maxRounds(foe) - current_round() == 0 || damageDone < monsterHP / (maxRounds(foe) - current_round())) {
+	if (expectedRounds>max(0,maxRounds(foe)-current_round())) {
 		print("we're not doing enough damage!", "orange");
 		notDoingEnoughDamage = true;
 	}
 
 	// TAKING TOO MUCH DAMAGE?
 	boolean takingTooMuchDamage = false;
-	if (safeExpectedDamageTaken() * expectedRounds > my_hp()) {
+	if (!smmConsultSurvives(my_hp(),expectedRounds,safeExpectedDamageTaken())) {
 		print("we're taking too much damage!", "orange");
 		takingTooMuchDamage = true;
 	}

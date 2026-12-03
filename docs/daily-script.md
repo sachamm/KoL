@@ -649,3 +649,19 @@ The catalogue close-out uses the same shared-credit allocation as the IoTM
 route instead of buying cookie sheets unconditionally. Twenty-two offline
 checks cover native rows and joint budgets. Its exhausted-credit guard also
 passed live at zero credits without spending turns, adventures, Meat or MP.
+
+Army of Toddlers now participates in charged garbage-shirt XP fights at the
+existing high-XP threshold (625 monster HP). It requires the learned unused
+skill, enough surplus MP after pending setup and the estimated kill, and a
+safe extra round. The daily flag and native skill availability guard the cast;
+looping setup macros are skipped because their MP cost is not bounded here.
+The live skill description was read without casting; a fresh XP cast still
+needs its combat scenario.
+
+Combat forecasts no longer substitute one damage for zero progress, divide by
+zero when the foe heals, or count a retaliation after a lethal final blow.
+Timeout checks use the remaining rounds, including for modeled instant kills.
+Exact fatal incoming damage fails the survival gate, and large forecasts use
+floating-point multiplication. Passive healing is still uncredited without a
+guaranteed model. Nineteen new cases bring the consult checks to 39; the shared
+macro parsing tests bring KoLUtils to 145 checks.

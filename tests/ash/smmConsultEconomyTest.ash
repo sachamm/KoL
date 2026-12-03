@@ -33,6 +33,25 @@ void main() {
 	check(smmDartBuffMacro(true,true,targets,1)=="","the final dart is reserved");
 	remove targets["Butt"];
 	check(smmDartBuffMacro(true,false,targets,3)=="","an absent butt is never targeted");
+	check(expectedRoundsToKill($monster[fluffy bunny],100,0)==1000000,"no observed damage cannot be treated as one damage per round");
+	check(expectedRoundsToKill($monster[fluffy bunny],100,-1)==1000000,"healing the foe is not damage progress");
+	check(expectedRoundsToKill($monster[fluffy bunny],0,0)==0,"a defeated foe needs no more actions");
+	check(expectedRoundsToKill($monster[fluffy bunny],100,100)==1,"an exact lethal hit is one round");
+	check(expectedRoundsToKill($monster[fluffy bunny],101,100)==2,"a barely surviving foe needs another round");
+	check(!willKillBeforeTimeout($monster[fluffy bunny],100,0),"a non-damaging action cannot pass the timeout gate");
+	check(smmConsultSurvives(1,1,10000),"a lethal first blow does not require surviving another retaliation");
+	check(!smmConsultSurvives(100,2,100),"a nonlethal first hit followed by fatal retaliation cannot be survived");
+	check(smmConsultSurvives(101,2,100),"surviving the only retaliation with one HP is sufficient");
+	check(smmConsultSurvives(1,20,0),"a foe that deals zero damage does not cause division by zero");
+	check(!smmConsultSurvives(100,1000000,0),"a non-damaging stalemate is not a demonstrated kill");
+	check(!smmConsultSurvives(0,1,0) && !smmConsultSurvives(100,1,-1),"invalid health or incoming damage cannot establish safety");
+	check(!smmConsultSurvives(1000000000,100,1000000000),"large incoming damage cannot overflow into a safe forecast");
+	check(smmToddlerXPWorthwhile(1,625,50,50,0,100),"a charged XP shirt and high-XP fight can spend exactly the surplus MP");
+	check(!smmToddlerXPWorthwhile(0,1000,100,50,0,100),"a discharged shirt cannot justify the daily XP cast");
+	check(!smmToddlerXPWorthwhile(1,624,100,50,0,100),"small fights preserve the daily XP cast");
+	check(!smmToddlerXPWorthwhile(1,1000,49,50,0,100),"the optional XP cast cannot consume reserved combat MP");
+	check(!smmToddlerXPWorthwhile(1,1000,100,50,50,100),"an unsafe extra round preserves the daily cast");
+	check(smmToddlerXPMacro($monster[fluffy bunny],1000,"")=="","unlearned Army of Toddlers never emits a combat action");
 	if (failures==0) print("PASS smmConsultEconomyTest: "+checks+" checks");
 	else print("FAILED smmConsultEconomyTest: "+failures+" of "+checks);
 }
