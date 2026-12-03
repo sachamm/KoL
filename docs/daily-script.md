@@ -271,3 +271,23 @@ the attempt. Nine offline cases cover the boundary. The Big Book of Pirate
 Insults is used only while at least one of the eight insults is unlearned;
 Tquilla's live read found all eight learned. `runTurn` already processes
 `choice_follows_fight()` after combat, so its contrary legacy note was removed.
+
+The follow-up pass on December 2 resolves the Dart Holster's body parts from
+Mafia's current dartboard, using the actual skill ID for butt or torso. An
+absent part produces no command, and the last dart is retained. Five additional
+consult cases cover changing boards, unwanted and absent parts and the reserve.
+
+KoLUtils branch `codex/finish-todos-dec02` adds configurable per-copy and batch
+confirmation limits to `fullAcquire` and stops its retrieval fallback after a
+declined purchase. Skillbooks use Mafia's `item.skill` metadata. The free
+goofball helper submits only the exact free offer and checks that an item
+arrived. Tote switching protects remaining tree and shirt charges as well as
+champagne. Stillsuits stay on their current familiar; an unequipped suit goes
+only to an owned inactive familiar with an empty equipment slot, without
+switching the active familiar. Numberology uses `skillLevel144` and rechecks the
+three-adventure result after every successful cast. Yellow-ray preparation
+restores only the recommended skill's MP and considers Asdon fuel only for a
+recommended missile. These changes use the installed r29462 implementation and
+metadata; the logged-out utility suite covers 33 cases. Live actions have not
+been taken to exercise them. `smm_abs` was retained because r29462 has no native
+ASH `abs(int)` overload; replacing it with one fails verification.

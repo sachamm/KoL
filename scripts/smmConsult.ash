@@ -1440,6 +1440,20 @@ string doOlfaction(monster foe, string scriptSoFar) {
 
 
 
+string smmDartBuffMacro(boolean wantItem,boolean wantMeat,skill [string] targets,int dartsLeft) {
+	string macro;
+	int spare=max(0,dartsLeft-1); // preserve a dart for the next bullseye
+	foreach part, dart in targets {
+		string name=part.to_lower_case();
+		if (spare<1 || dart==$skill[none]) continue;
+		if ((wantItem && name=="butt") || (wantMeat && name=="torso")) {
+			macro+="if hasskill "+dart.to_int()+";skill "+dart.to_int()+";endif;";
+			spare-=1;
+		}
+	}
+	return macro;
+}
+
 // assumes the class stun is either done or not needed
 string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	print("doItemsAndBuffs");
@@ -1667,10 +1681,10 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 
     // EVERFUL DART HOLSTER -- if we're dressing for item or meat, throw a dart at the proper location to get a buff
     if (have_equipped($item[Everfull Dart Holster]) && "_dartsLeft".get_property().to_int() > 2 && have_effect($effect[Everything Looks Red]) > 0) { // we might throw 2 darts and we want to save a dart in case we want to use it for the instakill
-        if (kDressupSelectorKey.get_property().contains_text("item") || kDressupFamiliarSelectorKey.get_property().contains_text("item"))
-            scriptString += "skill Darts: Throw at Butt;";
-        if (kDressupSelectorKey.get_property().contains_text("meat") || kDressupFamiliarSelectorKey.get_property().contains_text("meat"))
-            scriptString += "skill Darts: Throw at Torso;";
+        scriptString += smmDartBuffMacro(
+            kDressupSelectorKey.get_property().contains_text("item") || kDressupFamiliarSelectorKey.get_property().contains_text("item"),
+            kDressupSelectorKey.get_property().contains_text("meat") || kDressupFamiliarSelectorKey.get_property().contains_text("meat"),
+            dart_parts_to_skills(),get_property("_dartsLeft").to_int());
     }
 
 

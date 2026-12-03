@@ -15,6 +15,17 @@ void main() {
 	check(smmPickpocketDropUseful(0,"",0,0),"unknown rates retain the attempt");
 	check(smmPickpocketDropUseful(0,"0",0,0),"unknown type-zero drops retain the attempt");
 	check(!smmPickpocketDropUseful(100,"n",0,0),"non-pickpocketable drops do not cause a steal");
+	skill [string] targets;
+	check(smmDartBuffMacro(true,true,targets,3)=="","a foe with no dartboard receives no invented body-part skills");
+	targets["Butt"]=to_skill(7514);
+	targets["torso"]=to_skill(7517);
+	targets["head"]=to_skill(7513);
+	string darts=smmDartBuffMacro(true,true,targets,3);
+	check(darts.contains_text("skill 7514;") && darts.contains_text("skill 7517;") && !darts.contains_text("skill 7513;"),"the current dartboard resolves wanted parts to their actual skill IDs");
+	check(!smmDartBuffMacro(true,false,targets,3).contains_text("skill 7517;"),"item farming does not spend a dart for Meat");
+	check(smmDartBuffMacro(true,true,targets,1)=="","the final dart is reserved");
+	remove targets["Butt"];
+	check(smmDartBuffMacro(true,false,targets,3)=="","an absent butt is never targeted");
 	if (failures==0) print("PASS smmConsultEconomyTest: "+checks+" checks");
 	else print("FAILED smmConsultEconomyTest: "+failures+" of "+checks);
 }
