@@ -513,3 +513,21 @@ learned and its MP is already on hand, avoiding an unavailable cast or implicit
 recovery purchases. Its boolean wrapper verifies the effect is gone. This
 matches the daily engine's existing conservative cure policy; no hot-tub soak
 or live cure was spent for this cleanup.
+
+KoLUtils' aftercore post-adventure routine now follows explicit Meat and item
+moods with the boombox, using the native `_boomBoxSongsLeft` allowance (11 at
+rollover in r29462). It changes only a mismatched active track; an absent box,
+exhausted switches, an unknown mood or a silent box produces no request. Set
+`smm.boombox.followMood=false` to manage tracks manually. Ten utility cases cover
+these boundaries (111 utility checks total). This is a contextual farming rule,
+not a claim that either song is optimal at every market price.
+
+The Love Potion note refers to one native resource: item `Love Potion #XYZ`
+grants `Tainted Love Potion`. Its modifiers depend on the cached `lovePotion`
+code; zero grants positive stats and HP/MP capacity despite the effect's name.
+The aftercore post-adventure helper uses only an owned zero-code copy when the
+effect is absent, and verifies both consumption and the effect. Empty, malformed
+or nonzero codes do not trigger use; an active effect or any buffed stat at 100
+or below also prevents it, preserving FantasyRealm-style preparation. There is
+no automatic removal of variable effects by name. Disable with
+`smm.lovePotion.autoUseZero=false`. Ten more utility cases pass (121 total).

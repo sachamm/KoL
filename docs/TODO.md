@@ -166,6 +166,4 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - `isErrorPage()`: probably a more efficient way to do this
 - `endGameTurnsSpent()`: can probably do everything in xpath...
-- `postAdventure()`: play with the boombox (11 a day)
-- `postAdventure()`: LOVe potion #0 and tainted LOVe potion
 - `postAdventure()`: could add one for familiar minigame completion
