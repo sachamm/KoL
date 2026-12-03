@@ -173,26 +173,54 @@ void smmIRGenerateEmbers() {
 
 // 2024-06 Mini Kiwi: trade surplus mini kiwis at the Kiwi Kwiki Mart when the
 // product is worth more than the kiwis. Kiwis are tradeable and a Museum item,
-// so they carry their own sale or collection cost. Mixed-currency rows (the
-// kiwitini) are not priced by smmIRShopPrice and are skipped.
+// so they carry their own sale or collection cost. Read the complete native
+// recipe: the kiwitini also consumes a bottle of vodka.
+string smmIRKiwiCostKey(int [item] costs) {
+    if (!(costs contains $item[mini kiwi]) || costs[$item[mini kiwi]]<1) return "";
+    string key;
+    foreach input, amount in costs {
+        if (input==$item[none] || amount<1) return "";
+        key+=input.to_int()+":"+amount+";";
+    }
+    return key;
+}
+
+boolean smmIRKiwiMayPay(int [item] costs, int copies) {
+    if (copies<1 || smmIRKiwiCostKey(costs)=="") return false;
+    foreach input, amount in costs if (item_amount(input)<amount*copies) return false;
+    foreach input, amount in costs if (!smmIRMayConsume(input,amount*copies)) return false;
+    return true;
+}
+
+boolean smmIRKiwiDailyAllowed(item product, int copies, int used, int cap, boolean spiritsBought) {
+    if (copies<1 || used<0 || copies>max(0,cap)-used) return false;
+    return product!=$item[mini kiwi intoxicating spirits] || (copies==1 && !spiritsBought);
+}
+
 void smmIRGenerateKiwi() {
     item kiwi=$item[mini kiwi];
     coinmaster shop=$coinmaster[Kiwi Kwiki Mart];
     int trades=max(0,smmIRSetting("kiwiBuyCap",5).to_int())-smmIRDayCount("kiwiBuys");
     if (item_amount(kiwi)<1 || !is_accessible(shop) || trades<1) return;
     foreach it in $items[mini kiwi bikini,mini kiwi icepick,mini kiwi whipping stick,mini kiwi invisible dirigible,mini kiwi silicon tiepin,
-        mini kiwi intoxicating spirits,mini kiwi antimilitaristic hippy petition,mini kiwi illicit antibiotic,mini kiwi tipi] {
+        mini kiwi intoxicating spirits,mini kiwi antimilitaristic hippy petition,mini kiwi illicit antibiotic,mini kiwi tipi,mini kiwitini] {
         if (it==$item[mini kiwi intoxicating spirits] && get_property("_miniKiwiIntoxicatingSpiritsBought").to_boolean()) continue;
-        int price=smmIRShopPrice(shop,it);
-        if (price<1 || !smmIRMayConsume(kiwi,price)) continue;
-        float value=smmIRRewardValue(it); float input=smmIRInputValue(kiwi,price);
-        if (value<=input && !(smmMuseumEnabled() && smmMuseumProgress(it,1)>0)) continue;
-        SmmIRWork work; work.kind="more.kiwi"; work.product=it; work.option=price; work.counter="kiwiBuys";
-        work.why="Pays "+price+" mini kiwi"+(price>1 ? "s" : "")+" (worth "+round(input)+" Meat as inputs: "+smmIRValueNote(kiwi)+") for "+it+", which is worth "+round(value)+" Meat; "+smmIRValueNote(it)+".";
-        work.expect=it+" +1 in inventory and mini kiwis -"+price+", per copy.";
+        int [item] recipe=sell_cost(shop,it);
+        if (!smmIRKiwiMayPay(recipe,1)) continue;
+        float value=smmIRRewardValue(it); float inputCost;
+        string ingredients;
+        foreach input, amount in recipe {
+            inputCost+=smmIRInputValue(input,amount);
+            ingredients+=(ingredients=="" ? "" : ", ")+amount+" "+input;
+        }
+        if (value<=inputCost && !(smmMuseumEnabled() && smmMuseumProgress(it,1)>0)) continue;
+        SmmIRWork work; work.kind="more.kiwi"; work.product=it; work.parameters=smmIRKiwiCostKey(recipe); work.counter="kiwiBuys";
+        work.why="Pays "+ingredients+" (worth "+round(inputCost)+" Meat as inputs) for "+it+", worth "+round(value)+" Meat; "+smmIRValueNote(it)+". All ingredients use shared inventory pools and Museum reserves.";
+        work.expect=it+" +1 in inventory and exactly "+ingredients+" consumed, per copy.";
         string id="2024-06.kiwi."+it.to_int();
-        smmIRAdd(id,"Trade "+price+" mini kiwis for "+it,work,value,input,"route.item."+kiwi.to_int(),price);
+        smmIRAdd(id,"Trade "+ingredients+" for "+it,work,value,inputCost,"",0);
         if (!(smmIRActions contains id)) continue;
+        foreach input, amount in recipe smmIRActions[id].costs["route.item."+input.to_int()]=amount;
         // The daily cap is shared by every kiwi trade in the plan.
         smmIRActions[id].costs["route.kiwiBuys"]=1;
         smmIRBatch(id,it==$item[mini kiwi intoxicating spirits] ? 1 : trades);
@@ -297,14 +325,19 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
     }
     if (work.kind=="more.kiwi") {
         coinmaster shop=$coinmaster[Kiwi Kwiki Mart];
-        int price=smmIRShopPrice(shop,work.product);
+        int [item] recipe=sell_cost(shop,work.product);
         int copies=max(1,work.batch);
-        if (price<1 || price!=work.option || !smmIRMayConsume($item[mini kiwi],price*copies)) return false;
-        int before=item_amount(work.product); int kiwis=item_amount($item[mini kiwi]);
+        if (work.parameters=="" || smmIRKiwiCostKey(recipe)!=work.parameters || !is_accessible(shop)
+            || !smmIRKiwiMayPay(recipe,copies) || work.counter!="kiwiBuys"
+            || !smmIRKiwiDailyAllowed(work.product,copies,smmIRDayCount("kiwiBuys"),smmIRSetting("kiwiBuyCap",5).to_int(),get_property("_miniKiwiIntoxicatingSpiritsBought").to_boolean())) return false;
+        int before=item_amount(work.product);
+        int [item] inputBefore;
+        foreach input in recipe inputBefore[input]=item_amount(input);
         buy(shop,copies,work.product);
         // Count what actually arrived, even when it is fewer than planned.
         smmIRDayBump(work.counter,item_amount(work.product)-before);
-        return item_amount(work.product)>=before+copies && item_amount($item[mini kiwi])<kiwis;
+        foreach input, amount in recipe if (inputBefore[input]-item_amount(input)!=amount*copies) return false;
+        return item_amount(work.product)==before+copies;
     }
     if (work.kind=="more.create") {
         int copies=max(1,work.batch);
