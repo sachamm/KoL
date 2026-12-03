@@ -175,8 +175,8 @@ void smmIRGenerateEmbers() {
 // product is worth more than the kiwis. Kiwis are tradeable and a Museum item,
 // so they carry their own sale or collection cost. Read the complete native
 // recipe: the kiwitini also consumes a bottle of vodka.
-string smmIRKiwiCostKey(int [item] costs) {
-    if (!(costs contains $item[mini kiwi]) || costs[$item[mini kiwi]]<1) return "";
+string smmIRPhysicalCostKey(int [item] costs) {
+    if (count(costs)<1) return "";
     string key;
     foreach input, amount in costs {
         if (input==$item[none] || amount<1) return "";
@@ -185,11 +185,18 @@ string smmIRKiwiCostKey(int [item] costs) {
     return key;
 }
 
-boolean smmIRKiwiMayPay(int [item] costs, int copies) {
-    if (copies<1 || smmIRKiwiCostKey(costs)=="") return false;
-    foreach input, amount in costs if (item_amount(input)<amount*copies) return false;
-    foreach input, amount in costs if (!smmIRMayConsume(input,amount*copies)) return false;
+string smmIRKiwiCostKey(int [item] costs) {
+    return (costs contains $item[mini kiwi]) && costs[$item[mini kiwi]]>0 ? smmIRPhysicalCostKey(costs) : "";
+}
+
+boolean smmIRPhysicalMayPay(int [item] costs,int copies) {
+    if (copies<1 || smmIRPhysicalCostKey(costs)=="") return false;
+    foreach input, amount in costs if (item_amount(input)<amount*copies || !smmIRMayConsume(input,amount*copies)) return false;
     return true;
+}
+
+boolean smmIRKiwiMayPay(int [item] costs, int copies) {
+    return smmIRKiwiCostKey(costs)!="" && smmIRPhysicalMayPay(costs,copies);
 }
 
 boolean smmIRKiwiDailyAllowed(item product, int copies, int used, int cap, boolean spiritsBought) {
@@ -309,6 +316,32 @@ boolean smmIRCatalogueReady() {
         && get_property("availableMrStore2002Credits").to_int()>0;
 }
 
+boolean smmIRCollectionGearShop(coinmaster shop) {
+    return shop==$coinmaster[Spacegate Fabrication Facility] || shop==$coinmaster[Your SpinMaster&trade; lathe];
+}
+
+void smmIRGenerateShopGear() {
+    if (!smmMuseumEnabled()) return;
+    foreach it in $items[] {
+        coinmaster shop=it.seller;
+        if (!smmIRCollectionGearShop(shop) || !is_accessible(shop) || to_slot(it)==$slot[none]
+            || !is_displayable(it) || smmMuseumProgress(it,1)<=0) continue;
+        int [item] costs=sell_cost(shop,it);
+        if ((costs contains it) || !smmIRPhysicalMayPay(costs,1)) continue;
+        float input; string payment;
+        foreach currency, amount in costs {
+            input+=smmIRInputValue(currency,amount);
+            payment+=(payment=="" ? "" : ", ")+amount+" "+currency;
+        }
+        SmmIRWork work; work.kind="more.shopgear"; work.product=it; work.counter=shop.shopid; work.parameters=smmIRPhysicalCostKey(costs);
+        work.why="Known Museum gap: "+it+" costs "+payment+" (input opportunity cost "+round(input)+" Meat). Only physical surplus inputs are used; "+smmIRValueNote(it)+".";
+        work.expect=it+" +1, exactly "+payment+" consumed, and unchanged turns, adventures, Meat and MP.";
+        string id=(shop.shopid=="lathe" ? "2019-10.lathe." : "2017-04.spacegate.")+it.to_int();
+        smmIRAdd(id,"Make collection gear at "+shop+": "+it,work,smmIRRewardValue(it),input,"",0);
+        if (smmIRActions contains id) foreach currency, amount in costs smmIRActions[id].costs["route.item."+currency.to_int()]=amount;
+    }
+}
+
 void smmIRGenerateCatalogue() {
     if (!smmIRCatalogueReady()) return;
     coinmaster shop=$coinmaster[Mr. Store 2002];
@@ -329,10 +362,25 @@ void smmIRGenerateCatalogue() {
 }
 
 void smmIRMoreGenerate() {
-    smmIRGenerateZirconia(); smmIRGenerateDuffel(); smmIRGenerateTaker(); smmIRGenerateEmbers(); smmIRGenerateKiwi(); smmIRGenerateLeaves(); smmIRGeneratePhotoBooth(); smmIRGenerateCatalogue();
+    smmIRGenerateZirconia(); smmIRGenerateDuffel(); smmIRGenerateTaker(); smmIRGenerateEmbers(); smmIRGenerateKiwi(); smmIRGenerateLeaves(); smmIRGeneratePhotoBooth(); smmIRGenerateCatalogue(); smmIRGenerateShopGear();
 }
 
 boolean smmIRMoreDispatch(SmmIRWork work) {
+    if (work.kind=="more.shopgear") {
+        coinmaster shop=work.product.seller;
+        int [item] costs=sell_cost(shop,work.product);
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.batch<0 || work.batch>1 || !smmIRCollectionGearShop(shop)
+            || shop.shopid!=work.counter || !is_accessible(shop) || to_slot(work.product)==$slot[none] || !is_displayable(work.product)
+            || !smmMuseumEnabled() || smmMuseumProgress(work.product,1)<=0 || (costs contains work.product)
+            || work.parameters=="" || work.parameters!=smmIRPhysicalCostKey(costs) || !smmIRPhysicalMayPay(costs,1)) return false;
+        int [item] before;
+        foreach currency in costs before[currency]=item_amount(currency);
+        int product=item_amount(work.product); int meat=my_meat(); int mp=my_mp(); int turns=total_turns_played(); int adventures=my_adventures();
+        buy(shop,1,work.product);
+        foreach currency, amount in costs if (item_amount(currency)!=before[currency]-amount) return false;
+        return item_amount(work.product)==product+1 && my_meat()==meat && my_mp()==mp && total_turns_played()==turns
+            && my_adventures()==adventures && !handling_choice() && current_round()==0;
+    }
     if (work.kind=="more.catalogue") {
         coinmaster shop=$coinmaster[Mr. Store 2002];
         int price=smmIRShopPrice(shop,work.product);

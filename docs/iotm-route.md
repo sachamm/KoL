@@ -214,3 +214,27 @@ The December 3 verification pass ran 73 isolated CLI invocations, including
 46 case scripts with 2,120 assertions; every compile, expected refusal,
 rollover/fence check and static assertion passed. KoLUtils separately passed
 145 mechanics checks. Logs remain outside Git in the task runtime.
+
+Collection gear at the Spacegate Fabrication Facility and SpinMaster lathe
+now uses exact native item currencies, including each special lathe wood.
+Candidates require a known Museum gap, shop access and owned surplus inputs;
+the route prices their opportunity cost and shares inventory pools with other
+conversions. Recipes are frozen in the plan and rechecked before buying.
+The worker confirms the exact gear and input changes and unchanged turns,
+adventures, Meat and MP. It excludes property/Meat currencies, tattoo units
+and other non-equipment goods. Existing Sept-Ember and Mini Kiwi gear rows
+already use the collection policy. Eleven new offline cases pass, including
+special woods and the 3,000-research insignia; all seventeen Kiwi input cases
+still pass after sharing the physical-recipe validation.
+
+KoLUtils now supplies the Monodent lightning banisher to shared combat users:
+eleven charges, one replaceable slot until rollover, and the entire paid-turn
+cost. It is kept behind free sources, requires the owned weapon and respects
+reservations. The live zero-budget check confirmed eleven charges and a 4,500
+modeled turn cost with no resource or equipment changes. It did not cast a
+bolt. KoLUtils passes 154 mechanics checks; the 140 daily-core, 39 consult,
+57 dressup and 14 Cupid checks also pass against the new selector.
+The leased live survey found eight displayable equipment rows with known
+rankings, two payable from surplus and one generated candidate. Its stale
+recipe refusal left the full inventory, turns, adventures, Meat and MP
+unchanged. The expanded regression run passed all 74 CLI invocations.

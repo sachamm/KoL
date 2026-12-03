@@ -538,7 +538,7 @@ float smmIRWorkProgress(SmmIRWork work) {
     if (work.kind=="coin.buy" || work.kind=="bones.buy" || work.kind=="craft"
         || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
         || work.kind=="more.cast" || work.kind=="more.buy" || work.kind=="more.kiwi" || work.kind=="more.create" || work.kind=="more.photo" || work.kind=="more.catalogue"
-        || work.kind=="cupid.collect" || (work.kind=="garden" && work.foe==$monster[none])) return smmMuseumProgress(work.product,1);
+        || work.kind=="more.shopgear" || work.kind=="cupid.collect" || (work.kind=="garden" && work.foe==$monster[none])) return smmMuseumProgress(work.product,1);
     if (work.kind=="locket" || work.kind=="sword.seed" || (work.kind=="garden" && work.foe!=$monster[none])) {
         monster loot=work.foe;
         if (work.kind!="sword.seed" && work.companion==$familiar[Sword of S Words] && work.foe.copyable && !work.foe.boss && get_property("_swordOfSWordsKills").to_int()<100) {

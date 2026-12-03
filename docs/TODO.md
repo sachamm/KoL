@@ -76,11 +76,10 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 - [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Its measured rate covers grind targets only; log other sources too. [target-register.md](target-register.md)
 - [ ] **Portfolio.** One budgeted buy-or-sell decision across many items, an audit of legacy consumers outside the route, and collection-aware production chains. [collection-objective.md](collection-objective.md)
 - [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
-- [ ] **Shop gear never bought** with an IoTM's own currency (Sept-Ember, lathe, Mini Kiwi, Spacegate gear): Display Case targets.
 
 ## 6. IoTM route
 
-- [ ] **Items without an adapter**, newest first: shrunken head, Monodent wave and lightning, Möbius ring, Cooler Yeti, Peridot of Peril, Peace Turkey, then everything from August 2024 back that the route does not list. [iotm-route.md](iotm-route.md)
+- [ ] **Items without an adapter**, newest first: shrunken head, Monodent wave and route-specific lightning allocation (the shared KoLUtils combat banisher is now implemented), Möbius ring, Cooler Yeti, Peridot of Peril, Peace Turkey, then everything from August 2024 back that the route does not list. [iotm-route.md](iotm-route.md)
 - [ ] **Parts left out of existing adapters**: Photo Booth buff selection, TakerSpace workshed comparison, bat wings' other abilities, Sept-Ember fights, leaf monsters.
 - [ ] **The legendary seal-clubbing club** has no worker by design: its three skills need a valuation first (Across the Battlefield, Next Week, Back in Time). The Skeleton of Crimbo Past and Meat Shield Maiden workers already exist and start now that the familiars are owned; check them on a live run.
 
