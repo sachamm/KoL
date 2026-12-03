@@ -457,3 +457,13 @@ Mysticality and Moxie options (1, 2 and 3). The helper temporarily sets that
 choice and restores the prior value even after an abort; it verifies the daily
 flag, gained substats, completed choice and unchanged turn count. It has been
 compiled offline; the daily reward has not been claimed for live validation.
+
+Final follow-up checks on December 2: the complete `smmdaily-tests.sh` suite
+passes with both task branches, including compilation, all ASH cases, refusal,
+abort, rollover and fence scenarios. KoLUtils passes 94 logged-out checks; the
+four Windows harnesses pass 43 diagnostics, 45 evidence, 37 login and 18 ownership
+cases. The snapshot suite passes four cases. Runtime files and receipts remain
+outside Git. Changes are committed on each repository's
+`codex/finish-todos-dec02` branch; integration checkouts are unchanged. The
+follow-up's attempted Museum refresh stopped before login because another
+KoLmafia session was open, so there is no new live acceptance evidence.
