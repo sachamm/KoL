@@ -98,6 +98,15 @@ void main() {
 		check(t.spends_turns && !t.museum && t.phase == 4 && t.ready_fn != "", id + " spends completion turns behind a readiness test");
 	}
 	// sea maps: best first, only what Big Brother sells and the sand dollars cover
+	check(smmCSeaMapFlag($item[map to the Marinara Trench])=="mapToTheMarinaraTrenchPurchased" && smmCSeaMapFlag($item[seal tooth])=="", "only known sea maps name a permanent unlock flag");
+	check(smmCSeaMapConfirmed(true,50,60,10),"a virtual map succeeds from its unlock flag and exact payment without a physical item gain");
+	check(!smmCSeaMapConfirmed(false,50,60,10),"currency spent without the permanent unlock is not success");
+	check(!smmCSeaMapConfirmed(true,50,60,60),"an existing unlock with no payment does not book a new purchase");
+	check(!smmCSeaMapConfirmed(true,50,60,9) && !smmCSeaMapConfirmed(true,50,60,11),"overpayment and partial payment both fail the purchase boundary");
+	check(!smmCSeaMapConfirmed(true,0,60,60) && !smmCSeaMapConfirmed(true,50,40,0),"invalid prices and insufficient starting currency cannot confirm a purchase");
+	int mapTurns=total_turns_played(); int mapMeat=my_meat();
+	smmDCompletionSeaMaps();
+	check(total_turns_played()==mapTurns && my_meat()==mapMeat,"logged-out map execution stops before native buying");
 	int [item] seaPrice = {$item[map to the Marinara Trench]: 50, $item[map to the Dive Bar]: 50, $item[map to Madness Reef]: 50, $item[map to Anemone Mine]: 50, $item[map to the Skate Park]: 25};
 	boolean [string] seaBought = {"mapToAnemoneMinePurchased": true};
 	check(smmCNextSeaMap(seaBought, seaPrice, 60) == $item[map to the Marinara Trench], "the Marinara Trench map comes first");

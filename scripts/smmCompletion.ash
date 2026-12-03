@@ -440,6 +440,18 @@ boolean smmCBowRide() {
 // waits. Best first: the Trench, then the zones the sea grind can use.
 string kSmmCSeaMaps = "map to the Marinara Trench:mapToTheMarinaraTrenchPurchased|map to the Dive Bar:mapToTheDiveBarPurchased|map to Madness Reef:mapToMadnessReefPurchased|map to Anemone Mine:mapToAnemoneMinePurchased|map to the Skate Park:mapToTheSkateParkPurchased";
 
+string smmCSeaMapFlag(item map) {
+	foreach i, pair in split_string(kSmmCSeaMaps,"\\|") {
+		string [int] parts=split_string(pair,":");
+		if (map==to_item(parts[0])) return parts[1];
+	}
+	return "";
+}
+
+boolean smmCSeaMapConfirmed(boolean unlocked,int price,int before,int after) {
+	return unlocked && price>0 && before>=price && after>=0 && after==before-price;
+}
+
 // The first map not yet bought that the sand dollars cover. Maps Big Brother
 // will not sell (price 0 or less: KoLmafia lists none, or the class gets the
 // zone from Little Brother) are passed over.
@@ -481,17 +493,32 @@ string smmDCompletionSeaMapsReady() {
 	return "";
 }
 
+boolean smmCSeaMapBuy(item map) {
+	string flag=smmCSeaMapFlag(map);
+	if (my_id()<1 || current_round()>0 || handling_choice() || flag=="" || get_property(flag).to_boolean()
+		|| !is_accessible($coinmaster[Big Brother])) return false;
+	int price=sell_price($coinmaster[Big Brother],map);
+	int before=item_amount($item[sand dollar]);
+	if (price<1 || before<price) return false;
+	// Native buy() tests physical inventory gain. Sea maps are virtual:
+	// BigBrotherRequest confirms them through their permanent unlock flags.
+	boolean ignored = buy($coinmaster[Big Brother], 1, map);
+	boolean unlocked=get_property(flag).to_boolean();
+	int spent=before-item_amount($item[sand dollar]);
+	if (!smmCSeaMapConfirmed(unlocked,price,before,item_amount($item[sand dollar]))) {
+		if (spent!=0) abort("completion.seamaps: unconfirmed unlock/currency result for "+map+" (unlock="+unlocked+", spent="+spent+", expected="+price+"); inspect before retrying");
+		print("completion.seamaps: no confirmed purchase of " + map + "; leaving the rest for a look by hand", "orange");
+		return false;
+	}
+	print("completion.seamaps: bought " + map + " for " + (before - item_amount($item[sand dollar])) + " sand dollars", "blue");
+	return true;
+}
+
 void smmDCompletionSeaMaps() {
+	if (my_id()<1 || current_round()>0 || handling_choice() || !is_accessible($coinmaster[Big Brother])) return;
 	for i from 1 to 5 {
 		item map = smmCNextSeaMap(smmCSeaMapsBought(), smmCSeaMapPrices(), item_amount($item[sand dollar]));
-		if (map == $item[none]) return;
-		int before = item_amount($item[sand dollar]);
-		boolean ok = buy($coinmaster[Big Brother], 1, map);
-		if (!ok || item_amount($item[sand dollar]) >= before) {
-			print("completion.seamaps: Big Brother did not sell " + map + "; leaving the rest for a look by hand", "orange");
-			return;
-		}
-		print("completion.seamaps: bought " + map + " for " + (before - item_amount($item[sand dollar])) + " sand dollars", "blue");
+		if (map == $item[none] || !smmCSeaMapBuy(map)) return;
 	}
 }
 
