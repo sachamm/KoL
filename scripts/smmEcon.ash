@@ -29,7 +29,40 @@ have to re-"using" them after resetting the name space)
 
 
 
+float smmWarMeatPerToken(int quote, int tokens) {
+	return quote > 0 && tokens > 0 ? quote / to_float(tokens) : 0.0;
+}
+
+void warProfiteering(coinmaster merchant) {
+	print("War exchange catalogue: " + merchant + " (cached prices; availability depends on war state)", "blue");
+	item [int] outputs;
+	float [item] outputValue;
+	float bestOutput;
+	foreach it in $items[] {
+		if (!sells_item(merchant, it)) continue;
+		int quote = max(autosell_price(it), is_tradeable(it) ? historical_price(it) : 0);
+		float perToken = smmWarMeatPerToken(quote, sell_price(merchant, it));
+		outputs[count(outputs)] = it;
+		outputValue[it] = perToken;
+		bestOutput = max(bestOutput, perToken);
+	}
+	sort outputs by -outputValue[value];
+	foreach i, it in outputs
+		print("buy " + it + ": " + sell_price(merchant, it) + " tokens; " + outputValue[it] + " cached Meat/token");
+	foreach it in $items[] {
+		if (!buys_item(merchant, it)) continue;
+		int quote = max(autosell_price(it), is_tradeable(it) ? historical_price(it) : 0);
+		int tokens = buy_price(merchant, it);
+		float tradeValue = tokens * bestOutput;
+		print("trade in " + it + ": " + tokens + " tokens; quoted output value " + tradeValue
+			+ "; keep/sell quote " + quote + "; quoted difference " + (tradeValue - quote));
+	}
+	print("Quotes are not realised proceeds. This report does not buy, trade, or price combat turns.");
+}
+
 void warProfiteering() {
+	warProfiteering($coinmaster[Dimemaster]);
+	warProfiteering($coinmaster[Quartersmaster]);
 }
 
 
@@ -795,34 +828,75 @@ void prEconomics () {
 
 
 
+// Expected selection weight in the installed garbo AutumnAtonManager model:
+// two raw rolls plus eight rolls subject to the visual-acuity cutoff.
+float smmAutumnatonDropExpectation(float rate, string type, int acuityUpgrades) {
+	if (rate <= 0 || (type != "" && type != "c" && type != "0")) return 0.0;
+	float chance = min(100.0, rate) / 100.0;
+	int cutoff = 15 - 5 * min(2, max(0, acuityUpgrades));
+	return chance * (rate >= cutoff ? 10 : 2);
+}
+
+float smmAutumnatonCappedValue(float totalWeight, float quotedValue, int slots) {
+	if (totalWeight <= 0 || quotedValue <= 0 || slots <= 0) return 0.0;
+	return quotedValue * min(1.0, slots / totalWeight);
+}
+
+item smmAutumnatonSeasonalItem(location loc) {
+	item [string,string] rewards = {
+		"outdoor": {"low":$item[autumn leaf], "mid":$item[autumn debris shield], "high":$item[autumn leaf pendant]},
+		"indoor": {"low":$item[AutumnFest ale], "mid":$item[autumn-spice donut], "high":$item[autumn breeze]},
+		"underground": {"low":$item[autumn sweater-weather sweater], "mid":$item[autumn dollar], "high":$item[autumn years wisdom]}
+	};
+	return rewards[loc.environment,loc.difficulty_level];
+}
+
+float smmAutumnatonSeasonalValue(item unique, int quote, boolean owned, float randomQuote, boolean cowcatcher) {
+	float total = cowcatcher ? max(0.0, randomQuote) : 0.0;
+	if (unique == $item[none]) return total;
+	if ($items[autumn debris shield,autumn leaf pendant,autumn sweater-weather sweater] contains unique)
+		// A newly acquired, untradeable collectible has no liquidation quote.
+		// An already-owned meltable is replaced with a random seasonal item.
+		return total + (owned ? max(0.0, randomQuote) : 0.0);
+	return total + max(0, quote);
+}
+
+float smmAutumnatonSeasonalValue(location loc, string upgrades) {
+	float randomQuote;
+	foreach it in $items[autumn leaf,AutumnFest ale,autumn breeze,autumn dollar,autumn years wisdom]
+		randomQuote += max(0, historical_price(it)) / 5.0;
+	item unique = smmAutumnatonSeasonalItem(loc);
+	return smmAutumnatonSeasonalValue(unique, historical_price(unique), available_amount(unique)>0, randomQuote, upgrades.contains_text("cowcatcher"));
+}
+
 int autumnatonLocationMeatValue(location aloc, int acuityUpgrades) {
-	float rval;
-
+	float totalWeight;
+	float quotedValue;
 	foreach mob, appear in appearance_rates(aloc) {
-		if (mob != $monster[none] && appear > 0 && count(ppItemDropsArray(mob)) > 1)
-			foreach idx, idr in ppItemDropsArray(mob) {
-				if (idr.type != "n" && idr.type != "b") {
-					float meatValue = historical_price(idr.drop) * (idr.rate / 100.0);
-					if (idr.type == "0")
-						meatValue = historical_price(idr.drop) * (5.0 / 100.0); // NO DATA (possibly because pp isn't allowed in this zone, such as Gingerbread City zones), so make an assumption of 5% drop rate
-
-// 					print("adding meatValue for " + aloc + ": " + meatValue);
-					rval += meatValue;
-					string ppType = dropTypeToString(idr.type);
-				}
-			}
+		if (mob == $monster[none] || appear <= 0 || mob.boss) continue;
+		foreach idx, idr in item_drops_array(mob) {
+			float weight = smmAutumnatonDropExpectation(idr.rate, idr.type, acuityUpgrades);
+			totalWeight += weight;
+			// Conditional/unknown drops can occupy a slot, but their proceeds
+			// are not promised. Pickpocket-only drops have no selection weight.
+			if (idr.type == "") quotedValue += weight * max(0, historical_price(idr.drop));
+		}
 	}
-
-	return rval;
+	string upgrades = get_property("autumnatonUpgrades");
+	int slots = 3 + (upgrades.contains_text("leftarm1") ? 1 : 0) + (upgrades.contains_text("rightarm1") ? 1 : 0);
+	return smmAutumnatonCappedValue(totalWeight, quotedValue, slots) + smmAutumnatonSeasonalValue(aloc, upgrades);
 }
 
 void autumnatonEconomicsForLocations(location [] locs) {
+	print("Autumn-aton estimated Meat per expedition: zone drops plus seasonal rewards, cached quotes; not realised proceeds.", "blue");
 	int i;
 	location [int] sortedLocations;
 	int [location] locationToValue;
 
 	foreach idx, aLoc in locs {
-		int locVal = autumnatonLocationMeatValue(aLoc, 0);
+		string upgrades = get_property("autumnatonUpgrades");
+		int acuity = (upgrades.contains_text("periscope") ? 1 : 0) + (upgrades.contains_text("radardish") ? 1 : 0);
+		int locVal = autumnatonLocationMeatValue(aLoc, acuity);
 		sortedLocations[i++] = aLoc;
 		locationToValue[aLoc] = locVal;
 	}

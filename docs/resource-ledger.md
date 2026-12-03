@@ -8,6 +8,30 @@ This began as a [ledger artifact](https://claude.ai/artifact/Xjw56BRhKZwbubhQu9W
 
 Read this with [aftercore goals](aftercore-goals.md), [collection policy](collection-objective.md), [target register](target-register.md), [daily spending](daily-spending.md), [diet](diet.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md) and [daily script plan](daily-script-plan.md). The plan and council papers explain corrections to the original ledger; plans and code coverage are not proof that a live day completed.
 
+## Economic reports checked December 3
+
+`warProfiteering()` now reports both native war coinmaster catalogues. Outputs
+are ranked by cached Meat per dime or quarter, using the better of autosell and
+a tradeable item's historical quote. Trade-ins show the tokens received,
+their quoted best-output value and the foregone keep/sell quote. Native
+`sells_item`/`sell_price` and `buys_item`/`buy_price` supply the exchange rates;
+the report neither trades nor assumes the wartime shops are currently open.
+These are quoted exchange values, not a profit model for farming war combats.
+
+`autumnatonLocationMeatValue` now uses acuity cutoffs (15%, 10%, 5%), two raw
+drop rolls and eight cutoff rolls, bounded by the three to five item slots.
+It includes single-drop monsters, excludes pickpocket-only and other
+unsupported drops, and assigns no invented rate or proceeds to unknown or
+conditional drops. Arm, acuity and cowcatcher upgrades are read from the native
+upgrade list. Seasonal rewards follow the zone's environment/difficulty;
+already-owned meltables become a random seasonal reward, while newly acquired
+untradeable collectibles receive no invented liquidation price. The model is
+cross-checked against the installed garbo `AutumnAtonManager` and
+[libram's seasonal mapping](https://github.com/loathers/libram/blob/main/src/resources/2022/AutumnAton.ts).
+It is an expected quoted return per expedition, not a realised sale or a
+Museum allocation policy. Calibration against live returns remains section 7
+of TODO.md. The combined economic suite passes 25 offline checks in r29462.
+
 ## Decisions that change the allocation
 
 - **A paid adventure is worth 4,500 Meat, and that is now measured.** Both `valueOfAdventure` and `smm.TurnValue` are 4,500 in `data/smm-prefs.txt`. Six days of logs put a Barf Mountain turn at 4,592 Meat in cash (see [Measured turn value](#measured-turn-value-november-2328-2026)), so the figure stays. Do not restore the ledger's stale 500-versus-5,000 mismatch.
