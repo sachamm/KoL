@@ -306,13 +306,12 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 		// rval = maxStringAppend(rval, "switch Robortender"); // if we use_familiar we don't need to switch
 		famEEToEquip = $item[toggle switch (Bartend)];
 
-	// POCKET PROFESSOR -- custom for pocket professor because we want to get the friar's familiar buff
+	// POCKET PROFESSOR -- selecting an outfit must not consume the Friars'
+	// daily blessing. The actual copying worker prepares it before the fights.
 	} else if (contains_text(famSelector, "pocket professor")) {
  		use_familiar($familiar[Pocket Professor]);
 		// rval = maxStringAppend(rval, "switch Pocket Professor"); // if we use_familiar we don't need to switch
 		famEEToEquip = $item[Pocket Professor memory chip];
-		if (friars_available())
-			cli_execute("friars familiar");
 
 	// SHORTER-ORDER COOK -- make sure our previous familiar can use XP, since shorter-order cook gives the last fam 1 xp #short-order #short order #shortorder
 	} else if (contains_text(famSelector, "shorter-order cook")) {

@@ -109,7 +109,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
 - `smmConfirm()`: the smut orc camp is a poor last-ditch redirect default; find something better
-- `chooseFamiliar()`: move this to where the pocket professor is used
 - `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
 - `maximizerStringForDressup()`: unsure whether the melee-versus-ranged weapon choice is wanted
@@ -144,7 +143,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `burnFax()`: figure out benefit from other fams
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `LOVprep()`: detect specific thrall that causes a problem
-- `burnBuffs()`: conditional-ize this to make it faster
 - `burnFreeUseItems()`: sniff best and buy that catalogueEconomics
 - `spikolodonSneak()`: which outfit is best for each free combat
 - `grindGhostCostume()`: do first before grinding scarab beatles, use red-nosed snapper to track undead (sheet ghost), check others for tracking possibility

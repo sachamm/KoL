@@ -620,3 +620,18 @@ sections, unknown names and duplicate rows. Its file cache lasts one ASH
 invocation; restart after saving changed filters. This matches the r29462
 `FlaggedItems` format without pretending ASH can read unsaved in-memory edits.
 Nine new offline cases bring the utility suite to 140 checks.
+
+`burnBuffs` now checks native daily counters before dispatching the old
+commands. It skips unowned daily-use items and unavailable facilities, caps
+pool commands at the games remaining, fills absent pool buffs first, and casts
+only learned, unused skills affordable with MP on hand. CampAway stops when a
+request makes no counter progress. Lyle's sword visit requires owned wearable
+gear, checks its actual reward and restores the previous weapon; an ordinary
+Lyle request is skipped when already received. The Friars' familiar blessing
+has moved from general familiar selection to preparation for an actual
+Professor copying chain, with its native daily flag checked at both use sites.
+Eight offline checks cover partial/exhausted pool budgets and logged-out
+refusal. A guarded live call on Tquilla's already-used resources made zero
+counter changes, spent zero turns/adventures/Meat/organs and left the weapon
+unchanged. This verifies the exhausted-resource path, not every fresh-day buff
+claim or a new Professor chain.

@@ -1200,6 +1200,9 @@ void dressupForBackupCamera(location aLocation, int copiesToMake) {
 
 	// initial maximize so we know where our familiar's final level will be
 	automate_dressup(aLocation, selector, familiarSelector, maxString);
+	if (copiesToMake>=2 && my_familiar()==$familiar[Pocket Professor] && pocketProfessorLecturesAvailable()>0
+		&& !get_property("friarsBlessingReceived").to_boolean() && friars_available())
+		cli_execute("friars familiar");
 
 	// buff up if we need it
 	if (copiesToMake >= 2 && copiesToMake - 1 >= pocketProfessorLecturesAvailable()) {
@@ -3850,53 +3853,88 @@ void getCampAwayBuff() {
 }
 
 void burnCampAwayBuffs() {
+	if (!get_property("getawayCampsiteUnlocked").to_boolean()) return;
 	print("burnCampAwayBuffs", "green");
 	int numberToDo = 4 - to_int(get_property("_campAwayCloudBuffs")) - to_int(get_property("_campAwaySmileBuffs"));
 	if (numberToDo > 0)
 		for i from 1 to numberToDo {
+				int before=get_property("_campAwayCloudBuffs").to_int()+get_property("_campAwaySmileBuffs").to_int();
 				getCampAwayBuff();
+				if (get_property("_campAwayCloudBuffs").to_int()+get_property("_campAwaySmileBuffs").to_int()<=before) break;
 			}
 }
 
 
 
+string smmRemainingPoolGames(int used, boolean aggressive, boolean strategic, boolean stylish) {
+	if (used<0 || used>=3) return "";
+	string [int] names={"aggressive","strategic","stylish"};
+	boolean [int] active={aggressive,strategic,stylish};
+	int left=3-used;
+	string choices;
+	// Fill absent buffs first, then extend existing ones with any spare games.
+	for pass from 0 to 1 foreach i, name in names {
+		if (left<1 || active[i]!=(pass==1)) continue;
+		choices+=(choices=="" ? "" : ", ")+name; left--;
+	}
+	return "pool "+choices;
+}
+
 void burnBuffs() {
-//	burn_kgb("item");
-//	burnFortuneTeller("item", true, true, true); //  buffString, compatible1, compatible2, compatible3
+	if (my_id().to_int()<1) return;
+	assert(!inCombat() && !handling_choice(),"burnBuffs: resolve the current encounter first");
 	burnCampAwayBuffs();
 
-	boolean unused = cli_execute("friars familiar");
-	unused = cli_execute("telescope high");
-	unused = cli_execute("use fishy pipe");
-	unused = cli_execute("monorail"); // favoured by Lyle
-	unused = cli_execute("mom stats");
-	unused = cli_execute("swim laps");
-	unused = cli_execute("ballpit");
-	unused = cli_execute("pool aggressive, strategic, stylish");
-	unused = cli_execute("shower cold");
-	unused = cli_execute("spacegate vaccine 3");
-	unused = cli_execute("cast incredible self-esteem");
-	unused = cli_execute("daycare mysticality");
-	unused = cli_execute("use circle drum");
+	boolean unused;
+	if (!get_property("friarsBlessingReceived").to_boolean() && friars_available()) unused=cli_execute("friars familiar");
+	if (get_property("telescopeUpgrades").to_int()>0 && !get_property("telescopeLookedHigh").to_boolean()) unused=cli_execute("telescope high");
+	if (item_amount($item[fishy pipe])>0 && !get_property("_fishyPipeUsed").to_boolean()) unused=cli_execute("use fishy pipe");
+	if (!get_property("_momFoodReceived").to_boolean()) unused=cli_execute("mom stats");
+	if ((!get_property("_olympicSwimmingPool").to_boolean() || !get_property("_ballpit").to_boolean()
+		|| get_property("_poolGames").to_int()<3 || !get_property("_aprilShower").to_boolean()) && vipLoungeAvailable()) {
+		if (!get_property("_olympicSwimmingPool").to_boolean()) unused=cli_execute("swim laps");
+		if (!get_property("_ballpit").to_boolean()) unused=cli_execute("ballpit");
+		string pool=smmRemainingPoolGames(get_property("_poolGames").to_int(),have_effect($effect[Billiards Belligerence])>0,have_effect($effect[Mental A-cue-ity])>0,have_effect($effect[Hustlin'])>0);
+		if (pool!="") unused=cli_execute(pool);
+		if (!get_property("_aprilShower").to_boolean()) unused=cli_execute("shower cold");
+	}
+	if ((get_property("spacegateAlways").to_boolean() || get_property("_spacegateToday").to_boolean())
+		&& get_property("spacegateVaccine3").to_boolean() && !get_property("_spacegateVaccine").to_boolean()) unused=cli_execute("spacegate vaccine 3");
+	if (have_skill($skill[Incredible Self-Esteem]) && !get_property("_incredibleSelfEsteemCast").to_boolean() && my_mp()>=mp_cost($skill[Incredible Self-Esteem])) unused=use_skill(1,$skill[Incredible Self-Esteem]);
+	if ((get_property("daycareOpen").to_boolean() || get_property("_daycareToday").to_boolean()) && !get_property("_daycareSpa").to_boolean()) unused=cli_execute("daycare mysticality");
+	if (item_amount($item[circle drum])>0 && !get_property("_circleDrumUsed").to_boolean()) unused=cli_execute("use circle drum");
 
-	use_skill(3, $skill[Feel Disappointed]);
-	use_skill(3, $skill[Feel Excitement]);
-	use_skill(3, $skill[Feel Nervous]);
-	use_skill(3, $skill[Feel Peaceful]);
+	string [skill] feel;
+	feel[$skill[Feel Disappointed]]="_feelDisappointedUsed"; feel[$skill[Feel Excitement]]="_feelExcitementUsed";
+	feel[$skill[Feel Nervous]]="_feelNervousUsed"; feel[$skill[Feel Peaceful]]="_feelPeacefulUsed";
+	foreach sk, counter in feel {
+		int used=get_property(counter).to_int();
+		if (used<0 || !have_skill(sk)) continue;
+		int left=max(0,3-used);
+		if (mp_cost(sk)>0) left=min(left,my_mp()/mp_cost(sk));
+		if (left>0) unused=use_skill(left,sk);
+	}
 
     // visit Lyle with the candy cane sword for 10 turns of Peppermint Rush
-    if (!"_candyCaneSwordLyle".get_property().to_boolean()) {
-        equip($item[candy cane sword cane]);
-        visit_url("/place.php?whichplace=monorail&action=monorail_lyle", true, false); // visit Lyle
-        assert(have_effect($effect[Peppermint Rush]) >= 10, "burnBuffs: didn't get Peppermint Rush from Lyle");
+    if (!get_property("_candyCaneSwordLyle").to_boolean() && available_amount($item[candy cane sword cane])>0 && can_equip($item[candy cane sword cane])) {
+		item oldWeapon=equipped_item($slot[weapon]);
+		try {
+			assert(equip($slot[weapon],$item[candy cane sword cane]),"burnBuffs: could not equip the owned candy cane sword");
+			visit_url("place.php?whichplace=monorail&action=monorail_lyle", true, false);
+			assert(get_property("_candyCaneSwordLyle").to_boolean() && have_effect($effect[Peppermint Rush])>=10,"burnBuffs: Lyle did not confirm the sword reward");
+		} finally {
+			if (!inCombat() && !handling_choice()) assert(equip($slot[weapon],oldWeapon),"burnBuffs: could not restore the previous weapon");
+		}
     }
+	if (!get_property("_lyleFavored").to_boolean()) unused=cli_execute("monorail");
 
-	if (canAugustSkill(24))
+	if (have_skill($skill[Aug. 24th: Waffle Day!]) && canAugustSkill(24) && my_mp()>=mp_cost($skill[Aug. 24th: Waffle Day!]))
 	    unused = use_skill(1, $skill[Aug. 24th: Waffle Day!]);
 	if (!"_augTodayCast".get_property().to_boolean()) {
 	    int dayOfMonth = today_to_string().substring(6).to_int();
 	    assert(dayOfMonth > 0 && dayOfMonth < 32, "burnBuffs: didn't get today's date!");
-	    unused = use_skill(1, to_skill("Aug. " + dayOfMonth));
+		skill today=to_skill("Aug. " + dayOfMonth);
+		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=use_skill(1,today);
 	}
 }
 
