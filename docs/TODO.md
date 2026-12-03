@@ -160,7 +160,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `ensure_not_beaten_up()`: the hot tub is very useful for the slime tube
 - `isErrorPage()`: probably a more efficient way to do this
 - `endGameTurnsSpent()`: can probably do everything in xpath...
-- `pickpocketonomics()`: should be copyable OR able to get to via (relatively) normal adventuring
 - `postAdventure()`: play with the boombox (11 a day)
 - `postAdventure()`: LOVe potion #0 and tainted LOVe potion
 - `postAdventure()`: could add one for familiar minigame completion

@@ -440,3 +440,12 @@ outfits. DB/AT retain their natural ability. The utility's exclusive-drop test
 also handles unknown exclusive rates without relying on a reserved array slot;
 its legacy drop array no longer aborts on multiple exclusive drops. Four utility
 cases and six outfit cases cover the selection boundaries (92 and 57 total).
+
+`pickpocketonomics` now includes targets that appear at a currently accessible
+adventure location, alongside owned locket copies. It checks access only for
+zones with a relevant target and never prepares a zone, consumes an unlock or
+starts an encounter. Native `can_adventure` can refresh quest state; accessibility
+is a current estimate, not a guarantee of a specific next encounter. The
+explicit reachable-map overload supports offline reporting and tests. Two
+utility cases cover a reachable unrecorded target and an inaccessible one
+(94 utility checks total).
