@@ -73,7 +73,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("rolloverBufferMin", "10", "no turn-spending task starts this close to rollover")
 	&& smmDDeclare("garboFence", "false", "true closets smm.daily.fenceItems while garbo runs; false (Sacha's choice, 2026-11-30) leaves garbo every item, the Cincho de Mayo included")
 	&& smmDDeclare("fenceItems", "drum machine|Special Seasoning|inflammable leaf|Cincho de Mayo", "items closeted while garbo runs, separated by |. The Cincho de Mayo keeps garbo from spending the free rests and Cinch, which are kept for Fiesta Exits")
-	&& smmDDeclare("garboAutoConfirm", "false", "true lets garbo answer its own questions while smmdaily runs it (garbo_autoUserConfirm, which garbo calls experimental); otherwise a garbo question waits for an answer with no timeout")
+	&& smmDDeclare("garboAutoConfirm", "true", "use garbo's documented default answers while smmdaily runs it (Sacha approved 2026-12-03); false retains interactive questions")
 	&& smmDDeclare("maxAttempts", "2", "times a task may start in one day before it is marked failed")
 	&& smmDDeclare("museumVerifyLookups", "10", "fresh Museum requests for changed case items at close, bounded to 20; unmatched or unqueried rows remain unverified")
 	&& smmDDeclare("daycarePaidTurns", "0", "opt-in paid Daycare investment; maximum 3 smmdaily turns a day, default 0 retains the free first scavenge without assuming a profitable stat return")

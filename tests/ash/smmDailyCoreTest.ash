@@ -86,6 +86,9 @@ void testSettings() {
 	smmDSet("smm.daily.museumTurns", "40");
 	check(smmDSettingInt("museumTurns") == 40, "explicit setting wins");
 	check(!smmDSettingBool("dryRun"), "boolean default");
+	check(smmDSettingBool("garboAutoConfirm"), "approved unattended garbo defaults are enabled by default");
+	smmDSet("smm.daily.garboAutoConfirm", "false");
+	check(!smmDSettingBool("garboAutoConfirm"), "an explicit interactive override remains available");
 	same(smmDSetting("noSuchSetting"), "", "unknown setting is empty");
 	foreach name, s in smmDSettings check(s.about != "", "setting " + name + " has a description");
 }

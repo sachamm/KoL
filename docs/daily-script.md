@@ -94,8 +94,8 @@ The existing `smm.dailyGrind.<name>` switches, the paid-turn budget and the turn
 The `completion` phase serves the second goal in [aftercore-goals.md](aftercore-goals.md). What it works from is in [iotm-completion-audit.md](iotm-completion-audit.md). It runs after the Museum grinds and before garbo.
 
 - **`completion.read`** changes nothing. Each row it prints names what is left and what the phase does about it next. Gingerbread City's two upgrades are done (Sacha confirmed it on 2026-11-28; `data/smm-prefs.txt` states them, since KoLmafia only records what it watches), so its row reads as complete. It only lists permanent progress: nothing that resets on ascension (familiar weight included), no quest items and nothing that disappears at the end of the day.
+- **`completion.seamaps`** buys sea maps using physical sand dollars, Marinara Trench first, then Dive Bar, Madness Reef, Anemone Mine and Skate Park. The maps persist through ascension. It requires Big Brother access and skips maps without a native price. Each purchase must set the permanent unlock flag and spend the exact quoted currency; native `buy()` alone tests physical inventory gain and is insufficient for virtual maps. A payment mismatch stops for inspection. The 156 completion checks cover selection, virtual unlocks, exact payment and logged-out refusal. A completed purchase remains live acceptance; no map was bought during these checks.
 - **Three tasks spend turns**, in this order, inside one daily cap (`smm.daily.completionTurns`, 100). All three wear the locket and the Heartstone, so any fight of the phase can add a locket monster and a Heartstone letter.
-  - **`completion.seamaps`** buys the next sea map whose price the sand dollars cover, best first: the Marinara Trench (the Leprecondo's sensory deprivation tank waits there, and the sea grind prefers it), then the Dive Bar, Madness Reef, Anemone Mine and the Skate Park. A map is kept through ascension. It needs Big Brother's shop open (KoLmafia's `is_accessible`), passes over a map he does not sell to the class, and stops if a buy takes no sand dollars. `completion.read` shows how many maps are bought.
   - **`completion.leprecondo`** adventures in the zone of a furniture piece KoLmafia does not list in `leprecondoDiscovered`. The first piece of a day takes 6 encounters in its zone and the game keeps that progress from day to day, so it spends up to 6 turns and stops for the day when a piece is found (the next would take 36). The piece with the most turns already behind it goes first. A piece not found after 18 turns is left for a look by hand (`smm.completion.leprecondoTried.<number>` holds the count; set it to 0 to try again).
   - **`completion.heartstone`** adventures where one turn is most likely to meet a monster whose middle letter continues a locked word (BOOM, GONE, STUN, LUCK, BUDS, BUFF). The consult script casts Steal Monster's Heart (once a fight, no MP) only in this phase's fights and only on such a monster, so no letter is ever wasted. Letters that begin no locked word (taken by hand) stop it. If a wanted monster is met twice in a day and the letters do not move, it stops and says so.
   - **`completion.locket`** gets the turns that are left. Before each turn it reads the locket again, scores every zone it may enter by the chance that one adventure meets a missing monster, and adventures once in the best one.
@@ -144,7 +144,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.garboReserveTurns` | 30 | Adventures the Museum grinds leave for garbo, on top of the line above. |
 | `smm.daily.garboArgs` | | Extra arguments for garbo. |
 | `smm.daily.fenceItems` | drum machine\|Special Seasoning\|inflammable leaf\|Cincho de Mayo | Items closeted (taken off first, if worn) while garbo runs. |
-| `smm.daily.garboAutoConfirm` | false | `true` sets `garbo_autoUserConfirm` while smmdaily runs garbo, so garbo answers its own questions. garbo calls that option experimental; left off, a garbo question waits with no timeout. |
+| `smm.daily.garboAutoConfirm` | true | Sacha approved garbo's documented defaults for unattended runs on 2026-12-03. The wrapper sets `garbo_autoUserConfirm` for garbo and restores its previous value afterwards. `false` retains interactive prompts. |
 | `smm.daily.mpFloor` | 2000 | MP restored to after breakfast. |
 | `smm.daily.mpLow` | 400 | No task starts under this while a free restore is left. |
 | `smm.daily.completionTurns` | 100 | Most paid turns a day for the whole completionism phase. 0 turns its fights off. |
@@ -202,15 +202,25 @@ garbo asks through `userConfirmDialog`, which waits with no timeout unless `garb
 | --- | --- | --- | --- |
 | Use the current clan as VIP clan? | `garbo_vipClan` empty and a VIP key | yes | `garbo_vipClan=14909` in `data/smm-prefs.txt` |
 | No distention / dog hair pills, continue? | a pill missing and `garbo_skipPillCheck` false | no (15 s timeout) | `garbo_skipPillCheck=true` in `data/smm-prefs.txt` |
-| Ice house a fluffy bunny? | bunny banishing is worth it and `garboDisallowIceHouseNotify` unset | no | not settled; with auto-confirm on, garbo never ice-houses |
-| Make a drive-by shooting from a fish head for the Robortender? | a fish head turned up | yes | not settled |
-| Can't find a cheap drive-by shooting, skip the Robortender? | only when the Robortender is mandatory | yes | not settled |
-| Spend a pocket wish (or similar) to start a copy chain? | an untapped, profitable copy source | with auto-confirm: yes for the first `garbo_autoUserConfirm_targetInvocationsThreshold` (1) a day, then no | not settled |
-| Return stash items left from an earlier run? | items still out of a clan stash | yes | not settled |
+| Ice house a fluffy bunny? | bunny banishing is worth it and `garboDisallowIceHouseNotify` unset | no | approved default: no ice-house |
+| Make a drive-by shooting from a fish head for the Robortender? | a fish head turned up | yes | approved default |
+| Can't find a cheap drive-by shooting, skip the Robortender? | only when the Robortender is mandatory | yes | approved default |
+| Spend a pocket wish (or similar) to start a copy chain? | an untapped, profitable copy source | with auto-confirm: yes for the first `garbo_autoUserConfirm_targetInvocationsThreshold` (1) a day, then no | approved default; threshold pinned to one |
+| Return stash items left from an earlier run? | items still out of a clan stash | yes | approved default |
 | PirateRealm target without enough adventures | only when the copy target is the PirateRealm one | yes (switch target) | not reachable today |
 | Ascension not finished / underleveled? | not liberated, under level 13 or base stats under 75 | — | not reachable in aftercore |
 
-Every default keeps garbo running and spends nothing beyond one wish-like source a day, so turning on `smm.daily.garboAutoConfirm` would take every question out of an unattended run. It stays off until Sacha decides; see [TODO.md](TODO.md).
+Sacha approved these default answers for unattended runs on 2026-12-03,
+including up to one wish-like copy source a day. `smm.daily.garboAutoConfirm`
+now defaults to true and is included in shared preferences; the shared
+invocation threshold is explicitly one. The wrapper restores the prior
+`garbo_autoUserConfirm` value on completion or failure. Future completed days
+still need their actual unattended evidence.
+The guarded preference application also enabled this on Tquilla's current
+runtime and pinned the threshold to one, preserving ordinary manual garbo's
+prompt setting. Turns, adventures, Meat and MP were unchanged. The combined
+77-invocation suite passed 50 test scripts and 2,243 assertions, including
+abort cleanup that restores the previous confirmation setting.
 
 ## Seen in the game
 

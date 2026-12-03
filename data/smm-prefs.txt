@@ -75,6 +75,7 @@ errorOnAmbiguousFold	true
 shadowLabyrinthGoal	browser
 garbo_vipClan	14909
 garbo_skipPillCheck	true
+garbo_autoUserConfirm_targetInvocationsThreshold	1
 freecandy_treatOutfit	Ceramic Suit
 chit.gear.favorites	Kremlin's Greatest Briefcase|mafia middle finger ring|latte lovers member's mug|Kramco Sausage-o-Matic&trade;|Lil' Doctor&trade; bag|Fourth of May Cosplay Saber|backup camera|oversized sparkler|cursed magnifying glass|combat lover's locket|June cleaver|designer sweatpants|Cincho de Mayo|candy cane sword cane|spring shoes|Everfull Dart Holster
 stationaryButton1	36
@@ -85,6 +86,7 @@ stationaryButton5	4034
 
 # Daily run (docs/daily-script.md). smm.daily.runner is not here on purpose:
 # it is set by hand on the one machine that runs the day.
+smm.daily.garboAutoConfirm	true
 smm.TurnValue	4500
 smm.IR.maxPaidTurns	100
 # Sacha's choice, 2026-11-28: the day's Dinsey ticket may cost up to 5% over its average sale price.
