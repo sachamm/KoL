@@ -2824,6 +2824,14 @@ int timeSpinnerWayBackFightsLeft(int minutesUsed) {
 	return max(0, 10 - minutesUsed);
 }
 
+// The consult's Saucestorm loop has no MP check. On 2026-12-02 a Way Back in
+// Time fight started with 53 MP (the heal before it spent the rest), ran out
+// in round 10 and stopped the nightcap. Top up from owned restorers first
+// (never bought, see smmDOwnedMP).
+void timeSpinnerFightMP() {
+	smmDOwnedMP(25 * mp_cost($skill[Saucestorm]));
+}
+
 void burnTimeSpinnerWayBackInTime() {
 	print("burn_timespinner_fights", "green");
 	setDefaultMood();
@@ -2843,6 +2851,7 @@ void burnTimeSpinnerWayBackInTime() {
 	for i from 1 to fights {
 			if (timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed"))) <= 0) break;
 			healAndRemoveDebuffsWithMPRestore();
+			timeSpinnerFightMP();
 			visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);
 			run_choice(3);
 		}
@@ -2860,6 +2869,7 @@ void burnTimeSpinnerRecentFights() {
 	while(timespinnerMinutesUsed <= 7) {
 		print("targetting " + timespinnerTarget + " with the remaining " + (10 - timespinnerMinutesUsed) + " Time-Spinner minutes", "blue");
 
+		timeSpinnerFightMP();
 		timespinnerRecentFight(timespinnerTarget);
 		run_combat();
 		postAdventure();

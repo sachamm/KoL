@@ -312,40 +312,49 @@ int smmDFreeMP(int target) {
 	return my_mp();
 }
 
-// The most to pay for one copy of an NPC-stocked restorer. A known average
-// sale price caps it as for every buy; without one, the store's own price is
-// a verified price, so the store copy may still be bought at exactly that.
-int smmDNpcRestorerLimit(int npcPrice, float average) {
- if (npcPrice <= 0) return 0;
- if (average > 0) return smmDailyPurchaseLimit(npcPrice, average);
- return npcPrice;
+// MP from restorers already owned, never bought. Sacha (2026-12-03): MP
+// restorers are bulk-bought with vendor discounts such as sleaze jelly, so a
+// fight must not buy them one at a time from the store (the 2026-12-03
+// nightcap bought 18 Doc Galaktik tonics at 51 Meat for about 10 MP each).
+// KoLmafia's own recovery runs with every kind of buying turned off.
+// KoLmafia's resting entries in mpAutoRecoveryItems: "free rest" and the
+// "rest at ..." / "rest in ..." places (campground, Chateau, Campaway).
+boolean smmDIsRestEntry(string entry) {
+ string e = entry.to_lower_case();
+ return e == "free rest" || e.starts_with("rest ") || e.contains_text("campground")
+  || e.contains_text("chateau") || e.contains_text("campaway");
+}
+
+int smmDOwnedMP(int target) {
+ target = min(my_maxmp(), target);
+ if (smmDTestMode || my_mp() >= target) return my_mp();
+ string [string] saved;
+ foreach pref in $strings[autoSatisfyWithNPCs, autoSatisfyWithMall, autoSatisfyWithCoinmasters] {
+  saved[pref] = get_property(pref);
+  set_property(pref, "false");
+ }
+ // never a campsite rest: free rests are kept for the Cincho
+ saved["mpAutoRecoveryItems"] = get_property("mpAutoRecoveryItems");
+ string items = "";
+ foreach i, entry in saved["mpAutoRecoveryItems"].split_string(";")
+  if (entry != "" && !smmDIsRestEntry(entry))
+   items += (items == "" ? "" : ";") + entry;
+ set_property("mpAutoRecoveryItems", items);
+ try {
+  boolean restored = restore_mp(target);
+  if (!restored) print("smmDaily: owned MP restorers reached " + my_mp() + " of " + target + " MP", "orange");
+ } finally {
+  foreach pref, value in saved set_property(pref, value);
+ }
+ return my_mp();
 }
 
 // The old nightcap can reach 12 MP after free restores are exhausted.
-// Buy only fresh medicine, at a verified price ceiling, within both
-// a small daily cap and the remaining spending allowance. Owned stock stays.
+// Overdrunk fights top up from owned restorers only.
 void smmDOverdrunkMP(int target) {
  if (!isOverdrunk() || my_mp() >= target) return;
- item medicine = $item[Doc Galaktik's Invigorating Tonic];
- int limit = smmDNpcRestorerLimit(npc_price(medicine), smmSpendAveragePrice(medicine));
- if (limit <= 0) return;
- for attempt from 1 upto 15 {
-  smmDRequireActiveDay();
-  if (my_mp() >= target) break;
-  int left = smmDSettingInt("combatMpBudget") - get_property("_smm.daily.combatMpSpent").to_int();
-  if (left < limit || smmSpendBudget() < limit || my_meat() < limit) break;
-  int copiesBefore = item_amount(medicine);
-  int meatBefore = my_meat();
-  smmDRequireActiveDay();
-  int bought = buy(1, medicine, limit);
-  smmDRequireActiveDay();
-  int paid = max(0, meatBefore - my_meat());
-  set_property("_smm.daily.combatMpSpent", get_property("_smm.daily.combatMpSpent").to_int() + paid);
-  if (bought <= 0 || item_amount(medicine) <= copiesBefore) break;
-  int mpBefore = my_mp();
-  boolean restored = use(1, medicine); // exactly the freshly acquired copy
-  if (!restored || my_mp() <= mpBefore) break;
- }
+ smmDRequireActiveDay();
+ smmDOwnedMP(target);
 }
 
 record SmmDHealingState {
@@ -422,6 +431,9 @@ void smmDCombatPrepare() {
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	if (smmDDeliberateBeatenUp(have_effect($effect[Beaten Up]), get_property("lastEncounter"))) smmDCureBeatenUp();
 	int target = smmDailyCombatHpTarget(my_maxhp());
+ // Enough MP for the Cocoons the heal needs (1,000 HP each), plus 100 for the fight.
+ if (have_skill($skill[Cannelloni Cocoon]))
+  smmDOverdrunkMP(100 + ceil(max(0, target - my_hp()) / 1000.0) * mp_cost($skill[Cannelloni Cocoon]));
  boolean healingReady = smmDHealToTarget(target);
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	if (!healingReady || my_hp() < target)
