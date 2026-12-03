@@ -558,3 +558,19 @@ Twelve logged-out checks cover these command and boundary cases. The test
 harness now includes Bastille's declared Choice-Override dependency and cheese
 data. Leaderboard comparison remains the explicit research item in TODO.md;
 no game or potion was spent to test this change.
+
+Legacy Bastille setup and good-night preparation now use the native locked
+score and remaining games too, replacing the custom flag. They do not top up
+the three buff potions after a score is locked or all games are used.
+
+The shared `kingLiberatedScript` is now `call smmKingLiberated.ash`. This hook
+records `smm.prism.epoch` as game day, ascension and player id, and takes no game
+actions. Mafia invokes it after liberation; `lastKingLiberation` is only an
+ascension number and is never interpreted as a date. On a matching epoch,
+both Drip task readiness checks and all consumption/grinding entry points
+return before spending organs, buying gear or dressing. Tomorrow, a different
+ascension or a different character does not match. Nine offline checks cover
+these boundaries and refusal to record while logged out. Apply shared
+preferences before a future liberation to enable recording. There is no
+retroactive claim about a liberation whose hook was not observed, and no
+ascension was performed for this test.

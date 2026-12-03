@@ -12,6 +12,11 @@ Tquilla plays on more than one machine. The settings that should match everywher
 
 Generated CCS files stay out: `garbo.ccs` (garbo writes it), `grimoire_macro.ccs` (libram) and `autoscend_null.ccs` (autoscend). Combat macros made on the KoL site are stored by the game, so every machine already shares them.
 
+`kingLiberatedScript` calls `smmKingLiberated.ash` after applying shared
+preferences. The hook only records the current prism day for the Drip guard.
+Its character/ascension/day marker is local state and is never shared. It does
+not reconstruct past liberation dates or run the daily script.
+
 Never put these in the repository: `GLOBAL_prefs.txt` (saved login and password), the whole `tquilla_prefs.txt` (thousands of daily counters, quest state and script state), or anything with a machine path.
 
 ## smmPrefs

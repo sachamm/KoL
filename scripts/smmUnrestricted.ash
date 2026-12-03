@@ -5,6 +5,7 @@ import <smmIotmRoute.ash>
 import <smmSpend.ash>
 import <smmDailyReceipts.ash>
 import <smmFantasyTargets.ash>
+import <smmPrismDay.ash>
 string __unrestricted_version = "0.9";
 
 /*
@@ -1676,11 +1677,13 @@ void dressupForDrip(location dripLoc, string dressupTweak, int turnsToGrind) {
 // day's diet fills the organs: on 2026-11-24 the diet ran first and the Drip
 // got no turns at all.
 boolean dripConsumePending() {
+	if (smmPrismDay()) return false;
 	return (!to_boolean(get_property("_drippyNuggetUsed")) && available_amount($item[drippy nugget]) > 0)
 		|| (!to_boolean(get_property("_drippyWineUsed")) && available_amount($item[glass of drippy wine]) > 0);
 }
 
 void dripConsume() {
+	if (smmPrismDay()) return;
 	if (!to_boolean(get_property("_drippyNuggetUsed")) && my_fullness() <= fullness_limit() - 5) {
 		useMoMifNeeded();
 		museumSafeEat(1, $item[drippy nugget]);
@@ -1692,6 +1695,7 @@ void dripConsume() {
 }
 
 void grindDrip(location dripLoc, string dressupTweak) {
+	if (smmPrismDay()) { print("Skipping the Drip on prism day.", "blue"); return; }
 	print("grindDrip at " + dripLoc + " with dressupTweak: " + dressupTweak, "green");
 
 	setDefaultState();
@@ -1713,6 +1717,7 @@ void grindDrip(location dripLoc, string dressupTweak) {
 }
 
 void grindDrip() {
+	if (smmPrismDay()) { print("Skipping the Drip on prism day.", "blue"); return; }
 	if (have_item($item[maple magnet])) {
 		try {
 			saveAndSetProperty("choiceAdventure1406", "4"); // drippy plum(?)
@@ -3256,7 +3261,7 @@ void setupItems() {
 	use(available_amount($item[fisherman's sack]), $item[fisherman's sack]);
 
 	// do this after license to chill in case we get free buff turns
-	if (!get_property("_bastilleGamesLockedIn").to_boolean()
+	if (get_property("_bastilleLockedInScore").to_int()==0 && get_property("_bastilleGames").to_int()<5
 	    && (have_effect($effect[Shark-Tooth Grin]) > gkBastilleBuffAmount - 3
 	        || have_effect($effect[Boiling Determination]) > gkBastilleBuffAmount - 3
 	        || have_effect($effect[Enhanced Interrogation]) > gkBastilleBuffAmount - 3)) {
@@ -3264,7 +3269,7 @@ void setupItems() {
 		use_if_needed($item[boiling broth], $effect[Boiling Determination], gkBastilleBuffAmount);
 		use_if_needed($item[interrogative elixir], $effect[Enhanced Interrogation], gkBastilleBuffAmount);
 		unused = cli_execute("basty win");
-	} else if (to_boolean(get_property("_bastilleGamesLockedIn")) == false && to_int(get_property("_bastilleGames")) < 5 && (have_effect($effect[Shark-Tooth Grin]) > 0 || have_effect($effect[boiling determination]) > 0 || have_effect($effect[enhanced interrogation]) > 0))
+	} else if (get_property("_bastilleLockedInScore").to_int()==0 && to_int(get_property("_bastilleGames")) < 5 && (have_effect($effect[Shark-Tooth Grin]) > 0 || have_effect($effect[boiling determination]) > 0 || have_effect($effect[enhanced interrogation]) > 0))
 		print("have bastille buffs but not enough", "red");
 
     // CANDY CANE SWORD CANE
@@ -7528,7 +7533,7 @@ void good_night() {
 	boolean unused;
 	if (!isOverdrunk()) abort("should be overdrunk before running good_night");
 
-	if (!get_property("_bastilleGamesLockedIn").to_boolean()) {
+	if (get_property("_bastilleLockedInScore").to_int()==0 && get_property("_bastilleGames").to_int()<5) {
 		use_if_needed($item[sharkfin gumbo], $effect[Shark-Tooth Grin], gkBastilleBuffAmount);
 		use_if_needed($item[boiling broth], $effect[Boiling Determination], gkBastilleBuffAmount);
 		use_if_needed($item[interrogative elixir], $effect[Enhanced Interrogation], gkBastilleBuffAmount);

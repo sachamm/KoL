@@ -308,7 +308,7 @@ void smmDLDailyDungeon() {
 	dailyGrindEnd("dailyDungeon");
 }
 
-string smmDLDripReady() { return smmDLControls("drip"); }
+string smmDLDripReady() { return smmPrismDay() ? "the Drip waits until after prism day" : smmDLControls("drip"); }
 
 void smmDLDrip() {
 	dailyGrindBegin("drip");
@@ -319,6 +319,7 @@ void smmDLDrip() {
 // The Drip's turns come from the drippy nugget and glass of drippy wine, which
 // need organ space, so they go in before the diet fills the organs.
 string smmDLDripPrepReady() {
+	if (smmPrismDay()) return "the Drip waits until after prism day";
 	if (!dripConsumePending()) return "no drippy nugget or glass of drippy wine to use today";
 	return smmDLControls("drip");
 }

@@ -40,7 +40,7 @@ afterAdventureScript
 choiceAdventureScript	
 counterScript	
 recoveryScript	
-kingLiberatedScript	
+kingLiberatedScript	call smmKingLiberated.ash
 chatbotScript	
 plantingScript	
 spadingScript	
