@@ -98,10 +98,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - check Item Filters in preferences (bottom group), Keep One
 
-**`pr.ash`**
-
-- `grindPirateRealm()`: the `goLong` option (a slow ship for as many PirateRealm turns as possible) is not built
-
 **`smmAutomation.ash`**
 
 - `smmConfirm()`: header: the pickpocket item should look for pickpocket-only items only

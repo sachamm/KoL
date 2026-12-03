@@ -376,3 +376,13 @@ total). The old Hollow Leg note is stale: both legacy drink helpers already use
 native `inebriety_limit()`, which includes its +1 Liver Capacity. The consult
 already identifies Dungeon of Doom potions in combat and skips identified ones,
 so that duplicate out-of-Ronin proposal is removed.
+
+`pr long` now chooses the slowest offered ship at quest setup and declines the
+storm's extra-distance shortcut; `pr short` and the default choose the fastest.
+The choice is matched by its current offered label and confirmed against
+Mafia's ship-speed counter. Locked ships are never submitted by assumed option
+number. The native speeds are 7/7/6/4/9 turns per leg (Frigate, Galleon, Caravel,
+Clipper, Man o' War). An already selected ship cannot be changed by rerunning
+the command. Seven offline menu cases cover missing, locked, remapped, slow and
+fast ships. The summary also reports positive turns used and handles zero-turn
+resumes. This implements the mode; no long voyage was taken for validation.
