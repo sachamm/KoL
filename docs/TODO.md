@@ -37,7 +37,7 @@ These need the specific live scenario and its outcome, not just a successful com
 - [ ] **Black Rose Garden guard.** Fixed in cycles 22 and 23; no run has reached the task through the adapter since. [quality cycles](daily-script-quality-cycles.md)
 - [ ] **`diet.ash` later phases.** Phase 1 was confirmed live: 288 adventures for 89,073 Meat, without spending a turn. Verify turngen and finish through the unattended runner with reconciled purchases; manual later consumption does not establish the full sequence. [diet.md](diet.md)
 - [ ] **The second batch of IoTM route workers** (`more.*` in `smmIotmRouteMore.ash`). [iotm-route.md](iotm-route.md)
-- [ ] **`burnMP` and `moodExecute`** (KoLUtils, fixed 2026-11-28): `burnMP` keeps its reserve before running the mood, and a failed mood cast is reported and no longer stops the day. Check that buffs stay up on a day that starts with little MP.
+- [ ] **Low-MP whole-day buff maintenance** (KoLUtils). The December 3 fix also bounds mood casts while above the reserve and disables arbitrary `lastChanceBurn` actions during bounded burning. Turn-free live checks preserved 46- and 45-MP reserves and restored settings; check that buffs stay up through a day that starts with little MP. [daily-script.md](daily-script.md)
 - [ ] **Five unattended days in a row.** The acceptance milestone for `smmdaily`: no intervention, no unexplained failed task, reconciled spending. Re-score from those days. [daily-script-scorecard.md](daily-script-scorecard.md)
 
 ## 2. Account ownership and licence
@@ -109,7 +109,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `smmConfirm()`: the smut orc camp is a poor last-ditch redirect default; find something better
 - `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
-- `maximizerStringForDressup()`: unsure whether the melee-versus-ranged weapon choice is wanted
 - `redirectionDelayLocation()`: zap wand
 - `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
 - `redirectionDelayLocation()`: poop deck

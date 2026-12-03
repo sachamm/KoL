@@ -6,6 +6,14 @@ void check(boolean ok,string why) {
 	if (!ok) { failures+=1; print("FAIL: "+why); }
 }
 void main() {
+	check(smmWeaponHitStat($item[Fourth of May Cosplay Saber],$stat[muscle],10,100,20)==$stat[mysticality],"a saber follows the highest buffed stat even when the class normally attacks with Muscle");
+	check(smmWeaponHitStat($item[replica Fourth of May Cosplay Saber],$stat[muscle],10,100,20)==$stat[mysticality],"the replica saber has the same Mysticality behavior");
+	check(smmWeaponHitStat($item[Fourth of May Cosplay Saber],$stat[muscle],10,20,100)==$stat[moxie],"a Moxie-buffed saber does not use the class prime stat");
+	check(smmWeaponHitStat($item[Fourth of May Cosplay Saber],$stat[moxie],100,20,10)==$stat[muscle],"Muscle remains correct when it is actually highest");
+	check(smmWeaponHitStat($item[Fourth of May Cosplay Saber],$stat[muscle],100,100,100)==$stat[moxie],"ties follow the native Moxie-first order");
+	check(smmWeaponHitStat($item[Fourth of May Cosplay Saber],$stat[muscle],100,100,10)==$stat[mysticality],"the native Mysticality/Muscle tie is preserved");
+	check(smmWeaponHitStat($item[seal-clubbing club],$stat[muscle],10,100,20)==$stat[muscle],"ordinary melee weapons do not inherit saber scaling");
+	check(smmWeaponHitStat($item[seal-clubbing club],$stat[moxie],10,100,20)==$stat[moxie],"native alternate hit-stat rules remain available to other weapons");
 	ActionRecord kill=new ActionRecord(false,false,$skill[Chest X-Ray]);
 	check(expectedRoundsToKill($monster[fluffy bunny],1000000,kill)==1,"a modeled instant kill needs one round regardless of monster HP");
 	check(smmConsultGuaranteedKill($monster[fluffy bunny],$skill[Gingerbread Mob Hit]),"instant kills come from the common source table");

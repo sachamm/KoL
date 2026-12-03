@@ -111,16 +111,17 @@ float addPercent(float number, float percent_to_add) {
 
 
 
-// for physical attacks -- depends on what you're weilding (range vs melee)
+stat smmWeaponHitStat(item weapon,stat ordinary,int muscle,int mysticality,int moxie) {
+	if (weapon!=$item[Fourth of May Cosplay Saber] && weapon!=$item[replica Fourth of May Cosplay Saber]) return ordinary;
+	// Match EquipmentManager's tie order. current_hit_stat() cannot report
+	// Mysticality even though buffed_hit_stat() supports it for both sabers.
+	if (moxie>=muscle && moxie>=mysticality) return $stat[moxie];
+	if (mysticality>=muscle && mysticality>=moxie) return $stat[mysticality];
+	return $stat[muscle];
+}
+
 stat attackStat() {
-	stat rval;
-
-// 	rval = weapon_type(equipped_item($slot[weapon]));
-	rval = current_hit_stat();
-	if (equipped_item($slot[weapon]) == $item[Fourth of May Cosplay Saber])
-		rval = my_primestat();
-
-	return rval;
+	return smmWeaponHitStat(equipped_item($slot[weapon]),current_hit_stat(),my_buffedstat($stat[muscle]),my_buffedstat($stat[mysticality]),my_buffedstat($stat[moxie]));
 }
 
 
@@ -581,13 +582,13 @@ int monsterAttackDebuffNeededAbsolute() {
 // returns the debuff needed to ensure our attacks will hit the current monster
 // as a fraction of the monster's defense stat. will always be between 0 and 1, inclusive
 float monsterDefenseDebuffNeededFraction() {
-	return min(my_buffedstat(attackStat()) / (monster_defense() + 5.0), 1.0);
+	return min(buffed_hit_stat() / (monster_defense() + 5.0), 1.0);
 }
 
 // returns the absolute value of the debuff needed to ensure the current monster attacks won't hit
 // return value will always be positive
 int monsterDefenseDebuffNeededAbsolute() {
-	return max((monster_defense() + 5.0) - my_buffedstat(attackStat()), 0);
+	return max((monster_defense() + 5.0) - buffed_hit_stat(), 0);
 }
 
 
@@ -907,7 +908,7 @@ DebuffMonsterRecord debuffMonsterRecords(int wantedStatisRounds) {
 	float monsterDefenseDebuffNeededFraction = monsterDefenseDebuffNeededFraction();
 
 	print("fraction to always defend: " + monsterAttackDebuffNeededFraction + ", buffed moxie: " + my_buffedstat($stat[moxie]) + ", monster attack + 10: " + (monster_attack() + 10.0), "blue");
-	print("fraction to always hit: " + monsterDefenseDebuffNeededFraction + ", buffed attack stat: " + my_buffedstat(attackStat()) + ", monster defense + 5: " + (monster_defense() + 5.0), "blue");
+	print("fraction to always hit: " + monsterDefenseDebuffNeededFraction + ", buffed hit value: " + buffed_hit_stat() + ", monster defense + 5: " + (monster_defense() + 5.0), "blue");
 
 	return debuffMonsterRecords(monsterAttackDebuffNeededFraction, monsterDefenseDebuffNeededFraction, wantedStatisRounds);
 }
@@ -973,9 +974,9 @@ int roundsBeforeHit(DebuffMonsterRecord dmr, monster foe) {
 }
 
 // similar to will_usually_miss() but returns true if we can ALWAYS hit the monster
-// uses attackStat() which wraps current_hit_stat() to consider the Cosplay sabre.
+// Use Mafia's numeric hit value, including saber and skill-specific bonuses.
 boolean willAlwaysHit() {
-	return my_buffedstat(attackStat()) >= (monster_defense() + 5.0) || equipped_amount($item[June cleaver]) >= 1;
+	return buffed_hit_stat() >= (monster_defense() + 5.0) || equipped_amount($item[June cleaver]) >= 1;
 }
 
 
@@ -1185,7 +1186,7 @@ boolean shouldDebuff(monster foe, DebuffMonsterRecord dmr, int monsterHP) {
 
 // the fraction of the monster's defense that needs to remain before an attack would be successful
 float fractionNeededToSuccessfullyAttack() {
-	return my_buffedstat(attackStat()) / (monster_defense() + 5.0);
+	return buffed_hit_stat() / (monster_defense() + 5.0);
 }
 
 boolean isDebuffEnoughToHit(float defFraction) {

@@ -31,7 +31,7 @@ explicitly called for). Things that automated dressing might do:
 - Wear fishing equipment in fishing locations
 - Wear mafia thumb ring
 - Wear latte lovers member's mug if we're in a location with pending unlocks
-- Wear a melee weapon for mus classes and ranged for mox classes ??? this is turned off right now
+- Leave weapon type open unless the caller or a required skill constrains it
 - Wear pantogram pants for hilarity
 In all cases, will respect "-equip" directives, e.g. -equip pantogram pants; will not overwrite
 existing equip directives (including outfits); and will prioritize better items first. The main
@@ -1203,24 +1203,6 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 		maxString = maxStringAppend(maxString, "equip latte lovers member's mug");
 	}
 
-
-	// melee vs ranged -- need to be careful with vote monsters as they scale, done last in case we equip any weapons during auto dressup
-	if (!wantsToEquip(maxString, $slot[weapon])) {
-		if (my_primestat() == $stat[muscle]) {
-// 			if (my_class() == $class[seal clubber] && have_effect($effect[Fishy]) == 0) {
-// 				if (have_effect($effect[Iron Palms]) > 0)
-// 					maxString = maxStringAppend(maxString, "type club, type sword");
-// 				else
-// 				maxString = maxStringAppend(maxString, "type club");
-// 			} else
-// 				maxString = maxStringAppend(maxString, "melee");
-		} else if (my_primestat() == $stat[moxie] && !wantsToEquipMelee(maxString)) {
-// 			if (my_class() == $class[accordion thief])
-// 				maxString = maxStringAppend(maxString, "type accordion");
-// 			else
-// 				maxString = maxStringAppend(maxString, "-melee");
-		}
-	}
 
 	return maxString;
 }

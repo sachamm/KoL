@@ -703,3 +703,22 @@ when total owned drum-machine copies actually increase, so a won scarab or
 wandering fight no longer counts as a drum. Five added boundary cases bring
 the dressing/targeting suite to 64; its live redirect/blur scenario remains
 part of helper acceptance.
+
+Automatic dressing leaves the weapon type open unless a caller or required
+skill constrains it; the old disabled class-based melee/ranged block is gone.
+The consult's physical hit checks use native `buffed_hit_stat()`, preserving
+Fist/Crab Claw bonuses and guaranteed hits. Both versions of the cosplay saber
+use the highest buffed stat, including Mysticality, with native tie ordering,
+rather than the class prime stat. Eight new cases bring the consult suite to
+47 checks; the existing 64 dressing checks also pass.
+
+KoLUtils bounded MP burning now applies the reserve to missing mood buffs,
+facial expressions and songs, and clears/restores arbitrary `lastChanceBurn`
+commands around native burning. Native-normalized target-effect suffixes are
+parsed, whole cast quantities must fit, and nonstandard mood commands wait for
+normal mood processing. Unlimited burning and ordinary mood execution retain
+native behavior. The 173-check utility suite covers the native mood engine's
+serialized trigger and budget boundaries. The first guarded live check kept
+46 MP at an exact reserve and 46 MP with a reserve of 45, with no turns,
+adventures, Meat or organ use, and restored mood/settings. This does not prove
+whole-day buff maintenance or a successful missing-buff cast.
