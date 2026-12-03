@@ -4,6 +4,7 @@
 import <smmDailyLegacy.ash>
 import <smmDailyIncome.ash>
 import <smmCompletion.ash>
+import <smmDailyCyber.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -670,6 +671,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "", "", "smmDLDripPrep", "", "legacy", "legacy");
 	smmDTAdd(1, "diet", "diet.ash: buy and consume the first part of the day's diet", "smmDTDietReady", "", "smmDTDiet", "", "", "on", "on");
 	// 2 free
+	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "", "", "smmDLDeeds", "", "legacy", "legacy");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind

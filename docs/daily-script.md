@@ -485,3 +485,31 @@ The complete offline regression suite passes after this continuation, including
 compilation, the report cases and all refusal/abort/rollover/fence scenarios.
 Calling the actual HTML report while logged out also completes with zero max MP;
 unknown quotes render as unknown/n/a. No live account action was taken.
+
+The December 3 remaining-work pass adds `cyber.free` in phase 2, before the
+route and daily deeds. It uses the native ten-fight OVERCLOCK quota in Cyberzone
+1; garbo sees the same counter afterwards. Readiness requires active realm
+access, sober unrestricted aftercore, OVERCLOCK(10), Torso Awareness, an owned
+wearable zero-trust tanktop and no positive Monster Level. A keycode is not
+consumed and the shirt is not bought. These conservative equipment requirements
+match the installed garbo CyberRealm worker.
+
+The dedicated macro throws the zero-RAM Cyber Rock against constructs and uses
+ordinary combat against hackers. It has health/round limits and does not spend
+grenades, banishes or replacements. The existing free recovery preparation runs
+before each encounter. Every result must confirm zero paid turns and exactly
+one zone-counter advance: a free fight, or the free halfway choice at 9 -> 10.
+No eleventh fight or final zone-reward choice is requested. If Zone 1 cannot
+finish the shared quota, the task remains incomplete rather than claiming the
+other zones were cleared. Automatic purchasing is disabled during execution;
+autoattack, the halfway choice and purchasing settings are restored in finally
+blocks, and the old shirt is restored after a resolved encounter. Twenty-seven
+offline checks cover readiness, counters, macro boundaries and registration.
+No live CyberRealm fight has been taken for acceptance yet (section 1 of TODO.md).
+
+KoLUtils' Beaten Up helper explicitly preserves hot-tub soaks for Coated in
+Slime and other scarce cleanses. It now checks that Tongue of the Walrus is
+learned and its MP is already on hand, avoiding an unavailable cast or implicit
+recovery purchases. Its boolean wrapper verifies the effect is gone. This
+matches the daily engine's existing conservative cure policy; no hot-tub soak
+or live cure was spent for this cleanup.
