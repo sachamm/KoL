@@ -271,11 +271,58 @@ void smmIRGenerateLeaves() {
     if (held) smmIRNote("Inflammable leaves are held for their own Museum rank. Set smm.IR.museumCopyValue."+leaf.to_int()+" (Meat per leaf) to allow burning them.");
 }
 
+int smmIRPhotoPropsLeft(int used) { return used<0 ? 0 : max(0,3-used); }
+
+item smmIRPhotoProduct(int option) {
+    item [int] products={$item[photo booth supply list],$item[fake arrow-through-the-head],$item[fake huge beard],
+        $item[astronaut helmet],$item[cheap plastic pipe],$item[oversized monocle on a stick],$item[giant bow tie],
+        $item[feather boa],$item[Sheriff badge],$item[Sheriff pistol],$item[Sheriff moustache]};
+    return option<1 || option>count(products) ? $item[none] : products[option-1];
+}
+
+boolean smmIRHasPhotoBooth() {
+    // Mafia represents installed lounge furniture by its installer's item id.
+    // ItemPool.CLAN_PHOTO_BOOTH is 11656, the photo booth sized crate.
+    return available_amount($item[Clan VIP Lounge key])>0 && get_clan_lounge()[$item[photo booth sized crate]]>0;
+}
+
+void smmIRGeneratePhotoBooth() {
+    int left=smmIRPhotoPropsLeft(get_property("_photoBoothEquipment").to_int());
+    if (left<1 || !smmIRHasPhotoBooth()) return;
+    for option from 1 to 11 {
+        item product=smmIRPhotoProduct(option);
+        float value=smmIRRewardValue(product);
+        if (value<=0 && !(smmMuseumEnabled() && smmMuseumProgress(product,1)>0)) continue;
+        SmmIRWork work; work.kind="more.photo"; work.product=product; work.option=option; work.counter="_photoBoothEquipment";
+        work.why="One of "+left+" remaining free clan Photo Booth props. No purchased inputs or paid turns; "+smmIRValueNote(product)+". All choices share the native three-prop daily allowance.";
+        work.expect=product+" +1 in inventory and _photoBoothEquipment +1, with no Meat or paid turns spent.";
+        string id="2024-10.photo."+option;
+        smmIRAdd(id,"Collect Photo Booth prop: "+product,work,value,0,"route.photoProps",1);
+        // Replan after each copy rather than flattening Museum milestones
+        // into a batch with an invented constant value.
+    }
+}
+
 void smmIRMoreGenerate() {
-    smmIRGenerateZirconia(); smmIRGenerateDuffel(); smmIRGenerateTaker(); smmIRGenerateEmbers(); smmIRGenerateKiwi(); smmIRGenerateLeaves();
+    smmIRGenerateZirconia(); smmIRGenerateDuffel(); smmIRGenerateTaker(); smmIRGenerateEmbers(); smmIRGenerateKiwi(); smmIRGenerateLeaves(); smmIRGeneratePhotoBooth();
 }
 
 boolean smmIRMoreDispatch(SmmIRWork work) {
+    if (work.kind=="more.photo") {
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.batch<0
+            || work.product==$item[none] || smmIRPhotoProduct(work.option)!=work.product || work.counter!="_photoBoothEquipment"
+            || work.batch>1 || smmIRPhotoPropsLeft(get_property(work.counter).to_int())<1 || !smmIRHasPhotoBooth()) return false;
+        int before=item_amount(work.product); int used=get_property(work.counter).to_int();
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
+        boolean claimed;
+        try { claimed=cli_execute("photobooth item "+work.product); }
+        finally {
+            if (handling_choice() && last_choice()==1535) run_choice(12);
+            if (handling_choice() && last_choice()==1533) run_choice(6);
+        }
+        return claimed && item_amount(work.product)==before+1 && get_property(work.counter).to_int()==used+1
+            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && !handling_choice() && current_round()==0;
+    }
     if (work.kind=="more.cast") {
         if (!smmIREquip($item[blood cubic zirconia]) || !have_skill(work.cast)) return false;
         int before=item_amount(work.product); int casts=get_property(work.counter).to_int(); int stats=smmIRSubstats();
