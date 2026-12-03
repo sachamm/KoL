@@ -751,3 +751,26 @@ adventuring. Existing higher-priority delay objectives remain in force.
 Seven added cases bring dressing checks to 71. A guarded live read chose the
 accessible Oasis and preserved Smut Orc progress, turns, adventures, Meat,
 MP and familiar; it did not spend a carrier turn.
+
+`buffForMeatDrop(turns, maxSynthesisCostPerTurn)` now accepts an explicit
+Synthesis: Greed cost ceiling. The compatibility boolean overload reads
+`smm.meat.synthesisCostPerTurn` when true; an unset or zero ceiling disables
+synthesis. Ordinary one-argument calls keep synthesis disabled. This ceiling
+governs synthesis, not the function's other legacy buff preparation.
+
+`smmSynthesizeWithinCost(effect, targetTurns, ceiling)` counts existing buff
+duration and prices each cast's two candies plus `smm.synthesis.spleenValue`
+(default zero: the caller must supply the opportunity value). It divides by
+at most 30 useful requested turns, including a shorter final cast, and obeys
+shared spleen reservations. Candy must already be physically in inventory,
+tradeable with a usable mall quote, and above both inventory/Keep One and
+Museum reserves. It follows native available-candy selection and blacklists;
+it does not claim to find the cheapest possible surplus pair. All implicit
+ingredient sources are disabled and restored around the exact pair cast.
+Every cast confirms candy loss, added duration, one spleen and unchanged
+Meat, MP, turns and adventures; a mismatch stops for inspection. Seventeen
+buff checks cover the ceiling, partial-duration and spleen boundaries and
+logged-out refusal. A real cast needs available unreserved spleen and candy.
+The full 77-invocation run passed 2,213 assertions. The guarded live check
+refused an unmet Greed request at full spleen with inventory, sourcing
+settings, effect duration, MP, Meat, adventures and turns unchanged.

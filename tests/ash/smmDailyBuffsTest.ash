@@ -3,6 +3,15 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ check(smmSynthesisWithinCost(30,1,300,0,10),"a complete thirty-turn cast can exactly meet its cost ceiling");
+ check(!smmSynthesisWithinCost(30,1,301,0,10),"a candy pair above the ceiling is refused");
+ check(!smmSynthesisWithinCost(1,1,300,0,10) && smmSynthesisWithinCost(1,1,10,0,10),"a final partial cast is charged only against its useful requested duration");
+ check(smmSynthesisWithinCost(1000,1,300,0,10) && !smmSynthesisWithinCost(1000,1,301,0,10),"a long request does not amortize one cast over more than thirty turns");
+ check(!smmSynthesisWithinCost(30,0,1,0,10) && !smmSynthesisWithinCost(0,1,1,0,10),"unavailable spleen and already-satisfied requests authorize no cast");
+ check(!smmSynthesisWithinCost(30,1,1,0,0) && !smmSynthesisWithinCost(30,1,-1,0,10),"disabled and unknown prices do not authorize consumption");
+ check(!smmSynthesisWithinCost(30,1,300,1,10) && smmSynthesisWithinCost(30,1,200,100,10),"the configured spleen opportunity value counts with candy cost");
+ check(smmSynthesisWithinCost(30,1,1000000000.0,0,100000000),"large explicit ceilings do not overflow integer multiplication");
+ check(!smmSynthesizeWithinCost($effect[Synthesis: Greed],100,10),"a logged-out synthesis call never sources candy or spends spleen");
  check(smmRemainingPoolGames(0,false,false,false)=="pool aggressive, strategic, stylish","a fresh day preserves all three original stances");
  check(smmRemainingPoolGames(1,true,false,false)=="pool strategic, stylish","a partial day fills the two absent buffs without exceeding its cap");
  check(smmRemainingPoolGames(2,true,true,false)=="pool stylish","the final game fills the absent buff");

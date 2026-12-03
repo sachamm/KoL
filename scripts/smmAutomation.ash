@@ -2569,8 +2569,52 @@ void adv1TargetingMob(location aLocation, monster targetMonster, int maxPerTurnC
 
 
 
+boolean smmSynthesisWithinCost(int missing,int spleen,float candyCost,float spleenValue,int ceiling) {
+	return missing>0 && spleen>0 && ceiling>0 && candyCost>=0 && spleenValue>=0
+		&& candyCost+spleenValue<=min(30,missing)*to_float(ceiling);
+}
+
+// Only physical, unreserved candy is consumed. This never sources ingredients
+// implicitly or buys a replacement for protected collection stock.
+boolean smmSynthesizeWithinCost(effect buff,int targetTurns,int ceiling) {
+	if (have_effect(buff)>=max(0,targetTurns)) return true;
+	if (my_id()<1 || current_round()>0 || handling_choice() || ceiling<1 || !have_skill($skill[Sweet Synthesis])) return false;
+	string owner=get_property("smmPlanner.owner"); if(owner=="") owner="legacy";
+	while (have_effect(buff)<targetTurns) {
+		int spleen=smmRPSpendable("organ.spleen",owner,smmRPLiveResources(),smmRPReservations());
+		if (spleen<1) return false;
+		item [int] pair=sweet_synthesis_pair(buff,1); // native available-candy and blacklist policy
+		if (count(pair)!=2 || sweet_synthesis_result(pair[0],pair[1])!=buff) return false;
+		int [item] inputs; inputs[pair[0]]+=1; inputs[pair[1]]+=1;
+		float cost;
+		foreach it, quantity in inputs {
+			if (!it.tradeable || item_amount(it)-smmMuseumKeep(it)<quantity
+				|| smmMuseumOwnedCopies(it)-smmMuseumReservedCopies(it)<quantity) return false;
+			int price=mall_price(it);
+			if (price<1 || price>=100000000) return false;
+			cost+=price*to_float(quantity);
+		}
+		float spleenValue=max(0,get_property("smm.synthesis.spleenValue").to_float());
+		if (!smmSynthesisWithinCost(targetTurns-have_effect(buff),spleen,cost,spleenValue,ceiling)) return false;
+		int [item] before; foreach it in inputs before[it]=item_amount(it);
+		int duration=have_effect(buff); int used=my_spleen_use(); int meat=my_meat(); int mp=my_mp(); int turns=total_turns_played(); int adventures=my_adventures();
+		string [string] saved;
+		foreach i, key in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithStash|autoSatisfyWithStorage|autoSatisfyWithCloset|autoSatisfyWithShop","\\|") saved[key]=get_property(key);
+		boolean cast;
+		try {
+			foreach key in saved set_property(key,false);
+			cast=sweet_synthesis(1,pair[0],pair[1]);
+		} finally { foreach key, value in saved set_property(key,value); }
+		boolean confirmed=cast && have_effect(buff)>=duration+30 && my_spleen_use()==used+1 && my_meat()==meat && my_mp()==mp
+			&& total_turns_played()==turns && my_adventures()==adventures && current_round()==0 && !handling_choice();
+		foreach it, quantity in inputs if (before[it]-item_amount(it)!=quantity) confirmed=false;
+		if (!confirmed) abort("Budgeted synthesis outcome was not confirmed; ingredient sourcing settings restored. Inspect the session before retrying.");
+	}
+	return true;
+}
+
 // burn all buffs to maximize meat drop
-void buffForMeatDrop(int turnsToBuffFor, boolean useSweetSynthesis) {
+void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	setCurrentMood("meat");
 
 	boolean unused = setBoombox("meat");
@@ -2598,12 +2642,14 @@ void buffForMeatDrop(int turnsToBuffFor, boolean useSweetSynthesis) {
 		use_skill($skill[Aug. 7th: Lighthouse Day!]);
 
 	// SPLEEN -- Sweet Synthesis
-	if (useSweetSynthesis) {
-		int availableSpleen = spleen_limit() - my_spleen_use();
-		if (availableSpleen < ceil(turnsToBuffFor / 30.0))
-			print("WARNING: wanted to use Sweet Synthesis, but we didn't have enough spleen, will fill as much as we can.", "orange");
-		sweetSynthesis($effect[Synthesis: Greed], min(turnsToBuffFor, availableSpleen * 30));
-	}
+	if (maxSynthesisCostPerTurn>0 && !smmSynthesizeWithinCost($effect[Synthesis: Greed],turnsToBuffFor,maxSynthesisCostPerTurn))
+		print("Synthesis: Greed stopped at its cost, physical candy or unreserved spleen boundary.","orange");
+}
+
+void buffForMeatDrop(int turnsToBuffFor, boolean useSweetSynthesis) {
+	// Compatibility callers must still supply an explicit economic ceiling.
+	int ceiling=useSweetSynthesis ? max(0,get_property("smm.meat.synthesisCostPerTurn").to_int()) : 0;
+	buffForMeatDrop(turnsToBuffFor,ceiling);
 }
 
 void buffForMeatDrop(int turnsToBuffFor) {

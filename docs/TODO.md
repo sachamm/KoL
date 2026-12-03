@@ -112,7 +112,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
 - `redirectionDelayLocation()`: poop deck
 - `realAdvLocation()`: figure out better things to do with lucky
-- `buffForMeatDrop()`: use a cost threshold instead of "useSweetSynthesis"
 - `maximizeStringForMeatDrop()`: add item-specific equips
 
 **`smmConsult.ash`**
