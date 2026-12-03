@@ -317,6 +317,14 @@ int smmDFreeMP(int target) {
 // fight must not buy them one at a time from the store (the 2026-12-03
 // nightcap bought 18 Doc Galaktik tonics at 51 Meat for about 10 MP each).
 // KoLmafia's own recovery runs with every kind of buying turned off.
+// KoLmafia's resting entries in mpAutoRecoveryItems: "free rest" and the
+// "rest at ..." / "rest in ..." places (campground, Chateau, Campaway).
+boolean smmDIsRestEntry(string entry) {
+ string e = entry.to_lower_case();
+ return e == "free rest" || e.starts_with("rest ") || e.contains_text("campground")
+  || e.contains_text("chateau") || e.contains_text("campaway");
+}
+
 int smmDOwnedMP(int target) {
  target = min(my_maxmp(), target);
  if (smmDTestMode || my_mp() >= target) return my_mp();
@@ -329,7 +337,7 @@ int smmDOwnedMP(int target) {
  saved["mpAutoRecoveryItems"] = get_property("mpAutoRecoveryItems");
  string items = "";
  foreach i, entry in saved["mpAutoRecoveryItems"].split_string(";")
-  if (entry != "" && !entry.to_lower_case().contains_text("campground") && !entry.to_lower_case().contains_text("rest "))
+  if (entry != "" && !smmDIsRestEntry(entry))
    items += (items == "" ? "" : ";") + entry;
  set_property("mpAutoRecoveryItems", items);
  try {

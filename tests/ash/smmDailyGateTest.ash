@@ -319,6 +319,10 @@ void testMpSources() {
 	check(restsListed, "free rests are still reported in the audit");
 	check(!smmDMpWorthRestoring(100), "no free restore is spent while maximum MP is 100");
 	check(smmDMpWorthRestoring(20122), "free restores are used at a normal maximum");
+	check(smmDIsRestEntry("free rest"), "free rests are kept out of owned MP recovery");
+	check(smmDIsRestEntry("rest at your campground"), "campground rests are kept out of owned MP recovery");
+	check(smmDIsRestEntry("rest at the chateau"), "Chateau rests are kept out of owned MP recovery");
+	check(!smmDIsRestEntry("magical mystery juice"), "an owned restorer stays in owned MP recovery");
 	check(timeSpinnerWayBackFightsLeft(8) == 2, "8 Time-Spinner minutes used: 2 fights, not 3 (2026-12-01 stop)");
 	check(timeSpinnerWayBackFightsLeft(10) == 0, "all 10 minutes used: no fight");
 	check(timeSpinnerWayBackFightsLeft(0) == 10, "a fresh spinner: 10 fights");
