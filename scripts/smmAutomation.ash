@@ -48,7 +48,7 @@ Places that redirection might go to (in priority order as of 2022-02-16):
 - Guzzlr gold quest locations
 - 10 turns in The Valley of Rof L'm Fao for A Quest, LOL
 - Guzzlr bronze quest locations
-- Smut orc logging camp to get a smut orc keepsake box (last-ditch default if nothing else)
+- A reachable all-combat land zone (configured fallback, Oasis, then Noob Cave)
 In all cases, you have to finish the quest manually at this time. The main function to use
 for auto redirection is redirectAdventure() or ra () on the gCLI.
 
@@ -1482,6 +1482,28 @@ boolean forcedNcPending() {
 
 // returns the location we should go when we do a wandering-monster redirect
 // this should be the most important place to burn delay
+boolean smmRedirectFallbackAllowed(location zone) {
+	// The logging camp reports 100% ordinary combat, but its keepsake event
+	// is superlikely and can still be overwritten by an incidental visit.
+	return zone!=$location[none] && zone!=$location[The Smut Orc Logging Camp]
+		&& zone.combat_percent>=100 && zone.environment!="underwater";
+}
+
+location smmRedirectFallback(location preferred,boolean [location] accessible) {
+	location [int] candidates={preferred,$location[The Oasis],$location[Noob Cave]};
+	foreach i, zone in candidates if (smmRedirectFallbackAllowed(zone) && accessible[zone]) return zone;
+	return $location[none];
+}
+
+location smmRedirectFallback() {
+	string configured=get_property("smm.redirect.fallback");
+	location preferred=configured=="" ? $location[none] : configured.to_location();
+	boolean [location] accessible;
+	location [int] candidates={preferred,$location[The Oasis],$location[Noob Cave]};
+	foreach i, zone in candidates if (smmRedirectFallbackAllowed(zone)) accessible[zone]=can_adventure(zone);
+	return smmRedirectFallback(preferred,accessible);
+}
+
 location redirectionDelayLocation() { // #locationfordelay #redirect delay location #redirectdelaylocation
 	location rval;
 	string reason;
@@ -1625,7 +1647,7 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 		assert(rval != $location[none], "didn't get Lil' Doctor bag quest location");
 
 
-	// DEFAULT go to the smut orc logging camp to get smut orc pervert
+	// No outstanding delay objective: choose a safe ordinary-combat carrier.
 	} else {
 		reason = "";
 	}
@@ -1634,12 +1656,9 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 	// such as a Guzzlr quest in a zone that is not unlocked yet. Returning
 	// none would send the redirect to $location[none] and abort the caller.
 	if (rval == $location[none]) {
-		int turnsToPervert = 19 - smutOrcPervertProgress();
-		if (turnsToPervert == 0)
-			if (!smmConfirm(turnsToPervert + " turns to Smut Orc Pervert, " + $location[The Smut Orc Logging Camp].turns_spent + " turns spent -- adventuring here will overwrite it. Continue?", false))
-				abort();
-		reason = (reason == "" ? "" : reason + ", falling back to ") + "smut orc keepsake box. Progress to pervert BEFORE adventure: " + smutOrcPervertProgress();
-		rval = $location[The Smut Orc Logging Camp];
+		rval = smmRedirectFallback();
+		assert(rval!=$location[none],"No reachable all-combat land zone is available for redirection");
+		reason = (reason == "" ? "" : reason + ", falling back to ") + "reachable all-combat land zone; preserve Smut Orc keepsake progress";
 	}
 
 	print("redirectionDelayLocation: redirecting to " + rval + " for reason: " + reason, "orange");

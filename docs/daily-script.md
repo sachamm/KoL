@@ -738,3 +738,16 @@ Observed-damage continuation uses the same remaining-round budget even for a
 one-hit kill; multi-round fights retain the existing half-HP margin, counting
 only nonlethal retaliations. Nineteen debuff checks and 53 consult checks pass.
 An actual scaling-foe debuff sequence remains live helper acceptance.
+
+Redirection no longer uses the Smut Orc Logging Camp as an incidental fallback
+or risks overwriting a ready keepsake encounter. When no delay objective is
+selected, it tries `smm.redirect.fallback`, then the Oasis (ordinary drum and
+scarab loot), then Noob Cave. Candidates must be reachable land zones with
+100% ordinary combat; the logging camp is excluded explicitly because its
+superlikely is absent from that percentage. A configured zone can have its
+own special encounters, so this does not claim its ordinary combat percentage
+proves every future turn's encounter. With no eligible zone, it refuses before
+adventuring. Existing higher-priority delay objectives remain in force.
+Seven added cases bring dressing checks to 71. A guarded live read chose the
+accessible Oasis and preserved Smut Orc progress, turns, adventures, Meat,
+MP and familiar; it did not spend a carrier turn.

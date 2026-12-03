@@ -244,3 +244,12 @@ Meat, zero cash reward, and 750 collection utility. With the configured
 collection-loss budget at zero, it selected no purchase. The full inventory
 and all turn, adventure, Meat and MP boundaries remained unchanged. This
 validates live allocation/refusal; it does not claim a completed gear trade.
+
+The December 3 guarded state check also measured the Möbius ring's native
+availability: twelve encounters used and one more turn until the next
+noncombat can occur. It did not open or consume a choice. Native choices
+shuffle option numbers and pair rewards with later timeline changes; some
+include damage, debuffs or item/Meat costs. The implementation must use the
+offered labels and value those consequences. Sources: KoLmafia's
+[availability calculation](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/textui/RuntimeLibrary.java)
+and [choice descriptions](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceAdventures.java).

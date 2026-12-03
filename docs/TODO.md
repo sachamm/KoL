@@ -106,7 +106,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmAutomation.ash`**
 
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
-- `smmConfirm()`: the smut orc camp is a poor last-ditch redirect default; find something better
 - `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
 - `redirectionDelayLocation()`: zap wand

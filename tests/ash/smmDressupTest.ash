@@ -14,6 +14,21 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	boolean [location] accessible;
+	accessible[$location[The Oasis]]=true; accessible[$location[Noob Cave]]=true;
+	expect("the ordinary fallback can farm Oasis drops",smmRedirectFallback($location[none],accessible).to_string(),"The Oasis");
+	accessible[$location[The Dire Warren]]=true;
+	expect("a reachable configured all-combat zone takes priority",smmRedirectFallback($location[The Dire Warren],accessible).to_string(),"The Dire Warren");
+	accessible[$location[The Dire Warren]]=false;
+	expect("a locked configured zone is skipped",smmRedirectFallback($location[The Dire Warren],accessible).to_string(),"The Oasis");
+	accessible[$location[The Smut Orc Logging Camp]]=true;
+	expect("a fallback cannot overwrite a Smut Orc noncombat",smmRedirectFallback($location[The Smut Orc Logging Camp],accessible).to_string(),"The Oasis");
+	accessible[$location[The Briny Deeps]]=true;
+	expect("fallback selection does not demand underwater preparation",smmRedirectFallback($location[The Briny Deeps],accessible).to_string(),"The Oasis");
+	accessible[$location[The Oasis]]=false;
+	expect("a locked desert falls back to Noob Cave",smmRedirectFallback($location[none],accessible).to_string(),"Noob Cave");
+	accessible[$location[Noob Cave]]=false;
+	expect("no reachable carrier returns none for the caller to refuse",smmRedirectFallback($location[none],accessible).to_string(),"none");
 	expect("a redirected unrelated foe does not require the blur drop cap",smmTargetDropReady($monster[fluffy bunny],$monster[blur],0,234).to_string(),"true");
 	expect("the actual blur cannot fight below its requested cap",smmTargetDropReady($monster[blur],$monster[blur],233,234).to_string(),"false");
 	expect("the exact drop-cap boundary passes",smmTargetDropReady($monster[blur],$monster[blur],234,234).to_string(),"true");
