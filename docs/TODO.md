@@ -171,13 +171,9 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **KoLUtils `smmUtils.ash`**
 
-- `smm_abs()`: one of the libraries i'm importing includes an abs function, should use that
-- `my_familiar_weight()`: normalize the two familiar weight functions
-- `is_tattookit()`: can probably sniff this somehow -- certainly by searching the description for "tattoo kit"
 - `ensure_not_beaten_up()`: the hot tub is very useful for the slime tube
 - `isErrorPage()`: probably a more efficient way to do this
 - `perAdventureCost()`: double-check and generalise
-- `saveAmount()`: is_equipment is buggy right now, see is_equipment
 - `monsterTotalMeatValue()`: does not consider pickpocketing
 - `endGameTurnsSpent()`: can probably do everything in xpath...
 - `pickpocketonomics()`: should be copyable OR able to get to via (relatively) normal adventuring

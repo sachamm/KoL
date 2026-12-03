@@ -336,3 +336,14 @@ Eight utility cases cover the contexts, classes, prices and exhausted escapes
 (55 total). `gingerGrind` was already dispatched by `gbc`'s items, quest and
 sprinkles commands; the stale integration note is removed. Its argument check
 now accepts the correctly spelled `sprinkles`, retaining `sprinkes` as an alias.
+
+Tattoo consumable classification uses the native usable/potion/reusable/combat
+and slot metadata plus the item's tattoo name; it covers permanent tattoo kits
+and units without requesting descriptions. Temporary and avatar tattoos are
+excluded. Equipment classification's old bug note is stale: the current helper
+already uses native slots, verified for weapons, familiar equipment and
+containers. Familiar-weight APIs now explicitly separate base XP weight from
+an estimate with current modifiers, keeping both historical names compatible.
+The absolute-value cleanup note is also removed after verification established
+there is no imported/native `abs(int)` replacement in r29462. Seven additional
+utility cases pass (62 total).
