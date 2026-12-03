@@ -34,9 +34,12 @@ is charged once. Cast and combat-prefix wrappers recheck the actual cost and
 do not trigger MP recovery to cross the reserve. Paid actions charge both
 the shared adventure pool and the route's daily cap; Cup rewards also charge
 the shared liver pool. Preparation refuses an unaffordable declared cast.
-Other combat/setup skills and arbitrary legacy or diet consumption require
-their own explicit models and enforcement; pool registration does not
-intercept native methods globally.
+The diet (`diet.ash`) plans only the stomach, liver and spleen that no other
+owner holds: `resources reserve organ.liver quest 2` keeps two liver free of
+the day's diet, while a hold owned by `diet` itself does not count against it.
+Other combat/setup skills and arbitrary legacy consumption require their own
+explicit models and enforcement; pool registration does not intercept native
+methods globally.
 Shared skill selectors also honor explicit MP holds, even for skills without
 a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
 active reservation, the prior selector eligibility behavior is retained.
