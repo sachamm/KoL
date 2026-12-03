@@ -98,10 +98,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - check Item Filters in preferences (bottom group), Keep One
 
-**`fr.ash`**
-
-- `dressForFRZone()`: figure out how to detect if we've done the monsters AND the choice at the end
-
 **`gbc.ash`**
 
 - `gingerGrind()`: integrate this into the main function
@@ -193,7 +189,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `monsterTotalMeatValue()`: does not consider pickpocketing
 - `endGameTurnsSpent()`: can probably do everything in xpath...
 - `pickpocketonomics()`: should be copyable OR able to get to via (relatively) normal adventuring
-- `frEnsureHoursNeeded()` returns at once; its check is commented out
 - `banishSkillData()`: Patriotic Eagle: its screech is a familiar skill, so it does not fit `.theItem`
 - `banishSkillData()`: the skill seems to be bugged??? Seems to work now
 - `chooseFreeRunaway()`: make this use the same PrioritySkillRecord as everything else

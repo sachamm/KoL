@@ -300,3 +300,14 @@ disables automatic purchases while restoring. Six logged-out cases cover nested
 snapshots, missing-state and missing-gear failures, retry and goal contents;
 the utility suite now has 39 cases. These are interpreter-local snapshots,
 not a persistent save game or a way to undo spending and turns.
+
+FantasyRealm now recognises a completed normal area only after both its five
+kills and its removal from `_frAreasUnlocked` confirm the final choice. A
+finished area skips dressing, acquiring special combat items and adventuring.
+Five kills with the area still available leave its choice pending. The hour
+check is active again: each unfinished route area costs an hour even when
+already unlocked; completed prerequisites cost none, duplicates count once,
+and a needed Bandit Crossroads unlock adds its own hour. Seven further utility
+regressions cover these states (46 utility checks total). Mafia r29462's
+`ChoiceControl` removes areas and decrements hours on their final choices;
+the kill counter alone was insufficient.
