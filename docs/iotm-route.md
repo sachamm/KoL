@@ -238,3 +238,9 @@ The leased live survey found eight displayable equipment rows with known
 rankings, two payable from surplus and one generated candidate. Its stale
 recipe refusal left the full inventory, turns, adventures, Meat and MP
 unchanged. The expanded regression run passed all 74 CLI invocations.
+A follow-up using the exact tested scripts and shared allocator identified
+that candidate as a hemlock helm: one Dreadsylvanian hemlock valued at 120,000
+Meat, zero cash reward, and 750 collection utility. With the configured
+collection-loss budget at zero, it selected no purchase. The full inventory
+and all turn, adventure, Meat and MP boundaries remained unchanged. This
+validates live allocation/refusal; it does not claim a completed gear trade.
