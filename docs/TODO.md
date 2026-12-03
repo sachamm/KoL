@@ -14,6 +14,13 @@ estimates, limited outfit rewards, exclusive-steal outfits and reachable
 pickpocket reports. Resolved and stale notes were removed below; supporting
 documents record the checks and limits. This list is not empty or complete.
 
+The December 3 pass adds guarded CyberRealm free fights, complete Kiwi shop
+input accounting, native Bastille score/command handling, prism-day Drip
+guards, war exchange and Autumn-aton reports, and utility fixes for raid-log
+parsing, hot-tub conservation, contextual boombox changes and zero-code Love
+Potions. Completed implementation notes were removed; live acceptance,
+measurements and the remaining implementation/research work stay below.
+
 - **Needs a live run** (section 1). The earlier diagnostic pass allowed no turns. The follow-up recheck stopped before login because another KoLmafia session was open with unconfirmed ownership; it performed no game actions. The latest game-day journal is interrupted and does not establish unattended acceptance.
 - **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
 - **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. The tattoo-page blocker is resolved; tattoo-kit mapping and acquisition remain in section 3.

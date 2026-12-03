@@ -574,3 +574,18 @@ these boundaries and refusal to record while logged out. Apply shared
 preferences before a future liberation to enable recording. There is no
 retroactive claim about a liberation whose hook was not observed, and no
 ascension was performed for this test.
+
+The combined December 3 changes were checked after merging main's overnight
+owned-MP recovery fix (PR #125): all registered ASH/JS cases, compile entry
+points, production command-file abort handling, journal failures, six rollover
+scenarios, forced-launch cleanup, six fence-failure scenarios and logged-out
+plans passed across 69 isolated Mafia invocations. Static checks confirmed the
+registered callbacks, native preferences, shared defaults and no engine
+prompts or campsite rests. Git Bash stalled between JVM launches on this
+Windows host; the same commands and assertions completed through a bounded
+native PowerShell launcher. The diagnostics/evidence/login/ownership suites
+also passed (43/45/37/18), as did four snapshot tests. KoLUtils passed 131
+checks after two additional layout regressions failed before its parser fix;
+the final daily and king-hook entry points compile with that utility revision.
+Logs and the isolated runtimes remain outside Git. These results establish
+offline behaviour, not the live acceptance or five-day milestone in TODO.md.
