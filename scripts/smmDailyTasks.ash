@@ -700,6 +700,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "", "smmDLRouteAll", "turns museum", "off", "legacy");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
 	smmDTAdd(4, "completion.read", "read the completionism checklist: locket, Heartstone, Leprecondo, Gingerbread City", "", "", "smmDCompletionRead", "", "", "on", "on");
+	smmDTAdd(4, "completion.seamaps", "buy the sea maps Big Brother sells for sand dollars (no turns)", "smmDCompletionSeaMapsReady", "", "smmDCompletionSeaMaps", "", "", "on", "on");
 	smmDTAdd(4, "completion.leprecondo", "look for one undiscovered Leprecondo furniture piece in its zone, up to smm.daily.completionLeprecondoTurns paid turns", "smmDCompletionLeprecondoReady", "", "smmDCompletionLeprecondo", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.heartstone", "steal Heartstone letters that spell a word still locked, up to smm.daily.completionHeartstoneTurns paid turns", "smmDCompletionHeartstoneReady", "", "smmDCompletionHeartstone", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.locket", "fight monsters the combat lover's locket lacks, with what is left of smm.daily.completionTurns paid turns", "smmDCompletionLocketReady", "", "smmDCompletionLocket", "", "turns", "on", "on");
