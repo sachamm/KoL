@@ -325,3 +325,14 @@ Macrometeorite. `[tracker]` uses the intended monster's tracking state, so an
 unrelated On the Trail does not disable it. The target is scoped to the call and
 restored on return or abort. Ten further dressup/targeting cases pass (38 total),
 and the utilities have 47 checks.
+
+Default songs now prioritise Meat in a Meat mood and experience in a stat/XP
+mood; ordinary/item moods retain Phat Loot first. This only fills unused song
+slots and skips unlearned skills. Free-runaway items use the shared
+`PrioritySkillRecord` selector while preserving their `ActionRecord` API. The
+cost ceiling covers smoke bombs as well as parasols, fractional parasol costs
+round up, and a parasol is refused after its three guaranteed daily escapes.
+Eight utility cases cover the contexts, classes, prices and exhausted escapes
+(55 total). `gingerGrind` was already dispatched by `gbc`'s items, quest and
+sprinkles commands; the stale integration note is removed. Its argument check
+now accepts the correctly spelled `sprinkles`, retaining `sprinkes` as an alias.

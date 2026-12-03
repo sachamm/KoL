@@ -98,10 +98,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - check Item Filters in preferences (bottom group), Keep One
 
-**`gbc.ash`**
-
-- `gingerGrind()`: integrate this into the main function
-
 **`pr.ash`**
 
 - `grindPirateRealm()`: the `goLong` option (a slow ship for as many PirateRealm turns as possible) is not built
@@ -178,7 +174,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `smm_abs()`: one of the libraries i'm importing includes an abs function, should use that
 - `my_familiar_weight()`: normalize the two familiar weight functions
 - `is_tattookit()`: can probably sniff this somehow -- certainly by searching the description for "tattoo kit"
-- `defaultSongs()`: different songs for different situations
 - `ensure_not_beaten_up()`: the hot tub is very useful for the slime tube
 - `isErrorPage()`: probably a more efficient way to do this
 - `perAdventureCost()`: double-check and generalise
@@ -188,7 +183,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `pickpocketonomics()`: should be copyable OR able to get to via (relatively) normal adventuring
 - `banishSkillData()`: Patriotic Eagle: its screech is a familiar skill, so it does not fit `.theItem`
 - `banishSkillData()`: the skill seems to be bugged??? Seems to work now
-- `chooseFreeRunaway()`: make this use the same PrioritySkillRecord as everything else
 - `postAdventure()`: play with the boombox (11 a day)
 - `postAdventure()`: LOVe potion #0 and tainted LOVe potion
 - `postAdventure()`: move to pre-adventure
