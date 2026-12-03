@@ -457,10 +457,18 @@ int expectedRoundsToKill(monster foe, int monsterHP, int damageDone) {
 }
 
 // does NOT take into consideration any debuffing that might happen
+boolean smmConsultGuaranteedKill(monster foe,skill cast) {
+	if (cast==$skill[none] || foe.boss || !foe.instakillable || (gkNoInstaKillMonsters contains foe)) return false;
+	// A bullseye can miss, so its presence in the free-kill table is not a
+	// guarantee. The other modeled instant kills need one successful action.
+	if (cast==$skill[Darts: Aim for the Bullseye]) return false;
+	foreach i, source in instaKillSkillData() if (source.theSkill==cast) return true;
+	return false;
+}
+
+// does NOT take into consideration any debuffing that might happen
 int expectedRoundsToKill(monster foe, int monsterHP, ActionRecord anAttack) {
-	// if we're going to use an instaKill, we're going to kill it in 1 rd
-// 	if (instaKillSkillData().theSkill contains defAction.skillToUse)
-	if (anAttack.skillToUse == $skill[Free-for-All])
+	if (smmConsultGuaranteedKill(foe,anAttack.skillToUse))
 		return 1;
 
 	int expectedDamageDone = expectedDamageDone(anAttack, foe);

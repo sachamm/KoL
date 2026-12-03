@@ -6,6 +6,13 @@ void check(boolean ok,string why) {
 	if (!ok) { failures+=1; print("FAIL: "+why); }
 }
 void main() {
+	ActionRecord kill=new ActionRecord(false,false,$skill[Chest X-Ray]);
+	check(expectedRoundsToKill($monster[fluffy bunny],1000000,kill)==1,"a modeled instant kill needs one round regardless of monster HP");
+	check(smmConsultGuaranteedKill($monster[fluffy bunny],$skill[Gingerbread Mob Hit]),"instant kills come from the common source table");
+	check(!smmConsultGuaranteedKill($monster[Naughty Sorceress],$skill[Free-for-All]),"bosses are not assumed instant-killable");
+	check(!smmConsultGuaranteedKill($monster[angry ghost],$skill[Chest X-Ray]),"known non-boss kill immunity is respected");
+	check(!smmConsultGuaranteedKill($monster[fluffy bunny],$skill[Darts: Aim for the Bullseye]),"a fallible bullseye is not a guaranteed one-round kill");
+	check(!smmConsultGuaranteedKill($monster[fluffy bunny],$skill[Saucegeyser]),"ordinary damage spells keep their damage-based estimate");
 	check(!smmPickpocketDropUseful(100,"",0,0),"a guaranteed steal and guaranteed drop give no extra copy");
 	check(smmPickpocketDropUseful(100,"p",0,0),"a pickpocket-only item is still worth stealing");
 	check(smmPickpocketDropUseful(100,"",-10,0),"negative item drop preserves a useful steal");

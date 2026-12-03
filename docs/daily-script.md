@@ -386,3 +386,8 @@ Clipper, Man o' War). An already selected ship cannot be changed by rerunning
 the command. Seven offline menu cases cover missing, locked, remapped, slow and
 fast ships. The summary also reports positive turns used and handles zero-turn
 resumes. This implements the mode; no long voyage was taken for validation.
+
+Combat round estimates recognise the common instant-kill source table instead
+of treating only Free-for-All as a one-round kill. Bosses, native immunity and
+the known angry-ghost exception are respected. The fallible dart bullseye keeps
+its ordinary estimate. Six consult cases cover these boundaries (20 total).

@@ -121,7 +121,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - add Army of Toddlers when wearing xp shirt
 - `canStagger()`: some monsters can't be staggered
-- `expectedRoundsToKill()`: could be any insta kill
 - `smmConsultDebuffItems()`: stealth Mistletoe
 - `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
 - `debuffMonsterRecords()`: add survivable rounds to debuff needed
