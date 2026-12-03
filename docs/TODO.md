@@ -21,7 +21,7 @@ parsing, hot-tub conservation, contextual boombox changes and zero-code Love
 Potions. Completed implementation notes were removed; live acceptance,
 measurements and the remaining implementation/research work stay below.
 
-- **Needs a live run** (section 1). The earlier diagnostic pass allowed no turns. The follow-up recheck stopped before login because another KoLmafia session was open with unconfirmed ownership; it performed no game actions. The latest game-day journal is interrupted and does not establish unattended acceptance.
+- **Needs a live run** (section 1). Sacha granted exclusive ownership of the open session on December 3 and closed the GUI for the guarded runner. The turn-free follow-up refreshed six Museum rows (two now verified), captured the current Bastille leaderboard and checked the new reader. This does not establish unattended acceptance or the remaining encounter scenarios.
 - **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
 - **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. The tattoo-page blocker is resolved; tattoo-kit mapping and acquisition remain in section 3.
 
@@ -29,7 +29,7 @@ measurements and the remaining implementation/research work stay below.
 
 These need the specific live scenario and its outcome, not just a successful compile.
 
-- [ ] **December 2–3 helper and adapter acceptance.** Check the changed daily resources, chosen yellow-ray preparation, banish tracking, limited outfit rewards, strange stalagmite, CyberRealm free fights, prism-day hook and long PirateRealm voyage in their actual scenarios. The prism hook needs a future liberation after applying the shared preferences. Offline fixtures and native-source checks are recorded in [daily-script.md](daily-script.md); they do not prove a live claim or voyage succeeded.
+- [ ] **December 2–3 helper and adapter acceptance.** Check the changed daily resources, chosen yellow-ray preparation, banish tracking, limited outfit rewards, strange stalagmite, CyberRealm free fights, Bastille leaderboard-driven game stopping, prism-day hook and long PirateRealm voyage in their actual scenarios. The Bastille reader and exhausted-game refusal passed live without playing; its game-stopping scenario needs fresh games. The prism hook needs a future liberation after applying the shared preferences. Offline fixtures and native-source checks are recorded in [daily-script.md](daily-script.md); they do not prove a live claim or voyage succeeded.
 - [ ] **Completionism turn allocation.** The December 2 journal confirms a Leprecondo piece, three Heartstone letter gains, familiar equipment and one new locket monster. The locket required an interrupted attempt and a retry; 19 completion turns were charged across the phase. Measure the full 100-turn cap's cost to garbo before widening the sweep. [daily-script.md](daily-script.md#completionism)
 - [ ] **Neverending Party hand-in (2026-12-01).** The snack and booze quests now wait to hand in until free turns would no longer be lost (`nepDelayTurnIn` in `nep.ash`). The 2026-12-01 run drew the Pay the DJ quest instead: dressed for Meat, it paid the DJ in 6 free fights and lost the other 4. The DJ quest now dresses for items until the free fights left could not pay what is owed, and stops after the free fights unless one more fight finishes it (`nepDJSelector`, `nepDJKeepGoing`). Check both on a live run. [daily-script.md](daily-script.md)
 - [ ] **NPC resale stock (2026-12-01).** The ceiling is now 30 days of a 25% share of the mall's sales (`smm.spend.npcBufferDays`, `smm.spend.npcMarketShare`), down from a year of all of it. The first pass under it, on 2026-12-01, still bought 6,954 Bowls of Scorpions for 3,129,300 Meat, listed at 460 for a projected profit of 69,540 (2%): a high-volume item fills the ceiling. Check whether they sell, and whether such a thin margin is worth the Meat it ties up. [daily-spending.md](daily-spending.md#npc-resale-batches)
@@ -40,11 +40,12 @@ These need the specific live scenario and its outcome, not just a successful com
 - [ ] **`burnMP` and `moodExecute`** (KoLUtils, fixed 2026-11-28): `burnMP` keeps its reserve before running the mood, and a failed mood cast is reported and no longer stops the day. Check that buffs stay up on a day that starts with little MP.
 - [ ] **Five unattended days in a row.** The acceptance milestone for `smmdaily`: no intervention, no unexplained failed task, reconciled spending. Re-score from those days. [daily-script-scorecard.md](daily-script-scorecard.md)
 
-## 2. Waiting on Sacha
+## 2. Account ownership and licence
 
-The December 2 follow-up needs confirmation that the open Tquilla KoLmafia
-session is available for exclusive use before live checks can proceed. Workspace
-account-ownership rules prohibit competing account actions.
+Sacha confirmed on December 3 that the Tquilla session is available for this
+task and closed the GUI normally. Live checks now use the existing exclusive
+root/account lease and login-hook guards. Do not start a competing GUI or runner
+while that lease is held.
 
 The diet optimizer licence was settled on December 1: the repository stays
 private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
@@ -72,7 +73,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 ## 5. Museum and collection
 
-- [ ] **Six stale Museum rows.** The turn-free December 2 pass refreshed all 86 items changed through `dc` on November 24: 80 current top-ten rows, including 55 first places, matched the actual case count. Beer lens, drum machine, porcelain candy dish, Dragonscale breastplate, unremarkable duffel bag and van key still had older player counts. Recheck these when the Museum catches up; do not claim their stale ranks as current. [resource ledger](resource-ledger.md#museum-refresh-2026-12-02)
+- [ ] **Four stale Museum rows.** The turn-free December 3 recheck verified porcelain candy dish and Dragonscale breastplate at rank 2. Beer lens (5,558 in case / 5,554 on Museum), drum machine (11,249 / 11,247), unremarkable duffel bag (5,064 / 5,063) and van key (5,216 / 5,215) remain stale. Recheck when the Museum catches up; their displayed ranks are not current evidence. [resource ledger](resource-ledger.md#museum-refresh-2026-12-02)
 - [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Its measured rate covers grind targets only; log other sources too. [target-register.md](target-register.md)
 - [ ] **Portfolio.** One budgeted buy-or-sell decision across many items, an audit of legacy consumers outside the route, and collection-aware production chains. [collection-objective.md](collection-objective.md)
 - [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
@@ -103,10 +104,6 @@ The garbo-guard items were dropped by Sacha on 2026-12-01: garbo always runs ung
 ## 9. Old notes in the scripts
 
 These were `TODO` comments in the scripts until 2026-12-01; the comments are gone and the notes live here. Most are small ideas, not commitments. Each names the function it sat in.
-
-**`basty.ash`**
-
-- `printHelp()`: compare a parsed leaderboard before locking a score. The positive `threshold` command now works (default: strictly above 1900); automatic leaderboard modes still need an inspected high-score page. The official setup fixture confirms choice 1313 option 6, but does not contain the leaderboard response.
 
 **`dc.ash`**
 

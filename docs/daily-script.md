@@ -589,3 +589,25 @@ checks after two additional layout regressions failed before its parser fix;
 the final daily and king-hook entry points compile with that utility revision.
 Logs and the isolated runtimes remain outside Git. These results establish
 offline behaviour, not the live acceptance or five-day milestone in TODO.md.
+
+### Bastille leaderboard modes (December 3 follow-up)
+
+With account ownership confirmed, a turn-free inspection captured the actual
+`Cheesemasters` table. The new parser reads only the first table under that
+heading, checks its Player/Cheese columns and every score row, handles commas
+and encoded names, and excludes yesterday's separate standings. Malformed or
+unknown pages remain invalid rather than becoming an invented score of zero.
+The default `smm.basty.threshold=-1` now means beat today's leader; ties and an
+inferior final game are not locked. A value below -1 additionally requires the
+absolute minimum score, 1 explicitly allows the last-game fallback, and values
+above 1 retain the fixed-threshold/last-game policy. `basty list` reads and
+prints the board without playing; `threshold` only changes or reports policy.
+Automatic modes refresh the board before each game and stop before starting
+when it cannot be read. Setup and inspection choices are left resolved.
+
+Twenty-four offline checks cover parsing, all stopping modes, malformed pages,
+ties, game caps and refusal without a rig. The actual new reader then confirmed
+today's 2,027-cheese leader and 15 entries live, leaving five used games and
+the existing 1,621 locked score unchanged. No turns, adventures or Meat were
+spent, and no encounter was left open. The game-stopping scenario still needs
+fresh daily games; this pass does not claim to have won a new game.

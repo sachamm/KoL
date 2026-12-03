@@ -537,7 +537,15 @@ Git in Mafia's `data/todo-museum-refresh-20261202.txt`.
 
 The follow-up recheck stopped before login because an existing KoLmafia session
 had unconfirmed ownership. It fetched no new Museum evidence and spent no
-adventures. The six stale rows therefore remain unverified.
+adventures. That attempt left the six rows unverified.
+
+On December 3 Sacha granted exclusive ownership and closed the GUI normally.
+The guarded recheck fetched all six pages, spending zero turns and adventures.
+Porcelain candy dish (1,858 copies) and Dragonscale breastplate (28) now match
+the case exactly, both at rank 2. The four remaining stale count pairs are
+listed in TODO.md. Raw results remain outside Git in the same recheck receipt;
+the earlier file name is retained, and the December 3 runner log establishes
+the new capture date. Their stale ranks are not promoted to verified evidence.
 
 These quantities are from the November 21 stocking snapshot and are retained as a baseline, not a current inventory. Held excludes shop and Display Case stock. Reconcile current quantities before allocating them.
 
