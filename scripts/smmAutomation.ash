@@ -736,6 +736,17 @@ string maxStringForCyberRealmGear(string maxString, int [item] owned) {
 
 // Appends to given maxString a maximizer string that will enable adventuring in the given location and returns it.
 // Most locations will require nothing. Prototypical example is the pirate fledges required for adventuring in the Obligatory Pirate Cove.
+string smmRequireLocationGear(location zone,string maxString,item required) {
+	assert(canEquipWithMaxString(maxString,required),"Location "+zone+" requires "+required+", which conflicts with the requested outfit: "+maxString);
+	return maxStringAppendIfPossibleToEquip(maxString,required);
+}
+
+string smmRequireLocationOutfit(location zone,string maxString,string outfitName) {
+	foreach i, required in outfit_pieces(outfitName)
+		maxString=smmRequireLocationGear(zone,maxString,required);
+	return maxString;
+}
+
 string maxStringForLocation(location advLocation, string maxString) { // #dressForLocation
 	switch (advLocation) {
 		// PIRATES
@@ -748,10 +759,10 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 			// we need the outfit/accessory so drop through to the next block
 		case $location[The Poop Deck]: // has O Cap'm, My Cap'm so no +combat
 		case $location[Belowdecks]: // 100% combat
-			if (have_item($item[pirate fledges]))
-				maxString = maxStringAppend(maxString, "equip pirate fledges");
+			if (have_item($item[pirate fledges]) && canEquipWithMaxString(maxString,$item[pirate fledges]))
+				maxString = smmRequireLocationGear(advLocation,maxString,$item[pirate fledges]);
 			else if (have_outfit("Swashbuckling Getup"))
-				maxString = maxStringAppend(maxString, "outfit Swashbuckling Getup");
+				maxString = smmRequireLocationOutfit(advLocation,maxString,"Swashbuckling Getup");
 			else
 				abort("can't dress for location: " + advLocation);
 			break;
@@ -777,7 +788,7 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		// PALINDOME
 		case $location[Inside the Palindome]:
 			if (have_item($item[Talisman o' Namsilat]))
-				maxString = maxStringAppend(maxString, "equip Talisman o' Namsilat");
+				maxString = smmRequireLocationGear(advLocation,maxString,$item[Talisman o' Namsilat]);
 			else
 				abort("can't dress for location: " + advLocation);
 			break;
@@ -791,7 +802,7 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		// GUY MADE OF BEES
 		case $location[The Haunted Bathroom]:
 			if (!inRonin() && !get_property("guyMadeOfBeesDefeated").to_boolean())
-				maxString = maxStringAppend(maxString, "-10 combat, equip industrial fire extinguisher");
+				maxString = smmRequireLocationGear(advLocation,maxStringAppend(maxString,"-10 combat"),$item[industrial fire extinguisher]);
 			else
 				maxString = maxStringAppend(maxString, "+50 combat 20 min");
 			break;
@@ -831,7 +842,7 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		case $location[Hero's Field]:
 		case $location[Shadow Rift (The 8-Bit Realm)]:
 			if (have_item($item[continuum transfunctioner]))
-				maxString = maxStringAppend(maxString, "equip continuum transfunctioner");
+				maxString = smmRequireLocationGear(advLocation,maxString,$item[continuum transfunctioner]);
 			else
 				abort("can't dress for location: " + advLocation);
 			break;
@@ -856,10 +867,11 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		case $location[Mer-kin Colosseum]:
 		case $location[Mer-kin Library]:
 			if (!canBreatheWater()) {
-				if (have_item($item[old SCUBA tank]))
-					maxString = maxStringAppend(maxString, "equip old SCUBA tank");
-				else
-					maxString = maxStringAppend(maxString, "equip aerated diving helmet");
+				if (have_item($item[old SCUBA tank]) && canEquipWithMaxString(maxString,$item[old SCUBA tank]))
+					maxString = smmRequireLocationGear(advLocation,maxString,$item[old SCUBA tank]);
+				else if (have_item($item[aerated diving helmet]))
+					maxString = smmRequireLocationGear(advLocation,maxString,$item[aerated diving helmet]);
+				else abort("can't dress for underwater location with owned compatible gear: "+advLocation);
 			}
 			break;
 	}

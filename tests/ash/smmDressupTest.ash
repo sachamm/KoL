@@ -14,6 +14,12 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	expect("required gear is appended to a compatible outfit",smmRequireLocationGear($location[Inside the Palindome],"meat",$item[Talisman o' Namsilat]),"meat, equip Talisman o' Namsilat");
+	expect("already requested mandatory gear is not duplicated",smmRequireLocationGear($location[Inside the Palindome],"equip Talisman o' Namsilat",$item[Talisman o' Namsilat]),"equip Talisman o' Namsilat");
+	expect("an excluded required item conflicts",canEquipWithMaxString("-equip Talisman o' Namsilat",$item[Talisman o' Namsilat]).to_string(),"false");
+	expect("a filled required hat slot conflicts",canEquipWithMaxString("equip seal-skull helmet",$item[aerated diving helmet]).to_string(),"false");
+	expect("a one-handed required weapon can share hands",canEquipWithMaxString("equip industrial fire extinguisher",$item[seal-clubbing club]).to_string(),"true");
+	expect("a two-handed weapon needs both hands",canEquipWithMaxString("equip industrial fire extinguisher",$item[25-meat staff]).to_string(),"false");
 	expect("unrelated On the Trail does not suppress the requested tracker",smmShouldTrackTarget($monster[blur],$monster[plaid ghost],true,1).to_string(),"true");
 	expect("the desired olfaction releases the tracker",smmShouldTrackTarget($monster[blur],$monster[blur],true,4).to_string(),"false");
 	expect("other sufficient tracking releases the tracker",smmShouldTrackTarget($monster[blur],$monster[none],false,4).to_string(),"false");

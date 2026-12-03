@@ -109,7 +109,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `smmConfirm()`: the smut orc camp is a poor last-ditch redirect default; find something better
 - `chooseFamiliar()`: move this to where the pocket professor is used
 - `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
-- `maxStringForLocation()`: since these are required items only, will not check if the existing maxString allows dressing with the returned item(s)
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
 - `maximizerStringForDressup()`: lucky golden ring -- wear whenever we have access to spring break beach, conspiracy island, dinseylandfill, etc., not sure how to figure out if we have access
 - `maximizerStringForDressup()`: candy cane sword cane: most of its noncombat drops come once a day
@@ -158,7 +157,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `burnFreeUseItems()`: burn Strange Stalagmite
 - `burnFreeUseItems()`: sniff best and buy that catalogueEconomics
 - `spikolodonSneak()`: which outfit is best for each free combat
-- `tquillaDrinks()`: hollow Leg
 - `grindGhostCostume()`: do first before grinding scarab beatles, use red-nosed snapper to track undead (sheet ghost), check others for tracking possibility
 - `grindJelly()`: make this more general, look for specific buffs
 - `grindSpacegate()`: sniff value and switch based on that
@@ -167,7 +165,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `grindDrumMachine()`: this might get triggered when we redirect
 - `slimetubeWithDressup()`: automatic dressup could work in the early turns of the slime tube
 - `dailyFishingGrind()`: automate sea quest
-- `outOfRonin()`: identify Dungeon of Doom potions?? i think these are being done in smmConsult.ash
 
 **KoLUtils `smmUtils.ash`**
 

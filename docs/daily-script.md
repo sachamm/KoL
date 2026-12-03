@@ -365,3 +365,14 @@ bonus; the base-value helper excludes it. Nine cases cover symmetry, the one-ite
 limit, capped modifiers, exclusive drops and avoiding double counting (73 utility
 cases total). Standalone legacy pickpocket/hugpocket reports retain their older
 approximate model; these changes concern the total combat-value API.
+
+Location outfit requirements now check the caller's exclusions, occupied slots
+and hands before adding mandatory gear, reporting a conflict before adventuring.
+Already requested gear is accepted without duplication. Pirate access can fall
+back from blocked fledges to the owned Swashbuckling outfit, and underwater
+access can use an owned helmet when the tank conflicts. An absent helmet is no
+longer silently requested for acquisition. Six further outfit cases pass (44
+total). The old Hollow Leg note is stale: both legacy drink helpers already use
+native `inebriety_limit()`, which includes its +1 Liver Capacity. The consult
+already identifies Dungeon of Doom potions in combat and skips identified ones,
+so that duplicate out-of-Ronin proposal is removed.
