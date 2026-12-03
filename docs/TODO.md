@@ -111,7 +111,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `smmConfirm()`: header: the pickpocket item should look for pickpocket-only items only
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
 - `smmConfirm()`: the smut orc camp is a poor last-ditch redirect default; find something better
-- `chooseFamiliar()`: the [tracker] familiar branch never triggers now that On the Trail is always owned
 - `chooseFamiliar()`: move this to where the pocket professor is used
 - `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
 - `maxStringForLocation()`: since these are required items only, will not check if the existing maxString allows dressing with the returned item(s)
@@ -124,8 +123,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `redirectionDelayLocation()`: poop deck
 - `realAdvLocation()`: figure out better things to do with lucky
 - `targetMob()`: not sure this works as intended -- should be in dressup()
-- `adv1TargetingMobs()`: refactor to amalgamate this with targetMob??: only thing that needs to be done is to allow targetMob take a script to pass to run_combat
-- `adv1TargetingMobs()`: use the replace skill data
 - `buffForMeatDrop()`: use a cost threshold instead of "useSweetSynthesis"
 - `maximizeStringForMeatDrop()`: add item-specific equips
 

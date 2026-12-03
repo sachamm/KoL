@@ -175,6 +175,12 @@ string nextLatteIngredient() {
 // will read smm.ChooseFamiliarOverride and smm.ChooseFamiliarOverrideEquipString and use those if set
 // aLocation: the expected location we will adventure in (might be none, in which case monster should be specified)
 // aMonster: the expected monster we will fight (might be none, in which case location should be specified)
+monster smmTrackerTarget=$monster[none];
+
+boolean smmShouldTrackTarget(monster target,monster olfacted,boolean onTrail,int queueCopies) {
+	return target!=$monster[none] && queueCopies<4 && (!onTrail || target!=olfacted);
+}
+
 string chooseFamiliar(string selector, location aLocation, monster aMonster, string existingMaxString) {
 	string rval = existingMaxString;
 
@@ -194,11 +200,14 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 	matcher selectorMatcher = create_matcher(" \\[.*\\]", selector);
 	string famSelector = replace_first(selectorMatcher, "");
 	if (contains_text(selector, "[tracker]")) {
-		if (have_effect($effect[On the Trail]) == 0) {
+		monster target=aMonster==$monster[none] ? smmTrackerTarget : aMonster;
+		if (have_familiar($familiar[Red-nosed Snapper]) && smmShouldTrackTarget(target,
+			get_property("olfactedMonster").to_monster(),have_effect($effect[On the Trail])>0,
+			target==$monster[none] ? 0 : monsterQueueCopies(target))) {
 			use_familiar($familiar[Red-nosed Snapper]);
 			return rval;
 		}
-		// if we're already On The Trail, fall through and select the familiar based on the other part
+		// Once the intended target is tracked, use the ordinary selector.
 	}
 
 	// if the selector is empty, do nothing WRT familiars
@@ -2039,6 +2048,29 @@ string olfactionScript(monster aMonster) {
 
 
 // returns true if we fought the main target and won, false otherwise
+skill [int] smmTargetScriptSkills(string targetScript) {
+	skill [int] result;
+	matcher commands=create_matcher("(?i)(?:^|;)\\s*skill\\s+([^;]+)",targetScript);
+	while (commands.find()) result[count(result)]=commands.group(1).to_skill();
+	return result;
+}
+
+int smmTargetScriptMPCost(string targetScript) {
+	int result;
+	foreach i, cast in smmTargetScriptSkills(targetScript)
+		if (cast!=$skill[none]) result+=mp_cost(cast);
+	return result;
+}
+
+boolean smmTargetScriptUsesSkill(string targetScript,skill wanted) {
+	foreach i, cast in smmTargetScriptSkills(targetScript) if (cast==wanted) return true;
+	return false;
+}
+
+string smmTargetSkillScript(skill cast) {
+	return cast==$skill[none] ? "" : "skill "+cast+";";
+}
+
 string targetMobFightHelper(location aLocation, monster [] target_monsters, string scriptToUse, int maxPerTurnCost, boolean optimal, boolean shouldOlfact) {
 	string rval;
 	string prefightScript;
@@ -2068,9 +2100,10 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 
 		// REPLACE: if there is exactly 1 unbanished, non-target monster and we get the wrong monster
 		print("unbanished non-targets during combat: " + unbanishedNonTargets, "blue");
-		if (canReplaceMonster() && unbanishedNonTargets == 1) { // if you replace when there is more than 1 unbanished target (even if olfacted), you have a high chance of not getting the target (due to KoL adventure queue)
+		PrioritySkillRecord replacer=chooseReplaceMonsterSkill();
+		if (replacer.theSkill!=$skill[none] && unbanishedNonTargets == 1) { // replacing among several non-targets need not produce a target
 			rval += visit_url("/fight.php?action=steal", true, false); // pickpocket if able
-			use_skill($skill[Macrometeorite]);
+			rval += use_skill(replacer.theSkill);
 			// drop to FIGHT
 
 		// FREE-RUNAWAY
@@ -2125,8 +2158,9 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 			"targetMobFightHelper: combat setup failed: " + get_property("lastMacroError"));
 		
 		// special case if the skill is Use the Force, which drops us into a choice adventure
-		if (scriptToUse.contains_text("Use the Force")) {
+		if (smmTargetScriptUsesSkill(scriptToUse,$skill[Use the Force]) && (handling_choice() || choice_follows_fight())) {
 			rval += visit_url("/main.php", false, false);
+			assert(handling_choice() && last_choice()==1387,"targetMobFightHelper: expected the saber's reward choice");
 			return rval + run_choice(3);
 		} else if (choice_follows_fight())
 			print("WARNING: choice follows, script used: " + scriptToUse + "!", "red");
@@ -2153,7 +2187,7 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 // Will abort if optimal is true and can't banish or macro the wrong monster
 // Otherwise will continue and do the best it can with olfactions.
 // If maxPerTurnCost is less than the cost of fueling, will fuel up and use the Asdon Martin banish first -- see banishToUse() for details.
-boolean targetMob(location aLocation, monster [] target_monsters, skill skillToUse, int kills, boolean optimal, int maxPerTurnCost) {
+boolean targetMob(location aLocation, monster [] target_monsters, string targetScript, int kills, boolean optimal, int maxPerTurnCost) {
 // 	if (have_effect($effect[On the Trail]) > 0 && !isOlfacted(target_monsters)) {
 // 		if (user_confirm("We're about to target mob: " + target_monsters[0] + " while we're olfacting " + get_property("olfactedMonster") + ". Uneffect On the Trail and continue?", 60000, true))
 // 			uneffect($effect[On the Trail]);
@@ -2161,6 +2195,9 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 // 			abort("targetMob: user aborted");
 // 	}
 	assert(count(target_monsters) > 0, "targeting nobody?? target_monsters has no elements");
+	monster priorTrackerTarget=smmTrackerTarget;
+	smmTrackerTarget=target_monsters[0];
+	try {
 	if (!isAutomatingDressup()
 		&& !smmConfirm("We're targetting a mob but we have no automated dressup set up, therefore we can't auto-banish... continue?", true))
 		abort("targetMob: targetting mob but not automated dressup (user aborted)");
@@ -2190,7 +2227,8 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 
 		 // the max number of non-targets we want unbanished, 1 if we can replace or 0 otherwise
 		int maxNonTargetsUnbanished = 0;
-		if (canReplaceMonster() || (canFreeRunaway(maxPerTurnCost) && monsterQueueCopies(target_monsters[0]) >= 4))
+		PrioritySkillRecord replacer=chooseReplaceMonsterSkill();
+		if (replacer.theSkill!=$skill[none] || (canFreeRunaway(maxPerTurnCost) && monsterQueueCopies(target_monsters[0]) >= 4))
 			maxNonTargetsUnbanished = 1;
 
 		// BANISH equip a banishing item if we're going to banish
@@ -2209,10 +2247,12 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 			// if we're not going to banish, maybe equip to olfact?
 			tweakItem = dressForOlfaction(aLocation, target_monsters[0]);
 		}
+		if (unbanishedNonTargets(aLocation,target_monsters)==1 && replacer.theItem!=$item[none])
+			tweakItem=maxStringAppend(tweakItem,"equip "+replacer.theItem);
 		dressup(tweakItem, false);
 		saveOutfit(kTargetMobSavedEquipSetKey);
 
-		restore_mp(mp_cost($skill[Gallapagosian Mating Call]) + mp_cost(skillToUse));
+		restore_mp(mp_cost($skill[Gallapagosian Mating Call]) + smmTargetScriptMPCost(targetScript));
 
 		int unbanishedNonTargets = unbanishedNonTargets(aLocation, target_monsters);
 		print("targetMob: unbanished non-targets before combat: " + unbanishedNonTargets, "blue");
@@ -2283,8 +2323,8 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 			boolean shouldOlfact = kStartingKills > 1;
 			boolean targetKilled = true;
 			if (inCombat()) {
-				aPage += targetMobFightHelper(aLocation, target_monsters, skillToUse, maxPerTurnCost, optimal, shouldOlfact);
-				targetKilled = isWinPage(aPage);
+				aPage += targetMobFightHelper(aLocation, target_monsters, targetScript, maxPerTurnCost, optimal, shouldOlfact);
+				targetKilled = isWinPage(aPage) && arrayContains(target_monsters,last_monster());
 			} else if (aPage.contains_text("fight.php") && !isBeatenUp()) // presumably we were in combat and killed it or were killed by it already
 				targetKilled = arrayContains(target_monsters, last_monster());
 
@@ -2329,6 +2369,13 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 	}
 
 	return kills == 0;
+	} finally {
+		smmTrackerTarget=priorTrackerTarget;
+	}
+}
+
+boolean targetMob(location aLocation, monster [] target_monsters, skill skillToUse, int kills, boolean optimal, int maxPerTurnCost) {
+	return targetMob(aLocation,target_monsters,smmTargetSkillScript(skillToUse),kills,optimal,maxPerTurnCost);
 }
 
 // shorthand for use in the CLI
@@ -2361,8 +2408,8 @@ string adv1TargetingMobs(location aLocation, monster [] targetMonsters, int maxP
 	check_counters(kAbortOnCounter);
 
 	int maxNonTargetsUnbanished = 0;
-// 	if (have_skill($skill[Macrometeorite]) || item_amount($item[fish-oil smoke bomb]) > 0) maxNonTargetsUnbanished = 1;
-	if (have_skill($skill[Macrometeorite])) maxNonTargetsUnbanished = 1;
+	PrioritySkillRecord replacer=chooseReplaceMonsterSkill();
+	if (replacer.theSkill!=$skill[none]) maxNonTargetsUnbanished = 1;
 	boolean banishingPhylum = (my_familiar() == $familiar[Patriotic Eagle] && "screechCombats".get_property().to_int() == 0 && !"banishedPhyla".get_property().contains_text("Patriotic Screech"));
 
 	// EQUIP BANISH ITEM if we're going to banish
@@ -2379,6 +2426,8 @@ string adv1TargetingMobs(location aLocation, monster [] targetMonsters, int maxP
 		}
 	} else // if we're not going to banish, maybe equip to olfact?
 		tweakItem = dressForOlfaction(aLocation, targetMonsters[0]);
+	if (unbanishedNonTargets(aLocation,targetMonsters)==1 && replacer.theItem!=$item[none])
+		tweakItem=maxStringAppend(tweakItem,"equip "+replacer.theItem);
 
 	dressup(tweakItem, false);
 	saveOutfit(kRedirectSavedEquipSetKey);

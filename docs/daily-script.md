@@ -311,3 +311,17 @@ and a needed Bandit Crossroads unlock adds its own hour. Seven further utility
 regressions cover these states (46 utility checks total). Mafia r29462's
 `ChoiceControl` removes areas and decrements hours on their final choices;
 the kill counter alone was insufficient.
+
+The targeting helpers now share macro-capable combat setup. `targetMob` accepts
+a macro string as well as its existing skill argument; the skill overload emits
+`skill <name>;` and `none` emits nothing. Previously the skill was implicitly
+converted to a bare name, which is not a cast command. Known skill commands in a
+macro contribute to MP preparation, and saber rewards are submitted only at the
+actual saber choice. Conditional or repeating macros may need their caller to
+provide additional MP. A won fight against a non-target no longer decrements the
+target kill count. Both targeting entry points select replacements from
+KoLUtils' table and equip their enabling item; the table now rejects unlearned
+Macrometeorite. `[tracker]` uses the intended monster's tracking state, so an
+unrelated On the Trail does not disable it. The target is scoped to the call and
+restored on return or abort. Ten further dressup/targeting cases pass (38 total),
+and the utilities have 47 checks.

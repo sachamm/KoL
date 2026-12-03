@@ -14,6 +14,16 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	expect("unrelated On the Trail does not suppress the requested tracker",smmShouldTrackTarget($monster[blur],$monster[plaid ghost],true,1).to_string(),"true");
+	expect("the desired olfaction releases the tracker",smmShouldTrackTarget($monster[blur],$monster[blur],true,4).to_string(),"false");
+	expect("other sufficient tracking releases the tracker",smmShouldTrackTarget($monster[blur],$monster[none],false,4).to_string(),"false");
+	expect("an unknown target never selects a speculative tracker",smmShouldTrackTarget($monster[none],$monster[none],false,0).to_string(),"false");
+	expect("no requested targeting skill adds no macro command",smmTargetSkillScript($skill[none]),"");
+	expect("a targeting skill becomes a cast command",smmTargetSkillScript($skill[Use the Force]),"skill Use the Force;");
+	expect("target scripts accept numeric saber IDs",smmTargetScriptUsesSkill("skill "+to_int($skill[Use the Force])+";",$skill[Use the Force]).to_string(),"true");
+	expect("a hasskill condition is not a cast",smmTargetScriptUsesSkill("if hasskill Use the Force;attack;endif;",$skill[Use the Force]).to_string(),"false");
+	expect("targeting scripts budget all listed skill casts",smmTargetScriptMPCost("pickpocket;skill Saucestorm;skill Saucegeyser;").to_string(),(mp_cost($skill[Saucestorm])+mp_cost($skill[Saucegeyser])).to_string());
+	expect("a named skill in an abort message is not a cast",smmTargetScriptUsesSkill("abort Use the Force;",$skill[Use the Force]).to_string(),"false");
 	expect("existing Thingfinder turns plus two casts",smmBuffReachableDuration(100,50,2,20).to_string(),"90");
 	expect("existing Synthesis plus one spleen",smmBuffReachableDuration(60,40,1,30).to_string(),"60");
 	expect("existing Frosty plus one wish",smmBuffReachableDuration(80,40,1,30).to_string(),"70");
