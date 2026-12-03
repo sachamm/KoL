@@ -722,3 +722,19 @@ serialized trigger and budget boundaries. The first guarded live check kept
 46 MP at an exact reserve and 46 MP with a reserve of 45, with no turns,
 adventures, Meat or organ use, and restored mood/settings. This does not prove
 whole-day buff maintenance or a successful missing-buff cast.
+
+Debuff forecasts now record their setup rounds instead of leaving the field
+at zero. Recurring reductions accrue only after that setup, starting stats
+come from the actual encounter rather than unscaled database values, and an
+unknown zero stat cannot cause division by zero or justify an absolute
+reduction. Fractions stay within zero and one. Unlearned Noodles, Silent Knife
+and Silent Slice are not promised. Hit/defense projections stop at the rounds
+left in this combat; setups also leave the existing five-round kill allowance.
+The survival estimate credits no uncertain healing or staggering and rejects
+exact fatal damage without integer overflow. This fixes the accounting, not
+the historical uncertain four-percent/66-point Weaksauce magnitude estimate.
+
+Observed-damage continuation uses the same remaining-round budget even for a
+one-hit kill; multi-round fights retain the existing half-HP margin, counting
+only nonlethal retaliations. Nineteen debuff checks and 53 consult checks pass.
+An actual scaling-foe debuff sequence remains live helper acceptance.

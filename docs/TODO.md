@@ -121,11 +121,9 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `canStagger()`: some monsters can't be staggered
 - `smmConsultDebuffItems()`: stealth Mistletoe
 - `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
-- `debuffMonsterRecords()`: add survivable rounds to debuff needed
 - `defaultAttack()`: if we take more damage than we heal
 - `doingEnoughDamage()`: figure the amount of hp we're regaining
 - `resyncMonsterStats()`: figure something else to do
-- `chooseActionRecord()`: figure out how to include increasing debuff from curse of weaksauce? will the current round > maxRounds() work
 - `customScriptWithDefaultKillHelperTop()`: redo this WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
 - `customScriptWithDefaultKillHelperTop()`: expected_damage() > the amount healed at the end of a fight
 

@@ -6,6 +6,12 @@ void check(boolean ok,string why) {
 	if (!ok) { failures+=1; print("FAIL: "+why); }
 }
 void main() {
+	check(smmConsultDamageSufficient(100,1,1,10000),"a final-round lethal blow needs no retaliation budget");
+	check(!smmConsultDamageSufficient(100,0,1,0),"even a lethal blow needs one available combat round");
+	check(!smmConsultDamageSufficient(100,1,2,0),"a safe two-round kill cannot fit one remaining round");
+	check(smmConsultDamageSufficient(101,2,2,50) && !smmConsultDamageSufficient(100,2,2,50),"a multi-round kill must preserve more than half the current HP");
+	check(!smmConsultDamageSufficient(1000000000,100,100,1000000000),"observed incoming damage cannot overflow into a sufficient forecast");
+	check(!smmConsultDamageSufficient(100,1000000,1000000,0) && !smmConsultDamageSufficient(0,1,1,0),"stalemates and invalid HP do not establish sufficient damage");
 	check(smmWeaponHitStat($item[Fourth of May Cosplay Saber],$stat[muscle],10,100,20)==$stat[mysticality],"a saber follows the highest buffed stat even when the class normally attacks with Muscle");
 	check(smmWeaponHitStat($item[replica Fourth of May Cosplay Saber],$stat[muscle],10,100,20)==$stat[mysticality],"the replica saber has the same Mysticality behavior");
 	check(smmWeaponHitStat($item[Fourth of May Cosplay Saber],$stat[muscle],10,20,100)==$stat[moxie],"a Moxie-buffed saber does not use the class prime stat");

@@ -753,21 +753,21 @@ DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction
 			statisRounds++;
 		}
 		// ENTANGLING NOODLES
-		if (my_class() != $class[pastamancer] && (fractionDone > debuffNeeded || statisRounds < wantedStatisRounds)) { // if we're not going to use it for stunning, use it for debuff with weaksauce due to staggering
+		if (my_class() != $class[pastamancer] && have_skill($skill[Entangling Noodles]) && (fractionDone > debuffNeeded || statisRounds < wantedStatisRounds)) { // if we're not going to use it for stunning, use it for debuff with weaksauce due to staggering
 			actions[i++] = new ActionRecord(false, false, $skill[Entangling Noodles], $item[none]);
 			numberOfTurns++;
 			fractionDone = fractionDone - (weaksauceFraction * delevellingMultiplier); // weaksauce will take the same amount each turn, so use MINUS instead of multiplying
 			statisRounds++;
 		}
 		// SILENT knife stagger for debuff with weaksauce
-		if (fractionDone > debuffNeeded || statisRounds < wantedStatisRounds) {
+		if (have_skill($skill[Silent Knife]) && (fractionDone > debuffNeeded || statisRounds < wantedStatisRounds)) {
 			actions[i++] = new ActionRecord(false, false, $skill[Silent Knife], $item[none]);
 			numberOfTurns++;
 			fractionDone = fractionDone - (weaksauceFraction * delevellingMultiplier); // weaksauce will take the same amount each turn, so use MINUS instead of multiplying
 			statisRounds++;
 		}
 		// SILENT skill stagger for debuff with weaksauce
-		if (fractionDone > debuffNeeded || statisRounds < wantedStatisRounds) {
+		if (have_skill($skill[Silent Slice]) && (fractionDone > debuffNeeded || statisRounds < wantedStatisRounds)) {
 // 			if (equipped_item($slot[weapon]).type == "knife" || )
 			actions[i++] = new ActionRecord(false, false, $skill[Silent Slice], $item[none]);
 			numberOfTurns++;
@@ -895,8 +895,9 @@ DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction
 
 	print("expected fraction: " + fractionDone + " for script: '" + macroForActions(actions) + "'", "blue");
 
-	rval.expectedAttackFraction = fractionDone;
-	rval.expectedDefenseFraction = fractionDone;
+	rval.expectedAttackFraction = max(0.0,min(1.0,fractionDone));
+	rval.expectedDefenseFraction = rval.expectedAttackFraction;
+	rval.roundsTaken = numberOfTurns;
 	rval.actions = actions;
 	return rval;
 // 	return new DebuffMonsterRecord(fractionDone, fractionDone, actions);
@@ -916,61 +917,56 @@ DebuffMonsterRecord debuffMonsterRecords(int wantedStatisRounds) {
 
 // returns the debuff to the monster's attack at the given round given dmr
 // only returns sensible values if atRound is after dmr.roundsTaken
+float smmDebuffFraction(float initial,float repeating,float absolute,int original,int setup,int atRound) {
+	initial=max(0.0,min(1.0,initial));
+	if (atRound<=setup) return initial;
+	int extraRounds=atRound-max(0,setup);
+	// Unknown/zero scaling stats cannot justify an absolute reduction.
+	float absoluteFraction=original>0 ? max(0.0,absolute)/original : 0.0;
+	return max(initial-absoluteFraction*extraRounds,0.0)*(max(0.0,min(1.0,repeating))**extraRounds);
+}
+
 float attackDebuffAtRoundAsFraction(DebuffMonsterRecord dmr, int atRound) {
-	if (atRound <= dmr.roundsTaken)
-		return dmr.expectedAttackFraction;
-
-	int extraRounds = atRound - dmr.roundsTaken;
-	float absoluteFraction = dmr.repeatingAttackAbsolute / gkMonsterOriginalAttack;
-
-	// not a perfect simulation, but should be close enough
-	return max(dmr.expectedAttackFraction - (absoluteFraction * extraRounds), 0) * (dmr.repeatingAttackFraction ** extraRounds);
+	return smmDebuffFraction(dmr.expectedAttackFraction,dmr.repeatingAttackFraction,dmr.repeatingAttackAbsolute,gkMonsterOriginalAttack,dmr.roundsTaken,atRound);
 }
 
 // returns the debuff to the monster's defense at the given round given dmr
 // only returns sensible values if atRound is after dmr.roundsTaken
 float defenseDebuffAtRoundAsFraction(DebuffMonsterRecord dmr, int atRound) {
-	if (atRound <= dmr.roundsTaken)
-		return dmr.expectedDefenseFraction;
-
-	int extraRounds = atRound - dmr.roundsTaken;
-	if (gkMonsterOriginalDefense < 1)
-		gkMonsterOriginalDefense = monster_defense();
-	float absoluteFraction = dmr.repeatingDefenseAbsolute / gkMonsterOriginalDefense;
-
-	// not a perfect simulation, but should be close enough
-	return max(dmr.expectedDefenseFraction - (absoluteFraction * extraRounds), 0) * (dmr.repeatingDefenseFraction ** extraRounds);
+	return smmDebuffFraction(dmr.expectedDefenseFraction,dmr.repeatingDefenseFraction,dmr.repeatingDefenseAbsolute,gkMonsterOriginalDefense,dmr.roundsTaken,atRound);
 }
 
 
 // returns the simulated number of turns before we are safe from the monster's attacks given the actions taken in dmr
 int roundsBeforeDefend(DebuffMonsterRecord dmr, monster foe) {
+	if (dmr.roundsTaken>max(0,maxRounds(foe)-current_round())) return 1000000;
 	float monsterAttackDebuffNeededFraction = monsterAttackDebuffNeededFraction();
 
 	if (monsterAttackDebuffNeededFraction >= dmr.expectedAttackFraction)
 		return dmr.roundsTaken;
 
-	for aRound from dmr.roundsTaken to maxRounds(foe) {
+	for aRound from dmr.roundsTaken to max(0,maxRounds(foe)-current_round()) {
 		if (attackDebuffAtRoundAsFraction(dmr, aRound) <= monsterAttackDebuffNeededFraction)
 			return aRound;
 	}
 
-	return maxRounds(foe);
+	return 1000000; // no demonstrated safe round within this combat's budget
 }
 
 // returns the simulated number of turns before we can hit given the actions taken in dmr
 int roundsBeforeHit(DebuffMonsterRecord dmr, monster foe) {
+	if (dmr.roundsTaken>max(0,maxRounds(foe)-current_round())) return 1000000;
 	float monsterDefenseDebuffNeededFraction = monsterDefenseDebuffNeededFraction();
 
 	if (monsterDefenseDebuffNeededFraction >= dmr.expectedDefenseFraction)
 		return dmr.roundsTaken;
 
-	for aRound from dmr.roundsTaken to maxRounds(foe) {
+	for aRound from dmr.roundsTaken to max(0,maxRounds(foe)-current_round()) {
 		if (defenseDebuffAtRoundAsFraction(dmr, aRound) <= monsterDefenseDebuffNeededFraction)
 			return aRound;
 	}
 
-	return maxRounds(foe);
+	return 1000000;
 }
 
 // similar to will_usually_miss() but returns true if we can ALWAYS hit the monster
@@ -1002,7 +998,7 @@ boolean shouldAttack(monster foe, DebuffMonsterRecord dmr, int monsterHP) {
 
 	// if debuffing takes more rounds than we have available, don't attack
 	// assumes 5 rounds for attacking
-	if (count(dmr.actions) + 5 >= 25) {
+	if (dmr.roundsTaken + 5 > max(0,maxRounds(foe)-current_round())) {
 		print("shouldAttack: false, debuffing will not leave us enough time to kill!", "green");
 		return false;
 	}
@@ -1010,13 +1006,13 @@ boolean shouldAttack(monster foe, DebuffMonsterRecord dmr, int monsterHP) {
 	// if debuffing takes longer than we can survive, don't attack
 	int roundsBeforeDefend = roundsBeforeDefend(dmr, foe);
 	int safeExpectedDamageTaken = safeExpectedDamageTaken(foe);
-	if (roundsBeforeDefend * safeExpectedDamageTaken > my_hp()) { // if we're debuffing, this amount will go down over rds, so don't include any more safety factor
+	if (roundsBeforeDefend * to_float(safeExpectedDamageTaken) >= my_hp()) { // no unmodeled healing or stagger is credited
 		print("shouldAttack: false, we'll die while debuffing!", "green");
 		return false;
 	}
 
 	// if we can't stagger, we can't really debuff safely and we have to be able to kill fast
-	if (!canStagger(foe) && safeExpectedDamageTaken * 10 > my_hp()) {
+	if (!canStagger(foe) && safeExpectedDamageTaken * 10.0 >= my_hp()) {
 		print("shouldAttack: false, can't stagger and taking too much damage to withstand during debuffing", "green");
 		return false;
 	}
@@ -1133,21 +1129,19 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 
 
 
+boolean smmConsultDamageSufficient(int hp,int roundsRemaining,int roundsNeeded,int incoming) {
+	if (hp<=0 || incoming<0 || roundsNeeded<1 || roundsNeeded>=1000000 || roundsNeeded>roundsRemaining) return false;
+	return roundsNeeded==1 || hp/2.0 > (roundsNeeded-1)*to_float(incoming);
+}
+
 boolean doingEnoughDamage(monster foe, int currentMonHp, int damageDone) {
 	int expectedRounds = expectedRoundsToKill(foe,currentMonHp,damageDone);
 	int roundsRemaining = maxRounds(foe) - current_round();
 	print("expecting to take " + expected_damage() + " damage (or " + safeExpectedDamageTaken() + " with the safety margin) per round. rounds remaining: " + roundsRemaining, "green");
 
-	// SAFE FIGHT
-	if (expectedRounds < roundsRemaining // doing enough damage
-		&& (my_hp() / 2) > safeExpectedDamageTaken() * (expectedRounds - 1)) // and not taking too much damage -- never want to take more than 1/2 hp in a fight
-		return true;
-
-	// ONE HIT KILL
-	if (damageDone >= currentMonHp && damageDone>0)
-		return true;
-
-	return false;
+	// Retain half the current HP for a multi-round fight. Do not credit healing
+	// that has no guaranteed model, or an action after the round limit.
+	return smmConsultDamageSufficient(my_hp(),roundsRemaining,expectedRounds,safeExpectedDamageTaken());
 }
 
 
@@ -1201,7 +1195,7 @@ boolean isDebuffEnoughToDefend(float offFraction) {
 
 // true if the given debuffs will debuff enough to hit before the combat times out
 boolean debuffsEnough(DebuffMonsterRecord dmr, monster foe) {
-	int damageTakenBeforeCanHit = roundsBeforeHit(dmr, foe) * safeExpectedDamageTaken();
+	float damageTakenBeforeCanHit = roundsBeforeHit(dmr, foe) * to_float(safeExpectedDamageTaken());
 // 	print("weaksauceTurnsUntilHit: " + weaksauceTurnsUntilHit(dmr.expectedDefenseFraction) + ", damageTakenBeforeCanHit: " + damageTakenBeforeCanHit, "blue");
 // 	return isDebuffEnoughToHit(defFraction) && isDebuffEnoughToDefend(offFraction);
 	return (isDebuffEnoughToHit(dmr.expectedDefenseFraction) && isDebuffEnoughToDefend(dmr.expectedAttackFraction)) || (damageTakenBeforeCanHit < my_hp() && damageTakenBeforeCanHit < my_maxhp() * 0.4);
@@ -2165,8 +2159,8 @@ string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
 
 
 void initConsult(monster foe) {
-	gkMonsterOriginalAttack = foe.base_attack;
-	gkMonsterOriginalDefense = foe.base_defense;
+	gkMonsterOriginalAttack = monster_attack();
+	gkMonsterOriginalDefense = monster_defense();
 
 // 	if (!in_multi_fight())
 // 		gAccumulatedResponse = "";
