@@ -291,3 +291,12 @@ recommended missile. These changes use the installed r29462 implementation and
 metadata; the logged-out utility suite covers 33 cases. Live actions have not
 been taken to exercise them. `smm_abs` was retained because r29462 has no native
 ASH `abs(int)` overload; replacing it with one fails verification.
+
+The utilities' `saveState` / `restoreState` stubs are now a scoped snapshot
+stack. They restore the documented equipment, active familiar, goals and
+automation settings, check the result and retain failed snapshots for retry.
+Restoration refuses missing gear and a changed account or ascension, and
+disables automatic purchases while restoring. Six logged-out cases cover nested
+snapshots, missing-state and missing-gear failures, retry and goal contents;
+the utility suite now has 39 cases. These are interpreter-local snapshots,
+not a persistent save game or a way to undo spending and turns.

@@ -191,7 +191,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `perAdventureCost()`: double-check and generalise
 - `saveAmount()`: is_equipment is buggy right now, see is_equipment
 - `monsterTotalMeatValue()`: does not consider pickpocketing
-- `saveState()` is a stub that returns true
 - `endGameTurnsSpent()`: can probably do everything in xpath...
 - `pickpocketonomics()`: should be copyable OR able to get to via (relatively) normal adventuring
 - `frEnsureHoursNeeded()` returns at once; its check is commented out
