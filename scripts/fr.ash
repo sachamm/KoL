@@ -64,6 +64,7 @@ void getFantasyrealmQuest() {
 
 
 void dressForFRZone(location frloc) {
+	if (frZoneFinished(frloc)) return;
 	string maxString;
 
 // 		if (monstersKilled[$monster[Cursed Villager]] >= 5) return;
@@ -214,6 +215,10 @@ void dressForFRZone(location frloc) {
 // grind all of the given Fantasy Realm zone with the current outfit and state
 // also dresses for and selects the final choice of the zone if endChoice is > 0
 void grindFRZone(location frloc, int endChoice, string wearForChoice) {
+	if (frZoneFinished(frloc)) {
+		print("FantasyRealm: "+frloc+" monsters and final choice are already complete.","green");
+		return;
+	}
 	int [monster] monstersKilled = parseFantasyRealmMonstersKilled();
 	monster zonemon = zoneMonster(frloc);
 	boolean bossZone = zonemon == $monster[none];

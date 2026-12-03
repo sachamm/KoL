@@ -22,7 +22,7 @@ Automation, with 3 main functions: automated dressing, automated redirection, an
 Automated dressing attempts to fill equipment slots with useful items that would not otherwise be equipped
 (or, in the case of the broken champagne bottle and possibly others, to ensure items WON'T be equipped unless
 explicitly called for). Things that automated dressing might do:
-- Equip a pickpocket-enabling item if you're not DB or AT if there's pickpocketable items
+- Equip owned pickpocket-enabling gear outside DB/AT when a zone has pickpocket-only loot
 - Wear "i voted!" sticker on the turn the vote monster is due (if it's a free turn OR the property smm.FreeWanderingMonstersOnly is false)
 - Wear maple magnet in the places where grinding with it is useful
 - Wear the Kramco Sausage-o-Matic if there's a high chance of getting a sausage goblin
@@ -92,9 +92,30 @@ string kRedirectSavedEquipSetKey = "smm.RedirectSavedEquipSet";
 string kTargetMobSavedEquipSetKey = "smm.TargetMobEquipSet";
 
 
-string [] kDefaultLatteIngredients = {"carrot", "cajun", "rawhide"}; // ingredients must appear in kLatteLocations
-string [] kDefaultLatteLastRefillIngredients = {"carrot", "cajun", "guarna"}; // ingredients must appear in kLatteLocations
-string [] kExtraLatteIngredients = {}; // extra ingredients to unlock (other than those in the above 2 lists) -- ingredients must appear in kLatteLocations
+// Comma-separated unlock priorities; an empty preference retains the defaults,
+// and "none" disables that list. Only known latte ingredients are accepted.
+string smmLatteTrim(string value) { return replace_all(create_matcher("^\\s+|\\s+$",value),""); }
+string [int] smmLatteIngredients(string configured, string defaults) {
+	string [int] ingredients;
+	boolean [string] seen;
+	string list=smmLatteTrim(configured)=="" ? defaults : configured;
+	if (smmLatteTrim(list).to_lower_case()=="none") return ingredients;
+	foreach i, entry in split_string(list,",") {
+		string ingredient=smmLatteTrim(entry).to_lower_case();
+		if (ingredient=="" || (seen contains ingredient)) continue;
+		if (!(kLatteLocations contains ingredient)) {
+			print("Ignoring unrecognised latte unlock ingredient: "+ingredient,"orange");
+			continue;
+		}
+		ingredients[count(ingredients)]=ingredient;
+		seen[ingredient]=true;
+	}
+	return ingredients;
+}
+
+string [] kDefaultLatteIngredients = smmLatteIngredients(get_property("smm.latte.ingredients"),"carrot,cajun,rawhide");
+string [] kDefaultLatteLastRefillIngredients = smmLatteIngredients(get_property("smm.latte.lastRefillIngredients"),"carrot,cajun,guarna");
+string [] kExtraLatteIngredients = smmLatteIngredients(get_property("smm.latte.extraIngredients"),"");
 
 
 // returns true iff the given ingredient is a priority ingredient
@@ -154,6 +175,12 @@ string nextLatteIngredient() {
 // will read smm.ChooseFamiliarOverride and smm.ChooseFamiliarOverrideEquipString and use those if set
 // aLocation: the expected location we will adventure in (might be none, in which case monster should be specified)
 // aMonster: the expected monster we will fight (might be none, in which case location should be specified)
+monster smmTrackerTarget=$monster[none];
+
+boolean smmShouldTrackTarget(monster target,monster olfacted,boolean onTrail,int queueCopies) {
+	return target!=$monster[none] && queueCopies<4 && (!onTrail || target!=olfacted);
+}
+
 string chooseFamiliar(string selector, location aLocation, monster aMonster, string existingMaxString) {
 	string rval = existingMaxString;
 
@@ -173,11 +200,14 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 	matcher selectorMatcher = create_matcher(" \\[.*\\]", selector);
 	string famSelector = replace_first(selectorMatcher, "");
 	if (contains_text(selector, "[tracker]")) {
-		if (have_effect($effect[On the Trail]) == 0) {
+		monster target=aMonster==$monster[none] ? smmTrackerTarget : aMonster;
+		if (have_familiar($familiar[Red-nosed Snapper]) && smmShouldTrackTarget(target,
+			get_property("olfactedMonster").to_monster(),have_effect($effect[On the Trail])>0,
+			target==$monster[none] ? 0 : monsterQueueCopies(target))) {
 			use_familiar($familiar[Red-nosed Snapper]);
 			return rval;
 		}
-		// if we're already On The Trail, fall through and select the familiar based on the other part
+		// Once the intended target is tracked, use the ordinary selector.
 	}
 
 	// if the selector is empty, do nothing WRT familiars
@@ -605,23 +635,23 @@ void setDefaultMoodForLocation(location advLocation) {
 
 
 
-// appends to existingMaxString a maximizer string that will equip an item that enables pickpocketing on non-moxie classes
-// returns existingMaxString for moxie classes
-string dressForPickpocket(location advLocation, string existingMaxString) {
-	string maxString = existingMaxString;
-
-	if (my_primestat() != $stat[moxie] && (advLocation == $location[none] || isPPUseful(advLocation))) {
-		matcher minusCombatMatcher = create_matcher("-[0-9.]*? ?combat", existingMaxString);
-		 // all the -combat gear are accessories(?) so if we want -combat, use the offhand item
-		if (my_basestat($stat[moxie]) >= 200 && count_accessories(maxString) < 3
-			&& !wantsToNotEquip(maxString, $item[mime army infiltration glove])
-			&& (!find(minusCombatMatcher) || wantsToEquip(maxString, $slot[off-hand])))
-			maxString = maxStringAppend(maxString, "equip mime army infiltration glove");
-		else if (!wantsToEquip(maxString, $slot[off-hand]) && !wantsToNotEquip(maxString, $item[tiny black hole]))
-			maxString = maxStringAppend(maxString, "equip tiny black hole");
-	}
-
+// gear contains only owned, wearable candidates. Preserve caller constraints.
+string maxStringForPickpocketGear(string maxString, int [item] gear) {
+	matcher minusCombatMatcher=create_matcher("-[0-9.]*? ?combat",maxString);
+	if (gear[$item[mime army infiltration glove]]>0 && canEquipWithMaxString(maxString,$item[mime army infiltration glove])
+		&& (!find(minusCombatMatcher) || wantsToEquip(maxString,$slot[off-hand])))
+		return maxStringAppendIfPossibleToEquip(maxString,$item[mime army infiltration glove]);
+	if (gear[$item[tiny black hole]]>0 && canEquipWithMaxString(maxString,$item[tiny black hole]))
+		return maxStringAppendIfPossibleToEquip(maxString,$item[tiny black hole]);
 	return maxString;
+}
+
+string dressForPickpocket(location advLocation, string existingMaxString) {
+	if (my_class()==$class[Disco Bandit] || my_class()==$class[Accordion Thief] || !isPPOnlyUseful(advLocation)) return existingMaxString;
+	int [item] gear;
+	foreach candidate in $items[mime army infiltration glove,tiny black hole]
+		if (have_item(candidate) && can_equip(candidate)) gear[candidate]=1;
+	return maxStringForPickpocketGear(existingMaxString,gear);
 }
 
 
@@ -706,6 +736,17 @@ string maxStringForCyberRealmGear(string maxString, int [item] owned) {
 
 // Appends to given maxString a maximizer string that will enable adventuring in the given location and returns it.
 // Most locations will require nothing. Prototypical example is the pirate fledges required for adventuring in the Obligatory Pirate Cove.
+string smmRequireLocationGear(location zone,string maxString,item required) {
+	assert(canEquipWithMaxString(maxString,required),"Location "+zone+" requires "+required+", which conflicts with the requested outfit: "+maxString);
+	return maxStringAppendIfPossibleToEquip(maxString,required);
+}
+
+string smmRequireLocationOutfit(location zone,string maxString,string outfitName) {
+	foreach i, required in outfit_pieces(outfitName)
+		maxString=smmRequireLocationGear(zone,maxString,required);
+	return maxString;
+}
+
 string maxStringForLocation(location advLocation, string maxString) { // #dressForLocation
 	switch (advLocation) {
 		// PIRATES
@@ -718,10 +759,10 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 			// we need the outfit/accessory so drop through to the next block
 		case $location[The Poop Deck]: // has O Cap'm, My Cap'm so no +combat
 		case $location[Belowdecks]: // 100% combat
-			if (have_item($item[pirate fledges]))
-				maxString = maxStringAppend(maxString, "equip pirate fledges");
+			if (have_item($item[pirate fledges]) && canEquipWithMaxString(maxString,$item[pirate fledges]))
+				maxString = smmRequireLocationGear(advLocation,maxString,$item[pirate fledges]);
 			else if (have_outfit("Swashbuckling Getup"))
-				maxString = maxStringAppend(maxString, "outfit Swashbuckling Getup");
+				maxString = smmRequireLocationOutfit(advLocation,maxString,"Swashbuckling Getup");
 			else
 				abort("can't dress for location: " + advLocation);
 			break;
@@ -747,7 +788,7 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		// PALINDOME
 		case $location[Inside the Palindome]:
 			if (have_item($item[Talisman o' Namsilat]))
-				maxString = maxStringAppend(maxString, "equip Talisman o' Namsilat");
+				maxString = smmRequireLocationGear(advLocation,maxString,$item[Talisman o' Namsilat]);
 			else
 				abort("can't dress for location: " + advLocation);
 			break;
@@ -761,7 +802,7 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		// GUY MADE OF BEES
 		case $location[The Haunted Bathroom]:
 			if (!inRonin() && !get_property("guyMadeOfBeesDefeated").to_boolean())
-				maxString = maxStringAppend(maxString, "-10 combat, equip industrial fire extinguisher");
+				maxString = smmRequireLocationGear(advLocation,maxStringAppend(maxString,"-10 combat"),$item[industrial fire extinguisher]);
 			else
 				maxString = maxStringAppend(maxString, "+50 combat 20 min");
 			break;
@@ -801,7 +842,7 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		case $location[Hero's Field]:
 		case $location[Shadow Rift (The 8-Bit Realm)]:
 			if (have_item($item[continuum transfunctioner]))
-				maxString = maxStringAppend(maxString, "equip continuum transfunctioner");
+				maxString = smmRequireLocationGear(advLocation,maxString,$item[continuum transfunctioner]);
 			else
 				abort("can't dress for location: " + advLocation);
 			break;
@@ -826,10 +867,11 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		case $location[Mer-kin Colosseum]:
 		case $location[Mer-kin Library]:
 			if (!canBreatheWater()) {
-				if (have_item($item[old SCUBA tank]))
-					maxString = maxStringAppend(maxString, "equip old SCUBA tank");
-				else
-					maxString = maxStringAppend(maxString, "equip aerated diving helmet");
+				if (have_item($item[old SCUBA tank]) && canEquipWithMaxString(maxString,$item[old SCUBA tank]))
+					maxString = smmRequireLocationGear(advLocation,maxString,$item[old SCUBA tank]);
+				else if (have_item($item[aerated diving helmet]))
+					maxString = smmRequireLocationGear(advLocation,maxString,$item[aerated diving helmet]);
+				else abort("can't dress for underwater location with owned compatible gear: "+advLocation);
 			}
 			break;
 	}
@@ -855,10 +897,45 @@ string dressForOlfaction(location advLocation, monster target) {
 
 
 
-// the core of the automated dressup facility, this returns a maximizer string so we can
-// dress up in the most appropriate outfit.
-// an empty selector represents an automated outfit without any actual automated equipping -- therefore this function cannot be called with an empty selector
-// an empty additionalMaxString represents an automated outfit based on selector but with no automated redirecting
+boolean smmCandyCaneRewardAvailable(location zone, boolean [string] used) {
+	string [location] flags={
+		$location[Madness Bakery]:"_candyCaneSwordMadnessBakery",
+		$location[The Sleazy Back Alley]:"_candyCaneSwordBackAlley",
+		$location[The Overgrown Lot]:"_candyCaneSwordOvergrownLot",
+		$location[The Haunted Bedroom]:"_candyCaneSwordHauntedBedroom",
+		$location[The Haunted Library]:"_candyCaneSwordHauntedLibrary",
+		$location[The Spooky Forest]:"_candyCaneSwordSpookyForest",
+		$location[The Daily Dungeon]:"candyCaneSwordDailyDungeon",
+		$location[South of the Border]:"_candyCaneSwordSouthOfTheBorder",
+		$location[Inside the Palindome]:"_candyCaneSwordPalindome"
+	};
+	return !(flags contains zone) || !used[flags[zone]];
+}
+
+boolean smmCandyCaneRewardAvailable(location zone) {
+	boolean [string] used;
+	foreach name in $strings[_candyCaneSwordMadnessBakery,_candyCaneSwordBackAlley,_candyCaneSwordOvergrownLot,_candyCaneSwordHauntedBedroom,_candyCaneSwordHauntedLibrary,_candyCaneSwordSpookyForest,candyCaneSwordDailyDungeon,_candyCaneSwordSouthOfTheBorder,_candyCaneSwordPalindome]
+		used[name]=get_property(name).to_boolean();
+	return smmCandyCaneRewardAvailable(zone,used);
+}
+
+boolean smmAirportCurrencyAvailable(boolean [string] access) {
+	foreach airport in $strings[cold,hot,sleaze,spooky,stench]
+		if (access[airport+"AirportAlways"] || access["_"+airport+"AirportToday"]) return true;
+	return false;
+}
+
+boolean smmAirportCurrencyAvailable() {
+	boolean [string] access;
+	foreach airport in $strings[cold,hot,sleaze,spooky,stench] {
+		access[airport+"AirportAlways"]=get_property(airport+"AirportAlways").to_boolean();
+		access["_"+airport+"AirportToday"]=get_property("_"+airport+"AirportToday").to_boolean();
+	}
+	return smmAirportCurrencyAvailable(access);
+}
+
+// Build the automated outfit while respecting caller-specified gear.
+// A blank additionalMaxString disables redirection, not automated equipment.
 string maximizerStringForDressup(location advLocation, string selector, string additionalMaxString) {
 	assert(selector != "", "maximizerStringForDressup: blank selector");
 
@@ -1030,6 +1107,11 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 		  || ("_dartsUsed".get_property().to_int() >= 3 && (selector.contains_text("meat") || selector.contains_text("item")))))
 		maxString = maxStringAppend(maxString, "equip Everfull Dart Holster");
 
+	// Airport access permits the ring's currency drops even outside those zones.
+	if (!inRonin() && smmAirportCurrencyAvailable() && have_item($item[lucky gold ring])
+		&& can_equip($item[lucky gold ring]) && canEquipWithMaxString(maxString,$item[lucky gold ring]))
+		maxString = maxStringAppendIfPossibleToEquip(maxString,$item[lucky gold ring]);
+
 	// AEROGEL ATTACHE CASE if we restarted mafia, the aerogelAttacheCaseItemDrops count will be off so just don't equip if we've restarted
 	if (!inRonin() && !haveRestartedMafia() && aerogelAttacheCaseItemDrops() < 4
 		&& !wantsToEquip(maxString, $slot[off-hand]) && !wantsToNotEquip(maxString, $item[aerogel attache case])
@@ -1077,7 +1159,7 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 	}
 
     // CANDY CANE SWORD CANE adds options to many NCs -- mostly low value crap drops, but if we don't have anything in the weapon slot, equip in some locations
-    if (!inRonin() && !wantsToEquip(maxString, $slot[weapon]) && !wantsToNotEquip(maxString, $item[Candy cane sword cane])
+    if (!inRonin() && smmCandyCaneRewardAvailable(advLocation) && !wantsToEquip(maxString, $slot[weapon]) && !wantsToNotEquip(maxString, $item[Candy cane sword cane])
         && (advLocation == $location[Madness Bakery] || advLocation == $location[The Sleazy Back Alley] || advLocation == $location[The Overgrown Lot]
             || advLocation == $location[The Haunted Bedroom] || advLocation == $location[The Haunted Library] || advLocation == $location[The Spooky Forest]
             || advLocation == $location[The Daily Dungeon] || advLocation == $location[South of the Border] || advLocation == $location[The Penultimate Fantasy Airship]
@@ -2032,6 +2114,29 @@ string olfactionScript(monster aMonster) {
 
 
 // returns true if we fought the main target and won, false otherwise
+skill [int] smmTargetScriptSkills(string targetScript) {
+	skill [int] result;
+	matcher commands=create_matcher("(?i)(?:^|;)\\s*skill\\s+([^;]+)",targetScript);
+	while (commands.find()) result[count(result)]=commands.group(1).to_skill();
+	return result;
+}
+
+int smmTargetScriptMPCost(string targetScript) {
+	int result;
+	foreach i, cast in smmTargetScriptSkills(targetScript)
+		if (cast!=$skill[none]) result+=mp_cost(cast);
+	return result;
+}
+
+boolean smmTargetScriptUsesSkill(string targetScript,skill wanted) {
+	foreach i, cast in smmTargetScriptSkills(targetScript) if (cast==wanted) return true;
+	return false;
+}
+
+string smmTargetSkillScript(skill cast) {
+	return cast==$skill[none] ? "" : "skill "+cast+";";
+}
+
 string targetMobFightHelper(location aLocation, monster [] target_monsters, string scriptToUse, int maxPerTurnCost, boolean optimal, boolean shouldOlfact) {
 	string rval;
 	string prefightScript;
@@ -2061,9 +2166,10 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 
 		// REPLACE: if there is exactly 1 unbanished, non-target monster and we get the wrong monster
 		print("unbanished non-targets during combat: " + unbanishedNonTargets, "blue");
-		if (canReplaceMonster() && unbanishedNonTargets == 1) { // if you replace when there is more than 1 unbanished target (even if olfacted), you have a high chance of not getting the target (due to KoL adventure queue)
+		PrioritySkillRecord replacer=chooseReplaceMonsterSkill();
+		if (replacer.theSkill!=$skill[none] && unbanishedNonTargets == 1) { // replacing among several non-targets need not produce a target
 			rval += visit_url("/fight.php?action=steal", true, false); // pickpocket if able
-			use_skill($skill[Macrometeorite]);
+			rval += use_skill(replacer.theSkill);
 			// drop to FIGHT
 
 		// FREE-RUNAWAY
@@ -2118,8 +2224,9 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 			"targetMobFightHelper: combat setup failed: " + get_property("lastMacroError"));
 		
 		// special case if the skill is Use the Force, which drops us into a choice adventure
-		if (scriptToUse.contains_text("Use the Force")) {
+		if (smmTargetScriptUsesSkill(scriptToUse,$skill[Use the Force]) && (handling_choice() || choice_follows_fight())) {
 			rval += visit_url("/main.php", false, false);
+			assert(handling_choice() && last_choice()==1387,"targetMobFightHelper: expected the saber's reward choice");
 			return rval + run_choice(3);
 		} else if (choice_follows_fight())
 			print("WARNING: choice follows, script used: " + scriptToUse + "!", "red");
@@ -2146,7 +2253,7 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 // Will abort if optimal is true and can't banish or macro the wrong monster
 // Otherwise will continue and do the best it can with olfactions.
 // If maxPerTurnCost is less than the cost of fueling, will fuel up and use the Asdon Martin banish first -- see banishToUse() for details.
-boolean targetMob(location aLocation, monster [] target_monsters, skill skillToUse, int kills, boolean optimal, int maxPerTurnCost) {
+boolean targetMob(location aLocation, monster [] target_monsters, string targetScript, int kills, boolean optimal, int maxPerTurnCost) {
 // 	if (have_effect($effect[On the Trail]) > 0 && !isOlfacted(target_monsters)) {
 // 		if (user_confirm("We're about to target mob: " + target_monsters[0] + " while we're olfacting " + get_property("olfactedMonster") + ". Uneffect On the Trail and continue?", 60000, true))
 // 			uneffect($effect[On the Trail]);
@@ -2154,6 +2261,9 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 // 			abort("targetMob: user aborted");
 // 	}
 	assert(count(target_monsters) > 0, "targeting nobody?? target_monsters has no elements");
+	monster priorTrackerTarget=smmTrackerTarget;
+	smmTrackerTarget=target_monsters[0];
+	try {
 	if (!isAutomatingDressup()
 		&& !smmConfirm("We're targetting a mob but we have no automated dressup set up, therefore we can't auto-banish... continue?", true))
 		abort("targetMob: targetting mob but not automated dressup (user aborted)");
@@ -2183,7 +2293,8 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 
 		 // the max number of non-targets we want unbanished, 1 if we can replace or 0 otherwise
 		int maxNonTargetsUnbanished = 0;
-		if (canReplaceMonster() || (canFreeRunaway(maxPerTurnCost) && monsterQueueCopies(target_monsters[0]) >= 4))
+		PrioritySkillRecord replacer=chooseReplaceMonsterSkill();
+		if (replacer.theSkill!=$skill[none] || (canFreeRunaway(maxPerTurnCost) && monsterQueueCopies(target_monsters[0]) >= 4))
 			maxNonTargetsUnbanished = 1;
 
 		// BANISH equip a banishing item if we're going to banish
@@ -2202,10 +2313,12 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 			// if we're not going to banish, maybe equip to olfact?
 			tweakItem = dressForOlfaction(aLocation, target_monsters[0]);
 		}
+		if (unbanishedNonTargets(aLocation,target_monsters)==1 && replacer.theItem!=$item[none])
+			tweakItem=maxStringAppend(tweakItem,"equip "+replacer.theItem);
 		dressup(tweakItem, false);
 		saveOutfit(kTargetMobSavedEquipSetKey);
 
-		restore_mp(mp_cost($skill[Gallapagosian Mating Call]) + mp_cost(skillToUse));
+		restore_mp(mp_cost($skill[Gallapagosian Mating Call]) + smmTargetScriptMPCost(targetScript));
 
 		int unbanishedNonTargets = unbanishedNonTargets(aLocation, target_monsters);
 		print("targetMob: unbanished non-targets before combat: " + unbanishedNonTargets, "blue");
@@ -2276,8 +2389,8 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 			boolean shouldOlfact = kStartingKills > 1;
 			boolean targetKilled = true;
 			if (inCombat()) {
-				aPage += targetMobFightHelper(aLocation, target_monsters, skillToUse, maxPerTurnCost, optimal, shouldOlfact);
-				targetKilled = isWinPage(aPage);
+				aPage += targetMobFightHelper(aLocation, target_monsters, targetScript, maxPerTurnCost, optimal, shouldOlfact);
+				targetKilled = isWinPage(aPage) && arrayContains(target_monsters,last_monster());
 			} else if (aPage.contains_text("fight.php") && !isBeatenUp()) // presumably we were in combat and killed it or were killed by it already
 				targetKilled = arrayContains(target_monsters, last_monster());
 
@@ -2322,6 +2435,13 @@ boolean targetMob(location aLocation, monster [] target_monsters, skill skillToU
 	}
 
 	return kills == 0;
+	} finally {
+		smmTrackerTarget=priorTrackerTarget;
+	}
+}
+
+boolean targetMob(location aLocation, monster [] target_monsters, skill skillToUse, int kills, boolean optimal, int maxPerTurnCost) {
+	return targetMob(aLocation,target_monsters,smmTargetSkillScript(skillToUse),kills,optimal,maxPerTurnCost);
 }
 
 // shorthand for use in the CLI
@@ -2354,8 +2474,8 @@ string adv1TargetingMobs(location aLocation, monster [] targetMonsters, int maxP
 	check_counters(kAbortOnCounter);
 
 	int maxNonTargetsUnbanished = 0;
-// 	if (have_skill($skill[Macrometeorite]) || item_amount($item[fish-oil smoke bomb]) > 0) maxNonTargetsUnbanished = 1;
-	if (have_skill($skill[Macrometeorite])) maxNonTargetsUnbanished = 1;
+	PrioritySkillRecord replacer=chooseReplaceMonsterSkill();
+	if (replacer.theSkill!=$skill[none]) maxNonTargetsUnbanished = 1;
 	boolean banishingPhylum = (my_familiar() == $familiar[Patriotic Eagle] && "screechCombats".get_property().to_int() == 0 && !"banishedPhyla".get_property().contains_text("Patriotic Screech"));
 
 	// EQUIP BANISH ITEM if we're going to banish
@@ -2372,6 +2492,8 @@ string adv1TargetingMobs(location aLocation, monster [] targetMonsters, int maxP
 		}
 	} else // if we're not going to banish, maybe equip to olfact?
 		tweakItem = dressForOlfaction(aLocation, targetMonsters[0]);
+	if (unbanishedNonTargets(aLocation,targetMonsters)==1 && replacer.theItem!=$item[none])
+		tweakItem=maxStringAppend(tweakItem,"equip "+replacer.theItem);
 
 	dressup(tweakItem, false);
 	saveOutfit(kRedirectSavedEquipSetKey);
@@ -2488,6 +2610,10 @@ void maximizeForMeatDrop(int turnsToBuffFor, location aLocation) {
 
 
 
+int smmBuffReachableDuration(int wanted,int active,int uses,int duration) {
+	return max(0,min(wanted,max(0,active)+max(0,uses)*max(0,duration)));
+}
+
 void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSynthesis) {
 	print("buffForItemDrop: " + turnsToBuffFor + ", use sweet Synthesis: " + useSweetSynthesis, "green");
 	if (turnsToBuffFor <= 0) return;
@@ -2506,7 +2632,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		cli_execute("cast incredible self-esteem");
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 5)
-		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], min(turnsToBuffFor, (5 - "_monkeyPawWishesUsed".get_property().to_int()) * 30));
+		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),5-get_property("_monkeyPawWishesUsed").to_int(),30));
 
 	if (!"_portableSteamUnitUsed".get_property().to_boolean())
 		use($item[portable steam unit]);
@@ -2516,7 +2642,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 
 	int thingfinderCastsAvailable = 10 - to_int(get_property("_thingfinderCasts"));
 	if (my_class() == $class[Accordion Thief] && thingfinderCastsAvailable > 0 && my_level() >= 15)
-		buffIfNeededWithUneffect($skill[The Ballad of Richie Thingfinder], min(turnsToBuffFor, thingfinderCastsAvailable * 20));
+		buffIfNeededWithUneffect($skill[The Ballad of Richie Thingfinder], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[The Ballad of Richie Thingfinder]),thingfinderCastsAvailable,20));
 
 	// FOOD: roasted vegetable of Jarlsberg
 	consumeIfNeeded($item[roasted vegetable of Jarlsberg], $effect[Wizard Sight], turnsToBuffFor);
@@ -2533,9 +2659,10 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	// SPLEEN -- Sweet Synthesis
 	if (useSweetSynthesis) {
 		int availableSpleen = spleen_limit() - my_spleen_use();
-		if (availableSpleen < ceil(turnsToBuffFor / 30.0))
+		int active=have_effect($effect[Synthesis: Collection]);
+		if (availableSpleen < ceil(max(0,turnsToBuffFor-active) / 30.0))
 			print("WARNING: wanted to use Sweet Synthesis, but we didn't have enough spleen, will fill as much as we can.", "orange");
-		sweetSynthesis($effect[Synthesis: Collection], min(turnsToBuffFor, availableSpleen * 30));
+		sweetSynthesis($effect[Synthesis: Collection], smmBuffReachableDuration(turnsToBuffFor,active,availableSpleen,30));
 	}
 }
 

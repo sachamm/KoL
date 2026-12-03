@@ -501,6 +501,20 @@ Evidence: [revision-pinned NPC catalog](https://github.com/kolmafia/kolmafia/blo
 
 ## Stockpiles: retain, place, then sell what will move
 
+### Museum refresh (2026-12-02)
+
+The turn-free live pass refreshed the 86 items changed through `dc` in the
+November 24 session log. All 86 pages were fetched; 80 player rows matched the
+current Display Case count and had a top-ten rank, including 55 first places.
+Six responses still showed older counts and were not accepted as current rank
+evidence. Their names and the recheck are in TODO.md. The inspection used
+read-only requests and spent no adventures. Raw receipts remain outside
+Git in Mafia's `data/todo-museum-refresh-20261202.txt`.
+
+The follow-up recheck stopped before login because an existing KoLmafia session
+had unconfirmed ownership. It fetched no new Museum evidence and spent no
+adventures. The six stale rows therefore remain unverified.
+
 These quantities are from the November 21 stocking snapshot and are retained as a baseline, not a current inventory. Held excludes shop and Display Case stock. Reconcile current quantities before allocating them.
 
 Keep operating copies, fill worthwhile case gaps and offer quantities the market will absorb. Compare larger deposits with a measured sales horizon for stock unlikely to sell. An extra 1,000 copies does not permanently lock a competitive rank. A decision to deposit long-term excess must account for upward-only placement: the automation normally does not take it back out.

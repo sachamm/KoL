@@ -156,4 +156,21 @@ The receipt is Mafia's `data/smm-iotm-route-last.txt`: attempted action IDs, con
 
 ## Validation
 
+### Burning-leaf jump
+
+The 2026-12-02 correction selects the option labelled `Jump in the Flames` from
+the current choice, rather than submitting option 2 without checking it. The
+worker leaves if no jump is offered and never burns leaves to enable one. A
+successful jump must increase Aura of Fire and set `_leavesJumped`; it produces
+no inflammable leaves. Offline cases cover absent, unrelated and offered
+options. The official [request tests](https://github.com/kolmafia/kolmafia/blob/main/src/test/java/net/sourceforge/kolmafia/request/concoction/BurningLeavesRequestTest.java)
+and [jump response](https://github.com/kolmafia/kolmafia/blob/main/src/test/root/request/test_choice_burning_leaves_just_jumped.html)
+establish option 2 and the buff. The live check on December 2 confirmed the
+button and the zero-stoke refusal: "The fire is barely burning, maybe jump in
+later?" Neither turns nor leaves were spent. Planning and execution now require
+`_leavesBurned > 0` as well as an unused jump, so an unstoked fire is skipped
+without consuming protected leaves. A stoked fire still requires the actual
+offered jump and an observed buff increase; no minimum positive stoke is assumed
+to guarantee success. Eight offline cases cover these checks.
+
 `fixes/iotm-route/run-tests.sh` compiles all production entry points and the full daily automation against the installed Mafia jar in an isolated runtime. It uses a fake HTTP client that rejects unexpected requests; no account login or live adventure is used. Real Mafia rose-garden, campground and Cup HTML fixtures exercise parsing. Additional tests cover blocked nodes, all five owned garden alternatives, harvest-versus-grow decisions, shared-slot gating, one-change/commitment limits, breakfast ownership, terrain changes, targeted plant economics, blessing reservations and persistent collection spending. The shared allocator regressions and thirty independently enumerated allocation models also run against the updated planner. Regressions cover Sword replacement accounting, shared input quantities, newest-first execution, cumulative/free turn budgets, failed casts, partially consumed failed actions, reservation preservation, receipts, and configuration restoration. Live economic outcomes remain dependent on prices, RNG, gear and encounter state.

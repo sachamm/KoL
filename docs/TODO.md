@@ -4,35 +4,48 @@ Collected 2026-11-28 from every document in `docs/`, the code's own notes and th
 
 ## Where this stands
 
-A pass on 2026-11-28 did everything here that could be done and tested offline. What is left falls into four groups, and none of it should be built blind:
+The December 2 passes fixed the leaf-jump precondition and reward, tattoo
+reading, latte preferences, redundant combat actions, Guzzlr equipment, buff
+duration accounting, Gingerbread purchases and diagnostics. The follow-up also
+implements scoped state restoration, FantasyRealm progress, macro targeting,
+PirateRealm long voyages, dartboard targeting, contextual songs, acquisition
+limits, daily utility resources, native banish tracking, recurring cost
+estimates, limited outfit rewards, exclusive-steal outfits and reachable
+pickpocket reports. Resolved and stale notes were removed below; supporting
+documents record the checks and limits. This list is not empty or complete.
 
-- **Needs a live run** (section 1). Tonight's run is the first for most of this. Read its log before adding more unproven code on top.
+- **Needs a live run** (section 1). The earlier diagnostic pass allowed no turns. The follow-up recheck stopped before login because another KoLmafia session was open with unconfirmed ownership; it performed no game actions. The latest game-day journal is interrupted and does not establish unattended acceptance.
 - **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
-- **Needs something these sessions do not have**: a saved copy of the tattoo page.
+- **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. The tattoo-page blocker is resolved; tattoo-kit mapping and acquisition remain in section 3.
 
 ## 1. Check in the game first
 
-Built and tested offline, never run against the game. One nightly run answers most of these.
+These need the specific live scenario and its outcome, not just a successful compile.
 
-- [ ] **Burning-leaf jump never confirms (2026-12-01).** The IoTM route's `2023-11.leaves.jump` (`smmIotmRouteMore.ash`) visits `campground.php?preaction=leaves`, submits choice 1510 option 2 and reports "NOT achieved". KoLmafia (BurningLeavesRequest) sets `_leavesJumped` only when the page says "You jump in the blazing fire absorb some of the flames and jump out", and treats a page without a "Jump in the Flames" button as already jumped. So the jump is into a lit fire, its reward is probably not leaves as the route claims, and option 2 may not be it. Check the 1510 page in game (which option is "Jump in the Flames", and whether it needs leaves burned first), then fix the option, the precondition and the `why` text.
-- [ ] **Completionism turns.** First seen on the 2026-12-01 run: `completion.leprecondo` spent 1 turn and `completion.heartstone` 8; the toy Cupid bow rode on the Helix Fossil. `completion.locket` stopped in The Nemesis' Lair (fixed in #114) and has not swept yet. Check that the sweep reaches zones, and what 100 turns a day (the cap since 2026-11-28) costs garbo. [daily-script.md](daily-script.md#completionism)
+- [ ] **December 2 follow-up helper acceptance.** Check the changed daily resources, chosen yellow-ray preparation, banish tracking, limited outfit rewards, strange stalagmite and long PirateRealm voyage in their actual scenarios. Offline fixtures and native-source checks are recorded in [daily-script.md](daily-script.md); they do not prove a live claim or voyage succeeded.
+- [ ] **Completionism turn allocation.** The December 2 journal confirms a Leprecondo piece, three Heartstone letter gains, familiar equipment and one new locket monster. The locket required an interrupted attempt and a retry; 19 completion turns were charged across the phase. Measure the full 100-turn cap's cost to garbo before widening the sweep. [daily-script.md](daily-script.md#completionism)
 - [ ] **Neverending Party hand-in (2026-12-01).** The snack and booze quests now wait to hand in until free turns would no longer be lost (`nepDelayTurnIn` in `nep.ash`). The 2026-12-01 run drew the Pay the DJ quest instead: dressed for Meat, it paid the DJ in 6 free fights and lost the other 4. The DJ quest now dresses for items until the free fights left could not pay what is owed, and stops after the free fights unless one more fight finishes it (`nepDJSelector`, `nepDJKeepGoing`). Check both on a live run. [daily-script.md](daily-script.md)
 - [ ] **NPC resale stock (2026-12-01).** The ceiling is now 30 days of a 25% share of the mall's sales (`smm.spend.npcBufferDays`, `smm.spend.npcMarketShare`), down from a year of all of it. The first pass under it, on 2026-12-01, still bought 6,954 Bowls of Scorpions for 3,129,300 Meat, listed at 460 for a projected profit of 69,540 (2%): a high-volume item fills the ceiling. Check whether they sell, and whether such a thin margin is worth the Meat it ties up. [daily-spending.md](daily-spending.md#npc-resale-batches)
 - [ ] **Beaten Up before a forced noncombat.** The cure after the June cleaver's Poetic Justice, and the refusal to launch a carrier while Beaten Up. [quality cycle 33](daily-script-quality-cycles.md)
 - [ ] **Black Rose Garden guard.** Fixed in cycles 22 and 23; no run has reached the task through the adapter since. [quality cycles](daily-script-quality-cycles.md)
-- [ ] **`diet.ash`.** Matches the old `diet.js` offline on 36 catalogs; not yet seen planning and buying a real day. [diet.md](diet.md)
+- [ ] **`diet.ash` later phases.** Phase 1 was confirmed live: 288 adventures for 89,073 Meat, without spending a turn. Verify turngen and finish through the unattended runner with reconciled purchases; manual later consumption does not establish the full sequence. [diet.md](diet.md)
 - [ ] **The second batch of IoTM route workers** (`more.*` in `smmIotmRouteMore.ash`). [iotm-route.md](iotm-route.md)
 - [ ] **`burnMP` and `moodExecute`** (KoLUtils, fixed 2026-11-28): `burnMP` keeps its reserve before running the mood, and a failed mood cast is reported and no longer stops the day. Check that buffs stay up on a day that starts with little MP.
 - [ ] **Five unattended days in a row.** The acceptance milestone for `smmdaily`: no intervention, no unexplained failed task, reconciled spending. Re-score from those days. [daily-script-scorecard.md](daily-script-scorecard.md)
 
 ## 2. Waiting on Sacha
 
-Nothing at the moment. (The diet optimizer licence was settled on 2026-12-01: the repository stays private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md))
+The December 2 follow-up needs confirmation that the open Tquilla KoLmafia
+session is available for exclusive use before live checks can proceed. Workspace
+account-ownership rules prohibit competing account actions.
+
+The diet optimizer licence was settled on December 1: the repository stays
+private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 
 ## 3. Completionism
 
 - [ ] **Toy Cupid bow as a Museum farm.** The completion phase now takes familiars that own none of their equipment. Each familiar gives one a day, so further copies for Museum rank are a route item, not built.
-- [ ] **IoTM tattoos and trophies.** No reader for the tattoo page (FantasyRealm, Spacegate, PirateRealm, TakerSpace, burning leaves, Interesting Coin and others). Needs a saved copy of the tattoo page (`account_tattoos.php`) to write the reader against.
+- [ ] **IoTM tattoo acquisition and trophies.** `completion.read` now reads unlocked tattoo image identifiers from `account_tattoos.php` (2026-12-02, six parser regressions; page structure inspected live without turns). Map the IoTM kits to these identifiers and price missing unlocks against their currencies before buying them; trophy discovery remains separate. [Completion audit](iotm-completion-audit.md#tattoo-reading)
 - [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
 - [ ] **Locket route carriers.** Broader conditional-drop evaluation and an exhaustive target search. [iotm-route.md](iotm-route.md)
@@ -53,7 +66,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 ## 5. Museum and collection
 
-- [ ] **Refresh the rankings.** Unknown rankings block spending and selling. Confirm the nine cheap first places bought on November 24 still hold. [resource-ledger.md](resource-ledger.md)
+- [ ] **Six stale Museum rows.** The turn-free December 2 pass refreshed all 86 items changed through `dc` on November 24: 80 current top-ten rows, including 55 first places, matched the actual case count. Beer lens, drum machine, porcelain candy dish, Dragonscale breastplate, unremarkable duffel bag and van key still had older player counts. Recheck these when the Museum catches up; do not claim their stale ranks as current. [resource ledger](resource-ledger.md#museum-refresh-2026-12-02)
 - [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Its measured rate covers grind targets only; log other sources too. [target-register.md](target-register.md)
 - [ ] **Portfolio.** One budgeted buy-or-sell decision across many items, an audit of legacy consumers outside the route, and collection-aware production chains. [collection-objective.md](collection-objective.md)
 - [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
@@ -69,7 +82,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 From [resource-ledger.md](resource-ledger.md) and the scorecard.
 
-- [ ] Read current ownership, unlocks, source counters, wallets and garden and workshed state. Script references and old preferences are not proof that something is available today.
+- [ ] **Interpret remaining unlock availability.** A refreshed live snapshot of current ownership, gameplay counters, wallets, campground and workshed was captured on December 2 without turns. It is client-observed state, not an exhaustive proof of every unlock; verify the access of each remaining adapter before scheduling it. The raw snapshot stays outside Git.
 - [ ] Real sales volume and what a turn costs in buffs; Barf against the Oasis with item proceeds counted. The cash return of a Barf turn is measured: 4,592 Meat ([resource-ledger.md](resource-ledger.md#measured-turn-value-november-2328-2026)).
 - [ ] Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded.
 - [ ] The best forced-choice targets against the full Rift reward sequence.
@@ -95,60 +108,32 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - check Item Filters in preferences (bottom group), Keep One
 
-**`fr.ash`**
-
-- `dressForFRZone()`: figure out how to detect if we've done the monsters AND the choice at the end
-
-**`gbc.ash`**
-
-- `winSprinkles()`: only acquire if we need to use it to buff
-- `gingerGrind()`: integrate this into the main function
-
-**`pr.ash`**
-
-- `grindPirateRealm()`: the `goLong` option (a slow ship for as many PirateRealm turns as possible) is not built
-
 **`smmAutomation.ash`**
 
-- `smmConfirm()`: header: the pickpocket item should look for pickpocket-only items only
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
 - `smmConfirm()`: the smut orc camp is a poor last-ditch redirect default; find something better
-- `targetMob()`: make the latte ingredient lists preferences
-- `chooseFamiliar()`: the [tracker] familiar branch never triggers now that On the Trail is always owned
 - `chooseFamiliar()`: move this to where the pocket professor is used
 - `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
-- `maxStringForLocation()`: since these are required items only, will not check if the existing maxString allows dressing with the returned item(s)
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
-- `maximizerStringForDressup()`: lucky golden ring -- wear whenever we have access to spring break beach, conspiracy island, dinseylandfill, etc., not sure how to figure out if we have access
-- `maximizerStringForDressup()`: candy cane sword cane: most of its noncombat drops come once a day
 - `maximizerStringForDressup()`: unsure whether the melee-versus-ranged weapon choice is wanted
 - `redirectionDelayLocation()`: zap wand
 - `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
 - `redirectionDelayLocation()`: poop deck
 - `realAdvLocation()`: figure out better things to do with lucky
-- `runTurn()`: a choice that follows a fight is not handled
 - `targetMob()`: not sure this works as intended -- should be in dressup()
-- `adv1TargetingMobs()`: refactor to amalgamate this with targetMob??: only thing that needs to be done is to allow targetMob take a script to pass to run_combat
-- `adv1TargetingMobs()`: use the replace skill data
 - `buffForMeatDrop()`: use a cost threshold instead of "useSweetSynthesis"
 - `maximizeStringForMeatDrop()`: add item-specific equips
-- `buffForItemDrop()`: this underestimates the possible if we already have turns of the effect
 
 **`smmConsult.ash`**
 
 - add Army of Toddlers when wearing xp shirt
-- `feelEnvyMinGain()`: these pickpocket array constants should probably be removed and a more general check done
 - `canStagger()`: some monsters can't be staggered
-- `expectedRoundsToKill()`: could be any insta kill
-- `pickpocketable()`: don't steal if no pp-only item and all items are both 100% pp AND 100% drop
 - `smmConsultDebuffItems()`: stealth Mistletoe
 - `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
 - `debuffMonsterRecords()`: add survivable rounds to debuff needed
 - `defaultAttack()`: if we take more damage than we heal
 - `doingEnoughDamage()`: figure the amount of hp we're regaining
 - `resyncMonsterStats()`: figure something else to do
-- `doItemsAndBuffs()`: use the Big Book of Pirate Insults only when needed
-- `doItemsAndBuffs()`: Everfull Dart Holster: work out which body parts can be hit
 - `chooseActionRecord()`: figure out how to include increasing debuff from curse of weaksauce? will the current round > maxRounds() work
 - `customScriptWithDefaultKillHelperTop()`: redo this WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
 - `customScriptWithDefaultKillHelperTop()`: expected_damage() > the amount healed at the end of a fight
@@ -156,68 +141,33 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmEcon.ash`**
 
 - `warProfiteering()`: economics of frat/hippy war items
-- `cheapestMPRegenHTML()`: needs updating
 - `autumnatonLocationMeatValue()`: the calculation is a rough first pass
 
 **`smmUnrestricted.ash`**
 
 - kGB, pillkeeper, frosty hand (cargo pocket)
-- lotions of hotness and spookiness last longer for a Sauceror
-- `stockStore()`: should change kTurnValue to 5000???? and set this minPrice to kTurnValue
 - `grindNextBackupCameraWithDressup()`: this shouldn't be necessary as we know the number of turns
-- `grindGuzzlr()`: should warn or something if we aren't equipping everything we need to properly finish the GUZZLR quest
 - `grindTotCostume()`: need a better way to get default fam equip
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
 - `burnFax()`: figure out benefit from other fams
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `LOVprep()`: detect specific thrall that causes a problem
-- `idealAdvToOverdrink()`: `foodGains` and `drinkGains` are always 0
 - `burnBuffs()`: conditional-ize this to make it faster
-- `burnFreeUseItems()`: burn Strange Stalagmite
 - `burnFreeUseItems()`: sniff best and buy that catalogueEconomics
 - `spikolodonSneak()`: which outfit is best for each free combat
-- `tquillaDrinks()`: hollow Leg
 - `grindGhostCostume()`: do first before grinding scarab beatles, use red-nosed snapper to track undead (sheet ghost), check others for tracking possibility
 - `grindJelly()`: make this more general, look for specific buffs
 - `grindSpacegate()`: sniff value and switch based on that
 - `getScarabBeatles()`: skateboard is equivalent to +100% PLUS all the existing drop bonuses
-- `grindDrumMachine()`: we might not be able to equip because of stats
 - `grindDrumMachine()`: this might get triggered when we redirect
 - `slimetubeWithDressup()`: automatic dressup could work in the early turns of the slime tube
 - `dailyFishingGrind()`: automate sea quest
-- `outOfRonin()`: identify Dungeon of Doom potions?? i think these are being done in smmConsult.ash
 
 **KoLUtils `smmUtils.ash`**
 
-- `smm_abs()`: one of the libraries i'm importing includes an abs function, should use that
-- `my_familiar_weight()`: normalize the two familiar weight functions
-- `fullAcquire()`: make a property
-- `is_tattookit()`: can probably sniff this somehow -- certainly by searching the description for "tattoo kit"
-- `is_skillbook()`: can probably sniff this somehow -- certainly by searching the description for "skillbook"
-- `is_hatchling()`: find a better way than a fixed hatchling list
-- `defaultSongs()`: different songs for different situations
 - `ensure_not_beaten_up()`: the hot tub is very useful for the slime tube
 - `isErrorPage()`: probably a more efficient way to do this
-- `isFightPage()`: needs fixing
-- `skillToUse()`: make sure the item can be equipped
-- `perAdventureCost()`: double-check and generalise
-- `saveAmount()`: is_equipment is buggy right now, see is_equipment
-- `monsterTotalMeatValue()`: does not consider pickpocketing
-- `getFreeGoofballs()` is unfinished
-- `saveState()` is a stub that returns true
-- `useMoMifNeeded()`: probably only need one of the running-out-check or the fullAcquire
 - `endGameTurnsSpent()`: can probably do everything in xpath...
-- `pickpocketonomics()`: should be copyable OR able to get to via (relatively) normal adventuring
-- `frEnsureHoursNeeded()` returns at once; its check is commented out
-- `isToteSwitchSafe()`: detect all charges spent
-- `getColdMedicineCabinetMedication()`: fix this: static map doesn't work, need to build dynamically based on sniffing the items from the HTML
-- `banishSkillData()`: Patriotic Eagle: its screech is a familiar skill, so it does not fit `.theItem`
-- `banishSkillData()`: the skill seems to be bugged??? Seems to work now
-- `chooseFreeRunaway()`: make this use the same PrioritySkillRecord as everything else
-- `prepForYellowRay()`: detect which YR we're using and only prep for that
-- `preAdventureChecks()`: tiny stillsuit placement needs work
 - `postAdventure()`: play with the boombox (11 a day)
 - `postAdventure()`: LOVe potion #0 and tainted LOVe potion
-- `postAdventure()`: move to pre-adventure
-- `postAdventure()`: number depends on number of times we got the Manual of Numberology
 - `postAdventure()`: could add one for familiar minigame completion

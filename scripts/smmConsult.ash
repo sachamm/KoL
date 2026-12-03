@@ -457,10 +457,18 @@ int expectedRoundsToKill(monster foe, int monsterHP, int damageDone) {
 }
 
 // does NOT take into consideration any debuffing that might happen
+boolean smmConsultGuaranteedKill(monster foe,skill cast) {
+	if (cast==$skill[none] || foe.boss || !foe.instakillable || (gkNoInstaKillMonsters contains foe)) return false;
+	// A bullseye can miss, so its presence in the free-kill table is not a
+	// guarantee. The other modeled instant kills need one successful action.
+	if (cast==$skill[Darts: Aim for the Bullseye]) return false;
+	foreach i, source in instaKillSkillData() if (source.theSkill==cast) return true;
+	return false;
+}
+
+// does NOT take into consideration any debuffing that might happen
 int expectedRoundsToKill(monster foe, int monsterHP, ActionRecord anAttack) {
-	// if we're going to use an instaKill, we're going to kill it in 1 rd
-// 	if (instaKillSkillData().theSkill contains defAction.skillToUse)
-	if (anAttack.skillToUse == $skill[Free-for-All])
+	if (smmConsultGuaranteedKill(foe,anAttack.skillToUse))
 		return 1;
 
 	int expectedDamageDone = expectedDamageDone(anAttack, foe);
@@ -530,6 +538,15 @@ string executeScriptAndExitOnWinFight(monster foe, string script) {
 
 // returns true if at least one drop of this given monster is pickpocketable and
 // we're not going to take too much damage by pickpocketing (too much = more than 50% our current hp)
+boolean smmPickpocketDropUseful(float rate, string type, float itemDrop, float pocketDrop) {
+	if (type=="p" || type=="0") return true;
+	if (type!="") return false;
+	// Unknown rates retain the old attempt. A steal that always succeeds cannot
+	// add a copy when the same item is already guaranteed after the fight.
+	if (rate<=0) return true;
+	return rate*(1.0+itemDrop/100.0)<100.0 || rate*(1.0+pocketDrop/100.0)<100.0;
+}
+
 boolean pickpocketable(monster foe) {
 	// if it is a new monster, default to true since we have no idea
 	if (foe.image == "") return true;
@@ -540,7 +557,7 @@ boolean pickpocketable(monster foe) {
 
 	// if it has any known pickpocket-able items, return true
 	foreach index, rec in item_drops_array(foe)
-		if (rec.type == "p" || rec.type == "" || rec.type == "0")
+		if (smmPickpocketDropUseful(rec.rate,rec.type,item_drop_modifier(),numeric_modifier("Pickpocket Chance")))
 			return true;
 
 	// otherwise, false
@@ -1431,6 +1448,20 @@ string doOlfaction(monster foe, string scriptSoFar) {
 
 
 
+string smmDartBuffMacro(boolean wantItem,boolean wantMeat,skill [string] targets,int dartsLeft) {
+	string macro;
+	int spare=max(0,dartsLeft-1); // preserve a dart for the next bullseye
+	foreach part, dart in targets {
+		string name=part.to_lower_case();
+		if (spare<1 || dart==$skill[none]) continue;
+		if ((wantItem && name=="butt") || (wantMeat && name=="torso")) {
+			macro+="if hasskill "+dart.to_int()+";skill "+dart.to_int()+";endif;";
+			spare-=1;
+		}
+	}
+	return macro;
+}
+
 // assumes the class stun is either done or not needed
 string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	print("doItemsAndBuffs");
@@ -1530,7 +1561,10 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	}
 
 	// BIG BOOK OF PIRATE INSULTS for pirates
-	if (monster_phylum(foe) == $phylum[pirate]) {
+	boolean insultsComplete=true;
+	for insult from 1 to 8
+		if (!get_property("lastPirateInsult"+insult).to_boolean()) insultsComplete=false;
+	if (monster_phylum(foe) == $phylum[pirate] && !insultsComplete) {
 		if (have_item($item[The Big Book of Pirate Insults]))
 			scriptString += "use big book of pirate insults;";
 		else {
@@ -1655,10 +1689,10 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 
     // EVERFUL DART HOLSTER -- if we're dressing for item or meat, throw a dart at the proper location to get a buff
     if (have_equipped($item[Everfull Dart Holster]) && "_dartsLeft".get_property().to_int() > 2 && have_effect($effect[Everything Looks Red]) > 0) { // we might throw 2 darts and we want to save a dart in case we want to use it for the instakill
-        if (kDressupSelectorKey.get_property().contains_text("item") || kDressupFamiliarSelectorKey.get_property().contains_text("item"))
-            scriptString += "skill Darts: Throw at Butt;";
-        if (kDressupSelectorKey.get_property().contains_text("meat") || kDressupFamiliarSelectorKey.get_property().contains_text("meat"))
-            scriptString += "skill Darts: Throw at Torso;";
+        scriptString += smmDartBuffMacro(
+            kDressupSelectorKey.get_property().contains_text("item") || kDressupFamiliarSelectorKey.get_property().contains_text("item"),
+            kDressupSelectorKey.get_property().contains_text("meat") || kDressupFamiliarSelectorKey.get_property().contains_text("meat"),
+            dart_parts_to_skills(),get_property("_dartsLeft").to_int());
     }
 
 

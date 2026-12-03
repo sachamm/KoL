@@ -25,7 +25,7 @@ void printHelp() {
 	print_html("<h2>gbc</h2>");
 	print_html("<br>Grind Gingerbread.</br>");
 	print_html("<br>leaderboard|lb</br>");
-	print_html("<br>sprinkes</br>");
+	print_html("<br>sprinkles</br>");
 	print_html("<br>items</br>");
 	print_html("<br>quest</br>");
 	print_html("<br>win</br>");
@@ -330,6 +330,10 @@ void grindSprinkles() {
 
 
 // NOTE: monster copying doesn't work!
+int smmGbcBuffCopies(int wanted,int active,int duration) {
+	return duration>0 ? ceil(max(0,wanted-max(0,active))/duration.to_float()) : 0;
+}
+
 void winSprinkles(int maxMeatCostPerBuffPercentage) {
 	boolean unused;
 	printGingerbreadLeaderboard();
@@ -433,7 +437,8 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 
 		// ACQUIRE AND CONSUME ITEMS
 		foreach idx, anItem in sortArray {
-			int amt = ceil(buffTurnsNeeded.to_float() / itemsToAnalyze[anItem].duration.to_float());
+			int amt = smmGbcBuffCopies(buffTurnsNeeded,have_effect(itemsToAnalyze[anItem].theEffect),itemsToAnalyze[anItem].duration);
+			if (amt<1) continue;
 			int costPerBuffPercent = costPerBuffPercentage(anItem, itemsToAnalyze[anItem].buffAmount, amt, itemsToAnalyze[anItem].opportunityCost);
 			if (costPerBuffPercent <= maxMeatCostPerBuffPercentage && haveRoom(anItem)) {
 				if (fullAcquire(anItem, amt) < amt)
@@ -621,7 +626,7 @@ void verifyArguments(string arguments) {
     if (count(argv) == 1 && argv[0] != "version" && argv[0] != "help"
         && argv[0] != "leaderboard" && argv[0] != "lb"
         && argv[0] != "prep" && argv[0] != "dressup"
-        && argv[0] != "sprinkes" && argv[0] != "items" && argv[0] != "quest"
+        && argv[0] != "sprinkles" && argv[0] != "sprinkes" && argv[0] != "items" && argv[0] != "quest"
         && argv[0] != "win")
         abort("gbc: invalid argument");
 }
@@ -656,6 +661,7 @@ void main(string arguments) {
             gingerGrind(-1);
             break;
         case "sprinkles":
+        case "sprinkes": // retain the old help spelling as an alias
             gingerGrind(0);
             break;
         case "leaderboard":

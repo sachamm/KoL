@@ -231,3 +231,257 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 - NPC resale respects the fourteen-day demand window, one-year stock ceiling, remaining spending budget, jelly versus pants-only profit, exact vendor rows and receipt checks, and reconciles the NPC log's pants-only charge (`tests/ash/smmNpcResaleTest.ash`). See [daily-spending.md](daily-spending.md#npc-resale-batches).
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
+
+## Guzzlr and Gingerbread corrections (2026-12-02)
+
+`grindGuzzlr` now accumulates its shoes, pants and hat constraints instead of
+replacing each previous addition. It preserves location requirements and
+explicit exclusions, and warns before adventuring when a Guzzlr piece is absent
+from the dressed outfit. Three offline cases verify accumulation, conflicts and
+missing ownership.
+
+`gbc winSprinkles` buys buff consumables only for duration not already supplied
+by an active effect. A sufficient buff skips acquisition; a partially active
+buff buys only the missing copies. Six offline cases cover rounding, existing
+coverage, no pending turns and unknown duration. No live buff was bought to
+verify this correction.
+
+## Combat utility corrections (2026-12-02)
+
+`buffForItemDrop` includes active Frosty, Thingfinder and Synthesis: Collection
+turns when calculating how far the remaining wishes, casts and spleen can
+extend them. Six boundary checks cover existing coverage and exhausted or
+negative remaining resources. `idealAdvToOverdrink` no longer carries zero-valued
+food and drink placeholders: its existing readiness check requires full ordinary
+organs, and Stooper and daily organ changes are counted separately.
+
+KoLUtils commit `d777e11` removes milk's redundant low-stock acquisition and
+returns before any acquisition when `_milkOfMagnesiumUsed` is already true.
+
+KoLUtils branch `codex/todo-helpers-dec02`, commit `c22c395`, fixes positive
+combat-page recognition, filters unusable enabling gear before skill ranking,
+and excludes `none` from the data-driven hatchling map. Its separate logged-out
+suite passes 11 checks. The old cold-medicine static-map note was stale: the
+current helper already extracts the offered item names from the live HTML.
+
+The consult skips pickpocketing when every stealable item has both a guaranteed
+steal and a guaranteed normal drop: stealing cannot add another copy. Exclusive
+pickpocket drops, unknown rates, negative modifiers and uncapped chances retain
+the attempt. Nine offline cases cover the boundary. The Big Book of Pirate
+Insults is used only while at least one of the eight insults is unlearned;
+Tquilla's live read found all eight learned. `runTurn` already processes
+`choice_follows_fight()` after combat, so its contrary legacy note was removed.
+
+The follow-up pass on December 2 resolves the Dart Holster's body parts from
+Mafia's current dartboard, using the actual skill ID for butt or torso. An
+absent part produces no command, and the last dart is retained. Five additional
+consult cases cover changing boards, unwanted and absent parts and the reserve.
+
+KoLUtils branch `codex/finish-todos-dec02` adds configurable per-copy and batch
+confirmation limits to `fullAcquire` and stops its retrieval fallback after a
+declined purchase. Skillbooks use Mafia's `item.skill` metadata. The free
+goofball helper submits only the exact free offer and checks that an item
+arrived. Tote switching protects remaining tree and shirt charges as well as
+champagne. Stillsuits stay on their current familiar; an unequipped suit goes
+only to an owned inactive familiar with an empty equipment slot, without
+switching the active familiar. Numberology uses `skillLevel144` and rechecks the
+three-adventure result after every successful cast. Yellow-ray preparation
+restores only the recommended skill's MP and considers Asdon fuel only for a
+recommended missile. These changes use the installed r29462 implementation and
+metadata; the logged-out utility suite covers 33 cases. Live actions have not
+been taken to exercise them. `smm_abs` was retained because r29462 has no native
+ASH `abs(int)` overload; replacing it with one fails verification.
+
+The utilities' `saveState` / `restoreState` stubs are now a scoped snapshot
+stack. They restore the documented equipment, active familiar, goals and
+automation settings, check the result and retain failed snapshots for retry.
+Restoration refuses missing gear and a changed account or ascension, and
+disables automatic purchases while restoring. Six logged-out cases cover nested
+snapshots, missing-state and missing-gear failures, retry and goal contents;
+the utility suite now has 39 cases. These are interpreter-local snapshots,
+not a persistent save game or a way to undo spending and turns.
+
+FantasyRealm now recognises a completed normal area only after both its five
+kills and its removal from `_frAreasUnlocked` confirm the final choice. A
+finished area skips dressing, acquiring special combat items and adventuring.
+Five kills with the area still available leave its choice pending. The hour
+check is active again: each unfinished route area costs an hour even when
+already unlocked; completed prerequisites cost none, duplicates count once,
+and a needed Bandit Crossroads unlock adds its own hour. Seven further utility
+regressions cover these states (46 utility checks total). Mafia r29462's
+`ChoiceControl` removes areas and decrements hours on their final choices;
+the kill counter alone was insufficient.
+
+The targeting helpers now share macro-capable combat setup. `targetMob` accepts
+a macro string as well as its existing skill argument; the skill overload emits
+`skill <name>;` and `none` emits nothing. Previously the skill was implicitly
+converted to a bare name, which is not a cast command. Known skill commands in a
+macro contribute to MP preparation, and saber rewards are submitted only at the
+actual saber choice. Conditional or repeating macros may need their caller to
+provide additional MP. A won fight against a non-target no longer decrements the
+target kill count. Both targeting entry points select replacements from
+KoLUtils' table and equip their enabling item; the table now rejects unlearned
+Macrometeorite. `[tracker]` uses the intended monster's tracking state, so an
+unrelated On the Trail does not disable it. The target is scoped to the call and
+restored on return or abort. Ten further dressup/targeting cases pass (38 total),
+and the utilities have 47 checks.
+
+Default songs now prioritise Meat in a Meat mood and experience in a stat/XP
+mood; ordinary/item moods retain Phat Loot first. This only fills unused song
+slots and skips unlearned skills. Free-runaway items use the shared
+`PrioritySkillRecord` selector while preserving their `ActionRecord` API. The
+cost ceiling covers smoke bombs as well as parasols, fractional parasol costs
+round up, and a parasol is refused after its three guaranteed daily escapes.
+Eight utility cases cover the contexts, classes, prices and exhausted escapes
+(55 total). `gingerGrind` was already dispatched by `gbc`'s items, quest and
+sprinkles commands; the stale integration note is removed. Its argument check
+now accepts the correctly spelled `sprinkles`, retaining `sprinkes` as an alias.
+
+Tattoo consumable classification uses the native usable/potion/reusable/combat
+and slot metadata plus the item's tattoo name; it covers permanent tattoo kits
+and units without requesting descriptions. Temporary and avatar tattoos are
+excluded. Equipment classification's old bug note is stale: the current helper
+already uses native slots, verified for weapons, familiar equipment and
+containers. Familiar-weight APIs now explicitly separate base XP weight from
+an estimate with current modifiers, keeping both historical names compatible.
+The absolute-value cleanup note is also removed after verification established
+there is no imported/native `abs(int)` replacement in r29462. Seven additional
+utility cases pass (62 total).
+
+`PrioritySkillRecord` now records a required active familiar independently of
+enabling gear. Recommendations and counts reject an inactive granting familiar;
+the selector does not switch one implicitly. Patriotic Screech also checks its
+own banish instead of the unrelated Breathe Out source. Two more utility cases
+cover the prerequisite and fallback selection.
+
+Monster total-value estimates include incremental pickpocket loot only when the
+current class/equipment can steal. Pickpocket-only items are excluded from normal
+combat drops, and a stolen ordinary item contributes only its chance of not
+dropping on death. The model follows r29462 `MonsterData.doneWithItems`'s random
+check-order integration, caps probabilities and accounts for competing drops.
+Conditional, accordion and bounty steal mechanics remain unpriced. A six-argument
+overload lets callers explicitly control whether to include stealing and its
+bonus; the base-value helper excludes it. Nine cases cover symmetry, the one-item
+limit, capped modifiers, exclusive drops and avoiding double counting (73 utility
+cases total). Standalone legacy pickpocket/hugpocket reports retain their older
+approximate model; these changes concern the total combat-value API.
+
+Location outfit requirements now check the caller's exclusions, occupied slots
+and hands before adding mandatory gear, reporting a conflict before adventuring.
+Already requested gear is accepted without duplication. Pirate access can fall
+back from blocked fledges to the owned Swashbuckling outfit, and underwater
+access can use an owned helmet when the tank conflicts. An absent helmet is no
+longer silently requested for acquisition. Six further outfit cases pass (44
+total). The old Hollow Leg note is stale: both legacy drink helpers already use
+native `inebriety_limit()`, which includes its +1 Liver Capacity. The consult
+already identifies Dungeon of Doom potions in combat and skips identified ones,
+so that duplicate out-of-Ronin proposal is removed.
+
+`pr long` now chooses the slowest offered ship at quest setup and declines the
+storm's extra-distance shortcut; `pr short` and the default choose the fastest.
+The choice is matched by its current offered label and confirmed against
+Mafia's ship-speed counter. Locked ships are never submitted by assumed option
+number. The native speeds are 7/7/6/4/9 turns per leg (Frigate, Galleon, Caravel,
+Clipper, Man o' War). An already selected ship cannot be changed by rerunning
+the command. Seven offline menu cases cover missing, locked, remapped, slow and
+fast ships. The summary also reports positive turns used and handles zero-turn
+resumes. This implements the mode; no long voyage was taken for validation.
+
+Combat round estimates recognise the common instant-kill source table instead
+of treating only Free-for-All as a one-round kill. Bosses, native immunity and
+the known angry-ghost exception are respected. The fallible dart bullseye keeps
+its ordinary estimate. Six consult cases cover these boundaries (20 total).
+
+The cold-resistance analysis table now reads the lotions of hotness and
+spookiness's native `Effect Duration` expression, including class and reagent
+bonuses. The historical stock-store note is already satisfied: the default
+`smm.TurnValue` is 5,000 and Special Seasoning's minimum price uses it. The drum
+machine's yellow-ray gear already checks `can_equip` before requesting it.
+Dreadstopper stays after the adventure: its installed source explicitly uses
+the completed fight's `lastAdventure`/`lastEncounter` to warn about Dreadsylvania
+completion and exclude noncombats. Moving it before the fight would use the
+previous encounter instead.
+
+The banish audit found native source names that differ from skill names (the
+ring, Asdon bumper and Patriotic Screech). KoLUtils now maps those names,
+considers phylum banishes and the requested zone, includes the scrapbook and
+Licorice Rope durations, and keeps rollover-only banishes active beyond 500
+turns. Gingerbread's restriction now applies even when reusing sources is
+allowed; its restraining order checks its own banish rather than Licorice Rope.
+The bumper's estimate uses 50 fuel, while a missing eligible fuel item produces
+an unavailable quote instead of division by zero. Eleven utility regressions
+exercise these cases (84 total); no live banish was spent for validation.
+
+`perAdventureCost` no longer charges two fixed 791-Meat Asdon recipes merely
+because the workshed is installed. It estimates currently active driving
+(37 fuel per 30 turns) and a bumper banish affecting the requested zone
+(50 fuel per 30 turns), using priced eligible fuel. Its explicit-rate overload
+accepts named recurring costs for other measured sources. The Oasis estimate
+retains one hydration adventure per five productive combats, and positive
+fractions round up. This is a sustained-combat estimate, not an exhaustive
+daily purchase forecast. Unpriced or non-nutritious foods are excluded from
+fuel recommendations. Four further utility cases pass (88 total).
+
+Automated dressup now considers an owned, wearable lucky gold ring when an
+airport charter or today's used day pass enables its currency drops. Existing
+accessory requirements and exclusions take precedence, and unopened passes do
+not imply access. The candy cane sword cane stops occupying the weapon slot
+after the native daily reward flag for that location is set; the Daily Dungeon
+uses its ascension flag. Locations without a corresponding limited-use flag
+keep their existing behavior. Seven outfit cases cover daily and ascension
+exhaustion, independent locations, and temporary/permanent airport access
+(51 dressup cases total).
+
+Pickpocket-enabling dressup now requires an actually appearing monster with
+pickpocket-only loot. An unknown location or ordinary stealable drops no longer
+occupy a slot. Only owned, wearable enabling gear is requested; the glove and
+black hole respect occupied hands, accessory space, exclusions and noncombat
+outfits. DB/AT retain their natural ability. The utility's exclusive-drop test
+also handles unknown exclusive rates without relying on a reserved array slot;
+its legacy drop array no longer aborts on multiple exclusive drops. Four utility
+cases and six outfit cases cover the selection boundaries (92 and 57 total).
+
+`pickpocketonomics` now includes targets that appear at a currently accessible
+adventure location, alongside owned locket copies. It checks access only for
+zones with a relevant target and never prepares a zone, consumes an unlock or
+starts an encounter. Native `can_adventure` can refresh quest state; accessibility
+is a current estimate, not a guarantee of a specific next encounter. The
+explicit reachable-map overload supports offline reporting and tests. Two
+utility cases cover a reachable unrecorded target and an inaccessible one
+(94 utility checks total).
+
+`burnFreeUseItems` now uses an inventory-owned strange stalagmite once daily,
+choosing the current class's mainstat. It never purchases or retrieves one.
+Mafia r29462 identifies `_strangeStalagmiteUsed` and choice 1491's Muscle,
+Mysticality and Moxie options (1, 2 and 3). The helper temporarily sets that
+choice and restores the prior value even after an abort; it verifies the daily
+flag, gained substats, completed choice and unchanged turn count. It has been
+compiled offline; the daily reward has not been claimed for live validation.
+
+Final follow-up checks on December 2: the complete `smmdaily-tests.sh` suite
+passes with both task branches, including compilation, all ASH cases, refusal,
+abort, rollover and fence scenarios. KoLUtils passes 94 logged-out checks; the
+four Windows harnesses pass 43 diagnostics, 45 evidence, 37 login and 18 ownership
+cases. The snapshot suite passes four cases. Runtime files and receipts remain
+outside Git. Changes are committed on each repository's
+`codex/finish-todos-dec02` branch; integration checkouts are unchanged. The
+follow-up's attempted Museum refresh stopped before login because another
+KoLmafia session was open, so there is no new live acceptance evidence.
+
+The December 3 continuation updates `cheapestMPRegenHTML`: current NPC/mall
+quotes replace the fixed 45-Meat mystery-juice price, and the seven ordinary
+sources sort by nominal Meat per MP. Evaluated native restoration ranges handle
+level-dependent juice; effect regeneration retains fractional averages such as
+the turtle's 4.5 MP per adventure. Immediate MP and regeneration over later
+adventures are labelled separately, since regeneration cannot finance an
+immediate cast and may be wasted at the MP cap. Rows now close correctly.
+Missing quotes and non-MP effects report unknown/n/a without division by zero.
+The old Egnaro 50%-of-max-MP estimate and limited shower/latte estimates remain
+separate, with access and daily uses explicitly unchecked. This is a report and
+does not buy or consume anything. Seven report regressions and seven additional
+KoLUtils cases pass (101 utility checks total).
+
+The complete offline regression suite passes after this continuation, including
+compilation, the report cases and all refusal/abort/rollover/fence scenarios.
+Calling the actual HTML report while logged out also completes with zero max MP;
+unknown quotes render as unknown/n/a. No live account action was taken.

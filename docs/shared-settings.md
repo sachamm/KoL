@@ -36,6 +36,16 @@ Make changes on the development Mac, then publish them:
 
 On every other machine: run `git update` in the gCLI, then `smmPrefs apply`. If moods or aliases changed, quit KoLmafia and copy the files from `git/sachamm-KoL-main/settings/` into `settings/`.
 
+## Latte unlock priorities
+
+`smm.latte.ingredients`, `smm.latte.lastRefillIngredients` and
+`smm.latte.extraIngredients` set the comma-separated unlock priorities used by
+automation and wandering-monster redirects. Empty values retain the defaults
+`carrot,cajun,rawhide`, `carrot,cajun,guarna` and no extra ingredients. `none`
+disables a list. Unknown ingredients are ignored with a message; duplicates are
+removed while preserving order. These settings choose which ingredients to
+unlock, not what KoLUtils puts into a refill.
+
 ## Setting up the development Mac
 
 The Mac uses links into its clone of this repository instead of a KoLmafia git install (see the README, "Local development"). In Terminal, with your own clone path in place of `~/Projects/KoL`:

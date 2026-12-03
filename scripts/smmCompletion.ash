@@ -152,6 +152,22 @@ int smmCFurniturePick(boolean [int] missing, string [int] blocked, int [int] tri
 // ---------------------------------------------------------------------------
 // Game state
 
+boolean smmCTattooPageValid(string page) {
+	string lower=page.to_lower_case();
+	return lower.contains_text("change your tattoo") && lower.contains_text("these are the tattoos you have unlocked:");
+}
+
+// Read only the unlocked list, not the currently worn tattoo or page artwork.
+// Image identifiers are stable even when a tattoo has no textual name.
+boolean [string] smmCTattoos(string page) {
+	boolean [string] tattoos;
+	if (!smmCTattooPageValid(page)) return tattoos;
+	int start=page.to_lower_case().index_of("these are the tattoos you have unlocked:");
+	matcher images=create_matcher("(?i)<img\\b[^>]*\\bsrc\\s*=\\s*[\"']?(?:https?://[^/\"' >]+)?/?otherimages/sigils/([a-z0-9_]+)\\.gif",page.substring(start));
+	while (images.find()) tattoos[images.group(1).to_lower_case()]=true;
+	return tattoos;
+}
+
 string kSmmCTurnsKey = "_smm.completion.turnsUsed";
 string kSmmCBadZonesKey = "_smm.completion.badZones";
 string kSmmCNewKey = "_smm.completion.newMonsters";
@@ -270,6 +286,18 @@ string smmCLiveFile() { return "smm-completion-live-" + my_id() + ".txt"; }
 
 void smmCRow(string name, string state, string next) {
 	print("&nbsp;&nbsp;" + name + ": " + state + (next == "" ? "" : " - " + next), next == "" ? "gray" : "black");
+}
+
+void smmCReadTattoos() {
+	string page=visit_url("account_tattoos.php");
+	if (!smmCTattooPageValid(page)) {
+		smmCRow("tattoos","could not read the unlocked tattoo list","no missing tattoos inferred; open account_tattoos.php and retry completion.read");
+		return;
+	}
+	boolean [string] tattoos=smmCTattoos(page);
+	string names;
+	foreach image in tattoos names+=(names=="" ? "" : ", ")+image;
+	smmCRow("tattoos",count(tattoos)+" unlocked tattoo images",names);
 }
 
 // Writes the missing locket monsters, with the zones KoLmafia lists for each,
@@ -407,6 +435,7 @@ boolean smmCBowRide() {
 
 void smmDCompletionRead() {
 	print("Completionism checklist (docs/iotm-completion-audit.md)", "blue");
+	smmCReadTattoos();
 	foreach i, name in split_string(kSmmCPackages, "\\|") {
 		item box = to_item(name);
 		if (box != $item[none] && item_amount(box) > 0) smmCRow(name, "still packaged", "use it by hand; the run never opens a package");

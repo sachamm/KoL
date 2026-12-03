@@ -21,6 +21,7 @@ string gkPirateRealmDoneKey = "_smm.PirateRealmDone";
 void printHelp() {
 	print_html("<h2>pr</h2>");
 	print_html("<br>Grind PirateRealm (PR).</br>");
+	print_html("<br>short: choose the fastest offered ship (default). long: choose the slowest and avoid the storm shortcut. A ship already selected today cannot be changed.</br>");
 }
 
 
@@ -211,7 +212,31 @@ void prDressup(boolean isSea, int numAdventures) {
 
 
 
-void getPirateRealmQuest() {
+// Native ChoiceControl records 7/7/6/4/9 sailing turns for these ships.
+// Select only an offered label; never submit a locked ship's option number.
+int smmPRShipSpeed(string label) {
+	label=label.to_lower_case();
+	if (label.contains_text("rigged frigate") || label.contains_text("intimidating galleon")) return 7;
+	if (label.contains_text("speedy caravel")) return 6;
+	if (label.contains_text("swift clipper")) return 4;
+	if (label.contains_text("menacing man")) return 9;
+	return 0;
+}
+
+int smmPRShipChoice(string [int] options,boolean goLong) {
+	int chosen;
+	int speed;
+	foreach option, label in options {
+		int candidate=smmPRShipSpeed(label);
+		if (candidate<1 || option<1) continue;
+		if (chosen==0 || (goLong ? candidate>speed : candidate<speed)) {
+			chosen=option; speed=candidate;
+		}
+	}
+	return chosen;
+}
+
+void getPirateRealmQuest(boolean goLong) {
     // get the PirateRealm eyepatch if we don't have it
 	if (available_amount($item[PirateRealm eyepatch]) == 0) {
 		print("getting PirateRealm eyepatch", "blue");
@@ -251,12 +276,19 @@ void getPirateRealmQuest() {
 		run_choice(choiceNumber);
 
 		run_choice(4); // curious anemometer to unlock Trash Island
-		run_choice(4); // Swift Clipper = fastest
+		assert(handling_choice() && last_choice()==1349,"getPirateRealmQuest: expected the ship menu");
+		string [int] ships=available_choice_options(false);
+		int ship=smmPRShipChoice(ships,goLong);
+		assert(ship>0,"getPirateRealmQuest: no recognised ship is offered");
+		run_choice(ship);
+		assert(get_property("_pirateRealmShipSpeed").to_int()==smmPRShipSpeed(ships[ship]),"getPirateRealmQuest: the selected ship was not confirmed");
 		run_choice(1); // head to the sea
 	}
 
     assert(available_amount($item[curious anemometer]) > 0, "getPirateRealmQuest: we didn't get the curious anemometer!");
 }
+
+void getPirateRealmQuest() { getPirateRealmQuest(false); }
 
 
 
@@ -463,8 +495,6 @@ boolean grindPirateRealmIsland() {
 }
 
 
-// using the Swift Clipper
-int gkPRBoatSpeed = 4; // number of turns to the next island
 int gkPRStartingGuns = 0;
 
 // onSeas -- are we sailing the seas
@@ -526,7 +556,7 @@ void grindPirateRealm(PRStatusRecord status, boolean goLong) {
 	saveAndSetProperty("choiceAdventure1357", "2"); // The Starboard is Bare, Dive for bigger bounty
 	saveAndSetProperty("choiceAdventure1358", "2"); // The Starboard is Bare, Dive for bigger bounty
 	saveAndSetProperty("choiceAdventure1359", "2"); // Grog for the Grogless, Dive for sunken casks
-	saveAndSetProperty("choiceAdventure1362", "2"); // Stormy Weather, Try to gain some extra distance
+	saveAndSetProperty("choiceAdventure1362", goLong ? "1" : "2"); // long avoids the extra-distance shortcut
 	saveAndSetProperty("choiceAdventure1363", "1"); // Who Pirates the Pirates?, Attempt to flee
 	saveAndSetProperty("choiceAdventure1364", "1"); // An Opportunity for Dastardly Do, Attack them (best option in terms of FunPoints, win or lose, though you do have to have and spend a glue, otherwise only gain 1 FP next adv)
 	saveAndSetProperty("choiceAdventure1365", "2"); // A Sea Monster!, Flee it!
@@ -613,7 +643,8 @@ void main(string arguments) {
     }
 
     // DEFAULT CASE
-    getPirateRealmQuest(); // includes dressup
+    boolean goLong=count(argv)==1 && argv[0]=="long";
+    getPirateRealmQuest(goLong); // choose the requested ship before beginning the voyage
 
 	int startingFP = "availableFunPoints".get_property().to_int();
 	int startingTC = my_turncount();
@@ -621,9 +652,9 @@ void main(string arguments) {
 	print("grindPirateRealm with starting FP: " + startingFP + " and starting turncount: " + startingTC + ", last island: " + lastIsland, "green");
     print("status: " + prStatusRecordToString(status), "green");
 
-	grindPirateRealm(status, count(argv) == 1 && argv[0] == "long");
+	grindPirateRealm(status, goLong);
 
     int gainedFP = "availableFunPoints".get_property().to_int() - startingFP;
-    int turnsUsed = startingTC - my_turncount();
-	print("exiting PirateRealm gained " + gainedFP + " fun points in " + turnsUsed + " turns for a gain of " + (gainedFP / turnsUsed) + " fp/turn");
+    int turnsUsed = max(0,my_turncount()-startingTC);
+	print("exiting PirateRealm gained " + gainedFP + " fun points in " + turnsUsed + " turns for a gain of " + (turnsUsed>0 ? gainedFP.to_float()/turnsUsed : 0) + " fp/turn");
 }

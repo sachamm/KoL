@@ -14,6 +14,54 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	int [item] ppGear;
+	expect("absent pickpocket gear is never requested",maxStringForPickpocketGear("item",ppGear),"item");
+	ppGear[$item[mime army infiltration glove]]=1; ppGear[$item[tiny black hole]]=1;
+	expect("glove preserves the off-hand when ordinary item farming",maxStringForPickpocketGear("item",ppGear),"item, equip mime army infiltration glove");
+	expect("noncombat outfits can preserve their accessory slots",maxStringForPickpocketGear("-combat",ppGear),"-combat, equip tiny black hole");
+	expect("occupied hands can use an eligible glove",maxStringForPickpocketGear("-combat, equip 25-meat staff",ppGear),"-combat, equip 25-meat staff, equip mime army infiltration glove");
+	expect("two-handed weapons prevent an incompatible black hole",maxStringForPickpocketGear("-combat, equip 25-meat staff, -equip mime army infiltration glove",ppGear),"-combat, equip 25-meat staff, -equip mime army infiltration glove");
+	expect("pickpocket gear respects explicit exclusions",maxStringForPickpocketGear("-equip mime army infiltration glove, -equip tiny black hole",ppGear),"-equip mime army infiltration glove, -equip tiny black hole");
+	boolean [string] used;
+	expect("an unused cane reward remains eligible",smmCandyCaneRewardAvailable($location[Madness Bakery],used).to_string(),"true");
+	used["_candyCaneSwordMadnessBakery"]=true;
+	expect("a collected daily cane reward no longer occupies the weapon slot",smmCandyCaneRewardAvailable($location[Madness Bakery],used).to_string(),"false");
+	expect("a different cane reward is independent",smmCandyCaneRewardAvailable($location[The Haunted Library],used).to_string(),"true");
+	used["candyCaneSwordDailyDungeon"]=true;
+	expect("the once-per-ascension dungeon cane use also exhausts its opportunity",smmCandyCaneRewardAvailable($location[The Daily Dungeon],used).to_string(),"false");
+	boolean [string] access;
+	expect("unopened day passes do not imply airport currency access",smmAirportCurrencyAvailable(access).to_string(),"false");
+	access["_sleazeAirportToday"]=true;
+	expect("a used day pass enables the ring's airport currencies",smmAirportCurrencyAvailable(access).to_string(),"true");
+	clear(access); access["stenchAirportAlways"]=true;
+	expect("permanent airport access also enables currency drops",smmAirportCurrencyAvailable(access).to_string(),"true");
+	expect("required gear is appended to a compatible outfit",smmRequireLocationGear($location[Inside the Palindome],"meat",$item[Talisman o' Namsilat]),"meat, equip Talisman o' Namsilat");
+	expect("already requested mandatory gear is not duplicated",smmRequireLocationGear($location[Inside the Palindome],"equip Talisman o' Namsilat",$item[Talisman o' Namsilat]),"equip Talisman o' Namsilat");
+	expect("an excluded required item conflicts",canEquipWithMaxString("-equip Talisman o' Namsilat",$item[Talisman o' Namsilat]).to_string(),"false");
+	expect("a filled required hat slot conflicts",canEquipWithMaxString("equip seal-skull helmet",$item[aerated diving helmet]).to_string(),"false");
+	expect("a one-handed required weapon can share hands",canEquipWithMaxString("equip industrial fire extinguisher",$item[seal-clubbing club]).to_string(),"true");
+	expect("a two-handed weapon needs both hands",canEquipWithMaxString("equip industrial fire extinguisher",$item[25-meat staff]).to_string(),"false");
+	expect("unrelated On the Trail does not suppress the requested tracker",smmShouldTrackTarget($monster[blur],$monster[plaid ghost],true,1).to_string(),"true");
+	expect("the desired olfaction releases the tracker",smmShouldTrackTarget($monster[blur],$monster[blur],true,4).to_string(),"false");
+	expect("other sufficient tracking releases the tracker",smmShouldTrackTarget($monster[blur],$monster[none],false,4).to_string(),"false");
+	expect("an unknown target never selects a speculative tracker",smmShouldTrackTarget($monster[none],$monster[none],false,0).to_string(),"false");
+	expect("no requested targeting skill adds no macro command",smmTargetSkillScript($skill[none]),"");
+	expect("a targeting skill becomes a cast command",smmTargetSkillScript($skill[Use the Force]),"skill Use the Force;");
+	expect("target scripts accept numeric saber IDs",smmTargetScriptUsesSkill("skill "+to_int($skill[Use the Force])+";",$skill[Use the Force]).to_string(),"true");
+	expect("a hasskill condition is not a cast",smmTargetScriptUsesSkill("if hasskill Use the Force;attack;endif;",$skill[Use the Force]).to_string(),"false");
+	expect("targeting scripts budget all listed skill casts",smmTargetScriptMPCost("pickpocket;skill Saucestorm;skill Saucegeyser;").to_string(),(mp_cost($skill[Saucestorm])+mp_cost($skill[Saucegeyser])).to_string());
+	expect("a named skill in an abort message is not a cast",smmTargetScriptUsesSkill("abort Use the Force;",$skill[Use the Force]).to_string(),"false");
+	expect("existing Thingfinder turns plus two casts",smmBuffReachableDuration(100,50,2,20).to_string(),"90");
+	expect("existing Synthesis plus one spleen",smmBuffReachableDuration(60,40,1,30).to_string(),"60");
+	expect("existing Frosty plus one wish",smmBuffReachableDuration(80,40,1,30).to_string(),"70");
+	expect("no casts do not erase existing duration",smmBuffReachableDuration(100,40,0,20).to_string(),"40");
+	expect("enough active duration never asks for more",smmBuffReachableDuration(30,40,5,20).to_string(),"30");
+	expect("negative available resources grant no extra buff",smmBuffReachableDuration(100,40,-1,20).to_string(),"40");
+	string [int] latte=smmLatteIngredients(" INK, carrot,ink, ,not-a-latte ","cajun");
+	expect("latte preferences preserve order and deduplicate",count(latte)+":"+latte[0]+":"+latte[1],"2:ink:carrot");
+	expect("latte preference empty uses defaults",smmLatteIngredients("","carrot,cajun")[1],"cajun");
+	expect("latte preference none disables list",count(smmLatteIngredients("none","carrot")).to_string(),"0");
+	expect("empty extra latte list stays empty",count(smmLatteIngredients("","")).to_string(),"0");
 	familiar bat = $familiar[cookbookbat];
 	familiar jill = $familiar[Jill-of-All-Trades];
 

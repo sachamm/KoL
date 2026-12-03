@@ -102,8 +102,8 @@ AnalyzeRecord [item] gkColdResistanceItems = { // buff amt, is % based?, duratio
 	$item[moosemeat pie]: new AnalyzeRecord(5, false, 50, (gkFoodAdvGains - 3.0) * kTurnValue, $effect[Moose-Warmed Belly]),
 	$item[warm war shawarma]: new AnalyzeRecord(3, false, 30, (gkFoodAdvGains - 5.5) * kTurnValue, $effect[Shawarma Warm War]),
 	$item[cold wad]: new AnalyzeRecord(2, false, 20, (gkSpleenAdvGains - 0) * kTurnValue, $effect[Cold Blooded]),
-	$item[lotion of hotness]: new AnalyzeRecord(2, false, 15, 0, $effect[Hot Hands]),
-	$item[lotion of spookiness]: new AnalyzeRecord(2, false, 15, 0, $effect[Spooky Hands]),
+	$item[lotion of hotness]: new AnalyzeRecord(2, false, numeric_modifier($item[lotion of hotness], "Effect Duration"), 0, $effect[Hot Hands]),
+	$item[lotion of spookiness]: new AnalyzeRecord(2, false, numeric_modifier($item[lotion of spookiness], "Effect Duration"), 0, $effect[Spooky Hands]),
 	$item[penguin paste]: new AnalyzeRecord(2, false, 15, (gkSpleenAdvGains - 1.88) * kTurnValue, $effect[Penguinny Flavor]),
 	$item[cold powder]: new AnalyzeRecord(1, false, 5, 0, $effect[Insulated Trousers]),
 	$item[cyan seashell]: new AnalyzeRecord(1, false, 20, 0, $effect[Shells of the Damned]),
@@ -1954,6 +1954,19 @@ void grind_poke_familiar_items() {
 
 
 // find an existing guzzlr quest and do it, doesn't do special dressup or using items like the platinum- and gold-specific scripts below
+string smmGuzzlrGear(string maxString,int [item] owned) {
+	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat]
+		if (owned[gear]>0) maxString=maxStringAppendIfPossibleToEquip(maxString,gear);
+	return maxString;
+}
+
+string smmGuzzlrGear(string maxString) {
+	int [item] owned;
+	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat]
+		if (can_equip(gear)) owned[gear]=available_amount(gear);
+	return smmGuzzlrGear(maxString,owned);
+}
+
 void grindGuzzlr(string tweakOutfit) {
 	assert(onGuzzlrQuest(), "grindGuzzlr: we're not on a guzzlr quest");
 
@@ -1991,13 +2004,14 @@ void grindGuzzlr(string tweakOutfit) {
 		maxString = maxStringAppend("0.01 mp regen, +combat 25 max", maxString);
 	}
 
-	string testString = maxStringAppend(maxString, maxStringForLocation(locationToGoTo, maxString)); // looking ahead to what automate_dressup WILL do
-	// guzzlr equipment shoes = less adv, pants = more bucks, hat = more stats
-	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr shoes]);
-	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr pants]);
-	maxString = maxStringAppendIfPossibleToEquip(testString, $item[Guzzlr hat]);
+	// Preserve every addition and the location's required slots. Shoes save
+	// turns, pants add bucks and the hat adds stats.
+	maxString = smmGuzzlrGear(maxStringForLocation(locationToGoTo,maxString));
 
 	automate_dressup(locationToGoTo, selector, familiarSelector, maxString);
+	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat]
+		if (!have_equipped(gear))
+			print("Guzzlr delivery outfit is missing "+gear+"; its bonus is not assumed (check ownership and outfit constraints).","orange");
 
 	// DO IT
 	clearGoals();
@@ -3715,8 +3729,8 @@ int idealAdvToOverdrink() {
 
 	int drunkTurnsPending = drunkTurnsPending(true);
 
-	int foodGains = 0;
-	int drinkGains = 0;
+	// readyToOverdrink requires a full stomach and the ordinary liver full.
+	// Stooper, the nightcap and daily organ changes are counted separately.
 	int chocolatesUsed = "_chocolatesUsed".get_property().to_int();
 	int chocolateGains = chocolatesUsed == 3 ? 0 : chocolatesUsed == 2 ? 1 : chocolatesUsed == 1 ? 3 : 6;
 	int tofuGains = ("_essentialTofuUsed".get_property().to_boolean() ? 0 : 5);
@@ -3730,15 +3744,12 @@ int idealAdvToOverdrink() {
 	int sneakyPeteGains = isSneakyPeteDay() ? (2 * (10 - 1 - gkOverdrinkDrinkItem.inebriety)) : 0;
 	int rolloverGains = adventureGainAtRollover(true);
 
-	int totalGains = foodGains + drinkGains
-	   + chocolateGains + tofuGains + sausageGains + licenseToChillGains + aug16Gains + mayamCalendarGains
+	int totalGains = chocolateGains + tofuGains + sausageGains + licenseToChillGains + aug16Gains + mayamCalendarGains
 	   + spleenGains
 	   + stooperGains + overdrinkGains + sneakyPeteGains
 	   + rolloverGains;
 
-	print("food gains: " + foodGains
-	   + ", drink gains: " + drinkGains
-	   + ", chocolate gains: " + chocolateGains
+	print("chocolate gains: " + chocolateGains
 	   + ", tofu gains: " + tofuGains
        + ", magical sausage gains: " + sausageGains
        + ", license to chill gains: " + licenseToChillGains
@@ -4229,6 +4240,34 @@ void burnFreeCombats() {
 
 
 
+boolean burnStrangeStalagmite() {
+	item rock=$item[strange stalagmite];
+	if (item_amount(rock)<1 || get_property("_strangeStalagmiteUsed").to_boolean()) return false;
+	stat train;
+	int option;
+	switch (my_primestat()) {
+	case $stat[Muscle]: train=$stat[submuscle]; option=1; break;
+	case $stat[Mysticality]: train=$stat[submysticality]; option=2; break;
+	case $stat[Moxie]: train=$stat[submoxie]; option=3; break;
+	default: return false;
+	}
+	assert(!inCombat() && !handling_choice(),"Cannot use the strange stalagmite during another encounter");
+	int before=my_basestat(train);
+	int turns=my_turncount();
+	string priorChoice=get_property("choiceAdventure1491");
+	boolean used;
+	try {
+		set_property("choiceAdventure1491",option);
+		used=use(1,rock);
+	} finally {
+		set_property("choiceAdventure1491",priorChoice);
+	}
+	assert(my_turncount()==turns,"Strange stalagmite unexpectedly consumed an adventure");
+	assert(used && !handling_choice() && get_property("_strangeStalagmiteUsed").to_boolean()
+		&& my_basestat(train)>before,"Strange stalagmite did not confirm its daily mainstat gain");
+	return true;
+}
+
 void burnFreeUseItems() {
 	boolean unused;
 
@@ -4248,6 +4287,7 @@ void burnFreeUseItems() {
 	if (!get_property("_defectiveTokenUsed").to_boolean())
 		use($item[defective Game Grid token], 1);
 
+	burnStrangeStalagmite();
 
 	burnFreeCombs(0);
 

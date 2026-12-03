@@ -25,6 +25,15 @@ Limits to keep in mind:
 - **No prices were looked up.** Meat costs are left as "mall price" where a purchase is needed.
 - Tquilla is on day 842 of ascension 231, with the level 12 war finished. Several unlocks live in zones that only exist during the war and cannot be reached again without ascending.
 
+## Tattoo reading
+
+Since 2026-12-02, `completion.read` fetches `account_tattoos.php` without changing
+the worn tattoo or buying anything. It reports the unlocked tattoo image
+identifiers from the list after the page's heading. An unreadable or partial
+page is unknown, not proof of missing tattoos. Six offline regressions cover
+the live page structure, duplicate images, the current tattoo, unrelated art,
+and invalid or empty pages. Acquisition and trophy work is tracked in TODO.md.
+
 ## Summary
 
 The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns 129 of them, does not own 9, and 2 subscriptions could not be told from files. Nothing older is owned apart from a clan VIP key. Of the 129:
@@ -32,7 +41,7 @@ The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns
 - **3 were still in their packages** on 2026-11-27. Sacha opened them on 2026-11-28.
 - **1 is the locket**, whose state needs a live read. It is expected to be the largest job by far.
 - **2 rows of unfinished permanent progress** are visible in preferences and inventory: Heartstone and Leprecondo. The Lil' Doctor bag is at its cap (7 upgrades, 35 house calls). Gingerbread City's two upgrades are done (Sacha, 2026-11-28).
-- **1 more needs a live read** before anything can be said: tattoos. The toy Cupid bow is read by `completion.read` and rides on the phase's fights.
+- **Tattoos are read by `completion.read`** as unlocked image identifiers. The toy Cupid bow is also read there and rides on the phase's fights.
 - The rest are either complete or have no permanent progress to make.
 
 Suggested order for the phase, cheapest first: start Heartstone letters and locket ride-alongs on fights that happen anyway, then spend leftover turns on Leprecondo furniture and targeted locket sweeps.
