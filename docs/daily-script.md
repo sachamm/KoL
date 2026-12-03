@@ -635,3 +635,17 @@ refusal. A guarded live call on Tquilla's already-used resources made zero
 counter changes, spent zero turns/adventures/Meat/organs and left the weapon
 unchanged. This verifies the exhausted-resource path, not every fresh-day buff
 claim or a new Professor chain.
+
+The December 3 ghost-costume pass runs before Oasis farming, so its banishers
+are used before the optional farm rather than held as an estimated eight-use
+reserve. Each costume phase requests the existing tracker policy: undead for
+the sheet/plaid ghosts, and the actual target's phylum for the ninja. Phylum
+setup now occurs in familiar dressing, when the scoped target and current
+olfaction are known, and is confirmed before continuing. A missing Snapper
+does not suppress mapping merely because the selector asks for a tracker.
+The existing 57 dressing checks pass; new costume fights need a sober live run.
+
+The catalogue close-out uses the same shared-credit allocation as the IoTM
+route instead of buying cookie sheets unconditionally. Twenty-two offline
+checks cover native rows and joint budgets. Its exhausted-credit guard also
+passed live at zero credits without spending turns, adventures, Meat or MP.

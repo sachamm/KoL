@@ -196,15 +196,19 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 	}
 
 	// TRACKER
-	// [tracker] -- use the red-nosed snapper until we find what we're looking for, then back to our regular choice -- "guide me" MUST be set up by calling function
+	// Configure the tracker with the current target at dressing time, including
+	// when a redirect or an earlier olfaction changed the desired familiar.
 	matcher selectorMatcher = create_matcher(" \\[.*\\]", selector);
 	string famSelector = replace_first(selectorMatcher, "");
 	if (contains_text(selector, "[tracker]")) {
 		monster target=aMonster==$monster[none] ? smmTrackerTarget : aMonster;
-		if (have_familiar($familiar[Red-nosed Snapper]) && smmShouldTrackTarget(target,
+		if (have_familiar($familiar[Red-nosed Snapper]) && target.phylum!=$phylum[none] && smmShouldTrackTarget(target,
 			get_property("olfactedMonster").to_monster(),have_effect($effect[On the Trail])>0,
 			target==$monster[none] ? 0 : monsterQueueCopies(target))) {
-			use_familiar($familiar[Red-nosed Snapper]);
+			assert(current_round()==0 && !handling_choice(),"Cannot prepare a tracker inside an encounter");
+			assert(use_familiar($familiar[Red-nosed Snapper]),"Could not select the Red-nosed Snapper");
+			if (snapperGuideMeToPhylum()!=target.phylum) setRedNosedSnapperGuideMe(target.phylum);
+			assert(snapperGuideMeToPhylum()==target.phylum && !handling_choice(),"Could not confirm the requested tracker phylum");
 			return rval;
 		}
 		// Once the intended target is tracked, use the ordinary selector.
@@ -2273,17 +2277,6 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 	int kStartingKills = kills;
 	if (kills == 0) kills = 1; // need 1 to get into the loop, we'll detect kStartingKills and break out below
 
-	// TRACKER FAMILIAR AUTOMATION
-	// the familiar is set by chooseFamiliar(), called by dressup() below, but we have to set the phylum in targetMob because chooseFamiliar doesn't know anything about the target
-	boolean tracking = get_property(kDressupFamiliarSelectorKey).contains_text("[tracker]"); // true if we're tracking with Red-nosed Snapper... or Nosy Nose???
-	if (tracking && monsterQueueCopies(target_monsters[0]) < 4) { // we only want to track until we have olfacted the target
-		use_familiar($familiar[Red-nosed Snapper]);
-		if (snapperGuideMeToPhylum() != target_monsters[0].phylum) {
-			print("setting tracker phylum: " + target_monsters[0].phylum, "blue");
-			setRedNosedSnapperGuideMe(target_monsters[0].phylum);
-		}
-	}
-
 	boolean hadGoals = haveGoals(); // if we have goals now and not later, presumably they're completed
 	int noActionInARow = 0; // number of "no action" adv in a row we've had -- more than 3 in a row means we're probably on a new type of error page instead
 
@@ -2321,6 +2314,8 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 
 		int unbanishedNonTargets = unbanishedNonTargets(aLocation, target_monsters);
 		print("targetMob: unbanished non-targets before combat: " + unbanishedNonTargets, "blue");
+		boolean tracking=my_familiar()==$familiar[Red-nosed Snapper]
+			&& get_property(kDressupFamiliarSelectorKey).contains_text("[tracker]");
 		try {
 			boolean chainedFight = false;
 

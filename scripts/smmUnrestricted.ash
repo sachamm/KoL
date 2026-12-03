@@ -5509,7 +5509,7 @@ void grindGhostCostume() {
 		if (have_item($item[invisible seam ripper]))
 			use(1, $item[invisible seam ripper]);
 
-		automate_dressup($location[The Haunted Storage Room], "item", "default", "item");
+		automate_dressup($location[The Haunted Storage Room], "item", "default [tracker]", "item");
 
 		// Display-case deposits can leave the session tally negative after a drop.
 		int costumesBefore = item_amount($item[li'l ghost costume]);
@@ -5536,7 +5536,7 @@ void grindGhostCostume() {
 		if (have_item($item[invisible string]))
 			use(1, $item[invisible string]);
 
-		automate_dressup($location[Lair of the Ninja Snowmen], "-combat", "default", "item");
+		automate_dressup($location[Lair of the Ninja Snowmen], "-combat", "default [tracker]", "item");
 		// 		assert(-combat < -25, "");
 		target = {$monster[Ninja Snowman Weaponmaster]};
 		while (!have_item($item[invisible seam ripper]) && have_effect($effect[Invisible Ties]) > 0) {
@@ -5554,7 +5554,7 @@ void grindGhostCostume() {
 	} else {
 		print("STEP 1: getting invisible string from plaid ghost @ The Haunted Laundry Room", "green");
 		setDefaultState();
-		automate_dressup($location[The Haunted Laundry Room], "item", "default", "item");
+		automate_dressup($location[The Haunted Laundry Room], "item", "default [tracker]", "item");
 
 		target = {$monster[plaid ghost]};
 		int tries = 9 + 3; // highest number of turns i've seen, plus an extra 3
@@ -7444,7 +7444,12 @@ void dailyGrind() {
 	// keep banishes back only for the banisher grinds still to do today
 	boolean beerLensPending = get_property("_beerLensDrops").to_int() < 3 && dailyGrindMayRun("beerLens");
 	boolean ghostCostumePending = !to_boolean(get_property("_smm.GotGhostCostume")) && my_session_items($item[li'l ghost costume]) < 1 && dailyGrindMayRun("ghostCostume");
-	int kSaveBanishes = (beerLensPending ? 4 : 0) + (ghostCostumePending ? 8 : 0); // for grindBeerLens and grindGhostCostume below
+	if (ghostCostumePending) {
+		dailyGrindBegin();
+		grindGhostCostume();
+		dailyGrindEnd("ghostCostume");
+	}
+	int kSaveBanishes = beerLensPending ? 4 : 0;
 	if (banishesAvailable(maxPerTurnCost) > kSaveBanishes && my_adventures() > 10 && !to_boolean(get_property("_smm.GrindDone")) && dailyGrindMayRun("oasis")) {
 		dailyGrindBegin();
 		int perAdventureCost = perAdventureCost($location[The Oasis]);
@@ -7468,11 +7473,6 @@ void dailyGrind() {
 		dailyGrindBegin();
 		grindBeerLens(maxPerTurnCost); // 3-5 adv, 4 banishers
 		dailyGrindEnd("beerLens");
-	}
-	if (ghostCostumePending) {
-		dailyGrindBegin();
-		grindGhostCostume(); // 5-11 adv, 9 banishers
-		dailyGrindEnd("ghostCostume");
 	}
 
 	// stuff that doesn't need item drop or banishes
