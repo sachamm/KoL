@@ -282,6 +282,8 @@ Reserve forces before other routines spend their supporting rests, Cinch or cast
 | Pill Keeper / Sneakisol | If available, compare the free force and spleen-costing further forces with alternative Pill Keeper benefits and marginal spleen value.                                                   |
 | Stench jelly            | Spend a spare/new copy only when the choice beats jelly price, spleen displacement and paid-turn costs. Display Case copies remain protected.                                             |
 
+**Measured Rift value (2026-12-03).** The `forced.nc` task's window in the session logs (from its start to garbo's) used 4 spikes, 3 Avalanches and one Fiesta Exit on each of 2026-12-01 and 2026-12-03, with 26 Shadow Rift combats each day. Items gained, at KoLmafia's cached mall prices: 135,603 Meat on 2026-12-01 (not counting two pocket wishes, 96,000, of unclear source) and 117,893 on 2026-12-03, almost all shadow items; Meat gained was negligible. That is about 15,000 to 17,000 Meat a force, the whole Rufus sequence included. `smm.forcedNC.riftValue` defaults to 15,000, and the forced-noncombat chooser uses a candidate target only when it beats that.
+
 The 2026-11-24 audit counted 26 campsite free rests, which could support six Fiesta Exits under the recorded Cinch schedule. The first five rests each restore 30, then 25, 20, 15, 10, and five per later rest; an Exit costs 60. Recalculate with actual remaining rests/Cinch. Bat-wing upside-down rests are separate and remain an MP source.
 
 ## Banishes and escapes

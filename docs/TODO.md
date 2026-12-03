@@ -62,7 +62,6 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 
 From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-script-scorecard.md).
 
-- [ ] **Forced-noncombat target chooser.** `forced.nc` goes to the Shadow Rift unless `smm.forcedNC.targets` names something; nothing picks the best target by itself.
 - [ ] **Block a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying and are checked afterwards. Direct buys and finished-item retrieval go through an adapter; implicit sourcing inside other native methods, unsupported creation methods, purchase URLs, delegated CLI commands and scripts, and recovery and crafting costs do not. [quality cycles](daily-script-quality-cycles.md#remaining-purchase-boundary-and-live-acceptance-work)
 - [ ] **New implementations of the legacy tasks.** Only `day.open`, `mp.bootstrap`, `garbo`, the completion phase and the close tasks are new code; the rest wraps `dailyGrind()`.
 - [ ] **Remaining planner coverage.** Shared current-MP, adventure and stomach/liver/spleen pools now exist. Route explicit casts, paid fights and Cup liver consumption declare those costs; other combat/setup casts, diet and legacy organ consumers still need models and reservation enforcement. Banishes need the remaining per-source slot, duration and turn-cost allocation. [resource-planner.md](resource-planner.md)
@@ -89,7 +88,7 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 - [ ] **Interpret remaining unlock availability.** A refreshed live snapshot of current ownership, gameplay counters, wallets, campground and workshed was captured on December 2 without turns. It is client-observed state, not an exhaustive proof of every unlock; verify the access of each remaining adapter before scheduling it. The raw snapshot stays outside Git.
 - [ ] Real sales volume and what a turn costs in buffs; Barf against the Oasis with item proceeds counted. The cash return of a Barf turn is measured: 4,592 Meat ([resource-ledger.md](resource-ledger.md#measured-turn-value-november-2328-2026)).
 - [ ] Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded.
-- [ ] The best forced-choice targets against the full Rift reward sequence.
+- [ ] The best forced-choice targets against the full Rift reward sequence. The chooser (2026-12-03) compares candidates with a measured 15,000 Meat a Rift force; `smm.forcedNC.candidates` is still empty. Fill it with deterministic noncombats whose reward beats that: a zone whose forced noncombat is always the same choice, checked on a live force.
 - [ ] Calibrate the liquidation model against realised sales.
 - [ ] Collect live garbo phase samples and reconcile source costs with realised proceeds.
 - [ ] A profitable use for the last Sword charge (99 of 100 used) and saber use (4 of 5) on 2026-11-27; none confirmed.
