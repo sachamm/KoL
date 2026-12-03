@@ -255,6 +255,34 @@ void smmDTRunStart() {
  print("smmDaily: recognized completed standard garbo with paid access; cleared the stale access hold. Prior/manual work is not unattended evidence.", "blue");
 }
 
+// garbo's price overrides: data/garbo_item_values.json, read by garbo as
+// {"item name": Meat}. Only items listed in smm.daily.garboValueItems are
+// written, at their liquid value, so garbo stops valuing a drop it cannot
+// sell at its mall price. Empty list: "{}", which garbo ignores.
+string smmDTGarboOverridesJson(float [item] values) {
+	string json = "";
+	foreach it, v in values {
+		if (it == $item[none] || v <= 0) continue;
+		json += (json == "" ? "" : ", ") + "\"" + it.to_string().replace_string("\"", "\\\"") + "\": " + round(v);
+	}
+	return "{" + json + "}";
+}
+
+void smmDTGarboOverrides() {
+	float [item] values;
+	foreach i, name in smmDSetting("garboValueItems").split_string("\\|") {
+		item it = name.to_item();
+		if (it == $item[none]) continue;
+		int surplus = item_amount(it) + closet_amount(it) + storage_amount(it) + shop_amount(it);
+		values[it] = smmLiquidUnitValue(smmSpendAveragePrice(it), smmSpendSalesVolume(it), surplus);
+	}
+	string json = smmDTGarboOverridesJson(values);
+	buffer out;
+	out.append(json);
+	if (!buffer_to_file(out, "garbo_item_values.json")) print("smmDaily: could not write garbo's price overrides", "orange");
+	else if (json != "{}") print("smmDaily: garbo price overrides " + json, "blue");
+}
+
 void smmDTGarboRun(string task, string command) {
 	int operatingBefore = smmDBookPurchases();
 	boolean finished = false;
@@ -263,6 +291,7 @@ void smmDTGarboRun(string task, string command) {
  string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
 		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+		if (!smmDTestMode) smmDTGarboOverrides();
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
   // has none, so an old one must not keep the day's later tasks waiting.
   if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");

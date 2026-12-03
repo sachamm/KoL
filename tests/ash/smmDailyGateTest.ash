@@ -351,6 +351,17 @@ void testAuditTable() {
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1|pref:noEquals")) != "", "a pref requirement needs name=value");
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1|wand:thing")) != "", "an unknown kind of requirement is reported");
 	check(smmDTPoolProblem(smmDTParsePool("only a label")) != "", "a short line is reported");
+	check(smmLiquidUnitValue(1000.0, 1400, 100) == 900.0, "a surplus the market takes in 180 days keeps 90% of the price");
+	check(smmLiquidUnitValue(1000.0, 1400, 7200) == 450.0, "twice that surplus halves it again");
+	check(smmLiquidUnitValue(1000.0, 0, 5) == 0.0 && smmLiquidUnitValue(0.0, 1400, 0) == 0.0, "no sales or no price: no liquid value");
+	float [item] garboVals = {$item[Bowl of Scorpions]: 412.4, $item[pocket wish]: 0.0};
+	check(smmDTGarboOverridesJson(garboVals) == "{\"Bowl of Scorpions\": 412}", "garbo's override file holds the valued items only");
+	float [item] noVals;
+	check(smmDTGarboOverridesJson(noVals) == "{}", "an empty list writes an empty object garbo ignores");
+	check(smmMuseumRankValue("", "", 4500.0) == 4500.0, "no Museum price yet: a milestone is worth a turn");
+	check(smmMuseumRankValue("", "600000", 4500.0) == 300000.0, "a milestone is half a point at the Museum's Meat price");
+	check(smmMuseumRankValue("12345", "600000", 4500.0) == 12345.0, "an explicit rank value wins");
+	check(smmMuseumPlacePrice(3, 100000) == 600000 && smmMuseumPlacePrice(0, 5) == 0, "a bought gap prices a point at twice its cost");
 	float [item] poolPrice = {$item[pocket wish]: 48000.0};
 	check(smmDTPoolUnitValue(smmDTParsePool("w|_genieWishesUsed|3|item:genie bottle|price:pocket wish"), 15000.0, poolPrice) == 48000.0, "a priced pool is worth its item");
 	check(smmDTPoolUnitValue(smmDTParsePool("c|_cinchUsed|100|item:Cincho de Mayo|force/60"), 15000.0, poolPrice) == 250.0, "Cinch is worth a sixtieth of a force");

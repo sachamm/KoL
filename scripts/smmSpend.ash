@@ -774,7 +774,15 @@ void smmSpendMuseumRanks() {
 		// budget day after day.
 		int held = item_amount(gap.it);
 		if (smmSpendBuy(offer, (gap.toTen ? "to the top ten" : "to first place") + " at no more than its average sale price") > 0) {
-			if (item_amount(gap.it) - held >= gap.quantity) remove misses[id];
+			if (item_amount(gap.it) - held >= gap.quantity) {
+				remove misses[id];
+				// cheapest first, so the last whole gap bought prices the Museum (c*)
+				int placePrice = smmMuseumPlacePrice(gap.quantity, gap.limit);
+				if (placePrice > 0 && !smmSpendDryRun()) {
+					set_property("smm.museum.placePrice", placePrice);
+					set_property("smm.museum.placePriceItem", gap.it.to_int());
+				}
+			}
 			else print("Spending: only " + (item_amount(gap.it) - held) + " of " + gap.quantity + " " + gap.it + " were listed at or under " + offer.limit + "; the rest waits " + retryDays + " days", "orange");
 			smmSpendDeposit(gap.it);
 		}
