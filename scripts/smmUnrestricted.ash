@@ -5530,8 +5530,9 @@ void grindJelly(item jellyType, int numberToGet) {
 	clearGoals();
 	add_item_condition(numberToGet, jellyType);
 
-	// burn the LOV potion if we haven't already
-	if (have_item($item[Love Potion #XYZ])) museumSafeUse(1, $item[Love Potion #XYZ]);
+	// Variable Love Potions can reduce stats; share the verified zero-code
+	// policy and Museum reserve guard used by postAdventure.
+	if (!useZeroLovePotionIfNeeded()) print("Jelly prep could not confirm Love Potion #0.", "orange");
 
 	if (jellyType == $item[stench jelly]) {
 		set_location(mysterious_island_camp("hippy"));
@@ -6107,8 +6108,8 @@ void grindDrumMachine(int numberToGet, int maxPerTurnCost, boolean getBeatlesOnY
 		}
 
 		// target that mob
-		assert(item_drop_modifier() >= kTargetItemDrop, "grindDrumMachine: not enough +item");
 		dressup(dressupTweak);
+		assert(item_drop_modifier() >= kTargetItemDrop, "grindDrumMachine: not enough +item after dressing");
 		if (targetMob($location[The Oasis], monsterArray, skillToUse, 0, true, maxPerTurnCost))
 			numberToGet--;
 		print("blur: " + ((monsterTotalMeatValue($monster[blur], false, item_drop_modifier(), meat_drop_modifier()) - perAdventureCost($location[The Oasis]) - mall_price($item[ten-leaf clover])/20) * 0.95)); // include cost of the ten-leaf clover and the 1 turn in 20 to get Ultrahydrated

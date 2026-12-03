@@ -137,11 +137,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `customScriptWithDefaultKillHelperTop()`: redo this WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
 - `customScriptWithDefaultKillHelperTop()`: expected_damage() > the amount healed at the end of a fight
 
-**`smmEcon.ash`**
-
-- `warProfiteering()`: economics of frat/hippy war items
-- `autumnatonLocationMeatValue()`: the calculation is a rough first pass
-
 **`smmUnrestricted.ash`**
 
 - kGB, pillkeeper, frosty hand (cargo pocket)
@@ -164,6 +159,4 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **KoLUtils `smmUtils.ash`**
 
-- `isErrorPage()`: probably a more efficient way to do this
-- `endGameTurnsSpent()`: can probably do everything in xpath...
 - `postAdventure()`: could add one for familiar minigame completion

@@ -531,3 +531,16 @@ or nonzero codes do not trigger use; an active effect or any buffed stat at 100
 or below also prevents it, preserving FantasyRealm-style preparation. There is
 no automatic removal of variable effects by name. Disable with
 `smm.lovePotion.autoUseZero=false`. Ten more utility cases pass (121 total).
+Both automatic use and jelly preparation respect Museum reserves and share
+this policy; jelly prep no longer consumes a variable potion unconditionally.
+The drum-machine worker now checks its required item drop after dressing,
+so an equipment change cannot invalidate the check before the targeting call.
+
+The raid-log utility now exposes a pure snapshot parser and walks Hobopolis
+headings and logs together. Missing or empty sections cannot shift another
+area's turn count, and comma-separated totals are supported. Eight regressions
+raise the utility suite to 129 checks. The XPath-only proposal was retired:
+Mafia's HtmlCleaner does not implement sibling axes, and the totals are prose.
+The speculative `isErrorPage` optimization was also retired after review;
+its small, short-circuit native substring checks have no demonstrated
+performance defect that would justify a more complicated parser.
