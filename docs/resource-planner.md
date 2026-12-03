@@ -37,9 +37,15 @@ the shared liver pool. Preparation refuses an unaffordable declared cast.
 The diet (`diet.ash`) plans only the stomach, liver and spleen that no other
 owner holds: `resources reserve organ.liver quest 2` keeps two liver free of
 the day's diet, while a hold owned by `diet` itself does not count against it.
-Other combat/setup skills and arbitrary legacy consumption require their own
-explicit models and enforcement; pool registration does not intercept native
-methods globally.
+Legacy consumption through smmUtils' `museumSafeEat`, `museumSafeDrink` and
+`museumSafeChew` (the drip nugget and wine, the spleen fills, `burnSpleen`,
+`tquillaEat`/`tquillaDrink`, Gingerbread City) checks the same holds for the
+current owner (`smmPlanner.owner`, `legacy` when unset) and consumes nothing
+that would fill reserved space. Overdrinking is not checked: it goes past the
+liver on purpose. The manual PvP fill-up (`tquillaFillUpPVP`) still eats and
+drinks directly. Other combat/setup skills require their own explicit models
+and enforcement; pool registration does not intercept native methods
+globally.
 Shared skill selectors also honor explicit MP holds, even for skills without
 a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
 active reservation, the prior selector eligibility behavior is retained.

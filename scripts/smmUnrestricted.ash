@@ -4028,7 +4028,7 @@ void burnSpleen() {
 	if (!isOverdrunk() || !hippy_stone_broken()) {
 		int spleenAvailable = spleen_limit() - my_spleen_use();
 		//chew(spleenAvailable, $item[Knob Goblin pet-buffing spray]);
-		chew(floor(spleenAvailable / 4.0), $item[agua de vida]);
+		museumSafeChew(floor(spleenAvailable / 4.0), $item[agua de vida]);
 		spleenAvailable = spleen_limit() - my_spleen_use();
 		if (spleenAvailable > 0) print("WARNING: spleen available!!!!!!!!!!!!!!!!!!!!", "red");
 	}
