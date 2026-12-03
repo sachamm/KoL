@@ -67,7 +67,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("garboArgs", "", "extra garbo arguments; ascend, workshed= and quick are refused")
 	&& smmDDeclare("garboReserveTurns", "30", "adventures a Museum grind must leave for garbo, on top of garboLeaveTurns, while the garbo task is on")
 	&& smmDDeclare("mpFloor", "2000", "MP to restore to after breakfast, from free sources only")
-	&& smmDDeclare("combatMpBudget", "5000", "maximum daily Meat for capped, freshly bought MP recovery before overdrunk fights; 0 keeps recovery free-only")
+	&& smmDDeclare("combatMpBudget", "5000", "unused since 2026-12-03: overdrunk fights use owned MP restorers only and buy none")
 	&& smmDDeclare("accessTolerancePercent", "0", "how much further above its average sale price the day's ticket to Dinseylandfill may be bought, in percent, 0 to 10, on top of the 10% every buy may pay. The ticket opens garbo's Barf Mountain turns: while it is held, garbo's paid turns and the nightcap do not run. 0 keeps the general price cap")
 	&& smmDDeclare("mpLow", "400", "no task starts under this much MP while a free restore is left")
 	&& smmDDeclare("rolloverBufferMin", "10", "no turn-spending task starts this close to rollover")
