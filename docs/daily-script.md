@@ -665,3 +665,13 @@ Exact fatal incoming damage fails the survival gate, and large forecasts use
 floating-point multiplication. Passive healing is still uncredited without a
 guaranteed model. Nineteen new cases bring the consult checks to 39; the shared
 macro parsing tests bring KoLUtils to 145 checks.
+
+Named familiar dressing now preserves compatible equipment already on that
+familiar, then falls back to its native equipment only when owned and usable.
+It honors a caller's explicit equipment and replaces ordinary defaults with
+breathing gear underwater. Tot costume preparation uses this policy instead
+of forcing a tiny rake, and requests an Eagle only when owned. Pledge and
+Screech use native skill IDs with availability guards; the active citizenship
+effect prevents redundant pledges. The 59 dressing, eight daily-buff and 140
+daily-core checks pass against this change. New costume encounters still
+require their live scenario.

@@ -181,6 +181,14 @@ boolean smmShouldTrackTarget(monster target,monster olfacted,boolean onTrail,int
 	return target!=$monster[none] && queueCopies<4 && (!onTrail || target!=olfacted);
 }
 
+item smmNamedFamiliarEquipment(familiar fam) {
+	if (fam==$familiar[none] || !have_familiar(fam)) return $item[none];
+	item current=familiar_equipped_equipment(fam);
+	if (current!=$item[none] && can_equip(fam,current)) return current;
+	item normal=familiar_equipment(fam);
+	return normal!=$item[none] && have_item(normal) && can_equip(fam,normal) ? normal : $item[none];
+}
+
 string chooseFamiliar(string selector, location aLocation, monster aMonster, string existingMaxString) {
 	string rval = existingMaxString;
 
@@ -333,7 +341,7 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 	} else if (familiarFromSelector != $familiar[none]) {
 		use_familiar(familiarFromSelector);
 		// rval = maxStringAppend(rval, "switch " + familiarFromSelector); // if we use_familiar we don't need to switch
-		item famItem = familiar_equipment(familiarFromSelector);
+		if (!hasFamEE) famEEToEquip=smmNamedFamiliarEquipment(familiarFromSelector);
 
 	// DEFAULT, will match anything else but expected to use selector = "default" by convention
 	} else {
@@ -387,6 +395,7 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 
 	if (!hasFamEE && isUnderwaterLocation(aLocation) && !canMyFamiliarBreatheWater()) {
 		hasFamEE = true;
+		famEEToEquip=$item[none]; // breathing gear replaces an ordinary default
 		if (have_item($item[das boot]))
 			rval = maxStringAppend(rval, "equip das boot");
 		else

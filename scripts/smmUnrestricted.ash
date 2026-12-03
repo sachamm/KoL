@@ -2685,9 +2685,8 @@ void grindTotCostume(item costume) {
 		setCurrentMood("-combat");
 		advLocation = $location[Lair of the Ninja Snowmen];
 		selector = "-combat";
-		if ("screechCombats".get_property().to_int() == 0) {
+		if (have_familiar($familiar[Patriotic Eagle]) && "screechCombats".get_property().to_int() == 0) {
 			famSelector = "Patriotic Eagle";
-			maxString += ", equip tiny rake";
 		}
 	} else if (costume == $item[li'l pirate costume]) {
 		// need to handle non-combats
@@ -2695,7 +2694,7 @@ void grindTotCostume(item costume) {
 		advLocation = $location[Barrrney's Barrr];
 		if (isUnlocked($location[Belowdecks])) {
             advLocation = $location[Belowdecks];
-            famSelector = "Patriotic Eagle";
+			if (have_familiar($familiar[Patriotic Eagle])) famSelector = "Patriotic Eagle";
 		}
 		selector = "+combat";
 		if (have_item($item[pirate fledges]))
@@ -2716,11 +2715,11 @@ void grindTotCostume(item costume) {
 	if (instaKillSkill.theSkill != $skill[none]) {
 		restore_mp(mp_cost(instaKillSkill.theSkill) + 11);
 		scriptString += "if " + isMonsterFromLocationScript(advLocation) + ";";
-		if (famSelector == "Patriotic Eagle" && "_citizenZone".get_property() == ""
+		if (famSelector == "Patriotic Eagle" && have_effect($effect[Citizen of a Zone])==0
 		  && (advLocation == $location[Belowdecks] || advLocation == $location[Lair of the Ninja Snowmen]))
-            scriptString += "skill " + my_familiar().name + ", let's pledge allegiance to " + advLocation + ";";
+            scriptString += "if hasskill 7449;skill 7449;endif;";
 		if (famSelector == "Patriotic Eagle" && "screechCombats".get_property().to_int() == 0 && advLocation == $location[Lair of the Ninja Snowmen])
-			scriptString += "skill Release the Patriotic Screech!;";
+			scriptString += "if hasskill "+$skill[%fn\, Release the Patriotic Screech!].to_int()+";skill "+$skill[%fn\, Release the Patriotic Screech!].to_int()+";endif;";
 		scriptString += "skill " + instaKillSkill.theSkill + ";";
 		scriptString += "endif;abort;"; // abort in case something goes wrong
 	} else

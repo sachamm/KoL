@@ -14,6 +14,8 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	expect("no familiar has no default equipment",smmNamedFamiliarEquipment($familiar[none]).to_string(),"none");
+	expect("a missing familiar cannot trigger equipment acquisition",smmNamedFamiliarEquipment($familiar[Patriotic Eagle]).to_string(),"none");
 	int [item] ppGear;
 	expect("absent pickpocket gear is never requested",maxStringForPickpocketGear("item",ppGear),"item");
 	ppGear[$item[mime army infiltration glove]]=1; ppGear[$item[tiny black hole]]=1;
