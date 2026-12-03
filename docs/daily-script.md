@@ -145,6 +145,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.garboArgs` | | Extra arguments for garbo. |
 | `smm.daily.fenceItems` | drum machine\|Special Seasoning\|inflammable leaf\|Cincho de Mayo | Items closeted (taken off first, if worn) while garbo runs. |
 | `smm.daily.garboAutoConfirm` | true | Sacha approved garbo's documented defaults for unattended runs on 2026-12-03. The wrapper sets `garbo_autoUserConfirm` for garbo and restores its previous value afterwards. `false` retains interactive prompts. |
+| `smm.daily.garboValueItems` | | Items, separated by `\|`, whose liquid value is written to garbo's price overrides (`data/garbo_item_values.json`) before each garbo run: 0.9 x the average sale price, cut in proportion once the copies held exceed 180 days of what the market takes (20% of the daily volume). Empty writes `{}`, so garbo uses its own prices. garbo warns that overrides can change its diet and adventuring, so the list starts empty. |
 | `smm.daily.mpFloor` | 2000 | MP restored to after breakfast. |
 | `smm.daily.mpLow` | 400 | No task starts under this while a free restore is left. |
 | `smm.daily.completionTurns` | 100 | Most paid turns a day for the whole completionism phase. 0 turns its fights off. |

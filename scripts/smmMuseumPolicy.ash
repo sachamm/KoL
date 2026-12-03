@@ -51,6 +51,26 @@ SmmMuseumGoal smmMuseumGoal(item it) {
     return goal;
 }
 
+// The Museum's Meat price, c* (docs/daily-script-plan.md 4.1): Meat per point
+// of the last Display Case gap the spending step bought, recorded in
+// smm.museum.placePrice. A gap is one milestone (to the top ten, or from there
+// to first place), worth half a point, so a milestone is worth c*/2. An
+// explicit smm.IR.museumRankValue wins; with neither, one turn's value.
+float smmMuseumRankValue(string explicit, string placePrice, float turnValue) {
+    if (explicit != "") return max(0, explicit.to_float());
+    if (placePrice.is_integer() && placePrice.to_int() > 0) return placePrice.to_int() / 2.0;
+    return max(0, turnValue);
+}
+
+float smmMuseumRankValue() {
+    return smmMuseumRankValue(get_property("smm.IR.museumRankValue"), get_property("smm.museum.placePrice"), kTurnValue);
+}
+
+// What one bought milestone says about c*: its cost for half a point.
+int smmMuseumPlacePrice(int quantity, int unitPrice) {
+    return quantity > 0 && unitPrice > 0 ? 2 * quantity * unitPrice : 0;
+}
+
 int smmMuseumKeep(item it) {
     string explicit=get_property("smm.IR.keepItem."+it.to_int());
     if (explicit!="") return max(0,explicit.to_int());
@@ -100,7 +120,7 @@ float smmMuseumProgress(item it, float quantity) {
     int missing=max(0,goal.first_minimum-stock);
     if (missing<1) return 0;
     int milestone=stock<goal.tenth ? goal.tenth : goal.first_minimum;
-    float rank_value=get_property("smm.IR.museumRankValue")=="" ? max(0,kTurnValue) : max(0,get_property("smm.IR.museumRankValue").to_float());
+    float rank_value=smmMuseumRankValue();
     return rank_value*min(quantity,max(0,milestone-stock))/max(1,milestone-stock);
 }
 
