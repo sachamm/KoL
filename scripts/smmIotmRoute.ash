@@ -6,6 +6,7 @@ import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
     SmmRPResource [string] pools=smmRPLiveResources();
+    pools["route.mp"]=new SmmRPResource("Unreserved MP above the route reserve",max(0,smmRPSpendable("mp.current",smmIROwner,pools,smmRPReservations())-max(0,smmIRSetting("mpReserve",30).to_int())),pools["mp.current"].known,"");
     pools["route.paid"]=new SmmRPResource("Remaining route turn budget",min(my_adventures(),smmIRPaidRemaining()),true,"");
     pools["route.coins"]=new SmmRPResource("Coins above savings reserve",max(0,item_amount($item[Interesting Coin])-max(1,smmIRSetting("coinReserve",10000000).to_int())),true,"");
     pools["route.bones"]=new SmmRPResource("Bones above reserve",max(0,item_amount($item[knucklebone])-max(0,smmIRSetting("boneReserve",0).to_int())),true,"");
@@ -104,7 +105,7 @@ string smmIRCombatPrefix(monster foe) {
     int id=get_property("smm.IR.combatSkill").to_int();
     if (id<1) return "";
     skill sk=to_skill(id);
-    if (!have_skill(sk) || my_mp()<mp_cost(sk) || smmRPAllowedSkillUses(sk,1)<1) return "";
+    if (!have_skill(sk) || smmIRMPAvailable()<mp_cost(sk) || smmRPAllowedSkillUses(sk,1)<1) return "";
     if (id==7597) return smmIRMaidenPrefix(foe);
     if (id==7593) {
         if (my_familiar()!=$familiar[Sword of S Words] || foe.to_int()!=get_property("smm.IR.seedMonster").to_int()
@@ -269,6 +270,8 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     SmmIRResult result;
     clear(smmIRPoolsBefore); clear(smmIRPoolsAfter);
     if (work.allowed_turns>smmIRPaidRemaining()) { result.reason="insufficient remaining paid-turn budget"; return result; }
+    if (smmIRExplicitMP(work)>smmIRMPAvailable()) { result.reason="insufficient unreserved MP for the explicit skill"; return result; }
+    if (work.kind=="cup" && smmRPSpendable("organ.liver",smmIROwner,smmIRPools(),smmRPReservations())<1) { result.reason="liver capacity is reserved or unavailable"; return result; }
     if (smmIRSelectedLoss>smmIRCollectionRemaining()) { result.reason="daily collection-loss budget exhausted"; smmIRSelectedLoss=0; return result; }
     set_property("smm.IR.lastMuseumDeposit","");
     int [item] before_inventory=get_inventory();
@@ -365,7 +368,7 @@ boolean smmIREnabler(string kind) {
 // have applied. Returns the reason to replan before running this action.
 string smmIRStaleReason(string id) {
     SmmIRWork work=smmIRWorkers[id];
-    if (work.cast!=$skill[none] && my_mp()<mp_cost(work.cast)) return "not enough MP left for "+work.cast;
+    if (smmIRExplicitMP(work)>smmIRMPAvailable()) return "not enough unreserved MP left for "+work.cast;
     return "";
 }
 

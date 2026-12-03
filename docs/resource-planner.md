@@ -21,6 +21,34 @@ resources clear
 
 Existing routines run as owner `legacy` unless explicitly wrapped in `smmRPBegin(owner)` / `smmRPFinish(lease)` or the caller sets `smmPlanner.owner`. Prefer the wrapper; it restores the previous identity even on a failed action. No reservations are created automatically on installation.
 
+The current character also supplies `mp.current`, `turns.paid`,
+`organ.stomach`, `organ.liver` and `organ.spleen`. Logged-out balances are
+unknown and zero. These pools represent resources on hand; future recovery,
+turn generation and organ clearing are not assumed. Observed changes are net
+capacity changes, so changing an organ limit can also change the snapshot.
+
+IoTM route actions charge declared skill casts to shared MP and a separate
+local surplus constraint, preserving `smm.IR.mpReserve` (default 30) after
+other owners' reservations. A block's declared cast or one-shot combat intent
+is charged once. Cast and combat-prefix wrappers recheck the actual cost and
+do not trigger MP recovery to cross the reserve. Paid actions charge both
+the shared adventure pool and the route's daily cap; Cup rewards also charge
+the shared liver pool. Preparation refuses an unaffordable declared cast.
+Other combat/setup skills and arbitrary legacy or diet consumption require
+their own explicit models and enforcement; pool registration does not
+intercept native methods globally.
+Shared skill selectors also honor explicit MP holds, even for skills without
+a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
+active reservation, the prior selector eligibility behavior is retained.
+
+The guarded December 3 live check read 46 MP, 24 adventures and zero remaining
+stomach, liver or spleen. The route had 16 MP above its default reserve.
+Temporary named holds for all available MP and adventures reduced the route's
+usable capacities to zero; an otherwise affordable Leash cast and its worker
+refused before preparation. All holds and owner settings were restored, with
+no changes to turns, adventures, Meat, MP, organs or familiar. This proves the
+current-state and reservation boundary, not a recovery or consumption outcome.
+
 ## Model a planning block
 
 ```ash

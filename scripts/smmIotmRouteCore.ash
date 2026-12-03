@@ -95,14 +95,27 @@ boolean smmIREnabled() { return get_property("smm.IR.enabled") != "false"; }
 
 float smmIRTurnValue() { return max(0,kTurnValue.to_float()); }
 
+int smmIRMPAvailable() {
+    return max(0,smmRPSpendable("mp.current",smmIROwner,smmIRPools(),smmRPReservations())
+        -max(0,smmIRSetting("mpReserve",30).to_int()));
+}
+
+int smmIRExplicitMP(SmmIRWork work) {
+    if (work.cast==$skill[none]) return 0;
+    // Dispatch casts once, or queues a combat intent cleared after its first
+    // use. Ordinary kill/setup skills need an encounter-specific model.
+    return max(0,mp_cost(work.cast));
+}
+
 int smmIRPaidRemaining() {
     int used=get_property("smm.IR.epoch")==smmRPEpoch() ? get_property("smm.IR.paidTurns").to_int() : 0;
     // The overdrunk pass allows item-started locket fights within the daily budget.
     if (smmIRNoPaidTurns && my_inebriety()<=inebriety_limit()) return 0;
     // No cap unless smm.IR.maxPaidTurns is set: the adventures left are the only limit.
     string cap=get_property("smm.IR.maxPaidTurns");
-    if (cap=="") return max(0,my_adventures());
-    return max(0,cap.to_int()-used);
+    int available=smmRPSpendable("turns.paid",smmIROwner,smmIRPools(),smmRPReservations());
+    if (cap=="") return available;
+    return min(available,max(0,cap.to_int()-used));
 }
 
 void smmIRAccountTurns(int turns) {
@@ -114,7 +127,9 @@ void smmIRAccountTurns(int turns) {
 
 // Wrappers are the boundary replaced by the isolated regression harness.
 string smmIRVisit(string url) { return visit_url(url); }
-boolean smmIRCast(skill sk) { return use_skill(1,sk); }
+boolean smmIRCast(skill sk) {
+    return sk!=$skill[none] && have_skill(sk) && mp_cost(sk)<=smmIRMPAvailable() && use_skill(1,sk);
+}
 int smmIRQuote(item it) { return mall_price(it); }
 int smmIRTurns() { return my_turncount(); }
 boolean smmIRAdventure(location zone) {
@@ -630,7 +645,12 @@ void smmIRAdd(string id, string description, SmmIRWork work, float benefits, flo
     SmmRPAction action=smmRPNewAction(description,1,benefits);
     action.input_cost=costs;
     if (resource!="") action.costs[resource]=units;
-    if (work.allowed_turns>0) action.costs["route.paid"]=work.allowed_turns;
+    if (work.allowed_turns>0) {
+        action.costs["route.paid"]=work.allowed_turns;
+        action.costs["turns.paid"]=work.allowed_turns;
+    }
+    int mp=smmIRExplicitMP(work);
+    if (mp>0) { action.costs["mp.current"]=mp; action.costs["route.mp"]=mp; }
     if (work.kind=="locket" || work.kind=="sword.seed") {
         action.choice_group="locket."+work.foe.to_int(); action.choice=work.kind;
     }
@@ -640,6 +660,7 @@ void smmIRAdd(string id, string description, SmmIRWork work, float benefits, flo
         action.costs["route.item."+work.ingredient2.to_int()]+=1;
         action.costs["route.item."+work.ingredient3.to_int()]+=1;
         action.costs["route.liver"]=1;
+        action.costs["organ.liver"]=1;
     }
     if (work.kind=="craft") {
         foreach it, quantity in get_ingredients(work.product) action.costs["route.item."+it.to_int()]=quantity;
