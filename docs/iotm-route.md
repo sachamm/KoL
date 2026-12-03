@@ -190,3 +190,27 @@ against the local cap before the failed action is blocked. Seventeen logged-out
 checks cover native recipe data, stale/invalid rows, missing stock and caps;
 these run in `tests/smmdaily-tests.sh`. Actual shop trades still need the live
 adapter acceptance recorded in section 1 of TODO.md.
+
+The toy Cupid bow now has a collection worker for familiars whose equipment
+has a known Museum gap. A sequence budgets all one-to-five remaining fights,
+compares native loot with that familiar and bow at an accessible all-combat
+land zone, and charges every allowed paid turn. It only succeeds when the
+native daily familiar list changes and the exact equipment arrives. Interrupted
+charging retains the actual counter but earns no invented equipment receipt.
+A completed sequence forces replanning before another familiar is selected.
+Overdrunk characters, underwater/noncombat zones, unavailable equipment and
+insufficient turn budgets are excluded. Fourteen offline cases pass. The leased live overdrunk check rejected the
+generator and worker without changing turns, adventures, Meat, MP, familiar
+or charging progress. A completed sober sequence still needs live acceptance. Five-fight charging and daily per-familiar limits agree with
+[libram's native-property helper](https://github.com/loathers/libram/blob/main/src/resources/2025/ToyCupidBow.ts).
+
+Ordinary locket and Sword-seed generation now evaluate every eligible available
+target rather than stopping after twelve ranked by raw loot. The final shared
+route still retains at most sixty candidates and uses bounded solving; this
+does not claim a globally exhaustive portfolio or complete conditional-drop
+knowledge.
+
+The December 3 verification pass ran 73 isolated CLI invocations, including
+46 case scripts with 2,120 assertions; every compile, expected refusal,
+rollover/fence check and static assertion passed. KoLUtils separately passed
+145 mechanics checks. Logs remain outside Git in the task runtime.

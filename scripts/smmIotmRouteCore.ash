@@ -538,7 +538,7 @@ float smmIRWorkProgress(SmmIRWork work) {
     if (work.kind=="coin.buy" || work.kind=="bones.buy" || work.kind=="craft"
         || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
         || work.kind=="more.cast" || work.kind=="more.buy" || work.kind=="more.kiwi" || work.kind=="more.create" || work.kind=="more.photo" || work.kind=="more.catalogue"
-        || (work.kind=="garden" && work.foe==$monster[none])) return smmMuseumProgress(work.product,1);
+        || work.kind=="cupid.collect" || (work.kind=="garden" && work.foe==$monster[none])) return smmMuseumProgress(work.product,1);
     if (work.kind=="locket" || work.kind=="sword.seed" || (work.kind=="garden" && work.foe!=$monster[none])) {
         monster loot=work.foe;
         if (work.kind!="sword.seed" && work.companion==$familiar[Sword of S Words] && work.foe.copyable && !work.foe.boss && get_property("_swordOfSWordsKills").to_int()<100) {
@@ -1004,10 +1004,7 @@ void smmIRGenerateLocket() {
     }
     // Locket is an older dependency: these paid carriers feed newer abilities.
     monster [int] shortlist=smmIRLocketRanked();
-    int inspected;
     foreach i, foe in shortlist {
-        if (inspected>=12) break;
-        inspected+=1;
         SmmIRWork work=smmIRCombatLoadout(foe);
         work.kind="locket"; work.foe=foe;
         float value=smmIRCombatValue(foe,work);
@@ -1027,10 +1024,7 @@ void smmIRGenerateSwordSeed() {
     // Filter the shared ranking; its order is preserved.
     monster [int] shortlist;
     foreach i, foe in smmIRLocketRanked() if (foe!=old && smmIRSimpleLoot(foe)) shortlist[count(shortlist)]=foe;
-    int seen;
     foreach i, foe in shortlist {
-        if (seen>=12) break;
-        seen+=1;
         float value=smmIRLoot(foe,item_drop_modifier(),false);
         // Value only the guaranteed seed fight here; subsequent fights are
         // independently replanned. No credit for 100 uncreated carriers.

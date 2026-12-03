@@ -1,6 +1,7 @@
 import <smmIotmRouteCore.ash>
 import <smmIotmRouteExtras.ash>
 import <smmIotmRouteMore.ash>
+import <smmIotmCupid.ash>
 import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
@@ -21,6 +22,10 @@ SmmRPResource [string] smmIRResources() {
     pools["route.leafCrafts"]=new SmmRPResource("Leaf conversions left under today's cap",max(0,max(0,smmIRSetting("leafCraftCap",5).to_int())-smmIRDayCount("leafCrafts")),true,"");
     pools["route.kiwiBuys"]=new SmmRPResource("Kiwi trades left under today's cap",max(0,max(0,smmIRSetting("kiwiBuyCap",5).to_int())-smmIRDayCount("kiwiBuys")),true,"");
     pools["route.photoProps"]=new SmmRPResource("Free clan Photo Booth props",smmIRHasPhotoBooth() ? smmIRPhotoPropsLeft(get_property("_photoBoothEquipment").to_int()) : 0,true,"");
+    foreach id, action in smmIRActions foreach resource, cost in action.costs if (resource.starts_with("route.cupid.")) {
+        familiar fam=to_familiar(substring(resource,12).to_int());
+        pools[resource]=new SmmRPResource("Daily Cupid equipment: "+fam,have_familiar(fam) && smmIRCupidFightsLeft(fam)>0 ? 1 : 0,true,"");
+    }
     pools["route.gardenChange"]=new SmmRPResource("Single garden change today",smmIRGardenMayChange() ? 1 : 0,true,"");
     pools["route.mushroom"]=new SmmRPResource("Selected garden's mushroom visit",my_garden_type()=="mushroom" && !get_property("_mushroomGardenVisited").to_boolean() ? 1 : 0,true,"");
     for plot from 0 to 2 pools["route.harvest."+plot]=new SmmRPResource("Selected garden harvest",1,true,"");
@@ -69,7 +74,7 @@ SmmRPPlan smmIRGenerate() {
         smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
         smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
         smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateMuseumDeposits();
+        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateCupid(); smmIRGenerateMuseumDeposits();
     } finally {
         smmIRPoolSnapshotValid=false;
     }
@@ -145,6 +150,7 @@ boolean smmIRDispatch(SmmIRWork work) {
     // equipping the wand so an exhausted skill causes no equipment churn.
     if (work.kind=="pasta.summon" && work.cast.dailylimit<1) return false;
     if (!smmIRPrepare(work)) return false;
+    if (work.kind=="cupid.collect") return smmIRCupidDispatch(work);
     if (work.kind.starts_with("garden.")) return smmIRGardenDispatch(work);
     if (work.kind.starts_with("extra.")) return smmIRExtraDispatch(work);
     if (work.kind.starts_with("more.")) return smmIRMoreDispatch(work);
@@ -352,7 +358,7 @@ string smmIRStateSignature() {
 // comparison nor the state signature can see.
 boolean smmIREnabler(string kind) {
     return kind=="coin.buy" || kind.starts_with("extra.coin.") || kind=="bones.buy" || kind=="pasta.summon"
-        || kind=="more.taker.collect" || kind=="more.leaves.jump" || kind=="garden.switch";
+        || kind=="more.taker.collect" || kind=="more.leaves.jump" || kind=="garden.switch" || kind=="cupid.collect";
 }
 
 // A stale plan must not get a worker blocked for a gate the generators would
