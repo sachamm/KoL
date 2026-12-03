@@ -347,3 +347,21 @@ an estimate with current modifiers, keeping both historical names compatible.
 The absolute-value cleanup note is also removed after verification established
 there is no imported/native `abs(int)` replacement in r29462. Seven additional
 utility cases pass (62 total).
+
+`PrioritySkillRecord` now records a required active familiar independently of
+enabling gear. Recommendations and counts reject an inactive granting familiar;
+the selector does not switch one implicitly. Patriotic Screech also checks its
+own banish instead of the unrelated Breathe Out source. Two more utility cases
+cover the prerequisite and fallback selection.
+
+Monster total-value estimates include incremental pickpocket loot only when the
+current class/equipment can steal. Pickpocket-only items are excluded from normal
+combat drops, and a stolen ordinary item contributes only its chance of not
+dropping on death. The model follows r29462 `MonsterData.doneWithItems`'s random
+check-order integration, caps probabilities and accounts for competing drops.
+Conditional, accordion and bounty steal mechanics remain unpriced. A six-argument
+overload lets callers explicitly control whether to include stealing and its
+bonus; the base-value helper excludes it. Nine cases cover symmetry, the one-item
+limit, capped modifiers, exclusive drops and avoiding double counting (73 utility
+cases total). Standalone legacy pickpocket/hugpocket reports retain their older
+approximate model; these changes concern the total combat-value API.
