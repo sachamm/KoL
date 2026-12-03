@@ -1914,7 +1914,11 @@ boolean willRedirect(location aLocation) {
 // first try: will redirect vote monsters to the smut orc chasm so that we can get smut orc perverts essentially for free
 // the adventure itself and post-adv checks have to be done by the caller
 // if we redirected, the caller may also have to re-dress -- recommend saving the outfit after dressup() and then restoring after calling this
-string advURLWithWanderingMonsterRedirect(location aLocation) {
+boolean smmTargetDropReady(monster actual,monster wanted,float available,float minimum) {
+	return wanted==$monster[none] || actual!=wanted || minimum<=0 || available>=minimum;
+}
+
+string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDrop) {
 	preAdventureChecks(); // need this here so any potential maximize before an adv (esp. combat freq) gets the benefit of our mood -- also useful to stop before redressing if there's a trigger
 
 	// REDIRECT LOCATION AND DRESSUP
@@ -1923,6 +1927,8 @@ string advURLWithWanderingMonsterRedirect(location aLocation) {
 	// ADVENTURE
 	setDefaultMoodForLocation(actualLocation);
  smmDCombatPrepare();
+	if (actualLocation==aLocation && minimumItemDrop>0)
+		assert(item_drop_modifier()>=minimumItemDrop,"Target zone needs at least "+minimumItemDrop+"% item drop after dressing");
 	// A forced noncombat in a Shadow Rift brings the Rufus boss on an entity
 	// quest. Enter it at full HP, after the dressup: on 2026-12-02 the shadow
 	// scythe's first hit took us under the 50% abort in its CCS section.
@@ -1953,6 +1959,10 @@ string advURLWithWanderingMonsterRedirect(location aLocation) {
 
 	// the adventure itself and post-adv checks have to be done by the caller
 	// if we redirected, the caller will also have to re-dress, which it can do with restoreOutfit(kRedirectSavedEquipSetKey, true);
+}
+
+string advURLWithWanderingMonsterRedirect(location aLocation) {
+	return advURLWithWanderingMonsterRedirect(aLocation,0);
 }
 
 
@@ -2143,7 +2153,7 @@ string smmTargetSkillScript(skill cast) {
 	return cast==$skill[none] ? "" : "skill "+cast+";";
 }
 
-string targetMobFightHelper(location aLocation, monster [] target_monsters, string scriptToUse, int maxPerTurnCost, boolean optimal, boolean shouldOlfact) {
+string targetMobFightHelper(location aLocation, monster [] target_monsters, string scriptToUse, int maxPerTurnCost, boolean optimal, boolean shouldOlfact,monster dropTarget,float minimumItemDrop) {
 	string rval;
 	string prefightScript;
 
@@ -2211,6 +2221,8 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 
 	// TARGET MONSTER ONLY: olfact and run custom script
 	if (arrayContains(target_monsters, last_monster())) {
+		assert(smmTargetDropReady(last_monster(),dropTarget,item_drop_modifier(),minimumItemDrop),
+			"Target "+dropTarget+" needs at least "+minimumItemDrop+"% item drop in its actual combat outfit");
 		if (target_monsters[0] == last_monster()) {
 			// OLFACT
 			if (shouldOlfact)
@@ -2249,6 +2261,10 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 	return rval;
 }
 
+string targetMobFightHelper(location aLocation,monster [] targets,string script,int maxCost,boolean optimal,boolean olfact) {
+	return targetMobFightHelper(aLocation,targets,script,maxCost,optimal,olfact,$monster[none],0);
+}
+
 // Adventure multiple times in aLocation, banishing monsters that aren't in the given array. Uses the automate_dressup mechanism to equip the banishing equipment (which won't work if we're not using the outfit automator)
 // Will use Macrometeorite iff all unbanished normal (non-wandering) mobs we could get are in the target array (in other words, iff using macro will "guarantee" a target mob, assuming we don't get a wandering mob)
 // Will olfact the first monster in the array (index #0) iff "kills" > 1
@@ -2259,7 +2275,8 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 // Will abort if optimal is true and can't banish or macro the wrong monster
 // Otherwise will continue and do the best it can with olfactions.
 // If maxPerTurnCost is less than the cost of fueling, will fuel up and use the Asdon Martin banish first -- see banishToUse() for details.
-boolean targetMob(location aLocation, monster [] target_monsters, string targetScript, int kills, boolean optimal, int maxPerTurnCost) {
+boolean targetMob(location aLocation, monster [] target_monsters, string targetScript, int kills, boolean optimal, int maxPerTurnCost,monster dropTarget,float minimumItemDrop) {
+	minimumItemDrop=dropTarget==$monster[none] ? 0 : max(0,minimumItemDrop);
 // 	if (have_effect($effect[On the Trail]) > 0 && !isOlfacted(target_monsters)) {
 // 		if (user_confirm("We're about to target mob: " + target_monsters[0] + " while we're olfacting " + get_property("olfactedMonster") + ". Uneffect On the Trail and continue?", 60000, true))
 // 			uneffect($effect[On the Trail]);
@@ -2335,6 +2352,7 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 							abort("tried to cast map the monsters but it didn't work!");
 						smmDRequireActiveDay();
 					}
+					assert(smmTargetDropReady(target_monsters[0],dropTarget,item_drop_modifier(),minimumItemDrop),"Mapped target lacks its required item drop");
 					aPage = smmMapAction("adventure", 0, aLocation);
 					aPage = smmAwaitMapChoice(aLocation, aPage);
 					if (aPage == "") return false;
@@ -2354,7 +2372,7 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 
 			// DO THE ADVENTURE
 			if (!chainedFight && !choice_follows_fight()) {
-				aPage = advURLWithWanderingMonsterRedirect(aLocation);
+				aPage = advURLWithWanderingMonsterRedirect(aLocation,minimumItemDrop);
 			} else
 				aPage = visit_url("/main.php", false, false); // get to the chained fight or the choice that follows the last fight
 
@@ -2386,7 +2404,7 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 			boolean shouldOlfact = kStartingKills > 1;
 			boolean targetKilled = true;
 			if (inCombat()) {
-				aPage += targetMobFightHelper(aLocation, target_monsters, targetScript, maxPerTurnCost, optimal, shouldOlfact);
+				aPage += targetMobFightHelper(aLocation, target_monsters, targetScript, maxPerTurnCost, optimal, shouldOlfact,dropTarget,minimumItemDrop);
 				targetKilled = isWinPage(aPage) && arrayContains(target_monsters,last_monster());
 			} else if (aPage.contains_text("fight.php") && !isBeatenUp()) // presumably we were in combat and killed it or were killed by it already
 				targetKilled = arrayContains(target_monsters, last_monster());
@@ -2435,6 +2453,10 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 	} finally {
 		smmTrackerTarget=priorTrackerTarget;
 	}
+}
+
+boolean targetMob(location zone,monster [] targets,string script,int kills,boolean optimal,int maxCost) {
+	return targetMob(zone,targets,script,kills,optimal,maxCost,$monster[none],0);
 }
 
 boolean targetMob(location aLocation, monster [] target_monsters, skill skillToUse, int kills, boolean optimal, int maxPerTurnCost) {

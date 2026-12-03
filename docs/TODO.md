@@ -141,7 +141,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `grindJelly()`: make this more general, look for specific buffs
 - `grindSpacegate()`: sniff value and switch based on that
 - `getScarabBeatles()`: skateboard is equivalent to +100% PLUS all the existing drop bonuses
-- `grindDrumMachine()`: this might get triggered when we redirect
 - `slimetubeWithDressup()`: automatic dressup could work in the early turns of the slime tube
 - `dailyFishingGrind()`: automate sea quest
 

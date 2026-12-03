@@ -692,3 +692,14 @@ a free natural target win counts as progress without inventing a spent use.
 Nine offline checks cover the last-fight boundary, unavailable/unsafe
 lectures, completed goals and empty requests. A fresh Professor chain and
 mid-run delay change remain live acceptance scenarios.
+
+Drum farming now carries its 234% item-drop requirement through the targeting
+call. It checks after redirect dressing before entering the actual Oasis,
+and again on the actual blur before setup or killing; an unrelated redirected
+foe does not inherit the blur requirement. Mapped blurs receive a pre-entry
+check too. Existing targeting and redirect signatures retain a zero-default
+requirement through overloads. The requested drum quantity decreases only
+when total owned drum-machine copies actually increase, so a won scarab or
+wandering fight no longer counts as a drum. Five added boundary cases bring
+the dressing/targeting suite to 64; its live redirect/blur scenario remains
+part of helper acceptance.

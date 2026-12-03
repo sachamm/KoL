@@ -6170,9 +6170,9 @@ void grindDrumMachine(int numberToGet, int maxPerTurnCost, boolean getBeatlesOnY
 
 		// target that mob
 		dressup(dressupTweak);
-		assert(item_drop_modifier() >= kTargetItemDrop, "grindDrumMachine: not enough +item after dressing");
-		if (targetMob($location[The Oasis], monsterArray, skillToUse, 0, true, maxPerTurnCost))
-			numberToGet--;
+		int drumsBefore=smmMuseumOwnedCopies($item[drum machine]);
+		targetMob($location[The Oasis],monsterArray,smmTargetSkillScript(skillToUse),0,true,maxPerTurnCost,$monster[blur],kTargetItemDrop);
+		numberToGet=max(0,numberToGet-max(0,smmMuseumOwnedCopies($item[drum machine])-drumsBefore));
 		print("blur: " + ((monsterTotalMeatValue($monster[blur], false, item_drop_modifier(), meat_drop_modifier()) - perAdventureCost($location[The Oasis]) - mall_price($item[ten-leaf clover])/20) * 0.95)); // include cost of the ten-leaf clover and the 1 turn in 20 to get Ultrahydrated
 
 		tries--;

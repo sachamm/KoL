@@ -14,6 +14,11 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	expect("a redirected unrelated foe does not require the blur drop cap",smmTargetDropReady($monster[fluffy bunny],$monster[blur],0,234).to_string(),"true");
+	expect("the actual blur cannot fight below its requested cap",smmTargetDropReady($monster[blur],$monster[blur],233,234).to_string(),"false");
+	expect("the exact drop-cap boundary passes",smmTargetDropReady($monster[blur],$monster[blur],234,234).to_string(),"true");
+	expect("existing callers have no invented drop requirement",smmTargetDropReady($monster[blur],$monster[none],0,234).to_string(),"true");
+	expect("a disabled drop threshold preserves ordinary targeting",smmTargetDropReady($monster[blur],$monster[blur],0,0).to_string(),"true");
 	expect("no familiar has no default equipment",smmNamedFamiliarEquipment($familiar[none]).to_string(),"none");
 	expect("a missing familiar cannot trigger equipment acquisition",smmNamedFamiliarEquipment($familiar[Patriotic Eagle]).to_string(),"none");
 	int [item] ppGear;
