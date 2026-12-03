@@ -411,6 +411,13 @@ void testRegistry() {
 	check(count(smmDTSettingWarnings()) >= 1, "setting warnings can be computed logged out");
 }
 
+void testWorkshed() {
+	check(smmDTAsdonGoal("") == 600, "Asdon goal defaults to 600 turns");
+	check(smmDTAsdonGoal("250") == 250 && smmDTAsdonGoal("0") == 1, "Asdon goal setting, at least one turn");
+	SmmDTask w = smmDTasks[smmDTaskIndex["workshed"]];
+	check(w.do_fn == "smmDTWorkshed" && w.done_fn == "smmDTWorkshedDone" && w.mode_plan == "on" && w.mode_legacy == "legacy", "workshed: new code in the plan profile, done when the train set is in");
+}
+
 void testDeedsLeft() {
 	check(smmDTDeedsLeft(true, true, true, true) == "", "all four deeds done: nothing left");
 	check(smmDTDeedsLeft(true, false, false, true) == "space jellyfish, li'l pirate costume", "unfinished deeds are named in order");
@@ -421,6 +428,7 @@ void testDeedsLeft() {
 
 void main() {
 	testDeedsLeft();
+	testWorkshed();
 	int [item] guzzlrOwned;
 	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat] guzzlrOwned[gear]=1;
 	string guzzlr=smmGuzzlrGear("item",guzzlrOwned);

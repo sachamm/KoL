@@ -215,6 +215,29 @@ void smmDTDeeds() {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 3: the workshed. The old code asserted twice, so a short fuel tank
+// aborted the whole day. Here a shortfall leaves the Asdon in place and the
+// task open, and the rest of the day goes on; done means the model train set
+// is in the workshed.
+
+int smmDTAsdonGoal(string setting) {
+ return setting == "" ? 600 : max(1, setting.to_int());
+}
+
+boolean smmDTWorkshedDone() { return get_workshed() == $item[model train set]; }
+
+void smmDTWorkshed() {
+ int goal = smmDTAsdonGoal(get_property("smm.dailyGrind.asdonTurns"));
+ boolean unused = fueled_asdonmartin("observantly", goal);
+ if (have_effect($effect[Driving Observantly]) < goal) {
+  print("smmDaily: only " + have_effect($effect[Driving Observantly]) + " of " + goal + " turns of Driving Observantly (smm.dailyGrind.asdonTurns); the Asdon stays in the workshed and the task stays open.", "orange");
+  return;
+ }
+ if (!use(1, $item[model train set]))
+  print("smmDaily: the model train set did not go into the workshed; the task stays open.", "orange");
+}
+
+// ---------------------------------------------------------------------------
 // Phase 5: forced noncombats, before garbo
 
 // Fiesta Exits the Cincho de Mayo can still pay for: what is left of today's
@@ -820,7 +843,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "", "", "smmDLDailyDungeon", "turns museum need=15", "legacy", "legacy");
 	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "", "", "smmDLDrip", "turns museum need=15", "legacy", "legacy");
 	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDLDolphinReady", "", "", "smmDLDolphin", "turns", "legacy", "legacy");
-	smmDTAdd(3, "workshed", "fuel Driving Observantly, then swap the Asdon for the model train set", "smmDLWorkshedReady", "", "", "smmDLWorkshed", "", "legacy", "legacy");
+	smmDTAdd(3, "workshed", "fuel Driving Observantly, then swap the Asdon for the model train set", "smmDLWorkshedReady", "smmDTWorkshedDone", "smmDTWorkshed", "smmDLWorkshed", "", "legacy", "on");
 	smmDTAdd(3, "gingerbread", "Gingerbread City items", "", "", "", "smmDLGingerbread", "turns museum need=20", "legacy", "legacy");
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "", "smmDLRouteAll", "turns museum", "off", "legacy");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
