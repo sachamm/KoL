@@ -192,6 +192,24 @@ Known limits of what is built:
 
 The added `smmDailyReviewTest` covers combat policies, signed item changes, transaction classification, price ceilings, child selection, incomplete days and collection budgets. Offline success does not establish live unattended completion or market liquidity.
 
+## garbo's questions
+
+garbo asks through `userConfirmDialog`, which waits with no timeout unless `garbo_autoUserConfirm` is true (then it takes the default shown below). Read from the garbo release on Sacha's PC, 2026-12-03:
+
+| Question | When | Default | Already settled |
+| --- | --- | --- | --- |
+| Use the current clan as VIP clan? | `garbo_vipClan` empty and a VIP key | yes | `garbo_vipClan=14909` in `data/smm-prefs.txt` |
+| No distention / dog hair pills, continue? | a pill missing and `garbo_skipPillCheck` false | no (15 s timeout) | `garbo_skipPillCheck=true` in `data/smm-prefs.txt` |
+| Ice house a fluffy bunny? | bunny banishing is worth it and `garboDisallowIceHouseNotify` unset | no | not settled; with auto-confirm on, garbo never ice-houses |
+| Make a drive-by shooting from a fish head for the Robortender? | a fish head turned up | yes | not settled |
+| Can't find a cheap drive-by shooting, skip the Robortender? | only when the Robortender is mandatory | yes | not settled |
+| Spend a pocket wish (or similar) to start a copy chain? | an untapped, profitable copy source | with auto-confirm: yes for the first `garbo_autoUserConfirm_targetInvocationsThreshold` (1) a day, then no | not settled |
+| Return stash items left from an earlier run? | items still out of a clan stash | yes | not settled |
+| PirateRealm target without enough adventures | only when the copy target is the PirateRealm one | yes (switch target) | not reachable today |
+| Ascension not finished / underleveled? | not liberated, under level 13 or base stats under 75 | — | not reachable in aftercore |
+
+Every default keeps garbo running and spends nothing beyond one wish-like source a day, so turning on `smm.daily.garboAutoConfirm` would take every question out of an unattended run. It stays off until Sacha decides; see [TODO.md](TODO.md).
+
 ## Seen in the game
 
 The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
