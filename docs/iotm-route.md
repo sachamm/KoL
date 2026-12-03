@@ -253,3 +253,44 @@ include damage, debuffs or item/Meat costs. The implementation must use the
 offered labels and value those consequences. Sources: KoLmafia's
 [availability calculation](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/textui/RuntimeLibrary.java)
 and [choice descriptions](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceAdventures.java).
+
+The first Peridot targeting worker uses an already equipped Peridot of Peril,
+so its forecast uses the actual outfit and familiar. It evaluates ordinary
+positive-rate copyable, nonboss targets in the configured reachable land
+zones with native wanderer support. Each zone has one shared daily selection;
+every candidate charges one paid turn and the configured combat cost. Known
+eligible Museum drop progress uses the existing collection budget. It neither
+acquires an accessory nor assumes which equipped item a swap would displace.
+
+Execution enters the exact zone without the legacy redirect, pauses choice
+1557, verifies the target's actual hidden form field, and selects that monster.
+Success requires the target's win page, native zone-use flag and at most one
+paid turn. Unexpected combat is resolved but cannot confirm the requested
+target. An unselected Peridot choice exits through "I choose peace"; the saved
+choice preference and autoattack are restored. Lucky or pending forced noncombats,
+overdrunkenness, underwater/wave zones, missing equipment and insufficient
+turn capacity refuse before entry. Fifteen checks cover identifiers, native
+form-field shapes, missing-source refusal and competing targets' shared zone
+budget. A selected-target win needs a sober live run. Accessory swaps and the
+separate Foresee Peril buffs need their own valuation.
+
+The guarded December 3 live refusal confirmed an owned, unequipped Peridot
+and the already-overdrunk account: no candidates or encounter were started.
+The full inventory, equipment, familiar, zone-use/Foresee counters, autoattack,
+choice setting, MP, Meat, adventures and turns stayed unchanged. The full
+77-invocation suite passed; the 15 focused checks and live-script compilation
+were repeated after the final Lucky/familiar consistency guards.
+
+Peace Turkey's native fixtures confirm an eight-step action cycle: whirled
+peas, olive, HP/MP restoration, Helping Fingers, whirled peas, piece of cake,
+slap and tickle, then a peace shooter. All five physical products are
+tradeable in native item data. The December 1–3 account session logs provide
+no observed Turkey cycle, so these fixtures establish outcomes rather than
+an activation rate or expected per-turn cash return. Sources:
+[native progression parser](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/request/FightRequest.java)
+and [cycle fixtures](https://github.com/kolmafia/kolmafia/tree/main/src/test/root/request).
+
+Mechanics follow Libram's
+[Peridot helper](https://github.com/loathers/libram/blob/main/src/resources/2025/PeridotOfPeril.ts)
+and KoLmafia's
+[native zone-choice fixture](https://github.com/kolmafia/kolmafia/blob/main/src/test/root/request/test_choice_peridot_zone.html).

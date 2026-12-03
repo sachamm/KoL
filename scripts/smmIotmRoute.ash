@@ -2,6 +2,7 @@ import <smmIotmRouteCore.ash>
 import <smmIotmRouteExtras.ash>
 import <smmIotmRouteMore.ash>
 import <smmIotmCupid.ash>
+import <smmIotmPeridot.ash>
 import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
@@ -33,7 +34,10 @@ SmmRPResource [string] smmIRResources() {
     pools["route.coinWallet"]=new SmmRPResource("Shared coin wallet (retain one coin)",max(0,item_amount($item[Interesting Coin])-1),true,"");
     pools["route.meat"]=new SmmRPResource("Owned Meat",max(0,my_meat()),true,"");
     foreach id, action in smmIRActions foreach resource, cost in action.costs {
-        if (resource.starts_with("route.garden.")) {
+        if (resource.starts_with("route.peridot.")) {
+            location zone=to_location(substring(resource,14).to_int());
+            pools[resource]=new SmmRPResource("First Peridot target in "+zone,smmIRPeridotReady(zone) ? 1 : 0,true,"");
+        } else if (resource.starts_with("route.garden.")) {
             int point=substring(resource,13).to_int();
             pools[resource]=new SmmRPResource("Single garden encounter",(smmIRGarden contains point) && !smmIRGarden[point].done && smmIRGarden[point].reachable ? 1 : 0,true,"");
         } else if (resource.starts_with("route.foe.")) {
@@ -75,7 +79,7 @@ SmmRPPlan smmIRGenerate() {
         smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
         smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
         smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateCupid(); smmIRGenerateMuseumDeposits();
+        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateMuseumDeposits();
     } finally {
         smmIRPoolSnapshotValid=false;
     }
@@ -150,6 +154,7 @@ boolean smmIRDispatch(SmmIRWork work) {
     // A queued summon can become unavailable after planning. Check before
     // equipping the wand so an exhausted skill causes no equipment churn.
     if (work.kind=="pasta.summon" && work.cast.dailylimit<1) return false;
+    if (work.kind=="peridot.target") return smmIRPeridotDispatch(work);
     if (!smmIRPrepare(work)) return false;
     if (work.kind=="cupid.collect") return smmIRCupidDispatch(work);
     if (work.kind.starts_with("garden.")) return smmIRGardenDispatch(work);
