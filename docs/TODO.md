@@ -105,10 +105,6 @@ The garbo-guard items were dropped by Sacha on 2026-12-01: garbo always runs ung
 
 These were `TODO` comments in the scripts until 2026-12-01; the comments are gone and the notes live here. Most are small ideas, not commitments. Each names the function it sat in.
 
-**`dc.ash`**
-
-- check Item Filters in preferences (bottom group), Keep One
-
 **`smmAutomation.ash`**
 
 - `smmConfirm()`: redirecting to the pirate unlocks is not built

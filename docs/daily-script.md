@@ -611,3 +611,12 @@ today's 2,027-cheese leader and 15 entries live, leaving five used games and
 the existing 1,621 locked score unchanged. No turns, adventures or Meat were
 spent, and no encounter was left open. The game-stopping scenario still needs
 fresh daily games; this pass does not claim to have won a new game.
+
+The Item Filters/Keep One note is resolved in KoLUtils' shared `saveAmount`
+policy. It reads the native persisted singleton section, reserving at least one
+flagged copy even for a kit or hatchling whose category normally keeps zero,
+while retaining larger reserves. The parser ignores junk, memento and profitable
+sections, unknown names and duplicate rows. Its file cache lasts one ASH
+invocation; restart after saving changed filters. This matches the r29462
+`FlaggedItems` format without pretending ASH can read unsaved in-memory edits.
+Nine new offline cases bring the utility suite to 140 checks.
