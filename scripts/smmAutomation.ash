@@ -22,7 +22,7 @@ Automation, with 3 main functions: automated dressing, automated redirection, an
 Automated dressing attempts to fill equipment slots with useful items that would not otherwise be equipped
 (or, in the case of the broken champagne bottle and possibly others, to ensure items WON'T be equipped unless
 explicitly called for). Things that automated dressing might do:
-- Equip a pickpocket-enabling item if you're not DB or AT if there's pickpocketable items
+- Equip owned pickpocket-enabling gear outside DB/AT when a zone has pickpocket-only loot
 - Wear "i voted!" sticker on the turn the vote monster is due (if it's a free turn OR the property smm.FreeWanderingMonstersOnly is false)
 - Wear maple magnet in the places where grinding with it is useful
 - Wear the Kramco Sausage-o-Matic if there's a high chance of getting a sausage goblin
@@ -635,23 +635,23 @@ void setDefaultMoodForLocation(location advLocation) {
 
 
 
-// appends to existingMaxString a maximizer string that will equip an item that enables pickpocketing on non-moxie classes
-// returns existingMaxString for moxie classes
-string dressForPickpocket(location advLocation, string existingMaxString) {
-	string maxString = existingMaxString;
-
-	if (my_primestat() != $stat[moxie] && (advLocation == $location[none] || isPPUseful(advLocation))) {
-		matcher minusCombatMatcher = create_matcher("-[0-9.]*? ?combat", existingMaxString);
-		 // all the -combat gear are accessories(?) so if we want -combat, use the offhand item
-		if (my_basestat($stat[moxie]) >= 200 && count_accessories(maxString) < 3
-			&& !wantsToNotEquip(maxString, $item[mime army infiltration glove])
-			&& (!find(minusCombatMatcher) || wantsToEquip(maxString, $slot[off-hand])))
-			maxString = maxStringAppend(maxString, "equip mime army infiltration glove");
-		else if (!wantsToEquip(maxString, $slot[off-hand]) && !wantsToNotEquip(maxString, $item[tiny black hole]))
-			maxString = maxStringAppend(maxString, "equip tiny black hole");
-	}
-
+// gear contains only owned, wearable candidates. Preserve caller constraints.
+string maxStringForPickpocketGear(string maxString, int [item] gear) {
+	matcher minusCombatMatcher=create_matcher("-[0-9.]*? ?combat",maxString);
+	if (gear[$item[mime army infiltration glove]]>0 && canEquipWithMaxString(maxString,$item[mime army infiltration glove])
+		&& (!find(minusCombatMatcher) || wantsToEquip(maxString,$slot[off-hand])))
+		return maxStringAppendIfPossibleToEquip(maxString,$item[mime army infiltration glove]);
+	if (gear[$item[tiny black hole]]>0 && canEquipWithMaxString(maxString,$item[tiny black hole]))
+		return maxStringAppendIfPossibleToEquip(maxString,$item[tiny black hole]);
 	return maxString;
+}
+
+string dressForPickpocket(location advLocation, string existingMaxString) {
+	if (my_class()==$class[Disco Bandit] || my_class()==$class[Accordion Thief] || !isPPOnlyUseful(advLocation)) return existingMaxString;
+	int [item] gear;
+	foreach candidate in $items[mime army infiltration glove,tiny black hole]
+		if (have_item(candidate) && can_equip(candidate)) gear[candidate]=1;
+	return maxStringForPickpocketGear(existingMaxString,gear);
 }
 
 

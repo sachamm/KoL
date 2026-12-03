@@ -431,3 +431,12 @@ uses its ascension flag. Locations without a corresponding limited-use flag
 keep their existing behavior. Seven outfit cases cover daily and ascension
 exhaustion, independent locations, and temporary/permanent airport access
 (51 dressup cases total).
+
+Pickpocket-enabling dressup now requires an actually appearing monster with
+pickpocket-only loot. An unknown location or ordinary stealable drops no longer
+occupy a slot. Only owned, wearable enabling gear is requested; the glove and
+black hole respect occupied hands, accessory space, exclusions and noncombat
+outfits. DB/AT retain their natural ability. The utility's exclusive-drop test
+also handles unknown exclusive rates without relying on a reserved array slot;
+its legacy drop array no longer aborts on multiple exclusive drops. Four utility
+cases and six outfit cases cover the selection boundaries (92 and 57 total).

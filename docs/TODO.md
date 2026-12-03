@@ -100,7 +100,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **`smmAutomation.ash`**
 
-- `smmConfirm()`: header: the pickpocket item should look for pickpocket-only items only
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
 - `smmConfirm()`: the smut orc camp is a poor last-ditch redirect default; find something better
 - `chooseFamiliar()`: move this to where the pocket professor is used

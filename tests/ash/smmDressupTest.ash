@@ -14,6 +14,14 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	int [item] ppGear;
+	expect("absent pickpocket gear is never requested",maxStringForPickpocketGear("item",ppGear),"item");
+	ppGear[$item[mime army infiltration glove]]=1; ppGear[$item[tiny black hole]]=1;
+	expect("glove preserves the off-hand when ordinary item farming",maxStringForPickpocketGear("item",ppGear),"item, equip mime army infiltration glove");
+	expect("noncombat outfits can preserve their accessory slots",maxStringForPickpocketGear("-combat",ppGear),"-combat, equip tiny black hole");
+	expect("occupied hands can use an eligible glove",maxStringForPickpocketGear("-combat, equip 25-meat staff",ppGear),"-combat, equip 25-meat staff, equip mime army infiltration glove");
+	expect("two-handed weapons prevent an incompatible black hole",maxStringForPickpocketGear("-combat, equip 25-meat staff, -equip mime army infiltration glove",ppGear),"-combat, equip 25-meat staff, -equip mime army infiltration glove");
+	expect("pickpocket gear respects explicit exclusions",maxStringForPickpocketGear("-equip mime army infiltration glove, -equip tiny black hole",ppGear),"-equip mime army infiltration glove, -equip tiny black hole");
 	boolean [string] used;
 	expect("an unused cane reward remains eligible",smmCandyCaneRewardAvailable($location[Madness Bakery],used).to_string(),"true");
 	used["_candyCaneSwordMadnessBakery"]=true;
