@@ -303,11 +303,48 @@ void smmIRGeneratePhotoBooth() {
     }
 }
 
+boolean smmIRCatalogueReady() {
+    return my_id()>0 && item_amount($item[2002 Mr. Store Catalog])>0
+        && get_property("_2002MrStoreCreditsCollected").to_boolean()
+        && get_property("availableMrStore2002Credits").to_int()>0;
+}
+
+void smmIRGenerateCatalogue() {
+    if (!smmIRCatalogueReady()) return;
+    coinmaster shop=$coinmaster[Mr. Store 2002];
+    int credits=get_property("availableMrStore2002Credits").to_int();
+    foreach it in $items[] if (it.seller==shop) {
+        int price=smmIRShopPrice(shop,it);
+        if (price<1 || price>credits) continue;
+        float value=smmIRRewardValue(it);
+        if (value<=0 && !(smmMuseumEnabled() && smmMuseumProgress(it,1)>0)) continue;
+        SmmIRWork work; work.kind="more.catalogue"; work.product=it; work.option=price;
+        work.counter="availableMrStore2002Credits";
+        work.why="Spend "+price+" of today's "+credits+" collected catalog credits; "+smmIRValueNote(it)+". All store goods compete for the same expiring balance.";
+        work.expect=it+" +1 and catalog credits -"+price+", with unchanged Meat, turns and adventures.";
+        string id="2023-07.catalogue."+it.to_int();
+        smmIRAdd(id,"Spend catalog credits on "+it,work,value,0,"catalog.credits",price);
+        smmIRBatch(id,credits/price);
+    }
+}
+
 void smmIRMoreGenerate() {
-    smmIRGenerateZirconia(); smmIRGenerateDuffel(); smmIRGenerateTaker(); smmIRGenerateEmbers(); smmIRGenerateKiwi(); smmIRGenerateLeaves(); smmIRGeneratePhotoBooth();
+    smmIRGenerateZirconia(); smmIRGenerateDuffel(); smmIRGenerateTaker(); smmIRGenerateEmbers(); smmIRGenerateKiwi(); smmIRGenerateLeaves(); smmIRGeneratePhotoBooth(); smmIRGenerateCatalogue();
 }
 
 boolean smmIRMoreDispatch(SmmIRWork work) {
+    if (work.kind=="more.catalogue") {
+        coinmaster shop=$coinmaster[Mr. Store 2002];
+        int price=smmIRShopPrice(shop,work.product);
+        if (!smmIRCatalogueReady() || current_round()>0 || handling_choice() || work.batch<0 || work.batch>1
+            || work.product.seller!=shop || price<1 || price!=work.option || work.counter!="availableMrStore2002Credits") return false;
+        int credits=get_property(work.counter).to_int();
+        if (price>credits) return false;
+        int before=item_amount(work.product); int meat=my_meat(); int turns=total_turns_played(); int adventures=my_adventures();
+        buy(shop,1,work.product);
+        return item_amount(work.product)==before+1 && get_property(work.counter).to_int()==credits-price
+            && my_meat()==meat && total_turns_played()==turns && my_adventures()==adventures && current_round()==0 && !handling_choice();
+    }
     if (work.kind=="more.photo") {
         if (my_id()<1 || current_round()>0 || handling_choice() || work.batch<0
             || work.product==$item[none] || smmIRPhotoProduct(work.option)!=work.product || work.counter!="_photoBoothEquipment"

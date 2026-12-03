@@ -302,6 +302,32 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     return result;
 }
 
+// Legacy close-out uses the same joint credit allocation as the route, even
+// when the full route is disabled. Reprice after each individual purchase.
+void smmIRSpendCatalogueCredits() {
+    if (!smmIRCatalogueReady() || current_round()>0 || handling_choice()) return;
+    if (get_property("smm.IR.activeEpoch")!="" || get_property("smm.IR.pendingGear")!="")
+        abort("Catalog close-out requires the active or interrupted IoTM route to be resolved first");
+    for attempt from 1 to 3 {
+        if (!smmIRCatalogueReady()) break;
+        smmIRGenerateCatalogue();
+        SmmRPAction [string] actions;
+        foreach id, action in smmIRActions if (id.starts_with("2023-07.catalogue.")) actions[id]=action;
+        SmmRPContext context=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,0,20000);
+        SmmRPPlan plan=smmRPSolve(actions,smmIRResources(),smmRPReservations(),context);
+        if (!plan.valid) break;
+        string next;
+        foreach id, quantity in plan.quantity if (quantity>0 && next=="") next=id;
+        if (next=="") break;
+        print("Catalog close-out: "+actions[next].description+"; "+smmIRWhy[next],"blue");
+        SmmIRResult result=smmIRExecute(smmIRWorkers[next]);
+        if (!result.success) {
+            print("Catalog close-out stopped: "+result.reason,"orange");
+            break;
+        }
+    }
+}
+
 // Cheap fingerprint of the character state the candidate generators gate or
 // value on. Gates are recorded as crossings, not raw numbers, so ordinary
 // HP/MP/adventure movement does not look like a change.

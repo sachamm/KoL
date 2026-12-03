@@ -4363,11 +4363,7 @@ void burnFreeUseItems() {
 	if (!get_property("_cargoPocketEmptied").to_boolean())
 		cli_execute("cargo " + bestCargoPocket());
 
-	// Spend 2002 Mr. Store credits
-	int availableMrStore2002Credits = "availableMrStore2002Credits".get_property().to_int();
-	if (availableMrStore2002Credits >= 1)
-		for i from 1 to availableMrStore2002Credits
-			cli_execute("coinmaster buy 2002 crimbo cookie sheet");
+	smmIRSpendCatalogueCredits();
 }
 
 

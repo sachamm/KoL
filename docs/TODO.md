@@ -143,7 +143,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `burnFax()`: figure out benefit from other fams
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `LOVprep()`: detect specific thrall that causes a problem
-- `burnFreeUseItems()`: sniff best and buy that catalogueEconomics
 - `spikolodonSneak()`: which outfit is best for each free combat
 - `grindGhostCostume()`: do first before grinding scarab beatles, use red-nosed snapper to track undead (sheet ghost), check others for tracking possibility
 - `grindJelly()`: make this more general, look for specific buffs
