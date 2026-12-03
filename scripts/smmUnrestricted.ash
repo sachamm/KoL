@@ -1221,37 +1221,39 @@ void dressupForBackupCamera(location aLocation, int copiesToMake) {
 // handles the chained combat if we decide to use the pocket professor's relativity
 // assumes we're in combat with the right monster, i.e. the one we want to fight and potentially copy
 // returns the number of times we fought
+int smmBackupFightWins;
+
+boolean smmBackupMayLecture(int remaining,boolean professor,int lectures,boolean healthy,boolean goalFinished) {
+	return remaining>1 && professor && lectures>0 && healthy && !goalFinished;
+}
+
 int grindBackupCameraFightHelper(int times, monster cameraMonster, string aPage) {
-	assert(inCombat(), "grindBackupCameraFightHelper: we're not in combat");
-	int copiesToMake = times;
-	string scriptString;
-	boolean goingToMultifight = copiesToMake >= 1 && my_familiar() == $familiar[Pocket Professor] && pocketProfessorLecturesAvailable() > 0 && my_hp() >= my_maxhp() / 4;
-
-	if (goingToMultifight) {
-		scriptString = "skill lecture on relativity;";
+	assert(inCombat() && times>0, "grindBackupCameraFightHelper: expected combat and a positive fight budget");
+	int completed;
+	boolean goalFinished;
+	while (completed<times) {
+		assert(inCombat() && last_monster()==cameraMonster,"Backup chain reached an unexpected monster");
+		boolean lecture=smmBackupMayLecture(times-completed,my_familiar()==$familiar[Pocket Professor],
+			pocketProfessorLecturesAvailable(),my_hp()>=my_maxhp()/4,goalFinished) && cameraMonster.copyable && !cameraMonster.boss;
+		string scriptString=lecture ? "skill Lecture on Relativity;" : "";
+		boolean recall=have_skill($skill[Recall Facts: %phylum Circadian Rhythms]) && !get_property("_circadianRhythmsRecalled").to_boolean();
+		if (recall) scriptString+="if hasskill "+$skill[Recall Facts: %phylum Circadian Rhythms].to_int()+";skill "+$skill[Recall Facts: %phylum Circadian Rhythms].to_int()+";endif;";
+		aPage=customScriptWithDefaultKill(current_round(),cameraMonster,aPage,scriptString);
+		assert(!macroAborted(aPage) && isWinPage(aPage),"Backup chain did not confirm a won fight");
+		completed+=1;
+		smmBackupFightWins+=1;
+		if (recall && !get_property("_circadianRhythmsRecalled").to_boolean()) print("Backup fight did not confirm Recall Facts; continuing after the won fight.","orange");
+		goalFinished=postAdventure() || goalFinished;
+		if (!lecture) {
+			assert(!in_multi_fight() && !inCombat(),"Unexpected pending fight after the final budgeted backup");
+			return completed;
+		}
+		// A queued lecture must be resolved even if the preceding drop finished
+		// a goal. It is already included in the remaining fight budget.
+		aPage=visit_url("/main.php",false,false);
+		assert(current_round()==1 && last_monster()==cameraMonster,"Expected the queued Professor copy");
 	}
-	if (!"_circadianRhythmsRecalled".get_property().to_boolean())
-		scriptString += "skill Recall Facts: " + cameraMonster.phylum + " Circadian Rhythms;";
-
-	aPage = customScriptWithDefaultKill(current_round(), cameraMonster, aPage, scriptString);
-	assert(!macroAborted(aPage), "grindBackupCameraFightHelper: macro aborted");
-	assert("_circadianRhythmsRecalled".get_property().to_boolean(), "grindBackupCameraFightHelper: we didn't Recall Facts");
-	copiesToMake--;
-
-	boolean conditionsSatisfied = postAdventure();
-	if (conditionsSatisfied) {
-		print("conditions satisfied, exiting chained fight", "orange");
-		return times - copiesToMake;
-	}
-
-	if (goingToMultifight) {
-		visit_url("/main.php", false, false); // get to the new fight
-		assert(current_round() == 1, "We didn't get to a new Pocket Professor fight! current round = " + current_round());
-		return grindBackupCameraFightHelper(copiesToMake - 1, cameraMonster, aPage);
-	}
-
-	assert(!inCombat() || current_round() == 1, "grindBackupCameraFightHelper: we should be done combat or be at the start of a new one");
-	return times - copiesToMake;
+	return completed;
 }
 
 // backs up to the last monster, adventuring at aLocation
@@ -1259,16 +1261,19 @@ int grindBackupCameraFightHelper(int times, monster cameraMonster, string aPage)
 // as other copiers might be used
 // if aLocation == none, will use redirectionDelayLocation() to determine the location to grind
 // if stopMonster != none, will stop automation and return if we meet stopMonster
-// returns the number of backups actually done
-int grindBackupCamera(location aLocation, int times, monster stopMonster) {
+// returns the number of target fights completed, including Professor copies
+int grindBackupCamera(location aLocation, int times, monster stopMonster, boolean followDelay) {
+	if (times<1) return 0;
 	assert(equipped_amount($item[backup camera]) >= 1, "grindBackupCamera: no backup camera equipped");
     assert(backupCameraUsesAvailable() > 0, "grindBackupCamerasWithDressup: no backup cameras available");
 
 	boolean hadGoals = haveGoals();
 	location advLocation = aLocation;
 	monster cameraMonster = last_monster();
+	assert(cameraMonster!=$monster[none] && cameraMonster.copyable && !cameraMonster.boss,"Backup camera needs a valid copyable target");
 	int copiesToMake = min(times, backupCameraUsesAvailable() + pocketProfessorLecturesAvailable());
 	int kStartingCopies = copiesToMake;
+	int stalled;
 	print("grindBackupCamera: " + cameraMonster + " at "
 	      + (aLocation == $location[none] ? " delay locations " : aLocation.to_string()) + " -- " + copiesToMake + " times (wanted " + times + ")", "green");
 
@@ -1277,11 +1282,12 @@ int grindBackupCamera(location aLocation, int times, monster stopMonster) {
 		saveAndSetProperty(kCheckForLastSausageGoblinKey, "false");
 
 		while ((!hadGoals || haveGoals()) && copiesToMake > 0 && last_monster() == cameraMonster && backupCameraUsesAvailable() > 0) {
-			boolean conditionsSatisfied;
+			int beforeCopies=copiesToMake; int beforeTurns=total_turns_played();
 			string aPage;
 
 			if (aLocation == $location[none])
 				advLocation = redirectionDelayLocation();
+			else if (followDelay && !inCombat() && redirectionDelayLocation()!=advLocation) break;
 
 			if (!inCombat()) {
 				healAndRemoveDebuffsWithMPRestore();
@@ -1318,7 +1324,9 @@ int grindBackupCamera(location aLocation, int times, monster stopMonster) {
 				copiesToMake -= grindBackupCameraFightHelper(copiesToMake, cameraMonster, aPage);
 			}
 
-			assert(!postAdventure(), "grindBackupCamera: goals completed!");
+			if (postAdventure()) break;
+			stalled=copiesToMake==beforeCopies && total_turns_played()==beforeTurns ? stalled+1 : 0;
+			if (stalled>=3) { print("Backup camera made no fight or turn progress in three attempts; stopping this pass.","orange"); break; }
 
 			if ((my_familiar() == $familiar[Pocket Professor]) && (copiesToMake >= 1 || pocketProfessorLecturesAvailable() == 0) && !in_multi_fight())
 				break; // return with only partial done if we can't use the pocket professor any more??
@@ -1327,13 +1335,18 @@ int grindBackupCamera(location aLocation, int times, monster stopMonster) {
 		restoreSavedProperty(kCheckForLastSausageGoblinKey);
 	}
 
-	if (kStartingCopies - copiesToMake > 0)
+	if (copiesToMake > 0 && last_monster()!=cameraMonster)
 		print("WARNING: still have copies to make -- did we switch monsters?? original target: " + cameraMonster + ", we're now targetting: " + last_monster(), "red");
 	return kStartingCopies - copiesToMake;
 }
 
+int grindBackupCamera(location aLocation,int times,monster stopMonster) {
+	return grindBackupCamera(aLocation,times,stopMonster,false);
+}
+
 // dresses appropriately and then calls grindBackupCamera
-void grindBackupCameraWithDressup(location aLocation, int times, monster stopMonster) {
+void grindBackupCameraWithDressup(location aLocation, int times, monster stopMonster,boolean followDelay) {
+	if (times<1) return;
 	int copiesToMakeAvailable = min(times, backupCameraUsesAvailable() + pocketProfessorLecturesAvailable());
 	monster cameraMonster = last_monster();
 
@@ -1342,17 +1355,21 @@ void grindBackupCameraWithDressup(location aLocation, int times, monster stopMon
 		dressupForBackupCamera(aLocation, times);
 		setDefaultMoodForLocation(aLocation);
 
-		grindBackupCamera(aLocation, times, stopMonster);
-
-		times--;
+		int completed=grindBackupCamera(aLocation,times,stopMonster,followDelay);
+		if (completed<1) break;
+		times=max(0,times-completed);
+		if (followDelay && redirectionDelayLocation()!=aLocation) break;
 		copiesToMakeAvailable = min(times, backupCameraUsesAvailable() + pocketProfessorLecturesAvailable());
 	}
+}
+
+void grindBackupCameraWithDressup(location aLocation,int times,monster stopMonster) {
+	grindBackupCameraWithDressup(aLocation,times,stopMonster,false);
 }
 
 void grindNextBackupCameraWithDressup() {
 	int copiesToMake = backupCameraUsesAvailable() + pocketProfessorLecturesAvailable(); // the max possible copies we can make
 	monster stopMonster;
-	boolean unknownCopiesToMake = true;
 
     setDefaultKoLState();
 	location advLocation = redirectionDelayLocation();
@@ -1363,32 +1380,28 @@ void grindNextBackupCameraWithDressup() {
 	else if (advLocation == "guzzlrQuestLocation".get_property().to_location()) {
 		copiesToMake = min(copiesToMake, max(1, guzzlrQuestTurns(true) - 1));
         cli_execute("goal clear; goal add Guzzlrbuck;");
-		unknownCopiesToMake = false;
 
 	} else if (!"_sotParcelReturned".get_property().to_boolean() && advLocation == sotsQuestLocation()) {
-        copiesToMake = min(copiesToMake, 10 - 1); // 10 turns to complete the sot's quest but we don't know how many turns we've already done
         cli_execute("goal clear; goal add The Sot's Parcel;");
-        unknownCopiesToMake = false;
 
     } else if (advLocation == $location[The Unquiet Garves] && questStage("questG04Nemesis") == 0) {
-        copiesToMake = max(1, min(copiesToMake, 5 - $location[The Unquiet Garves].turns_spent)); // 10 turns to complete the sot's quest but we don't know how many turns we've already done
+        copiesToMake = max(1, min(copiesToMake, 5 - $location[The Unquiet Garves].turns_spent));
         stopMonster = ("The Unknown " + my_class()).to_monster();
-        unknownCopiesToMake = false;
     }
 
 	print("grindNextBackupCameraWithDressup: " + advLocation + " make " + copiesToMake + " copies", "green");
-	if (unknownCopiesToMake) {
-		print("warning: unknown location, might overshoot!", "red");
-		wait(6);
-	}
-
-	grindBackupCameraWithDressup(advLocation, copiesToMake, stopMonster);
+	grindBackupCameraWithDressup(advLocation,copiesToMake,stopMonster,true);
 }
 
 // expends all backup camera uses
 void grindBackupCamerasWithDressup() {
     while (backupCameraUsesAvailable() > 0) {
+		string before=get_property("_backUpUses"); string lectures=get_property("_pocketProfessorLectures"); int turns=total_turns_played(); int wins=smmBackupFightWins;
         grindNextBackupCameraWithDressup();
+		if (get_property("_backUpUses")==before && get_property("_pocketProfessorLectures")==lectures && total_turns_played()==turns && smmBackupFightWins==wins) {
+			print("Backup camera made no counter or turn progress; stopping this pass.","orange");
+			break;
+		}
     }
 }
 

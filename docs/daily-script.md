@@ -675,3 +675,20 @@ Screech use native skill IDs with availability guards; the active citizenship
 effect prevents redundant pledges. The 59 dressing, eight daily-buff and 140
 daily-core checks pass against this change. New costume encounters still
 require their live scenario.
+
+The backup-camera chain now returns every confirmed target win, including
+Professor copies, and the dressing wrapper subtracts that actual count. The
+old recursion returned only its deepest call's count and subtracted another
+fight before recursing; the wrapper then subtracted only one. A lecture now
+requires room for both the current and next fight, and a completed goal
+prevents further lectures while an already queued copy is still resolved.
+Unlearned Recall Facts no longer makes an otherwise won backup fail.
+
+The daily delay wrapper rechecks the chosen delay location before each new
+paid fight and returns for new dressing when it changes. The Sot's guessed
+nine-copy limit and unknown-location warning delay are removed. Native
+backup/lecture counters, observed wins and paid turns fence no-progress loops;
+a free natural target win counts as progress without inventing a spent use.
+Nine offline checks cover the last-fight boundary, unavailable/unsafe
+lectures, completed goals and empty requests. A fresh Professor chain and
+mid-run delay change remain live acceptance scenarios.

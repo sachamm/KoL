@@ -133,7 +133,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmUnrestricted.ash`**
 
 - kGB, pillkeeper, frosty hand (cargo pocket)
-- `grindNextBackupCameraWithDressup()`: this shouldn't be necessary as we know the number of turns
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
 - `burnFax()`: figure out benefit from other fams
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
