@@ -106,8 +106,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `chooseFamiliar()`: move this to where the pocket professor is used
 - `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
-- `maximizerStringForDressup()`: lucky golden ring -- wear whenever we have access to spring break beach, conspiracy island, dinseylandfill, etc., not sure how to figure out if we have access
-- `maximizerStringForDressup()`: candy cane sword cane: most of its noncombat drops come once a day
 - `maximizerStringForDressup()`: unsure whether the melee-versus-ranged weapon choice is wanted
 - `redirectionDelayLocation()`: zap wand
 - `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
@@ -140,8 +138,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmUnrestricted.ash`**
 
 - kGB, pillkeeper, frosty hand (cargo pocket)
-- lotions of hotness and spookiness last longer for a Sauceror
-- `stockStore()`: should change kTurnValue to 5000???? and set this minPrice to kTurnValue
 - `grindNextBackupCameraWithDressup()`: this shouldn't be necessary as we know the number of turns
 - `grindTotCostume()`: need a better way to get default fam equip
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
@@ -156,7 +152,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `grindJelly()`: make this more general, look for specific buffs
 - `grindSpacegate()`: sniff value and switch based on that
 - `getScarabBeatles()`: skateboard is equivalent to +100% PLUS all the existing drop bonuses
-- `grindDrumMachine()`: we might not be able to equip because of stats
 - `grindDrumMachine()`: this might get triggered when we redirect
 - `slimetubeWithDressup()`: automatic dressup could work in the early turns of the slime tube
 - `dailyFishingGrind()`: automate sea quest
@@ -165,11 +160,8 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - `ensure_not_beaten_up()`: the hot tub is very useful for the slime tube
 - `isErrorPage()`: probably a more efficient way to do this
-- `perAdventureCost()`: double-check and generalise
 - `endGameTurnsSpent()`: can probably do everything in xpath...
 - `pickpocketonomics()`: should be copyable OR able to get to via (relatively) normal adventuring
-- `banishSkillData()`: the skill seems to be bugged??? Seems to work now
 - `postAdventure()`: play with the boombox (11 a day)
 - `postAdventure()`: LOVe potion #0 and tainted LOVe potion
-- `postAdventure()`: move to pre-adventure
 - `postAdventure()`: could add one for familiar minigame completion

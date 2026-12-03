@@ -897,10 +897,45 @@ string dressForOlfaction(location advLocation, monster target) {
 
 
 
-// the core of the automated dressup facility, this returns a maximizer string so we can
-// dress up in the most appropriate outfit.
-// an empty selector represents an automated outfit without any actual automated equipping -- therefore this function cannot be called with an empty selector
-// an empty additionalMaxString represents an automated outfit based on selector but with no automated redirecting
+boolean smmCandyCaneRewardAvailable(location zone, boolean [string] used) {
+	string [location] flags={
+		$location[Madness Bakery]:"_candyCaneSwordMadnessBakery",
+		$location[The Sleazy Back Alley]:"_candyCaneSwordBackAlley",
+		$location[The Overgrown Lot]:"_candyCaneSwordOvergrownLot",
+		$location[The Haunted Bedroom]:"_candyCaneSwordHauntedBedroom",
+		$location[The Haunted Library]:"_candyCaneSwordHauntedLibrary",
+		$location[The Spooky Forest]:"_candyCaneSwordSpookyForest",
+		$location[The Daily Dungeon]:"candyCaneSwordDailyDungeon",
+		$location[South of the Border]:"_candyCaneSwordSouthOfTheBorder",
+		$location[Inside the Palindome]:"_candyCaneSwordPalindome"
+	};
+	return !(flags contains zone) || !used[flags[zone]];
+}
+
+boolean smmCandyCaneRewardAvailable(location zone) {
+	boolean [string] used;
+	foreach name in $strings[_candyCaneSwordMadnessBakery,_candyCaneSwordBackAlley,_candyCaneSwordOvergrownLot,_candyCaneSwordHauntedBedroom,_candyCaneSwordHauntedLibrary,_candyCaneSwordSpookyForest,candyCaneSwordDailyDungeon,_candyCaneSwordSouthOfTheBorder,_candyCaneSwordPalindome]
+		used[name]=get_property(name).to_boolean();
+	return smmCandyCaneRewardAvailable(zone,used);
+}
+
+boolean smmAirportCurrencyAvailable(boolean [string] access) {
+	foreach airport in $strings[cold,hot,sleaze,spooky,stench]
+		if (access[airport+"AirportAlways"] || access["_"+airport+"AirportToday"]) return true;
+	return false;
+}
+
+boolean smmAirportCurrencyAvailable() {
+	boolean [string] access;
+	foreach airport in $strings[cold,hot,sleaze,spooky,stench] {
+		access[airport+"AirportAlways"]=get_property(airport+"AirportAlways").to_boolean();
+		access["_"+airport+"AirportToday"]=get_property("_"+airport+"AirportToday").to_boolean();
+	}
+	return smmAirportCurrencyAvailable(access);
+}
+
+// Build the automated outfit while respecting caller-specified gear.
+// A blank additionalMaxString disables redirection, not automated equipment.
 string maximizerStringForDressup(location advLocation, string selector, string additionalMaxString) {
 	assert(selector != "", "maximizerStringForDressup: blank selector");
 
@@ -1072,6 +1107,11 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 		  || ("_dartsUsed".get_property().to_int() >= 3 && (selector.contains_text("meat") || selector.contains_text("item")))))
 		maxString = maxStringAppend(maxString, "equip Everfull Dart Holster");
 
+	// Airport access permits the ring's currency drops even outside those zones.
+	if (!inRonin() && smmAirportCurrencyAvailable() && have_item($item[lucky gold ring])
+		&& can_equip($item[lucky gold ring]) && canEquipWithMaxString(maxString,$item[lucky gold ring]))
+		maxString = maxStringAppendIfPossibleToEquip(maxString,$item[lucky gold ring]);
+
 	// AEROGEL ATTACHE CASE if we restarted mafia, the aerogelAttacheCaseItemDrops count will be off so just don't equip if we've restarted
 	if (!inRonin() && !haveRestartedMafia() && aerogelAttacheCaseItemDrops() < 4
 		&& !wantsToEquip(maxString, $slot[off-hand]) && !wantsToNotEquip(maxString, $item[aerogel attache case])
@@ -1119,7 +1159,7 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 	}
 
     // CANDY CANE SWORD CANE adds options to many NCs -- mostly low value crap drops, but if we don't have anything in the weapon slot, equip in some locations
-    if (!inRonin() && !wantsToEquip(maxString, $slot[weapon]) && !wantsToNotEquip(maxString, $item[Candy cane sword cane])
+    if (!inRonin() && smmCandyCaneRewardAvailable(advLocation) && !wantsToEquip(maxString, $slot[weapon]) && !wantsToNotEquip(maxString, $item[Candy cane sword cane])
         && (advLocation == $location[Madness Bakery] || advLocation == $location[The Sleazy Back Alley] || advLocation == $location[The Overgrown Lot]
             || advLocation == $location[The Haunted Bedroom] || advLocation == $location[The Haunted Library] || advLocation == $location[The Spooky Forest]
             || advLocation == $location[The Daily Dungeon] || advLocation == $location[South of the Border] || advLocation == $location[The Penultimate Fantasy Airship]

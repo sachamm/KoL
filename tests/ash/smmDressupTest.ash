@@ -14,6 +14,19 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+	boolean [string] used;
+	expect("an unused cane reward remains eligible",smmCandyCaneRewardAvailable($location[Madness Bakery],used).to_string(),"true");
+	used["_candyCaneSwordMadnessBakery"]=true;
+	expect("a collected daily cane reward no longer occupies the weapon slot",smmCandyCaneRewardAvailable($location[Madness Bakery],used).to_string(),"false");
+	expect("a different cane reward is independent",smmCandyCaneRewardAvailable($location[The Haunted Library],used).to_string(),"true");
+	used["candyCaneSwordDailyDungeon"]=true;
+	expect("the once-per-ascension dungeon cane use also exhausts its opportunity",smmCandyCaneRewardAvailable($location[The Daily Dungeon],used).to_string(),"false");
+	boolean [string] access;
+	expect("unopened day passes do not imply airport currency access",smmAirportCurrencyAvailable(access).to_string(),"false");
+	access["_sleazeAirportToday"]=true;
+	expect("a used day pass enables the ring's airport currencies",smmAirportCurrencyAvailable(access).to_string(),"true");
+	clear(access); access["stenchAirportAlways"]=true;
+	expect("permanent airport access also enables currency drops",smmAirportCurrencyAvailable(access).to_string(),"true");
 	expect("required gear is appended to a compatible outfit",smmRequireLocationGear($location[Inside the Palindome],"meat",$item[Talisman o' Namsilat]),"meat, equip Talisman o' Namsilat");
 	expect("already requested mandatory gear is not duplicated",smmRequireLocationGear($location[Inside the Palindome],"equip Talisman o' Namsilat",$item[Talisman o' Namsilat]),"equip Talisman o' Namsilat");
 	expect("an excluded required item conflicts",canEquipWithMaxString("-equip Talisman o' Namsilat",$item[Talisman o' Namsilat]).to_string(),"false");

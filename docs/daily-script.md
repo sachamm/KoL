@@ -391,3 +391,43 @@ Combat round estimates recognise the common instant-kill source table instead
 of treating only Free-for-All as a one-round kill. Bosses, native immunity and
 the known angry-ghost exception are respected. The fallible dart bullseye keeps
 its ordinary estimate. Six consult cases cover these boundaries (20 total).
+
+The cold-resistance analysis table now reads the lotions of hotness and
+spookiness's native `Effect Duration` expression, including class and reagent
+bonuses. The historical stock-store note is already satisfied: the default
+`smm.TurnValue` is 5,000 and Special Seasoning's minimum price uses it. The drum
+machine's yellow-ray gear already checks `can_equip` before requesting it.
+Dreadstopper stays after the adventure: its installed source explicitly uses
+the completed fight's `lastAdventure`/`lastEncounter` to warn about Dreadsylvania
+completion and exclude noncombats. Moving it before the fight would use the
+previous encounter instead.
+
+The banish audit found native source names that differ from skill names (the
+ring, Asdon bumper and Patriotic Screech). KoLUtils now maps those names,
+considers phylum banishes and the requested zone, includes the scrapbook and
+Licorice Rope durations, and keeps rollover-only banishes active beyond 500
+turns. Gingerbread's restriction now applies even when reusing sources is
+allowed; its restraining order checks its own banish rather than Licorice Rope.
+The bumper's estimate uses 50 fuel, while a missing eligible fuel item produces
+an unavailable quote instead of division by zero. Eleven utility regressions
+exercise these cases (84 total); no live banish was spent for validation.
+
+`perAdventureCost` no longer charges two fixed 791-Meat Asdon recipes merely
+because the workshed is installed. It estimates currently active driving
+(37 fuel per 30 turns) and a bumper banish affecting the requested zone
+(50 fuel per 30 turns), using priced eligible fuel. Its explicit-rate overload
+accepts named recurring costs for other measured sources. The Oasis estimate
+retains one hydration adventure per five productive combats, and positive
+fractions round up. This is a sustained-combat estimate, not an exhaustive
+daily purchase forecast. Unpriced or non-nutritious foods are excluded from
+fuel recommendations. Four further utility cases pass (88 total).
+
+Automated dressup now considers an owned, wearable lucky gold ring when an
+airport charter or today's used day pass enables its currency drops. Existing
+accessory requirements and exclusions take precedence, and unopened passes do
+not imply access. The candy cane sword cane stops occupying the weapon slot
+after the native daily reward flag for that location is set; the Daily Dungeon
+uses its ascension flag. Locations without a corresponding limited-use flag
+keep their existing behavior. Seven outfit cases cover daily and ascension
+exhaustion, independent locations, and temporary/permanent airport access
+(51 dressup cases total).
