@@ -286,6 +286,7 @@ record SmmDTask {
 	string need_fn;     // int f(): the same, worked out from the game state, used in place of need
 	boolean museum;     // counts against smm.daily.museumTurns
 	boolean repeatable; // runs on every 'run' (bookkeeping), never marked done
+	boolean nobuy;      // never buys: KoLmafia's automatic buying is off while it runs
 	string mode_legacy; // default mode in the legacy profile
 	string mode_plan;   // default mode in the plan profile
 };
@@ -486,6 +487,38 @@ boolean smmDKnownSelector(string selector) {
 	return false;
 }
 
+// Buying off before a task that must never spend Meat. KoLmafia sources a
+// missing item, or a restorer its own recovery wants, from NPC stores, the mall
+// and coinmasters without asking; with the three autoSatisfy settings false and
+// autoBuyPriceLimit at -1 (every automated purchase is over the limit) that
+// purchase is refused before any Meat moves. Explicit buy() calls are not
+// covered. The saved values are written to smm.daily.buyFence first, so a
+// window closed mid-task is put right at the start of the next run.
+string kSmmDBuyFenceKey = "smm.daily.buyFence";
+string [int] kSmmDBuyFenceProps = {
+ 0: "autoSatisfyWithMall", 1: "autoSatisfyWithNPCs", 2: "autoSatisfyWithCoinmasters", 3: "autoBuyPriceLimit"};
+
+string smmDBuyFenceValue(string prop) { return prop == "autoBuyPriceLimit" ? "-1" : "false"; }
+
+void smmDBuyFenceRestore() {
+ string saved = smmDGet(kSmmDBuyFenceKey);
+ if (saved == "") return;
+ string [int] values = saved.split_string("\\|");
+ foreach i, prop in kSmmDBuyFenceProps {
+  // only what is still fenced: a task that set the value itself keeps it
+  if (i < count(values) && smmDGet(prop) == smmDBuyFenceValue(prop)) smmDSet(prop, values[i]);
+ }
+ smmDSet(kSmmDBuyFenceKey, "");
+}
+
+void smmDBuyFenceOn() {
+ smmDBuyFenceRestore(); // never save fenced values over the real ones
+ string saved = "";
+ foreach i, prop in kSmmDBuyFenceProps saved += (i == 0 ? "" : "|") + smmDGet(prop);
+ smmDSet(kSmmDBuyFenceKey, saved);
+ foreach i, prop in kSmmDBuyFenceProps smmDSet(prop, smmDBuyFenceValue(prop));
+}
+
 void smmDRunTask(SmmDTask t) {
 	string taskEpoch = smmDEpoch();
 	smmDRequireEpoch(smmDRunEpoch);
@@ -537,7 +570,12 @@ void smmDRunTask(SmmDTask t) {
  smmDRequireEpoch(taskEpoch);
  if (smmDHookBeforeTask != "") call void smmDHookBeforeTask(t.id);
 	smmDRequireEpoch(taskEpoch);
-	call void fn();
+	if (t.nobuy) smmDBuyFenceOn();
+	try {
+		call void fn();
+	} finally {
+		if (t.nobuy) smmDBuyFenceRestore();
+	}
 	smmDRequireEpoch(taskEpoch);
 	int turns = total_turns_played() - before.turns;
 	int meat = my_meat() + my_closet_meat() + my_storage_meat() - before.meat;
@@ -594,6 +632,7 @@ void smmDRun(string selector) {
 	try {
 	if (!dry) {
 		smmDRecoverState();
+		smmDBuyFenceRestore();
 		smmDSet("_smm.daily.complete", "");
 		smmDCloseInterrupted();
 		if (smmDGet("smm.daily.active") == epoch) print("smmDaily: the last run did not end cleanly.", "orange");
