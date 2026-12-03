@@ -56,7 +56,7 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 - [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
 - [ ] **Locket route carriers.** Broader conditional-drop evaluation. The December 3 pass evaluates every eligible available locket target before the bounded final plan, replacing the old twelve-target raw-loot shortlist. [iotm-route.md](iotm-route.md)
-- [ ] **Sea maps no IoTM opens** (Marinara Trench, Dive Bar, Madness Reef, Skate Park) and the automated sea quest (`smmUnrestricted.ash` aborts when it is incomplete).
+- [ ] **Sea maps no IoTM opens** (Marinara Trench, Dive Bar, Madness Reef, Skate Park). `completion.seamaps` (2026-12-03) buys them from Big Brother as sand dollars allow; on 2026-12-03 only the Anemone Mine map was bought and the Sea Monkees quest stood at step 7. Check on a live run that the buy works and how fast sand dollars come in. The rest of the sea quest (Mom, the Caliginous Abyss) is not automated; `smmUnrestricted.ash` aborts the sea grind only when no seahorse is tamed, and Starfish Sailor is.
 
 ## 4. The daily run (`smmdaily`)
 
@@ -64,7 +64,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 - [ ] **Forced-noncombat target chooser.** `forced.nc` goes to the Shadow Rift unless `smm.forcedNC.targets` names something; nothing picks the best target by itself.
 - [ ] **Block a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying and are checked afterwards. Direct buys and finished-item retrieval go through an adapter; implicit sourcing inside other native methods, unsupported creation methods, purchase URLs, delegated CLI commands and scripts, and recovery and crafting costs do not. [quality cycles](daily-script-quality-cycles.md#remaining-purchase-boundary-and-live-acceptance-work)
-- [ ] **garbo's own questions.** garbo can still stop on a question of its own unless `smm.daily.garboAutoConfirm` is true, which garbo calls experimental.
+- [ ] **garbo's own questions.** garbo can still stop on a question of its own unless `smm.daily.garboAutoConfirm` is true, which garbo calls experimental. Every question garbo can ask, with its automatic answer, is listed in [daily-script.md](daily-script.md#garbos-questions) (2026-12-03); all of them keep garbo running. Waiting on Sacha: turn the setting on by default or not.
 - [ ] **New implementations of the legacy tasks.** Only `day.open`, `mp.bootstrap`, `garbo`, the completion phase and the close tasks are new code; the rest wraps `dailyGrind()`.
 - [ ] **Remaining planner coverage.** Shared current-MP, adventure and stomach/liver/spleen pools now exist. Route explicit casts, paid fights and Cup liver consumption declare those costs; other combat/setup casts, diet and legacy organ consumers still need models and reservation enforcement. Banishes need the remaining per-source slot, duration and turn-cost allocation. [resource-planner.md](resource-planner.md)
 - [ ] **Museum valuation**: the Meat price of a Museum place, liquidity values, garbo's price overrides file.
@@ -116,12 +116,8 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **`smmConsult.ash`**
 
-- `canStagger()`: some monsters can't be staggered
-- `smmConsultDebuffItems()`: stealth Mistletoe
 - `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
 - `defaultAttack()`: if we take more damage than we heal
-- `doingEnoughDamage()`: figure the amount of hp we're regaining
-- `resyncMonsterStats()`: figure something else to do
 - `customScriptWithDefaultKillHelperTop()`: redo this WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
 - `customScriptWithDefaultKillHelperTop()`: expected_damage() > the amount healed at the end of a fight
 

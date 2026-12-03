@@ -64,6 +64,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | legacy |
 | | `route.paid` | The IoTM route again, with paid turns | off | legacy |
 | completion | `completion.read` | Reads the completionism checklist from the game and prints it: the locket's missing monsters (also written to `data/smm-completion-live-<playerid>.txt`), Heartstone words and letters, Leprecondo furniture, Gingerbread City upgrades. Each row says what the phase does next. Spends nothing. | on | on |
+| | `completion.seamaps` | Buys the sea maps Big Brother sells for sand dollars (Marinara Trench first, then the Dive Bar, Madness Reef, Anemone Mine, the Skate Park), as far as the sand dollars go. Spends no turns. | on | on |
 | | `completion.leprecondo` | Looks for one undiscovered Leprecondo furniture piece in its zone: up to `smm.daily.completionLeprecondoTurns` paid turns | on | on |
 | | `completion.heartstone` | Steals Heartstone letters that spell a word still locked: up to `smm.daily.completionHeartstoneTurns` paid turns where monsters carry the next letter | on | on |
 | | `completion.locket` | Fights monsters the combat lover's locket lacks, with what is left of `smm.daily.completionTurns`, in the reachable zone most likely to hold one | on | on |
@@ -94,6 +95,7 @@ The `completion` phase serves the second goal in [aftercore-goals.md](aftercore-
 
 - **`completion.read`** changes nothing. Each row it prints names what is left and what the phase does about it next. Gingerbread City's two upgrades are done (Sacha confirmed it on 2026-11-28; `data/smm-prefs.txt` states them, since KoLmafia only records what it watches), so its row reads as complete. It only lists permanent progress: nothing that resets on ascension (familiar weight included), no quest items and nothing that disappears at the end of the day.
 - **Three tasks spend turns**, in this order, inside one daily cap (`smm.daily.completionTurns`, 100). All three wear the locket and the Heartstone, so any fight of the phase can add a locket monster and a Heartstone letter.
+  - **`completion.seamaps`** buys the next sea map whose price the sand dollars cover, best first: the Marinara Trench (the Leprecondo's sensory deprivation tank waits there, and the sea grind prefers it), then the Dive Bar, Madness Reef, Anemone Mine and the Skate Park. A map is kept through ascension. It needs Big Brother's shop open (KoLmafia's `is_accessible`), passes over a map he does not sell to the class, and stops if a buy takes no sand dollars. `completion.read` shows how many maps are bought.
   - **`completion.leprecondo`** adventures in the zone of a furniture piece KoLmafia does not list in `leprecondoDiscovered`. The first piece of a day takes 6 encounters in its zone and the game keeps that progress from day to day, so it spends up to 6 turns and stops for the day when a piece is found (the next would take 36). The piece with the most turns already behind it goes first. A piece not found after 18 turns is left for a look by hand (`smm.completion.leprecondoTried.<number>` holds the count; set it to 0 to try again).
   - **`completion.heartstone`** adventures where one turn is most likely to meet a monster whose middle letter continues a locked word (BOOM, GONE, STUN, LUCK, BUDS, BUFF). The consult script casts Steal Monster's Heart (once a fight, no MP) only in this phase's fights and only on such a monster, so no letter is ever wasted. Letters that begin no locked word (taken by hand) stop it. If a wanted monster is met twice in a day and the letters do not move, it stops and says so.
   - **`completion.locket`** gets the turns that are left. Before each turn it reads the locket again, scores every zone it may enter by the chance that one adventure meets a missing monster, and adventures once in the best one.
@@ -191,6 +193,24 @@ Known limits of what is built:
 - Runner checks: `tests/kol-daily-diagnostics-tests.ps1`, `tests/kol-daily-ownership-tests.ps1`, `tests/kol-daily-evidence-tests.ps1` and `tests/kol-daily-login-tests.ps1`. These use fixtures and fake process APIs, without logging into an account.
 
 The added `smmDailyReviewTest` covers combat policies, signed item changes, transaction classification, price ceilings, child selection, incomplete days and collection budgets. Offline success does not establish live unattended completion or market liquidity.
+
+## garbo's questions
+
+garbo asks through `userConfirmDialog`, which waits with no timeout unless `garbo_autoUserConfirm` is true (then it takes the default shown below). Read from the garbo release on Sacha's PC, 2026-12-03:
+
+| Question | When | Default | Already settled |
+| --- | --- | --- | --- |
+| Use the current clan as VIP clan? | `garbo_vipClan` empty and a VIP key | yes | `garbo_vipClan=14909` in `data/smm-prefs.txt` |
+| No distention / dog hair pills, continue? | a pill missing and `garbo_skipPillCheck` false | no (15 s timeout) | `garbo_skipPillCheck=true` in `data/smm-prefs.txt` |
+| Ice house a fluffy bunny? | bunny banishing is worth it and `garboDisallowIceHouseNotify` unset | no | not settled; with auto-confirm on, garbo never ice-houses |
+| Make a drive-by shooting from a fish head for the Robortender? | a fish head turned up | yes | not settled |
+| Can't find a cheap drive-by shooting, skip the Robortender? | only when the Robortender is mandatory | yes | not settled |
+| Spend a pocket wish (or similar) to start a copy chain? | an untapped, profitable copy source | with auto-confirm: yes for the first `garbo_autoUserConfirm_targetInvocationsThreshold` (1) a day, then no | not settled |
+| Return stash items left from an earlier run? | items still out of a clan stash | yes | not settled |
+| PirateRealm target without enough adventures | only when the copy target is the PirateRealm one | yes (switch target) | not reachable today |
+| Ascension not finished / underleveled? | not liberated, under level 13 or base stats under 75 | — | not reachable in aftercore |
+
+Every default keeps garbo running and spends nothing beyond one wish-like source a day, so turning on `smm.daily.garboAutoConfirm` would take every question out of an unattended run. It stays off until Sacha decides; see [TODO.md](TODO.md).
 
 ## Seen in the game
 

@@ -433,6 +433,68 @@ boolean smmCBowRide() {
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Sea maps. Big Brother sells the maps that open four sea zones for sand
+// dollars (KoL wiki, Big Brother). A bought map is kept through ascension, and
+// the Marinara Trench is also where the Leprecondo's sensory deprivation tank
+// waits. Best first: the Trench, then the zones the sea grind can use.
+string kSmmCSeaMaps = "map to the Marinara Trench:mapToTheMarinaraTrenchPurchased|map to the Dive Bar:mapToTheDiveBarPurchased|map to Madness Reef:mapToMadnessReefPurchased|map to Anemone Mine:mapToAnemoneMinePurchased|map to the Skate Park:mapToTheSkateParkPurchased";
+
+// The first map not yet bought that the sand dollars cover. Maps Big Brother
+// will not sell (price 0 or less: KoLmafia lists none, or the class gets the
+// zone from Little Brother) are passed over.
+item smmCNextSeaMap(boolean [string] bought, int [item] price, int sandDollars) {
+	foreach i, pair in split_string(kSmmCSeaMaps, "\\|") {
+		string [int] parts = split_string(pair, ":");
+		item map = to_item(parts[0]);
+		if (map == $item[none] || bought[parts[1]] || price[map] <= 0) continue;
+		if (price[map] <= sandDollars) return map;
+	}
+	return $item[none];
+}
+
+boolean [string] smmCSeaMapsBought() {
+	boolean [string] bought;
+	foreach i, pair in split_string(kSmmCSeaMaps, "\\|") {
+		string key = split_string(pair, ":")[1];
+		if (get_property(key) == "true") bought[key] = true;
+	}
+	return bought;
+}
+
+int [item] smmCSeaMapPrices() {
+	int [item] price;
+	foreach i, pair in split_string(kSmmCSeaMaps, "\\|") {
+		item map = to_item(split_string(pair, ":")[0]);
+		if (map != $item[none]) price[map] = sell_price($coinmaster[Big Brother], map);
+	}
+	return price;
+}
+
+string smmDCompletionSeaMapsReady() {
+	if (!is_accessible($coinmaster[Big Brother])) return "Big Brother's shop is not open (the Sea Monkees quest)";
+	boolean [string] bought = smmCSeaMapsBought();
+	if (count(bought) >= 5) return "all five sea maps are bought";
+	int dollars = item_amount($item[sand dollar]);
+	if (smmCNextSeaMap(bought, smmCSeaMapPrices(), dollars) == $item[none])
+		return dollars + " sand dollars do not cover the next sea map";
+	return "";
+}
+
+void smmDCompletionSeaMaps() {
+	for i from 1 to 5 {
+		item map = smmCNextSeaMap(smmCSeaMapsBought(), smmCSeaMapPrices(), item_amount($item[sand dollar]));
+		if (map == $item[none]) return;
+		int before = item_amount($item[sand dollar]);
+		boolean ok = buy($coinmaster[Big Brother], 1, map);
+		if (!ok || item_amount($item[sand dollar]) >= before) {
+			print("completion.seamaps: Big Brother did not sell " + map + "; leaving the rest for a look by hand", "orange");
+			return;
+		}
+		print("completion.seamaps: bought " + map + " for " + (before - item_amount($item[sand dollar])) + " sand dollars", "blue");
+	}
+}
+
 void smmDCompletionRead() {
 	print("Completionism checklist (docs/iotm-completion-audit.md)", "blue");
 	smmCReadTattoos();
@@ -455,6 +517,11 @@ void smmDCompletionRead() {
 	if (smmCHasHeartstone()) smmCReadHeartstone(missing);
 	if (available_amount($item[Leprecondo]) > 0) smmCReadLeprecondo();
 	if (smmCHasBow()) smmCReadBow();
+	if (is_accessible($coinmaster[Big Brother]) && count(smmCSeaMapsBought()) < 5) {
+		item next = smmCNextSeaMap(smmCSeaMapsBought(), smmCSeaMapPrices(), 1000000);
+		smmCRow("sea maps", count(smmCSeaMapsBought()) + " of 5 bought, " + item_amount($item[sand dollar]) + " sand dollars",
+			next == $item[none] ? "Big Brother sells none of the rest" : "completion.seamaps buys " + next + " (" + sell_price($coinmaster[Big Brother], next) + " sand dollars) once they cover it");
+	}
 	if (get_property("gingerbreadCityAvailable") == "true") {
 		// KoLmafia records these only when it watches the choice being made, so
 		// "false" and 0 can also mean "done before KoLmafia was looking". More
