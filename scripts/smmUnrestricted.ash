@@ -4803,8 +4803,77 @@ ForcedNcTarget parseForcedNcTarget(string entry) {
 	return t;
 }
 
-void forcedNcTargets() {
+// The automatic chooser. smm.forcedNC.candidates lists possible targets in
+// the targets format with the reward added:
+//   location;choice number=option;times a day;reward item;quantity[;value]
+// A reward is valued at quantity times its average sale price, or at the
+// optional value (Meat per force) when it is worth more to the collection than
+// its price. A candidate is used only when that beats one force at the Shadow
+// Rift (smm.forcedNC.riftValue), best first. On 2026-12-01 and 2026-12-03 the
+// forced.nc task's 7 to 8 forces brought about 118,000 to 136,000 Meat of
+// items, so a Rift force is worth about 15,000 (docs/resource-ledger.md).
+float kForcedNcRiftValue = 15000.0;
+float forcedNcRiftValue() {
+	string v = get_property("smm.forcedNC.riftValue");
+	return v.is_integer() ? v.to_float() : kForcedNcRiftValue;
+}
+
+record ForcedNcCandidate {
+	string target; // the entry in the smm.forcedNC.targets format
+	item reward;
+	int quantity;
+	float value;   // the explicit value, or 0
+};
+
+ForcedNcCandidate parseForcedNcCandidate(string entry) {
+	ForcedNcCandidate c;
+	string [int] parts = entry.split_string(";");
+	if (count(parts) < 5) return c;
+	c.target = forcedNcTrim(parts[0]) + ";" + forcedNcTrim(parts[1]) + ";" + forcedNcTrim(parts[2]);
+	c.reward = forcedNcTrim(parts[3]).to_item();
+	string q = forcedNcTrim(parts[4]);
+	c.quantity = q.is_integer() ? q.to_int() : 0;
+	if (count(parts) > 5 && forcedNcTrim(parts[5]).is_integer()) c.value = forcedNcTrim(parts[5]).to_float();
+	return c;
+}
+
+// The candidates that beat the Rift, best first, in the targets format.
+// price holds each reward's average sale price (a test passes its own).
+string forcedNcChosenTargets(string candidates, float riftValue, float [item] price) {
+	float [string] worth;
+	foreach i, entry in candidates.split_string("\\|") {
+		if (forcedNcTrim(entry) == "") continue;
+		ForcedNcCandidate c = parseForcedNcCandidate(entry);
+		if (c.target == "" || forcedNcTargetProblem(parseForcedNcTarget(c.target)) != "") continue;
+		float value = c.value > 0 ? c.value : (c.reward == $item[none] ? 0.0 : c.quantity * price[c.reward]);
+		if (value > riftValue && value > worth[c.target]) worth[c.target] = value;
+	}
+	string [int] order;
+	foreach target in worth order[count(order)] = target;
+	sort order by -worth[value];
+	string chosen = "";
+	foreach i, target in order chosen += (chosen == "" ? "" : "|") + target;
+	return chosen;
+}
+
+// smm.forcedNC.targets by hand wins; otherwise the chooser's pick.
+string forcedNcTargetList() {
 	string list = get_property("smm.forcedNC.targets");
+	if (list != "") return list;
+	string candidates = get_property("smm.forcedNC.candidates");
+	if (candidates == "") return "";
+	float [item] price;
+	foreach i, entry in candidates.split_string("\\|") {
+		ForcedNcCandidate c = parseForcedNcCandidate(entry);
+		if (c.reward != $item[none] && !(price contains c.reward)) price[c.reward] = smmSpendAveragePrice(c.reward);
+	}
+	string chosen = forcedNcChosenTargets(candidates, forcedNcRiftValue(), price);
+	print("forced noncombat chooser: " + (chosen == "" ? "no candidate beats the Shadow Rift (" + forcedNcRiftValue() + " a force)" : chosen), "blue");
+	return chosen;
+}
+
+void forcedNcTargets() {
+	string list = forcedNcTargetList();
 	if (list == "") return;
 	foreach i, entry in list.split_string("\\|") {
 		if (forcedNcTrim(entry) == "") continue;

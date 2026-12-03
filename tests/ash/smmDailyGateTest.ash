@@ -295,6 +295,12 @@ void testForcedNcTargets() {
 	check(t.choice == 875 && t.option == 1, "a target's choice and option are read");
 	check(t.perDay == 2, "a target's times a day are read");
 	same(forcedNcTargetProblem(t), "", "a complete target is usable");
+	float [item] fncPrice = {$item[mourning wine]: 30000.0, $item[11-leaf clover]: 20000.0, $item[hideous egg]: 5000.0};
+	string fncCands = "The Haunted Billiards Room;choice 875=1;1;hideous egg;1|The Spooky Forest;choice 502=2;1;11-leaf clover;1|The Haunted Library;choice 888=4;2;mourning wine;1|Nowhere Special;choice 1=1;1;mourning wine;9";
+	check(forcedNcChosenTargets(fncCands, 15000.0, fncPrice) == "The Haunted Library;choice 888=4;2|The Spooky Forest;choice 502=2;1", "the chooser keeps what beats the Rift, best first, and drops bad entries");
+	check(forcedNcChosenTargets(fncCands, 50000.0, fncPrice) == "", "nothing beats a richer Rift");
+	check(forcedNcChosenTargets("The Haunted Billiards Room;choice 875=1;1;hideous egg;1;40000", 15000.0, fncPrice) == "The Haunted Billiards Room;choice 875=1;1", "an explicit collection value overrides the price");
+	check(forcedNcRiftValue() == 15000.0, "the Rift is worth 15,000 a force by default");
 	check(forcedNcTargetProblem(parseForcedNcTarget("Nowhere Special;choice 1=1;1")) != "", "an unknown location is refused");
 	check(forcedNcTargetProblem(parseForcedNcTarget("The Haunted Billiards Room;875;1")) != "", "a target without a choice is refused");
 	check(forcedNcTargetProblem(parseForcedNcTarget("The Haunted Billiards Room;choice 875=1")) != "", "a target without a count is refused");
