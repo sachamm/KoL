@@ -22,6 +22,7 @@ The optimizer is an ASH port of the diet calculator by **tehtmi** at [lethe.xyz/
 - The price check before buying also covers the potion of the field gar and pocket wishes the plan relies on.
 - Museum spare copies and the smmUtils figures (rollover gain, good_night_adv turns, overdrunk sinks) are read by importing the ASH files. diet.js asked for them through the gCLI.
 - A beer nuts plan that diet.js crashed on is skipped instead.
+- Organ space another owner holds in the shared resource planner (`resources reserve organ.liver quest 2`) is left out of the plan; see [resource-planner.md](resource-planner.md).
 
 PR #19's independent planner was not used. It never ran in game, did not have the stop point or budget work from PRs #13, #25 and #26, and its search would be slow in ASH. The first four items above come from it.
 

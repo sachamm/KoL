@@ -419,6 +419,21 @@ void testChocolateStock() {
 	check(count(smmDietOptimize(s).rows)==0,"an exhausted shared chocolate counter produces no serving");
 }
 
+void testReservedOrgans() {
+	SmmRPReservation [int] entries;
+	entries[0] = new SmmRPReservation("organ.liver", "quest", 2);
+	entries[1] = new SmmRPReservation("organ.spleen", "diet", 5);
+	entries[2] = new SmmRPReservation("organ.stomach", "route", 20);
+	entries[3] = new SmmRPReservation("mp.current", "quest", 100);
+	int [int] reserved = smmDietReservedOrgans(entries);
+	check(reserved[0] == 20 && reserved[1] == 2 && reserved[2] == 0, "other owners' organ holds count, the diet's own does not");
+	int [int] left = smmDietLessReserved(dtoSize(15, 19, 4), reserved);
+	check(left[0] == 0 && left[1] == 17 && left[2] == 4, "reserved space is taken off, never below zero");
+	SmmRPReservation [int] none;
+	int [int] all = smmDietLessReserved(dtoSize(15, 19, 4), smmDietReservedOrgans(none));
+	check(all[0] == 15 && all[1] == 19 && all[2] == 4, "no holds: the whole organ is the diet's");
+}
+
 void main() {
 	testAverage();
 	testRule();
@@ -431,6 +446,7 @@ void main() {
 	testPhases();
 	testArgs();
 	testChocolateStock();
+	testReservedOrgans();
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

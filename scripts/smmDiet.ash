@@ -83,6 +83,7 @@
 import <smmDietOptimizer.ash>
 import <smmMuseumPolicy.ash>
 import <smmDailyPolicy.ash>
+import <smmResourcePlanner.ash>
 
 string smmDietTrim(string s) {
 	matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
@@ -832,6 +833,23 @@ int smmDietCastSweatOutBooze(int n, string [int] log) {
 	return done;
 }
 
+// Organ space another owner has reserved in the shared resource planner
+// (resources reserve organ.liver quest 2) is not the diet's to fill.
+// Indexes 0, 1, 2: stomach, liver, spleen, as dtoSize.
+string [int] kSmmDietOrganPools = {0: "organ.stomach", 1: "organ.liver", 2: "organ.spleen"};
+
+int [int] smmDietReservedOrgans(SmmRPReservation [int] entries) {
+	int [int] reserved = dtoSize(0, 0, 0);
+	foreach o, pool in kSmmDietOrganPools reserved[o] = smmRPReservedForOthers(pool, "diet", entries);
+	return reserved;
+}
+
+int [int] smmDietLessReserved(int [int] organs, int [int] reserved) {
+	int [int] left = dtoCopySize(organs);
+	for (int o = 0; o < 3; o++) left[o] = max(0, organs[o] - reserved[o]);
+	return left;
+}
+
 DietSettings smmDietBuildSettings(string [string] opts) {
 	DietSettings s = new DietSettings();
 	float advValue = smmDietNumber(opts["value"]);
@@ -868,6 +886,11 @@ DietSettings smmDietBuildSettings(string [string] opts) {
 		foreach i, g in gear {
 			if (g.worn) continue;
 			for (int o = 0; o < 3; o++) organs[o] += g.size[o];
+		}
+		int [int] reserved = smmDietReservedOrgans(smmRPReservations());
+		if (reserved[0] + reserved[1] + reserved[2] > 0) {
+			print("Diet: leaving organ space reserved for other work: " + reserved[0] + " stomach, " + reserved[1] + " liver, " + reserved[2] + " spleen (resources status).", "blue");
+			organs = smmDietLessReserved(organs, reserved);
 		}
 	}
 	int [int] base = dtoCopySize(organs);
