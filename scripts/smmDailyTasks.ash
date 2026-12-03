@@ -161,6 +161,83 @@ void smmDTDiet() {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 2: daily deeds that cost no adventures. dailyDeedsAdv() ran the four
+// of them blind and the engine marked the task done whatever came back. Here
+// each runs only while the game shows it unfinished, and the task stays open
+// (retried up to smm.daily.maxAttempts) until all of them are done.
+
+boolean [item] kSmmDTPokeItems = $items[amulet coin, luck incense, muscle band, razor fang, shell bell, smoke ball];
+
+boolean smmDTDeedGardenDone() {
+ // the shared IoTM route harvests the garden when it is on
+ if (my_garden_type() != "grass" || smmIREnabled()) return true;
+ foreach it in kSmmDTPokeItems if (available_amount(it) > 0) return true;
+ return false;
+}
+
+// grindJellyWithEnemyReplacement's own stop test: three jellies, and the
+// Powerful Glove's replacements spent when there is a glove.
+boolean smmDTDeedJellyDone() {
+ if (!have_familiar($familiar[Space Jellyfish])) return true;
+ int gloveLeft = available_amount($item[Powerful Glove]) > 0 ? 10 - ceil(get_property("_powerfulGloveBatteryPowerUsed").to_int() / 10.0) : 0;
+ return get_property("_spaceJellyfishDrops").to_int() >= 3 && gloveLeft <= 0;
+}
+
+boolean smmDTDeedLovDone() {
+ return get_property("_loveTunnelUsed") == "true" || get_property("loveTunnelAvailable") != "true";
+}
+
+string smmDTDeedsLeft(boolean garden, boolean jelly, boolean pirate, boolean lov) {
+ string left = "";
+ if (!garden) left += ", the garden's familiar item";
+ if (!jelly) left += ", space jellyfish";
+ if (!pirate) left += ", li'l pirate costume";
+ if (!lov) left += ", the LOV Tunnel";
+ return left == "" ? "" : left.substring(2);
+}
+
+string smmDTDeedsLeftNow() {
+ return smmDTDeedsLeft(smmDTDeedGardenDone(), smmDTDeedJellyDone(), available_amount($item[li'l pirate costume]) > 0,
+  smmDTDeedLovDone());
+}
+
+boolean smmDTDeedsDone() { return smmDTDeedsLeftNow() == ""; }
+
+void smmDTDeeds() {
+ if (!smmDTDeedGardenDone()) grind_poke_familiar_items();
+ if (!smmDTDeedJellyDone()) grindJellyWithEnemyReplacement(true, true, $item[cold jelly], true); // also the ninja costume
+ if (available_amount($item[li'l pirate costume]) <= 0) grindTotCostume($item[li'l pirate costume]);
+ if (!smmDTDeedLovDone()) LOVadv($item[LOV Earrings], $effect[Wandering Eye Surgery], $item[LOV Echinacea Bouquet]);
+ string left = smmDTDeedsLeftNow();
+ if (left != "") print("smmDaily: daily deeds still unfinished: " + left + ". The task stays open for the next run.", "orange");
+ // the ninja costume is a chance drop of the jelly fights, never a reason to repeat them
+ if (available_amount($item[li'l ninja costume]) <= 0) print("smmDaily: no li'l ninja costume today.", "orange");
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: the workshed. The old code asserted twice, so a short fuel tank
+// aborted the whole day. Here a shortfall leaves the Asdon in place and the
+// task open, and the rest of the day goes on; done means the model train set
+// is in the workshed.
+
+int smmDTAsdonGoal(string setting) {
+ return setting == "" ? 600 : max(1, setting.to_int());
+}
+
+boolean smmDTWorkshedDone() { return get_workshed() == $item[model train set]; }
+
+void smmDTWorkshed() {
+ int goal = smmDTAsdonGoal(get_property("smm.dailyGrind.asdonTurns"));
+ boolean unused = fueled_asdonmartin("observantly", goal);
+ if (have_effect($effect[Driving Observantly]) < goal) {
+  print("smmDaily: only " + have_effect($effect[Driving Observantly]) + " of " + goal + " turns of Driving Observantly (smm.dailyGrind.asdonTurns); the Asdon stays in the workshed and the task stays open.", "orange");
+  return;
+ }
+ if (!use(1, $item[model train set]))
+  print("smmDaily: the model train set did not go into the workshed; the task stays open.", "orange");
+}
+
+// ---------------------------------------------------------------------------
 // Phase 5: forced noncombats, before garbo
 
 // Fiesta Exits the Cincho de Mayo can still pay for: what is left of today's
@@ -744,7 +821,7 @@ boolean smmDTRegisterAll() {
 	// 2 free
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
-	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "", "", "smmDLDeeds", "", "legacy", "legacy");
+	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on
 	// 2026-11-23. A grind is
@@ -766,7 +843,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "", "", "smmDLDailyDungeon", "turns museum need=15", "legacy", "legacy");
 	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "", "", "smmDLDrip", "turns museum need=15", "legacy", "legacy");
 	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDLDolphinReady", "", "", "smmDLDolphin", "turns", "legacy", "legacy");
-	smmDTAdd(3, "workshed", "fuel Driving Observantly, then swap the Asdon for the model train set", "smmDLWorkshedReady", "", "", "smmDLWorkshed", "", "legacy", "legacy");
+	smmDTAdd(3, "workshed", "fuel Driving Observantly, then swap the Asdon for the model train set", "smmDLWorkshedReady", "smmDTWorkshedDone", "smmDTWorkshed", "smmDLWorkshed", "", "legacy", "on");
 	smmDTAdd(3, "gingerbread", "Gingerbread City items", "", "", "", "smmDLGingerbread", "turns museum need=20", "legacy", "legacy");
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "", "smmDLRouteAll", "turns museum", "off", "legacy");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet

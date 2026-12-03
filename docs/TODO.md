@@ -63,7 +63,7 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-script-scorecard.md).
 
 - [ ] **Block a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying and are checked afterwards. Direct buys and finished-item retrieval go through an adapter, and tasks flagged `nobuy` run with automatic buying off ([daily-script.md](daily-script.md)); implicit sourcing inside other tasks' native methods, unsupported creation methods, purchase URLs, delegated CLI commands and scripts, and recovery and crafting costs do not. [quality cycles](daily-script-quality-cycles.md#remaining-purchase-boundary-and-live-acceptance-work)
-- [ ] **New implementations of the legacy tasks.** Only `day.open`, `mp.bootstrap`, `garbo`, the completion phase and the close tasks are new code; the rest wraps `dailyGrind()`.
+- [ ] **New implementations of the legacy tasks.** Only `day.open`, `mp.bootstrap`, `deeds`, `workshed`, `garbo`, the completion phase and the close tasks are new code; the rest wraps `dailyGrind()`.
 - [ ] **Remaining planner coverage.** Shared current-MP, adventure and stomach/liver/spleen pools now exist. Route explicit casts, paid fights and Cup liver consumption declare those costs; the diet plans around other owners' organ holds; other combat/setup casts and legacy organ consumers still need models and reservation enforcement. Banishes need the remaining per-source slot, duration and turn-cost allocation. [resource-planner.md](resource-planner.md)
 
 ## 5. Museum and collection
