@@ -467,3 +467,21 @@ outside Git. Changes are committed on each repository's
 `codex/finish-todos-dec02` branch; integration checkouts are unchanged. The
 follow-up's attempted Museum refresh stopped before login because another
 KoLmafia session was open, so there is no new live acceptance evidence.
+
+The December 3 continuation updates `cheapestMPRegenHTML`: current NPC/mall
+quotes replace the fixed 45-Meat mystery-juice price, and the seven ordinary
+sources sort by nominal Meat per MP. Evaluated native restoration ranges handle
+level-dependent juice; effect regeneration retains fractional averages such as
+the turtle's 4.5 MP per adventure. Immediate MP and regeneration over later
+adventures are labelled separately, since regeneration cannot finance an
+immediate cast and may be wasted at the MP cap. Rows now close correctly.
+Missing quotes and non-MP effects report unknown/n/a without division by zero.
+The old Egnaro 50%-of-max-MP estimate and limited shower/latte estimates remain
+separate, with access and daily uses explicitly unchecked. This is a report and
+does not buy or consume anything. Seven report regressions and seven additional
+KoLUtils cases pass (101 utility checks total).
+
+The complete offline regression suite passes after this continuation, including
+compilation, the report cases and all refusal/abort/rollover/fence scenarios.
+Calling the actual HTML report while logged out also completes with zero max MP;
+unknown quotes render as unknown/n/a. No live account action was taken.

@@ -141,7 +141,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmEcon.ash`**
 
 - `warProfiteering()`: economics of frat/hippy war items
-- `cheapestMPRegenHTML()`: needs updating
 - `autumnatonLocationMeatValue()`: the calculation is a rough first pass
 
 **`smmUnrestricted.ash`**

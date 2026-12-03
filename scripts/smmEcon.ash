@@ -365,36 +365,45 @@ void restoreMPEconomics() {
 }
 
 
+string smmMPRecoveryRow(string name, float price, float immediate, float regen, int turns) {
+	immediate=max(0,immediate); regen=max(0,regen); turns=max(0,turns);
+	float total=immediate+regen*turns;
+	string recovery=to_string(immediate,"%.1f")+" immediately";
+	if (regen>0 && turns>0) recovery+="; "+to_string(regen,"%.1f")+" per adventure for "+turns+" adventures";
+	string cost=price>0 ? to_string(price,"%.1f") : "unknown";
+	string rate=price>0 && total>0 ? to_string(price/total,"%.3f") : "n/a";
+	return "<tr><td>"+name+"</td><td>"+recovery+"</td><td>"+cost+"</td><td>"+rate+"</td></tr>";
+}
+
+// Actual NPC or mall quotes, without an autosell or historical-price fallback.
+int smmMPRecoveryPrice(item it) {
+	int npc=npc_price(it);
+	int market=is_tradeable(it) ? mall_price(it) : 0;
+	if (npc>0 && market>0) return min(npc,market);
+	return max(0,max(npc,market));
+}
+
+string mpCostHTML(item anItem, int price) {
+	effect buff=effect_modifier(anItem,"Effect");
+	float regen=buff==$effect[none] ? 0 : (numeric_modifier(buff,"MP Regen Min")+numeric_modifier(buff,"MP Regen Max"))/2.0;
+	return smmMPRecoveryRow(anItem.to_string(),price,(anItem.minmp+anItem.maxmp)/2.0,regen,numeric_modifier(anItem,"Effect Duration").to_int());
+}
+
 string mpCostHTML(item anItem) {
-	string rval = "";
-
-	int mallPrice = mall_price(anItem);
-	effect anEffect = effect_modifier(anItem, "Effect");
-	if (anEffect != $effect[none]) {
-		float mpPerTurn = (numeric_modifier(anEffect, "MP Regen Min") + numeric_modifier(anEffect, "MP Regen Max")) / 2;
-		int effectTurns = numeric_modifier(anItem, "Effect Duration");
-		rval = "<tr><td>" + anItem + "</td><td>" + to_string(mpPerTurn, "%.1f") + "mp/turn for " + effectTurns + " turns</td><td>" + mallPrice + "</td><td>" + to_string(mallPrice/(mpPerTurn * effectTurns), "%.3f") + "</td></tr>";
-	} else {
-		float avgMP = (anItem.minmp + anItem.maxmp) / 2;
-		rval = "<tr><td>" + anItem + "</td><td>" + to_string(avgMP, "%.1f") + "mp</td><td>" + mallPrice + "</td><td>" + to_string(mallPrice/avgMP, "%.3f") + "</td><tr>";
-	}
-
-	return rval;
+	return mpCostHTML(anItem,smmMPRecoveryPrice(anItem));
 }
 
 void cheapestMPRegenHTML() {
-	string mpTable = "<table><thead><tr><td>name</td><td>mp restored</td><td>mall price</td><td>meat/mp</td></tr></thead><tbody>";
-	mpTable += "<tr><td>magical mystery juice</td><td>" + ((my_level() * 1.5) + 5) + "mp</td><td>45</td><td>" + to_string(45 / ((my_level() * 1.5) + 5), "%.3f") + "</td></tr>";
-	mpTable += mpCostHTML($item[mangled finger]);
-	mpTable += mpCostHTML($item[neurostim pill]);
-	mpTable += mpCostHTML($item[irradiated turtle]);
-	mpTable += mpCostHTML($item[orcish hand lotion]);
-	mpTable += mpCostHTML($item[carbonated water lily]);
-	mpTable += mpCostHTML($item[Monstar energy beverage]);
-	mpTable += "<tr></tr>";
-	mpTable += "<tr><td>Egnaro berry</td><td>" + floor(my_maxmp() / 2.0) + "</td><td>" + mall_price($item[Egnaro berry]) + " meat</td><td>" + to_string(1.0 * mall_price($item[Egnaro berry]) / (my_maxmp() / 2), "%.3f") + "</td></tr>";
-	mpTable += "<tr><td>april shower</td><td>1000mp</td><td>" + (3.5 * mall_price($item[shard of double-ice])) + " meat</td><td>" + to_string((3.5 * mall_price($item[shard of double-ice])) / 1000, "%.3f") + "</td></tr>";
-	mpTable += "<tr><td>gulp latte</td><td>" + floor(my_maxmp() / 2.0) + "</td><td>n/a</td><td>n/a</td></tr>";
+	item [int] sources={$item[magical mystery juice],$item[mangled finger],$item[neurostim pill],$item[irradiated turtle],$item[orcish hand lotion],$item[carbonated water lily],$item[Monstar energy beverage]};
+	int [item] prices;
+	foreach i, it in sources prices[it]=smmMPRecoveryPrice(it);
+	sort sources by costPerMPGained(value,prices[value]);
+	string mpTable="<p>Nominal MP before the cap. Regeneration requires spending MP between adventures; it cannot fund an immediate cast.</p><table><thead><tr><th>source</th><th>MP restored</th><th>NPC/mall quote</th><th>Meat/nominal MP</th></tr></thead><tbody>";
+	foreach i, it in sources mpTable+=mpCostHTML(it,prices[it]);
+	mpTable+="<tr><th colspan=\"4\">Other estimates; daily access and uses are not checked</th></tr>";
+	mpTable+=smmMPRecoveryRow("Egnaro berry (existing 50% max-MP estimate)",smmMPRecoveryPrice($item[Egnaro berry]),floor(my_maxmp()/2.0),0,0);
+	mpTable+=smmMPRecoveryRow("April shower (shard opportunity cost)",3.5*mall_price($item[shard of double-ice]),min(1000,my_maxmp()),0,0);
+	mpTable+=smmMPRecoveryRow("Gulp Latte",0,floor(my_maxmp()/2.0),0,0);
 	mpTable += "</tbody></table>";
 
 	print_html(mpTable);
