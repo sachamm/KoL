@@ -5,7 +5,7 @@ since r26135;
 import <bastille.ash>;
 import <relay/BastilleRelay.ash>;
 
-string __basty_version = "0.8";
+string __basty_version = "0.9";
 
 /**
 Win Bastille Battalion (BB) for some definition of "win".
@@ -17,27 +17,40 @@ Utilizes code for BB written by Ezandora
 @author Sacha Mallais (TQuilla #2771003)
 */
 
-int gkBastilleBuffAmount = 11;
 int gkBastilleWinThreshold = 1900;
 
+int bastyThreshold(string configured) {
+	if (!create_matcher("^[1-9][0-9]{0,8}$", configured).find()) return gkBastilleWinThreshold;
+	return configured.to_int();
+}
+
+boolean bastyLockScore(int cheese, int threshold, int games, boolean offered) {
+	return offered && (cheese > threshold || games >= 5);
+}
+
+string bastyNormalize(string arguments) {
+	return replace_all(create_matcher("^\\s+|\\s+$", arguments.to_lower_case()), "");
+}
+
+boolean bastyArgumentsValid(string arguments) {
+	arguments = bastyNormalize(arguments);
+	return arguments=="" || arguments=="win" || arguments=="help" || arguments=="version" || arguments=="threshold"
+		|| create_matcher("^threshold\\s+[1-9][0-9]{0,8}$", arguments).find();
+}
 
 void printHelp() {
 	print_html("<h2>basty</h2>");
-	print_html("<br>Will burn all your Bastille Battalion games in an attempt to get a high score. Locks in whenever it gets over 1900, regardless of other high scores.</br>");
+	print_html("<br>Plays up to five Bastille Battalion games, locking a score above your threshold (default 1900), or the final game when offered. Does not compare the leaderboard.</br>");
 	print_html("<h3>Commands:</h3>");
 	print_html("<br/><strong style=\"color:blue;\">win</strong>: just do 'basty win' from the CLI to 'win' Bastille Battalion!");
-	print_html("<strong style=\"color:blue;\">list</strong>: list the high scores (unimplemented)");
-	print_html("<strong style=\"color:blue;\">buff <i>&lt;number&gt;</i></strong>: with no argument, returns the number of buff potions to drink before playing; with a number argument, sets the number of buff potions to drink (unimplemented)");
-	print_html("<strong style=\"color:blue;\">threshold <i>&lt;number&gt;</i></strong>: with no argument, returns the win threshold; with a number argument, sets win threshold (unimplemented)");
-	print_html("<br>A negative threshold less than -1 means lock in score iff you achieve a the high score AND it is at least the absolute value of the threshold. (unimplemented)</br>");
-	print_html("<br>A threshold of -1 means lock in score iff you win high score. (unimplemented)</br>");
-	print_html("<br>A threshold of 1 means lock in score if you win high score OR it is your last game. (unimplemented)</br>");
-	print_html("<br>A positive threshold over 1 means lock in score if you achieve the threshold score OR it is your last game.</br>");
+	print_html("<strong style=\"color:blue;\">threshold <i>&lt;number&gt;</i></strong>: with no number, shows the threshold; a positive integer sets smm.basty.threshold without playing.");
 }
 
 
 
 boolean playBastille() {
+	if (item_amount($item[Bastille Battalion control rig])<1 || get_property("_bastilleLockedInScore").to_int()>0
+		|| get_property("_bastilleGames").to_int()>=5 || current_round()>0 || (handling_choice() && last_choice()!=1313)) return false;
 	// use the item
 	visit_url("/inv_use.php?pwd&which=3&whichitem=9928", true, false);
 
@@ -50,6 +63,7 @@ boolean playBastille() {
 	int breakout = 100;
 	while (breakout > 0) {
 		breakout -= 1;
+		totalCheeseGained = get_property("_bastilleCheese").to_int();
 		BastilleStateParse(pageText, false);
 		if (__bastille_state.current_choice_adventure_id == 1313) {
 			break;
@@ -84,11 +98,10 @@ boolean playBastille() {
 		} else if (__bastille_state.current_choice_adventure_id == 1316) {
 			//GAME OVER
 			print("GRAND TOTAL CHEESE: " + totalCheeseGained, "blue");
-			if ((totalCheeseGained > 1900 || to_int(get_property("_bastilleGames")) == 5) && pageText.contains_text("Lock in your score")) {
+			if (bastyLockScore(totalCheeseGained, bastyThreshold(get_property("smm.basty.threshold")), to_int(get_property("_bastilleGames")), pageText.contains_text("Lock in your score"))) {
 				print("locking in score", "red");
 				pageText = runBastilleChoice(__bastille_state.current_choice_adventure_id, 1); //lock in score
-				set_property("_bastilleGamesLockedIn", true); // so we don't try and do more
-				return true;
+				return get_property("_bastilleLockedInScore").to_int()>0;
 			} else {// if (!pageText.contains_text("Lock in your score"))
 				pageText = runBastilleChoice(__bastille_state.current_choice_adventure_id, 3); //stop playing
 				return false;
@@ -97,9 +110,7 @@ boolean playBastille() {
 			abort("should never get here!");
 		}
 
-		matcher cheeseMatcher = create_matcher("You gain ([0-9]*) cheese", to_string(pageText));
-		if (find(cheeseMatcher))
-			totalCheeseGained += to_int(group(cheeseMatcher, 1));
+		totalCheeseGained = get_property("_bastilleCheese").to_int();
 		print("total cheese: " + totalCheeseGained, "blue");
 	}
 
@@ -110,31 +121,41 @@ boolean playBastille() {
 
 void doBastille() {
 	int bastilleGamesPlayed = to_int(get_property("_bastilleGames"));
-	while (bastilleGamesPlayed < 5 && !playBastille()) {
-		bastilleGamesPlayed = to_int(get_property("_bastilleGames"));
+	string epoch = today_to_string()+":"+my_ascensions();
+	while (bastilleGamesPlayed < 5) {
+		if (epoch != today_to_string()+":"+my_ascensions()) return;
+		if (playBastille()) return;
+		int after = to_int(get_property("_bastilleGames"));
+		if (after<=bastilleGamesPlayed) {
+			print("Bastille made no game-counter progress; stopping.", "orange");
+			return;
+		}
+		bastilleGamesPlayed = after;
 	}
 }
 
 
 
-// can we do something with these args?
-void verifyArguments(string arguments) {
-}
-
-
 void main(string arguments) {
-	print("basty args: " + arguments, "green");
-	string [int] argv = split_string(arguments, " ");
-
-	if (count(argv) == 1 && argv[0] == "version") {
-		print("basty v" + __basty_version);
-		return;
-	} else if (count(argv) == 1 && argv[0] == "help") {
+	arguments = bastyNormalize(arguments);
+	if (!bastyArgumentsValid(arguments)) {
+		print("Unknown or invalid Bastille command. No games started.", "red");
 		printHelp();
 		return;
 	}
 
-	verifyArguments(arguments);
+	if (arguments == "version") {
+		print("basty v" + __basty_version);
+		return;
+	} else if (arguments == "help") {
+		printHelp();
+		return;
+	} else if (arguments.starts_with("threshold")) {
+		string [int] argv = split_string(arguments, "\\s+");
+		if (count(argv)==2) set_property("smm.basty.threshold", argv[1]);
+		print("Bastille locks above "+bastyThreshold(get_property("smm.basty.threshold"))+" cheese, or the last game when offered.");
+		return;
+	}
 
 	doBastille();
 }

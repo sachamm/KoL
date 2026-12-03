@@ -101,7 +101,7 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **`basty.ash`**
 
-- `printHelp()`: sniff the high scores and stop only when one is beaten (now it locks in over 1900)
+- `printHelp()`: compare a parsed leaderboard before locking a score. The positive `threshold` command now works (default: strictly above 1900); automatic leaderboard modes still need an inspected high-score page. The official setup fixture confirms choice 1313 option 6, but does not contain the leaderboard response.
 
 **`dc.ash`**
 

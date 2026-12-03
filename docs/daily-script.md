@@ -544,3 +544,17 @@ Mafia's HtmlCleaner does not implement sibling axes, and the totals are prose.
 The speculative `isErrorPage` optimization was also retired after review;
 its small, short-circuit native substring checks have no demonstrated
 performance defect that would justify a more complicated parser.
+
+`basty` now accepts only its implemented commands (`win`, `help`, `version`,
+`threshold [positive integer]`, or empty input for play). Invalid or formerly
+unimplemented commands return without starting a game. `threshold` persists
+`smm.basty.threshold` and returns without playing; the default remains strictly
+above 1900, with the final offered game locked regardless. Score accounting
+and lock confirmation use native `_bastilleCheese` and
+`_bastilleLockedInScore`. Missing rigs, exhausted games, a locked score or an
+unrelated active encounter prevent entry. A failed start that does not advance
+`_bastilleGames` stops the outer loop, and a day/ascension change stops it too.
+Twelve logged-out checks cover these command and boundary cases. The test
+harness now includes Bastille's declared Choice-Override dependency and cheese
+data. Leaderboard comparison remains the explicit research item in TODO.md;
+no game or potion was spent to test this change.
