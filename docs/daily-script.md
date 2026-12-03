@@ -36,7 +36,7 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 | `smmdaily fence-status` | Reads persistent fence ownership and pending transfer counts without moving items. |
 | `smmdaily income` | Reports the observed cash-source window; does not buy, sell or claim resource profit. |
 | `smmdaily book` | Books today's purchases as operating spend and prints the ledger. |
-| `smmdaily audit` | Books purchases, checks their prices, and lists daily resources with uses left. Before the nightcap that list still holds what the nightcap steps and `good_night` spend, so run it again after them. |
+| `smmdaily audit` | Books purchases, checks their prices, and lists daily resources with uses left, with the Meat the uses left are worth where a value is measured or priced: forced noncombats at one Shadow Rift force each (`smm.forcedNC.riftValue`), Cinch at a sixtieth of that, Hermit clovers and genie wishes at the average sale price of an 11-leaf clover and a pocket wish, free beach walks at 1,000 (the diet planner's figure). The rest say how many have no value yet. Before the nightcap that list still holds what the nightcap steps and `good_night` spend, so run it again after them. |
 | `smmdaily unfence` | Takes fenced items back out of the closet. |
 | `smmdaily settings` | Every `smm.daily.*` setting with its value and meaning. |
 | `smmdaily reset` | Clears the run lock left by a crashed run. Nothing else is cleared. |

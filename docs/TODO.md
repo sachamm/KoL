@@ -66,7 +66,6 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 - [ ] **New implementations of the legacy tasks.** Only `day.open`, `mp.bootstrap`, `garbo`, the completion phase and the close tasks are new code; the rest wraps `dailyGrind()`.
 - [ ] **Remaining planner coverage.** Shared current-MP, adventure and stomach/liver/spleen pools now exist. Route explicit casts, paid fights and Cup liver consumption declare those costs; other combat/setup casts, diet and legacy organ consumers still need models and reservation enforcement. Banishes need the remaining per-source slot, duration and turn-cost allocation. [resource-planner.md](resource-planner.md)
 - [ ] **Museum valuation**: the Meat price of a Museum place, liquidity values, garbo's price overrides file.
-- [ ] **Values in the audit.** It lists unused daily resources with an owner for each, without a value. The values wait on the measurements in section 7.
 
 ## 5. Museum and collection
 
@@ -90,6 +89,7 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 - [ ] Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded.
 - [ ] The best forced-choice targets against the full Rift reward sequence. The chooser (2026-12-03) compares candidates with a measured 15,000 Meat a Rift force; `smm.forcedNC.candidates` is still empty. Fill it with deterministic noncombats whose reward beats that: a zone whose forced noncombat is always the same choice, checked on a live force.
 - [ ] Calibrate the liquidation model against realised sales.
+- [ ] Values for the audit's other daily resources (free fights, free kills, banishes, copiers, Time-Spinner minutes, Deck draws and the rest). Since 2026-12-03 the audit values forced noncombats, Cinch, Hermit clovers, genie wishes and beach walks (a fifth field in `smmDTPools`); add a value there as each is measured.
 - [ ] Collect live garbo phase samples and reconcile source costs with realised proceeds.
 - [ ] A profitable use for the last Sword charge (99 of 100 used) and saber use (4 of 5) on 2026-11-27; none confirmed.
 

@@ -428,21 +428,25 @@ void smmDTBook() {
 //   label | preference that counts uses | uses a day | what must be owned
 // where the last field is empty, item:<name>, skill:<name>, familiar:<name>,
 // camp:<name> (an item in the campground) or pref:<name>=<value>.
-// A use limit of 0 means "the number of free rests".
+// A use limit of 0 means "the number of free rests". An optional fifth field
+// values one use, in Meat: a number, price:<item> (its average sale price),
+// force (one forced noncombat at the Shadow Rift, smm.forcedNC.riftValue) or
+// force/N (that divided by N). Only measured or priced values are given;
+// the rest wait on the measurements in docs/TODO.md section 7.
 string [int] smmDTPools = {
 	"bat-wing rests|_batWingsRestUsed|11|item:bat wings",
 	"nuns visits|nunsVisits|3|pref:sidequestNunsCompleted=fratboy",
 	"free rests (each refills Cinch: keep them for Fiesta Exit)|timesRested|0|",
-	"Cinch (Fiesta Exit costs 60 and forces a noncombat)|_cinchUsed|100|item:Cincho de Mayo",
-	"spikolodon spikes (force a noncombat)|_spikolodonSpikeUses|5|item:Jurassic Parka",
-	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge duffel bag",
-	"Apriling band tuba (forces a noncombat)|_aprilBandTubaUses|3|item:Apriling band tuba",
-	"Allied Radio drops (sniper support forces a noncombat)|_alliedRadioDropsUsed|3|item:Allied Radio Backpack",
-	"Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell",
-	"free Sneakisol (forces a noncombat)|_freePillKeeperUsed|1|item:Eight Days a Week Pill Keeper",
+	"Cinch (Fiesta Exit costs 60 and forces a noncombat)|_cinchUsed|100|item:Cincho de Mayo|force/60",
+	"spikolodon spikes (force a noncombat)|_spikolodonSpikeUses|5|item:Jurassic Parka|force",
+	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge duffel bag|force",
+	"Apriling band tuba (forces a noncombat)|_aprilBandTubaUses|3|item:Apriling band tuba|force",
+	"Allied Radio drops (sniper support forces a noncombat)|_alliedRadioDropsUsed|3|item:Allied Radio Backpack|force",
+	"Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force",
+	"free Sneakisol (forces a noncombat)|_freePillKeeperUsed|1|item:Eight Days a Week Pill Keeper|force",
 	"License to Chill|_licenseToChillUsed|1|item:License to Chill",
 	"eternal car battery|_eternalCarBatteryUsed|1|item:eternal car battery",
-	"Hermit clovers|_cloversPurchased|3|",
+	"Hermit clovers|_cloversPurchased|3||price:11-leaf clover",
 	"Neverending Party free fights|_neverendingPartyFreeTurns|10|pref:neverendingPartyAlways=true",
 	"God Lobster fights|_godLobsterFights|3|familiar:God Lobster",
 	"Witchess fights|_witchessFights|5|camp:Witchess Set",
@@ -466,11 +470,11 @@ string [int] smmDTPools = {
 	"Macrometeorite|_macrometeoriteUses|10|skill:Macrometeorite",
 	"Powerful Glove battery|_powerfulGloveBatteryPowerUsed|100|item:Powerful Glove",
 	"latte refills|_latteRefillsUsed|3|item:latte lovers member's mug",
-	"genie wishes|_genieWishesUsed|3|item:genie bottle",
+	"genie wishes|_genieWishesUsed|3|item:genie bottle|price:pocket wish",
 	"monkey paw wishes|_monkeyPawWishesUsed|5|item:cursed monkey's paw",
 	"Deck of Every Card draws|_deckCardsDrawn|15|item:Deck of Every Card",
 	"Time-Spinner minutes|_timeSpinnerMinutesUsed|10|item:Time-Spinner",
-	"free beach walks|_freeBeachWalksUsed|11|item:Beach Comb",
+	"free beach walks|_freeBeachWalksUsed|11|item:Beach Comb|1000",
 	"Sweat Out Some Booze|_sweatOutSomeBoozeUsed|3|item:designer sweatpants",
 	"Bastille Battalion|_bastilleGames|1|item:Bastille Battalion control rig",
 	"molehill mountain|_molehillMountainUsed|1|item:molehill mountain",
@@ -483,6 +487,7 @@ record SmmDPool {
 	int limit;
 	string kind; // "", item, skill, familiar, camp, pref
 	string need;
+	string value; // see the table's comment
 };
 
 SmmDPool smmDTParsePool(string line) {
@@ -493,6 +498,7 @@ SmmDPool smmDTParsePool(string line) {
 	pool.pref = fields[1];
 	pool.limit = fields[2].to_int();
 	string owned = count(fields) > 3 ? fields[3] : "";
+	pool.value = count(fields) > 4 ? fields[4] : "";
 	int colon = owned.index_of(":");
 	if (colon > 0) {
 		pool.kind = owned.substring(0, colon);
@@ -504,6 +510,8 @@ SmmDPool smmDTParsePool(string line) {
 // "" when the pool's requirement is written correctly and names something real.
 string smmDTPoolProblem(SmmDPool pool) {
 	if (pool.label == "" || pool.pref == "") return "needs a label and a preference";
+	if (pool.value != "" && !pool.value.is_integer() && pool.value != "force" && !pool.value.starts_with("force/") && !(pool.value.starts_with("price:") && pool.value.substring(6).to_item() != $item[none]))
+		return "unknown value " + pool.value;
 	switch (pool.kind) {
 	case "": return "";
 	case "item": return pool.need.to_item() != $item[none] ? "" : "no item called " + pool.need;
@@ -536,6 +544,30 @@ int smmDTPoolUsed(string value) {
 	return value.to_int();
 }
 
+// Meat a use is worth, or -1 when the table gives no value. riftForce is one
+// forced noncombat's worth; price holds average sale prices (tests pass theirs).
+float smmDTPoolUnitValue(SmmDPool pool, float riftForce, float [item] price) {
+	string v = pool.value;
+	if (v == "") return -1.0;
+	if (v.is_integer()) return v.to_float();
+	if (v == "force") return riftForce;
+	if (v.starts_with("force/") && v.substring(6).is_integer() && v.substring(6).to_int() > 0) return riftForce / v.substring(6).to_int();
+	if (v.starts_with("price:")) {
+		item it = v.substring(6).to_item();
+		return it == $item[none] ? -1.0 : price[it];
+	}
+	return -1.0;
+}
+
+float smmDTPoolUnitValue(SmmDPool pool) {
+	float [item] price;
+	if (pool.value.starts_with("price:")) {
+		item it = pool.value.substring(6).to_item();
+		if (it != $item[none]) price[it] = smmSpendAveragePrice(it);
+	}
+	return smmDTPoolUnitValue(pool, forcedNcRiftValue(), price);
+}
+
 string smmDTPoolOwner(SmmDPool pool) {
  string pref = pool.pref.to_lower_case();
  if (pref == "timesrested" || pref.contains_text("cinch") || pref.contains_text("spikolodon") || pref.contains_text("avalanche")) return "forced.nc";
@@ -558,6 +590,8 @@ string smmDTPoolBlocked(SmmDPool pool) {
 
 void smmDTAudit() {
 	int open = 0;
+	float openValue = 0;
+	int unvalued = 0;
 	print("smmDaily: daily resource outcomes (unspent does not by itself mean wasted):", "blue");
 	// the nightcap and good_night spend much of this list
 	if (my_inebriety() <= inebriety_limit())
@@ -576,9 +610,16 @@ void smmDTAudit() {
    if (get_property("_smm.daily.failed." + task) == smmDEpoch()) failed = true;
   string state = smmDailyResourceState(used, limit, smmDTPoolBlocked(pool), get_property("smm.daily.resourceReason." + pool.pref), owner, failed);
   if (used < limit) open += 1;
-  print("&nbsp;&nbsp;" + pool.label + ": " + used + " of " + limit + "; owner " + owner + "; " + state);
+  float unit = smmDTPoolUnitValue(pool);
+  string worth = "";
+  if (used < limit && unit >= 0) {
+   openValue += (limit - used) * unit;
+   worth = "; about " + to_string(round((limit - used) * unit), "%,d") + " Meat unspent";
+  } else if (used < limit) unvalued += 1;
+  print("&nbsp;&nbsp;" + pool.label + ": " + used + " of " + limit + "; owner " + owner + "; " + state + worth);
 	}
 	if (open == 0) print("&nbsp;&nbsp;none");
+	else print("&nbsp;&nbsp;valued uses left: about " + to_string(round(openValue), "%,d") + " Meat" + (unvalued > 0 ? "; " + unvalued + " more have no measured value yet" : ""));
  SmmRPResource [string] shared = smmRPLiveResources();
  SmmRPReservation [int] reservations = smmRPReservations();
  print("Shared planner pools: remaining capacity and reservations; availability is not proof of a profitable action.", "blue");
@@ -589,7 +630,7 @@ void smmDTAudit() {
   print("&nbsp;&nbsp;" + id + ": " + (pool.known ? pool.remaining.to_string() : "unknown")
    + (owners != "" ? "; reserved " + owners : "; no planner reservation") + (pool.reason != "" ? "; " + pool.reason : ""));
  }
-	smmDLog("close.report", "NOTE", open + " daily resources still have uses left; Museum grinds used " + smmDMuseumTurnsUsed() + " of "
+	smmDLog("close.report", "NOTE", open + " daily resources still have uses left (about " + round(openValue) + " Meat of them valued); Museum grinds used " + smmDMuseumTurnsUsed() + " of "
 		+ smmDSettingInt("museumTurns") + " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
 		+ ", net " + smmSpendNet());
 }

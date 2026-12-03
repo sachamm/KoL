@@ -351,6 +351,13 @@ void testAuditTable() {
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1|pref:noEquals")) != "", "a pref requirement needs name=value");
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1|wand:thing")) != "", "an unknown kind of requirement is reported");
 	check(smmDTPoolProblem(smmDTParsePool("only a label")) != "", "a short line is reported");
+	float [item] poolPrice = {$item[pocket wish]: 48000.0};
+	check(smmDTPoolUnitValue(smmDTParsePool("w|_genieWishesUsed|3|item:genie bottle|price:pocket wish"), 15000.0, poolPrice) == 48000.0, "a priced pool is worth its item");
+	check(smmDTPoolUnitValue(smmDTParsePool("c|_cinchUsed|100|item:Cincho de Mayo|force/60"), 15000.0, poolPrice) == 250.0, "Cinch is worth a sixtieth of a force");
+	check(smmDTPoolUnitValue(smmDTParsePool("s|_x|5|item:Jurassic Parka|force"), 15000.0, poolPrice) == 15000.0, "a forced noncombat is worth a Rift force");
+	check(smmDTPoolUnitValue(smmDTParsePool("b|_x|11|item:Beach Comb|1000"), 15000.0, poolPrice) == 1000.0, "a plain number is Meat");
+	check(smmDTPoolUnitValue(smmDTParsePool("n|_x|10|"), 15000.0, poolPrice) < 0, "no value given: unvalued");
+	check(smmDTPoolProblem(smmDTParsePool("x|_x|1||price:no such item zzz")) != "", "a value naming no item is reported");
 	check(smmDTPoolUsed("true") == 1 && smmDTPoolUsed("false") == 0 && smmDTPoolUsed("") == 0 && smmDTPoolUsed("7") == 7, "use counts from number and true/false preferences");
 }
 
