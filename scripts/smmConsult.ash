@@ -439,6 +439,9 @@ boolean canStagger(monster foe) {
 		return false;
 	if (foe == $monster[Normal hobo]) return false;
 	if (foe == $monster[drippy tree] || foe == $monster[drippy bat] || foe == $monster[drippy reveler]) return false;
+	// KoLmafia's data has no stagger-immunity flag. Bosses are the usual
+	// immune case, and planning without a stagger is only slower, never unsafe.
+	if (foe.boss) return false;
 
 	return monster_level_adjustment() < 100;
 }
@@ -1279,21 +1282,6 @@ string setupAborts(monster foe) {
 string resyncMonsterStats() {
 	print("REFRESH!", "orange");
 	return visit_url("/fight.php", true, false);
-
-// 	if (scriptString != "" && scriptString != setupAborts(foe)) {
-// 		// if we're pickpocketing or something else, that will suffice
-// 	} else { // otherwise do some kind of default action
-// 		if (inRonin())
-// 			scriptString += macroForAction(defaultAttack(foe)); // means we're doing the default action twice
-// 		else {
-// 			if (my_hp() < 200)
-// 				scriptString += "skill Silent Treatment;";
-// 			else
-// 				scriptString += "skill Blood Bucatini;";
-// 		}
-// 	}
-// 	gAccumulatedResponse += executeScript(scriptString);
-// 	scriptString = "";
 }
 
 
