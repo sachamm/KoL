@@ -3,6 +3,14 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ SmmIRFamiliarQuote current=smmIRFamiliarQuote(my_familiar(),equipped_item($slot[familiar]));
+ check(current.known && current.items==item_drop_modifier() && current.meat==meat_drop_modifier(),"the current familiar's value uses actual full-outfit modifiers");
+ check(!smmIRFamiliarQuote($familiar[Robortender],$item[none]).known,"a logged-out unowned familiar cannot acquire a speculative value");
+ smmIRPoolSnapshotValid=true;
+ smmIRFamiliarQuotes[$familiar[Robortender].to_int()+":"+$item[none].to_int()]=new SmmIRFamiliarQuote(true,123,456,78);
+ SmmIRFamiliarQuote cached=smmIRFamiliarQuote($familiar[Robortender],$item[none]);
+ check(cached.known && cached.items==123 && cached.meat==456 && cached.weight==78,"one generation reuses the complete native familiar/equipment speculation rather than rebuilding it from the old familiar");
+ clear(smmIRFamiliarQuotes); smmIRPoolSnapshotValid=false;
  SmmIRWork hulk; hulk.kind="ember.hulk"; hulk.foe=$monster[Embering Hulk]; hulk.product=$item[embering hunk]; hulk.ingredient1=$item[miniature Embering Hulk]; hulk.allowed_turns=1;
  check(!smmIREmberHulkReady(hulk) && !smmIREmberDispatch(hulk),"a Hulk worker cannot use an item or flag while logged out");
  check(smmIRExpectedOutputs(hulk)[$item[embering hunk]],"the conditional Hulk reward is recorded as an attempted collection source even on failure");

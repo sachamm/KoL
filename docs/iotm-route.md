@@ -560,3 +560,17 @@ locket action, so changed conditions or modifier behavior invalidate a queued
 candidate. The new fixture passes 15 cases for exact gates, expiry, incomplete
 models, native pair matching, scaling and duplicate refusal. Fresh account
 measurements and game acceptance remain distinct from these offline checks.
+
+The December 4 familiar comparison uses native local `speculate familiar` plus
+the familiar's actual equipment to obtain full prospective item/Meat modifiers.
+It includes equipment weight changes rather than subtracting the old familiar
+and reusing its weight adjustment blindly. Percentage-weight changes without
+a supported forecast are excluded. Quotes are cached only for one immutable
+generation pass; workers and legacy comparisons get fresh values.
+
+The legacy fax worker compares the known target against the route's familiar
+models after preparing its initial outfit, excludes Sword replacement, and
+rechecks the actual selected outfit before keeping the change. It restores the
+baseline policy when the real alternative fails to improve value. No new fax
+or clan interaction is introduced. Body (41), liquidity (23), Peridot (20) and
+entrypoint offline checks pass; account acceptance remains separate.

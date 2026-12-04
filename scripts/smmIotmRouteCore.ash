@@ -507,19 +507,38 @@ item smmIRTurkeyProduct(int index) {
     return $item[none]; // random olives/drinks, HP/MP and buff get no invented cash premium
 }
 
+record SmmIRFamiliarQuote { boolean known; float items; float meat; int weight; };
+SmmIRFamiliarQuote [string] smmIRFamiliarQuotes;
+SmmIRFamiliarQuote smmIRFamiliarQuote(familiar fam,item eq) {
+ SmmIRFamiliarQuote quote;
+ if (fam==my_familiar() && eq==equipped_item($slot[familiar]))
+  return new SmmIRFamiliarQuote(true,item_drop_modifier(),meat_drop_modifier(),familiar_weight(fam)+weight_adjustment());
+ string key=fam.to_int()+":"+eq.to_int();
+ if (smmIRPoolSnapshotValid && (smmIRFamiliarQuotes contains key)) return smmIRFamiliarQuotes[key];
+ if (my_id()<1 || !have_familiar(fam) || numeric_modifier("Familiar Weight Percent")!=0) return quote;
+ string equipment=eq==$item[none] ? "unequip familiar" : "equip familiar "+eq;
+ if (!cli_execute("speculate familiar "+fam+";"+equipment+";quiet")) return quote;
+ if (numeric_modifier("_spec","Familiar Weight Percent")!=0) return quote;
+ quote.known=true; quote.items=numeric_modifier("_spec","Item Drop"); quote.meat=numeric_modifier("_spec","Meat Drop");
+ quote.weight=max(1,familiar_weight(fam)+weight_adjustment()
+     +numeric_modifier("_spec","Familiar Weight")-numeric_modifier("Familiar Weight")
+     +numeric_modifier("_spec","Hidden Familiar Weight")-numeric_modifier("Hidden Familiar Weight"));
+ if (smmIRPoolSnapshotValid) smmIRFamiliarQuotes[key]=quote;
+ return quote;
+}
+
 float smmIRFamiliarBonus(monster foe, familiar fam, item eq,string source) {
-    int weight=familiar_weight(fam)+weight_adjustment();
-    float items=numeric_modifier(fam,"Item Drop",weight,eq);
-    float meat=numeric_modifier(fam,"Meat Drop",weight,eq);
-    float result=smmIRLoot(foe,item_drop_modifier()-numeric_modifier(my_familiar(),"Item Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+items,false)
-        + meat_drop(foe)*(1+(meat_drop_modifier()-numeric_modifier(my_familiar(),"Meat Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+meat)/100.0);
-    float prospective=item_drop_modifier()-numeric_modifier(my_familiar(),"Item Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+items;
+    SmmIRFamiliarQuote quote=smmIRFamiliarQuote(fam,eq);
+    if (!quote.known) return 0;
+    int weight=quote.weight;
+    float result=smmIRLoot(foe,quote.items,false)+meat_drop(foe)*(1+quote.meat/100.0);
+    float prospective=quote.items;
     foreach product, chance in smmCDChances(foe,source,prospective) result+=chance*smmIRRewardValue(product);
     monster target=to_monster(get_property("swordOfSWordsMonster"));
     if (fam==$familiar[Sword of S Words] && target!=$monster[none] && target.copyable && foe.copyable && !foe.boss
         && get_property("_swordOfSWordsKills").to_int()<100) {
         if (!smmIRSimpleLoot(foe) || !smmIRSimpleLoot(target)) return 0;
-        float item_bonus=item_drop_modifier()-numeric_modifier(my_familiar(),"Item Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+items;
+        float item_bonus=quote.items;
         result-=smmIRLoot(foe,item_bonus,false); result+=smmIRLoot(target,item_bonus,false);
     }
     if (fam==$familiar[Robortender]) {
@@ -537,9 +556,10 @@ float smmIRFamiliarBonus(monster foe, familiar fam, item eq,string source) {
 
 float smmIRFamiliarBonus(monster foe, familiar fam, item eq) { return smmIRFamiliarBonus(foe,fam,eq,""); }
 
-SmmIRWork smmIRCombatLoadout(monster foe,string source) {
+SmmIRWork smmIRCombatLoadout(monster foe,string source,boolean replacements) {
     SmmIRWork work;
     work.companion=my_familiar(); work.companion_equipment=equipped_item($slot[familiar]);
+    if (!replacements && work.companion==$familiar[Sword of S Words]) { work.companion=$familiar[none]; work.companion_equipment=$item[none]; }
     float best=smmIRFamiliarBonus(foe,work.companion,work.companion_equipment,source);
     familiar [int] families={$familiar[Robortender],$familiar[Mini Kiwi],$familiar[Skeleton of Crimbo Past],$familiar[Meat Shield Maiden],$familiar[Cooler Yeti],$familiar[Peace Turkey]};
     foreach i, fam in families if (have_familiar(fam)) {
@@ -547,7 +567,7 @@ SmmIRWork smmIRCombatLoadout(monster foe,string source) {
         float value=smmIRFamiliarBonus(foe,fam,eq,source);
         if (value>best) { best=value; work.companion=fam; work.companion_equipment=eq; }
     }
-    if (have_familiar($familiar[Sword of S Words]) && get_property("_swordOfSWordsKills").to_int()<100
+    if (replacements && have_familiar($familiar[Sword of S Words]) && get_property("_swordOfSWordsKills").to_int()<100
         && smmRPSpendable("sword.loot",smmIROwner,smmIRPools(),smmRPReservations())>0) {
         familiar fam=$familiar[Sword of S Words]; item eq=familiar_equipped_equipment(fam);
         float value=smmIRFamiliarBonus(foe,fam,eq,source);
@@ -555,6 +575,7 @@ SmmIRWork smmIRCombatLoadout(monster foe,string source) {
     }
     return work;
 }
+SmmIRWork smmIRCombatLoadout(monster foe,string source) { return smmIRCombatLoadout(foe,source,true); }
 SmmIRWork smmIRCombatLoadout(monster foe) { return smmIRCombatLoadout(foe,""); }
 
 float smmIRCombatValue(monster foe, SmmIRWork gear) {

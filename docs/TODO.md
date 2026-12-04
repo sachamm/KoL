@@ -127,7 +127,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - kGB, pillkeeper, frosty hand (cargo pocket)
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
-- `burnFax()`: figure out benefit from other fams
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `spikolodonSneak()`: which outfit is best for each free combat
 - `grindJelly()`: make this more general, look for specific buffs

@@ -77,6 +77,7 @@ void smmIRGenerateMuseumDeposits() {
 
 SmmRPPlan smmIRGenerate() {
     clear(smmIRActions); clear(smmIRWorkers);
+    clear(smmIRFamiliarQuotes);
     smmCDLoad();
     // Generators only read state, so one pool snapshot serves the whole pass
     // instead of re-reading every pool for each candidate monster.

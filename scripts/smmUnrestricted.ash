@@ -2950,6 +2950,17 @@ void burnFax(boolean putFax) {
 	}
 	automate_dressup($location[none], selector, familiarSelector, maxString);
 
+	// Compare the known fax target after the first real outfit is prepared.
+	// Replacement loot is not allowed to change this native target's promise.
+	familiar baseline=my_familiar(); item baselineEquipment=equipped_item($slot[familiar]);
+	float baselineValue=smmIRFamiliarBonus(monsterToFight,baseline,baselineEquipment);
+	SmmIRWork alternative=smmIRCombatLoadout(monsterToFight,"",false);
+	if (alternative.companion!=$familiar[none] && alternative.companion!=baseline) {
+		automate_dressup($location[none],selector,alternative.companion.to_string(),maxString);
+		float actual=smmIRFamiliarBonus(monsterToFight,my_familiar(),equipped_item($slot[familiar]));
+		if (actual<=baselineValue) automate_dressup($location[none],selector,baseline.to_string(),maxString);
+	}
+
 	healAndRemoveDebuffsWithMPRestore();
 	anyAdventure(new AdventureRecord($location[none], $skill[none], $item[photocopied monster]));
 
