@@ -275,7 +275,7 @@ void smmDUseFreeMP(string source) {
 		item back = equipped_item($slot[back]);
 		if (back != $item[bat wings]) ok = equip($slot[back], $item[bat wings]);
 		smmDRequireActiveDay();
-		if (ok) ok = use_skill(1, $skill[Rest upside down]);
+		if (ok) ok = smmRPUseSkill(1, $skill[Rest upside down]);
 		if (back != $item[bat wings]) {
 			boolean restored = equip($slot[back], back); // $item[none] takes the wings off again
 			if (!restored) print("smmDaily: could not put " + back + " back on after resting upside down.", "orange");
@@ -393,7 +393,7 @@ boolean smmDHealToTarget(int target) {
   if (smmDTestMode) {
    if (smmDTestHealAction == "") abort("healing test callback is required");
    healed = call boolean smmDTestHealAction(healer);
-  } else healed = use_skill(1, healer);
+  } else healed = smmRPUseSkill(1, healer);
   smmDRequireActiveDay();
   if (!healed || smmDReadHealingState().hp <= before) return false;
  }
@@ -414,7 +414,7 @@ boolean smmDDeliberateBeatenUp(int beatenUp, string lastEncounter) {
 boolean smmDCureBeatenUp() {
 	if (have_effect($effect[Beaten Up]) <= 0) return true;
 	skill walrus = $skill[Tongue of the Walrus];
-	if (have_skill(walrus) && my_mp() >= mp_cost(walrus)) use_skill(1, walrus);
+	if (have_skill(walrus) && my_mp() >= mp_cost(walrus)) smmRPUseSkill(1, walrus);
 	return have_effect($effect[Beaten Up]) <= 0;
 }
 

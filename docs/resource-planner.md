@@ -42,7 +42,14 @@ liver hold disables a nightcap. Diet sweat, summon, Recall and Ode casts use
 the shared skill reservation gate. The shared consumption helpers and
 `use_skill_if_needed` also enforce applicable holds. Other direct native
 combat/setup and legacy calls still need explicit models; importing the
-planner does not intercept them globally.
+planner does not intercept them globally. Direct ASH casts in the automation,
+consult, daily setup, FantasyRealm and unrestricted helpers now use the shared
+reservation wrapper, preserving native return types. PvP and legacy spleen
+consumption use the guarded helpers. The shared macro executor checks complete
+explicit setup costs and inserts a server-side MP floor before each cast,
+including repeats; held daily-charge loops need a bounded worker and refuse.
+Unknown macro skill expressions and conditional costs are conservative under
+holds. Third-party native calls and macro submissions still require integration.
 Shared skill selectors also honor explicit MP holds, even for skills without
 a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
 active reservation, the prior selector eligibility behavior is retained.

@@ -129,7 +129,7 @@ void smmIRAccountTurns(int turns) {
 // Wrappers are the boundary replaced by the isolated regression harness.
 string smmIRVisit(string url) { return visit_url(url); }
 boolean smmIRCast(skill sk) {
-    return sk!=$skill[none] && have_skill(sk) && mp_cost(sk)<=smmIRMPAvailable() && use_skill(1,sk);
+    return sk!=$skill[none] && have_skill(sk) && mp_cost(sk)<=smmIRMPAvailable() && smmRPUseSkill(1,sk);
 }
 int smmIRQuote(item it) { return mall_price(it); }
 int smmIRTurns() { return my_turncount(); }

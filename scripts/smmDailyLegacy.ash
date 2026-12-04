@@ -166,7 +166,7 @@ boolean smmDLPregrindDone() {
 void smmDLPregrind() {
 	int birdsToSeek = 6 - to_int(get_property("_birdsSoughtToday"));
 	if (have_skill($skill[seek out a bird]) && birdsToSeek > 0) {
-		if (!use_skill($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
+		if (!smmRPUseSkill($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
 			print("couldn't seek out all " + birdsToSeek + " birds, continuing", "orange");
 	}
 	maximizeForItemDrop(1, $location[none]);

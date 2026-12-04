@@ -1711,7 +1711,7 @@ void smmStartFreeSkillFight(skill source) {
 	}
 	string encounter = get_property("lastEncounter");
 	smmDRequireActiveDay();
-	string reply = use_skill(source);
+	string reply = smmRPUseSkill(source);
 	smmDRequireActiveDay();
 	if (smmAdventureLimitReply(reply) && current_round() == 0 && !handling_choice() && get_property("lastEncounter") == encounter)
 		smmAdventureUnavailableReason = source + " reached its summon limit without an encounter";
@@ -1734,7 +1734,7 @@ string getToAdventure(AdventureRecord advRecord) {
 
 	} else if (advRecord.skillToUse != $skill[none]) {
 		preAdventureChecks();
-		return use_skill(advRecord.skillToUse);
+		return smmRPUseSkill(advRecord.skillToUse);
 	}
 
     abort("getToAdventure: invalid AdventureRecord. No function, location, item or skill to use");
@@ -2186,7 +2186,7 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 		PrioritySkillRecord replacer=chooseReplaceMonsterSkill();
 		if (replacer.theSkill!=$skill[none] && unbanishedNonTargets == 1) { // replacing among several non-targets need not produce a target
 			rval += visit_url("/fight.php?action=steal", true, false); // pickpocket if able
-			rval += use_skill(replacer.theSkill);
+			rval += smmRPUseSkill(replacer.theSkill);
 			// drop to FIGHT
 
 		// FREE-RUNAWAY
@@ -2202,7 +2202,7 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 			if (banisher.theSkill != $skill[none]) {
 				print("RECOMMENDING BANISHER: " + banisher.theSkill, "green");
 				rval += visit_url("/fight.php?action=steal", true, false); // pickpocket if able
-				use_skill(banisher.theSkill);
+				smmRPUseSkill(banisher.theSkill);
 				if (banisher.theSkill == $skill[Spring Kick]) // doesn't end combat
 				    run_combat(); // or use defaultKill()???
 				assert(!inCombat(), "targetMobFightHelper: tried to banish, but we're still in combat");
@@ -2349,7 +2349,7 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 					print("targetMob: mapping (map the monsters) target monster: " + target_monsters[0], "green");
 					if (!to_boolean(get_property("mappingMonsters"))) {
 						smmDRequireActiveDay();
-						if (!use_skill(1, $skill[Map the Monsters]))
+						if (!smmRPUseSkill(1, $skill[Map the Monsters]))
 							abort("tried to cast map the monsters but it didn't work!");
 						smmDRequireActiveDay();
 					}
@@ -2626,7 +2626,7 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	unused = cli_execute("summon meat"); // +100% Meat
 
 	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie])
-		use_skill($skill[Bind Lasagmbie]);
+		smmRPUseSkill($skill[Bind Lasagmbie]);
 
 	if (isAsdonWorkshed())
 		fueled_asdonmartin("observantly", turnsToBuffFor);
@@ -2639,7 +2639,7 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 
 	// Aug 7
 	if (!"_aug7Cast".get_property().to_boolean())
-		use_skill($skill[Aug. 7th: Lighthouse Day!]);
+		smmRPUseSkill($skill[Aug. 7th: Lighthouse Day!]);
 
 	// SPLEEN -- Sweet Synthesis
 	if (maxSynthesisCostPerTurn>0 && !smmSynthesizeWithinCost($effect[Synthesis: Greed],turnsToBuffFor,maxSynthesisCostPerTurn))
@@ -2689,7 +2689,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if (!to_boolean(get_property("_daycareSpa"))) cli_execute("daycare mysticality"); // +25%
 	if (to_int(get_property("_poolGames")) < 3) cli_execute("pool 3"); // +10%
 	briefcase_if_needed($effect[Items Are Forever], turnsToBuffFor);
-	//boolean unused = use_skill(1, $skill[Visit your Favorite Bird]);
+	//boolean unused = smmRPUseSkill(1, $skill[Visit your Favorite Bird]);
 	if (!to_boolean(get_property("_favoriteBirdVisited"))) {
 		buffIfNeededWithUneffect($skill[Visit your Favorite Bird]);
 		buffIfNeededWithUneffect($skill[Seek Out a Bird], turnsToBuffFor);
@@ -2704,7 +2704,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		use($item[portable steam unit]);
 
 	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost])
-		use_skill($skill[Bind Spice Ghost]);
+		smmRPUseSkill($skill[Bind Spice Ghost]);
 
 	int thingfinderCastsAvailable = 10 - to_int(get_property("_thingfinderCasts"));
 	if (my_class() == $class[Accordion Thief] && thingfinderCastsAvailable > 0 && my_level() >= 15)
@@ -2715,7 +2715,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 
 	// Aug 7
 	if (!"_aug7Cast".get_property().to_boolean())
-		use_skill($skill[Aug. 7th: Lighthouse Day!]);
+		smmRPUseSkill($skill[Aug. 7th: Lighthouse Day!]);
 
 	// these ones have a cost associated
 	if (!to_boolean(get_property("_madTeaParty"))) cli_execute("hatter 28"); // +20%

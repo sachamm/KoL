@@ -1216,7 +1216,7 @@ boolean canLatte() {
 // use the latte lover's mug whenever we'd get all the MP gain or when we need the HP to avoid dying
 boolean checkLatte() {
 	if (canLatte() && ((my_hp() <= safeExpectedDamageTaken()) || (my_mp() < my_maxmp() / 2))) {
-		use_skill($skill[Gulp Latte]);
+		smmRPUseSkill($skill[Gulp Latte]);
 		return true;
 	}
 	return false;
@@ -1307,7 +1307,7 @@ string startFight(monster foe) {
 		if (item_amount($item[Yellow Rocket]) > 0 && have_effect($effect[Everything Looks Yellow]) == 0) {
 			if (foe == $monster[swarm of scarab beatles]) {
 				// don't need to pickpocket, Disintegrate will get it all
-// 				use_skill($skill[Disintegrate]);
+// 				smmRPUseSkill($skill[Disintegrate]);
 				throw_item($item[Yellow Rocket]);
 				exit;
 			}

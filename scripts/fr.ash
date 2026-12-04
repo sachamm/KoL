@@ -144,9 +144,9 @@ void dressForFRZone(location frloc) {
 			break;
 
 		case $location[The Ley Nexus]:
-			use_skill($skill[Quiet Judgement]);
-			use_skill($skill[The Magical Mojomuscular Melody]);
-			use_skill($skill[Stevedave's Shanty of Superiority]);
+			smmRPUseSkill($skill[Quiet Judgement]);
+			smmRPUseSkill($skill[The Magical Mojomuscular Melody]);
+			smmRPUseSkill($skill[Stevedave's Shanty of Superiority]);
 			clearAutomateDressup();
 			maximize("10 mys, elemental dmg, effective, +equip fantasyrealm g. e. m.", false);
 			if (my_buffedstat($stat[mysticality]) < 500) cli_execute("telescope look high");
@@ -163,9 +163,9 @@ void dressForFRZone(location frloc) {
 			break;
 
 		case $location[The Ogre Chieftain's Keep]:
-			use_skill($skill[Quiet Determination]);
-			use_skill($skill[The Power Ballad of the Arrowsmith]);
-			use_skill($skill[Stevedave's Shanty of Superiority]);
+			smmRPUseSkill($skill[Quiet Determination]);
+			smmRPUseSkill($skill[The Power Ballad of the Arrowsmith]);
+			smmRPUseSkill($skill[Stevedave's Shanty of Superiority]);
 			clearAutomateDressup();
 			maximize("100 mus, effective, +equip fantasyrealm g. e. m.", false);
 			maximize("100 mus, effective, +equip fantasyrealm g. e. m.", false); // first run doesn't get everything for some reason

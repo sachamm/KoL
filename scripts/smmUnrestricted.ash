@@ -1793,7 +1793,7 @@ void grindEldritchHorror(boolean useSweetSynthesis) {
 	set_property(kSpikolodonNextCombatKey, "true");
 	healAndRemoveDebuffsWithMPRestore();
 	use_if_needed($item[crappy waiter disguise], $effect[Crappily Disguised as a Waiter], 1);
-	use_skill($skill[Evoke Eldritch Horror]);
+	smmRPUseSkill($skill[Evoke Eldritch Horror]);
 
 	if (have_effect($effect[Crappily Disguised as a Waiter]) > 0) {
 		string savedProperty = get_property("choiceAdventure855");
@@ -2555,7 +2555,7 @@ int [item] burnFreeCrafting() {
 	if (inigosCasts > 0) {
 		restore_mp(100 * inigosCasts);
 		ensureSongRoom($skill[Inigo's Incantation of Inspiration]);
-		if (!use_skill(inigosCasts, $skill[Inigo's Incantation of Inspiration]))
+		if (!smmRPUseSkill(inigosCasts, $skill[Inigo's Incantation of Inspiration]))
 			abort("failed casting inigo's");
 	}
 	clear(freeCraftingStockChecks);
@@ -3283,7 +3283,7 @@ void setupItems() {
 
 	if (item_amount($item[soap knife]) > 0)
 		put_closet(item_amount($item[soap knife]), $item[soap knife]);
-	use_skill($skill[That's Not a Knife]);
+	smmRPUseSkill($skill[That's Not a Knife]);
 
 	voteInVotingBooth();
 
@@ -3369,17 +3369,17 @@ void secondBreakfast(int [location] endGameTurnsSpent) {
 
 	// STUFF THAT COSTS MANA AFTER THIS -- these first ones cost lots of mana
 	if (my_basestat($stat[moxie]) >= 133) { // 150 minus some to allow for stat gains and wearing later in the day
-		use_skill(1, $skill[Ceci N'Est Pas Un Chapeau]);
+		smmRPUseSkill(1, $skill[Ceci N'Est Pas Un Chapeau]);
 		assert(have_item($item[no hat]), "didn't get no hat!");
 	}
 
 	if (have_skill($skill[canticle of carboloading])) {
-		use_skill(1, $skill[canticle of carboloading]);
+		smmRPUseSkill(1, $skill[canticle of carboloading]);
 	}
 
 	healAndRemoveDebuffsWithMPRestore();
-	use_skill(1, $skill[blood blade]);
-	use_skill(1, $skill[blood blade]);
+	smmRPUseSkill(1, $skill[blood blade]);
+	smmRPUseSkill(1, $skill[blood blade]);
 	if (!have_item($item[maple magnet]))
 		fullAcquire($item[maple magnet]);
 
@@ -3435,7 +3435,7 @@ boolean LOVprep() {
 	cli_execute("uneffect arrowsmith, sonata, cantata, ur-kel");
 	buffIfNeededWithUneffect($skill[The Magical Mojomuscular Melody]);
 	if (my_class() == $class[pastamancer] && have_skill($skill[Dismiss Pasta Thrall]))
-		use_skill($skill[Dismiss Pasta Thrall]);
+		smmRPUseSkill($skill[Dismiss Pasta Thrall]);
 
 	string maxString = "-familiar, -melee, pickpocket chance, init";
 	if (!have_item($item[broken champagne bottle]) || to_int(get_property("garbageChampagneCharge")) == 0) {
@@ -3922,7 +3922,7 @@ void burnBuffs() {
 	}
 	if ((get_property("spacegateAlways").to_boolean() || get_property("_spacegateToday").to_boolean())
 		&& get_property("spacegateVaccine3").to_boolean() && !get_property("_spacegateVaccine").to_boolean()) unused=cli_execute("spacegate vaccine 3");
-	if (have_skill($skill[Incredible Self-Esteem]) && !get_property("_incredibleSelfEsteemCast").to_boolean() && my_mp()>=mp_cost($skill[Incredible Self-Esteem])) unused=use_skill(1,$skill[Incredible Self-Esteem]);
+	if (have_skill($skill[Incredible Self-Esteem]) && !get_property("_incredibleSelfEsteemCast").to_boolean() && my_mp()>=mp_cost($skill[Incredible Self-Esteem])) unused=smmRPUseSkill(1,$skill[Incredible Self-Esteem]);
 	if ((get_property("daycareOpen").to_boolean() || get_property("_daycareToday").to_boolean()) && !get_property("_daycareSpa").to_boolean()) unused=cli_execute("daycare mysticality");
 	if (item_amount($item[circle drum])>0 && !get_property("_circleDrumUsed").to_boolean()) unused=cli_execute("use circle drum");
 
@@ -3934,7 +3934,7 @@ void burnBuffs() {
 		if (used<0 || !have_skill(sk)) continue;
 		int left=max(0,3-used);
 		if (mp_cost(sk)>0) left=min(left,my_mp()/mp_cost(sk));
-		if (left>0) unused=use_skill(left,sk);
+		if (left>0) unused=smmRPUseSkill(left,sk);
 	}
 
     // visit Lyle with the candy cane sword for 10 turns of Peppermint Rush
@@ -3951,12 +3951,12 @@ void burnBuffs() {
 	if (!get_property("_lyleFavored").to_boolean()) unused=cli_execute("monorail");
 
 	if (have_skill($skill[Aug. 24th: Waffle Day!]) && canAugustSkill(24) && my_mp()>=mp_cost($skill[Aug. 24th: Waffle Day!]))
-	    unused = use_skill(1, $skill[Aug. 24th: Waffle Day!]);
+	    unused = smmRPUseSkill(1, $skill[Aug. 24th: Waffle Day!]);
 	if (!"_augTodayCast".get_property().to_boolean()) {
 	    int dayOfMonth = today_to_string().substring(6).to_int();
 	    assert(dayOfMonth > 0 && dayOfMonth < 32, "burnBuffs: didn't get today's date!");
 		skill today=to_skill("Aug. " + dayOfMonth);
-		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=use_skill(1,today);
+		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=smmRPUseSkill(1,today);
 	}
 }
 
@@ -3965,7 +3965,7 @@ void burnBuffs() {
 void burnPrismaticBeret() {
 	maximize("equip Prismatic Beret", false); // more power = more meat
 
-	use_skill(5, $skill[Beret Busking]);
+	smmRPUseSkill(5, $skill[Beret Busking]);
 }
 
 
@@ -4038,7 +4038,7 @@ void burnSpleen() {
 	if (!isOverdrunk() || !hippy_stone_broken()) {
 		int spleenAvailable = spleen_limit() - my_spleen_use();
 		//chew(spleenAvailable, $item[Knob Goblin pet-buffing spray]);
-		chew(floor(spleenAvailable / 4.0), $item[agua de vida]);
+		museumSafeChew(floor(spleenAvailable / 4.0), $item[agua de vida]);
 		spleenAvailable = spleen_limit() - my_spleen_use();
 		if (spleenAvailable > 0) print("WARNING: spleen available!!!!!!!!!!!!!!!!!!!!", "red");
 	}
@@ -4745,7 +4745,7 @@ boolean forcedNcFiesta() {
 	if (smmDTestMode) {
 		if (forcedNcTestFiesta == "") abort("forced-noncombat test callback is required");
 		ok = smmDCallBool(forcedNcTestFiesta);
-	} else ok = use_skill(1, $skill[Cincho: Fiesta Exit]);
+	} else ok = smmRPUseSkill(1, $skill[Cincho: Fiesta Exit]);
 	smmDRequireEpoch(epoch);
 	if (!forcedNcObserved("Fiesta Exit", before, smmDGet("_cinchUsed").to_int(), 60, ok)) return false;
 	forcedNcMarkPending(forcers);
@@ -5149,7 +5149,7 @@ void tquillaEats(boolean drippyEats, boolean refillSpleen) {
 	// AUGUST SCEPTRE DAY 16
 	if (canAugustSkill(16)) {
 		assert(my_fullness() >= 1, "tquillaEats: we wanted to empty our stomach, but we have no fullness");
-		use_skill($skill[Aug. 16th: Roller Coaster Day!]);
+		smmRPUseSkill($skill[Aug. 16th: Roller Coaster Day!]);
 		tquillaEats(drippyEats, refillSpleen);
 	}
 
@@ -5253,7 +5253,7 @@ void tquillaDrinks(boolean drippyDrinks, boolean refillSpleen) {
 		// SWEAT OUT SOME BOOZE -- do one at a time, apparently the multicast is bugged
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			use_skill($skill[Sweat Out Some Booze]);
+			smmRPUseSkill($skill[Sweat Out Some Booze]);
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 
@@ -5300,45 +5300,45 @@ void tquillaFillUpPVP() {
 
 	// EAT
 	while (fullness_limit() - my_fullness() >= 5) {
-		eat($item[angst burger]);
+		if (!museumSafeEat(1,$item[angst burger])) abort("PvP diet: food unavailable or organ space reserved");
 
 		// AUGUST SCEPTRE DAY 16
 		if (!"_aug16Cast".get_property().to_boolean()) {
 			assert(my_fullness() >= 1, "tquillaFillUpPVP: we wanted to empty our stomach, but we have no fullness");
-			use_skill($skill[Aug. 16th: Roller Coaster Day!]);
+			smmRPUseSkill($skill[Aug. 16th: Roller Coaster Day!]);
 		}
 	}
 
 	// DRINK
 	while (inebriety_limit() - my_inebriety() >= 5) {
-		drink($item[5-hour acrimony]);
+		if (!museumSafeDrink(1,$item[5-hour acrimony])) abort("PvP diet: drink unavailable or organ space reserved");
 
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			use_skill($skill[Sweat Out Some Booze]);
+			smmRPUseSkill($skill[Sweat Out Some Booze]);
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 	}
 	assert(inebriety_limit() - my_inebriety() != 4, "need stooper to drink 5-hour acrimony");
 	while (my_inebriety() < inebriety_limit() || !"_mimeArmyShotglassUsed".get_property().to_boolean()) {
 		useOdeToBoozeIfNeeded(1);
-		drink($item[Shot of Kardashian Gin]);
+		if (!museumSafeDrink(1,$item[Shot of Kardashian Gin])) abort("PvP diet: filler unavailable or organ space reserved");
 
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			use_skill($skill[Sweat Out Some Booze]);
+			smmRPUseSkill($skill[Sweat Out Some Booze]);
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 	}
 
 	// SPLEEN
 	while (spleen_limit() - my_spleen_use() >= 4) {
-		chew($item[sweat-ade]);
+		if (!museumSafeChew(1,$item[sweat-ade])) abort("PvP diet: spleen item unavailable or organ space reserved");
 	}
 	while (my_spleen_use() < spleen_limit() && spleen_limit() - my_spleen_use() < 3) {
 		use($item[mojo filter]);
 	}
-	chew($item[purple beast energy drink]);
+	museumSafeChew(1,$item[purple beast energy drink]);
 
 	// SPAR
 	if (!"_daycareFights".get_property().to_boolean())
@@ -6704,7 +6704,7 @@ void dressForSea(location seaLocation, boolean isGrinding) { // sea_quest sea qu
 	int targetCombat = equipped_amount($item[mer-kin sneakmask]) > 0 ? -30 : -25;
 	if (currentMood.contains_text("-combat") && combat_rate_modifier() > targetCombat) {
 		if (have_effect($effect[Feeling Lonely]) < 1)
-			use_skill($skill[Feel Lonely]);
+			smmRPUseSkill($skill[Feel Lonely]);
 		assert(combat_rate_modifier() <= targetCombat, "didn't get enough -combat!");
 	}
 	if (currentMood.contains_text("+combat") && combat_rate_modifier() < 25)
@@ -7451,7 +7451,7 @@ void dailyGrind() {
 	if (!to_boolean(get_property("_smm.LandPreGrindDone"))) {
 		int birdsToSeek = 6 - to_int(get_property("_birdsSoughtToday"));
 		if (have_skill($skill[seek out a bird]) && birdsToSeek > 0) {
-			if (!use_skill($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
+			if (!smmRPUseSkill($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
 				print("couldn't seek out all " + birdsToSeek + " birds, continuing", "orange");
 		}
 		maximizeForItemDrop(1, $location[none]);
@@ -7768,21 +7768,21 @@ void outOfRonin() {
 
 	// SKILLS
 	useSkillbooksAfterRonin();
-	unused = use_skill(1, $skill[spirit of cayenne]);
+	unused = smmRPUseSkill(1, $skill[spirit of cayenne]);
 
     // CLASS-SPECIFIC
 	if (my_class() == $class[seal clubber]) {
-		unused = use_skill(1, $skill[Iron Palm Technique]);
-		unused = use_skill(1, $skill[blood sugar sauce magic]);
+		unused = smmRPUseSkill(1, $skill[Iron Palm Technique]);
+		unused = smmRPUseSkill(1, $skill[blood sugar sauce magic]);
 	}
 
 	if (my_class() == $class[turtle tamer]) {
-		unused = use_skill(1, $skill[Blessing of the Storm Tortoise]);
-		unused = use_skill(1, $skill[blood sugar sauce magic]);
+		unused = smmRPUseSkill(1, $skill[Blessing of the Storm Tortoise]);
+		unused = smmRPUseSkill(1, $skill[blood sugar sauce magic]);
 	}
 
 	if (my_class() == $class[pastamancer]) {
-		unused = use_skill(1, $skill[bind spice ghost]);
+		unused = smmRPUseSkill(1, $skill[bind spice ghost]);
 		print("GET canticle of carboloading from guild!!!!", "blue");
 	}
 
