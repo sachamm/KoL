@@ -67,6 +67,15 @@ void smmIRGenerateTattoos() {
     if (my_id()<1 || get_property("smm.IR.tattoos")=="false") return;
     if (!smmIRTattoosRead) { smmIRTattooPage=smmIRVisit("account_tattoos.php"); smmIRTattoosRead=true; }
     if (!smmCTattooPageValid(smmIRTattooPage)) { smmIRNote("Tattoo page unreadable: no missing unlock or purchase inferred."); return; }
+    if (get_property("questM02Artist")=="finished") foreach name, image in smmTattooOutfits() {
+        if (smmCTattoos(smmIRTattooPage)[image] || !smmTattooOutfitOwned(name)) continue;
+        SmmIRWork work; work.kind="tattoo.outfit"; work.parameters=name; work.counter=image;
+        work.why="Missing outfit tattoo with every wearable piece already in inventory/equipped; no acquisition or item consumption.";
+        work.expect="Artist confirms a new tattoo; fresh unlocked list contains "+image+". Turns, adventures and Meat unchanged; route restores equipment.";
+        string id="completion.outfit."+image;
+        smmIRAdd(id,"Claim owned outfit tattoo: "+name,work,0,0,"",0);
+        smmIRGoal(id,"tattoo."+image,max(1,smmIRSetting("completionValue",smmIRTurnValue())));
+    }
     foreach kit, image in smmTattooKits() {
         if (!smmTattooMissing(kit,smmIRTattooPage)) continue;
         string mode=smmIRTattooMode(kit);
@@ -119,4 +128,23 @@ boolean smmIRTattooDispatch(SmmIRWork work) {
     return used && smmCTattooPageValid(smmIRTattooPage) && smmCTattoos(smmIRTattooPage)[smmTattooKits()[work.product]]
         && item_amount(work.product)==kits-(work.counter=="owned" ? 1 : 0)
         && total_turns_played()==turns && my_adventures()==adv && my_meat()==meat && my_mp()==mp && current_round()==0 && !handling_choice();
+}
+
+boolean smmIROutfitTattooDispatch(SmmIRWork work) {
+    if (my_id()<1 || work.kind!="tattoo.outfit" || work.allowed_turns!=0 || work.batch<0 || max(1,work.batch)!=1
+        || get_property("questM02Artist")!="finished" || current_round()>0 || handling_choice()
+        || smmTattooOutfits()[work.parameters]!=work.counter || work.counter=="" || !smmTattooOutfitOwned(work.parameters)) return false;
+    string page=smmIRVisit("account_tattoos.php");
+    if (!smmCTattooPageValid(page) || smmCTattoos(page)[work.counter]) return false;
+    int turns=total_turns_played(); int adv=my_adventures(); int meat=my_meat();
+    int [item] before=smmTargetHoldings();
+    if (!outfit(work.parameters) || !is_wearing_outfit(work.parameters)) return false;
+    string result=smmIRVisit("place.php?whichplace=town_wrong&action=townwrong_artist_noquest");
+    smmIRTattooPage=smmIRVisit("account_tattoos.php"); smmIRTattoosRead=true;
+    int [item] after=smmTargetHoldings();
+    foreach it, quantity in before if (after[it]!=quantity) return false;
+    foreach it, quantity in after if (before[it]!=quantity) return false;
+    return result.contains_text("You have unlocked a new tattoo.") && smmCTattooPageValid(smmIRTattooPage)
+        && smmCTattoos(smmIRTattooPage)[work.counter] && total_turns_played()==turns && my_adventures()==adv
+        && my_meat()==meat && current_round()==0 && !handling_choice();
 }

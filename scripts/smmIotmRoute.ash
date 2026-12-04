@@ -151,6 +151,7 @@ boolean smmIRPrepare(SmmIRWork work) {
 }
 
 boolean smmIRDispatch(SmmIRWork work) {
+    if (work.kind=="tattoo.outfit") return smmIROutfitTattooDispatch(work);
     if (work.kind=="tattoo.unlock") return smmIRTattooDispatch(work);
     if (work.kind=="collection.farm") {
         if (!smmIRCollectionFarmReady(work)) return false;

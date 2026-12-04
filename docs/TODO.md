@@ -32,13 +32,13 @@ below have not been declared complete.
 
 - **Needs a live run** (section 1). Sacha granted exclusive ownership of the open session on December 3 and closed the GUI for the guarded runner. The turn-free follow-up refreshed six Museum rows (two now verified), captured the current Bastille leaderboard and checked the new reader. This does not establish unattended acceptance or the remaining encounter scenarios.
 - **Needs measurements first** (section 7): the forced-noncombat comparisons, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
-- **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. Consumable tattoo-kit mapping and acquisition are implemented; trophies and outfit claims remain in section 3.
+- **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. Consumable tattoo-kit mapping and acquisition are implemented; trophy discovery and owned-outfit claims are now implemented and await live acceptance.
 
 ## 1. Check in the game first
 
 These need the specific live scenario and its outcome, not just a successful compile.
 
-- [ ] **December 4 worker acceptance.** Confirm the new reservation boundaries, leaf fights, Photo Booth effects, funded tattoo acquisition/use and observed realm outcomes in their real scenarios. The measured Fiesta chooser also needs fresh comparable full-chain values before allocating to an alternative. This pass was explicitly limited to code and offline checks. [daily script](daily-script.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md)
+- [ ] **December 4 worker acceptance.** Confirm the new reservation boundaries, leaf fights, Photo Booth effects, funded tattoo acquisition/use, owned-outfit tattoo claims, trophy discovery and observed realm outcomes in their real scenarios. The measured Fiesta chooser also needs fresh comparable full-chain values before allocating to an alternative. This pass was explicitly limited to code and offline checks. [daily script](daily-script.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md)
 
 - [ ] **December 2–3 helper and adapter acceptance.** Check the changed daily resources, chosen yellow-ray preparation, banish tracking, limited outfit rewards, strange stalagmite, CyberRealm free fights, Bastille leaderboard-driven game stopping, prism-day hook, completed Cupid equipment sequence and long PirateRealm voyage in their actual scenarios. The Bastille reader and exhausted-game refusal passed live without playing; its game-stopping scenario needs fresh games. The prism hook needs a future liberation after applying the shared preferences. Offline fixtures and native-source checks are recorded in [daily-script.md](daily-script.md); they do not prove a live claim or voyage succeeded.
 - [ ] **Completionism turn allocation.** The December 2 journal confirms a Leprecondo piece, three Heartstone letter gains, familiar equipment and one new locket monster. The locket required an interrupted attempt and a retry; 19 completion turns were charged across the phase. Measure the full 100-turn cap's cost to garbo before widening the sweep. [daily-script.md](daily-script.md#completionism)
@@ -63,7 +63,6 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 
 ## 3. Completionism
 
-- [ ] **Trophies and outfit tattoos.** The December 4 implementation maps ten consumable IoTM tattoo kits, reports their permanent state/currency recipes, and supplies funded, reserve-aware route acquisition/use workers. Trophy discovery and outfit-based tattoo claims remain separate from those consumable kits. [Completion audit](iotm-completion-audit.md#tattoo-reading)
 - [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
 - [ ] **Locket route carriers.** Broader conditional-drop evaluation. The December 3 pass evaluates every eligible available locket target before the bounded final plan, replacing the old twelve-target raw-loot shortlist. [iotm-route.md](iotm-route.md)

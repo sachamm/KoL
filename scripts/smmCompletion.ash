@@ -1,3 +1,4 @@
+import <smmTrophies.ash>
 // smmDaily: the completionism phase. See docs/iotm-completion-audit.md and the
 // completionism goal in docs/aftercore-goals.md.
 //
@@ -291,6 +292,8 @@ void smmCReadTattoos() {
 		smmCRow("tattoo "+image,tattoos[image] ? "unlocked" : "missing: "+kit,
 			tattoos[image] ? "" : available_amount(kit)+" kits held"+(cost=="" ? "; no priced currency recipe" : "; currency recipe: "+cost)+"; route acquisition uses the funded collection-loss budget");
 	}
+	foreach name, image in smmTattooOutfits() if (!tattoos[image])
+		smmCRow("outfit tattoo "+image,name,smmTattooOutfitOwned(name) ? "owned wearable outfit: route can claim after artist quest is finished" : "pieces not all in inventory/equipped and wearable");
 }
 
 // Writes the missing locket monsters, with the zones KoLmafia lists for each,
@@ -518,6 +521,13 @@ void smmDCompletionSeaMaps() {
 void smmDCompletionRead() {
 	print("Completionism checklist (docs/iotm-completion-audit.md)", "blue");
 	smmCReadTattoos();
+	if (my_id()>0) {
+		SmmTrophySnapshot trophies=smmTrophyParse(visit_url("trophies.php"),visit_url("trophy.php"));
+		smmCRow("trophies",trophies.ownedValid ? count(trophies.owned)+" owned entries read" : "owned list unreadable","owned and claimable state are separate; no eligibility guessed from statistics");
+		foreach id, name in trophies.owned smmCRow("trophy #"+id,name,"");
+		if (!trophies.hutValid) smmCRow("Trophy Hut","unreadable","no available trophies inferred");
+		foreach id in trophies.available smmCRow("claimable trophy #"+id,"offered by Trophy Hut","10000 Meat installation; report only, no purchase");
+	}
 	foreach i, name in split_string(kSmmCPackages, "\\|") {
 		item box = to_item(name);
 		if (box != $item[none] && item_amount(box) > 0) smmCRow(name, "still packaged", "use it by hand; the run never opens a package");

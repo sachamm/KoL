@@ -13,6 +13,21 @@ void check(boolean ok, string what) {
 
 void main() {
 	smmDTestMode = true;
+ string [int] outfitLines;
+ outfitLines[0]="3"; outfitLines[1]="# id\tname\timage\tequipment";
+ outfitLines[2]="1\tExample outfit\texample.gif\tseal tooth";
+ outfitLines[3]="2\tNo tattoo\t-\tseal tooth";
+ outfitLines[4]="0\tInvalid\tinvalid.gif\tseal tooth";
+ check(count(smmTattooOutfits(outfitLines))==1 && smmTattooOutfits(outfitLines)["Example outfit"]=="example","native outfit rows supply validated tattoo identifiers");
+ check(smmTattooOutfits()["FantasyRealm Warrior's Outfit"]=="frtat1" && smmTattooOutfits()["Guzzlr Uniform"]=="guzzlrtat","installed native data includes IoTM outfit tattoos");
+ SmmIRWork outfitWork; outfitWork.kind="tattoo.outfit"; outfitWork.parameters="Guzzlr Uniform"; outfitWork.counter="guzzlrtat";
+ check(!smmIROutfitTattooDispatch(outfitWork),"logged-out outfit claim refuses before any request");
+ SmmTrophySnapshot trophy=smmTrophyParse("Trophies <td><img src=\"https://images.kingdomofloathing.com/otherimages/trophies/a.gif\"><td>A trophy< input name=public17 checked >",
+  "Trophy Hut <a href='trophy.php?action=buytrophy&whichtrophy=18'>buy</a><input name=whichtrophy value=19>");
+ check(trophy.ownedValid && trophy.owned[17]=="A trophy" && count(trophy.owned)==1,"owned trophy IDs and names follow native page records");
+ check(trophy.hutValid && trophy.available[18] && trophy.available[19] && count(trophy.available)==2,"Hut links and forms supply claimable IDs without assuming ownership");
+ trophy=smmTrophyParse("Please log in","Please log in");
+ check(!trophy.ownedValid && !trophy.hutValid && count(trophy.owned)==0 && count(trophy.available)==0,"unreadable trophy pages infer no eligibility");
 	string tattooPage="<b>Change Your Tattoo:</b><img src='otherimages/sigils/current.gif'>"
 		+"These are the tattoos you have unlocked:<img src=\"https://images.kingdomofloathing.com/otherimages/sigils/one.gif\">"
 		+"<img src='/otherimages/sigils/two.gif'><img src=otherimages/sigils/one.gif>"

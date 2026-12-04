@@ -35,3 +35,26 @@ boolean smmTattooMissing(item kit,string page) {
     string image=smmTattooKits()[kit];
     return image!="" && smmCTattooPageValid(page) && !smmCTattoos(page)[image];
 }
+
+string [string] smmTattooOutfits(string [int] lines) {
+    string [string] outfits;
+    foreach i, line in lines {
+        string [int] fields=line.split_string("\t");
+        if (count(fields)<4 || !fields[0].is_integer() || fields[0].to_int()<=0 || fields[1]=="") continue;
+        matcher image=create_matcher("^([a-zA-Z0-9_]+)\\.gif$",fields[2]);
+        if (image.find() && image.group(1)!="none") outfits[fields[1]]=image.group(1).to_lower_case();
+    }
+    return outfits;
+}
+
+string [string] smmTattooOutfits() { return smmTattooOutfits(file_to_array("data/outfits.txt")); }
+
+boolean smmTattooOutfitOwned(string name) {
+    item [int] pieces=outfit_pieces(name);
+    if (count(pieces)==0) return false;
+    int [item] required;
+    foreach i, it in pieces required[it]+=1;
+    foreach it, quantity in required
+        if (it==$item[none] || !can_equip(it) || item_amount(it)+equipped_amount(it)<quantity) return false;
+    return true; // no mall, storage pulls, folding, or implicit sourcing
+}

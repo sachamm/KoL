@@ -181,3 +181,23 @@ worker, preserving previously held copies. `smm.IR.tattoos=false` disables it.
 Current KoLmafia passes 164 completion checks plus the shop and liquidation
 regressions. No live kit was acquired or consumed. Outfit-based tattoos and
 trophies are tracked separately in TODO.md.
+
+## Owned outfit tattoos and trophy discovery (December 4)
+
+The route reads tattoo images directly from the installed KoLmafia
+`data/outfits.txt`, including the FantasyRealm, PirateRealm, Guzzlr, lathe,
+Governor's Daughter and Black Thorn outfits. A missing tattoo becomes a free
+completion candidate only after the artist quest is finished and every required
+wearable piece is already in inventory or equipped. It does not acquire pieces.
+The worker verifies the outfit, visits the artist's no-quest endpoint, requires
+the unlock response and the new sigil on a fresh tattoo page, and checks that
+holdings, paid turns, adventures and cash did not change. The route's existing
+persistent equipment restoration applies on success, refusal and interruption.
+
+`completion.read` also reads `trophies.php` and the Trophy Hut. Owned IDs/names
+and currently offered IDs are reported separately; eligibility is not guessed
+from character statistics. Installation costs 10,000 Meat according to native
+`TrophyHutRequest`; discovery buys nothing. Unreadable pages are reported as
+unknown. These parsers and logged-out worker refusals pass the 170-check
+completion fixture. Source references: KoLmafia's `outfits.txt`, `ArtistRequest`,
+`TrophyRequest` and `TrophyHutRequest`. No live claims were attempted.
