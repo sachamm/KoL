@@ -6,6 +6,7 @@ import <smmIotmPeridot.ash>
 import <smmIotmTattoos.ash>
 import <smmIotmHead.ash>
 import <smmIotmSea.ash>
+import <smmIotmBat.ash>
 import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
@@ -157,6 +158,7 @@ boolean smmIRPrepare(SmmIRWork work) {
 }
 
 boolean smmIRDispatch(SmmIRWork work) {
+    smmIRBatPrepare(work);
     if (work.kind.starts_with("sea.")) return smmIRSeaDispatch(work);
     if (work.kind=="tattoo.outfit") return smmIROutfitTattooDispatch(work);
     if (work.kind=="tattoo.unlock") return smmIRTattooDispatch(work);
@@ -320,6 +322,7 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
         smmIRAccountTurns(result.turns);
         set_property("smm.IR.combatSkill","");
         set_property("smm.IR.headIntent",0);
+        set_property("smm.IR.swoopTarget",0);
         smmIRHeadReceipt(work,heads);
         smmRPFinish(lease);
         if (current_round()==0 && !handling_choice() && !smmIRRestorePendingGear()) abort("Could not restore the pre-route equipment. Route stopped; saved outfit retained for iotmroute reset.");
@@ -544,6 +547,7 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
             if (replan=="") {
                 SmmIRWork work=smmIRCopyWork(smmIRWorkers[next]);
                 smmIRHeadPreferred=smmIRHeadPick(plan.quantity);
+                smmIRBatPreferred=smmIRBatPick(plan.quantity);
                 // Batched actions run their whole planned quantity in one worker.
                 int units=1;
                 if (work.kind=="museum.deposit") { units=plan.quantity[next]; work.option=units; }

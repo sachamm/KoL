@@ -87,7 +87,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 ## 6. IoTM route
 
 - [ ] **Items without an adapter**, newest first: Everything from August 2024 back that the route does not list. Monodent wave and route-specific lightning allocation now have evidence-gated workers; their account forecasts and live acceptance remain separate. [iotm-route.md](iotm-route.md)
-- [ ] **Parts left out of existing adapters**: bat wings' other abilities, Sept-Ember fights. Peridot's selected-target win and the December 4 leaf-fight and contextual Photo Booth buff workers still need their live scenarios. [iotm-route.md](iotm-route.md)
+- [ ] **Parts left out of existing adapters**: Sept-Ember fights. Bat-wing Swoop allocation and Cauldron kill comparison now have workers. Peridot's selected-target win and the December 4 leaf-fight and contextual Photo Booth buff workers still need their live scenarios. [iotm-route.md](iotm-route.md)
 - [ ] **The legendary seal-clubbing club** has no worker by design: its three skills need a valuation first (Across the Battlefield, Next Week, Back in Time). The Skeleton of Crimbo Past and Meat Shield Maiden workers already exist and start now that the familiars are owned; check them on a live run.
 
 ## 7. Measurements

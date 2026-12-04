@@ -3,6 +3,13 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ SmmIRWork bat; bat.kind="locket"; bat.foe=$monster[dairy goat];
+ check(smmIRBatCarrier(bat),"a named scheduled locket fight can carry a Swoop");
+ bat.companion=$familiar[Sword of S Words];
+ check(!smmIRBatCarrier(bat),"a replacement familiar cannot change the Swoop's promised target");
+ bat.companion=$familiar[none]; bat.kind="farm";
+ check(!smmIRBatCarrier(bat) && smmIRBatValue($monster[none])==0,"unknown encounters do not promise a steal value");
+ check(smmIRBatPrefix($monster[dairy goat])=="","Swoop intent refuses outside an active route");
  string expanded="Last Adventure:</a></b></font><br><table><tr><td><a href=\"adventure.php?snarfblat=442\">Barf Mountain</a></td></tr></table>";
  check(smmIRSeaLastZone(expanded)==$location[Barf Mountain],"the wave reads the server's last adventure from the expanded character pane");
  check(smmIRSeaLastZone("<a onclick='x' title=\"Last Adventure: Barf Mountain\" target=mainpane href=\"adventure.php?snarfblat=442\">x</a>:")==$location[Barf Mountain],"compact native last-adventure markup identifies the same server zone");

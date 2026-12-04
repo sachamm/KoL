@@ -483,3 +483,27 @@ budget and positive native farming income. Combat intent is cleared on every
 exit. The route body fixture passes 31 checks, including native character-pane
 markup, incomplete/invalid forecasts and logged-out refusal. Native sources:
 `CharPaneRequest`, `ChoiceControl` choice 1566 and `FightRequest` skill 7568.
+
+## Bat-wing combat abilities (December 4)
+
+When bat wings are already equipped, the route allocates Swoop to the most
+valuable named locket, leaf or Peridot fight still in its selected queue. It
+uses one ordinary native pickpocket attempt as a conservative value floor for
+the boosted duplicate, including the one-item probability limit. It does not
+subtract the normal death drop. Unknown conditional, fixed and accordion tables
+are excluded. The default minimum is 50 Meat of forecast reward
+(`smm.IR.swoopMinValue`); `smm.IR.swoop=false` disables it. No extra encounter,
+equipment swap or guessed turn saving is scheduled. The first-round combat
+gate checks the exact target, actual health and shared charge permission, then
+clears its one-shot intent. Lease reconciliation records the native charge
+change rather than assuming a successful steal or sale.
+
+The regular consult now compares Summon Cauldron of Bats against a selected
+paid spell kill. It uses the published physical and spooky components, ignores
+the favorable group multiplier and positive spell bonuses, excludes negative
+spell modifiers, and requires no more rounds, a lower total MP cost, survival,
+timeout safety and sufficient unreserved charges for the entire kill. It does
+not replace free weapon attacks or special hobo/instant-kill policies. The
+combat fixture passes 62 checks and the route body fixture 35. Mechanics follow
+[the original bat-wings analysis](https://www.loathers.net/analysis/2024-10-bat-wings/)
+and native `FightRequest`/daily-limit counters. Acceptance stays in TODO.md.

@@ -6,6 +6,13 @@ void check(boolean ok,string why) {
 	if (!ok) { failures+=1; print("FAIL: "+why); }
 }
 void main() {
+ DamageRecord [int] bats=expectedDamageDoneAfterBuffs($skill[Summon Cauldron of Bats]);
+ check(count(bats)==1 && bats[0].damage==5*my_level() && bats[0].damageTypes==2,"Cauldron uses both published damage components without speculative group or bonus damage");
+ SmmRPResource [string] batResources;
+ batResources["bat.cauldron"]=new SmmRPResource("bats",2,true,"");
+ batResources["mp.current"]=new SmmRPResource("MP",100,true,"");
+ SmmRPReservation [int] batHolds; batHolds[0]=new SmmRPReservation("bat.cauldron","another.task",1);
+ check(smmConsultSpellBudget($skill[Summon Cauldron of Bats],1,100,"consult.test",batResources,batHolds) && !smmConsultSpellBudget($skill[Summon Cauldron of Bats],2,100,"consult.test",batResources,batHolds),"a repeated Cauldron kill obeys another task's native charge hold");
  SmmRPResource [string] resources;
  int castCost=mp_cost($skill[Saucestorm]);
  resources["mp.current"]=new SmmRPResource("MP",castCost*3,true,"");

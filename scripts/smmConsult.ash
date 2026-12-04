@@ -288,6 +288,10 @@ DamageRecord [] baseExpectedDamageDone(skill dmgSkill) {
 
 	} else if (dmgSkill == $skill[Weapon of the Pastalord]) {
 		rval[0] = new DamageRecord(48 + floor(0.5 * my_buffedstat($stat[mysticality])), 1, {$element[none]});
+	} else if (dmgSkill == $skill[Summon Cauldron of Bats]) {
+		// Ignore positive spell bonuses and the group multiplier. Exclude
+		// negative spell modifiers at selection rather than guessing a floor.
+		rval[0] = new DamageRecord(5*my_level(), 2, {$element[none],$element[spooky]});
 	}
 
 	return rval;
@@ -324,6 +328,8 @@ DamageRecord [] expectedDamageDoneAfterBuffs(skill dmgSkill) {
 
 	} else if (dmgSkill == $skill[Weapon of the Pastalord]) {
 		rval[0] = new DamageRecord(48 + floor(0.5 * my_buffedstat($stat[mysticality])), 1, {$element[none]});
+	} else if (dmgSkill == $skill[Summon Cauldron of Bats]) {
+		rval[0] = new DamageRecord(5*my_level(), 2, {$element[none],$element[spooky]});
 	}
 
 	return rval;
@@ -1139,6 +1145,15 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 	}
 
 	if (theAction.skillToUse!=$skill[none]) {
+		if (theAction.skillToUse!=$skill[Free-for-all] && foe!=$monster[Normal hobo]
+			&& have_skill($skill[Summon Cauldron of Bats]) && numeric_modifier("Spell Damage")>=0 && numeric_modifier("Spell Damage Percent")>=0) {
+			ActionRecord bats; bats.skillToUse=$skill[Summon Cauldron of Bats];
+			int needed=expectedRoundsToKill(foe,monsterHP,bats);
+			int previous=expectedRoundsToKill(foe,monsterHP,theAction);
+			if (smmConsultSpellBudget(bats.skillToUse,needed) && needed<=previous
+				&& needed*mp_cost(bats.skillToUse)<previous*mp_cost(theAction.skillToUse)
+				&& willKillBeforeDying(foe,monsterHP,bats) && willKillBeforeTimeout(foe,monsterHP,bats)) theAction=bats;
+		}
 		int rounds=theAction.skillToUse==$skill[Free-for-all] ? 1 : expectedRoundsToKill(foe,monsterHP,theAction);
 		if (!smmConsultSpellBudget(theAction.skillToUse,rounds)) {
 			// Keep enough resources for every predicted cast, then compare safe
