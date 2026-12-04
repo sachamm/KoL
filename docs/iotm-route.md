@@ -123,18 +123,24 @@ The six Maiden blessings are now registered centrally as `maiden.physical`, `mai
 | 2026-02 Heartstone | Already-unlocked familiar-weight buff with an evaluated farming use; best available supported Lucky encounter after turn and MP costs. | Letter/word unlock routes, kills, banishes, stuns and attribute buffs. |
 | 2026-01 legendary seal-clubbing club | Complete-evidence Across, delayed Next Week and Back in Time workers; see below. | Fresh full-chain valuation and exact menu/landing acceptance are required; no speculative account policy is installed. |
 | 2025-12 Skeleton of Crimbo Past | Evaluate skeleton-carrier bone income; redeem unclaimed regular/daily-special goods above the bone reserve. Refresh actual shop stock first. | Campground-rest bone timing and long-term currency goals. |
+| 2025-11 shrunken head | Opportunistic preparation on already scheduled locket/leaf carriers, using native seeded zombie weights and exact target wins. | Deliberate setup fights require a full-chain value. |
 | 2025-10 blood cubic zirconia | The three item-making skills (blood thinner, spinal tapas, pheromone cocktail), limited to the first `bczCasts` cheap casts of each per day. Requires the product and the cast counter to increase, and stops a skill for the run if the measured substat loss is far above plan. | The six combat/buff skills, Refracted Gaze versus Sword loot, and a base-stat floor. The planned substat prices (11, 23, 37, then tenfold every three casts) are a reported schedule, not Mafia data. |
+| 2025-09 Monodent of the Sea | Evidence-gated wave and bounded lightning blocks with breathing, Fishy, MP, native-zone and resource receipts. | Account forecasts and live acceptance. |
+| 2025-08 Möbius ring | Fresh full-chain evidence can select an offered choice; otherwise use the neutral established option. | Account forecasts and live acceptance. |
+| 2025-07 Cooler Yeti | Reserve-aware XP spending and sober drink preparation with scoped familiar/equipment. | Account diet and reward acceptance. |
 | 2025-06 prismatic beret | Predict the exact replacement hat/outfit power; busk for guaranteed Meat and retain unpriced effects as additional benefits. | Outfit search for specific effects, Blasts and Boasts. |
 | 2025-04 April Shower Thoughts shield | Collect daily wet-paper currency and require the actual collection flag. | Currency crafts and individual enhanced class-skill buff policies. |
-| 2025-01 McHugeLarge duffel bag | Unpack the ski set once per ascension when no piece is owned. | Avalanche, Ski Plow and Slash. |
-| 2024-12 TakerSpace letter of Marque | Collect the daily delivery when it is the installed workshed; make saleable or collection products from the six supplies, which share the planner's `taker.*` pools. Supplies needed by the best product per day of deliveries are saved until it is affordable. Rollover-melting gear, the tattoo kit and the dinghy are excluded. | Comparing worksheds, anchor-bomb use, and consuming the food/booze. |
+| 2025-01 McHugeLarge duffel bag | Unpack the ski set once per ascension when no piece is owned; Avalanche uses the measured forced-noncombat pipeline. | Ski Plow and Slash valuation. |
+| 2024-12 TakerSpace letter of Marque | Collect the daily delivery when it is the installed workshed; make saleable or collection products from the six supplies, which share the planner's `taker.*` pools. Supplies needed by the best product per day of deliveries are saved until it is affordable. Rollover-melting gear, the tattoo kit and the dinghy are excluded. | Fresh complete values compare owned worksheds before replacement; anchor-bomb use and consuming the food/booze have no automatic policy. |
+| 2024-11 Peace Turkey | Native weight-based chance and known cycle drops participate in familiar comparisons. | No unmeasured future cycle rewards are booked. |
 | 2024-10 Clan Photo Booth | Collect one of eleven props, valued for sale or Museum progress, under the shared three-prop daily cap. Requires a VIP key and an installed clan booth; a personal unopened crate does not qualify. Each claim verifies the exact item/counter increase and unchanged turns, adventures and Meat. | Native effect claims also follow the explicit encounter-rate mood or missing-MP context; see below. |
-| 2024-10 bat wings | Free HP/MP recovery when restoration is useful, with observed use accounting. | Other wing combat/exploration abilities remain with legacy routines or future adapters. |
+| 2024-10 bat wings | Observed recovery; profitable selected-target Swoop and conservative whole-kill Cauldron alternatives share native charges. | Exploration abilities remain with legacy routines. |
 | 2024-09 Sept-Ember Censer | Read today's balance, then spend embers above `emberReserve` on products that sell or close a Museum gap. Requires the item and a lower balance. | The owned-surplus Hulk fight is implemented below; structural ember use and mouthwash as a levelling tool have no route valuation. Untradeable gear is bought only for a known Museum gap. |
+| 2024-05 Mayam Calendar | Complete remaining-day evidence can replace the established ring plan; shared per-symbol costs and native reward receipts. | Account forecasts and live acceptance. |
 | 2024-06 Mini Kiwi | Trade owned ingredients at the Kiwi Kwiki Mart, including one kiwi plus one vodka for a mini kiwitini, up to `kiwiBuyCap` (default 5) a day, when the product's sale or Museum value justifies the inputs. | Consuming products, and familiar choice beyond the existing combat comparison. |
 | 2023-07 2002 Mr. Store Catalog | Allocate already collected credits across all native store rows, using shared credit costs and sale or Museum values. Claims verify exact item and credit changes and unchanged turns, adventures and Meat. The legacy close-out uses the same solver instead of always buying cookie sheets. | Collecting unclaimed credits remains with existing breakfast/login behaviour. |
-| 2023-11 A Guide to Burning Leaves | The free daily jump; up to `leafCraftCap` leaf conversions per day into tradeable products, honouring Mafia's daily limits. Leaves are a Museum item: with unknown or unmet rankings they are held until `museumCopyValue.11341` prices them. | Leaf monsters, the ant egg, tattoo leaf and quest gear. |
-| 2022-02 combat lover's locket | Up to three identified paid carriers, evaluated against native/Sword loot and alternative familiars, including turn and combat costs. A repeated target cannot be simultaneously booked as both ordinary fight and Sword seed. | Broader conditional-drop evaluation and exhaustive target search. |
+| 2023-11 A Guide to Burning Leaves | The free daily jump; up to `leafCraftCap` leaf conversions per day into tradeable products, honouring Mafia's daily limits. Leaves are a Museum item: with unknown or unmet rankings they are held until `museumCopyValue.11341` prices them. | Bounded leaf monsters and tattoo-leaf acquisition/use are implemented. Ant egg and quest gear have no automatic route valuation. |
+| 2022-02 combat lover's locket | Up to three identified paid carriers, evaluated against native/Sword loot and alternative familiars, including turn and combat costs. A repeated target cannot be simultaneously booked as both ordinary fight and Sword seed. | All available targets are evaluated, with dated source-specific conditional-drop models; global selection is bounded and unknown conditions remain unpriced. |
 
 The second batch lives in `smmIotmRouteMore.ash` (`more.*` workers). Its mechanics come from the local Mafia source. The December 3 Photo Booth tests pass ten offline checks; the leased live inspection verified installed access and refusal at three used props, with zero turns, adventures or Meat spent. A successful fresh prop claim and the other second-batch workers still need their live scenarios.
 
@@ -621,3 +627,42 @@ Peridot fixture 20; both entrypoints compile. Live receipts and account
 valuations remain in the common acceptance/measurement entries. Mechanics:
 native `FightRequest`/daily-limit tracking and
 [the original club analysis](https://www.loathers.net/analysis/2026-01-legendary-seal-clubbing-club/).
+
+## Complete Mayam plans (December 4)
+
+The legacy Mayam entrypoint now supports comparing complete remaining-day ring
+plans through `smm.mayam.valuesFile`. Every alternative and the required
+`baseline` row carry a fresh complete full-chain value for the same context;
+partial combinations cannot displace a whole-day baseline. This avoids adding
+independent XP, rest or duplicate-item values that depend on the same future
+benefit. Without a strictly better evidenced plan, established choices remain.
+No account forecast file is installed by the offline pass.
+
+The TSV map fields are `id`, `rings`, `net`, `companion`, `products`, `meat`,
+`effects`, `measured`, `evidence`, `context`, `complete`. `rings` is a semicolon-
+separated sequence of four native symbols, for example the established three
+combinations `yam lightning yam clock;vessel yam cheese explosion;fur meat wall
+yam`. The baseline has empty rings and values the complete remaining policy.
+Plans consume exactly all remaining inner-ring choices, cannot reuse symbols,
+and preserve the clock when turn generation still needs it. Yam positions on
+separate rings are distinct shared resources.
+
+Use `smmMayamContext(genTurns)` after a fresh calendar read. It includes epoch,
+current symbol usage, horizon, active familiar/XP/equipment, modifiers, HP/MP,
+cash, relevant product stock/case counts and resource ownership/holds. The
+active familiar must already be the declared XP destination. Default age is
+seven days (`smm.mayam.maxAgeDays`); missing/incomplete/stale evidence preserves
+the baseline. Net includes all items, buffs, XP uses, rest/Cinch consequences,
+equipment displacement and timing. It is not realized income.
+
+`products` and `effects` declare numeric `id=minimum` receipt pairs; `meat` is a
+minimum direct gain. Execution validates exact ring grammar, current symbol
+availability and other owners' holds, then verifies every consumed symbol,
+clock adventures, chair rests, fur XP, declared reward minima, unchanged paid
+turns/MP and clean completion. Choice settings/scripts restore on every exit.
+A partial or mismatched run aborts without falling through to legacy choices.
+Both optimized and established uses share a resource lease. The 13-case Mayam
+fixture covers full plans, repeated/wrong-ring symbols, partial baselines,
+shared holds, receipt formats and logged-out refusal. Native sources:
+`MayamCommand`, `ChoiceControl` choice 1527, and
+[the original mechanics analysis](https://www.loathers.net/analysis/2024-05-mayam-calendar/).

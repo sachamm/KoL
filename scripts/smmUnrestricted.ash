@@ -8,6 +8,7 @@ import <smmFantasyTargets.ash>
 import <smmPrismDay.ash>
 import <smmForcedNcValues.ash>
 import <smmWorksheds.ash>
+import <smmMayam.ash>
 string __unrestricted_version = "0.9";
 
 /*
@@ -3104,14 +3105,19 @@ void burnLicenseToChill() {
 
 boolean mayamSymbolsAvailable(string symbols) {
     string used = "," + get_property("_mayamSymbolsUsed") + ",";
+    SmmRPResource [string] pools=smmRPLiveResources(); SmmRPReservation [int] holds=smmRPReservations();
     foreach i, symbol in split_string(symbols, ",") {
         if (used.contains_text("," + symbol + ",")) return false;
+        if (smmRPSpendable("mayam."+symbol,smmRPOwner(),pools,holds)<1) return false;
     }
     return true;
 }
 
 void burnMayamCalendar(boolean genTurns) {
     if (item_amount($item[Mayam Calendar]) + equipped_amount($item[Mayam Calendar]) == 0) return;
+    SmmRPLease lease=smmRPBegin(smmRPOwner());
+    try {
+    if (smmMayamOptimize(genTurns)) return;
 
     if (genTurns && mayamSymbolsAvailable("yam1,lightning,yam3,clock")) {
         cli_execute("mayam resonance yam battery");
@@ -3126,6 +3132,7 @@ void burnMayamCalendar(boolean genTurns) {
         use_familiar($familiar[Pocket Professor]);
         cli_execute("mayam rings fur meat wall yam");
     }
+    } finally { smmRPFinish(lease); }
 }
 
 
