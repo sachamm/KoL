@@ -128,7 +128,7 @@ The six Maiden blessings are now registered centrally as `maiden.physical`, `mai
 | 2025-04 April Shower Thoughts shield | Collect daily wet-paper currency and require the actual collection flag. | Currency crafts and individual enhanced class-skill buff policies. |
 | 2025-01 McHugeLarge duffel bag | Unpack the ski set once per ascension when no piece is owned. | Avalanche, Ski Plow and Slash. |
 | 2024-12 TakerSpace letter of Marque | Collect the daily delivery when it is the installed workshed; make saleable or collection products from the six supplies, which share the planner's `taker.*` pools. Supplies needed by the best product per day of deliveries are saved until it is affordable. Rollover-melting gear, the tattoo kit and the dinghy are excluded. | Comparing worksheds, anchor-bomb use, and consuming the food/booze. |
-| 2024-10 Clan Photo Booth | Collect one of eleven props, valued for sale or Museum progress, under the shared three-prop daily cap. Requires a VIP key and an installed clan booth; a personal unopened crate does not qualify. Each claim verifies the exact item/counter increase and unchanged turns, adventures and Meat. | Contextual Photo Booth buff selection. |
+| 2024-10 Clan Photo Booth | Collect one of eleven props, valued for sale or Museum progress, under the shared three-prop daily cap. Requires a VIP key and an installed clan booth; a personal unopened crate does not qualify. Each claim verifies the exact item/counter increase and unchanged turns, adventures and Meat. | Native effect claims also follow the explicit encounter-rate mood or missing-MP context; see below. |
 | 2024-10 bat wings | Free HP/MP recovery when restoration is useful, with observed use accounting. | Other wing combat/exploration abilities remain with legacy routines or future adapters. |
 | 2024-09 Sept-Ember Censer | Read today's balance, then spend embers above `emberReserve` on products that sell or close a Museum gap. Requires the item and a lower balance. | Hulk/Septapus fights, structural ember use, mouthwash as a levelling tool. Untradeable gear is bought only for a known Museum gap. |
 | 2024-06 Mini Kiwi | Trade owned ingredients at the Kiwi Kwiki Mart, including one kiwi plus one vodka for a mini kiwitini, up to `kiwiBuyCap` (default 5) a day, when the product's sale or Museum value justifies the inputs. | Consuming products, and familiar choice beyond the existing combat comparison. |
@@ -313,3 +313,21 @@ and daily compilation pass offline; no live encounter was attempted.
 Mechanics are from KoLmafia's
 [BurningLeavesRequest](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/request/concoction/BurningLeavesRequest.java)
 and [native monster data](https://github.com/kolmafia/kolmafia/blob/main/src/main/resources/data/monsters.txt).
+
+### Contextual Photo Booth effects (December 4)
+
+Effects have their own three-charge native pool, separate from props. An
+explicit `-combat` mood chooses Wild and Westy; `+combat` chooses Towering
+Muscles. Without either request, missing MP chooses Spaced Out. Contradictory
+rate moods, no adventures, an already active chosen effect or an active
+opposing rate effect leave the charge unused. `smm.IR.photoEffect` can select
+`wild`, `tower`, `space`, or `off` explicitly.
+
+These are free contextual utility, with no invented cash return. Each claim
+requires an installed booth and VIP key, honors charge reservations, checks
+the context again, verifies exactly 50 additional effect turns and one native
+charge, and requires unchanged turns, adventures, Meat and MP. Changed effects
+force replanning. Eighteen Photo Booth checks pass offline; no live claim was
+made. Native command and effect mappings follow
+[PhotoBoothCommand](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/textui/command/PhotoBoothCommand.java)
+and [ChoiceAdventures](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceAdventures.java).

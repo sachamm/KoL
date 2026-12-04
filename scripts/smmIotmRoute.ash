@@ -378,7 +378,7 @@ string smmIRStateSignature() {
 // comparison nor the state signature can see.
 boolean smmIREnabler(string kind) {
     return kind=="coin.buy" || kind.starts_with("extra.coin.") || kind=="bones.buy" || kind=="pasta.summon"
-        || kind=="more.taker.collect" || kind=="more.leaves.jump" || kind=="garden.switch" || kind=="cupid.collect";
+        || kind=="more.taker.collect" || kind=="more.leaves.jump" || kind=="more.photo.buff" || kind=="garden.switch" || kind=="cupid.collect";
 }
 
 // A stale plan must not get a worker blocked for a gate the generators would

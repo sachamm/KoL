@@ -328,7 +328,50 @@ boolean smmIRHasPhotoBooth() {
     return available_amount($item[Clan VIP Lounge key])>0 && get_clan_lounge()[$item[photo booth sized crate]]>0;
 }
 
+effect smmIRPhotoEffect(string command) {
+    switch (command) {
+    case "wild": return $effect[Wild and Westy!];
+    case "tower": return $effect[Towering Muscles];
+    case "space": return $effect[Spaced Out];
+    }
+    return $effect[none];
+}
+
+string smmIRPhotoContext(string mood,int mpMissing,int adventures) {
+    if (adventures<1) return "";
+    boolean less=mood.to_lower_case().contains_text("-combat");
+    boolean more=mood.to_lower_case().contains_text("+combat");
+    if (less && more) return "";
+    if (less) return "wild";
+    if (more) return "tower";
+    return mpMissing>0 ? "space" : "";
+}
+
+string smmIRPhotoWanted() {
+    string configured=get_property("smm.IR.photoEffect").to_lower_case();
+    if (configured=="off") return "";
+    string command=configured!="" ? configured : smmIRPhotoContext(getMoodRaw(),my_maxmp()-my_mp(),my_adventures());
+    effect wanted=smmIRPhotoEffect(command);
+    if (wanted==$effect[none] || my_adventures()<1 || have_effect(wanted)>0) return "";
+    // Do not waste a charge counteracting the opposite encounter-rate buff.
+    if (command=="wild" && have_effect($effect[Towering Muscles])>0) return "";
+    if (command=="tower" && have_effect($effect[Wild and Westy!])>0) return "";
+    return command;
+}
+
+void smmIRGeneratePhotoBuff() {
+    if (!smmIRHasPhotoBooth() || smmRPSpendable("photo.effects",smmIROwner,smmIRPools(),smmRPReservations())<1) return;
+    string command=smmIRPhotoWanted();
+    if (command=="") return;
+    SmmIRWork work; work.kind="more.photo.buff"; work.parameters=command; work.counter="_photoBoothEffects";
+    work.why="Free Photo Booth effect for the current context: "+smmIRPhotoEffect(command)+". Explicit +/-combat moods choose a matching rate buff; otherwise missing MP chooses regeneration. No sale or Meat-income value is claimed, and active/opposing effects are not overwritten.";
+    work.expect="Exactly 50 more turns of "+smmIRPhotoEffect(command)+", one native effect charge, and unchanged turns, adventures, Meat and MP.";
+    smmIRAdd("2024-10.photo.effect","Photo Booth: "+smmIRPhotoEffect(command),work,0,0,"photo.effects",1);
+    smmIRUtility("2024-10.photo.effect");
+}
+
 void smmIRGeneratePhotoBooth() {
+    smmIRGeneratePhotoBuff();
     int left=smmIRPhotoPropsLeft(get_property("_photoBoothEquipment").to_int());
     if (left<1 || !smmIRHasPhotoBooth()) return;
     for option from 1 to 11 {
@@ -401,6 +444,22 @@ void smmIRMoreGenerate() {
 }
 
 boolean smmIRMoreDispatch(SmmIRWork work) {
+    if (work.kind=="more.photo.buff") {
+        effect buff=smmIRPhotoEffect(work.parameters);
+        if (my_id()<1 || work.counter!="_photoBoothEffects" || buff==$effect[none] || max(1,work.batch)!=1
+            || current_round()>0 || handling_choice() || !smmIRHasPhotoBooth() || work.parameters!=smmIRPhotoWanted()
+            || smmRPSpendable("photo.effects",smmIROwner,smmIRPools(),smmRPReservations())<1) return false;
+        int duration=have_effect(buff); int used=get_property(work.counter).to_int();
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat(); int mp=my_mp();
+        boolean claimed;
+        try { claimed=cli_execute("photobooth effect "+work.parameters); }
+        finally {
+            if (handling_choice() && last_choice()==1534) run_choice(6);
+            if (handling_choice() && last_choice()==1533) run_choice(6);
+        }
+        return claimed && have_effect(buff)==duration+50 && get_property(work.counter).to_int()==used+1
+            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && my_mp()==mp && !handling_choice() && current_round()==0;
+    }
     if (work.kind=="more.leaves.fight") {
         if (!smmIRLeafFightReady(work)) return false;
         int used=get_property("_leafMonstersFought").to_int(); int leaves=item_amount($item[inflammable leaf]);
