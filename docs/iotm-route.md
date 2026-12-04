@@ -294,3 +294,22 @@ Mechanics follow Libram's
 [Peridot helper](https://github.com/loathers/libram/blob/main/src/resources/2025/PeridotOfPeril.ts)
 and KoLmafia's
 [native zone-choice fixture](https://github.com/kolmafia/kolmafia/blob/main/src/test/root/request/test_choice_peridot_zone.html).
+
+### Burning-leaf fights (December 4)
+
+The route values the three native free encounters: 11 leaves for a flaming
+leaflet, 111 for a flaming monstera and 666 for a leaviathan. All share the
+native five-fight daily pool and compete with leaf crafting for owned leaves.
+The installed campground guide, reservations, leaf/Museum reserves, readiness,
+full input opportunity cost and combat allowance all apply. Unknown ranged
+multi-drops receive no forecast credit. One worker runs per plan step.
+
+Success requires the exact monster's win, one native counter increment,
+reconciled leaf consumption after the actual page's leaf rewards, unchanged
+turns/adventures, no net cash loss, and no unfinished encounter. A failure
+blocks that worker and records actual expenditure. Fourteen leaf regressions
+and daily compilation pass offline; no live encounter was attempted.
+
+Mechanics are from KoLmafia's
+[BurningLeavesRequest](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/request/concoction/BurningLeavesRequest.java)
+and [native monster data](https://github.com/kolmafia/kolmafia/blob/main/src/main/resources/data/monsters.txt).

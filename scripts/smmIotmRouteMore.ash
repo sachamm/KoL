@@ -245,8 +245,43 @@ int smmIRLeafJumpOption(string [int] options) {
 
 boolean smmIRLeafJumpReady(boolean jumped,int leavesBurned) { return !jumped && leavesBurned>0; }
 
+monster smmIRLeafMonster(int leaves) {
+    switch (leaves) {
+    case 11: return $monster[flaming leaflet];
+    case 111: return $monster[flaming monstera];
+    case 666: return $monster[leaviathan];
+    }
+    return $monster[none];
+}
+
+boolean smmIRLeafFightReady(SmmIRWork work) {
+    return my_id()>0 && work.kind=="more.leaves.fight" && smmIRLeafMonster(work.option)==work.foe
+        && work.foe!=$monster[none] && work.allowed_turns==0 && max(1,work.batch)==1
+        && (get_campground() contains $item[A Guide to Burning Leaves]) && current_round()==0 && !handling_choice()
+        && have_effect($effect[Beaten Up])==0 && my_hp()>=my_maxhp()/3 && my_mp()>=30
+        && smmRPSpendable("leaves.fights",smmIROwner,smmIRPools(),smmRPReservations())>0
+        && item_amount($item[inflammable leaf])-max(0,smmIRSetting("leafReserve",0).to_int())>=work.option
+        && smmIRMayConsume($item[inflammable leaf],work.option);
+}
+
+void smmIRGenerateLeafFights() {
+    if (!(get_campground() contains $item[A Guide to Burning Leaves])) return;
+    foreach leaves in $ints[11,111,666] {
+        monster foe=smmIRLeafMonster(leaves);
+        SmmIRWork work=smmIRCombatLoadout(foe); work.kind="more.leaves.fight"; work.foe=foe; work.option=leaves;
+        if (!smmIRLeafFightReady(work)) continue;
+        float input=smmIRInputValue($item[inflammable leaf],leaves)+max(0,smmIRSetting("combatCost",50));
+        work.why="One of the shared five daily free leaf fights: burn "+leaves+" owned leaves for "+foe+". Charge their sale/Museum opportunity cost and the combat allowance. Known ordinary loot and familiar returns only; ranged multi-drops are not credited.";
+        work.expect="Win against "+foe+", _leafMonstersFought +1 and exactly "+leaves+" leaves consumed after accounting for observed leaf rewards, with no adventure or net Meat loss.";
+        string id="2023-11.leaves.fight."+leaves;
+        smmIRAdd(id,"Burn leaves to fight "+foe,work,smmIRCombatValue(foe,work),input,"leaves.fights",1);
+        if (smmIRActions contains id) smmIRActions[id].costs["route.item."+$item[inflammable leaf].to_int()]=leaves;
+    }
+}
+
 void smmIRGenerateLeaves() {
     if (!(get_campground() contains $item[A Guide to Burning Leaves])) return;
+    smmIRGenerateLeafFights();
     if (smmIRLeafJumpReady(get_property("_leavesJumped").to_boolean(),get_property("_leavesBurned").to_int())) {
         SmmIRWork work; work.kind="more.leaves.jump"; work.counter="_leavesJumped";
         work.why="When the leaf page offers Jump in the Flames, the daily jump costs no adventure and grants Aura of Fire. It makes no leaves; the worker never burns leaves to enable it.";
@@ -366,6 +401,20 @@ void smmIRMoreGenerate() {
 }
 
 boolean smmIRMoreDispatch(SmmIRWork work) {
+    if (work.kind=="more.leaves.fight") {
+        if (!smmIRLeafFightReady(work)) return false;
+        int used=get_property("_leafMonstersFought").to_int(); int leaves=item_amount($item[inflammable leaf]);
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
+        string page=smmIRVisit("campground.php?preaction=leaves");
+        if (!handling_choice() || last_choice()!=1510) return false;
+        page=run_choice(1,"leaves="+work.option);
+        if (current_round()>0) page=run_combat();
+        int [item] rewards=extract_items(page);
+        smmIRWalkAway(1510);
+        return isWinPage(page) && last_monster()==work.foe && get_property("_leafMonstersFought").to_int()==used+1
+            && item_amount($item[inflammable leaf])==leaves-work.option+rewards[$item[inflammable leaf]] && total_turns_played()==turns
+            && my_adventures()==adventures && my_meat()>=meat && current_round()==0 && !handling_choice() && !in_multi_fight();
+    }
     if (work.kind=="more.shopgear") {
         coinmaster shop=work.product.seller;
         int [item] costs=sell_cost(shop,work.product);

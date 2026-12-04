@@ -78,7 +78,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 ## 6. IoTM route
 
 - [ ] **Items without an adapter**, newest first: shrunken head, Monodent wave and route-specific lightning allocation (the shared KoLUtils combat banisher is now implemented), Möbius ring, Cooler Yeti, Peace Turkey, then everything from August 2024 back that the route does not list. [iotm-route.md](iotm-route.md)
-- [ ] **Parts left out of existing adapters**: Peridot accessory-swap valuation and Foresee Peril buffs (the first targeting worker uses an already equipped Peridot), Photo Booth buff selection, TakerSpace workshed comparison, bat wings' other abilities, Sept-Ember fights, leaf monsters. Peridot's selected-target win still needs its live scenario. [iotm-route.md](iotm-route.md)
+- [ ] **Parts left out of existing adapters**: Peridot accessory-swap valuation and Foresee Peril buffs (the first targeting worker uses an already equipped Peridot), Photo Booth buff selection, TakerSpace workshed comparison, bat wings' other abilities, Sept-Ember fights. Peridot's selected-target win and the December 4 leaf-fight workers still need their live scenarios. [iotm-route.md](iotm-route.md)
 - [ ] **The legendary seal-clubbing club** has no worker by design: its three skills need a valuation first (Across the Battlefield, Next Week, Back in Time). The Skeleton of Crimbo Past and Meat Shield Maiden workers already exist and start now that the familiars are owned; check them on a live run.
 
 ## 7. Measurements
