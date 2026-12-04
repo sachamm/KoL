@@ -50,7 +50,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 
 | Phase | Task | What it runs | legacy | plan |
 |---|---|---|---|---|
-| preflight | `day.open` | Records the opening Meat, warns about settings, runs `smmPrefs apply` | on | on |
+| preflight | `day.open` | Records the opening Meat, warns about settings, runs `smmPrefs apply`, saves the target register's opening counts | on | on |
 | | `store.open` | `stockStore` | legacy | on |
 | breakfast | `mp.bootstrap` | Restores MP from free sources, then repeats breakfast if a summon failed | on | on |
 | | `breakfast.second` | `secondBreakfast`, `burnHP`, `burnMP` | legacy | on |
@@ -80,7 +80,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | close | `close.unfence` | Takes back anything still fenced | on | on |
 | | `close.book` | Books the day's purchases | on | on |
 | | `close.store`, `close.spend` | `stockStore`, `smmSpendRun` | legacy | on |
-| | `close.report` | Grind ledger, spending ledger, price check, unused daily resources | on | on |
+| | `close.report` | Grind ledger, spending ledger, price check, unused daily resources, the register's all-source gains | on | on |
 
 **New code in the plan profile.** Since 2026-12-04 every task has its own implementation (`scripts/smmDailyNew.ash` for the ones that wrapped `dailyGrind()`); the legacy profile still runs the old blocks in `smmDailyLegacy.ash`, and `smm.daily.task.<id> = legacy` picks the old one for a single task. Each grind now has a done-test that reads what it spends (`_beerLensDrops`, `_spacegateTurnsLeft`, `drippyJuice`, `dailyDungeonDone`, `_fantasyRealmDone`, the PirateRealm flag, Fishy and water breathing, the Eldritch fights, the party's free turns, the champagne charge, the dolphin item, Gingerbread City turns), and tells `dailyGrindEnd` whether it finished, so a grind that stops early stays open and is retried instead of being recorded as done. FantasyRealm no longer sets `_fantasyRealmDone` itself when `fr best` did not finish. Gingerbread City counts as decided when the leaderboard is left for `gbc win` by hand or the grind is declined (`_smm.daily.gingerbread`). The nightcap tasks, `forced.nc`, `hold`, `oasis` and the store/spend tasks were already self-contained blocks with explicit outcomes and run the same code; the overdrunk fax fight gained a done-test. None of this has run in the game.
 

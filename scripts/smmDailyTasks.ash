@@ -6,6 +6,7 @@ import <smmDailyNew.ash>
 import <smmDailyIncome.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
+import <smmTargets.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -88,6 +89,7 @@ void smmDTMuseumReport() {
 
 void smmDTOpen() {
  smmDTCaseOpen();
+	smmTGDayOpen(smmDEpoch()); // the target register's all-source daily rate
 	smmSpendDayStart(); // opening Meat for the day's spending budget, before anything is earned or bought
  smmIncomeOpen(smmSpendLiquidMeat(), get_property(kSmmSpendStartKey).to_int(), smmDTodaysLog());
 	foreach i, warning in smmDTSettingWarnings() {
@@ -761,6 +763,8 @@ void smmDTReport() {
  if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
 
  smmDTMuseumReport();
+ int registerGain = smmTGDayClose(smmDEpoch());
+ if (registerGain > 0) print("targets: " + registerGain + " register copies gained today from every source", "blue");
 	smmDLLedger();
 	smmDBookPurchases();
 	smmSpendReport();
