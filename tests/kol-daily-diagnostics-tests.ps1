@@ -23,6 +23,8 @@ $diagnosticCases = @(
  @{Line='SMM_DAILY_PRICE_AUDIT UNVERIFIED'; Error=$true},
  @{Line='SMM_DAILY_PRICE_AUDIT POTENTIAL_OVERPAYMENT'; Error=$true},
  @{Line='SMM_DAILY_PRICE_AUDIT VERIFIED_REQUEST_CAPS'; Error=$false},
+ @{Line='SMM_DAILY_PRICE_AUDIT OVER_CAP_WARNING'; Error=$false},
+ @{Line='smmDaily: price audit warning (the day can still finish): potential above-average purchase requests: 1'; Error=$false},
  @{Line='errorOnAmbiguousFold => false'; Error=$false},
  @{Line='> errorOnAmbiguousFold => true'; Error=$false},
  @{Line='00:01:02 END garbo | turns 100, adv 20, Meat 5000, MP 100 | command failed: fixture; done-test still false'; Error=$false},
