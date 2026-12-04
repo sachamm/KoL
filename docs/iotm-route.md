@@ -357,3 +357,23 @@ Yeti menu costs/modes follow native choice 1560 and
 [the familiar's mechanics analysis](https://loathers.net/analysis/2025-07-cooler-yeti/).
 The diet fixture passes 118 checks and the route body fixture 18; both new
 workers remain subject to the shared live-acceptance entry in TODO.md.
+
+## Peridot accessory comparison (December 4)
+
+The targeting generator compares each owned accessory slot using native
+`speculate`, which calculates the full prospective outfit locally without
+acquiring or equipping gear. Expected loot and Meat include the displaced
+accessory's full modifier change and native set bonuses. Swaps that change
+monster level, combat rate or familiar weight, or lower the modeled defensive
+and attack modifiers, are excluded rather than assigned a guessed combat cost.
+The worker re-quotes the exact slot and prior item, equips only the quoted
+Peridot, verifies the predicted drop modifiers, and relies on the route's
+persistent equipment restoration. The 20-check Peridot fixture covers refusal
+and comparison gates; live swap/selection acceptance stays in the common entry.
+Native source: `SpeculateCommand` and `Speculation`.
+
+The old "Foresee Peril buffs" note was incorrect. Native choice 1558 sends
+fruit to another player and explicitly rejects foreseeing your own peril; it
+is not a self-buff source. There is no automatic gifting worker. See
+[ChoiceControl](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceControl.java)
+and [the original item analysis](https://loathers.net/analysis/2025-05-peridot/).

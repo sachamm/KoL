@@ -3,6 +3,18 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ float [string] before; float [string] after;
+ before["Monster Level"]=10; after["Monster Level"]=10;
+ before["Maximum HP"]=20; after["Maximum HP"]=30;
+ before["Item Drop"]=100; after["Item Drop"]=80;
+ check(smmIRPeridotSafe(before,after),"drop losses may be priced while defensive capacity improves");
+ after["Monster Level"]=11;
+ check(!smmIRPeridotSafe(before,after),"an unmodeled scaling-monster change cannot authorize a swap");
+ after["Monster Level"]=10; after["Maximum HP"]=19;
+ check(!smmIRPeridotSafe(before,after),"a defensive downgrade cannot be hidden in loot valuation");
+ after["Maximum HP"]=30; after["Familiar Weight"]=1;
+ check(!smmIRPeridotSafe(before,after),"a changed familiar production rate needs its own model");
+ check(smmIRPeridotQuote($slot[acc1])=="" && smmIRPeridotQuote($slot[hat])=="","logged-out or invalid-slot speculation cannot produce executable swaps");
  location zone=$location[The Dire Warren];
  string id=zone.to_int().to_string();
  check(!smmIRPeridotUsed(zone,"") && smmIRPeridotUsed(zone,id),"each zone has its own daily selection");
