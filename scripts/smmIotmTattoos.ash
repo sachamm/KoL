@@ -94,7 +94,7 @@ void smmIRGenerateTattoos() {
 }
 
 boolean smmIRTattooDispatch(SmmIRWork work) {
-    if (my_id()<1 || work.kind!="tattoo.unlock" || work.allowed_turns!=0 || max(1,work.batch)!=1
+    if (my_id()<1 || work.kind!="tattoo.unlock" || work.allowed_turns!=0 || work.batch<0 || max(1,work.batch)!=1
         || current_round()>0 || handling_choice() || work.parameters!=smmIRTattooCostKey(work.product,work.counter)
         || !smmIRTattooCanAcquire(work.product,work.counter)) return false;
     string page=smmIRVisit("account_tattoos.php");

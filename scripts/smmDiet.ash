@@ -879,6 +879,7 @@ DietSettings smmDietBuildSettings(string [string] opts) {
 	int [int] base = dtoCopySize(organs);
 	foreach i, g in gear for (int o = 0; o < 3; o++) base[o] -= g.size[o];
 	if (stooper) base[1] -= 1;
+	for o from 0 to 2 base[o]=max(0,base[o]);
 
 	int speakeasyLeft = max(0, 3 - smmDietPrefInt("_speakeasyDrinksDrunk"));
 	boolean hasSpeakeasy = (get_clan_lounge() contains $item[Clan speakeasy]) && speakeasyLeft > 0;
@@ -1858,6 +1859,7 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		}
 	}
 
+	if (!smmDietResourcesReady(row)) return "organ capacity changed during helper preparation for " + name;
 	if (name == "Ancestral Recall") {
 		if (!smmDietAcquire("blue mana", 1)) return "cannot get blue mana";
 		boolean cast = smmRPUseSkill(1, $skill[Ancestral Recall]);

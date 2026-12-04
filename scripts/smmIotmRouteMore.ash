@@ -256,7 +256,7 @@ monster smmIRLeafMonster(int leaves) {
 
 boolean smmIRLeafFightReady(SmmIRWork work) {
     return my_id()>0 && work.kind=="more.leaves.fight" && smmIRLeafMonster(work.option)==work.foe
-        && work.foe!=$monster[none] && work.allowed_turns==0 && max(1,work.batch)==1
+        && work.foe!=$monster[none] && work.allowed_turns==0 && work.batch>=0 && max(1,work.batch)==1
         && (get_campground() contains $item[A Guide to Burning Leaves]) && current_round()==0 && !handling_choice()
         && have_effect($effect[Beaten Up])==0 && my_hp()>=my_maxhp()/3 && my_mp()>=30
         && smmRPSpendable("leaves.fights",smmIROwner,smmIRPools(),smmRPReservations())>0
@@ -446,7 +446,7 @@ void smmIRMoreGenerate() {
 boolean smmIRMoreDispatch(SmmIRWork work) {
     if (work.kind=="more.photo.buff") {
         effect buff=smmIRPhotoEffect(work.parameters);
-        if (my_id()<1 || work.counter!="_photoBoothEffects" || buff==$effect[none] || max(1,work.batch)!=1
+        if (my_id()<1 || work.counter!="_photoBoothEffects" || buff==$effect[none] || work.allowed_turns!=0 || work.batch<0 || max(1,work.batch)!=1
             || current_round()>0 || handling_choice() || !smmIRHasPhotoBooth() || work.parameters!=smmIRPhotoWanted()
             || smmRPSpendable("photo.effects",smmIROwner,smmIRPools(),smmRPReservations())<1) return false;
         int duration=have_effect(buff); int used=get_property(work.counter).to_int();
