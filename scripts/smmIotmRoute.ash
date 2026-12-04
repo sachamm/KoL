@@ -8,6 +8,7 @@ import <smmIotmHead.ash>
 import <smmIotmSea.ash>
 import <smmIotmBat.ash>
 import <smmIotmEmber.ash>
+import <smmIotmClub.ash>
 import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
@@ -87,7 +88,7 @@ SmmRPPlan smmIRGenerate() {
         smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
         smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
         smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
     } finally {
         smmIRPoolSnapshotValid=false;
     }
@@ -125,6 +126,9 @@ string smmIRCombatPrefix(monster foe) {
     } else if (id==7568) {
         if (foe.to_int()!=get_property("smm.IR.lightningTarget").to_int() || foe.boss || !foe.copyable
             || equipped_item($slot[weapon])!=$item[Monodent of the Sea]) return "";
+    } else if (id>=7582 && id<=7584) {
+        if (foe.to_int()!=get_property("smm.IR.clubTarget").to_int() || foe.boss || !foe.copyable || foe.attributes.contains_text("NOINSTAKILL")
+            || (gkNoInstaKillMonsters contains foe) || equipped_item($slot[weapon])!=$item[legendary seal-clubbing club]) return "";
     } else {
         location zone=to_location(get_property("smm.IR.plantZone"));
         if (smmRPSpendable("acorn.plants",smmIROwner,smmIRPools(),smmRPReservations())<1) return "";
@@ -162,6 +166,7 @@ boolean smmIRPrepare(SmmIRWork work) {
 }
 
 boolean smmIRDispatch(SmmIRWork work) {
+    if (work.kind.starts_with("club.")) return smmIRClubDispatch(work);
     if (work.kind=="locket") {
         smmCDLoad();
         if (work.parameters!=smmCDKey(work.foe,"locket")) return false;
@@ -501,6 +506,9 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
     boolean overdrunk=my_inebriety()>inebriety_limit();
     if (overdrunk) { free_only=true; print("IoTM route: overdrunk pass (no zones; locket fights and other item/skill work).","blue"); }
     string active=get_property("smm.IR.activeEpoch");
+    if (execute && get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")
+        abort("An interrupted club copy is still pending; resolve its landing before starting another route block.");
+    if (get_property("clubEmNextWeekMonster")=="") set_property("smm.IR.clubPendingReview","");
     if (active!="" && active!=smmRPEpoch() && !handling_choice() && current_round()==0) {
         // A lock from an earlier day or ascension cannot belong to a running
         // route: it was left by an interrupted session. Recover as iotmroute
@@ -573,7 +581,8 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
                 log.append(next+"\t"+result.success+"\tpaid="+result.turns+"\tMeat="+result.meat_delta+"\tadventures gained="+result.adventures_gained+"\tdisplay="+result.displayed+"\t"+result.reason+"\n");
                 if (!result.success) { smmIRBlocked[next]=true; print("    NOT achieved ("+smmIRExpect[next]+") - "+result.reason,"orange"); }
                 else print("    achieved: "+smmIRExpect[next],"green");
-                if (handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0) break;
+                if (handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0
+                    || (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")) break;
                 // Real properties/inventory are read after every worker. When they
                 // match what the plan expected, the rest of the plan still stands.
                 replan=smmIRMaterialChange(next,units,result,before,smmIRStateSignature(),plan.quantity);

@@ -42,6 +42,7 @@ void smmDLSecondBreakfast() {
 // simply called it again on the next run. Here the route counts as done only
 // when it came back clean, so an interrupted one is picked up again.
 boolean smmDLRouteCameBackClean() {
+    if (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="") return false;
 	if (handling_choice() || current_round() > 0 || have_effect($effect[Beaten Up]) > 0) return false;
 	string cap = get_property("smm.IR.maxActions");
 	if (cap == "") return true;
@@ -54,6 +55,7 @@ void smmDLRoute(boolean free_only, string key) {
 	smmIRDailyRoute(free_only, true);
 	if (smmDLRouteCameBackClean()) set_property(key, "true");
 	else print("smmDaily: the IoTM route stopped with work left; the next smmdaily run picks it up.", "orange");
+    if (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="") smmDTaskProblem="an interrupted club copy still needs its landing confirmed";
 }
 
 void smmDLRouteAll() {

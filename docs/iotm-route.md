@@ -121,7 +121,7 @@ The six Maiden blessings are now registered centrally as `maiden.physical`, `mai
 | 2026-04 Baseball Diamond | Play existing full lineups using actual offered pitches; prefer useful drops/restoration/stats and avoid banish/tracking/+ML commitments. Verify completion, not merely entry. | Building a particular lineup and routing Curveball carriers. An unknown pitch set stops for manual completion because entry itself spends an inning. |
 | 2026-03 Archaeologist's Spade | Compare conservative local/ancient loot against the minimum payout of the current zone's eligible random skeletons. Item and skeleton digs share the same eleven uses. Require an observed successful dig. | Buying a paid setup adventure solely for a dig target and bias-effect optimization. |
 | 2026-02 Heartstone | Already-unlocked familiar-weight buff with an evaluated farming use; best available supported Lucky encounter after turn and MP costs. | Letter/word unlock routes, kills, banishes, stuns and attribute buffs. |
-| 2026-01 legendary seal-clubbing club | Its pools remain available to the shared reservation system; no new speculative worker spends them. | Across the Battlefield valuation, delayed Next Week landing and drop-destroying Back in Time policy. |
+| 2026-01 legendary seal-clubbing club | Complete-evidence Across, delayed Next Week and Back in Time workers; see below. | Fresh full-chain valuation and exact menu/landing acceptance are required; no speculative account policy is installed. |
 | 2025-12 Skeleton of Crimbo Past | Evaluate skeleton-carrier bone income; redeem unclaimed regular/daily-special goods above the bone reserve. Refresh actual shop stock first. | Campground-rest bone timing and long-term currency goals. |
 | 2025-10 blood cubic zirconia | The three item-making skills (blood thinner, spinal tapas, pheromone cocktail), limited to the first `bczCasts` cheap casts of each per day. Requires the product and the cast counter to increase, and stops a skill for the run if the measured substat loss is far above plan. | The six combat/buff skills, Refracted Gaze versus Sword loot, and a base-stat floor. The planned substat prices (11, 23, 37, then tenfold every three casts) are a reported schedule, not Mafia data. |
 | 2025-06 prismatic beret | Predict the exact replacement hat/outfit power; busk for guaranteed Meat and retain unpriced effects as additional benefits. | Outfit search for specific effects, Blasts and Boasts. |
@@ -574,3 +574,50 @@ rechecks the actual selected outfit before keeping the change. It restores the
 baseline policy when the real alternative fails to improve value. No new fax
 or clan interaction is introduced. Body (41), liquidity (23), Peridot (20) and
 entrypoint offline checks pass; account acceptance remains separate.
+
+## Evidenced legendary-club blocks (December 4)
+
+`smmIotmClub.ash` implements the three skills as optional complete-chain workers,
+requiring the club and Peridot already equipped, a named currently offered
+carrier and a fresh positive forecast. No account values or guessed drop-loss
+policy are installed. Set `smm.IR.clubValuesFile` to a tab-separated map with
+fields `id`, `zone`, `carrier`, `target`, `horizon`, `net`, `mp`, `measured`,
+`evidence`, `context`, `complete`, `choice_id`, `option_label`. IDs start with
+`across.`, `nextweek.` or `backtime.`. The exact context comes from
+`smmIRClubContext(row)` and includes epoch, gear/familiar modifiers, health/MP,
+Peridot/club counters, pending copy state and relevant loot stock/case counts.
+Default evidence age is 30 days (`clubMaxAgeDays`, capped at 365).
+
+Net is a full-chain marginal value after all paid encounters, MP, weapon and
+familiar displacement, lost native Meat/items, setup and delayed consequences.
+It is a forecast score, never booked income. Complete evidence is required even
+when a component is zero. MP for the full block, Peridot selection and native
+club charges compete with other shared resources. Bosses, uncopyable targets,
+known instant-kill immunity, Sword replacement, pending forces and uncertain
+setup are excluded. The selected instant kill executes before an ordinary kill
+forecast; failed eligibility or an unconfirmed instant kill stops the encounter.
+
+Across requires the server's last zone and an explicitly evidenced choice ID
+and exact offered label naming the loot target. It never assumes a shuffled
+option number or guesses an unknown menu's parameter. The carrier's actual win
+and one native use must be observed before choosing the current label. A clean
+choice confirms the roll, not a guaranteed item drop. Horizon is zero.
+
+Next Week requires no pre-existing pending copy and a declared 8–20-encounter
+landing block. Native tracking creates an eight-turn counter; the worker scopes
+fixed-wanderer stopping only for its planned landing, and verifies the native
+pending target, use counter, actual winning landing and clean completion within
+the paid bound. Every farm entry rechecks value, HP, MP and remaining budget.
+An unlanded copy stops further route/daily work and retains a review marker
+across interruption, so it cannot silently land in an unrelated block. Resolve
+the actual pending encounter before starting another route; native completion
+clears the marker. No extra fishing loop is added.
+
+Back in Time requires an actual selected-target win, one native use and zero
+paid turns/adventure loss. Its forecast must already subtract the destroyed
+native loot/Meat; it cannot masquerade as a normal looted fight. Horizon is zero
+and no follow-up reward is inferred. The body fixture passes 48 cases and the
+Peridot fixture 20; both entrypoints compile. Live receipts and account
+valuations remain in the common acceptance/measurement entries. Mechanics:
+native `FightRequest`/daily-limit tracking and
+[the original club analysis](https://www.loathers.net/analysis/2026-01-legendary-seal-clubbing-club/).

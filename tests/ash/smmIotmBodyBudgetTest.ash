@@ -3,6 +3,18 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ SmmIRClubValue club; club.zone=$location[Noob Cave]; club.carrier=$monster[fluffy bunny]; club.target=$monster[fluffy bunny]; club.net=100; club.measured=1000; club.evidence="complete fixture"; club.context="fixture"; club.complete=true; club.choice_id=1600; club.option_label="fluffy bunny";
+ check(smmIRClubFresh("club.across",club,"fixture",1100,30),"Across requires an explicit complete free-choice target forecast rather than a guessed loot value");
+ club.complete=false; check(!smmIRClubFresh("club.across",club,"fixture",1100,30),"partial club evidence cannot spend a daily skill"); club.complete=true;
+ check(!smmIRClubFresh("club.across",club,"changed",1100,30) && !smmIRClubFresh("club.across",club,"fixture",999,30),"changed club context and future evidence refuse");
+ string [int] clubOptions; clubOptions[4]="fluffy bunny"; clubOptions[2]="spooky vampire";
+ check(smmIRClubOption(clubOptions,"fluffy bunny",$monster[fluffy bunny])==4,"Across selects the current exact evidenced label rather than a shuffled option number");
+ clubOptions[5]="fluffy bunny";
+ check(smmIRClubOption(clubOptions,"fluffy bunny",$monster[fluffy bunny])==0 && smmIRClubOption(clubOptions,"spooky vampire",$monster[fluffy bunny])==0,"ambiguous or wrong-target choice labels refuse");
+ club.target=$monster[none]; club.choice_id=0; club.option_label=""; club.horizon=8;
+ check(smmIRClubFresh("club.nextweek",club,"fixture",1100,30) && !smmIRClubFresh("club.backtime",club,"fixture",1100,30),"a delayed copy needs its bounded landing horizon; Back in Time cannot invent follow-up income");
+ club.horizon=0;
+ check(smmIRClubFresh("club.backtime",club,"fixture",1100,30) && !smmIRClubReady("club.backtime",club),"a complete Back in Time forecast still refuses all game actions while logged out");
  SmmIRFamiliarQuote current=smmIRFamiliarQuote(my_familiar(),equipped_item($slot[familiar]));
  check(current.known && current.items==item_drop_modifier() && current.meat==meat_drop_modifier(),"the current familiar's value uses actual full-outfit modifiers");
  check(!smmIRFamiliarQuote($familiar[Robortender],$item[none]).known,"a logged-out unowned familiar cannot acquire a speculative value");
