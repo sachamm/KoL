@@ -403,6 +403,7 @@ boolean smmIRBatchable(string kind) {
 // loot, extra Meat) are left for the confirming replan at the end of the plan.
 string smmIRMaterialChange(string id, int units, SmmIRResult result, string before, string after, int [string] queued) {
     if (!result.success) return "action failed or was blocked";
+    if (smmIRWorkers[id].companion==$familiar[Peace Turkey]) return "reprice the Turkey's next postcombat cycle outcome";
     if (before!=after) return "character state changed (gate, modifier, Sword target, garden or valued stock)";
     if (smmIREnabler(smmIRWorkers[id].kind)) return "action changes prices or creates new capacity";
     // Each action priced its ingredients as if it were their only user. Under

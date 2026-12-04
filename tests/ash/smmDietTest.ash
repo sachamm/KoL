@@ -445,6 +445,13 @@ void testReservations() {
 }
 
 void main() {
+ check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
+ check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
+ check(!smmYetiAffordable(10000,0,"unknown") && !smmYetiPrepare("adventures"),"unknown modes and logged-out preparations refuse");
+ string menu="<form><input name=whichchoice value=1560><input name=option value=7><input value=\"Make my next drink impossibly cold!\">Costs 400 familiar experience</form>";
+ check(smmYetiOption(menu,"adventures")==7,"Yeti choice is identified by label and cost rather than an assumed numeric position");
+ check(smmYetiOption(menu.replace_string("400","399"),"adventures")==0 && smmYetiOption(menu+"He's busy with a cooler","adventures")==0,"changed costs and an existing preparation refuse");
+ check(smmYetiOption(menu+menu,"adventures")==0 && smmYetiOption(menu.replace_string("1560","1561"),"adventures")==0,"ambiguous or wrong choice menus refuse");
 	testAverage();
 	testRule();
 	testBuyCap();

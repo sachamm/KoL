@@ -266,6 +266,7 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 	} else if (contains_text(famSelector, "-combat")) {
 		// use_familiar($familiar[Disgeist]); don't actually switch, since we might not actually use the fam if the effect is too low (e.g. when -combat is less than -25, further reduction is less effective)
 		rval = maxStringAppend(rval, "switch Disgeist");
+		if (have_familiar($familiar[Peace Turkey])) rval=maxStringAppend(rval,"switch Peace Turkey");
 		// famEEToEquip = $item[smoke ball]; // might not be available (disappaears at the end of day), also might not be effective
 
 	// +COMBAT

@@ -83,6 +83,7 @@
 import <smmDietOptimizer.ash>
 import <smmMuseumPolicy.ash>
 import <smmDailyPolicy.ash>
+import <smmYeti.ash>
 
 string smmDietTrim(string s) {
 	matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
@@ -1788,6 +1789,18 @@ record SmmDietStep {
 	int stage;
 	int seq;
 };
+string smmDietYetiDrink;
+
+string smmDietBestYetiDrink(SmmDietStep [int] steps) {
+ string best; float value;
+ foreach i, step in steps {
+  DietSpec spec=smmDietRowSpec(step.row);
+  // Nightcap bounds deliberately exclude an unmodeled doubled rollover gain.
+  if (step.stage>2 || step.row.isNightcap || spec.item.type!="booze" || spec.item.speakeasy>0 || spec.adv<=value) continue;
+  best=step.row.name; value=spec.adv;
+ }
+ return best;
+}
 
 // Which organ (0-2) this unit would overflow right now, or -1 if it fits.
 int smmDietBlockingOrgan(SmmDietStep step) {
@@ -1874,6 +1887,12 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	if (!smmDietAcquire(name, 1)) return "cannot get " + name;
 	if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
 	string type = spec.item.type;
+	if (step.stage<=2 && type=="booze" && !row.isNightcap && get_property("coolerYetiMode")=="") {
+		boolean prepared;
+		if (name==smmDietYetiDrink) prepared=smmYetiPrepare("adventures");
+		if (!prepared && have_effect($effect[Looking Cool])<50 && my_adventures()>=25) prepared=smmYetiPrepare("effect");
+	}
+	if (!smmDietResourcesReady(row)) return "organ capacity changed during Yeti preparation for "+name;
 	boolean ok;
 	if (row.isNightcap) ok = overdrink(1, it);
 	else if (type == "food") ok = eatsilent(1, it);
@@ -2065,6 +2084,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 		}
 	}
 	smmDietSortSteps(steps);
+	smmDietYetiDrink=smmDietBestYetiDrink(steps);
 	// early: phases 1-2 (organs' normal space, no gear); late: phases 3-4
 	SmmDietStep [int] early;
 	SmmDietStep [int] late;

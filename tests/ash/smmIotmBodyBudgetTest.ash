@@ -3,6 +3,9 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ check(smmIRTurkeyRate(25)==0.29 && smmIRTurkeyRate(100)==0.34,"Turkey postcombat chance uses the published weight formula");
+ check(smmIRTurkeyProduct(0)==$item[whirled peas] && smmIRTurkeyProduct(4)==$item[whirled peas] && smmIRTurkeyProduct(5)==$item[piece of cake] && smmIRTurkeyProduct(7)==$item[peace shooter],"known Turkey cycle products use native preference indices");
+ check(smmIRTurkeyProduct(1)==$item[none] && smmIRTurkeyProduct(2)==$item[none] && smmIRTurkeyProduct(6)==$item[none] && smmIRTurkeyProduct(-1)==$item[none],"random drops healing and invalid cycle state receive no invented cash value");
  SmmIRWork work; work.kind="extra.buff"; work.cast=$skill[Leash of Linguini];
  int cost=mp_cost(work.cast);
  check(smmIRExplicitMP(work)==cost,"a direct buff counts its current native MP cost");

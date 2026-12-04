@@ -482,6 +482,14 @@ float smmIRBoneValue() {
     return demand>item_amount($item[knucklebone]) ? floor : 0;
 }
 
+float smmIRTurkeyRate(int weight) { return min(1.0,(24.0+max(0,weight)**0.5)/100.0); }
+item smmIRTurkeyProduct(int index) {
+    if (index==0 || index==4) return $item[whirled peas];
+    if (index==5) return $item[piece of cake];
+    if (index==7) return $item[peace shooter];
+    return $item[none]; // random olives/drinks, HP/MP and buff get no invented cash premium
+}
+
 float smmIRFamiliarBonus(monster foe, familiar fam, item eq) {
     int weight=familiar_weight(fam)+weight_adjustment();
     float items=numeric_modifier(fam,"Item Drop",weight,eq);
@@ -502,6 +510,7 @@ float smmIRFamiliarBonus(monster foe, familiar fam, item eq) {
         result+=roboDropChance()*smmIRRewardValue(drops[foe.phylum]);
     }
     if (fam==$familiar[Mini Kiwi]) result += min(1.0,weight*(eq==$item[aviator goggles] ? 0.0075 : 0.005))*smmIRRewardValue($item[mini kiwi]);
+    if (fam==$familiar[Peace Turkey]) result+=smmIRTurkeyRate(weight)*smmIRRewardValue(smmIRTurkeyProduct(get_property("peaceTurkeyIndex").to_int()));
     if (fam==$familiar[Skeleton of Crimbo Past] && get_property("_knuckleboneDrops").to_int()<100 && smmIRSkeleton(foe))
         result += (eq==$item[small peppermint-flavored sugar walking crook] ? 1.0 : 0.9)*smmIRBoneValue();
     return result;
@@ -511,7 +520,7 @@ SmmIRWork smmIRCombatLoadout(monster foe) {
     SmmIRWork work;
     work.companion=my_familiar(); work.companion_equipment=equipped_item($slot[familiar]);
     float best=smmIRFamiliarBonus(foe,work.companion,work.companion_equipment);
-    familiar [int] families={$familiar[Robortender],$familiar[Mini Kiwi],$familiar[Skeleton of Crimbo Past],$familiar[Meat Shield Maiden]};
+    familiar [int] families={$familiar[Robortender],$familiar[Mini Kiwi],$familiar[Skeleton of Crimbo Past],$familiar[Meat Shield Maiden],$familiar[Cooler Yeti],$familiar[Peace Turkey]};
     foreach i, fam in families if (have_familiar(fam)) {
         item eq=familiar_equipped_equipment(fam);
         float value=smmIRFamiliarBonus(foe,fam,eq);
@@ -551,6 +560,10 @@ boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
         foreach i, drop in item_drops_array(loot) if (drop.rate>0 && (drop.type=="" || drop.type=="n" || drop.type=="f")) result[drop.drop]=true;
         if (companion==$familiar[Robortender] && kRobortenderDrops()[foe.phylum]!=$item[none]) result[kRobortenderDrops()[foe.phylum]]=true;
         if (companion==$familiar[Mini Kiwi]) result[$item[mini kiwi]]=true;
+        if (companion==$familiar[Peace Turkey]) {
+            item product=smmIRTurkeyProduct(get_property("peaceTurkeyIndex").to_int());
+            if (product!=$item[none]) result[product]=true;
+        }
         if (companion==$familiar[Skeleton of Crimbo Past] && smmIRSkeleton(foe)) result[$item[knucklebone]]=true;
     }
     if (work.kind=="collection.farm" || work.kind=="pasta.summon" || work.kind=="garden.harvest" || work.kind=="garden.mushroom"

@@ -331,3 +331,29 @@ force replanning. Eighteen Photo Booth checks pass offline; no live claim was
 made. Native command and effect mappings follow
 [PhotoBoothCommand](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/textui/command/PhotoBoothCommand.java)
 and [ChoiceAdventures](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceAdventures.java).
+
+## Cooler Yeti and Peace Turkey (December 4)
+
+Cooler Yeti joins the route's familiar comparison using Mafia's native fairy
+modifiers. Diet execution also spends surplus XP immediately before a sober,
+non-speakeasy phase 1/2 drink. It saves the once-daily cold preparation for the
+largest modeled eligible drink in that execution; otherwise it can prepare the
+100-turn Looking Cool effect when fewer than 50 turns remain and at least 25
+adventures are available. Late/rollover drinks are excluded so the nightcap's
+adventure bounds are not silently changed. Existing preparations are preserved.
+The worker retains at least 400 XP (base weight 20), honors a larger
+`smm.IR.yetiXpReserve` and other owners' `yeti.xp` holds, checks menu labels and
+costs, verifies the native mode and exact XP loss, and restores the familiar.
+`smm.IR.yeti=false` disables preparation. No XP-training profit is assumed.
+
+Peace Turkey is offered to the noncombat maximizer alongside Disgeist. Combat
+loadout comparison prices only its next known pea/cake/shooter outcome at
+`(24 + sqrt(weight)) / 100`, clamped to one. Random olives/cocktails, healing
+and its damage buff have no speculative cash premium. Its known products are
+included in source receipts, and a selected Turkey forces a fresh comparison
+after its encounter. These formulas and cycle indices follow native
+`FightRequest` tracking and [the original mechanics analysis](https://loathers.net/analysis/2024-11-peace-turkey/).
+Yeti menu costs/modes follow native choice 1560 and
+[the familiar's mechanics analysis](https://loathers.net/analysis/2025-07-cooler-yeti/).
+The diet fixture passes 118 checks and the route body fixture 18; both new
+workers remain subject to the shared live-acceptance entry in TODO.md.
