@@ -188,3 +188,25 @@ Existing survival calculations deliberately credit no unproven end-of-fight
 healing, so the historical HP-versus-healing notes no longer describe an open
 implementation requirement. Wider forecasts and encounter-specific banish
 values remain in the shared backlog.
+
+## Banish horizon commands (December 4)
+
+`resources banish-plan <needs.txt> <prices.txt> <owner>` compares assignments
+without casting anything. `reserve-banish-plan` additionally uses the existing
+fresh-snapshot reservation boundary. Need-map columns are `id`, `target`,
+`horizon`, `value`, `valued`; source-price columns are `skill`, `per_cast`,
+`displaced`, `valued`. Benefits cover the complete supplied horizon. Per-cast
+prices include MP/fuel/other opportunity cost; native paid turns are charged
+separately at the context's turn value. Existing banish value is an explicit
+one-time displacement cost, never silently zero.
+
+Native post-cast durations determine repeat counts. MP, fuel, fury and daily
+charges repeat for every projected cast; source overwrite permission is held
+once. The bounded solver assigns competing sources jointly, respecting target
+choice conflicts and other owners' reservations. Only currently castable,
+equipped, mapped monster sources participate; no assumed future refills or
+recharge are created. Phylum overlap and arbitrary temporal FIFO replacement
+remain outside this concurrent-block model. Optimality claims apply only to
+that supplied model and the existing search limit. Actual casts still require
+a worker's eligibility, horizon and value recheck. The CLI compiles on current
+Mafia; the 238-check utility fixture passes current and pinned runtimes.

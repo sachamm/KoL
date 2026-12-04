@@ -1,4 +1,4 @@
-import <smmResourcePlanner.ash>
+import <smmUtils.ash>
 
 // Input is a TSV map: ID, then fields below in declaration order.
 record SmmRPRequest {
@@ -107,6 +107,8 @@ void smmRPUsage() {
     print("resources plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources reserve-plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources demo — synthetic competing allocations; no game actions");
+    print("resources banish-plan <needs.txt> <prices.txt> <owner> — compare complete banish horizons; no execution");
+    print("resources reserve-banish-plan <needs.txt> <prices.txt> <owner> — reserve a reviewed live allocation");
 }
 
 boolean smmRPNatural(string input) {
@@ -131,6 +133,20 @@ void main(string arguments) {
     if (args[0] == "reserve" && count(args)==4 && smmRPNatural(args[3])) {
         if (!smmRPReserve(args[1],args[2],args[3].to_int())) abort("Reservation rejected: unknown/unavailable pool, invalid owner or insufficient unreserved units.");
         print("Reserved " + args[3] + " " + args[1] + " for " + args[2]); return;
+    }
+    if ((args[0]=="banish-plan" || args[0]=="reserve-banish-plan") && count(args)==4 && smmRPIdentifier(args[3])) {
+        SmmRPBanishNeed [string] needs; SmmRPBanishPrice [skill] prices;
+        if (!file_to_map(args[1],needs) || count(needs)==0 || !file_to_map(args[2],prices) || count(prices)==0)
+            abort("Cannot read nonempty banish need and source-price files.");
+        SmmRPBanishSource [string] sources=smmBanishSources(prices);
+        SmmRPAction [string] actions=smmRPBanishCandidates(needs,sources);
+        SmmRPResource [string] pools=smmRPLiveResources();
+        SmmRPContext context=smmRPDefaultContext(args[3],0);
+        SmmRPPlan plan=smmRPSolve(actions,pools,smmRPReservations(),context);
+        print("Banish horizons and benefits are explicit forecasts; only currently castable mapped monster sources are offered. No banish is cast.");
+        smmRPReport(plan,actions,context);
+        if (args[0]=="reserve-banish-plan" && !smmRPReservePlan(plan,actions,pools,context)) abort("Banish allocation changed or could not be reserved.");
+        return;
     }
     if ((args[0] == "plan" || args[0] == "reserve-plan") && (count(args)==4 || count(args)==5) && smmRPIdentifier(args[2])
         && smmRPNatural(args[3]) && (count(args)==4 || smmRPNatural(args[4]))) {
