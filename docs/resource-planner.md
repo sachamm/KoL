@@ -62,6 +62,16 @@ after breakfast and between grinds) also keeps MP held by another owner: a
 reserve becomes at least the hold and a positive amount is cut to what lies
 above it.
 
+smmUtils' `smmCast(casts, skill)` is the out-of-combat cast for everything
+else: it asks `smmRPAllowedSkillUses` how many casts other owners' holds
+leave (current MP, banish slots, Cincho, sweat and the other mapped pools),
+casts that many and prints when a hold cut it. With no reservations it is
+plain `use_skill()`. The legacy buff, summon, thrall, August-skill, bird,
+Cincho exit and Sweat Out Some Booze casts and the bounded mood now go
+through it. Recovery casts (Cannelloni Cocoon, Lasagna Bandages, cures),
+blood skills, combat skills, casts that start a fight (Evoke Eldritch
+Horror) and the diet's own casts do not.
+
 Shared skill selectors also honor explicit MP holds, even for skills without
 a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
 active reservation, the prior selector eligibility behavior is retained.
@@ -162,7 +172,7 @@ try {
 
 `smmRPPlanIsCurrent(plan, actions, resources, reservations, context)` detects changed budgets, reservations, owner, valuations and action settings. Rebuild state before calling it. This is a local freshness check; it cannot detect unseen server changes. Avoid concurrent workers sharing the same account, or serialize their snapshot/action/observation sections.
 
-The reservation gate covers mapped skills chosen through the shared selectors. Direct `use_skill()` calls, hand-written combat macros, passive Sword loot, item uses, shop purchases and third-party scripts must call the planner APIs themselves. They cannot be intercepted by importing this library. Installing the engine therefore does not yet automate every monthly item or replace every legacy routine's fixed preferences.
+The reservation gate covers mapped skills chosen through the shared selectors. Direct `use_skill()` calls that bypass `smmCast`, hand-written combat macros, passive Sword loot, item uses, shop purchases and third-party scripts must call the planner APIs themselves. They cannot be intercepted by importing this library. Installing the engine therefore does not yet automate every monthly item or replace every legacy routine's fixed preferences.
 
 ## Validation
 

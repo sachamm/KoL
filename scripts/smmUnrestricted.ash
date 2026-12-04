@@ -2545,7 +2545,7 @@ int [item] burnFreeCrafting() {
 	if (inigosCasts > 0) {
 		restore_mp(100 * inigosCasts);
 		ensureSongRoom($skill[Inigo's Incantation of Inspiration]);
-		if (!use_skill(inigosCasts, $skill[Inigo's Incantation of Inspiration]))
+		if (!smmCast(inigosCasts, $skill[Inigo's Incantation of Inspiration]))
 			abort("failed casting inigo's");
 	}
 	clear(freeCraftingStockChecks);
@@ -3273,7 +3273,7 @@ void setupItems() {
 
 	if (item_amount($item[soap knife]) > 0)
 		put_closet(item_amount($item[soap knife]), $item[soap knife]);
-	use_skill($skill[That's Not a Knife]);
+	smmCast($skill[That's Not a Knife]);
 
 	voteInVotingBooth();
 
@@ -3359,12 +3359,12 @@ void secondBreakfast(int [location] endGameTurnsSpent) {
 
 	// STUFF THAT COSTS MANA AFTER THIS -- these first ones cost lots of mana
 	if (my_basestat($stat[moxie]) >= 133) { // 150 minus some to allow for stat gains and wearing later in the day
-		use_skill(1, $skill[Ceci N'Est Pas Un Chapeau]);
+		smmCast(1, $skill[Ceci N'Est Pas Un Chapeau]);
 		assert(have_item($item[no hat]), "didn't get no hat!");
 	}
 
 	if (have_skill($skill[canticle of carboloading])) {
-		use_skill(1, $skill[canticle of carboloading]);
+		smmCast(1, $skill[canticle of carboloading]);
 	}
 
 	healAndRemoveDebuffsWithMPRestore();
@@ -3912,7 +3912,7 @@ void burnBuffs() {
 	}
 	if ((get_property("spacegateAlways").to_boolean() || get_property("_spacegateToday").to_boolean())
 		&& get_property("spacegateVaccine3").to_boolean() && !get_property("_spacegateVaccine").to_boolean()) unused=cli_execute("spacegate vaccine 3");
-	if (have_skill($skill[Incredible Self-Esteem]) && !get_property("_incredibleSelfEsteemCast").to_boolean() && my_mp()>=mp_cost($skill[Incredible Self-Esteem])) unused=use_skill(1,$skill[Incredible Self-Esteem]);
+	if (have_skill($skill[Incredible Self-Esteem]) && !get_property("_incredibleSelfEsteemCast").to_boolean() && my_mp()>=mp_cost($skill[Incredible Self-Esteem])) unused=smmCast(1,$skill[Incredible Self-Esteem]);
 	if ((get_property("daycareOpen").to_boolean() || get_property("_daycareToday").to_boolean()) && !get_property("_daycareSpa").to_boolean()) unused=cli_execute("daycare mysticality");
 	if (item_amount($item[circle drum])>0 && !get_property("_circleDrumUsed").to_boolean()) unused=cli_execute("use circle drum");
 
@@ -3924,7 +3924,7 @@ void burnBuffs() {
 		if (used<0 || !have_skill(sk)) continue;
 		int left=max(0,3-used);
 		if (mp_cost(sk)>0) left=min(left,my_mp()/mp_cost(sk));
-		if (left>0) unused=use_skill(left,sk);
+		if (left>0) unused=smmCast(left,sk);
 	}
 
     // visit Lyle with the candy cane sword for 10 turns of Peppermint Rush
@@ -3941,12 +3941,12 @@ void burnBuffs() {
 	if (!get_property("_lyleFavored").to_boolean()) unused=cli_execute("monorail");
 
 	if (have_skill($skill[Aug. 24th: Waffle Day!]) && canAugustSkill(24) && my_mp()>=mp_cost($skill[Aug. 24th: Waffle Day!]))
-	    unused = use_skill(1, $skill[Aug. 24th: Waffle Day!]);
+	    unused = smmCast(1, $skill[Aug. 24th: Waffle Day!]);
 	if (!"_augTodayCast".get_property().to_boolean()) {
 	    int dayOfMonth = today_to_string().substring(6).to_int();
 	    assert(dayOfMonth > 0 && dayOfMonth < 32, "burnBuffs: didn't get today's date!");
 		skill today=to_skill("Aug. " + dayOfMonth);
-		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=use_skill(1,today);
+		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=smmCast(1,today);
 	}
 }
 
@@ -3955,7 +3955,7 @@ void burnBuffs() {
 void burnPrismaticBeret() {
 	maximize("equip Prismatic Beret", false); // more power = more meat
 
-	use_skill(5, $skill[Beret Busking]);
+	smmCast(5, $skill[Beret Busking]);
 }
 
 
@@ -4735,7 +4735,7 @@ boolean forcedNcFiesta() {
 	if (smmDTestMode) {
 		if (forcedNcTestFiesta == "") abort("forced-noncombat test callback is required");
 		ok = smmDCallBool(forcedNcTestFiesta);
-	} else ok = use_skill(1, $skill[Cincho: Fiesta Exit]);
+	} else ok = smmCast(1, $skill[Cincho: Fiesta Exit]);
 	smmDRequireEpoch(epoch);
 	if (!forcedNcObserved("Fiesta Exit", before, smmDGet("_cinchUsed").to_int(), 60, ok)) return false;
 	forcedNcMarkPending(forcers);
@@ -5208,7 +5208,7 @@ void tquillaEats(boolean drippyEats, boolean refillSpleen) {
 	// AUGUST SCEPTRE DAY 16
 	if (canAugustSkill(16)) {
 		assert(my_fullness() >= 1, "tquillaEats: we wanted to empty our stomach, but we have no fullness");
-		use_skill($skill[Aug. 16th: Roller Coaster Day!]);
+		smmCast($skill[Aug. 16th: Roller Coaster Day!]);
 		tquillaEats(drippyEats, refillSpleen);
 	}
 
@@ -5312,7 +5312,7 @@ void tquillaDrinks(boolean drippyDrinks, boolean refillSpleen) {
 		// SWEAT OUT SOME BOOZE -- do one at a time, apparently the multicast is bugged
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			use_skill($skill[Sweat Out Some Booze]);
+			smmCast($skill[Sweat Out Some Booze]);
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 
@@ -5364,7 +5364,7 @@ void tquillaFillUpPVP() {
 		// AUGUST SCEPTRE DAY 16
 		if (!"_aug16Cast".get_property().to_boolean()) {
 			assert(my_fullness() >= 1, "tquillaFillUpPVP: we wanted to empty our stomach, but we have no fullness");
-			use_skill($skill[Aug. 16th: Roller Coaster Day!]);
+			smmCast($skill[Aug. 16th: Roller Coaster Day!]);
 		}
 	}
 
@@ -5374,7 +5374,7 @@ void tquillaFillUpPVP() {
 
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			use_skill($skill[Sweat Out Some Booze]);
+			smmCast($skill[Sweat Out Some Booze]);
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 	}
@@ -5385,7 +5385,7 @@ void tquillaFillUpPVP() {
 
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			use_skill($skill[Sweat Out Some Booze]);
+			smmCast($skill[Sweat Out Some Booze]);
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 	}
@@ -6763,7 +6763,7 @@ void dressForSea(location seaLocation, boolean isGrinding) { // sea_quest sea qu
 	int targetCombat = equipped_amount($item[mer-kin sneakmask]) > 0 ? -30 : -25;
 	if (currentMood.contains_text("-combat") && combat_rate_modifier() > targetCombat) {
 		if (have_effect($effect[Feeling Lonely]) < 1)
-			use_skill($skill[Feel Lonely]);
+			smmCast($skill[Feel Lonely]);
 		assert(combat_rate_modifier() <= targetCombat, "didn't get enough -combat!");
 	}
 	if (currentMood.contains_text("+combat") && combat_rate_modifier() < 25)
@@ -7510,7 +7510,7 @@ void dailyGrind() {
 	if (!to_boolean(get_property("_smm.LandPreGrindDone"))) {
 		int birdsToSeek = 6 - to_int(get_property("_birdsSoughtToday"));
 		if (have_skill($skill[seek out a bird]) && birdsToSeek > 0) {
-			if (!use_skill($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
+			if (!smmCast($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
 				print("couldn't seek out all " + birdsToSeek + " birds, continuing", "orange");
 		}
 		maximizeForItemDrop(1, $location[none]);
@@ -7823,21 +7823,21 @@ void outOfRonin() {
 
 	// SKILLS
 	useSkillbooksAfterRonin();
-	unused = use_skill(1, $skill[spirit of cayenne]);
+	unused = smmCast(1, $skill[spirit of cayenne]);
 
     // CLASS-SPECIFIC
 	if (my_class() == $class[seal clubber]) {
-		unused = use_skill(1, $skill[Iron Palm Technique]);
-		unused = use_skill(1, $skill[blood sugar sauce magic]);
+		unused = smmCast(1, $skill[Iron Palm Technique]);
+		unused = smmCast(1, $skill[blood sugar sauce magic]);
 	}
 
 	if (my_class() == $class[turtle tamer]) {
-		unused = use_skill(1, $skill[Blessing of the Storm Tortoise]);
-		unused = use_skill(1, $skill[blood sugar sauce magic]);
+		unused = smmCast(1, $skill[Blessing of the Storm Tortoise]);
+		unused = smmCast(1, $skill[blood sugar sauce magic]);
 	}
 
 	if (my_class() == $class[pastamancer]) {
-		unused = use_skill(1, $skill[bind spice ghost]);
+		unused = smmCast(1, $skill[bind spice ghost]);
 		print("GET canticle of carboloading from guild!!!!", "blue");
 	}
 

@@ -107,7 +107,7 @@ void smmDNNep() {
 
 void smmDNPregrind() {
 	int birds = 6 - get_property("_birdsSoughtToday").to_int();
-	if (have_skill($skill[seek out a bird]) && birds > 0 && !use_skill($skill[seek out a bird], birds))
+	if (have_skill($skill[seek out a bird]) && birds > 0 && !smmCast($skill[seek out a bird], birds))
 		print("smmDaily: only " + get_property("_birdsSoughtToday") + " of 6 birds sought; continuing", "orange");
 	maximizeForItemDrop(1, $location[none]);
 	if (get_property("smm.dailyGrind.incomeReport") == "true") {

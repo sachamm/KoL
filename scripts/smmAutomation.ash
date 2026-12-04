@@ -2626,7 +2626,7 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	unused = cli_execute("summon meat"); // +100% Meat
 
 	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie])
-		use_skill($skill[Bind Lasagmbie]);
+		smmCast($skill[Bind Lasagmbie]);
 
 	if (isAsdonWorkshed())
 		fueled_asdonmartin("observantly", turnsToBuffFor);
@@ -2639,7 +2639,7 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 
 	// Aug 7
 	if (!"_aug7Cast".get_property().to_boolean())
-		use_skill($skill[Aug. 7th: Lighthouse Day!]);
+		smmCast($skill[Aug. 7th: Lighthouse Day!]);
 
 	// SPLEEN -- Sweet Synthesis
 	if (maxSynthesisCostPerTurn>0 && !smmSynthesizeWithinCost($effect[Synthesis: Greed],turnsToBuffFor,maxSynthesisCostPerTurn))
@@ -2704,7 +2704,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		use($item[portable steam unit]);
 
 	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost])
-		use_skill($skill[Bind Spice Ghost]);
+		smmCast($skill[Bind Spice Ghost]);
 
 	int thingfinderCastsAvailable = 10 - to_int(get_property("_thingfinderCasts"));
 	if (my_class() == $class[Accordion Thief] && thingfinderCastsAvailable > 0 && my_level() >= 15)
@@ -2715,7 +2715,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 
 	// Aug 7
 	if (!"_aug7Cast".get_property().to_boolean())
-		use_skill($skill[Aug. 7th: Lighthouse Day!]);
+		smmCast($skill[Aug. 7th: Lighthouse Day!]);
 
 	// these ones have a cost associated
 	if (!to_boolean(get_property("_madTeaParty"))) cli_execute("hatter 28"); // +20%
