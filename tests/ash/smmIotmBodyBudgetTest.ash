@@ -3,6 +3,16 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ SmmIRWork head; head.kind="locket"; head.foe=$monster[fluffy bunny];
+ check(smmIRHeadCarrier(head),"a named ordinary locket fight can carry reanimation without another turn");
+ head.companion=$familiar[Sword of S Words];
+ check(!smmIRHeadCarrier(head),"replacement loot cannot silently change a head target");
+ head.companion=$familiar[none]; head.kind="farm";
+ check(!smmIRHeadCarrier(head),"unknown zone encounters do not promise a named zombie");
+ check(smmIRHeadScore($monster[none],"meat")==0 && smmIRHeadScore($monster[fluffy bunny],"unknown")==0,"missing targets and unknown focus are unvalued");
+ int [string] zombie=shrunken_head_zombie_weights($monster[swamp owl],$path[Actually Ed the Undying]);
+ check(zombie["Item Drop Bonus"]==22 && zombie["Spooky Attack"]==32,"native seeded zombie weights match Mafia's primary-source fixture");
+ check(smmIRHeadPrefix($monster[fluffy bunny])=="","head intent cannot escape an active route");
  check(smmIRTurkeyRate(25)==0.29 && smmIRTurkeyRate(100)==0.34,"Turkey postcombat chance uses the published weight formula");
  check(smmIRTurkeyProduct(0)==$item[whirled peas] && smmIRTurkeyProduct(4)==$item[whirled peas] && smmIRTurkeyProduct(5)==$item[piece of cake] && smmIRTurkeyProduct(7)==$item[peace shooter],"known Turkey cycle products use native preference indices");
  check(smmIRTurkeyProduct(1)==$item[none] && smmIRTurkeyProduct(2)==$item[none] && smmIRTurkeyProduct(6)==$item[none] && smmIRTurkeyProduct(-1)==$item[none],"random drops healing and invalid cycle state receive no invented cash value");

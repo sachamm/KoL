@@ -4,6 +4,7 @@ import <smmIotmRouteMore.ash>
 import <smmIotmCupid.ash>
 import <smmIotmPeridot.ash>
 import <smmIotmTattoos.ash>
+import <smmIotmHead.ash>
 import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
@@ -147,6 +148,7 @@ boolean smmIRPrepare(SmmIRWork work) {
         if (!use_familiar(work.companion)) return false;
         if (equipped_item($slot[familiar])!=work.companion_equipment && !equip($slot[familiar],work.companion_equipment)) return false;
     }
+    smmIRHeadPrepare(work);
     return true;
 }
 
@@ -298,6 +300,7 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     smmIRStoreGear(gear);
     SmmRPLease lease=smmRPBegin(smmIROwner);
     int turns=smmIRTurns(); int adv=my_adventures(); int meat=my_meat();
+    int heads=item_amount($item[shrunken head])+equipped_amount($item[shrunken head]);
     try {
         result.attempted=true;
         result.success=smmIRDispatch(work);
@@ -311,6 +314,8 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
         result.meat_delta=my_meat()-meat;
         smmIRAccountTurns(result.turns);
         set_property("smm.IR.combatSkill","");
+        set_property("smm.IR.headIntent",0);
+        smmIRHeadReceipt(work,heads);
         smmRPFinish(lease);
         if (current_round()==0 && !handling_choice() && !smmIRRestorePendingGear()) abort("Could not restore the pre-route equipment. Route stopped; saved outfit retained for iotmroute reset.");
         if (current_round()==0 && !handling_choice()) smmMuseumRetainGains(before_inventory);
@@ -533,6 +538,7 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
             } else if (stale) replan=smmIRStaleReason(next);
             if (replan=="") {
                 SmmIRWork work=smmIRCopyWork(smmIRWorkers[next]);
+                smmIRHeadPreferred=smmIRHeadPick(plan.quantity);
                 // Batched actions run their whole planned quantity in one worker.
                 int units=1;
                 if (work.kind=="museum.deposit") { units=plan.quantity[next]; work.option=units; }

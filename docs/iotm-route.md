@@ -377,3 +377,23 @@ fruit to another player and explicitly rejects foreseeing your own peril; it
 is not a self-buff source. There is no automatic gifting worker. See
 [ChoiceControl](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceControl.java)
 and [the original item analysis](https://loathers.net/analysis/2025-05-peridot/).
+
+## Shrunken-head preparation (December 4)
+
+The route can carry reanimation on an already selected ordinary locket or
+burning-leaf fight. It compares the native path-seeded zombie weights of named
+scheduled carriers, defaults to the strongest Meat bonus, and requires at least
+30% (`smm.IR.headFocus=item` changes the focus; `headMinBonus` changes the floor).
+It preserves any existing living zombie. The head must be owned in inventory,
+the offhand empty and the weapon one-handed; no paid setup turn, acquisition,
+Sword replacement or displaced-offhand value is assumed. The one-shot combat
+intent names the exact monster, and the normal persistent outfit restoration
+applies. `smm.IR.head=false` disables this optional preparation.
+
+After combat it checks the native monster/HP receipt and reports the actual
+abilities. Future bonus income, zombie lifetime and collapse loot are not
+booked as cash or used to justify another fight. The 24-check route body
+fixture includes the native swamp-owl seeded-weight example, invalid carriers,
+replacement refusal and inactive-route intent refusal. Sources:
+[ShrunkenHeadDatabase](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/persistence/ShrunkenHeadDatabase.java),
+`FightRequest`, and [the original mechanics analysis](https://www.loathers.net/analysis/2025-11-shrunken-head/).
