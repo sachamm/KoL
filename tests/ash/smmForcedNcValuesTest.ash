@@ -3,6 +3,8 @@ int checks; int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
     int now=1800000000;
+    check(smmForcedNcProfile("_spikolodonSpikeUses","free")=="smm.forcedNC.spikes.free." && smmForcedNcProfile("_mcHugeLargeAvalancheUses","paid")=="smm.forcedNC.avalanche.paid.","different forcers and carrier costs have independent evidence profiles");
+    check(smmForcedNcProfile("_spikolodonSpikeUses","kill")!="" && smmForcedNcProfile("unknown","free")=="" && smmForcedNcProfile("_spikolodonSpikeUses","fiesta")=="","unsupported launch identities cannot borrow Fiesta or other carrier evidence");
     string [int] offered; offered[4]="future"; offered[7]="better";
     SmmMobiusValue [string] timelines;
     timelines["future"].before=13; timelines["future"].after=14; timelines["future"].horizon=100;

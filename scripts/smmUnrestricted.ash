@@ -4761,6 +4761,7 @@ boolean forcedNcFiesta() {
 boolean forcedNcPaidFightAllowed() {
 	return get_property("smm.forcedNC.paidTurns") != "false" && my_adventures() > 0 && my_inebriety() <= inebriety_limit();
 }
+boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord carrier);
 
 // One paid Rift fight with the given key set (the consult script casts the
 // skill and clears it), then the forced noncombat and the free Rift fights.
@@ -4769,6 +4770,7 @@ boolean forcedNcPaidFight(string key, string what, int usedBefore, string usesPr
 	print("no free fight left: using a paid Shadow Rift fight to cast " + what, "green");
 	AdventureRecord carrier;
 	if (!forcedNcTryLaunch(key, what, usesPref, "paid", carrier)) return false;
+	if (forcedNcCarrierTarget(usesPref,"paid",carrier)) return forcedNcFailure=="";
 	grindRufusAndTheShadowRifts(1); // should be the boss
 	grindRufusAndTheShadowRiftsForFreeHelper();
 	return true;
@@ -4822,25 +4824,86 @@ boolean forcedNcTargetReady(ForcedNcTarget target) {
         && smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>0;
 }
 
+boolean forcedNcConsumeTarget(ForcedNcTarget target) {
+    if (forcedNcTargetProblem(target)!="" || my_id()<1 || inCombat() || handling_choice() || my_adventures()<1 || isOverdrunk()
+        || have_effect($effect[Beaten Up])>0 || have_effect($effect[Lucky!])>0 || !can_adventure(target.where)
+        || smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())<1) return false;
+    string epoch=smmDEpoch();
+    string key="choiceAdventure"+target.choice;
+    string prior=get_property(key); string script=get_property("choiceAdventureScript");
+    boolean selected;
+    try {
+        set_property(key,0); set_property("choiceAdventureScript","");
+        set_location(target.where);
+        visit_url("adventure.php?snarfblat="+target.where.to_int());
+        smmDRequireEpoch(epoch);
+        if (handling_choice() && last_choice()==target.choice && (available_choice_options() contains target.option)) {
+            run_choice(target.option); selected=true;
+        }
+        if (current_round()>0) run_combat();
+    } finally { set_property(key,prior); set_property("choiceAdventureScript",script); }
+    smmDRequireEpoch(epoch);
+    return selected && last_choice()==target.choice && last_decision()==target.option
+        && !inCombat() && !handling_choice() && !forcedNcPending() && have_effect($effect[Beaten Up])==0;
+}
+
 boolean forcedNcRunTarget(ForcedNcTarget target,string doneKey,string missKey) {
     if (!forcedNcTargetReady(target)) return false;
-    string key="choiceAdventure"+target.choice; string before=get_property(key);
     boolean adventured;
-    set_property(key,target.option);
-    try {
-        if (!forcedNcFiesta()) return false;
-        healIfRequiredWithMPRestore();
-        adventured=adv1(target.where,-1,"");
-    } finally { set_property(key,before); }
-    equip($item[Cincho de Mayo]);
+    if (!forcedNcFiesta()) return false;
+    healIfRequiredWithMPRestore();
+    adventured=forcedNcConsumeTarget(target);
+    if (!inCombat() && !handling_choice()) equip($item[Cincho de Mayo]);
     if (adventured && last_choice()==target.choice && last_decision()==target.option) {
         set_property(doneKey,get_property(doneKey).to_int()+1);
         print("forced noncombat at "+target.where+": choice "+target.choice+", option "+target.option,"blue");
         return true;
     }
     set_property(missKey,true);
+    forcedNcFailure="forced target "+target.where+" did not confirm a newly offered choice/option; no further launch is authorized";
     print("Forced target "+target.where+" did not confirm its requested choice/option; no further Cinch is allocated there today.","orange");
     return false;
+}
+
+boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord carrier) {
+    string source=usesPref=="_spikolodonSpikeUses" ? "spikes" : usesPref=="_mcHugeLargeAvalancheUses" ? "avalanche" : "";
+    if (source=="" || (carrierKind!="free" && carrierKind!="kill" && carrierKind!="paid")) return false;
+    string prefix=smmForcedNcProfile(usesPref,carrierKind);
+    string file=get_property(prefix+"valuesFile"); string baseline=get_property(prefix+"shadowValue");
+    if (file=="" || !create_matcher("^[0-9]+(?:\\.[0-9]+)?$",baseline).find()) return false;
+    // The same carrier's setup/kill/turn costs must appear in both comparisons.
+    // Never reuse a Fiesta file implicitly for a combat-carried force.
+    if (carrierKind=="free" && get_property(prefix+"carrierKey")!=forcedNcCarrierKey(carrier)) return false;
+    int now=now_to_int()/1000;
+    int age=get_property("smm.forcedNC.valueMaxAgeDays")=="" ? 30 : get_property("smm.forcedNC.valueMaxAgeDays").to_int();
+    if (!smmForcedNcFresh(get_property(prefix+"shadowMeasuredAt").to_int(),now,age,get_property(prefix+"shadowEvidence"))) return false;
+    SmmForcedNcValue [string] rows;
+    if (!file_to_map(file,rows)) return false;
+    boolean [string] accessible; int [string] used; boolean [string] rejected;
+    foreach id, row in rows {
+        ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
+        accessible[id]=forcedNcTargetProblem(target)=="" && my_id()>0 && !inCombat() && !handling_choice()
+            && my_adventures()>0 && !isOverdrunk() && have_effect($effect[Beaten Up])==0 && have_effect($effect[Lucky!])==0
+            && forcedNcPending() && can_adventure(target.where)
+            && smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>0;
+        used[id]=get_property("_smm.forcedNC.auto.done."+id).to_int();
+        rejected[id]=get_property("_smm.forcedNC.auto.missed."+id).to_boolean();
+    }
+    string best=smmForcedNcPick(rows,accessible,used,rejected,now,age,baseline.to_float());
+    if (best=="") return false;
+    SmmForcedNcValue row=rows[best];
+    ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
+    print("Forced-NC chooser: "+source+" on "+carrierKind+" carrier → "+best+" ("+row.net_value+" vs Rift "+baseline+"); "+row.evidence,"blue");
+    healIfRequiredWithMPRestore();
+    if (forcedNcConsumeTarget(target)) {
+        string done="_smm.forcedNC.auto.done."+best;
+        set_property(done,get_property(done).to_int()+1);
+    } else {
+        set_property("_smm.forcedNC.auto.missed."+best,true);
+        forcedNcFailure="measured "+source+" target did not confirm its requested choice; inspect the encounter and pending force before retrying";
+        print(forcedNcFailure,"red");
+    }
+    return true; // a selected alternative was attempted; never fall through after a mismatch
 }
 
 void forcedNcMeasuredTargets() {
@@ -4935,6 +4998,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 			return;
 		}
 
+		if (forcedNcCarrierTarget("_spikolodonSpikeUses","free",ar)) { if (forcedNcFailure!="") return; continue; }
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 
@@ -4946,6 +5010,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 		print("using instakill to trigger spikolodon spikes", "green");
 		AdventureRecord carrier;
 		if (!forcedNcTryLaunch(kSpikolodonNextCombatKey, "spikolodon spikes", "_spikolodonSpikeUses", "kill", carrier)) return;
+		if (forcedNcCarrierTarget("_spikolodonSpikeUses","kill",carrier)) { if (forcedNcFailure!="") return; continue; }
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 
@@ -4976,6 +5041,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 			if (forcedNcCarrierUnavailable) continue;
 			return;
 		}
+		if (forcedNcCarrierTarget("_mcHugeLargeAvalancheUses",kind,carrier)) { if (forcedNcFailure!="") return; continue; }
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 		assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: Avalanche: we haven't started the quest!");

@@ -866,3 +866,26 @@ isolated fixtures, not live acceptance or realised profit. No game account was
 logged in or used. Both repositories' changes must be integrated together;
 these checks used the matching KoLUtils task branch. Residual work and live
 acceptance stay in [TODO.md](TODO.md).
+
+## Combat-carried measured targets (December 4)
+
+Spikolodon spikes and McHugeLarge Avalanches now compare destinations after a
+confirmed launch using source/carrier-specific evidence. The six independent
+prefixes are `smm.forcedNC.<spikes|avalanche>.<free|kill|paid>.`; each supplies
+`valuesFile`, `shadowValue`, `shadowMeasuredAt` and `shadowEvidence`. The file
+uses the existing measured-Fiesta schema. Free carriers additionally require
+`carrierKey` to match `forcedNcCarrierKey(ar)` exactly. Fiesta data is never
+implicitly reused for these combat carriers. Measurements include the actual
+carrier's setup, combat, paid turn/kill opportunity and complete reward chain
+for both the alternative and Rift baseline. A missing or stale comparison
+retains the established Rift follow-up; no new measurement is fabricated.
+
+All alternatives share stable daily target IDs/limits and refusal history.
+The common consumer now enters the exact zone with its target choice held for
+manual selection by the worker, verifies the choice and offered option on that
+new page, then checks completion and that the pending force was consumed.
+Another choice, combat or stale `last_choice` is not a success. Choice settings
+and scripts restore on every exit. A mismatch prevents further allocation.
+The current offline decision fixture passes 21 checks and the existing carrier
+failure/reselection fixture passes 56. Actual chain values and live scenarios
+remain in the shared measurement and acceptance entries.

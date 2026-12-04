@@ -17,6 +17,11 @@ boolean smmForcedNcFresh(int measured,int now,int maxAgeDays,string evidence) {
         && now.to_float()-measured<=min(365,maxAgeDays)*86400.0;
 }
 
+string smmForcedNcProfile(string usesPref,string kind) {
+    string source=usesPref=="_spikolodonSpikeUses" ? "spikes" : usesPref=="_mcHugeLargeAvalancheUses" ? "avalanche" : "";
+    return source!="" && (kind=="free" || kind=="kill" || kind=="paid") ? "smm.forcedNC."+source+"."+kind+"." : "";
+}
+
 string smmForcedNcPick(SmmForcedNcValue [string] rows,boolean [string] accessible,int [string] used,
                        boolean [string] rejected,int now,int maxAgeDays,float riftValue) {
     string best;
