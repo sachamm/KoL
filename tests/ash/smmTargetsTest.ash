@@ -50,6 +50,9 @@ void main() {
 	check(observations[0].gained==0,"consumed stock cannot become a negative or invented acquisition");
 	smmTargetObserve("20261204:1","consume.fixture",2,token,before,after,observations);
 	check(count(observations)==1 && observations[0].attempts==2 && observations[0].turns==3,"repeated same-day observations aggregate without losing attempts or growing per fight");
+	clear(observations); boolean [item] intended; intended[token]=true; intended[$item[seal tooth]]=true;
+	smmTargetObserve("20261204:1","multi.fixture",1,intended,before,before,observations);
+	check(count(observations)==2 && smmTargetTotals(token,"",observations)["attempts"]==1,"all modeled outputs retain zero-drop observations rather than sampling only successful production");
 
 	if (failures == 0) print("PASS smmTargetsTest: " + checks + " checks", "green");
 	else print("FAIL smmTargetsTest: " + failures + " of " + checks + " checks failed", "red");

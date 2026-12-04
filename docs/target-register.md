@@ -78,6 +78,10 @@ workers record observed changes across inventory, closet, storage, free pulls,
 equipment, shop and Display Case. Moving stock cannot create a gain. An intended
 grind or route collection target also records zero-reward attempts. Partial
 outcomes retain their observed acquisitions. Epoch changes are not attributed.
+Known route drop tables, direct products and modeled familiar products record
+zero outcomes too, so their observed-day rates do not sample only successful
+workers. Incidental unmodeled gains are still evidence of acquisition, rather
+than a claim that all of that source's failed attempts were modeled.
 
 Rows aggregate by date/ascension, source and item. A calendar date counts once
 even with multiple sources or an ascension. `targets item` reports aggregate

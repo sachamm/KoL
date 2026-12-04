@@ -536,6 +536,32 @@ SmmIRWork smmIRCopyWork(SmmIRWork source) {
         source.counter,source.choice_id,source.option,source.allowed_turns,source.expected_adventures,source.why,source.expect,source.batch);
 }
 
+boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
+    boolean [item] result;
+    boolean [monster] foes;
+    if (work.foe!=$monster[none]) foes[work.foe]=true;
+    if (work.kind=="farm" || work.kind=="acorn.block" || work.kind=="extra.acorn" || work.kind=="collection.farm")
+        foreach foe, rate in appearance_rates(work.zone) if (foe!=$monster[none] && rate>0) foes[foe]=true;
+    familiar companion=work.companion==$familiar[none] ? my_familiar() : work.companion;
+    foreach foe in foes {
+        monster loot=foe;
+        if (work.kind!="sword.seed" && companion==$familiar[Sword of S Words] && foe.copyable && !foe.boss
+            && get_property("_swordOfSWordsKills").to_int()<100 && to_monster(get_property("swordOfSWordsMonster"))!=$monster[none])
+            loot=to_monster(get_property("swordOfSWordsMonster"));
+        foreach i, drop in item_drops_array(loot) if (drop.rate>0 && (drop.type=="" || drop.type=="n" || drop.type=="f")) result[drop.drop]=true;
+        if (companion==$familiar[Robortender] && kRobortenderDrops()[foe.phylum]!=$item[none]) result[kRobortenderDrops()[foe.phylum]]=true;
+        if (companion==$familiar[Mini Kiwi]) result[$item[mini kiwi]]=true;
+        if (companion==$familiar[Skeleton of Crimbo Past] && smmIRSkeleton(foe)) result[$item[knucklebone]]=true;
+    }
+    if (work.kind=="collection.farm" || work.kind=="pasta.summon" || work.kind=="garden.harvest" || work.kind=="garden.mushroom"
+        || work.kind=="coin.buy" || work.kind=="bones.buy" || work.kind=="craft" || work.kind=="cupid.collect"
+        || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
+        || work.kind=="more.cast" || work.kind=="more.buy" || work.kind=="more.kiwi" || work.kind=="more.create"
+        || work.kind=="more.photo" || work.kind=="more.catalogue" || work.kind=="more.shopgear" || (work.kind=="garden" && work.foe==$monster[none]))
+        if (work.product!=$item[none]) result[work.product]=true;
+    return result;
+}
+
 float smmIRMonsterProgress(monster foe) {
     float bonus;
     foreach i, drop in item_drops_array(foe) {
@@ -1001,6 +1027,9 @@ boolean smmIRCollectionFarmReady(SmmIRWork work) {
         || get_property("noncombatForcers")!="" || have_effect($effect[Beaten Up])>0
         || current_round()>0 || handling_choice() || !can_adventure(work.zone)
         || work.zone.environment=="underwater" || get_property("_seadentWaveZone")==work.zone.to_string()) return false;
+    string [string] accessEffects={"Astral":"Half-Astral","Shape of Mole":"Shape of...Mole!","Rabbit Hole":"Down the Rabbit Hole",
+        "Suburbs":"Dis Abled","Wormwood":"Absinthe-Minded","Spaaace":"Transpondent","Deep Machine Tunnels":"Inside The Snowglobe"};
+    if ((accessEffects contains work.zone.zone) && have_effect(to_effect(accessEffects[work.zone.zone]))<1) return false;
     if (!smmTGIsTarget(work.product) || !smmMuseumStored(work.product) || smmTGRow(work.product).short1<=0) return false;
     return smmIRTargetChance(work.product,work.zone)>0;
 }

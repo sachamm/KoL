@@ -289,6 +289,7 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     set_property("smm.IR.lastMuseumDeposit","");
     int [item] before_inventory=get_inventory();
     int [item] before_targets;
+    boolean [item] expected_targets=smmIRExpectedOutputs(work);
     if (work.kind!="museum.deposit") before_targets=smmTargetHoldings();
     SmmRPResource [string] before_resources=smmIRResources();
     set_property("smm.IR.plantTarget",0);
@@ -313,7 +314,7 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
         if (current_round()==0 && !handling_choice() && !smmIRRestorePendingGear()) abort("Could not restore the pre-route equipment. Route stopped; saved outfit retained for iotmroute reset.");
         if (current_round()==0 && !handling_choice()) smmMuseumRetainGains(before_inventory);
         if (work.kind!="museum.deposit") smmTargetRecord(lease.epoch,"iotm."+work.kind,result.turns,
-            work.kind=="collection.farm" ? work.product : $item[none],before_targets,smmTargetHoldings());
+            expected_targets,before_targets,smmTargetHoldings());
         result.displayed=get_property("smm.IR.lastMuseumDeposit");
         boolean consumed=result.success || result.turns>0 || result.meat_delta<0;
         SmmRPResource [string] after_resources=smmIRResources();

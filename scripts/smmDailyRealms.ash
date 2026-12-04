@@ -53,6 +53,7 @@ void smmDNDailyDungeon() {
 }
 
 string smmDNGingerbreadReady() {
+    if (my_id()<1) return "no active character for Gingerbread City";
     if (effectiveGingerbreadCityTurns()>=20) return "Gingerbread item route is already complete";
     int [int,string] leaderboard=gingerbreadLeaderboard();
     if (leaderboard.rank1Amount()<=3000) return "sprinkles leaderboard may be winnable; manual gbc win policy applies";

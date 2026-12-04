@@ -29,10 +29,10 @@ int [item] smmTargetHoldings() {
 // One observation per intended target, including attempts with no reward.
 // Other positive displayable outputs are recorded separately, with the same
 // block cost; costs across different items must not be added together.
-boolean smmTargetObserve(string epoch,string source,int turns,item intended,
+boolean smmTargetObserve(string epoch,string source,int turns,boolean [item] intended,
                       int [item] before,int [item] after,SmmTargetObservation [int] rows) {
     boolean [item] targets;
-    if (intended!=$item[none] && is_displayable(intended)) targets[intended]=true;
+    foreach it in intended if (it!=$item[none] && is_displayable(it)) targets[it]=true;
     foreach it, n in after if (n>before[it] && is_displayable(it)) targets[it]=true;
     foreach it in targets {
         int gained=max(0,after[it]-before[it]);
@@ -45,13 +45,26 @@ boolean smmTargetObserve(string epoch,string source,int turns,item intended,
     return count(targets)>0;
 }
 
-void smmTargetRecord(string epoch,string source,int turns,item intended,int [item] before,int [item] after) {
+boolean smmTargetObserve(string epoch,string source,int turns,item intended,
+                      int [item] before,int [item] after,SmmTargetObservation [int] rows) {
+    boolean [item] targets;
+    if (intended!=$item[none]) targets[intended]=true;
+    return smmTargetObserve(epoch,source,turns,targets,before,after,rows);
+}
+
+void smmTargetRecord(string epoch,string source,int turns,boolean [item] intended,int [item] before,int [item] after) {
     if (epoch!=smmRPEpoch()) return;
     SmmTargetObservation [int] rows;
     file_to_map(smmTargetProgressFile(),rows);
     boolean changed=smmTargetObserve(epoch,source,turns,intended,before,after,rows);
     if (changed && !map_to_file(rows,smmTargetProgressFile()))
         abort("Could not persist target production evidence; inspect the completed action before continuing.");
+}
+
+void smmTargetRecord(string epoch,string source,int turns,item intended,int [item] before,int [item] after) {
+    boolean [item] targets;
+    if (intended!=$item[none]) targets[intended]=true;
+    smmTargetRecord(epoch,source,turns,targets,before,after);
 }
 
 int [string] smmTargetTotals(item target,string source,SmmTargetObservation [int] rows) {

@@ -11,6 +11,7 @@ void main() {
     check(smmDailyRealmProblem(true,target,3,4,false)!="","an unconfirmed route endpoint remains incomplete after a partial reward");
     check(smmDailyGingerbreadProblem(true,20)=="" && smmDailyGingerbreadProblem(true,19)!="","the native Gingerbread endpoint is verified rather than inferred from a command return");
     check(smmDailyGingerbreadProblem(false,20)!="","a failed Gingerbread command cannot pass on counter state alone");
+    check(smmDNGingerbreadReady()!="","logged-out planning refuses Gingerbread before requesting its leaderboard");
     smmDTestMode=true;
     foreach i, task in smmDTasks if (task.id=="fantasyRealm" || task.id=="pirateRealm" || task.id=="dailyDungeon" || task.id=="gingerbread")
         check(task.do_fn!="" && task.legacy_fn!="","new realm outcomes and the explicit legacy mode are both wired: "+task.id);
