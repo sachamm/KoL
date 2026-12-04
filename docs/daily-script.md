@@ -848,3 +848,21 @@ for the day. Eleven selection checks plus 56 force-boundary checks pass offline.
 Spikes and Avalanches retain their existing route: a Fiesta measurement does
 not establish the value of their different carrier costs. No live cast, rest
 or choice was used to supply the missing measurements.
+
+## December 4 offline verification
+
+All five entry points compile and all 52 main fixtures pass on KoLmafia
+r29502 with Java 25 and on pinned r29462. Current Mafia also passes the 20
+expected-abort/interruption cases: inactive guarded execution, cross-language
+retrieval/crafting abort cleanup, command-file continuation, journal failures,
+six rollover boundaries, forced-launch cleanup, and six persistent-fence
+failures. Static callback, native-preference, prompt, rest, shared-setting and
+diet-budget checks pass.
+
+Windows diagnostics pass 43 cases, exclusive ownership 18 checks, run evidence
+45 checks, login guards 37 checks, and the snapshot suite four Node tests.
+KoLUtils passes 217 mechanics checks on both revisions. This verifies code and
+isolated fixtures, not live acceptance or realised profit. No game account was
+logged in or used. Both repositories' changes must be integrated together;
+these checks used the matching KoLUtils task branch. Residual work and live
+acceptance stay in [TODO.md](TODO.md).
