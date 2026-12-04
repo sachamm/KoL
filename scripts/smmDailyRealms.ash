@@ -70,3 +70,21 @@ void smmDNGingerbread() {
     boolean ok=smmDCommand("gbc items");
     smmDNRealmFinish("gingerbread",smmDailyGingerbreadProblem(ok,effectiveGingerbreadCityTurns()));
 }
+
+string smmDailyPartyProblem(boolean prepared,boolean ran,int before,int after,string blocked,boolean clean) {
+    if (!prepared || !ran) return "required Neverending Party command failed";
+    if (!clean) return "Neverending Party left an unfinished encounter or defeat";
+    if (after<before || after>10) return "Neverending Party counter changed unexpectedly";
+    if (after==10) return "";
+    if (blocked!="") return "Neverending Party stopped: "+blocked;
+    return "Neverending Party returned with "+(10-after)+" free encounters still unconfirmed";
+}
+
+void smmDNNep() {
+    int before=get_property("_neverendingPartyFreeTurns").to_int();
+    boolean prepared=smmDCommand("nep prep");
+    boolean ran=prepared && smmDCommand("nep party");
+    string problem=smmDailyPartyProblem(prepared,ran,before,get_property("_neverendingPartyFreeTurns").to_int(),
+        get_property("_smm.nep.blocked"),current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])<1);
+    if (problem!="") smmDTaskProblem=problem;
+}

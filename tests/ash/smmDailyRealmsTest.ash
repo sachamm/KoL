@@ -2,6 +2,10 @@ import <smmDailyTasks.ash>
 int checks; int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ check(smmDailyPartyProblem(true,true,2,10,"",true)=="","Party completion requires the observed tenth free encounter");
+ check(smmDailyPartyProblem(false,true,2,10,"",true)!="" && smmDailyPartyProblem(true,false,2,10,"",true)!="","failed prep or party commands cannot be hidden by native counters");
+ check(smmDailyPartyProblem(true,true,2,6,"",true)!="" && smmDailyPartyProblem(true,true,2,6,"closed",true).contains_text("closed"),"early Party returns stay incomplete with the actual blocked reason");
+ check(smmDailyPartyProblem(true,true,2,10,"",false)!="" && smmDailyPartyProblem(true,true,5,4,"",true)!="","unfinished combat and a regressing counter never confirm the task");
  item current=$item[model train set]; item taker=$item[TakerSpace letter of Marque];
  SmmWorkshedValue [item] values; boolean [item] owned;
  values[current]=new SmmWorkshedValue(100,1000,1000,"measured train chain","fixture");

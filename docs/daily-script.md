@@ -922,3 +922,12 @@ valuation/macro. The forces fixture passes 59 checks, Peridot 20, and utilities
 261; the new cases cover capped drops, negative modifiers, logged-out refusal
 and the common resource mapping. This does not establish live duplicate receipt
 acceptance.
+
+The Neverending Party task now uses separate required prep and party commands
+and verifies the native ten-free-encounter endpoint. A failed command, regressed
+counter, early return, blocked reason, pending encounter or defeat leaves the
+task incomplete in the daily journal. It no longer ignores the delegated
+command's return value. Existing closed-quest/access readiness policy remains;
+this worker does not claim that an already-closed party can be reopened. The
+realm/workshed/party fixture passes 24 checks and task registration 702. Actual
+snack/booze hand-ins and DJ timing still need their existing live scenarios.
