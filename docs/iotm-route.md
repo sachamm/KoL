@@ -40,7 +40,7 @@ The monetary component is **expected net Meat equivalent**: realizable sale proc
 
 Surplus sale estimates use autosell as a floor. A mall premium needs verified completed-sale data: the estimate is capped by the discounted listing, recent average and recent sale median. Demand uses 14 complete UTC dates, requires at least three selling dates and rejects a single-date spike above 80% of volume. The existing `smm.spend.minSales` filter also applies. Forecast capacity uses `smm.dailyGrind.liquidationDays` (default 7, at most 30) and `smm.dailyGrind.marketShare` (default 0.1, at most 0.25), after all existing non-case copies, including storage/free pulls, shop and equipped copies. Beyond that capacity, new surplus receives only autosell value. Unknown demand also falls back to autosell. An untradeable output does not receive hypothetical conversion proceeds; an explicit conversion must be modeled separately. Consumed inputs keep their opportunity prices, and known needed Museum copies can retain their separate replacement value.
 
-Mall and completed-sale lookups share the route's existing 150-lookup limit; completed-sale responses already fetched by spending policy are reused. The values are forecasts, not booked sales. Batch sizes stop at the first price/rank tier, and valued stock changes trigger replanning before later workers. The paid farming worker also rechecks zone value before each turn. Candidate totals are not a jointly optimized liquidation portfolio, so the report calls them a forecast score rather than realized or guaranteed net profit. Conditional/unknown drops are excluded, and Sword candidates require simple known drop tables. Conservative limits can miss profitable opportunities, especially in a large locket collection or an unmodeled conversion chain.
+Mall and completed-sale lookups share the route's existing 150-lookup limit; completed-sale responses already fetched by spending policy are reused. The values are forecasts, not booked sales. Batch sizes stop at the first price/rank tier, and valued stock changes trigger replanning before later workers. The paid farming worker also rechecks zone value before each turn. Candidate totals are not a jointly optimized liquidation portfolio, so the report calls them a forecast score rather than realized or guaranteed net profit. Unmodeled conditional/unknown drops are excluded (complete locket models are supported below), and Sword candidates require simple known drop tables. Conservative limits can miss profitable opportunities, especially in a large locket collection or an unmodeled conversion chain.
 
 The route has **no default cap** on paid adventures or on the number of workers per invocation: it runs until no profitable action is left or adventures run out. Because it runs before the older daily grinds, a profitable zone can take the adventures those grinds would have used. Set `smm.IR.maxPaidTurns` to limit actually spent paid adventures per day/ascension (cumulative across repeated runs), and `smm.IR.maxActions` to limit workers per invocation. It may spend fewer or none when prices and available encounters do not support a profitable action. An unexpectedly costly nominally free action records its actual cost and stops. Underwater/flooded paid adventures require Fishy; the route does not automate flooding.
 
@@ -533,3 +533,30 @@ ember use and mouthwash leveling remain separate from the implemented shop
 allocator and Hulk worker. Sources: native `items.txt`, `monsters.txt`,
 `concoctions.txt` (21 hunks per egg), `UseItemRequest`, and
 [the original Censer analysis](https://www.loathers.net/analysis/2024-09-sept-ember-censer/).
+
+## Conditional locket-drop models (December 4)
+
+Locket evaluation now accepts complete conditional-drop models through
+`smm.IR.conditionalDropsFile`. Each tab-separated row contains `id`, `foe`,
+`product`, `source`, `rate`, `item_bonus`, `conditions`, `measured`, `evidence`,
+`context`, `complete`. Source must be `locket`; the exact monster/item pair
+must appear once as a conditional drop in native data. Rates are percentages,
+with item-drop scaling applied only when explicitly declared. Unmodeled drops
+remain unknown. No rate is invented or installed as account policy.
+
+Conditions are an ampersand-separated list of exact native preference matches,
+with URL-encoded values, for example `questExample=step+2&_counterExample=0`.
+Every condition must match, including quest and counter gates necessary for the
+reported chance. The context from `smmCDContext()` fixes character, ascension
+and path. Complete mechanics coverage, a dated evidence label and freshness
+(default 30 days, `conditionalDropMaxAgeDays`, maximum 365) are required.
+Duplicate eligible models for an item refuse rather than double counting it.
+
+The expected reward participates in every available locket target's familiar
+comparison, economic value, Museum progress and source-attempt receipts. It
+does not leak into zone farming, Peridot fights or Sword replacement tables.
+Execution reloads the file and rechecks the reward fingerprint before any
+locket action, so changed conditions or modifier behavior invalidate a queued
+candidate. The new fixture passes 15 cases for exact gates, expiry, incomplete
+models, native pair matching, scaling and duplicate refusal. Fresh account
+measurements and game acceptance remain distinct from these offline checks.

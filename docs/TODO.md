@@ -65,7 +65,6 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 
 - [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
-- [ ] **Locket route carriers.** Broader conditional-drop evaluation. The December 3 pass evaluates every eligible available locket target before the bounded final plan, replacing the old twelve-target raw-loot shortlist. [iotm-route.md](iotm-route.md)
 - [ ] **Sea maps no IoTM opens** (Marinara Trench, Dive Bar, Madness Reef, Skate Park). `completion.seamaps` (2026-12-03) buys them from Big Brother as sand dollars allow; on 2026-12-03 only the Anemone Mine map was bought and the Sea Monkees quest stood at step 7. Check on a live run that the buy works and how fast sand dollars come in. The rest of the sea quest (Mom, the Caliginous Abyss) is not automated; `smmUnrestricted.ash` aborts the sea grind only when no seahorse is tamed, and Starfish Sailor is.
 
 ## 4. The daily run (`smmdaily`)
@@ -98,7 +97,7 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 - [ ] Real sales volume and what a turn costs in buffs; Barf against the Oasis with item proceeds counted. The cash return of a Barf turn is measured: 4,592 Meat ([resource-ledger.md](resource-ledger.md#measured-turn-value-november-2328-2026)).
 - [ ] Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded.
 - [ ] The best forced-choice targets against the full Rift reward sequence.
-- [ ] Calibrate the liquidation model against realised sales.
+- [ ] Calibrate the liquidation model against realised sales, and supply fresh complete conditional locket-drop rates/quest gates before valuing those rewards.
 - [ ] Collect live garbo phase samples and reconcile source costs with realised proceeds.
 - [ ] A profitable use for the last Sword charge (99 of 100 used) and saber use (4 of 5) on 2026-11-27; none confirmed.
 

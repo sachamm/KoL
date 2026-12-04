@@ -77,6 +77,7 @@ void smmIRGenerateMuseumDeposits() {
 
 SmmRPPlan smmIRGenerate() {
     clear(smmIRActions); clear(smmIRWorkers);
+    smmCDLoad();
     // Generators only read state, so one pool snapshot serves the whole pass
     // instead of re-reading every pool for each candidate monster.
     smmIRPoolSnapshot=smmRPLiveResources(); smmIRPoolSnapshotValid=true;
@@ -160,6 +161,10 @@ boolean smmIRPrepare(SmmIRWork work) {
 }
 
 boolean smmIRDispatch(SmmIRWork work) {
+    if (work.kind=="locket") {
+        smmCDLoad();
+        if (work.parameters!=smmCDKey(work.foe,"locket")) return false;
+    }
     smmIRBatPrepare(work);
     if (work.kind.starts_with("sea.")) return smmIRSeaDispatch(work);
     if (work.kind=="tattoo.outfit") return smmIROutfitTattooDispatch(work);

@@ -3,6 +3,7 @@ import <smmMuseumPolicy.ash>
 import <smmSpend.ash>
 import <smmTargets.ash>
 import <smmMobius.ash>
+import <smmConditionalDrops.ash>
 
 // Executable, incremental aftercore route. Prices are estimates, not booked sales.
 string __smm_iotm_route_version = "1.1";
@@ -506,12 +507,14 @@ item smmIRTurkeyProduct(int index) {
     return $item[none]; // random olives/drinks, HP/MP and buff get no invented cash premium
 }
 
-float smmIRFamiliarBonus(monster foe, familiar fam, item eq) {
+float smmIRFamiliarBonus(monster foe, familiar fam, item eq,string source) {
     int weight=familiar_weight(fam)+weight_adjustment();
     float items=numeric_modifier(fam,"Item Drop",weight,eq);
     float meat=numeric_modifier(fam,"Meat Drop",weight,eq);
     float result=smmIRLoot(foe,item_drop_modifier()-numeric_modifier(my_familiar(),"Item Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+items,false)
         + meat_drop(foe)*(1+(meat_drop_modifier()-numeric_modifier(my_familiar(),"Meat Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+meat)/100.0);
+    float prospective=item_drop_modifier()-numeric_modifier(my_familiar(),"Item Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+items;
+    foreach product, chance in smmCDChances(foe,source,prospective) result+=chance*smmIRRewardValue(product);
     monster target=to_monster(get_property("swordOfSWordsMonster"));
     if (fam==$familiar[Sword of S Words] && target!=$monster[none] && target.copyable && foe.copyable && !foe.boss
         && get_property("_swordOfSWordsKills").to_int()<100) {
@@ -532,27 +535,30 @@ float smmIRFamiliarBonus(monster foe, familiar fam, item eq) {
     return result;
 }
 
-SmmIRWork smmIRCombatLoadout(monster foe) {
+float smmIRFamiliarBonus(monster foe, familiar fam, item eq) { return smmIRFamiliarBonus(foe,fam,eq,""); }
+
+SmmIRWork smmIRCombatLoadout(monster foe,string source) {
     SmmIRWork work;
     work.companion=my_familiar(); work.companion_equipment=equipped_item($slot[familiar]);
-    float best=smmIRFamiliarBonus(foe,work.companion,work.companion_equipment);
+    float best=smmIRFamiliarBonus(foe,work.companion,work.companion_equipment,source);
     familiar [int] families={$familiar[Robortender],$familiar[Mini Kiwi],$familiar[Skeleton of Crimbo Past],$familiar[Meat Shield Maiden],$familiar[Cooler Yeti],$familiar[Peace Turkey]};
     foreach i, fam in families if (have_familiar(fam)) {
         item eq=familiar_equipped_equipment(fam);
-        float value=smmIRFamiliarBonus(foe,fam,eq);
+        float value=smmIRFamiliarBonus(foe,fam,eq,source);
         if (value>best) { best=value; work.companion=fam; work.companion_equipment=eq; }
     }
     if (have_familiar($familiar[Sword of S Words]) && get_property("_swordOfSWordsKills").to_int()<100
         && smmRPSpendable("sword.loot",smmIROwner,smmIRPools(),smmRPReservations())>0) {
         familiar fam=$familiar[Sword of S Words]; item eq=familiar_equipped_equipment(fam);
-        float value=smmIRFamiliarBonus(foe,fam,eq);
+        float value=smmIRFamiliarBonus(foe,fam,eq,source);
         if (value>best) { work.companion=fam; work.companion_equipment=eq; }
     }
     return work;
 }
+SmmIRWork smmIRCombatLoadout(monster foe) { return smmIRCombatLoadout(foe,""); }
 
 float smmIRCombatValue(monster foe, SmmIRWork gear) {
-    return smmIRFamiliarBonus(foe,gear.companion,gear.companion_equipment);
+    return smmIRFamiliarBonus(foe,gear.companion,gear.companion_equipment,gear.kind);
 }
 
 SmmIRWork smmIRCopyWork(SmmIRWork source) {
@@ -563,6 +569,7 @@ SmmIRWork smmIRCopyWork(SmmIRWork source) {
 
 boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
     boolean [item] result;
+    foreach product, chance in smmCDChances(work.foe,work.kind,0) if (chance>0) result[product]=true;
     if (work.kind=="ember.hulk") result[$item[embering hunk]]=true;
     boolean [monster] foes;
     if (work.foe!=$monster[none]) foes[work.foe]=true;
@@ -618,7 +625,9 @@ float smmIRWorkProgress(SmmIRWork work) {
         if (work.kind!="sword.seed" && work.companion==$familiar[Sword of S Words] && work.foe.copyable && !work.foe.boss && get_property("_swordOfSWordsKills").to_int()<100) {
             monster target=to_monster(get_property("swordOfSWordsMonster")); if (target!=$monster[none]) loot=target;
         }
-        return smmIRMonsterProgress(loot);
+        float bonus;
+        if (loot==work.foe) foreach product, chance in smmCDChances(loot,work.kind,item_drop_modifier()) bonus+=chance*smmMuseumProgress(product,1);
+        return bonus+smmIRMonsterProgress(loot);
     }
     return 0;
 }
@@ -1129,8 +1138,8 @@ void smmIRGenerateLocket() {
     // Locket is an older dependency: these paid carriers feed newer abilities.
     monster [int] shortlist=smmIRLocketRanked();
     foreach i, foe in shortlist {
-        SmmIRWork work=smmIRCombatLoadout(foe);
-        work.kind="locket"; work.foe=foe;
+        SmmIRWork work=smmIRCombatLoadout(foe,"locket");
+        work.kind="locket"; work.foe=foe; work.parameters=smmCDKey(foe,"locket");
         float value=smmIRCombatValue(foe,work);
         smmIRAdd("2022-02.locket."+foe.to_int(),"Locket fight: "+foe,work,value,0,"route.locket",1);
         if (work.companion==$familiar[Sword of S Words] && (smmIRActions contains ("2022-02.locket."+foe.to_int())))
