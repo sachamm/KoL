@@ -157,3 +157,15 @@ The reservation gate covers mapped skills chosen through the shared selectors. D
 Run `zsh fixes/resource-planner/run-tests.sh` from the KoL Automation workspace. It uses the installed KoLmafia JAR in an isolated runtime and test preferences, never your game session. Checks cover global allocation versus a greedy trap, shared resource capacity, owner reservations, negative marginal value, collection limits/budgets, unknown state, incompatible choices, search cutoff, stale plans, actual-observation commits, caller-data immutability and legacy-selector integration. Thirty independently enumerated allocation cases compare the optimizer against a brute-force reference. Registry checks resolve every source and property against Mafia.
 
 No live game actions are needed for these tests. Live resource state, prices, encounter-specific outcomes and per-item worker implementations still require their own checks.
+
+## Native banish boundaries (December 4)
+
+Banish skill costs now use Mafia's native turn-free metadata, including paid
+turns for Heartstone, Batter Up, Screech and Monodent. Asdon fuel, fury,
+Snokebomb and ring charges are shared pools. Reserve the one unit of
+`banish.slot.<skill id>` to protect that source's existing FIFO records from
+another owner. This permission is reusable and requires an explicit release;
+it is not a fictional consumable charge or a claim to one particular FIFO
+entry. Native post-cast durations and individual monster/phylum records drive
+expiry. These boundaries do not choose the optimal future replacement date
+or establish encounter-specific value for a banish.

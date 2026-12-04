@@ -7514,7 +7514,7 @@ void dailyGrind() {
 
 	// FANTASYREALM: fr.ash picks the reward closest to Museum #1 (smm.frTarget names one instead)
 	boolean frAlreadyDone = "_fantasyRealmDone".get_property().to_boolean();
-	if (collectionTask=="fantasyRealm" && (frAlreadyDone || dailyGrindMayRun("fantasyRealm"))) {
+	if (collectionTask=="fantasyRealm" && !frAlreadyDone && dailyGrindMayRun("fantasyRealm")) {
 		dailyGrindBegin("fantasyRealm");
 		if (!frAlreadyDone)
 			cli_execute("fr best");
@@ -7527,8 +7527,11 @@ void dailyGrind() {
 				print("didn't get " + frTargetItem + ", continuing", "red");
 			unused = cli_execute("dc top10 " + frTargetItem);
 		}
-		set_property("_fantasyRealmDone", "true");
-		dailyGrindEnd("fantasyRealm");
+		int [item] frAfter=dailyGrindHoldings();
+		boolean frConfirmed=frTargetItem!=$item[none] && frAfter[frTargetItem]>gGrindInventoryMark[frTargetItem]
+			&& get_property("_fantasyRealmDone").to_boolean();
+		if (!frConfirmed) print("FantasyRealm did not confirm a new intended reward and route completion; its grind remains incomplete.","orange");
+		dailyGrindEnd("fantasyRealm",frConfirmed);
 	}
 
 	// PIRATE REALM

@@ -804,3 +804,22 @@ logged-out refusal. A real cast needs available unreserved spleen and candy.
 The full 77-invocation run passed 2,213 assertions. The guarded live check
 refused an unmet Greed request at full spleen with inventory, sourcing
 settings, effect duration, MP, Meat, adventures and turns unchanged.
+
+## Realm outcome workers (December 4)
+
+FantasyRealm, PirateRealm, Daily Dungeon and Gingerbread have new `on`
+implementations in both profiles. Their delegated adventure mechanics remain
+in the existing scripts, while completion is based on actual results.
+FantasyRealm needs a named new reward across all ownership containers and the
+realm script's own finish flag. PirateRealm needs a new reliquary; the Daily
+Dungeon needs a new token and its native done flag. Gingerbread requires the
+20-encounter item-route endpoint. Required command failures remain failures,
+even when a partial reward appeared. Partial grind evidence and costs are
+recorded without a successful history sample. The manual leaderboard policy
+for `gbc win` still applies.
+
+A successful command or an old owned reward cannot manufacture completion.
+The monolithic daily grind also stops setting FantasyRealm's done flag on a
+mere return. Explicit `legacy` task overrides remain available. Twelve outcome
+checks, the 142 engine checks and 62 review checks pass on current Mafia.
+Live realm/voyage acceptance is still required separately.

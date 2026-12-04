@@ -2,6 +2,7 @@
 // See docs/daily-script.md.
 
 import <smmDailyLegacy.ash>
+import <smmDailyRealms.ash>
 import <smmDailyIncome.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
@@ -690,13 +691,13 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "beerLens", "beer lenses", "smmDLBeerLensReady", "", "", "smmDLBeerLens", "turns museum need=9", "legacy", "legacy");
 	smmDTAdd(3, "ghostCostume", "li'l ghost costume", "smmDLGhostCostumeReady", "", "", "smmDLGhostCostume", "turns museum need=11", "legacy", "legacy");
 	smmDTAdd(3, "spacegate", "Spacegate", "smmDLSpacegateReady", "", "", "smmDLSpacegate", "turns museum need=20", "legacy", "legacy");
-	smmDTAdd(3, "fantasyRealm", "FantasyRealm, reward closest to Museum #1", "smmDLFantasyRealmReady", "", "", "smmDLFantasyRealm", "turns museum need=smmDLFantasyRealmNeed", "legacy", "legacy");
-	smmDTAdd(3, "pirateRealm", "PirateRealm", "smmDLPirateRealmReady", "", "", "smmDLPirateRealm", "turns museum need=35", "legacy", "legacy");
-	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "", "", "smmDLDailyDungeon", "turns museum need=15", "legacy", "legacy");
+	smmDTAdd(3, "fantasyRealm", "FantasyRealm, reward closest to Museum #1", "smmDNFantasyRealmReady", "", "smmDNFantasyRealm", "smmDLFantasyRealm", "turns museum need=smmDLFantasyRealmNeed", "on", "on");
+	smmDTAdd(3, "pirateRealm", "PirateRealm", "smmDLPirateRealmReady", "", "smmDNPirateRealm", "smmDLPirateRealm", "turns museum need=35", "on", "on");
+	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "", "smmDNDailyDungeon", "smmDLDailyDungeon", "turns museum need=15", "on", "on");
 	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "", "", "smmDLDrip", "turns museum need=15", "legacy", "legacy");
 	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDLDolphinReady", "", "", "smmDLDolphin", "turns", "legacy", "legacy");
 	smmDTAdd(3, "workshed", "fuel Driving Observantly, then swap the Asdon for the model train set", "smmDLWorkshedReady", "", "", "smmDLWorkshed", "", "legacy", "legacy");
-	smmDTAdd(3, "gingerbread", "Gingerbread City items", "", "", "", "smmDLGingerbread", "turns museum need=20", "legacy", "legacy");
+	smmDTAdd(3, "gingerbread", "Gingerbread City items", "smmDNGingerbreadReady", "", "smmDNGingerbread", "smmDLGingerbread", "turns museum need=20", "on", "on");
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "", "smmDLRouteAll", "turns museum", "off", "legacy");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
 	smmDTAdd(4, "completion.read", "read the completionism checklist: locket, Heartstone, Leprecondo, Gingerbread City", "", "", "smmDCompletionRead", "", "", "on", "on");
