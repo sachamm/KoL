@@ -66,3 +66,20 @@ Every Museum answer is kept and reused across days.
 - **Status:** `dc cache` shows how many rankings are stored, their ages, lookups made today, and how long a full pass takes.
 
 The old daily `_smm.DCTop10For<item>` preferences are no longer written or read.
+
+## Legacy consumption audit (December 4)
+
+The repository ASH audit routes destructive `use` calls in automation,
+unrestricted daily work and free MP setup through the common Museum guard,
+including PvP helpers, quest sacks and consumable buffs. Existing route/diet
+workers retain their explicit input models; IoTM installation remains exempt.
+Reusable tools stay usable. The recovery script now checks shared organ holds,
+uses guarded sausage consumption and stops when MP does not improve. PvP sweat
+and mojo-filter loops stop on refusal instead of retrying unchanged state.
+
+KoLUtils also guards owned crafting chains, preserving needed intermediate
+collectibles and disabling automatic acquisition for the whole chain. The
+utility fixture passes 222 checks and the daily gate passes 702; current Mafia
+compiles both `smmdaily` and recovery. External scripts, combat item submission
+and arbitrary purchase/choice URLs require their own explicit boundary; these
+checks do not claim to intercept KoLmafia globally.

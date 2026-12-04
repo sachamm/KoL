@@ -2632,7 +2632,7 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 		fueled_asdonmartin("observantly", turnsToBuffFor);
 
 	if (have_item($item[lodestone]) && !"_lodestoneUsed".get_property().to_boolean())
-		use($item[lodestone]);
+		museumSafeUse($item[lodestone]);
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 4) // save the Monkey Point for olfacting
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], turnsToBuffFor);
@@ -2701,7 +2701,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),5-get_property("_monkeyPawWishesUsed").to_int(),30));
 
 	if (!"_portableSteamUnitUsed".get_property().to_boolean())
-		use($item[portable steam unit]);
+		museumSafeUse($item[portable steam unit]);
 
 	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost])
 		smmRPUseSkill($skill[Bind Spice Ghost]);

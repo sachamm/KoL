@@ -1862,7 +1862,7 @@ void grindMolehillMountain() {
 	healIfRequiredWithMPRestore();
 	restore_mp(100);
 
-	use($item[molehill mountain]);
+	museumSafeUse($item[molehill mountain]);
 }
 
 
@@ -3077,7 +3077,7 @@ void burnLicenseToChill(int burnAmount) {
 		burnMP(0);
 		maximize("mp", false);
 
-		use(1, $item[license to chill]);
+		museumSafeUse(1, $item[license to chill]);
 
 		burnHP();
 		burnMP(burnAmount);
@@ -3146,7 +3146,7 @@ void burnFreeTurnGen() {
 
 	if (!"_essentialTofuUsed".get_property().to_boolean()) {
 		newAcquire($item[essential tofu], 1, 5 * kTurnValue);
-		use($item[essential tofu], 1);
+		museumSafeUse($item[essential tofu], 1);
 	}
 
     burnMayamCalendar(true);
@@ -3294,7 +3294,7 @@ void setupItems() {
 	visit_url("/place.php?whichplace=arcade&action=arcade_plumber", false, false); // can get a random game token?
 
 	// use quest items
-	use(available_amount($item[fisherman's sack]), $item[fisherman's sack]);
+	museumSafeUse(available_amount($item[fisherman's sack]), $item[fisherman's sack]);
 
 	// do this after license to chill in case we get free buff turns
 	if (get_property("_bastilleLockedInScore").to_int()==0 && get_property("_bastilleGames").to_int()<5
@@ -3323,7 +3323,7 @@ void setupItems() {
     }
 
 	if (get_property("_birdOfTheDay") == "")
-		use($item[Bird-a-Day calendar], 1);
+		museumSafeUse($item[Bird-a-Day calendar], 1);
 }
 
 
@@ -4022,7 +4022,7 @@ void burnFreeMP() {
 		}
 
 		if (!eternalCarBatteryUsed && my_maxmp() - my_mp() >= 55) {
-			eternalCarBatteryUsed = use(1, $item[eternal car battery]);
+			eternalCarBatteryUsed = museumSafeUse(1, $item[eternal car battery]);
 			tries = 3;
 		}
 
@@ -4334,7 +4334,7 @@ boolean burnStrangeStalagmite() {
 	boolean used;
 	try {
 		set_property("choiceAdventure1491",option);
-		used=use(1,rock);
+		used=museumSafeUse(1,rock);
 	} finally {
 		set_property("choiceAdventure1491",priorChoice);
 	}
@@ -4361,7 +4361,7 @@ void burnFreeUseItems() {
 	}
 
 	if (!get_property("_defectiveTokenUsed").to_boolean())
-		use($item[defective Game Grid token], 1);
+		museumSafeUse($item[defective Game Grid token], 1);
 
 	burnStrangeStalagmite();
 
@@ -4377,7 +4377,7 @@ void burnFreeUseItems() {
 		defaultZap();
 		burnMP(0);
 		maximize("mp", false);
-		use(1, $item[Platinum Yendorian Express Card]); // Extends the duration of all current effects by 5 adventures, restores all MP, and cools zap wands
+		museumSafeUse(1, $item[Platinum Yendorian Express Card]); // Extends the duration of all current effects by 5 adventures, restores all MP, and cools zap wands
 	}
 	defaultZap();
 
@@ -5288,7 +5288,8 @@ void tquillaDrinks(boolean drippyDrinks, boolean refillSpleen) {
 		// SWEAT OUT SOME BOOZE -- do one at a time, apparently the multicast is bugged
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			smmRPUseSkill($skill[Sweat Out Some Booze]);
+			int beforeBooze=my_inebriety();
+			if (!smmRPUseSkill(1,$skill[Sweat Out Some Booze]) || my_inebriety()>=beforeBooze) break;
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 
@@ -5330,8 +5331,8 @@ void tquillaFillUpPVP() {
 	assert(hippy_stone_broken(), "hippy stone is not broken!");
 
 	// GENERAL
-	use($item[meteorite-ade], 3);
-	use($item[School of Hard Knocks Diploma], 1);
+	museumSafeUse($item[meteorite-ade], 3);
+	museumSafeUse($item[School of Hard Knocks Diploma], 1);
 
 	// EAT
 	while (fullness_limit() - my_fullness() >= 5) {
@@ -5350,7 +5351,8 @@ void tquillaFillUpPVP() {
 
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			smmRPUseSkill($skill[Sweat Out Some Booze]);
+			int beforeBooze=my_inebriety();
+			if (!smmRPUseSkill(1,$skill[Sweat Out Some Booze]) || my_inebriety()>=beforeBooze) break;
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 	}
@@ -5361,7 +5363,8 @@ void tquillaFillUpPVP() {
 
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			smmRPUseSkill($skill[Sweat Out Some Booze]);
+			int beforeBooze=my_inebriety();
+			if (!smmRPUseSkill(1,$skill[Sweat Out Some Booze]) || my_inebriety()>=beforeBooze) break;
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 	}
@@ -5371,7 +5374,7 @@ void tquillaFillUpPVP() {
 		if (!museumSafeChew(1,$item[sweat-ade])) abort("PvP diet: spleen item unavailable or organ space reserved");
 	}
 	while (my_spleen_use() < spleen_limit() && spleen_limit() - my_spleen_use() < 3) {
-		use($item[mojo filter]);
+		if (!museumSafeUse($item[mojo filter])) abort("PvP diet: mojo filter unavailable or reserved");
 	}
 	museumSafeChew(1,$item[purple beast energy drink]);
 
@@ -5381,7 +5384,7 @@ void tquillaFillUpPVP() {
 
 	// confusing LED clock
 	if (!"_confusingLEDClockUsed".get_property().to_boolean()) {
-		use($item[confusing LED clock], 1);
+		museumSafeUse($item[confusing LED clock], 1);
 		abort("rest in your dwelling manually!");
 	}
 
@@ -5564,7 +5567,7 @@ void grindGhostCostume() {
 		clearGoals();
 		setDefaultState();
 		if (have_item($item[invisible seam ripper]))
-			use(1, $item[invisible seam ripper]);
+			museumSafeUse(1, $item[invisible seam ripper]);
 
 		automate_dressup($location[The Haunted Storage Room], "item", "default [tracker]", "item");
 
@@ -5591,7 +5594,7 @@ void grindGhostCostume() {
 		setDefaultState();
 		setCurrentMood("-combat");
 		if (have_item($item[invisible string]))
-			use(1, $item[invisible string]);
+			museumSafeUse(1, $item[invisible string]);
 
 		automate_dressup($location[Lair of the Ninja Snowmen], "-combat", "default [tracker]", "item");
 		// 		assert(-combat < -25, "");
@@ -5603,7 +5606,7 @@ void grindGhostCostume() {
 		}
 		if (!have_item($item[invisible seam ripper]))
 			abort("don't have invisible seam ripper");
-		use(1, $item[invisible seam ripper]);
+		museumSafeUse(1, $item[invisible seam ripper]);
 		grindGhostCostume();
 		return;
 
@@ -6359,7 +6362,7 @@ boolean getFishy(int minTurns) {
 	int pipeFishy = get_property("_fishyPipeUsed").to_boolean() ? 0 : 10;
 
 	if (pipeFishy > 0 && neededFishy > 0 && pipeFishy >= neededFishy) {
-		use(1, $item[fishy pipe]);
+		museumSafeUse(1, $item[fishy pipe]);
 		neededFishy = minTurns - have_effect($effect[Fishy]);
 	}
 
@@ -6399,7 +6402,7 @@ void prepForSea(location seaLocation, boolean isGrinding) {
 
     // FISHY
 	if ( ! get_property("_fishyPipeUsed").to_boolean())
-		use($item[fishy pipe]);
+		museumSafeUse($item[fishy pipe]);
 	int seaTurns = have_effect($effect[Fishy]);
 	assert(seaTurns >= 1, "wasn't able to get Fishy");
 
@@ -6456,7 +6459,7 @@ void prepForSea(location seaLocation, boolean isGrinding) {
 	   && breatheWaterTurns() <= 15) { // some of these buffs don't go over 20 turns (???), so wait to use the express card until they're closer to running out
 		defaultZap(); // express card reduces zap wand cooldown
 		burnMP(0);
-		use(1, $item[Platinum Yendorian Express Card]); // Extends the duration of all current effects by 5 adventures, restores all MP, and cools zap wands
+		museumSafeUse(1, $item[Platinum Yendorian Express Card]); // Extends the duration of all current effects by 5 adventures, restores all MP, and cools zap wands
 	}
 }
 
@@ -7790,7 +7793,7 @@ void outOfRonin() {
     // PULLS AND ITEMS
 	pullEverythingAfterRonin();
 	pull_high_quantity_items(); // for use with the asdon martin
-	fullAcquire(gkFishyGearToGet); // use(1, gkFishyGearToGet);
+	fullAcquire(gkFishyGearToGet); // museumSafeUse(1, gkFishyGearToGet);
 	setupCrafting();
 	visit_url("/place.php?whichplace=sea_oldman&action=oldman_oldman&preaction=buytank&pwd", false, false); // scuba tank
 
@@ -7825,11 +7828,11 @@ void outOfRonin() {
 	}
 
 	if (my_class() == $class[sauceror]) {
-		unused = use(1, $item[Zu Mannk&auml;se Dienen (used)]);
+		unused = museumSafeUse(1, $item[Zu Mannk&auml;se Dienen (used)]);
 	}
 
 	if (my_class() == $class[disco bandit]) {
-		unused = use(1, $item[Autobiography Of Dynamite Superman Jones (used)]);
+		unused = museumSafeUse(1, $item[Autobiography Of Dynamite Superman Jones (used)]);
 	}
 
 	if (my_class() == $class[accordion thief]) {

@@ -269,7 +269,7 @@ void smmDUseFreeMP(string source) {
 	boolean ok = true;
 	switch (source) {
 	case "License to Chill":
-		ok = use(1, $item[License to Chill]);
+		ok = museumSafeUse(1, $item[License to Chill]);
 		break;
 	case "bat wings":
 		item back = equipped_item($slot[back]);
@@ -285,7 +285,7 @@ void smmDUseFreeMP(string source) {
 		ok = cli_execute("nuns");
 		break;
 	case "eternal car battery":
-		ok = use(1, $item[eternal car battery]);
+		ok = museumSafeUse(1, $item[eternal car battery]);
 		break;
 	}
 	if (!ok) print("smmDaily: " + source + " did not work.", "orange");
