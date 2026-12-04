@@ -125,9 +125,7 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmConsult.ash`**
 
 - `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
-- `defaultAttack()`: if we take more damage than we heal
 - `customScriptWithDefaultKillHelperTop()`: redo this WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
-- `customScriptWithDefaultKillHelperTop()`: expected_damage() > the amount healed at the end of a fight
 
 **`smmUnrestricted.ash`**
 

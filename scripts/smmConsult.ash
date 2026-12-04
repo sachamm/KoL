@@ -1035,6 +1035,22 @@ boolean shouldAttack(monster foe, DebuffMonsterRecord dmr, int monsterHP) {
 // the basic idea is that any monster susceptible to attacks should be attacked unless they do
 // too much damage or if they don't take physical damage.
 // most monsters are susceptible to attack, even if their stats are much higher
+boolean smmConsultSpellBudget(skill sk,int rounds,int availableMP,string owner,SmmRPResource [string] resources,SmmRPReservation [int] reservations) {
+ if (sk==$skill[none] || rounds<1 || rounds>10000 || availableMP<0) return false;
+ int cost=max(0,mp_cost(sk));
+ if (cost>0 && rounds>availableMP/cost) return false;
+ return smmRPAllowedUses(rounds,smmRPSkillCosts(sk),owner,resources,reservations)>=rounds;
+}
+
+boolean smmConsultSpellBudget(skill sk,int rounds) {
+ int available=my_mp();
+ if (get_property("smm.IR.activeEpoch")==smmRPEpoch()) {
+  int reserve=get_property("smm.IR.mpReserve")=="" ? 30 : max(0,get_property("smm.IR.mpReserve").to_int());
+  available=max(0,available-reserve);
+ }
+ return smmConsultSpellBudget(sk,rounds,available,smmRPOwner(),smmRPLiveResources(),smmRPReservations());
+}
+
 ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 	ActionRecord theAction;
 	// Weapon attacks are unreliable while overdrunk. Pick an affordable spell
@@ -1042,12 +1058,13 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 	if (get_property("smm.daily.active") != "" && isOverdrunk()) {
 		foreach sk in $skills[Saucegeyser, Saucestorm, Weapon of the Pastalord, Cannelloni Cannon] {
 			if (!have_skill(sk)) continue;
+			if (count(expectedDamageDoneAfterBuffs(sk))==0) continue;
 			ActionRecord candidate;
 			candidate.skillToUse = sk;
 			int damage = expectedDamageDone(candidate, foe);
 			if (damage <= 0) continue;
 			int rounds = ceil(monsterHP / to_float(damage));
-			if (rounds * mp_cost(sk) <= my_mp() && willKillBeforeTimeout(foe, monsterHP, candidate)
+			if (smmConsultSpellBudget(sk,rounds) && willKillBeforeTimeout(foe, monsterHP, candidate)
 				&& willKillBeforeDying(foe, monsterHP, candidate)) return candidate;
 		}
 		abort("smmDaily: no safe affordable overdrunk spell; recover MP or change the combat outfit before retrying");
@@ -1089,9 +1106,6 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 		if (!willKillBeforeDying(foe, monsterHP, theAction) || !willKillBeforeTimeout(foe, monsterHP, theAction))
 			theAction.skillToUse = $skill[Saucegeyser];
 
-		int expectedRds = expectedRoundsToKill(foe, monsterHP, theAction);
-		if (my_mp() < (mp_cost(theAction.skillToUse) * expectedRds))
-			abort("we'd like to escalate to " + theAction.skillToUse + " but we don't have enough mp!");
 
 	// WEAPON OF THE PASTALORD ???
 // 	} else if (foe.physical_resistance > 80 && my_mp() >= mp_cost($skill[Weapon of the Pastalord])) {
@@ -1124,8 +1138,25 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 		theAction.attack = true;
 	}
 
-	if (theAction.skillToUse != $skill[none] && mp_cost(theAction.skillToUse) > my_mp())
-		abort("not enough mp to use default attack " + macroForAction(theAction));
+	if (theAction.skillToUse!=$skill[none]) {
+		int rounds=theAction.skillToUse==$skill[Free-for-all] ? 1 : expectedRoundsToKill(foe,monsterHP,theAction);
+		if (!smmConsultSpellBudget(theAction.skillToUse,rounds)) {
+			// Keep enough resources for every predicted cast, then compare safe
+			// alternatives. The per-cast macro gate still protects the boundary
+			// if actual damage differs from the forecast.
+			ActionRecord alternative; int cheapest=2000000000;
+			if (foe!=$monster[Normal hobo]) foreach sk in $skills[Saucestorm,Saucegeyser,Weapon of the Pastalord] {
+				if (!have_skill(sk)) continue;
+				ActionRecord option; option.skillToUse=sk;
+				int needed=expectedRoundsToKill(foe,monsterHP,option);
+				if (!smmConsultSpellBudget(sk,needed) || !willKillBeforeTimeout(foe,monsterHP,option) || !willKillBeforeDying(foe,monsterHP,option)) continue;
+				int total=needed*mp_cost(sk);
+				if (total<cheapest) { cheapest=total; alternative=option; }
+			}
+			if (alternative.skillToUse==$skill[none]) abort("No safe repeated-cast kill fits unreserved MP and daily resources; recover or change the outfit before retrying.");
+			theAction=alternative;
+		}
+	}
 
 	return theAction;
 }
@@ -1834,7 +1865,7 @@ int parseDamagePerAction(string combatResult, int hpBeforeStart) {
 // 	}
 
 	print("parsed damage: " + damage + " over " + turnsTaken + " turns", "green");
-	return damage / turnsTaken;
+	return turnsTaken>0 ? max(0,damage)/turnsTaken : 0;
 }
 
 

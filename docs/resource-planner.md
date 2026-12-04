@@ -169,3 +169,22 @@ it is not a fictional consumable charge or a claim to one particular FIFO
 entry. Native post-cast durations and individual monster/phylum records drive
 expiry. These boundaries do not choose the optimal future replacement date
 or establish encounter-specific value for a banish.
+
+## Repeated combat forecasts (December 4)
+
+The consult checks the whole predicted spell sequence against physical MP,
+other owners' shared holds and native daily-resource costs before choosing it.
+An active route also retains its configured MP floor. An unaffordable preferred
+spell falls back only to a modeled kill that fits both HP and round budgets;
+otherwise it refuses before submitting the kill. Free-for-all is explicitly a
+single instant-kill cast. Unmodeled overdrunk spell formulas are skipped rather
+than sent into a damage assertion. The server-side per-cast gate remains in
+place because actual damage can differ from the forecast.
+
+The damage parser now reports unknown/zero when no per-action stat record is
+present instead of dividing by zero. The consult fixture passes 60 checks,
+including full-sequence holds, physical MP, large horizons and absent records.
+Existing survival calculations deliberately credit no unproven end-of-fight
+healing, so the historical HP-versus-healing notes no longer describe an open
+implementation requirement. Wider forecasts and encounter-specific banish
+values remain in the shared backlog.
