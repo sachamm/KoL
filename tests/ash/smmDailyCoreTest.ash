@@ -41,6 +41,11 @@ void stubF() { ran["f"] += 1; }
 void stubCommandFailure() { ran["bad"] += 1; boolean unused = smmDCommandResult("fixture command", false); }
 void stubFreeNew() { ran["g.new"] += 1; }
 void stubPaidOld() { ran["g.old"] += 1; }
+string buyingSeen;
+void stubNoBuy() {
+ ran["nb"] += 1;
+ buyingSeen = smmDGet("autoSatisfyWithMall") + "," + smmDGet("autoSatisfyWithNPCs") + "," + smmDGet("autoSatisfyWithCoinmasters") + "," + smmDGet("autoBuyPriceLimit");
+}
 
 void addStub(int phase, string id, string ready_fn, string done_fn, string do_fn, string legacy_fn, string flags, string mode_legacy, string mode_plan) {
 	SmmDTask t = smmDNewTask(id, phase, "stub " + id);
@@ -52,6 +57,7 @@ void addStub(int phase, string id, string ready_fn, string done_fn, string do_fn
 	t.on_is_free = flags.contains_text("on-free");
 	t.museum = flags.contains_text("museum");
 	t.repeatable = flags.contains_text("repeat");
+	t.nobuy = flags.contains_text("nobuy");
 	t.mode_legacy = mode_legacy;
 	t.mode_plan = mode_plan;
 	smmDRegister(t);
@@ -431,6 +437,63 @@ void testDurableRecovery() {
  same(smmDGet("_smm.daily.done.t.a"), "", "dry run does not mutate preferences while inspecting recovery");
 }
 
+void buyingOn() {
+ smmDSet("autoSatisfyWithMall", "true");
+ smmDSet("autoSatisfyWithNPCs", "true");
+ smmDSet("autoSatisfyWithCoinmasters", "true");
+ smmDSet("autoBuyPriceLimit", "20000");
+}
+string buyingNow() {
+ return smmDGet("autoSatisfyWithMall") + "," + smmDGet("autoSatisfyWithNPCs") + "," + smmDGet("autoSatisfyWithCoinmasters") + "," + smmDGet("autoBuyPriceLimit");
+}
+
+void testNoBuy() {
+ fresh();
+ buyingOn();
+ buyingSeen = "";
+ smmDRun("t.nb");
+ check(ran["nb"] == 1, "the no-buying task ran");
+ same(buyingSeen, "false,false,false,-1", "automatic buying is off while a no-buying task runs");
+ same(buyingNow(), "true,true,true,20000", "automatic buying is back afterwards");
+ same(smmDGet("smm.daily.buyFence"), "", "nothing left to restore");
+
+ fresh();
+ buyingOn();
+ buyingSeen = "";
+ smmDRun("t.a");
+ same(buyingNow(), "true,true,true,20000", "an ordinary task leaves buying alone");
+
+ // A window closed inside the task: the next run puts the settings back.
+ fresh();
+ smmDSet("autoSatisfyWithMall", "false");
+ smmDSet("autoSatisfyWithNPCs", "false");
+ smmDSet("autoSatisfyWithCoinmasters", "false");
+ smmDSet("autoBuyPriceLimit", "-1");
+ smmDSet("smm.daily.buyFence", "true|true|false|15000");
+ smmDRun("t.a");
+ same(buyingNow(), "true,true,false,15000", "the next run restores buying left off by a crash");
+ same(smmDGet("smm.daily.buyFence"), "", "the crash record is cleared");
+
+ // Only what is still fenced goes back: a value the task chose itself stays.
+ fresh();
+ smmDSet("autoSatisfyWithMall", "true");
+ smmDSet("autoSatisfyWithNPCs", "false");
+ smmDSet("autoSatisfyWithCoinmasters", "false");
+ smmDSet("autoBuyPriceLimit", "-1");
+ smmDSet("smm.daily.buyFence", "false|true|true|20000");
+ smmDBuyFenceRestore();
+ same(buyingNow(), "true,true,true,20000", "a setting changed since the fence is left as it is");
+
+ // Fencing twice never saves the fenced values as the real ones.
+ fresh();
+ buyingOn();
+ smmDBuyFenceOn();
+ smmDBuyFenceOn();
+ smmDBuyFenceRestore();
+ same(buyingNow(), "true,true,true,20000", "a second fence keeps the first saved values");
+}
+
+
 void main() {
 	smmDTestMode = true;
 	smmDJournalOverride = "smm-daily-test.txt";
@@ -445,6 +508,7 @@ void main() {
 	addStub(3, "t.e", "", "", "stubE", "", "turns", "on", "on");
 	addStub(5, "garbo", "", "", "stubGarbo", "", "turns", "dry", "on");
 	addStub(6, "t.r", "", "", "stubR", "", "repeat", "on", "on");
+ addStub(6, "t.nb", "", "", "stubNoBuy", "", "repeat nobuy", "on", "on");
 
  addStub(7, "t.bad", "", "", "stubCommandFailure", "", "", "off", "off");
  smmDSet("smm.daily.task.t.bad", "off");
@@ -462,6 +526,7 @@ void main() {
 	testJournal();
  testCommandFailure();
  testDurableRecovery();
+ testNoBuy();
 
  fresh();
  smmDSet("smm.daily.active", "20000101:0:0");

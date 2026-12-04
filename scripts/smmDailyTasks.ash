@@ -3,9 +3,11 @@
 
 import <smmDailyLegacy.ash>
 import <smmDailyRealms.ash>
+import <smmDailyNew.ash>
 import <smmDailyIncome.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
+import <smmTargets.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -88,6 +90,7 @@ void smmDTMuseumReport() {
 
 void smmDTOpen() {
  smmDTCaseOpen();
+	smmTGDayOpen(smmDEpoch()); // the target register's all-source daily rate
 	smmSpendDayStart(); // opening Meat for the day's spending budget, before anything is earned or bought
  smmIncomeOpen(smmSpendLiquidMeat(), get_property(kSmmSpendStartKey).to_int(), smmDTodaysLog());
 	foreach i, warning in smmDTSettingWarnings() {
@@ -160,6 +163,74 @@ string smmDTDietReady() {
 void smmDTDiet() {
 	boolean unused = smmDCommand(smmDTDietCommand("execute"));
 }
+
+// ---------------------------------------------------------------------------
+// Phase 2: daily deeds that cost no adventures. dailyDeedsAdv() ran the four
+// of them blind and the engine marked the task done whatever came back. Here
+// each runs only while the game shows it unfinished, and the task stays open
+// (retried up to smm.daily.maxAttempts) until all of them are done.
+
+boolean [item] kSmmDTPokeItems = $items[amulet coin, luck incense, muscle band, razor fang, shell bell, smoke ball];
+
+boolean smmDTDeedGardenDone() {
+ // the shared IoTM route harvests the garden when it is on
+ if (my_garden_type() != "grass" || smmIREnabled()) return true;
+ foreach it in kSmmDTPokeItems if (available_amount(it) > 0) return true;
+ return false;
+}
+
+// grindJellyWithEnemyReplacement's own stop test: three jellies, and the
+// Powerful Glove's replacements spent when there is a glove.
+boolean smmDTDeedJellyDone() {
+ if (!have_familiar($familiar[Space Jellyfish])) return true;
+ int gloveLeft = available_amount($item[Powerful Glove]) > 0 ? 10 - ceil(get_property("_powerfulGloveBatteryPowerUsed").to_int() / 10.0) : 0;
+ return get_property("_spaceJellyfishDrops").to_int() >= 3 && gloveLeft <= 0;
+}
+
+boolean smmDTDeedLovDone() {
+ return get_property("_loveTunnelUsed") == "true" || get_property("loveTunnelAvailable") != "true";
+}
+
+string smmDTDeedsLeft(boolean garden, boolean jelly, boolean pirate, boolean lov) {
+ string left = "";
+ if (!garden) left += ", the garden's familiar item";
+ if (!jelly) left += ", space jellyfish";
+ if (!pirate) left += ", li'l pirate costume";
+ if (!lov) left += ", the LOV Tunnel";
+ return left == "" ? "" : left.substring(2);
+}
+
+string smmDTDeedsLeftNow() {
+ return smmDTDeedsLeft(smmDTDeedGardenDone(), smmDTDeedJellyDone(), available_amount($item[li'l pirate costume]) > 0,
+  smmDTDeedLovDone());
+}
+
+boolean smmDTDeedsDone() { return smmDTDeedsLeftNow() == ""; }
+
+void smmDTDeeds() {
+ if (!smmDTDeedGardenDone()) grind_poke_familiar_items();
+ if (!smmDTDeedJellyDone()) grindJellyWithEnemyReplacement(true, true, $item[cold jelly], true); // also the ninja costume
+ if (available_amount($item[li'l pirate costume]) <= 0) grindTotCostume($item[li'l pirate costume]);
+ if (!smmDTDeedLovDone()) LOVadv($item[LOV Earrings], $effect[Wandering Eye Surgery], $item[LOV Echinacea Bouquet]);
+ string left = smmDTDeedsLeftNow();
+ if (left != "") print("smmDaily: daily deeds still unfinished: " + left + ". The task stays open for the next run.", "orange");
+ // the ninja costume is a chance drop of the jelly fights, never a reason to repeat them
+ if (available_amount($item[li'l ninja costume]) <= 0) print("smmDaily: no li'l ninja costume today.", "orange");
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: the workshed. The old code asserted twice, so a short fuel tank
+// aborted the whole day. Here a shortfall leaves the Asdon in place and the
+// task open, and the rest of the day goes on; done means the model train set
+// is in the workshed.
+
+int smmDTAsdonGoal(string setting) {
+ return setting == "" ? 600 : max(1, setting.to_int());
+}
+
+boolean smmDTWorkshedDone() { return get_workshed() == $item[model train set]; }
+
+void smmDTWorkshed() { smmDLWorkshed(); }
 
 // ---------------------------------------------------------------------------
 // Phase 5: forced noncombats, before garbo
@@ -256,6 +327,34 @@ void smmDTRunStart() {
  print("smmDaily: recognized completed standard garbo with paid access; cleared the stale access hold. Prior/manual work is not unattended evidence.", "blue");
 }
 
+// garbo's price overrides: data/garbo_item_values.json, read by garbo as
+// {"item name": Meat}. Only items listed in smm.daily.garboValueItems are
+// written, at their liquid value, so garbo stops valuing a drop it cannot
+// sell at its mall price. Empty list: "{}", which garbo ignores.
+string smmDTGarboOverridesJson(float [item] values) {
+	string json = "";
+	foreach it, v in values {
+		if (it == $item[none] || v <= 0) continue;
+		json += (json == "" ? "" : ", ") + "\"" + it.to_string().replace_string("\"", "\\\"") + "\": " + round(v);
+	}
+	return "{" + json + "}";
+}
+
+void smmDTGarboOverrides() {
+	float [item] values;
+	foreach i, name in smmDSetting("garboValueItems").split_string("\\|") {
+		item it = name.to_item();
+		if (it == $item[none]) continue;
+		int surplus = item_amount(it) + closet_amount(it) + storage_amount(it) + shop_amount(it);
+		values[it] = smmLiquidUnitValue(smmSpendAveragePrice(it), smmSpendSalesVolume(it), surplus);
+	}
+	string json = smmDTGarboOverridesJson(values);
+	buffer out;
+	out.append(json);
+	if (!buffer_to_file(out, "garbo_item_values.json")) print("smmDaily: could not write garbo's price overrides", "orange");
+	else if (json != "{}") print("smmDaily: garbo price overrides " + json, "blue");
+}
+
 void smmDTGarboRun(string task, string command) {
 	int operatingBefore = smmDBookPurchases();
 	boolean finished = false;
@@ -268,6 +367,7 @@ void smmDTGarboRun(string task, string command) {
 		// Sacha's standing policy: garbo runs unguarded by default.
 		if (!smmDSettingBool("garboGuarded")) { smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; }
 		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+		if (!smmDTestMode) smmDTGarboOverrides();
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
   // has none, so an old one must not keep the day's later tasks waiting.
   if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
@@ -435,21 +535,25 @@ void smmDTBook() {
 //   label | preference that counts uses | uses a day | what must be owned
 // where the last field is empty, item:<name>, skill:<name>, familiar:<name>,
 // camp:<name> (an item in the campground) or pref:<name>=<value>.
-// A use limit of 0 means "the number of free rests".
+// A use limit of 0 means "the number of free rests". An optional fifth field
+// values one use, in Meat: a number, price:<item> (its average sale price),
+// force (one forced noncombat at the Shadow Rift, smm.forcedNC.riftValue) or
+// force/N (that divided by N). Only measured or priced values are given;
+// the rest wait on the measurements in docs/TODO.md section 7.
 string [int] smmDTPools = {
 	"bat-wing rests|_batWingsRestUsed|11|item:bat wings",
 	"nuns visits|nunsVisits|3|pref:sidequestNunsCompleted=fratboy",
 	"free rests (each refills Cinch: keep them for Fiesta Exit)|timesRested|0|",
-	"Cinch (Fiesta Exit costs 60 and forces a noncombat)|_cinchUsed|100|item:Cincho de Mayo",
-	"spikolodon spikes (force a noncombat)|_spikolodonSpikeUses|5|item:Jurassic Parka",
-	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge duffel bag",
-	"Apriling band tuba (forces a noncombat)|_aprilBandTubaUses|3|item:Apriling band tuba",
-	"Allied Radio drops (sniper support forces a noncombat)|_alliedRadioDropsUsed|3|item:Allied Radio Backpack",
-	"Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell",
-	"free Sneakisol (forces a noncombat)|_freePillKeeperUsed|1|item:Eight Days a Week Pill Keeper",
+	"Cinch (Fiesta Exit costs 60 and forces a noncombat)|_cinchUsed|100|item:Cincho de Mayo|force/60",
+	"spikolodon spikes (force a noncombat)|_spikolodonSpikeUses|5|item:Jurassic Parka|force",
+	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge duffel bag|force",
+	"Apriling band tuba (forces a noncombat)|_aprilBandTubaUses|3|item:Apriling band tuba|force",
+	"Allied Radio drops (sniper support forces a noncombat)|_alliedRadioDropsUsed|3|item:Allied Radio Backpack|force",
+	"Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force",
+	"free Sneakisol (forces a noncombat)|_freePillKeeperUsed|1|item:Eight Days a Week Pill Keeper|force",
 	"License to Chill|_licenseToChillUsed|1|item:License to Chill",
 	"eternal car battery|_eternalCarBatteryUsed|1|item:eternal car battery",
-	"Hermit clovers|_cloversPurchased|3|",
+	"Hermit clovers|_cloversPurchased|3||price:11-leaf clover",
 	"Neverending Party free fights|_neverendingPartyFreeTurns|10|pref:neverendingPartyAlways=true",
 	"God Lobster fights|_godLobsterFights|3|familiar:God Lobster",
 	"Witchess fights|_witchessFights|5|camp:Witchess Set",
@@ -473,11 +577,11 @@ string [int] smmDTPools = {
 	"Macrometeorite|_macrometeoriteUses|10|skill:Macrometeorite",
 	"Powerful Glove battery|_powerfulGloveBatteryPowerUsed|100|item:Powerful Glove",
 	"latte refills|_latteRefillsUsed|3|item:latte lovers member's mug",
-	"genie wishes|_genieWishesUsed|3|item:genie bottle",
+	"genie wishes|_genieWishesUsed|3|item:genie bottle|price:pocket wish",
 	"monkey paw wishes|_monkeyPawWishesUsed|5|item:cursed monkey's paw",
 	"Deck of Every Card draws|_deckCardsDrawn|15|item:Deck of Every Card",
 	"Time-Spinner minutes|_timeSpinnerMinutesUsed|10|item:Time-Spinner",
-	"free beach walks|_freeBeachWalksUsed|11|item:Beach Comb",
+	"free beach walks|_freeBeachWalksUsed|11|item:Beach Comb|1000",
 	"Sweat Out Some Booze|_sweatOutSomeBoozeUsed|3|item:designer sweatpants",
 	"Bastille Battalion|_bastilleGames|1|item:Bastille Battalion control rig",
 	"molehill mountain|_molehillMountainUsed|1|item:molehill mountain",
@@ -490,6 +594,7 @@ record SmmDPool {
 	int limit;
 	string kind; // "", item, skill, familiar, camp, pref
 	string need;
+	string value; // see the table's comment
 };
 
 SmmDPool smmDTParsePool(string line) {
@@ -500,6 +605,7 @@ SmmDPool smmDTParsePool(string line) {
 	pool.pref = fields[1];
 	pool.limit = fields[2].to_int();
 	string owned = count(fields) > 3 ? fields[3] : "";
+	pool.value = count(fields) > 4 ? fields[4] : "";
 	int colon = owned.index_of(":");
 	if (colon > 0) {
 		pool.kind = owned.substring(0, colon);
@@ -511,6 +617,8 @@ SmmDPool smmDTParsePool(string line) {
 // "" when the pool's requirement is written correctly and names something real.
 string smmDTPoolProblem(SmmDPool pool) {
 	if (pool.label == "" || pool.pref == "") return "needs a label and a preference";
+	if (pool.value != "" && !pool.value.is_integer() && pool.value != "force" && !pool.value.starts_with("force/") && !(pool.value.starts_with("price:") && pool.value.substring(6).to_item() != $item[none]))
+		return "unknown value " + pool.value;
 	switch (pool.kind) {
 	case "": return "";
 	case "item": return pool.need.to_item() != $item[none] ? "" : "no item called " + pool.need;
@@ -543,6 +651,30 @@ int smmDTPoolUsed(string value) {
 	return value.to_int();
 }
 
+// Meat a use is worth, or -1 when the table gives no value. riftForce is one
+// forced noncombat's worth; price holds average sale prices (tests pass theirs).
+float smmDTPoolUnitValue(SmmDPool pool, float riftForce, float [item] price) {
+	string v = pool.value;
+	if (v == "") return -1.0;
+	if (v.is_integer()) return v.to_float();
+	if (v == "force") return riftForce;
+	if (v.starts_with("force/") && v.substring(6).is_integer() && v.substring(6).to_int() > 0) return riftForce / v.substring(6).to_int();
+	if (v.starts_with("price:")) {
+		item it = v.substring(6).to_item();
+		return it == $item[none] ? -1.0 : price[it];
+	}
+	return -1.0;
+}
+
+float smmDTPoolUnitValue(SmmDPool pool) {
+	float [item] price;
+	if (pool.value.starts_with("price:")) {
+		item it = pool.value.substring(6).to_item();
+		if (it != $item[none]) price[it] = smmSpendAveragePrice(it);
+	}
+	return smmDTPoolUnitValue(pool, forcedNcRiftValue(), price);
+}
+
 string smmDTPoolOwner(SmmDPool pool) {
  string pref = pool.pref.to_lower_case();
  if (pref == "timesrested" || pref.contains_text("cinch") || pref.contains_text("spikolodon") || pref.contains_text("avalanche")) return "forced.nc";
@@ -565,6 +697,8 @@ string smmDTPoolBlocked(SmmDPool pool) {
 
 void smmDTAudit() {
 	int open = 0;
+	float openValue = 0;
+	int unvalued = 0;
 	print("smmDaily: daily resource outcomes (unspent does not by itself mean wasted):", "blue");
 	// the nightcap and good_night spend much of this list
 	if (my_inebriety() <= inebriety_limit())
@@ -583,9 +717,16 @@ void smmDTAudit() {
    if (get_property("_smm.daily.failed." + task) == smmDEpoch()) failed = true;
   string state = smmDailyResourceState(used, limit, smmDTPoolBlocked(pool), get_property("smm.daily.resourceReason." + pool.pref), owner, failed);
   if (used < limit) open += 1;
-  print("&nbsp;&nbsp;" + pool.label + ": " + used + " of " + limit + "; owner " + owner + "; " + state);
+  float unit = smmDTPoolUnitValue(pool);
+  string worth = "";
+  if (used < limit && unit >= 0) {
+   openValue += (limit - used) * unit;
+   worth = "; about " + to_string(round((limit - used) * unit), "%,d") + " Meat unspent";
+  } else if (used < limit) unvalued += 1;
+  print("&nbsp;&nbsp;" + pool.label + ": " + used + " of " + limit + "; owner " + owner + "; " + state + worth);
 	}
 	if (open == 0) print("&nbsp;&nbsp;none");
+	else print("&nbsp;&nbsp;valued uses left: about " + to_string(round(openValue), "%,d") + " Meat" + (unvalued > 0 ? "; " + unvalued + " more have no measured value yet" : ""));
  SmmRPResource [string] shared = smmRPLiveResources();
  SmmRPReservation [int] reservations = smmRPReservations();
  print("Shared planner pools: remaining capacity and reservations; availability is not proof of a profitable action.", "blue");
@@ -607,7 +748,7 @@ void smmDTAudit() {
        +"; "+(value.reason=="" ? "no compatible modeled route use" : value.reason));
   }
  }
-	smmDLog("close.report", "NOTE", open + " daily resources still have uses left; Museum grinds used " + smmDMuseumTurnsUsed() + " of "
+	smmDLog("close.report", "NOTE", open + " daily resources still have uses left (about " + round(openValue) + " Meat of them valued); Museum grinds used " + smmDMuseumTurnsUsed() + " of "
 		+ smmDSettingInt("museumTurns") + " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
 		+ ", net " + smmSpendNet());
 }
@@ -631,11 +772,15 @@ void smmDTReport() {
  if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
 
  smmDTMuseumReport();
+ int registerGain = smmTGDayClose(smmDEpoch());
+ if (registerGain > 0) print("targets: " + registerGain + " register copies gained today from every source", "blue");
 	smmDLLedger();
 	smmDBookPurchases();
 	smmSpendReport();
 	smmDDietReport();
 	SmmDPriceAudit prices = smmDPriceCheck();
+ string priceWarning = smmDPriceAuditWarning(prices);
+ if (priceWarning != "") print("smmDaily: price audit warning (the day can still finish): " + priceWarning, "orange");
  string finance = smmDPriceAuditProblem(prices);
  string budget = smmDBudgetProblem(smmSpendNet(), smmSpendSpent(), smmSpendOperating(), smmSpendDietPurchases(), smmSpendFraction());
  if (budget != "") {
@@ -669,6 +814,7 @@ void smmDTAdd(int phase, string id, string about, string ready_fn, string done_f
 	t.on_is_free = flags.contains_text("on-free");
 	t.museum = flags.contains_text("museum");
 	t.repeatable = flags.contains_text("repeat");
+	t.nobuy = flags.contains_text("nobuy");
 	matcher need = create_matcher("need=([A-Za-z0-9_]+)", flags);
 	if (need.find()) {
 		if (need.group(1).is_integer()) t.need = need.group(1).to_int();
@@ -682,29 +828,29 @@ void smmDTAdd(int phase, string id, string about, string ready_fn, string done_f
 boolean smmDTRegisterAll() {
 	// 0 preflight
 	smmDTAdd(0, "day.open", "record the opening Meat and check the shared settings", "", "", "smmDTOpen", "", "", "on", "on");
-	smmDTAdd(0, "store.open", "restock the store", "", "", "", "smmDLStore", "", "legacy", "legacy");
+	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
-	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "", "smmDTBootstrap", "", "", "on", "on");
-	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "", "smmDLSecondBreakfast", "", "legacy", "legacy");
-	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "", "", "smmDLDripPrep", "", "legacy", "legacy");
+	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "", "smmDTBootstrap", "", "nobuy", "on", "on");
+	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
+	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "smmDNDripPrepDone", "smmDNDripPrep", "smmDLDripPrep", "", "legacy", "on");
 	smmDTAdd(1, "diet", "diet.ash: buy and consume the first part of the day's diet", "smmDTDietReady", "", "smmDTDiet", "", "", "on", "on");
 	// 2 free
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
-	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "", "", "smmDLDeeds", "", "legacy", "legacy");
+	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on
 	// 2026-11-23. A grind is
 	// not started with fewer, because today's code stops with an error when the
 	// adventures run out halfway (FantasyRealm did on the first live run).
-	smmDTAdd(3, "fishing", "sea grind on yesterday's Fishy", "smmDLFishingReady", "", "", "smmDLFishing", "turns need=20", "legacy", "legacy");
+	smmDTAdd(3, "fishing", "sea grind on yesterday's Fishy", "smmDLFishingReady", "smmDNFishingDone", "smmDNFishing", "smmDLFishing", "turns need=20", "legacy", "on");
 	smmDTAdd(3, "bounty", "report available bounties", "", "", "smmDNBounty", "smmDLBounty", "", "on", "on");
-	smmDTAdd(3, "hold", "stop here when smm.dailyGrind.useBanishers or highItem is false", "smmDLHoldReady", "", "", "smmDLHold", "repeat", "legacy", "legacy");
+	smmDTAdd(3, "hold", "stop here when smm.dailyGrind.useBanishers or highItem is false", "smmDLHoldReady", "", "smmDNHold", "smmDLHold", "repeat nobuy", "legacy", "on");
 	smmDTAdd(3, "champagne", "burn the champagne bottle's charge", "smmDLChampagneReady", "", "smmDNChampagne", "smmDLChampagne", "turns need=11", "on", "off");
 	smmDTAdd(3, "science", "science fights with observed native endpoints", "", "", "smmDNScience", "smmDLScience", "turns", "on", "on");
 	smmDTAdd(3, "nep", "Neverending Party quest and observed free-turn endpoint", "smmDLNepReady", "", "smmDNNep", "smmDLNep", "turns", "on", "on");
-	smmDTAdd(3, "pregrind", "seek birds and dress for item drop", "", "smmDLPregrindDone", "", "smmDLPregrind", "", "legacy", "legacy");
-	smmDTAdd(3, "oasis", "Oasis farming: scarab beatles or drum machines", "", "smmDLOasisDone", "", "smmDLOasis", "turns", "legacy", "off");
+	smmDTAdd(3, "pregrind", "seek birds and dress for item drop", "", "smmDLPregrindDone", "smmDNPregrind", "smmDLPregrind", "", "legacy", "on");
+	smmDTAdd(3, "oasis", "Oasis farming: scarab beatles or drum machines", "", "smmDLOasisDone", "smmDNOasis", "smmDLOasis", "turns", "legacy", "off");
 	smmDTAdd(3, "beerLens", "beer lenses", "smmDLBeerLensReady", "", "smmDNBeerLens", "smmDLBeerLens", "turns museum need=9", "on", "on");
 	smmDTAdd(3, "ghostCostume", "li'l ghost costume", "smmDLGhostCostumeReady", "", "smmDNGhostCostume", "smmDLGhostCostume", "turns museum need=11", "on", "on");
 	smmDTAdd(3, "spacegate", "Spacegate", "smmDLSpacegateReady", "", "smmDNSpacegate", "smmDLSpacegate", "turns museum need=20", "on", "on");
@@ -715,34 +861,34 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDNDolphinReady", "", "smmDNDolphin", "smmDLDolphin", "turns", "on", "on");
 	smmDTAdd(3, "workshed", "compare owned worksheds; preserve Asdon driving before a confirmed installation", "smmDLWorkshedReady", "", "smmDLWorkshed", "smmDLWorkshed", "", "on", "on");
 	smmDTAdd(3, "gingerbread", "Gingerbread City items", "smmDNGingerbreadReady", "", "smmDNGingerbread", "smmDLGingerbread", "turns museum need=20", "on", "on");
-	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "", "smmDLRouteAll", "turns museum", "off", "legacy");
+	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "smmDLRouteAll", "smmDLRouteAll", "turns museum", "off", "on");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
-	smmDTAdd(4, "completion.read", "read the completionism checklist: locket, Heartstone, Leprecondo, Gingerbread City", "", "", "smmDCompletionRead", "", "", "on", "on");
+	smmDTAdd(4, "completion.read", "read the completionism checklist: locket, Heartstone, Leprecondo, Gingerbread City", "", "", "smmDCompletionRead", "", "nobuy", "on", "on");
 	smmDTAdd(4, "completion.seamaps", "buy the sea maps Big Brother sells for sand dollars (no turns)", "smmDCompletionSeaMapsReady", "", "smmDCompletionSeaMaps", "", "", "on", "on");
 	smmDTAdd(4, "completion.leprecondo", "look for one undiscovered Leprecondo furniture piece in its zone, up to smm.daily.completionLeprecondoTurns paid turns", "smmDCompletionLeprecondoReady", "", "smmDCompletionLeprecondo", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.heartstone", "steal Heartstone letters that spell a word still locked, up to smm.daily.completionHeartstoneTurns paid turns", "smmDCompletionHeartstoneReady", "", "smmDCompletionHeartstone", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.locket", "fight monsters the combat lover's locket lacks, with what is left of smm.daily.completionTurns paid turns", "smmDCompletionLocketReady", "", "smmDCompletionLocket", "", "turns", "on", "on");
 	// 5 garbo. The forced noncombats go first: garbo spends free rests and Cinch otherwise.
-	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "", "smmDLForcedNoncombats", "turns", "legacy", "legacy");
+	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	// 6 nightcap
-	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "", "smmDLBeforeOverdrunk", "turns", "legacy", "legacy");
+	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
 	smmDTAdd(6, "garbo.final", "fence, garbo down to the diet's stop point, unfence", "smmDTGarboFinalReady", "", "smmDTGarboFinal", "", "turns", "on", "on");
 	smmDTAdd(6, "diet.finish", "diet.ash: the rest of the diet and the nightcap drink", "smmDTSoberAfterGarboReady", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
-	smmDTAdd(6, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightAdv", "", "legacy", "legacy");
- smmDTAdd(6, "goodnight.adv.fax", "overdrunk fax fight", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightFax", "", "legacy", "legacy");
- smmDTAdd(6, "goodnight.adv.spinner", "overdrunk Time-Spinner fights", "smmDTOverdrunkTurnsReady", "smmDTSpinnerDone", "", "smmDLGoodNightSpinner", "", "legacy", "legacy");
- smmDTAdd(6, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "", "smmDLGoodNightLocket", "", "legacy", "legacy");
- smmDTAdd(6, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightDaycare", "", "legacy", "legacy");
- smmDTAdd(6, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTOverdrunkTurnsReady", "", "", "smmDLGoodNightExcess", "", "legacy", "legacy");
- smmDTAdd(6, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "", "smmDLGoodNight", "", "legacy", "legacy");
+	smmDTAdd(6, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightAdv", "smmDLGoodNightAdv", "", "legacy", "on");
+ smmDTAdd(6, "goodnight.adv.fax", "overdrunk fax fight", "smmDTOverdrunkTurnsReady", "smmDNFaxDone", "smmDNGoodNightFax", "smmDLGoodNightFax", "", "legacy", "on");
+ smmDTAdd(6, "goodnight.adv.spinner", "overdrunk Time-Spinner fights", "smmDTOverdrunkTurnsReady", "smmDTSpinnerDone", "smmDNGoodNightSpinner", "smmDLGoodNightSpinner", "", "legacy", "on");
+ smmDTAdd(6, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "smmDNGoodNightLocket", "smmDLGoodNightLocket", "", "legacy", "on");
+ smmDTAdd(6, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightDaycare", "smmDLGoodNightDaycare", "", "legacy", "on");
+ smmDTAdd(6, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightExcess", "smmDLGoodNightExcess", "", "legacy", "on");
+ smmDTAdd(6, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "smmDNGoodNight", "smmDLGoodNight", "", "legacy", "on");
 	// 7 close
-	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat", "on", "on");
-	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat", "on", "on");
-	smmDTAdd(7, "close.store", "restock the store", "", "", "", "smmDLStore", "repeat", "legacy", "legacy");
-	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "", "smmDLSpend", "repeat", "legacy", "legacy");
-	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat", "on", "on");
+	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "close.store", "restock the store", "", "", "smmDNStore", "smmDLStore", "repeat", "legacy", "on");
+	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
+	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 
 	smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDLRunEnd";

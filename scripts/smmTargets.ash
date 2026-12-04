@@ -385,3 +385,79 @@ int smmTGRefresh(int limit) {
     }
     return done;
 }
+
+// ---------------------------------------------------------------------------
+// The all-source daily rate. dailyGrindEnd() logs what a grind gained for its
+// own target; this logs every repeatable register item's net gain over the
+// whole day, whatever produced it (route workers, forced noncombats, garbo,
+// free fights). smmDaily snapshots at day.open and books at close.report, so
+// a day's figure covers the run, not play before it. Copies used up or sold
+// the same day lower the net; a negative day counts as no gain. Gains are kept
+// in a data file, not one preference per item; smm.target.allDays counts the
+// days booked.
+
+record SmmTGDay {
+    int opening;     // copies (case and held) at day.open
+    int booked;      // copies of today's gain already added to the totals
+};
+
+string smmTGDayFile() { return "smm-target-day-" + my_id() + ".txt"; }
+string smmTGGainFile() { return "smm-target-gains-" + my_id() + ".txt"; }
+string kSmmTGDayEpochKey = "_smm.target.dayEpoch";
+string kSmmTGDaysKey = "smm.target.allDays";
+
+int smmTGDayGain(int opening, int now) { return max(0, now - opening); }
+
+// What a close adds on top of what an earlier close today already booked.
+int smmTGDayAdd(int gainNow, int bookedToday) { return max(0, gainNow - bookedToday); }
+
+int [item] smmTGGains;
+boolean smmTGGainsLoaded;
+int [item] smmTGAllGains() {
+    if (!smmTGGainsLoaded) { file_to_map(smmTGGainFile(), smmTGGains); smmTGGainsLoaded = true; }
+    return smmTGGains;
+}
+
+// "N copies in D days from every source", or "" before any day is booked.
+string smmTGAllMeasured(item it) {
+    int days = get_property(kSmmTGDaysKey).to_int();
+    if (days <= 0) return "";
+    int [item] gains = smmTGAllGains();
+    return gains[it] + " copies in " + days + " days from every source";
+}
+
+void smmTGDayOpen(string epoch) {
+    if (get_property(kSmmTGDayEpochKey) == epoch) return;
+    SmmTGDay [item] day;
+    foreach it in $items[] if (is_displayable(it) && smmTGKind(it) == "repeatable") day[it].opening = smmTGCase(it) + smmTGHeld(it);
+    if (!map_to_file(day, smmTGDayFile())) { print("targets: could not save the opening register counts; today's all-source rate is not logged", "orange"); return; }
+    set_property(kSmmTGDayEpochKey, epoch);
+    set_property("_smm.target.dayCounted", "false");
+}
+
+// Safe to call more than once a day: each call books only the gain since the
+// last. Returns the copies booked by this call.
+int smmTGDayClose(string epoch) {
+    if (get_property(kSmmTGDayEpochKey) != epoch) { print("targets: no opening register snapshot today; the all-source rate skips today", "orange"); return 0; }
+    SmmTGDay [item] day;
+    if (!file_to_map(smmTGDayFile(), day) || count(day) == 0) { print("targets: the opening register snapshot is unreadable; the all-source rate skips today", "orange"); return 0; }
+    clear(smmTGCases); // the case count may have changed since the cache was filled
+    int [item] gains = smmTGAllGains();
+    int booked = 0;
+    foreach it, entry in day {
+        int gain = smmTGDayGain(entry.opening, smmTGCase(it) + smmTGHeld(it));
+        int add = smmTGDayAdd(gain, entry.booked);
+        if (add <= 0) continue;
+        gains[it] += add;
+        day[it].booked = gain;
+        booked += add;
+    }
+    if (booked > 0 && !(map_to_file(gains, smmTGGainFile()) && map_to_file(day, smmTGDayFile()))) {
+        print("targets: could not save today's register gains", "orange"); return 0;
+    }
+    if (!get_property("_smm.target.dayCounted").to_boolean()) {
+        set_property(kSmmTGDaysKey, get_property(kSmmTGDaysKey).to_int() + 1);
+        set_property("_smm.target.dayCounted", "true");
+    }
+    return booked;
+}

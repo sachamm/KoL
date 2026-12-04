@@ -114,6 +114,8 @@ Conditional drops and unmodeled access purchases supply no assumed yield.
 Offline checks cover no-drop evidence, source/day aggregation, conserved
 stock, budget exclusion and shared adventure holds. Live acceptance is separate.
 
+The grind figures count only a grind's own target. A second, all-source rate counts every repeatable register item whatever produced it (route workers, forced noncombats, garbo, free fights). `smmdaily`'s `day.open` saves each such item's copies (Display Case and held) to `data/smm-target-day-<player id>.txt`, about a second's work for some 600 items; `close.report` adds each item's net gain since then to `data/smm-target-gains-<player id>.txt` and counts the day in `smm.target.allDays`. A second close the same day adds only what is new. Copies used up or sold the same day lower the net, and a negative day counts as no gain. Play before the run is not counted. `targets item` prints this rate and the top-ten days it implies.
+
 ## Not done yet
 
 Open work on the register is in [TODO.md](TODO.md#5-museum-and-collection).

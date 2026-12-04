@@ -150,7 +150,7 @@ try {
 
 `smmRPPlanIsCurrent(plan, actions, resources, reservations, context)` detects changed budgets, reservations, owner, valuations and action settings. Rebuild state before calling it. This is a local freshness check; it cannot detect unseen server changes. Avoid concurrent workers sharing the same account, or serialize their snapshot/action/observation sections.
 
-The reservation gate covers mapped skills chosen through the shared selectors. Direct `use_skill()` calls, hand-written combat macros, passive Sword loot, item uses, shop purchases and third-party scripts must call the planner APIs themselves. They cannot be intercepted by importing this library. Installing the engine therefore does not yet automate every monthly item or replace every legacy routine's fixed preferences.
+The reservation gate covers mapped skills chosen through the shared selectors. Direct `use_skill()` calls that bypass `smmCast`, hand-written combat macros, passive Sword loot, item uses, shop purchases and third-party scripts must call the planner APIs themselves. They cannot be intercepted by importing this library. Installing the engine therefore does not yet automate every monthly item or replace every legacy routine's fixed preferences.
 
 ## Validation
 
@@ -304,3 +304,11 @@ sources require their own complete cost/eligibility adapters. The generic API
 accepts at most 16 explicit choices. The 268-check utility fixture covers an
 enabled profitable cast, unchanged physical capacity, held charges, displaced
 value, output caps, unknown forecasts and the combined search bound.
+
+The December 4 integration keeps the named `banish.snokebomb`, `banish.shout`
+and other earlier hold names as aliases of `banish.slot.<skill id>`. They protect
+one reusable overwrite permission for the entire native source, not individual
+queue positions that a different worker could overwrite. Either spelling blocks
+the other for another owner; the owner may use either. Native queue sizes still
+describe FIFO mechanics. Skill costs emit the canonical permission once, so
+aliases cannot manufacture another queue or repeat a permission cost per cast.

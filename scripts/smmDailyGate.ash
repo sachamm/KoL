@@ -30,6 +30,7 @@ record SmmDPurchase {
 	int price;     // each
 	string source; // "shop #123" or an NPC store's name
 	boolean mall;
+	boolean garbo; // requested while smmDaily's garbo or garbo.final task ran
 };
 
 // KoLmafia logs each purchase request as
@@ -37,8 +38,21 @@ record SmmDPurchase {
 //   buy 1 oversized sparkler for 900 each from Clan Underground Fireworks Shop
 // The line is the request, so a listing that sold out a moment earlier still
 // counts: the total errs on the high side, which is the safe side for a cap.
+// A purchase belongs to garbo when the last smmDaily task header before it
+// ("smmDaily: garbo [on] - ...") is garbo or garbo.final. Garbo is never held
+// back (Sacha, 2026-11-30), so the price audit reports its requests without
+// keeping the day open.
 SmmDPurchase [int] smmDParsePurchases(string log) {
 	SmmDPurchase [int] found;
+	int [int] headerAt;
+	boolean [int] headerGarbo;
+	matcher header = create_matcher("(?m-s)smmDaily: ([A-Za-z0-9.]+) \\[[a-z]+\\] - ", log);
+	while (find(header)) {
+		int n = count(headerAt);
+		headerAt[n] = start(header);
+		headerGarbo[n] = group(header, 1) == "garbo" || group(header, 1) == "garbo.final";
+	}
+	int h = -1;
 	// create_matcher lets "." match a line break, so the pattern says not to (-s)
 	matcher line = create_matcher("(?m-s)^buy ([0-9,]+) (.+) for ([0-9,]+) each from (.+?)(?: on [0-9]{8})?[ \\t\\r]*$", log);
 	while (find(line)) {
@@ -48,6 +62,8 @@ SmmDPurchase [int] smmDParsePurchases(string log) {
 		p.price = group(line, 3).to_int();
 		p.source = group(line, 4);
 		p.mall = p.source.starts_with("shop #");
+		while (h + 1 < count(headerAt) && headerAt[h + 1] < start(line)) h += 1;
+		p.garbo = h >= 0 && headerGarbo[h];
 		if (p.quantity > 0 && p.price > 0) found[count(found)] = p;
 	}
 	return found;
@@ -143,6 +159,8 @@ record SmmDPriceAudit {
  int requestMeat;
  int quotedMeat;
  int potentialExcess;
+ int garboFlagged;   // garbo's requests over the cap: reported, never a stop
+ int garboExcess;
  string evidenceProblem;
 };
 string smmDPriceAuditPrefixOverride; // logged-out fixture files only
@@ -166,13 +184,22 @@ SmmDPriceAudit smmDAuditPrices(SmmDPurchase [int] purchases, float [string] quot
   if (!(quotes contains p.name) || quotes[p.name] <= 0) continue;
   audit.quotedMeat += p.quantity * p.price;
   int excess = smmDOverpaid(p.quantity, p.quantity * p.price, quotes[p.name]);
-  if (excess > 0) { audit.flaggedRequests += 1; audit.potentialExcess += excess; }
+  if (excess <= 0) continue;
+  if (p.garbo) { audit.garboFlagged += 1; audit.garboExcess += excess; }
+  else { audit.flaggedRequests += 1; audit.potentialExcess += excess; }
  }
  return audit;
 }
 
+// Requests over the cap are a warning, not a stop (Sacha, 2026-12-04): the
+// day can still finish. Garbo's own requests are left out of it.
+string smmDPriceAuditWarning(SmmDPriceAudit audit) {
+ if (audit.potentialExcess > 0) return "potential above-average purchase requests: " + audit.flaggedRequests + " (" + audit.potentialExcess + " Meat); inspect actual fills and quote timing";
+ return "";
+}
+
+// What keeps the day open: missing evidence or prices it could not check.
 string smmDPriceAuditProblem(SmmDPriceAudit audit) {
- if (audit.potentialExcess > 0) return "potential above-average purchase requests: " + audit.flaggedRequests + "; inspect actual fills and quote timing";
  if (audit.evidenceProblem != "") return audit.evidenceProblem;
  if (audit.unknownItems > 0 || audit.uncheckedItems > 0)
   return "price audit incomplete: " + audit.unknownItems + " unknown averages, " + audit.uncheckedItems + " unchecked items";
@@ -217,10 +244,12 @@ SmmDPriceAudit smmDPriceCheck() {
   evidence[key, "average"] = average.to_string();
   evidence[key, "coverage"] = coverage;
   evidence[key, "potentialExcess"] = extra.to_string();
+  evidence[key, "garbo"] = p.garbo.to_string();
   if ((extra > 0 || coverage != "quoted") && details < 20) {
    details += 1;
    print("&nbsp;&nbsp;request " + p.quantity + " " + p.name + " at " + p.price + " each: "
-    + (extra > 0 ? extra + " potentially above the per-copy price cap " + smmPriceCap(average) : coverage + " average"), "orange");
+    + (extra > 0 ? extra + " potentially above the per-copy price cap " + smmPriceCap(average) : coverage + " average")
+    + (p.garbo ? " (garbo's buy: reported, not held)" : ""), "orange");
   }
  }
  string prefix = smmDTestMode && smmDPriceAuditPrefixOverride != "" ? smmDPriceAuditPrefixOverride : "smm-price-audit-" + smmDEpoch().replace_string(":", "-");
@@ -231,8 +260,9 @@ SmmDPriceAudit smmDPriceCheck() {
  }
  string issue = smmDPriceAuditProblem(audit);
  print("smmDaily: mall request audit: " + audit.requests + " requests, " + audit.requestMeat + " Meat; " + audit.quotedItems + "/" + audit.items
-  + " items quoted, " + audit.unknownItems + " unknown, " + audit.uncheckedItems + " unchecked; potential excess " + audit.potentialExcess + " Meat", issue == "" ? "blue" : "orange");
- print("SMM_DAILY_PRICE_AUDIT " + (audit.potentialExcess > 0 ? "POTENTIAL_OVERPAYMENT" : issue == "" ? "VERIFIED_REQUEST_CAPS" : "UNVERIFIED"));
+  + " items quoted, " + audit.unknownItems + " unknown, " + audit.uncheckedItems + " unchecked; potential excess " + audit.potentialExcess + " Meat"
+  + (audit.garboFlagged > 0 ? "; garbo's own requests over the cap (reported, not held): " + audit.garboFlagged + ", " + audit.garboExcess + " Meat" : ""), issue == "" ? "blue" : "orange");
+ print("SMM_DAILY_PRICE_AUDIT " + (issue != "" ? "UNVERIFIED" : audit.potentialExcess > 0 ? "OVER_CAP_WARNING" : "VERIFIED_REQUEST_CAPS"));
  smmDLog("price.audit", "NOTE", "evidence " + evidenceFile + "; quoted " + audit.quotedItems + "/" + audit.items
   + "; potential excess " + audit.potentialExcess + (issue != "" ? "; " + issue : ""));
  return audit;

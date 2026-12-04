@@ -27,6 +27,9 @@ void main() {
 	check(smmTGDaysTo(0, 0, 0) == 0, "no shortfall takes no days");
 	check(smmTGDaysTo(10, 0, 5) == -1 && smmTGDaysTo(10, 4, 0) == -1, "nothing measured, no estimate");
 	check(smmTGDaysTo(10, 4, 2) == 5, "ten short at two a day is five days");
+	check(smmTGDayGain(3, 5) == 2 && smmTGDayGain(5, 3) == 0 && smmTGDayGain(4, 4) == 0, "a day's net gain, never negative");
+	check(smmTGDayAdd(2, 0) == 2 && smmTGDayAdd(3, 2) == 1 && smmTGDayAdd(2, 2) == 0 && smmTGDayAdd(1, 2) == 0, "a second close books only the new gain");
+	check(smmTGDayClose("no-such-epoch") == 0, "no opening snapshot: nothing booked");
 	check(smmTGDaysTo(10, 3, 1) == 4, "a part day counts as a day");
 	check(smmTGMeasured($item[seal tooth]) == "", "an item never logged has no measured line");
 	SmmTargetObservation [int] observations;

@@ -110,7 +110,8 @@ void testPriceAuditCoverage() {
  SmmDPriceAudit audit = smmDAuditPrices(purchases, quotes);
  check(audit.requests == 3 && audit.items == 2 && audit.requestMeat == 1110, "mall audit excludes NPC transactions but includes every mall request");
  check(audit.flaggedRequests == 1 && audit.potentialExcess == 34, "a cheap first purchase cannot mask an expensive later purchase of the same item");
- check(smmDPriceAuditProblem(audit).contains_text("potential"), "request evidence does not claim confirmed fills or proven overpayment");
+ check(smmDPriceAuditWarning(audit).contains_text("potential"), "request evidence does not claim confirmed fills or proven overpayment");
+ check(smmDPriceAuditProblem(audit) == "", "a request over the cap is a warning, not a stop");
  check(audit.quotedItems == 2 && audit.quotedMeat == 1110, "coverage is distinct from whether requests pass the cap");
  quotes["seal tooth"] = 100;
  audit = smmDAuditPrices(purchases, quotes);
@@ -127,6 +128,19 @@ void testPriceAuditCoverage() {
  check(audit.uncheckedItems == 2 && smmDPriceAuditProblem(audit) != "", "zero quote coverage does not claim success");
  audit = smmDAuditPrices(smmDParsePurchases("buy 1 oversized sparkler for 900 each from Clan Underground Fireworks Shop\n"), quotes);
  check(audit.items == 0 && smmDPriceAuditProblem(audit) == "", "no mall requests require no mall price quotes");
+ string garboLog = "buy 1 drum machine for 1000 each from shop #3 on 20261126\n"
+  + "smmDaily: garbo [on] - fence, garbo -N, unfence\n"
+  + "buy 1 one-day ticket to Dinseylandfill for 154999 each from shop #4 on 20261204\n"
+  + "smmDaily: nightcap.before [on] - nightcap\n"
+  + "buy 1 seal tooth for 500 each from shop #5 on 20261204\n";
+ SmmDPurchase [int] tagged = smmDParsePurchases(garboLog);
+ check(!tagged[0].garbo && tagged[1].garbo && !tagged[2].garbo, "a purchase belongs to garbo only between garbo's task header and the next one");
+ quotes["one-day ticket to Dinseylandfill"] = 134709;
+ quotes["drum machine"] = 1000;
+ quotes["seal tooth"] = 1000;
+ audit = smmDAuditPrices(tagged, quotes);
+ check(audit.garboFlagged == 1 && audit.garboExcess > 0 && audit.flaggedRequests == 0, "garbo's request over the cap is reported apart");
+ check(smmDPriceAuditProblem(audit) == "" && smmDPriceAuditWarning(audit) == "", "garbo's own buys are left out of the warning");
  audit.evidenceProblem = "could not write the price audit evidence";
  check(smmDPriceAuditProblem(audit) != "", "missing evidence persistence cannot yield a verified audit");
 }
@@ -295,6 +309,12 @@ void testForcedNcTargets() {
 	check(t.choice == 875 && t.option == 1, "a target's choice and option are read");
 	check(t.perDay == 2, "a target's times a day are read");
 	same(forcedNcTargetProblem(t), "", "a complete target is usable");
+	float [item] fncPrice = {$item[mourning wine]: 30000.0, $item[11-leaf clover]: 20000.0, $item[hideous egg]: 5000.0};
+	string fncCands = "The Haunted Billiards Room;choice 875=1;1;hideous egg;1|The Spooky Forest;choice 502=2;1;11-leaf clover;1|The Haunted Library;choice 888=4;2;mourning wine;1|Nowhere Special;choice 1=1;1;mourning wine;9";
+	check(forcedNcChosenTargets(fncCands, 15000.0, fncPrice) == "The Haunted Library;choice 888=4;2|The Spooky Forest;choice 502=2;1", "the chooser keeps what beats the Rift, best first, and drops bad entries");
+	check(forcedNcChosenTargets(fncCands, 50000.0, fncPrice) == "", "nothing beats a richer Rift");
+	check(forcedNcChosenTargets("The Haunted Billiards Room;choice 875=1;1;hideous egg;1;40000", 15000.0, fncPrice) == "The Haunted Billiards Room;choice 875=1;1", "an explicit collection value overrides the price");
+	check(forcedNcRiftValue() == 15000.0, "the Rift is worth 15,000 a force by default");
 	check(forcedNcTargetProblem(parseForcedNcTarget("Nowhere Special;choice 1=1;1")) != "", "an unknown location is refused");
 	check(forcedNcTargetProblem(parseForcedNcTarget("The Haunted Billiards Room;875;1")) != "", "a target without a choice is refused");
 	check(forcedNcTargetProblem(parseForcedNcTarget("The Haunted Billiards Room;choice 875=1")) != "", "a target without a count is refused");
@@ -345,6 +365,24 @@ void testAuditTable() {
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1|pref:noEquals")) != "", "a pref requirement needs name=value");
 	check(smmDTPoolProblem(smmDTParsePool("x|_x|1|wand:thing")) != "", "an unknown kind of requirement is reported");
 	check(smmDTPoolProblem(smmDTParsePool("only a label")) != "", "a short line is reported");
+	check(smmLiquidUnitValue(1000.0, 1400, 100) == 900.0, "a surplus the market takes in 180 days keeps 90% of the price");
+	check(smmLiquidUnitValue(1000.0, 1400, 7200) == 450.0, "twice that surplus halves it again");
+	check(smmLiquidUnitValue(1000.0, 0, 5) == 0.0 && smmLiquidUnitValue(0.0, 1400, 0) == 0.0, "no sales or no price: no liquid value");
+	float [item] garboVals = {$item[Bowl of Scorpions]: 412.4, $item[pocket wish]: 0.0};
+	check(smmDTGarboOverridesJson(garboVals) == "{\"Bowl of Scorpions\": 412}", "garbo's override file holds the valued items only");
+	float [item] noVals;
+	check(smmDTGarboOverridesJson(noVals) == "{}", "an empty list writes an empty object garbo ignores");
+	check(smmMuseumRankValue("", "", 4500.0) == 4500.0, "no Museum price yet: a milestone is worth a turn");
+	check(smmMuseumRankValue("", "600000", 4500.0) == 300000.0, "a milestone is half a point at the Museum's Meat price");
+	check(smmMuseumRankValue("12345", "600000", 4500.0) == 12345.0, "an explicit rank value wins");
+	check(smmMuseumPlacePrice(3, 100000) == 600000 && smmMuseumPlacePrice(0, 5) == 0, "a bought gap prices a point at twice its cost");
+	float [item] poolPrice = {$item[pocket wish]: 48000.0};
+	check(smmDTPoolUnitValue(smmDTParsePool("w|_genieWishesUsed|3|item:genie bottle|price:pocket wish"), 15000.0, poolPrice) == 48000.0, "a priced pool is worth its item");
+	check(smmDTPoolUnitValue(smmDTParsePool("c|_cinchUsed|100|item:Cincho de Mayo|force/60"), 15000.0, poolPrice) == 250.0, "Cinch is worth a sixtieth of a force");
+	check(smmDTPoolUnitValue(smmDTParsePool("s|_x|5|item:Jurassic Parka|force"), 15000.0, poolPrice) == 15000.0, "a forced noncombat is worth a Rift force");
+	check(smmDTPoolUnitValue(smmDTParsePool("b|_x|11|item:Beach Comb|1000"), 15000.0, poolPrice) == 1000.0, "a plain number is Meat");
+	check(smmDTPoolUnitValue(smmDTParsePool("n|_x|10|"), 15000.0, poolPrice) < 0, "no value given: unvalued");
+	check(smmDTPoolProblem(smmDTParsePool("x|_x|1||price:no such item zzz")) != "", "a value naming no item is reported");
 	check(smmDTPoolUsed("true") == 1 && smmDTPoolUsed("false") == 0 && smmDTPoolUsed("") == 0 && smmDTPoolUsed("7") == 7, "use counts from number and true/false preferences");
 }
 
@@ -387,7 +425,36 @@ void testRegistry() {
 	check(count(smmDTSettingWarnings()) >= 1, "setting warnings can be computed logged out");
 }
 
+void testWorkshed() {
+	check(smmDTAsdonGoal("") == 600, "Asdon goal defaults to 600 turns");
+	check(smmDTAsdonGoal("250") == 250 && smmDTAsdonGoal("0") == 1, "Asdon goal setting, at least one turn");
+	SmmDTask w = smmDTasks[smmDTaskIndex["workshed"]];
+	check(w.do_fn == "smmDLWorkshed" && w.done_fn == "" && w.mode_plan == "on" && w.mode_legacy == "on", "workshed: the observed comparison can select any evidenced owned installation without a train-only done test");
+}
+
+void testNewImplementations() {
+	foreach i, t in smmDTasks
+		check(t.do_fn != "", "every task has new code for the plan profile: " + t.id);
+	check(smmDNChampagneSpent(0, true) && !smmDNChampagneSpent(3, true) && !smmDNChampagneSpent(0, false), "champagne done once the charge is spent and the tote changed");
+	check(smmDNPartyDone(10, "started") && smmDNPartyDone(4, "finished") && !smmDNPartyDone(4, "step1"), "party done at ten free turns or a finished quest");
+	check(smmDNSpacegateDone("0") && !smmDNSpacegateDone("5") && !smmDNSpacegateDone(""), "Spacegate done at zero turns left, unknown is open");
+	check(!smmDNSpacegateDone("unknown") && !smmDNSpacegateDone("-1"),"malformed or sentinel energy cannot become a completed Spacegate block");
+	check(smmDNFishingDone(1, 30, "true") && smmDNFishingDone(40, 0, "true") && smmDNFishingDone(40, 30, "false") && !smmDNFishingDone(40, 30, "true"), "fishing done when Fishy or water breathing runs out, or the sea was declined");
+	check(smmDNScienceDone(true, true, true) && smmDNScienceDone(false, false, true) && !smmDNScienceDone(true, false, true) && !smmDNScienceDone(true, true, false), "science done when the horror and tentacle are fought");
+}
+
+void testDeedsLeft() {
+	check(smmDTDeedsLeft(true, true, true, true) == "", "all four deeds done: nothing left");
+	check(smmDTDeedsLeft(true, false, false, true) == "space jellyfish, li'l pirate costume", "unfinished deeds are named in order");
+	check(smmDTDeedsLeft(false, true, true, false) == "the garden's familiar item, the LOV Tunnel", "garden and tunnel named");
+	SmmDTask deeds = smmDTasks[smmDTaskIndex["deeds"]];
+	check(deeds.do_fn == "smmDTDeeds" && deeds.done_fn == "smmDTDeedsDone" && deeds.mode_plan == "on" && deeds.mode_legacy == "legacy", "deeds: new code in the plan profile, done from the game state");
+}
+
 void main() {
+	testDeedsLeft();
+	testNewImplementations();
+	testWorkshed();
 	int [item] guzzlrOwned;
 	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat] guzzlrOwned[gear]=1;
 	string guzzlr=smmGuzzlrGear("item",guzzlrOwned);

@@ -36,7 +36,7 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 | `smmdaily fence-status` | Reads persistent fence ownership and pending transfer counts without moving items. |
 | `smmdaily income` | Reports the observed cash-source window; does not buy, sell or claim resource profit. |
 | `smmdaily book` | Books today's purchases as operating spend and prints the ledger. |
-| `smmdaily audit` | Books purchases, checks their prices, and lists daily resources with uses left. Before the nightcap that list still holds what the nightcap steps and `good_night` spend, so run it again after them. |
+| `smmdaily audit` | Books purchases, checks their prices, and lists daily resources with uses left, with the Meat the uses left are worth where a value is measured or priced: forced noncombats at one Shadow Rift force each (`smm.forcedNC.riftValue`), Cinch at a sixtieth of that, Hermit clovers and genie wishes at the average sale price of an 11-leaf clover and a pocket wish, free beach walks at 1,000 (the diet planner's figure). The rest say how many have no value yet. Before the nightcap that list still holds what the nightcap steps and `good_night` spend, so run it again after them. |
 | `smmdaily unfence` | Takes fenced items back out of the closet. |
 | `smmdaily settings` | Every `smm.daily.*` setting with its value and meaning. |
 | `smmdaily reset` | Clears the run lock left by a crashed run. Nothing else is cleared. |
@@ -50,36 +50,39 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 
 | Phase | Task | What it runs | legacy | plan |
 |---|---|---|---|---|
-| preflight | `day.open` | Records the opening Meat, warns about settings, runs `smmPrefs apply` | on | on |
-| | `store.open` | `stockStore` | legacy | legacy |
+| preflight | `day.open` | Records the opening Meat, warns about settings, runs `smmPrefs apply`, saves the target register's opening counts | on | on |
+| | `store.open` | `stockStore` | legacy | on |
 | breakfast | `mp.bootstrap` | Restores MP from free sources, then repeats breakfast if a summon failed | on | on |
-| | `breakfast.second` | `secondBreakfast`, `burnHP`, `burnMP` | legacy | legacy |
-| | `drip.prep` | Eats the drippy nugget and drinks the drippy wine, which give the Drip its turns, before the diet fills the organs | legacy | legacy |
+| | `breakfast.second` | `secondBreakfast`, `burnHP`, `burnMP` | legacy | on |
+| | `drip.prep` | Eats the drippy nugget and drinks the drippy wine, which give the Drip its turns, before the diet fills the organs | legacy | on |
 | | `diet` | `call diet.ash execute yes`: the first part of the day's diet | on | on |
 | free | `route` | The IoTM route. `legacy` runs all of it, `on` only its free actions | legacy | on |
-| | `deeds` | `dailyDeedsAdv` | legacy | legacy |
-| grinds | `fishing`, `bounty`, `science`, `nep`, `pregrind`, `dolphin`, `workshed` | As in `dailyGrind()`. Handing in the snack or booze quest ends the party until rollover ("Party's Over", seen on 2026-11-26 and 2026-11-30), so `nep` fights at that noncombat instead while doing so loses more free turns than the paid turns it takes to reach the next one, and records any free turns lost after the quest in `_smm.nep.blocked`. | legacy | legacy |
-| | `hold` | Stops the run after the bounty when `smm.dailyGrind.useBanishers` is `false`, or `highItem` is `false` with the champagne bottle still usable | legacy | legacy |
+| | `deeds` | The four no-adventure deeds of `dailyDeedsAdv` (garden familiar item, space jellyfish, li'l pirate costume, LOV Tunnel), each only while the game shows it unfinished; the task stays open until all four are done. A missing li'l ninja costume, a chance drop of the jelly fights, is only reported | legacy | on |
+| grinds | `fishing`, `bounty`, `science`, `nep`, `pregrind`, `dolphin` | As in `dailyGrind()`. Handing in the snack or booze quest ends the party until rollover ("Party's Over", seen on 2026-11-26 and 2026-11-30), so `nep` fights at that noncombat instead while doing so loses more free turns than the paid turns it takes to reach the next one, and records any free turns lost after the quest in `_smm.nep.blocked`. | legacy | on |
+| | `workshed` | Fuels Driving Observantly to `smm.dailyGrind.asdonTurns` (600), then puts the model train set in the workshed. A short tank leaves the Asdon in place and the task open, where the old code aborted the run; done when the train set is installed | legacy | on |
+| | `hold` | Stops the run after the bounty when `smm.dailyGrind.useBanishers` is `false`, or `highItem` is `false` with the champagne bottle still usable | legacy | on |
 | | `champagne`, `oasis` | As in `dailyGrind()` | legacy | off |
-| | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | legacy |
-| | `route.paid` | The IoTM route again, with paid turns | off | legacy |
+| | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | on |
+| | `route.paid` | The IoTM route again, with paid turns | off | on |
 | completion | `completion.read` | Reads the completionism checklist from the game and prints it: the locket's missing monsters (also written to `data/smm-completion-live-<playerid>.txt`), Heartstone words and letters, Leprecondo furniture, Gingerbread City upgrades. Each row says what the phase does next. Spends nothing. | on | on |
 | | `completion.seamaps` | Buys the sea maps Big Brother sells for sand dollars (Marinara Trench first, then the Dive Bar, Madness Reef, Anemone Mine, the Skate Park), as far as the sand dollars go. Spends no turns. | on | on |
 | | `completion.leprecondo` | Looks for one undiscovered Leprecondo furniture piece in its zone: up to `smm.daily.completionLeprecondoTurns` paid turns | on | on |
 | | `completion.heartstone` | Steals Heartstone letters that spell a word still locked: up to `smm.daily.completionHeartstoneTurns` paid turns where monsters carry the next letter | on | on |
 | | `completion.locket` | Fights monsters the combat lover's locket lacks, with what is left of `smm.daily.completionTurns`, in the reachable zone most likely to hold one | on | on |
-| garbo | `forced.nc` | `grindRufusAndTheShadowRiftsForFree`: spikolodon spikes, McHugeLarge Avalanches and Fiesta Exits (resting for Cinch) at the Shadow Rift, before garbo can spend the rests and Cinch | legacy | legacy |
+| garbo | `forced.nc` | `grindRufusAndTheShadowRiftsForFree`: spikolodon spikes, McHugeLarge Avalanches and Fiesta Exits (resting for Cinch) at the Shadow Rift, before garbo can spend the rests and Cinch | legacy | on |
 | | `garbo` | Fence, `garbo -N`, unfence | on | on |
-| nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | legacy |
+| nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | on |
 | | `diet.turngen` | `call diet.ash turngen yes` | on | on |
 | | `garbo.final` | Fence, garbo down to the diet's stop point (`_smm.diet.stopAt`, all adventures when it is 0), unfence | on | on |
 | | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. | on | on |
-| | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | legacy |
-| | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures | legacy | legacy |
+| | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | on |
+| | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures | legacy | on |
 | close | `close.unfence` | Takes back anything still fenced | on | on |
 | | `close.book` | Books the day's purchases | on | on |
-| | `close.store`, `close.spend` | `stockStore`, `smmSpendRun` | legacy | legacy |
-| | `close.report` | Grind ledger, spending ledger, price check, unused daily resources | on | on |
+| | `close.store`, `close.spend` | `stockStore`, `smmSpendRun` | legacy | on |
+| | `close.report` | Grind ledger, spending ledger, price check, unused daily resources, the register's all-source gains | on | on |
+
+**New code in the plan profile.** Since 2026-12-04 every task has its own implementation (`scripts/smmDailyNew.ash` for the ones that wrapped `dailyGrind()`); the legacy profile still runs the old blocks in `smmDailyLegacy.ash`, and `smm.daily.task.<id> = legacy` picks the old one for a single task. Each grind now has a done-test that reads what it spends (`_beerLensDrops`, `_spacegateTurnsLeft`, `drippyJuice`, `dailyDungeonDone`, `_fantasyRealmDone`, the PirateRealm flag, Fishy and water breathing, the Eldritch fights, the party's free turns, the champagne charge, the dolphin item, Gingerbread City turns), and tells `dailyGrindEnd` whether it finished, so a grind that stops early stays open and is retried instead of being recorded as done. FantasyRealm no longer sets `_fantasyRealmDone` itself when `fr best` did not finish. Gingerbread City counts as decided when the leaderboard is left for `gbc win` by hand or the grind is declined (`_smm.daily.gingerbread`). The nightcap tasks, `forced.nc`, `hold`, `oasis` and the store/spend tasks were already self-contained blocks with explicit outcomes and run the same code; the overdrunk fax fight gained a done-test. None of this has run in the game.
 
 The `close` tasks run on every `smmdaily run`, and come after `good_night`, so the report's list of unused daily resources is the day's real one. If the nightcap is not in when the report runs, it says so first.
 
@@ -113,13 +116,15 @@ It has compiled and its arithmetic is tested offline (`tests/ash/smmCompletionTe
 
 **No questions.** The new code never asks anything. The six questions today's code asks are answered ahead of time, in the shared settings and again for the length of each run. An answer of `false` to `useBanishers` or `highItem` still stops the run after the bounty, as it does in `dailyGrind()`, so the banishers and item-drop buffs can be kept for work by hand. To stop anywhere else, `set smm.daily.halt = <task>` before the run.
 
-**MP.** The day used to stall at 0 MP after rollover. `mp.bootstrap` restores MP to `smm.daily.mpFloor` from free sources only: License to Chill when a lot is missing, bat-wing rests, nuns visits, the eternal car battery. Free rests are never used for MP. Each one refills Cinch on the Cincho de Mayo, and 60 Cinch forces a noncombat (`grindRufusAndTheShadowRiftsForFree` spends them that way before the nightcap). If KoLmafia's breakfast did not finish its summons, it is run again. Before every later task up to and including garbo, MP under `smm.daily.mpLow` is topped up the same way. Nothing is bought to restore MP. While maximum MP is under `smm.daily.mpLow` no free restore is spent at all: each gives 1,000 MP or more, and a small maximum means the outfit or an effect is the problem.
+**MP.** The day used to stall at 0 MP after rollover. `mp.bootstrap` restores MP to `smm.daily.mpFloor` from free sources only: License to Chill when a lot is missing, bat-wing rests, nuns visits, the eternal car battery. Free rests are never used for MP. Each one refills Cinch on the Cincho de Mayo, and 60 Cinch forces a noncombat (`grindRufusAndTheShadowRiftsForFree` spends them that way before the nightcap). If KoLmafia's breakfast did not finish its summons, it is run again. Before every later task up to and including garbo, MP under `smm.daily.mpLow` is topped up the same way. Nothing is bought to restore MP: `mp.bootstrap` runs with KoLmafia's automatic buying off (see below). While maximum MP is under `smm.daily.mpLow` no free restore is spent at all: each gives 1,000 MP or more, and a small maximum means the outfit or an effect is the problem.
 
-**Spending.** `close.book` reads the day's session log and counts every purchase that neither `smmSpend` nor `diet.ash` made as operating spend. Actual diet purchases also debit the shared half-net cap once, while the diet retains its own additional planning budget. Collection allowance subtracts its own spending, operating purchases and diet purchases. The close audits each mall request against its per-copy average-price ceiling; it cannot offset expensive requests with cheap ones. Its default quote limit is 150 distinct items. Unknown or unchecked quotes, potential above-cap requests, failed evidence persistence or recorded spending above the cap keep the final result incomplete. Requests can overbook failed fills, so potential violations require receipt and quote-timing review. Direct third-party spending is still audited after the fact. Only this machine's session log is read. See [daily spending](daily-spending.md).
+**Tasks that never buy.** A task registered with the `nobuy` flag (`mp.bootstrap`, `hold`, `completion.read`, `close.unfence`, `close.book`, `close.report`) runs with `autoSatisfyWithMall`, `autoSatisfyWithNPCs` and `autoSatisfyWithCoinmasters` false and `autoBuyPriceLimit` at -1. KoLmafia then refuses any purchase it would make on its own, a missing item or a restorer for its own recovery, before Meat moves: in r29462 `KoLmafia.makePurchases` skips every automated offer above `autoBuyPriceLimit`. Explicit `buy()` calls are not covered. The old values are written to `smm.daily.buyFence` first and put back when the task returns or aborts, and at the start of the next run if the window was closed mid-task. A setting the task changed itself is left as it is.
+
+**Spending.** `close.book` reads the day's session log and counts every purchase that neither `smmSpend` nor `diet.ash` made as operating spend. Actual diet purchases also debit the shared half-net cap once, while the diet retains its own additional planning budget. Collection allowance subtracts its own spending, operating purchases and diet purchases. The close audits each mall request against its per-copy average-price ceiling; it cannot offset expensive requests with cheap ones. Its default quote limit is 150 distinct items. Unknown or unchecked quotes, failed evidence persistence or recorded spending above the cap keep the final result incomplete. Requests above the cap are a warning line only, and the day can still finish (Sacha, 2026-12-04). Purchases made while the `garbo` or `garbo.final` task runs are garbo's: the audit reports them on their own and leaves them out of the warning, because garbo is never held back. Requests can overbook failed fills, so a warning calls for a look at receipts and quote timing. Direct third-party spending is still audited after the fact. Only this machine's session log is read. See [daily spending](daily-spending.md).
 
 **Income observations.** `day.open` saves mirrored cash, local-log boundary and normalized shop-receipt snapshots outside Git. The close and `smmdaily income` compare new receipts with that opening multiset, preserving duplicate sales while ignoring buyer names and unstable row numbers. A missing recent anchor, unparsed entries, an unavailable opening or a changed local-log boundary leaves coverage partial/unverified. Each report retains its own normalized evidence. The observed window begins after login; overnight/pre-opening cash, old versus newly produced stock, complete purchase costs and other transfers are not fully attributed. Gross shop receipts are not profit. The documented cash-budget policy is unchanged.
 
-**Forced noncombats.** Free rests and Cinch belong to the forced-noncombat pool, not to garbo. `forced.nc` runs before garbo and spends the spikes, the Avalanches and every Fiesta Exit the Cinch and free rests pay for (7 with 31 free rests) at the Shadow Rift, which finishes a Rufus quest. Spikes and Avalanches are cast in a fight: free fights and free kills first, then, when those are gone, one paid Shadow Rift fight each, since the Rufus quest it finishes gives about 11 free Rift fights (`smm.forcedNC.paidTurns = false` turns the paid fights off). Fiesta Exits go first to `smm.forcedNC.targets`, when set: entries separated by `|`, best first, each `location;choice N=option;times a day`, for example `The Haunted Billiards Room;choice 875=1;1`. Each casts a Fiesta Exit and adventures there once with that choice answered; the rest go to the Rift. The Cincho de Mayo is also in the fence while garbo runs, so garbo cannot rest for Cinch or cast Projectile Piñata with it: on 2026-11-24 it spent all 31 rests and 430 Cinch that way and no Fiesta Exit was cast. Beaten Up from before a carrier fight is cured first (Tongue of the Walrus): the June cleaver's Poetic Justice gives it on purpose for 5 adventures, and on 2026-11-28 it was read as a lost fight and stopped the run. Combat preparation cures it straight after that choice too.
+**Forced noncombats.** Free rests and Cinch belong to the forced-noncombat pool, not to garbo. `forced.nc` runs before garbo and spends the spikes, the Avalanches and every Fiesta Exit the Cinch and free rests pay for (7 with 31 free rests) at the Shadow Rift, which finishes a Rufus quest. Spikes and Avalanches are cast in a fight: free fights and free kills first, then, when those are gone, one paid Shadow Rift fight each, since the Rufus quest it finishes gives about 11 free Rift fights (`smm.forcedNC.paidTurns = false` turns the paid fights off). Fiesta Exits go first to `smm.forcedNC.targets`, when set: entries separated by `|`, best first, each `location;choice N=option;times a day`, for example `The Haunted Billiards Room;choice 875=1;1`. Each casts a Fiesta Exit and adventures there once with that choice answered; the rest go to the Rift. When `smm.forcedNC.targets` is empty, the chooser fills it from `smm.forcedNC.candidates`: the same entries with the reward added, `location;choice N=option;times a day;reward item;quantity[;value]`. A candidate is valued at quantity times the reward's average sale price, or at the optional value (Meat per force, for a reward worth more to the collection than its price), and is used only when that beats one Rift force (`smm.forcedNC.riftValue`, default 15,000: the forced.nc task's 7 to 8 forces brought about 118,000 to 136,000 Meat of items on 2026-12-01 and 2026-12-03). The best come first. Without candidates every force goes to the Rift, as before. The Cincho de Mayo is also in the fence while garbo runs, so garbo cannot rest for Cinch or cast Projectile Piñata with it: on 2026-11-24 it spent all 31 rests and 430 Cinch that way and no Fiesta Exit was cast. Beaten Up from before a carrier fight is cured first (Tongue of the Walrus): the June cleaver's Poetic Justice gives it on purpose for 5 adventures, and on 2026-11-28 it was read as a lost fight and stopped the run. Combat preparation cures it straight after that choice too.
 
 **Feel Envy** (Emotion Chip, 3 a day: the monster drops every item it has) is cast by the consult script in fights the run's own scripts start (not garbo's), on a monster whose drops still left to chance are worth at least `smm.envy.minGain` (default two turns). Each drop counts its value times the chance it would not drop anyway; pickpocket-only, conditional and unknown-rate drops are left out.
 
@@ -145,6 +150,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.garboArgs` | | Extra arguments for garbo. |
 | `smm.daily.fenceItems` | drum machine\|Special Seasoning\|inflammable leaf\|Cincho de Mayo | Items closeted (taken off first, if worn) while garbo runs. |
 | `smm.daily.garboAutoConfirm` | true | Sacha approved garbo's documented defaults for unattended runs on 2026-12-03. The wrapper sets `garbo_autoUserConfirm` for garbo and restores its previous value afterwards. `false` retains interactive prompts. |
+| `smm.daily.garboValueItems` | | Items, separated by `\|`, whose liquid value is written to garbo's price overrides (`data/garbo_item_values.json`) before each garbo run: 0.9 x the average sale price, cut in proportion once the copies held exceed 180 days of what the market takes (20% of the daily volume). Empty writes `{}`, so garbo uses its own prices. garbo warns that overrides can change its diet and adventuring, so the list starts empty. |
 | `smm.daily.mpFloor` | 2000 | MP restored to after breakfast. |
 | `smm.daily.mpLow` | 400 | No task starts under this while a free restore is left. |
 | `smm.daily.completionTurns` | 100 | Most paid turns a day for the whole completionism phase. 0 turns its fights off. |
@@ -240,6 +246,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyGate.ash` | Booking and price check, free MP. |
 | `scripts/smmDailyFence.ash` | Persistent fence ownership, transfer intent and recovery. |
 | `scripts/smmDailyLegacy.ash` | Today's code, one function per task. |
+| `scripts/smmDailyNew.ash` | The plan profile's code for the tasks that wrapped `dailyGrind()`, with game-state done-tests. |
 | `scripts/smmDailyTasks.ash` | The new tasks, the audit table, and the day's task list. |
 | `scripts/smmCompletion.ash` | The completionism phase: the checklist and the Leprecondo, Heartstone and locket sweeps. |
 | `scripts/smmHeartstone.ash` | Which Heartstone letter to steal next. Used by the phase and by the consult script. |
@@ -970,3 +977,20 @@ existing destinations; unavailable familiars are skipped. No HP/Mysticality
 utility was invented to replace the established familiar assignments. Native
 `MummeryCommand`/`MummeryRequest` define the seven costumes and receipt format.
 The updated outcome fixture passes 47 checks; the Utils fixture passes 292.
+## Integration of the two December 4 code passes
+
+The task registry combines the newer main-branch workers with the stricter
+realm/grind receipt workers. The plan profile has implementations for all
+registered task families, while explicit legacy mode remains available. Fishing,
+breakfast, deeds and nightcap workers from `smmDailyNew.ash` are retained; shared
+realm/grind workers live in `smmDailyRealms.ash` rather than being defined twice.
+Spacegate rejects malformed/sentinel energy as well as unreadable pages. Diet
+organ holds are subtracted once after gear capacity, including explicit organ
+forecasts. Workshed completion is verified by the measured owned-workshed
+worker; a train-only done-test cannot skip a profitable alternative.
+
+The upstream no-buy fence and audit warning policy are preserved. Cooperative
+explicit acquisitions also refuse while that fence is active; plain garbo still
+clears its cooperative adapters. Existing evidence remains recorded when price
+warnings allow the day to continue. No installation or game actions are part of
+this source integration.

@@ -70,7 +70,7 @@ void smmIRGenerateMuseumDeposits() {
             smmIRActions[id].limit=quantity;
             smmIRActions[id].goal="museum.placement."+it.to_int(); smmIRActions[id].missing=quantity;
             SmmMuseumGoal target=smmMuseumGoal(it);
-            float value=get_property("smm.IR.museumRankValue")=="" ? kTurnValue : max(0,get_property("smm.IR.museumRankValue").to_float());
+            float value=smmMuseumRankValue();
             smmIRActions[id].collection_value=smmMuseumDisplay(it)>=target.first_minimum ? 0.01 : value/max(1,smmMuseumMilestone(it)-smmMuseumDisplay(it));
         }
     }

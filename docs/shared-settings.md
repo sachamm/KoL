@@ -39,7 +39,7 @@ Make changes on the development Mac, then publish them:
 2. Run `smmPrefs capture` (for preferences). If moods or aliases changed, copy `tquilla_moods.txt` or `GLOBAL_aliases.txt` from KoLmafia's `settings/` into the repository's `settings/`.
 3. Commit and push.
 
-On every other machine: run `git update` in the gCLI, then `smmPrefs apply`. If moods or aliases changed, quit KoLmafia and copy the files from `git/sachamm-KoL-main/settings/` into `settings/`.
+On every other machine: run `git update` in the gCLI, then `smmPrefs apply`. Never run `git pull` inside KoLmafia's own `git/sachamm-KoL-main` checkout: `git update` then copies only what changed after that point, and the files the pull brought stay uninstalled (this broke the 2026-12-03 nightly run). If it happens, `git sync sachamm-KoL-main` (and `git sync sachamm-KoLUtils-main`) copies every file again; the nightly runner now does this after each `git update`. If moods or aliases changed, quit KoLmafia and copy the files from `git/sachamm-KoL-main/settings/` into `settings/`.
 
 ## Latte unlock priorities
 

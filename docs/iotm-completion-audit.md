@@ -201,3 +201,10 @@ from character statistics. Installation costs 10,000 Meat according to native
 unknown. These parsers and logged-out worker refusals pass the 170-check
 completion fixture. Source references: KoLmafia's `outfits.txt`, `ArtistRequest`,
 `TrophyRequest` and `TrophyHutRequest`. No live claims were attempted.
+
+The integrated reader retains the fourteen-kit discovery/cost report alongside
+the route's supported acquisition workers and owned-outfit claims. Shared kit
+sigils are checked for agreement between reporting and execution. In particular,
+Bear Tattoo uses the unlocked `beartat` sigil from av-snapshot's tattoo register;
+`beartat2` is not used as the owned-tattoo receipt. Discovery-only kits do not
+become automatic purchases merely by appearing in the report.
