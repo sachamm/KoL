@@ -7,6 +7,7 @@ import <smmIotmTattoos.ash>
 import <smmIotmHead.ash>
 import <smmIotmSea.ash>
 import <smmIotmBat.ash>
+import <smmIotmEmber.ash>
 import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
@@ -16,6 +17,7 @@ SmmRPResource [string] smmIRResources() {
     pools["route.coins"]=new SmmRPResource("Coins above savings reserve",max(0,item_amount($item[Interesting Coin])-max(1,smmIRSetting("coinReserve",10000000).to_int())),true,"");
     pools["route.bones"]=new SmmRPResource("Bones above reserve",max(0,item_amount($item[knucklebone])-max(0,smmIRSetting("boneReserve",0).to_int())),true,"");
     pools["route.locket"]=new SmmRPResource("Locket reminiscences",max(0,3-count(cllMonstersFought(false))),true,"");
+    pools["route.emberHulk"]=new SmmRPResource("Daily Embering Hulk",get_property("_emberingHulkFought").to_boolean() ? 0 : 1,true,"");
     pools["route.liver"]=new SmmRPResource("Available liver",max(0,inebriety_limit()-my_inebriety()),true,"");
     pools["route.cooks"]=new SmmRPResource("Available free cooking",max(0,free_cooks()),true,"");
     foreach id, action in smmIRActions foreach resource, cost in action.costs if (resource.starts_with("route.item.")) {
@@ -83,7 +85,7 @@ SmmRPPlan smmIRGenerate() {
         smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
         smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
         smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
     } finally {
         smmIRPoolSnapshotValid=false;
     }
@@ -174,6 +176,7 @@ boolean smmIRDispatch(SmmIRWork work) {
     if (work.kind=="pasta.summon" && work.cast.dailylimit<1) return false;
     if (work.kind=="peridot.target") return smmIRPeridotDispatch(work);
     if (!smmIRPrepare(work)) return false;
+    if (work.kind=="ember.hulk") return smmIREmberDispatch(work);
     if (work.kind=="cupid.collect") return smmIRCupidDispatch(work);
     if (work.kind.starts_with("garden.")) return smmIRGardenDispatch(work);
     if (work.kind.starts_with("extra.")) return smmIRExtraDispatch(work);

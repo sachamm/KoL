@@ -130,7 +130,7 @@ The six Maiden blessings are now registered centrally as `maiden.physical`, `mai
 | 2024-12 TakerSpace letter of Marque | Collect the daily delivery when it is the installed workshed; make saleable or collection products from the six supplies, which share the planner's `taker.*` pools. Supplies needed by the best product per day of deliveries are saved until it is affordable. Rollover-melting gear, the tattoo kit and the dinghy are excluded. | Comparing worksheds, anchor-bomb use, and consuming the food/booze. |
 | 2024-10 Clan Photo Booth | Collect one of eleven props, valued for sale or Museum progress, under the shared three-prop daily cap. Requires a VIP key and an installed clan booth; a personal unopened crate does not qualify. Each claim verifies the exact item/counter increase and unchanged turns, adventures and Meat. | Native effect claims also follow the explicit encounter-rate mood or missing-MP context; see below. |
 | 2024-10 bat wings | Free HP/MP recovery when restoration is useful, with observed use accounting. | Other wing combat/exploration abilities remain with legacy routines or future adapters. |
-| 2024-09 Sept-Ember Censer | Read today's balance, then spend embers above `emberReserve` on products that sell or close a Museum gap. Requires the item and a lower balance. | Hulk/Septapus fights, structural ember use, mouthwash as a levelling tool. Untradeable gear is bought only for a known Museum gap. |
+| 2024-09 Sept-Ember Censer | Read today's balance, then spend embers above `emberReserve` on products that sell or close a Museum gap. Requires the item and a lower balance. | The owned-surplus Hulk fight is implemented below; structural ember use and mouthwash as a levelling tool have no route valuation. Untradeable gear is bought only for a known Museum gap. |
 | 2024-06 Mini Kiwi | Trade owned ingredients at the Kiwi Kwiki Mart, including one kiwi plus one vodka for a mini kiwitini, up to `kiwiBuyCap` (default 5) a day, when the product's sale or Museum value justifies the inputs. | Consuming products, and familiar choice beyond the existing combat comparison. |
 | 2023-07 2002 Mr. Store Catalog | Allocate already collected credits across all native store rows, using shared credit costs and sale or Museum values. Claims verify exact item and credit changes and unchanged turns, adventures and Meat. The legacy close-out uses the same solver instead of always buying cookie sheets. | Collecting unclaimed credits remains with existing breakfast/login behaviour. |
 | 2023-11 A Guide to Burning Leaves | The free daily jump; up to `leafCraftCap` leaf conversions per day into tradeable products, honouring Mafia's daily limits. Leaves are a Museum item: with unknown or unmet rankings they are held until `museumCopyValue.11341` prices them. | Leaf monsters, the ant egg, tattoo leaf and quest gear. |
@@ -507,3 +507,29 @@ not replace free weapon attacks or special hobo/instant-kill policies. The
 combat fixture passes 62 checks and the route body fixture 35. Mechanics follow
 [the original bat-wings analysis](https://www.loathers.net/analysis/2024-10-bat-wings/)
 and native `FightRequest`/daily-limit counters. Acceptance stays in TODO.md.
+
+## Sept-Ember Hulk collection fight (December 4)
+
+The Hulk worker uses an already owned surplus miniature, retaining Museum and
+operating copies. It reserves one paid turn and the single native daily use,
+charges the miniature's opportunity cost plus the full turn/combat allowance,
+and requires a funded collection-loss budget when the return is negative. A
+missing Emberiza Aureola adds proportional familiar-completion utility until
+21 hunks are held; this utility is not income. Protected inputs are never bought
+or consumed implicitly. The existing ember shop allocator remains responsible
+for owned currency purchases and reprices after changes.
+
+The worker requires a confirmed win against the actual Embering Hulk, one
+miniature consumed, at least one new hunk, a clean encounter and at most one
+paid turn. `_emberingHulkFought` alone cannot confirm success: native
+`UseItemRequest` sets it even when an attempted use does not start a fight.
+The body fixture passes 38 checks, including logged-out refusal, explicit
+source receipts and native paid/noncopyable monster metadata.
+
+The old Septapus-fight note was inaccurate. The native item table defines the
+Septapus summoning charm as a combat item, and the native monster table has no
+Septapus encounter. It is not an item-started daily fight adapter. Structural
+ember use and mouthwash leveling remain separate from the implemented shop
+allocator and Hulk worker. Sources: native `items.txt`, `monsters.txt`,
+`concoctions.txt` (21 hunks per egg), `UseItemRequest`, and
+[the original Censer analysis](https://www.loathers.net/analysis/2024-09-sept-ember-censer/).

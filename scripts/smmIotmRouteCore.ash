@@ -563,6 +563,7 @@ SmmIRWork smmIRCopyWork(SmmIRWork source) {
 
 boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
     boolean [item] result;
+    if (work.kind=="ember.hulk") result[$item[embering hunk]]=true;
     boolean [monster] foes;
     if (work.foe!=$monster[none]) foes[work.foe]=true;
     if (work.kind=="farm" || work.kind=="acorn.block" || work.kind=="extra.acorn" || work.kind=="collection.farm")
@@ -603,6 +604,7 @@ float smmIRMonsterProgress(monster foe) {
 
 float smmIRWorkProgress(SmmIRWork work) {
     if (!smmMuseumEnabled()) return 0;
+    if (work.kind=="ember.hulk") return smmMuseumProgress($item[embering hunk],1);
     if (work.kind=="collection.farm") return work.option/1000000.0*smmMuseumProgress(work.product,1);
     if (work.kind=="pasta.summon") return smmMuseumProgress(work.product,work.option);
     if (work.kind=="garden.harvest") return smmMuseumProgress(work.product,work.choice_id);

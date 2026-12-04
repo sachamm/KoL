@@ -3,6 +3,10 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ SmmIRWork hulk; hulk.kind="ember.hulk"; hulk.foe=$monster[Embering Hulk]; hulk.product=$item[embering hunk]; hulk.ingredient1=$item[miniature Embering Hulk]; hulk.allowed_turns=1;
+ check(!smmIREmberHulkReady(hulk) && !smmIREmberDispatch(hulk),"a Hulk worker cannot use an item or flag while logged out");
+ check(smmIRExpectedOutputs(hulk)[$item[embering hunk]],"the conditional Hulk reward is recorded as an attempted collection source even on failure");
+ check(!$monster[Embering Hulk].attributes.contains_text("FREE") && !$monster[Embering Hulk].copyable,"native Hulk metadata cannot be mistaken for a free or copyable fight");
  SmmIRWork bat; bat.kind="locket"; bat.foe=$monster[dairy goat];
  check(smmIRBatCarrier(bat),"a named scheduled locket fight can carry a Swoop");
  bat.companion=$familiar[Sword of S Words];
