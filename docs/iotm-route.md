@@ -697,3 +697,20 @@ the shared backlog. Source references:
 [free fights](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/tasks/freeFight/index.ts),
 [Chest Mimic](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/resources/chestMimic.ts),
 and [Apriling instruments](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/resources/aprilingband.ts).
+## Shared demand for guaranteed production
+
+Guaranteed product workers now share per-item `route.need.<item id>` and
+`route.rank.<item id>` capacities. The first is the remaining acquisition gap;
+the second is the remaining gap to the next top-ten/strict-first milestone.
+Two independent shops or recipes cannot both book the same last needed copy
+or each receive the full remaining rank premium in one queue. Multi-copy rewards
+book only their needed premium copies, so a useful bundle is not discarded
+merely because it crosses a boundary. Existing batch tier checks still apply.
+
+The quotas are added after generation, before allocation, and also in standalone
+catalogue close-out. They are recomputed from actual stock after each result.
+Unknown targets supply no quota. This applies only to named guaranteed product
+workers; locket/other stochastic loot and kit-consuming tattoo actions are not
+invented as guaranteed producers. Existing resource/budget and reward receipts
+remain in force. The body-budget fixture passes 56 checks, including eight
+finite-demand cases; the catalogue fixture passes 22.

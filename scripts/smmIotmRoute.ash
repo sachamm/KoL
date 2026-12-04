@@ -41,7 +41,12 @@ SmmRPResource [string] smmIRResources() {
     pools["route.coinWallet"]=new SmmRPResource("Shared coin wallet (retain one coin)",max(0,item_amount($item[Interesting Coin])-1),true,"");
     pools["route.meat"]=new SmmRPResource("Owned Meat",max(0,my_meat()),true,"");
     foreach id, action in smmIRActions foreach resource, cost in action.costs {
-        if (resource.starts_with("route.peridot.")) {
+        if (resource.starts_with("route.need.") || resource.starts_with("route.rank.")) {
+            item product=substring(resource,11).to_int().to_item();
+            SmmMuseumGoal goal=smmMuseumGoal(product);
+            int [int] needs=smmIRProductionNeeds(goal,smmMuseumDisplay(product)+smmMuseumStock(product));
+            pools[resource]=new SmmRPResource("Shared remaining collection demand: "+product,needs[resource.starts_with("route.rank.") ? 1 : 0],goal.known,goal.known ? "" : "unknown Museum target");
+        } else if (resource.starts_with("route.peridot.")) {
             location zone=to_location(substring(resource,14).to_int());
             pools[resource]=new SmmRPResource("First Peridot target in "+zone,smmIRPeridotReady(zone) ? 1 : 0,true,"");
         } else if (resource.starts_with("route.garden.")) {
@@ -92,6 +97,7 @@ SmmRPPlan smmIRGenerate() {
     } finally {
         smmIRPoolSnapshotValid=false;
     }
+    smmIRConstrainProduction();
     SmmRPContext context=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,smmIRCollectionRemaining().to_int(),20000);
     // The solver has a bounded block size. Preserve high-value older carriers
     // as alternatives to newer familiar policies; date controls execution order,
@@ -366,6 +372,7 @@ void smmIRSpendCatalogueCredits() {
     for attempt from 1 to 3 {
         if (!smmIRCatalogueReady()) break;
         smmIRGenerateCatalogue();
+        smmIRConstrainProduction();
         SmmRPAction [string] actions;
         foreach id, action in smmIRActions if (id.starts_with("2023-07.catalogue.")) actions[id]=action;
         SmmRPContext context=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,0,20000);

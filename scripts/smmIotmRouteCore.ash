@@ -768,6 +768,40 @@ void smmIRAdd(string id, string description, SmmIRWork work, float benefits, flo
     smmIRThen[id]=work.product!=$item[none] && work.kind!="museum.deposit" ? smmIRDisposition(work.product) : "";
 }
 
+int smmIRGuaranteedCopies(SmmIRWork work) {
+    if (work.product==$item[none]) return 0;
+    if (work.kind=="pasta.summon") return max(0,work.option);
+    if (work.kind=="garden.harvest") return max(0,work.choice_id);
+    if (($strings[coin.buy,bones.buy,craft,extra.coin.sale,extra.coin.unique,extra.coin.collection,more.cast,more.buy,more.kiwi,more.create,more.photo,more.catalogue,more.shopgear,cupid.collect,ember.hulk]) contains work.kind) return 1;
+    return 0;
+}
+
+int [string] smmIRProductionDemand(SmmIRWork work,int missing,int milestone) {
+    int [string] costs;
+    int copies=smmIRGuaranteedCopies(work);
+    if (copies<1) return costs;
+    if (missing>0) costs["route.need."+work.product.to_int()]=min(copies,missing);
+    if (milestone>0) costs["route.rank."+work.product.to_int()]=min(copies,milestone);
+    return costs;
+}
+
+int [int] smmIRProductionNeeds(SmmMuseumGoal goal,int owned) {
+    int [int] needs;
+    if (!goal.known) return needs;
+    needs[0]=max(0,goal.first-owned);
+    needs[1]=max(0,(owned<goal.tenth ? goal.tenth : goal.first_minimum)-owned);
+    return needs;
+}
+
+void smmIRConstrainProduction() {
+    if (!smmMuseumEnabled()) return;
+    foreach id, work in smmIRWorkers if ((smmIRActions contains id) && smmIRGuaranteedCopies(work)>0) {
+        SmmMuseumGoal goal=smmMuseumGoal(work.product);
+        int [int] needs=smmIRProductionNeeds(goal,smmMuseumDisplay(work.product)+smmMuseumStock(work.product));
+        foreach pool, units in smmIRProductionDemand(work,needs[0],needs[1]) smmIRActions[id].costs[pool]=units;
+    }
+}
+
 void smmIRUtility(string id) {
     if (!(smmIRActions contains id) || smmIRActions[id].goal!="") return;
     // A one-point preference for a free, non-Meat bonus. No negative-EV utility

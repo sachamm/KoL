@@ -312,3 +312,46 @@ queue positions that a different worker could overwrite. Either spelling blocks
 the other for another owner; the owner may use either. Native queue sizes still
 describe FIFO mechanics. Skill costs emit the canonical permission once, so
 aliases cannot manufacture another queue or repeat a permission cost per cast.
+## Funded preparation scenarios
+
+`resources funded-setup-plan <actions> <preparations> <resources>
+<holds-or-dash> <owner> <turn-value> <collection-budget>` is a read-only,
+supplied-state forecast. It reads no live state, quotes or account allowance.
+Use the existing action-request TSV schema. The other TSV map schemas are:
+
+- Preparations: `id`, `description`, `order`, `known`, `opportunity`, `costs`,
+  `gains`, `caps`, `cash`, `paid_turns`, `goal`.
+- Resources: `pool`, `label`, `remaining`, `known`, `reason`.
+- Holds: integer `id`, `resource`, `owner`, `units`; `-` explicitly means empty.
+
+Resource lists use `pool=units,pool=units`, without duplicates. A cash purchase
+needs both existing `meat.current` and an already funded `budget.setup`; paid
+setup consumes `turns.paid` and a supplied `route.paid` cap too. All declared
+action purchases must likewise include their physical cash and budget costs.
+These are supplied facts, not permission to spend or inferred future earnings.
+Preparation cannot output cash, financing or paid-turn capacity. `opportunity`
+is the complete setup cost, including at least cash and paid turns at the
+supplied turn value; never count those costs again in the enabled action.
+
+With a positive collection budget, every positive-cost preparation names a
+modeled `goal`. The full preparation opportunity loss is financed upfront;
+negative downstream goal actions use what remains. A constrained allocation
+must actually select each funded beneficiary, so an incompatible ordinary
+optimum cannot divert its earmarked setup. This is deliberately conservative:
+future profit does not credit the budget. Unknown funding, underpriced setup,
+invalid holds, uncapped gains and missing beneficiaries refuse the forecast.
+An infeasible intermediate prefix may become feasible after a later stage.
+Same-order alternatives cannot depend on each other's outputs.
+
+The report separates full economic/objective value from the downstream
+allocation, and reports combined collection-loss funding. No setup executes,
+no reservation is written, and future capacity cannot be reserved against the
+pre-setup fingerprint. Observe each preparation, then replan. The overall
+search bound is 20,000 nodes. The eight-case command fixture exercises TSV
+round-trips and a complete logged-out command; 25 utility cases cover funding,
+holds, shared horizons, goal constraints, staged inputs and bounded searches.
+A generic action's `goal` labels its collection utility and beneficiary; it is
+not an inferred item-stock pool. When several supplied actions compete to fill
+the same finite demand, declare a shared resource (for example `need.widget`
+with capacity 1 and cost 1 on each action). The native IoTM route now supplies
+these per-item copy and rank-tier capacities for guaranteed production workers.
