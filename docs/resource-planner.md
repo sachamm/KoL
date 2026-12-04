@@ -210,3 +210,49 @@ remain outside this concurrent-block model. Optimality claims apply only to
 that supplied model and the existing search limit. Actual casts still require
 a worker's eligibility, horizon and value recheck. The CLI compiles on current
 Mafia; the 238-check utility fixture passes current and pinned runtimes.
+
+## Timed FIFO and phylum forecasts (December 4)
+
+KoLUtils `smmBanishTimeline.ash` solves a supplied block of at most 100 paid world
+turns and 24 dated cast opportunities. It compares the normalized reward of
+the surviving weighted encounter table against the same block with only its
+initial banishes. A monster covered by both a phylum and a target banish is
+removed once. Bosses and native NOBANISH encounters remain visible. Exhausting
+the entire table is not assigned a guessed fallback reward.
+
+Free casts preserve the paid-turn clock and may occur in sequence at one
+boundary. Paid casts replace that turn's ordinary farming encounter and use
+the declared carrier reward instead; they do not also earn imaginary farming
+loot. Both branches fund the same paid horizon, whose common opportunity cost
+cancels in the marginal comparison. Cast inputs include all other setup,
+equipment displacement and resource opportunity costs. Native MP, fuel, fury
+and charges accumulate, while source overwrite permission is held once.
+
+Each source has its own native FIFO queue and post-cast duration. Expiry and
+actual cast order determine which record is evicted, including multiple free
+casts at one paid offset. Initial records require explicit expiry/order and a
+known retained value **outside this modeled block**; within-block displacement
+is already counted by the encounter distribution. Unknown initial records,
+ambiguous FIFO order and aliased source permissions refuse. Other owners'
+resource/source holds constrain every branch. The plan retains its exact event
+sequence and labels a node-limited result as bounded, never optimal.
+
+Review with `resources banish-timeline <sources> <encounters> <initial-or-dash>
+<events> <paid-horizon> <owner>`. These are tab-separated maps:
+
+- Sources: `id`, `skill`. Native queue, type, duration, reset and free/paid
+  metadata are read from Mafia; unsupported effect/recharge resets refuse.
+- Encounters: `monster`, `weight`, `value`, `known`. Supply the complete stable
+  table with all normal appearance/queue conditions and net encounter rewards.
+- Initial: integer `id`, `source`, `target`, `family`, `expires`, `order`,
+  `retained`, `known`. Expiry is relative to the start; initial order is negative
+  and unique within its source. Use `-` only for an explicitly empty state.
+- Events: `id`, `offset`, `source`, `target`, `input`, `carrier_value`, `valued`,
+  `costs`. Native per-cast costs are automatic; extra `pool=units` costs cannot
+  replace them. Declared events must be feasible encounters/setup opportunities.
+
+This command is read-only and installs no forecast, reservation or execution
+policy. Supplied probabilities, rewards, initial state and carrier feasibility
+require account evidence; no automatic future refills or setup capacity is
+created. The utility fixture covers paid/free timing, delayed replacement,
+phylum overlap, retained-value loss, shared holds and bounded-search reporting.

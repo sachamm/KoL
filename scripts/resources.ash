@@ -21,6 +21,49 @@ record SmmRPRequest {
     string choice;
 };
 
+record SmmBTTimedRequest {
+    int offset;
+    string source;
+    monster target;
+    float input;
+    float carrier_value;
+    boolean valued;
+    string costs;
+};
+
+SmmRPContext smmRPDefaultContext(string owner,int collection_budget);
+
+void smmBTTimeline(string sourceFile,string rewardFile,string initialFile,string eventFile,int horizon,string owner) {
+    skill [string] skills; SmmBTSource [string] sources;
+    SmmBTReward [monster] rewards; SmmBTEntry [int] initial;
+    SmmBTTimedRequest [string] requests; SmmBTEvent [string] events;
+    if (!file_to_map(sourceFile,skills) || count(skills)==0 || !file_to_map(rewardFile,rewards) || count(rewards)==0
+        || !file_to_map(eventFile,requests) || count(requests)==0) abort("Cannot read nonempty timeline source, encounter and event forecasts.");
+    if (initialFile!="-" && !file_to_map(initialFile,initial)) abort("Cannot read initial FIFO records; use - for an explicitly empty initial state.");
+    foreach id, sk in skills {
+        sources[id]=smmBTNativeSource(sk);
+        if (!sources[id].known) abort("Timeline source has unsupported duration/reset metadata: "+id);
+    }
+    foreach id, request in requests {
+        if (!(skills contains request.source)) abort("Unknown event source: "+id);
+        SmmBTEvent event; event.offset=request.offset; event.source=request.source; event.target=request.target;
+        event.input=request.input; event.carrier_value=request.carrier_value; event.valued=request.valued;
+        foreach pool, units in smmRPSkillCosts(skills[request.source]) if (!pool.starts_with("banish.slot.")) event.costs[pool]=units;
+        if (request.costs!="") foreach i, cost in request.costs.split_string(",") {
+            string [int] fields=cost.split_string("=");
+            if (count(fields)!=2 || !smmRPIdentifier(fields[0]) || !create_matcher("^[0-9]+$",fields[1]).find()
+                || fields[1].to_int()<1 || (event.costs contains fields[0])) abort("Invalid or duplicate additional event cost: "+id);
+            event.costs[fields[0]]=fields[1].to_int();
+        }
+        events[id]=event;
+    }
+    SmmBTPlan plan=smmBTSolve(sources,rewards,initial,events,horizon,smmRPLiveResources(),smmRPReservations(),smmRPDefaultContext(owner,0));
+    if (!plan.valid) abort("Banish timeline refused: "+plan.error);
+    print("Banish timeline forecast: "+plan.value+" Meat over the supplied baseline; "+plan.nodes+" nodes; "+(plan.optimal ? "optimal within supplied model" : "bounded result, search limit reached"),"blue");
+    foreach step, id in plan.sequence print(step+": paid-turn offset "+events[id].offset+" — "+id+" / "+skills[events[id].source]+" / "+events[id].target);
+    print("Read-only supplied-state forecast. No casts, acquisition, reservations, encounter-feasibility claims or account measurements are performed.");
+}
+
 SmmRPContext smmRPDefaultContext(string owner, int collection_budget) {
     SmmRPContext context;
     context.owner=owner;
@@ -100,6 +143,7 @@ void smmRPDemo() {
 }
 
 void smmRPUsage() {
+    print("resources banish-timeline <sources> <encounters> <initial-or-dash> <events> <paid-horizon> <owner> — review timed FIFO/phylum alternatives");
     print("resources status [all] — cached live budgets and reservations");
     print("resources reserve <pool> <owner> <units> — replace that owner's reservation");
     print("resources release <owner> | clear — release reservations");
@@ -122,6 +166,9 @@ void main(string arguments) {
         smmRPStatus(count(args)>1 && args[1] == "all"); return;
     }
     if (args[0] == "demo") { smmRPDemo(); return; }
+    if (args[0]=="banish-timeline" && count(args)==7 && smmRPNatural(args[5]) && smmRPIdentifier(args[6])) {
+        smmBTTimeline(args[1],args[2],args[3],args[4],args[5].to_int(),args[6]); return;
+    }
     if (args[0] == "clear" && count(args)==1) {
         SmmRPReservation [int] empty;
         smmRPSaveReservations(empty); print("Cleared shared reservations."); return;
