@@ -1501,6 +1501,10 @@ location smmRedirectFallback() {
 	boolean [location] accessible;
 	location [int] candidates={preferred,$location[The Oasis],$location[Noob Cave]};
 	foreach i, zone in candidates if (smmRedirectFallbackAllowed(zone)) accessible[zone]=can_adventure(zone);
+	// Without Ultrahydrated the Oasis gives its "Glug, Glug, Glug" noncombat
+	// instead of the redirected wanderer, so it only carries one while the
+	// effect lasts.
+	if (have_effect($effect[Ultrahydrated])==0) accessible[$location[The Oasis]]=false;
 	return smmRedirectFallback(preferred,accessible);
 }
 
@@ -2025,7 +2029,10 @@ string redirectAdventureHelper(location aLocation, string scriptString, string r
 
 	string pageString, turnResults;
 	try {
-		string pageString = advURLWithWanderingMonsterRedirect(aLocation);
+		// assigns the outer pageString: a shadowing declaration here made a
+		// plain noncombat (no fight, no choice) return "", which callers read
+		// as an error page
+		pageString = advURLWithWanderingMonsterRedirect(aLocation);
 
 		if (aLocation == my_location())
 			turnResults = call string runTurnCallback(pageString, scriptString);
