@@ -275,3 +275,32 @@ is a model-derived opportunity value, not a measured account return. Unmodeled
 resources remain explicitly unknown. The utility fixture passes 260 checks,
 including joint alternatives, owner holds, incomplete valuations, bounded search
 and immutable physical capacity. Live measurement calibration remains in TODO.md.
+
+## Preparation before allocation (December 4)
+
+KoLUtils `smmResourcePreparation.ash` compares optional ordered free preparations
+with the economic block they enable. Every preparation declares its consumed
+shared resources, capped outputs, opportunity cost and complete/known state.
+It never treats future MP as current physical capacity. Choices at one order
+are alternatives; later orders can depend on earlier supplied capacity. Other
+owners' holds apply before preparation and during the resulting allocation.
+Preparations and allocations share a node bound, with bounded outcomes labeled
+as such. Empty or unprofitable preparation stays unused. Physical resources and
+reservations are not changed.
+
+`resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights>`
+provides a read-only native adapter for already-equipped bat-wing rests. Price
+rows are `pool`, `opportunity`, `known`, including explicit zero when justified.
+The adapter reads actual remaining uses, caps 1000 MP per rest at native maximum
+MP and also updates a supplied route MP constraint without borrowing another
+owner's reserve. There is no gear acquisition or invented free-rest/Cinch
+conversion. Planned preparations must be executed and observed, then replanned,
+before future capacity can be reserved or spent. Existing fingerprint checks
+prevent reserving an inner plan against the earlier physical state.
+
+This staged model is deliberately an economic block. Paid/cash preparations,
+collection-loss financing, arbitrary future refills and additional native
+sources require their own complete cost/eligibility adapters. The generic API
+accepts at most 16 explicit choices. The 268-check utility fixture covers an
+enabled profitable cast, unchanged physical capacity, held charges, displaced
+value, output caps, unknown forecasts and the combined search bound.

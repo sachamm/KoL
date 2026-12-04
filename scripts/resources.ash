@@ -151,6 +151,7 @@ void smmRPUsage() {
     print("resources plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources reserve-plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources marginal-values <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget] — compare loss from each remaining resource unit");
+    print("resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights> — forecast verified free MP preparation before an economic block");
     print("resources demo — synthetic competing allocations; no game actions");
     print("resources banish-plan <needs.txt> <prices.txt> <owner> — compare complete banish horizons; no execution");
     print("resources reserve-banish-plan <needs.txt> <prices.txt> <owner> — reserve a reviewed live allocation");
@@ -167,6 +168,22 @@ void main(string arguments) {
         smmRPStatus(count(args)>1 && args[1] == "all"); return;
     }
     if (args[0] == "demo") { smmRPDemo(); return; }
+    if (args[0]=="setup-plan" && count(args)==5 && smmRPIdentifier(args[3]) && smmRPNatural(args[4])) {
+        SmmRPAction [string] actions=smmRPReadRequests(args[1]);
+        SmmRPPrepPrice [string] prices;
+        if (!file_to_map(args[2],prices) || count(prices)==0) abort("Cannot read explicit preparation opportunity prices.");
+        SmmRPResource [string] pools=smmRPLiveResources();
+        pools["carrier.free"]=new SmmRPResource("Caller-verified compatible free fights",args[4].to_int(),true,"");
+        SmmRPReservation [int] holds=smmRPReservations(); SmmRPContext context=smmRPDefaultContext(args[3],0);
+        SmmRPPreparation [string] preparations=smmRPNativePreparations(pools,prices,args[3],holds);
+        SmmRPPreparedPlan prepared=smmRPSolvePrepared(actions,preparations,pools,holds,context);
+        if (!prepared.valid) abort("Preparation forecast refused: "+prepared.error);
+        print("Full block forecast after preparation opportunity cost: "+prepared.economic+" Meat; "+prepared.nodes+" total nodes; "+(prepared.optimal ? "optimal within supplied staged model" : "bounded search result"),"blue");
+        foreach step, id in prepared.preparations print("First "+step+": "+preparations[id].description);
+        smmRPReport(prepared.allocation,actions,context);
+        print("Read-only forecast. Execute and verify each preparation, then replan against observed capacity before reserving or spending future outputs.");
+        return;
+    }
     if (args[0]=="banish-timeline" && count(args)==7 && smmRPNatural(args[5]) && smmRPIdentifier(args[6])) {
         smmBTTimeline(args[1],args[2],args[3],args[4],args[5].to_int(),args[6]); return;
     }
