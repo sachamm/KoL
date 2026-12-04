@@ -150,6 +150,7 @@ void smmRPUsage() {
     print("resources owner <owner> — set caller identity for legacy skill selectors");
     print("resources plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources reserve-plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
+    print("resources marginal-values <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget] — compare loss from each remaining resource unit");
     print("resources demo — synthetic competing allocations; no game actions");
     print("resources banish-plan <needs.txt> <prices.txt> <owner> — compare complete banish horizons; no execution");
     print("resources reserve-banish-plan <needs.txt> <prices.txt> <owner> — reserve a reviewed live allocation");
@@ -195,12 +196,18 @@ void main(string arguments) {
         if (args[0]=="reserve-banish-plan" && !smmRPReservePlan(plan,actions,pools,context)) abort("Banish allocation changed or could not be reserved.");
         return;
     }
-    if ((args[0] == "plan" || args[0] == "reserve-plan") && (count(args)==4 || count(args)==5) && smmRPIdentifier(args[2])
+    if ((args[0] == "plan" || args[0] == "reserve-plan" || args[0]=="marginal-values") && (count(args)==4 || count(args)==5) && smmRPIdentifier(args[2])
         && smmRPNatural(args[3]) && (count(args)==4 || smmRPNatural(args[4]))) {
         SmmRPAction [string] actions=smmRPReadRequests(args[1]);
         SmmRPResource [string] pools=smmRPLiveResources();
         pools["carrier.free"]=new SmmRPResource("Caller-verified compatible free fights",args[3].to_int(),true,"");
         SmmRPContext context=smmRPDefaultContext(args[2],count(args)==5 ? args[4].to_int() : 0);
+        if (args[0]=="marginal-values") {
+            foreach pool, quote in smmRPMarginals(actions,pools,smmRPReservations(),context)
+                print(pool+": "+(quote.known ? "economic delta "+quote.economic+" Meat; objective delta "+quote.objective : "unknown")+"; "+quote.reason);
+            print("Forecasts for this supplied model only; no account measurements, reservations or game actions performed.");
+            return;
+        }
         SmmRPPlan plan=smmRPSolve(actions,pools,smmRPReservations(),context);
         print("Free carriers are a supplied forecast; target eligibility and prices come from the request file.");
         smmRPReport(plan,actions,context);

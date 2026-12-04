@@ -594,6 +594,17 @@ void smmDTAudit() {
   print("&nbsp;&nbsp;" + id + ": " + (pool.known ? pool.remaining.to_string() : "unknown")
    + (owners != "" ? "; reserved " + owners : "; no planner reservation") + (pool.reason != "" ? "; " + pool.reason : ""));
  }
+ if (my_id()>0 && current_round()==0 && !handling_choice() && smmIREnabled()) {
+  SmmRPPlan route=smmIRGenerate();
+  SmmRPContext context=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,smmIRCollectionRemaining().to_int(),2000);
+  SmmRPMarginal [string] values=smmRPMarginals(smmIRActions,smmIRResources(),reservations,context);
+  print("Resource values below are losses from removing one remaining unit within the current route model; economic and collection objective deltas are separate. Unmodeled or unfinished comparisons stay unknown.","blue");
+  foreach id, pool in shared if (pool.known && smmRPSpendable(id,smmIROwner,shared,reservations)>0) {
+   SmmRPMarginal value=values[id];
+   print("&nbsp;&nbsp;"+id+": "+(value.known ? "economic "+value.economic+" Meat; objective "+value.objective : "unknown")
+       +"; "+(value.reason=="" ? "no compatible modeled route use" : value.reason));
+  }
+ }
 	smmDLog("close.report", "NOTE", open + " daily resources still have uses left; Museum grinds used " + smmDMuseumTurnsUsed() + " of "
 		+ smmDSettingInt("museumTurns") + " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
 		+ ", net " + smmSpendNet());

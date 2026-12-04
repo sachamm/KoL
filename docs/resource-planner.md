@@ -256,3 +256,22 @@ policy. Supplied probabilities, rewards, initial state and carrier feasibility
 require account evidence; no automatic future refills or setup capacity is
 created. The utility fixture covers paid/free timing, delayed replacement,
 phylum overlap, retained-value loss, shared holds and bounded-search reporting.
+
+## Resource marginal values (December 4)
+
+`resources marginal-values` accepts the same request file, owner, compatible
+free-carrier count and optional collection budget as `resources plan`. For
+each resource it solves the full competing allocation, removes one unreserved
+unit and solves again. The economic/objective losses are shown separately;
+removing collection capacity can lower utility while avoiding an economic loss.
+A price is known only when both searches prove an optimum and every relevant
+competing action/capacity is complete. Missing models, other-owner holds and
+bounded unfinished searches do not become fictional zero prices. Physical
+resource records and reservations are never mutated.
+
+The logged-in daily audit also reports these deltas for shared pools represented
+in its current route candidates, with a 2,000-node bound per comparison. This
+is a model-derived opportunity value, not a measured account return. Unmodeled
+resources remain explicitly unknown. The utility fixture passes 260 checks,
+including joint alternatives, owner holds, incomplete valuations, bounded search
+and immutable physical capacity. Live measurement calibration remains in TODO.md.
