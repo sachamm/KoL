@@ -68,7 +68,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 ## 5. Museum and collection
 
 - [ ] **Four stale Museum rows.** The turn-free December 3 recheck verified porcelain candy dish and Dragonscale breastplate at rank 2. Beer lens (5,558 in case / 5,554 on Museum), drum machine (11,249 / 11,247), unremarkable duffel bag (5,064 / 5,063) and van key (5,216 / 5,215) remain stale. Recheck when the Museum catches up; their displayed ranks are not current evidence. [resource ledger](resource-ledger.md#museum-refresh-2026-12-02)
-- [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Its measured rate covers grind targets only; log other sources too. [target-register.md](target-register.md)
+- [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Both measured rates exist (a grind's own target, and since 2026-12-04 every source over the day); nothing reads them to choose work yet. [target-register.md](target-register.md)
 - [ ] **Portfolio.** One budgeted buy-or-sell decision across many items, an audit of legacy consumers outside the route, and collection-aware production chains. [collection-objective.md](collection-objective.md)
 - [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
 

@@ -103,6 +103,13 @@ void smmTGItem(string name) {
             print("Measured: " + measured + ". At that rate: top ten in " + (ten < 0 ? "an unknown number of" : ten.to_string()) + " days, sole first in "
                 + (first < 0 ? "an unknown number of" : first.to_string()) + " days of the grind.");
         } else print("Measured: nothing yet. A completed daily grind that names this item as its target logs its days, turns and copies.");
+        string all = smmTGAllMeasured(it);
+        if (all != "") {
+            int days = get_property(kSmmTGDaysKey).to_int();
+            int [item] gains = smmTGAllGains();
+            int ten = smmTGDaysTo(max(0, rank.top10 - owned), gains[it], days);
+            print("All sources: " + all + (ten < 0 ? "." : "; top ten in " + ten + " days at that rate."));
+        }
     } else print("Museum ranking unavailable.", "orange");
 }
 
