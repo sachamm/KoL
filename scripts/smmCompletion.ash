@@ -157,6 +157,62 @@ boolean smmCTattooPageValid(string page) {
 	return lower.contains_text("change your tattoo") && lower.contains_text("these are the tattoos you have unlocked:");
 }
 
+// IoTM tattoo kits and the sigil image each unlocks (from the KoL wiki's use
+// text, 2026-12-04). Where a kit comes from is KoLmafia's coinmaster data;
+// kits it has no coinmaster row for name their source here.
+record SmmCTattooKit {
+	string sigil;    // otherimages/sigils/<sigil>.gif on account_tattoos.php
+	string source;   // only when KoLmafia's coinmaster data does not say
+};
+SmmCTattooKit [item] kSmmCTattooKits = {
+	$item[Dinsey tattoo kit]: new SmmCTattooKit("dinseytat", ""),
+	$item[8485]: new SmmCTattooKit("debbietat", ""),
+	$item[Wal-Mart tattoo kit]: new SmmCTattooKit("walmarttat", ""),
+	$item[LT&T tattoo kit]: new SmmCTattooKit("ltttat", ""),
+	$item[airplane tattoo]: new SmmCTattooKit("planetat", ""),
+	$item[detective tattoo]: new SmmCTattooKit("detbadge", ""),
+	$item[Spacegate Initiative tattoo unit]: new SmmCTattooKit("sgtat", ""),
+	$item[FantasyRealm tattoo kit]: new SmmCTattooKit("frtat", ""),
+	$item[Bastille Battalion tattoo kit]: new SmmCTattooKit("bbatttat", "top five on the Bastille Battalion leaderboard"),
+	$item[Red Roger tattoo kit]: new SmmCTattooKit("redrogertat", ""),
+	$item[Guzzlr tattoo kit]: new SmmCTattooKit("guzzlrtat2", ""),
+	$item[jolly roger tattoo kit]: new SmmCTattooKit("tstat", "TakerSpace: 6 rum, 1 anchor, 1 mast, 6 gold"),
+	$item[virtual cybertattoo]: new SmmCTattooKit("cybertat", "the Dedigitizer: 512 ones, 128 zeroes and its schematic"),
+	$item[bear tattoo]: new SmmCTattooKit("beartat2", ""),
+};
+
+// The kits whose sigil is not unlocked. Empty when nothing was read.
+boolean [item] smmCMissingTattoos(boolean [string] unlocked) {
+	boolean [item] missing;
+	if (count(unlocked) == 0) return missing;
+	foreach kit, entry in kSmmCTattooKits if (!(unlocked contains entry.sigil)) missing[kit] = true;
+	return missing;
+}
+
+// Where a missing kit comes from and what it costs, cheapest route first:
+// one already held, the mall (historical price, no request), then each shop.
+string smmCTattooCost(item kit, int held, int mallPrice, string [int] shops) {
+	string [int] ways;
+	if (held > 0) ways[count(ways)] = "one held: use it";
+	if (mallPrice > 0) ways[count(ways)] = "mall about " + to_string(mallPrice, "%,d") + " Meat";
+	foreach i, shop in shops ways[count(ways)] = shop;
+	string text;
+	foreach i, way in ways text += (text == "" ? "" : "; ") + way;
+	return text == "" ? "no known source" : text;
+}
+
+string [int] smmCTattooShops(item kit) {
+	string [int] shops;
+	foreach cm in $coinmasters[] {
+		int price = sell_price(cm, kit);
+		if (price <= 0 || cm.item == $item[none]) continue;
+		shops[count(shops)] = cm + " for " + to_string(price, "%,d") + " " + cm.item + " (have " + to_string(available_amount(cm.item), "%,d") + ")";
+	}
+	string seed = kSmmCTattooKits[kit].source;
+	if (seed != "") shops[count(shops)] = seed;
+	return shops;
+}
+
 // Read only the unlocked list, not the currently worn tattoo or page artwork.
 // Image identifiers are stable even when a tattoo has no textual name.
 boolean [string] smmCTattoos(string page) {
@@ -298,6 +354,8 @@ void smmCReadTattoos() {
 	string names;
 	foreach image in tattoos names+=(names=="" ? "" : ", ")+image;
 	smmCRow("tattoos",count(tattoos)+" unlocked tattoo images",names);
+	foreach kit in smmCMissingTattoos(tattoos)
+		smmCRow("tattoo missing", kit.to_string(), smmCTattooCost(kit, available_amount(kit), kit.tradeable ? historical_price(kit) : 0, smmCTattooShops(kit)));
 }
 
 // Writes the missing locket monsters, with the zones KoLmafia lists for each,

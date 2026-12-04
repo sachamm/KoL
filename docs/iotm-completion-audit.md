@@ -32,7 +32,18 @@ the worn tattoo or buying anything. It reports the unlocked tattoo image
 identifiers from the list after the page's heading. An unreadable or partial
 page is unknown, not proof of missing tattoos. Six offline regressions cover
 the live page structure, duplicate images, the current tattoo, unrelated art,
-and invalid or empty pages. Acquisition and trophy work is tracked in TODO.md.
+and invalid or empty pages.
+
+Since 2026-12-04 `kSmmCTattooKits` in `smmCompletion.ash` maps fourteen IoTM
+tattoo kits to the sigil each unlocks. The sigils were taken from the KoL wiki's
+use text for each kit. The kits are Dinsey, DEBBIE, Wal-Mart, LT&T, airplane,
+detective, Spacegate, FantasyRealm, Bastille Battalion, Red Roger, Guzzlr,
+jolly roger (TakerSpace), virtual cybertattoo and bear (Interesting Coin).
+`completion.read` lists each kit whose sigil is missing and how to get it:
+a copy already held, the mall's historical price (no request), and every
+coinmaster KoLmafia knows sells it, with its price and the currency held. It
+buys and uses nothing. Event tattoos (Crimbo and the like) are left out.
+Buying and trophy work is tracked in TODO.md.
 
 ## Summary
 

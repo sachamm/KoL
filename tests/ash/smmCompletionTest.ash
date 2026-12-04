@@ -26,6 +26,20 @@ void main() {
 	check(smmCTattooPageValid("Change Your Tattoo: These are the tattoos you have unlocked:")
 		&& count(smmCTattoos("Change Your Tattoo: These are the tattoos you have unlocked:"))==0,"a valid empty list is readable");
 
+	// tattoo kits against the unlocked sigils
+	boolean [string] noneRead;
+	check(count(smmCMissingTattoos(noneRead))==0,"nothing read: no tattoo is called missing");
+	boolean [string] some = $strings[frtat, sgtat, unrelated];
+	boolean [item] missingKits = smmCMissingTattoos(some);
+	check(!(missingKits contains $item[FantasyRealm tattoo kit]) && !(missingKits contains $item[Spacegate Initiative tattoo unit]),"unlocked sigils are not missing");
+	check(missingKits contains $item[Red Roger tattoo kit] && count(missingKits)==count(kSmmCTattooKits)-2,"every other kit is missing");
+	foreach kit, entry in kSmmCTattooKits check(kit != $item[none] && entry.sigil != "","kit " + kit + " has a sigil");
+	string [int] shops; shops[0]="FantasyRealm Rubee Store for 10,000 Rubee (have 3)";
+	check(smmCTattooCost($item[FantasyRealm tattoo kit],1,25000,shops)=="one held: use it; mall about 25,000 Meat; FantasyRealm Rubee Store for 10,000 Rubee (have 3)","cost lists held, mall, then shops");
+	string [int] noShops;
+	check(smmCTattooCost($item[bear tattoo],0,0,noShops)=="no known source","no route says so");
+	check(count(smmCTattooShops($item[FantasyRealm tattoo kit]))>=1 && count(smmCTattooShops($item[jolly roger tattoo kit]))==1,"shop rows come from coinmaster data or the kit's own source");
+
 	// what the locket lacks
 	boolean [monster] none;
 	boolean [monster] all = smmCMissing(none);
