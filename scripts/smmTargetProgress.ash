@@ -11,6 +11,37 @@ record SmmTargetObservation {
 
 string smmTargetProgressFile() { return "smm-target-progress-"+my_id()+".txt"; }
 
+boolean smmTargetRowsValid(SmmTargetObservation [int] rows) {
+    boolean [string] seen;
+    foreach i, row in rows {
+        if (!create_matcher("^[0-9]{8}:[0-9]+$",row.epoch).find() || !smmRPIdentifier(row.source)
+            || row.target==$item[none] || !is_displayable(row.target) || row.turns<0 || row.gained<0 || row.attempts<1) return false;
+        string key=row.epoch+"|"+row.source+"|"+row.target.to_int();
+        if (seen[key]) return false;
+        seen[key]=true;
+    }
+    return true;
+}
+
+boolean smmTargetTextValid(string text) {
+    boolean [int] keys;
+    foreach i, line in text.split_string("\\r?\\n") {
+        if (line=="" || line.starts_with("#")) continue;
+        string [int] fields=line.split_string("\t");
+        if (count(fields)!=7 || !fields[0].is_integer() || fields[0].to_int()<0 || keys[fields[0].to_int()]) return false;
+        keys[fields[0].to_int()]=true;
+    }
+    return count(keys)>0;
+}
+
+void smmTargetRead(SmmTargetObservation [int] rows) {
+    string file=smmTargetProgressFile();
+    buffer contents=file_to_buffer(file);
+    if (contents.length()==0) return; // a missing/empty first-run ledger
+    if (!smmTargetTextValid(contents.to_string()) || !file_to_map(file,rows) || count(rows)==0 || !smmTargetRowsValid(rows))
+        abort("Target production history is unreadable or invalid; preserve "+file+" and reconcile it before recording more evidence.");
+}
+
 int [item] smmTargetHoldings() {
     int [item] held;
     foreach it, n in get_inventory() held[it]+=n;
@@ -55,7 +86,7 @@ boolean smmTargetObserve(string epoch,string source,int turns,item intended,
 void smmTargetRecord(string epoch,string source,int turns,boolean [item] intended,int [item] before,int [item] after) {
     if (epoch!=smmRPEpoch()) return;
     SmmTargetObservation [int] rows;
-    file_to_map(smmTargetProgressFile(),rows);
+    smmTargetRead(rows);
     boolean changed=smmTargetObserve(epoch,source,turns,intended,before,after,rows);
     if (changed && !map_to_file(rows,smmTargetProgressFile()))
         abort("Could not persist target production evidence; inspect the completed action before continuing.");

@@ -259,7 +259,7 @@ int smmTGDaysTo(int short, int gained, int days) {
 SmmTargetObservation [int] smmTGObservations;
 boolean smmTGObservationsLoaded;
 int [string] smmTGMeasuredTotals(item it) {
-    if (!smmTGObservationsLoaded) { file_to_map(smmTargetProgressFile(),smmTGObservations); smmTGObservationsLoaded=true; }
+    if (!smmTGObservationsLoaded) { smmTargetRead(smmTGObservations); smmTGObservationsLoaded=true; }
     return smmTargetTotals(it,"",smmTGObservations);
 }
 

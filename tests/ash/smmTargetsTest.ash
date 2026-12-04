@@ -53,6 +53,17 @@ void main() {
 	clear(observations); boolean [item] intended; intended[token]=true; intended[$item[seal tooth]]=true;
 	smmTargetObserve("20261204:1","multi.fixture",1,intended,before,before,observations);
 	check(count(observations)==2 && smmTargetTotals(token,"",observations)["attempts"]==1,"all modeled outputs retain zero-drop observations rather than sampling only successful production");
+ check(smmTargetRowsValid(observations),"valid zero-reward observations remain readable history");
+ observations[0].attempts=0;
+ check(!smmTargetRowsValid(observations),"a malformed zero-attempt row cannot replace persisted history");
+ observations[0].attempts=1; observations[1]=observations[0];
+ check(!smmTargetRowsValid(observations),"duplicate epoch/source/target evidence cannot inflate measured rates");
+ string serialized="0\t20261204:1\tfixture\tseal tooth\t1\t0\t1";
+ check(smmTargetTextValid(serialized) && !smmTargetTextValid(serialized+"\n"+serialized),"duplicate serialized map keys refuse before Mafia can overwrite a row");
+ check(!smmTargetTextValid("malformed evidence") && !smmTargetTextValid("# no observations"),"nonempty corrupt files do not masquerade as a new empty history");
+ clear(observations); observations[0]=new SmmTargetObservation("20261204:1","fixture",$item[seal tooth],1,0,1);
+ string fixture="smm-target-offline-format-fixture.txt";
+ check(map_to_file(observations,fixture) && smmTargetTextValid(file_to_buffer(fixture).to_string()),"Mafia's real observation serialization passes the strict file preflight");
 
 	if (failures == 0) print("PASS smmTargetsTest: " + checks + " checks", "green");
 	else print("FAIL smmTargetsTest: " + failures + " of " + checks + " checks failed", "red");

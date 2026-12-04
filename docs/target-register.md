@@ -117,3 +117,9 @@ stock, budget exclusion and shared adventure holds. Live acceptance is separate.
 ## Not done yet
 
 Open work on the register is in [TODO.md](TODO.md#5-museum-and-collection).
+
+Production evidence is validated before reading it for rates or rewriting it.
+Malformed rows, negative counters, missing attempts, duplicate map keys and
+duplicate epoch/source/target observations stop the write and preserve the
+existing file. A missing or empty first-run file remains valid. The offline
+register fixture now has 27 checks, including Mafia's actual map serialization.
