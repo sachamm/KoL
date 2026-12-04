@@ -6100,6 +6100,47 @@ boolean scarabScreechWorthItHelper() {
 		&& scarabWorthItHelper();
 }
 
+float smmSkateboardLoot(monster foe,float items,boolean duplicate,boolean forced) {
+	float value;
+	foreach i, drop in item_drops_array(foe) {
+		if (drop.rate<=0 || (drop.type!="" && drop.type!="n" && drop.type!="f")) continue;
+		float chance=forced && drop.type=="" ? 1.0 : min(1.0,max(0.0,drop.rate/100.0*(drop.type=="f" ? 1 : 1+items/100.0)));
+		value+=chance*smmIRRewardValue(drop.drop,duplicate && drop.type!="f" ? 2 : 1);
+	}
+	return value;
+}
+
+string smmScarabAdventure(monster [] targets,int maxPerTurnCost,string scriptToUse,boolean forcedDrops) {
+	if (my_id()<1) return "";
+	monster foe=$monster[swarm of scarab beatles];
+	if (item_amount($item[pro skateboard])+equipped_amount($item[pro skateboard])<1 || !can_equip($item[pro skateboard])
+		|| get_property("_epicMcTwistUsed").to_boolean() || smmRPAllowedSkillUses($skill[Do an epic McTwist!],1)<1)
+		return adv1TargetingMobs($location[The Oasis],targets,maxPerTurnCost,true,scriptToUse);
+	SmmIRGear prior=smmIRSaveGear();
+	float [string] safety=smmIRSafetyModifiers("");
+	float baseline=smmSkateboardLoot(foe,item_drop_modifier(),false,forcedDrops)+meat_drop(foe)*(1+meat_drop_modifier()/100.0);
+	string maxString=get_property(kDressupMaxStringKey); string tweak=get_property(kDressupTweakStringKey);
+	string intent=get_property("smm.skateboard.target");
+	try {
+		set_property(kDressupMaxStringKey,maxStringAppend(maxString,"equip pro skateboard"));
+		dressup();
+		float after=smmSkateboardLoot(foe,item_drop_modifier()+75,true,forcedDrops)+meat_drop(foe)*(1+meat_drop_modifier()/100.0);
+		boolean safe=equipped_amount($item[pro skateboard])>0 && my_familiar()==prior.companion
+			&& equipped_item($slot[familiar])==prior.gear[$slot[familiar]] && smmIRPeridotSafe(safety,smmIRSafetyModifiers(""));
+		if (!safe || after-baseline<=max(0,smmIRSetting("mcTwistMinGain",50))) {
+			set_property(kDressupMaxStringKey,maxString); set_property(kDressupTweakStringKey,tweak);
+			if (!smmIRRestoreGear(prior)) abort("Could not restore the pre-skateboard outfit.");
+		} else {
+			set_property("smm.skateboard.target",smmRPEpoch()+":"+foe.to_int());
+			print("Oasis skateboard: native outfit comparison adds "+round(after-baseline)+" forecast Meat from the one-use duplicate; no additional encounter scheduled.","blue");
+		}
+		return adv1TargetingMobs($location[The Oasis],targets,maxPerTurnCost,true,scriptToUse);
+	} finally {
+		set_property(kDressupMaxStringKey,maxString); set_property(kDressupTweakStringKey,tweak); set_property("smm.skateboard.target",intent);
+		if (current_round()==0 && !handling_choice() && !smmIRRestoreGear(prior)) abort("Could not restore the pre-skateboard outfit after the encounter.");
+	}
+}
+
 void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, boolean doBlur) {
 	int kBuffTurns = ceil(numberToGet * 1);
 	int perAdventureCost = perAdventureCost($location[The Oasis]);
@@ -6119,7 +6160,7 @@ void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, 
 		sweetSynthesis($effect[Synthesis: Greed], kBuffTurns);
 
 	// DRESS UP
-	// skateboard is equivalent to +100% PLUS all the existing drop bonuses
+	// The one-use skateboard swap is compared on the exact target below.
 	int chargesAvailable = to_int(get_property("garbageChampagneCharge"));
 	if (chargesAvailable == 0 && !to_boolean(get_property("_garbageItemChanged"))) {
 		cli_execute("tote 2");
@@ -6174,7 +6215,7 @@ void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, 
 			// Availability is only known in combat, after dressing and redirects.
 			// Use the ID because the displayed name varies by familiar and zone.
 			scriptToUse = "if hasskill 7449;skill 7449;endif;" + scriptToUse;
-		boolean wonTargetFight = isWinPage(adv1TargetingMobs($location[The Oasis], monsterArray, maxPerTurnCost, true, scriptToUse))
+		boolean wonTargetFight = isWinPage(smmScarabAdventure(monsterArray,maxPerTurnCost,scriptToUse,skillToUse!=$skill[none]))
 			&& last_monster() == $monster[swarm of scarab beatles];
 		if (wonTargetFight)
 			numberToGet--;

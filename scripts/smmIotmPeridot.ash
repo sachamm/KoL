@@ -27,16 +27,21 @@ boolean smmIRPeridotSafe(float [string] before,float [string] after) {
     return true;
 }
 
+float [string] smmIRSafetyModifiers(string source) {
+    float [string] result;
+    string [int] names=split_string("Monster Level|Combat Rate|Familiar Weight|Maximum HP|Maximum HP Percent|Maximum MP|Maximum MP Percent|Muscle|Muscle Percent|Mysticality|Mysticality Percent|Moxie|Moxie Percent|Weapon Damage|Weapon Damage Percent|Spell Damage|Spell Damage Percent|Damage Absorption|Damage Reduction|Hot Resistance|Cold Resistance|Stench Resistance|Sleaze Resistance|Spooky Resistance","\\|");
+    foreach i, name in names result[name]=source=="" ? numeric_modifier(name) : numeric_modifier(source,name);
+    return result;
+}
+
 string smmIRPeridotQuote(slot at) {
     if (my_id()<1 || !(at==$slot[acc1] || at==$slot[acc2] || at==$slot[acc3])) return "";
     item previous=equipped_item(at);
-    float [string] before; float [string] after;
-    string [int] names=split_string("Monster Level|Combat Rate|Familiar Weight|Maximum HP|Maximum HP Percent|Maximum MP|Maximum MP Percent|Muscle|Muscle Percent|Mysticality|Mysticality Percent|Moxie|Moxie Percent|Weapon Damage|Weapon Damage Percent|Spell Damage|Spell Damage Percent|Damage Absorption|Damage Reduction|Hot Resistance|Cold Resistance|Stench Resistance|Sleaze Resistance|Spooky Resistance","\\|");
-    foreach i, name in names before[name]=numeric_modifier(name);
+    float [string] before=smmIRSafetyModifiers("");
     // Native Speculation calculates the full prospective outfit locally,
     // including set bonuses. It neither equips nor acquires anything.
     if (!cli_execute("speculate equip "+at+" Peridot of Peril; quiet")) return "";
-    foreach i, name in names after[name]=numeric_modifier("_spec",name);
+    float [string] after=smmIRSafetyModifiers("_spec");
     if (!smmIRPeridotSafe(before,after)) return "";
     return at+"|"+previous.to_int()+"|"+numeric_modifier("_spec","Item Drop")+"|"+numeric_modifier("_spec","Meat Drop");
 }

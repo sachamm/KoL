@@ -905,3 +905,20 @@ debuff and an unreachable duplicate lice block were removed. Earlier combat
 history is not added to the new damage sample. The entrypoint compiles and the
 existing combat (62) and dressup (71) fixtures pass; real encounter acceptance
 remains separate.
+
+The Oasis grind now compares a temporary owned pro-skateboard outfit for its
+scarab target. It prices two copies at the next quantity tiers (rather than
+pretending uncapped item-drop percentage), includes native McTwist's temporary
+75% item modifier, and preserves the original familiar, defensive/attack
+capacity, ML and combat rate. It keeps the swap only for a positive gain above
+`mcTwistMinGain` (50 by default). A targeted, game-epoch-scoped combat intent
+preserves the use on redirected non-targets; the skill also checks copyability
+and the new shared `skateboard.duplicate` pool. Gear, automated outfit settings
+and prior intent restore on clean completion or refusal. No extra fight is
+scheduled. The native flag remains the consumption receipt.
+
+Sources are native `FightRequest` skill 7447 and the upstream garbo duplicate
+valuation/macro. The forces fixture passes 59 checks, Peridot 20, and utilities
+261; the new cases cover capped drops, negative modifiers, logged-out refusal
+and the common resource mapping. This does not establish live duplicate receipt
+acceptance.

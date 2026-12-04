@@ -1659,7 +1659,9 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	}
 
 	// PRO SKATEBOARD -- doubles drops
-	if (equipped_amount($item[pro skateboard]) >= 1 && ! "_epicMcTwistUsed".get_property().to_boolean())
+    if (equipped_amount($item[pro skateboard]) >= 1 && ! "_epicMcTwistUsed".get_property().to_boolean()
+        && foe.copyable && smmRPAllowedSkillUses($skill[Do an epic McTwist!],1)>0
+        && (!get_property("smm.skateboard.target").starts_with(smmRPEpoch()+":") || get_property("smm.skateboard.target")==smmRPEpoch()+":"+foe.to_int()))
 		scriptString += "skill Do an epic McTwist!;";
 
 	// SUBURBS OF DIS

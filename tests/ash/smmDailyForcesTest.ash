@@ -68,6 +68,14 @@ void workerFixture() {
  targets += 1;
 }
 void main() {
+ smmIRMarketTestMode=true;
+ float normal=smmSkateboardLoot($monster[swarm of scarab beatles],10000,false,false);
+ float duplicated=smmSkateboardLoot($monster[swarm of scarab beatles],10000,true,false);
+ check(normal>0 && duplicated>normal && duplicated<=2*normal,"McTwist duplicates item quantities even after ordinary drop chances are capped");
+ check(smmSkateboardLoot($monster[swarm of scarab beatles],-1000,false,false)==0,"negative modifiers cannot become a positive unforced loot forecast");
+ monster [int] skateTargets; skateTargets[0]=$monster[swarm of scarab beatles];
+ check(smmScarabAdventure(skateTargets,100,"",false)=="","the skateboard carrier refuses before any outfit or adventure while logged out");
+ smmIRMarketTestMode=false;
  smmDTestMode = true;
  string [int] carriers = { "free", "kill", "paid" };
  foreach i, kind in carriers {
