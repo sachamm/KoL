@@ -696,21 +696,21 @@ boolean smmDTRegisterAll() {
 	// not started with fewer, because today's code stops with an error when the
 	// adventures run out halfway (FantasyRealm did on the first live run).
 	smmDTAdd(3, "fishing", "sea grind on yesterday's Fishy", "smmDLFishingReady", "", "", "smmDLFishing", "turns need=20", "legacy", "legacy");
-	smmDTAdd(3, "bounty", "bounty hunting", "", "", "", "smmDLBounty", "turns need=20", "legacy", "legacy");
+	smmDTAdd(3, "bounty", "report available bounties", "", "", "smmDNBounty", "smmDLBounty", "", "on", "on");
 	smmDTAdd(3, "hold", "stop here when smm.dailyGrind.useBanishers or highItem is false", "smmDLHoldReady", "", "", "smmDLHold", "repeat", "legacy", "legacy");
-	smmDTAdd(3, "champagne", "burn the champagne bottle's charge", "smmDLChampagneReady", "", "", "smmDLChampagne", "turns need=11", "legacy", "off");
-	smmDTAdd(3, "science", "science grind", "", "", "", "smmDLScience", "turns", "legacy", "legacy");
+	smmDTAdd(3, "champagne", "burn the champagne bottle's charge", "smmDLChampagneReady", "", "smmDNChampagne", "smmDLChampagne", "turns need=11", "on", "off");
+	smmDTAdd(3, "science", "science fights with observed native endpoints", "", "", "smmDNScience", "smmDLScience", "turns", "on", "on");
 	smmDTAdd(3, "nep", "Neverending Party quest and observed free-turn endpoint", "smmDLNepReady", "", "smmDNNep", "smmDLNep", "turns", "on", "on");
 	smmDTAdd(3, "pregrind", "seek birds and dress for item drop", "", "smmDLPregrindDone", "", "smmDLPregrind", "", "legacy", "legacy");
 	smmDTAdd(3, "oasis", "Oasis farming: scarab beatles or drum machines", "", "smmDLOasisDone", "", "smmDLOasis", "turns", "legacy", "off");
-	smmDTAdd(3, "beerLens", "beer lenses", "smmDLBeerLensReady", "", "", "smmDLBeerLens", "turns museum need=9", "legacy", "legacy");
-	smmDTAdd(3, "ghostCostume", "li'l ghost costume", "smmDLGhostCostumeReady", "", "", "smmDLGhostCostume", "turns museum need=11", "legacy", "legacy");
-	smmDTAdd(3, "spacegate", "Spacegate", "smmDLSpacegateReady", "", "", "smmDLSpacegate", "turns museum need=20", "legacy", "legacy");
+	smmDTAdd(3, "beerLens", "beer lenses", "smmDLBeerLensReady", "", "smmDNBeerLens", "smmDLBeerLens", "turns museum need=9", "on", "on");
+	smmDTAdd(3, "ghostCostume", "li'l ghost costume", "smmDLGhostCostumeReady", "", "smmDNGhostCostume", "smmDLGhostCostume", "turns museum need=11", "on", "on");
+	smmDTAdd(3, "spacegate", "Spacegate", "smmDLSpacegateReady", "", "smmDNSpacegate", "smmDLSpacegate", "turns museum need=20", "on", "on");
 	smmDTAdd(3, "fantasyRealm", "FantasyRealm, reward closest to Museum #1", "smmDNFantasyRealmReady", "", "smmDNFantasyRealm", "smmDLFantasyRealm", "turns museum need=smmDLFantasyRealmNeed", "on", "on");
 	smmDTAdd(3, "pirateRealm", "PirateRealm", "smmDLPirateRealmReady", "", "smmDNPirateRealm", "smmDLPirateRealm", "turns museum need=35", "on", "on");
 	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "", "smmDNDailyDungeon", "smmDLDailyDungeon", "turns museum need=15", "on", "on");
-	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "", "", "smmDLDrip", "turns museum need=15", "legacy", "legacy");
-	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDLDolphinReady", "", "", "smmDLDolphin", "turns", "legacy", "legacy");
+	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "", "smmDNDrip", "smmDLDrip", "turns museum need=15", "on", "on");
+	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDNDolphinReady", "", "smmDNDolphin", "smmDLDolphin", "turns", "on", "on");
 	smmDTAdd(3, "workshed", "compare owned worksheds; preserve Asdon driving before a confirmed installation", "smmDLWorkshedReady", "", "smmDLWorkshed", "smmDLWorkshed", "", "on", "on");
 	smmDTAdd(3, "gingerbread", "Gingerbread City items", "smmDNGingerbreadReady", "", "smmDNGingerbread", "smmDLGingerbread", "turns museum need=20", "on", "on");
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "", "smmDLRouteAll", "turns museum", "off", "legacy");

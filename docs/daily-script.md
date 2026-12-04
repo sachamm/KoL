@@ -931,3 +931,23 @@ command's return value. Existing closed-quest/access readiness policy remains;
 this worker does not claim that an already-closed party can be reopened. The
 realm/workshed/party fixture passes 24 checks and task registration 702. Actual
 snack/booze hand-ins and DJ timing still need their existing live scenarios.
+
+## Observed grind endpoints (December 4)
+
+The default task profile now checks the native endpoints of beer-lens farming,
+ghost-costume acquisition, Spacegate, the Drip, champagne charges and both
+science fights. Returning from a legacy farming function is insufficient:
+remaining energy, juice or charges keeps the task incomplete; collection work
+requires a new reward. The existing policies remain available in explicit
+legacy mode. Bounty is a checked report command, so it no longer reserves 20
+paid turns for a report; the configured stop-for-bounty policy still stops.
+Dolphin readiness separates a disabled or uneconomic retrieval from an attempted
+retrieval, which must produce its waiting item and clear the native pending
+item. Science clears its spikes intent even after failure.
+
+Spacegate terminal reads now require the native energy line or the native
+undialed seven-dial form. Access errors and partial pages abort rather than
+inventing either a full battery or exhaustion from cached coordinates.
+`SpacegateManager` and its native terminal fixtures provide the page formats.
+The realm/outcome fixture passes 40 checks and the gate fixture 702; the Utils
+fixture passes 277. These are offline endpoint checks, not live acceptance.

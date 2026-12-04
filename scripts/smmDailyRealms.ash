@@ -88,3 +88,98 @@ void smmDNNep() {
         get_property("_smm.nep.blocked"),current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])<1);
     if (problem!="") smmDTaskProblem=problem;
 }
+
+string smmDailyEndpointProblem(string name,int before,int after,int endpoint,boolean decreasing,boolean clean) {
+ if (!clean) return name+" left an unfinished encounter or defeat";
+ if (before<0 || after<0 || (decreasing ? after>before : after<before)) return name+" counter changed unexpectedly";
+ return after==endpoint ? "" : name+" returned before its observed endpoint ("+after+" versus "+endpoint+")";
+}
+
+boolean smmDNClean() { return current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])==0; }
+
+void smmDNBeerLens() {
+ int before=get_property("_beerLensDrops").to_int();
+ dailyGrindBegin("beerLens");
+ grindBeerLens(smmDLMaxPerTurnCost());
+ smmDNRealmFinish("beerLens",smmDailyEndpointProblem("Beer lenses",before,get_property("_beerLensDrops").to_int(),3,false,smmDNClean()));
+}
+
+void smmDNGhostCostume() {
+ item target=$item[li'l ghost costume];
+ int [item] before=smmTargetHoldings();
+ dailyGrindBegin("ghostCostume");
+ grindGhostCostume();
+ int [item] after=smmTargetHoldings();
+ smmDNRealmFinish("ghostCostume",smmDailyRealmProblem(true,target,before[target],after[target],get_property("_smm.GotGhostCostume").to_boolean() && smmDNClean()));
+}
+
+void smmDNSpacegate() {
+ dailyGrindBegin("spacegate");
+ int before=spacegateEnergy();
+ string saved=get_property("choiceAdventure1251");
+ try {
+  set_property("choiceAdventure1251",6);
+  grindSpacegate(gkSpacegateCoordinates);
+ } finally { set_property("choiceAdventure1251",saved); }
+ int after=spacegateEnergy();
+ smmDNRealmFinish("spacegate",smmDailyEndpointProblem("Spacegate",before,after,0,true,smmDNClean()));
+}
+
+void smmDNDrip() {
+ dailyGrindBegin("drip");
+ // Preparation can add juice; compare the final endpoint, not an assumed
+ // fixed number of ordinary adventures or a synthetic progress counter.
+ grindDrip();
+ int juice=get_property("drippyJuice").to_int();
+ smmDNRealmFinish("drip",smmDailyEndpointProblem("Drip",juice,juice,0,true,smmDNClean()));
+}
+
+void smmDNChampagne() {
+ smmDLChampagne();
+ if (!smmDNClean() || !get_property("_garbageItemChanged").to_boolean() || get_property("garbageChampagneCharge").to_int()!=0)
+  smmDTaskProblem="Champagne returned with bottle charges or its daily reset still unconfirmed";
+}
+
+void smmDNScience() {
+ // The horror requires the skill; the science-tent tentacle is separate.
+ boolean horror=have_skill($skill[Evoke Eldritch Horror]);
+ try {
+  if (horror) grindEldritchHorror(true);
+  if (!smmDNClean()) { smmDTaskProblem="Science horror did not finish cleanly"; return; }
+  if (horror && !get_property("_eldritchHorrorEvoked").to_boolean()) { smmDTaskProblem="Science did not confirm the horror summon"; return; }
+  set_property(kSpikolodonNextCombatKey,false);
+  grindEldritchTentacle(true);
+  if (!smmDNClean() || (horror && !get_property("_eldritchHorrorEvoked").to_boolean()) || !get_property("_eldritchTentacleFought").to_boolean())
+   smmDTaskProblem="Science returned without confirming all available daily fights";
+ } finally { set_property(kSpikolodonNextCombatKey,false); }
+}
+
+void smmDNBounty() {
+ if (get_property("_smm.BountyCheckDone").to_boolean()) return;
+ if (!smmDCommand("bounty")) return;
+ if (get_property("smm.dailyGrind.stopForBounty")=="true") {
+  smmDStopRun="stopped after the bounty report by smm.dailyGrind.stopForBounty";
+  return;
+ }
+ set_property("_smm.BountyCheckDone",true);
+}
+
+string smmDNDolphinReady() {
+ if (my_id()<1) return "no active character for a dolphin retrieval";
+ string reason=smmDLDolphinReady(); if (reason!="") return reason;
+ if (get_property("smm.dailyGrind.dolphin")=="false") return "dolphin retrieval is disabled";
+ item target=get_property("dolphinItem").to_item();
+ if (target==$item[none]) return "the waiting dolphin item is unknown";
+ boolean [item] wanted; wanted[target]=true;
+ if (target.current_price()<kTurnValue && museumShortfall(wanted)==0) return "the waiting item does not justify its retrieval turn";
+ return "";
+}
+
+void smmDNDolphin() {
+ item target=get_property("dolphinItem").to_item();
+ int [item] before=smmTargetHoldings();
+ grindDolphinItem();
+ int [item] after=smmTargetHoldings();
+ string problem=smmDailyRealmProblem(true,target,before[target],after[target],get_property("dolphinItem")=="" && smmDNClean());
+ if (problem!="") smmDTaskProblem=problem;
+}

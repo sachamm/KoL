@@ -2,6 +2,14 @@ import <smmDailyTasks.ash>
 int checks; int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ check(smmDailyEndpointProblem("Spacegate",20,0,0,true,true)=="","observed zero energy completes a full Spacegate block");
+ check(smmDailyEndpointProblem("Spacegate",20,1,0,true,true)!="","an early return with energy left remains incomplete");
+ check(smmDailyEndpointProblem("Spacegate",2,3,0,true,true)!="" && smmDailyEndpointProblem("Spacegate",20,-1,0,true,true)!="","regressing and unknown battery readings cannot confirm completion");
+ check(smmDailyEndpointProblem("Beer lenses",1,3,3,false,true)=="","the native third beer-lens drop confirms its endpoint");
+ check(smmDailyEndpointProblem("Beer lenses",1,1,3,false,true)!="" && smmDailyEndpointProblem("Beer lenses",1,4,3,false,true)!="","an unchanged or impossible lens count is not success");
+ check(smmDailyEndpointProblem("Beer lenses",2,1,3,false,true)!="","a reset native daily counter invalidates the observation");
+ check(smmDailyEndpointProblem("Drip",0,0,0,true,false)!="","an empty resource pool does not excuse an unfinished encounter");
+ check(smmDNDolphinReady()!="","logged-out dolphin readiness cannot look up a price or launch a retrieval");
  check(smmDailyPartyProblem(true,true,2,10,"",true)=="","Party completion requires the observed tenth free encounter");
  check(smmDailyPartyProblem(false,true,2,10,"",true)!="" && smmDailyPartyProblem(true,false,2,10,"",true)!="","failed prep or party commands cannot be hidden by native counters");
  check(smmDailyPartyProblem(true,true,2,6,"",true)!="" && smmDailyPartyProblem(true,true,2,6,"closed",true).contains_text("closed"),"early Party returns stay incomplete with the actual blocked reason");
@@ -32,7 +40,7 @@ void main() {
     check(smmDailyGingerbreadProblem(false,20)!="","a failed Gingerbread command cannot pass on counter state alone");
     check(smmDNGingerbreadReady()!="","logged-out planning refuses Gingerbread before requesting its leaderboard");
     smmDTestMode=true;
-    foreach i, task in smmDTasks if (task.id=="fantasyRealm" || task.id=="pirateRealm" || task.id=="dailyDungeon" || task.id=="gingerbread")
+    foreach i, task in smmDTasks if (($strings[fantasyRealm,pirateRealm,dailyDungeon,gingerbread,bounty,champagne,science,beerLens,ghostCostume,spacegate,drip,dolphin]) contains task.id)
         check(task.do_fn!="" && task.legacy_fn!="","new realm outcomes and the explicit legacy mode are both wired: "+task.id);
     if (failures==0) print("PASS smmDailyRealmsTest: "+checks+" checks");
     else print("FAILED smmDailyRealmsTest: "+failures+" of "+checks);
