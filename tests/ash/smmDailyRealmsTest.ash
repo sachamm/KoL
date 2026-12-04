@@ -2,6 +2,21 @@ import <smmDailyTasks.ash>
 int checks; int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ item current=$item[model train set]; item taker=$item[TakerSpace letter of Marque];
+ SmmWorkshedValue [item] values; boolean [item] owned;
+ values[current]=new SmmWorkshedValue(100,1000,1000,"measured train chain","fixture");
+ values[taker]=new SmmWorkshedValue(100,1500,1000,"measured supply conversions","fixture"); owned[taker]=true;
+ check(smmWorkshedPick(current,values,owned,100,"fixture",1100,1000)==taker,"TakerSpace can beat the train under a common evidenced horizon and context");
+ values[taker].net=1000;
+ check(smmWorkshedPick(current,values,owned,100,"fixture",1100,1000)==current,"ties preserve the installed workshed and change charge");
+ values[taker].net=1500; values[taker].evidence="";
+ check(smmWorkshedPick(current,values,owned,100,"fixture",1100,1000)==current,"unlabeled values do not justify a workshed change");
+ values[taker].evidence="fixture"; owned[taker]=false;
+ check(smmWorkshedPick(current,values,owned,100,"fixture",1100,1000)==current,"a lucrative unowned installation is not acquired implicitly");
+ owned[taker]=true;
+ check(smmWorkshedPick(current,values,owned,101,"fixture",1100,1000)==$item[none],"a different remaining horizon requires a new baseline");
+ check(smmWorkshedPick(current,values,owned,100,"changed",1100,1000)==$item[none],"changed supplies or train state invalidate the comparison");
+ check(smmWorkshedPick(current,values,owned,100,"fixture",900,1000)==$item[none] && smmWorkshedPick(current,values,owned,100,"fixture",3000,1000)==$item[none],"future and stale measurements cannot authorize a switch");
     item target=$item[Red Roger's reliquary];
     check(smmDailyRealmProblem(true,target,3,4,true)=="","one new reward and a confirmed finish satisfy the postcondition");
     check(smmDailyRealmProblem(true,target,3,3,true)!="","old owned rewards cannot confirm a new voyage");

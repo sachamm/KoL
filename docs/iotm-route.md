@@ -397,3 +397,30 @@ fixture includes the native swamp-owl seeded-weight example, invalid carriers,
 replacement refusal and inactive-route intent refusal. Sources:
 [ShrunkenHeadDatabase](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/persistence/ShrunkenHeadDatabase.java),
 `FightRequest`, and [the original mechanics analysis](https://www.loathers.net/analysis/2025-11-shrunken-head/).
+
+## Evidenced workshed comparison (December 4)
+
+The daily and direct unrestricted paths share `smmWorksheds.ash`. Without a
+values file, they preserve the established Asdon-to-owned-train behavior.
+With `smm.workshed.valuesFile` set, the selector compares owned inventory/closet
+train, TakerSpace and Asdon installations against a required installed baseline.
+Every row must match the current remaining-adventure horizon and
+`smmWorkshedContext()`, carry an evidence label and a past measurement timestamp,
+and be no older than `smm.workshed.maxAgeDays` (30 by default, capped at 365).
+Ties preserve the installed workshed; missing baseline evidence holds the change.
+
+The tab-separated map has fields `item`, `horizon`, `net`, `measured`, `evidence`,
+`context`. `net` is full-chain marginal economic value, including setup,
+conversion inputs, displaced returns and retained collection copies, not gross
+revenue. Asdon alternatives include the common configured Driving Observantly
+preparation. The context records player/path, installed workshed/change flag,
+Taker delivery/supplies and train configuration/position. Obtain the exact key
+with `ash print(smmWorkshedContext());` from a script importing the module.
+No synthetic forecast file is installed as account policy.
+
+Before replacing TakerSpace the delivery must already be collected. Workers
+recheck the selection after preparation, transfer only an owned closet item,
+and require the installed item, native daily-change flag, unchanged adventures,
+turns and installation cash. The workshed task now uses the observed worker.
+The realm/workshed fixture passes 20 checks. Comparable account measurements
+and live acceptance remain in the shared measurement/acceptance entries.

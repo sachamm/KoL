@@ -52,7 +52,7 @@ The existing paid-turn and cumulative collection-loss budgets still apply. Do no
 
 ## Further work
 
-This is the collection objective and the first rank-aware routing layer, not a claim of completed collections. Continue missing IoTM adapters in reverse release order. The spending step now makes one budgeted purchase/listing allocation across its rotating pool of verified quotes; see daily-spending.md for its ranking and cash rules. Legacy consumer coverage and collection-aware production/upgrade chains are tracked in the shared backlog. The existing common stocking helpers are guarded, but arbitrary third-party scripts and direct commands are not intercepted.
+This is the collection objective and the first rank-aware routing layer, not a claim of completed collections. Continue missing IoTM adapters in reverse release order. The spending step now makes one budgeted purchase/listing allocation across its rotating pool of verified quotes; see daily-spending.md for its ranking and cash rules. Repository legacy consumption, combat-item macros and owned-input production chains now share the collection guards described below. The existing common stocking helpers are guarded, but arbitrary third-party scripts and direct commands are not intercepted.
 
 ## Museum ranking store
 

@@ -82,13 +82,12 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 ## 5. Museum and collection
 
 - [ ] **Four stale Museum rows.** The turn-free December 3 recheck verified porcelain candy dish and Dragonscale breastplate at rank 2. Beer lens (5,558 in case / 5,554 on Museum), drum machine (11,249 / 11,247), unremarkable duffel bag (5,064 / 5,063) and van key (5,216 / 5,215) remain stale. Recheck when the Museum catches up; their displayed ranks are not current evidence. [resource ledger](resource-ledger.md#museum-refresh-2026-12-02)
-- [ ] **Collection boundaries and chains.** Audit legacy consumers outside the route and add collection-aware production/upgrade chains. The December 4 portfolio now allocates purchases/listings across multiple items without counting unrealized proceeds as cash. [collection-objective.md](collection-objective.md)
 - [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
 
 ## 6. IoTM route
 
 - [ ] **Items without an adapter**, newest first: Monodent wave and route-specific lightning allocation (the shared KoLUtils combat banisher is now implemented), Möbius ring, then everything from August 2024 back that the route does not list. [iotm-route.md](iotm-route.md)
-- [ ] **Parts left out of existing adapters**: TakerSpace workshed comparison, bat wings' other abilities, Sept-Ember fights. Peridot's selected-target win and the December 4 leaf-fight and contextual Photo Booth buff workers still need their live scenarios. [iotm-route.md](iotm-route.md)
+- [ ] **Parts left out of existing adapters**: bat wings' other abilities, Sept-Ember fights. Peridot's selected-target win and the December 4 leaf-fight and contextual Photo Booth buff workers still need their live scenarios. [iotm-route.md](iotm-route.md)
 - [ ] **The legendary seal-clubbing club** has no worker by design: its three skills need a valuation first (Across the Battlefield, Next Week, Back in Time). The Skeleton of Crimbo Past and Meat Shield Maiden workers already exist and start now that the familiars are owned; check them on a live run.
 
 ## 7. Measurements

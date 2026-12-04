@@ -7,6 +7,7 @@ import <smmDailyReceipts.ash>
 import <smmFantasyTargets.ash>
 import <smmPrismDay.ash>
 import <smmForcedNcValues.ash>
+import <smmWorksheds.ash>
 string __unrestricted_version = "0.9";
 
 /*
@@ -7596,17 +7597,7 @@ void dailyGrind() {
 		grindDolphinItem();
 	}
 
-	if (!get_property("_workshedItemUsed").to_boolean() && isAsdonWorkshed()) {
-		if (!have_item($item[model train set])) {
-			print("Asdon Martin is in the workshed but we have no model train set to swap to, leaving the Asdon in place", "orange");
-		} else {
-			// Driving Observantly outlasts the day; smm.dailyGrind.asdonTurns sets how much fuel to commit before the swap
-			int goalDuration = get_property("smm.dailyGrind.asdonTurns") == "" ? 600 : max(1, get_property("smm.dailyGrind.asdonTurns").to_int());
-			unused = fueled_asdonmartin("observantly", goalDuration); // the assert below reports a failure more clearly
-			assert(have_effect($effect[Driving Observantly]) >= goalDuration, "didn't get " + goalDuration + " turns of Driving Observantly");
-			assert(use(1, $item[model train set]), "couldn't swap the workshed to the model train set");
-		}
-	}
+	if (smmWorkshedReady()=="") assert(smmWorkshedSwitch(),"couldn't confirm the preferred owned workshed installation");
 
     int [int, string] leaderboard = gingerbreadLeaderboard();
     boolean winSprinkles = leaderboard.rank1Amount() <= 3000; // we can get to 3000 in 30 turns

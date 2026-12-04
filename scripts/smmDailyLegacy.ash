@@ -337,18 +337,11 @@ void smmDLDolphin() {
 }
 
 string smmDLWorkshedReady() {
-	if (get_property("_workshedItemUsed").to_boolean()) return "the workshed was already changed today";
-	if (!isAsdonWorkshed()) return "the Asdon Martin is not in the workshed";
-	if (!have_item($item[model train set])) return "no model train set to swap to";
-	return "";
+	return smmWorkshedReady();
 }
 
 void smmDLWorkshed() {
-	// Driving Observantly outlasts the day; smm.dailyGrind.asdonTurns sets how much fuel to commit before the swap
-	int goalDuration = get_property("smm.dailyGrind.asdonTurns") == "" ? 600 : max(1, get_property("smm.dailyGrind.asdonTurns").to_int());
-	boolean unused = fueled_asdonmartin("observantly", goalDuration); // the assert below reports a failure more clearly
-	assert(have_effect($effect[Driving Observantly]) >= goalDuration, "didn't get " + goalDuration + " turns of Driving Observantly");
-	assert(use(1, $item[model train set]), "couldn't swap the workshed to the model train set");
+	assert(smmWorkshedSwitch(),"couldn't confirm the preferred owned workshed installation");
 }
 
 void smmDLGingerbread() {
