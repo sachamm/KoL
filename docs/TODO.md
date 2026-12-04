@@ -31,7 +31,7 @@ actions or acceptance claims are part of this pass. The remaining entries
 below have not been declared complete.
 
 - **Needs a live run** (section 1). Sacha granted exclusive ownership of the open session on December 3 and closed the GUI for the guarded runner. The turn-free follow-up refreshed six Museum rows (two now verified), captured the current Bastille leaderboard and checked the new reader. This does not establish unattended acceptance or the remaining encounter scenarios.
-- **Needs measurements first** (section 7): the forced-noncombat comparisons, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
+- **Needs measurements first** (section 7): the forced-noncombat comparisons, the audit's values, the Museum valuation, the seal-clubbing club and additional ability comparisons depend on figures nobody has measured yet.
 - **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. Consumable tattoo-kit mapping and acquisition are implemented; trophy discovery and owned-outfit claims are now implemented and await live acceptance.
 
 ## 1. Check in the game first
@@ -85,7 +85,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 ## 6. IoTM route
 
-- [ ] **Items without an adapter**, newest first: Everything from August 2024 back that the route does not list. Monodent wave and route-specific lightning allocation now have evidence-gated workers; their account forecasts and live acceptance remain separate. [iotm-route.md](iotm-route.md)
+- [ ] **Additional ability comparisons (research).** The December 4 source audit found existing local/garbo workers for the older daily resource families, including Chest Mimic, Apriling instruments, spring shoes, darts, Roman Candelabra and tearaway pants. A second adapter is not itself missing daily automation. Additional per-ability comparisons need complete opportunity costs and evidence of an improvement; do not duplicate current owners merely to add a row. Monodent wave/lightning workers are implemented and await account forecasts/acceptance. [iotm-route.md](iotm-route.md)
 - [ ] **Existing adapter acceptance**: Peridot targeting and the December 4 leaf, Photo Booth, bat-wing and Hulk workers need their real scenarios. These are covered by the shared December 4 acceptance entry above; no live checks were authorized. [iotm-route.md](iotm-route.md)
 - [ ] **Legendary club valuation and acceptance.** Across the Battlefield, Next Week and Back in Time now have complete-evidence workers with native use/win/choice/landing receipts. Fresh full-chain valuations, exact Across menu evidence and their live scenarios remain required before allocation. Skeleton of Crimbo Past and Meat Shield Maiden workers also need their live scenarios.
 
@@ -105,15 +105,15 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 
 The garbo-guard items were dropped by Sacha on 2026-12-01: garbo always runs unguarded. The guard code stays, off (`smm.daily.garboGuarded`).
 
-## 9. Old notes in the scripts
+## 9. Low-priority historical ideas and research
 
-These were `TODO` comments in the scripts until 2026-12-01; the comments are gone and the notes live here. Most are small ideas, not commitments. Each names the function it sat in.
+These were `TODO` comments in the scripts until 2026-12-01; the comments are gone and the notes live here. These remain low priority: ascension-only unlocks are outside the permanent-progress objective, clan work is excluded, and the optimization ideas lack a defined benefit over an existing worker. They are retained as research, not marked implemented. Concrete receipt, restoration, resource and pricing faults found during this review were fixed. Each names the function it sat in.
 
 **`smmAutomation.ash`**
 
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
-- `redirectionDelayLocation()`: zap wand
+- `redirectionDelayLocation()`: extend the existing plus-sign redirect to the rest of zap-wand acquisition, if a concrete aftercore target needs it (ascension-only setup)
 - `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
 - `redirectionDelayLocation()`: poop deck
 - `maximizeStringForMeatDrop()`: add item-specific equips
@@ -124,7 +124,7 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **`smmUnrestricted.ash`**
 
-- kGB, pillkeeper, frosty hand (cargo pocket)
+- Compare KGB buffs and the frosty-hand Cargo pocket against their alternatives. Cargo selection and pillkeeper Lucky already have workers; the old generic note was stale. `briefcase_if_needed` is explicitly disabled in the existing library, and KGB dispenser/banish uses have other owners; changing that policy needs an opportunity-cost comparison.
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `spikolodonSneak()`: which outfit is best for each free combat

@@ -136,10 +136,10 @@ The six Maiden blessings are now registered centrally as `maiden.physical`, `mai
 | 2024-10 Clan Photo Booth | Collect one of eleven props, valued for sale or Museum progress, under the shared three-prop daily cap. Requires a VIP key and an installed clan booth; a personal unopened crate does not qualify. Each claim verifies the exact item/counter increase and unchanged turns, adventures and Meat. | Native effect claims also follow the explicit encounter-rate mood or missing-MP context; see below. |
 | 2024-10 bat wings | Observed recovery; profitable selected-target Swoop and conservative whole-kill Cauldron alternatives share native charges. | Exploration abilities remain with legacy routines. |
 | 2024-09 Sept-Ember Censer | Read today's balance, then spend embers above `emberReserve` on products that sell or close a Museum gap. Requires the item and a lower balance. | The owned-surplus Hulk fight is implemented below; structural ember use and mouthwash as a levelling tool have no route valuation. Untradeable gear is bought only for a known Museum gap. |
-| 2024-05 Mayam Calendar | Complete remaining-day evidence can replace the established ring plan; shared per-symbol costs and native reward receipts. | Account forecasts and live acceptance. |
 | 2024-06 Mini Kiwi | Trade owned ingredients at the Kiwi Kwiki Mart, including one kiwi plus one vodka for a mini kiwitini, up to `kiwiBuyCap` (default 5) a day, when the product's sale or Museum value justifies the inputs. | Consuming products, and familiar choice beyond the existing combat comparison. |
-| 2023-07 2002 Mr. Store Catalog | Allocate already collected credits across all native store rows, using shared credit costs and sale or Museum values. Claims verify exact item and credit changes and unchanged turns, adventures and Meat. The legacy close-out uses the same solver instead of always buying cookie sheets. | Collecting unclaimed credits remains with existing breakfast/login behaviour. |
+| 2024-05 Mayam Calendar | Complete remaining-day evidence can replace the established ring plan; shared per-symbol costs and native reward receipts. | Account forecasts and live acceptance. |
 | 2023-11 A Guide to Burning Leaves | The free daily jump; up to `leafCraftCap` leaf conversions per day into tradeable products, honouring Mafia's daily limits. Leaves are a Museum item: with unknown or unmet rankings they are held until `museumCopyValue.11341` prices them. | Bounded leaf monsters and tattoo-leaf acquisition/use are implemented. Ant egg and quest gear have no automatic route valuation. |
+| 2023-07 2002 Mr. Store Catalog | Allocate already collected credits across all native store rows, using shared credit costs and sale or Museum values. Claims verify exact item and credit changes and unchanged turns, adventures and Meat. The legacy close-out uses the same solver instead of always buying cookie sheets. | Collecting unclaimed credits remains with existing breakfast/login behaviour. |
 | 2022-02 combat lover's locket | Up to three identified paid carriers, evaluated against native/Sword loot and alternative familiars, including turn and combat costs. A repeated target cannot be simultaneously booked as both ordinary fight and Sword seed. | All available targets are evaluated, with dated source-specific conditional-drop models; global selection is bounded and unknown conditions remain unpriced. |
 
 The second batch lives in `smmIotmRouteMore.ash` (`more.*` workers). Its mechanics come from the local Mafia source. The December 3 Photo Booth tests pass ten offline checks; the leased live inspection verified installed access and refusal at three used props, with zero turns, adventures or Meat spent. A successful fresh prop claim and the other second-batch workers still need their live scenarios.
@@ -666,3 +666,34 @@ fixture covers full plans, repeated/wrong-ring symbols, partial baselines,
 shared holds, receipt formats and logged-out refusal. Native sources:
 `MayamCommand`, `ChoiceControl` choice 1527, and
 [the original mechanics analysis](https://www.loathers.net/analysis/2024-05-mayam-calendar/).
+
+## Existing owners before September 2024 (December 4 source audit)
+
+A second route adapter is not required merely because an older IoTM has no row
+in the executor table. The daily run delegates its existing routines and then
+garbo. This audit read the installed garbo code without running it or changing
+its installation. Its SHA-256 was
+`03cd5b237621a448ab6a20671c4a023f6cdc29f04727fed4412290002723d6d6`.
+Upstream task/resource sources were also inspected. Presence of a worker proves
+code coverage, not account access, successful execution or optimal allocation.
+
+| Resource family | Existing executable owner/evidence | Coverage boundary |
+|---|---|---|
+| Tearaway pants (2024-08) | Installed `tearawayPantsFreeFightOutfit` and leaf-fight macros; upstream `tasks/freeFight/index.ts`. | Values the native plant-adventure chance and invokes the tear-away skill. This pass does not duplicate those workers before garbo. |
+| Roman Candelabra (2024-07) | Installed target outfits/macros equip it and use its green candle; native combat sources retain their shared availability gates. | A separate full-chain comparison of every candle is not inferred from ownership. |
+| Mayam (2024-05), Mini Kiwi (2024-06) | Complete Mayam plans and Kiwi route trades documented above. | These have local executors; forecasts and live receipts remain separate. |
+| Apriling instruments (2024-04) | Local `apriling.ash`, `setupItems` and `burnNextAprilingBandQuadTom`; installed `Get April Instruments`, `Play the April piccolo` and tuba noncombat tasks; upstream `resources/aprilingband.ts`. | Local setup retains its sax/quad-tom priorities. Replacing them needs a comparable full-day plan, including the forfeited instrument slot. |
+| Dart holster and spring shoes (early 2024) | Local targeted dart selection and native banish/runaway source records; installed Bullseye and Spring Shoes Freerun workers. | Neither is an unimplemented daily resource. |
+| Free fights, copiers and familiars (2016–2023) | Local `burnFreeCombats`, `burnInstaKills`, `burn_timespinner`, locket/fax workers, familiar comparisons and named realm workers. Installed tasks include Machine Elf, God Lobster, Witchess, X-32-F, Kramco, void, LOV tunnel, mimic charging/eggs and familiar preparation. | Limits, access and profitability depend on current state. Copier collection progress remains with the completion phase. |
+| Daily menus, worksheds, gardens and currencies | Local `setupItems`, `burnFreeUseItems`, shared garden/workshed planners, Bastille, realm and resource workers. Installed tasks cover terminal enhance/enquire/extrude, KGB dispenser, Cargo pocket, campground claims and ordinary familiar setup. | Native menu ownership does not imply every reward is valued or every purchase is cooperatively intercepted. |
+| Expiring consumables, skills and organs | Diet/shared consumption gates, native skill/macro costs and the installed garbo turn-generation/daily-skill tasks. | Garbo remains unguarded by standing policy; independent source methods are outside the cooperative ASH contract. |
+
+The broad claim that all older items lack automation is therefore stale. This
+review does not claim a globally optimal policy for every ability of all 123
+monthly offerings. New comparisons need explicit resource opportunity costs and
+complete reward chains; account-specific acceptance and measurements remain in
+the shared backlog. Source references:
+[garbo daily items](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/tasks/dailyItems.ts),
+[free fights](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/tasks/freeFight/index.ts),
+[Chest Mimic](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/resources/chestMimic.ts),
+and [Apriling instruments](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/resources/aprilingband.ts).
