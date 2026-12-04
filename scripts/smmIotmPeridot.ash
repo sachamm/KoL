@@ -105,12 +105,15 @@ boolean smmIRPeridotDispatch(SmmIRWork work) {
     }
     if (equipped_amount($item[Peridot of Peril])<1 || !can_adventure(work.zone)) return false;
     string choice=get_property("choiceAdventure1557"); int autoattack=get_auto_attack(); int turns=smmIRTurns();
+    string mobius=get_property("choiceAdventure1562");
     string page; boolean selected;
     try {
-        set_property("choiceAdventure1557",0); smmIRSetAutoAttack(0);
+        set_property("choiceAdventure1557",0); set_property("choiceAdventure1562",0); smmIRSetAutoAttack(0);
         set_location(work.zone);
         // A direct, exact zone entry bypasses the legacy wandering redirect.
         page=smmIRVisit("adventure.php?snarfblat="+work.zone.to_int());
+        if (handling_choice() && last_choice()==1562 && smmMobiusHandle()) page=smmIRVisit("adventure.php?snarfblat="+work.zone.to_int());
+        if (handling_choice() && last_choice()==1562) smmMobiusHandle();
         if (handling_choice() && last_choice()==1557 && smmIRPeridotOffered(page,work.foe)) {
             selected=true; page=run_choice(1,"bandersnatch="+work.foe.to_int());
         }
@@ -119,7 +122,7 @@ boolean smmIRPeridotDispatch(SmmIRWork work) {
         try {
             if (handling_choice() && last_choice()==1557) run_choice(2); // I choose peace
         } finally {
-            set_property("choiceAdventure1557",choice); smmIRSetAutoAttack(autoattack);
+            set_property("choiceAdventure1557",choice); set_property("choiceAdventure1562",mobius); smmIRSetAutoAttack(autoattack);
         }
     }
     return selected && isWinPage(page) && last_monster()==work.foe && smmIRPeridotUsed(work.zone,get_property("_perilLocations"))

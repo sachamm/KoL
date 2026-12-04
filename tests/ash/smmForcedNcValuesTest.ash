@@ -3,6 +3,26 @@ int checks; int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
     int now=1800000000;
+    string [int] offered; offered[4]="future"; offered[7]="better";
+    SmmMobiusValue [string] timelines;
+    timelines["future"].before=13; timelines["future"].after=14; timelines["future"].horizon=100;
+    timelines["future"].net=100; timelines["future"].measured=now-100; timelines["future"].evidence="full timeline fixture"; timelines["future"].context="fixture";
+    timelines["better"].before=13; timelines["better"].after=12; timelines["better"].horizon=100;
+    timelines["better"].net=200; timelines["better"].measured=now-100; timelines["better"].evidence="full alternative fixture"; timelines["better"].context="fixture";
+    check(smmMobiusPick(offered,timelines,13,100,"fixture",now,30)=="better","Möbius compares future costs and current timeline rather than a fixed option number");
+    offered[2]=offered[7]; remove offered[7];
+    check(smmMobiusPick(offered,timelines,13,100,"fixture",now,30)=="better","reordered Möbius buttons preserve label identity");
+    check(smmMobiusPick(offered,timelines,14,100,"fixture",now,30)=="" && smmMobiusPick(offered,timelines,13,99,"fixture",now,30)=="","different Paradoxicity or remaining horizon cannot reuse a timeline forecast");
+    timelines["better"].meat=-1;
+    check(smmMobiusPick(offered,timelines,13,100,"fixture",now,30)=="future","immediate cash costs cannot escape the spending boundary");
+    timelines["future"].measured=now+1;
+    check(smmMobiusPick(offered,timelines,13,100,"fixture",now,30)=="","future evidence cannot authorize the remaining timeline choice");
+    check(!smmMobiusHandle(),"a logged-out timeline handler makes no requests");
+    string key=smmMobiusOfferKey(offered);
+    offered[8]=offered[2]; remove offered[2];
+    check(smmMobiusOfferKey(offered)==key,"the timeline context fingerprints labels rather than shuffled button numbers");
+    offered[9]="new consequence";
+    check(smmMobiusOfferKey(offered)!=key,"another available timeline branch invalidates the old future-state context");
     SmmForcedNcValue [string] rows;
     rows["first"]=new SmmForcedNcValue($location[The Haunted Billiards Room],875,1,1,2000,now-100,"measured full-chain fixture");
     rows["better"]=new SmmForcedNcValue($location[The Haunted Bathroom],105,1,2,3000,now-100,"second measured full-chain fixture");

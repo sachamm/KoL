@@ -2,6 +2,7 @@ import <smmUtils.ash>
 import <smmMuseumPolicy.ash>
 import <smmSpend.ash>
 import <smmTargets.ash>
+import <smmMobius.ash>
 
 // Executable, incremental aftercore route. Prices are estimates, not booked sales.
 string __smm_iotm_route_version = "1.1";
@@ -135,7 +136,17 @@ int smmIRQuote(item it) { return mall_price(it); }
 int smmIRTurns() { return my_turncount(); }
 boolean smmIRAdventure(location zone) {
     if ((zone.environment=="underwater" || get_property("_seadentWaveZone")==zone.to_string()) && have_effect($effect[Fishy])<1) return false;
-    return adv1(zone,-1,"");
+    string mobius=get_property("choiceAdventure1562");
+    boolean went;
+    try {
+        set_property("choiceAdventure1562",0);
+        went=adv1(zone,-1,"");
+        // A ring noncombat is a free interruption. Resolve its exact offered
+        // labels, then try the planned encounter once, never fish in a loop.
+        if (handling_choice() && last_choice()==1562 && smmMobiusHandle()) went=adv1(zone,-1,"");
+        if (handling_choice() && last_choice()==1562) smmMobiusHandle();
+    } finally { set_property("choiceAdventure1562",mobius); }
+    return went;
 }
 void smmIRSetAutoAttack(int attack) { set_auto_attack(attack); }
 boolean smmIRCreate(int copies, item it) { return create(copies,it); }

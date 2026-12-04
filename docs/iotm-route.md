@@ -424,3 +424,31 @@ and require the installed item, native daily-change flag, unchanged adventures,
 turns and installation cash. The workshed task now uses the observed worker.
 The realm/workshed fixture passes 20 checks. Comparable account measurements
 and live acceptance remain in the shared measurement/acceptance entries.
+
+## Möbius timeline choices (December 4)
+
+Route zone entry and Peridot targeting now handle choice 1562 by its current
+labels. The neutral "I'm not messing with the timeline!" is identified from
+the menu, not a presumed shuffled option number. A free interruption is
+resolved before at most one retry of the planned encounter; no fishing loop is
+added and the ring is not equipped at an invented accessory/encounter value.
+
+`smm.IR.mobiusValuesFile` can supply evidenced alternatives relative to the
+neutral baseline. Its tab-separated map fields are `label`, `before`, `after`,
+`horizon`, `net`, `measured`, `evidence`, `context`, `product`, `quantity`, `buff`,
+`duration`, `meat`, `adventures`, `remember`. The state/horizon must match exactly;
+context comes from `smmMobiusContext()` while the choice is pending and includes
+stock certificates, memory charges, today's cops and the full offered label
+set. Net value covers future effects, delayed consequences, changed ring
+modifiers and displaced returns. It is not just the immediate item price.
+The default maximum age is 30 days (`smm.IR.mobiusMaxAgeDays`, capped at 365).
+No real account forecast file is created by offline tests.
+
+Without a fresh positive comparison the handler preserves the timeline. Paid
+cash/adventure alternatives, ambiguous labels and incomplete reward metadata
+are excluded. Execution verifies the same game day, free choice completion,
+expected Paradoxicity and exact declared item/effect/cash/adventure/memory
+changes. A mismatch stops the worker for review; forecast value is not booked
+as realized income. Native source: `ChoiceAdventures` dynamic label spoilers and
+`ChoiceControl` timeline tracking. The forced-choice fixture covers shuffled
+labels, horizon/state changes, cost refusal and unavailable evidence.
