@@ -110,7 +110,8 @@ void testPriceAuditCoverage() {
  SmmDPriceAudit audit = smmDAuditPrices(purchases, quotes);
  check(audit.requests == 3 && audit.items == 2 && audit.requestMeat == 1110, "mall audit excludes NPC transactions but includes every mall request");
  check(audit.flaggedRequests == 1 && audit.potentialExcess == 34, "a cheap first purchase cannot mask an expensive later purchase of the same item");
- check(smmDPriceAuditProblem(audit).contains_text("potential"), "request evidence does not claim confirmed fills or proven overpayment");
+ check(smmDPriceAuditWarning(audit).contains_text("potential"), "request evidence does not claim confirmed fills or proven overpayment");
+ check(smmDPriceAuditProblem(audit) == "", "a request over the cap is a warning, not a stop");
  check(audit.quotedItems == 2 && audit.quotedMeat == 1110, "coverage is distinct from whether requests pass the cap");
  quotes["seal tooth"] = 100;
  audit = smmDAuditPrices(purchases, quotes);
@@ -127,6 +128,19 @@ void testPriceAuditCoverage() {
  check(audit.uncheckedItems == 2 && smmDPriceAuditProblem(audit) != "", "zero quote coverage does not claim success");
  audit = smmDAuditPrices(smmDParsePurchases("buy 1 oversized sparkler for 900 each from Clan Underground Fireworks Shop\n"), quotes);
  check(audit.items == 0 && smmDPriceAuditProblem(audit) == "", "no mall requests require no mall price quotes");
+ string garboLog = "buy 1 drum machine for 1000 each from shop #3 on 20261126\n"
+  + "smmDaily: garbo [on] - fence, garbo -N, unfence\n"
+  + "buy 1 one-day ticket to Dinseylandfill for 154999 each from shop #4 on 20261204\n"
+  + "smmDaily: nightcap.before [on] - nightcap\n"
+  + "buy 1 seal tooth for 500 each from shop #5 on 20261204\n";
+ SmmDPurchase [int] tagged = smmDParsePurchases(garboLog);
+ check(!tagged[0].garbo && tagged[1].garbo && !tagged[2].garbo, "a purchase belongs to garbo only between garbo's task header and the next one");
+ quotes["one-day ticket to Dinseylandfill"] = 134709;
+ quotes["drum machine"] = 1000;
+ quotes["seal tooth"] = 1000;
+ audit = smmDAuditPrices(tagged, quotes);
+ check(audit.garboFlagged == 1 && audit.garboExcess > 0 && audit.flaggedRequests == 0, "garbo's request over the cap is reported apart");
+ check(smmDPriceAuditProblem(audit) == "" && smmDPriceAuditWarning(audit) == "", "garbo's own buys are left out of the warning");
  audit.evidenceProblem = "could not write the price audit evidence";
  check(smmDPriceAuditProblem(audit) != "", "missing evidence persistence cannot yield a verified audit");
 }

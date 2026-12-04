@@ -770,6 +770,8 @@ void smmDTReport() {
 	smmSpendReport();
 	smmDDietReport();
 	SmmDPriceAudit prices = smmDPriceCheck();
+ string priceWarning = smmDPriceAuditWarning(prices);
+ if (priceWarning != "") print("smmDaily: price audit warning (the day can still finish): " + priceWarning, "orange");
  string finance = smmDPriceAuditProblem(prices);
  string budget = smmDBudgetProblem(smmSpendNet(), smmSpendSpent(), smmSpendOperating(), smmSpendDietPurchases(), smmSpendFraction());
  if (budget != "") {
