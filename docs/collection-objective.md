@@ -83,3 +83,28 @@ utility fixture passes 222 checks and the daily gate passes 702; current Mafia
 compiles both `smmdaily` and recovery. External scripts, combat item submission
 and arbitrary purchase/choice URLs require their own explicit boundary; these
 checks do not claim to intercept KoLmafia globally.
+
+## Garbo value previews (December 4)
+
+`museum-values export <requested-items.tsv> <new-smm-preview.json>` writes a
+reviewable JSON object in garbo's current `garbo_item_values.json` format plus
+an evidence TSV. The request map contains `item`, `true/false`. Output must be
+a new `smm-*.json` basename; it cannot overwrite existing previews or install
+account policy. No export was run against an account during offline work.
+
+Each included item needs fresh cached Museum evidence matching the actual
+Display Case count (seven days by default, `smm.IR.valueExportMaxRankAgeDays`,
+maximum 30). Missing/future evidence refuses. The next copy's sale estimate
+uses bounded liquidation capacity after existing stock. A needed copy can use
+its known attainable replacement price or an explicit `museumCopyValue`.
+Rank utility is included only when `smm.IR.museumRankValue` is explicitly set;
+no empirical Meat price for a rank is invented. The evidence table separates
+sale, replacement and utility instead of labeling their sum realized income.
+
+These are one-copy marginal snapshots: inventory, market depth and rank tiers
+change them. Review the evidence before using a preview with garbo. The format
+follows upstream
+[`price_garbo.ts`](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/price_garbo.ts)
+and [`garboValue.ts`](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/garboValue.ts).
+The seven-case fixture covers stale/unknown inputs, missing retained value,
+explicit utility, completed tiers and JSON omission of unknown rows.
