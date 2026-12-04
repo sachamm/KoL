@@ -34,9 +34,15 @@ is charged once. Cast and combat-prefix wrappers recheck the actual cost and
 do not trigger MP recovery to cross the reserve. Paid actions charge both
 the shared adventure pool and the route's daily cap; Cup rewards also charge
 the shared liver pool. Preparation refuses an unaffordable declared cast.
-Other combat/setup skills and arbitrary legacy or diet consumption require
-their own explicit models and enforcement; pool registration does not
-intercept native methods globally.
+The diet subtracts other owners' organ holds from its planned capacity,
+including capacity supplied by gear and cleaners. Each consumed unit checks
+its modeled stomach/liver/spleen costs before preparation and again after
+acquisition. Shotglass units retain their zero liver cost; any other owner's
+liver hold disables a nightcap. Diet sweat, summon, Recall and Ode casts use
+the shared skill reservation gate. The shared consumption helpers and
+`use_skill_if_needed` also enforce applicable holds. Other direct native
+combat/setup and legacy calls still need explicit models; importing the
+planner does not intercept them globally.
 Shared skill selectors also honor explicit MP holds, even for skills without
 a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
 active reservation, the prior selector eligibility behavior is retained.

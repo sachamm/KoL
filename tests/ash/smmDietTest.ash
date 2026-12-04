@@ -419,6 +419,31 @@ void testChocolateStock() {
 	check(count(smmDietOptimize(s).rows)==0,"an exhausted shared chocolate counter produces no serving");
 }
 
+void testReservations() {
+	DietSpec spec; spec.hasSize=true; spec.size=dtoSize(2,1,0);
+	int id=count(dtoSpecs); dtoSpecs[id]=spec;
+	DietRow row; row.name="reservation fixture"; row.spec=id;
+	check(smmDietResourceCosts(row)["organ.stomach"]==2 && smmDietResourceCosts(row)["organ.liver"]==1,"diet units declare all positive modeled organ costs");
+	row.mime=true;
+	check(smmDietResourceCosts(row)["organ.liver"]==0,"the shotglass's genuinely free liver unit is retained in the diet model");
+	SmmRPResource [string] pools;
+	SmmRPReservation [int] holds;
+	holds[0]=new SmmRPReservation("organ.stomach","other.task",1);
+	holds[1]=new SmmRPReservation("organ.liver","other.task",1);
+	check(!smmDietResourcesReady(row,"diet.fixture",pools,holds),"unknown logged-out space cannot breach another task's hold");
+	pools["organ.stomach"]=new SmmRPResource("stomach",3,true,"");
+	check(smmDietResourcesReady(row,"diet.fixture",pools,holds),"a shotglass unit fits exactly above the stomach hold without touching held liver space");
+	row.mime=false;
+	check(!smmDietResourcesReady(row,"diet.fixture",pools,holds),"a normal drink cannot use the held liver capacity");
+	row.isNightcap=true; spec.size=dtoSize(0,0,0); dtoSpecs[id]=spec;
+	check(!smmDietResourcesReady(row,"diet.fixture",pools,holds),"overdrinking cannot invalidate a liver hold even with a nominally zero-size row");
+	row.isNightcap=false;
+	check(smmDietResourcesReady(row,"diet.fixture",pools,holds),"organ-free turn generation remains eligible");
+	clear(holds); row.isNightcap=true;
+	check(smmDietResourcesReady(row,"diet.fixture",pools,holds),"without other owners' holds the native nightcap policy is preserved");
+	remove dtoSpecs[id];
+}
+
 void main() {
 	testAverage();
 	testRule();
@@ -431,6 +456,7 @@ void main() {
 	testPhases();
 	testArgs();
 	testChocolateStock();
+	testReservations();
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }
