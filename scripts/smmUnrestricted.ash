@@ -2765,8 +2765,9 @@ void grindTotCostume(item costume) {
 
 void applyMummingBuffs() {
 	print("applyMummingBuffs", "green");
+	if (available_amount($item[mumming trunk])<1) return;
 	familiar old_familiar = my_familiar();
-	visit_url("/inv_use.php?which=3&pwd&whichitem=9592", true, false); // prime the pump
+	try {
 
 	if (my_daycount() == 1) {
 		safeMumming($familiar[Gelatinous Cubeling], "myst"); // extra mys gain
@@ -2792,7 +2793,9 @@ void applyMummingBuffs() {
 			safeMumming($familiar[Optimistic Candle], "myst"); // hot dmg (mp), extra mys gain
 	}
 
-	if (!use_familiar(old_familiar)) abort("unable to switch back to original familiar");
+	} finally {
+		if (my_familiar()!=old_familiar && !use_familiar(old_familiar)) abort("unable to switch back to original familiar after mumming");
+	}
 }
 
 

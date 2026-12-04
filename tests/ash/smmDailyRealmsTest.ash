@@ -7,6 +7,7 @@ void main() {
  check(smmDailyOwnedCraftMethod("Meatpasting",1,0,0,0,true,0) && !smmDailyOwnedCraftMethod("Meatpasting",1,0,0,0,false,0),"only Knoll access removes the implicit paste requirement");
  check(smmDailyOwnedCraftMethod("Nash Crosby's Still",2,0,0,0,false,2) && !smmDailyOwnedCraftMethod("Nash Crosby's Still",3,0,0,0,false,2),"the known free still method is bounded by its remaining uses");
  check(!smmDailyOwnedCraftMethod("Jewelry-making pliers",1,0,10,10,true,10),"unmodeled native fees remain outside a free recipe authorization");
+ check(smmDailyOwnedCraftMethod("Cooking (fancy) (Advanced Saucecrafting)",1,0,1,0,false,0) && !smmDailyOwnedCraftMethod("Cooking (fancy) (Advanced Saucecrafting)",1,0,0,0,false,0),"native skill suffixes retain the fancy crafting capacity check");
  check(!smmSpendLibraryCraft(1,$item[meat paste]),"a logged-out interpreter cannot authorize daily crafting");
  check(smmDailyEndpointProblem("Spacegate",20,0,0,true,true)=="","observed zero energy completes a full Spacegate block");
  check(smmDailyEndpointProblem("Spacegate",20,1,0,true,true)!="","an early return with energy left remains incomplete");

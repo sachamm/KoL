@@ -963,3 +963,10 @@ fallback when prices are unknown. This does not value hypothetical future
 Oasis turns or expand the historical economics table's conditional rewards.
 The 72-case dressup fixture includes logged-out refusal; the Utils fixture
 passes 285 checks including eight destination/quantity cases.
+Mummery preparation now lets the native command open its own menu, verifies the
+native costume use and exact familiar modifier, and restores the original
+familiar even after a failed preparation. Already spent costumes keep their
+existing destinations; unavailable familiars are skipped. No HP/Mysticality
+utility was invented to replace the established familiar assignments. Native
+`MummeryCommand`/`MummeryRequest` define the seven costumes and receipt format.
+The updated outcome fixture passes 47 checks; the Utils fixture passes 292.
