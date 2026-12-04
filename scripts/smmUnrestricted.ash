@@ -3436,8 +3436,10 @@ boolean LOVprep() {
 		cli_execute("fr quest"); // getFantasyrealmQuest(); // need the FantasyRealm G. E. M.
 	cli_execute("uneffect arrowsmith, sonata, cantata, ur-kel");
 	buffIfNeededWithUneffect($skill[The Magical Mojomuscular Melody]);
-	if (my_class() == $class[pastamancer] && have_skill($skill[Dismiss Pasta Thrall]))
-		smmRPUseSkill($skill[Dismiss Pasta Thrall]);
+	if (my_thrall()!=$thrall[none]) {
+		if (!have_skill($skill[Dismiss Pasta Thrall]) || !smmRPUseSkill(1,$skill[Dismiss Pasta Thrall]) || my_thrall()!=$thrall[none])
+			abort("LOV preparation could not dismiss the active pasta thrall; its stat/damage effects invalidate the puzzle outfit.");
+	}
 
 	string maxString = "-familiar, -melee, pickpocket chance, init";
 	if (!have_item($item[broken champagne bottle]) || to_int(get_property("garbageChampagneCharge")) == 0) {

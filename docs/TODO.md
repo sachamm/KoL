@@ -112,7 +112,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmAutomation.ash`**
 
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
-- `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
 - `redirectionDelayLocation()`: zap wand
 - `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
@@ -123,7 +122,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmConsult.ash`**
 
 - `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
-- `customScriptWithDefaultKillHelperTop()`: redo this WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
 
 **`smmUnrestricted.ash`**
 
@@ -131,7 +129,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
 - `burnFax()`: figure out benefit from other fams
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
-- `LOVprep()`: detect specific thrall that causes a problem
 - `spikolodonSneak()`: which outfit is best for each free combat
 - `grindJelly()`: make this more general, look for specific buffs
 - `grindSpacegate()`: sniff value and switch based on that

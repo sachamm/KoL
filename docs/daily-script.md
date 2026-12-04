@@ -889,3 +889,19 @@ and scripts restore on every exit. A mismatch prevents further allocation.
 The current offline decision fixture passes 21 checks and the existing carrier
 failure/reselection fixture passes 56. Actual chain values and live scenarios
 remain in the shared measurement and acceptance entries.
+
+The December 4 legacy review removes the invented 400% item/Meat outfit floor
+from paid vote-monster valuation. It uses actual equipped modifiers and excludes
+unmodeled conditional drops, so a guessed future outfit cannot authorize a paid
+redirect. Existing free-vote and explicit collection-target policies remain.
+LOV preparation now checks the actual active pasta thrall, requires a successful
+dismissal and verifies it is gone before constructing the puzzle outfit.
+
+Combat refreshes the current fight before recording the original attack/defense
+used by its debuff model. A changed or finished fight refuses automation. This
+fixes the old ordering where a later refresh corrected Mafia's live stats but
+left the saved original baseline stale. Redundant refreshes before the first
+debuff and an unreachable duplicate lice block were removed. Earlier combat
+history is not added to the new damage sample. The entrypoint compiles and the
+existing combat (62) and dressup (71) fixtures pass; real encounter acceptance
+remains separate.

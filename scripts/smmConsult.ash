@@ -821,12 +821,6 @@ DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction
 		numberOfTurns++;
 		fractionDone = potentialfractionDone;
 	}
-	potentialfractionDone = fractionDone * (1.0 - (0.3 * delevellingMultiplier));
-	if (have_item($item[Great Wolf's lice]) && monster_phylum() == $phylum[beast] && (fractionDone > debuffNeeded && potentialfractionDone < debuffNeeded)) {
-		actions[i++] = new ActionRecord(false, false, $skill[none], $item[Great Wolf's lice]);
-		numberOfTurns++;
-		fractionDone = potentialfractionDone;
-	}
 
 	// COST ITEMS
 // 	if (have_item($item[crayon shavings]) && fractionDone > debuffNeeded) {
@@ -1420,11 +1414,8 @@ string doPickpocketAndDebuff(monster foe, int monsterHP, string scriptSoFar) {
 	string scriptString = scriptSoFar;
 	scriptString = doPickpocket(foe, monsterHP, scriptString);
 
-	// WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
-	string pageString = resyncMonsterStats();
-
 	// DEBUFF
-	scriptString = doDebuff(foe, real_monster_hp(pageString), scriptString);
+	scriptString = doDebuff(foe, real_monster_hp(""), scriptString);
 
 	return scriptString;
 }
@@ -2193,6 +2184,13 @@ string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
 
 
 void initConsult(monster foe) {
+	// Refresh before capturing original stats: the debuff model uses this
+	// baseline even after later refreshes, and may be invoked after a replace.
+	string fresh;
+	if (current_round()>0) {
+		fresh=resyncMonsterStats();
+		if (current_round()==0 || last_monster()!=foe) abort("Combat changed while refreshing its original stats; reassess before automating.");
+	}
 	gkMonsterOriginalAttack = monster_attack();
 	gkMonsterOriginalDefense = monster_defense();
 
@@ -2218,8 +2216,7 @@ string customScriptWithDefaultKillHelperTop(int initround, monster foe, string a
 	if (currentRound == 1)
 		scriptString = doPickpocketAndDebuff(foe, monsterHP, scriptString);
 	else {
-		string pageString = resyncMonsterStats();
-		monsterHP = real_monster_hp(pageString);
+		monsterHP = real_monster_hp("");
 		scriptString = doDebuff(foe, monsterHP, scriptString);
 	}
 	currentRound = current_round();

@@ -575,7 +575,7 @@ boolean wantVoteMonster() {
 	return (freeVoteFightsDone < 3 || !freeWanderingMonstersOnly())
 			&& (freeVoteFightsDone < 3
 				|| voteMonster == $monster[terrible mutant] || voteMonster == $monster[annoyed snake] || voteMonster == $monster[slime blob]
-				|| monsterTotalMeatValue(voteMonster, true, max(400, item_drop_modifier()), max(400, meat_drop_modifier())) > kTurnValue)
+				|| monsterTotalMeatValue(voteMonster, false, item_drop_modifier(), meat_drop_modifier()) > kTurnValue)
 			&& (!wanderingMonstersBad(dressupMaxString))
 	;
 }
