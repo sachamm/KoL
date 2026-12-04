@@ -148,3 +148,23 @@ Other settings:
 - Not done yet: PirateRealm still always goes for Red Roger's reliquary, and the Drip choices are fixed. Both need new routes in their own scripts.
 
 A missing li'l pirate or ninja costume, or a missing FantasyRealm reward, now prints a red warning and the run continues, so one failure no longer leaves the later daily resources unused.
+
+## Collection portfolio (December 4)
+
+After positive-return purchases, `smmSpendRun` now uses one bounded quote pool
+and one allocation for collection purchases and surplus listings. It makes no
+purchase probes before comparing items. Verified sale discounts come first
+(top-ten gaps before first-place gaps); other rank gaps are ordered by their
+full quoted ceiling cost. Non-sale gaps must fit in full. Sale quantities may
+use a smaller allocation, and every actual buy rechecks the live daily budget
+and the common average-price ceiling. Quote discovery rotates across stored
+Museum items using `smm.spend.portfolioCursor` and `smm.spend.maxLookups`.
+
+Only inventory beyond the buffered first-place target, operating stock and
+earmarked holds may be listed. Unknown rankings cannot authorize a listing.
+Listings never increase the allowance: proceeds enter the cash ledger only
+when a sale actually occurs. Existing lower shop prices and per-buyer limits
+are retained. This is a deterministic bounded allocation, not a claim of a
+global optimum or of available bulk quantities at a mall quote. The offline
+Museum-order fixture covers cross-item competition, input evidence preservation,
+whole-gap affordability, unknown rankings and unrealized sale proceeds.
