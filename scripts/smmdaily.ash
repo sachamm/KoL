@@ -50,7 +50,9 @@ void main(string command) {
 		break;
 	case "run":
 		smmDailyHeader();
-		smmDRun(rest);
+		string acquisition=smmAcquisitionBuyAdapter;
+		try { smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmDRun(rest); }
+		finally { smmAcquisitionBuyAdapter=acquisition; }
 		break;
 	case "status":
 		smmDailyHeader();

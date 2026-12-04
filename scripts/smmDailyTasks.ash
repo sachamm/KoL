@@ -261,8 +261,11 @@ void smmDTGarboRun(string task, string command) {
 	boolean finished = false;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
 	string confirmBefore = smmDGet("garbo_autoUserConfirm");
+ string acquisitionBefore=smmAcquisitionBuyAdapter;
  string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
+		// Sacha's standing policy: garbo runs unguarded by default.
+		if (!smmDSettingBool("garboGuarded")) smmAcquisitionBuyAdapter="";
 		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
   // has none, so an old one must not keep the day's later tasks waiting.
@@ -277,6 +280,7 @@ void smmDTGarboRun(string task, string command) {
   finally {
    if (autoConfirm) smmDSet("garbo_autoUserConfirm", confirmBefore);
    smmDSet("autoSatisfyWithCloset", closetBefore);
+   smmAcquisitionBuyAdapter=acquisitionBefore;
   }
 	}
 	int bought = smmDBookPurchases() - operatingBefore;

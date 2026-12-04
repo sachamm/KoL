@@ -2428,7 +2428,7 @@ boolean acquireFreeCraftingIngredients(FreeCraftingChoice choice, int [item] pri
 		missing = max(0, amount - item_amount(ingredient));
 		if (missing > 0) {
 			int limit = freeCraftingIngredientPrice(ingredient, prices);
-			if (limit <= 0 || buy(missing, ingredient, limit) < missing) {
+			if (limit <= 0 || smmAcquisitionBuy(missing, ingredient, limit) < missing) {
 				print("Could not buy " + ingredient + " at the ranked price; stopping free crafting.", "orange");
 				return false;
 			}
@@ -3216,7 +3216,7 @@ item defaultZap(boolean zapMoreThanOncePerDay) {
 		$item[tiny plastic sauceror],
 	});
 
-	retrieve_item(zapItem);
+	smmAcquisitionRetrieve(1,zapItem);
 	checkIfRunningOut(zapItem, 50);
 	int zapItemPrice = current_price(zapItem);
 	string zapResultString = cli_execute_output("zap " + zapItem);
@@ -3280,7 +3280,7 @@ void setupItems() {
 	}
 
 	if (item_amount($item[runed taper candle]) == 0)
-		buy($item[oversized sparkler]);
+		smmAcquisitionBuy(1,$item[oversized sparkler],0);
 	fullAcquire(gkFishyGearToGet);
 
 	if (item_amount($item[soap knife]) > 0)
@@ -5184,7 +5184,7 @@ boolean tquillaEat(item foodItem, int spleenReduction, int numberToEat, item pre
 // 	checkIfRunningOut($item[Special Seasoning], (fullness_limit() * kDaysOfEats) / foodItem.fullness);
 
 	if (preeatItem != $item[none]) {
-		assert(retrieve_item(numberToEat, preeatItem), "tquillaEat: couldn't retrieve enough " + preeatItem);
+		assert(smmAcquisitionRetrieve(numberToEat, preeatItem), "tquillaEat: couldn't retrieve enough " + preeatItem);
 		checkIfRunningOut(preeatItem, (fullness_limit() * kDaysOfEats) / foodItem.fullness);
 	}
 
@@ -5298,11 +5298,11 @@ boolean tquillaDrink(item drinkItem, int spleenReduction, int numberToDrink, ite
 	assert(my_spleen_use() >= (spleenReduction * numberToDrink), "tquillaDrink: not enough spleen use, drinking will reduce spleen by " + (spleenReduction * numberToDrink));
 
 	// ensure we have everything
-	assert(retrieve_item(numberToDrink, drinkItem), "tquillaDrink: couldn't retrieve enough " + drinkItem);
+	assert(smmAcquisitionRetrieve(numberToDrink, drinkItem), "tquillaDrink: couldn't retrieve enough " + drinkItem);
 	checkIfRunningOut(drinkItem, (myLimitWithoutStooper * 10) / drinkItem.inebriety); // make sure we have enough for 10 days of use
 
 	if (preDrinkItem != $item[none]) {
-		assert(retrieve_item(numberToDrink, preDrinkItem), "tquillaDrink: couldn't retrieve enough " + preDrinkItem);
+		assert(smmAcquisitionRetrieve(numberToDrink, preDrinkItem), "tquillaDrink: couldn't retrieve enough " + preDrinkItem);
 		checkIfRunningOut(preDrinkItem, (myLimitWithoutStooper * 10) / drinkItem.inebriety);
 	}
 
@@ -6534,7 +6534,7 @@ void prepForSea(location seaLocation, boolean isGrinding) {
 // dress for success in the sea
 void dressForSea(location seaLocation, boolean isGrinding) { // sea_quest sea quest
 	boolean unused;
-	retrieve_item($item[cozy scimitar]);
+	smmAcquisitionRetrieve(1,$item[cozy scimitar]);
 
 	string selectorString = "item";
 	string familiarString = "robortender [tracker]";

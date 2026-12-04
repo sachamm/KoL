@@ -248,6 +248,19 @@ int smmSpendBuy(SmmSpendOffer offer, string reason) {
 	return spent;
 }
 
+string smmSpendAcquisitionEpoch() { return smmRPEpoch()+":"+my_id(); }
+int smmSpendLibraryBuy(int quantity,item it,int requested) {
+ string epoch=smmSpendAcquisitionEpoch();
+ if (my_id()<1 || get_property("smm.daily.active")!=epoch || !smmSpendStarted() || current_round()>0 || handling_choice()) return 0;
+ float average=smmSpendAveragePrice(it);
+ int limit=smmDailyPurchaseLimit(requested>0 ? requested : smmPriceCap(average),average);
+ if (quantity<1 || it==$item[none] || limit<1 || get_property("smm.daily.active")!=smmSpendAcquisitionEpoch() || epoch!=smmSpendAcquisitionEpoch()) return 0;
+ SmmSpendOffer offer; offer.it=it; offer.quantity=quantity; offer.limit=limit;
+ int before=item_amount(it);
+ smmSpendBuy(offer,"cooperative KoLUtils acquisition");
+ return max(0,item_amount(it)-before);
+}
+
 // Pass 1: positive return. The buy map lists items with what one copy is worth
 // to us and how many to keep on hand. A copy priced under that worth returns
 // more than it costs. Best return per Meat first.

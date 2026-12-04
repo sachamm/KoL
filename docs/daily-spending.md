@@ -168,3 +168,18 @@ are retained. This is a deterministic bounded allocation, not a claim of a
 global optimum or of available bulk quantities at a mall quote. The offline
 Museum-order fixture covers cross-item competition, input evidence preservation,
 whole-gap affordability, unknown rankings and unrealized sale proceeds.
+
+During `smmdaily run`, cooperative KoLUtils acquisition uses an interpreter-local
+typed purchase callback into `smmSpendLibraryBuy`. Explicit buys, `newAcquire`,
+`fullAcquire`, Museum replenishment, store deficit retrieval and Asdon fuel
+purchases use the shared half-net allowance and verified average-plus-10%
+ceiling. Refused or partial purchases cannot fall through to native automatic
+retrieval. Owned closet/storage moves remain available; implicit recipe sourcing,
+fees and paid crafting are excluded under this policy. Purchases execute
+sequentially so one offer cannot reuse cash already committed to another.
+The callback is restored even on an abort. Plain garbo explicitly clears it
+for its worker and restores it afterward, preserving Sacha's unguarded policy.
+This covers cooperative repository calls in the daily interpreter; independent
+scripts, purchase URLs and arbitrary native recovery still have separate
+boundaries. KoLUtils also preserves the purchased Asdon fuel identity and stops
+when a fuel request makes no progress rather than buying repeatedly.

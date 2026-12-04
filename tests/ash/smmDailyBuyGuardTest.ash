@@ -11,6 +11,8 @@ void offer(int quantity, int requested, float average, int budget, int wantQty, 
  }
 }
 void main() {
+ check(smmSpendAcquisitionEpoch()==smmDEpoch(),"the cooperative buyer uses the engine's character-specific epoch rather than the shorter resource epoch");
+ check(smmSpendLibraryBuy(1,$item[seal tooth],100)==0,"a logged-out or inactive policy cannot authorize a native purchase");
  // The price cap is the average plus 10% (Sacha, 2026-11-30): 100.9 caps at 110.
  offer(10, 0, 100.9, 1000, 9, 110);
  offer(10, 200, 100.9, 1000, 9, 110);
