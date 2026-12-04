@@ -102,7 +102,7 @@ boolean smmIRClubDispatch(SmmIRWork work) {
      || work.zone!=row.zone || work.foe!=row.carrier || work.option!=row.horizon || !smmIRClubReady(work.kind,row)
      || work.companion!=my_familiar() || work.companion_equipment!=equipped_item($slot[familiar])
      || work.allowed_turns!=(work.kind=="club.backtime" ? 0 : row.horizon+1)) return false;
- if (work.kind=="club.across" && smmIRSeaLastZone(smmIRVisit("charpane.php"))!=row.zone) return false;
+ if (work.kind=="club.across" && (smmIRSeaLastZone(smmIRVisit("charpane.php"))!=row.zone || !smmIRClubReady(work.kind,row))) return false;
  string fixed=get_property("stopForFixedWanderer");
  try {
  if (work.kind=="club.nextweek") {
@@ -118,7 +118,8 @@ boolean smmIRClubDispatch(SmmIRWork work) {
   set_property("smm.IR.lastWin","");
   SmmIRWork carrier=smmIRCopyWork(work); carrier.kind="peridot.target"; carrier.parameters=""; carrier.allowed_turns=1;
   initial=smmIRPeridotDispatch(carrier);
-  if (get_property(smmIRClubCounter(work.kind)).to_int()!=used+1 || get_property("smm.IR.lastWin")!=smmRPEpoch()+":"+row.carrier.to_int()) return false;
+  if (get_property(smmIRClubCounter(work.kind)).to_int()!=used+1 || get_property("smm.IR.lastWin")!=smmRPEpoch()+":"+row.carrier.to_int()
+      || !smmIRPeridotUsed(row.zone,get_property("_perilLocations"))) return false;
   if (work.kind=="club.across") {
    if (!handling_choice() || last_choice()!=row.choice_id) return false;
    int option=smmIRClubOption(available_choice_options(),row.option_label,row.target);
