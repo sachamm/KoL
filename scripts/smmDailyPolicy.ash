@@ -37,6 +37,14 @@ boolean smmDailyCraftMethod(string method, int quantity, int cooks, int mixes) {
  return false; // fees, paid turns, currencies and unknown methods need a model
 }
 
+boolean smmDailyOwnedCraftMethod(string method,int quantity,int paidTurns,int cooks,int mixes,boolean knoll,int stills) {
+ if (quantity<1 || paidTurns!=0) return false;
+ if (smmDailyCraftMethod(method,quantity,cooks,mixes)) return true;
+ if (method=="Meatpasting" || method=="Meatpasting (not untinkerable)") return knoll;
+ if (method=="Nash Crosby's Still") return stills>=quantity;
+ return false;
+}
+
 int smmDailyCraftPurchaseLimit(int quantity, float inputValue, int configured) {
  return quantity > 0 && inputValue > 0 && configured > 0 ? max(0, min(configured, floor(inputValue / quantity))) : 0;
 }

@@ -249,6 +249,13 @@ int smmSpendBuy(SmmSpendOffer offer, string reason) {
 }
 
 string smmSpendAcquisitionEpoch() { return smmRPEpoch()+":"+my_id(); }
+boolean smmSpendLibraryCraft(int quantity,item product) {
+ string epoch=smmSpendAcquisitionEpoch();
+ if (my_id()<1 || quantity<1 || product==$item[none] || get_property("smm.daily.active")!=epoch || current_round()>0 || handling_choice()) return false;
+ boolean allowed=smmDailyOwnedCraftMethod(craft_type(product),quantity,creatable_turns(product,quantity,false),free_cooks(),free_mixes(),knoll_available(),stills_available());
+ if (!allowed) print("Daily crafting held for "+product+": recipe fees, turns or special methods need an explicit model; an owned ingredient list alone is insufficient.","orange");
+ return allowed && epoch==smmSpendAcquisitionEpoch() && get_property("smm.daily.active")==epoch;
+}
 int smmSpendLibraryBuy(int quantity,item it,int requested) {
  string epoch=smmSpendAcquisitionEpoch();
  if (my_id()<1 || get_property("smm.daily.active")!=epoch || !smmSpendStarted() || current_round()>0 || handling_choice()) return 0;

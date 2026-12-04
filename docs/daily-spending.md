@@ -183,3 +183,16 @@ This covers cooperative repository calls in the daily interpreter; independent
 scripts, purchase URLs and arbitrary native recovery still have separate
 boundaries. KoLUtils also preserves the purchased Asdon fuel identity and stops
 when a fuel request makes no progress rather than buying repeatedly.
+
+The daily interpreter also installs `smmAcquisitionCraftAdapter` around owned-
+input KoLUtils creation. Its free-method check runs before preparing ingredients
+and again immediately before each native create. Ordinary cooking/mixing,
+sufficient free fancy crafts, Knoll meatpasting and available still uses have
+explicit support; paid turns, unmodeled fees and other methods are held. Owned
+inputs alone do not prove a native operation is free. Automatic box-servant
+repair is disabled during the scoped create, and restored afterward. Both
+cooperative adapters clear for plain garbo and restore on return or abort.
+Empty craft adapters retain standalone behavior. This closes that cooperative
+fee path; it does not intercept arbitrary native methods or independent code.
+The 46-case outcome and 288-case Utils fixtures include method, fee, logged-out
+and callback-reentry refusals.

@@ -2,6 +2,12 @@ import <smmDailyTasks.ash>
 int checks; int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ check(smmDailyOwnedCraftMethod("Cooking",1,0,0,0,false,0),"a free ordinary recipe remains available to the daily interpreter");
+ check(!smmDailyOwnedCraftMethod("Cooking",1,1,10,10,true,10),"a paid native turn cannot masquerade as free owned-input crafting");
+ check(smmDailyOwnedCraftMethod("Meatpasting",1,0,0,0,true,0) && !smmDailyOwnedCraftMethod("Meatpasting",1,0,0,0,false,0),"only Knoll access removes the implicit paste requirement");
+ check(smmDailyOwnedCraftMethod("Nash Crosby's Still",2,0,0,0,false,2) && !smmDailyOwnedCraftMethod("Nash Crosby's Still",3,0,0,0,false,2),"the known free still method is bounded by its remaining uses");
+ check(!smmDailyOwnedCraftMethod("Jewelry-making pliers",1,0,10,10,true,10),"unmodeled native fees remain outside a free recipe authorization");
+ check(!smmSpendLibraryCraft(1,$item[meat paste]),"a logged-out interpreter cannot authorize daily crafting");
  check(smmDailyEndpointProblem("Spacegate",20,0,0,true,true)=="","observed zero energy completes a full Spacegate block");
  check(smmDailyEndpointProblem("Spacegate",20,1,0,true,true)!="","an early return with energy left remains incomplete");
  check(smmDailyEndpointProblem("Spacegate",2,3,0,true,true)!="" && smmDailyEndpointProblem("Spacegate",20,-1,0,true,true)!="","regressing and unknown battery readings cannot confirm completion");
