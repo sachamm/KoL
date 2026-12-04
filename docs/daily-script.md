@@ -51,36 +51,38 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | Phase | Task | What it runs | legacy | plan |
 |---|---|---|---|---|
 | preflight | `day.open` | Records the opening Meat, warns about settings, runs `smmPrefs apply` | on | on |
-| | `store.open` | `stockStore` | legacy | legacy |
+| | `store.open` | `stockStore` | legacy | on |
 | breakfast | `mp.bootstrap` | Restores MP from free sources, then repeats breakfast if a summon failed | on | on |
-| | `breakfast.second` | `secondBreakfast`, `burnHP`, `burnMP` | legacy | legacy |
-| | `drip.prep` | Eats the drippy nugget and drinks the drippy wine, which give the Drip its turns, before the diet fills the organs | legacy | legacy |
+| | `breakfast.second` | `secondBreakfast`, `burnHP`, `burnMP` | legacy | on |
+| | `drip.prep` | Eats the drippy nugget and drinks the drippy wine, which give the Drip its turns, before the diet fills the organs | legacy | on |
 | | `diet` | `call diet.ash execute yes`: the first part of the day's diet | on | on |
 | free | `route` | The IoTM route. `legacy` runs all of it, `on` only its free actions | legacy | on |
 | | `deeds` | The four no-adventure deeds of `dailyDeedsAdv` (garden familiar item, space jellyfish, li'l pirate costume, LOV Tunnel), each only while the game shows it unfinished; the task stays open until all four are done. A missing li'l ninja costume, a chance drop of the jelly fights, is only reported | legacy | on |
-| grinds | `fishing`, `bounty`, `science`, `nep`, `pregrind`, `dolphin` | As in `dailyGrind()`. Handing in the snack or booze quest ends the party until rollover ("Party's Over", seen on 2026-11-26 and 2026-11-30), so `nep` fights at that noncombat instead while doing so loses more free turns than the paid turns it takes to reach the next one, and records any free turns lost after the quest in `_smm.nep.blocked`. | legacy | legacy |
+| grinds | `fishing`, `bounty`, `science`, `nep`, `pregrind`, `dolphin` | As in `dailyGrind()`. Handing in the snack or booze quest ends the party until rollover ("Party's Over", seen on 2026-11-26 and 2026-11-30), so `nep` fights at that noncombat instead while doing so loses more free turns than the paid turns it takes to reach the next one, and records any free turns lost after the quest in `_smm.nep.blocked`. | legacy | on |
 | | `workshed` | Fuels Driving Observantly to `smm.dailyGrind.asdonTurns` (600), then puts the model train set in the workshed. A short tank leaves the Asdon in place and the task open, where the old code aborted the run; done when the train set is installed | legacy | on |
-| | `hold` | Stops the run after the bounty when `smm.dailyGrind.useBanishers` is `false`, or `highItem` is `false` with the champagne bottle still usable | legacy | legacy |
+| | `hold` | Stops the run after the bounty when `smm.dailyGrind.useBanishers` is `false`, or `highItem` is `false` with the champagne bottle still usable | legacy | on |
 | | `champagne`, `oasis` | As in `dailyGrind()` | legacy | off |
-| | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | legacy |
-| | `route.paid` | The IoTM route again, with paid turns | off | legacy |
+| | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | on |
+| | `route.paid` | The IoTM route again, with paid turns | off | on |
 | completion | `completion.read` | Reads the completionism checklist from the game and prints it: the locket's missing monsters (also written to `data/smm-completion-live-<playerid>.txt`), Heartstone words and letters, Leprecondo furniture, Gingerbread City upgrades. Each row says what the phase does next. Spends nothing. | on | on |
 | | `completion.seamaps` | Buys the sea maps Big Brother sells for sand dollars (Marinara Trench first, then the Dive Bar, Madness Reef, Anemone Mine, the Skate Park), as far as the sand dollars go. Spends no turns. | on | on |
 | | `completion.leprecondo` | Looks for one undiscovered Leprecondo furniture piece in its zone: up to `smm.daily.completionLeprecondoTurns` paid turns | on | on |
 | | `completion.heartstone` | Steals Heartstone letters that spell a word still locked: up to `smm.daily.completionHeartstoneTurns` paid turns where monsters carry the next letter | on | on |
 | | `completion.locket` | Fights monsters the combat lover's locket lacks, with what is left of `smm.daily.completionTurns`, in the reachable zone most likely to hold one | on | on |
-| garbo | `forced.nc` | `grindRufusAndTheShadowRiftsForFree`: spikolodon spikes, McHugeLarge Avalanches and Fiesta Exits (resting for Cinch) at the Shadow Rift, before garbo can spend the rests and Cinch | legacy | legacy |
+| garbo | `forced.nc` | `grindRufusAndTheShadowRiftsForFree`: spikolodon spikes, McHugeLarge Avalanches and Fiesta Exits (resting for Cinch) at the Shadow Rift, before garbo can spend the rests and Cinch | legacy | on |
 | | `garbo` | Fence, `garbo -N`, unfence | on | on |
-| nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | legacy |
+| nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | on |
 | | `diet.turngen` | `call diet.ash turngen yes` | on | on |
 | | `garbo.final` | Fence, garbo down to the diet's stop point (`_smm.diet.stopAt`, all adventures when it is 0), unfence | on | on |
 | | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. | on | on |
-| | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | legacy |
-| | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures | legacy | legacy |
+| | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | on |
+| | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures | legacy | on |
 | close | `close.unfence` | Takes back anything still fenced | on | on |
 | | `close.book` | Books the day's purchases | on | on |
-| | `close.store`, `close.spend` | `stockStore`, `smmSpendRun` | legacy | legacy |
+| | `close.store`, `close.spend` | `stockStore`, `smmSpendRun` | legacy | on |
 | | `close.report` | Grind ledger, spending ledger, price check, unused daily resources | on | on |
+
+**New code in the plan profile.** Since 2026-12-04 every task has its own implementation (`scripts/smmDailyNew.ash` for the ones that wrapped `dailyGrind()`); the legacy profile still runs the old blocks in `smmDailyLegacy.ash`, and `smm.daily.task.<id> = legacy` picks the old one for a single task. Each grind now has a done-test that reads what it spends (`_beerLensDrops`, `_spacegateTurnsLeft`, `drippyJuice`, `dailyDungeonDone`, `_fantasyRealmDone`, the PirateRealm flag, Fishy and water breathing, the Eldritch fights, the party's free turns, the champagne charge, the dolphin item, Gingerbread City turns), and tells `dailyGrindEnd` whether it finished, so a grind that stops early stays open and is retried instead of being recorded as done. FantasyRealm no longer sets `_fantasyRealmDone` itself when `fr best` did not finish. Gingerbread City counts as decided when the leaderboard is left for `gbc win` by hand or the grind is declined (`_smm.daily.gingerbread`). The nightcap tasks, `forced.nc`, `hold`, `oasis` and the store/spend tasks were already self-contained blocks with explicit outcomes and run the same code; the overdrunk fax fight gained a done-test. None of this has run in the game.
 
 The `close` tasks run on every `smmdaily run`, and come after `good_night`, so the report's list of unused daily resources is the day's real one. If the nightcap is not in when the report runs, it says so first.
 

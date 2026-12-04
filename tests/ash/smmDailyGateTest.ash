@@ -418,6 +418,16 @@ void testWorkshed() {
 	check(w.do_fn == "smmDTWorkshed" && w.done_fn == "smmDTWorkshedDone" && w.mode_plan == "on" && w.mode_legacy == "legacy", "workshed: new code in the plan profile, done when the train set is in");
 }
 
+void testNewImplementations() {
+	foreach i, t in smmDTasks
+		check(t.do_fn != "", "every task has new code for the plan profile: " + t.id);
+	check(smmDNChampagneSpent(0, true) && !smmDNChampagneSpent(3, true) && !smmDNChampagneSpent(0, false), "champagne done once the charge is spent and the tote changed");
+	check(smmDNPartyDone(10, "started") && smmDNPartyDone(4, "finished") && !smmDNPartyDone(4, "step1"), "party done at ten free turns or a finished quest");
+	check(smmDNSpacegateDone("0") && !smmDNSpacegateDone("5") && !smmDNSpacegateDone(""), "Spacegate done at zero turns left, unknown is open");
+	check(smmDNFishingDone(1, 30, "true") && smmDNFishingDone(40, 0, "true") && smmDNFishingDone(40, 30, "false") && !smmDNFishingDone(40, 30, "true"), "fishing done when Fishy or water breathing runs out, or the sea was declined");
+	check(smmDNScienceDone(true, true, true) && smmDNScienceDone(false, false, true) && !smmDNScienceDone(true, false, true) && !smmDNScienceDone(true, true, false), "science done when the horror and tentacle are fought");
+}
+
 void testDeedsLeft() {
 	check(smmDTDeedsLeft(true, true, true, true) == "", "all four deeds done: nothing left");
 	check(smmDTDeedsLeft(true, false, false, true) == "space jellyfish, li'l pirate costume", "unfinished deeds are named in order");
@@ -428,6 +438,7 @@ void testDeedsLeft() {
 
 void main() {
 	testDeedsLeft();
+	testNewImplementations();
 	testWorkshed();
 	int [item] guzzlrOwned;
 	foreach gear in $items[Guzzlr shoes,Guzzlr pants,Guzzlr hat] guzzlrOwned[gear]=1;
