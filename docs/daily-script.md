@@ -951,3 +951,15 @@ inventing either a full battery or exhaustion from cached coordinates.
 `SpacegateManager` and its native terminal fixtures provide the page formats.
 The realm/outcome fixture passes 40 checks and the gate fixture 702; the Utils
 fixture passes 277. These are offline endpoint checks, not live acceptance.
+## Incidental Lucky redirects (December 4)
+
+An existing Lucky effect now compares the four supported simple item rewards
+already used by Heartstone: three stone wool, black picnic basket,
+poltergeist-in-the-jar-o or Dogsgotnonoz pills. Locked destinations are excluded;
+the shared route valuation accounts for stock, sale limits and Museum copies.
+Explicit Oasis work without Ultrahydrated keeps its hydration setup. Otherwise
+the best positively valued supported reward wins, with reachable Oasis as the
+fallback when prices are unknown. This does not value hypothetical future
+Oasis turns or expand the historical economics table's conditional rewards.
+The 72-case dressup fixture includes logged-out refusal; the Utils fixture
+passes 285 checks including eight destination/quantity cases.

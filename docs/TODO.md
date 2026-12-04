@@ -38,7 +38,7 @@ below have not been declared complete.
 
 These need the specific live scenario and its outcome, not just a successful compile.
 
-- [ ] **December 4 worker acceptance.** Confirm the new reservation boundaries, leaf fights, Photo Booth effects, funded tattoo acquisition/use, owned-outfit tattoo claims, trophy discovery, Cooler Yeti preparation, Peace Turkey selection, opportunistic shrunken-head preparation, bat-wing/Hulk workers, measured workshed/Möbius/Monodent/club/Mayam decisions and observed realm/grind endpoints in their real scenarios. The measured Fiesta chooser also needs fresh comparable full-chain values before allocating to an alternative. This pass was explicitly limited to code and offline checks. [daily script](daily-script.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md)
+- [ ] **December 4 worker acceptance.** Confirm the new reservation boundaries, leaf fights, Photo Booth effects, funded tattoo acquisition/use, owned-outfit tattoo claims, trophy discovery, Cooler Yeti preparation, Peace Turkey selection, opportunistic shrunken-head preparation, bat-wing/Hulk workers, measured workshed/Möbius/Monodent/club/Mayam decisions Lucky redirects and observed realm/grind endpoints in their real scenarios. The measured Fiesta chooser also needs fresh comparable full-chain values before allocating to an alternative. This pass was explicitly limited to code and offline checks. [daily script](daily-script.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md)
 
 - [ ] **December 2–3 helper and adapter acceptance.** Check the changed daily resources, chosen yellow-ray preparation, banish tracking, limited outfit rewards, strange stalagmite, CyberRealm free fights, Bastille leaderboard-driven game stopping, prism-day hook, completed Cupid equipment sequence and long PirateRealm voyage in their actual scenarios. The Bastille reader and exhausted-game refusal passed live without playing; its game-stopping scenario needs fresh games. The prism hook needs a future liberation after applying the shared preferences. Offline fixtures and native-source checks are recorded in [daily-script.md](daily-script.md); they do not prove a live claim or voyage succeeded.
 - [ ] **Completionism turn allocation.** The December 2 journal confirms a Leprecondo piece, three Heartstone letter gains, familiar equipment and one new locket monster. The locket required an interrupted attempt and a retry; 19 completion turns were charged across the phase. Measure the full 100-turn cap's cost to garbo before widening the sweep. [daily-script.md](daily-script.md#completionism)
@@ -116,7 +116,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `redirectionDelayLocation()`: zap wand
 - `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
 - `redirectionDelayLocation()`: poop deck
-- `realAdvLocation()`: figure out better things to do with lucky
 - `maximizeStringForMeatDrop()`: add item-specific equips
 
 **`smmConsult.ash`**

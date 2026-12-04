@@ -2,6 +2,7 @@ import <smmUtils.ash>
 import <smmCCS.ash>
 import <smmConsult.ash>
 import <smmDailyGate.ash>
+import <smmLucky.ash>
 
 // A yes/no question. During an smmdaily run (smm.daily.active is set) nobody
 // is there to answer, so it takes the default answer at once instead of
@@ -1518,7 +1519,7 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
     // LUCKY! -- should always be checked first
     if (have_effect($effect[Lucky!]) > 0) {
 		reason = "lucky";
-		rval = $location[The Oasis];
+		rval = smmLuckyDestination(my_location());
 
 
 	// LATTE LOVERS MEMBER'S MUG unlocks -- high priority so we can get the +4 rollover adventures
@@ -1788,12 +1789,11 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
         // LUCKY!
         if (have_effect($effect[Lucky!]) > 0) {
-            // get Ultrahydrated
-            // it's a guaranteed NC
-			actualLocation = redirectionDelayLocation();
+            actualLocation = smmLuckyDestination(aLocation);
+            assert(actualLocation!=$location[none],"No reachable supported Lucky destination is available");
 			redirectOutfitSelector = "mp regen";
 			redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants");
-			print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a Lucky! adventure at The Oasis", "orange");
+			print("advURLWithWanderingMonsterRedirect: using " + actualLocation + " for the current Lucky! adventure", "orange");
 
 
 		// JUNE CLEAVER -- these NC's generally don't advance delay() but they do for the Sot's quest

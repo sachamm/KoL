@@ -1014,10 +1014,8 @@ void smmIRGenerateHeart() {
         smmIRAdd("2026-02.pals","Heartstone familiar-weight buff",work,gain,mp_cost(work.cast)*max(0,smmIRSetting("mpValue",1)),"heart.pals",1);
     }
     if (!get_property("heartstoneLuckUnlocked").to_boolean() || get_property("_heartstoneLuckUsed").to_boolean() || smmIRPaidRemaining()<1 || have_effect($effect[Lucky!])>0) return;
-    location [int] zones={$location[The Hidden Temple],$location[The Black Forest],$location[The Unquiet Garves],$location[The Batrat and Ratbat Burrow]};
-    item [int] prizes={$item[stone wool],$item[black picnic basket],$item[poltergeist-in-the-jar-o],$item[Dogsgotnonoz pills]};
-    foreach i, place in zones if (can_adventure(place)) {
-        float value=smmIRRewardValue(prizes[i],i==0 ? 3 : 1);
+    foreach place, prize in smmLuckyPrizes() if (can_adventure(place)) {
+        float value=smmIRRewardValue(prize,smmLuckyQuantity(place));
         SmmIRWork work; work.kind="heart.lucky"; work.cast=to_skill(7589); work.zone=place; work.product=$item[Heartstone]; work.allowed_turns=1;
         smmIRAdd("2026-02.lucky."+place.to_int(),"Heartstone Lucky at "+place,work,value,smmIRTurnValue()+mp_cost(work.cast)*max(0,smmIRSetting("mpValue",1)),"heart.luck",1);
     }
