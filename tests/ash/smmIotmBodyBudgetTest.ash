@@ -3,6 +3,17 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ string expanded="Last Adventure:</a></b></font><br><table><tr><td><a href=\"adventure.php?snarfblat=442\">Barf Mountain</a></td></tr></table>";
+ check(smmIRSeaLastZone(expanded)==$location[Barf Mountain],"the wave reads the server's last adventure from the expanded character pane");
+ check(smmIRSeaLastZone("<a onclick='x' title=\"Last Adventure: Barf Mountain\" target=mainpane href=\"adventure.php?snarfblat=442\">x</a>:")==$location[Barf Mountain],"compact native last-adventure markup identifies the same server zone");
+ check(smmIRSeaLastZone("<a href=\"adventure.php?snarfblat=442\">unrelated</a>")==$location[none],"an unrelated zone link is not evidence for irreversible flooding");
+ SmmIRSeaValue sea; sea.zone=$location[Barf Mountain]; sea.horizon=100; sea.net=1000; sea.measured=1000; sea.evidence="full-chain fixture"; sea.context="fixture"; sea.complete=true;
+ check(smmIRSeaFresh(sea,1100,30,"fixture") && !smmIRSeaFresh(sea,900,30,"fixture") && !smmIRSeaFresh(sea,1100,30,"changed"),"sea forecasts require dated evidence for the exact setup and native state");
+ check(!smmIRSeaReady("sea.wave",sea),"logged-out wave preparation refuses before any irreversible action");
+ sea.complete=false;
+ check(!smmIRSeaFresh(sea,1100,30,"fixture"),"a partial forecast row cannot authorize a permanent zone change");
+ sea.complete=true; sea.mp=-1;
+ check(!smmIRSeaFresh(sea,1100,30,"fixture"),"an invalid full-block MP forecast is not silently treated as free combat");
  SmmIRWork head; head.kind="locket"; head.foe=$monster[fluffy bunny];
  check(smmIRHeadCarrier(head),"a named ordinary locket fight can carry reanimation without another turn");
  head.companion=$familiar[Sword of S Words];

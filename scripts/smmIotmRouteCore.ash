@@ -134,8 +134,13 @@ boolean smmIRCast(skill sk) {
 }
 int smmIRQuote(item it) { return mall_price(it); }
 int smmIRTurns() { return my_turncount(); }
+boolean smmIRWaterReady(location zone) {
+    if (zone.environment!="underwater" && get_property("_seadentWaveZone")!=zone.to_string()) return true;
+    return have_effect($effect[Fishy])>0 && breatheWaterTurns()>0
+        && (my_familiar()==$familiar[none] || familiarBreatheWaterTurns(my_familiar())>0);
+}
 boolean smmIRAdventure(location zone) {
-    if ((zone.environment=="underwater" || get_property("_seadentWaveZone")==zone.to_string()) && have_effect($effect[Fishy])<1) return false;
+    if (!smmIRWaterReady(zone)) return false;
     string mobius=get_property("choiceAdventure1562");
     boolean went;
     try {
@@ -948,7 +953,7 @@ void smmIRGenerateSpade() {
 }
 
 float smmIRZoneIncome(location zone) {
-    if ((zone.environment=="underwater" || get_property("_seadentWaveZone")==zone.to_string()) && have_effect($effect[Fishy])<1) return 0;
+    if (!smmIRWaterReady(zone)) return 0;
     float value;
     SmmIRWork gear; gear.companion=my_familiar(); gear.companion_equipment=equipped_item($slot[familiar]);
     foreach foe, rate in appearance_rates(zone) if (foe!=$monster[none] && rate>0) {

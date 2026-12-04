@@ -5,6 +5,7 @@ import <smmIotmCupid.ash>
 import <smmIotmPeridot.ash>
 import <smmIotmTattoos.ash>
 import <smmIotmHead.ash>
+import <smmIotmSea.ash>
 import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
@@ -81,7 +82,7 @@ SmmRPPlan smmIRGenerate() {
         smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
         smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
         smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
     } finally {
         smmIRPoolSnapshotValid=false;
     }
@@ -116,6 +117,9 @@ string smmIRCombatPrefix(monster foe) {
     if (id==7593) {
         if (my_familiar()!=$familiar[Sword of S Words] || foe.to_int()!=get_property("smm.IR.seedMonster").to_int()
             || !foe.copyable || foe.boss || get_property("_swordOfSWordsMonsterChanged").to_int()>=3) return "";
+    } else if (id==7568) {
+        if (foe.to_int()!=get_property("smm.IR.lightningTarget").to_int() || foe.boss || !foe.copyable
+            || equipped_item($slot[weapon])!=$item[Monodent of the Sea]) return "";
     } else {
         location zone=to_location(get_property("smm.IR.plantZone"));
         if (smmRPSpendable("acorn.plants",smmIROwner,smmIRPools(),smmRPReservations())<1) return "";
@@ -153,6 +157,7 @@ boolean smmIRPrepare(SmmIRWork work) {
 }
 
 boolean smmIRDispatch(SmmIRWork work) {
+    if (work.kind.starts_with("sea.")) return smmIRSeaDispatch(work);
     if (work.kind=="tattoo.outfit") return smmIROutfitTattooDispatch(work);
     if (work.kind=="tattoo.unlock") return smmIRTattooDispatch(work);
     if (work.kind=="collection.farm") {

@@ -452,3 +452,34 @@ changes. A mismatch stops the worker for review; forecast value is not booked
 as realized income. Native source: `ChoiceAdventures` dynamic label spoilers and
 `ChoiceControl` timeline tracking. The forced-choice fixture covers shuffled
 labels, horizon/state changes, cost refusal and unavailable evidence.
+
+## Monodent wave and lightning blocks (December 4)
+
+`smmIotmSea.ash` adds optional evidence-gated workers while the Monodent and
+required familiar/accessory are already equipped. Neither invents an account
+valuation or acquires setup. Set `smm.IR.seaValuesFile` to a tab-separated map
+with fields `id`, `zone`, `foe`, `horizon`, `net`, `measured`, `evidence`,
+`context`, `mp`, `complete`. IDs start with `wave.` or `lightning.`; context is
+`smmIRSeaContext()`. Rows require explicit full-chain completion, nonnegative
+full-block MP, fresh evidence (30 days by default, `seaMaxAgeDays`) and positive
+marginal net value. Net includes paid encounters, setup, displaced equipment,
+banisher replacement, lost drops and all subsequent underwater costs. It is a
+forecast score, never booked income. No account values file is installed.
+
+Wave setup requires Fishy and player/familiar breathing for all remaining
+adventures, and an exact horizon equal to that count. Before the cast it checks
+the server's last-adventure link in a fresh character pane, then verifies the
+native used flag and flooded zone without cash, MP or turn changes. The flood
+cannot be undone that day. Route zone entry and income forecasts refuse flooded
+or underwater zones when their breathing/Fishy coverage has expired; external
+scripts retain their own policies.
+
+Lightning targets a currently offered Peridot monster, requires an observed
+winning fight, one native lightning use and the target's active banish, then
+executes only the declared bounded farming block. Shared MP, paid turns,
+lightning, source overwrite permission and the zone's Peridot use all compete
+with other candidates. Each follow-up encounter rechecks health, MP, turn
+budget and positive native farming income. Combat intent is cleared on every
+exit. The route body fixture passes 31 checks, including native character-pane
+markup, incomplete/invalid forecasts and logged-out refusal. Native sources:
+`CharPaneRequest`, `ChoiceControl` choice 1566 and `FightRequest` skill 7568.
