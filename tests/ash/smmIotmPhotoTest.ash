@@ -19,6 +19,15 @@ void main() {
  check(!smmIRMoreDispatch(work),"missing clan access prevents an implicit acquisition or claim");
  SmmRPResource [string] pools=smmIRResources();
  check(pools["route.photoProps"].remaining==0,"the route exposes no prop capacity without a verified booth");
+ check(pools["photo.effects"].remaining==0,"effect charges require an installed clan booth as well as an available counter");
+ check(smmIRPhotoContext("current, -combat",100,50)=="wild" && smmIRPhotoContext("current, +combat",100,50)=="tower","explicit encounter-rate moods choose the matching free buff");
+ check(smmIRPhotoContext("current",100,50)=="space","MP regeneration is contextual utility when no rate buff is requested");
+ check(smmIRPhotoContext("current",0,50)=="" && smmIRPhotoContext("current, +combat",100,0)=="","no missing MP or remaining adventures does not invent useful buff coverage");
+ check(smmIRPhotoContext("-combat, +combat",100,50)=="","contradictory encounter-rate requests spend no charge");
+ check(smmIRPhotoEffect("space")==$effect[Spaced Out] && smmIRPhotoEffect("wild")==$effect[Wild and Westy!] && smmIRPhotoEffect("tower")==$effect[Towering Muscles],"native command names map to their actual effects");
+ work.kind="more.photo.buff"; work.parameters="space"; work.counter="_photoBoothEffects";
+ check(!smmIRMoreDispatch(work),"an unavailable effect claim refuses before any native command");
+ check(smmIREnabler("more.photo.buff"),"changed effects force the route to rebuild its forecasts");
  if (failures==0) print("PASS smmIotmPhotoTest: "+checks+" checks");
  else print("FAILED smmIotmPhotoTest: "+failures+" of "+checks);
 }

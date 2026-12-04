@@ -9,6 +9,7 @@
 import <smmUtils.ash>
 import <smmValue.ash>
 import <smmIotmItems.ash>
+import <smmTargetProgress.ash>
 
 record SmmTGDrop {
     monster mon;
@@ -255,7 +256,16 @@ int smmTGDaysTo(int short, int gained, int days) {
     return ceil(short.to_float() * days / gained);
 }
 
+SmmTargetObservation [int] smmTGObservations;
+boolean smmTGObservationsLoaded;
+int [string] smmTGMeasuredTotals(item it) {
+    if (!smmTGObservationsLoaded) { smmTargetRead(smmTGObservations); smmTGObservationsLoaded=true; }
+    return smmTargetTotals(it,"",smmTGObservations);
+}
+
 string smmTGMeasured(item it) {
+    int [string] measured=smmTGMeasuredTotals(it);
+    if (measured["days"]>0) return measured["gained"]+" copies in "+measured["days"]+" observed days ("+measured["turns"]+" turns, "+measured["attempts"]+" source observations)";
     string key = "smm.target." + it.to_int();
     int days = get_property(key + ".days").to_int();
     if (days <= 0) return "";
@@ -263,6 +273,8 @@ string smmTGMeasured(item it) {
 }
 
 int smmTGDaysTo(item it, int short) {
+    int [string] measured=smmTGMeasuredTotals(it);
+    if (measured["days"]>0) return smmTGDaysTo(short,measured["gained"],measured["days"]);
     string key = "smm.target." + it.to_int();
     return smmTGDaysTo(short, get_property(key + ".gained").to_int(), get_property(key + ".days").to_int());
 }

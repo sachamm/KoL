@@ -107,7 +107,7 @@ The Oasis block now keeps banishes back only for the banisher grinds still to do
 
 ## November 26 accounting and allocation corrections
 
-Every `smmSpend` allowance decision during an active daily run first refreshes operating purchases from the session log, including the spending inside `good_night`. Its common purchase boundary requires a verified average and clamps each caller's limit. Daily garbo commands use `smmDailyGarbo`: direct cash buys and missing finished copies in explicit `retrieveItem` calls use that verified ceiling and shared allowance. Accessible copies transfer with automatic sources and `buyScript` temporarily disabled; settings restore on return or abort. Partial fills do not fall through to an unguarded retrieval. Missing crafting inputs and unpriced finished items are held. Implicit sourcing inside other native methods, direct URLs and delegated code still require broader enforcement and the closing audit. The diet also fails closed on unknown mall averages; NPC purchases retain their documented treatment.
+Every `smmSpend` allowance decision during an active daily run first refreshes operating purchases from the session log, including the spending inside `good_night`. Its common purchase boundary requires a verified average and clamps each caller's limit. Sacha's standing policy is that daily garbo runs unguarded. The optional `smmDailyGarbo` guard remains off: when explicitly enabled, direct cash buys and missing finished copies in explicit `retrieveItem` calls use that verified ceiling and shared allowance. Accessible copies transfer with automatic sources and `buyScript` temporarily disabled; settings restore on return or abort. Partial fills do not fall through to an unguarded retrieval. Missing crafting inputs and unpriced finished items are held. Implicit sourcing inside other native methods, direct URLs and delegated code still require broader enforcement and the closing audit. The diet also fails closed on unknown mall averages; NPC purchases retain their documented treatment.
 
 The closing price audit checks each mall request independently against an integer per-copy cap rounded down from its quoted average. Cheap purchases cannot cancel expensive requests for the same item. One quote per distinct item is reused; the default `smm.daily.priceCheckLookups` is 150. The report discloses unknown averages and unchecked items, so a lower explicit lookup limit cannot silently claim full coverage. Each audit keeps independent per-request evidence outside Git in `data/smm-price-audit-<date>-<ascension>-<player>-<journal-seq>.txt`, referenced by its journal notes; rerunning an audit does not erase earlier quotes.
 
@@ -121,7 +121,7 @@ The full signed inventory estimate remains diagnostic. Evidence records the marg
 
 The old exemption for any recently acquired untradeable item is replaced by a known gap for a named output and a funded collection-loss allocation. See the daily-script operational corrections for settings and interruption behavior. The 100-adventure Museum cap remains in addition to that allocation.
 
-Direct garbo `use`, `eat`, `drink`, `overdrink` and `chew` calls also preserve the existing Museum reserve. Replacement copies use the guarded purchase path within automatic-buy settings, and finished copies must be present before native consumption. Unknown-rank existing stock stays reserved; reusable tools remain usable. This boundary does not cover crafting, ancillary items, direct URLs or delegated code.
+When the optional guard is explicitly enabled, direct garbo `use`, `eat`, `drink`, `overdrink` and `chew` calls preserve the existing Museum reserve. Replacement copies use the guarded purchase path within automatic-buy settings, and finished copies must be present before native consumption. Unknown-rank existing stock stays reserved; reusable tools remain usable. This boundary does not cover crafting, ancillary items, direct URLs or delegated code.
 
 ## Prompt controls
 
@@ -148,3 +148,51 @@ Other settings:
 - Not done yet: PirateRealm still always goes for Red Roger's reliquary, and the Drip choices are fixed. Both need new routes in their own scripts.
 
 A missing li'l pirate or ninja costume, or a missing FantasyRealm reward, now prints a red warning and the run continues, so one failure no longer leaves the later daily resources unused.
+
+## Collection portfolio (December 4)
+
+After positive-return purchases, `smmSpendRun` now uses one bounded quote pool
+and one allocation for collection purchases and surplus listings. It makes no
+purchase probes before comparing items. Verified sale discounts come first
+(top-ten gaps before first-place gaps); other rank gaps are ordered by their
+full quoted ceiling cost. Non-sale gaps must fit in full. Sale quantities may
+use a smaller allocation, and every actual buy rechecks the live daily budget
+and the common average-price ceiling. Quote discovery rotates across stored
+Museum items using `smm.spend.portfolioCursor` and `smm.spend.maxLookups`.
+
+Only inventory beyond the buffered first-place target, operating stock and
+earmarked holds may be listed. Unknown rankings cannot authorize a listing.
+Listings never increase the allowance: proceeds enter the cash ledger only
+when a sale actually occurs. Existing lower shop prices and per-buyer limits
+are retained. This is a deterministic bounded allocation, not a claim of a
+global optimum or of available bulk quantities at a mall quote. The offline
+Museum-order fixture covers cross-item competition, input evidence preservation,
+whole-gap affordability, unknown rankings and unrealized sale proceeds.
+
+During `smmdaily run`, cooperative KoLUtils acquisition uses an interpreter-local
+typed purchase callback into `smmSpendLibraryBuy`. Explicit buys, `newAcquire`,
+`fullAcquire`, Museum replenishment, store deficit retrieval and Asdon fuel
+purchases use the shared half-net allowance and verified average-plus-10%
+ceiling. Refused or partial purchases cannot fall through to native automatic
+retrieval. Owned closet/storage moves remain available; implicit recipe sourcing,
+fees and paid crafting are excluded under this policy. Purchases execute
+sequentially so one offer cannot reuse cash already committed to another.
+The callback is restored even on an abort. Plain garbo explicitly clears it
+for its worker and restores it afterward, preserving Sacha's unguarded policy.
+This covers cooperative repository calls in the daily interpreter; independent
+scripts, purchase URLs and arbitrary native recovery still have separate
+boundaries. KoLUtils also preserves the purchased Asdon fuel identity and stops
+when a fuel request makes no progress rather than buying repeatedly.
+
+The daily interpreter also installs `smmAcquisitionCraftAdapter` around owned-
+input KoLUtils creation. Its free-method check runs before preparing ingredients
+and again immediately before each native create. Ordinary cooking/mixing,
+sufficient free fancy crafts, Knoll meatpasting and available still uses have
+explicit support; paid turns, unmodeled fees and other methods are held. Owned
+inputs alone do not prove a native operation is free. Automatic box-servant
+repair is disabled during the scoped create, and restored afterward. Both
+cooperative adapters clear for plain garbo and restore on return or abort.
+Empty craft adapters retain standalone behavior. This closes that cooperative
+fee path; it does not intercept arbitrary native methods or independent code.
+The 46-case outcome and 288-case Utils fixtures include method, fee, logged-out
+and callback-reentry refusals.

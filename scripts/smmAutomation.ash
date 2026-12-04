@@ -2,6 +2,7 @@ import <smmUtils.ash>
 import <smmCCS.ash>
 import <smmConsult.ash>
 import <smmDailyGate.ash>
+import <smmLucky.ash>
 
 // A yes/no question. During an smmdaily run (smm.daily.active is set) nobody
 // is there to answer, so it takes the default answer at once instead of
@@ -266,6 +267,7 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 	} else if (contains_text(famSelector, "-combat")) {
 		// use_familiar($familiar[Disgeist]); don't actually switch, since we might not actually use the fam if the effect is too low (e.g. when -combat is less than -25, further reduction is less effective)
 		rval = maxStringAppend(rval, "switch Disgeist");
+		if (have_familiar($familiar[Peace Turkey])) rval=maxStringAppend(rval,"switch Peace Turkey");
 		// famEEToEquip = $item[smoke ball]; // might not be available (disappaears at the end of day), also might not be effective
 
 	// +COMBAT
@@ -574,7 +576,7 @@ boolean wantVoteMonster() {
 	return (freeVoteFightsDone < 3 || !freeWanderingMonstersOnly())
 			&& (freeVoteFightsDone < 3
 				|| voteMonster == $monster[terrible mutant] || voteMonster == $monster[annoyed snake] || voteMonster == $monster[slime blob]
-				|| monsterTotalMeatValue(voteMonster, true, max(400, item_drop_modifier()), max(400, meat_drop_modifier())) > kTurnValue)
+				|| monsterTotalMeatValue(voteMonster, false, item_drop_modifier(), meat_drop_modifier()) > kTurnValue)
 			&& (!wanderingMonstersBad(dressupMaxString))
 	;
 }
@@ -1521,7 +1523,7 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
     // LUCKY! -- should always be checked first
     if (have_effect($effect[Lucky!]) > 0) {
 		reason = "lucky";
-		rval = $location[The Oasis];
+		rval = smmLuckyDestination(my_location());
 
 
 	// LATTE LOVERS MEMBER'S MUG unlocks -- high priority so we can get the +4 rollover adventures
@@ -1715,7 +1717,7 @@ void smmStartFreeSkillFight(skill source) {
 	}
 	string encounter = get_property("lastEncounter");
 	smmDRequireActiveDay();
-	string reply = use_skill(source);
+	string reply = smmRPUseSkill(source);
 	smmDRequireActiveDay();
 	if (smmAdventureLimitReply(reply) && current_round() == 0 && !handling_choice() && get_property("lastEncounter") == encounter)
 		smmAdventureUnavailableReason = source + " reached its summon limit without an encounter";
@@ -1738,7 +1740,7 @@ string getToAdventure(AdventureRecord advRecord) {
 
 	} else if (advRecord.skillToUse != $skill[none]) {
 		preAdventureChecks();
-		return use_skill(advRecord.skillToUse);
+		return smmRPUseSkill(advRecord.skillToUse);
 	}
 
     abort("getToAdventure: invalid AdventureRecord. No function, location, item or skill to use");
@@ -1791,12 +1793,11 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
         // LUCKY!
         if (have_effect($effect[Lucky!]) > 0) {
-            // get Ultrahydrated
-            // it's a guaranteed NC
-			actualLocation = redirectionDelayLocation();
+            actualLocation = smmLuckyDestination(aLocation);
+            assert(actualLocation!=$location[none],"No reachable supported Lucky destination is available");
 			redirectOutfitSelector = "mp regen";
 			redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants");
-			print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a Lucky! adventure at The Oasis", "orange");
+			print("advURLWithWanderingMonsterRedirect: using " + actualLocation + " for the current Lucky! adventure", "orange");
 
 
 		// JUNE CLEAVER -- these NC's generally don't advance delay() but they do for the Sot's quest
@@ -2193,7 +2194,7 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 		PrioritySkillRecord replacer=chooseReplaceMonsterSkill();
 		if (replacer.theSkill!=$skill[none] && unbanishedNonTargets == 1) { // replacing among several non-targets need not produce a target
 			rval += visit_url("/fight.php?action=steal", true, false); // pickpocket if able
-			rval += use_skill(replacer.theSkill);
+			rval += smmRPUseSkill(replacer.theSkill);
 			// drop to FIGHT
 
 		// FREE-RUNAWAY
@@ -2209,7 +2210,7 @@ string targetMobFightHelper(location aLocation, monster [] target_monsters, stri
 			if (banisher.theSkill != $skill[none]) {
 				print("RECOMMENDING BANISHER: " + banisher.theSkill, "green");
 				rval += visit_url("/fight.php?action=steal", true, false); // pickpocket if able
-				use_skill(banisher.theSkill);
+				smmRPUseSkill(banisher.theSkill);
 				if (banisher.theSkill == $skill[Spring Kick]) // doesn't end combat
 				    run_combat(); // or use defaultKill()???
 				assert(!inCombat(), "targetMobFightHelper: tried to banish, but we're still in combat");
@@ -2356,7 +2357,7 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 					print("targetMob: mapping (map the monsters) target monster: " + target_monsters[0], "green");
 					if (!to_boolean(get_property("mappingMonsters"))) {
 						smmDRequireActiveDay();
-						if (!use_skill(1, $skill[Map the Monsters]))
+						if (!smmRPUseSkill(1, $skill[Map the Monsters]))
 							abort("tried to cast map the monsters but it didn't work!");
 						smmDRequireActiveDay();
 					}
@@ -2633,20 +2634,20 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	unused = cli_execute("summon meat"); // +100% Meat
 
 	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie])
-		smmCast($skill[Bind Lasagmbie]);
+		smmRPUseSkill($skill[Bind Lasagmbie]);
 
 	if (isAsdonWorkshed())
 		fueled_asdonmartin("observantly", turnsToBuffFor);
 
 	if (have_item($item[lodestone]) && !"_lodestoneUsed".get_property().to_boolean())
-		use($item[lodestone]);
+		museumSafeUse($item[lodestone]);
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 4) // save the Monkey Point for olfacting
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], turnsToBuffFor);
 
 	// Aug 7
 	if (!"_aug7Cast".get_property().to_boolean())
-		smmCast($skill[Aug. 7th: Lighthouse Day!]);
+		smmRPUseSkill($skill[Aug. 7th: Lighthouse Day!]);
 
 	// SPLEEN -- Sweet Synthesis
 	if (maxSynthesisCostPerTurn>0 && !smmSynthesizeWithinCost($effect[Synthesis: Greed],turnsToBuffFor,maxSynthesisCostPerTurn))
@@ -2696,7 +2697,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if (!to_boolean(get_property("_daycareSpa"))) cli_execute("daycare mysticality"); // +25%
 	if (to_int(get_property("_poolGames")) < 3) cli_execute("pool 3"); // +10%
 	briefcase_if_needed($effect[Items Are Forever], turnsToBuffFor);
-	//boolean unused = use_skill(1, $skill[Visit your Favorite Bird]);
+	//boolean unused = smmRPUseSkill(1, $skill[Visit your Favorite Bird]);
 	if (!to_boolean(get_property("_favoriteBirdVisited"))) {
 		buffIfNeededWithUneffect($skill[Visit your Favorite Bird]);
 		buffIfNeededWithUneffect($skill[Seek Out a Bird], turnsToBuffFor);
@@ -2708,10 +2709,10 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),5-get_property("_monkeyPawWishesUsed").to_int(),30));
 
 	if (!"_portableSteamUnitUsed".get_property().to_boolean())
-		use($item[portable steam unit]);
+		museumSafeUse($item[portable steam unit]);
 
 	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost])
-		smmCast($skill[Bind Spice Ghost]);
+		smmRPUseSkill($skill[Bind Spice Ghost]);
 
 	int thingfinderCastsAvailable = 10 - to_int(get_property("_thingfinderCasts"));
 	if (my_class() == $class[Accordion Thief] && thingfinderCastsAvailable > 0 && my_level() >= 15)
@@ -2722,7 +2723,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 
 	// Aug 7
 	if (!"_aug7Cast".get_property().to_boolean())
-		smmCast($skill[Aug. 7th: Lighthouse Day!]);
+		smmRPUseSkill($skill[Aug. 7th: Lighthouse Day!]);
 
 	// these ones have a cost associated
 	if (!to_boolean(get_property("_madTeaParty"))) cli_execute("hatter 28"); // +20%

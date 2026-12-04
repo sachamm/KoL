@@ -2,6 +2,7 @@
 // See docs/daily-script.md.
 
 import <smmDailyLegacy.ash>
+import <smmDailyRealms.ash>
 import <smmDailyNew.ash>
 import <smmDailyIncome.ash>
 import <smmCompletion.ash>
@@ -229,16 +230,7 @@ int smmDTAsdonGoal(string setting) {
 
 boolean smmDTWorkshedDone() { return get_workshed() == $item[model train set]; }
 
-void smmDTWorkshed() {
- int goal = smmDTAsdonGoal(get_property("smm.dailyGrind.asdonTurns"));
- boolean unused = fueled_asdonmartin("observantly", goal);
- if (have_effect($effect[Driving Observantly]) < goal) {
-  print("smmDaily: only " + have_effect($effect[Driving Observantly]) + " of " + goal + " turns of Driving Observantly (smm.dailyGrind.asdonTurns); the Asdon stays in the workshed and the task stays open.", "orange");
-  return;
- }
- if (!use(1, $item[model train set]))
-  print("smmDaily: the model train set did not go into the workshed; the task stays open.", "orange");
-}
+void smmDTWorkshed() { smmDLWorkshed(); }
 
 // ---------------------------------------------------------------------------
 // Phase 5: forced noncombats, before garbo
@@ -368,8 +360,12 @@ void smmDTGarboRun(string task, string command) {
 	boolean finished = false;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
 	string confirmBefore = smmDGet("garbo_autoUserConfirm");
+ string acquisitionBefore=smmAcquisitionBuyAdapter;
+ string craftingBefore=smmAcquisitionCraftAdapter;
  string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
+		// Sacha's standing policy: garbo runs unguarded by default.
+		if (!smmDSettingBool("garboGuarded")) { smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; }
 		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
 		if (!smmDTestMode) smmDTGarboOverrides();
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
@@ -385,6 +381,8 @@ void smmDTGarboRun(string task, string command) {
   finally {
    if (autoConfirm) smmDSet("garbo_autoUserConfirm", confirmBefore);
    smmDSet("autoSatisfyWithCloset", closetBefore);
+   smmAcquisitionBuyAdapter=acquisitionBefore;
+   smmAcquisitionCraftAdapter=craftingBefore;
   }
 	}
 	int bought = smmDBookPurchases() - operatingBefore;
@@ -739,6 +737,17 @@ void smmDTAudit() {
   print("&nbsp;&nbsp;" + id + ": " + (pool.known ? pool.remaining.to_string() : "unknown")
    + (owners != "" ? "; reserved " + owners : "; no planner reservation") + (pool.reason != "" ? "; " + pool.reason : ""));
  }
+ if (my_id()>0 && current_round()==0 && !handling_choice() && smmIREnabled()) {
+  SmmRPPlan route=smmIRGenerate();
+  SmmRPContext context=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,smmIRCollectionRemaining().to_int(),2000);
+  SmmRPMarginal [string] values=smmRPMarginals(smmIRActions,smmIRResources(),reservations,context);
+  print("Resource values below are losses from removing one remaining unit within the current route model; economic and collection objective deltas are separate. Unmodeled or unfinished comparisons stay unknown.","blue");
+  foreach id, pool in shared if (pool.known && smmRPSpendable(id,smmIROwner,shared,reservations)>0) {
+   SmmRPMarginal value=values[id];
+   print("&nbsp;&nbsp;"+id+": "+(value.known ? "economic "+value.economic+" Meat; objective "+value.objective : "unknown")
+       +"; "+(value.reason=="" ? "no compatible modeled route use" : value.reason));
+  }
+ }
 	smmDLog("close.report", "NOTE", open + " daily resources still have uses left (about " + round(openValue) + " Meat of them valued); Museum grinds used " + smmDMuseumTurnsUsed() + " of "
 		+ smmDSettingInt("museumTurns") + " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
 		+ ", net " + smmSpendNet());
@@ -835,23 +844,23 @@ boolean smmDTRegisterAll() {
 	// not started with fewer, because today's code stops with an error when the
 	// adventures run out halfway (FantasyRealm did on the first live run).
 	smmDTAdd(3, "fishing", "sea grind on yesterday's Fishy", "smmDLFishingReady", "smmDNFishingDone", "smmDNFishing", "smmDLFishing", "turns need=20", "legacy", "on");
-	smmDTAdd(3, "bounty", "bounty hunting", "", "smmDNBountyDone", "smmDNBounty", "smmDLBounty", "turns need=20", "legacy", "on");
+	smmDTAdd(3, "bounty", "report available bounties", "", "", "smmDNBounty", "smmDLBounty", "", "on", "on");
 	smmDTAdd(3, "hold", "stop here when smm.dailyGrind.useBanishers or highItem is false", "smmDLHoldReady", "", "smmDNHold", "smmDLHold", "repeat nobuy", "legacy", "on");
-	smmDTAdd(3, "champagne", "burn the champagne bottle's charge", "smmDLChampagneReady", "smmDNChampagneDone", "smmDNChampagne", "smmDLChampagne", "turns need=11", "legacy", "off");
-	smmDTAdd(3, "science", "science grind", "", "smmDNScienceDone", "smmDNScience", "smmDLScience", "turns", "legacy", "on");
-	smmDTAdd(3, "nep", "Neverending Party quest and free turns", "smmDLNepReady", "smmDNNepDone", "smmDNNep", "smmDLNep", "turns", "legacy", "on");
+	smmDTAdd(3, "champagne", "burn the champagne bottle's charge", "smmDLChampagneReady", "", "smmDNChampagne", "smmDLChampagne", "turns need=11", "on", "off");
+	smmDTAdd(3, "science", "science fights with observed native endpoints", "", "", "smmDNScience", "smmDLScience", "turns", "on", "on");
+	smmDTAdd(3, "nep", "Neverending Party quest and observed free-turn endpoint", "smmDLNepReady", "", "smmDNNep", "smmDLNep", "turns", "on", "on");
 	smmDTAdd(3, "pregrind", "seek birds and dress for item drop", "", "smmDLPregrindDone", "smmDNPregrind", "smmDLPregrind", "", "legacy", "on");
 	smmDTAdd(3, "oasis", "Oasis farming: scarab beatles or drum machines", "", "smmDLOasisDone", "smmDNOasis", "smmDLOasis", "turns", "legacy", "off");
-	smmDTAdd(3, "beerLens", "beer lenses", "smmDLBeerLensReady", "smmDNBeerLensDone", "smmDNBeerLens", "smmDLBeerLens", "turns museum need=9", "legacy", "on");
-	smmDTAdd(3, "ghostCostume", "li'l ghost costume", "smmDLGhostCostumeReady", "smmDNGhostCostumeDone", "smmDNGhostCostume", "smmDLGhostCostume", "turns museum need=11", "legacy", "on");
-	smmDTAdd(3, "spacegate", "Spacegate", "smmDLSpacegateReady", "smmDNSpacegateDone", "smmDNSpacegate", "smmDLSpacegate", "turns museum need=20", "legacy", "on");
-	smmDTAdd(3, "fantasyRealm", "FantasyRealm, reward closest to Museum #1", "smmDLFantasyRealmReady", "smmDNFantasyRealmDone", "smmDNFantasyRealm", "smmDLFantasyRealm", "turns museum need=smmDLFantasyRealmNeed", "legacy", "on");
-	smmDTAdd(3, "pirateRealm", "PirateRealm", "smmDLPirateRealmReady", "smmDNPirateRealmDone", "smmDNPirateRealm", "smmDLPirateRealm", "turns museum need=35", "legacy", "on");
-	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "smmDNDailyDungeonDone", "smmDNDailyDungeon", "smmDLDailyDungeon", "turns museum need=15", "legacy", "on");
-	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "smmDNDripDone", "smmDNDrip", "smmDLDrip", "turns museum need=15", "legacy", "on");
-	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDLDolphinReady", "smmDNDolphinDone", "smmDNDolphin", "smmDLDolphin", "turns", "legacy", "on");
-	smmDTAdd(3, "workshed", "fuel Driving Observantly, then swap the Asdon for the model train set", "smmDLWorkshedReady", "smmDTWorkshedDone", "smmDTWorkshed", "smmDLWorkshed", "", "legacy", "on");
-	smmDTAdd(3, "gingerbread", "Gingerbread City items", "", "smmDNGingerbreadDone", "smmDNGingerbread", "smmDLGingerbread", "turns museum need=20", "legacy", "on");
+	smmDTAdd(3, "beerLens", "beer lenses", "smmDLBeerLensReady", "", "smmDNBeerLens", "smmDLBeerLens", "turns museum need=9", "on", "on");
+	smmDTAdd(3, "ghostCostume", "li'l ghost costume", "smmDLGhostCostumeReady", "", "smmDNGhostCostume", "smmDLGhostCostume", "turns museum need=11", "on", "on");
+	smmDTAdd(3, "spacegate", "Spacegate", "smmDLSpacegateReady", "", "smmDNSpacegate", "smmDLSpacegate", "turns museum need=20", "on", "on");
+	smmDTAdd(3, "fantasyRealm", "FantasyRealm, reward closest to Museum #1", "smmDNFantasyRealmReady", "", "smmDNFantasyRealm", "smmDLFantasyRealm", "turns museum need=smmDLFantasyRealmNeed", "on", "on");
+	smmDTAdd(3, "pirateRealm", "PirateRealm", "smmDLPirateRealmReady", "", "smmDNPirateRealm", "smmDLPirateRealm", "turns museum need=35", "on", "on");
+	smmDTAdd(3, "dailyDungeon", "Daily Dungeon", "smmDLDailyDungeonReady", "", "smmDNDailyDungeon", "smmDLDailyDungeon", "turns museum need=15", "on", "on");
+	smmDTAdd(3, "drip", "the Drip", "smmDLDripReady", "", "smmDNDrip", "smmDLDrip", "turns museum need=15", "on", "on");
+	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDNDolphinReady", "", "smmDNDolphin", "smmDLDolphin", "turns", "on", "on");
+	smmDTAdd(3, "workshed", "compare owned worksheds; preserve Asdon driving before a confirmed installation", "smmDLWorkshedReady", "", "smmDLWorkshed", "smmDLWorkshed", "", "on", "on");
+	smmDTAdd(3, "gingerbread", "Gingerbread City items", "smmDNGingerbreadReady", "", "smmDNGingerbread", "smmDLGingerbread", "turns museum need=20", "on", "on");
 	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "smmDLRouteAll", "smmDLRouteAll", "turns museum", "off", "on");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
 	smmDTAdd(4, "completion.read", "read the completionism checklist: locket, Heartstone, Leprecondo, Gingerbread City", "", "", "smmDCompletionRead", "", "nobuy", "on", "on");

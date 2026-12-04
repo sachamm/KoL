@@ -47,3 +47,17 @@ manual diet purchases and overdrunk state do not establish an unattended
 four-phase sequence. That acceptance check remains in TODO.md.
 
 On a machine whose `scripts/` folder still has an old `diet.js` next to `diet.ash`, type `call diet.ash`. A bare `diet` is ambiguous there. smmdaily always uses `call diet.ash`.
+
+## Shared resource holds (December 4)
+
+Planning preserves other tasks' stomach, liver and spleen reservations even
+when adding future gear/cleaner capacity. Execution checks every unit before
+helper preparation or acquisition and after acquisition. The modeled size
+includes shotglass liver savings and positive costs in every organ. A
+nightcap is excluded whenever another owner holds liver capacity. Sweat,
+Ode, Recall and food/drink summons use the shared skill gate. Native calls
+outside the diet and shared utilities require their own enforcement.
+
+Logged-out validation: 112 diet checks, including mixed-organ costs,
+shotglass savings, unavailable balances and nightcap refusal, plus compilation
+of the daily entry point. This does not establish a live consumption result.

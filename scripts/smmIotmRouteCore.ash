@@ -1,6 +1,9 @@
 import <smmUtils.ash>
 import <smmMuseumPolicy.ash>
 import <smmSpend.ash>
+import <smmTargets.ash>
+import <smmMobius.ash>
+import <smmConditionalDrops.ash>
 
 // Executable, incremental aftercore route. Prices are estimates, not booked sales.
 string __smm_iotm_route_version = "1.1";
@@ -128,13 +131,28 @@ void smmIRAccountTurns(int turns) {
 // Wrappers are the boundary replaced by the isolated regression harness.
 string smmIRVisit(string url) { return visit_url(url); }
 boolean smmIRCast(skill sk) {
-    return sk!=$skill[none] && have_skill(sk) && mp_cost(sk)<=smmIRMPAvailable() && use_skill(1,sk);
+    return sk!=$skill[none] && have_skill(sk) && mp_cost(sk)<=smmIRMPAvailable() && smmRPUseSkill(1,sk);
 }
 int smmIRQuote(item it) { return mall_price(it); }
 int smmIRTurns() { return my_turncount(); }
+boolean smmIRWaterReady(location zone) {
+    if (zone.environment!="underwater" && get_property("_seadentWaveZone")!=zone.to_string()) return true;
+    return have_effect($effect[Fishy])>0 && breatheWaterTurns()>0
+        && (my_familiar()==$familiar[none] || familiarBreatheWaterTurns(my_familiar())>0);
+}
 boolean smmIRAdventure(location zone) {
-    if ((zone.environment=="underwater" || get_property("_seadentWaveZone")==zone.to_string()) && have_effect($effect[Fishy])<1) return false;
-    return adv1(zone,-1,"");
+    if (!smmIRWaterReady(zone)) return false;
+    string mobius=get_property("choiceAdventure1562");
+    boolean went;
+    try {
+        set_property("choiceAdventure1562",0);
+        went=adv1(zone,-1,"");
+        // A ring noncombat is a free interruption. Resolve its exact offered
+        // labels, then try the planned encounter once, never fish in a loop.
+        if (handling_choice() && last_choice()==1562 && smmMobiusHandle()) went=adv1(zone,-1,"");
+        if (handling_choice() && last_choice()==1562) smmMobiusHandle();
+    } finally { set_property("choiceAdventure1562",mobius); }
+    return went;
 }
 void smmIRSetAutoAttack(int attack) { set_auto_attack(attack); }
 boolean smmIRCreate(int copies, item it) { return create(copies,it); }
@@ -481,17 +499,46 @@ float smmIRBoneValue() {
     return demand>item_amount($item[knucklebone]) ? floor : 0;
 }
 
-float smmIRFamiliarBonus(monster foe, familiar fam, item eq) {
-    int weight=familiar_weight(fam)+weight_adjustment();
-    float items=numeric_modifier(fam,"Item Drop",weight,eq);
-    float meat=numeric_modifier(fam,"Meat Drop",weight,eq);
-    float result=smmIRLoot(foe,item_drop_modifier()-numeric_modifier(my_familiar(),"Item Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+items,false)
-        + meat_drop(foe)*(1+(meat_drop_modifier()-numeric_modifier(my_familiar(),"Meat Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+meat)/100.0);
+float smmIRTurkeyRate(int weight) { return min(1.0,(24.0+max(0,weight)**0.5)/100.0); }
+item smmIRTurkeyProduct(int index) {
+    if (index==0 || index==4) return $item[whirled peas];
+    if (index==5) return $item[piece of cake];
+    if (index==7) return $item[peace shooter];
+    return $item[none]; // random olives/drinks, HP/MP and buff get no invented cash premium
+}
+
+record SmmIRFamiliarQuote { boolean known; float items; float meat; int weight; };
+SmmIRFamiliarQuote [string] smmIRFamiliarQuotes;
+SmmIRFamiliarQuote smmIRFamiliarQuote(familiar fam,item eq) {
+ SmmIRFamiliarQuote quote;
+ if (fam==my_familiar() && eq==equipped_item($slot[familiar]))
+  return new SmmIRFamiliarQuote(true,item_drop_modifier(),meat_drop_modifier(),familiar_weight(fam)+weight_adjustment());
+ string key=fam.to_int()+":"+eq.to_int();
+ if (smmIRPoolSnapshotValid && (smmIRFamiliarQuotes contains key)) return smmIRFamiliarQuotes[key];
+ if (my_id()<1 || !have_familiar(fam) || numeric_modifier("Familiar Weight Percent")!=0) return quote;
+ string equipment=eq==$item[none] ? "unequip familiar" : "equip familiar "+eq;
+ if (!cli_execute("speculate familiar "+fam+";"+equipment+";quiet")) return quote;
+ if (numeric_modifier("_spec","Familiar Weight Percent")!=0) return quote;
+ quote.known=true; quote.items=numeric_modifier("_spec","Item Drop"); quote.meat=numeric_modifier("_spec","Meat Drop");
+ quote.weight=max(1,familiar_weight(fam)+weight_adjustment()
+     +numeric_modifier("_spec","Familiar Weight")-numeric_modifier("Familiar Weight")
+     +numeric_modifier("_spec","Hidden Familiar Weight")-numeric_modifier("Hidden Familiar Weight"));
+ if (smmIRPoolSnapshotValid) smmIRFamiliarQuotes[key]=quote;
+ return quote;
+}
+
+float smmIRFamiliarBonus(monster foe, familiar fam, item eq,string source) {
+    SmmIRFamiliarQuote quote=smmIRFamiliarQuote(fam,eq);
+    if (!quote.known) return 0;
+    int weight=quote.weight;
+    float result=smmIRLoot(foe,quote.items,false)+meat_drop(foe)*(1+quote.meat/100.0);
+    float prospective=quote.items;
+    foreach product, chance in smmCDChances(foe,source,prospective) result+=chance*smmIRRewardValue(product);
     monster target=to_monster(get_property("swordOfSWordsMonster"));
     if (fam==$familiar[Sword of S Words] && target!=$monster[none] && target.copyable && foe.copyable && !foe.boss
         && get_property("_swordOfSWordsKills").to_int()<100) {
         if (!smmIRSimpleLoot(foe) || !smmIRSimpleLoot(target)) return 0;
-        float item_bonus=item_drop_modifier()-numeric_modifier(my_familiar(),"Item Drop",familiar_weight(my_familiar())+weight_adjustment(),equipped_item($slot[familiar]))+items;
+        float item_bonus=quote.items;
         result-=smmIRLoot(foe,item_bonus,false); result+=smmIRLoot(target,item_bonus,false);
     }
     if (fam==$familiar[Robortender]) {
@@ -501,38 +548,76 @@ float smmIRFamiliarBonus(monster foe, familiar fam, item eq) {
         result+=roboDropChance()*smmIRRewardValue(drops[foe.phylum]);
     }
     if (fam==$familiar[Mini Kiwi]) result += min(1.0,weight*(eq==$item[aviator goggles] ? 0.0075 : 0.005))*smmIRRewardValue($item[mini kiwi]);
+    if (fam==$familiar[Peace Turkey]) result+=smmIRTurkeyRate(weight)*smmIRRewardValue(smmIRTurkeyProduct(get_property("peaceTurkeyIndex").to_int()));
     if (fam==$familiar[Skeleton of Crimbo Past] && get_property("_knuckleboneDrops").to_int()<100 && smmIRSkeleton(foe))
         result += (eq==$item[small peppermint-flavored sugar walking crook] ? 1.0 : 0.9)*smmIRBoneValue();
     return result;
 }
 
-SmmIRWork smmIRCombatLoadout(monster foe) {
+float smmIRFamiliarBonus(monster foe, familiar fam, item eq) { return smmIRFamiliarBonus(foe,fam,eq,""); }
+
+SmmIRWork smmIRCombatLoadout(monster foe,string source,boolean replacements) {
     SmmIRWork work;
     work.companion=my_familiar(); work.companion_equipment=equipped_item($slot[familiar]);
-    float best=smmIRFamiliarBonus(foe,work.companion,work.companion_equipment);
-    familiar [int] families={$familiar[Robortender],$familiar[Mini Kiwi],$familiar[Skeleton of Crimbo Past],$familiar[Meat Shield Maiden]};
+    if (!replacements && work.companion==$familiar[Sword of S Words]) { work.companion=$familiar[none]; work.companion_equipment=$item[none]; }
+    float best=smmIRFamiliarBonus(foe,work.companion,work.companion_equipment,source);
+    familiar [int] families={$familiar[Robortender],$familiar[Mini Kiwi],$familiar[Skeleton of Crimbo Past],$familiar[Meat Shield Maiden],$familiar[Cooler Yeti],$familiar[Peace Turkey]};
     foreach i, fam in families if (have_familiar(fam)) {
         item eq=familiar_equipped_equipment(fam);
-        float value=smmIRFamiliarBonus(foe,fam,eq);
+        float value=smmIRFamiliarBonus(foe,fam,eq,source);
         if (value>best) { best=value; work.companion=fam; work.companion_equipment=eq; }
     }
-    if (have_familiar($familiar[Sword of S Words]) && get_property("_swordOfSWordsKills").to_int()<100
+    if (replacements && have_familiar($familiar[Sword of S Words]) && get_property("_swordOfSWordsKills").to_int()<100
         && smmRPSpendable("sword.loot",smmIROwner,smmIRPools(),smmRPReservations())>0) {
         familiar fam=$familiar[Sword of S Words]; item eq=familiar_equipped_equipment(fam);
-        float value=smmIRFamiliarBonus(foe,fam,eq);
+        float value=smmIRFamiliarBonus(foe,fam,eq,source);
         if (value>best) { work.companion=fam; work.companion_equipment=eq; }
     }
     return work;
 }
+SmmIRWork smmIRCombatLoadout(monster foe,string source) { return smmIRCombatLoadout(foe,source,true); }
+SmmIRWork smmIRCombatLoadout(monster foe) { return smmIRCombatLoadout(foe,""); }
 
 float smmIRCombatValue(monster foe, SmmIRWork gear) {
-    return smmIRFamiliarBonus(foe,gear.companion,gear.companion_equipment);
+    return smmIRFamiliarBonus(foe,gear.companion,gear.companion_equipment,gear.kind);
 }
 
 SmmIRWork smmIRCopyWork(SmmIRWork source) {
     return new SmmIRWork(source.kind,source.product,source.ingredient1,source.ingredient2,source.ingredient3,
         source.cast,source.companion,source.companion_equipment,source.zone,source.foe,source.parameters,
         source.counter,source.choice_id,source.option,source.allowed_turns,source.expected_adventures,source.why,source.expect,source.batch);
+}
+
+boolean [item] smmIRExpectedOutputs(SmmIRWork work) {
+    boolean [item] result;
+    foreach product, chance in smmCDChances(work.foe,work.kind,0) if (chance>0) result[product]=true;
+    if (work.kind=="ember.hulk") result[$item[embering hunk]]=true;
+    boolean [monster] foes;
+    if (work.foe!=$monster[none]) foes[work.foe]=true;
+    if (work.kind=="farm" || work.kind=="acorn.block" || work.kind=="extra.acorn" || work.kind=="collection.farm")
+        foreach foe, rate in appearance_rates(work.zone) if (foe!=$monster[none] && rate>0) foes[foe]=true;
+    familiar companion=work.companion==$familiar[none] ? my_familiar() : work.companion;
+    foreach foe in foes {
+        monster loot=foe;
+        if (work.kind!="sword.seed" && companion==$familiar[Sword of S Words] && foe.copyable && !foe.boss
+            && get_property("_swordOfSWordsKills").to_int()<100 && to_monster(get_property("swordOfSWordsMonster"))!=$monster[none])
+            loot=to_monster(get_property("swordOfSWordsMonster"));
+        foreach i, drop in item_drops_array(loot) if (drop.rate>0 && (drop.type=="" || drop.type=="n" || drop.type=="f")) result[drop.drop]=true;
+        if (companion==$familiar[Robortender] && kRobortenderDrops()[foe.phylum]!=$item[none]) result[kRobortenderDrops()[foe.phylum]]=true;
+        if (companion==$familiar[Mini Kiwi]) result[$item[mini kiwi]]=true;
+        if (companion==$familiar[Peace Turkey]) {
+            item product=smmIRTurkeyProduct(get_property("peaceTurkeyIndex").to_int());
+            if (product!=$item[none]) result[product]=true;
+        }
+        if (companion==$familiar[Skeleton of Crimbo Past] && smmIRSkeleton(foe)) result[$item[knucklebone]]=true;
+    }
+    if (work.kind=="collection.farm" || work.kind=="pasta.summon" || work.kind=="garden.harvest" || work.kind=="garden.mushroom"
+        || work.kind=="coin.buy" || work.kind=="bones.buy" || work.kind=="craft" || work.kind=="cupid.collect"
+        || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
+        || work.kind=="more.cast" || work.kind=="more.buy" || work.kind=="more.kiwi" || work.kind=="more.create"
+        || work.kind=="more.photo" || work.kind=="more.catalogue" || work.kind=="more.shopgear" || (work.kind=="garden" && work.foe==$monster[none]))
+        if (work.product!=$item[none]) result[work.product]=true;
+    return result;
 }
 
 float smmIRMonsterProgress(monster foe) {
@@ -547,6 +632,8 @@ float smmIRMonsterProgress(monster foe) {
 
 float smmIRWorkProgress(SmmIRWork work) {
     if (!smmMuseumEnabled()) return 0;
+    if (work.kind=="ember.hulk") return smmMuseumProgress($item[embering hunk],1);
+    if (work.kind=="collection.farm") return work.option/1000000.0*smmMuseumProgress(work.product,1);
     if (work.kind=="pasta.summon") return smmMuseumProgress(work.product,work.option);
     if (work.kind=="garden.harvest") return smmMuseumProgress(work.product,work.choice_id);
     if (work.kind=="garden.mushroom") return smmIRMonsterProgress($monster[piranha plant])+smmMuseumProgress(work.product,work.choice_id);
@@ -554,12 +641,14 @@ float smmIRWorkProgress(SmmIRWork work) {
         || work.kind=="extra.coin.sale" || work.kind=="extra.coin.unique" || work.kind=="extra.coin.collection"
         || work.kind=="more.cast" || work.kind=="more.buy" || work.kind=="more.kiwi" || work.kind=="more.create" || work.kind=="more.photo" || work.kind=="more.catalogue"
         || work.kind=="more.shopgear" || work.kind=="cupid.collect" || (work.kind=="garden" && work.foe==$monster[none])) return smmMuseumProgress(work.product,1);
-    if (work.kind=="locket" || work.kind=="sword.seed" || work.kind=="peridot.target" || (work.kind=="garden" && work.foe!=$monster[none])) {
+    if (work.kind=="locket" || work.kind=="sword.seed" || work.kind=="peridot.target" || work.kind=="more.leaves.fight" || (work.kind=="garden" && work.foe!=$monster[none])) {
         monster loot=work.foe;
         if (work.kind!="sword.seed" && work.companion==$familiar[Sword of S Words] && work.foe.copyable && !work.foe.boss && get_property("_swordOfSWordsKills").to_int()<100) {
             monster target=to_monster(get_property("swordOfSWordsMonster")); if (target!=$monster[none]) loot=target;
         }
-        return smmIRMonsterProgress(loot);
+        float bonus;
+        if (loot==work.foe) foreach product, chance in smmCDChances(loot,work.kind,item_drop_modifier()) bonus+=chance*smmMuseumProgress(product,1);
+        return bonus+smmIRMonsterProgress(loot);
     }
     return 0;
 }
@@ -896,7 +985,7 @@ void smmIRGenerateSpade() {
 }
 
 float smmIRZoneIncome(location zone) {
-    if ((zone.environment=="underwater" || get_property("_seadentWaveZone")==zone.to_string()) && have_effect($effect[Fishy])<1) return 0;
+    if (!smmIRWaterReady(zone)) return 0;
     float value;
     SmmIRWork gear; gear.companion=my_familiar(); gear.companion_equipment=equipped_item($slot[familiar]);
     foreach foe, rate in appearance_rates(zone) if (foe!=$monster[none] && rate>0) {
@@ -925,10 +1014,8 @@ void smmIRGenerateHeart() {
         smmIRAdd("2026-02.pals","Heartstone familiar-weight buff",work,gain,mp_cost(work.cast)*max(0,smmIRSetting("mpValue",1)),"heart.pals",1);
     }
     if (!get_property("heartstoneLuckUnlocked").to_boolean() || get_property("_heartstoneLuckUsed").to_boolean() || smmIRPaidRemaining()<1 || have_effect($effect[Lucky!])>0) return;
-    location [int] zones={$location[The Hidden Temple],$location[The Black Forest],$location[The Unquiet Garves],$location[The Batrat and Ratbat Burrow]};
-    item [int] prizes={$item[stone wool],$item[black picnic basket],$item[poltergeist-in-the-jar-o],$item[Dogsgotnonoz pills]};
-    foreach i, place in zones if (can_adventure(place)) {
-        float value=smmIRRewardValue(prizes[i],i==0 ? 3 : 1);
+    foreach place, prize in smmLuckyPrizes() if (can_adventure(place)) {
+        float value=smmIRRewardValue(prize,smmLuckyQuantity(place));
         SmmIRWork work; work.kind="heart.lucky"; work.cast=to_skill(7589); work.zone=place; work.product=$item[Heartstone]; work.allowed_turns=1;
         smmIRAdd("2026-02.lucky."+place.to_int(),"Heartstone Lucky at "+place,work,value,smmIRTurnValue()+mp_cost(work.cast)*max(0,smmIRSetting("mpValue",1)),"heart.luck",1);
     }
@@ -982,6 +1069,50 @@ void smmIRGenerateBaseball() {
     smmIRUtility("2026-04.baseball");
 }
 
+float smmIRTargetChance(item target,location zone) {
+    if (target==$item[none] || zone==$location[none] || zone.combat_percent!=100) return 0;
+    float chance;
+    foreach foe, rate in appearance_rates(zone) if (foe!=$monster[none] && rate>0)
+        foreach i, drop in item_drops_array(foe) if (drop.drop==target && drop.rate>0
+            && (drop.type=="" || drop.type=="n" || drop.type=="f"))
+            chance+=rate/100.0*min(1.0,drop.rate*(drop.type=="f" ? 1 : max(0,1+item_drop_modifier()/100.0))/100.0);
+    return min(1.0,max(0,chance));
+}
+
+boolean smmIRCollectionFarmReady(SmmIRWork work) {
+    if (work.kind!="collection.farm" || work.allowed_turns!=1 || smmIRPaidRemaining()<1
+        || my_inebriety()>inebriety_limit() || my_hp()<my_maxhp()/3 || my_mp()<30
+        || my_familiar()==$familiar[Sword of S Words] || have_effect($effect[Lucky!])>0
+        || get_property("noncombatForcers")!="" || have_effect($effect[Beaten Up])>0
+        || current_round()>0 || handling_choice() || !can_adventure(work.zone)
+        || work.zone.environment=="underwater" || get_property("_seadentWaveZone")==work.zone.to_string()) return false;
+    string [string] accessEffects={"Astral":"Half-Astral","Shape of Mole":"Shape of...Mole!","Rabbit Hole":"Down the Rabbit Hole",
+        "Suburbs":"Dis Abled","Wormwood":"Absinthe-Minded","Spaaace":"Transpondent","Deep Machine Tunnels":"Inside The Snowglobe"};
+    if ((accessEffects contains work.zone.zone) && have_effect(to_effect(accessEffects[work.zone.zone]))<1) return false;
+    if (!smmTGIsTarget(work.product) || !smmMuseumStored(work.product) || smmTGRow(work.product).short1<=0) return false;
+    return smmIRTargetChance(work.product,work.zone)>0;
+}
+
+void smmIRGenerateCollectionFarming() {
+    if (!smmMuseumEnabled() || smmIRPaidRemaining()<1) return;
+    foreach zone, ignored in smmIRZones {
+        if (zone.combat_percent!=100) continue;
+        boolean [item] outputs;
+        foreach foe, rate in appearance_rates(zone) if (foe!=$monster[none] && rate>0)
+            foreach i, drop in item_drops_array(foe) if (!drop.drop.tradeable && drop.rate>0) outputs[drop.drop]=true;
+        foreach target in outputs {
+            SmmIRWork work; work.kind="collection.farm"; work.zone=zone; work.product=target; work.allowed_turns=1;
+            if (!smmIRCollectionFarmReady(work)) continue;
+            float chance=smmIRTargetChance(target,zone);
+            work.option=round(chance*1000000);
+            work.why="Target register: "+target+", short "+smmTGRow(target).short10+" of top ten and "+smmTGRow(target).short1+" of first. One bounded attempt at a known ordinary drop ("+round(chance*100)+"% per fight), funded from the route collection-loss budget. No conditional drops or item-opened zones assumed.";
+            work.expect="One resolved encounter, at most one paid turn; acquisition is measured even when the random drop is absent.";
+            smmIRAdd("collection.target."+zone.to_int()+"."+target.to_int(),"Collect "+target+" at "+zone,work,
+                smmIRZoneIncome(zone),smmIRTurnValue()+max(0,smmIRSetting("combatCost",50)),"",0);
+        }
+    }
+}
+
 void smmIRGenerateFarming() {
     if (smmIRPaidRemaining()<1 || my_adventures()<1 || my_inebriety()>inebriety_limit()
         || my_hp()<my_maxhp()/3 || my_mp()<30) return;
@@ -1026,8 +1157,8 @@ void smmIRGenerateLocket() {
     // Locket is an older dependency: these paid carriers feed newer abilities.
     monster [int] shortlist=smmIRLocketRanked();
     foreach i, foe in shortlist {
-        SmmIRWork work=smmIRCombatLoadout(foe);
-        work.kind="locket"; work.foe=foe;
+        SmmIRWork work=smmIRCombatLoadout(foe,"locket");
+        work.kind="locket"; work.foe=foe; work.parameters=smmCDKey(foe,"locket");
         float value=smmIRCombatValue(foe,work);
         smmIRAdd("2022-02.locket."+foe.to_int(),"Locket fight: "+foe,work,value,0,"route.locket",1);
         if (work.companion==$familiar[Sword of S Words] && (smmIRActions contains ("2022-02.locket."+foe.to_int())))

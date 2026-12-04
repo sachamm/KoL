@@ -288,6 +288,10 @@ DamageRecord [] baseExpectedDamageDone(skill dmgSkill) {
 
 	} else if (dmgSkill == $skill[Weapon of the Pastalord]) {
 		rval[0] = new DamageRecord(48 + floor(0.5 * my_buffedstat($stat[mysticality])), 1, {$element[none]});
+	} else if (dmgSkill == $skill[Summon Cauldron of Bats]) {
+		// Ignore positive spell bonuses and the group multiplier. Exclude
+		// negative spell modifiers at selection rather than guessing a floor.
+		rval[0] = new DamageRecord(5*my_level(), 2, {$element[none],$element[spooky]});
 	}
 
 	return rval;
@@ -324,6 +328,8 @@ DamageRecord [] expectedDamageDoneAfterBuffs(skill dmgSkill) {
 
 	} else if (dmgSkill == $skill[Weapon of the Pastalord]) {
 		rval[0] = new DamageRecord(48 + floor(0.5 * my_buffedstat($stat[mysticality])), 1, {$element[none]});
+	} else if (dmgSkill == $skill[Summon Cauldron of Bats]) {
+		rval[0] = new DamageRecord(5*my_level(), 2, {$element[none],$element[spooky]});
 	}
 
 	return rval;
@@ -815,12 +821,6 @@ DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction
 		numberOfTurns++;
 		fractionDone = potentialfractionDone;
 	}
-	potentialfractionDone = fractionDone * (1.0 - (0.3 * delevellingMultiplier));
-	if (have_item($item[Great Wolf's lice]) && monster_phylum() == $phylum[beast] && (fractionDone > debuffNeeded && potentialfractionDone < debuffNeeded)) {
-		actions[i++] = new ActionRecord(false, false, $skill[none], $item[Great Wolf's lice]);
-		numberOfTurns++;
-		fractionDone = potentialfractionDone;
-	}
 
 	// COST ITEMS
 // 	if (have_item($item[crayon shavings]) && fractionDone > debuffNeeded) {
@@ -1035,6 +1035,22 @@ boolean shouldAttack(monster foe, DebuffMonsterRecord dmr, int monsterHP) {
 // the basic idea is that any monster susceptible to attacks should be attacked unless they do
 // too much damage or if they don't take physical damage.
 // most monsters are susceptible to attack, even if their stats are much higher
+boolean smmConsultSpellBudget(skill sk,int rounds,int availableMP,string owner,SmmRPResource [string] resources,SmmRPReservation [int] reservations) {
+ if (sk==$skill[none] || rounds<1 || rounds>10000 || availableMP<0) return false;
+ int cost=max(0,mp_cost(sk));
+ if (cost>0 && rounds>availableMP/cost) return false;
+ return smmRPAllowedUses(rounds,smmRPSkillCosts(sk),owner,resources,reservations)>=rounds;
+}
+
+boolean smmConsultSpellBudget(skill sk,int rounds) {
+ int available=my_mp();
+ if (get_property("smm.IR.activeEpoch")==smmRPEpoch()) {
+  int reserve=get_property("smm.IR.mpReserve")=="" ? 30 : max(0,get_property("smm.IR.mpReserve").to_int());
+  available=max(0,available-reserve);
+ }
+ return smmConsultSpellBudget(sk,rounds,available,smmRPOwner(),smmRPLiveResources(),smmRPReservations());
+}
+
 ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 	ActionRecord theAction;
 	// Weapon attacks are unreliable while overdrunk. Pick an affordable spell
@@ -1042,12 +1058,13 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 	if (get_property("smm.daily.active") != "" && isOverdrunk()) {
 		foreach sk in $skills[Saucegeyser, Saucestorm, Weapon of the Pastalord, Cannelloni Cannon] {
 			if (!have_skill(sk)) continue;
+			if (count(expectedDamageDoneAfterBuffs(sk))==0) continue;
 			ActionRecord candidate;
 			candidate.skillToUse = sk;
 			int damage = expectedDamageDone(candidate, foe);
 			if (damage <= 0) continue;
 			int rounds = ceil(monsterHP / to_float(damage));
-			if (rounds * mp_cost(sk) <= my_mp() && willKillBeforeTimeout(foe, monsterHP, candidate)
+			if (smmConsultSpellBudget(sk,rounds) && willKillBeforeTimeout(foe, monsterHP, candidate)
 				&& willKillBeforeDying(foe, monsterHP, candidate)) return candidate;
 		}
 		abort("smmDaily: no safe affordable overdrunk spell; recover MP or change the combat outfit before retrying");
@@ -1089,9 +1106,6 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 		if (!willKillBeforeDying(foe, monsterHP, theAction) || !willKillBeforeTimeout(foe, monsterHP, theAction))
 			theAction.skillToUse = $skill[Saucegeyser];
 
-		int expectedRds = expectedRoundsToKill(foe, monsterHP, theAction);
-		if (my_mp() < (mp_cost(theAction.skillToUse) * expectedRds))
-			abort("we'd like to escalate to " + theAction.skillToUse + " but we don't have enough mp!");
 
 	// WEAPON OF THE PASTALORD ???
 // 	} else if (foe.physical_resistance > 80 && my_mp() >= mp_cost($skill[Weapon of the Pastalord])) {
@@ -1124,8 +1138,34 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 		theAction.attack = true;
 	}
 
-	if (theAction.skillToUse != $skill[none] && mp_cost(theAction.skillToUse) > my_mp())
-		abort("not enough mp to use default attack " + macroForAction(theAction));
+	if (theAction.skillToUse!=$skill[none]) {
+		if (theAction.skillToUse!=$skill[Free-for-all] && foe!=$monster[Normal hobo]
+			&& have_skill($skill[Summon Cauldron of Bats]) && numeric_modifier("Spell Damage")>=0 && numeric_modifier("Spell Damage Percent")>=0) {
+			ActionRecord bats; bats.skillToUse=$skill[Summon Cauldron of Bats];
+			int needed=expectedRoundsToKill(foe,monsterHP,bats);
+			int previous=expectedRoundsToKill(foe,monsterHP,theAction);
+			if (smmConsultSpellBudget(bats.skillToUse,needed) && needed<=previous
+				&& needed*mp_cost(bats.skillToUse)<previous*mp_cost(theAction.skillToUse)
+				&& willKillBeforeDying(foe,monsterHP,bats) && willKillBeforeTimeout(foe,monsterHP,bats)) theAction=bats;
+		}
+		int rounds=theAction.skillToUse==$skill[Free-for-all] ? 1 : expectedRoundsToKill(foe,monsterHP,theAction);
+		if (!smmConsultSpellBudget(theAction.skillToUse,rounds)) {
+			// Keep enough resources for every predicted cast, then compare safe
+			// alternatives. The per-cast macro gate still protects the boundary
+			// if actual damage differs from the forecast.
+			ActionRecord alternative; int cheapest=2000000000;
+			if (foe!=$monster[Normal hobo]) foreach sk in $skills[Saucestorm,Saucegeyser,Weapon of the Pastalord] {
+				if (!have_skill(sk)) continue;
+				ActionRecord option; option.skillToUse=sk;
+				int needed=expectedRoundsToKill(foe,monsterHP,option);
+				if (!smmConsultSpellBudget(sk,needed) || !willKillBeforeTimeout(foe,monsterHP,option) || !willKillBeforeDying(foe,monsterHP,option)) continue;
+				int total=needed*mp_cost(sk);
+				if (total<cheapest) { cheapest=total; alternative=option; }
+			}
+			if (alternative.skillToUse==$skill[none]) abort("No safe repeated-cast kill fits unreserved MP and daily resources; recover or change the outfit before retrying.");
+			theAction=alternative;
+		}
+	}
 
 	return theAction;
 }
@@ -1216,7 +1256,7 @@ boolean canLatte() {
 // use the latte lover's mug whenever we'd get all the MP gain or when we need the HP to avoid dying
 boolean checkLatte() {
 	if (canLatte() && ((my_hp() <= safeExpectedDamageTaken()) || (my_mp() < my_maxmp() / 2))) {
-		use_skill($skill[Gulp Latte]);
+		smmRPUseSkill($skill[Gulp Latte]);
 		return true;
 	}
 	return false;
@@ -1307,7 +1347,7 @@ string startFight(monster foe) {
 		if (item_amount($item[Yellow Rocket]) > 0 && have_effect($effect[Everything Looks Yellow]) == 0) {
 			if (foe == $monster[swarm of scarab beatles]) {
 				// don't need to pickpocket, Disintegrate will get it all
-// 				use_skill($skill[Disintegrate]);
+// 				smmRPUseSkill($skill[Disintegrate]);
 				throw_item($item[Yellow Rocket]);
 				exit;
 			}
@@ -1374,11 +1414,8 @@ string doPickpocketAndDebuff(monster foe, int monsterHP, string scriptSoFar) {
 	string scriptString = scriptSoFar;
 	scriptString = doPickpocket(foe, monsterHP, scriptString);
 
-	// WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
-	string pageString = resyncMonsterStats();
-
 	// DEBUFF
-	scriptString = doDebuff(foe, real_monster_hp(pageString), scriptString);
+	scriptString = doDebuff(foe, real_monster_hp(""), scriptString);
 
 	return scriptString;
 }
@@ -1622,7 +1659,9 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	}
 
 	// PRO SKATEBOARD -- doubles drops
-	if (equipped_amount($item[pro skateboard]) >= 1 && ! "_epicMcTwistUsed".get_property().to_boolean())
+    if (equipped_amount($item[pro skateboard]) >= 1 && ! "_epicMcTwistUsed".get_property().to_boolean()
+        && foe.copyable && smmRPAllowedSkillUses($skill[Do an epic McTwist!],1)>0
+        && (!get_property("smm.skateboard.target").starts_with(smmRPEpoch()+":") || get_property("smm.skateboard.target")==smmRPEpoch()+":"+foe.to_int()))
 		scriptString += "skill Do an epic McTwist!;";
 
 	// SUBURBS OF DIS
@@ -1834,7 +1873,7 @@ int parseDamagePerAction(string combatResult, int hpBeforeStart) {
 // 	}
 
 	print("parsed damage: " + damage + " over " + turnsTaken + " turns", "green");
-	return damage / turnsTaken;
+	return turnsTaken>0 ? max(0,damage)/turnsTaken : 0;
 }
 
 
@@ -2147,6 +2186,13 @@ string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
 
 
 void initConsult(monster foe) {
+	// Refresh before capturing original stats: the debuff model uses this
+	// baseline even after later refreshes, and may be invoked after a replace.
+	string fresh;
+	if (current_round()>0) {
+		fresh=resyncMonsterStats();
+		if (current_round()==0 || last_monster()!=foe) abort("Combat changed while refreshing its original stats; reassess before automating.");
+	}
 	gkMonsterOriginalAttack = monster_attack();
 	gkMonsterOriginalDefense = monster_defense();
 
@@ -2172,8 +2218,7 @@ string customScriptWithDefaultKillHelperTop(int initround, monster foe, string a
 	if (currentRound == 1)
 		scriptString = doPickpocketAndDebuff(foe, monsterHP, scriptString);
 	else {
-		string pageString = resyncMonsterStats();
-		monsterHP = real_monster_hp(pageString);
+		monsterHP = real_monster_hp("");
 		scriptString = doDebuff(foe, monsterHP, scriptString);
 	}
 	currentRound = current_round();

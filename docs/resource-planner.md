@@ -34,44 +34,22 @@ is charged once. Cast and combat-prefix wrappers recheck the actual cost and
 do not trigger MP recovery to cross the reserve. Paid actions charge both
 the shared adventure pool and the route's daily cap; Cup rewards also charge
 the shared liver pool. Preparation refuses an unaffordable declared cast.
-The diet (`diet.ash`) plans only the stomach, liver and spleen that no other
-owner holds: `resources reserve organ.liver quest 2` keeps two liver free of
-the day's diet, while a hold owned by `diet` itself does not count against it.
-Legacy consumption through smmUtils' `museumSafeEat`, `museumSafeDrink` and
-`museumSafeChew` (the drip nugget and wine, the spleen fills, `burnSpleen`,
-`tquillaEat`/`tquillaDrink`, Gingerbread City) checks the same holds for the
-current owner (`smmPlanner.owner`, `legacy` when unset) and consumes nothing
-that would fill reserved space. Overdrinking is not checked: it goes past the
-liver on purpose. The manual PvP fill-up (`tquillaFillUpPVP`) still eats and
-drinks directly. Other combat/setup skills require their own explicit models
-and enforcement; pool registration does not intercept native methods
-globally.
-Banish sources also have slot pools (`banish.snokebomb`, `banish.hatred`,
-`banish.latte`, `banish.heartstone` and others; `resources status all` lists
-them). Each holds the number of monsters the source keeps banished at once,
-from KoLmafia r29462's BanishManager (one for most sources; Beancannon five,
-Banishing Shout and Howl of the Alpha three). Using a source whose slots are
-full replaces its oldest banish, so work that needs its banish to last holds
-the slot, for example `resources reserve banish.snokebomb bounty 1`, and the
-shared banish selector gives that source to no other owner until the hold is
-released or the day ends. Turn-limited banishes keep their native durations;
-with no holds, banish selection is unchanged.
-
-smmUtils' `burnMP` (mood upkeep and `burn` casts, which the legacy code calls
-after breakfast and between grinds) also keeps MP held by another owner: a
-reserve becomes at least the hold and a positive amount is cut to what lies
-above it.
-
-smmUtils' `smmCast(casts, skill)` is the out-of-combat cast for everything
-else: it asks `smmRPAllowedSkillUses` how many casts other owners' holds
-leave (current MP, banish slots, Cincho, sweat and the other mapped pools),
-casts that many and prints when a hold cut it. With no reservations it is
-plain `use_skill()`. The legacy buff, summon, thrall, August-skill, bird,
-Cincho exit and Sweat Out Some Booze casts and the bounded mood now go
-through it. Recovery casts (Cannelloni Cocoon, Lasagna Bandages, cures),
-blood skills, combat skills, casts that start a fight (Evoke Eldritch
-Horror) and the diet's own casts do not.
-
+The diet subtracts other owners' organ holds from its planned capacity,
+including capacity supplied by gear and cleaners. Each consumed unit checks
+its modeled stomach/liver/spleen costs before preparation and again after
+acquisition. Shotglass units retain their zero liver cost; any other owner's
+liver hold disables a nightcap. Diet sweat, summon, Recall and Ode casts use
+the shared skill reservation gate. The shared consumption helpers and
+`use_skill_if_needed` also enforce applicable holds. Other direct native
+combat/setup and legacy calls still need explicit models; importing the
+planner does not intercept them globally. Direct ASH casts in the automation,
+consult, daily setup, FantasyRealm and unrestricted helpers now use the shared
+reservation wrapper, preserving native return types. PvP and legacy spleen
+consumption use the guarded helpers. The shared macro executor checks complete
+explicit setup costs and inserts a server-side MP floor before each cast,
+including repeats; held daily-charge loops need a bounded worker and refuse.
+Unknown macro skill expressions and conditional costs are conservative under
+holds. Third-party native calls and macro submissions still require integration.
 Shared skill selectors also honor explicit MP holds, even for skills without
 a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
 active reservation, the prior selector eligibility behavior is retained.
@@ -179,3 +157,158 @@ The reservation gate covers mapped skills chosen through the shared selectors. D
 Run `zsh fixes/resource-planner/run-tests.sh` from the KoL Automation workspace. It uses the installed KoLmafia JAR in an isolated runtime and test preferences, never your game session. Checks cover global allocation versus a greedy trap, shared resource capacity, owner reservations, negative marginal value, collection limits/budgets, unknown state, incompatible choices, search cutoff, stale plans, actual-observation commits, caller-data immutability and legacy-selector integration. Thirty independently enumerated allocation cases compare the optimizer against a brute-force reference. Registry checks resolve every source and property against Mafia.
 
 No live game actions are needed for these tests. Live resource state, prices, encounter-specific outcomes and per-item worker implementations still require their own checks.
+
+## Native banish boundaries (December 4)
+
+Banish skill costs now use Mafia's native turn-free metadata, including paid
+turns for Heartstone, Batter Up, Screech and Monodent. Asdon fuel, fury,
+Snokebomb and ring charges are shared pools. Reserve the one unit of
+`banish.slot.<skill id>` to protect that source's existing FIFO records from
+another owner. This permission is reusable and requires an explicit release;
+it is not a fictional consumable charge or a claim to one particular FIFO
+entry. Native post-cast durations and individual monster/phylum records drive
+expiry. These boundaries do not choose the optimal future replacement date
+or establish encounter-specific value for a banish.
+
+## Repeated combat forecasts (December 4)
+
+The consult checks the whole predicted spell sequence against physical MP,
+other owners' shared holds and native daily-resource costs before choosing it.
+An active route also retains its configured MP floor. An unaffordable preferred
+spell falls back only to a modeled kill that fits both HP and round budgets;
+otherwise it refuses before submitting the kill. Free-for-all is explicitly a
+single instant-kill cast. Unmodeled overdrunk spell formulas are skipped rather
+than sent into a damage assertion. The server-side per-cast gate remains in
+place because actual damage can differ from the forecast.
+
+The damage parser now reports unknown/zero when no per-action stat record is
+present instead of dividing by zero. The consult fixture passes 60 checks,
+including full-sequence holds, physical MP, large horizons and absent records.
+Existing survival calculations deliberately credit no unproven end-of-fight
+healing, so the historical HP-versus-healing notes no longer describe an open
+implementation requirement. Wider forecasts and encounter-specific banish
+values remain in the shared backlog.
+
+## Banish horizon commands (December 4)
+
+`resources banish-plan <needs.txt> <prices.txt> <owner>` compares assignments
+without casting anything. `reserve-banish-plan` additionally uses the existing
+fresh-snapshot reservation boundary. Need-map columns are `id`, `target`,
+`horizon`, `value`, `valued`; source-price columns are `skill`, `per_cast`,
+`displaced`, `valued`. Benefits cover the complete supplied horizon. Per-cast
+prices include MP/fuel/other opportunity cost; native paid turns are charged
+separately at the context's turn value. Existing banish value is an explicit
+one-time displacement cost, never silently zero.
+
+Native post-cast durations determine repeat counts. MP, fuel, fury and daily
+charges repeat for every projected cast; source overwrite permission is held
+once. The bounded solver assigns competing sources jointly, respecting target
+choice conflicts and other owners' reservations. Only currently castable,
+equipped, mapped monster sources participate; no assumed future refills or
+recharge are created. Phylum overlap and arbitrary temporal FIFO replacement
+remain outside this concurrent-block model. Optimality claims apply only to
+that supplied model and the existing search limit. Actual casts still require
+a worker's eligibility, horizon and value recheck. The CLI compiles on current
+Mafia; the 238-check utility fixture passes current and pinned runtimes.
+
+## Timed FIFO and phylum forecasts (December 4)
+
+KoLUtils `smmBanishTimeline.ash` solves a supplied block of at most 100 paid world
+turns and 24 dated cast opportunities. It compares the normalized reward of
+the surviving weighted encounter table against the same block with only its
+initial banishes. A monster covered by both a phylum and a target banish is
+removed once. Bosses and native NOBANISH encounters remain visible. Exhausting
+the entire table is not assigned a guessed fallback reward.
+
+Free casts preserve the paid-turn clock and may occur in sequence at one
+boundary. Paid casts replace that turn's ordinary farming encounter and use
+the declared carrier reward instead; they do not also earn imaginary farming
+loot. Both branches fund the same paid horizon, whose common opportunity cost
+cancels in the marginal comparison. Cast inputs include all other setup,
+equipment displacement and resource opportunity costs. Native MP, fuel, fury
+and charges accumulate, while source overwrite permission is held once.
+
+Each source has its own native FIFO queue and post-cast duration. Expiry and
+actual cast order determine which record is evicted, including multiple free
+casts at one paid offset. Initial records require explicit expiry/order and a
+known retained value **outside this modeled block**; within-block displacement
+is already counted by the encounter distribution. Unknown initial records,
+ambiguous FIFO order and aliased source permissions refuse. Other owners'
+resource/source holds constrain every branch. The plan retains its exact event
+sequence and labels a node-limited result as bounded, never optimal.
+
+Review with `resources banish-timeline <sources> <encounters> <initial-or-dash>
+<events> <paid-horizon> <owner>`. These are tab-separated maps:
+
+- Sources: `id`, `skill`. Native queue, type, duration, reset and free/paid
+  metadata are read from Mafia; unsupported effect/recharge resets refuse.
+- Encounters: `monster`, `weight`, `value`, `known`. Supply the complete stable
+  table with all normal appearance/queue conditions and net encounter rewards.
+- Initial: integer `id`, `source`, `target`, `family`, `expires`, `order`,
+  `retained`, `known`. Expiry is relative to the start; initial order is negative
+  and unique within its source. Use `-` only for an explicitly empty state.
+- Events: `id`, `offset`, `source`, `target`, `input`, `carrier_value`, `valued`,
+  `costs`. Native per-cast costs are automatic; extra `pool=units` costs cannot
+  replace them. Declared events must be feasible encounters/setup opportunities.
+
+This command is read-only and installs no forecast, reservation or execution
+policy. Supplied probabilities, rewards, initial state and carrier feasibility
+require account evidence; no automatic future refills or setup capacity is
+created. The utility fixture covers paid/free timing, delayed replacement,
+phylum overlap, retained-value loss, shared holds and bounded-search reporting.
+
+## Resource marginal values (December 4)
+
+`resources marginal-values` accepts the same request file, owner, compatible
+free-carrier count and optional collection budget as `resources plan`. For
+each resource it solves the full competing allocation, removes one unreserved
+unit and solves again. The economic/objective losses are shown separately;
+removing collection capacity can lower utility while avoiding an economic loss.
+A price is known only when both searches prove an optimum and every relevant
+competing action/capacity is complete. Missing models, other-owner holds and
+bounded unfinished searches do not become fictional zero prices. Physical
+resource records and reservations are never mutated.
+
+The logged-in daily audit also reports these deltas for shared pools represented
+in its current route candidates, with a 2,000-node bound per comparison. This
+is a model-derived opportunity value, not a measured account return. Unmodeled
+resources remain explicitly unknown. The utility fixture passes 260 checks,
+including joint alternatives, owner holds, incomplete valuations, bounded search
+and immutable physical capacity. Live measurement calibration remains in TODO.md.
+
+## Preparation before allocation (December 4)
+
+KoLUtils `smmResourcePreparation.ash` compares optional ordered free preparations
+with the economic block they enable. Every preparation declares its consumed
+shared resources, capped outputs, opportunity cost and complete/known state.
+It never treats future MP as current physical capacity. Choices at one order
+are alternatives; later orders can depend on earlier supplied capacity. Other
+owners' holds apply before preparation and during the resulting allocation.
+Preparations and allocations share a node bound, with bounded outcomes labeled
+as such. Empty or unprofitable preparation stays unused. Physical resources and
+reservations are not changed.
+
+`resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights>`
+provides a read-only native adapter for already-equipped bat-wing rests. Price
+rows are `pool`, `opportunity`, `known`, including explicit zero when justified.
+The adapter reads actual remaining uses, caps 1000 MP per rest at native maximum
+MP and also updates a supplied route MP constraint without borrowing another
+owner's reserve. There is no gear acquisition or invented free-rest/Cinch
+conversion. Planned preparations must be executed and observed, then replanned,
+before future capacity can be reserved or spent. Existing fingerprint checks
+prevent reserving an inner plan against the earlier physical state.
+
+This staged model is deliberately an economic block. Paid/cash preparations,
+collection-loss financing, arbitrary future refills and additional native
+sources require their own complete cost/eligibility adapters. The generic API
+accepts at most 16 explicit choices. The 268-check utility fixture covers an
+enabled profitable cast, unchanged physical capacity, held charges, displaced
+value, output caps, unknown forecasts and the combined search bound.
+
+The December 4 integration keeps the named `banish.snokebomb`, `banish.shout`
+and other earlier hold names as aliases of `banish.slot.<skill id>`. They protect
+one reusable overwrite permission for the entire native source, not individual
+queue positions that a different worker could overwrite. Either spelling blocks
+the other for another owner; the owner may use either. Native queue sizes still
+describe FIFO mechanics. Skill costs emit the canonical permission once, so
+aliases cannot manufacture another queue or repeat a permission cost per cast.

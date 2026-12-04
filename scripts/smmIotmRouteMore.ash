@@ -245,8 +245,43 @@ int smmIRLeafJumpOption(string [int] options) {
 
 boolean smmIRLeafJumpReady(boolean jumped,int leavesBurned) { return !jumped && leavesBurned>0; }
 
+monster smmIRLeafMonster(int leaves) {
+    switch (leaves) {
+    case 11: return $monster[flaming leaflet];
+    case 111: return $monster[flaming monstera];
+    case 666: return $monster[leaviathan];
+    }
+    return $monster[none];
+}
+
+boolean smmIRLeafFightReady(SmmIRWork work) {
+    return my_id()>0 && work.kind=="more.leaves.fight" && smmIRLeafMonster(work.option)==work.foe
+        && work.foe!=$monster[none] && work.allowed_turns==0 && work.batch>=0 && max(1,work.batch)==1
+        && (get_campground() contains $item[A Guide to Burning Leaves]) && current_round()==0 && !handling_choice()
+        && have_effect($effect[Beaten Up])==0 && my_hp()>=my_maxhp()/3 && my_mp()>=30
+        && smmRPSpendable("leaves.fights",smmIROwner,smmIRPools(),smmRPReservations())>0
+        && item_amount($item[inflammable leaf])-max(0,smmIRSetting("leafReserve",0).to_int())>=work.option
+        && smmIRMayConsume($item[inflammable leaf],work.option);
+}
+
+void smmIRGenerateLeafFights() {
+    if (!(get_campground() contains $item[A Guide to Burning Leaves])) return;
+    foreach leaves in $ints[11,111,666] {
+        monster foe=smmIRLeafMonster(leaves);
+        SmmIRWork work=smmIRCombatLoadout(foe); work.kind="more.leaves.fight"; work.foe=foe; work.option=leaves;
+        if (!smmIRLeafFightReady(work)) continue;
+        float input=smmIRInputValue($item[inflammable leaf],leaves)+max(0,smmIRSetting("combatCost",50));
+        work.why="One of the shared five daily free leaf fights: burn "+leaves+" owned leaves for "+foe+". Charge their sale/Museum opportunity cost and the combat allowance. Known ordinary loot and familiar returns only; ranged multi-drops are not credited.";
+        work.expect="Win against "+foe+", _leafMonstersFought +1 and exactly "+leaves+" leaves consumed after accounting for observed leaf rewards, with no adventure or net Meat loss.";
+        string id="2023-11.leaves.fight."+leaves;
+        smmIRAdd(id,"Burn leaves to fight "+foe,work,smmIRCombatValue(foe,work),input,"leaves.fights",1);
+        if (smmIRActions contains id) smmIRActions[id].costs["route.item."+$item[inflammable leaf].to_int()]=leaves;
+    }
+}
+
 void smmIRGenerateLeaves() {
     if (!(get_campground() contains $item[A Guide to Burning Leaves])) return;
+    smmIRGenerateLeafFights();
     if (smmIRLeafJumpReady(get_property("_leavesJumped").to_boolean(),get_property("_leavesBurned").to_int())) {
         SmmIRWork work; work.kind="more.leaves.jump"; work.counter="_leavesJumped";
         work.why="When the leaf page offers Jump in the Flames, the daily jump costs no adventure and grants Aura of Fire. It makes no leaves; the worker never burns leaves to enable it.";
@@ -293,7 +328,50 @@ boolean smmIRHasPhotoBooth() {
     return available_amount($item[Clan VIP Lounge key])>0 && get_clan_lounge()[$item[photo booth sized crate]]>0;
 }
 
+effect smmIRPhotoEffect(string command) {
+    switch (command) {
+    case "wild": return $effect[Wild and Westy!];
+    case "tower": return $effect[Towering Muscles];
+    case "space": return $effect[Spaced Out];
+    }
+    return $effect[none];
+}
+
+string smmIRPhotoContext(string mood,int mpMissing,int adventures) {
+    if (adventures<1) return "";
+    boolean less=mood.to_lower_case().contains_text("-combat");
+    boolean more=mood.to_lower_case().contains_text("+combat");
+    if (less && more) return "";
+    if (less) return "wild";
+    if (more) return "tower";
+    return mpMissing>0 ? "space" : "";
+}
+
+string smmIRPhotoWanted() {
+    string configured=get_property("smm.IR.photoEffect").to_lower_case();
+    if (configured=="off") return "";
+    string command=configured!="" ? configured : smmIRPhotoContext(getMoodRaw(),my_maxmp()-my_mp(),my_adventures());
+    effect wanted=smmIRPhotoEffect(command);
+    if (wanted==$effect[none] || my_adventures()<1 || have_effect(wanted)>0) return "";
+    // Do not waste a charge counteracting the opposite encounter-rate buff.
+    if (command=="wild" && have_effect($effect[Towering Muscles])>0) return "";
+    if (command=="tower" && have_effect($effect[Wild and Westy!])>0) return "";
+    return command;
+}
+
+void smmIRGeneratePhotoBuff() {
+    if (!smmIRHasPhotoBooth() || smmRPSpendable("photo.effects",smmIROwner,smmIRPools(),smmRPReservations())<1) return;
+    string command=smmIRPhotoWanted();
+    if (command=="") return;
+    SmmIRWork work; work.kind="more.photo.buff"; work.parameters=command; work.counter="_photoBoothEffects";
+    work.why="Free Photo Booth effect for the current context: "+smmIRPhotoEffect(command)+". Explicit +/-combat moods choose a matching rate buff; otherwise missing MP chooses regeneration. No sale or Meat-income value is claimed, and active/opposing effects are not overwritten.";
+    work.expect="Exactly 50 more turns of "+smmIRPhotoEffect(command)+", one native effect charge, and unchanged turns, adventures, Meat and MP.";
+    smmIRAdd("2024-10.photo.effect","Photo Booth: "+smmIRPhotoEffect(command),work,0,0,"photo.effects",1);
+    smmIRUtility("2024-10.photo.effect");
+}
+
 void smmIRGeneratePhotoBooth() {
+    smmIRGeneratePhotoBuff();
     int left=smmIRPhotoPropsLeft(get_property("_photoBoothEquipment").to_int());
     if (left<1 || !smmIRHasPhotoBooth()) return;
     for option from 1 to 11 {
@@ -366,6 +444,36 @@ void smmIRMoreGenerate() {
 }
 
 boolean smmIRMoreDispatch(SmmIRWork work) {
+    if (work.kind=="more.photo.buff") {
+        effect buff=smmIRPhotoEffect(work.parameters);
+        if (my_id()<1 || work.counter!="_photoBoothEffects" || buff==$effect[none] || work.allowed_turns!=0 || work.batch<0 || max(1,work.batch)!=1
+            || current_round()>0 || handling_choice() || !smmIRHasPhotoBooth() || work.parameters!=smmIRPhotoWanted()
+            || smmRPSpendable("photo.effects",smmIROwner,smmIRPools(),smmRPReservations())<1) return false;
+        int duration=have_effect(buff); int used=get_property(work.counter).to_int();
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat(); int mp=my_mp();
+        boolean claimed;
+        try { claimed=cli_execute("photobooth effect "+work.parameters); }
+        finally {
+            if (handling_choice() && last_choice()==1534) run_choice(6);
+            if (handling_choice() && last_choice()==1533) run_choice(6);
+        }
+        return claimed && have_effect(buff)==duration+50 && get_property(work.counter).to_int()==used+1
+            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && my_mp()==mp && !handling_choice() && current_round()==0;
+    }
+    if (work.kind=="more.leaves.fight") {
+        if (!smmIRLeafFightReady(work)) return false;
+        int used=get_property("_leafMonstersFought").to_int(); int leaves=item_amount($item[inflammable leaf]);
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
+        string page=smmIRVisit("campground.php?preaction=leaves");
+        if (!handling_choice() || last_choice()!=1510) return false;
+        page=run_choice(1,"leaves="+work.option);
+        if (current_round()>0) page=run_combat();
+        int [item] rewards=extract_items(page);
+        smmIRWalkAway(1510);
+        return isWinPage(page) && last_monster()==work.foe && get_property("_leafMonstersFought").to_int()==used+1
+            && item_amount($item[inflammable leaf])==leaves-work.option+rewards[$item[inflammable leaf]] && total_turns_played()==turns
+            && my_adventures()==adventures && my_meat()>=meat && current_round()==0 && !handling_choice() && !in_multi_fight();
+    }
     if (work.kind=="more.shopgear") {
         coinmaster shop=work.product.seller;
         int [item] costs=sell_cost(shop,work.product);

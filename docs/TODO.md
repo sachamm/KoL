@@ -21,13 +21,24 @@ parsing, hot-tub conservation, contextual boombox changes and zero-code Love
 Potions. Completed implementation notes were removed; live acceptance,
 measurements and the remaining implementation/research work stay below.
 
+The December 4 code-only pass adds shared organ/cast/macro enforcement,
+native banish costs and source holds, register-driven collection attempts and
+source receipts, burning-leaf fights, contextual Photo Booth effects, ten
+consumable tattoo mappings with funded acquisition, observed realm outcomes,
+and a measured Fiesta target chooser. Changes are committed in both repos;
+offline verification is recorded in the supporting documents. No live account
+actions or acceptance claims are part of this pass. The remaining entries
+below have not been declared complete.
+
 - **Needs a live run** (section 1). Sacha granted exclusive ownership of the open session on December 3 and closed the GUI for the guarded runner. The turn-free follow-up refreshed six Museum rows (two now verified), captured the current Bastille leaderboard and checked the new reader. This does not establish unattended acceptance or the remaining encounter scenarios.
-- **Needs measurements first** (section 7): the forced-noncombat chooser, the audit's values, the Museum valuation, the seal-clubbing club and most missing route adapters all depend on figures nobody has measured yet.
-- **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. The tattoo-page blocker is resolved; tattoo-kit mapping and acquisition remain in section 3.
+- **Needs measurements first** (section 7): the forced-noncombat comparisons, the audit's values, the Museum valuation, the seal-clubbing club and additional ability comparisons depend on figures nobody has measured yet.
+- **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. Consumable tattoo-kit mapping and acquisition are implemented; trophy discovery and owned-outfit claims are now implemented and await live acceptance.
 
 ## 1. Check in the game first
 
 These need the specific live scenario and its outcome, not just a successful compile.
+
+- [ ] **December 4 worker acceptance.** Confirm the new reservation boundaries, leaf fights, Photo Booth effects, funded tattoo acquisition/use, owned-outfit tattoo claims, trophy discovery, Cooler Yeti preparation, Peace Turkey selection, opportunistic shrunken-head preparation, bat-wing/Hulk workers, measured workshed/Möbius/Monodent/club/Mayam decisions, Lucky redirects and observed realm/grind endpoints in their real scenarios. The measured Fiesta chooser also needs fresh comparable full-chain values before allocating to an alternative. This pass was explicitly limited to code and offline checks. [daily script](daily-script.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md)
 
 - [ ] **December 2–3 helper and adapter acceptance.** Check the changed daily resources, chosen yellow-ray preparation, banish tracking, limited outfit rewards, strange stalagmite, CyberRealm free fights, Bastille leaderboard-driven game stopping, prism-day hook, completed Cupid equipment sequence and long PirateRealm voyage in their actual scenarios. The Bastille reader and exhausted-game refusal passed live without playing; its game-stopping scenario needs fresh games. The prism hook needs a future liberation after applying the shared preferences. Offline fixtures and native-source checks are recorded in [daily-script.md](daily-script.md); they do not prove a live claim or voyage succeeded.
 - [ ] **Completionism turn allocation.** The December 2 journal confirms a Leprecondo piece, three Heartstone letter gains, familiar equipment and one new locket monster. The locket required an interrupted attempt and a retry; 19 completion turns were charged across the phase. Measure the full 100-turn cap's cost to garbo before widening the sweep. [daily-script.md](daily-script.md#completionism)
@@ -52,31 +63,30 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 
 ## 3. Completionism
 
-- [ ] **IoTM tattoo acquisition and trophies.** `completion.read` now reads unlocked tattoo image identifiers from `account_tattoos.php` (2026-12-02, six parser regressions; page structure inspected live without turns). Since 2026-12-04 it maps fourteen IoTM kits to their sigils and prints each missing one's routes and prices (held copy, mall, coinmaster with currency held). Still open: decide which to buy or use, which may touch Museum copies of the kits and currencies with other uses, and trophy discovery. [Completion audit](iotm-completion-audit.md#tattoo-reading)
 - [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
-- [ ] **Locket route carriers.** Broader conditional-drop evaluation. The December 3 pass evaluates every eligible available locket target before the bounded final plan, replacing the old twelve-target raw-loot shortlist. [iotm-route.md](iotm-route.md)
 - [ ] **Sea maps no IoTM opens** (Marinara Trench, Dive Bar, Madness Reef, Skate Park). `completion.seamaps` (2026-12-03) buys them from Big Brother as sand dollars allow; on 2026-12-03 only the Anemone Mine map was bought and the Sea Monkees quest stood at step 7. Check on a live run that the buy works and how fast sand dollars come in. The rest of the sea quest (Mom, the Caliginous Abyss) is not automated; `smmUnrestricted.ash` aborts the sea grind only when no seahorse is tamed, and Starfish Sailor is.
 
 ## 4. The daily run (`smmdaily`)
 
 From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-script-scorecard.md).
 
-- [ ] **Block a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying and are checked afterwards. Direct buys and finished-item retrieval go through an adapter, and tasks flagged `nobuy` run with automatic buying off ([daily-script.md](daily-script.md)); implicit sourcing inside other tasks' native methods, unsupported creation methods, purchase URLs, delegated CLI commands and scripts, and recovery and crafting costs do not. [quality cycles](daily-script-quality-cycles.md#remaining-purchase-boundary-and-live-acceptance-work)
-- [ ] **Remaining planner coverage.** Shared current-MP, adventure and stomach/liver/spleen pools now exist. Route explicit casts, paid fights and Cup liver consumption declare those costs; the diet and the legacy `museumSafe` eat/drink/chew helpers respect other owners' organ holds; `burnMP` keeps MP holds, and the legacy out-of-combat casts go through `smmCast`, which honours every hold. Recovery casts, the diet's own casts and item uses do not check holds yet. Banish sources have slot holds; automatic allocation of slots, durations and turn costs between tasks (rather than holds a worker takes itself) is not built. [resource-planner.md](resource-planner.md)
+- [ ] **Forced-noncombat measurements.** The December 4 chooser supports Fiesta Exits and independent spike/Avalanche free-fight, instant-kill and paid-carrier profiles. Fresh comparable full-chain evidence is required before it changes the established Rift route; no account measurements were fabricated during the offline pass. [daily-script.md](daily-script.md#measured-forced-noncombat-selection-december-4)
+- [ ] **Block a purchase before it happens.** Today's code and garbo still buy through KoLmafia's automatic buying and are checked afterwards. The December 4 cooperative acquisition callback now covers KoLUtils explicit buys/retrieval, including newAcquire/fullAcquire fallbacks, Museum replenishment, store deficits and fuel purchases inside the daily interpreter. A separate cooperative owned-craft callback holds unmodeled fees/paid methods before native creation. The integrated no-buy task fence also refuses cooperative explicit purchases. Garbo intentionally remains unguarded. Native methods outside that contract, unsupported creation fees, purchase URLs, independent/delegated scripts and native recovery still require separate adapters. [quality cycles](daily-script-quality-cycles.md#remaining-purchase-boundary-and-live-acceptance-work)
+- [ ] **Remaining planner coverage.** The December 4 pass adds diet/shared consumption enforcement, repository ASH casts, shared macro gates, native banish turn/fuel/fury costs, additional charge pools, per-target expiry and reusable exclusive banisher-source holds. Repeated kill casts, concurrent horizons and a bounded timed FIFO/phylum solver are now modeled, with exact free/paid timing and native costs. A staged free-preparation forecast and native equipped bat-rest adapter now model capped MP before allocation. Additional native setup sources, paid/collection financing and third-party actions still need complete cooperative models; forecasts deliberately do not execute a plan. [resource-planner.md](resource-planner.md)
+- [ ] **Museum valuation calibration**: determine the Meat price of a Museum place and calibrate liquidation values against realised sales. The bounded model and review-only garbo JSON/evidence exporter are implemented; no account price overrides or invented rank weights were installed.
+- [ ] **Audit value calibration.** The daily audit and resource CLI now report reoptimized marginal economic/objective deltas for complete route models, keeping unmodeled or bounded comparisons unknown. Additional account values and calibration still wait on section 7 measurements.
 
 ## 5. Museum and collection
 
 - [ ] **Four stale Museum rows.** The turn-free December 3 recheck verified porcelain candy dish and Dragonscale breastplate at rank 2. Beer lens (5,558 in case / 5,554 on Museum), drum machine (11,249 / 11,247), unremarkable duffel bag (5,064 / 5,063) and van key (5,216 / 5,215) remain stale. Recheck when the Museum catches up; their displayed ranks are not current evidence. [resource ledger](resource-ledger.md#museum-refresh-2026-12-02)
-- [ ] **Target register.** Let the register steer `dailyGrind()` and the IoTM route. Both measured rates exist (a grind's own target, and since 2026-12-04 every source over the day); nothing reads them to choose work yet. [target-register.md](target-register.md)
-- [ ] **Portfolio.** One budgeted buy-or-sell decision across many items, an audit of legacy consumers outside the route, and collection-aware production chains. [collection-objective.md](collection-objective.md)
 - [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
 
 ## 6. IoTM route
 
-- [ ] **Items without an adapter**, newest first: shrunken head, Monodent wave and route-specific lightning allocation (the shared KoLUtils combat banisher is now implemented), Möbius ring, Cooler Yeti, Peace Turkey, then everything from August 2024 back that the route does not list. [iotm-route.md](iotm-route.md)
-- [ ] **Parts left out of existing adapters**: Peridot accessory-swap valuation and Foresee Peril buffs (the first targeting worker uses an already equipped Peridot), Photo Booth buff selection, TakerSpace workshed comparison, bat wings' other abilities, Sept-Ember fights, leaf monsters. Peridot's selected-target win still needs its live scenario. [iotm-route.md](iotm-route.md)
-- [ ] **The legendary seal-clubbing club** has no worker by design: its three skills need a valuation first (Across the Battlefield, Next Week, Back in Time). The Skeleton of Crimbo Past and Meat Shield Maiden workers already exist and start now that the familiars are owned; check them on a live run.
+- [ ] **Additional ability comparisons (research).** The December 4 source audit found existing local/garbo workers for the older daily resource families, including Chest Mimic, Apriling instruments, spring shoes, darts, Roman Candelabra and tearaway pants. A second adapter is not itself missing daily automation. Additional per-ability comparisons need complete opportunity costs and evidence of an improvement; do not duplicate current owners merely to add a row. Monodent wave/lightning workers are implemented and await account forecasts/acceptance. [iotm-route.md](iotm-route.md)
+- [ ] **Existing adapter acceptance**: Peridot targeting and the December 4 leaf, Photo Booth, bat-wing and Hulk workers need their real scenarios. These are covered by the shared December 4 acceptance entry above; no live checks were authorized. [iotm-route.md](iotm-route.md)
+- [ ] **Legendary club valuation and acceptance.** Across the Battlefield, Next Week and Back in Time now have complete-evidence workers with native use/win/choice/landing receipts. Fresh full-chain valuations, exact Across menu evidence and their live scenarios remain required before allocation. Skeleton of Crimbo Past and Meat Shield Maiden workers also need their live scenarios.
 
 ## 7. Measurements
 
@@ -85,9 +95,8 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 - [ ] **Interpret remaining unlock availability.** A refreshed live snapshot of current ownership, gameplay counters, wallets, campground and workshed was captured on December 2 without turns. It is client-observed state, not an exhaustive proof of every unlock; verify the access of each remaining adapter before scheduling it. The raw snapshot stays outside Git.
 - [ ] Real sales volume and what a turn costs in buffs; Barf against the Oasis with item proceeds counted. The cash return of a Barf turn is measured: 4,592 Meat ([resource-ledger.md](resource-ledger.md#measured-turn-value-november-2328-2026)).
 - [ ] Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded.
-- [ ] The best forced-choice targets against the full Rift reward sequence. The chooser (2026-12-03) compares candidates with a measured 15,000 Meat a Rift force; `smm.forcedNC.candidates` is still empty. Fill it with deterministic noncombats whose reward beats that: a zone whose forced noncombat is always the same choice, checked on a live force.
-- [ ] Calibrate the liquidation model against realised sales.
-- [ ] Values for the audit's other daily resources (free fights, free kills, banishes, copiers, Time-Spinner minutes, Deck draws and the rest). Since 2026-12-03 the audit values forced noncombats, Cinch, Hermit clovers, genie wishes and beach walks (a fifth field in `smmDTPools`); add a value there as each is measured.
+- [ ] The best forced-choice targets against the full Rift reward sequence.
+- [ ] Calibrate the liquidation model against realised sales, and supply fresh complete conditional locket-drop rates/quest gates before valuing those rewards.
 - [ ] Collect live garbo phase samples and reconcile source costs with realised proceeds.
 - [ ] A profitable use for the last Sword charge (99 of 100 used) and saber use (4 of 5) on 2026-11-27; none confirmed.
 
@@ -95,39 +104,31 @@ From [resource-ledger.md](resource-ledger.md) and the scorecard.
 
 The garbo-guard items were dropped by Sacha on 2026-12-01: garbo always runs unguarded. The guard code stays, off (`smm.daily.garboGuarded`).
 
-## 9. Old notes in the scripts
+## 9. Low-priority historical ideas and research
 
-These were `TODO` comments in the scripts until 2026-12-01; the comments are gone and the notes live here. Most are small ideas, not commitments. Each names the function it sat in.
+These were `TODO` comments in the scripts until 2026-12-01; the comments are gone and the notes live here. These remain low priority: ascension-only unlocks are outside the permanent-progress objective, clan work is excluded, and the optimization ideas lack a defined benefit over an existing worker. They are retained as research, not marked implemented. Concrete receipt, restoration, resource and pricing faults found during this review were fixed. Each names the function it sat in.
 
 **`smmAutomation.ash`**
 
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
-- `wantVoteMonster()`: only guessing at the redirection outfit... can we calculate it
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
-- `redirectionDelayLocation()`: zap wand
+- `redirectionDelayLocation()`: extend the existing plus-sign redirect to the rest of zap-wand acquisition, if a concrete aftercore target needs it (ascension-only setup)
 - `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
 - `redirectionDelayLocation()`: poop deck
-- `realAdvLocation()`: figure out better things to do with lucky
 - `maximizeStringForMeatDrop()`: add item-specific equips
 
 **`smmConsult.ash`**
 
 - `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
-- `defaultAttack()`: if we take more damage than we heal
-- `customScriptWithDefaultKillHelperTop()`: redo this WORKAROUND: KoL stats are not consistent with reality until we interact with the monster -- do that here before we get to the main debuff calculations
-- `customScriptWithDefaultKillHelperTop()`: expected_damage() > the amount healed at the end of a fight
 
 **`smmUnrestricted.ash`**
 
-- kGB, pillkeeper, frosty hand (cargo pocket)
+- Compare KGB buffs and the frosty-hand Cargo pocket against their alternatives. Cargo selection and pillkeeper Lucky already have workers; the old generic note was stale. `briefcase_if_needed` is explicitly disabled in the existing library, and KGB dispenser/banish uses have other owners; changing that policy needs an opportunity-cost comparison.
 - `applyMummingBuffs()`: figure a fam to use hp, mys buffs
-- `burnFax()`: figure out benefit from other fams
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
-- `LOVprep()`: detect specific thrall that causes a problem
 - `spikolodonSneak()`: which outfit is best for each free combat
 - `grindJelly()`: make this more general, look for specific buffs
 - `grindSpacegate()`: sniff value and switch based on that
-- `getScarabBeatles()`: skateboard is equivalent to +100% PLUS all the existing drop bonuses
 - `slimetubeWithDressup()`: automatic dressup could work in the early turns of the slime tube
 - `dailyFishingGrind()`: automate sea quest
 

@@ -53,7 +53,7 @@ The existing paid-turn and cumulative collection-loss budgets still apply. Do no
 
 ## Further work
 
-This is the collection objective and the first rank-aware routing layer, not a claim of completed collections. Continue missing IoTM adapters in reverse release order. Extend the cash-versus-retain decision into a global, budgeted purchase/liquidation portfolio across many items, audit legacy consumers outside the route, and add collection-aware production/upgrade chains. The existing common stocking helpers are guarded, but arbitrary third-party scripts and direct commands are not intercepted.
+This is the collection objective and the first rank-aware routing layer, not a claim of completed collections. Continue missing IoTM adapters in reverse release order. The spending step now makes one budgeted purchase/listing allocation across its rotating pool of verified quotes; see daily-spending.md for its ranking and cash rules. Repository legacy consumption, combat-item macros and owned-input production chains now share the collection guards described below. The existing common stocking helpers are guarded, but arbitrary third-party scripts and direct commands are not intercepted.
 
 ## Museum ranking store
 
@@ -67,3 +67,45 @@ Every Museum answer is kept and reused across days.
 - **Status:** `dc cache` shows how many rankings are stored, their ages, lookups made today, and how long a full pass takes.
 
 The old daily `_smm.DCTop10For<item>` preferences are no longer written or read.
+
+## Legacy consumption audit (December 4)
+
+The repository ASH audit routes destructive `use` calls in automation,
+unrestricted daily work and free MP setup through the common Museum guard,
+including PvP helpers, quest sacks and consumable buffs. Existing route/diet
+workers retain their explicit input models; IoTM installation remains exempt.
+Reusable tools stay usable. The recovery script now checks shared organ holds,
+uses guarded sausage consumption and stops when MP does not improve. PvP sweat
+and mojo-filter loops stop on refusal instead of retrying unchanged state.
+
+KoLUtils also guards owned crafting chains, preserving needed intermediate
+collectibles and disabling automatic acquisition for the whole chain. The
+utility fixture passes 222 checks and the daily gate passes 702; current Mafia
+compiles both `smmdaily` and recovery. External scripts, combat item submission
+and arbitrary purchase/choice URLs require their own explicit boundary; these
+checks do not claim to intercept KoLmafia globally.
+
+## Garbo value previews (December 4)
+
+`museum-values export <requested-items.tsv> <new-smm-preview.json>` writes a
+reviewable JSON object in garbo's current `garbo_item_values.json` format plus
+an evidence TSV. The request map contains `item`, `true/false`. Output must be
+a new `smm-*.json` basename; it cannot overwrite existing previews or install
+account policy. No export was run against an account during offline work.
+
+Each included item needs fresh cached Museum evidence matching the actual
+Display Case count (seven days by default, `smm.IR.valueExportMaxRankAgeDays`,
+maximum 30). Missing/future evidence refuses. The next copy's sale estimate
+uses bounded liquidation capacity after existing stock. A needed copy can use
+its known attainable replacement price or an explicit `museumCopyValue`.
+Rank utility is included only when `smm.IR.museumRankValue` is explicitly set;
+no empirical Meat price for a rank is invented. The evidence table separates
+sale, replacement and utility instead of labeling their sum realized income.
+
+These are one-copy marginal snapshots: inventory, market depth and rank tiers
+change them. Review the evidence before using a preview with garbo. The format
+follows upstream
+[`price_garbo.ts`](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/price_garbo.ts)
+and [`garboValue.ts`](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/garboValue.ts).
+The seven-case fixture covers stale/unknown inputs, missing retained value,
+explicit utility, completed tiers and JSON omission of unknown rows.

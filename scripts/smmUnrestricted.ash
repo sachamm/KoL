@@ -6,6 +6,9 @@ import <smmSpend.ash>
 import <smmDailyReceipts.ash>
 import <smmFantasyTargets.ash>
 import <smmPrismDay.ash>
+import <smmForcedNcValues.ash>
+import <smmWorksheds.ash>
+import <smmMayam.ash>
 string __unrestricted_version = "0.9";
 
 /*
@@ -756,6 +759,7 @@ int [item] gGrindResaleStockMark;
 int gGrindLogMark;
 string gGrindReceiptFileOverride;
 int gGrindCollectionLossMark;
+string gGrindTargetEpoch;
 
 string dailyGrindSessionLog() {
  string [int] logs = session_logs(1);
@@ -851,6 +855,7 @@ int dailyGrindCollectionBudget() {
 boolean dailyGrindCollectionNeeded(string name) {
  item target = dailyGrindCollectionTarget(name);
  if (target == $item[none] || target.tradeable || !is_displayable(target)) return false;
+ if (!smmTGIsTarget(target)) return false;
  if (!smmMuseumStored(target)) return false; // readiness never fetches a missing rank
  SmmMuseumGoal goal = smmMuseumGoal(target);
  if (!goal.known) return false;
@@ -861,6 +866,12 @@ boolean dailyGrindCollectionFunded(string name) {
  return dailyGrindCollectionNeeded(name)
   && smmDailyCollectionCanFund(get_property("_smm.grind.collectionCommitted").to_int(), get_property("_smm.grind.reserved." + name).to_int(),
    dailyGrindCollectionTurns(name), kTurnValue, dailyGrindCollectionBudget());
+}
+
+int dailyGrindCollectionPriority(string name) {
+ item target=dailyGrindCollectionTarget(name);
+ if (target==$item[none] || !smmTGIsTarget(target) || !smmMuseumStored(target)) return 2000000000;
+ return smmTGSortKey(smmTGRow(target));
 }
 
 boolean dailyGrindMayRun(string name) {
@@ -921,6 +932,7 @@ int [item] dailyGrindHoldings() {
 }
 
 void dailyGrindBegin() {
+ gGrindTargetEpoch=smmRPEpoch();
  gGrindReceiptFileOverride = "";
  dailyGrindMigrateHistory();
  gGrindTurnMark = total_turns_played();
@@ -1010,6 +1022,7 @@ void dailyGrindEnd(string name, boolean completed) {
  boolean completeLog = log.length() >= gGrindLogMark;
  SmmDailyItemReceipt [item] receipts = smmDailyItemReceipts(completeLog ? log.substring(gGrindLogMark) : "");
  int [item] after = dailyGrindHoldings();
+ smmTargetRecord(gGrindTargetEpoch,"grind."+name,turns,dailyGrindCollectionTarget(name),gGrindInventoryMark,after);
  boolean [item] items;
  foreach it in after items[it] = true;
  foreach it in gGrindInventoryMark items[it] = true;
@@ -1783,7 +1796,7 @@ void grindEldritchHorror(boolean useSweetSynthesis) {
 	set_property(kSpikolodonNextCombatKey, "true");
 	healAndRemoveDebuffsWithMPRestore();
 	use_if_needed($item[crappy waiter disguise], $effect[Crappily Disguised as a Waiter], 1);
-	use_skill($skill[Evoke Eldritch Horror]);
+	smmRPUseSkill($skill[Evoke Eldritch Horror]);
 
 	if (have_effect($effect[Crappily Disguised as a Waiter]) > 0) {
 		string savedProperty = get_property("choiceAdventure855");
@@ -1851,7 +1864,7 @@ void grindMolehillMountain() {
 	healIfRequiredWithMPRestore();
 	restore_mp(100);
 
-	use($item[molehill mountain]);
+	museumSafeUse($item[molehill mountain]);
 }
 
 
@@ -2416,7 +2429,7 @@ boolean acquireFreeCraftingIngredients(FreeCraftingChoice choice, int [item] pri
 		missing = max(0, amount - item_amount(ingredient));
 		if (missing > 0) {
 			int limit = freeCraftingIngredientPrice(ingredient, prices);
-			if (limit <= 0 || buy(missing, ingredient, limit) < missing) {
+			if (limit <= 0 || smmAcquisitionBuy(missing, ingredient, limit) < missing) {
 				print("Could not buy " + ingredient + " at the ranked price; stopping free crafting.", "orange");
 				return false;
 			}
@@ -2545,7 +2558,7 @@ int [item] burnFreeCrafting() {
 	if (inigosCasts > 0) {
 		restore_mp(100 * inigosCasts);
 		ensureSongRoom($skill[Inigo's Incantation of Inspiration]);
-		if (!smmCast(inigosCasts, $skill[Inigo's Incantation of Inspiration]))
+		if (!smmRPUseSkill(inigosCasts, $skill[Inigo's Incantation of Inspiration]))
 			abort("failed casting inigo's");
 	}
 	clear(freeCraftingStockChecks);
@@ -2752,8 +2765,9 @@ void grindTotCostume(item costume) {
 
 void applyMummingBuffs() {
 	print("applyMummingBuffs", "green");
+	if (available_amount($item[mumming trunk])<1) return;
 	familiar old_familiar = my_familiar();
-	visit_url("/inv_use.php?which=3&pwd&whichitem=9592", true, false); // prime the pump
+	try {
 
 	if (my_daycount() == 1) {
 		safeMumming($familiar[Gelatinous Cubeling], "myst"); // extra mys gain
@@ -2779,7 +2793,9 @@ void applyMummingBuffs() {
 			safeMumming($familiar[Optimistic Candle], "myst"); // hot dmg (mp), extra mys gain
 	}
 
-	if (!use_familiar(old_familiar)) abort("unable to switch back to original familiar");
+	} finally {
+		if (my_familiar()!=old_familiar && !use_familiar(old_familiar)) abort("unable to switch back to original familiar after mumming");
+	}
 }
 
 
@@ -2938,6 +2954,17 @@ void burnFax(boolean putFax) {
 	}
 	automate_dressup($location[none], selector, familiarSelector, maxString);
 
+	// Compare the known fax target after the first real outfit is prepared.
+	// Replacement loot is not allowed to change this native target's promise.
+	familiar baseline=my_familiar(); item baselineEquipment=equipped_item($slot[familiar]);
+	float baselineValue=smmIRFamiliarBonus(monsterToFight,baseline,baselineEquipment);
+	SmmIRWork alternative=smmIRCombatLoadout(monsterToFight,"",false);
+	if (alternative.companion!=$familiar[none] && alternative.companion!=baseline) {
+		automate_dressup($location[none],selector,alternative.companion.to_string(),maxString);
+		float actual=smmIRFamiliarBonus(monsterToFight,my_familiar(),equipped_item($slot[familiar]));
+		if (actual<=baselineValue) automate_dressup($location[none],selector,baseline.to_string(),maxString);
+	}
+
 	healAndRemoveDebuffsWithMPRestore();
 	anyAdventure(new AdventureRecord($location[none], $skill[none], $item[photocopied monster]));
 
@@ -3066,7 +3093,7 @@ void burnLicenseToChill(int burnAmount) {
 		burnMP(0);
 		maximize("mp", false);
 
-		use(1, $item[license to chill]);
+		museumSafeUse(1, $item[license to chill]);
 
 		burnHP();
 		burnMP(burnAmount);
@@ -3081,14 +3108,19 @@ void burnLicenseToChill() {
 
 boolean mayamSymbolsAvailable(string symbols) {
     string used = "," + get_property("_mayamSymbolsUsed") + ",";
+    SmmRPResource [string] pools=smmRPLiveResources(); SmmRPReservation [int] holds=smmRPReservations();
     foreach i, symbol in split_string(symbols, ",") {
         if (used.contains_text("," + symbol + ",")) return false;
+        if (smmRPSpendable("mayam."+symbol,smmRPOwner(),pools,holds)<1) return false;
     }
     return true;
 }
 
 void burnMayamCalendar(boolean genTurns) {
     if (item_amount($item[Mayam Calendar]) + equipped_amount($item[Mayam Calendar]) == 0) return;
+    SmmRPLease lease=smmRPBegin(smmRPOwner());
+    try {
+    if (smmMayamOptimize(genTurns)) return;
 
     if (genTurns && mayamSymbolsAvailable("yam1,lightning,yam3,clock")) {
         cli_execute("mayam resonance yam battery");
@@ -3103,6 +3135,7 @@ void burnMayamCalendar(boolean genTurns) {
         use_familiar($familiar[Pocket Professor]);
         cli_execute("mayam rings fur meat wall yam");
     }
+    } finally { smmRPFinish(lease); }
 }
 
 
@@ -3135,7 +3168,7 @@ void burnFreeTurnGen() {
 
 	if (!"_essentialTofuUsed".get_property().to_boolean()) {
 		newAcquire($item[essential tofu], 1, 5 * kTurnValue);
-		use($item[essential tofu], 1);
+		museumSafeUse($item[essential tofu], 1);
 	}
 
     burnMayamCalendar(true);
@@ -3204,7 +3237,7 @@ item defaultZap(boolean zapMoreThanOncePerDay) {
 		$item[tiny plastic sauceror],
 	});
 
-	retrieve_item(zapItem);
+	smmAcquisitionRetrieve(1,zapItem);
 	checkIfRunningOut(zapItem, 50);
 	int zapItemPrice = current_price(zapItem);
 	string zapResultString = cli_execute_output("zap " + zapItem);
@@ -3268,12 +3301,12 @@ void setupItems() {
 	}
 
 	if (item_amount($item[runed taper candle]) == 0)
-		buy($item[oversized sparkler]);
+		smmAcquisitionBuy(1,$item[oversized sparkler],0);
 	fullAcquire(gkFishyGearToGet);
 
 	if (item_amount($item[soap knife]) > 0)
 		put_closet(item_amount($item[soap knife]), $item[soap knife]);
-	smmCast($skill[That's Not a Knife]);
+	smmRPUseSkill($skill[That's Not a Knife]);
 
 	voteInVotingBooth();
 
@@ -3283,7 +3316,7 @@ void setupItems() {
 	visit_url("/place.php?whichplace=arcade&action=arcade_plumber", false, false); // can get a random game token?
 
 	// use quest items
-	use(available_amount($item[fisherman's sack]), $item[fisherman's sack]);
+	museumSafeUse(available_amount($item[fisherman's sack]), $item[fisherman's sack]);
 
 	// do this after license to chill in case we get free buff turns
 	if (get_property("_bastilleLockedInScore").to_int()==0 && get_property("_bastilleGames").to_int()<5
@@ -3312,7 +3345,7 @@ void setupItems() {
     }
 
 	if (get_property("_birdOfTheDay") == "")
-		use($item[Bird-a-Day calendar], 1);
+		museumSafeUse($item[Bird-a-Day calendar], 1);
 }
 
 
@@ -3359,17 +3392,17 @@ void secondBreakfast(int [location] endGameTurnsSpent) {
 
 	// STUFF THAT COSTS MANA AFTER THIS -- these first ones cost lots of mana
 	if (my_basestat($stat[moxie]) >= 133) { // 150 minus some to allow for stat gains and wearing later in the day
-		smmCast(1, $skill[Ceci N'Est Pas Un Chapeau]);
+		smmRPUseSkill(1, $skill[Ceci N'Est Pas Un Chapeau]);
 		assert(have_item($item[no hat]), "didn't get no hat!");
 	}
 
 	if (have_skill($skill[canticle of carboloading])) {
-		smmCast(1, $skill[canticle of carboloading]);
+		smmRPUseSkill(1, $skill[canticle of carboloading]);
 	}
 
 	healAndRemoveDebuffsWithMPRestore();
-	use_skill(1, $skill[blood blade]);
-	use_skill(1, $skill[blood blade]);
+	smmRPUseSkill(1, $skill[blood blade]);
+	smmRPUseSkill(1, $skill[blood blade]);
 	if (!have_item($item[maple magnet]))
 		fullAcquire($item[maple magnet]);
 
@@ -3424,8 +3457,10 @@ boolean LOVprep() {
 		cli_execute("fr quest"); // getFantasyrealmQuest(); // need the FantasyRealm G. E. M.
 	cli_execute("uneffect arrowsmith, sonata, cantata, ur-kel");
 	buffIfNeededWithUneffect($skill[The Magical Mojomuscular Melody]);
-	if (my_class() == $class[pastamancer] && have_skill($skill[Dismiss Pasta Thrall]))
-		use_skill($skill[Dismiss Pasta Thrall]);
+	if (my_thrall()!=$thrall[none]) {
+		if (!have_skill($skill[Dismiss Pasta Thrall]) || !smmRPUseSkill(1,$skill[Dismiss Pasta Thrall]) || my_thrall()!=$thrall[none])
+			abort("LOV preparation could not dismiss the active pasta thrall; its stat/damage effects invalidate the puzzle outfit.");
+	}
 
 	string maxString = "-familiar, -melee, pickpocket chance, init";
 	if (!have_item($item[broken champagne bottle]) || to_int(get_property("garbageChampagneCharge")) == 0) {
@@ -3912,7 +3947,7 @@ void burnBuffs() {
 	}
 	if ((get_property("spacegateAlways").to_boolean() || get_property("_spacegateToday").to_boolean())
 		&& get_property("spacegateVaccine3").to_boolean() && !get_property("_spacegateVaccine").to_boolean()) unused=cli_execute("spacegate vaccine 3");
-	if (have_skill($skill[Incredible Self-Esteem]) && !get_property("_incredibleSelfEsteemCast").to_boolean() && my_mp()>=mp_cost($skill[Incredible Self-Esteem])) unused=smmCast(1,$skill[Incredible Self-Esteem]);
+	if (have_skill($skill[Incredible Self-Esteem]) && !get_property("_incredibleSelfEsteemCast").to_boolean() && my_mp()>=mp_cost($skill[Incredible Self-Esteem])) unused=smmRPUseSkill(1,$skill[Incredible Self-Esteem]);
 	if ((get_property("daycareOpen").to_boolean() || get_property("_daycareToday").to_boolean()) && !get_property("_daycareSpa").to_boolean()) unused=cli_execute("daycare mysticality");
 	if (item_amount($item[circle drum])>0 && !get_property("_circleDrumUsed").to_boolean()) unused=cli_execute("use circle drum");
 
@@ -3924,7 +3959,7 @@ void burnBuffs() {
 		if (used<0 || !have_skill(sk)) continue;
 		int left=max(0,3-used);
 		if (mp_cost(sk)>0) left=min(left,my_mp()/mp_cost(sk));
-		if (left>0) unused=smmCast(left,sk);
+		if (left>0) unused=smmRPUseSkill(left,sk);
 	}
 
     // visit Lyle with the candy cane sword for 10 turns of Peppermint Rush
@@ -3941,12 +3976,12 @@ void burnBuffs() {
 	if (!get_property("_lyleFavored").to_boolean()) unused=cli_execute("monorail");
 
 	if (have_skill($skill[Aug. 24th: Waffle Day!]) && canAugustSkill(24) && my_mp()>=mp_cost($skill[Aug. 24th: Waffle Day!]))
-	    unused = smmCast(1, $skill[Aug. 24th: Waffle Day!]);
+	    unused = smmRPUseSkill(1, $skill[Aug. 24th: Waffle Day!]);
 	if (!"_augTodayCast".get_property().to_boolean()) {
 	    int dayOfMonth = today_to_string().substring(6).to_int();
 	    assert(dayOfMonth > 0 && dayOfMonth < 32, "burnBuffs: didn't get today's date!");
 		skill today=to_skill("Aug. " + dayOfMonth);
-		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=smmCast(1,today);
+		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=smmRPUseSkill(1,today);
 	}
 }
 
@@ -3955,7 +3990,7 @@ void burnBuffs() {
 void burnPrismaticBeret() {
 	maximize("equip Prismatic Beret", false); // more power = more meat
 
-	smmCast(5, $skill[Beret Busking]);
+	smmRPUseSkill(5, $skill[Beret Busking]);
 }
 
 
@@ -4011,7 +4046,7 @@ void burnFreeMP() {
 		}
 
 		if (!eternalCarBatteryUsed && my_maxmp() - my_mp() >= 55) {
-			eternalCarBatteryUsed = use(1, $item[eternal car battery]);
+			eternalCarBatteryUsed = museumSafeUse(1, $item[eternal car battery]);
 			tries = 3;
 		}
 
@@ -4323,7 +4358,7 @@ boolean burnStrangeStalagmite() {
 	boolean used;
 	try {
 		set_property("choiceAdventure1491",option);
-		used=use(1,rock);
+		used=museumSafeUse(1,rock);
 	} finally {
 		set_property("choiceAdventure1491",priorChoice);
 	}
@@ -4350,7 +4385,7 @@ void burnFreeUseItems() {
 	}
 
 	if (!get_property("_defectiveTokenUsed").to_boolean())
-		use($item[defective Game Grid token], 1);
+		museumSafeUse($item[defective Game Grid token], 1);
 
 	burnStrangeStalagmite();
 
@@ -4366,7 +4401,7 @@ void burnFreeUseItems() {
 		defaultZap();
 		burnMP(0);
 		maximize("mp", false);
-		use(1, $item[Platinum Yendorian Express Card]); // Extends the duration of all current effects by 5 adventures, restores all MP, and cools zap wands
+		museumSafeUse(1, $item[Platinum Yendorian Express Card]); // Extends the duration of all current effects by 5 adventures, restores all MP, and cools zap wands
 	}
 	defaultZap();
 
@@ -4735,7 +4770,7 @@ boolean forcedNcFiesta() {
 	if (smmDTestMode) {
 		if (forcedNcTestFiesta == "") abort("forced-noncombat test callback is required");
 		ok = smmDCallBool(forcedNcTestFiesta);
-	} else ok = smmCast(1, $skill[Cincho: Fiesta Exit]);
+	} else ok = smmRPUseSkill(1, $skill[Cincho: Fiesta Exit]);
 	smmDRequireEpoch(epoch);
 	if (!forcedNcObserved("Fiesta Exit", before, smmDGet("_cinchUsed").to_int(), 60, ok)) return false;
 	forcedNcMarkPending(forcers);
@@ -4749,6 +4784,7 @@ boolean forcedNcFiesta() {
 boolean forcedNcPaidFightAllowed() {
 	return get_property("smm.forcedNC.paidTurns") != "false" && my_adventures() > 0 && my_inebriety() <= inebriety_limit();
 }
+boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord carrier);
 
 // One paid Rift fight with the given key set (the consult script casts the
 // skill and clears it), then the forced noncombat and the free Rift fights.
@@ -4757,6 +4793,7 @@ boolean forcedNcPaidFight(string key, string what, int usedBefore, string usesPr
 	print("no free fight left: using a paid Shadow Rift fight to cast " + what, "green");
 	AdventureRecord carrier;
 	if (!forcedNcTryLaunch(key, what, usesPref, "paid", carrier)) return false;
+	if (forcedNcCarrierTarget(usesPref,"paid",carrier)) return forcedNcFailure=="";
 	grindRufusAndTheShadowRifts(1); // should be the boss
 	grindRufusAndTheShadowRiftsForFreeHelper();
 	return true;
@@ -4872,9 +4909,123 @@ string forcedNcTargetList() {
 	return chosen;
 }
 
+boolean forcedNcTargetReady(ForcedNcTarget target) {
+    return my_id()>0 && !inCombat() && !handling_choice() && my_adventures()>0 && !isOverdrunk()
+        && have_effect($effect[Beaten Up])==0 && have_effect($effect[Lucky!])==0
+        && get_property("noncombatForcers")=="" && can_adventure(target.where)
+        && smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>0;
+}
+
+boolean forcedNcConsumeTarget(ForcedNcTarget target) {
+    if (forcedNcTargetProblem(target)!="" || my_id()<1 || inCombat() || handling_choice() || my_adventures()<1 || isOverdrunk()
+        || have_effect($effect[Beaten Up])>0 || have_effect($effect[Lucky!])>0 || !can_adventure(target.where)
+        || smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())<1) return false;
+    string epoch=smmDEpoch();
+    string key="choiceAdventure"+target.choice;
+    string prior=get_property(key); string script=get_property("choiceAdventureScript");
+    boolean selected;
+    try {
+        set_property(key,0); set_property("choiceAdventureScript","");
+        set_location(target.where);
+        visit_url("adventure.php?snarfblat="+target.where.to_int());
+        smmDRequireEpoch(epoch);
+        if (handling_choice() && last_choice()==target.choice && (available_choice_options() contains target.option)) {
+            run_choice(target.option); selected=true;
+        }
+        if (current_round()>0) run_combat();
+    } finally { set_property(key,prior); set_property("choiceAdventureScript",script); }
+    smmDRequireEpoch(epoch);
+    return selected && last_choice()==target.choice && last_decision()==target.option
+        && !inCombat() && !handling_choice() && !forcedNcPending() && have_effect($effect[Beaten Up])==0;
+}
+
+boolean forcedNcRunTarget(ForcedNcTarget target,string doneKey,string missKey) {
+    if (!forcedNcTargetReady(target)) return false;
+    boolean adventured;
+    if (!forcedNcFiesta()) return false;
+    healIfRequiredWithMPRestore();
+    adventured=forcedNcConsumeTarget(target);
+    if (!inCombat() && !handling_choice()) equip($item[Cincho de Mayo]);
+    if (adventured && last_choice()==target.choice && last_decision()==target.option) {
+        set_property(doneKey,get_property(doneKey).to_int()+1);
+        print("forced noncombat at "+target.where+": choice "+target.choice+", option "+target.option,"blue");
+        return true;
+    }
+    set_property(missKey,true);
+    forcedNcFailure="forced target "+target.where+" did not confirm a newly offered choice/option; no further launch is authorized";
+    print("Forced target "+target.where+" did not confirm its requested choice/option; no further Cinch is allocated there today.","orange");
+    return false;
+}
+
+boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord carrier) {
+    string source=usesPref=="_spikolodonSpikeUses" ? "spikes" : usesPref=="_mcHugeLargeAvalancheUses" ? "avalanche" : "";
+    if (source=="" || (carrierKind!="free" && carrierKind!="kill" && carrierKind!="paid")) return false;
+    string prefix=smmForcedNcProfile(usesPref,carrierKind);
+    string file=get_property(prefix+"valuesFile"); string baseline=get_property(prefix+"shadowValue");
+    if (file=="" || !create_matcher("^[0-9]+(?:\\.[0-9]+)?$",baseline).find()) return false;
+    // The same carrier's setup/kill/turn costs must appear in both comparisons.
+    // Never reuse a Fiesta file implicitly for a combat-carried force.
+    if (carrierKind=="free" && get_property(prefix+"carrierKey")!=forcedNcCarrierKey(carrier)) return false;
+    int now=now_to_int()/1000;
+    int age=get_property("smm.forcedNC.valueMaxAgeDays")=="" ? 30 : get_property("smm.forcedNC.valueMaxAgeDays").to_int();
+    if (!smmForcedNcFresh(get_property(prefix+"shadowMeasuredAt").to_int(),now,age,get_property(prefix+"shadowEvidence"))) return false;
+    SmmForcedNcValue [string] rows;
+    if (!file_to_map(file,rows)) return false;
+    boolean [string] accessible; int [string] used; boolean [string] rejected;
+    foreach id, row in rows {
+        ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
+        accessible[id]=forcedNcTargetProblem(target)=="" && my_id()>0 && !inCombat() && !handling_choice()
+            && my_adventures()>0 && !isOverdrunk() && have_effect($effect[Beaten Up])==0 && have_effect($effect[Lucky!])==0
+            && forcedNcPending() && can_adventure(target.where)
+            && smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>0;
+        used[id]=get_property("_smm.forcedNC.auto.done."+id).to_int();
+        rejected[id]=get_property("_smm.forcedNC.auto.missed."+id).to_boolean();
+    }
+    string best=smmForcedNcPick(rows,accessible,used,rejected,now,age,baseline.to_float());
+    if (best=="") return false;
+    SmmForcedNcValue row=rows[best];
+    ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
+    print("Forced-NC chooser: "+source+" on "+carrierKind+" carrier → "+best+" ("+row.net_value+" vs Rift "+baseline+"); "+row.evidence,"blue");
+    healIfRequiredWithMPRestore();
+    if (forcedNcConsumeTarget(target)) {
+        string done="_smm.forcedNC.auto.done."+best;
+        set_property(done,get_property(done).to_int()+1);
+    } else {
+        set_property("_smm.forcedNC.auto.missed."+best,true);
+        forcedNcFailure="measured "+source+" target did not confirm its requested choice; inspect the encounter and pending force before retrying";
+        print(forcedNcFailure,"red");
+    }
+    return true; // a selected alternative was attempted; never fall through after a mismatch
+}
+
+void forcedNcMeasuredTargets() {
+    string file=get_property("smm.forcedNC.valuesFile");
+    string rift=get_property("smm.forcedNC.shadowValue");
+    if (file=="" || !create_matcher("^[0-9]+(?:\\.[0-9]+)?$",rift).find()) return;
+    int now=now_to_int()/1000;
+    int age=get_property("smm.forcedNC.valueMaxAgeDays")=="" ? 30 : get_property("smm.forcedNC.valueMaxAgeDays").to_int();
+    if (!smmForcedNcFresh(get_property("smm.forcedNC.shadowMeasuredAt").to_int(),now,age,get_property("smm.forcedNC.shadowEvidence"))) return;
+    SmmForcedNcValue [string] rows;
+    if (!file_to_map(file,rows)) return;
+    for attempt from 1 to 100 {
+        boolean [string] accessible; int [string] used; boolean [string] rejected;
+        foreach id, row in rows {
+            ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
+            accessible[id]=forcedNcTargetProblem(target)=="" && forcedNcTargetReady(target);
+            used[id]=get_property("_smm.forcedNC.auto.done."+id).to_int();
+            rejected[id]=get_property("_smm.forcedNC.auto.missed."+id).to_boolean();
+        }
+        string best=smmForcedNcPick(rows,accessible,used,rejected,now,age,rift.to_float());
+        if (best=="" || !readyCinch(60)) return;
+        SmmForcedNcValue row=rows[best];
+        print("Forced-NC chooser: "+best+" full-chain measured value "+row.net_value+" vs Rift "+rift+"; evidence "+row.evidence,"blue");
+        ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
+        if (!forcedNcRunTarget(target,"_smm.forcedNC.auto.done."+best,"_smm.forcedNC.auto.missed."+best)) return;
+    }
+}
+
 void forcedNcTargets() {
 	string list = forcedNcTargetList();
-	if (list == "") return;
 	foreach i, entry in list.split_string("\\|") {
 		if (forcedNcTrim(entry) == "") continue;
 		ForcedNcTarget t = parseForcedNcTarget(entry);
@@ -4885,29 +5036,10 @@ void forcedNcTargets() {
 		}
 		string doneKey = "_smm.forcedNC.done." + i;
 		string missKey = "_smm.forcedNC.missed." + i; // the target gave another choice today: no more Cinch on it
-		while (get_property(doneKey).to_int() < t.perDay && !get_property(missKey).to_boolean() && readyCinch(60)) {
-			string key = "choiceAdventure" + t.choice;
-			string before = get_property(key);
-			boolean adventured = false;
-			set_property(key, t.option.to_string());
-			try {
-				if (!forcedNcFiesta()) return;
-				healIfRequiredWithMPRestore();
-				adventured = adv1(t.where, -1, "");
-			} finally {
-				set_property(key, before);
-			}
-			equip($item[Cincho de Mayo]);
-			if (adventured && last_choice() == t.choice) {
-				set_property(doneKey, (get_property(doneKey).to_int() + 1).to_string());
-				print("forced noncombat at " + t.where + ": choice " + t.choice + ", option " + t.option, "blue");
-			} else {
-				set_property(missKey, "true");
-				print("smm.forcedNC.targets: " + t.where + " gave choice " + last_choice() + ", not " + t.choice + (adventured ? "" : " (the adventure failed)")
-					+ ": no more Fiesta Exits go there today", "orange");
-			}
-		}
+		while (get_property(doneKey).to_int()<t.perDay && !get_property(missKey).to_boolean() && forcedNcTargetReady(t) && readyCinch(60))
+			if (!forcedNcRunTarget(t,doneKey,missKey)) return;
 	}
+	forcedNcMeasuredTargets();
 }
 
 // True when no forced noncombat is left today: spikes and Avalanches are used
@@ -4958,6 +5090,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 			return;
 		}
 
+		if (forcedNcCarrierTarget("_spikolodonSpikeUses","free",ar)) { if (forcedNcFailure!="") return; continue; }
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 
@@ -4969,6 +5102,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 		print("using instakill to trigger spikolodon spikes", "green");
 		AdventureRecord carrier;
 		if (!forcedNcTryLaunch(kSpikolodonNextCombatKey, "spikolodon spikes", "_spikolodonSpikeUses", "kill", carrier)) return;
+		if (forcedNcCarrierTarget("_spikolodonSpikeUses","kill",carrier)) { if (forcedNcFailure!="") return; continue; }
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 
@@ -4999,6 +5133,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 			if (forcedNcCarrierUnavailable) continue;
 			return;
 		}
+		if (forcedNcCarrierTarget("_mcHugeLargeAvalancheUses",kind,carrier)) { if (forcedNcFailure!="") return; continue; }
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
 		assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: Avalanche: we haven't started the quest!");
@@ -5141,7 +5276,7 @@ boolean tquillaEat(item foodItem, int spleenReduction, int numberToEat, item pre
 // 	checkIfRunningOut($item[Special Seasoning], (fullness_limit() * kDaysOfEats) / foodItem.fullness);
 
 	if (preeatItem != $item[none]) {
-		assert(retrieve_item(numberToEat, preeatItem), "tquillaEat: couldn't retrieve enough " + preeatItem);
+		assert(smmAcquisitionRetrieve(numberToEat, preeatItem), "tquillaEat: couldn't retrieve enough " + preeatItem);
 		checkIfRunningOut(preeatItem, (fullness_limit() * kDaysOfEats) / foodItem.fullness);
 	}
 
@@ -5208,7 +5343,7 @@ void tquillaEats(boolean drippyEats, boolean refillSpleen) {
 	// AUGUST SCEPTRE DAY 16
 	if (canAugustSkill(16)) {
 		assert(my_fullness() >= 1, "tquillaEats: we wanted to empty our stomach, but we have no fullness");
-		smmCast($skill[Aug. 16th: Roller Coaster Day!]);
+		smmRPUseSkill($skill[Aug. 16th: Roller Coaster Day!]);
 		tquillaEats(drippyEats, refillSpleen);
 	}
 
@@ -5255,11 +5390,11 @@ boolean tquillaDrink(item drinkItem, int spleenReduction, int numberToDrink, ite
 	assert(my_spleen_use() >= (spleenReduction * numberToDrink), "tquillaDrink: not enough spleen use, drinking will reduce spleen by " + (spleenReduction * numberToDrink));
 
 	// ensure we have everything
-	assert(retrieve_item(numberToDrink, drinkItem), "tquillaDrink: couldn't retrieve enough " + drinkItem);
+	assert(smmAcquisitionRetrieve(numberToDrink, drinkItem), "tquillaDrink: couldn't retrieve enough " + drinkItem);
 	checkIfRunningOut(drinkItem, (myLimitWithoutStooper * 10) / drinkItem.inebriety); // make sure we have enough for 10 days of use
 
 	if (preDrinkItem != $item[none]) {
-		assert(retrieve_item(numberToDrink, preDrinkItem), "tquillaDrink: couldn't retrieve enough " + preDrinkItem);
+		assert(smmAcquisitionRetrieve(numberToDrink, preDrinkItem), "tquillaDrink: couldn't retrieve enough " + preDrinkItem);
 		checkIfRunningOut(preDrinkItem, (myLimitWithoutStooper * 10) / drinkItem.inebriety);
 	}
 
@@ -5312,7 +5447,8 @@ void tquillaDrinks(boolean drippyDrinks, boolean refillSpleen) {
 		// SWEAT OUT SOME BOOZE -- do one at a time, apparently the multicast is bugged
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			smmCast($skill[Sweat Out Some Booze]);
+			int beforeBooze=my_inebriety();
+			if (!smmRPUseSkill(1,$skill[Sweat Out Some Booze]) || my_inebriety()>=beforeBooze) break;
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 
@@ -5354,50 +5490,52 @@ void tquillaFillUpPVP() {
 	assert(hippy_stone_broken(), "hippy stone is not broken!");
 
 	// GENERAL
-	use($item[meteorite-ade], 3);
-	use($item[School of Hard Knocks Diploma], 1);
+	museumSafeUse($item[meteorite-ade], 3);
+	museumSafeUse($item[School of Hard Knocks Diploma], 1);
 
 	// EAT
 	while (fullness_limit() - my_fullness() >= 5) {
-		eat($item[angst burger]);
+		if (!museumSafeEat(1,$item[angst burger])) abort("PvP diet: food unavailable or organ space reserved");
 
 		// AUGUST SCEPTRE DAY 16
 		if (!"_aug16Cast".get_property().to_boolean()) {
 			assert(my_fullness() >= 1, "tquillaFillUpPVP: we wanted to empty our stomach, but we have no fullness");
-			smmCast($skill[Aug. 16th: Roller Coaster Day!]);
+			smmRPUseSkill($skill[Aug. 16th: Roller Coaster Day!]);
 		}
 	}
 
 	// DRINK
 	while (inebriety_limit() - my_inebriety() >= 5) {
-		drink($item[5-hour acrimony]);
+		if (!museumSafeDrink(1,$item[5-hour acrimony])) abort("PvP diet: drink unavailable or organ space reserved");
 
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			smmCast($skill[Sweat Out Some Booze]);
+			int beforeBooze=my_inebriety();
+			if (!smmRPUseSkill(1,$skill[Sweat Out Some Booze]) || my_inebriety()>=beforeBooze) break;
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 	}
 	assert(inebriety_limit() - my_inebriety() != 4, "need stooper to drink 5-hour acrimony");
 	while (my_inebriety() < inebriety_limit() || !"_mimeArmyShotglassUsed".get_property().to_boolean()) {
 		useOdeToBoozeIfNeeded(1);
-		drink($item[Shot of Kardashian Gin]);
+		if (!museumSafeDrink(1,$item[Shot of Kardashian Gin])) abort("PvP diet: filler unavailable or organ space reserved");
 
 		int boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		while (boozeSweats > 0 && my_inebriety() > 0) {
-			smmCast($skill[Sweat Out Some Booze]);
+			int beforeBooze=my_inebriety();
+			if (!smmRPUseSkill(1,$skill[Sweat Out Some Booze]) || my_inebriety()>=beforeBooze) break;
 			boozeSweats = 3 - get_property("_sweatOutSomeBoozeUsed").to_int();
 		}
 	}
 
 	// SPLEEN
 	while (spleen_limit() - my_spleen_use() >= 4) {
-		chew($item[sweat-ade]);
+		if (!museumSafeChew(1,$item[sweat-ade])) abort("PvP diet: spleen item unavailable or organ space reserved");
 	}
 	while (my_spleen_use() < spleen_limit() && spleen_limit() - my_spleen_use() < 3) {
-		use($item[mojo filter]);
+		if (!museumSafeUse($item[mojo filter])) abort("PvP diet: mojo filter unavailable or reserved");
 	}
-	chew($item[purple beast energy drink]);
+	museumSafeChew(1,$item[purple beast energy drink]);
 
 	// SPAR
 	if (!"_daycareFights".get_property().to_boolean())
@@ -5405,7 +5543,7 @@ void tquillaFillUpPVP() {
 
 	// confusing LED clock
 	if (!"_confusingLEDClockUsed".get_property().to_boolean()) {
-		use($item[confusing LED clock], 1);
+		museumSafeUse($item[confusing LED clock], 1);
 		abort("rest in your dwelling manually!");
 	}
 
@@ -5588,7 +5726,7 @@ void grindGhostCostume() {
 		clearGoals();
 		setDefaultState();
 		if (have_item($item[invisible seam ripper]))
-			use(1, $item[invisible seam ripper]);
+			museumSafeUse(1, $item[invisible seam ripper]);
 
 		automate_dressup($location[The Haunted Storage Room], "item", "default [tracker]", "item");
 
@@ -5615,7 +5753,7 @@ void grindGhostCostume() {
 		setDefaultState();
 		setCurrentMood("-combat");
 		if (have_item($item[invisible string]))
-			use(1, $item[invisible string]);
+			museumSafeUse(1, $item[invisible string]);
 
 		automate_dressup($location[Lair of the Ninja Snowmen], "-combat", "default [tracker]", "item");
 		// 		assert(-combat < -25, "");
@@ -5627,7 +5765,7 @@ void grindGhostCostume() {
 		}
 		if (!have_item($item[invisible seam ripper]))
 			abort("don't have invisible seam ripper");
-		use(1, $item[invisible seam ripper]);
+		museumSafeUse(1, $item[invisible seam ripper]);
 		grindGhostCostume();
 		return;
 
@@ -6041,6 +6179,47 @@ boolean scarabScreechWorthItHelper() {
 		&& scarabWorthItHelper();
 }
 
+float smmSkateboardLoot(monster foe,float items,boolean duplicate,boolean forced) {
+	float value;
+	foreach i, drop in item_drops_array(foe) {
+		if (drop.rate<=0 || (drop.type!="" && drop.type!="n" && drop.type!="f")) continue;
+		float chance=forced && drop.type=="" ? 1.0 : min(1.0,max(0.0,drop.rate/100.0*(drop.type=="f" ? 1 : 1+items/100.0)));
+		value+=chance*smmIRRewardValue(drop.drop,duplicate && drop.type!="f" ? 2 : 1);
+	}
+	return value;
+}
+
+string smmScarabAdventure(monster [] targets,int maxPerTurnCost,string scriptToUse,boolean forcedDrops) {
+	if (my_id()<1) return "";
+	monster foe=$monster[swarm of scarab beatles];
+	if (item_amount($item[pro skateboard])+equipped_amount($item[pro skateboard])<1 || !can_equip($item[pro skateboard])
+		|| get_property("_epicMcTwistUsed").to_boolean() || smmRPAllowedSkillUses($skill[Do an epic McTwist!],1)<1)
+		return adv1TargetingMobs($location[The Oasis],targets,maxPerTurnCost,true,scriptToUse);
+	SmmIRGear prior=smmIRSaveGear();
+	float [string] safety=smmIRSafetyModifiers("");
+	float baseline=smmSkateboardLoot(foe,item_drop_modifier(),false,forcedDrops)+meat_drop(foe)*(1+meat_drop_modifier()/100.0);
+	string maxString=get_property(kDressupMaxStringKey); string tweak=get_property(kDressupTweakStringKey);
+	string intent=get_property("smm.skateboard.target");
+	try {
+		set_property(kDressupMaxStringKey,maxStringAppend(maxString,"equip pro skateboard"));
+		dressup();
+		float after=smmSkateboardLoot(foe,item_drop_modifier()+75,true,forcedDrops)+meat_drop(foe)*(1+meat_drop_modifier()/100.0);
+		boolean safe=equipped_amount($item[pro skateboard])>0 && my_familiar()==prior.companion
+			&& equipped_item($slot[familiar])==prior.gear[$slot[familiar]] && smmIRPeridotSafe(safety,smmIRSafetyModifiers(""));
+		if (!safe || after-baseline<=max(0,smmIRSetting("mcTwistMinGain",50))) {
+			set_property(kDressupMaxStringKey,maxString); set_property(kDressupTweakStringKey,tweak);
+			if (!smmIRRestoreGear(prior)) abort("Could not restore the pre-skateboard outfit.");
+		} else {
+			set_property("smm.skateboard.target",smmRPEpoch()+":"+foe.to_int());
+			print("Oasis skateboard: native outfit comparison adds "+round(after-baseline)+" forecast Meat from the one-use duplicate; no additional encounter scheduled.","blue");
+		}
+		return adv1TargetingMobs($location[The Oasis],targets,maxPerTurnCost,true,scriptToUse);
+	} finally {
+		set_property(kDressupMaxStringKey,maxString); set_property(kDressupTweakStringKey,tweak); set_property("smm.skateboard.target",intent);
+		if (current_round()==0 && !handling_choice() && !smmIRRestoreGear(prior)) abort("Could not restore the pre-skateboard outfit after the encounter.");
+	}
+}
+
 void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, boolean doBlur) {
 	int kBuffTurns = ceil(numberToGet * 1);
 	int perAdventureCost = perAdventureCost($location[The Oasis]);
@@ -6060,7 +6239,7 @@ void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, 
 		sweetSynthesis($effect[Synthesis: Greed], kBuffTurns);
 
 	// DRESS UP
-	// skateboard is equivalent to +100% PLUS all the existing drop bonuses
+	// The one-use skateboard swap is compared on the exact target below.
 	int chargesAvailable = to_int(get_property("garbageChampagneCharge"));
 	if (chargesAvailable == 0 && !to_boolean(get_property("_garbageItemChanged"))) {
 		cli_execute("tote 2");
@@ -6115,7 +6294,7 @@ void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, 
 			// Availability is only known in combat, after dressing and redirects.
 			// Use the ID because the displayed name varies by familiar and zone.
 			scriptToUse = "if hasskill 7449;skill 7449;endif;" + scriptToUse;
-		boolean wonTargetFight = isWinPage(adv1TargetingMobs($location[The Oasis], monsterArray, maxPerTurnCost, true, scriptToUse))
+		boolean wonTargetFight = isWinPage(smmScarabAdventure(monsterArray,maxPerTurnCost,scriptToUse,skillToUse!=$skill[none]))
 			&& last_monster() == $monster[swarm of scarab beatles];
 		if (wonTargetFight)
 			numberToGet--;
@@ -6383,7 +6562,7 @@ boolean getFishy(int minTurns) {
 	int pipeFishy = get_property("_fishyPipeUsed").to_boolean() ? 0 : 10;
 
 	if (pipeFishy > 0 && neededFishy > 0 && pipeFishy >= neededFishy) {
-		use(1, $item[fishy pipe]);
+		museumSafeUse(1, $item[fishy pipe]);
 		neededFishy = minTurns - have_effect($effect[Fishy]);
 	}
 
@@ -6423,7 +6602,7 @@ void prepForSea(location seaLocation, boolean isGrinding) {
 
     // FISHY
 	if ( ! get_property("_fishyPipeUsed").to_boolean())
-		use($item[fishy pipe]);
+		museumSafeUse($item[fishy pipe]);
 	int seaTurns = have_effect($effect[Fishy]);
 	assert(seaTurns >= 1, "wasn't able to get Fishy");
 
@@ -6480,7 +6659,7 @@ void prepForSea(location seaLocation, boolean isGrinding) {
 	   && breatheWaterTurns() <= 15) { // some of these buffs don't go over 20 turns (???), so wait to use the express card until they're closer to running out
 		defaultZap(); // express card reduces zap wand cooldown
 		burnMP(0);
-		use(1, $item[Platinum Yendorian Express Card]); // Extends the duration of all current effects by 5 adventures, restores all MP, and cools zap wands
+		museumSafeUse(1, $item[Platinum Yendorian Express Card]); // Extends the duration of all current effects by 5 adventures, restores all MP, and cools zap wands
 	}
 }
 
@@ -6488,7 +6667,7 @@ void prepForSea(location seaLocation, boolean isGrinding) {
 // dress for success in the sea
 void dressForSea(location seaLocation, boolean isGrinding) { // sea_quest sea quest
 	boolean unused;
-	retrieve_item($item[cozy scimitar]);
+	smmAcquisitionRetrieve(1,$item[cozy scimitar]);
 
 	string selectorString = "item";
 	string familiarString = "robortender [tracker]";
@@ -6763,7 +6942,7 @@ void dressForSea(location seaLocation, boolean isGrinding) { // sea_quest sea qu
 	int targetCombat = equipped_amount($item[mer-kin sneakmask]) > 0 ? -30 : -25;
 	if (currentMood.contains_text("-combat") && combat_rate_modifier() > targetCombat) {
 		if (have_effect($effect[Feeling Lonely]) < 1)
-			smmCast($skill[Feel Lonely]);
+			smmRPUseSkill($skill[Feel Lonely]);
 		assert(combat_rate_modifier() <= targetCombat, "didn't get enough -combat!");
 	}
 	if (currentMood.contains_text("+combat") && combat_rate_modifier() < 25)
@@ -7510,7 +7689,7 @@ void dailyGrind() {
 	if (!to_boolean(get_property("_smm.LandPreGrindDone"))) {
 		int birdsToSeek = 6 - to_int(get_property("_birdsSoughtToday"));
 		if (have_skill($skill[seek out a bird]) && birdsToSeek > 0) {
-			if (!smmCast($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
+			if (!smmRPUseSkill($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
 				print("couldn't seek out all " + birdsToSeek + " birds, continuing", "orange");
 		}
 		maximizeForItemDrop(1, $location[none]);
@@ -7557,8 +7736,11 @@ void dailyGrind() {
 	}
 
 	// stuff that doesn't need item drop or banishes
-	if (dailyGrindMayRun("spacegate")) {
-		dailyGrindBegin();
+	string [int] collectionTasks={"spacegate","fantasyRealm","pirateRealm","dailyDungeon","drip"};
+	sort collectionTasks by dailyGrindCollectionPriority(value);
+	foreach collectionIndex, collectionTask in collectionTasks {
+	if (collectionTask=="spacegate" && dailyGrindMayRun("spacegate")) {
+		dailyGrindBegin("spacegate");
 		try {
 			saveAndSetProperty("choiceAdventure1251", "6");
 			grindSpacegate(gkSpacegateCoordinates);
@@ -7570,8 +7752,8 @@ void dailyGrind() {
 
 	// FANTASYREALM: fr.ash picks the reward closest to Museum #1 (smm.frTarget names one instead)
 	boolean frAlreadyDone = "_fantasyRealmDone".get_property().to_boolean();
-	if (frAlreadyDone || dailyGrindMayRun("fantasyRealm")) {
-		dailyGrindBegin();
+	if (collectionTask=="fantasyRealm" && !frAlreadyDone && dailyGrindMayRun("fantasyRealm")) {
+		dailyGrindBegin("fantasyRealm");
 		if (!frAlreadyDone)
 			cli_execute("fr best");
 		item frTargetItem = get_property("_smm.frTarget").to_item();
@@ -7583,44 +7765,38 @@ void dailyGrind() {
 				print("didn't get " + frTargetItem + ", continuing", "red");
 			unused = cli_execute("dc top10 " + frTargetItem);
 		}
-		set_property("_fantasyRealmDone", "true");
-		dailyGrindEnd("fantasyRealm");
+		int [item] frAfter=dailyGrindHoldings();
+		boolean frConfirmed=frTargetItem!=$item[none] && frAfter[frTargetItem]>gGrindInventoryMark[frTargetItem]
+			&& get_property("_fantasyRealmDone").to_boolean();
+		if (!frConfirmed) print("FantasyRealm did not confirm a new intended reward and route completion; its grind remains incomplete.","orange");
+		dailyGrindEnd("fantasyRealm",frConfirmed);
 	}
 
 	// PIRATE REALM
 	item prGoalItem = $item[Red Roger's reliquary];
-	if (my_session_items(prGoalItem) <= 0 && !"_smm.PirateRealmDone".get_property().to_boolean() && dailyGrindMayRun("pirateRealm")) {
-		dailyGrindBegin();
+	if (collectionTask=="pirateRealm" && my_session_items(prGoalItem) <= 0 && !"_smm.PirateRealmDone".get_property().to_boolean() && dailyGrindMayRun("pirateRealm")) {
+		dailyGrindBegin("pirateRealm");
 		cli_execute("pr short"); // grind PirateRealm
 		dailyGrindEnd("pirateRealm");
 	}
 
-	if (dailyGrindMayRun("dailyDungeon")) {
-		dailyGrindBegin();
+	if (collectionTask=="dailyDungeon" && dailyGrindMayRun("dailyDungeon")) {
+		dailyGrindBegin("dailyDungeon");
 		grindDailyDungeon();
 		dailyGrindEnd("dailyDungeon");
 	}
-	if (dailyGrindMayRun("drip")) {
-		dailyGrindBegin();
+	if (collectionTask=="drip" && dailyGrindMayRun("drip")) {
+		dailyGrindBegin("drip");
 		grindDrip();
 		dailyGrindEnd("drip");
+	}
 	}
 
 	if (get_property("dolphinItem") != "") {
 		grindDolphinItem();
 	}
 
-	if (!get_property("_workshedItemUsed").to_boolean() && isAsdonWorkshed()) {
-		if (!have_item($item[model train set])) {
-			print("Asdon Martin is in the workshed but we have no model train set to swap to, leaving the Asdon in place", "orange");
-		} else {
-			// Driving Observantly outlasts the day; smm.dailyGrind.asdonTurns sets how much fuel to commit before the swap
-			int goalDuration = get_property("smm.dailyGrind.asdonTurns") == "" ? 600 : max(1, get_property("smm.dailyGrind.asdonTurns").to_int());
-			unused = fueled_asdonmartin("observantly", goalDuration); // the assert below reports a failure more clearly
-			assert(have_effect($effect[Driving Observantly]) >= goalDuration, "didn't get " + goalDuration + " turns of Driving Observantly");
-			assert(use(1, $item[model train set]), "couldn't swap the workshed to the model train set");
-		}
-	}
+	if (smmWorkshedReady()=="") assert(smmWorkshedSwitch(),"couldn't confirm the preferred owned workshed installation");
 
     int [int, string] leaderboard = gingerbreadLeaderboard();
     boolean winSprinkles = leaderboard.rank1Amount() <= 3000; // we can get to 3000 in 30 turns
@@ -7807,7 +7983,7 @@ void outOfRonin() {
     // PULLS AND ITEMS
 	pullEverythingAfterRonin();
 	pull_high_quantity_items(); // for use with the asdon martin
-	fullAcquire(gkFishyGearToGet); // use(1, gkFishyGearToGet);
+	fullAcquire(gkFishyGearToGet); // museumSafeUse(1, gkFishyGearToGet);
 	setupCrafting();
 	visit_url("/place.php?whichplace=sea_oldman&action=oldman_oldman&preaction=buytank&pwd", false, false); // scuba tank
 
@@ -7823,30 +7999,30 @@ void outOfRonin() {
 
 	// SKILLS
 	useSkillbooksAfterRonin();
-	unused = smmCast(1, $skill[spirit of cayenne]);
+	unused = smmRPUseSkill(1, $skill[spirit of cayenne]);
 
     // CLASS-SPECIFIC
 	if (my_class() == $class[seal clubber]) {
-		unused = smmCast(1, $skill[Iron Palm Technique]);
-		unused = smmCast(1, $skill[blood sugar sauce magic]);
+		unused = smmRPUseSkill(1, $skill[Iron Palm Technique]);
+		unused = smmRPUseSkill(1, $skill[blood sugar sauce magic]);
 	}
 
 	if (my_class() == $class[turtle tamer]) {
-		unused = smmCast(1, $skill[Blessing of the Storm Tortoise]);
-		unused = smmCast(1, $skill[blood sugar sauce magic]);
+		unused = smmRPUseSkill(1, $skill[Blessing of the Storm Tortoise]);
+		unused = smmRPUseSkill(1, $skill[blood sugar sauce magic]);
 	}
 
 	if (my_class() == $class[pastamancer]) {
-		unused = smmCast(1, $skill[bind spice ghost]);
+		unused = smmRPUseSkill(1, $skill[bind spice ghost]);
 		print("GET canticle of carboloading from guild!!!!", "blue");
 	}
 
 	if (my_class() == $class[sauceror]) {
-		unused = use(1, $item[Zu Mannk&auml;se Dienen (used)]);
+		unused = museumSafeUse(1, $item[Zu Mannk&auml;se Dienen (used)]);
 	}
 
 	if (my_class() == $class[disco bandit]) {
-		unused = use(1, $item[Autobiography Of Dynamite Superman Jones (used)]);
+		unused = museumSafeUse(1, $item[Autobiography Of Dynamite Superman Jones (used)]);
 	}
 
 	if (my_class() == $class[accordion thief]) {

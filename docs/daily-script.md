@@ -811,3 +811,186 @@ logged-out refusal. A real cast needs available unreserved spleen and candy.
 The full 77-invocation run passed 2,213 assertions. The guarded live check
 refused an unmet Greed request at full spleen with inventory, sourcing
 settings, effect duration, MP, Meat, adventures and turns unchanged.
+
+## Realm outcome workers (December 4)
+
+FantasyRealm, PirateRealm, Daily Dungeon and Gingerbread have new `on`
+implementations in both profiles. Their delegated adventure mechanics remain
+in the existing scripts, while completion is based on actual results.
+FantasyRealm needs a named new reward across all ownership containers and the
+realm script's own finish flag. PirateRealm needs a new reliquary; the Daily
+Dungeon needs a new token and its native done flag. Gingerbread requires the
+20-encounter item-route endpoint. Required command failures remain failures,
+even when a partial reward appeared. Partial grind evidence and costs are
+recorded without a successful history sample. The manual leaderboard policy
+for `gbc win` still applies.
+
+A successful command or an old owned reward cannot manufacture completion.
+The monolithic daily grind also stops setting FantasyRealm's done flag on a
+mere return. Explicit `legacy` task overrides remain available. Twelve outcome
+checks, the 142 engine checks and 62 review checks pass on current Mafia.
+Live realm/voyage acceptance is still required separately.
+
+## Measured forced-noncombat selection (December 4)
+
+After explicit `smm.forcedNC.targets`, remaining Fiesta Exits can choose the
+best accessible measured target. Set `smm.forcedNC.valuesFile` to a local Mafia
+data file. Tab-separated rows contain, in order: stable identifier, location,
+choice number, option, daily limit, full-chain net Meat-equivalent value,
+measurement time (Unix seconds), and evidence reference. The value must include
+setup/carrier/paid-turn costs and the complete reward sequence, not one nominal
+choice prize. No example measurement is shipped as if it were real evidence.
+
+The comparable Rift benchmark requires `smm.forcedNC.shadowValue`,
+`smm.forcedNC.shadowMeasuredAt` and `smm.forcedNC.shadowEvidence`.
+`smm.forcedNC.valueMaxAgeDays` defaults to 30 (at most 365). Missing, stale,
+future or unlabeled measurements, exhausted/failed targets and inaccessible
+zones cannot override the Rift. Equal values retain it. Usage keys use the
+stable identifier, so sorting a file cannot reset the daily limit.
+
+The launch checks sobriety, adventure holds, HP/Beaten Up, Lucky and pending
+forces before preparing Cinch. It restores the choice setting and requires the
+requested choice and option. A mismatch stops further allocation to that target
+for the day. Eleven selection checks plus 56 force-boundary checks pass offline.
+Spikes and Avalanches retain their existing route: a Fiesta measurement does
+not establish the value of their different carrier costs. No live cast, rest
+or choice was used to supply the missing measurements.
+
+## December 4 offline verification
+
+All five entry points compile and all 52 main fixtures pass on KoLmafia
+r29502 with Java 25 and on pinned r29462. Current Mafia also passes the 20
+expected-abort/interruption cases: inactive guarded execution, cross-language
+retrieval/crafting abort cleanup, command-file continuation, journal failures,
+six rollover boundaries, forced-launch cleanup, and six persistent-fence
+failures. Static callback, native-preference, prompt, rest, shared-setting and
+diet-budget checks pass.
+
+Windows diagnostics pass 43 cases, exclusive ownership 18 checks, run evidence
+45 checks, login guards 37 checks, and the snapshot suite four Node tests.
+KoLUtils passes 217 mechanics checks on both revisions. This verifies code and
+isolated fixtures, not live acceptance or realised profit. No game account was
+logged in or used. Both repositories' changes must be integrated together;
+these checks used the matching KoLUtils task branch. Residual work and live
+acceptance stay in [TODO.md](TODO.md).
+
+## Combat-carried measured targets (December 4)
+
+Spikolodon spikes and McHugeLarge Avalanches now compare destinations after a
+confirmed launch using source/carrier-specific evidence. The six independent
+prefixes are `smm.forcedNC.<spikes|avalanche>.<free|kill|paid>.`; each supplies
+`valuesFile`, `shadowValue`, `shadowMeasuredAt` and `shadowEvidence`. The file
+uses the existing measured-Fiesta schema. Free carriers additionally require
+`carrierKey` to match `forcedNcCarrierKey(ar)` exactly. Fiesta data is never
+implicitly reused for these combat carriers. Measurements include the actual
+carrier's setup, combat, paid turn/kill opportunity and complete reward chain
+for both the alternative and Rift baseline. A missing or stale comparison
+retains the established Rift follow-up; no new measurement is fabricated.
+
+All alternatives share stable daily target IDs/limits and refusal history.
+The common consumer now enters the exact zone with its target choice held for
+manual selection by the worker, verifies the choice and offered option on that
+new page, then checks completion and that the pending force was consumed.
+Another choice, combat or stale `last_choice` is not a success. Choice settings
+and scripts restore on every exit. A mismatch prevents further allocation.
+The current offline decision fixture passes 21 checks and the existing carrier
+failure/reselection fixture passes 56. Actual chain values and live scenarios
+remain in the shared measurement and acceptance entries.
+
+The December 4 legacy review removes the invented 400% item/Meat outfit floor
+from paid vote-monster valuation. It uses actual equipped modifiers and excludes
+unmodeled conditional drops, so a guessed future outfit cannot authorize a paid
+redirect. Existing free-vote and explicit collection-target policies remain.
+LOV preparation now checks the actual active pasta thrall, requires a successful
+dismissal and verifies it is gone before constructing the puzzle outfit.
+
+Combat refreshes the current fight before recording the original attack/defense
+used by its debuff model. A changed or finished fight refuses automation. This
+fixes the old ordering where a later refresh corrected Mafia's live stats but
+left the saved original baseline stale. Redundant refreshes before the first
+debuff and an unreachable duplicate lice block were removed. Earlier combat
+history is not added to the new damage sample. The entrypoint compiles and the
+existing combat (62) and dressup (71) fixtures pass; real encounter acceptance
+remains separate.
+
+The Oasis grind now compares a temporary owned pro-skateboard outfit for its
+scarab target. It prices two copies at the next quantity tiers (rather than
+pretending uncapped item-drop percentage), includes native McTwist's temporary
+75% item modifier, and preserves the original familiar, defensive/attack
+capacity, ML and combat rate. It keeps the swap only for a positive gain above
+`mcTwistMinGain` (50 by default). A targeted, game-epoch-scoped combat intent
+preserves the use on redirected non-targets; the skill also checks copyability
+and the new shared `skateboard.duplicate` pool. Gear, automated outfit settings
+and prior intent restore on clean completion or refusal. No extra fight is
+scheduled. The native flag remains the consumption receipt.
+
+Sources are native `FightRequest` skill 7447 and the upstream garbo duplicate
+valuation/macro. The forces fixture passes 59 checks, Peridot 20, and utilities
+261; the new cases cover capped drops, negative modifiers, logged-out refusal
+and the common resource mapping. This does not establish live duplicate receipt
+acceptance.
+
+The Neverending Party task now uses separate required prep and party commands
+and verifies the native ten-free-encounter endpoint. A failed command, regressed
+counter, early return, blocked reason, pending encounter or defeat leaves the
+task incomplete in the daily journal. It no longer ignores the delegated
+command's return value. Existing closed-quest/access readiness policy remains;
+this worker does not claim that an already-closed party can be reopened. The
+realm/workshed/party fixture passes 24 checks and task registration 702. Actual
+snack/booze hand-ins and DJ timing still need their existing live scenarios.
+
+## Observed grind endpoints (December 4)
+
+The default task profile now checks the native endpoints of beer-lens farming,
+ghost-costume acquisition, Spacegate, the Drip, champagne charges and both
+science fights. Returning from a legacy farming function is insufficient:
+remaining energy, juice or charges keeps the task incomplete; collection work
+requires a new reward. The existing policies remain available in explicit
+legacy mode. Bounty is a checked report command, so it no longer reserves 20
+paid turns for a report; the configured stop-for-bounty policy still stops.
+Dolphin readiness separates a disabled or uneconomic retrieval from an attempted
+retrieval, which must produce its waiting item and clear the native pending
+item. Science clears its spikes intent even after failure.
+
+Spacegate terminal reads now require the native energy line or the native
+undialed seven-dial form. Access errors and partial pages abort rather than
+inventing either a full battery or exhaustion from cached coordinates.
+`SpacegateManager` and its native terminal fixtures provide the page formats.
+The realm/outcome fixture passes 40 checks and the gate fixture 702; the Utils
+fixture passes 277. These are offline endpoint checks, not live acceptance.
+## Incidental Lucky redirects (December 4)
+
+An existing Lucky effect now compares the four supported simple item rewards
+already used by Heartstone: three stone wool, black picnic basket,
+poltergeist-in-the-jar-o or Dogsgotnonoz pills. Locked destinations are excluded;
+the shared route valuation accounts for stock, sale limits and Museum copies.
+Explicit Oasis work without Ultrahydrated keeps its hydration setup. Otherwise
+the best positively valued supported reward wins, with reachable Oasis as the
+fallback when prices are unknown. This does not value hypothetical future
+Oasis turns or expand the historical economics table's conditional rewards.
+The 72-case dressup fixture includes logged-out refusal; the Utils fixture
+passes 285 checks including eight destination/quantity cases.
+Mummery preparation now lets the native command open its own menu, verifies the
+native costume use and exact familiar modifier, and restores the original
+familiar even after a failed preparation. Already spent costumes keep their
+existing destinations; unavailable familiars are skipped. No HP/Mysticality
+utility was invented to replace the established familiar assignments. Native
+`MummeryCommand`/`MummeryRequest` define the seven costumes and receipt format.
+The updated outcome fixture passes 47 checks; the Utils fixture passes 292.
+## Integration of the two December 4 code passes
+
+The task registry combines the newer main-branch workers with the stricter
+realm/grind receipt workers. The plan profile has implementations for all
+registered task families, while explicit legacy mode remains available. Fishing,
+breakfast, deeds and nightcap workers from `smmDailyNew.ash` are retained; shared
+realm/grind workers live in `smmDailyRealms.ash` rather than being defined twice.
+Spacegate rejects malformed/sentinel energy as well as unreadable pages. Diet
+organ holds are subtracted once after gear capacity, including explicit organ
+forecasts. Workshed completion is verified by the measured owned-workshed
+worker; a train-only done-test cannot skip a profitable alternative.
+
+The upstream no-buy fence and audit warning policy are preserved. Cooperative
+explicit acquisitions also refuse while that fence is active; plain garbo still
+clears its cooperative adapters. Existing evidence remains recorded when price
+warnings allow the day to continue. No installation or game actions are part of
+this source integration.

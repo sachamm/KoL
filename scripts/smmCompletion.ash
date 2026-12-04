@@ -1,3 +1,4 @@
+import <smmTrophies.ash>
 // smmDaily: the completionism phase. See docs/iotm-completion-audit.md and the
 // completionism goal in docs/aftercore-goals.md.
 //
@@ -20,6 +21,7 @@
 
 import <smmDailyCore.ash>
 import <smmHeartstone.ash>
+import <smmTattoos.ash>
 
 boolean smmCSettings =
 	smmDDeclare("completionTurns", "100", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
@@ -152,11 +154,6 @@ int smmCFurniturePick(boolean [int] missing, string [int] blocked, int [int] tri
 // ---------------------------------------------------------------------------
 // Game state
 
-boolean smmCTattooPageValid(string page) {
-	string lower=page.to_lower_case();
-	return lower.contains_text("change your tattoo") && lower.contains_text("these are the tattoos you have unlocked:");
-}
-
 // IoTM tattoo kits and the sigil image each unlocks (from the KoL wiki's use
 // text, 2026-12-04). Where a kit comes from is KoLmafia's coinmaster data;
 // kits it has no coinmaster row for name their source here.
@@ -178,7 +175,7 @@ SmmCTattooKit [item] kSmmCTattooKits = {
 	$item[Guzzlr tattoo kit]: new SmmCTattooKit("guzzlrtat2", ""),
 	$item[jolly roger tattoo kit]: new SmmCTattooKit("tstat", "TakerSpace: 6 rum, 1 anchor, 1 mast, 6 gold"),
 	$item[virtual cybertattoo]: new SmmCTattooKit("cybertat", "the Dedigitizer: 512 ones, 128 zeroes and its schematic"),
-	$item[bear tattoo]: new SmmCTattooKit("beartat2", ""),
+	$item[bear tattoo]: new SmmCTattooKit("beartat", ""),
 };
 
 // The kits whose sigil is not unlocked. Empty when nothing was read.
@@ -211,17 +208,6 @@ string [int] smmCTattooShops(item kit) {
 	string seed = kSmmCTattooKits[kit].source;
 	if (seed != "") shops[count(shops)] = seed;
 	return shops;
-}
-
-// Read only the unlocked list, not the currently worn tattoo or page artwork.
-// Image identifiers are stable even when a tattoo has no textual name.
-boolean [string] smmCTattoos(string page) {
-	boolean [string] tattoos;
-	if (!smmCTattooPageValid(page)) return tattoos;
-	int start=page.to_lower_case().index_of("these are the tattoos you have unlocked:");
-	matcher images=create_matcher("(?i)<img\\b[^>]*\\bsrc\\s*=\\s*[\"']?(?:https?://[^/\"' >]+)?/?otherimages/sigils/([a-z0-9_]+)\\.gif",page.substring(start));
-	while (images.find()) tattoos[images.group(1).to_lower_case()]=true;
-	return tattoos;
 }
 
 string kSmmCTurnsKey = "_smm.completion.turnsUsed";
@@ -354,7 +340,17 @@ void smmCReadTattoos() {
 	string names;
 	foreach image in tattoos names+=(names=="" ? "" : ", ")+image;
 	smmCRow("tattoos",count(tattoos)+" unlocked tattoo images",names);
-	foreach kit in smmCMissingTattoos(tattoos)
+	foreach kit, image in smmTattooKits() {
+		string cost;
+		foreach currency, amount in sell_cost(kit.seller,kit) cost+=(cost=="" ? "" : ", ")+amount+" "+currency;
+		if (kit==$item[super-heated leaf]) cost="11111 inflammable leaves";
+		if (kit==$item[jolly roger tattoo kit]) cost="6 rum, 1 anchor, 1 mast, 6 gold (TakerSpace)";
+		smmCRow("tattoo "+image,tattoos[image] ? "unlocked" : "missing: "+kit,
+			tattoos[image] ? "" : available_amount(kit)+" kits held"+(cost=="" ? "; no priced currency recipe" : "; currency recipe: "+cost)+"; route acquisition uses the funded collection-loss budget");
+	}
+	foreach name, image in smmTattooOutfits() if (!tattoos[image])
+		smmCRow("outfit tattoo "+image,name,smmTattooOutfitOwned(name) ? "owned wearable outfit: route can claim after artist quest is finished" : "pieces not all in inventory/equipped and wearable");
+	foreach kit in smmCMissingTattoos(tattoos) if (!(smmTattooKits() contains kit))
 		smmCRow("tattoo missing", kit.to_string(), smmCTattooCost(kit, available_amount(kit), kit.tradeable ? historical_price(kit) : 0, smmCTattooShops(kit)));
 }
 
@@ -583,6 +579,13 @@ void smmDCompletionSeaMaps() {
 void smmDCompletionRead() {
 	print("Completionism checklist (docs/iotm-completion-audit.md)", "blue");
 	smmCReadTattoos();
+	if (my_id()>0) {
+		SmmTrophySnapshot trophies=smmTrophyParse(visit_url("trophies.php"),visit_url("trophy.php"));
+		smmCRow("trophies",trophies.ownedValid ? count(trophies.owned)+" owned entries read" : "owned list unreadable","owned and claimable state are separate; no eligibility guessed from statistics");
+		foreach id, name in trophies.owned smmCRow("trophy #"+id,name,"");
+		if (!trophies.hutValid) smmCRow("Trophy Hut","unreadable","no available trophies inferred");
+		foreach id in trophies.available smmCRow("claimable trophy #"+id,"offered by Trophy Hut","10000 Meat installation; report only, no purchase");
+	}
 	foreach i, name in split_string(kSmmCPackages, "\\|") {
 		item box = to_item(name);
 		if (box != $item[none] && item_amount(box) > 0) smmCRow(name, "still packaged", "use it by hand; the run never opens a package");

@@ -3,6 +3,12 @@ import <smmIotmRouteExtras.ash>
 import <smmIotmRouteMore.ash>
 import <smmIotmCupid.ash>
 import <smmIotmPeridot.ash>
+import <smmIotmTattoos.ash>
+import <smmIotmHead.ash>
+import <smmIotmSea.ash>
+import <smmIotmBat.ash>
+import <smmIotmEmber.ash>
+import <smmIotmClub.ash>
 import <smmGardenPlanner.ash>
 
 SmmRPResource [string] smmIRResources() {
@@ -12,6 +18,7 @@ SmmRPResource [string] smmIRResources() {
     pools["route.coins"]=new SmmRPResource("Coins above savings reserve",max(0,item_amount($item[Interesting Coin])-max(1,smmIRSetting("coinReserve",10000000).to_int())),true,"");
     pools["route.bones"]=new SmmRPResource("Bones above reserve",max(0,item_amount($item[knucklebone])-max(0,smmIRSetting("boneReserve",0).to_int())),true,"");
     pools["route.locket"]=new SmmRPResource("Locket reminiscences",max(0,3-count(cllMonstersFought(false))),true,"");
+    pools["route.emberHulk"]=new SmmRPResource("Daily Embering Hulk",get_property("_emberingHulkFought").to_boolean() ? 0 : 1,true,"");
     pools["route.liver"]=new SmmRPResource("Available liver",max(0,inebriety_limit()-my_inebriety()),true,"");
     pools["route.cooks"]=new SmmRPResource("Available free cooking",max(0,free_cooks()),true,"");
     foreach id, action in smmIRActions foreach resource, cost in action.costs if (resource.starts_with("route.item.")) {
@@ -71,6 +78,8 @@ void smmIRGenerateMuseumDeposits() {
 
 SmmRPPlan smmIRGenerate() {
     clear(smmIRActions); clear(smmIRWorkers);
+    clear(smmIRFamiliarQuotes);
+    smmCDLoad();
     // Generators only read state, so one pool snapshot serves the whole pass
     // instead of re-reading every pool for each candidate monster.
     smmIRPoolSnapshot=smmRPLiveResources(); smmIRPoolSnapshotValid=true;
@@ -78,8 +87,8 @@ SmmRPPlan smmIRGenerate() {
     try {
         smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
         smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
-        smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateMuseumDeposits();
+        smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
+        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
     } finally {
         smmIRPoolSnapshotValid=false;
     }
@@ -114,6 +123,12 @@ string smmIRCombatPrefix(monster foe) {
     if (id==7593) {
         if (my_familiar()!=$familiar[Sword of S Words] || foe.to_int()!=get_property("smm.IR.seedMonster").to_int()
             || !foe.copyable || foe.boss || get_property("_swordOfSWordsMonsterChanged").to_int()>=3) return "";
+    } else if (id==7568) {
+        if (foe.to_int()!=get_property("smm.IR.lightningTarget").to_int() || foe.boss || !foe.copyable
+            || equipped_item($slot[weapon])!=$item[Monodent of the Sea]) return "";
+    } else if (id>=7582 && id<=7584) {
+        if (foe.to_int()!=get_property("smm.IR.clubTarget").to_int() || foe.boss || !foe.copyable || foe.attributes.contains_text("NOINSTAKILL")
+            || (gkNoInstaKillMonsters contains foe) || equipped_item($slot[weapon])!=$item[legendary seal-clubbing club]) return "";
     } else {
         location zone=to_location(get_property("smm.IR.plantZone"));
         if (smmRPSpendable("acorn.plants",smmIROwner,smmIRPools(),smmRPReservations())<1) return "";
@@ -146,16 +161,33 @@ boolean smmIRPrepare(SmmIRWork work) {
         if (!use_familiar(work.companion)) return false;
         if (equipped_item($slot[familiar])!=work.companion_equipment && !equip($slot[familiar],work.companion_equipment)) return false;
     }
+    smmIRHeadPrepare(work);
     return true;
 }
 
 boolean smmIRDispatch(SmmIRWork work) {
+    if (work.kind.starts_with("club.")) return smmIRClubDispatch(work);
+    if (work.kind=="locket") {
+        smmCDLoad();
+        if (work.parameters!=smmCDKey(work.foe,"locket")) return false;
+    }
+    smmIRBatPrepare(work);
+    if (work.kind.starts_with("sea.")) return smmIRSeaDispatch(work);
+    if (work.kind=="tattoo.outfit") return smmIROutfitTattooDispatch(work);
+    if (work.kind=="tattoo.unlock") return smmIRTattooDispatch(work);
+    if (work.kind=="collection.farm") {
+        if (!smmIRCollectionFarmReady(work)) return false;
+        int before=smmIRTurns();
+        boolean adventured=smmIRAdventure(work.zone);
+        return adventured && smmIRTurns()-before<=1 && current_round()==0 && !handling_choice();
+    }
     if (work.kind=="museum.deposit") return smmMuseumDeposit(work.product,work.option);
     // A queued summon can become unavailable after planning. Check before
     // equipping the wand so an exhausted skill causes no equipment churn.
     if (work.kind=="pasta.summon" && work.cast.dailylimit<1) return false;
     if (work.kind=="peridot.target") return smmIRPeridotDispatch(work);
     if (!smmIRPrepare(work)) return false;
+    if (work.kind=="ember.hulk") return smmIREmberDispatch(work);
     if (work.kind=="cupid.collect") return smmIRCupidDispatch(work);
     if (work.kind.starts_with("garden.")) return smmIRGardenDispatch(work);
     if (work.kind.starts_with("extra.")) return smmIRExtraDispatch(work);
@@ -280,12 +312,16 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     if (smmIRSelectedLoss>smmIRCollectionRemaining()) { result.reason="daily collection-loss budget exhausted"; smmIRSelectedLoss=0; return result; }
     set_property("smm.IR.lastMuseumDeposit","");
     int [item] before_inventory=get_inventory();
+    int [item] before_targets;
+    boolean [item] expected_targets=smmIRExpectedOutputs(work);
+    if (work.kind!="museum.deposit") before_targets=smmTargetHoldings();
     SmmRPResource [string] before_resources=smmIRResources();
     set_property("smm.IR.plantTarget",0);
     SmmIRGear gear=smmIRSaveGear();
     smmIRStoreGear(gear);
     SmmRPLease lease=smmRPBegin(smmIROwner);
     int turns=smmIRTurns(); int adv=my_adventures(); int meat=my_meat();
+    int heads=item_amount($item[shrunken head])+equipped_amount($item[shrunken head]);
     try {
         result.attempted=true;
         result.success=smmIRDispatch(work);
@@ -299,9 +335,14 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
         result.meat_delta=my_meat()-meat;
         smmIRAccountTurns(result.turns);
         set_property("smm.IR.combatSkill","");
+        set_property("smm.IR.headIntent",0);
+        set_property("smm.IR.swoopTarget",0);
+        smmIRHeadReceipt(work,heads);
         smmRPFinish(lease);
         if (current_round()==0 && !handling_choice() && !smmIRRestorePendingGear()) abort("Could not restore the pre-route equipment. Route stopped; saved outfit retained for iotmroute reset.");
         if (current_round()==0 && !handling_choice()) smmMuseumRetainGains(before_inventory);
+        if (work.kind!="museum.deposit") smmTargetRecord(lease.epoch,"iotm."+work.kind,result.turns,
+            expected_targets,before_targets,smmTargetHoldings());
         result.displayed=get_property("smm.IR.lastMuseumDeposit");
         boolean consumed=result.success || result.turns>0 || result.meat_delta<0;
         SmmRPResource [string] after_resources=smmIRResources();
@@ -366,7 +407,7 @@ string smmIRStateSignature() {
 // comparison nor the state signature can see.
 boolean smmIREnabler(string kind) {
     return kind=="coin.buy" || kind.starts_with("extra.coin.") || kind=="bones.buy" || kind=="pasta.summon"
-        || kind=="more.taker.collect" || kind=="more.leaves.jump" || kind=="garden.switch" || kind=="cupid.collect";
+        || kind=="more.taker.collect" || kind=="more.leaves.jump" || kind=="more.photo.buff" || kind=="garden.switch" || kind=="cupid.collect";
 }
 
 // A stale plan must not get a worker blocked for a gate the generators would
@@ -389,6 +430,7 @@ boolean smmIRBatchable(string kind) {
 // loot, extra Meat) are left for the confirming replan at the end of the plan.
 string smmIRMaterialChange(string id, int units, SmmIRResult result, string before, string after, int [string] queued) {
     if (!result.success) return "action failed or was blocked";
+    if (smmIRWorkers[id].companion==$familiar[Peace Turkey]) return "reprice the Turkey's next postcombat cycle outcome";
     if (before!=after) return "character state changed (gate, modifier, Sword target, garden or valued stock)";
     if (smmIREnabler(smmIRWorkers[id].kind)) return "action changes prices or creates new capacity";
     // Each action priced its ingredients as if it were their only user. Under
@@ -464,6 +506,9 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
     boolean overdrunk=my_inebriety()>inebriety_limit();
     if (overdrunk) { free_only=true; print("IoTM route: overdrunk pass (no zones; locket fights and other item/skill work).","blue"); }
     string active=get_property("smm.IR.activeEpoch");
+    if (execute && get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")
+        abort("An interrupted club copy is still pending; resolve its landing before starting another route block.");
+    if (get_property("clubEmNextWeekMonster")=="") set_property("smm.IR.clubPendingReview","");
     if (active!="" && active!=smmRPEpoch() && !handling_choice() && current_round()==0) {
         // A lock from an earlier day or ascension cannot belong to a running
         // route: it was left by an interrupted session. Recover as iotmroute
@@ -518,6 +563,8 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
             } else if (stale) replan=smmIRStaleReason(next);
             if (replan=="") {
                 SmmIRWork work=smmIRCopyWork(smmIRWorkers[next]);
+                smmIRHeadPreferred=smmIRHeadPick(plan.quantity);
+                smmIRBatPreferred=smmIRBatPick(plan.quantity);
                 // Batched actions run their whole planned quantity in one worker.
                 int units=1;
                 if (work.kind=="museum.deposit") { units=plan.quantity[next]; work.option=units; }
@@ -534,7 +581,8 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
                 log.append(next+"\t"+result.success+"\tpaid="+result.turns+"\tMeat="+result.meat_delta+"\tadventures gained="+result.adventures_gained+"\tdisplay="+result.displayed+"\t"+result.reason+"\n");
                 if (!result.success) { smmIRBlocked[next]=true; print("    NOT achieved ("+smmIRExpect[next]+") - "+result.reason,"orange"); }
                 else print("    achieved: "+smmIRExpect[next],"green");
-                if (handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0) break;
+                if (handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0
+                    || (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")) break;
                 // Real properties/inventory are read after every worker. When they
                 // match what the plan expected, the rest of the plan still stands.
                 replan=smmIRMaterialChange(next,units,result,before,smmIRStateSignature(),plan.quantity);

@@ -31,6 +31,25 @@ Live outcomes and code assessments are scored separately. Offline tests establis
 | Safety and reporting | 1 | 0.6 | 0.95 |
 | **Total** | **10** | **6.0** | **8.85** |
 
+### December 4: code-only backlog pass
+
+The task branches passed 55 fixtures with 2,465 assertions on both r29502 and
+pinned r29462. Current r29502 also passed 20 independent interruption/failure
+cases and the callback, prompt, rest, shared-preference and diet-budget checks.
+KoLUtils passed 292 checks on each revision. The full suite verified five
+entrypoints, with six additional command/module entrypoints compiled on both
+revisions. All checks used isolated logged-out runtimes.
+
+This pass adds shared resource enforcement and forecasts, observed collection
+and grind endpoints, budgeted acquisition/owned crafting, complete-evidence
+resource decisions and source-specific reward receipts. The older-item source
+audit distinguishes existing delegated workers from missing code. Account
+forecasts were not fabricated or installed. No live account actions, deployment,
+merge or push occurred. Neither the demonstrated live score nor the provisional
+numerical score is increased by assertion counts. Acceptance and measurements
+remain in the shared backlog; historical research ideas are not claimed as
+implemented.
+
 ### Quality cycle 32: final integrated and capped native verification
 
 [PR #84](https://github.com/sachamm/KoL/pull/84) merged as `31c39f1f09b8d283be2522be6c7ddaeb081ac32d`. Its exact integrated source passed **1566 assertions (1274 ASH + 292 JavaScript)**, **20 refusal/abort scenarios**, compilation, planning and static checks. The four Windows suites passed **140 cases** (40 diagnostics, 45 evidence, 37 login, 18 ownership). Five updated installed scripts and all five runner modules matched tested source; four installed entry points compiled in r29482. A logged-out standalone check granted zero allowance with unverified coverage.

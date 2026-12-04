@@ -14,7 +14,7 @@
 //
 // None of this has run in the game yet.
 
-import <smmDailyLegacy.ash>
+import <smmDailyRealms.ash>
 
 // ---------------------------------------------------------------------------
 // The shared grind runner
@@ -37,7 +37,7 @@ void smmDNGrind(string grind, string worker, string done_fn) {
 
 boolean smmDNChampagneSpent(int charge, boolean toteChanged) { return charge <= 0 && toteChanged; }
 boolean smmDNPartyDone(int freeTurns, string quest) { return freeTurns >= 10 || quest == "finished"; }
-boolean smmDNSpacegateDone(string turnsLeft) { return turnsLeft != "" && turnsLeft.to_int() <= 0; }
+boolean smmDNSpacegateDone(string turnsLeft) { return create_matcher("^0+$",turnsLeft).find(); }
 boolean smmDNFishingDone(int fishy, int breathe, string seaChoice) { return fishy <= 1 || breathe <= 0 || seaChoice == "false"; }
 boolean smmDNScienceDone(boolean horrorKnown, boolean horror, boolean tentacle) { return (!horrorKnown || horror) && tentacle; }
 
@@ -73,10 +73,6 @@ void smmDNFishingWorker() {
 void smmDNFishing() { smmDNGrind("fishing", "smmDNFishingWorker", "smmDNFishingDone"); }
 
 boolean smmDNBountyDone() { return get_property("_smm.BountyCheckDone").to_boolean(); }
-void smmDNBounty() {
-	doBounty();
-	if (!smmDNBountyDone()) print("smmDaily: the bounty check did not finish; the task stays open.", "orange");
-}
 
 // The run stops here when smm.dailyGrind.useBanishers or highItem says so.
 void smmDNHold() { smmDStopRun = smmDLHoldNow(); }
@@ -85,24 +81,15 @@ void smmDNHold() { smmDStopRun = smmDLHoldNow(); }
 boolean smmDNChampagneDone() {
 	return smmDNChampagneSpent(get_property("garbageChampagneCharge").to_int(), get_property("_garbageItemChanged").to_boolean());
 }
-void smmDNChampagne() {
-	smmDLChampagne();
-	if (!smmDNChampagneDone()) print("smmDaily: the champagne bottle still has charge; the task stays open.", "orange");
-}
 
 boolean smmDNScienceDone() {
 	return smmDNScienceDone(have_skill($skill[Evoke Eldritch Horror]), get_property("_eldritchHorrorEvoked").to_boolean(),
 		get_property("_eldritchTentacleFought").to_boolean());
 }
 void smmDNScienceWorker() { grindScience(true); }
-void smmDNScience() { smmDNGrind("science", "smmDNScienceWorker", "smmDNScienceDone"); }
 
 boolean smmDNNepDone() {
 	return smmDNPartyDone(get_property("_neverendingPartyFreeTurns").to_int(), get_property("_questPartyFair"));
-}
-void smmDNNep() {
-	boolean unused = smmDCommand("nep prep; nep party;");
-	if (smmDTaskProblem == "" && !smmDNNepDone()) print("smmDaily: Neverending Party free turns are left; the task stays open.", "orange");
 }
 
 void smmDNPregrind() {
@@ -123,13 +110,11 @@ void smmDNOasis() { smmDLOasis(); }
 
 boolean smmDNBeerLensDone() { return get_property("_beerLensDrops").to_int() >= 3; }
 void smmDNBeerLensWorker() { grindBeerLens(smmDLMaxPerTurnCost()); }
-void smmDNBeerLens() { smmDNGrind("beerLens", "smmDNBeerLensWorker", "smmDNBeerLensDone"); }
 
 boolean smmDNGhostCostumeDone() {
 	return get_property("_smm.GotGhostCostume").to_boolean() || my_session_items($item[li'l ghost costume]) >= 1;
 }
 void smmDNGhostCostumeWorker() { grindGhostCostume(); }
-void smmDNGhostCostume() { smmDNGrind("ghostCostume", "smmDNGhostCostumeWorker", "smmDNGhostCostumeDone"); }
 
 boolean smmDNSpacegateDone() { return smmDNSpacegateDone(get_property("_spacegateTurnsLeft")); }
 void smmDNSpacegateWorker() {
@@ -140,48 +125,24 @@ void smmDNSpacegateWorker() {
 		restoreSavedProperty("choiceAdventure1251");
 	}
 }
-void smmDNSpacegate() { smmDNGrind("spacegate", "smmDNSpacegateWorker", "smmDNSpacegateDone"); }
 
 // fr.ash's own flag; the old block set it even when 'fr best' did not finish.
 boolean smmDNFantasyRealmDone() { return get_property("_fantasyRealmDone").to_boolean(); }
-void smmDNFantasyRealm() {
-	boolean already = smmDNFantasyRealmDone();
-	dailyGrindBegin("fantasyRealm");
-	if (!already) {
-		boolean unused = smmDCommand("fr best");
-		if (smmDTaskProblem != "") { dailyGrindEnd("fantasyRealm", false); return; }
-	}
-	item target = get_property("_smm.frTarget").to_item();
-	if (target == $item[none] && !already) print("smmDaily: fr best did not record its target in _smm.frTarget", "orange");
-	if (target != $item[none]) {
-		if (my_session_items(target) <= 0 && !already) print("smmDaily: no " + target + " from FantasyRealm today", "orange");
-		boolean unused = cli_execute("dc top10 " + target);
-	}
-	dailyGrindEnd("fantasyRealm", smmDNFantasyRealmDone());
-	if (!smmDNFantasyRealmDone()) print("smmDaily: FantasyRealm is not finished; the task stays open.", "orange");
-}
 
 boolean smmDNPirateRealmDone() {
 	return get_property("_smm.PirateRealmDone").to_boolean() || my_session_items($item[Red Roger's reliquary]) > 0;
 }
 void smmDNPirateRealmWorker() { boolean unused = smmDCommand("pr short"); }
-void smmDNPirateRealm() { smmDNGrind("pirateRealm", "smmDNPirateRealmWorker", "smmDNPirateRealmDone"); }
 
 boolean smmDNDailyDungeonDone() { return get_property("dailyDungeonDone").to_boolean(); }
 void smmDNDailyDungeonWorker() { grindDailyDungeon(); }
-void smmDNDailyDungeon() { smmDNGrind("dailyDungeon", "smmDNDailyDungeonWorker", "smmDNDailyDungeonDone"); }
 
 boolean smmDNDripDone() { return smmPrismDay() || get_property("drippyJuice").to_int() <= 0; }
 void smmDNDripWorker() { grindDrip(); }
-void smmDNDrip() { smmDNGrind("drip", "smmDNDripWorker", "smmDNDripDone"); }
 
 // Done once the item is fetched or the whistle question was answered no.
 boolean smmDNDolphinDone() {
 	return get_property("dolphinItem") == "" || get_property("_smm.ShouldUseDolphinWhistleQueryDone").to_boolean();
-}
-void smmDNDolphin() {
-	grindDolphinItem();
-	if (!smmDNDolphinDone()) print("smmDaily: the dolphin item is still waiting; the task stays open.", "orange");
 }
 
 // Gingerbread City: when the sprinkles leaderboard looks winnable the city is
@@ -189,26 +150,6 @@ void smmDNDolphin() {
 string kSmmDNGingerbreadKey = "_smm.daily.gingerbread";
 boolean smmDNGingerbreadDone() {
 	return effectiveGingerbreadCityTurns() >= 20 || get_property(kSmmDNGingerbreadKey) != "";
-}
-void smmDNGingerbread() {
-	int [int, string] leaderboard = gingerbreadLeaderboard();
-	boolean winnable = leaderboard.rank1Amount() <= 3000;
-	int turns = effectiveGingerbreadCityTurns();
-	if (winnable) {
-		print("smmDaily: the Gingerbread City sprinkles leaderboard looks winnable (" + turns + " turns in); finish it by hand with 'gbc win'.", "orange");
-		printTop10List(leaderboard);
-		set_property(kSmmDNGingerbreadKey, "manual");
-		return;
-	}
-	if (turns >= 20 || !dailyGrindMayRun("gingerbread")) return;
-	if (turns == 0 && !dailyGrindConfirm("gingerbreadItems", "We can't win the Gingerbread City sprinkles leaderboard, should we grind items?", true)) {
-		set_property(kSmmDNGingerbreadKey, "declined");
-		return;
-	}
-	dailyGrindBegin("gingerbread");
-	boolean ok = cli_execute("gbc items");
-	dailyGrindEnd("gingerbread", ok && effectiveGingerbreadCityTurns() >= 20);
-	if (!ok) print("smmDaily: 'gbc items' failed; the task stays open.", "orange");
 }
 
 // ---------------------------------------------------------------------------

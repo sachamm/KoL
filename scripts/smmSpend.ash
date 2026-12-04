@@ -13,6 +13,7 @@ import <smmUtils.ash>
 import <smmMuseumPolicy.ash>
 import <smmDailyReceipts.ash>
 import <smmNpcResale.ash>
+import <smmPortfolio.ash>
 
 
 string kSmmSpendStartKey = "_smm.spend.startMeat";   // cleared at rollover
@@ -245,6 +246,27 @@ int smmSpendBuy(SmmSpendOffer offer, string reason) {
 		set_property(kSmmSpendSpentKey, smmSpendSpent() + spent);
 	print("Spending: bought " + bought + " " + offer.it + " for " + spent + " Meat (" + reason + ")", "blue");
 	return spent;
+}
+
+string smmSpendAcquisitionEpoch() { return smmRPEpoch()+":"+my_id(); }
+boolean smmSpendLibraryCraft(int quantity,item product) {
+ string epoch=smmSpendAcquisitionEpoch();
+ if (my_id()<1 || quantity<1 || product==$item[none] || get_property("smm.daily.active")!=epoch || current_round()>0 || handling_choice()) return false;
+ boolean allowed=smmDailyOwnedCraftMethod(craft_type(product),quantity,creatable_turns(product,quantity,false),free_cooks(),free_mixes(),knoll_available(),stills_available());
+ if (!allowed) print("Daily crafting held for "+product+": recipe fees, turns or special methods need an explicit model; an owned ingredient list alone is insufficient.","orange");
+ return allowed && epoch==smmSpendAcquisitionEpoch() && get_property("smm.daily.active")==epoch;
+}
+int smmSpendLibraryBuy(int quantity,item it,int requested) {
+ string epoch=smmSpendAcquisitionEpoch();
+ if (my_id()<1 || get_property("smm.daily.active")!=epoch || !smmSpendStarted() || current_round()>0 || handling_choice()
+     || get_property("smm.daily.buyFence")!="") return 0;
+ float average=smmSpendAveragePrice(it);
+ int limit=smmDailyPurchaseLimit(requested>0 ? requested : smmPriceCap(average),average);
+ if (quantity<1 || it==$item[none] || limit<1 || get_property("smm.daily.active")!=smmSpendAcquisitionEpoch() || epoch!=smmSpendAcquisitionEpoch()) return 0;
+ SmmSpendOffer offer; offer.it=it; offer.quantity=quantity; offer.limit=limit;
+ int before=item_amount(it);
+ smmSpendBuy(offer,"cooperative KoLUtils acquisition");
+ return max(0,item_amount(it)-before);
 }
 
 // Pass 1: positive return. The buy map lists items with what one copy is worth
@@ -791,6 +813,73 @@ void smmSpendMuseumRanks() {
 	if (!smmSpendDryRun()) set_property(kSmmSpendRankMissKey, smmSpendRankMissString(misses, today, retryDays));
 }
 
+// One quote pool and one cash allocation for both collection purchases and
+// inventory surplus listings. No purchase probes precede the comparison.
+void smmSpendPortfolio() {
+ if (!smmMuseumEnabled() || !have_display()) return;
+ int [int] ids;
+ foreach it in $items[] {
+  if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
+  SmmMuseumGoal goal=smmMuseumGoal(it);
+  if (!goal.known) continue;
+  int surplus=smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  if (smmMuseumMissing(it,goal)>0 || surplus>0) ids[count(ids)]=it.to_int();
+ }
+ SmmPortfolioOffer [int] offers;
+ int lookups;
+ foreach i, id in smmSpendRotate(ids,"smm.spend.portfolioCursor") {
+  if (lookups>=smmSpendMaxLookups()) break;
+  lookups+=1;
+  if (!smmSpendDryRun()) set_property("smm.spend.portfolioCursor",id);
+  item it=id.to_item();
+  float average=smmSpendAveragePrice(it);
+  if (average<=0 || smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
+  int price=mall_price(it);
+  if (price<=0) continue;
+  SmmMuseumGoal goal=smmMuseumGoal(it);
+  SmmPortfolioOffer offer;
+  offer.it=it;
+  int surplus=smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  if (surplus>0) {
+   offer.sell=true; offer.quantity=surplus;
+   offer.limit=max(autosell_price(it)+1,min(price,floor(average)));
+   if (shop_amount(it)>0) offer.limit=min(offer.limit,shop_price(it));
+  } else {
+   offer.toTen=smmSpendTenGap(it)>0;
+   offer.quantity=offer.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal);
+   offer.discount=1.0-price/average;
+   boolean sale=offer.discount>=smmSpendMinDiscount();
+   if (!sale && !smmSpendRankPassOn()) continue;
+   if (!sale) offer.discount=0;
+   offer.whole=!sale;
+   // A quoted sale uses its actual quote as ceiling: a larger purchase cannot
+   // silently fill higher listings at a smaller discount than was ranked.
+   offer.limit=sale ? min(price,floor(average*(1.0-smmSpendMinDiscount()))) : smmPriceCap(average);
+   if (price>offer.limit) continue;
+  }
+  offers[count(offers)]=offer;
+ }
+ SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,smmSpendBudget());
+ print("Spending: portfolio selected "+count(plan)+" actions from "+count(offers)+" verified quotes; listings contribute no spending allowance.","blue");
+ foreach i, choice in plan {
+  item it=choice.it;
+  SmmMuseumGoal goal=smmMuseumGoal(it);
+  if (choice.sell) {
+   int quantity=min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
+   if (quantity<=0) continue;
+   if (smmSpendDryRun()) print("Spending (dry run): list "+quantity+" surplus "+it+" at "+choice.limit,"blue");
+   else if (!put_shop(choice.limit,shop_limit(it),quantity,it)) print("Spending: surplus listing failed for "+it,"orange");
+   continue;
+  }
+  int missing=choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal);
+  if (missing<=0 || (choice.whole && missing>choice.quantity)) continue;
+  SmmSpendOffer buyOffer;
+  buyOffer.it=it; buyOffer.limit=choice.limit; buyOffer.quantity=min(choice.quantity,missing);
+  if (choice.whole && buyOffer.quantity>smmSpendBudget()/choice.limit) continue;
+  if (smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation")>0) smmSpendDeposit(it);
+ }
+}
+
 // The whole step. Can run any number of times a day: each run spends only what
 // the budget still allows, so a later run picks up Meat netted since the last.
 void smmSpendRun() {
@@ -813,11 +902,8 @@ void smmSpendRun() {
 		if (smmSpendBudget() > 0 && !smmSpendNPCResale()) {
 			smmSpendReport(); smmSpendDayClose(); return;
 		}
-		if (smmSpendBudget() > 0)
-			smmSpendMuseumSales();
-		if (smmSpendBudget() > 0)
-			smmSpendMuseumRanks();
 		smmSpendReport();
 	}
+	smmSpendPortfolio();
 	smmSpendDayClose(); // the next day opens from here, so later sales count as its net
 }

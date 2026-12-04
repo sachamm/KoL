@@ -40,7 +40,7 @@ The monetary component is **expected net Meat equivalent**: realizable sale proc
 
 Surplus sale estimates use autosell as a floor. A mall premium needs verified completed-sale data: the estimate is capped by the discounted listing, recent average and recent sale median. Demand uses 14 complete UTC dates, requires at least three selling dates and rejects a single-date spike above 80% of volume. The existing `smm.spend.minSales` filter also applies. Forecast capacity uses `smm.dailyGrind.liquidationDays` (default 7, at most 30) and `smm.dailyGrind.marketShare` (default 0.1, at most 0.25), after all existing non-case copies, including storage/free pulls, shop and equipped copies. Beyond that capacity, new surplus receives only autosell value. Unknown demand also falls back to autosell. An untradeable output does not receive hypothetical conversion proceeds; an explicit conversion must be modeled separately. Consumed inputs keep their opportunity prices, and known needed Museum copies can retain their separate replacement value.
 
-Mall and completed-sale lookups share the route's existing 150-lookup limit; completed-sale responses already fetched by spending policy are reused. The values are forecasts, not booked sales. Batch sizes stop at the first price/rank tier, and valued stock changes trigger replanning before later workers. The paid farming worker also rechecks zone value before each turn. Candidate totals are not a jointly optimized liquidation portfolio, so the report calls them a forecast score rather than realized or guaranteed net profit. Conditional/unknown drops are excluded, and Sword candidates require simple known drop tables. Conservative limits can miss profitable opportunities, especially in a large locket collection or an unmodeled conversion chain.
+Mall and completed-sale lookups share the route's existing 150-lookup limit; completed-sale responses already fetched by spending policy are reused. The values are forecasts, not booked sales. Batch sizes stop at the first price/rank tier, and valued stock changes trigger replanning before later workers. The paid farming worker also rechecks zone value before each turn. Candidate totals are not a jointly optimized liquidation portfolio, so the report calls them a forecast score rather than realized or guaranteed net profit. Unmodeled conditional/unknown drops are excluded (complete locket models are supported below), and Sword candidates require simple known drop tables. Conservative limits can miss profitable opportunities, especially in a large locket collection or an unmodeled conversion chain.
 
 The route has **no default cap** on paid adventures or on the number of workers per invocation: it runs until no profitable action is left or adventures run out. Because it runs before the older daily grinds, a profitable zone can take the adventures those grinds would have used. Set `smm.IR.maxPaidTurns` to limit actually spent paid adventures per day/ascension (cumulative across repeated runs), and `smm.IR.maxActions` to limit workers per invocation. It may spend fewer or none when prices and available encounters do not support a profitable action. An unexpectedly costly nominally free action records its actual cost and stops. Underwater/flooded paid adventures require Fishy; the route does not automate flooding.
 
@@ -121,20 +121,26 @@ The six Maiden blessings are now registered centrally as `maiden.physical`, `mai
 | 2026-04 Baseball Diamond | Play existing full lineups using actual offered pitches; prefer useful drops/restoration/stats and avoid banish/tracking/+ML commitments. Verify completion, not merely entry. | Building a particular lineup and routing Curveball carriers. An unknown pitch set stops for manual completion because entry itself spends an inning. |
 | 2026-03 Archaeologist's Spade | Compare conservative local/ancient loot against the minimum payout of the current zone's eligible random skeletons. Item and skeleton digs share the same eleven uses. Require an observed successful dig. | Buying a paid setup adventure solely for a dig target and bias-effect optimization. |
 | 2026-02 Heartstone | Already-unlocked familiar-weight buff with an evaluated farming use; best available supported Lucky encounter after turn and MP costs. | Letter/word unlock routes, kills, banishes, stuns and attribute buffs. |
-| 2026-01 legendary seal-clubbing club | Its pools remain available to the shared reservation system; no new speculative worker spends them. | Across the Battlefield valuation, delayed Next Week landing and drop-destroying Back in Time policy. |
+| 2026-01 legendary seal-clubbing club | Complete-evidence Across, delayed Next Week and Back in Time workers; see below. | Fresh full-chain valuation and exact menu/landing acceptance are required; no speculative account policy is installed. |
 | 2025-12 Skeleton of Crimbo Past | Evaluate skeleton-carrier bone income; redeem unclaimed regular/daily-special goods above the bone reserve. Refresh actual shop stock first. | Campground-rest bone timing and long-term currency goals. |
+| 2025-11 shrunken head | Opportunistic preparation on already scheduled locket/leaf carriers, using native seeded zombie weights and exact target wins. | Deliberate setup fights require a full-chain value. |
 | 2025-10 blood cubic zirconia | The three item-making skills (blood thinner, spinal tapas, pheromone cocktail), limited to the first `bczCasts` cheap casts of each per day. Requires the product and the cast counter to increase, and stops a skill for the run if the measured substat loss is far above plan. | The six combat/buff skills, Refracted Gaze versus Sword loot, and a base-stat floor. The planned substat prices (11, 23, 37, then tenfold every three casts) are a reported schedule, not Mafia data. |
+| 2025-09 Monodent of the Sea | Evidence-gated wave and bounded lightning blocks with breathing, Fishy, MP, native-zone and resource receipts. | Account forecasts and live acceptance. |
+| 2025-08 Möbius ring | Fresh full-chain evidence can select an offered choice; otherwise use the neutral established option. | Account forecasts and live acceptance. |
+| 2025-07 Cooler Yeti | Reserve-aware XP spending and sober drink preparation with scoped familiar/equipment. | Account diet and reward acceptance. |
 | 2025-06 prismatic beret | Predict the exact replacement hat/outfit power; busk for guaranteed Meat and retain unpriced effects as additional benefits. | Outfit search for specific effects, Blasts and Boasts. |
 | 2025-04 April Shower Thoughts shield | Collect daily wet-paper currency and require the actual collection flag. | Currency crafts and individual enhanced class-skill buff policies. |
-| 2025-01 McHugeLarge duffel bag | Unpack the ski set once per ascension when no piece is owned. | Avalanche, Ski Plow and Slash. |
-| 2024-12 TakerSpace letter of Marque | Collect the daily delivery when it is the installed workshed; make saleable or collection products from the six supplies, which share the planner's `taker.*` pools. Supplies needed by the best product per day of deliveries are saved until it is affordable. Rollover-melting gear, the tattoo kit and the dinghy are excluded. | Comparing worksheds, anchor-bomb use, and consuming the food/booze. |
-| 2024-10 Clan Photo Booth | Collect one of eleven props, valued for sale or Museum progress, under the shared three-prop daily cap. Requires a VIP key and an installed clan booth; a personal unopened crate does not qualify. Each claim verifies the exact item/counter increase and unchanged turns, adventures and Meat. | Contextual Photo Booth buff selection. |
-| 2024-10 bat wings | Free HP/MP recovery when restoration is useful, with observed use accounting. | Other wing combat/exploration abilities remain with legacy routines or future adapters. |
-| 2024-09 Sept-Ember Censer | Read today's balance, then spend embers above `emberReserve` on products that sell or close a Museum gap. Requires the item and a lower balance. | Hulk/Septapus fights, structural ember use, mouthwash as a levelling tool. Untradeable gear is bought only for a known Museum gap. |
+| 2025-01 McHugeLarge duffel bag | Unpack the ski set once per ascension when no piece is owned; Avalanche uses the measured forced-noncombat pipeline. | Ski Plow and Slash valuation. |
+| 2024-12 TakerSpace letter of Marque | Collect the daily delivery when it is the installed workshed; make saleable or collection products from the six supplies, which share the planner's `taker.*` pools. Supplies needed by the best product per day of deliveries are saved until it is affordable. Rollover-melting gear, the tattoo kit and the dinghy are excluded. | Fresh complete values compare owned worksheds before replacement; anchor-bomb use and consuming the food/booze have no automatic policy. |
+| 2024-11 Peace Turkey | Native weight-based chance and known cycle drops participate in familiar comparisons. | No unmeasured future cycle rewards are booked. |
+| 2024-10 Clan Photo Booth | Collect one of eleven props, valued for sale or Museum progress, under the shared three-prop daily cap. Requires a VIP key and an installed clan booth; a personal unopened crate does not qualify. Each claim verifies the exact item/counter increase and unchanged turns, adventures and Meat. | Native effect claims also follow the explicit encounter-rate mood or missing-MP context; see below. |
+| 2024-10 bat wings | Observed recovery; profitable selected-target Swoop and conservative whole-kill Cauldron alternatives share native charges. | Exploration abilities remain with legacy routines. |
+| 2024-09 Sept-Ember Censer | Read today's balance, then spend embers above `emberReserve` on products that sell or close a Museum gap. Requires the item and a lower balance. | The owned-surplus Hulk fight is implemented below; structural ember use and mouthwash as a levelling tool have no route valuation. Untradeable gear is bought only for a known Museum gap. |
 | 2024-06 Mini Kiwi | Trade owned ingredients at the Kiwi Kwiki Mart, including one kiwi plus one vodka for a mini kiwitini, up to `kiwiBuyCap` (default 5) a day, when the product's sale or Museum value justifies the inputs. | Consuming products, and familiar choice beyond the existing combat comparison. |
+| 2024-05 Mayam Calendar | Complete remaining-day evidence can replace the established ring plan; shared per-symbol costs and native reward receipts. | Account forecasts and live acceptance. |
+| 2023-11 A Guide to Burning Leaves | The free daily jump; up to `leafCraftCap` leaf conversions per day into tradeable products, honouring Mafia's daily limits. Leaves are a Museum item: with unknown or unmet rankings they are held until `museumCopyValue.11341` prices them. | Bounded leaf monsters and tattoo-leaf acquisition/use are implemented. Ant egg and quest gear have no automatic route valuation. |
 | 2023-07 2002 Mr. Store Catalog | Allocate already collected credits across all native store rows, using shared credit costs and sale or Museum values. Claims verify exact item and credit changes and unchanged turns, adventures and Meat. The legacy close-out uses the same solver instead of always buying cookie sheets. | Collecting unclaimed credits remains with existing breakfast/login behaviour. |
-| 2023-11 A Guide to Burning Leaves | The free daily jump; up to `leafCraftCap` leaf conversions per day into tradeable products, honouring Mafia's daily limits. Leaves are a Museum item: with unknown or unmet rankings they are held until `museumCopyValue.11341` prices them. | Leaf monsters, the ant egg, tattoo leaf and quest gear. |
-| 2022-02 combat lover's locket | Up to three identified paid carriers, evaluated against native/Sword loot and alternative familiars, including turn and combat costs. A repeated target cannot be simultaneously booked as both ordinary fight and Sword seed. | Broader conditional-drop evaluation and exhaustive target search. |
+| 2022-02 combat lover's locket | Up to three identified paid carriers, evaluated against native/Sword loot and alternative familiars, including turn and combat costs. A repeated target cannot be simultaneously booked as both ordinary fight and Sword seed. | All available targets are evaluated, with dated source-specific conditional-drop models; global selection is bounded and unknown conditions remain unpriced. |
 
 The second batch lives in `smmIotmRouteMore.ash` (`more.*` workers). Its mechanics come from the local Mafia source. The December 3 Photo Booth tests pass ten offline checks; the leased live inspection verified installed access and refusal at three used props, with zero turns, adventures or Meat spent. A successful fresh prop claim and the other second-batch workers still need their live scenarios.
 
@@ -294,3 +300,400 @@ Mechanics follow Libram's
 [Peridot helper](https://github.com/loathers/libram/blob/main/src/resources/2025/PeridotOfPeril.ts)
 and KoLmafia's
 [native zone-choice fixture](https://github.com/kolmafia/kolmafia/blob/main/src/test/root/request/test_choice_peridot_zone.html).
+
+### Burning-leaf fights (December 4)
+
+The route values the three native free encounters: 11 leaves for a flaming
+leaflet, 111 for a flaming monstera and 666 for a leaviathan. All share the
+native five-fight daily pool and compete with leaf crafting for owned leaves.
+The installed campground guide, reservations, leaf/Museum reserves, readiness,
+full input opportunity cost and combat allowance all apply. Unknown ranged
+multi-drops receive no forecast credit. One worker runs per plan step.
+
+Success requires the exact monster's win, one native counter increment,
+reconciled leaf consumption after the actual page's leaf rewards, unchanged
+turns/adventures, no net cash loss, and no unfinished encounter. A failure
+blocks that worker and records actual expenditure. Fourteen leaf regressions
+and daily compilation pass offline; no live encounter was attempted.
+
+Mechanics are from KoLmafia's
+[BurningLeavesRequest](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/request/concoction/BurningLeavesRequest.java)
+and [native monster data](https://github.com/kolmafia/kolmafia/blob/main/src/main/resources/data/monsters.txt).
+
+### Contextual Photo Booth effects (December 4)
+
+Effects have their own three-charge native pool, separate from props. An
+explicit `-combat` mood chooses Wild and Westy; `+combat` chooses Towering
+Muscles. Without either request, missing MP chooses Spaced Out. Contradictory
+rate moods, no adventures, an already active chosen effect or an active
+opposing rate effect leave the charge unused. `smm.IR.photoEffect` can select
+`wild`, `tower`, `space`, or `off` explicitly.
+
+These are free contextual utility, with no invented cash return. Each claim
+requires an installed booth and VIP key, honors charge reservations, checks
+the context again, verifies exactly 50 additional effect turns and one native
+charge, and requires unchanged turns, adventures, Meat and MP. Changed effects
+force replanning. Eighteen Photo Booth checks pass offline; no live claim was
+made. Native command and effect mappings follow
+[PhotoBoothCommand](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/textui/command/PhotoBoothCommand.java)
+and [ChoiceAdventures](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceAdventures.java).
+
+## Cooler Yeti and Peace Turkey (December 4)
+
+Cooler Yeti joins the route's familiar comparison using Mafia's native fairy
+modifiers. Diet execution also spends surplus XP immediately before a sober,
+non-speakeasy phase 1/2 drink. It saves the once-daily cold preparation for the
+largest modeled eligible drink in that execution; otherwise it can prepare the
+100-turn Looking Cool effect when fewer than 50 turns remain and at least 25
+adventures are available. Late/rollover drinks are excluded so the nightcap's
+adventure bounds are not silently changed. Existing preparations are preserved.
+The worker retains at least 400 XP (base weight 20), honors a larger
+`smm.IR.yetiXpReserve` and other owners' `yeti.xp` holds, checks menu labels and
+costs, verifies the native mode and exact XP loss, and restores the familiar.
+`smm.IR.yeti=false` disables preparation. No XP-training profit is assumed.
+
+Peace Turkey is offered to the noncombat maximizer alongside Disgeist. Combat
+loadout comparison prices only its next known pea/cake/shooter outcome at
+`(24 + sqrt(weight)) / 100`, clamped to one. Random olives/cocktails, healing
+and its damage buff have no speculative cash premium. Its known products are
+included in source receipts, and a selected Turkey forces a fresh comparison
+after its encounter. These formulas and cycle indices follow native
+`FightRequest` tracking and [the original mechanics analysis](https://loathers.net/analysis/2024-11-peace-turkey/).
+Yeti menu costs/modes follow native choice 1560 and
+[the familiar's mechanics analysis](https://loathers.net/analysis/2025-07-cooler-yeti/).
+The diet fixture passes 118 checks and the route body fixture 18; both new
+workers remain subject to the shared live-acceptance entry in TODO.md.
+
+## Peridot accessory comparison (December 4)
+
+The targeting generator compares each owned accessory slot using native
+`speculate`, which calculates the full prospective outfit locally without
+acquiring or equipping gear. Expected loot and Meat include the displaced
+accessory's full modifier change and native set bonuses. Swaps that change
+monster level, combat rate or familiar weight, or lower the modeled defensive
+and attack modifiers, are excluded rather than assigned a guessed combat cost.
+The worker re-quotes the exact slot and prior item, equips only the quoted
+Peridot, verifies the predicted drop modifiers, and relies on the route's
+persistent equipment restoration. The 20-check Peridot fixture covers refusal
+and comparison gates; live swap/selection acceptance stays in the common entry.
+Native source: `SpeculateCommand` and `Speculation`.
+
+The old "Foresee Peril buffs" note was incorrect. Native choice 1558 sends
+fruit to another player and explicitly rejects foreseeing your own peril; it
+is not a self-buff source. There is no automatic gifting worker. See
+[ChoiceControl](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceControl.java)
+and [the original item analysis](https://loathers.net/analysis/2025-05-peridot/).
+
+## Shrunken-head preparation (December 4)
+
+The route can carry reanimation on an already selected ordinary locket or
+burning-leaf fight. It compares the native path-seeded zombie weights of named
+scheduled carriers, defaults to the strongest Meat bonus, and requires at least
+30% (`smm.IR.headFocus=item` changes the focus; `headMinBonus` changes the floor).
+It preserves any existing living zombie. The head must be owned in inventory,
+the offhand empty and the weapon one-handed; no paid setup turn, acquisition,
+Sword replacement or displaced-offhand value is assumed. The one-shot combat
+intent names the exact monster, and the normal persistent outfit restoration
+applies. `smm.IR.head=false` disables this optional preparation.
+
+After combat it checks the native monster/HP receipt and reports the actual
+abilities. Future bonus income, zombie lifetime and collapse loot are not
+booked as cash or used to justify another fight. The 24-check route body
+fixture includes the native swamp-owl seeded-weight example, invalid carriers,
+replacement refusal and inactive-route intent refusal. Sources:
+[ShrunkenHeadDatabase](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/persistence/ShrunkenHeadDatabase.java),
+`FightRequest`, and [the original mechanics analysis](https://www.loathers.net/analysis/2025-11-shrunken-head/).
+
+## Evidenced workshed comparison (December 4)
+
+The daily and direct unrestricted paths share `smmWorksheds.ash`. Without a
+values file, they preserve the established Asdon-to-owned-train behavior.
+With `smm.workshed.valuesFile` set, the selector compares owned inventory/closet
+train, TakerSpace and Asdon installations against a required installed baseline.
+Every row must match the current remaining-adventure horizon and
+`smmWorkshedContext()`, carry an evidence label and a past measurement timestamp,
+and be no older than `smm.workshed.maxAgeDays` (30 by default, capped at 365).
+Ties preserve the installed workshed; missing baseline evidence holds the change.
+
+The tab-separated map has fields `item`, `horizon`, `net`, `measured`, `evidence`,
+`context`. `net` is full-chain marginal economic value, including setup,
+conversion inputs, displaced returns and retained collection copies, not gross
+revenue. Asdon alternatives include the common configured Driving Observantly
+preparation. The context records player/path, installed workshed/change flag,
+Taker delivery/supplies and train configuration/position. Obtain the exact key
+with `ash print(smmWorkshedContext());` from a script importing the module.
+No synthetic forecast file is installed as account policy.
+
+Before replacing TakerSpace the delivery must already be collected. Workers
+recheck the selection after preparation, transfer only an owned closet item,
+and require the installed item, native daily-change flag, unchanged adventures,
+turns and installation cash. The workshed task now uses the observed worker.
+The realm/workshed fixture passes 20 checks. Comparable account measurements
+and live acceptance remain in the shared measurement/acceptance entries.
+
+## Möbius timeline choices (December 4)
+
+Route zone entry and Peridot targeting now handle choice 1562 by its current
+labels. The neutral "I'm not messing with the timeline!" is identified from
+the menu, not a presumed shuffled option number. A free interruption is
+resolved before at most one retry of the planned encounter; no fishing loop is
+added and the ring is not equipped at an invented accessory/encounter value.
+
+`smm.IR.mobiusValuesFile` can supply evidenced alternatives relative to the
+neutral baseline. Its tab-separated map fields are `label`, `before`, `after`,
+`horizon`, `net`, `measured`, `evidence`, `context`, `product`, `quantity`, `buff`,
+`duration`, `meat`, `adventures`, `remember`. The state/horizon must match exactly;
+context comes from `smmMobiusContext()` while the choice is pending and includes
+stock certificates, memory charges, today's cops and the full offered label
+set. Net value covers future effects, delayed consequences, changed ring
+modifiers and displaced returns. It is not just the immediate item price.
+The default maximum age is 30 days (`smm.IR.mobiusMaxAgeDays`, capped at 365).
+No real account forecast file is created by offline tests.
+
+Without a fresh positive comparison the handler preserves the timeline. Paid
+cash/adventure alternatives, ambiguous labels and incomplete reward metadata
+are excluded. Execution verifies the same game day, free choice completion,
+expected Paradoxicity and exact declared item/effect/cash/adventure/memory
+changes. A mismatch stops the worker for review; forecast value is not booked
+as realized income. Native source: `ChoiceAdventures` dynamic label spoilers and
+`ChoiceControl` timeline tracking. The forced-choice fixture covers shuffled
+labels, horizon/state changes, cost refusal and unavailable evidence.
+
+## Monodent wave and lightning blocks (December 4)
+
+`smmIotmSea.ash` adds optional evidence-gated workers while the Monodent and
+required familiar/accessory are already equipped. Neither invents an account
+valuation or acquires setup. Set `smm.IR.seaValuesFile` to a tab-separated map
+with fields `id`, `zone`, `foe`, `horizon`, `net`, `measured`, `evidence`,
+`context`, `mp`, `complete`. IDs start with `wave.` or `lightning.`; context is
+`smmIRSeaContext()`. Rows require explicit full-chain completion, nonnegative
+full-block MP, fresh evidence (30 days by default, `seaMaxAgeDays`) and positive
+marginal net value. Net includes paid encounters, setup, displaced equipment,
+banisher replacement, lost drops and all subsequent underwater costs. It is a
+forecast score, never booked income. No account values file is installed.
+
+Wave setup requires Fishy and player/familiar breathing for all remaining
+adventures, and an exact horizon equal to that count. Before the cast it checks
+the server's last-adventure link in a fresh character pane, then verifies the
+native used flag and flooded zone without cash, MP or turn changes. The flood
+cannot be undone that day. Route zone entry and income forecasts refuse flooded
+or underwater zones when their breathing/Fishy coverage has expired; external
+scripts retain their own policies.
+
+Lightning targets a currently offered Peridot monster, requires an observed
+winning fight, one native lightning use and the target's active banish, then
+executes only the declared bounded farming block. Shared MP, paid turns,
+lightning, source overwrite permission and the zone's Peridot use all compete
+with other candidates. Each follow-up encounter rechecks health, MP, turn
+budget and positive native farming income. Combat intent is cleared on every
+exit. The route body fixture passes 31 checks, including native character-pane
+markup, incomplete/invalid forecasts and logged-out refusal. Native sources:
+`CharPaneRequest`, `ChoiceControl` choice 1566 and `FightRequest` skill 7568.
+
+## Bat-wing combat abilities (December 4)
+
+When bat wings are already equipped, the route allocates Swoop to the most
+valuable named locket, leaf or Peridot fight still in its selected queue. It
+uses one ordinary native pickpocket attempt as a conservative value floor for
+the boosted duplicate, including the one-item probability limit. It does not
+subtract the normal death drop. Unknown conditional, fixed and accordion tables
+are excluded. The default minimum is 50 Meat of forecast reward
+(`smm.IR.swoopMinValue`); `smm.IR.swoop=false` disables it. No extra encounter,
+equipment swap or guessed turn saving is scheduled. The first-round combat
+gate checks the exact target, actual health and shared charge permission, then
+clears its one-shot intent. Lease reconciliation records the native charge
+change rather than assuming a successful steal or sale.
+
+The regular consult now compares Summon Cauldron of Bats against a selected
+paid spell kill. It uses the published physical and spooky components, ignores
+the favorable group multiplier and positive spell bonuses, excludes negative
+spell modifiers, and requires no more rounds, a lower total MP cost, survival,
+timeout safety and sufficient unreserved charges for the entire kill. It does
+not replace free weapon attacks or special hobo/instant-kill policies. The
+combat fixture passes 62 checks and the route body fixture 35. Mechanics follow
+[the original bat-wings analysis](https://www.loathers.net/analysis/2024-10-bat-wings/)
+and native `FightRequest`/daily-limit counters. Acceptance stays in TODO.md.
+
+## Sept-Ember Hulk collection fight (December 4)
+
+The Hulk worker uses an already owned surplus miniature, retaining Museum and
+operating copies. It reserves one paid turn and the single native daily use,
+charges the miniature's opportunity cost plus the full turn/combat allowance,
+and requires a funded collection-loss budget when the return is negative. A
+missing Emberiza Aureola adds proportional familiar-completion utility until
+21 hunks are held; this utility is not income. Protected inputs are never bought
+or consumed implicitly. The existing ember shop allocator remains responsible
+for owned currency purchases and reprices after changes.
+
+The worker requires a confirmed win against the actual Embering Hulk, one
+miniature consumed, at least one new hunk, a clean encounter and at most one
+paid turn. `_emberingHulkFought` alone cannot confirm success: native
+`UseItemRequest` sets it even when an attempted use does not start a fight.
+The body fixture passes 38 checks, including logged-out refusal, explicit
+source receipts and native paid/noncopyable monster metadata.
+
+The old Septapus-fight note was inaccurate. The native item table defines the
+Septapus summoning charm as a combat item, and the native monster table has no
+Septapus encounter. It is not an item-started daily fight adapter. Structural
+ember use and mouthwash leveling remain separate from the implemented shop
+allocator and Hulk worker. Sources: native `items.txt`, `monsters.txt`,
+`concoctions.txt` (21 hunks per egg), `UseItemRequest`, and
+[the original Censer analysis](https://www.loathers.net/analysis/2024-09-sept-ember-censer/).
+
+## Conditional locket-drop models (December 4)
+
+Locket evaluation now accepts complete conditional-drop models through
+`smm.IR.conditionalDropsFile`. Each tab-separated row contains `id`, `foe`,
+`product`, `source`, `rate`, `item_bonus`, `conditions`, `measured`, `evidence`,
+`context`, `complete`. Source must be `locket`; the exact monster/item pair
+must appear once as a conditional drop in native data. Rates are percentages,
+with item-drop scaling applied only when explicitly declared. Unmodeled drops
+remain unknown. No rate is invented or installed as account policy.
+
+Conditions are an ampersand-separated list of exact native preference matches,
+with URL-encoded values, for example `questExample=step+2&_counterExample=0`.
+Every condition must match, including quest and counter gates necessary for the
+reported chance. The context from `smmCDContext()` fixes character, ascension
+and path. Complete mechanics coverage, a dated evidence label and freshness
+(default 30 days, `conditionalDropMaxAgeDays`, maximum 365) are required.
+Duplicate eligible models for an item refuse rather than double counting it.
+
+The expected reward participates in every available locket target's familiar
+comparison, economic value, Museum progress and source-attempt receipts. It
+does not leak into zone farming, Peridot fights or Sword replacement tables.
+Execution reloads the file and rechecks the reward fingerprint before any
+locket action, so changed conditions or modifier behavior invalidate a queued
+candidate. The new fixture passes 15 cases for exact gates, expiry, incomplete
+models, native pair matching, scaling and duplicate refusal. Fresh account
+measurements and game acceptance remain distinct from these offline checks.
+
+The December 4 familiar comparison uses native local `speculate familiar` plus
+the familiar's actual equipment to obtain full prospective item/Meat modifiers.
+It includes equipment weight changes rather than subtracting the old familiar
+and reusing its weight adjustment blindly. Percentage-weight changes without
+a supported forecast are excluded. Quotes are cached only for one immutable
+generation pass; workers and legacy comparisons get fresh values.
+
+The legacy fax worker compares the known target against the route's familiar
+models after preparing its initial outfit, excludes Sword replacement, and
+rechecks the actual selected outfit before keeping the change. It restores the
+baseline policy when the real alternative fails to improve value. No new fax
+or clan interaction is introduced. Body (41), liquidity (23), Peridot (20) and
+entrypoint offline checks pass; account acceptance remains separate.
+
+## Evidenced legendary-club blocks (December 4)
+
+`smmIotmClub.ash` implements the three skills as optional complete-chain workers,
+requiring the club and Peridot already equipped, a named currently offered
+carrier and a fresh positive forecast. No account values or guessed drop-loss
+policy are installed. Set `smm.IR.clubValuesFile` to a tab-separated map with
+fields `id`, `zone`, `carrier`, `target`, `horizon`, `net`, `mp`, `measured`,
+`evidence`, `context`, `complete`, `choice_id`, `option_label`. IDs start with
+`across.`, `nextweek.` or `backtime.`. The exact context comes from
+`smmIRClubContext(row)` and includes epoch, gear/familiar modifiers, health/MP,
+Peridot/club counters, pending copy state and relevant loot stock/case counts.
+Default evidence age is 30 days (`clubMaxAgeDays`, capped at 365).
+
+Net is a full-chain marginal value after all paid encounters, MP, weapon and
+familiar displacement, lost native Meat/items, setup and delayed consequences.
+It is a forecast score, never booked income. Complete evidence is required even
+when a component is zero. MP for the full block, Peridot selection and native
+club charges compete with other shared resources. Bosses, uncopyable targets,
+known instant-kill immunity, Sword replacement, pending forces and uncertain
+setup are excluded. The selected instant kill executes before an ordinary kill
+forecast; failed eligibility or an unconfirmed instant kill stops the encounter.
+
+Across requires the server's last zone and an explicitly evidenced choice ID
+and exact offered label naming the loot target. It never assumes a shuffled
+option number or guesses an unknown menu's parameter. The carrier's actual win
+and one native use must be observed before choosing the current label. A clean
+choice confirms the roll, not a guaranteed item drop. Horizon is zero.
+
+Next Week requires no pre-existing pending copy and a declared 8–20-encounter
+landing block. Native tracking creates an eight-turn counter; the worker scopes
+fixed-wanderer stopping only for its planned landing, and verifies the native
+pending target, use counter, actual winning landing and clean completion within
+the paid bound. Every farm entry rechecks value, HP, MP and remaining budget.
+An unlanded copy stops further route/daily work and retains a review marker
+across interruption, so it cannot silently land in an unrelated block. Resolve
+the actual pending encounter before starting another route; native completion
+clears the marker. No extra fishing loop is added.
+
+Back in Time requires an actual selected-target win, one native use and zero
+paid turns/adventure loss. Its forecast must already subtract the destroyed
+native loot/Meat; it cannot masquerade as a normal looted fight. Horizon is zero
+and no follow-up reward is inferred. The body fixture passes 48 cases and the
+Peridot fixture 20; both entrypoints compile. Live receipts and account
+valuations remain in the common acceptance/measurement entries. Mechanics:
+native `FightRequest`/daily-limit tracking and
+[the original club analysis](https://www.loathers.net/analysis/2026-01-legendary-seal-clubbing-club/).
+
+## Complete Mayam plans (December 4)
+
+The legacy Mayam entrypoint now supports comparing complete remaining-day ring
+plans through `smm.mayam.valuesFile`. Every alternative and the required
+`baseline` row carry a fresh complete full-chain value for the same context;
+partial combinations cannot displace a whole-day baseline. This avoids adding
+independent XP, rest or duplicate-item values that depend on the same future
+benefit. Without a strictly better evidenced plan, established choices remain.
+No account forecast file is installed by the offline pass.
+
+The TSV map fields are `id`, `rings`, `net`, `companion`, `products`, `meat`,
+`effects`, `measured`, `evidence`, `context`, `complete`. `rings` is a semicolon-
+separated sequence of four native symbols, for example the established three
+combinations `yam lightning yam clock;vessel yam cheese explosion;fur meat wall
+yam`. The baseline has empty rings and values the complete remaining policy.
+Plans consume exactly all remaining inner-ring choices, cannot reuse symbols,
+and preserve the clock when turn generation still needs it. Yam positions on
+separate rings are distinct shared resources.
+
+Use `smmMayamContext(genTurns)` after a fresh calendar read. It includes epoch,
+current symbol usage, horizon, active familiar/XP/equipment, modifiers, HP/MP,
+cash, relevant product stock/case counts and resource ownership/holds. The
+active familiar must already be the declared XP destination. Default age is
+seven days (`smm.mayam.maxAgeDays`); missing/incomplete/stale evidence preserves
+the baseline. Net includes all items, buffs, XP uses, rest/Cinch consequences,
+equipment displacement and timing. It is not realized income.
+
+`products` and `effects` declare numeric `id=minimum` receipt pairs; `meat` is a
+minimum direct gain. Execution validates exact ring grammar, current symbol
+availability and other owners' holds, then verifies every consumed symbol,
+clock adventures, chair rests, fur XP, declared reward minima, unchanged paid
+turns/MP and clean completion. Choice settings/scripts restore on every exit.
+A partial or mismatched run aborts without falling through to legacy choices.
+Both optimized and established uses share a resource lease. The 13-case Mayam
+fixture covers full plans, repeated/wrong-ring symbols, partial baselines,
+shared holds, receipt formats and logged-out refusal. Native sources:
+`MayamCommand`, `ChoiceControl` choice 1527, and
+[the original mechanics analysis](https://www.loathers.net/analysis/2024-05-mayam-calendar/).
+
+## Existing owners before September 2024 (December 4 source audit)
+
+A second route adapter is not required merely because an older IoTM has no row
+in the executor table. The daily run delegates its existing routines and then
+garbo. This audit read the installed garbo code without running it or changing
+its installation. Its SHA-256 was
+`03cd5b237621a448ab6a20671c4a023f6cdc29f04727fed4412290002723d6d6`.
+Upstream task/resource sources were also inspected. Presence of a worker proves
+code coverage, not account access, successful execution or optimal allocation.
+
+| Resource family | Existing executable owner/evidence | Coverage boundary |
+|---|---|---|
+| Tearaway pants (2024-08) | Installed `tearawayPantsFreeFightOutfit` and leaf-fight macros; upstream `tasks/freeFight/index.ts`. | Values the native plant-adventure chance and invokes the tear-away skill. This pass does not duplicate those workers before garbo. |
+| Roman Candelabra (2024-07) | Installed target outfits/macros equip it and use its green candle; native combat sources retain their shared availability gates. | A separate full-chain comparison of every candle is not inferred from ownership. |
+| Mayam (2024-05), Mini Kiwi (2024-06) | Complete Mayam plans and Kiwi route trades documented above. | These have local executors; forecasts and live receipts remain separate. |
+| Apriling instruments (2024-04) | Local `apriling.ash`, `setupItems` and `burnNextAprilingBandQuadTom`; installed `Get April Instruments`, `Play the April piccolo` and tuba noncombat tasks; upstream `resources/aprilingband.ts`. | Local setup retains its sax/quad-tom priorities. Replacing them needs a comparable full-day plan, including the forfeited instrument slot. |
+| Dart holster and spring shoes (early 2024) | Local targeted dart selection and native banish/runaway source records; installed Bullseye and Spring Shoes Freerun workers. | Neither is an unimplemented daily resource. |
+| Free fights, copiers and familiars (2016–2023) | Local `burnFreeCombats`, `burnInstaKills`, `burn_timespinner`, locket/fax workers, familiar comparisons and named realm workers. Installed tasks include Machine Elf, God Lobster, Witchess, X-32-F, Kramco, void, LOV tunnel, mimic charging/eggs and familiar preparation. | Limits, access and profitability depend on current state. Copier collection progress remains with the completion phase. |
+| Daily menus, worksheds, gardens and currencies | Local `setupItems`, `burnFreeUseItems`, shared garden/workshed planners, Bastille, realm and resource workers. Installed tasks cover terminal enhance/enquire/extrude, KGB dispenser, Cargo pocket, campground claims and ordinary familiar setup. | Native menu ownership does not imply every reward is valued or every purchase is cooperatively intercepted. |
+| Expiring consumables, skills and organs | Diet/shared consumption gates, native skill/macro costs and the installed garbo turn-generation/daily-skill tasks. | Garbo remains unguarded by standing policy; independent source methods are outside the cooperative ASH contract. |
+
+The broad claim that all older items lack automation is therefore stale. This
+review does not claim a globally optimal policy for every ability of all 123
+monthly offerings. New comparisons need explicit resource opportunity costs and
+complete reward chains; account-specific acceptance and measurements remain in
+the shared backlog. Source references:
+[garbo daily items](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/tasks/dailyItems.ts),
+[free fights](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/tasks/freeFight/index.ts),
+[Chest Mimic](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/resources/chestMimic.ts),
+and [Apriling instruments](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/resources/aprilingband.ts).

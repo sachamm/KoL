@@ -1,4 +1,4 @@
-import <smmResourcePlanner.ash>
+import <smmUtils.ash>
 
 // Input is a TSV map: ID, then fields below in declaration order.
 record SmmRPRequest {
@@ -20,6 +20,49 @@ record SmmRPRequest {
     string choice_group;
     string choice;
 };
+
+record SmmBTTimedRequest {
+    int offset;
+    string source;
+    monster target;
+    float input;
+    float carrier_value;
+    boolean valued;
+    string costs;
+};
+
+SmmRPContext smmRPDefaultContext(string owner,int collection_budget);
+
+void smmBTTimeline(string sourceFile,string rewardFile,string initialFile,string eventFile,int horizon,string owner) {
+    skill [string] skills; SmmBTSource [string] sources;
+    SmmBTReward [monster] rewards; SmmBTEntry [int] initial;
+    SmmBTTimedRequest [string] requests; SmmBTEvent [string] events;
+    if (!file_to_map(sourceFile,skills) || count(skills)==0 || !file_to_map(rewardFile,rewards) || count(rewards)==0
+        || !file_to_map(eventFile,requests) || count(requests)==0) abort("Cannot read nonempty timeline source, encounter and event forecasts.");
+    if (initialFile!="-" && !file_to_map(initialFile,initial)) abort("Cannot read initial FIFO records; use - for an explicitly empty initial state.");
+    foreach id, sk in skills {
+        sources[id]=smmBTNativeSource(sk);
+        if (!sources[id].known) abort("Timeline source has unsupported duration/reset metadata: "+id);
+    }
+    foreach id, request in requests {
+        if (!(skills contains request.source)) abort("Unknown event source: "+id);
+        SmmBTEvent event; event.offset=request.offset; event.source=request.source; event.target=request.target;
+        event.input=request.input; event.carrier_value=request.carrier_value; event.valued=request.valued;
+        foreach pool, units in smmRPSkillCosts(skills[request.source]) if (!pool.starts_with("banish.slot.")) event.costs[pool]=units;
+        if (request.costs!="") foreach i, cost in request.costs.split_string(",") {
+            string [int] fields=cost.split_string("=");
+            if (count(fields)!=2 || !smmRPIdentifier(fields[0]) || !create_matcher("^[0-9]+$",fields[1]).find()
+                || fields[1].to_int()<1 || (event.costs contains fields[0])) abort("Invalid or duplicate additional event cost: "+id);
+            event.costs[fields[0]]=fields[1].to_int();
+        }
+        events[id]=event;
+    }
+    SmmBTPlan plan=smmBTSolve(sources,rewards,initial,events,horizon,smmRPLiveResources(),smmRPReservations(),smmRPDefaultContext(owner,0));
+    if (!plan.valid) abort("Banish timeline refused: "+plan.error);
+    print("Banish timeline forecast: "+plan.value+" Meat over the supplied baseline; "+plan.nodes+" nodes; "+(plan.optimal ? "optimal within supplied model" : "bounded result, search limit reached"),"blue");
+    foreach step, id in plan.sequence print(step+": paid-turn offset "+events[id].offset+" — "+id+" / "+skills[events[id].source]+" / "+events[id].target);
+    print("Read-only supplied-state forecast. No casts, acquisition, reservations, encounter-feasibility claims or account measurements are performed.");
+}
 
 SmmRPContext smmRPDefaultContext(string owner, int collection_budget) {
     SmmRPContext context;
@@ -100,13 +143,18 @@ void smmRPDemo() {
 }
 
 void smmRPUsage() {
+    print("resources banish-timeline <sources> <encounters> <initial-or-dash> <events> <paid-horizon> <owner> — review timed FIFO/phylum alternatives");
     print("resources status [all] — cached live budgets and reservations");
     print("resources reserve <pool> <owner> <units> — replace that owner's reservation");
     print("resources release <owner> | clear — release reservations");
     print("resources owner <owner> — set caller identity for legacy skill selectors");
     print("resources plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources reserve-plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
+    print("resources marginal-values <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget] — compare loss from each remaining resource unit");
+    print("resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights> — forecast verified free MP preparation before an economic block");
     print("resources demo — synthetic competing allocations; no game actions");
+    print("resources banish-plan <needs.txt> <prices.txt> <owner> — compare complete banish horizons; no execution");
+    print("resources reserve-banish-plan <needs.txt> <prices.txt> <owner> — reserve a reviewed live allocation");
 }
 
 boolean smmRPNatural(string input) {
@@ -120,6 +168,25 @@ void main(string arguments) {
         smmRPStatus(count(args)>1 && args[1] == "all"); return;
     }
     if (args[0] == "demo") { smmRPDemo(); return; }
+    if (args[0]=="setup-plan" && count(args)==5 && smmRPIdentifier(args[3]) && smmRPNatural(args[4])) {
+        SmmRPAction [string] actions=smmRPReadRequests(args[1]);
+        SmmRPPrepPrice [string] prices;
+        if (!file_to_map(args[2],prices) || count(prices)==0) abort("Cannot read explicit preparation opportunity prices.");
+        SmmRPResource [string] pools=smmRPLiveResources();
+        pools["carrier.free"]=new SmmRPResource("Caller-verified compatible free fights",args[4].to_int(),true,"");
+        SmmRPReservation [int] holds=smmRPReservations(); SmmRPContext context=smmRPDefaultContext(args[3],0);
+        SmmRPPreparation [string] preparations=smmRPNativePreparations(pools,prices,args[3],holds);
+        SmmRPPreparedPlan prepared=smmRPSolvePrepared(actions,preparations,pools,holds,context);
+        if (!prepared.valid) abort("Preparation forecast refused: "+prepared.error);
+        print("Full block forecast after preparation opportunity cost: "+prepared.economic+" Meat; "+prepared.nodes+" total nodes; "+(prepared.optimal ? "optimal within supplied staged model" : "bounded search result"),"blue");
+        foreach step, id in prepared.preparations print("First "+step+": "+preparations[id].description);
+        smmRPReport(prepared.allocation,actions,context);
+        print("Read-only forecast. Execute and verify each preparation, then replan against observed capacity before reserving or spending future outputs.");
+        return;
+    }
+    if (args[0]=="banish-timeline" && count(args)==7 && smmRPNatural(args[5]) && smmRPIdentifier(args[6])) {
+        smmBTTimeline(args[1],args[2],args[3],args[4],args[5].to_int(),args[6]); return;
+    }
     if (args[0] == "clear" && count(args)==1) {
         SmmRPReservation [int] empty;
         smmRPSaveReservations(empty); print("Cleared shared reservations."); return;
@@ -132,12 +199,32 @@ void main(string arguments) {
         if (!smmRPReserve(args[1],args[2],args[3].to_int())) abort("Reservation rejected: unknown/unavailable pool, invalid owner or insufficient unreserved units.");
         print("Reserved " + args[3] + " " + args[1] + " for " + args[2]); return;
     }
-    if ((args[0] == "plan" || args[0] == "reserve-plan") && (count(args)==4 || count(args)==5) && smmRPIdentifier(args[2])
+    if ((args[0]=="banish-plan" || args[0]=="reserve-banish-plan") && count(args)==4 && smmRPIdentifier(args[3])) {
+        SmmRPBanishNeed [string] needs; SmmRPBanishPrice [skill] prices;
+        if (!file_to_map(args[1],needs) || count(needs)==0 || !file_to_map(args[2],prices) || count(prices)==0)
+            abort("Cannot read nonempty banish need and source-price files.");
+        SmmRPBanishSource [string] sources=smmBanishSources(prices);
+        SmmRPAction [string] actions=smmRPBanishCandidates(needs,sources);
+        SmmRPResource [string] pools=smmRPLiveResources();
+        SmmRPContext context=smmRPDefaultContext(args[3],0);
+        SmmRPPlan plan=smmRPSolve(actions,pools,smmRPReservations(),context);
+        print("Banish horizons and benefits are explicit forecasts; only currently castable mapped monster sources are offered. No banish is cast.");
+        smmRPReport(plan,actions,context);
+        if (args[0]=="reserve-banish-plan" && !smmRPReservePlan(plan,actions,pools,context)) abort("Banish allocation changed or could not be reserved.");
+        return;
+    }
+    if ((args[0] == "plan" || args[0] == "reserve-plan" || args[0]=="marginal-values") && (count(args)==4 || count(args)==5) && smmRPIdentifier(args[2])
         && smmRPNatural(args[3]) && (count(args)==4 || smmRPNatural(args[4]))) {
         SmmRPAction [string] actions=smmRPReadRequests(args[1]);
         SmmRPResource [string] pools=smmRPLiveResources();
         pools["carrier.free"]=new SmmRPResource("Caller-verified compatible free fights",args[3].to_int(),true,"");
         SmmRPContext context=smmRPDefaultContext(args[2],count(args)==5 ? args[4].to_int() : 0);
+        if (args[0]=="marginal-values") {
+            foreach pool, quote in smmRPMarginals(actions,pools,smmRPReservations(),context)
+                print(pool+": "+(quote.known ? "economic delta "+quote.economic+" Meat; objective delta "+quote.objective : "unknown")+"; "+quote.reason);
+            print("Forecasts for this supplied model only; no account measurements, reservations or game actions performed.");
+            return;
+        }
         SmmRPPlan plan=smmRPSolve(actions,pools,smmRPReservations(),context);
         print("Free carriers are a supplied forecast; target eligibility and prices come from the request file.");
         smmRPReport(plan,actions,context);

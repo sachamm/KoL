@@ -34,17 +34,6 @@ page is unknown, not proof of missing tattoos. Six offline regressions cover
 the live page structure, duplicate images, the current tattoo, unrelated art,
 and invalid or empty pages.
 
-Since 2026-12-04 `kSmmCTattooKits` in `smmCompletion.ash` maps fourteen IoTM
-tattoo kits to the sigil each unlocks. The sigils were taken from the KoL wiki's
-use text for each kit. The kits are Dinsey, DEBBIE, Wal-Mart, LT&T, airplane,
-detective, Spacegate, FantasyRealm, Bastille Battalion, Red Roger, Guzzlr,
-jolly roger (TakerSpace), virtual cybertattoo and bear (Interesting Coin).
-`completion.read` lists each kit whose sigil is missing and how to get it:
-a copy already held, the mall's historical price (no request), and every
-coinmaster KoLmafia knows sells it, with its price and the currency held. It
-buys and uses nothing. Event tattoos (Crimbo and the like) are left out.
-Buying and trophy work is tracked in TODO.md.
-
 ## Summary
 
 The list has 140 items from the Time-Spinner (October 2016) onward. Tquilla owns 129 of them, does not own 9, and 2 subscriptions could not be told from files. Nothing older is owned apart from a clan VIP key. Of the 129:
@@ -163,3 +152,59 @@ Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receive
 ## Not covered, and what the phase needs next
 
 Zones no IoTM opens, shop gear never bought with an IoTM currency, and the live checks and tattoo reader the phase still needs are listed in [TODO.md](TODO.md#3-completionism).
+
+## Consumable tattoo acquisition (December 4)
+
+Ten kit mappings now link the actual unlocked sigils to Spacegate,
+FantasyRealm, Bastille, Party, Guzzlr, burning leaves, TakerSpace, CyberRealm,
+and Interesting Coin's bear/bull tattoos. `completion.read` reports each kit's
+state, current holdings and physical currency recipe where native data knows it.
+The mappings follow the maintained
+[av-snapshot tattoo register](https://github.com/m-e-meyer/av-snapshot/blob/main/RELEASE/data/av-snapshot-tattoos.txt),
+not the kit's own item artwork.
+
+The IoTM route can use an owned spare kit, trade surplus physical currencies
+at an accessible native coinmaster, burn 11,111 leaves, or craft the TakerSpace
+kit from 6 rum, 1 anchor, 1 mast and 6 gold. Unknown acquisition recipes never
+become free purchases. Existing Museum stock, currency reserves, competing
+resource uses and current-epoch holds are preserved. TakerSpace inputs use
+conservative opportunity prices based on competing products.
+
+Permanent progress uses the existing `smm.IR.collectionBudget` loss allowance
+(zero by default). Its utility score is separate from Meat income. Each worker
+reads the actual tattoo page immediately before acquisition, verifies exact
+inputs and the kit count, uses one kit, and requires the new sigil on a fresh
+page with unchanged turns, adventures, Meat and MP. An unreadable page cannot
+claim a missing tattoo. A kit produced for this unlock is consumed in the same
+worker, preserving previously held copies. `smm.IR.tattoos=false` disables it.
+
+Current KoLmafia passes 164 completion checks plus the shop and liquidation
+regressions. No live kit was acquired or consumed. Outfit-based tattoos and
+trophies are tracked separately in TODO.md.
+
+## Owned outfit tattoos and trophy discovery (December 4)
+
+The route reads tattoo images directly from the installed KoLmafia
+`data/outfits.txt`, including the FantasyRealm, PirateRealm, Guzzlr, lathe,
+Governor's Daughter and Black Thorn outfits. A missing tattoo becomes a free
+completion candidate only after the artist quest is finished and every required
+wearable piece is already in inventory or equipped. It does not acquire pieces.
+The worker verifies the outfit, visits the artist's no-quest endpoint, requires
+the unlock response and the new sigil on a fresh tattoo page, and checks that
+holdings, paid turns, adventures and cash did not change. The route's existing
+persistent equipment restoration applies on success, refusal and interruption.
+
+`completion.read` also reads `trophies.php` and the Trophy Hut. Owned IDs/names
+and currently offered IDs are reported separately; eligibility is not guessed
+from character statistics. Installation costs 10,000 Meat according to native
+`TrophyHutRequest`; discovery buys nothing. Unreadable pages are reported as
+unknown. These parsers and logged-out worker refusals pass the 170-check
+completion fixture. Source references: KoLmafia's `outfits.txt`, `ArtistRequest`,
+`TrophyRequest` and `TrophyHutRequest`. No live claims were attempted.
+
+The integrated reader retains the fourteen-kit discovery/cost report alongside
+the route's supported acquisition workers and owned-outfit claims. Shared kit
+sigils are checked for agreement between reporting and execution. In particular,
+Bear Tattoo uses the unlocked `beartat` sigil from av-snapshot's tattoo register;
+`beartat2` is not used as the owned-tattoo receipt. Discovery-only kits do not
+become automatic purchases merely by appearing in the report.

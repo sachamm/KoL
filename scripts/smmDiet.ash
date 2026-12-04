@@ -83,6 +83,7 @@
 import <smmDietOptimizer.ash>
 import <smmMuseumPolicy.ash>
 import <smmDailyPolicy.ash>
+import <smmYeti.ash>
 import <smmResourcePlanner.ash>
 
 string smmDietTrim(string s) {
@@ -809,6 +810,7 @@ void smmDietSweat(DietSettings s) {
 	s.sweatAmount = smmDietPrefInt("sweat");
 	s.sweatLeft = s.sweatHave ? max(0, kSmmDietSweatCastsPerDay - smmDietPrefInt("_sweatOutSomeBoozeUsed")) : 0;
 	s.sweatReady = min(s.sweatLeft, s.sweatAmount / kSmmDietSweatPerCast);
+	s.sweatReady = smmRPAllowedSkillUses($skill[Sweat Out Some Booze],s.sweatReady);
 }
 
 // Casts worth making now: each needs drunkenness to remove, and casting is
@@ -825,7 +827,7 @@ int smmDietCastSweatOutBooze(int n, string [int] log) {
 	for (int i = 0; i < n; i++) {
 		int used = smmDietPrefInt("_sweatOutSomeBoozeUsed");
 		int drunk = my_inebriety();
-		boolean ok = use_skill(1, $skill[Sweat Out Some Booze]);
+		boolean ok = smmRPUseSkill(1, $skill[Sweat Out Some Booze]);
 		if (!ok || (smmDietPrefInt("_sweatOutSomeBoozeUsed") == used && my_inebriety() == drunk)) break;
 		done += 1;
 	}
@@ -887,15 +889,16 @@ DietSettings smmDietBuildSettings(string [string] opts) {
 			if (g.worn) continue;
 			for (int o = 0; o < 3; o++) organs[o] += g.size[o];
 		}
-		int [int] reserved = smmDietReservedOrgans(smmRPReservations());
-		if (reserved[0] + reserved[1] + reserved[2] > 0) {
-			print("Diet: leaving organ space reserved for other work: " + reserved[0] + " stomach, " + reserved[1] + " liver, " + reserved[2] + " spleen (resources status).", "blue");
-			organs = smmDietLessReserved(organs, reserved);
-		}
 	}
+	// Future capacity from gear/cleaners can be planned, but another owner's
+	// held space must still be available after those changes.
+	SmmRPReservation [int] holds=smmRPReservations();
+	string [int] organPools={"organ.stomach","organ.liver","organ.spleen"};
+	for o from 0 to 2 organs[o]=max(0,organs[o]-smmRPReservedForOthers(organPools[o],smmRPOwner(),holds));
 	int [int] base = dtoCopySize(organs);
 	foreach i, g in gear for (int o = 0; o < 3; o++) base[o] -= g.size[o];
 	if (stooper) base[1] -= 1;
+	for o from 0 to 2 base[o]=max(0,base[o]);
 
 	int speakeasyLeft = max(0, 3 - smmDietPrefInt("_speakeasyDrinksDrunk"));
 	boolean hasSpeakeasy = (get_clan_lounge() contains $item[Clan speakeasy]) && speakeasyLeft > 0;
@@ -911,7 +914,7 @@ DietSettings smmDietBuildSettings(string [string] opts) {
 
 	s.pvpValue = smmDietNumber(opts["pvp"]);
 	s.classid = smmDietClassId();
-	s.overdrinkCandidates = !overdrunk;
+	s.overdrinkCandidates = !overdrunk && smmRPReservedForOthers("organ.liver",smmRPOwner(),holds)==0;
 	s.saucemaven = have_skill($skill[Saucemaven]);
 	s.pizzaLover = have_skill($skill[Pizza Lover]);
 	s.recall = have_skill($skill[Ancestral Recall]);
@@ -936,7 +939,7 @@ DietSettings smmDietBuildSettings(string [string] opts) {
 	// (3, 5, 7, then 9), so no bonus is added on top.
 	s.affirmationBonus = 0;
 	s.speakeasyLeft = speakeasyLeft;
-	s.recallLeft = max(0, 10 - smmDietPrefInt("_ancestralRecallCasts"));
+	s.recallLeft = smmRPAllowedSkillUses($skill[Ancestral Recall],max(0, 10 - smmDietPrefInt("_ancestralRecallCasts")));
 	s.chocFancy = smmDietPrefInt("_chocolatesUsed");
 	s.chocVita = smmDietPrefInt("_vitachocCapsulesUsed");
 	s.chocCigar = smmDietPrefInt("_chocolateCigarsUsed");
@@ -1744,7 +1747,7 @@ boolean smmDietAcquire(string name, int n) {
 		return got;
 	}
 	if (it == $item[Cold One] || it == $item[spaghetti breakfast]) {
-		boolean cast = use_skill(1, it == $item[Cold One] ? $skill[Grab a Cold One] : $skill[Spaghetti Breakfast]);
+		boolean cast = smmRPUseSkill(1, it == $item[Cold One] ? $skill[Grab a Cold One] : $skill[Spaghetti Breakfast]);
 		return available_amount(it) >= n;
 	}
 	int npc = npc_price(it);
@@ -1804,6 +1807,18 @@ record SmmDietStep {
 	int stage;
 	int seq;
 };
+string smmDietYetiDrink;
+
+string smmDietBestYetiDrink(SmmDietStep [int] steps) {
+ string best; float value;
+ foreach i, step in steps {
+  DietSpec spec=smmDietRowSpec(step.row);
+  // Nightcap bounds deliberately exclude an unmodeled doubled rollover gain.
+  if (step.stage>2 || step.row.isNightcap || spec.item.type!="booze" || spec.item.speakeasy>0 || spec.adv<=value) continue;
+  best=step.row.name; value=spec.adv;
+ }
+ return best;
+}
 
 // Which organ (0-2) this unit would overflow right now, or -1 if it fits.
 int smmDietBlockingOrgan(SmmDietStep step) {
@@ -1834,8 +1849,27 @@ boolean smmDietEnsureEffect(string effectName) {
 	return have_effect(eff) > 0;
 }
 
+int [string] smmDietResourceCosts(DietRow row) {
+	int [string] costs;
+	int [int] size=smmDietUnitSize(row);
+	string [int] pools={"organ.stomach","organ.liver","organ.spleen"};
+	for o from 0 to 2 if (size[o]>0) costs[pools[o]]=size[o];
+	return costs;
+}
+
+boolean smmDietResourcesReady(DietRow row,string owner,SmmRPResource [string] resources,SmmRPReservation [int] reservations) {
+	// Any nightcap makes held liver capacity unusable, even a zero-size one.
+	if (row.isNightcap && smmRPReservedForOthers("organ.liver",owner,reservations)>0) return false;
+	return smmRPAllowedUses(1,smmDietResourceCosts(row),owner,resources,reservations)>0;
+}
+
+boolean smmDietResourcesReady(DietRow row) {
+	return smmDietResourcesReady(row,smmRPOwner(),smmRPLiveResources(),smmRPReservations());
+}
+
 string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	DietRow row = step.row;
+	if (!smmDietResourcesReady(row)) return "organ capacity reserved for another task: " + row.name;
 	DietSpec spec = smmDietRowSpec(row);
 	string name = row.name;
 	foreach i, n in row.notes {
@@ -1856,9 +1890,10 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		}
 	}
 
+	if (!smmDietResourcesReady(row)) return "organ capacity changed during helper preparation for " + name;
 	if (name == "Ancestral Recall") {
 		if (!smmDietAcquire("blue mana", 1)) return "cannot get blue mana";
-		boolean cast = use_skill(1, $skill[Ancestral Recall]);
+		boolean cast = smmRPUseSkill(1, $skill[Ancestral Recall]);
 		return cast ? "" : "Ancestral Recall failed";
 	}
 	item it = to_item(name);
@@ -1868,7 +1903,14 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		return drunk ? "" : "speakeasy drink failed";
 	}
 	if (!smmDietAcquire(name, 1)) return "cannot get " + name;
+	if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
 	string type = spec.item.type;
+	if (step.stage<=2 && type=="booze" && !row.isNightcap && get_property("coolerYetiMode")=="") {
+		boolean prepared;
+		if (name==smmDietYetiDrink) prepared=smmYetiPrepare("adventures");
+		if (!prepared && have_effect($effect[Looking Cool])<50 && my_adventures()>=25) prepared=smmYetiPrepare("effect");
+	}
+	if (!smmDietResourcesReady(row)) return "organ capacity changed during Yeti preparation for "+name;
 	boolean ok;
 	if (row.isNightcap) ok = overdrink(1, it);
 	else if (type == "food") ok = eatsilent(1, it);
@@ -1929,7 +1971,7 @@ void smmDietCastOde(SmmDietStep [int] steps) {
 		return;
 	}
 	for (int tries = 0; tries < 6 && have_effect($effect[Ode to Booze]) < drunk; tries++) {
-		boolean cast = use_skill(1, $skill[The Ode to Booze]);
+		boolean cast = smmRPUseSkill(1, $skill[The Ode to Booze]);
 		if (!cast) break;
 	}
 	if (have_effect($effect[Ode to Booze]) < drunk)
@@ -1963,6 +2005,7 @@ SmmDietRun smmDietRunSteps(SmmDietStep [int] steps, SmmDietExtender [int] extend
 		int n = count(pending);
 		for (int s = 0; s < n && error == ""; s++) {
 			SmmDietStep step = pending[s];
+			if (!smmDietResourcesReady(step.row)) { error="organ capacity reserved for another task: "+step.row.name; break; }
 			if (step.row.isNightcap) {
 				boolean othersLeft = count(next) > 0;
 				for (int t = s + 1; t < n; t++) if (!pending[t].row.isNightcap) othersLeft = true;
@@ -2059,6 +2102,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 		}
 	}
 	smmDietSortSteps(steps);
+	smmDietYetiDrink=smmDietBestYetiDrink(steps);
 	// early: phases 1-2 (organs' normal space, no gear); late: phases 3-4
 	SmmDietStep [int] early;
 	SmmDietStep [int] late;

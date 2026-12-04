@@ -13,6 +13,21 @@ void check(boolean ok, string what) {
 
 void main() {
 	smmDTestMode = true;
+ string [int] outfitLines;
+ outfitLines[0]="3"; outfitLines[1]="# id\tname\timage\tequipment";
+ outfitLines[2]="1\tExample outfit\texample.gif\tseal tooth";
+ outfitLines[3]="2\tNo tattoo\t-\tseal tooth";
+ outfitLines[4]="0\tInvalid\tinvalid.gif\tseal tooth";
+ check(count(smmTattooOutfits(outfitLines))==1 && smmTattooOutfits(outfitLines)["Example outfit"]=="example","native outfit rows supply validated tattoo identifiers");
+ check(smmTattooOutfits()["FantasyRealm Warrior's Outfit"]=="frtat1" && smmTattooOutfits()["Guzzlr Uniform"]=="guzzlrtat","installed native data includes IoTM outfit tattoos");
+ SmmIRWork outfitWork; outfitWork.kind="tattoo.outfit"; outfitWork.parameters="Guzzlr Uniform"; outfitWork.counter="guzzlrtat";
+ check(!smmIROutfitTattooDispatch(outfitWork),"logged-out outfit claim refuses before any request");
+ SmmTrophySnapshot trophy=smmTrophyParse("Trophies <td><img src=\"https://images.kingdomofloathing.com/otherimages/trophies/a.gif\"><td>A trophy< input name=public17 checked >",
+  "Trophy Hut <a href='trophy.php?action=buytrophy&whichtrophy=18'>buy</a><input name=whichtrophy value=19>");
+ check(trophy.ownedValid && trophy.owned[17]=="A trophy" && count(trophy.owned)==1,"owned trophy IDs and names follow native page records");
+ check(trophy.hutValid && trophy.available[18] && trophy.available[19] && count(trophy.available)==2,"Hut links and forms supply claimable IDs without assuming ownership");
+ trophy=smmTrophyParse("Please log in","Please log in");
+ check(!trophy.ownedValid && !trophy.hutValid && count(trophy.owned)==0 && count(trophy.available)==0,"unreadable trophy pages infer no eligibility");
 	string tattooPage="<b>Change Your Tattoo:</b><img src='otherimages/sigils/current.gif'>"
 		+"These are the tattoos you have unlocked:<img src=\"https://images.kingdomofloathing.com/otherimages/sigils/one.gif\">"
 		+"<img src='/otherimages/sigils/two.gif'><img src=otherimages/sigils/one.gif>"
@@ -25,6 +40,18 @@ void main() {
 	check(!smmCTattooPageValid("These are the tattoos you have unlocked:"),"partial pages are not trusted");
 	check(smmCTattooPageValid("Change Your Tattoo: These are the tattoos you have unlocked:")
 		&& count(smmCTattoos("Change Your Tattoo: These are the tattoos you have unlocked:"))==0,"a valid empty list is readable");
+	string [item] kits=smmTattooKits();
+	check(count(kits)==10 && kits[$item[FantasyRealm tattoo kit]]=="frtat" && kits[$item[Spacegate Initiative tattoo unit]]=="sgtat","known consumable kits map to tattoo sigils rather than their item artwork");
+	check(kits[$item[jolly roger tattoo kit]]=="tstat" && kits[$item[super-heated leaf]]=="al_tat" && kits[$item[virtual cybertattoo]]=="cybertat","workshed leaf and cyber permanent unlock identifiers are explicit");
+	check(!smmTattooMissing($item[FantasyRealm tattoo kit],"Please log in"),"an unreadable tattoo page cannot authorize a kit purchase");
+	check(!smmTattooMissing($item[seal tooth],tattooPage),"an unmapped usable item cannot be consumed as a tattoo kit");
+	string ownedTattoo="Change Your Tattoo: These are the tattoos you have unlocked:<img src='otherimages/sigils/frtat.gif'>";
+	check(!smmTattooMissing($item[FantasyRealm tattoo kit],ownedTattoo) && smmTattooMissing($item[Spacegate Initiative tattoo unit],ownedTattoo),"only an actually missing mapped tattoo can create a new goal");
+	SmmIRWork tattooWork; tattooWork.kind="tattoo.unlock"; tattooWork.product=$item[FantasyRealm tattoo kit]; tattooWork.counter="owned";
+	tattooWork.parameters=smmIRTattooCostKey(tattooWork.product,tattooWork.counter);
+	check(!smmIRTattooDispatch(tattooWork),"logged-out acquisition refuses before reading pages or using a kit");
+	check(smmIRTattooTakerCosts()["taker.rum"]==6 && smmIRTattooTakerCosts()["taker.gold"]==6 && smmIRTattooTakerCosts()["taker.anchor"]==1,"the tattoo declares all shared TakerSpace inputs");
+	check(smmIRTattooPhysicalCosts($item[super-heated leaf],"leaves")[$item[inflammable leaf]]==11111,"the one-time leaf unlock retains its full leaf opportunity cost");
 
 	// tattoo kits against the unlocked sigils
 	boolean [string] noneRead;
@@ -34,6 +61,8 @@ void main() {
 	check(!(missingKits contains $item[FantasyRealm tattoo kit]) && !(missingKits contains $item[Spacegate Initiative tattoo unit]),"unlocked sigils are not missing");
 	check(missingKits contains $item[Red Roger tattoo kit] && count(missingKits)==count(kSmmCTattooKits)-2,"every other kit is missing");
 	foreach kit, entry in kSmmCTattooKits check(kit != $item[none] && entry.sigil != "","kit " + kit + " has a sigil");
+	foreach kit, image in smmTattooKits() if (kSmmCTattooKits contains kit)
+		check(kSmmCTattooKits[kit].sigil==image,"discovery and execution agree on the tattoo sigil for "+kit);
 	string [int] shops; shops[0]="FantasyRealm Rubee Store for 10,000 Rubee (have 3)";
 	check(smmCTattooCost($item[FantasyRealm tattoo kit],1,25000,shops)=="one held: use it; mall about 25,000 Meat; FantasyRealm Rubee Store for 10,000 Rubee (have 3)","cost lists held, mall, then shops");
 	string [int] noShops;

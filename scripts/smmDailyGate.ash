@@ -299,13 +299,13 @@ void smmDUseFreeMP(string source) {
 	boolean ok = true;
 	switch (source) {
 	case "License to Chill":
-		ok = use(1, $item[License to Chill]);
+		ok = museumSafeUse(1, $item[License to Chill]);
 		break;
 	case "bat wings":
 		item back = equipped_item($slot[back]);
 		if (back != $item[bat wings]) ok = equip($slot[back], $item[bat wings]);
 		smmDRequireActiveDay();
-		if (ok) ok = use_skill(1, $skill[Rest upside down]);
+		if (ok) ok = smmRPUseSkill(1, $skill[Rest upside down]);
 		if (back != $item[bat wings]) {
 			boolean restored = equip($slot[back], back); // $item[none] takes the wings off again
 			if (!restored) print("smmDaily: could not put " + back + " back on after resting upside down.", "orange");
@@ -315,7 +315,7 @@ void smmDUseFreeMP(string source) {
 		ok = cli_execute("nuns");
 		break;
 	case "eternal car battery":
-		ok = use(1, $item[eternal car battery]);
+		ok = museumSafeUse(1, $item[eternal car battery]);
 		break;
 	}
 	if (!ok) print("smmDaily: " + source + " did not work.", "orange");
@@ -423,7 +423,7 @@ boolean smmDHealToTarget(int target) {
   if (smmDTestMode) {
    if (smmDTestHealAction == "") abort("healing test callback is required");
    healed = call boolean smmDTestHealAction(healer);
-  } else healed = use_skill(1, healer);
+  } else healed = smmRPUseSkill(1, healer);
   smmDRequireActiveDay();
   if (!healed || smmDReadHealingState().hp <= before) return false;
  }
@@ -444,7 +444,7 @@ boolean smmDDeliberateBeatenUp(int beatenUp, string lastEncounter) {
 boolean smmDCureBeatenUp() {
 	if (have_effect($effect[Beaten Up]) <= 0) return true;
 	skill walrus = $skill[Tongue of the Walrus];
-	if (have_skill(walrus) && my_mp() >= mp_cost(walrus)) use_skill(1, walrus);
+	if (have_skill(walrus) && my_mp() >= mp_cost(walrus)) smmRPUseSkill(1, walrus);
 	return have_effect($effect[Beaten Up]) <= 0;
 }
 

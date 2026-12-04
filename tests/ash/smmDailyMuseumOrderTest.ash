@@ -50,6 +50,28 @@ void main() {
  quoted = smmSpendRankOrder(candidates, true);
  scan = smmSpendRankScan(candidates, 1);
  check(count(quoted) == 0 && count(scan) == 0, "empty candidate sets remain empty");
+ SmmPortfolioOffer [int] offers;
+ SmmPortfolioOffer sale;
+ sale.it=$item[seal tooth]; sale.quantity=10; sale.limit=10; sale.discount=0.5; sale.toTen=true;
+ offers[0]=sale;
+ SmmPortfolioOffer better;
+ better.it=$item[helmet turtle]; better.quantity=2; better.limit=20; better.discount=0.8; better.toTen=true;
+ offers[1]=better;
+ SmmPortfolioOffer sell;
+ sell.it=$item[spices]; sell.sell=true; sell.quantity=100; sell.limit=1000;
+ offers[2]=sell;
+ SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,50);
+ check(count(plan)==3 && plan[0].sell && plan[1].it==better.it && plan[2].quantity==1,"sale discounts compete across items within one budget");
+ check(sale.quantity==10 && better.quantity==2,"allocation does not mutate quote evidence");
+ plan=smmPortfolioPlan(offers,0);
+ check(count(plan)==1 && plan[0].sell,"unsold listings never fund purchases");
+ sale.whole=true; sale.discount=0; better.whole=true; better.discount=0;
+ plan=smmPortfolioPlan(offers,99);
+ check(count(plan)==2 && plan[1].it==better.it,"whole gaps use verified total cost and do not allocate partial gaps");
+ check(smmPortfolioSurplus(20,2,3,10,18,25,true)==3,"surplus preserves first-place and operating stock");
+ check(smmPortfolioSurplus(20,2,3,10,18,1,false)==0,"unknown rank cannot authorize liquidation");
+ check(smmPortfolioSurplus(20,2,19,100,18,25,true)==0,"earmarked holdings remain protected");
+ check(smmPortfolioSurplus(20,2,3,100,18,25,true)==15,"surplus is bounded by available inventory");
  if (failures == 0) print("PASS smmDailyMuseumOrderTest: " + checks + " checks");
  else print("FAILED smmDailyMuseumOrderTest: " + failures + " of " + checks);
 }

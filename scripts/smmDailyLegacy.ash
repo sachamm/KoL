@@ -43,6 +43,7 @@ void smmDLSecondBreakfast() {
 // simply called it again on the next run. Here the route counts as done only
 // when it came back clean, so an interrupted one is picked up again.
 boolean smmDLRouteCameBackClean() {
+    if (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="") return false;
 	if (handling_choice() || current_round() > 0 || have_effect($effect[Beaten Up]) > 0) return false;
 	string cap = get_property("smm.IR.maxActions");
 	if (cap == "") return true;
@@ -55,6 +56,7 @@ void smmDLRoute(boolean free_only, string key) {
 	smmIRDailyRoute(free_only, true);
 	if (smmDLRouteCameBackClean()) set_property(key, "true");
 	else print("smmDaily: the IoTM route stopped with work left; the next smmdaily run picks it up.", "orange");
+    if (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="") smmDTaskProblem="an interrupted club copy still needs its landing confirmed";
 }
 
 void smmDLRouteAll() {
@@ -167,7 +169,7 @@ boolean smmDLPregrindDone() {
 void smmDLPregrind() {
 	int birdsToSeek = 6 - to_int(get_property("_birdsSoughtToday"));
 	if (have_skill($skill[seek out a bird]) && birdsToSeek > 0) {
-		if (!smmCast($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
+		if (!smmRPUseSkill($skill[seek out a bird], birdsToSeek)) // optional buff, don't stop the run over it
 			print("couldn't seek out all " + birdsToSeek + " birds, continuing", "orange");
 	}
 	maximizeForItemDrop(1, $location[none]);
@@ -338,18 +340,11 @@ void smmDLDolphin() {
 }
 
 string smmDLWorkshedReady() {
-	if (get_property("_workshedItemUsed").to_boolean()) return "the workshed was already changed today";
-	if (!isAsdonWorkshed()) return "the Asdon Martin is not in the workshed";
-	if (!have_item($item[model train set])) return "no model train set to swap to";
-	return "";
+	return smmWorkshedReady();
 }
 
 void smmDLWorkshed() {
-	// Driving Observantly outlasts the day; smm.dailyGrind.asdonTurns sets how much fuel to commit before the swap
-	int goalDuration = get_property("smm.dailyGrind.asdonTurns") == "" ? 600 : max(1, get_property("smm.dailyGrind.asdonTurns").to_int());
-	boolean unused = fueled_asdonmartin("observantly", goalDuration); // the assert below reports a failure more clearly
-	assert(have_effect($effect[Driving Observantly]) >= goalDuration, "didn't get " + goalDuration + " turns of Driving Observantly");
-	assert(use(1, $item[model train set]), "couldn't swap the workshed to the model train set");
+	assert(smmWorkshedSwitch(),"couldn't confirm the preferred owned workshed installation");
 }
 
 void smmDLGingerbread() {

@@ -1,0 +1,54 @@
+import <smmDailyTasks.ash>
+int checks; int failures;
+void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
+void main() {
+    int now=1800000000;
+    check(smmForcedNcProfile("_spikolodonSpikeUses","free")=="smm.forcedNC.spikes.free." && smmForcedNcProfile("_mcHugeLargeAvalancheUses","paid")=="smm.forcedNC.avalanche.paid.","different forcers and carrier costs have independent evidence profiles");
+    check(smmForcedNcProfile("_spikolodonSpikeUses","kill")!="" && smmForcedNcProfile("unknown","free")=="" && smmForcedNcProfile("_spikolodonSpikeUses","fiesta")=="","unsupported launch identities cannot borrow Fiesta or other carrier evidence");
+    string [int] offered; offered[4]="future"; offered[7]="better";
+    SmmMobiusValue [string] timelines;
+    timelines["future"].before=13; timelines["future"].after=14; timelines["future"].horizon=100;
+    timelines["future"].net=100; timelines["future"].measured=now-100; timelines["future"].evidence="full timeline fixture"; timelines["future"].context="fixture";
+    timelines["better"].before=13; timelines["better"].after=12; timelines["better"].horizon=100;
+    timelines["better"].net=200; timelines["better"].measured=now-100; timelines["better"].evidence="full alternative fixture"; timelines["better"].context="fixture";
+    check(smmMobiusPick(offered,timelines,13,100,"fixture",now,30)=="better","Möbius compares future costs and current timeline rather than a fixed option number");
+    offered[2]=offered[7]; remove offered[7];
+    check(smmMobiusPick(offered,timelines,13,100,"fixture",now,30)=="better","reordered Möbius buttons preserve label identity");
+    check(smmMobiusPick(offered,timelines,14,100,"fixture",now,30)=="" && smmMobiusPick(offered,timelines,13,99,"fixture",now,30)=="","different Paradoxicity or remaining horizon cannot reuse a timeline forecast");
+    timelines["better"].meat=-1;
+    check(smmMobiusPick(offered,timelines,13,100,"fixture",now,30)=="future","immediate cash costs cannot escape the spending boundary");
+    timelines["future"].measured=now+1;
+    check(smmMobiusPick(offered,timelines,13,100,"fixture",now,30)=="","future evidence cannot authorize the remaining timeline choice");
+    check(!smmMobiusHandle(),"a logged-out timeline handler makes no requests");
+    string key=smmMobiusOfferKey(offered);
+    offered[8]=offered[2]; remove offered[2];
+    check(smmMobiusOfferKey(offered)==key,"the timeline context fingerprints labels rather than shuffled button numbers");
+    offered[9]="new consequence";
+    check(smmMobiusOfferKey(offered)!=key,"another available timeline branch invalidates the old future-state context");
+    SmmForcedNcValue [string] rows;
+    rows["first"]=new SmmForcedNcValue($location[The Haunted Billiards Room],875,1,1,2000,now-100,"measured full-chain fixture");
+    rows["better"]=new SmmForcedNcValue($location[The Haunted Bathroom],105,1,2,3000,now-100,"second measured full-chain fixture");
+    boolean [string] accessible; accessible["first"]=true; accessible["better"]=true;
+    int [string] used; boolean [string] rejected;
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,1000)=="better","the measured best target wins regardless of input order");
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,3000)=="","a tie retains the established Rift baseline");
+    used["better"]=2;
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,1000)=="first","daily exhausted targets cannot displace another useful target");
+    rejected["first"]=true;
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,1000)=="","a mismatched encounter is not retried for more Cinch");
+    clear(used); clear(rejected); accessible["better"]=false;
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,1000)=="first","inaccessible targets supply no forecast value");
+    rows["first"].measured_at=now-31*86400;
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,1000)=="","stale measurements leave the default route intact");
+    rows["first"].measured_at=now+1;
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,1000)=="","future timestamps are not accepted as evidence");
+    rows["first"].measured_at=now; rows["first"].evidence="";
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,1000)=="","an unlabeled price is not a measured chain");
+    check(!smmForcedNcFresh(now-1,now,0,"fixture") && !smmForcedNcFresh(0,now,30,"fixture"),"invalid age bounds and absent measurement dates refuse");
+    rows["first"].evidence="fixture"; rows["first"].choice=0;
+    check(smmForcedNcPick(rows,accessible,used,rejected,now,30,1000)=="","an incomplete choice specification never creates a worker");
+    ForcedNcTarget target=new ForcedNcTarget($location[The Haunted Bathroom],105,1,1);
+    check(!forcedNcTargetReady(target),"logged-out launch readiness refuses before resting or spending Cinch");
+    if (failures==0) print("PASS smmForcedNcValuesTest: "+checks+" checks");
+    else print("FAILED smmForcedNcValuesTest: "+failures+" of "+checks);
+}

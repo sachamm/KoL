@@ -6,6 +6,22 @@ void check(boolean ok,string why) {
 	if (!ok) { failures+=1; print("FAIL: "+why); }
 }
 void main() {
+ DamageRecord [int] bats=expectedDamageDoneAfterBuffs($skill[Summon Cauldron of Bats]);
+ check(count(bats)==1 && bats[0].damage==5*my_level() && bats[0].damageTypes==2,"Cauldron uses both published damage components without speculative group or bonus damage");
+ SmmRPResource [string] batResources;
+ batResources["bat.cauldron"]=new SmmRPResource("bats",2,true,"");
+ batResources["mp.current"]=new SmmRPResource("MP",100,true,"");
+ SmmRPReservation [int] batHolds; batHolds[0]=new SmmRPReservation("bat.cauldron","another.task",1);
+ check(smmConsultSpellBudget($skill[Summon Cauldron of Bats],1,100,"consult.test",batResources,batHolds) && !smmConsultSpellBudget($skill[Summon Cauldron of Bats],2,100,"consult.test",batResources,batHolds),"a repeated Cauldron kill obeys another task's native charge hold");
+ SmmRPResource [string] resources;
+ int castCost=mp_cost($skill[Saucestorm]);
+ resources["mp.current"]=new SmmRPResource("MP",castCost*3,true,"");
+ SmmRPReservation [int] holds; holds[0]=new SmmRPReservation("mp.current","another.task",castCost);
+ check(smmConsultSpellBudget($skill[Saucestorm],2,castCost*3,"consult.test",resources,holds),"the complete two-cast forecast fits alongside another owner's reserve");
+ check(!smmConsultSpellBudget($skill[Saucestorm],3,castCost*3,"consult.test",resources,holds),"one affordable cast does not authorize a three-cast kill through a hold");
+ check(!smmConsultSpellBudget($skill[Saucestorm],2,castCost,"consult.test",resources,holds),"physical MP still bounds a forecast when no new buying is allowed");
+ check(!smmConsultSpellBudget($skill[Saucestorm],1000000,2000000000,"consult.test",resources,holds),"unbounded or overflow-sized kill forecasts refuse");
+ check(parseDamagePerAction("no combat stat blocks",100)==0,"missing stat records produce unknown damage without dividing by zero");
 	check(smmConsultDamageSufficient(100,1,1,10000),"a final-round lethal blow needs no retaliation budget");
 	check(!smmConsultDamageSufficient(100,0,1,0),"even a lethal blow needs one available combat round");
 	check(!smmConsultDamageSufficient(100,1,2,0),"a safe two-round kill cannot fit one remaining round");

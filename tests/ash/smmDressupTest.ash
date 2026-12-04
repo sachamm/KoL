@@ -14,6 +14,7 @@ void expect(string what, string got, string want) {
 }
 
 void main() {
+ expect("logged-out Lucky planning cannot request access or prices",smmLuckyDestination($location[Noob Cave]).to_string(),"none");
 	boolean [location] accessible;
 	accessible[$location[The Oasis]]=true; accessible[$location[Noob Cave]]=true;
 	expect("the ordinary fallback can farm Oasis drops",smmRedirectFallback($location[none],accessible).to_string(),"The Oasis");
