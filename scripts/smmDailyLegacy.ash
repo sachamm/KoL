@@ -2,8 +2,9 @@
 //
 // Each function here is a block lifted from dailyGrind() in
 // smmUnrestricted.ash, unchanged in what it does, so that the engine can
-// order, skip, time and journal the pieces. Nothing new is decided here. When
-// a piece gets a new implementation it moves out of this file.
+// order, skip, time and journal the pieces. Nothing new is decided here. The
+// legacy profile runs these; the plan profile runs smmDailyNew.ash, which
+// calls a block from here directly where the block already is the whole task.
 //
 // A "Ready" function answers "" when the task can run now, else the reason.
 
