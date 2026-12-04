@@ -50,6 +50,20 @@ numerical score is increased by assertion counts. Acceptance and measurements
 remain in the shared backlog; historical research ideas are not claimed as
 implemented.
 
+### December 4 integration and code follow-up
+
+The two original task branches were merged through KoL PR143 and KoLUtils PR15,
+including the newer main-branch workers and audit policy. Follow-up code adds
+funded preparation/required-beneficiary forecasts and finite demand shared by
+guaranteed product routes. The new financing command uses only explicit local
+scenario files and performs no account reads or actions.
+
+The follow-up current suite passes 56 fixtures with 2,611 assertions plus 20
+independent interruption/failure cases and static checks. KoLUtils passes 379
+checks on both r29502 and pinned r29462. The funded command fixture passes eight
+cases; the collection/body fixture passes 56. These remain code-only results,
+with no change to demonstrated live performance or account profitability.
+
 ### Quality cycle 32: final integrated and capped native verification
 
 [PR #84](https://github.com/sachamm/KoL/pull/84) merged as `31c39f1f09b8d283be2522be6c7ddaeb081ac32d`. Its exact integrated source passed **1566 assertions (1274 ASH + 292 JavaScript)**, **20 refusal/abort scenarios**, compilation, planning and static checks. The four Windows suites passed **140 cases** (40 diagnostics, 45 evidence, 37 login, 18 ownership). Five updated installed scripts and all five runner modules matched tested source; four installed entry points compiled in r29482. A logged-out standalone check granted zero allowance with unverified coverage.
