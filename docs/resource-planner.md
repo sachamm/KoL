@@ -350,3 +350,8 @@ pre-setup fingerprint. Observe each preparation, then replan. The overall
 search bound is 20,000 nodes. The eight-case command fixture exercises TSV
 round-trips and a complete logged-out command; 25 utility cases cover funding,
 holds, shared horizons, goal constraints, staged inputs and bounded searches.
+A generic action's `goal` labels its collection utility and beneficiary; it is
+not an inferred item-stock pool. When several supplied actions compete to fill
+the same finite demand, declare a shared resource (for example `need.widget`
+with capacity 1 and cost 1 on each action). The native IoTM route now supplies
+these per-item copy and rank-tier capacities for guaranteed production workers.
