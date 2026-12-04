@@ -4,6 +4,7 @@
   1. Acquires exclusive root/account ownership; closes only Mafia processes identified with this root.
   2. Installs the newest KoLmafia jar from github.com/kolmafia/kolmafia releases.
   3. Runs `git update` (sachamm/KoL, KoLUtils and the other git installs) logged out,
+     then `git sync` for KoL and KoLUtils so a checkout moved by hand is fully installed,
      and moves aside scripts the repo no longer ships that would shadow new ones
      (diet.js after diet.ash replaced it).
   4. Defers automatic breakfast to day.open/mp.bootstrap and freezes login updates;
@@ -230,7 +231,11 @@ try {
 
   if ($SkipGitUpdate) { Write-Log 'Skipping git update.'; $status.gitUpdate = 'skipped' }
   else {
-    $g = Invoke-MafiaCli 'git' @('git update') 20
+    # `git update` copies only the files changed between the checkout's old and new
+    # commit. A `git pull` run straight in a checkout (2026-12-03) moved it past
+    # commits that were never copied, so smmIotmCupid.ash and others went missing.
+    # `git sync` copies every file of the project again (it deletes nothing).
+    $g = Invoke-MafiaCli 'git' @('git update','git sync sachamm-KoL-main','git sync sachamm-KoLUtils-main') 20
     Add-Content $logFile "----- git update output -----`r`n$($g.Text)`r`n-----------------------------" -Encoding utf8
     # Only mafia's own status lines count; commit messages in the output often say "error" or "failed".
     $gitBad = ($g.Text -split "`r?`n") | Where-Object { $_ -match '^(Failed|Error|Unable|Could not|.*Exception)' -or $_ -match 'TransportException|not authorized|Connection (refused|reset)' }
