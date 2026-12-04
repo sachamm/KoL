@@ -6,6 +6,7 @@ import <smmSpend.ash>
 import <smmDailyReceipts.ash>
 import <smmFantasyTargets.ash>
 import <smmPrismDay.ash>
+import <smmForcedNcValues.ash>
 string __unrestricted_version = "0.9";
 
 /*
@@ -4813,9 +4814,62 @@ ForcedNcTarget parseForcedNcTarget(string entry) {
 	return t;
 }
 
+boolean forcedNcTargetReady(ForcedNcTarget target) {
+    return my_id()>0 && !inCombat() && !handling_choice() && my_adventures()>0 && !isOverdrunk()
+        && have_effect($effect[Beaten Up])==0 && have_effect($effect[Lucky!])==0
+        && get_property("noncombatForcers")=="" && can_adventure(target.where)
+        && smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>0;
+}
+
+boolean forcedNcRunTarget(ForcedNcTarget target,string doneKey,string missKey) {
+    if (!forcedNcTargetReady(target)) return false;
+    string key="choiceAdventure"+target.choice; string before=get_property(key);
+    boolean adventured;
+    set_property(key,target.option);
+    try {
+        if (!forcedNcFiesta()) return false;
+        healIfRequiredWithMPRestore();
+        adventured=adv1(target.where,-1,"");
+    } finally { set_property(key,before); }
+    equip($item[Cincho de Mayo]);
+    if (adventured && last_choice()==target.choice && last_decision()==target.option) {
+        set_property(doneKey,get_property(doneKey).to_int()+1);
+        print("forced noncombat at "+target.where+": choice "+target.choice+", option "+target.option,"blue");
+        return true;
+    }
+    set_property(missKey,true);
+    print("Forced target "+target.where+" did not confirm its requested choice/option; no further Cinch is allocated there today.","orange");
+    return false;
+}
+
+void forcedNcMeasuredTargets() {
+    string file=get_property("smm.forcedNC.valuesFile");
+    string rift=get_property("smm.forcedNC.shadowValue");
+    if (file=="" || !create_matcher("^[0-9]+(?:\\.[0-9]+)?$",rift).find()) return;
+    int now=now_to_int()/1000;
+    int age=get_property("smm.forcedNC.valueMaxAgeDays")=="" ? 30 : get_property("smm.forcedNC.valueMaxAgeDays").to_int();
+    if (!smmForcedNcFresh(get_property("smm.forcedNC.shadowMeasuredAt").to_int(),now,age,get_property("smm.forcedNC.shadowEvidence"))) return;
+    SmmForcedNcValue [string] rows;
+    if (!file_to_map(file,rows)) return;
+    for attempt from 1 to 100 {
+        boolean [string] accessible; int [string] used; boolean [string] rejected;
+        foreach id, row in rows {
+            ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
+            accessible[id]=forcedNcTargetProblem(target)=="" && forcedNcTargetReady(target);
+            used[id]=get_property("_smm.forcedNC.auto.done."+id).to_int();
+            rejected[id]=get_property("_smm.forcedNC.auto.missed."+id).to_boolean();
+        }
+        string best=smmForcedNcPick(rows,accessible,used,rejected,now,age,rift.to_float());
+        if (best=="" || !readyCinch(60)) return;
+        SmmForcedNcValue row=rows[best];
+        print("Forced-NC chooser: "+best+" full-chain measured value "+row.net_value+" vs Rift "+rift+"; evidence "+row.evidence,"blue");
+        ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
+        if (!forcedNcRunTarget(target,"_smm.forcedNC.auto.done."+best,"_smm.forcedNC.auto.missed."+best)) return;
+    }
+}
+
 void forcedNcTargets() {
 	string list = get_property("smm.forcedNC.targets");
-	if (list == "") return;
 	foreach i, entry in list.split_string("\\|") {
 		if (forcedNcTrim(entry) == "") continue;
 		ForcedNcTarget t = parseForcedNcTarget(entry);
@@ -4826,29 +4880,10 @@ void forcedNcTargets() {
 		}
 		string doneKey = "_smm.forcedNC.done." + i;
 		string missKey = "_smm.forcedNC.missed." + i; // the target gave another choice today: no more Cinch on it
-		while (get_property(doneKey).to_int() < t.perDay && !get_property(missKey).to_boolean() && readyCinch(60)) {
-			string key = "choiceAdventure" + t.choice;
-			string before = get_property(key);
-			boolean adventured = false;
-			set_property(key, t.option.to_string());
-			try {
-				if (!forcedNcFiesta()) return;
-				healIfRequiredWithMPRestore();
-				adventured = adv1(t.where, -1, "");
-			} finally {
-				set_property(key, before);
-			}
-			equip($item[Cincho de Mayo]);
-			if (adventured && last_choice() == t.choice) {
-				set_property(doneKey, (get_property(doneKey).to_int() + 1).to_string());
-				print("forced noncombat at " + t.where + ": choice " + t.choice + ", option " + t.option, "blue");
-			} else {
-				set_property(missKey, "true");
-				print("smm.forcedNC.targets: " + t.where + " gave choice " + last_choice() + ", not " + t.choice + (adventured ? "" : " (the adventure failed)")
-					+ ": no more Fiesta Exits go there today", "orange");
-			}
-		}
+		while (get_property(doneKey).to_int()<t.perDay && !get_property(missKey).to_boolean() && forcedNcTargetReady(t) && readyCinch(60))
+			if (!forcedNcRunTarget(t,doneKey,missKey)) return;
 	}
+	forcedNcMeasuredTargets();
 }
 
 // True when no forced noncombat is left today: spikes and Avalanches are used

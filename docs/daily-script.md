@@ -823,3 +823,28 @@ The monolithic daily grind also stops setting FantasyRealm's done flag on a
 mere return. Explicit `legacy` task overrides remain available. Twelve outcome
 checks, the 142 engine checks and 62 review checks pass on current Mafia.
 Live realm/voyage acceptance is still required separately.
+
+## Measured forced-noncombat selection (December 4)
+
+After explicit `smm.forcedNC.targets`, remaining Fiesta Exits can choose the
+best accessible measured target. Set `smm.forcedNC.valuesFile` to a local Mafia
+data file. Tab-separated rows contain, in order: stable identifier, location,
+choice number, option, daily limit, full-chain net Meat-equivalent value,
+measurement time (Unix seconds), and evidence reference. The value must include
+setup/carrier/paid-turn costs and the complete reward sequence, not one nominal
+choice prize. No example measurement is shipped as if it were real evidence.
+
+The comparable Rift benchmark requires `smm.forcedNC.shadowValue`,
+`smm.forcedNC.shadowMeasuredAt` and `smm.forcedNC.shadowEvidence`.
+`smm.forcedNC.valueMaxAgeDays` defaults to 30 (at most 365). Missing, stale,
+future or unlabeled measurements, exhausted/failed targets and inaccessible
+zones cannot override the Rift. Equal values retain it. Usage keys use the
+stable identifier, so sorting a file cannot reset the daily limit.
+
+The launch checks sobriety, adventure holds, HP/Beaten Up, Lucky and pending
+forces before preparing Cinch. It restores the choice setting and requires the
+requested choice and option. A mismatch stops further allocation to that target
+for the day. Eleven selection checks plus 56 force-boundary checks pass offline.
+Spikes and Avalanches retain their existing route: a Fiesta measurement does
+not establish the value of their different carrier costs. No live cast, rest
+or choice was used to supply the missing measurements.
