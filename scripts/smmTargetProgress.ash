@@ -1,0 +1,67 @@
+import <smmUtils.ash>
+
+record SmmTargetObservation {
+    string epoch;
+    string source;
+    item target;
+    int turns;
+    int gained;
+    int attempts;
+};
+
+string smmTargetProgressFile() { return "smm-target-progress-"+my_id()+".txt"; }
+
+int [item] smmTargetHoldings() {
+    int [item] held;
+    foreach it, n in get_inventory() held[it]+=n;
+    foreach it, n in get_closet() held[it]+=n;
+    foreach it, n in get_display() held[it]+=n;
+    foreach it, n in get_storage() held[it]+=n;
+    foreach it, n in get_free_pulls() held[it]+=n;
+    foreach it, n in get_shop() held[it]+=n;
+    boolean [item] worn;
+    foreach sl in $slots[] if (sl!=$slot[none] && equipped_item(sl)!=$item[none]) worn[equipped_item(sl)]=true;
+    foreach fam, it in all_familiar_equipped_equipment() if (it!=$item[none]) worn[it]=true;
+    foreach it in worn held[it]+=equipped_amount(it,true);
+    return held;
+}
+
+// One observation per intended target, including attempts with no reward.
+// Other positive displayable outputs are recorded separately, with the same
+// block cost; costs across different items must not be added together.
+boolean smmTargetObserve(string epoch,string source,int turns,item intended,
+                      int [item] before,int [item] after,SmmTargetObservation [int] rows) {
+    boolean [item] targets;
+    if (intended!=$item[none] && is_displayable(intended)) targets[intended]=true;
+    foreach it, n in after if (n>before[it] && is_displayable(it)) targets[it]=true;
+    foreach it in targets {
+        int gained=max(0,after[it]-before[it]);
+        boolean merged;
+        foreach i, row in rows if (row.epoch==epoch && row.source==source && row.target==it) {
+            rows[i].turns+=max(0,turns); rows[i].gained+=gained; rows[i].attempts+=1; merged=true; break;
+        }
+        if (!merged) rows[count(rows)]=new SmmTargetObservation(epoch,source,it,max(0,turns),gained,1);
+    }
+    return count(targets)>0;
+}
+
+void smmTargetRecord(string epoch,string source,int turns,item intended,int [item] before,int [item] after) {
+    if (epoch!=smmRPEpoch()) return;
+    SmmTargetObservation [int] rows;
+    file_to_map(smmTargetProgressFile(),rows);
+    boolean changed=smmTargetObserve(epoch,source,turns,intended,before,after,rows);
+    if (changed && !map_to_file(rows,smmTargetProgressFile()))
+        abort("Could not persist target production evidence; inspect the completed action before continuing.");
+}
+
+int [string] smmTargetTotals(item target,string source,SmmTargetObservation [int] rows) {
+    int [string] totals;
+    boolean [string] days;
+    foreach i, row in rows if (row.target==target && (source=="" || row.source==source)) {
+        totals["turns"]+=max(0,row.turns); totals["gained"]+=max(0,row.gained); totals["attempts"]+=max(1,row.attempts);
+        // Several sources, or an ascension, on one date still count as one day.
+        days[split_string(row.epoch,":")[0]]=true;
+    }
+    totals["days"]=count(days);
+    return totals;
+}

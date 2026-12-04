@@ -29,6 +29,27 @@ void main() {
 	check(smmTGDaysTo(10, 4, 2) == 5, "ten short at two a day is five days");
 	check(smmTGDaysTo(10, 3, 1) == 4, "a part day counts as a day");
 	check(smmTGMeasured($item[seal tooth]) == "", "an item never logged has no measured line");
+	SmmTargetObservation [int] observations;
+	int [item] before; int [item] after;
+	item token=$item[fat loot token]; before[token]=2; after[token]=2;
+	smmTargetObserve("20261204:1","route.fixture",1,token,before,after,observations);
+	check(count(observations)==1 && observations[0].gained==0,"a target attempt without a drop remains production evidence");
+	after[token]=3;
+	smmTargetObserve("20261204:1","grind.fixture",2,token,before,after,observations);
+	int [string] totals=smmTargetTotals(token,"",observations);
+	check(totals["days"]==1 && totals["gained"]==1 && totals["turns"]==3 && totals["attempts"]==2,"two sources on one date count one measured day");
+	smmTargetObserve("20261204:2","route.fixture",0,token,after,after,observations);
+	smmTargetObserve("20261205:2","route.fixture",1,token,before,after,observations);
+	totals=smmTargetTotals(token,"route.fixture",observations);
+	check(totals["days"]==2 && totals["gained"]==1 && totals["turns"]==2,"source filters and ascensions preserve date-based rates");
+	clear(observations); after[token]=before[token];
+	smmTargetObserve("20261204:1","deposit.fixture",0,$item[none],before,after,observations);
+	check(count(observations)==0,"a conserved inventory-to-case movement cannot create production");
+	after[token]=1;
+	smmTargetObserve("20261204:1","consume.fixture",1,token,before,after,observations);
+	check(observations[0].gained==0,"consumed stock cannot become a negative or invented acquisition");
+	smmTargetObserve("20261204:1","consume.fixture",2,token,before,after,observations);
+	check(count(observations)==1 && observations[0].attempts==2 && observations[0].turns==3,"repeated same-day observations aggregate without losing attempts or growing per fight");
 
 	if (failures == 0) print("PASS smmTargetsTest: " + checks + " checks", "green");
 	else print("FAIL smmTargetsTest: " + failures + " of " + checks + " checks failed", "red");

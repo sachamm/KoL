@@ -1,6 +1,7 @@
 import <smmUtils.ash>
 import <smmMuseumPolicy.ash>
 import <smmSpend.ash>
+import <smmTargets.ash>
 
 // Executable, incremental aftercore route. Prices are estimates, not booked sales.
 string __smm_iotm_route_version = "1.1";
@@ -547,6 +548,7 @@ float smmIRMonsterProgress(monster foe) {
 
 float smmIRWorkProgress(SmmIRWork work) {
     if (!smmMuseumEnabled()) return 0;
+    if (work.kind=="collection.farm") return work.option/1000000.0*smmMuseumProgress(work.product,1);
     if (work.kind=="pasta.summon") return smmMuseumProgress(work.product,work.option);
     if (work.kind=="garden.harvest") return smmMuseumProgress(work.product,work.choice_id);
     if (work.kind=="garden.mushroom") return smmIRMonsterProgress($monster[piranha plant])+smmMuseumProgress(work.product,work.choice_id);
@@ -980,6 +982,47 @@ void smmIRGenerateBaseball() {
     SmmIRWork work; work.kind="baseball"; work.product=$item[Baseball Diamond]; work.counter="_baseballInnings";
     smmIRAdd("2026-04.baseball","Play a ready inning; choose useful pitches without harmful banishes",work,0,0,"baseball.innings",1);
     smmIRUtility("2026-04.baseball");
+}
+
+float smmIRTargetChance(item target,location zone) {
+    if (target==$item[none] || zone==$location[none] || zone.combat_percent!=100) return 0;
+    float chance;
+    foreach foe, rate in appearance_rates(zone) if (foe!=$monster[none] && rate>0)
+        foreach i, drop in item_drops_array(foe) if (drop.drop==target && drop.rate>0
+            && (drop.type=="" || drop.type=="n" || drop.type=="f"))
+            chance+=rate/100.0*min(1.0,drop.rate*(drop.type=="f" ? 1 : max(0,1+item_drop_modifier()/100.0))/100.0);
+    return min(1.0,max(0,chance));
+}
+
+boolean smmIRCollectionFarmReady(SmmIRWork work) {
+    if (work.kind!="collection.farm" || work.allowed_turns!=1 || smmIRPaidRemaining()<1
+        || my_inebriety()>inebriety_limit() || my_hp()<my_maxhp()/3 || my_mp()<30
+        || my_familiar()==$familiar[Sword of S Words] || have_effect($effect[Lucky!])>0
+        || get_property("noncombatForcers")!="" || have_effect($effect[Beaten Up])>0
+        || current_round()>0 || handling_choice() || !can_adventure(work.zone)
+        || work.zone.environment=="underwater" || get_property("_seadentWaveZone")==work.zone.to_string()) return false;
+    if (!smmTGIsTarget(work.product) || !smmMuseumStored(work.product) || smmTGRow(work.product).short1<=0) return false;
+    return smmIRTargetChance(work.product,work.zone)>0;
+}
+
+void smmIRGenerateCollectionFarming() {
+    if (!smmMuseumEnabled() || smmIRPaidRemaining()<1) return;
+    foreach zone, ignored in smmIRZones {
+        if (zone.combat_percent!=100) continue;
+        boolean [item] outputs;
+        foreach foe, rate in appearance_rates(zone) if (foe!=$monster[none] && rate>0)
+            foreach i, drop in item_drops_array(foe) if (!drop.drop.tradeable && drop.rate>0) outputs[drop.drop]=true;
+        foreach target in outputs {
+            SmmIRWork work; work.kind="collection.farm"; work.zone=zone; work.product=target; work.allowed_turns=1;
+            if (!smmIRCollectionFarmReady(work)) continue;
+            float chance=smmIRTargetChance(target,zone);
+            work.option=round(chance*1000000);
+            work.why="Target register: "+target+", short "+smmTGRow(target).short10+" of top ten and "+smmTGRow(target).short1+" of first. One bounded attempt at a known ordinary drop ("+round(chance*100)+"% per fight), funded from the route collection-loss budget. No conditional drops or item-opened zones assumed.";
+            work.expect="One resolved encounter, at most one paid turn; acquisition is measured even when the random drop is absent.";
+            smmIRAdd("collection.target."+zone.to_int()+"."+target.to_int(),"Collect "+target+" at "+zone,work,
+                smmIRZoneIncome(zone),smmIRTurnValue()+max(0,smmIRSetting("combatCost",50)),"",0);
+        }
+    }
 }
 
 void smmIRGenerateFarming() {

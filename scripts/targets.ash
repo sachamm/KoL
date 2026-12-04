@@ -97,6 +97,12 @@ void smmTGItem(string name) {
         print("Top ten needs " + rank.top10 + " (ties count): " + max(0, rank.top10 - owned) + " more to acquire, " + max(0, min(smmTGHeld(it), rank.top10 - smmTGCase(it))) + " to move into the case.");
         print("Sole first needs " + rank.top1 + ": " + max(0, rank.top1 - owned) + " more to acquire.");
         string measured = smmTGMeasured(it);
+        boolean [string] measuredSources;
+        foreach observationIndex, observation in smmTGObservations if (observation.target==it) measuredSources[observation.source]=true;
+        foreach source in measuredSources {
+            int [string] totals=smmTargetTotals(it,source,smmTGObservations);
+            print("  "+source+": "+totals["gained"]+" copies in "+totals["days"]+" observed days, "+totals["turns"]+" turns (costs overlap between different outputs of the same action)");
+        }
         if (measured != "") {
             int ten = smmTGDaysTo(it, max(0, rank.top10 - owned));
             int first = smmTGDaysTo(it, max(0, rank.top1 - owned));

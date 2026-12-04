@@ -78,7 +78,7 @@ SmmRPPlan smmIRGenerate() {
     try {
         smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
         smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
-        smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
+        smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
         smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateMuseumDeposits();
     } finally {
         smmIRPoolSnapshotValid=false;
@@ -150,6 +150,12 @@ boolean smmIRPrepare(SmmIRWork work) {
 }
 
 boolean smmIRDispatch(SmmIRWork work) {
+    if (work.kind=="collection.farm") {
+        if (!smmIRCollectionFarmReady(work)) return false;
+        int before=smmIRTurns();
+        boolean adventured=smmIRAdventure(work.zone);
+        return adventured && smmIRTurns()-before<=1 && current_round()==0 && !handling_choice();
+    }
     if (work.kind=="museum.deposit") return smmMuseumDeposit(work.product,work.option);
     // A queued summon can become unavailable after planning. Check before
     // equipping the wand so an exhausted skill causes no equipment churn.
@@ -280,6 +286,8 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     if (smmIRSelectedLoss>smmIRCollectionRemaining()) { result.reason="daily collection-loss budget exhausted"; smmIRSelectedLoss=0; return result; }
     set_property("smm.IR.lastMuseumDeposit","");
     int [item] before_inventory=get_inventory();
+    int [item] before_targets;
+    if (work.kind!="museum.deposit") before_targets=smmTargetHoldings();
     SmmRPResource [string] before_resources=smmIRResources();
     set_property("smm.IR.plantTarget",0);
     SmmIRGear gear=smmIRSaveGear();
@@ -302,6 +310,8 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
         smmRPFinish(lease);
         if (current_round()==0 && !handling_choice() && !smmIRRestorePendingGear()) abort("Could not restore the pre-route equipment. Route stopped; saved outfit retained for iotmroute reset.");
         if (current_round()==0 && !handling_choice()) smmMuseumRetainGains(before_inventory);
+        if (work.kind!="museum.deposit") smmTargetRecord(lease.epoch,"iotm."+work.kind,result.turns,
+            work.kind=="collection.farm" ? work.product : $item[none],before_targets,smmTargetHoldings());
         result.displayed=get_property("smm.IR.lastMuseumDeposit");
         boolean consumed=result.success || result.turns>0 || result.meat_delta<0;
         SmmRPResource [string] after_resources=smmIRResources();

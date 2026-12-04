@@ -34,6 +34,23 @@ void main() {
  SmmIRResult result=smmIRExecute(work);
  check(!result.attempted && !result.success && result.reason=="insufficient unreserved MP for the explicit skill","an unavailable MP wallet refuses before preparation or casting");
  check(!smmIRCast($skill[Leash of Linguini]),"a missing skill and MP never launch native recovery");
+ clear(smmIRActions); clear(smmIRWorkers); clear(reserved);
+ work.kind="collection.farm"; work.cast=$skill[none]; work.allowed_turns=1; work.product=$item[fat loot token]; work.option=500000;
+ SmmMuseumGoal goal; goal.known=true; goal.first=2; goal.first_minimum=1; goal.tenth=1;
+ smmMuseumGoals[work.product]=goal; smmMuseumKeeps[work.product]=0;
+ check(smmIRWorkProgress(work)>0,"a registered target's known ordinary drop chance supplies proportional rank utility");
+ smmIRAdd("body.collection","one collection attempt",work,0,100,"",0);
+ pools["turns.paid"]=new SmmRPResource("turn",1,true,""); pools["route.paid"]=pools["turns.paid"];
+ context.collection=true; context.collection_budget=0;
+ plan=smmRPSolve(smmIRActions,pools,reserved,context);
+ check(plan.quantity["body.collection"]==0,"a collection premium never bypasses the configured loss budget");
+ context.collection_budget=100;
+ plan=smmRPSolve(smmIRActions,pools,reserved,context);
+ check(plan.quantity["body.collection"]==1,"an explicitly funded collection attempt competes in the shared plan");
+ reserved[0]=new SmmRPReservation("turns.paid","other.task",1);
+ plan=smmRPSolve(smmIRActions,pools,reserved,context);
+ check(plan.quantity["body.collection"]==0,"collection farming preserves another task's adventure hold");
+ check(!smmIRCollectionFarmReady(work),"a logged-out collection worker refuses before any game action");
  if (failures==0) print("PASS smmIotmBodyBudgetTest: "+checks+" checks");
  else print("FAILED smmIotmBodyBudgetTest: "+failures+" of "+checks);
 }

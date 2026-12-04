@@ -2,7 +2,8 @@
 
 Some Display Case items cannot be bought: they only come from an action, and usually from a random result. Meat buys everything else, so reaching the Museum top ten for these items is the first claim on each day's resources. The register is the list of those items, where each comes from, and how far each is from the top ten.
 
-It only reads. It never adventures, buys, sells or moves an item.
+The `targets` command only reads. The daily grind and IoTM route consume the
+same target classification and ranking policy when choosing collection work.
 
 ## Commands
 
@@ -71,7 +72,43 @@ When every listed collector has exactly one copy, the source column says the ite
 
 ## Measured rate
 
-When a daily grind that names a collection target completes, it adds to three preferences for that item: `smm.target.<item id>.days`, `.turns` and `.gained`. `targets item <name>` prints them and, from the stored ranking, how many more days of that grind the top ten and sole first place would take at that rate. Nothing is estimated before a first completed grind.
+Production evidence is stored outside Git in
+`data/smm-target-progress-<player id>.txt`. Legacy grind blocks and IoTM route
+workers record observed changes across inventory, closet, storage, free pulls,
+equipment, shop and Display Case. Moving stock cannot create a gain. An intended
+grind or route collection target also records zero-reward attempts. Partial
+outcomes retain their observed acquisitions. Epoch changes are not attributed.
+
+Rows aggregate by date/ascension, source and item. A calendar date counts once
+even with multiple sources or an ascension. `targets item` reports aggregate
+rates and a breakdown by source. Costs of one action appear against each of
+its outputs and must not be added across items. These are acquisition rates,
+not realised sales or proof that every observed action succeeded.
+
+The new observed-day history supplies the rate once any exists for an item.
+Until then, the old `smm.target.<item id>.days`, `.turns` and `.gained`
+preferences remain a historical fallback. The histories are not combined,
+which avoids counting overlapping days twice. No gain means no forecast.
+
+## Collection decisions (December 4)
+
+The independent Spacegate, FantasyRealm, PirateRealm, Daily Dungeon and Drip
+grinds run in register order: closest unmet top-ten target, then closest first
+place, then unknown rankings. Explicit per-grind disable settings and funded
+collection-loss limits still apply. Named grinds now enter their existing
+reservation boundary before running. Buyable/ignored items cannot supply a
+collection exemption merely because the finished item is untradeable.
+
+The route generates one-turn collection attempts for known register targets
+with an unmet stored first-place gap and a known ordinary drop in an already
+configured reachable all-combat land zone. They compete with cash and other
+uses of the same adventures, include combat and turn opportunity cost, and
+cannot exceed the configured collection-loss budget (zero by default).
+Each worker rechecks access, target need, resource holds and readiness. Sword
+loot replacement, Lucky and pending forced noncombats refuse these workers.
+Conditional drops and unmodeled access purchases supply no assumed yield.
+Offline checks cover no-drop evidence, source/day aggregation, conserved
+stock, budget exclusion and shared adventure holds. Live acceptance is separate.
 
 ## Not done yet
 

@@ -756,6 +756,7 @@ int [item] gGrindResaleStockMark;
 int gGrindLogMark;
 string gGrindReceiptFileOverride;
 int gGrindCollectionLossMark;
+string gGrindTargetEpoch;
 
 string dailyGrindSessionLog() {
  string [int] logs = session_logs(1);
@@ -851,6 +852,7 @@ int dailyGrindCollectionBudget() {
 boolean dailyGrindCollectionNeeded(string name) {
  item target = dailyGrindCollectionTarget(name);
  if (target == $item[none] || target.tradeable || !is_displayable(target)) return false;
+ if (!smmTGIsTarget(target)) return false;
  if (!smmMuseumStored(target)) return false; // readiness never fetches a missing rank
  SmmMuseumGoal goal = smmMuseumGoal(target);
  if (!goal.known) return false;
@@ -861,6 +863,12 @@ boolean dailyGrindCollectionFunded(string name) {
  return dailyGrindCollectionNeeded(name)
   && smmDailyCollectionCanFund(get_property("_smm.grind.collectionCommitted").to_int(), get_property("_smm.grind.reserved." + name).to_int(),
    dailyGrindCollectionTurns(name), kTurnValue, dailyGrindCollectionBudget());
+}
+
+int dailyGrindCollectionPriority(string name) {
+ item target=dailyGrindCollectionTarget(name);
+ if (target==$item[none] || !smmTGIsTarget(target) || !smmMuseumStored(target)) return 2000000000;
+ return smmTGSortKey(smmTGRow(target));
 }
 
 boolean dailyGrindMayRun(string name) {
@@ -921,6 +929,7 @@ int [item] dailyGrindHoldings() {
 }
 
 void dailyGrindBegin() {
+ gGrindTargetEpoch=smmRPEpoch();
  gGrindReceiptFileOverride = "";
  dailyGrindMigrateHistory();
  gGrindTurnMark = total_turns_played();
@@ -1010,6 +1019,7 @@ void dailyGrindEnd(string name, boolean completed) {
  boolean completeLog = log.length() >= gGrindLogMark;
  SmmDailyItemReceipt [item] receipts = smmDailyItemReceipts(completeLog ? log.substring(gGrindLogMark) : "");
  int [item] after = dailyGrindHoldings();
+ smmTargetRecord(gGrindTargetEpoch,"grind."+name,turns,dailyGrindCollectionTarget(name),gGrindInventoryMark,after);
  boolean [item] items;
  foreach it in after items[it] = true;
  foreach it in gGrindInventoryMark items[it] = true;
@@ -7488,8 +7498,11 @@ void dailyGrind() {
 	}
 
 	// stuff that doesn't need item drop or banishes
-	if (dailyGrindMayRun("spacegate")) {
-		dailyGrindBegin();
+	string [int] collectionTasks={"spacegate","fantasyRealm","pirateRealm","dailyDungeon","drip"};
+	sort collectionTasks by dailyGrindCollectionPriority(value);
+	foreach collectionIndex, collectionTask in collectionTasks {
+	if (collectionTask=="spacegate" && dailyGrindMayRun("spacegate")) {
+		dailyGrindBegin("spacegate");
 		try {
 			saveAndSetProperty("choiceAdventure1251", "6");
 			grindSpacegate(gkSpacegateCoordinates);
@@ -7501,8 +7514,8 @@ void dailyGrind() {
 
 	// FANTASYREALM: fr.ash picks the reward closest to Museum #1 (smm.frTarget names one instead)
 	boolean frAlreadyDone = "_fantasyRealmDone".get_property().to_boolean();
-	if (frAlreadyDone || dailyGrindMayRun("fantasyRealm")) {
-		dailyGrindBegin();
+	if (collectionTask=="fantasyRealm" && (frAlreadyDone || dailyGrindMayRun("fantasyRealm"))) {
+		dailyGrindBegin("fantasyRealm");
 		if (!frAlreadyDone)
 			cli_execute("fr best");
 		item frTargetItem = get_property("_smm.frTarget").to_item();
@@ -7520,21 +7533,22 @@ void dailyGrind() {
 
 	// PIRATE REALM
 	item prGoalItem = $item[Red Roger's reliquary];
-	if (my_session_items(prGoalItem) <= 0 && !"_smm.PirateRealmDone".get_property().to_boolean() && dailyGrindMayRun("pirateRealm")) {
-		dailyGrindBegin();
+	if (collectionTask=="pirateRealm" && my_session_items(prGoalItem) <= 0 && !"_smm.PirateRealmDone".get_property().to_boolean() && dailyGrindMayRun("pirateRealm")) {
+		dailyGrindBegin("pirateRealm");
 		cli_execute("pr short"); // grind PirateRealm
 		dailyGrindEnd("pirateRealm");
 	}
 
-	if (dailyGrindMayRun("dailyDungeon")) {
-		dailyGrindBegin();
+	if (collectionTask=="dailyDungeon" && dailyGrindMayRun("dailyDungeon")) {
+		dailyGrindBegin("dailyDungeon");
 		grindDailyDungeon();
 		dailyGrindEnd("dailyDungeon");
 	}
-	if (dailyGrindMayRun("drip")) {
-		dailyGrindBegin();
+	if (collectionTask=="drip" && dailyGrindMayRun("drip")) {
+		dailyGrindBegin("drip");
 		grindDrip();
 		dailyGrindEnd("drip");
+	}
 	}
 
 	if (get_property("dolphinItem") != "") {
