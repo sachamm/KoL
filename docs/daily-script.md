@@ -246,6 +246,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyGate.ash` | Booking and price check, free MP. |
 | `scripts/smmDailyFence.ash` | Persistent fence ownership, transfer intent and recovery. |
 | `scripts/smmDailyLegacy.ash` | Today's code, one function per task. |
+| `scripts/smmDailyNew.ash` | The plan profile's code for the tasks that wrapped `dailyGrind()`, with game-state done-tests. |
 | `scripts/smmDailyTasks.ash` | The new tasks, the audit table, and the day's task list. |
 | `scripts/smmCompletion.ash` | The completionism phase: the checklist and the Leprecondo, Heartstone and locket sweeps. |
 | `scripts/smmHeartstone.ash` | Which Heartstone letter to steal next. Used by the phase and by the consult script. |
