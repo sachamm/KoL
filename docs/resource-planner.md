@@ -46,6 +46,22 @@ liver on purpose. The manual PvP fill-up (`tquillaFillUpPVP`) still eats and
 drinks directly. Other combat/setup skills require their own explicit models
 and enforcement; pool registration does not intercept native methods
 globally.
+Banish sources also have slot pools (`banish.snokebomb`, `banish.hatred`,
+`banish.latte`, `banish.heartstone` and others; `resources status all` lists
+them). Each holds the number of monsters the source keeps banished at once,
+from KoLmafia r29462's BanishManager (one for most sources; Beancannon five,
+Banishing Shout and Howl of the Alpha three). Using a source whose slots are
+full replaces its oldest banish, so work that needs its banish to last holds
+the slot, for example `resources reserve banish.snokebomb bounty 1`, and the
+shared banish selector gives that source to no other owner until the hold is
+released or the day ends. Turn-limited banishes keep their native durations;
+with no holds, banish selection is unchanged.
+
+smmUtils' `burnMP` (mood upkeep and `burn` casts, which the legacy code calls
+after breakfast and between grinds) also keeps MP held by another owner: a
+reserve becomes at least the hold and a positive amount is cut to what lies
+above it.
+
 Shared skill selectors also honor explicit MP holds, even for skills without
 a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
 active reservation, the prior selector eligibility behavior is retained.
