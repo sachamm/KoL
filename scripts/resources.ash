@@ -31,6 +31,43 @@ record SmmBTTimedRequest {
     string costs;
 };
 
+record SmmRPSetupRequest {
+    string description;
+    int order;
+    boolean known;
+    float opportunity;
+    string costs;
+    string gains;
+    string caps;
+    int cash;
+    int paid_turns;
+    string goal;
+};
+
+int [string] smmRPSetupUnits(string text,int limit) {
+    int [string] result;
+    if (text=="") return result;
+    if (text.starts_with(",") || text.ends_with(",") || text.contains_text(",,")) abort("Empty preparation resource entry.");
+    foreach i, pair in text.split_string(",") {
+        matcher entry=create_matcher("^([A-Za-z0-9._:-]+)=([0-9]{1,10})$",pair);
+        if (!entry.find() || !smmRPIdentifier(entry.group(1))) abort("Malformed preparation resource: "+pair);
+        int units=entry.group(2).to_int();
+        if (units<1 || units>limit || (result contains entry.group(1))) abort("Invalid or duplicate preparation resource: "+pair);
+        result[entry.group(1)]=units;
+    }
+    return result;
+}
+
+SmmRPPreparation smmRPSetupModel(SmmRPSetupRequest request) {
+    SmmRPPreparation result;
+    result.description=request.description; result.order=request.order; result.known=request.known;
+    result.opportunity=request.opportunity; result.cash=request.cash; result.paid_turns=request.paid_turns; result.goal=request.goal;
+    result.costs=smmRPSetupUnits(request.costs,1000000);
+    result.gains=smmRPSetupUnits(request.gains,1000000);
+    result.caps=smmRPSetupUnits(request.caps,1000000000);
+    return result;
+}
+
 SmmRPContext smmRPDefaultContext(string owner,int collection_budget);
 
 void smmBTTimeline(string sourceFile,string rewardFile,string initialFile,string eventFile,int horizon,string owner) {
@@ -152,6 +189,7 @@ void smmRPUsage() {
     print("resources reserve-plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources marginal-values <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget] — compare loss from each remaining resource unit");
     print("resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights> — forecast verified free MP preparation before an economic block");
+    print("resources funded-setup-plan <actions> <preparations> <resources> <holds-or-dash> <owner> <turn-value> <collection-budget> — read-only supplied-state financing forecast");
     print("resources demo — synthetic competing allocations; no game actions");
     print("resources banish-plan <needs.txt> <prices.txt> <owner> — compare complete banish horizons; no execution");
     print("resources reserve-banish-plan <needs.txt> <prices.txt> <owner> — reserve a reviewed live allocation");
@@ -168,6 +206,25 @@ void main(string arguments) {
         smmRPStatus(count(args)>1 && args[1] == "all"); return;
     }
     if (args[0] == "demo") { smmRPDemo(); return; }
+    if (args[0]=="funded-setup-plan" && count(args)==8 && smmRPIdentifier(args[5]) && smmRPNatural(args[6]) && smmRPNatural(args[7])) {
+        SmmRPAction [string] actions=smmRPReadRequests(args[1]);
+        SmmRPSetupRequest [string] requests; SmmRPPreparation [string] preparations;
+        SmmRPResource [string] pools; SmmRPReservation [int] holds;
+        if (!file_to_map(args[2],requests) || count(requests)==0 || !file_to_map(args[3],pools) || count(pools)==0)
+            abort("Cannot read nonempty preparation and physical resource forecasts.");
+        if (args[4]!="-" && !file_to_map(args[4],holds)) abort("Cannot read supplied holds; use - for an explicitly empty ledger.");
+        foreach id, request in requests preparations[id]=smmRPSetupModel(request);
+        int budget=args[7].to_int();
+        SmmRPContext context=new SmmRPContext(args[5],args[6].to_int(),budget>0,budget,20000);
+        SmmRPPreparedPlan plan=smmRPSolveFundedPrepared(actions,preparations,pools,holds,context);
+        if (!plan.valid) abort("Funded preparation forecast refused: "+plan.error);
+        print("Funded block forecast: economic "+plan.economic+" Meat; objective "+plan.objective+"; collection loss funding "+plan.collection_spent+" / "+budget
+            +"; "+plan.nodes+" total nodes; "+(plan.optimal ? "optimal within supplied staged model" : "bounded search result"),"blue");
+        foreach step, id in plan.preparations print("First "+step+": "+id+" — "+preparations[id].description);
+        smmRPReport(plan.allocation,actions,context);
+        print("Read-only supplied-state forecast. Setup costs are deducted above; the downstream allocation excludes them. No live reads, purchases, casts or reservations. Observe setup and replan before spending future capacity.");
+        return;
+    }
     if (args[0]=="setup-plan" && count(args)==5 && smmRPIdentifier(args[3]) && smmRPNatural(args[4])) {
         SmmRPAction [string] actions=smmRPReadRequests(args[1]);
         SmmRPPrepPrice [string] prices;
