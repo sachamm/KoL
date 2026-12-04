@@ -52,7 +52,7 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 
 ## 3. Completionism
 
-- [ ] **IoTM tattoo acquisition and trophies.** `completion.read` now reads unlocked tattoo image identifiers from `account_tattoos.php` (2026-12-02, six parser regressions; page structure inspected live without turns). Map the IoTM kits to these identifiers and price missing unlocks against their currencies before buying them; trophy discovery remains separate. [Completion audit](iotm-completion-audit.md#tattoo-reading)
+- [ ] **Trophies and outfit tattoos.** The December 4 implementation maps ten consumable IoTM tattoo kits, reports their permanent state/currency recipes, and supplies funded, reserve-aware route acquisition/use workers. Trophy discovery and outfit-based tattoo claims remain separate from those consumable kits. [Completion audit](iotm-completion-audit.md#tattoo-reading)
 - [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
 - [ ] **Locket route carriers.** Broader conditional-drop evaluation. The December 3 pass evaluates every eligible available locket target before the bounded final plan, replacing the old twelve-target raw-loot shortlist. [iotm-route.md](iotm-route.md)

@@ -32,7 +32,7 @@ the worn tattoo or buying anything. It reports the unlocked tattoo image
 identifiers from the list after the page's heading. An unreadable or partial
 page is unknown, not proof of missing tattoos. Six offline regressions cover
 the live page structure, duplicate images, the current tattoo, unrelated art,
-and invalid or empty pages. Acquisition and trophy work is tracked in TODO.md.
+and invalid or empty pages.
 
 ## Summary
 
@@ -152,3 +152,32 @@ Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receive
 ## Not covered, and what the phase needs next
 
 Zones no IoTM opens, shop gear never bought with an IoTM currency, and the live checks and tattoo reader the phase still needs are listed in [TODO.md](TODO.md#3-completionism).
+
+## Consumable tattoo acquisition (December 4)
+
+Ten kit mappings now link the actual unlocked sigils to Spacegate,
+FantasyRealm, Bastille, Party, Guzzlr, burning leaves, TakerSpace, CyberRealm,
+and Interesting Coin's bear/bull tattoos. `completion.read` reports each kit's
+state, current holdings and physical currency recipe where native data knows it.
+The mappings follow the maintained
+[av-snapshot tattoo register](https://github.com/m-e-meyer/av-snapshot/blob/main/RELEASE/data/av-snapshot-tattoos.txt),
+not the kit's own item artwork.
+
+The IoTM route can use an owned spare kit, trade surplus physical currencies
+at an accessible native coinmaster, burn 11,111 leaves, or craft the TakerSpace
+kit from 6 rum, 1 anchor, 1 mast and 6 gold. Unknown acquisition recipes never
+become free purchases. Existing Museum stock, currency reserves, competing
+resource uses and current-epoch holds are preserved. TakerSpace inputs use
+conservative opportunity prices based on competing products.
+
+Permanent progress uses the existing `smm.IR.collectionBudget` loss allowance
+(zero by default). Its utility score is separate from Meat income. Each worker
+reads the actual tattoo page immediately before acquisition, verifies exact
+inputs and the kit count, uses one kit, and requires the new sigil on a fresh
+page with unchanged turns, adventures, Meat and MP. An unreadable page cannot
+claim a missing tattoo. A kit produced for this unlock is consumed in the same
+worker, preserving previously held copies. `smm.IR.tattoos=false` disables it.
+
+Current KoLmafia passes 164 completion checks plus the shop and liquidation
+regressions. No live kit was acquired or consumed. Outfit-based tattoos and
+trophies are tracked separately in TODO.md.

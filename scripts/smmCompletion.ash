@@ -20,6 +20,7 @@
 
 import <smmDailyCore.ash>
 import <smmHeartstone.ash>
+import <smmTattoos.ash>
 
 boolean smmCSettings =
 	smmDDeclare("completionTurns", "100", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
@@ -152,22 +153,6 @@ int smmCFurniturePick(boolean [int] missing, string [int] blocked, int [int] tri
 // ---------------------------------------------------------------------------
 // Game state
 
-boolean smmCTattooPageValid(string page) {
-	string lower=page.to_lower_case();
-	return lower.contains_text("change your tattoo") && lower.contains_text("these are the tattoos you have unlocked:");
-}
-
-// Read only the unlocked list, not the currently worn tattoo or page artwork.
-// Image identifiers are stable even when a tattoo has no textual name.
-boolean [string] smmCTattoos(string page) {
-	boolean [string] tattoos;
-	if (!smmCTattooPageValid(page)) return tattoos;
-	int start=page.to_lower_case().index_of("these are the tattoos you have unlocked:");
-	matcher images=create_matcher("(?i)<img\\b[^>]*\\bsrc\\s*=\\s*[\"']?(?:https?://[^/\"' >]+)?/?otherimages/sigils/([a-z0-9_]+)\\.gif",page.substring(start));
-	while (images.find()) tattoos[images.group(1).to_lower_case()]=true;
-	return tattoos;
-}
-
 string kSmmCTurnsKey = "_smm.completion.turnsUsed";
 string kSmmCBadZonesKey = "_smm.completion.badZones";
 string kSmmCNewKey = "_smm.completion.newMonsters";
@@ -298,6 +283,14 @@ void smmCReadTattoos() {
 	string names;
 	foreach image in tattoos names+=(names=="" ? "" : ", ")+image;
 	smmCRow("tattoos",count(tattoos)+" unlocked tattoo images",names);
+	foreach kit, image in smmTattooKits() {
+		string cost;
+		foreach currency, amount in sell_cost(kit.seller,kit) cost+=(cost=="" ? "" : ", ")+amount+" "+currency;
+		if (kit==$item[super-heated leaf]) cost="11111 inflammable leaves";
+		if (kit==$item[jolly roger tattoo kit]) cost="6 rum, 1 anchor, 1 mast, 6 gold (TakerSpace)";
+		smmCRow("tattoo "+image,tattoos[image] ? "unlocked" : "missing: "+kit,
+			tattoos[image] ? "" : available_amount(kit)+" kits held"+(cost=="" ? "; no priced currency recipe" : "; currency recipe: "+cost)+"; route acquisition uses the funded collection-loss budget");
+	}
 }
 
 // Writes the missing locket monsters, with the zones KoLmafia lists for each,

@@ -25,6 +25,18 @@ void main() {
 	check(!smmCTattooPageValid("These are the tattoos you have unlocked:"),"partial pages are not trusted");
 	check(smmCTattooPageValid("Change Your Tattoo: These are the tattoos you have unlocked:")
 		&& count(smmCTattoos("Change Your Tattoo: These are the tattoos you have unlocked:"))==0,"a valid empty list is readable");
+	string [item] kits=smmTattooKits();
+	check(count(kits)==10 && kits[$item[FantasyRealm tattoo kit]]=="frtat" && kits[$item[Spacegate Initiative tattoo unit]]=="sgtat","known consumable kits map to tattoo sigils rather than their item artwork");
+	check(kits[$item[jolly roger tattoo kit]]=="tstat" && kits[$item[super-heated leaf]]=="al_tat" && kits[$item[virtual cybertattoo]]=="cybertat","workshed leaf and cyber permanent unlock identifiers are explicit");
+	check(!smmTattooMissing($item[FantasyRealm tattoo kit],"Please log in"),"an unreadable tattoo page cannot authorize a kit purchase");
+	check(!smmTattooMissing($item[seal tooth],tattooPage),"an unmapped usable item cannot be consumed as a tattoo kit");
+	string ownedTattoo="Change Your Tattoo: These are the tattoos you have unlocked:<img src='otherimages/sigils/frtat.gif'>";
+	check(!smmTattooMissing($item[FantasyRealm tattoo kit],ownedTattoo) && smmTattooMissing($item[Spacegate Initiative tattoo unit],ownedTattoo),"only an actually missing mapped tattoo can create a new goal");
+	SmmIRWork tattooWork; tattooWork.kind="tattoo.unlock"; tattooWork.product=$item[FantasyRealm tattoo kit]; tattooWork.counter="owned";
+	tattooWork.parameters=smmIRTattooCostKey(tattooWork.product,tattooWork.counter);
+	check(!smmIRTattooDispatch(tattooWork),"logged-out acquisition refuses before reading pages or using a kit");
+	check(smmIRTattooTakerCosts()["taker.rum"]==6 && smmIRTattooTakerCosts()["taker.gold"]==6 && smmIRTattooTakerCosts()["taker.anchor"]==1,"the tattoo declares all shared TakerSpace inputs");
+	check(smmIRTattooPhysicalCosts($item[super-heated leaf],"leaves")[$item[inflammable leaf]]==11111,"the one-time leaf unlock retains its full leaf opportunity cost");
 
 	// what the locket lacks
 	boolean [monster] none;
