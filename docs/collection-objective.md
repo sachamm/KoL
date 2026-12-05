@@ -109,3 +109,16 @@ follows upstream
 and [`garboValue.ts`](https://github.com/loathers/garbage-collector/blob/main/packages/garbo/src/garboValue.ts).
 The seven-case fixture covers stale/unknown inputs, missing retained value,
 explicit utility, completed tiers and JSON omission of unknown rows.
+
+### Display Case transfer previews and receipts
+
+`dc --dry-run` now propagates through top10/auto, addall, IoTM-wide,
+location-wide and shelf-wide transfers, alongside top1 and rankup. Projected
+receipts are labeled and leave inventory, closet, storage and the case alone.
+Deposits use only eligible owned inventory/closet/storage, preserve operating
+reserves, exclude locked storage, and never use native retrieval to buy a missing
+copy. Confirmed receipts use the observed case delta even when a native request
+returns false or only part of the request moved. A success flag without a case
+change yields no receipt. Museum policy still keeps existing case copies unless
+removal was explicitly enabled. The offline fixture exercises all transfer CLI
+paths and refused, partial and stalled requests using synthetic stock.

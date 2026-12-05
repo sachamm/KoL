@@ -23,7 +23,8 @@ measurements and the remaining implementation/research work stay below.
 
 The December 4 code-only pass adds shared organ/cast/macro enforcement,
 native banish costs and source holds, register-driven collection attempts and
-source receipts, burning-leaf fights, contextual Photo Booth effects, ten
+source receipts, complete Display Case transfer dry runs and observed transfer
+receipts, burning-leaf fights, contextual Photo Booth effects, ten
 consumable tattoo mappings with funded acquisition, observed realm outcomes,
 and a measured Fiesta target chooser. Changes are committed in both repos;
 offline verification is recorded in the supporting documents. No live account

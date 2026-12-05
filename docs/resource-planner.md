@@ -370,3 +370,9 @@ finished soda inventory are required. `mp.nuns`, `mp.oscus`, `mp.chill` and
 holds before selecting or dispatching them. Bat-wing equipment restores in
 finally; failed restoration stops further actions for reconciliation. Native
 forecasts are read-only and must still be executed, observed and replanned.
+
+`rest.free` tracks the native free-rest allowance left after `timesRested`.
+Cincho refills preserve that pool's holds and refill enough points above other
+owners' `cinch.points` reservations. Each rest must confirm free-rest and Cinch
+progress with no cash/turn/adventure loss or epoch change before another request.
+This execution guard does not forecast a free-rest-to-Cinch conversion rate.

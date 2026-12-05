@@ -22,13 +22,74 @@ int gkDCOvershootAmount = get_property("smm.dcOvershootAmount") == "" ? 11 : get
 
 
 
+boolean dcTransferTestMode;
+int [int,string] dcTestRankings;
+int [item] dcTestShelf;
+int [int,string] dcRankings(item it) { return dcTransferTestMode ? dcTestRankings : lookupCollection(it,false); }
+int [item] dcShelfStock(string name) { return dcTransferTestMode ? dcTestShelf : shelfItems(name); }
+string dcCasePage() { return dcTransferTestMode ? "" : rawDisplayCase(); }
+void dcPrintTransferReceipt(int [item] receipt,boolean dryRun) {
+ if (dryRun) print("Dry-run projected changes; no items moved.","blue");
+ if (dcTransferTestMode) { foreach it, quantity in receipt print(quantity+" "+it); }
+ else printReceipt(receipt);
+}
+int dcAcquireCost(item it) { return dcTransferTestMode ? 100 : acquireCost(it,false); }
+record DCOwnedStock { int inventory; int closet; int storage; int displayed; boolean storageAllowed; boolean hasDisplay; };
+DCOwnedStock dcTestStock;
+int dcTestReserved;
+string dcTestTransferAction;
+DCOwnedStock dcReadStock(item it) {
+ if (dcTransferTestMode) return dcTestStock;
+ return new DCOwnedStock(item_amount(it),closet_amount(it),storage_amount(it),display_amount(it),can_interact(),have_display());
+}
+int dcLooseOwned(DCOwnedStock stock) { return max(0,stock.inventory)+max(0,stock.closet)+(stock.storageAllowed ? max(0,stock.storage) : 0); }
+int dcSaveAmount(item it) { return dcTransferTestMode ? dcTestReserved : saveAmount(it); }
+boolean dcMoveOwned(string operation,int quantity,item it) {
+ if (quantity<1 || it==$item[none]) return false;
+ if (dcTransferTestMode) {
+  if (dcTestTransferAction=="") abort("Display Case transfer fixture needs an action callback");
+  string action=dcTestTransferAction;
+  return call boolean action(operation,quantity,it);
+ }
+ switch(operation) {
+ case "storage": return take_storage(quantity,it);
+ case "closet": return take_closet(quantity,it);
+ case "deposit": return put_display(quantity,it);
+ case "withdraw": return take_display(quantity,it);
+ }
+ return false;
+}
+int dcTransferDelta(item it,int delta,boolean dryRun) {
+ if (it==$item[none] || delta==0) return 0;
+ DCOwnedStock stock=dcReadStock(it);
+ if (!stock.hasDisplay) return 0;
+ int before=stock.displayed;
+ delta=delta>0 ? min(delta,dcLooseOwned(stock)) : -min(-delta,max(0,before));
+ if (dryRun || delta==0) return delta;
+ if (delta<0) {
+  boolean ok=dcMoveOwned("withdraw",-delta,it);
+  return -min(-delta,max(0,before-dcReadStock(it).displayed));
+ }
+ int missing=max(0,delta-stock.inventory);
+ if (missing>0 && stock.storageAllowed && stock.storage>0) {
+  boolean ok=dcMoveOwned("storage",min(missing,stock.storage),it);
+ }
+ stock=dcReadStock(it); missing=max(0,delta-stock.inventory);
+ if (missing>0 && stock.closet>0) {
+  boolean ok=dcMoveOwned("closet",min(missing,stock.closet),it);
+ }
+ int available=min(delta,max(0,dcReadStock(it).inventory));
+ if (available>0) { boolean ok=dcMoveOwned("deposit",available,it); }
+ return min(delta,max(0,dcReadStock(it).displayed-before));
+}
+
 void printHelp() {
 	print_html("<h3>dc [<i>options</i>] [<i>command</i>] <i>item</i></h3>");
 	print_html("<br/><small>Replace <i>italicized words</i> with the appropriate argument. Arguments in [square brackets] are optional.</small>");
 	print_html("Display case utilities centered around maintaining top 10 collections. With just an item, print a short summary of the disposition of the given item, including top 10 information. Ex: dc bone abacus");
 
 	print_html("<h4>Options:</h4>");
-	print_html("<br/><strong style=\"color:blue;\">--dry-run</strong>: Print out what the command WOULD do, but does NOT do it. Ex: dc --dry-run top10 bottle of rum (unimplemented except for rankup)");
+	print_html("<br/><strong style=\"color:blue;\">--dry-run</strong>: Print out what the command WOULD do, but does NOT do it. Ex: dc --dry-run top10 bottle of rum; all transfer commands honor this option");
 	print_html("Options always come before the command.");
 
 	print_html("<h4>Item commands:</h4>");
@@ -37,7 +98,7 @@ void printHelp() {
 	print_html("<strong style=\"color:blue;\">top10 <i>item</i></strong>: Add items to make the top 10 -- will save items according to the item saving rules (see below), and will only put smm.dcOvershootAmount (default: 11) more than the next lowest rank if it can't make it to the next higher rank. Copies already in the case are kept; with smm.dcAllowRemoval=true (or smm.IR.museum=false) it also removes copies beyond that amount, and everything if it can't achieve rank #10.");
 	print_html("• For example, if #1 is 200 and #2 is at 100 and you have 123 of that item, 'dc top10 myitem' will add enough to bring you to 111. If you instead had 500 of the same item, it would put in enough to bring you to 211 of that item in your display case.");
 	print_html("<strong style=\"color:blue;\">rankup <i>[max-price-per-item]</i> <i>item</i></strong>: buy as many of item as needed to reach the next rank, and put them into the display case. Use --dry-run to get the cost of ranking up. The default max-price-per-item is the current mall cost of the item * 1.05.");
-	print_html("<strong style=\"color:blue;\">iotm [<i>IotM</i>]</strong>: with no IotM lists IotMs in the database; with an IotM, print top 10 info for each item introduced by the IotM (very partially unimplemented)");
+	print_html("<strong style=\"color:blue;\">iotm [<i>IotM</i>]</strong>: with no IotM lists IotMs in the database; with an IotM, print top 10 info for each item introduced by the IotM");
 	print_html("<strong style=\"color:blue;\">snipemin <i>[max-number-to-buy]</i> <i>item</i></strong>: Buy any minimum-priced items on the mall (unimplemented)");
 	print_html("<strong style=\"color:blue;\">snipe <i>max-price</i> <i>[max-number-to-buy]</i> <i>item</i></strong>: Buy any minimum-priced items on the mall (unimplemented)");
 
@@ -90,7 +151,7 @@ void dcPrintItemDetails(item anItem, int [int, string] top10List) {
 	int itemAmount = item_amount(anItem);
 	int storageAmount = storage_amount(anItem);
 	int closetAmount = closet_amount(anItem);
-	int displayAmount = display_amount(anItem);
+	int displayAmount = dcReadStock(anItem).displayed;
 	int shopAmount = shop_amount(anItem);
 	int total = equippedAmount + familiarEquippedAmount + itemAmount + storageAmount + closetAmount + displayAmount + shopAmount;
 
@@ -174,11 +235,11 @@ DCFirstPlacePlan dcFirstPlacePlan(item it, int highestOther) {
     plan.result = it;
     plan.highestOther = highestOther;
     plan.target = -1;
-    if (highestOther < 0 || !have_display() || !is_displayable(it)) return plan;
+    if (highestOther < 0 || !dcReadStock(it).hasDisplay || !is_displayable(it)) return plan;
     plan.target = highestOther + gkDCOvershootAmount;
-    plan.displayed = display_amount(it);
-    plan.owned = item_amount(it) + closet_amount(it) + (can_interact() ? storage_amount(it) : 0);
-    plan.reserved = saveAmount(it);
+    plan.displayed = dcReadStock(it).displayed;
+    plan.owned = dcLooseOwned(dcReadStock(it));
+    plan.reserved = dcSaveAmount(it);
     // dc's established policy keeps reserved items out and does not pull shop stock.
     int displayShortfall = max(0, plan.target - plan.displayed);
     plan.needed = displayShortfall > 0 ? max(0, displayShortfall + plan.reserved - plan.owned) : 0;
@@ -186,6 +247,7 @@ DCFirstPlacePlan dcFirstPlacePlan(item it, int highestOther) {
 }
 
 DCFirstPlacePlan dcFirstPlacePlan(item it) {
+ if (dcTransferTestMode) return dcFirstPlacePlan(it,isValidTop10List(dcTestRankings) ? rank1Amount(dcTestRankings) : -1);
     int highestOther = -1;
     if (have_display() && is_displayable(it)) {
         string key = "_smm.DCFirstRivalFor" + to_int(it);
@@ -215,18 +277,14 @@ int dcFillFirstPlace(item it, boolean dryRun) {
         + " + " + gkDCOvershootAmount + "), reserve " + plan.reserved + ", "
         + (dryRun ? "would add " : "adding ") + toMove);
     if (dryRun || toMove == 0) return 0;
-    int missing = max(0, toMove - item_amount(it));
-    if (missing > 0 && can_interact()) take_storage(min(missing, storage_amount(it)), it);
-    missing = max(0, toMove - item_amount(it));
-    if (missing > 0) take_closet(min(missing, closet_amount(it)), it);
-    if (item_amount(it) < toMove || !put_display(toMove, it)) return -1;
+    if (dcTransferDelta(it,toMove,false)!=toMove) return -1;
     return toMove;
 }
 
 int neededToMoveUpOneRank(item anItem, int [int, string] top10List) {
 	int invAmount = item_amount(anItem);
-	int availableAmount = item_amount(anItem) + storage_amount(anItem) + closet_amount(anItem) - saveAmount(anItem);
-	int displayAmount = display_amount(anItem);
+	int availableAmount = max(0,dcLooseOwned(dcReadStock(anItem))-dcSaveAmount(anItem));
+	int displayAmount = dcReadStock(anItem).displayed;
 
 	int goalAmount;
 	int ourRank;
@@ -277,8 +335,8 @@ int neededToMoveUpOneRank(item anItem, int [int, string] top10List) {
 int calcHighestGoalAmount(item anItem, int [int, string] top10List) {
     assert(isValidTop10List(top10List), "calcHighestGoalAmount: not a valid top 10 list");
 
-	int displayAmount = display_amount(anItem);
-	int availableAmount = available_amount(anItem) - saveAmount(anItem);
+	int displayAmount = dcReadStock(anItem).displayed;
+	int availableAmount = max(0,dcLooseOwned(dcReadStock(anItem))-dcSaveAmount(anItem));
 
 	int goalAmount = availableAmount + displayAmount;
 	if (goalAmount < rank10Amount(top10List)) {
@@ -318,80 +376,38 @@ int calcHighestGoalAmount(item anItem, int [int, string] top10List) {
 // removes items to enforce the above rules only when smm.dcAllowRemoval=true or smm.IR.museum=false
 // follows the item saving rules (see help)
 // returns the delta of items put in/taken out of the case
-int top10Item(item anItem, int [int, string] top10List) {
-	if (!isValidTop10List(top10List))
-		return 0;
-	int displayAmount = display_amount(anItem);
-	int goalAmount = calcHighestGoalAmount(anItem, top10List);
-	int putAmount = goalAmount - displayAmount;
-
-	if (putAmount > 0) {
-		int invAmount = item_amount(anItem);
-		if (putAmount > invAmount) {
-			take_storage(min(storage_amount(anItem), putAmount - invAmount), anItem);
-			invAmount = item_amount(anItem);
-		}
-		if (putAmount > invAmount) {
-			take_closet(min(closet_amount(anItem), putAmount - invAmount), anItem);
-			invAmount = item_amount(anItem);
-		}
-		// DON'T take from the shop
-// 		if (putAmount > invAmount) {
-// 			take_shop(min(shop_amount(anItem), putAmount - invAmount), anItem);
-// 			invAmount = item_amount(anItem);
-// 		}
-
-		print("dc: you have " + displayAmount + " " + anItem + " in the case and we want to get to " + goalAmount + ", adding " + putAmount, "blue");
-		put_display(putAmount, anItem);
-	} else if (putAmount < 0) {
-		// Museum policy: copies already in the case stay there. Deposits aim at #1, so trimming
-		// to the best rank reachable today only undoes them. smm.dcAllowRemoval=true restores trimming.
-		if (get_property("smm.IR.museum") != "false" && get_property("smm.dcAllowRemoval") != "true") {
-			print("dc: you have " + displayAmount + " " + anItem + " in the case; the top10 goal is " + goalAmount + ", keeping the extra " + (-putAmount) + " in the case (set smm.dcAllowRemoval=true to remove)", "blue");
-			return 0;
-		}
-		string logColour = "orange";
-		if (-putAmount == displayAmount) logColour = "red"; // we're taking everything out of the dc (will affect future shelf operations)
-		print("dc: you have " + displayAmount + " " + anItem + " in the case and we want to get to " + goalAmount + ", removing " + (-putAmount), logColour);
-		take_display(-putAmount, anItem);
-	} else
-		print("dc: you have " + displayAmount + " " + anItem + " in the case and we want to get to " + goalAmount + ", doing nothing", "blue");
-
-	return putAmount;
+int top10Item(item anItem,int [int,string] top10List,boolean dryRun) {
+ if (!isValidTop10List(top10List)) return 0;
+ int displayed=dcReadStock(anItem).displayed;
+ int goal=calcHighestGoalAmount(anItem,top10List);
+ int delta=goal-displayed;
+ if (delta<0 && get_property("smm.IR.museum")!="false" && get_property("smm.dcAllowRemoval")!="true") {
+  print("dc: keeping the extra "+(-delta)+" "+anItem+" in the case; removal is disabled.","blue");
+  return 0;
+ }
+ int moved=dcTransferDelta(anItem,delta,dryRun);
+ print("dc: "+anItem+", case "+displayed+", goal "+goal+", "+(dryRun ? "would move " : "confirmed change ")+moved,"blue");
+ return moved;
 }
+int top10Item(item anItem,int [int,string] top10List) { return top10Item(anItem,top10List,false); }
 
-
-
-// puts all of the given item into the dc. follows item saving rules (see help)
-int addallItem(item anItem, int amountToSave) {
-	int invAmount = item_amount(anItem);
-	int displayAmount = display_amount(anItem);
-	int availableAmount = invAmount + storage_amount(anItem) + closet_amount(anItem);
-	int goalAmount = displayAmount + availableAmount;
-
-	// keep some out of the dc
-	goalAmount -= amountToSave;
-
-	int putAmount = goalAmount - displayAmount;
-	retrieve_item(putAmount, anItem);
-
-	if (putAmount > 0) { // we're adding, ignore less than 0
-		print("putting " + putAmount + " " + anItem + " into display case", "blue");
-		put_display(putAmount, anItem);
-	}
-
-	return putAmount;
+// Only owned, eligible loose stock enters the case; no native retrieval can
+// buy a replacement when closet/storage sourcing is disabled or fails.
+int addallItem(item anItem,int amountToSave,boolean dryRun) {
+ DCOwnedStock stock=dcReadStock(anItem);
+ int spare=max(0,dcLooseOwned(stock)-max(0,amountToSave));
+ int moved=dcTransferDelta(anItem,spare,dryRun);
+ print("dc: "+(dryRun ? "would add " : "confirmed deposit ")+moved+" "+anItem,"blue");
+ return moved;
 }
-
-int addallItem(item anItem) {
-	return addallItem(anItem, saveAmount(anItem));
-}
-
+int addallItem(item anItem,int amountToSave) { return addallItem(anItem,amountToSave,false); }
+int addallItem(item anItem,boolean dryRun) { return addallItem(anItem,dcSaveAmount(anItem),dryRun); }
+int addallItem(item anItem) { return addallItem(anItem,false); }
 
 
 void listIotM(item anIotM) {
 	foreach idx, anItem in iotmItems()[anIotM] {
-		dcPrintItemDetails(anItem, lookupCollection(anItem, false));
+		dcPrintItemDetails(anItem, dcRankings(anItem));
 		print("");
 	}
 }
@@ -505,7 +521,7 @@ void dcMuseumCacheStatus() {
 
 
 
-void main(string arguments) {
+void dcCommand(string arguments) {
 	//arguments = arguments.to_lower_case(); NO!
 	string [] argv = split_string(arguments, " ");
 	int [item] receipt;
@@ -541,10 +557,11 @@ void main(string arguments) {
 	// PROCESS ARGS: everything else
 	boolean [string] kAcceptedOptions = {"--dry-run": true};
 	boolean [string] kAcceptedCommands = {"target": true, "top1": true, "top10": true, "auto": true, "addall": true, "rankup": true,
-		"iotm": true, "iotmtop10": true, "loc": true, "top10loc": true, "list": true, "snipe": true, "snipemin": true, "shelf": true, "shelves": true, "top10shelf": true, "addallshelf": true};
+		"iotm": true, "iotmtop10": true, "loc": true, "top10loc": true, "info": true, "list": true, "snipe": true, "snipemin": true, "shelf": true, "shelves": true, "top10shelf": true, "addallshelf": true};
 
 	// options
 	boolean dryRun = argv[0] == "--dry-run";
+ if (dryRun && count(argv)<2) { printHelp(); return; }
 
 	// command -- see kAcceptedCommands
 	int workingIndex = dryRun ? 1 : 0;
@@ -580,7 +597,7 @@ void main(string arguments) {
 		}
 	}
 
-	assert(anItem != $item[none] || command.contains_text("shel") || command.contains_text("loc"), "bad item: " + tempArgv.joinString(" "));
+	assert(anItem != $item[none] || command=="iotm" || command.contains_text("shel") || command.contains_text("loc"), "bad item: " + tempArgv.joinString(" "));
 
 
 	// DO IT
@@ -596,50 +613,51 @@ void main(string arguments) {
             return;
 		case "top10":
 		case "auto":
-			top10List = lookupCollection(anItem, false);
-			top10Item(anItem, top10List);
+			top10List = dcRankings(anItem);
+			top10Item(anItem, top10List,dryRun);
 			break;
 
 		// add all of the given item to the dc
 		case "addall":
-			addallItem(anItem);
+			addallItem(anItem,dryRun);
 			break;
 
 		// cost to get to the next top 10 rank
 		case "rankup":
-			top10List = lookupCollection(anItem, false);
+			top10List = dcRankings(anItem);
 			if (!isValidTop10List(top10List)) {
 				dcPrintItemDetails(anItem);
 				return;
 			}
 			if (dryRun)
 				printTop10List(top10List);
-			int acquireCost = acquireCost(anItem, false);
-			int saveAmount = saveAmount(anItem);
+			int acquireCost = dcAcquireCost(anItem);
+			int saveAmount = dcSaveAmount(anItem);
 			int moveUpTotal = neededToMoveUpOneRank(anItem, top10List);
-			int availableAmount = available_amount(anItem) - saveAmount;
-			int acquireAmount = moveUpTotal - availableAmount;
+			int availableAmount = max(0,dcLooseOwned(dcReadStock(anItem))-saveAmount);
+			int acquireAmount = max(0,moveUpTotal - availableAmount);
 			int totalCost = acquireAmount * acquireCost;
 			print(moveUpTotal + " to move up to the next rank, have " + availableAmount + " available, need to acquire " + acquireAmount + " more, acquire @ " + acquireCost  + ", total: ~" + totalCost);
 			if (!dryRun) {
-				fullAcquire(anItem, moveUpTotal + saveAmount, numberArgument);
-				top10Item(anItem, top10List);
+				if (acquireAmount>0) fullAcquire(anItem, max(0,moveUpTotal) + saveAmount, numberArgument);
+				top10Item(anItem, top10List,dryRun);
 			}
 			break;
 
 		// Item of the Month processing
 		case "iotm":
-			if (anItem == $item[none])
-				foreach anItem in iotmItems()
-					print(anItem + " @ " + historical_price(anItem));
-			else
+			if (anItem == $item[none]) {
+				foreach it in iotmItems()
+					print(it + " @ " + historical_price(it));
+    return;
+   } else
 				listIotM(anItem);
 			break;
 
 		case "iotmtop10":
 			foreach idx, it in iotmItems()[anItem] {
-				top10List = lookupCollection(it, false);
-				top10Item(it, top10List);
+				top10List = dcRankings(it);
+				top10Item(it, top10List,dryRun);
 				print("");
 			}
 			break;
@@ -652,14 +670,14 @@ void main(string arguments) {
 			foreach idx, m in get_monsters(aLocation) {
 				foreach it in m.item_drops() {
 					itemsInLocation++;
-					top10List = lookupCollection(it, false);
+					top10List = dcRankings(it);
 
 					if (command == "loc") {
 						dcPrintItemDetails(it, top10List);
 
 					} else if (command == "top10loc") {
 						print("");
-						int delta = top10Item(it, top10List);
+						int delta = top10Item(it, top10List,dryRun);
 						if (delta != 0)
 							receipt[it] = delta;
 						dcPrintItemDetails(it, top10List);
@@ -668,34 +686,34 @@ void main(string arguments) {
 			}
 
 			print(itemsInLocation + " items in location " + aLocation);
-			printReceipt(receipt);
-			exit;
+			dcPrintTransferReceipt(receipt,dryRun);
+			return;
 
 		// print top 10 details of given item
 		case "list":
 		case "info":
-			top10List = lookupCollection(anItem, false);
+			top10List = dcRankings(anItem);
 			printTop10List(top10List);
 			break;
 
 		// list shelves
 		case "shelves":
-			pageString = rawDisplayCase();
+			pageString = dcCasePage();
 			print("Shelves:");
 			foreach shelfNumber, shelfName in shelves()
 				print(shelfNumber + ": " + shelfName + " (" + shelfItemCount(pageString, shelfName) + " items)");
-			exit;
+			return;
 
 		// operate on a whole shelf
 		case "shelf":
 		case "top10shelf":
 		case "addallshelf":
-			pageString = rawDisplayCase();
+			pageString = dcCasePage();
 
 			if (shelfName == "") shelfName = "Top 10";
 
 			int itemsOnShelf = 0;
-			foreach shelfItem, itemAmount in shelfItems(shelfName) {
+			foreach shelfItem, itemAmount in dcShelfStock(shelfName) {
 				itemsOnShelf++;
 
 				if (command == "shelf") {
@@ -703,23 +721,23 @@ void main(string arguments) {
 
 				} else if (command == "top10shelf") {
 					print("");
-					top10List = lookupCollection(shelfItem, false);
-					int delta = top10Item(shelfItem, top10List);
+					top10List = dcRankings(shelfItem);
+					int delta = top10Item(shelfItem, top10List,dryRun);
 					if (delta != 0)
 						receipt[shelfItem] = delta;
 					dcPrintItemDetails(shelfItem, top10List);
 
 				} else { // addallshelf
 					print("looking at: " + shelfItem);
-					int delta = addallItem(shelfItem);
+					int delta = addallItem(shelfItem,dryRun);
 					if (delta != 0)
 						receipt[shelfItem] = delta;
 					dcPrintItemDetails(shelfItem);
 				}
 			}
 			print(itemsOnShelf + " items on the shelf");
-			printReceipt(receipt);
-			exit;
+			dcPrintTransferReceipt(receipt,dryRun);
+			return;
 
 		default:
 			if (command != "")
@@ -729,7 +747,9 @@ void main(string arguments) {
 	// we want this after most commands
 	if (anItem != $item[none]) {
 		if (count(top10List) == 0 && command != "top10" && command != "auto" && command != "list" && command != "info")
-			top10List = lookupCollection(anItem, false);
+			top10List = dcRankings(anItem);
 		dcPrintItemDetails(anItem, top10List);
 	}
 }
+
+void main(string arguments) { dcCommand(arguments); }
