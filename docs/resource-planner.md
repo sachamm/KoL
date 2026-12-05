@@ -362,10 +362,14 @@ zero-fullness diet allocation. Native casts during a cooperative daily run are
 prepared individually against current MP and reservations before dispatch.
 
 Native MP sources use separate stages, allowing a priced combination such as
-one nuns visit plus soda to beat two bat rests. A maximum of fifteen choices
+one nuns visit plus soda to beat two bat rests. A maximum of sixteen choices
 stays within the sixteen-choice model bound. Every source needs an explicit
 known opportunity price (including a justified zero); normal-mode access and
-finished soda inventory are required. `mp.nuns`, `mp.oscus`, `mp.chill` and
+finished soda/battery inventory are required. Oscus soda forecasts its guaranteed
+200 MP and the eternal car battery 45 MP, rather than their 250/50 averages.
+The native [restore ranges](https://github.com/kolmafia/kolmafia/blob/4838933632865fa6c467b69533848db656035ec0/src/main/resources/data/restores.txt)
+are 200–300 and 45–55. Feasibility must survive the lowest roll; actual gains
+are observed before replanning. `mp.nuns`, `mp.oscus`, `mp.chill` and
 `mp.battery` expose daily charges to holds, and the free-MP worker checks those
 holds before selecting or dispatching them. Bat-wing equipment restores in
 finally; failed restoration stops further actions for reconciliation. Native

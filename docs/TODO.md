@@ -54,8 +54,11 @@ These need the specific live scenario and its outcome, not just a successful com
 
 ## 2. Account ownership and licence
 
-This task is offline only. Do not reconnect or start another account runner
-without renewed authorization.
+Sacha renewed exclusive Tquilla ownership for the December 5 follow-up while
+the account is idle and overdrunk. Live checks use the root/account leases and
+preserve the login hooks. Scenario-specific acceptance still requires the real
+resource, encounter and receipt; an exhausted or overdrunk refusal is not a
+successful encounter test.
 
 The diet optimizer licence was settled on December 1: the repository stays
 private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
@@ -129,6 +132,3 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `slimetubeWithDressup()`: automatic dressup could work in the early turns of the slime tube
 - `dailyFishingGrind()`: automate sea quest
 
-**KoLUtils `smmUtils.ash`**
-
-- `postAdventure()`: could add one for familiar minigame completion
