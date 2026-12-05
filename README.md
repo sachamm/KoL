@@ -12,6 +12,11 @@ git checkout sachamm/KoL
 
 Will require [a recent build of KoLMafia](http://builds.kolmafia.us/job/Kolmafia/lastSuccessfulBuild/).
 
+Dependencies use Mafia's `github owner/repository` declarations and the
+projects' default-branch manifests. Voting-Booth and Bastille install their
+`Release` directories this way; Bastille's current manifest also brings in
+Choice-Override through Git. The old GitHub SVN URLs no longer work.
+
 ## Usage
 
 Not really meant for public use at this point.
