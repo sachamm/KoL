@@ -39,7 +39,7 @@ below have not been declared complete.
 
 These need the specific live scenario and its outcome, not just a successful compile.
 
-- [ ] **December 4 worker acceptance.** Confirm the new reservation boundaries, leaf fights, Photo Booth effects, funded tattoo acquisition/use, owned-outfit tattoo claims, trophy discovery, Cooler Yeti preparation, Peace Turkey selection, opportunistic shrunken-head preparation, bat-wing/Hulk workers, measured workshed/Möbius/Monodent/club/Mayam decisions, Lucky redirects and observed realm/grind endpoints in their real scenarios. The measured Fiesta chooser also needs fresh comparable full-chain values before allocating to an alternative. This pass was explicitly limited to code and offline checks. [daily script](daily-script.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md)
+- [ ] **December 4 worker acceptance.** Confirm the new reservation boundaries, leaf fights, Photo Booth effects, funded tattoo acquisition/use, owned-outfit tattoo claims, Cooler Yeti preparation, Peace Turkey selection, opportunistic shrunken-head preparation, bat-wing/Hulk workers, measured workshed/Möbius/Monodent/club/Mayam decisions, Lucky redirects and observed realm/grind endpoints in their real scenarios. The measured Fiesta chooser also needs fresh comparable full-chain values before allocating to an alternative. This pass was explicitly limited to code and offline checks. [daily script](daily-script.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md)
 
 - [ ] **December 2–3 helper and adapter acceptance.** Check the changed daily resources, chosen yellow-ray preparation, banish tracking, limited outfit rewards, strange stalagmite, CyberRealm free fights, Bastille leaderboard-driven game stopping, prism-day hook, completed Cupid equipment sequence and long PirateRealm voyage in their actual scenarios. The Bastille reader and exhausted-game refusal passed live without playing; its game-stopping scenario needs fresh games. The prism hook needs a future liberation after applying the shared preferences. Offline fixtures and native-source checks are recorded in [daily-script.md](daily-script.md); they do not prove a live claim or voyage succeeded.
 - [ ] **Completionism turn allocation.** The December 2 journal confirms a Leprecondo piece, three Heartstone letter gains, familiar equipment and one new locket monster. The locket required an interrupted attempt and a retry; 19 completion turns were charged across the phase. Measure the full 100-turn cap's cost to garbo before widening the sweep. [daily-script.md](daily-script.md#completionism)
@@ -64,9 +64,8 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 
 ## 3. Completionism
 
-- [ ] **Leprecondo pieces out of reach.** Wartime zones wait for an ascension. Hobopolis and Dreadsylvania pieces need the clan dungeons. The sensory deprivation tank needs the Marinara Trench map.
+- [ ] **Leprecondo pieces out of reach.** The December 5 search found the gigantic chess set (23/27 total). The Marinara Trench is now unlocked; its sensory deprivation tank waits for a fresh first-piece day, since a second piece takes 36 encounters. The fruit-smashing robot and kegerator need their wartime/postwar access, and the fully-stocked wet bar needs Dreadsylvania.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
-- [ ] **Sea maps no IoTM opens** (Marinara Trench, Dive Bar, Madness Reef, Skate Park). `completion.seamaps` (2026-12-03) buys them from Big Brother as sand dollars allow; on 2026-12-03 only the Anemone Mine map was bought and the Sea Monkees quest stood at step 7. Check on a live run that the buy works and how fast sand dollars come in. The rest of the sea quest (Mom, the Caliginous Abyss) is not automated; `smmUnrestricted.ash` aborts the sea grind only when no seahorse is tamed, and Starfish Sailor is.
 
 ## 4. The daily run (`smmdaily`)
 
@@ -80,7 +79,6 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 ## 5. Museum and collection
 
-- [ ] **Four stale Museum rows.** The turn-free December 3 recheck verified porcelain candy dish and Dragonscale breastplate at rank 2. Beer lens (5,558 in case / 5,554 on Museum), drum machine (11,249 / 11,247), unremarkable duffel bag (5,064 / 5,063) and van key (5,216 / 5,215) remain stale. Recheck when the Museum catches up; their displayed ranks are not current evidence. [resource ledger](resource-ledger.md#museum-refresh-2026-12-02)
 - [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
 
 ## 6. IoTM route
