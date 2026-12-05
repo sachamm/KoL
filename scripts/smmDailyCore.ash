@@ -61,6 +61,7 @@ boolean smmDCoreSettings =
 	smmDDeclare("profile", "plan", "legacy = today's code in the new order; plan = the plan's target (garbo as the Meat engine, Oasis and sandworms off)")
 	&& smmDDeclare("runner", "false", "true on the one machine that runs the day; anywhere else 'run' is a dry run. Never put this in smm-prefs.txt")
 	&& smmDDeclare("dryRun", "false", "true makes every 'run' a dry run")
+	&& smmDDeclare("ccs", "unrestricted", "the custom combat script every task starts with; a garbo run that stops early can leave its own (grimoire_macro) behind")
 	&& smmDDeclare("museumTurns", "100", "most paid turns a day for the Museum grinds (beer lens, ghost costume, Spacegate, FantasyRealm, PirateRealm, Daily Dungeon, Drip, Gingerbread)")
 	&& smmDDeclare("garboLeaveTurns", "10", "adventures garbo leaves unspent (garbo -N); also what a paid task must leave")
 	&& smmDDeclare("garboGuarded", "false", "true runs garbo through smmDailyGarbo, which holds Museum copies and caps garbo's buys at the price cap and the shared allowance; false (Sacha's choice, 2026-11-30) runs plain garbo with nothing held")
@@ -612,6 +613,21 @@ void smmDCloseInterrupted() {
 	print("smmDaily: the last run stopped inside " + begin.task + " (" + turns + " turns played since it began).", "orange");
 }
 
+// garbo swaps in its own combat script (garbo, then grimoire_macro, a blank
+// macro) and puts the old one back when it ends. When garbo stops early the
+// blank one stays, and the next fight runs a macro with no actions: KoL
+// aborts it ("69 instructions executed without any actions", a fantasy ourk
+// on 2026-12-04). Every task starts with the daily combat script.
+void smmDRestoreCombatScript() {
+	string ccs = smmDSetting("ccs");
+	if (ccs == "" || smmDTestMode) return;
+	if (get_property("customCombatScript") != ccs) {
+		print("smmDaily: combat script was " + get_property("customCombatScript") + ", setting it back to " + ccs, "orange");
+		set_property("customCombatScript", ccs);
+	}
+	if (get_property("battleAction") != "custom combat script") set_property("battleAction", "custom combat script");
+}
+
 void smmDRun(string selector) {
 	if (!smmDKnownSelector(selector)) {
 		print("smmDaily: no phase or task is called '" + selector + "'. Try smmdaily plan.", "red");
@@ -642,6 +658,7 @@ void smmDRun(string selector) {
 		smmDRequireEpoch(epoch);
 		foreach i, t in smmDTasks {
 			if (!smmDSelected(t, selector)) continue;
+			if (!dry) smmDRestoreCombatScript();
 			smmDRunTask(t);
 			if (dry) continue;
 			if (current_round() > 0 || handling_choice()) {
