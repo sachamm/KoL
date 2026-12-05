@@ -76,6 +76,10 @@ string smmDailyPartyProblem(boolean prepared,boolean ran,int before,int after,st
     if (!clean) return "Neverending Party left an unfinished encounter or defeat";
     if (after<before || after>10) return "Neverending Party counter changed unexpectedly";
     if (after==10) return "";
+    // A finished party quest closes the party until rollover: the lost free
+    // fights cannot be recovered, so it is a warning, not an open task
+    // (Sacha, 2026-12-05). smmDNNep prints it.
+    if (blocked.starts_with("the quest is finished")) return "";
     if (blocked!="") return "Neverending Party stopped: "+blocked;
     return "Neverending Party returned with "+(10-after)+" free encounters still unconfirmed";
 }
@@ -87,6 +91,7 @@ void smmDNNep() {
     string problem=smmDailyPartyProblem(prepared,ran,before,get_property("_neverendingPartyFreeTurns").to_int(),
         get_property("_smm.nep.blocked"),current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])<1);
     if (problem!="") smmDTaskProblem=problem;
+    else if (get_property("_smm.nep.blocked")!="") print("smmDaily: Neverending Party warning (the day can still finish): "+get_property("_smm.nep.blocked"),"orange");
 }
 
 string smmDailyEndpointProblem(string name,int before,int after,int endpoint,boolean decreasing,boolean clean) {
