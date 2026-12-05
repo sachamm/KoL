@@ -5956,15 +5956,18 @@ void grindSpacegate(string gateString) {
 	// When both kits are usable, take the one whose samples the Display Case is further short of (plant on a tie).
 	boolean plantKitUsable = (plantLife.contains_text("primitive") || plantLife.contains_text("advanced") || plantLife.contains_text("anomalous")) && !plantLife.contains_text("hostile");
 	boolean animalKitUsable = (animalLife.contains_text("primitive") || animalLife.contains_text("advanced") || animalLife.contains_text("anomalous")) && !animalLife.contains_text("hostile");
-	boolean preferAnimalKit = plantKitUsable && animalKitUsable
+	// A kit comes from the Spacegate vending machine for Spacegate Research,
+	// which fullAcquire cannot buy: prefer the zoological kit only when one is
+	// on hand (on 2026-12-04 there was none and the outfit failed).
+	boolean preferAnimalKit = plantKitUsable && animalKitUsable && available_amount($item[zoological sample kit]) > 0
 		&& museumShortfall($items[alien zoological sample, complex alien zoological sample, fascinating alien zoological sample])
 			> museumShortfall($items[alien plant sample, complex alien plant sample, fascinating alien plant sample]);
 	if (preferAnimalKit)
 		print("grindSpacegate: the Museum is further short of zoological samples, using the zoological sample kit", "green");
 
 	if (plantLife.contains_text("primitive") || plantLife.contains_text("advanced") || plantLife.contains_text("anomalous")) {
-		if (!plantLife.contains_text("hostile") && offhandString == "" && !preferAnimalKit) {
-			fullAcquire($item[botanical sample kit]);
+		if (!plantLife.contains_text("hostile") && offhandString == "" && !preferAnimalKit) fullAcquire($item[botanical sample kit]);
+		if (!plantLife.contains_text("hostile") && offhandString == "" && !preferAnimalKit && available_amount($item[botanical sample kit]) > 0) {
 			offhandString = "equip botanical sample kit";
 			set_property("choiceAdventure1237", "3"); // A Simple Plant: alien plant sample
 			set_property("choiceAdventure1238", "3"); // A Complicated Plant: complex alien plant sample
@@ -5978,8 +5981,8 @@ void grindSpacegate(string gateString) {
 	}
 
 	if (animalLife.contains_text("primitive") || animalLife.contains_text("advanced") || animalLife.contains_text("anomalous")) {
-		if (!animalLife.contains_text("hostile") && offhandString == "") { // the plant block above leaves this free when preferAnimalKit
-			fullAcquire($item[zoological sample kit]);
+		if (!animalLife.contains_text("hostile") && offhandString == "") fullAcquire($item[zoological sample kit]);
+		if (!animalLife.contains_text("hostile") && offhandString == "" && available_amount($item[zoological sample kit]) > 0) { // the plant block above leaves this free when preferAnimalKit
 			offhandString = "equip zoological sample kit";
 			set_property("choiceAdventure1240", "3"); // The Animals, The Animals: alien zoological sample
 			set_property("choiceAdventure1241", "3"); // buffalo-like animal: complex alien zoological sample
@@ -5991,8 +5994,8 @@ void grindSpacegate(string gateString) {
 		}
 	}
 
-	if (offhandString == "") {
-		fullAcquire($item[geological sample kit]);
+	if (offhandString == "") fullAcquire($item[geological sample kit]);
+	if (offhandString == "" && available_amount($item[geological sample kit]) > 0) {
 		offhandString = "equip geological sample kit";
 		set_property("choiceAdventure1236", "2"); // Space Cave: just core sample
 		set_property("choiceAdventure1255", "2"); // cool space rocks: core sample

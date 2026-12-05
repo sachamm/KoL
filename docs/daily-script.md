@@ -144,6 +144,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.profile` | plan | `legacy` or `plan`. |
 | `smm.daily.task.<id>` | | `off`, `dry`, `legacy` or `on` for one task. |
 | `smm.daily.dryRun` | false | `true` makes every run a dry run. |
+| `smm.daily.ccs` | unrestricted | The custom combat script set back before every task. A garbo run that stops early leaves its blank `grimoire_macro` script, whose macro takes no action. |
 | `smm.daily.museumTurns` | 100 | Paid-turn cap shared by the Museum grinds. |
 | `smm.daily.garboLeaveTurns` | 10 | Adventures garbo leaves, and the fewest a turn-spending task may start with. |
 | `smm.daily.garboReserveTurns` | 30 | Adventures the Museum grinds leave for garbo, on top of the line above. |
