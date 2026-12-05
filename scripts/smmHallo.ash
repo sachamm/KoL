@@ -180,7 +180,7 @@ void main(string arguments) {
 		if (bbs != "")
 			cli_execute("call " + bbs);
 		restore_hp(0);
-		restore_mp(0);
+		smmRestoreMP(0);
 	}
 
 	// from Bale's treating-script

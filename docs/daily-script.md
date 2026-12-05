@@ -994,3 +994,31 @@ explicit acquisitions also refuse while that fence is active; plain garbo still
 clears its cooperative adapters. Existing evidence remains recorded when price
 warnings allow the day to continue. No installation or game actions are part of
 this source integration.
+### Owned recovery and implicit acquisition (December 4)
+
+Repository MP recovery now enters `smmRestoreMP`; the daily runner scopes it to
+configured, physically owned, wholly unreserved consumable restorers. Automatic
+sourcing, rests, reusable daily services, unknown recovery scripts and purchase
+scripts cannot silently extend that grant. The explicit overdrunk fallback uses
+`smmRestoreOwnedMP`. The known sausage hook requires spare finished inventory,
+uses the configured threshold/target for zero requests, and declines HP requests
+so native fallback remains available. Successful recovery requires observed MP
+with no cash or adventure loss. Scoped preferences restore in finally.
+
+The daily cast callback prepares each cast separately, checks the current cost
+and other owners' MP, refuses unmodeled Meat fees, and uses the owned recovery
+boundary before dispatch. Per-cast checks also cover escalating libram costs.
+Plain garbo clears this callback alongside the purchase/crafting callbacks and
+restores all three afterward. Legacy healing skips already-sufficient HP, plans
+only missing healing, and checks affordability and HP progress on each cast.
+
+Cooperative native consumption now requires finished inventory acquired through
+the purchase callback before use/eat/drink/overdrink/chew. A refusal cannot fall
+through to native sourcing. Sausages cost one `food.sausage` daily use even at
+zero fullness; diet planning/execution and recovery respect other owners' holds.
+These boundaries cover cooperative repository calls, not independent scripts,
+server URLs or every native action. No live account actions were performed.
+
+Logged-out r29502 checks passed all 57 fixtures (2,620 assertions), 20 interruption
+and failure cases, and static callback/prompt/rest/settings/budget checks. The
+KoLUtils fixture passed 416 checks on both r29462 and r29502.
