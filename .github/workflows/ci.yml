@@ -1,0 +1,79 @@
+name: CI
+"on":
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Reserve isolated logged-out runtime
+        run: |-
+          echo "SMM_TEST_RUNTIME=$RUNNER_TEMP/kol-offline" >> "$GITHUB_ENV"
+          echo "SMM_KOLUTILS=$RUNNER_TEMP/kol-offline/ext/KoLUtils" >> "$GITHUB_ENV"
+      - name: Install checksum-verified KoLmafia fixture
+        run: |
+          mkdir -p "$SMM_TEST_RUNTIME"
+          curl --fail --location --retry 3 --output "$SMM_TEST_RUNTIME/KoLmafia-29462.jar" 'https://github.com/kolmafia/kolmafia/releases/download/r29462/KoLmafia-29462.jar'
+          echo "14f8df06980927ac4f251f1299f95096c719bb440c465af8fd0ac23975045026  $SMM_TEST_RUNTIME/KoLmafia-29462.jar" | sha256sum --check
+      - name: Check out pinned script dependencies
+        run: |-
+          git clone --quiet --no-checkout https://github.com/sachamm/KoLUtils.git "$RUNNER_TEMP/kol-offline/ext/KoLUtils"
+          git -C "$RUNNER_TEMP/kol-offline/ext/KoLUtils" checkout --quiet --detach b43f9bdd75c4d3f0df277d714f28d221daa07ff6
+          git clone --quiet --no-checkout https://github.com/Ezandora/Voting-Booth.git "$RUNNER_TEMP/kol-offline/ext/Voting-Booth"
+          git -C "$RUNNER_TEMP/kol-offline/ext/Voting-Booth" checkout --quiet --detach 631538efacd268be879e5afe87fe0ebbe90cd76b
+          git clone --quiet --no-checkout https://github.com/Ezandora/Bastille.git "$RUNNER_TEMP/kol-offline/ext/Bastille"
+          git -C "$RUNNER_TEMP/kol-offline/ext/Bastille" checkout --quiet --detach 373d445019ea77e930fa34cc0fc7faff531d72dc
+          git clone --quiet --no-checkout https://github.com/Ezandora/Choice-Override.git "$RUNNER_TEMP/kol-offline/ext/Choice-Override"
+          git -C "$RUNNER_TEMP/kol-offline/ext/Choice-Override" checkout --quiet --detach a16a0a6ae4d424b52a69ec62de0f1b33d4e2a578
+      - name: Run logged-out ASH and JavaScript fixtures
+        run: bash tests/smmdaily-tests.sh
+  runners:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Snapshot fixtures
+        run: node --test tests/smmSnapshot-tests.cjs
+      - name: Windows runner fixtures
+        shell: pwsh
+        run: |-
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem -LiteralPath tests -Filter 'kol-daily-*-tests.ps1' | Sort-Object Name | ForEach-Object { & $_.FullName }
+  gate:
+    name: Repository CI
+    needs:
+      - offline
+      - runners
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All offline checks passed
+        env:
+          OFFLINE: ${{ needs.offline.result }}
+          RUNNERS: ${{ needs.runners.result }}
+        run: test "$OFFLINE" = success && test "$RUNNERS" = success
