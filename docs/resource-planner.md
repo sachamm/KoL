@@ -289,7 +289,7 @@ as such. Empty or unprofitable preparation stays unused. Physical resources and
 reservations are not changed.
 
 `resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights>`
-provides read-only native adapters for already-equipped bat-wing rests, normal-mode fratboy nuns visits, and a physically owned Oscus soda. Price
+provides read-only native adapters for already-equipped bat-wing rests, normal-mode fratboy nuns visits, and physically owned Oscus soda, eternal car battery and License to Chill. Price
 rows are `pool`, `opportunity`, `known`, including explicit zero when justified.
 The adapter reads actual remaining uses, caps 1000 MP per rest/visit and 250 MP per soda at native maximum
 MP and also updates a supplied route MP constraint without borrowing another
@@ -362,14 +362,19 @@ zero-fullness diet allocation. Native casts during a cooperative daily run are
 prepared individually against current MP and reservations before dispatch.
 
 Native MP sources use separate stages, allowing a priced combination such as
-one nuns visit plus soda to beat two bat rests. A maximum of sixteen choices
-stays within the sixteen-choice model bound. Every source needs an explicit
+one nuns visit plus soda to beat two bat rests. A maximum of seventeen choices
+stays within the seventeen-choice model bound. Every source needs an explicit
 known opportunity price (including a justified zero); normal-mode access and
 finished soda/battery inventory are required. Oscus soda forecasts its guaranteed
 200 MP and the eternal car battery 45 MP, rather than their 250/50 averages.
 The native [restore ranges](https://github.com/kolmafia/kolmafia/blob/4838933632865fa6c467b69533848db656035ec0/src/main/resources/data/restores.txt)
 are 200–300 and 45–55. Feasibility must survive the lowest roll; actual gains
-are observed before replanning. `mp.nuns`, `mp.oscus`, `mp.chill` and
+are observed before replanning. An owned License to Chill forecasts a full
+restore to the current MP cap, with its own explicit `mp.chill` opportunity
+price and daily charge. A restore above one million MP promises only that
+conservative model limit; its other rewards are not credited here. Five sources
+fit seventeen alternatives without relaxing the total node bound.
+`mp.nuns`, `mp.oscus`, `mp.chill` and
 `mp.battery` expose daily charges to holds, and the free-MP worker checks those
 holds before selecting or dispatching them. Bat-wing equipment restores in
 finally; failed restoration stops further actions for reconciliation. Native

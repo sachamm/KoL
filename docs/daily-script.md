@@ -1073,3 +1073,12 @@ All 58 main fixtures pass offline on r29462 and r29508 with the companion
 KoLUtils consumption fix. KoLUtils passes 470 mechanics checks on both revisions.
 The 20 interruption/failure cases and static checks passed on r29508 before
 the final jelly-only change.
+
+The December 5 follow-up passes all 58 main fixtures and 20 interruption cases
+with the pending closed-party, spending-warning and familiar-gear corrections
+integrated. The diagnostics fixture passes 46 cases. KoLUtils passes 493
+mechanics checks on r29462/r29508: MP setup uses guaranteed soda/battery rolls
+and an owned, priced License to Chill within a seventeen-choice bounded model.
+Live route discovery also exposed and fixed the Skeleton shop's exit label;
+its guarded retry and subsequent overdrunk plan completed without resource
+spending. These checks do not establish a new unattended full day.
