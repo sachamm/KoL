@@ -383,6 +383,14 @@ void smmIRLeaveChoice(int id, int option) {
     if (handling_choice() && last_choice()==id) run_choice(option);
 }
 
+int smmIRSkeletonExitOption(string [int] options) {
+    // Native SkeletonOfCrimboPastRequest.unequip exits with option 5. The
+    // actual button says "Let's talk later", so searching for "leave" fails.
+    string label=entity_decode(options[5]).to_lower_case();
+    label=replace_all(create_matcher("^\\s+|\\s+$",label),"");
+    return label=="let's talk later" ? 5 : 0;
+}
+
 boolean smmIROpenItem(item it, int choice) {
     if (handling_choice()) return last_choice()==choice;
     if (available_amount(it)<1 || !retrieve_item(1,it)) return false;
@@ -452,8 +460,8 @@ void smmIRDiscover() {
         // Visiting through the coinmaster refreshes the rotating special in Mafia.
         smmIRVisit("main.php?talktosocp=1");
         if (handling_choice() && last_choice()==1567) {
-            foreach option, text in available_choice_options()
-                if (text.to_lower_case().contains_text("leave")) { run_choice(option); break; }
+            int exitOption=smmIRSkeletonExitOption(available_choice_options());
+            if (exitOption>0) run_choice(exitOption);
         }
     }
 }

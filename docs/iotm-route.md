@@ -714,3 +714,19 @@ workers; locket/other stochastic loot and kit-consuming tattoo actions are not
 invented as guaranteed producers. Existing resource/budget and reward receipts
 remain in force. The body-budget fixture passes 56 checks, including eight
 finite-demand cases; the catalogue fixture passes 22.
+
+## Skeleton shop discovery, December 5
+
+Live overdrunk planning exposed a discovery stop at the Skeleton of Crimbo
+Past shop. Its exit is option 5, labelled "Let's talk later"; the old search
+for "leave" never selected it. Discovery now validates that exact native
+option/label pair and leaves before allocating. An absent or changed button
+still stops instead of submitting a purchase. This agrees with Mafia's
+[coinmaster exit](https://github.com/kolmafia/kolmafia/blob/4838933632865fa6c467b69533848db656035ec0/src/main/java/net/sourceforge/kolmafia/request/coinmaster/SkeletonOfCrimboPastRequest.java)
+and its `test_choice_crimbo_past_none.html` fixture.
+
+The shop/discovery fixture passes 15 checks, including missing/changed exit
+cases. A guarded live retry refreshed the daily special and ended outside a
+choice/combat with unchanged turns, adventures, cash and MP. The subsequent
+overdrunk `iotmroute plan-free` completed. This proves discovery cleanup;
+it does not claim a Skeleton purchase or combat reward was tested.

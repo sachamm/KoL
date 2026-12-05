@@ -3,6 +3,15 @@ int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ string [int] menu;
+ menu[4]="Daily Special: elven socks"; menu[5]="Let's talk later";
+ check(smmIRSkeletonExitOption(menu)==5,"the native Skeleton menu leaves through Let's talk later rather than a nonexistent leave label");
+ menu[5]="  LET&#39;S TALK LATER  ";
+ check(smmIRSkeletonExitOption(menu)==5,"the known exit tolerates HTML entities, case and surrounding whitespace");
+ menu[5]="Buy a prize turkey";
+ check(smmIRSkeletonExitOption(menu)==0,"a changed fifth option cannot accidentally buy an item during discovery");
+ remove menu[5]; menu[1]="Let's talk later";
+ check(smmIRSkeletonExitOption(menu)==0,"a missing native exit or unexpected option mapping stops discovery");
  coinmaster lathe=$coinmaster[Your SpinMaster&trade; lathe];
  coinmaster space=$coinmaster[Spacegate Fabrication Facility];
  check(smmIRCollectionGearShop(lathe) && smmIRCollectionGearShop(space) && !smmIRCollectionGearShop($coinmaster[hermit]),"only verified gear shops use this adapter");

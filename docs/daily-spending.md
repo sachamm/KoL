@@ -44,6 +44,12 @@ projected 69,540-Meat margin has been realised. Keep stock and projected profit
 separate from sales; the turnover and capital-allocation check remains in
 TODO.md. No new resale batch was purchased by this pass.
 
+The December 5 follow-up refreshed the shop again: all 6,954 Bowls of Scorpions
+remain listed at 460 Meat. All 2,823 returned shop-log rows parsed, with no
+Scorpion-bowl receipt. The returned window is finite; this is evidence of
+unchanged stock and no observed turnover, not an exhaustive sales history.
+The projected margin is still unrealised. No new resale batch was bought.
+
 Demand is Pricegun's observed market sales over the **previous 14 complete UTC dates**, with zero for dates without sales and today's partial bucket excluded. At least three selling dates and `smm.spend.minSales` units are required; a single date contributing over 80% of volume is rejected as a spike. This is sampled market demand, not a promise that our shop will capture those sales.
 
 The stock ceiling is `floor(volume / 14 × min(365, npcBufferDays) × npcMarketShare)`: the share of the whole mall's sales one shop expects to make, over the horizon. The defaults are 30 days and 25%, set on 2026-12-01 after a year of the whole mall's sales (14,261 bowls of rye sprouts, 3.85M Meat) was bought in one pass on 2026-11-30. Subtract all copies already in inventory, closet, storage, equipped or in the mall shop; Display Case copies stay out of this resale stock calculation. Thus 39 sales a day across the mall allow 293 copies, and none while 293 are held. Repeated runs cannot buy more stock on top of unsold copies. A lower remaining budget shrinks the batch, and a batch that no longer covers its costs is skipped.
