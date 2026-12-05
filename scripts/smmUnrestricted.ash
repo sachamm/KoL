@@ -1671,7 +1671,7 @@ void grindGlitchSeasonReward() {
 	// hppercentbelow 20" then stops round 1 (2026-11-25 and 2026-11-27, at 790
 	// HP). Heal after the outfit change, as the other free fights here do.
 	healIfRequiredWithMPRestore();
-	restore_mp(100);
+			smmRestoreMP(100);
 
 	advURL("/inv_eat.php?pwd&which=3&whichitem=10207", true, false);
 	assert(inCombat(), "grindGlitchSeasonReward: didn't get into combat!");
@@ -1789,7 +1789,7 @@ void grindEldritchHorror(boolean useSweetSynthesis) {
 	else
 		maxString = maxString + ", +equip meteorb";
 
-	restore_mp(100);
+			smmRestoreMP(100);
 
 	dressup($location[none], "spell damage percent", "magic dragonfish", maxString + ", equip Jurassic Parka");
 	setParkaMode("spikolodon"); // dressup is changing the parka mode
@@ -1832,7 +1832,7 @@ void grindEldritchTentacle(boolean useSweetSynthesis) {
 	else
 		maxString = maxString + ", +equip meteorb";
 
-	restore_mp(100);
+			smmRestoreMP(100);
 
 	dressup($location[none], "spell damage percent", "magic dragonfish", maxString);
 	healAndRemoveDebuffsWithMPRestore();
@@ -1862,7 +1862,7 @@ void grindMolehillMountain() {
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
 	healIfRequiredWithMPRestore();
-	restore_mp(100);
+			smmRestoreMP(100);
 
 	museumSafeUse($item[molehill mountain]);
 }
@@ -1879,7 +1879,7 @@ void grindToothFairy() {
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
 	healIfRequiredWithMPRestore();
-	restore_mp(100);
+			smmRestoreMP(100);
 
 	smmStartFreeSkillFight($skill[Aug. 22nd: Tooth Fairy Day!]);
 }
@@ -1895,7 +1895,7 @@ void grindCatDay() {
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
 	healIfRequiredWithMPRestore();
-	restore_mp(100);
+			smmRestoreMP(100);
 
 	smmStartFreeSkillFight($skill[Aug. 8th: Cat Day!]);
 }
@@ -1913,7 +1913,7 @@ void burnNextAprilingBandQuadTom() {
    	burnMP();
    	automate_dressup($location[none], "item", "item", "-equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
    	healIfRequiredWithMPRestore();
-   	restore_mp(100);
+			smmRestoreMP(100);
     cli_execute("apriling wormride");
 }
 
@@ -2556,7 +2556,7 @@ int [item] burnFreeCrafting() {
 	int [item] receipt;
 	int inigosCasts = max(0, 5 - to_int(get_property("_inigosCasts")));
 	if (inigosCasts > 0) {
-		restore_mp(100 * inigosCasts);
+		smmRestoreMP(100 * inigosCasts);
 		ensureSongRoom($skill[Inigo's Incantation of Inspiration]);
 		if (!smmRPUseSkill(inigosCasts, $skill[Inigo's Incantation of Inspiration]))
 			abort("failed casting inigo's");
@@ -2739,7 +2739,7 @@ void grindTotCostume(item costume) {
 
     // SCRIPT
 	if (instaKillSkill.theSkill != $skill[none]) {
-		restore_mp(mp_cost(instaKillSkill.theSkill) + 11);
+		smmRestoreMP(mp_cost(instaKillSkill.theSkill) + 11);
 		scriptString += "if " + isMonsterFromLocationScript(advLocation) + ";";
 		if (famSelector == "Patriotic Eagle" && have_effect($effect[Citizen of a Zone])==0
 		  && (advLocation == $location[Belowdecks] || advLocation == $location[Lair of the Ninja Snowmen]))
@@ -4177,7 +4177,7 @@ void burnCombatLoversLocketPickpocketHelper(monster foe) {
 			+ (douseFoeUses > 0 ? "equip Flash Liquidizer Ultra Dousing Accessory, " : "")
 			+ "-equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip mafia thumb ring");
 		healAndRemoveDebuffsWithMPRestore();
-		restore_mp(80);
+		smmRestoreMP(80);
 		string cllPage = cllGetToFight(foe);
 
 		string pvScript = polarVortexUses > 0 ? "if !times " + polarVortexUses + ";skill Fire Extinguisher: Polar Vortex;call pv;endif;" : "";
@@ -4194,7 +4194,7 @@ void burnCombatLoversLocketItemDropHelper(monster foe) {
 	if (!cllHasFought(foe)) {
 		automate_dressup($location[none], "item", "item", "0.5 meat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker");
 		healAndRemoveDebuffsWithMPRestore();
-		restore_mp(80);
+		smmRestoreMP(80);
 		string cllPage = cllGetToFight(foe);
 		customScriptWithDefaultKill(current_round(), last_monster(), cllPage, feelNostalgicString);
 		postAdventure();
@@ -4237,7 +4237,7 @@ void burnCombatLoversLocket() {
 	if (cllNumMonstersFought() < 3 && !cllHasFought(roboFight)) {
 		automate_dressup($location[none], "item", "robortender", "0.5 meat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip mafia thumb ring");
 		healAndRemoveDebuffsWithMPRestore();
-		restore_mp(80);
+		smmRestoreMP(80);
 		string cllPage = cllGetToFight(roboFight);
 		customScriptWithDefaultKill(current_round(), last_monster(), cllPage, feelNostalgicString);
 		postAdventure();
@@ -5398,7 +5398,7 @@ boolean tquillaDrink(item drinkItem, int spleenReduction, int numberToDrink, ite
 		checkIfRunningOut(preDrinkItem, (myLimitWithoutStooper * 10) / drinkItem.inebriety);
 	}
 
-	restore_mp(mp_cost($skill[The Ode to Booze]));
+	smmRestoreMP(mp_cost($skill[The Ode to Booze]));
 	useOdeToBoozeIfNeeded(drinkItem.inebriety * numberToDrink);
 
 	if (gkPredrinkItem != $item[none])
@@ -5576,7 +5576,7 @@ void tquillaOverdrink(boolean refillSpleen) {
 			abort("user aborted");
 	}
 
-	restore_mp(mp_cost($skill[The Ode to Booze]));
+	smmRestoreMP(mp_cost($skill[The Ode to Booze]));
 	if (!useOdeToBoozeIfNeeded(gkOverdrinkDrinkItem.inebriety + gkStooperDrink.inebriety))
 		abort("didn't get enough ode to booze");
 
@@ -5994,7 +5994,7 @@ void grindSpacegate(string gateString) {
 
 	while (turnsLeft > 0 && my_adventures() > 0) {
 		healAndRemoveDebuffsWithMPRestore();
-		restore_mp(3 * mp_cost($skill[Weapon of the Pastalord]));
+		smmRestoreMP(3 * mp_cost($skill[Weapon of the Pastalord]));
 		if (!redirectAdventure($location[Through the Spacegate], 1)) {
 			// KoLmafia zeroes _spacegateTurnsLeft on "The spacegate is out of energy": our count was high, not a failure
 			if (get_property("_spacegateTurnsLeft").to_int() == 0 || spacegateEnergy() == 0) {
@@ -6812,7 +6812,7 @@ void dressForSea(location seaLocation, boolean isGrinding) { // sea_quest sea qu
 			}
 
 			assert(fullAcquire($item[Mer-kin pressureglobe]) >= 1, "didn't get a pressureglobe");
-			restore_mp(225);
+			smmRestoreMP(225);
 			break;
 
 		case $location[The Dive Bar]:
@@ -7229,7 +7229,7 @@ void prepForSlimeTube(int turnsToSpend, boolean wantEngulfed, boolean burnSpleen
 void adv1SlimeTube() {
 	int expectedDmg = safeExpectedCoatedInSlimeDmg();
 	haveAtLeastHPWithMPRestore(expectedDmg);
-	restore_mp(mp_cost($skill[saucestorm]) * 6);
+	smmRestoreMP(mp_cost($skill[saucestorm]) * 6);
 
 	print("entering combat with " + my_hp() + " hp, expecting " + expectedDmg + " dmg.");
 
@@ -7291,7 +7291,7 @@ void slimetubeWithDressup(boolean wantEngulfed, boolean burnSpleen, int runawayM
 			dressup(tweakString);
 			logEquipment(true);
 
-			restore_mp(mp_cost($skill[saucestorm]) * 6);
+			smmRestoreMP(mp_cost($skill[saucestorm]) * 6);
 			string aPage = advURLWithWanderingMonsterRedirect($location[The Slime Tube]);
 
 			if (isErrorPage(aPage)) {

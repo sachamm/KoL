@@ -2339,7 +2339,7 @@ boolean targetMob(location aLocation, monster [] target_monsters, string targetS
 		dressup(tweakItem, false);
 		saveOutfit(kTargetMobSavedEquipSetKey);
 
-		restore_mp(mp_cost($skill[Gallapagosian Mating Call]) + smmTargetScriptMPCost(targetScript));
+		smmRestoreMP(mp_cost($skill[Gallapagosian Mating Call]) + smmTargetScriptMPCost(targetScript));
 
 		int unbanishedNonTargets = unbanishedNonTargets(aLocation, target_monsters);
 		print("targetMob: unbanished non-targets before combat: " + unbanishedNonTargets, "blue");

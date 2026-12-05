@@ -249,6 +249,15 @@ int smmSpendBuy(SmmSpendOffer offer, string reason) {
 }
 
 string smmSpendAcquisitionEpoch() { return smmRPEpoch()+":"+my_id(); }
+boolean smmSpendLibraryCast(skill sk) {
+ string epoch=smmSpendAcquisitionEpoch();
+ if (my_id()<1 || sk==$skill[none] || !have_skill(sk) || get_property("smm.daily.active")!=epoch) return false;
+ int cost=mp_cost(sk); int held=burnMPHeldForOthers();
+ // Cash-priced casts need a separate funded action, rather than native fees.
+ if (cost<0 || meat_cost(sk)>0 || held+cost>my_maxmp()) return false;
+ if (my_mp()<held+cost && !smmRestoreOwnedMP(held+cost)) return false;
+ return my_mp()>=held+cost && epoch==smmSpendAcquisitionEpoch() && get_property("smm.daily.active")==epoch;
+}
 boolean smmSpendLibraryCraft(int quantity,item product) {
  string epoch=smmSpendAcquisitionEpoch();
  if (my_id()<1 || quantity<1 || product==$item[none] || get_property("smm.daily.active")!=epoch || current_round()>0 || handling_choice()) return false;

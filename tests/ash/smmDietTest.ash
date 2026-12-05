@@ -441,6 +441,14 @@ void testReservations() {
 	check(smmDietResourcesReady(row,"diet.fixture",pools,holds),"organ-free turn generation remains eligible");
 	clear(holds); row.isNightcap=true;
 	check(smmDietResourcesReady(row,"diet.fixture",pools,holds),"without other owners' holds the native nightcap policy is preserved");
+ row.name=$item[magical sausage].name; row.isNightcap=false;
+ pools["food.sausage"]=new SmmRPResource("daily sausage capacity",2,true,"");
+ holds[0]=new SmmRPReservation("food.sausage","recovery",2);
+ check(smmDietResourceCosts(row)["food.sausage"]==1 && smmDietResourceCosts(row)["organ.stomach"]==0,"a zero-fullness diet sausage still declares its daily use");
+ check(!smmDietResourcesReady(row,"diet.fixture",pools,holds),"diet refuses a sausage when all remaining daily uses belong to recovery");
+ pools["food.sausage"].remaining=3;
+ check(smmDietResourcesReady(row,"diet.fixture",pools,holds),"diet may consume the unreserved sausage use");
+ check(smmDietResourcesReady(row,"recovery",pools,holds),"the recovery owner may spend its own daily sausage hold");
 	remove dtoSpecs[id];
 }
 

@@ -471,7 +471,7 @@ DietItem smmDietNewItem(string name) {
 
 boolean smmDietSausageEntry(DietItem e) {
 	item it = $item[magical sausage];
-	int left = 23 - smmDietPrefInt("_sausagesEaten");
+	int left = smmRPAllowedUses(max(0,23 - smmDietPrefInt("_sausagesEaten")),smmRPItemCosts($item[magical sausage]));
 	if (left <= 0) return false;
 	int owned = min(left, smmDietSpareCopies(it));
 	int make = 0;
@@ -1851,6 +1851,7 @@ boolean smmDietEnsureEffect(string effectName) {
 
 int [string] smmDietResourceCosts(DietRow row) {
 	int [string] costs;
+	if (row.name==$item[magical sausage].name) costs=smmRPItemCosts($item[magical sausage]);
 	int [int] size=smmDietUnitSize(row);
 	string [int] pools={"organ.stomach","organ.liver","organ.spleen"};
 	for o from 0 to 2 if (size[o]>0) costs[pools[o]]=size[o];

@@ -52,8 +52,9 @@ void main(string command) {
 		smmDailyHeader();
 		string acquisition=smmAcquisitionBuyAdapter;
 		string crafting=smmAcquisitionCraftAdapter;
-		try { smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; smmDRun(rest); }
-		finally { smmAcquisitionBuyAdapter=acquisition; smmAcquisitionCraftAdapter=crafting; }
+		string casting=smmRPCastAdapter;
+		try { smmRPCastAdapter="smmSpendLibraryCast"; smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; smmDRun(rest); }
+		finally { smmRPCastAdapter=casting; smmAcquisitionBuyAdapter=acquisition; smmAcquisitionCraftAdapter=crafting; }
 		break;
 	case "status":
 		smmDailyHeader();

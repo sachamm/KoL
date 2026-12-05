@@ -358,24 +358,8 @@ boolean smmDIsRestEntry(string entry) {
 int smmDOwnedMP(int target) {
  target = min(my_maxmp(), target);
  if (smmDTestMode || my_mp() >= target) return my_mp();
- string [string] saved;
- foreach pref in $strings[autoSatisfyWithNPCs, autoSatisfyWithMall, autoSatisfyWithCoinmasters] {
-  saved[pref] = get_property(pref);
-  set_property(pref, "false");
- }
- // never a campsite rest: free rests are kept for the Cincho
- saved["mpAutoRecoveryItems"] = get_property("mpAutoRecoveryItems");
- string items = "";
- foreach i, entry in saved["mpAutoRecoveryItems"].split_string(";")
-  if (entry != "" && !smmDIsRestEntry(entry))
-   items += (items == "" ? "" : ";") + entry;
- set_property("mpAutoRecoveryItems", items);
- try {
-  boolean restored = restore_mp(target);
-  if (!restored) print("smmDaily: owned MP restorers reached " + my_mp() + " of " + target + " MP", "orange");
- } finally {
-  foreach pref, value in saved set_property(pref, value);
- }
+ if (!smmRestoreOwnedMP(target))
+  print("smmDaily: owned MP restorers reached " + my_mp() + " of " + target + " MP", "orange");
  return my_mp();
 }
 
@@ -401,7 +385,7 @@ string smmDTestHealAction; // only used by the engine's offline test mode
 SmmDHealingState smmDReadHealingState() {
  if (smmDTestMode) return smmDTestHealingState;
  SmmDHealingState state;
- state.hp = my_hp(); state.mp = my_mp();
+ state.hp = my_hp(); state.mp = max(0,my_mp()-burnMPHeldForOthers());
  state.cocoon = have_skill($skill[Cannelloni Cocoon]); state.cocoonCost = mp_cost($skill[Cannelloni Cocoon]);
  state.walrus = have_skill($skill[Tongue of the Walrus]); state.walrusCost = mp_cost($skill[Tongue of the Walrus]);
  return state;

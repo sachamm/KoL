@@ -355,3 +355,8 @@ not an inferred item-stock pool. When several supplied actions compete to fill
 the same finite demand, declare a shared resource (for example `need.widget`
 with capacity 1 and cost 1 on each action). The native IoTM route now supplies
 these per-item copy and rank-tier capacities for guaranteed production workers.
+The shared `food.sausage` pool counts the native remaining 23-per-day allowance
+independently of stomach capacity or physical inventory. Consumption costs and
+diet unit costs spend one use; a recovery owner's hold therefore survives
+zero-fullness diet allocation. Native casts during a cooperative daily run are
+prepared individually against current MP and reservations before dispatch.

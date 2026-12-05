@@ -87,13 +87,13 @@ void dressForFRZone(location frloc) {
 		case $location[The Bandit Crossroads]: // fantasy bandit
 			maxString = "-ml, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;";
 			automate_dressup(frloc, "mainstat", "none", maxString);
-			restore_mp(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
+			smmRestoreMP(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
 			break;
 
 		case $location[The Putrid Swamp]: // swamp monster
 			maxString = "-ml, stench res, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;";
 			automate_dressup(frloc, "mainstat", "none", maxString);
-			restore_mp(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
+			smmRestoreMP(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
 			break;
 
 		case $location[The Troll Fortress]: // swamp troll
@@ -159,7 +159,7 @@ void dressForFRZone(location frloc) {
 		case $location[The Master Thief's Chalet]:
 			automate_dressup($location[The Master Thief's Chalet], "sleaze res 5 min", "none", "-ml, +equip fantasyrealm g. e. m., +equip LyleCo premium monocle, +equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;");
 			healIfRequiredWithMPRestore();
-			restore_mp(50);
+			smmRestoreMP(50);
 			break;
 
 		case $location[The Ogre Chieftain's Keep]:
@@ -234,7 +234,7 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 	int tries = advToDo + 3;
 	while (advToDo > 0 && tries > 0) {
 		healToMaxWithMPRestore();
-		restore_mp(20);
+		smmRestoreMP(20);
 		advURL(frloc);
 
 		if (handling_choice()) // might get a choice sooner than we expect if we're in a boss zone
@@ -336,7 +336,7 @@ void fantasyrealmBaseGrind() {
 	    || monstersKilled[$monster[Fantasy bandit]] < 5 || monstersKilled[$monster[Swamp monster]] < 5) {
 		automate_dressup($location[none], "mainstat", "none", "-ml, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;");
 
-		restore_mp(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
+		smmRestoreMP(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
 		grindFRZone($location[The Mystic Wood], 0);
 		grindFRZone($location[The Towering Mountains], 0);
 		grindFRZone($location[The Bandit Crossroads], 0);

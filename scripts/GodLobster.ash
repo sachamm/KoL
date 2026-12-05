@@ -134,7 +134,7 @@ void main(string arguments) {
 
 		while (times > 0) {
 			healIfRequiredWithMPRestore();
-			restore_mp(5 * mp_cost($skill[Saucegeyser]) + mp_cost($skill[Cannelloni Cocoon]) + mp_cost($skill[Tongue of the Walrus]));
+			smmRestoreMP(5 * mp_cost($skill[Saucegeyser]) + mp_cost($skill[Cannelloni Cocoon]) + mp_cost($skill[Tongue of the Walrus]));
 
 			if (arguments == "regalia" || arguments == "equipment") {
 				equip($slot[familiar], bestRegalia());
