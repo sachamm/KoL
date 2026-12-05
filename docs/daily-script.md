@@ -1082,3 +1082,22 @@ and an owned, priced License to Chill within a seventeen-choice bounded model.
 Live route discovery also exposed and fixed the Skeleton shop's exit label;
 its guarded retry and subsequent overdrunk plan completed without resource
 spending. These checks do not establish a new unattended full day.
+
+The next guarded overdrunk free pass confirmed 30 Display Case transfers,
+435 copies total, with zero failed workers. Turns stayed at 1,483,273,
+adventures at 5, Meat at 91,660,566 and MP at 534. The route left no pending
+outfit or active lock. These are transfers of owned stock, not production
+income or verified Museum rank improvements.
+
+The historical mumming review found integer division in the Optimistic Candle
+threshold. At 20 of 30 charges it evaluated progress as zero; fractional
+division now applies the configured familiar-pursuit threshold. The full daily
+entrypoint compiles and all 17 daily-buff fixture checks pass. Native division
+was reproduced logged out before changing the expression. The choice of
+additional HP/Mysticality costume targets still needs a concrete benefit.
+
+Native `git sync` also exposed removed GitHub SVN dependency URLs. The
+declarations now use the upstream default-branch Git manifests. Both installed
+repositories synced successfully logged out, without an SVN lookup. Bastille's
+default-branch script matches the previously installed Release-branch script;
+its current dependency file uses Git for Choice-Override.

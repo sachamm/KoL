@@ -2790,7 +2790,8 @@ void applyMummingBuffs() {
 		safeMumming($familiar[Chocolate Lab], "mox"); // extra mus, mys gain
 		safeMumming($familiar[Cat Burglar], "mp"); // extra mus (and stagger), mys, mox gain, bleed (item)
 
-		if(to_int(get_property("optimisticCandleProgress")) / 30 > kPersueFamiliarIfOver)
+		// Keep fractional progress: integer division skips every partial cycle.
+		if(to_int(get_property("optimisticCandleProgress")) / 30.0 > kPersueFamiliarIfOver)
 			safeMumming($familiar[Optimistic Candle], "myst"); // hot dmg (mp), extra mys gain
 	}
 

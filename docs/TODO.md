@@ -31,6 +31,13 @@ offline verification is recorded in the supporting documents. No live account
 actions or acceptance claims are part of this pass. The remaining entries
 below have not been declared complete.
 
+The December 5 follow-up corrects guaranteed MP setup, adds battery/full-restore
+forecasts, fixes Skeleton shop discovery and the legacy dependency installation,
+and confirms 30 live Display Case transfers (435 owned copies) without spending
+turns, adventures, cash or MP. It also removes the unidentified familiar-minigame
+idea at Sacha's direction and repairs the Candle mumming progress threshold.
+Scenario-specific acceptance and calibration below still need their evidence.
+
 - **Needs a live run** (section 1). Sacha granted exclusive ownership of the open session on December 3 and closed the GUI for the guarded runner. The turn-free follow-up refreshed six Museum rows (two now verified), captured the current Bastille leaderboard and checked the new reader. This does not establish unattended acceptance or the remaining encounter scenarios.
 - **Needs measurements first** (section 7): the forced-noncombat comparisons, the audit's values, the Museum valuation, the seal-clubbing club and additional ability comparisons depend on figures nobody has measured yet.
 - **Needs a mechanics or policy decision** (section 9): the remaining historical ideas do not define tested replacement behaviour. They remain research items rather than speculative default changes. Consumable tattoo-kit mapping and acquisition are implemented; trophy discovery and owned-outfit claims are now implemented and await live acceptance.
@@ -124,7 +131,7 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 **`smmUnrestricted.ash`**
 
 - Compare KGB buffs and the frosty-hand Cargo pocket against their alternatives. Cargo selection and pillkeeper Lucky already have workers; the old generic note was stale. `briefcase_if_needed` is explicitly disabled in the existing library, and KGB dispenser/banish uses have other owners; changing that policy needs an opportunity-cost comparison.
-- `applyMummingBuffs()`: figure a fam to use hp, mys buffs
+- `applyMummingBuffs()`: choose HP/Mysticality costume targets with a demonstrated benefit; the Candle's fractional progress threshold is fixed
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `spikolodonSneak()`: which outfit is best for each free combat
 - `grindJelly()`: make this more general, look for specific buffs
