@@ -1,0 +1,854 @@
+{
+  "schemaVersion": 1,
+  "issues": [
+    {
+      "id": "b08e0ab274e7285399d0",
+      "title": "December 4 worker acceptance",
+      "repository": "sachamm/KoL",
+      "issue": 155,
+      "url": "https://github.com/sachamm/KoL/issues/155",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 52,
+          "end": 52,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L52-L52"
+        },
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 98,
+          "end": 98,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L98"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "a241e16560d6c5eb9c21",
+      "title": "December 2–3 helper and adapter acceptance",
+      "repository": "sachamm/KoL",
+      "issue": 156,
+      "url": "https://github.com/sachamm/KoL/issues/156",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 54,
+          "end": 54,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L54-L54"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "d05357644172c3c0a2dd",
+      "title": "Completionism turn allocation",
+      "repository": "sachamm/KoL",
+      "issue": 157,
+      "url": "https://github.com/sachamm/KoL/issues/157",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 55,
+          "end": 55,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L55-L55"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "80736f465103b53d0e6d",
+      "title": "Neverending Party hand-in (2026-12-01)",
+      "repository": "sachamm/KoL",
+      "issue": 158,
+      "url": "https://github.com/sachamm/KoL/issues/158",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 56,
+          "end": 56,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L56-L56"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "cefbfaa1a86913702bb6",
+      "title": "NPC resale stock (2026-12-01)",
+      "repository": "sachamm/KoL",
+      "issue": 159,
+      "url": "https://github.com/sachamm/KoL/issues/159",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 57,
+          "end": 57,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L57-L57"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "d63d876cdadbdf56515b",
+      "title": "Beaten Up before a forced noncombat",
+      "repository": "sachamm/KoL",
+      "issue": 160,
+      "url": "https://github.com/sachamm/KoL/issues/160",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 58,
+          "end": 58,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L58-L58"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "c3e8d49147a6e4fa6f13",
+      "title": "Black Rose Garden guard",
+      "repository": "sachamm/KoL",
+      "issue": 161,
+      "url": "https://github.com/sachamm/KoL/issues/161",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 59,
+          "end": 59,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L59-L59"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "7d875a57f01d7c92758c",
+      "title": "diet.ash later phases",
+      "repository": "sachamm/KoL",
+      "issue": 162,
+      "url": "https://github.com/sachamm/KoL/issues/162",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 60,
+          "end": 60,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L60-L60"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "7a3b339728628400bc5d",
+      "title": "The second batch of IoTM route workers",
+      "repository": "sachamm/KoL",
+      "issue": 163,
+      "url": "https://github.com/sachamm/KoL/issues/163",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 61,
+          "end": 61,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L61-L61"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "6773856bbea82ca780e6",
+      "title": "Low-MP whole-day buff maintenance",
+      "repository": "sachamm/KoLUtils",
+      "issue": 24,
+      "url": "https://github.com/sachamm/KoLUtils/issues/24",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 62,
+          "end": 62,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L62-L62"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "24ca68a90fa1b1008d38",
+      "title": "Five unattended days in a row",
+      "repository": "sachamm/KoL",
+      "issue": 164,
+      "url": "https://github.com/sachamm/KoL/issues/164",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 63,
+          "end": 63,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "1. Check in the game first",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L63-L63"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "4cc93cf2360b1d6233b8",
+      "title": "Leprecondo pieces out of reach",
+      "repository": "sachamm/KoL",
+      "issue": 165,
+      "url": "https://github.com/sachamm/KoL/issues/165",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 78,
+          "end": 78,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "3. Completionism",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L78-L78"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "672143748078a63ecbbd",
+      "title": "Locket sweep reach",
+      "repository": "sachamm/KoL",
+      "issue": 166,
+      "url": "https://github.com/sachamm/KoL/issues/166",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 79,
+          "end": 79,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "3. Completionism",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L79-L79"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "c5aa4f0e88a37f0c019c",
+      "title": "Forced-noncombat measurements",
+      "repository": "sachamm/KoL",
+      "issue": 167,
+      "url": "https://github.com/sachamm/KoL/issues/167",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 85,
+          "end": 85,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "4. The daily run (smmdaily)",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L85-L85"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "1657dd06746ff2b7fb2b",
+      "title": "Block a purchase before it happens",
+      "repository": "sachamm/KoL",
+      "issue": 168,
+      "url": "https://github.com/sachamm/KoL/issues/168",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 86,
+          "end": 86,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "4. The daily run (smmdaily)",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L86-L86"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "96213f8f54a645949c73",
+      "title": "Remaining planner coverage",
+      "repository": "sachamm/KoLUtils",
+      "issue": 25,
+      "url": "https://github.com/sachamm/KoLUtils/issues/25",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 87,
+          "end": 87,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "4. The daily run (smmdaily)",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L87-L87"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "eb9d63585659931854f7",
+      "title": "Museum valuation calibration",
+      "repository": "sachamm/KoL",
+      "issue": 169,
+      "url": "https://github.com/sachamm/KoL/issues/169",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 88,
+          "end": 88,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "4. The daily run (smmdaily)",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L88-L88"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "79eba9599f3ba4bbedb9",
+      "title": "Audit value calibration",
+      "repository": "sachamm/KoL",
+      "issue": 170,
+      "url": "https://github.com/sachamm/KoL/issues/170",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 89,
+          "end": 89,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "4. The daily run (smmdaily)",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L89-L89"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "cf017fd762601858a91b",
+      "title": "Partly filled gaps",
+      "repository": "sachamm/KoL",
+      "issue": 171,
+      "url": "https://github.com/sachamm/KoL/issues/171",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 93,
+          "end": 93,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "5. Museum and collection",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L93-L93"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "14556135ae60c533606b",
+      "title": "Additional ability comparisons (research)",
+      "repository": "sachamm/KoL",
+      "issue": 172,
+      "url": "https://github.com/sachamm/KoL/issues/172",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 97,
+          "end": 97,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "6. IoTM route",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L97-L97"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "2e056569320253eec497",
+      "title": "Legendary club valuation and acceptance",
+      "repository": "sachamm/KoL",
+      "issue": 173,
+      "url": "https://github.com/sachamm/KoL/issues/173",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 99,
+          "end": 99,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "6. IoTM route",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L99-L99"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "126108a0beac1049fb42",
+      "title": "Interpret remaining unlock availability",
+      "repository": "sachamm/KoL",
+      "issue": 174,
+      "url": "https://github.com/sachamm/KoL/issues/174",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 105,
+          "end": 105,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "7. Measurements",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L105-L105"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "53c014c475a4391c0f7c",
+      "title": "Real sales volume and what a turn costs in buffs; Barf against the Oasis with item proceeds counted",
+      "repository": "sachamm/KoL",
+      "issue": 175,
+      "url": "https://github.com/sachamm/KoL/issues/175",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 106,
+          "end": 106,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "7. Measurements",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L106-L106"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "00a3426a439aeef6a342",
+      "title": "Whether each carrier and replacement chain is really free, with setup costs and failed attempts recorded",
+      "repository": "sachamm/KoL",
+      "issue": 176,
+      "url": "https://github.com/sachamm/KoL/issues/176",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 107,
+          "end": 107,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "7. Measurements",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L107-L107"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "a19db660cd396ca96928",
+      "title": "The best forced-choice targets against the full Rift reward sequence",
+      "repository": "sachamm/KoL",
+      "issue": 177,
+      "url": "https://github.com/sachamm/KoL/issues/177",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 108,
+          "end": 108,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "7. Measurements",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L108-L108"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "2dde3a68a30e62633c52",
+      "title": "Calibrate the liquidation model against realised sales, and supply fresh complete conditional locket-drop rates/quest gates before valuing those rewards",
+      "repository": "sachamm/KoL",
+      "issue": 178,
+      "url": "https://github.com/sachamm/KoL/issues/178",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 109,
+          "end": 109,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "7. Measurements",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L109-L109"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "91f57e266861812c4d19",
+      "title": "Collect live garbo phase samples and reconcile source costs with realised proceeds",
+      "repository": "sachamm/KoL",
+      "issue": 179,
+      "url": "https://github.com/sachamm/KoL/issues/179",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 110,
+          "end": 110,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "7. Measurements",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L110-L110"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "345dc7c79379782280b6",
+      "title": "A profitable use for the last Sword charge (99 of 100 used) and saber use (4 of 5) on 2026-11-27; none confirmed",
+      "repository": "sachamm/KoL",
+      "issue": 180,
+      "url": "https://github.com/sachamm/KoL/issues/180",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 111,
+          "end": 111,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "7. Measurements",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L111-L111"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "e55b4442ca31851d06fd",
+      "title": "Research a bounded aftercore target for pirate unlock redirects",
+      "repository": "sachamm/KoL",
+      "issue": 181,
+      "url": "https://github.com/sachamm/KoL/issues/181",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 123,
+          "end": 123,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L123-L123"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "0221f33d161ec1740268",
+      "title": "Evaluate the fiberglass foil against scaling enemies",
+      "repository": "sachamm/KoL",
+      "issue": 182,
+      "url": "https://github.com/sachamm/KoL/issues/182",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 124,
+          "end": 124,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L124-L124"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "d9a2e15f1def38b5efd2",
+      "title": "Research the remaining zap-wand acquisition redirects",
+      "repository": "sachamm/KoL",
+      "issue": 183,
+      "url": "https://github.com/sachamm/KoL/issues/183",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 125,
+          "end": 125,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L125-L125"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "171a283cb53bec7bef58",
+      "title": "Establish the Nemesis encounter delay for A Grave Situation",
+      "repository": "sachamm/KoL",
+      "issue": 184,
+      "url": "https://github.com/sachamm/KoL/issues/184",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 126,
+          "end": 126,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L126-L126"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "39ca204f2e26bb0c6c75",
+      "title": "Add item-specific Meat-drop equipment choices",
+      "repository": "sachamm/KoL",
+      "issue": 185,
+      "url": "https://github.com/sachamm/KoL/issues/185",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 127,
+          "end": 127,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L127-L127"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "5aa7bca953b58a711dea",
+      "title": "Determine a useful monster-debuff selection policy",
+      "repository": "sachamm/KoL",
+      "issue": 186,
+      "url": "https://github.com/sachamm/KoL/issues/186",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 131,
+          "end": 131,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L131-L131"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "2a848e4c2f711bdedb72",
+      "title": "Compare KGB buffs and the frosty-hand Cargo pocket with existing alternatives",
+      "repository": "sachamm/KoL",
+      "issue": 187,
+      "url": "https://github.com/sachamm/KoL/issues/187",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 135,
+          "end": 135,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L135-L135"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "5a401d7a2f1898ed4d91",
+      "title": "Evaluate HP and Mysticality mumming costume targets",
+      "repository": "sachamm/KoL",
+      "issue": 188,
+      "url": "https://github.com/sachamm/KoL/issues/188",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 136,
+          "end": 136,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L136-L136"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "6e2cc2502434f4a84633",
+      "title": "Clarify the historical Jingle Bells/Turtle Tamer buff idea",
+      "repository": "sachamm/KoL",
+      "issue": 189,
+      "url": "https://github.com/sachamm/KoL/issues/189",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 137,
+          "end": 137,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L137-L137"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "d27038f80b32921318a8",
+      "title": "Choose outfits for each free-combat opportunity",
+      "repository": "sachamm/KoL",
+      "issue": 190,
+      "url": "https://github.com/sachamm/KoL/issues/190",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 138,
+          "end": 138,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L138-L138"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "293e7a7a6d3d4e499951",
+      "title": "Evaluate generalizing jelly grinding and its buff selection",
+      "repository": "sachamm/KoL",
+      "issue": 191,
+      "url": "https://github.com/sachamm/KoL/issues/191",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 139,
+          "end": 139,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L139-L139"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "db63c98b0462fa1dc4c8",
+      "title": "Evaluate Spacegate olfaction value and target switching",
+      "repository": "sachamm/KoL",
+      "issue": 192,
+      "url": "https://github.com/sachamm/KoL/issues/192",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 140,
+          "end": 140,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L140-L140"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "82a690b4b6a2f67b40dc",
+      "title": "Evaluate automatic early-turn Slime Tube equipment",
+      "repository": "sachamm/KoL",
+      "issue": 193,
+      "url": "https://github.com/sachamm/KoL/issues/193",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 141,
+          "end": 141,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L141-L141"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    },
+    {
+      "id": "e46cce5a02c38e12f6e8",
+      "title": "Define the remaining Sea quest automation scope",
+      "repository": "sachamm/KoL",
+      "issue": 194,
+      "url": "https://github.com/sachamm/KoL/issues/194",
+      "sources": [
+        {
+          "project": "kol-automation",
+          "file": "docs/TODO.md",
+          "start": 142,
+          "end": 142,
+          "sha": "95a6cad191433aa257055d5aecec284db5c3c3f5",
+          "section": "Low-priority historical ideas and research",
+          "url": "https://github.com/sachamm/KoL/blob/95a6cad191433aa257055d5aecec284db5c3c3f5/docs/TODO.md#L142-L142"
+        }
+      ],
+      "aliases": [],
+      "unmergedSource": false
+    }
+  ]
+}
