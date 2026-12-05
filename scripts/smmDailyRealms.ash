@@ -95,7 +95,14 @@ string smmDailyEndpointProblem(string name,int before,int after,int endpoint,boo
  return after==endpoint ? "" : name+" returned before its observed endpoint ("+after+" versus "+endpoint+")";
 }
 
-boolean smmDNClean() { return current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])==0; }
+// The June cleaver's Poetic Justice gives Beaten Up on purpose (choice 1467,
+// option 3, +5 adventures). It can land as the last turn of any task, as it
+// did after the science tentacle on 2026-12-04, so cure that one before
+// reading Beaten Up as a lost fight.
+boolean smmDNClean() {
+ if (smmDDeliberateBeatenUp(have_effect($effect[Beaten Up]),get_property("lastEncounter"))) smmDCureBeatenUp();
+ return current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])==0;
+}
 
 void smmDNBeerLens() {
  int before=get_property("_beerLensDrops").to_int();
