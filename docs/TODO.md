@@ -54,10 +54,10 @@ These need the specific live scenario and its outcome, not just a successful com
 
 ## 2. Account ownership and licence
 
-Sacha confirmed on December 3 that the Tquilla session is available for this
-task and closed the GUI normally. Live checks now use the existing exclusive
-root/account lease and login-hook guards. Do not start a competing GUI or runner
-while that lease is held.
+Sacha took control back on December 5. The runner was stopped, its exclusive
+root/account lease released and temporary login settings restored; the forced
+interruption did not confirm a server logout. This task is now offline only.
+Do not reconnect or start another account runner without renewed authorization.
 
 The diet optimizer licence was settled on December 1: the repository stays
 private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)

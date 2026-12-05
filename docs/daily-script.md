@@ -1047,8 +1047,8 @@ script roots compile on each revision. No live account actions were used.
 The scheduled game-day 20261205 run won Evoke Eldritch Horror, then drew Poetic
 Justice on its Copperhead Club follow-up: five free adventures and deliberate
 Beaten Up. The science postcondition rejected that state before the next combat
-preparation could cure it. The worker now applies the existing narrowly scoped
-MP-only cure before evaluating the endpoint. A live retry removed Beaten Up with
+preparation could cure it. General daily cleanup now applies the existing narrowly
+scoped MP-only cure before evaluating the endpoint. A live retry removed Beaten Up with
 Tongue of the Walrus and won the science-tent tentacle without a paid turn; both
 daily counters and the science checkpoint were confirmed. Choice 855 now
 restores in finally.
@@ -1066,3 +1066,20 @@ without a coinmaster seller. Missing sellers now produce no priced recipe;
 explicit leaf/TakerSpace recipes remain available. The live retry read all
 tattoo entries and the Trophy Hut, then completed its checkpoint. Read-only
 discovery does not claim any tattoo or buy a trophy.
+
+The user took control during garbo setup. The active process was interrupted,
+exclusive ownership released and the temporary login settings restored. This
+assisted run has no completed-day claim; no further account actions are part of
+the offline follow-up. The generic consumption trace also revealed optional
+milk being used before an impossible food attempt. KoLUtils now checks food/
+spleen capacity and cooperative finished inventory before optional preparation,
+then rechecks capacity, reservations, inventory and epoch before consumption.
+
+Offline review also separated the jelly helper's glove and meteor macro stages:
+when meteors were disabled or exhausted, the finish stage reused the glove
+macro and could repeat spent replacements. Each stage now runs once, and a
+zero-turn target requires a freshly available free finisher and enough MP for
+every planned extraction, replacement and kill before opening the encounter.
+Missing finishers never generate an ordinary-attack fallback. The realm fixture
+covers exhausted sources, the native/quoted MP floor, independent stages and
+the thirteen-replacement bound. These changes have offline coverage only.
