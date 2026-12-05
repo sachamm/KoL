@@ -295,8 +295,12 @@ boolean smmIRRestoreGear(SmmIRGear state) {
         if (equipped_item(sl)!=state.gear[sl]) ok=equip(sl,state.gear[sl]) && ok;
     // Verify all companions because Mafia may migrate familiar equipment;
     // inactive companions in case a user hook moved something.
+    // An idle companion's gear does not affect the next fight, so a refusal
+    // there is a warning, not a failed restore. KoL refused to put the toy
+    // Cupid bow back on the Stooper after the Cupid step (2026-12-04), which
+    // stopped the route.
     foreach fam, it in state.familiar_gear if (fam!=state.companion && familiar_equipped_equipment(fam)!=it)
-        ok=equip(fam,it) && ok;
+        if (!equip(fam,it)) print("IoTM route: could not put " + it + " back on " + fam + "; it stays where it is", "orange");
     return ok;
 }
 
