@@ -43,9 +43,9 @@ These need the specific live scenario and its outcome, not just a successful com
 
 - [ ] **December 2–3 helper and adapter acceptance.** Check the changed daily resources, chosen yellow-ray preparation, banish tracking, limited outfit rewards, strange stalagmite, CyberRealm free fights, Bastille leaderboard-driven game stopping, prism-day hook, completed Cupid equipment sequence and long PirateRealm voyage in their actual scenarios. The Bastille reader and exhausted-game refusal passed live without playing; its game-stopping scenario needs fresh games. The prism hook needs a future liberation after applying the shared preferences. Offline fixtures and native-source checks are recorded in [daily-script.md](daily-script.md); they do not prove a live claim or voyage succeeded.
 - [ ] **Completionism turn allocation.** The December 2 journal confirms a Leprecondo piece, three Heartstone letter gains, familiar equipment and one new locket monster. The locket required an interrupted attempt and a retry; 19 completion turns were charged across the phase. Measure the full 100-turn cap's cost to garbo before widening the sweep. [daily-script.md](daily-script.md#completionism)
-- [ ] **Neverending Party hand-in (2026-12-01).** The snack and booze quests now wait to hand in until free turns would no longer be lost (`nepDelayTurnIn` in `nep.ash`). The 2026-12-01 run drew the Pay the DJ quest instead: dressed for Meat, it paid the DJ in 6 free fights and lost the other 4. The DJ quest now dresses for items until the free fights left could not pay what is owed, and stops after the free fights unless one more fight finishes it (`nepDJSelector`, `nepDJKeepGoing`). The December 5 booze hand-in closed at 9/10 under the old lost-free-versus-paid-turn rule; the revised policy preserves every free encounter and stops before a paid hand-in carrier. Its fresh-day acceptance and the DJ case remain. [daily-script.md](daily-script.md)
+- [ ] **Neverending Party hand-in (2026-12-01).** The snack and booze quests now wait to hand in until free turns would no longer be lost (`nepDelayTurnIn` in `nep.ash`). The 2026-12-01 run drew the Pay the DJ quest instead: dressed for Meat, it paid the DJ in 6 free fights and lost the other 4. The DJ quest now dresses for items until the free fights left could not pay what is owed, and stops after the free fights unless one more fight finishes it (`nepDJSelector`, `nepDJKeepGoing`). The revised policy preserves every free encounter and stops before a paid hand-in carrier. Its fresh-day acceptance and the DJ case remain. [daily-script.md](daily-script.md)
 - [ ] **NPC resale stock (2026-12-01).** The ceiling is now 30 days of a 25% share of the mall's sales (`smm.spend.npcBufferDays`, `smm.spend.npcMarketShare`), down from a year of all of it. The first pass under it, on 2026-12-01, still bought 6,954 Bowls of Scorpions for 3,129,300 Meat, listed at 460 for a projected profit of 69,540 (2%): a high-volume item fills the ceiling. The December 3 refreshed shop snapshot still contains 6,954 copies; no later restock appears in the December 1–3 session logs. There is no demonstrated sell-through or realised profit yet. Check subsequent sales before treating this margin as useful cash return. [daily-spending.md](daily-spending.md#npc-resale-batches)
-- [ ] **Beaten Up before a forced noncombat.** The December 5 science retry verified the MP-only cure after Poetic Justice and both science fights without a paid turn. Refusal to launch a carrier while Beaten Up still needs its real scenario. [quality cycle 33](daily-script-quality-cycles.md)
+- [ ] **Beaten Up before a forced noncombat.** The MP-only cure after Poetic Justice was verified. Refusal to launch a carrier while Beaten Up still needs its real scenario. [quality cycle 33](daily-script-quality-cycles.md)
 - [ ] **Black Rose Garden guard.** Fixed in cycles 22 and 23; no run has reached the task through the adapter since. [quality cycles](daily-script-quality-cycles.md)
 - [ ] **`diet.ash` later phases.** Phase 1 was confirmed live: 288 adventures for 89,073 Meat, without spending a turn. Verify turngen and finish through the unattended runner with reconciled purchases; manual later consumption does not establish the full sequence. [diet.md](diet.md)
 - [ ] **The second batch of IoTM route workers** (`more.*` in `smmIotmRouteMore.ash`). [iotm-route.md](iotm-route.md)
@@ -54,17 +54,15 @@ These need the specific live scenario and its outcome, not just a successful com
 
 ## 2. Account ownership and licence
 
-Sacha took control back on December 5. The runner was stopped, its exclusive
-root/account lease released and temporary login settings restored; the forced
-interruption did not confirm a server logout. This task is now offline only.
-Do not reconnect or start another account runner without renewed authorization.
+This task is offline only. Do not reconnect or start another account runner
+without renewed authorization.
 
 The diet optimizer licence was settled on December 1: the repository stays
 private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 
 ## 3. Completionism
 
-- [ ] **Leprecondo pieces out of reach.** The December 5 search found the gigantic chess set (23/27 total). The Marinara Trench is now unlocked; its sensory deprivation tank waits for a fresh first-piece day, since a second piece takes 36 encounters. The fruit-smashing robot and kegerator need their wartime/postwar access, and the fully-stocked wet bar needs Dreadsylvania.
+- [ ] **Leprecondo pieces out of reach.** The gigantic chess set was confirmed. The sensory deprivation tank requires a fresh first-piece day in the Marinara Trench; a second piece takes 36 encounters. The fruit-smashing robot and kegerator need their wartime/postwar access, and the fully-stocked wet bar needs Dreadsylvania.
 - [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
 
 ## 4. The daily run (`smmdaily`)

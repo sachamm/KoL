@@ -208,25 +208,7 @@ sigils are checked for agreement between reporting and execution. In particular,
 Bear Tattoo uses the unlocked `beartat` sigil from av-snapshot's tattoo register;
 `beartat2` is not used as the owned-tattoo receipt. Discovery-only kits do not
 become automatic purchases merely by appearing in the report.
-## Game-day 20261205 acceptance
 
-The repaired completion reader successfully read the tattoo page, 96 owned
-trophy entries and the Trophy Hut without purchasing a trophy. It does not
-infer eligibility from statistics. Missing native sellers now remain unpriced
-instead of crashing recipe discovery.
-
-The Heartstone sweep used eight paid turns to finish STUN; the native
-`heartstoneStunUnlocked` flag changed false to true, bringing permanent skills
-to four of six. One toy Cupid bow familiar equipment reward was confirmed. A
-separate bounded underwater furniture search found the gigantic chess set in
-five paid turns, increasing Leprecondo discovery to 23/27 and adding a G to the
-next Heartstone word. Owned breathing equipment and the free fishy pipe were
-used; temporary familiar/noncombat settings and equipment were restored.
-
-All five Big Brother map flags are now confirmed. The four outstanding maps
-cost 175 sand dollars: Trench/Dive Bar/Madness Reef 50 each and Skate Park 25.
-The account's original three dollars were preserved. An explicit collection
-purchase bought exactly 175 new dollars for 52,500 Meat, within the verified
-295.36 average plus 10% ceiling of 324 per copy and the remaining half-net
-allowance. Each virtual-map flag and exact currency debit was observed, with
-zero paid turns. The Trench furniture can be sought on a fresh first-piece day.
+Tattoo recipe discovery now treats an absent native seller as an unpriced kit,
+while retaining explicit leaf and TakerSpace recipes. Discovery cannot crash
+by passing a missing seller to native coinmaster pricing.

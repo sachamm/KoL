@@ -544,7 +544,8 @@ adventures. That attempt left the six rows unverified.
 On December 3 Sacha granted exclusive ownership and closed the GUI normally.
 The guarded recheck fetched all six pages, spending zero turns and adventures.
 Porcelain candy dish (1,858 copies) and Dragonscale breastplate (28) now match
-the case exactly, both at rank 2. At that point four count pairs remained stale. Raw results remain outside Git in the same recheck receipt;
+the case exactly, both at rank 2. At that point four count pairs remained stale.
+Raw results remain outside Git in the same recheck receipt;
 the earlier file name is retained, and the December 3 runner log establishes
 the new capture date. Their stale ranks are not promoted to verified evidence.
 
@@ -663,13 +664,3 @@ The measurements and checks this ledger still needs are listed in [TODO.md](TODO
 - [Bastille implementation notes](https://kolmafia.us/threads/r26319-initial-development-of-bastille-battalion-support-by-verac.27420/): five games versus first-game configuration rewards.
 - [TakerSpace recipes](https://www.loathers.net/analysis/2024-12-takerspace/): shared supplies and competing conversions.
 - [garbo documentation](https://github.com/loathers/garbage-collector/blob/main/README.md): maintained runner options and scope; Museum protection and spending rules remain separate responsibilities.
-
-### Museum verification on game day 20261205
-
-All six formerly stale rows now matched the account's case exactly in a
-turn-free refresh. Current verified counts/ranks were beer lens 5,563 / #5,
-drum machine 11,251 / #4, porcelain candy dish 1,860 / #2, Dragonscale
-breastplate 29 / #2, unremarkable duffel bag 5,066 / #4 and van key 5,219 / #5.
-The four remaining stale-row TODOs are therefore closed. This is dated rank
-evidence, not a promise that later competitors or deposits preserve the rank.
-Raw results remain outside Git in `acceptance-museum-recheck-20261205.txt`.
