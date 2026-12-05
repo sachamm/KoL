@@ -280,15 +280,31 @@ int smmDMpTarget() { return min(smmDSettingInt("mpFloor"), my_maxmp()); }
 // Free rests are not on the list. Each one refills Cinch on the Cincho de
 // Mayo, and 60 Cinch (Fiesta Exit) forces a noncombat, which is worth far more
 // than the MP.
+int [string] smmDMPSourceCosts(string source) {
+ int [string] costs;
+ if (source=="nuns") costs["mp.nuns"]=1;
+ return costs;
+}
+
+boolean smmDOscusReady(int missing,int physical,boolean used,int allowed) {
+ return missing>=250 && physical>0 && !used && allowed>0;
+}
+
 string smmDNextFreeMP(int missing) {
 	if (!smmDMpSourceFailed["License to Chill"] && missing >= smmDSettingInt("fullRestoreAt")
-		&& item_amount($item[License to Chill]) > 0 && get_property("_licenseToChillUsed") != "true")
+		&& item_amount($item[License to Chill]) > 0 && get_property("_licenseToChillUsed") != "true"
+  && smmRPAllowedUses(1,smmRPItemCosts($item[License to Chill]))>0)
 		return "License to Chill";
-	if (!smmDMpSourceFailed["bat wings"] && available_amount($item[bat wings]) > 0 && get_property("_batWingsRestUsed").to_int() < 11)
+	if (!smmDMpSourceFailed["bat wings"] && available_amount($item[bat wings]) > 0 && get_property("_batWingsRestUsed").to_int() < 11
+  && smmRPAllowedSkillUses($skill[Rest upside down],1)>0)
 		return "bat wings";
-	if (!smmDMpSourceFailed["nuns"] && get_property("sidequestNunsCompleted") == "fratboy" && get_property("nunsVisits").to_int() < 3)
+ if (!smmDMpSourceFailed["Oscus's neverending soda"] && smmDOscusReady(missing,item_amount($item[Oscus's neverending soda]),get_property("oscusSodaUsed").to_boolean(),smmRPAllowedUses(1,smmRPItemCosts($item[Oscus's neverending soda]))))
+  return "Oscus's neverending soda";
+	if (!smmDMpSourceFailed["nuns"] && smmRPOwns("nuns","") && get_property("nunsVisits").to_int() < 3
+  && smmRPAllowedUses(1,smmDMPSourceCosts("nuns"))>0)
 		return "nuns";
-	if (!smmDMpSourceFailed["eternal car battery"] && item_amount($item[eternal car battery]) > 0 && get_property("_eternalCarBatteryUsed") != "true")
+	if (!smmDMpSourceFailed["eternal car battery"] && item_amount($item[eternal car battery]) > 0 && get_property("_eternalCarBatteryUsed") != "true"
+  && smmRPAllowedUses(1,smmRPItemCosts($item[eternal car battery]))>0)
 		return "eternal car battery";
 	return "";
 }
@@ -303,16 +319,20 @@ void smmDUseFreeMP(string source) {
 		break;
 	case "bat wings":
 		item back = equipped_item($slot[back]);
-		if (back != $item[bat wings]) ok = equip($slot[back], $item[bat wings]);
-		smmDRequireActiveDay();
-		if (ok) ok = smmRPUseSkill(1, $skill[Rest upside down]);
-		if (back != $item[bat wings]) {
-			boolean restored = equip($slot[back], back); // $item[none] takes the wings off again
-			if (!restored) print("smmDaily: could not put " + back + " back on after resting upside down.", "orange");
-		}
+  try {
+   if (back != $item[bat wings]) ok = equip($slot[back], $item[bat wings]);
+   smmDRequireActiveDay();
+   if (ok) ok = smmRPUseSkill(1, $skill[Rest upside down]);
+  } finally {
+   if (back != $item[bat wings] && !equip($slot[back],back))
+    abort("smmDaily: could not restore " + back + " after resting upside down; equipment needs reconciliation.");
+  }
 		break;
+ case "Oscus's neverending soda":
+  ok=museumSafeUse(1,$item[Oscus's neverending soda]);
+  break;
 	case "nuns":
-		ok = cli_execute("nuns");
+		ok = smmRPAllowedUses(1,smmDMPSourceCosts("nuns"))>0 && cli_execute("nuns");
 		break;
 	case "eternal car battery":
 		ok = museumSafeUse(1, $item[eternal car battery]);

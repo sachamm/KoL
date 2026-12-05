@@ -289,9 +289,9 @@ as such. Empty or unprofitable preparation stays unused. Physical resources and
 reservations are not changed.
 
 `resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights>`
-provides a read-only native adapter for already-equipped bat-wing rests. Price
+provides read-only native adapters for already-equipped bat-wing rests, normal-mode fratboy nuns visits, and a physically owned Oscus soda. Price
 rows are `pool`, `opportunity`, `known`, including explicit zero when justified.
-The adapter reads actual remaining uses, caps 1000 MP per rest at native maximum
+The adapter reads actual remaining uses, caps 1000 MP per rest/visit and 250 MP per soda at native maximum
 MP and also updates a supplied route MP constraint without borrowing another
 owner's reserve. There is no gear acquisition or invented free-rest/Cinch
 conversion. Planned preparations must be executed and observed, then replanned,
@@ -360,3 +360,13 @@ independently of stomach capacity or physical inventory. Consumption costs and
 diet unit costs spend one use; a recovery owner's hold therefore survives
 zero-fullness diet allocation. Native casts during a cooperative daily run are
 prepared individually against current MP and reservations before dispatch.
+
+Native MP sources use separate stages, allowing a priced combination such as
+one nuns visit plus soda to beat two bat rests. A maximum of fifteen choices
+stays within the sixteen-choice model bound. Every source needs an explicit
+known opportunity price (including a justified zero); normal-mode access and
+finished soda inventory are required. `mp.nuns`, `mp.oscus`, `mp.chill` and
+`mp.battery` expose daily charges to holds, and the free-MP worker checks those
+holds before selecting or dispatching them. Bat-wing equipment restores in
+finally; failed restoration stops further actions for reconciliation. Native
+forecasts are read-only and must still be executed, observed and replanned.
