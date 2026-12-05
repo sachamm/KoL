@@ -785,10 +785,9 @@ void smmDTReport() {
  if (priceWarning != "") print("smmDaily: price audit warning (the day can still finish): " + priceWarning, "orange");
  string finance = smmDPriceAuditProblem(prices);
  string budget = smmDBudgetProblem(smmSpendNet(), smmSpendSpent(), smmSpendOperating(), smmSpendDietPurchases(), smmSpendFraction());
- if (budget != "") {
-  print("smmDaily: " + budget, "orange");
-  if (finance == "") finance = budget;
- }
+ // Over the shared cap is a warning, not a stop (Sacha, 2026-12-05): later
+ // buys can push a day that smmSpend already spent to the cap a little over.
+ if (budget != "") print("smmDaily: spending warning (the day can still finish): " + budget, "orange");
  if (finance != "") {
   print("smmDaily: financial review required: " + finance, "orange");
   smmDTaskProblem = finance;
