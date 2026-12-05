@@ -197,12 +197,14 @@ void nepPrep(boolean partyHard) {
 
 // The snack and booze quests end at a noncombat. If it comes while free turns
 // are left, turning in loses the rest of them; fighting there instead means
-// the next noncombat (about 8 turns later) may come after the free turns,
-// costing paid turns. Delay while the free turns lost exceed the paid ones.
+// the next noncombat may come after the free turns. Preserve all free
+// encounters; do not buy paid turns merely to reach the later hand-in.
 boolean nepDelayTurnIn(int freeTurnsUsed, int freeTurns) {
-	int lostFree = max(0, freeTurns - (freeTurnsUsed + 1));
-	int paidToNext = max(0, freeTurnsUsed + 1 + kTurnsPerNC - freeTurns);
-	return lostFree > paidToNext;
+	return freeTurnsUsed < 0 || freeTurns < 1 || freeTurnsUsed + 1 < freeTurns;
+}
+
+boolean nepItemQuestHasFreeTurn(string quest,int used,int limit) {
+ return (quest!=kNEPSnack && quest!=kNEPBooze) || (used>=0 && limit>0 && used<limit);
 }
 
 
@@ -266,8 +268,7 @@ void nepQuestAutomation() {
 				set_property("choiceAdventure1327", "4"); // return the booze to Gerald
 
 				// Handing the items over ends the party for the day, free turns
-				// and all. Fight at the noncombat instead while that loses more
-				// free turns than the paid turns it takes to reach the next one.
+				// and all. Fight at the noncombat until the last free encounter.
 				if (nepDelayTurnIn(partyTurn, 10))
 					set_property("choiceAdventure1324", "5"); // fight
 				else
@@ -332,7 +333,7 @@ void grindNeverendingParty() {
 	int partyProgress = "_questPartyFairProgress".get_property().to_int();
 
 	try {
-		while (partyQuestStep != "finished") {
+		while (partyQuestStep != "finished" && nepItemQuestHasFreeTurn(partyQuest,partyTurn,10)) {
 			nepQuestAutomation();
 
 			healIfRequiredWithMPRestore();

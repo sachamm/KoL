@@ -1800,9 +1800,10 @@ void grindEldritchHorror(boolean useSweetSynthesis) {
 
 	if (have_effect($effect[Crappily Disguised as a Waiter]) > 0) {
 		string savedProperty = get_property("choiceAdventure855");
-		set_property("choiceAdventure855", "4");
-		adv1($location[The Copperhead Club], 0);
-		set_property("choiceAdventure855", savedProperty);
+		try {
+			set_property("choiceAdventure855", "4");
+			adv1($location[The Copperhead Club], 0);
+		} finally { set_property("choiceAdventure855", savedProperty); }
 	}
 }
 

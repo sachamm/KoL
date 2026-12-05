@@ -14,9 +14,13 @@ void main() {
 	check(nepDelayTurnIn(0, 10), "first free turn: wait, 9 free turns would be lost");
 	check(nepDelayTurnIn(2, 10), "2026-11-30 case (third free turn): wait, 7 would be lost");
 	check(nepDelayTurnIn(4, 10), "fifth free turn: 5 lost against 3 paid, wait");
-	check(!nepDelayTurnIn(5, 10), "sixth free turn: 4 lost against 4 paid, hand in");
+	check(nepDelayTurnIn(5, 10), "sixth free encounter preserves the remaining free allowance rather than trading it for a hand-in");
+	check(nepDelayTurnIn(8, 10), "December 5 booze case: handing in at eight used would close the party at nine");
 	check(!nepDelayTurnIn(9, 10), "last free turn: nothing lost, hand in");
 	check(!nepDelayTurnIn(12, 10), "free turns already gone: hand in");
+	check(nepItemQuestHasFreeTurn("booze",9,10) && nepItemQuestHasFreeTurn("food",9,10),"snack and booze routes may use the tenth free encounter");
+	check(!nepItemQuestHasFreeTurn("booze",10,10) && !nepItemQuestHasFreeTurn("food",10,10),"item quests stop before a paid encounter when the later hand-in is unavailable");
+	check(nepItemQuestHasFreeTurn("dj",10,10),"DJ stopping policy remains separate from item hand-ins");
 	// Pay the DJ: dress for items until the free fights left could not pay.
 	check(nepDJSelector(5000, 0, 10) == "item", "a fresh DJ quest dresses for items");
 	check(nepDJSelector(3500, 6, 10) == "meat", "3,500 owed with 4 free fights left: dress for Meat");

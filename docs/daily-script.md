@@ -1041,3 +1041,28 @@ The final offline pass includes 58 main fixtures on r29462/r29502 and 20
 interruption/failure cases on r29502. The final Display Case fixture has 27
 checks, KoLUtils has 462 checks on each revision, and all seven changed standalone
 script roots compile on each revision. No live account actions were used.
+
+## December 5 live acceptance corrections
+
+The scheduled game-day 20261205 run won Evoke Eldritch Horror, then drew Poetic
+Justice on its Copperhead Club follow-up: five free adventures and deliberate
+Beaten Up. The science postcondition rejected that state before the next combat
+preparation could cure it. The worker now applies the existing narrowly scoped
+MP-only cure before evaluating the endpoint. A live retry removed Beaten Up with
+Tongue of the Walrus and won the science-tent tentacle without a paid turn; both
+daily counters and the science checkpoint were confirmed. Choice 855 now
+restores in finally.
+
+Today's booze Party quest exposed a policy mismatch: the legacy hand-in rule
+traded the remaining free encounter for avoiding later paid turns, closing at
+9/10 and leaving the strict daily endpoint false. Item quests now defer until
+the last free encounter and stop at ten if the next hand-in would require paid
+turns. The lost encounter cannot be recovered today; the failed checkpoint is
+retained and the revised hand-in still needs a fresh live day. The offline
+Party fixture now covers that exact eight-to-nine closure and the stop at ten.
+
+The completion report also hit a native null-pointer error for a tattoo kit
+without a coinmaster seller. Missing sellers now produce no priced recipe;
+explicit leaf/TakerSpace recipes remain available. The live retry read all
+tattoo entries and the Trophy Hut, then completed its checkpoint. Read-only
+discovery does not claim any tattoo or buy a trophy.

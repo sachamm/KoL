@@ -12,6 +12,11 @@ void check(boolean ok, string what) {
 }
 
 void main() {
+ check(smmCTattooCurrencyRecipe($item[seal tooth])=="","an item without a native seller has no invented currency recipe and never calls sell_cost(none)");
+ check(smmCTattooCurrencyRecipe($item[super-heated leaf])=="11111 inflammable leaves","non-coinmaster leaf crafting retains its explicit input recipe");
+ string [item] nativeRecipes;
+ foreach kit, image in smmTattooKits() nativeRecipes[kit]=smmCTattooCurrencyRecipe(kit);
+ check(count(nativeRecipes)==10,"reporting completes for all ten native kits, including missing sellers, without a native null-pointer abort");
 	smmDTestMode = true;
  string [int] outfitLines;
  outfitLines[0]="3"; outfitLines[1]="# id\tname\timage\tequipment";

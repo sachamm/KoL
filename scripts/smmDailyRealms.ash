@@ -145,6 +145,10 @@ void smmDNScience() {
  boolean horror=have_skill($skill[Evoke Eldritch Horror]);
  try {
   if (horror) grindEldritchHorror(true);
+  // A free June cleaver interruption can award deliberate Beaten Up after
+  // the horror was already won. Cure it with MP on hand before judging the
+  // endpoint; retain all other defeats as unfinished evidence.
+  if (smmDDeliberateBeatenUp(have_effect($effect[Beaten Up]),get_property("lastEncounter"))) smmDCureBeatenUp();
   if (!smmDNClean()) { smmDTaskProblem="Science horror did not finish cleanly"; return; }
   if (horror && !get_property("_eldritchHorrorEvoked").to_boolean()) { smmDTaskProblem="Science did not confirm the horror summon"; return; }
   set_property(kSpikolodonNextCombatKey,false);
