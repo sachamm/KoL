@@ -477,6 +477,12 @@ void main() {
 	testFeelEnvy();
 	testForcedNcTargets();
 	testRankRetry();
+ check(smmDMPSourceCosts("nuns")["mp.nuns"]==1,"the free MP nuns worker declares one native visit");
+ check(smmDOscusReady(250,1,false,1),"a wholly missing 250 MP can use an owned unreserved daily soda");
+ check(!smmDOscusReady(249,1,false,1),"small MP deficits preserve the daily soda");
+ check(!smmDOscusReady(250,0,false,1),"the free MP worker never acquires a missing soda");
+ check(!smmDOscusReady(250,1,true,1),"an already-used daily soda is held");
+ check(!smmDOscusReady(250,1,false,0),"the worker preserves another owner's soda reservation");
 	testMpSources();
 	testAuditTable();
 	testRegistry();

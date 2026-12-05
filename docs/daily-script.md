@@ -1022,3 +1022,11 @@ server URLs or every native action. No live account actions were performed.
 Logged-out r29502 checks passed all 57 fixtures (2,620 assertions), 20 interruption
 and failure cases, and static callback/prompt/rest/settings/budget checks. The
 KoLUtils fixture passed 416 checks on both r29462 and r29502.
+
+The native MP follow-up adds an owned Oscus soda to free recovery when at least
+250 MP is missing. Bat rests, nuns, License to Chill and eternal car battery
+selection now preserve other owners' daily-charge holds. The bat-wing worker
+restores its previous back item in finally, including failed casts and changed
+epochs, and stops if equipment cannot be reconciled. Native setup planning can
+compare bat/nuns/soda combinations at explicit opportunity prices. The utility
+fixture passes 441 checks on both supported revisions.
