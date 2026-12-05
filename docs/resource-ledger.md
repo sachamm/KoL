@@ -544,8 +544,8 @@ adventures. That attempt left the six rows unverified.
 On December 3 Sacha granted exclusive ownership and closed the GUI normally.
 The guarded recheck fetched all six pages, spending zero turns and adventures.
 Porcelain candy dish (1,858 copies) and Dragonscale breastplate (28) now match
-the case exactly, both at rank 2. The four remaining stale count pairs are
-listed in TODO.md. Raw results remain outside Git in the same recheck receipt;
+the case exactly, both at rank 2. At that point four count pairs remained stale.
+Raw results remain outside Git in the same recheck receipt;
 the earlier file name is retained, and the December 3 runner log establishes
 the new capture date. Their stale ranks are not promoted to verified evidence.
 

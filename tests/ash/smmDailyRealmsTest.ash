@@ -2,6 +2,28 @@ import <smmDailyTasks.ash>
 int checks; int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
+ PrioritySkillRecord finisher=new PrioritySkillRecord($skill[Shattering Punch],$item[none],0,0,1,1,true);
+ int nativeFinisherMP=mp_cost(finisher.theSkill);
+ check(smmJellyFreeFinisherReady(finisher,nativeFinisherMP),"a known free finisher can support a zero-turn jelly encounter at its native MP cost");
+ finisher.usesAvailable=0;
+ check(!smmJellyFreeFinisherReady(finisher,100),"an exhausted finisher cannot fall through to a paid attack encounter");
+ finisher.usesAvailable=1; finisher.isAvailableNow=false;
+ check(!smmJellyFreeFinisherReady(finisher,100),"owned but currently unavailable finishing skills are held");
+ finisher.isAvailableNow=true; finisher.mpCost=nativeFinisherMP+5;
+ check(!smmJellyFreeFinisherReady(finisher,finisher.mpCost-1) && smmJellyFreeFinisherReady(finisher,finisher.mpCost),"the complete quoted MP cost must be on hand before opening the encounter");
+ finisher.theSkill=$skill[none];
+ check(!smmJellyFreeFinisherReady(finisher,100),"no selected free kill never authorizes ordinary attacks for zero-turn work");
+ SmmJellyPlan jelly=smmJellyPlan("mark opening;",10,0,$skill[Shattering Punch],true);
+ check(jelly.setup.contains_text("CHEAT CODE: Replace Enemy") && !jelly.finish.contains_text("CHEAT CODE: Replace Enemy") && !jelly.finish.contains_text("opening"),"the no-meteor finish stage never repeats spent glove replacements or the opening macro");
+ check(jelly.extracts==11 && jelly.finish.contains_text("Shattering Punch") && !jelly.finish.contains_text("attack"),"the zero-turn finisher remains a free kill after the single glove stage");
+ jelly=smmJellyPlan("",10,10,$skill[Shattering Punch],true);
+ check(jelly.glove==10 && jelly.meteor==3 && jelly.extracts==14,"combined replacement chains retain the thirteen-replacement combat-round bound");
+ check(smmJellyMPCost(jelly,10,20,0,5)==345,"MP is reserved for all extractions, replacements and the final kill before starting");
+ jelly=smmJellyPlan("",0,10,$skill[Shattering Punch],true);
+ check(jelly.meteor==10 && jelly.glove==0,"disabling the glove does not artificially limit meteor replacements to three");
+ check(smmJellyMPCost(jelly,1,-1,0,0)==11 && smmJellyMPCost(jelly,-1,0,0,0)<0,"unknown required MP refuses while unused source costs do not constrain the plan");
+ jelly=smmJellyPlan("",0,0,$skill[none],true);
+ check(jelly.finish.contains_text("abort") && !jelly.finish.contains_text("attack"),"missing free finishers cannot generate an ordinary-attack fallback");
  check(smmDailyOwnedCraftMethod("Cooking",1,0,0,0,false,0),"a free ordinary recipe remains available to the daily interpreter");
  check(!smmDailyOwnedCraftMethod("Cooking",1,1,10,10,true,10),"a paid native turn cannot masquerade as free owned-input crafting");
  check(smmDailyOwnedCraftMethod("Meatpasting",1,0,0,0,true,0) && !smmDailyOwnedCraftMethod("Meatpasting",1,0,0,0,false,0),"only Knoll access removes the implicit paste requirement");

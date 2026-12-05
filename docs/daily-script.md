@@ -1041,3 +1041,34 @@ The final offline pass includes 58 main fixtures on r29462/r29502 and 20
 interruption/failure cases on r29502. The final Display Case fixture has 27
 checks, KoLUtils has 462 checks on each revision, and all seven changed standalone
 script roots compile on each revision. No live account actions were used.
+
+## Daily endpoint and offline helper corrections
+
+General daily cleanup applies the existing narrowly scoped MP-only Beaten Up
+cure before evaluating a task endpoint. Choice 855 restores in finally.
+
+Party food and booze quests now defer hand-in until the last free encounter,
+and stop at the free-turn limit if reaching the hand-in would require paid
+turns. The fixture covers an early eight-to-nine closure and the stop at ten.
+The revised policy still requires fresh-day acceptance.
+
+Tattoo discovery skips absent native coinmaster sellers instead of passing
+none to native recipe lookup; explicit leaf/TakerSpace recipes remain intact.
+Discovery does not imply a tattoo claim or trophy purchase.
+
+KoLUtils checks food/spleen capacity and cooperative finished inventory before
+optional milk/Ode preparation, then rechecks capacity, reservations, inventory
+and epoch before consumption. Native food capacity remains authoritative.
+
+The jelly helper uses independent glove and meteor macro stages: the finish
+stage cannot replay spent glove replacements when meteors are unavailable.
+Zero-turn targets require a fresh available free finisher and enough MP for
+all planned extractions, replacements and the kill before opening an encounter.
+Missing finishers never generate ordinary-attack fallbacks. The realm fixture
+covers exhausted sources, native/quoted MP floors and the thirteen-replacement
+bound. These jelly changes have offline coverage only.
+
+All 58 main fixtures pass offline on r29462 and r29508 with the companion
+KoLUtils consumption fix. KoLUtils passes 470 mechanics checks on both revisions.
+The 20 interruption/failure cases and static checks passed on r29508 before
+the final jelly-only change.

@@ -208,3 +208,7 @@ sigils are checked for agreement between reporting and execution. In particular,
 Bear Tattoo uses the unlocked `beartat` sigil from av-snapshot's tattoo register;
 `beartat2` is not used as the owned-tattoo receipt. Discovery-only kits do not
 become automatic purchases merely by appearing in the report.
+
+Tattoo recipe discovery now treats an absent native seller as an unpriced kit,
+while retaining explicit leaf and TakerSpace recipes. Discovery cannot crash
+by passing a missing seller to native coinmaster pricing.

@@ -330,6 +330,15 @@ void smmCRow(string name, string state, string next) {
 	print("&nbsp;&nbsp;" + name + ": " + state + (next == "" ? "" : " - " + next), next == "" ? "gray" : "black");
 }
 
+string smmCTattooCurrencyRecipe(item kit) {
+ string cost;
+ if (kit.seller!=$coinmaster[none])
+  foreach currency, amount in sell_cost(kit.seller,kit) cost+=(cost=="" ? "" : ", ")+amount+" "+currency;
+ if (kit==$item[super-heated leaf]) cost="11111 inflammable leaves";
+ if (kit==$item[jolly roger tattoo kit]) cost="6 rum, 1 anchor, 1 mast, 6 gold (TakerSpace)";
+ return cost;
+}
+
 void smmCReadTattoos() {
 	string page=visit_url("account_tattoos.php");
 	if (!smmCTattooPageValid(page)) {
@@ -341,10 +350,7 @@ void smmCReadTattoos() {
 	foreach image in tattoos names+=(names=="" ? "" : ", ")+image;
 	smmCRow("tattoos",count(tattoos)+" unlocked tattoo images",names);
 	foreach kit, image in smmTattooKits() {
-		string cost;
-		foreach currency, amount in sell_cost(kit.seller,kit) cost+=(cost=="" ? "" : ", ")+amount+" "+currency;
-		if (kit==$item[super-heated leaf]) cost="11111 inflammable leaves";
-		if (kit==$item[jolly roger tattoo kit]) cost="6 rum, 1 anchor, 1 mast, 6 gold (TakerSpace)";
+		string cost=smmCTattooCurrencyRecipe(kit);
 		smmCRow("tattoo "+image,tattoos[image] ? "unlocked" : "missing: "+kit,
 			tattoos[image] ? "" : available_amount(kit)+" kits held"+(cost=="" ? "; no priced currency recipe" : "; currency recipe: "+cost)+"; route acquisition uses the funded collection-loss budget");
 	}
