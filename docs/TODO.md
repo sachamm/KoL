@@ -37,6 +37,9 @@ and confirms 30 live Display Case transfers (435 owned copies) without spending
 turns, adventures, cash or MP. It also removes the unidentified familiar-minigame
 idea at Sacha's direction and repairs the Candle mumming progress threshold.
 Scenario-specific acceptance and calibration below still need their evidence.
+The resumed December 5 day now closes successfully after the final-garbo
+zero-adventure fix and explicit receipt reconciliation; it is assisted evidence
+and does not satisfy the five-unattended-days milestone.
 
 - **Needs a live run** (section 1). Sacha granted exclusive ownership of the open session on December 3 and closed the GUI for the guarded runner. The turn-free follow-up refreshed six Museum rows (two now verified), captured the current Bastille leaderboard and checked the new reader. This does not establish unattended acceptance or the remaining encounter scenarios.
 - **Needs measurements first** (section 7): the forced-noncombat comparisons, the audit's values, the Museum valuation, the seal-clubbing club and additional ability comparisons depend on figures nobody has measured yet.
@@ -117,11 +120,10 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **`smmAutomation.ash`**
 
-- `smmConfirm()`: redirecting to the pirate unlocks is not built
+- `redirectionDelayLocation()`: pirate unlock redirects need a concrete aftercore target and a bounded setup plan (the original note was in the redirect overview, not `smmConfirm()`)
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
 - `redirectionDelayLocation()`: extend the existing plus-sign redirect to the rest of zap-wand acquisition, if a concrete aftercore target needs it (ascension-only setup)
 - `redirectionDelayLocation()`: confirm the delay for the Nemesis encounter "A Grave Situation" in the Unquiet Garves (the original 5–7-turn note referred to this, not the Poop Deck); native data lists 100% ordinary combats and a separate STOP encounter, but does not establish the exact delay
-- `redirectionDelayLocation()`: poop deck
 - `maximizeStringForMeatDrop()`: add item-specific equips
 
 **`smmConsult.ash`**

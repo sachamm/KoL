@@ -1112,3 +1112,15 @@ hold, no active encounter, and adventures at or below the diet's stop point.
 An early return above that point stays unfinished. The engine's conservative
 rule for other grinds is unchanged. Six regression cases cover the endpoint
 and the registered task's use of it.
+
+All 58 main fixtures and 20 interruption checks pass with the endpoint fix;
+the gate fixture now has 801 checks. The original zero-adventure receipt was
+archived outside Git. A guarded, operator-assisted reconciliation validated
+its exact BEGIN 116 / END 119, successful `garbo` command, zero-adventure
+endpoint, current native completion and absence of a paid hold or encounter,
+then appended a durable explanatory checkpoint. It did not repeat gameplay.
+
+The following close reported `SMM_DAILY_RESULT COMPLETE`, retained the
+7,264-Meat spending warning, and preserved 1,483,273 turns, 5 adventures,
+91,660,566 Meat and 534 MP. Ownership and login hooks were restored on exit.
+This assisted continuation is not one of the five unattended acceptance days.
