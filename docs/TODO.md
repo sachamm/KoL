@@ -120,7 +120,7 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `smmConfirm()`: redirecting to the pirate unlocks is not built
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
 - `redirectionDelayLocation()`: extend the existing plus-sign redirect to the rest of zap-wand acquisition, if a concrete aftercore target needs it (ascension-only setup)
-- `redirectionDelayLocation()`: hmm, wiki says it is a NC with a 5-7 turn delay, but i'm not so sure -- pretty sure this is a superlikely
+- `redirectionDelayLocation()`: confirm the delay for the Nemesis encounter "A Grave Situation" in the Unquiet Garves (the original 5–7-turn note referred to this, not the Poop Deck); native data lists 100% ordinary combats and a separate STOP encounter, but does not establish the exact delay
 - `redirectionDelayLocation()`: poop deck
 - `maximizeStringForMeatDrop()`: add item-specific equips
 

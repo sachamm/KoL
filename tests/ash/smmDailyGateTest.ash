@@ -238,6 +238,11 @@ void testGarbo() {
 	// the second garbo run stops at the diet's stop point
 	check(smmDTStopPoint("") == 0 && smmDTStopPoint("x") == 0 && smmDTStopPoint("-3") == 0, "no usable stop point holds nothing back");
 	check(smmDTStopPoint("17") == 17, "the stop point diet.ash recorded");
+ check(smmDTGarboFinalCompletion(0,0,true,true),"a clean completed final garbo can intentionally finish at zero adventures");
+ check(smmDTGarboFinalCompletion(17,17,true,true) && smmDTGarboFinalCompletion(16,17,true,true),"a final spend-down finishes at or below its recorded diet stop point");
+ check(!smmDTGarboFinalCompletion(18,17,true,true),"a successful command above the stop point does not finish the final spend-down");
+ check(!smmDTGarboFinalCompletion(0,0,false,true) && !smmDTGarboFinalCompletion(0,0,true,false),"zero adventures cannot hide missing garbo completion or an unfinished encounter");
+ check(!smmDTGarboFinalCompletion(-1,0,true,true) && !smmDTGarboFinalCompletion(0,-1,true,true),"invalid endpoint readings cannot complete final garbo");
 	same(smmDTGarboFinalCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo", "with nothing to hold, the last garbo run spends every adventure");
 	same(smmDTGarboFinalCommand("smmDailyGarbo", 17, ""), "smmDailyGarbo -17", "otherwise it leaves the stop point");
 	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf", "extra arguments follow, and plain garbo is the default");
@@ -403,6 +408,7 @@ void testRegistry() {
 	}
 	// since 2026-11-24 the legacy profile runs the whole day: garbo and the nightcap too
 	same(smmDTasks[smmDTaskIndex["garbo"]].mode_legacy, "on", "garbo runs in the legacy profile");
+ check(smmDTasks[smmDTaskIndex["garbo.final"]].done_fn=="smmDTGarboFinalDone" && !smmDRanOutOfAdventures(smmDTasks[smmDTaskIndex["garbo.final"]],10,0),"the registered final task uses its endpoint instead of the generic out-of-adventures fallback");
 	foreach id in $strings[diet, forced.nc, nightcap.before, diet.turngen, garbo.final, diet.finish, goodnight.adv, goodnight]
 		check(smmDTaskWanted(id), id + " runs in the legacy profile");
 	check(smmDTaskIndex["drip.prep"] < smmDTaskIndex["diet"], "the drippy nugget and wine go in before the diet fills the organs");

@@ -1101,3 +1101,14 @@ declarations now use the upstream default-branch Git manifests. Both installed
 repositories synced successfully logged out, without an SVN lookup. Bastille's
 default-branch script matches the previously installed Release-branch script;
 its current dependency file uses Git for Choice-Override.
+
+### Final garbo can finish at zero
+
+The December 5 journal records `garbo.final` starting with ten adventures,
+returning cleanly after spending ten, and ending at zero. Because that task
+had no done-test, the engine's generic exhausted-grind rule kept it open.
+It now has an explicit endpoint: native garbo completion, no outstanding paid
+hold, no active encounter, and adventures at or below the diet's stop point.
+An early return above that point stays unfinished. The engine's conservative
+rule for other grinds is unchanged. Six regression cases cover the endpoint
+and the registered task's use of it.
