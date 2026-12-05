@@ -1030,3 +1030,14 @@ restores its previous back item in finally, including failed casts and changed
 epochs, and stops if equipment cannot be reconciled. Native setup planning can
 compare bat/nuns/soda combinations at explicit opportunity prices. The utility
 fixture passes 441 checks on both supported revisions.
+
+Display Case utility checks now cover every transfer command's dry-run dispatch,
+eligible owned stock, locked storage, operating reserves and observed partial
+receipts. Cincho refill checks cover failed/stalled rests, held free rests and
+Cinch, changed epochs, equipment loss and unexpected cash/turn costs. These are
+logged-out fixtures; live acceptance and the demonstrated score are unchanged.
+
+The final offline pass includes 58 main fixtures on r29462/r29502 and 20
+interruption/failure cases on r29502. The final Display Case fixture has 27
+checks, KoLUtils has 462 checks on each revision, and all seven changed standalone
+script roots compile on each revision. No live account actions were used.
