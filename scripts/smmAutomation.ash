@@ -2665,24 +2665,6 @@ void buffForMeatDrop(int turnsToBuffFor) {
 }
 
 
-string maximizeStringForMeatDrop() {
-	string maxString = "meat";
-	return maxString;
-}
-
-
-// burn everything to maximize item drop
-void maximizeForMeatDrop(int turnsToBuffFor, location aLocation) {
-	buffForMeatDrop(turnsToBuffFor);
-
-	string maxString = maximizeStringForMeatDrop();
-	maxString = chooseFamiliar("meat", aLocation, $monster[none], maxString);
-
-	clearAutomateDressup();
-	maximize(maxString, false);
-}
-
-
 
 int smmBuffReachableDuration(int wanted,int active,int uses,int duration) {
 	return max(0,min(wanted,max(0,active)+max(0,uses)*max(0,duration)));
