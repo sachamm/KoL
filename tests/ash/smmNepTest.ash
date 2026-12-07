@@ -40,6 +40,11 @@ void main() {
 	check(nepTrashKeepGoing(100, 10, 10, 120), "one paid fight finishes the quest: keep going");
 	check(!nepTrashKeepGoing(400, 10, 10, 120), "several paid fights to finish: stop");
 	check(nepTrashKeepGoing(40, 10, 10, 0), "unknown rate: the 47-a-fight floor still finishes 40");
+	check(!nepTrashMayDispatch(true, "step1", 500, 10, 10, 120), "resumed with the free fights gone and 500 trash left: no encounter is dispatched");
+	check(nepTrashMayDispatch(true, "step1", 100, 10, 10, 120), "resumed with one paid fight to finish: dispatch it");
+	check(nepTrashMayDispatch(true, "step1", 500, 9, 10, 120), "a free fight is left: dispatch");
+	check(nepTrashMayDispatch(false, "step1", 500, 10, 10, 120), "hard mode and other quests keep their own rules");
+	check(nepTrashMayDispatch(true, "step2", 0, 10, 10, 120), "trash cleared: the All Done visit still runs");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }

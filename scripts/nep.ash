@@ -110,6 +110,12 @@ boolean nepTrashKeepGoing(int remaining, int freeTurnsUsed, int freeTurns, int l
 	return freeTurnsUsed < freeTurns || remaining <= max(lastCleaned, kNEPTrashFloor);
 }
 
+// Checked before every dispatch, so a resumed run with the free fights gone
+// spends no paid encounter on trash it cannot finish (review of PR #205).
+boolean nepTrashMayDispatch(boolean paceTrash, string questStep, int remaining, int freeTurnsUsed, int freeTurns, int lastCleaned) {
+	return !paceTrash || questStep != "step1" || nepTrashKeepGoing(remaining, freeTurnsUsed, freeTurns, lastCleaned);
+}
+
 void nepDressup(boolean partyHard) {
 	string partyQuest = "_questPartyFairQuest".get_property();
 
@@ -366,6 +372,10 @@ void grindNeverendingParty() {
 
 	try {
 		while (partyQuestStep != "finished" && nepItemQuestHasFreeTurn(partyQuest,partyTurn,10)) {
+			if (!nepTrashMayDispatch(paceTrash, partyQuestStep, partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int())) {
+				print("Neverending Party: the free fights are used and " + partyProgress + " trash is more than one fight cleans; leaving the quest unfinished", "orange");
+				break;
+			}
 			if (paceTrash) {
 				string wanted = nepTrashSelector(partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int());
 				if (wanted != trashSelector) {
@@ -387,10 +397,6 @@ void grindNeverendingParty() {
 				if (partyQuestStep == "step1" && trashLeft < partyProgress)
 					set_property(kNEPTrashLastCleanedKey, partyProgress - trashLeft);
 				partyProgress = trashLeft;
-				if (partyQuestStep == "step1" && !nepTrashKeepGoing(partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int())) {
-					print("Neverending Party: the free fights are used and " + partyProgress + " trash is more than one fight cleans; leaving the quest unfinished", "orange");
-					break;
-				}
 			}
 
 			if (partyQuest == kNEPClearGuests && partyTurn >= 10)
