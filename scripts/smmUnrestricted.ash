@@ -2747,7 +2747,12 @@ void grindTotCostume(item costume) {
             scriptString += "if hasskill 7449;skill 7449;endif;";
 		if (famSelector == "Patriotic Eagle" && "screechCombats".get_property().to_int() == 0 && advLocation == $location[Lair of the Ninja Snowmen])
 			scriptString += "if hasskill "+$skill[%fn\, Release the Patriotic Screech!].to_int()+";skill "+$skill[%fn\, Release the Patriotic Screech!].to_int()+";endif;";
-		scriptString += "skill " + instaKillSkill.theSkill + ";";
+		// The free kill's item can be missing from the fight's outfit (Chest
+		// X-Ray without the Lil' Doctor bag on 2026-12-05): KoL then rejects
+		// the skill and the fight stays open. Fall back to an ordinary kill,
+		// which costs a turn but finishes the fight.
+		scriptString += "if hasskill " + instaKillSkill.theSkill.to_int() + ";skill " + instaKillSkill.theSkill.to_int() + ";endif;";
+		scriptString += "attack;repeat;";
 		scriptString += "endif;abort;"; // abort in case something goes wrong
 	} else
 		scriptString = "";
