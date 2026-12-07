@@ -768,6 +768,32 @@ boolean smmSeaNeedsBreathingGear(int breathingEffectTurns, string maxString) {
 	return breathingEffectTurns <= 0 && !maxString.to_lower_case().contains_text("outfit mer-kin");
 }
 
+// Equipment that lets the character breathe underwater (the Crown of Ed only in
+// fish mode, so it is left out), in preference order.
+item [] kSmmSeaBreathingGear = {
+	$item[old SCUBA tank], $item[aerated diving helmet], $item[Elf Guard SCUBA tank],
+	$item[oxygenated eggnog helmet], $item[crappy Mer-kin mask], $item[Mer-kin scholar mask],
+	$item[Mer-kin gladiator mask]
+};
+
+// The breathing item to require: one already worn if it fits the outfit, else
+// the first owned one that fits; $item[none] when nothing owned fits.
+item smmSeaBreathingGear(boolean [item] worn, boolean [item] owned, boolean [item] fits) {
+	foreach i, it in kSmmSeaBreathingGear if (worn contains it && fits contains it) return it;
+	foreach i, it in kSmmSeaBreathingGear if (owned contains it && fits contains it) return it;
+	return $item[none];
+}
+
+item smmSeaBreathingGear(string maxString) {
+	boolean [item] worn; boolean [item] owned; boolean [item] fits;
+	foreach i, it in kSmmSeaBreathingGear {
+		if (equipped_amount(it) > 0) worn[it] = true;
+		if (have_item(it)) owned[it] = true;
+		if (canEquipWithMaxString(maxString, it)) fits[it] = true;
+	}
+	return smmSeaBreathingGear(worn, owned, fits);
+}
+
 string maxStringForLocation(location advLocation, string maxString) { // #dressForLocation
 	switch (advLocation) {
 		// PIRATES
@@ -889,11 +915,9 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		case $location[Mer-kin Library]:
 		case $location[The Caliginous Abyss]:
 			if (smmSeaNeedsBreathingGear(breatheWaterEffectTurns(), maxString)) {
-				if (have_item($item[old SCUBA tank]) && canEquipWithMaxString(maxString,$item[old SCUBA tank]))
-					maxString = smmRequireLocationGear(advLocation,maxString,$item[old SCUBA tank]);
-				else if (have_item($item[aerated diving helmet]))
-					maxString = smmRequireLocationGear(advLocation,maxString,$item[aerated diving helmet]);
-				else abort("can't dress for underwater location with owned compatible gear: "+advLocation);
+				item gear = smmSeaBreathingGear(maxString);
+				if (gear == $item[none]) abort("can't dress for underwater location with owned compatible gear: "+advLocation);
+				maxString = smmRequireLocationGear(advLocation,maxString,gear);
 			}
 			break;
 	}
