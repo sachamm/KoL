@@ -4444,34 +4444,6 @@ void burnFreeUseItems() {
 
 
 
-// trigger a spikolodon sneak by using a free kill and/or insta kill. #spikolodon spikes
-// will change outfits
-void spikolodonSneak() {
-	int spikolodonUsesBefore = spikolodonSpikesUsed();
-
-	automate_dressup($location[none], "mainstat", "default", "10 item, equip Jurassic Parka");
-	cli_execute("parka spikolodon");
-	set_property("_smm.kSpikolodonNextCombat", "true");
-	healIfRequiredWithMPRestore();
-
-	// trigger spikes on free combats
-	if (spikolodonSpikesUsed() < 5 && freeCombatsAvailable() > 0) {
-		AdventureRecord ar = chooseFreeCombat();
-		print("using free combat " + ar.toString() + " to trigger spikolodon spikes", "green");
-		anyAdventure(ar);
-
-	} else if (spikolodonSpikesUsed() < 5 && instaKillsAvailable() > 0) {
-		print("using instakill to trigger spikolodon spikes", "green");
-		burnInstaKill();
-	}
-
-	assert(spikolodonSpikesUsed() > spikolodonUsesBefore, "spikolodonSneak: uses didn't increase");
-	assert(!inCombat(), "spikolodonSneak: we're still in combat");
-	assert(!handling_choice(), "spikolodonSneak: we're handling a choice");
-}
-
-
-
 // # Oliver's Place
 void grindOliversPlace(int turnsToGrind, int maxPerTurnCost) {
 	print("grindOliversPlace", "green");
@@ -5817,41 +5789,6 @@ void grindGhostCostume() {
 		grindGhostCostume();
 		return;
 	}
-}
-
-
-
-void grindJelly(item jellyType, int numberToGet) {
-	int maxTurnsToBurn = 30;
-
-	clearGoals();
-	add_item_condition(numberToGet, jellyType);
-
-	// Variable Love Potions can reduce stats; share the verified zero-code
-	// policy and Museum reserve guard used by postAdventure.
-	if (!useZeroLovePotionIfNeeded()) print("Jelly prep could not confirm Love Potion #0.", "orange");
-
-	if (jellyType == $item[stench jelly]) {
-		set_location(mysterious_island_camp("hippy"));
-		cli_execute("mood current, meat");
-		automate_dressup(my_location(), "item", "space jellyfish", "");
-	} else if (jellyType == $item[sleaze jelly]) {
-		set_location(mysterious_island_camp("frat"));
-		cli_execute("mood current, +combat, meat");
-		automate_dressup(my_location(), "+combat", "space jellyfish", "0.1 item");
-	}
-
-	healAndRemoveDebuffsWithMPRestore();
-	adventure(maxTurnsToBurn, my_location(), default_sub());
-}
-
-
-void grindJelly(item jellyType) {
-	int numberToGet = 5;
-	numberToGet = numberToGet - to_int(get_property("_spaceJellyfishDrops"));
-	print("getting " + numberToGet + " " + jellyType);
-	if (numberToGet > 0)
-		grindJelly(jellyType, numberToGet);
 }
 
 
@@ -7294,95 +7231,6 @@ void slimetube(boolean wantEngulfed, boolean burnSpleen) {
 }
 
 
-// for low-ml, casual grinding
-// dresses in low-ml outfit for first adventure (i.e. without Coated in Slime)
-// otherwise, dresses in high-ml outfit
-void slimetubeWithDressup(boolean wantEngulfed, boolean burnSpleen, int runawayMaxCost) {
-	// COATED IN SLIME debuff if we don't have it
-	// getting it with lower ML means we can last longer
-	int coatedTurns = have_effect($effect[Coated in Slime]);
-	if (coatedTurns == 0) {
-        print("getting Coated in Slime", "blue");
-		uneffect($effect[Ur-Kel's Aria of Annoyance]);
-		setCurrentMood("+combat");
-
-		string maxString = "-ml, -equip pantogram pants";
-		if (canFreeRunaway(runawayMaxCost))
-			maxString += ", -equip mafia thumb ring";
-
-		automate_dressup($location[The Slime Tube], "10 item", "robortender", maxString);
-
-		int tries = 3;
-		while (coatedTurns == 0 && tries > 0) {
-			ActionRecord freeRunaway;
-			string tweakString = "";
-			if (canFreeRunaway(runawayMaxCost)) {
-				freeRunaway = chooseFreeRunaway(runawayMaxCost);
-				tweakString = equipStringForAction(freeRunaway);
-			}
-			dressup(tweakString);
-			logEquipment(true);
-
-			smmRestoreMP(mp_cost($skill[saucestorm]) * 6);
-			string aPage = advURLWithWanderingMonsterRedirect($location[The Slime Tube]);
-
-			if (isErrorPage(aPage)) {
-				print("got an error page:\n" + aPage, "red");
-				abort("slimetubeWithDressup: didn't get to the slime tube");
-			}
-			if (handling_choice()) {
-				run_choice(-1);
-				continue;
-			}
-
-			if (canFreeRunaway(runawayMaxCost) && contains_monster($location[The Slime Tube], last_monster())) {
-				steal();
-				takeAction(freeRunaway);
-			} else
-				run_combat();
-			postAdventure();
-
-			coatedTurns = have_effect($effect[Coated in Slime]);
-			tries--;
-		}
-
-		// 		assert(last_monster() == $monster[slime tube monster], "wandering monster? " + last_monster());
-	}
-	assert(have_effect($effect[Coated in Slime]) > 0, "didn't get Coated in Slime??");
-
-	// MAIN EVENT -- we will have Coated in Slime at this point
-	int slimeResPriority = 200 / (coatedTurns ** 1.5); // increase slime res with each less Coated in Slime turn
-
-	use_familiar($familiar[robortender]); equip($item[toggle switch (Bartend)]);
-	clearAutomateDressup(); // we're running close to the wire at the end of each run, so no auto dressup
-	maximize("0.1 ml, " + slimeResPriority + " slime res, -familiar, item", false);
-	maximize("0.1 ml, " + slimeResPriority + " slime res, -familiar, item", false);
-	logEquipment(true);
-
-	prepForSlimeTube(slimeTubeTurnsToSpend(), wantEngulfed, burnSpleen);
-	// 	assert(numeric_modifier("Slime Resistance") >= 3.0, "not enough slime resistance to proceed!");
-
-	int expectedDmg = safeExpectedCoatedInSlimeDmg();
-	int tries = 15;
-	while (expectedDmg < my_maxhp() && tries > 0) {
-		adv1SlimeTube();
-
-		coatedTurns = have_effect($effect[Coated in Slime]);
-		slimeResPriority = 200 / (coatedTurns ** 1.5); // increase slime res with each less Coated in Slime turn
-		maximize("0.1 ml, " + slimeResPriority + " slime res, -familiar, item", false);
-		logEquipment(true);
-
-		expectedDmg = safeExpectedCoatedInSlimeDmg();
-		tries--;
-	}
-
-	print("exiting The Slime Tube with " + have_effect($effect[Coated in Slime]) + " turns of Coated in Slime", "green");
-
-	clearCoatedInSlime();
-	assert(have_effect($effect[Coated in Slime]) == 0, "still have Coated in Slime!!!");
-}
-
-
 
 void grindDreadsylvania(location dreadLoc, int grindTurns) {
 	setDefaultState();
@@ -8075,7 +7923,6 @@ void outOfRonin() {
 	print("remember to twiddle the skill bar in the web UI to the generic skill selection (#1)", "blue");
 	print("next up: Azazel's quest, then dailyGrind iff'n you got the time"); // #up next
 }
-
 
 
 

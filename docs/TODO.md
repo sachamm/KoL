@@ -128,19 +128,11 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
 - `redirectionDelayLocation()`: extend the existing plus-sign redirect to the rest of zap-wand acquisition, if a concrete aftercore target needs it (ascension-only setup)
 - `redirectionDelayLocation()`: confirm the delay for the Nemesis encounter "A Grave Situation" in the Unquiet Garves (the original 5–7-turn note referred to this, not the Poop Deck); native data lists 100% ordinary combats and a separate STOP encounter, but does not establish the exact delay
-- `maximizeStringForMeatDrop()`: add item-specific equips
-
-**`smmConsult.ash`**
-
-- `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
 
 **`smmUnrestricted.ash`**
 
 - Compare KGB buffs and the frosty-hand Cargo pocket against their alternatives. Cargo selection and pillkeeper Lucky already have workers; the old generic note was stale. `briefcase_if_needed` is explicitly disabled in the existing library, and KGB dispenser/banish uses have other owners; changing that policy needs an opportunity-cost comparison.
 - `applyMummingBuffs()`: choose HP/Mysticality costume targets with a demonstrated benefit; the Candle's fractional progress threshold is fixed
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
-- `spikolodonSneak()`: which outfit is best for each free combat
-- `grindJelly()`: make this more general, look for specific buffs
 - `grindSpacegate()`: sniff value and switch based on that
-- `slimetubeWithDressup()`: automatic dressup could work in the early turns of the slime tube
-- `dailyFishingGrind()`: automate sea quest
+- Sea quest: scope set by Sacha on 2026-12-07 (#194): a one-shot manual helper, `smmSeaFamily run [turns]` (`scripts/smmSeaFamily.ash`, default cap 30 turns), rescues Grandma and then Mom from the current `questS02Monkees` stage using `seaQuest()` preparation; temple bosses stay manual and there is no daily task. Built and tested offline only (`smmSeaFamilyTest`); its first live run still has to confirm the Little/Big Brother visits (`monkeycastle.php?who=1/2`), `grandpa note`, the black glass purchase (13 sand dollars) and the Abyss search. Once Mom is rescued, Mom's daily food (`mom <element>`) is a new daily resource to place in the route.
