@@ -129,10 +129,6 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `redirectionDelayLocation()`: extend the existing plus-sign redirect to the rest of zap-wand acquisition, if a concrete aftercore target needs it (ascension-only setup)
 - `redirectionDelayLocation()`: confirm the delay for the Nemesis encounter "A Grave Situation" in the Unquiet Garves (the original 5–7-turn note referred to this, not the Poop Deck); native data lists 100% ordinary combats and a separate STOP encounter, but does not establish the exact delay
 
-**`smmConsult.ash`**
-
-- `debuffMonsterRecords()`: figure best one ----- DOESN'T STAGGER
-
 **`smmUnrestricted.ash`**
 
 - Compare KGB buffs and the frosty-hand Cargo pocket against their alternatives. Cargo selection and pillkeeper Lucky already have workers; the old generic note was stale. `briefcase_if_needed` is explicitly disabled in the existing library, and KGB dispenser/banish uses have other owners; changing that policy needs an opportunity-cost comparison.

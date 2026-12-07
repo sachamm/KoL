@@ -626,6 +626,28 @@ item [int] smmConsultDebuffItems(item [int] candidates) {
  return smmConsultDebuffItems(candidates, physical, spare);
 }
 
+// Zombo's empty eye weakens a monster only on its first use in 50 adventures;
+// KoLmafia records that use's adventure count in _lastZomboEye. A count above
+// the current one is from an earlier ascension.
+boolean smmZomboEyeReady(int turnsNow, int lastUse) {
+ return lastUse <= 0 || turnsNow < lastUse || turnsNow - lastUse >= 50;
+}
+
+boolean smmZomboEyeReady() {
+ return smmZomboEyeReady(my_turncount(), get_property("_lastZomboEye").to_int());
+}
+
+// Drop the no-stagger candidates that would do nothing this fight. The rest
+// are combat-reusable tools, so their order is the preference order.
+item [int] smmNoStaggerCandidates(item [] candidates, boolean zomboReady) {
+ item [int] rval;
+ foreach i, it in candidates {
+  if (it == $item[Zombo's empty eye] && !zomboReady) continue;
+  rval[count(rval)] = it;
+ }
+ return rval;
+}
+
 DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction, float monsterDefenseDebuffNeededFraction, int wantedStatisRounds) {
 	DebuffMonsterRecord rval = new DebuffMonsterRecord(1.0, 1.0, 1.0, 1.0, 0, 0);
   	float debuffNeeded = min(monsterAttackDebuffNeededFraction, monsterDefenseDebuffNeededFraction);
@@ -648,7 +670,7 @@ DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction
 		$item[spectre scepter],
 		$item[spectre scepter],
 	};
-	item [int] kDelevelNoStaggerItems = smmConsultDebuffItems(noStaggerCandidates);
+	item [int] kDelevelNoStaggerItems = smmConsultDebuffItems(smmNoStaggerCandidates(noStaggerCandidates, smmZomboEyeReady()));
 	int delevelNoStaggerIndex = 0;
 
 	float fractionDone = 1.00;
