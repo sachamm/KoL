@@ -69,6 +69,9 @@ void main() {
     check(smmDailyGingerbreadProblem(true,20)=="" && smmDailyGingerbreadProblem(true,19)!="","the native Gingerbread endpoint is verified rather than inferred from a command return");
     check(smmDailyGingerbreadProblem(false,20)!="","a failed Gingerbread command cannot pass on counter state alone");
     check(smmDNGingerbreadReady()!="","logged-out planning refuses Gingerbread before requesting its leaderboard");
+    string gbRows="<table><tr><td><b><a class=nounder href=showplayer.php?who=123>Someone</a></b></td><td></td><td>4,512 sprinkles</td></tr><tr><td><b><a class=nounder href=showplayer.php?who=456>Other</a></b></td><td></td><td>900 sprinkles</td></tr></table>";
+    check(smmDailyGingerbreadLeader(gbRows)==4512,"the leaderboard reader takes the first row's sprinkles");
+    check(smmDailyGingerbreadLeader("<html>Combat! You're fighting a Ninja Snowman Weaponmaster</html>")==-1,"a fight page instead of the leaderboard gives -1, not an abort (2026-12-06 and -07)");
     smmDTestMode=true;
     foreach i, task in smmDTasks if (($strings[fantasyRealm,pirateRealm,dailyDungeon,gingerbread,bounty,champagne,science,beerLens,ghostCostume,spacegate,drip,dolphin]) contains task.id)
         check(task.do_fn!="" && task.legacy_fn!="","new realm outcomes and the explicit legacy mode are both wired: "+task.id);

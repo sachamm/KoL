@@ -3229,6 +3229,14 @@ void printDailyInfo() {
 
 
 
+// Items that grew between two inventory snapshots, other than the zapped item.
+int [item] smmZapGains(int [item] before, int [item] after, item zapped) {
+	int [item] gains;
+	foreach it, n in after
+		if (it != zapped && n > before[it]) gains[it] = n - before[it];
+	return gains;
+}
+
 item defaultZap(boolean zapMoreThanOncePerDay) {
 	if (!zapMoreThanOncePerDay && to_int(get_property("_zapCount")) > 0) {
 		print("skipping zap, already zapped", "blue");
@@ -3247,8 +3255,11 @@ item defaultZap(boolean zapMoreThanOncePerDay) {
 	smmAcquisitionRetrieve(1,zapItem);
 	checkIfRunningOut(zapItem, 50);
 	int zapItemPrice = current_price(zapItem);
-	string zapResultString = cli_execute_output("zap " + zapItem);
-	int [item] zapResultItems = extract_items(zapResultString);
+	// Read the result from the inventory: extract_items() on the command's
+	// output found nothing on 2026-12-07 and the value line printed "none".
+	int [item] before = get_inventory();
+	boolean zapped = cli_execute("zap " + zapItem); // captured: an uncaptured failure aborts
+	int [item] zapResultItems = smmZapGains(before, get_inventory(), zapItem);
 
 	foreach it in zapResultItems {
 		int zapResultPrice = current_price(it);

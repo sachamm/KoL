@@ -488,6 +488,13 @@ void main() {
 	testChocolateStock();
 	testReservations();
 	testReservedOrgans();
+	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
+	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
+	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");
+	check(smmDietUnderdrunkProblem(true, 2, 20, 21) != "", "skipped drinks that leave the nightcap under the limit are reported, not 'Diet done'");
+	check(smmDietUnderdrunkProblem(true, 1, 23, 21) == "", "overdrunk after a skip: the finish counts as done");
+	check(smmDietUnderdrunkProblem(true, 0, 20, 21) == "", "nothing skipped: the existing under-full nightcap policy is unchanged");
+	check(smmDietUnderdrunkProblem(false, 2, 5, 21) == "", "early phases never expect overdrinking");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }
