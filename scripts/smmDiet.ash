@@ -1995,6 +1995,15 @@ void smmDietSortSteps(SmmDietStep [int] steps) {
 boolean smmDietSkippable(string err, boolean nightcap) {
 	return !nightcap && err.starts_with("cannot get ");
 }
+int smmDietSkipped;
+
+// Skipped drinks can leave enough liver free that the nightcap no longer
+// overdrinks; smmdaily's overdrunk tasks and good_night then still wait. Report
+// that as a stop instead of "Diet done" (Codex review on PR #205).
+string smmDietUnderdrunkProblem(boolean finish, int skipped, int drunk, int limit) {
+	if (!finish || skipped < 1 || drunk > limit) return "";
+	return "skipped items left " + drunk + " of " + limit + " drunkenness after the nightcap, so you are not overdrunk; drink to overdrunk by hand, then run good_night_adv";
+}
 
 // Consume steps in a safe order. Multiple passes: units that don't fit yet
 // (food waiting on a cleaning booze), and cleaning items whose organ isn't
@@ -2036,6 +2045,7 @@ SmmDietRun smmDietRunSteps(SmmDietStep [int] steps, SmmDietExtender [int] extend
 			}
 			string err = smmDietConsumeUnit(step, log);
 			if (err != "" && smmDietSkippable(err, step.row.isNightcap)) {
+				smmDietSkipped += 1;
 				log[count(log)] = "warning: skipped " + step.row.name + " (" + err + "); the rest of the diet goes on";
 				progress = true;
 			} else if (err != "") error = err;
@@ -2149,6 +2159,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	boolean lateDone = false;
 	familiar fam = my_familiar();
 	boolean checkpoint = cli_execute("checkpoint");
+	smmDietSkipped = 0;
 	try {
 		if (sweatCasts > 0) smmDietCastSweatOutBooze(sweatCasts, log);
 		SmmDietRun run = smmDietRunSteps(early, extenders, log, false);
@@ -2184,6 +2195,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 		}
 	}
 
+	if (error == "") error = smmDietUnderdrunkProblem(finish && lateDone, smmDietSkipped, my_inebriety(), inebriety_limit());
 	foreach l, line in log print(line, "orange");
 	foreach e, ext in extenders if (ext.left > 0) print("Didn't need " + ext.left + "x " + ext.row.name, "gray");
 	string summary = "Gained " + (my_adventures() - startAdv) + " adventures for " + smmDietFmt(startMeat - my_meat()) + " meat.";
