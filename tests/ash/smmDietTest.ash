@@ -488,6 +488,9 @@ void main() {
 	testChocolateStock();
 	testReservations();
 	testReservedOrgans();
+	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
+	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
+	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

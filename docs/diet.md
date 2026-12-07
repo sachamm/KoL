@@ -36,6 +36,12 @@ independent as appropriate. Eight additional cases pass (104 diet checks total);
 four of those cases failed before the stock-accounting fix. The obsolete JS
 runtime is not reintroduced.
 
+An item that cannot be bought (no listing at the price cap) is skipped with a
+warning instead of stopping the run; only the nightcap still stops it. On
+2026-12-06 one Sacramento wine could not be bought, the finish stopped before
+the nightcap, and smmdaily then skipped the overdrunk turns and good_night
+(`smmDietSkippable`, #162).
+
 ## Checks
 
 - Before diet.js was removed, both optimizers were run on the same 37 random catalogs built from KoLmafia's item data, with random prices, organs, skills and helpers. Six were full size, about 1,400 items. diet.js crashed on one full-size catalog (the beer nuts case above). On the other 36 the plans matched exactly. In ASH a full-size plan takes about 0.5 to 1.5 seconds; diet.js took 30 to 100 ms.

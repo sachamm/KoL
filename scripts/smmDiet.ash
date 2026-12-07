@@ -1988,6 +1988,14 @@ void smmDietSortSteps(SmmDietStep [int] steps) {
 	sort steps by value.order * 1000000 + value.seq;
 }
 
+// A unit that cannot be bought (no listing at the cap) is skipped rather than
+// stopping the diet. On 2026-12-06 one Sacramento wine could not be got; the
+// finish stopped before the nightcap, and the overdrunk turns and good_night
+// were skipped with it. Only the nightcap itself still stops the run.
+boolean smmDietSkippable(string err, boolean nightcap) {
+	return !nightcap && err.starts_with("cannot get ");
+}
+
 // Consume steps in a safe order. Multiple passes: units that don't fit yet
 // (food waiting on a cleaning booze), and cleaning items whose organ isn't
 // full enough yet, are retried later. The overdrink waits until everything
@@ -2027,7 +2035,10 @@ SmmDietRun smmDietRunSteps(SmmDietStep [int] steps, SmmDietExtender [int] extend
 				continue;
 			}
 			string err = smmDietConsumeUnit(step, log);
-			if (err != "") error = err;
+			if (err != "" && smmDietSkippable(err, step.row.isNightcap)) {
+				log[count(log)] = "warning: skipped " + step.row.name + " (" + err + "); the rest of the diet goes on";
+				progress = true;
+			} else if (err != "") error = err;
 			else progress = true;
 		}
 		if (progress) allowWaste = false;
