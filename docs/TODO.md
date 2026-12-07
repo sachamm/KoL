@@ -135,4 +135,4 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 - `applyMummingBuffs()`: choose HP/Mysticality costume targets with a demonstrated benefit; the Candle's fractional progress threshold is fixed
 - `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `grindSpacegate()`: sniff value and switch based on that
-- `dailyFishingGrind()`: automate sea quest
+- Sea quest: scope set by Sacha on 2026-12-07 (#194): a one-shot manual helper, `smmSeaFamily run [turns]` (`scripts/smmSeaFamily.ash`, default cap 30 turns), rescues Grandma and then Mom from the current `questS02Monkees` stage using `seaQuest()` preparation; temple bosses stay manual and there is no daily task. Built and tested offline only (`smmSeaFamilyTest`); its first live run still has to confirm the Little/Big Brother visits (`monkeycastle.php?who=1/2`), `grandpa note`, the black glass purchase (13 sand dollars) and the Abyss search. Once Mom is rescued, Mom's daily food (`mom <element>`) is a new daily resource to place in the route.
