@@ -626,15 +626,18 @@ item [int] smmConsultDebuffItems(item [int] candidates) {
  return smmConsultDebuffItems(candidates, physical, spare);
 }
 
-// Zombo's empty eye weakens a monster only on its first use in 50 adventures;
-// KoLmafia records that use's adventure count in _lastZomboEye. A count above
-// the current one is from an earlier ascension.
-boolean smmZomboEyeReady(int turnsNow, int lastUse) {
- return lastUse <= 0 || turnsNow < lastUse || turnsNow - lastUse >= 50;
+// Zombo's empty eye weakens a monster only on its first use in 50 adventures.
+// On that use KoLmafia starts a 50-turn "Zombo's Empty Eye" counter
+// (FightRequest -> TurnCounter.startCounting), which it saves across
+// sessions. Its _lastZomboEye preference stores KoLAdventure's adventure
+// count, which counts down when logReverseOrder is set, so it is not compared
+// with my_turncount(); the counter is the cooldown evidence.
+boolean smmZomboEyeReady(string activeCounters) {
+ return !activeCounters.contains_text("Zombo's Empty Eye");
 }
 
 boolean smmZomboEyeReady() {
- return smmZomboEyeReady(my_turncount(), get_property("_lastZomboEye").to_int());
+ return smmZomboEyeReady(get_counters("Zombo's Empty Eye", 0, 50));
 }
 
 // Drop the no-stagger candidates that would do nothing this fight. The rest

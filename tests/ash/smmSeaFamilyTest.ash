@@ -28,6 +28,13 @@ void main() {
 	check(next(13, false, false, false, false, true, 0).starts_with("stop: "), "an unknown stage stops");
 	check(smmSeaFamilyAdventures("outpost") && smmSeaFamilyAdventures("abyss") && !smmSeaFamilyAdventures("grandpa") && !smmSeaFamilyAdventures("buyGlass"), "only the Outpost and Abyss spend turns");
 	check(smmSeaFamilyLocation("outpost") == $location[The Mer-Kin Outpost] && smmSeaFamilyLocation("abyss") == $location[The Caliginous Abyss] && smmSeaFamilyLocation("bigBrother") == $location[none], "steps map to their zones");
+	boolean [item] none;
+	boolean [item] masks = {$item[Mer-kin scholar mask]: true, $item[crappy Mer-kin mask]: true};
+	boolean [item] tank = {$item[old SCUBA tank]: true, $item[crappy Mer-kin mask]: true};
+	check(smmSeaCastleGear(true, tank) == $item[none], "a character who can already breathe underwater changes nothing before a castle visit");
+	check(smmSeaCastleGear(false, tank) == $item[old SCUBA tank], "a land outfit puts on the SCUBA tank first");
+	check(smmSeaCastleGear(false, masks) == $item[crappy Mer-kin mask], "without a tank, an owned Mer-kin mask is used");
+	check(smmSeaCastleGear(false, none) == $item[none], "with no breathing gear the visit is not attempted");
 	check(smmSeaFamilyNextStep().starts_with("stop: "), "logged out, with no quest state, the live reader stops instead of aborting");
 	print((failures == 0 ? "PASS" : "FAILED") + " smmSeaFamilyTest: " + checks + " checks");
 }

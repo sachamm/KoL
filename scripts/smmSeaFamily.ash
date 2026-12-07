@@ -72,8 +72,46 @@ string smmSeaFamilyNextStep() {
 		item_amount($item[sand dollar]));
 }
 
+// The Sea Monkees' Castle (Grandpa, the brothers) refuses a visitor who cannot
+// breathe underwater (KoLmafia GrandpaRequest: "can't visit the Sea Monkees").
+// Gear that lets the character breathe there, best first; the masks are
+// already owned from earlier ascensions and storage is free in aftercore.
+item [] kSmmSeaCastleGear = {
+	$item[old SCUBA tank], $item[aerated diving helmet], $item[crappy Mer-kin mask],
+	$item[Mer-kin scholar mask], $item[Mer-kin gladiator mask], $item[Elf Guard SCUBA tank]
+};
+
+// Which owned item to put on before a castle visit; $item[none] when already
+// able to visit or when nothing owned would help. Pure for the offline tests.
+item smmSeaCastleGear(boolean canVisit, boolean [item] usable) {
+	if (canVisit) return $item[none];
+	foreach i, it in kSmmSeaCastleGear if (usable contains it) return it;
+	return $item[none];
+}
+
+boolean smmSeaCanVisitCastle() {
+	return boolean_modifier("Adventure Underwater") || canBreatheWater();
+}
+
+// Put on breathing gear for a castle visit. Returns false with a message when
+// the character still cannot visit.
+boolean smmSeaPrepareCastle() {
+	boolean [item] usable;
+	foreach i, it in kSmmSeaCastleGear
+		if (available_amount(it) + storage_amount(it) > 0 && can_equip(it)) usable[it] = true;
+	item gear = smmSeaCastleGear(smmSeaCanVisitCastle(), usable);
+	if (gear != $item[none]) {
+		clearAutomateDressup(); // a dressup outfit must not take it off again
+		if (retrieve_item(1, gear)) equip(gear);
+	}
+	if (smmSeaCanVisitCastle()) return true;
+	print("smmSeaFamily: the Sea Monkees' Castle needs underwater breathing (old SCUBA tank, diving helmet or a Mer-kin mask), and none could be put on.", "orange");
+	return false;
+}
+
 // One step that spends no turn. Returns false when it changed nothing.
 boolean smmSeaFamilyTalk(string step) {
+	if (!smmSeaPrepareCastle()) return false;
 	string before = get_property("questS02Monkees");
 	if (step == "grandpa") cli_execute("grandpa note");
 	else if (step == "littleBrother") visit_url("monkeycastle.php?who=1");

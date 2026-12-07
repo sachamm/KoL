@@ -37,8 +37,11 @@ void main(){
  spare[consumable]=0;physical[tool]=0;
  eligible=smmConsultDebuffItems(options,physical,spare);
  check(count(eligible)==0,"missing secondary tools and protected staggers yield no fabricated actions");
- check(smmZomboEyeReady(100,0) && smmZomboEyeReady(150,100) && !smmZomboEyeReady(149,100),"Zombo's eye is ready when never used or 50 adventures after its last use");
- check(smmZomboEyeReady(10,500),"a last use from an earlier ascension does not hold the eye");
+ check(smmZomboEyeReady(""),"no active counter: the eye is ready");
+ check(!smmZomboEyeReady("Zombo's Empty Eye"),"the native 50-turn counter holds the eye");
+ check(!smmZomboEyeReady("Romantic Monster window begin\tZombo's Empty Eye"),"the eye is held when its counter is among others");
+ check(smmZomboEyeReady("Fortune Cookie"),"another counter does not hold the eye");
+ check(smmZomboEyeReady(),"logged out there is no counter, whatever logReverseOrder makes _lastZomboEye count");
  item [] noStagger={$item[Zombo's empty eye],$item[spectre scepter]};
  item [int] held=smmNoStaggerCandidates(noStagger,false);
  check(count(held)==1 && held[0]==$item[spectre scepter],"an eye on cooldown is not planned as a debuff");
