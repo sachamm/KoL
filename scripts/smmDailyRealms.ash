@@ -52,14 +52,25 @@ void smmDNDailyDungeon() {
     smmDNRealmFinish("dailyDungeon",smmDailyRealmProblem(true,target,before[target],after[target],get_property("dailyDungeonDone").to_boolean()));
 }
 
+// The leader's sprinkles on the leaderboard page, or -1 when the page is not
+// the leaderboard. On 2026-12-06 and -07 the visit landed on a fight that
+// KoLmafia had not seen (current_round() was 0), and the assert in
+// gingerbreadLeaderboard() aborted `smmdaily` while it printed the plan.
+int smmDailyGingerbreadLeader(string page) {
+    matcher row=create_matcher("<tr><td><b><a class=nounder href=showplayer.php\\?who=[0-9]+>(.+?)</a></b></td><td></td><td>([0-9,]+) sprinkles</td></tr>",page);
+    if (!row.find()) return -1;
+    return to_int(row.group(2));
+}
+
 string smmDNGingerbreadReady() {
     if (my_id()<1) return "no active character for Gingerbread City";
     if (effectiveGingerbreadCityTurns()>=20) return "Gingerbread item route is already complete";
     // The leaderboard page cannot be read during a fight or choice, and its
     // assert crashed `smmdaily status` with a fight open (2026-12-05).
     if (current_round()>0 || handling_choice()) return "a fight or choice is open";
-    int [int,string] leaderboard=gingerbreadLeaderboard();
-    if (leaderboard.rank1Amount()<=3000) return "sprinkles leaderboard may be winnable; manual gbc win policy applies";
+    int leader=smmDailyGingerbreadLeader(visit_url("place.php?whichplace=gingerbreadcity&action=gc_leaderboard",false));
+    if (leader<0) return "the Gingerbread leaderboard could not be read (a fight or choice may be open)";
+    if (leader<=3000) return "sprinkles leaderboard may be winnable; manual gbc win policy applies";
     return smmDLControls("gingerbread");
 }
 

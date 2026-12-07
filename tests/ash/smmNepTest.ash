@@ -30,6 +30,16 @@ void main() {
 	check(nepDJKeepGoing(4000, 9, 10), "a free fight is left: keep going");
 	check(nepDJKeepGoing(800, 10, 10), "one paid fight finishes the quest: keep going");
 	check(!nepDJKeepGoing(2500, 10, 10), "several paid fights to pay the DJ: stop");
+	// Clean the place up: pace +item so the trash lasts the free fights.
+	check(nepTrashSelector(1216, 0, 10, 0) == kNEPTrashSlow, "fresh trash quest at the ~200 cap would finish in 7: slow down");
+	check(nepTrashSelector(1020, 1, 10, 196) == kNEPTrashSlow, "2026-12-07 after fight 1: 1,020 at 196 is 6 fights for 9 left");
+	check(nepTrashSelector(900, 2, 10, 110) == kNEPTrashFast, "900 at 110 is 9 fights for 8 left: drop the penalty");
+	check(nepTrashSelector(150, 9, 10, 120) == kNEPTrashFast, "last free fight: no reason to slow down");
+	check(nepTrashSelector(0, 5, 10, 120) == kNEPTrashFast, "no trash left: plain Meat");
+	check(nepTrashKeepGoing(500, 9, 10, 120), "a free fight is left: keep going");
+	check(nepTrashKeepGoing(100, 10, 10, 120), "one paid fight finishes the quest: keep going");
+	check(!nepTrashKeepGoing(400, 10, 10, 120), "several paid fights to finish: stop");
+	check(nepTrashKeepGoing(40, 10, 10, 0), "unknown rate: the 47-a-fight floor still finishes 40");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }

@@ -85,6 +85,31 @@ boolean nepDJKeepGoing(int meatOwed, int freeTurnsUsed, int freeTurns) {
 
 
 
+// Clean the place up ends the party once the trash is gone. On 2026-12-07
+// 1,216 trash went at 180-196 a fight dressed for Meat and the quest ended on
+// free fight 7 of 10, losing 3. KoL wiki (The Neverending Party Planner):
+// about 47 a fight at +0% item, one more per ~+3% item, capped near 200;
+// familiar item drops do not count. Pace to the free fights left: penalize
+// +item while the last fight's rate would clear the trash before the last
+// free fight, and drop the penalty when it would not.
+string kNEPTrashLastCleanedKey = "_smm.nep.trashLastCleaned";
+int kNEPTrashFloor = 47;
+string kNEPTrashFast = "50 meat";
+string kNEPTrashSlow = "50 meat, -25 item drop";
+string nepTrashSelector(int remaining, int freeTurnsUsed, int freeTurns, int lastCleaned) {
+	int freeLeft = freeTurns - freeTurnsUsed;
+	if (freeLeft <= 1 || remaining <= 0) return kNEPTrashFast;
+	int rate = lastCleaned > 0 ? lastCleaned : 200;
+	int fightsAtRate = (remaining + rate - 1) / rate;
+	return fightsAtRate < freeLeft ? kNEPTrashSlow : kNEPTrashFast;
+}
+
+// After the free fights a paid fight only cleans; keep going only when one
+// more fight finishes the quest and earns the favor.
+boolean nepTrashKeepGoing(int remaining, int freeTurnsUsed, int freeTurns, int lastCleaned) {
+	return freeTurnsUsed < freeTurns || remaining <= max(lastCleaned, kNEPTrashFloor);
+}
+
 void nepDressup(boolean partyHard) {
 	string partyQuest = "_questPartyFairQuest".get_property();
 
@@ -113,8 +138,10 @@ void nepDressup(boolean partyHard) {
 				selectorString = "meat";
 				famSelectorString = "default";
 			} else {
-				// in normal mode, we will finish early, so lower +item so we get more free turns
-				selectorString = "50 meat";
+				// normal mode finishes early: pace +item to the free fights left
+				selectorString = nepTrashSelector("_questPartyFairProgress".get_property().to_int(),
+					"_neverendingPartyFreeTurns".get_property().to_int(), 10,
+					kNEPTrashLastCleanedKey.get_property().to_int());
 				famSelectorString = "meat";
 			}
 			break;
@@ -144,7 +171,9 @@ void nepPrep(boolean partyHard) {
 	nepGetQuest(partyHard);
 	string partyQuest = "_questPartyFairQuest".get_property();
 
-	buffForItemDrop(1, $location[The Neverending Party], true); // do this first for the Hatter buff
+	// do this first for the Hatter buff; normal trash wants less +item, not more
+	if (partyHard || partyQuest != kNEPCleanUp)
+		buffForItemDrop(1, $location[The Neverending Party], true);
 	buffForMeatDrop(1, true);
 
 	nepDressup(partyHard);
@@ -332,8 +361,19 @@ void grindNeverendingParty() {
 	int partyTurn = "_neverendingPartyFreeTurns".get_property().to_int();
 	int partyProgress = "_questPartyFairProgress".get_property().to_int();
 
+	boolean paceTrash = partyQuest == kNEPCleanUp && !partyHard;
+	string trashSelector = paceTrash ? nepTrashSelector(partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int()) : "";
+
 	try {
 		while (partyQuestStep != "finished" && nepItemQuestHasFreeTurn(partyQuest,partyTurn,10)) {
+			if (paceTrash) {
+				string wanted = nepTrashSelector(partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int());
+				if (wanted != trashSelector) {
+					print("Neverending Party: " + partyProgress + " trash left, " + (10 - partyTurn) + " free fights left; dressing for " + wanted, "blue");
+					nepDressup(partyHard);
+					trashSelector = wanted;
+				}
+			}
 			nepQuestAutomation();
 
 			healIfRequiredWithMPRestore();
@@ -342,6 +382,16 @@ void grindNeverendingParty() {
 
 			partyTurn = "_neverendingPartyFreeTurns".get_property().to_int();
 			partyQuestStep = get_property("_questPartyFair");
+			if (paceTrash) {
+				int trashLeft = "_questPartyFairProgress".get_property().to_int();
+				if (partyQuestStep == "step1" && trashLeft < partyProgress)
+					set_property(kNEPTrashLastCleanedKey, partyProgress - trashLeft);
+				partyProgress = trashLeft;
+				if (partyQuestStep == "step1" && !nepTrashKeepGoing(partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int())) {
+					print("Neverending Party: the free fights are used and " + partyProgress + " trash is more than one fight cleans; leaving the quest unfinished", "orange");
+					break;
+				}
+			}
 
 			if (partyQuest == kNEPClearGuests && partyTurn >= 10)
 				break;

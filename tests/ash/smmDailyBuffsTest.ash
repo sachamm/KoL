@@ -22,6 +22,10 @@ void main() {
  int beforeTurns=total_turns_played(); int beforeMeat=my_meat();
  burnBuffs();
  check(total_turns_played()==beforeTurns && my_meat()==beforeMeat,"logged-out daily buff calls stop before any game action");
+ int [item] zapBefore; zapBefore[$item[tiny plastic accordion thief]]=3; zapBefore[$item[seal tooth]]=1;
+ int [item] zapAfter; zapAfter[$item[tiny plastic accordion thief]]=2; zapAfter[$item[seal tooth]]=1; zapAfter[$item[tiny plastic hermit]]=1;
+ int [item] zapGains=smmZapGains(zapBefore,zapAfter,$item[tiny plastic accordion thief]);
+ check(count(zapGains)==1 && zapGains[$item[tiny plastic hermit]]==1,"the zap result comes from the inventory change (2026-12-07 printed none)");
  if (failures==0) print("PASS smmDailyBuffsTest: "+checks+" checks");
  else print("FAILED smmDailyBuffsTest: "+failures+" of "+checks);
 }
