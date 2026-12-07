@@ -122,17 +122,7 @@ The garbo-guard items were dropped by Sacha on 2026-12-01: garbo always runs ung
 
 These were `TODO` comments in the scripts until 2026-12-01; the comments are gone and the notes live here. These remain low priority: ascension-only unlocks are outside the permanent-progress objective, clan work is excluded, and the optimization ideas lack a defined benefit over an existing worker. They are retained as research, not marked implemented. Concrete receipt, restoration, resource and pricing faults found during this review were fixed. Each names the function it sat in.
 
-**`smmAutomation.ash`**
-
-- `redirectionDelayLocation()`: pirate unlock redirects need a concrete aftercore target and a bounded setup plan (the original note was in the redirect overview, not `smmConfirm()`)
-- `maximizerStringForDressup()`: the fiberglass foil (kept off for Turtle Tamers) might be useful against scaling foes
-- `redirectionDelayLocation()`: extend the existing plus-sign redirect to the rest of zap-wand acquisition, if a concrete aftercore target needs it (ascension-only setup)
-- `redirectionDelayLocation()`: confirm the delay for the Nemesis encounter "A Grave Situation" in the Unquiet Garves (the original 5–7-turn note referred to this, not the Poop Deck); native data lists 100% ordinary combats and a separate STOP encounter, but does not establish the exact delay
-
 **`smmUnrestricted.ash`**
 
-- Compare KGB buffs and the frosty-hand Cargo pocket against their alternatives. Cargo selection and pillkeeper Lucky already have workers; the old generic note was stale. `briefcase_if_needed` is explicitly disabled in the existing library, and KGB dispenser/banish uses have other owners; changing that policy needs an opportunity-cost comparison.
-- `applyMummingBuffs()`: choose HP/Mysticality costume targets with a demonstrated benefit; the Candle's fractional progress threshold is fixed
-- `setupChoiceAdventures()`: jingle Bells TT buff bot buff
 - `grindSpacegate()`: sniff value and switch based on that
 - Sea quest: scope set by Sacha on 2026-12-07 (#194): a one-shot manual helper, `smmSeaFamily run [turns]` (`scripts/smmSeaFamily.ash`, default cap 30 turns), rescues Grandma and then Mom from the current `questS02Monkees` stage using `seaQuest()` preparation; temple bosses stay manual and there is no daily task. Built and tested offline only (`smmSeaFamilyTest`); its first live run still has to confirm the Little/Big Brother visits (`monkeycastle.php?who=1/2`), `grandpa note`, the black glass purchase (13 sand dollars) and the Abyss search. Once Mom is rescued, Mom's daily food (`mom <element>`) is a new daily resource to place in the route.
