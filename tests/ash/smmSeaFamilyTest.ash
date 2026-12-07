@@ -28,13 +28,21 @@ void main() {
 	check(next(13, false, false, false, false, true, 0).starts_with("stop: "), "an unknown stage stops");
 	check(smmSeaFamilyAdventures("outpost") && smmSeaFamilyAdventures("abyss") && !smmSeaFamilyAdventures("grandpa") && !smmSeaFamilyAdventures("buyGlass"), "only the Outpost and Abyss spend turns");
 	check(smmSeaFamilyLocation("outpost") == $location[The Mer-Kin Outpost] && smmSeaFamilyLocation("abyss") == $location[The Caliginous Abyss] && smmSeaFamilyLocation("bigBrother") == $location[none], "steps map to their zones");
-	boolean [item] none;
-	boolean [item] masks = {$item[Mer-kin scholar mask]: true, $item[crappy Mer-kin mask]: true};
-	boolean [item] tank = {$item[old SCUBA tank]: true, $item[crappy Mer-kin mask]: true};
-	check(smmSeaCastleGear(true, tank) == $item[none], "a character who can already breathe underwater changes nothing before a castle visit");
-	check(smmSeaCastleGear(false, tank) == $item[old SCUBA tank], "a land outfit puts on the SCUBA tank first");
-	check(smmSeaCastleGear(false, masks) == $item[crappy Mer-kin mask], "without a tank, an owned Mer-kin mask is used");
-	check(smmSeaCastleGear(false, none) == $item[none], "with no breathing gear the visit is not attempted");
+	int [item] empty;
+	int [item] maskOnHand = {$item[crappy Mer-kin mask]: 1};
+	int [item] helmetStored = {$item[aerated diving helmet]: 1};
+	int [item] tankAndMask = {$item[old SCUBA tank]: 1, $item[crappy Mer-kin mask]: 1};
+	item [int] order = smmSeaCastleGearOrder(true, tankAndMask, helmetStored, true);
+	check(count(order) == 0, "a character who can already breathe underwater changes nothing before a castle visit");
+	order = smmSeaCastleGearOrder(false, tankAndMask, empty, true);
+	check(count(order) == 2 && order[0] == $item[old SCUBA tank] && order[1] == $item[crappy Mer-kin mask], "a land outfit tries the SCUBA tank, then the mask if the tank fails");
+	order = smmSeaCastleGearOrder(false, maskOnHand, helmetStored, false);
+	check(count(order) == 1 && order[0] == $item[crappy Mer-kin mask], "a stored helmet that cannot be pulled does not hide the mask in inventory");
+	order = smmSeaCastleGearOrder(false, maskOnHand, helmetStored, true);
+	check(count(order) == 2 && order[0] == $item[crappy Mer-kin mask] && order[1] == $item[aerated diving helmet], "gear on hand comes before gear that must be pulled from storage");
+	order = smmSeaCastleGearOrder(false, empty, empty, true);
+	check(count(order) == 0, "with no breathing gear the visit is not attempted");
+	check(!smmSeaCanVisitCastle(), "logged out, with nothing worn, the native underwater test says no (a Crown of Ed outside fish mode would say no too)");
 	check(smmSeaFamilyNextStep().starts_with("stop: "), "logged out, with no quest state, the live reader stops instead of aborting");
 	print((failures == 0 ? "PASS" : "FAILED") + " smmSeaFamilyTest: " + checks + " checks");
 }

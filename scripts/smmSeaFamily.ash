@@ -81,31 +81,44 @@ item [] kSmmSeaCastleGear = {
 	$item[Mer-kin scholar mask], $item[Mer-kin gladiator mask], $item[Elf Guard SCUBA tank]
 };
 
-// Which owned item to put on before a castle visit; $item[none] when already
-// able to visit or when nothing owned would help. Pure for the offline tests.
-item smmSeaCastleGear(boolean canVisit, boolean [item] usable) {
-	if (canVisit) return $item[none];
-	foreach i, it in kSmmSeaCastleGear if (usable contains it) return it;
-	return $item[none];
+// The owned gear to try, in order, before a castle visit: nothing when the
+// character can already visit. Gear on hand (equipped or in inventory) comes
+// first; gear in storage only when it can be pulled (out of Ronin), since
+// nothing here may buy or craft it. Pure for the offline tests.
+item [int] smmSeaCastleGearOrder(boolean canVisit, int [item] onHand, int [item] inStorage, boolean canPull) {
+	item [int] rval;
+	if (canVisit) return rval;
+	foreach i, it in kSmmSeaCastleGear if (onHand[it] > 0) rval[count(rval)] = it;
+	if (canPull) foreach i, it in kSmmSeaCastleGear if (onHand[it] <= 0 && inStorage[it] > 0) rval[count(rval)] = it;
+	return rval;
 }
 
+// KoLmafia's own test for underwater adventuring (equipment and effects).
+// KoLUtils canBreatheWater() is not used: it counts the Crown of Ed in any
+// mode, but only its fish mode lets the character breathe underwater.
 boolean smmSeaCanVisitCastle() {
-	return boolean_modifier("Adventure Underwater") || canBreatheWater();
+	return boolean_modifier("Adventure Underwater");
 }
 
-// Put on breathing gear for a castle visit. Returns false with a message when
-// the character still cannot visit.
+// Put on owned breathing gear for a castle visit, trying the next item when
+// one cannot be put on. Returns false with a message when the character still
+// cannot visit.
 boolean smmSeaPrepareCastle() {
-	boolean [item] usable;
-	foreach i, it in kSmmSeaCastleGear
-		if (available_amount(it) + storage_amount(it) > 0 && can_equip(it)) usable[it] = true;
-	item gear = smmSeaCastleGear(smmSeaCanVisitCastle(), usable);
-	if (gear != $item[none]) {
+	int [item] onHand; int [item] inStorage;
+	foreach i, it in kSmmSeaCastleGear {
+		if (!can_equip(it)) continue;
+		onHand[it] = equipped_amount(it) + item_amount(it);
+		inStorage[it] = storage_amount(it);
+	}
+	item [int] order = smmSeaCastleGearOrder(smmSeaCanVisitCastle(), onHand, inStorage, can_interact());
+	foreach i, gear in order {
+		if (smmSeaCanVisitCastle()) break;
+		if (equipped_amount(gear) == 0 && item_amount(gear) == 0 && !take_storage(1, gear)) continue;
 		clearAutomateDressup(); // a dressup outfit must not take it off again
-		if (retrieve_item(1, gear)) equip(gear);
+		if (equipped_amount(gear) == 0 && !equip(gear)) continue;
 	}
 	if (smmSeaCanVisitCastle()) return true;
-	print("smmSeaFamily: the Sea Monkees' Castle needs underwater breathing (old SCUBA tank, diving helmet or a Mer-kin mask), and none could be put on.", "orange");
+	print("smmSeaFamily: the Sea Monkees' Castle needs underwater breathing (old SCUBA tank, diving helmet or a Mer-kin mask), and none owned could be put on.", "orange");
 	return false;
 }
 
@@ -154,7 +167,7 @@ void smmSeaFamilyRun(int turnCap) {
 
 		location loc = smmSeaFamilyLocation(step);
 		seaQuest(loc, false); // Fishy, water breathing, pressure, and the quest outfit for this zone
-		if (have_effect($effect[Fishy]) == 0 || !canBreatheWater()) {
+		if (have_effect($effect[Fishy]) == 0 || !boolean_modifier("Adventure Underwater")) {
 			print("smmSeaFamily: could not get Fishy and water breathing for " + loc + ".", "orange");
 			return;
 		}
