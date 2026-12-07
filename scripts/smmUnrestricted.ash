@@ -3258,7 +3258,7 @@ item defaultZap(boolean zapMoreThanOncePerDay) {
 	// Read the result from the inventory: extract_items() on the command's
 	// output found nothing on 2026-12-07 and the value line printed "none".
 	int [item] before = get_inventory();
-	cli_execute("zap " + zapItem);
+	boolean zapped = cli_execute("zap " + zapItem); // captured: an uncaptured failure aborts
 	int [item] zapResultItems = smmZapGains(before, get_inventory(), zapItem);
 
 	foreach it in zapResultItems {
