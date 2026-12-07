@@ -94,7 +94,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 ## 5. Museum and collection
 
-- [ ] **Partly filled gaps.** smmSpend cannot see how many copies a mall listing holds (no ASH API), so a Display Case gap may be bought only in part.
+- [ ] **Partly filled gaps.** `smmSpendMuseumRanks()` and `smmSpendPortfolio()` now pre-check Mall listing quantities and daily limits via read-only `searchmall` (`smmSpendCheckMallSupply` / `smmSpendParseMallSupply`) before buying a whole Display Case gap, skipping gaps with confirmed insufficient supply under the price ceiling while keeping the post-buy fallback check for store races/refusals. Covered offline in `smmDailyMuseumOrderTest`; live Mall search confirmation against real listings remains open (#171).
 
 ## 6. IoTM route
 
