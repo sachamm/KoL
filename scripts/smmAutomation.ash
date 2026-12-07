@@ -768,19 +768,26 @@ boolean smmSeaNeedsBreathingGear(int breathingEffectTurns, string maxString) {
 	return breathingEffectTurns <= 0 && !maxString.to_lower_case().contains_text("outfit mer-kin");
 }
 
-// Equipment that lets the character breathe underwater (the Crown of Ed only in
-// fish mode, so it is left out), in preference order.
+// Equipment that lets the character breathe underwater, in preference order.
+// The Crown of Ed the Undying breathes only in its fish mode (edPiece=fish,
+// KoLmafia modifiers.txt), so it counts only then.
 item [] kSmmSeaBreathingGear = {
 	$item[old SCUBA tank], $item[aerated diving helmet], $item[Elf Guard SCUBA tank],
 	$item[oxygenated eggnog helmet], $item[crappy Mer-kin mask], $item[Mer-kin scholar mask],
-	$item[Mer-kin gladiator mask]
+	$item[Mer-kin gladiator mask], $item[The Crown of Ed the Undying]
 };
 
 // The breathing item to require: one already worn if it fits the outfit, else
 // the first owned one that fits; $item[none] when nothing owned fits.
-item smmSeaBreathingGear(boolean [item] worn, boolean [item] owned, boolean [item] fits) {
-	foreach i, it in kSmmSeaBreathingGear if (worn contains it && fits contains it) return it;
-	foreach i, it in kSmmSeaBreathingGear if (owned contains it && fits contains it) return it;
+item smmSeaBreathingGear(boolean [item] worn, boolean [item] owned, boolean [item] fits, boolean crownFish) {
+	foreach i, it in kSmmSeaBreathingGear {
+		if (it == $item[The Crown of Ed the Undying] && !crownFish) continue;
+		if (worn contains it && fits contains it) return it;
+	}
+	foreach i, it in kSmmSeaBreathingGear {
+		if (it == $item[The Crown of Ed the Undying] && !crownFish) continue;
+		if (owned contains it && fits contains it) return it;
+	}
 	return $item[none];
 }
 
@@ -791,7 +798,7 @@ item smmSeaBreathingGear(string maxString) {
 		if (have_item(it)) owned[it] = true;
 		if (canEquipWithMaxString(maxString, it)) fits[it] = true;
 	}
-	return smmSeaBreathingGear(worn, owned, fits);
+	return smmSeaBreathingGear(worn, owned, fits, get_property("edPiece") == "fish");
 }
 
 string maxStringForLocation(location advLocation, string maxString) { // #dressForLocation

@@ -131,11 +131,16 @@ void main() {
 	boolean [item] mask = {$item[crappy Mer-kin mask]: true};
 	boolean [item] tankAndMask = {$item[old SCUBA tank]: true, $item[crappy Mer-kin mask]: true};
 	boolean [item] elfTank = {$item[Elf Guard SCUBA tank]: true};
-	expect("a worn Mer-kin mask is kept rather than aborting",smmSeaBreathingGear(mask,mask,tankAndMask).to_string(),"crappy Mer-kin mask");
-	expect("worn gear wins over owned gear higher on the list",smmSeaBreathingGear(mask,tankAndMask,tankAndMask).to_string(),"crappy Mer-kin mask");
-	expect("an owned Elf Guard SCUBA tank is accepted",smmSeaBreathingGear(noneSet,elfTank,elfTank).to_string(),"Elf Guard SCUBA tank");
-	expect("gear that does not fit the outfit is skipped",smmSeaBreathingGear(noneSet,tankAndMask,mask).to_string(),"crappy Mer-kin mask");
-	expect("no owned breathing gear gives none",smmSeaBreathingGear(noneSet,noneSet,tankAndMask).to_string(),"none");
+	expect("a worn Mer-kin mask is kept rather than aborting",smmSeaBreathingGear(mask,mask,tankAndMask,false).to_string(),"crappy Mer-kin mask");
+	expect("worn gear wins over owned gear higher on the list",smmSeaBreathingGear(mask,tankAndMask,tankAndMask,false).to_string(),"crappy Mer-kin mask");
+	expect("an owned Elf Guard SCUBA tank is accepted",smmSeaBreathingGear(noneSet,elfTank,elfTank,false).to_string(),"Elf Guard SCUBA tank");
+	expect("gear that does not fit the outfit is skipped",smmSeaBreathingGear(noneSet,tankAndMask,mask,false).to_string(),"crappy Mer-kin mask");
+	expect("no owned breathing gear gives none",smmSeaBreathingGear(noneSet,noneSet,tankAndMask,false).to_string(),"none");
+	boolean [item] crown = {$item[The Crown of Ed the Undying]: true};
+	expect("a worn fish-mode Crown of Ed is kept as the only breathing item",smmSeaBreathingGear(crown,crown,crown,true).to_string(),"The Crown of Ed the Undying");
+	expect("a Crown of Ed in another mode does not count",smmSeaBreathingGear(crown,crown,crown,false).to_string(),"none");
+	expect("a fish-mode Crown that conflicts with the outfit is not required",smmSeaBreathingGear(crown,crown,noneSet,true).to_string(),"none");
+	expect("other worn gear still comes before an owned fish-mode Crown",smmSeaBreathingGear(mask,crown,tankAndMask,true).to_string(),"crappy Mer-kin mask");
 	if (failed == 0)
 		print("PASS smmDressupTest: " + checks + " checks");
 	else
