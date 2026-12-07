@@ -289,10 +289,12 @@ as such. Empty or unprofitable preparation stays unused. Physical resources and
 reservations are not changed.
 
 `resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights>`
-provides read-only native adapters for already-equipped bat-wing rests, normal-mode fratboy nuns visits, and physically owned Oscus soda, eternal car battery and License to Chill. Price
-rows are `pool`, `opportunity`, `known`, including explicit zero when justified.
-The adapter reads actual remaining uses, caps 1000 MP per rest/visit and 250 MP per soda at native maximum
-MP and also updates a supplied route MP constraint without borrowing another
+provides read-only native adapters for already-equipped bat-wing rests,
+normal-mode fratboy nuns visits, and physically owned Oscus soda, eternal car
+battery, License to Chill and Platinum Yendorian Express Card. Price rows are `pool`, `opportunity`, `known`, including explicit zero when justified.
+The adapter reads actual remaining uses, caps 1000 MP per rest/visit and the
+guaranteed 200 MP per soda at native maximum MP, and updates a supplied route
+MP constraint without borrowing another
 owner's reserve. There is no gear acquisition or invented free-rest/Cinch
 conversion. Planned preparations must be executed and observed, then replanned,
 before future capacity can be reserved or spent. Existing fingerprint checks
@@ -301,7 +303,8 @@ prevent reserving an inner plan against the earlier physical state.
 This staged model is deliberately an economic block. Paid/cash preparations,
 collection-loss financing, arbitrary future refills and additional native
 sources require their own complete cost/eligibility adapters. The generic API
-accepts at most 16 explicit choices. The 268-check utility fixture covers an
+accepts at most 18 explicit choices and refuses 19. The historical 268-check
+utility fixture covered an
 enabled profitable cast, unchanged physical capacity, held charges, displaced
 value, output caps, unknown forecasts and the combined search bound.
 
@@ -362,9 +365,9 @@ zero-fullness diet allocation. Native casts during a cooperative daily run are
 prepared individually against current MP and reservations before dispatch.
 
 Native MP sources use separate stages, allowing a priced combination such as
-one nuns visit plus soda to beat two bat rests. A maximum of seventeen choices
-stays within the seventeen-choice model bound. Every source needs an explicit
-known opportunity price (including a justified zero); normal-mode access and
+one nuns visit plus soda to beat two bat rests. All six native sources need at
+most eighteen choices, within the eighteen-choice model bound. Every source
+needs an explicit known opportunity price (including a justified zero); normal-mode access and
 finished soda/battery inventory are required. Oscus soda forecasts its guaranteed
 200 MP and the eternal car battery 45 MP, rather than their 250/50 averages.
 The native [restore ranges](https://github.com/kolmafia/kolmafia/blob/4838933632865fa6c467b69533848db656035ec0/src/main/resources/data/restores.txt)
@@ -372,13 +375,33 @@ are 200–300 and 45–55. Feasibility must survive the lowest roll; actual gain
 are observed before replanning. An owned License to Chill forecasts a full
 restore to the current MP cap, with its own explicit `mp.chill` opportunity
 price and daily charge. A restore above one million MP promises only that
-conservative model limit; its other rewards are not credited here. Five sources
-fit seventeen alternatives without relaxing the total node bound.
+conservative model limit; its other rewards are not credited here. The current
+eighteen alternatives retain the same total node bound.
 `mp.nuns`, `mp.oscus`, `mp.chill` and
 `mp.battery` expose daily charges to holds, and the free-MP worker checks those
 holds before selecting or dispatching them. Bat-wing equipment restores in
 finally; failed restoration stops further actions for reconciliation. Native
 forecasts are read-only and must still be executed, observed and replanned.
+
+The [Express Card adapter](https://github.com/sachamm/KoLUtils/pull/30), integrated
+at utility revision `7e9694ef4c68f17577b2e1b515183dd9a83c7b59`, adds one optional
+`express-card` stage. It requires an active unrestricted character, a physically
+inventory-owned Platinum Yendorian Express Card, known unused `expressCardUsed`,
+known current MP below maximum, and an explicit known nonnegative `mp.pyec`
+opportunity price. Accessible, closeted, purchasable or clan-stash stock cannot
+substitute for inventory. Empty, malformed or unknown flags grant no charge.
+
+The price must cover spending the multi-benefit daily charge now rather than
+later, including the owner's effect-extension and zap-reset timing value; an
+explicit justified zero is allowed. The forecast credits only MP, capped by
+native maximum, the supplied route reserve and the one-million-MP gain bound.
+It simulates exactly one `mp.pyec` charge without using the card, acquiring or
+borrowing stock, zapping, or mutating inventory/counters/holds. The cooperative
+item-use gate shares that pool: another owner's hold excludes the charge while
+its owner retains access. The existing bedtime card-use policy remains unchanged.
+Observe actual preparation before replanning; this forecast is not an executor
+or live acceptance evidence, and [remaining planner coverage](https://github.com/sachamm/KoLUtils/issues/25)
+and [purchase-boundary coverage](https://github.com/sachamm/KoL/issues/168) stay open.
 
 `rest.free` tracks the native free-rest allowance left after `timesRested`.
 Cincho refills preserve that pool's holds and refill enough points above other
