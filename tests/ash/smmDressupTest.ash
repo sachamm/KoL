@@ -124,6 +124,9 @@ void main() {
 	expect("cyberzone owns nothing logged out", maxStringForLocation($location[Cyberzone 2], "meat"), "meat");
 	expect("ram scan finds nothing logged out", count(ownedCyberRealmGear()).to_string(), "0");
 
+	expect("worn breathing gear alone is required in the underwater outfit",smmSeaNeedsBreathingGear(0,"-combat").to_string(),"true");
+	expect("a breathing effect keeps the maximizer free",smmSeaNeedsBreathingGear(12,"-combat").to_string(),"false");
+	expect("a Mer-kin outfit's mask breathes",smmSeaNeedsBreathingGear(0,"item, outfit Mer-kin Scholar's Vestments").to_string(),"false");
 	if (failed == 0)
 		print("PASS smmDressupTest: " + checks + " checks");
 	else

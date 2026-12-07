@@ -761,6 +761,13 @@ string smmRequireLocationOutfit(location zone,string maxString,string outfitName
 	return maxString;
 }
 
+// Underwater, breathing must survive the maximizer. An effect keeps it; worn
+// gear does not, because the maximizer may swap it out, so without an effect
+// the outfit must require breathing gear. A Mer-kin outfit's mask breathes.
+boolean smmSeaNeedsBreathingGear(int breathingEffectTurns, string maxString) {
+	return breathingEffectTurns <= 0 && !maxString.to_lower_case().contains_text("outfit mer-kin");
+}
+
 string maxStringForLocation(location advLocation, string maxString) { // #dressForLocation
 	switch (advLocation) {
 		// PIRATES
@@ -880,7 +887,8 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 		case $location[Mer-kin Elementary School]:
 		case $location[Mer-kin Colosseum]:
 		case $location[Mer-kin Library]:
-			if (!canBreatheWater()) {
+		case $location[The Caliginous Abyss]:
+			if (smmSeaNeedsBreathingGear(breatheWaterEffectTurns(), maxString)) {
 				if (have_item($item[old SCUBA tank]) && canEquipWithMaxString(maxString,$item[old SCUBA tank]))
 					maxString = smmRequireLocationGear(advLocation,maxString,$item[old SCUBA tank]);
 				else if (have_item($item[aerated diving helmet]))
