@@ -126,3 +126,15 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 - `grindSpacegate()`: sniff value and switch based on that
 - Sea quest: scope set by Sacha on 2026-12-07 (#194): a one-shot manual helper, `smmSeaFamily run [turns]` (`scripts/smmSeaFamily.ash`, default cap 30 turns), rescues Grandma and then Mom from the current `questS02Monkees` stage using `seaQuest()` preparation; temple bosses stay manual and there is no daily task. Built and tested offline only (`smmSeaFamilyTest`); its first live run still has to confirm the Little/Big Brother visits (`monkeycastle.php?who=1/2`), `grandpa note`, the black glass purchase (13 sand dollars) and the Abyss search. Once Mom is rescued, Mom's daily food (`mom <element>`) is a new daily resource to place in the route.
+
+**Resolved historical research (2026-12-07, no code changes)**
+
+Verified against `main` (`1dac8b1`) and approved by Sacha on 2026-12-07 to retire without code changes (execution status is tracked in the linked GitHub issues; original titles and immutable source links remain in [`.github/BACKLOG_ISSUES.md`](../.github/BACKLOG_ISSUES.md)):
+
+- #181 (`scripts/smmAutomation.ash`, `redirectionDelayLocation()` pirate unlock redirects): ascension-only unlock with no approved aftercore target or bounded setup plan.
+- #182 (`scripts/smmAutomation.ash`, `maximizerStringForDressup()` fiberglass foil): keep the existing `-equip fiberglass foil` Turtle Tamer exclusion; no demonstrated benefit for the proposed change (+10 ML hurts against scaling foes and start-of-fight damage breaks yellow rays).
+- #183 (`scripts/smmAutomation.ash`, `redirectionDelayLocation()` remaining zap-wand redirects): no approved aftercore target for extending the plus-sign redirect to the rest of zap-wand acquisition; existing `defaultZap()` calls remain active.
+- #184 (`scripts/smmAutomation.ash`, `redirectionDelayLocation()` Nemesis Unquiet Garves delay): per-ascension quest where both `< 5` and `>= 5` branches already route to `The Unquiet Garves` and the threshold only toggles a log notice; no further delay research needed.
+- #187 (`scripts/smmUnrestricted.ash`, KGB buffs / `briefcase_if_needed` and frosty-hand Cargo pocket): no demonstrated benefit over existing KGB dispenser/banish and `bestCargoPocket()` owners; `coldResBuff()` and `autoColdResBuff()` have no callers in `KoL`.
+- #188 (`scripts/smmUnrestricted.ash`, `applyMummingBuffs()` HP / Mysticality targets): existing outside-Ronin assignments already retain stat costumes and conditional Candle Mysticality; no demonstrated benefit for adding separate HP/Mysticality XP targets.
+- #189 (`scripts/smmUnrestricted.ash`, `setupChoiceAdventures()` Jingle Bells / TT buffbot): only sets June cleaver choices; no Jingle Bells references or external buffbot consumer exist in `scripts/`.
