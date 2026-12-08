@@ -3650,9 +3650,27 @@ void LOVadv(item clothes, effect buff, item emporium) {
 
 
 
+boolean smmJellyFinisherGuaranteed(skill s) {
+ return s!=$skill[none] && s!=$skill[Darts: Aim for the Bullseye];
+}
+
 boolean smmJellyFreeFinisherReady(PrioritySkillRecord source,int mp) {
- return source.theSkill!=$skill[none] && source.isAvailableNow && source.usesAvailable>0 && source.mpCost>=0
+ return smmJellyFinisherGuaranteed(source.theSkill) && source.isAvailableNow && source.usesAvailable>0 && source.mpCost>=0
   && mp>=max(source.mpCost,mp_cost(source.theSkill));
+}
+
+PrioritySkillRecord [int] smmJellyFinisherCandidates(PrioritySkillRecord [int] candidates) {
+ PrioritySkillRecord [int] kept;
+ int n=0;
+ foreach idx, psr in candidates {
+  if (smmJellyFinisherGuaranteed(psr.theSkill)) kept[n++]=psr;
+ }
+ return kept;
+}
+
+PrioritySkillRecord smmJellyChooseFinisher() {
+ PrioritySkillRecord [int] excludedSkills;
+ return skillToUse(smmJellyFinisherCandidates(instaKillSkillData()), $location[none], kMaxInt, excludedSkills);
 }
 
 record SmmJellyPlan { string setup; string finish; int glove; int meteor; int extracts; };
@@ -3663,7 +3681,7 @@ SmmJellyPlan smmJellyPlan(string opening,int glove,int meteor,skill finisher,boo
  if (plan.glove>0) plan.setup+="sub pgMain;if !times "+plan.glove+";skill extract jelly;skill CHEAT CODE: Replace Enemy;call pgMain;endif;endsub;call pgMain;";
  if (plan.meteor>0) plan.finish="sub macroMain;if !times "+plan.meteor+";skill extract jelly;skill Macrometeorite;call macroMain;endif;endsub;call macroMain;";
  plan.finish+="skill extract jelly;";
- plan.finish+=zeroTurns ? (finisher==$skill[none] ? "abort Jelly extraction has no free finisher;" : "skill "+finisher+";") : "attack;repeat;";
+ plan.finish+=zeroTurns ? (!smmJellyFinisherGuaranteed(finisher) ? "abort Jelly extraction has no free finisher;" : "skill "+finisher+";") : "attack;repeat;";
  return plan;
 }
 float smmJellyMPCost(SmmJellyPlan plan,int extract,int glove,int meteor,int finish) {
@@ -3680,7 +3698,7 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
 	int gloveUsesAvailable = usePowerglove && available_amount($item[Powerful Glove])>0 ? max(0,10 - ceil(to_int(get_property("_powerfulGloveBatteryPowerUsed")) / 10.0)) : 0;
 
 	if (jelliesDropped >= kMinimumGoalJellies && gloveUsesAvailable == 0) return;
-	if (zeroTurns && !smmJellyFreeFinisherReady(chooseInstaKillSkill(),my_mp())) {
+	if (zeroTurns && !smmJellyFreeFinisherReady(smmJellyChooseFinisher(),my_mp())) {
 		print("Jelly extraction held: no affordable, available free finisher; no target encounter started.","orange");
 		return;
 	}
@@ -3713,7 +3731,7 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
             abort("Unknown jelly type: " + jellyType);
     }
 
-	PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
+	PrioritySkillRecord instaKillSkill = smmJellyChooseFinisher();
 	if (instaKillSkill.theSkill != $skill[none]) {
 		if (instaKillSkill.theItem != $item[none])
 			dressup("equip " + instaKillSkill.theItem);
@@ -3726,7 +3744,7 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
 		if (zeroTurns) {
 			// A wandering encounter or an earlier kill may have spent a one-use
 			// source. Never reuse the stale selection or fall through to attacks.
-			instaKillSkill=chooseInstaKillSkill();
+			instaKillSkill=smmJellyChooseFinisher();
 			if (!smmJellyFreeFinisherReady(instaKillSkill,my_mp()) || smmRPAllowedSkillUses(instaKillSkill.theSkill,1)<1) break;
 			if (instaKillSkill.theItem!=$item[none] && equipped_amount(instaKillSkill.theItem)<1 && !equip(instaKillSkill.theItem)) break;
 		}

@@ -82,6 +82,9 @@ void main() {
 	check(!smmToddlerXPWorthwhile(1,1000,49,50,0,100),"the optional XP cast cannot consume reserved combat MP");
 	check(!smmToddlerXPWorthwhile(1,1000,100,50,50,100),"an unsafe extra round preserves the daily cast");
 	check(smmToddlerXPMacro($monster[fluffy bunny],1000,"")=="","unlearned Army of Toddlers never emits a combat action");
+	check(!smmToddlerSuppressedByPendingForce(false,false),"Army of Toddlers is not suppressed when no forced noncombat is pending");
+	check(smmToddlerSuppressedByPendingForce(true,false),"pending spikolodon spikes suppress Army of Toddlers so it cannot kill the foe before launching");
+	check(smmToddlerSuppressedByPendingForce(false,true),"pending McHugeLarge Avalanche suppresses Army of Toddlers so it cannot kill the foe before launching");
 	check(!canStagger($monster[Naughty Sorceress]),"a boss is never planned around a stagger");
 	check(canStagger($monster[fluffy bunny]),"an ordinary monster at no added ML can be staggered");
 	if (failures==0) print("PASS smmConsultEconomyTest: "+checks+" checks");

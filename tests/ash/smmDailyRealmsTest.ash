@@ -13,6 +13,16 @@ void main() {
  check(!smmJellyFreeFinisherReady(finisher,finisher.mpCost-1) && smmJellyFreeFinisherReady(finisher,finisher.mpCost),"the complete quoted MP cost must be on hand before opening the encounter");
  finisher.theSkill=$skill[none];
  check(!smmJellyFreeFinisherReady(finisher,100),"no selected free kill never authorizes ordinary attacks for zero-turn work");
+ PrioritySkillRecord darts=new PrioritySkillRecord($skill[Darts: Aim for the Bullseye],$item[Everfull Dart Holster],0,0,2,100,true);
+ check(!smmJellyFreeFinisherReady(darts,100),"dartboard-dependent Bullseye cannot serve as a guaranteed zero-turn jelly finisher");
+ PrioritySkillRecord [int] rawCandidates;
+ rawCandidates[0]=darts;
+ rawCandidates[1]=new PrioritySkillRecord($skill[Shattering Punch],$item[none],0,0,3,1,true);
+ PrioritySkillRecord [int] filteredCandidates=smmJellyFinisherCandidates(rawCandidates);
+ check(count(filteredCandidates)==1 && filteredCandidates[0].theSkill==$skill[Shattering Punch],"jelly finisher candidate filtering excludes Darts: Aim for the Bullseye while retaining guaranteed free kills");
+ PrioritySkillRecord [int] bullseyeOnly;
+ bullseyeOnly[0]=darts;
+ check(count(smmJellyFinisherCandidates(bullseyeOnly))==0,"jelly finisher candidate filtering returns empty when only Bullseye is available");
  SmmJellyPlan jelly=smmJellyPlan("mark opening;",10,0,$skill[Shattering Punch],true);
  check(jelly.setup.contains_text("CHEAT CODE: Replace Enemy") && !jelly.finish.contains_text("CHEAT CODE: Replace Enemy") && !jelly.finish.contains_text("opening"),"the no-meteor finish stage never repeats spent glove replacements or the opening macro");
  check(jelly.extracts==11 && jelly.finish.contains_text("Shattering Punch") && !jelly.finish.contains_text("attack"),"the zero-turn finisher remains a free kill after the single glove stage");
@@ -24,6 +34,10 @@ void main() {
  check(smmJellyMPCost(jelly,1,-1,0,0)==11 && smmJellyMPCost(jelly,-1,0,0,0)<0,"unknown required MP refuses while unused source costs do not constrain the plan");
  jelly=smmJellyPlan("",0,0,$skill[none],true);
  check(jelly.finish.contains_text("abort") && !jelly.finish.contains_text("attack"),"missing free finishers cannot generate an ordinary-attack fallback");
+ jelly=smmJellyPlan("",10,3,$skill[Darts: Aim for the Bullseye],true);
+ check(jelly.finish.contains_text("abort") && !jelly.finish.contains_text("Darts: Aim for the Bullseye"),"unguaranteed Bullseye finisher aborts instead of leaving combat open at round 29");
+ jelly=smmJellyPlan("",10,3,$skill[Darts: Aim for the Bullseye],false);
+ check(jelly.finish.contains_text("attack;repeat;") && !jelly.finish.contains_text("abort"),"paid-turn jelly mode still falls back to attack;repeat; even if Bullseye was passed");
  check(smmDailyOwnedCraftMethod("Cooking",1,0,0,0,false,0),"a free ordinary recipe remains available to the daily interpreter");
  check(!smmDailyOwnedCraftMethod("Cooking",1,1,10,10,true,10),"a paid native turn cannot masquerade as free owned-input crafting");
  check(smmDailyOwnedCraftMethod("Meatpasting",1,0,0,0,true,0) && !smmDailyOwnedCraftMethod("Meatpasting",1,0,0,0,false,0),"only Knoll access removes the implicit paste requirement");
