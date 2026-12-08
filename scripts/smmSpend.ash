@@ -33,6 +33,22 @@ record SmmSpendOffer {
 	float score;     // higher is bought first
 };
 
+record SmmMallSupply {
+	boolean known;    // true when searchmall returned at least one parseable price-summary row
+	boolean complete; // true when the bounded searchmall sample exhausted all stores <= maxPrice
+	int listings;     // price-summary tiers parsed (at any price)
+	int available;    // raw listed copies at or under maxPrice (upper bound; not canPurchase()-filtered)
+	int totalCost;    // exact Meat cost to buy min(wanted, available) copies at or under maxPrice
+};
+
+record SmmMallListing {
+	int price;
+	int quantity;
+};
+
+int kSmmSpendMallSearchLimit = 100;
+int kSmmSpendNpcMaxQuantity = 16777215; // KoLmafia PurchaseRequest.MAX_QUANTITY for NPC offers
+
 // ---------------------------------------------------------------------------
 // Settings
 
@@ -744,6 +760,78 @@ string smmSpendRankMissString(int [int] misses, int today, int retryDays) {
 	return out;
 }
 
+// Parse KoLmafia's `searchmall` output (`MallPriceManager.searchMall` summary
+// lines: `  <qty> @ <price> meat`, where `<qty>` sums `PurchaseRequest.getLimit()`
+// per price tier). Because `searchmall` aggregates raw results without
+// `canPurchase()` filtering, injects available NPC offers independently of the
+// bounded Mall store sample (`sampleLimit`), and does not tag which tiers came
+// from NPC stores, `available` is an upper bound on buyable supply, and
+// `complete` is true only when either:
+//   - fewer than `sampleLimit` total copies were returned (proving fewer than
+//     `sampleLimit` Mall stores were returned), or
+//   - a tier strictly above `maxPrice` was observed for an item with no
+//     accessible NPC store (`!is_npc_item(it) && npc_price(it) <= 0`) and
+//     quantity below `kSmmSpendNpcMaxQuantity` (proving the price-sorted Mall
+//     sample passed the ceiling rather than showing an injected NPC offer).
+SmmMallSupply smmSpendParseMallSupply(item it, int wanted, int maxPrice, string output, int sampleLimit) {
+	SmmMallSupply supply;
+	if (it == $item[none] || wanted < 1 || maxPrice < 1 || output == "") return supply;
+	SmmMallListing [int] eligible;
+	int totalListed = 0;
+	boolean sawAboveMax = false;
+	boolean npcPossible = is_npc_item(it) || npc_price(it) > 0;
+	foreach _, rawLine in split_string(output, "\\r?\\n") {
+		string line = replace_all(create_matcher("^\\s+|\\s+$", rawLine), "");
+		if (line == "") continue;
+		matcher m = create_matcher("^([0-9,]+)\\s+@\\s+([0-9,]+)\\s+[Mm]eat$", line);
+		if (!find(m)) continue;
+		int qty = to_int(to_string(replace_string(group(m, 1), ",", "")));
+		int price = to_int(to_string(replace_string(group(m, 2), ",", "")));
+		if (qty < 1 || price < 1) continue;
+		supply.known = true;
+		supply.listings += 1;
+		totalListed += qty;
+		if (price > maxPrice) {
+			if (!npcPossible && qty < kSmmSpendNpcMaxQuantity)
+				sawAboveMax = true;
+			continue;
+		}
+		SmmMallListing entry;
+		entry.price = price;
+		entry.quantity = qty;
+		eligible[count(eligible)] = entry;
+	}
+	supply.complete = supply.known && (sawAboveMax || sampleLimit <= 0 || totalListed < sampleLimit);
+	sort eligible by value.price;
+	foreach _, entry in eligible {
+		int remaining = max(0, wanted - supply.available);
+		int take = min(entry.quantity, remaining);
+		if (take > 0) supply.totalCost += take * entry.price;
+		supply.available += entry.quantity;
+	}
+	return supply;
+}
+
+SmmMallSupply smmSpendParseMallSupply(item it, int wanted, int maxPrice, string output) {
+	return smmSpendParseMallSupply(it, wanted, maxPrice, output, kSmmSpendMallSearchLimit);
+}
+
+// Query live Mall price summaries via `searchmall` (read-only) to detect
+// confirmed insufficient supply at or under `maxPrice` before buying a whole
+// gap. Passing this check does not certify complete buyable supply because
+// `searchmall` aggregates unfiltered results over a bounded store sample.
+SmmMallSupply smmSpendCheckMallSupply(item it, int wanted, int maxPrice) {
+	SmmMallSupply empty;
+	if (it == $item[none] || wanted < 1 || maxPrice < 1 || my_id() < 1) return empty;
+	if (it.name.contains_text("\"") || to_lower_case(it.name).contains_text("with limit")) return empty;
+	string out = cli_execute_output("searchmall \"" + it.name + "\" with limit " + kSmmSpendMallSearchLimit);
+	return smmSpendParseMallSupply(it, wanted, maxPrice, out, kSmmSpendMallSearchLimit);
+}
+
+boolean smmSpendWholeGapBlocked(SmmMallSupply supply, int wanted) {
+	return supply.known && supply.complete && supply.available < max(0, wanted);
+}
+
 void smmSpendMuseumRanks() {
 	if (!smmSpendRankPassOn() || !smmMuseumEnabled() || !have_display()) return;
 	SmmSpendGap [int] gaps;
@@ -799,10 +887,15 @@ void smmSpendMuseumRanks() {
 		offer.average = gap.limit;
 		offer.limit = gap.limit; // rule 3: never above the verified average sale price
 		offer.quantity = gap.quantity;
-		// KoLmafia has no ASH call for how many copies are listed under a price, so
-		// a gap can be bought only in part. Those copies still go in the case and
-		// shrink the gap; the rest waits the retry window, so it cannot take the
-		// budget day after day.
+		// Pre-check Mall listing quantities via `searchmall` so a whole-gap
+		// purchase is skipped instead of buying only part of the gap.
+		SmmMallSupply supply = smmSpendCheckMallSupply(gap.it, gap.quantity, offer.limit);
+		if (smmSpendWholeGapBlocked(supply, gap.quantity)) {
+			print("Spending: only " + supply.available + " of " + gap.quantity + " " + gap.it + " listed at or under " + offer.limit + "; skipping partial gap for " + retryDays + " days", "orange");
+			continue;
+		}
+		// Keep the post-buy shortfall check in case a listing disappears or a
+		// store cannot be bought from between `searchmall` and `buy()`.
 		int held = item_amount(gap.it);
 		if (smmSpendBuy(offer, (gap.toTen ? "to the top ten" : "to first place") + " at no more than its average sale price") > 0) {
 			if (item_amount(gap.it) - held >= gap.quantity) {
@@ -885,6 +978,13 @@ void smmSpendPortfolio() {
   SmmSpendOffer buyOffer;
   buyOffer.it=it; buyOffer.limit=choice.limit; buyOffer.quantity=min(choice.quantity,missing);
   if (choice.whole && buyOffer.quantity>smmSpendBudget()/choice.limit) continue;
+  if (choice.whole) {
+   SmmMallSupply supply=smmSpendCheckMallSupply(it,buyOffer.quantity,buyOffer.limit);
+   if (smmSpendWholeGapBlocked(supply,buyOffer.quantity)) {
+    print("Spending: only "+supply.available+" of "+buyOffer.quantity+" "+it+" listed at or under "+buyOffer.limit+"; skipping partial portfolio gap","orange");
+    continue;
+   }
+  }
   if (smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation")>0) smmSpendDeposit(it);
  }
 }
