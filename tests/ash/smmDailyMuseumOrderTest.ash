@@ -95,7 +95,13 @@ void main() {
  SmmMallSupply maybeTruncated = smmSpendParseMallSupply($item[seal tooth], 150, 500, "  100 @ 400 meat\n", 100);
  check(maybeTruncated.known && !maybeTruncated.complete && maybeTruncated.available == 100 && !smmSpendWholeGapBlocked(maybeTruncated, 150), "bounded sample hitting store limit without seeing above-ceiling tier does not falsely block");
  SmmMallSupply truncatedPastMax = smmSpendParseMallSupply($item[seal tooth], 150, 500, "  100 @ 400 meat\n  10 @ 600 meat\n", 100);
- check(truncatedPastMax.known && truncatedPastMax.complete && truncatedPastMax.available == 100 && smmSpendWholeGapBlocked(truncatedPastMax, 150), "observing a tier above ceiling proves sample exhausted listings under ceiling");
+ check(truncatedPastMax.known && truncatedPastMax.complete && truncatedPastMax.available == 100 && smmSpendWholeGapBlocked(truncatedPastMax, 150), "observing a Mall tier above ceiling on a non-NPC item proves sample exhausted listings under ceiling");
+ SmmMallSupply npcAboveCeiling = smmSpendParseMallSupply($item[soda water], 150, 500, "  100 @ 400 meat\n  16,777,215 @ 600 meat\n", 100);
+ check(npcAboveCeiling.known && !npcAboveCeiling.complete && npcAboveCeiling.available == 100 && !smmSpendWholeGapBlocked(npcAboveCeiling, 150), "injected NPC tier above ceiling does not mark a truncated Mall sample complete");
+ SmmMallSupply npcLimitedAboveCeiling = smmSpendParseMallSupply($item[soda water], 150, 500, "  100 @ 400 meat\n  10 @ 600 meat\n", 100);
+ check(npcLimitedAboveCeiling.known && !npcLimitedAboveCeiling.complete && npcLimitedAboveCeiling.available == 100 && !smmSpendWholeGapBlocked(npcLimitedAboveCeiling, 150), "above-ceiling tier on an NPC-sold item stays incomplete when total hits sample limit");
+ SmmMallSupply maxQtyAboveCeiling = smmSpendParseMallSupply($item[seal tooth], 150, 500, "  100 @ 400 meat\n  16,777,215 @ 600 meat\n", 100);
+ check(maxQtyAboveCeiling.known && !maxQtyAboveCeiling.complete && maxQtyAboveCeiling.available == 100 && !smmSpendWholeGapBlocked(maxQtyAboveCeiling, 150), "MAX_QUANTITY tier above ceiling does not prove bounded Mall cutoff");
  SmmMallSupply wrongFormat = smmSpendParseMallSupply($item[seal tooth], 5, 500, "seal tooth (4 @ 400): Shop\n");
  check(!wrongFormat.known && !wrongFormat.complete && !smmSpendWholeGapBlocked(wrongFormat, 5), "non-summary listing format is not misparsed as searchmall output");
  SmmMallSupply noResults = smmSpendParseMallSupply($item[seal tooth], 5, 500, "Searching for \"seal tooth\"...\n\nRequests complete.\n");

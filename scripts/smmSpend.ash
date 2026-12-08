@@ -47,6 +47,7 @@ record SmmMallListing {
 };
 
 int kSmmSpendMallSearchLimit = 100;
+int kSmmSpendNpcMaxQuantity = 16777215; // KoLmafia PurchaseRequest.MAX_QUANTITY for NPC offers
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -762,17 +763,23 @@ string smmSpendRankMissString(int [int] misses, int today, int retryDays) {
 // Parse KoLmafia's `searchmall` output (`MallPriceManager.searchMall` summary
 // lines: `  <qty> @ <price> meat`, where `<qty>` sums `PurchaseRequest.getLimit()`
 // per price tier). Because `searchmall` aggregates raw results without
-// `canPurchase()` filtering and uses a bounded store sample (`sampleLimit`),
-// `available` is an upper bound on buyable supply, and `complete` is true only
-// when either a tier strictly above `maxPrice` was observed (proving the
-// price-sorted search passed the ceiling) or fewer than `sampleLimit` total
-// copies were returned (proving fewer than `sampleLimit` stores were returned).
+// `canPurchase()` filtering, injects available NPC offers independently of the
+// bounded Mall store sample (`sampleLimit`), and does not tag which tiers came
+// from NPC stores, `available` is an upper bound on buyable supply, and
+// `complete` is true only when either:
+//   - fewer than `sampleLimit` total copies were returned (proving fewer than
+//     `sampleLimit` Mall stores were returned), or
+//   - a tier strictly above `maxPrice` was observed for an item with no
+//     accessible NPC store (`!is_npc_item(it) && npc_price(it) <= 0`) and
+//     quantity below `kSmmSpendNpcMaxQuantity` (proving the price-sorted Mall
+//     sample passed the ceiling rather than showing an injected NPC offer).
 SmmMallSupply smmSpendParseMallSupply(item it, int wanted, int maxPrice, string output, int sampleLimit) {
 	SmmMallSupply supply;
 	if (it == $item[none] || wanted < 1 || maxPrice < 1 || output == "") return supply;
 	SmmMallListing [int] eligible;
 	int totalListed = 0;
 	boolean sawAboveMax = false;
+	boolean npcPossible = is_npc_item(it) || npc_price(it) > 0;
 	foreach _, rawLine in split_string(output, "\\r?\\n") {
 		string line = replace_all(create_matcher("^\\s+|\\s+$", rawLine), "");
 		if (line == "") continue;
@@ -785,7 +792,8 @@ SmmMallSupply smmSpendParseMallSupply(item it, int wanted, int maxPrice, string 
 		supply.listings += 1;
 		totalListed += qty;
 		if (price > maxPrice) {
-			sawAboveMax = true;
+			if (!npcPossible && qty < kSmmSpendNpcMaxQuantity)
+				sawAboveMax = true;
 			continue;
 		}
 		SmmMallListing entry;
