@@ -94,7 +94,7 @@ From [daily-script.md](daily-script.md#not-built-yet) and the [scorecard](daily-
 
 ## 5. Museum and collection
 
-- [ ] **Partly filled gaps.** `smmSpendMuseumRanks()` and `smmSpendPortfolio()` now pre-check Mall listing quantities and daily limits via read-only `searchmall` (`smmSpendCheckMallSupply` / `smmSpendParseMallSupply`) before buying a whole Display Case gap, skipping gaps with confirmed insufficient supply under the price ceiling while keeping the post-buy fallback check for store races/refusals. Covered offline in `smmDailyMuseumOrderTest`; live Mall search confirmation against real listings remains open (#171).
+- [ ] **Partly filled gaps.** `smmSpendMuseumRanks()` and `smmSpendPortfolio()` now pre-check Mall supply via read-only `searchmall` (`smmSpendCheckMallSupply` / `smmSpendParseMallSupply`, parsing KoLmafia's aggregated `  <qty> @ <price> meat` summary rows) before buying a whole Display Case gap. Because `searchmall` aggregates unfiltered raw results over a bounded 100-store sample, it blocks a whole gap only when the sample is confirmed complete up to the ceiling and still short of the gap, while keeping the post-buy fallback check for unbuyable stores and races. Covered offline in `smmDailyMuseumOrderTest`; live Mall search confirmation against real listings remains open (#171).
 
 ## 6. IoTM route
 

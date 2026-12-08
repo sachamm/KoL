@@ -34,17 +34,19 @@ record SmmSpendOffer {
 };
 
 record SmmMallSupply {
-	boolean known;   // true when searchmall returned at least one parseable listing for the item
-	int listings;    // matching listings parsed for this item (at any price)
-	int available;   // copies buyable at or under maxPrice
-	int totalCost;   // exact Meat cost to buy min(wanted, available) copies at or under maxPrice
+	boolean known;    // true when searchmall returned at least one parseable price-summary row
+	boolean complete; // true when the bounded searchmall sample exhausted all stores <= maxPrice
+	int listings;     // price-summary tiers parsed (at any price)
+	int available;    // raw listed copies at or under maxPrice (upper bound; not canPurchase()-filtered)
+	int totalCost;    // exact Meat cost to buy min(wanted, available) copies at or under maxPrice
 };
 
 record SmmMallListing {
 	int price;
 	int quantity;
-	boolean unlimited;
 };
+
+int kSmmSpendMallSearchLimit = 100;
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -757,75 +759,69 @@ string smmSpendRankMissString(int [int] misses, int today, int retryDays) {
 	return out;
 }
 
-// Parse KoLmafia's `searchmall` output (`PurchaseRequest.toString()` lines:
-// `<item> (<qty>[ limit <lim>] @ <price>): <shop>`) for exact matches of `it`.
-// Listings above `maxPrice` still mark the search `known` so 0 copies under
-// the ceiling is distinguished from an empty or failed search.
-SmmMallSupply smmSpendParseMallSupply(item it, int wanted, int maxPrice, string output) {
+// Parse KoLmafia's `searchmall` output (`MallPriceManager.searchMall` summary
+// lines: `  <qty> @ <price> meat`, where `<qty>` sums `PurchaseRequest.getLimit()`
+// per price tier). Because `searchmall` aggregates raw results without
+// `canPurchase()` filtering and uses a bounded store sample (`sampleLimit`),
+// `available` is an upper bound on buyable supply, and `complete` is true only
+// when either a tier strictly above `maxPrice` was observed (proving the
+// price-sorted search passed the ceiling) or fewer than `sampleLimit` total
+// copies were returned (proving fewer than `sampleLimit` stores were returned).
+SmmMallSupply smmSpendParseMallSupply(item it, int wanted, int maxPrice, string output, int sampleLimit) {
 	SmmMallSupply supply;
 	if (it == $item[none] || wanted < 1 || maxPrice < 1 || output == "") return supply;
-	string rawPrefix = to_lower_case(it.name) + " (";
-	string decodedPrefix = to_lower_case(entity_decode(it.name)) + " (";
 	SmmMallListing [int] eligible;
+	int totalListed = 0;
+	boolean sawAboveMax = false;
 	foreach _, rawLine in split_string(output, "\\r?\\n") {
 		string line = replace_all(create_matcher("^\\s+|\\s+$", rawLine), "");
 		if (line == "") continue;
-		string lower = to_lower_case(line);
-		string rest = "";
-		if (index_of(lower, rawPrefix) == 0) rest = substring(line, length(rawPrefix));
-		else if (index_of(lower, decodedPrefix) == 0) rest = substring(line, length(decodedPrefix));
-		else continue;
-		matcher m = create_matcher("^(unlimited|unknown|[0-9,]+)(?: limit ([0-9,]+))? @ ([0-9,]+)(?: [Mm]eat)?\\):", rest);
+		matcher m = create_matcher("^([0-9,]+)\\s+@\\s+([0-9,]+)\\s+[Mm]eat$", line);
 		if (!find(m)) continue;
-		int price = to_int(to_string(replace_string(group(m, 3), ",", "")));
-		if (price <= 0) continue;
+		int qty = to_int(to_string(replace_string(group(m, 1), ",", "")));
+		int price = to_int(to_string(replace_string(group(m, 2), ",", "")));
+		if (qty < 1 || price < 1) continue;
 		supply.known = true;
 		supply.listings += 1;
-		if (price > maxPrice) continue;
-		string stock = group(m, 1);
-		if (stock == "unknown") continue;
+		totalListed += qty;
+		if (price > maxPrice) {
+			sawAboveMax = true;
+			continue;
+		}
 		SmmMallListing entry;
 		entry.price = price;
-		if (stock == "unlimited") {
-			entry.unlimited = true;
-		} else {
-			int qty = to_int(to_string(replace_string(stock, ",", "")));
-			string limText = group(m, 2);
-			int lim = limText != "" ? to_int(to_string(replace_string(limText, ",", ""))) : qty;
-			entry.quantity = min(qty, lim);
-			if (entry.quantity < 1) continue;
-		}
+		entry.quantity = qty;
 		eligible[count(eligible)] = entry;
 	}
+	supply.complete = supply.known && (sawAboveMax || sampleLimit <= 0 || totalListed < sampleLimit);
 	sort eligible by value.price;
 	foreach _, entry in eligible {
 		int remaining = max(0, wanted - supply.available);
-		if (entry.unlimited) {
-			if (remaining > 0) {
-				supply.totalCost += remaining * entry.price;
-				supply.available += remaining;
-			}
-		} else {
-			int take = min(entry.quantity, remaining);
-			if (take > 0) supply.totalCost += take * entry.price;
-			supply.available += entry.quantity;
-		}
+		int take = min(entry.quantity, remaining);
+		if (take > 0) supply.totalCost += take * entry.price;
+		supply.available += entry.quantity;
 	}
 	return supply;
 }
 
-// Query live Mall listings via `searchmall` (read-only) to verify whether
-// enough copies are listed at or under `maxPrice` to fill a whole gap.
+SmmMallSupply smmSpendParseMallSupply(item it, int wanted, int maxPrice, string output) {
+	return smmSpendParseMallSupply(it, wanted, maxPrice, output, kSmmSpendMallSearchLimit);
+}
+
+// Query live Mall price summaries via `searchmall` (read-only) to detect
+// confirmed insufficient supply at or under `maxPrice` before buying a whole
+// gap. Passing this check does not certify complete buyable supply because
+// `searchmall` aggregates unfiltered results over a bounded store sample.
 SmmMallSupply smmSpendCheckMallSupply(item it, int wanted, int maxPrice) {
 	SmmMallSupply empty;
 	if (it == $item[none] || wanted < 1 || maxPrice < 1 || my_id() < 1) return empty;
-	if (it.name.contains_text("\"")) return empty;
-	string out = cli_execute_output("searchmall \"" + it.name + "\" with limit 100");
-	return smmSpendParseMallSupply(it, wanted, maxPrice, out);
+	if (it.name.contains_text("\"") || to_lower_case(it.name).contains_text("with limit")) return empty;
+	string out = cli_execute_output("searchmall \"" + it.name + "\" with limit " + kSmmSpendMallSearchLimit);
+	return smmSpendParseMallSupply(it, wanted, maxPrice, out, kSmmSpendMallSearchLimit);
 }
 
 boolean smmSpendWholeGapBlocked(SmmMallSupply supply, int wanted) {
-	return supply.known && supply.available < max(0, wanted);
+	return supply.known && supply.complete && supply.available < max(0, wanted);
 }
 
 void smmSpendMuseumRanks() {

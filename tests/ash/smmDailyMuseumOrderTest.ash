@@ -72,31 +72,36 @@ void main() {
  check(smmPortfolioSurplus(20,2,3,10,18,1,false)==0,"unknown rank cannot authorize liquidation");
  check(smmPortfolioSurplus(20,2,19,100,18,25,true)==0,"earmarked holdings remain protected");
  check(smmPortfolioSurplus(20,2,3,100,18,25,true)==15,"surplus is bounded by available inventory");
- // Mall listing supply pre-check (whole-gap partial-fill guard)
+ // Mall price-summary pre-check (whole-gap partial-fill guard, KoLmafia r29462 `searchmall` format)
  string mallOut = "Searching for \"seal tooth\"...\n"
   + "Search results:\n"
-  + "giant seal tooth (500 @ 100): Wrong Item Shop\n"
-  + "seal tooth (1,000 limit 5 @ 450): Limited Shop\n"
-  + "seal tooth (4 @ 400): Cheap Shop\n"
-  + "seal tooth (20 @ 600): Too Expensive Shop\n"
+  + "  4 @ 400 meat\n"
+  + "  5 @ 450 meat\n"
+  + "  20 @ 600 meat\n"
   + "Requests complete.\n";
  SmmMallSupply partial = smmSpendParseMallSupply($item[seal tooth], 10, 500, mallOut);
- check(partial.known && partial.listings == 3, "exact item listings are parsed and substring names ignored");
- check(partial.available == 9 && partial.totalCost == 4 * 400 + 5 * 450, "daily-limited listings cap supply and sort cheapest-first");
- check(smmSpendWholeGapBlocked(partial, 10), "insufficient supply under ceiling blocks partial whole-gap buy");
+ check(partial.known && partial.complete && partial.listings == 3, "exact KoLmafia searchmall summary rows are parsed and marked complete");
+ check(partial.available == 9 && partial.totalCost == 4 * 400 + 5 * 450, "summary rows sum supply under ceiling and price cheapest-first");
+ check(smmSpendWholeGapBlocked(partial, 10), "confirmed insufficient supply under ceiling blocks partial whole-gap buy");
  check(!smmSpendWholeGapBlocked(partial, 9), "exact available supply allows whole-gap buy");
  SmmMallSupply capped = smmSpendParseMallSupply($item[seal tooth], 6, 500, mallOut);
- check(capped.available == 9 && capped.totalCost == 4 * 400 + 2 * 450, "totalCost prices only the wanted copies from cheapest stores");
+ check(capped.available == 9 && capped.totalCost == 4 * 400 + 2 * 450, "totalCost prices only the wanted copies from cheapest tiers");
  SmmMallSupply overpriced = smmSpendParseMallSupply($item[seal tooth], 1, 350, mallOut);
- check(overpriced.known && overpriced.available == 0 && smmSpendWholeGapBlocked(overpriced, 1), "listings only above ceiling mark search known with zero supply");
- SmmMallSupply unlimited = smmSpendParseMallSupply($item[seal tooth], 25, 500, "seal tooth (5 @ 100): A\nseal tooth (unlimited @ 200 Meat): NPC\n");
- check(unlimited.known && unlimited.available == 25 && unlimited.totalCost == 5 * 100 + 20 * 200 && !smmSpendWholeGapBlocked(unlimited, 25), "unlimited listing fills remaining gap and accepts Meat suffix");
- SmmMallSupply unknownQty = smmSpendParseMallSupply($item[seal tooth], 5, 500, "seal tooth (unknown @ 100): Mystery\n");
- check(unknownQty.known && unknownQty.available == 0 && smmSpendWholeGapBlocked(unknownQty, 5), "unknown stock is not counted as confirmed supply");
+ check(overpriced.known && overpriced.complete && overpriced.available == 0 && smmSpendWholeGapBlocked(overpriced, 1), "tiers only above ceiling mark search known and complete with zero supply");
+ SmmMallSupply highPrice = smmSpendParseMallSupply($item[seal tooth], 2, 4995000000, "  1 @ 4,995,000,000 meat\n");
+ check(highPrice.known && highPrice.complete && highPrice.available == 1 && highPrice.totalCost == 4995000000 && smmSpendWholeGapBlocked(highPrice, 2), "comma-formatted large prices parse accurately and block short supply");
+ SmmMallSupply npcStock = smmSpendParseMallSupply($item[seal tooth], 25, 500, "  5 @ 100 meat\n  16,777,215 @ 200 meat\n");
+ check(npcStock.known && npcStock.available == 16777220 && npcStock.totalCost == 5 * 100 + 20 * 200 && !smmSpendWholeGapBlocked(npcStock, 25), "NPC MAX_QUANTITY summary fills remaining gap without blocking");
+ SmmMallSupply maybeTruncated = smmSpendParseMallSupply($item[seal tooth], 150, 500, "  100 @ 400 meat\n", 100);
+ check(maybeTruncated.known && !maybeTruncated.complete && maybeTruncated.available == 100 && !smmSpendWholeGapBlocked(maybeTruncated, 150), "bounded sample hitting store limit without seeing above-ceiling tier does not falsely block");
+ SmmMallSupply truncatedPastMax = smmSpendParseMallSupply($item[seal tooth], 150, 500, "  100 @ 400 meat\n  10 @ 600 meat\n", 100);
+ check(truncatedPastMax.known && truncatedPastMax.complete && truncatedPastMax.available == 100 && smmSpendWholeGapBlocked(truncatedPastMax, 150), "observing a tier above ceiling proves sample exhausted listings under ceiling");
+ SmmMallSupply wrongFormat = smmSpendParseMallSupply($item[seal tooth], 5, 500, "seal tooth (4 @ 400): Shop\n");
+ check(!wrongFormat.known && !wrongFormat.complete && !smmSpendWholeGapBlocked(wrongFormat, 5), "non-summary listing format is not misparsed as searchmall output");
  SmmMallSupply noResults = smmSpendParseMallSupply($item[seal tooth], 5, 500, "Searching for \"seal tooth\"...\n\nRequests complete.\n");
- check(!noResults.known && !smmSpendWholeGapBlocked(noResults, 5), "empty or failed search stays unknown rather than inventing zero supply");
+ check(!noResults.known && !noResults.complete && !smmSpendWholeGapBlocked(noResults, 5), "empty or failed search stays unknown rather than inventing zero supply");
  SmmMallSupply offline = smmSpendCheckMallSupply($item[seal tooth], 5, 500);
- check(!offline.known && offline.listings == 0, "logged-out supply check returns unknown without querying");
+ check(!offline.known && !offline.complete && offline.listings == 0, "logged-out supply check returns unknown without querying");
  if (failures == 0) print("PASS smmDailyMuseumOrderTest: " + checks + " checks");
  else print("FAILED smmDailyMuseumOrderTest: " + failures + " of " + checks);
 }
