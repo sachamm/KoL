@@ -1517,7 +1517,7 @@ boolean smmToddlerSuppressedByPendingForce(boolean spikolodonPending, boolean av
 string smmToddlerXPMacro(monster foe,int monsterHP,string pending) {
 	skill toddlers=$skill[Army of Toddlers];
 	if (smmToddlerSuppressedByPendingForce(kSpikolodonNextCombatKey.get_property().to_boolean(),
-		kAvalancheNextCombatKey.get_property().to_boolean())) return "";
+		kAvalancheNextCombatKey.get_property().to_boolean() && have_equipped($item[McHugeLarge left ski]))) return "";
 	if (!have_skill(toddlers) || get_property("_armyToddlerCast").to_boolean()
 		|| equipped_amount($item[makeshift garbage shirt])<1 || get_property("garbageShirtCharge").to_int()<1) return "";
 	if (create_matcher("(?i)(?:^|;)\\s*(?:repeat|goto)\\b",pending).find()) return "";

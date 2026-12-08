@@ -3670,7 +3670,6 @@ PrioritySkillRecord [int] smmJellyFinisherCandidates(PrioritySkillRecord [int] c
 
 PrioritySkillRecord smmJellyChooseFinisher() {
  PrioritySkillRecord [int] excludedSkills;
- if (!inCombat() && isAsdonWorkshed()) ensureAsdonMartinFuel(100);
  return skillToUse(smmJellyFinisherCandidates(instaKillSkillData()), $location[none], kMaxInt, excludedSkills);
 }
 
