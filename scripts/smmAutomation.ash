@@ -1974,9 +1974,11 @@ void stockShadowOrreryItems() {
 	int gasCansWanted = 10; // five "item gas can,gas can" lines
 	int gasCansShort = gasCansWanted - item_amount($item[gas can]);
 	if (gasCansShort > 0) {
-		int gasCanPrice = mall_price($item[gas can]);
-		if (gasCanPrice > 0)
-			buy(gasCansShort, $item[gas can], 2 * gasCanPrice); // cap 2x current price (Sacha, 2026-12-02)
+		// The lower of 2x the current price (Sacha, 2026-12-02) and the verified
+		// average plus 10% (smmDailyPurchaseLimit); 0 with no verified average.
+		int gasCanLimit = smmDailyPurchaseLimit(2 * mall_price($item[gas can]), smmSpendAveragePrice($item[gas can]));
+		if (gasCanLimit > 0)
+			buy(gasCansShort, $item[gas can], gasCanLimit);
 	}
 	if (item_amount($item[shard of double-ice]) < 1 || item_amount($item[gas can]) < 2)
 		abort("stockShadowOrreryItems: need a shard of double-ice and at least 2 gas cans before a Shadow Rift turn (have "
