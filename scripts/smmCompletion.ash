@@ -134,10 +134,11 @@ string smmCFaxVerdict(SmmCChat [int] seen, int me) {
 	boolean echoed = false;
 	foreach i, c in seen {
 		if (c.type == "unreadable") return "a chat message could not be read";
-		if (c.type == "private" && c.who != me) return c.name + " sent a private message: " + c.text;
+		string said = create_matcher("<[^>]*>", c.text).replace_all("");
+		if (c.type == "private" && c.who != me) return c.name + " sent a private message: " + said;
 		if (c.type != "public" || c.channel != "clan") continue;
 		if (c.who == me) { echoed = true; continue; }
-		if (!smmCChatAgrees(c.text)) return c.name + " answered: " + c.text;
+		if (!smmCChatAgrees(c.text)) return c.name + " answered: " + said;
 	}
 	return echoed ? "" : "our question did not show up in clan chat, so the answers could not be watched (listen to the clan channel: /listen clan)";
 }
@@ -984,6 +985,13 @@ void smmDCompletionFax() {
 	string prompt = "smmdaily: the combat lover's locket lacks " + target + ", and no zone the sweep can reach has it. "
 		+ "Clan rule: a fax change is asked in clan chat first. May I ask in clan chat and, if nobody objects within a minute, change the clan fax to "
 		+ target + "? (No answer within a minute cancels.)";
+	// A headless KoLmafia reads the answer from the console and ignores the
+	// timeout (UserPrompt.ask), which would hold the day; never ask there.
+	if (is_headless()) {
+		print("smmDaily: completion.fax: " + target + " could come by fax, but this KoLmafia has no window to ask in. Run smmdaily run completion.fax from the GUI to be asked.", "gray");
+		smmDSet(kSmmCFaxKey, "not asked (headless)");
+		return;
+	}
 	if (!user_confirm(prompt, 60000, false)) {
 		print("smmDaily: completion.fax: not asked (cancelled, or no answer within a minute). The fax stays as it is.", "gray");
 		smmDSet(kSmmCFaxKey, "not asked");
@@ -1006,7 +1014,7 @@ void smmDCompletionFax() {
 	boolean got = faxbot(target);
 	if (!got || item_amount($item[photocopied monster]) < 1 || get_property("photocopyMonster").to_monster() != target) {
 		print("smmDaily: completion.fax: the faxbot did not deliver " + target + ".", "orange");
-		chat_clan("The faxbot did not come through. " + (putBack == $monster[none] ? "I did not touch the fax." : "The fax holds " + putBack + ", the copy I had."));
+		chat_clan("The faxbot did not come through. " + (putBack == $monster[none] ? "I did not touch the fax." : "I put back " + putBack + ", the copy I had, before asking the faxbot."));
 		smmDSet(kSmmCFaxKey, "faxbot failed");
 		return;
 	}

@@ -277,6 +277,7 @@ void main() {
 	check(count(smmCChatMessages('{"msgs":[],"last":"5"}')) == 0 && smmCChatLast('{"msgs":[],"last":"5"}') == "5", "an empty feed");
 	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"pls no","type":"private","who":{"name":"Pal","id":"42"},"for":{"name":"Me","id":"7"}}],"last":"9"}'), 7).contains_text("private"), "a private message during the minute holds the fax");
 	check(smmCChatAgrees("go&#39; ahead") == false && smmCChatAgrees("ok &amp; thanks") == false && smmCChatAgrees("&quot;ok&quot;") == false && smmCChatAgrees("ok!"), "entities are decoded before matching; anything but a plain ok holds");
+	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"<b>stop</b>","type":"public","channel":"clan"}],"last":"9"}'), 7) == " answered: stop", "a clan message with no sender holds the fax, and tags are stripped from what is printed");
 	check(smmCChatAgrees("go ahead!") && smmCChatAgrees("No problem") && !smmCChatAgrees("no") && !smmCChatAgrees("nope"), "what counts as a clear ok");
 	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"Pal has gone idle","type":"event","channel":"clan"}],"last":"9"}'), 7) == "", "events are not answers");
 
