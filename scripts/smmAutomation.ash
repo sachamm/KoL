@@ -1974,13 +1974,16 @@ boolean shadowOrreryStocked(int shards, int gasCans) {
 	return shards >= 1 && gasCans >= kShadowOrreryMinGasCans;
 }
 
-// The orrery can come next only at the Rift's noncombat: forced (a pending
-// spike, Avalanche or Fiesta Exit) or natural (encountersUntilSRChoice at 0),
-// on a Rufus entity quest whose target is the orrery (or not yet known; the
-// callers run inside grindRufusAndTheShadowRifts, which asserts a started quest).
+// The Rift's noncombat is due: a forced one is pending (spike, Avalanche or
+// Fiesta Exit), or the natural one, when encountersUntilSRChoice is known and 0.
+boolean shadowRiftNoncombatDue(boolean forcedNcIsPending, string encountersUntilChoice) {
+	return forcedNcIsPending || (encountersUntilChoice != "" && encountersUntilChoice.to_int() <= 0);
+}
+
+// The orrery can come only at that noncombat, on a Rufus entity quest whose
+// target is the orrery (or not yet named). No entity quest, no boss.
 boolean shadowOrreryMayCome(boolean riftNoncombatDue, string questType, string questTarget) {
-	if (!riftNoncombatDue) return false;
-	if (questType != "" && questType != "entity") return false;
+	if (!riftNoncombatDue || questType != "entity") return false;
 	return questTarget == "" || questTarget.to_lower_case().contains_text("orrery");
 }
 
@@ -2002,7 +2005,8 @@ void stockShadowOrreryItems(boolean bossPossible) {
 			int gasCanPrice = mall_price($item[gas can]);
 			int gasCanLimit = smmDailyPurchaseLimit(2 * gasCanPrice, smmSpendAveragePrice($item[gas can]));
 			if (gasCanLimit > 0 && gasCanPrice > 0 && gasCanPrice <= gasCanLimit)
-				buy(gasCansShort, $item[gas can], gasCanLimit);
+				if (buy(gasCansShort, $item[gas can], gasCanLimit) < gasCansShort)
+					print("stockShadowOrreryItems: the mall filled only part of " + gasCansShort + " gas cans at up to " + gasCanLimit + " Meat", "orange");
 		}
 	}
 	int shards = item_amount($item[shard of double-ice]);
@@ -2010,7 +2014,7 @@ void stockShadowOrreryItems(boolean bossPossible) {
 	if (shadowOrreryStocked(shards, gasCans)) return;
 	string message = "stockShadowOrreryItems: a shadow orrery needs a shard of double-ice and at least " + kShadowOrreryMinGasCans
 		+ " gas cans (have " + shards + " shard, " + gasCans + " gas cans)";
-	if (bossPossible)
+	if (bossPossible && can_interact())
 		abort(message + "; a Rufus boss may come next, so stopping before the fight");
 	print(message + "; no boss is due, carrying on", "orange");
 }
@@ -2034,7 +2038,7 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 		healToMaxWithMPRestore();
 	}
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
-		stockShadowOrreryItems(shadowOrreryMayCome(forcedNcPending() || get_property("encountersUntilSRChoice").to_int() <= 0, get_property("rufusQuestType"), get_property("rufusQuestTarget")));
+		stockShadowOrreryItems(shadowOrreryMayCome(shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice")), get_property("rufusQuestType"), get_property("rufusQuestTarget")));
 	string aPage;
 	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations
 		aPage = advUrl(bugfixMap[actualLocation]);
