@@ -56,6 +56,8 @@ jobs:
         with:
           node-version: 24.22.3
           package-manager-cache: false
+      - name: Test auto-merge gates
+        run: node --test .github/tests/auto-merge.test.cjs
       - name: Snapshot fixtures
         run: node --test tests/smmSnapshot-tests.cjs
       - name: Windows runner fixtures
