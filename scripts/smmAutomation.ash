@@ -1967,14 +1967,23 @@ boolean smmTargetDropReady(monster actual,monster wanted,float available,float m
 // double-ice and gas cans thrown two at a time. With too few KoLmafia sends an
 // empty macro, KoL answers "You're on your own, partner" and the fight stays
 // open (2026-12-08: 1 gas can, no shard). Stock before every Rift adventure.
-int kShadowOrreryGasCans = 10; // five "item gas can,gas can" lines
+int kShadowOrreryGasCans = 10; // buy target: five "item gas can,gas can" lines
+int kShadowOrreryMinGasCans = 2; // playable floor: one line
 
 boolean shadowOrreryStocked(int shards, int gasCans) {
-	return shards >= 1 && gasCans >= kShadowOrreryGasCans;
+	return shards >= 1 && gasCans >= kShadowOrreryMinGasCans;
 }
 
-// bossPossible: a forced noncombat is pending, which brings the Rufus boss.
-// Then a short supply stops the run before adventuring; otherwise it only warns.
+// The orrery can come next only when a forced noncombat is pending on a Rufus
+// entity quest whose target is the orrery (or not yet known).
+boolean shadowOrreryMayCome(boolean forcedNcIsPending, string questType, string questTarget) {
+	if (!forcedNcIsPending) return false;
+	if (questType != "" && questType != "entity") return false;
+	return questTarget == "" || questTarget.to_lower_case().contains_text("orrery");
+}
+
+// bossPossible: the orrery may come next (shadowOrreryMayCome). Then a supply
+// below the playable floor stops the run before adventuring; otherwise it warns.
 void stockShadowOrreryItems(boolean bossPossible) {
 	if (can_interact()) {
 		if (item_amount($item[shard of double-ice]) < 1)
@@ -1991,7 +2000,7 @@ void stockShadowOrreryItems(boolean bossPossible) {
 	int shards = item_amount($item[shard of double-ice]);
 	int gasCans = item_amount($item[gas can]);
 	if (shadowOrreryStocked(shards, gasCans)) return;
-	string message = "stockShadowOrreryItems: a shadow orrery needs a shard of double-ice and " + kShadowOrreryGasCans
+	string message = "stockShadowOrreryItems: a shadow orrery needs a shard of double-ice and at least " + kShadowOrreryMinGasCans
 		+ " gas cans (have " + shards + " shard, " + gasCans + " gas cans)";
 	if (bossPossible)
 		abort(message + "; a Rufus boss may come next, so stopping before the fight");
@@ -2017,7 +2026,7 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 		healToMaxWithMPRestore();
 	}
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
-		stockShadowOrreryItems(forcedNcPending());
+		stockShadowOrreryItems(shadowOrreryMayCome(forcedNcPending(), get_property("rufusQuestType"), get_property("rufusQuestTarget")));
 	string aPage;
 	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations
 		aPage = advUrl(bugfixMap[actualLocation]);

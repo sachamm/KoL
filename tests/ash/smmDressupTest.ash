@@ -33,9 +33,14 @@ void main() {
 	expect("a redirected unrelated foe does not require the blur drop cap",smmTargetDropReady($monster[fluffy bunny],$monster[blur],0,234).to_string(),"true");
 	expect("the actual blur cannot fight below its requested cap",smmTargetDropReady($monster[blur],$monster[blur],233,234).to_string(),"false");
 	expect("the exact drop-cap boundary passes",smmTargetDropReady($monster[blur],$monster[blur],234,234).to_string(),"true");
-	expect("the orrery is stocked with a shard and ten gas cans",shadowOrreryStocked(1,10).to_string(),"true");
-	expect("one pair of gas cans is not enough for the orrery",shadowOrreryStocked(1,2).to_string(),"false");
+	expect("a shard and one pair of gas cans can play the orrery",shadowOrreryStocked(1,2).to_string(),"true");
+	expect("a shard and one gas can cannot",shadowOrreryStocked(1,1).to_string(),"false");
 	expect("gas cans without a shard are not enough",shadowOrreryStocked(0,10).to_string(),"false");
+	expect("no forced noncombat, no orrery",shadowOrreryMayCome(false,"entity","shadow orrery").to_string(),"false");
+	expect("an orrery entity quest with a forced noncombat",shadowOrreryMayCome(true,"entity","shadow orrery").to_string(),"true");
+	expect("another entity cannot be the orrery",shadowOrreryMayCome(true,"entity","shadow scythe").to_string(),"false");
+	expect("an artifact quest brings no boss",shadowOrreryMayCome(true,"artifact","").to_string(),"false");
+	expect("an unknown target is treated as possible",shadowOrreryMayCome(true,"","").to_string(),"true");
 	expect("existing callers have no invented drop requirement",smmTargetDropReady($monster[blur],$monster[none],0,234).to_string(),"true");
 	expect("a disabled drop threshold preserves ordinary targeting",smmTargetDropReady($monster[blur],$monster[blur],0,0).to_string(),"true");
 	expect("no familiar has no default equipment",smmNamedFamiliarEquipment($familiar[none]).to_string(),"none");
