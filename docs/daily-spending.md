@@ -38,6 +38,13 @@ Price lookups are capped per pass per run. NPC resale and the Display Case sale 
 
 ### NPC resale batches
 
+**Off by default since 2026-12-09.** Sacha turned the pass off after the
+December 8 shop check: 6,943 of the 6,954 Bowls of Scorpions bought on
+December 1 were still listed, so 11 sold in a week (about 110 Meat profit on
+3.1M Meat held). The listed stock is left in the shop. Set
+`smm.spend.npcResale = true` to run the pass again; everything below describes
+it when on.
+
 The December 2 turn-free snapshot still found the full 6,954-Bowl batch from
 December 1 in the shop. It therefore supplies no evidence that this batch's
 projected 69,540-Meat margin has been realised. Keep stock and projected profit
@@ -79,7 +86,7 @@ This replaces the old trigger in `secondBreakfast()` that ran `buyMallSpecials()
 | `smm.spend.minSales`       | 5                   | Copies sold recently before an item's average sale price is trusted for NPC resale or Display Case sales. |
 | `smm.spend.maxLookups`     | 60                  | Items priced per pass per run.                                                                            |
 | `smm.spend.rankPass`       | true                | `false` turns off Display Case places at the average sale price.                                          |
-| `smm.spend.npcResale`      | true                | `false` turns off the NPC resale pass.                                                                    |
+| `smm.spend.npcResale`      | false               | `true` turns on the NPC resale pass. Off by default since 2026-12-09 (see below).                         |
 | `smm.spend.npcBufferDays`  | 30                  | Total resale-stock horizon, clamped to 0–365 days. Zero disables restocking.                              |
 | `smm.spend.npcMarketShare` | 0.25                | Share of the mall's recent sales one shop expects to make, 0–1. Zero disables restocking.                 |
 | `smm.spend.npcSpleenValue` | `1.88 × turn value` | Opportunity cost per spleen spent on jelly, in Meat.                                                      |
