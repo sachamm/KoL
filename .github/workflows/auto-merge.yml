@@ -439,6 +439,17 @@ jobs:
                     initialPr: pr,
                     sleepImpl,
                   });
+                  const refreshedLabels = (pr.labels || []).map(l => (typeof l === 'string' ? l : l.name));
+                  if (
+                    pr.state !== 'open' ||
+                    pr.draft ||
+                    pr.base?.ref !== targetBase ||
+                    pr.head?.sha !== headSha ||
+                    refreshedLabels.some(name => holdLabels.has(name))
+                  ) {
+                    core.info(`Skipping PR #${pr.number}: PR eligibility or head SHA changed while resolving mergeability.`);
+                    continue;
+                  }
                 }
 
                 if (pr.mergeable_state === 'behind') {
