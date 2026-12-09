@@ -275,6 +275,8 @@ void main() {
 	string braces = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"hmm {no}","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
 	check(smmCFaxVerdict(smmCChatMessages(braces), 7) != "", "a message that cannot be read holds the fax");
 	check(count(smmCChatMessages('{"msgs":[],"last":"5"}')) == 0 && smmCChatLast('{"msgs":[],"last":"5"}') == "5", "an empty feed");
+	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"pls no","type":"private","who":{"name":"Pal","id":"42"},"for":{"name":"Me","id":"7"}}],"last":"9"}'), 7).contains_text("private"), "a private message during the minute holds the fax");
+	check(smmCChatAgrees("go&#39; ahead") == false && smmCChatAgrees("ok &amp; thanks") == false && smmCChatAgrees("&quot;ok&quot;") == false && smmCChatAgrees("ok!"), "entities are decoded before matching; anything but a plain ok holds");
 	check(smmCChatAgrees("go ahead!") && smmCChatAgrees("No problem") && !smmCChatAgrees("no") && !smmCChatAgrees("nope"), "what counts as a clear ok");
 	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"Pal has gone idle","type":"event","channel":"clan"}],"last":"9"}'), 7) == "", "events are not answers");
 

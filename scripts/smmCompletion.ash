@@ -123,7 +123,7 @@ string smmCChatLast(string json) {
 
 // A reply that clearly agrees. Anything else from a clanmate holds the fax.
 boolean smmCChatAgrees(string text) {
-	string plain = replace_string(text, "&#39;", "'").to_string();
+	string plain = replace_string(replace_string(replace_string(text, "&#39;", "'"), "&quot;", "\""), "&amp;", "&").to_string();
 	plain = create_matcher("<[^>]*>", plain).replace_all("");
 	return create_matcher("(?i)^\\s*(ok|okay|k|kk|sure|yes|yep|yeah|yup|go|go ahead|go for it|fine|fine by me|np|no problem|no prob|sounds good|all good|of course|ty|thanks)\\s*[.!]*\\s*$", plain).find();
 }
@@ -134,6 +134,7 @@ string smmCFaxVerdict(SmmCChat [int] seen, int me) {
 	boolean echoed = false;
 	foreach i, c in seen {
 		if (c.type == "unreadable") return "a chat message could not be read";
+		if (c.type == "private" && c.who != me) return c.name + " sent a private message: " + c.text;
 		if (c.type != "public" || c.channel != "clan") continue;
 		if (c.who == me) { echoed = true; continue; }
 		if (!smmCChatAgrees(c.text)) return c.name + " answered: " + c.text;
@@ -993,12 +994,18 @@ void smmDCompletionFax() {
 		smmDSet(kSmmCFaxKey, "held back");
 		return;
 	}
-	// faxbot() needs empty hands; the copy held is the machine's own fax.
-	if (item_amount($item[photocopied monster]) > 0) cli_execute("fax put");
+	// faxbot() needs empty hands, so the copy held goes into the machine. It is
+	// usually the machine's own fax (goodnight.adv.fax gets one each night), but
+	// that is not checked, so a failure below says what the machine now holds.
+	monster putBack = $monster[none];
+	if (item_amount($item[photocopied monster]) > 0) {
+		putBack = get_property("photocopyMonster").to_monster();
+		cli_execute("fax put");
+	}
 	boolean got = faxbot(target);
 	if (!got || item_amount($item[photocopied monster]) < 1 || get_property("photocopyMonster").to_monster() != target) {
 		print("smmDaily: completion.fax: the faxbot did not deliver " + target + ".", "orange");
-		chat_clan("The faxbot did not come through, so the fax is unchanged by me.");
+		chat_clan("The faxbot did not come through. " + (putBack == $monster[none] ? "I did not touch the fax." : "The fax holds " + putBack + ", the copy I had."));
 		smmDSet(kSmmCFaxKey, "faxbot failed");
 		return;
 	}

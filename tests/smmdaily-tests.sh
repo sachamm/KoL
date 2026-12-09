@@ -163,7 +163,7 @@ NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smm
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
-if grep -n "user_confirm\|user_prompt\|user_notify" $NEW | grep -v "user_confirm([a-z]*, 60000, false)"; then fail "the engine must never ask a question"
+if grep -n "user_confirm\|user_prompt\|user_notify" $NEW | grep -v "smmCompletion.ash:[0-9]*:.*user_confirm(prompt, 60000, false)"; then fail "the engine must never ask a question"
 else pass "no user_prompt or user_notify, and only a user_confirm that times out to no, in the smmDaily files"; fi
 
 # Free rests refill Cinch on the Cincho de Mayo (60 Cinch forces a noncombat),
