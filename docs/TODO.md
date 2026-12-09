@@ -80,7 +80,7 @@ private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
 ## 3. Completionism
 
 - [ ] **Leprecondo pieces out of reach.** The gigantic chess set was confirmed. The sensory deprivation tank requires a fresh first-piece day in the Marinara Trench; a second piece takes 36 encounters. The fruit-smashing robot and kegerator need their wartime/postwar access, and the fully-stocked wet bar needs Dreadsylvania.
-- [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left.
+- [ ] **Locket sweep reach.** The sweep only enters all-combat zones (`completionNoncombatZones` is off) and skips zones opened by using up an item. Widen it once a live run shows what is left. **2026-12-09 ([#166](https://github.com/sachamm/KoL/issues/166)):** the 2026-12-08 live run found no reachable target. Sacha asked for any means at one or two new monsters a day: the sweep now stops at `smm.daily.completionLocketDaily` (2), and `completion.fax` offers to change the clan fax to an unreachable monster, after a dialog and a minute of clan chat with no objection (clan rule). Live gate: a first fax change with Sacha present, and the night's `goodnight.adv.fax` fight adding the monster.
 
 ## 4. The daily run (`smmdaily`)
 

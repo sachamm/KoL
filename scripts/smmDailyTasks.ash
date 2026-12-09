@@ -887,6 +887,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(6, "garbo.final", "fence, garbo down to the diet's stop point, unfence", "smmDTGarboFinalReady", "smmDTGarboFinalDone", "smmDTGarboFinal", "", "turns", "on", "on");
 	smmDTAdd(6, "diet.finish", "diet.ash: the rest of the diet and the nightcap drink", "smmDTSoberAfterGarboReady", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
 	smmDTAdd(6, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightAdv", "smmDLGoodNightAdv", "", "legacy", "on");
+	smmDTAdd(6, "completion.fax", "for a monster the locket lacks and no reachable zone has: ask (dialog, then clan chat) to change the clan fax to it; goodnight.adv.fax fights it", "smmDCompletionFaxReady", "", "smmDCompletionFax", "", "nobuy", "on", "on");
  smmDTAdd(6, "goodnight.adv.fax", "overdrunk fax fight", "smmDTOverdrunkTurnsReady", "smmDNFaxDone", "smmDNGoodNightFax", "smmDLGoodNightFax", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.spinner", "overdrunk Time-Spinner fights", "smmDTOverdrunkTurnsReady", "smmDTSpinnerDone", "smmDNGoodNightSpinner", "smmDLGoodNightSpinner", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "smmDNGoodNightLocket", "smmDLGoodNightLocket", "", "legacy", "on");

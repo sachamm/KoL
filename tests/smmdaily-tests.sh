@@ -160,8 +160,11 @@ else fail "smmdaily plan did not list the whole day"; tail -20 <<<"$out"; fi
 # --- 4. no prompts in the new code -------------------------------------------
 
 NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
-if grep -n "user_confirm\|user_prompt\|user_notify" $NEW; then fail "the engine must never ask a question"
-else pass "no user_confirm, user_prompt or user_notify in the smmDaily files"; fi
+# One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
+# whether to ask the clan about a fax change, with a one-minute timeout whose
+# default is "no", so an unattended run is never held and never says yes.
+if grep -n "user_confirm\|user_prompt\|user_notify" $NEW | grep -v "smmCompletion.ash:[0-9]*:.*user_confirm(prompt, 60000, false)"; then fail "the engine must never ask a question"
+else pass "no user_prompt or user_notify, and only a user_confirm that times out to no, in the smmDaily files"; fi
 
 # Free rests refill Cinch on the Cincho de Mayo (60 Cinch forces a noncombat),
 # so the new code must never spend one, least of all for MP.
