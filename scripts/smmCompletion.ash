@@ -918,7 +918,9 @@ void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 // changing it. So a dialog first asks whether to ask (no answer in a minute is
 // "no", which is every unattended run), then the question goes to clan chat,
 // and the fax changes only if nobody objects within a minute. No turn is
-// spent here: goodnight.adv.fax fights the new photocopy, with the locket on.
+// spent here: goodnight.adv.fax, the next task, fights the new photocopy with
+// the locket on. It sits in phase 6, after garbo, so garbo's own use of the
+// fax (if any) comes first and the change is fought at once.
 
 // Monsters any zone the sweep may enter could show.
 boolean [monster] smmCReachable() {
@@ -1010,7 +1012,12 @@ void smmDCompletionFax() {
 	monster putBack = $monster[none];
 	if (item_amount($item[photocopied monster]) > 0) {
 		putBack = get_property("photocopyMonster").to_monster();
-		cli_execute("fax put");
+		if (!cli_execute("fax put") || item_amount($item[photocopied monster]) > 0) {
+			print("smmDaily: completion.fax: could not put the held photocopy (" + putBack + ") back, so the faxbot was not asked.", "orange");
+			chat_clan("Never mind, I could not clear my fax slot, so the fax is unchanged.");
+			smmDSet(kSmmCFaxKey, "fax put failed");
+			return;
+		}
 	}
 	boolean got = faxbot(target);
 	if (!got || item_amount($item[photocopied monster]) < 1 || get_property("photocopyMonster").to_monster() != target) {
