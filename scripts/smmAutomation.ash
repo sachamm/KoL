@@ -1986,14 +1986,18 @@ boolean shadowOrreryMayCome(boolean forcedNcIsPending, string questType, string 
 // below the playable floor stops the run before adventuring; otherwise it warns.
 void stockShadowOrreryItems(boolean bossPossible) {
 	if (can_interact()) {
-		if (item_amount($item[shard of double-ice]) < 1)
+		int shardPrice = mall_price($item[shard of double-ice]);
+		if (item_amount($item[shard of double-ice]) < 1 && shardPrice > 0 && shardPrice <= 1000)
 			buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
 		int gasCansShort = kShadowOrreryGasCans - item_amount($item[gas can]);
 		if (gasCansShort > 0) {
-			// The lower of 2x the current price (Sacha, 2026-12-02) and the verified
-			// average plus 10% (smmDailyPurchaseLimit); 0 with no verified average.
-			int gasCanLimit = smmDailyPurchaseLimit(2 * mall_price($item[gas can]), smmSpendAveragePrice($item[gas can]));
-			if (gasCanLimit > 0)
+			// The lower of 2x the current price (Sacha, 2026-12-02) and the market
+			// average plus 10% (smmDailyPurchaseLimit). smmSpendAveragePrice reads
+			// Pricegun's mall-wide sales average, so any traded item has one; it is
+			// 0 only when Pricegun cannot be reached, and then nothing is bought.
+			int gasCanPrice = mall_price($item[gas can]);
+			int gasCanLimit = smmDailyPurchaseLimit(2 * gasCanPrice, smmSpendAveragePrice($item[gas can]));
+			if (gasCanLimit > 0 && gasCanPrice > 0 && gasCanPrice <= gasCanLimit)
 				buy(gasCansShort, $item[gas can], gasCanLimit);
 		}
 	}

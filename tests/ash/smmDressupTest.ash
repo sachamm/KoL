@@ -41,6 +41,8 @@ void main() {
 	expect("another entity cannot be the orrery",shadowOrreryMayCome(true,"entity","shadow scythe").to_string(),"false");
 	expect("an artifact quest brings no boss",shadowOrreryMayCome(true,"artifact","").to_string(),"false");
 	expect("an unknown target is treated as possible",shadowOrreryMayCome(true,"","").to_string(),"true");
+	expect("the target match ignores case",shadowOrreryMayCome(true,"entity","Shadow Orrery").to_string(),"true");
+	expect("an items quest brings no boss",shadowOrreryMayCome(true,"items","").to_string(),"false");
 	expect("existing callers have no invented drop requirement",smmTargetDropReady($monster[blur],$monster[none],0,234).to_string(),"true");
 	expect("a disabled drop threshold preserves ordinary targeting",smmTargetDropReady($monster[blur],$monster[blur],0,0).to_string(),"true");
 	expect("no familiar has no default equipment",smmNamedFamiliarEquipment($familiar[none]).to_string(),"none");
