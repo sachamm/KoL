@@ -943,6 +943,10 @@ string smmDCompletionFaxReady() {
 	if (smmCLocketDailyLeft() < 1) return "today's " + smmDSettingInt("completionLocketDaily") + " new locket monsters are in (smm.daily.completionLocketDaily)";
 	if (get_property("_photocopyUsed").to_boolean()) return "the fax is used today";
 	if (smmDGet(kSmmCFaxKey) != "") return "already done today: " + smmDGet(kSmmCFaxKey);
+	// A headless KoLmafia reads the answer from the console and ignores the
+	// timeout (UserPrompt.ask), which would hold the day. Not ready, rather
+	// than done, so a later GUI run the same day can still ask.
+	if (is_headless()) return "this KoLmafia has no window to ask in; run smmdaily run completion.fax from the GUI";
 	if (!(get_clan_lounge() contains $item[deluxe fax machine])) return "no clan fax machine";
 	return "";
 }
@@ -982,16 +986,13 @@ void smmDCompletionFax() {
 		smmDSet(kSmmCFaxKey, "none");
 		return;
 	}
+	if (is_headless()) {
+		print("smmDaily: completion.fax: " + target + " could come by fax; run smmdaily run completion.fax from the GUI to be asked.", "gray");
+		return;
+	}
 	string prompt = "smmdaily: the combat lover's locket lacks " + target + ", and no zone the sweep can reach has it. "
 		+ "Clan rule: a fax change is asked in clan chat first. May I ask in clan chat and, if nobody objects within a minute, change the clan fax to "
 		+ target + "? (No answer within a minute cancels.)";
-	// A headless KoLmafia reads the answer from the console and ignores the
-	// timeout (UserPrompt.ask), which would hold the day; never ask there.
-	if (is_headless()) {
-		print("smmDaily: completion.fax: " + target + " could come by fax, but this KoLmafia has no window to ask in. Run smmdaily run completion.fax from the GUI to be asked.", "gray");
-		smmDSet(kSmmCFaxKey, "not asked (headless)");
-		return;
-	}
 	if (!user_confirm(prompt, 60000, false)) {
 		print("smmDaily: completion.fax: not asked (cancelled, or no answer within a minute). The fax stays as it is.", "gray");
 		smmDSet(kSmmCFaxKey, "not asked");
