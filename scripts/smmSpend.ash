@@ -492,8 +492,11 @@ boolean smmSpendNPCBuy(SmmSpendNPCOffer offer, item pants, boolean fiveFinger,
 	return true;
 }
 
+// Off unless smm.spend.npcResale = true (Sacha, 2026-12-09): 11 of the 6,954
+// Bowls of Scorpions bought on 2026-12-01 sold in a week, about 110 Meat
+// profit on 3.1M Meat held.
 boolean smmSpendNPCResale() {
-	if (get_property("smm.spend.npcResale") == "false" || smmSpendNPCDays() < 1) return true;
+	if (get_property("smm.spend.npcResale") != "true" || smmSpendNPCDays() < 1) return true;
 	item pants = smmSpendNPCPants();
 	if (pants == $item[none]) { print("Spending: NPC resale needs owned discount pants in inventory or equipped.", "orange"); return true; }
 	if (!refresh_shop()) { print("Spending: cannot refresh shop stock; skipping NPC resale.", "orange"); return true; }
