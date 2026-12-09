@@ -878,6 +878,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(4, "completion.leprecondo", "look for one undiscovered Leprecondo furniture piece in its zone, up to smm.daily.completionLeprecondoTurns paid turns", "smmDCompletionLeprecondoReady", "", "smmDCompletionLeprecondo", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.heartstone", "steal Heartstone letters that spell a word still locked, up to smm.daily.completionHeartstoneTurns paid turns", "smmDCompletionHeartstoneReady", "", "smmDCompletionHeartstone", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.locket", "fight monsters the combat lover's locket lacks, with what is left of smm.daily.completionTurns paid turns", "smmDCompletionLocketReady", "", "smmDCompletionLocket", "", "turns", "on", "on");
+	smmDTAdd(4, "completion.fax", "for a monster the locket lacks and no reachable zone has: ask (dialog, then clan chat) to change the clan fax to it; goodnight.adv.fax fights it", "smmDCompletionFaxReady", "", "smmDCompletionFax", "", "nobuy", "on", "on");
 	// 5 garbo. The forced noncombats go first: garbo spends free rests and Cinch otherwise.
 	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");

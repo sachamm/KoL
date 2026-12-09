@@ -28,6 +28,8 @@ boolean smmCSettings =
 	&& smmDDeclare("completionLeprecondoTurns", "6", "most of those turns a day that go to Leprecondo furniture (the first piece of a day takes 6 encounters in its zone); 0 turns it off")
 	&& smmDDeclare("completionHeartstoneTurns", "8", "most of those turns a day that go to Heartstone letters; 0 turns it off (letters are still taken on the phase's other fights)")
 	&& smmDDeclare("completionCupidBow", "true", "true takes a familiar whose own equipment is not owned along on the phase's fights with the toy Cupid bow on: five fights with one familiar give its equipment, once a day each")
+	&& smmDDeclare("completionLocketDaily", "2", "most new combat lover's locket monsters a day the completion phase goes after (the locket sweep stops there and completion.fax waits); 0 stops both")
+	&& smmDDeclare("completionLocketFax", "true", "true lets completion.fax offer to change the clan fax to a monster the locket lacks and no reachable zone has. Clan rule: it asks in a dialog (cancel after 1 minute), then in clan chat, and changes the fax only if nobody objects within 1 minute")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use zones that also hold noncombat adventures. An unanswered choice stops the day, so the default keeps to all-combat zones")
 	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed|Volcano|Nemesis Cave", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands), event zones, and the Nemesis quest zones (the Nemesis' Lair sends KoLmafia to a page it cannot adventure on, 2026-12-01)");
 
@@ -51,6 +53,92 @@ float smmCZoneScore(float [monster] rates, boolean [monster] missing) {
 	foreach foe, rate in rates
 		if (foe != $monster[none] && rate > 0.0 && (missing contains foe)) score += rate / 100.0;
 	return score;
+}
+
+// Monsters the locket lacks that no zone the sweep may enter has, lowest id
+// first: the clan fax is the fallback for these.
+monster [int] smmCFaxCandidates(boolean [monster] missing, boolean [monster] reachable) {
+	monster [int] out;
+	foreach foe in missing
+		if (foe != $monster[none] && !(reachable contains foe)) out[count(out)] = foe;
+	sort out by value.to_int();
+	return out;
+}
+
+// One chat message from newchatmessages.php?j=1 (KoL's JSON chat feed).
+record SmmCChat {
+	int who;
+	string name;
+	string type;
+	string channel;
+	string text;
+};
+
+string smmCChatField(string block, string field) {
+	matcher m = create_matcher("\"" + field + "\":\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|(-?\\d+))", block);
+	if (!m.find()) return "";
+	return m.group(1) != "" ? m.group(1) : m.group(2);
+}
+
+// The messages in one chat feed page. A message this cannot read comes back
+// as type "unreadable", so the caller treats it as an objection.
+SmmCChat [int] smmCChatMessages(string json) {
+	SmmCChat [int] out;
+	int list = json.index_of("\"msgs\":[");
+	if (list < 0) return out;
+	string rest = json.substring(list + 8);
+	int typed = 0;
+	matcher counter = create_matcher("\"type\":", rest);
+	while (counter.find()) typed += 1;
+	matcher m = create_matcher("\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)*\\}", rest);
+	int read = 0;
+	while (m.find()) {
+		string block = m.group(0);
+		if (!block.contains_text("\"type\":")) continue;
+		SmmCChat c;
+		c.type = smmCChatField(block, "type");
+		c.channel = smmCChatField(block, "channel");
+		c.text = smmCChatField(block, "msg");
+		matcher who = create_matcher("\"who\":\\{([^{}]*)\\}", block);
+		if (who.find()) {
+			c.who = smmCChatField(who.group(1), "id").to_int();
+			c.name = smmCChatField(who.group(1), "name");
+		}
+		out[count(out)] = c;
+		read += 1;
+	}
+	if (read != typed) {
+		SmmCChat bad;
+		bad.type = "unreadable";
+		out[count(out)] = bad;
+	}
+	return out;
+}
+
+// The feed's "last" value, to ask only for newer messages next time.
+string smmCChatLast(string json) {
+	matcher m = create_matcher("\"last\":\"?(\\d+)", json);
+	return m.find() ? m.group(1) : "";
+}
+
+// A reply that clearly agrees. Anything else from a clanmate holds the fax.
+boolean smmCChatAgrees(string text) {
+	string plain = replace_string(text, "&#39;", "'").to_string();
+	plain = create_matcher("<[^>]*>", plain).replace_all("");
+	return create_matcher("(?i)^\\s*(ok|okay|k|kk|sure|yes|yep|yeah|yup|go|go ahead|go for it|fine|fine by me|np|no problem|no prob|sounds good|all good|of course|ty|thanks)\\s*[.!]*\\s*$", plain).find();
+}
+
+// Whether the fax may change, from what clan chat showed during the minute:
+// "" when our own question came back and no clanmate objected; otherwise why not.
+string smmCFaxVerdict(SmmCChat [int] seen, int me) {
+	boolean echoed = false;
+	foreach i, c in seen {
+		if (c.type == "unreadable") return "a chat message could not be read";
+		if (c.type != "public" || c.channel != "clan") continue;
+		if (c.who == me) { echoed = true; continue; }
+		if (!smmCChatAgrees(c.text)) return c.name + " answered: " + c.text;
+	}
+	return echoed ? "" : "our question did not show up in clan chat, so the answers could not be watched (listen to the clan channel: /listen clan)";
 }
 
 boolean smmCListed(string list, string name) {
@@ -213,6 +301,7 @@ string [int] smmCTattooShops(item kit) {
 string kSmmCTurnsKey = "_smm.completion.turnsUsed";
 string kSmmCBadZonesKey = "_smm.completion.badZones";
 string kSmmCNewKey = "_smm.completion.newMonsters";
+string kSmmCFaxKey = "_smm.completion.fax";
 
 string kSmmCPackages = "stocking full of bones|seal-clubbing club loot box|meat shield toddler";
 
@@ -257,6 +346,11 @@ location smmCBestZone(boolean [monster] missing) {
 		}
 	}
 	return best;
+}
+
+// New locket monsters the phase may still go after today.
+int smmCLocketDailyLeft() {
+	return max(0, smmDSettingInt("completionLocketDaily") - smmDGet(kSmmCNewKey).to_int());
 }
 
 int smmCKeepAdventures() {
@@ -652,6 +746,7 @@ string smmCSharedReady() {
 
 string smmDCompletionLocketReady() {
 	if (!smmCHasLocket()) return "no combat lover's locket";
+	if (smmCLocketDailyLeft() < 1) return "today's " + smmDSettingInt("completionLocketDaily") + " new locket monsters are in (smm.daily.completionLocketDaily)";
 	return smmCSharedReady();
 }
 
@@ -723,6 +818,10 @@ void smmCSweep(string mode) {
 			if (smmCHasLocket()) {
 				have = smmCLocket();
 				if (handling_choice()) break;
+			}
+			if (mode == "locket" && smmCLocketDailyLeft() - found < 1) {
+				print("smmDaily: completion.locket has today's " + smmDSettingInt("completionLocketDaily") + " new locket monsters (smm.daily.completionLocketDaily).", "gray");
+				break;
 			}
 			if (mode == "locket" && count(have) == 0) {
 				print("smmDaily: completion.locket could not read the locket, so it spends nothing.", "orange");
@@ -810,3 +909,100 @@ void smmCSweep(string mode) {
 void smmDCompletionLocket() { smmCSweep("locket"); }
 void smmDCompletionHeartstone() { smmCSweep("heartstone"); }
 void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
+
+// ---------------------------------------------------------------------------
+// completion.fax: the fallback for a monster the sweep cannot reach. The clan
+// fax machine is shared, and the clan's rule is to ask in clan chat before
+// changing it. So a dialog first asks whether to ask (no answer in a minute is
+// "no", which is every unattended run), then the question goes to clan chat,
+// and the fax changes only if nobody objects within a minute. No turn is
+// spent here: goodnight.adv.fax fights the new photocopy, with the locket on.
+
+// Monsters any zone the sweep may enter could show.
+boolean [monster] smmCReachable() {
+	boolean [monster] seen;
+	foreach place in $locations[] {
+		if (place == $location[none] || smmCZoneSkip(place) != "" || !can_adventure(place)) continue;
+		foreach foe, rate in appearance_rates(place)
+			if (rate > 0.0) seen[foe] = true;
+	}
+	return seen;
+}
+
+monster smmCFaxTarget(boolean [monster] missing) {
+	foreach i, foe in smmCFaxCandidates(missing, smmCReachable())
+		if (can_faxbot(foe)) return foe;
+	return $monster[none];
+}
+
+string smmDCompletionFaxReady() {
+	if (!smmCHasLocket()) return "no combat lover's locket";
+	if (!smmDSettingBool("completionLocketFax")) return "smm.daily.completionLocketFax is false";
+	if (smmCLocketDailyLeft() < 1) return "today's " + smmDSettingInt("completionLocketDaily") + " new locket monsters are in (smm.daily.completionLocketDaily)";
+	if (get_property("_photocopyUsed").to_boolean()) return "the fax is used today";
+	if (smmDGet(kSmmCFaxKey) != "") return "already done today: " + smmDGet(kSmmCFaxKey);
+	if (!(get_clan_lounge() contains $item[deluxe fax machine])) return "no clan fax machine";
+	return "";
+}
+
+// Watches clan chat for a minute after asking. Returns smmCFaxVerdict's answer.
+string smmCAskClan(string question) {
+	string last = smmCChatLast(visit_url("newchatmessages.php?j=1&lasttime=0", false));
+	if (last == "") return "clan chat could not be read";
+	chat_clan(question);
+	SmmCChat [int] seen;
+	for i from 1 to 12 {
+		wait(5);
+		string page = visit_url("newchatmessages.php?j=1&lasttime=" + last, false);
+		string next = smmCChatLast(page);
+		if (next != "") last = next;
+		foreach j, c in smmCChatMessages(page) seen[count(seen)] = c;
+		string verdict = smmCFaxVerdict(seen, my_id().to_int());
+		if (verdict != "" && !verdict.starts_with("our question")) return verdict;
+	}
+	return smmCFaxVerdict(seen, my_id().to_int());
+}
+
+void smmDCompletionFax() {
+	boolean [monster] have = smmCLocket();
+	if (count(have) == 0) { print("smmDaily: completion.fax could not read the locket.", "orange"); return; }
+	boolean [monster] missing = smmCMissing(have);
+	monster held = item_amount($item[photocopied monster]) > 0 ? get_property("photocopyMonster").to_monster() : $monster[none];
+	if (held != $monster[none] && (missing contains held)) {
+		print("smmDaily: completion.fax: the photocopy held (" + held + ") is one the locket lacks; goodnight.adv.fax fights it.", "blue");
+		smmDSet(kSmmCFaxKey, "held " + held);
+		return;
+	}
+	monster target = smmCFaxTarget(missing);
+	if (target == $monster[none]) {
+		print("smmDaily: completion.fax: no faxbot has a monster the locket lacks that the sweep cannot reach.", "gray");
+		smmDSet(kSmmCFaxKey, "none");
+		return;
+	}
+	string prompt = "smmdaily: the combat lover's locket lacks " + target + ", and no zone the sweep can reach has it. "
+		+ "Clan rule: a fax change is asked in clan chat first. May I ask in clan chat and, if nobody objects within a minute, change the clan fax to "
+		+ target + "? (No answer within a minute cancels.)";
+	if (!user_confirm(prompt, 60000, false)) {
+		print("smmDaily: completion.fax: not asked (cancelled, or no answer within a minute). The fax stays as it is.", "gray");
+		smmDSet(kSmmCFaxKey, "not asked");
+		return;
+	}
+	string verdict = smmCAskClan("Hi all, may I change the clan fax to " + target + " for my combat lover's locket? I'll wait a minute; any reply other than ok holds it.");
+	if (verdict != "") {
+		print("smmDaily: completion.fax: the fax stays as it is: " + verdict, "orange");
+		smmDSet(kSmmCFaxKey, "held back");
+		return;
+	}
+	// faxbot() needs empty hands; the copy held is the machine's own fax.
+	if (item_amount($item[photocopied monster]) > 0) cli_execute("fax put");
+	boolean got = faxbot(target);
+	if (!got || item_amount($item[photocopied monster]) < 1 || get_property("photocopyMonster").to_monster() != target) {
+		print("smmDaily: completion.fax: the faxbot did not deliver " + target + ".", "orange");
+		chat_clan("The faxbot did not come through, so the fax is unchanged by me.");
+		smmDSet(kSmmCFaxKey, "faxbot failed");
+		return;
+	}
+	chat_clan("Thanks, the fax is now " + target + ".");
+	print("smmDaily: completion.fax: the clan fax is now " + target + "; goodnight.adv.fax fights it with the locket on.", "blue");
+	smmDSet(kSmmCFaxKey, "faxed " + target);
+}

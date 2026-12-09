@@ -251,6 +251,33 @@ void main() {
 	check(smmCBowPick(nobody, nobody, 0, 0) == 0, "nothing lacking, nobody rides");
 	check(familiar_equipment($familiar[Mosquito]) != $item[none], "KoLmafia knows a familiar's own equipment");
 
+	// completion.fax: candidates, the chat feed and the verdict
+	boolean [monster] lacks; lacks[$monster[fluffy bunny]] = true; lacks[$monster[spooky vampire]] = true; lacks[$monster[none]] = true;
+	boolean [monster] near; near[$monster[fluffy bunny]] = true;
+	monster [int] cands = smmCFaxCandidates(lacks, near);
+	check(count(cands) == 1 && cands[0] == $monster[spooky vampire], "a reachable monster is not a fax candidate, and none never is");
+	boolean [monster] none2;
+	lacks[$monster[fluffy bunny]] = true;
+	cands = smmCFaxCandidates(lacks, none2);
+	check(count(cands) == 2 && cands[0].to_int() < cands[1].to_int(), "fax candidates come lowest id first");
+	string feed = '{"msgs":[{"msg":"Hi all, may I change the clan fax?","type":"public","mid":"1","who":{"name":"Tquilla","id":"2771003","color":"black"},"format":"0","channel":"clan","channelcolor":"green","time":"1"},'
+		+ '{"msg":"sure","type":"public","mid":"2","who":{"name":"Pal","id":"42","color":"black"},"format":"0","channel":"clan","channelcolor":"green","time":"2"},'
+		+ '{"msg":"lol","type":"public","mid":"3","who":{"name":"Other","id":43,"color":"black"},"format":"0","channel":"games","channelcolor":"green","time":"3"}],"last":"1234567","delay":3000}';
+	SmmCChat [int] msgs = smmCChatMessages(feed);
+	check(count(msgs) == 3 && msgs[0].who == 2771003 && msgs[0].channel == "clan" && msgs[0].type == "public" && msgs[1].name == "Pal" && msgs[2].who == 43, "the chat feed's messages, quoted and bare ids");
+	check(smmCChatLast(feed) == "1234567", "the feed's last value");
+	check(smmCFaxVerdict(msgs, 2771003) == "", "our echo, an ok and another channel's chatter: the fax may change");
+	check(smmCFaxVerdict(msgs, 1) != "", "without our own echo the answers were not watched");
+	string objection = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"no, I&#39;m using it","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
+	check(smmCFaxVerdict(smmCChatMessages(objection), 7).contains_text("Pal"), "a clanmate's objection holds the fax");
+	string hold = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"wait a sec","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
+	check(smmCFaxVerdict(smmCChatMessages(hold), 7) != "", "any reply that is not a clear ok holds the fax");
+	string braces = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"hmm {no}","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
+	check(smmCFaxVerdict(smmCChatMessages(braces), 7) != "", "a message that cannot be read holds the fax");
+	check(count(smmCChatMessages('{"msgs":[],"last":"5"}')) == 0 && smmCChatLast('{"msgs":[],"last":"5"}') == "5", "an empty feed");
+	check(smmCChatAgrees("go ahead!") && smmCChatAgrees("No problem") && !smmCChatAgrees("no") && !smmCChatAgrees("nope"), "what counts as a clear ok");
+	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"Pal has gone idle","type":"event","channel":"clan"}],"last":"9"}'), 7) == "", "events are not answers");
+
 	if (failures == 0) print("PASS smmCompletionTest: " + checks + " checks", "green");
 	else print("FAIL smmCompletionTest: " + failures + " of " + checks + " checks failed", "red");
 }
