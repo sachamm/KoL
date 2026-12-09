@@ -956,7 +956,8 @@ string smmCAskClan(string question) {
 		wait(5);
 		string page = visit_url("newchatmessages.php?j=1&lasttime=" + last, false);
 		string next = smmCChatLast(page);
-		if (next != "") last = next;
+		if (next == "" || !page.contains_text("\"msgs\":[")) return "clan chat stopped answering during the minute, so objections could not be watched";
+		last = next;
 		foreach j, c in smmCChatMessages(page) seen[count(seen)] = c;
 		string verdict = smmCFaxVerdict(seen, my_id().to_int());
 		if (verdict != "" && !verdict.starts_with("our question")) return verdict;
