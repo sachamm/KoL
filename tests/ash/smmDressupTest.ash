@@ -33,6 +33,9 @@ void main() {
 	expect("a redirected unrelated foe does not require the blur drop cap",smmTargetDropReady($monster[fluffy bunny],$monster[blur],0,234).to_string(),"true");
 	expect("the actual blur cannot fight below its requested cap",smmTargetDropReady($monster[blur],$monster[blur],233,234).to_string(),"false");
 	expect("the exact drop-cap boundary passes",smmTargetDropReady($monster[blur],$monster[blur],234,234).to_string(),"true");
+	expect("the orrery is stocked with a shard and ten gas cans",shadowOrreryStocked(1,10).to_string(),"true");
+	expect("one pair of gas cans is not enough for the orrery",shadowOrreryStocked(1,2).to_string(),"false");
+	expect("gas cans without a shard are not enough",shadowOrreryStocked(0,10).to_string(),"false");
 	expect("existing callers have no invented drop requirement",smmTargetDropReady($monster[blur],$monster[none],0,234).to_string(),"true");
 	expect("a disabled drop threshold preserves ordinary targeting",smmTargetDropReady($monster[blur],$monster[blur],0,0).to_string(),"true");
 	expect("no familiar has no default equipment",smmNamedFamiliarEquipment($familiar[none]).to_string(),"none");

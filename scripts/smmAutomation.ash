@@ -1964,25 +1964,38 @@ boolean smmTargetDropReady(monster actual,monster wanted,float available,float m
 }
 
 // The shadow orrery section of ccs/unrestricted.ccs uses only a shard of
-// double-ice and gas cans thrown two at a time. With neither on hand KoLmafia
-// sends an empty macro, KoL answers "You're on your own, partner" and the fight
-// stays open (2026-12-08: 1 gas can, no shard). The boss can come on any Rift
-// adventure, so stock before each one and stop before adventuring when short.
-void stockShadowOrreryItems() {
-	if (item_amount($item[shard of double-ice]) < 1)
-		buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
-	int gasCansWanted = 10; // five "item gas can,gas can" lines
-	int gasCansShort = gasCansWanted - item_amount($item[gas can]);
-	if (gasCansShort > 0) {
-		// The lower of 2x the current price (Sacha, 2026-12-02) and the verified
-		// average plus 10% (smmDailyPurchaseLimit); 0 with no verified average.
-		int gasCanLimit = smmDailyPurchaseLimit(2 * mall_price($item[gas can]), smmSpendAveragePrice($item[gas can]));
-		if (gasCanLimit > 0)
-			buy(gasCansShort, $item[gas can], gasCanLimit);
+// double-ice and gas cans thrown two at a time. With too few KoLmafia sends an
+// empty macro, KoL answers "You're on your own, partner" and the fight stays
+// open (2026-12-08: 1 gas can, no shard). Stock before every Rift adventure.
+int kShadowOrreryGasCans = 10; // five "item gas can,gas can" lines
+
+boolean shadowOrreryStocked(int shards, int gasCans) {
+	return shards >= 1 && gasCans >= kShadowOrreryGasCans;
+}
+
+// bossPossible: a forced noncombat is pending, which brings the Rufus boss.
+// Then a short supply stops the run before adventuring; otherwise it only warns.
+void stockShadowOrreryItems(boolean bossPossible) {
+	if (can_interact()) {
+		if (item_amount($item[shard of double-ice]) < 1)
+			buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
+		int gasCansShort = kShadowOrreryGasCans - item_amount($item[gas can]);
+		if (gasCansShort > 0) {
+			// The lower of 2x the current price (Sacha, 2026-12-02) and the verified
+			// average plus 10% (smmDailyPurchaseLimit); 0 with no verified average.
+			int gasCanLimit = smmDailyPurchaseLimit(2 * mall_price($item[gas can]), smmSpendAveragePrice($item[gas can]));
+			if (gasCanLimit > 0)
+				buy(gasCansShort, $item[gas can], gasCanLimit);
+		}
 	}
-	if (item_amount($item[shard of double-ice]) < 1 || item_amount($item[gas can]) < 2)
-		abort("stockShadowOrreryItems: need a shard of double-ice and at least 2 gas cans before a Shadow Rift turn (have "
-			+ item_amount($item[shard of double-ice]) + " shard, " + item_amount($item[gas can]) + " gas cans); the shadow orrery's combat section has nothing else to use");
+	int shards = item_amount($item[shard of double-ice]);
+	int gasCans = item_amount($item[gas can]);
+	if (shadowOrreryStocked(shards, gasCans)) return;
+	string message = "stockShadowOrreryItems: a shadow orrery needs a shard of double-ice and " + kShadowOrreryGasCans
+		+ " gas cans (have " + shards + " shard, " + gasCans + " gas cans)";
+	if (bossPossible)
+		abort(message + "; a Rufus boss may come next, so stopping before the fight");
+	print(message + "; no boss is due, carrying on", "orange");
 }
 
 string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDrop) {
@@ -2004,7 +2017,7 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 		healToMaxWithMPRestore();
 	}
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
-		stockShadowOrreryItems();
+		stockShadowOrreryItems(forcedNcPending());
 	string aPage;
 	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations
 		aPage = advUrl(bugfixMap[actualLocation]);
