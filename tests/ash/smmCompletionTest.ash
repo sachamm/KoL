@@ -251,6 +251,14 @@ void main() {
 	check(smmCBowPick(nobody, nobody, 0, 0) == 0, "nothing lacking, nobody rides");
 	check(familiar_equipment($familiar[Mosquito]) != $item[none], "KoLmafia knows a familiar's own equipment");
 
+	// the daily cap reads an integer count of today's new locket monsters
+	smmDSet(kSmmCNewKey, "");
+	check(smmCLocketDailyLeft() == 2, "no new monsters yet: two may still come");
+	smmDSet(kSmmCNewKey, "1");
+	check(smmCLocketDailyLeft() == 1, "one in: one left");
+	smmDSet(kSmmCNewKey, "3");
+	check(smmCLocketDailyLeft() == 0, "over the cap: none left, never negative");
+	smmDSet(kSmmCNewKey, "");
 	// completion.fax: candidates, the chat feed and the verdict
 	boolean [monster] lacks; lacks[$monster[fluffy bunny]] = true; lacks[$monster[spooky vampire]] = true; lacks[$monster[none]] = true;
 	boolean [monster] near; near[$monster[fluffy bunny]] = true;
