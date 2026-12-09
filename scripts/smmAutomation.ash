@@ -1974,10 +1974,12 @@ boolean shadowOrreryStocked(int shards, int gasCans) {
 	return shards >= 1 && gasCans >= kShadowOrreryMinGasCans;
 }
 
-// The orrery can come next only when a forced noncombat is pending on a Rufus
-// entity quest whose target is the orrery (or not yet known).
-boolean shadowOrreryMayCome(boolean forcedNcIsPending, string questType, string questTarget) {
-	if (!forcedNcIsPending) return false;
+// The orrery can come next only at the Rift's noncombat: forced (a pending
+// spike, Avalanche or Fiesta Exit) or natural (encountersUntilSRChoice at 0),
+// on a Rufus entity quest whose target is the orrery (or not yet known; the
+// callers run inside grindRufusAndTheShadowRifts, which asserts a started quest).
+boolean shadowOrreryMayCome(boolean riftNoncombatDue, string questType, string questTarget) {
+	if (!riftNoncombatDue) return false;
 	if (questType != "" && questType != "entity") return false;
 	return questTarget == "" || questTarget.to_lower_case().contains_text("orrery");
 }
@@ -1986,9 +1988,11 @@ boolean shadowOrreryMayCome(boolean forcedNcIsPending, string questType, string 
 // below the playable floor stops the run before adventuring; otherwise it warns.
 void stockShadowOrreryItems(boolean bossPossible) {
 	if (can_interact()) {
-		int shardPrice = mall_price($item[shard of double-ice]);
-		if (item_amount($item[shard of double-ice]) < 1 && shardPrice > 0 && shardPrice <= 1000)
-			buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
+		if (item_amount($item[shard of double-ice]) < 1) {
+			int shardPrice = mall_price($item[shard of double-ice]);
+			if (shardPrice > 0 && shardPrice <= 1000)
+				buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
+		}
 		int gasCansShort = kShadowOrreryGasCans - item_amount($item[gas can]);
 		if (gasCansShort > 0) {
 			// The lower of 2x the current price (Sacha, 2026-12-02) and the market
@@ -2030,7 +2034,7 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 		healToMaxWithMPRestore();
 	}
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
-		stockShadowOrreryItems(shadowOrreryMayCome(forcedNcPending(), get_property("rufusQuestType"), get_property("rufusQuestTarget")));
+		stockShadowOrreryItems(shadowOrreryMayCome(forcedNcPending() || get_property("encountersUntilSRChoice").to_int() <= 0, get_property("rufusQuestType"), get_property("rufusQuestTarget")));
 	string aPage;
 	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations
 		aPage = advUrl(bugfixMap[actualLocation]);
