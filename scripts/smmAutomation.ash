@@ -1963,6 +1963,62 @@ boolean smmTargetDropReady(monster actual,monster wanted,float available,float m
 	return wanted==$monster[none] || actual!=wanted || minimum<=0 || available>=minimum;
 }
 
+// The shadow orrery section of ccs/unrestricted.ccs uses only a shard of
+// double-ice and gas cans thrown two at a time. With too few KoLmafia sends an
+// empty macro, KoL answers "You're on your own, partner" and the fight stays
+// open (2026-12-08: 1 gas can, no shard). Stock before every Rift adventure.
+int kShadowOrreryGasCans = 10; // buy target: five "item gas can,gas can" lines
+int kShadowOrreryMinGasCans = 2; // playable floor: one line
+
+boolean shadowOrreryStocked(int shards, int gasCans) {
+	return shards >= 1 && gasCans >= kShadowOrreryMinGasCans;
+}
+
+// The Rift's noncombat is due: a forced one is pending (spike, Avalanche or
+// Fiesta Exit), or the natural one, when encountersUntilSRChoice is known and 0.
+boolean shadowRiftNoncombatDue(boolean forcedNcIsPending, string encountersUntilChoice) {
+	return forcedNcIsPending || (encountersUntilChoice != "" && encountersUntilChoice.to_int() <= 0);
+}
+
+// The orrery can come only at that noncombat, on a Rufus entity quest whose
+// target is the orrery (or not yet named). No entity quest, no boss.
+boolean shadowOrreryMayCome(boolean riftNoncombatDue, string questType, string questTarget) {
+	if (!riftNoncombatDue || questType != "entity") return false;
+	return questTarget == "" || questTarget.to_lower_case().contains_text("orrery");
+}
+
+// bossPossible: the orrery may come next (shadowOrreryMayCome). Then a supply
+// below the playable floor stops the run before adventuring; otherwise it warns.
+void stockShadowOrreryItems(boolean bossPossible) {
+	if (can_interact()) {
+		if (item_amount($item[shard of double-ice]) < 1) {
+			int shardPrice = mall_price($item[shard of double-ice]);
+			if (shardPrice > 0 && shardPrice <= 1000)
+				buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
+		}
+		int gasCansShort = kShadowOrreryGasCans - item_amount($item[gas can]);
+		if (gasCansShort > 0) {
+			// The lower of 2x the current price (Sacha, 2026-12-02) and the market
+			// average plus 10% (smmDailyPurchaseLimit). smmSpendAveragePrice reads
+			// Pricegun's mall-wide sales average, so any traded item has one; it is
+			// 0 only when Pricegun cannot be reached, and then nothing is bought.
+			int gasCanPrice = mall_price($item[gas can]);
+			int gasCanLimit = smmDailyPurchaseLimit(2 * gasCanPrice, smmSpendAveragePrice($item[gas can]));
+			if (gasCanLimit > 0 && gasCanPrice > 0 && gasCanPrice <= gasCanLimit)
+				if (buy(gasCansShort, $item[gas can], gasCanLimit) < gasCansShort)
+					print("stockShadowOrreryItems: the mall filled only part of " + gasCansShort + " gas cans at up to " + gasCanLimit + " Meat", "orange");
+		}
+	}
+	int shards = item_amount($item[shard of double-ice]);
+	int gasCans = item_amount($item[gas can]);
+	if (shadowOrreryStocked(shards, gasCans)) return;
+	string message = "stockShadowOrreryItems: a shadow orrery needs a shard of double-ice and at least " + kShadowOrreryMinGasCans
+		+ " gas cans (have " + shards + " shard, " + gasCans + " gas cans)";
+	if (bossPossible && can_interact())
+		abort(message + "; a Rufus boss may come next, so stopping before the fight");
+	print(message + "; no boss is due, carrying on", "orange");
+}
+
 string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDrop) {
 	preAdventureChecks(); // need this here so any potential maximize before an adv (esp. combat freq) gets the benefit of our mood -- also useful to stop before redressing if there's a trigger
 
@@ -1980,14 +2036,9 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 	if (forcedNcPending() && actualLocation.to_string().contains_text("Shadow Rift")) {
 		print("advURLWithWanderingMonsterRedirect: a forced noncombat is pending in " + actualLocation + "; healing to max HP for a possible boss", "blue");
 		healToMaxWithMPRestore();
-		// Keep a shard of double-ice on hand for the boss (Sacha, 2026-12-02): the
-		// shadow orrery section of unrestricted.ccs uses one, and without it KoL
-		// refuses the macro ("Could not match item(s) for use: use 5048").
-		if (item_amount($item[shard of double-ice]) < 1)
-			buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
-		if (item_amount($item[shard of double-ice]) < 1)
-			print("advURLWithWanderingMonsterRedirect: no shard of double-ice; a shadow boss fight will stop in round 1", "red");
 	}
+	if (actualLocation.to_string().contains_text("Shadow Rift"))
+		stockShadowOrreryItems(shadowOrreryMayCome(shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice")), get_property("rufusQuestType"), get_property("rufusQuestTarget")));
 	string aPage;
 	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations
 		aPage = advUrl(bugfixMap[actualLocation]);
