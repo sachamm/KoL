@@ -475,6 +475,11 @@ void main() {
  check(smmYetiOption(menu,"adventures")==7,"Yeti choice is identified by label and cost rather than an assumed numeric position");
  check(smmYetiOption(menu.replace_string("400","399"),"adventures")==0 && smmYetiOption(menu+"He's busy with a cooler","adventures")==0,"changed costs and an existing preparation refuse");
  check(smmYetiOption(menu+menu,"adventures")==0 && smmYetiOption(menu.replace_string("1560","1561"),"adventures")==0,"ambiguous or wrong choice menus refuse");
+	check(smmDietHelperVerb("fudge spork") == "eat" && smmDietHelperVerb("Ol' Scratch's salad fork") == "eat","food helpers are eaten, not used");
+	check(smmDietHelperVerb("Frosty's frosty mug") == "drink" && smmDietHelperVerb("BGE shotglass") == "drink","drink helpers are drunk, not used");
+	check(smmDietHelperVerb("munchies pill") == "use" && smmDietHelperVerb("Mayoflex") == "use","other helpers are still used");
+	foreach h in smmDietUseBefore check(to_item(h) != $item[none],"helper " + h + " is a known item");
+	check(smmDietHelperChangesCapacity("Mayodiol") && !smmDietHelperChangesCapacity("fudge spork") && !smmDietHelperChangesCapacity("Mayoflex"),"only capacity-changing helpers stop the diet when they fail");
 	testAverage();
 	testRule();
 	testBuyCap();

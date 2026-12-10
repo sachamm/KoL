@@ -1722,6 +1722,27 @@ void smmDietNoteSpend(string key, int paid) {
 // helpers used right before the item they boost
 boolean [string] smmDietUseBefore = $strings[Ol' Scratch's salad fork, fudge spork, Frosty's frosty mug, BGE shotglass, munchies pill, dieting pill, Mayoflex, Mayodiol];
 
+// How each helper is applied. KoLmafia types the fork and spork as food
+// helpers and the mug and shotglass as drink helpers (data/items.txt); use()
+// refuses them ("[¶5459] cannot be used."), which on 2026-12-09 and 12-10
+// cost a bought fudge spork and stopped the whole diet. garbo eats them too.
+string [string] kSmmDietHelperVerb = {
+	"Ol' Scratch's salad fork": "eat", "fudge spork": "eat",
+	"Frosty's frosty mug": "drink", "BGE shotglass": "drink"
+};
+
+string smmDietHelperVerb(string name) {
+	return kSmmDietHelperVerb contains name ? kSmmDietHelperVerb[name] : "use";
+}
+
+boolean smmDietApplyHelper(string name) {
+	item it = to_item(name);
+	string verb = smmDietHelperVerb(name);
+	if (verb == "eat") return eatsilent(1, it);
+	if (verb == "drink") return drinksilent(1, it);
+	return use(1, it);
+}
+
 float smmDietPlannedPrice(string name) {
 	foreach c, e in dietConsumables if (e.name == name) return e.price;
 	return 0;
@@ -1868,6 +1889,11 @@ boolean smmDietResourcesReady(DietRow row) {
 	return smmDietResourcesReady(row,smmRPOwner(),smmRPLiveResources(),smmRPReservations());
 }
 
+// Helpers whose effect changes the organ space the item takes.
+boolean smmDietHelperChangesCapacity(string helper) {
+	return helper == "Mayodiol" || helper == "dieting pill";
+}
+
 string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	DietRow row = step.row;
 	if (!smmDietResourcesReady(row)) return "organ capacity reserved for another task: " + row.name;
@@ -1885,8 +1911,14 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		} else if (n.type == "item" && n.exclude) {
 			if (!smmDietAcquire(n.itemName, 1)) return "cannot get " + n.itemName;
 			if (smmDietUseBefore contains n.itemName) {
-				boolean used = use(1, to_item(n.itemName));
-				if (!used) return "helper failed: " + n.itemName;
+				// A helper that only adds adventures can fail without harm: warn and
+				// still consume the item. One that changes organ capacity (Mayodiol
+				// moves a fullness to drunkenness) cannot: the row's size was planned
+				// with it, so stop as before.
+				if (!smmDietApplyHelper(n.itemName)) {
+					if (smmDietHelperChangesCapacity(n.itemName)) return "helper failed: " + n.itemName;
+					log[count(log)] = "warning: helper " + n.itemName + " failed; consuming " + name + " without it (fewer adventures)";
+				}
 			}
 		}
 	}
