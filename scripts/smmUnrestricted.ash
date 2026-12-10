@@ -2385,7 +2385,7 @@ float freeCraftingParseSalePrice(item result, string response) {
 float [item] freeCraftingSalePrices;
 float freeCraftingExpectedSalePrice(item result) {
     if (!(freeCraftingSalePrices contains result)) {
-        string response = visit_url("https://pricegun.loathers.net/api/" + to_int(result), false, false);
+        string response = smmPricegunResponse(result); // shared, cached and throttled
         freeCraftingSalePrices[result] = freeCraftingParseSalePrice(result, response);
         freeCraftingReadSalesVolume(result, freeCraftingSalePrices[result] > 0 ? response : "");
     }

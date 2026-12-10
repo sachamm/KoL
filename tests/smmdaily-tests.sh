@@ -78,9 +78,29 @@ for entry in smmdaily.ash fr.ash dc.ash targets.ash; do
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
 done
 
+# --- preference names ---------------------------------------------------------
+# Every KoLmafia preference a script reads must exist in this KoLmafia's
+# defaults.txt, or be one the scripts set themselves. A misspelt name reads
+# "" forever (mokeyPointMonster, _isOysterDay and holidayMultitaskingCharges
+# did, 2026-12-10). Names starting smm or _smm, garbo's own and the
+# per-choice choiceAdventureN settings are exempt, and so are the settings
+# Sacha sets by hand that no script writes (user_props).
+user_props="dressupGlobalTweakString"
+prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
+prop_names() { # prop_names <regex with one group>
+	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
+}
+known_props="$(unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}' | sort -u)"
+set_props="$(prop_names '(set_property|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"')"
+read_props="$(prop_names '((get_property|getProperty|property_exists|propertyExists)\("[A-Za-z_][A-Za-z0-9_.]*"\)|"[A-Za-z_][A-Za-z0-9_.]*"\.get_property\(\))')"
+unknown_props="$(comm -23 <(printf '%s\n' "$read_props") <(printf '%s\n%s\n%s\n' "$known_props" "$set_props" "$user_props" | sort -u) \
+	| grep -vE '^(_?smm|_?garbo|choiceAdventure[0-9]+$)' || true)"
+if [ -z "$unknown_props" ]; then pass "every preference the scripts read exists in KoLmafia r$REVISION or is set by the scripts ($(wc -l <<<"$read_props") names)"
+else fail "preferences read but neither KoLmafia's nor set by any script: $(tr '\n' ' ' <<<"$unknown_props")"; fi
+
 # --- 2. the ASH tests --------------------------------------------------------
 
-for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmSeaFamilyTest; do
+for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmSeaFamilyTest smmPricegunTest; do
 	out="$(mafia "$t")"
 	verdict="^[[:space:]]*(>[[:space:]]*)?PASS $t:"
 	if grep -Eq "$verdict" <<<"$out"; then pass "$(grep -E "$verdict" <<<"$out" | sed 's/^[[:space:]>]*//')"
@@ -92,6 +112,18 @@ for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMus
 		grep -q "FAIL" <<<"$out" || { echo "  last lines of KoLmafia's output:"; tail -15 <<<"$out" | sed 's/^/  /'; }
 	fi
 done
+
+# Every test file runs here unless it is listed with its reason. A new test
+# that nobody adds to the list above fails this check instead of never running.
+optional_tests="smmDailyStockConsistencyTest smmDailyGarboLoadTest" # need a login / an installed garbo bundle
+unrun=""
+for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
+	name="$(basename "${f%.*}")"
+	grep -qw "$name" <<<"$optional_tests" && continue
+	[ "$(grep -cw "$name" "$REPO/tests/smmdaily-tests.sh")" -gt 0 ] || unrun+="$name "
+done
+if [ -z "$unrun" ]; then pass "every test file in tests/ash runs here or is listed as optional"
+else fail "test files that never run: $unrun"; fi
 
 # The expected abort proves intent must reach disk before a task can act.
 out="$(mafia "smmDailyGarbo -10")"

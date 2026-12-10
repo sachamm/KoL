@@ -386,8 +386,6 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 
 		} else {
 			use_familiar($familiar[cookbookbat]);
-			//use_familiar($familiar[Melodramedary]);
-			//use_familiar($familiar[Pocket Professor]);
 		}
 
 		// default familiar equipment for default familiars
@@ -2855,15 +2853,6 @@ void maximizeForItemDrop(int turns, location aLocation) {
 
 	string maxString = maximizeStringForItemDrop();
 	maxString = chooseFamiliar("item", aLocation, $monster[none], maxString);
-
-	// 	int professorLecturesAvailable = pocketProfessorLecturesAvailable();
-	// 	if (professorLecturesAvailable > 0) {
-	// 		use_familiar($familiar[Pocket Professor]);
-	// 		if (friars_available())
-	// 			cli_execute("friars familiar"); // we want this for the pocket professor all the time... professor gives adv for exp
-	// 		equip($item[Pocket Professor memory chip]);
-	// 		familiarString = "-familiar";
-	// 	}
 
 	clearAutomateDressup();
 	maximize(maxString, false);

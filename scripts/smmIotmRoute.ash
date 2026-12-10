@@ -397,7 +397,9 @@ string smmIRStateSignature() {
     string value=(my_adventures()>0)+"|"+(my_adventures()>=3)+"|"+(my_hp()<my_maxhp()/3)+"|"+(my_mp()<30)
         +"|"+(my_inebriety()<inebriety_limit())+"|"+(my_inebriety()>inebriety_limit())
         +"|"+(have_effect($effect[Lucky!])>0)+"|"+(have_effect($effect[Fishy])>0)+"|"+(have_effect($effect[Beaten Up])>0)
-        +"|"+item_drop_modifier()+"|"+meat_drop_modifier()+"|"+weight_adjustment()+"|"+monster_level_adjustment()
+        // Modifiers in coarse steps: an effect ticking down by a few percent
+        // must not force a whole replan after every farm turn.
+        +"|"+floor(item_drop_modifier()/25)+"|"+floor(meat_drop_modifier()/25)+"|"+floor(weight_adjustment()/5.0)+"|"+floor(monster_level_adjustment()/10.0)+"|"+(monster_level_adjustment()>0)
         +"|"+my_familiar()+"|"+equipped_item($slot[familiar])
         +"|"+get_property("swordOfSWordsMonster")+"|"+(get_property("_swordOfSWordsKills").to_int()>=100)
         +"|"+get_property("_seadentWaveZone")+"|"+my_garden_type();

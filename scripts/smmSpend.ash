@@ -10,6 +10,7 @@
 // current lowest mall listing.
 
 import <smmUtils.ash>
+import <smmPricegun.ash>
 import <smmMuseumPolicy.ash>
 import <smmDailyReceipts.ash>
 import <smmNpcResale.ash>
@@ -217,11 +218,11 @@ float smmSpendParseAverage(item it, string response) {
 	return max(0.0, to_float(group(value, 1)));
 }
 
-// 0 when unknown. One request per item per session.
+// 0 when unknown. One Pricegun request per item per game day (smmPricegun).
 float smmSpendAveragePrice(item it) {
 	if (!(smmSpendAverages contains it)) {
 		smmSpendLookups += 1;
-		string response = visit_url("https://pricegun.loathers.net/api/" + to_int(it), false, false);
+		string response = smmPricegunResponse(it); // shared, cached and throttled
 		smmSpendMarketResponses[it] = response;
 		smmSpendAverages[it] = smmSpendParseAverage(it, response);
 		smmSpendVolumes[it] = smmSpendAverages[it] > 0 ? smmSpendParseVolume(response) : 0;
@@ -918,24 +919,54 @@ void smmSpendMuseumRanks() {
 	if (!smmSpendDryRun()) set_property(kSmmSpendRankMissKey, smmSpendRankMissString(misses, today, retryDays));
 }
 
+// The order the portfolio spends its daily Pricegun and mall quotes in. Half
+// the quotes go to the candidates with the most Meat at stake by KoLmafia's
+// free local estimate (historical_price, no request): the largest surplus
+// sales and the cheapest Museum gaps, alternately. The rest follow the
+// rotation, so every candidate is still reached over the days.
+// stake: id -> estimated Meat (sales positive, purchases negative cost).
+int [int] smmSpendPortfolioOrder(int [int] rotated, float [int] stake, int ranked) {
+ int [int] sells; int [int] buys;
+ foreach i, id in rotated {
+  if (!(stake contains id) || stake[id]==0) continue;
+  if (stake[id]>0) sells[count(sells)]=id; else buys[count(buys)]=id;
+ }
+ sort sells by -stake[value];
+ sort buys by -stake[value]; // the cheapest purchase has the stake nearest 0
+ int [int] ordered; boolean [int] taken;
+ int s=0; int b=0;
+ while (count(ordered)<ranked && (s<count(sells) || b<count(buys))) {
+  if (s<count(sells) && (count(ordered)%2==0 || b>=count(buys))) { ordered[count(ordered)]=sells[s]; taken[sells[s]]=true; s+=1; }
+  else { ordered[count(ordered)]=buys[b]; taken[buys[b]]=true; b+=1; }
+ }
+ foreach i, id in rotated if (!(taken contains id)) ordered[count(ordered)]=id;
+ return ordered;
+}
+
 // One quote pool and one cash allocation for both collection purchases and
 // inventory surplus listings. No purchase probes precede the comparison.
 void smmSpendPortfolio() {
  if (!smmMuseumEnabled() || !have_display()) return;
- int [int] ids;
+ int [int] ids; float [int] stake;
  foreach it in $items[] {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
   int surplus=smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
-  if (smmMuseumMissing(it,goal)>0 || surplus>0) ids[count(ids)]=it.to_int();
+  int missing=smmMuseumMissing(it,goal);
+  if (missing<=0 && surplus<=0) continue;
+  ids[count(ids)]=it.to_int();
+  int estimate=historical_price(it);
+  if (estimate>0) stake[it.to_int()]=surplus>0 ? estimate*surplus : -estimate*max(1,missing);
  }
  SmmPortfolioOffer [int] offers;
  int lookups;
- foreach i, id in smmSpendRotate(ids,"smm.spend.portfolioCursor") {
+ int ranked=min(smmSpendMaxLookups()/2,count(stake));
+ foreach i, id in smmSpendPortfolioOrder(smmSpendRotate(ids,"smm.spend.portfolioCursor"),stake,ranked) {
   if (lookups>=smmSpendMaxLookups()) break;
   lookups+=1;
-  if (!smmSpendDryRun()) set_property("smm.spend.portfolioCursor",id);
+  // Only the rotation moves the cursor; the ranked head is picked afresh each day.
+  if (!smmSpendDryRun() && i>=ranked) set_property("smm.spend.portfolioCursor",id);
   item it=id.to_item();
   float average=smmSpendAveragePrice(it);
   if (average<=0 || smmSpendSalesVolume(it)<smmSpendMinSales()) continue;

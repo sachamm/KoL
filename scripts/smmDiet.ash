@@ -85,6 +85,7 @@ import <smmMuseumPolicy.ash>
 import <smmDailyPolicy.ash>
 import <smmYeti.ash>
 import <smmResourcePlanner.ash>
+import <smmPricegun.ash>
 
 string smmDietTrim(string s) {
 	matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
@@ -404,7 +405,7 @@ float [item] smmDietAverageCache;  // 0 when unknown
 
 float smmDietAverageSalePrice(item it) {
 	if (!(smmDietAverageCache contains it))
-		smmDietAverageCache[it] = smmDietParseAverage(visit_url("https://pricegun.loathers.net/api/" + to_int(it), false, false), to_int(it));
+		smmDietAverageCache[it] = smmDietParseAverage(smmPricegunResponse(it), to_int(it));
 	return smmDietAverageCache[it];
 }
 

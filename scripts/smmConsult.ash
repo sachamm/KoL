@@ -852,79 +852,6 @@ DebuffMonsterRecord debuffMonsterRecords(float monsterAttackDebuffNeededFraction
 		fractionDone = potentialfractionDone;
 	}
 
-	// COST ITEMS
-// 	if (have_item($item[crayon shavings]) && fractionDone > debuffNeeded) {
-// 		if (tempItem == $item[none]) {
-// 			tempItemIndex = i;
-// 			actions[i++] = new ActionRecord(false, false, $skill[none], $item[crayon shavings]);
-// 			tempItem = actions[tempItemIndex].itemToUse;
-// 			numberOfTurns++;
-// 		} else {
-// 			actions[tempItemIndex] = new ActionRecord(false, false, $skill[none], tempItem, $item[crayon shavings]);
-// 			tempItem = $item[none];
-// 		}
-// 		fractionDone = fractionDone * (1.0 - (0.3 * delevellingMultiplier));
-// 	}
-// 	if (item_amount($item[crayon shavings]) > 1 && fractionDone > debuffNeeded) {
-// 		if (tempItem == $item[none]) {
-// 			tempItemIndex = i;
-// 			actions[i++] = new ActionRecord(false, false, $skill[none], $item[crayon shavings]);
-// 			tempItem = actions[tempItemIndex].itemToUse;
-// 			numberOfTurns++;
-// 		} else {
-// 			actions[tempItemIndex] = new ActionRecord(false, false, $skill[none], tempItem, $item[crayon shavings]);
-// 			tempItem = $item[none];
-// 		}
-// 		fractionDone = fractionDone * (1.0 - (0.3 * delevellingMultiplier));
-// 	}
-// 	if (have_item($item[jam band bootleg]) && fractionDone > debuffNeeded) {
-// 		if (tempItem == $item[none]) {
-// 			tempItemIndex = i;
-// 			actions[i++] = new ActionRecord(false, false, $skill[none], $item[jam band bootleg]);
-// 			tempItem = actions[tempItemIndex].itemToUse;
-// 			numberOfTurns++;
-// 		} else {
-// 			actions[tempItemIndex] = new ActionRecord(false, false, $skill[none], tempItem, $item[jam band bootleg]);
-// 			tempItem = $item[none];
-// 		}
-// 		fractionDone = fractionDone * (1.0 - (0.5 * delevellingMultiplier));
-// 	}
-// 	if (item_amount($item[jam band bootleg]) > 1 && fractionDone > debuffNeeded) {
-// 		if (tempItem == $item[none]) {
-// 			tempItemIndex = i;
-// 			actions[i++] = new ActionRecord(false, false, $skill[none], $item[jam band bootleg]);
-// 			tempItem = actions[tempItemIndex].itemToUse;
-// 			numberOfTurns++;
-// 		} else {
-// 			actions[tempItemIndex] = new ActionRecord(false, false, $skill[none], tempItem, $item[jam band bootleg]);
-// 			tempItem = $item[none];
-// 		}
-// 		fractionDone = fractionDone * (1.0 - (0.5 * delevellingMultiplier));
-// 	}
-// 	if (have_item($item[electronics kit]) && fractionDone > debuffNeeded) {
-// 		if (tempItem == $item[none]) {
-// 			tempItemIndex = i;
-// 			actions[i++] = new ActionRecord(false, false, $skill[none], $item[electronics kit]);
-// 			tempItem = actions[tempItemIndex].itemToUse;
-// 			numberOfTurns++;
-// 		} else {
-// 			actions[tempItemIndex] = new ActionRecord(false, false, $skill[none], tempItem, $item[electronics kit]);
-// 			tempItem = $item[none];
-// 		}
-// 		fractionDone = fractionDone * (1.0 - (0.25 * delevellingMultiplier));
-// 	}
-// 	if (item_amount($item[electronics kit]) > 1 && fractionDone > debuffNeeded) {
-// 		if (tempItem == $item[none]) {
-// 			tempItemIndex = i;
-// 			actions[i++] = new ActionRecord(false, false, $skill[none], $item[electronics kit]);
-// 			tempItem = actions[tempItemIndex].itemToUse;
-// 			numberOfTurns++;
-// 		} else {
-// 			actions[tempItemIndex] = new ActionRecord(false, false, $skill[none], tempItem, $item[electronics kit]);
-// 			tempItem = $item[none];
-// 		}
-// 		fractionDone = fractionDone * (1.0 - (0.25 * delevellingMultiplier));
-// 	}
 
 	print("expected fraction: " + fractionDone + " for script: '" + macroForActions(actions) + "'", "blue");
 
@@ -1269,8 +1196,6 @@ boolean isDebuffEnoughToDefend(float offFraction) {
 // true if the given debuffs will debuff enough to hit before the combat times out
 boolean debuffsEnough(DebuffMonsterRecord dmr, monster foe) {
 	float damageTakenBeforeCanHit = roundsBeforeHit(dmr, foe) * to_float(safeExpectedDamageTaken());
-// 	print("weaksauceTurnsUntilHit: " + weaksauceTurnsUntilHit(dmr.expectedDefenseFraction) + ", damageTakenBeforeCanHit: " + damageTakenBeforeCanHit, "blue");
-// 	return isDebuffEnoughToHit(defFraction) && isDebuffEnoughToDefend(offFraction);
 	return (isDebuffEnoughToHit(dmr.expectedDefenseFraction) && isDebuffEnoughToDefend(dmr.expectedAttackFraction)) || (damageTakenBeforeCanHit < my_hp() && damageTakenBeforeCanHit < my_maxhp() * 0.4);
 }
 
@@ -1840,14 +1765,6 @@ string doClassSkills(monster foe, int monsterHP, string scriptSoFar) {
 
 
 
-string doLocationSpecific(string scriptSoFar) {
-	print("doLocationSpecific");
-	string scriptString = scriptSoFar;
-
-	return scriptString;
-}
-
-
 
 // returns the damage per action averaged over all the damage done in the given combat result string
 int parseDamagePerAction(string combatResult, int hpBeforeStart) {
@@ -1868,45 +1785,6 @@ int parseDamagePerAction(string combatResult, int hpBeforeStart) {
 		turnsTaken++;
 	}
 
-// TRY #2
-// 	matcher damageSectionMatcher = create_matcher("<script type=\"text/javascript\">var monsterstats = \\{\"hp\":\"([0-9,]+)\",\"def\":\"[0-9,]+\",\"off\":\"[0-9,]+\"\\};(.*?)<center>", attackResult);
-// 	while (find(damageSectionMatcher)) {
-// 		int currentMonsterHP = to_int(group(damageSectionMatcher, 1));
-// 		print("calculated monster HP: " + currentMonsterHP + " vs KoLmafia's calc: " + monster_hp(), "blue");
-// 		string damageSection = group(damageSectionMatcher, 2);
-// 		print("damage section: " + damageSection, "green");
-//
-// 		matcher damageMatcher = create_matcher("([0-9,]+)", damageSection);
-// 		while (find(damageMatcher)) {
-// 			damage += to_int(group(damageMatcher, 1));
-// 		}
-// 	}
-
-// TRY #1
-//	matcher damageSectionMatcher = create_matcher("var monsterstats = \\{\"hp\":\"[0-9,]+\",\"def\":\"[0-9,]+\",\"off\":\"[0-9,]+\"\\};</script><table><tr><[tT]d>(.*?)</td></tr></table>", attackResult);
-// 	while (find(damageSectionMatcher)) {
-// 		string damageSection = group(damageSectionMatcher, 1);
-// 		print("damage section: " + damageSection, "green");
-//
-// 		if (damageSection.contains_text(" damage.") || damageSection.contains_text(" you sing for ")) {
-// 			// cut off the elemental damage
-// 			string nonElementalDmgSection = damageSection;
-// 			int startOfElementalDmg = index_of(damageSection, "(");
-// 			if (startOfElementalDmg > 0)
-// 				nonElementalDmgSection = substring(nonElementalDmgSection, 0, startOfElementalDmg);
-//
-// 			// any numbers left should be basic damage, parse the whole string for any numbers
-// 			damage += to_int(nonElementalDmgSection);
-// 			print("non-elemental dmg: " + to_int(nonElementalDmgSection), "green");
-//
-// 			// extra elemental damage
-// 			matcher elementalMatcher = create_matcher("\\(<font.*?<b>\\+([0-9]+)</b></font>\\)", damageSection);
-// 			while (find(elementalMatcher)) {
-// 				print("elemental damage parse string: " + group(elementalMatcher, 1), "green");
-// 				damage += to_int(group(elementalMatcher, 1));
-// 			}
-// 		}
-// 	}
 
 	print("parsed damage: " + damage + " over " + turnsTaken + " turns", "green");
 	return turnsTaken>0 ? max(0,damage)/turnsTaken : 0;
@@ -2149,74 +2027,6 @@ string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
 	basicStrategy(foe, monHPBeforeScript, scriptString);
 
 	return gAccumulatedResponse;
-
-	// ATTACK WITH OPTIMAL SKILL
-// 	roundsRemaining = maxRounds(foe) - current_round();
-// 		print("kill script current round: " + current_round(), "blue");
-// 		logMonsterCombatStats();
-//
-//
-// 		scriptString = setupAborts() + macroForAction(theAttack);
-//
-// 		// if we recommend the same action as last time, use up 1/2 the rounds to the maxRound doing the same action
-// 		if (ceil((maxRounds(foe) - current_round()) / 2.0) >= 1)
-// 			scriptString = "mark ML;if !times " + ceil((maxRounds(foe) - current_round()) / 2.0) + ";" + scriptString + ";goto ML;endif;";
-//
-// 		hpBeforeScript = monster_hp();
-// 		resultSoFar = executeScript(scriptString);
-// 		gAccumulatedResponse += resultSoFar;
-//
-// 		didAbortMacro = macroAborted(resultSoFar);
-// 		if (!inCombat() || didAbortMacro) {
-// 			print("stopping automation, in combat: " + inCombat() + ", aborted: " + didAbortMacro, "orange");
-// 			break;
-// 		}
-//
-// 		scriptString = setupAborts(foe);
-//
-// 		// FIGURE OUT DAMAGE DONE
-// 		// start by relying on mafia
-// 		damageDone = hpBeforeScript - monster_hp();
-//
-// 		// that didn't work, try parsing the HTML directly
-// 		if (damageDone < 3)
-// 			damageDone = parseDamage(resultSoFar, hpBeforeScript);
-//
-// 		// that didn't work either, try resync'ing the page
-// 		if (damageDone < 3) { // damage not lining up with what we expected, try refreshing
-// 			print("detected too little damage ( " + damageDone + ")... something's wrong -- resyncing", "red");
-// 			scriptString = resyncMonsterStats(foe, scriptString);
-// 			damageDone = hpBeforeScript - monster_hp();
-// 			print("damage done now: " + damageDone, "blue");
-// 			if (damageDone < 3) // if we're still screwed, try the same thing again once
-// 				continue;
-// 		}
-// 		assert(damageDone != 0, "we should not have done zero damage");
-// 		print("damage done: " + damageDone, "blue");
-//
-// 		// DOING ENOUGH DAMAGE?
-// 		int expectedRounds = ceil(monster_hp() / to_float(damageDone));
-// 		print("expecting to take " + expected_damage() + " damage (or " + safeExpectedDamageTaken() + " with the safety margin) per round", "green");
-// 		if (expectedRounds < roundsRemaining && my_hp() > safeExpectedDamageTaken() * (expectedRounds - 1))
-// 			return setupAborts(foe) + macroForAction(theAttack) + "repeat;";
-//
-// 		// we might be able to kill in one hit, so check the "safely kill" section first (above), then ensure we can survive the next round
-// 		if (my_hp() <= safeExpectedDamageTaken() && damageDone < monster_hp()) {
-// 			print("we're about to die, aborting consult", "red");
-// 			return "abort";
-// 		}
-//
-// 		// since we can't safely kill, see if we can choose a different attack action and try again
-// 		lastAttack = theAttack;
-// 		theAttack = chooseActionRecord(foe, lastAttack, damageDone);
-//
-// 		if (mp_cost(theAttack.skillToUse) > my_mp()) {
-// 			print("will run out of mp before killing, aborting consult", "red");
-// 			return "abort";
-// 		}
-//
-// 		roundsRemaining = maxRounds(foe) - current_round();
-// 	}
 }
 
 
@@ -2271,7 +2081,6 @@ string customScriptWithDefaultKillHelperBottom(string scriptString, int initroun
 		return doMainLoop(foe, monsterHP, scriptString + customScript);
 	scriptString = doItemsAndBuffs(foe, monsterHP, scriptString);
 	scriptString = doClassSkills(foe, monsterHP, scriptString);
-	scriptString = doLocationSpecific(scriptString);
 
 	scriptString += customScript;
 

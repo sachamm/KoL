@@ -8,6 +8,12 @@ SmmSpendGap gap(item it, int quantity, int estimate, int limit, boolean ten) {
  return g;
 }
 void main() {
+	int [int] rot; rot[0]=5; rot[1]=6; rot[2]=7; rot[3]=8; rot[4]=9;
+	float [int] stake; stake[6]=-100; stake[7]=5000; stake[8]=-20; stake[9]=900;
+	int [int] order=smmSpendPortfolioOrder(rot,stake,3);
+	check(count(order)==5 && order[0]==7 && order[1]==8 && order[2]==9 && order[3]==5 && order[4]==6,"the ranked head alternates the biggest sale and the cheapest gap, then the rotation follows without repeats");
+	check(count(smmSpendPortfolioOrder(rot,stake,0))==5 && smmSpendPortfolioOrder(rot,stake,0)[0]==5,"with nothing ranked the rotation order is kept");
+
  SmmSpendGap [int] candidates;
  candidates[0] = gap($item[seal tooth], 10, 10, 100, true);
  candidates[1] = gap($item[helmet turtle], 2, 4000, 10, true);
