@@ -251,12 +251,21 @@ float [item] adventuresPerSpleen() {
 }
 
 
+// One batched mall search for every item, so current_price() below reads
+// KoLmafia's fresh cache instead of searching the mall once per item.
+void smmEconPrefetchPrices(float [item] items) {
+	boolean [item] wanted;
+	foreach it in items if (it.tradeable) wanted[it] = true;
+	if (count(wanted) > 0) mall_prices(wanted);
+}
+
 float [item] costPerAdventureSpleenItems(boolean shouldPrint) {
 	float [item] rval;
 	item [int] sortArray;
 	int idx;
 	float [item] adventuresPerSpleen = adventuresPerSpleen(false);
 	float [item] costsPerAdventureSpleenItems;
+	smmEconPrefetchPrices(adventuresPerSpleen);
 
 	foreach it in adventuresPerSpleen {
 		int cost = current_price(it);
@@ -288,6 +297,7 @@ float [item] costPerAdvPerSpleen(boolean shouldPrint) {
 	int idx;
 	float [item] advPerSpleen = adventuresPerSpleen(false);
 	float [item] costsPerAdvPerSpleen;
+	smmEconPrefetchPrices(advPerSpleen);
 
 	foreach it, advPer in advPerSpleen {
 		int cost = current_price(it);

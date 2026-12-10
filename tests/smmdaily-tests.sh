@@ -54,7 +54,9 @@ done
 ln -sf "$RUNTIME"/ext/Bastille/relay/* "$RUNTIME/relay/"
 ln -sf "$RUNTIME"/ext/Choice-Override/relay/* "$RUNTIME/relay/"
 ln -sf "$RUNTIME"/ext/Bastille/data/* "$RUNTIME/data/"
-ln -sf "$REPO"/data/* "$RUNTIME/data/"
+# Copies, so a test that writes a data file can't write through a link into
+# the working tree.
+for f in "$REPO"/data/*; do rm -f "$RUNTIME/data/$(basename "$f")"; cp -R "$f" "$RUNTIME/data/"; done
 
 mafia() { # mafia <gCLI command>...   The empty first line answers the login prompt.
 	( cd "$RUNTIME" && { printf '\n'; printf '%s\n' "$@"; printf 'exit\n'; } \

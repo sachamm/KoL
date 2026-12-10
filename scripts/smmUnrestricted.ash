@@ -1980,7 +1980,8 @@ void grind_poke_familiar_items() {
 		return;
 
 	cli_execute("garden pick");
-	while (!have_item($item[amulet coin]) && !have_item($item[luck incense]) && !have_item($item[muscle band]) && !have_item($item[razor fang]) && !have_item($item[shell bell]) && !have_item($item[smoke ball])) {
+	int fertilized = 0;
+	while (fertilized++ < 10 && !have_item($item[amulet coin]) && !have_item($item[luck incense]) && !have_item($item[muscle band]) && !have_item($item[razor fang]) && !have_item($item[shell bell]) && !have_item($item[smoke ball])) {
 		if (!museumSafeUse(1, $item[Pok&eacute;-Gro fertilizer])) break;
 		cli_execute("garden pick");
 	}

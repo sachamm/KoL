@@ -145,18 +145,23 @@ int _gRealMonsterHP;
 // call with the empty string (or other non-matching string) for the cached value
 // defaults to monster_hp() if it can't figure out the hp from the string and there is no cached value
 int real_monster_hp(string combatResult) {
-	int rval;
+	int rval = -1;
 	string attackResult = combatResult.to_lower_case();
-	//print("attack string: " + attackResult, "green");
 
+	// The page reports each monster's HP; keep the lowest reading found.
 	matcher damageSectionMatcher = create_matcher("var monsterstats = \\{\"hp\":\"([0-9,]+)\",\"def\":\"([0-9,]+)\",\"off\":\"([0-9,]+)\"\\};", attackResult);
-	while (find(damageSectionMatcher))
-		rval = min(rval, to_int(group(damageSectionMatcher, 1)));
+	while (find(damageSectionMatcher)) {
+		int hp = to_int(group(damageSectionMatcher, 1));
+		rval = rval < 0 ? hp : min(rval, hp);
+	}
 
 	if (rval <= 0) {
-		matcher statblockMatcher = create_matcher("HP: ([0-9]+), Atk: [0-9]+], Def: [0-9]+, Type:", attackResult);
-		while (find(statblockMatcher))
-			rval = min(rval, to_int(group(statblockMatcher, 1)));
+		rval = -1;
+		matcher statblockMatcher = create_matcher("hp: ([0-9,]+), atk: [0-9,]+, def: [0-9,]+, type:", attackResult);
+		while (find(statblockMatcher)) {
+			int hp = to_int(group(statblockMatcher, 1));
+			rval = rval < 0 ? hp : min(rval, hp);
+		}
 	}
 
 	if (rval <= 0) {
@@ -621,7 +626,7 @@ item [int] smmConsultDebuffItems(item [int] candidates) {
  int [item] physical; int [item] spare;
  foreach i, it in candidates {
   physical[it] = item_amount(it);
-  if (physical[it] > 0 && !it.reusable && !it.combat_reusable) spare[it] = max(0, smmMuseumOwnedCopies(it) - smmMuseumReservedCopies(it));
+  if (physical[it] > 0 && !it.reusable && !it.combat_reusable) spare[it] = max(0, smmMuseumOwnedCopies(it) - smmMuseumReservedCopies(it, false)); // never ask the Museum during combat
  }
  return smmConsultDebuffItems(candidates, physical, spare);
 }
@@ -1484,7 +1489,7 @@ string doOlfaction(monster foe, string scriptSoFar) {
 	}
 	if (to_monster(get_property("_latteMonster")) != foe && !"_latteCopyUsed".get_property().to_boolean())
 		scriptSoFar += "skill Offer Latte to Opponent;";
-	if (to_monster(get_property("mokeyPointMonster")) != foe && have_skill($skill[Monkey Point]))
+	if (to_monster(get_property("monkeyPointMonster")) != foe && have_skill($skill[Monkey Point]))
 		scriptSoFar += "skill Monkey Point;";
 	return scriptSoFar;
 }
@@ -1622,9 +1627,9 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 	// things that we only want to do when NOT wearing the champagne bottle
 	}
 
-	if ((have_item($item[cosmic bowling ball]) || have_skill($skill[Bowl Straight Up]))
-		&& have_effect($effect[Cosmic Ball in the Air]) < 1000)
-		scriptString += "skill Bowl Straight Up;";
+	// The ball must be in hand: while it is in the air the skill can't be used.
+	if (have_item($item[cosmic bowling ball]) && have_skill($skill[Bowl Straight Up]))
+		scriptString += "if hasskill Bowl Straight Up;skill Bowl Straight Up;endif;";
 
 	// DRESSUP SELECTOR: item
 	if (get_property(kDressupSelectorKey).contains_text("item")) {

@@ -82,7 +82,7 @@ void smmDTMuseumReport() {
   + " #1 thresholds against cached competitors. Refresh ranks to confirm current standings.", "blue");
  print("Museum: fresh matching rows " + verified + "/" + items + "; current top ten " + verifiedTen + ", #1 " + verifiedFirst
   + "; " + queried + " requests. These current positions do not establish a daily rank gain.", "blue");
- if (!map_to_file(evidence, "smm-daily-museum-" + my_id() + "-" + today_to_string() + ".txt"))
+ if (!map_to_file(evidence, "smm-daily-museum-" + my_id() + "-" + smmGameDate() + ".txt"))
   abort("smmDaily: could not write the Museum standing evidence");
  print("Collection loss: committed " + get_property("_smm.grind.collectionCommitted") + " / " + dailyGrindCollectionBudget()
   + "; observed opportunity loss " + get_property("_smm.grind.collectionLoss"), "blue");
@@ -335,7 +335,7 @@ string smmDTGarboOverridesJson(float [item] values) {
 	string json = "";
 	foreach it, v in values {
 		if (it == $item[none] || v <= 0) continue;
-		json += (json == "" ? "" : ", ") + "\"" + it.to_string().replace_string("\"", "\\\"") + "\": " + round(v);
+		json += (json == "" ? "" : ", ") + "\"" + it.to_string().replace_string("\\", "\\\\").to_string().replace_string("\"", "\\\"") + "\": " + round(v);
 	}
 	return "{" + json + "}";
 }

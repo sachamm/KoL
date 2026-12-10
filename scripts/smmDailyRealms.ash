@@ -68,7 +68,12 @@ string smmDNGingerbreadReady() {
     // The leaderboard page cannot be read during a fight or choice, and its
     // assert crashed `smmdaily status` with a fight open (2026-12-05).
     if (current_round()>0 || handling_choice()) return "a fight or choice is open";
-    int leader=smmDailyGingerbreadLeader(visit_url("place.php?whichplace=gingerbreadcity&action=gc_leaderboard",false));
+    // The leaderboard is read once a day and only by a run: `plan` and
+    // `status` change nothing and send nothing to the server.
+    string cached=smmDGet("_smm.daily.gbcLeader");
+    if (cached=="" && smmDGet("smm.daily.active")=="") return smmDLControls("gingerbread");
+    int leader=cached!="" ? cached.to_int() : smmDailyGingerbreadLeader(visit_url("place.php?whichplace=gingerbreadcity&action=gc_leaderboard",false));
+    if (leader>=0 && cached=="") smmDSet("_smm.daily.gbcLeader",leader.to_string());
     if (leader<0) return "the Gingerbread leaderboard could not be read (a fight or choice may be open)";
     if (leader<=3000) return "sprinkles leaderboard may be winnable; manual gbc win policy applies";
     return smmDLControls("gingerbread");

@@ -6,6 +6,9 @@ void check(boolean ok,string why) {
 	if (!ok) { failures+=1; print("FAIL: "+why); }
 }
 void main() {
+ check(real_monster_hp("<script>var monsterstats = {\"hp\":\"1,234\",\"def\":\"50\",\"off\":\"60\"};</script>")==1234,"the fight page's monster stats give the real HP");
+ check(real_monster_hp("<p>HP: 77, Atk: 10, Def: 5, Type: beast</p>")==77,"the stat block gives the real HP when the script block is missing");
+ check(real_monster_hp("no stats here")==77,"a page without stats keeps the last real HP");
  DamageRecord [int] bats=expectedDamageDoneAfterBuffs($skill[Summon Cauldron of Bats]);
  check(count(bats)==1 && bats[0].damage==5*my_level() && bats[0].damageTypes==2,"Cauldron uses both published damage components without speculative group or bonus damage");
  SmmRPResource [string] batResources;

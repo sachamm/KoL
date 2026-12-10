@@ -890,10 +890,10 @@ void smmCSweep(string mode) {
 			// familiar gets back what it wore, an empty slot included.
 			item bow = $item[toy Cupid bow];
 			if (bowHome != $familiar[none] && bowHome != wasOut && familiar_equipped_equipment(bowHome) != bow) {
-				use_familiar(bowHome);
-				if (!equip($slot[familiar], bow)) print("smmDaily: " + smmCSweepName(mode) + " could not put the toy Cupid bow back on " + bowHome + ".", "orange");
+				if (!use_familiar(bowHome) || !equip($slot[familiar], bow)) print("smmDaily: " + smmCSweepName(mode) + " could not put the toy Cupid bow back on " + bowHome + ".", "orange");
 			}
-			if (my_familiar() != wasOut) use_familiar(wasOut);
+			if (my_familiar() != wasOut && !use_familiar(wasOut))
+				print("smmDaily: " + smmCSweepName(mode) + " could not take " + wasOut + " back out.", "orange");
 			if (equipped_item($slot[familiar]) != wasOn && !equip($slot[familiar], wasOn))
 				print("smmDaily: " + smmCSweepName(mode) + " could not put " + (wasOn == $item[none] ? "the empty slot" : wasOn.to_string()) + " back on " + wasOut + ".", "orange");
 		}

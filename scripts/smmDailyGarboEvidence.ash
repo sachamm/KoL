@@ -16,7 +16,7 @@ void smmGarboEvidenceBegin(string phase) {
  // unloaded journal map or overwrite receipts on zero-turn retries.
  int checkpoint = get_property("_smm.daily.journalLines").to_int();
  if (checkpoint <= 0) abort("smmDaily: missing parent checkpoint for garbo evidence");
- smmGarboEvidencePrefix = "smm-garbo-phase-" + my_id() + "-" + today_to_string() + "-" + phase + "-" + checkpoint;
+ smmGarboEvidencePrefix = "smm-garbo-phase-" + my_id() + "-" + smmGameDate() + "-" + phase + "-" + checkpoint;
  gGrindReceiptFileOverride = smmGarboEvidencePrefix + "-items.txt";
  if (!map_to_file(smmGarboEvidencePools, smmGarboEvidencePrefix + "-opening.txt"))
   abort("smmDaily: could not write the garbo opening resource evidence");

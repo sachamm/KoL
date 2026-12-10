@@ -15,7 +15,7 @@ void main() {
         set_property("smm.prism.epoch","unchanged");
         string before=get_property("smm.prism.epoch");
         check(!smmRecordPrismDay() && get_property("smm.prism.epoch")==before,"the hook refuses to record while logged out");
-        set_property("smm.prism.epoch",today_to_string()+":"+my_ascensions()+":"+my_id());
+        set_property("smm.prism.epoch",smmGameDate()+":"+my_ascensions()+":"+my_id());
         // A positive synthetic player id exercises the live marker guard via
         // the pure function above; the logged-out state must stay unblocked.
         check(!smmPrismDay(),"a forged zero-id epoch is still not a live prism day");

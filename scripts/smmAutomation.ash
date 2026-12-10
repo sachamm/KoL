@@ -1161,7 +1161,7 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 	if (count_accessories(maxString) < 3 && have_item($item[Everfull Dart Holster])
 		&& !wantsToNotEquip(maxString, $item[Everfull Dart Holster]) && can_equip($item[Everfull Dart Holster])
 		&& (have_effect($effect[Everything Looks Red]) == 0
-		  || ("_dartsUsed".get_property().to_int() >= 3 && (selector.contains_text("meat") || selector.contains_text("item")))))
+		  || ("_dartsLeft".get_property().to_int() >= 3 && (selector.contains_text("meat") || selector.contains_text("item")))))
 		maxString = maxStringAppend(maxString, "equip Everfull Dart Holster");
 
 	// Airport access permits the ring's currency drops even outside those zones.
@@ -1696,8 +1696,7 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 	// LIL' DOCTOR™ BAG
 	} else if (questStage("questDoctorBag") >= 0) {
 		item docQuestItem = get_property("doctorBagQuestItem").to_item();
-		string docQuestNumberString = get_property("doctorQuestNumber");
-		int docQuestNumber = docQuestNumberString == "" ? 1 : docQuestNumberString.to_int();
+		int docQuestNumber = 1; // every Lil' Doctor bag house call asks for one item
 		int acquired = fullAcquire(docQuestItem, docQuestNumber);
 
 		reason = "Lil' Doctor bag quest";
@@ -1911,7 +1910,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 
 		// CURSED MAGNIFYING GLASS -- VOID MONSTER
-		} else if (get_property("cursedMagnifyingGlassCount").to_int() >= 13 && get_property("_voidFreeFights").to_int() <= 5) {
+		} else if (get_property("cursedMagnifyingGlassCount").to_int() >= 13 && get_property("_voidFreeFights").to_int() < 5) {
 			actualLocation = redirectionDelayLocation();
 			redirectionMaxString = maxStringAppend(redirectionMaxString, "equip cursed magnifying glass, 0.1 exp, -equip Kramco Sausage-o-Matic&trade;, -equip \"I Voted!\" sticker, -equip June Cleaver, -equip Everfull Dart Holster, -equip broken champagne bottle, -equip mafia thumb ring");
 

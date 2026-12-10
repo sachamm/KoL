@@ -342,7 +342,7 @@ boolean smmIRExtraDispatch(SmmIRWork work) {
         if (work.kind=="extra.coin.unique" && (available_amount(work.product)>0 || get_property("itemBoughtPerAscension"+work.product.to_int()).to_boolean())) return false;
         if (price<1 || item_amount($item[Interesting Coin])-price<reserve) return false;
         int before=item_amount(work.product); int coins=item_amount($item[Interesting Coin]);
-        buy($coinmaster[Spend your Interesting Coins],1,work.product);
+        if (!buy($coinmaster[Spend your Interesting Coins],1,work.product)) return false;
         boolean bought=item_amount(work.product)>before && item_amount($item[Interesting Coin])<coins;
         if (!bought) return false;
         smmIRVisit("shop.php?whichshop=interesting"); // refresh inflation before replanning
@@ -361,7 +361,7 @@ boolean smmIRExtraDispatch(SmmIRWork work) {
         set_property("smm.IR.seedMonster",work.foe.to_int()); set_property("smm.IR.combatSkill",7597);
         if (work.choice_id==1463) {
             if (!get_locket_monsters()[work.foe]) return false;
-            cli_execute("reminisce "+work.foe.to_int());
+            if (!cli_execute("reminisce "+work.foe.to_int())) return false;
         } else if (!smmIRGardenEnter(work)) return false;
         if (current_round()>0) run_combat();
         boolean received=get_property("_blessingShield"+work.counter+"Received").to_boolean() && have_effect(smmIRBlessingEffect(work.counter))>0;

@@ -219,7 +219,7 @@ boolean smmIRDispatch(SmmIRWork work) {
         int price=smmIRShopPrice(shop,work.product);
         if (price<1 || item_amount(currency)-price<reserve) return false;
         int before=item_amount(work.product); int balance=item_amount(currency);
-        buy(shop,1,work.product);
+        if (!buy(shop,1,work.product)) return false; // uncaptured, a refused buy would abort the day
         return item_amount(work.product)>before && item_amount(currency)<balance;
     }
     if (work.kind=="shower") {
@@ -273,7 +273,7 @@ boolean smmIRDispatch(SmmIRWork work) {
         if (work.kind=="sword.seed") {
             set_property("smm.IR.seedMonster",work.foe.to_int()); set_property("smm.IR.combatSkill",7593);
         }
-        cli_execute("reminisce "+work.foe.to_int());
+        if (!cli_execute("reminisce "+work.foe.to_int())) return false;
         if (current_round()>0) run_combat();
         return count(cllMonstersFought(false))>before && current_round()==0
             && (work.kind!="sword.seed" || to_monster(get_property("swordOfSWordsMonster"))==work.foe);
