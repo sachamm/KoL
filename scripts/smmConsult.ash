@@ -158,16 +158,16 @@ int smmConsultPageMonsterHP(string combatResult) {
 	return rval;
 }
 
+// The rule: the page's figure, else the last real HP seen, else KoLmafia's
+// own figure. -1 means "none" for the first two; 0 is a reading.
+int smmConsultRealHP(int page, int last, int mafia) {
+	return page >= 0 ? page : last >= 0 ? last : mafia;
+}
+
 // Returns the monster's real HP as reported by KoL, not KoLmafia: the page's
 // figure, else the last HP seen (call with "" for it), else monster_hp().
 int real_monster_hp(string combatResult) {
-	int rval = smmConsultPageMonsterHP(combatResult);
-	if (rval < 0) {
-		if (_gRealMonsterHP >= 0)
-			rval = _gRealMonsterHP;
-		else
-			rval = monster_hp();
-	}
+	int rval = smmConsultRealHP(smmConsultPageMonsterHP(combatResult), _gRealMonsterHP, monster_hp());
 
 	_gRealMonsterHP = rval;
 	return _gRealMonsterHP;
@@ -1304,7 +1304,8 @@ string doOlfaction(monster foe, string scriptSoFar) {
 		scriptSoFar += "skill Gallapagosian Mating Call;";
 		manaRequired += 30;
 	}
-	// Offer Latte is once a day (_latteCopyUsed); KoL also hides the skill after.
+	// Offer Latte is once per fill (_latteCopyUsed; a refill resets it, so up to
+	// 4 a day with the 3 refills); KoL also hides the skill once used.
 	// Both skills exist only while their item is worn (the latte mug; the
 	// cursed monkey's paw, and Monkey Point also depends on how many paw wishes
 	// are used): hasskill keeps the macro from naming a missing skill.

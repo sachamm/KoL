@@ -553,11 +553,13 @@ void smmDTBook() {
 // force (one forced noncombat at the Shadow Rift, smm.forcedNC.riftValue) or
 // force/N (that divided by N). Only measured or priced values are given;
 // the rest wait on the measurements in docs/TODO.md section 7.
-// Limits are KoLmafia's dailylimits.txt (r29462) where it lists them. Not
-// there: Bastille 5 games, genie 3 wishes and monkey paw 5 wishes (the item
-// descriptions); Sword of S Words 100 kills (the count at which KoLmafia's
-// route code, smmIRStateSignature, treats the Sword as done) - recheck these
-// when KoL changes the items.
+// Limits are KoLmafia's dailylimits.txt (r29462) where it lists them. The
+// rest (Bastille, genie, monkey paw, NEP, God Lobster, Witchess, vote,
+// Speakeasy, Snojo, LOV, tentacle, fax, latte refills, Deck, Time-Spinner,
+// beach walks, pool, clovers, Allied Radio, Pill Keeper) come from the item
+// and skill descriptions or KoLmafia's own daily trackers; Sword of S Words
+// 100 kills is the count at which the route code (smmIRStateSignature)
+// treats the Sword as done. Recheck these when KoL changes the items.
 string [int] smmDTPools = {
 	"bat-wing rests|_batWingsRestUsed|11|item:bat wings",
 	"nuns visits|nunsVisits|3|pref:sidequestNunsCompleted=fratboy",

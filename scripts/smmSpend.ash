@@ -674,18 +674,17 @@ boolean smmSpendRankAffordable(SmmSpendGap gap, int budget) {
 	return gap.quantity > 0 && gap.limit > 0 && gap.quantity <= max(0, budget) / gap.limit;
 }
 
-// A gap whose lookup came to nothing (no sales history, too few sales, nothing
-// listed at or under the average) is left for smm.spend.rankRetryDays days
-// (default 3), so the same cheap gaps cannot use up every lookup each day
-// and keep the rest from ever being looked at. Kept in smm.spend.rankMiss as
-// id:day pairs, day counted from the epoch.
-string kSmmSpendRankMissKey = "smm.spend.rankMiss";
-
-// A ranked quote stays a miss unless its action went through (listed, or
-// copies bought), so tomorrow's ranked head moves on from quotes that came to
-// nothing: unplanned, too few copies listed, a failed buy or listing.
-void smmSpendSettleMiss(int [int] misses, item it, boolean done) {
- if (done) remove misses[it.to_int()];
+// A ranked candidate whose quote came to nothing (no sales history, too few
+// sales, nothing listed at or under the average, or an action that did not go
+// through) is left for smm.spend.rankRetryDays days (default 3), so the same
+// candidates cannot use up every lookup each day and keep the rest from ever
+// being looked at. Kept in smm.spend.portfolioMiss as id:day pairs.
+//
+// Whether a planned action went through: a surplus listing was made, or
+// copies were bought. Only then is the candidate's miss cleared; unplanned
+// quotes, too few copies listed and failed buys or listings stay misses.
+boolean smmSpendActionDone(boolean sell, boolean listed, int spent) {
+ return sell ? listed : spent > 0;
 }
 
 // c* (Meat per Museum point) from a purchase: a whole gap bought outright
@@ -865,7 +864,7 @@ void smmSpendPortfolio() {
   if (step.moveCursor && !smmSpendDryRun() && i>=ranked) set_property("smm.spend.portfolioCursor",id);
   // No answer from Pricegun says nothing about the item: no miss is kept.
   if (!step.quote) continue;
-  if (i<ranked) misses[id]=today; // cleared below if the quote is planned
+  if (i<ranked) misses[id]=today; // cleared below if its action goes through (smmSpendActionDone)
   if (average<=0 || smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
   int price=mall_price(it);
   if (price<=0) continue;
@@ -900,9 +899,11 @@ void smmSpendPortfolio() {
   if (choice.sell) {
    int quantity=min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
    if (quantity<=0) continue;
+   boolean listed=false;
    if (smmSpendDryRun()) print("Spending (dry run): list "+quantity+" surplus "+it+" at "+choice.limit,"blue");
    else if (!put_shop(choice.limit,shop_limit(it),quantity,it)) print("Spending: surplus listing failed for "+it,"orange");
-   else smmSpendSettleMiss(misses,it,true);
+   else listed=true;
+   if (smmSpendActionDone(true,listed,0)) remove misses[it.to_int()];
    continue;
   }
   int missing=choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal);
@@ -918,8 +919,8 @@ void smmSpendPortfolio() {
    }
   }
   int spent=smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation");
-  if (spent<=0) continue;
-  smmSpendSettleMiss(misses,it,true);
+  if (!smmSpendActionDone(false,false,spent)) continue;
+  remove misses[it.to_int()];
   smmSpendDeposit(it);
   int placePrice=smmSpendPlacePrice(choice.whole,choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,smmMuseumGoal(it)),spent);
   if (placePrice>0 && !smmSpendDryRun()) {

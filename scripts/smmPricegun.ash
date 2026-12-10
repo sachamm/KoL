@@ -48,10 +48,16 @@ boolean smmPGUsable(int id, string response) {
 	return identity.find() && identity.group(1).to_int() == id;
 }
 
-// Today's saved answers, checked again on the way in. Key 0 holds the day.
+// Key 0 holds "<day>:<entries>". KoLmafia writes a data file in place (no
+// temporary file), so a read can catch another process's write half done:
+// the entry count proves the file is whole.
+string smmPGHeader(string day, int entries) { return day + ":" + entries; }
+
+// Today's saved answers, checked again on the way in. A file from another
+// day, or one whose entry count does not match its header, gives nothing.
 string [int] smmPGReadFile() {
 	string [int] saved; string [int] today;
-	if (!file_to_map(smmPGFile(), saved) || saved[0] != smmPGDay()) return today;
+	if (!file_to_map(smmPGFile(), saved) || saved[0] != smmPGHeader(smmPGDay(), count(saved) - 1)) return today;
 	foreach id, response in saved
 		if (id > 0 && (response == "" || smmPGUsable(id, response))) today[id] = response;
 	return today;
@@ -78,7 +84,8 @@ void smmPricegunFlush() {
 	// Another runtime's real answer wins over this one's empty one.
 	foreach id, response in smmPGResponses
 		if (response != "" || !(merged contains id)) merged[id] = response;
-	merged[0] = smmPGDay();
+	remove merged[0];
+	merged[0] = smmPGHeader(smmPGDay(), count(merged));
 	if (map_to_file(merged, smmPGFile())) smmPGUnsaved = 0;
 	else print("Pricegun: could not save today's answers; other scripts will ask again.", "orange");
 }
@@ -119,8 +126,10 @@ string smmPricegunResponse(item it) {
 	if (smmPGFailed contains id) return "";
 	// Another runtime (a diet or garbo call inside this run) may have saved it
 	// since this one read the file: look again before asking the site.
-	string [int] saved = smmPGReadFile();
-	if (saved contains id) { smmPGResponses[id] = saved[id]; return saved[id]; }
+	// The whole re-read joins memory, so later misses it answers need no read.
+	foreach savedId, savedResponse in smmPGReadFile()
+		if (!(smmPGResponses contains savedId)) smmPGResponses[savedId] = savedResponse;
+	if (smmPGResponses contains id) return smmPGResponses[id];
 	if (smmPricegunDown()) return ""; // tomorrow may answer
 	// The cache file is tab-separated, one entry a line: JSON needs neither.
 	string response = replace_all(create_matcher("[\\t\\r\\n]+", smmPGFetch(it)), " ");
