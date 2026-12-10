@@ -26,6 +26,11 @@ void main() {
  int [item] zapAfter; zapAfter[$item[tiny plastic accordion thief]]=2; zapAfter[$item[seal tooth]]=1; zapAfter[$item[tiny plastic hermit]]=1;
  int [item] zapGains=smmZapGains(zapBefore,zapAfter,$item[tiny plastic accordion thief]);
  check(count(zapGains)==1 && zapGains[$item[tiny plastic hermit]]==1,"the zap result comes from the inventory change (2026-12-07 printed none)");
+ // Free-crafting screen before any mall search.
+ check(freeCraftingScreenOut(100,125) && !freeCraftingScreenOut(100,124),"a batch is screened out only when its value is at least a fifth under its cost");
+ check(!freeCraftingScreenOut(0,1000) && !freeCraftingScreenOut(100,0),"an unknown value or cost never screens a recipe out");
+ check(freeCraftingScreenUnitCost(500,200)==200 && freeCraftingScreenUnitCost(100,200)==100 && freeCraftingScreenUnitCost(0,200)==200 && freeCraftingScreenUnitCost(0,0)==0,"an NPC price beats a dearer saved price; neither known is unknown");
+ check(!freeCraftingHistoricallyUnprofitable($item[seal tooth],1,get_ingredients($item[seal tooth])),"logged out no saved prices are known, so nothing is screened out");
  if (failures==0) print("PASS smmDailyBuffsTest: "+checks+" checks");
  else print("FAILED smmDailyBuffsTest: "+failures+" of "+checks);
 }

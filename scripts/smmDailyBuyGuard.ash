@@ -3,6 +3,7 @@
 // delegated scripts still require the closing purchase audit.
 import <smmDailyCore.ash>
 import <smmSpend.ash>
+import <smmPricegun.ash> // smmPricegunFlush
 import <smmDailyPolicy.ash>
 
 record SmmGuardOffer { int quantity; int limit; };
@@ -47,6 +48,11 @@ void smmGuardBeginWorker() {
  clear(smmGuardDeniedBuys); // worker-local observations, never game counters
  clear(smmGuardReserveBeforeBuy);
 }
+
+// The worker's end, normal or not: Pricegun answers the guard's price checks
+// fetched are saved for the day.
+void smmGuardEndWorker() { smmPricegunFlush(); }
+
 int smmGuardReserve(item it, int reserved) {
  return smmGuardReserveBeforeBuy contains it ? min(reserved, smmGuardReserveBeforeBuy[it]) : reserved;
 }

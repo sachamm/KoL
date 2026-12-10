@@ -332,6 +332,23 @@ void testRankRetry() {
 	int [int] misses = smmSpendRankMisses("123:19999,456:19990,bad");
 	check(count(misses) == 2 && misses[123] == 19999, "misses are read back");
 	same(smmSpendRankMissString(misses, 20000, 3), "123:19999", "misses past the retry window are dropped");
+	SmmSpendQuoteStep step = smmSpendQuoteStep(true, false);
+	check(step.quote && step.moveCursor && !step.stop, "an answered item is quoted and the rotation moves past it");
+	step = smmSpendQuoteStep(false, true);
+	check(step.stop && !step.moveCursor && !step.quote, "when Pricegun goes down on an item the rotation stops there and keeps its place");
+	step = smmSpendQuoteStep(false, false);
+	check(!step.stop && step.moveCursor && !step.quote, "one item Pricegun cannot answer is passed over without a quote or a miss");
+	step = smmSpendQuoteStep(true, true);
+	check(step.quote && !step.stop, "an item answered just before the ceiling is still quoted");
+	check(smmSpendPortfolioCandidate(2, 0, false) && smmSpendPortfolioCandidate(0, 3, true), "surplus, or a gap with budget, is a portfolio candidate");
+	check(!smmSpendPortfolioCandidate(0, 3, false) && !smmSpendPortfolioCandidate(0, 0, true), "with no budget a gap is not quoted; nothing to do is no candidate");
+	int [int] ranked; ranked[11] = 20000; ranked[12] = 20000;
+	SmmPortfolioOffer [int] planned; planned[0].it = 12.to_item();
+	smmSpendClearPlannedMisses(ranked, planned);
+	check((ranked contains 11) && !(ranked contains 12), "a ranked quote the plan did not take stays a miss; a planned one does not");
+	check(smmSpendToday() == now_to_int() / 86400000, "logged out (no rollover time) the UTC day number stands in for the KoL day");
+	check(smmSpendPlacePrice(true, 0, 5000) == 10000, "a whole gap bought outright records c* as twice its cost");
+	check(smmSpendPlacePrice(true, 2, 5000) == 0 && smmSpendPlacePrice(false, 0, 5000) == 0 && smmSpendPlacePrice(true, 0, 0) == 0, "a partial buy, a sale-priced buy or nothing spent records no c*");
 	check(smmDTasks[smmDTaskIndex["nightcap.before"]].spends_turns, "nightcap.before goes through the engine's turn gate");
 }
 
@@ -380,7 +397,6 @@ void testAuditTable() {
 	check(smmMuseumRankValue("", "", 4500.0) == 4500.0, "no Museum price yet: a milestone is worth a turn");
 	check(smmMuseumRankValue("", "600000", 4500.0) == 300000.0, "a milestone is half a point at the Museum's Meat price");
 	check(smmMuseumRankValue("12345", "600000", 4500.0) == 12345.0, "an explicit rank value wins");
-	check(smmMuseumPlacePrice(3, 100000) == 600000 && smmMuseumPlacePrice(0, 5) == 0, "a bought gap prices a point at twice its cost");
 	float [item] poolPrice = {$item[pocket wish]: 48000.0};
 	check(smmDTPoolUnitValue(smmDTParsePool("w|_genieWishesUsed|3|item:genie bottle|price:pocket wish"), 15000.0, poolPrice) == 48000.0, "a priced pool is worth its item");
 	check(smmDTPoolUnitValue(smmDTParsePool("c|_cinchUsed|100|item:Cincho de Mayo|force/60"), 15000.0, poolPrice) == 250.0, "Cinch is worth a sixtieth of a force");

@@ -66,11 +66,6 @@ float smmMuseumRankValue() {
     return smmMuseumRankValue(get_property("smm.IR.museumRankValue"), get_property("smm.museum.placePrice"), kTurnValue);
 }
 
-// What one bought milestone says about c*: its cost for half a point.
-int smmMuseumPlacePrice(int quantity, int unitPrice) {
-    return quantity > 0 && unitPrice > 0 ? 2 * quantity * unitPrice : 0;
-}
-
 int smmMuseumKeep(item it) {
     string explicit=get_property("smm.IR.keepItem."+it.to_int());
     if (explicit!="") return max(0,explicit.to_int());
@@ -131,7 +126,8 @@ int smmMuseumHeld(item it) {
     SmmMuseumGoal goal=smmMuseumGoal(it);
     if (goal.known) {
         held=min(held,max(0,goal.first-smmMuseumDisplay(it)));
-        set_property("smm.IR.museumHold."+it.to_int(),held);
+        // Write only a change: this runs inside the portfolio's candidate loop.
+        if (get_property("smm.IR.museumHold."+it.to_int()).to_int()!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
     }
     return held;
 }

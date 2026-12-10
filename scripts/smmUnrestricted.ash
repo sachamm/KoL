@@ -3,6 +3,8 @@ import "smmAutomation.ash";
 import "VotingBooth.ash";
 import <smmIotmRoute.ash>
 import <smmSpend.ash>
+import <smmPricegun.ash> // smmPricegunResponse, smmPricegunFlush (also via smmSpend)
+import <smmResourcePlanner.ash> // smmGameDate
 import <smmDailyReceipts.ash>
 import <smmFantasyTargets.ash>
 import <smmPrismDay.ash>
@@ -1067,7 +1069,7 @@ void dailyGrindEnd(string name, boolean completed) {
   }
  }
  string receiptFile = gGrindReceiptFileOverride != "" ? gGrindReceiptFileOverride
-  : "smm-grind-" + my_id() + "-" + today_to_string() + "-" + name + "-" + gGrindTurnMark + ".txt";
+  : "smm-grind-" + my_id() + "-" + smmGameDate() + "-" + name + "-" + gGrindTurnMark + ".txt";
  if (!map_to_file(evidence, receiptFile))
   abort("dailyGrind: could not write the " + name + " item receipt; no further action is authorized");
  if (!completeLog) print("dailyGrind: session log shortened; native-drop classification is incomplete", "orange");
@@ -2336,8 +2338,10 @@ int [item] freeCraftingYields() {
 }
 
 // Cache market quotes for this run, so rescanning recipes doesn't repeat searches.
+// A mall price under a day old in KoLmafia's price database (its own searches
+// or prices other players shared) is reused rather than searched again.
 int freeCraftingPrice(item it, int [item] prices) {
-	if (!(prices contains it)) prices[it] = it.tradeable ? mall_price(it) : 0;
+	if (!(prices contains it)) prices[it] = it.tradeable ? mall_price(it, 1.0) : 0;
 	return prices[it];
 }
 
@@ -2371,21 +2375,12 @@ void freeCraftingReadSalesVolume(item result, string response) {
 // Pricegun's value is a time-weighted completed-sale estimate. Its default
 // history contains 14 days of trades; require recent evidence, not just an
 // old accumulator. Missing, invalid or unavailable data is worth zero here.
-float freeCraftingParseSalePrice(item result, string response) {
-    matcher identity = create_matcher("\"itemId\"\\s*:\\s*([0-9]+)", response);
-    if (!find(identity) || to_int(group(identity, 1)) != to_int(result)) return 0;
-    matcher sales = create_matcher("\"sales\"\\s*:\\s*\\[\\s*\\{", response);
-    matcher history = create_matcher("\"history\"\\s*:\\s*\\[\\s*\\{", response);
-    if (!find(sales) || !find(history)) return 0;
-    matcher value = create_matcher("\"value\"\\s*:\\s*\\{\\s*\"__decimal__\"\\s*:\\s*\"([0-9]+(?:\\.[0-9]+)?)\"\\s*\\}", response);
-    if (!find(value)) return 0;
-    return max(0.0, to_float(group(value, 1)));
-}
+float freeCraftingParseSalePrice(item result, string response) { return smmPricegunParseAverage(response, result.to_int()); }
 
 float [item] freeCraftingSalePrices;
 float freeCraftingExpectedSalePrice(item result) {
     if (!(freeCraftingSalePrices contains result)) {
-        string response = visit_url("https://pricegun.loathers.net/api/" + to_int(result), false, false);
+        string response = smmPricegunResponse(result); // shared, cached and throttled
         freeCraftingSalePrices[result] = freeCraftingParseSalePrice(result, response);
         freeCraftingReadSalesVolume(result, freeCraftingSalePrices[result] > 0 ? response : "");
     }
@@ -2473,16 +2468,49 @@ float freeCraftingSalesScore(item result, int quantity, float profitPerTurn) {
 // dc.ash owns Museum parsing, the eleven-item lead, reserves, and holdings.
 // Query its read-only machine interface each time so deficits follow live counts.
 int [item] freeCraftingCollectionTargets;
+// Copies still needed for first place, from the shared Museum policy (stored
+// rankings; only an item never looked up costs one Museum request).
 int freeCraftingCollectionNeed(item result) {
     freeCraftingCollectionTargets[result] = -1;
-    string response = cli_execute_output("dc --dry-run target " + to_int(result));
-    matcher plan = create_matcher("DC_TARGET:([0-9]+):(-?[0-9]+):(-?[0-9]+):([0-9]+):([0-9]+):([0-9]+):([0-9]+)", response);
-    if (!find(plan) || to_int(group(plan, 1)) != to_int(result) || to_int(group(plan, 3)) < 0) return 0;
-    freeCraftingCollectionTargets[result] = to_int(group(plan, 3));
-    return to_int(group(plan, 7));
+    SmmMuseumGoal goal = smmMuseumGoal(result);
+    if (!goal.known) return 0;
+    freeCraftingCollectionTargets[result] = goal.first;
+    return smmMuseumMissing(result, goal);
 }
 
-FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
+// A free screen before any mall search: KoLmafia's saved prices put the whole
+// batch's value at least a fifth under its ingredients' cost. Neither a sale nor
+// a Display Case copy is valued above the mall price, so nothing worth crafting
+// is lost; unknown prices (0) never screen a recipe out.
+// A saved price no more than a week old; 0 (unknown) otherwise.
+int freeCraftingSavedPrice(item it) {
+    return historical_age(it) <= 7.0 ? max(0, historical_price(it)) : 0;
+}
+
+// The screen's rule on known figures: value at least a fifth under cost.
+// A value or cost of 0 means unknown, and unknown never screens out.
+boolean freeCraftingScreenOut(float value, float cost) {
+    return value > 0 && cost > 0 && value * 1.25 <= cost;
+}
+
+// An ingredient's unit cost for the screen: the NPC price when it is lower,
+// 0 when neither is known.
+int freeCraftingScreenUnitCost(int saved, int npc) {
+    return npc > 0 && (saved <= 0 || npc < saved) ? npc : max(0, saved);
+}
+
+boolean freeCraftingHistoricallyUnprofitable(item result, int quantity, int [item] ingredients) {
+    float value = freeCraftingSavedPrice(result) * to_float(quantity);
+    float cost;
+    foreach ingredient, amount in ingredients {
+        int price = freeCraftingScreenUnitCost(freeCraftingSavedPrice(ingredient), npc_price(ingredient));
+        if (price <= 0) return false; // one unknown ingredient: no screen
+        cost += price * to_float(amount);
+    }
+    return freeCraftingScreenOut(value, cost);
+}
+
+FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) {
     FreeCraftingChoice bestSale;
     float [item] costs;
     int [item] turnsFor;
@@ -2494,6 +2522,7 @@ FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
         if (turns <= 0) continue;
         int [item] ingredients = get_ingredients(result);
         if (count(ingredients) == 0) continue;
+        if (freeCraftingHistoricallyUnprofitable(result, quantity, ingredients)) continue;
         boolean ready = true;
         float cost;
         float purchaseCost;
@@ -2506,11 +2535,15 @@ FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
             purchaseCost += price * to_float(missing);
         }
         if (!ready || cost > 10000 || purchaseCost > my_meat()) continue;
+        int marketPrice = freeCraftingPrice(result, prices);
+        if (marketPrice <= 0) continue;
+        // Neither a sale nor a Display Case copy (valued at most at the mall
+        // quote) can beat a cost the mall quote does not: skip the stock checks,
+        // the Pricegun request and the sales checks.
+        if (marketPrice * to_float(quantity) <= cost) continue;
         foreach ingredient, amount in ingredients
             if (!freeCraftingWellStocked(ingredient, freeCraftingIngredientPrice(ingredient, prices))) { ready = false; break; }
         if (!ready) continue;
-        int marketPrice = freeCraftingPrice(result, prices);
-        if (marketPrice <= 0) continue;
         costs[result] = cost;
         turnsFor[result] = turns;
         float salePrice = min(to_float(marketPrice), freeCraftingExpectedSalePrice(result));
@@ -2552,6 +2585,11 @@ FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
         best.salesDays14d = freeCraftingSalesDays[result];
     }
     return best;
+}
+
+FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
+    try { return bestFreeCraftingChoice(yields, prices); }
+    finally { smmPricegunFlush(); } // saved even when a lookup aborts
 }
 
 int [item] burnFreeCrafting() {
@@ -4037,9 +4075,9 @@ void burnBuffs() {
 	if (have_skill($skill[Aug. 24th: Waffle Day!]) && canAugustSkill(24) && my_mp()>=mp_cost($skill[Aug. 24th: Waffle Day!]))
 	    unused = smmRPUseSkill(1, $skill[Aug. 24th: Waffle Day!]);
 	if (!"_augTodayCast".get_property().to_boolean()) {
-	    int dayOfMonth = today_to_string().substring(6).to_int();
+	    int dayOfMonth = smmGameDate().substring(6).to_int(); // KoL's day, not this computer's
 	    assert(dayOfMonth > 0 && dayOfMonth < 32, "burnBuffs: didn't get today's date!");
-		skill today=to_skill("Aug. " + dayOfMonth);
+		skill today=augustSkill(dayOfMonth); // to_skill("Aug. 2") is ambiguous
 		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=smmRPUseSkill(1,today);
 	}
 }
@@ -4057,6 +4095,7 @@ void burnPrismaticBeret() {
 void burnNuns() {
 	print("burnNuns", "green");
 	int do_it = 3 - to_int(get_property("nunsVisits"));
+	if (get_property("sidequestNunsCompleted") != "fratboy") return; // no MP from the nuns
 	maximize("mp", false);
 	while (do_it > 0) {
 		do_it--;
@@ -4087,7 +4126,8 @@ void burnFreeMP() {
 
 	boolean eternalCarBatteryUsed = to_boolean(get_property("_eternalCarBatteryUsed"));
 	int nunsVisitsAvailable = 3 - to_int(get_property("nunsVisits"));
-	if (!to_boolean(get_property("sidequestNunsCompleted"))) nunsVisitsAvailable = 0;
+	// The nuns give MP only to the side that finished their sidequest as frat boys.
+	if (get_property("sidequestNunsCompleted") != "fratboy") nunsVisitsAvailable = 0;
 	int campRestsAvailable = total_free_rests() - to_int(get_property("timesRested"));
 
 	int tries = 3;
@@ -4199,7 +4239,7 @@ void smmDailyBudgetedDaycare() {
  if (!get_property("daycareOpen").to_boolean()) return;
  int spent = max(0, get_property("_smm.daily.daycarePaidTurns").to_int());
  int left = smmDailyDaycareBudget(get_property("smm.daily.daycarePaidTurns").to_int(), spent, my_adventures());
- string epoch = today_to_string() + ":" + my_ascensions() + ":" + my_id();
+ string epoch = smmGameDate() + ":" + my_ascensions() + ":" + my_id();
  print("Daycare: paid allocation " + left + "; free first scavenge retained; stat/equipment investment is not a verified Meat or Museum return.", "blue");
  for attempt from 0 to 3 {
   int before = get_property("_daycareGymScavenges").to_int();
@@ -4209,7 +4249,7 @@ void smmDailyBudgetedDaycare() {
   int used = 0;
   try { daycareScavenge(); }
   finally {
-   if (epoch != today_to_string() + ":" + my_ascensions() + ":" + my_id())
+   if (epoch != smmGameDate() + ":" + my_ascensions() + ":" + my_id())
     abort("Daycare: game day changed; no new-day paid allocation was written");
    used = max(0, total_turns_played() - turns);
    spent += used;
@@ -5345,7 +5385,7 @@ void tquillaEats(boolean drippyEats, boolean refillSpleen) {
 	// DRIPPY NUGGET
 	stomachSpace = fullness_limit() - my_fullness();
 	if (drippyEats && ! get_property("_drippyNuggetUsed").to_boolean() && stomachSpace >= 5
-		&& (gameday_to_string() != "Porktober 8" && !today_to_string().contains_text("1031"))) { // not on halloween
+		&& (gameday_to_string() != "Porktober 8" && !isHalloween())) { // not on Halloween (the KoL day)
 		(fullAcquire($item[drippy nugget], 1, 9000) >= 1).assert("tquillaEat: wasn't able to acquire a drippy nugget");
 		ateDrippyNugget = tquillaEat($item[drippy nugget], 0, 1, $item[none]);
 		if (ateDrippyNugget)
@@ -7010,23 +7050,27 @@ void grindSeaLocation(location seaLocation, monster [] targetArray, boolean maxi
 
 // favour stranglin' algae if we don't favourGardener
 void grindOctopusesGarden(int maxPerTurnCost, boolean favourGardener) {
+	string before = get_property("choiceAdventure298");
 	set_property("choiceAdventure298", "3");
 	monster [] monsterArray = {$monster[octopus gardener], $monster[stranglin' algae]};
 	if (!favourGardener) monsterArray = {$monster[stranglin' algae], $monster[octopus gardener]};
-
-	grindSeaLocation($location[An Octopus's Garden], monsterArray, true, maxPerTurnCost);
-
-	set_property("choiceAdventure298", "");
+	try {
+		grindSeaLocation($location[An Octopus's Garden], monsterArray, true, maxPerTurnCost);
+	} finally {
+		set_property("choiceAdventure298", before);
+	}
 }
 
 
 void grindMerkinOutpost(int maxPerTurnCost) {
+	string before = get_property("choiceAdventure312");
 	set_property("choiceAdventure312", "4");
 	monster [] monsterArray = {$monster[mer-kin raider]};
-
-	grindSeaLocation($location[The Mer-Kin Outpost], monsterArray, true, maxPerTurnCost);
-
-	set_property("choiceAdventur312", "");
+	try {
+		grindSeaLocation($location[The Mer-Kin Outpost], monsterArray, true, maxPerTurnCost);
+	} finally {
+		set_property("choiceAdventure312", before);
+	}
 }
 
 

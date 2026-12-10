@@ -48,7 +48,7 @@ void smmDTMuseumReport() {
  int items = 0;
  int topTen = 0;
  int first = 0;
- int verified = 0; int verifiedTen = 0; int verifiedFirst = 0; int queried = 0;
+ int verified = 0; int verifiedTen = 0; int verifiedFirst = 0; int queried = 0; int failedInARow = 0;
  int started = smmMuseumNow();
  int limit = min(20, max(0, smmDSettingInt("museumVerifyLookups")));
  string epoch = smmDEpoch();
@@ -61,10 +61,12 @@ void smmDTMuseumReport() {
   if (goal.known && opening[it] < goal.tenth && now >= goal.tenth) topTen += 1;
   if (goal.known && opening[it] < goal.first_minimum && now >= goal.first_minimum) first += 1;
   boolean fetched = false;
-  if (queried < limit) {
+  // Two failures in a row: the site is down, the rest stays unverified.
+  if (queried < limit && failedInARow < 2) {
    smmDRequireEpoch(epoch);
    fetched = smmMuseumFetch(it);
    queried += 1;
+   failedInARow = fetched ? 0 : failedInARow + 1;
    smmDRequireEpoch(epoch);
   }
   SmmMuseumEntry entry = smmMuseumEntry(it);
@@ -557,7 +559,7 @@ string [int] smmDTPools = {
 	"free rests (each refills Cinch: keep them for Fiesta Exit)|timesRested|0|",
 	"Cinch (Fiesta Exit costs 60 and forces a noncombat)|_cinchUsed|100|item:Cincho de Mayo|force/60",
 	"spikolodon spikes (force a noncombat)|_spikolodonSpikeUses|5|item:Jurassic Parka|force",
-	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge duffel bag|force",
+	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge left ski|force",
 	"Apriling band tuba (forces a noncombat)|_aprilBandTubaUses|3|item:Apriling band tuba|force",
 	"Allied Radio drops (sniper support forces a noncombat)|_alliedRadioDropsUsed|3|item:Allied Radio Backpack|force",
 	"Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force",
@@ -594,7 +596,7 @@ string [int] smmDTPools = {
 	"Time-Spinner minutes|_timeSpinnerMinutesUsed|10|item:Time-Spinner",
 	"free beach walks|_freeBeachWalksUsed|11|item:Beach Comb|1000",
 	"Sweat Out Some Booze|_sweatOutSomeBoozeUsed|3|item:designer sweatpants",
-	"Bastille Battalion|_bastilleGames|1|item:Bastille Battalion control rig",
+	"Bastille Battalion|_bastilleGames|5|item:Bastille Battalion control rig",
 	"molehill mountain|_molehillMountainUsed|1|item:molehill mountain",
 	"pool table|_poolGames|3|item:Clan VIP Lounge key",
 };
@@ -778,7 +780,7 @@ string smmDTDayEndProblem() {
 	return "";
 }
 
-void smmDTReport() {
+void smmDTReportSteps() {
 	string open = smmDTDayEndProblem();
  if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
 
@@ -807,6 +809,14 @@ void smmDTReport() {
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
  print("SMM_DAILY_RESULT " + (open == "" ? "COMPLETE" : "INCOMPLETE: " + open), open == "" ? "green" : "red");
+}
+
+// The report reads today's session log for purchases, the price audit and
+// income: one snapshot serves them all. The audit buys nothing (nobuy).
+void smmDTReport() {
+	smmSpendLogSnapshotBegin();
+	try { smmDTReportSteps(); }
+	finally { smmSpendLogSnapshotEnd(); }
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,4 @@
+# Bash reads its scripts with LF only, and KoLmafia's data files are compared
+# byte for byte: keep them LF on every machine.
+*.sh text eol=lf
+data/*.txt text eol=lf

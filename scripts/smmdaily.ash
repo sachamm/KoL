@@ -15,6 +15,7 @@ script "smmdaily";
 //   smmdaily reset               clear the run lock left by a crashed run
 
 import <smmDailyTasks.ash>
+import <smmPricegun.ash> // smmPricegunFlush
 
 void smmDailyHeader() {
 	print("smmDaily " + smmDEpoch() + ": profile " + smmDSetting("profile") + ", "
@@ -27,7 +28,7 @@ void smmDailyHeader() {
 	if (problem != "") print("&nbsp;&nbsp;cannot run now: " + problem, "red");
 }
 
-void main(string command) {
+void smmDailyCommand(string command) {
 	command = replace_all(create_matcher("^\\s+|\\s+$", command), "");
 	string verb = command;
 	string rest = "";
@@ -104,4 +105,11 @@ void main(string command) {
 	default:
 		abort("Use smmdaily plan | dry | run [phase|task] | status | journal [n] | retry <task> | book | audit | income | fence-status | unfence | settings | reset");
 	}
+}
+
+// Every command may ask Pricegun (a run, dry, book, audit): its answers are
+// saved for the day even when the command aborts.
+void main(string command) {
+	try { smmDailyCommand(command); }
+	finally { smmPricegunFlush(); }
 }

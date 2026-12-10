@@ -200,8 +200,14 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 	// OVERRIDE from properties
 	string overrideString = get_property("smm.ChooseFamiliarOverride");
 	if (overrideString != "") {
-		use_familiar(to_familiar(overrideString));
-		return maxStringAppend(rval, get_property("smm.ChooseFamiliarOverrideEquipString"));
+		// A typo would take the familiar off for every fight: refuse it loudly.
+		familiar override = to_familiar(overrideString);
+		if (override == $familiar[none] || !have_familiar(override))
+			print("smm.ChooseFamiliarOverride = \"" + overrideString + "\" is not a familiar you have; ignoring it.", "red");
+		else {
+			if (!use_familiar(override)) print("chooseFamiliar: could not take out " + override + ".", "orange");
+			return maxStringAppend(rval, get_property("smm.ChooseFamiliarOverrideEquipString"));
+		}
 	}
 
 	// TRACKER
@@ -386,8 +392,6 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 
 		} else {
 			use_familiar($familiar[cookbookbat]);
-			//use_familiar($familiar[Melodramedary]);
-			//use_familiar($familiar[Pocket Professor]);
 		}
 
 		// default familiar equipment for default familiars
@@ -1243,7 +1247,7 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 		maxString = maxStringAppend(maxString, "equip familiar scrapbook");
 
 	// LATTE LOVER'S MEMBER'S MUG -- Gulp Latte: free mp regen, low value
-	if (!"_latteDrinkUsed".get_property().to_boolean() && my_mp() / my_maxmp() <= 0.5 && countHandsUsed(maxString) < 2
+	if (!"_latteDrinkUsed".get_property().to_boolean() && my_mp() * 2 <= my_maxmp() && countHandsUsed(maxString) < 2
 	    && !wantsToEquip(maxString, $slot[off-hand]) && !wantsToNotEquip(maxString, $item[latte lovers member's mug])) {
 		maxString = maxStringAppend(maxString, "equip latte lovers member's mug");
 	}
@@ -2855,15 +2859,6 @@ void maximizeForItemDrop(int turns, location aLocation) {
 
 	string maxString = maximizeStringForItemDrop();
 	maxString = chooseFamiliar("item", aLocation, $monster[none], maxString);
-
-	// 	int professorLecturesAvailable = pocketProfessorLecturesAvailable();
-	// 	if (professorLecturesAvailable > 0) {
-	// 		use_familiar($familiar[Pocket Professor]);
-	// 		if (friars_available())
-	// 			cli_execute("friars familiar"); // we want this for the pocket professor all the time... professor gives adv for exp
-	// 		equip($item[Pocket Professor memory chip]);
-	// 		familiarString = "-familiar";
-	// 	}
 
 	clearAutomateDressup();
 	maximize(maxString, false);

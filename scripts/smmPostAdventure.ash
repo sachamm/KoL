@@ -8,14 +8,6 @@ Turn it on, click the link you want to capture, turn it off...then look in the T
 */
 
 
-void check_doctor_bag_quest() {
-	//print("last adventure: " + get_property("lastAdventure"));
-	if (get_property("lastAdventure") == "A Pound of Cure") {
-		print("adding quest number", "red");
-		int numberOfCompletions = to_int(get_property("_doctorQuestNumber")) + 1;
-		set_property("_doctorQuestNumber", numberOfCompletions);
-	}
-}
 
 
 

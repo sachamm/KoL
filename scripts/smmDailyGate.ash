@@ -106,7 +106,7 @@ int smmDOverpaid(int quantity, int paid, float average) {
 }
 
 string smmDTodaysLog() {
-	string [int] logs = session_logs(1);
+	string [int] logs = smmSpendSessionLogs();
 	return count(logs) > 0 ? logs[0] : "";
 }
 
@@ -343,8 +343,9 @@ void smmDUseFreeMP(string source) {
 
 // Restores MP toward target from free sources only. Never buys a restorer.
 // Returns the MP afterwards.
-// A free restore gives 1,000 MP or more. With a maximum under the low line it
-// would be spent for next to nothing, and again before every task: something
+// A free restore is worth most on a large MP pool (they restore anywhere from
+// 45 MP, an eternal car battery, to a full pool). With a maximum under the low
+// line it would be spent for next to nothing, and again before every task: something
 // is holding maximum MP down, and no restore fixes that.
 boolean smmDMpWorthRestoring(int maxMp) { return maxMp >= smmDSettingInt("mpLow"); }
 

@@ -374,14 +374,15 @@ int smmTGRefresh(int limit) {
     sort queue by keys[value];
     int done = 0;
     int failed = 0;
+    int failedInARow = 0;
     foreach i, it in queue {
         if (done + failed >= limit) break;
         if (smmMuseumStored(it) && smmMuseumNow() - smmMuseumEntry(it).checked < 20 * 3600) break; // everything left is current
-        if (done + failed > 0) waitq(1);
-        if (smmMuseumFetch(it)) done += 1;
-        else { failed += 1; print("Museum ranking not understood for " + it + "; left as it was.", "orange"); }
+        // smmMuseumFetch spaces requests a second apart itself.
+        if (smmMuseumFetch(it)) { done += 1; failedInARow = 0; }
+        else { failed += 1; failedInARow += 1; print("Museum ranking not understood for " + it + "; left as it was.", "orange"); }
         if ((done + failed) % 10 == 0) print("Museum lookups: " + (done + failed) + " of " + min(limit, count(queue)) + "...");
-        if (failed >= 5 && done == 0) { print("Five lookups failed in a row; stopping.", "red"); break; }
+        if (failedInARow >= 5) { print("Five lookups failed in a row; stopping.", "red"); break; }
     }
     return done;
 }

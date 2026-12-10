@@ -32,10 +32,18 @@ if [ ! -f "$JAR" ]; then
 		|| { echo "Could not download KoLmafia r$REVISION."; exit 2; }
 fi
 
+# The commit CI pins for a dependency (.github/workflows/ci.yml), so a local
+# run tests against the same code as CI rather than whatever was cloned first.
+pin() { sed -nE "s|.*ext/$1\" checkout --quiet --detach ([0-9a-f]{40}).*|\1|p" "$REPO/.github/workflows/ci.yml" | head -1; }
 fetch() { # fetch <directory> <url> [branch]
-	[ -d "$RUNTIME/ext/$1" ] && return 0
-	git clone --quiet --depth 1 ${3:+--branch "$3"} "$2" "$RUNTIME/ext/$1" \
-		|| { echo "Could not clone $2."; exit 2; }
+	local dir="$RUNTIME/ext/$1" want; want="$(pin "$1")"
+	if [ ! -d "$dir" ]; then
+		git clone --quiet --depth 1 ${3:+--branch "$3"} "$2" "$dir" || { echo "Could not clone $2."; exit 2; }
+	fi
+	[ -n "$want" ] || { echo "No CI pin for $1 in .github/workflows/ci.yml."; exit 2; }
+	[ "$(git -C "$dir" rev-parse HEAD)" = "$want" ] && return 0
+	{ git -C "$dir" fetch --quiet --depth 1 origin "$want" && git -C "$dir" checkout --quiet --detach "$want"; } \
+		|| { echo "Could not check out $1 at its CI pin $want."; exit 2; }
 }
 KOLUTILS="${SMM_KOLUTILS:-$RUNTIME/ext/KoLUtils}"
 [ -n "${SMM_KOLUTILS:-}" ] || fetch KoLUtils https://github.com/sachamm/KoLUtils.git
@@ -44,7 +52,9 @@ fetch Bastille https://github.com/Ezandora/Bastille.git Release
 fetch Choice-Override https://github.com/Ezandora/Choice-Override.git Release
 
 # Copies, not links: a JavaScript test that loads an ASH file through a link
-# fails with "Module not found" on Linux. Each run copies afresh, so edits show.
+# fails with "Module not found" on Linux. Each run starts from an empty folder
+# and copies afresh, so edits show and a deleted script cannot linger.
+find "${RUNTIME:?}/scripts" -maxdepth 1 -type f -delete
 for f in "$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js "$KOLUTILS"/scripts/*.ash \
 	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" "$RUNTIME/ext/Bastille/scripts/bastille.ash"; do
 	[ -f "$f" ] || continue
@@ -59,8 +69,9 @@ ln -sf "$RUNTIME"/ext/Bastille/data/* "$RUNTIME/data/"
 for f in "$REPO"/data/*; do rm -f "$RUNTIME/data/$(basename "$f")"; cp -R "$f" "$RUNTIME/data/"; done
 
 mafia() { # mafia <gCLI command>...   The empty first line answers the login prompt.
+	# SMM_TZ=<zone> runs KoLmafia in that time zone.
 	( cd "$RUNTIME" && { printf '\n'; printf '%s\n' "$@"; printf 'exit\n'; } \
-		| java -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI 2>&1 )
+		| java ${SMM_TZ:+-Duser.timezone=$SMM_TZ} -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI 2>&1 )
 }
 
 mafia_file() { # Match the production --CLI command-file abort semantics.
@@ -72,15 +83,47 @@ mafia_file() { # Match the production --CLI command-file abort semantics.
 
 # --- 1. everything compiles --------------------------------------------------
 
-for entry in smmdaily.ash fr.ash dc.ash targets.ash; do
+for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash; do
  out="$(mafia "verify $entry")"
  if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
 done
 
+# --- preference names ---------------------------------------------------------
+# Every KoLmafia preference a script reads or writes must exist in this
+# KoLmafia's defaults.txt. A misspelt name reads "" forever or writes a value
+# nothing reads (mokeyPointMonster, _isOysterDay, holidayMultitaskingCharges
+# and choiceAdventur312 did, 2026-12-10). Exempt: names starting smm or _smm,
+# garbo's own, the per-choice choiceAdventureN settings, settings Sacha sets
+# by hand (user_props) and older script-owned names (script_props).
+user_props="dressupGlobalTweakString"
+script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone _floundryFishingSpots" # gbc.ash, fr.ash and smmUtils.ash keep these
+prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
+prop_names() { # prop_names <regex>: the quoted name in each match
+	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
+}
+known_props="$( { unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}'; tr ' ' '\n' <<<"$user_props $script_props"; } | sort -u)"
+used_props="$( { prop_names '(^|[^.A-Za-z_])(set_property|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]'
+	prop_names '((^|[^.A-Za-z_])(get_property|getProperty|property_exists|propertyExists|smmDGet|smmDSet)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]|"[A-Za-z_][A-Za-z0-9_.]*"\.(get_property|set_property)\()'
+	# JavaScript's kolmafia.getProperty("…") and ASH name constants (string kFooKey = "…")
+	prop_names '\.(getProperty|setProperty|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]'
+	prop_names 'string[[:space:]]+k[A-Za-z0-9_]*Key[[:space:]]*=[[:space:]]*"[A-Za-z_][A-Za-z0-9_.]*"'; } | sort -u)"
+unknown_props="$(comm -23 <(printf '%s\n' "$used_props") <(printf '%s\n' "$known_props") \
+	| grep -vE '^(_?smm|_?garbo|choiceAdventure[0-9]+$)' || true)"
+# Names built at run time ("raveCombo" + n): the literal start must begin at
+# least one known name ("_" alone is too short to check).
+prefix_props="$(grep -hv '^[[:space:]]*//' "${prop_sources[@]}" \
+	| grep -oE '(get_property|set_property|getProperty|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*\+' \
+	| sed -E 's/^[^"]*"([^"]+)".*$/\1/' | grep -vE '^(_|_?smm.*|_?garbo.*)$' | sort -u)"
+for p in $prefix_props; do
+	grep -q "^$(sed 's/[.]/\\./g' <<<"$p")" <<<"$known_props" || unknown_props+="${unknown_props:+ }$p*"
+done
+if [ -z "$unknown_props" ]; then pass "every preference the scripts read or write exists in KoLmafia r$REVISION or is listed ($(wc -l <<<"$used_props") names)"
+else fail "preferences that are neither KoLmafia's nor listed: $(tr '\n' ' ' <<<"$unknown_props")"; fi
+
 # --- 2. the ASH tests --------------------------------------------------------
 
-for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmSeaFamilyTest; do
+for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmSeaFamilyTest smmPricegunTest; do
 	out="$(mafia "$t")"
 	verdict="^[[:space:]]*(>[[:space:]]*)?PASS $t:"
 	if grep -Eq "$verdict" <<<"$out"; then pass "$(grep -E "$verdict" <<<"$out" | sed 's/^[[:space:]>]*//')"
@@ -92,6 +135,29 @@ for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMus
 		grep -q "FAIL" <<<"$out" || { echo "  last lines of KoLmafia's output:"; tail -15 <<<"$out" | sed 's/^/  /'; }
 	fi
 done
+
+# The day-key tests again far from UTC (+1245/+1345, a quarter-hour zone):
+# KoL's day must not follow the computer's date. The offset KoLmafia reports
+# proves the zone took effect.
+for t in smmDailyCoreTest smmPricegunTest; do
+	out="$(SMM_TZ=Pacific/Chatham mafia 'ash print("SMM_TZ " + now_to_string("Z"))' "$t")"
+	if grep -Eq '^[[:space:]]*(>[[:space:]]*)?SMM_TZ \+1[23]45' <<<"$out" && grep -Eq "^[[:space:]]*(>[[:space:]]*)?PASS $t:" <<<"$out"; then pass "$t passes in Pacific/Chatham too"
+	else fail "$t in Pacific/Chatham"; grep "SMM_TZ\|FAIL" <<<"$out" | head -10; fi
+done
+
+# Every test file runs here unless it is listed with its reason. A new test
+# that nobody adds to the list above fails this check instead of never running.
+optional_tests="smmDailyStockConsistencyTest smmDailyGarboLoadTest" # need a login / an installed garbo bundle
+unrun=""
+for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
+	name="$(basename "${f%.*}")"
+	grep -qw "$name" <<<"$optional_tests" && continue
+	# Run means listed in the loop above or launched by a mafia call below,
+	# not merely named in a comment.
+	grep -Eq "^for t in (.*[[:space:]])?$name[[:space:];]|mafia(_file)? [\"'](try; )?$name[ \"']" "$REPO/tests/smmdaily-tests.sh" || unrun+="$name "
+done
+if [ -z "$unrun" ]; then pass "every test file in tests/ash runs here or is listed as optional"
+else fail "test files that never run: $unrun"; fi
 
 # The expected abort proves intent must reach disk before a task can act.
 out="$(mafia "smmDailyGarbo -10")"

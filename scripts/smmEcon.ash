@@ -156,8 +156,6 @@ void printItemDrops(ItemDropRecord [int] itemDropsArray, float bonusItemDrop) {
 				break;
 
 			case "p":
-// 			    float ppChance = data.rate * (1.0 + numeric_modifier("Pickpocket Chance").to_float() / 100);
-// 				print(ppChance + "% pickpocket rate for " + data.drop + "@" + historical_price(data.drop) + " (pickpocket only)");
 				noteString += " pickpocket only.";
 				break;
 
@@ -381,30 +379,6 @@ void restoreMPEconomics() {
 		printMPCost(it, itemToMPGainPerMeat[it]);
 	}
 
-// 	print("gulp latte: 'free'");
-// 	print("april shower: 1000mp @" + (3.5 * mall_price($item[shard of double-ice])) + " meat, " + ((3.5 * mall_price($item[shard of double-ice])) / min(1000, my_maxmp())) + " meat/mp");
-// 	print("magical mystery juice: " + ((my_level() * 1.5) + 5) + "mp @45 meat, " + to_string(45 / ((my_level() * 1.5) + 5), "%.3f") + " meat/mp");
-// 	printMPCost($item[mangled finger]);
-// 	printMPCost($item[neurostim pill]);
-// 	printMPCost($item[irradiated turtle]);
-// 	printMPCost($item[orcish hand lotion]);
-// 	printMPCost($item[carbonated water lily]);
-// 	printMPCost($item[honey-dipped locust]);
-// 	printMPCost($item[Monstar energy beverage]);
-// 	printMPCost($item[ancient magi-wipes]);
-// 	printMPCost($item[Doc Galaktik's Invigorating Tonic]);
-// 	printMPCost($item[Dyspepsi-Cola]);
-// 	printMPCost($item[Cloaca-Cola]);
-// 	printMPCost($item[phonics down]);
-// 	printMPCost($item[carbonated soy milk]);
-// 	printMPCost($item[tiny house]);
-// 	printMPCost($item[knob goblin seltzer]);
-// 	printMPCost($item[Notes from the Elfpocalypse, Chapter I]);
-// 	printMPCost($item[Mountain Stream soda]);
-// 	printMPCost($item[dueling turtle]);
-// 	printMPCost($item[elven magi-pack]);
-// 	printMPCost($item[grogpagne]);
-// 	print("Egnaro berry: " + floor(my_maxmp() / 2.0) + " @" + mall_price($item[Egnaro berry]) + " meat, " + (1.0 * mall_price($item[Egnaro berry]) / (my_maxmp() / 2)) + " meat/mp");
 }
 
 

@@ -85,6 +85,7 @@ import <smmMuseumPolicy.ash>
 import <smmDailyPolicy.ash>
 import <smmYeti.ash>
 import <smmResourcePlanner.ash>
+import <smmPricegun.ash>
 
 string smmDietTrim(string s) {
 	matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
@@ -388,23 +389,13 @@ SmmDietPrice smmDietPriceOf(item it) { return smmDietPriceOf(it, false); }
 // average sale price. The average comes from Pricegun: an answer for this
 // item with at least one sale and one history entry. Anything else is
 // "unknown" (0).
-float smmDietParseAverage(string text, int id) {
-	matcher ident = create_matcher("\"itemId\"\\s*:\\s*([0-9]+)", text);
-	if (!ident.find() || ident.group(1).to_int() != id) return 0;
-	if (!create_matcher("\"sales\"\\s*:\\s*\\[\\s*\\{", text).find()) return 0;
-	if (!create_matcher("\"history\"\\s*:\\s*\\[\\s*\\{", text).find()) return 0;
-	matcher dec = create_matcher("\"value\"\\s*:\\s*\\{\\s*\"__decimal__\"\\s*:\\s*\"(-?[0-9]+(?:\\.[0-9]+)?)\"", text);
-	if (dec.find()) return max(0.0, dec.group(1).to_float());
-	matcher num = create_matcher("\"value\"\\s*:\\s*(-?[0-9]+(?:\\.[0-9]+)?)\\s*[,}]", text);
-	if (num.find()) return max(0.0, num.group(1).to_float());
-	return 0;
-}
+float smmDietParseAverage(string text, int id) { return smmPricegunParseAverage(text, id); }
 
 float [item] smmDietAverageCache;  // 0 when unknown
 
 float smmDietAverageSalePrice(item it) {
 	if (!(smmDietAverageCache contains it))
-		smmDietAverageCache[it] = smmDietParseAverage(visit_url("https://pricegun.loathers.net/api/" + to_int(it), false, false), to_int(it));
+		smmDietAverageCache[it] = smmDietParseAverage(smmPricegunResponse(it), to_int(it));
 	return smmDietAverageCache[it];
 }
 
