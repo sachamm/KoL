@@ -78,6 +78,8 @@ void main() {
  check(!sotsRedirectAllowed($location[Domed City of Grimacia]), "a Spaaace parcel zone is not a redirect target without Transpondent");
  check(sotsRedirectAllowed($location[The Haunted Kitchen]), "an ordinary parcel zone can still be a redirect target");
  check(!sotsRedirectAllowed($location[none]), "no parcel zone is never a redirect target");
+ check(smmSotsCanBreathe(5, false) && smmSotsCanBreathe(0, true), "a breathing effect or owned breathing gear allows an underwater parcel zone");
+ check(!smmSotsCanBreathe(0, false), "no breathing effect and no breathing gear refuses an underwater parcel zone");
  if (failures == 0) print("PASS smmDailyMappingTest: " + checks + " checks");
  else print("FAILED smmDailyMappingTest: " + failures + " of " + checks);
 }

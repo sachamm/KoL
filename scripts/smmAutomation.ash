@@ -908,6 +908,10 @@ string maxStringForLocation(location advLocation, string maxString) { // #dressF
 			maxString = maxStringForCyberRealmGear(maxString, ownedCyberRealmGear());
 			break;
 
+		case $location[The Dive Bar]:
+		case $location[Madness Reef]:
+		case $location[The Marinara Trench]:
+		case $location[The Skate Park]:
 		case $location[The Briny Deeps]:
 		case $location[The Brinier Deepers]:
 		case $location[The Briniest Deepests]:
@@ -1491,6 +1495,12 @@ void automate_dressup(location aLocation, string selector, string familiar_selec
 
 int [location] gLockedLocationWaitWarningTime;
 
+// The character can breathe in an underwater zone: an effect now, or owned
+// gear the dressup can require (maxStringForLocation).
+boolean smmSotsCanBreathe(int breathingEffectTurns, boolean ownsBreathingGear) {
+	return breathingEffectTurns > 0 || ownsBreathingGear;
+}
+
 // Sot's parcel zones a redirect may send turns to. The Cyber Realm zones only
 // take cyber skills, which smmConsult does not fight with: on 2026-11-30 the
 // parcel was in Cyberzone 3 and both deeds and nep died there. Shadow Rift
@@ -1506,6 +1516,11 @@ boolean sotsRedirectAllowed(location l) {
 	// was redirected to Domed City of Grimacia after Transpondent ran out; KoL
 	// answered "you don't know the transporter frequency" and the run stopped.
 	if (l.zone == "Spaaace" && have_effect($effect[Transpondent]) <= 0) return false;
+	// An underwater parcel zone needs the character to breathe there. On
+	// 2026-12-10 The Dive Bar was refused twice ("without some way of breathing
+	// underwater") once Mer-kinny Flavor had run out.
+	if (l.environment == "underwater" && !smmDTestMode
+		&& !smmSotsCanBreathe(breatheWaterEffectTurns(), smmSeaBreathingGear("") != $item[none])) return false;
 	return smmDTestMode || can_adventure(l);
 }
 
