@@ -138,7 +138,8 @@ int _gRealMonsterHP;
 // returns the monster's real hp as reported by KoL, not Mafia
 // call with the empty string (or other non-matching string) for the cached value
 // defaults to monster_hp() if it can't figure out the hp from the string and there is no cached value
-int real_monster_hp(string combatResult) {
+// The lowest monster HP the page itself reports, or -1 when it reports none.
+int smmConsultPageMonsterHP(string combatResult) {
 	int rval = -1;
 	string attackResult = combatResult.to_lower_case();
 
@@ -158,6 +159,12 @@ int real_monster_hp(string combatResult) {
 		}
 	}
 
+	return rval;
+}
+
+// The page's monster HP, else the last HP seen, else KoLmafia's own figure.
+int real_monster_hp(string combatResult) {
+	int rval = smmConsultPageMonsterHP(combatResult);
 	if (rval <= 0) {
 		if (_gRealMonsterHP != 0)
 			rval = _gRealMonsterHP;
@@ -1472,7 +1479,7 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 		else if (have_item($item[beehive])) scriptString += "use beehive;";
 		else if (have_item($item[rock band flyers])) scriptString += "use rock band flyers;";
 
-		if (my_mp() / my_maxmp() <= 0.5 && equipped_amount($item[latte lovers member's mug]) >= 1 && !to_boolean(get_property("_latteDrinkUsed")))
+		if (my_mp() * 2 <= my_maxmp() && equipped_amount($item[latte lovers member's mug]) >= 1 && !to_boolean(get_property("_latteDrinkUsed")))
 			scriptString += "skill Gulp Latte;";
 	}
 
@@ -1757,10 +1764,10 @@ int parseDamage(monster foe, int hpBeforeScript, string resultSoFar) {
 		damageDone = parseDamagePerAction(resultSoFar, hpBeforeScript);
 	}
 
-	// THE RESULT PAGE'S OWN STATS, when KoL sent them
+	// THE RESULT PAGE'S OWN STATS, when KoL sent them (no fallback figure)
 	if (damageDone <= 0) {
-		int hpNow = real_monster_hp(resultSoFar);
-		if (hpNow < hpBeforeScript) damageDone = hpBeforeScript - hpNow;
+		int hpNow = smmConsultPageMonsterHP(resultSoFar);
+		if (hpNow >= 0 && hpNow < hpBeforeScript) damageDone = hpBeforeScript - hpNow;
 	}
 
 	// RESYNC
@@ -1903,10 +1910,11 @@ boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 	if (damageDone < 0)
 		return !didAbortMacro;
 
-	// we're still in combat: the result page's stats when KoL sent them (or a
-	// refresh parseDamage already made), else one refresh
-	int hpNow = real_monster_hp(resultPage);
-	if (hpNow >= monHPBeforeScript) hpNow = real_monster_hp(resyncMonsterStats());
+	// we're still in combat: the result page's stats when KoL sent them, else
+	// the HP before less the damage parseDamage measured (no extra request)
+	int hpNow = smmConsultPageMonsterHP(resultPage);
+	if (hpNow < 0 || hpNow >= monHPBeforeScript) hpNow = max(1, monHPBeforeScript - damageDone);
+	_gRealMonsterHP = hpNow;
 	return reconAndKill(foe, hpNow, theAttack, damageDone);
 }
 
@@ -1920,7 +1928,7 @@ string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
 
     // DELIVER YOUR THESIS -- Pocket Professor -- this is here because we want to ensure the custom script is executed before we deliver our thesis
     if (equipped_amount($item[broken champagne bottle]) == 0 && my_familiar() == $familiar[Pocket Professor] && monster_hp(foe) >= 625) {
-		scriptString += "if hasskill deliver your thesis!;skill deliver your thesis!;endif;";
+		scriptString += "if hasskill 7316;skill 7316;endif;";
 	}
 
 	basicStrategy(foe, monHPBeforeScript, scriptString);
@@ -1937,7 +1945,7 @@ void initConsult(monster foe) {
 	if (current_round()>0) {
 		fresh=resyncMonsterStats();
 		if (current_round()==0 || last_monster()!=foe) abort("Combat changed while refreshing its original stats; reassess before automating.");
-		int freshHP = real_monster_hp(fresh); // the refreshed page is the HP baseline too
+		real_monster_hp(fresh); // records the refreshed page's HP as the baseline (_gRealMonsterHP)
 	}
 	gkMonsterOriginalAttack = monster_attack();
 	gkMonsterOriginalDefense = monster_defense();

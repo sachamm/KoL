@@ -54,7 +54,7 @@ void main(string command) {
 		string crafting=smmAcquisitionCraftAdapter;
 		string casting=smmRPCastAdapter;
 		try { smmRPCastAdapter="smmSpendLibraryCast"; smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; smmDRun(rest); }
-		finally { smmRPCastAdapter=casting; smmAcquisitionBuyAdapter=acquisition; smmAcquisitionCraftAdapter=crafting; }
+		finally { smmRPCastAdapter=casting; smmAcquisitionBuyAdapter=acquisition; smmAcquisitionCraftAdapter=crafting; smmPricegunFlush(); }
 		break;
 	case "status":
 		smmDailyHeader();

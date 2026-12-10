@@ -594,7 +594,7 @@ string [int] smmDTPools = {
 	"Time-Spinner minutes|_timeSpinnerMinutesUsed|10|item:Time-Spinner",
 	"free beach walks|_freeBeachWalksUsed|11|item:Beach Comb|1000",
 	"Sweat Out Some Booze|_sweatOutSomeBoozeUsed|3|item:designer sweatpants",
-	"Bastille Battalion|_bastilleGames|1|item:Bastille Battalion control rig",
+	"Bastille Battalion|_bastilleGames|5|item:Bastille Battalion control rig",
 	"molehill mountain|_molehillMountainUsed|1|item:molehill mountain",
 	"pool table|_poolGames|3|item:Clan VIP Lounge key",
 };
@@ -778,7 +778,7 @@ string smmDTDayEndProblem() {
 	return "";
 }
 
-void smmDTReport() {
+void smmDTReportSteps() {
 	string open = smmDTDayEndProblem();
  if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
 
@@ -807,6 +807,14 @@ void smmDTReport() {
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
  print("SMM_DAILY_RESULT " + (open == "" ? "COMPLETE" : "INCOMPLETE: " + open), open == "" ? "green" : "red");
+}
+
+// The report reads today's session log for purchases, the price audit and
+// income: one snapshot serves them all. The audit buys nothing (nobuy).
+void smmDTReport() {
+	smmSpendLogSnapshotBegin();
+	try { smmDTReportSteps(); }
+	finally { smmSpendLogSnapshotEnd(); }
 }
 
 // ---------------------------------------------------------------------------

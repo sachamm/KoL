@@ -413,6 +413,7 @@ string smmIRStateSignature() {
     foreach id, point in smmIRGarden value+="|"+id+":"+point.done+":"+point.reachable;
     // A later batch cannot reuse demand capacity or Museum tiers consumed by
     // an earlier worker. Count total non-case ownership, not inventory moves.
+    // Valued stock stays last: smmIRSignatureParts splits on its first field.
     foreach it, price in smmIRPrices value+="|valuedStock."+it.to_int()+"="+smmIRResaleStock(it);
     return value;
 }
@@ -442,6 +443,8 @@ boolean smmIRBatchable(string kind) {
 // valued-stock entries (part 1).
 string [int] smmIRSignatureParts(string signature) {
     string [int] parts;
+    // smmIRStateSignature appends valued stock last: everything from the first
+    // valued-stock field on is stock, everything before it character state.
     int at=signature.index_of("|valuedStock.");
     parts[0]=at<0 ? signature : signature.substring(0,at);
     parts[1]=at<0 ? "" : signature.substring(at);
@@ -479,11 +482,12 @@ string smmIRMaterialChange(string id, int units, SmmIRResult result, string befo
     if (before!=after) {
         string [int] was=smmIRSignatureParts(before); string [int] now=smmIRSignatureParts(after);
         if (was[0]!=now[0]) return "character state changed (gate, modifier, Sword target or garden)";
-        // Valued stock: what this action itself produced only matters when a
-        // later queued action sells, makes or spends the same item.
+        // Valued stock: what this action produced only matters when a queued
+        // action sells, makes or spends the same item, including this action's
+        // own remaining units (saturation lowers the value of more copies).
         foreach it in smmIRStockChanges(was[1],now[1])
-            foreach other, quantity in queued if (other!=id && quantity>0 && smmIRActionTouches(other,it))
-                return "valued stock of "+it+" changed and a later action uses it";
+            foreach other, quantity in queued if (other==id ? quantity>units : quantity>0 && smmIRActionTouches(other,it))
+                return "valued stock of "+it+" changed and a queued action uses it";
     }
     if (smmIREnabler(smmIRWorkers[id].kind)) return "action changes prices or creates new capacity";
     // Each action priced its ingredients as if it were their only user. Under

@@ -137,6 +137,17 @@ int smmSpendDietPurchases() { return max(0, get_property("_smm.diet.bought").to_
 // Meat still allowed to be spent today. Never more than the Meat on hand.
 // Refresh immediately before every allowance decision, including the buying
 // inside good_night. Purchase requests conservatively overbook partial fills.
+// Today's session log. A report that reads it several times takes one
+// snapshot (smmSpendLogSnapshotOn) instead of reading the file each time.
+boolean smmSpendLogSnapshotOn;
+string [int] smmSpendLogSnapshot;
+string [int] smmSpendSessionLogs() {
+ if (smmSpendLogSnapshotOn) return smmSpendLogSnapshot;
+ return session_logs(1);
+}
+void smmSpendLogSnapshotBegin() { smmSpendLogSnapshot = session_logs(1); smmSpendLogSnapshotOn = true; }
+void smmSpendLogSnapshotEnd() { smmSpendLogSnapshotOn = false; clear(smmSpendLogSnapshot); }
+
 int smmSpendLogOffset;
 int smmSpendLogPurchases;
 boolean smmSpendOperatingVerified;
@@ -153,6 +164,8 @@ string smmSpendOperatingProperty(string key) {
 // (a purchase always moves it).
 int smmSpendOperatingMeat = -1;
 void smmSpendRefreshOperating() {
+ // Purchases change Meat, so unchanged Meat means no new purchase lines to
+ // book. (Store sales not yet withdrawn do not change Meat or purchases.)
  if (!smmSpendOperatingTestMode && smmSpendOperatingVerified && my_meat() == smmSpendOperatingMeat) return;
  smmSpendOperatingMeat = my_meat();
  smmSpendOperatingVerified = false;
@@ -161,7 +174,7 @@ void smmSpendRefreshOperating() {
  string [int] logs;
  if (smmSpendOperatingTestMode) {
   if (smmSpendOperatingTestHasLog) logs[0] = smmSpendOperatingTestLog;
- } else logs = session_logs(1);
+ } else logs = smmSpendSessionLogs();
  if (count(logs) == 0) return;
  smmSpendOperatingVerified = true;
  if (logs[0].length() < smmSpendLogOffset) { smmSpendLogOffset = 0; smmSpendLogPurchases = 0; }
@@ -373,7 +386,7 @@ item smmSpendNPCPants() {
 }
 
 string smmSpendNPCLog() {
-	string [int] logs = session_logs(1);
+	string [int] logs = smmSpendSessionLogs();
 	return count(logs) > 0 ? logs[0] : "";
 }
 
@@ -780,13 +793,15 @@ void smmSpendPortfolio() {
  // the same dead ends every day.
  int today=smmSpendToday(); int retryDays=smmSpendRankRetryDays();
  int [int] misses=smmSpendRankMisses(get_property(kSmmSpendPortfolioMissKey));
+ // With nothing left to spend, only surplus to list is worth a quote.
+ boolean canBuy=smmSpendBudget()>0;
  foreach it in $items[] {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
   int surplus=smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
   int missing=smmMuseumMissing(it,goal);
-  if (missing<=0 && surplus<=0) continue;
+  if (surplus<=0 && (missing<=0 || !canBuy)) continue;
   ids[count(ids)]=it.to_int();
   int estimate=historical_price(it);
   if (estimate>0 && smmSpendRankDue(misses[it.to_int()],today,retryDays))
@@ -801,8 +816,11 @@ void smmSpendPortfolio() {
   // Only the rotation moves the cursor; the ranked head is picked afresh each day.
   if (!smmSpendDryRun() && i>=ranked) set_property("smm.spend.portfolioCursor",id);
   item it=id.to_item();
-  if (i<ranked) misses[id]=today; // cleared below if the quote becomes an offer
   float average=smmSpendAveragePrice(it);
+  // No answer from Pricegun says nothing about the item: no miss is kept, and
+  // once the site is down the rest of the list waits for the next run.
+  if (!smmPricegunAnswered(it)) { if (smmPricegunDown()) break; continue; }
+  if (i<ranked) misses[id]=today; // cleared below if the quote is planned
   if (average<=0 || smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
   int price=mall_price(it);
   if (price<=0) continue;
@@ -828,10 +846,12 @@ void smmSpendPortfolio() {
    if (price>offer.limit) continue;
   }
   offers[count(offers)]=offer;
-  remove misses[id];
  }
- if (!smmSpendDryRun()) set_property(kSmmSpendPortfolioMissKey,smmSpendRankMissString(misses,today,retryDays));
  SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,smmSpendBudget());
+ // A ranked quote that the plan did not take stays a miss, so tomorrow's
+ // ranked head moves on to other candidates.
+ foreach i, choice in plan remove misses[choice.it.to_int()];
+ if (!smmSpendDryRun()) set_property(kSmmSpendPortfolioMissKey,smmSpendRankMissString(misses,today,retryDays));
  print("Spending: portfolio selected "+count(plan)+" actions from "+count(offers)+" verified quotes; listings contribute no spending allowance.","blue");
  foreach i, choice in plan {
   item it=choice.it;
@@ -855,13 +875,22 @@ void smmSpendPortfolio() {
     continue;
    }
   }
-  if (smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation")>0) smmSpendDeposit(it);
+  int spent=smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation");
+  if (spent<=0) continue;
+  smmSpendDeposit(it);
+  // A whole gap bought outright prices a Museum milestone: c* (Meat per
+  // point) is recorded as twice its cost, read by smmMuseumRankValue.
+  int left=choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,smmMuseumGoal(it));
+  if (choice.whole && left<=0) {
+   set_property("smm.museum.placePrice",(2*spent).to_string());
+   set_property("smm.museum.placePriceItem",it.to_string());
+  }
  }
 }
 
 // The whole step. Can run any number of times a day: each run spends only what
 // the budget still allows, so a later run picks up Meat netted since the last.
-void smmSpendRun() {
+void smmSpendRunSteps() {
 	if (!smmSpendEnabled()) {
 		print("Spending is off (smm.spend.enabled=false).", "blue");
 		return;
@@ -884,6 +913,12 @@ void smmSpendRun() {
 		smmSpendReport();
 	}
 	smmSpendPortfolio();
-	smmPricegunFlush();
 	smmSpendDayClose(); // the next day opens from here, so later sales count as its net
+}
+
+// Pricegun answers are saved even when a step aborts, so the next run does
+// not ask the site again.
+void smmSpendRun() {
+	try { smmSpendRunSteps(); }
+	finally { smmPricegunFlush(); }
 }

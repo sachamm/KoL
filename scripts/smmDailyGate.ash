@@ -106,7 +106,7 @@ int smmDOverpaid(int quantity, int paid, float average) {
 }
 
 string smmDTodaysLog() {
-	string [int] logs = session_logs(1);
+	string [int] logs = smmSpendSessionLogs();
 	return count(logs) > 0 ? logs[0] : "";
 }
 

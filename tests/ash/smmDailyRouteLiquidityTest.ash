@@ -62,6 +62,11 @@ void main() {
  string before=smmIRStateSignature(); smmIRTestStock[it]+=1; string after=smmIRStateSignature();
  SmmIRResult result; result.success=true; int [string] queued;
  check(before!=after && smmIRMaterialChange("fixture",1,result,before,after,queued)=="","an action's own output does not replan when no later action uses it");
+ queued["fixture"]=2;
+ check(smmIRMaterialChange("fixture",1,result,before,after,queued).contains_text("stock"),"an action with units still queued replans when its own output's stock changes");
+ queued["fixture"]=1;
+ check(smmIRMaterialChange("fixture",1,result,before,after,queued)=="","an action's last unit does not replan for its own output");
+ remove queued["fixture"];
  SmmIRWork later; later.kind="craft"; later.product=it; smmIRWorkers["later"]=later; queued["later"]=1;
  check(smmIRMaterialChange("fixture",1,result,before,after,queued).contains_text("stock"),"valued stock changes invalidate the queued plan when a later action uses the item");
  queued["later"]=0;

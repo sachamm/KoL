@@ -40,7 +40,7 @@ fetch() { # fetch <directory> <url> [branch]
 	if [ ! -d "$dir" ]; then
 		git clone --quiet --depth 1 ${3:+--branch "$3"} "$2" "$dir" || { echo "Could not clone $2."; exit 2; }
 	fi
-	[ -n "$want" ] || return 0
+	[ -n "$want" ] || { echo "No CI pin for $1 in .github/workflows/ci.yml."; exit 2; }
 	[ "$(git -C "$dir" rev-parse HEAD)" = "$want" ] && return 0
 	{ git -C "$dir" fetch --quiet --depth 1 origin "$want" && git -C "$dir" checkout --quiet --detach "$want"; } \
 		|| { echo "Could not check out $1 at its CI pin $want."; exit 2; }
@@ -96,14 +96,17 @@ done
 # garbo's own, the per-choice choiceAdventureN settings, settings Sacha sets
 # by hand (user_props) and older script-owned names (script_props).
 user_props="dressupGlobalTweakString"
-script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone" # gbc.ash and fr.ash keep these
+script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone _floundryFishingSpots" # gbc.ash, fr.ash and smmUtils.ash keep these
 prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
 prop_names() { # prop_names <regex>: the quoted name in each match
 	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
 }
 known_props="$( { unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}'; tr ' ' '\n' <<<"$user_props $script_props"; } | sort -u)"
 used_props="$( { prop_names '(^|[^.A-Za-z_])(set_property|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]'
-	prop_names '((^|[^.A-Za-z_])(get_property|getProperty|property_exists|propertyExists|smmDGet|smmDSet)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]|"[A-Za-z_][A-Za-z0-9_.]*"\.(get_property|set_property)\()'; } | sort -u)"
+	prop_names '((^|[^.A-Za-z_])(get_property|getProperty|property_exists|propertyExists|smmDGet|smmDSet)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]|"[A-Za-z_][A-Za-z0-9_.]*"\.(get_property|set_property)\()'
+	# JavaScript's kolmafia.getProperty("…") and ASH name constants (string kFooKey = "…")
+	prop_names '\.(getProperty|setProperty|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]'
+	prop_names 'string[[:space:]]+k[A-Za-z0-9_]*Key[[:space:]]*=[[:space:]]*"[A-Za-z_][A-Za-z0-9_.]*"'; } | sort -u)"
 unknown_props="$(comm -23 <(printf '%s\n' "$used_props") <(printf '%s\n' "$known_props") \
 	| grep -vE '^(_?smm|_?garbo|choiceAdventure[0-9]+$)' || true)"
 if [ -z "$unknown_props" ]; then pass "every preference the scripts read or write exists in KoLmafia r$REVISION or is listed ($(wc -l <<<"$used_props") names)"

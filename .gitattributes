@@ -1,1 +1,6 @@
+# Bash reads its scripts with LF only, and KoLmafia's data files and scripts
+# are compared and hashed byte for byte: keep them LF on every machine.
 *.sh text eol=lf
+*.ash text eol=lf
+*.js text eol=lf
+data/*.txt text eol=lf

@@ -3,6 +3,8 @@ import "smmAutomation.ash";
 import "VotingBooth.ash";
 import <smmIotmRoute.ash>
 import <smmSpend.ash>
+import <smmPricegun.ash> // smmPricegunResponse, smmPricegunFlush (also via smmSpend)
+import <smmResourcePlanner.ash> // smmGameDate
 import <smmDailyReceipts.ash>
 import <smmFantasyTargets.ash>
 import <smmPrismDay.ash>
@@ -2464,16 +2466,17 @@ float freeCraftingSalesScore(item result, int quantity, float profitPerTurn) {
 // dc.ash owns Museum parsing, the eleven-item lead, reserves, and holdings.
 // Query its read-only machine interface each time so deficits follow live counts.
 int [item] freeCraftingCollectionTargets;
+// Copies still needed for first place, from the shared Museum policy (stored
+// rankings; only an item never looked up costs one Museum request).
 int freeCraftingCollectionNeed(item result) {
     freeCraftingCollectionTargets[result] = -1;
-    string response = cli_execute_output("dc --dry-run target " + to_int(result));
-    matcher plan = create_matcher("DC_TARGET:([0-9]+):(-?[0-9]+):(-?[0-9]+):([0-9]+):([0-9]+):([0-9]+):([0-9]+)", response);
-    if (!find(plan) || to_int(group(plan, 1)) != to_int(result) || to_int(group(plan, 3)) < 0) return 0;
-    freeCraftingCollectionTargets[result] = to_int(group(plan, 3));
-    return to_int(group(plan, 7));
+    SmmMuseumGoal goal = smmMuseumGoal(result);
+    if (!goal.known) return 0;
+    freeCraftingCollectionTargets[result] = goal.first;
+    return smmMuseumMissing(result, goal);
 }
 
-FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
+FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) {
     FreeCraftingChoice bestSale;
     float [item] costs;
     int [item] turnsFor;
@@ -2499,14 +2502,15 @@ FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
         if (!ready || cost > 10000 || purchaseCost > my_meat()) continue;
         int marketPrice = freeCraftingPrice(result, prices);
         if (marketPrice <= 0) continue;
+        // Neither a sale nor a Display Case copy (valued at most at the mall
+        // quote) can beat a cost the mall quote does not: skip the stock checks,
+        // the Pricegun request and the sales checks.
+        if (marketPrice * to_float(quantity) <= cost) continue;
         foreach ingredient, amount in ingredients
             if (!freeCraftingWellStocked(ingredient, freeCraftingIngredientPrice(ingredient, prices))) { ready = false; break; }
         if (!ready) continue;
         costs[result] = cost;
         turnsFor[result] = turns;
-        // The sale price is at most the mall quote: when even that cannot beat
-        // the cost, skip the Pricegun request and the sales checks.
-        if (marketPrice * to_float(quantity) <= cost) continue;
         float salePrice = min(to_float(marketPrice), freeCraftingExpectedSalePrice(result));
         if (!freeCraftingRegularSales(result)) continue;
         float profit = salePrice * quantity - cost;
@@ -2545,8 +2549,12 @@ FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
         best.salesUnits14d = freeCraftingSalesUnits[result];
         best.salesDays14d = freeCraftingSalesDays[result];
     }
-    smmPricegunFlush();
     return best;
+}
+
+FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
+    try { return bestFreeCraftingChoice(yields, prices); }
+    finally { smmPricegunFlush(); } // saved even when a lookup aborts
 }
 
 int [item] burnFreeCrafting() {
@@ -4052,6 +4060,7 @@ void burnPrismaticBeret() {
 void burnNuns() {
 	print("burnNuns", "green");
 	int do_it = 3 - to_int(get_property("nunsVisits"));
+	if (get_property("sidequestNunsCompleted") != "fratboy") return; // no MP from the nuns
 	maximize("mp", false);
 	while (do_it > 0) {
 		do_it--;
@@ -4082,7 +4091,8 @@ void burnFreeMP() {
 
 	boolean eternalCarBatteryUsed = to_boolean(get_property("_eternalCarBatteryUsed"));
 	int nunsVisitsAvailable = 3 - to_int(get_property("nunsVisits"));
-	if (!to_boolean(get_property("sidequestNunsCompleted"))) nunsVisitsAvailable = 0;
+	// The nuns give MP only to the side that finished their sidequest as frat boys.
+	if (get_property("sidequestNunsCompleted") != "fratboy") nunsVisitsAvailable = 0;
 	int campRestsAvailable = total_free_rests() - to_int(get_property("timesRested"));
 
 	int tries = 3;

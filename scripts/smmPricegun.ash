@@ -5,7 +5,9 @@
 // - answers, and items Pricegun could not answer, are kept in memory and in
 //   one file (smm-pricegun.txt) that holds only the current game day;
 // - live requests are spaced at least a second apart, across runtimes too;
-// - after three failures in a row the runtime stops asking (the site is down).
+// - no more than kSmmPGDailyRequests live requests a day (_smm.pricegun.requests);
+// - an empty or non-JSON reply is a failure: it is remembered in memory only,
+//   never saved, and after three in a row the runtime stops asking.
 import <smmResourcePlanner.ash> // smmGameDate()
 
 string [int] smmPGResponses;   // item id -> answer; "" when Pricegun had none
@@ -14,6 +16,10 @@ boolean smmPGFileLoaded;
 int smmPGRequests;             // live requests sent by this runtime
 int smmPGFailuresInARow;
 string kSmmPGLastKey = "_smm.pricegun.last"; // now_to_int() of the last live request
+string kSmmPGRequestsKey = "_smm.pricegun.requests"; // live requests today, all runtimes
+int kSmmPGDailyRequests = 200;
+string smmPGLoadedDay;         // the KoL day smmPGResponses belongs to
+boolean [int] smmPGFailed;     // items whose request failed this run (not saved)
 
 // Test seam: in fixture mode answers come from smmPGFixture and no request
 // leaves the computer.
@@ -41,8 +47,14 @@ string [int] smmPGReadFile() {
 }
 
 void smmPGLoad() {
-	if (smmPGFileLoaded) return;
+	string day = smmPGDay();
+	if (smmPGFileLoaded && smmPGLoadedDay == day) return;
+	if (smmPGLoadedDay != day) { // a new KoL day: yesterday's answers are stale
+		clear(smmPGResponses); clear(smmPGFailed);
+		smmPGUnsaved = 0; smmPGFailuresInARow = 0;
+	}
 	smmPGFileLoaded = true;
+	smmPGLoadedDay = day;
 	foreach id, response in smmPGReadFile()
 		if (!(smmPGResponses contains id)) smmPGResponses[id] = response;
 }
@@ -50,22 +62,44 @@ void smmPGLoad() {
 // Merges with what other runtimes saved since this one read the file, so no
 // answer is lost. A file from an earlier day is replaced, not kept.
 void smmPricegunFlush() {
-	if (smmPGUnsaved == 0) return;
+	if (smmPGUnsaved == 0 || smmPGLoadedDay != smmPGDay()) return;
 	string [int] merged = smmPGReadFile();
-	foreach id, response in smmPGResponses merged[id] = response;
+	// Another runtime's real answer wins over this one's empty one.
+	foreach id, response in smmPGResponses
+		if (response != "" || !(merged contains id)) merged[id] = response;
 	merged[0] = smmPGDay();
 	if (map_to_file(merged, smmPGFile())) smmPGUnsaved = 0;
 	else print("Pricegun: could not save today's answers; other scripts will ask again.", "orange");
 }
 
 string smmPGFetch(item it) {
-	if (smmPGFixtureMode) { smmPGRequests += 1; return smmPGFixture[it]; }
+	smmPGRequests += 1;
+	set_property(kSmmPGRequestsKey, (get_property(kSmmPGRequestsKey).to_int() + 1).to_string());
+	if (smmPGFixtureMode) return smmPGFixture[it];
 	int last = get_property(kSmmPGLastKey).to_int();
 	if (last > 0 && now_to_int() - last < 1000) waitq(1);
-	smmPGRequests += 1;
 	string response = visit_url("https://pricegun.loathers.net/api/" + it.to_int(), false, false);
 	set_property(kSmmPGLastKey, now_to_int().to_string());
 	return response;
+}
+
+// Whether Pricegun answered for the item today (an answer may still hold no
+// sales). False after a failure, the daily ceiling or the site being down.
+boolean smmPricegunAnswered(item it) {
+	return smmPGResponses contains it.to_int();
+}
+
+// No more live requests this run: the site failed three times in a row or
+// today's share of requests is spent.
+boolean smmPricegunDown() {
+	return smmPGFailuresInARow >= 3
+		|| max(get_property(kSmmPGRequestsKey).to_int(), smmPGRequests) >= kSmmPGDailyRequests;
+}
+
+// A reply that is JSON at all: Pricegun answered, even if it knows nothing
+// about the item. Anything else (empty, an HTML error page) is a failure.
+boolean smmPGAnswered(string response) {
+	return create_matcher("^\\s*(\\{|\\[|null\\s*$)", response).find();
 }
 
 // Pricegun's JSON answer for the item, or "" when it has none.
@@ -74,11 +108,17 @@ string smmPricegunResponse(item it) {
 	int id = it.to_int();
 	smmPGLoad();
 	if (smmPGResponses contains id) return smmPGResponses[id];
-	if (smmPGFailuresInARow >= 3) return ""; // not remembered: tomorrow may answer
-	string response = smmPGFetch(it);
-	boolean usable = smmPGUsable(id, response);
-	smmPGFailuresInARow = usable ? 0 : smmPGFailuresInARow + 1;
-	smmPGResponses[id] = usable ? response : "";
+	if (smmPGFailed contains id) return "";
+	if (smmPricegunDown()) return ""; // tomorrow may answer
+	// The cache file is tab-separated, one entry a line: JSON needs neither.
+	string response = replace_all(create_matcher("[\\t\\r\\n]+", smmPGFetch(it)), " ");
+	if (!smmPGAnswered(response)) { // site trouble: not an answer about the item
+		smmPGFailuresInARow += 1;
+		smmPGFailed[id] = true;
+		return "";
+	}
+	smmPGFailuresInARow = 0;
+	smmPGResponses[id] = smmPGUsable(id, response) ? response : "";
 	smmPGUnsaved += 1;
 	if (smmPGUnsaved >= 10) smmPricegunFlush();
 	return smmPGResponses[id];
