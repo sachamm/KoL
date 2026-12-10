@@ -1,3 +1,5 @@
+import <smmResourcePlanner.ash> // smmGameDate()
+
 // lastKingLiberation is an ascension number, not a date. Only the native
 // kingLiberatedScript event can record the day without guessing from it.
 boolean smmPrismDay(string day, int ascension, string player, string recorded) {
@@ -6,13 +8,13 @@ boolean smmPrismDay(string day, int ascension, string player, string recorded) {
 }
 
 boolean smmPrismDay() {
-    return smmPrismDay(today_to_string(),my_ascensions(),my_id(),get_property("smm.prism.epoch"));
+    return smmPrismDay(smmGameDate(),my_ascensions(),my_id(),get_property("smm.prism.epoch"));
 }
 
 boolean smmRecordPrismDay() {
     if (my_id().to_int()<1 || !get_property("kingLiberated").to_boolean()
         || get_property("lastKingLiberation").to_int()!=my_ascensions()) return false;
-    set_property("smm.prism.epoch",today_to_string()+":"+my_ascensions()+":"+my_id());
+    set_property("smm.prism.epoch",smmGameDate()+":"+my_ascensions()+":"+my_id());
     print("Recorded prism day; Drip preparation and grinding wait until tomorrow.","blue");
     return true;
 }

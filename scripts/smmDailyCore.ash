@@ -1,6 +1,7 @@
 // smmDaily: the engine. See docs/daily-script.md and docs/daily-script-plan.md.
 //
-// This file has no imports and touches no game state beyond reading the
+// This file imports only KoLUtils' smmResourcePlanner.ash (no game actions,
+// for smmGameDate) and touches no game state beyond reading the
 // character's status, so it can be tested in a logged-out KoLmafia
 // (tests/ash/). Everything that spends, casts or adventures lives in the task
 // files, which the engine calls by name.
@@ -12,6 +13,8 @@
 //   on      runs the new implementation, where there is one
 // A task's mode is smm.daily.task.<id> when that is set, else the default of
 // the active profile (smm.daily.profile = legacy | plan).
+
+import <smmResourcePlanner.ash>
 
 // ---------------------------------------------------------------------------
 // Property seam: tests read and write a map instead of real preferences.
@@ -54,7 +57,15 @@ string smmDSetting(string name) {
 	return (smmDSettings contains name) ? smmDSettings[name].fallback : "";
 }
 
-int smmDSettingInt(string name) { return smmDSetting(name).to_int(); }
+// A setting that is not a whole number (a typo such as "1OO") falls back to
+// its declared default instead of to_int()'s silent partial parse.
+int smmDSettingInt(string name) {
+	string value = smmDSetting(name);
+	if (value == "" || is_integer(value)) return value.to_int();
+	string fallback = (smmDSettings contains name) ? smmDSettings[name].fallback : "";
+	print("smmDaily: smm.daily." + name + " = \"" + value + "\" is not a whole number; using " + (fallback == "" ? "0" : fallback) + ".", "orange");
+	return is_integer(fallback) ? fallback.to_int() : 0;
+}
 boolean smmDSettingBool(string name) { return smmDSetting(name) == "true"; }
 
 boolean smmDCoreSettings =
@@ -82,12 +93,13 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("halt", "", "set before a run: stop after this task, then clear this setting");
 
 // ---------------------------------------------------------------------------
-// Day key. The game date is pinned to rollover, and it is the key the resource
-// planner and the spending ledger already use, so nothing has to migrate.
+// Day key. smmGameDate() dates the KoL day, so a run that crosses this
+// computer's midnight keeps one key until the next rollover; the resource
+// planner keys on the same date.
 
 string smmDEpoch() {
 	if (smmDTestMode && smmDTestEpoch != "") return smmDTestEpoch;
-	return today_to_string() + ":" + my_ascensions() + ":" + my_id();
+	return smmGameDate() + ":" + my_ascensions() + ":" + my_id();
 }
 
 void smmDRequireEpoch(string expected) {

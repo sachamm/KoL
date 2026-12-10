@@ -19,7 +19,9 @@ def measure(path):
     turns = []
     cur = None
     marginal = []
-    for line in open(path, errors="replace"):
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        lines = handle.readlines()
+    for line in lines:
         m = re.match(r"\[(\d+)\] (.+)", line)
         if m:
             if cur:

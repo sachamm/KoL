@@ -22,6 +22,7 @@ void smmGuardBuyObserved(item it, int bought, int limit) {
  if (bought > 0) remove smmGuardDeniedBuys[it];
  else if (bought == 0 && limit > 0) smmGuardDeniedBuys[it] = max(smmGuardDeniedBuys[it], limit);
 }
+boolean smmGuardLogSeen;
 void smmGuardReady() {
  if (smmGuardEpoch == "") smmGuardEpoch = smmDEpoch();
  smmDRequireEpoch(smmGuardEpoch);
@@ -29,7 +30,12 @@ void smmGuardReady() {
  if (smmDGet("smm.daily.active") == "" || my_id().to_int() <= 0)
   abort("smmDaily: guarded garbo requires a logged-in active daily run");
  if (!smmSpendStarted()) abort("smmDaily: guarded garbo requires today's opening ledger");
- if (count(session_logs(1)) == 0) abort("smmDaily: guarded garbo requires the purchase log before buying");
+ // Reading the session log costs a full file read, and the adapter calls this
+ // on every guarded buy, use and craft: check it once per worker.
+ if (!smmGuardLogSeen) {
+  if (count(session_logs(1)) == 0) abort("smmDaily: guarded garbo requires the purchase log before buying");
+  smmGuardLogSeen = true;
+ }
 }
 // The Museum reserve of each item as it stood before this worker's first
 // guarded buy of it. Copies garbo buys in order to consume are not collection

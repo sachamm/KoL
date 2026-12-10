@@ -949,9 +949,10 @@ void smmIRGenerateCup() {
     if (jewels<1 || smmIRUseLink(smmIRInventory,$item[Cup of 13s])=="") return;
     item [int] best; float [int] cost;
     // Only tradeable, physically owned inputs. Never destroy an untradeable unlock.
-    foreach it, amount in get_inventory() if (it.tradeable && smmIRMayConsume(it,1)) {
+    // The tier test is free; smmIRMayConsume may ask the Museum and the mall.
+    foreach it, amount in get_inventory() if (it.tradeable) {
         int tier=cup_of_13s_tier(it);
-        if (tier<1 || tier>5) continue;
+        if (tier<1 || tier>5 || !smmIRMayConsume(it,1)) continue;
         float price=smmIRInputValue(it);
         if (!(best contains tier) || price<cost[tier]) { best[tier]=it; cost[tier]=price; }
     }

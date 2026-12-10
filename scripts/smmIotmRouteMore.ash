@@ -484,7 +484,7 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
         int [item] before;
         foreach currency in costs before[currency]=item_amount(currency);
         int product=item_amount(work.product); int meat=my_meat(); int mp=my_mp(); int turns=total_turns_played(); int adventures=my_adventures();
-        buy(shop,1,work.product);
+        if (!buy(shop,1,work.product)) return false;
         foreach currency, amount in costs if (item_amount(currency)!=before[currency]-amount) return false;
         return item_amount(work.product)==product+1 && my_meat()==meat && my_mp()==mp && total_turns_played()==turns
             && my_adventures()==adventures && !handling_choice() && current_round()==0;
@@ -497,7 +497,7 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
         int credits=get_property(work.counter).to_int();
         if (price>credits) return false;
         int before=item_amount(work.product); int meat=my_meat(); int turns=total_turns_played(); int adventures=my_adventures();
-        buy(shop,1,work.product);
+        if (!buy(shop,1,work.product)) return false;
         return item_amount(work.product)==before+1 && get_property(work.counter).to_int()==credits-price
             && my_meat()==meat && total_turns_played()==turns && my_adventures()==adventures && current_round()==0 && !handling_choice();
     }
@@ -560,7 +560,7 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
         int price=smmIRShopPrice(shop,work.product); int balance=get_property("availableSeptEmbers").to_int();
         if (price<1 || price!=work.option || balance-price*copies<max(0,smmIRSetting("emberReserve",0).to_int())) return false;
         int before=item_amount(work.product);
-        buy(shop,copies,work.product);
+        if (!buy(shop,copies,work.product)) return false;
         return item_amount(work.product)>=before+copies && get_property("availableSeptEmbers").to_int()<balance;
     }
     if (work.kind=="more.kiwi") {
@@ -573,11 +573,11 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
         int before=item_amount(work.product);
         int [item] inputBefore;
         foreach input in recipe inputBefore[input]=item_amount(input);
-        buy(shop,copies,work.product);
+        boolean kiwiBought=buy(shop,copies,work.product); // captured: a short buy still books what arrived
         // Count what actually arrived, even when it is fewer than planned.
         smmIRDayBump(work.counter,item_amount(work.product)-before);
         foreach input, amount in recipe if (inputBefore[input]-item_amount(input)!=amount*copies) return false;
-        return item_amount(work.product)==before+copies;
+        return kiwiBought && item_amount(work.product)==before+copies;
     }
     if (work.kind=="more.create") {
         int copies=max(1,work.batch);

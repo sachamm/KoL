@@ -25,14 +25,10 @@ copyrights or resolve conflicting historical grants.
 | --------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `scripts/smmDietOptimizer.ash` | An ASH port of tehtmi's [lethe.xyz calculator](https://www.lethe.xyz/kol/diets.php), which also credits Eleron/houeland. It replaces `scripts/diet.js` (removed 2026-11-25), which carried the same code in JavaScript. | Public adaptation and redistribution permission has not been established, and the repository's default license cannot supply it. Sacha's decision (2026-12-01): the repository stays private and the port stays, credited; ask tehtmi before ever publishing it. The rest of the diet (`smmDiet.ash`, `diet.ash`) is the repository's own. |
 | `scripts/smmHallo.ash`      | `tricktreat.ash` by guyy                                                                                 | Applicable source version and reuse terms still need confirmation.                                                                        |
-| `scripts/endGameSummary.js` | The two starter repositories linked in its header                                                        | Identify actual borrowed expression and the license at the revision used before assigning definitive terms.                               |
 
-The old starter URLs now resolve to
-[loathers/kolmafia-scripts](https://github.com/loathers/kolmafia-scripts) and
-[docrostov/kol-ts-starter](https://github.com/docrostov/kol-ts-starter).
-Their current metadata and notices do not by themselves establish which
-historical code was used. In particular, the latter's package metadata and root
-license name different licenses; that inconsistency needs source tracing.
+`scripts/endGameSummary.js` (an empty stub that loaded jQuery from a remote
+URL) was removed on 2026-12-10, so its starter-repository credit no longer
+applies.
 
 ## Separately installed dependencies
 
@@ -43,9 +39,7 @@ license name different licenses; that inconsistency needs source tracing.
   BSD 3-Clause. Its license does not automatically apply to independent scripts.
   Retain its required notices if incorporating protected code or data.
 - Other imports, including `smmUtils.ash`, `smmResourcePlanner.ash`, and
-  `zlib.ash`, require their own source and license records. The unpinned remote
-  jQuery dependency in `endGameSummary.js` also needs an exact version/source
-  record if retained.
+  `zlib.ash`, require their own source and license records.
 
 Game names, text, and any independently protected data remain subject to their
 owners' rights. An attribution or import statement is a provenance lead, not a

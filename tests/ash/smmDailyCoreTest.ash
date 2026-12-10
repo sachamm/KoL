@@ -15,7 +15,7 @@ void check(boolean ok, string what) {
 }
 
 void same(string got, string want, string what) {
-	// ASH's == ignores case; compare exactly
+	// ASH's == is case-sensitive in r29462 (checked 2026-12-10); this also shows both strings on failure
 	check(length(got) == length(want) && got.index_of(want) == 0, what + ": got '" + got + "', want '" + want + "'");
 }
 
@@ -91,6 +91,9 @@ void testSettings() {
 	same(smmDSetting("museumTurns"), "100", "default setting");
 	smmDSet("smm.daily.museumTurns", "40");
 	check(smmDSettingInt("museumTurns") == 40, "explicit setting wins");
+	smmDSet("smm.daily.museumTurns", "1OO");
+	check(smmDSettingInt("museumTurns") == 100, "a setting that is not a whole number falls back to its declared default");
+	smmDSet("smm.daily.museumTurns", "40");
 	check(!smmDSettingBool("dryRun"), "boolean default");
 	check(smmDSettingBool("garboAutoConfirm"), "approved unattended garbo defaults are enabled by default");
 	smmDSet("smm.daily.garboAutoConfirm", "false");
