@@ -8,6 +8,9 @@
 //   KoLmafia session, and KoLmafia does not retry them (smmExternalVisit);
 // - no more than kSmmPGDailyRequests live requests a day (_smm.pricegun.requests,
 //   shared by the scripts of a session; another KoLmafia process keeps its own);
+// - a day file cut short by a killed writer is left alone once
+//   (_smm.pricegun.tornSeen remembers it) and repaired by the next flush of
+//   any script of the session;
 // - an empty or non-JSON reply is a failure: it is remembered in memory only,
 //   never saved, and after three in a row the runtime stops asking.
 import <smmResourcePlanner.ash> // smmGameDate()
@@ -21,6 +24,7 @@ int smmPGRequestsToday;        // live requests sent by this runtime this KoL da
 int smmPGFailuresInARow;
 string kSmmPGLastKey = "_smm.pricegun.last"; // now_to_int() of the last live request
 string kSmmPGRequestsKey = "_smm.pricegun.requests"; // live requests today, this session's scripts
+string kSmmPGTornSeenKey = "_smm.pricegun.tornSeen"; // the cut day file a flush already left alone (any script)
 int kSmmPGDailyRequests = 200;
 string smmPGLoadedDay;         // the KoL day smmPGResponses belongs to
 boolean [int] smmPGFailed;     // items whose request failed this run (not saved)
@@ -48,18 +52,47 @@ boolean smmPGUsable(int id, string response) {
 	return identity.find() && identity.group(1).to_int() == id;
 }
 
-// Key 0 holds "<day>:<entries>". KoLmafia writes a data file in place (no
-// temporary file), so a read can catch another process's write half done:
-// the entry count proves the file is whole.
-string smmPGHeader(string day, int entries) { return day + ":" + entries; }
+// KoLmafia writes a data file in place (no temporary file), so a read can
+// catch another process's write half done. Key 0 and the highest key both hold
+// "v2:<day>:<entries>"; keys are written in ascending order, so the trailer is
+// the last line, and a file cut anywhere (even inside its last answer) fails.
+int kSmmPGTrailerKey = 2147483647;
+string smmPGHeader(string day, int entries) { return "v2:" + day + ":" + entries; }
+boolean smmPGFileTorn;           // the last read found today's file cut short
+string smmPGTornSignature;       // that file's header and line count
+
+// Writes the day's answers with their header and trailer.
+boolean smmPGWriteFile(string [int] answers, string day) {
+	remove answers[0]; remove answers[kSmmPGTrailerKey];
+	string header = smmPGHeader(day, count(answers));
+	answers[0] = header; answers[kSmmPGTrailerKey] = header;
+	return map_to_file(answers, smmPGFile());
+}
 
 // Today's saved answers, checked again on the way in. A file from another
-// day, or one whose entry count does not match its header, gives nothing.
+// day gives nothing. Today's file cut short (smmPGFileTorn) gives its whole
+// answers: every line but the last, which may be the cut one (file_to_map
+// skips a line cut inside its key, so the highest key is that last line).
 string [int] smmPGReadFile() {
 	string [int] saved; string [int] today;
-	if (!file_to_map(smmPGFile(), saved) || saved[0] != smmPGHeader(smmPGDay(), count(saved) - 1)) return today;
+	smmPGFileTorn = false;
+	if (!file_to_map(smmPGFile(), saved)) return today;
+	string header = smmPGHeader(smmPGDay(), count(saved) - 2);
+	int last = kSmmPGTrailerKey; // no answer is suspect in a whole file
+	if (saved[0] != header || saved[kSmmPGTrailerKey] != header) {
+		smmPGFileTorn = saved[0].starts_with("v2:" + smmPGDay() + ":");
+		if (!smmPGFileTorn) return today;
+		smmPGTornSignature = saved[0] + "|" + count(saved);
+		// A trailer line cut inside its value still came after every answer.
+		// One cut inside its key is skipped, and then the last (whole) answer
+		// is dropped too: at most one extra request.
+		if (!(saved contains kSmmPGTrailerKey)) {
+			last = 0;
+			foreach id in saved if (id > last) last = id;
+		}
+	}
 	foreach id, response in saved
-		if (id > 0 && (response == "" || smmPGUsable(id, response))) today[id] = response;
+		if (id > 0 && id != last && id != kSmmPGTrailerKey && (response == "" || smmPGUsable(id, response))) today[id] = response;
 	return today;
 }
 
@@ -81,12 +114,22 @@ void smmPGLoad() {
 void smmPricegunFlush() {
 	if (smmPGUnsaved == 0 || smmPGLoadedDay != smmPGDay()) return;
 	string [int] merged = smmPGReadFile();
+	// Today's file cut short: another runtime may be writing it, so leave it
+	// and save at the next flush. KoLmafia serves a re-read from its cache
+	// while the file's modified time is unchanged, so the same cut copy at a
+	// later flush means its writer is gone, or finished within the same
+	// timestamp: either way write its whole answers with this runtime's, which
+	// also refreshes every reader's cache.
+	// The cut copy seen is kept in a preference, so a later script's single
+	// flush can repair it too.
+	if (smmPGFileTorn && smmPGTornSignature != smmPGProp(kSmmPGTornSeenKey)) { smmPGSetProp(kSmmPGTornSeenKey, smmPGTornSignature); return; }
 	// Another runtime's real answer wins over this one's empty one.
 	foreach id, response in smmPGResponses
 		if (response != "" || !(merged contains id)) merged[id] = response;
-	remove merged[0];
-	merged[0] = smmPGHeader(smmPGDay(), count(merged));
-	if (map_to_file(merged, smmPGFile())) smmPGUnsaved = 0;
+	if (smmPGWriteFile(merged, smmPGDay())) {
+		smmPGUnsaved = 0;
+		if (smmPGFileTorn) smmPGSetProp(kSmmPGTornSeenKey, ""); // repaired: a later cut copy starts afresh
+	}
 	else print("Pricegun: could not save today's answers; other scripts will ask again.", "orange");
 }
 

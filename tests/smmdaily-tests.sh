@@ -26,11 +26,23 @@ pass() { echo "ok: $*"; }
 # --- the runtime -------------------------------------------------------------
 
 mkdir -p "$RUNTIME/scripts" "$RUNTIME/data" "$RUNTIME/relay" "$RUNTIME/ext"
+# The same checksum CI checks (.github/workflows/ci.yml), on every run. A
+# download goes to a .part file and is moved into place only once it matches.
+JAR_SHA="$(sed -nE "s/.*echo \"([0-9a-f]{64})  .*KoLmafia-$REVISION\.jar.*/\1/p" "$REPO/.github/workflows/ci.yml" | head -1)"
+[ -n "$JAR_SHA" ] || { echo "No KoLmafia r$REVISION checksum in .github/workflows/ci.yml."; exit 2; }
+if command -v sha256sum >/dev/null; then sha256() { sha256sum < "$1" | cut -d' ' -f1; }
+elif command -v shasum >/dev/null; then sha256() { shasum -a 256 < "$1" | cut -d' ' -f1; }
+else echo "Needs sha256sum or shasum to check KoLmafia."; exit 2; fi
 if [ ! -f "$JAR" ]; then
 	echo "Downloading KoLmafia r$REVISION..."
-	curl -fsSL -o "$JAR" "https://github.com/kolmafia/kolmafia/releases/download/r$REVISION/KoLmafia-$REVISION.jar" \
-		|| { echo "Could not download KoLmafia r$REVISION."; exit 2; }
+	curl -fsSL --retry 3 --retry-connrefused -o "$JAR.part" "https://github.com/kolmafia/kolmafia/releases/download/r$REVISION/KoLmafia-$REVISION.jar" \
+		|| { rm -f "$JAR.part"; echo "Could not download KoLmafia r$REVISION."; exit 2; }
+	[ "$(sha256 "$JAR.part")" = "$JAR_SHA" ] \
+		|| { rm -f "$JAR.part"; echo "The KoLmafia r$REVISION download does not match its CI checksum."; exit 2; }
+	mv "$JAR.part" "$JAR"
 fi
+[ "$(sha256 "$JAR")" = "$JAR_SHA" ] \
+	|| { echo "KoLmafia r$REVISION does not match its CI checksum; delete $JAR to download it again."; exit 2; }
 
 # The commit CI pins for a dependency (.github/workflows/ci.yml), so a local
 # run tests against the same code as CI rather than whatever was cloned first.
