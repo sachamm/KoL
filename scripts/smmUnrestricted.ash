@@ -2357,6 +2357,14 @@ int freeCraftingPrice(item it, int [item] prices) {
 // mall stays thin at that quote.
 boolean [item] freeCraftingThinMall;
 
+// An ingredient's cost in a recipe: missing copies at the buy price, copies
+// on hand at their value (the mall quote for a thin-mall ingredient bought
+// from its NPC store, otherwise the same price).
+float freeCraftingIngredientCost(int price, int ownedPrice, int amount, int owned) {
+    int missing = max(0, amount - owned);
+    return price * to_float(missing) + ownedPrice * to_float(amount - missing);
+}
+
 // What buying a thin-mall ingredient from its NPC store adds per copy, or -1
 // when no NPC store sells it above the quote (then the recipe is turned down:
 // an NPC at or under the quote counts as stocked already).
@@ -2574,10 +2582,10 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         foreach ingredient, amount in ingredients {
             int price = freeCraftingIngredientPrice(ingredient, prices);
             if (price <= 0) { ready = false; break; }
-            int missing = max(0, amount - freeCraftingOwned(ingredient));
-            // A thin-mall ingredient's copies on hand keep their mall value.
+            int owned = freeCraftingOwned(ingredient);
+            int missing = max(0, amount - owned);
             int ownedPrice = (freeCraftingThinMall contains ingredient) ? freeCraftingPrice(ingredient, prices) : price;
-            cost += price * to_float(missing) + ownedPrice * to_float(amount - missing);
+            cost += freeCraftingIngredientCost(price, ownedPrice, amount, owned);
             if (cost > kFreeCraftingMaxCost) { ready = false; break; } // no more mall searches for a recipe already too dear
             if (missing > 0 && !can_interact()) { ready = false; break; }
             purchaseCost += price * to_float(missing);

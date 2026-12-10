@@ -77,14 +77,20 @@ void main() {
 	cutFile[cutId]="{\"itemId\":"+cutId+",\"val";
 	map_to_file(cutFile,smmPGFileOverride);
 	check(smmPGReadFile()[tooth.to_int()]==smmPGFixture[tooth] && !(smmPGReadFile() contains cutId),"a later run reads the whole answers of a cut file, not its last one");
-	smmPricegunFlush(); // first sight of this cut file: left alone
+	string [int] cutBefore; file_to_map(smmPGFileOverride,cutBefore);
+	smmPricegunFlush(); // first sight of this cut file: left alone, and remembered for later scripts
+	file_to_map(smmPGFileOverride,after);
+	check(smmPGTestProps[kSmmPGTornSeenKey]==smmPGTornSignature && smmPGUnsaved==1 && count(after)==count(cutBefore) && !(after contains kSmmPGTrailerKey),"the first flush leaves a cut file alone and records it in the shared preference");
+	// Without that record a later script would leave it alone again: the preference is what allows the repair.
+	smmPGTestProps[kSmmPGTornSeenKey]=""; smmPricegunFlush(); file_to_map(smmPGFileOverride,after);
+	check(!(after contains kSmmPGTrailerKey) && smmPGUnsaved==1,"a flush that has no record of the cut file leaves it alone");
 	// A later script flushes once: the cut copy an earlier one left alone is repaired.
 	newRuntime(); smmPGLoad();
 	check(smmPGResponses[tooth.to_int()]==smmPGFixture[tooth] && !(smmPGResponses contains cutId),"a later run loads the whole answers of a cut file");
 	smmPGResponses[lily.to_int()]=""; smmPGUnsaved=1;
 	smmPricegunFlush();
 	file_to_map(smmPGFileOverride,after);
-	check(smmPGUnsaved==0 && after[0]==after[kSmmPGTrailerKey] && (after contains lily.to_int()) && after[tooth.to_int()]==smmPGFixture[tooth] && !(after contains cutId),"a file still cut at the next flush is repaired, without its last (cut) answer");
+	check(smmPGUnsaved==0 && after[0]==after[kSmmPGTrailerKey] && (after contains lily.to_int()) && after[tooth.to_int()]==smmPGFixture[tooth] && !(after contains cutId) && smmPGTestProps[kSmmPGTornSeenKey]=="","a file still cut at the next flush is repaired, without its last (cut) answer, and the record cleared");
 	string [int] trailerCut; file_to_map(smmPGFileOverride,trailerCut);
 	trailerCut[kSmmPGTrailerKey]="v2:2026"; map_to_file(trailerCut,smmPGFileOverride);
 	check(smmPGReadFile()[tooth.to_int()]==smmPGFixture[tooth] && (smmPGReadFile() contains lily.to_int()) && smmPGFileTorn,"a file cut inside its trailer keeps every answer");

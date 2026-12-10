@@ -35,7 +35,7 @@ elif command -v shasum >/dev/null; then sha256() { shasum -a 256 < "$1" | cut -d
 else echo "Needs sha256sum or shasum to check KoLmafia."; exit 2; fi
 if [ ! -f "$JAR" ]; then
 	echo "Downloading KoLmafia r$REVISION..."
-	curl -fsSL --retry 3 -o "$JAR.part" "https://github.com/kolmafia/kolmafia/releases/download/r$REVISION/KoLmafia-$REVISION.jar" \
+	curl -fsSL --retry 3 --retry-connrefused -o "$JAR.part" "https://github.com/kolmafia/kolmafia/releases/download/r$REVISION/KoLmafia-$REVISION.jar" \
 		|| { rm -f "$JAR.part"; echo "Could not download KoLmafia r$REVISION."; exit 2; }
 	[ "$(sha256 "$JAR.part")" = "$JAR_SHA" ] \
 		|| { rm -f "$JAR.part"; echo "The KoLmafia r$REVISION download does not match its CI checksum."; exit 2; }

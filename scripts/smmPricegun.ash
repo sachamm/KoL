@@ -8,6 +8,9 @@
 //   KoLmafia session, and KoLmafia does not retry them (smmExternalVisit);
 // - no more than kSmmPGDailyRequests live requests a day (_smm.pricegun.requests,
 //   shared by the scripts of a session; another KoLmafia process keeps its own);
+// - a day file cut short by a killed writer is left alone once
+//   (_smm.pricegun.tornSeen remembers it) and repaired by the next flush of
+//   any script of the session;
 // - an empty or non-JSON reply is a failure: it is remembered in memory only,
 //   never saved, and after three in a row the runtime stops asking.
 import <smmResourcePlanner.ash> // smmGameDate()
@@ -81,6 +84,8 @@ string [int] smmPGReadFile() {
 		if (!smmPGFileTorn) return today;
 		smmPGTornSignature = saved[0] + "|" + count(saved);
 		// A trailer line cut inside its value still came after every answer.
+		// One cut inside its key is skipped, and then the last (whole) answer
+		// is dropped too: at most one extra request.
 		if (!(saved contains kSmmPGTrailerKey)) {
 			last = 0;
 			foreach id in saved if (id > last) last = id;
@@ -121,7 +126,10 @@ void smmPricegunFlush() {
 	// Another runtime's real answer wins over this one's empty one.
 	foreach id, response in smmPGResponses
 		if (response != "" || !(merged contains id)) merged[id] = response;
-	if (smmPGWriteFile(merged, smmPGDay())) smmPGUnsaved = 0;
+	if (smmPGWriteFile(merged, smmPGDay())) {
+		smmPGUnsaved = 0;
+		if (smmPGFileTorn) smmPGSetProp(kSmmPGTornSeenKey, ""); // repaired: a later cut copy starts afresh
+	}
 	else print("Pricegun: could not save today's answers; other scripts will ask again.", "orange");
 }
 
