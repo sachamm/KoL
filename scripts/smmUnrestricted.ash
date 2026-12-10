@@ -2337,12 +2337,12 @@ int [item] freeCraftingYields() {
     return yields;
 }
 
-// Cache market quotes for this run, so rescanning recipes doesn't repeat searches.
 // A saved price no more than a week old; 0 (unknown) otherwise.
 int freeCraftingSavedPrice(item it) {
     return historical_age(it) <= 7.0 ? max(0, historical_price(it)) : 0;
 }
 
+// Cache market quotes for this run, so rescanning recipes doesn't repeat searches.
 // A mall price under a day old in KoLmafia's price database (its own searches
 // or prices other players shared) is reused rather than searched again.
 int freeCraftingPrice(item it, int [item] prices) {
@@ -2450,8 +2450,20 @@ boolean acquireFreeCraftingIngredients(FreeCraftingChoice choice, int [item] pri
 // Cache stock checks per quoted price. Apply the same market-depth standard
 // to finished goods and every ingredient, including materials already owned.
 boolean [item, int] freeCraftingStockChecks;
+// The most a recipe's ingredients may cost.
+float kFreeCraftingMaxCost = 10000;
+
+// Enough copies to buy at about the quoted price. An NPC store selling it at
+// or under that price has unlimited stock; well_stocked counts only mall
+// listings (and KoL's 100-Meat mall floor fails cheap NPC goods), so those
+// need no mall search.
+boolean freeCraftingNpcStocked(int npc, int quotedPrice) {
+    return npc > 0 && quotedPrice > 0 && npc <= quotedPrice;
+}
+
 boolean freeCraftingWellStocked(item it, int quotedPrice) {
     if (quotedPrice <= 0) return false;
+    if (freeCraftingNpcStocked(npc_price(it), quotedPrice)) return true;
     if (!(freeCraftingStockChecks[it] contains quotedPrice))
         freeCraftingStockChecks[it, quotedPrice] = well_stocked(to_string(it), 20, floor(to_float(quotedPrice) * 1.2));
     return freeCraftingStockChecks[it, quotedPrice];
@@ -2537,12 +2549,12 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
             int price = freeCraftingIngredientPrice(ingredient, prices);
             if (price <= 0) { ready = false; break; }
             cost += price * to_float(amount);
-            if (cost > 10000) { ready = false; break; } // no more mall searches for a recipe already too dear
+            if (cost > kFreeCraftingMaxCost) { ready = false; break; } // no more mall searches for a recipe already too dear
             int missing = max(0, amount - freeCraftingOwned(ingredient));
             if (missing > 0 && !can_interact()) { ready = false; break; }
             purchaseCost += price * to_float(missing);
         }
-        if (!ready || cost > 10000 || purchaseCost > my_meat()) continue;
+        if (!ready || purchaseCost > my_meat()) continue;
         int marketPrice = freeCraftingPrice(result, prices);
         if (marketPrice <= 0) continue;
         // Neither a sale nor a Display Case copy (valued at most at the mall

@@ -11,7 +11,7 @@ void main() {
  check(real_monster_hp("no stats here")==77,"a page without stats keeps the last real HP");
  check(smmConsultPageMonsterHP("no stats here")==-1 && smmConsultPageMonsterHP("<p>HP: 12, Atk: 1, Def: 1, Type: beast</p>")==12,"damage parsing reads only what the page says, -1 when it says nothing");
  check(smmConsultPageMonsterHP("<script>var monsterstats = {\"hp\":\"0\",\"def\":\"5\",\"off\":\"6\"};</script>")==0,"a page that shows 0 HP says 0, not nothing");
- check(real_monster_hp("<script>var monsterstats = {\"hp\":\"0\",\"def\":\"5\",\"off\":\"6\"};</script>")==0 && real_monster_hp("")==0,"a 0 HP reading is kept as the last real HP");
+ check(smmConsultRealHP(-1,0,50)==0 && smmConsultRealHP(-1,-1,50)==50 && smmConsultRealHP(7,0,50)==7,"a 0 HP reading is kept as the last real HP; only no reading at all falls back to KoLmafia's figure");
  DamageRecord [int] bats=expectedDamageDoneAfterBuffs($skill[Summon Cauldron of Bats]);
  check(count(bats)==1 && bats[0].damage==5*my_level() && bats[0].damageTypes==2,"Cauldron uses both published damage components without speculative group or bonus damage");
  SmmRPResource [string] batResources;

@@ -2,6 +2,12 @@ import <smmPricegun.ash>
 int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
+// Writes a day file the way another runtime would: header "<day>:<entries>".
+void writeDayFile(string [int] m, string day) {
+	remove m[0];
+	m[0]=smmPGHeader(day,count(m));
+	map_to_file(m,smmPGFileOverride);
+}
 void newRuntime() { clear(smmPGResponses); clear(smmPGFailed); smmPGFileLoaded=false; smmPGLoadedDay=""; smmPGUnsaved=0; smmPGFailuresInARow=0; smmPGRequestsToday=0; }
 void main() {
 	smmPGFixtureMode=true;
@@ -35,11 +41,11 @@ void main() {
 	// Merge before write: an answer another runtime saved after this one read the file survives.
 	file_to_map(smmPGFileOverride,saved);
 	saved[lily.to_int()]=smmPGFixture[lily];
-	map_to_file(saved,smmPGFileOverride);
+	writeDayFile(saved,smmPGDateOverride);
 	// An answer another runtime saved after this one loaded the file is read, not asked for.
 	int asked=smmPGRequests;
 	saved[$item[ketchup].to_int()]="{\"itemId\":"+$item[ketchup].to_int()+",\"value\":3}";
-	map_to_file(saved,smmPGFileOverride);
+	writeDayFile(saved,smmPGDateOverride);
 	check(smmPricegunResponse($item[ketchup])==saved[$item[ketchup].to_int()] && smmPGRequests==asked,"an answer saved by another runtime since this one loaded is reused without a request");
 	smmPGFixture[$item[Dyspepsi-Cola]]="{\"itemId\":"+$item[Dyspepsi-Cola].to_int()+",\"value\":7}";
 	smmPricegunResponse($item[Dyspepsi-Cola]);
@@ -52,7 +58,11 @@ void main() {
 	check(smmPricegunResponse(tooth)==smmPGFixture[tooth] && smmPGRequests==6,"a new KoL day asks again, even in a running script");
 	smmPricegunFlush();
 	file_to_map(smmPGFileOverride,saved);
-	check(saved[0]=="20261211" && count(saved)==2,"the file holds only the current day");
+	check(saved[0]=="20261211:1" && count(saved)==2,"the file holds only the current day, with its entry count");
+	// A file caught half written (fewer entries than its header says) is not trusted.
+	saved[0]="20261211:5"; map_to_file(saved,smmPGFileOverride);
+	check(count(smmPGReadFile())==0,"a file whose entry count does not match its header gives nothing");
+	writeDayFile(saved,"20261211");
 	// Three failures in a row stop the runtime asking.
 	newRuntime(); smmPGDateOverride="20261212";
 	foreach it in $items[Knob Goblin seltzer, Mountain Stream soda, fortune cookie, ketchup] smmPricegunResponse(it);
@@ -78,7 +88,7 @@ void main() {
 	check(smmPricegunResponse(lily)=="" && smmPGUnsaved==1,"Pricegun's own no-data answer is remembered as empty");
 	string real="{\"itemId\":"+lily.to_int()+",\"value\":5}";
 	string [int] other; other[0]="20261215"; other[lily.to_int()]=real;
-	map_to_file(other,smmPGFileOverride);
+	writeDayFile(other,"20261215");
 	smmPricegunFlush();
 	file_to_map(smmPGFileOverride,saved);
 	check(saved[lily.to_int()]==real,"another runtime's real answer survives this runtime's empty one");
