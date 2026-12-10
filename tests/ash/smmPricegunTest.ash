@@ -57,11 +57,11 @@ void main() {
 	check(saved[0]=="v2:20261211:1" && saved[kSmmPGTrailerKey]==saved[0] && count(saved)==3,"the file holds only the current day, with its entry count at both ends");
 	// A file caught half written is not trusted, wherever the cut falls.
 	saved[0]="v2:20261211:5"; saved[kSmmPGTrailerKey]=saved[0]; map_to_file(saved,smmPGFileOverride);
-	check(count(smmPGReadFile())==0 && smmPGFileTorn,"a file whose entry count does not match its header gives nothing");
+	check(count(smmPGReadFile())==1 && smmPGFileTorn,"a file whose entry count does not match its header is today's file cut short");
 	writeDayFile(saved,"20261211");
 	remove saved[kSmmPGTrailerKey]; // cut inside the last answer: every entry there, the trailer missing
 	saved[tooth.to_int()]="{\"itemId\":"+tooth.to_int()+",\"val"; map_to_file(saved,smmPGFileOverride);
-	check(count(smmPGReadFile())==0 && smmPGFileTorn,"a file cut inside its last answer gives nothing");
+	check(!(smmPGReadFile() contains tooth.to_int()) && smmPGFileTorn,"a file cut inside its last answer does not give that answer");
 	// A flush that finds today's file cut short waits for the next flush rather than drop the other runtime's answers.
 	string [int] before; file_to_map(smmPGFileOverride,before);
 	smmPGResponses[lily.to_int()]=""; smmPGUnsaved=1;
@@ -70,14 +70,24 @@ void main() {
 	check(smmPGUnsaved==1 && count(after)==count(before) && !(after contains lily.to_int()),"a flush leaves a file being written alone and keeps its answers for later");
 	// The same cut file at the next flush: its writer is gone, so its whole answers are kept and the file is repaired.
 	string [int] cutFile; file_to_map(smmPGFileOverride,cutFile);
-	cutFile[$item[ketchup].to_int()]="{\"itemId\":"+$item[ketchup].to_int()+",\"value\":3}";
-	int lastId=0; int wholeId=0; foreach id in cutFile if (id>lastId) lastId=id;
-	foreach id in cutFile if (id>0 && id!=lastId) wholeId=id;
+	cutFile[tooth.to_int()]=smmPGFixture[tooth]; // whole
+	int cutId=lily.to_int(); // one past the highest id: the last line, cut
+	foreach id in cutFile if (id>cutId) cutId=id;
+	cutId+=1;
+	cutFile[cutId]="{\"itemId\":"+cutId+",\"val";
 	map_to_file(cutFile,smmPGFileOverride);
-	smmPGTornSeen=""; smmPricegunFlush(); // first sight of this cut file: left alone
+	check(smmPGReadFile()[tooth.to_int()]==smmPGFixture[tooth] && !(smmPGReadFile() contains cutId),"a later run reads the whole answers of a cut file, not its last one");
+	smmPricegunFlush(); // first sight of this cut file: left alone
+	// A later script flushes once: the cut copy an earlier one left alone is repaired.
+	newRuntime(); smmPGLoad();
+	check(smmPGResponses[tooth.to_int()]==smmPGFixture[tooth] && !(smmPGResponses contains cutId),"a later run loads the whole answers of a cut file");
+	smmPGResponses[lily.to_int()]=""; smmPGUnsaved=1;
 	smmPricegunFlush();
 	file_to_map(smmPGFileOverride,after);
-	check(smmPGUnsaved==0 && after[0]==after[kSmmPGTrailerKey] && (after contains lily.to_int()) && (after contains wholeId) && !(after contains lastId),"a file still cut at the next flush is repaired, without its last (cut) answer");
+	check(smmPGUnsaved==0 && after[0]==after[kSmmPGTrailerKey] && (after contains lily.to_int()) && after[tooth.to_int()]==smmPGFixture[tooth] && !(after contains cutId),"a file still cut at the next flush is repaired, without its last (cut) answer");
+	string [int] trailerCut; file_to_map(smmPGFileOverride,trailerCut);
+	trailerCut[kSmmPGTrailerKey]="v2:2026"; map_to_file(trailerCut,smmPGFileOverride);
+	check(smmPGReadFile()[tooth.to_int()]==smmPGFixture[tooth] && (smmPGReadFile() contains lily.to_int()) && smmPGFileTorn,"a file cut inside its trailer keeps every answer");
 	string [int] old; old[0]="20261211:1"; old[tooth.to_int()]=smmPGFixture[tooth]; map_to_file(old,smmPGFileOverride);
 	check(count(smmPGReadFile())==0 && !smmPGFileTorn,"a file in the old format is not taken for one being written");
 	smmPGUnsaved=1; smmPricegunFlush(); file_to_map(smmPGFileOverride,after);

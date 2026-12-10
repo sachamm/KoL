@@ -31,7 +31,7 @@ void main() {
  check(!freeCraftingScreenOut(0,1000) && !freeCraftingScreenOut(100,0),"an unknown value or cost never screens a recipe out");
  check(freeCraftingScreenUnitCost(500,200)==200 && freeCraftingScreenUnitCost(100,200)==100 && freeCraftingScreenUnitCost(0,200)==200 && freeCraftingScreenUnitCost(0,0)==0,"an NPC price beats a dearer saved price; neither known is unknown");
  check(freeCraftingNpcStocked(50,50) && freeCraftingNpcStocked(40,70) && !freeCraftingNpcStocked(0,50) && !freeCraftingNpcStocked(80,70),"an NPC store at or under the quoted price counts as stocked without a mall search");
-	check(freeCraftingNpcPremium(100,90)==10 && freeCraftingNpcPremium(90,90)==-1 && freeCraftingNpcPremium(0,90)==-1,"a thin mall under the NPC price falls back to the NPC store at the difference; with no dearer NPC the recipe is turned down");
+ check(freeCraftingNpcPremium(100,90)==10 && freeCraftingNpcPremium(90,90)==-1 && freeCraftingNpcPremium(0,90)==-1,"a thin mall under the NPC price falls back to the NPC store at the difference; with no dearer NPC the recipe is turned down");
  int [item] none;
  check(!freeCraftingHistoricallyUnprofitable($item[seal tooth],1,none),"a recipe with no known ingredient cost is never screened out");
  if (failures==0) print("PASS smmDailyBuffsTest: "+checks+" checks");

@@ -2351,8 +2351,10 @@ int freeCraftingPrice(item it, int [item] prices) {
 }
 
 // Ingredients whose mall quote is under the NPC price but too thin to buy
-// from: priced (and bought) at the NPC price instead, for the rest of the run
-// (cleared in burnFreeCrafting).
+// from: bought at the NPC price instead (missing copies priced at it, copies
+// on hand at the mall quote), for the rest of the run (cleared in
+// burnFreeCrafting), even after the recipe that found it is turned down: the
+// mall stays thin at that quote.
 boolean [item] freeCraftingThinMall;
 
 // What buying a thin-mall ingredient from its NPC store adds per copy, or -1
@@ -2527,9 +2529,10 @@ int freeCraftingScreenUnitCost(int saved, int npc) {
 
 // A free screen before any mall search: KoLmafia's saved prices (a week old
 // at most) put the whole batch's value at least a fifth under its ingredients'
-// cost. Neither a sale nor a Display Case copy is valued above the mall price,
-// so only a price that rose by more than that margin within the week could
-// screen out a worthwhile craft; unknown prices (0) never screen a recipe out.
+// cost. The value is the saved mall price, so only a price that rose by more
+// than that margin within the week (or a result that is also a thin-mall NPC
+// ingredient, valued at the NPC price later) could screen out a worthwhile
+// craft; unknown prices (0) never screen a recipe out.
 boolean freeCraftingHistoricallyUnprofitable(item result, int quantity, int [item] ingredients) {
     float value = freeCraftingSavedPrice(result) * to_float(quantity);
     float cost;
@@ -2561,18 +2564,21 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         int [item] ingredients = get_ingredients(result);
         if (count(ingredients) == 0) continue;
         if (freeCraftingHistoricallyUnprofitable(result, quantity, ingredients)) continue;
-        // Once a sale is in hand, a result whose whole batch at its best unit
-        // value cannot beat it is skipped before any ingredient search.
-        if (bestSale.score > 0 && freeCraftingBestUnit(result, prices) * to_float(quantity) / turns <= bestSale.score) continue;
+        // Once a sale is in hand, a result already quoted whose whole batch at
+        // its best unit value cannot beat it is skipped before any ingredient
+        // search (an unquoted one is not searched just for this).
+        if (bestSale.score > 0 && (prices contains result) && freeCraftingBestUnit(result, prices) * to_float(quantity) / turns <= bestSale.score) continue;
         boolean ready = true;
         float cost;
         float purchaseCost;
         foreach ingredient, amount in ingredients {
             int price = freeCraftingIngredientPrice(ingredient, prices);
             if (price <= 0) { ready = false; break; }
-            cost += price * to_float(amount);
-            if (cost > kFreeCraftingMaxCost) { ready = false; break; } // no more mall searches for a recipe already too dear
             int missing = max(0, amount - freeCraftingOwned(ingredient));
+            // A thin-mall ingredient's copies on hand keep their mall value.
+            int ownedPrice = (freeCraftingThinMall contains ingredient) ? freeCraftingPrice(ingredient, prices) : price;
+            cost += price * to_float(missing) + ownedPrice * to_float(amount - missing);
+            if (cost > kFreeCraftingMaxCost) { ready = false; break; } // no more mall searches for a recipe already too dear
             if (missing > 0 && !can_interact()) { ready = false; break; }
             purchaseCost += price * to_float(missing);
         }
