@@ -903,7 +903,7 @@ void smmCSweep(string mode) {
 					print("smmDaily: " + smmCSweepName(mode) + " could not put " + worn[acc] + " back on " + acc + ".", "orange");
 	}
 	smmDSet(kSmmCNewKey, (smmDGet(kSmmCNewKey).to_int() + found).to_string());
-	print("smmDaily: " + smmCSweepName(mode) + " spent " + turns + " turns (" + smmDGet(kSmmCTurnsKey) + " of " + smmDSettingInt("completionTurns")
+	print("smmDaily: " + smmCSweepName(mode) + " spent " + turns + " turns (" + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns")
 		+ " completion turns today): " + found + " new locket monsters, " + letters + " Heartstone letters (now '" + get_property("heartstoneLetters") + "'), "
 		+ pieces + " Leprecondo pieces, " + gear + " familiar equipment from the toy Cupid bow.", "blue");
 }
