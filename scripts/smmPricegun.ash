@@ -13,7 +13,8 @@ import <smmResourcePlanner.ash> // smmGameDate()
 string [int] smmPGResponses;   // item id -> answer; "" when Pricegun had none
 int smmPGUnsaved;              // answers not yet written to the file
 boolean smmPGFileLoaded;
-int smmPGRequests;             // live requests sent by this runtime
+int smmPGRequests;             // live requests sent by this runtime (all days)
+int smmPGRequestsToday;        // live requests sent by this runtime this KoL day
 int smmPGFailuresInARow;
 string kSmmPGLastKey = "_smm.pricegun.last"; // now_to_int() of the last live request
 string kSmmPGRequestsKey = "_smm.pricegun.requests"; // live requests today, all runtimes
@@ -27,6 +28,13 @@ boolean smmPGFixtureMode;
 string [item] smmPGFixture;
 string smmPGFileOverride;
 string smmPGDateOverride;
+string [string] smmPGTestProps; // fixture mode: preferences, since logged out none are stored
+
+string smmPGProp(string key) { return smmPGFixtureMode ? smmPGTestProps[key] : get_property(key); }
+void smmPGSetProp(string key, string value) {
+	if (smmPGFixtureMode) smmPGTestProps[key] = value;
+	else set_property(key, value);
+}
 
 string smmPGFile() { return smmPGFileOverride != "" ? smmPGFileOverride : "smm-pricegun.txt"; }
 string smmPGDay() { return smmPGDateOverride != "" ? smmPGDateOverride : smmGameDate(); }
@@ -51,7 +59,7 @@ void smmPGLoad() {
 	if (smmPGFileLoaded && smmPGLoadedDay == day) return;
 	if (smmPGLoadedDay != day) { // a new KoL day: yesterday's answers are stale
 		clear(smmPGResponses); clear(smmPGFailed);
-		smmPGUnsaved = 0; smmPGFailuresInARow = 0;
+		smmPGUnsaved = 0; smmPGFailuresInARow = 0; smmPGRequestsToday = 0;
 	}
 	smmPGFileLoaded = true;
 	smmPGLoadedDay = day;
@@ -72,14 +80,24 @@ void smmPricegunFlush() {
 	else print("Pricegun: could not save today's answers; other scripts will ask again.", "orange");
 }
 
+// One live request. KoLmafia retries a 502 four more times (over about 15 s)
+// while retryFailedNetworkRequests is on, which would multiply traffic just
+// when the site struggles: it is off for this request only.
 string smmPGFetch(item it) {
-	smmPGRequests += 1;
-	set_property(kSmmPGRequestsKey, (get_property(kSmmPGRequestsKey).to_int() + 1).to_string());
+	smmPGRequests += 1; smmPGRequestsToday += 1;
+	smmPGSetProp(kSmmPGRequestsKey, (smmPGProp(kSmmPGRequestsKey).to_int() + 1).to_string());
 	if (smmPGFixtureMode) return smmPGFixture[it];
 	int last = get_property(kSmmPGLastKey).to_int();
 	if (last > 0 && now_to_int() - last < 1000) waitq(1);
-	string response = visit_url("https://pricegun.loathers.net/api/" + it.to_int(), false, false);
-	set_property(kSmmPGLastKey, now_to_int().to_string());
+	string retry = get_property("retryFailedNetworkRequests");
+	string response;
+	try {
+		set_property("retryFailedNetworkRequests", "false");
+		response = visit_url("https://pricegun.loathers.net/api/" + it.to_int(), false, false);
+	} finally {
+		set_property("retryFailedNetworkRequests", retry);
+		set_property(kSmmPGLastKey, now_to_int().to_string());
+	}
 	return response;
 }
 
@@ -93,7 +111,7 @@ boolean smmPricegunAnswered(item it) {
 // today's share of requests is spent.
 boolean smmPricegunDown() {
 	return smmPGFailuresInARow >= 3
-		|| max(get_property(kSmmPGRequestsKey).to_int(), smmPGRequests) >= kSmmPGDailyRequests;
+		|| max(smmPGProp(kSmmPGRequestsKey).to_int(), smmPGRequestsToday) >= kSmmPGDailyRequests;
 }
 
 // A reply that is JSON at all: Pricegun answered, even if it knows nothing

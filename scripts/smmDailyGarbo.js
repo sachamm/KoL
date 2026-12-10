@@ -37,8 +37,12 @@ exports.main = function (args) {
         km.print("smmDaily: garbo's diet skipped " + quantity + " " + item + " (" + reason + "); garbo goes on with the rest", "orange");
       }
     });
-  adapter.runWorker(worker, args, km, {
-    ready: function () { bridge.smmGuardReady(); },
-    barfHold: function () { return bridge.smmGuardBarfHold(); }
-  });
+  try {
+    adapter.runWorker(worker, args, km, {
+      ready: function () { bridge.smmGuardReady(); },
+      barfHold: function () { return bridge.smmGuardBarfHold(); }
+    });
+  } finally {
+    bridge.smmGuardEndWorker(); // keeps the Pricegun answers the guard asked for
+  }
 };

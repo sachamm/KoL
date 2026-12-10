@@ -135,9 +135,6 @@ boolean macroAborted(string page) {
 
 int _gRealMonsterHP;
 
-// returns the monster's real hp as reported by KoL, not Mafia
-// call with the empty string (or other non-matching string) for the cached value
-// defaults to monster_hp() if it can't figure out the hp from the string and there is no cached value
 // The lowest monster HP the page itself reports, or -1 when it reports none.
 int smmConsultPageMonsterHP(string combatResult) {
 	int rval = -1;
@@ -150,8 +147,7 @@ int smmConsultPageMonsterHP(string combatResult) {
 		rval = rval < 0 ? hp : min(rval, hp);
 	}
 
-	if (rval <= 0) {
-		rval = -1;
+	if (rval < 0) {
 		matcher statblockMatcher = create_matcher("hp: ([0-9,]+), atk: [0-9,]+, def: [0-9,]+, type:", attackResult);
 		while (find(statblockMatcher)) {
 			int hp = to_int(group(statblockMatcher, 1));
@@ -162,7 +158,8 @@ int smmConsultPageMonsterHP(string combatResult) {
 	return rval;
 }
 
-// The page's monster HP, else the last HP seen, else KoLmafia's own figure.
+// Returns the monster's real HP as reported by KoL, not KoLmafia: the page's
+// figure, else the last HP seen (call with "" for it), else monster_hp().
 int real_monster_hp(string combatResult) {
 	int rval = smmConsultPageMonsterHP(combatResult);
 	if (rval <= 0) {
@@ -1298,18 +1295,18 @@ string doClassStun(monster foe, int monsterHP, string scriptSoFar) {
 string doOlfaction(monster foe, string scriptSoFar) {
 	print("doOlfaction");
 	int manaRequired = 0;
-	// Three olfactions a day (dailylimits.txt: _olfactionsUsed).
-	if (to_monster(get_property("olfactedMonster")) != foe && my_mp() > manaRequired + 40 && have_skill($skill[Transcendent Olfaction])
-		&& get_property("_olfactionsUsed").to_int() < 3) {
+	// Three free olfactions a day (dailylimits.txt: _olfactionsUsed); the skill
+	// costs no MP (classskills.txt).
+	if (to_monster(get_property("olfactedMonster")) != foe && have_skill($skill[Transcendent Olfaction])
+		&& get_property("_olfactionsUsed").to_int() < 3)
 		scriptSoFar += "skill Transcendent Olfaction;";
-		manaRequired += 40;
-	}
 	if (to_monster(get_property("_gallapagosMonster")) != foe && my_mp() > manaRequired + 30 && have_skill($skill[Gallapagosian Mating Call])) {
 		scriptSoFar += "skill Gallapagosian Mating Call;";
 		manaRequired += 30;
 	}
-	// Both skills exist only while their item is worn (the latte mug, the
-	// cursed monkey's paw): hasskill keeps the macro from naming a missing skill.
+	// Both skills exist only while their item is worn (the latte mug; the
+	// cursed monkey's paw, and Monkey Point also depends on how many paw wishes
+	// are used): hasskill keeps the macro from naming a missing skill.
 	if (to_monster(get_property("_latteMonster")) != foe && !"_latteCopyUsed".get_property().to_boolean())
 		scriptSoFar += "if hasskill Offer Latte to Opponent;skill Offer Latte to Opponent;endif;";
 	if (to_monster(get_property("monkeyPointMonster")) != foe && have_skill($skill[Monkey Point]))
@@ -1757,12 +1754,8 @@ ActionRecord chooseActionRecord(monster foe, int monsterHP, ActionRecord attackD
 
 
 int parseDamage(monster foe, int hpBeforeScript, string resultSoFar) {
-	int damageDone;
-
-	// PARSE
-	if (damageDone <= 0) { // if that didn't work, try parsing the HTML directly
-		damageDone = parseDamagePerAction(resultSoFar, hpBeforeScript);
-	}
+	// PARSE the HTML directly
+	int damageDone = parseDamagePerAction(resultSoFar, hpBeforeScript);
 
 	// THE RESULT PAGE'S OWN STATS, when KoL sent them (no fallback figure)
 	if (damageDone <= 0) {
@@ -1927,7 +1920,10 @@ string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
 	string scriptString = scriptSoFar;
 
     // DELIVER YOUR THESIS -- Pocket Professor -- this is here because we want to ensure the custom script is executed before we deliver our thesis
-    if (equipped_amount($item[broken champagne bottle]) == 0 && my_familiar() == $familiar[Pocket Professor] && monster_hp(foe) >= 625) {
+    // Once a day (_thesisDelivered). The 625 HP floor is this script's own cut for a
+    // monster worth the stats (shared with Feel Pride), not a game limit.
+    if (equipped_amount($item[broken champagne bottle]) == 0 && my_familiar() == $familiar[Pocket Professor] && monster_hp(foe) >= 625
+        && !get_property("_thesisDelivered").to_boolean()) {
 		scriptString += "if hasskill 7316;skill 7316;endif;";
 	}
 

@@ -486,7 +486,7 @@ string smmIRMaterialChange(string id, int units, SmmIRResult result, string befo
         // action sells, makes or spends the same item, including this action's
         // own remaining units (saturation lowers the value of more copies).
         foreach it in smmIRStockChanges(was[1],now[1])
-            foreach other, quantity in queued if (other==id ? quantity>units : quantity>0 && smmIRActionTouches(other,it))
+            foreach other, quantity in queued if ((other==id ? quantity>units : quantity>0) && smmIRActionTouches(other,it))
                 return "valued stock of "+it+" changed and a queued action uses it";
     }
     if (smmIREnabler(smmIRWorkers[id].kind)) return "action changes prices or creates new capacity";

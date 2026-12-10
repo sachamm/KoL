@@ -1,8 +1,8 @@
 import <smmIotmRoute.ash>
 
-void main(string command) {
+void iotmrouteCommand(string command) {
     command=replace_all(create_matcher("^\\s+|\\s+$",command.to_lower_case()),"");
-    try { switch (command) {
+    switch (command) {
     case "":
     case "plan": smmIRDailyRoute(false,false); break;
     case "plan-free": smmIRDailyRoute(true,false); break;
@@ -20,6 +20,11 @@ void main(string command) {
         print("Cleared route lock. Daily usage and turn accounting were preserved.");
         break;
     default: abort("Use iotmroute plan | plan-free | run | free | status | reset");
-    } }
-    finally { smmPricegunFlush(); } // Pricegun answers the route asked for are kept for the day
+    }
+}
+
+// Pricegun answers the route asked for are kept for the day, even on an abort.
+void main(string command) {
+    try { iotmrouteCommand(command); }
+    finally { smmPricegunFlush(); }
 }

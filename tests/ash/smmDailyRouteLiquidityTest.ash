@@ -62,8 +62,12 @@ void main() {
  string before=smmIRStateSignature(); smmIRTestStock[it]+=1; string after=smmIRStateSignature();
  SmmIRResult result; result.success=true; int [string] queued;
  check(before!=after && smmIRMaterialChange("fixture",1,result,before,after,queued)=="","an action's own output does not replan when no later action uses it");
+ SmmIRWork own; own.kind="craft"; own.product=it; smmIRWorkers["fixture"]=own;
  queued["fixture"]=2;
  check(smmIRMaterialChange("fixture",1,result,before,after,queued).contains_text("stock"),"an action with units still queued replans when its own output's stock changes");
+ SmmIRWork elsewhere; elsewhere.kind="craft"; elsewhere.product=$item[ketchup]; smmIRWorkers["fixture"]=elsewhere;
+ check(smmIRMaterialChange("fixture",1,result,before,after,queued)=="","an incidental stock change the action does not use does not replan");
+ smmIRWorkers["fixture"]=own;
  queued["fixture"]=1;
  check(smmIRMaterialChange("fixture",1,result,before,after,queued)=="","an action's last unit does not replan for its own output");
  remove queued["fixture"];

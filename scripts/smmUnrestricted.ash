@@ -2338,8 +2338,9 @@ int [item] freeCraftingYields() {
 }
 
 // Cache market quotes for this run, so rescanning recipes doesn't repeat searches.
+// A mall price KoLmafia saw in the last day is reused rather than searched again.
 int freeCraftingPrice(item it, int [item] prices) {
-	if (!(prices contains it)) prices[it] = it.tradeable ? mall_price(it) : 0;
+	if (!(prices contains it)) prices[it] = it.tradeable ? mall_price(it, 1.0) : 0;
 	return prices[it];
 }
 
@@ -2476,6 +2477,24 @@ int freeCraftingCollectionNeed(item result) {
     return smmMuseumMissing(result, goal);
 }
 
+// A free screen before any mall search: KoLmafia's saved prices put the whole
+// batch's value at least a fifth under its ingredients' cost. Neither a sale nor
+// a Display Case copy is valued above the mall price, so nothing worth crafting
+// is lost; unknown prices (0) never screen a recipe out.
+boolean freeCraftingHistoricallyUnprofitable(item result, int quantity, int [item] ingredients) {
+    float value = historical_price(result) * to_float(quantity);
+    if (value <= 0) return false;
+    float cost;
+    foreach ingredient, amount in ingredients {
+        int price = historical_price(ingredient);
+        int npc = npc_price(ingredient);
+        if (npc > 0 && (price <= 0 || npc < price)) price = npc;
+        if (price <= 0) return false;
+        cost += price * to_float(amount);
+    }
+    return value * 1.25 <= cost;
+}
+
 FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) {
     FreeCraftingChoice bestSale;
     float [item] costs;
@@ -2488,6 +2507,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         if (turns <= 0) continue;
         int [item] ingredients = get_ingredients(result);
         if (count(ingredients) == 0) continue;
+        if (freeCraftingHistoricallyUnprofitable(result, quantity, ingredients)) continue;
         boolean ready = true;
         float cost;
         float purchaseCost;

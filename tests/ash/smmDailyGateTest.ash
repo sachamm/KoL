@@ -332,6 +332,22 @@ void testRankRetry() {
 	int [int] misses = smmSpendRankMisses("123:19999,456:19990,bad");
 	check(count(misses) == 2 && misses[123] == 19999, "misses are read back");
 	same(smmSpendRankMissString(misses, 20000, 3), "123:19999", "misses past the retry window are dropped");
+	SmmSpendQuoteStep step = smmSpendQuoteStep(true, false);
+	check(step.quote && step.moveCursor && !step.stop, "an answered item is quoted and the rotation moves past it");
+	step = smmSpendQuoteStep(false, true);
+	check(step.stop && !step.moveCursor && !step.quote, "when Pricegun goes down on an item the rotation stops there and keeps its place");
+	step = smmSpendQuoteStep(false, false);
+	check(!step.stop && step.moveCursor && !step.quote, "one item Pricegun cannot answer is passed over without a quote or a miss");
+	step = smmSpendQuoteStep(true, true);
+	check(step.quote && !step.stop, "an item answered just before the ceiling is still quoted");
+	check(smmSpendPortfolioCandidate(2, 0, false) && smmSpendPortfolioCandidate(0, 3, true), "surplus, or a gap with budget, is a portfolio candidate");
+	check(!smmSpendPortfolioCandidate(0, 3, false) && !smmSpendPortfolioCandidate(0, 0, true), "with no budget a gap is not quoted; nothing to do is no candidate");
+	int [int] ranked; ranked[11] = 20000; ranked[12] = 20000;
+	SmmPortfolioOffer [int] planned; planned[0].it = 12.to_item();
+	smmSpendClearPlannedMisses(ranked, planned);
+	check((ranked contains 11) && !(ranked contains 12), "a ranked quote the plan did not take stays a miss; a planned one does not");
+	check(smmSpendPlacePrice(true, 0, 5000) == 10000, "a whole gap bought outright records c* as twice its cost");
+	check(smmSpendPlacePrice(true, 2, 5000) == 0 && smmSpendPlacePrice(false, 0, 5000) == 0 && smmSpendPlacePrice(true, 0, 0) == 0, "a partial buy, a sale-priced buy or nothing spent records no c*");
 	check(smmDTasks[smmDTaskIndex["nightcap.before"]].spends_turns, "nightcap.before goes through the engine's turn gate");
 }
 

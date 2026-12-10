@@ -69,8 +69,9 @@ ln -sf "$RUNTIME"/ext/Bastille/data/* "$RUNTIME/data/"
 for f in "$REPO"/data/*; do rm -f "$RUNTIME/data/$(basename "$f")"; cp -R "$f" "$RUNTIME/data/"; done
 
 mafia() { # mafia <gCLI command>...   The empty first line answers the login prompt.
+	# SMM_TZ=<zone> runs KoLmafia in that time zone.
 	( cd "$RUNTIME" && { printf '\n'; printf '%s\n' "$@"; printf 'exit\n'; } \
-		| java -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI 2>&1 )
+		| java ${SMM_TZ:+-Duser.timezone=$SMM_TZ} -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI 2>&1 )
 }
 
 mafia_file() { # Match the production --CLI command-file abort semantics.
@@ -109,6 +110,14 @@ used_props="$( { prop_names '(^|[^.A-Za-z_])(set_property|setProperty|remove_pro
 	prop_names 'string[[:space:]]+k[A-Za-z0-9_]*Key[[:space:]]*=[[:space:]]*"[A-Za-z_][A-Za-z0-9_.]*"'; } | sort -u)"
 unknown_props="$(comm -23 <(printf '%s\n' "$used_props") <(printf '%s\n' "$known_props") \
 	| grep -vE '^(_?smm|_?garbo|choiceAdventure[0-9]+$)' || true)"
+# Names built at run time ("raveCombo" + n): the literal start must begin at
+# least one known name ("_" alone is too short to check).
+prefix_props="$(grep -hv '^[[:space:]]*//' "${prop_sources[@]}" \
+	| grep -oE '(get_property|set_property|getProperty|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*\+' \
+	| sed -E 's/^[^"]*"([^"]+)".*$/\1/' | grep -vE '^(_|_?smm.*|_?garbo.*)$' | sort -u)"
+for p in $prefix_props; do
+	grep -q "^$(sed 's/[.]/\\./g' <<<"$p")" <<<"$known_props" || unknown_props+="${unknown_props:+ }$p*"
+done
 if [ -z "$unknown_props" ]; then pass "every preference the scripts read or write exists in KoLmafia r$REVISION or is listed ($(wc -l <<<"$used_props") names)"
 else fail "preferences that are neither KoLmafia's nor listed: $(tr '\n' ' ' <<<"$unknown_props")"; fi
 
@@ -125,6 +134,15 @@ for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMus
 		# no verdict at all means KoLmafia itself did not get through the script: show where it stopped
 		grep -q "FAIL" <<<"$out" || { echo "  last lines of KoLmafia's output:"; tail -15 <<<"$out" | sed 's/^/  /'; }
 	fi
+done
+
+# The day-key tests again far from UTC (+1245/+1345, a quarter-hour zone):
+# KoL's day must not follow the computer's date. The offset KoLmafia reports
+# proves the zone took effect.
+for t in smmDailyCoreTest smmPricegunTest; do
+	out="$(SMM_TZ=Pacific/Chatham mafia 'ash print("SMM_TZ " + now_to_string("Z"))' "$t")"
+	if grep -Eq '^SMM_TZ \+1[23]45' <<<"$out" && grep -Eq "^[[:space:]]*(>[[:space:]]*)?PASS $t:" <<<"$out"; then pass "$t passes in Pacific/Chatham too"
+	else fail "$t in Pacific/Chatham"; grep "SMM_TZ\|FAIL" <<<"$out" | head -10; fi
 done
 
 # Every test file runs here unless it is listed with its reason. A new test

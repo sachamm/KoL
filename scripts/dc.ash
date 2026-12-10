@@ -255,7 +255,9 @@ DCFirstPlacePlan dcFirstPlacePlan(item it) {
         if (cached.is_integer() && to_int(cached) >= 0)
             highestOther = to_int(cached);
         else {
-            highestOther = dcHighestOther(visit_url("https://museum.loathers.net/item/" + to_int(it), false, false), to_int(my_id()));
+            // A fresh page, once a day per item: first place needs today's rival
+            // count, not the stored ranking. smmMuseumVisit spaces the requests.
+            highestOther = dcHighestOther(smmMuseumVisit(to_int(it)), to_int(my_id()));
             if (highestOther >= 0) set_property(key, highestOther);
         }
     }

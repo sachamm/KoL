@@ -27,7 +27,7 @@ void smmDailyHeader() {
 	if (problem != "") print("&nbsp;&nbsp;cannot run now: " + problem, "red");
 }
 
-void main(string command) {
+void smmDailyCommand(string command) {
 	command = replace_all(create_matcher("^\\s+|\\s+$", command), "");
 	string verb = command;
 	string rest = "";
@@ -54,7 +54,7 @@ void main(string command) {
 		string crafting=smmAcquisitionCraftAdapter;
 		string casting=smmRPCastAdapter;
 		try { smmRPCastAdapter="smmSpendLibraryCast"; smmAcquisitionBuyAdapter="smmSpendLibraryBuy"; smmAcquisitionCraftAdapter="smmSpendLibraryCraft"; smmDRun(rest); }
-		finally { smmRPCastAdapter=casting; smmAcquisitionBuyAdapter=acquisition; smmAcquisitionCraftAdapter=crafting; smmPricegunFlush(); }
+		finally { smmRPCastAdapter=casting; smmAcquisitionBuyAdapter=acquisition; smmAcquisitionCraftAdapter=crafting; }
 		break;
 	case "status":
 		smmDailyHeader();
@@ -104,4 +104,11 @@ void main(string command) {
 	default:
 		abort("Use smmdaily plan | dry | run [phase|task] | status | journal [n] | retry <task> | book | audit | income | fence-status | unfence | settings | reset");
 	}
+}
+
+// Every command may ask Pricegun (a run, dry, book, audit): its answers are
+// saved for the day even when the command aborts.
+void main(string command) {
+	try { smmDailyCommand(command); }
+	finally { smmPricegunFlush(); }
 }
