@@ -18,7 +18,7 @@ int smmIRGardenHorizon;
 
 int smmIRGardenDays(string since) {
     if (since=="") return 100000;
-    return max(0,round((date_to_timestamp("yyyyMMdd",today_to_string())-date_to_timestamp("yyyyMMdd",since))/86400000.0));
+    return max(0,round((date_to_timestamp("yyyyMMdd",smmGameDate())-date_to_timestamp("yyyyMMdd",since))/86400000.0));
 }
 
 void smmIRGardenBreakfast(boolean managed) {
@@ -35,7 +35,7 @@ void smmIRGardenBreakfast(boolean managed) {
 }
 
 boolean smmIRGardenMayChange() {
-    if (get_property("smm.IR.gardenChangeDate")==today_to_string() || get_property("smm.IR.gardenAttemptDate")==today_to_string()) return false;
+    if (get_property("smm.IR.gardenChangeDate")==smmGameDate() || get_property("smm.IR.gardenAttemptDate")==smmGameDate()) return false;
     if (get_property("smm.IR.gardenHoldAscension")==my_ascensions().to_string()
         && smmIRGardenDays(get_property("smm.IR.gardenHoldStart"))<get_property("smm.IR.gardenHoldDays").to_int()) return false;
     return true;
@@ -149,12 +149,12 @@ void smmIRGardenEvaluate(boolean commit) {
     smmIRGardenHorizon=max(1,min(60,smmIRSetting("gardenHorizon",14).to_int()));
     string current=my_garden_type(); int [item] camp=get_campground();
     string observed=get_property("smm.IR.gardenObservedType");
-    boolean external_change=get_property("smm.IR.gardenObservedDate")==today_to_string() && observed!="" && observed!=current;
+    boolean external_change=get_property("smm.IR.gardenObservedDate")==smmGameDate() && observed!="" && observed!=current;
     if (commit) {
         smmIRGardenBreakfast(true);
         if (external_change)
-            set_property("smm.IR.gardenChangeDate",today_to_string());
-        set_property("smm.IR.gardenObservedDate",today_to_string()); set_property("smm.IR.gardenObservedType",current);
+            set_property("smm.IR.gardenChangeDate",smmGameDate());
+        set_property("smm.IR.gardenObservedDate",smmGameDate()); set_property("smm.IR.gardenObservedType",current);
     }
     string [int] types={"black_rose","rock","mushroom","grass","thanksgarden"};
     item [int] seeds={$item[black garden rose],$item[packet of rock seeds],$item[packet of mushroom spores],$item[packet of tall grass seeds],$item[packet of thanksgarden seeds]};
@@ -260,15 +260,15 @@ void smmIRGardenGenerate() {
 boolean smmIRGardenDispatch(SmmIRWork work) {
     if (work.kind=="garden.switch") {
         if (!smmIRGardenMayChange() || my_garden_type()==work.parameters || available_amount(work.product)<1) return false;
-        set_property("smm.IR.gardenAttemptDate",today_to_string()); // no second attempt even after an ambiguous response
+        set_property("smm.IR.gardenAttemptDate",smmGameDate()); // no second attempt even after an ambiguous response
         string before=my_garden_type();
         use(1,work.product); smmIRVisit("campground.php");
         if (my_garden_type()!=work.parameters || my_garden_type()==before) {
             smmIRChosenGarden=my_garden_type(); set_property("smm.IR.gardenPlan",smmIRChosenGarden);
             return false;
         }
-        set_property("smm.IR.gardenChangeDate",today_to_string()); set_property("smm.IR.gardenObservedType",work.parameters);
-        set_property("smm.IR.gardenHoldStart",today_to_string()); set_property("smm.IR.gardenHoldDays",smmIRGardenHorizon);
+        set_property("smm.IR.gardenChangeDate",smmGameDate()); set_property("smm.IR.gardenObservedType",work.parameters);
+        set_property("smm.IR.gardenHoldStart",smmGameDate()); set_property("smm.IR.gardenHoldDays",smmIRGardenHorizon);
         set_property("smm.IR.gardenHoldAscension",my_ascensions());
         clear(smmIRGarden);
         if (work.parameters=="black_rose") { smmIRGarden=smmIRParseGarden(smmIRVisit("campground.php?action=rosegarden")); smmIRLeaveChoice(1637,2); }

@@ -6,5 +6,6 @@ since r29462;
 import <smmDiet.ash>
 
 void main(string args) {
-	smmDietMain(args);
+	try { smmDietMain(args); }
+	finally { smmPricegunFlush(); }
 }

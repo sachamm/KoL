@@ -253,12 +253,6 @@ void smmDLSpacegate() {
 	dailyGrindEnd("spacegate");
 }
 
-// fr.ash picks the reward closest to Museum #1 (smm.frTarget names one instead)
-string smmDLFantasyRealmReady() {
-	if (get_property("_fantasyRealmDone").to_boolean()) return ""; // still deposits the reward
-	return smmDLControls("fantasyRealm");
-}
-
 // About 6 adventures for each hour left on the G. E. M.: 30 for a fresh visit
 // (fr.ash asks before starting one with fewer). None once it is done, when
 // all that is left is depositing the reward.

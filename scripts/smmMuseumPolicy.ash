@@ -131,7 +131,8 @@ int smmMuseumHeld(item it) {
     SmmMuseumGoal goal=smmMuseumGoal(it);
     if (goal.known) {
         held=min(held,max(0,goal.first-smmMuseumDisplay(it)));
-        set_property("smm.IR.museumHold."+it.to_int(),held);
+        // Write only a change: this runs inside the portfolio's candidate loop.
+        if (get_property("smm.IR.museumHold."+it.to_int()).to_int()!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
     }
     return held;
 }

@@ -61,12 +61,21 @@ string smmDSetting(string name) {
 // its declared default instead of to_int()'s silent partial parse.
 int smmDSettingInt(string name) {
 	string value = smmDSetting(name);
-	if (value == "" || is_integer(value)) return value.to_int();
+	// is_integer accepts digits beyond a 64-bit int, which to_int reads as 0.
+	if (value == "" || (is_integer(value) && length(value) < 19)) return value.to_int();
 	string fallback = (smmDSettings contains name) ? smmDSettings[name].fallback : "";
 	print("smmDaily: smm.daily." + name + " = \"" + value + "\" is not a whole number; using " + (fallback == "" ? "0" : fallback) + ".", "orange");
 	return is_integer(fallback) ? fallback.to_int() : 0;
 }
-boolean smmDSettingBool(string name) { return smmDSetting(name) == "true"; }
+// ASH's == is case-sensitive, so "True" is read as true too; anything other
+// than true or false falls back to the declared default with a warning.
+boolean smmDSettingBool(string name) {
+	string value = smmDSetting(name).to_lower_case();
+	if (value == "true" || value == "false" || value == "") return value == "true";
+	string fallback = (smmDSettings contains name) ? smmDSettings[name].fallback.to_lower_case() : "false";
+	print("smmDaily: smm.daily." + name + " = \"" + smmDSetting(name) + "\" is not true or false; using " + fallback + ".", "orange");
+	return fallback == "true";
+}
 
 boolean smmDCoreSettings =
 	smmDDeclare("profile", "plan", "legacy = today's code in the new order; plan = the plan's target (garbo as the Meat engine, Oasis and sandworms off)")

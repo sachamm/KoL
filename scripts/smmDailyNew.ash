@@ -72,24 +72,12 @@ void smmDNFishingWorker() {
 }
 void smmDNFishing() { smmDNGrind("fishing", "smmDNFishingWorker", "smmDNFishingDone"); }
 
-boolean smmDNBountyDone() { return get_property("_smm.BountyCheckDone").to_boolean(); }
-
 // The run stops here when smm.dailyGrind.useBanishers or highItem says so.
 void smmDNHold() { smmDStopRun = smmDLHoldNow(); }
-
-// Read-only: garbageChampagneCharge() can fold the tote.
-boolean smmDNChampagneDone() {
-	return smmDNChampagneSpent(get_property("garbageChampagneCharge").to_int(), get_property("_garbageItemChanged").to_boolean());
-}
 
 boolean smmDNScienceDone() {
 	return smmDNScienceDone(have_skill($skill[Evoke Eldritch Horror]), get_property("_eldritchHorrorEvoked").to_boolean(),
 		get_property("_eldritchTentacleFought").to_boolean());
-}
-void smmDNScienceWorker() { grindScience(true); }
-
-boolean smmDNNepDone() {
-	return smmDNPartyDone(get_property("_neverendingPartyFreeTurns").to_int(), get_property("_questPartyFair"));
 }
 
 void smmDNPregrind() {
@@ -108,49 +96,11 @@ void smmDNPregrind() {
 // banishers for the beer lens and ghost costume grinds), so done is its flag.
 void smmDNOasis() { smmDLOasis(); }
 
-boolean smmDNBeerLensDone() { return get_property("_beerLensDrops").to_int() >= 3; }
-void smmDNBeerLensWorker() { grindBeerLens(smmDLMaxPerTurnCost()); }
-
-boolean smmDNGhostCostumeDone() {
-	return get_property("_smm.GotGhostCostume").to_boolean() || my_session_items($item[li'l ghost costume]) >= 1;
-}
-void smmDNGhostCostumeWorker() { grindGhostCostume(); }
-
 boolean smmDNSpacegateDone() { return smmDNSpacegateDone(get_property("_spacegateTurnsLeft")); }
-void smmDNSpacegateWorker() {
-	try {
-		saveAndSetProperty("choiceAdventure1251", "6");
-		grindSpacegate(gkSpacegateCoordinates);
-	} finally {
-		restoreSavedProperty("choiceAdventure1251");
-	}
-}
-
-// fr.ash's own flag; the old block set it even when 'fr best' did not finish.
-boolean smmDNFantasyRealmDone() { return get_property("_fantasyRealmDone").to_boolean(); }
-
-boolean smmDNPirateRealmDone() {
-	return get_property("_smm.PirateRealmDone").to_boolean() || my_session_items($item[Red Roger's reliquary]) > 0;
-}
-void smmDNPirateRealmWorker() { boolean unused = smmDCommand("pr short"); }
-
-boolean smmDNDailyDungeonDone() { return get_property("dailyDungeonDone").to_boolean(); }
-void smmDNDailyDungeonWorker() { grindDailyDungeon(); }
-
-boolean smmDNDripDone() { return smmPrismDay() || get_property("drippyJuice").to_int() <= 0; }
-void smmDNDripWorker() { grindDrip(); }
-
-// Done once the item is fetched or the whistle question was answered no.
-boolean smmDNDolphinDone() {
-	return get_property("dolphinItem") == "" || get_property("_smm.ShouldUseDolphinWhistleQueryDone").to_boolean();
-}
 
 // Gingerbread City: when the sprinkles leaderboard looks winnable the city is
 // left for 'gbc win' by hand, which counts as decided for today.
 string kSmmDNGingerbreadKey = "_smm.daily.gingerbread";
-boolean smmDNGingerbreadDone() {
-	return effectiveGingerbreadCityTurns() >= 20 || get_property(kSmmDNGingerbreadKey) != "";
-}
 
 // ---------------------------------------------------------------------------
 // Phase 5 and 6: forced noncombats and the nightcap

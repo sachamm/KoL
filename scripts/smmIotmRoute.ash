@@ -102,16 +102,21 @@ SmmRPPlan smmIRGenerate() {
     // The solver has a bounded block size. Preserve high-value older carriers
     // as alternatives to newer familiar policies; date controls execution order,
     // not whether a valuable competing use is deleted before optimization.
+    // Score each candidate once, then drop the lowest scores (the scores do
+    // not depend on which other candidates remain).
     boolean pruned;
-    while (count(smmIRActions)>60) {
-        string worst; float lowest=1000000000000.0;
+    if (count(smmIRActions)>60) {
+        float [string] score; string [int] order;
         foreach id, action in smmIRActions {
             float net=smmRPEconomicValue(action,context);
-            float score=(net+(action.goal!="" ? action.collection_value*min(action.limit,action.missing) : 0))/max(1,action.costs["route.paid"]);
-            if (net<0 && -net>smmIRCollectionRemaining()) score=-1000000000000.0;
-            if (worst=="" || score<lowest) { worst=id; lowest=score; }
+            score[id]=(net+(action.goal!="" ? action.collection_value*min(action.limit,action.missing) : 0))/max(1,action.costs["route.paid"]);
+            if (net<0 && -net>smmIRCollectionRemaining()) score[id]=-1000000000000.0;
+            order[count(order)]=id;
         }
-        remove smmIRActions[worst]; remove smmIRWorkers[worst]; pruned=true;
+        sort order by score[value];
+        int drop=count(order)-60;
+        for i from 0 to drop-1 { remove smmIRActions[order[i]]; remove smmIRWorkers[order[i]]; }
+        pruned=true;
     }
     if (pruned) smmIRNote("Candidate limit: retained higher forecast marginal values, including older competing carriers; this is a bounded route search.");
     return smmRPSolve(smmIRActions,smmIRResources(),smmRPReservations(),context);
@@ -433,6 +438,37 @@ boolean smmIRBatchable(string kind) {
     return kind=="craft" || kind=="more.create" || kind=="more.buy" || kind=="more.kiwi";
 }
 
+// The state signature splits into its gates and modifiers (part 0) and its
+// valued-stock entries (part 1).
+string [int] smmIRSignatureParts(string signature) {
+    string [int] parts;
+    int at=signature.index_of("|valuedStock.");
+    parts[0]=at<0 ? signature : signature.substring(0,at);
+    parts[1]=at<0 ? "" : signature.substring(at);
+    return parts;
+}
+
+// Items whose valued stock differs between two valued-stock parts.
+boolean [item] smmIRStockChanges(string before, string after) {
+    int [item] was; int [item] now; boolean [item] changed;
+    matcher m=create_matcher("\\|valuedStock\\.([0-9]+)=(-?[0-9]+)",before);
+    while (m.find()) was[m.group(1).to_int().to_item()]=m.group(2).to_int();
+    m=create_matcher("\\|valuedStock\\.([0-9]+)=(-?[0-9]+)",after);
+    while (m.find()) now[m.group(1).to_int().to_item()]=m.group(2).to_int();
+    foreach it, n in was if (!(now contains it) || now[it]!=n) changed[it]=true;
+    foreach it in now if (!(was contains it)) changed[it]=true;
+    return changed;
+}
+
+// Whether a queued action makes, sells or spends the item.
+boolean smmIRActionTouches(string id, item it) {
+    if (!(smmIRWorkers contains id)) return true; // unknown: replan to be safe
+    SmmIRWork work=smmIRWorkers[id];
+    if (work.product==it || work.ingredient1==it || work.ingredient2==it || work.ingredient3==it) return true;
+    if (smmIRActions[id].costs contains ("route.item."+it.to_int())) return true;
+    return smmIRExpectedOutputs(work) contains it;
+}
+
 // Decide whether the action just run changed anything the rest of the plan
 // depends on. Returns "" when the remaining plan is still valid, otherwise the
 // reason for replanning. Gains outside valued stock and used pools (unpriced
@@ -440,7 +476,15 @@ boolean smmIRBatchable(string kind) {
 string smmIRMaterialChange(string id, int units, SmmIRResult result, string before, string after, int [string] queued) {
     if (!result.success) return "action failed or was blocked";
     if (smmIRWorkers[id].companion==$familiar[Peace Turkey]) return "reprice the Turkey's next postcombat cycle outcome";
-    if (before!=after) return "character state changed (gate, modifier, Sword target, garden or valued stock)";
+    if (before!=after) {
+        string [int] was=smmIRSignatureParts(before); string [int] now=smmIRSignatureParts(after);
+        if (was[0]!=now[0]) return "character state changed (gate, modifier, Sword target or garden)";
+        // Valued stock: what this action itself produced only matters when a
+        // later queued action sells, makes or spends the same item.
+        foreach it in smmIRStockChanges(was[1],now[1])
+            foreach other, quantity in queued if (other!=id && quantity>0 && smmIRActionTouches(other,it))
+                return "valued stock of "+it+" changed and a later action uses it";
+    }
     if (smmIREnabler(smmIRWorkers[id].kind)) return "action changes prices or creates new capacity";
     // Each action priced its ingredients as if it were their only user. Under
     // tiered Museum pricing the next user of the same ingredient may now be

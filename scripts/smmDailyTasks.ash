@@ -557,7 +557,7 @@ string [int] smmDTPools = {
 	"free rests (each refills Cinch: keep them for Fiesta Exit)|timesRested|0|",
 	"Cinch (Fiesta Exit costs 60 and forces a noncombat)|_cinchUsed|100|item:Cincho de Mayo|force/60",
 	"spikolodon spikes (force a noncombat)|_spikolodonSpikeUses|5|item:Jurassic Parka|force",
-	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge duffel bag|force",
+	"McHugeLarge Avalanche (forces a noncombat)|_mcHugeLargeAvalancheUses|3|item:McHugeLarge left ski|force",
 	"Apriling band tuba (forces a noncombat)|_aprilBandTubaUses|3|item:Apriling band tuba|force",
 	"Allied Radio drops (sniper support forces a noncombat)|_alliedRadioDropsUsed|3|item:Allied Radio Backpack|force",
 	"Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force",

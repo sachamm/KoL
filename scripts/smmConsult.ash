@@ -105,12 +105,6 @@ int gkMonsterOriginalDefense;
 // UTILITIES
 // -------------------------------------
 
-float addPercent(float number, float percent_to_add) {
-	return number + (number * (percent_to_add/100));
-}
-
-
-
 stat smmWeaponHitStat(item weapon,stat ordinary,int muscle,int mysticality,int moxie) {
 	if (weapon!=$item[Fourth of May Cosplay Saber] && weapon!=$item[replica Fourth of May Cosplay Saber]) return ordinary;
 	// Match EquipmentManager's tie order. current_hit_stat() cannot report
@@ -276,34 +270,6 @@ string toString(DamageRecord [] drs) {
 }
 
 
-// returns the base expected damage done by the give skill, i.e. damage without any damage resistance, bonus damage or bonus percent damage
-// skill none = attack
-DamageRecord [] baseExpectedDamageDone(skill dmgSkill) {
-	DamageRecord [int] rval;
-
-	if (dmgSkill == $skill[none]) {
-		int damage = max(my_buffedstat(current_hit_stat()) - monster_defense(), 0);
-		rval[0] = new DamageRecord(damage, 1, {$element[none]});
-
-	} else if (dmgSkill == $skill[Saucestorm]) {
-		rval[0] = new DamageRecord(min(50, 22 + floor(0.2 * my_buffedstat($stat[mysticality]))), 2, {$element[cold], $element[hot]});
-
-	} else if (dmgSkill == $skill[Saucegeyser]) {
-		rval[0] = new DamageRecord(65 + floor(0.4 * my_buffedstat($stat[mysticality])), 1, {$element[cold], $element[hot]});
-
-	} else if (dmgSkill == $skill[Weapon of the Pastalord]) {
-		rval[0] = new DamageRecord(48 + floor(0.5 * my_buffedstat($stat[mysticality])), 1, {$element[none]});
-	} else if (dmgSkill == $skill[Summon Cauldron of Bats]) {
-		// Ignore positive spell bonuses and the group multiplier. Exclude
-		// negative spell modifiers at selection rather than guessing a floor.
-		rval[0] = new DamageRecord(5*my_level(), 2, {$element[none],$element[spooky]});
-	}
-
-	return rval;
-}
-
-
-
 // returns the expected damage done after any bonus damage and the element type of the damage of the given skill
 // does NOT consider foe resistance
 // skill none = attack
@@ -338,32 +304,6 @@ DamageRecord [] expectedDamageDoneAfterBuffs(skill dmgSkill) {
 	}
 
 	return rval;
-}
-
-
-// chooses which element to use against the given foe from among the options of the damage we're evaluating
-// example: Saucegeyser will choose hot or cold depending on the foe's resistances
-element [] choseElements(DamageRecord dr, monster foe) {
-	element [int] usefulChoices;
-	int i = 0;
-	foreach idx, anElement in dr.dmgElements {
-// 			if (monster_element(foe) == anElement)
-		if (i < dr.damageTypes) {
-			// first chose all the elements we need
-			usefulChoices[i] = anElement;
-			i++;
-		} else if (anElement == foe.monster_element()) {
-			// we have chosen all the elements we need and this extra element isn't useful
-			continue;
-		} else {
-			// we have all the elements we need and have an extra element and it is useful, check if any of the existing choices are not useful
-			foreach idx2, choiceElement in usefulChoices {
-				if (choiceElement == foe.monster_element() && choiceElement != $element[none])
-					usefulChoices[idx2] = anElement;
-			}
-		}
-	}
-	return usefulChoices;
 }
 
 
@@ -457,14 +397,6 @@ boolean canStagger(monster foe) {
 	return monster_level_adjustment() < 100;
 }
 
-boolean canInjureWithSpells(monster foe) {
-	if ((foe == $monster[Murderbot soldier] || foe == $monster[Murderbot drone]) && get_property("_spacegateCoordinates") > "R")
-		return false;
-
-	return true;
-}
-
-
 // does NOT take into consideration any debuffing that might happen
 int expectedRoundsToKill(monster foe, int monsterHP, int damageDone) {
 	if (monsterHP<=0) return 0;
@@ -537,18 +469,6 @@ void exitOnWinFight(string pageToTest) {
 	}
 }
 
-string executeScriptAndExitOnWinFight(monster foe, string script) {
-	string aPage = executeScript(script);
-
-	if (foe == $monster[Normal hobo] && (aPage.contains_text("Okskin.gif") || aPage.contains_text("Okboots.gif") || aPage.contains_text("Okeyes.gif") || aPage.contains_text("Okguts.gif") || aPage.contains_text("Okskull.gif") || aPage.contains_text("Okcrotch.gif")))
-		print("************ WARNING: hobo overkilled ************", "red");
-
-	exitOnWinFight(aPage);
-	return aPage;
-}
-
-
-
 // returns true if at least one drop of this given monster is pickpocketable and
 // we're not going to take too much damage by pickpocketing (too much = more than 50% our current hp)
 boolean smmPickpocketDropUseful(float rate, string type, float itemDrop, float pocketDrop) {
@@ -586,25 +506,11 @@ float monsterAttackDebuffNeededFraction() {
 	return min(my_buffedstat($stat[moxie]) / (monster_attack() + 10.0), 1.0);
 }
 
-// returns the absolute value of the debuff needed to ensure the current monster attacks won't hit
-// return value will always be positive
-int monsterAttackDebuffNeededAbsolute() {
-	return max((monster_attack() + 10.0) - my_buffedstat($stat[moxie]), 0);
-}
-
-
 // returns the debuff needed to ensure our attacks will hit the current monster
 // as a fraction of the monster's defense stat. will always be between 0 and 1, inclusive
 float monsterDefenseDebuffNeededFraction() {
 	return min(buffed_hit_stat() / (monster_defense() + 5.0), 1.0);
 }
-
-// returns the absolute value of the debuff needed to ensure the current monster attacks won't hit
-// return value will always be positive
-int monsterDefenseDebuffNeededAbsolute() {
-	return max((monster_defense() + 5.0) - buffed_hit_stat(), 0);
-}
-
 
 // returns an array of debuff actions we will use to achieve the needed debuffs
 // all debuffs will cause staggering with the possible exception of when a non-staggering debuff was the last to bring us over debuffNeeded
@@ -1193,31 +1099,12 @@ boolean isDebuffEnoughToDefend(float offFraction) {
 	return offFraction <= fractionNeededToSuccessfullyDefend;
 }
 
-// true if the given debuffs will debuff enough to hit before the combat times out
-boolean debuffsEnough(DebuffMonsterRecord dmr, monster foe) {
-	float damageTakenBeforeCanHit = roundsBeforeHit(dmr, foe) * to_float(safeExpectedDamageTaken());
-	return (isDebuffEnoughToHit(dmr.expectedDefenseFraction) && isDebuffEnoughToDefend(dmr.expectedAttackFraction)) || (damageTakenBeforeCanHit < my_hp() && damageTakenBeforeCanHit < my_maxhp() * 0.4);
-}
-
-
-
 boolean canLatte() {
 	if (!to_boolean(get_property("_latteDrinkUsed")) && equipped_amount($item[latte lovers member's mug]) > 0) {
 		return true;
 	}
 	return false;
 }
-
-// use the latte lover's mug whenever we'd get all the MP gain or when we need the HP to avoid dying
-boolean checkLatte() {
-	if (canLatte() && ((my_hp() <= safeExpectedDamageTaken()) || (my_mp() < my_maxmp() / 2))) {
-		smmRPUseSkill($skill[Gulp Latte]);
-		return true;
-	}
-	return false;
-}
-
-
 
 // returns a string with a conditional that returns true iff the monster we're fighting is one from the given location
 string isMonsterFromLocationScript(location aLocation, string conditionalFunction) {
@@ -1404,7 +1291,9 @@ string doClassStun(monster foe, int monsterHP, string scriptSoFar) {
 string doOlfaction(monster foe, string scriptSoFar) {
 	print("doOlfaction");
 	int manaRequired = 0;
-	if (to_monster(get_property("olfactedMonster")) != foe && my_mp() > manaRequired + 40 && have_skill($skill[Transcendent Olfaction])) {
+	// Three olfactions a day (dailylimits.txt: _olfactionsUsed).
+	if (to_monster(get_property("olfactedMonster")) != foe && my_mp() > manaRequired + 40 && have_skill($skill[Transcendent Olfaction])
+		&& get_property("_olfactionsUsed").to_int() < 3) {
 		scriptSoFar += "skill Transcendent Olfaction;";
 		manaRequired += 40;
 	}
@@ -1412,10 +1301,12 @@ string doOlfaction(monster foe, string scriptSoFar) {
 		scriptSoFar += "skill Gallapagosian Mating Call;";
 		manaRequired += 30;
 	}
+	// Both skills exist only while their item is worn (the latte mug, the
+	// cursed monkey's paw): hasskill keeps the macro from naming a missing skill.
 	if (to_monster(get_property("_latteMonster")) != foe && !"_latteCopyUsed".get_property().to_boolean())
-		scriptSoFar += "skill Offer Latte to Opponent;";
+		scriptSoFar += "if hasskill Offer Latte to Opponent;skill Offer Latte to Opponent;endif;";
 	if (to_monster(get_property("monkeyPointMonster")) != foe && have_skill($skill[Monkey Point]))
-		scriptSoFar += "skill Monkey Point;";
+		scriptSoFar += "if hasskill Monkey Point;skill Monkey Point;endif;";
 	return scriptSoFar;
 }
 
@@ -1471,18 +1362,19 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 
 	scriptString+=smmToddlerXPMacro(foe,monsterHP,scriptString);
 
-	if (get_property("_feelPrideUsed").to_int() < 3 && equipped_amount($item[makeshift garbage shirt]) > 0
+	if (have_skill($skill[Feel Pride]) && get_property("_feelPrideUsed").to_int() < 3 && equipped_amount($item[makeshift garbage shirt]) > 0
 		&& monsterHP >= 625) // any high-xp monster will do
 		scriptString += "skill Feel Pride;";
 
-	if ("_feelNostalgicUsed".get_property().to_int() < 3) {
+	if (have_skill($skill[Feel Nostalgic]) && "_feelNostalgicUsed".get_property().to_int() < 3) {
 		// FEEL NOSTALGIC -- if we set it manually, do it here
 		if (kNostalgiaNextCombatKey.get_property().to_boolean()) {
 			scriptString += "skill Feel Nostalgic;";
 			kNostalgiaNextCombatKey.set_property("false");
 		} else {
 			// FEEL NOSTALGIC if the current monster is not the same as last monster and last monster is worth it
-			monster nosMon = get_property("feelNostalgicMonster").to_monster();
+			// KoLmafia records this after every copyable fight, garbo's included.
+			monster nosMon = get_property("lastCopyableMonster").to_monster();
 			int nosMonValue = monsterCurrentItemMeatValue(nosMon, false);
 			if (nosMon != $monster[none] && foe != nosMon && nosMonValue > kTurnValue * 10) {
 				print("feeling nostagic for " + nosMon + ", valued at " + nosMonValue, "blue");
@@ -1860,12 +1752,15 @@ ActionRecord chooseActionRecord(monster foe, int monsterHP, ActionRecord attackD
 int parseDamage(monster foe, int hpBeforeScript, string resultSoFar) {
 	int damageDone;
 
-	// DIRECT
-// 	damageDone = hpBeforeScript - monster_hp(); // mafia seems braindead on God Lobster's hp AND OTHERS
-
 	// PARSE
 	if (damageDone <= 0) { // if that didn't work, try parsing the HTML directly
 		damageDone = parseDamagePerAction(resultSoFar, hpBeforeScript);
+	}
+
+	// THE RESULT PAGE'S OWN STATS, when KoL sent them
+	if (damageDone <= 0) {
+		int hpNow = real_monster_hp(resultSoFar);
+		if (hpNow < hpBeforeScript) damageDone = hpBeforeScript - hpNow;
 	}
 
 	// RESYNC
@@ -1904,6 +1799,7 @@ ActionRecord reconMonsterDefenses(monster foe, int monHPBeforeScript, ActionReco
 		string scriptString = setupAborts(foe) + macroForAction(theAttack);
 		string resultPage = attackHelper(foe, monHPBeforeScript, scriptString);
 		gAccumulatedResponse += resultPage;
+		if (!inCombat()) return theAttack; // won: nothing left to measure
 		damageDone = parseDamage(foe, monHPBeforeScript, resultPage);
 		monHPBeforeScript -= damageDone;
 		int expectedRounds = ceil(monHPBeforeScript / to_float(damageDone));
@@ -1999,16 +1895,19 @@ boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 	string resultPage = attackHelper(foe, monHPBeforeScript, scriptString);
 	gAccumulatedResponse += resultPage;
 	didAbortMacro = macroAborted(resultPage);
-	int damageDone = parseDamage(foe, monHPBeforeScript, resultPage);
 
-	// combat's over
-	if (damageDone < 0 || !inCombat())
+	// combat's over: a won fight has no damage left to measure
+	if (!inCombat())
+		return !didAbortMacro;
+	int damageDone = parseDamage(foe, monHPBeforeScript, resultPage);
+	if (damageDone < 0)
 		return !didAbortMacro;
 
-	// we're still in combat
-	string pageString = resyncMonsterStats();
-
-	return reconAndKill(foe, real_monster_hp(pageString), theAttack, damageDone);
+	// we're still in combat: the result page's stats when KoL sent them (or a
+	// refresh parseDamage already made), else one refresh
+	int hpNow = real_monster_hp(resultPage);
+	if (hpNow >= monHPBeforeScript) hpNow = real_monster_hp(resyncMonsterStats());
+	return reconAndKill(foe, hpNow, theAttack, damageDone);
 }
 
 
@@ -2038,12 +1937,11 @@ void initConsult(monster foe) {
 	if (current_round()>0) {
 		fresh=resyncMonsterStats();
 		if (current_round()==0 || last_monster()!=foe) abort("Combat changed while refreshing its original stats; reassess before automating.");
+		int freshHP = real_monster_hp(fresh); // the refreshed page is the HP baseline too
 	}
 	gkMonsterOriginalAttack = monster_attack();
 	gkMonsterOriginalDefense = monster_defense();
 
-// 	if (!in_multi_fight())
-// 		gAccumulatedResponse = "";
 	gAccumulatedResponse = "";
 
 	print("initConsult hit stat: "+ attackStat()
@@ -2108,15 +2006,6 @@ string customScriptWithDefaultKill(string customScript) {
 }
 
 
-string instaKillWithOlfact(int initround, monster foe, string aPage) {
-	PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
-	if (instaKillSkill.theSkill == $skill[none])
-		abort("no insta kill skill!");
-
-	return customScriptWithOlfactAndDefaultKill(initround, foe, aPage, "skill " + instaKillSkill.theSkill + ";");
-}
-
-
 string customScriptWithInstaKill(int initround, monster foe, string aPage, string customScript) {
 	PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
 	if (instaKillSkill.theSkill == $skill[none])
@@ -2133,11 +2022,6 @@ string instaKill() {
 	return instaKill(current_round(), last_monster(), "");
 }
 
-
-
-string defaultKillWithOlfact(int initround, monster foe, string aPage) {
-	return customScriptWithOlfactAndDefaultKill(initround, foe, aPage, "");
-}
 
 
 string defaultKill(int initround, monster foe, string aPage) {

@@ -10,7 +10,7 @@ void main(string command) {
     case "free": smmIRDailyRoute(true,true); break;
     case "status":
         print("IoTM route enabled="+smmIREnabled()+", paid turns remaining="+smmIRPaidRemaining()+", active="+get_property("smm.IR.activeEpoch"));
-        print("Garden="+my_garden_type()+", selected="+get_property("smm.IR.gardenPlan")+", changed today="+(get_property("smm.IR.gardenChangeDate")==today_to_string())+", collection budget remaining="+smmIRCollectionRemaining());
+        print("Garden="+my_garden_type()+", selected="+get_property("smm.IR.gardenPlan")+", changed today="+(get_property("smm.IR.gardenChangeDate")==smmGameDate())+", collection budget remaining="+smmIRCollectionRemaining());
         break;
     case "reset":
         if (handling_choice() || current_round()>0) abort("Resolve the current encounter before resetting the route lock.");

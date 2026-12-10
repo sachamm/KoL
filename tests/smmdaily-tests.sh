@@ -32,10 +32,18 @@ if [ ! -f "$JAR" ]; then
 		|| { echo "Could not download KoLmafia r$REVISION."; exit 2; }
 fi
 
+# The commit CI pins for a dependency (.github/workflows/ci.yml), so a local
+# run tests against the same code as CI rather than whatever was cloned first.
+pin() { sed -nE "s|.*ext/$1\" checkout --quiet --detach ([0-9a-f]{40}).*|\1|p" "$REPO/.github/workflows/ci.yml" | head -1; }
 fetch() { # fetch <directory> <url> [branch]
-	[ -d "$RUNTIME/ext/$1" ] && return 0
-	git clone --quiet --depth 1 ${3:+--branch "$3"} "$2" "$RUNTIME/ext/$1" \
-		|| { echo "Could not clone $2."; exit 2; }
+	local dir="$RUNTIME/ext/$1" want; want="$(pin "$1")"
+	if [ ! -d "$dir" ]; then
+		git clone --quiet --depth 1 ${3:+--branch "$3"} "$2" "$dir" || { echo "Could not clone $2."; exit 2; }
+	fi
+	[ -n "$want" ] || return 0
+	[ "$(git -C "$dir" rev-parse HEAD)" = "$want" ] && return 0
+	{ git -C "$dir" fetch --quiet --depth 1 origin "$want" && git -C "$dir" checkout --quiet --detach "$want"; } \
+		|| { echo "Could not check out $1 at its CI pin $want."; exit 2; }
 }
 KOLUTILS="${SMM_KOLUTILS:-$RUNTIME/ext/KoLUtils}"
 [ -n "${SMM_KOLUTILS:-}" ] || fetch KoLUtils https://github.com/sachamm/KoLUtils.git
@@ -44,7 +52,9 @@ fetch Bastille https://github.com/Ezandora/Bastille.git Release
 fetch Choice-Override https://github.com/Ezandora/Choice-Override.git Release
 
 # Copies, not links: a JavaScript test that loads an ASH file through a link
-# fails with "Module not found" on Linux. Each run copies afresh, so edits show.
+# fails with "Module not found" on Linux. Each run starts from an empty folder
+# and copies afresh, so edits show and a deleted script cannot linger.
+rm -f "$RUNTIME"/scripts/*
 for f in "$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js "$KOLUTILS"/scripts/*.ash \
 	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" "$RUNTIME/ext/Bastille/scripts/bastille.ash"; do
 	[ -f "$f" ] || continue
@@ -79,24 +89,25 @@ for entry in smmdaily.ash fr.ash dc.ash targets.ash; do
 done
 
 # --- preference names ---------------------------------------------------------
-# Every KoLmafia preference a script reads must exist in this KoLmafia's
-# defaults.txt, or be one the scripts set themselves. A misspelt name reads
-# "" forever (mokeyPointMonster, _isOysterDay and holidayMultitaskingCharges
-# did, 2026-12-10). Names starting smm or _smm, garbo's own and the
-# per-choice choiceAdventureN settings are exempt, and so are the settings
-# Sacha sets by hand that no script writes (user_props).
+# Every KoLmafia preference a script reads or writes must exist in this
+# KoLmafia's defaults.txt. A misspelt name reads "" forever or writes a value
+# nothing reads (mokeyPointMonster, _isOysterDay, holidayMultitaskingCharges
+# and choiceAdventur312 did, 2026-12-10). Exempt: names starting smm or _smm,
+# garbo's own, the per-choice choiceAdventureN settings, settings Sacha sets
+# by hand (user_props) and older script-owned names (script_props).
 user_props="dressupGlobalTweakString"
+script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone" # gbc.ash and fr.ash keep these
 prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
-prop_names() { # prop_names <regex with one group>
+prop_names() { # prop_names <regex>: the quoted name in each match
 	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
 }
-known_props="$(unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}' | sort -u)"
-set_props="$(prop_names '(set_property|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"')"
-read_props="$(prop_names '((get_property|getProperty|property_exists|propertyExists)\("[A-Za-z_][A-Za-z0-9_.]*"\)|"[A-Za-z_][A-Za-z0-9_.]*"\.get_property\(\))')"
-unknown_props="$(comm -23 <(printf '%s\n' "$read_props") <(printf '%s\n%s\n%s\n' "$known_props" "$set_props" "$user_props" | sort -u) \
+known_props="$( { unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}'; tr ' ' '\n' <<<"$user_props $script_props"; } | sort -u)"
+used_props="$( { prop_names '(^|[^.A-Za-z_])(set_property|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]'
+	prop_names '((^|[^.A-Za-z_])(get_property|getProperty|property_exists|propertyExists|smmDGet|smmDSet)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]|"[A-Za-z_][A-Za-z0-9_.]*"\.(get_property|set_property)\()'; } | sort -u)"
+unknown_props="$(comm -23 <(printf '%s\n' "$used_props") <(printf '%s\n' "$known_props") \
 	| grep -vE '^(_?smm|_?garbo|choiceAdventure[0-9]+$)' || true)"
-if [ -z "$unknown_props" ]; then pass "every preference the scripts read exists in KoLmafia r$REVISION or is set by the scripts ($(wc -l <<<"$read_props") names)"
-else fail "preferences read but neither KoLmafia's nor set by any script: $(tr '\n' ' ' <<<"$unknown_props")"; fi
+if [ -z "$unknown_props" ]; then pass "every preference the scripts read or write exists in KoLmafia r$REVISION or is listed ($(wc -l <<<"$used_props") names)"
+else fail "preferences that are neither KoLmafia's nor listed: $(tr '\n' ' ' <<<"$unknown_props")"; fi
 
 # --- 2. the ASH tests --------------------------------------------------------
 
@@ -120,7 +131,9 @@ unrun=""
 for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
 	name="$(basename "${f%.*}")"
 	grep -qw "$name" <<<"$optional_tests" && continue
-	[ "$(grep -cw "$name" "$REPO/tests/smmdaily-tests.sh")" -gt 0 ] || unrun+="$name "
+	# Run means listed in the loop above or launched by a mafia call below,
+	# not merely named in a comment.
+	grep -Eq "^for t in (.*[[:space:]])?$name[[:space:];]|mafia(_file)? [\"'](try; )?$name[ \"']" "$REPO/tests/smmdaily-tests.sh" || unrun+="$name "
 done
 if [ -z "$unrun" ]; then pass "every test file in tests/ash runs here or is listed as optional"
 else fail "test files that never run: $unrun"; fi

@@ -4,6 +4,7 @@ since r26135;
 
 import <bastille.ash>;
 import <relay/BastilleRelay.ash>;
+import <smmResourcePlanner.ash>; // smmGameDate()
 
 string __basty_version = "1.0";
 
@@ -204,9 +205,9 @@ boolean playBastille() {
 
 void doBastille() {
 	int bastilleGamesPlayed = to_int(get_property("_bastilleGames"));
-	string epoch = today_to_string()+":"+my_ascensions();
+	string epoch = smmGameDate()+":"+my_ascensions();
 	while (bastilleGamesPlayed < 5) {
-		if (epoch != today_to_string()+":"+my_ascensions()) return;
+		if (epoch != smmGameDate()+":"+my_ascensions()) return;
 		if (playBastille()) return;
 		int after = to_int(get_property("_bastilleGames"));
 		if (after<=bastilleGamesPlayed) {

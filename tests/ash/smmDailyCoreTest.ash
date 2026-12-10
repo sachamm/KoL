@@ -93,7 +93,14 @@ void testSettings() {
 	check(smmDSettingInt("museumTurns") == 40, "explicit setting wins");
 	smmDSet("smm.daily.museumTurns", "1OO");
 	check(smmDSettingInt("museumTurns") == 100, "a setting that is not a whole number falls back to its declared default");
+	smmDSet("smm.daily.museumTurns", "99999999999999999999");
+	check(smmDSettingInt("museumTurns") == 100, "a number too large for an int falls back to its default");
 	smmDSet("smm.daily.museumTurns", "40");
+	smmDSet("smm.daily.dryRun", "True");
+	check(smmDSettingBool("dryRun"), "a capitalised True still reads as true");
+	smmDSet("smm.daily.dryRun", "yes please");
+	check(!smmDSettingBool("dryRun"), "a value that is not true or false falls back to the default");
+	smmDSet("smm.daily.dryRun", "false");
 	check(!smmDSettingBool("dryRun"), "boolean default");
 	check(smmDSettingBool("garboAutoConfirm"), "approved unattended garbo defaults are enabled by default");
 	smmDSet("smm.daily.garboAutoConfirm", "false");

@@ -467,7 +467,7 @@ void smmCWriteLocket(boolean [monster] have, boolean [monster] missing) {
 		}
 	}
 	buffer report;
-	report.append("captured\t" + today_to_string() + "\tturn " + total_turns_played() + "\n");
+	report.append("captured\t" + smmGameDate() + "\tturn " + total_turns_played() + "\n");
 	report.append("locket.total\t" + count(have) + "\n");
 	report.append("copyable.missing\t" + count(missing) + "\n");
 	foreach foe in missing

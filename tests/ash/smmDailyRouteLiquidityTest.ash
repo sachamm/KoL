@@ -61,7 +61,12 @@ void main() {
  check(plan.valid && plan.quantity["loot"]==0 && plan.quantity["cash"]==1,"saturated output changes the actual paid-turn choice");
  string before=smmIRStateSignature(); smmIRTestStock[it]+=1; string after=smmIRStateSignature();
  SmmIRResult result; result.success=true; int [string] queued;
- check(before!=after && smmIRMaterialChange("fixture",1,result,before,after,queued).contains_text("stock"),"valued stock changes invalidate the queued plan");
+ check(before!=after && smmIRMaterialChange("fixture",1,result,before,after,queued)=="","an action's own output does not replan when no later action uses it");
+ SmmIRWork later; later.kind="craft"; later.product=it; smmIRWorkers["later"]=later; queued["later"]=1;
+ check(smmIRMaterialChange("fixture",1,result,before,after,queued).contains_text("stock"),"valued stock changes invalidate the queued plan when a later action uses the item");
+ queued["later"]=0;
+ check(smmIRMaterialChange("fixture",1,result,before,after,queued)=="","a later action that is no longer queued does not count");
+ remove smmIRWorkers["later"];
  smmIRMarketTestMode=false; clear(smmIRMarkets); smmIRQuotes=1000000;
  SmmNRMarket capped=smmIRMarket($item[disco ball]);
  check(!capped.valid && smmIRQuotes==1000000,"exhausted quote budget authorizes no HTTP lookup or market premium");

@@ -200,8 +200,14 @@ string chooseFamiliar(string selector, location aLocation, monster aMonster, str
 	// OVERRIDE from properties
 	string overrideString = get_property("smm.ChooseFamiliarOverride");
 	if (overrideString != "") {
-		use_familiar(to_familiar(overrideString));
-		return maxStringAppend(rval, get_property("smm.ChooseFamiliarOverrideEquipString"));
+		// A typo would take the familiar off for every fight: refuse it loudly.
+		familiar override = to_familiar(overrideString);
+		if (override == $familiar[none] || !have_familiar(override))
+			print("smm.ChooseFamiliarOverride = \"" + overrideString + "\" is not a familiar you have; ignoring it.", "red");
+		else {
+			if (!use_familiar(override)) print("chooseFamiliar: could not take out " + override + ".", "orange");
+			return maxStringAppend(rval, get_property("smm.ChooseFamiliarOverrideEquipString"));
+		}
 	}
 
 	// TRACKER

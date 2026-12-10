@@ -1067,7 +1067,7 @@ void dailyGrindEnd(string name, boolean completed) {
   }
  }
  string receiptFile = gGrindReceiptFileOverride != "" ? gGrindReceiptFileOverride
-  : "smm-grind-" + my_id() + "-" + today_to_string() + "-" + name + "-" + gGrindTurnMark + ".txt";
+  : "smm-grind-" + my_id() + "-" + smmGameDate() + "-" + name + "-" + gGrindTurnMark + ".txt";
  if (!map_to_file(evidence, receiptFile))
   abort("dailyGrind: could not write the " + name + " item receipt; no further action is authorized");
  if (!completeLog) print("dailyGrind: session log shortened; native-drop classification is incomplete", "orange");
@@ -2371,16 +2371,7 @@ void freeCraftingReadSalesVolume(item result, string response) {
 // Pricegun's value is a time-weighted completed-sale estimate. Its default
 // history contains 14 days of trades; require recent evidence, not just an
 // old accumulator. Missing, invalid or unavailable data is worth zero here.
-float freeCraftingParseSalePrice(item result, string response) {
-    matcher identity = create_matcher("\"itemId\"\\s*:\\s*([0-9]+)", response);
-    if (!find(identity) || to_int(group(identity, 1)) != to_int(result)) return 0;
-    matcher sales = create_matcher("\"sales\"\\s*:\\s*\\[\\s*\\{", response);
-    matcher history = create_matcher("\"history\"\\s*:\\s*\\[\\s*\\{", response);
-    if (!find(sales) || !find(history)) return 0;
-    matcher value = create_matcher("\"value\"\\s*:\\s*\\{\\s*\"__decimal__\"\\s*:\\s*\"([0-9]+(?:\\.[0-9]+)?)\"\\s*\\}", response);
-    if (!find(value)) return 0;
-    return max(0.0, to_float(group(value, 1)));
-}
+float freeCraftingParseSalePrice(item result, string response) { return smmPricegunParseAverage(response, result.to_int()); }
 
 float [item] freeCraftingSalePrices;
 float freeCraftingExpectedSalePrice(item result) {
@@ -2506,13 +2497,16 @@ FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
             purchaseCost += price * to_float(missing);
         }
         if (!ready || cost > 10000 || purchaseCost > my_meat()) continue;
+        int marketPrice = freeCraftingPrice(result, prices);
+        if (marketPrice <= 0) continue;
         foreach ingredient, amount in ingredients
             if (!freeCraftingWellStocked(ingredient, freeCraftingIngredientPrice(ingredient, prices))) { ready = false; break; }
         if (!ready) continue;
-        int marketPrice = freeCraftingPrice(result, prices);
-        if (marketPrice <= 0) continue;
         costs[result] = cost;
         turnsFor[result] = turns;
+        // The sale price is at most the mall quote: when even that cannot beat
+        // the cost, skip the Pricegun request and the sales checks.
+        if (marketPrice * to_float(quantity) <= cost) continue;
         float salePrice = min(to_float(marketPrice), freeCraftingExpectedSalePrice(result));
         if (!freeCraftingRegularSales(result)) continue;
         float profit = salePrice * quantity - cost;
@@ -2551,6 +2545,7 @@ FreeCraftingChoice bestFreeCrafting(int [item] yields, int [item] prices) {
         best.salesUnits14d = freeCraftingSalesUnits[result];
         best.salesDays14d = freeCraftingSalesDays[result];
     }
+    smmPricegunFlush();
     return best;
 }
 
@@ -4037,9 +4032,9 @@ void burnBuffs() {
 	if (have_skill($skill[Aug. 24th: Waffle Day!]) && canAugustSkill(24) && my_mp()>=mp_cost($skill[Aug. 24th: Waffle Day!]))
 	    unused = smmRPUseSkill(1, $skill[Aug. 24th: Waffle Day!]);
 	if (!"_augTodayCast".get_property().to_boolean()) {
-	    int dayOfMonth = today_to_string().substring(6).to_int();
+	    int dayOfMonth = smmGameDate().substring(6).to_int(); // KoL's day, not this computer's
 	    assert(dayOfMonth > 0 && dayOfMonth < 32, "burnBuffs: didn't get today's date!");
-		skill today=to_skill("Aug. " + dayOfMonth);
+		skill today=augustSkill(dayOfMonth); // to_skill("Aug. 2") is ambiguous
 		if (have_skill(today) && canAugustSkill(dayOfMonth) && my_mp()>=mp_cost(today)) unused=smmRPUseSkill(1,today);
 	}
 }
@@ -4199,7 +4194,7 @@ void smmDailyBudgetedDaycare() {
  if (!get_property("daycareOpen").to_boolean()) return;
  int spent = max(0, get_property("_smm.daily.daycarePaidTurns").to_int());
  int left = smmDailyDaycareBudget(get_property("smm.daily.daycarePaidTurns").to_int(), spent, my_adventures());
- string epoch = today_to_string() + ":" + my_ascensions() + ":" + my_id();
+ string epoch = smmGameDate() + ":" + my_ascensions() + ":" + my_id();
  print("Daycare: paid allocation " + left + "; free first scavenge retained; stat/equipment investment is not a verified Meat or Museum return.", "blue");
  for attempt from 0 to 3 {
   int before = get_property("_daycareGymScavenges").to_int();
@@ -4209,7 +4204,7 @@ void smmDailyBudgetedDaycare() {
   int used = 0;
   try { daycareScavenge(); }
   finally {
-   if (epoch != today_to_string() + ":" + my_ascensions() + ":" + my_id())
+   if (epoch != smmGameDate() + ":" + my_ascensions() + ":" + my_id())
     abort("Daycare: game day changed; no new-day paid allocation was written");
    used = max(0, total_turns_played() - turns);
    spent += used;
@@ -5345,7 +5340,7 @@ void tquillaEats(boolean drippyEats, boolean refillSpleen) {
 	// DRIPPY NUGGET
 	stomachSpace = fullness_limit() - my_fullness();
 	if (drippyEats && ! get_property("_drippyNuggetUsed").to_boolean() && stomachSpace >= 5
-		&& (gameday_to_string() != "Porktober 8" && !today_to_string().contains_text("1031"))) { // not on halloween
+		&& (gameday_to_string() != "Porktober 8" && !smmGameDate().contains_text("1031"))) { // not on halloween
 		(fullAcquire($item[drippy nugget], 1, 9000) >= 1).assert("tquillaEat: wasn't able to acquire a drippy nugget");
 		ateDrippyNugget = tquillaEat($item[drippy nugget], 0, 1, $item[none]);
 		if (ateDrippyNugget)
@@ -7010,23 +7005,27 @@ void grindSeaLocation(location seaLocation, monster [] targetArray, boolean maxi
 
 // favour stranglin' algae if we don't favourGardener
 void grindOctopusesGarden(int maxPerTurnCost, boolean favourGardener) {
+	string before = get_property("choiceAdventure298");
 	set_property("choiceAdventure298", "3");
 	monster [] monsterArray = {$monster[octopus gardener], $monster[stranglin' algae]};
 	if (!favourGardener) monsterArray = {$monster[stranglin' algae], $monster[octopus gardener]};
-
-	grindSeaLocation($location[An Octopus's Garden], monsterArray, true, maxPerTurnCost);
-
-	set_property("choiceAdventure298", "");
+	try {
+		grindSeaLocation($location[An Octopus's Garden], monsterArray, true, maxPerTurnCost);
+	} finally {
+		set_property("choiceAdventure298", before);
+	}
 }
 
 
 void grindMerkinOutpost(int maxPerTurnCost) {
+	string before = get_property("choiceAdventure312");
 	set_property("choiceAdventure312", "4");
 	monster [] monsterArray = {$monster[mer-kin raider]};
-
-	grindSeaLocation($location[The Mer-Kin Outpost], monsterArray, true, maxPerTurnCost);
-
-	set_property("choiceAdventur312", "");
+	try {
+		grindSeaLocation($location[The Mer-Kin Outpost], monsterArray, true, maxPerTurnCost);
+	} finally {
+		set_property("choiceAdventure312", before);
+	}
 }
 
 
