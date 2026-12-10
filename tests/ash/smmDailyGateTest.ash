@@ -342,8 +342,11 @@ void testRankRetry() {
 	check(step.quote && !step.stop, "an item answered just before the ceiling is still quoted");
 	check(smmSpendPortfolioCandidate(2, 0, false) && smmSpendPortfolioCandidate(0, 3, true), "surplus, or a gap with budget, is a portfolio candidate");
 	check(!smmSpendPortfolioCandidate(0, 3, false) && !smmSpendPortfolioCandidate(0, 0, true), "with no budget a gap is not quoted; nothing to do is no candidate");
-	check(smmSpendActionDone(true, true, 0) && smmSpendActionDone(false, false, 1500), "a listing made or copies bought clear the miss");
-	check(!smmSpendActionDone(true, false, 0) && !smmSpendActionDone(false, false, 0) && !smmSpendActionDone(true, false, 1500), "a failed listing or a buy that spent nothing keeps the miss");
+	int [int] spendMisses; spendMisses[$item[seal tooth].to_int()] = 7; spendMisses[$item[ketchup].to_int()] = 7;
+	smmSpendSettleMiss(spendMisses, $item[seal tooth], false);
+	check(spendMisses[$item[seal tooth].to_int()] == 7 && count(spendMisses) == 2, "a failed listing or a buy that spent nothing keeps the miss");
+	smmSpendSettleMiss(spendMisses, $item[seal tooth], true);
+	check(!(spendMisses contains $item[seal tooth].to_int()) && spendMisses[$item[ketchup].to_int()] == 7, "an action that went through clears only its own miss");
 	check(smmSpendToday() == now_to_int() / 86400000, "logged out (no rollover time) the UTC day number stands in for the KoL day");
 	check(smmSpendPlacePrice(true, 0, 5000) == 10000, "a whole gap bought outright records c* as twice its cost");
 	check(smmSpendPlacePrice(true, 2, 5000) == 0 && smmSpendPlacePrice(false, 0, 5000) == 0 && smmSpendPlacePrice(true, 0, 0) == 0, "a partial buy, a sale-priced buy or nothing spent records no c*");

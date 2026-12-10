@@ -2,12 +2,8 @@ import <smmPricegun.ash>
 int checks;
 int failures;
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
-// Writes a day file the way another runtime would: header "<day>:<entries>".
-void writeDayFile(string [int] m, string day) {
-	remove m[0];
-	m[0]=smmPGHeader(day,count(m));
-	map_to_file(m,smmPGFileOverride);
-}
+// Writes a day file the way another runtime would.
+void writeDayFile(string [int] m, string day) { smmPGWriteFile(m,day); }
 void newRuntime() { clear(smmPGResponses); clear(smmPGFailed); smmPGFileLoaded=false; smmPGLoadedDay=""; smmPGUnsaved=0; smmPGFailuresInARow=0; smmPGRequestsToday=0; }
 void main() {
 	smmPGFixtureMode=true;
@@ -58,10 +54,23 @@ void main() {
 	check(smmPricegunResponse(tooth)==smmPGFixture[tooth] && smmPGRequests==6,"a new KoL day asks again, even in a running script");
 	smmPricegunFlush();
 	file_to_map(smmPGFileOverride,saved);
-	check(saved[0]=="20261211:1" && count(saved)==2,"the file holds only the current day, with its entry count");
-	// A file caught half written (fewer entries than its header says) is not trusted.
-	saved[0]="20261211:5"; map_to_file(saved,smmPGFileOverride);
-	check(count(smmPGReadFile())==0,"a file whose entry count does not match its header gives nothing");
+	check(saved[0]=="v2:20261211:1" && saved[kSmmPGTrailerKey]==saved[0] && count(saved)==3,"the file holds only the current day, with its entry count at both ends");
+	// A file caught half written is not trusted, wherever the cut falls.
+	saved[0]="v2:20261211:5"; saved[kSmmPGTrailerKey]=saved[0]; map_to_file(saved,smmPGFileOverride);
+	check(count(smmPGReadFile())==0 && smmPGFileTorn,"a file whose entry count does not match its header gives nothing");
+	writeDayFile(saved,"20261211");
+	remove saved[kSmmPGTrailerKey]; // cut inside the last answer: every entry there, the trailer missing
+	saved[tooth.to_int()]="{\"itemId\":"+tooth.to_int()+",\"val"; map_to_file(saved,smmPGFileOverride);
+	check(count(smmPGReadFile())==0 && smmPGFileTorn,"a file cut inside its last answer gives nothing");
+	// A flush that finds today's file cut short waits for the next flush rather than drop the other runtime's answers.
+	string [int] before; file_to_map(smmPGFileOverride,before);
+	smmPGResponses[lily.to_int()]=""; smmPGUnsaved=1;
+	smmPricegunFlush();
+	string [int] after; file_to_map(smmPGFileOverride,after);
+	check(smmPGUnsaved==1 && count(after)==count(before) && !(after contains lily.to_int()),"a flush leaves a file being written alone and keeps its answers for later");
+	string [int] old; old[0]="20261211:1"; old[tooth.to_int()]=smmPGFixture[tooth]; map_to_file(old,smmPGFileOverride);
+	check(count(smmPGReadFile())==0 && !smmPGFileTorn,"a file in the old format is replaced, not waited on");
+	smmPGUnsaved=0; remove smmPGResponses[lily.to_int()];
 	writeDayFile(saved,"20261211");
 	// Three failures in a row stop the runtime asking.
 	newRuntime(); smmPGDateOverride="20261212";

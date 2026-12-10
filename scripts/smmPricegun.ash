@@ -48,18 +48,35 @@ boolean smmPGUsable(int id, string response) {
 	return identity.find() && identity.group(1).to_int() == id;
 }
 
-// Key 0 holds "<day>:<entries>". KoLmafia writes a data file in place (no
-// temporary file), so a read can catch another process's write half done:
-// the entry count proves the file is whole.
-string smmPGHeader(string day, int entries) { return day + ":" + entries; }
+// KoLmafia writes a data file in place (no temporary file), so a read can
+// catch another process's write half done. Key 0 and the highest key both hold
+// "v2:<day>:<entries>"; keys are written in ascending order, so the trailer is
+// the last line, and a file cut anywhere (even inside its last answer) fails.
+int kSmmPGTrailerKey = 2147483647;
+string smmPGHeader(string day, int entries) { return "v2:" + day + ":" + entries; }
+boolean smmPGFileTorn; // the last read found today's file cut short
+
+// Writes the day's answers with their header and trailer.
+boolean smmPGWriteFile(string [int] answers, string day) {
+	remove answers[0]; remove answers[kSmmPGTrailerKey];
+	string header = smmPGHeader(day, count(answers));
+	answers[0] = header; answers[kSmmPGTrailerKey] = header;
+	return map_to_file(answers, smmPGFile());
+}
 
 // Today's saved answers, checked again on the way in. A file from another
-// day, or one whose entry count does not match its header, gives nothing.
+// day, or one cut short, gives nothing; smmPGFileTorn tells the two apart.
 string [int] smmPGReadFile() {
 	string [int] saved; string [int] today;
-	if (!file_to_map(smmPGFile(), saved) || saved[0] != smmPGHeader(smmPGDay(), count(saved) - 1)) return today;
+	smmPGFileTorn = false;
+	if (!file_to_map(smmPGFile(), saved)) return today;
+	string header = smmPGHeader(smmPGDay(), count(saved) - 2);
+	if (saved[0] != header || saved[kSmmPGTrailerKey] != header) {
+		smmPGFileTorn = saved[0].starts_with("v2:" + smmPGDay() + ":");
+		return today;
+	}
 	foreach id, response in saved
-		if (id > 0 && (response == "" || smmPGUsable(id, response))) today[id] = response;
+		if (id > 0 && id != kSmmPGTrailerKey && (response == "" || smmPGUsable(id, response))) today[id] = response;
 	return today;
 }
 
@@ -81,12 +98,15 @@ void smmPGLoad() {
 void smmPricegunFlush() {
 	if (smmPGUnsaved == 0 || smmPGLoadedDay != smmPGDay()) return;
 	string [int] merged = smmPGReadFile();
+	if (smmPGFileTorn) { // another runtime is writing it: look once more
+		if (!smmPGFixtureMode) waitq(1);
+		merged = smmPGReadFile();
+		if (smmPGFileTorn) return; // still cut short: save at the next flush rather than drop its answers
+	}
 	// Another runtime's real answer wins over this one's empty one.
 	foreach id, response in smmPGResponses
 		if (response != "" || !(merged contains id)) merged[id] = response;
-	remove merged[0];
-	merged[0] = smmPGHeader(smmPGDay(), count(merged));
-	if (map_to_file(merged, smmPGFile())) smmPGUnsaved = 0;
+	if (smmPGWriteFile(merged, smmPGDay())) smmPGUnsaved = 0;
 	else print("Pricegun: could not save today's answers; other scripts will ask again.", "orange");
 }
 

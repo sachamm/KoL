@@ -680,11 +680,11 @@ boolean smmSpendRankAffordable(SmmSpendGap gap, int budget) {
 // candidates cannot use up every lookup each day and keep the rest from ever
 // being looked at. Kept in smm.spend.portfolioMiss as id:day pairs.
 //
-// Whether a planned action went through: a surplus listing was made, or
-// copies were bought. Only then is the candidate's miss cleared; unplanned
-// quotes, too few copies listed and failed buys or listings stay misses.
-boolean smmSpendActionDone(boolean sell, boolean listed, int spent) {
- return sell ? listed : spent > 0;
+// A candidate's miss is cleared only when its planned action went through
+// (a surplus listing was made, or copies were bought); unplanned quotes, too
+// few copies listed and failed buys or listings stay misses.
+void smmSpendSettleMiss(int [int] misses, item it, boolean done) {
+ if (done) remove misses[it.to_int()];
 }
 
 // c* (Meat per Museum point) from a purchase: a whole gap bought outright
@@ -864,7 +864,7 @@ void smmSpendPortfolio() {
   if (step.moveCursor && !smmSpendDryRun() && i>=ranked) set_property("smm.spend.portfolioCursor",id);
   // No answer from Pricegun says nothing about the item: no miss is kept.
   if (!step.quote) continue;
-  if (i<ranked) misses[id]=today; // cleared below if its action goes through (smmSpendActionDone)
+  if (i<ranked) misses[id]=today; // cleared below if its action goes through (smmSpendSettleMiss)
   if (average<=0 || smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
   int price=mall_price(it);
   if (price<=0) continue;
@@ -903,7 +903,7 @@ void smmSpendPortfolio() {
    if (smmSpendDryRun()) print("Spending (dry run): list "+quantity+" surplus "+it+" at "+choice.limit,"blue");
    else if (!put_shop(choice.limit,shop_limit(it),quantity,it)) print("Spending: surplus listing failed for "+it,"orange");
    else listed=true;
-   if (smmSpendActionDone(true,listed,0)) remove misses[it.to_int()];
+   smmSpendSettleMiss(misses,it,listed);
    continue;
   }
   int missing=choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal);
@@ -919,8 +919,8 @@ void smmSpendPortfolio() {
    }
   }
   int spent=smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation");
-  if (!smmSpendActionDone(false,false,spent)) continue;
-  remove misses[it.to_int()];
+  smmSpendSettleMiss(misses,it,spent>0);
+  if (spent<=0) continue;
   smmSpendDeposit(it);
   int placePrice=smmSpendPlacePrice(choice.whole,choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,smmMuseumGoal(it)),spent);
   if (placePrice>0 && !smmSpendDryRun()) {
