@@ -113,6 +113,10 @@ void main() {
  check(targets == 1 && launches == 1 && smmDGet("_smm.daily.done.force.fixture") == smmDEpoch(), "confirmed cast can dispatch one target and complete");
  check(smmAdventureLimitReply("Summon limit exceeded.") && smmAdventureLimitReply("Summon limit exceeded"), "known native summon-limit replies are explicit declines");
  check(!smmAdventureLimitReply("") && !smmAdventureLimitReply("network failure") && !smmAdventureLimitReply("User abort"), "unknown failures do not authorize reselection");
+ // 2026-12-10: Cat Day opened a fight KoLmafia did not record; mark it as KoLmafia would.
+ check(smmAugustCountAfterCast(8, 10, false, 4) == 5 && !smmAugustCastIsToday(8, 10, false), "another day's August skill counts toward the five");
+ check(smmAugustCountAfterCast(10, 10, false, 4) == 4 && smmAugustCastIsToday(10, 10, false), "today's August skill uses the free today cast, not the five");
+ check(smmAugustCountAfterCast(10, 10, true, 4) == 5 && !smmAugustCastIsToday(10, 10, true), "today's skill after the free today cast counts toward the five");
  fresh(); AdventureRecord declined; declined.funcString = "declinedAdventureFixture";
  check(!anyAdventure(declined), "declined provider returns before native combat runner or postAdventure");
  fresh(); forcedNcTestLaunch = "declineFixture";
