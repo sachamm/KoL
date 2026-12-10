@@ -133,7 +133,7 @@ boolean macroAborted(string page) {
 
 
 
-int _gRealMonsterHP;
+int _gRealMonsterHP = -1; // the last real HP seen; -1 until one is seen (0 is a reading)
 
 // The lowest monster HP the page itself reports, or -1 when it reports none.
 int smmConsultPageMonsterHP(string combatResult) {
@@ -163,7 +163,7 @@ int smmConsultPageMonsterHP(string combatResult) {
 int real_monster_hp(string combatResult) {
 	int rval = smmConsultPageMonsterHP(combatResult);
 	if (rval < 0) {
-		if (_gRealMonsterHP != 0)
+		if (_gRealMonsterHP >= 0)
 			rval = _gRealMonsterHP;
 		else
 			rval = monster_hp();
@@ -1304,6 +1304,7 @@ string doOlfaction(monster foe, string scriptSoFar) {
 		scriptSoFar += "skill Gallapagosian Mating Call;";
 		manaRequired += 30;
 	}
+	// Offer Latte is once a day (_latteCopyUsed); KoL also hides the skill after.
 	// Both skills exist only while their item is worn (the latte mug; the
 	// cursed monkey's paw, and Monkey Point also depends on how many paw wishes
 	// are used): hasskill keeps the macro from naming a missing skill.

@@ -2338,6 +2338,11 @@ int [item] freeCraftingYields() {
 }
 
 // Cache market quotes for this run, so rescanning recipes doesn't repeat searches.
+// A saved price no more than a week old; 0 (unknown) otherwise.
+int freeCraftingSavedPrice(item it) {
+    return historical_age(it) <= 7.0 ? max(0, historical_price(it)) : 0;
+}
+
 // A mall price under a day old in KoLmafia's price database (its own searches
 // or prices other players shared) is reused rather than searched again.
 int freeCraftingPrice(item it, int [item] prices) {
@@ -2347,8 +2352,14 @@ int freeCraftingPrice(item it, int [item] prices) {
 
 // NPC prices can be lower than mall prices; keep output sale quotes separate.
 int freeCraftingIngredientPrice(item ingredient, int [item] prices) {
-    int market = freeCraftingPrice(ingredient, prices);
     int npc = npc_price(ingredient);
+    // An NPC sells it: search the mall only when a saved price says the mall
+    // may be cheaper (the NPC price is a valid ceiling either way).
+    if (npc > 0 && !(prices contains ingredient)) {
+        int saved = freeCraftingSavedPrice(ingredient);
+        if (saved <= 0 || saved >= npc) return npc;
+    }
+    int market = freeCraftingPrice(ingredient, prices);
     return npc > 0 && (market <= 0 || npc < market) ? npc : market;
 }
 
@@ -2478,15 +2489,6 @@ int freeCraftingCollectionNeed(item result) {
     return smmMuseumMissing(result, goal);
 }
 
-// A free screen before any mall search: KoLmafia's saved prices put the whole
-// batch's value at least a fifth under its ingredients' cost. Neither a sale nor
-// a Display Case copy is valued above the mall price, so nothing worth crafting
-// is lost; unknown prices (0) never screen a recipe out.
-// A saved price no more than a week old; 0 (unknown) otherwise.
-int freeCraftingSavedPrice(item it) {
-    return historical_age(it) <= 7.0 ? max(0, historical_price(it)) : 0;
-}
-
 // The screen's rule on known figures: value at least a fifth under cost.
 // A value or cost of 0 means unknown, and unknown never screens out.
 boolean freeCraftingScreenOut(float value, float cost) {
@@ -2499,6 +2501,11 @@ int freeCraftingScreenUnitCost(int saved, int npc) {
     return npc > 0 && (saved <= 0 || npc < saved) ? npc : max(0, saved);
 }
 
+// A free screen before any mall search: KoLmafia's saved prices (a week old
+// at most) put the whole batch's value at least a fifth under its ingredients'
+// cost. Neither a sale nor a Display Case copy is valued above the mall price,
+// so only a price that rose by more than that margin within the week could
+// screen out a worthwhile craft; unknown prices (0) never screen a recipe out.
 boolean freeCraftingHistoricallyUnprofitable(item result, int quantity, int [item] ingredients) {
     float value = freeCraftingSavedPrice(result) * to_float(quantity);
     float cost;
@@ -2530,6 +2537,7 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
             int price = freeCraftingIngredientPrice(ingredient, prices);
             if (price <= 0) { ready = false; break; }
             cost += price * to_float(amount);
+            if (cost > 10000) { ready = false; break; } // no more mall searches for a recipe already too dear
             int missing = max(0, amount - freeCraftingOwned(ingredient));
             if (missing > 0 && !can_interact()) { ready = false; break; }
             purchaseCost += price * to_float(missing);

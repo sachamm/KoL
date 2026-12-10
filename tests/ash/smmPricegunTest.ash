@@ -36,6 +36,11 @@ void main() {
 	file_to_map(smmPGFileOverride,saved);
 	saved[lily.to_int()]=smmPGFixture[lily];
 	map_to_file(saved,smmPGFileOverride);
+	// An answer another runtime saved after this one loaded the file is read, not asked for.
+	int asked=smmPGRequests;
+	saved[$item[ketchup].to_int()]="{\"itemId\":"+$item[ketchup].to_int()+",\"value\":3}";
+	map_to_file(saved,smmPGFileOverride);
+	check(smmPricegunResponse($item[ketchup])==saved[$item[ketchup].to_int()] && smmPGRequests==asked,"an answer saved by another runtime since this one loaded is reused without a request");
 	smmPGFixture[$item[Dyspepsi-Cola]]="{\"itemId\":"+$item[Dyspepsi-Cola].to_int()+",\"value\":7}";
 	smmPricegunResponse($item[Dyspepsi-Cola]);
 	smmPricegunFlush();
