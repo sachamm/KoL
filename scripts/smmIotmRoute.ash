@@ -468,7 +468,7 @@ boolean smmIRActionTouches(string id, item it) {
     if (!(smmIRWorkers contains id)) return true; // unknown: replan to be safe
     SmmIRWork work=smmIRWorkers[id];
     if (work.product==it || work.ingredient1==it || work.ingredient2==it || work.ingredient3==it) return true;
-    if (smmIRActions[id].costs contains ("route.item."+it.to_int())) return true;
+    if ((smmIRActions contains id) && (smmIRActions[id].costs contains ("route.item."+it.to_int()))) return true;
     return smmIRExpectedOutputs(work) contains it;
 }
 
@@ -478,7 +478,11 @@ boolean smmIRActionTouches(string id, item it) {
 // loot, extra Meat) are left for the confirming replan at the end of the plan.
 string smmIRMaterialChange(string id, int units, SmmIRResult result, string before, string after, int [string] queued) {
     if (!result.success) return "action failed or was blocked";
-    if (smmIRWorkers[id].companion==$familiar[Peace Turkey]) return "reprice the Turkey's next postcombat cycle outcome";
+    // Read through contains: indexing a missing record key would add it, and
+    // smmIRActionTouches treats an unknown worker as "replan to be safe".
+    if (!(smmIRWorkers contains id)) return "unknown action";
+    SmmIRWork work=smmIRWorkers[id];
+    if (work.companion==$familiar[Peace Turkey]) return "reprice the Turkey's next postcombat cycle outcome";
     if (before!=after) {
         string [int] was=smmIRSignatureParts(before); string [int] now=smmIRSignatureParts(after);
         if (was[0]!=now[0]) return "character state changed (gate, modifier, Sword target or garden)";
@@ -489,12 +493,12 @@ string smmIRMaterialChange(string id, int units, SmmIRResult result, string befo
             foreach other, quantity in queued if ((other==id ? quantity>units : quantity>0) && smmIRActionTouches(other,it))
                 return "valued stock of "+it+" changed and a queued action uses it";
     }
-    if (smmIREnabler(smmIRWorkers[id].kind)) return "action changes prices or creates new capacity";
+    if (smmIREnabler(work.kind)) return "action changes prices or creates new capacity";
     // Each action priced its ingredients as if it were their only user. Under
     // tiered Museum pricing the next user of the same ingredient may now be
     // drawing on dearer copies, so reprice it before it runs.
-    if (smmMuseumEnabled()) foreach pool, cost in smmIRActions[id].costs if (pool.starts_with("route.item."))
-        foreach other, quantity in queued if (other!=id && quantity>0 && (smmIRActions[other].costs contains pool))
+    if (smmMuseumEnabled() && (smmIRActions contains id)) foreach pool, cost in smmIRActions[id].costs if (pool.starts_with("route.item."))
+        foreach other, quantity in queued if (other!=id && quantity>0 && (smmIRActions contains other) && (smmIRActions[other].costs contains pool))
             return "ingredient "+to_item(substring(pool,11).to_int())+" is shared with a later action";
     // Only pools some candidate draws on can change the allocation.
     boolean [string] used;

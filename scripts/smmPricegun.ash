@@ -1,14 +1,17 @@
 // Pricegun (pricegun.loathers.net) answers, shared by the diet, the spender
 // and the free-crafting valuer. Pricegun is a volunteer site (Sacha's rule,
 // 2026-11-30: few requests, throttled, cached), so each item is asked about
-// at most once a KoL day across every script and runtime:
+// at most once a KoL day across every script:
 // - answers, and items Pricegun could not answer, are kept in memory and in
 //   one file (smm-pricegun.txt) that holds only the current game day;
-// - live requests are spaced at least a second apart, across runtimes too;
-// - no more than kSmmPGDailyRequests live requests a day (_smm.pricegun.requests);
+// - live requests are spaced at least a second apart across the scripts of a
+//   KoLmafia session, and KoLmafia does not retry them (smmExternalVisit);
+// - no more than kSmmPGDailyRequests live requests a day (_smm.pricegun.requests,
+//   shared by the scripts of a session; another KoLmafia process keeps its own);
 // - an empty or non-JSON reply is a failure: it is remembered in memory only,
 //   never saved, and after three in a row the runtime stops asking.
 import <smmResourcePlanner.ash> // smmGameDate()
+import <smmExternal.ash> // smmExternalVisit
 
 string [int] smmPGResponses;   // item id -> answer; "" when Pricegun had none
 int smmPGUnsaved;              // answers not yet written to the file
@@ -17,7 +20,7 @@ int smmPGRequests;             // live requests sent by this runtime (all days)
 int smmPGRequestsToday;        // live requests sent by this runtime this KoL day
 int smmPGFailuresInARow;
 string kSmmPGLastKey = "_smm.pricegun.last"; // now_to_int() of the last live request
-string kSmmPGRequestsKey = "_smm.pricegun.requests"; // live requests today, all runtimes
+string kSmmPGRequestsKey = "_smm.pricegun.requests"; // live requests today, this session's scripts
 int kSmmPGDailyRequests = 200;
 string smmPGLoadedDay;         // the KoL day smmPGResponses belongs to
 boolean [int] smmPGFailed;     // items whose request failed this run (not saved)
@@ -80,25 +83,12 @@ void smmPricegunFlush() {
 	else print("Pricegun: could not save today's answers; other scripts will ask again.", "orange");
 }
 
-// One live request. KoLmafia retries a 502 four more times (over about 15 s)
-// while retryFailedNetworkRequests is on, which would multiply traffic just
-// when the site struggles: it is off for this request only.
+// One live request, spaced and never retried by KoLmafia (smmExternalVisit).
 string smmPGFetch(item it) {
 	smmPGRequests += 1; smmPGRequestsToday += 1;
 	smmPGSetProp(kSmmPGRequestsKey, (smmPGProp(kSmmPGRequestsKey).to_int() + 1).to_string());
 	if (smmPGFixtureMode) return smmPGFixture[it];
-	int last = get_property(kSmmPGLastKey).to_int();
-	if (last > 0 && now_to_int() - last < 1000) waitq(1);
-	string retry = get_property("retryFailedNetworkRequests");
-	string response;
-	try {
-		set_property("retryFailedNetworkRequests", "false");
-		response = visit_url("https://pricegun.loathers.net/api/" + it.to_int(), false, false);
-	} finally {
-		set_property("retryFailedNetworkRequests", retry);
-		set_property(kSmmPGLastKey, now_to_int().to_string());
-	}
-	return response;
+	return smmExternalVisit("https://pricegun.loathers.net/api/" + it.to_int(), kSmmPGLastKey);
 }
 
 // Whether Pricegun answered for the item today (an answer may still hold no

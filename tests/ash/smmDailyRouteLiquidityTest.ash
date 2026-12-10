@@ -61,8 +61,9 @@ void main() {
  check(plan.valid && plan.quantity["loot"]==0 && plan.quantity["cash"]==1,"saturated output changes the actual paid-turn choice");
  string before=smmIRStateSignature(); smmIRTestStock[it]+=1; string after=smmIRStateSignature();
  SmmIRResult result; result.success=true; int [string] queued;
- check(before!=after && smmIRMaterialChange("fixture",1,result,before,after,queued)=="","an action's own output does not replan when no later action uses it");
  SmmIRWork own; own.kind="craft"; own.product=it; smmIRWorkers["fixture"]=own;
+ check(smmIRMaterialChange("nobody",1,result,before,after,queued)=="unknown action" && !(smmIRWorkers contains "nobody"),"an unknown action replans and is not added to the workers");
+ check(before!=after && smmIRMaterialChange("fixture",1,result,before,after,queued)=="","an action's own output does not replan when no later action uses it");
  queued["fixture"]=2;
  check(smmIRMaterialChange("fixture",1,result,before,after,queued).contains_text("stock"),"an action with units still queued replans when its own output's stock changes");
  SmmIRWork elsewhere; elsewhere.kind="craft"; elsewhere.product=$item[ketchup]; smmIRWorkers["fixture"]=elsewhere;

@@ -1,4 +1,5 @@
 import <smmIotmRoute.ash>
+import <smmPricegun.ash> // smmPricegunFlush
 
 void iotmrouteCommand(string command) {
     command=replace_all(create_matcher("^\\s+|\\s+$",command.to_lower_case()),"");

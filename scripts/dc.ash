@@ -468,15 +468,16 @@ int dcMuseumRefresh(int limit) {
 
 	int done;
 	int failed;
+	int failedInARow;
 	foreach i, it in queue {
 		if (done + failed >= limit) break;
 		// already looked up in the last 20 hours: everything after it is at least as fresh
 		if (smmMuseumStored(it) && smmMuseumNow() - smmMuseumEntry(it).checked < 20 * 3600) break;
-		if (done + failed > 0) waitq(1);
+		// smmMuseumFetch spaces requests a second apart itself.
 		string before = smmMuseumStored(it) ? smmMuseumAgeDays(it) + " days old" : "new";
 		string label = "[" + (done + failed + 1) + "/" + planned + "] " + it + " (" + before + "): ";
 		if (smmMuseumFetch(it)) {
-			done++;
+			done++; failedInARow = 0;
 			SmmMuseumEntry entry = smmMuseumEntry(it);
 			int [int, string] ranks = smmMuseumStoredList(it);
 			if (entry.holders == 0)
@@ -486,9 +487,9 @@ int dcMuseumRefresh(int limit) {
 					+ (countTop10(ranks) >= 10 ? ", #10 has " + rank10Amount(ranks) : "")
 					+ "; " + (entry.my_rank > 0 ? "we are #" + entry.my_rank + " with " + entry.mine : "we are not listed"));
 		} else {
-			failed++;
+			failed++; failedInARow++;
 			print(label + "Museum page not understood; left as it was.", "orange");
-			if (failed >= 5 && done == 0) {
+			if (failedInARow >= 5) {
 				print("Five lookups failed in a row; stopping.", "red");
 				break;
 			}

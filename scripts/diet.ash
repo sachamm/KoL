@@ -4,6 +4,7 @@
 script "diet";
 since r29462;
 import <smmDiet.ash>
+import <smmPricegun.ash> // smmPricegunFlush
 
 void main(string args) {
 	try { smmDietMain(args); }

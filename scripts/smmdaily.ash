@@ -15,6 +15,7 @@ script "smmdaily";
 //   smmdaily reset               clear the run lock left by a crashed run
 
 import <smmDailyTasks.ash>
+import <smmPricegun.ash> // smmPricegunFlush
 
 void smmDailyHeader() {
 	print("smmDaily " + smmDEpoch() + ": profile " + smmDSetting("profile") + ", "

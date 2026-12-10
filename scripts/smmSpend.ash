@@ -160,11 +160,16 @@ string smmSpendOperatingProperty(string key) {
 // check: read it again only when Meat on hand has moved since the last read
 // (a purchase always moves it).
 int smmSpendOperatingMeat = -1;
+string smmSpendOperatingStart;
 void smmSpendRefreshOperating() {
- // Purchases change Meat, so unchanged Meat means no new purchase lines to
- // book. (Store sales not yet withdrawn do not change Meat or purchases.)
- if (!smmSpendOperatingTestMode && smmSpendOperatingVerified && my_meat() == smmSpendOperatingMeat) return;
+ // Purchases change Meat, so unchanged Meat (and an unchanged day start)
+ // means no new purchase lines to book. Store sales not yet withdrawn change
+ // neither Meat nor purchases. A purchase paid from storage does not move
+ // Meat on hand: it is booked at the next refresh after Meat moves.
+ string start = smmSpendOperatingProperty(kSmmSpendStartKey);
+ if (!smmSpendOperatingTestMode && smmSpendOperatingVerified && my_meat() == smmSpendOperatingMeat && start == smmSpendOperatingStart) return;
  smmSpendOperatingMeat = my_meat();
+ smmSpendOperatingStart = start;
  smmSpendOperatingVerified = false;
  int player = smmSpendOperatingTestMode ? smmSpendOperatingTestPlayer : my_id().to_int();
  if (smmSpendOperatingProperty(kSmmSpendStartKey) == "" || player <= 0) return;
@@ -547,7 +552,7 @@ boolean smmSpendNPCResale() {
 		string [string] pages;
 		int lookups;
 		foreach n, id in smmSpendRotate(ids, "smm.spend.npcCursor") {
-			if (lookups >= smmSpendMaxLookups() || smmPricegunDown()) break;
+			if (lookups >= smmSpendMaxLookups()) break; // a Pricegun outage stops at smmSpendQuoteStep
 			lookups += 1;
 			item it = id.to_item();
 			int average = floor(smmSpendAveragePrice(it));
@@ -849,7 +854,7 @@ void smmSpendPortfolio() {
  int lookups;
  int ranked=min(smmSpendMaxLookups()/2,count(stake));
  foreach i, id in smmSpendPortfolioOrder(smmSpendRotate(ids,"smm.spend.portfolioCursor"),stake,ranked) {
-  if (lookups>=smmSpendMaxLookups() || smmPricegunDown()) break;
+  if (lookups>=smmSpendMaxLookups()) break; // a Pricegun outage stops at smmSpendQuoteStep (cached answers still count)
   lookups+=1;
   item it=id.to_item();
   float average=smmSpendAveragePrice(it);
@@ -916,9 +921,9 @@ void smmSpendPortfolio() {
   if (spent<=0) continue;
   smmSpendDeposit(it);
   int placePrice=smmSpendPlacePrice(choice.whole,choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,smmMuseumGoal(it)),spent);
-  if (placePrice>0) {
+  if (placePrice>0 && !smmSpendDryRun()) {
    set_property("smm.museum.placePrice",placePrice.to_string());
-   set_property("smm.museum.placePriceItem",it.to_string());
+   set_property("smm.museum.placePriceItem",it.to_int().to_string());
   }
  }
 }

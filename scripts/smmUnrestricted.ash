@@ -2338,7 +2338,8 @@ int [item] freeCraftingYields() {
 }
 
 // Cache market quotes for this run, so rescanning recipes doesn't repeat searches.
-// A mall price KoLmafia saw in the last day is reused rather than searched again.
+// A mall price under a day old in KoLmafia's price database (its own searches
+// or prices other players shared) is reused rather than searched again.
 int freeCraftingPrice(item it, int [item] prices) {
 	if (!(prices contains it)) prices[it] = it.tradeable ? mall_price(it, 1.0) : 0;
 	return prices[it];
@@ -2481,18 +2482,32 @@ int freeCraftingCollectionNeed(item result) {
 // batch's value at least a fifth under its ingredients' cost. Neither a sale nor
 // a Display Case copy is valued above the mall price, so nothing worth crafting
 // is lost; unknown prices (0) never screen a recipe out.
+// A saved price no more than a week old; 0 (unknown) otherwise.
+int freeCraftingSavedPrice(item it) {
+    return historical_age(it) <= 7.0 ? max(0, historical_price(it)) : 0;
+}
+
+// The screen's rule on known figures: value at least a fifth under cost.
+// A value or cost of 0 means unknown, and unknown never screens out.
+boolean freeCraftingScreenOut(float value, float cost) {
+    return value > 0 && cost > 0 && value * 1.25 <= cost;
+}
+
+// An ingredient's unit cost for the screen: the NPC price when it is lower,
+// 0 when neither is known.
+int freeCraftingScreenUnitCost(int saved, int npc) {
+    return npc > 0 && (saved <= 0 || npc < saved) ? npc : max(0, saved);
+}
+
 boolean freeCraftingHistoricallyUnprofitable(item result, int quantity, int [item] ingredients) {
-    float value = historical_price(result) * to_float(quantity);
-    if (value <= 0) return false;
+    float value = freeCraftingSavedPrice(result) * to_float(quantity);
     float cost;
     foreach ingredient, amount in ingredients {
-        int price = historical_price(ingredient);
-        int npc = npc_price(ingredient);
-        if (npc > 0 && (price <= 0 || npc < price)) price = npc;
-        if (price <= 0) return false;
+        int price = freeCraftingScreenUnitCost(freeCraftingSavedPrice(ingredient), npc_price(ingredient));
+        if (price <= 0) return false; // one unknown ingredient: no screen
         cost += price * to_float(amount);
     }
-    return value * 1.25 <= cost;
+    return freeCraftingScreenOut(value, cost);
 }
 
 FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) {
@@ -5370,7 +5385,7 @@ void tquillaEats(boolean drippyEats, boolean refillSpleen) {
 	// DRIPPY NUGGET
 	stomachSpace = fullness_limit() - my_fullness();
 	if (drippyEats && ! get_property("_drippyNuggetUsed").to_boolean() && stomachSpace >= 5
-		&& (gameday_to_string() != "Porktober 8" && !smmGameDate().contains_text("1031"))) { // not on halloween
+		&& (gameday_to_string() != "Porktober 8" && !isHalloween())) { // not on Halloween (the KoL day)
 		(fullAcquire($item[drippy nugget], 1, 9000) >= 1).assert("tquillaEat: wasn't able to acquire a drippy nugget");
 		ateDrippyNugget = tquillaEat($item[drippy nugget], 0, 1, $item[none]);
 		if (ateDrippyNugget)

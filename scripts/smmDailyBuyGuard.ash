@@ -3,6 +3,7 @@
 // delegated scripts still require the closing purchase audit.
 import <smmDailyCore.ash>
 import <smmSpend.ash>
+import <smmPricegun.ash> // smmPricegunFlush
 import <smmDailyPolicy.ash>
 
 record SmmGuardOffer { int quantity; int limit; };

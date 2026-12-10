@@ -162,7 +162,7 @@ int smmConsultPageMonsterHP(string combatResult) {
 // figure, else the last HP seen (call with "" for it), else monster_hp().
 int real_monster_hp(string combatResult) {
 	int rval = smmConsultPageMonsterHP(combatResult);
-	if (rval <= 0) {
+	if (rval < 0) {
 		if (_gRealMonsterHP != 0)
 			rval = _gRealMonsterHP;
 		else
@@ -1300,7 +1300,7 @@ string doOlfaction(monster foe, string scriptSoFar) {
 	if (to_monster(get_property("olfactedMonster")) != foe && have_skill($skill[Transcendent Olfaction])
 		&& get_property("_olfactionsUsed").to_int() < 3)
 		scriptSoFar += "skill Transcendent Olfaction;";
-	if (to_monster(get_property("_gallapagosMonster")) != foe && my_mp() > manaRequired + 30 && have_skill($skill[Gallapagosian Mating Call])) {
+	if (to_monster(get_property("_gallapagosMonster")) != foe && my_mp() >= manaRequired + 30 && have_skill($skill[Gallapagosian Mating Call])) {
 		scriptSoFar += "skill Gallapagosian Mating Call;";
 		manaRequired += 30;
 	}
@@ -1802,9 +1802,8 @@ ActionRecord reconMonsterDefenses(monster foe, int monHPBeforeScript, ActionReco
 		if (!inCombat()) return theAttack; // won: nothing left to measure
 		damageDone = parseDamage(foe, monHPBeforeScript, resultPage);
 		monHPBeforeScript -= damageDone;
+		// parseDamage asserts damage > 0 (an abort otherwise), so this divides safely
 		int expectedRounds = ceil(monHPBeforeScript / to_float(damageDone));
-
-		if (damageDone < 0) return theAttack; // combat's over
 
 		if (doingEnoughDamage(foe, monHPBeforeScript, damageDone)) {
 			if (expectedRounds * mp_cost(theAttack.skillToUse) > my_mp()) {
@@ -1899,9 +1898,7 @@ boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 	// combat's over: a won fight has no damage left to measure
 	if (!inCombat())
 		return !didAbortMacro;
-	int damageDone = parseDamage(foe, monHPBeforeScript, resultPage);
-	if (damageDone < 0)
-		return !didAbortMacro;
+	int damageDone = parseDamage(foe, monHPBeforeScript, resultPage); // > 0, or it aborts
 
 	// we're still in combat: the result page's stats when KoL sent them, else
 	// the HP before less the damage parseDamage measured (no extra request)

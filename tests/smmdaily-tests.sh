@@ -54,7 +54,7 @@ fetch Choice-Override https://github.com/Ezandora/Choice-Override.git Release
 # Copies, not links: a JavaScript test that loads an ASH file through a link
 # fails with "Module not found" on Linux. Each run starts from an empty folder
 # and copies afresh, so edits show and a deleted script cannot linger.
-rm -f "$RUNTIME"/scripts/*
+find "${RUNTIME:?}/scripts" -maxdepth 1 -type f -delete
 for f in "$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js "$KOLUTILS"/scripts/*.ash \
 	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" "$RUNTIME/ext/Bastille/scripts/bastille.ash"; do
 	[ -f "$f" ] || continue
@@ -83,7 +83,7 @@ mafia_file() { # Match the production --CLI command-file abort semantics.
 
 # --- 1. everything compiles --------------------------------------------------
 
-for entry in smmdaily.ash fr.ash dc.ash targets.ash; do
+for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash; do
  out="$(mafia "verify $entry")"
  if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
@@ -141,7 +141,7 @@ done
 # proves the zone took effect.
 for t in smmDailyCoreTest smmPricegunTest; do
 	out="$(SMM_TZ=Pacific/Chatham mafia 'ash print("SMM_TZ " + now_to_string("Z"))' "$t")"
-	if grep -Eq '^SMM_TZ \+1[23]45' <<<"$out" && grep -Eq "^[[:space:]]*(>[[:space:]]*)?PASS $t:" <<<"$out"; then pass "$t passes in Pacific/Chatham too"
+	if grep -Eq '^[[:space:]]*(>[[:space:]]*)?SMM_TZ \+1[23]45' <<<"$out" && grep -Eq "^[[:space:]]*(>[[:space:]]*)?PASS $t:" <<<"$out"; then pass "$t passes in Pacific/Chatham too"
 	else fail "$t in Pacific/Chatham"; grep "SMM_TZ\|FAIL" <<<"$out" | head -10; fi
 done
 

@@ -48,7 +48,7 @@ void smmDTMuseumReport() {
  int items = 0;
  int topTen = 0;
  int first = 0;
- int verified = 0; int verifiedTen = 0; int verifiedFirst = 0; int queried = 0;
+ int verified = 0; int verifiedTen = 0; int verifiedFirst = 0; int queried = 0; int failedInARow = 0;
  int started = smmMuseumNow();
  int limit = min(20, max(0, smmDSettingInt("museumVerifyLookups")));
  string epoch = smmDEpoch();
@@ -61,10 +61,12 @@ void smmDTMuseumReport() {
   if (goal.known && opening[it] < goal.tenth && now >= goal.tenth) topTen += 1;
   if (goal.known && opening[it] < goal.first_minimum && now >= goal.first_minimum) first += 1;
   boolean fetched = false;
-  if (queried < limit) {
+  // Two failures in a row: the site is down, the rest stays unverified.
+  if (queried < limit && failedInARow < 2) {
    smmDRequireEpoch(epoch);
    fetched = smmMuseumFetch(it);
    queried += 1;
+   failedInARow = fetched ? 0 : failedInARow + 1;
    smmDRequireEpoch(epoch);
   }
   SmmMuseumEntry entry = smmMuseumEntry(it);

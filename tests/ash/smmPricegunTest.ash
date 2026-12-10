@@ -52,6 +52,8 @@ void main() {
 	newRuntime(); smmPGDateOverride="20261212";
 	foreach it in $items[Knob Goblin seltzer, Mountain Stream soda, fortune cookie, ketchup] smmPricegunResponse(it);
 	check(smmPGRequests==9,"after three failures in a row the site is not asked again");
+	// The fixture's preferences never reset at rollover (KoLmafia clears the
+	// real _ preferences), so the count runs on across the fixture days.
 	check(smmPGTestProps[kSmmPGRequestsKey]=="9","every live request is counted in the shared daily counter");
 	// The daily request ceiling holds across runtimes: a fresh runtime that has
 	// sent nothing still stops once the shared counter reaches the ceiling.

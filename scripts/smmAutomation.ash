@@ -1247,7 +1247,7 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 		maxString = maxStringAppend(maxString, "equip familiar scrapbook");
 
 	// LATTE LOVER'S MEMBER'S MUG -- Gulp Latte: free mp regen, low value
-	if (!"_latteDrinkUsed".get_property().to_boolean() && my_mp() / my_maxmp() <= 0.5 && countHandsUsed(maxString) < 2
+	if (!"_latteDrinkUsed".get_property().to_boolean() && my_mp() * 2 <= my_maxmp() && countHandsUsed(maxString) < 2
 	    && !wantsToEquip(maxString, $slot[off-hand]) && !wantsToNotEquip(maxString, $item[latte lovers member's mug])) {
 		maxString = maxStringAppend(maxString, "equip latte lovers member's mug");
 	}
