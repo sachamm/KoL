@@ -1872,6 +1872,34 @@ void grindMolehillMountain() {
 
 
 
+// KoLmafia does not record an August Scepter skill whose cast opens a fight.
+// On 2026-12-10 Cat Day fought a cat-alien (the spike launched) but _aug8Cast
+// and _augSkillsCast stayed put, so forced.nc chose Cat Day again; the second
+// cast opened no fight and the day stopped on an unconfirmed spike. These
+// return the preference values KoLmafia would have written.
+boolean smmAugustCastIsToday(int day, int todaysDate, boolean todayCast) {
+	return day == todaysDate && !todayCast;
+}
+int smmAugustCountAfterCast(int day, int todaysDate, boolean todayCast, int count) {
+	return smmAugustCastIsToday(day, todaysDate, todayCast) ? count : count + 1;
+}
+
+void smmStartAugustSkillFight(int day, skill source) {
+	string encounter = get_property("lastEncounter");
+	smmStartFreeSkillFight(source);
+	boolean fought = current_round() > 0 || handling_choice() || get_property("lastEncounter") != encounter;
+	if (fought && canAugustSkill(day)) {
+		int todaysDate = smmGameDate().substring(6).to_int(); // KoL's day, as canAugustSkill reads it
+		boolean todayCast = get_property("_augTodayCast").to_boolean();
+		set_property("_augSkillsCast", smmAugustCountAfterCast(day, todaysDate, todayCast, get_property("_augSkillsCast").to_int()).to_string());
+		if (smmAugustCastIsToday(day, todaysDate, todayCast)) set_property("_augTodayCast", "true");
+		set_property("_aug" + day + "Cast", "true");
+		print(source + " opened a fight that KoLmafia did not record; marked it used today", "orange");
+	} else if (!fought && smmAdventureUnavailableReason == "" && !canAugustSkill(day))
+		// KoLmafia now counts the skill as used and no fight opened: the game declined it.
+		smmAdventureUnavailableReason = source + " is already used today; no fight opened";
+}
+
 void grindToothFairy() {
 	print("grindToothFairy", "green");
 	if (!canAugustSkill(22) || !have_skill($skill[Aug. 22nd: Tooth Fairy Day!])) {
@@ -1884,7 +1912,7 @@ void grindToothFairy() {
 	healIfRequiredWithMPRestore();
 			smmRestoreMP(100);
 
-	smmStartFreeSkillFight($skill[Aug. 22nd: Tooth Fairy Day!]);
+	smmStartAugustSkillFight(22, $skill[Aug. 22nd: Tooth Fairy Day!]);
 }
 
 
@@ -1900,7 +1928,7 @@ void grindCatDay() {
 	healIfRequiredWithMPRestore();
 			smmRestoreMP(100);
 
-	smmStartFreeSkillFight($skill[Aug. 8th: Cat Day!]);
+	smmStartAugustSkillFight(8, $skill[Aug. 8th: Cat Day!]);
 }
 
 
