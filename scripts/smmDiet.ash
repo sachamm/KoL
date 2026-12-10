@@ -1889,6 +1889,11 @@ boolean smmDietResourcesReady(DietRow row) {
 	return smmDietResourcesReady(row,smmRPOwner(),smmRPLiveResources(),smmRPReservations());
 }
 
+// Helpers whose effect changes the organ space the item takes.
+boolean smmDietHelperChangesCapacity(string helper) {
+	return helper == "Mayodiol" || helper == "dieting pill";
+}
+
 string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	DietRow row = step.row;
 	if (!smmDietResourcesReady(row)) return "organ capacity reserved for another task: " + row.name;
@@ -1906,9 +1911,14 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		} else if (n.type == "item" && n.exclude) {
 			if (!smmDietAcquire(n.itemName, 1)) return "cannot get " + n.itemName;
 			if (smmDietUseBefore contains n.itemName) {
-				// A helper only adds to the item it goes with: if it fails, warn
-				// and still consume the item rather than stop the whole diet.
-				if (!smmDietApplyHelper(n.itemName)) log[count(log)] = "warning: helper " + n.itemName + " failed; consuming " + name + " without it (fewer adventures)";
+				// A helper that only adds adventures can fail without harm: warn and
+				// still consume the item. One that changes organ capacity (Mayodiol
+				// moves a fullness to drunkenness) cannot: the row's size was planned
+				// with it, so stop as before.
+				if (!smmDietApplyHelper(n.itemName)) {
+					if (smmDietHelperChangesCapacity(n.itemName)) return "helper failed: " + n.itemName;
+					log[count(log)] = "warning: helper " + n.itemName + " failed; consuming " + name + " without it (fewer adventures)";
+				}
 			}
 		}
 	}

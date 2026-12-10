@@ -479,6 +479,7 @@ void main() {
 	check(smmDietHelperVerb("Frosty's frosty mug") == "drink" && smmDietHelperVerb("BGE shotglass") == "drink","drink helpers are drunk, not used");
 	check(smmDietHelperVerb("munchies pill") == "use" && smmDietHelperVerb("Mayoflex") == "use","other helpers are still used");
 	foreach h in smmDietUseBefore check(to_item(h) != $item[none],"helper " + h + " is a known item");
+	check(smmDietHelperChangesCapacity("Mayodiol") && !smmDietHelperChangesCapacity("fudge spork") && !smmDietHelperChangesCapacity("Mayoflex"),"only capacity-changing helpers stop the diet when they fail");
 	testAverage();
 	testRule();
 	testBuyCap();
