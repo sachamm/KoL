@@ -68,9 +68,21 @@ void main() {
 	smmPricegunFlush();
 	string [int] after; file_to_map(smmPGFileOverride,after);
 	check(smmPGUnsaved==1 && count(after)==count(before) && !(after contains lily.to_int()),"a flush leaves a file being written alone and keeps its answers for later");
+	// The same cut file at the next flush: its writer is gone, so its whole answers are kept and the file is repaired.
+	string [int] cutFile; file_to_map(smmPGFileOverride,cutFile);
+	cutFile[$item[ketchup].to_int()]="{\"itemId\":"+$item[ketchup].to_int()+",\"value\":3}";
+	int lastId=0; int wholeId=0; foreach id in cutFile if (id>lastId) lastId=id;
+	foreach id in cutFile if (id>0 && id!=lastId) wholeId=id;
+	map_to_file(cutFile,smmPGFileOverride);
+	smmPGTornSeen=""; smmPricegunFlush(); // first sight of this cut file: left alone
+	smmPricegunFlush();
+	file_to_map(smmPGFileOverride,after);
+	check(smmPGUnsaved==0 && after[0]==after[kSmmPGTrailerKey] && (after contains lily.to_int()) && (after contains wholeId) && !(after contains lastId),"a file still cut at the next flush is repaired, without its last (cut) answer");
 	string [int] old; old[0]="20261211:1"; old[tooth.to_int()]=smmPGFixture[tooth]; map_to_file(old,smmPGFileOverride);
-	check(count(smmPGReadFile())==0 && !smmPGFileTorn,"a file in the old format is replaced, not waited on");
-	smmPGUnsaved=0; remove smmPGResponses[lily.to_int()];
+	check(count(smmPGReadFile())==0 && !smmPGFileTorn,"a file in the old format is not taken for one being written");
+	smmPGUnsaved=1; smmPricegunFlush(); file_to_map(smmPGFileOverride,after);
+	check(smmPGUnsaved==0 && after[0].starts_with("v2:20261211:"),"a flush replaces a file in the old format");
+	remove smmPGResponses[lily.to_int()];
 	writeDayFile(saved,"20261211");
 	// Three failures in a row stop the runtime asking.
 	newRuntime(); smmPGDateOverride="20261212";

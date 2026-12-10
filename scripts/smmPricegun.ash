@@ -54,7 +54,10 @@ boolean smmPGUsable(int id, string response) {
 // the last line, and a file cut anywhere (even inside its last answer) fails.
 int kSmmPGTrailerKey = 2147483647;
 string smmPGHeader(string day, int entries) { return "v2:" + day + ":" + entries; }
-boolean smmPGFileTorn; // the last read found today's file cut short
+boolean smmPGFileTorn;           // the last read found today's file cut short
+string smmPGTornSignature;       // that file's header and line count
+string [int] smmPGTornSalvage;   // its whole answers (the last line may be the cut one, so not that)
+string smmPGTornSeen;            // the torn file a flush of this runtime already left alone
 
 // Writes the day's answers with their header and trailer.
 boolean smmPGWriteFile(string [int] answers, string day) {
@@ -73,6 +76,14 @@ string [int] smmPGReadFile() {
 	string header = smmPGHeader(smmPGDay(), count(saved) - 2);
 	if (saved[0] != header || saved[kSmmPGTrailerKey] != header) {
 		smmPGFileTorn = saved[0].starts_with("v2:" + smmPGDay() + ":");
+		if (smmPGFileTorn) {
+			smmPGTornSignature = saved[0] + "|" + count(saved);
+			int last = 0;
+			foreach id in saved if (id > last && id != kSmmPGTrailerKey) last = id;
+			clear(smmPGTornSalvage);
+			foreach id, response in saved
+				if (id > 0 && id != last && id != kSmmPGTrailerKey && (response == "" || smmPGUsable(id, response))) smmPGTornSalvage[id] = response;
+		}
 		return today;
 	}
 	foreach id, response in saved
@@ -98,10 +109,14 @@ void smmPGLoad() {
 void smmPricegunFlush() {
 	if (smmPGUnsaved == 0 || smmPGLoadedDay != smmPGDay()) return;
 	string [int] merged = smmPGReadFile();
-	if (smmPGFileTorn) { // another runtime is writing it: look once more
-		if (!smmPGFixtureMode) waitq(1);
-		merged = smmPGReadFile();
-		if (smmPGFileTorn) return; // still cut short: save at the next flush rather than drop its answers
+	if (smmPGFileTorn) {
+		// Another runtime may be writing it: leave it and save at the next
+		// flush. KoLmafia serves a re-read from its cache while the file's
+		// modified time is unchanged, so the same cut copy at a later flush
+		// means its writer is gone (killed mid-write): keep its whole answers
+		// and write, which also refreshes every reader's cache.
+		if (smmPGTornSignature != smmPGTornSeen) { smmPGTornSeen = smmPGTornSignature; return; }
+		merged = smmPGTornSalvage;
 	}
 	// Another runtime's real answer wins over this one's empty one.
 	foreach id, response in smmPGResponses

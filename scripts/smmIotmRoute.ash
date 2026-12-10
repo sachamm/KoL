@@ -467,7 +467,10 @@ boolean [item] smmIRStockChanges(string before, string after) {
 // The first of the items a queued action makes, sells or spends, or none.
 // Its expected drops are worked out once, and only when needed.
 item smmIRActionTouches(string id, boolean [item] items) {
-    if (!(smmIRWorkers contains id)) foreach it in items return it; // unknown: replan to be safe
+    if (!(smmIRWorkers contains id)) { // unknown: replan to be safe (and never index the missing record)
+        foreach it in items return it;
+        return $item[none];
+    }
     SmmIRWork work=smmIRWorkers[id];
     foreach it in items {
         if (work.product==it || work.ingredient1==it || work.ingredient2==it || work.ingredient3==it) return it;
