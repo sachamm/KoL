@@ -194,7 +194,10 @@ SmmNRMarket smmIRMarket(item it) {
     if (!it.tradeable || smmIRMarketTestMode) { smmIRMarkets[it]=market; return market; }
     // Reuse a quote already fetched by spending policy. Otherwise the HTTP
     // request shares the route's existing lookup ceiling with mall quotes.
-    if (!(smmSpendAverages contains it)) {
+    // An answer Pricegun already gave today (memory or its day file) costs no
+    // request, so only a live lookup counts against the ceiling.
+    smmPGLoad();
+    if (!(smmSpendAverages contains it) && !smmPricegunAnswered(it)) {
         if (smmIRQuotes>=max(0,smmIRSetting("maxQuotes",150).to_int())) { smmIRMarkets[it]=market; return market; }
         smmIRQuotes+=1;
     }

@@ -16,7 +16,7 @@ import <smmExternal.ash> // smmExternalVisit
 string [int] smmPGResponses;   // item id -> answer; "" when Pricegun had none
 int smmPGUnsaved;              // answers not yet written to the file
 boolean smmPGFileLoaded;
-int smmPGRequests;             // live requests sent by this runtime (all days)
+int smmPGRequests;             // live requests sent by this runtime, all days (tests read it)
 int smmPGRequestsToday;        // live requests sent by this runtime this KoL day
 int smmPGFailuresInARow;
 string kSmmPGLastKey = "_smm.pricegun.last"; // now_to_int() of the last live request
@@ -117,6 +117,10 @@ string smmPricegunResponse(item it) {
 	smmPGLoad();
 	if (smmPGResponses contains id) return smmPGResponses[id];
 	if (smmPGFailed contains id) return "";
+	// Another runtime (a diet or garbo call inside this run) may have saved it
+	// since this one read the file: look again before asking the site.
+	string [int] saved = smmPGReadFile();
+	if (saved contains id) { smmPGResponses[id] = saved[id]; return saved[id]; }
 	if (smmPricegunDown()) return ""; // tomorrow may answer
 	// The cache file is tab-separated, one entry a line: JSON needs neither.
 	string response = replace_all(create_matcher("[\\t\\r\\n]+", smmPGFetch(it)), " ");

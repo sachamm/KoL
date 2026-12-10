@@ -172,7 +172,7 @@ void smmSpendRefreshOperating() {
  smmSpendOperatingStart = start;
  smmSpendOperatingVerified = false;
  int player = smmSpendOperatingTestMode ? smmSpendOperatingTestPlayer : my_id().to_int();
- if (smmSpendOperatingProperty(kSmmSpendStartKey) == "" || player <= 0) return;
+ if (start == "" || player <= 0) return;
  string [int] logs;
  if (smmSpendOperatingTestMode) {
   if (smmSpendOperatingTestHasLog) logs[0] = smmSpendOperatingTestLog;
@@ -681,10 +681,11 @@ boolean smmSpendRankAffordable(SmmSpendGap gap, int budget) {
 // id:day pairs, day counted from the epoch.
 string kSmmSpendRankMissKey = "smm.spend.rankMiss";
 
-// A ranked quote that the plan did not take stays a miss, so tomorrow's
-// ranked head moves on to other candidates; a planned one is no miss.
-void smmSpendClearPlannedMisses(int [int] misses, SmmPortfolioOffer [int] plan) {
- foreach i, choice in plan remove misses[choice.it.to_int()];
+// A ranked quote stays a miss unless its action went through (listed, or
+// copies bought), so tomorrow's ranked head moves on from quotes that came to
+// nothing: unplanned, too few copies listed, a failed buy or listing.
+void smmSpendSettleMiss(int [int] misses, item it, boolean done) {
+ if (done) remove misses[it.to_int()];
 }
 
 // c* (Meat per Museum point) from a purchase: a whole gap bought outright
@@ -892,10 +893,8 @@ void smmSpendPortfolio() {
   offers[count(offers)]=offer;
  }
  SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,smmSpendBudget());
- smmSpendClearPlannedMisses(misses,plan);
- if (!smmSpendDryRun()) set_property(kSmmSpendPortfolioMissKey,smmSpendRankMissString(misses,today,retryDays));
  print("Spending: portfolio selected "+count(plan)+" actions from "+count(offers)+" verified quotes; listings contribute no spending allowance.","blue");
- foreach i, choice in plan {
+ try { foreach i, choice in plan {
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
@@ -903,6 +902,7 @@ void smmSpendPortfolio() {
    if (quantity<=0) continue;
    if (smmSpendDryRun()) print("Spending (dry run): list "+quantity+" surplus "+it+" at "+choice.limit,"blue");
    else if (!put_shop(choice.limit,shop_limit(it),quantity,it)) print("Spending: surplus listing failed for "+it,"orange");
+   else smmSpendSettleMiss(misses,it,true);
    continue;
   }
   int missing=choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal);
@@ -919,13 +919,16 @@ void smmSpendPortfolio() {
   }
   int spent=smmSpendBuy(buyOffer,"portfolio "+(choice.toTen ? "top-ten" : "first-place")+" allocation");
   if (spent<=0) continue;
+  smmSpendSettleMiss(misses,it,true);
   smmSpendDeposit(it);
   int placePrice=smmSpendPlacePrice(choice.whole,choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,smmMuseumGoal(it)),spent);
   if (placePrice>0 && !smmSpendDryRun()) {
    set_property("smm.museum.placePrice",placePrice.to_string());
    set_property("smm.museum.placePriceItem",it.to_int().to_string());
   }
- }
+ } }
+ // Saved even when an action aborts: what went through is no miss.
+ finally { if (!smmSpendDryRun()) set_property(kSmmSpendPortfolioMissKey,smmSpendRankMissString(misses,today,retryDays)); }
 }
 
 // The whole step. Can run any number of times a day: each run spends only what
