@@ -248,7 +248,6 @@ void nepQuestAutomation() {
 	boolean partyHard = "_partyHard".get_property().to_boolean();
 	string partyQuest = "_questPartyFairQuest".get_property();
 	int partyTurn = "_neverendingPartyFreeTurns".get_property().to_int();
-	int partyProgress = "_questPartyFairProgress".get_property().to_int();
 	string tweakString;
 
 	int neededNEPChoices; // number of choices we need to complete the quest
@@ -365,7 +364,8 @@ void grindNeverendingParty() {
 	string partyQuest = "_questPartyFairQuest".get_property();
 	string partyQuestStep = "_questPartyFair".get_property();
 	int partyTurn = "_neverendingPartyFreeTurns".get_property().to_int();
-	int partyProgress = "_questPartyFairProgress".get_property().to_int();
+	// Only the trash quest stores a bare count; booze and snack store "count itemid".
+	int partyProgress = partyQuest == kNEPCleanUp ? "_questPartyFairProgress".get_property().to_int() : 0;
 
 	boolean paceTrash = partyQuest == kNEPCleanUp && !partyHard;
 	string trashSelector = paceTrash ? nepTrashSelector(partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int()) : "";
