@@ -35,6 +35,8 @@ void main() {
  check(freeCraftingIngredientCost(100,90,3,1)==290 && freeCraftingIngredientCost(100,90,2,5)==180 && freeCraftingIngredientCost(100,100,3,0)==300,"missing copies cost the buy price, copies on hand their mall value");
  int [item] none;
  check(!freeCraftingHistoricallyUnprofitable($item[seal tooth],1,none),"a recipe with no known ingredient cost is never screened out");
+ check(!smmTrySkillBuff($skill[Visit your Favorite Bird]),"optional bird buff returns false without aborting when unavailable");
+ check(smmTrySkillBuff($skill[none],1) && smmTrySkillBuff($skill[Visit your Favorite Bird],0),"no-op skill buff requests succeed without casting");
  if (failures==0) print("PASS smmDailyBuffsTest: "+checks+" checks");
  else print("FAILED smmDailyBuffsTest: "+failures+" of "+checks);
 }

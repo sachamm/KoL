@@ -277,14 +277,19 @@ int smmSpendBuy(SmmSpendOffer offer, string reason) {
 }
 
 string smmSpendAcquisitionEpoch() { return smmRPEpoch()+":"+my_id(); }
+boolean smmSpendCastNeedsMP(int cost) { return cost > 0; }
 boolean smmSpendLibraryCast(skill sk) {
  string epoch=smmSpendAcquisitionEpoch();
  if (my_id()<1 || sk==$skill[none] || !have_skill(sk) || get_property("smm.daily.active")!=epoch) return false;
  int cost=mp_cost(sk); int held=burnMPHeldForOthers();
  // Cash-priced casts need a separate funded action, rather than native fees.
- if (cost<0 || meat_cost(sk)>0 || held+cost>my_maxmp()) return false;
- if (my_mp()<held+cost && !smmRestoreOwnedMP(held+cost)) return false;
- return my_mp()>=held+cost && epoch==smmSpendAcquisitionEpoch() && get_property("smm.daily.active")==epoch;
+ if (cost<0 || meat_cost(sk)>0) return false;
+ if (smmSpendCastNeedsMP(cost)) {
+  if (held+cost>my_maxmp()) return false;
+  if (my_mp()<held+cost && !smmRestoreOwnedMP(held+cost)) return false;
+  if (my_mp()<held+cost) return false;
+ }
+ return epoch==smmSpendAcquisitionEpoch() && get_property("smm.daily.active")==epoch;
 }
 boolean smmSpendLibraryCraft(int quantity,item product) {
  string epoch=smmSpendAcquisitionEpoch();

@@ -87,21 +87,30 @@ boolean nepDJKeepGoing(int meatOwed, int freeTurnsUsed, int freeTurns) {
 
 // Clean the place up ends the party once the trash is gone. On 2026-12-07
 // 1,216 trash went at 180-196 a fight dressed for Meat and the quest ended on
-// free fight 7 of 10, losing 3. KoL wiki (The Neverending Party Planner):
-// about 47 a fight at +0% item, one more per ~+3% item, capped near 200;
-// familiar item drops do not count. Pace to the free fights left: penalize
-// +item while the last fight's rate would clear the trash before the last
-// free fight, and drop the penalty when it would not.
+// free fight 7 of 10, losing 3. On 2026-12-11 1,240 trash still ended on free
+// fight 7 with "50 meat, -25 item drop" because 50 meat outweighed -25 item
+// drop on mixed gear (ring of the Skeleton Lord +25% item) and
+// maximizerStringForDressup forced cursed magnifying glass (+13% item, blocking
+// -item off-hands). KoL wiki (The Neverending Party Planner): about 47 a fight
+// at +0% item, one more per ~+3% item, capped near 200; familiar item drops do
+// not count. Pace to the free fights left: minimize +item (and exclude forced
+// +item off-hands) while the last fight's rate would clear the trash before the
+// last free fight, and return to plain Meat once it would not.
 string kNEPTrashLastCleanedKey = "_smm.nep.trashLastCleaned";
 int kNEPTrashFloor = 47;
 string kNEPTrashFast = "50 meat";
-string kNEPTrashSlow = "50 meat, -25 item drop";
+string kNEPTrashSlow = "1 meat, -50 item drop";
 string nepTrashSelector(int remaining, int freeTurnsUsed, int freeTurns, int lastCleaned) {
 	int freeLeft = freeTurns - freeTurnsUsed;
 	if (freeLeft <= 1 || remaining <= 0) return kNEPTrashFast;
 	int rate = lastCleaned > 0 ? lastCleaned : 200;
 	int fightsAtRate = (remaining + rate - 1) / rate;
 	return fightsAtRate < freeLeft ? kNEPTrashSlow : kNEPTrashFast;
+}
+
+string nepTrashAdditionalMax(string selector, string additional) {
+	if (selector != kNEPTrashSlow) return additional;
+	return maxStringAppend(additional, "-equip cursed magnifying glass");
 }
 
 // After the free fights a paid fight only cleans; keep going only when one
@@ -148,6 +157,7 @@ void nepDressup(boolean partyHard) {
 				selectorString = nepTrashSelector("_questPartyFairProgress".get_property().to_int(),
 					"_neverendingPartyFreeTurns".get_property().to_int(), 10,
 					kNEPTrashLastCleanedKey.get_property().to_int());
+				additionalString = nepTrashAdditionalMax(selectorString, additionalString);
 				famSelectorString = "meat";
 			}
 			break;

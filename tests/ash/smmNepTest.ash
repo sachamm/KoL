@@ -45,6 +45,9 @@ void main() {
 	check(nepTrashMayDispatch(true, "step1", 500, 9, 10, 120), "a free fight is left: dispatch");
 	check(nepTrashMayDispatch(false, "step1", 500, 10, 10, 120), "hard mode and other quests keep their own rules");
 	check(nepTrashMayDispatch(true, "step2", 0, 10, 10, 120), "trash cleared: the All Done visit still runs");
+	check(kNEPTrashSlow == "1 meat, -50 item drop", "slow trash selector prioritizes shedding +item over +meat on mixed gear");
+	check(nepTrashAdditionalMax(kNEPTrashSlow, "-equip June Cleaver").contains_text("-equip cursed magnifying glass"), "slow trash mode excludes forced cursed magnifying glass (+13% item)");
+	check(!nepTrashAdditionalMax(kNEPTrashFast, "-equip June Cleaver").contains_text("-equip cursed magnifying glass"), "fast trash mode keeps normal off-hand rules");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }

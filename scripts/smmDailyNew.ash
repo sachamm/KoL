@@ -81,6 +81,10 @@ boolean smmDNScienceDone() {
 }
 
 void smmDNPregrind() {
+	// Visit your Favorite Bird (50 MP, once/day) before spending up to 315 MP on 6 Seek out a Bird casts.
+	if (have_skill($skill[Visit your Favorite Bird]) && !get_property("_favoriteBirdVisited").to_boolean()
+		&& !smmCast($skill[Visit your Favorite Bird], 1))
+		print("smmDaily: could not cast Visit your Favorite Bird; continuing", "orange");
 	int birds = 6 - get_property("_birdsSoughtToday").to_int();
 	if (have_skill($skill[seek out a bird]) && birds > 0 && !smmCast($skill[seek out a bird], birds))
 		print("smmDaily: only " + get_property("_birdsSoughtToday") + " of 6 birds sought; continuing", "orange");
