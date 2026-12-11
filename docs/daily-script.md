@@ -246,6 +246,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 - `ghostCostume` finishes once the day is past the Lights Out stop.
 - A task started twice without finishing is marked failed and the day carries on (`completion.locket`).
 - The overdrunk Time-Spinner step tried one Way Back in Time fight too many and left the spinner's choice open; fixed (`timeSpinnerWayBackFightsLeft`).
+- The Sword of S Words stopped at 99 of 100 kills on 2026-12-05 and 2026-12-10 ([#180](https://github.com/sachamm/KoL/issues/180)). KoLmafia counted every kill and garbo stops at 100 like it should; garbo simply ran out of turns one kill short, then its overdrunk wineglass run took the Cookbookbat. Since 2026-12-11 the Time-Spinner's recent fights in `good_night_adv` take the Sword whenever its replacement loot is worth more than the familiar the outfit chose (`smmSwordBeatsFamiliar`, the IoTM route's familiar valuation and its `sword.loot` reservation). The fax fight keeps its own target's drops, as before. Tested offline only.
 
 ## Implementation files
 
