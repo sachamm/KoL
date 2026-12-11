@@ -2816,28 +2816,34 @@ int smmBuffReachableDuration(int wanted,int active,int uses,int duration) {
 
 // Cast an optional buff skill up to minimumNumberOfTurns without aborting when
 // MP, owned restores, or planner holds refuse the cast (issue #291).
-boolean smmTrySkillBuff(skill buff, int minimumNumberOfTurns) {
+// Skills with no associated effect (to_effect == $effect[none]) cast once with
+// no active-effect idempotence check; callers should guard daily/once-off ones.
+boolean smmTrySkillBuffOwned(skill buff, int minimumNumberOfTurns, boolean owned) {
 	if (buff == $skill[none] || minimumNumberOfTurns <= 0) return true;
 	effect theEffect = to_effect(buff);
 	if (theEffect != $effect[none] && have_effect(theEffect) >= minimumNumberOfTurns) return true;
-	if (!have_skill(buff)) return false;
+	if (!owned) return false;
 	if (!uneffectIfNeeded(buff)) {
-		print("buffForItemDrop: could not clear song space for " + buff + "; continuing", "orange");
+		print("smmTrySkillBuff: could not clear song space for " + buff + "; continuing", "orange");
 		return false;
 	}
 	while (theEffect == $effect[none] || have_effect(theEffect) < minimumNumberOfTurns) {
 		int before = theEffect == $effect[none] ? 0 : have_effect(theEffect);
 		if (!smmRPUseSkill(1, buff)) {
-			print("buffForItemDrop: could not cast " + buff + " (insufficient MP/restores or planner hold); continuing", "orange");
+			print("smmTrySkillBuff: could not cast " + buff + " (insufficient MP/restores or planner hold); continuing", "orange");
 			return false;
 		}
 		if (theEffect == $effect[none]) return true;
 		if (have_effect(theEffect) <= before) {
-			print("buffForItemDrop: " + buff + " did not increase " + theEffect + "; continuing", "orange");
+			print("smmTrySkillBuff: " + buff + " did not increase " + theEffect + "; continuing", "orange");
 			return false;
 		}
 	}
 	return true;
+}
+
+boolean smmTrySkillBuff(skill buff, int minimumNumberOfTurns) {
+	return smmTrySkillBuffOwned(buff, minimumNumberOfTurns, have_skill(buff));
 }
 
 boolean smmTrySkillBuff(skill buff) {
@@ -2853,10 +2859,9 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if (!to_boolean(get_property("_daycareSpa"))) cli_execute("daycare mysticality"); // +25%
 	if (to_int(get_property("_poolGames")) < 3) cli_execute("pool 3"); // +10%
 	briefcase_if_needed($effect[Items Are Forever], turnsToBuffFor);
-	if (!to_boolean(get_property("_favoriteBirdVisited"))) {
+	if (!to_boolean(get_property("_favoriteBirdVisited")))
 		smmTrySkillBuff($skill[Visit your Favorite Bird]);
-		smmTrySkillBuff($skill[Seek Out a Bird], turnsToBuffFor);
-	}
+	smmTrySkillBuff($skill[Seek Out a Bird], turnsToBuffFor);
 	if (have_skill($skill[incredible self-esteem]))
 		cli_execute("cast incredible self-esteem");
 

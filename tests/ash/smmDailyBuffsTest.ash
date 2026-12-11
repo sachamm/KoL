@@ -1,6 +1,8 @@
 import <smmUnrestricted.ash>
 int checks;
 int failures;
+int refuseCastCalls;
+boolean smmTestRefuseCast(skill sk) { refuseCastCalls += 1; return false; }
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
  check(smmSynthesisWithinCost(30,1,300,0,10),"a complete thirty-turn cast can exactly meet its cost ceiling");
@@ -37,6 +39,14 @@ void main() {
  check(!freeCraftingHistoricallyUnprofitable($item[seal tooth],1,none),"a recipe with no known ingredient cost is never screened out");
  check(!smmTrySkillBuff($skill[Visit your Favorite Bird]),"optional bird buff returns false without aborting when unavailable");
  check(smmTrySkillBuff($skill[none],1) && smmTrySkillBuff($skill[Visit your Favorite Bird],0),"no-op skill buff requests succeed without casting");
+ string savedCastAdapter = smmRPCastAdapter;
+ refuseCastCalls = 0;
+ try {
+  smmRPCastAdapter = "smmTestRefuseCast";
+  check(!smmTrySkillBuffOwned($skill[Visit your Favorite Bird], 1, true) && refuseCastCalls == 1, "refused cast adapter returns false without aborting");
+ } finally {
+  smmRPCastAdapter = savedCastAdapter;
+ }
  if (failures==0) print("PASS smmDailyBuffsTest: "+checks+" checks");
  else print("FAILED smmDailyBuffsTest: "+failures+" of "+checks);
 }

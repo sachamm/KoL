@@ -48,6 +48,9 @@ void main() {
 	check(kNEPTrashSlow == "1 meat, -50 item drop", "slow trash selector prioritizes shedding +item over +meat on mixed gear");
 	check(nepTrashAdditionalMax(kNEPTrashSlow, "-equip June Cleaver").contains_text("-equip cursed magnifying glass"), "slow trash mode excludes forced cursed magnifying glass (+13% item)");
 	check(!nepTrashAdditionalMax(kNEPTrashFast, "-equip June Cleaver").contains_text("-equip cursed magnifying glass"), "fast trash mode keeps normal off-hand rules");
+	string slowMax = maxStringAppend(kNEPTrashSlow, nepTrashAdditionalMax(kNEPTrashSlow, "-equip June Cleaver"));
+	check(wantsToNotEquip(slowMax, $item[cursed magnifying glass]), "maximizerStringForDressup's wantsToNotEquip guard suppresses forced cursed magnifying glass in slow trash mode");
+	check(!wantsToNotEquip(maxStringAppend(kNEPTrashFast, nepTrashAdditionalMax(kNEPTrashFast, "-equip June Cleaver")), $item[cursed magnifying glass]), "fast trash mode does not exclude cursed magnifying glass");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }

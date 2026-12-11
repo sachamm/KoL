@@ -108,6 +108,10 @@ string nepTrashSelector(int remaining, int freeTurnsUsed, int freeTurns, int las
 	return fightsAtRate < freeLeft ? kNEPTrashSlow : kNEPTrashFast;
 }
 
+// Exclude cursed magnifying glass (+13% item, which maximizerStringForDressup
+// otherwise forces via !wantsToNotEquip) during slow trash fights. This pauses
+// its void-fight counter for those fights in exchange for freeing the off-hand
+// for -item gear such as cursed arcane orb (-50% item).
 string nepTrashAdditionalMax(string selector, string additional) {
 	if (selector != kNEPTrashSlow) return additional;
 	return maxStringAppend(additional, "-equip cursed magnifying glass");
