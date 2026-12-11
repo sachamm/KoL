@@ -24,13 +24,22 @@ void main() {
  SmmMVPlaceGap g1; g1.valid = true; g1.quantity = 20; g1.unitPrice = 10000; g1.points = 1.0; // 200k cost, 200k/pt
  SmmMVPlaceGap g2; g2.valid = true; g2.quantity = 5; g2.unitPrice = 30000; g2.points = 0.5; // 150k cost, 300k/pt
  SmmMVPlaceGap bad; bad.valid = true; bad.quantity = 0; bad.unitPrice = 1000; bad.points = 0.5;
- gaps[0] = g2; gaps[1] = bad; gaps[2] = g0; gaps[3] = g1;
+ SmmMVPlaceGap badPts; badPts.valid = true; badPts.quantity = 1; badPts.unitPrice = 1000; badPts.points = 1.5;
+ gaps[0] = g2; gaps[1] = bad; gaps[2] = g0; gaps[3] = g1; gaps[4] = badPts;
  check(!smmMVCalibratePlacePrice(gaps, -1).known, "negative budget is rejected");
  SmmMVPlaceBounds bounds = smmMVCalibratePlacePrice(gaps, 260000);
- check(bounds.known && bounds.validGaps == 3 && bounds.rejectedGaps == 1, "calibration filters invalid gaps and counts them");
+ check(bounds.known && bounds.validGaps == 3 && bounds.rejectedGaps == 2, "calibration filters invalid gaps including points > 1.0 and counts them");
  check(bounds.gapsFunded == 2 && bounds.marginalPlacePrice == 200000.0 && bounds.nextUnaffordablePlacePrice == 300000.0,
      "budget funds cheapest Meat-per-point gaps first and brackets c*");
  check(bounds.minPlacePrice == 100000.0 && bounds.maxPlacePrice == 300000.0, "observed min and max Meat-per-point bounds are recorded");
+ // Prefix-allocation invariant: skipping a larger cheap-per-point gap must not fund a pricier-per-point gap and invert the bracket
+ SmmMVPlaceGap [int] prefixGaps;
+ SmmMVPlaceGap bigCheap; bigCheap.valid = true; bigCheap.quantity = 200; bigCheap.unitPrice = 1000; bigCheap.points = 1.0; // 200k cost, 200k/pt
+ SmmMVPlaceGap smallPricier; smallPricier.valid = true; smallPricier.quantity = 150; smallPricier.unitPrice = 1000; smallPricier.points = 0.5; // 150k cost, 300k/pt
+ prefixGaps[0] = smallPricier; prefixGaps[1] = bigCheap;
+ SmmMVPlaceBounds nonInverted = smmMVCalibratePlacePrice(prefixGaps, 150000);
+ check(nonInverted.known && nonInverted.gapsFunded == 0 && nonInverted.marginalPlacePrice == 0.0 && nonInverted.nextUnaffordablePlacePrice == 200000.0 && nonInverted.maxPlacePrice == 300000.0,
+     "prefix allocation stops at first unaffordable frontier gap and never produces an inverted c* bracket");
  SmmMVPlaceBounds tight = smmMVCalibratePlacePrice(gaps, 10000);
  check(tight.known && tight.gapsFunded == 0 && tight.marginalPlacePrice == 0.0 && tight.nextUnaffordablePlacePrice == 100000.0,
      "budget below cheapest whole gap reports zero funded and preserves lower frontier");

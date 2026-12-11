@@ -117,21 +117,26 @@ place) and liquidation parameters without mutating account preferences or instal
 ungrounded overrides:
 
 - **ASH helpers (`scripts/smmMuseumValues.ash`)**: `smmMVCalibratePlacePrice(gaps, budget)`
-  filters invalid gap rows, orders valid buyable gaps by Meat per Museum point, and
-  returns the `[marginalPlacePrice, nextUnaffordablePlacePrice]` bracket for `c*`
-  under `budget`. `smmMVCalibrateLiquidation(...)` compares observed realised sales
-  over a positive observation window against Pricegun 14-day market volume and
-  quoted prices, reporting realised share (clamped to the 25% policy cap),
-  realised/quoted price ratio, and capacity deltas against `smmDailyLiquidCapacity`.
+  filters invalid gap rows (including `points > 1.0`), orders valid buyable gaps by Meat
+  per Museum point, and performs strict prefix allocation so the returned
+  `[marginalPlacePrice, nextUnaffordablePlacePrice]` bracket for `c*` is never inverted.
+  `smmMVCalibrateLiquidation(...)` compares observed realised sales for stocked items over
+  a positive observation window against Pricegun 14-day market volume and quoted prices,
+  reporting realised share (clamped to the 25% policy cap), realised/quoted price ratio,
+  and capacity deltas against `smmDailyLiquidCapacity`.
 - **Offline CLI (`tools/calibrate-museum-valuation.cjs`)**: ingests exported
-  KoLmafia shop logs (omitting buyer names) or normalized `smm-income-opening-*.txt`
-  files, Pricegun/market snapshots (enforcing `minSales`, 3+ active dates, and the
-  80% single-day spike filter), and fresh Museum gap snapshots (enforcing rank-age
-  limits and flagging upper-tail IQR outliers and zero-turnover stocked items).
-  Without `--budget`, it reports frontier percentiles without inventing a single `c*`.
+  KoLmafia shop logs (omitting buyer names) or sealed, reliable `smm-income-opening-*.txt`
+  files (rejecting `meta:shopReliable=false`, positive `meta:shopUnknown`, or unparsed
+  rows), Pricegun/market snapshots (requiring explicit `activeDays` and `maxDayShare` and
+  enforcing `minSales`, 3+ active dates, and the 80% single-day spike filter), and fresh
+  Museum gap snapshots (requiring explicit `rankAgeDays` and integer quantities, flagging
+  upper-tail IQR outliers, excluding supply-censored unstocked items from realised-share
+  statistics, and requiring an explicit `--days` window and `--sales` input). Without
+  `--budget`, it reports frontier percentiles without inventing a single `c*`; with
+  `--budget`, `impliedHalfPointMilestoneValue` reports `c* / 2` for a 0.5-point milestone.
 
 ```text
-node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> --market <market.tsv> --gaps <gaps.tsv> [--budget <meat>] [--json]
+node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> --days <n> --market <market.tsv> --gaps <gaps.tsv> [--budget <meat>] [--json]
 ```
 
 **Remaining live and policy gates (#169):** calibrating Tquilla's actual

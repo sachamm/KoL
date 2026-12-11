@@ -88,7 +88,7 @@ SmmMVPlaceBounds smmMVCalibratePlacePrice(SmmMVPlaceGap [int] gaps, int budget) 
  }
  SmmMVPlaceGap [int] clean;
  foreach i, g in gaps {
-  if (!g.valid || g.quantity <= 0 || g.unitPrice <= 0 || g.points <= 0.0 || g.quantity > 1000000000 || g.unitPrice > 1000000000) {
+  if (!g.valid || g.quantity <= 0 || g.unitPrice <= 0 || g.points <= 0.0 || g.points > 1.0 || g.quantity > 1000000000 || g.unitPrice > 1000000000) {
    result.rejectedGaps += 1;
    continue;
   }
@@ -100,24 +100,31 @@ SmmMVPlaceBounds smmMVCalibratePlacePrice(SmmMVPlaceGap [int] gaps, int budget) 
   return result;
  }
  sort clean by (value.quantity * 1.0 * value.unitPrice) / value.points;
+ // Record full observed frontier bounds across all valid gaps, then perform
+ // strict prefix allocation so marginalPlacePrice <= nextUnaffordablePlacePrice
+ // is never inverted by skipping a larger, cheaper-per-point gap.
+ foreach i, g in clean {
+  float pricePerPoint = (g.quantity * 1.0 * g.unitPrice) / g.points;
+  if (i == 0) result.minPlacePrice = pricePerPoint;
+  result.maxPlacePrice = pricePerPoint;
+ }
  int remaining = budget;
  foreach i, g in clean {
   int totalCost = g.quantity * g.unitPrice;
   float pricePerPoint = (totalCost * 1.0) / g.points;
-  if (i == 0) result.minPlacePrice = pricePerPoint;
-  result.maxPlacePrice = pricePerPoint;
   if (totalCost <= remaining) {
    remaining -= totalCost;
    result.gapsFunded += 1;
    result.marginalPlacePrice = pricePerPoint;
-  } else if (result.nextUnaffordablePlacePrice <= 0.0) {
+  } else {
    result.nextUnaffordablePlacePrice = pricePerPoint;
+   break;
   }
  }
  result.known = true;
  if (result.gapsFunded == 0) result.reason = "budget funds no whole gap; nextUnaffordablePlacePrice is the lower frontier";
  else if (result.nextUnaffordablePlacePrice <= 0.0) result.reason = "budget funds all supplied gaps; marginalPlacePrice is the upper observed bound";
- else result.reason = "calibrated c* bracket [marginalPlacePrice, nextUnaffordablePlacePrice] from supplied gaps";
+ else result.reason = "calibrated c* prefix bracket [marginalPlacePrice, nextUnaffordablePlacePrice] from supplied gaps";
  return result;
 }
 

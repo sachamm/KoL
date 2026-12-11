@@ -10,8 +10,8 @@
  *   1. Calibrated liquidation factors (realised market share, realised/quoted
  *      price ratio, zero-turnover diagnostics, and capacity/value deltas vs the
  *      current smmDailyLiquidCapacity / smmDailyLiquidValue parameters).
- *   2. Implied Meat-per-Museum-place (c*) bounds and frontier percentiles from
- *      observed buyable Museum gaps.
+ *   2. Implied Meat-per-Museum-place (c*) prefix bounds and frontier percentiles
+ *      from observed buyable Museum gaps.
  *
  * Never logs in, never mutates KoLmafia preferences, never writes
  * garbo_item_values.json, and never invents ungrounded rank weights or overrides.
@@ -19,7 +19,7 @@
  * Usage:
  *   node tools/calibrate-museum-valuation.cjs \
  *     [--sales <shop-log-or-income-opening-or-json>] \
- *     [--days <observed-days>] \
+ *     [--days <explicit-observed-days>] \
  *     [--market <market-snapshot.json-or-tsv>] \
  *     [--gaps <museum-gaps.json-or-tsv>] \
  *     [--budget <daily-collection-budget-meat>] \
@@ -47,6 +47,10 @@ function clamp(value, lo, hi) {
 
 function normalizeItemKey(name) {
   return String(name || '').trim().toLowerCase();
+}
+
+function isMissingField(value) {
+  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
 }
 
 function isValidCalendarDate(year2, month, day, hour, minute, second) {
@@ -92,6 +96,8 @@ function parseShopLogLine(line) {
 /**
  * Parse normalized smm-income-opening-*.txt lines:
  *   sale:<YYMMDDHHMMSS>|<qty>|<url_encoded_item>|<meat>\t<copies>
+ * Note: <qty> and <meat> are per-receipt values and are multiplied by <copies>
+ * (duplicate identical receipts).
  */
 function parseIncomeOpeningLine(line) {
   const trimmed = String(line || '').replace(/\r$/, '');
@@ -99,11 +105,15 @@ function parseIncomeOpeningLine(line) {
   const tabIdx = trimmed.indexOf('\t');
   if (tabIdx < 0) return { valid: false };
   const payload = trimmed.slice(5, tabIdx);
-  const copies = Number.parseInt(trimmed.slice(tabIdx + 1).trim(), 10);
+  const copiesStr = trimmed.slice(tabIdx + 1).trim();
+  if (!/^[1-9][0-9]*$/.test(copiesStr)) return { valid: false };
+  const copies = Number.parseInt(copiesStr, 10);
   const parts = payload.split('|');
   if (parts.length !== 4 || !Number.isInteger(copies) || copies <= 0) return { valid: false };
   const [stamp, qtyStr, encodedItem, meatStr] = parts;
-  if (!/^[0-9]{12}$/.test(stamp)) return { valid: false };
+  if (!/^[0-9]{12}$/.test(stamp) || !/^[1-9][0-9]*$/.test(qtyStr) || !/^[1-9][0-9]*$/.test(meatStr)) {
+    return { valid: false };
+  }
   const year2 = Number.parseInt(stamp.slice(0, 2), 10);
   const month = Number.parseInt(stamp.slice(2, 4), 10);
   const day = Number.parseInt(stamp.slice(4, 6), 10);
@@ -199,11 +209,23 @@ function aggregateSalesRecords(records) {
   };
 }
 
+/**
+ * Parse realised sales from JSON, smm-income-opening-*.txt, or raw KoLmafia shop logs.
+ *
+ * Quantity conventions:
+ * - JSON rows: `quantity` (or `unitsSold`) and `meat` are total figures for the row;
+ *   optional `receipts` records receipt count without multiplying `quantity`.
+ * - smm-income-opening-*.txt: `sale:<stamp>|<qty>|<item>|<meat>\t<copies>` stores
+ *   per-receipt `qty` and `meat`, multiplied by `copies`.
+ * - Raw shop log: each line is one receipt.
+ */
 function parseSalesText(text) {
   const trimmed = String(text || '').trim();
   if (!trimmed) {
     return {
       format: 'empty',
+      reliable: true,
+      reliabilityReason: null,
       parsedRows: 0,
       unparsedRows: 0,
       ...aggregateSalesRecords([]),
@@ -219,7 +241,7 @@ function parseSalesText(text) {
       const item = String(row?.item ?? '').trim();
       const quantity = Number(row?.quantity ?? row?.unitsSold);
       const meat = Number(row?.meat);
-      if (!item || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(meat) || meat <= 0) {
+      if (!item || !Number.isInteger(quantity) || quantity <= 0 || !Number.isFinite(meat) || meat <= 0) {
         unparsedRows += 1;
         continue;
       }
@@ -233,6 +255,8 @@ function parseSalesText(text) {
     }
     return {
       format: 'json',
+      reliable: unparsedRows === 0,
+      reliabilityReason: unparsedRows > 0 ? `${unparsedRows} malformed JSON sales row(s)` : null,
       parsedRows: records.length,
       unparsedRows,
       ...aggregateSalesRecords(records),
@@ -240,13 +264,28 @@ function parseSalesText(text) {
   }
 
   const lines = trimmed.split(/\r?\n/);
-  const isIncomeOpening = lines.some((l) => l.startsWith('zz:seal\t') || l.startsWith('sale:'));
+  const isIncomeOpening = lines.some(
+    (l) => l.startsWith('zz:seal\t') || l.startsWith('sale:') || l.startsWith('meta:shopReliable\t')
+  );
   const records = [];
   let unparsedRows = 0;
 
   if (isIncomeOpening) {
+    const meta = {};
+    let seal = null;
     for (const line of lines) {
-      if (!line.trim() || line.startsWith('meta:') || line.startsWith('zz:')) continue;
+      if (!line.trim()) continue;
+      if (line.startsWith('meta:')) {
+        const tabIdx = line.indexOf('\t');
+        if (tabIdx > 0) meta[line.slice(5, tabIdx)] = line.slice(tabIdx + 1).trim();
+        else unparsedRows += 1;
+        continue;
+      }
+      if (line.startsWith('zz:seal\t')) {
+        seal = line.slice('zz:seal\t'.length).trim();
+        continue;
+      }
+      if (line.startsWith('zz:')) continue;
       const parsed = parseIncomeOpeningLine(line);
       if (!parsed || !parsed.valid) {
         unparsedRows += 1;
@@ -254,8 +293,36 @@ function parseSalesText(text) {
         records.push(parsed);
       }
     }
+
+    const reasons = [];
+    if (seal !== 'complete-v1') {
+      reasons.push('missing or invalid zz:seal complete-v1 marker');
+    }
+    if (meta.shopReliable === 'false') {
+      reasons.push('meta:shopReliable is false');
+    } else if (meta.shopReliable !== undefined && meta.shopReliable !== 'true') {
+      reasons.push('invalid meta:shopReliable value');
+    }
+    let metaUnknown = 0;
+    if (meta.shopUnknown !== undefined) {
+      if (!/^[0-9]+$/.test(meta.shopUnknown)) {
+        reasons.push('invalid meta:shopUnknown value');
+      } else {
+        metaUnknown = Number.parseInt(meta.shopUnknown, 10);
+        if (metaUnknown > 0) {
+          unparsedRows += metaUnknown;
+          reasons.push(`meta:shopUnknown=${metaUnknown}`);
+        }
+      }
+    }
+    if (unparsedRows > 0 && metaUnknown === 0) {
+      reasons.push(`${unparsedRows} unparsed sale row(s)`);
+    }
+
     return {
       format: 'smm-income-opening',
+      reliable: reasons.length === 0,
+      reliabilityReason: reasons.length > 0 ? reasons.join('; ') : null,
       parsedRows: records.length,
       unparsedRows,
       ...aggregateSalesRecords(records),
@@ -273,6 +340,8 @@ function parseSalesText(text) {
   }
   return {
     format: 'shop-log',
+    reliable: unparsedRows === 0,
+    reliabilityReason: unparsedRows > 0 ? `${unparsedRows} unparsed shop-log line(s)` : null,
     parsedRows: records.length,
     unparsedRows,
     ...aggregateSalesRecords(records),
@@ -299,7 +368,11 @@ function parseTsvObjects(text) {
 }
 
 function parseMarketSnapshot(text, options = {}) {
-  const minSales = Number.isInteger(options.minSales) && options.minSales > 0 ? options.minSales : 5;
+  const minSales =
+    options.minSales === undefined ? 5 : Number(options.minSales);
+  if (!Number.isInteger(minSales) || minSales <= 0) {
+    throw new Error('minSales must be a positive integer');
+  }
   const trimmed = String(text || '').trim();
   if (!trimmed) return { validRows: [], rejectedRows: [] };
 
@@ -321,18 +394,17 @@ function parseMarketSnapshot(text, options = {}) {
   const rejectedRows = [];
   for (const raw of rawRows) {
     const item = String(raw?.item ?? '').trim();
-    const volume14 = Number(raw?.volume14);
-    const activeDays = raw?.activeDays === '' || raw?.activeDays === undefined ? MIN_ACTIVE_DAYS : Number(raw.activeDays);
-    const maxDayShare = raw?.maxDayShare === '' || raw?.maxDayShare === undefined ? 0 : Number(raw.maxDayShare);
-    const quotedPrice = Number(raw?.quotedPrice);
-    const autosell = raw?.autosell === '' || raw?.autosell === undefined ? 0 : Number(raw.autosell);
-    const existingStock = raw?.existingStock === '' || raw?.existingStock === undefined ? 0 : Number(raw.existingStock);
-
-    if (!item || !Number.isFinite(volume14) || !Number.isFinite(quotedPrice)) {
+    if (!item || isMissingField(raw?.volume14) || isMissingField(raw?.quotedPrice)) {
       rejectedRows.push({ item: item || '(missing)', reason: 'malformed_row' });
       continue;
     }
-    if (quotedPrice <= 0 || quotedPrice > MAX_BOUND) {
+    const volume14 = Number(raw.volume14);
+    const quotedPrice = Number(raw.quotedPrice);
+    if (!Number.isFinite(volume14) || !Number.isInteger(volume14) || volume14 < 0) {
+      rejectedRows.push({ item, reason: 'invalid_volume' });
+      continue;
+    }
+    if (!Number.isFinite(quotedPrice) || quotedPrice <= 0 || quotedPrice > MAX_BOUND) {
       rejectedRows.push({ item, reason: 'invalid_price' });
       continue;
     }
@@ -340,23 +412,44 @@ function parseMarketSnapshot(text, options = {}) {
       rejectedRows.push({ item, reason: 'insufficient_volume' });
       continue;
     }
-    if (!Number.isFinite(activeDays) || activeDays < MIN_ACTIVE_DAYS) {
+    if (isMissingField(raw?.activeDays)) {
+      rejectedRows.push({ item, reason: 'missing_active_days' });
+      continue;
+    }
+    const activeDays = Number(raw.activeDays);
+    if (!Number.isInteger(activeDays) || activeDays < MIN_ACTIVE_DAYS || activeDays > 14) {
       rejectedRows.push({ item, reason: 'insufficient_active_days' });
       continue;
     }
+    if (isMissingField(raw?.maxDayShare)) {
+      rejectedRows.push({ item, reason: 'missing_spike_data' });
+      continue;
+    }
+    const maxDayShare = Number(raw.maxDayShare);
     if (!Number.isFinite(maxDayShare) || maxDayShare < 0 || maxDayShare > SPIKE_MAX_DAY_SHARE) {
       rejectedRows.push({ item, reason: 'single_day_spike' });
       continue;
     }
+    const autosell = isMissingField(raw?.autosell) ? 0 : Number(raw.autosell);
+    if (!Number.isFinite(autosell) || autosell < 0) {
+      rejectedRows.push({ item, reason: 'invalid_autosell' });
+      continue;
+    }
+    const existingStock = isMissingField(raw?.existingStock) ? 0 : Number(raw.existingStock);
+    if (!Number.isInteger(existingStock) || existingStock < 0) {
+      rejectedRows.push({ item, reason: 'invalid_stock' });
+      continue;
+    }
+
     validRows.push({
       item,
       key: normalizeItemKey(item),
-      volume14: Math.floor(volume14),
-      activeDays: Math.floor(activeDays),
+      volume14,
+      activeDays,
       maxDayShare,
       quotedPrice,
-      autosell: Math.max(0, Number.isFinite(autosell) ? autosell : 0),
-      existingStock: Math.max(0, Number.isFinite(existingStock) ? Math.floor(existingStock) : 0),
+      autosell,
+      existingStock,
     });
   }
 
@@ -364,11 +457,11 @@ function parseMarketSnapshot(text, options = {}) {
 }
 
 function parseMuseumGaps(text, options = {}) {
-  const maxRankAgeDays = clamp(
-    options.maxRankAgeDays === undefined ? 7 : Number(options.maxRankAgeDays),
-    0,
-    POLICY_MAX_HORIZON_DAYS
-  );
+  const maxRankAgeRaw = options.maxRankAgeDays === undefined ? 7 : Number(options.maxRankAgeDays);
+  if (!Number.isFinite(maxRankAgeRaw) || maxRankAgeRaw < 0 || maxRankAgeRaw > POLICY_MAX_HORIZON_DAYS) {
+    throw new Error(`maxRankAgeDays must be a finite number in [0, ${POLICY_MAX_HORIZON_DAYS}]`);
+  }
+  const maxRankAgeDays = maxRankAgeRaw;
   const trimmed = String(text || '').trim();
   if (!trimmed) return { validGaps: [], rejectedGaps: [] };
 
@@ -384,27 +477,30 @@ function parseMuseumGaps(text, options = {}) {
   const rejectedGaps = [];
   for (const raw of rawRows) {
     const item = String(raw?.item ?? '').trim();
-    const quantity = Number(raw?.quantity);
-    const unitPrice = Number(raw?.unitPrice);
-    const points = raw?.points === '' || raw?.points === undefined ? 0.5 : Number(raw.points);
-    const rankAgeDays = raw?.rankAgeDays === '' || raw?.rankAgeDays === undefined ? 0 : Number(raw.rankAgeDays);
-
     if (!item) {
       rejectedGaps.push({ item: '(missing)', reason: 'missing_item' });
       continue;
     }
+    if (isMissingField(raw?.rankAgeDays)) {
+      rejectedGaps.push({ item, reason: 'missing_rank_age' });
+      continue;
+    }
+    const rankAgeDays = Number(raw.rankAgeDays);
     if (!Number.isFinite(rankAgeDays) || rankAgeDays < 0 || rankAgeDays > maxRankAgeDays) {
       rejectedGaps.push({ item, reason: 'stale_or_invalid_rank_age' });
       continue;
     }
-    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > MAX_BOUND) {
+    const quantity = Number(raw?.quantity);
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_BOUND) {
       rejectedGaps.push({ item, reason: 'invalid_quantity' });
       continue;
     }
+    const unitPrice = Number(raw?.unitPrice);
     if (!Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > MAX_BOUND) {
       rejectedGaps.push({ item, reason: 'invalid_price' });
       continue;
     }
+    const points = isMissingField(raw?.points) ? 0.5 : Number(raw.points);
     if (!Number.isFinite(points) || points <= 0 || points > 1.0) {
       rejectedGaps.push({ item, reason: 'invalid_points' });
       continue;
@@ -413,7 +509,7 @@ function parseMuseumGaps(text, options = {}) {
     const pricePerPoint = totalCost / points;
     validGaps.push({
       item,
-      quantity: Math.floor(quantity),
+      quantity,
       unitPrice,
       points,
       rankAgeDays,
@@ -470,30 +566,65 @@ function quantile(sortedValues, p) {
 }
 
 function calibrateLiquidation(salesSummary, marketParsed, options = {}) {
-  const horizonDays = clamp(
-    options.horizonDays === undefined ? 7 : Number(options.horizonDays),
-    0,
-    POLICY_MAX_HORIZON_DAYS
-  );
-  const currentShare = clamp(
-    options.currentShare === undefined ? 0.1 : Number(options.currentShare),
-    0,
-    POLICY_MAX_MARKET_SHARE
-  );
-  const observedDays =
-    options.observedDays !== undefined && options.observedDays !== null
-      ? Number(options.observedDays)
-      : salesSummary?.observedSpanDays || 0;
-
-  if (!Number.isFinite(observedDays) || observedDays <= 0) {
+  const rejectedMarketRows = marketParsed?.rejectedRows || [];
+  if (!salesSummary) {
     return {
       valid: false,
-      reason: 'positive observation window (--days or dated shop receipts) is required',
+      reason: 'sales evidence (--sales) is required for liquidation calibration',
       items: [],
-      rejectedMarketRows: marketParsed?.rejectedRows || [],
+      unstockedMarketRows: [],
+      rejectedMarketRows,
       summary: null,
     };
   }
+  if (salesSummary.reliable === false || (salesSummary.unparsedRows || 0) > 0) {
+    return {
+      valid: false,
+      reason: `sales evidence is unreliable or incomplete (${salesSummary.reliabilityReason || `${salesSummary.unparsedRows} unparsed row(s)`}); cannot attribute turnover`,
+      items: [],
+      unstockedMarketRows: [],
+      rejectedMarketRows,
+      summary: null,
+    };
+  }
+
+  const observedDays =
+    options.observedDays !== undefined && options.observedDays !== null ? Number(options.observedDays) : NaN;
+  if (!Number.isFinite(observedDays) || observedDays <= 0) {
+    return {
+      valid: false,
+      reason: 'explicit positive observation window (--days) is required; receipt date span alone omits zero-sale days',
+      items: [],
+      unstockedMarketRows: [],
+      rejectedMarketRows,
+      summary: null,
+    };
+  }
+
+  const horizonRaw = options.horizonDays === undefined ? 7 : Number(options.horizonDays);
+  const shareRaw = options.currentShare === undefined ? 0.1 : Number(options.currentShare);
+  if (!Number.isFinite(horizonRaw) || horizonRaw < 0 || horizonRaw > POLICY_MAX_HORIZON_DAYS) {
+    return {
+      valid: false,
+      reason: `horizonDays must be a finite number in [0, ${POLICY_MAX_HORIZON_DAYS}]`,
+      items: [],
+      unstockedMarketRows: [],
+      rejectedMarketRows,
+      summary: null,
+    };
+  }
+  if (!Number.isFinite(shareRaw) || shareRaw < 0 || shareRaw > POLICY_MAX_MARKET_SHARE) {
+    return {
+      valid: false,
+      reason: `currentShare must be a finite number in [0, ${POLICY_MAX_MARKET_SHARE}]`,
+      items: [],
+      unstockedMarketRows: [],
+      rejectedMarketRows,
+      summary: null,
+    };
+  }
+  const horizonDays = horizonRaw;
+  const currentShare = shareRaw;
 
   const validMarket = marketParsed?.validRows || [];
   if (validMarket.length === 0) {
@@ -501,13 +632,16 @@ function calibrateLiquidation(salesSummary, marketParsed, options = {}) {
       valid: false,
       reason: 'no valid market demand rows supplied',
       items: [],
-      rejectedMarketRows: marketParsed?.rejectedRows || [],
+      unstockedMarketRows: [],
+      rejectedMarketRows,
       summary: null,
     };
   }
 
-  const salesItems = salesSummary?.items || {};
+  const salesItems = salesSummary.items || {};
+  const matchedSaleKeys = new Set();
   const calibratedItems = [];
+  const unstockedMarketRows = [];
   const shares = [];
   const priceRatios = [];
   let sumRealisedDaily = 0;
@@ -520,6 +654,20 @@ function calibrateLiquidation(salesSummary, marketParsed, options = {}) {
 
   for (const row of validMarket) {
     const sale = salesItems[row.key] || { unitsSold: 0, meat: 0, receipts: 0 };
+    if (salesItems[row.key]) matchedSaleKeys.add(row.key);
+
+    // Supply-censored item: neither held in non-DC stock nor sold during the window.
+    // Exclude from realised-share statistics so unstocked candidates do not deflate share toward 0.
+    if (row.existingStock === 0 && sale.unitsSold === 0) {
+      unstockedMarketRows.push({
+        item: row.item,
+        volume14: row.volume14,
+        quotedPrice: row.quotedPrice,
+        reason: 'unstocked_no_sales',
+      });
+      continue;
+    }
+
     const marketDailyRate = row.volume14 / 14.0;
     const realisedDailyRate = sale.unitsSold / observedDays;
     const realisedShare = clamp(realisedDailyRate / marketDailyRate, 0, 1);
@@ -585,6 +733,26 @@ function calibrateLiquidation(salesSummary, marketParsed, options = {}) {
     });
   }
 
+  let unmatchedSalesItems = 0;
+  let unmatchedSalesMeat = 0;
+  for (const [key, sale] of Object.entries(salesItems)) {
+    if (!matchedSaleKeys.has(key)) {
+      unmatchedSalesItems += 1;
+      unmatchedSalesMeat += sale.meat;
+    }
+  }
+
+  if (calibratedItems.length === 0) {
+    return {
+      valid: false,
+      reason: 'no stocked or sold market items to calibrate realised share',
+      items: [],
+      unstockedMarketRows,
+      rejectedMarketRows,
+      summary: null,
+    };
+  }
+
   const sortedShares = [...shares].sort((a, b) => a - b);
   const sortedPriceRatios = [...priceRatios].sort((a, b) => a - b);
   const volumeWeightedShare = sumMarketDaily > 0 ? clamp(sumRealisedDaily / sumMarketDaily, 0, 1) : 0;
@@ -595,16 +763,20 @@ function calibrateLiquidation(salesSummary, marketParsed, options = {}) {
 
   return {
     valid: true,
-    reason: 'calibrated liquidation factors from observed sales and valid market demand',
+    reason: 'calibrated liquidation factors from observed sales and stocked/sold valid market items',
     parameters: {
       observedDays,
       horizonDays,
       currentShare,
     },
     items: calibratedItems,
-    rejectedMarketRows: marketParsed?.rejectedRows || [],
+    unstockedMarketRows,
+    rejectedMarketRows,
     summary: {
       itemCount: calibratedItems.length,
+      unstockedExcludedItems: unstockedMarketRows.length,
+      unmatchedSalesItems,
+      unmatchedSalesMeat,
       itemsWithSales,
       zeroTurnoverItems,
       priceOutliers,
@@ -661,6 +833,8 @@ function calibratePlacePrice(gapsParsed, options = {}) {
 
   let budgetAllocation = null;
   if (hasBudget) {
+    // Strict prefix allocation in ascending pricePerPoint order so
+    // marginalPlacePrice <= nextUnaffordablePlacePrice is never inverted.
     let remaining = budget;
     let gapsFunded = 0;
     let spent = 0;
@@ -675,8 +849,9 @@ function calibratePlacePrice(gapsParsed, options = {}) {
         gapsFunded += 1;
         marginalPlacePrice = g.pricePerPoint;
         fundedItems.push(g.item);
-      } else if (nextUnaffordablePlacePrice === 0) {
+      } else {
         nextUnaffordablePlacePrice = g.pricePerPoint;
+        break;
       }
     }
 
@@ -686,7 +861,9 @@ function calibratePlacePrice(gapsParsed, options = {}) {
       spent,
       remainingBudget: remaining,
       marginalPlacePrice,
-      impliedMilestoneValue: marginalPlacePrice / 2.0,
+      // Half-point milestone value (c* / 2), matching docs/daily-script-plan.md 4.1
+      // and scripts/smmMuseumPolicy.ash::smmMuseumRankValue.
+      impliedHalfPointMilestoneValue: marginalPlacePrice / 2.0,
       nextUnaffordablePlacePrice,
       fundedItems,
     };
@@ -695,7 +872,7 @@ function calibratePlacePrice(gapsParsed, options = {}) {
   return {
     known: true,
     reason: hasBudget
-      ? 'computed c* bracket from whole-gap allocation under supplied budget'
+      ? 'computed c* prefix bracket from whole-gap allocation under supplied budget'
       : 'computed Museum gap frontier percentiles without inventing a budget-dependent c*',
     validGaps: validGaps.length,
     rejectedGaps,
@@ -728,8 +905,13 @@ function formatReport(report) {
         `   Window: ${liq.parameters.observedDays} days | Current policy: horizon=${liq.parameters.horizonDays}d, share=${(liq.parameters.currentShare * 100).toFixed(1)}%`
       );
       lines.push(
-        `   Valid market items: ${s.itemCount} (${s.itemsWithSales} with sales, ${s.zeroTurnoverItems} zero-turnover stocked, ${liq.rejectedMarketRows.length} rejected market rows)`
+        `   Calibrated items: ${s.itemCount} (${s.itemsWithSales} with sales, ${s.zeroTurnoverItems} zero-turnover stocked, ${s.unstockedExcludedItems} unstocked excluded, ${liq.rejectedMarketRows.length} rejected market rows)`
       );
+      if (s.unmatchedSalesItems > 0) {
+        lines.push(
+          `   Unmatched sales (excluded from market comparison): ${s.unmatchedSalesItems} item(s), ${s.unmatchedSalesMeat} Meat`
+        );
+      }
       lines.push(
         `   Volume-weighted realised share: ${(s.volumeWeightedShare * 100).toFixed(2)}% (policy-clamped: ${(s.clampedVolumeWeightedShare * 100).toFixed(2)}%, delta: ${(s.shareDeltaFromCurrent * 100).toFixed(2)} pp)`
       );
@@ -760,10 +942,10 @@ function formatReport(report) {
       if (pp.budgetAllocation) {
         const b = pp.budgetAllocation;
         lines.push(
-          `   Budget ${b.budget} Meat -> ${b.gapsFunded} whole gap(s) funded (spent ${b.spent}, left ${b.remainingBudget})`
+          `   Budget ${b.budget} Meat -> ${b.gapsFunded} whole gap(s) funded in frontier prefix order (spent ${b.spent}, left ${b.remainingBudget})`
         );
         lines.push(
-          `   Implied c* bracket: [${Math.round(b.marginalPlacePrice)}, ${b.nextUnaffordablePlacePrice > 0 ? Math.round(b.nextUnaffordablePlacePrice) : 'unbounded'}] Meat/point (milestone c*/2 = ${Math.round(b.impliedMilestoneValue)})`
+          `   Implied c* prefix bracket: [${Math.round(b.marginalPlacePrice)}, ${b.nextUnaffordablePlacePrice > 0 ? Math.round(b.nextUnaffordablePlacePrice) : 'unbounded'}] Meat/point (0.5-pt milestone c*/2 = ${Math.round(b.impliedHalfPointMilestoneValue)})`
         );
       } else {
         lines.push('   No --budget supplied: frontier percentiles reported without inventing a single c*.');
@@ -774,6 +956,27 @@ function formatReport(report) {
 
   lines.push('Read-only offline report: no KoLmafia preferences or garbo_item_values.json were modified.');
   return lines.join('\n');
+}
+
+function parseNumericOption(raw, flagName, rules = {}) {
+  if (raw === undefined) return undefined;
+  const trimmed = String(raw).trim();
+  if (trimmed === '') throw new Error(`Option --${flagName} requires a numeric value`);
+  const num = Number(trimmed);
+  if (!Number.isFinite(num)) throw new Error(`Option --${flagName} must be a finite number (got "${raw}")`);
+  if (rules.integer && !Number.isInteger(num)) {
+    throw new Error(`Option --${flagName} must be an integer (got "${raw}")`);
+  }
+  if (rules.exclusiveMin !== undefined && !(num > rules.exclusiveMin)) {
+    throw new Error(`Option --${flagName} must be > ${rules.exclusiveMin} (got ${num})`);
+  }
+  if (rules.min !== undefined && num < rules.min) {
+    throw new Error(`Option --${flagName} must be >= ${rules.min} (got ${num})`);
+  }
+  if (rules.max !== undefined && num > rules.max) {
+    throw new Error(`Option --${flagName} must be <= ${rules.max} (got ${num})`);
+  }
+  return num;
 }
 
 function parseCliArgs(argv) {
@@ -804,6 +1007,13 @@ function runCli(argv) {
     };
   }
 
+  const days = parseNumericOption(args.days, 'days', { exclusiveMin: 0 });
+  const budget = parseNumericOption(args.budget, 'budget', { min: 0 });
+  const horizon = parseNumericOption(args.horizon, 'horizon', { min: 0, max: POLICY_MAX_HORIZON_DAYS });
+  const share = parseNumericOption(args.share, 'share', { min: 0, max: POLICY_MAX_MARKET_SHARE });
+  const maxRankAge = parseNumericOption(args['max-rank-age'], 'max-rank-age', { min: 0, max: POLICY_MAX_HORIZON_DAYS });
+  const minSales = parseNumericOption(args['min-sales'], 'min-sales', { integer: true, min: 1 });
+
   const report = {
     sales: null,
     liquidation: null,
@@ -815,20 +1025,22 @@ function runCli(argv) {
   }
 
   if (args.market) {
-    const minSales = args['min-sales'] !== undefined ? Number(args['min-sales']) : 5;
-    const marketParsed = parseMarketSnapshot(fs.readFileSync(args.market, 'utf8'), { minSales });
+    const marketParsed = parseMarketSnapshot(fs.readFileSync(args.market, 'utf8'), {
+      minSales: minSales === undefined ? 5 : minSales,
+    });
     report.liquidation = calibrateLiquidation(report.sales, marketParsed, {
-      observedDays: args.days !== undefined ? Number(args.days) : undefined,
-      horizonDays: args.horizon !== undefined ? Number(args.horizon) : 7,
-      currentShare: args.share !== undefined ? Number(args.share) : 0.1,
+      observedDays: days,
+      horizonDays: horizon === undefined ? 7 : horizon,
+      currentShare: share === undefined ? 0.1 : share,
     });
   }
 
   if (args.gaps) {
-    const maxRankAgeDays = args['max-rank-age'] !== undefined ? Number(args['max-rank-age']) : 7;
-    const gapsParsed = parseMuseumGaps(fs.readFileSync(args.gaps, 'utf8'), { maxRankAgeDays });
+    const gapsParsed = parseMuseumGaps(fs.readFileSync(args.gaps, 'utf8'), {
+      maxRankAgeDays: maxRankAge === undefined ? 7 : maxRankAge,
+    });
     report.placePrice = calibratePlacePrice(gapsParsed, {
-      budget: args.budget !== undefined ? Number(args.budget) : undefined,
+      budget,
     });
   }
 
