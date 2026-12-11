@@ -904,9 +904,25 @@ manual selection by the worker, verifies the choice and offered option on that
 new page, then checks completion and that the pending force was consumed.
 Another choice, combat or stale `last_choice` is not a success. Choice settings
 and scripts restore on every exit. A mismatch prevents further allocation.
-The current offline decision fixture passes 21 checks and the existing carrier
-failure/reselection fixture passes 56. Actual chain values and live scenarios
-remain in the shared measurement and acceptance entries.
+The current offline decision fixture passes 53 checks (including strict integer
+timestamp/age/skew parsing, whitespace-trimmed evidence, baseline-to-candidate
+comparability skew via `smm.forcedNC.maxSkewDays` defaulting to `min(maxAgeDays, 7)`,
+Fiesta-to-carrier `valuesFile` isolation, empty `|0|0|0` `carrierKey` refusal,
+and negative-counter fail-closed handling), and the existing carrier
+failure/reselection fixture passes 62.
+
+For offline validation and comparison of observed full-chain records,
+`tools/compare-forced-nc.cjs` ingests per-profile JSON measurements (explicitly
+breaking down `grossRewardMeat`, `setupCostMeat`, `carrierTurnCostMeat`,
+`failedAttemptRiskMeat`, optional `otherCostMeat`, and `sampleCount`), verifies
+completeness, freshness, skew, paid-carrier turn cost inclusion, free-carrier
+`carrierKey` matching, and cross-profile `valuesFile` isolation, reports exact
+per-profile net deltas against the Shadow Rift baseline, and validates or emits
+KoLmafia `file_to_map` TSV rows (`tests/smmForcedNcCompare-tests.cjs`, 9 Node
+tests). No live measurements are fabricated. Remaining live gates: fresh,
+comparable full-chain account observations for Fiesta Exits and any combat-carried
+profile (`spikes`/`avalanche` × `free`/`kill`/`paid`) before overriding the
+established Shadow Rift route.
 
 The December 4 legacy review removes the invented 400% item/Meat outfit floor
 from paid vote-monster valuation. It uses actual equipped modifiers and excludes
