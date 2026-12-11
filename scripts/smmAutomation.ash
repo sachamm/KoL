@@ -2814,6 +2814,42 @@ int smmBuffReachableDuration(int wanted,int active,int uses,int duration) {
 	return max(0,min(wanted,max(0,active)+max(0,uses)*max(0,duration)));
 }
 
+// Cast an optional buff skill up to minimumNumberOfTurns without aborting when
+// MP, owned restores, or planner holds refuse the cast (issue #291).
+// Skills with no associated effect (to_effect == $effect[none]) cast once with
+// no active-effect idempotence check; callers should guard daily/once-off ones.
+boolean smmTrySkillBuffOwned(skill buff, int minimumNumberOfTurns, boolean owned) {
+	if (buff == $skill[none] || minimumNumberOfTurns <= 0) return true;
+	effect theEffect = to_effect(buff);
+	if (theEffect != $effect[none] && have_effect(theEffect) >= minimumNumberOfTurns) return true;
+	if (!owned || smmRPAllowedSkillUses(buff, 1) < 1) return false;
+	if (!uneffectIfNeeded(buff)) {
+		print("smmTrySkillBuff: could not clear song space for " + buff + "; continuing", "orange");
+		return false;
+	}
+	while (theEffect == $effect[none] || have_effect(theEffect) < minimumNumberOfTurns) {
+		int before = theEffect == $effect[none] ? 0 : have_effect(theEffect);
+		if (!smmRPUseSkill(1, buff)) {
+			print("smmTrySkillBuff: could not cast " + buff + " (insufficient MP/restores or planner hold); continuing", "orange");
+			return false;
+		}
+		if (theEffect == $effect[none]) return true;
+		if (have_effect(theEffect) <= before) {
+			print("smmTrySkillBuff: " + buff + " did not increase " + theEffect + "; continuing", "orange");
+			return false;
+		}
+	}
+	return true;
+}
+
+boolean smmTrySkillBuff(skill buff, int minimumNumberOfTurns) {
+	return smmTrySkillBuffOwned(buff, minimumNumberOfTurns, have_skill(buff));
+}
+
+boolean smmTrySkillBuff(skill buff) {
+	return smmTrySkillBuff(buff, 1);
+}
+
 void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSynthesis) {
 	print("buffForItemDrop: " + turnsToBuffFor + ", use sweet Synthesis: " + useSweetSynthesis, "green");
 	if (turnsToBuffFor <= 0) return;
@@ -2823,11 +2859,11 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if (!to_boolean(get_property("_daycareSpa"))) cli_execute("daycare mysticality"); // +25%
 	if (to_int(get_property("_poolGames")) < 3) cli_execute("pool 3"); // +10%
 	briefcase_if_needed($effect[Items Are Forever], turnsToBuffFor);
-	//boolean unused = smmRPUseSkill(1, $skill[Visit your Favorite Bird]);
-	if (!to_boolean(get_property("_favoriteBirdVisited"))) {
-		buffIfNeededWithUneffect($skill[Visit your Favorite Bird]);
-		buffIfNeededWithUneffect($skill[Seek Out a Bird], turnsToBuffFor);
-	}
+	if (!to_boolean(get_property("_favoriteBirdVisited")))
+		smmTrySkillBuff($skill[Visit your Favorite Bird]);
+	int birdCastsAvailable = max(0, 6 - get_property("_birdsSoughtToday").to_int());
+	if (birdCastsAvailable > 0)
+		smmTrySkillBuff($skill[Seek Out a Bird], smmBuffReachableDuration(turnsToBuffFor, have_effect($effect[Blessing of the Bird]), birdCastsAvailable, 10));
 	if (have_skill($skill[incredible self-esteem]))
 		cli_execute("cast incredible self-esteem");
 
@@ -2837,19 +2873,19 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if (!"_portableSteamUnitUsed".get_property().to_boolean())
 		museumSafeUse($item[portable steam unit]);
 
-	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost])
-		smmRPUseSkill($skill[Bind Spice Ghost]);
+	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost] && !smmRPUseSkill(1, $skill[Bind Spice Ghost]))
+		print("buffForItemDrop: could not cast Bind Spice Ghost; continuing", "orange");
 
 	int thingfinderCastsAvailable = 10 - to_int(get_property("_thingfinderCasts"));
 	if (my_class() == $class[Accordion Thief] && thingfinderCastsAvailable > 0 && my_level() >= 15)
-		buffIfNeededWithUneffect($skill[The Ballad of Richie Thingfinder], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[The Ballad of Richie Thingfinder]),thingfinderCastsAvailable,20));
+		smmTrySkillBuff($skill[The Ballad of Richie Thingfinder], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[The Ballad of Richie Thingfinder]),thingfinderCastsAvailable,20));
 
 	// FOOD: roasted vegetable of Jarlsberg
 	consumeIfNeeded($item[roasted vegetable of Jarlsberg], $effect[Wizard Sight], turnsToBuffFor);
 
 	// Aug 7
-	if (!"_aug7Cast".get_property().to_boolean())
-		smmRPUseSkill($skill[Aug. 7th: Lighthouse Day!]);
+	if (!"_aug7Cast".get_property().to_boolean() && have_skill($skill[Aug. 7th: Lighthouse Day!]) && !smmRPUseSkill(1, $skill[Aug. 7th: Lighthouse Day!]))
+		print("buffForItemDrop: could not cast Aug. 7th: Lighthouse Day!; continuing", "orange");
 
 	// these ones have a cost associated
 	if (!to_boolean(get_property("_madTeaParty"))) cli_execute("hatter 28"); // +20%
