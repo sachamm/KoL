@@ -313,41 +313,66 @@ void main() {
 	check(smmCChargeDelta(10, 14, 1000, 1004) == 0, "fully booked turns charge nothing extra");
 	check(smmCChargeDelta(10, 10, 1000, 1000) == 0, "zero-turn free fight or immediate abort charges 0 turns");
 	check(smmCChargeDelta(10, 16, 1000, 1004) == 0, "never returns a negative delta");
+	check(smmCBoundedChargeDelta(18, 18, 5004, 5055, 1) == 1, "bounded delta caps post-crash turns at the single in-flight adventure (1)");
+	check(smmCBoundedChargeDelta(18, 18, 5004, 5055, 2) == 2, "underwater without Fishy bounds in-flight adventure at 2 turns");
+	check(smmCBoundedChargeDelta(18, 18, 5004, 5055, 0) == 0, "crash between adventures (maxTurns=0) charges 0 post-crash turns");
 
-	string rawActive = smmCFormatActive("locket", 5000, 14, 0);
+	string rawActive = smmCFormatActive(false, "locket", 5000, 14, 0, 1);
 	SmmCAttempt parsed = smmCParseActive(rawActive);
-	check(parsed.valid && parsed.mode == "locket" && parsed.startTurns == 5000 && parsed.phaseUsed == 14 && parsed.modeUsed == 0, "active attempt round-trips cleanly");
-	check(!smmCParseActive("").valid && !smmCParseActive("bad|1|2|3").valid && !smmCParseActive("locket|x|1|2").valid, "malformed active attempts are rejected");
+	check(parsed.valid && !parsed.settled && parsed.mode == "locket" && parsed.startTurns == 5000 && parsed.phaseUsed == 14 && parsed.modeUsed == 0 && parsed.maxTurns == 1, "active attempt round-trips cleanly");
+	SmmCAttempt parsedSettled = smmCParseActive(smmCFormatActive(true, "locket", 5005, 19, 5, 0));
+	check(parsedSettled.valid && parsedSettled.settled && parsedSettled.mode == "locket" && parsedSettled.phaseUsed == 19, "settled attempt round-trips cleanly");
+	check(!smmCParseActive("").valid && !smmCParseActive("bad|locket|1|2|3|1").valid && !smmCParseActive("active|bad|1|2|3|1").valid && !smmCParseActive("active|locket|x|1|2|1").valid, "malformed active attempts are rejected");
 
-	// Scenario 1: interrupted locket attempt with 4 booked turns and 1 uncharged turn at abort
+	// Scenario 1: finally ran after ordinary abort/ESC (END missing) + manual turns played before next run
 	smmDSet("smm.daily.completionTurns", "100");
+	smmDSet(kSmmCTurnsKey, "19");
+	smmDSet(kSmmCLocketTurnsKey, "5");
+	smmDSet(kSmmCActiveKey, smmCFormatActive(true, "locket", 5005, 19, 5, 0));
+	check(smmCReconcileInterrupted("completion.locket", 5000, 5055) == 0, "settled marker suppresses double-charge and ignores post-abort manual turns");
+	check(smmDGet(kSmmCTurnsKey).to_int() == 19 && smmDGet(kSmmCLocketTurnsKey).to_int() == 5, "counters stay at 19 total / 5 locket without double-charging");
+	check(smmDGet(kSmmCActiveKey) == "", "settled marker is cleared once interrupted BEGIN is closed");
+
+	// Scenario 2: hard crash mid-adv1() + 50 garbo/manual turns played before next run
 	smmDSet(kSmmCTurnsKey, "18");
 	smmDSet(kSmmCLocketTurnsKey, "4");
-	smmDSet(kSmmCActiveKey, smmCFormatActive("locket", 5000, 14, 0));
-	check(smmCReconcileInterrupted("completion.locket", 5000, 5005) == 1, "reconciles exactly 1 uncharged turn from active baseline");
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "locket", 5004, 18, 4, 1));
+	check(smmCReconcileInterrupted("completion.locket", 5000, 5055) == 1, "hard crash mid-adv1 charges at most 1 in-flight turn, not 50 post-crash turns");
 	check(smmDGet(kSmmCTurnsKey).to_int() == 19 && smmDGet(kSmmCLocketTurnsKey).to_int() == 5, "both phase and locket counters advance by 1 (19 total, 5 locket)");
 	check(smmDGet(kSmmCActiveKey) == "", "active attempt marker is cleared after reconciliation");
 	check(smmCTurnsLeft(100, smmDGet(kSmmCTurnsKey).to_int(), 200, 40) == 81, "retry sees 81 turns left inside the 100-turn cap");
 
-	// Scenario 2: hard crash before active marker reached disk (falls back to journal beginTurns)
+	// Scenario 3: stale active marker from locket when another mode runs pre-check (task == "")
+	smmDSet(kSmmCTurnsKey, "18");
+	smmDSet(kSmmCLocketTurnsKey, "4");
+	smmDSet(kSmmCHeartTurnsKey, "3");
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "locket", 5004, 18, 4, 1));
+	check(smmCReconcileInterrupted("", 5005, 5005) == 1, "pre-check reconciles stale marker against its own recorded mode (locket)");
+	check(smmDGet(kSmmCTurnsKey).to_int() == 19 && smmDGet(kSmmCLocketTurnsKey).to_int() == 5 && smmDGet(kSmmCHeartTurnsKey).to_int() == 3, "locket gets the uncharged turn and heartstone is untouched");
+
+	// Scenario 4: non-completion interrupted task (garbo) with leftover marker leaves completion untouched
+	smmDSet(kSmmCTurnsKey, "19");
+	smmDSet(kSmmCLocketTurnsKey, "5");
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "locket", 5004, 18, 4, 1));
+	check(smmCReconcileInterrupted("garbo", 6000, 6200) == 0 && smmDGet(kSmmCTurnsKey).to_int() == 19, "non-completion interruption never charges garbo turns to completion");
+	smmDSet(kSmmCActiveKey, "");
+
+	// Scenario 5: hard crash before any marker reached disk (bounded by remaining cap)
 	smmDSet(kSmmCTurnsKey, "95");
 	smmDSet(kSmmCLocketTurnsKey, "81");
 	smmDSet(kSmmCActiveKey, "");
-	check(smmCReconcileInterrupted("completion.locket", 6000, 6006) == 6, "without active marker, conservatively charges all elapsed turns since BEGIN");
-	check(smmDGet(kSmmCTurnsKey).to_int() == 101 && smmCTurnsLeft(100, smmDGet(kSmmCTurnsKey).to_int(), 200, 40) == 0, "interrupted overrun blocks further completion turns on retry");
+	check(smmCReconcileInterrupted("completion.locket", 6000, 6050) == 5, "without marker, fallback is bounded by remaining cap (5) rather than charging 50 post-crash turns");
+	check(smmDGet(kSmmCTurnsKey).to_int() == 100 && smmCTurnsLeft(100, smmDGet(kSmmCTurnsKey).to_int(), 200, 40) == 0, "interrupted overrun hits cap and blocks further completion turns on retry");
 
-	// Scenario 3: non-completion task leaves completion counters untouched
-	check(smmCReconcileInterrupted("spacegate", 7000, 7020) == 0 && smmDGet(kSmmCTurnsKey).to_int() == 101, "non-completion interruption does not charge completion turns");
-
-	// Scenario 4: zero-turn free fight during interrupted Leprecondo attempt charges 0
+	// Scenario 6: zero-turn free fight during interrupted Leprecondo attempt charges 0
 	smmDSet(kSmmCTurnsKey, "5");
 	smmDSet(kSmmCFurnitureTurnsKey, "5");
-	smmDSet(kSmmCActiveKey, smmCFormatActive("leprecondo", 8000, 5, 5));
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "leprecondo", 8000, 5, 5, 1));
 	check(smmCReconcileInterrupted("completion.leprecondo", 8000, 8000) == 0 && smmDGet(kSmmCTurnsKey).to_int() == 5 && smmDGet(kSmmCFurnitureTurnsKey).to_int() == 5, "zero-turn free fight charges 0 completion turns");
 
 	// Garbo opportunity cost and daily spending cap impact
 	check(smmCTurnValue("4500", "5000") == 4500 && smmCTurnValue("", "4600") == 4600 && smmCTurnValue("", "") == 4500, "turn value prefers smm.TurnValue, then valueOfAdventure, then 4500");
-	check(smmCSpendFraction("") == 0.5 && smmCSpendFraction("0.8") == 0.5 && smmCSpendFraction("0.25") == 0.25, "spend fraction defaults to 0.5 and caps at 0.5");
+	check(smmCSpendFraction("") == 0.5 && smmCSpendFraction("0.8") == 0.5 && smmCSpendFraction("0.25") == 0.25 && smmCSpendFraction("abc") == 0.5 && smmCSpendFraction("-0.2") == 0.5, "spend fraction defaults to 0.5 on empty or invalid input and caps at 0.5");
 	SmmCOpportunityCost dec2 = smmCOpportunityCost(19, 100, 4500, 4592, 0.5);
 	check(dec2.forgoneMeat == 85500 && dec2.measuredForgoneMeat == 87248 && dec2.capForgoneMeat == 450000 && dec2.spendCapImpact == 42750 && dec2.measuredSpendCapImpact == 43624, "19-turn cost and 100-turn cap projection match configured and measured Barf values");
 	SmmCOpportunityCost fullCap = smmCOpportunityCost(100, 100, 4500, 4592, 0.5);

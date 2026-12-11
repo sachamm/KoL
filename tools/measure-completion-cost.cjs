@@ -104,6 +104,7 @@ function parseCompletionLog(text) {
 	let summary = null;
 	let reconciledTurns = 0;
 	let reportedCap = null;
+	let recordedTurnValue = null;
 	let maxPhaseTurns = 0;
 	const legacyRuns = [];
 
@@ -123,6 +124,7 @@ function parseCompletionLog(text) {
 				bucket.cupid += Number(kv.cupid) || 0;
 				if (Number(kv.phaseTurns) > maxPhaseTurns) maxPhaseTurns = Number(kv.phaseTurns);
 				if (Number(kv.cap) > 0) reportedCap = Number(kv.cap);
+				if (Number(kv.turnValue) > 0) recordedTurnValue = Number(kv.turnValue);
 			}
 			continue;
 		}
@@ -137,7 +139,7 @@ function parseCompletionLog(text) {
 				total: Number(kv.total) || 0,
 				cap: Number(kv.cap) || DEFAULT_COMPLETION_CAP,
 				freeFights: Number(kv.freeFights) || 0,
-				turnValue: Number(kv.turnValue) || DEFAULT_TURN_VALUE,
+				turnValue: Number(kv.turnValue) || 0,
 				forgoneMeat: Number(kv.forgoneMeat) || 0,
 				measuredTurnValue: Number(kv.measuredTurnValue) || MEASURED_BARF_TURN_VALUE,
 				measuredForgoneMeat: Number(kv.measuredForgoneMeat) || 0,
@@ -146,6 +148,7 @@ function parseCompletionLog(text) {
 			};
 			if (summary.total > maxPhaseTurns) maxPhaseTurns = summary.total;
 			if (summary.cap > 0) reportedCap = summary.cap;
+			if (summary.turnValue > 0) recordedTurnValue = summary.turnValue;
 			continue;
 		}
 
@@ -183,12 +186,13 @@ function parseCompletionLog(text) {
 		tasks['completion.leprecondo'].turns +
 		tasks['completion.heartstone'].turns +
 		tasks['completion.locket'].turns;
-	const totalTurns = summary ? Math.max(summary.total, summedTaskTurns) : Math.max(maxPhaseTurns, summedTaskTurns);
-	const totalFreeFights = summary
-		? summary.freeFights
-		: tasks['completion.leprecondo'].freeFights +
+	const totalTurns = Math.max(summary ? summary.total : 0, maxPhaseTurns, summedTaskTurns);
+	const totalFreeFights = Math.max(
+		summary ? summary.freeFights : 0,
+		tasks['completion.leprecondo'].freeFights +
 			tasks['completion.heartstone'].freeFights +
-			tasks['completion.locket'].freeFights;
+			tasks['completion.locket'].freeFights,
+	);
 
 	return {
 		tasks,
@@ -197,6 +201,7 @@ function parseCompletionLog(text) {
 		totalTurns,
 		totalFreeFights,
 		reportedCap,
+		recordedTurnValue,
 		usedStructuredOutput: structuredTaskCount > 0 || summary !== null,
 	};
 }
@@ -215,6 +220,7 @@ function parseCompletionJournal(text) {
 		'completion.locket': { turns: 0, attempts: 0, interrupted: 0 },
 	};
 	let isJournal = false;
+	let epochDate = null;
 	const noteLines = [];
 
 	for (const line of lines) {
@@ -224,6 +230,8 @@ function parseCompletionJournal(text) {
 		const event = cols[4];
 		if (!['BEGIN', 'END', 'SKIP', 'DRY', 'DONE', 'FAIL', 'STOP', 'NOTE', 'GAP', 'RETRY'].includes(event)) continue;
 		isJournal = true;
+		const dateMatch = /^(\d{8}):/.exec(cols[1]);
+		if (dateMatch) epochDate = dateMatch[1];
 		const task = cols[3];
 		const turns = Number(cols[5]) || 0;
 		const note = cols.slice(9).join('\t');
@@ -262,11 +270,18 @@ function parseCompletionJournal(text) {
 
 	return {
 		isJournal,
+		epochDate,
 		tasks,
 		totalTurns,
 		interruptedAttempts,
 		noteSummary: noteLines.length > 0 ? parseCompletionLog(noteLines.join('\n')) : null,
 	};
+}
+
+function extractDateKey(filename, epochDate) {
+	if (epochDate) return epochDate;
+	const m = /(20\d{2})-?(\d{2})-?(\d{2})/.exec(String(filename || ''));
+	return m ? `${m[1]}${m[2]}${m[3]}` : null;
 }
 
 /**
@@ -312,12 +327,12 @@ function computeOpportunityCost({
 }
 
 function analyzeText(name, text, options = {}) {
-	const turnValue = options.turnValue ?? DEFAULT_TURN_VALUE;
 	const spendFraction = clampSpendFraction(options.spendFraction ?? DEFAULT_SPEND_FRACTION);
 	const journal = parseCompletionJournal(text);
 	const log = journal.isJournal && journal.noteSummary ? journal.noteSummary : parseCompletionLog(text);
 	const barf = journal.isJournal ? { paidTurns: 0, totalMeat: 0, meatPerTurn: null, last100MeatPerTurn: null, garboMarginalRaw: [] } : parseBarfSessionLog(text);
 
+	const turnValue = options.turnValue ?? log.recordedTurnValue ?? DEFAULT_TURN_VALUE;
 	const cap = options.cap ?? log.reportedCap ?? DEFAULT_COMPLETION_CAP;
 	const turns = journal.isJournal
 		? Math.max(journal.totalTurns, log.totalTurns)
@@ -334,18 +349,24 @@ function analyzeText(name, text, options = {}) {
 		spendFraction,
 	});
 
+	const sumLep = log.summary ? log.summary.leprecondo : 0;
+	const sumHeart = log.summary ? log.summary.heartstone : 0;
+	const sumLocket = log.summary ? log.summary.locket : 0;
+
 	return {
 		file: name,
+		dateKey: extractDateKey(name, journal.epochDate),
 		kind: journal.isJournal ? 'journal' : 'session-log',
 		completionTurns: turns,
 		freeFightsExcluded: log.totalFreeFights,
 		interruptedAttempts: journal.interruptedAttempts,
 		reconciledTurns: log.reconciledTurns,
 		underReportedTurns,
+		recordedTurnValue: log.recordedTurnValue,
 		byTask: {
-			leprecondo: journal.isJournal ? Math.max(journal.tasks['completion.leprecondo'].turns, log.tasks['completion.leprecondo'].turns) : log.tasks['completion.leprecondo'].turns,
-			heartstone: journal.isJournal ? Math.max(journal.tasks['completion.heartstone'].turns, log.tasks['completion.heartstone'].turns) : log.tasks['completion.heartstone'].turns,
-			locket: journal.isJournal ? Math.max(journal.tasks['completion.locket'].turns, log.tasks['completion.locket'].turns) : log.tasks['completion.locket'].turns,
+			leprecondo: Math.max(journal.isJournal ? journal.tasks['completion.leprecondo'].turns : 0, log.tasks['completion.leprecondo'].turns, sumLep),
+			heartstone: Math.max(journal.isJournal ? journal.tasks['completion.heartstone'].turns : 0, log.tasks['completion.heartstone'].turns, sumHeart),
+			locket: Math.max(journal.isJournal ? journal.tasks['completion.locket'].turns : 0, log.tasks['completion.locket'].turns, sumLocket),
 		},
 		barf,
 		barfMpaSource: barf.meatPerTurn !== null ? 'session-log' : 'documented-baseline-4592',
@@ -359,27 +380,65 @@ function analyzeFiles(filePaths, options = {}) {
 		return analyzeText(path.basename(p), content, options);
 	});
 
-	const totalCompletionTurns = entries.reduce((sum, e) => sum + e.completionTurns, 0);
-	const totalFreeFightsExcluded = entries.reduce((sum, e) => sum + e.freeFightsExcluded, 0);
-	const totalBarfTurns = entries.reduce((sum, e) => sum + e.barf.paidTurns, 0);
-	const totalBarfMeat = entries.reduce((sum, e) => sum + e.barf.totalMeat, 0);
-	const aggregateBarfMpa = totalBarfTurns > 0 ? Math.round(totalBarfMeat / totalBarfTurns) : MEASURED_BARF_TURN_VALUE;
-	const cap = options.cap ?? entries.find((e) => e.cost.cap > 0)?.cost.cap ?? DEFAULT_COMPLETION_CAP;
-	const maxDailyCompletionTurns = entries.reduce((m, e) => Math.max(m, e.completionTurns), 0);
-	const fullCapObserved = entries.some((e) => e.cost.fullCapObserved);
+	// Group by dateKey so passing both a session log and a journal for the same
+	// day does not double-count that day's completion turns.
+	const dayGroups = new Map();
+	entries.forEach((entry, index) => {
+		const key = entry.dateKey || `file:${index}`;
+		if (!dayGroups.has(key)) dayGroups.set(key, []);
+		dayGroups.get(key).push(entry);
+	});
 
-	const aggregateCost = computeOpportunityCost({
+	const daySummaries = [];
+	for (const group of dayGroups.values()) {
+		const turns = group.reduce((m, e) => Math.max(m, e.completionTurns), 0);
+		const freeFights = group.reduce((m, e) => Math.max(m, e.freeFightsExcluded), 0);
+		const barfTurns = group.reduce((sum, e) => sum + e.barf.paidTurns, 0);
+		const barfMeat = group.reduce((sum, e) => sum + e.barf.totalMeat, 0);
+		const dayCap = options.cap ?? group.find((e) => e.cost.cap > 0)?.cost.cap ?? DEFAULT_COMPLETION_CAP;
+		const dayTurnValue = options.turnValue ?? group.find((e) => e.recordedTurnValue > 0)?.recordedTurnValue ?? DEFAULT_TURN_VALUE;
+		const dayMpa = barfTurns > 0 ? Math.round(barfMeat / barfTurns) : MEASURED_BARF_TURN_VALUE;
+		const dayCost = computeOpportunityCost({
+			turns,
+			cap: dayCap,
+			turnValue: dayTurnValue,
+			measuredBarfMpa: dayMpa,
+			spendFraction: options.spendFraction ?? DEFAULT_SPEND_FRACTION,
+		});
+		daySummaries.push({ turns, freeFights, barfTurns, barfMeat, cap: dayCap, turnValue: dayTurnValue, cost: dayCost });
+	}
+
+	const totalCompletionTurns = daySummaries.reduce((sum, d) => sum + d.turns, 0);
+	const totalFreeFightsExcluded = daySummaries.reduce((sum, d) => sum + d.freeFights, 0);
+	const totalBarfTurns = daySummaries.reduce((sum, d) => sum + d.barfTurns, 0);
+	const totalBarfMeat = daySummaries.reduce((sum, d) => sum + d.barfMeat, 0);
+	const aggregateBarfMpa = totalBarfTurns > 0 ? Math.round(totalBarfMeat / totalBarfTurns) : MEASURED_BARF_TURN_VALUE;
+	const cap = options.cap ?? daySummaries.find((d) => d.cap > 0)?.cap ?? DEFAULT_COMPLETION_CAP;
+	const aggTurnValue = options.turnValue ?? daySummaries.find((d) => d.turnValue > 0)?.turnValue ?? DEFAULT_TURN_VALUE;
+	const maxDailyCompletionTurns = daySummaries.reduce((m, d) => Math.max(m, d.turns), 0);
+	const fullCapObserved = daySummaries.some((d) => d.cost.fullCapObserved);
+	const spendFraction = clampSpendFraction(options.spendFraction ?? DEFAULT_SPEND_FRACTION);
+
+	const baseAggCost = computeOpportunityCost({
 		turns: totalCompletionTurns,
 		cap,
-		turnValue: options.turnValue ?? DEFAULT_TURN_VALUE,
+		turnValue: aggTurnValue,
 		measuredBarfMpa: aggregateBarfMpa,
-		spendFraction: options.spendFraction ?? DEFAULT_SPEND_FRACTION,
+		spendFraction,
 	});
+	// Preserve per-day recorded turnValue valuations when summing configured costs.
+	const sumForgoneConfigured = daySummaries.reduce((sum, d) => sum + d.cost.forgoneMeatConfigured, 0);
+	const aggregateCost = {
+		...baseAggCost,
+		forgoneMeatConfigured: sumForgoneConfigured,
+		spendCapImpactConfigured: Math.round(sumForgoneConfigured * spendFraction),
+	};
 
 	return {
 		files: entries,
 		aggregate: {
 			fileCount: entries.length,
+			dayCount: daySummaries.length,
 			totalCompletionTurns,
 			maxDailyCompletionTurns,
 			totalFreeFightsExcluded,
@@ -389,7 +448,7 @@ function analyzeFiles(filePaths, options = {}) {
 			barfMpaSource: totalBarfTurns > 0 ? 'measured-session-logs' : 'documented-baseline-4592',
 			cap,
 			fullCapObserved,
-			anyCapExceeded: entries.some((e) => e.cost.capExceeded),
+			anyCapExceeded: daySummaries.some((d) => d.cost.capExceeded),
 			cost: aggregateCost,
 			wideningGate: fullCapObserved
 				? 'full cap observed in analyzed logs; review garbo opportunity cost and spending-cap impact before changing smm.daily.completionTurns'

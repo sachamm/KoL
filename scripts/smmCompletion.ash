@@ -204,31 +204,45 @@ int smmCChargeDelta(int startUsed, int currentUsed, int startTurns, int nowTurns
 	return max(0, expected - max(0, currentUsed));
 }
 
+// Same as smmCChargeDelta, bounded by maxTurns (the maximum turns the single
+// in-flight adv1() could spend: 1 normally, 2 underwater without Fishy, 0 between fights)
+// so manual/garbo turns played after a crash are never charged to completionism.
+int smmCBoundedChargeDelta(int startUsed, int currentUsed, int startTurns, int nowTurns, int maxTurns) {
+	int elapsed = min(max(0, maxTurns), max(0, nowTurns - startTurns));
+	int expected = max(0, startUsed) + elapsed;
+	return max(0, expected - max(0, currentUsed));
+}
+
 record SmmCAttempt {
 	boolean valid;
+	boolean settled;
 	string mode;
 	int startTurns;
 	int phaseUsed;
 	int modeUsed;
+	int maxTurns;
 };
 
-string smmCFormatActive(string mode, int startTurns, int phaseUsed, int modeUsed) {
+string smmCFormatActive(boolean settled, string mode, int startTurns, int phaseUsed, int modeUsed, int maxTurns) {
 	if (mode == "") return "";
-	return mode + "|" + startTurns + "|" + phaseUsed + "|" + modeUsed;
+	return (settled ? "settled" : "active") + "|" + mode + "|" + startTurns + "|" + phaseUsed + "|" + modeUsed + "|" + max(0, maxTurns);
 }
 
 SmmCAttempt smmCParseActive(string raw) {
 	SmmCAttempt a;
 	if (raw == "") return a;
 	string [int] parts = split_string(raw, "\\|");
-	if (count(parts) != 4) return a;
-	if (parts[0] != "leprecondo" && parts[0] != "heartstone" && parts[0] != "locket") return a;
-	if (!parts[1].is_integer() || !parts[2].is_integer() || !parts[3].is_integer()) return a;
+	if (count(parts) != 6) return a;
+	if (parts[0] != "active" && parts[0] != "settled") return a;
+	if (parts[1] != "leprecondo" && parts[1] != "heartstone" && parts[1] != "locket") return a;
+	if (!parts[2].is_integer() || !parts[3].is_integer() || !parts[4].is_integer() || !parts[5].is_integer()) return a;
 	a.valid = true;
-	a.mode = parts[0];
-	a.startTurns = parts[1].to_int();
-	a.phaseUsed = parts[2].to_int();
-	a.modeUsed = parts[3].to_int();
+	a.settled = parts[0] == "settled";
+	a.mode = parts[1];
+	a.startTurns = parts[2].to_int();
+	a.phaseUsed = parts[3].to_int();
+	a.modeUsed = parts[4].to_int();
+	a.maxTurns = max(0, parts[5].to_int());
 	return a;
 }
 
@@ -239,7 +253,7 @@ int smmCTurnValue(string turnValuePref, string voaPref) {
 }
 
 float smmCSpendFraction(string fractionPref) {
-	if (fractionPref == "") return 0.5;
+	if (fractionPref == "" || !create_matcher("^\\s*(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)\\s*$", fractionPref).find()) return 0.5;
 	return min(0.5, max(0.0, fractionPref.to_float()));
 }
 
@@ -925,29 +939,46 @@ float smmCSpendFractionNow() {
 
 // Reconciles uncharged turns from an interrupted completionism sweep (crash or
 // hard abort where finally did not flush). Returns additional turns charged to
-// the phase cap.
+// the phase cap. When task is a non-completion task (e.g. garbo), returns 0
+// without touching completion counters. When task is "" (sweep pre-check),
+// reconciles any stale active marker against its own recorded mode.
 int smmCReconcileInterrupted(string task, int beginTurns, int nowTurns) {
-	string mode = smmCModeFromTask(task);
+	string taskMode = smmCModeFromTask(task);
+	if (task != "" && taskMode == "") return 0;
 	SmmCAttempt active = smmCParseActive(smmDGet(kSmmCActiveKey));
-	if (mode == "" && active.valid) mode = active.mode;
-	if (mode == "") return 0;
-	string modeKey = smmCModeTurnsKey(mode);
+	if (active.valid) {
+		if (active.settled) {
+			// finally already settled this attempt before the abort unwound past END.
+			if (task == "" || active.mode == taskMode) smmDSet(kSmmCActiveKey, "");
+			return 0;
+		}
+		string modeKey = smmCModeTurnsKey(active.mode);
+		int curPhase = smmDGet(kSmmCTurnsKey).to_int();
+		int curMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+		int phaseAdd = smmCBoundedChargeDelta(active.phaseUsed, curPhase, active.startTurns, nowTurns, active.maxTurns);
+		int modeAdd = smmCBoundedChargeDelta(active.modeUsed, curMode, active.startTurns, nowTurns, active.maxTurns);
+		if (phaseAdd > 0) smmDSet(kSmmCTurnsKey, (curPhase + phaseAdd).to_string());
+		if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (curMode + modeAdd).to_string());
+		smmDSet(kSmmCActiveKey, "");
+		return phaseAdd;
+	}
+	if (taskMode == "") return 0;
+	// Hard crash before any active/settled marker reached disk: charge elapsed
+	// turns conservatively, bounded by remaining mode/phase cap so post-crash
+	// manual/garbo turns cannot blow past the cap.
+	string modeKey = smmCModeTurnsKey(taskMode);
 	int curPhase = smmDGet(kSmmCTurnsKey).to_int();
 	int curMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
-	int phaseAdd = 0;
-	int modeAdd = 0;
-	if (active.valid && active.mode == mode) {
-		phaseAdd = smmCChargeDelta(active.phaseUsed, curPhase, active.startTurns, nowTurns);
-		modeAdd = smmCChargeDelta(active.modeUsed, curMode, active.startTurns, nowTurns);
-	} else if (smmCModeFromTask(task) != "") {
-		int elapsed = max(0, nowTurns - beginTurns);
-		phaseAdd = elapsed;
-		modeAdd = elapsed;
+	int capLeft = max(0, smmDSettingInt("completionTurns") - curPhase);
+	if (taskMode == "leprecondo") capLeft = min(capLeft, max(0, smmDSettingInt("completionLeprecondoTurns") - curMode));
+	else if (taskMode == "heartstone") capLeft = min(capLeft, max(0, smmDSettingInt("completionHeartstoneTurns") - curMode));
+	int add = min(max(0, nowTurns - beginTurns), capLeft);
+	if (add > 0) {
+		smmDSet(kSmmCTurnsKey, (curPhase + add).to_string());
+		if (modeKey != "") smmDSet(modeKey, (curMode + add).to_string());
 	}
-	if (phaseAdd > 0) smmDSet(kSmmCTurnsKey, (curPhase + phaseAdd).to_string());
-	if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (curMode + modeAdd).to_string());
 	if (smmDGet(kSmmCActiveKey) != "") smmDSet(kSmmCActiveKey, "");
-	return phaseAdd;
+	return add;
 }
 
 void smmCOnInterrupted(string task, int beginTurns, int nowTurns) {
@@ -963,9 +994,10 @@ void smmCPrintPhaseCostReport() {
 	int total = smmDGet(kSmmCTurnsKey).to_int();
 	int cap = smmDSettingInt("completionTurns");
 	int freeFights = smmDGet(kSmmCFreeFightsKey).to_int();
+	if (total == 0 && freeFights == 0) return;
 	SmmCOpportunityCost cost = smmCOpportunityCost(total, cap, smmCTurnValueNow(), kSmmCMeasuredBarfTurnValue, smmCSpendFractionNow());
 	print("Completionism turns: " + total + " of " + cap + " paid turns (leprecondo " + lep + ", heartstone " + heart + ", locket " + locket
-		+ "; " + freeFights + " zero-turn free fights excluded). Garbo opportunity cost: " + to_string(cost.forgoneMeat, "%,d")
+		+ "; " + freeFights + " zero-turn encounters excluded). Garbo opportunity cost: " + to_string(cost.forgoneMeat, "%,d")
 		+ " Meat at " + to_string(cost.turnValue, "%,d") + "/turn (" + to_string(cost.measuredForgoneMeat, "%,d")
 		+ " Meat at measured " + to_string(cost.measuredTurnValue, "%,d") + "/turn); daily spending cap impact -"
 		+ to_string(cost.spendCapImpact, "%,d") + " Meat (full " + cap + "-turn cap: " + to_string(cost.capForgoneMeat, "%,d") + " Meat).", "blue");
@@ -1036,8 +1068,8 @@ boolean smmCWear(string mode) {
 
 void smmCSweep(string mode) {
 	// If an earlier standalone run crashed mid-sweep without smmDCloseInterrupted,
-	// reconcile its uncharged turns before checking remaining budget.
-	if (smmDGet(kSmmCActiveKey) != "") smmCReconcileInterrupted(smmCSweepName(mode), total_turns_played(), total_turns_played());
+	// reconcile its uncharged turns against its own recorded mode before checking budget.
+	if (smmDGet(kSmmCActiveKey) != "") smmCReconcileInterrupted("", total_turns_played(), total_turns_played());
 	item [slot] worn;
 	foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
 	familiar wasOut = my_familiar();
@@ -1053,12 +1085,13 @@ void smmCSweep(string mode) {
 	int turns = 0;
 	int freeFights = 0;
 	string modeKey = smmCModeTurnsKey(mode);
-	int sweepStartTurns = total_turns_played();
-	int sweepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
-	int sweepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+	int stepStartTurns = total_turns_played();
+	int stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
+	int stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+	int stepMaxTurns = 0;
 	item [slot] dressed; // slots smmCDressUnderwater changed, with what they held
 	string [int] choicesWere; // choiceAdventure preferences set for the Purple Light District
-	smmDSet(kSmmCActiveKey, smmCFormatActive(mode, sweepStartTurns, sweepStartPhase, sweepStartMode));
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0));
 	smmDSet(kSmmHStealKey, "true");
 	try {
 		if (!smmCWear(mode)) {
@@ -1066,6 +1099,7 @@ void smmCSweep(string mode) {
 			return;
 		}
 		int refused = 0;
+		// Headroom (+20) allows zero-turn free fights / wanderers without cutting a full sweep short.
 		for attempt from 1 to smmDSettingInt("completionTurns") + 20 {
 			if (smmCModeTurnsLeft(mode) < 1 || refused >= 3) break;
 			if (my_hp() < my_maxhp() / 3 || have_effect($effect[Beaten Up]) > 0) {
@@ -1125,6 +1159,11 @@ void smmCSweep(string mode) {
 			if (place.environment != "underwater" && smmCBowRide()) rode = true;
 			int before = total_turns_played();
 			int held = count(have);
+			stepStartTurns = before;
+			stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
+			stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+			stepMaxTurns = (place.environment == "underwater" && have_effect($effect[Fishy]) <= 0) ? 2 : 1;
+			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns));
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
 			if (went && spent == 0) {
@@ -1136,6 +1175,12 @@ void smmCSweep(string mode) {
 				smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + spent).to_string());
 				if (modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + spent).to_string());
 			}
+			// Adventure booked: narrow the in-flight window to 0 until the next adv1().
+			stepStartTurns = total_turns_played();
+			stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
+			stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+			stepMaxTurns = 0;
+			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0));
 			if (mode == "leprecondo") {
 				string triedKey = kSmmCFurnitureTriedPrefix + piece;
 				if (get_property("_leprecondoFurniture").to_int() > furnitureBefore) {
@@ -1171,16 +1216,19 @@ void smmCSweep(string mode) {
 			}
 		}
 	} finally {
-		// Charge any turns spent during an aborted adv1() before clearing the
-		// active marker, without double-charging turns already booked above.
-		int phaseAdd = smmCChargeDelta(sweepStartPhase, smmDGet(kSmmCTurnsKey).to_int(), sweepStartTurns, total_turns_played());
-		int modeAdd = modeKey != "" ? smmCChargeDelta(sweepStartMode, smmDGet(modeKey).to_int(), sweepStartTurns, total_turns_played()) : 0;
+		// Charge any turns spent during an aborted adv1() (bounded by that adventure's
+		// max cost) and write a settled marker so next-run smmDCloseInterrupted does not
+		// double-charge or charge post-abort manual/garbo turns.
+		int phaseAdd = smmCBoundedChargeDelta(stepStartPhase, smmDGet(kSmmCTurnsKey).to_int(), stepStartTurns, total_turns_played(), stepMaxTurns);
+		int modeAdd = modeKey != "" ? smmCBoundedChargeDelta(stepStartMode, smmDGet(modeKey).to_int(), stepStartTurns, total_turns_played(), stepMaxTurns) : 0;
 		if (phaseAdd > 0) {
 			turns += phaseAdd;
 			smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + phaseAdd).to_string());
 		}
 		if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + modeAdd).to_string());
-		smmDSet(kSmmCActiveKey, "");
+		int settledPhase = smmDGet(kSmmCTurnsKey).to_int();
+		int settledMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+		smmDSet(kSmmCActiveKey, smmCFormatActive(true, mode, total_turns_played(), settledPhase, settledMode, 0));
 		smmDSet(kSmmHStealKey, "false");
 		foreach choice, was in choicesWere set_property("choiceAdventure" + choice, was);
 		if (rode && current_round() == 0 && !handling_choice()) {

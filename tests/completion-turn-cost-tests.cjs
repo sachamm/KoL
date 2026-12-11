@@ -148,6 +148,9 @@ test('analyzeFiles and CLI combine session Barf MPA with completion turns and pr
 
 		const result = analyzeFiles([sessionPath]);
 		assert.equal(result.aggregate.totalCompletionTurns, 19);
+		assert.equal(result.files[0].byTask.leprecondo, 6, 'summary-only fixture populates byTask.leprecondo');
+		assert.equal(result.files[0].byTask.heartstone, 8, 'summary-only fixture populates byTask.heartstone');
+		assert.equal(result.files[0].byTask.locket, 5, 'summary-only fixture populates byTask.locket');
 		assert.equal(result.aggregate.barfMpa, 4600);
 		assert.equal(result.aggregate.barfMpaSource, 'measured-session-logs');
 		assert.equal(result.aggregate.cost.forgoneMeatMeasured, 19 * 4600);
@@ -165,6 +168,54 @@ test('analyzeFiles and CLI combine session Barf MPA with completion turns and pr
 		const cliParsed = JSON.parse(cliJson);
 		assert.equal(cliParsed.aggregate.totalCompletionTurns, 19);
 		assert.equal(cliParsed.aggregate.barfMpa, 4600);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test('analyzer includes later phaseTurns after an earlier summary and honors recorded turnValue', () => {
+	const log = [
+		'SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=46 total=60 cap=100 freeFights=1 turnValue=6000 forgoneMeat=360000 measuredTurnValue=4592 measuredForgoneMeat=275520 spendCapImpact=180000 capForgoneMeat=600000',
+		'SMM_COMPLETION_TASK task=completion.locket runTurns=40 modeTurns=86 phaseTurns=100 cap=100 freeFights=0 locket=1 heartstone=0 leprecondo=0 cupid=0 turnValue=6000 forgoneMeat=240000 spendCapImpact=120000',
+	].join('\n');
+
+	const analysis = analyzeText('Tquilla_20261211.txt', log);
+	assert.equal(analysis.completionTurns, 100, 'later phaseTurns=100 is not truncated by earlier total=60 summary');
+	assert.equal(analysis.cost.fullCapObserved, true);
+	assert.equal(analysis.cost.turnValue, 6000, 'honors recorded turnValue=6000 when no CLI override is given');
+	assert.equal(analysis.cost.forgoneMeatConfigured, 600000);
+	assert.equal(analysis.cost.spendCapImpactConfigured, 300000);
+
+	const overridden = analyzeText('Tquilla_20261211.txt', log, { turnValue: 4500 });
+	assert.equal(overridden.cost.turnValue, 4500, 'explicit CLI override still wins over recorded turnValue');
+	assert.equal(overridden.cost.forgoneMeatConfigured, 450000);
+});
+
+test('analyzeFiles de-duplicates same-day session log and journal inputs', () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kol-completion-dedup-'));
+	try {
+		const sessionPath = path.join(dir, 'Tquilla_20261202.txt');
+		const journalPath = path.join(dir, 'smm-daily-2771003-20261202-10-2771003.txt');
+		fs.writeFileSync(sessionPath, [
+			'SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=5 total=19 cap=100 freeFights=1 turnValue=6000 forgoneMeat=114000 measuredTurnValue=4592 measuredForgoneMeat=87248 spendCapImpact=57000 capForgoneMeat=600000',
+			'[500] Barf Mountain',
+			'You gain 4,600 Meat',
+		].join('\n'), 'utf8');
+		fs.writeFileSync(journalPath, [
+			'1\t20261202:10:2771003\t08:00:00\tcompletion.leprecondo\tBEGIN\t1000\t300\t100000\t2000\ton; engine-v1 1|false|false|0|',
+			'2\t20261202:10:2771003\t08:01:00\tcompletion.leprecondo\tEND\t1006\t294\t100000\t2000\tturns 6, Meat +0; engine-v1 1|true|false|0|',
+			'3\t20261202:10:2771003\t08:01:05\tcompletion.heartstone\tBEGIN\t1006\t294\t100000\t2000\ton; engine-v1 1|false|false|0|',
+			'4\t20261202:10:2771003\t08:02:00\tcompletion.heartstone\tEND\t1014\t286\t100000\t2000\tturns 8, Meat +0; engine-v1 1|true|false|0|',
+			'5\t20261202:10:2771003\t08:02:05\tcompletion.locket\tBEGIN\t1014\t286\t100000\t2000\ton; engine-v1 1|false|false|0|',
+			'6\t20261202:10:2771003\t08:03:00\tcompletion.locket\tEND\t1019\t281\t100000\t2000\tturns 5, Meat +0; engine-v1 1|true|false|0|',
+		].join('\n'), 'utf8');
+
+		const result = analyzeFiles([sessionPath, journalPath]);
+		assert.equal(result.aggregate.fileCount, 2);
+		assert.equal(result.aggregate.dayCount, 1);
+		assert.equal(result.aggregate.totalCompletionTurns, 19, 'same-day session log + journal are de-duplicated instead of summed to 38');
+		assert.equal(result.aggregate.cost.turnValue, 6000, 'aggregate preserves recorded turnValue=6000');
+		assert.equal(result.aggregate.cost.forgoneMeatConfigured, 114000);
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
