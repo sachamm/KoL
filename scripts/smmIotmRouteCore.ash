@@ -88,6 +88,7 @@ SmmRPResource [string] smmIRPools() {
 }
 float smmIRSelectedLoss;
 string smmIRChosenGarden;
+boolean smmIRCandidatesPruned;
 
 float smmIRSetting(string name, float fallback) {
     string value=get_property("smm.IR."+name);
