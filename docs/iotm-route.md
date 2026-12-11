@@ -819,3 +819,46 @@ cases. A guarded live retry refreshed the daily special and ended outside a
 choice/combat with unchanged turns, adventures, cash and MP. The subsequent
 overdrunk `iotmroute plan-free` completed. This proves discovery cleanup;
 it does not claim a Skeleton purchase or combat reward was tested.
+
+## Second-batch `more.*` worker audit and hardening
+
+An offline audit of all twelve `more.*` workers in `scripts/smmIotmRouteMore.ash`
+tightened pre-execution guards, shared-pool accounting and postcondition checks:
+
+- **Sept-Ember Censer (`more.buy`):** added a shared `route.embers` pool in
+  `smmIRResources()` and charged both `embers` and `route.embers` in
+  `smmIRGenerateEmbers()` so `emberReserve` and external reservations are
+  enforced jointly across competing products. Dispatch now verifies login,
+  ownership, balance-checked state, shop access, seller, exact item gain,
+  exact ember deduction and unchanged turns, adventures and Meat.
+- **Blood Cubic Zirconia (`more.cast`):** added spec/cap validation before
+  equipping the gem (`smmIRZirconiaSpecValid`, `smmIRZirconiaAllowed`,
+  non-negative `smmIRZirconiaEstimate`), substat-floor checks and exact
+  product/counter/turn/adventure/Meat postconditions.
+- **McHugeLarge duffel bag (`more.duffel`):** added `smmIRDuffelReady()` to
+  require login, duffel ownership and zero owned ski pieces before visiting
+  `inventory.php?action=skiduffel`, and verified all four ski pieces arrive
+  with unchanged turns, adventures and Meat.
+- **TakerSpace (`more.taker.collect`, `more.create` choice 1537):** added
+  `smmIRTakerCollectReady()` and `smmIRTakerSupplyReady()` to recheck workshed
+  installation, delivery state, non-rollover recipe membership, supply counters
+  and shared `taker.*` reservations before creating, plus turn/adventure/Meat
+  postconditions.
+- **Burning Leaves (`more.leaves.fight`, `more.leaves.jump`, `more.create`
+  choice 1510):** added `sword.loot` pool charging when Sword of S Words is
+  chosen for a leaf fight, added sobriety and loadout-consistency checks on
+  leaf fights, added campground/counter/leaf-conservation checks on jumps, and
+  enforced `smmIRLeafCraftAllowed()` (`leafCraftCap` and allowed craft list)
+  plus campground/choice-ID whitelisting in `more.create`.
+- **Kiwi, Photo Booth, Catalog and collection gear (`more.kiwi`, `more.photo`,
+  `more.catalogue`, `more.shopgear`):** added login, encounter, batch-sign,
+  `allowed_turns==0`, `catalog.credits` reservation and turn/adventure/Meat
+  postcondition checks.
+
+`tests/ash/smmIotmMoreTest.ash` adds 49 offline checks covering these workers
+and helpers alongside the existing `smmIotmCatalogueTest`, `smmIotmKiwiTest`,
+`smmIotmLeavesTest`, `smmIotmPhotoTest` and `smmIotmShopGearTest` fixtures.
+Live in-game acceptance of the `more.*` workers (a fresh Photo Booth prop/effect
+claim, BCZ cast, duffel unpack, TakerSpace delivery/craft, Sept-Ember purchase,
+Kiwi trade, Burning Leaves fight/jump/craft, 2002 Catalog purchase and
+Lathe/Spacegate gear purchase) remains an open manual gate on the account.

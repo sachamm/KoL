@@ -114,7 +114,7 @@ string smmDEpoch() {
 
 void smmDRequireEpoch(string expected) {
 	if (expected != "" && expected != smmDEpoch())
-		abort("smmDaily: game day changed; no further task action or completion checkpoint is authorized. Inspect the interrupted run before restarting.");
+		abort("smmDaily: game day changed; no further task action or completion checkpoint is authorized. Inspect the interrupted run. If no smmdaily run is still running, use 'smmdaily reset' to clear its stale run lock before manual adventuring, or 'smmdaily run' to start today's run.");
 }
 
 // Separate pre-adventure invocations cannot see the engine's local variables.
