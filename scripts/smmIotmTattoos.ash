@@ -112,7 +112,9 @@ boolean smmIRTattooDispatch(SmmIRWork work) {
     int [item] before;
     foreach it in smmIRTattooPhysicalCosts(work.product,work.counter) before[it]=item_amount(it);
     SmmRPResource [string] resources=smmRPLiveResources();
-    if (work.counter=="shop") buy(work.product.seller,1,work.product);
+    if (work.counter=="shop") {
+        if (!buy(work.product.seller,1,work.product)) return false;
+    }
     else if (work.counter=="taker" || work.counter=="leaves") {
         boolean created=smmIRCreate(1,work.product);
         smmIRWalkAway(work.counter=="taker" ? 1537 : 1510);
