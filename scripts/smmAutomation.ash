@@ -2822,7 +2822,7 @@ boolean smmTrySkillBuffOwned(skill buff, int minimumNumberOfTurns, boolean owned
 	if (buff == $skill[none] || minimumNumberOfTurns <= 0) return true;
 	effect theEffect = to_effect(buff);
 	if (theEffect != $effect[none] && have_effect(theEffect) >= minimumNumberOfTurns) return true;
-	if (!owned) return false;
+	if (!owned || smmRPAllowedSkillUses(buff, 1) < 1) return false;
 	if (!uneffectIfNeeded(buff)) {
 		print("smmTrySkillBuff: could not clear song space for " + buff + "; continuing", "orange");
 		return false;
@@ -2861,7 +2861,9 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	briefcase_if_needed($effect[Items Are Forever], turnsToBuffFor);
 	if (!to_boolean(get_property("_favoriteBirdVisited")))
 		smmTrySkillBuff($skill[Visit your Favorite Bird]);
-	smmTrySkillBuff($skill[Seek Out a Bird], turnsToBuffFor);
+	int birdCastsAvailable = max(0, 6 - get_property("_birdsSoughtToday").to_int());
+	if (birdCastsAvailable > 0)
+		smmTrySkillBuff($skill[Seek Out a Bird], smmBuffReachableDuration(turnsToBuffFor, have_effect($effect[Blessing of the Bird]), birdCastsAvailable, 10));
 	if (have_skill($skill[incredible self-esteem]))
 		cli_execute("cast incredible self-esteem");
 

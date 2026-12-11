@@ -39,6 +39,7 @@ void main() {
  check(!freeCraftingHistoricallyUnprofitable($item[seal tooth],1,none),"a recipe with no known ingredient cost is never screened out");
  check(!smmTrySkillBuff($skill[Visit your Favorite Bird]),"optional bird buff returns false without aborting when unavailable");
  check(smmTrySkillBuff($skill[none],1) && smmTrySkillBuff($skill[Visit your Favorite Bird],0),"no-op skill buff requests succeed without casting");
+ check(smmBuffReachableDuration(100, 50, max(0, 6 - 6), 10) == 50 && smmBuffReachableDuration(100, 0, max(0, 6 - 5), 10) == 10, "Seek Out a Bird caps at 6 daily casts instead of escalating to 320+ MP");
  string savedCastAdapter = smmRPCastAdapter;
  refuseCastCalls = 0;
  try {
