@@ -84,6 +84,7 @@ void smmIRGenerateMuseumDeposits() {
 SmmRPPlan smmIRGenerate() {
     clear(smmIRActions); clear(smmIRWorkers);
     clear(smmIRFamiliarQuotes);
+    smmIRCandidatesPruned=false;
     smmCDLoad();
     // Generators only read state, so one pool snapshot serves the whole pass
     // instead of re-reading every pool for each candidate monster.
@@ -119,6 +120,7 @@ SmmRPPlan smmIRGenerate() {
         for i from 0 to drop-1 { remove smmIRActions[order[i]]; remove smmIRWorkers[order[i]]; }
         pruned=true;
     }
+    smmIRCandidatesPruned=pruned;
     if (pruned) smmIRNote("Candidate limit: retained higher forecast marginal values, including older competing carriers; this is a bounded route search.");
     return smmRPSolve(smmIRActions,smmIRResources(),smmRPReservations(),context);
 }

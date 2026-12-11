@@ -95,7 +95,7 @@ mafia_file() { # Match the production --CLI command-file abort semantics.
 
 # --- 1. everything compiles --------------------------------------------------
 
-for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash; do
+for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
  out="$(mafia "verify $entry")"
  if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
@@ -135,7 +135,7 @@ else fail "preferences that are neither KoLmafia's nor listed: $(tr '\n' ' ' <<<
 
 # --- 2. the ASH tests --------------------------------------------------------
 
-for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmSeaFamilyTest smmPricegunTest smmSwordLeftoverTest; do
+for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmSeaFamilyTest smmPricegunTest smmSwordLeftoverTest smmAuditCalibrationTest; do
 	out="$(mafia "$t")"
 	verdict="^[[:space:]]*(>[[:space:]]*)?PASS $t:"
 	if grep -Eq "$verdict" <<<"$out"; then pass "$(grep -E "$verdict" <<<"$out" | sed 's/^[[:space:]>]*//')"
