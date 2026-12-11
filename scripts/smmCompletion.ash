@@ -972,8 +972,11 @@ int smmCReconcileInterrupted(string task, int beginTurns, int nowTurns) {
 
 void smmCOnInterrupted(string task, int beginTurns, int nowTurns) {
 	int added = smmCReconcileInterrupted(task, beginTurns, nowTurns);
-	if (added > 0)
-		print("smmDaily: reconciled " + added + " uncharged completion turns from interrupted " + task + " (" + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns") + " today).", "orange");
+	if (added > 0) {
+		string msg = "smmDaily: reconciled " + added + " uncharged completion turns from interrupted " + task + " (" + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns") + " today).";
+		print(msg, "orange");
+		if (!smmDTestMode) logprint(msg);
+	}
 }
 
 void smmCPrintPhaseCostReport() {
@@ -992,6 +995,7 @@ void smmCPrintPhaseCostReport() {
 		+ to_string(cost.spendCapImpact, "%,d") + " Meat (full " + cap + "-turn cap: " + to_string(cost.capForgoneMeat, "%,d") + " Meat).", "blue");
 	string structured = smmCPhaseSummaryLine(lep, heart, locket, total, cap, freeFights, cost);
 	print(structured, "gray");
+	if (!smmDTestMode) logprint(structured);
 	smmDLog("close.report", "NOTE", structured);
 }
 
@@ -1265,6 +1269,7 @@ void smmCSweep(string mode) {
 		+ pieces + " Leprecondo pieces, " + gear + " familiar equipment from the toy Cupid bow.", "blue");
 	string structured = smmCSweepSummaryLine(mode, turns, modeTurns, phaseTurns, cap, freeFights, found, letters, pieces, gear, runCost);
 	print(structured, "gray");
+	if (!smmDTestMode) logprint(structured);
 	smmDLog(smmCSweepName(mode), "NOTE", structured);
 }
 

@@ -17,6 +17,7 @@ const {
 	analyzeText,
 	analyzeFiles,
 	formatReport,
+	parseCliArgs,
 } = require('../tools/measure-completion-cost.cjs');
 
 test('computeOpportunityCost computes configured, measured and spend-cap impact for 19 and 100 turns', () => {
@@ -284,6 +285,67 @@ test('analyzeFiles sums per-day measured opportunity costs consistently with mea
 		assert.equal(result.aggregate.totalCompletionTurns, 110);
 		assert.equal(result.aggregate.cost.forgoneMeatMeasured, 460000, '100*4000 + 10*6000 = 460,000 (not pooled-MPA 639,980)');
 		assert.equal(result.aggregate.cost.spendCapImpactMeasured, 230000, 'matches half of summed per-day measured forgone Meat');
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test('analyzeFiles parses realistic logprint session log and warns/pairs across mismatched journal vs local dates', () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kol-completion-real-log-'));
+	try {
+		// 1. Realistic standalone session log containing logprint() structured lines + Barf Mountain combats
+		const realSession = path.join(dir, 'Tquilla_20261211.txt');
+		fs.writeFileSync(realSession, [
+			'[1001] The Haunted Pantry',
+			'Encounter: possessed can of tomatoes',
+			'Round 0: Tquilla wins initiative!',
+			'You win the fight!',
+			'SMM_COMPLETION_TASK task=completion.locket runTurns=100 modeTurns=100 phaseTurns=100 cap=100 freeFights=2 locket=10 heartstone=0 leprecondo=0 cupid=0 turnValue=4500 forgoneMeat=450000 spendCapImpact=225000',
+			'[1101] Barf Mountain',
+			'Encounter: garbage tourist',
+			'You gain 5,000 Meat',
+			'[1102] Barf Mountain',
+			'Encounter: garbage tourist',
+			'You gain 5,200 Meat',
+			'SMM_COMPLETION_SUMMARY leprecondo=0 heartstone=0 locket=100 total=100 cap=100 freeFights=2 turnValue=4500 forgoneMeat=450000 measuredTurnValue=4592 measuredForgoneMeat=459200 spendCapImpact=225000 capForgoneMeat=450000',
+		].join('\n'), 'utf8');
+
+		const standalone = analyzeFiles([realSession]);
+		assert.equal(standalone.aggregate.totalCompletionTurns, 100);
+		assert.equal(standalone.aggregate.barfMpa, 5100);
+		assert.equal(standalone.aggregate.barfMpaSource, 'measured-session-logs');
+		assert.equal(standalone.aggregate.dateMismatchWarning, null);
+		assert.equal(standalone.aggregate.cost.forgoneMeatMeasured, 510000);
+		assert.equal(standalone.aggregate.fullCapObserved, true);
+
+		// 2. Journal game-day date (20261210) paired with local-date session log (20261211)
+		const journalPath = path.join(dir, 'smm-daily-journal-20261210.txt');
+		const barfOnlySession = path.join(dir, 'Tquilla_20261211_barf.txt');
+		fs.writeFileSync(journalPath, [
+			'1\t20261210:10:2771003\t22:00:00\tcompletion.locket\tBEGIN\t1000\t300\t100000\t2000\ton; engine-v1 1|false|false|0|',
+			'2\t20261210:10:2771003\t22:05:00\tcompletion.locket\tEND\t1020\t280\t100000\t2000\tturns 20, Meat +0; engine-v1 1|true|false|0|',
+		].join('\n'), 'utf8');
+		fs.writeFileSync(barfOnlySession, [
+			'[1021] Barf Mountain',
+			'You gain 5,000 Meat',
+		].join('\n'), 'utf8');
+
+		const mismatched = analyzeFiles([journalPath, barfOnlySession]);
+		assert.equal(mismatched.aggregate.dayCount, 2);
+		assert.equal(mismatched.aggregate.unpairedCompletionDays, 1);
+		assert.equal(mismatched.aggregate.barfMpaSource, 'mixed-measured-and-baseline-4592');
+		assert.ok(mismatched.aggregate.dateMismatchWarning, 'surfaces clear warning when completion and Barf turns land in different day groups');
+		assert.match(formatReport(mismatched), /WARNING:.*--date YYYYMMDD/);
+
+		// 3. Explicit --date pairing merges them into one day and uses measured Barf MPA
+		const parsedCli = parseCliArgs(['--date', '20261210', journalPath, barfOnlySession]);
+		assert.equal(parsedCli.options.date, '20261210');
+		const paired = analyzeFiles(parsedCli.files, parsedCli.options);
+		assert.equal(paired.aggregate.dayCount, 1);
+		assert.equal(paired.aggregate.unpairedCompletionDays, 0);
+		assert.equal(paired.aggregate.dateMismatchWarning, null);
+		assert.equal(paired.aggregate.barfMpaSource, 'measured-session-logs');
+		assert.equal(paired.aggregate.cost.forgoneMeatMeasured, 100000, '20 turns * 5,000 measured MPA = 100,000');
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}

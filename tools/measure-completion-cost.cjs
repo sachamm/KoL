@@ -421,10 +421,12 @@ function analyzeFiles(filePaths, options = {}) {
 	});
 
 	// Group by dateKey so passing both a session log and a journal for the same
-	// day does not double-count that day's completion turns.
+	// day does not double-count that day's completion turns. An explicit --date
+	// pairs files whose game-day journal date and local session-log date differ.
+	const forcedDateKey = options.date ? extractDateKey(options.date, null) || String(options.date) : null;
 	const dayGroups = new Map();
 	entries.forEach((entry, index) => {
-		const key = entry.dateKey || `file:${index}`;
+		const key = forcedDateKey || entry.dateKey || `file:${index}`;
 		if (!dayGroups.has(key)) dayGroups.set(key, []);
 		dayGroups.get(key).push(entry);
 	});
@@ -484,6 +486,15 @@ function analyzeFiles(filePaths, options = {}) {
 		spendCapImpactMeasured: sumSpendCapMeasured,
 	};
 
+	const unpairedCompletionDays = daySummaries.filter((d) => d.turns > 0 && d.barfTurns === 0).length;
+	const barfWithoutCompletionDays = daySummaries.filter((d) => d.barfTurns > 0 && d.turns === 0).length;
+	const dateMismatchWarning = unpairedCompletionDays > 0 && barfWithoutCompletionDays > 0
+		? 'completion turns and Barf turns landed in different day groups (game-day journal vs local-date session log?); unpaired completion days were priced at the 4,592 baseline — pass --date YYYYMMDD to pair them explicitly'
+		: null;
+	const barfMpaSource = totalBarfTurns === 0
+		? 'documented-baseline-4592'
+		: (unpairedCompletionDays > 0 ? 'mixed-measured-and-baseline-4592' : 'measured-session-logs');
+
 	return {
 		files: entries,
 		aggregate: {
@@ -495,7 +506,9 @@ function analyzeFiles(filePaths, options = {}) {
 			totalBarfTurns,
 			totalBarfMeat,
 			barfMpa: aggregateBarfMpa,
-			barfMpaSource: totalBarfTurns > 0 ? 'measured-session-logs' : 'documented-baseline-4592',
+			barfMpaSource,
+			unpairedCompletionDays,
+			dateMismatchWarning,
 			cap,
 			fullCapObserved,
 			anyCapExceeded: daySummaries.some((d) => d.cost.capExceeded),
@@ -535,6 +548,7 @@ function formatReport(result) {
 		`(${agg.cost.capForgoneMeatMeasured.toLocaleString('en-US')} Meat @ ${agg.barfMpa}/turn); ` +
 		`spend cap impact -${agg.cost.capSpendCapImpactConfigured.toLocaleString('en-US')} Meat`
 	);
+	if (agg.dateMismatchWarning) lines.push(`WARNING: ${agg.dateMismatchWarning}`);
 	lines.push(`GATE: ${agg.wideningGate}`);
 	return lines.join('\n');
 }
@@ -548,6 +562,7 @@ function parseCliArgs(argv) {
 		else if (arg === '--cap' && i + 1 < argv.length) options.cap = Number(argv[++i]);
 		else if (arg === '--turn-value' && i + 1 < argv.length) options.turnValue = Number(argv[++i]);
 		else if (arg === '--spend-fraction' && i + 1 < argv.length) options.spendFraction = Number(argv[++i]);
+		else if (arg === '--date' && i + 1 < argv.length) options.date = argv[++i];
 		else if (arg === '-h' || arg === '--help') options.help = true;
 		else files.push(arg);
 	}
@@ -557,7 +572,7 @@ function parseCliArgs(argv) {
 if (require.main === module) {
 	const { options, files } = parseCliArgs(process.argv.slice(2));
 	if (options.help || files.length === 0) {
-		console.error('Usage: node tools/measure-completion-cost.cjs [--json] [--cap 100] [--turn-value 4500] [--spend-fraction 0.5] <file...>');
+		console.error('Usage: node tools/measure-completion-cost.cjs [--json] [--cap 100] [--turn-value 4500] [--spend-fraction 0.5] [--date YYYYMMDD] <file...>');
 		process.exit(options.help ? 0 : 1);
 	}
 	const result = analyzeFiles(files, options);
