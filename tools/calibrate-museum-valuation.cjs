@@ -76,6 +76,18 @@ function parseIsoDate(raw, flagName) {
   return value;
 }
 
+function parseOptionalIsoDate(raw) {
+  if (raw === undefined || raw === null) return { ok: true, dateKey: null };
+  if (typeof raw !== 'string') return { ok: false, dateKey: null };
+  const value = raw.trim();
+  if (!value) return { ok: true, dateKey: null };
+  try {
+    return { ok: true, dateKey: parseIsoDate(value, 'date') };
+  } catch {
+    return { ok: false, dateKey: null };
+  }
+}
+
 function inclusiveDateSpanDays(fromDate, toDate) {
   const startMs = Date.parse(`${fromDate}T00:00:00Z`);
   const endMs = Date.parse(`${toDate}T00:00:00Z`);
@@ -307,12 +319,17 @@ function parseSalesText(text, options = {}) {
         unparsedRows += 1;
         continue;
       }
+      const dateParsed = parseOptionalIsoDate(row?.date);
+      if (!dateParsed.ok) {
+        unparsedRows += 1;
+        continue;
+      }
       records.push({
         item,
         quantity,
         meat,
         copies: Number.isInteger(row?.receipts) && row.receipts > 0 ? row.receipts : 1,
-        dateKey: typeof row?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : null,
+        dateKey: dateParsed.dateKey,
       });
     }
     const aggregated = aggregateSalesRecords(records, windowFilter);
@@ -356,7 +373,11 @@ function parseSalesText(text, options = {}) {
       }
       if (line.startsWith('zz:')) continue;
       const parsed = parseIncomeOpeningLine(line);
-      if (!parsed || !parsed.valid) {
+      if (parsed === null) {
+        // Non-sale keys in smm-income-opening (e.g., opening inventory, Meat, stock) are skipped.
+        continue;
+      }
+      if (!parsed.valid) {
         unparsedRows += 1;
       } else {
         records.push(parsed);
@@ -488,6 +509,7 @@ function parseMarketSnapshot(text, options = {}) {
       rejectedRows.push({ item, reason: 'duplicate_item' });
       continue;
     }
+    seenKeys.add(key);
     const volume14 = Number(raw.volume14);
     const quotedPrice = Number(raw.quotedPrice);
     if (!Number.isFinite(volume14) || !Number.isInteger(volume14) || volume14 < 0) {
@@ -531,7 +553,6 @@ function parseMarketSnapshot(text, options = {}) {
       continue;
     }
 
-    seenKeys.add(key);
     validRows.push({
       item,
       key,
@@ -566,12 +587,19 @@ function parseMuseumGaps(text, options = {}) {
 
   const validGaps = [];
   const rejectedGaps = [];
+  const seenKeys = new Set();
   for (const raw of rawRows) {
     const item = String(raw?.item ?? '').trim();
     if (!item) {
       rejectedGaps.push({ item: '(missing)', reason: 'missing_item' });
       continue;
     }
+    const key = normalizeItemKey(item);
+    if (seenKeys.has(key)) {
+      rejectedGaps.push({ item, reason: 'duplicate_item' });
+      continue;
+    }
+    seenKeys.add(key);
     if (isMissingField(raw?.rankAgeDays)) {
       rejectedGaps.push({ item, reason: 'missing_rank_age' });
       continue;
@@ -591,7 +619,11 @@ function parseMuseumGaps(text, options = {}) {
       rejectedGaps.push({ item, reason: 'invalid_price' });
       continue;
     }
-    const points = isMissingField(raw?.points) ? 0.5 : Number(raw.points);
+    if (isMissingField(raw?.points)) {
+      rejectedGaps.push({ item, reason: 'missing_points' });
+      continue;
+    }
+    const points = Number(raw.points);
     if (!Number.isFinite(points) || points <= 0 || points > 1.0) {
       rejectedGaps.push({ item, reason: 'invalid_points' });
       continue;
@@ -929,7 +961,7 @@ function calibratePlacePrice(gapsParsed, options = {}) {
   const median = quantile(prices, 0.5);
   const q3 = quantile(prices, 0.75);
   const iqr = q3 - q1;
-  const upperFence = validGaps.length >= 4 && iqr > 0 ? q3 + 1.5 * iqr : null;
+  const upperFence = validGaps.length >= 4 && iqr >= 0 ? q3 + 1.5 * iqr : null;
   const outliers = upperFence !== null ? validGaps.filter((g) => g.pricePerPoint > upperFence) : [];
 
   let budgetAllocation = null;

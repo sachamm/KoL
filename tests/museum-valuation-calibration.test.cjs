@@ -374,3 +374,92 @@ test('runCli validates numeric arguments strictly and executes end-to-end in rea
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('parseSalesText skips non-sale keys in real smm-income-opening snapshots and validates JSON calendar dates', () => {
+  const realOpening = [
+    'meta:epoch\t20261211:42',
+    'meta:meat\t1500000',
+    'meta:shopReliable\ttrue',
+    'meta:shopUnknown\t0',
+    'meta:shopRows\t2',
+    'inv:seal tooth\t10',
+    'stock:spices\t25',
+    'closet:1\t3',
+    'sale:261201120000|5|seal+tooth|5000\t2',
+    'zz:seal\tcomplete-v1',
+  ].join('\n');
+  const parsedOpening = cal.parseSalesText(realOpening);
+  assert.equal(parsedOpening.format, 'smm-income-opening');
+  assert.equal(parsedOpening.reliable, true);
+  assert.equal(parsedOpening.unparsedRows, 0);
+  assert.equal(parsedOpening.totalReceipts, 2);
+  assert.equal(parsedOpening.items['seal tooth'].unitsSold, 10);
+
+  // Impossible calendar date in JSON receipt must be rejected as malformed, not silently filtered out
+  const badDateJson = JSON.stringify([
+    { item: 'seal tooth', quantity: 5, meat: 5000, date: '2026-02-30' },
+  ]);
+  const parsedBadDate = cal.parseSalesText(badDateJson, { from: '2026-02-01', to: '2026-02-28' });
+  assert.equal(parsedBadDate.reliable, false);
+  assert.equal(parsedBadDate.unparsedRows, 1);
+  assert.equal(parsedBadDate.parsedRows, 0);
+
+  const badMonthJson = JSON.stringify([
+    { item: 'seal tooth', quantity: 5, meat: 5000, date: '2026-13-45' },
+  ]);
+  const parsedBadMonth = cal.parseSalesText(badMonthJson);
+  assert.equal(parsedBadMonth.reliable, false);
+  assert.equal(parsedBadMonth.unparsedRows, 1);
+});
+
+test('calibratePlacePrice preserves upper-tail outlier detection when IQR is zero and rejects duplicate or missing-points gaps', () => {
+  const zeroIqrGaps = cal.parseMuseumGaps(
+    JSON.stringify([
+      { item: 'gap 1', quantity: 1, unitPrice: 100, points: 1.0, rankAgeDays: 1 },
+      { item: 'gap 2', quantity: 1, unitPrice: 100, points: 1.0, rankAgeDays: 1 },
+      { item: 'gap 3', quantity: 1, unitPrice: 100, points: 1.0, rankAgeDays: 1 },
+      { item: 'gap 4', quantity: 1, unitPrice: 100, points: 1.0, rankAgeDays: 1 },
+      { item: 'huge outlier', quantity: 1, unitPrice: 1000000, points: 1.0, rankAgeDays: 1 },
+      { item: 'gap 1', quantity: 1, unitPrice: 200, points: 1.0, rankAgeDays: 1 },
+      { item: 'no points', quantity: 1, unitPrice: 100, rankAgeDays: 1 },
+    ])
+  );
+  assert.equal(zeroIqrGaps.validGaps.length, 5);
+  assert.deepEqual(
+    zeroIqrGaps.rejectedGaps.map((r) => r.reason),
+    ['duplicate_item', 'missing_points']
+  );
+
+  const res = cal.calibratePlacePrice(zeroIqrGaps);
+  assert.equal(res.known, true);
+  assert.equal(res.frontier.p25, 100);
+  assert.equal(res.frontier.p75, 100);
+  assert.equal(res.frontier.upperOutlierFence, 100);
+  assert.equal(res.outliers.length, 1);
+  assert.equal(res.outliers[0].item, 'huge outlier');
+
+  // Identical prices with zero IQR produce no false outliers
+  const flatGaps = cal.parseMuseumGaps(
+    JSON.stringify([
+      { item: 'flat 1', quantity: 1, unitPrice: 100, points: 1.0, rankAgeDays: 1 },
+      { item: 'flat 2', quantity: 1, unitPrice: 100, points: 1.0, rankAgeDays: 1 },
+      { item: 'flat 3', quantity: 1, unitPrice: 100, points: 1.0, rankAgeDays: 1 },
+      { item: 'flat 4', quantity: 1, unitPrice: 100, points: 1.0, rankAgeDays: 1 },
+    ])
+  );
+  assert.equal(cal.calibratePlacePrice(flatGaps).outliers.length, 0);
+});
+
+test('parseMarketSnapshot flags duplicate items even when the earlier row failed validation', () => {
+  const market = cal.parseMarketSnapshot(
+    JSON.stringify([
+      { item: 'seal tooth', volume14: 100, quotedPrice: -5, activeDays: 7, maxDayShare: 0.2 },
+      { item: 'seal tooth', volume14: 100, quotedPrice: 1000, activeDays: 7, maxDayShare: 0.2 },
+    ])
+  );
+  assert.equal(market.validRows.length, 0);
+  assert.deepEqual(
+    market.rejectedRows.map((r) => r.reason),
+    ['invalid_price', 'duplicate_item']
+  );
+});
