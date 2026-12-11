@@ -78,7 +78,7 @@ Completionism is permanent progress only (Sacha, 2026-11-28). A row is left out 
 | 18 | couch and flatscreen | The Orcish Frat House | Only if the frat house was not bombed |
 | 19 | kegerator | The Orcish Frat House (Bombed Back to the Stone Age) | Only if the frat house was bombed |
 | 24 | ultimate retro game console | Megalo-City | Yes if the 8-Bit Realm is open (the task asks KoLmafia) |
-| 26 | fully-stocked wet bar | The Purple Light District | Clan dungeon |
+| 26 | fully-stocked wet bar | The Purple Light District | Clan dungeon (Hobopolis); see the [reach plan](leprecondo-reach-plan.md) |
 
 ## Needs a live read
 
