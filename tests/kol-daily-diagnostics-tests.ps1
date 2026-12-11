@@ -38,24 +38,35 @@ $diagnosticCases = @(
  @{Line='00:01:02 UNKNOWN garbo | turns 100, adv 20, Meat 5000, MP 100 | command failed: fixture'; Error=$true},
  @{Line='errorOnAmbiguousFold => unexpected failure'; Error=$true},
  @{Line='SMM_DAILY_AUDIT SKIPPED epoch/player changed'; Error=$true},
- @{Line='SMM_DAILY_COMMAND_FAILED'; Error=$true}
+ @{Line='SMM_DAILY_COMMAND_FAILED'; Error=$true},
+ @{Line='SMM_DAILY_ROLLOVER_DRESSUP_FAILED'; Error=$true},
+ @{Line='SMM_DAILY_HALT_CRITICAL_EXHAUSTED'; Error=$true},
+ @{Line='SMM_DAILY_HALT_HALT'; Error=$true},
+ @{Line='SMM_DAILY_HALT_INVARIANT'; Error=$true},
+ @{Line='SMM_DAILY_HALT_TASK_ABORT'; Error=$true},
+ @{Line='> try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && ((get_property("_smm.daily.resumeNeeded") == "true" && get_property("_smm.daily.haltKind") == "") || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) { set_property("_smm.daily.resumeNeeded", ""); cli_execute("smmdaily run"); }'; Error=$false},
+ @{Line='> try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && get_property("_smm.daily.haltKind") != "INVARIANT" && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); }'; Error=$false},
+ @{Line='> ash set_property("_smm.daily.resumeNeeded", "");'; Error=$false},
+ @{Line='> ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id()) cli_execute("smmdaily audit"); else print("SMM_DAILY_AUDIT SKIPPED epoch/player changed");'; Error=$false}
 )
 foreach ($diagnosticCase in $diagnosticCases) {
  if ((Test-KolDailyProblemLine $diagnosticCase.Line) -ne $diagnosticCase.Error) { throw "Unexpected classification: $($diagnosticCase.Line)" }
 }
-$complete = "Script verification complete.`n> Script verification complete.`nScript verification complete.`r`nScript verification complete."
+$complete4 = "Script verification complete.`n> Script verification complete.`nScript verification complete.`r`nScript verification complete."
+$complete5 = "$complete4`nScript verification complete."
 $compileCases = @(
- @{Result=[pscustomobject]@{Text=$complete;TimedOut=$false;ExitCode=0};Error=$false},
+ @{Result=[pscustomobject]@{Text=$complete5;TimedOut=$false;ExitCode=0};Error=$false},
  @{Result=[pscustomobject]@{Text='Unknown variable import';TimedOut=$false;ExitCode=0};Error=$true},
  @{Result=[pscustomobject]@{Text='Script verification complete.';TimedOut=$false;ExitCode=0};Error=$true},
- @{Result=[pscustomobject]@{Text=($complete+"`nScript verification complete.");TimedOut=$false;ExitCode=0};Error=$true},
- @{Result=[pscustomobject]@{Text=$complete;TimedOut=$true;ExitCode=0};Error=$true},
- @{Result=[pscustomobject]@{Text=$complete;TimedOut=$false;ExitCode=1};Error=$true},
- @{Result=[pscustomobject]@{Text=(@('ash print("Script verification complete.");') * 4 -join "`n");TimedOut=$false;ExitCode=0};Error=$true},
+ @{Result=[pscustomobject]@{Text=$complete4;TimedOut=$false;ExitCode=0};Error=$true},
+ @{Result=[pscustomobject]@{Text=($complete5+"`nScript verification complete.");TimedOut=$false;ExitCode=0};Error=$true},
+ @{Result=[pscustomobject]@{Text=$complete5;TimedOut=$true;ExitCode=0};Error=$true},
+ @{Result=[pscustomobject]@{Text=$complete5;TimedOut=$false;ExitCode=1};Error=$true},
+ @{Result=[pscustomobject]@{Text=(@('ash print("Script verification complete.");') * 5 -join "`n");TimedOut=$false;ExitCode=0};Error=$true},
  @{Result=$null;Error=$true}
 )
 foreach ($compileCase in $compileCases) {
- $problem = Get-KolDailyCompileProblem $compileCase.Result 4
+ $problem = Get-KolDailyCompileProblem $compileCase.Result 5
  if ([bool]$problem -ne $compileCase.Error) { throw 'Compilation gate accepted incomplete or failed evidence.' }
 }
 $runnerTokens = $null; $runnerErrors = $null
@@ -65,4 +76,5 @@ $runnerText = Get-Content (Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1
 if ($runnerText.IndexOf('Enter-KolDailyOwnership $MafiaRoot') -lt 0 -or $runnerText.IndexOf('Enter-KolDailyOwnership $MafiaRoot') -gt $runnerText.IndexOf('Stop-Mafia', $runnerText.IndexOf('Daily runner starting:'))) { throw 'Ownership must precede process handling' }
 if (-not $runnerText.Contains('finally { Exit-KolDailyOwnership $ownership }')) { throw 'Ownership must release even if status writing fails' }
 if ($runnerText.IndexOf('$compileResult = Invoke-MafiaCli') -gt $runnerText.IndexOf('Enter-KolDailyLoginGuard $MafiaRoot')) { throw 'Compilation must pass before login settings and account actions' }
+if (-not $runnerText.Contains("'verify smmConsult.ash'") -or -not $runnerText.Contains('Get-KolDailyCompileProblem $compileResult 5')) { throw 'Pre-login verification must compile all five entry points including smmConsult.ash' }
 Write-Output "PASS kol-daily-diagnostics: $($diagnosticCases.Count + $compileCases.Count) cases; runner parses; compilation and exclusive ownership guards preserved"
