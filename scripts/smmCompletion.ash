@@ -394,15 +394,86 @@ location smmCBestHeartZone(string wanted, boolean [monster] missing) {
 	return best;
 }
 
+// A furniture zone may be underwater without Fishy. Fishy only halves the cost
+// (an underwater adventure takes 2 turns without it), and a piece is a one-time
+// find: 6 encounters, 12 turns at most (sensory deprivation tank, Marinara
+// Trench; Sacha, 2026-12-10). The character still has to breathe there: an
+// effect, or gear the sweep can put on.
+string smmCFurnitureUnderwaterBlock(boolean underwater, int breathingEffectTurns, boolean ownsBreathingGear) {
+	if (!underwater) return "";
+	if (breathingEffectTurns > 0 || ownsBreathingGear) return "";
+	return "underwater with no way to breathe there";
+}
+
+// The wet bar's zone, The Purple Light District, is in Hobopolis, a clan
+// dungeon the sweep otherwise skips. Adventuring there is normal member play
+// and needs no clan ask (Sacha, 2026-12-10), so this piece alone may enter it.
+// Its noncombats are answered with fights (smmCPldChoices), so it may also
+// enter a zone that holds noncombats.
+boolean smmCFurnitureClanZone(string zoneName) { return zoneName == "The Purple Light District"; }
+
+// The skip list without one zone group (any letter case).
+string smmCSkipListWithout(string list, string group) {
+	string kept = "";
+	foreach i, entry in list.split_string("\\|") {
+		if (entry == "" || entry.to_lower_case() == group.to_lower_case()) continue;
+		kept += (kept == "" ? "" : "|") + entry;
+	}
+	return kept;
+}
+
+// The Purple Light District's choices, by KoLmafia choice number: fight a
+// sleaze hobo whenever one is offered, try the club door (it leads to another
+// sleaze hobo), and walk away from Chester's van, the zone boss that only a
+// clan raid should fight. None of these spends clan Meat or moves trash.
+int [int] kSmmCPldChoices = { 205: 2, 219: 1, 223: 1, 224: 1 };
+string kSmmCPldVan = "Van, Damn|This Van's a' Rockin'"; // the zone is cleared of hobos
+
+// Why the Purple Light District cannot be searched now, "" when it can.
+string smmCPldBlock(boolean lucky) {
+	if (lucky) return "Lucky! is active and would be spent on a hobo noncombat";
+	return "";
+}
+
 // Why a furniture piece's zone cannot be searched now, "" when it can.
 string smmCFurnitureBlock(int id) {
 	if (!(kSmmCFurnitureZone contains id)) return "it turns up in any furniture zone";
 	location place = to_location(kSmmCFurnitureZone[id]);
 	if (place == $location[none]) return "KoLmafia does not know " + kSmmCFurnitureZone[id];
-	string skip = smmCZoneSkip(place);
+	string access = smmCAccessEffect(place.zone);
+	if (access != "" && have_effect(to_effect(access)) <= 0) return "it would use up an access item (" + access + " is not active)";
+	boolean underwater = place.environment == "underwater";
+	boolean clan = smmCFurnitureClanZone(place.to_string());
+	string skipList = smmDSetting("completionSkipZones");
+	if (clan) skipList = smmCSkipListWithout(smmCSkipListWithout(skipList, place.zone), place.parent); // Hobopolis, in the Clan Basement
+	string skip = smmCSkipReason(place.to_string(), place.zone, place.parent, place.environment, place.combat_percent,
+		underwater || have_effect($effect[Fishy]) > 0, clan || smmDSettingBool("completionNoncombatZones"),
+		skipList, smmDGet(kSmmCBadZonesKey));
+	if (skip != "") return skip;
+	if (clan) skip = smmCPldBlock(have_effect($effect[Lucky!]) > 0);
+	if (skip != "") return skip;
+	skip = smmCFurnitureUnderwaterBlock(underwater, breatheWaterEffectTurns(), smmSeaBreathingGear("") != $item[none]);
 	if (skip != "") return skip;
 	if (!can_adventure(place)) return "the zone is not open";
 	return "";
+}
+
+// Before an underwater furniture turn: breathing gear on (unless an effect
+// already lets the character breathe), and a familiar that can breathe or none.
+// Returns the slot changed and what it held, so the sweep can put it back.
+boolean smmCDressUnderwater(location place, item [slot] changed) {
+	if (place.environment != "underwater") return true;
+	if (breatheWaterEffectTurns() <= 0) {
+		item gear = smmSeaBreathingGear("");
+		if (gear == $item[none]) return false;
+		slot where = to_slot(gear);
+		if (equipped_item(where) != gear) {
+			if (!(changed contains where)) changed[where] = equipped_item(where);
+			if (!equip(where, gear)) return false;
+		}
+	}
+	if (my_familiar() != $familiar[none] && !canMyFamiliarBreatheWater()) use_familiar($familiar[none]);
+	return true;
 }
 
 int smmCFurnitureNext() {
@@ -803,6 +874,8 @@ void smmCSweep(string mode) {
 	int letters = 0;     // Heartstone letters taken
 	int pieces = 0;      // furniture found
 	int turns = 0;
+	item [slot] dressed; // slots smmCDressUnderwater changed, with what they held
+	string [int] choicesWere; // choiceAdventure preferences set for the Purple Light District
 	smmDSet(kSmmHStealKey, "true");
 	try {
 		if (!smmCWear(mode)) {
@@ -850,7 +923,17 @@ void smmCSweep(string mode) {
 				break;
 			}
 			string bowBefore = get_property("_cupidBowFamiliars");
-			if (smmCBowRide()) rode = true;
+			if (mode == "leprecondo" && !smmCDressUnderwater(place, dressed)) {
+				print("smmDaily: completion.leprecondo could not dress to breathe in " + place + ".", "orange");
+				break;
+			}
+			if (mode == "leprecondo" && smmCFurnitureClanZone(place.to_string()))
+				foreach choice, option in kSmmCPldChoices {
+					if (!(choicesWere contains choice)) choicesWere[choice] = get_property("choiceAdventure" + choice);
+					set_property("choiceAdventure" + choice, option.to_string());
+				}
+			// The bow rides on a familiar; underwater the familiar may have to stay home.
+			if (place.environment != "underwater" && smmCBowRide()) rode = true;
 			int before = total_turns_played();
 			int held = count(have);
 			boolean went = adv1(place, -1, "");
@@ -867,6 +950,12 @@ void smmCSweep(string mode) {
 				} else if (went) set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
 			}
 			if (current_round() > 0 || handling_choice()) break; // the engine stops the run and says why
+			if (mode == "leprecondo" && smmCFurnitureClanZone(place.to_string()) && smmCListed(kSmmCPldVan, get_property("lastEncounter"))) {
+				// Only Chester is left: every visit is his van until the clan's raid ends.
+				print("smmDaily: completion.leprecondo stops: " + place + " holds only Chester's van now.", "gray");
+				smmDSet(kSmmCBadZonesKey, smmDGet(kSmmCBadZonesKey) + (smmDGet(kSmmCBadZonesKey) == "" ? "" : "|") + place);
+				break;
+			}
 			if (get_property("_cupidBowFamiliars") != bowBefore) gear += 1;
 			// A wanted monster was met and the letters did not move: the steal is
 			// not registering. Twice in a day stops the Heartstone sweep.
@@ -885,6 +974,7 @@ void smmCSweep(string mode) {
 		}
 	} finally {
 		smmDSet(kSmmHStealKey, "false");
+		foreach choice, was in choicesWere set_property("choiceAdventure" + choice, was);
 		if (rode && current_round() == 0 && !handling_choice()) {
 			// The bow goes back to the familiar it came from, and the first
 			// familiar gets back what it wore, an empty slot included.
@@ -896,6 +986,13 @@ void smmCSweep(string mode) {
 				print("smmDaily: " + smmCSweepName(mode) + " could not take " + wasOut + " back out.", "orange");
 			if (equipped_item($slot[familiar]) != wasOn && !equip($slot[familiar], wasOn))
 				print("smmDaily: " + smmCSweepName(mode) + " could not put " + (wasOn == $item[none] ? "the empty slot" : wasOn.to_string()) + " back on " + wasOut + ".", "orange");
+		}
+		if (current_round() == 0 && !handling_choice()) {
+			foreach where, it in dressed
+				if (equipped_item(where) != it && !equip(where, it))
+					print("smmDaily: " + smmCSweepName(mode) + " could not put " + it + " back on " + where + ".", "orange");
+			if (my_familiar() != wasOut && !use_familiar(wasOut))
+				print("smmDaily: " + smmCSweepName(mode) + " could not take " + wasOut + " back out.", "orange");
 		}
 		if (current_round() == 0 && !handling_choice())
 			foreach acc in $slots[acc1, acc2, acc3]
