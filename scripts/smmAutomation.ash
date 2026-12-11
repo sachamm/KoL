@@ -1789,8 +1789,13 @@ string getToAdventure(AdventureRecord advRecord) {
         print("calling " + callString, "green");
         return call string callString ();
 
-    } else if (advRecord.locationToUse != $location[none])
+    } else if (advRecord.locationToUse != $location[none]) {
+		// advURL does not dress (preAdventureChecks, then visit_url), so this
+		// is the fight's outfit: heal for this zone's fight, last.
+		clear(smmDRedirectMonsters);
+		smmDCombatPrepare(advRecord.locationToUse);
 		return advURL(advRecord.locationToUse);
+	}
 
 	else if (advRecord.itemToUse != $item[none]) {
 		preAdventureChecks();
@@ -1811,8 +1816,13 @@ string getToAdventure(AdventureRecord advRecord) {
 boolean anyAdventure(AdventureRecord advRecord) {
     print("anyAdventure: going to " + toString(advRecord), "green");
 	smmAdventureUnavailableReason = "";
-	// A zone's fight is known; an item or skill fight is not (60% of maximum).
-	smmDCombatPrepare(advRecord.funcString == "" ? advRecord.locationToUse : $location[none]);
+	// A zone fight is prepared in getToAdventure, right before its request.
+	// A function may dress and adventure itself, an item or skill fight is
+	// not a zone's: both count as unknown (60% of maximum).
+	if (advRecord.funcString != "" || advRecord.locationToUse == $location[none]) {
+		clear(smmDRedirectMonsters);
+		smmDCombatPrepare($location[none]);
+	}
 	string result = getToAdventure(advRecord);
 	if (smmAdventureUnavailableReason != "") {
 		print("anyAdventure: no encounter started: " + smmAdventureUnavailableReason, "orange");
