@@ -124,8 +124,8 @@ string smmDailyEndpointProblem(string name,int before,int after,int endpoint,boo
 // did after the science tentacle on 2026-12-04, so cure that one before
 // reading Beaten Up as a lost fight.
 boolean smmDNClean() {
- if (smmDDeliberateBeatenUp(have_effect($effect[Beaten Up]),get_property("lastEncounter"))) smmDCureBeatenUp();
- return current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])==0;
+ if (smmDDeliberateBeatenUp(smmDBeatenUpTurns(),smmDGet("lastEncounter"))) smmDCureBeatenUp();
+ return current_round()==0 && !handling_choice() && smmDBeatenUpTurns()==0;
 }
 
 void smmDNBeerLens() {
