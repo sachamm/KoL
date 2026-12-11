@@ -395,6 +395,19 @@ test('parseSalesText skips non-sale keys in real smm-income-opening snapshots an
   assert.equal(parsedOpening.totalReceipts, 2);
   assert.equal(parsedOpening.items['seal tooth'].unitsSold, 10);
 
+  // Opening snapshots omitting meta:shopReliable or meta:shopUnknown must be rejected as incomplete
+  const missingReliable = cal.parseSalesText(
+    ['meta:shopUnknown\t0', 'meta:shopRows\t0', 'zz:seal\tcomplete-v1'].join('\n')
+  );
+  assert.equal(missingReliable.reliable, false);
+  assert.match(missingReliable.reliabilityReason, /missing meta:shopReliable/);
+
+  const missingUnknown = cal.parseSalesText(
+    ['meta:shopReliable\ttrue', 'meta:shopRows\t0', 'zz:seal\tcomplete-v1'].join('\n')
+  );
+  assert.equal(missingUnknown.reliable, false);
+  assert.match(missingUnknown.reliabilityReason, /missing meta:shopUnknown/);
+
   // Impossible calendar date in JSON receipt must be rejected as malformed, not silently filtered out
   const badDateJson = JSON.stringify([
     { item: 'seal tooth', quantity: 5, meat: 5000, date: '2026-02-30' },

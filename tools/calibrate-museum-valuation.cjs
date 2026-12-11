@@ -388,21 +388,23 @@ function parseSalesText(text, options = {}) {
     if (seal !== 'complete-v1') {
       reasons.push('missing or invalid zz:seal complete-v1 marker');
     }
-    if (meta.shopReliable === 'false') {
+    if (meta.shopReliable === undefined) {
+      reasons.push('missing meta:shopReliable flag');
+    } else if (meta.shopReliable === 'false') {
       reasons.push('meta:shopReliable is false');
-    } else if (meta.shopReliable !== undefined && meta.shopReliable !== 'true') {
+    } else if (meta.shopReliable !== 'true') {
       reasons.push('invalid meta:shopReliable value');
     }
     let metaUnknown = 0;
-    if (meta.shopUnknown !== undefined) {
-      if (!/^[0-9]+$/.test(meta.shopUnknown)) {
-        reasons.push('invalid meta:shopUnknown value');
-      } else {
-        metaUnknown = Number.parseInt(meta.shopUnknown, 10);
-        if (metaUnknown > 0) {
-          unparsedRows += metaUnknown;
-          reasons.push(`meta:shopUnknown=${metaUnknown}`);
-        }
+    if (meta.shopUnknown === undefined) {
+      reasons.push('missing meta:shopUnknown count');
+    } else if (!/^[0-9]+$/.test(meta.shopUnknown)) {
+      reasons.push('invalid meta:shopUnknown value');
+    } else {
+      metaUnknown = Number.parseInt(meta.shopUnknown, 10);
+      if (metaUnknown > 0) {
+        unparsedRows += metaUnknown;
+        reasons.push(`meta:shopUnknown=${metaUnknown}`);
       }
     }
     const parsedReceiptCopies = records.reduce((sum, r) => sum + (r.copies || 1), 0);
