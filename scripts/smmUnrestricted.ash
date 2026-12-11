@@ -5219,14 +5219,19 @@ boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord
     string source=usesPref=="_spikolodonSpikeUses" ? "spikes" : usesPref=="_mcHugeLargeAvalancheUses" ? "avalanche" : "";
     if (source=="" || (carrierKind!="free" && carrierKind!="kill" && carrierKind!="paid")) return false;
     string prefix=smmForcedNcProfile(usesPref,carrierKind);
-    string file=get_property(prefix+"valuesFile"); string baseline=get_property(prefix+"shadowValue");
-    if (file=="" || !create_matcher("^[0-9]+(?:\\.[0-9]+)?$",baseline).find()) return false;
-    // The same carrier's setup/kill/turn costs must appear in both comparisons.
-    // Never reuse a Fiesta file implicitly for a combat-carried force.
-    if (carrierKind=="free" && get_property(prefix+"carrierKey")!=forcedNcCarrierKey(carrier)) return false;
+    string file=smmForcedNcTrim(get_property(prefix+"valuesFile"));
+    string fiestaFile=get_property("smm.forcedNC.valuesFile");
+    string baseline=smmForcedNcTrim(get_property(prefix+"shadowValue"));
+    string baselineMeasuredRaw=get_property(prefix+"shadowMeasuredAt");
+    string baselineEvidence=get_property(prefix+"shadowEvidence");
     int now=now_to_int()/1000;
-    int age=get_property("smm.forcedNC.valueMaxAgeDays")=="" ? 30 : get_property("smm.forcedNC.valueMaxAgeDays").to_int();
-    if (!smmForcedNcFresh(get_property(prefix+"shadowMeasuredAt").to_int(),now,age,get_property(prefix+"shadowEvidence"))) return false;
+    int age=smmForcedNcMaxAgeDays(get_property("smm.forcedNC.valueMaxAgeDays"));
+    int skew=smmForcedNcMaxSkewDays(get_property("smm.forcedNC.maxSkewDays"),age);
+    // The same carrier's setup/kill/turn costs must appear in both comparisons.
+    // Never reuse a Fiesta file implicitly or explicitly for a combat-carried force.
+    if (!smmForcedNcProfileReady(usesPref,carrierKind,forcedNcCarrierKey(carrier),file,fiestaFile,
+        baseline,baselineMeasuredRaw,baselineEvidence,get_property(prefix+"carrierKey"),now,age,skew)) return false;
+    int baselineMeasuredAt=smmForcedNcTimestamp(baselineMeasuredRaw);
     SmmForcedNcValue [string] rows;
     if (!file_to_map(file,rows)) return false;
     boolean [string] accessible; int [string] used; boolean [string] rejected;
@@ -5239,7 +5244,7 @@ boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord
         used[id]=get_property("_smm.forcedNC.auto.done."+id).to_int();
         rejected[id]=get_property("_smm.forcedNC.auto.missed."+id).to_boolean();
     }
-    string best=smmForcedNcPick(rows,accessible,used,rejected,now,age,baseline.to_float());
+    string best=smmForcedNcPickComparable(rows,accessible,used,rejected,now,age,skew,baseline.to_float(),baselineMeasuredAt,baselineEvidence);
     if (best=="") return false;
     SmmForcedNcValue row=rows[best];
     ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
@@ -5257,15 +5262,20 @@ boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord
 }
 
 void forcedNcMeasuredTargets() {
-    string file=get_property("smm.forcedNC.valuesFile");
-    string rift=get_property("smm.forcedNC.shadowValue");
-    if (file=="" || !create_matcher("^[0-9]+(?:\\.[0-9]+)?$",rift).find()) return;
+    if (forcedNcFailure!="") return;
+    string file=smmForcedNcTrim(get_property("smm.forcedNC.valuesFile"));
+    string rift=smmForcedNcTrim(get_property("smm.forcedNC.shadowValue"));
+    string baselineMeasuredRaw=get_property("smm.forcedNC.shadowMeasuredAt");
+    string baselineEvidence=get_property("smm.forcedNC.shadowEvidence");
     int now=now_to_int()/1000;
-    int age=get_property("smm.forcedNC.valueMaxAgeDays")=="" ? 30 : get_property("smm.forcedNC.valueMaxAgeDays").to_int();
-    if (!smmForcedNcFresh(get_property("smm.forcedNC.shadowMeasuredAt").to_int(),now,age,get_property("smm.forcedNC.shadowEvidence"))) return;
+    int age=smmForcedNcMaxAgeDays(get_property("smm.forcedNC.valueMaxAgeDays"));
+    int skew=smmForcedNcMaxSkewDays(get_property("smm.forcedNC.maxSkewDays"),age);
+    if (!smmForcedNcFiestaReady(file,rift,baselineMeasuredRaw,baselineEvidence,now,age,skew)) return;
+    int baselineMeasuredAt=smmForcedNcTimestamp(baselineMeasuredRaw);
     SmmForcedNcValue [string] rows;
     if (!file_to_map(file,rows)) return;
     for attempt from 1 to 100 {
+        now=now_to_int()/1000;
         boolean [string] accessible; int [string] used; boolean [string] rejected;
         foreach id, row in rows {
             ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
@@ -5273,7 +5283,7 @@ void forcedNcMeasuredTargets() {
             used[id]=get_property("_smm.forcedNC.auto.done."+id).to_int();
             rejected[id]=get_property("_smm.forcedNC.auto.missed."+id).to_boolean();
         }
-        string best=smmForcedNcPick(rows,accessible,used,rejected,now,age,rift.to_float());
+        string best=smmForcedNcPickComparable(rows,accessible,used,rejected,now,age,skew,rift.to_float(),baselineMeasuredAt,baselineEvidence);
         if (best=="" || !readyCinch(60)) return;
         SmmForcedNcValue row=rows[best];
         print("Forced-NC chooser: "+best+" full-chain measured value "+row.net_value+" vs Rift "+rift+"; evidence "+row.evidence,"blue");
