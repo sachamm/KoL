@@ -463,7 +463,7 @@ string smmCFurnitureBlock(int id) {
 // Returns the slot changed and what it held, so the sweep can put it back.
 boolean smmCDressUnderwater(location place, item [slot] changed) {
 	if (place.environment != "underwater") return true;
-	if (breatheWaterEffectTurns() <= 0) {
+	if (breatheWaterEffectTurns() < 2) { // an encounter costs 2 turns without Fishy
 		item gear = smmSeaBreathingGear("");
 		if (gear == $item[none]) return false;
 		slot where = to_slot(gear);
@@ -923,8 +923,14 @@ void smmCSweep(string mode) {
 				break;
 			}
 			string bowBefore = get_property("_cupidBowFamiliars");
+			// Without Fishy an underwater encounter costs 2 turns (KoLmafia AdventureRequest).
+			if (place.environment == "underwater" && have_effect($effect[Fishy]) <= 0 && smmCModeTurnsLeft(mode) < 2) {
+				print("smmDaily: " + smmCSweepName(mode) + " has 1 turn left; " + place + " costs 2 without Fishy.", "gray");
+				break;
+			}
 			if (mode == "leprecondo" && !smmCDressUnderwater(place, dressed)) {
-				print("smmDaily: completion.leprecondo could not dress to breathe in " + place + ".", "orange");
+				print("smmDaily: completion.leprecondo could not dress to breathe in " + place + "; it skips the zone today.", "orange");
+				smmDSet(kSmmCBadZonesKey, smmDGet(kSmmCBadZonesKey) + (smmDGet(kSmmCBadZonesKey) == "" ? "" : "|") + place);
 				break;
 			}
 			if (mode == "leprecondo" && smmCFurnitureClanZone(place.to_string()))
