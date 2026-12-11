@@ -41,6 +41,10 @@ SmmIRSeaValue [string] smmIRSeaValues() {
     return rows;
 }
 
+boolean smmIRSeaLightningTarget(monster foe) {
+    return foe!=$monster[none] && !foe.boss && foe.copyable && !foe.attributes.contains_text("NOBANISH");
+}
+
 boolean smmIRSeaReady(string kind,SmmIRSeaValue row) {
     if (my_id()<1 || current_round()>0 || handling_choice() || isOverdrunk() || have_effect($effect[Beaten Up])>0
         || have_effect($effect[Lucky!])>0 || get_property("noncombatForcers")!=""
@@ -50,9 +54,10 @@ boolean smmIRSeaReady(string kind,SmmIRSeaValue row) {
     if (!smmIRSeaFresh(row,now_to_int()/1000,age,smmIRSeaContext()) || row.mp>smmIRMPAvailable()) return false;
     if (kind=="sea.wave") return row.mp==0 && !get_property("_seadentWaveUsed").to_boolean() && get_property("_seadentWaveZone")==""
         && to_location(get_property("lastAdventure"))==row.zone && row.horizon==my_adventures()
-        && have_effect($effect[Fishy])>=row.horizon && breatheWaterTurns()>=row.horizon && familiarBreatheWaterTurns(my_familiar())>=row.horizon
+        && have_effect($effect[Fishy])>=row.horizon && breatheWaterTurns()>=row.horizon
+        && (my_familiar()==$familiar[none] || familiarBreatheWaterTurns(my_familiar())>=row.horizon)
         && smmRPSpendable("monodent.wave",smmIROwner,smmIRPools(),smmRPReservations())>0;
-    return kind=="sea.lightning" && row.foe!=$monster[none] && !row.foe.boss && row.foe.copyable
+    return kind=="sea.lightning" && smmIRSeaLightningTarget(row.foe)
         && smmIRPeridotReady(row.zone) && equipped_amount($item[Peridot of Peril])>0 && appearance_rates(row.zone)[row.foe]>0
         && row.horizon+1<=smmIRPaidRemaining() && my_hp()>=my_maxhp()/3 && my_mp()>=30
         && smmRPSpendable("monodent.lightning",smmIROwner,smmIRPools(),smmRPReservations())>0

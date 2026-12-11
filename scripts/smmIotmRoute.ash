@@ -136,7 +136,7 @@ string smmIRCombatPrefix(monster foe) {
         if (my_familiar()!=$familiar[Sword of S Words] || foe.to_int()!=get_property("smm.IR.seedMonster").to_int()
             || !foe.copyable || foe.boss || get_property("_swordOfSWordsMonsterChanged").to_int()>=3) return "";
     } else if (id==7568) {
-        if (foe.to_int()!=get_property("smm.IR.lightningTarget").to_int() || foe.boss || !foe.copyable
+        if (foe.to_int()!=get_property("smm.IR.lightningTarget").to_int() || !smmIRSeaLightningTarget(foe)
             || equipped_item($slot[weapon])!=$item[Monodent of the Sea]) return "";
     } else if (id>=7582 && id<=7584) {
         if (foe.to_int()!=get_property("smm.IR.clubTarget").to_int() || foe.boss || !foe.copyable || foe.attributes.contains_text("NOINSTAKILL")

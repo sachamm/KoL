@@ -3041,8 +3041,43 @@ void burnTimeSpinnerWayBackInTime() {
 }
 
 
+// Sword of S Words leftovers (#180): garbo ran out of turns with the Sword at
+// 99 of 100 kills on 2026-12-05 and 2026-12-10, and its overdrunk wineglass run
+// then chose another familiar. The Time-Spinner's recent fights in
+// good_night_adv are the overdrunk fights whose loot may be replaced (the fax
+// keeps its own target's drops), so the Sword takes those whose replacement
+// loot is worth more than the familiar the outfit already chose.
+boolean smmSwordReplacementWins(int kills, boolean targetSet, int spendable, float swordValue, float baselineValue) {
+	return kills < 100 && targetSet && spendable > 0 && swordValue > baselineValue;
+}
+
+boolean smmSwordBeatsFamiliar(monster foe, familiar baseline, item baselineEquipment) {
+	familiar sword = $familiar[Sword of S Words];
+	if (!have_familiar(sword) || baseline == sword || foe == $monster[none]) return false;
+	int kills = get_property("_swordOfSWordsKills").to_int();
+	boolean targetSet = to_monster(get_property("swordOfSWordsMonster")) != $monster[none];
+	if (kills >= 100 || !targetSet) return false;
+	int spendable = smmRPSpendable("sword.loot", smmIROwner, smmIRPools(), smmRPReservations());
+	float swordValue = smmIRFamiliarBonus(foe, sword, familiar_equipped_equipment(sword));
+	float baselineValue = smmIRFamiliarBonus(foe, baseline, baselineEquipment);
+	boolean wins = smmSwordReplacementWins(kills, targetSet, spendable, swordValue, baselineValue);
+	if (wins) print("Sword of S Words (" + kills + " of 100 kills) for " + foe + ": " + round(swordValue) + " Meat of loot against " + round(baselineValue) + " with " + baseline, "blue");
+	return wins;
+}
+
+// Puts on the Sword for this fight when it wins, otherwise the familiar the
+// outfit chose. maxString is the outfit's own maximizer string.
+void smmSwordOrBaseline(monster foe, familiar baseline, item baselineEquipment, string maxString) {
+	familiar want = smmSwordBeatsFamiliar(foe, baseline, baselineEquipment) ? $familiar[Sword of S Words] : baseline;
+	if (want != $familiar[none] && my_familiar() != want)
+		automate_dressup($location[none], "item", want.to_string(), maxString);
+}
+
 void burnTimeSpinnerRecentFights() {
 	monster [] tsMonsters = timespinnerRecentFightEconomics(false);
+	familiar baseline = my_familiar();
+	item baselineEquipment = equipped_item($slot[familiar]);
+	string maxString = "-equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;";
 	int bestIndex = 0;
 	monster timespinnerTarget = tsMonsters[bestIndex++];
 	if (timespinnerTarget == $monster[unemployed knob goblin] && "_beerLensDrops".get_property().to_int() >= 3)
@@ -3052,6 +3087,7 @@ void burnTimeSpinnerRecentFights() {
 	while(timespinnerMinutesUsed <= 7) {
 		print("targetting " + timespinnerTarget + " with the remaining " + (10 - timespinnerMinutesUsed) + " Time-Spinner minutes", "blue");
 
+		smmSwordOrBaseline(timespinnerTarget, baseline, baselineEquipment, maxString);
 		timeSpinnerFightMP();
 		timespinnerRecentFight(timespinnerTarget);
 		run_combat();
