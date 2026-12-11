@@ -179,7 +179,7 @@ void main(string arguments) {
 		cli_execute("burn extra"); // for mimic farming, apparently
 		if (bbs != "")
 			cli_execute("call " + bbs);
-		restore_hp(0);
+		smmSpendRestoreOwnedHP(0);
 		smmRestoreMP(0);
 	}
 
