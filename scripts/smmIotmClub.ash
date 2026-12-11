@@ -86,7 +86,8 @@ SmmIRClubQuote smmIRClubEvaluateChain(string kind,int horizon,SmmIRClubChain cha
  } else if (horizon!=0 || chain.paid_turns!=0 || chain.followup_delta!=0) {
   quote.reason="invalid backtime turn model"; return quote;
  }
- quote.total_cost=chain.displaced_native+chain.paid_turns*(chain.turn_value+chain.combat_cost)
+ int combats=max(1,chain.paid_turns);
+ quote.total_cost=chain.displaced_native+chain.paid_turns*chain.turn_value+combats*chain.combat_cost
      +chain.block_mp*chain.mp_value+chain.gear_displacement;
  quote.net=chain.gross_reward+(kind=="club.nextweek" ? chain.followup_delta : 0.0)-quote.total_cost;
  if (!(quote.net>0 && quote.net<=1000000000.0)) { quote.reason="non-positive marginal net"; return quote; }

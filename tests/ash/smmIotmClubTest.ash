@@ -203,8 +203,17 @@ void main() {
  btChain.gear_displacement = 200;
  btChain.followup_delta = 0;
  SmmIRClubQuote qBT = smmIRClubEvaluateChain("club.backtime", 0, btChain);
- check(qBT.valid && qBT.total_cost == 1700.0 && qBT.net == 2800.0,
-     "Back in Time full-chain quote subtracts destroyed native loot and gear displacement with zero paid turns");
+ check(qBT.valid && qBT.total_cost == 1750.0 && qBT.net == 2750.0,
+     "Back in Time full-chain quote subtracts destroyed native loot, carrier combat cost, and gear displacement with zero paid turns");
+
+ SmmIRClubChain btCombatLoss;
+ btCombatLoss.complete = true;
+ btCombatLoss.gross_reward = 100;
+ btCombatLoss.combat_cost = 150;
+ SmmIRClubQuote qBTCombatLoss = smmIRClubEvaluateChain("club.backtime", 0, btCombatLoss);
+ check(!qBTCombatLoss.valid && qBTCombatLoss.total_cost == 150.0 && qBTCombatLoss.net == -50.0
+     && qBTCombatLoss.reason == "non-positive marginal net",
+     "Back in Time counts carrier combat cost even when paid_turns is zero");
 
  btChain.paid_turns = 1;
  check(!smmIRClubEvaluateChain("club.backtime", 0, btChain).valid,
