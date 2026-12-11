@@ -247,6 +247,11 @@ void testGarbo() {
 	same(smmDTGarboFinalCommand("smmDailyGarbo", 17, ""), "smmDailyGarbo -17", "otherwise it leaves the stop point");
 	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf", "extra arguments follow, and plain garbo is the default");
 	same(smmDTDietCommand("execute"), "call diet.ash execute yes", "diet.ash is told yes: smmdaily never waits on a question");
+	same(smmDTDietCommand("execute fillBase"), "call diet.ash execute fillBase yes", "phase 1 diet fills base organs without leaving gaps for garbo");
+	same(smmDTDietCommand("turngen fillBase sweat"), "call diet.ash turngen fillBase sweat yes", "pre-garbo diet fills base organs, ready sweat and phase 2 turngen before garbo");
+	same(smmDTDietCommand("turngen sweat"), "call diet.ash turngen sweat yes", "post-garbo turngen catches new sausages and sweat before garbo.final");
+	check(smmDTPoolOwner(smmDTParsePool("Sweat Out Some Booze|_sweatOutSomeBoozeUsed|3|item:designer sweatpants")).contains_text("diet.pregarbo"),
+		"Sweat Out Some Booze pool ownership includes diet.pregarbo");
 }
 
 void testForcedNoncombats() {
@@ -426,9 +431,12 @@ void testRegistry() {
 	// since 2026-11-24 the legacy profile runs the whole day: garbo and the nightcap too
 	same(smmDTasks[smmDTaskIndex["garbo"]].mode_legacy, "on", "garbo runs in the legacy profile");
  check(smmDTasks[smmDTaskIndex["garbo.final"]].done_fn=="smmDTGarboFinalDone" && !smmDRanOutOfAdventures(smmDTasks[smmDTaskIndex["garbo.final"]],10,0),"the registered final task uses its endpoint instead of the generic out-of-adventures fallback");
-	foreach id in $strings[diet, forced.nc, nightcap.before, diet.turngen, garbo.final, diet.finish, goodnight.adv, goodnight]
+	foreach id in $strings[diet, forced.nc, diet.pregarbo, nightcap.before, diet.turngen, garbo.final, diet.finish, goodnight.adv, goodnight]
 		check(smmDTaskWanted(id), id + " runs in the legacy profile");
 	check(smmDTaskIndex["drip.prep"] < smmDTaskIndex["diet"], "the drippy nugget and wine go in before the diet fills the organs");
+	check(smmDTasks[smmDTaskIndex["diet.pregarbo"]].phase == 5 && !smmDTasks[smmDTaskIndex["diet.pregarbo"]].spends_turns
+		&& smmDTaskIndex["forced.nc"] < smmDTaskIndex["diet.pregarbo"] && smmDTaskIndex["diet.pregarbo"] < smmDTaskIndex["garbo"],
+		"diet.pregarbo runs in phase 5 after forced.nc and before garbo without spending turns");
 	check(smmDTaskIndex["garbo"] < smmDTaskIndex["nightcap.before"] && smmDTaskIndex["nightcap.before"] < smmDTaskIndex["diet.turngen"]
 		&& smmDTaskIndex["diet.turngen"] < smmDTaskIndex["garbo.final"] && smmDTaskIndex["garbo.final"] < smmDTaskIndex["diet.finish"]
 		&& smmDTaskIndex["diet.finish"] < smmDTaskIndex["goodnight.adv"] && smmDTaskIndex["goodnight.adv"] < smmDTaskIndex["goodnight"],

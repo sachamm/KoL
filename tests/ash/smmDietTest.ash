@@ -382,6 +382,88 @@ void testArgs() {
 	check(o["exclude"] == "a b|c", "an item name can hold spaces: " + o["exclude"]);
 	check(smmDietParseArgs("nightcap") contains "finish", "nightcap is finish");
 	check(smmDietBudget(smmDietParseArgs("budget=1234")) == 1234, "budget=N");
+	string [string] pre = smmDietParseArgs("turngen fillBase sweat yes");
+	check(pre["turngen"] == "true" && pre["fillBase"] == "true" && pre["sweat"] == "true" && pre["yes"] == "true", "fillBase and sweat parse as standalone options");
+	check(smmDietShouldCastSweat(smmDietParseArgs("finish yes")), "finish casts ready sweat");
+	check(smmDietShouldCastSweat(smmDietParseArgs("turngen sweat yes")), "sweat option enables ready sweat casts before finish");
+	check(!smmDietShouldCastSweat(smmDietParseArgs("execute yes")) && !smmDietShouldCastSweat(smmDietParseArgs("turngen yes")), "plain execute/turngen leaves sweat alone");
+	check(!smmDietShouldCastSweat(smmDietParseArgs("turngen sweat organs=5,5,5")), "explicit organs override suppresses sweat casts");
+}
+
+void testGarboCoordination() {
+	// Scenario: base organs 15/19/15, gear+Stooper add +2/+2/+0 -> 17/21/15.
+	// With 4-fullness food and Three Sheets (3 liver, rollover bonus), an
+	// uncoordinated whole-day split leaves empty base slots that garbo fills.
+	clear(dietConsumables);
+	smmDietAdd(toy("big food", 24, "food", 4, 0, 0, 10000));
+	smmDietAdd(toy("small food", 6, "food", 1, 0, 0, 2000));
+	smmDietAdd(toy("fine drink", 12, "booze", 0, 2, 0, 5000));
+	smmDietAdd(toy("small drink", 6, "booze", 0, 1, 0, 2500));
+	DietItem sheets = toy("Three Sheets to the Wind", 12, "booze", 0, 3, 0, 15000);
+	sheets.bonusadv = 10;
+	sheets.limit = 1;
+	smmDietAdd(sheets);
+	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
+	DietItem tofu = toy("essential tofu", 5, "simple", 0, 0, 0, 5000);
+	tofu.limit = 1;
+	smmDietAdd(tofu);
+	DietItem sausage = toy("magical sausage", 1, "simple", 0, 0, 0, 500);
+	sausage.owned = true;
+	sausage.eat = true;
+	sausage.limit = 5;
+	smmDietAdd(sausage);
+	dietSemirareValue = 30000;
+
+	DietSettings full = toySettings(4500);
+	full.organs = dtoSize(17, 21, 15);
+	full.base = dtoSize(15, 19, 15);
+	full.stooper = true;
+	full.gear[0] = smmDietGear("angelbone chopsticks", "acc1", smmDietCapacityGear["angelbone chopsticks"], false);
+	DietPlan wholePlan = smmDietPlanDay(full, false);
+	int wholeP1Food = 0;
+	int wholeP1Booze = 0;
+	foreach i, r in wholePlan.rows {
+		if (r.isNightcap) continue;
+		int [int] sz = smmDietUnitSize(r);
+		wholeP1Food += sz[0] * wholePlan.parts[i, 1];
+		wholeP1Booze += sz[1] * wholePlan.parts[i, 1];
+	}
+	check(wholeP1Booze < 19, "without fillBase, Three Sheets (3 liver) exceeds +2 extra liver and leaves base liver open: " + wholeP1Booze);
+
+	// With fillBase: gear/Stooper/overdrink/Three Sheets are deferred to finish,
+	// so phase 1 fills 100% of base organs and phase 2 collects turngen (tofu, sausages).
+	DietSettings baseOnly = toySettings(4500);
+	baseOnly.organs = dtoSize(17, 21, 15);
+	baseOnly.base = dtoSize(15, 19, 15);
+	baseOnly.stooper = true;
+	baseOnly.gear[0] = smmDietGear("angelbone chopsticks", "acc1", smmDietCapacityGear["angelbone chopsticks"], false);
+	smmDietApplyFillBase(baseOnly);
+	check(baseOnly.fillBase && !baseOnly.stooper && count(baseOnly.gear) == 0 && !baseOnly.overdrinkCandidates,
+		"fillBase clears capacity gear, Stooper and overdrink candidates");
+	check(baseOnly.organs[0] == 15 && baseOnly.organs[1] == 19 && baseOnly.organs[2] == 15,
+		"fillBase plans for base organs only");
+	check(baseOnly.excluded["Three Sheets to the Wind"], "fillBase defers rollover-only Three Sheets to the Wind to finish");
+
+	// Simulate smmDietBuildConsumables exclusion of Three Sheets to the Wind.
+	foreach c, e in dietConsumables if (baseOnly.excluded[e.name]) remove dietConsumables[c];
+	DietPlan prePlan = smmDietPlanDay(baseOnly, false);
+	int p1Food = 0;
+	int p1Booze = 0;
+	int p1Spleen = 0;
+	int p2Units = 0;
+	int p3Units = 0;
+	foreach i, r in prePlan.rows {
+		int [int] sz = smmDietUnitSize(r);
+		p1Food += sz[0] * prePlan.parts[i, 1];
+		p1Booze += sz[1] * prePlan.parts[i, 1];
+		p1Spleen += sz[2] * prePlan.parts[i, 1];
+		p2Units += prePlan.parts[i, 2];
+		p3Units += prePlan.parts[i, 3];
+	}
+	check(p1Food == 15 && p1Booze == 19 && p1Spleen == 15,
+		"fillBase fills 100% of base organs before garbo: " + p1Food + "/" + p1Booze + "/" + p1Spleen);
+	check(p3Units == 0 && !prePlan.hasOverdrink, "fillBase leaves nothing in phases 3-4");
+	check(p2Units == 6, "phase 2 collects tofu and all 5 sausages for pre-garbo turngen: " + p2Units);
 }
 
 // Regression ideas retained from the superseded independent JS planner.
@@ -490,6 +572,7 @@ void main() {
 	testBounds();
 	testPhases();
 	testArgs();
+	testGarboCoordination();
 	testChocolateStock();
 	testReservations();
 	testReservedOrgans();
