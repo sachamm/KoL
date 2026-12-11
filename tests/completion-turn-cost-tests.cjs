@@ -121,17 +121,36 @@ test('parseCompletionJournal accounts for interrupted and retried attempts and f
 	assert.equal(parsed.isJournal, true);
 	assert.equal(parsed.interruptedAttempts, 1);
 	assert.equal(parsed.tasks['completion.locket'].attempts, 2);
-	assert.equal(parsed.tasks['completion.locket'].turns, 5);
-	assert.equal(parsed.totalTurns, 19);
+	assert.equal(parsed.tasks['completion.locket'].turns, 3, 'completed journal turns exclude raw interrupted interval');
+	assert.equal(parsed.tasks['completion.locket'].interruptedElapsed, 2);
+	assert.equal(parsed.totalTurns, 17);
 
 	const analysis = analyzeText('smm-daily-dec2.txt', journal);
-	assert.equal(analysis.completionTurns, 19);
+	assert.equal(analysis.completionTurns, 19, 'reconciled structured NOTE supplies exact 19 turns including interrupted attempt');
 	assert.equal(analysis.byTask.leprecondo, 6);
 	assert.equal(analysis.byTask.heartstone, 8);
 	assert.equal(analysis.byTask.locket, 5);
 	assert.equal(analysis.freeFightsExcluded, 1);
 	assert.equal(analysis.cost.forgoneMeatConfigured, 85500);
 	assert.equal(analysis.cost.fullCapObserved, false);
+});
+
+test('parseCompletionJournal excludes post-abort garbo/manual turns from interrupted END rows', () => {
+	const journal = [
+		'1\t20261211:10:1\t08:00:00\tcompletion.locket\tBEGIN\t1000\t300\t100000\t2000\ton; engine-v1 1|false|false|0|',
+		'2\t20261211:10:1\t09:30:00\tcompletion.locket\tEND\t1105\t195\t500000\t2000\tinterrupted; closed by the next run, 105 turns played since it began; engine-v1 1|false|false|0|interrupted',
+		'3\t20261211:10:1\t09:35:00\tclose.report\tNOTE\t1105\t195\t500000\t2000\tSMM_COMPLETION_SUMMARY leprecondo=0 heartstone=0 locket=5 total=5 cap=100 freeFights=0 turnValue=4500 forgoneMeat=22500 measuredTurnValue=4592 measuredForgoneMeat=22960 spendCapImpact=5625 capForgoneMeat=450000',
+	].join('\n');
+
+	const analysis = analyzeText('smm-daily-20261211.txt', journal);
+	assert.equal(analysis.completionTurns, 5, '100 post-abort garbo turns in interrupted END are NOT charged to completionism');
+	assert.equal(analysis.byTask.locket, 5);
+	assert.equal(analysis.interruptedElapsed, 105);
+	assert.equal(analysis.underReportedTurns, 0);
+	assert.equal(analysis.cost.fullCapObserved, false, 'post-abort turns must not falsely satisfy the 100-turn gate');
+	assert.equal(analysis.cost.capExceeded, false);
+	assert.equal(analysis.cost.spendFraction, 0.25, 'preserves recorded 0.25 spending fraction (5625 / 22500)');
+	assert.equal(analysis.cost.spendCapImpactConfigured, 5625);
 });
 
 test('analyzeFiles and CLI combine session Barf MPA with completion turns and preserve widening gate', () => {
@@ -216,6 +235,15 @@ test('analyzeFiles de-duplicates same-day session log and journal inputs', () =>
 		assert.equal(result.aggregate.totalCompletionTurns, 19, 'same-day session log + journal are de-duplicated instead of summed to 38');
 		assert.equal(result.aggregate.cost.turnValue, 6000, 'aggregate preserves recorded turnValue=6000');
 		assert.equal(result.aggregate.cost.forgoneMeatConfigured, 114000);
+
+		const lowFracPath = path.join(dir, 'Tquilla_20261203.txt');
+		fs.writeFileSync(lowFracPath, [
+			'SMM_COMPLETION_SUMMARY leprecondo=0 heartstone=0 locket=100 total=100 cap=100 freeFights=0 turnValue=4500 forgoneMeat=450000 measuredTurnValue=4592 measuredForgoneMeat=459200 spendCapImpact=112500 capForgoneMeat=450000',
+		].join('\n'), 'utf8');
+		const lowFracResult = analyzeFiles([lowFracPath]);
+		assert.equal(lowFracResult.aggregate.cost.spendFraction, 0.25, 'aggregate preserves recorded 0.25 spend fraction');
+		assert.equal(lowFracResult.aggregate.cost.spendCapImpactConfigured, 112500);
+		assert.equal(lowFracResult.aggregate.cost.capSpendCapImpactConfigured, 112500);
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}

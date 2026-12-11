@@ -381,6 +381,14 @@ void main() {
 	string phaseLine = smmCPhaseSummaryLine(6, 8, 5, 19, 100, 2, dec2);
 	check(phaseLine.contains_text("SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=5 total=19 cap=100 freeFights=2") && phaseLine.contains_text("measuredForgoneMeat=87248") && phaseLine.contains_text("capForgoneMeat=450000"), "structured phase summary includes per-task split and full-cap projection");
 
+	// Reset test properties modified by the reconciliation scenarios.
+	smmDSet("smm.daily.completionTurns", "");
+	smmDSet(kSmmCTurnsKey, "");
+	smmDSet(kSmmCLocketTurnsKey, "");
+	smmDSet(kSmmCHeartTurnsKey, "");
+	smmDSet(kSmmCFurnitureTurnsKey, "");
+	smmDSet(kSmmCActiveKey, "");
+
 	if (failures == 0) print("PASS smmCompletionTest: " + checks + " checks", "green");
 	else print("FAIL smmCompletionTest: " + failures + " of " + checks + " checks failed", "red");
 }

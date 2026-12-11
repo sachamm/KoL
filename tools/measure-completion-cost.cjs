@@ -96,15 +96,16 @@ function parseBarfSessionLog(text) {
 function parseCompletionLog(text) {
 	const lines = String(text || '').split(/\r?\n/);
 	const tasks = {
-		'completion.leprecondo': { turns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
-		'completion.heartstone': { turns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
-		'completion.locket': { turns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
+		'completion.leprecondo': { turns: 0, maxModeTurns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
+		'completion.heartstone': { turns: 0, maxModeTurns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
+		'completion.locket': { turns: 0, maxModeTurns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
 	};
 	let structuredTaskCount = 0;
 	let summary = null;
 	let reconciledTurns = 0;
 	let reportedCap = null;
 	let recordedTurnValue = null;
+	let recordedSpendFraction = null;
 	let maxPhaseTurns = 0;
 	const legacyRuns = [];
 
@@ -117,6 +118,7 @@ function parseCompletionLog(text) {
 				const bucket = tasks[kv.task];
 				bucket.runs += 1;
 				bucket.turns += Number(kv.runTurns) || 0;
+				if (Number(kv.modeTurns) > bucket.maxModeTurns) bucket.maxModeTurns = Number(kv.modeTurns);
 				bucket.freeFights += Number(kv.freeFights) || 0;
 				bucket.locket += Number(kv.locket) || 0;
 				bucket.heartstone += Number(kv.heartstone) || 0;
@@ -125,6 +127,11 @@ function parseCompletionLog(text) {
 				if (Number(kv.phaseTurns) > maxPhaseTurns) maxPhaseTurns = Number(kv.phaseTurns);
 				if (Number(kv.cap) > 0) reportedCap = Number(kv.cap);
 				if (Number(kv.turnValue) > 0) recordedTurnValue = Number(kv.turnValue);
+				const fm = Number(kv.forgoneMeat);
+				const sc = Number(kv.spendCapImpact);
+				if (fm > 0 && Number.isFinite(sc) && sc >= 0) {
+					recordedSpendFraction = clampSpendFraction(Number((sc / fm).toFixed(4)));
+				}
 			}
 			continue;
 		}
@@ -149,6 +156,9 @@ function parseCompletionLog(text) {
 			if (summary.total > maxPhaseTurns) maxPhaseTurns = summary.total;
 			if (summary.cap > 0) reportedCap = summary.cap;
 			if (summary.turnValue > 0) recordedTurnValue = summary.turnValue;
+			if (summary.forgoneMeat > 0 && summary.spendCapImpact >= 0) {
+				recordedSpendFraction = clampSpendFraction(Number((summary.spendCapImpact / summary.forgoneMeat).toFixed(4)));
+			}
 			continue;
 		}
 
@@ -182,10 +192,10 @@ function parseCompletionLog(text) {
 		}
 	}
 
-	const summedTaskTurns =
-		tasks['completion.leprecondo'].turns +
-		tasks['completion.heartstone'].turns +
-		tasks['completion.locket'].turns;
+	const lepTurns = Math.max(tasks['completion.leprecondo'].turns, tasks['completion.leprecondo'].maxModeTurns);
+	const heartTurns = Math.max(tasks['completion.heartstone'].turns, tasks['completion.heartstone'].maxModeTurns);
+	const locketTurns = Math.max(tasks['completion.locket'].turns, tasks['completion.locket'].maxModeTurns);
+	const summedTaskTurns = lepTurns + heartTurns + locketTurns;
 	const totalTurns = Math.max(summary ? summary.total : 0, maxPhaseTurns, summedTaskTurns);
 	const totalFreeFights = Math.max(
 		summary ? summary.freeFights : 0,
@@ -202,6 +212,7 @@ function parseCompletionLog(text) {
 		totalFreeFights,
 		reportedCap,
 		recordedTurnValue,
+		recordedSpendFraction,
 		usedStructuredOutput: structuredTaskCount > 0 || summary !== null,
 	};
 }
@@ -215,9 +226,9 @@ function parseCompletionJournal(text) {
 	const lines = String(text || '').split(/\r?\n/);
 	const openBegin = {};
 	const tasks = {
-		'completion.leprecondo': { turns: 0, attempts: 0, interrupted: 0 },
-		'completion.heartstone': { turns: 0, attempts: 0, interrupted: 0 },
-		'completion.locket': { turns: 0, attempts: 0, interrupted: 0 },
+		'completion.leprecondo': { turns: 0, interruptedElapsed: 0, attempts: 0, interrupted: 0 },
+		'completion.heartstone': { turns: 0, interruptedElapsed: 0, attempts: 0, interrupted: 0 },
+		'completion.locket': { turns: 0, interruptedElapsed: 0, attempts: 0, interrupted: 0 },
 	};
 	let isJournal = false;
 	let epochDate = null;
@@ -246,7 +257,6 @@ function parseCompletionJournal(text) {
 			tasks[task].attempts += 1;
 		} else if (event === 'END') {
 			const interrupted = note.startsWith('interrupted;');
-			if (interrupted) tasks[task].interrupted += 1;
 			let delta = 0;
 			if (openBegin[task] !== undefined) {
 				delta = Math.max(0, turns - openBegin[task]);
@@ -255,7 +265,16 @@ function parseCompletionJournal(text) {
 				const m = /(?:^|,\s*)turns (\d+)|(\d+) turns played since it began/.exec(note);
 				if (m) delta = Number(m[1] || m[2]) || 0;
 			}
-			tasks[task].turns += delta;
+			// An interrupted END is written at next-run smmDCloseInterrupted() and
+			// therefore includes any manual/garbo turns played after the crash.
+			// Keep it separate as an unverified upper bound instead of charging it
+			// to completionism; reconciled turns come from structured NOTE lines.
+			if (interrupted) {
+				tasks[task].interrupted += 1;
+				tasks[task].interruptedElapsed += delta;
+			} else {
+				tasks[task].turns += delta;
+			}
 		}
 	}
 
@@ -267,6 +286,10 @@ function parseCompletionJournal(text) {
 		tasks['completion.leprecondo'].interrupted +
 		tasks['completion.heartstone'].interrupted +
 		tasks['completion.locket'].interrupted;
+	const interruptedElapsed =
+		tasks['completion.leprecondo'].interruptedElapsed +
+		tasks['completion.heartstone'].interruptedElapsed +
+		tasks['completion.locket'].interruptedElapsed;
 
 	return {
 		isJournal,
@@ -274,6 +297,7 @@ function parseCompletionJournal(text) {
 		tasks,
 		totalTurns,
 		interruptedAttempts,
+		interruptedElapsed,
 		noteSummary: noteLines.length > 0 ? parseCompletionLog(noteLines.join('\n')) : null,
 	};
 }
@@ -327,18 +351,23 @@ function computeOpportunityCost({
 }
 
 function analyzeText(name, text, options = {}) {
-	const spendFraction = clampSpendFraction(options.spendFraction ?? DEFAULT_SPEND_FRACTION);
 	const journal = parseCompletionJournal(text);
 	const log = journal.isJournal && journal.noteSummary ? journal.noteSummary : parseCompletionLog(text);
 	const barf = journal.isJournal ? { paidTurns: 0, totalMeat: 0, meatPerTurn: null, last100MeatPerTurn: null, garboMarginalRaw: [] } : parseBarfSessionLog(text);
 
 	const turnValue = options.turnValue ?? log.recordedTurnValue ?? DEFAULT_TURN_VALUE;
+	const spendFraction = options.spendFraction !== undefined
+		? clampSpendFraction(options.spendFraction)
+		: (log.recordedSpendFraction ?? DEFAULT_SPEND_FRACTION);
 	const cap = options.cap ?? log.reportedCap ?? DEFAULT_COMPLETION_CAP;
 	const turns = journal.isJournal
 		? Math.max(journal.totalTurns, log.totalTurns)
 		: log.totalTurns;
 	const underReportedTurns = journal.isJournal
 		? Math.max(0, journal.totalTurns - log.totalTurns)
+		: 0;
+	const unverifiedInterruptedElapsed = journal.isJournal && !log.usedStructuredOutput
+		? journal.interruptedElapsed
 		: 0;
 	const measuredMpa = barf.meatPerTurn ?? MEASURED_BARF_TURN_VALUE;
 	const cost = computeOpportunityCost({
@@ -360,13 +389,16 @@ function analyzeText(name, text, options = {}) {
 		completionTurns: turns,
 		freeFightsExcluded: log.totalFreeFights,
 		interruptedAttempts: journal.interruptedAttempts,
+		interruptedElapsed: journal.interruptedElapsed,
+		unverifiedInterruptedElapsed,
 		reconciledTurns: log.reconciledTurns,
 		underReportedTurns,
 		recordedTurnValue: log.recordedTurnValue,
+		recordedSpendFraction: log.recordedSpendFraction,
 		byTask: {
-			leprecondo: Math.max(journal.isJournal ? journal.tasks['completion.leprecondo'].turns : 0, log.tasks['completion.leprecondo'].turns, sumLep),
-			heartstone: Math.max(journal.isJournal ? journal.tasks['completion.heartstone'].turns : 0, log.tasks['completion.heartstone'].turns, sumHeart),
-			locket: Math.max(journal.isJournal ? journal.tasks['completion.locket'].turns : 0, log.tasks['completion.locket'].turns, sumLocket),
+			leprecondo: Math.max(journal.isJournal ? journal.tasks['completion.leprecondo'].turns : 0, log.tasks['completion.leprecondo'].turns, log.tasks['completion.leprecondo'].maxModeTurns, sumLep),
+			heartstone: Math.max(journal.isJournal ? journal.tasks['completion.heartstone'].turns : 0, log.tasks['completion.heartstone'].turns, log.tasks['completion.heartstone'].maxModeTurns, sumHeart),
+			locket: Math.max(journal.isJournal ? journal.tasks['completion.locket'].turns : 0, log.tasks['completion.locket'].turns, log.tasks['completion.locket'].maxModeTurns, sumLocket),
 		},
 		barf,
 		barfMpaSource: barf.meatPerTurn !== null ? 'session-log' : 'documented-baseline-4592',
@@ -397,15 +429,18 @@ function analyzeFiles(filePaths, options = {}) {
 		const barfMeat = group.reduce((sum, e) => sum + e.barf.totalMeat, 0);
 		const dayCap = options.cap ?? group.find((e) => e.cost.cap > 0)?.cost.cap ?? DEFAULT_COMPLETION_CAP;
 		const dayTurnValue = options.turnValue ?? group.find((e) => e.recordedTurnValue > 0)?.recordedTurnValue ?? DEFAULT_TURN_VALUE;
+		const daySpendFraction = options.spendFraction !== undefined
+			? clampSpendFraction(options.spendFraction)
+			: (group.find((e) => e.recordedSpendFraction !== null)?.recordedSpendFraction ?? DEFAULT_SPEND_FRACTION);
 		const dayMpa = barfTurns > 0 ? Math.round(barfMeat / barfTurns) : MEASURED_BARF_TURN_VALUE;
 		const dayCost = computeOpportunityCost({
 			turns,
 			cap: dayCap,
 			turnValue: dayTurnValue,
 			measuredBarfMpa: dayMpa,
-			spendFraction: options.spendFraction ?? DEFAULT_SPEND_FRACTION,
+			spendFraction: daySpendFraction,
 		});
-		daySummaries.push({ turns, freeFights, barfTurns, barfMeat, cap: dayCap, turnValue: dayTurnValue, cost: dayCost });
+		daySummaries.push({ turns, freeFights, barfTurns, barfMeat, cap: dayCap, turnValue: dayTurnValue, spendFraction: daySpendFraction, cost: dayCost });
 	}
 
 	const totalCompletionTurns = daySummaries.reduce((sum, d) => sum + d.turns, 0);
@@ -415,23 +450,28 @@ function analyzeFiles(filePaths, options = {}) {
 	const aggregateBarfMpa = totalBarfTurns > 0 ? Math.round(totalBarfMeat / totalBarfTurns) : MEASURED_BARF_TURN_VALUE;
 	const cap = options.cap ?? daySummaries.find((d) => d.cap > 0)?.cap ?? DEFAULT_COMPLETION_CAP;
 	const aggTurnValue = options.turnValue ?? daySummaries.find((d) => d.turnValue > 0)?.turnValue ?? DEFAULT_TURN_VALUE;
+	const aggSpendFraction = options.spendFraction !== undefined
+		? clampSpendFraction(options.spendFraction)
+		: (daySummaries.find((d) => d.spendFraction !== null)?.spendFraction ?? DEFAULT_SPEND_FRACTION);
 	const maxDailyCompletionTurns = daySummaries.reduce((m, d) => Math.max(m, d.turns), 0);
 	const fullCapObserved = daySummaries.some((d) => d.cost.fullCapObserved);
-	const spendFraction = clampSpendFraction(options.spendFraction ?? DEFAULT_SPEND_FRACTION);
 
 	const baseAggCost = computeOpportunityCost({
 		turns: totalCompletionTurns,
 		cap,
 		turnValue: aggTurnValue,
 		measuredBarfMpa: aggregateBarfMpa,
-		spendFraction,
+		spendFraction: aggSpendFraction,
 	});
-	// Preserve per-day recorded turnValue valuations when summing configured costs.
+	// Preserve per-day recorded turnValue and spendFraction valuations in aggregate totals.
 	const sumForgoneConfigured = daySummaries.reduce((sum, d) => sum + d.cost.forgoneMeatConfigured, 0);
+	const sumSpendCapConfigured = daySummaries.reduce((sum, d) => sum + d.cost.spendCapImpactConfigured, 0);
+	const sumSpendCapMeasured = daySummaries.reduce((sum, d) => sum + d.cost.spendCapImpactMeasured, 0);
 	const aggregateCost = {
 		...baseAggCost,
 		forgoneMeatConfigured: sumForgoneConfigured,
-		spendCapImpactConfigured: Math.round(sumForgoneConfigured * spendFraction),
+		spendCapImpactConfigured: sumSpendCapConfigured,
+		spendCapImpactMeasured: sumSpendCapMeasured,
 	};
 
 	return {
