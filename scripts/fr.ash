@@ -212,6 +212,13 @@ void dressForFRZone(location frloc) {
 
 
 
+// Multi-action FantasyRealm hub choices (e.g., Out of Range choice 1282 when
+// unlocking an area with a FantasyRealm key) stay in the same choice after
+// run_choice(endChoice), waiting for the walk-away option (e.g., option 11).
+boolean frShouldExitSameChoice(boolean stillHandlingChoice, int choiceBefore, int choiceAfter) {
+	return stillHandlingChoice && choiceBefore > 0 && choiceAfter == choiceBefore;
+}
+
 // grind all of the given Fantasy Realm zone with the current outfit and state
 // also dresses for and selects the final choice of the zone if endChoice is > 0
 void grindFRZone(location frloc, int endChoice, string wearForChoice) {
@@ -268,7 +275,10 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 			advURL(frloc);
 
 		if (handling_choice()) { // we might have already done the final choice, which i have no way to detect
+			int choiceBefore = last_choice();
 			run_choice(endChoice);
+			if (frShouldExitSameChoice(handling_choice(), choiceBefore, last_choice()))
+				run_last_choice_option();
 			postAdventure();
 		} else
 			print("WARNING: wanted to do the end choice at " + frloc + " but we didn't get to a choice adventure! Note that we could have already done it.", "orange");
