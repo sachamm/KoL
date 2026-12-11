@@ -458,6 +458,10 @@ boolean smmDCureBeatenUp() {
 // outfit worn now, so after the last outfit change. KoLmafia works out a
 // scaling monster's attack from today's stats, so this holds after an
 // ascension too. -1 when the fight is not known.
+// A wandering monster a redirect is taking to a weaker zone (the sausage
+// goblin, a vote monster, the void monsters) is not on that zone's list:
+// realAdvLocation names it here, and it counts like the zone's own.
+boolean [monster] smmDRedirectMonsters;
 int smmDTestZoneDamage = -2; // offline tests only; -2 reads the game
 int smmDZoneDamagePerRound(location loc) {
 	if (smmDTestZoneDamage > -2) return smmDTestZoneDamage;
@@ -466,6 +470,7 @@ int smmDZoneDamagePerRound(location loc) {
 	int worst = -1;
 	foreach i, m in get_monsters(loc)
 		if (rates[m] > 0) worst = max(worst, expected_damage(m));
+	foreach m in smmDRedirectMonsters worst = max(worst, expected_damage(m));
 	return worst;
 }
 int smmDZoneHpAbortPercent(location loc) {
@@ -473,6 +478,7 @@ int smmDZoneHpAbortPercent(location loc) {
 	int worst = smmDailyCcsHpAbortPercent(ccs, "", my_class());
 	if (loc == $location[none]) return worst;
 	foreach i, m in get_monsters(loc) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
+	foreach m in smmDRedirectMonsters worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
 	return worst;
 }
 

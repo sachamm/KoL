@@ -1841,6 +1841,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 	string redirectOutfitSelector = "combat"; // we never want a NC when redirecting, more +combat will be added by maxStringForLocation
 	string redirectionMaxString = isToteSwitchSafe() ? "" : "-equip makeshift garbage shirt";
 	string redirectFamiliarSelector = "default"; // WE PROBABLY DO NOT WANT DEFAULT FAMILIAR -- the robortender might get equipped due to high value in the redirected-to zone
+	if (shouldPrep) clear(smmDRedirectMonsters);
 
 
 	// REDIRECT
@@ -1880,6 +1881,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 				redirectFamiliarSelector = "space jellyfish";
 			else
                 redirectFamiliarSelector = "default";
+			if (shouldPrep) smmDRedirectMonsters[$monster[sausage goblin]] = true;
 			print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a sausage goblin", "orange");
 
 
@@ -1909,6 +1911,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 // 				if (voteMonster == $monster[terrible mutant] && available_amount($item[mutant legs]) > 0 && !wantsToEquip(redirectionMaxString, $slot[pants])) // equip the mutant legs to get the mutant crown
 // 					redirectionMaxString = maxStringAppend(redirectionMaxString, "+equip mutant legs"); // equip mutant leg = get mutant crown
 
+				if (shouldPrep && voteMonster != $monster[none]) smmDRedirectMonsters[voteMonster] = true;
 				print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a vote monster: " + voteMonster, "orange");
 			} else
 				print("advURLWithWanderingMonsterRedirect: SKIPPING redirecting to " + actualLocation + " for a vote monster: " + voteMonster + " -- we don't want it", "red");
@@ -1924,6 +1927,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 			else
 				redirectOutfitSelector = "exp";
 
+			if (shouldPrep) foreach m in $monsters[void guy, void slab, void spider] smmDRedirectMonsters[m] = true;
 			print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a VOID monster", "orange");
 
 
@@ -2064,6 +2068,7 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 	// Outside smmdaily smmDCombatPrepare does nothing; heal to the same target.
 	if (get_property("smm.daily.active") == "" && current_round() == 0 && !handling_choice())
 		haveAtLeastHPWithMPRestore(smmDFightHpTarget(actualLocation, hpAtLeast));
+	clear(smmDRedirectMonsters);
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
 		stockShadowOrreryItems(shadowOrreryMayCome(shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice")), get_property("rufusQuestType"), get_property("rufusQuestTarget")));
 	string aPage;
