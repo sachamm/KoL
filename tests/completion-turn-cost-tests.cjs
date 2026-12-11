@@ -1,0 +1,171 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+
+const {
+	DEFAULT_TURN_VALUE,
+	MEASURED_BARF_TURN_VALUE,
+	parseBarfSessionLog,
+	parseCompletionLog,
+	parseCompletionJournal,
+	computeOpportunityCost,
+	analyzeText,
+	analyzeFiles,
+	formatReport,
+} = require('../tools/measure-completion-cost.cjs');
+
+test('computeOpportunityCost computes configured, measured and spend-cap impact for 19 and 100 turns', () => {
+	const dec2 = computeOpportunityCost({
+		turns: 19,
+		cap: 100,
+		turnValue: DEFAULT_TURN_VALUE,
+		measuredBarfMpa: MEASURED_BARF_TURN_VALUE,
+		spendFraction: 0.5,
+	});
+	assert.equal(dec2.forgoneMeatConfigured, 85500);
+	assert.equal(dec2.forgoneMeatMeasured, 87248);
+	assert.equal(dec2.spendCapImpactConfigured, 42750);
+	assert.equal(dec2.spendCapImpactMeasured, 43624);
+	assert.equal(dec2.capForgoneMeatConfigured, 450000);
+	assert.equal(dec2.capForgoneMeatMeasured, 459200);
+	assert.equal(dec2.capSpendCapImpactConfigured, 225000);
+	assert.equal(dec2.fullCapObserved, false);
+	assert.equal(dec2.capExceeded, false);
+
+	const full = computeOpportunityCost({ turns: 100, cap: 100, spendFraction: 0.9 });
+	assert.equal(full.spendFraction, 0.5, 'spend fraction is capped at 0.5 per aftercore spending rule 2');
+	assert.equal(full.forgoneMeatConfigured, 450000);
+	assert.equal(full.spendCapImpactConfigured, 225000);
+	assert.equal(full.fullCapObserved, true);
+	assert.equal(full.capExceeded, false);
+
+	const over = computeOpportunityCost({ turns: 102, cap: 100 });
+	assert.equal(over.capExceeded, true);
+});
+
+test('parseBarfSessionLog excludes zero-turn free fights from paid turn count', () => {
+	const session = [
+		'[100] Barf Mountain',
+		'Encounter: garbage tourist',
+		'You gain 4,600 Meat',
+		'[100] Barf Mountain',
+		'Encounter: sausage goblin',
+		'You gain 200 Meat',
+		'[101] Barf Mountain',
+		'Encounter: angry tourist',
+		'You gain 4,400 Meat',
+		'[102] The Dire Warren',
+		'You gain 9,999 Meat',
+		'Marginal MPA: 3,839.2 [raw]',
+	].join('\n');
+
+	const barf = parseBarfSessionLog(session);
+	assert.equal(barf.paidTurns, 2, 'two fights on turn [100] count as 1 paid turn');
+	assert.equal(barf.totalMeat, 9200);
+	assert.equal(barf.meatPerTurn, 4600);
+	assert.equal(barf.last100MeatPerTurn, 4600);
+	assert.deepEqual(barf.garboMarginalRaw, [3839.2]);
+});
+
+test('parseCompletionLog reads structured per-task and phase summaries and excludes free fights', () => {
+	const log = [
+		'SMM_COMPLETION_TASK task=completion.leprecondo runTurns=6 modeTurns=6 phaseTurns=6 cap=100 freeFights=1 locket=0 heartstone=1 leprecondo=1 cupid=1 turnValue=4500 forgoneMeat=27000 spendCapImpact=13500',
+		'SMM_COMPLETION_TASK task=completion.heartstone runTurns=8 modeTurns=8 phaseTurns=14 cap=100 freeFights=2 locket=0 heartstone=2 leprecondo=0 cupid=0 turnValue=4500 forgoneMeat=36000 spendCapImpact=18000',
+		'SMM_COMPLETION_TASK task=completion.locket runTurns=5 modeTurns=5 phaseTurns=19 cap=100 freeFights=0 locket=1 heartstone=0 leprecondo=0 cupid=0 turnValue=4500 forgoneMeat=22500 spendCapImpact=11250',
+		'SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=5 total=19 cap=100 freeFights=3 turnValue=4500 forgoneMeat=85500 measuredTurnValue=4592 measuredForgoneMeat=87248 spendCapImpact=42750 capForgoneMeat=450000',
+	].join('\n');
+
+	const parsed = parseCompletionLog(log);
+	assert.equal(parsed.usedStructuredOutput, true);
+	assert.equal(parsed.totalTurns, 19);
+	assert.equal(parsed.totalFreeFights, 3);
+	assert.equal(parsed.tasks['completion.leprecondo'].turns, 6);
+	assert.equal(parsed.tasks['completion.heartstone'].turns, 8);
+	assert.equal(parsed.tasks['completion.locket'].turns, 5);
+	assert.equal(parsed.reportedCap, 100);
+});
+
+test('parseCompletionLog falls back to legacy output and counts reconciled interrupted turns', () => {
+	const log = [
+		'smmDaily: completion.leprecondo spent 6 turns (6 of 100 completion turns today): 0 new locket monsters, 1 Heartstone letters, 1 Leprecondo pieces, 1 familiar equipment.',
+		'smmDaily: reconciled 2 uncharged completion turns from interrupted completion.locket (16 of 100 today).',
+		'smmDaily: completion.locket spent 3 turns (19 of 100 completion turns today): 1 new locket monsters, 0 Heartstone letters, 0 Leprecondo pieces, 0 familiar equipment.',
+	].join('\n');
+
+	const parsed = parseCompletionLog(log);
+	assert.equal(parsed.usedStructuredOutput, false);
+	assert.equal(parsed.reconciledTurns, 2);
+	assert.equal(parsed.tasks['completion.locket'].turns, 5);
+	assert.equal(parsed.totalTurns, 19);
+});
+
+test('parseCompletionJournal accounts for interrupted and retried attempts and flags under-reporting', () => {
+	const journal = [
+		'1\t20261202:10:1\t08:00:00\tcompletion.leprecondo\tBEGIN\t1000\t300\t100000\t2000\ton; engine-v1 1|false|false|0|',
+		'2\t20261202:10:1\t08:01:00\tcompletion.leprecondo\tEND\t1006\t294\t100000\t2000\tturns 6, Meat +0; engine-v1 1|true|false|0|',
+		'3\t20261202:10:1\t08:01:05\tcompletion.heartstone\tBEGIN\t1006\t294\t100000\t2000\ton; engine-v1 1|false|false|0|',
+		'4\t20261202:10:1\t08:02:00\tcompletion.heartstone\tEND\t1014\t286\t100000\t2000\tturns 8, Meat +0; engine-v1 1|true|false|0|',
+		'5\t20261202:10:1\t08:02:05\tcompletion.locket\tBEGIN\t1014\t286\t100000\t2000\ton; engine-v1 1|false|false|0|',
+		'6\t20261202:10:1\t08:05:00\tcompletion.locket\tEND\t1016\t284\t100000\t2000\tinterrupted; closed by the next run, 2 turns played since it began; engine-v1 1|false|false|0|interrupted',
+		'7\t20261202:10:1\t08:05:10\tcompletion.locket\tBEGIN\t1016\t284\t100000\t2000\ton, attempt 2; engine-v1 2|false|false|0|',
+		'8\t20261202:10:1\t08:06:00\tcompletion.locket\tNOTE\t1019\t281\t100000\t2000\tSMM_COMPLETION_TASK task=completion.locket runTurns=3 modeTurns=5 phaseTurns=19 cap=100 freeFights=1 locket=1 heartstone=0 leprecondo=0 cupid=0 turnValue=4500 forgoneMeat=13500 spendCapImpact=6750',
+		'9\t20261202:10:1\t08:06:01\tcompletion.locket\tEND\t1019\t281\t100000\t2000\tturns 3, Meat +0; engine-v1 2|true|false|0|',
+	].join('\n');
+
+	const parsed = parseCompletionJournal(journal);
+	assert.equal(parsed.isJournal, true);
+	assert.equal(parsed.interruptedAttempts, 1);
+	assert.equal(parsed.tasks['completion.locket'].attempts, 2);
+	assert.equal(parsed.tasks['completion.locket'].turns, 5);
+	assert.equal(parsed.totalTurns, 19);
+
+	const analysis = analyzeText('smm-daily-dec2.txt', journal);
+	assert.equal(analysis.completionTurns, 19);
+	assert.equal(analysis.byTask.leprecondo, 6);
+	assert.equal(analysis.byTask.heartstone, 8);
+	assert.equal(analysis.byTask.locket, 5);
+	assert.equal(analysis.freeFightsExcluded, 1);
+	assert.equal(analysis.cost.forgoneMeatConfigured, 85500);
+	assert.equal(analysis.cost.fullCapObserved, false);
+});
+
+test('analyzeFiles and CLI combine session Barf MPA with completion turns and preserve widening gate', () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kol-completion-cost-'));
+	try {
+		const sessionPath = path.join(dir, 'Tquilla_20261211.txt');
+		fs.writeFileSync(sessionPath, [
+			'SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=5 total=19 cap=100 freeFights=2 turnValue=4500 forgoneMeat=85500 measuredTurnValue=4592 measuredForgoneMeat=87248 spendCapImpact=42750 capForgoneMeat=450000',
+			'[500] Barf Mountain',
+			'You gain 4,700 Meat',
+			'[501] Barf Mountain',
+			'You gain 4,500 Meat',
+		].join('\n'), 'utf8');
+
+		const result = analyzeFiles([sessionPath]);
+		assert.equal(result.aggregate.totalCompletionTurns, 19);
+		assert.equal(result.aggregate.barfMpa, 4600);
+		assert.equal(result.aggregate.barfMpaSource, 'measured-session-logs');
+		assert.equal(result.aggregate.cost.forgoneMeatMeasured, 19 * 4600);
+		assert.equal(result.aggregate.fullCapObserved, false);
+		assert.match(result.aggregate.wideningGate, /full 100-turn cap not yet observed/);
+
+		const textOut = formatReport(result);
+		assert.match(textOut, /FULL 100-TURN CAP PROJECTION/);
+
+		const cliJson = execFileSync(process.execPath, [
+			path.join(__dirname, '..', 'tools', 'measure-completion-cost.cjs'),
+			'--json',
+			sessionPath,
+		], { encoding: 'utf8' });
+		const cliParsed = JSON.parse(cliJson);
+		assert.equal(cliParsed.aggregate.totalCompletionTurns, 19);
+		assert.equal(cliParsed.aggregate.barfMpa, 4600);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});

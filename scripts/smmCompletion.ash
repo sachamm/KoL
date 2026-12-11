@@ -183,6 +183,111 @@ int smmCTurnsLeft(int cap, int used, int adventures, int keep) {
 	return max(0, min(cap - used, adventures - keep));
 }
 
+// ---------------------------------------------------------------------------
+// Turn accounting, interrupted-attempt reconciliation and garbo opportunity cost
+
+int kSmmCDefaultTurnValue = 4500;
+int kSmmCMeasuredBarfTurnValue = 4592; // six-day measured Barf Mountain cash value (docs/resource-ledger.md)
+
+string smmCModeFromTask(string task) {
+	if (task == "completion.leprecondo") return "leprecondo";
+	if (task == "completion.heartstone") return "heartstone";
+	if (task == "completion.locket") return "locket";
+	return "";
+}
+
+// Additional turns to charge so currentUsed reflects at least startUsed + (nowTurns - startTurns).
+// Prevents both under-reporting on mid-turn aborts/crashes and double-charging turns already booked.
+int smmCChargeDelta(int startUsed, int currentUsed, int startTurns, int nowTurns) {
+	int elapsed = max(0, nowTurns - startTurns);
+	int expected = max(0, startUsed) + elapsed;
+	return max(0, expected - max(0, currentUsed));
+}
+
+record SmmCAttempt {
+	boolean valid;
+	string mode;
+	int startTurns;
+	int phaseUsed;
+	int modeUsed;
+};
+
+string smmCFormatActive(string mode, int startTurns, int phaseUsed, int modeUsed) {
+	if (mode == "") return "";
+	return mode + "|" + startTurns + "|" + phaseUsed + "|" + modeUsed;
+}
+
+SmmCAttempt smmCParseActive(string raw) {
+	SmmCAttempt a;
+	if (raw == "") return a;
+	string [int] parts = split_string(raw, "\\|");
+	if (count(parts) != 4) return a;
+	if (parts[0] != "leprecondo" && parts[0] != "heartstone" && parts[0] != "locket") return a;
+	if (!parts[1].is_integer() || !parts[2].is_integer() || !parts[3].is_integer()) return a;
+	a.valid = true;
+	a.mode = parts[0];
+	a.startTurns = parts[1].to_int();
+	a.phaseUsed = parts[2].to_int();
+	a.modeUsed = parts[3].to_int();
+	return a;
+}
+
+int smmCTurnValue(string turnValuePref, string voaPref) {
+	if (turnValuePref != "" && turnValuePref.is_integer() && turnValuePref.to_int() > 0) return turnValuePref.to_int();
+	if (voaPref != "" && voaPref.is_integer() && voaPref.to_int() > 0) return voaPref.to_int();
+	return kSmmCDefaultTurnValue;
+}
+
+float smmCSpendFraction(string fractionPref) {
+	if (fractionPref == "") return 0.5;
+	return min(0.5, max(0.0, fractionPref.to_float()));
+}
+
+record SmmCOpportunityCost {
+	int turns;
+	int cap;
+	int turnValue;
+	int measuredTurnValue;
+	int forgoneMeat;
+	int measuredForgoneMeat;
+	int capForgoneMeat;
+	int spendCapImpact;
+	int measuredSpendCapImpact;
+};
+
+SmmCOpportunityCost smmCOpportunityCost(int turns, int cap, int turnValue, int measuredTurnValue, float spendFraction) {
+	SmmCOpportunityCost c;
+	c.turns = max(0, turns);
+	c.cap = max(0, cap);
+	c.turnValue = max(0, turnValue);
+	c.measuredTurnValue = max(0, measuredTurnValue);
+	float frac = min(0.5, max(0.0, spendFraction));
+	c.forgoneMeat = c.turns * c.turnValue;
+	c.measuredForgoneMeat = c.turns * c.measuredTurnValue;
+	c.capForgoneMeat = c.cap * c.turnValue;
+	c.spendCapImpact = round(c.forgoneMeat * frac);
+	c.measuredSpendCapImpact = round(c.measuredForgoneMeat * frac);
+	return c;
+}
+
+string smmCSweepSummaryLine(string mode, int runTurns, int modeTurns, int phaseTurns, int cap, int freeFights,
+		int found, int letters, int pieces, int gear, SmmCOpportunityCost cost) {
+	return "SMM_COMPLETION_TASK task=completion." + mode
+		+ " runTurns=" + runTurns + " modeTurns=" + modeTurns + " phaseTurns=" + phaseTurns + " cap=" + cap
+		+ " freeFights=" + freeFights + " locket=" + found + " heartstone=" + letters
+		+ " leprecondo=" + pieces + " cupid=" + gear
+		+ " turnValue=" + cost.turnValue + " forgoneMeat=" + cost.forgoneMeat
+		+ " spendCapImpact=" + cost.spendCapImpact;
+}
+
+string smmCPhaseSummaryLine(int lepTurns, int heartTurns, int locketTurns, int phaseTurns, int cap, int freeFights, SmmCOpportunityCost cost) {
+	return "SMM_COMPLETION_SUMMARY leprecondo=" + lepTurns + " heartstone=" + heartTurns + " locket=" + locketTurns
+		+ " total=" + phaseTurns + " cap=" + cap + " freeFights=" + freeFights
+		+ " turnValue=" + cost.turnValue + " forgoneMeat=" + cost.forgoneMeat
+		+ " measuredTurnValue=" + cost.measuredTurnValue + " measuredForgoneMeat=" + cost.measuredForgoneMeat
+		+ " spendCapImpact=" + cost.spendCapImpact + " capForgoneMeat=" + cost.capForgoneMeat;
+}
+
 // Chance that one adventure with these encounter rates meets a monster whose
 // middle letter is one of the wanted Heartstone letters.
 float smmCHeartScore(float [monster] rates, string wanted) {
@@ -301,6 +406,9 @@ string [int] smmCTattooShops(item kit) {
 }
 
 string kSmmCTurnsKey = "_smm.completion.turnsUsed";
+string kSmmCLocketTurnsKey = "_smm.completion.locketTurns";
+string kSmmCFreeFightsKey = "_smm.completion.freeFights";
+string kSmmCActiveKey = "_smm.completion.activeAttempt";
 string kSmmCBadZonesKey = "_smm.completion.badZones";
 string kSmmCNewKey = "_smm.completion.newMonsters";
 string kSmmCFaxKey = "_smm.completion.fax";
@@ -800,6 +908,72 @@ void smmDCompletionRead() {
 
 string smmCSweepName(string mode) { return "completion." + mode; }
 
+string smmCModeTurnsKey(string mode) {
+	if (mode == "leprecondo") return kSmmCFurnitureTurnsKey;
+	if (mode == "heartstone") return kSmmCHeartTurnsKey;
+	if (mode == "locket") return kSmmCLocketTurnsKey;
+	return "";
+}
+
+int smmCTurnValueNow() {
+	return smmCTurnValue(smmDGet("smm.TurnValue"), smmDGet("valueOfAdventure"));
+}
+
+float smmCSpendFractionNow() {
+	return smmCSpendFraction(smmDGet("smm.spend.fraction"));
+}
+
+// Reconciles uncharged turns from an interrupted completionism sweep (crash or
+// hard abort where finally did not flush). Returns additional turns charged to
+// the phase cap.
+int smmCReconcileInterrupted(string task, int beginTurns, int nowTurns) {
+	string mode = smmCModeFromTask(task);
+	SmmCAttempt active = smmCParseActive(smmDGet(kSmmCActiveKey));
+	if (mode == "" && active.valid) mode = active.mode;
+	if (mode == "") return 0;
+	string modeKey = smmCModeTurnsKey(mode);
+	int curPhase = smmDGet(kSmmCTurnsKey).to_int();
+	int curMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+	int phaseAdd = 0;
+	int modeAdd = 0;
+	if (active.valid && active.mode == mode) {
+		phaseAdd = smmCChargeDelta(active.phaseUsed, curPhase, active.startTurns, nowTurns);
+		modeAdd = smmCChargeDelta(active.modeUsed, curMode, active.startTurns, nowTurns);
+	} else if (smmCModeFromTask(task) != "") {
+		int elapsed = max(0, nowTurns - beginTurns);
+		phaseAdd = elapsed;
+		modeAdd = elapsed;
+	}
+	if (phaseAdd > 0) smmDSet(kSmmCTurnsKey, (curPhase + phaseAdd).to_string());
+	if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (curMode + modeAdd).to_string());
+	if (smmDGet(kSmmCActiveKey) != "") smmDSet(kSmmCActiveKey, "");
+	return phaseAdd;
+}
+
+void smmCOnInterrupted(string task, int beginTurns, int nowTurns) {
+	int added = smmCReconcileInterrupted(task, beginTurns, nowTurns);
+	if (added > 0)
+		print("smmDaily: reconciled " + added + " uncharged completion turns from interrupted " + task + " (" + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns") + " today).", "orange");
+}
+
+void smmCPrintPhaseCostReport() {
+	int lep = smmDGet(kSmmCFurnitureTurnsKey).to_int();
+	int heart = smmDGet(kSmmCHeartTurnsKey).to_int();
+	int locket = smmDGet(kSmmCLocketTurnsKey).to_int();
+	int total = smmDGet(kSmmCTurnsKey).to_int();
+	int cap = smmDSettingInt("completionTurns");
+	int freeFights = smmDGet(kSmmCFreeFightsKey).to_int();
+	SmmCOpportunityCost cost = smmCOpportunityCost(total, cap, smmCTurnValueNow(), kSmmCMeasuredBarfTurnValue, smmCSpendFractionNow());
+	print("Completionism turns: " + total + " of " + cap + " paid turns (leprecondo " + lep + ", heartstone " + heart + ", locket " + locket
+		+ "; " + freeFights + " zero-turn free fights excluded). Garbo opportunity cost: " + to_string(cost.forgoneMeat, "%,d")
+		+ " Meat at " + to_string(cost.turnValue, "%,d") + "/turn (" + to_string(cost.measuredForgoneMeat, "%,d")
+		+ " Meat at measured " + to_string(cost.measuredTurnValue, "%,d") + "/turn); daily spending cap impact -"
+		+ to_string(cost.spendCapImpact, "%,d") + " Meat (full " + cap + "-turn cap: " + to_string(cost.capForgoneMeat, "%,d") + " Meat).", "blue");
+	string structured = smmCPhaseSummaryLine(lep, heart, locket, total, cap, freeFights, cost);
+	print(structured, "gray");
+	smmDLog("close.report", "NOTE", structured);
+}
+
 // Turns this sweep may still spend today: its own share, inside the phase's cap.
 int smmCModeTurnsLeft(string mode) {
 	int left = smmCSweepTurnsLeft();
@@ -861,6 +1035,9 @@ boolean smmCWear(string mode) {
 }
 
 void smmCSweep(string mode) {
+	// If an earlier standalone run crashed mid-sweep without smmDCloseInterrupted,
+	// reconcile its uncharged turns before checking remaining budget.
+	if (smmDGet(kSmmCActiveKey) != "") smmCReconcileInterrupted(smmCSweepName(mode), total_turns_played(), total_turns_played());
 	item [slot] worn;
 	foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
 	familiar wasOut = my_familiar();
@@ -874,8 +1051,14 @@ void smmCSweep(string mode) {
 	int letters = 0;     // Heartstone letters taken
 	int pieces = 0;      // furniture found
 	int turns = 0;
+	int freeFights = 0;
+	string modeKey = smmCModeTurnsKey(mode);
+	int sweepStartTurns = total_turns_played();
+	int sweepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
+	int sweepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
 	item [slot] dressed; // slots smmCDressUnderwater changed, with what they held
 	string [int] choicesWere; // choiceAdventure preferences set for the Purple Light District
+	smmDSet(kSmmCActiveKey, smmCFormatActive(mode, sweepStartTurns, sweepStartPhase, sweepStartMode));
 	smmDSet(kSmmHStealKey, "true");
 	try {
 		if (!smmCWear(mode)) {
@@ -883,7 +1066,7 @@ void smmCSweep(string mode) {
 			return;
 		}
 		int refused = 0;
-		for attempt from 1 to smmDSettingInt("completionTurns") + 3 {
+		for attempt from 1 to smmDSettingInt("completionTurns") + 20 {
 			if (smmCModeTurnsLeft(mode) < 1 || refused >= 3) break;
 			if (my_hp() < my_maxhp() / 3 || have_effect($effect[Beaten Up]) > 0) {
 				print("smmDaily: " + smmCSweepName(mode) + " stops: HP is low or Beaten Up.", "orange");
@@ -894,7 +1077,7 @@ void smmCSweep(string mode) {
 				have = smmCLocket();
 				if (handling_choice()) break;
 			}
-			if (mode == "locket" && smmCLocketDailyLeft() - found < 1) {
+			if (mode == "locket" && smmCLocketDailyLeft() < 1) {
 				print("smmDaily: completion.locket has today's " + smmDSettingInt("completionLocketDaily") + " new locket monsters (smm.daily.completionLocketDaily).", "gray");
 				break;
 			}
@@ -944,11 +1127,16 @@ void smmCSweep(string mode) {
 			int held = count(have);
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
-			turns += spent;
-			smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + spent).to_string());
-			if (mode == "heartstone") smmDSet(kSmmCHeartTurnsKey, (smmDGet(kSmmCHeartTurnsKey).to_int() + spent).to_string());
+			if (went && spent == 0) {
+				freeFights += 1;
+				smmDSet(kSmmCFreeFightsKey, (smmDGet(kSmmCFreeFightsKey).to_int() + 1).to_string());
+			}
+			if (spent > 0) {
+				turns += spent;
+				smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + spent).to_string());
+				if (modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + spent).to_string());
+			}
 			if (mode == "leprecondo") {
-				smmDSet(kSmmCFurnitureTurnsKey, (smmDGet(kSmmCFurnitureTurnsKey).to_int() + spent).to_string());
 				string triedKey = kSmmCFurnitureTriedPrefix + piece;
 				if (get_property("_leprecondoFurniture").to_int() > furnitureBefore) {
 					pieces += 1;
@@ -970,7 +1158,11 @@ void smmCSweep(string mode) {
 				smmDSet(kSmmCHeartMissKey, (smmDGet(kSmmCHeartMissKey).to_int() + 1).to_string());
 			smmHLocked(); // remembers a word that now stands complete
 			if (smmCHasLocket() && held > 0) {
-				found += max(0, count(smmCLocket()) - held);
+				int gained = max(0, count(smmCLocket()) - held);
+				if (gained > 0) {
+					found += gained;
+					smmDSet(kSmmCNewKey, (smmDGet(kSmmCNewKey).to_int() + gained).to_string());
+				}
 				if (handling_choice()) break;
 			}
 			if (!went && spent == 0) {
@@ -979,6 +1171,16 @@ void smmCSweep(string mode) {
 			}
 		}
 	} finally {
+		// Charge any turns spent during an aborted adv1() before clearing the
+		// active marker, without double-charging turns already booked above.
+		int phaseAdd = smmCChargeDelta(sweepStartPhase, smmDGet(kSmmCTurnsKey).to_int(), sweepStartTurns, total_turns_played());
+		int modeAdd = modeKey != "" ? smmCChargeDelta(sweepStartMode, smmDGet(modeKey).to_int(), sweepStartTurns, total_turns_played()) : 0;
+		if (phaseAdd > 0) {
+			turns += phaseAdd;
+			smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + phaseAdd).to_string());
+		}
+		if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + modeAdd).to_string());
+		smmDSet(kSmmCActiveKey, "");
 		smmDSet(kSmmHStealKey, "false");
 		foreach choice, was in choicesWere set_property("choiceAdventure" + choice, was);
 		if (rode && current_round() == 0 && !handling_choice()) {
@@ -1005,10 +1207,18 @@ void smmCSweep(string mode) {
 				if (equipped_item(acc) != worn[acc] && !equip(acc, worn[acc]))
 					print("smmDaily: " + smmCSweepName(mode) + " could not put " + worn[acc] + " back on " + acc + ".", "orange");
 	}
-	smmDSet(kSmmCNewKey, (smmDGet(kSmmCNewKey).to_int() + found).to_string());
-	print("smmDaily: " + smmCSweepName(mode) + " spent " + turns + " turns (" + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns")
-		+ " completion turns today): " + found + " new locket monsters, " + letters + " Heartstone letters (now '" + get_property("heartstoneLetters") + "'), "
+	int phaseTurns = smmDGet(kSmmCTurnsKey).to_int();
+	int modeTurns = modeKey != "" ? smmDGet(modeKey).to_int() : turns;
+	int cap = smmDSettingInt("completionTurns");
+	SmmCOpportunityCost runCost = smmCOpportunityCost(turns, cap, smmCTurnValueNow(), kSmmCMeasuredBarfTurnValue, smmCSpendFractionNow());
+	print("smmDaily: " + smmCSweepName(mode) + " spent " + turns + " turns (" + phaseTurns + " of " + cap
+		+ " completion turns today; " + freeFights + " free fights excluded; est. garbo cost " + to_string(runCost.forgoneMeat, "%,d")
+		+ " Meat at " + to_string(runCost.turnValue, "%,d") + "/turn, spend cap -" + to_string(runCost.spendCapImpact, "%,d") + " Meat): "
+		+ found + " new locket monsters, " + letters + " Heartstone letters (now '" + get_property("heartstoneLetters") + "'), "
 		+ pieces + " Leprecondo pieces, " + gear + " familiar equipment from the toy Cupid bow.", "blue");
+	string structured = smmCSweepSummaryLine(mode, turns, modeTurns, phaseTurns, cap, freeFights, found, letters, pieces, gear, runCost);
+	print(structured, "gray");
+	smmDLog(smmCSweepName(mode), "NOTE", structured);
 }
 
 void smmDCompletionLocket() { smmCSweep("locket"); }

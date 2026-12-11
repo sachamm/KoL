@@ -303,6 +303,60 @@ void main() {
 	check(smmCChatAgrees("go ahead!") && smmCChatAgrees("No problem") && !smmCChatAgrees("no") && !smmCChatAgrees("nope"), "what counts as a clear ok");
 	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"Pal has gone idle","type":"event","channel":"clan"}],"last":"9"}'), 7) == "", "events are not answers");
 
+	// turn-cap accounting, interrupted-attempt reconciliation, and garbo opportunity cost
+	check(smmDHookInterrupted == "smmCOnInterrupted", "interrupted-task hook is registered for completionism reconciliation");
+	check(smmCModeFromTask("completion.leprecondo") == "leprecondo" && smmCModeFromTask("completion.heartstone") == "heartstone"
+		&& smmCModeFromTask("completion.locket") == "locket" && smmCModeFromTask("spacegate") == "", "mode mapping covers only the three turn-spending completion tasks");
+	check(smmCModeTurnsKey("leprecondo") == kSmmCFurnitureTurnsKey && smmCModeTurnsKey("heartstone") == kSmmCHeartTurnsKey
+		&& smmCModeTurnsKey("locket") == kSmmCLocketTurnsKey && smmCModeTurnsKey("fax") == "", "each turn-spending mode has its own turns key");
+	check(smmCChargeDelta(10, 14, 1000, 1005) == 1, "mid-turn abort charges only the 1 uncharged turn without double-charging the 4 already booked");
+	check(smmCChargeDelta(10, 14, 1000, 1004) == 0, "fully booked turns charge nothing extra");
+	check(smmCChargeDelta(10, 10, 1000, 1000) == 0, "zero-turn free fight or immediate abort charges 0 turns");
+	check(smmCChargeDelta(10, 16, 1000, 1004) == 0, "never returns a negative delta");
+
+	string rawActive = smmCFormatActive("locket", 5000, 14, 0);
+	SmmCAttempt parsed = smmCParseActive(rawActive);
+	check(parsed.valid && parsed.mode == "locket" && parsed.startTurns == 5000 && parsed.phaseUsed == 14 && parsed.modeUsed == 0, "active attempt round-trips cleanly");
+	check(!smmCParseActive("").valid && !smmCParseActive("bad|1|2|3").valid && !smmCParseActive("locket|x|1|2").valid, "malformed active attempts are rejected");
+
+	// Scenario 1: interrupted locket attempt with 4 booked turns and 1 uncharged turn at abort
+	smmDSet("smm.daily.completionTurns", "100");
+	smmDSet(kSmmCTurnsKey, "18");
+	smmDSet(kSmmCLocketTurnsKey, "4");
+	smmDSet(kSmmCActiveKey, smmCFormatActive("locket", 5000, 14, 0));
+	check(smmCReconcileInterrupted("completion.locket", 5000, 5005) == 1, "reconciles exactly 1 uncharged turn from active baseline");
+	check(smmDGet(kSmmCTurnsKey).to_int() == 19 && smmDGet(kSmmCLocketTurnsKey).to_int() == 5, "both phase and locket counters advance by 1 (19 total, 5 locket)");
+	check(smmDGet(kSmmCActiveKey) == "", "active attempt marker is cleared after reconciliation");
+	check(smmCTurnsLeft(100, smmDGet(kSmmCTurnsKey).to_int(), 200, 40) == 81, "retry sees 81 turns left inside the 100-turn cap");
+
+	// Scenario 2: hard crash before active marker reached disk (falls back to journal beginTurns)
+	smmDSet(kSmmCTurnsKey, "95");
+	smmDSet(kSmmCLocketTurnsKey, "81");
+	smmDSet(kSmmCActiveKey, "");
+	check(smmCReconcileInterrupted("completion.locket", 6000, 6006) == 6, "without active marker, conservatively charges all elapsed turns since BEGIN");
+	check(smmDGet(kSmmCTurnsKey).to_int() == 101 && smmCTurnsLeft(100, smmDGet(kSmmCTurnsKey).to_int(), 200, 40) == 0, "interrupted overrun blocks further completion turns on retry");
+
+	// Scenario 3: non-completion task leaves completion counters untouched
+	check(smmCReconcileInterrupted("spacegate", 7000, 7020) == 0 && smmDGet(kSmmCTurnsKey).to_int() == 101, "non-completion interruption does not charge completion turns");
+
+	// Scenario 4: zero-turn free fight during interrupted Leprecondo attempt charges 0
+	smmDSet(kSmmCTurnsKey, "5");
+	smmDSet(kSmmCFurnitureTurnsKey, "5");
+	smmDSet(kSmmCActiveKey, smmCFormatActive("leprecondo", 8000, 5, 5));
+	check(smmCReconcileInterrupted("completion.leprecondo", 8000, 8000) == 0 && smmDGet(kSmmCTurnsKey).to_int() == 5 && smmDGet(kSmmCFurnitureTurnsKey).to_int() == 5, "zero-turn free fight charges 0 completion turns");
+
+	// Garbo opportunity cost and daily spending cap impact
+	check(smmCTurnValue("4500", "5000") == 4500 && smmCTurnValue("", "4600") == 4600 && smmCTurnValue("", "") == 4500, "turn value prefers smm.TurnValue, then valueOfAdventure, then 4500");
+	check(smmCSpendFraction("") == 0.5 && smmCSpendFraction("0.8") == 0.5 && smmCSpendFraction("0.25") == 0.25, "spend fraction defaults to 0.5 and caps at 0.5");
+	SmmCOpportunityCost dec2 = smmCOpportunityCost(19, 100, 4500, 4592, 0.5);
+	check(dec2.forgoneMeat == 85500 && dec2.measuredForgoneMeat == 87248 && dec2.capForgoneMeat == 450000 && dec2.spendCapImpact == 42750 && dec2.measuredSpendCapImpact == 43624, "19-turn cost and 100-turn cap projection match configured and measured Barf values");
+	SmmCOpportunityCost fullCap = smmCOpportunityCost(100, 100, 4500, 4592, 0.5);
+	check(fullCap.forgoneMeat == 450000 && fullCap.measuredForgoneMeat == 459200 && fullCap.spendCapImpact == 225000, "full 100-turn cap costs 450,000 Meat (459,200 measured) and 225,000 daily spending allowance");
+	string taskLine = smmCSweepSummaryLine("locket", 5, 5, 19, 100, 2, 1, 0, 0, 1, smmCOpportunityCost(5, 100, 4500, 4592, 0.5));
+	check(taskLine.contains_text("SMM_COMPLETION_TASK task=completion.locket") && taskLine.contains_text("freeFights=2") && taskLine.contains_text("forgoneMeat=22500") && taskLine.contains_text("spendCapImpact=11250"), "structured per-task summary includes turns, free fights and garbo opportunity cost");
+	string phaseLine = smmCPhaseSummaryLine(6, 8, 5, 19, 100, 2, dec2);
+	check(phaseLine.contains_text("SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=5 total=19 cap=100 freeFights=2") && phaseLine.contains_text("measuredForgoneMeat=87248") && phaseLine.contains_text("capForgoneMeat=450000"), "structured phase summary includes per-task split and full-cap projection");
+
 	if (failures == 0) print("PASS smmCompletionTest: " + checks + " checks", "green");
 	else print("FAIL smmCompletionTest: " + failures + " of " + checks + " checks failed", "red");
 }

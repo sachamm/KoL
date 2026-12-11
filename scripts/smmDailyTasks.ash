@@ -768,8 +768,10 @@ void smmDTAudit() {
        +"; "+(value.reason=="" ? "no compatible modeled route use" : value.reason));
   }
  }
+	smmCPrintPhaseCostReport();
 	smmDLog("close.report", "NOTE", open + " daily resources still have uses left (about " + round(openValue) + " Meat of them valued); Museum grinds used " + smmDMuseumTurnsUsed() + " of "
-		+ smmDSettingInt("museumTurns") + " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
+		+ smmDSettingInt("museumTurns") + " paid turns; completionism used " + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns")
+		+ " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
 		+ ", net " + smmSpendNet());
 }
 
@@ -922,6 +924,7 @@ boolean smmDTRegisterAll() {
 
 	smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDLRunEnd";
+	smmDHookInterrupted = "smmCOnInterrupted";
 	return true;
 }
 boolean smmDTRegistered = smmDTRegisterAll();

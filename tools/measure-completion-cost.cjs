@@ -1,0 +1,471 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Read-only offline analyzer for completionism turn allocation and garbo
+ * opportunity cost. Reads KoLmafia session logs and/or smmDaily journal files;
+ * never logs in or modifies files.
+ *
+ * Usage:
+ *   node tools/measure-completion-cost.cjs [--json] [--cap 100] [--turn-value 4500] [--spend-fraction 0.5] <file...>
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DEFAULT_TURN_VALUE = 4500;
+const MEASURED_BARF_TURN_VALUE = 4592; // six-day measured Barf Mountain cash value (docs/resource-ledger.md)
+const DEFAULT_COMPLETION_CAP = 100;
+const DEFAULT_SPEND_FRACTION = 0.5;
+const COMPLETION_TURN_TASKS = new Set([
+	'completion.leprecondo',
+	'completion.heartstone',
+	'completion.locket',
+]);
+
+function clampSpendFraction(value) {
+	const num = Number(value);
+	if (!Number.isFinite(num)) return DEFAULT_SPEND_FRACTION;
+	return Math.min(0.5, Math.max(0, num));
+}
+
+function parseKeyValues(text) {
+	const out = {};
+	const re = /([A-Za-z][A-Za-z0-9_]*)=([^\s;]+)/g;
+	let m;
+	while ((m = re.exec(text)) !== null) {
+		out[m[1]] = m[2];
+	}
+	return out;
+}
+
+/**
+ * Parse Barf Mountain paid turns and Meat gained from a KoLmafia session log.
+ * Distinct turn numbers are counted so 0-turn free fights do not inflate paid
+ * turn counts (matching tools/measure_turn_value.py).
+ */
+function parseBarfSessionLog(text) {
+	const lines = String(text || '').split(/\r?\n/);
+	const turns = [];
+	const marginalRaw = [];
+	let current = null;
+
+	for (const line of lines) {
+		const header = /^\[(\d+)\]\s+(.+?)\s*$/.exec(line);
+		if (header) {
+			if (current) turns.push(current);
+			current = header[2] === 'Barf Mountain'
+				? { turn: Number(header[1]), meat: 0 }
+				: null;
+			continue;
+		}
+		const marginal = /Marginal MPA:\s*([\d,.\-]+)\s*\[raw\]/.exec(line);
+		if (marginal) {
+			const val = Number(marginal[1].replace(/,/g, ''));
+			if (Number.isFinite(val)) marginalRaw.push(val);
+		}
+		if (!current) continue;
+		const meatGain = /^You gain ([\d,]+) Meat\b/.exec(line);
+		if (meatGain) {
+			current.meat += Number(meatGain[1].replace(/,/g, ''));
+		}
+	}
+	if (current) turns.push(current);
+
+	const distinctTurnNumbers = [...new Set(turns.map((t) => t.turn))].sort((a, b) => a - b);
+	const totalMeat = turns.reduce((sum, t) => sum + t.meat, 0);
+	const paidTurns = distinctTurnNumbers.length;
+	const tailSet = new Set(distinctTurnNumbers.slice(-100));
+	const tailMeat = turns
+		.filter((t) => tailSet.has(t.turn))
+		.reduce((sum, t) => sum + t.meat, 0);
+
+	return {
+		paidTurns,
+		totalMeat,
+		meatPerTurn: paidTurns > 0 ? Math.round(totalMeat / paidTurns) : null,
+		last100MeatPerTurn: tailSet.size > 0 ? Math.round(tailMeat / tailSet.size) : null,
+		garboMarginalRaw: marginalRaw,
+	};
+}
+
+/**
+ * Parse completionism turn summaries and interrupted-turn reconciliations from
+ * a session log or console output.
+ */
+function parseCompletionLog(text) {
+	const lines = String(text || '').split(/\r?\n/);
+	const tasks = {
+		'completion.leprecondo': { turns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
+		'completion.heartstone': { turns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
+		'completion.locket': { turns: 0, freeFights: 0, runs: 0, locket: 0, heartstone: 0, leprecondo: 0, cupid: 0 },
+	};
+	let structuredTaskCount = 0;
+	let summary = null;
+	let reconciledTurns = 0;
+	let reportedCap = null;
+	let maxPhaseTurns = 0;
+	const legacyRuns = [];
+
+	for (const line of lines) {
+		const taskIdx = line.indexOf('SMM_COMPLETION_TASK ');
+		if (taskIdx >= 0) {
+			const kv = parseKeyValues(line.slice(taskIdx + 'SMM_COMPLETION_TASK '.length));
+			if (COMPLETION_TURN_TASKS.has(kv.task)) {
+				structuredTaskCount += 1;
+				const bucket = tasks[kv.task];
+				bucket.runs += 1;
+				bucket.turns += Number(kv.runTurns) || 0;
+				bucket.freeFights += Number(kv.freeFights) || 0;
+				bucket.locket += Number(kv.locket) || 0;
+				bucket.heartstone += Number(kv.heartstone) || 0;
+				bucket.leprecondo += Number(kv.leprecondo) || 0;
+				bucket.cupid += Number(kv.cupid) || 0;
+				if (Number(kv.phaseTurns) > maxPhaseTurns) maxPhaseTurns = Number(kv.phaseTurns);
+				if (Number(kv.cap) > 0) reportedCap = Number(kv.cap);
+			}
+			continue;
+		}
+
+		const sumIdx = line.indexOf('SMM_COMPLETION_SUMMARY ');
+		if (sumIdx >= 0) {
+			const kv = parseKeyValues(line.slice(sumIdx + 'SMM_COMPLETION_SUMMARY '.length));
+			summary = {
+				leprecondo: Number(kv.leprecondo) || 0,
+				heartstone: Number(kv.heartstone) || 0,
+				locket: Number(kv.locket) || 0,
+				total: Number(kv.total) || 0,
+				cap: Number(kv.cap) || DEFAULT_COMPLETION_CAP,
+				freeFights: Number(kv.freeFights) || 0,
+				turnValue: Number(kv.turnValue) || DEFAULT_TURN_VALUE,
+				forgoneMeat: Number(kv.forgoneMeat) || 0,
+				measuredTurnValue: Number(kv.measuredTurnValue) || MEASURED_BARF_TURN_VALUE,
+				measuredForgoneMeat: Number(kv.measuredForgoneMeat) || 0,
+				spendCapImpact: Number(kv.spendCapImpact) || 0,
+				capForgoneMeat: Number(kv.capForgoneMeat) || 0,
+			};
+			if (summary.total > maxPhaseTurns) maxPhaseTurns = summary.total;
+			if (summary.cap > 0) reportedCap = summary.cap;
+			continue;
+		}
+
+		const rec = /reconciled (\d+) uncharged completion turns from interrupted (completion\.\w+)/.exec(line);
+		if (rec) {
+			const added = Number(rec[1]) || 0;
+			reconciledTurns += added;
+			if (COMPLETION_TURN_TASKS.has(rec[2])) {
+				tasks[rec[2]].turns += added;
+			}
+			continue;
+		}
+
+		const legacy = /smmDaily:\s+(completion\.(?:leprecondo|heartstone|locket))\s+spent\s+(\d+)\s+turns\s+\((\d+)\s+of\s+(\d+)\s+completion turns today/.exec(line);
+		if (legacy) {
+			legacyRuns.push({
+				task: legacy[1],
+				runTurns: Number(legacy[2]) || 0,
+				phaseTurns: Number(legacy[3]) || 0,
+				cap: Number(legacy[4]) || DEFAULT_COMPLETION_CAP,
+			});
+		}
+	}
+
+	if (structuredTaskCount === 0 && legacyRuns.length > 0) {
+		for (const run of legacyRuns) {
+			tasks[run.task].runs += 1;
+			tasks[run.task].turns += run.runTurns;
+			if (run.phaseTurns > maxPhaseTurns) maxPhaseTurns = run.phaseTurns;
+			if (run.cap > 0) reportedCap = run.cap;
+		}
+	}
+
+	const summedTaskTurns =
+		tasks['completion.leprecondo'].turns +
+		tasks['completion.heartstone'].turns +
+		tasks['completion.locket'].turns;
+	const totalTurns = summary ? Math.max(summary.total, summedTaskTurns) : Math.max(maxPhaseTurns, summedTaskTurns);
+	const totalFreeFights = summary
+		? summary.freeFights
+		: tasks['completion.leprecondo'].freeFights +
+			tasks['completion.heartstone'].freeFights +
+			tasks['completion.locket'].freeFights;
+
+	return {
+		tasks,
+		summary,
+		reconciledTurns,
+		totalTurns,
+		totalFreeFights,
+		reportedCap,
+		usedStructuredOutput: structuredTaskCount > 0 || summary !== null,
+	};
+}
+
+/**
+ * Parse smmDaily journal files (tab-separated rows written by map_to_file on
+ * SmmDLine [int]). Tracks normal attempts, interrupted attempts, retries, and
+ * journaled paid turns across completionism tasks.
+ */
+function parseCompletionJournal(text) {
+	const lines = String(text || '').split(/\r?\n/);
+	const openBegin = {};
+	const tasks = {
+		'completion.leprecondo': { turns: 0, attempts: 0, interrupted: 0 },
+		'completion.heartstone': { turns: 0, attempts: 0, interrupted: 0 },
+		'completion.locket': { turns: 0, attempts: 0, interrupted: 0 },
+	};
+	let isJournal = false;
+	const noteLines = [];
+
+	for (const line of lines) {
+		if (!line.trim()) continue;
+		const cols = line.split('\t');
+		if (cols.length < 9 || !/^\d+$/.test(cols[0])) continue;
+		const event = cols[4];
+		if (!['BEGIN', 'END', 'SKIP', 'DRY', 'DONE', 'FAIL', 'STOP', 'NOTE', 'GAP', 'RETRY'].includes(event)) continue;
+		isJournal = true;
+		const task = cols[3];
+		const turns = Number(cols[5]) || 0;
+		const note = cols.slice(9).join('\t');
+
+		if (event === 'NOTE' && (note.includes('SMM_COMPLETION_TASK ') || note.includes('SMM_COMPLETION_SUMMARY '))) {
+			noteLines.push(note);
+		}
+		if (!COMPLETION_TURN_TASKS.has(task)) continue;
+
+		if (event === 'BEGIN') {
+			openBegin[task] = turns;
+			tasks[task].attempts += 1;
+		} else if (event === 'END') {
+			const interrupted = note.startsWith('interrupted;');
+			if (interrupted) tasks[task].interrupted += 1;
+			let delta = 0;
+			if (openBegin[task] !== undefined) {
+				delta = Math.max(0, turns - openBegin[task]);
+				delete openBegin[task];
+			} else {
+				const m = /(?:^|,\s*)turns (\d+)|(\d+) turns played since it began/.exec(note);
+				if (m) delta = Number(m[1] || m[2]) || 0;
+			}
+			tasks[task].turns += delta;
+		}
+	}
+
+	const totalTurns =
+		tasks['completion.leprecondo'].turns +
+		tasks['completion.heartstone'].turns +
+		tasks['completion.locket'].turns;
+	const interruptedAttempts =
+		tasks['completion.leprecondo'].interrupted +
+		tasks['completion.heartstone'].interrupted +
+		tasks['completion.locket'].interrupted;
+
+	return {
+		isJournal,
+		tasks,
+		totalTurns,
+		interruptedAttempts,
+		noteSummary: noteLines.length > 0 ? parseCompletionLog(noteLines.join('\n')) : null,
+	};
+}
+
+/**
+ * Pure opportunity-cost calculation for completionism turns against garbo's
+ * Barf Mountain turn value and the daily half-net spending cap.
+ */
+function computeOpportunityCost({
+	turns,
+	cap = DEFAULT_COMPLETION_CAP,
+	turnValue = DEFAULT_TURN_VALUE,
+	measuredBarfMpa = MEASURED_BARF_TURN_VALUE,
+	spendFraction = DEFAULT_SPEND_FRACTION,
+}) {
+	const safeTurns = Math.max(0, Math.round(Number(turns) || 0));
+	const safeCap = Math.max(0, Math.round(Number(cap) || 0));
+	const safeTurnValue = Math.max(0, Math.round(Number(turnValue) || 0));
+	const safeMeasured = Math.max(0, Math.round(Number(measuredBarfMpa) || 0));
+	const frac = clampSpendFraction(spendFraction);
+
+	const forgoneMeatConfigured = safeTurns * safeTurnValue;
+	const forgoneMeatMeasured = safeTurns * safeMeasured;
+	const capForgoneMeatConfigured = safeCap * safeTurnValue;
+	const capForgoneMeatMeasured = safeCap * safeMeasured;
+
+	return {
+		turns: safeTurns,
+		cap: safeCap,
+		capUtilization: safeCap > 0 ? Number((safeTurns / safeCap).toFixed(4)) : 0,
+		capExceeded: safeCap > 0 && safeTurns > safeCap,
+		fullCapObserved: safeCap > 0 && safeTurns >= safeCap,
+		turnValue: safeTurnValue,
+		measuredBarfMpa: safeMeasured,
+		spendFraction: frac,
+		forgoneMeatConfigured,
+		forgoneMeatMeasured,
+		capForgoneMeatConfigured,
+		capForgoneMeatMeasured,
+		spendCapImpactConfigured: Math.round(forgoneMeatConfigured * frac),
+		spendCapImpactMeasured: Math.round(forgoneMeatMeasured * frac),
+		capSpendCapImpactConfigured: Math.round(capForgoneMeatConfigured * frac),
+		capSpendCapImpactMeasured: Math.round(capForgoneMeatMeasured * frac),
+	};
+}
+
+function analyzeText(name, text, options = {}) {
+	const turnValue = options.turnValue ?? DEFAULT_TURN_VALUE;
+	const spendFraction = clampSpendFraction(options.spendFraction ?? DEFAULT_SPEND_FRACTION);
+	const journal = parseCompletionJournal(text);
+	const log = journal.isJournal && journal.noteSummary ? journal.noteSummary : parseCompletionLog(text);
+	const barf = journal.isJournal ? { paidTurns: 0, totalMeat: 0, meatPerTurn: null, last100MeatPerTurn: null, garboMarginalRaw: [] } : parseBarfSessionLog(text);
+
+	const cap = options.cap ?? log.reportedCap ?? DEFAULT_COMPLETION_CAP;
+	const turns = journal.isJournal
+		? Math.max(journal.totalTurns, log.totalTurns)
+		: log.totalTurns;
+	const underReportedTurns = journal.isJournal
+		? Math.max(0, journal.totalTurns - log.totalTurns)
+		: 0;
+	const measuredMpa = barf.meatPerTurn ?? MEASURED_BARF_TURN_VALUE;
+	const cost = computeOpportunityCost({
+		turns,
+		cap,
+		turnValue,
+		measuredBarfMpa: measuredMpa,
+		spendFraction,
+	});
+
+	return {
+		file: name,
+		kind: journal.isJournal ? 'journal' : 'session-log',
+		completionTurns: turns,
+		freeFightsExcluded: log.totalFreeFights,
+		interruptedAttempts: journal.interruptedAttempts,
+		reconciledTurns: log.reconciledTurns,
+		underReportedTurns,
+		byTask: {
+			leprecondo: journal.isJournal ? Math.max(journal.tasks['completion.leprecondo'].turns, log.tasks['completion.leprecondo'].turns) : log.tasks['completion.leprecondo'].turns,
+			heartstone: journal.isJournal ? Math.max(journal.tasks['completion.heartstone'].turns, log.tasks['completion.heartstone'].turns) : log.tasks['completion.heartstone'].turns,
+			locket: journal.isJournal ? Math.max(journal.tasks['completion.locket'].turns, log.tasks['completion.locket'].turns) : log.tasks['completion.locket'].turns,
+		},
+		barf,
+		barfMpaSource: barf.meatPerTurn !== null ? 'session-log' : 'documented-baseline-4592',
+		cost,
+	};
+}
+
+function analyzeFiles(filePaths, options = {}) {
+	const entries = filePaths.map((p) => {
+		const content = fs.readFileSync(p, 'utf8');
+		return analyzeText(path.basename(p), content, options);
+	});
+
+	const totalCompletionTurns = entries.reduce((sum, e) => sum + e.completionTurns, 0);
+	const totalFreeFightsExcluded = entries.reduce((sum, e) => sum + e.freeFightsExcluded, 0);
+	const totalBarfTurns = entries.reduce((sum, e) => sum + e.barf.paidTurns, 0);
+	const totalBarfMeat = entries.reduce((sum, e) => sum + e.barf.totalMeat, 0);
+	const aggregateBarfMpa = totalBarfTurns > 0 ? Math.round(totalBarfMeat / totalBarfTurns) : MEASURED_BARF_TURN_VALUE;
+	const cap = options.cap ?? entries.find((e) => e.cost.cap > 0)?.cost.cap ?? DEFAULT_COMPLETION_CAP;
+	const maxDailyCompletionTurns = entries.reduce((m, e) => Math.max(m, e.completionTurns), 0);
+	const fullCapObserved = entries.some((e) => e.cost.fullCapObserved);
+
+	const aggregateCost = computeOpportunityCost({
+		turns: totalCompletionTurns,
+		cap,
+		turnValue: options.turnValue ?? DEFAULT_TURN_VALUE,
+		measuredBarfMpa: aggregateBarfMpa,
+		spendFraction: options.spendFraction ?? DEFAULT_SPEND_FRACTION,
+	});
+
+	return {
+		files: entries,
+		aggregate: {
+			fileCount: entries.length,
+			totalCompletionTurns,
+			maxDailyCompletionTurns,
+			totalFreeFightsExcluded,
+			totalBarfTurns,
+			totalBarfMeat,
+			barfMpa: aggregateBarfMpa,
+			barfMpaSource: totalBarfTurns > 0 ? 'measured-session-logs' : 'documented-baseline-4592',
+			cap,
+			fullCapObserved,
+			anyCapExceeded: entries.some((e) => e.cost.capExceeded),
+			cost: aggregateCost,
+			wideningGate: fullCapObserved
+				? 'full cap observed in analyzed logs; review garbo opportunity cost and spending-cap impact before changing smm.daily.completionTurns'
+				: `full ${cap}-turn cap not yet observed (max ${maxDailyCompletionTurns} turns in analyzed logs); measure a full ${cap}-turn day against garbo before widening the sweep`,
+		},
+	};
+}
+
+function formatReport(result) {
+	const lines = [];
+	for (const f of result.files) {
+		lines.push(
+			`${f.file} [${f.kind}]: ${f.completionTurns}/${f.cost.cap} completion turns ` +
+			`(lep=${f.byTask.leprecondo}, heart=${f.byTask.heartstone}, locket=${f.byTask.locket}, freeExcluded=${f.freeFightsExcluded}` +
+			`${f.interruptedAttempts ? `, interrupted=${f.interruptedAttempts}` : ''}` +
+			`${f.underReportedTurns ? `, underReported=${f.underReportedTurns}` : ''}) | ` +
+			`garbo cost: ${f.cost.forgoneMeatConfigured.toLocaleString('en-US')} Meat @ ${f.cost.turnValue}/turn ` +
+			`(${f.cost.forgoneMeatMeasured.toLocaleString('en-US')} Meat @ ${f.cost.measuredBarfMpa}/turn [${f.barfMpaSource}]), ` +
+			`spend cap -${f.cost.spendCapImpactConfigured.toLocaleString('en-US')} Meat`
+		);
+	}
+	const agg = result.aggregate;
+	lines.push(
+		`TOTAL (${agg.fileCount} file${agg.fileCount === 1 ? '' : 's'}): ${agg.totalCompletionTurns} completion turns ` +
+		`(max day ${agg.maxDailyCompletionTurns}/${agg.cap}), ${agg.totalFreeFightsExcluded} zero-turn free fights excluded`
+	);
+	lines.push(
+		`OPPORTUNITY COST: ${agg.cost.forgoneMeatConfigured.toLocaleString('en-US')} Meat @ ${agg.cost.turnValue}/turn ` +
+		`(${agg.cost.forgoneMeatMeasured.toLocaleString('en-US')} Meat @ ${agg.barfMpa}/turn [${agg.barfMpaSource}]); ` +
+		`spend cap impact -${agg.cost.spendCapImpactConfigured.toLocaleString('en-US')} Meat`
+	);
+	lines.push(
+		`FULL ${agg.cap}-TURN CAP PROJECTION: ${agg.cost.capForgoneMeatConfigured.toLocaleString('en-US')} Meat @ ${agg.cost.turnValue}/turn ` +
+		`(${agg.cost.capForgoneMeatMeasured.toLocaleString('en-US')} Meat @ ${agg.barfMpa}/turn); ` +
+		`spend cap impact -${agg.cost.capSpendCapImpactConfigured.toLocaleString('en-US')} Meat`
+	);
+	lines.push(`GATE: ${agg.wideningGate}`);
+	return lines.join('\n');
+}
+
+function parseCliArgs(argv) {
+	const options = { json: false };
+	const files = [];
+	for (let i = 0; i < argv.length; i += 1) {
+		const arg = argv[i];
+		if (arg === '--json') options.json = true;
+		else if (arg === '--cap' && i + 1 < argv.length) options.cap = Number(argv[++i]);
+		else if (arg === '--turn-value' && i + 1 < argv.length) options.turnValue = Number(argv[++i]);
+		else if (arg === '--spend-fraction' && i + 1 < argv.length) options.spendFraction = Number(argv[++i]);
+		else if (arg === '-h' || arg === '--help') options.help = true;
+		else files.push(arg);
+	}
+	return { options, files };
+}
+
+if (require.main === module) {
+	const { options, files } = parseCliArgs(process.argv.slice(2));
+	if (options.help || files.length === 0) {
+		console.error('Usage: node tools/measure-completion-cost.cjs [--json] [--cap 100] [--turn-value 4500] [--spend-fraction 0.5] <file...>');
+		process.exit(options.help ? 0 : 1);
+	}
+	const result = analyzeFiles(files, options);
+	console.log(options.json ? JSON.stringify(result, null, 2) : formatReport(result));
+}
+
+module.exports = {
+	DEFAULT_TURN_VALUE,
+	MEASURED_BARF_TURN_VALUE,
+	DEFAULT_COMPLETION_CAP,
+	DEFAULT_SPEND_FRACTION,
+	parseBarfSessionLog,
+	parseCompletionLog,
+	parseCompletionJournal,
+	computeOpportunityCost,
+	analyzeText,
+	analyzeFiles,
+	formatReport,
+	parseCliArgs,
+};

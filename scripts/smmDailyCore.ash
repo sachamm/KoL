@@ -489,6 +489,7 @@ string smmDStopRun;           // a task sets this to end the run after itself
 string smmDHookBeforeTask;    // void fn(string id): set by the gate (MP floor)
 string smmDHookRunStart;      // void fn(): set by the task files (prompt presets)
 string smmDHookRunEnd;        // void fn()
+string smmDHookInterrupted;   // void fn(string task, int beginTurns, int nowTurns): reconcile interrupted task counters
 
 string smmDPreflight() {
 	if (smmDTestMode) return "";
@@ -627,8 +628,10 @@ void smmDCloseInterrupted() {
 	int open = smmDJournalOpenSeq();
 	if (open == 0) return;
 	SmmDLine begin = smmDJournal[open];
-	int turns = max(0, total_turns_played() - begin.turns);
+	int nowTurns = total_turns_played();
+	int turns = max(0, nowTurns - begin.turns);
 	boolean museum = (smmDTaskIndex contains begin.task) && smmDTasks[smmDTaskIndex[begin.task]].museum;
+	if (smmDHookInterrupted != "") call void smmDHookInterrupted(begin.task, begin.turns, nowTurns);
  smmDCheckpoint(begin.task, "END", "interrupted; closed by the next run, " + turns + " turns played since it began",
   smmDGet("_smm.daily.tries." + begin.task).to_int(), false, false,
   smmDMuseumTurnsUsed() + (museum ? turns : 0), "interrupted; outcome unconfirmed");
