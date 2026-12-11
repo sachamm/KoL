@@ -1115,6 +1115,9 @@ string smmDAskFaxReady() {
 }
 
 void smmDAskFax() {
+	// smmDCompletionFaxReady already says not ready when headless; kept here too,
+	// because a headless console prompt ignores the timeout and would hold the run.
+	if (is_headless()) return;
 	monster target = smmCFaxTargetNow(true);
 	if (target == $monster[none]) {
 		print("smmDaily: ask.fax: no fax target now (a held photocopy or no faxable monster the locket lacks); nothing to ask.", "gray");
@@ -1147,7 +1150,7 @@ void smmDCompletionFax() {
 	if (smmDGet(kSmmCFaxAllowedKey) == "") smmCFaxAsk(target); // the start-of-run question did not run (a run of this task alone)
 	string refusal = smmCFaxRefusal(smmDGet(kSmmCFaxAllowedKey), target);
 	if (refusal != "") {
-		print("smmDaily: completion.fax: " + refusal + " The fax stays as it is.", "gray");
+		print("smmDaily: completion.fax: " + refusal + " The fax stays as it is. To be asked again today, clear _smm.completion.faxAllowed and run smmdaily run completion.fax from the GUI.", "gray");
 		smmDSet(kSmmCFaxKey, "not asked");
 		return;
 	}
