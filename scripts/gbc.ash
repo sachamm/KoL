@@ -58,7 +58,7 @@ void grindGingerbread(boolean takeShortcut, location noonLoc, int noonChoice, lo
 	while (turnsUsed == 0 && takeShortcut) {
 		print("grindGingerbread: TAKING SHORTCUT", "blue");
 		set_property("choiceAdventure1215", "1"); // set the clock forward
-		adv1($location[Gingerbread Civic Center], 0, "");
+		smmAdv1($location[Gingerbread Civic Center], 0, "");
 		turnsUsed = effectiveGingerbreadCityTurns();
 	}
 
@@ -139,12 +139,13 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 			familiarString = "item";
 		// we want the redirection, but we don't want any of the auto dressup stuff
 		automate_dressup(kGrindLocation, "", "chocolate lab", "sprinkle");
+		smmDRequestDebuffCleanup();
 
 		// SHORTCUT
 		while (turnsUsed == 0 && takeShortcut) {
 			print("TAKING SHORTCUT", "blue");
 			set_property("choiceAdventure1215", "1"); // set the clock forward
-			adv1($location[Gingerbread Civic Center], 0, "");
+			smmAdv1($location[Gingerbread Civic Center], 0, "");
 			turnsUsed = effectiveGingerbreadCityTurns();
 		}
 
@@ -163,17 +164,17 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 
 			if (progressBlackmail && get_property("gingerLawChoice").to_int() >= 3 && !have_item($item[teethpick]) && !"gingerBlackmailAccomplished".get_property().to_boolean()) {
 				set_property("choiceAdventure1206", "4"); // buy teethpick
-				adv1($location[Gingerbread Industrial Zone], 1, "");
+				smmAdv1($location[Gingerbread Industrial Zone], 1, "");
 			} else if (progressBlackmail && have_item($item[fruit-leather negatives])) {
 				set_property("choiceAdventure1208", "8"); // retail district: drop off negatives -- gingerPhotoTaken=true???
-				adv1($location[Gingerbread Upscale Retail District], 1, "");
+				smmAdv1($location[Gingerbread Upscale Retail District], 1, "");
 			} else if (progressBlackmail && to_boolean(get_property("gingerNegativesDropped")) && !to_boolean(get_property("gingerBlackmailAccomplished")) && !have_item($item[gingerbread blackmail photos])) {
 				//} else if (progressBlackmail && to_boolean(get_property("gingerNegativesGiven")) && !to_boolean(get_property("gingerBlackmailAccomplished")) && !have_item($item[gingerbread blackmail photos])) {
 				set_property("choiceAdventure1208", "8"); // retail district: pick up photos
-				adv1($location[Gingerbread Upscale Retail District], 1, "");
+				smmAdv1($location[Gingerbread Upscale Retail District], 1, "");
 			} else if (progressBlackmail && have_item($item[gingerbread blackmail photos])) {
 				set_property("choiceAdventure1202", "4"); // civic center: blackmail
-				adv1($location[Gingerbread Civic Center], 1, "");
+				smmAdv1($location[Gingerbread Civic Center], 1, "");
 
 			// DEFAULT
 			} else {
@@ -183,7 +184,7 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 
 				// retail district: gingerbread dog treat
 				set_property("choiceAdventure1208", "1");
-				adv1($location[Gingerbread Upscale Retail District], 1, "");
+				smmAdv1($location[Gingerbread Upscale Retail District], 1, "");
 
 				// retail district: outfit pieces gingerbread tophat, waistcoat,trousers
 // 				set_property("choiceAdventure1208", "4"); // 4 or 5 or 6
@@ -206,21 +207,21 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 			print("MIDNIGHT", "blue");
 			if (progressBlackmail && to_boolean(get_property("gingerSubwayLineUnlocked")) && !to_boolean(get_property("gingerPhotoTaken"))) {
 				set_property("choiceAdventure1205", "4");
-				adv1($location[Gingerbread Train Station], -1, ""); // ride new line
+				smmAdv1($location[Gingerbread Train Station], -1, ""); // ride new line
 				set_property("gingerPhotoTaken", "true");
 			} else if (progressBlackmail && !to_boolean(get_property("gingerSubwayLineUnlocked"))) {
 				set_property("choiceAdventure1205", "1");
-				adv1($location[Gingerbread Train Station], -1, ""); // lay track
+				smmAdv1($location[Gingerbread Train Station], -1, ""); // lay track
 			} else if (progressBlackmail && to_int(get_property("gingerLawChoice")) < 3) {
 				set_property("choiceAdventure1203", "1");
-				adv1($location[Gingerbread Civic Center], -1, ""); // study law
+				smmAdv1($location[Gingerbread Civic Center], -1, ""); // study law
 			} else if (progressBlackmail && have_item($item[teethpick]) && to_int(get_property("gingerDigCount")) < 7) {
 				set_property("choiceAdventure1205", "5");
-				adv1($location[Gingerbread Train Station], -1, ""); // dig
+				smmAdv1($location[Gingerbread Train Station], -1, ""); // dig
 			} else {
 				if (have_item($item[pumpkin spice candle])) {
 					set_property("choiceAdventure1205", "2");
-					adv1($location[Gingerbread Train Station], -1, ""); // broken chocolate pocketwatch
+					smmAdv1($location[Gingerbread Train Station], -1, ""); // broken chocolate pocketwatch
 				} else {
 					// high-end ginger wine
 					// 					saveOutfit(false);
@@ -242,7 +243,7 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 
 					// counterfeit city
 					set_property("choiceAdventure1203", "2");
-					adv1($location[Gingerbread Civic Center], -1, "");
+					smmAdv1($location[Gingerbread Civic Center], -1, "");
 				}
 			}
 			turnsUsed = effectiveGingerbreadCityTurns();
@@ -287,34 +288,39 @@ void grindSprinkles() {
 		use_if_needed($item[tainted icing], $effect[Iced and Tainted], 30 - turnsUsed);
 
 		// MORNING
+		smmDRequestDebuffCleanup();
 		while (turnsUsed < 9) {
-			adventure(9 - turnsUsed, $location[Gingerbread Upscale Retail District]);
+			smmAdventure(9 - turnsUsed, $location[Gingerbread Upscale Retail District], "");
 			turnsUsed = effectiveGingerbreadCityTurns();
 		}
 
 		// NOON
 		turnsUsed = effectiveGingerbreadCityTurns();
+		smmDRequestDebuffCleanup();
 		if (turnsUsed == 9) {
-			adv1($location[Gingerbread Train Station], 0);
+			smmAdv1($location[Gingerbread Train Station], 0, "");
 		}
 
 		// AFTERNOON/EVENING
 		turnsUsed = effectiveGingerbreadCityTurns();
+		smmDRequestDebuffCleanup();
 		while (turnsUsed >= 10 && turnsUsed < 19) {
-			adventure(19 - turnsUsed, $location[Gingerbread Sewers]);
+			smmAdventure(19 - turnsUsed, $location[Gingerbread Sewers], "");
 			turnsUsed = effectiveGingerbreadCityTurns();
 		}
 
 		// MIDNIGHT
 		turnsUsed = effectiveGingerbreadCityTurns();
+		smmDRequestDebuffCleanup();
 		if (turnsUsed == 19) {
-			adventure(1, $location[Gingerbread Upscale Retail District]);
+			smmAdventure(1, $location[Gingerbread Upscale Retail District], "");
 		}
 
 		// AFTER MIDNIGHT
 		turnsUsed = effectiveGingerbreadCityTurns();
+		smmDRequestDebuffCleanup();
 		if (turnsUsed >= 20)
-			adventure(15, $location[Gingerbread Sewers]);
+			smmAdventure(15, $location[Gingerbread Sewers], "");
 	} finally {
 		remove_property("choiceAdventure1204");
 		remove_property("choiceAdventure1209");
@@ -447,7 +453,8 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 	// ADVENTURE!
 	// MORNING
 	while (turnsUsed < 9) {
-		adventure(9 - turnsUsed, $location[Gingerbread Industrial Zone]);
+		smmDRequestDebuffCleanup();
+		smmAdventure(9 - turnsUsed, $location[Gingerbread Industrial Zone], "");
 		turnsUsed = effectiveGingerbreadCityTurns();
 	}
 
@@ -460,7 +467,8 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 	// AFTERNOON
 	turnsUsed = effectiveGingerbreadCityTurns();
 	while (turnsUsed >= 10 && turnsUsed < 19) {
-		adventure(1, $location[Gingerbread Sewers]);
+		smmDRequestDebuffCleanup();
+		smmAdventure(1, $location[Gingerbread Sewers], "");
 		turnsUsed = effectiveGingerbreadCityTurns();
 	}
 
@@ -473,7 +481,8 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 	// AFTER MIDNIGHT
 	turnsUsed = effectiveGingerbreadCityTurns();
 	while (turnsUsed >= 20 && turnsUsed <= 31) {
-		adventure(1, $location[Gingerbread Sewers]);
+		smmDRequestDebuffCleanup();
+		smmAdventure(1, $location[Gingerbread Sewers], "");
 		turnsUsed = effectiveGingerbreadCityTurns();
 		if (last_monster() == $monster[gingerbread alligator])
 			abort("try copying alligator!");

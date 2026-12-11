@@ -544,26 +544,37 @@ int smmDZoneHpAbortPercent(location loc) {
 }
 
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
-int smmDFightHpTarget(location loc, int atLeast) {
+int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
 	if (loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0)
 		return min(my_maxhp(), max(0, atLeast));
-	int target = smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent(loc), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"));
+	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"));
 	return min(my_maxhp(), max(target, atLeast));
 }
 
-// Resolve the target in the outfit that will enter the encounter.
+int smmDFightHpTarget(location loc, int atLeast) { return smmDFightHpTarget(loc, atLeast, 0); }
+
+// Only a caller that previously requested debuff removal can acquire a cure.
+// Defer it to entry because curing Beaten Up can itself restore HP.
+boolean smmDCleanupRequested;
+void smmDRequestDebuffCleanup() {
+	smmDCleanupRequested = isBeatenUp() || isPoisoned() || have_effect($effect[Teleportitis]) > 0;
+}
 void smmDPrepareDebuffs(location loc) {
-	// PirateRealm uses poison and Beaten Up to stay under its stat ceiling.
-	if (loc.zone == "PirateRealm" || loc.zone == "FantasyRealm") return;
-	ensureNotDebuffed();
+	boolean requested = smmDCleanupRequested || get_property("smm.nativeAdventurePrep") == "cleanup";
+	smmDCleanupRequested = false;
+	if (get_property("smm.nativeAdventurePrep") == "cleanup") set_property("smm.nativeAdventurePrep", "prepare");
+	if (requested && loc.zone != "PirateRealm" && loc.zone != "FantasyRealm") {
+		ensureNotDebuffed();
+	}
+	else if (smmDDeliberateBeatenUp(smmDBeatenUpTurns(), smmDGet("lastEncounter"))) smmDCureBeatenUp();
 }
 
-void smmDCombatPrepare(location loc, int atLeast) {
+void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
 	smmDRequireActiveDay();
 	if (current_round() > 0 || handling_choice()) return;
 	if (get_property("smm.daily.active") == "") {
 		smmDPrepareDebuffs(loc);
-		haveAtLeastHPWithMPRestore(smmDFightHpTarget(loc, atLeast));
+		haveAtLeastHPWithMPRestore(smmDFightHpTarget(loc, atLeast, macroAbortPercent));
 		return;
 	}
 	string grind = get_property("_smm.grind.active");
@@ -572,7 +583,7 @@ void smmDCombatPrepare(location loc, int atLeast) {
  smmDFreeMP(min(my_maxmp(), max(100, smmDSettingInt("mpLow"))));
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	smmDPrepareDebuffs(loc);
-	int target = smmDFightHpTarget(loc, atLeast);
+	int target = smmDFightHpTarget(loc, atLeast, macroAbortPercent);
  // Enough MP for the Cocoons the heal needs (1,000 HP each), plus 100 for the fight.
  int missing = max(0, target - my_hp());
  if (missing > 0 && have_skill($skill[Cannelloni Cocoon])) {
@@ -585,6 +596,7 @@ void smmDCombatPrepare(location loc, int atLeast) {
 	if (!healingReady || my_hp() < target)
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
 }
+void smmDCombatPrepare(location loc, int atLeast) { smmDCombatPrepare(loc, atLeast, 0); }
 void smmDCombatPrepare(location loc) { smmDCombatPrepare(loc, 0); }
 void smmDPrepareMonster(monster foe) {
 	clear(smmDRedirectMonsters);

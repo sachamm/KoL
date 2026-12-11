@@ -454,6 +454,28 @@ string smmMapHold(string why) {
 	return "";
 }
 
+// A native multi-turn adventure calls the hook in a separate interpreter on
+// each turn. Scope standalone preparation to this request and restore on exit.
+string smmNativePrepContext(location loc) {
+	string prior = get_property("smm.nativeAdventurePrep");
+	// With a custom hook, retain the caller's bounded preparation before entry.
+	if (!get_property("betweenBattleScript").to_lower_case().ends_with("smmpreadventure.ash")) smmDCombatPrepare(loc);
+	set_property("smm.nativeAdventurePrep", smmDCleanupRequested ? "cleanup" : "prepare");
+	smmDCleanupRequested = false;
+	return prior;
+}
+boolean smmAdventure(int turns, location loc, string combat) {
+	if (turns <= 0) return adventure(turns, loc, combat);
+	string prior = smmNativePrepContext(loc);
+	try { return adventure(turns, loc, combat); }
+	finally { set_property("smm.nativeAdventurePrep", prior); }
+}
+boolean smmAdv1(location loc, int cost, string combat) {
+	string prior = smmNativePrepContext(loc);
+	try { return adv1(loc, cost, combat); }
+	finally { set_property("smm.nativeAdventurePrep", prior); }
+}
+
 // Raw requests bypass KoLmafia's between-battle hook. Run the checks that can
 // change equipment before calculating HP in the final outfit.
 string smmZoneRequest(location where, string url) {
@@ -2205,7 +2227,7 @@ boolean redirectAdventure(location aLocation, int turnCount, string scriptString
 	assert(aLocation != $location[none], "redirectAdventure(location, string, int): can't adventure at location none");
 
 	if (inRonin()) { // no redirect in ronin, ever
-		boolean adventureWasSuccessful = adventure(turnCount, aLocation);
+		boolean adventureWasSuccessful = smmAdventure(turnCount, aLocation, "");
 		assert(adventureWasSuccessful, "redirectAdventure (in ronin!): failed adventuring in " + aLocation);
 		return true;
 	}
