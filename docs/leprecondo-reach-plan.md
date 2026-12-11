@@ -1,6 +1,6 @@
 # Leprecondo pieces out of reach: plan
 
-Sacha asked on 2026-12-10 for a plan for the sensory deprivation tank and the clan dungeon run (issue #165). This is that plan. Nothing here is built yet; each step gets its own pull request.
+Sacha asked on 2026-12-10 for a plan for the sensory deprivation tank and the clan dungeon run (issue #165). This is that plan. Steps 1 and 2 are built in `scripts/smmCompletion.ash` (`completion.leprecondo`); step 3 waits for an ascension.
 
 ## Where things stand
 
@@ -21,25 +21,28 @@ Rules that apply to every step: the first piece found on a day takes 6 encounter
 
 **Why it is missed.** The Marinara Trench is underwater, and the sweep enters an underwater zone only while Fishy is active. Fishy comes from garbo's fishy pipe (10 turns, used during garbo on 2026-12-10), and the turns left at rollover feed the next day's `fishing` task in phase 3. By phase 4 (completion) Fishy has run out. The sea map is already bought.
 
-**Plan.** On a day when the tank is missing, no piece has been found yet and Fishy is active, the `fishing` task spends its first 6 Fishy turns in The Marinara Trench with the Leprecondo in inventory, then goes on with its usual sea grind.
+**What the first plan got wrong.** It meant to have the `fishing` task spend 6 Fishy turns in the Trench. That task does not run in practice: garbo uses the fishy pipe's Fishy during its own turns, and none is left for the next day.
 
-- It moves 6 Fishy turns from the usual fishing target to the Trench. No extra turns are spent.
-- Breathing gear comes from the dressup's underwater handling (#232).
-- Turns count toward `smm.completion.leprecondoTried.15`, so the 18-turn give-up still applies.
-- If a day has too little Fishy left (under 7 turns), it waits for a better day.
+**Built.** `completion.leprecondo` enters The Marinara Trench without Fishy. Without Fishy each underwater encounter costs 2 turns (KoLmafia `AdventureRequest`), so the worker's 6 turns a day give 3 encounters, and the 6 encounters the piece needs take two days (progress carries over).
 
-**Check.** Expect `leprecondoDiscovered` to gain 15 after one such day.
+- It needs a way to breathe: an effect that lets the character breathe underwater, or owned breathing gear, which it puts on for the visit and takes off after.
+- The familiar goes home unless it can breathe underwater, and comes back after. The toy Cupid bow does not ride along underwater.
+- Turns count toward `smm.completion.leprecondoTried.15`, so the 18-turn give-up still applies (9 encounters).
+
+**Check.** Expect `leprecondoDiscovered` to gain 15 within two or three days.
 
 ## 2. The Hobopolis run for the wet bar
 
 **What it needs.** The Purple Light District is one of Hobopolis's side areas. It opens only after the clan's Hobopolis instance has its sewer cleared and enough hobos killed in Town Square. Every kill there uses up the clan's shared Hobopolis progress, and its noncombats spend clan resources. So this is clan play, not a solo grind.
 
-**Plan.**
+**Built.** `completion.leprecondo` may enter The Purple Light District for the wet bar only; Hobopolis and the Clan Basement stay on `smm.daily.completionSkipZones` for every other sweep.
 
-1. **Read-only check.** A `completion.read` line reads the clan's Hobopolis state (the raid log, read-only) and reports whether The Purple Light District is open and how many hobos are left there.
-2. **No clan ask.** Sacha, 2026-12-10: adventuring in Hobopolis is normal member play and needs no clan-chat ask (unlike changing the fax).
-3. **The run.** On a day with no piece found yet, spend up to 6 encounters in The Purple Light District with the Leprecondo in inventory, using the clan's usual noncombat choices (never the ones that spend clan items). Stop as soon as `leprecondoDiscovered` gains 26.
-4. Remove The Purple Light District from the skip list for this worker only. The locket sweep keeps skipping all clan dungeons.
+1. **No clan ask.** Sacha, 2026-12-10: adventuring in Hobopolis is normal member play and needs no clan-chat ask (unlike changing the fax).
+2. **Choices.** For the visit only, the worker sets these choices (by KoLmafia number) and puts the old values back after: 219 The Furtivity of My City, option 1 (fight a sleaze hobo); 223 Getting Clubbed, option 1 (try to get inside); 224 Exclusive!, option 1 (fight a sleaze hobo); 205 Van, Damn, option 2 (walk away from Chester, no turn used). It never picks the options that spend clan Meat, move trash or change the club's popularity.
+3. **Chester.** When the zone is clear of hobos, every visit is Chester's van. The worker then stops and leaves the zone alone for the day; the boss is for the clan's raid.
+4. **Not opened.** KoLmafia cannot tell whether the clan has opened the zone (1,250 hobos killed in Town Square). If it is closed, the first visit is refused, no turn is spent, and the zone is skipped for the rest of the day.
+5. **Lucky!** The worker stays out while Lucky! is active, so it is not spent on the zone's lucky noncombat.
+6. It shares the worker's 6 turns and its one-piece-a-day rule with the tank. Kills here count toward the clan's Hobopolis progress like any member's.
 
 ## 3. The wartime pieces: wait for an ascension
 

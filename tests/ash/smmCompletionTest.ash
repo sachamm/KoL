@@ -233,7 +233,18 @@ void main() {
 	check(smmCFurniturePick(lacking, blocked, tried) == 10, "a piece past the give-up line is left for a look by hand");
 	boolean [int] early = smmCFurnitureMissing("7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27");
 	check(count(early) == 6 && smmCFurniturePick(early, blocked, tried) == 0, "the six any-zone pieces have no zone to search");
-	check(smmCFurnitureBlock(26) != "" && smmCFurnitureBlock(27) != "" && smmCFurnitureBlock(7) != "", "clan dungeons and the sea floor without Fishy are out of reach");
+	check(smmCFurnitureBlock(27) != "" && smmCFurnitureBlock(7) != "", "Dreadsylvania and the sea floor with nothing to breathe are out of reach");
+	check(smmCFurnitureBlock(26) == "", "the Purple Light District is open to the wet bar search (KoLmafia cannot tell logged out whether the clan opened it; a closed zone refuses the first visit)");
+	check(smmCFurnitureUnderwaterBlock(false, 0, false) == "", "a dry zone needs no breathing");
+	check(smmCFurnitureUnderwaterBlock(true, 0, true) == "" && smmCFurnitureUnderwaterBlock(true, 5, false) == "", "underwater, owned gear or a breathing effect is enough; Fishy is not needed (2026-12-10)");
+	check(smmCFurnitureUnderwaterBlock(true, 0, false) != "", "underwater with no way to breathe is out of reach");
+	check(smmCFurnitureClanZone("The Purple Light District") && !smmCFurnitureClanZone("The Ancient Hobo Burial Ground"), "only the wet bar's zone may enter Hobopolis");
+	check(smmCSkipListWithout("Spacegate|hobopolis|Dreadsylvania", "Hobopolis") == "Spacegate|Dreadsylvania", "the skip list loses Hobopolis in any letter case and keeps the rest");
+	check(smmCSkipReason("The Purple Light District", "Hobopolis", "Clan Basement", "underground", 75.0, false, true, smmCSkipListWithout(smmCSkipListWithout("Hobopolis|Clan Basement|Spacegate", "Hobopolis"), "Clan Basement"), "") == "", "the Purple Light District passes once Hobopolis and its parent, the Clan Basement, are off the list and noncombats are answered");
+	check(smmCSkipReason("The Purple Light District", "Hobopolis", "Clan Basement", "underground", 75.0, false, true, smmCSkipListWithout("Hobopolis|Clan Basement", "Hobopolis"), "") != "", "the Clan Basement parent alone still blocks");
+	check(smmCPldBlock(true) != "" && smmCPldBlock(false) == "", "Lucky! keeps the sweep out of the Purple Light District");
+	check(kSmmCPldChoices[205] == 2 && kSmmCPldChoices[219] == 1 && kSmmCPldChoices[223] == 1 && kSmmCPldChoices[224] == 1, "Purple Light District choices fight hobos and walk away from Chester");
+	check(smmCListed(kSmmCPldVan, "Van, Damn") && !smmCListed(kSmmCPldVan, "Getting Clubbed"), "Chester's van stops the piece for the day");
 
 	// toy Cupid bow
 	check(smmDSettingBool("completionCupidBow"), "the bow rides by default");
