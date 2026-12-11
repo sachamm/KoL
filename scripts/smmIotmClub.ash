@@ -15,20 +15,95 @@ record SmmIRClubValue {
  string option_label;
 };
 
+record SmmIRClubChain {
+ boolean complete;
+ float gross_reward;
+ float displaced_native;
+ int paid_turns;
+ float turn_value;
+ float combat_cost;
+ int block_mp;
+ float mp_value;
+ float gear_displacement;
+ float followup_delta;
+};
+
+record SmmIRClubQuote {
+ boolean valid;
+ float net;
+ float total_cost;
+ string reason;
+};
+
 string smmIRClubKind(string id) {
  return id.starts_with("across.") ? "club.across" : id.starts_with("nextweek.") ? "club.nextweek" : id.starts_with("backtime.") ? "club.backtime" : "";
 }
 skill smmIRClubSkill(string kind) { return kind=="club.across" ? to_skill(7582) : kind=="club.nextweek" ? to_skill(7583) : kind=="club.backtime" ? to_skill(7584) : $skill[none]; }
 string smmIRClubCounter(string kind) { return kind=="club.across" ? "_clubEmBattlefieldUsed" : kind=="club.nextweek" ? "_clubEmNextWeekUsed" : "_clubEmTimeUsed"; }
 
+string smmIRClubRejectReason(string kind,SmmIRClubValue row,string context,int now,int age) {
+ if (smmIRClubSkill(kind)==$skill[none]) return "unknown club kind";
+ if (!row.complete) return "incomplete full-chain evidence";
+ if (row.zone==$location[none]) return "missing zone";
+ if (row.carrier==$monster[none] || row.carrier.boss || !row.carrier.copyable
+     || row.carrier.attributes.contains_text("NOINSTAKILL") || (gkNoInstaKillMonsters contains row.carrier)) return "ineligible carrier";
+ if (!(row.net>0 && row.net<=1000000000.0)) return "invalid net value";
+ if (row.mp<0) return "negative mp";
+ if (context=="" || row.context!=context) return "context mismatch";
+ if (!smmForcedNcFresh(row.measured,now,age,row.evidence)) return "stale or undated evidence";
+ if (kind=="club.across") {
+  if (row.horizon!=0) return "across horizon must be zero";
+  if (row.target==$monster[none]) return "missing across target";
+  if (row.choice_id<=0 || row.choice_id==1557 || row.choice_id==1562) return "invalid across choice id";
+  if (row.option_label=="") return "missing across option label";
+  if (!entity_decode(row.option_label).to_lower_case().contains_text(row.target.to_string().to_lower_case())) return "across option label does not name target";
+  return "";
+ }
+ if (row.target!=$monster[none] || row.choice_id!=0 || row.option_label!="") return "unexpected across fields";
+ if (kind=="club.nextweek") return row.horizon>=8 && row.horizon<=20 ? "" : "nextweek horizon out of bounds";
+ return row.horizon==0 ? "" : "backtime horizon must be zero";
+}
+
 boolean smmIRClubFresh(string kind,SmmIRClubValue row,string context,int now,int age) {
- if (smmIRClubSkill(kind)==$skill[none] || !row.complete || row.zone==$location[none] || row.carrier==$monster[none]
-     || row.carrier.boss || !row.carrier.copyable || row.carrier.attributes.contains_text("NOINSTAKILL") || (gkNoInstaKillMonsters contains row.carrier)
-     || row.net<=0 || row.net>1000000000.0 || row.mp<0 || row.context!=context || context==""
-     || !smmForcedNcFresh(row.measured,now,age,row.evidence)) return false;
- if (kind=="club.across") return row.horizon==0 && row.target!=$monster[none] && row.choice_id>0 && row.option_label!="";
- if (row.target!=$monster[none] || row.choice_id!=0 || row.option_label!="") return false;
- return kind=="club.nextweek" ? row.horizon>=8 && row.horizon<=20 : row.horizon==0;
+ return smmIRClubRejectReason(kind,row,context,now,age)=="";
+}
+
+SmmIRClubQuote smmIRClubEvaluateChain(string kind,int horizon,SmmIRClubChain chain) {
+ SmmIRClubQuote quote;
+ if (smmIRClubSkill(kind)==$skill[none]) { quote.reason="unknown club kind"; return quote; }
+ if (!chain.complete) { quote.reason="incomplete full-chain inputs"; return quote; }
+ if (!(chain.gross_reward>=0 && chain.gross_reward<=1000000000.0) || !(chain.displaced_native>=0 && chain.displaced_native<=1000000000.0)
+     || !(chain.turn_value>=0 && chain.turn_value<=1000000000.0) || !(chain.combat_cost>=0 && chain.combat_cost<=1000000000.0)
+     || chain.block_mp<0 || !(chain.mp_value>=0 && chain.mp_value<=1000000000.0)
+     || !(chain.gear_displacement>=0 && chain.gear_displacement<=1000000000.0)
+     || !(chain.followup_delta>=-1000000000.0 && chain.followup_delta<=1000000000.0)) {
+  quote.reason="invalid chain component"; return quote;
+ }
+ if (kind=="club.across") {
+  if (horizon!=0 || chain.paid_turns<1 || chain.followup_delta!=0) { quote.reason="invalid across turn model"; return quote; }
+ } else if (kind=="club.nextweek") {
+  if (horizon<8 || horizon>20 || chain.paid_turns<horizon+1) { quote.reason="invalid nextweek horizon or turns"; return quote; }
+ } else if (horizon!=0 || chain.paid_turns!=0 || chain.followup_delta!=0) {
+  quote.reason="invalid backtime turn model"; return quote;
+ }
+ int combats=max(1,chain.paid_turns);
+ quote.total_cost=chain.displaced_native+chain.paid_turns*chain.turn_value+combats*chain.combat_cost
+     +chain.block_mp*chain.mp_value+chain.gear_displacement;
+ quote.net=chain.gross_reward+(kind=="club.nextweek" ? chain.followup_delta : 0.0)-quote.total_cost;
+ if (!(quote.net>0 && quote.net<=1000000000.0)) { quote.reason="non-positive marginal net"; return quote; }
+ quote.valid=true;
+ return quote;
+}
+
+string smmIRClubBest(SmmIRClubValue [string] rows,string [string] contexts,int now,int age) {
+ string best; float bestNet;
+ foreach id, row in rows {
+  if (!smmRPIdentifier(id) || !(contexts contains id)) continue;
+  string kind=smmIRClubKind(id);
+  if (!smmIRClubFresh(kind,row,contexts[id],now,age)) continue;
+  if (best=="" || row.net>bestNet || (row.net==bestNet && id<best)) { best=id; bestNet=row.net; }
+ }
+ return best;
 }
 
 string smmIRClubContext(SmmIRClubValue row) {
@@ -54,14 +129,17 @@ string smmIRClubKey(SmmIRClubValue row) {
 }
 
 boolean smmIRClubReady(string kind,SmmIRClubValue row) {
- if (my_id()<1 || current_round()>0 || handling_choice() || isOverdrunk() || have_effect($effect[Beaten Up])>0
-     || have_effect($effect[Lucky!])>0 || get_property("noncombatForcers")!="" || my_hp()<my_maxhp()/3 || my_mp()<30
+ skill sk=smmIRClubSkill(kind);
+ if (my_id()<1 || sk==$skill[none] || !have_skill(sk) || sk.dailylimit==0 || current_round()>0 || handling_choice() || isOverdrunk()
+     || have_effect($effect[Beaten Up])>0 || have_effect($effect[Lucky!])>0 || get_property("noncombatForcers")!=""
+     || (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")
+     || my_hp()<my_maxhp()/3 || my_mp()<30 || my_adventures()<row.horizon+1
      || my_familiar()==$familiar[Sword of S Words] || equipped_item($slot[weapon])!=$item[legendary seal-clubbing club]
      || equipped_amount($item[Peridot of Peril])<1 || !smmIRPeridotReady(row.zone) || row.zone.combat_percent<100
-     || appearance_rates(row.zone)[row.carrier]<=0 || row.mp>smmIRMPAvailable()) return false;
+     || appearance_rates(row.zone)[row.carrier]<=0 || max(row.mp,mp_cost(sk))>smmIRMPAvailable()) return false;
  int age=get_property("smm.IR.clubMaxAgeDays")=="" ? 30 : get_property("smm.IR.clubMaxAgeDays").to_int();
  if (!smmIRClubFresh(kind,row,smmIRClubContext(row),now_to_int()/1000,age)
-     || smmRPAllowedSkillUses(smmIRClubSkill(kind),1)<1 || smmIRPaidRemaining()<row.horizon+1) return false;
+     || smmRPAllowedSkillUses(sk,1)<1 || smmIRPaidRemaining()<row.horizon+1) return false;
  if (kind=="club.nextweek" && get_property("clubEmNextWeekMonster")!="") return false;
  return kind!="club.across" || (get_location_monsters(row.zone) contains row.target) && to_location(get_property("lastAdventure"))==row.zone;
 }
@@ -89,14 +167,16 @@ void smmIRGenerateClub() {
   smmIRAdd(action,"Evidenced legendary club: "+id,work,row.net,0,smmRPSkillResource(work.cast),1);
   if (smmIRActions contains action) {
    smmIRActions[action].costs["route.peridot."+row.zone.to_int()]=1;
-   if (row.mp>0) { smmIRActions[action].costs["mp.current"]=row.mp; smmIRActions[action].costs["route.mp"]=row.mp; }
+   int mp=max(row.mp,smmIRExplicitMP(work));
+   if (mp>0) { smmIRActions[action].costs["mp.current"]=mp; smmIRActions[action].costs["route.mp"]=mp; }
   }
  }
 }
 
 boolean smmIRClubDispatch(SmmIRWork work) {
+ if (my_id()<1 || work.batch!=0) return false;
  SmmIRClubValue [string] rows=smmIRClubValues();
- if (work.batch!=0 || !(rows contains work.counter)) return false;
+ if (!(rows contains work.counter)) return false;
  SmmIRClubValue row=rows[work.counter];
  if (work.kind!=smmIRClubKind(work.counter) || work.parameters!=smmIRClubKey(row) || work.cast!=smmIRClubSkill(work.kind)
      || work.zone!=row.zone || work.foe!=row.carrier || work.option!=row.horizon || !smmIRClubReady(work.kind,row)
@@ -125,21 +205,23 @@ boolean smmIRClubDispatch(SmmIRWork work) {
    int option=smmIRClubOption(available_choice_options(),row.option_label,row.target);
    if (option<1) return false;
    run_choice(option);
-   return !handling_choice() && current_round()==0 && smmIRTurns()-turns<=1;
+   return !handling_choice() && current_round()==0 && !in_multi_fight() && have_effect($effect[Beaten Up])==0 && smmIRTurns()-turns<=1;
   }
  } finally {
   set_property("smm.IR.combatSkill",""); set_property("smm.IR.clubTarget",""); set_property("choiceAdventureScript",script);
   if (row.choice_id>0) set_property("choiceAdventure"+row.choice_id,choice);
  }
  if (!initial) return false;
- if (work.kind=="club.backtime") return smmIRTurns()==turns && my_adventures()==adventures;
+ if (work.kind=="club.backtime") return smmIRTurns()==turns && my_adventures()==adventures && current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])==0;
  if (get_property("clubEmNextWeekMonster")!=row.carrier.to_string() || get_property("clubEmNextWeekMonsterTurn").to_int()<1) return false;
  for encounter from 1 to row.horizon {
-  if (smmIRTurns()-turns>=work.allowed_turns || smmIRPaidRemaining()<1 || my_hp()<my_maxhp()/3 || my_mp()<30 || have_effect($effect[Beaten Up])>0
+  if (smmIRTurns()-turns>=work.allowed_turns || smmIRPaidRemaining()<1 || my_adventures()<1 || isOverdrunk()
+      || my_hp()<my_maxhp()/3 || my_mp()<30 || have_effect($effect[Beaten Up])>0
+      || get_property("clubEmNextWeekMonster")!=row.carrier.to_string()
       || smmIRZoneIncome(row.zone)<=smmIRTurnValue()+max(0,smmIRSetting("combatCost",50))) return false;
   set_property("smm.IR.lastWin","");
   if (!smmIRAdventure(row.zone) || current_round()>0 || handling_choice() || have_effect($effect[Beaten Up])>0) return false;
-  if (get_property("clubEmNextWeekMonster")=="") return get_property("smm.IR.lastWin")==smmRPEpoch()+":"+row.carrier.to_int() && current_round()==0 && !handling_choice();
+  if (get_property("clubEmNextWeekMonster")=="") return get_property("smm.IR.lastWin")==smmRPEpoch()+":"+row.carrier.to_int() && current_round()==0 && !handling_choice() && !in_multi_fight() && have_effect($effect[Beaten Up])==0;
  }
  return false;
  } finally {
