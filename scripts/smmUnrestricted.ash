@@ -4896,32 +4896,47 @@ boolean forcedNcObserved(string what, int before, int after, int expected, boole
 	return false;
 }
 
+// Refuses to launch a forced-noncombat carrier while Beaten Up. First tries
+// the MP-only cure (Tongue of the Walrus from MP already on hand; never buys
+// MP, rests, or spends a hot tub soak). When Beaten Up persists, records a
+// structured refusal in forcedNcFailure and logs it clearly for session logs.
+boolean forcedNcEnsureNotBeatenUp(string what, string carrier) {
+	int before = smmDBeatenUpTurns();
+	if (before <= 0) return true;
+	if (smmDCureBeatenUp()) {
+		print("forced noncombat [beaten-up-cured]: cleared " + before + " turns of Beaten Up via Tongue of the Walrus before " + what + " (" + carrier + " carrier)", "blue");
+		return true;
+	}
+	int after = smmDBeatenUpTurns();
+	string reason = smmDCureBeatenUpReason();
+	forcedNcFailure = what + " not launched [beaten-up-refusal] (" + carrier + " carrier): Beaten Up (" + after + " turns) could not be cured via MP-only Tongue of the Walrus (" + reason + "); nothing was spent";
+	print("forced noncombat: " + forcedNcFailure, "red");
+	return false;
+}
+
 // Each launch owns its queued consult flag only for this carrier. A failure
 // must not drain more free fights/kills or divert the next adventure to Rufus.
 boolean forcedNcTryLaunch(string key, string what, string usesPref, string carrier, AdventureRecord ar) {
 	if (carrier != "free" && carrier != "kill" && carrier != "paid") abort("unknown forced-noncombat carrier");
+	smmDRequireActiveDay();
+	forcedNcCarrierUnavailable = false;
+	smmAdventureUnavailableReason = "";
+	// Beaten Up from before this carrier (the June cleaver's Poetic Justice gives
+	// it on purpose) says nothing about the carrier. Cure it first (MP-only) and
+	// refuse before spending any pending Rift turns or launching a carrier.
+	if (!forcedNcEnsureNotBeatenUp(what, carrier)) return false;
 	if (!forcedNcSpendPending()) {
 		forcedNcFailure = what + " not launched: an earlier forced noncombat (" + get_property(kForcedNcPendingKey) + ") is still pending after three Rift turns; nothing was spent";
 		print("forced noncombat: " + forcedNcFailure, "red");
 		return false;
 	}
+	if (!forcedNcEnsureNotBeatenUp(what, carrier)) return false;
 	smmDRequireActiveDay();
 	string epoch = smmDEpoch();
 	int before = smmDGet(usesPref).to_int();
 	string encounter = smmDGet("lastEncounter");
 	string forcers = smmDGet("noncombatForcers");
 	boolean unclaimed;
-	forcedNcCarrierUnavailable = false;
-	smmAdventureUnavailableReason = "";
-	// Beaten Up from before this carrier (the June cleaver's Poetic Justice gives
-	// it on purpose) says nothing about the carrier. Cure it first, so that
-	// Beaten Up afterwards can only mean this fight was lost. Nothing is spent
-	// when it cannot be cured.
-	if (!smmDTestMode && have_effect($effect[Beaten Up]) > 0 && !smmDCureBeatenUp()) {
-		forcedNcFailure = what + " not launched: Beaten Up from before the carrier could not be cured (Tongue of the Walrus); nothing was spent";
-		print("forced noncombat: " + forcedNcFailure, "red");
-		return false;
-	}
 	smmDSet(key, "true");
 	try {
 		if (smmDTestMode) {
@@ -4936,7 +4951,7 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 		unclaimed = smmDGet(key) == "true";
 	} finally { smmDSet(key, "false"); }
 	smmDRequireEpoch(epoch);
-	if (current_round() > 0 || handling_choice() || have_effect($effect[Beaten Up]) > 0) {
+	if (current_round() > 0 || handling_choice() || smmDBeatenUpTurns() > 0) {
 		forcedNcFailure = what + " carrier did not return in a ready state; inspect the fight, choice and any pending force";
 		print("forced noncombat: " + forcedNcFailure, "red");
 		return false;
@@ -4949,7 +4964,7 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 		boolean refreshed = forcedNcRefreshAfterDecline();
 		smmDRequireEpoch(epoch);
 		if (refreshed && smmDGet(usesPref).to_int() == before && smmDGet("lastEncounter") == encounter && smmDGet("noncombatForcers") == ""
-			&& current_round() == 0 && !handling_choice() && have_effect($effect[Beaten Up]) == 0) {
+			&& current_round() == 0 && !handling_choice() && smmDBeatenUpTurns() == 0) {
 			forcedNcRejectedFree[forcedNcCarrierKey(ar)] = smmAdventureUnavailableReason;
 			forcedNcCarrierUnavailable = true;
 			print("forced noncombat: free carrier unavailable: " + smmAdventureUnavailableReason + "; reselecting without dispatching a target", "orange");
@@ -4965,11 +4980,14 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 }
 
 boolean forcedNcFiesta() {
+	smmDRequireActiveDay();
+	if (!forcedNcEnsureNotBeatenUp("Fiesta Exit", "fiesta")) return false;
 	if (!forcedNcSpendPending()) {
 		forcedNcFailure = "Fiesta Exit not cast: an earlier forced noncombat (" + get_property(kForcedNcPendingKey) + ") is still pending after three Rift turns; nothing was spent";
 		print("forced noncombat: " + forcedNcFailure, "red");
 		return false;
 	}
+	if (!forcedNcEnsureNotBeatenUp("Fiesta Exit", "fiesta")) return false;
 	smmDRequireActiveDay();
 	string epoch = smmDEpoch();
 	int before = smmDGet("_cinchUsed").to_int();
@@ -5119,14 +5137,14 @@ string forcedNcTargetList() {
 
 boolean forcedNcTargetReady(ForcedNcTarget target) {
     return my_id()>0 && !inCombat() && !handling_choice() && my_adventures()>0 && !isOverdrunk()
-        && have_effect($effect[Beaten Up])==0 && have_effect($effect[Lucky!])==0
+        && smmDBeatenUpTurns()==0 && have_effect($effect[Lucky!])==0
         && get_property("noncombatForcers")=="" && can_adventure(target.where)
         && smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>0;
 }
 
 boolean forcedNcConsumeTarget(ForcedNcTarget target) {
     if (forcedNcTargetProblem(target)!="" || my_id()<1 || inCombat() || handling_choice() || my_adventures()<1 || isOverdrunk()
-        || have_effect($effect[Beaten Up])>0 || have_effect($effect[Lucky!])>0 || !can_adventure(target.where)
+        || smmDBeatenUpTurns()>0 || have_effect($effect[Lucky!])>0 || !can_adventure(target.where)
         || smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())<1) return false;
     string epoch=smmDEpoch();
     string key="choiceAdventure"+target.choice;
@@ -5144,7 +5162,7 @@ boolean forcedNcConsumeTarget(ForcedNcTarget target) {
     } finally { set_property(key,prior); set_property("choiceAdventureScript",script); }
     smmDRequireEpoch(epoch);
     return selected && last_choice()==target.choice && last_decision()==target.option
-        && !inCombat() && !handling_choice() && !forcedNcPending() && have_effect($effect[Beaten Up])==0;
+        && !inCombat() && !handling_choice() && !forcedNcPending() && smmDBeatenUpTurns()==0;
 }
 
 boolean forcedNcRunTarget(ForcedNcTarget target,string doneKey,string missKey) {
@@ -5188,7 +5206,7 @@ boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord
     foreach id, row in rows {
         ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
         accessible[id]=forcedNcTargetProblem(target)=="" && my_id()>0 && !inCombat() && !handling_choice()
-            && my_adventures()>0 && !isOverdrunk() && have_effect($effect[Beaten Up])==0 && have_effect($effect[Lucky!])==0
+            && my_adventures()>0 && !isOverdrunk() && smmDBeatenUpTurns()==0 && have_effect($effect[Lucky!])==0
             && forcedNcPending() && can_adventure(target.where)
             && smmRPSpendable("turns.paid",smmRPOwner(),smmRPLiveResources(),smmRPReservations())>0;
         used[id]=get_property("_smm.forcedNC.auto.done."+id).to_int();
@@ -5242,8 +5260,23 @@ void forcedNcMeasuredTargets() {
     }
 }
 
+// True when the Cincho de Mayo can still reach a Fiesta Exit (60 cinch),
+// including the free rests that are left. Reads only.
+boolean forcedNcFiestaPossible() {
+	if (available_amount($item[Cincho de Mayo]) <= 0) return false;
+	// Same count as smmDTFiestaExitsLeft in smmDailyTasks.ash, which imports this file.
+	int cinch = max(0, 100 - cinchUsed());
+	int restsLeft = max(0, total_free_rests() - get_property("timesRested").to_int());
+	for i from 0 upto restsLeft - 1
+		cinch += max(5, min(30, 50 - (cinchRestsUsed() + i) * 5));
+	return cinch >= 60;
+}
+
 void forcedNcTargets() {
 	string list = forcedNcTargetList();
+	if ((list != "" || get_property("smm.forcedNC.valuesFile") != "") && forcedNcFiestaPossible()) {
+		if (!forcedNcEnsureNotBeatenUp("Fiesta Exit", "fiesta")) return;
+	}
 	foreach i, entry in list.split_string("\\|") {
 		if (forcedNcTrim(entry) == "") continue;
 		ForcedNcTarget t = parseForcedNcTarget(entry);
@@ -5266,13 +5299,7 @@ void forcedNcTargets() {
 boolean forcedNcNothingLeft() {
 	boolean spikes = available_amount($item[Jurassic Parka]) > 0 && spikolodonSpikesUsed() < 5;
 	boolean avalanches = available_amount($item[McHugeLarge left ski]) > 0 && avalanchesUsed() < 3;
-	// Same count as smmDTFiestaExitsLeft in smmDailyTasks.ash, which imports this file.
-	int cinch = max(0, 100 - cinchUsed());
-	int restsLeft = max(0, total_free_rests() - get_property("timesRested").to_int());
-	for i from 0 upto restsLeft - 1
-		cinch += max(5, min(30, 50 - (cinchRestsUsed() + i) * 5));
-	boolean fiesta = available_amount($item[Cincho de Mayo]) > 0 && cinch >= 60;
-	return !spikes && !avalanches && !fiesta;
+	return !spikes && !avalanches && !forcedNcFiestaPossible();
 }
 
 void grindRufusAndTheShadowRiftsForFree() {
@@ -5372,7 +5399,9 @@ void grindRufusAndTheShadowRiftsForFree() {
 	forcedNcTargets();
 	if (forcedNcFailure != "") return;
 	equip($item[Cincho de Mayo]);
-	while (readyCinch(60) && questStage("questRufus") == 0) {
+	while (questStage("questRufus") == 0 && forcedNcFiestaPossible()) {
+		if (!forcedNcEnsureNotBeatenUp("Fiesta Exit", "fiesta")) return;
+		if (!readyCinch(60)) break;
 		if (!forcedNcFiesta()) return;
 		grindRufusAndTheShadowRifts(1); // should be the boss
 		grindRufusAndTheShadowRiftsForFreeHelper();
