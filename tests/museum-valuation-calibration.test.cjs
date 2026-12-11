@@ -168,6 +168,15 @@ test('calibrateLiquidation rejects missing sales, unreliable sales, missing --da
   const unreliableSales = cal.parseSalesText('meta:shopReliable\tfalse\nzz:seal\tcomplete-v1\n');
   assert.equal(cal.calibrateLiquidation(unreliableSales, market, { observedDays: 7 }).valid, false);
 
+  // Unrecognized JSON sales object structure (not array or { sales: [...] })
+  const badJsonSales = cal.parseSalesText(JSON.stringify({ item: 'a', quantity: 70, meat: 63000 }));
+  assert.equal(badJsonSales.reliable, false);
+  assert.equal(cal.calibrateLiquidation(badJsonSales, market, { observedDays: 7 }).valid, false);
+  // Explicitly empty JSON array remains valid zero-sales input for stocked market
+  const emptyArraySales = cal.parseSalesText('[]');
+  assert.equal(emptyArraySales.reliable, true);
+  assert.equal(cal.calibrateLiquidation(emptyArraySales, market, { observedDays: 7 }).valid, true);
+
   // All-unstocked market with empty sales
   const emptySales = cal.parseSalesText('');
   const unstockedMarket = cal.parseMarketSnapshot(

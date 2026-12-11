@@ -234,7 +234,17 @@ function parseSalesText(text) {
 
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     const parsed = JSON.parse(trimmed);
-    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.sales) ? parsed.sales : [];
+    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.sales) ? parsed.sales : null;
+    if (list === null) {
+      return {
+        format: 'json',
+        reliable: false,
+        reliabilityReason: 'unrecognized JSON sales structure; expected an array or { "sales": [...] }',
+        parsedRows: 0,
+        unparsedRows: 1,
+        ...aggregateSalesRecords([]),
+      };
+    }
     const records = [];
     let unparsedRows = 0;
     for (const row of list) {
