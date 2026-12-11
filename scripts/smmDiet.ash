@@ -147,6 +147,7 @@ float kSmmDietBudgetStep = 0.85; // each re-plan values an adventure this much l
 int kSmmDietPlanPasses = 16;     // re-plans for changed prices and for the budget
 float kSmmDietPriceSlack = 1.3;  // pay at most 30% over the planned price
 int kSmmDietCap = 200;           // most adventures rollover keeps (only enforced at rollover)
+int kSmmDietThreeSheetsBonus = 10; // Wetted Whistle (1 turn): +10 rollover adventures if no turns follow finish
 int kSmmDietLastPhase = 4;
 int kSmmDietSweatPerCast = 25;
 int kSmmDietSweatCastsPerDay = 3;
@@ -596,8 +597,17 @@ boolean [item] smmDietCandidates() {
 
 void smmDietAdd(DietItem e) { dietConsumables[count(dietConsumables)] = e; }
 
-// lucky: Lucky! effects wanted; rates: smmDietEffectRates
-void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string] rates) {
+// Whether a 1-turn rollover-adventure effect (Three Sheets to the Wind's
+// Wetted Whistle, +10 at rollover) survives to rollover and fits under the
+// rollover cap. Any planned overdrunk turns or excess sink spend turns after
+// finish and remove the 1-turn effect before rollover.
+boolean smmDietAllowRolloverEffectBonus(DietSettings settings) {
+	return settings.overdrunkTurns == 0 && !settings.hasSink && settings.rolloverGain + kSmmDietThreeSheetsBonus <= kSmmDietCap;
+}
+
+// lucky: Lucky! effects wanted; rates: smmDietEffectRates;
+// allowRolloverEffectBonus: credit 1-turn rollover effects (Three Sheets)
+void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string] rates, boolean allowRolloverEffectBonus) {
 	clear(dietConsumables);
 	int myLevel = my_level();
 	foreach it in $items[] {
@@ -637,10 +647,15 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 			e.limit = 1;
 		}
 		if (it == $item[Three Sheets to the Wind]) {
-			// Wetted Whistle: +10 adventures at rollover, if nothing is adventured
-			// after it -- so it is always drunk in phase 3 (see smmDietSplitPhases)
-			e.bonusadv = 10;
-			e.limit = 1;
+			// Wetted Whistle: +10 adventures at rollover (1-turn effect), only
+			// if nothing is adventured after finish and rollover has room under
+			// the cap -- when credited, it is drunk in phase 3 (smmDietSplitPhases)
+			if (allowRolloverEffectBonus) {
+				e.bonusadv = kSmmDietThreeSheetsBonus;
+				e.limit = 1;
+			} else {
+				e.bonusadv = 0;
+			}
 		}
 		if (count(rates) > 0) smmDietEffectOf(it, rates, e);
 
@@ -715,6 +730,10 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 		e.limit = min(x.left, sp.limit > 0 ? sp.limit : 99);
 		smmDietAdd(e);
 	}
+}
+
+void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string] rates) {
+	smmDietBuildConsumables(excluded, lucky, rates, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -1077,7 +1096,7 @@ int [int, int] smmDietSplitPhases(DietRow [int] rows, DietSettings settings) {
 		DietSpec spec = smmDietRowSpec(r);
 		for (int ph = 1; ph <= kSmmDietLastPhase; ph++) parts[i, ph] = 0;
 		if (r.isNightcap) { parts[i, 4] = r.amount; continue; }
-		if (spec.item.bonusadv != 0) { parts[i, 3] = r.amount; continue; }
+		if (spec.item.bonusadv != 0 && smmDietAllowRolloverEffectBonus(settings)) { parts[i, 3] = r.amount; continue; }
 		if (smmDietIsTurngen(r)) { parts[i, 2] = r.amount; continue; }
 		parts[i, 1] = r.amount;
 		for (int o = 0; o < 3; o++) {
@@ -1395,19 +1414,33 @@ DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finis
 // adventures held -- it is 0 and smmDietChooseLate trims the nightcap to what
 // fits. No plan loses an adventure at rollover.
 DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
-	DietResult result = smmDietOptimize(settings);
-	float base = kSmmDietCap - settings.rolloverGain + settings.overdrunkTurns;
-	DietPlan plan = smmDietLatePlan(result, settings, finish, true, 0);
-	// plan for every consumable rolling the top of its adventure range
-	plan.stopAt = floor(base - plan.late - plan.spread + kDietEpsilon);
-	plan.trimmed = plan.stopAt < 0;
-	if (plan.trimmed) {
-		plan = smmDietLatePlan(result, settings, finish, false, base);  // as if you hold no adventures
-		plan.stopAt = 0;
-		plan.trimmed = true;
+	float [int] savedBonus;
+	if (!smmDietAllowRolloverEffectBonus(settings)) {
+		foreach c, e in dietConsumables {
+			if (e.bonusadv != 0) {
+				savedBonus[c] = e.bonusadv;
+				e.bonusadv = 0;
+			}
+		}
 	}
-	plan.base = base;
-	plan.held = finish ? my_adventures() : 0;
+	DietPlan plan;
+	try {
+		DietResult result = smmDietOptimize(settings);
+		float base = kSmmDietCap - settings.rolloverGain + settings.overdrunkTurns;
+		plan = smmDietLatePlan(result, settings, finish, true, 0);
+		// plan for every consumable rolling the top of its adventure range
+		plan.stopAt = floor(base - plan.late - plan.spread + kDietEpsilon);
+		plan.trimmed = plan.stopAt < 0;
+		if (plan.trimmed) {
+			plan = smmDietLatePlan(result, settings, finish, false, base);  // as if you hold no adventures
+			plan.stopAt = 0;
+			plan.trimmed = true;
+		}
+		plan.base = base;
+		plan.held = finish ? my_adventures() : 0;
+	} finally {
+		foreach c, b in savedBonus dietConsumables[c].bonusadv = b;
+	}
 	return plan;
 }
 
@@ -2273,16 +2306,15 @@ void smmDietMain(string args) {
 	boolean finish = smmDietOpt(opts, "finish");
 	smmDietAutoYes = smmDietOpt(opts, "yes");
 	DietSettings settings = smmDietBuildSettings(opts);
-	dietSemirareValue = mall_price($item[11-leaf clover]);
-	clear(smmDietPriceCache);
-	smmDietLoadMuseumSpare(smmDietCandidates());
-	smmDietBuildConsumables(settings.excluded, settings.luckyWanted, settings.effectRates);
-
 	settings.rolloverGain = smmDietRolloverGain(opts);
 	boolean overdrunkNow = my_inebriety() > inebriety_limit();
 	settings.overdrunkTurns = overdrunkNow ? 0 : smmDietOverdrunkTurns(opts);
 	if (overdrunkNow) settings.hasSink = false;
 	else smmDietOverdrunkSink(opts, settings);
+	dietSemirareValue = mall_price($item[11-leaf clover]);
+	clear(smmDietPriceCache);
+	smmDietLoadMuseumSpare(smmDietCandidates());
+	smmDietBuildConsumables(settings.excluded, settings.luckyWanted, settings.effectRates, smmDietAllowRolloverEffectBonus(settings));
 	DietPlan plan = smmDietPlanDay(settings, finish);
 
 	// Historical prices can be stale: re-check live mall prices for everything
