@@ -265,21 +265,24 @@ try {
   Enter-KolDailyLoginGuard $MafiaRoot $Username
 
   $smm = if ($Mode -eq 'Run') { 'try; smmdaily run' } else { 'smmdaily plan' }
-  $resumeAttempt = 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && (get_property("_smm.daily.haltKind") == "" || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) cli_execute("smmdaily run");'
+  $onCommandFailed = 'else; ash if (true) { set_property("_smm.daily.resumeNeeded", "true"); print("SMM_DAILY_COMMAND_FAILED"); }'
+  $resumeAttempt = 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && ((get_property("_smm.daily.resumeNeeded") == "true" && get_property("_smm.daily.haltKind") == "") || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) { set_property("_smm.daily.resumeNeeded", ""); cli_execute("smmdaily run"); }'
   $resumeCommands = if ($Mode -eq 'Run') {
     @(
-      'else; ash print("SMM_DAILY_COMMAND_FAILED");',
+      $onCommandFailed,
       $resumeAttempt,
-      'else; ash print("SMM_DAILY_COMMAND_FAILED");',
+      $onCommandFailed,
       $resumeAttempt,
-      'else; ash print("SMM_DAILY_COMMAND_FAILED");',
+      $onCommandFailed,
       $resumeAttempt,
-      'else; ash print("SMM_DAILY_COMMAND_FAILED");'
+      $onCommandFailed,
+      $resumeAttempt,
+      $onCommandFailed
     )
   } else { @() }
   $rolloverDressupCommands = if ($Mode -eq 'Run') {
     @(
-      'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { string mall = get_property("autoSatisfyWithMall"); string npcs = get_property("autoSatisfyWithNPCs"); string cm = get_property("autoSatisfyWithCoinmasters"); string lim = get_property("autoBuyPriceLimit"); try { set_property("autoSatisfyWithMall", "false"); set_property("autoSatisfyWithNPCs", "false"); set_property("autoSatisfyWithCoinmasters", "false"); set_property("autoBuyPriceLimit", "-1"); if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); } finally { set_property("autoSatisfyWithMall", mall); set_property("autoSatisfyWithNPCs", npcs); set_property("autoSatisfyWithCoinmasters", cm); set_property("autoBuyPriceLimit", lim); } }',
+      'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && get_property("_smm.daily.haltKind") != "INVARIANT" && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { string mall = get_property("autoSatisfyWithMall"); string npcs = get_property("autoSatisfyWithNPCs"); string cm = get_property("autoSatisfyWithCoinmasters"); string lim = get_property("autoBuyPriceLimit"); try { set_property("autoSatisfyWithMall", "false"); set_property("autoSatisfyWithNPCs", "false"); set_property("autoSatisfyWithCoinmasters", "false"); set_property("autoBuyPriceLimit", "-1"); if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); } finally { set_property("autoSatisfyWithMall", mall); set_property("autoSatisfyWithNPCs", npcs); set_property("autoSatisfyWithCoinmasters", cm); set_property("autoBuyPriceLimit", lim); } }',
       'else; ash print("SMM_DAILY_ROLLOVER_DRESSUP_FAILED");'
     )
   } else { @() }
@@ -287,6 +290,7 @@ try {
     "login $Username",
     ('ash if (my_name().to_lower_case() != "' + $Username.ToLowerInvariant() + '") abort("DAILY-RUNNER: wrong or missing account");'),
     $(if ($Mode -eq 'Run') { 'set _smm.daily.breakfastDeferred = true' }),
+    $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.resumeNeeded", "");' }),
     $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.runnerAuditEpoch", today_to_string() + ":" + my_ascensions() + ":" + my_id());' }),
     (New-KolDailyBoundaryCommand $runId 'START'),
     'ash print("DAILY-RUNNER: logged in as " + my_name() + ", day " + today_to_string() + ", rollover in " + (rollover() - now_to_int() / 1000) / 60 + " min");'

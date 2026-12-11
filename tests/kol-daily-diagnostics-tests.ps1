@@ -44,8 +44,9 @@ $diagnosticCases = @(
  @{Line='SMM_DAILY_HALT_HALT'; Error=$true},
  @{Line='SMM_DAILY_HALT_INVARIANT'; Error=$true},
  @{Line='SMM_DAILY_HALT_TASK_ABORT'; Error=$true},
- @{Line='> try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && (get_property("_smm.daily.haltKind") == "" || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) cli_execute("smmdaily run");'; Error=$false},
- @{Line='> try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); }'; Error=$false},
+ @{Line='> try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && ((get_property("_smm.daily.resumeNeeded") == "true" && get_property("_smm.daily.haltKind") == "") || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) { set_property("_smm.daily.resumeNeeded", ""); cli_execute("smmdaily run"); }'; Error=$false},
+ @{Line='> try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && get_property("_smm.daily.haltKind") != "INVARIANT" && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); }'; Error=$false},
+ @{Line='> ash set_property("_smm.daily.resumeNeeded", "");'; Error=$false},
  @{Line='> ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id()) cli_execute("smmdaily audit"); else print("SMM_DAILY_AUDIT SKIPPED epoch/player changed");'; Error=$false}
 )
 foreach ($diagnosticCase in $diagnosticCases) {

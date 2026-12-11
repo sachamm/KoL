@@ -336,7 +336,7 @@ record SmmDTask {
 SmmDTask [int] smmDTasks;
 int [string] smmDTaskIndex;
 
-int kSmmDCriticalMaxAttempts = 1;
+int kSmmDCriticalMaxAttempts = 2;
 boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
 
 boolean smmDIsCriticalTask(SmmDTask t) {
@@ -597,6 +597,12 @@ void smmDRunTask(SmmDTask t) {
 		return;
 	}
 	if (smmDGet("_smm.daily.failed." + t.id) == smmDEpoch()) {
+		if (smmDIsCriticalTask(t) && mode != "dry") {
+			smmDSetHaltKind("CRITICAL_EXHAUSTED");
+			smmDStopRun = t.id + " failed earlier today (smmdaily retry " + t.id + " to try again)";
+			print("smmDaily: critical task " + t.id + " failed earlier today; stopping before later tasks (smmdaily retry " + t.id + " to try again)", "red");
+			return;
+		}
 		print("smmDaily: " + t.id + " failed earlier today, skipping (smmdaily retry " + t.id + " to try again)", "orange");
 		return;
 	}

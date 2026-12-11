@@ -427,7 +427,7 @@ void testCommandFailure() {
 
 void testFaultContainment() {
  // 1. Critical task classification: explicit flag and core critical task IDs.
- check(kSmmDCriticalMaxAttempts == 1, "critical task attempt limit defaults to 1");
+ check(kSmmDCriticalMaxAttempts == 2, "critical task attempt limit allows 1 retry (2 total starts)");
  check(smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.crit"]]), "explicit t.critical marks a task critical");
  check(smmDIsCriticalTask(smmDTasks[smmDTaskIndex["garbo"]]), "garbo is critical by core task ID");
  foreach id in $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report] {
@@ -464,38 +464,69 @@ void testFaultContainment() {
  check(ran["p1bad"] == 1 && ran["garbo"] == 1, "with maxAttempts=1, phase-1 failure marks failed and reaches garbo in one run");
  same(smmDGet("_smm.daily.failed.t.p1bad"), smmDEpoch(), "marked failed immediately on attempt 1 when maxAttempts=1");
 
- // 3. Critical task failure (explicit critical flag) stops the run and sets CRITICAL_EXHAUSTED.
+ // 3. Critical task failure (explicit critical flag): attempt 1 stops with TASK_ABORT
+ // (allowing 1 retry), attempt 2 marks failed and sets CRITICAL_EXHAUSTED, and a
+ // subsequent run keeps blocking downstream tasks until explicitly retried or done.
  fresh();
  critFail = true;
  smmDSet("smm.daily.task.t.crit", "on");
  smmDSet("smm.daily.task.garbo", "on");
  smmDRun("");
- check(ran["crit"] == 1, "critical task ran once");
+ check(ran["crit"] == 1, "critical task ran once on attempt 1");
  check(ran["garbo"] == 0, "critical task failure stops the run before garbo");
- same(smmDGet("_smm.daily.failed.t.crit"), smmDEpoch(), "critical task is marked failed after kSmmDCriticalMaxAttempts");
- same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "critical failure classifies haltKind as CRITICAL_EXHAUSTED");
- check(journalCount("t.crit", "FAIL") == 1 && journalCount("t.crit", "STOP") == 1, "critical failure journals FAIL and STOP");
+ same(smmDGet("_smm.daily.failed.t.crit"), "", "critical task is not yet failed after attempt 1 of 2");
+ same(smmDGet("_smm.daily.haltKind"), "TASK_ABORT", "critical attempt 1 classifies haltKind as TASK_ABORT for bounded retry");
+ smmDRun("");
+ check(ran["crit"] == 2, "critical task gets its 1 retry on attempt 2");
+ check(ran["garbo"] == 0, "second critical failure still stops before garbo");
+ same(smmDGet("_smm.daily.failed.t.crit"), smmDEpoch(), "critical task is marked failed after kSmmDCriticalMaxAttempts (2)");
+ same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "critical exhaustion classifies haltKind as CRITICAL_EXHAUSTED");
+ check(journalCount("t.crit", "FAIL") == 1 && journalCount("t.crit", "STOP") == 2, "critical exhaustion journals FAIL and STOP");
+ // Subsequent run must NOT silently skip the already-failed critical task.
+ smmDRun("");
+ check(ran["crit"] == 2 && ran["garbo"] == 0, "already-failed critical task keeps blocking subsequent runs before garbo");
+ same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "already-failed critical task restores CRITICAL_EXHAUSTED on rerun");
+ // Explicit retry unblocks it once fixed.
+ critFail = false;
+ smmDRetry("t.crit");
+ smmDRun("");
+ check(ran["crit"] == 3 && ran["garbo"] == 1, "explicit smmdaily retry allows fixed critical task and garbo to finish");
 
- // 4. Critical task by core ID (garbo) stops the run and sets CRITICAL_EXHAUSTED.
+ // 4. Critical task by core ID (garbo) gets 1 retry then stops with CRITICAL_EXHAUSTED.
  fresh();
  garboFail = true;
  smmDSet("smm.daily.task.garbo", "on");
  smmDRun("");
- check(ran["garbo"] == 1, "garbo ran once");
- check(ran["r"] == 0, "critical garbo failure stops before later tasks");
- same(smmDGet("_smm.daily.failed.garbo"), smmDEpoch(), "garbo marked failed after kSmmDCriticalMaxAttempts");
- same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "garbo failure classifies haltKind as CRITICAL_EXHAUSTED");
+ check(ran["garbo"] == 1 && ran["r"] == 0, "critical garbo failure stops before later tasks on attempt 1");
+ same(smmDGet("_smm.daily.haltKind"), "TASK_ABORT", "garbo attempt 1 classifies haltKind as TASK_ABORT");
+ smmDRun("");
+ check(ran["garbo"] == 2 && ran["r"] == 0, "garbo retries once then stops before later tasks");
+ same(smmDGet("_smm.daily.failed.garbo"), smmDEpoch(), "garbo marked failed after kSmmDCriticalMaxAttempts (2)");
+ same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "garbo exhaustion classifies haltKind as CRITICAL_EXHAUSTED");
 
- // 5. Hard-aborted critical task closed on resume hits CRITICAL_EXHAUSTED without re-running.
+ // 5. Hard-aborted critical task -> resume -> retried once -> second failure marks
+ // CRITICAL_EXHAUSTED and blocks subsequent runs.
  fresh();
+ critFail = true;
  smmDSet("smm.daily.task.t.crit", "on");
  smmDSet("smm.daily.task.garbo", "on");
  smmDCheckpoint("t.crit", "BEGIN", "fixture hard abort", 1, false, false, 0, "");
  smmDRun("");
- check(ran["crit"] == 0, "interrupted critical task is not re-run once kSmmDCriticalMaxAttempts is reached");
- check(ran["garbo"] == 0, "exhausted interrupted critical task stops before garbo");
- same(smmDGet("_smm.daily.failed.t.crit"), smmDEpoch(), "interrupted critical task is marked failed");
- same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "interrupted critical exhaustion sets CRITICAL_EXHAUSTED");
+ check(ran["crit"] == 1, "hard-aborted critical task (1 try) is retried once on resume");
+ check(ran["garbo"] == 0, "failed critical retry stops before garbo");
+ same(smmDGet("_smm.daily.failed.t.crit"), smmDEpoch(), "second critical failure marks task failed");
+ same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "critical retry exhaustion sets CRITICAL_EXHAUSTED");
+ smmDRun("");
+ check(ran["crit"] == 1 && ran["garbo"] == 0, "subsequent run stays blocked by exhausted critical task");
+ // Hard-aborted critical task already at kSmmDCriticalMaxAttempts (2) exhausts without re-running.
+ fresh();
+ smmDSet("smm.daily.task.t.crit", "on");
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDCheckpoint("t.crit", "BEGIN", "fixture second hard abort", 2, false, false, 0, "");
+ smmDRun("");
+ check(ran["crit"] == 0 && ran["garbo"] == 0, "critical task hard-aborted at limit exhausts without re-running");
+ same(smmDGet("_smm.daily.failed.t.crit"), smmDEpoch(), "critical task hard-aborted at limit is marked failed");
+ same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "critical task hard-aborted at limit sets CRITICAL_EXHAUSTED");
 
  // 6. Invariant stops: preflight, open fight/choice, and unreconciled fence.
  fresh();
