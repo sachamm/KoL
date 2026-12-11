@@ -69,6 +69,14 @@ void main() {
  check(!smmIRSeaFresh(sea,1100,30,"fixture"),"a partial forecast row cannot authorize a permanent zone change");
  sea.complete=true; sea.mp=-1;
  check(!smmIRSeaFresh(sea,1100,30,"fixture"),"an invalid full-block MP forecast is not silently treated as free combat");
+ sea.mp=0; sea.foe=$monster[dairy goat];
+ check(!smmIRSeaReady("sea.lightning",sea),"logged-out lightning preparation refuses before any encounter or banish");
+ check(smmIRSeaLightningTarget($monster[dairy goat]) && !smmIRSeaLightningTarget($monster[none]) && !smmIRSeaLightningTarget($monster[Embering Hulk]),"lightning targeting requires a copyable nonboss banishable monster");
+ monster noBanish=$monster[none];
+ foreach m in $monsters[] if (!m.boss && m.copyable && m.attributes.contains_text("NOBANISH")) { noBanish=m; break; }
+ if (noBanish!=$monster[none]) check(!smmIRSeaLightningTarget(noBanish),"lightning targeting rejects native NOBANISH monsters");
+ SmmIRWork seaWork; seaWork.kind="sea.lightning"; seaWork.zone=$location[Barf Mountain]; seaWork.foe=$monster[dairy goat]; seaWork.counter="lightning.barf"; seaWork.option=10; seaWork.allowed_turns=11;
+ check(!smmIRSeaDispatch(seaWork),"logged-out lightning dispatch refuses without touching combat or preferences");
  SmmIRWork head; head.kind="locket"; head.foe=$monster[fluffy bunny];
  check(smmIRHeadCarrier(head),"a named ordinary locket fight can carry reanimation without another turn");
  head.companion=$familiar[Sword of S Words];
