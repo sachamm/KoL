@@ -720,14 +720,16 @@ void incomeCalculator() {
 // -------------------------------------
 
 // A yes/no decision in the daily run. Set smm.dailyGrind.<name> to true or false to
-// answer it ahead of time (no pause); leave it unset to be asked as before.
+// answer it ahead of time (no pause); left unset, it is asked, except during an
+// smmdaily run, which takes the default at once (smmConfirm): smmdaily asks its
+// questions at the start of the run (Sacha, 2026-12-11).
 boolean dailyGrindConfirm(string name, string prompt, boolean defaultAnswer) {
 	string preset = get_property("smm.dailyGrind." + name);
 	if (preset == "true" || preset == "false") {
 		print(prompt + " -- " + preset + " (smm.dailyGrind." + name + ")", "blue");
 		return preset.to_boolean();
 	}
-	return user_confirm(prompt, 60000, defaultAnswer);
+	return smmConfirm(prompt, defaultAnswer);
 }
 
 // Copies the Display Case is still short of first place, over a set of items.
@@ -2215,7 +2217,7 @@ void grindPlatinumGuzzlr() {
 	location questLocation = to_location(get_property("guzzlrQuestLocation"));
 
 	cli_execute("prefref guzzlr");
-	if (!user_confirm("Cancel platinum location and continue?", 60000, true)) {
+	if (!smmConfirm("Cancel platinum location and continue?", true)) {
 		abort("manual platinum location: " + questLocation);
 	} else { // cancel the platinum quest and continue
 		visit_url("/inventory.php?tap=guzzlr", false, false);
@@ -3135,12 +3137,12 @@ void burnGenieWishes(item goalItem, string wish) {
 	int startingGoalAmount = 0;
 	if (willCombat) {
 		assert(fightMon != $monster[none], "wish should resolve to a monster");
-		if (monsterMeatValue < meatWishValue && !user_confirm("About to wish a monster worth " + monsterMeatValue + ", but we can just wish meat worth " + meatWishValue + ". Continue?", 60000, true))
+		if (monsterMeatValue < meatWishValue && !smmConfirm("About to wish a monster worth " + monsterMeatValue + ", but we can just wish meat worth " + meatWishValue + ". Continue?", true))
 			abort("user aborted");
 
 		if (goalItem != $item[none]) {
 			startingGoalAmount = my_session_items(goalItem);
-			if (startingGoalAmount > 0 && !user_confirm("We already got at least one " + goalItem + ". Continue to wish for another " + fightMon + "?", 60000, true))
+			if (startingGoalAmount > 0 && !smmConfirm("We already got at least one " + goalItem + ". Continue to wish for another " + fightMon + "?", true))
 				abort("user aborted");
 		}
 	}
@@ -5738,12 +5740,12 @@ void tquillaOverdrink(boolean refillSpleen) {
 
 	if (effectiveGingerbreadCityTurns() == 0) {
 		printGingerbreadLeaderboard();
-		if (!user_confirm("Gingerbread city not done... continue to overdrink?", 60000, true))
+		if (!smmConfirm("Gingerbread city not done... continue to overdrink?", true))
 			abort("user aborted");
 	}
 
 	if (have_effect($effect[Shadow Waters]) == 0) {
-		if (!user_confirm("Rufus not done, continue to overdrink?", 60000, true))
+		if (!smmConfirm("Rufus not done, continue to overdrink?", true))
 			abort("user aborted");
 	}
 
@@ -7412,19 +7414,19 @@ void grindDreadsylvania(location dreadLoc, int grindTurns) {
 	string maxString = "+combat, 0.01 mp regen, -equip pantogram pants"; // not sure if we should equip the pantogram pants or not
 
 	if (my_basestat($stat[muscle]) < 200) {
-		if (!user_confirm("Can't equip the dreadful glove (need 200 base mus). Continue without the glove?", 60000, false))
+		if (!smmConfirm("Can't equip the dreadful glove (need 200 base mus). Continue without the glove?", false))
 			abort();
 	} else
 		maxString += ", equip dreadful glove";
 
 	if (my_basestat($stat[moxie]) < 200) {
-		if (!user_confirm("Can't equip the dreadful fedora (need 200 base mox). Continue without the fedora?", 60000, false))
+		if (!smmConfirm("Can't equip the dreadful fedora (need 200 base mox). Continue without the fedora?", false))
 			abort();
 	} else
 		maxString += ", equip dreadful fedora";
 
 	if (my_basestat($stat[mysticality]) < 200) {
-		if (!user_confirm("Can't equip the dreadful sweater or Dreadsylvania Auditor's badge (need 200 base mys). Continue without these?", 60000, false))
+		if (!smmConfirm("Can't equip the dreadful sweater or Dreadsylvania Auditor's badge (need 200 base mys). Continue without these?", false))
 			abort();
 	} else
 		maxString += ", equip dreadful sweater, equip Dreadsylvania Auditor's badge";

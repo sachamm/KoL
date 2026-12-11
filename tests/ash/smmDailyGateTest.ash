@@ -442,6 +442,7 @@ void testRegistry() {
 	check(smmDPhaseNames[smmDTasks[smmDTaskIndex["close.book"]].phase] == "close" && smmDTaskIndex["close.book"] < smmDTaskIndex["close.spend"], "purchases are booked before the spending step");
 	check(smmDTaskIndex["mp.bootstrap"] < smmDTaskIndex["breakfast.second"], "MP is restored before second breakfast");
 	check(smmDTaskIndex["day.open"] == 0, "the day opens first");
+	check(smmDTaskIndex["ask.fax"] < smmDTaskIndex["mp.bootstrap"] && smmDTaskIndex["ask.fax"] < smmDTaskIndex["completion.fax"], "the fax question is asked at the start of the run (Sacha, 2026-12-11)");
 	same(smmDHookBeforeTask, "smmDMpHook", "the MP check runs before each task");
 	same(smmDHookRunStart, "smmDTRunStart", "prompt setup and native-hold reconciliation share the run-start hook");
 

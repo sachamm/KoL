@@ -57,3 +57,6 @@ How it relates to the first goal:
 
 Sacha, 2026-12-10: a path that is not the best one for leaderboarding (Meat, Museum rank, or the fewest turns in an ascension) can still be worth taking when it serves another goal, completionism above all. Example: visiting the Island War zones during an ascension, or taking the side that bombs the frat house, to find Leprecondo furniture that aftercore cannot reach ([plan](leprecondo-reach-plan.md)). When such a path costs something, say what it costs and which goal it serves.
 
+## Questions come first
+
+Sacha, 2026-12-11: unless there is a really good reason not to, user interactions are front-loaded. Right after `smmdaily run` starts, all its questions are asked; then the day runs unattended. See [the daily script](daily-script.md).
