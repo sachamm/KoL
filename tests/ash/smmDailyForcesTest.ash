@@ -11,6 +11,28 @@ string fixturePref;
 string declineMode;
 string refreshMode;
 int rejectedLaunches;
+int cureCasts;
+boolean cureOk;
+boolean cureClears;
+int postLaunchBeatenUp;
+boolean cureFixture() {
+ cureCasts += 1;
+ smmDTestHealingState.mp -= smmDTestHealingState.walrusCost;
+ if (!cureOk) return false;
+ if (cureClears) smmDTestBeatenUp = 0;
+ return true;
+}
+void beatenUpAfterLaunchFixture() {
+ launches += 1;
+ sawFlag = smmDGet(fixtureKey) == "true";
+ smmDSet(fixturePref, smmDGet(fixturePref).to_int() + delta);
+ smmDTestBeatenUp = postLaunchBeatenUp;
+}
+void declineBeatenUpFixture() {
+ launches += 1;
+ smmAdventureUnavailableReason = "fixture summon declined";
+ smmDTestBeatenUp = postLaunchBeatenUp;
+}
 string declinedAdventureFixture() { smmAdventureUnavailableReason = "fixture summon declined"; return ""; }
 void declineFixture() {
  launches += 1;
@@ -50,6 +72,9 @@ void fresh() {
  forcedNcFailure = ""; launches = 0; targets = 0; sawFlag = false; delta = 1; skillOk = true;
  clear(forcedNcRejectedFree); clear(forcedNcTestFreeData);
  forcedNcTestRefresh = ""; declineMode = ""; refreshMode = ""; rejectedLaunches = 0;
+ smmDTestBeatenUp = 0; smmDTestCureBeatenUpAction = "cureFixture";
+ smmDTestHealingState.walrus = true; smmDTestHealingState.walrusCost = 10; smmDTestHealingState.mp = 50;
+ cureCasts = 0; cureOk = true; cureClears = true; postLaunchBeatenUp = 0;
 }
 void selectFixture() {
  while (forcedNcFreeCount() > 0) {
@@ -153,6 +178,85 @@ void main() {
  fresh(); forcedNcTestLaunch = "launchFixture"; delta = 1; smmDSet("noncombatForcers", "stench jelly");
  forcedNcTestLaunch = "pendingFixture";
  check(forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && smmDGet(kForcedNcPendingKey) == "spikolodon", "a confirmed spike marks its force pending");
+
+ // --- Beaten Up MP-only cure and pre-carrier refusal guards (#160) ----------
+ fresh();
+ check(smmDCureBeatenUp() && cureCasts == 0 && smmDCureBeatenUpReason() == "", "with no Beaten Up, smmDCureBeatenUp succeeds without casting");
+ fresh(); smmDTestBeatenUp = 5; smmDTestHealingState.mp = 20;
+ check(smmDCureBeatenUp() && cureCasts == 1 && smmDTestBeatenUp == 0 && smmDTestHealingState.mp == 10, "curable Beaten Up casts Tongue of the Walrus once using MP on hand");
+ fresh(); smmDTestBeatenUp = 5; smmDTestHealingState.mp = 9;
+ check(!smmDCureBeatenUp() && cureCasts == 0 && smmDTestBeatenUp == 5 && smmDCureBeatenUpReason().contains_text("insufficient MP"), "low MP refuses without casting or buying MP");
+ fresh(); smmDTestBeatenUp = 5; smmDTestHealingState.walrus = false;
+ check(!smmDCureBeatenUp() && cureCasts == 0 && smmDTestBeatenUp == 5 && smmDCureBeatenUpReason().contains_text("not owned"), "unowned Tongue of the Walrus refuses without casting");
+ fresh(); smmDTestBeatenUp = 5; smmDTestHealingState.walrusCost = -1;
+ check(!smmDCureBeatenUp() && cureCasts == 0 && smmDTestBeatenUp == 5 && smmDCureBeatenUpReason().contains_text("invalid MP cost"), "invalid MP cost refuses without casting");
+ fresh(); smmDTestBeatenUp = 5; cureOk = false;
+ check(!smmDCureBeatenUp() && cureCasts == 1 && smmDTestBeatenUp == 5 && smmDCureBeatenUpReason().contains_text("failed"), "failed Walrus cast keeps Beaten Up and reports failure");
+ fresh(); smmDTestBeatenUp = 5; cureClears = false;
+ check(!smmDCureBeatenUp() && cureCasts == 1 && smmDTestBeatenUp == 5 && smmDCureBeatenUpReason().contains_text("did not clear"), "Walrus cast that does not clear Beaten Up reports failure");
+
+ // Curable Beaten Up before every combat carrier (free, kill, paid) for spikes and Avalanche
+ foreach i, kind in carriers {
+  foreach source in $strings[spike,avalanche] {
+   fresh();
+   if (source == "avalanche") { fixtureKey = kAvalancheNextCombatKey; fixturePref = "_mcHugeLargeAvalancheUses"; }
+   smmDSet(fixturePref, "1");
+   smmDTestBeatenUp = 4; smmDTestHealingState.mp = 25;
+   AdventureRecord ar;
+   check(forcedNcTryLaunch(fixtureKey, source, fixturePref, kind, ar), kind + " " + source + " cures Beaten Up via MP-only Walrus and proceeds");
+   check(cureCasts == 1 && smmDTestBeatenUp == 0 && smmDTestHealingState.mp == 15, kind + " " + source + " spent only Walrus MP to clear Beaten Up");
+   check(launches == 1 && sawFlag && smmDGet(fixtureKey) == "false" && smmDGet(fixturePref) == "2" && forcedNcFailure == "", kind + " " + source + " launched cleanly after cure");
+  }
+ }
+
+ // Curable Beaten Up before Fiesta Exit
+ fresh(); delta = 60; smmDSet("_cinchUsed", "40");
+ smmDTestBeatenUp = 3; smmDTestHealingState.mp = 15;
+ check(forcedNcFiesta() && cureCasts == 1 && smmDTestBeatenUp == 0 && smmDTestHealingState.mp == 5, "Fiesta Exit cures Beaten Up via MP-only Walrus before casting");
+ check(launches == 1 && smmDGet("_cinchUsed") == "100" && forcedNcFailure == "", "Fiesta Exit proceeds cleanly after cure");
+
+ // Incurable Beaten Up (low MP, unowned skill, cure fails) refuses every combat carrier without spending anything
+ foreach mode in $strings[lowmp,noskill,castfail] {
+  foreach i, kind in carriers {
+   foreach source in $strings[spike,avalanche] {
+    fresh();
+    if (source == "avalanche") { fixtureKey = kAvalancheNextCombatKey; fixturePref = "_mcHugeLargeAvalancheUses"; }
+    smmDSet(fixturePref, "2");
+    smmDSet(fixtureKey, "false");
+    smmDTestBeatenUp = 5;
+    if (mode == "lowmp") smmDTestHealingState.mp = 5;
+    else if (mode == "noskill") smmDTestHealingState.walrus = false;
+    else cureOk = false;
+    AdventureRecord ar;
+    check(!forcedNcTryLaunch(fixtureKey, source, fixturePref, kind, ar), kind + " " + source + " refuses when Beaten Up is incurable (" + mode + ")");
+    check(launches == 0 && !forcedNcCarrierUnavailable && smmDGet(fixturePref) == "2" && smmDGet(fixtureKey) == "false", kind + " " + source + " spends nothing and leaves consult flag clean (" + mode + ")");
+    check(forcedNcFailure.contains_text("[beaten-up-refusal]") && forcedNcFailure.contains_text("nothing was spent"), kind + " " + source + " logs structured refusal receipt (" + mode + ")");
+   }
+  }
+  // Incurable Beaten Up refuses Fiesta Exit without spending Cinch
+  fresh(); delta = 60; smmDSet("_cinchUsed", "40");
+  smmDTestBeatenUp = 5;
+  if (mode == "lowmp") smmDTestHealingState.mp = 5;
+  else if (mode == "noskill") smmDTestHealingState.walrus = false;
+  else cureOk = false;
+  check(!forcedNcFiesta() && launches == 0 && smmDGet("_cinchUsed") == "40", "Fiesta Exit refuses without spending Cinch when Beaten Up is incurable (" + mode + ")");
+  check(forcedNcFailure.contains_text("[beaten-up-refusal]") && forcedNcFailure.contains_text("nothing was spent"), "Fiesta Exit logs structured refusal receipt (" + mode + ")");
+ }
+
+ // Daily task wrapper stops cleanly on incurable Beaten Up refusal
+ fresh(); smmDTestBeatenUp = 5; smmDTestHealingState.mp = 0;
+ smmDSet(fixturePref, "1");
+ smmDRunTask(t);
+ check(launches == 0 && targets == 0 && smmDGet(fixturePref) == "1", "daily task refusal launches no carrier and dispatches no target");
+ check(smmDGet("_smm.daily.done.force.fixture") == "" && smmDGet("_smm.daily.error.force.fixture").contains_text("[beaten-up-refusal]") && smmDStopRun != "", "daily task records structured refusal error and stops dependent work");
+
+ // Post-carrier Beaten Up (lost carrier fight) still fails and blocks reselection
+ fresh(); forcedNcTestLaunch = "beatenUpAfterLaunchFixture"; postLaunchBeatenUp = 3;
+ smmDSet(fixturePref, "1"); AdventureRecord postAr;
+ check(!forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", postAr) && launches == 1 && smmDGet(fixtureKey) == "false" && forcedNcFailure != "", "Beaten Up acquired during the carrier fight fails instead of dispatching a target");
+ fresh(); forcedNcTestLaunch = "declineBeatenUpFixture"; postLaunchBeatenUp = 3;
+ check(!forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && !forcedNcCarrierUnavailable && forcedNcFailure != "", "Beaten Up after a declined carrier blocks free-carrier reselection");
+
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);
 }
