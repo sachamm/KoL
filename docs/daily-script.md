@@ -6,7 +6,7 @@
 
 In this milestone almost every task runs today's code, lifted block by block out of `dailyGrind()`. What is new is the engine around it. Later milestones replace the blocks one at a time.
 
-**Questions come first (Sacha, 2026-12-11).** Unless there is a really good reason not to, every user interaction runs right at the start of an smmdaily run, so the rest runs unattended. Questions go in phase 0 tasks (today `ask.fax`) and later tasks read the stored answer. Any other question reached during a run takes its `smm.dailyGrind.<name>` preset or its default at once (`smmConfirm`, `dailyGrindConfirm`), without waiting. The clan-chat ask before a fax change stays where the fax happens: it asks the clan, not Sacha.
+**Questions come first (Sacha, 2026-12-11).** Unless there is a really good reason not to, every user interaction runs right at the start of an smmdaily run, so the rest runs unattended. Questions go in phase 0 tasks (today `ask.fax`) and later tasks read the stored answer. Every question waits a minute for an answer, then takes its default (Sacha, 2026-12-11); a `smm.dailyGrind.<name>` preset answers one ahead of time (`smmConfirm`, `dailyGrindConfirm`). Only a headless KoLmafia takes the default at once, because its console prompt ignores the timeout. The clan-chat ask before a fax change stays where the fax happens: it asks the clan, not Sacha.
 
 ## First use
 
@@ -185,7 +185,7 @@ What the plan still has to build is listed in [TODO.md](TODO.md#4-the-daily-run-
 Known limits of what is built:
 
 - A grind that takes more adventures than are left is held back and says so, and `smmdaily run` picks it up later.
-- "No questions": the six `dailyGrind` prompts are answered ahead of time, and during a run (`smm.daily.active` set) the questions the run can reach in the shared scripts (the magical sausage for MP, the smut orc camp, a target with no dressup) take their default answer at once instead of waiting a minute. The rest (`gbc win`'s buff cost, cancelling a platinum Guzzlr location, the Dreadsylvania gear checks, wishing for a monster) are in code no task runs. garbo can still ask its own, unless `smm.daily.garboAutoConfirm` is true.
+- "No questions": the six `dailyGrind` prompts are answered ahead of time, and the questions the run can reach in the shared scripts (the magical sausage for MP, the smut orc camp, a target with no dressup) wait a minute for an answer, then take their default (Sacha, 2026-12-11; a headless KoLmafia takes the default at once). The rest (`gbc win`'s buff cost, cancelling a platinum Guzzlr location, the Dreadsylvania gear checks, wishing for a monster) are in code no task runs. garbo can still ask its own, unless `smm.daily.garboAutoConfirm` is true.
 - ASH cannot catch an `abort()`. When today's code aborts, the run stops there. `smmdaily run` picks the day up.
 - The fence keeps garbo from using what is in the closet. It cannot stop garbo buying more of the same item.
 - In the `plan` profile the free route skips the Sword seed and Lucky! adventures, which cost one turn each. `route.paid` picks them up later.

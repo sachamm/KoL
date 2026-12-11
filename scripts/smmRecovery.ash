@@ -20,8 +20,8 @@ boolean smmRecoveryHook(string type, int amount) {
         while (my_mp() < target && item_amount($item[magical sausage])>0
             && smmMuseumOwnedCopies($item[magical sausage])-smmMuseumReservedCopies($item[magical sausage],false)>0
             && smmRPMayConsume(1,$item[magical sausage])
-            // during an smmdaily run (smm.daily.active) nobody is there to answer: take the default at once
-            && (get_property("smm.daily.active") != "" || user_confirm("Wasn't able to recover mp to " + target + ". Use magical sausage to recover 999 mp?", 60000, true))) {
+            // every question waits a minute (Sacha, 2026-12-11); headless takes the default at once
+            && (is_headless() || user_confirm("Wasn't able to recover mp to " + target + ". Use magical sausage to recover 999 mp?", 60000, true))) {
             int before=my_mp();
             if (!museumSafeEat(1, $item[magical sausage]) || my_mp()<=before) break;
         }
