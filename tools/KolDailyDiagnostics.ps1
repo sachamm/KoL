@@ -12,7 +12,7 @@ function Test-KolDailyProblemLine {
  param([AllowEmptyString()][string] $Line)
  $dailyLine = ($Line -replace '^\s*>\s*', '').Trim()
  if (-not $dailyLine) { return $false }
- if ($dailyLine -match '^(Preference |executing script:|Macro:|commandBufferGCLI|ash if \(my_name)') { return $false }
+ if ($dailyLine -match '^(Preference |executing script:|Macro:|commandBufferGCLI|ash if \(my_name|(?:try;\s*)?ash if \(my_id\(\)\.to_int\(\) > 0 && get_property\("_smm\.daily\.runnerAuditEpoch"\))') { return $false }
  if ($dailyLine -match '^redirectAdventure: base location: .+, turns to adventure: [0-9]+, script: ') { return $false }
  if ($dailyLine -match '^[A-Za-z][A-Za-z0-9_.]*: failed adventuring\b') { return $true }
  # These are setting echoes and rendered journal history, not fresh failures.
@@ -28,7 +28,8 @@ function Test-KolDailyProblemLine {
   'marked failed', 'failed earlier today', 'still in a fight', 'could not write the journal', 'no phase or task is called',
   'Script parsing error', 'Unknown variable', 'Unknown function', 'ambiguous', 'matches more than one',
   'Nightly maintenance', 'timed out', 'Connection refused', 'could not be found',
-  'cannot run now', 'finish the current fight or choice', 'SMM_DAILY_RESULT INCOMPLETE', 'smmDaily: stopped after ', 'SMM_DAILY_AUDIT SKIPPED', 'SMM_DAILY_COMMAND_FAILED',
+  'cannot run now', 'finish the current fight or choice', 'SMM_DAILY_RESULT INCOMPLETE', 'smmDaily: stopped after ', 'SMM_DAILY_AUDIT SKIPPED', 'SMM_DAILY_COMMAND_FAILED', 'SMM_DAILY_ROLLOVER_DRESSUP_FAILED',
+  'SMM_DAILY_HALT_CRITICAL_EXHAUSTED', 'SMM_DAILY_HALT_HALT', 'SMM_DAILY_HALT_INVARIANT',
   'Could not match item(s) for use', 'no safe affordable overdrunk spell', 'combat preparation needs',
   'could not save opening Display Case', 'could not write the', 'journal gap requires reconciliation', 'fenced items remain unreconciled', 'garbo was not started', 'command failed:',
   'pending fence transfer', 'unreadable fence records', 'conflicting fence records', 'invalid legacy fence record', 'fenced items remain from an earlier run',

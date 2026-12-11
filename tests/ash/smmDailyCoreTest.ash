@@ -25,16 +25,26 @@ int [string] ran;
 boolean neverDone;
 string notReady;
 string stopAfter;
+boolean critFail;
+boolean garboFail;
+boolean garboFenceFail;
+boolean leaveEncounter;
 
-void stubA() { ran["a"] += 1; }
+void stubA() { ran["a"] += 1; if (leaveEncounter) smmDTestInEncounter = true; }
 void stubB() { ran["b"] += 1; }
 void stubC() { ran["c"] += 1; }
 boolean stubCDone() { return !neverDone && ran["c"] > 0; }
+void stubP1Bad() { ran["p1bad"] += 1; boolean unused = smmDCommandResult("phase1 fixture", false); }
+void stubCrit() { ran["crit"] += 1; if (critFail) { boolean unused = smmDCommandResult("critical fixture", false); } }
 void stubD() { ran["d"] += 1; }
 string stubDReady() { return notReady; }
 void stubE() { ran["e"] += 1; if (stopAfter != "") smmDStopRun = stopAfter; }
 void stubM() { ran["m"] += 1; }
-void stubGarbo() { ran["garbo"] += 1; }
+void stubGarbo() {
+	ran["garbo"] += 1;
+	if (garboFail) { boolean unused = smmDCommandResult("garbo fixture", false); }
+	if (garboFenceFail) smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
+}
 void stubR() { ran["r"] += 1; }
 boolean stubAlready() { return true; }
 void stubF() { ran["f"] += 1; }
@@ -58,6 +68,7 @@ void addStub(int phase, string id, string ready_fn, string done_fn, string do_fn
 	t.museum = flags.contains_text("museum");
 	t.repeatable = flags.contains_text("repeat");
 	t.nobuy = flags.contains_text("nobuy");
+	t.critical = flags.contains_text("critical");
 	t.mode_legacy = mode_legacy;
 	t.mode_plan = mode_plan;
 	smmDRegister(t);
@@ -72,9 +83,15 @@ void fresh() {
 	smmDJournalWrite();
 	smmDForceDry = false;
  smmDTestRejectJournalWrite = false;
+	smmDTestPreflightProblem = "";
+	smmDTestInEncounter = false;
 	neverDone = false;
 	notReady = "";
 	stopAfter = "";
+	critFail = false;
+	garboFail = false;
+	garboFenceFail = false;
+	leaveEncounter = false;
 	smmDSet("smm.daily.profile", "legacy"); // fixtures explicitly exercise the legacy modes
 	smmDSet("smm.daily.runner", "true");
 	smmDSet("smm.daily.garboLeaveTurns", "-1"); // logged out there are 0 adventures; don't let that block turn tasks
@@ -177,12 +194,15 @@ void testAttempts() {
 	neverDone = true;
 	smmDRun("t.c");
  check(smmDCompletionProblem().contains_text("unfinished task t.c"), "a returned task with a false postcondition prevents complete-day reporting");
+	same(smmDGet("_smm.daily.failed.t.c"), "", "first unfinished attempt does not mark failed yet");
+	same(smmDGet("_smm.daily.haltKind"), "", "non-critical unfinished task sets no haltKind");
 	smmDRun("t.c");
 	check(ran["c"] == 2, "a task whose done-test stays false is tried twice");
+	check(journalCount("t.c", "FAIL") == 1, "it is journaled as FAIL immediately once maxAttempts is reached");
+	same(smmDGet("_smm.daily.failed.t.c"), smmDEpoch(), "and marked failed for today without needing a third run");
 	smmDRun("t.c");
 	check(ran["c"] == 2, "and not a third time");
-	check(journalCount("t.c", "FAIL") == 1, "it is journaled as FAIL");
-	same(smmDGet("_smm.daily.failed.t.c"), smmDEpoch(), "and marked failed for today");
+	check(journalCount("t.c", "FAIL") == 1, "FAIL is journaled once");
 	smmDRun("");
 	check(ran["c"] == 2 && ran["a"] == 1 && ran["e"] == 1, "a failed task blocks only itself");
 	check(smmDTaskStatus(smmDTasks[smmDTaskIndex["t.c"]]).starts_with("FAILED"), "status says FAILED");
@@ -203,12 +223,18 @@ void testStops() {
 	check(ran["a"] == 1 && ran["b"] == 0, "smm.daily.halt stops after the named task");
 	same(smmDGet("smm.daily.halt"), "", "and clears itself");
 	check(journalCount("t.a", "STOP") == 1, "the halt is journaled");
+	same(smmDGet("_smm.daily.haltKind"), "HALT", "smm.daily.halt classifies haltKind as HALT");
 
 	stopAfter = "stub asked to stop";
 	smmDRun("");
 	check(ran["e"] == 1 && ran["r"] == 0, "a task can stop the run after itself");
 	check(journalCount("t.e", "STOP") == 1, "the stop is journaled");
+	same(smmDGet("_smm.daily.haltKind"), "HALT", "an explicit task stop classifies haltKind as HALT");
 	same(smmDGet("smm.daily.active"), "", "run lock released after a stop");
+
+	stopAfter = "";
+	smmDRun("t.r");
+	same(smmDGet("_smm.daily.haltKind"), "", "a subsequent non-dry run clears _smm.daily.haltKind");
 }
 
 void testDryRun() {
@@ -390,7 +416,120 @@ void testCommandFailure() {
  check(ran["bad"] == 1, "failed command was attempted once");
  check(!smmDTaskDone(smmDTasks[smmDTaskIndex["t.bad"]]), "failed CLI command cannot be marked done");
  check(smmDGet("_smm.daily.error.t.bad") != "", "failure reason persists for the close report");
- check(smmDStopRun != "", "dependent work cannot follow an explicit command failure");
+ same(smmDStopRun, "", "non-critical command failure does not stop the run");
+ same(smmDGet("_smm.daily.haltKind"), "", "non-critical command failure leaves haltKind empty");
+ smmDRun("t.bad");
+ check(ran["bad"] == 2, "non-critical failed command is retried up to maxAttempts");
+ same(smmDGet("_smm.daily.failed.t.bad"), smmDEpoch(), "non-critical command failure marks failed on maxAttempts");
+ check(journalCount("t.bad", "FAIL") == 1, "non-critical command failure journals FAIL on maxAttempts");
+ same(smmDStopRun, "", "marking a non-critical task failed still does not stop the run");
+}
+
+void testFaultContainment() {
+ // 1. Critical task classification: explicit flag and core critical task IDs.
+ check(kSmmDCriticalMaxAttempts == 1, "critical task attempt limit defaults to 1");
+ check(smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.crit"]]), "explicit t.critical marks a task critical");
+ check(smmDIsCriticalTask(smmDTasks[smmDTaskIndex["garbo"]]), "garbo is critical by core task ID");
+ foreach id in $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report] {
+  SmmDTask coreTask = smmDNewTask(id, 0, "check " + id);
+  check(smmDIsCriticalTask(coreTask), "core task ID " + id + " is critical");
+ }
+ check(!smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.p1bad"]]), "non-critical phase-1 task is optional");
+ check(!smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.bad"]]), "non-critical task is optional");
+
+ // 2. Issue #269 acceptance: a phase-1 non-critical task failing on every
+ // attempt does not block garbo within a single run, and quarantines itself
+ // once maxAttempts is reached.
+ fresh();
+ smmDSet("smm.daily.task.t.p1bad", "on");
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDRun("");
+ check(ran["p1bad"] == 1, "phase-1 failing task attempted once on first run");
+ check(ran["garbo"] == 1, "garbo still runs on the first invocation despite phase-1 optional task failure");
+ check(smmDGet("_smm.daily.error.t.p1bad") != "", "phase-1 failure error is preserved for reporting");
+ same(smmDGet("_smm.daily.failed.t.p1bad"), "", "not yet marked failed after attempt 1 of 2");
+ same(smmDGet("_smm.daily.haltKind"), "", "optional task failure leaves haltKind empty");
+ smmDRun("");
+ check(ran["p1bad"] == 2, "phase-1 failing task attempted a second time");
+ same(smmDGet("_smm.daily.failed.t.p1bad"), smmDEpoch(), "phase-1 failing task marked failed at maxAttempts END");
+ check(journalCount("t.p1bad", "FAIL") == 1, "phase-1 failing task journals FAIL at maxAttempts");
+ check(ran["r"] == 2, "run still reaches later tasks after phase-1 task is quarantined");
+
+ // With maxAttempts=1, phase-1 failure marks failed and reaches garbo in one run.
+ fresh();
+ smmDSet("smm.daily.maxAttempts", "1");
+ smmDSet("smm.daily.task.t.p1bad", "on");
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDRun("");
+ check(ran["p1bad"] == 1 && ran["garbo"] == 1, "with maxAttempts=1, phase-1 failure marks failed and reaches garbo in one run");
+ same(smmDGet("_smm.daily.failed.t.p1bad"), smmDEpoch(), "marked failed immediately on attempt 1 when maxAttempts=1");
+
+ // 3. Critical task failure (explicit critical flag) stops the run and sets CRITICAL_EXHAUSTED.
+ fresh();
+ critFail = true;
+ smmDSet("smm.daily.task.t.crit", "on");
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDRun("");
+ check(ran["crit"] == 1, "critical task ran once");
+ check(ran["garbo"] == 0, "critical task failure stops the run before garbo");
+ same(smmDGet("_smm.daily.failed.t.crit"), smmDEpoch(), "critical task is marked failed after kSmmDCriticalMaxAttempts");
+ same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "critical failure classifies haltKind as CRITICAL_EXHAUSTED");
+ check(journalCount("t.crit", "FAIL") == 1 && journalCount("t.crit", "STOP") == 1, "critical failure journals FAIL and STOP");
+
+ // 4. Critical task by core ID (garbo) stops the run and sets CRITICAL_EXHAUSTED.
+ fresh();
+ garboFail = true;
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDRun("");
+ check(ran["garbo"] == 1, "garbo ran once");
+ check(ran["r"] == 0, "critical garbo failure stops before later tasks");
+ same(smmDGet("_smm.daily.failed.garbo"), smmDEpoch(), "garbo marked failed after kSmmDCriticalMaxAttempts");
+ same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "garbo failure classifies haltKind as CRITICAL_EXHAUSTED");
+
+ // 5. Hard-aborted critical task closed on resume hits CRITICAL_EXHAUSTED without re-running.
+ fresh();
+ smmDSet("smm.daily.task.t.crit", "on");
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDCheckpoint("t.crit", "BEGIN", "fixture hard abort", 1, false, false, 0, "");
+ smmDRun("");
+ check(ran["crit"] == 0, "interrupted critical task is not re-run once kSmmDCriticalMaxAttempts is reached");
+ check(ran["garbo"] == 0, "exhausted interrupted critical task stops before garbo");
+ same(smmDGet("_smm.daily.failed.t.crit"), smmDEpoch(), "interrupted critical task is marked failed");
+ same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "interrupted critical exhaustion sets CRITICAL_EXHAUSTED");
+
+ // 6. Invariant stops: preflight, open fight/choice, and unreconciled fence.
+ fresh();
+ smmDTestPreflightProblem = "finish the current fight or choice first";
+ smmDRun("");
+ check(count(ran) == 0, "preflight problem prevents any task from running");
+ same(smmDGet("_smm.daily.haltKind"), "INVARIANT", "preflight failure classifies haltKind as INVARIANT");
+
+ fresh();
+ smmDSet("smm.daily.runner", "false");
+ smmDTestPreflightProblem = "finish the current fight or choice first";
+ smmDRun("");
+ same(smmDGet("_smm.daily.haltKind"), "", "dry run preflight failure does not mutate _smm.daily.haltKind");
+
+ fresh();
+ leaveEncounter = true;
+ smmDRun("");
+ check(ran["a"] == 1 && ran["b"] == 0, "leaving an open fight or choice stops after the offending task");
+ same(smmDGet("_smm.daily.haltKind"), "INVARIANT", "open fight/choice classifies haltKind as INVARIANT");
+ check(journalCount("t.a", "STOP") == 1, "open fight/choice journals STOP");
+
+ fresh();
+ garboFenceFail = true;
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDRun("");
+ check(ran["garbo"] == 1 && ran["r"] == 0, "unreconciled fence stops the run after garbo");
+ same(smmDGet("_smm.daily.haltKind"), "INVARIANT", "unreconciled fence classifies haltKind as INVARIANT");
+
+ // 7. Dry run does not clear an existing _smm.daily.haltKind.
+ fresh();
+ smmDSet("_smm.daily.haltKind", "HALT");
+ smmDSet("smm.daily.runner", "false");
+ smmDRun("t.a");
+ same(smmDGet("_smm.daily.haltKind"), "HALT", "dry run preserves existing _smm.daily.haltKind");
 }
 
 void reloadAfterCrash() {
@@ -511,6 +650,8 @@ void main() {
 	addStub(0, "t.a", "", "", "stubA", "", "", "on", "on");
 	addStub(1, "t.b", "", "", "", "stubB", "", "legacy", "off");
 	addStub(1, "t.c", "", "stubCDone", "stubC", "", "", "on", "on");
+	addStub(1, "t.p1bad", "", "", "stubP1Bad", "", "", "off", "off");
+	addStub(1, "t.crit", "", "", "stubCrit", "", "critical", "off", "off");
 	addStub(2, "t.d", "stubDReady", "", "stubD", "", "", "on", "on");
 	addStub(2, "t.f", "", "stubAlready", "stubF", "", "", "on", "on");
 	addStub(2, "t.g", "", "", "stubFreeNew", "stubPaidOld", "turns on-free", "legacy", "on");
@@ -535,6 +676,7 @@ void main() {
 	testAdventuresNeeded();
 	testJournal();
  testCommandFailure();
+ testFaultContainment();
  testDurableRecovery();
  testNoBuy();
 

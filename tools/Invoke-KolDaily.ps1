@@ -248,12 +248,12 @@ try {
   Remove-StaleScripts
   # Dynamic CLI workers are not part of smmdaily's static import graph.
   # Verify them with the actual selected jar before any account login.
-  $compileResult = Invoke-MafiaCli 'verify' @('verify smmdaily.ash','verify fr.ash','verify diet.ash','verify smmPreAdventure.ash') 20
+  $compileResult = Invoke-MafiaCli 'verify' @('verify smmdaily.ash','verify fr.ash','verify diet.ash','verify smmPreAdventure.ash','verify smmConsult.ash') 20
   Add-Content $logFile "----- compilation output -----`r`n$($compileResult.Text)`r`n-----------------------------" -Encoding utf8
-  $compileProblem = Get-KolDailyCompileProblem $compileResult 4
+  $compileProblem = Get-KolDailyCompileProblem $compileResult 5
   if ($compileProblem) { $status.compileCheck = 'failed'; throw $compileProblem }
   $status.compileCheck = 'passed'
-  Write-Log 'Four daily entry points compiled with the selected Mafia jar before login.'
+  Write-Log 'Five daily entry points compiled with the selected Mafia jar before login.'
   $sourceBefore = Get-KolDailySourceManifest $MafiaRoot (Join-Path $MafiaRoot (Get-NewestJar).Name) $PSScriptRoot
   $status.sourceDigest = $sourceBefore.digest
   # Persist the source identity before any login or custom command can act.
@@ -265,6 +265,24 @@ try {
   Enter-KolDailyLoginGuard $MafiaRoot $Username
 
   $smm = if ($Mode -eq 'Run') { 'try; smmdaily run' } else { 'smmdaily plan' }
+  $resumeAttempt = 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && (get_property("_smm.daily.haltKind") == "" || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) cli_execute("smmdaily run");'
+  $resumeCommands = if ($Mode -eq 'Run') {
+    @(
+      'else; ash print("SMM_DAILY_COMMAND_FAILED");',
+      $resumeAttempt,
+      'else; ash print("SMM_DAILY_COMMAND_FAILED");',
+      $resumeAttempt,
+      'else; ash print("SMM_DAILY_COMMAND_FAILED");',
+      $resumeAttempt,
+      'else; ash print("SMM_DAILY_COMMAND_FAILED");'
+    )
+  } else { @() }
+  $rolloverDressupCommands = if ($Mode -eq 'Run') {
+    @(
+      'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { string mall = get_property("autoSatisfyWithMall"); string npcs = get_property("autoSatisfyWithNPCs"); string cm = get_property("autoSatisfyWithCoinmasters"); string lim = get_property("autoBuyPriceLimit"); try { set_property("autoSatisfyWithMall", "false"); set_property("autoSatisfyWithNPCs", "false"); set_property("autoSatisfyWithCoinmasters", "false"); set_property("autoBuyPriceLimit", "-1"); if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); } finally { set_property("autoSatisfyWithMall", mall); set_property("autoSatisfyWithNPCs", npcs); set_property("autoSatisfyWithCoinmasters", cm); set_property("autoBuyPriceLimit", lim); } }',
+      'else; ash print("SMM_DAILY_ROLLOVER_DRESSUP_FAILED");'
+    )
+  } else { @() }
   $cmds = @(
     "login $Username",
     ('ash if (my_name().to_lower_case() != "' + $Username.ToLowerInvariant() + '") abort("DAILY-RUNNER: wrong or missing account");'),
@@ -276,8 +294,8 @@ try {
     # it costs nothing to walk away from, so leave it. Any other open fight or choice is left for Sacha.
     'ash if (handling_choice() && last_choice() == 1463) { visit_url("main.php"); print("DAILY-RUNNER: left the open locket screen; handling_choice=" + handling_choice()); }'
   ) + $AfterLoginCommands + @(
-    $smm,
-    $(if ($Mode -eq 'Run') { 'else; ash print("SMM_DAILY_COMMAND_FAILED");' }),
+    $smm
+  ) + $resumeCommands + $rolloverDressupCommands + @(
     $(if ($Mode -eq 'Run') { New-KolDailyAuditCommand }),
     'smmdaily status',
     'smmdaily journal 40',

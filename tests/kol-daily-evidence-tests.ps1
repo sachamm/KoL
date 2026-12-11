@@ -86,9 +86,17 @@ Assert-Evidence ($source -match '\$r.ExitCode -ne 0') 'Nonzero Mafia exit is an 
 $auditCommand = New-KolDailyAuditCommand
 Assert-Evidence ($auditCommand -match 'my_id\(\).to_int\(\) > 0' -and $auditCommand -match '_smm.daily.runnerAuditEpoch' -and $auditCommand -match 'today_to_string\(\)' -and $auditCommand -match 'my_ascensions\(\)') 'Stopped-run audit requires the same logged-in epoch'
 Assert-Evidence ($auditCommand -match 'cli_execute\("smmdaily audit"\)' -and $auditCommand -match 'SMM_DAILY_AUDIT SKIPPED') 'Audit or explicit coverage gap is always reported'
-Assert-Evidence ($source.IndexOf('New-KolDailyAuditCommand') -gt $source.IndexOf('    $smm,') -and $source.IndexOf('New-KolDailyAuditCommand') -lt $source.IndexOf("New-KolDailyBoundaryCommand `$runId 'END'")) 'Audit runs after the daily command but inside the evidence boundary'
+Assert-Evidence ($source.IndexOf('New-KolDailyAuditCommand') -gt $source.IndexOf('    $smm') -and $source.IndexOf('New-KolDailyAuditCommand') -lt $source.IndexOf("New-KolDailyBoundaryCommand `$runId 'END'")) 'Audit runs after the daily command but inside the evidence boundary'
 Assert-Evidence ($source.Contains("'try; smmdaily run'") -and $source.IndexOf('SMM_DAILY_COMMAND_FAILED') -lt $source.IndexOf('New-KolDailyAuditCommand')) 'Hard child abort is explicitly recorded before the audit/exit continuation'
+Assert-Evidence (([regex]::Matches($source, 'SMM_DAILY_COMMAND_FAILED')).Count -eq 4 -and ([regex]::Matches($source, '\$resumeAttempt,')).Count -eq 3) 'Run mode emits 4 unrolled top-level CLI try/else blocks (1 initial + 3 bounded resumes)'
+Assert-Evidence ($source.Contains('get_property("_smm.daily.complete") == ""') -and $source.Contains('(get_property("_smm.daily.haltKind") == "" || get_property("_smm.daily.haltKind") == "TASK_ABORT")') -and $source.Contains('current_round() == 0 && !handling_choice()')) 'Bounded CLI resume checks completion, epoch, encounter state, and refuses HALT/CRITICAL_EXHAUSTED/INVARIANT'
+Assert-Evidence ($source.IndexOf('$rolloverDressupCommands') -gt $source.IndexOf('$resumeCommands') -and $source.IndexOf('$rolloverDressupCommands') -lt $source.IndexOf('New-KolDailyAuditCommand')) 'Emergency rollover dressup runs after bounded resumes and before audit'
+Assert-Evidence ($source.Contains('my_inebriety() > inebriety_limit()') -and $source.Contains('maximize("adventures, switch tot", false)') -and $source.Contains('autoBuyPriceLimit') -and $source.Contains('finally {') -and $source.Contains('SMM_DAILY_ROLLOVER_DRESSUP_FAILED')) 'Emergency rollover dressup is overdrunk-guarded, nobuy-fenced with finally restore, and failure-reported'
+Assert-Evidence ($source.Contains("'verify smmConsult.ash'") -and $source.Contains('Get-KolDailyCompileProblem $compileResult 5')) 'Runner verifies five entry points including smmConsult.ash before login'
 $abortedAfterMarker = $text + "`nSMM_DAILY_COMMAND_FAILED"
 $abortProblems = @($abortedAfterMarker -split "`n" | Where-Object { Test-KolDailyProblemLine $_ })
 Assert-Evidence (-not (Get-KolDailyRunEvidence $abortedAfterMarker $id $before $before 'Run' ($abortProblems.Count -eq 0)).candidateForLiveReview) 'Even an abort after a complete marker cannot become a review candidate'
+$dressupFailedAfterMarker = $text + "`nSMM_DAILY_ROLLOVER_DRESSUP_FAILED"
+$dressupProblems = @($dressupFailedAfterMarker -split "`n" | Where-Object { Test-KolDailyProblemLine $_ })
+Assert-Evidence (-not (Get-KolDailyRunEvidence $dressupFailedAfterMarker $id $before $before 'Run' ($dressupProblems.Count -eq 0)).candidateForLiveReview) 'Emergency rollover dressup failure prevents live review candidacy'
 Write-Output "PASS kol-daily-evidence: $checks checks; fixtures only, no game actions"
