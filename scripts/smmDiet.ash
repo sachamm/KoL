@@ -1785,6 +1785,10 @@ string smmDietFallbackMode(string name, int missing, int npc, float cost, float 
 	return smmDailyOwnedCraftMethod(craftMethod, missing, paidTurns, cooks, mixes, knoll, stills) ? "owned-craft" : "";
 }
 
+// KoLmafia models the Mayo Clinic as a Meat-currency coinmaster
+// (MayoClinicRequest), so "mayo" must keep autoSatisfyWithCoinmasters enabled.
+boolean smmDietFallbackAllowsCoinmasters(string mode) { return mode == "mayo"; }
+
 // Retrieve already-owned copies with every automatic purchasing source fenced.
 boolean smmDietOwnedRetrieve(int n, item it) {
 	string [string] saved;
@@ -1837,13 +1841,17 @@ boolean smmDietAcquire(string name, int n) {
 		int meatThen = my_meat();
 		try {
 			set_property("autoSatisfyWithMall", "false");
-			set_property("autoSatisfyWithCoinmasters", "false");
+			if (!smmDietFallbackAllowsCoinmasters(mode)) set_property("autoSatisfyWithCoinmasters", "false");
 			set_property("buyScript", "");
 			if (mode == "owned-craft" || mode == "sausage") {
 				set_property("autoSatisfyWithNPCs", "false");
 				set_property("autoBuyPriceLimit", "-1");
 			} else if (mode == "npc") {
 				set_property("autoBuyPriceLimit", to_string(npc));
+			} else if (mode == "mayo") {
+				set_property("autoSatisfyWithNPCs", "false");
+				int mayoCap = ceil(smmDietPlannedPrice(name));
+				if (mayoCap > 0) set_property("autoBuyPriceLimit", to_string(mayoCap));
 			}
 			boolean got = retrieve_item(n, it);
 		} finally {

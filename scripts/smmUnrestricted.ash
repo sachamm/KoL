@@ -4318,6 +4318,7 @@ void burn_sausages(boolean doNotOvereat) {
 
 	try {
 		// FIRST MAKE SAUSAGES
+		// Matches smmDietSausageCost: 111 * (made + j) less sausageGrinderUnits already loaded.
 		int sausageFee = 0;
 		if (sausagesToMake > 0) {
 			int madeToday = get_property("_sausagesMade").to_int();
@@ -8132,9 +8133,13 @@ void outOfRonin() {
 	pull_high_quantity_items(); // for use with the asdon martin
 	fullAcquire(gkFishyGearToGet); // museumSafeUse(1, gkFishyGearToGet);
 	setupCrafting();
-	if (smmDailyPurchaseUrlAllowed(5000, available_amount($item[makeshift SCUBA gear]), get_property("smm.daily.buyFence") != "", smmSpendStarted(), smmSpendStarted() ? smmSpendBudget() : 0))
-		visit_url("/place.php?whichplace=sea_oldman&action=oldman_oldman&preaction=buytank&pwd", false, false); // scuba tank
-	else if (available_amount($item[makeshift SCUBA gear]) < 1)
+	if (smmDailyPurchaseUrlAllowed(5000, available_amount($item[makeshift SCUBA gear]), get_property("smm.daily.buyFence") != "", smmSpendStarted(), smmSpendStarted() ? smmSpendBudget() : 0)) {
+		int tankMeatBefore = my_meat();
+		visit_url("/place.php?whichplace=sea_oldman&action=oldman_oldman&preaction=buytank&pwd", false, false); // scuba tank (5,000 Meat)
+		int tankSpent = max(0, tankMeatBefore - my_meat());
+		if (tankSpent > 0 && smmSpendStarted())
+			set_property(kSmmSpendOperatingKey, smmSpendOperating() + tankSpent);
+	} else if (available_amount($item[makeshift SCUBA gear]) < 1)
 		print("afterRonin: Old Man scuba tank purchase URL held by fence or daily allowance", "orange");
 
 	checkIfRunningOut($item[saltwaterbed], 50);

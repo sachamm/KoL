@@ -676,6 +676,7 @@ void smmDRun(string selector) {
 	if (!dry) {
 		smmDRecoverState();
 		smmDBuyFenceRestore();
+		smmDSet("_smm.daily.garboUnguarded", "");
 		smmDSet("_smm.daily.complete", "");
 		smmDCloseInterrupted();
 		if (smmDGet("smm.daily.active") == epoch) print("smmDaily: the last run did not end cleanly.", "orange");

@@ -480,9 +480,11 @@ void testNoBuy() {
  smmDSet("autoSatisfyWithCoinmasters", "false");
  smmDSet("autoBuyPriceLimit", "-1");
  smmDSet("smm.daily.buyFence", "true|true|false|15000");
+ smmDSet("_smm.daily.garboUnguarded", smmDEpoch());
  smmDRun("t.a");
  same(buyingNow(), "true,true,false,15000", "the next run restores buying left off by a crash");
  same(smmDGet("smm.daily.buyFence"), "", "the crash record is cleared");
+ same(smmDGet("_smm.daily.garboUnguarded"), "", "stale unguarded-garbo marker is cleared at run start");
 
  // Only what is still fenced goes back: a value the task chose itself stays.
  fresh();

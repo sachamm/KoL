@@ -154,19 +154,23 @@ boolean smmDailyPurchaseUrlAllowed(int fee, int owned, boolean fenced, boolean l
 }
 
 // Whether a delegated or independent repository interpreter should auto-attach
-// the cooperative buy/craft/cast adapters. Plain garbo intentionally remains
-// unguarded (garboUnguarded == epoch).
+// the cooperative buy/craft/cast adapters. An active no-buy fence always takes
+// precedence; otherwise plain garbo intentionally remains unguarded
+// (garboUnguarded == epoch).
 boolean smmDailyAttachAdapters(int playerId, string epoch, string activeEpoch, string buyFence, string garboUnguarded) {
 	if (playerId < 1 || epoch == "") return false;
+	if (buyFence != "") return true;
 	if (garboUnguarded == epoch) return false;
-	return activeEpoch == epoch || buyFence != "";
+	return activeEpoch == epoch;
 }
 
 // Owned-craft gate with explicit fee/budget/fence enforcement: fee-free recipes
-// must pass smmDailyOwnedCraftMethod; modeled Meat fees (e.g. sausage grinder)
-// must also be unfenced and fit within the available budget.
+// must pass smmDailyOwnedCraftMethod; the modeled Sausage Grinder is allowed
+// when already pre-funded (fee == 0) or when unfenced and within budget; other
+// modeled Meat fees must be unfenced and fit within the available budget.
 boolean smmDailyOwnedCraftAllowed(string method, int quantity, int paidTurns, int cooks, int mixes, boolean knoll, int stills, boolean fenced, int fee, int budget) {
 	if (quantity < 1 || paidTurns != 0 || fee < 0) return false;
+	if (method == "Sausage Grinder") return fee == 0 || (!fenced && budget >= fee);
 	if (fee > 0) return !fenced && budget >= fee;
 	return smmDailyOwnedCraftMethod(method, quantity, paidTurns, cooks, mixes, knoll, stills);
 }

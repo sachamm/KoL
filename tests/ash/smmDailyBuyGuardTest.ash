@@ -75,12 +75,15 @@ void main() {
  check(!smmDailyPurchaseUrlAllowed(-1, 0, false, false, 0), "purchase URL refuses negative fee");
  check(smmDailyAttachAdapters(123, "20261211:1:123", "20261211:1:123", "", ""), "delegated interpreter attaches adapters during an active daily run");
  check(smmDailyAttachAdapters(123, "20261211:1:123", "", "true|true|true|20000|", ""), "delegated interpreter attaches adapters under an active buy fence");
+ check(smmDailyAttachAdapters(123, "20261211:1:123", "20261211:1:123", "true|true|true|20000|", "20261211:1:123"), "active buy fence takes precedence over stale garboUnguarded marker");
  check(!smmDailyAttachAdapters(123, "20261211:1:123", "20261211:1:123", "", "20261211:1:123"), "unguarded plain garbo keeps cooperative adapters detached");
  check(!smmDailyAttachAdapters(0, "20261211:1:0", "20261211:1:0", "", ""), "logged-out interpreter never attaches adapters");
  check(!smmDailyAttachAdapters(123, "20261211:1:123", "", "", ""), "standalone manual script without active day or fence leaves adapters detached");
  check(smmDailyOwnedCraftAllowed("Cooking", 2, 0, 0, 0, false, 0, false, 0, 0), "fee-free cooking is allowed");
  check(!smmDailyOwnedCraftAllowed("Cooking", 2, 1, 0, 0, false, 0, false, 0, 0), "paid-turn crafting is refused");
  check(!smmDailyOwnedCraftAllowed("Meatsmithing", 1, 0, 0, 0, false, 0, false, 0, 0), "unmodeled fee craft method is refused");
+ check(smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, false, 0, 0), "fully pre-funded zero-fee sausage grinding is allowed");
+ check(smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, true, 0, 0), "fully pre-funded zero-fee sausage grinding stays allowed under a no-buy fence");
  check(smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, false, 333, 500), "modeled Meat craft fee allowed when unfenced and funded");
  check(!smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, true, 333, 500), "modeled Meat craft fee refused under a no-buy fence");
  check(!smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, false, 333, 332), "modeled Meat craft fee refused when budget is short");
