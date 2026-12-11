@@ -126,17 +126,21 @@ ungrounded overrides:
   and capacity deltas against `smmDailyLiquidCapacity`.
 - **Offline CLI (`tools/calibrate-museum-valuation.cjs`)**: ingests exported
   KoLmafia shop logs (omitting buyer names) or sealed, reliable `smm-income-opening-*.txt`
-  files (rejecting `meta:shopReliable=false`, positive `meta:shopUnknown`, or unparsed
-  rows), Pricegun/market snapshots (requiring explicit `activeDays` and `maxDayShare` and
-  enforcing `minSales`, 3+ active dates, and the 80% single-day spike filter), and fresh
-  Museum gap snapshots (requiring explicit `rankAgeDays` and integer quantities, flagging
-  upper-tail IQR outliers, excluding supply-censored unstocked items from realised-share
-  statistics, and requiring an explicit `--days` window and `--sales` input). Without
+  files (verifying `zz:seal`, `meta:shopReliable`, `meta:shopUnknown`, and `meta:shopRows`
+  receipt-count consistency), Pricegun/market snapshots (requiring explicit `activeDays`
+  and `maxDayShare`, rejecting duplicate items, and enforcing `minSales`, 3+ active dates,
+  and the 80% single-day spike filter), and fresh Museum gap snapshots (requiring explicit
+  `rankAgeDays` and integer quantities, flagging upper-tail IQR outliers, excluding
+  supply-censored unstocked items from realised-share statistics, and requiring an explicit
+  `--days` or `--from`/`--to` observation window plus `--sales` input while rejecting
+  receipt spans wider than the declared window). Note that `existingStock` is an
+  end-of-window snapshot, so items listed only late in the window can appear as
+  zero-turnover unless filtered to items stocked throughout the window. Without
   `--budget`, it reports frontier percentiles without inventing a single `c*`; with
   `--budget`, `impliedHalfPointMilestoneValue` reports `c* / 2` for a 0.5-point milestone.
 
 ```text
-node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> --days <n> --market <market.tsv> --gaps <gaps.tsv> [--budget <meat>] [--json]
+node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> (--days <n> | --from <YYYY-MM-DD> --to <YYYY-MM-DD>) --market <market.tsv> --gaps <gaps.tsv> [--budget <meat>] [--json]
 ```
 
 **Remaining live and policy gates (#169):** calibrating Tquilla's actual

@@ -20,6 +20,7 @@
  *   node tools/calibrate-museum-valuation.cjs \
  *     [--sales <shop-log-or-income-opening-or-json>] \
  *     [--days <explicit-observed-days>] \
+ *     [--from <YYYY-MM-DD> --to <YYYY-MM-DD>] \
  *     [--market <market-snapshot.json-or-tsv>] \
  *     [--gaps <museum-gaps.json-or-tsv>] \
  *     [--budget <daily-collection-budget-meat>] \
@@ -58,6 +59,27 @@ function isValidCalendarDate(year2, month, day, hour, minute, second) {
   if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return false;
   const monthDays = [0, 31, year2 % 4 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   return day <= monthDays[month];
+}
+
+function parseIsoDate(raw, flagName) {
+  const value = String(raw || '').trim();
+  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
+  if (!match) throw new Error(`Option --${flagName} must be a valid YYYY-MM-DD date (got "${raw}")`);
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const day = Number.parseInt(match[3], 10);
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const monthDays = [0, 31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (month < 1 || month > 12 || day < 1 || day > monthDays[month]) {
+    throw new Error(`Option --${flagName} must be a valid calendar date (got "${raw}")`);
+  }
+  return value;
+}
+
+function inclusiveDateSpanDays(fromDate, toDate) {
+  const startMs = Date.parse(`${fromDate}T00:00:00Z`);
+  const endMs = Date.parse(`${toDate}T00:00:00Z`);
+  return Math.floor((endMs - startMs) / 86400000) + 1;
 }
 
 /**
@@ -144,16 +166,28 @@ function parseIncomeOpeningLine(line) {
   };
 }
 
-function aggregateSalesRecords(records) {
+function aggregateSalesRecords(records, windowFilter = null) {
   const byItem = new Map();
   const allDates = new Set();
   let totalReceipts = 0;
   let totalUnits = 0;
   let totalMeat = 0;
+  let filteredOutRows = 0;
+  let undatedRows = 0;
 
   for (const rec of records) {
-    const key = normalizeItemKey(rec.item);
     const copies = rec.copies || 1;
+    if (!rec.dateKey) {
+      undatedRows += copies;
+      if (windowFilter) {
+        continue;
+      }
+    } else if (windowFilter && (rec.dateKey < windowFilter.from || rec.dateKey > windowFilter.to)) {
+      filteredOutRows += copies;
+      continue;
+    }
+
+    const key = normalizeItemKey(rec.item);
     let bucket = byItem.get(key);
     if (!bucket) {
       bucket = {
@@ -180,9 +214,7 @@ function aggregateSalesRecords(records) {
   const sortedDates = [...allDates].sort();
   let observedSpanDays = 0;
   if (sortedDates.length >= 1) {
-    const startMs = Date.parse(`${sortedDates[0]}T00:00:00Z`);
-    const endMs = Date.parse(`${sortedDates[sortedDates.length - 1]}T00:00:00Z`);
-    observedSpanDays = Math.floor((endMs - startMs) / 86400000) + 1;
+    observedSpanDays = inclusiveDateSpanDays(sortedDates[0], sortedDates[sortedDates.length - 1]);
   }
 
   const items = {};
@@ -202,6 +234,8 @@ function aggregateSalesRecords(records) {
     totalReceipts,
     totalUnits,
     totalMeat,
+    filteredOutRows,
+    undatedRows,
     distinctDates: sortedDates.length,
     minDate: sortedDates[0] || null,
     maxDate: sortedDates[sortedDates.length - 1] || null,
@@ -218,8 +252,24 @@ function aggregateSalesRecords(records) {
  * - smm-income-opening-*.txt: `sale:<stamp>|<qty>|<item>|<meat>\t<copies>` stores
  *   per-receipt `qty` and `meat`, multiplied by `copies`.
  * - Raw shop log: each line is one receipt.
+ *
+ * Optional `options`: `{ from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }` filters dated
+ * receipts inclusively to that window.
  */
-function parseSalesText(text) {
+function parseSalesText(text, options = {}) {
+  let windowFilter = null;
+  if (options.from !== undefined || options.to !== undefined) {
+    if (!options.from || !options.to) {
+      throw new Error('Both --from and --to must be provided together');
+    }
+    const from = parseIsoDate(options.from, 'from');
+    const to = parseIsoDate(options.to, 'to');
+    if (from > to) {
+      throw new Error(`Date window is inverted: --from (${from}) is after --to (${to})`);
+    }
+    windowFilter = { from, to };
+  }
+
   const trimmed = String(text || '').trim();
   if (!trimmed) {
     return {
@@ -228,7 +278,8 @@ function parseSalesText(text) {
       reliabilityReason: null,
       parsedRows: 0,
       unparsedRows: 0,
-      ...aggregateSalesRecords([]),
+      windowFilter,
+      ...aggregateSalesRecords([], windowFilter),
     };
   }
 
@@ -242,7 +293,8 @@ function parseSalesText(text) {
         reliabilityReason: 'unrecognized JSON sales structure; expected an array or { "sales": [...] }',
         parsedRows: 0,
         unparsedRows: 1,
-        ...aggregateSalesRecords([]),
+        windowFilter,
+        ...aggregateSalesRecords([], windowFilter),
       };
     }
     const records = [];
@@ -263,13 +315,20 @@ function parseSalesText(text) {
         dateKey: typeof row?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : null,
       });
     }
+    const aggregated = aggregateSalesRecords(records, windowFilter);
+    const reasons = [];
+    if (unparsedRows > 0) reasons.push(`${unparsedRows} malformed JSON sales row(s)`);
+    if (windowFilter && aggregated.undatedRows > 0) {
+      reasons.push(`${aggregated.undatedRows} undated JSON sales row(s) cannot be attributed to [${windowFilter.from}, ${windowFilter.to}]`);
+    }
     return {
       format: 'json',
-      reliable: unparsedRows === 0,
-      reliabilityReason: unparsedRows > 0 ? `${unparsedRows} malformed JSON sales row(s)` : null,
+      reliable: reasons.length === 0,
+      reliabilityReason: reasons.length > 0 ? reasons.join('; ') : null,
       parsedRows: records.length,
       unparsedRows,
-      ...aggregateSalesRecords(records),
+      windowFilter,
+      ...aggregated,
     };
   }
 
@@ -325,6 +384,19 @@ function parseSalesText(text) {
         }
       }
     }
+    const parsedReceiptCopies = records.reduce((sum, r) => sum + (r.copies || 1), 0);
+    if (meta.shopRows === undefined) {
+      reasons.push('missing meta:shopRows receipt count');
+    } else if (!/^[0-9]+$/.test(meta.shopRows)) {
+      reasons.push('invalid meta:shopRows value');
+    } else {
+      const expectedRows = Number.parseInt(meta.shopRows, 10);
+      if (parsedReceiptCopies + metaUnknown !== expectedRows) {
+        reasons.push(
+          `meta:shopRows=${expectedRows} does not match parsed receipts (${parsedReceiptCopies + metaUnknown})`
+        );
+      }
+    }
     if (unparsedRows > 0 && metaUnknown === 0) {
       reasons.push(`${unparsedRows} unparsed sale row(s)`);
     }
@@ -335,7 +407,8 @@ function parseSalesText(text) {
       reliabilityReason: reasons.length > 0 ? reasons.join('; ') : null,
       parsedRows: records.length,
       unparsedRows,
-      ...aggregateSalesRecords(records),
+      windowFilter,
+      ...aggregateSalesRecords(records, windowFilter),
     };
   }
 
@@ -354,7 +427,8 @@ function parseSalesText(text) {
     reliabilityReason: unparsedRows > 0 ? `${unparsedRows} unparsed shop-log line(s)` : null,
     parsedRows: records.length,
     unparsedRows,
-    ...aggregateSalesRecords(records),
+    windowFilter,
+    ...aggregateSalesRecords(records, windowFilter),
   };
 }
 
@@ -402,10 +476,16 @@ function parseMarketSnapshot(text, options = {}) {
 
   const validRows = [];
   const rejectedRows = [];
+  const seenKeys = new Set();
   for (const raw of rawRows) {
     const item = String(raw?.item ?? '').trim();
     if (!item || isMissingField(raw?.volume14) || isMissingField(raw?.quotedPrice)) {
       rejectedRows.push({ item: item || '(missing)', reason: 'malformed_row' });
+      continue;
+    }
+    const key = normalizeItemKey(item);
+    if (seenKeys.has(key)) {
+      rejectedRows.push({ item, reason: 'duplicate_item' });
       continue;
     }
     const volume14 = Number(raw.volume14);
@@ -451,9 +531,10 @@ function parseMarketSnapshot(text, options = {}) {
       continue;
     }
 
+    seenKeys.add(key);
     validRows.push({
       item,
-      key: normalizeItemKey(item),
+      key,
       volume14,
       activeDays,
       maxDayShare,
@@ -603,7 +684,17 @@ function calibrateLiquidation(salesSummary, marketParsed, options = {}) {
   if (!Number.isFinite(observedDays) || observedDays <= 0) {
     return {
       valid: false,
-      reason: 'explicit positive observation window (--days) is required; receipt date span alone omits zero-sale days',
+      reason: 'explicit positive observation window (--days or --from/--to) is required; receipt date span alone omits zero-sale days',
+      items: [],
+      unstockedMarketRows: [],
+      rejectedMarketRows,
+      summary: null,
+    };
+  }
+  if ((salesSummary.observedSpanDays || 0) > observedDays) {
+    return {
+      valid: false,
+      reason: `sales receipt span (${salesSummary.observedSpanDays}d from ${salesSummary.minDate} to ${salesSummary.maxDate}) exceeds declared observation window (${observedDays}d); pass --from/--to or trim the export to the window`,
       items: [],
       unstockedMarketRows: [],
       rejectedMarketRows,
@@ -989,6 +1080,20 @@ function parseNumericOption(raw, flagName, rules = {}) {
   return num;
 }
 
+const CLI_VALUE_FLAGS = new Set([
+  'sales',
+  'days',
+  'from',
+  'to',
+  'market',
+  'gaps',
+  'budget',
+  'horizon',
+  'share',
+  'max-rank-age',
+  'min-sales',
+]);
+
 function parseCliArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 1) {
@@ -997,8 +1102,15 @@ function parseCliArgs(argv) {
       args.json = true;
     } else if (token === '--help' || token === '-h') {
       args.help = true;
-    } else if (token.startsWith('--') && i + 1 < argv.length) {
-      args[token.slice(2)] = argv[i + 1];
+    } else if (token.startsWith('--')) {
+      const name = token.slice(2);
+      if (!CLI_VALUE_FLAGS.has(name)) {
+        throw new Error(`Unknown option: ${token}`);
+      }
+      if (i + 1 >= argv.length) {
+        throw new Error(`Option ${token} requires a value`);
+      }
+      args[name] = argv[i + 1];
       i += 1;
     } else {
       throw new Error(`Unexpected argument: ${token}`);
@@ -1013,11 +1125,29 @@ function runCli(argv) {
     return {
       exitCode: args.help ? 0 : 1,
       output:
-        'Usage: node tools/calibrate-museum-valuation.cjs [--sales <file>] [--days <n>] [--market <file>] [--gaps <file>] [--budget <meat>] [--horizon <days>] [--share <0..0.25>] [--max-rank-age <days>] [--min-sales <n>] [--json]',
+        'Usage: node tools/calibrate-museum-valuation.cjs [--sales <file>] [--days <n>] [--from <YYYY-MM-DD> --to <YYYY-MM-DD>] [--market <file>] [--gaps <file>] [--budget <meat>] [--horizon <days>] [--share <0..0.25>] [--max-rank-age <days>] [--min-sales <n>] [--json]',
     };
   }
 
-  const days = parseNumericOption(args.days, 'days', { exclusiveMin: 0 });
+  let days = parseNumericOption(args.days, 'days', { exclusiveMin: 0 });
+  let windowFilter = null;
+  if (args.from !== undefined || args.to !== undefined) {
+    if (!args.from || !args.to) {
+      throw new Error('Both --from and --to must be provided together');
+    }
+    const from = parseIsoDate(args.from, 'from');
+    const to = parseIsoDate(args.to, 'to');
+    if (from > to) {
+      throw new Error(`Date window is inverted: --from (${from}) is after --to (${to})`);
+    }
+    const spanDays = inclusiveDateSpanDays(from, to);
+    if (days !== undefined && days !== spanDays) {
+      throw new Error(`Option --days (${days}) conflicts with --from/--to window span (${spanDays} days)`);
+    }
+    days = spanDays;
+    windowFilter = { from, to };
+  }
+
   const budget = parseNumericOption(args.budget, 'budget', { min: 0 });
   const horizon = parseNumericOption(args.horizon, 'horizon', { min: 0, max: POLICY_MAX_HORIZON_DAYS });
   const share = parseNumericOption(args.share, 'share', { min: 0, max: POLICY_MAX_MARKET_SHARE });
@@ -1031,7 +1161,7 @@ function runCli(argv) {
   };
 
   if (args.sales) {
-    report.sales = parseSalesText(fs.readFileSync(args.sales, 'utf8'));
+    report.sales = parseSalesText(fs.readFileSync(args.sales, 'utf8'), windowFilter || {});
   }
 
   if (args.market) {

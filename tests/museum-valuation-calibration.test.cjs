@@ -29,10 +29,11 @@ test('parseShopLogLine rejects invalid dates and zero values', () => {
   assert.equal(cal.parseShopLogLine('unparseable garbage line').valid, false);
 });
 
-test('parseSalesText parses sealed smm-income-opening maps and rejects unreliable/unparsed snapshots', () => {
+test('parseSalesText parses sealed smm-income-opening maps and rejects unreliable/unparsed/mismatched snapshots', () => {
   const validOpening = [
     'meta:epoch\t20261208:1:2771003',
     'meta:shopReliable\ttrue',
+    'meta:shopRows\t3',
     'meta:shopUnknown\t0',
     'sale:261205120000|5|bowl+of+scorpions|2300\t2',
     'sale:261208130000|1|bowl+of+scorpions|460\t1',
@@ -51,6 +52,7 @@ test('parseSalesText parses sealed smm-income-opening maps and rejects unreliabl
 
   const unreliable = [
     'meta:shopReliable\tfalse',
+    'meta:shopRows\t0',
     'meta:shopUnknown\t0',
     'zz:seal\tcomplete-v1',
   ].join('\n');
@@ -60,6 +62,7 @@ test('parseSalesText parses sealed smm-income-opening maps and rejects unreliabl
 
   const withUnknown = [
     'meta:shopReliable\ttrue',
+    'meta:shopRows\t3',
     'meta:shopUnknown\t3',
     'zz:seal\tcomplete-v1',
   ].join('\n');
@@ -67,7 +70,17 @@ test('parseSalesText parses sealed smm-income-opening maps and rejects unreliabl
   assert.equal(parsedUnknown.reliable, false);
   assert.equal(parsedUnknown.unparsedRows, 3);
 
-  const unsealed = ['meta:shopReliable\ttrue', 'sale:261208130000|1|seal+tooth|100\t1'].join('\n');
+  const rowCountMismatch = [
+    'meta:shopReliable\ttrue',
+    'meta:shopRows\t10',
+    'meta:shopUnknown\t0',
+    'zz:seal\tcomplete-v1',
+  ].join('\n');
+  const parsedMismatch = cal.parseSalesText(rowCountMismatch);
+  assert.equal(parsedMismatch.reliable, false);
+  assert.match(parsedMismatch.reliabilityReason, /meta:shopRows=10/);
+
+  const unsealed = ['meta:shopReliable\ttrue', 'meta:shopRows\t1', 'sale:261208130000|1|seal+tooth|100\t1'].join('\n');
   assert.equal(cal.parseSalesText(unsealed).reliable, false);
 });
 
@@ -75,6 +88,7 @@ test('parseMarketSnapshot requires demand-quality evidence and enforces minSales
   const tsv = [
     'item\tvolume14\tactiveDays\tmaxDayShare\tquotedPrice\tautosell\texistingStock',
     'good item\t1400\t10\t0.25\t1000\t50\t10',
+    'GOOD ITEM\t1400\t10\t0.25\t1000\t50\t10',
     'low vol\t4\t4\t0.25\t1000\t50\t0',
     'few days\t100\t2\t0.50\t1000\t50\t0',
     'spike item\t500\t5\t0.85\t1000\t50\t0',
@@ -88,6 +102,7 @@ test('parseMarketSnapshot requires demand-quality evidence and enforces minSales
   assert.deepEqual(
     parsed.rejectedRows.map((r) => [r.item, r.reason]),
     [
+      ['GOOD ITEM', 'duplicate_item'],
       ['low vol', 'insufficient_volume'],
       ['few days', 'insufficient_active_days'],
       ['spike item', 'single_day_spike'],
@@ -183,6 +198,29 @@ test('calibrateLiquidation rejects missing sales, unreliable sales, missing --da
     JSON.stringify([{ item: 'a', volume14: 100, activeDays: 5, maxDayShare: 0.2, quotedPrice: 100, existingStock: 0 }])
   );
   assert.equal(cal.calibrateLiquidation(emptySales, unstockedMarket, { observedDays: 7 }).valid, false);
+
+  // Cumulative log whose receipt span exceeds declared --days must be rejected
+  const wideSpanSales = cal.parseSalesText(
+    [
+      '11/01/26 09:00:00 Alice bought 10 (a) for 1,000 Meat.',
+      '12/10/26 09:00:00 Bob bought 10 (a) for 1,000 Meat.',
+    ].join('\n')
+  );
+  const spanTooWide = cal.calibrateLiquidation(wideSpanSales, market, { observedDays: 7 });
+  assert.equal(spanTooWide.valid, false);
+  assert.match(spanTooWide.reason, /exceeds declared observation window/);
+
+  // Filtering the same cumulative log with --from/--to isolates the 7-day window cleanly
+  const windowedSales = cal.parseSalesText(
+    [
+      '11/01/26 09:00:00 Alice bought 10 (a) for 1,000 Meat.',
+      '12/05/26 09:00:00 Bob bought 5 (a) for 500 Meat.',
+    ].join('\n'),
+    { from: '2026-12-01', to: '2026-12-07' }
+  );
+  assert.equal(windowedSales.filteredOutRows, 1);
+  assert.equal(windowedSales.totalUnits, 5);
+  assert.equal(cal.calibrateLiquidation(windowedSales, market, { observedDays: 7 }).valid, true);
 });
 
 test('calibratePlacePrice requires rank age, integer quantity, detects outliers, and preserves non-inverted prefix bracket', () => {
@@ -270,13 +308,31 @@ test('runCli validates numeric arguments strictly and executes end-to-end in rea
       ['item\tquantity\tunitPrice\tpoints\trankAgeDays', 'seal tooth\t10\t1000\t0.5\t1'].join('\n')
     );
 
-    // Invalid CLI numeric flags throw instead of propagating NaN or silently falling back
+    // Invalid CLI flags and numeric arguments throw instead of being ignored or propagating NaN
+    assert.throws(() => cal.runCli(['--gaps', gapsFile, '--budjet', '50000']), /Unknown option/);
     assert.throws(() => cal.runCli(['--gaps', gapsFile, '--max-rank-age', 'abc']), /--max-rank-age/);
     assert.throws(() => cal.runCli(['--market', marketFile, '--sales', salesFile, '--days', '7', '--min-sales', '0']), /--min-sales/);
     assert.throws(() => cal.runCli(['--market', marketFile, '--sales', salesFile, '--days', '7', '--min-sales', '1.5']), /--min-sales/);
     assert.throws(() => cal.runCli(['--market', marketFile, '--sales', salesFile, '--days', '7', '--share', '0.5']), /--share/);
     assert.throws(() => cal.runCli(['--market', marketFile, '--sales', salesFile, '--days', '7', '--horizon', 'abc']), /--horizon/);
     assert.throws(() => cal.runCli(['--market', marketFile, '--sales', salesFile, '--days', '0']), /--days/);
+    assert.throws(() => cal.runCli(['--market', marketFile, '--sales', salesFile, '--from', '2026-12-01']), /--from and --to/);
+    assert.throws(() => cal.runCli(['--market', marketFile, '--sales', salesFile, '--from', '2026-12-07', '--to', '2026-12-01']), /inverted/);
+
+    // --from/--to derives the 7-day window and filters receipts cleanly
+    const fromToRes = cal.runCli([
+      '--sales',
+      salesFile,
+      '--from',
+      '2026-12-01',
+      '--to',
+      '2026-12-07',
+      '--market',
+      marketFile,
+      '--json',
+    ]);
+    assert.equal(fromToRes.exitCode, 0);
+    assert.equal(JSON.parse(fromToRes.output).liquidation.parameters.observedDays, 7);
 
     const textRes = cal.runCli([
       '--sales',
