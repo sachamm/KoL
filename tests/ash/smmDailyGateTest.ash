@@ -78,6 +78,26 @@ void testPurchases() {
 	same(bought[2].name, "bubblin' crude", "smallest spend last");
 }
 
+void testGarboPurchaseSegments() {
+	string buy = "buy 1 seal tooth for 500 each from shop #5 on 20261211\n";
+	string begin = "smmDaily garbo BEGIN run|diet.finish|1\n";
+	string finish = "smmDaily garbo END run|diet.finish|1\n";
+	SmmDPurchase [int] p = smmDParsePurchases("smmDaily: diet.finish [on] - finish\n" + buy + begin + buy + finish + buy);
+	check(count(p) == 3 && !p[0].garbo && p[1].garbo && !p[2].garbo, "diet.finish exempts only the nested garbo command's buys");
+	p = smmDParsePurchases("smmDaily: garbo [on] - garbo\n" + begin + buy + finish + buy);
+	check(p[0].garbo && !p[1].garbo, "manual purchases after garbo remain audited without a later task header");
+	p = smmDParsePurchases(begin + buy + buy);
+	check(!p[0].garbo && !p[1].garbo, "an interrupted command without END exempts no purchases");
+	p = smmDParsePurchases(begin + buy + "smmDaily garbo END wrong\n" + buy + finish);
+	check(!p[0].garbo && !p[1].garbo, "a mismatched END invalidates the incomplete segment");
+	p = smmDParsePurchases(begin + buy + "smmDaily garbo BEGIN next\n" + buy + "smmDaily garbo END next\n" + buy);
+	check(!p[0].garbo && p[1].garbo && !p[2].garbo, "a new BEGIN abandons a stale segment and permits a complete later command");
+	p = smmDParsePurchases("> smmDaily garbo BEGIN first\r\n" + buy + "> smmDaily garbo END first\r\n" + buy + begin + buy + finish);
+	check(p[0].garbo && !p[1].garbo && p[2].garbo, "multiple completed segments support CLI prefixes and CRLF");
+	p = smmDParsePurchases("smmDaily: garbo.final [on] - garbo\n" + buy);
+	check(!p[0].garbo, "legacy task headers alone never establish a garbo exemption");
+}
+
 void testBooking() {
 	check(smmDOperatingFrom(10000, 4000, 0) == 6000, "the log's total less smmSpend's own buys");
 	check(smmDOperatingFrom(10000, 0, 0) == 10000, "all of it when smmSpend bought nothing");
@@ -130,11 +150,13 @@ void testPriceAuditCoverage() {
  check(audit.items == 0 && smmDPriceAuditProblem(audit) == "", "no mall requests require no mall price quotes");
  string garboLog = "buy 1 drum machine for 1000 each from shop #3 on 20261126\n"
   + "smmDaily: garbo [on] - fence, garbo -N, unfence\n"
+  + "smmDaily garbo BEGIN fixture\n"
   + "buy 1 one-day ticket to Dinseylandfill for 154999 each from shop #4 on 20261204\n"
+  + "smmDaily garbo END fixture\n"
   + "smmDaily: nightcap.before [on] - nightcap\n"
   + "buy 1 seal tooth for 500 each from shop #5 on 20261204\n";
  SmmDPurchase [int] tagged = smmDParsePurchases(garboLog);
- check(!tagged[0].garbo && tagged[1].garbo && !tagged[2].garbo, "a purchase belongs to garbo only between garbo's task header and the next one");
+ check(!tagged[0].garbo && tagged[1].garbo && !tagged[2].garbo, "a purchase belongs to garbo only inside its completed command segment");
  quotes["one-day ticket to Dinseylandfill"] = 134709;
  quotes["drum machine"] = 1000;
  quotes["seal tooth"] = 1000;
@@ -497,6 +519,7 @@ void main() {
 	check(smmGuzzlrGear("item",guzzlrOwned)=="item","unowned Guzzlr gear cannot become a required purchase");
 	testAllowance();
 	testPurchases();
+	testGarboPurchaseSegments();
 	testBooking();
  testPriceAuditCoverage();
  testPriceAuditPersistence();
