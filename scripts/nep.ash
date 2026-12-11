@@ -386,6 +386,12 @@ void grindNeverendingParty() {
 			}
 			nepQuestAutomation();
 
+			if (kSpikolodonNextCombatKey.get_property().to_boolean() && smmDBeatenUpTurns() > 0 && !smmDCureBeatenUp()) {
+				set_property(kSpikolodonNextCombatKey, "false");
+				print("Neverending Party [beaten-up-refusal]: spikolodon spikes not launched: Beaten Up (" + smmDBeatenUpTurns() + " turns) could not be cured via MP-only Tongue of the Walrus (" + smmDCureBeatenUpReason() + "); nothing was spent", "red");
+				break;
+			}
+
 			healIfRequiredWithMPRestore();
 // 			unused = adv1($location[The Neverending Party], to_int(get_property("_neverendingPartyFreeTurns")) < 10 ? 0 : 1, "");
 			redirectAdventure($location[The Neverending Party], 1);
@@ -410,6 +416,7 @@ void grindNeverendingParty() {
 		nepFightFreeLeftovers();
 
 	} finally {
+		set_property(kSpikolodonNextCombatKey, "false");
 		remove_property("choiceAdventure1324");
 		remove_property("choiceAdventure1325");
 		remove_property("choiceAdventure1326");
