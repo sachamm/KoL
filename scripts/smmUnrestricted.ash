@@ -7991,10 +7991,35 @@ void dailyGrind() {
 
 
 
+string smmGoodNightBastilleWarning(int games) {
+	if (games > 0) return "";
+	return "good_night: Bastille Battalion played no games today (_bastilleGames=" + games + "), continuing";
+}
+
+boolean smmGoodNightShouldDressRollover(int round, boolean inChoice) {
+	return round == 0 && !inChoice;
+}
+
+boolean smmGoodNightDressRollover() {
+	if (!smmGoodNightShouldDressRollover(current_round(), handling_choice())) {
+		print("good_night: skipping rollover dressup while an encounter or choice is open", "orange");
+		return false;
+	}
+	boolean dressed = maximize("adventures, switch tot", false);
+	if (!dressed)
+		print("good_night: rollover dressup did not fully succeed", "orange");
+	return dressed;
+}
+
 // burn all remaining buffs and 0-adv stuff like free combats
 void good_night() {
 	boolean unused;
 	if (!isOverdrunk()) abort("should be overdrunk before running good_night");
+
+	// Dress for rollover before abort-prone optional burns: an ASH abort sets
+	// KoLmafia.permitsContinue() to false inside finally, so late-only dressing
+	// cannot reliably recover after an abort.
+	unused = smmGoodNightDressRollover();
 
 	if (get_property("_bastilleLockedInScore").to_int()==0 && get_property("_bastilleGames").to_int()<5) {
 		use_if_needed($item[sharkfin gumbo], $effect[Shark-Tooth Grin], gkBastilleBuffAmount);
@@ -8002,7 +8027,9 @@ void good_night() {
 		use_if_needed($item[interrogative elixir], $effect[Enhanced Interrogation], gkBastilleBuffAmount);
 		unused = cli_execute("basty win");
 	}
-	assert(get_property("_bastilleGames").to_int() > 0, "didn't play Bastille Battalion but should have!");
+	string bastilleWarning = smmGoodNightBastilleWarning(get_property("_bastilleGames").to_int());
+	if (bastilleWarning != "")
+		print(bastilleWarning, "orange");
 
 	stockStore(gkStoreHeartbeat);
 	smmSpendRun(); // tops up the day's budgeted buying with whatever was netted since dailyGrind
@@ -8020,7 +8047,7 @@ void good_night() {
 	burnFreeTurnGen();
 
 	unused = cli_execute("latte refill cajun carrot guarna"); // meat, item, adv
-	maximize("adventures, switch tot", false);
+	unused = smmGoodNightDressRollover();
 
 	print("burn sausages!!!!!!!!!!!!!!!", "red");
 	burn_sausages(true); // called after maximizing adv, will ensure we don't overeat
