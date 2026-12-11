@@ -409,6 +409,8 @@ record SmmDHealingState {
  int mp;
  boolean cocoon;
  boolean walrus;
+ boolean bandages;
+ int bandagesCost;
  int cocoonCost;
  int walrusCost;
 };
@@ -419,6 +421,7 @@ SmmDHealingState smmDReadHealingState() {
  if (smmDTestMode) return smmDTestHealingState;
  SmmDHealingState state;
  state.hp = my_hp(); state.mp = max(0,my_mp()-burnMPHeldForOthers());
+ state.bandages = have_skill($skill[Lasagna Bandages]); state.bandagesCost = mp_cost($skill[Lasagna Bandages]);
  state.cocoon = have_skill($skill[Cannelloni Cocoon]); state.cocoonCost = mp_cost($skill[Cannelloni Cocoon]);
  state.walrus = have_skill($skill[Tongue of the Walrus]); state.walrusCost = mp_cost($skill[Tongue of the Walrus]);
  return state;
@@ -433,6 +436,9 @@ boolean smmDHealToTarget(int target) {
   skill healer = $skill[none];
   if (state.cocoon && state.cocoonCost >= 0 && state.mp >= state.cocoonCost) healer = $skill[Cannelloni Cocoon];
   else if (state.walrus && state.walrusCost >= 0 && state.mp >= state.walrusCost) healer = $skill[Tongue of the Walrus];
+  if (state.bandages && state.bandagesCost >= 0 && state.mp >= state.bandagesCost
+      && (healer == $skill[none] || (target - state.hp <= 10 && state.bandagesCost <= (healer == $skill[Cannelloni Cocoon] ? state.cocoonCost : state.walrusCost))))
+   healer = $skill[Lasagna Bandages];
   if (healer == $skill[none]) return false;
   int before = state.hp; // snapshot scalar: ASH record assignment aliases
   smmDRequireActiveDay();
@@ -516,59 +522,76 @@ boolean [monster] smmDRedirectMonsters;
 int smmDTestZoneDamage = -2; // offline tests only; -2 reads the game
 int smmDZoneDamagePerRound(location loc) {
 	if (smmDTestZoneDamage > -2) return smmDTestZoneDamage;
-	if (loc == $location[none]) return -1;
-	float [monster] rates = appearance_rates(loc);
 	int worst = -1;
-	foreach i, m in get_monsters(loc)
-		if (rates[m] > 0) worst = max(worst, expected_damage(m));
+	if (loc != $location[none]) {
+		float [monster] rates = appearance_rates(loc);
+		foreach i, m in get_monsters(loc)
+			if (loc.combat_percent < 0 || rates[m] > 0) worst = max(worst, expected_damage(m));
+	}
 	foreach m in smmDRedirectMonsters worst = max(worst, expected_damage(m));
 	return worst;
 }
 int smmDZoneHpAbortPercent(location loc) {
 	string ccs = get_property("customCombatScript");
 	int worst = smmDailyCcsHpAbortPercent(ccs, "", my_class());
-	if (loc == $location[none]) return worst;
-	foreach i, m in get_monsters(loc) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
+	if (loc != $location[none]) {
+		float [monster] rates = appearance_rates(loc);
+		foreach i, m in get_monsters(loc)
+			if (loc.combat_percent < 0 || rates[m] > 0) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
+	}
 	foreach m in smmDRedirectMonsters worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
 	return worst;
 }
 
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
 int smmDFightHpTarget(location loc, int atLeast) {
+	if (loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0)
+		return min(my_maxhp(), max(0, atLeast));
 	int target = smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent(loc), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"));
 	return min(my_maxhp(), max(target, atLeast));
 }
 
-// Called after the final outfit change, immediately before opening a fight
-// in loc ($location[none] when the fight is not a zone's: 60% of maximum).
-// Heals only to what the fight can cost (smmDFightHpTarget), never to maximum
-// for its own sake; KoLmafia's own hpAutoRecovery is off on Tquilla.
-// Free recovery first; only the bounded overdrunk fallback may buy medicine.
-// Campsite rests are never used.
+// Resolve the target in the outfit that will enter the encounter.
+void smmDPrepareDebuffs(location loc) {
+	// PirateRealm uses poison and Beaten Up to stay under its stat ceiling.
+	if (loc.zone == "PirateRealm" || loc.zone == "FantasyRealm") return;
+	ensureNotDebuffed();
+}
+
 void smmDCombatPrepare(location loc, int atLeast) {
 	smmDRequireActiveDay();
-	if (get_property("smm.daily.active") == "" || current_round() > 0 || handling_choice()) return;
+	if (current_round() > 0 || handling_choice()) return;
+	if (get_property("smm.daily.active") == "") {
+		smmDPrepareDebuffs(loc);
+		haveAtLeastHPWithMPRestore(smmDFightHpTarget(loc, atLeast));
+		return;
+	}
 	string grind = get_property("_smm.grind.active");
  if (grind != "" && smmDailyFundedTurnsLeft(total_turns_played(), get_property("_smm.grind.startTurns").to_int(), get_property("_smm.grind.turnLimit").to_int()) == 0)
   abort("smmDaily: funded paid-turn limit reached for " + grind + "; collection work is held for another day");
  smmDFreeMP(min(my_maxmp(), max(100, smmDSettingInt("mpLow"))));
  smmDOverdrunkMP(min(my_maxmp(), 100));
-	if (smmDDeliberateBeatenUp(smmDBeatenUpTurns(), smmDGet("lastEncounter"))) smmDCureBeatenUp();
+	smmDPrepareDebuffs(loc);
 	int target = smmDFightHpTarget(loc, atLeast);
  // Enough MP for the Cocoons the heal needs (1,000 HP each), plus 100 for the fight.
- if (have_skill($skill[Cannelloni Cocoon]))
-  smmDOverdrunkMP(100 + ceil(max(0, target - my_hp()) / 1000.0) * mp_cost($skill[Cannelloni Cocoon]));
+ int missing = max(0, target - my_hp());
+ if (missing > 0 && have_skill($skill[Cannelloni Cocoon])) {
+  int cost = ceil(missing / 1000.0) * mp_cost($skill[Cannelloni Cocoon]);
+  if (missing <= 10 && have_skill($skill[Lasagna Bandages])) cost = min(cost, mp_cost($skill[Lasagna Bandages]));
+  smmDOverdrunkMP(100 + cost);
+ }
  boolean healingReady = smmDHealToTarget(target);
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	if (!healingReady || my_hp() < target)
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
 }
 void smmDCombatPrepare(location loc) { smmDCombatPrepare(loc, 0); }
-// The between-battle script's call. KoLmafia runs it before item-started
-// fights too (a copied, faxed or locket monster), when my_location() is only
-// the last zone visited, so the fight counts as unknown: 60% of maximum, as
-// before 2026-12-11. Zone paths pass their location explicitly.
-void smmDCombatPrepare() { smmDCombatPrepare($location[none], 0); }
+void smmDPrepareMonster(monster foe) {
+	clear(smmDRedirectMonsters);
+	if (foe != $monster[none]) smmDRedirectMonsters[foe] = true;
+	try { smmDCombatPrepare($location[none]); }
+	finally { clear(smmDRedirectMonsters); }
+}
 
 // Before each task: no task starts nearly out of MP while a free restore is
 // left. The line is low on purpose. Today's burnMP spends MP down to about

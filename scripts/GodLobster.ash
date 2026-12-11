@@ -133,11 +133,11 @@ void main(string arguments) {
 		dressupForGodLobster();
 
 		while (times > 0) {
-			healIfRequiredWithMPRestore();
 			smmRestoreMP(5 * mp_cost($skill[Saucegeyser]) + mp_cost($skill[Cannelloni Cocoon]) + mp_cost($skill[Tongue of the Walrus]));
 
 			if (arguments == "regalia" || arguments == "equipment") {
 				equip($slot[familiar], bestRegalia());
+				smmDPrepareMonster($monster[God Lobster]);
 				visit_url("/main.php?fightgodlobster=1", true, false);
 	// 			run_combat("consult smmKoL_consult.ash");
 				run_combat();
@@ -146,6 +146,7 @@ void main(string arguments) {
 
 			} else if (arguments == "mp" || arguments == "mp regen") {
 				equip($slot[familiar], $item[none]);
+				smmDPrepareMonster($monster[God Lobster]);
 				visit_url("/main.php?fightgodlobster=1", true, false);
 	// 			run_combat("consult smmKoL_consult.ash");
 				run_combat();
@@ -154,6 +155,7 @@ void main(string arguments) {
 
 			} else if (arguments == "-combat") {
 				equip($slot[familiar], $item[God Lobster's Ring]);
+				smmDPrepareMonster($monster[God Lobster]);
 				visit_url("/main.php?fightgodlobster=1", true, false);
 	// 			run_combat("consult smmKoL_consult.ash");
 				run_combat();
@@ -162,6 +164,7 @@ void main(string arguments) {
 
 			} else if (arguments == "+combat") {
 				equip($slot[familiar], $item[God Lobster's Rod]);
+				smmDPrepareMonster($monster[God Lobster]);
 				visit_url("/main.php?fightgodlobster=1", true, false);
 	// 			run_combat("consult smmKoL_consult.ash");
 				run_combat();
@@ -170,6 +173,7 @@ void main(string arguments) {
 
 			} else if (arguments == "xp" || arguments == "exp") {
 				equip($slot[familiar], bestRegalia());
+				smmDPrepareMonster($monster[God Lobster]);
 				visit_url("/main.php?fightgodlobster=1", true, false);
 	// 			run_combat("consult smmKoL_consult.ash");
 				run_combat();

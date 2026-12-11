@@ -108,6 +108,11 @@ for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmCo
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
 done
 
+# A setup or post-combat call to a legacy top-up bypasses encounter-specific HP.
+if grep -nE '^[[:space:]]*(healIfRequired|healAndRemoveDebuffs|healToMax)(WithMPRestore)?\(' "$REPO"/scripts/*.ash; then
+ fail "a run script requests a legacy HP top-up"
+else pass "run scripts use encounter-specific HP targets"; fi
+
 # --- preference names ---------------------------------------------------------
 # Every KoLmafia preference a script reads or writes must exist in this
 # KoLmafia's defaults.txt. A misspelt name reads "" forever or writes a value

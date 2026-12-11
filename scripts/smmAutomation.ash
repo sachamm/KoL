@@ -454,6 +454,16 @@ string smmMapHold(string why) {
 	return "";
 }
 
+// Raw requests bypass KoLmafia's between-battle hook. Run the checks that can
+// change equipment before calculating HP in the final outfit.
+string smmZoneRequest(location where, string url) {
+	preAdventureChecks();
+	logEquipment(true);
+	smmDCombatPrepare(where);
+	return visit_url(url, false, false);
+}
+string smmZoneRequest(location where) { return smmZoneRequest(where, to_url(where)); }
+
 string smmMapAction(string action, int decision, location where) {
 	smmDRequireActiveDay();
 	string page;
@@ -462,7 +472,7 @@ string smmMapAction(string action, int decision, location where) {
 		page = call string smmMapTestAction(action, decision, where);
 	} else if (action == "choice") page = run_choice(decision);
 	else if (action == "combat") page = run_combat();
-	else if (action == "adventure") page = advURL(where);
+	else if (action == "adventure") page = smmZoneRequest(where);
 	else abort("unknown mapping action");
 	smmDRequireActiveDay();
 	return page;
@@ -1775,6 +1785,10 @@ void smmStartFreeSkillFight(skill source) {
 	}
 	string encounter = get_property("lastEncounter");
 	smmDRequireActiveDay();
+	monster foe = $monster[none];
+	if (source == $skill[Aug. 8th: Cat Day!]) foe = $monster[cat-alien];
+	if (source == $skill[Aug. 22nd: Tooth Fairy Day!]) foe = $monster[Tooth Golem];
+	smmDPrepareMonster(foe);
 	string reply = smmRPUseSkill(source);
 	smmDRequireActiveDay();
 	if (smmAdventureLimitReply(reply) && current_round() == 0 && !handling_choice() && get_property("lastEncounter") == encounter)
@@ -1790,19 +1804,21 @@ string getToAdventure(AdventureRecord advRecord) {
         return call string callString ();
 
     } else if (advRecord.locationToUse != $location[none]) {
-		// advURL does not dress (preAdventureChecks, then visit_url), so this
-		// is the fight's outfit: heal for this zone's fight, last.
 		clear(smmDRedirectMonsters);
-		smmDCombatPrepare(advRecord.locationToUse);
-		return advURL(advRecord.locationToUse);
+		return smmZoneRequest(advRecord.locationToUse);
 	}
 
 	else if (advRecord.itemToUse != $item[none]) {
 		preAdventureChecks();
+		monster foe = $monster[none];
+		if (advRecord.itemToUse == $item[photocopied monster]) foe = get_property("photocopyMonster").to_monster();
+		if (advRecord.itemToUse == $item[drum machine]) foe = $monster[giant sandworm];
+		smmDPrepareMonster(foe);
 		return museumSafeUse(1, advRecord.itemToUse);
 
 	} else if (advRecord.skillToUse != $skill[none]) {
 		preAdventureChecks();
+		smmDPrepareMonster($monster[none]);
 		return smmRPUseSkill(advRecord.skillToUse);
 	}
 
@@ -1816,13 +1832,6 @@ string getToAdventure(AdventureRecord advRecord) {
 boolean anyAdventure(AdventureRecord advRecord) {
     print("anyAdventure: going to " + toString(advRecord), "green");
 	smmAdventureUnavailableReason = "";
-	// A zone fight is prepared in getToAdventure, right before its request.
-	// A function may dress and adventure itself, an item or skill fight is
-	// not a zone's: both count as unknown (60% of maximum).
-	if (advRecord.funcString != "" || advRecord.locationToUse == $location[none]) {
-		clear(smmDRedirectMonsters);
-		smmDCombatPrepare($location[none]);
-	}
 	string result = getToAdventure(advRecord);
 	if (smmAdventureUnavailableReason != "") {
 		print("anyAdventure: no encounter started: " + smmAdventureUnavailableReason, "orange");
@@ -2070,31 +2079,21 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 	setDefaultMoodForLocation(actualLocation);
 	if (actualLocation==aLocation && minimumItemDrop>0)
 		assert(item_drop_modifier()>=minimumItemDrop,"Target zone needs at least "+minimumItemDrop+"% item drop after dressing");
-	// The one heal before the fight, after the last outfit change, to what
-	// the fight can cost (smmDFightHpTarget), not to maximum (Sacha,
-	// 2026-12-11: healing after each outfit change cast ~58 Cocoons a turn).
-	// A Shadow Rift noncombat on an entity quest brings a Rufus boss: enter it
-	// at full HP, after the dressup: on 2026-12-02 the shadow scythe's first
-	// hit took us under the 50% abort in its CCS section.
-	boolean riftBoss = actualLocation.to_string().contains_text("Shadow Rift")
-		&& (forcedNcPending() || (shadowRiftNoncombatDue(false, get_property("encountersUntilSRChoice")) && get_property("rufusQuestType") == "entity"));
-	smmDCombatPrepare(actualLocation, 0);
-	// Outside smmdaily smmDCombatPrepare does nothing; heal to the same target.
-	if (get_property("smm.daily.active") == "" && current_round() == 0 && !handling_choice())
-		haveAtLeastHPWithMPRestore(smmDFightHpTarget(actualLocation, 0));
-	// The boss heal may restore (and buy) MP, as before 2026-12-11.
-	if (riftBoss) {
-		print("advURLWithWanderingMonsterRedirect: a Rufus boss may come in " + actualLocation + "; healing to max HP", "blue");
-		healToMaxWithMPRestore();
-	}
-	clear(smmDRedirectMonsters);
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
 		stockShadowOrreryItems(shadowOrreryMayCome(shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice")), get_property("rufusQuestType"), get_property("rufusQuestTarget")));
+	if (actualLocation.to_string().contains_text("Shadow Rift") && get_property("rufusQuestType") == "entity"
+		&& shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice"))) {
+		monster boss = get_property("rufusQuestTarget").to_monster();
+		if (boss != $monster[none]) smmDRedirectMonsters[boss] = true;
+		else foreach candidate in $monsters[shadow cauldron, shadow matrix, shadow orrery, shadow scythe, shadow spire, shadow tongue]
+			smmDRedirectMonsters[candidate] = true;
+	}
 	string aPage;
-	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations
-		aPage = advUrl(bugfixMap[actualLocation]);
-	else
-		aPage = advURL(actualLocation);
+	try {
+		string url = bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0
+			? bugfixMap[actualLocation] : to_url(actualLocation);
+		aPage = smmZoneRequest(actualLocation, url);
+	} finally { clear(smmDRedirectMonsters); }
 
 	// moved back to postAdventure()
 // 	if (actualLocation == $location[The Smut Orc Logging Camp] && aPage.contains_text("fight.php")) {

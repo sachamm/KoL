@@ -3,6 +3,7 @@ notify TQuilla;
 since r26333;
 
 import <smmUtils.ash>
+import <smmDailyGate.ash>
 string __apriling_version = "0.1";
 
 /*
@@ -136,6 +137,7 @@ void main(string arguments) {
                 }
                 assert(have_item($item[Apriling band quad tom]), "Failed to get Apriling band quad tom");
 
+                smmDPrepareMonster($monster[giant sandworm]);
                 string page = visit_url('inventory.php?pwd=' + my_hash() + '&iid=11567&action=aprilplay', false, false);
                 visit_url("/main.php", true, false); // get to the combat
                 run_combat();

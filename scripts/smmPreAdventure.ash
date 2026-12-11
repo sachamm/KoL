@@ -7,7 +7,8 @@ string __smmPreAdventure_version = "0.1";
 void main() {
 	smmDRequireActiveDay();
 	preAdventureChecks();
-	smmDCombatPrepare();
+	// KoLmafia sets nextAdventure for a zone and clears it before item fights.
+	if (get_property("smm.daily.active") != "") smmDCombatPrepare(get_property("nextAdventure").to_location());
 }
 
 

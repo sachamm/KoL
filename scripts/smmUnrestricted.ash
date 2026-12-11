@@ -1306,8 +1306,9 @@ int grindBackupCamera(location aLocation, int times, monster stopMonster, boolea
 			else if (followDelay && !inCombat() && redirectionDelayLocation()!=advLocation) break;
 
 			if (!inCombat()) {
-				healAndRemoveDebuffsWithMPRestore();
-				aPage = advURL(advLocation); // never want to redirect or the monster would change!
+				smmDRedirectMonsters[cameraMonster] = true;
+				try { aPage = smmZoneRequest(advLocation); }
+				finally { clear(smmDRedirectMonsters); }
 			}
 
 			if (isErrorPage(aPage)) {
@@ -1612,7 +1613,6 @@ void grindMeatWithItemDrop(location targetLoc, monster [] monsterArray, int numb
 
 	automate_dressup(targetLoc, "item", "item", maxStringAppend(outfitTweak, "0.25 meat, -equip aerogel attache case, -equip fishin' hat, -equip government-issued slacks, -equip pantogram pants" + champagneString + sabreString));
 
-	healAndRemoveDebuffsWithMPRestore();
 
 	int misses = 3;
 	while (numberToGet > 0 && misses > 0) {
@@ -1673,10 +1673,12 @@ void grindGlitchSeasonReward() {
 	// The exp outfit can raise max HP a lot, and the fight macro's "abort
 	// hppercentbelow 20" then stops round 1 (2026-11-25 and 2026-11-27, at 790
 	// HP). Heal after the outfit change, as the other free fights here do.
-	healIfRequiredWithMPRestore();
 			smmRestoreMP(100);
 
-	advURL("/inv_eat.php?pwd&which=3&whichitem=10207", true, false);
+	preAdventureChecks();
+	logEquipment(true);
+	smmDPrepareMonster($monster[%monster%]);
+	visit_url("/inv_eat.php?pwd&which=3&whichitem=10207", true, false);
 	assert(inCombat(), "grindGlitchSeasonReward: didn't get into combat!");
 	run_combat(); postAdventure();
 	// 	assert(get_property("_glitchMonsterFights").to_boolean(), "did not flight the glitch monster");
@@ -1739,7 +1741,6 @@ void grindDrip(location dripLoc, string dressupTweak) {
 	if (turnsToGrind > 0) {
 		dressupForDrip(dripLoc, dressupTweak, turnsToGrind);
 		while (turnsToGrind > 0 && my_adventures() > 0) {
-			healAndRemoveDebuffsWithMPRestore();
 			if (!adventure(1, dripLoc))
 				abort("grindDrip: failed adventuring at " + dripLoc);
 			turnsToGrind = to_int(get_property("drippyJuice"));
@@ -1797,8 +1798,8 @@ void grindEldritchHorror(boolean useSweetSynthesis) {
 	dressup($location[none], "spell damage percent", "magic dragonfish", maxString + ", equip Jurassic Parka");
 	setParkaMode("spikolodon"); // dressup is changing the parka mode
 	set_property(kSpikolodonNextCombatKey, "true");
-	healAndRemoveDebuffsWithMPRestore();
 	use_if_needed($item[crappy waiter disguise], $effect[Crappily Disguised as a Waiter], 1);
+	smmDPrepareMonster($monster[Eldritch Tentacle]);
 	smmRPUseSkill($skill[Evoke Eldritch Horror]);
 
 	if (have_effect($effect[Crappily Disguised as a Waiter]) > 0) {
@@ -1839,10 +1840,9 @@ void grindEldritchTentacle(boolean useSweetSynthesis) {
 			smmRestoreMP(100);
 
 	dressup($location[none], "spell damage percent", "magic dragonfish", maxString);
-	healAndRemoveDebuffsWithMPRestore();
+	smmDPrepareMonster($monster[Eldritch Tentacle]);
 	buffer page = visit_url("/place.php?whichplace=forestvillage&action=fv_scientist", true, false);
 	run_choice(1);
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 void grindEldritchTentacle() {
@@ -1865,9 +1865,9 @@ void grindMolehillMountain() {
 
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
-	healIfRequiredWithMPRestore();
 			smmRestoreMP(100);
 
+	smmDPrepareMonster($monster[none]);
 	museumSafeUse($item[molehill mountain]);
 }
 
@@ -1910,7 +1910,6 @@ void grindToothFairy() {
 
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
-	healIfRequiredWithMPRestore();
 			smmRestoreMP(100);
 
 	smmStartAugustSkillFight(22, $skill[Aug. 22nd: Tooth Fairy Day!]);
@@ -1926,7 +1925,6 @@ void grindCatDay() {
 
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
-	healIfRequiredWithMPRestore();
 			smmRestoreMP(100);
 
 	smmStartAugustSkillFight(8, $skill[Aug. 8th: Cat Day!]);
@@ -1944,7 +1942,6 @@ void burnNextAprilingBandQuadTom() {
 
    	burnMP();
    	automate_dressup($location[none], "item", "item", "-equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
-   	healIfRequiredWithMPRestore();
 			smmRestoreMP(100);
     cli_execute("apriling wormride");
 }
@@ -1991,7 +1988,6 @@ void grindMushroomGarden(boolean harvest) {
 
 		automate_dressup($location[your mushroom garden], "10 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
 
-		healAndRemoveDebuffsWithMPRestore();
 		adventure(1, $location[your mushroom garden]); // 0 turns, so will auto-follow to the choice and auto-pick the choice
 	} finally {
 		restoreSavedProperty("choiceAdventure1410");
@@ -2083,7 +2079,6 @@ void grindGuzzlr(string tweakOutfit) {
 	// DO IT
 	clearGoals();
 	add_item_condition(1, $item[Guzzlrbuck]);
-	healAndRemoveDebuffsWithMPRestore();
 
 	// if last monster is a sausage goblin, grind the backup camera at this location
 	if (last_monster() == $monster[sausage goblin]) {
@@ -2098,7 +2093,6 @@ void grindGuzzlr(string tweakOutfit) {
 		monster [] bestTarget = {kTargetableMonstersMap[locationToGoTo]};
 		targetMob(locationToGoTo, bestTarget, $skill[none], 25, false, kMaxInt);
 	} else {
-		healAndRemoveDebuffsWithMPRestore();
 		adventure(25, locationToGoTo); // do not need to redirect as all wandering monsters adv advance the goal
 	}
 }
@@ -2899,7 +2893,6 @@ void grindTotCostume(item costume) {
 
 	int tries = 3;
 	while (tries > 0 && !have_item(costume)) { // in case of wandering monsters
-		healAndRemoveDebuffsWithMPRestore();
 		redirectAdventure(advLocation, scriptString);
 		tries--;
 	}
@@ -3033,8 +3026,8 @@ void burnTimeSpinnerWayBackInTime() {
 	int fights = timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed")));
 	for i from 1 to fights {
 			if (timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed"))) <= 0) break;
-			healAndRemoveDebuffsWithMPRestore();
 			timeSpinnerFightMP();
+			smmDPrepareMonster($monster[Krakrox the Barbarian]);
 			visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);
 			run_choice(3);
 		}
@@ -3089,6 +3082,7 @@ void burnTimeSpinnerRecentFights() {
 
 		smmSwordOrBaseline(timespinnerTarget, baseline, baselineEquipment, maxString);
 		timeSpinnerFightMP();
+		smmDPrepareMonster(timespinnerTarget);
 		timespinnerRecentFight(timespinnerTarget);
 		run_combat();
 		postAdventure();
@@ -3148,7 +3142,6 @@ void burnFax(boolean putFax) {
 		if (actual<=baselineValue) automate_dressup($location[none],selector,baseline.to_string(),maxString);
 	}
 
-	healAndRemoveDebuffsWithMPRestore();
 	anyAdventure(new AdventureRecord($location[none], $skill[none], $item[photocopied monster]));
 
 	cli_execute("fax get");
@@ -3189,6 +3182,7 @@ void burnGenieWishes(item goalItem, string wish) {
 
 	while (genieWishesPossible > 0 && (goalItem == $item[none] || my_session_items(goalItem) <= startingGoalAmount)) {
 		print("wishing for: " + genie_string);
+		if (willCombat) smmDPrepareMonster(fightMon);
 		cli_execute("genie " + genie_string);
 		if (willCombat) {
 			visit_url("/main.php", true, false); // get to the fight
@@ -3212,6 +3206,7 @@ void burn_bricko_fights(item bricko_monster) {
 	fullAcquire(bricko_monster);
 	while (brickoFightsPossible > 0 && have_item(bricko_monster) && smmMuseumMaySpend(bricko_monster, 1)) {
 		print("fighting: " + bricko_monster);
+		smmDPrepareMonster(bricko_monster.to_string().to_monster());
 		cli_execute("use " + bricko_monster);
 		visit_url("/main.php", true, false); // get to the fight
 		visit_url("/fight.php?action=steal", true, false); // pickpocket if able
@@ -3594,7 +3589,6 @@ void secondBreakfast(int [location] endGameTurnsSpent) {
 		smmRPUseSkill(1, $skill[canticle of carboloading]);
 	}
 
-	healAndRemoveDebuffsWithMPRestore();
 	smmRPUseSkill(1, $skill[blood blade]);
 	smmRPUseSkill(1, $skill[blood blade]);
 	if (!have_item($item[maple magnet]))
@@ -3744,13 +3738,7 @@ boolean LOVprep() {
 	// sanity checks
 	checkLOVprepStats(true);
 
-	if (my_daycount() == 1) {
-		if (my_hp() < my_maxhp() * 0.9)
-			cli_execute("hottub");
-	} else {
-		healAndRemoveDebuffsWithMPRestore(); // heal up after changing equipment
-		burnMP(0);
-	}
+	if (my_daycount() != 1) burnMP(0);
 
 	if (my_mp() > 10) {
 		print("warning: unburnt mana", "blue");
@@ -3793,6 +3781,10 @@ void LOVadv(item clothes, effect buff, item emporium) {
 	if (!(buff_map contains buff)) abort ("buff value '" + buff + "' unknown");
 	if (!(emporium_map contains emporium)) abort ("emporium value '" + emporium + "' unknown");
 
+	// The three LOV fights follow one another inside the choice chain.
+	int damage = expected_damage($monster[LOV Enforcer]) + expected_damage($monster[LOV Engineer]) + expected_damage($monster[LOV Equivocator]);
+	int target = smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent($location[The Tunnel of L.O.V.E.]), damage, smmDSettingInt("healRounds"));
+	smmDCombatPrepare($location[The Tunnel of L.O.V.E.], target);
 	visit_url("/place.php?whichplace=town_wrong&action=townwrong_tunnel", true, false);
 	assert(handling_choice() && last_choice() == 1222, "not on the LOV Tunnel choice page");
 
@@ -3913,7 +3905,6 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
 			dressup("equip " + instaKillSkill.theItem);
 	}
 
-	healAndRemoveDebuffsWithMPRestore();
 
 	int tries = 3;
 	while ((jelliesDropped < kMinimumGoalJellies || gloveUsesAvailable > 0) && tries > 0) {
@@ -4077,7 +4068,7 @@ int idealAdvToOverdrink() {
 
 void grindSeal(item sealFigurine) {
 	print("grindSeal: " + sealFigurine, "green");
-	healAndRemoveDebuffsWithMPRestore();
+	smmDPrepareMonster($monster[none]);
 	visit_url("/inv_use.php?checked=1&pwd&whichitem=" + to_int(sealFigurine), true, false);
 	run_combat("skill Lunging Thrust-Smack;");
 }
@@ -4441,8 +4432,8 @@ void burnCombatLoversLocketPickpocketHelper(monster foe) {
 			+ (polarVortexUses > 0 ? "equip industrial fire extinguisher, " : "")
 			+ (douseFoeUses > 0 ? "equip Flash Liquidizer Ultra Dousing Accessory, " : "")
 			+ "-equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip mafia thumb ring");
-		healAndRemoveDebuffsWithMPRestore();
 		smmRestoreMP(80);
+		smmDPrepareMonster(foe);
 		string cllPage = cllGetToFight(foe);
 
 		string pvScript = polarVortexUses > 0 ? "if !times " + polarVortexUses + ";skill Fire Extinguisher: Polar Vortex;call pv;endif;" : "";
@@ -4458,8 +4449,8 @@ void burnCombatLoversLocketItemDropHelper(monster foe) {
 	string feelNostalgicString = feelNostalgicUses > 0 ? "skill Feel Nostalgic;" : "";
 	if (!cllHasFought(foe)) {
 		automate_dressup($location[none], "item", "item", "0.5 meat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker");
-		healAndRemoveDebuffsWithMPRestore();
 		smmRestoreMP(80);
+		smmDPrepareMonster(foe);
 		string cllPage = cllGetToFight(foe);
 		customScriptWithDefaultKill(current_round(), last_monster(), cllPage, feelNostalgicString);
 		postAdventure();
@@ -4501,8 +4492,8 @@ void burnCombatLoversLocket() {
 	string feelNostalgicString = feelNostalgicUses > 0 ? "skill Feel Nostalgic;" : "";
 	if (cllNumMonstersFought() < 3 && !cllHasFought(roboFight)) {
 		automate_dressup($location[none], "item", "robortender", "0.5 meat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip mafia thumb ring");
-		healAndRemoveDebuffsWithMPRestore();
 		smmRestoreMP(80);
+		smmDPrepareMonster(roboFight);
 		string cllPage = cllGetToFight(roboFight);
 		customScriptWithDefaultKill(current_round(), last_monster(), cllPage, feelNostalgicString);
 		postAdventure();
@@ -4541,7 +4532,10 @@ void burnInstaKill() {
 	}
 
 	fullAcquire($item[drum machine]);
-	advURL("/inv_use.php?pwd&which=3&whichitem=2328", true, false);
+	preAdventureChecks();
+	logEquipment(true);
+	smmDPrepareMonster($monster[giant sandworm]);
+	visit_url("/inv_use.php?pwd&which=3&whichitem=2328", true, false);
 // 	run_combat("pickpocket; pickpocket; skill " + instaKillSkill.theSkill);
 	instaKill();
 	postAdventure();
@@ -4567,7 +4561,10 @@ void burnInstaKills() {
 			dressup("equip " + instaKillSkill.theItem);
 		}
 		fullAcquire($item[drum machine]);
-		advURL("/inv_use.php?pwd&which=3&whichitem=2328", true, false);
+		preAdventureChecks();
+		logEquipment(true);
+		smmDPrepareMonster($monster[giant sandworm]);
+		visit_url("/inv_use.php?pwd&which=3&whichitem=2328", true, false);
 		run_combat("pickpocket; pickpocket; skill " + instaKillSkill.theSkill); postAdventure();
 		instaKillSkill = chooseInstaKillSkill();
 	}
@@ -4687,7 +4684,6 @@ void grindOliversPlace(int turnsToGrind, int maxPerTurnCost) {
 // 	automate_dressup($location[An Unusually Quiet Barroom Brawl], "item", "default", "0.5 meat");
 //
 // 	while (turnsToGrind > 0) {
-// 		healAndRemoveDebuffsWithMPRestore();
 // 		dressup();
 // 		redirectAdventure($location[An Unusually Quiet Barroom Brawl], "");
 //
@@ -4779,17 +4775,7 @@ void grindRufusAndTheShadowRifts(int turns, location advLocation) {
 
     prepForRufusAndTheShadowRifts(turns, advLocation);
 
-	saveAndSetProperty("hpAutoRecovery", "0.05"); // we need everything for the bosses, at least after many boss kills.
-	saveAndSetProperty("hpAutoRecoveryTarget", "1.0");
-
-	try {
-        healIfRequiredWithMPRestore();
-		redirectAdventure(advLocation, turns, "", "runRufusTurn");
-
-	} finally {
-		restoreSavedProperty("hpAutoRecovery");
-		restoreSavedProperty("hpAutoRecoveryTarget");
-	}
+	redirectAdventure(advLocation, turns, "", "runRufusTurn");
 }
 
 void grindRufusAndTheShadowRifts(int turns) {
@@ -4976,7 +4962,6 @@ boolean forcedNcTryLaunch(string key, string what, string usesPref, string carri
 			if (forcedNcTestLaunch == "") abort("forced-noncombat test callback is required");
 			call void forcedNcTestLaunch();
 		} else if (carrier == "free") {
-			healIfRequiredWithMPRestore();
 			anyAdventure(ar);
 		} else if (carrier == "kill") burnInstaKill();
 		else grindRufusAndTheShadowRifts(1);
@@ -5201,7 +5186,6 @@ boolean forcedNcRunTarget(ForcedNcTarget target,string doneKey,string missKey) {
     if (!forcedNcTargetReady(target)) return false;
     boolean adventured;
     if (!forcedNcFiesta()) return false;
-    healIfRequiredWithMPRestore();
     adventured=forcedNcConsumeTarget(target);
     if (!inCombat() && !handling_choice()) equip($item[Cincho de Mayo]);
     if (adventured && last_choice()==target.choice && last_decision()==target.option) {
@@ -5249,7 +5233,6 @@ boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord
     SmmForcedNcValue row=rows[best];
     ForcedNcTarget target=new ForcedNcTarget(row.where,row.choice,row.option,row.per_day);
     print("Forced-NC chooser: "+source+" on "+carrierKind+" carrier → "+best+" ("+row.net_value+" vs Rift "+baseline+"); "+row.evidence,"blue");
-    healIfRequiredWithMPRestore();
     if (forcedNcConsumeTarget(target)) {
         string done="_smm.forcedNC.auto.done."+best;
         set_property(done,get_property(done).to_int()+1);
@@ -5513,7 +5496,6 @@ void good_night_adv() {
 
 	//burnGenieWishes($item[bag of foreign bribes], "ice concierge"); // get ponies for now if we don't otherwise use it
 	if (my_adventures() > 0 && !smmDailySourceUnavailable(available_amount($item[Combat Lover's Locket]) > 0, cllNumMonstersFought(), 3)) {
-		healAndRemoveDebuffsWithMPRestore();
 		burnCombatLoversLocket(); // reminiscences the route left
 	}
 
@@ -5950,7 +5932,6 @@ void bossFight(location aLocation, string additionalEquipment, string familiarSe
 	// 	maximize(maxStringAppend("mainstat", maxString), false);
 	automate_dressup(aLocation, "mainstat", familiarSelector, defaultDressupStringForBossFight(maxString));
 
-	healToMaxWithMPRestore();
 }
 
 void bossFight() {
@@ -5980,7 +5961,6 @@ void bossMonster(monster whichBoss) {
 	} else
 		bossFight($location[none], "", "fight");
 
-	healToMaxWithMPRestore();
 }
 
 
@@ -6114,7 +6094,6 @@ void burnBrokenChampagneBottle(AdventureRecord advRecord, int turns) {
 		if (have_item($item[maple magnet]))
 			equip($item[maple magnet]);
 
-		healAndRemoveDebuffsWithMPRestore();
 		getToAdventure(advRecord);
 		run_turn();
 		turnsLeft--;
@@ -6240,7 +6219,6 @@ void grindSpacegate(string gateString) {
 		unused = cli_execute("ballpit");
 
 	while (turnsLeft > 0 && my_adventures() > 0) {
-		healAndRemoveDebuffsWithMPRestore();
 		smmRestoreMP(3 * mp_cost($skill[Weapon of the Pastalord]));
 		if (!redirectAdventure($location[Through the Spacegate], 1)) {
 			// KoLmafia zeroes _spacegateTurnsLeft on "The spacegate is out of energy": our count was high, not a failure
@@ -6326,7 +6304,6 @@ void grind_smut_orc_keepsake_box(int turns_until_box) {
 		//print("MACRO: " + default_sub());
 		for i from 1 to (turns_until_box - 1) {
 				check_counters(kAbortOnCounter);
-				healAndRemoveDebuffsWithMPRestore();
 				print("doing adv #" + i);
 				if (!adv1($location[The Smut Orc Logging Camp], 1, default_sub()))
 					abort("adv1 failed");
@@ -6497,7 +6474,6 @@ void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, 
 	string familiarSelector = have_effect($effect[Citizen of a Zone]) == 0 ? "Patriotic Eagle" : "item";
 // 	string familiarSelector = "item";
 	automate_dressup($location[The Oasis], "item", familiarSelector, "0.25 meat, -equip aerogel attache case, -equip fishin' hat, -equip government-issued slacks, -equip pantogram pants" + champagneString + sabreString);
-	healAndRemoveDebuffsWithMPRestore();
 
 	monster [] monsterArray = {$monster[swarm of scarab beatles]};
 // 	if (doBlur && "_circadianRhythmsRecalled".get_property().to_boolean() && have_effect($effect[Recalling Circadian Rhythms]) == 0) monsterArray = {$monster[swarm of scarab beatles], $monster[blur]};
@@ -6758,7 +6734,6 @@ void grindBeerLens(int maxPerTurnCost) {
 		setCurrentMood("meat");
 		string maxString = "meat";
 		automate_dressup($location[A Barroom Brawl], "item 300 min", "item [tracker]", maxString);
-		healAndRemoveDebuffsWithMPRestore();
 
 		monster [] bestTarget = {$monster[unemployed knob goblin]};
 		while (beerLensToGet > 0 && my_adventures() > 0) {
@@ -6777,7 +6752,6 @@ void grindDailyDungeon() {
 		automate_dressup($location[The Daily Dungeon], "mp regen", "default", "equip ring of detect boring doors, equip candy cane sword cane, -equip Kramco Sausage-o-Matic&trade;, -equip Everfull Dart Holster");
 		int roomsToDo = 15 - to_int(get_property("_lastDailyDungeonRoom"));
 		while (roomsToDo > 0 && my_adventures() > 0) {
-			healAndRemoveDebuffsWithMPRestore();
 			if (!redirectAdventure($location[The Daily Dungeon], 1))
 				abort("grindDailyDungeon: failed adventuring in the Daily Dungeon");
 			roomsToDo = 15 - to_int(get_property("_lastDailyDungeonRoom"));
@@ -7238,7 +7212,6 @@ void grindSeaLocation(location seaLocation, monster [] targetArray, boolean maxi
 		itemScript += "endif;";
 		itemScript += "call main;repeat;";
 
-		healAndRemoveDebuffsWithMPRestore();
 		if (!isWinPage(adv1TargetingMobs(seaLocation, targetArray, maxPerTurnCost, true, itemScript)) && !arrayContains(targetArray, last_monster())) {
 			// wrong target or failed adventuring in the sea
 			//print("failed adventuring in the sea!", "red");
@@ -7400,7 +7373,6 @@ void grindHobopolisSewers(int maxPerTurnCost) {
 		if (item_drop_modifier() < neededDropBonus && isAsdonWorkshed())
 			safeFueledAsdonMartin($effect[Driving Observantly], 1);
 
-		healAndRemoveDebuffsWithMPRestore();
 
 		if ("_spikolodonSpikeUses".get_property().to_int() < 5) {
 			dressup("equip Jurassic Parka (spikolodon mode)");
@@ -7479,9 +7451,9 @@ void prepForSlimeTube(int turnsToSpend, boolean wantEngulfed, boolean burnSpleen
 // adventure once in the slime tube
 void adv1SlimeTube() {
 	int expectedDmg = safeExpectedCoatedInSlimeDmg();
-	haveAtLeastHPWithMPRestore(expectedDmg);
 	smmRestoreMP(mp_cost($skill[saucestorm]) * 6);
 
+	smmDCombatPrepare($location[The Slime Tube], expectedDmg + 1);
 	print("entering combat with " + my_hp() + " hp, expecting " + expectedDmg + " dmg.");
 
 	adv1($location[The Slime Tube], -1, "");
@@ -7540,7 +7512,6 @@ void grindDreadsylvania(location dreadLoc, int grindTurns) {
 	buffForItemDrop(grindTurns, dreadLoc, false);
 	automate_dressup(dreadLoc, "10 item", "item", maxString);
 
-	healAndRemoveDebuffsWithMPRestore();
 	redirectAdventure(dreadLoc, grindTurns);
 }
 
@@ -7574,7 +7545,6 @@ void grindRepaidDiaper(int times) {
 // 		setCurrentMood("+combat, ml, [primestat]gains");
 
 		automate_dressup($location[Inside the Palindome], "item", "default", "+10 combat");
-		healAndRemoveDebuffsWithMPRestore();
 		monster [] bestTarget = {$monster[Bob Racecar], $monster[Racecar Bob]};
 		targetMob($location[Inside the Palindome], bestTarget, $skill[none], times, false, 0); // false = not optimal (will continue without banishes), 0 = maxPerTurnCost
 	} finally {
@@ -7602,11 +7572,9 @@ void grindPlatinumYendoranExpressCard(int times) {
 			// target the Quantum Mechanic for it's PP-only item (stack of cash)
 			// targetting doesn't work because mafia reports the location as Dungeon of Doom, which means all the monsters are detected as wanderers
 			automate_dressup($location[The Enormous Greater-Than Sign], "item", "default", "+20 combat 20 min");
-			healAndRemoveDebuffsWithMPRestore();
 			redirectAdventure($location[The Enormous Greater-Than Sign], times);
 		} else {
 			automate_dressup($location[The Dungeons of Doom], "item", "default", "+10 combat, 2 pickpocket chance, init");
-			healAndRemoveDebuffsWithMPRestore();
 			monster [] bestTarget = {$monster[Uppercase Q]};
 			targetMob($location[The Dungeons of Doom], bestTarget, $skill[none], times, false, 0); // false = not optimal (will continue without banishes), 0 = maxPerTurnCost
 		}
@@ -7667,7 +7635,6 @@ void grindCrimbo2019(location seaLoc, monster sideCritter, int kills) {
 		seaQuest(seaLoc, true);
 	}
 
-	healAndRemoveDebuffsWithMPRestore();
 
 	// stop when the cozy wears out
 	clearGoals();
@@ -7689,7 +7656,6 @@ void grindDolphinOrphans(location seaLoc, monster sideCritter, int kills) {
 		seaQuest(seaLoc, true);
 	}
 
-	healAndRemoveDebuffsWithMPRestore();
 
 	monster [] monsterArray = {$monster[dolphin "orphan"]};
 	if (sideCritter != $monster[none])
@@ -8122,7 +8088,6 @@ void latteAdventure(location place, string ingredient, int maxTurns) {
 	int tries = maxTurns;
 	while (!isLatteIngredientUnlocked(ingredient) && tries > 0) {
 		assert(equipped_amount($item[latte lovers member's mug]) >= 1, "we aren\'t equipping the latte lovers member\'s mug");
-		healIfRequiredWithMPRestore();
 		if (!adv1(place))
 			abort("latteAdventure: did not successfully adventure at " + place);
 		tries--;
@@ -8292,7 +8257,6 @@ void dehaunt_aboo_peak() {
 
 	automate_dressup($location[a-boo peak], "", "", "spooky res, cold res, hp");
 	while (to_int(get_property("booPeakProgress")) > 0) {
-		healAndRemoveDebuffsWithMPRestore();
 		if (!museumSafeUse(1, $item[a-boo clue])) abort("a-boo clues are kept for the Display Case");
 		adventure(1, $location[a-boo peak], "");
 	}
@@ -8304,19 +8268,16 @@ void junkyard_quest() {
 	use_familiar($familiar[Robortender]);
 	automate_dressup($location[Next to that Barrel with Something Burning in it], "", "", "outfit frat warrior fatigues, dr, da, hp, mox");
 	fullAcquire($item[seal tooth]);
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 
 
 void scavenger_hunt() {
 	automate_dressup($location[The Haunted Wine Cellar], "item", "", "+equip broken champagne bottle");
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 void scavenger_hunt_charge() {
 	automate_dressup($location[The Haunted Wine Cellar], "ml 82 min", "", "+equip unstable fulminate");
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 
@@ -8334,7 +8295,6 @@ void desert_quest() {
 	use_familiar($familiar[Garbage Fire]);
 	automate_dressup($location[The Arid, Extra-Dry Desert], "", "", "+equip uv-resistant compass");
 
-	healAndRemoveDebuffsWithMPRestore();
 	while ((to_int(get_property("desertExploration")) < 70 && item_amount($item[worm-riding manual page]) < 15) || (to_int(get_property("desertExploration")) < 40)) {
 		if (have_effect($effect[Ultrahydrated]) < 1) {
 			check_counters(kAbortOnCounter);
@@ -8350,20 +8310,17 @@ void desert_quest() {
 
 void pyramid_quest_top() {
 	automate_dressup($location[The Upper Chamber], "-combat", "default", "");
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 
 void pyramid_quest_mid() {
 	automate_dressup($location[The Middle Chamber], "item", "item", "");
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 
 
 void lighthouse_quest() {
 	automate_dressup($location[Sonofa Beach], "+combat", "default", "");
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 
@@ -8371,7 +8328,6 @@ void lighthouse_quest() {
 void orchard_quest() {
 	use_familiar($familiar[XO Skeleton]);
 	automate_dressup($location[The Hatching Chamber], "", "", "");
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 
@@ -8379,7 +8335,6 @@ void orchard_quest() {
 void nuns_quest() {
 	use_familiar($familiar[Hobo Monkey]);
 	automate_dressup($location[The Themthar Hills], "meat", "", "outfit frat warrior fatigues");
-	healAndRemoveDebuffsWithMPRestore();
 }
 
 
@@ -8387,5 +8342,4 @@ void nuns_quest() {
 void island_war_frat() {
 	use_familiar($familiar[Cat Burglar]);
 	automate_dressup($location[the battlefield (frat uniform)], "item", "", "outfit frat warrior fatigues");
-	healAndRemoveDebuffsWithMPRestore();
 }

@@ -442,7 +442,6 @@ boolean sailThePirateRealmSeas(PRStatusRecord status) {
 boolean grindPirateRealmSea() {
 	PRStatusRecord status = getPirateRealmStatus();
 	while (sailThePirateRealmSeas(status)) {
-		healToMaxWithMPRestore();
 		status = getPirateRealmStatus();
     	prDressup(true, gkExpectedSeaAdventures);
 	}
@@ -479,10 +478,9 @@ boolean grindPirateRealmIsland() {
 
 	while (turns > 0) {
 		assert(prVerifyStats(), "invalid stats");
-		healIfRequiredWithMPRestore();
 		smmRestoreMP(50);
 
-		string aPage = advURL(island);
+		string aPage = smmZoneRequest(island);
 		string resultPage = runPRIslandTurn(aPage);
 		turns--;
 

@@ -139,7 +139,6 @@ void grindGingerbreadDEPRECATED(boolean takeShortcut, boolean adventureAfterMidn
 			familiarString = "item";
 		// we want the redirection, but we don't want any of the auto dressup stuff
 		automate_dressup(kGrindLocation, "", "chocolate lab", "sprinkle");
-		healAndRemoveDebuffsWithMPRestore();
 
 		// SHORTCUT
 		while (turnsUsed == 0 && takeShortcut) {
@@ -288,7 +287,6 @@ void grindSprinkles() {
 		use_if_needed($item[tainted icing], $effect[Iced and Tainted], 30 - turnsUsed);
 
 		// MORNING
-		healAndRemoveDebuffsWithMPRestore();
 		while (turnsUsed < 9) {
 			adventure(9 - turnsUsed, $location[Gingerbread Upscale Retail District]);
 			turnsUsed = effectiveGingerbreadCityTurns();
@@ -296,14 +294,12 @@ void grindSprinkles() {
 
 		// NOON
 		turnsUsed = effectiveGingerbreadCityTurns();
-		healAndRemoveDebuffsWithMPRestore();
 		if (turnsUsed == 9) {
 			adv1($location[Gingerbread Train Station], 0);
 		}
 
 		// AFTERNOON/EVENING
 		turnsUsed = effectiveGingerbreadCityTurns();
-		healAndRemoveDebuffsWithMPRestore();
 		while (turnsUsed >= 10 && turnsUsed < 19) {
 			adventure(19 - turnsUsed, $location[Gingerbread Sewers]);
 			turnsUsed = effectiveGingerbreadCityTurns();
@@ -311,14 +307,12 @@ void grindSprinkles() {
 
 		// MIDNIGHT
 		turnsUsed = effectiveGingerbreadCityTurns();
-		healAndRemoveDebuffsWithMPRestore();
 		if (turnsUsed == 19) {
 			adventure(1, $location[Gingerbread Upscale Retail District]);
 		}
 
 		// AFTER MIDNIGHT
 		turnsUsed = effectiveGingerbreadCityTurns();
-		healAndRemoveDebuffsWithMPRestore();
 		if (turnsUsed >= 20)
 			adventure(15, $location[Gingerbread Sewers]);
 	} finally {
@@ -453,7 +447,6 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 	// ADVENTURE!
 	// MORNING
 	while (turnsUsed < 9) {
-		healAndRemoveDebuffsWithMPRestore();
 		adventure(9 - turnsUsed, $location[Gingerbread Industrial Zone]);
 		turnsUsed = effectiveGingerbreadCityTurns();
 	}
@@ -467,7 +460,6 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 	// AFTERNOON
 	turnsUsed = effectiveGingerbreadCityTurns();
 	while (turnsUsed >= 10 && turnsUsed < 19) {
-		healAndRemoveDebuffsWithMPRestore();
 		adventure(1, $location[Gingerbread Sewers]);
 		turnsUsed = effectiveGingerbreadCityTurns();
 	}
@@ -481,7 +473,6 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 	// AFTER MIDNIGHT
 	turnsUsed = effectiveGingerbreadCityTurns();
 	while (turnsUsed >= 20 && turnsUsed <= 31) {
-		healAndRemoveDebuffsWithMPRestore();
 		adventure(1, $location[Gingerbread Sewers]);
 		turnsUsed = effectiveGingerbreadCityTurns();
 		if (last_monster() == $monster[gingerbread alligator])
