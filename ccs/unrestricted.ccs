@@ -86,7 +86,12 @@ call fernswarthys_basement
 
 [ foreboding cave ]
 sub fc_main
-    skill saucestorm
+    if !mpbelow 15
+        skill saucestorm
+    endif
+    if mpbelow 15
+        attack with weapon
+    endif
 endsub
 sub foreboding_cave
     call setup_aborts
@@ -271,7 +276,12 @@ call ogre_chieftain
 [ old rubee mine ]
 sub old_rubee_mine_main
     #skill saucegeyser
-    skill saucestorm
+    if !mpbelow 15
+        skill saucestorm
+    endif
+    if mpbelow 15
+        attack with weapon
+    endif
 endsub
 sub old_rubee_mine
     call old_rubee_mine_main
@@ -335,7 +345,12 @@ skill saucegeyser
 [ putrid swamp ]
 sub putrid_swamp_main
     #skill saucegeyser
-    skill saucestorm
+    if !mpbelow 15
+        skill saucestorm
+    endif
+    if mpbelow 15
+        attack with weapon
+    endif
 endsub
 sub putrid_swamp
     call setup_aborts
@@ -526,7 +541,12 @@ skill saucestorm
 
 [ the troll fortress ]
 sub the_troll_fortress_main
-    skill saucestorm
+    if !mpbelow 15
+        skill saucestorm
+    endif
+    if mpbelow 15
+        attack with weapon
+    endif
 endsub
 sub the_troll_fortress
     call the_troll_fortress_main
@@ -659,7 +679,12 @@ endsub
 
 [ towering mountains ]
 sub tm_main
-    skill saucestorm
+    if !mpbelow 15
+        skill saucestorm
+    endif
+    if mpbelow 15
+        attack with weapon
+    endif
 endsub
 sub towering_mountains
     call setup_aborts

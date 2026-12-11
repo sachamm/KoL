@@ -2765,6 +2765,13 @@ boolean smmSynthesizeWithinCost(effect buff,int targetTurns,int ceiling) {
 	return true;
 }
 
+// Use a daily reusable item only if a copy is already in inventory. Never let
+// museumSafeUse trigger Mall/NPC acquisition for an unowned or vaulted copy (issue #293).
+boolean smmUseOwnedDailyItem(item it, boolean alreadyUsed) {
+	if (it == $item[none] || alreadyUsed || item_amount(it) < 1) return false;
+	return museumSafeUse(it);
+}
+
 // burn all buffs to maximize meat drop
 void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	setCurrentMood("meat");
@@ -2777,21 +2784,20 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	newAcquire($item[thin black candle], 3, 288);
 	unused = cli_execute("summon meat"); // +100% Meat
 
-	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie])
-		smmRPUseSkill($skill[Bind Lasagmbie]);
+	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie] && !smmRPUseSkill(1, $skill[Bind Lasagmbie]))
+		print("buffForMeatDrop: could not cast Bind Lasagmbie; continuing", "orange");
 
 	if (isAsdonWorkshed())
 		fueled_asdonmartin("observantly", turnsToBuffFor);
 
-	if (have_item($item[lodestone]) && !"_lodestoneUsed".get_property().to_boolean())
-		museumSafeUse($item[lodestone]);
+	smmUseOwnedDailyItem($item[lodestone], "_lodestoneUsed".get_property().to_boolean());
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 4) // save the Monkey Point for olfacting
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], turnsToBuffFor);
 
 	// Aug 7
-	if (!"_aug7Cast".get_property().to_boolean())
-		smmRPUseSkill($skill[Aug. 7th: Lighthouse Day!]);
+	if (!"_aug7Cast".get_property().to_boolean() && have_skill($skill[Aug. 7th: Lighthouse Day!]) && !smmRPUseSkill(1, $skill[Aug. 7th: Lighthouse Day!]))
+		print("buffForMeatDrop: could not cast Aug. 7th: Lighthouse Day!; continuing", "orange");
 
 	// SPLEEN -- Sweet Synthesis
 	if (maxSynthesisCostPerTurn>0 && !smmSynthesizeWithinCost($effect[Synthesis: Greed],turnsToBuffFor,maxSynthesisCostPerTurn))
@@ -2870,8 +2876,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 5)
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),5-get_property("_monkeyPawWishesUsed").to_int(),30));
 
-	if (!"_portableSteamUnitUsed".get_property().to_boolean())
-		museumSafeUse($item[portable steam unit]);
+	smmUseOwnedDailyItem($item[portable steam unit], "_portableSteamUnitUsed".get_property().to_boolean());
 
 	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost] && !smmRPUseSkill(1, $skill[Bind Spice Ghost]))
 		print("buffForItemDrop: could not cast Bind Spice Ghost; continuing", "orange");
