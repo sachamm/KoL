@@ -441,16 +441,55 @@ boolean smmDHealToTarget(int target) {
 // defeat (forced.nc did, 2026-11-28). Tongue of the Walrus removes it for MP
 // already on hand. PirateRealm's own Beaten Up is wanted and is never cured
 // here: this only acts straight after the choice that gave it.
+int smmDTestBeatenUp = -1; // offline tests only; -1 reads have_effect($effect[Beaten Up])
+string smmDTestCureBeatenUpAction; // offline tests only; optional callback for Tongue of the Walrus
+string smmDLastCureBeatenUpReason;
+
+int smmDBeatenUpTurns() {
+	if (smmDTestMode && smmDTestBeatenUp >= 0) return smmDTestBeatenUp;
+	return have_effect($effect[Beaten Up]);
+}
+
 boolean smmDDeliberateBeatenUp(int beatenUp, string lastEncounter) {
 	return beatenUp > 0 && lastEncounter == "Poetic Justice";
 }
 
-// True when no Beaten Up is left.
+string smmDCureBeatenUpReason() {
+	return smmDLastCureBeatenUpReason;
+}
+
+// True when no Beaten Up is left. Strictly MP-only: casts Tongue of the Walrus
+// from MP already on hand; never buys MP, rests, or spends a hot tub soak.
 boolean smmDCureBeatenUp() {
-	if (have_effect($effect[Beaten Up]) <= 0) return true;
+	smmDLastCureBeatenUpReason = "";
+	if (smmDBeatenUpTurns() <= 0) return true;
+	if (!smmDTestMode && (current_round() > 0 || handling_choice())) {
+		smmDLastCureBeatenUpReason = "in combat or choice";
+		return false;
+	}
 	skill walrus = $skill[Tongue of the Walrus];
-	if (have_skill(walrus) && my_mp() >= mp_cost(walrus)) smmRPUseSkill(1, walrus);
-	return have_effect($effect[Beaten Up]) <= 0;
+	boolean hasWalrus = smmDTestMode ? smmDReadHealingState().walrus : have_skill(walrus);
+	int cost = smmDTestMode ? smmDReadHealingState().walrusCost : mp_cost(walrus);
+	int mp = smmDTestMode ? smmDReadHealingState().mp : my_mp();
+	if (!hasWalrus) {
+		smmDLastCureBeatenUpReason = "Tongue of the Walrus not owned";
+		return false;
+	}
+	if (cost < 0) {
+		smmDLastCureBeatenUpReason = "invalid MP cost (" + cost + ")";
+		return false;
+	}
+	if (mp < cost) {
+		smmDLastCureBeatenUpReason = "insufficient MP: have " + mp + ", need " + cost;
+		return false;
+	}
+	boolean ok;
+	if (smmDTestMode) {
+		if (smmDTestCureBeatenUpAction != "") ok = call boolean smmDTestCureBeatenUpAction();
+	} else ok = smmRPUseSkill(1, walrus);
+	if (smmDBeatenUpTurns() <= 0) return true;
+	smmDLastCureBeatenUpReason = ok ? "cast did not clear Beaten Up" : "Tongue of the Walrus cast failed";
+	return false;
 }
 
 // What the coming fight in a zone can cost: the worst expected_damage() of
@@ -502,7 +541,7 @@ void smmDCombatPrepare(location loc, int atLeast) {
   abort("smmDaily: funded paid-turn limit reached for " + grind + "; collection work is held for another day");
  smmDFreeMP(min(my_maxmp(), max(100, smmDSettingInt("mpLow"))));
  smmDOverdrunkMP(min(my_maxmp(), 100));
-	if (smmDDeliberateBeatenUp(have_effect($effect[Beaten Up]), get_property("lastEncounter"))) smmDCureBeatenUp();
+	if (smmDDeliberateBeatenUp(smmDBeatenUpTurns(), smmDGet("lastEncounter"))) smmDCureBeatenUp();
 	int target = smmDFightHpTarget(loc, atLeast);
  // Enough MP for the Cocoons the heal needs (1,000 HP each), plus 100 for the fight.
  if (have_skill($skill[Cannelloni Cocoon]))
