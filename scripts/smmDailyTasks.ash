@@ -8,6 +8,7 @@ import <smmDailyIncome.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmTargets.ash>
+import <smmAuditCalibration.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -650,8 +651,21 @@ SmmDPool smmDTParsePool(string line) {
 // "" when the pool's requirement is written correctly and names something real.
 string smmDTPoolProblem(SmmDPool pool) {
 	if (pool.label == "" || pool.pref == "") return "needs a label and a preference";
-	if (pool.value != "" && !pool.value.is_integer() && pool.value != "force" && !pool.value.starts_with("force/") && !(pool.value.starts_with("price:") && pool.value.substring(6).to_item() != $item[none]))
-		return "unknown value " + pool.value;
+	if (pool.value != "") {
+		boolean validValue = false;
+		if (pool.value.is_integer()) {
+			int n = pool.value.to_int();
+			validValue = n >= 0 && n <= 1000000000;
+		} else if (pool.value == "force") {
+			validValue = true;
+		} else if (pool.value.starts_with("force/")) {
+			string denom = pool.value.substring(6);
+			validValue = denom.is_integer() && denom.to_int() > 0 && denom.to_int() <= 1000000;
+		} else if (pool.value.starts_with("price:")) {
+			validValue = pool.value.substring(6).to_item() != $item[none];
+		}
+		if (!validValue) return "unknown value " + pool.value;
+	}
 	switch (pool.kind) {
 	case "": return "";
 	case "item": return pool.need.to_item() != $item[none] ? "" : "no item called " + pool.need;
@@ -684,17 +698,25 @@ int smmDTPoolUsed(string value) {
 	return value.to_int();
 }
 
-// Meat a use is worth, or -1 when the table gives no value. riftForce is one
-// forced noncombat's worth; price holds average sale prices (tests pass theirs).
+// Meat a use is worth, or -1 when the table gives no value or the underlying
+// quote/benchmark is missing or out of bounds. riftForce is one forced
+// noncombat's worth; price holds average sale prices (tests pass theirs).
 float smmDTPoolUnitValue(SmmDPool pool, float riftForce, float [item] price) {
 	string v = pool.value;
 	if (v == "") return -1.0;
-	if (v.is_integer()) return v.to_float();
-	if (v == "force") return riftForce;
-	if (v.starts_with("force/") && v.substring(6).is_integer() && v.substring(6).to_int() > 0) return riftForce / v.substring(6).to_int();
+	if (v.is_integer()) {
+		float n = v.to_float();
+		return smmAuditFiniteBound(n, false) ? n : -1.0;
+	}
+	if (v == "force") return riftForce > 0.0 && smmAuditFiniteBound(riftForce, false) ? riftForce : -1.0;
+	if (v.starts_with("force/") && v.substring(6).is_integer() && v.substring(6).to_int() > 0 && v.substring(6).to_int() <= 1000000) {
+		return riftForce > 0.0 && smmAuditFiniteBound(riftForce, false) ? riftForce / v.substring(6).to_int() : -1.0;
+	}
 	if (v.starts_with("price:")) {
 		item it = v.substring(6).to_item();
-		return it == $item[none] ? -1.0 : price[it];
+		if (it == $item[none] || !(price contains it)) return -1.0;
+		float p = price[it];
+		return p > 0.0 && smmAuditFiniteBound(p, false) ? p : -1.0;
 	}
 	return -1.0;
 }
@@ -776,9 +798,9 @@ void smmDTAudit() {
   SmmRPMarginal [string] values=smmRPMarginals(smmIRActions,smmIRResources(),reservations,context);
   print("Resource values below are losses from removing one remaining unit within the current route model; economic and collection objective deltas are separate. Unmodeled or unfinished comparisons stay unknown.","blue");
   foreach id, pool in shared if (pool.known && smmRPSpendable(id,smmIROwner,shared,reservations)>0) {
-   SmmRPMarginal value=values[id];
+   SmmRPMarginal value=smmAuditGuardMarginal(values[id],smmIRCandidatesPruned,route.valid,route.optimal);
    print("&nbsp;&nbsp;"+id+": "+(value.known ? "economic "+value.economic+" Meat; objective "+value.objective : "unknown")
-       +"; "+(value.reason=="" ? "no compatible modeled route use" : value.reason));
+       +"; "+value.reason);
   }
  }
 	smmCPrintPhaseCostReport();
