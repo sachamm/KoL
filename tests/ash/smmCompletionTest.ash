@@ -287,6 +287,9 @@ void main() {
 	check(smmCChatLast(feed) == "1234567", "the feed's last value");
 	check(smmCFaxVerdict(msgs, 2771003) == "", "our echo, an ok and another channel's chatter: the fax may change");
 	check(smmCFaxVerdict(msgs, 1) != "", "without our own echo the answers were not watched");
+	check(smmCFaxRefusal("Knob Goblin Embezzler", $monster[Knob Goblin Embezzler]) == "" && smmCFaxRefusal("knob goblin embezzler", $monster[Knob Goblin Embezzler]) == "", "the monster allowed at the start may be asked for");
+	check(smmCFaxRefusal("no", $monster[Knob Goblin Embezzler]) != "" && smmCFaxRefusal("none", $monster[Knob Goblin Embezzler]) != "" && smmCFaxRefusal("", $monster[Knob Goblin Embezzler]) != "", "no, no target and no answer all hold the fax");
+	check(smmCFaxRefusal("Knob Goblin Embezzler", $monster[fluffy bunny]) != "", "a different target than the one allowed holds the fax");
 	string objection = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"no, I&#39;m using it","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
 	check(smmCFaxVerdict(smmCChatMessages(objection), 7).contains_text("Pal"), "a clanmate's objection holds the fax");
 	string hold = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"wait a sec","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';

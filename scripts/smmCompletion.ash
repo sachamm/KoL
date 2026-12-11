@@ -1075,6 +1075,55 @@ string smmCAskClan(string question) {
 	return smmCFaxVerdict(seen, my_id().to_int());
 }
 
+// Sacha, 2026-12-11: smmdaily asks every question at the start of the run, so
+// the rest runs unattended. The fax question is asked by ask.fax in phase 0 and
+// its answer kept here: the monster allowed, "no", or "none" (no target then). completion.fax (phase 6)
+// asks clan chat only for that monster.
+string kSmmCFaxAllowedKey = "_smm.completion.faxAllowed";
+
+// Why completion.fax may not ask clan chat for this target, "" when it may.
+string smmCFaxRefusal(string allowed, monster target) {
+	if (allowed == "" || allowed == "no") return "not allowed at the start of the run (cancelled, or no answer within a minute).";
+	if (allowed == "none") return "the start of the run had no fax target, so nothing was asked.";
+	if (allowed.to_lower_case() != target.to_string().to_lower_case()) return "the start of the run allowed " + allowed + ", but the target is now " + target + ".";
+	return "";
+}
+
+// The dialog. No answer within a minute is "no".
+void smmCFaxAsk(monster target) {
+	string prompt = "smmdaily: the combat lover's locket lacks " + target + ", and no zone the sweep can reach has it. "
+		+ "Clan rule: a fax change is asked in clan chat first. May I ask in clan chat and, if nobody objects within a minute, change the clan fax to "
+		+ target + "? (No answer within a minute cancels.)";
+	boolean yes = user_confirm(prompt, 60000, false);
+	smmDSet(kSmmCFaxAllowedKey, yes ? target.to_string() : "no");
+	print("smmDaily: the clan fax question for " + target + ": " + (yes ? "yes, completion.fax may ask clan chat later in the run" : "no (cancelled, or no answer within a minute)") + ".", yes ? "blue" : "gray");
+}
+
+// The target completion.fax would ask for, or none. Says why when there is none.
+monster smmCFaxTargetNow(boolean report) {
+	boolean [monster] have = smmCLocket();
+	if (count(have) == 0) { if (report) print("smmDaily: completion.fax could not read the locket.", "orange"); return $monster[none]; }
+	boolean [monster] missing = smmCMissing(have);
+	monster held = item_amount($item[photocopied monster]) > 0 ? get_property("photocopyMonster").to_monster() : $monster[none];
+	if (held != $monster[none] && (missing contains held)) return $monster[none];
+	return smmCFaxTarget(missing);
+}
+
+string smmDAskFaxReady() {
+	if (smmDGet(kSmmCFaxAllowedKey) != "") return "already asked today: " + smmDGet(kSmmCFaxAllowedKey);
+	return smmDCompletionFaxReady();
+}
+
+void smmDAskFax() {
+	monster target = smmCFaxTargetNow(true);
+	if (target == $monster[none]) {
+		print("smmDaily: ask.fax: no fax target now (a held photocopy or no faxable monster the locket lacks); nothing to ask.", "gray");
+		smmDSet(kSmmCFaxAllowedKey, "none");
+		return;
+	}
+	smmCFaxAsk(target);
+}
+
 void smmDCompletionFax() {
 	boolean [monster] have = smmCLocket();
 	if (count(have) == 0) { print("smmDaily: completion.fax could not read the locket.", "orange"); return; }
@@ -1095,11 +1144,10 @@ void smmDCompletionFax() {
 		print("smmDaily: completion.fax: " + target + " could come by fax; run smmdaily run completion.fax from the GUI to be asked.", "gray");
 		return;
 	}
-	string prompt = "smmdaily: the combat lover's locket lacks " + target + ", and no zone the sweep can reach has it. "
-		+ "Clan rule: a fax change is asked in clan chat first. May I ask in clan chat and, if nobody objects within a minute, change the clan fax to "
-		+ target + "? (No answer within a minute cancels.)";
-	if (!user_confirm(prompt, 60000, false)) {
-		print("smmDaily: completion.fax: not asked (cancelled, or no answer within a minute). The fax stays as it is.", "gray");
+	if (smmDGet(kSmmCFaxAllowedKey) == "") smmCFaxAsk(target); // the start-of-run question did not run (a run of this task alone)
+	string refusal = smmCFaxRefusal(smmDGet(kSmmCFaxAllowedKey), target);
+	if (refusal != "") {
+		print("smmDaily: completion.fax: " + refusal + " The fax stays as it is.", "gray");
 		smmDSet(kSmmCFaxKey, "not asked");
 		return;
 	}
