@@ -52,3 +52,8 @@ How it relates to the first goal:
 - Progress is cheapest when it rides on fights and turns that happen anyway: equip the locket on a scheduled fight against a missing monster, or do an unlock step with leftover free resources.
 - When progress needs paid turns or Meat of its own, the spending rules still apply. Like unbuyable Display Case items, it is collection progress with its own funded budget, and its spending counts against the daily cap.
 - The [completion audit](iotm-completion-audit.md) and `completion.read` report track permanent progress from current character state. Progress that resets on ascension is excluded from that audit. Access and unmodeled completion requirements still need their own evidence; an ownership snapshot alone does not establish completion.
+
+## Paths that serve other goals
+
+Sacha, 2026-12-10: a path that is not the best one for leaderboarding (Meat, Museum rank, or the fewest turns in an ascension) can still be worth taking when it serves another goal, completionism above all. Example: visiting the Island War zones during an ascension, or taking the side that bombs the frat house, to find Leprecondo furniture that aftercore cannot reach ([plan](leprecondo-reach-plan.md)). When such a path costs something, say what it costs and which goal it serves.
+
