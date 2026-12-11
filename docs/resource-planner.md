@@ -272,9 +272,20 @@ resource records and reservations are never mutated.
 The logged-in daily audit also reports these deltas for shared pools represented
 in its current route candidates, with a 2,000-node bound per comparison. This
 is a model-derived opportunity value, not a measured account return. Unmodeled
-resources remain explicitly unknown. The utility fixture passes 260 checks,
-including joint alternatives, owner holds, incomplete valuations, bounded search
-and immutable physical capacity. Live measurement calibration remains in TODO.md.
+resources remain explicitly unknown. When `smmIRGenerate()` prunes candidates
+above its 60-action limit or fails to prove an optimum, `smmAuditGuardMarginal`
+(`scripts/smmAuditCalibration.ash`) forces the reported marginal deltas to stay
+`unknown` rather than presenting a bounded comparison as a complete-model delta.
+For offline supplied-state comparisons, `resources marginal-values-offline
+<file.txt> <resources.txt> <holds-or-dash> <owner> <turn-value>
+[collection-Meat-budget]` evaluates `smmRPMarginals` without reading live
+resources or reservations, and `node tools/audit-calibration.cjs <file.json>`
+compares modeled values against observed section 7 measurements, flags stale,
+missing, under-sampled or drifted entries, and runs parameter sensitivity sweeps
+without mutating preferences or fabricating live values. The utility fixture
+passes 260 checks, including joint alternatives, owner holds, incomplete
+valuations, bounded search and immutable physical capacity. Live measurement
+calibration remains in TODO.md (section 7).
 
 ## Preparation before allocation (December 4)
 
