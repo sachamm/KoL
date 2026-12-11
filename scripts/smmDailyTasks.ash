@@ -379,10 +379,14 @@ void smmDTGarboRun(string task, string command) {
  string acquisitionBefore=smmAcquisitionBuyAdapter;
  string craftingBefore=smmAcquisitionCraftAdapter;
  string castingBefore=smmRPCastAdapter;
+ string unguardedBefore=smmDGet("_smm.daily.garboUnguarded");
  string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
 		// Sacha's standing policy: garbo runs unguarded by default.
-		if (!smmDSettingBool("garboGuarded")) { smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; smmRPCastAdapter=""; }
+		if (!smmDSettingBool("garboGuarded")) {
+   smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; smmRPCastAdapter="";
+   smmDSet("_smm.daily.garboUnguarded", smmDEpoch());
+  }
 		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
 		if (!smmDTestMode) smmDTGarboOverrides();
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
@@ -403,6 +407,7 @@ void smmDTGarboRun(string task, string command) {
   finally {
    if (autoConfirm) smmDSet("garbo_autoUserConfirm", confirmBefore);
    smmDSet("autoSatisfyWithCloset", closetBefore);
+   smmDSet("_smm.daily.garboUnguarded", unguardedBefore);
    smmAcquisitionBuyAdapter=acquisitionBefore;
    smmAcquisitionCraftAdapter=craftingBefore;
    smmRPCastAdapter=castingBefore;
