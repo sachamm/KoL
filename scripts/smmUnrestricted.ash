@@ -2378,9 +2378,32 @@ int freeCraftingPrice(item it, int [item] prices) {
 	return prices[it];
 }
 
+// Ingredients whose mall quote is under the NPC price but too thin to buy
+// from: bought at the NPC price instead (missing copies priced at it, copies
+// on hand at the mall quote), for the rest of the run (cleared in
+// burnFreeCrafting), even after the recipe that found it is turned down: the
+// mall stays thin at that quote.
+boolean [item] freeCraftingThinMall;
+
+// An ingredient's cost in a recipe: missing copies at the buy price, copies
+// on hand at their value (the mall quote for a thin-mall ingredient bought
+// from its NPC store, otherwise the same price).
+float freeCraftingIngredientCost(int price, int ownedPrice, int amount, int owned) {
+    int missing = max(0, amount - owned);
+    return price * to_float(missing) + ownedPrice * to_float(amount - missing);
+}
+
+// What buying a thin-mall ingredient from its NPC store adds per copy, or -1
+// when no NPC store sells it above the quote (then the recipe is turned down:
+// an NPC at or under the quote counts as stocked already).
+int freeCraftingNpcPremium(int npc, int quotedPrice) {
+    return npc > quotedPrice ? npc - quotedPrice : -1;
+}
+
 // NPC prices can be lower than mall prices; keep output sale quotes separate.
 int freeCraftingIngredientPrice(item ingredient, int [item] prices) {
     int npc = npc_price(ingredient);
+    if (npc > 0 && (freeCraftingThinMall contains ingredient)) return npc;
     // An NPC sells it: search the mall only when a saved price says the mall
     // may be cheaper (the NPC price is a valid ceiling either way).
     if (npc > 0 && !(prices contains ingredient)) {
@@ -2481,17 +2504,16 @@ boolean [item, int] freeCraftingStockChecks;
 // The most a recipe's ingredients may cost.
 float kFreeCraftingMaxCost = 10000;
 
-// Enough copies to buy at about the quoted price. An NPC store selling it at
-// or under that price has unlimited stock; well_stocked counts only mall
-// listings (and KoL's 100-Meat mall floor fails cheap NPC goods), so those
-// need no mall search.
+// An NPC store selling an ingredient at or under the quoted price has
+// unlimited stock; well_stocked counts only mall listings (and KoL's 100-Meat
+// mall floor fails cheap NPC goods), so those need no mall search.
 boolean freeCraftingNpcStocked(int npc, int quotedPrice) {
     return npc > 0 && quotedPrice > 0 && npc <= quotedPrice;
 }
 
+// Enough mall listings to buy, or sell into, at about the quoted price.
 boolean freeCraftingWellStocked(item it, int quotedPrice) {
     if (quotedPrice <= 0) return false;
-    if (freeCraftingNpcStocked(npc_price(it), quotedPrice)) return true;
     if (!(freeCraftingStockChecks[it] contains quotedPrice))
         freeCraftingStockChecks[it, quotedPrice] = well_stocked(to_string(it), 20, floor(to_float(quotedPrice) * 1.2));
     return freeCraftingStockChecks[it, quotedPrice];
@@ -2543,9 +2565,10 @@ int freeCraftingScreenUnitCost(int saved, int npc) {
 
 // A free screen before any mall search: KoLmafia's saved prices (a week old
 // at most) put the whole batch's value at least a fifth under its ingredients'
-// cost. Neither a sale nor a Display Case copy is valued above the mall price,
-// so only a price that rose by more than that margin within the week could
-// screen out a worthwhile craft; unknown prices (0) never screen a recipe out.
+// cost. The value is the saved mall price, so only a price that rose by more
+// than that margin within the week (or a result that is also a thin-mall NPC
+// ingredient, valued at the NPC price later) could screen out a worthwhile
+// craft; unknown prices (0) never screen a recipe out.
 boolean freeCraftingHistoricallyUnprofitable(item result, int quantity, int [item] ingredients) {
     float value = freeCraftingSavedPrice(result) * to_float(quantity);
     float cost;
@@ -2555,6 +2578,13 @@ boolean freeCraftingHistoricallyUnprofitable(item result, int quantity, int [ite
         cost += price * to_float(amount);
     }
     return freeCraftingScreenOut(value, cost);
+}
+
+// The most one crafted copy can be worth: its mall quote for a sale, or what a
+// copy would cost to buy for the Display Case (the NPC price when the result
+// is a thin-mall ingredient elsewhere, which can be above the quote).
+float freeCraftingBestUnit(item result, int [item] prices) {
+    return max(to_float(freeCraftingPrice(result, prices)), to_float(freeCraftingIngredientPrice(result, prices)));
 }
 
 FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) {
@@ -2570,28 +2600,49 @@ FreeCraftingChoice bestFreeCraftingChoice(int [item] yields, int [item] prices) 
         int [item] ingredients = get_ingredients(result);
         if (count(ingredients) == 0) continue;
         if (freeCraftingHistoricallyUnprofitable(result, quantity, ingredients)) continue;
+        // Once a sale is in hand, a result already quoted whose whole batch at
+        // its best unit value cannot beat it is skipped before any ingredient
+        // search (an unquoted one is not searched just for this).
+        if (bestSale.score > 0 && (prices contains result) && freeCraftingBestUnit(result, prices) * to_float(quantity) / turns <= bestSale.score) continue;
         boolean ready = true;
         float cost;
         float purchaseCost;
         foreach ingredient, amount in ingredients {
             int price = freeCraftingIngredientPrice(ingredient, prices);
             if (price <= 0) { ready = false; break; }
-            cost += price * to_float(amount);
+            int owned = freeCraftingOwned(ingredient);
+            int missing = max(0, amount - owned);
+            int ownedPrice = (freeCraftingThinMall contains ingredient) ? freeCraftingPrice(ingredient, prices) : price;
+            cost += freeCraftingIngredientCost(price, ownedPrice, amount, owned);
             if (cost > kFreeCraftingMaxCost) { ready = false; break; } // no more mall searches for a recipe already too dear
-            int missing = max(0, amount - freeCraftingOwned(ingredient));
             if (missing > 0 && !can_interact()) { ready = false; break; }
             purchaseCost += price * to_float(missing);
         }
         if (!ready || purchaseCost > my_meat()) continue;
         int marketPrice = freeCraftingPrice(result, prices);
         if (marketPrice <= 0) continue;
-        // Neither a sale nor a Display Case copy (valued at most at the mall
-        // quote) can beat a cost the mall quote does not: skip the stock checks,
-        // the Pricegun request and the sales checks.
-        if (marketPrice * to_float(quantity) <= cost) continue;
-        foreach ingredient, amount in ingredients
-            if (!freeCraftingWellStocked(ingredient, freeCraftingIngredientPrice(ingredient, prices))) { ready = false; break; }
-        if (!ready) continue;
+        // Neither a sale nor a Display Case copy can beat a cost the batch's
+        // best unit value does not: skip the stock checks, the Pricegun
+        // request and the sales checks.
+        float bestValue = freeCraftingBestUnit(result, prices) * to_float(quantity);
+        if (bestValue <= cost) continue;
+        // Nor can a recipe whose best case does not beat the best sale so far:
+        // the collection pass compares with a score at least that high.
+        if ((bestValue - cost) / turns <= bestSale.score) continue;
+        foreach ingredient, amount in ingredients {
+            int price = freeCraftingIngredientPrice(ingredient, prices);
+            int npc = npc_price(ingredient);
+            if (freeCraftingNpcStocked(npc, price) || freeCraftingWellStocked(ingredient, price)) continue;
+            // A thin mall under the NPC price: buy the missing copies from the
+            // NPC (copies on hand keep their mall value).
+            int premium = freeCraftingNpcPremium(npc, price);
+            if (premium < 0) { ready = false; break; }
+            freeCraftingThinMall[ingredient] = true;
+            float extra = premium * to_float(max(0, amount - freeCraftingOwned(ingredient)));
+            cost += extra;
+            purchaseCost += extra;
+        }
+        if (!ready || cost > kFreeCraftingMaxCost || purchaseCost > my_meat() || bestValue <= cost) continue;
         costs[result] = cost;
         turnsFor[result] = turns;
         float salePrice = min(to_float(marketPrice), freeCraftingExpectedSalePrice(result));
@@ -2650,6 +2701,7 @@ int [item] burnFreeCrafting() {
 			abort("failed casting inigo's");
 	}
 	clear(freeCraftingStockChecks);
+	clear(freeCraftingThinMall);
 	clear(freeCraftingSalePrices);
     clear(freeCraftingSalesUnits);
     clear(freeCraftingSalesDays);

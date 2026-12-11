@@ -98,7 +98,8 @@ SmmRPPlan smmIRGenerate() {
         smmIRPoolSnapshotValid=false;
     }
     smmIRConstrainProduction();
-    SmmRPContext context=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,smmIRCollectionRemaining().to_int(),20000);
+    float collectionRemaining=smmIRCollectionRemaining();
+    SmmRPContext context=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,collectionRemaining.to_int(),20000);
     // The solver has a bounded block size. Preserve high-value older carriers
     // as alternatives to newer familiar policies; date controls execution order,
     // not whether a valuable competing use is deleted before optimization.
@@ -110,7 +111,7 @@ SmmRPPlan smmIRGenerate() {
         foreach id, action in smmIRActions {
             float net=smmRPEconomicValue(action,context);
             score[id]=(net+(action.goal!="" ? action.collection_value*min(action.limit,action.missing) : 0))/max(1,action.costs["route.paid"]);
-            if (net<0 && -net>smmIRCollectionRemaining()) score[id]=-1000000000000.0;
+            if (net<0 && -net>collectionRemaining) score[id]=-1000000000000.0;
             order[count(order)]=id;
         }
         sort order by score[value];
@@ -463,13 +464,21 @@ boolean [item] smmIRStockChanges(string before, string after) {
     return changed;
 }
 
-// Whether a queued action makes, sells or spends the item.
-boolean smmIRActionTouches(string id, item it) {
-    if (!(smmIRWorkers contains id)) return true; // unknown: replan to be safe
+// The first of the items a queued action makes, sells or spends, or none.
+// Its expected drops are worked out once, and only when needed.
+item smmIRActionTouches(string id, boolean [item] items) {
+    if (!(smmIRWorkers contains id)) { // unknown: replan to be safe (and never index the missing record)
+        foreach it in items return it;
+        return $item[none];
+    }
     SmmIRWork work=smmIRWorkers[id];
-    if (work.product==it || work.ingredient1==it || work.ingredient2==it || work.ingredient3==it) return true;
-    if ((smmIRActions contains id) && (smmIRActions[id].costs contains ("route.item."+it.to_int()))) return true;
-    return smmIRExpectedOutputs(work) contains it;
+    foreach it in items {
+        if (work.product==it || work.ingredient1==it || work.ingredient2==it || work.ingredient3==it) return it;
+        if ((smmIRActions contains id) && (smmIRActions[id].costs contains ("route.item."+it.to_int()))) return it;
+    }
+    boolean [item] outputs=smmIRExpectedOutputs(work);
+    foreach it in items if (outputs contains it) return it;
+    return $item[none];
 }
 
 // Decide whether the action just run changed anything the rest of the plan
@@ -489,9 +498,11 @@ string smmIRMaterialChange(string id, int units, SmmIRResult result, string befo
         // Valued stock: what this action produced only matters when a queued
         // action sells, makes or spends the same item, including this action's
         // own remaining units (saturation lowers the value of more copies).
-        foreach it in smmIRStockChanges(was[1],now[1])
-            foreach other, quantity in queued if ((other==id ? quantity>units : quantity>0) && smmIRActionTouches(other,it))
-                return "valued stock of "+it+" changed and a queued action uses it";
+        boolean [item] changed=smmIRStockChanges(was[1],now[1]);
+        if (count(changed)>0) foreach other, quantity in queued if (other==id ? quantity>units : quantity>0) {
+            item touched=smmIRActionTouches(other,changed);
+            if (touched!=$item[none]) return "valued stock of "+touched+" changed and a queued action uses it";
+        }
     }
     if (smmIREnabler(work.kind)) return "action changes prices or creates new capacity";
     // Each action priced its ingredients as if it were their only user. Under
