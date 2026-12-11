@@ -93,7 +93,7 @@ void smmDCyber() {
 			smmDRequireEpoch(epoch);
 			assert(smmDSecondsToRollover()>60,"CyberRealm: too close to rollover to start another encounter");
 			assert(smmDCyberReady()=="","CyberRealm readiness changed before the next fight");
-			smmDCombatPrepare();
+			smmDCombatPrepare($location[none], ceil(my_maxhp()*0.7));
 			assert(!isBeatenUp() && my_hp()>=my_maxhp()*0.7,"CyberRealm: healing is needed before another fight");
 			int beforeUsed=get_property("_cyberFreeFights").to_int();
 			int beforeZone=get_property("_cyberZone1Turns").to_int();

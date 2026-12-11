@@ -95,7 +95,7 @@ mafia_file() { # Match the production --CLI command-file abort semantics.
 
 # --- 1. everything compiles --------------------------------------------------
 
-for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash; do
+for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash; do
  out="$(mafia "verify $entry")"
  if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
@@ -286,6 +286,27 @@ done
 [ $missing -eq 0 ] && pass "the Day 0 settings are in data/smm-prefs.txt"
 if grep -q "^smm\.daily\.runner" "$prefs"; then fail "smm.daily.runner must not be a shared setting: only one machine runs the day"
 else pass "smm.daily.runner is not shared"; fi
+
+# --- 7b. HP abort lines -------------------------------------------------------
+
+# smmDailyCcsHpAbortTable (scripts/smmDailyPolicy.ash) copies the "abort
+# hppercentbelow" lines of ccs/unrestricted.ccs, which ASH cannot read. Every
+# monster section above the class line (25) must be in the table at its value,
+# and no global prefix line may be above 25.
+ccs_lines="$(awk '/^\[/{sec=$0; sub(/^\[ */,"",sec); sub(/ *\]$/,"",sec)} /abort hppercentbelow/{match($0,/[0-9]+/); print sec "|" substr($0,RSTART,RLENGTH)}' "$REPO/ccs/unrestricted.ccs" | grep -v "^this is to make sure")"
+abort_ok=1
+while IFS='|' read -r sec pct; do
+	[ -n "$sec" ] || continue
+	if [ "$sec" = "global prefix" ]; then [ "$pct" -le 25 ] || { fail "ccs/unrestricted.ccs global prefix aborts under $pct%, above the 25% smmDailyCcsHpAbortPercent assumes"; abort_ok=0; }; continue; fi
+	[ "$pct" -le 25 ] && continue
+	grep -qiF "\"$sec\": $pct," "$REPO/scripts/smmDailyPolicy.ash" || { fail "smmDailyCcsHpAbortTable lacks \"$sec\": $pct from ccs/unrestricted.ccs"; abort_ok=0; }
+done <<<"$ccs_lines"
+# and the other way: every table entry is a section of the file with that line
+while IFS='|' read -r sec pct; do
+	[ -n "$sec" ] || continue
+	grep -qixF "$sec|$pct" <<<"$ccs_lines" || { fail "smmDailyCcsHpAbortTable has \"$sec\": $pct, which ccs/unrestricted.ccs no longer has"; abort_ok=0; }
+done <<<"$(sed -nE 's/^\t"([^"]+)": ([0-9]+),$/\1|\2/p' "$REPO/scripts/smmDailyPolicy.ash")"
+[ $abort_ok -eq 1 ] && pass "smmDailyCcsHpAbortTable matches the HP abort lines in ccs/unrestricted.ccs"
 
 # --- 8. diet.ash -------------------------------------------------------------
 

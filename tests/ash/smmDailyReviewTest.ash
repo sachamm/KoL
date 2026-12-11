@@ -13,6 +13,20 @@ void testCombatPolicy() {
  check(!smmDailyRocketAllowed(true, 1, 0), "no aftercore rocket policy in Ronin");
  check(smmDailyCombatHpTarget(100000) == 60000, "HP readiness follows the final outfit's maximum");
  check(smmDailyCombatHpTarget(1) == 1, "tiny HP maximum cannot round readiness to zero");
+ // 2026-12-11: heal to the fight's cost, not to a share of maximum.
+ check(smmDailyCombatHpTarget(60000, 10, 600, 5) == 9001, "a known fight needs its abort line plus five worst hits, not 60% of a large maximum");
+ check(smmDailyCombatHpTarget(60000, 25, -1, 5) == 36000, "an unknown fight keeps the 60% target");
+ check(smmDailyCombatHpTarget(2000, 50, 400, 5) == 2000, "a target above maximum is capped at maximum");
+ check(smmDailyCombatHpTarget(1000, 25, 0, 5) == 251, "a harmless zone still keeps HP above the abort line");
+ check(smmDailyCombatHpTarget(1000, 25, 10, 0) == 261, "zero rounds still plans for one hit");
+ check(smmDailyCcsHpAbortPercent("unrestricted", "Shadow Spire", $class[turtle tamer]) == 66, "a CCS section's own higher abort line is used, by name in any case");
+ check(smmDailyCcsHpAbortPercent("unrestricted", "octopus gardener", $class[turtle tamer]) == 25, "a Turtle Tamer's other monsters get the class setups' line");
+ check(smmDailyCcsHpAbortPercent("unrestricted", "LOV Enforcer", $class[turtle tamer]) == 25, "a section line below the class line keeps the class line");
+ check(smmDailyCcsHpAbortPercent("unrestricted", "octopus gardener", $class[sauceror]) == 50, "a Sauceror meets the consult's 50% line in the default section");
+ check(smmDailyCcsHpAbortPercent("unrestricted", "octopus gardener", $class[seal clubber]) == 33, "a Seal Clubber meets the consult's 33% line");
+ check(smmDailyClassHpAbortPercent($class[turtle tamer]) == 20 && smmDailyClassHpAbortPercent($class[disco bandit]) == 25 && smmDailyClassHpAbortPercent($class[accordion thief]) == 33, "the consult's class lines are unchanged");
+ check(smmDailyCcsHpAbortPercent("default", "octopus gardener", $class[turtle tamer]) == 50, "another combat script gets its global prefix line");
+ check(smmDailyCcsHpAbortPercent("Unrestricted.ccs", "shadow spire", $class[turtle tamer]) == 66, "the combat script name matches with a .ccs suffix and in any case");
  check(smmDailyFundedTurnsLeft(103, 100, 5) == 2, "a resumed grind retains only its unspent funded turns");
  check(smmDailyFundedTurnsLeft(107, 100, 5) == 0, "overrun cannot create negative or additional capacity");
  check(smmDailyFundedTurnsLeft(100, 100, 0) == 0, "zero budget authorizes no turn");

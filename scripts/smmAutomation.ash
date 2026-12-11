@@ -1789,8 +1789,13 @@ string getToAdventure(AdventureRecord advRecord) {
         print("calling " + callString, "green");
         return call string callString ();
 
-    } else if (advRecord.locationToUse != $location[none])
+    } else if (advRecord.locationToUse != $location[none]) {
+		// advURL does not dress (preAdventureChecks, then visit_url), so this
+		// is the fight's outfit: heal for this zone's fight, last.
+		clear(smmDRedirectMonsters);
+		smmDCombatPrepare(advRecord.locationToUse);
 		return advURL(advRecord.locationToUse);
+	}
 
 	else if (advRecord.itemToUse != $item[none]) {
 		preAdventureChecks();
@@ -1811,7 +1816,13 @@ string getToAdventure(AdventureRecord advRecord) {
 boolean anyAdventure(AdventureRecord advRecord) {
     print("anyAdventure: going to " + toString(advRecord), "green");
 	smmAdventureUnavailableReason = "";
-	smmDCombatPrepare();
+	// A zone fight is prepared in getToAdventure, right before its request.
+	// A function may dress and adventure itself, an item or skill fight is
+	// not a zone's: both count as unknown (60% of maximum).
+	if (advRecord.funcString != "" || advRecord.locationToUse == $location[none]) {
+		clear(smmDRedirectMonsters);
+		smmDCombatPrepare($location[none]);
+	}
 	string result = getToAdventure(advRecord);
 	if (smmAdventureUnavailableReason != "") {
 		print("anyAdventure: no encounter started: " + smmAdventureUnavailableReason, "orange");
@@ -1841,6 +1852,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 	string redirectOutfitSelector = "combat"; // we never want a NC when redirecting, more +combat will be added by maxStringForLocation
 	string redirectionMaxString = isToteSwitchSafe() ? "" : "-equip makeshift garbage shirt";
 	string redirectFamiliarSelector = "default"; // WE PROBABLY DO NOT WANT DEFAULT FAMILIAR -- the robortender might get equipped due to high value in the redirected-to zone
+	if (shouldPrep) clear(smmDRedirectMonsters);
 
 
 	// REDIRECT
@@ -1880,6 +1892,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 				redirectFamiliarSelector = "space jellyfish";
 			else
                 redirectFamiliarSelector = "default";
+			if (shouldPrep) smmDRedirectMonsters[$monster[sausage goblin]] = true;
 			print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a sausage goblin", "orange");
 
 
@@ -1909,6 +1922,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 // 				if (voteMonster == $monster[terrible mutant] && available_amount($item[mutant legs]) > 0 && !wantsToEquip(redirectionMaxString, $slot[pants])) // equip the mutant legs to get the mutant crown
 // 					redirectionMaxString = maxStringAppend(redirectionMaxString, "+equip mutant legs"); // equip mutant leg = get mutant crown
 
+				if (shouldPrep && voteMonster != $monster[none]) smmDRedirectMonsters[voteMonster] = true;
 				print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a vote monster: " + voteMonster, "orange");
 			} else
 				print("advURLWithWanderingMonsterRedirect: SKIPPING redirecting to " + actualLocation + " for a vote monster: " + voteMonster + " -- we don't want it", "red");
@@ -1924,6 +1938,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 			else
 				redirectOutfitSelector = "exp";
 
+			if (shouldPrep) foreach m in $monsters[void guy, void slab, void spider] smmDRedirectMonsters[m] = true;
 			print("advURLWithWanderingMonsterRedirect: redirecting to " + actualLocation + " for a VOID monster", "orange");
 
 
@@ -1947,8 +1962,8 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 		automate_dressup(actualLocation, redirectOutfitSelector, redirectFamiliarSelector, redirectionMaxString);
 
 		restoreAutomatedDressup(kRedirectSavedEquipSetKey);
-
-		healIfRequiredWithMPRestore(); // outfit change might have changed maxhp, so need to manually heal here
+		// No healing here: the outfit changes maximum HP again before the
+		// fight, so the caller heals once, last (advURLWithWanderingMonsterRedirect).
 
 	} else { // if we redirected last adv, this should dress us in the proper attire
 		if (haveSavedMood()) {
@@ -1960,7 +1975,6 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 		dressup("", false);
 	}
 
-	if (shouldPrep) smmDCombatPrepare();
 	return actualLocation;
 }
 
@@ -2046,16 +2060,26 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 
 	// ADVENTURE
 	setDefaultMoodForLocation(actualLocation);
- smmDCombatPrepare();
 	if (actualLocation==aLocation && minimumItemDrop>0)
 		assert(item_drop_modifier()>=minimumItemDrop,"Target zone needs at least "+minimumItemDrop+"% item drop after dressing");
-	// A forced noncombat in a Shadow Rift brings the Rufus boss on an entity
-	// quest. Enter it at full HP, after the dressup: on 2026-12-02 the shadow
-	// scythe's first hit took us under the 50% abort in its CCS section.
-	if (forcedNcPending() && actualLocation.to_string().contains_text("Shadow Rift")) {
-		print("advURLWithWanderingMonsterRedirect: a forced noncombat is pending in " + actualLocation + "; healing to max HP for a possible boss", "blue");
+	// The one heal before the fight, after the last outfit change, to what
+	// the fight can cost (smmDFightHpTarget), not to maximum (Sacha,
+	// 2026-12-11: healing after each outfit change cast ~58 Cocoons a turn).
+	// A Shadow Rift noncombat on an entity quest brings a Rufus boss: enter it
+	// at full HP, after the dressup: on 2026-12-02 the shadow scythe's first
+	// hit took us under the 50% abort in its CCS section.
+	boolean riftBoss = actualLocation.to_string().contains_text("Shadow Rift")
+		&& (forcedNcPending() || (shadowRiftNoncombatDue(false, get_property("encountersUntilSRChoice")) && get_property("rufusQuestType") == "entity"));
+	smmDCombatPrepare(actualLocation, 0);
+	// Outside smmdaily smmDCombatPrepare does nothing; heal to the same target.
+	if (get_property("smm.daily.active") == "" && current_round() == 0 && !handling_choice())
+		haveAtLeastHPWithMPRestore(smmDFightHpTarget(actualLocation, 0));
+	// The boss heal may restore (and buy) MP, as before 2026-12-11.
+	if (riftBoss) {
+		print("advURLWithWanderingMonsterRedirect: a Rufus boss may come in " + actualLocation + "; healing to max HP", "blue");
 		healToMaxWithMPRestore();
 	}
+	clear(smmDRedirectMonsters);
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
 		stockShadowOrreryItems(shadowOrreryMayCome(shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice")), get_property("rufusQuestType"), get_property("rufusQuestTarget")));
 	string aPage;

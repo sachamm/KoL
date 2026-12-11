@@ -185,20 +185,18 @@ AbortRecord defaultAborts(monster foe) {
 	// conservative by default
 	rval.missed = 2;
 	rval.pastround = 25;
-	rval.hpbelow = 50;
-	rval.hppercentbelow = 50;
+	// The HP line by class lives in smmDailyPolicy.ash, which the pre-fight
+	// heal reads too (smmDailyCcsHpAbortPercent).
+	rval.hppercentbelow = smmDailyClassHpAbortPercent(my_class());
+	rval.hpbelow = rval.hppercentbelow;
 
 	if (my_class() == $class[seal clubber]) {
 		rval.missed = 5;
 // 		rval.pastround = 20;
-		rval.hpbelow = 33;
-		rval.hppercentbelow = 33;
 
 	} else if (my_class() == $class[turtle tamer]) {
 		rval.missed = 8;
 // 		rval.pastround = 25;
-		rval.hpbelow = 20;
-		rval.hppercentbelow = 20;
 
 	} else if (my_class() == $class[pastamancer] || my_class() == $class[sauceror]) {
 		rval.mpbelow = 26;
@@ -206,15 +204,10 @@ AbortRecord defaultAborts(monster foe) {
 	} else if (my_class() == $class[disco bandit]) {
 		rval.missed = 8;
 // 		rval.pastround = 25;
-		rval.hpbelow = 25;
-		rval.hppercentbelow = 25;
 
 	} else if (my_class() == $class[accordion thief]) {
 		rval.missed = 4;
 // 		rval.pastround = 20;
-		rval.hpbelow = 33;
-		rval.hppercentbelow = 33;
-
 	}
 
 	// these monsters run the razor's edge by default. The glitch season reward
