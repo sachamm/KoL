@@ -56,16 +56,16 @@ void main() {
      "missing zone is rejected");
  row.zone = $location[Noob Cave];
 
+ check(!$monster[Embering Hulk].copyable, "fixture monster Embering Hulk is noncopyable in native data");
  row.carrier = $monster[Embering Hulk]; // noncopyable
  check(smmIRClubRejectReason("club.across", row, "ctx-across", 1100, 30) == "ineligible carrier",
      "uncopyable carrier is rejected");
  monster noInsta = $monster[none];
  foreach m in $monsters[] if (!m.boss && m.copyable && m.attributes.contains_text("NOINSTAKILL")) { noInsta = m; break; }
- if (noInsta != $monster[none]) {
-  row.carrier = noInsta;
-  check(smmIRClubRejectReason("club.across", row, "ctx-across", 1100, 30) == "ineligible carrier",
-      "NOINSTAKILL carrier is rejected");
- }
+ check(noInsta != $monster[none], "native monster data includes a copyable non-boss NOINSTAKILL fixture");
+ row.carrier = noInsta;
+ check(smmIRClubRejectReason("club.across", row, "ctx-across", 1100, 30) == "ineligible carrier",
+     "NOINSTAKILL carrier is rejected");
  row.carrier = $monster[fluffy bunny];
 
  row.net = 0;
@@ -273,20 +273,17 @@ void main() {
   if (poisonMob == $monster[none] && !m.boss && m.base_attack > 0 && m.poison != $effect[none]) poisonMob = m;
   if (safePhys != $monster[none] && bossMob != $monster[none] && poisonMob != $monster[none]) break;
  }
- if (safePhys != $monster[none]) {
-  int safeHp = 4 * safePhys.base_attack + 200;
-  check(smmIRMaidenSafe(safePhys, safePhys.base_attack, safeHp)
-      && !smmIRMaidenSafe(safePhys, safePhys.base_attack, safePhys.base_attack),
-      "Maiden safety check enforces >4x attack + 100 HP survival margin");
- }
- if (bossMob != $monster[none]) {
-  check(!smmIRMaidenSafe(bossMob, bossMob.base_attack, 1000000),
-      "Maiden safety check excludes boss monsters regardless of HP");
- }
- if (poisonMob != $monster[none]) {
-  check(!smmIRMaidenSafe(poisonMob, poisonMob.base_attack, 1000000),
-      "Maiden safety check excludes poisonous monsters");
- }
+ check(safePhys != $monster[none], "native monster data includes a safe Physical Maiden fixture");
+ int safeHp = 4 * safePhys.base_attack + 200;
+ check(smmIRMaidenSafe(safePhys, safePhys.base_attack, safeHp)
+     && !smmIRMaidenSafe(safePhys, safePhys.base_attack, safePhys.base_attack),
+     "Maiden safety check enforces >4x attack + 100 HP survival margin");
+ check(bossMob != $monster[none], "native monster data includes a boss Maiden fixture");
+ check(!smmIRMaidenSafe(bossMob, bossMob.base_attack, 1000000),
+     "Maiden safety check excludes boss monsters regardless of HP");
+ check(poisonMob != $monster[none], "native monster data includes a poisonous Maiden fixture");
+ check(!smmIRMaidenSafe(poisonMob, poisonMob.base_attack, 1000000),
+     "Maiden safety check excludes poisonous monsters");
  check(!smmIRMaidenSafe($monster[none], 10, 100000),
      "Maiden safety check rejects $monster[none]");
  check(smmIRMaidenPrefix($monster[fluffy bunny]) == "",

@@ -653,8 +653,8 @@ installing any synthetic account measurements or overrides:
     stale, incomplete, or context-mismatched entry.
 - **Hardened worker guards**:
   - **Club workers (`smmIotmClub.ash`)**: `smmIRClubReady()` now enforces
-    `have_skill()`, native daily-counter fencing (`_clubEm*Used < 1`), blocking
-    all club skills while `smm.IR.clubPendingReview` + `clubEmNextWeekMonster`
+    `have_skill()`, native `dailylimit != 0` alongside `smmRPAllowedSkillUses()`,
+    blocking all club skills while `smm.IR.clubPendingReview` + `clubEmNextWeekMonster`
     are pending, `my_adventures() >= row.horizon + 1`, and `max(row.mp, mp_cost(sk))`
     against unreserved MP (matching the planner cost in `smmIRGenerateClub()`).
     `smmIRClubDispatch()` enforces logged-out refusal, `!in_multi_fight()` and

@@ -374,7 +374,7 @@ boolean smmIRExtraDispatch(SmmIRWork work) {
             } else if (!smmIRGardenEnter(work)) return false;
             if (current_round()>0) run_combat();
         } finally {
-            set_property("smm.IR.combatSkill",""); set_property("smm.IR.seedMonster",0);
+            set_property("smm.IR.combatSkill",""); set_property("smm.IR.seedMonster","");
         }
         boolean received=get_property("_blessingShield"+work.counter+"Received").to_boolean() && have_effect(smmIRBlessingEffect(work.counter))>0;
         if (work.choice_id==1637) received=smmIRGardenRefresh(work.option) && received;

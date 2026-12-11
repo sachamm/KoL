@@ -129,10 +129,9 @@ string smmIRClubKey(SmmIRClubValue row) {
 
 boolean smmIRClubReady(string kind,SmmIRClubValue row) {
  skill sk=smmIRClubSkill(kind);
- if (my_id()<1 || sk==$skill[none] || !have_skill(sk) || current_round()>0 || handling_choice() || isOverdrunk()
+ if (my_id()<1 || sk==$skill[none] || !have_skill(sk) || sk.dailylimit==0 || current_round()>0 || handling_choice() || isOverdrunk()
      || have_effect($effect[Beaten Up])>0 || have_effect($effect[Lucky!])>0 || get_property("noncombatForcers")!=""
      || (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")
-     || get_property(smmIRClubCounter(kind)).to_int()>=1
      || my_hp()<my_maxhp()/3 || my_mp()<30 || my_adventures()<row.horizon+1
      || my_familiar()==$familiar[Sword of S Words] || equipped_item($slot[weapon])!=$item[legendary seal-clubbing club]
      || equipped_amount($item[Peridot of Peril])<1 || !smmIRPeridotReady(row.zone) || row.zone.combat_percent<100
