@@ -2,7 +2,9 @@ import <smmUnrestricted.ash>
 int checks;
 int failures;
 int refuseCastCalls;
+int refuseBuyCalls;
 boolean smmTestRefuseCast(skill sk) { refuseCastCalls += 1; return false; }
+int smmTestRefuseBuy(int quantity, item it, int requested) { refuseBuyCalls += 1; return 0; }
 void check(boolean ok,string why) { checks+=1; if (!ok) { failures+=1; print("FAIL: "+why); } }
 void main() {
  check(smmSynthesisWithinCost(30,1,300,0,10),"a complete thirty-turn cast can exactly meet its cost ceiling");
@@ -47,6 +49,16 @@ void main() {
   check(!smmTrySkillBuffOwned($skill[Visit your Favorite Bird], 1, true) && refuseCastCalls == 1, "refused cast adapter returns false without aborting");
  } finally {
   smmRPCastAdapter = savedCastAdapter;
+ }
+ string savedBuyAdapter = smmAcquisitionBuyAdapter;
+ refuseBuyCalls = 0;
+ try {
+  smmAcquisitionBuyAdapter = "smmTestRefuseBuy";
+  check(!smmUseOwnedDailyItem($item[portable steam unit], false) && refuseBuyCalls == 0, "unowned portable steam unit never triggers acquisition buy");
+  check(!smmUseOwnedDailyItem($item[lodestone], false) && refuseBuyCalls == 0, "unowned lodestone never triggers acquisition buy");
+  check(!smmUseOwnedDailyItem($item[portable steam unit], true) && refuseBuyCalls == 0, "already-used daily item is skipped without buying");
+ } finally {
+  smmAcquisitionBuyAdapter = savedBuyAdapter;
  }
  if (failures==0) print("PASS smmDailyBuffsTest: "+checks+" checks");
  else print("FAILED smmDailyBuffsTest: "+failures+" of "+checks);
