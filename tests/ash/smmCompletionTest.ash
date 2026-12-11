@@ -369,6 +369,18 @@ void main() {
 	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "leprecondo", 8000, 5, 5, 1));
 	check(smmCReconcileInterrupted("completion.leprecondo", 8000, 8000) == 0 && smmDGet(kSmmCTurnsKey).to_int() == 5 && smmDGet(kSmmCFurnitureTurnsKey).to_int() == 5, "zero-turn free fight charges 0 completion turns");
 
+	// Scenario 7: finally settlement skips accounting writes if game day rolled over
+	string prevTestEpoch = smmDTestEpoch;
+	smmDTestEpoch = "20261212:10:1";
+	smmDSet(kSmmCTurnsKey, "0");
+	smmDSet(kSmmCLocketTurnsKey, "0");
+	smmDSet(kSmmCActiveKey, "");
+	check(smmCSettleSweep("locket", "20261211:10:1", 9000, 90, 90, 0, 9000) == 0, "rollover during sweep skips finally accounting writes");
+	check(smmDGet(kSmmCTurnsKey).to_int() == 0 && smmDGet(kSmmCLocketTurnsKey).to_int() == 0 && smmDGet(kSmmCActiveKey) == "", "yesterday's 90-turn baseline is never written into today's reset counters");
+	smmDTestEpoch = "20261212:10:1";
+	check(smmCSettleSweep("locket", "20261212:10:1", 9000, 0, 0, 1, 9001) == 1 && smmDGet(kSmmCTurnsKey).to_int() == 1 && smmCParseActive(smmDGet(kSmmCActiveKey)).settled, "same-epoch finally settles the 1 in-flight turn and writes settled marker");
+	smmDTestEpoch = prevTestEpoch;
+
 	// Garbo opportunity cost and daily spending cap impact
 	check(smmCTurnValue("4500", "5000") == 4500 && smmCTurnValue("", "4600") == 4600 && smmCTurnValue("", "") == 4500, "turn value prefers smm.TurnValue, then valueOfAdventure, then 4500");
 	check(smmCSpendFraction("") == 0.5 && smmCSpendFraction("0.8") == 0.5 && smmCSpendFraction("0.25") == 0.25 && smmCSpendFraction("abc") == 0.5 && smmCSpendFraction("-0.2") == 0.5, "spend fraction defaults to 0.5 on empty or invalid input and caps at 0.5");

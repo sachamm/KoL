@@ -108,11 +108,19 @@ function parseCompletionLog(text) {
 	let recordedSpendFraction = null;
 	let maxPhaseTurns = 0;
 	const legacyRuns = [];
+	const seenTaskPayloads = new Set();
 
 	for (const line of lines) {
+		// Skip lines replayed by smmDPrintJournal() inside session logs
+		// (format: "HH:mm:ss NOTE <task> | ... | SMM_COMPLETION_...").
+		if (/^\d{2}:\d{2}:\d{2}\s+NOTE\s+/.test(line.trim())) continue;
+
 		const taskIdx = line.indexOf('SMM_COMPLETION_TASK ');
 		if (taskIdx >= 0) {
-			const kv = parseKeyValues(line.slice(taskIdx + 'SMM_COMPLETION_TASK '.length));
+			const payload = line.slice(taskIdx + 'SMM_COMPLETION_TASK '.length).trim();
+			if (seenTaskPayloads.has(payload)) continue;
+			seenTaskPayloads.add(payload);
+			const kv = parseKeyValues(payload);
 			if (COMPLETION_TURN_TASKS.has(kv.task)) {
 				structuredTaskCount += 1;
 				const bucket = tasks[kv.task];
@@ -463,13 +471,15 @@ function analyzeFiles(filePaths, options = {}) {
 		measuredBarfMpa: aggregateBarfMpa,
 		spendFraction: aggSpendFraction,
 	});
-	// Preserve per-day recorded turnValue and spendFraction valuations in aggregate totals.
+	// Preserve per-day recorded turnValue, Barf MPA, and spendFraction valuations in aggregate totals.
 	const sumForgoneConfigured = daySummaries.reduce((sum, d) => sum + d.cost.forgoneMeatConfigured, 0);
+	const sumForgoneMeasured = daySummaries.reduce((sum, d) => sum + d.cost.forgoneMeatMeasured, 0);
 	const sumSpendCapConfigured = daySummaries.reduce((sum, d) => sum + d.cost.spendCapImpactConfigured, 0);
 	const sumSpendCapMeasured = daySummaries.reduce((sum, d) => sum + d.cost.spendCapImpactMeasured, 0);
 	const aggregateCost = {
 		...baseAggCost,
 		forgoneMeatConfigured: sumForgoneConfigured,
+		forgoneMeatMeasured: sumForgoneMeasured,
 		spendCapImpactConfigured: sumSpendCapConfigured,
 		spendCapImpactMeasured: sumSpendCapMeasured,
 	};

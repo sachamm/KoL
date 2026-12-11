@@ -1055,10 +1055,28 @@ boolean smmCWear(string mode) {
 	return true;
 }
 
+// Settles any uncharged in-flight turn in finally and marks the attempt
+// settled. When the game day (epoch) has changed (e.g. rollover), skips all
+// accounting writes so yesterday's baselines never overwrite today's reset
+// counters. Returns turns added to the phase counter.
+int smmCSettleSweep(string mode, string sweepEpoch, int stepStartTurns, int stepStartPhase, int stepStartMode, int stepMaxTurns, int nowTurns) {
+	if (sweepEpoch != "" && sweepEpoch != smmDEpoch()) return 0;
+	string modeKey = smmCModeTurnsKey(mode);
+	int phaseAdd = smmCBoundedChargeDelta(stepStartPhase, smmDGet(kSmmCTurnsKey).to_int(), stepStartTurns, nowTurns, stepMaxTurns);
+	int modeAdd = modeKey != "" ? smmCBoundedChargeDelta(stepStartMode, smmDGet(modeKey).to_int(), stepStartTurns, nowTurns, stepMaxTurns) : 0;
+	if (phaseAdd > 0) smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + phaseAdd).to_string());
+	if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + modeAdd).to_string());
+	int settledPhase = smmDGet(kSmmCTurnsKey).to_int();
+	int settledMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+	smmDSet(kSmmCActiveKey, smmCFormatActive(true, mode, nowTurns, settledPhase, settledMode, 0));
+	return phaseAdd;
+}
+
 void smmCSweep(string mode) {
 	// If an earlier standalone run crashed mid-sweep without smmDCloseInterrupted,
 	// reconcile its uncharged turns against its own recorded mode before checking budget.
 	if (smmDGet(kSmmCActiveKey) != "") smmCReconcileInterrupted("", total_turns_played(), total_turns_played());
+	string sweepEpoch = smmDEpoch();
 	item [slot] worn;
 	foreach acc in $slots[acc1, acc2, acc3] worn[acc] = equipped_item(acc);
 	familiar wasOut = my_familiar();
@@ -1207,17 +1225,9 @@ void smmCSweep(string mode) {
 	} finally {
 		// Charge any turns spent during an aborted adv1() (bounded by that adventure's
 		// max cost) and write a settled marker so next-run smmDCloseInterrupted does not
-		// double-charge or charge post-abort manual/garbo turns.
-		int phaseAdd = smmCBoundedChargeDelta(stepStartPhase, smmDGet(kSmmCTurnsKey).to_int(), stepStartTurns, total_turns_played(), stepMaxTurns);
-		int modeAdd = modeKey != "" ? smmCBoundedChargeDelta(stepStartMode, smmDGet(modeKey).to_int(), stepStartTurns, total_turns_played(), stepMaxTurns) : 0;
-		if (phaseAdd > 0) {
-			turns += phaseAdd;
-			smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + phaseAdd).to_string());
-		}
-		if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + modeAdd).to_string());
-		int settledPhase = smmDGet(kSmmCTurnsKey).to_int();
-		int settledMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
-		smmDSet(kSmmCActiveKey, smmCFormatActive(true, mode, total_turns_played(), settledPhase, settledMode, 0));
+		// double-charge or charge post-abort manual/garbo turns. Skips accounting writes
+		// if the game day rolled over while keeping gear/choice cleanup intact.
+		turns += smmCSettleSweep(mode, sweepEpoch, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, total_turns_played());
 		smmDSet(kSmmHStealKey, "false");
 		foreach choice, was in choicesWere set_property("choiceAdventure" + choice, was);
 		if (rode && current_round() == 0 && !handling_choice()) {

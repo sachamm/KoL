@@ -248,3 +248,43 @@ test('analyzeFiles de-duplicates same-day session log and journal inputs', () =>
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test('parseCompletionLog ignores replayed smmDPrintJournal task lines without double-counting', () => {
+	const log = [
+		'SMM_COMPLETION_TASK task=completion.locket runTurns=50 modeTurns=50 phaseTurns=50 cap=100 freeFights=0 locket=1 heartstone=0 leprecondo=0 cupid=0 turnValue=4500 forgoneMeat=225000 spendCapImpact=112500',
+		'08:06:00 NOTE completion.locket | turns 1050, adv 250, Meat 100000, MP 2000 | SMM_COMPLETION_TASK task=completion.locket runTurns=50 modeTurns=50 phaseTurns=50 cap=100 freeFights=0 locket=1 heartstone=0 leprecondo=0 cupid=0 turnValue=4500 forgoneMeat=225000 spendCapImpact=112500',
+	].join('\n');
+
+	const analysis = analyzeText('Tquilla_20261211.txt', log);
+	assert.equal(analysis.completionTurns, 50, 'journal-report replay does not double-count 50 turns as 100');
+	assert.equal(analysis.byTask.locket, 50);
+	assert.equal(analysis.cost.fullCapObserved, false);
+});
+
+test('analyzeFiles sums per-day measured opportunity costs consistently with measured spend cap impact', () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kol-completion-multiday-'));
+	try {
+		const day1 = path.join(dir, 'Tquilla_20261201.txt');
+		const day2 = path.join(dir, 'Tquilla_20261202.txt');
+		fs.writeFileSync(day1, [
+			'SMM_COMPLETION_SUMMARY leprecondo=0 heartstone=0 locket=100 total=100 cap=100 freeFights=0 turnValue=4500 forgoneMeat=450000 measuredTurnValue=4592 measuredForgoneMeat=459200 spendCapImpact=225000 capForgoneMeat=450000',
+			'[100] Barf Mountain',
+			'You gain 4,000 Meat',
+		].join('\n'), 'utf8');
+		const barfLines = [];
+		for (let i = 0; i < 10; i += 1) {
+			barfLines.push(`[${200 + i}] Barf Mountain`, 'You gain 6,000 Meat');
+		}
+		fs.writeFileSync(day2, [
+			'SMM_COMPLETION_SUMMARY leprecondo=0 heartstone=0 locket=10 total=10 cap=100 freeFights=0 turnValue=4500 forgoneMeat=45000 measuredTurnValue=4592 measuredForgoneMeat=45920 spendCapImpact=22500 capForgoneMeat=450000',
+			...barfLines,
+		].join('\n'), 'utf8');
+
+		const result = analyzeFiles([day1, day2]);
+		assert.equal(result.aggregate.totalCompletionTurns, 110);
+		assert.equal(result.aggregate.cost.forgoneMeatMeasured, 460000, '100*4000 + 10*6000 = 460,000 (not pooled-MPA 639,980)');
+		assert.equal(result.aggregate.cost.spendCapImpactMeasured, 230000, 'matches half of summed per-day measured forgone Meat');
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});
