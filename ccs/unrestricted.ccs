@@ -86,10 +86,10 @@ call fernswarthys_basement
 
 [ foreboding cave ]
 sub fc_main
-    if !mpbelow 15
+    if hasskill saucestorm
         skill saucestorm
     endif
-    if mpbelow 15
+    if !hasskill saucestorm
         attack with weapon
     endif
 endsub
@@ -276,10 +276,10 @@ call ogre_chieftain
 [ old rubee mine ]
 sub old_rubee_mine_main
     #skill saucegeyser
-    if !mpbelow 15
+    if hasskill saucestorm
         skill saucestorm
     endif
-    if mpbelow 15
+    if !hasskill saucestorm
         attack with weapon
     endif
 endsub
@@ -345,10 +345,10 @@ skill saucegeyser
 [ putrid swamp ]
 sub putrid_swamp_main
     #skill saucegeyser
-    if !mpbelow 15
+    if hasskill saucestorm
         skill saucestorm
     endif
-    if mpbelow 15
+    if !hasskill saucestorm
         attack with weapon
     endif
 endsub
@@ -541,10 +541,10 @@ skill saucestorm
 
 [ the troll fortress ]
 sub the_troll_fortress_main
-    if !mpbelow 15
+    if hasskill saucestorm
         skill saucestorm
     endif
-    if mpbelow 15
+    if !hasskill saucestorm
         attack with weapon
     endif
 endsub
@@ -679,10 +679,10 @@ endsub
 
 [ towering mountains ]
 sub tm_main
-    if !mpbelow 15
+    if hasskill saucestorm
         skill saucestorm
     endif
-    if mpbelow 15
+    if !hasskill saucestorm
         attack with weapon
     endif
 endsub

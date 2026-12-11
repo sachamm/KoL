@@ -2784,7 +2784,7 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	newAcquire($item[thin black candle], 3, 288);
 	unused = cli_execute("summon meat"); // +100% Meat
 
-	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie] && !smmRPUseSkill(1, $skill[Bind Lasagmbie]))
+	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie] && have_skill($skill[Bind Lasagmbie]) && !smmRPUseSkill(1, $skill[Bind Lasagmbie]))
 		print("buffForMeatDrop: could not cast Bind Lasagmbie; continuing", "orange");
 
 	if (isAsdonWorkshed())
@@ -2878,7 +2878,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 
 	smmUseOwnedDailyItem($item[portable steam unit], "_portableSteamUnitUsed".get_property().to_boolean());
 
-	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost] && !smmRPUseSkill(1, $skill[Bind Spice Ghost]))
+	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost] && have_skill($skill[Bind Spice Ghost]) && !smmRPUseSkill(1, $skill[Bind Spice Ghost]))
 		print("buffForItemDrop: could not cast Bind Spice Ghost; continuing", "orange");
 
 	int thingfinderCastsAvailable = 10 - to_int(get_property("_thingfinderCasts"));
