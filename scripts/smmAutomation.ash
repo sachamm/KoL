@@ -2059,15 +2059,15 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 	// hit took us under the 50% abort in its CCS section.
 	boolean riftBoss = actualLocation.to_string().contains_text("Shadow Rift")
 		&& (forcedNcPending() || (shadowRiftNoncombatDue(false, get_property("encountersUntilSRChoice")) && get_property("rufusQuestType") == "entity"));
-	int hpAtLeast = 0;
-	if (riftBoss) {
-		print("advURLWithWanderingMonsterRedirect: a Rufus boss may come in " + actualLocation + "; healing to max HP", "blue");
-		hpAtLeast = my_maxhp();
-	}
-	smmDCombatPrepare(actualLocation, hpAtLeast);
+	smmDCombatPrepare(actualLocation, 0);
 	// Outside smmdaily smmDCombatPrepare does nothing; heal to the same target.
 	if (get_property("smm.daily.active") == "" && current_round() == 0 && !handling_choice())
-		haveAtLeastHPWithMPRestore(smmDFightHpTarget(actualLocation, hpAtLeast));
+		haveAtLeastHPWithMPRestore(smmDFightHpTarget(actualLocation, 0));
+	// The boss heal may restore (and buy) MP, as before 2026-12-11.
+	if (riftBoss) {
+		print("advURLWithWanderingMonsterRedirect: a Rufus boss may come in " + actualLocation + "; healing to max HP", "blue");
+		healToMaxWithMPRestore();
+	}
 	clear(smmDRedirectMonsters);
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
 		stockShadowOrreryItems(shadowOrreryMayCome(shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice")), get_property("rufusQuestType"), get_property("rufusQuestTarget")));

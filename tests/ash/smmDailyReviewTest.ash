@@ -26,6 +26,7 @@ void testCombatPolicy() {
  check(smmDailyCcsHpAbortPercent("unrestricted", "octopus gardener", $class[seal clubber]) == 33, "a Seal Clubber meets the consult's 33% line");
  check(smmDailyClassHpAbortPercent($class[turtle tamer]) == 20 && smmDailyClassHpAbortPercent($class[disco bandit]) == 25 && smmDailyClassHpAbortPercent($class[accordion thief]) == 33, "the consult's class lines are unchanged");
  check(smmDailyCcsHpAbortPercent("default", "octopus gardener", $class[turtle tamer]) == 50, "another combat script gets its global prefix line");
+ check(smmDailyCcsHpAbortPercent("Unrestricted.ccs", "shadow spire", $class[turtle tamer]) == 66, "the combat script name matches with a .ccs suffix and in any case");
  check(smmDailyFundedTurnsLeft(103, 100, 5) == 2, "a resumed grind retains only its unspent funded turns");
  check(smmDailyFundedTurnsLeft(107, 100, 5) == 0, "overrun cannot create negative or additional capacity");
  check(smmDailyFundedTurnsLeft(100, 100, 0) == 0, "zero budget authorizes no turn");

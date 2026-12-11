@@ -46,7 +46,9 @@ int smmDailyClassHpAbortPercent(class c) {
 	return 50; // Pastamancer, Sauceror and any other class: conservative
 }
 int smmDailyCcsHpAbortPercent(string ccs, string monsterName, class c) {
-	if (ccs.to_lower_case() != "unrestricted") return 50;
+	string name = ccs.to_lower_case();
+	if (name.ends_with(".ccs")) name = name.substring(0, length(name) - 4);
+	if (name != "unrestricted") return 50;
 	string key = monsterName.to_lower_case();
 	int line = max(25, smmDailyClassHpAbortPercent(c));
 	return (smmDailyCcsHpAbortTable contains key) ? max(line, smmDailyCcsHpAbortTable[key]) : line;

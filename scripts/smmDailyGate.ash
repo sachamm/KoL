@@ -513,9 +513,11 @@ void smmDCombatPrepare(location loc, int atLeast) {
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
 }
 void smmDCombatPrepare(location loc) { smmDCombatPrepare(loc, 0); }
-// The between-battle script's call: KoLmafia has set my_location() to the
-// zone about to be adventured in.
-void smmDCombatPrepare() { smmDCombatPrepare(my_location(), 0); }
+// The between-battle script's call. KoLmafia runs it before item-started
+// fights too (a copied, faxed or locket monster), when my_location() is only
+// the last zone visited, so the fight counts as unknown: 60% of maximum, as
+// before 2026-12-11. Zone paths pass their location explicitly.
+void smmDCombatPrepare() { smmDCombatPrepare($location[none], 0); }
 
 // Before each task: no task starts nearly out of MP while a free restore is
 // left. The line is low on purpose. Today's burnMP spends MP down to about

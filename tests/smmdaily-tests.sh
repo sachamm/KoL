@@ -299,8 +299,13 @@ while IFS='|' read -r sec pct; do
 	[ -n "$sec" ] || continue
 	if [ "$sec" = "global prefix" ]; then [ "$pct" -le 25 ] || { fail "ccs/unrestricted.ccs global prefix aborts under $pct%, above the 25% smmDailyCcsHpAbortPercent assumes"; abort_ok=0; }; continue; fi
 	[ "$pct" -le 25 ] && continue
-	grep -qF "\"$sec\": $pct," "$REPO/scripts/smmDailyPolicy.ash" || { fail "smmDailyCcsHpAbortTable lacks \"$sec\": $pct from ccs/unrestricted.ccs"; abort_ok=0; }
+	grep -qiF "\"$sec\": $pct," "$REPO/scripts/smmDailyPolicy.ash" || { fail "smmDailyCcsHpAbortTable lacks \"$sec\": $pct from ccs/unrestricted.ccs"; abort_ok=0; }
 done <<<"$ccs_lines"
+# and the other way: every table entry is a section of the file with that line
+while IFS='|' read -r sec pct; do
+	[ -n "$sec" ] || continue
+	grep -qixF "$sec|$pct" <<<"$ccs_lines" || { fail "smmDailyCcsHpAbortTable has \"$sec\": $pct, which ccs/unrestricted.ccs no longer has"; abort_ok=0; }
+done <<<"$(sed -nE 's/^\t"([^"]+)": ([0-9]+),$/\1|\2/p' "$REPO/scripts/smmDailyPolicy.ash")"
 [ $abort_ok -eq 1 ] && pass "smmDailyCcsHpAbortTable matches the HP abort lines in ccs/unrestricted.ccs"
 
 # --- 8. diet.ash -------------------------------------------------------------
