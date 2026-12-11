@@ -603,7 +603,7 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
     SmmRPPlan plan=smmIRGenerate(); smmIRReport(plan);
     if (!execute || !plan.valid) return;
     string [string] saved;
-    foreach i, prop in split_string("customCombatScript|battleAction|beforeAdventureScript|betweenBattleScript|afterAdventureScript|autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithStash|autoSatisfyWithStorage|autoSatisfyWithCloset|autoSatisfyWithShop|familiarScript|currentMood|recoveryScript|manaBurningThreshold|manaBurningTrigger|hpAutoRecovery|mpAutoRecovery","\\|") saved[prop]=get_property(prop);
+    foreach i, prop in split_string("customCombatScript|battleAction|beforeAdventureScript|betweenBattleScript|afterAdventureScript|autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithStash|autoSatisfyWithStorage|autoSatisfyWithCloset|autoSatisfyWithShop|buyScript|autoBuyPriceLimit|familiarScript|currentMood|recoveryScript|manaBurningThreshold|manaBurningTrigger|hpAutoRecovery|mpAutoRecovery","\\|") saved[prop]=get_property(prop);
     string packed;
     foreach prop, value in saved packed+=url_encode(prop)+"="+url_encode(value)+"|";
     packed+="routeAutoAttack="+get_auto_attack();
@@ -615,7 +615,8 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
         set_property("customCombatScript","smm-iotm-route"); set_property("battleAction","custom combat script"); smmIRSetAutoAttack(0);
         foreach prop, value in saved {
             if (prop.starts_with("autoSatisfyWith") && prop!="autoSatisfyWithCloset" && prop!="autoSatisfyWithStorage") set_property(prop,false);
-            if (prop.ends_with("AdventureScript") || prop=="betweenBattleScript") set_property(prop,"");
+            if (prop.ends_with("AdventureScript") || prop=="betweenBattleScript" || prop=="buyScript") set_property(prop,"");
+            if (prop=="autoBuyPriceLimit") set_property(prop,"-1");
         }
         cli_execute("mood apathetic"); set_property("recoveryScript","");
         set_property("manaBurningThreshold",-0.05); set_property("manaBurningTrigger",-0.05);

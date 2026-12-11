@@ -249,6 +249,10 @@ int smmSpendSalesVolume(item it) {
 // Buys up to offer.quantity at no more than offer.limit each, within the
 // remaining budget. Returns the Meat actually spent, measured, not estimated.
 int smmSpendBuy(SmmSpendOffer offer, string reason) {
+	if (get_property("smm.daily.buyFence") != "") {
+		print("Spending: no-buy fence active; refused " + offer.it + " (" + reason + ")", "orange");
+		return 0;
+	}
 	int budget = smmSpendBudget();
  offer.limit = smmDailyPurchaseLimit(offer.limit, smmSpendAveragePrice(offer.it));
  if (offer.limit <= 0) {
@@ -301,6 +305,73 @@ int smmSpendLibraryBuy(int quantity,item it,int requested) {
  smmSpendBuy(offer,"cooperative KoLUtils acquisition");
  return max(0,item_amount(it)-before);
 }
+
+// Guarded direct buy for repository scripts outside KoLUtils' acquisition path.
+// Enforces the no-buy fence, the verified average+10% price cap, and (when a
+// daily ledger is active) the shared half-net budget before any Meat moves.
+int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
+ if (my_id().to_int() < 1 || quantity < 1 || it == $item[none] || current_round() > 0 || handling_choice()) return 0;
+ boolean fenced = get_property("smm.daily.buyFence") != "";
+ if (fenced) {
+  print("Spending: no-buy fence active; refused " + it + " (" + reason + ")", "orange");
+  return 0;
+ }
+ float average = smmSpendAveragePrice(it);
+ int limit = smmDailyPurchaseLimit(requested > 0 ? requested : smmPriceCap(average), average);
+ if (limit < 1) {
+  print("Spending: no verified price cap for " + it + " (" + reason + "); refused", "orange");
+  return 0;
+ }
+ if (smmSpendStarted()) {
+  int allowed = smmDailyGuardedBuyQuantity(quantity, requested, average, smmSpendBudget(), fenced);
+  if (allowed < 1) {
+   print("Spending: shared allowance cannot fund " + it + " at up to " + limit + " Meat (" + reason + "); refused", "orange");
+   return 0;
+  }
+  SmmSpendOffer offer;
+  offer.it = it;
+  offer.quantity = allowed;
+  offer.limit = limit;
+  int before = item_amount(it);
+  smmSpendBuy(offer, reason);
+  return max(0, item_amount(it) - before);
+ }
+ return buy(quantity, it, limit);
+}
+
+// Owned-only native HP recovery: fences all automatic purchasing and buyScript
+// around restore_hp() so independent scripts never buy HP restorers.
+boolean smmSpendRestoreOwnedHP(int target) {
+ if (my_id().to_int() < 1) return false;
+ string [string] saved;
+ foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit", "\\|")
+  saved[prop] = get_property(prop);
+ try {
+  set_property("autoSatisfyWithMall", "false");
+  set_property("autoSatisfyWithNPCs", "false");
+  set_property("autoSatisfyWithCoinmasters", "false");
+  set_property("buyScript", "");
+  set_property("autoBuyPriceLimit", "-1");
+  return restore_hp(target);
+ } finally {
+  foreach prop, value in saved set_property(prop, value);
+ }
+}
+
+// Delegated repository scripts run in their own ASH interpreter where
+// smmdaily.ash's adapter globals start empty. Attach the cooperative adapters
+// automatically whenever a daily run or no-buy fence is active, except during
+// an intentionally unguarded plain garbo run.
+boolean smmSpendAttachDailyAdapters() {
+ string epoch = smmSpendAcquisitionEpoch();
+ if (!smmDailyAttachAdapters(my_id().to_int(), epoch, get_property("smm.daily.active"), get_property("smm.daily.buyFence"), get_property("_smm.daily.garboUnguarded")))
+  return false;
+ if (smmAcquisitionBuyAdapter == "") smmAcquisitionBuyAdapter = "smmSpendLibraryBuy";
+ if (smmAcquisitionCraftAdapter == "") smmAcquisitionCraftAdapter = "smmSpendLibraryCraft";
+ if (smmRPCastAdapter == "") smmRPCastAdapter = "smmSpendLibraryCast";
+ return true;
+}
+boolean smmSpendDailyAdaptersAttached = smmSpendAttachDailyAdapters();
 
 // Pass 1: positive return. The buy map lists items with what one copy is worth
 // to us and how many to keep on hand. A copy priced under that worth returns

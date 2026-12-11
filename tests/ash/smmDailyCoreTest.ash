@@ -497,10 +497,13 @@ void testNoBuy() {
  // Fencing twice never saves the fenced values as the real ones.
  fresh();
  buyingOn();
+ smmDSet("buyScript", "customBuy.ash");
  smmDBuyFenceOn();
+ same(smmDGet("buyScript"), "", "buyScript is cleared while the no-buy fence is active");
  smmDBuyFenceOn();
  smmDBuyFenceRestore();
  same(buyingNow(), "true,true,true,20000", "a second fence keeps the first saved values");
+ same(smmDGet("buyScript"), "customBuy.ash", "buyScript is restored after the no-buy fence clears");
 }
 
 

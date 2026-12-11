@@ -1749,21 +1749,47 @@ float smmDietFallbackCost(string name, int missing, int npc) {
 	return 0;
 }
 
+// Classify non-mall fallback retrieval before calling native retrieve_item().
+// Returns "npc", "sausage", "mayo", "owned-craft", or "" (refuse).
+string smmDietFallbackMode(string name, int missing, int npc, float cost, float budgetLeft, boolean fenced, string craftMethod, int paidTurns, int cooks, int mixes, boolean knoll, int stills) {
+	if (missing < 1) return "";
+	if (cost > 0 && (fenced || !smmDietCanAfford(cost, budgetLeft))) return "";
+	if (npc > 0) return "npc";
+	if (name == "magical sausage") return "sausage";
+	if (name == "Mayoflex" || name == "Mayodiol") return "mayo";
+	return smmDailyOwnedCraftMethod(craftMethod, missing, paidTurns, cooks, mixes, knoll, stills) ? "owned-craft" : "";
+}
+
+// Retrieve already-owned copies with every automatic purchasing source fenced.
+boolean smmDietOwnedRetrieve(int n, item it) {
+	string [string] saved;
+	foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit", "\\|")
+		saved[prop] = get_property(prop);
+	try {
+		set_property("autoSatisfyWithMall", "false");
+		set_property("autoSatisfyWithNPCs", "false");
+		set_property("autoSatisfyWithCoinmasters", "false");
+		set_property("buyScript", "");
+		set_property("autoBuyPriceLimit", "-1");
+		return retrieve_item(n, it);
+	} finally {
+		foreach prop, value in saved set_property(prop, value);
+	}
+}
+
 // Make sure n of an item are in inventory, buying at most the slack over plan.
 boolean smmDietAcquire(string name, int n) {
 	item it = to_item(name);
 	n += smmDietReservedCopies(it);  // Museum copies stay; eat spare or freshly bought ones
 	int have = available_amount(it);
-	if (have >= n) {
-		boolean got = retrieve_item(n, it);
-		return got;
-	}
+	if (have >= n) return smmDietOwnedRetrieve(n, it);
 	if (it == $item[Cold One] || it == $item[spaghetti breakfast]) {
 		boolean cast = smmRPUseSkill(1, it == $item[Cold One] ? $skill[Grab a Cold One] : $skill[Spaghetti Breakfast]);
 		return available_amount(it) >= n;
 	}
+	boolean fenced = smmDietPref("smm.daily.buyFence") != "";
 	int npc = npc_price(it);
-	if (is_tradeable(it) && can_interact()) {
+	if (!fenced && is_tradeable(it) && can_interact()) {
 		// never above the price cap (average plus 10%), whatever the plan says
 		float planned = smmDietPlannedPrice(name);
 		int cap = smmDietBuyCap(planned, npc > 0 && npc <= planned ? npc : smmDietAverageSalePrice(it), smmDietBudgetLeftNow(), n - have);
@@ -1776,16 +1802,27 @@ boolean smmDietAcquire(string name, int n) {
 		smmDietNoteSpend("_smm.diet.bought", meatBefore - my_meat());
 	}
 	int missing = n - available_amount(it);
-	if (missing > 0 && smmDietCanAfford(smmDietFallbackCost(name, missing, npc), smmDietBudgetLeftNow())) {
-		// NPC stores, Mayo Clinic, crafting. Not the mall: KoLmafia's own mall
-		// buying (autoSatisfyWithMall) knows neither cap.
-		boolean mallOn = smmDietPrefBool("autoSatisfyWithMall");
+	string mode = smmDietFallbackMode(name, missing, npc, smmDietFallbackCost(name, missing, npc), smmDietBudgetLeftNow(), fenced,
+		craft_type(it), creatable_turns(it, missing, false), free_cooks(), free_mixes(), knoll_available(), stills_available());
+	if (mode != "") {
+		// Fence every automatic purchase source not explicitly modeled by mode.
+		string [string] saved;
+		foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit", "\\|")
+			saved[prop] = get_property(prop);
 		int meatThen = my_meat();
-		if (mallOn) set_property("autoSatisfyWithMall", "false");
 		try {
+			set_property("autoSatisfyWithMall", "false");
+			set_property("autoSatisfyWithCoinmasters", "false");
+			set_property("buyScript", "");
+			if (mode == "owned-craft" || mode == "sausage") {
+				set_property("autoSatisfyWithNPCs", "false");
+				set_property("autoBuyPriceLimit", "-1");
+			} else if (mode == "npc") {
+				set_property("autoBuyPriceLimit", to_string(npc));
+			}
 			boolean got = retrieve_item(n, it);
 		} finally {
-			if (mallOn) set_property("autoSatisfyWithMall", "true");
+			foreach prop, value in saved set_property(prop, value);
 		}
 		if (npc > 0) smmDietNoteSpend("_smm.diet.bought", meatThen - my_meat());  // a store purchase is in the session log too
 	}

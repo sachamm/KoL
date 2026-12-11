@@ -4282,9 +4282,33 @@ void burn_sausages(boolean doNotOvereat) {
 
 	try {
 		// FIRST MAKE SAUSAGES
-		if (sausagesToMake > 0 && smmMuseumMaySpendIngredients($item[magical sausage], sausagesToMake))
-			if (!cli_execute("make " + sausagesToMake + " magical sausage"))
-				abort("failed while MAKING sausages");
+		int sausageFee = 0;
+		if (sausagesToMake > 0) {
+			int madeToday = get_property("_sausagesMade").to_int();
+			int grinderUnits = get_property("sausageGrinderUnits").to_int();
+			for (int j = 1; j <= sausagesToMake; j++) sausageFee += 111 * (madeToday + j);
+			sausageFee = max(0, sausageFee - grinderUnits);
+		}
+		boolean sausageFenced = get_property("smm.daily.buyFence") != "";
+		int sausageBudget = smmSpendStarted() ? smmSpendBudget() : sausageFee;
+		if (sausagesToMake > 0 && smmMuseumMaySpendIngredients($item[magical sausage], sausagesToMake)
+			&& smmDailyOwnedCraftAllowed("Sausage Grinder", sausagesToMake, 0, 0, 0, false, 0, sausageFenced, sausageFee, sausageBudget)) {
+			string [string] savedBuy;
+			foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit", "\\|")
+				savedBuy[prop] = get_property(prop);
+			boolean madeOk = false;
+			try {
+				set_property("autoSatisfyWithMall", "false");
+				set_property("autoSatisfyWithNPCs", "false");
+				set_property("autoSatisfyWithCoinmasters", "false");
+				set_property("buyScript", "");
+				set_property("autoBuyPriceLimit", "-1");
+				madeOk = cli_execute("make " + sausagesToMake + " magical sausage");
+			} finally {
+				foreach prop, value in savedBuy set_property(prop, value);
+			}
+			if (!madeOk) abort("failed while MAKING sausages");
+		}
 		// Museum: only eat sausages beyond the Display Case reserve
 		sausagesToEat = min(sausagesToEat, max(0, smmMuseumOwnedCopies($item[magical sausage]) - smmMuseumReservedCopies($item[magical sausage])));
 
@@ -4311,10 +4335,10 @@ void burn_sausages(boolean doNotOvereat) {
 		int adventuresAtRollover = myAdventuresAtRollover();
 		if (sausagesToEat > 0 && !(isOverdrunk() && hippy_stone_broken())) { // if i'm both overdrunk and the hippy stone is broken, don't burn sausages: we're about to ascend
 			maximize("mp", false);
-			while (sausagesToEat > 0) {
+			while (sausagesToEat > 0 && item_amount($item[magical sausage]) > 0) {
 				if (my_mp() + 999 > my_maxmp())
 					burnMP(0);
-				if (cli_execute("eat magical sausage"))
+				if (museumSafeEat(1, $item[magical sausage]))
 					sausagesToEat--;
 				else
 					abort("failed while EATING sausages");
@@ -4644,7 +4668,10 @@ void grindFreeOliversPlace() {
 void getDolphinItemWithDressup() {
 	automate_dressup($location[none], "item", "item", "mp regen");
 
-	cli_execute("use dolphin whistle");
+	if (fullAcquire($item[dolphin whistle], 1) > 0 && item_amount($item[dolphin whistle]) > 0)
+		museumSafeUse(1, $item[dolphin whistle]);
+	else
+		print("getDolphinItemWithDressup: no dolphin whistle acquired within spending/fence limits", "orange");
 }
 
 
@@ -8040,7 +8067,10 @@ void outOfRonin() {
 	pull_high_quantity_items(); // for use with the asdon martin
 	fullAcquire(gkFishyGearToGet); // museumSafeUse(1, gkFishyGearToGet);
 	setupCrafting();
-	visit_url("/place.php?whichplace=sea_oldman&action=oldman_oldman&preaction=buytank&pwd", false, false); // scuba tank
+	if (smmDailyPurchaseUrlAllowed(5000, available_amount($item[makeshift SCUBA gear]), get_property("smm.daily.buyFence") != "", smmSpendStarted(), smmSpendStarted() ? smmSpendBudget() : 0))
+		visit_url("/place.php?whichplace=sea_oldman&action=oldman_oldman&preaction=buytank&pwd", false, false); // scuba tank
+	else if (available_amount($item[makeshift SCUBA gear]) < 1)
+		print("afterRonin: Old Man scuba tank purchase URL held by fence or daily allowance", "orange");
 
 	checkIfRunningOut($item[saltwaterbed], 50);
 	if (have_item($item[saltwaterbed]))
