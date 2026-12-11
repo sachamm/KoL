@@ -124,10 +124,11 @@ These were `TODO` comments in the scripts until 2026-12-01; the comments are gon
 
 **`smmUnrestricted.ash`**
 
-- `grindSpacegate()`: sniff value and switch based on that
 - Sea quest: scope set by Sacha on 2026-12-07 (#194): a one-shot manual helper, `smmSeaFamily run [turns]` (`scripts/smmSeaFamily.ash`, default cap 30 turns), rescues Grandma and then Mom from the current `questS02Monkees` stage using `seaQuest()` preparation; temple bosses stay manual and there is no daily task. Built and tested offline only (`smmSeaFamilyTest`); its first live run still has to confirm the Little/Big Brother visits (`monkeycastle.php?who=1/2`), `grandpa note`, the black glass purchase (13 sand dollars) and the Abyss search. Once Mom is rescued, Mom's daily food (`mom <element>`) is a new daily resource to place in the route.
 
 **Resolved historical research (2026-12-07, no code changes)**
+
+- `grindSpacegate()` sniffing (#192, closed 2026-12-10): olfaction fails on Spacegate planets ("Everything on this planet smells too weird", KoL wiki, Olfaction) and KoLmafia marks every Spacegate monster NOCOPY, so there is no sniff to value.
 
 Verified against `main` (`1dac8b1`) and approved by Sacha on 2026-12-07 to retire without code changes (execution status is tracked in the linked GitHub issues; original titles and immutable source links remain in [`.github/BACKLOG_ISSUES.md`](../.github/BACKLOG_ISSUES.md)):
 

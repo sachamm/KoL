@@ -37,7 +37,7 @@ Rules that apply to every step: the first piece found on a day takes 6 encounter
 **Plan.**
 
 1. **Read-only check.** A `completion.read` line reads the clan's Hobopolis state (the raid log, read-only) and reports whether The Purple Light District is open and how many hobos are left there.
-2. **Ask first.** Clan dungeons are shared, so the run follows the clan fax rule: a dialog to Sacha that cancels after 1 minute, then a clan-chat ask, then 1 minute of watching for objections. It runs only if nobody objects. **Open question for Sacha:** does the clan want this ask for Hobopolis turns, or is a member's normal Hobopolis play fine without one?
+2. **No clan ask.** Sacha, 2026-12-10: adventuring in Hobopolis is normal member play and needs no clan-chat ask (unlike changing the fax).
 3. **The run.** On a day with no piece found yet, spend up to 6 encounters in The Purple Light District with the Leprecondo in inventory, using the clan's usual noncombat choices (never the ones that spend clan items). Stop as soon as `leprecondoDiscovered` gains 26.
 4. Remove The Purple Light District from the skip list for this worker only. The locket sweep keeps skipping all clan dungeons.
 
