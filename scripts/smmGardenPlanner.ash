@@ -262,8 +262,8 @@ boolean smmIRGardenDispatch(SmmIRWork work) {
         if (!smmIRGardenMayChange() || my_garden_type()==work.parameters || available_amount(work.product)<1) return false;
         set_property("smm.IR.gardenAttemptDate",smmGameDate()); // no second attempt even after an ambiguous response
         string before=my_garden_type();
-        use(1,work.product); smmIRVisit("campground.php");
-        if (my_garden_type()!=work.parameters || my_garden_type()==before) {
+        boolean used=use(1,work.product); smmIRVisit("campground.php");
+        if (!used || my_garden_type()!=work.parameters || my_garden_type()==before) {
             smmIRChosenGarden=my_garden_type(); set_property("smm.IR.gardenPlan",smmIRChosenGarden);
             return false;
         }
