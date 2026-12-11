@@ -720,9 +720,8 @@ void incomeCalculator() {
 // -------------------------------------
 
 // A yes/no decision in the daily run. Set smm.dailyGrind.<name> to true or false to
-// answer it ahead of time (no pause); left unset, it is asked, except during an
-// smmdaily run, which takes the default at once (smmConfirm): smmdaily asks its
-// questions at the start of the run (Sacha, 2026-12-11).
+// answer it ahead of time (no pause); left unset, it is asked and waits a
+// minute for an answer (smmConfirm; Sacha, 2026-12-11).
 boolean dailyGrindConfirm(string name, string prompt, boolean defaultAnswer) {
 	string preset = get_property("smm.dailyGrind." + name);
 	if (preset == "true" || preset == "false") {
