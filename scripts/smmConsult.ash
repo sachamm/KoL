@@ -1155,6 +1155,14 @@ string setupAborts(monster foe) {
 
 
 
+// A goto resumes at its mark, so safety checks belong inside the loop, before
+// every action. Keep the repeat limit outside the checks so an exhausted loop
+// still exits without attempting another combat action.
+string smmConsultLoopMacro(monster foe, string label, int rounds, string action) {
+	return "mark " + label + ";if !times " + rounds + ";" + setupAborts(foe) + action + ";goto " + label + ";endif;";
+}
+
+
 // mafia may not capture the new monster's stats correctly
 // do something to update mafia's knowledge of the stats, which will allow
 // the consult script to calculate things properly
@@ -1506,7 +1514,7 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 			checkIfRunningOut(tempItem, 500);
 			int times = min(11, item_amount(tempItem) / 2);
 			if (times > 0)
-				scriptString += "mark IaB;if !times " + times + ";use " + tempItem + ", " + tempItem + ";goto IaB;endif;";
+				scriptString += smmConsultLoopMacro(foe, "IaB", times, "use " + tempItem + ", " + tempItem);
 		}
 	}
 
@@ -1826,7 +1834,7 @@ boolean reconAndKill(monster foe, int monHPBeforeScript, ActionRecord lastAttack
 
 	// SPAM THE CHOSEN ACTION
 	int maxRounds = maxRounds(foe) - current_round(); // was: ceil((maxRounds(foe) - current_round()) / 2.0);
-	string scriptString = setupAborts(foe) + "mark RAK;if !times " + maxRounds + ";" + macroForAction(theAttack) + ";goto RAK;endif;";
+	string scriptString = smmConsultLoopMacro(foe, "RAK", maxRounds, macroForAction(theAttack));
 	string resultPage = attackHelper(foe, monHPBeforeScript, scriptString);
 	gAccumulatedResponse += resultPage;
 	boolean didAbortMacro = macroAborted(resultPage);
@@ -1884,7 +1892,7 @@ boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 	logMonsterCombatStats();
 	int maxRounds = maxRounds(foe) - current_round(); // leave 5 rounds for the basic strat
 	ActionRecord theAttack = defaultAttack(foe, monHPBeforeScript);
-	scriptString = "mark BS;if !times " + maxRounds + ";" + macroForAction(theAttack) + ";goto BS;endif;";
+	scriptString = smmConsultLoopMacro(foe, "BS", maxRounds, macroForAction(theAttack));
 
 	string resultPage = attackHelper(foe, monHPBeforeScript, scriptString);
 	gAccumulatedResponse += resultPage;
