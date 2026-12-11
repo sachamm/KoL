@@ -67,3 +67,30 @@ outside the diet and shared utilities require their own enforcement.
 Logged-out validation: 112 diet checks, including mixed-organ costs,
 shotglass savings, unavailable balances and nightcap refusal, plus compilation
 of the daily entry point. This does not establish a live consumption result.
+
+## Garbo diet comparison and coordination (#240)
+
+### Comparison at 4,500 Meat/adventure
+
+Measured from Tquilla's recorded live runs (`valueOfAdventure = smm.TurnValue = 4,500`, same account and organ space) and source-level mechanics (`docs/daily-script-council/claude-4-garbo-expert.md`, #162, #179):
+
+| Metric | Garbo's diet (Nov 23 sample, `Tquilla_20261123.txt:53693`) | `diet.ash` (Dec 2 Phase 1; Dec 7–8 full days, #162) |
+|---|---|---|
+| Adventures & cash cost | **247 adv** for **113,000 Meat** (~457 Meat/adv; ~933k net reported; `247 × 4,500 − 113,000 = 998,500` gross minus cost) | **Dec 2 Phase 1 alone:** **288 adv** for **89,073 Meat** (~309 Meat/adv; `288 × 4,500 − 89,073 = 1,206,927`) — **+41 adv and 23,927 Meat cheaper** (~+208k Meat/day net) before phases 2–4. **Dec 7:** 73,291 Meat total (finish +34 adv / 16,846 Meat). **Dec 8:** 78,334 Meat total (finish +33 adv / 2,901 Meat), 64/64 items within `smmPriceCap`. |
+| Optimizer scope | Multi-pass heuristic (`diet.ts`): sweatpants, distention pill, Refined Palate wish, Legendary Digestion noodle, shotglass, chocolates, clocks, tofu, Special Seasoning | Exact DP optimizer (`smmDietOptimizer.ash`, ~1,400 consumables): all 11 organ extenders, helpers, wishes, Gar-ish, speakeasy drinks, effect valuation (`smmDietEffectModifiers`), capacity gear, Stooper, `Three Sheets to the Wind`, rollover-capped nightcap (`_smm.diet.stopAt`) |
+| Museum protection | None: ate 7 Special Seasoning (#2, needs 22,904) on Nov 19; `acquire.ts` pulls from Hagnk's and the mall store | `smmMuseumSpareCopies()`: never consumes reserved Display Case stock |
+| Spending controls | No Pricegun ceiling or daily diet budget (3M per `acquire` cap) | Enforces `smmPriceCap` (Pricegun average + 10%) and `smm.diet.budget` (1,000,000 Meat/day) |
+
+**Verdict:** Garbo's diet is **not optimal** for Tquilla — it trailed `diet.ash` by ~41 adventures and ~24,000 Meat in cost (~208,000 Meat/day net at 4,500/adv) in the recorded live samples, while bypassing Museum reserves, `smmPriceCap` and `smm.diet.budget`.
+
+### Coordination without blocking garbo
+
+Per Sacha's rule (2026-12-10: if garbo is not optimal, fill organs as fully as possible before garbo runs; never block garbo's own consumption or purchases):
+
+1. **`fillBase` option (`diet.ash execute fillBase yes`):** Phase 1 (`diet`) plans strictly for base organs (excluding capacity gear, Stooper, overdrink candidates and rollover-only `Three Sheets to the Wind`). Previously, deferring `Three Sheets to the Wind` (3 liver) or a `smallestCover` unit to Phase 3 could leave 1–2 base organ slots empty, which garbo then filled. `fillBase` fills 100% of base stomach, liver and spleen (plus all planned cleaners) while preserving shared resource planner holds and leaving `_smm.diet.stopAt` untouched.
+2. **`sweat` option and `diet.pregarbo` (`diet.ash turngen fillBase sweat yes`):** Registered in Phase 5 right after `forced.nc` and right before `garbo`. It casts any currently ready `Sweat Out Some Booze` casts (from sweat built during grinds/completion), fills any remaining base organ space (including from sweat or an item skipped in Phase 1), and consumes all currently available Phase 2 turngen (chocolates, essential tofu, simple items, Ancestral Recall and currently owned/grindable magical sausages).
+3. **`garbo` (Phase 5):** Runs plain and unblocked (`garbo -10`), finding base organs full, ready sweat spent, planned cleaners used and available turngen consumed.
+4. **`diet.turngen` (`diet.ash turngen sweat yes`, Phase 6):** Runs after `garbo` and before `garbo.final` to consume any new sausages ground from casings dropped during garbo, cast any new `Sweat Out Some Booze` built during garbo, and write the full-day `_smm.diet.stopAt` (including capacity gear, Stooper, `Three Sheets to the Wind` and the nightcap) for `garbo.final`.
+5. **`diet.finish` (`diet.ash finish yes`, Phase 6):** Unchanged — casts any final sweat, wears capacity gear and Stooper, and consumes Phases 3–4.
+
+Live unattended verification of the coordinated sequence remains required before closing #240.
