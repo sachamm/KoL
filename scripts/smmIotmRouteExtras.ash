@@ -241,13 +241,14 @@ void smmIRGenerateMaidenCarrier(SmmIRWork carrier, string suffix) {
 }
 
 void smmIRGenerateMaiden() {
-    if (!have_familiar($familiar[Meat Shield Maiden]) || my_adventures()<1 || my_mp()<30) return;
-    foreach i, point in smmIRGarden if (!point.done && point.reachable && point.kind=="monster" && (smmIRChosenGarden=="" || smmIRChosenGarden==my_garden_type())) {
+    if (!have_familiar($familiar[Meat Shield Maiden]) || my_adventures()<1 || my_mp()<30 || have_effect($effect[Beaten Up])>0) return;
+    if (!isOverdrunk()) foreach i, point in smmIRGarden if (!point.done && point.reachable && point.kind=="monster" && (smmIRChosenGarden=="" || smmIRChosenGarden==my_garden_type())) {
         SmmIRWork carrier; carrier.choice_id=1637; carrier.foe=to_monster(replace_string(point.label,"Fight ","")); carrier.option=point.id;
         carrier.parameters="rgpoi="+point.id+"&rgx="+point.x+"&rgy="+point.y+"&rgf=0";
         smmIRGenerateMaidenCarrier(carrier,"garden."+point.id);
     }
-    if (my_familiar()==$familiar[Meat Shield Maiden] && have_effect($effect[Singing of your Prowess])==0 && my_mp()>=mp_cost(to_skill(7598))) {
+    if (my_familiar()==$familiar[Meat Shield Maiden] && have_effect($effect[Singing of your Prowess])==0
+        && have_skill(to_skill(7598)) && smmIRMPAvailable()>=mp_cost(to_skill(7598))) {
         float premium=max(0,smmIRSetting("maidenSongValue",0));
         float cost=mp_cost(to_skill(7598))*max(0,smmIRSetting("mpValue",1));
         if (premium>cost) {
@@ -321,7 +322,8 @@ boolean smmIRGardenRefresh(int point) {
 }
 
 string smmIRMaidenPrefix(monster foe) {
-    if (my_familiar()!=$familiar[Meat Shield Maiden] || foe.to_int()!=get_property("smm.IR.seedMonster").to_int()) return "";
+    if (my_familiar()!=$familiar[Meat Shield Maiden] || have_effect($effect[Beaten Up])>0
+        || foe.to_int()!=get_property("smm.IR.seedMonster").to_int()) return "";
     string type=smmIRBlessingType(foe);
     if (type=="" || get_property("_blessingShield"+type+"Received").to_boolean() || have_effect(smmIRBlessingEffect(type))>0 || !smmIRMaidenSafe(foe,monster_attack(),my_hp())
         || smmRPSpendable("maiden."+type.to_lower_case(),smmIROwner,smmIRPools(),smmRPReservations())<1) return "";
@@ -350,23 +352,33 @@ boolean smmIRExtraDispatch(SmmIRWork work) {
         return true;
     }
     if (work.kind=="extra.maiden.song") {
-        if (my_familiar()!=$familiar[Meat Shield Maiden] || have_effect($effect[Singing of your Prowess])>0) return false;
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.batch!=0
+            || my_familiar()!=$familiar[Meat Shield Maiden] || have_effect($effect[Singing of your Prowess])>0) return false;
         return smmIRCast(to_skill(7598)) && have_effect($effect[Singing of your Prowess])>0;
     }
     if (work.kind=="extra.maiden") {
-        if (get_property("_blessingShield"+work.counter+"Received").to_boolean() || have_effect(smmIRBlessingEffect(work.counter))>0
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.batch!=0
+            || !have_familiar($familiar[Meat Shield Maiden]) || work.companion!=$familiar[Meat Shield Maiden]
+            || have_effect($effect[Beaten Up])>0 || my_adventures()<1 || my_mp()<max(30,mp_cost(to_skill(7597)))
+            || (work.choice_id==1637 && isOverdrunk())
+            || work.counter=="" || work.counter!=smmIRBlessingType(work.foe)
+            || get_property("_blessingShield"+work.counter+"Received").to_boolean() || have_effect(smmIRBlessingEffect(work.counter))>0
             || smmRPSpendable("maiden."+work.counter.to_lower_case(),smmIROwner,smmIRPools(),smmRPReservations())<1) return false;
-        if (!use_familiar(work.companion) || !equip($slot[familiar],work.companion_equipment)) return false;
+        if (!use_familiar(work.companion) || (equipped_item($slot[familiar])!=work.companion_equipment && !equip($slot[familiar],work.companion_equipment))) return false;
         if (!smmIRMaidenSafe(work.foe,work.foe.base_attack+monster_level_adjustment(),my_hp())) return false;
-        set_property("smm.IR.seedMonster",work.foe.to_int()); set_property("smm.IR.combatSkill",7597);
-        if (work.choice_id==1463) {
-            if (!get_locket_monsters()[work.foe]) return false;
-            if (!cli_execute("reminisce "+work.foe.to_int())) return false;
-        } else if (!smmIRGardenEnter(work)) return false;
-        if (current_round()>0) run_combat();
+        try {
+            set_property("smm.IR.seedMonster",work.foe.to_int()); set_property("smm.IR.combatSkill",7597);
+            if (work.choice_id==1463) {
+                if (!get_locket_monsters()[work.foe]) return false;
+                if (!cli_execute("reminisce "+work.foe.to_int())) return false;
+            } else if (!smmIRGardenEnter(work)) return false;
+            if (current_round()>0) run_combat();
+        } finally {
+            set_property("smm.IR.combatSkill",""); set_property("smm.IR.seedMonster",0);
+        }
         boolean received=get_property("_blessingShield"+work.counter+"Received").to_boolean() && have_effect(smmIRBlessingEffect(work.counter))>0;
         if (work.choice_id==1637) received=smmIRGardenRefresh(work.option) && received;
-        return received && current_round()==0;
+        return received && current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])==0;
     }
     if (work.kind=="extra.acorn") {
         if (smmIRPlantSlots(work.zone)<1 || smmIRAcornEffects(work.zone).contains_text(work.parameters)

@@ -505,15 +505,17 @@ float smmIRCashLoot(monster foe, float bonus) {
 }
 
 float smmIRBoneValue() {
+    if (my_id()<1 || !have_familiar($familiar[Skeleton of Crimbo Past])) return 0;
     coinmaster shop=$coinmaster[Skeleton of Crimbo Past];
     item [int] goods={$item[Smoking Pope],$item[prize turkey],$item[medicinal gruel],to_item(get_property("_crimboPastDailySpecialItem"))};
     string [int] flags={"_crimboPastSmokingPope","_crimboPastPrizeTurkey","_crimboPastMedicalGruel","_crimboPastDailySpecial"};
+    int reserve=max(0,smmIRSetting("boneReserve",0).to_int());
     int demand; float floor=1000000000.0;
     foreach i, it in goods if (it!=$item[none] && !get_property(flags[i]).to_boolean()) {
         int cost=smmIRShopPrice(shop,it);
         if (cost>0) { demand+=cost; floor=min(floor,smmIRRewardValue(it)/cost); }
     }
-    return demand>item_amount($item[knucklebone]) ? floor : 0;
+    return demand>max(0,item_amount($item[knucklebone])-reserve) ? floor : 0;
 }
 
 float smmIRTurkeyRate(int weight) { return min(1.0,(24.0+max(0,weight)**0.5)/100.0); }

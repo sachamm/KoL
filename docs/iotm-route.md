@@ -633,6 +633,71 @@ valuations remain in the common acceptance/measurement entries. Mechanics:
 native `FightRequest`/daily-limit tracking and
 [the original club analysis](https://www.loathers.net/analysis/2026-01-legendary-seal-clubbing-club/).
 
+### Legendary club, Skeleton, and Maiden audit & offline calibration (#173)
+
+The offline audit across all five workers in [issue #173](https://github.com/sachamm/KoL/issues/173)
+hardened guards, receipt checks, and reproducible valuation helpers without
+installing any synthetic account measurements or overrides:
+
+- **Offline full-chain valuation & diagnostics (`scripts/smmIotmClub.ash`)**:
+  - `smmIRClubRejectReason()` validates every row before planning/dispatch and
+    returns an explicit reason on failure, including rejecting `club.across`
+    `option_label` values that do not name `row.target` and rejecting colliding
+    Peridot (`1557`) or Möbius (`1562`) choice IDs before a daily skill is spent.
+  - `smmIRClubEvaluateChain()` computes reproducible full-chain marginal net
+    value from explicit measured inputs (`SmmIRClubChain`), enforcing `paid_turns >= 1`
+    for Across, `horizon` in 8–20 with `paid_turns >= horizon + 1` and follow-up
+    delta accounting for Next Week, and `paid_turns == 0` / `followup_delta == 0`
+    with destroyed native loot subtracted for Back in Time.
+  - `smmIRClubBest()` compares evidenced rows deterministically and ignores any
+    stale, incomplete, or context-mismatched entry.
+- **Hardened worker guards**:
+  - **Club workers (`smmIotmClub.ash`)**: `smmIRClubReady()` now enforces
+    `have_skill()`, native daily-counter fencing (`_clubEm*Used < 1`), blocking
+    all club skills while `smm.IR.clubPendingReview` + `clubEmNextWeekMonster`
+    are pending, `my_adventures() >= row.horizon + 1`, and `max(row.mp, mp_cost(sk))`
+    against unreserved MP (matching the planner cost in `smmIRGenerateClub()`).
+    `smmIRClubDispatch()` enforces logged-out refusal, `!in_multi_fight()` and
+    `Beaten Up == 0` on receipts, and per-encounter sobriety/adventure/pending-monster
+    rechecks in the Next Week landing loop.
+  - **Skeleton of Crimbo Past (`smmIotmRouteCore.ash`, `smmIotmRoute.ash`)**:
+    `smmIRBoneValue()` now respects `boneReserve` when computing remaining
+    knucklebone demand; `bones.buy` dispatch verifies logged-in/clean-encounter
+    state, familiar ownership, unconsumed daily flag, exact bone debit, and
+    post-purchase flag/choice receipts.
+  - **Meat Shield Maiden (`smmIotmRouteExtras.ash`)**: `smmIRGenerateMaiden()`
+    now excludes Beaten Up, guards garden carriers against overdrunkenness, and
+    requires `have_skill(7598)` + unreserved MP for the +ML song. `extra.maiden`
+    dispatch enforces logged-in/clean-encounter/familiar/MP/Beaten Up/sobriety
+    gates, clears `smm.IR.combatSkill` and `smm.IR.seedMonster` in a `finally`
+    block, and verifies clean post-combat completion.
+- **Offline test suite**: `tests/ash/smmIotmClubTest.ash` (wired into
+  `tests/smmdaily-tests.sh`) verifies club kind/skill/counter mappings, all
+  `smmIRClubRejectReason` paths, Across menu matching, `smmIRClubEvaluateChain`,
+  `smmIRClubBest`, logged-out refusals for all three club workers, Skeleton
+  valuation/dispatch guards, and Maiden blessing/safety/dispatch guards.
+- **Remaining live acceptance gates (required before live allocation)**:
+  1. **Across the Battlefield**: capture exact live choice ID and offered menu
+     labels, supply a fresh measured `smm.IR.clubValuesFile` row matching
+     `smmIRClubContext(row)`, and verify a sober live run confirming Peridot
+     selection, native `_clubEmBattlefieldUsed`, exact label choice, and clean
+     receipt.
+  2. **Next Week**: supply a fresh measured full-chain `smm.IR.clubValuesFile`
+     row (including 8–20 landing turns and follow-up zone delta) and verify a
+     sober live run confirming `_clubEmNextWeekUsed`, `clubEmNextWeekMonster`,
+     and clean landing/marker clearance inside the bounded block.
+  3. **Back in Time**: supply a fresh measured full-chain `smm.IR.clubValuesFile`
+     row subtracting destroyed native carrier loot/Meat and verify a sober live
+     run confirming `_clubEmTimeUsed`, carrier win, and zero paid turns /
+     unchanged adventures.
+  4. **Skeleton of Crimbo Past**: run a sober live `bones.buy` redemption
+     confirming knucklebone debit, item receipt, daily flag flip, and clean
+     exit (beyond the December 5 discovery cleanup).
+  5. **Meat Shield Maiden**: run a sober live blessing (garden or locket
+     carrier) confirming `_blessingShield<Type>Received`, shield effect receipt,
+     safe HP margin, and clean gear/familiar restoration (plus optional song
+     cast when `maidenSongValue` is funded).
+
 ## Complete Mayam plans (December 4)
 
 The legacy Mayam entrypoint now supports comparing complete remaining-day ring

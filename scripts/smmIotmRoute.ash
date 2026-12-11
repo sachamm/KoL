@@ -219,6 +219,9 @@ boolean smmIRDispatch(SmmIRWork work) {
         return smmIRCreateBatch(copies,work.product)>=copies;
     }
     if (work.kind=="coin.buy" || work.kind=="bones.buy") {
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.batch!=0) return false;
+        if (work.kind=="bones.buy" && (!have_familiar($familiar[Skeleton of Crimbo Past])
+            || (work.counter!="" && get_property(work.counter).to_boolean()))) return false;
         coinmaster shop=work.kind=="coin.buy" ? $coinmaster[Spend your Interesting Coins] : $coinmaster[Skeleton of Crimbo Past];
         item currency=work.kind=="coin.buy" ? $item[Interesting Coin] : $item[knucklebone];
         int reserve=max(work.kind=="coin.buy" ? 1 : 0,smmIRSetting(work.kind=="coin.buy" ? "coinReserve" : "boneReserve",work.kind=="coin.buy" ? 10000000 : 0).to_int());
@@ -226,7 +229,9 @@ boolean smmIRDispatch(SmmIRWork work) {
         if (price<1 || item_amount(currency)-price<reserve) return false;
         int before=item_amount(work.product); int balance=item_amount(currency);
         if (!buy(shop,1,work.product)) return false; // uncaptured, a refused buy would abort the day
-        return item_amount(work.product)>before && item_amount(currency)<balance;
+        return item_amount(work.product)>before && item_amount(currency)<=balance-price
+            && !handling_choice() && current_round()==0
+            && (work.kind!="bones.buy" || work.counter=="" || get_property(work.counter).to_boolean());
     }
     if (work.kind=="shower") {
         smmIRVisit("inventory.php?action=shower");
