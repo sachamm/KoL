@@ -87,10 +87,12 @@ record DietSettings {
 	DietGear [int] gear;
 	boolean stooper;
 	boolean sweatHave;
+	boolean sweatAllow;
 	int sweatAmount;
 	int sweatLeft;
 	int sweatReady;
 	int sweatCasts;
+	boolean fillBase;
 	float affirmationBonus;
 	int speakeasyLeft;
 	int recallLeft;

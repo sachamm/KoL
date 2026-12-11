@@ -163,7 +163,20 @@ string smmDTDietReady() {
 }
 
 void smmDTDiet() {
-	boolean unused = smmDCommand(smmDTDietCommand("execute"));
+	boolean unused = smmDCommand(smmDTDietCommand("execute fillBase"));
+}
+
+// Pre-garbo diet fill: cast ready Sweat Out Some Booze, fill any remaining
+// base organ space and consume available phase 2 turngen (chocolates, tofu,
+// sausages, Ancestral Recall) before garbo runs, so garbo does not collide
+// with diet.ash's planned resources without ever blocking garbo itself.
+string smmDTDietPreGarboReady() {
+	if (my_inebriety() > inebriety_limit()) return "overdrunk";
+	return "";
+}
+
+void smmDTDietPreGarbo() {
+	boolean unused = smmDCommand(smmDTDietCommand("turngen fillBase sweat"));
 }
 
 // ---------------------------------------------------------------------------
@@ -430,7 +443,7 @@ string smmDTSoberAfterGarboReady() {
 }
 
 void smmDTDietTurngen() {
-	boolean unused = smmDCommand(smmDTDietCommand("turngen"));
+	boolean unused = smmDCommand(smmDTDietCommand("turngen sweat"));
 }
 
 // diet.ash records the stop point of its last plan in _smm.diet.stopAt: the
@@ -702,7 +715,7 @@ string smmDTPoolOwner(SmmDPool pool) {
  if (pref == "_powerfulglovebatterypowerused") return "route / garbo";
  if (pref.contains_text("hatred") || pref.contains_text("snoke") || pref.contains_text("tranquilizer") || pref.contains_text("saberforce")) return "grinds / garbo";
  if (pref.contains_text("neverendingparty")) return "nep";
- if (pref.contains_text("sweatout")) return "diet.finish";
+ if (pref.contains_text("sweatout")) return "diet.pregarbo / diet.turngen / diet.finish";
  if (pref.contains_text("timespinner")) return "goodnight.adv.spinner";
  if (pref.contains_text("photocopy")) return "goodnight.adv.fax";
  return "route / garbo / goodnight";
@@ -898,7 +911,9 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(4, "completion.heartstone", "steal Heartstone letters that spell a word still locked, up to smm.daily.completionHeartstoneTurns paid turns", "smmDCompletionHeartstoneReady", "", "smmDCompletionHeartstone", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.locket", "fight monsters the combat lover's locket lacks, with what is left of smm.daily.completionTurns paid turns", "smmDCompletionLocketReady", "", "smmDCompletionLocket", "", "turns", "on", "on");
 	// 5 garbo. The forced noncombats go first: garbo spends free rests and Cinch otherwise.
+	// diet.pregarbo fills any remaining base organs, ready sweat and phase 2 turngen before garbo runs.
 	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
+	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");

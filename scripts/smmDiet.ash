@@ -72,6 +72,11 @@
 //                  at a lower value per adventure until it fits, and no
 //                  purchase is made that the Meat left does not cover
 //   exclude=a|b|c  item names to leave out
+//   fillBase       plan base organs only (no capacity gear, Stooper, overdrink
+//                  or Three Sheets to the Wind) so phase 1 leaves no empty base
+//                  organ slots for garbo to collide with (ignored by finish)
+//   sweat          cast currently ready Sweat Out Some Booze casts and plan the
+//                  freed drunkenness now (not only at finish)
 //   yes            answer "yes" to the question before buying (for smmdaily,
 //                  which runs unattended); budgets and price caps still apply
 //   (execute, turngen and finish handle helpers, effects, Ode to Booze and gear, then
@@ -99,7 +104,7 @@ float smmDietAbs(float x) { return x < 0 ? -x : x; }
 
 string [string] smmDietParseArgs(string args) {
 	string [string] opts;
-	foreach i, part in split_string(args, "\\s+(?=\\w+=|noRefresh\\b|execute\\b|turngen\\b|finish\\b|nightcap\\b|yes\\b)") {
+	foreach i, part in split_string(args, "\\s+(?=\\w+=|noRefresh\\b|execute\\b|turngen\\b|finish\\b|nightcap\\b|fillBase\\b|sweat\\b|yes\\b)") {
 		string p = smmDietTrim(part);
 		if (p == "") continue;
 		int eq = index_of(p, "=");
@@ -843,16 +848,35 @@ int [int] smmDietLessReserved(int [int] organs, int [int] reserved) {
 	return left;
 }
 
+// Whether this run may cast Sweat Out Some Booze and plan the freed liver.
+boolean smmDietShouldCastSweat(string [string] opts) {
+	return (smmDietOpt(opts, "finish") || smmDietOpt(opts, "sweat")) && !smmDietOpt(opts, "organs");
+}
+
+// Fill base organs only (for pre-garbo runs): drop organ-capacity gear,
+// Stooper, overdrink candidates and rollover-only drinks (Three Sheets to the
+// Wind) so phase 1 fills every base organ slot instead of leaving gaps for
+// phase 3 that garbo would consume.
+void smmDietApplyFillBase(DietSettings s) {
+	s.fillBase = true;
+	s.organs = dtoCopySize(s.base);
+	clear(s.gear);
+	s.stooper = false;
+	s.overdrinkCandidates = false;
+	s.excluded["Three Sheets to the Wind"] = true;
+}
+
 DietSettings smmDietBuildSettings(string [string] opts) {
 	DietSettings s = new DietSettings();
 	float advValue = smmDietNumber(opts["value"]);
 	if (advValue == 0) advValue = smmDietNumber(smmDietPref("smm.TurnValue"));
 	if (advValue == 0) advValue = 5000;
 	s.advValue = advValue;
-	// Sweat Out Some Booze is cast only by finish (the day's last run), so
-	// only finish counts the drunkenness it frees.
+	// Sweat Out Some Booze is cast by finish, or earlier when the sweat option
+	// is passed (e.g. before garbo so garbo cannot spend ready sweat itself).
 	smmDietSweat(s);
-	s.sweatCasts = smmDietOpt(opts, "finish") && !smmDietOpt(opts, "organs") ? smmDietSweatCastsNow(s) : 0;
+	s.sweatAllow = smmDietShouldCastSweat(opts);
+	s.sweatCasts = s.sweatAllow ? smmDietSweatCastsNow(s) : 0;
 	int inebriety = my_inebriety() - s.sweatCasts;
 	boolean overdrunk = inebriety > inebriety_limit();
 	int [int] organs = dtoSize(fullness_limit() - my_fullness(), max(0, inebriety_limit() - inebriety), spleen_limit() - my_spleen_use());
@@ -935,6 +959,7 @@ DietSettings smmDietBuildSettings(string [string] opts) {
 	s.chocVita = smmDietPrefInt("_vitachocCapsulesUsed");
 	s.chocCigar = smmDietPrefInt("_chocolateCigarsUsed");
 	s.chocSculpture = smmDietPrefInt("_chocolateSculpturesUsed");
+	if (smmDietOpt(opts, "fillBase") && !smmDietOpt(opts, "finish")) smmDietApplyFillBase(s);
 	return s;
 }
 
@@ -1623,8 +1648,8 @@ void smmDietPrintStopPoint(DietPlan plan, DietSettings settings, boolean finish)
 			+ "; good_night_adv then spends " + over + " of them overdrunk." + at, "blue");
 }
 
-// Flag Sweat Out Some Booze: what finish will cast, or why it isn't counted.
-void smmDietPrintSweatFlag(DietSettings s, boolean finish) {
+// Flag Sweat Out Some Booze: what this run will cast, or why it isn't counted.
+void smmDietPrintSweatFlag(DietSettings s, boolean allowSweat) {
 	if (!s.sweatHave || s.sweatLeft == 0) return;
 	int casts = s.sweatCasts;
 	if (casts > 0) {
@@ -1634,7 +1659,7 @@ void smmDietPrintSweatFlag(DietSettings s, boolean finish) {
 		return;
 	}
 	string why;
-	if (!finish) why = "not counted; it is cast by the last run of the day (call diet.ash finish)";
+	if (!allowSweat) why = "not counted; pass sweat or run call diet.ash finish";
 	else if (s.sweatReady == 0) why = "not enough sweat (" + s.sweatAmount + " of " + kSmmDietSweatPerCast + " per cast)";
 	else if (my_inebriety() == 0) why = "no drunkenness to sweat out yet";
 	else why = "you would still be over your liver limit";
@@ -1644,7 +1669,7 @@ void smmDietPrintSweatFlag(DietSettings s, boolean finish) {
 void smmDietPrintPlan(DietPlan plan, DietSettings settings, boolean finish) {
 	int [int] o = settings.organs;
 	int [int] base = settings.base;
-	print("Whole-day diet for " + o[0] + " fullness, " + o[1] + " drunkenness, " + o[2] + " spleen (" + base[0] + "/" + base[1] + "/" + base[2]
+	print((settings.fillBase ? "Base-organ diet for " : "Whole-day diet for ") + o[0] + " fullness, " + o[1] + " drunkenness, " + o[2] + " spleen (" + base[0] + "/" + base[1] + "/" + base[2]
 		+ " without organ gear) at " + smmDietFmt(settings.advValue) + " meat/adventure", "blue");
 	float totalTurns = 0;
 	float cost = 0;
@@ -1688,9 +1713,9 @@ void smmDietPrintPlan(DietPlan plan, DietSettings settings, boolean finish) {
 	if (finish) print("Everything left is consumed now, so all " + smmDietFmt(totalTurns) + " roll over to tomorrow.", "green");
 	else print(smmDietFmt(phaseTurns[1] + phaseTurns[2]) + " adventures from phases 1-2 to use today; " + smmDietFmt(phaseTurns[3] + phaseTurns[4])
 		+ " from phases 3-4 roll over to tomorrow.", "green");
-	smmDietPrintStopPoint(plan, settings, finish);
+	if (!settings.fillBase) smmDietPrintStopPoint(plan, settings, finish);
 	if (o[1] > 0) print(settings.ode ? "Booze adventures assume Ode to Booze is active." : "Booze adventures leave out Ode to Booze: you don't have the skill.", "gray");
-	smmDietPrintSweatFlag(settings, finish);
+	smmDietPrintSweatFlag(settings, finish || settings.sweatAllow);
 }
 
 // ---------------------------------------------------------------------------
@@ -2162,7 +2187,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 		return;
 	}
 	string what = finish ? "the rest of today's diet" : (lastPhase == 1 ? "phase 1 of the diet" : "phases 1-2 of the diet");
-	int sweatCasts = finish ? settings.sweatCasts : 0;
+	int sweatCasts = settings.sweatCasts;
 	if (sweatCasts > 0) what = "Cast Sweat Out Some Booze " + sweatCasts + "x, then buy and consume " + what;
 	else what = "Buy and consume " + what;
 	string question = what + " (about " + smmDietFmt(cost) + " meat)?";
@@ -2274,8 +2299,9 @@ void smmDietMain(string args) {
 	else if (settings.advValue < fullValue) print(budgetNote + "values an adventure at " + smmDietFmt(settings.advValue) + " meat instead of " + smmDietFmt(fullValue) + ".", "orange");
 
 	smmDietPrintPlan(plan, settings, finish);
-	// smmdaily's garbo.final stops at this many adventures before the nightcap
-	set_property("_smm.diet.stopAt", to_string(max(0, plan.stopAt)));
+	// smmdaily's garbo.final stops at this many adventures before the nightcap.
+	// fillBase omits phase 3 gear and phase 4 overdrink, so it leaves stopAt alone.
+	if (!settings.fillBase || finish) set_property("_smm.diet.stopAt", to_string(max(0, plan.stopAt)));
 	if (finish) {
 		int excess = plan.held - plan.stopAt;
 		if (excess > 0) {
