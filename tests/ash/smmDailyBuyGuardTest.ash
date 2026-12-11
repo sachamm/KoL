@@ -60,6 +60,35 @@ void main() {
  smmGuardReserveBeforeBuy[dinseyTicket] = 2;
  check(smmGuardReserve(dinseyTicket, 3) == 2 && smmGuardReserve(dinseyTicket, 1) == 1, "the reserve is frozen at its pre-buy size and never raised");
  clear(smmGuardReserveBeforeBuy);
+ // Pre-purchase policy boundaries: direct buy, purchase URL, delegated adapters, craft fees, owned HP recovery.
+ check(smmDailyGuardedBuyQuantity(5, 1000, 1000.0, 10000, false) == 5, "direct buy allows full quantity within cap and budget");
+ check(smmDailyGuardedBuyQuantity(5, 2000, 1000.0, 2500, false) == 2, "direct buy caps unit price at average+10% (1100) and sizes to shared budget");
+ check(smmDailyGuardedBuyQuantity(5, 1000, 1000.0, 999, false) == 0, "direct buy refuses when shared budget cannot cover one copy");
+ check(smmDailyGuardedBuyQuantity(5, 1000, 1000.0, 10000, true) == 0, "direct buy refuses under a no-buy task fence");
+ check(smmDailyGuardedBuyQuantity(5, 1000, 0.0, 10000, false) == 0, "direct buy refuses without a verified average");
+ check(smmDailyGuardedBuyQuantity(0, 1000, 1000.0, 10000, false) == 0, "direct buy refuses nonpositive quantity");
+ check(smmDailyPurchaseUrlAllowed(5000, 0, false, true, 5000), "purchase URL allows fixed fee when unowned, unfenced and funded");
+ check(!smmDailyPurchaseUrlAllowed(5000, 1, false, true, 50000), "purchase URL skips when item is already owned");
+ check(!smmDailyPurchaseUrlAllowed(5000, 0, true, true, 50000), "purchase URL refuses under a no-buy task fence");
+ check(!smmDailyPurchaseUrlAllowed(5000, 0, false, true, 4999), "purchase URL refuses when active daily ledger cannot cover fee");
+ check(smmDailyPurchaseUrlAllowed(5000, 0, false, false, 0), "standalone purchase URL without active ledger remains allowed when unfenced");
+ check(!smmDailyPurchaseUrlAllowed(-1, 0, false, false, 0), "purchase URL refuses negative fee");
+ check(smmDailyAttachAdapters(123, "20261211:1:123", "20261211:1:123", "", ""), "delegated interpreter attaches adapters during an active daily run");
+ check(smmDailyAttachAdapters(123, "20261211:1:123", "", "true|true|true|20000|", ""), "delegated interpreter attaches adapters under an active buy fence");
+ check(smmDailyAttachAdapters(123, "20261211:1:123", "20261211:1:123", "true|true|true|20000|", "20261211:1:123"), "active buy fence takes precedence over stale garboUnguarded marker");
+ check(!smmDailyAttachAdapters(123, "20261211:1:123", "20261211:1:123", "", "20261211:1:123"), "unguarded plain garbo keeps cooperative adapters detached");
+ check(!smmDailyAttachAdapters(0, "20261211:1:0", "20261211:1:0", "", ""), "logged-out interpreter never attaches adapters");
+ check(!smmDailyAttachAdapters(123, "20261211:1:123", "", "", ""), "standalone manual script without active day or fence leaves adapters detached");
+ check(smmDailyOwnedCraftAllowed("Cooking", 2, 0, 0, 0, false, 0, false, 0, 0), "fee-free cooking is allowed");
+ check(!smmDailyOwnedCraftAllowed("Cooking", 2, 1, 0, 0, false, 0, false, 0, 0), "paid-turn crafting is refused");
+ check(!smmDailyOwnedCraftAllowed("Meatsmithing", 1, 0, 0, 0, false, 0, false, 0, 0), "unmodeled fee craft method is refused");
+ check(smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, false, 0, 0), "fully pre-funded zero-fee sausage grinding is allowed");
+ check(smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, true, 0, 0), "fully pre-funded zero-fee sausage grinding stays allowed under a no-buy fence");
+ check(smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, false, 333, 500), "modeled Meat craft fee allowed when unfenced and funded");
+ check(!smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, true, 333, 500), "modeled Meat craft fee refused under a no-buy fence");
+ check(!smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, false, 333, 332), "modeled Meat craft fee refused when budget is short");
+ check(smmSpendGuardedBuy(1, $item[seal tooth], 100, "fixture") == 0, "logged-out smmSpendGuardedBuy refuses before native buy");
+ check(!smmSpendRestoreOwnedHP(10), "logged-out smmSpendRestoreOwnedHP refuses without native recovery");
  if (failures == 0) print("PASS smmDailyBuyGuardTest: " + checks + " checks");
  else print("FAILED smmDailyBuyGuardTest: " + failures + " of " + checks);
 }

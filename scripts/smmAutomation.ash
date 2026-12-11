@@ -1843,6 +1843,18 @@ string [location] bugfixMap = {
 
 
 
+// Keep the caller's mood until the entire redirected adventure has finished.
+// Consecutive redirects must not replace it with the first redirect's mood.
+void saveRedirectMood() {
+	if (!haveSavedMood()) saveMood();
+}
+
+void restoreRedirectMood() {
+	if (!haveSavedMood()) return;
+	restoreSavedMood();
+	deleteSavedMood();
+}
+
 // prep for real location we're going to adventure at
 // if we aren't going to redirect, this means doing essentially nothing
 // if we ARE going to redirect, dressup and set the state for the redirect
@@ -1953,7 +1965,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 	// DRESSUP -- change outfit if redirecting, but make sure the "current" outfit stays the same
 	if (shouldPrep && actualLocation != aLocation) {
-		saveMood();
+		saveRedirectMood();
 		setDefaultMoodForLocation(actualLocation);
 
 		// save and restore the automated dressup settings that got us to our current outfit
@@ -1966,10 +1978,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 		// fight, so the caller heals once, last (advURLWithWanderingMonsterRedirect).
 
 	} else { // if we redirected last adv, this should dress us in the proper attire
-		if (haveSavedMood()) {
-			restoreSavedMood();
-			deleteSavedMood();
-		}
+		restoreRedirectMood();
 
 		set_location(aLocation);
 		dressup("", false);
@@ -2027,18 +2036,17 @@ void stockShadowOrreryItems(boolean bossPossible) {
 		if (item_amount($item[shard of double-ice]) < 1) {
 			int shardPrice = mall_price($item[shard of double-ice]);
 			if (shardPrice > 0 && shardPrice <= 1000)
-				buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
+				smmSpendGuardedBuy(1, $item[shard of double-ice], 1000, "shadow orrery shard"); // hard cap 1,000 Meat (Sacha, 2026-12-02)
 		}
 		int gasCansShort = kShadowOrreryGasCans - item_amount($item[gas can]);
 		if (gasCansShort > 0) {
 			// The lower of 2x the current price (Sacha, 2026-12-02) and the market
-			// average plus 10% (smmDailyPurchaseLimit). smmSpendAveragePrice reads
-			// Pricegun's mall-wide sales average, so any traded item has one; it is
-			// 0 only when Pricegun cannot be reached, and then nothing is bought.
+			// average plus 10% (smmDailyPurchaseLimit). smmSpendGuardedBuy also
+			// enforces the no-buy fence and shared daily allowance before buying.
 			int gasCanPrice = mall_price($item[gas can]);
 			int gasCanLimit = smmDailyPurchaseLimit(2 * gasCanPrice, smmSpendAveragePrice($item[gas can]));
 			if (gasCanLimit > 0 && gasCanPrice > 0 && gasCanPrice <= gasCanLimit)
-				if (buy(gasCansShort, $item[gas can], gasCanLimit) < gasCansShort)
+				if (smmSpendGuardedBuy(gasCansShort, $item[gas can], gasCanLimit, "shadow orrery gas cans") < gasCansShort)
 					print("stockShadowOrreryItems: the mall filled only part of " + gasCansShort + " gas cans at up to " + gasCanLimit + " Meat", "orange");
 		}
 	}
@@ -2174,6 +2182,9 @@ string redirectAdventureHelper(location aLocation, string scriptString, string r
 			turnResults = call string runTurnCallback(pageString, ""); // if we redirected, use the default script
 
 	} finally {
+		// Restore before postAdventure or goal checks can abort, including
+		// when this was the last turn and no ordinary adventure follows.
+		restoreRedirectMood();
 		postAdventure();
 		if (hadGoals && !haveGoals())
 			abort("redirectAdventureHelper: goals completed!");

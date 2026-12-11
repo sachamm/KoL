@@ -134,6 +134,47 @@ int smmDailyPurchaseLimit(int requested, float average) {
 	return average > 0 ? max(0, min(requested, smmPriceCap(average))) : 0;
 }
 
+// Pure pre-purchase authorization for direct repository buy() calls: refuses
+// under a no-buy task fence, without a verified average, or without shared
+// budget for at least one copy at the capped unit price.
+int smmDailyGuardedBuyQuantity(int quantity, int requested, float average, int budget, boolean fenced) {
+	if (fenced || quantity < 1) return 0;
+	int limit = smmDailyPurchaseLimit(requested > 0 ? requested : smmPriceCap(average), average);
+	if (limit < 1 || budget < limit) return 0;
+	return min(quantity, budget / limit);
+}
+
+// Pre-purchase gate for fixed-price Meat purchase URLs (e.g. Old Man's scuba tank).
+// Refuses when already owned, under a no-buy fence, or when a daily ledger is
+// active and the shared allowance cannot cover the fee.
+boolean smmDailyPurchaseUrlAllowed(int fee, int owned, boolean fenced, boolean ledgerActive, int budget) {
+	if (owned > 0 || fenced || fee < 0) return false;
+	if (ledgerActive && budget < fee) return false;
+	return true;
+}
+
+// Whether a delegated or independent repository interpreter should auto-attach
+// the cooperative buy/craft/cast adapters. An active no-buy fence always takes
+// precedence; otherwise plain garbo intentionally remains unguarded
+// (garboUnguarded == epoch).
+boolean smmDailyAttachAdapters(int playerId, string epoch, string activeEpoch, string buyFence, string garboUnguarded) {
+	if (playerId < 1 || epoch == "") return false;
+	if (buyFence != "") return true;
+	if (garboUnguarded == epoch) return false;
+	return activeEpoch == epoch;
+}
+
+// Owned-craft gate with explicit fee/budget/fence enforcement: fee-free recipes
+// must pass smmDailyOwnedCraftMethod; the modeled Sausage Grinder is allowed
+// when already pre-funded (fee == 0) or when unfenced and within budget; other
+// modeled Meat fees must be unfenced and fit within the available budget.
+boolean smmDailyOwnedCraftAllowed(string method, int quantity, int paidTurns, int cooks, int mixes, boolean knoll, int stills, boolean fenced, int fee, int budget) {
+	if (quantity < 1 || paidTurns != 0 || fee < 0) return false;
+	if (method == "Sausage Grinder") return fee == 0 || (!fenced && budget >= fee);
+	if (fee > 0) return !fenced && budget >= fee;
+	return smmDailyOwnedCraftMethod(method, quantity, paidTurns, cooks, mixes, knoll, stills);
+}
+
 string smmDailyResourceState(int used, int limit, string blocked, string reserved, string owner, boolean failed) {
 	if (used >= limit) return "used";
 	if (failed) return "missed: owner failed";
