@@ -855,6 +855,8 @@ void smmDTAdd(int phase, string id, string about, string ready_fn, string done_f
 boolean smmDTRegisterAll() {
 	// 0 preflight
 	smmDTAdd(0, "day.open", "record the opening Meat and check the shared settings", "", "", "smmDTOpen", "", "", "on", "on");
+	// Every question to Sacha comes first, so the rest of the run is unattended (Sacha, 2026-12-11).
+	smmDTAdd(0, "ask.fax", "ask now whether completion.fax may later ask clan chat to change the clan fax (dialog, no answer in a minute is no)", "smmDAskFaxReady", "", "smmDAskFax", "", "nobuy", "on", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
 	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "", "smmDTBootstrap", "", "nobuy", "on", "on");

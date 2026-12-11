@@ -236,7 +236,7 @@ void main() {
 	check(smmCFurnitureBlock(27) != "" && smmCFurnitureBlock(7) != "", "Dreadsylvania and the sea floor with nothing to breathe are out of reach");
 	check(smmCFurnitureBlock(26) == "", "the Purple Light District is open to the wet bar search (KoLmafia cannot tell logged out whether the clan opened it; a closed zone refuses the first visit)");
 	check(smmCFurnitureUnderwaterBlock(false, 0, false) == "", "a dry zone needs no breathing");
-	check(smmCFurnitureUnderwaterBlock(true, 0, true) == "" && smmCFurnitureUnderwaterBlock(true, 5, false) == "", "underwater, owned gear or a breathing effect is enough; Fishy is not needed (2026-12-10)");
+	check(smmCFurnitureUnderwaterBlock(true, 0, true) == "" && smmCFurnitureUnderwaterBlock(true, 5, false) == "" && smmCFurnitureUnderwaterBlock(true, 1, false) != "", "underwater, owned gear or a breathing effect with 2 turns left is enough; Fishy is not needed (2026-12-10)");
 	check(smmCFurnitureUnderwaterBlock(true, 0, false) != "", "underwater with no way to breathe is out of reach");
 	check(smmCFurnitureClanZone("The Purple Light District") && !smmCFurnitureClanZone("The Ancient Hobo Burial Ground"), "only the wet bar's zone may enter Hobopolis");
 	check(smmCSkipListWithout("Spacegate|hobopolis|Dreadsylvania", "Hobopolis") == "Spacegate|Dreadsylvania", "the skip list loses Hobopolis in any letter case and keeps the rest");
@@ -287,6 +287,9 @@ void main() {
 	check(smmCChatLast(feed) == "1234567", "the feed's last value");
 	check(smmCFaxVerdict(msgs, 2771003) == "", "our echo, an ok and another channel's chatter: the fax may change");
 	check(smmCFaxVerdict(msgs, 1) != "", "without our own echo the answers were not watched");
+	check(smmCFaxRefusal("Knob Goblin Embezzler", $monster[Knob Goblin Embezzler]) == "" && smmCFaxRefusal("knob goblin embezzler", $monster[Knob Goblin Embezzler]) == "", "the monster allowed at the start may be asked for");
+	check(smmCFaxRefusal("no", $monster[Knob Goblin Embezzler]) != "" && smmCFaxRefusal("none", $monster[Knob Goblin Embezzler]) != "" && smmCFaxRefusal("", $monster[Knob Goblin Embezzler]) != "", "no, no target and no answer all hold the fax");
+	check(smmCFaxRefusal("Knob Goblin Embezzler", $monster[fluffy bunny]) != "", "a different target than the one allowed holds the fax");
 	string objection = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"no, I&#39;m using it","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
 	check(smmCFaxVerdict(smmCChatMessages(objection), 7).contains_text("Pal"), "a clanmate's objection holds the fax");
 	string hold = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"wait a sec","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
