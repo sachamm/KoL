@@ -43,6 +43,13 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 | `smmdaily settings` | Every `smm.daily.*` setting with its value and meaning. |
 | `smmdaily reset` | Clears the run lock left by a crashed run. Nothing else is cleared. |
 
+A killed run can leave its active marker behind after rollover. The pre-adventure
+hook then stops manual adventures with a game-day-changed message. Inspect the
+interrupted run and confirm it is no longer running, then use `smmdaily reset`
+to clear that stale lock before manual adventuring, or `smmdaily run` to start
+today's run. The hook deliberately retains the rollover fence so a still-running
+daily script cannot silently spend resources on a new day.
+
 ## The day
 
 Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's code) or `on` (the new code, where there is some). `set smm.daily.task.<id> = <mode>` sets one task. Otherwise the mode comes from the profile, `smm.daily.profile`:

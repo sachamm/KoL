@@ -392,7 +392,12 @@ void smmDTGarboRun(string task, string command) {
 		// Sacha, 2026-11-30: nothing is closeted from garbo unless smm.daily.garboFence is true.
 		if (smmDSettingBool("garboFence")) smmDFence();
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
-		finished = smmDCommand(command);
+		string segment = smmDEpoch() + "|" + task + "|" + now_to_int();
+		// logprint writes the session log explicitly; ordinary console output
+		// and the enclosing task header are not command-boundary evidence.
+		boolean logged = cli_execute("logprint smmDaily garbo BEGIN " + segment);
+		try { finished = smmDCommand(command); }
+		finally { logged = cli_execute("logprint smmDaily garbo END " + segment); }
 	} finally {
   try { smmDUnfence(); }
   finally {
