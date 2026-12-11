@@ -201,7 +201,7 @@ for scenario in start before body active journal checkpoint; do
  out="$(mafia "smmDailyRolloverTest $scenario")"
  workers=0
  [ "$scenario" != body ] || workers=1
- if grep -q 'game day changed; no further task action' <<<"$out" && grep -q "ROLLOVER_STATE workers=$workers ended=0 wrongDay=0 done= museum=0" <<<"$out" && ! grep -q UNSAFE_NEXT_EXECUTED <<<"$out"; then
+ if grep -q 'game day changed; no further task action' <<<"$out" && grep -q "use 'smmdaily reset' to clear its stale run lock before manual adventuring" <<<"$out" && grep -q "ROLLOVER_STATE workers=$workers ended=0 wrongDay=0 done= museum=0" <<<"$out" && ! grep -q UNSAFE_NEXT_EXECUTED <<<"$out"; then
   pass "rollover $scenario stops without new-day completion or charges"
  else fail "rollover $scenario did not stop safely"; tail -12 <<<"$out"; fi
 done
