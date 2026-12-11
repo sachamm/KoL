@@ -2036,18 +2036,17 @@ void stockShadowOrreryItems(boolean bossPossible) {
 		if (item_amount($item[shard of double-ice]) < 1) {
 			int shardPrice = mall_price($item[shard of double-ice]);
 			if (shardPrice > 0 && shardPrice <= 1000)
-				buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
+				smmSpendGuardedBuy(1, $item[shard of double-ice], 1000, "shadow orrery shard"); // hard cap 1,000 Meat (Sacha, 2026-12-02)
 		}
 		int gasCansShort = kShadowOrreryGasCans - item_amount($item[gas can]);
 		if (gasCansShort > 0) {
 			// The lower of 2x the current price (Sacha, 2026-12-02) and the market
-			// average plus 10% (smmDailyPurchaseLimit). smmSpendAveragePrice reads
-			// Pricegun's mall-wide sales average, so any traded item has one; it is
-			// 0 only when Pricegun cannot be reached, and then nothing is bought.
+			// average plus 10% (smmDailyPurchaseLimit). smmSpendGuardedBuy also
+			// enforces the no-buy fence and shared daily allowance before buying.
 			int gasCanPrice = mall_price($item[gas can]);
 			int gasCanLimit = smmDailyPurchaseLimit(2 * gasCanPrice, smmSpendAveragePrice($item[gas can]));
 			if (gasCanLimit > 0 && gasCanPrice > 0 && gasCanPrice <= gasCanLimit)
-				if (buy(gasCansShort, $item[gas can], gasCanLimit) < gasCansShort)
+				if (smmSpendGuardedBuy(gasCansShort, $item[gas can], gasCanLimit, "shadow orrery gas cans") < gasCansShort)
 					print("stockShadowOrreryItems: the mall filled only part of " + gasCansShort + " gas cans at up to " + gasCanLimit + " Meat", "orange");
 		}
 	}
