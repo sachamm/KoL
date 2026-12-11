@@ -1843,6 +1843,18 @@ string [location] bugfixMap = {
 
 
 
+// Keep the caller's mood until the entire redirected adventure has finished.
+// Consecutive redirects must not replace it with the first redirect's mood.
+void saveRedirectMood() {
+	if (!haveSavedMood()) saveMood();
+}
+
+void restoreRedirectMood() {
+	if (!haveSavedMood()) return;
+	restoreSavedMood();
+	deleteSavedMood();
+}
+
 // prep for real location we're going to adventure at
 // if we aren't going to redirect, this means doing essentially nothing
 // if we ARE going to redirect, dressup and set the state for the redirect
@@ -1953,7 +1965,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 	// DRESSUP -- change outfit if redirecting, but make sure the "current" outfit stays the same
 	if (shouldPrep && actualLocation != aLocation) {
-		saveMood();
+		saveRedirectMood();
 		setDefaultMoodForLocation(actualLocation);
 
 		// save and restore the automated dressup settings that got us to our current outfit
@@ -1966,10 +1978,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 		// fight, so the caller heals once, last (advURLWithWanderingMonsterRedirect).
 
 	} else { // if we redirected last adv, this should dress us in the proper attire
-		if (haveSavedMood()) {
-			restoreSavedMood();
-			deleteSavedMood();
-		}
+		restoreRedirectMood();
 
 		set_location(aLocation);
 		dressup("", false);
@@ -2173,6 +2182,9 @@ string redirectAdventureHelper(location aLocation, string scriptString, string r
 			turnResults = call string runTurnCallback(pageString, ""); // if we redirected, use the default script
 
 	} finally {
+		// Restore before postAdventure or goal checks can abort, including
+		// when this was the last turn and no ordinary adventure follows.
+		restoreRedirectMood();
 		postAdventure();
 		if (hadGoals && !haveGoals())
 			abort("redirectAdventureHelper: goals completed!");
