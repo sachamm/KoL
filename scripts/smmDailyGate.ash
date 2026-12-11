@@ -470,9 +470,9 @@ int smmDZoneDamagePerRound(location loc) {
 }
 int smmDZoneHpAbortPercent(location loc) {
 	string ccs = get_property("customCombatScript");
-	int worst = smmDailyCcsHpAbortPercent(ccs, "");
+	int worst = smmDailyCcsHpAbortPercent(ccs, "", my_class());
 	if (loc == $location[none]) return worst;
-	foreach i, m in get_monsters(loc) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string()));
+	foreach i, m in get_monsters(loc) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
 	return worst;
 }
 

@@ -23,8 +23,9 @@ int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, in
 // file, so tests/smmdaily-tests.sh checks this table against the file. Any
 // other combat script gets 50, the global prefix line in ccs/default.ccs.
 // unrestricted's monster sections are matched by exact name, as KoLmafia does
-// first; the rest of its monsters get 25, the class setups' line, which is
-// above the Turtle Tamer's active 10 so a class change stays covered.
+// first. Every unrestricted monster also gets at least 25 (the class setups'
+// line) and the consult's class line (smmDailyClassHpAbortPercent), which its
+// [ default ] section uses.
 int [string] smmDailyCcsHpAbortTable = {
 	"convention hall lobby": 50,
 	"lov enforcer": 25,
@@ -35,10 +36,20 @@ int [string] smmDailyCcsHpAbortTable = {
 	"shadow spire": 66,
 	"shadow tongue": 50,
 };
-int smmDailyCcsHpAbortPercent(string ccs, string monsterName) {
+// The HP abort line smmConsult's defaultAborts() puts in the macros it builds
+// for unrestricted's [ default ] section (consult smmConsult.ash), by class.
+// defaultAborts() reads this, so the two cannot drift.
+int smmDailyClassHpAbortPercent(class c) {
+	if (c == $class[seal clubber] || c == $class[accordion thief]) return 33;
+	if (c == $class[turtle tamer]) return 20;
+	if (c == $class[disco bandit]) return 25;
+	return 50; // Pastamancer, Sauceror and any other class: conservative
+}
+int smmDailyCcsHpAbortPercent(string ccs, string monsterName, class c) {
 	if (ccs.to_lower_case() != "unrestricted") return 50;
 	string key = monsterName.to_lower_case();
-	return (smmDailyCcsHpAbortTable contains key) ? max(25, smmDailyCcsHpAbortTable[key]) : 25;
+	int line = max(25, smmDailyClassHpAbortPercent(c));
+	return (smmDailyCcsHpAbortTable contains key) ? max(line, smmDailyCcsHpAbortTable[key]) : line;
 }
 
 boolean smmDailyCollectionEligible(boolean unbuyable, boolean displayable, boolean known, int missing) {
