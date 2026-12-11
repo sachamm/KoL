@@ -9,6 +9,7 @@ const test = require('node:test');
 
 const {
   PROFILES,
+  normalizeValuesFilePath,
   compareBundle,
   compareProfile,
   parseValuesTsv,
@@ -391,5 +392,127 @@ test('CLI smoke test reports readable summary and JSON without fabricating data'
     assert.match(textOut, /Decision: OVERRIDE -> billiards \(\+3000 Meat vs Rift\)/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('normalizes valuesFile path aliases and rejects escaping paths across profiles', () => {
+  assert.equal(normalizeValuesFilePath('fiesta.txt'), 'fiesta.txt');
+  assert.equal(normalizeValuesFilePath('./fiesta.txt'), 'fiesta.txt');
+  assert.equal(normalizeValuesFilePath('data\\FIESTA.TXT'), 'fiesta.txt');
+  assert.equal(normalizeValuesFilePath('sub/../data/./fiesta.txt'), 'fiesta.txt');
+  assert.equal(normalizeValuesFilePath('../outside.txt'), '');
+
+  const aliased = compareBundle(
+    {
+      profiles: [
+        {
+          profile: 'fiesta',
+          valuesFile: 'fiesta.txt',
+          baseline: makeRecord(),
+          candidates: [makeCandidate('win_a', { components: { grossRewardMeat: 25000 } })],
+        },
+        {
+          profile: 'spikes.kill',
+          valuesFile: './fiesta.txt',
+          baseline: makeRecord(),
+          candidates: [makeCandidate('win_b', { components: { grossRewardMeat: 25000 } })],
+        },
+        {
+          profile: 'avalanche.kill',
+          valuesFile: 'data\\sub\\..\\FIESTA.TXT',
+          baseline: makeRecord(),
+          candidates: [makeCandidate('win_c', { components: { grossRewardMeat: 25000 } })],
+        },
+      ],
+    },
+    { now: NOW }
+  );
+  for (const p of aliased.profiles) {
+    assert.equal(p.valid, false);
+    assert.equal(p.decision, 'retain-rift');
+    assert.equal(p.winner, null);
+    assert.match(p.issues.join(' '), /shared across profiles/);
+  }
+
+  const escaping = compareProfile(
+    {
+      profile: 'fiesta',
+      valuesFile: '../outside.txt',
+      baseline: makeRecord(),
+      candidates: [makeCandidate('win_a', { components: { grossRewardMeat: 25000 } })],
+    },
+    { now: NOW }
+  );
+  assert.equal(escaping.valid, false);
+  assert.equal(escaping.decision, 'retain-rift');
+  assert.match(escaping.issues.join(' '), /escapes the data directory/);
+});
+
+test('rejects embedded tabs and newlines in evidence and location so TSV export stays valid', () => {
+  const res = compareProfile(
+    {
+      profile: 'fiesta',
+      valuesFile: 'fiesta-only.txt',
+      baseline: makeRecord(),
+      candidates: [
+        makeCandidate('nl_evidence', {
+          evidence: 'log part one\nlog part two',
+          components: { grossRewardMeat: 25000 },
+        }),
+        makeCandidate('tab_evidence', {
+          evidence: 'col1\tcol2',
+          components: { grossRewardMeat: 25000 },
+        }),
+        makeCandidate('tab_location', {
+          location: 'The Haunted\tBilliards Room',
+          components: { grossRewardMeat: 25000 },
+        }),
+      ],
+    },
+    { now: NOW }
+  );
+  assert.equal(res.decision, 'retain-rift');
+  assert.equal(formatValuesTsv(res), '');
+  assert.match(res.candidates[0].issues.join(' '), /tabs or newlines/);
+  assert.match(res.candidates[1].issues.join(' '), /tabs or newlines/);
+  assert.match(res.candidates[2].issues.join(' '), /tabs or newlines/);
+
+  const badBaseline = compareProfile(
+    {
+      profile: 'fiesta',
+      baseline: makeRecord({ evidence: 'rift\r\nlog' }),
+      candidates: [makeCandidate('clean_cand', { components: { grossRewardMeat: 25000 } })],
+    },
+    { now: NOW }
+  );
+  assert.equal(badBaseline.valid, false);
+  assert.equal(badBaseline.decision, 'retain-rift');
+  assert.match(badBaseline.issues.join(' '), /tabs or newlines/);
+});
+
+test('rejects duplicate profile entries in a bundle', () => {
+  const dupBundle = compareBundle(
+    {
+      profiles: [
+        {
+          profile: 'fiesta',
+          valuesFile: 'fiesta-1.txt',
+          baseline: makeRecord(),
+          candidates: [makeCandidate('cand_1', { components: { grossRewardMeat: 25000 } })],
+        },
+        {
+          profile: 'fiesta',
+          valuesFile: 'fiesta-2.txt',
+          baseline: makeRecord(),
+          candidates: [makeCandidate('cand_2', { components: { grossRewardMeat: 26000 } })],
+        },
+      ],
+    },
+    { now: NOW }
+  );
+  for (const p of dupBundle.profiles) {
+    assert.equal(p.valid, false);
+    assert.equal(p.decision, 'retain-rift');
+    assert.match(p.issues.join(' '), /duplicate profile entry/);
   }
 });

@@ -49,7 +49,9 @@ boolean smmForcedNcValidNumber(string raw) {
 }
 
 boolean smmForcedNcFresh(int measured,int now,int maxAgeDays,string evidence) {
-    return measured>0 && now>=measured && maxAgeDays>0 && smmForcedNcTrim(evidence)!=""
+    string cleanEvidence=smmForcedNcTrim(evidence);
+    return measured>0 && now>=measured && maxAgeDays>0 && cleanEvidence!=""
+        && !create_matcher("[\\t\\r\\n]",evidence).find()
         && now.to_float()-measured<=min(365,maxAgeDays)*86400.0;
 }
 
@@ -64,12 +66,37 @@ boolean smmForcedNcComparable(int candidateMeasured,int baselineMeasured,int now
     return diff<=allowedSkew;
 }
 
+string smmForcedNcNormalizeFile(string raw) {
+    string clean=to_lower_case(smmForcedNcTrim(raw));
+    if (clean=="" || create_matcher("[\\t\\r\\n]",raw).find()) return "";
+    clean=replace_string(clean,"\\","/");
+    string [int] stack;
+    int depth=0;
+    foreach i, part in split_string(clean,"/") {
+        if (part=="" || part==".") continue;
+        if (part=="..") {
+            if (depth>0) { depth-=1; remove stack[depth]; }
+            else return "";
+            continue;
+        }
+        stack[depth]=part;
+        depth+=1;
+    }
+    if (depth==0) return "";
+    int start=stack[0]=="data" && depth>1 ? 1 : 0;
+    string norm="";
+    for i from start to depth-1 norm+=(norm=="" ? "" : "/")+stack[i];
+    return norm;
+}
+
 boolean smmForcedNcFileIsolated(string profileFile,string fiestaFile) {
-    string cleanProfile=smmForcedNcTrim(profileFile);
+    string normProfile=smmForcedNcNormalizeFile(profileFile);
+    if (normProfile=="") return false;
     string cleanFiesta=smmForcedNcTrim(fiestaFile);
-    if (cleanProfile=="") return false;
-    if (cleanFiesta!="" && to_lower_case(cleanProfile)==to_lower_case(cleanFiesta)) return false;
-    return true;
+    if (cleanFiesta=="") return true;
+    string normFiesta=smmForcedNcNormalizeFile(cleanFiesta);
+    if (normFiesta=="") return false;
+    return normProfile!=normFiesta;
 }
 
 string smmForcedNcProfile(string usesPref,string kind) {
@@ -79,7 +106,7 @@ string smmForcedNcProfile(string usesPref,string kind) {
 
 boolean smmForcedNcFiestaReady(string file,string baseline,string baselineMeasuredAt,string baselineEvidence,
                                int now,int maxAgeDays,int maxSkewDays) {
-    if (smmForcedNcTrim(file)=="" || !smmForcedNcValidNumber(baseline) || maxSkewDays<=0) return false;
+    if (smmForcedNcNormalizeFile(file)=="" || !smmForcedNcValidNumber(baseline) || maxSkewDays<=0) return false;
     return smmForcedNcFresh(smmForcedNcTimestamp(baselineMeasuredAt),now,maxAgeDays,baselineEvidence);
 }
 

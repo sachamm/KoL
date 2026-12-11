@@ -22,6 +22,7 @@ const DEFAULT_MAX_AGE_DAYS = 30;
 const MAX_AGE_CAP_DAYS = 365;
 const DEFAULT_MAX_SKEW_DAYS = 7;
 const IDENTIFIER_RE = /^[A-Za-z0-9._-]+$/;
+const TSV_DELIMITER_RE = /[\t\r\n]/;
 
 const PROFILES = Object.freeze({
   fiesta: {
@@ -86,6 +87,29 @@ function trimString(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function hasTsvDelimiter(value) {
+  return typeof value === 'string' && TSV_DELIMITER_RE.test(value);
+}
+
+function normalizeValuesFilePath(raw) {
+  if (typeof raw !== 'string' || hasTsvDelimiter(raw)) return '';
+  const clean = raw.trim().toLowerCase().replace(/\\/g, '/');
+  if (clean === '') return '';
+  const stack = [];
+  for (const part of clean.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      if (stack.length === 0) return '';
+      stack.pop();
+      continue;
+    }
+    stack.push(part);
+  }
+  if (stack.length === 0) return '';
+  const normalized = stack[0] === 'data' && stack.length > 1 ? stack.slice(1) : stack;
+  return normalized.join('/');
+}
+
 function isFiniteNonNegative(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
@@ -131,6 +155,8 @@ function checkFreshness(measuredAt, now, maxAgeDays, evidence, label) {
   }
   if (trimString(evidence) === '') {
     issues.push(`${label}: evidence reference is required`);
+  } else if (hasTsvDelimiter(evidence)) {
+    issues.push(`${label}: evidence reference must not contain tabs or newlines`);
   }
   return issues;
 }
@@ -226,12 +252,21 @@ function compareProfile(entry, options = {}) {
   let baselineMeasuredAt = null;
   let baselineEvidence = '';
 
+  const rawValuesFile = entry.valuesFile;
+  const normalizedValuesFile =
+    rawValuesFile !== undefined && rawValuesFile !== null && trimString(rawValuesFile) !== ''
+      ? normalizeValuesFilePath(rawValuesFile)
+      : null;
+  if (rawValuesFile !== undefined && rawValuesFile !== null && trimString(rawValuesFile) !== '' && !normalizedValuesFile) {
+    profileIssues.push(`${profileId}: valuesFile '${rawValuesFile}' is invalid or escapes the data directory`);
+  }
+
   if (!baselineRecord || typeof baselineRecord !== 'object') {
     baselineIssues.push('baseline: Shadow Rift baseline measurement is missing');
   } else {
     baselineMeasuredAt = baselineRecord.measuredAt;
     baselineEvidence = trimString(baselineRecord.evidence);
-    baselineIssues.push(...checkFreshness(baselineMeasuredAt, now, maxAgeDays, baselineEvidence, 'baseline'));
+    baselineIssues.push(...checkFreshness(baselineMeasuredAt, now, maxAgeDays, baselineRecord.evidence, 'baseline'));
     const comp = evaluateComponents(baselineRecord, profileDef, 'baseline');
     baselineNetValue = comp.netValue;
     baselineIssues.push(...comp.issues);
@@ -276,6 +311,8 @@ function compareProfile(entry, options = {}) {
     const location = trimString(cand.location);
     if (location === '' || location.toLowerCase() === 'none') {
       issues.push(`${label}: location is required`);
+    } else if (hasTsvDelimiter(cand.location)) {
+      issues.push(`${label}: location must not contain tabs or newlines`);
     }
     if (!isPositiveInteger(cand.choice)) {
       issues.push(`${label}: choice must be an integer >= 1`);
@@ -288,7 +325,7 @@ function compareProfile(entry, options = {}) {
     }
 
     const evidence = trimString(cand.evidence);
-    issues.push(...checkFreshness(cand.measuredAt, now, maxAgeDays, evidence, label));
+    issues.push(...checkFreshness(cand.measuredAt, now, maxAgeDays, cand.evidence, label));
 
     if (profileDef.requiresCarrierKey) {
       const candKey = cand.carrierKey !== undefined ? trimString(cand.carrierKey) : profileCarrierKey;
@@ -353,6 +390,7 @@ function compareProfile(entry, options = {}) {
     prefix: profileDef.prefix,
     carrierKey: profileDef.requiresCarrierKey ? profileCarrierKey || null : null,
     valuesFile: trimString(entry.valuesFile) || null,
+    normalizedValuesFile,
     valid: allIssues.length === 0,
     decision: winner ? 'override' : 'retain-rift',
     winner,
@@ -377,23 +415,42 @@ function compareBundle(bundle, options = {}) {
 
   const results = entries.map(entry => compareProfile(entry, options));
 
-  // Cross-profile valuesFile isolation check: no combat-carrier profile may
-  // reuse Fiesta's valuesFile or another profile's valuesFile.
+  // Cross-profile valuesFile isolation check: normalize separators, relative
+  // segments and leading data/ so aliases like 'fiesta.txt', './fiesta.txt',
+  // 'data\\fiesta.txt' and 'sub/../fiesta.txt' cannot bypass isolation.
   const fileOwners = new Map();
+  const profileKeys = new Map();
   for (const res of results) {
-    if (!res.valuesFile) continue;
-    const key = res.valuesFile.toLowerCase();
-    if (!fileOwners.has(key)) {
-      fileOwners.set(key, [res.profile]);
+    const pKey = res.carrierKey ? `${res.profile}:${res.carrierKey}` : res.profile;
+    if (!profileKeys.has(pKey)) profileKeys.set(pKey, [res]);
+    else profileKeys.get(pKey).push(res);
+
+    if (!res.normalizedValuesFile) continue;
+    if (!fileOwners.has(res.normalizedValuesFile)) {
+      fileOwners.set(res.normalizedValuesFile, [res.profile]);
     } else {
-      fileOwners.get(key).push(res.profile);
+      fileOwners.get(res.normalizedValuesFile).push(res.profile);
+    }
+  }
+  for (const [pKey, group] of profileKeys.entries()) {
+    if (group.length > 1) {
+      for (const res of group) {
+        res.issues.push(`${res.profile}: duplicate profile entry '${pKey}' in bundle`);
+        res.valid = false;
+        res.decision = 'retain-rift';
+        res.winner = null;
+        for (const cand of res.candidates) {
+          cand.eligible = false;
+          cand.beatsRift = false;
+        }
+      }
     }
   }
   for (const res of results) {
-    if (!res.valuesFile) continue;
-    const owners = fileOwners.get(res.valuesFile.toLowerCase()) || [];
+    if (!res.normalizedValuesFile) continue;
+    const owners = fileOwners.get(res.normalizedValuesFile) || [];
     if (owners.length > 1) {
-      const msg = `${res.profile}: valuesFile '${res.valuesFile}' is shared across profiles (${owners.join(', ')}); each profile must keep isolated evidence`;
+      const msg = `${res.profile}: valuesFile '${res.valuesFile}' (normalized '${res.normalizedValuesFile}') is shared across profiles (${owners.join(', ')}); each profile must keep isolated evidence`;
       res.issues.push(msg);
       res.valid = false;
       res.decision = 'retain-rift';
@@ -481,9 +538,15 @@ function formatValuesTsv(profileResult) {
   if (!profileResult || !profileResult.valid) return '';
   const eligible = profileResult.candidates.filter(c => c.eligible);
   return eligible
-    .map(c =>
-      [c.id, c.location, c.choice, c.option, c.perDay, c.netValue, c.measuredAt, c.evidence].join('\t')
-    )
+    .map(c => {
+      const fields = [c.id, c.location, c.choice, c.option, c.perDay, c.netValue, c.measuredAt, c.evidence];
+      for (const field of fields) {
+        if (hasTsvDelimiter(String(field))) {
+          throw new Error(`Refusing to serialize TSV delimiter in candidate '${c.id}'`);
+        }
+      }
+      return fields.join('\t');
+    })
     .join('\n');
 }
 
@@ -605,6 +668,7 @@ if (require.main === module) {
 
 module.exports = {
   PROFILES,
+  normalizeValuesFilePath,
   compareBundle,
   compareProfile,
   parseValuesTsv,

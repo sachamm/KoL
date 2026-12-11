@@ -62,6 +62,9 @@ void main() {
     check(smmForcedNcValidNumber("15000") && smmForcedNcValidNumber(" 15000.5 ") && !smmForcedNcValidNumber("-1") && !smmForcedNcValidNumber("15k") && !smmForcedNcValidNumber("1000000001"),"baseline numeric parser accepts bounded non-negative decimals only");
     check(smmForcedNcFileIsolated("spikes-free.txt","fiesta.txt") && smmForcedNcFileIsolated("spikes-free.txt",""),"isolated combat-carrier files are accepted");
     check(!smmForcedNcFileIsolated("fiesta.txt","fiesta.txt") && !smmForcedNcFileIsolated("FIESTA.TXT"," fiesta.txt ") && !smmForcedNcFileIsolated("","fiesta.txt"),"combat carriers cannot reuse the Fiesta values file");
+    check(!smmForcedNcFileIsolated("./fiesta.txt","fiesta.txt") && !smmForcedNcFileIsolated("data\\FIESTA.TXT","fiesta.txt") && !smmForcedNcFileIsolated("sub/../fiesta.txt","data/./fiesta.txt"),"normalized path aliases cannot bypass Fiesta file isolation");
+    check(!smmForcedNcFileIsolated("../escape.txt","fiesta.txt") && smmForcedNcNormalizeFile("../escape.txt")=="","escaping relative paths fail closed");
+    check(!smmForcedNcFresh(now-100,now,30,"line1\nline2") && !smmForcedNcFresh(now-100,now,30,"col1\tcol2"),"evidence containing TSV delimiters is rejected");
     // Comparable picking: baseline freshness and candidate-to-baseline skew
     rows["first"].measured_at=now-100; rows["first"].evidence="measured full-chain fixture";
     rows["better"].measured_at=now-100; rows["better"].evidence="second measured full-chain fixture";
