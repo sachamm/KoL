@@ -6,6 +6,14 @@ void check(boolean ok,string why) {
 	if (!ok) { failures+=1; print("FAIL: "+why); }
 }
 void main() {
+	monster loopFoe=$monster[fluffy bunny];
+	string aborts=setupAborts(loopFoe);
+	check(aborts.contains_text("abort missed ") && aborts.contains_text("abort pastround ") && aborts.contains_text("abort hppercentbelow "),"the loop fixture has active miss, round and health guards");
+	foreach i,label in $strings[BS, RAK, IaB] {
+		string loop=smmConsultLoopMacro(loopFoe,label,3,"attack");
+		check(loop=="mark "+label+";if !times 3;"+aborts+"attack;goto "+label+";endif;",label+" repeats every configured abort after its jump target and before its action");
+		check(smmConsultLoopMacro(loopFoe,label,0,"attack").starts_with("mark "+label+";if !times 0;"),label+" preserves the no-action exit when no rounds remain");
+	}
  check(real_monster_hp("<script>var monsterstats = {\"hp\":\"1,234\",\"def\":\"50\",\"off\":\"60\"};</script>")==1234,"the fight page's monster stats give the real HP");
  check(real_monster_hp("<p>HP: 77, Atk: 10, Def: 5, Type: beast</p>")==77,"the stat block gives the real HP when the script block is missing");
  check(real_monster_hp("no stats here")==77,"a page without stats keeps the last real HP");
