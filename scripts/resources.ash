@@ -105,11 +105,13 @@ SmmRPContext smmRPDefaultContext(string owner, int collection_budget) {
     SmmRPContext context;
     context.owner=owner;
     string turn_value=get_property("smm.TurnValue");
-    context.turn_value=turn_value == "" ? 5000 : turn_value.to_float();
+    boolean valid_turn=create_matcher("^[0-9]+(\\.[0-9]+)?$",turn_value).find() && turn_value.to_float()<=1000000000.0;
+    context.turn_value=valid_turn ? turn_value.to_float() : 5000.0;
     context.collection=collection_budget > 0;
     context.collection_budget=collection_budget;
     string nodes=get_property("smmPlanner.nodeLimit");
-    context.node_limit=nodes == "" ? 20000 : nodes.to_int();
+    boolean valid_nodes=create_matcher("^[0-9]+$",nodes).find() && nodes.to_int()>=1 && nodes.to_int()<=1000000;
+    context.node_limit=valid_nodes ? nodes.to_int() : 20000;
     return context;
 }
 
@@ -188,6 +190,7 @@ void smmRPUsage() {
     print("resources plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources reserve-plan <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget]");
     print("resources marginal-values <file.txt> <owner> <compatible-free-fights> [collection-Meat-budget] — compare loss from each remaining resource unit");
+    print("resources marginal-values-offline <file.txt> <resources.txt> <holds-or-dash> <owner> <turn-value> [collection-Meat-budget] — read-only supplied-state marginal comparison");
     print("resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights> — forecast verified free MP preparation before an economic block");
     print("resources funded-setup-plan <actions> <preparations> <resources> <holds-or-dash> <owner> <turn-value> <collection-budget> — read-only supplied-state financing forecast");
     print("resources demo — synthetic competing allocations; no game actions");
@@ -268,6 +271,18 @@ void main(string arguments) {
         print("Banish horizons and benefits are explicit forecasts; only currently castable mapped monster sources are offered. No banish is cast.");
         smmRPReport(plan,actions,context);
         if (args[0]=="reserve-banish-plan" && !smmRPReservePlan(plan,actions,pools,context)) abort("Banish allocation changed or could not be reserved.");
+        return;
+    }
+    if (args[0]=="marginal-values-offline" && (count(args)==6 || count(args)==7) && smmRPIdentifier(args[4]) && smmRPNatural(args[5]) && (count(args)==6 || smmRPNatural(args[6]))) {
+        SmmRPAction [string] actions=smmRPReadRequests(args[1]);
+        SmmRPResource [string] pools; SmmRPReservation [int] holds;
+        if (!file_to_map(args[2],pools) || count(pools)==0) abort("Cannot read nonempty supplied resource capacities.");
+        if (args[3]!="-" && !file_to_map(args[3],holds)) abort("Cannot read supplied holds; use - for an explicitly empty ledger.");
+        int budget=count(args)==7 ? args[6].to_int() : 0;
+        SmmRPContext context=new SmmRPContext(args[4],args[5].to_int(),budget>0,budget,20000);
+        foreach pool, quote in smmRPMarginals(actions,pools,holds,context)
+            print(pool+": "+(quote.known ? "economic delta "+quote.economic+" Meat; objective delta "+quote.objective : "unknown")+"; "+quote.reason);
+        print("Read-only supplied-state marginal forecast; no live reads, account measurements, reservations or game actions performed.");
         return;
     }
     if ((args[0] == "plan" || args[0] == "reserve-plan" || args[0]=="marginal-values") && (count(args)==4 || count(args)==5) && smmRPIdentifier(args[2])
