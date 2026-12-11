@@ -401,7 +401,7 @@ location smmCBestHeartZone(string wanted, boolean [monster] missing) {
 // effect, or gear the sweep can put on.
 string smmCFurnitureUnderwaterBlock(boolean underwater, int breathingEffectTurns, boolean ownsBreathingGear) {
 	if (!underwater) return "";
-	if (breathingEffectTurns > 0 || ownsBreathingGear) return "";
+	if (breathingEffectTurns >= 2 || ownsBreathingGear) return ""; // an encounter costs 2 turns without Fishy
 	return "underwater with no way to breathe there";
 }
 
@@ -467,7 +467,7 @@ boolean smmCDressUnderwater(location place, item [slot] changed) {
 		item gear = smmSeaBreathingGear("");
 		if (gear == $item[none]) return false;
 		slot where = to_slot(gear);
-		if (equipped_item(where) != gear) {
+		if (!have_equipped(gear)) { // an accessory may already be on in acc2 or acc3
 			if (!(changed contains where)) changed[where] = equipped_item(where);
 			if (!equip(where, gear)) return false;
 		}
