@@ -26,7 +26,8 @@ void smmIRWalkAway(int choice) {
 
 void smmIRMoreDiscover() {
     // The ember balance is only trustworthy after the shop was seen today.
-    if (available_amount($item[Sept-Ember Censer])>0 && !get_property("_septEmberBalanceChecked").to_boolean())
+    if (my_id()>0 && current_round()==0 && !handling_choice()
+        && available_amount($item[Sept-Ember Censer])>0 && !get_property("_septEmberBalanceChecked").to_boolean())
         smmIRVisit("shop.php?whichshop=september");
 }
 
@@ -40,6 +41,7 @@ int smmIRSubstats() {
 float smmIRZirconiaEstimate(int casts) {
     // Reported schedule: 11, 23, 37, then ten times as much every three casts.
     // An estimate for planning only; the worker measures the real loss.
+    if (casts<0) return 0.0;
     float [int] base={11.0,23.0,37.0};
     float cost=base[casts % 3];
     int tier=casts/3;
@@ -47,16 +49,27 @@ float smmIRZirconiaEstimate(int casts) {
     return cost;
 }
 
+boolean smmIRZirconiaAllowed(int casts, int cap) {
+    return casts>=0 && casts<min(22,max(0,cap));
+}
+
+boolean smmIRZirconiaSpecValid(skill sk, item product, string counter) {
+    if (sk==to_skill(7577)) return product==$item[blood thinner] && counter=="_bczBloodThinnerCasts";
+    if (sk==to_skill(7578)) return product==$item[spinal tapas] && counter=="_bczSpinalTapasCasts";
+    if (sk==to_skill(7579)) return product==$item[pheromone cocktail] && counter=="_bczPheromoneCocktailCasts";
+    return false;
+}
+
 void smmIRGenerateZirconia() {
     item gem=$item[blood cubic zirconia];
-    if (available_amount(gem)<1 || !can_equip(gem)) return;
+    if (my_id()<1 || available_amount(gem)<1 || !can_equip(gem)) return;
     int [int] ids={7577,7578,7579};
     item [int] products={$item[blood thinner],$item[spinal tapas],$item[pheromone cocktail]};
     string [int] counters={"_bczBloodThinnerCasts","_bczSpinalTapasCasts","_bczPheromoneCocktailCasts"};
     int cap=min(22,max(0,smmIRSetting("bczCasts",3).to_int()));
     foreach i, id in ids {
         int casts=get_property(counters[i]).to_int();
-        if (casts>=cap) continue;
+        if (!smmIRZirconiaAllowed(casts,cap)) continue;
         float cost=smmIRZirconiaEstimate(casts)*max(0,smmIRSetting("substatValue",1));
         float value=smmIRRewardValue(products[i]);
         SmmIRWork work; work.kind="more.cast"; work.cast=to_skill(id); work.product=products[i]; work.counter=counters[i];
@@ -69,10 +82,15 @@ void smmIRGenerateZirconia() {
 }
 
 // 2025-01 McHugeLarge duffel bag: unpack the ski set once per ascension.
-void smmIRGenerateDuffel() {
-    if (available_amount($item[McHugeLarge duffel bag])<1) return;
+boolean smmIRDuffelReady() {
+    if (my_id()<1 || current_round()>0 || handling_choice() || available_amount($item[McHugeLarge duffel bag])<1) return false;
     foreach it in $items[McHugeLarge left pole,McHugeLarge right pole,McHugeLarge left ski,McHugeLarge right ski]
-        if (available_amount(it)>0) return;
+        if (available_amount(it)>0) return false;
+    return true;
+}
+
+void smmIRGenerateDuffel() {
+    if (!smmIRDuffelReady()) return;
     SmmIRWork work; work.kind="more.duffel"; work.product=$item[McHugeLarge left pole];
     work.why="Free once per ascension: unpacking the duffel bag gives the McHugeLarge ski set (pole, skis). No Meat value is claimed; it is taken as a free utility and collection item.";
     work.expect="The four McHugeLarge pieces (left/right pole, left/right ski) appear in inventory.";
@@ -96,9 +114,31 @@ string [item] smmIRTakerRecipes() {
     return recipes;
 }
 
+boolean smmIRTakerCollectReady() {
+    return my_id()>0 && current_round()==0 && !handling_choice()
+        && get_workshed()==$item[TakerSpace letter of Marque]
+        && !get_property("_takerSpaceSuppliesDelivered").to_boolean();
+}
+
+boolean smmIRTakerSupplyReady(item product, int copies) {
+    if (copies<1 || product==$item[none] || boolean_modifier(product,"Lasts Until Rollover")) return false;
+    string [item] recipes=smmIRTakerRecipes();
+    if (!(recipes contains product)) return false;
+    string [int] props={"takerSpaceSpice","takerSpaceRum","takerSpaceAnchor","takerSpaceMast","takerSpaceSilk","takerSpaceGold"};
+    string [int] pools={"taker.spice","taker.rum","taker.anchor","taker.mast","taker.silk","taker.gold"};
+    SmmRPResource [string] live=smmIRPools();
+    SmmRPReservation [int] holds=smmRPReservations();
+    foreach i, amount in split_string(recipes[product],",") {
+        int need=amount.to_int()*copies;
+        if (need>0 && (get_property(props[i]).to_int()<need || smmRPSpendable(pools[i],smmIROwner,live,holds)<need)) return false;
+    }
+    return true;
+}
+
 void smmIRGenerateTaker() {
     if (get_workshed()!=$item[TakerSpace letter of Marque]) return;
     if (!get_property("_takerSpaceSuppliesDelivered").to_boolean()) {
+        if (!smmIRTakerCollectReady()) return;
         SmmIRWork work; work.kind="more.taker.collect"; work.counter="_takerSpaceSuppliesDelivered";
         work.why="The daily TakerSpace delivery is free and must be collected before any supplies can be spent; supply counts are unreliable until it is seen.";
         work.expect="Spice, rum, anchors and masts rise by about 3 each and silk and gold by about 1 each; the delivered flag becomes true.";
@@ -152,11 +192,17 @@ void smmIRGenerateTaker() {
 // 2024-09 Sept-Ember Censer: spend embers above the reserve on the product
 // that sells best or closes a collection gap. Untradeable gear has no invented
 // resale value and is only bought for a known Museum gap.
+int smmIREmbersSpendable() {
+    if (available_amount($item[Sept-Ember Censer])<1 || !get_property("_septEmberBalanceChecked").to_boolean()) return 0;
+    int available=min(get_property("availableSeptEmbers").to_int(),smmRPSpendable("embers",smmIROwner,smmIRPools(),smmRPReservations()));
+    return max(0,available-max(0,smmIRSetting("emberReserve",0).to_int()));
+}
+
 void smmIRGenerateEmbers() {
-    if (available_amount($item[Sept-Ember Censer])<1 || !get_property("_septEmberBalanceChecked").to_boolean()) return;
-    coinmaster shop=$coinmaster[Sept-Ember Censer];
-    int spendable=get_property("availableSeptEmbers").to_int()-max(0,smmIRSetting("emberReserve",0).to_int());
+    int spendable=smmIREmbersSpendable();
     if (spendable<1) return;
+    coinmaster shop=$coinmaster[Sept-Ember Censer];
+    if (!is_accessible(shop)) return;
     foreach it in $items[bembershoot,blade of dismemberment,embers-only jacket,hat of remembering,wheel of camembert,
         Mmm-brr! brand mouthwash,head of emberg lettuce,Septapus summoning charm,throwin' ember,structural ember,miniature Embering Hulk] {
         int price=smmIRShopPrice(shop,it);
@@ -166,8 +212,11 @@ void smmIRGenerateEmbers() {
         SmmIRWork work; work.kind="more.buy"; work.product=it; work.option=price;
         work.why="Embers are a daily currency with no sale value, so only the "+(spendable)+" above the reserve are spendable. This buys "+it+" for "+price+" embers; "+smmIRValueNote(it)+". Embers are shared across candidates, so the planner takes the best use.";
         work.expect=it+" +1 in inventory and the ember balance drops by "+price+", per copy.";
-        smmIRAdd("2024-09.ember."+it.to_int(),"Spend embers on "+it,work,value,price*max(0,smmIRSetting("emberValue",0)),"embers",price);
-        smmIRBatch("2024-09.ember."+it.to_int(),spendable/price);
+        string id="2024-09.ember."+it.to_int();
+        smmIRAdd(id,"Spend embers on "+it,work,value,price*max(0,smmIRSetting("emberValue",0)),"embers",price);
+        if (!(smmIRActions contains id)) continue;
+        smmIRActions[id].costs["route.embers"]=price;
+        smmIRBatch(id,spendable/price);
     }
 }
 
@@ -258,10 +307,19 @@ boolean smmIRLeafFightReady(SmmIRWork work) {
     return my_id()>0 && work.kind=="more.leaves.fight" && smmIRLeafMonster(work.option)==work.foe
         && work.foe!=$monster[none] && work.allowed_turns==0 && work.batch>=0 && max(1,work.batch)==1
         && (get_campground() contains $item[A Guide to Burning Leaves]) && current_round()==0 && !handling_choice()
-        && have_effect($effect[Beaten Up])==0 && my_hp()>=my_maxhp()/3 && my_mp()>=30
+        && !isOverdrunk() && have_effect($effect[Beaten Up])==0 && my_hp()>=max(1,my_maxhp()/3) && my_mp()>=30
         && smmRPSpendable("leaves.fights",smmIROwner,smmIRPools(),smmRPReservations())>0
         && item_amount($item[inflammable leaf])-max(0,smmIRSetting("leafReserve",0).to_int())>=work.option
         && smmIRMayConsume($item[inflammable leaf],work.option);
+}
+
+boolean [item] smmIRLeafCraftItems() {
+    return $items[autumnic bomb,distilled resin,autumnal aegis,lit leaf lasso,forest canopy bed,autumnic balm,day shortener,coping juice];
+}
+
+boolean smmIRLeafCraftAllowed(item product, int copies, int used, int cap) {
+    if (copies<1 || used<0 || copies>max(0,cap)-used) return false;
+    return smmIRLeafCraftItems() contains product;
 }
 
 void smmIRGenerateLeafFights() {
@@ -275,7 +333,10 @@ void smmIRGenerateLeafFights() {
         work.expect="Win against "+foe+", _leafMonstersFought +1 and exactly "+leaves+" leaves consumed after accounting for observed leaf rewards, with no adventure or net Meat loss.";
         string id="2023-11.leaves.fight."+leaves;
         smmIRAdd(id,"Burn leaves to fight "+foe,work,smmIRCombatValue(foe,work),input,"leaves.fights",1);
-        if (smmIRActions contains id) smmIRActions[id].costs["route.item."+$item[inflammable leaf].to_int()]=leaves;
+        if (smmIRActions contains id) {
+            smmIRActions[id].costs["route.item."+$item[inflammable leaf].to_int()]=leaves;
+            if (work.companion==$familiar[Sword of S Words]) smmIRActions[id].costs["sword.loot"]=1;
+        }
     }
 }
 
@@ -294,7 +355,7 @@ void smmIRGenerateLeaves() {
     if (crafts<1) return;
     int reserve=max(0,smmIRSetting("leafReserve",0).to_int());
     boolean held;
-    foreach it in $items[autumnic bomb,distilled resin,autumnal aegis,lit leaf lasso,forest canopy bed,autumnic balm,day shortener,coping juice] {
+    foreach it in smmIRLeafCraftItems() {
         int cost=get_ingredients(it)[leaf];
         if (cost<1 || item_amount(leaf)-reserve<cost || creatable_amount(it)<1) continue;
         if (!smmIRMayConsume(leaf,cost)) { held=true; continue; }
@@ -462,6 +523,8 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
     }
     if (work.kind=="more.leaves.fight") {
         if (!smmIRLeafFightReady(work)) return false;
+        if (work.companion!=$familiar[none] && (my_familiar()!=work.companion
+            || (work.companion_equipment!=$item[none] && equipped_item($slot[familiar])!=work.companion_equipment))) return false;
         int used=get_property("_leafMonstersFought").to_int(); int leaves=item_amount($item[inflammable leaf]);
         int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         string page=smmIRVisit("campground.php?preaction=leaves");
@@ -477,7 +540,7 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
     if (work.kind=="more.shopgear") {
         coinmaster shop=work.product.seller;
         int [item] costs=sell_cost(shop,work.product);
-        if (my_id()<1 || current_round()>0 || handling_choice() || work.batch<0 || work.batch>1 || !smmIRCollectionGearShop(shop)
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.allowed_turns!=0 || work.batch<0 || work.batch>1 || !smmIRCollectionGearShop(shop)
             || shop.shopid!=work.counter || !is_accessible(shop) || to_slot(work.product)==$slot[none] || !is_displayable(work.product)
             || !smmMuseumEnabled() || smmMuseumProgress(work.product,1)<=0 || (costs contains work.product)
             || work.parameters=="" || work.parameters!=smmIRPhysicalCostKey(costs) || !smmIRPhysicalMayPay(costs,1)) return false;
@@ -492,21 +555,21 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
     if (work.kind=="more.catalogue") {
         coinmaster shop=$coinmaster[Mr. Store 2002];
         int price=smmIRShopPrice(shop,work.product);
-        if (!smmIRCatalogueReady() || current_round()>0 || handling_choice() || work.batch<0 || work.batch>1
+        if (!smmIRCatalogueReady() || current_round()>0 || handling_choice() || work.allowed_turns!=0 || work.batch<0 || work.batch>1
             || work.product.seller!=shop || price<1 || price!=work.option || work.counter!="availableMrStore2002Credits") return false;
         int credits=get_property(work.counter).to_int();
-        if (price>credits) return false;
+        if (price>credits || smmRPSpendable("catalog.credits",smmIROwner,smmIRPools(),smmRPReservations())<price) return false;
         int before=item_amount(work.product); int meat=my_meat(); int turns=total_turns_played(); int adventures=my_adventures();
         if (!buy(shop,1,work.product)) return false;
         return item_amount(work.product)==before+1 && get_property(work.counter).to_int()==credits-price
             && my_meat()==meat && total_turns_played()==turns && my_adventures()==adventures && current_round()==0 && !handling_choice();
     }
     if (work.kind=="more.photo") {
-        if (my_id()<1 || current_round()>0 || handling_choice() || work.batch<0
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.allowed_turns!=0 || work.batch<0
             || work.product==$item[none] || smmIRPhotoProduct(work.option)!=work.product || work.counter!="_photoBoothEquipment"
             || work.batch>1 || smmIRPhotoPropsLeft(get_property(work.counter).to_int())<1 || !smmIRHasPhotoBooth()) return false;
         int before=item_amount(work.product); int used=get_property(work.counter).to_int();
-        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat(); int mp=my_mp();
         boolean claimed;
         try { claimed=cli_execute("photobooth item "+work.product); }
         finally {
@@ -514,11 +577,17 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
             if (handling_choice() && last_choice()==1533) run_choice(6);
         }
         return claimed && item_amount(work.product)==before+1 && get_property(work.counter).to_int()==used+1
-            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && !handling_choice() && current_round()==0;
+            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && my_mp()==mp && !handling_choice() && current_round()==0;
     }
     if (work.kind=="more.cast") {
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.allowed_turns!=0 || work.batch<0 || work.batch>1
+            || work.option<1 || !smmIRZirconiaSpecValid(work.cast,work.product,work.counter)) return false;
+        int casts=get_property(work.counter).to_int();
+        if (!smmIRZirconiaAllowed(casts,smmIRSetting("bczCasts",3).to_int())) return false;
+        if (available_amount($item[blood cubic zirconia])<1 || !can_equip($item[blood cubic zirconia]) || smmIRSubstats()<=work.option) return false;
         if (!smmIREquip($item[blood cubic zirconia]) || !have_skill(work.cast)) return false;
-        int before=item_amount(work.product); int casts=get_property(work.counter).to_int(); int stats=smmIRSubstats();
+        int before=item_amount(work.product); int stats=smmIRSubstats();
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         boolean cast=smmIRCast(work.cast);
         int lost=stats-smmIRSubstats();
         // Stop this skill for the run when the real price exceeds the plan.
@@ -526,21 +595,30 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
             print("Zirconia cast cost "+lost+" substats, above the planned "+work.option+"; not repeating it this run.","orange");
             return false;
         }
-        return cast && item_amount(work.product)>before && get_property(work.counter).to_int()>casts;
+        return cast && item_amount(work.product)==before+1 && get_property(work.counter).to_int()==casts+1
+            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && !handling_choice() && current_round()==0;
     }
     if (work.kind=="more.duffel") {
-        if (available_amount(work.product)>0) return false;
+        if (!smmIRDuffelReady() || work.product!=$item[McHugeLarge left pole] || work.allowed_turns!=0 || work.batch<0 || work.batch>1) return false;
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         smmIRVisit("inventory.php?action=skiduffel");
-        return available_amount(work.product)>0;
+        foreach it in $items[McHugeLarge left pole,McHugeLarge right pole,McHugeLarge left ski,McHugeLarge right ski]
+            if (available_amount(it)<1) return false;
+        return total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && !handling_choice() && current_round()==0;
     }
     if (work.kind=="more.taker.collect") {
-        if (get_workshed()!=$item[TakerSpace letter of Marque] || get_property(work.counter).to_boolean()) return false;
+        if (!smmIRTakerCollectReady() || work.counter!="_takerSpaceSuppliesDelivered" || work.allowed_turns!=0 || work.batch<0 || work.batch>1) return false;
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         smmIRVisit("campground.php?action=workshed");
         smmIRWalkAway(1537);
-        return get_property(work.counter).to_boolean();
+        return get_property(work.counter).to_boolean() && total_turns_played()==turns && my_adventures()==adventures
+            && my_meat()==meat && !handling_choice() && current_round()==0;
     }
     if (work.kind=="more.leaves.jump") {
-        if (!smmIRLeafJumpReady(get_property(work.counter).to_boolean(),get_property("_leavesBurned").to_int())) return false;
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.allowed_turns!=0 || work.batch<0 || work.batch>1
+            || work.counter!="_leavesJumped" || !(get_campground() contains $item[A Guide to Burning Leaves])
+            || !smmIRLeafJumpReady(get_property(work.counter).to_boolean(),get_property("_leavesBurned").to_int())) return false;
+        int leaves=item_amount($item[inflammable leaf]); int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         smmIRVisit("campground.php?preaction=leaves");
         if (!handling_choice() || last_choice()!=1510) return false;
         int option=smmIRLeafJumpOption(available_choice_options());
@@ -552,48 +630,68 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
         int before=have_effect($effect[Aura of Fire]);
         run_choice(option);
         smmIRWalkAway(1510);
-        return get_property(work.counter).to_boolean() && have_effect($effect[Aura of Fire])>before;
+        return get_property(work.counter).to_boolean() && have_effect($effect[Aura of Fire])>before
+            && item_amount($item[inflammable leaf])==leaves && total_turns_played()==turns
+            && my_adventures()==adventures && my_meat()==meat && !handling_choice() && current_round()==0;
     }
     if (work.kind=="more.buy") {
         coinmaster shop=$coinmaster[Sept-Ember Censer];
         int copies=max(1,work.batch);
         int price=smmIRShopPrice(shop,work.product); int balance=get_property("availableSeptEmbers").to_int();
-        if (price<1 || price!=work.option || balance-price*copies<max(0,smmIRSetting("emberReserve",0).to_int())) return false;
-        int before=item_amount(work.product);
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.allowed_turns!=0 || work.batch<0
+            || work.product==$item[none] || work.product.seller!=shop || !is_accessible(shop)
+            || price<1 || price!=work.option || smmIREmbersSpendable()<price*copies
+            || balance-price*copies<max(0,smmIRSetting("emberReserve",0).to_int())) return false;
+        int before=item_amount(work.product); int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         if (!buy(shop,copies,work.product)) return false;
-        return item_amount(work.product)>=before+copies && get_property("availableSeptEmbers").to_int()<balance;
+        return item_amount(work.product)==before+copies && get_property("availableSeptEmbers").to_int()==balance-price*copies
+            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && !handling_choice() && current_round()==0;
     }
     if (work.kind=="more.kiwi") {
         coinmaster shop=$coinmaster[Kiwi Kwiki Mart];
         int [item] recipe=sell_cost(shop,work.product);
         int copies=max(1,work.batch);
-        if (work.parameters=="" || smmIRKiwiCostKey(recipe)!=work.parameters || !is_accessible(shop)
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.allowed_turns!=0 || work.batch<0
+            || work.product==$item[none] || work.product.seller!=shop
+            || work.parameters=="" || smmIRKiwiCostKey(recipe)!=work.parameters || !is_accessible(shop)
             || !smmIRKiwiMayPay(recipe,copies) || work.counter!="kiwiBuys"
             || !smmIRKiwiDailyAllowed(work.product,copies,smmIRDayCount("kiwiBuys"),smmIRSetting("kiwiBuyCap",5).to_int(),get_property("_miniKiwiIntoxicatingSpiritsBought").to_boolean())) return false;
-        int before=item_amount(work.product);
+        int before=item_amount(work.product); int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         int [item] inputBefore;
         foreach input in recipe inputBefore[input]=item_amount(input);
         boolean kiwiBought=buy(shop,copies,work.product); // captured: a short buy still books what arrived
         // Count what actually arrived, even when it is fewer than planned.
         smmIRDayBump(work.counter,item_amount(work.product)-before);
         foreach input, amount in recipe if (inputBefore[input]-item_amount(input)!=amount*copies) return false;
-        return kiwiBought && item_amount(work.product)==before+copies;
+        return kiwiBought && item_amount(work.product)==before+copies
+            && (work.product!=$item[mini kiwi intoxicating spirits] || get_property("_miniKiwiIntoxicatingSpiritsBought").to_boolean())
+            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && !handling_choice() && current_round()==0;
     }
     if (work.kind=="more.create") {
         int copies=max(1,work.batch);
-        if (creatable_amount(work.product)<copies) return false;
+        if (my_id()<1 || current_round()>0 || handling_choice() || work.allowed_turns!=0 || work.batch<0
+            || work.product==$item[none] || creatable_amount(work.product)<copies) return false;
         if (work.choice_id==1510) {
+            if (!(get_campground() contains $item[A Guide to Burning Leaves]) || work.counter!="leafCrafts") return false;
+            if (!smmIRLeafCraftAllowed(work.product,copies,smmIRDayCount("leafCrafts"),smmIRSetting("leafCraftCap",5).to_int())) return false;
             int cost=get_ingredients(work.product)[$item[inflammable leaf]]*copies;
             if (cost<1 || !smmIRMayConsume($item[inflammable leaf],cost)
                 || item_amount($item[inflammable leaf])-max(0,smmIRSetting("leafReserve",0).to_int())<cost) return false;
+        } else if (work.choice_id==1537) {
+            if (get_workshed()!=$item[TakerSpace letter of Marque] || !get_property("_takerSpaceSuppliesDelivered").to_boolean()
+                || work.counter!="" || !smmIRTakerSupplyReady(work.product,copies)) return false;
+        } else {
+            return false;
         }
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         // The workshed and leaf pile leave their page open after a request.
         smmIRWalkAway(work.choice_id);
         int made=smmIRCreateBatch(copies,work.product);
         smmIRWalkAway(work.choice_id);
         // Count what was actually made, even when it is fewer than planned.
         if (work.counter!="") smmIRDayBump(work.counter,made);
-        return made>=copies;
+        return made>=copies && total_turns_played()==turns && my_adventures()==adventures
+            && my_meat()==meat && !handling_choice() && current_round()==0;
     }
     return false;
 }
