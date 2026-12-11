@@ -17,6 +17,7 @@ SmmRPResource [string] smmIRResources() {
     pools["route.paid"]=new SmmRPResource("Remaining route turn budget",min(my_adventures(),smmIRPaidRemaining()),true,"");
     pools["route.coins"]=new SmmRPResource("Coins above savings reserve",max(0,item_amount($item[Interesting Coin])-max(1,smmIRSetting("coinReserve",10000000).to_int())),true,"");
     pools["route.bones"]=new SmmRPResource("Bones above reserve",max(0,item_amount($item[knucklebone])-max(0,smmIRSetting("boneReserve",0).to_int())),true,"");
+    pools["route.embers"]=new SmmRPResource("Embers above reserve",max(0,min(get_property("availableSeptEmbers").to_int(),smmRPSpendable("embers",smmIROwner,pools,smmRPReservations()))-max(0,smmIRSetting("emberReserve",0).to_int())),pools["embers"].known,"");
     pools["route.locket"]=new SmmRPResource("Locket reminiscences",max(0,3-count(cllMonstersFought(false))),true,"");
     pools["route.emberHulk"]=new SmmRPResource("Daily Embering Hulk",get_property("_emberingHulkFought").to_boolean() ? 0 : 1,true,"");
     pools["route.liver"]=new SmmRPResource("Available liver",max(0,inebriety_limit()-my_inebriety()),true,"");
