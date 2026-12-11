@@ -3,7 +3,43 @@ boolean smmDailyRocketAllowed(boolean ronin, int copies, int effectTurns) {
 	return !ronin && copies > 0 && effectTurns <= 0;
 }
 
+// Used when the coming fight is not known (no zone, a summoned or copied
+// monster): 60% of maximum HP, as before 2026-12-11.
 int smmDailyCombatHpTarget(int maximum) { return max(1, ceil(maximum * 0.6)); }
+
+// The HP to hold before a known fight (Sacha, 2026-12-11: top up just before
+// the fight, to what it can cost, not to maximum). The combat script's HP
+// abort line (abortPercent of the final outfit's maximum), plus the worst
+// expected hit of the zone's monsters for every round planned, plus one.
+// Capped at maximum. damagePerRound < 0 means the fight is unknown.
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
+	if (damagePerRound < 0) return smmDailyCombatHpTarget(maximum);
+	int line = ceil(maximum * max(0, min(100, abortPercent)) / 100.0);
+	return max(1, min(maximum, line + damagePerRound * max(1, rounds) + 1));
+}
+
+// The highest "abort hppercentbelow" a monster meets in ccs/unrestricted.ccs:
+// its own section or the global prefix's setup_aborts. ASH cannot read a CCS
+// file, so tests/smmdaily-tests.sh checks this table against the file. Any
+// other combat script gets 50, the global prefix line in ccs/default.ccs.
+// unrestricted's monster sections are matched by exact name, as KoLmafia does
+// first; the rest of its monsters get 25, the class setups' line, which is
+// above the Turtle Tamer's active 10 so a class change stays covered.
+int [string] smmDailyCcsHpAbortTable = {
+	"convention hall lobby": 50,
+	"lov enforcer": 25,
+	"shadow cauldron": 50,
+	"shadow matrix": 50,
+	"shadow orrery": 50,
+	"shadow scythe": 50,
+	"shadow spire": 66,
+	"shadow tongue": 50,
+};
+int smmDailyCcsHpAbortPercent(string ccs, string monsterName) {
+	if (ccs.to_lower_case() != "unrestricted") return 50;
+	string key = monsterName.to_lower_case();
+	return (smmDailyCcsHpAbortTable contains key) ? max(25, smmDailyCcsHpAbortTable[key]) : 25;
+}
 
 boolean smmDailyCollectionEligible(boolean unbuyable, boolean displayable, boolean known, int missing) {
  return unbuyable && displayable && known && missing > 0;

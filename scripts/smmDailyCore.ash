@@ -91,6 +91,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("combatMpBudget", "5000", "unused since 2026-12-03: overdrunk fights use owned MP restorers only and buy none")
 	&& smmDDeclare("accessTolerancePercent", "0", "how much further above its average sale price the day's ticket to Dinseylandfill may be bought, in percent, 0 to 10, on top of the 10% every buy may pay. The ticket opens garbo's Barf Mountain turns: while it is held, garbo's paid turns and the nightcap do not run. 0 keeps the general price cap")
 	&& smmDDeclare("mpLow", "400", "no task starts under this much MP while a free restore is left")
+	&& smmDDeclare("healRounds", "5", "rounds of the worst expected hit of a zone's monsters to heal for before a fight, on top of the combat script's HP abort line")
 	&& smmDDeclare("rolloverBufferMin", "10", "no turn-spending task starts this close to rollover")
 	&& smmDDeclare("garboFence", "false", "true closets smm.daily.fenceItems while garbo runs; false (Sacha's choice, 2026-11-30) leaves garbo every item, the Cincho de Mayo included")
 	&& smmDDeclare("fenceItems", "drum machine|Special Seasoning|inflammable leaf|Cincho de Mayo", "items closeted while garbo runs, separated by |. The Cincho de Mayo keeps garbo from spending the free rests and Cinch, which are kept for Fiesta Exits")

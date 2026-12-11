@@ -287,6 +287,22 @@ done
 if grep -q "^smm\.daily\.runner" "$prefs"; then fail "smm.daily.runner must not be a shared setting: only one machine runs the day"
 else pass "smm.daily.runner is not shared"; fi
 
+# --- 7b. HP abort lines -------------------------------------------------------
+
+# smmDailyCcsHpAbortTable (scripts/smmDailyPolicy.ash) copies the "abort
+# hppercentbelow" lines of ccs/unrestricted.ccs, which ASH cannot read. Every
+# monster section above the class line (25) must be in the table at its value,
+# and no global prefix line may be above 25.
+ccs_lines="$(awk '/^\[/{sec=$0; sub(/^\[ */,"",sec); sub(/ *\]$/,"",sec)} /abort hppercentbelow/{match($0,/[0-9]+/); print sec "|" substr($0,RSTART,RLENGTH)}' "$REPO/ccs/unrestricted.ccs" | grep -v "^this is to make sure")"
+abort_ok=1
+while IFS='|' read -r sec pct; do
+	[ -n "$sec" ] || continue
+	if [ "$sec" = "global prefix" ]; then [ "$pct" -le 25 ] || { fail "ccs/unrestricted.ccs global prefix aborts under $pct%, above the 25% smmDailyCcsHpAbortPercent assumes"; abort_ok=0; }; continue; fi
+	[ "$pct" -le 25 ] && continue
+	grep -qF "\"$sec\": $pct," "$REPO/scripts/smmDailyPolicy.ash" || { fail "smmDailyCcsHpAbortTable lacks \"$sec\": $pct from ccs/unrestricted.ccs"; abort_ok=0; }
+done <<<"$ccs_lines"
+[ $abort_ok -eq 1 ] && pass "smmDailyCcsHpAbortTable matches the HP abort lines in ccs/unrestricted.ccs"
+
 # --- 8. diet.ash -------------------------------------------------------------
 
 out="$(mafia "verify diet.ash")"

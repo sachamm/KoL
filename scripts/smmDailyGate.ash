@@ -453,10 +453,42 @@ boolean smmDCureBeatenUp() {
 	return have_effect($effect[Beaten Up]) <= 0;
 }
 
-// Called after the final outfit change, immediately before opening a fight.
+// What the coming fight in a zone can cost: the worst expected_damage() of
+// the monsters the zone can show (appearance rate above 0), read in the
+// outfit worn now, so after the last outfit change. KoLmafia works out a
+// scaling monster's attack from today's stats, so this holds after an
+// ascension too. -1 when the fight is not known.
+int smmDTestZoneDamage = -2; // offline tests only; -2 reads the game
+int smmDZoneDamagePerRound(location loc) {
+	if (smmDTestZoneDamage > -2) return smmDTestZoneDamage;
+	if (loc == $location[none]) return -1;
+	float [monster] rates = appearance_rates(loc);
+	int worst = -1;
+	foreach i, m in get_monsters(loc)
+		if (rates[m] > 0) worst = max(worst, expected_damage(m));
+	return worst;
+}
+int smmDZoneHpAbortPercent(location loc) {
+	string ccs = get_property("customCombatScript");
+	int worst = smmDailyCcsHpAbortPercent(ccs, "");
+	if (loc == $location[none]) return worst;
+	foreach i, m in get_monsters(loc) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string()));
+	return worst;
+}
+
+// HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
+int smmDFightHpTarget(location loc, int atLeast) {
+	int target = smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent(loc), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"));
+	return min(my_maxhp(), max(target, atLeast));
+}
+
+// Called after the final outfit change, immediately before opening a fight
+// in loc ($location[none] when the fight is not a zone's: 60% of maximum).
+// Heals only to what the fight can cost (smmDFightHpTarget), never to maximum
+// for its own sake; KoLmafia's own hpAutoRecovery is off on Tquilla.
 // Free recovery first; only the bounded overdrunk fallback may buy medicine.
 // Campsite rests are never used.
-void smmDCombatPrepare() {
+void smmDCombatPrepare(location loc, int atLeast) {
 	smmDRequireActiveDay();
 	if (get_property("smm.daily.active") == "" || current_round() > 0 || handling_choice()) return;
 	string grind = get_property("_smm.grind.active");
@@ -465,7 +497,7 @@ void smmDCombatPrepare() {
  smmDFreeMP(min(my_maxmp(), max(100, smmDSettingInt("mpLow"))));
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	if (smmDDeliberateBeatenUp(have_effect($effect[Beaten Up]), get_property("lastEncounter"))) smmDCureBeatenUp();
-	int target = smmDailyCombatHpTarget(my_maxhp());
+	int target = smmDFightHpTarget(loc, atLeast);
  // Enough MP for the Cocoons the heal needs (1,000 HP each), plus 100 for the fight.
  if (have_skill($skill[Cannelloni Cocoon]))
   smmDOverdrunkMP(100 + ceil(max(0, target - my_hp()) / 1000.0) * mp_cost($skill[Cannelloni Cocoon]));
@@ -474,6 +506,10 @@ void smmDCombatPrepare() {
 	if (!healingReady || my_hp() < target)
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
 }
+void smmDCombatPrepare(location loc) { smmDCombatPrepare(loc, 0); }
+// The between-battle script's call: KoLmafia has set my_location() to the
+// zone about to be adventured in.
+void smmDCombatPrepare() { smmDCombatPrepare(my_location(), 0); }
 
 // Before each task: no task starts nearly out of MP while a free restore is
 // left. The line is low on purpose. Today's burnMP spends MP down to about
