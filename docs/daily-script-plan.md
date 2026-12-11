@@ -1,5 +1,7 @@
 # Daily script plan
 
+> **Historical (2026-11-23):** Superseded by the council-approved [Maximized Daily Goals Plan (`smmdaily` v2)](maximize-daily-goals-plan.md) on 2026-12-11. Retained for historical record and links to the original council papers.
+
 This is the plan for `smmDaily`, a new daily script for Tquilla that will replace `dailyGrind()` over a few weeks. **Nothing in it has been run in KoLmafia yet.**
 
 ## How this plan was made
