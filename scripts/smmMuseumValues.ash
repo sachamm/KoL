@@ -58,3 +58,114 @@ void smmMVExport(boolean [item] requested,string output) {
  if (!json.buffer_to_file(output)) abort("Could not write the JSON preview; evidence retained.");
  print("Wrote "+known+" marginal values to data/"+output+" and its evidence TSV. Review both before installing values as garbo_item_values.json; values change as stock, ranks and liquidity change.","blue");
 }
+
+// Offline calibration helpers: pure functions that derive implied Meat-per-Museum-place
+// bounds (c*) and realised-sales liquidation deltas without mutating account settings.
+record SmmMVPlaceGap {
+ boolean valid;
+ int quantity;
+ int unitPrice;
+ float points;
+};
+
+record SmmMVPlaceBounds {
+ boolean known;
+ int validGaps;
+ int rejectedGaps;
+ int gapsFunded;
+ float marginalPlacePrice;
+ float nextUnaffordablePlacePrice;
+ float minPlacePrice;
+ float maxPlacePrice;
+ string reason;
+};
+
+SmmMVPlaceBounds smmMVCalibratePlacePrice(SmmMVPlaceGap [int] gaps, int budget) {
+ SmmMVPlaceBounds result;
+ if (budget < 0) {
+  result.reason = "negative budget cannot calibrate Museum place price";
+  return result;
+ }
+ SmmMVPlaceGap [int] clean;
+ foreach i, g in gaps {
+  if (!g.valid || g.quantity <= 0 || g.unitPrice <= 0 || g.points <= 0.0 || g.quantity > 1000000000 || g.unitPrice > 1000000000) {
+   result.rejectedGaps += 1;
+   continue;
+  }
+  clean[count(clean)] = g;
+ }
+ result.validGaps = count(clean);
+ if (result.validGaps == 0) {
+  result.reason = "no valid buyable Museum gaps supplied";
+  return result;
+ }
+ sort clean by (value.quantity * 1.0 * value.unitPrice) / value.points;
+ int remaining = budget;
+ foreach i, g in clean {
+  int totalCost = g.quantity * g.unitPrice;
+  float pricePerPoint = (totalCost * 1.0) / g.points;
+  if (i == 0) result.minPlacePrice = pricePerPoint;
+  result.maxPlacePrice = pricePerPoint;
+  if (totalCost <= remaining) {
+   remaining -= totalCost;
+   result.gapsFunded += 1;
+   result.marginalPlacePrice = pricePerPoint;
+  } else if (result.nextUnaffordablePlacePrice <= 0.0) {
+   result.nextUnaffordablePlacePrice = pricePerPoint;
+  }
+ }
+ result.known = true;
+ if (result.gapsFunded == 0) result.reason = "budget funds no whole gap; nextUnaffordablePlacePrice is the lower frontier";
+ else if (result.nextUnaffordablePlacePrice <= 0.0) result.reason = "budget funds all supplied gaps; marginalPlacePrice is the upper observed bound";
+ else result.reason = "calibrated c* bracket [marginalPlacePrice, nextUnaffordablePlacePrice] from supplied gaps";
+ return result;
+}
+
+record SmmMVLiquidCalibration {
+ boolean valid;
+ float marketDailyRate;
+ float realisedDailyRate;
+ float realisedShare;
+ float clampedShare;
+ float realisedUnitPrice;
+ float priceRatio;
+ int modeledCapacity;
+ int calibratedCapacity;
+ int capacityDelta;
+ float shareDelta;
+ string reason;
+};
+
+SmmMVLiquidCalibration smmMVCalibrateLiquidation(int observedUnitsSold, int observedMeat, int observedDays, int marketVolume14Days, int quotedPrice, int currentHorizonDays, float currentShare) {
+ SmmMVLiquidCalibration result;
+ if (observedDays <= 0 || marketVolume14Days <= 0 || quotedPrice <= 0 || observedUnitsSold < 0 || observedMeat < 0) {
+  result.reason = "invalid or missing liquidation calibration inputs";
+  return result;
+ }
+ if (observedUnitsSold > 0 && observedMeat <= 0) {
+  result.reason = "positive realised sales require positive realised Meat proceeds";
+  return result;
+ }
+ if (observedUnitsSold == 0 && observedMeat > 0) {
+  result.reason = "positive Meat proceeds require positive realised units sold";
+  return result;
+ }
+ result.marketDailyRate = marketVolume14Days / 14.0;
+ result.realisedDailyRate = observedUnitsSold / (observedDays * 1.0);
+ result.realisedShare = min(1.0, max(0.0, result.realisedDailyRate / result.marketDailyRate));
+ result.clampedShare = min(0.25, max(0.0, result.realisedShare));
+ if (observedUnitsSold > 0) {
+  result.realisedUnitPrice = observedMeat / (observedUnitsSold * 1.0);
+  result.priceRatio = result.realisedUnitPrice / (quotedPrice * 1.0);
+ }
+ float boundedCurrentShare = min(0.25, max(0.0, currentShare));
+ result.modeledCapacity = smmDailyLiquidCapacity(marketVolume14Days, currentHorizonDays, boundedCurrentShare);
+ result.calibratedCapacity = smmDailyLiquidCapacity(marketVolume14Days, currentHorizonDays, result.clampedShare);
+ result.capacityDelta = result.calibratedCapacity - result.modeledCapacity;
+ result.shareDelta = result.clampedShare - boundedCurrentShare;
+ result.valid = true;
+ if (observedUnitsSold == 0) result.reason = "zero realised turnover in observation window; calibrated share is 0";
+ else if (result.realisedShare > 0.25) result.reason = "realised share exceeds policy ceiling; clamped to 0.25";
+ else result.reason = "calibrated liquidation share and price ratio from realised sales";
+ return result;
+}
