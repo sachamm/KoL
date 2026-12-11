@@ -80,6 +80,13 @@ ln -sf "$RUNTIME"/ext/Bastille/data/* "$RUNTIME/data/"
 # the working tree.
 for f in "$REPO"/data/*; do rm -f "$RUNTIME/data/$(basename "$f")"; cp -R "$f" "$RUNTIME/data/"; done
 
+# Native user preferences are unavailable logged out. Compile the production
+# redirect mood helpers against the fixture's fake mood API instead.
+{ printf 'import <smmRedirectMoodFake.ash>\n'
+  sed -n '/^void saveRedirectMood()/,/^}/p' "$REPO/scripts/smmAutomation.ash"
+  sed -n '/^void restoreRedirectMood()/,/^}/p' "$REPO/scripts/smmAutomation.ash"
+} > "$RUNTIME/scripts/smmRedirectMoodUnderTest.ash"
+
 mafia() { # mafia <gCLI command>...   The empty first line answers the login prompt.
 	# SMM_TZ=<zone> runs KoLmafia in that time zone.
 	( cd "$RUNTIME" && { printf '\n'; printf '%s\n' "$@"; printf 'exit\n'; } \
@@ -232,6 +239,16 @@ for scenario in write garbo pending ambiguous corrupt conflict; do
 done
 
 # --- 3. the plan prints logged out, start to finish --------------------------
+
+out="$(mafia 'smmRedirectMoodTest normal')"
+if grep -q 'PASS smmRedirectMoodTest:' <<<"$out"; then pass "$(grep 'PASS smmRedirectMoodTest:' <<<"$out")"
+else fail "smmRedirectMoodTest"; tail -12 <<<"$out"; fi
+out="$(mafia 'smmRedirectMoodTest abort')"
+if grep -q 'REDIRECT_MOOD_EXPECTED_ABORT' <<<"$out" && grep -q 'REDIRECT_MOOD_ABORT_RESTORED true' <<<"$out"; then pass "an ASH abort restores the original redirect mood and removes the backup"
+else fail "redirect mood abort cleanup"; tail -12 <<<"$out"; fi
+redirect_cleanup="$(sed -n '/^string redirectAdventureHelper(/,/^}/p' "$REPO/scripts/smmAutomation.ash" | sed -n '/} finally {/,/postAdventure();/p')"
+if grep -q 'restoreRedirectMood();' <<<"$redirect_cleanup"; then pass "redirectAdventureHelper restores the mood in finally before abort-prone postAdventure and goal checks"
+else fail "redirectAdventureHelper does not restore the mood before postAdventure"; fi
 
 out="$(mafia "smmdaily plan")"
 if grep -q "Phase 0: preflight" <<<"$out" && grep -q "close.report" <<<"$out"; then pass "smmdaily plan lists the whole day"
