@@ -1153,3 +1153,30 @@ The following close reported `SMM_DAILY_RESULT COMPLETE`, retained the
 7,264-Meat spending warning, and preserved 1,483,273 turns, 5 adventures,
 91,660,566 Meat and 534 MP. Ownership and login hooks were restored on exit.
 This assisted continuation is not one of the five unattended acceptance days.
+
+### Audit value calibration guards and offline tooling
+
+`smmDTPoolUnitValue` and `smmDTPoolProblem` (`scripts/smmDailyTasks.ash`) now
+fail closed when an item quote is missing, zero or out of bounds, when the
+Shadow Rift benchmark (`smm.forcedNC.riftValue`) is non-positive or out of
+bounds, or when a `force/N` divisor is invalid: unmeasured or unquoted pools
+stay explicitly unvalued instead of reporting `0 Meat unspent`. In `smmDTAudit`,
+`smmAuditGuardMarginal` (`scripts/smmAuditCalibration.ash`) forces shared-pool
+marginal deltas to `unknown` whenever `smmIRGenerate()` pruned candidates
+(`smmIRCandidatesPruned`) or did not establish an optimal baseline.
+
+For offline calibration against observed section 7 measurements without
+mutating live preferences or fabricating values:
+
+- `scripts/smmAuditCalibration.ash` provides pure read-only freshness,
+  bounds and calibration-delta helpers (`smmAuditCalibrate`,
+  `smmAuditCalibrationFresh`, `smmAuditGuardMarginal`).
+- `resources marginal-values-offline <file.txt> <resources.txt> <holds-or-dash> <owner> <turn-value> [collection-Meat-budget]` evaluates reoptimized marginal deltas against supplied offline snapshots.
+- `node tools/audit-calibration.cjs <calibration.json> [--now <epoch|iso>] [--max-age-days <n>] [--min-samples <n>] [--drift-pct <n>] [--turn-values <a,b,c>] [--rift-values <a,b>] [--json]` computes observed-vs-modeled deltas, diagnoses missing/stale/under-sampled/bounded entries, and runs sensitivity sweeps for sign flips.
+
+Covered offline in `tests/ash/smmAuditCalibrationTest.ash` and
+`tests/audit-calibration.test.cjs`. Remaining live gates: section 7 account
+measurements (realised sales volume and liquidation proceeds, buff/setup turn
+costs, carrier/replacement chain costs, forced-choice full-chain returns, and
+live garbo phase samples) remain required before updating modeled account
+values.
