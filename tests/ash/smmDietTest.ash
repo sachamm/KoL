@@ -795,6 +795,20 @@ void main() {
 	check(smmDietUnderdrunkProblem(true, 1, 23, 21) == "", "overdrunk after a skip: the finish counts as done");
 	check(smmDietUnderdrunkProblem(true, 0, 20, 21) == "", "nothing skipped: the existing under-full nightcap policy is unchanged");
 	check(smmDietUnderdrunkProblem(false, 2, 5, 21) == "", "early phases never expect overdrinking");
+	check(smmDietFallbackMode("item", 0, 100, 100, 1000, false, "Cooking", 0, 0, 0, false, 0) == "", "zero missing needs no fallback");
+	check(smmDietFallbackMode("npc drink", 1, 100, 100, 1000, false, "", 0, 0, 0, false, 0) == "npc", "affordable unfenced NPC item uses npc mode");
+	check(smmDietFallbackMode("npc drink", 1, 100, 100, 1000, true, "", 0, 0, 0, false, 0) == "", "no-buy fence blocks NPC fallback purchase");
+	check(smmDietFallbackMode("npc drink", 1, 100, 100, 99, false, "", 0, 0, 0, false, 0) == "", "short diet budget blocks NPC fallback purchase");
+	check(smmDietFallbackMode("magical sausage", 1, 0, 111, 1000, false, "", 0, 0, 0, false, 0) == "sausage", "affordable unfenced sausage uses sausage mode");
+	check(smmDietFallbackMode("magical sausage", 1, 0, 111, 1000, true, "", 0, 0, 0, false, 0) == "", "no-buy fence blocks paid sausage grinding");
+	check(smmDietFallbackMode("Mayoflex", 1, 0, 1000, 1000, false, "", 0, 0, 0, false, 0) == "mayo", "affordable unfenced Mayo helper uses mayo mode");
+	check(smmDietFallbackMode("Mayoflex", 1, 0, 1000, 1000, true, "", 0, 0, 0, false, 0) == "", "no-buy fence blocks Mayo Clinic purchase");
+	check(smmDietFallbackAllowsCoinmasters("mayo"), "Mayo Clinic fallback keeps coinmasters enabled");
+	check(!smmDietFallbackAllowsCoinmasters("npc") && !smmDietFallbackAllowsCoinmasters("sausage") && !smmDietFallbackAllowsCoinmasters("owned-craft") && !smmDietFallbackAllowsCoinmasters(""), "non-mayo fallbacks fence coinmasters");
+	check(smmDietFallbackMode("homemade dish", 1, 0, 0, 0, true, "Cooking", 0, 0, 0, false, 0) == "owned-craft", "free owned cooking stays allowed even under no-buy fence");
+	check(smmDietFallbackMode("fancy dish", 1, 0, 0, 1000, false, "Cooking (fancy)", 0, 0, 0, false, 0) == "", "fancy cooking without free cooks is blocked before retrieve_item");
+	check(smmDietFallbackMode("paid craft", 1, 0, 0, 1000, false, "Cooking", 1, 0, 0, false, 0) == "", "paid-turn craft is blocked before retrieve_item");
+	check(smmDietFallbackMode("unmodeled fee", 1, 0, 0, 1000, false, "Meatsmithing", 0, 0, 0, false, 0) == "", "unsupported fee craft method is blocked before retrieve_item");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

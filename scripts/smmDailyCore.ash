@@ -489,6 +489,7 @@ string smmDStopRun;           // a task sets this to end the run after itself
 string smmDHookBeforeTask;    // void fn(string id): set by the gate (MP floor)
 string smmDHookRunStart;      // void fn(): set by the task files (prompt presets)
 string smmDHookRunEnd;        // void fn()
+string smmDHookInterrupted;   // void fn(string task, int beginTurns, int nowTurns): reconcile interrupted task counters
 
 string smmDPreflight() {
 	if (smmDTestMode) return "";
@@ -512,16 +513,21 @@ boolean smmDKnownSelector(string selector) {
 
 // Buying off before a task that must never spend Meat. KoLmafia sources a
 // missing item, or a restorer its own recovery wants, from NPC stores, the mall
-// and coinmasters without asking; with the three autoSatisfy settings false and
-// autoBuyPriceLimit at -1 (every automated purchase is over the limit) that
-// purchase is refused before any Meat moves. Explicit buy() calls are not
-// covered. The saved values are written to smm.daily.buyFence first, so a
-// window closed mid-task is put right at the start of the next run.
+// and coinmasters without asking; with the three autoSatisfy settings false,
+// buyScript empty, and autoBuyPriceLimit at -1 (every automated purchase is
+// over the limit) that purchase is refused before any Meat moves. Cooperative
+// and guarded repository buy() calls also check smm.daily.buyFence. The saved
+// values are written to smm.daily.buyFence first, so a window closed mid-task
+// is put right at the start of the next run.
 string kSmmDBuyFenceKey = "smm.daily.buyFence";
 string [int] kSmmDBuyFenceProps = {
- 0: "autoSatisfyWithMall", 1: "autoSatisfyWithNPCs", 2: "autoSatisfyWithCoinmasters", 3: "autoBuyPriceLimit"};
+ 0: "autoSatisfyWithMall", 1: "autoSatisfyWithNPCs", 2: "autoSatisfyWithCoinmasters", 3: "autoBuyPriceLimit", 4: "buyScript"};
 
-string smmDBuyFenceValue(string prop) { return prop == "autoBuyPriceLimit" ? "-1" : "false"; }
+string smmDBuyFenceValue(string prop) {
+ if (prop == "autoBuyPriceLimit") return "-1";
+ if (prop == "buyScript") return "";
+ return "false";
+}
 
 void smmDBuyFenceRestore() {
  string saved = smmDGet(kSmmDBuyFenceKey);
@@ -627,8 +633,10 @@ void smmDCloseInterrupted() {
 	int open = smmDJournalOpenSeq();
 	if (open == 0) return;
 	SmmDLine begin = smmDJournal[open];
-	int turns = max(0, total_turns_played() - begin.turns);
+	int nowTurns = total_turns_played();
+	int turns = max(0, nowTurns - begin.turns);
 	boolean museum = (smmDTaskIndex contains begin.task) && smmDTasks[smmDTaskIndex[begin.task]].museum;
+	if (smmDHookInterrupted != "") call void smmDHookInterrupted(begin.task, begin.turns, nowTurns);
  smmDCheckpoint(begin.task, "END", "interrupted; closed by the next run, " + turns + " turns played since it began",
   smmDGet("_smm.daily.tries." + begin.task).to_int(), false, false,
   smmDMuseumTurnsUsed() + (museum ? turns : 0), "interrupted; outcome unconfirmed");
@@ -671,6 +679,7 @@ void smmDRun(string selector) {
 	if (!dry) {
 		smmDRecoverState();
 		smmDBuyFenceRestore();
+		smmDSet("_smm.daily.garboUnguarded", "");
 		smmDSet("_smm.daily.complete", "");
 		smmDCloseInterrupted();
 		if (smmDGet("smm.daily.active") == epoch) print("smmDaily: the last run did not end cleanly.", "orange");

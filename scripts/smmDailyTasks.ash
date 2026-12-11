@@ -379,10 +379,14 @@ void smmDTGarboRun(string task, string command) {
  string acquisitionBefore=smmAcquisitionBuyAdapter;
  string craftingBefore=smmAcquisitionCraftAdapter;
  string castingBefore=smmRPCastAdapter;
+ string unguardedBefore=smmDGet("_smm.daily.garboUnguarded");
  string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
 		// Sacha's standing policy: garbo runs unguarded by default.
-		if (!smmDSettingBool("garboGuarded")) { smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; smmRPCastAdapter=""; }
+		if (!smmDSettingBool("garboGuarded")) {
+   smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; smmRPCastAdapter="";
+   smmDSet("_smm.daily.garboUnguarded", smmDEpoch());
+  }
 		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
 		if (!smmDTestMode) smmDTGarboOverrides();
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
@@ -403,6 +407,7 @@ void smmDTGarboRun(string task, string command) {
   finally {
    if (autoConfirm) smmDSet("garbo_autoUserConfirm", confirmBefore);
    smmDSet("autoSatisfyWithCloset", closetBefore);
+   smmDSet("_smm.daily.garboUnguarded", unguardedBefore);
    smmAcquisitionBuyAdapter=acquisitionBefore;
    smmAcquisitionCraftAdapter=craftingBefore;
    smmRPCastAdapter=castingBefore;
@@ -808,8 +813,10 @@ void smmDTAudit() {
        +"; "+value.reason);
   }
  }
+	smmCPrintPhaseCostReport();
 	smmDLog("close.report", "NOTE", open + " daily resources still have uses left (about " + round(openValue) + " Meat of them valued); Museum grinds used " + smmDMuseumTurnsUsed() + " of "
-		+ smmDSettingInt("museumTurns") + " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
+		+ smmDSettingInt("museumTurns") + " paid turns; completionism used " + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns")
+		+ " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
 		+ ", net " + smmSpendNet());
 }
 
@@ -964,6 +971,7 @@ boolean smmDTRegisterAll() {
 
 	smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDLRunEnd";
+	smmDHookInterrupted = "smmCOnInterrupted";
 	return true;
 }
 boolean smmDTRegistered = smmDTRegisterAll();
