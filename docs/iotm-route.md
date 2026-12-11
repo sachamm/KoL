@@ -855,7 +855,7 @@ tightened pre-execution guards, shared-pool accounting and postcondition checks:
   `allowed_turns==0`, `catalog.credits` reservation and turn/adventure/Meat
   postcondition checks.
 
-`tests/ash/smmIotmMoreTest.ash` adds 62 offline checks covering these workers
+`tests/ash/smmIotmMoreTest.ash` adds 49 offline checks covering these workers
 and helpers alongside the existing `smmIotmCatalogueTest`, `smmIotmKiwiTest`,
 `smmIotmLeavesTest`, `smmIotmPhotoTest` and `smmIotmShopGearTest` fixtures.
 Live in-game acceptance of the `more.*` workers (a fresh Photo Booth prop/effect

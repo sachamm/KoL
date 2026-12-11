@@ -313,9 +313,13 @@ boolean smmIRLeafFightReady(SmmIRWork work) {
         && smmIRMayConsume($item[inflammable leaf],work.option);
 }
 
+boolean [item] smmIRLeafCraftItems() {
+    return $items[autumnic bomb,distilled resin,autumnal aegis,lit leaf lasso,forest canopy bed,autumnic balm,day shortener,coping juice];
+}
+
 boolean smmIRLeafCraftAllowed(item product, int copies, int used, int cap) {
     if (copies<1 || used<0 || copies>max(0,cap)-used) return false;
-    return ($items[autumnic bomb,distilled resin,autumnal aegis,lit leaf lasso,forest canopy bed,autumnic balm,day shortener,coping juice]) contains product;
+    return smmIRLeafCraftItems() contains product;
 }
 
 void smmIRGenerateLeafFights() {
@@ -351,7 +355,7 @@ void smmIRGenerateLeaves() {
     if (crafts<1) return;
     int reserve=max(0,smmIRSetting("leafReserve",0).to_int());
     boolean held;
-    foreach it in $items[autumnic bomb,distilled resin,autumnal aegis,lit leaf lasso,forest canopy bed,autumnic balm,day shortener,coping juice] {
+    foreach it in smmIRLeafCraftItems() {
         int cost=get_ingredients(it)[leaf];
         if (cost<1 || item_amount(leaf)-reserve<cost || creatable_amount(it)<1) continue;
         if (!smmIRMayConsume(leaf,cost)) { held=true; continue; }
@@ -519,7 +523,8 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
     }
     if (work.kind=="more.leaves.fight") {
         if (!smmIRLeafFightReady(work)) return false;
-        if (work.companion!=$familiar[none] && (my_familiar()!=work.companion || equipped_item($slot[familiar])!=work.companion_equipment)) return false;
+        if (work.companion!=$familiar[none] && (my_familiar()!=work.companion
+            || (work.companion_equipment!=$item[none] && equipped_item($slot[familiar])!=work.companion_equipment))) return false;
         int used=get_property("_leafMonstersFought").to_int(); int leaves=item_amount($item[inflammable leaf]);
         int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         string page=smmIRVisit("campground.php?preaction=leaves");

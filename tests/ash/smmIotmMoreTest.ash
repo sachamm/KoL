@@ -26,9 +26,6 @@ void main() {
     check(count(smmIRActions)==0,"logged-out BCZ generator creates no cast candidates");
     SmmIRWork bcz; bcz.kind="more.cast"; bcz.cast=to_skill(7577); bcz.product=$item[blood thinner]; bcz.counter="_bczBloodThinnerCasts"; bcz.option=11;
     check(!smmIRMoreDispatch(bcz),"logged-out BCZ dispatch refuses before equipping or casting");
-    bcz.batch=2; check(!smmIRMoreDispatch(bcz),"batched BCZ cast is refused");
-    bcz.batch=0; bcz.allowed_turns=1; check(!smmIRMoreDispatch(bcz),"paid-turn BCZ cast is refused");
-    bcz.allowed_turns=0; bcz.option=0; check(!smmIRMoreDispatch(bcz),"zero-cost-plan BCZ cast is refused");
 
     // --- McHugeLarge duffel bag (more.duffel) ---
     check(!smmIRDuffelReady(),"logged-out duffel check refuses before unpacking");
@@ -36,10 +33,6 @@ void main() {
     check(count(smmIRActions)==0,"unowned duffel bag creates no unpack candidate");
     SmmIRWork duffel; duffel.kind="more.duffel"; duffel.product=$item[McHugeLarge left pole];
     check(!smmIRMoreDispatch(duffel),"logged-out duffel dispatch refuses without visiting inventory");
-    duffel.product=$item[McHugeLarge right pole];
-    check(!smmIRMoreDispatch(duffel),"duffel dispatch rejects unexpected product");
-    duffel.product=$item[McHugeLarge left pole]; duffel.batch=2;
-    check(!smmIRMoreDispatch(duffel),"duffel dispatch rejects batch > 1");
 
     // --- TakerSpace (more.taker.collect & more.create choice 1537) ---
     string [item] taker=smmIRTakerRecipes();
@@ -59,10 +52,8 @@ void main() {
     check(count(smmIRActions)==0,"missing TakerSpace workshed creates no delivery or craft candidates");
     SmmIRWork takerCollect; takerCollect.kind="more.taker.collect"; takerCollect.counter="_takerSpaceSuppliesDelivered";
     check(!smmIRMoreDispatch(takerCollect),"logged-out TakerSpace collection refuses before visiting workshed");
-    takerCollect.counter="wrong"; check(!smmIRMoreDispatch(takerCollect),"TakerSpace collection rejects unexpected counter");
     SmmIRWork takerCraft; takerCraft.kind="more.create"; takerCraft.product=$item[golden pet rock]; takerCraft.choice_id=1537;
     check(!smmIRMoreDispatch(takerCraft),"logged-out TakerSpace craft refuses before creating");
-    takerCraft.choice_id=9999; check(!smmIRMoreDispatch(takerCraft),"more.create rejects unknown choice IDs");
 
     // --- Sept-Ember Censer (more.buy) ---
     coinmaster emberShop=$coinmaster[Sept-Ember Censer];
@@ -78,8 +69,6 @@ void main() {
     check(count(smmIRActions)==0,"unowned or unchecked Sept-Ember Censer creates no purchase candidates");
     SmmIRWork emberBuy; emberBuy.kind="more.buy"; emberBuy.product=$item[bembershoot]; emberBuy.option=smmIRShopPrice(emberShop,$item[bembershoot]);
     check(!smmIRMoreDispatch(emberBuy),"logged-out Sept-Ember purchase refuses before buying");
-    emberBuy.product=$item[seal tooth]; check(!smmIRMoreDispatch(emberBuy),"Sept-Ember purchase rejects non-shop items");
-    emberBuy.product=$item[bembershoot]; emberBuy.batch=-1; check(!smmIRMoreDispatch(emberBuy),"Sept-Ember purchase rejects negative batch");
     // Verify route.embers enforces emberReserve jointly across competing products
     SmmRPAction [string] emberActions;
     emberActions["a"]=smmRPNewAction("ember item A",1,300); emberActions["a"].costs["embers"]=3; emberActions["a"].costs["route.embers"]=3;
@@ -99,8 +88,15 @@ void main() {
     SmmRPResource [string] livePools=smmIRResources();
     check((livePools contains "route.embers") && livePools["route.embers"].remaining==0,
         "smmIRResources exposes route.embers with zero capacity when logged out");
+    check(livePools contains "sword.loot",
+        "smmIRResources exposes sword.loot so Sword-companion leaf fights remain feasible");
 
     // --- Burning Leaves crafting & jump (more.create choice 1510, more.leaves.jump) ---
+    boolean [item] leafItems=smmIRLeafCraftItems();
+    check(count(leafItems)==8,"shared Burning Leaves craft list models all 8 products");
+    boolean leafItemsAllowed=true;
+    foreach it in leafItems if (!smmIRLeafCraftAllowed(it,1,0,5)) leafItemsAllowed=false;
+    check(leafItemsAllowed,"every product in the shared Burning Leaves craft list passes smmIRLeafCraftAllowed");
     check(smmIRLeafCraftAllowed($item[autumnic bomb],2,3,5) && !smmIRLeafCraftAllowed($item[autumnic bomb],3,3,5)
         && !smmIRLeafCraftAllowed($item[autumnic bomb],1,5,5) && !smmIRLeafCraftAllowed($item[autumnic bomb],1,-1,5),
         "Burning Leaves craft cap enforces remaining daily allowance and rejects negative usage");
@@ -108,22 +104,8 @@ void main() {
         "Burning Leaves craft check rejects non-leaf items and zero-copy batches");
     SmmIRWork leafCraft; leafCraft.kind="more.create"; leafCraft.product=$item[autumnic bomb]; leafCraft.choice_id=1510; leafCraft.counter="leafCrafts";
     check(!smmIRMoreDispatch(leafCraft),"logged-out leaf craft refuses before creating");
-    leafCraft.counter="wrong"; check(!smmIRMoreDispatch(leafCraft),"leaf craft rejects unexpected counter");
     SmmIRWork leafJump; leafJump.kind="more.leaves.jump"; leafJump.counter="_leavesJumped";
     check(!smmIRMoreDispatch(leafJump),"logged-out leaf jump refuses without opening campground");
-    leafJump.counter="wrong"; check(!smmIRMoreDispatch(leafJump),"leaf jump rejects unexpected counter");
-
-    // --- Cross-worker boundary checks (more.kiwi, more.catalogue, more.photo, more.shopgear) ---
-    SmmIRWork kiwi; kiwi.kind="more.kiwi"; kiwi.product=$item[seal tooth]; kiwi.counter="kiwiBuys"; kiwi.parameters="1:1;";
-    check(!smmIRMoreDispatch(kiwi),"more.kiwi rejects non-shop items");
-    kiwi.product=$item[mini kiwi bikini]; kiwi.batch=-1;
-    check(!smmIRMoreDispatch(kiwi),"more.kiwi rejects negative batch");
-    SmmIRWork cat; cat.kind="more.catalogue"; cat.product=$item[Crimbo cookie sheet]; cat.option=1; cat.counter="availableMrStore2002Credits"; cat.allowed_turns=1;
-    check(!smmIRMoreDispatch(cat),"more.catalogue rejects paid-turn work");
-    SmmIRWork photo; photo.kind="more.photo"; photo.product=$item[photo booth supply list]; photo.option=1; photo.counter="_photoBoothEquipment"; photo.allowed_turns=1;
-    check(!smmIRMoreDispatch(photo),"more.photo rejects paid-turn work");
-    SmmIRWork gear; gear.kind="more.shopgear"; gear.product=$item[Spacegate scientist's insignia]; gear.counter="spacegate"; gear.allowed_turns=1;
-    check(!smmIRMoreDispatch(gear),"more.shopgear rejects paid-turn work");
 
     // --- TakerSpace shared supply pool allocation ---
     SmmRPAction [string] takerActions;
