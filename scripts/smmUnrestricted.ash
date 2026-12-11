@@ -4333,6 +4333,7 @@ void burn_sausages(boolean doNotOvereat) {
 			string [string] savedBuy;
 			foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit", "\\|")
 				savedBuy[prop] = get_property(prop);
+			int sausageMeatBefore = my_meat();
 			boolean madeOk = false;
 			try {
 				set_property("autoSatisfyWithMall", "false");
@@ -4343,6 +4344,9 @@ void burn_sausages(boolean doNotOvereat) {
 				madeOk = cli_execute("make " + sausagesToMake + " magical sausage");
 			} finally {
 				foreach prop, value in savedBuy set_property(prop, value);
+				int sausageSpent = max(0, sausageMeatBefore - my_meat());
+				if (sausageSpent > 0 && smmSpendStarted())
+					set_property(kSmmSpendOperatingKey, smmSpendOperating() + sausageSpent);
 			}
 			if (!madeOk) abort("failed while MAKING sausages");
 		}
@@ -8140,7 +8144,7 @@ void outOfRonin() {
 		if (tankSpent > 0 && smmSpendStarted())
 			set_property(kSmmSpendOperatingKey, smmSpendOperating() + tankSpent);
 	} else if (available_amount($item[makeshift SCUBA gear]) < 1)
-		print("afterRonin: Old Man scuba tank purchase URL held by fence or daily allowance", "orange");
+		print("outOfRonin: Old Man scuba tank purchase URL held by fence or daily allowance", "orange");
 
 	checkIfRunningOut($item[saltwaterbed], 50);
 	if (have_item($item[saltwaterbed]))

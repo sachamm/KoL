@@ -250,7 +250,7 @@ int smmSpendSalesVolume(item it) {
 // remaining budget. Returns the Meat actually spent, measured, not estimated.
 int smmSpendBuy(SmmSpendOffer offer, string reason) {
 	if (get_property("smm.daily.buyFence") != "") {
-		print("Spending: no-buy fence active; refused " + offer.it + " (" + reason + ")", "orange");
+		print("Spending: no-buy fence active; refused " + offer.it + " (" + reason + "; run smmdaily or smmdaily reset if left by a crash)", "orange");
 		return 0;
 	}
 	int budget = smmSpendBudget();
@@ -313,7 +313,7 @@ int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
  if (my_id().to_int() < 1 || quantity < 1 || it == $item[none] || current_round() > 0 || handling_choice()) return 0;
  boolean fenced = get_property("smm.daily.buyFence") != "";
  if (fenced) {
-  print("Spending: no-buy fence active; refused " + it + " (" + reason + ")", "orange");
+  print("Spending: no-buy fence active; refused " + it + " (" + reason + "; run smmdaily or smmdaily reset if left by a crash)", "orange");
   return 0;
  }
  float average = smmSpendAveragePrice(it);
@@ -339,12 +339,12 @@ int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
  return buy(quantity, it, limit);
 }
 
-// Owned-only native HP recovery: fences all automatic purchasing and buyScript
-// around restore_hp() so independent scripts never buy HP restorers.
+// Owned-only native HP recovery: fences all automatic purchasing, buyScript,
+// and recoveryScript around restore_hp() so independent scripts never buy HP restorers.
 boolean smmSpendRestoreOwnedHP(int target) {
  if (my_id().to_int() < 1) return false;
  string [string] saved;
- foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit", "\\|")
+ foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit|recoveryScript", "\\|")
   saved[prop] = get_property(prop);
  try {
   set_property("autoSatisfyWithMall", "false");
@@ -352,6 +352,7 @@ boolean smmSpendRestoreOwnedHP(int target) {
   set_property("autoSatisfyWithCoinmasters", "false");
   set_property("buyScript", "");
   set_property("autoBuyPriceLimit", "-1");
+  set_property("recoveryScript", "");
   return restore_hp(target);
  } finally {
   foreach prop, value in saved set_property(prop, value);
