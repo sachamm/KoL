@@ -962,23 +962,12 @@ int smmCReconcileInterrupted(string task, int beginTurns, int nowTurns) {
 		smmDSet(kSmmCActiveKey, "");
 		return phaseAdd;
 	}
-	if (taskMode == "") return 0;
-	// Hard crash before any active/settled marker reached disk: charge elapsed
-	// turns conservatively, bounded by remaining mode/phase cap so post-crash
-	// manual/garbo turns cannot blow past the cap.
-	string modeKey = smmCModeTurnsKey(taskMode);
-	int curPhase = smmDGet(kSmmCTurnsKey).to_int();
-	int curMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
-	int capLeft = max(0, smmDSettingInt("completionTurns") - curPhase);
-	if (taskMode == "leprecondo") capLeft = min(capLeft, max(0, smmDSettingInt("completionLeprecondoTurns") - curMode));
-	else if (taskMode == "heartstone") capLeft = min(capLeft, max(0, smmDSettingInt("completionHeartstoneTurns") - curMode));
-	int add = min(max(0, nowTurns - beginTurns), capLeft);
-	if (add > 0) {
-		smmDSet(kSmmCTurnsKey, (curPhase + add).to_string());
-		if (modeKey != "") smmDSet(modeKey, (curMode + add).to_string());
-	}
+	// No valid marker on disk: the marker is written before any adv1() and
+	// settled in finally, so a missing marker means either no adventure started
+	// or an earlier reconciliation already accounted for it. Charge 0 rather
+	// than double-charging or charging unrelated turns played since BEGIN.
 	if (smmDGet(kSmmCActiveKey) != "") smmDSet(kSmmCActiveKey, "");
-	return add;
+	return 0;
 }
 
 void smmCOnInterrupted(string task, int beginTurns, int nowTurns) {

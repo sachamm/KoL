@@ -357,12 +357,11 @@ void main() {
 	check(smmCReconcileInterrupted("garbo", 6000, 6200) == 0 && smmDGet(kSmmCTurnsKey).to_int() == 19, "non-completion interruption never charges garbo turns to completion");
 	smmDSet(kSmmCActiveKey, "");
 
-	// Scenario 5: hard crash before any marker reached disk (bounded by remaining cap)
+	// Scenario 5: missing marker (no adv1 started or already reconciled) charges 0 instead of double-charging
 	smmDSet(kSmmCTurnsKey, "95");
 	smmDSet(kSmmCLocketTurnsKey, "81");
 	smmDSet(kSmmCActiveKey, "");
-	check(smmCReconcileInterrupted("completion.locket", 6000, 6050) == 5, "without marker, fallback is bounded by remaining cap (5) rather than charging 50 post-crash turns");
-	check(smmDGet(kSmmCTurnsKey).to_int() == 100 && smmCTurnsLeft(100, smmDGet(kSmmCTurnsKey).to_int(), 200, 40) == 0, "interrupted overrun hits cap and blocks further completion turns on retry");
+	check(smmCReconcileInterrupted("completion.locket", 6000, 6050) == 0 && smmDGet(kSmmCTurnsKey).to_int() == 95, "missing marker charges 0 so an already-reconciled or pre-adv1 abort cannot double-charge");
 
 	// Scenario 6: zero-turn free fight during interrupted Leprecondo attempt charges 0
 	smmDSet(kSmmCTurnsKey, "5");
