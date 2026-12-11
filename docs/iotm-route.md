@@ -633,6 +633,71 @@ valuations remain in the common acceptance/measurement entries. Mechanics:
 native `FightRequest`/daily-limit tracking and
 [the original club analysis](https://www.loathers.net/analysis/2026-01-legendary-seal-clubbing-club/).
 
+### Legendary club, Skeleton, and Maiden audit & offline calibration (#173)
+
+The offline audit across all five workers in [issue #173](https://github.com/sachamm/KoL/issues/173)
+hardened guards, receipt checks, and reproducible valuation helpers without
+installing any synthetic account measurements or overrides:
+
+- **Offline full-chain valuation & diagnostics (`scripts/smmIotmClub.ash`)**:
+  - `smmIRClubRejectReason()` validates every row before planning/dispatch and
+    returns an explicit reason on failure, including rejecting `club.across`
+    `option_label` values that do not name `row.target` and rejecting colliding
+    Peridot (`1557`) or Möbius (`1562`) choice IDs before a daily skill is spent.
+  - `smmIRClubEvaluateChain()` computes reproducible full-chain marginal net
+    value from explicit measured inputs (`SmmIRClubChain`), enforcing `paid_turns >= 1`
+    for Across, `horizon` in 8–20 with `paid_turns >= horizon + 1` and follow-up
+    delta accounting for Next Week, and `paid_turns == 0` / `followup_delta == 0`
+    with destroyed native loot subtracted for Back in Time.
+  - `smmIRClubBest()` compares evidenced rows deterministically and ignores any
+    stale, incomplete, or context-mismatched entry.
+- **Hardened worker guards**:
+  - **Club workers (`smmIotmClub.ash`)**: `smmIRClubReady()` now enforces
+    `have_skill()`, native `dailylimit != 0` alongside `smmRPAllowedSkillUses()`,
+    blocking all club skills while `smm.IR.clubPendingReview` + `clubEmNextWeekMonster`
+    are pending, `my_adventures() >= row.horizon + 1`, and `max(row.mp, mp_cost(sk))`
+    against unreserved MP (matching the planner cost in `smmIRGenerateClub()`).
+    `smmIRClubDispatch()` enforces logged-out refusal, `!in_multi_fight()` and
+    `Beaten Up == 0` on receipts, and per-encounter sobriety/adventure/pending-monster
+    rechecks in the Next Week landing loop.
+  - **Skeleton of Crimbo Past (`smmIotmRouteCore.ash`, `smmIotmRoute.ash`)**:
+    `smmIRBoneValue()` now respects `boneReserve` when computing remaining
+    knucklebone demand; `bones.buy` dispatch verifies logged-in/clean-encounter
+    state, familiar ownership, unconsumed daily flag, exact bone debit, and
+    post-purchase flag/choice receipts.
+  - **Meat Shield Maiden (`smmIotmRouteExtras.ash`)**: `smmIRGenerateMaiden()`
+    now excludes Beaten Up, guards garden carriers against overdrunkenness, and
+    requires `have_skill(7598)` + unreserved MP for the +ML song. `extra.maiden`
+    dispatch enforces logged-in/clean-encounter/familiar/MP/Beaten Up/sobriety
+    gates, clears `smm.IR.combatSkill` and `smm.IR.seedMonster` in a `finally`
+    block, and verifies clean post-combat completion.
+- **Offline test suite**: `tests/ash/smmIotmClubTest.ash` (wired into
+  `tests/smmdaily-tests.sh`) verifies club kind/skill/counter mappings, all
+  `smmIRClubRejectReason` paths, Across menu matching, `smmIRClubEvaluateChain`,
+  `smmIRClubBest`, logged-out refusals for all three club workers, Skeleton
+  valuation/dispatch guards, and Maiden blessing/safety/dispatch guards.
+- **Remaining live acceptance gates (required before live allocation)**:
+  1. **Across the Battlefield**: capture exact live choice ID and offered menu
+     labels, supply a fresh measured `smm.IR.clubValuesFile` row matching
+     `smmIRClubContext(row)`, and verify a sober live run confirming Peridot
+     selection, native `_clubEmBattlefieldUsed`, exact label choice, and clean
+     receipt.
+  2. **Next Week**: supply a fresh measured full-chain `smm.IR.clubValuesFile`
+     row (including 8–20 landing turns and follow-up zone delta) and verify a
+     sober live run confirming `_clubEmNextWeekUsed`, `clubEmNextWeekMonster`,
+     and clean landing/marker clearance inside the bounded block.
+  3. **Back in Time**: supply a fresh measured full-chain `smm.IR.clubValuesFile`
+     row subtracting destroyed native carrier loot/Meat and verify a sober live
+     run confirming `_clubEmTimeUsed`, carrier win, and zero paid turns /
+     unchanged adventures.
+  4. **Skeleton of Crimbo Past**: run a sober live `bones.buy` redemption
+     confirming knucklebone debit, item receipt, daily flag flip, and clean
+     exit (beyond the December 5 discovery cleanup).
+  5. **Meat Shield Maiden**: run a sober live blessing (garden or locket
+     carrier) confirming `_blessingShield<Type>Received`, shield effect receipt,
+     safe HP margin, and clean gear/familiar restoration (plus optional song
+     cast when `maidenSongValue` is funded).
+
 ## Complete Mayam plans (December 4)
 
 The legacy Mayam entrypoint now supports comparing complete remaining-day ring
@@ -754,3 +819,46 @@ cases. A guarded live retry refreshed the daily special and ended outside a
 choice/combat with unchanged turns, adventures, cash and MP. The subsequent
 overdrunk `iotmroute plan-free` completed. This proves discovery cleanup;
 it does not claim a Skeleton purchase or combat reward was tested.
+
+## Second-batch `more.*` worker audit and hardening
+
+An offline audit of all twelve `more.*` workers in `scripts/smmIotmRouteMore.ash`
+tightened pre-execution guards, shared-pool accounting and postcondition checks:
+
+- **Sept-Ember Censer (`more.buy`):** added a shared `route.embers` pool in
+  `smmIRResources()` and charged both `embers` and `route.embers` in
+  `smmIRGenerateEmbers()` so `emberReserve` and external reservations are
+  enforced jointly across competing products. Dispatch now verifies login,
+  ownership, balance-checked state, shop access, seller, exact item gain,
+  exact ember deduction and unchanged turns, adventures and Meat.
+- **Blood Cubic Zirconia (`more.cast`):** added spec/cap validation before
+  equipping the gem (`smmIRZirconiaSpecValid`, `smmIRZirconiaAllowed`,
+  non-negative `smmIRZirconiaEstimate`), substat-floor checks and exact
+  product/counter/turn/adventure/Meat postconditions.
+- **McHugeLarge duffel bag (`more.duffel`):** added `smmIRDuffelReady()` to
+  require login, duffel ownership and zero owned ski pieces before visiting
+  `inventory.php?action=skiduffel`, and verified all four ski pieces arrive
+  with unchanged turns, adventures and Meat.
+- **TakerSpace (`more.taker.collect`, `more.create` choice 1537):** added
+  `smmIRTakerCollectReady()` and `smmIRTakerSupplyReady()` to recheck workshed
+  installation, delivery state, non-rollover recipe membership, supply counters
+  and shared `taker.*` reservations before creating, plus turn/adventure/Meat
+  postconditions.
+- **Burning Leaves (`more.leaves.fight`, `more.leaves.jump`, `more.create`
+  choice 1510):** added `sword.loot` pool charging when Sword of S Words is
+  chosen for a leaf fight, added sobriety and loadout-consistency checks on
+  leaf fights, added campground/counter/leaf-conservation checks on jumps, and
+  enforced `smmIRLeafCraftAllowed()` (`leafCraftCap` and allowed craft list)
+  plus campground/choice-ID whitelisting in `more.create`.
+- **Kiwi, Photo Booth, Catalog and collection gear (`more.kiwi`, `more.photo`,
+  `more.catalogue`, `more.shopgear`):** added login, encounter, batch-sign,
+  `allowed_turns==0`, `catalog.credits` reservation and turn/adventure/Meat
+  postcondition checks.
+
+`tests/ash/smmIotmMoreTest.ash` adds 49 offline checks covering these workers
+and helpers alongside the existing `smmIotmCatalogueTest`, `smmIotmKiwiTest`,
+`smmIotmLeavesTest`, `smmIotmPhotoTest` and `smmIotmShopGearTest` fixtures.
+Live in-game acceptance of the `more.*` workers (a fresh Photo Booth prop/effect
+claim, BCZ cast, duffel unpack, TakerSpace delivery/craft, Sept-Ember purchase,
+Kiwi trade, Burning Leaves fight/jump/craft, 2002 Catalog purchase and
+Lathe/Spacegate gear purchase) remains an open manual gate on the account.
