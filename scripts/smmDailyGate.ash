@@ -30,7 +30,7 @@ record SmmDPurchase {
 	int price;     // each
 	string source; // "shop #123" or an NPC store's name
 	boolean mall;
-	boolean garbo; // requested while smmDaily's garbo or garbo.final task ran
+	boolean garbo; // requested inside a completed smmDTGarboRun segment
 };
 
 // KoLmafia logs each purchase request as
@@ -38,21 +38,33 @@ record SmmDPurchase {
 //   buy 1 oversized sparkler for 900 each from Clan Underground Fireworks Shop
 // The line is the request, so a listing that sold out a moment earlier still
 // counts: the total errs on the high side, which is the safe side for a cap.
-// A purchase belongs to garbo when the last smmDaily task header before it
-// ("smmDaily: garbo [on] - ...") is garbo or garbo.final. Garbo is never held
-// back (Sacha, 2026-11-30), so the price audit reports its requests without
-// keeping the day open.
+// Only a matched command-level BEGIN/END pair establishes garbo attribution.
+// Task headers include non-garbo work in diet.finish and can outlive a stopped
+// run. A killed process may leave BEGIN without END: conservatively audit that
+// whole incomplete segment normally, rather than exempt later manual buys.
+// Garbo is never held back (Sacha, 2026-11-30), so its requests are reported
+// without keeping the day open.
 SmmDPurchase [int] smmDParsePurchases(string log) {
 	SmmDPurchase [int] found;
-	int [int] headerAt;
-	boolean [int] headerGarbo;
-	matcher header = create_matcher("(?m-s)smmDaily: ([A-Za-z0-9.]+) \\[[a-z]+\\] - ", log);
-	while (find(header)) {
-		int n = count(headerAt);
-		headerAt[n] = start(header);
-		headerGarbo[n] = group(header, 1) == "garbo" || group(header, 1) == "garbo.final";
+	int [int] segmentStart;
+	int [int] segmentEnd;
+	string pending;
+	int pendingStart;
+	matcher marker = create_matcher("(?m-s)^(?:> )?smmDaily garbo (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$", log);
+	while (find(marker)) {
+		if (group(marker, 1) == "BEGIN") {
+			pending = group(marker, 2);
+			pendingStart = end(marker);
+		} else {
+			if (pending != "" && pending == group(marker, 2)) {
+				int n = count(segmentStart);
+				segmentStart[n] = pendingStart;
+				segmentEnd[n] = start(marker);
+			}
+			pending = "";
+		}
 	}
-	int h = -1;
+	int segment = 0;
 	// create_matcher lets "." match a line break, so the pattern says not to (-s)
 	matcher line = create_matcher("(?m-s)^buy ([0-9,]+) (.+) for ([0-9,]+) each from (.+?)(?: on [0-9]{8})?[ \\t\\r]*$", log);
 	while (find(line)) {
@@ -62,8 +74,8 @@ SmmDPurchase [int] smmDParsePurchases(string log) {
 		p.price = group(line, 3).to_int();
 		p.source = group(line, 4);
 		p.mall = p.source.starts_with("shop #");
-		while (h + 1 < count(headerAt) && headerAt[h + 1] < start(line)) h += 1;
-		p.garbo = h >= 0 && headerGarbo[h];
+		while (segment < count(segmentEnd) && segmentEnd[segment] < start(line)) segment += 1;
+		p.garbo = segment < count(segmentEnd) && segmentStart[segment] < start(line) && start(line) < segmentEnd[segment];
 		if (p.quantity > 0 && p.price > 0) found[count(found)] = p;
 	}
 	return found;
