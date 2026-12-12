@@ -80,6 +80,9 @@ void main() {
     check(smmDailyRealmProblem(false,target,3,4,true)!="","a failed command retains an incomplete outcome even with partial gains");
     check(smmDailyRealmProblem(true,$item[none],0,1,true)!="","a missing intended target cannot silently mark a realm done");
     check(smmDailyRealmProblem(true,target,3,4,false)!="","an unconfirmed route endpoint remains incomplete after a partial reward");
+    check(smmDailyPirateRealmProblem(true,true)=="","a finished PirateRealm voyage is done even when the island offered no reliquary");
+    check(smmDailyPirateRealmProblem(true,false)!="","an unfinished PirateRealm voyage stays open");
+    check(smmDailyPirateRealmProblem(false,true)!="","a failed pr command stays open");
     check(smmDailyGingerbreadProblem(true,20)=="" && smmDailyGingerbreadProblem(true,19)!="","the native Gingerbread endpoint is verified rather than inferred from a command return");
     check(smmDailyGingerbreadProblem(false,20)!="","a failed Gingerbread command cannot pass on counter state alone");
     check(smmDNGingerbreadReady()!="","logged-out planning refuses Gingerbread before requesting its leaderboard");

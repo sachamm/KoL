@@ -8,6 +8,17 @@ string smmDailyRealmProblem(boolean commandOK,item target,int before,int after,b
     return "";
 }
 
+// PirateRealm's third island is chosen from what the voyage offers (Red
+// Roger's Fortress, the Temple or Signal Island), so a finished voyage can
+// end without Red Roger's reliquary. On 2026-12-12 a full voyage to Signal
+// Island stopped the day before garbo for that reason. A finished voyage is
+// the task's postcondition; a missing reward is only reported.
+string smmDailyPirateRealmProblem(boolean commandOK,boolean voyageDone) {
+    if (!commandOK) return "required realm command failed";
+    if (!voyageDone) return "PirateRealm voyage did not finish";
+    return "";
+}
+
 void smmDNRealmFinish(string name,string problem) {
     dailyGrindEnd(name,problem=="");
     if (problem!="") {
@@ -40,7 +51,10 @@ void smmDNPirateRealm() {
     dailyGrindBegin("pirateRealm");
     boolean ok=smmDCommand("pr short");
     int [item] after=smmTargetHoldings();
-    smmDNRealmFinish("pirateRealm",smmDailyRealmProblem(ok,target,before[target],after[target],true));
+    string problem=smmDailyPirateRealmProblem(ok,get_property("_smm.PirateRealmDone").to_boolean());
+    if (problem=="" && after[target]<=before[target])
+        print("smmDaily: PirateRealm voyage finished (last island "+get_property("_lastPirateRealmIsland")+") without a new "+target+"; the reward depends on the island offered.","orange");
+    smmDNRealmFinish("pirateRealm",problem);
 }
 
 void smmDNDailyDungeon() {
