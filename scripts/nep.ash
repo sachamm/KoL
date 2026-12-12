@@ -406,7 +406,6 @@ void grindNeverendingParty() {
 				break;
 			}
 
-			healIfRequiredWithMPRestore();
 // 			unused = adv1($location[The Neverending Party], to_int(get_property("_neverendingPartyFreeTurns")) < 10 ? 0 : 1, "");
 			redirectAdventure($location[The Neverending Party], 1);
 
