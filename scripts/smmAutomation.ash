@@ -459,7 +459,8 @@ string smmMapHold(string why) {
 string smmNativePrepContext(location loc) {
 	string prior = get_property("smm.nativeAdventurePrep");
 	// With a custom hook, retain the caller's bounded preparation before entry.
-	if (!get_property("betweenBattleScript").to_lower_case().ends_with("smmpreadventure.ash")) smmDCombatPrepare(loc);
+	string hook = get_property("betweenBattleScript").to_lower_case();
+	if (!hook.ends_with("smmpreadventure.ash") && !hook.ends_with("smmpreadventure")) smmDCombatPrepare(loc);
 	set_property("smm.nativeAdventurePrep", smmDCleanupRequested ? "cleanup" : "prepare");
 	smmDCleanupRequested = false;
 	return prior;

@@ -520,14 +520,19 @@ boolean smmDCureBeatenUp() {
 // realAdvLocation names it here, and it counts like the zone's own.
 boolean [monster] smmDRedirectMonsters;
 int smmDTestZoneDamage = -2; // offline tests only; -2 reads the game
+// A FantasyRealm boss chamber enters its listed boss through a choice. Other
+// zero-rate bosses (e.g. Mother Slime) need an explicit upcoming-monster signal.
+boolean smmDZoneCanRoll(location loc, monster foe, float rate) {
+	return rate > 0 || (loc.combat_percent < 0 && !foe.boss)
+		|| (loc.zone == "FantasyRealm" && loc.combat_percent == 0 && foe.boss);
+}
 int smmDZoneDamagePerRound(location loc) {
 	if (smmDTestZoneDamage > -2) return smmDTestZoneDamage;
 	int worst = -1;
 	if (loc != $location[none]) {
 		float [monster] rates = appearance_rates(loc);
 		foreach i, m in get_monsters(loc)
-			// Scripted boss choices (including FantasyRealm) have zero natural appearance rate.
-			if (m.boss || loc.combat_percent <= 0 || rates[m] > 0) worst = max(worst, expected_damage(m));
+			if (smmDZoneCanRoll(loc, m, rates[m])) worst = max(worst, expected_damage(m));
 	}
 	foreach m in smmDRedirectMonsters worst = max(worst, expected_damage(m));
 	return worst;
@@ -536,8 +541,9 @@ int smmDZoneHpAbortPercent(location loc) {
 	string ccs = get_property("customCombatScript");
 	int worst = smmDailyCcsHpAbortPercent(ccs, "", my_class());
 	if (loc != $location[none]) {
+		float [monster] rates = appearance_rates(loc);
 		foreach i, m in get_monsters(loc)
-			worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
+			if (smmDZoneCanRoll(loc, m, rates[m])) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
 	}
 	foreach m in smmDRedirectMonsters worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
 	return worst;
@@ -618,6 +624,11 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
   smmDOverdrunkMP(100 + cost);
  }
  boolean healingReady = smmDHealToTarget(target);
+ // Preserve the pre-existing Rufus boss recovery exception after free MP is spent.
+ if (!healingReady && smmDScythePossible(loc) && !isOverdrunk()) {
+  haveAtLeastHPWithMPRestore(target);
+  healingReady = my_hp() >= target;
+ }
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	if (!healingReady || my_hp() < target)
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");

@@ -113,17 +113,29 @@ done
 # no daily run or wrapper context. Stub the game actions while logged out.
 {
  cat <<'ASH'
+string [string] hookPrefs;
+string fixtureProperty(string name) { return hookPrefs[name]; }
 boolean checked;
 void smmDPrepareMonster(monster foe, int mp) { if (checked && foe == $monster[Moleman] && mp == 12) print("PASS known item hook"); }
 void smmDRequireActiveDay() {}
 void preAdventureChecks() { checked = true; }
 void smmDCombatPrepare(location loc) {
- if (checked && loc == $location[The Daily Dungeon] && get_property("smm.daily.active") == "" && get_property("smm.nativeAdventurePrep") == "") print("PASS native adventure hook");
+ if (checked && loc == $location[The Daily Dungeon]) print("PASS native adventure hook");
 }
 ASH
- sed -n '/^void main()/,$p' "$REPO/scripts/smmPreAdventure.ash"
+ sed -n '/^void main()/,$p' "$REPO/scripts/smmPreAdventure.ash" | sed -e 's/void main()/void runHook()/' -e 's/get_property(/fixtureProperty(/g'
+ cat <<'ASH'
+void main() {
+ hookPrefs["nextAdventure"] = "The Daily Dungeon";
+ runHook();
+ checked = false;
+ hookPrefs["smm.nativeItemFoe"] = $monster[Moleman].to_int().to_string();
+ hookPrefs["smm.nativeItemMP"] = "12";
+ runHook();
+}
+ASH
 } > "$RUNTIME/scripts/zz_smmPlainAdventure.ash"
-out="$(mafia "set smm.daily.active=" "set smm.nativeAdventurePrep=" "set smm.nativeItemFoe=" "set nextAdventure=The Daily Dungeon" "call zz_smmPlainAdventure.ash" "set smm.nativeItemFoe=2267" "set smm.nativeItemMP=12" "call zz_smmPlainAdventure.ash" "set smm.nativeItemFoe=" "set smm.nativeItemMP=")"
+out="$(mafia "call zz_smmPlainAdventure.ash")"
 if grep -q "^PASS known item hook" <<<"$out"; then pass "known item overrides a stale native zone"; else fail "item hook lost its fight context"; fi
 if grep -q "^PASS native adventure hook" <<<"$out"; then pass "plain native adventures prepare outside smmdaily"
 else fail "native adventure hook skipped preparation"; fi

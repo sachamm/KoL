@@ -14,6 +14,7 @@ void testCombatPolicy() {
  // 2026-12-11: heal to the fight's cost, not to a share of maximum.
  check(smmDailyCombatHpTarget(60000, 10, 600, 5) == 9001, "a known fight needs its abort line plus five worst hits, not 60% of a large maximum");
  check(smmDailyCombatHpTarget(60000, 25, -1, 5) == 36000, "an unknown fight retains the 60% minimum");
+ check(!smmDZoneCanRoll($location[The Slime Tube], $monster[Mother Slime], 0), "routine Slime Tube entries exclude unsummoned Mother Slime");
  check(smmDZoneDamagePerRound($location[The Ley Nexus]) >= 0, "the Ley Nexus includes its zero-rate choice boss");
  check(smmDailyCombatHpTarget(60000, 66, -1, 5) == 42601, "an unknown fight with a high abort line still has a damage margin");
  check(smmDailyCombatHpTarget(1, 100, -1, 5) == 1, "the unknown-fight floor is capped at available HP");
