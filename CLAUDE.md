@@ -24,5 +24,6 @@ Further documents in `docs/`:
 - [shared-settings.md](docs/shared-settings.md): preferences, combat script and moods shared between machines.
 - [daily-script.md](docs/daily-script.md): `smmdaily`, the daily run: commands, settings, tasks, what is built and what is not, and its offline tests.
 - [diet.md](docs/diet.md): `diet.ash`, the daily diet (a port of tehtmi's calculator that replaced `diet.js`): files, credit, changes and checks.
-- [daily-script-plan.md](docs/daily-script-plan.md): the plan `smmdaily` is built from, with its council papers in `docs/daily-script-council/`.
+- [maximize-daily-goals-plan.md](docs/maximize-daily-goals-plan.md): the council-approved `smmdaily` v2 plan (2026-12-11) superseding `daily-script-plan.md`.
+- [daily-script-plan.md](docs/daily-script-plan.md): the original 2026-11-23 plan `smmdaily` was built from (superseded by `maximize-daily-goals-plan.md`), with its council papers in `docs/daily-script-council/`.
 - [iotm-completion-audit.md](docs/iotm-completion-audit.md): which owned IoTMs still need unlocking or preparing, with cost and whether a script can do it; groundwork for a completionism phase.
