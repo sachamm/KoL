@@ -9,7 +9,7 @@ void check(boolean ok, string why) { checks += 1; if (!ok) { failures += 1; prin
 boolean healFixture(skill healer) {
  casts += 1; lastHealer = healer;
  if (!skillOk) return false;
- smmDTestHealingState.mp -= healer == $skill[Cannelloni Cocoon] ? smmDTestHealingState.cocoonCost : smmDTestHealingState.walrusCost;
+ smmDTestHealingState.mp -= healer == $skill[Cannelloni Cocoon] ? smmDTestHealingState.cocoonCost : healer == $skill[Lasagna Bandages] ? smmDTestHealingState.bandagesCost : smmDTestHealingState.walrusCost;
  smmDTestHealingState.hp += gain;
  return true;
 }
@@ -19,6 +19,7 @@ void fresh(int hp, int mp) {
  smmDTestHealingState.hp = hp; smmDTestHealingState.mp = mp;
  smmDTestHealingState.cocoon = true; smmDTestHealingState.cocoonCost = 20;
  smmDTestHealingState.walrus = true; smmDTestHealingState.walrusCost = 10;
+ smmDTestHealingState.bandages = false;
  casts = 0; gain = 1000; skillOk = true; lastHealer = $skill[none];
 }
 void main() {
@@ -27,12 +28,15 @@ void main() {
  check(smmDHealToTarget(25000) && casts == 25 && smmDTestHealingState.hp == 25500, "high-HP outfit can require more than eight successful Cocoons");
  check(smmDTestHealingState.mp == 500, "only the confirmed healing casts consume the available MP");
  fresh(8000, 500);
- check(smmDHealToTarget(24000) && casts == 16, "retry finishes the remaining healing without lowering the 60 percent target");
+ check(smmDHealToTarget(24000) && casts == 16, "retry finishes the remaining healing without lowering the requested target");
  fresh(0, 240);
  smmDTestHealingState.walrus = false;
  check(!smmDHealToTarget(20000) && casts == 12 && smmDTestHealingState.mp == 0, "MP bounds healing without an arbitrary cast limit or sourcing more MP");
  fresh(1000, 0);
  check(smmDHealToTarget(1000) && casts == 0, "already-ready HP does not require MP or another cast");
+ fresh(999, 100); gain = 10;
+ smmDTestHealingState.bandages = true; smmDTestHealingState.bandagesCost = 6;
+ check(smmDHealToTarget(1000) && casts == 1 && lastHealer == $skill[Lasagna Bandages] && smmDTestHealingState.mp == 94, "use one cheaper bandage for a small deficit");
  fresh(0, 100); gain = 0;
  check(!smmDHealToTarget(1000) && casts == 1, "successful command with no HP gain stops immediately");
  fresh(0, 100); skillOk = false;
