@@ -114,6 +114,7 @@ done
 {
  cat <<'ASH'
 boolean checked;
+void smmDPrepareMonster(monster foe, int mp) { abort("unexpected item context"); }
 void smmDRequireActiveDay() {}
 void preAdventureChecks() { checked = true; }
 void smmDCombatPrepare(location loc) {

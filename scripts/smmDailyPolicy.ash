@@ -9,15 +9,20 @@ boolean smmDailyRocketAllowed(boolean ronin, int copies, int effectTurns) {
 // expected hit of the zone's monsters for every round planned, plus one.
 // Capped at maximum. damagePerRound < 0 means the fight is unknown.
 int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage) {
-	// Unknown opponents get a one-percent-of-maximum damage allowance per round.
-	if (damagePerRound < 0) damagePerRound = max(1, ceil(maximum / 100.0));
+	// For an unidentified opponent, retain the historical 60% readiness minimum.
+	boolean unknown = damagePerRound < 0;
+	if (unknown) damagePerRound = max(1, ceil(maximum / 100.0));
 	int line = ceil(maximum * max(0, min(100, abortPercent)) / 100.0);
-	return max(1, min(maximum, line + max(0, openingDamage) + max(0, damagePerRound) * max(1, rounds) + 1));
+	int target = line + max(0, openingDamage) + damagePerRound * max(1, rounds) + 1;
+	if (unknown) target = max(target, ceil(maximum * 0.6));
+	return max(1, min(maximum, target));
 }
 
 int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
 	return smmDailyCombatHpTarget(maximum, abortPercent, damagePerRound, rounds, 0);
 }
+
+int smmDailyCombatHpTarget(int maximum) { return smmDailyCombatHpTarget(maximum, 0, -1, 1); }
 
 // The highest "abort hppercentbelow" a monster meets in ccs/unrestricted.ccs:
 // its own section or the global prefix's setup_aborts. ASH cannot read a CCS

@@ -526,7 +526,8 @@ int smmDZoneDamagePerRound(location loc) {
 	if (loc != $location[none]) {
 		float [monster] rates = appearance_rates(loc);
 		foreach i, m in get_monsters(loc)
-			if (loc.combat_percent < 0 || rates[m] > 0) worst = max(worst, expected_damage(m));
+			// Scripted boss choices (including FantasyRealm) have zero natural appearance rate.
+			if (m.boss || loc.combat_percent <= 0 || rates[m] > 0) worst = max(worst, expected_damage(m));
 	}
 	foreach m in smmDRedirectMonsters worst = max(worst, expected_damage(m));
 	return worst;
@@ -535,9 +536,8 @@ int smmDZoneHpAbortPercent(location loc) {
 	string ccs = get_property("customCombatScript");
 	int worst = smmDailyCcsHpAbortPercent(ccs, "", my_class());
 	if (loc != $location[none]) {
-		float [monster] rates = appearance_rates(loc);
 		foreach i, m in get_monsters(loc)
-			if (loc.combat_percent < 0 || rates[m] > 0) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
+			worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
 	}
 	foreach m in smmDRedirectMonsters worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
 	return worst;
@@ -635,6 +635,7 @@ void smmDCombatPrepare(location loc) {
 	if (loc == $location[The Slime Tube]) smmDRequireFightMP(6 * mp_cost($skill[Saucestorm]));
 	if (loc == $location[Through the Spacegate]) smmDRequireFightMP(3 * mp_cost($skill[Weapon of the Pastalord]));
 }
+void smmDCombatPrepare() { smmDCombatPrepare($location[none]); }
 void smmDPrepareMonster(monster foe, int fightMP) {
 	clear(smmDRedirectMonsters);
 	if (foe != $monster[none]) smmDRedirectMonsters[foe] = true;

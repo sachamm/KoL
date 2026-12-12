@@ -1869,8 +1869,7 @@ void grindMolehillMountain() {
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
 
-	smmDPrepareMonster($monster[Moleman], 100);
-	museumSafeUse($item[molehill mountain]);
+	smmUseFightItem($item[molehill mountain], $monster[Moleman], 100);
 }
 
 

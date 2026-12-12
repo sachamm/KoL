@@ -1820,6 +1820,21 @@ void smmStartFreeSkillFight(skill source) {
 		smmAdventureUnavailableReason = source + " reached its summon limit without an encounter";
 }
 
+// Item use may invoke the native hook in a fresh interpreter with no zone.
+boolean smmUseFightItem(item source, monster foe, int fightMP) {
+	smmDPrepareMonster(foe, fightMP);
+	string priorFoe = get_property("smm.nativeItemFoe");
+	string priorMP = get_property("smm.nativeItemMP");
+	try {
+		set_property("smm.nativeItemFoe", foe.to_int());
+		set_property("smm.nativeItemMP", fightMP);
+		return museumSafeUse(1, source);
+	} finally {
+		set_property("smm.nativeItemFoe", priorFoe);
+		set_property("smm.nativeItemMP", priorMP);
+	}
+}
+
 // adventures at advRecord (a location, item or skill) including all pre-adventure checks but NOT finishing the turn
 string getToAdventure(AdventureRecord advRecord) {
     // if we have a function string, call it first, as it might do things like dress up for the adventure
@@ -1838,8 +1853,7 @@ string getToAdventure(AdventureRecord advRecord) {
 		monster foe = $monster[none];
 		if (advRecord.itemToUse == $item[photocopied monster]) foe = get_property("photocopyMonster").to_monster();
 		if (advRecord.itemToUse == $item[drum machine]) foe = $monster[giant sandworm];
-		smmDPrepareMonster(foe);
-		return museumSafeUse(1, advRecord.itemToUse);
+		return smmUseFightItem(advRecord.itemToUse, foe, 0);
 
 	} else if (advRecord.skillToUse != $skill[none]) {
 		preAdventureChecks();
