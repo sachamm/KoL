@@ -549,6 +549,217 @@ void testReservedOrgans() {
 	check(all[0] == 15 && all[1] == 19 && all[2] == 4, "no holds: the whole organ is the diet's");
 }
 
+void testThreeSheetsRolloverBonus() {
+	// 1. Helper gating: Wetted Whistle (+10 rollover adv, 1 turn) survives only
+	// when no turns follow finish (overdrunkTurns == 0 && !hasSink) and rollover
+	// has room under the 200-adventure cap.
+	DietSettings allow = toySettings(4500);
+	allow.rolloverGain = 40;
+	allow.overdrunkTurns = 0;
+	allow.hasSink = false;
+	check(smmDietAllowRolloverEffectBonus(allow), "no overdrunk turns, no sink, under cap: rollover effect bonus allowed");
+
+	DietSettings withOverdrunk = toySettings(4500);
+	withOverdrunk.rolloverGain = 40;
+	withOverdrunk.overdrunkTurns = 5;
+	withOverdrunk.hasSink = false;
+	check(!smmDietAllowRolloverEffectBonus(withOverdrunk), "overdrunkTurns > 0: rollover effect bonus disallowed");
+
+	DietSettings withSink = toySettings(4500);
+	withSink.rolloverGain = 40;
+	withSink.overdrunkTurns = 0;
+	withSink.hasSink = true;
+	withSink.sinkName = "overdrunk adventures";
+	withSink.sinkValue = 3000;
+	check(!smmDietAllowRolloverEffectBonus(withSink), "hasSink = true: rollover effect bonus disallowed");
+
+	DietSettings nearCap = toySettings(4500);
+	nearCap.rolloverGain = 195;
+	nearCap.overdrunkTurns = 0;
+	nearCap.hasSink = false;
+	check(!smmDietAllowRolloverEffectBonus(nearCap), "rolloverGain = 195 (under 10 room): rollover effect bonus disallowed");
+
+	DietSettings atCap = toySettings(4500);
+	atCap.rolloverGain = 200;
+	atCap.overdrunkTurns = 0;
+	atCap.hasSink = false;
+	check(!smmDietAllowRolloverEffectBonus(atCap), "rolloverGain = 200: rollover effect bonus disallowed");
+
+	DietSettings exactRoom = toySettings(4500);
+	exactRoom.rolloverGain = 190;
+	exactRoom.overdrunkTurns = 0;
+	exactRoom.hasSink = false;
+	check(smmDietAllowRolloverEffectBonus(exactRoom), "rolloverGain = 190 (exactly 10 room): helper allows bonus before cap trim");
+
+	// 2. smmDietBuildConsumables sets bonusadv = 10 only when allowed, and 0
+	// otherwise (while preserving the 3-arg backward-compatible overload).
+	boolean [string] noneExcluded;
+	float [string] noRates;
+	SmmDietPrice seeded = new SmmDietPrice();
+	seeded.ok = true;
+	seeded.price = 14000;
+	clear(smmDietPriceCache);
+	smmDietPriceCache[$item[Three Sheets to the Wind]] = seeded;
+	smmDietBuildConsumables(noneExcluded, 0, noRates, false);
+	boolean foundOff = false;
+	foreach c, e in dietConsumables {
+		if (e.name == $item[Three Sheets to the Wind].name) {
+			foundOff = true;
+			near(e.bonusadv, 0, "smmDietBuildConsumables(..., false) sets Three Sheets bonusadv to 0");
+			check(e.limit == 0, "Three Sheets has no artificial limit = 1 when rollover bonus is disabled");
+		}
+	}
+	check(foundOff, "Three Sheets present when building consumables with bonus disabled");
+
+	smmDietPriceCache[$item[Three Sheets to the Wind]] = seeded;
+	smmDietBuildConsumables(noneExcluded, 0, noRates, true);
+	boolean foundOn = false;
+	foreach c, e in dietConsumables {
+		if (e.name == $item[Three Sheets to the Wind].name) {
+			foundOn = true;
+			near(e.bonusadv, 10, "smmDietBuildConsumables(..., true) sets Three Sheets bonusadv to 10");
+			check(e.limit == 1, "Three Sheets keeps limit = 1 when rollover bonus is credited");
+		}
+	}
+	check(foundOn, "Three Sheets present when building consumables with bonus enabled");
+
+	smmDietPriceCache[$item[Three Sheets to the Wind]] = seeded;
+	smmDietBuildConsumables(noneExcluded, 0, noRates);
+	boolean foundCompat = false;
+	foreach c, e in dietConsumables {
+		if (e.name == $item[Three Sheets to the Wind].name) {
+			foundCompat = true;
+			near(e.bonusadv, 10, "3-arg smmDietBuildConsumables overload retains backward-compatible bonusadv = 10");
+		}
+	}
+	check(foundCompat, "Three Sheets present with 3-arg overload");
+	clear(smmDietPriceCache);
+
+	// 3. End-to-end planning with Three Sheets (3 drunk, 6 base adv, 14,000 meat)
+	// vs plain drink (3 drunk, 10 adv, 5,000 meat) at 4,500 meat/adv:
+	// - with +10 bonus: Three Sheets = 16 adv (58,000 value) beats plain drink (40,000)
+	// - without bonus:  Three Sheets = 6 adv (13,000 value) loses to plain drink (40,000)
+	clear(dietConsumables);
+	DietItem sheets = toy("Three Sheets to the Wind", 6, "booze", 0, 3, 0, 14000);
+	sheets.bonusadv = 10;
+	sheets.limit = 1;
+	smmDietAdd(sheets);
+	smmDietAdd(toy("plain drink", 10, "booze", 0, 3, 0, 5000));
+	dietSemirareValue = 30000;
+
+	// Case A: overdrunkTurns == 0 && !hasSink -> Three Sheets gets +10 and goes to phase 3
+	DietSettings sClean = toySettings(4500);
+	sClean.organs = dtoSize(0, 6, 0);
+	sClean.base = dtoSize(0, 6, 0);
+	sClean.overdrinkCandidates = false;
+	sClean.ode = false;
+	sClean.rolloverGain = 40;
+	sClean.overdrunkTurns = 0;
+	sClean.hasSink = false;
+	DietPlan pClean = smmDietPlanDay(sClean, false);
+	int [string] uClean = smmDietPlanUnits(pClean);
+	check(uClean["Three Sheets to the Wind"] == 1 && uClean["plain drink"] == 1,
+		"with overdrunkTurns == 0 && !hasSink, Three Sheets wins one 3-drunk slot: " + unitList(uClean));
+	boolean cleanInP3 = false;
+	float cleanTurns = 0;
+	foreach i, r in pClean.rows {
+		if (r.name == "Three Sheets to the Wind") {
+			cleanInP3 = pClean.parts[i, 3] == 1 && pClean.parts[i, 1] == 0;
+			cleanTurns = r.turns;
+		}
+	}
+	check(cleanInP3, "with bonus credited, Three Sheets is placed in phase 3");
+	near(cleanTurns, 16, "with overdrunkTurns == 0 && !hasSink, Three Sheets gets 6 base + 10 bonus turns");
+	check(pClean.stopAt == 144, "stopAt reserves room for Three Sheets's 16 rollover turns (200 - 40 - 16 = 144): " + pClean.stopAt);
+
+	// Case B: overdrunkTurns > 0 -> Three Sheets gets bonusadv = 0 and loses to plain drink
+	DietSettings sOver = toySettings(4500);
+	sOver.organs = dtoSize(0, 6, 0);
+	sOver.base = dtoSize(0, 6, 0);
+	sOver.overdrinkCandidates = false;
+	sOver.ode = false;
+	sOver.rolloverGain = 40;
+	sOver.overdrunkTurns = 5;
+	sOver.hasSink = false;
+	DietPlan pOver = smmDietPlanDay(sOver, false);
+	int [string] uOver = smmDietPlanUnits(pOver);
+	check(uOver["Three Sheets to the Wind"] == 0 && uOver["plain drink"] == 2,
+		"with overdrunkTurns > 0, Three Sheets loses its phantom +10 and plain drink fills all 6 liver: " + unitList(uOver));
+	near(dietConsumables[0].bonusadv, 10, "planning does not mutate caller's dietConsumables bonusadv");
+
+	// Case C: hasSink = true -> Three Sheets gets bonusadv = 0 and loses to plain drink
+	DietSettings sSink = toySettings(4500);
+	sSink.organs = dtoSize(0, 6, 0);
+	sSink.base = dtoSize(0, 6, 0);
+	sSink.overdrinkCandidates = false;
+	sSink.ode = false;
+	sSink.rolloverGain = 40;
+	sSink.overdrunkTurns = 0;
+	sSink.hasSink = true;
+	sSink.sinkName = "overdrunk adventures";
+	sSink.sinkValue = 3000;
+	DietPlan pSink = smmDietPlanDay(sSink, false);
+	int [string] uSink = smmDietPlanUnits(pSink);
+	check(uSink["Three Sheets to the Wind"] == 0 && uSink["plain drink"] == 2,
+		"with hasSink = true, Three Sheets loses its phantom +10 and plain drink fills all 6 liver: " + unitList(uSink));
+
+	// Case D: sole booze check -> valued strictly at base 6 turns and placed in phase 1
+	// when overdrunkTurns > 0 or hasSink = true (not forced into phase 3).
+	clear(dietConsumables);
+	DietItem sole = toy("Three Sheets to the Wind", 6, "booze", 0, 3, 0, 14000);
+	sole.bonusadv = 10;
+	sole.limit = 1;
+	smmDietAdd(sole);
+
+	sOver.organs = dtoSize(0, 3, 0);
+	sOver.base = dtoSize(0, 3, 0);
+	DietPlan pSoleOver = smmDietPlanDay(sOver, false);
+	check(count(pSoleOver.rows) == 1, "sole Three Sheets planned when overdrunkTurns > 0");
+	near(pSoleOver.rows[0].turns, 6, "with overdrunkTurns > 0, Three Sheets is valued at base 6 turns only");
+	near(pSoleOver.rows[0].value, 6 * 4500 - 14000, "with overdrunkTurns > 0, Three Sheets value reflects base turns only");
+	check(pSoleOver.parts[0, 1] == 1 && pSoleOver.parts[0, 3] == 0,
+		"with bonusadv == 0 (overdrunkTurns > 0), Three Sheets stays in phase 1 instead of phase 3");
+
+	sSink.organs = dtoSize(0, 3, 0);
+	sSink.base = dtoSize(0, 3, 0);
+	DietPlan pSoleSink = smmDietPlanDay(sSink, false);
+	check(count(pSoleSink.rows) == 1, "sole Three Sheets planned when hasSink = true");
+	near(pSoleSink.rows[0].turns, 6, "with hasSink = true, Three Sheets is valued at base 6 turns only");
+	near(pSoleSink.rows[0].value, 6 * 4500 - 14000, "with hasSink = true, Three Sheets value reflects base turns only");
+	check(pSoleSink.parts[0, 1] == 1 && pSoleSink.parts[0, 3] == 0,
+		"with bonusadv == 0 (hasSink = true), Three Sheets stays in phase 1 instead of phase 3");
+
+	// Case E: rollover cap clamping when overdrunkTurns == 0 && !hasSink.
+	// E1: rolloverGain = 195 leaves only 5 room (< 10), so bonusadv is 0 (base 6 in phase 1).
+	DietSettings sCapLowRoom = toySettings(4500);
+	sCapLowRoom.organs = dtoSize(0, 3, 0);
+	sCapLowRoom.base = dtoSize(0, 3, 0);
+	sCapLowRoom.overdrinkCandidates = false;
+	sCapLowRoom.ode = false;
+	sCapLowRoom.rolloverGain = 195;
+	sCapLowRoom.overdrunkTurns = 0;
+	sCapLowRoom.hasSink = false;
+	DietPlan pCapLowRoom = smmDietPlanDay(sCapLowRoom, false);
+	check(count(pCapLowRoom.rows) == 1, "sole Three Sheets planned at rolloverGain = 195");
+	near(pCapLowRoom.rows[0].turns, 6, "at rolloverGain = 195 (< 10 room), Three Sheets gets base 6 turns only");
+	check(pCapLowRoom.parts[0, 1] == 1 && pCapLowRoom.parts[0, 3] == 0,
+		"at rolloverGain = 195, Three Sheets is not forced into phase 3");
+
+	// E2: rolloverGain = 185 leaves 15 room (>= 10), but Three Sheets (6 + 10 = 16)
+	// exceeds 15, so smmDietPlanDay trims it rather than crediting turns past 200.
+	DietSettings sCapTrim = toySettings(4500);
+	sCapTrim.organs = dtoSize(0, 3, 0);
+	sCapTrim.base = dtoSize(0, 3, 0);
+	sCapTrim.overdrinkCandidates = false;
+	sCapTrim.ode = false;
+	sCapTrim.rolloverGain = 185;
+	sCapTrim.overdrunkTurns = 0;
+	sCapTrim.hasSink = false;
+	DietPlan pCapTrim = smmDietPlanDay(sCapTrim, false);
+	check(pCapTrim.trimmed && pCapTrim.dropped["Three Sheets to the Wind"] == 1 && pCapTrim.late == 0 && pCapTrim.stopAt == 0,
+		"at rolloverGain = 185 (15 room < 16 total), smmDietPlanDay trims Three Sheets so nothing passes the 200 cap");
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -576,6 +787,7 @@ void main() {
 	testChocolateStock();
 	testReservations();
 	testReservedOrgans();
+	testThreeSheetsRolloverBonus();
 	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
 	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
 	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");
