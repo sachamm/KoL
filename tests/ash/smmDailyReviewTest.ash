@@ -11,11 +11,23 @@ void testCombatPolicy() {
  check(smmDailyRocketAllowed(false, 1, 0), "an owned usable blue rocket is allowed");
  check(!smmDailyRocketAllowed(false, 1, 10), "no redundant rocket with its effect active");
  check(!smmDailyRocketAllowed(true, 1, 0), "no aftercore rocket policy in Ronin");
- check(smmDailyCombatHpTarget(100000) == 60000, "HP readiness follows the final outfit's maximum");
- check(smmDailyCombatHpTarget(1) == 1, "tiny HP maximum cannot round readiness to zero");
  // 2026-12-11: heal to the fight's cost, not to a share of maximum.
  check(smmDailyCombatHpTarget(60000, 10, 600, 5) == 9001, "a known fight needs its abort line plus five worst hits, not 60% of a large maximum");
- check(smmDailyCombatHpTarget(60000, 25, -1, 5) == 36000, "an unknown fight keeps the 60% target");
+ check(smmDailyCombatHpTarget(60000, 25, -1, 5) == 36000, "an unknown fight retains the 60% minimum");
+ check(!smmDZoneCanRoll($location[The Slime Tube], $monster[Mother Slime], 0), "routine Slime Tube entries exclude unsummoned Mother Slime");
+ check(smmDZoneDamagePerRound($location[The Ley Nexus]) >= 0, "the Ley Nexus includes its zero-rate choice boss");
+ check(smmDailyCombatHpTarget(60000, 66, -1, 5) == 42601, "an unknown fight with a high abort line still has a damage margin");
+ check(smmDailyCombatHpTarget(1, 100, -1, 5) == 1, "the unknown-fight floor is capped at available HP");
+ check(smmDZoneDamagePerRound($location[The Daily Dungeon]) >= 0, "the Daily Dungeon uses its listed monsters despite its variable combat rate");
+ check(smmDFightHpTarget($location[Sailing the PirateRealm Seas], 0) == 0, "a sea voyage has no combat HP requirement");
+ smmDRedirectMonsters[$monster[shadow scythe]] = true;
+ check(smmDScythePossible($location[Shadow Rift (The 8-Bit Realm)]) && !smmDScythePossible($location[The Daily Dungeon]), "full HP is scoped to the possible scythe encounter");
+ check(!smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "a named redirected opponent supersedes the zone-only noncombat estimate");
+ clear(smmDRedirectMonsters);
+ check(smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "clearing the redirect restores the no-combat entry");
+ check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300) == 601, "slime opening damage adds to the macro floor and expected hits");
+ check(smmDailyCombatHpTarget(1000, 50, 10, 5) == 551, "CyberRealm needs a hit allowance above its 50% abort");
+ check(smmDailyCombatHpTarget(1000, 25, 8 + 9 + 10, 5) == 386, "the LOV choice chain budgets for all three fights");
  check(smmDailyCombatHpTarget(2000, 50, 400, 5) == 2000, "a target above maximum is capped at maximum");
  check(smmDailyCombatHpTarget(1000, 25, 0, 5) == 251, "a harmless zone still keeps HP above the abort line");
  check(smmDailyCombatHpTarget(1000, 25, 10, 0) == 261, "zero rounds still plans for one hit");

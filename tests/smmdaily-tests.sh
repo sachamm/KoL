@@ -102,11 +102,48 @@ mafia_file() { # Match the production --CLI command-file abort semantics.
 
 # --- 1. everything compiles --------------------------------------------------
 
-for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
+for entry in smmdaily.ash GodLobster.ash apriling.ash pr.ash smmHallo.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
  out="$(mafia "verify $entry")"
  if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
 done
+
+
+# Exercise the configured hook's production main with a native destination and
+# no daily run or wrapper context. Stub the game actions while logged out.
+{
+ cat <<'ASH'
+string [string] hookPrefs;
+string fixtureProperty(string name) { return hookPrefs[name]; }
+boolean checked;
+void smmDPrepareMonster(monster foe, int mp) { if (checked && foe == $monster[Moleman] && mp == 12) print("PASS known item hook"); }
+void smmDRequireActiveDay() {}
+void preAdventureChecks() { checked = true; }
+void smmDCombatPrepare(location loc) {
+ if (checked && loc == $location[The Daily Dungeon]) print("PASS native adventure hook");
+}
+ASH
+ sed -n '/^void main()/,$p' "$REPO/scripts/smmPreAdventure.ash" | sed -e 's/void main()/void runHook()/' -e 's/get_property(/fixtureProperty(/g'
+ cat <<'ASH'
+void main() {
+ hookPrefs["nextAdventure"] = "The Daily Dungeon";
+ runHook();
+ checked = false;
+ hookPrefs["smm.nativeItemFoe"] = $monster[Moleman].to_int().to_string();
+ hookPrefs["smm.nativeItemMP"] = "12";
+ runHook();
+}
+ASH
+} > "$RUNTIME/scripts/zz_smmPlainAdventure.ash"
+out="$(mafia "call zz_smmPlainAdventure.ash")"
+if grep -q "^PASS known item hook" <<<"$out"; then pass "known item overrides a stale native zone"; else fail "item hook lost its fight context"; fi
+if grep -q "^PASS native adventure hook" <<<"$out"; then pass "plain native adventures prepare outside smmdaily"
+else fail "native adventure hook skipped preparation"; fi
+
+# A setup or post-combat call to a legacy top-up bypasses encounter-specific HP.
+if grep -nE '\b(healIfRequired|healAndRemoveDebuffs|healToMax)(WithMPRestore)?\(' "$REPO"/scripts/*.ash; then
+ fail "a run script requests a legacy HP top-up"
+else pass "run scripts use encounter-specific HP targets"; fi
 
 # --- preference names ---------------------------------------------------------
 # Every KoLmafia preference a script reads or writes must exist in this

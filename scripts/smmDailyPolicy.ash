@@ -3,20 +3,26 @@ boolean smmDailyRocketAllowed(boolean ronin, int copies, int effectTurns) {
 	return !ronin && copies > 0 && effectTurns <= 0;
 }
 
-// Used when the coming fight is not known (no zone, a summoned or copied
-// monster): 60% of maximum HP, as before 2026-12-11.
-int smmDailyCombatHpTarget(int maximum) { return max(1, ceil(maximum * 0.6)); }
-
 // The HP to hold before a known fight (Sacha, 2026-12-11: top up just before
 // the fight, to what it can cost, not to maximum). The combat script's HP
 // abort line (abortPercent of the final outfit's maximum), plus the worst
 // expected hit of the zone's monsters for every round planned, plus one.
 // Capped at maximum. damagePerRound < 0 means the fight is unknown.
-int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
-	if (damagePerRound < 0) return smmDailyCombatHpTarget(maximum);
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage) {
+	// For an unidentified opponent, retain the historical 60% readiness minimum.
+	boolean unknown = damagePerRound < 0;
+	if (unknown) damagePerRound = max(1, ceil(maximum / 100.0));
 	int line = ceil(maximum * max(0, min(100, abortPercent)) / 100.0);
-	return max(1, min(maximum, line + damagePerRound * max(1, rounds) + 1));
+	int target = line + max(0, openingDamage) + damagePerRound * max(1, rounds) + 1;
+	if (unknown) target = max(target, ceil(maximum * 0.6));
+	return max(1, min(maximum, target));
 }
+
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
+	return smmDailyCombatHpTarget(maximum, abortPercent, damagePerRound, rounds, 0);
+}
+
+int smmDailyCombatHpTarget(int maximum) { return smmDailyCombatHpTarget(maximum, 0, -1, 1); }
 
 // The highest "abort hppercentbelow" a monster meets in ccs/unrestricted.ccs:
 // its own section or the global prefix's setup_aborts. ASH cannot read a CCS

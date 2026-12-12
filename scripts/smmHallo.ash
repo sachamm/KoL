@@ -153,7 +153,6 @@ void main(string arguments) {
 	string advstring;
 	boolean outfitted = false;
 	boolean blocked = false;
-	string bbs = get_property("betweenBattleScript");
 	int[string] totalcandies;
 	boolean[string] is_candy;
 
@@ -177,9 +176,6 @@ void main(string arguments) {
 	void post_combat_junk() {
 		cli_execute("mood execute");
 		cli_execute("burn extra"); // for mimic farming, apparently
-		if (bbs != "")
-			cli_execute("call " + bbs);
-		smmSpendRestoreOwnedHP(0);
 		smmRestoreMP(0);
 	}
 
@@ -302,8 +298,11 @@ void main(string arguments) {
 		automate_dressup($location[none], "item", "default", "candy drop");
 		for i from 0 to 11 {
 			housematch = create_matcher("whichhouse=" + i + ">[^>]*?house_d", advstring);
-			if (find(housematch))
+			if (find(housematch)) {
+				preAdventureChecks();
+				smmDPrepareMonster($monster[none]);
 				do_house(i);
+			}
 		}
 
 		// TREAT (candy non-combat)
