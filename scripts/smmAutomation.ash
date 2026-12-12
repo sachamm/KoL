@@ -1803,7 +1803,7 @@ boolean smmAdventureLimitReply(string reply) {
 
 // A known declined summon is distinct from an ambiguous failed request. Never
 // call a combat runner on the previous fight page after this explicit reply.
-void smmStartFreeSkillFight(skill source) {
+void smmStartFreeSkillFight(skill source, int fightMP) {
 	if (!have_skill(source)) {
 		smmAdventureUnavailableReason = source + " is not available to this character";
 		return;
@@ -1813,12 +1813,14 @@ void smmStartFreeSkillFight(skill source) {
 	monster foe = $monster[none];
 	if (source == $skill[Aug. 8th: Cat Day!]) foe = $monster[cat-alien];
 	if (source == $skill[Aug. 22nd: Tooth Fairy Day!]) foe = $monster[Tooth Golem];
-	smmDPrepareMonster(foe, 100);
+	smmDPrepareMonster(foe, fightMP);
 	string reply = smmRPUseSkill(source);
 	smmDRequireActiveDay();
 	if (smmAdventureLimitReply(reply) && current_round() == 0 && !handling_choice() && get_property("lastEncounter") == encounter)
 		smmAdventureUnavailableReason = source + " reached its summon limit without an encounter";
 }
+
+void smmStartFreeSkillFight(skill source) { smmStartFreeSkillFight(source, 0); }
 
 // Item use may invoke the native hook in a fresh interpreter with no zone.
 boolean smmUseFightItem(item source, monster foe, int fightMP) {

@@ -1888,7 +1888,7 @@ int smmAugustCountAfterCast(int day, int todaysDate, boolean todayCast, int coun
 
 void smmStartAugustSkillFight(int day, skill source) {
 	string encounter = get_property("lastEncounter");
-	smmStartFreeSkillFight(source);
+	smmStartFreeSkillFight(source, 100);
 	boolean fought = current_round() > 0 || handling_choice() || get_property("lastEncounter") != encounter;
 	if (fought && canAugustSkill(day)) {
 		int todaysDate = smmGameDate().substring(6).to_int(); // KoL's day, as canAugustSkill reads it
@@ -3638,7 +3638,7 @@ boolean checkLOVprepStats(boolean shouldAbort) {
 }
 
 // preps for the lov tunnel, returns true if it successfully burnt all mana, false otherwise
-boolean LOVprep() {
+boolean LOVprep(boolean deferManaBurn) {
 	boolean unused;
 	float ml_mod = -5;
 	float mus_mod = -1;
@@ -3744,10 +3744,9 @@ boolean LOVprep() {
 	// sanity checks
 	checkLOVprepStats(true);
 
-	if (my_daycount() != 1) {
-		smmDRequestDebuffCleanup();
-		burnMP(0);
-	}
+	if (my_daycount() != 1) smmDRequestDebuffCleanup();
+	if (deferManaBurn) return true;
+	if (my_daycount() != 1) burnMP(0);
 
 	if (my_mp() > 10) {
 		print("warning: unburnt mana", "blue");
@@ -3757,12 +3756,14 @@ boolean LOVprep() {
 }
 
 
+boolean LOVprep() { return LOVprep(false); }
+
 void LOVadv(item clothes, effect buff, item emporium) {
 	print("LOVadv", "green");
 	if (to_boolean(get_property("_loveTunnelUsed")))
 		return;
 
-	LOVprep();
+	LOVprep(true);
 
 	int [item] clothes_map = {
 		$item[LOV Eardigan]:1,
@@ -3819,6 +3820,7 @@ void LOVadv(item clothes, effect buff, item emporium) {
 	run_choice(emporium_map[emporium]); // boomerang, etc.
 	// Session item totals are net changes: earlier Museum deposits can make them negative.
 	assert(emporium == $item[none] || item_amount(emporium) > emporiumBefore, "didn't get " + emporium);
+	if (my_daycount() != 1) burnMP(0); // keep recovery MP through all three fights
 
 	if (my_class() == $class[pastamancer])
 		getDefaultPastaThrall();
@@ -5507,7 +5509,6 @@ void good_night_adv() {
 
 	//burnGenieWishes($item[bag of foreign bribes], "ice concierge"); // get ponies for now if we don't otherwise use it
 	if (my_adventures() > 0 && !smmDailySourceUnavailable(available_amount($item[Combat Lover's Locket]) > 0, cllNumMonstersFought(), 3)) {
-		smmDRequestDebuffCleanup();
 		burnCombatLoversLocket(); // reminiscences the route left
 	}
 

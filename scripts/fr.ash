@@ -152,7 +152,6 @@ void dressForFRZone(location frloc) {
 			if (my_buffedstat($stat[mysticality]) < 500) cli_execute("telescope look high");
 			if (my_buffedstat($stat[mysticality]) < 500) cli_execute("monorail buff");
 			if (!maximize("-ml, mys 500 min, elemental dmg, effective, +equip fantasyrealm g. e. m.", false)) abort("unable to get 500 mys");
-			burnMP(0);
 			break;
 
 		case $location[The Master Thief's Chalet]:
@@ -278,6 +277,7 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 	}
 
 	assert(!handling_choice() && !inCombat(), "something wrong while adventuring in " + frloc);
+	if (frloc == $location[The Ley Nexus]) burnMP(0); // spare MP after the last encounter
 }
 
 

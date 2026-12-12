@@ -114,7 +114,7 @@ done
 {
  cat <<'ASH'
 boolean checked;
-void smmDPrepareMonster(monster foe, int mp) { abort("unexpected item context"); }
+void smmDPrepareMonster(monster foe, int mp) { if (checked && foe == $monster[Moleman] && mp == 12) print("PASS known item hook"); }
 void smmDRequireActiveDay() {}
 void preAdventureChecks() { checked = true; }
 void smmDCombatPrepare(location loc) {
@@ -123,7 +123,8 @@ void smmDCombatPrepare(location loc) {
 ASH
  sed -n '/^void main()/,$p' "$REPO/scripts/smmPreAdventure.ash"
 } > "$RUNTIME/scripts/zz_smmPlainAdventure.ash"
-out="$(mafia "set smm.daily.active=" "set smm.nativeAdventurePrep=" "set nextAdventure=The Daily Dungeon" "call zz_smmPlainAdventure.ash")"
+out="$(mafia "set smm.daily.active=" "set smm.nativeAdventurePrep=" "set smm.nativeItemFoe=" "set nextAdventure=The Daily Dungeon" "call zz_smmPlainAdventure.ash" "set smm.nativeItemFoe=2267" "set smm.nativeItemMP=12" "call zz_smmPlainAdventure.ash" "set smm.nativeItemFoe=" "set smm.nativeItemMP=")"
+if grep -q "^PASS known item hook" <<<"$out"; then pass "known item overrides a stale native zone"; else fail "item hook lost its fight context"; fi
 if grep -q "^PASS native adventure hook" <<<"$out"; then pass "plain native adventures prepare outside smmdaily"
 else fail "native adventure hook skipped preparation"; fi
 
