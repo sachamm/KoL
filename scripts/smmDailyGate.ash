@@ -437,7 +437,7 @@ boolean smmDHealToTarget(int target) {
   if (state.cocoon && state.cocoonCost >= 0 && state.mp >= state.cocoonCost) healer = $skill[Cannelloni Cocoon];
   else if (state.walrus && state.walrusCost >= 0 && state.mp >= state.walrusCost) healer = $skill[Tongue of the Walrus];
   if (state.bandages && state.bandagesCost >= 0 && state.mp >= state.bandagesCost
-      && (healer == $skill[none] || (target - state.hp <= 10 && state.bandagesCost <= (healer == $skill[Cannelloni Cocoon] ? state.cocoonCost : state.walrusCost))))
+      && target - state.hp <= 10 && (healer == $skill[none] || state.bandagesCost <= (healer == $skill[Cannelloni Cocoon] ? state.cocoonCost : state.walrusCost)))
    healer = $skill[Lasagna Bandages];
   if (healer == $skill[none]) return false;
   int before = state.hp; // snapshot scalar: ASH record assignment aliases
@@ -560,12 +560,18 @@ int safeExpectedCoatedInSlimeDmg() {
 	return expectedCoatedInSlimeDmg() * kExpectedDamageSafetyFactor;
 }
 
+boolean smmDNoCombatEntry(location loc) {
+	return loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0;
+}
+boolean smmDScythePossible(location loc) {
+	return loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe];
+}
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
-	if (loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0)
+	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
 	// The scythe has crossed its 50% abort line on its first attack in this outfit.
-	if (loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe]) return my_maxhp();
+	if (smmDScythePossible(loc)) return my_maxhp();
 	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
 	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage);
 	return min(my_maxhp(), max(target, atLeast));

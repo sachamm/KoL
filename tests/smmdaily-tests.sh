@@ -108,8 +108,26 @@ for entry in smmdaily.ash GodLobster.ash apriling.ash pr.ash smmHallo.ash fr.ash
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
 done
 
+
+# Exercise the configured hook's production main with a native destination and
+# no daily run or wrapper context. Stub the game actions while logged out.
+{
+ cat <<'ASH'
+boolean checked;
+void smmDRequireActiveDay() {}
+void preAdventureChecks() { checked = true; }
+void smmDCombatPrepare(location loc) {
+ if (checked && loc == $location[The Daily Dungeon] && get_property("smm.daily.active") == "" && get_property("smm.nativeAdventurePrep") == "") print("PASS native adventure hook");
+}
+ASH
+ sed -n '/^void main()/,$p' "$REPO/scripts/smmPreAdventure.ash"
+} > "$RUNTIME/scripts/zz_smmPlainAdventure.ash"
+out="$(mafia "set smm.daily.active=" "set smm.nativeAdventurePrep=" "set nextAdventure=The Daily Dungeon" "call zz_smmPlainAdventure.ash")"
+if grep -q "^PASS native adventure hook" <<<"$out"; then pass "plain native adventures prepare outside smmdaily"
+else fail "native adventure hook skipped preparation"; fi
+
 # A setup or post-combat call to a legacy top-up bypasses encounter-specific HP.
-if grep -nE '^[[:space:]]*(healIfRequired|healAndRemoveDebuffs|healToMax)(WithMPRestore)?\(' "$REPO"/scripts/*.ash; then
+if grep -nE '\b(healIfRequired|healAndRemoveDebuffs|healToMax)(WithMPRestore)?\(' "$REPO"/scripts/*.ash; then
  fail "a run script requests a legacy HP top-up"
 else pass "run scripts use encounter-specific HP targets"; fi
 

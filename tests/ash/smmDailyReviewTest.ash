@@ -17,6 +17,11 @@ void testCombatPolicy() {
  check(smmDailyCombatHpTarget(1, 100, -1, 5) == 1, "the unknown-fight floor is capped at available HP");
  check(smmDZoneDamagePerRound($location[The Daily Dungeon]) >= 0, "the Daily Dungeon uses its listed monsters despite its variable combat rate");
  check(smmDFightHpTarget($location[Sailing the PirateRealm Seas], 0) == 0, "a sea voyage has no combat HP requirement");
+ smmDRedirectMonsters[$monster[shadow scythe]] = true;
+ check(smmDScythePossible($location[Shadow Rift (The 8-Bit Realm)]) && !smmDScythePossible($location[The Daily Dungeon]), "full HP is scoped to the possible scythe encounter");
+ check(!smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "a named redirected opponent supersedes the zone-only noncombat estimate");
+ clear(smmDRedirectMonsters);
+ check(smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "clearing the redirect restores the no-combat entry");
  check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300) == 601, "slime opening damage adds to the macro floor and expected hits");
  check(smmDailyCombatHpTarget(1000, 50, 10, 5) == 551, "CyberRealm needs a hit allowance above its 50% abort");
  check(smmDailyCombatHpTarget(1000, 25, 8 + 9 + 10, 5) == 386, "the LOV choice chain budgets for all three fights");

@@ -97,7 +97,7 @@ void smmDCyber() {
 			int beforeUsed=get_property("_cyberFreeFights").to_int();
 			int beforeZone=get_property("_cyberZone1Turns").to_int();
 			int beforeTurns=total_turns_played();
-			smmDCombatPrepare($location[Cyberzone 1], 0, 50);
+			smmDCombatPrepare($location[Cyberzone 1], ceil(my_maxhp() * 0.7), 50);
 			boolean adventured=adv1($location[Cyberzone 1],-1,smmDCyberMacro());
 			smmDRequireEpoch(epoch);
 			assert(!inCombat() && !handling_choice() && !isBeatenUp(),"CyberRealm: encounter did not finish safely");
