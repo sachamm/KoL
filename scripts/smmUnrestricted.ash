@@ -4682,8 +4682,15 @@ void burnFreeUseItems() {
 
 	unused = cli_execute("teatree cuppa Sobrie tea");
 
-	if (!get_property("_cargoPocketEmptied").to_boolean())
-		cli_execute("cargo " + bestCargoPocket());
+	if (!get_property("_cargoPocketEmptied").to_boolean()) {
+		// bestCargoPocket() is 0 once every pocket on its list is emptied, and
+		// "cargo 0" ("Pocket must be from 1-666") ended the day on 2026-12-12.
+		int pocket = bestCargoPocket();
+		if (pocket >= 1 && pocket <= 666)
+			cli_execute("cargo " + pocket);
+		else
+			print("good_night: no unemptied cargo pocket on the list; skipping the Cargo Cultist Shorts", "orange");
+	}
 
 	smmIRSpendCatalogueCredits();
 }
