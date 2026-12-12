@@ -543,11 +543,31 @@ int smmDZoneHpAbortPercent(location loc) {
 	return worst;
 }
 
+int expectedCoatedInSlimeDmg(int coatedTurns) {
+	int effective_turns = max(0, 11 - coatedTurns);
+	float res_percent = 100.0 - elemental_resistance($element[slime]);
+	return expression_eval("ceil(" + effective_turns + "^2.727*" + res_percent + "*" + my_maxhp() + "/10000)");
+}
+
+int expectedCoatedInSlimeDmg() {
+	int coatedTurns = have_effect($effect[Coated in Slime]);
+	if (coatedTurns == 0)
+		coatedTurns = max(1, 11 - ceil(monster_level_adjustment() / 100.0));
+	return expectedCoatedInSlimeDmg(coatedTurns);
+}
+
+int safeExpectedCoatedInSlimeDmg() {
+	return expectedCoatedInSlimeDmg() * kExpectedDamageSafetyFactor;
+}
+
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
 	if (loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0)
 		return min(my_maxhp(), max(0, atLeast));
-	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"));
+	// The scythe has crossed its 50% abort line on its first attack in this outfit.
+	if (loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe]) return my_maxhp();
+	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
+	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage);
 	return min(my_maxhp(), max(target, atLeast));
 }
 
@@ -597,13 +617,29 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
 }
 void smmDCombatPrepare(location loc, int atLeast) { smmDCombatPrepare(loc, atLeast, 0); }
-void smmDCombatPrepare(location loc) { smmDCombatPrepare(loc, 0); }
-void smmDPrepareMonster(monster foe) {
+void smmDRequireFightMP(int needed) {
+	if (my_mp() >= needed) return;
+	if (isOverdrunk()) smmDOwnedMP(needed);
+	else smmRestoreMP(needed);
+	assert(my_mp() >= needed, "Encounter needs " + needed + " MP after healing (have " + my_mp() + ")");
+}
+void smmDCombatPrepare(location loc) {
+	smmDCombatPrepare(loc, 0);
+	if (current_round() > 0 || handling_choice()) return;
+	if (loc == $location[The Slime Tube]) smmDRequireFightMP(6 * mp_cost($skill[Saucestorm]));
+	if (loc == $location[Through the Spacegate]) smmDRequireFightMP(3 * mp_cost($skill[Weapon of the Pastalord]));
+}
+void smmDPrepareMonster(monster foe, int fightMP) {
 	clear(smmDRedirectMonsters);
 	if (foe != $monster[none]) smmDRedirectMonsters[foe] = true;
-	try { smmDCombatPrepare($location[none]); }
+	try {
+		smmDCombatPrepare($location[none]);
+		smmDRequireFightMP(fightMP);
+	}
 	finally { clear(smmDRedirectMonsters); }
 }
+
+void smmDPrepareMonster(monster foe) { smmDPrepareMonster(foe, 0); }
 
 // Before each task: no task starts nearly out of MP while a free restore is
 // left. The line is low on purpose. Today's burnMP spends MP down to about

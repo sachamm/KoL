@@ -478,12 +478,15 @@ boolean smmAdv1(location loc, int cost, string combat) {
 
 // Raw requests bypass KoLmafia's between-battle hook. Run the checks that can
 // change equipment before calculating HP in the final outfit.
-string smmZoneRequest(location where, string url) {
+string smmZoneRequest(location where, string url, int fightMP) {
 	preAdventureChecks();
 	logEquipment(true);
 	smmDCombatPrepare(where);
+	smmDRequireFightMP(fightMP);
 	return visit_url(url, false, false);
 }
+string smmZoneRequest(location where, string url) { return smmZoneRequest(where, url, 0); }
+string smmZoneRequest(location where, int fightMP) { return smmZoneRequest(where, to_url(where), fightMP); }
 string smmZoneRequest(location where) { return smmZoneRequest(where, to_url(where)); }
 
 string smmMapAction(string action, int decision, location where) {
@@ -1810,7 +1813,7 @@ void smmStartFreeSkillFight(skill source) {
 	monster foe = $monster[none];
 	if (source == $skill[Aug. 8th: Cat Day!]) foe = $monster[cat-alien];
 	if (source == $skill[Aug. 22nd: Tooth Fairy Day!]) foe = $monster[Tooth Golem];
-	smmDPrepareMonster(foe);
+	smmDPrepareMonster(foe, 100);
 	string reply = smmRPUseSkill(source);
 	smmDRequireActiveDay();
 	if (smmAdventureLimitReply(reply) && current_round() == 0 && !handling_choice() && get_property("lastEncounter") == encounter)

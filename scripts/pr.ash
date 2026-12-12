@@ -478,9 +478,7 @@ boolean grindPirateRealmIsland() {
 
 	while (turns > 0) {
 		assert(prVerifyStats(), "invalid stats");
-		smmRestoreMP(50);
-
-		string aPage = smmZoneRequest(island);
+		string aPage = smmZoneRequest(island, 50);
 		string resultPage = runPRIslandTurn(aPage);
 		turns--;
 

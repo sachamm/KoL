@@ -102,7 +102,7 @@ mafia_file() { # Match the production --CLI command-file abort semantics.
 
 # --- 1. everything compiles --------------------------------------------------
 
-for entry in smmdaily.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
+for entry in smmdaily.ash GodLobster.ash apriling.ash pr.ash smmHallo.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
  out="$(mafia "verify $entry")"
  if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi

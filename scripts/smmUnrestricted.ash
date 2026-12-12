@@ -1675,11 +1675,10 @@ void grindGlitchSeasonReward() {
 	// The exp outfit can raise max HP a lot, and the fight macro's "abort
 	// hppercentbelow 20" then stops round 1 (2026-11-25 and 2026-11-27, at 790
 	// HP). Heal after the outfit change, as the other free fights here do.
-			smmRestoreMP(100);
 
 	preAdventureChecks();
 	logEquipment(true);
-	smmDPrepareMonster($monster[%monster%]);
+	smmDPrepareMonster($monster[%monster%], 100);
 	visit_url("/inv_eat.php?pwd&which=3&whichitem=10207", true, false);
 	assert(inCombat(), "grindGlitchSeasonReward: didn't get into combat!");
 	run_combat(); postAdventure();
@@ -1796,14 +1795,14 @@ void grindEldritchHorror(boolean useSweetSynthesis) {
 	else
 		maxString = maxString + ", +equip meteorb";
 
-			smmRestoreMP(100);
 
 	dressup($location[none], "spell damage percent", "magic dragonfish", maxString + ", equip Jurassic Parka");
 	setParkaMode("spikolodon"); // dressup is changing the parka mode
 	set_property(kSpikolodonNextCombatKey, "true");
 	smmDRequestDebuffCleanup();
 	use_if_needed($item[crappy waiter disguise], $effect[Crappily Disguised as a Waiter], 1);
-	smmDPrepareMonster($monster[Eldritch Tentacle]);
+	// The evocation logs a named Eldritch Tentacle (2026-12-11, encounter 384).
+	smmDPrepareMonster($monster[Eldritch Tentacle], 100);
 	smmRPUseSkill($skill[Evoke Eldritch Horror]);
 
 	if (have_effect($effect[Crappily Disguised as a Waiter]) > 0) {
@@ -1841,11 +1840,10 @@ void grindEldritchTentacle(boolean useSweetSynthesis) {
 	else
 		maxString = maxString + ", +equip meteorb";
 
-			smmRestoreMP(100);
 
 	dressup($location[none], "spell damage percent", "magic dragonfish", maxString);
 	smmDRequestDebuffCleanup();
-	smmDPrepareMonster($monster[Eldritch Tentacle]);
+	smmDPrepareMonster($monster[Eldritch Tentacle], 100);
 	buffer page = visit_url("/place.php?whichplace=forestvillage&action=fv_scientist", true, false);
 	run_choice(1);
 }
@@ -1870,9 +1868,8 @@ void grindMolehillMountain() {
 
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
-			smmRestoreMP(100);
 
-	smmDPrepareMonster($monster[none]);
+	smmDPrepareMonster($monster[Moleman], 100);
 	museumSafeUse($item[molehill mountain]);
 }
 
@@ -1915,7 +1912,6 @@ void grindToothFairy() {
 
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
-			smmRestoreMP(100);
 
 	smmStartAugustSkillFight(22, $skill[Aug. 22nd: Tooth Fairy Day!]);
 }
@@ -1930,7 +1926,6 @@ void grindCatDay() {
 
 	burnMP();
 	automate_dressup($location[none], "100 exp", "default", "mainstat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
-			smmRestoreMP(100);
 
 	smmStartAugustSkillFight(8, $skill[Aug. 8th: Cat Day!]);
 }
@@ -1947,7 +1942,6 @@ void burnNextAprilingBandQuadTom() {
 
    	burnMP();
    	automate_dressup($location[none], "item", "item", "-equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip Everfull Dart Holster, -equip mafia thumb ring");
-			smmRestoreMP(100);
     cli_execute("apriling wormride");
 }
 
@@ -3014,7 +3008,9 @@ int timeSpinnerWayBackFightsLeft(int minutesUsed) {
 // in round 10 and stopped the nightcap. Top up from owned restorers first
 // (never bought, see smmDOwnedMP).
 void timeSpinnerFightMP() {
-	smmDOwnedMP(25 * mp_cost($skill[Saucestorm]));
+	int needed = 25 * mp_cost($skill[Saucestorm]);
+	smmDOwnedMP(needed);
+	assert(my_mp() >= needed, "Time-Spinner: insufficient owned MP for the fight");
 }
 
 void burnTimeSpinnerWayBackInTime() {
@@ -3036,8 +3032,8 @@ void burnTimeSpinnerWayBackInTime() {
 	for i from 1 to fights {
 			if (timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed"))) <= 0) break;
 			smmDRequestDebuffCleanup();
-			timeSpinnerFightMP();
 			smmDPrepareMonster($monster[Krakrox the Barbarian]);
+			timeSpinnerFightMP();
 			visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);
 			run_choice(3);
 		}
@@ -3091,8 +3087,8 @@ void burnTimeSpinnerRecentFights() {
 		print("targetting " + timespinnerTarget + " with the remaining " + (10 - timespinnerMinutesUsed) + " Time-Spinner minutes", "blue");
 
 		smmSwordOrBaseline(timespinnerTarget, baseline, baselineEquipment, maxString);
-		timeSpinnerFightMP();
 		smmDPrepareMonster(timespinnerTarget);
+		timeSpinnerFightMP();
 		timespinnerRecentFight(timespinnerTarget);
 		run_combat();
 		postAdventure();
@@ -4449,8 +4445,7 @@ void burnCombatLoversLocketPickpocketHelper(monster foe) {
 			+ (douseFoeUses > 0 ? "equip Flash Liquidizer Ultra Dousing Accessory, " : "")
 			+ "-equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip mafia thumb ring");
 		smmDRequestDebuffCleanup();
-		smmRestoreMP(80);
-		smmDPrepareMonster(foe);
+		smmDPrepareMonster(foe, 80);
 		string cllPage = cllGetToFight(foe);
 
 		string pvScript = polarVortexUses > 0 ? "if !times " + polarVortexUses + ";skill Fire Extinguisher: Polar Vortex;call pv;endif;" : "";
@@ -4467,8 +4462,7 @@ void burnCombatLoversLocketItemDropHelper(monster foe) {
 	if (!cllHasFought(foe)) {
 		automate_dressup($location[none], "item", "item", "0.5 meat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker");
 		smmDRequestDebuffCleanup();
-		smmRestoreMP(80);
-		smmDPrepareMonster(foe);
+		smmDPrepareMonster(foe, 80);
 		string cllPage = cllGetToFight(foe);
 		customScriptWithDefaultKill(current_round(), last_monster(), cllPage, feelNostalgicString);
 		postAdventure();
@@ -4511,8 +4505,7 @@ void burnCombatLoversLocket() {
 	if (cllNumMonstersFought() < 3 && !cllHasFought(roboFight)) {
 		automate_dressup($location[none], "item", "robortender", "0.5 meat, -equip Kramco Sausage-o-Matic&trade;, -equip \"i voted!\" sticker, -equip mafia thumb ring");
 		smmDRequestDebuffCleanup();
-		smmRestoreMP(80);
-		smmDPrepareMonster(roboFight);
+		smmDPrepareMonster(roboFight, 80);
 		string cllPage = cllGetToFight(roboFight);
 		customScriptWithDefaultKill(current_round(), last_monster(), cllPage, feelNostalgicString);
 		postAdventure();
@@ -6241,7 +6234,6 @@ void grindSpacegate(string gateString) {
 
 	while (turnsLeft > 0 && my_adventures() > 0) {
 		smmDRequestDebuffCleanup();
-		smmRestoreMP(3 * mp_cost($skill[Weapon of the Pastalord]));
 		if (!redirectAdventure($location[Through the Spacegate], 1)) {
 			// KoLmafia zeroes _spacegateTurnsLeft on "The spacegate is out of energy": our count was high, not a failure
 			if (get_property("_spacegateTurnsLeft").to_int() == 0 || spacegateEnergy() == 0) {
@@ -7440,22 +7432,7 @@ boolean clearCoatedInSlime() {
 }
 
 
-int expectedCoatedInSlimeDmg(int coatedTurns) {
-	int effective_turns = max(0, 11 - coatedTurns);
-	float res_percent = 100.0 - elemental_resistance($element[slime]);
-	return expression_eval("ceil(" + effective_turns + "^2.727*" + res_percent + "*" + my_maxhp() + "/10000)");
-}
 
-int expectedCoatedInSlimeDmg() {
-	int coatedTurns = have_effect($effect[Coated in Slime]);
-	if (coatedTurns == 0)
-		coatedTurns = max(1, 11 - ceil(monster_level_adjustment() / 100.0));
-	return expectedCoatedInSlimeDmg(coatedTurns);
-}
-
-int safeExpectedCoatedInSlimeDmg() {
-	return expectedCoatedInSlimeDmg() * kExpectedDamageSafetyFactor;
-}
 
 
 void prepForSlimeTube(int turnsToSpend, boolean wantEngulfed, boolean burnSpleen) {
@@ -7479,11 +7456,6 @@ void prepForSlimeTube(int turnsToSpend, boolean wantEngulfed, boolean burnSpleen
 // adventure once in the slime tube
 void adv1SlimeTube() {
 	int expectedDmg = safeExpectedCoatedInSlimeDmg();
-	smmRestoreMP(mp_cost($skill[saucestorm]) * 6);
-
-	smmDCombatPrepare($location[The Slime Tube], expectedDmg + 1);
-	print("entering combat with " + my_hp() + " hp, expecting " + expectedDmg + " dmg.");
-
 	smmAdv1($location[The Slime Tube], -1, "");
 	assert(have_effect($effect[Beaten Up]) == 0, "unexpectedly beaten up! expected dmg: " + expectedDmg);
 	//if (!contains_monster($location[The Slime Tube], last_monster())) abort("wandering monster? " + last_monster());

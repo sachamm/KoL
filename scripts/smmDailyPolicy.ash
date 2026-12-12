@@ -8,10 +8,15 @@ boolean smmDailyRocketAllowed(boolean ronin, int copies, int effectTurns) {
 // abort line (abortPercent of the final outfit's maximum), plus the worst
 // expected hit of the zone's monsters for every round planned, plus one.
 // Capped at maximum. damagePerRound < 0 means the fight is unknown.
-int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
-	// With no damage data, honor the active combat script's abort line.
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage) {
+	// Unknown opponents get a one-percent-of-maximum damage allowance per round.
+	if (damagePerRound < 0) damagePerRound = max(1, ceil(maximum / 100.0));
 	int line = ceil(maximum * max(0, min(100, abortPercent)) / 100.0);
-	return max(1, min(maximum, line + max(0, damagePerRound) * max(1, rounds) + 1));
+	return max(1, min(maximum, line + max(0, openingDamage) + max(0, damagePerRound) * max(1, rounds) + 1));
+}
+
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
+	return smmDailyCombatHpTarget(maximum, abortPercent, damagePerRound, rounds, 0);
 }
 
 // The highest "abort hppercentbelow" a monster meets in ccs/unrestricted.ccs:

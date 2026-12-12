@@ -13,10 +13,13 @@ void testCombatPolicy() {
  check(!smmDailyRocketAllowed(true, 1, 0), "no aftercore rocket policy in Ronin");
  // 2026-12-11: heal to the fight's cost, not to a share of maximum.
  check(smmDailyCombatHpTarget(60000, 10, 600, 5) == 9001, "a known fight needs its abort line plus five worst hits, not 60% of a large maximum");
- check(smmDailyCombatHpTarget(60000, 25, -1, 5) == 15001, "an unknown fight needs the abort floor plus one HP");
+ check(smmDailyCombatHpTarget(60000, 25, -1, 5) == 18001, "an unknown fight allows one percent damage per planned round above the abort floor");
  check(smmDailyCombatHpTarget(1, 100, -1, 5) == 1, "the unknown-fight floor is capped at available HP");
  check(smmDZoneDamagePerRound($location[The Daily Dungeon]) >= 0, "the Daily Dungeon uses its listed monsters despite its variable combat rate");
  check(smmDFightHpTarget($location[Sailing the PirateRealm Seas], 0) == 0, "a sea voyage has no combat HP requirement");
+ check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300) == 601, "slime opening damage adds to the macro floor and expected hits");
+ check(smmDailyCombatHpTarget(1000, 50, 10, 5) == 551, "CyberRealm needs a hit allowance above its 50% abort");
+ check(smmDailyCombatHpTarget(1000, 25, 8 + 9 + 10, 5) == 386, "the LOV choice chain budgets for all three fights");
  check(smmDailyCombatHpTarget(2000, 50, 400, 5) == 2000, "a target above maximum is capped at maximum");
  check(smmDailyCombatHpTarget(1000, 25, 0, 5) == 251, "a harmless zone still keeps HP above the abort line");
  check(smmDailyCombatHpTarget(1000, 25, 10, 0) == 261, "zero rounds still plans for one hit");

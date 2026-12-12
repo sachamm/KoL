@@ -299,6 +299,7 @@ void main(string arguments) {
 		for i from 0 to 11 {
 			housematch = create_matcher("whichhouse=" + i + ">[^>]*?house_d", advstring);
 			if (find(housematch)) {
+				preAdventureChecks();
 				smmDPrepareMonster($monster[none]);
 				do_house(i);
 			}

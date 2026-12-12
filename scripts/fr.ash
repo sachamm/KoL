@@ -235,8 +235,7 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 	// ADVENTURE
 	int tries = advToDo + 3;
 	while (advToDo > 0 && tries > 0) {
-		smmRestoreMP(20);
-		smmZoneRequest(frloc);
+		smmZoneRequest(frloc, 20);
 
 		if (handling_choice()) // might get a choice sooner than we expect if we're in a boss zone
 			break;
