@@ -213,6 +213,14 @@ boolean frShouldExitSameChoice(boolean stillHandlingChoice, int choiceBefore, in
 	return stillHandlingChoice && choiceBefore > 0 && choiceAfter == choiceBefore;
 }
 
+// A visit that returns neither a fight nor a choice is retried once. On
+// 2026-12-11 the first visit to The Old Rubee Mine, right after its key unlock
+// at Out of Range, came back with an empty encounter, spent no turn, and the
+// assert below ended the day.
+boolean frRetryEmptyVisit(int emptyVisits) {
+	return emptyVisits == 1;
+}
+
 // grind all of the given Fantasy Realm zone with the current outfit and state
 // also dresses for and selects the final choice of the zone if endChoice is > 0
 void grindFRZone(location frloc, int endChoice, string wearForChoice) {
@@ -233,11 +241,21 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 
 	// ADVENTURE
 	int tries = advToDo + 3;
+	int emptyVisits = 0;
 	while (advToDo > 0 && tries > 0) {
 		smmZoneRequest(frloc, 20);
 
 		if (handling_choice()) // might get a choice sooner than we expect if we're in a boss zone
 			break;
+		if (!inCombat()) {
+			emptyVisits++;
+			if (frRetryEmptyVisit(emptyVisits)) {
+				print("grindFRZone: " + frloc + " returned neither a fight nor a choice (last adventure: " + get_property("lastAdventure") + "); trying once more", "orange");
+				tries--;
+				continue;
+			}
+		} else
+			emptyVisits = 0;
 		assert(inCombat(), "grindFRZone: " + frloc + ", expecting " + advToDo + " more combats but we didn't get into combat, something's wrong");
 		run_combat();
 		postAdventure();
