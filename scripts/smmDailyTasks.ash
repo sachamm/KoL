@@ -265,6 +265,11 @@ int smmDTFiestaExitsLeft(int cinchUsed, int cinchoRests, int restsLeft) {
 	return cinch / 60;
 }
 
+int smmDTFiestaExitsLeft() {
+	return smmDTFiestaExitsLeft(smmDGet("_cinchUsed").to_int(), smmDGet("_cinchoRests").to_int(),
+		max(0, total_free_rests() - smmDGet("timesRested").to_int()));
+}
+
 int smmDTForcedNoncombatsLeft() {
 	int left = 0;
 	if (available_amount($item[Jurassic Parka]) > 0) left += max(0, 5 - get_property("_spikolodonSpikeUses").to_int());
@@ -375,27 +380,24 @@ void smmDTGarboRun(string task, string command) {
 	int operatingBefore = smmDBookPurchases();
 	boolean finished = false;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
-	string confirmBefore = smmDGet("garbo_autoUserConfirm");
  string acquisitionBefore=smmAcquisitionBuyAdapter;
  string craftingBefore=smmAcquisitionCraftAdapter;
  string castingBefore=smmRPCastAdapter;
  string unguardedBefore=smmDGet("_smm.daily.garboUnguarded");
- string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
 		// Sacha's standing policy: garbo runs unguarded by default.
 		if (!smmDSettingBool("garboGuarded")) {
    smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; smmRPCastAdapter="";
    smmDSet("_smm.daily.garboUnguarded", smmDEpoch());
   }
-		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+		smmDGarboFencePrefsOn(autoConfirm);
 		if (!smmDTestMode) smmDTGarboOverrides();
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
   // has none, so an old one must not keep the day's later tasks waiting.
   if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
-  smmDSet("autoSatisfyWithCloset", "false");
-		// Sacha, 2026-11-30: nothing is closeted from garbo unless smm.daily.garboFence is true.
-		if (smmDSettingBool("garboFence")) smmDFence();
-		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
+		// D1a: closet smm.daily.fenceItems (plus Cincho de Mayo while Fiesta Exits remain) when smm.daily.garboFence is true.
+		if (smmDSettingBool("garboFence")) smmDFence(smmDTFiestaExitsLeft() > 0);
+		smmDLog(task, "NOTE", command + "; fenced " + smmDGet(kSmmDFencedKey));
 		string segment = smmDEpoch() + "|" + task + "|" + now_to_int();
 		// logprint writes the session log explicitly; ordinary console output
 		// and the enclosing task header are not command-boundary evidence.
@@ -405,8 +407,7 @@ void smmDTGarboRun(string task, string command) {
 	} finally {
   try { smmDUnfence(); }
   finally {
-   if (autoConfirm) smmDSet("garbo_autoUserConfirm", confirmBefore);
-   smmDSet("autoSatisfyWithCloset", closetBefore);
+   smmDGarboFencePrefsRestore();
    smmDSet("_smm.daily.garboUnguarded", unguardedBefore);
    smmAcquisitionBuyAdapter=acquisitionBefore;
    smmAcquisitionCraftAdapter=craftingBefore;
@@ -419,7 +420,7 @@ void smmDTGarboRun(string task, string command) {
 	if (!finished) smmDStopRun = "garbo did not finish; smmdaily run starts it again";
  if (finished && get_property("_smm.daily.garboPaidHold") != "")
   smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + get_property("_smm.daily.garboPaidHold");
- if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
+ if (smmDGet(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 }
 
 void smmDTGarbo() {

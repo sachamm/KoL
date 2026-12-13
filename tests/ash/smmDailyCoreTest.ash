@@ -747,6 +747,53 @@ void testNoBuy() {
  same(smmDGet("buyScript"), "customBuy.ash", "buyScript is restored after the no-buy fence clears");
 }
 
+void testGarboFencePrefs() {
+ // Normal save and restore with autoConfirm enabled.
+ fresh();
+ smmDSet("autoSatisfyWithCloset", "true");
+ smmDSet("garbo_autoUserConfirm", "false");
+ smmDGarboFencePrefsOn(true);
+ same(smmDGet("autoSatisfyWithCloset"), "false", "garbo fence disables closet sourcing");
+ same(smmDGet("garbo_autoUserConfirm"), "true", "garbo fence enables autoUserConfirm when requested");
+ same(smmDGet("smm.daily.garboFencePrefs"), "true|false|true", "borrowed garbo prefs persist in smm.daily.garboFencePrefs");
+ smmDGarboFencePrefsRestore();
+ same(smmDGet("autoSatisfyWithCloset"), "true", "autoSatisfyWithCloset restores after garbo");
+ same(smmDGet("garbo_autoUserConfirm"), "false", "garbo_autoUserConfirm restores after garbo");
+ same(smmDGet("smm.daily.garboFencePrefs"), "", "garboFencePrefs clears after restore");
+
+ // Empty original garbo_autoUserConfirm survives split_string and restores cleanly.
+ fresh();
+ smmDSet("autoSatisfyWithCloset", "true");
+ smmDSet("garbo_autoUserConfirm", "");
+ smmDGarboFencePrefsOn(true);
+ same(smmDGet("garbo_autoUserConfirm"), "true", "empty garbo_autoUserConfirm is temporarily set true");
+ smmDRun("t.a"); // simulates startup recovery after a forced kill mid-garbo
+ same(smmDGet("autoSatisfyWithCloset"), "true", "startup restores autoSatisfyWithCloset after forced kill");
+ same(smmDGet("garbo_autoUserConfirm"), "", "startup restores empty garbo_autoUserConfirm after forced kill");
+ same(smmDGet("smm.daily.garboFencePrefs"), "", "startup clears smm.daily.garboFencePrefs");
+
+ // When autoConfirm is false, garbo_autoUserConfirm is left untouched.
+ fresh();
+ smmDSet("autoSatisfyWithCloset", "true");
+ smmDSet("garbo_autoUserConfirm", "true");
+ smmDGarboFencePrefsOn(false);
+ same(smmDGet("autoSatisfyWithCloset"), "false", "closet sourcing still disabled when autoConfirm is false");
+ same(smmDGet("garbo_autoUserConfirm"), "true", "garbo_autoUserConfirm untouched when autoConfirm is false");
+ smmDGarboFencePrefsRestore();
+ same(smmDGet("autoSatisfyWithCloset"), "true", "autoSatisfyWithCloset restores when autoConfirm is false");
+ same(smmDGet("garbo_autoUserConfirm"), "true", "garbo_autoUserConfirm stays intact when autoConfirm was false");
+
+ // Calling smmDGarboFencePrefsOn twice never overwrites the original values.
+ fresh();
+ smmDSet("autoSatisfyWithCloset", "true");
+ smmDSet("garbo_autoUserConfirm", "fixture-original");
+ smmDGarboFencePrefsOn(true);
+ smmDGarboFencePrefsOn(true);
+ smmDGarboFencePrefsRestore();
+ same(smmDGet("autoSatisfyWithCloset"), "true", "re-entering garbo fence preserves original autoSatisfyWithCloset");
+ same(smmDGet("garbo_autoUserConfirm"), "fixture-original", "re-entering garbo fence preserves original garbo_autoUserConfirm");
+}
+
 
 void main() {
 	smmDTestMode = true;
@@ -787,6 +834,7 @@ void main() {
  testFaultContainment();
  testDurableRecovery();
  testNoBuy();
+ testGarboFencePrefs();
 
  fresh();
  smmDSet("smm.daily.active", "20000101:0:0");

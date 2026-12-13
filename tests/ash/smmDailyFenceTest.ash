@@ -146,6 +146,81 @@ void main() {
  check(smmDStopRun != "" && smmDGet("_smm.daily.error.close.unfence") != "", "missing stock stops the close worker before any collection-spending task");
  check(smmDFenceTestMoves == 0, "missing stock cannot manufacture a return request");
 
+ // D1a default fence list and conditional Cincho de Mayo fencing.
+ freshFence();
+ remove smmDTestProps["smm.daily.fenceItems"];
+ check(smmDSettingBool("garboFence"), "D1a enables smm.daily.garboFence by default");
+ check(smmDSetting("fenceItems") == "inflammable leaf|drum machine", "D1a default fenceItems is inflammable leaf|drum machine");
+ item leaf = $item[inflammable leaf];
+ item seasoning = $item[Special Seasoning];
+ item cincho = $item[Cincho de Mayo];
+ smmDFenceTestInventory[leaf] = 25;
+ smmDFenceTestInventory[it] = 3;
+ smmDFenceTestInventory[seasoning] = 2;
+ smmDFenceTestInventory[cincho] = 1;
+ smmDSet("_cinchUsed", "0");
+ check(smmDTFiestaExitsLeft() > 0, "unused Cinch leaves Fiesta Exits available");
+ smmDFence(smmDTFiestaExitsLeft() > 0);
+ check(smmDFenceTestInventory[leaf] == 0 && smmDFenceTestCloset[leaf] == 25, "D1a fences inflammable leaf");
+ check(smmDFenceTestInventory[it] == 0 && smmDFenceTestCloset[it] == 3, "D1a fences drum machine");
+ check(smmDFenceTestInventory[seasoning] == 2 && smmDFenceTestCloset[seasoning] == 0, "D1a leaves Special Seasoning unfenced under garbo nodiet");
+ check(smmDFenceTestInventory[cincho] == 0 && smmDFenceTestCloset[cincho] == 1, "D1a dynamically fences Cincho de Mayo when Fiesta Exits remain");
+ smmDUnfence();
+ check(smmDFenceTestInventory[leaf] == 25 && smmDFenceTestInventory[it] == 3 && smmDFenceTestInventory[cincho] == 1 && smmDFenceCurrent.fenced == "",
+  "unfencing returns inflammable leaf, drum machine, and Cincho de Mayo");
+
+ // When Fiesta Exits are exhausted, Cincho de Mayo stays unfenced so garbo can monetize leftover Cinch.
+ smmDSet("_cinchUsed", "50");
+ check(smmDTFiestaExitsLeft() == 0, "50 Cinch used with no free rests leaves 0 Fiesta Exits");
+ smmDFence(smmDTFiestaExitsLeft() > 0);
+ check(smmDFenceTestInventory[leaf] == 0 && smmDFenceTestInventory[it] == 0, "inflammable leaf and drum machine still fence when Fiesta Exits are done");
+ check(smmDFenceTestInventory[cincho] == 1 && smmDFenceTestCloset[cincho] == 0, "Cincho de Mayo stays unfenced when smmDTFiestaExitsLeft() == 0");
+ check(smmDFenceTestInventory[seasoning] == 2 && smmDFenceTestCloset[seasoning] == 0, "Special Seasoning stays unfenced");
+ smmDUnfence();
+ check(smmDFenceCurrent.fenced == "", "unfencing settles the ledger after conditional Cincho exclusion");
+
+ // Clean settled fence (direction == 0) auto-unfences on smmDRun() startup after smmDPreflight() and before day.open,
+ // and restores smm.daily.garboFencePrefs persisted across a mid-garbo crash.
+ freshFence();
+ remove smmDTestProps["smm.daily.fenceItems"];
+ smmDFenceTestInventory[leaf] = 12;
+ smmDFenceTestInventory[it] = 2;
+ smmDSet("autoSatisfyWithCloset", "true");
+ smmDSet("garbo_autoUserConfirm", "false");
+ smmDGarboFencePrefsOn(true);
+ smmDFence(false);
+ forgetFenceCache();
+ smmDJournalOverride = "smm-daily-test-fence-startup.txt";
+ clear(smmDJournal);
+ smmDJournalLoaded = true;
+ smmDJournalWrite();
+ smmDSet("smm.daily.runner", "true");
+ smmDSet("smm.daily.task.day.open", "off"); // prove auto-unfence runs before day.open, not inside a task
+ smmDTestPreflightProblem = "";
+ smmDRun("day.open");
+ check(smmDFenceTestInventory[leaf] == 12 && smmDFenceTestCloset[leaf] == 0, "smmDRun startup auto-unfences settled inflammable leaf before day.open");
+ check(smmDFenceTestInventory[it] == 2 && smmDFenceTestCloset[it] == 0, "smmDRun startup auto-unfences settled drum machine before day.open");
+ check(smmDFenceCurrent.direction == 0 && smmDFenceCurrent.fenced == "" && smmDGet(kSmmDFencedKey) == "", "startup auto-unfence settles fence record and compatibility cache");
+ check(smmDGet("autoSatisfyWithCloset") == "true" && smmDGet("garbo_autoUserConfirm") == "false" && smmDGet("smm.daily.garboFencePrefs") == "",
+  "smmDRun startup restores borrowed garboFencePrefs after a forced kill");
+
+ // Preflight failure (e.g. open combat/choice) blocks startup auto-unfence.
+ freshFence();
+ smmDFenceTestInventory[it] = 4;
+ smmDFence(false);
+ forgetFenceCache();
+ int preflightMovesBefore = smmDFenceTestMoves;
+ smmDJournalOverride = "smm-daily-test-fence-preflight.txt";
+ clear(smmDJournal);
+ smmDJournalLoaded = true;
+ smmDJournalWrite();
+ smmDSet("smm.daily.runner", "true");
+ smmDTestPreflightProblem = "finish the current fight or choice first";
+ smmDRun("day.open");
+ check(smmDFenceTestMoves == preflightMovesBefore && smmDFenceTestCloset[it] == 4, "failed smmDPreflight prevents startup auto-unfence");
+ check(smmDGet("_smm.daily.haltKind") == "INVARIANT", "failed smmDPreflight still records INVARIANT");
+ smmDTestPreflightProblem = "";
+
  freshFence();
  if (failures == 0) print("PASS smmDailyFenceTest: " + checks + " checks");
  else print("FAILED smmDailyFenceTest: " + failures + " of " + checks + " checks", "red");

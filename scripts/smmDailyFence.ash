@@ -42,6 +42,12 @@ boolean [item] smmDFenceItems() {
 	return items;
 }
 
+boolean [item] smmDFenceItems(boolean includeCincho) {
+	boolean [item] items = smmDFenceItems();
+	if (includeCincho) items[$item[Cincho de Mayo]] = true;
+	return items;
+}
+
 // Takes an item off wherever it is worn, so it can go into the closet.
 void smmDTakeOff(item it) {
 	if (equipped_amount(it) <= 0) return;
@@ -212,13 +218,6 @@ boolean smmDFenceMove(int direction, item it, int requested) {
  return moved == requested;
 }
 
-void smmDFenceEnsureReady() {
- smmDFenceLoad();
- if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: pending fence transfer; inspect smmdaily fence-status, then smmdaily unfence to reconcile before running tasks");
- smmDSet(kSmmDFencedKey, smmDFenceCurrent.fenced);
- if (smmDFenceCurrent.fenced != "") smmDFenceAbort("smmDaily: fenced items remain from an earlier run; smmdaily unfence before running tasks");
-}
-
 void smmDFenceStatus() {
  SmmDFenceState state = smmDFenceRead();
  print("smmDaily: fence generation " + state.generation + "; recorded items " + (state.fenced == "" ? "none" : state.fenced));
@@ -229,11 +228,11 @@ void smmDFenceStatus() {
   + "; closet before/now " + state.closetBefore + "/" + smmDFenceCloset(it), "orange");
 }
 
-void smmDFence() {
+void smmDFence(boolean includeCincho) {
  if (smmDGet("autoSatisfyWithCloset") == "true") smmDFenceAbort("smmDaily: closet sourcing must be disabled before garbo can be fenced");
  smmDFenceLoad();
  if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: pending fence transfer must be reconciled before garbo can start");
- foreach it in smmDFenceItems() {
+ foreach it in smmDFenceItems(includeCincho) {
   if (!smmDFenceTestMode) smmDTakeOff(it);
   int amount = smmDFenceInventory(it);
   if (amount <= 0) continue;
@@ -244,6 +243,10 @@ void smmDFence() {
    smmDFenceAbort("smmDaily: could not closet all " + amount + " " + it + "; garbo was not started");
   print("smmDaily: closeted " + confirmed + " " + it + " for the garbo run.", "blue");
  }
+}
+
+void smmDFence() {
+ smmDFence(false);
 }
 
 int smmDFenceRemaining(int owed, int requested, int inventoryBefore, int inventoryAfter) {
@@ -266,5 +269,20 @@ void smmDUnfence() {
   if (!ok || confirmed < amount) print("smmDaily: fenced items remain unreconciled for " + it + "; missing copies stay recorded", "red");
   if (confirmed > 0) print("smmDaily: took " + confirmed + " " + it + " back out of the closet.", "blue");
  }
+}
+
+void smmDFenceEnsureReady() {
+ smmDFenceLoad();
+ // Ambiguous mid-transfer state (direction != 0) still requires manual reconciliation.
+ if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: pending fence transfer; inspect smmdaily fence-status, then smmdaily unfence to reconcile before running tasks");
+ // Clean settled fence from a prior mid-garbo crash (direction == 0): auto-unfence
+ // now that smmDPreflight() has verified we are outside combat and choices.
+ if (smmDFenceCurrent.fenced != "") {
+  print("smmDaily: recovering settled fence from an earlier interrupted run; unfencing automatically.", "orange");
+  smmDUnfence();
+ }
+ smmDSet(kSmmDFencedKey, smmDFenceCurrent.fenced);
+ if (smmDFenceCurrent.direction != 0 || smmDFenceCurrent.fenced != "")
+  smmDFenceAbort("smmDaily: fenced items remain unreconciled from an earlier run; smmdaily unfence before running tasks");
 }
 

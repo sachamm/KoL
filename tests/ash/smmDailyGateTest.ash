@@ -213,9 +213,12 @@ void testFence() {
 	check(smmDParseFenced(drum + ":2|" + drum + ":3")[$item[drum machine]] == 5, "repeated items add up");
 
 	boolean [item] items = smmDFenceItems();
-	check(count(items) == 4, "the default fence list names four real items, got " + count(items));
-	check(items[$item[drum machine]] && items[$item[Special Seasoning]] && items[$item[inflammable leaf]], "the default fence list");
-	check(items[$item[Cincho de Mayo]], "the Cincho de Mayo is fenced, so garbo cannot spend the free rests and Cinch kept for Fiesta Exits");
+	check(count(items) == 2, "the D1a default fence list names two real items, got " + count(items));
+	check(items[$item[inflammable leaf]] && items[$item[drum machine]], "the D1a default fence list keeps inflammable leaf and drum machine");
+	check(!(items contains $item[Special Seasoning]), "Special Seasoning is dropped from the D1a default fence list under garbo nodiet");
+	check(!(items contains $item[Cincho de Mayo]), "Cincho de Mayo is not unconditionally fenced by default");
+	boolean [item] withCincho = smmDFenceItems(true);
+	check(count(withCincho) == 3 && withCincho[$item[Cincho de Mayo]], "Cincho de Mayo is added dynamically when Fiesta Exits remain");
 }
 
 void testGarbo() {

@@ -98,6 +98,8 @@ void smmDailyCommand(string command) {
 		break;
 	case "reset":
 		if (handling_choice() || current_round() > 0) abort("Resolve the current encounter first.");
+		smmDBuyFenceRestore();
+		smmDGarboFencePrefsRestore();
 		smmDSet("smm.daily.active", "");
 		smmDSet("_smm.daily.garboUnguarded", "");
 		smmDLRunEnd();

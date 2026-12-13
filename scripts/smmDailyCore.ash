@@ -122,8 +122,8 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("mpLow", "400", "no task starts under this much MP while a free restore is left")
 	&& smmDDeclare("healRounds", "5", "rounds of the worst expected hit of a zone's monsters to heal for before a fight, on top of the combat script's HP abort line")
 	&& smmDDeclare("rolloverBufferMin", "10", "no turn-spending task starts this close to rollover")
-	&& smmDDeclare("garboFence", "false", "true closets smm.daily.fenceItems while garbo runs; false (Sacha's choice, 2026-11-30) leaves garbo every item, the Cincho de Mayo included")
-	&& smmDDeclare("fenceItems", "drum machine|Special Seasoning|inflammable leaf|Cincho de Mayo", "items closeted while garbo runs, separated by |. The Cincho de Mayo keeps garbo from spending the free rests and Cinch, which are kept for Fiesta Exits")
+	&& smmDDeclare("garboFence", "true", "true closets smm.daily.fenceItems (plus Cincho de Mayo when Fiesta Exits remain) while garbo runs")
+	&& smmDDeclare("fenceItems", "inflammable leaf|drum machine", "items closeted while garbo runs, separated by |; Cincho de Mayo is added dynamically while Fiesta Exits remain")
 	&& smmDDeclare("garboValueItems", "", "items whose liquid value (0.9 x average sale price, cut by how long the surplus takes to sell) is written to garbo's price overrides, data/garbo_item_values.json, before garbo runs; separated by |. Empty writes an empty file, so garbo uses its own prices")
 	&& smmDDeclare("garboAutoConfirm", "true", "use garbo's documented default answers while smmdaily runs it (Sacha approved 2026-12-03); false retains interactive questions")
 	&& smmDDeclare("maxAttempts", "2", "times a task may start in one day before it is marked failed")
@@ -623,6 +623,30 @@ void smmDBuyFenceOn() {
  foreach i, prop in kSmmDBuyFenceProps smmDSet(prop, smmDBuyFenceValue(prop));
 }
 
+// Borrowed garbo preferences persisted across forced kills (matching buyFence).
+// Stores "autoSatisfyWithCloset|garbo_autoUserConfirm|autoConfirm"; the trailing
+// boolean keeps split_string from dropping an empty garbo_autoUserConfirm value.
+string kSmmDGarboFencePrefsKey = "smm.daily.garboFencePrefs";
+
+void smmDGarboFencePrefsRestore() {
+ string saved = smmDGet(kSmmDGarboFencePrefsKey);
+ if (saved == "") return;
+ string [int] values = saved.split_string("\\|");
+ if (count(values) >= 1 && smmDGet("autoSatisfyWithCloset") == "false")
+  smmDSet("autoSatisfyWithCloset", values[0]);
+ if (count(values) >= 3 && values[2] == "true" && smmDGet("garbo_autoUserConfirm") == "true")
+  smmDSet("garbo_autoUserConfirm", values[1]);
+ smmDSet(kSmmDGarboFencePrefsKey, "");
+}
+
+void smmDGarboFencePrefsOn(boolean autoConfirm) {
+ smmDGarboFencePrefsRestore(); // never save borrowed values over the real ones
+ string saved = smmDGet("autoSatisfyWithCloset") + "|" + smmDGet("garbo_autoUserConfirm") + "|" + (autoConfirm ? "true" : "false");
+ smmDSet(kSmmDGarboFencePrefsKey, saved);
+ smmDSet("autoSatisfyWithCloset", "false");
+ if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+}
+
 // A critical task is out of attempts for today: skip to teardown.
 void smmDCriticalExhausted(SmmDTask t, string why) {
 	if (smmDIsTeardownTask(t)) return; // a failed teardown task blocks only itself
@@ -821,6 +845,7 @@ void smmDRun(string selector) {
 		smmDSetHaltKind("");
 		smmDRecoverState();
 		smmDBuyFenceRestore();
+		smmDGarboFencePrefsRestore();
 		smmDSet("_smm.daily.garboUnguarded", "");
 		smmDSet("_smm.daily.complete", "");
 		smmDCloseInterrupted();
