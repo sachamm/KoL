@@ -371,8 +371,13 @@ void smmDTGarboOverrides() {
 	else if (json != "{}") print("smmDaily: garbo price overrides " + json, "blue");
 }
 
+int smmDTGarboSpendSnapshot() {
+	return smmSpendOperatingTestMode ? max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int()) : smmSpendGarbo();
+}
+
 void smmDTGarboRun(string task, string command) {
-	int operatingBefore = smmDBookPurchases();
+	smmDBookPurchases();
+	int garboBefore = smmDTGarboSpendSnapshot();
 	boolean finished = false;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
 	string confirmBefore = smmDGet("garbo_autoUserConfirm");
@@ -413,7 +418,8 @@ void smmDTGarboRun(string task, string command) {
    smmRPCastAdapter=castingBefore;
   }
 	}
-	int bought = smmDBookPurchases() - operatingBefore;
+	smmDBookPurchases();
+	int bought = max(0, smmDTGarboSpendSnapshot() - garboBefore);
 	smmDLog(task, "NOTE", "garbo bought " + bought + " Meat of items; its own count: Meat " + get_property("garboResultsMeat")
 		+ ", items " + get_property("garboResultsItems") + ", turns " + get_property("garboResultsTurns"));
 	if (!finished) smmDStopRun = "garbo did not finish; smmdaily run starts it again";

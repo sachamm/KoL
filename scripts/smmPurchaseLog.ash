@@ -93,13 +93,17 @@ int smmDOperatingFrom(int logTotal, int accountedElsewhere, int alreadyBooked) {
 }
 
 // Monotonic D4 booking shared by smmSpendRefreshOperating() and smmDBookPurchases().
+// Keep booking.garbo monotonic for reporting, but subtract only the garbo
+// purchases present in the current log so a truncated log never turns earlier
+// garbo spend into a credit against subsequent non-garbo purchases.
 SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating) {
 	SmmDPurchase [int] purchases = smmDParsePurchases(log);
 	SmmDPurchaseBooking booking;
 	booking.count = count(purchases);
 	booking.total = smmDPurchaseTotal(purchases);
-	booking.garbo = max(max(0, alreadyGarbo), smmDGarboPurchaseTotal(purchases));
-	int elsewhere = max(0, loggedSpent) + max(0, dietBought) + booking.garbo;
+	int logGarbo = smmDGarboPurchaseTotal(purchases);
+	booking.garbo = max(max(0, alreadyGarbo), logGarbo);
+	int elsewhere = max(0, loggedSpent) + max(0, dietBought) + logGarbo;
 	booking.operating = smmDOperatingFrom(booking.total, elsewhere, alreadyOperating);
 	return booking;
 }

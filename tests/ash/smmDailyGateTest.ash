@@ -244,6 +244,68 @@ void testGarboSpendCarveout() {
 			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 250000,
 			"alternating smmSpendRefreshOperating and smmDBookPurchases agree with NPC logAdjustment");
 
+		// Pass 4: truncated log + subsequent non-garbo manual purchase must not let
+		// persisted _smm.spend.garbo act as a credit against operating spend.
+		string postTruncManual = "buy 1 manual post-truncation item for 100,000 each from shop #28 on 20261213\n";
+		string postTruncGarbo = "smmDaily garbo BEGIN 20261213:1|garbo|600\n"
+			+ "buy 1 post-trunc garbo item for 50,000 each from shop #29 on 20261213\n"
+			+ "smmDaily garbo END 20261213:1|garbo|600\n";
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
+		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendOperatingTestLog = garboSeg1; // 250,000 matched garbo
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 250000
+			&& smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 0,
+			"initial matched garbo run books 250k garbo and 0 operating");
+		smmSpendOperatingTestLog = postTruncManual; // log truncated, then 100k manual buy
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 250000
+			&& smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 100000,
+			"smmSpendRefreshOperating: truncated log + 100k manual buy books 100k operating while keeping 250k garbo");
+		int truncBookRet = smmDBookPurchases();
+		check(truncBookRet == 100000
+			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 250000
+			&& smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 100000,
+			"smmDBookPurchases: truncated log + 100k manual buy agrees with refresh");
+		// Truncated log with both a smaller new matched garbo buy (50k < 250k) and a 100k manual buy
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestLog = postTruncGarbo + postTruncManual;
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 250000
+			&& smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 100000,
+			"truncated log subtracts only the 50k garbo present in the current log, leaving 100k operating");
+		check(smmDBookPurchases() == 100000
+			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 250000,
+			"smmDBookPurchases also subtracts only in-log garbo on a truncated log");
+
+		// Pass 5: per-run garbo report delta uses the garbo ledger (smmDTGarboSpendSnapshot)
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "5000";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
+		smmSpendOperatingTestProperties["_smm.diet.bought"] = "30000";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendOperatingTestLog = dietBuy + spendBuy + manualBuy;
+		int opBefore1 = smmDBookPurchases();
+		int garboBefore1 = smmDTGarboSpendSnapshot();
+		smmSpendOperatingTestLog = dietBuy + spendBuy + manualBuy + garboSeg1;
+		int opAfter1 = smmDBookPurchases();
+		int garboBought1 = max(0, smmDTGarboSpendSnapshot() - garboBefore1);
+		check(opAfter1 - opBefore1 == 0 && garboBought1 == 250000,
+			"per-run garbo delta reports 250k from garbo ledger while operating delta stays 0");
+		int garboBefore2 = smmDTGarboSpendSnapshot();
+		smmSpendOperatingTestLog = dietBuy + spendBuy + manualBuy + garboSeg1 + garboSeg2;
+		smmDBookPurchases();
+		int garboBought2 = max(0, smmDTGarboSpendSnapshot() - garboBefore2);
+		check(garboBought2 == 40000,
+			"second garbo run delta reports only its own 40k purchases");
+
 		// Negative stored property values cannot reduce totals or produce negative spend
 		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "-500";
 		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "-200";
