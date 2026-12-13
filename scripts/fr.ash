@@ -235,25 +235,16 @@ boolean frEnsureKey() {
 }
 
 // A resumed run must not need a second key once the unlock is done.
-// unlockArea names the area the key opens when the route knows it. Otherwise
-// a key is always fetched when one can be had, and a missing key stops only a
-// fresh run: a resumed run goes on, and grindFRZone's offered-choice check
-// stops it loudly if the key option is still ahead.
+// unlockArea names the area the key opens when the route knows it. A route
+// that names none always needs a key in hand: KoLmafia submitted the keyed
+// option without one on 2026-12-11, so a missing key is never tolerated.
 boolean frKeyAlreadyUsed(string unlockArea, string areasUnlocked) {
 	return unlockArea != "" && areasUnlocked.contains_text(unlockArea);
-}
-boolean frMissingKeyTolerated(string unlockArea, string hoursLeft) {
-	return unlockArea == "" && hoursLeft != "" && hoursLeft.to_int() < 5;
 }
 
 boolean frKeyReady(string unlockArea) {
 	if (frKeyAlreadyUsed(unlockArea, get_property("_frAreasUnlocked"))) return true;
-	if (frEnsureKey()) return true;
-	if (frMissingKeyTolerated(unlockArea, get_property("_frHoursLeft"))) {
-		print("fr: no FantasyRealm key on a resumed run; going on, the key option is checked when it comes", "orange");
-		return true;
-	}
-	return false;
+	return frEnsureKey();
 }
 
 // The final choice is submitted only when the game offers it.

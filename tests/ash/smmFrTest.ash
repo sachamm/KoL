@@ -28,10 +28,6 @@ void main() {
 	check(!frKeyAlreadyUsed("The Old Rubee Mine", "The Bandit Crossroads,The Towering Mountains,"), "the mine unlock still needs a key");
 	check(frKeyAlreadyUsed("The Old Rubee Mine", "The Bandit Crossroads,The Old Rubee Mine,"), "a resumed run after the mine unlock needs no second key");
 	check(!frKeyAlreadyUsed("", "The Bandit Crossroads,The Old Rubee Mine,"), "a route that names no area always fetches a key");
-	check(!frMissingKeyTolerated("", ""), "a fresh run of a key route stops without a key");
-	check(!frMissingKeyTolerated("", "5"), "a run that has spent no hour stops without a key");
-	check(frMissingKeyTolerated("", "3"), "a resumed run without a key goes on to the offered-choice check");
-	check(!frMissingKeyTolerated("The Old Rubee Mine", "3"), "the mine route never runs on without its key");
 	string [int] offered = {1: "unlock The Old Rubee Mine", 11: "leave"};
 	check(frChoiceOffered(1, offered), "an offered end choice is submitted");
 	check(!frChoiceOffered(2, offered), "an end choice the game does not offer stops before submitting");
