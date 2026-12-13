@@ -42,7 +42,10 @@ void stubE() { ran["e"] += 1; if (stopAfter != "") smmDStopRun = stopAfter; }
 void stubM() { ran["m"] += 1; }
 void stubGarbo() {
 	ran["garbo"] += 1;
-	if (garboFail) { boolean unused = smmDCommandResult("garbo fixture", false); }
+	if (garboFail) {
+		boolean unused = smmDCommandResult("garbo fixture", false);
+		smmDStopRun = "garbo did not finish; smmdaily run starts it again"; // as smmDTGarboRun does
+	}
 	if (garboFenceFail) smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 }
 void stubR() { ran["r"] += 1; }

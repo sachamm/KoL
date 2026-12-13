@@ -363,17 +363,6 @@ boolean smmDIsTeardownTask(SmmDTask t) {
 	return kSmmDTeardownTaskIds contains t.id;
 }
 
-// A critical task is out of attempts for today: skip to teardown.
-void smmDCriticalExhausted(SmmDTask t, string why) {
-	if (smmDIsTeardownTask(t)) return; // a failed teardown task blocks only itself
-	smmDSetHaltKind("CRITICAL_EXHAUSTED");
-	if (!smmDTeardownOnly) {
-		smmDTeardownOnly = true;
-		smmDLog(t.id, "STOP", why + "; skipping to teardown");
-		print("smmDaily: " + why + "; skipping to rollover preparation and the closing tasks (smmdaily retry " + t.id + " to try again).", "red");
-	}
-}
-
 int smmDTaskMaxAttempts(SmmDTask t) {
 	return smmDIsCriticalTask(t) ? kSmmDCriticalMaxAttempts : smmDSettingInt("maxAttempts");
 }
@@ -619,6 +608,20 @@ void smmDBuyFenceOn() {
  foreach i, prop in kSmmDBuyFenceProps saved += (i == 0 ? "" : "|") + smmDGet(prop);
  smmDSet(kSmmDBuyFenceKey, saved);
  foreach i, prop in kSmmDBuyFenceProps smmDSet(prop, smmDBuyFenceValue(prop));
+}
+
+// A critical task is out of attempts for today: skip to teardown.
+void smmDCriticalExhausted(SmmDTask t, string why) {
+	if (smmDIsTeardownTask(t)) return; // a failed teardown task blocks only itself
+	smmDSetHaltKind("CRITICAL_EXHAUSTED");
+	// The task's own "start it again" stop would end the run before teardown;
+	// an invariant (fence) stop still ends it.
+	if (!smmDIsFenceProblem(smmDStopRun)) smmDStopRun = "";
+	if (!smmDTeardownOnly) {
+		smmDTeardownOnly = true;
+		smmDLog(t.id, "STOP", why + "; skipping to teardown");
+		print("smmDaily: " + why + "; skipping to rollover preparation and the closing tasks (smmdaily retry " + t.id + " to try again).", "red");
+	}
 }
 
 void smmDRunTask(SmmDTask t) {

@@ -269,7 +269,7 @@ for scenario in write garbo pending ambiguous corrupt conflict; do
   conflict) expected="conflicting fence records"; moves=0 ;;
  esac
  out="$(mafia "smmDailyFenceFailureTest $scenario")"
- if grep -q "$expected" <<<"$out" && grep -q "FENCE_TEST_MOVES $moves" <<<"$out" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' <<<"$out"; then
+ if grep -q "$expected" <<<"$out" && grep -q "FENCE_TEST_MOVES $moves" <<<"$out" && grep -q "FENCE_TEST_HALT INVARIANT" <<<"$out" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' <<<"$out"; then
   if [ "$scenario" != garbo ] || grep -q 'FENCE_TEST_RESTORED true fixture-original' <<<"$out"; then pass "fence $scenario fails closed with correct cleanup"
   else fail "garbo settings not restored on fence abort"; fi
  else fail "fence $scenario did not stop safely"; tail -12 <<<"$out"; fi

@@ -1,6 +1,13 @@
 // Persistent closet-transfer ownership, independent of the daily epoch.
 import <smmDailyCore.ash>
 
+// A fence refusal is an invariant breach: classify it before aborting, so the
+// runner neither resumes nor changes gear afterwards.
+void smmDFenceAbort(string message) {
+ smmDSetHaltKind("INVARIANT");
+ abort(message);
+}
+
 string kSmmDFencedKey = "smm.daily.fenced"; // "itemId:count|itemId:count"
 
 int [item] smmDParseFenced(string stored) {
@@ -114,15 +121,15 @@ SmmDFenceState smmDFenceRead() {
  boolean p = count(primary) == 1 && smmDFenceStateValid(primary[1]);
  boolean b = count(backup) == 1 && smmDFenceStateValid(backup[1]);
  if (p && b && primary[1].generation == backup[1].generation && !smmDFenceSame(primary[1], backup[1]))
-  abort("smmDaily: conflicting fence records require reconciliation; no closet move was authorized");
+  smmDFenceAbort("smmDaily: conflicting fence records require reconciliation; no closet move was authorized");
  if (p && (!b || primary[1].generation >= backup[1].generation)) return primary[1];
  if (b) return backup[1];
  if (count(primary) > 0 || count(backup) > 0 || file_to_buffer(smmDFenceFile()).length() > 0 || file_to_buffer(smmDFenceBackupFile()).length() > 0)
-  abort("smmDaily: unreadable fence records require reconciliation; no closet move was authorized");
+  smmDFenceAbort("smmDaily: unreadable fence records require reconciliation; no closet move was authorized");
  SmmDFenceState initial;
  initial.player = my_id().to_int();
  initial.fenced = smmDGet(kSmmDFencedKey); // migrate an older preference record
- if (!smmDFenceRecordValid(initial.fenced)) abort("smmDaily: invalid legacy fence record requires reconciliation");
+ if (!smmDFenceRecordValid(initial.fenced)) smmDFenceAbort("smmDaily: invalid legacy fence record requires reconciliation");
  return initial;
 }
 
@@ -142,7 +149,7 @@ void smmDFenceSave(SmmDFenceState state) {
  // Write intent to both copies before sending a game request. A crash during
  // a later settlement leaves at least one complete pending/settled record.
  if (smmDFenceTestRejectWrite || !map_to_file(saved, smmDFenceBackupFile()) || !map_to_file(saved, smmDFenceFile()))
-  abort("smmDaily: could not write the fence record; no further closet move is authorized");
+  smmDFenceAbort("smmDaily: could not write the fence record; no further closet move is authorized");
  smmDFenceCurrent = state;
  smmDFenceLoaded = true;
  smmDSet(kSmmDFencedKey, state.fenced); // compatibility cache, never the only record
@@ -159,7 +166,7 @@ int smmDFenceObserved(int direction, int requested, int inventoryBefore, int clo
 
 void smmDFenceIntent(int direction, item it, int requested) {
  smmDFenceLoad();
- if (smmDFenceCurrent.direction != 0) abort("smmDaily: a pending fence transfer must be reconciled before another move");
+ if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: a pending fence transfer must be reconciled before another move");
  SmmDFenceState pending = smmDFenceCopy(smmDFenceCurrent);
  pending.direction = direction;
  pending.itemId = it.to_int();
@@ -169,7 +176,7 @@ void smmDFenceIntent(int direction, item it, int requested) {
  pending.seal = "complete-v1";
  // New records have no generation until their first persisted intent.
  pending.generation = max(1, pending.generation);
- if (!smmDFenceStateValid(pending)) abort("smmDaily: invalid fence transfer intent; no closet move was authorized");
+ if (!smmDFenceStateValid(pending)) smmDFenceAbort("smmDaily: invalid fence transfer intent; no closet move was authorized");
  smmDFenceSave(pending);
 }
 
@@ -179,7 +186,7 @@ int smmDFenceSettle() {
  SmmDFenceState settled = smmDFenceCopy(smmDFenceCurrent);
  item it = settled.itemId.to_item();
  int moved = smmDFenceObserved(settled.direction, settled.requested, settled.inventoryBefore, settled.closetBefore, smmDFenceInventory(it), smmDFenceCloset(it));
- if (moved < 0) abort("smmDaily: ambiguous pending fence transfer for " + it + "; inspect inventory and closet against smmdaily fence-status before reconciling");
+ if (moved < 0) smmDFenceAbort("smmDaily: ambiguous pending fence transfer for " + it + "; inspect inventory and closet against smmdaily fence-status before reconciling");
  int [item] fenced = smmDParseFenced(settled.fenced);
  fenced[it] += settled.direction * moved;
  settled.fenced = smmDFencedToString(fenced);
@@ -195,7 +202,7 @@ int smmDFenceSettle() {
 boolean smmDFenceMove(int direction, item it, int requested) {
  // Intent must already be durable before this function is reached.
  if (smmDFenceCurrent.direction != direction || smmDFenceCurrent.itemId != it.to_int() || smmDFenceCurrent.requested != requested)
-  abort("smmDaily: closet move has no matching durable fence intent");
+  smmDFenceAbort("smmDaily: closet move has no matching durable fence intent");
  if (!smmDFenceTestMode) return direction == 1 ? put_closet(requested, it) : take_closet(requested, it);
  smmDFenceTestMoves += 1;
  int available = direction == 1 ? smmDFenceTestInventory[it] : smmDFenceTestCloset[it];
@@ -207,9 +214,9 @@ boolean smmDFenceMove(int direction, item it, int requested) {
 
 void smmDFenceEnsureReady() {
  smmDFenceLoad();
- if (smmDFenceCurrent.direction != 0) abort("smmDaily: pending fence transfer; inspect smmdaily fence-status, then smmdaily unfence to reconcile before running tasks");
+ if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: pending fence transfer; inspect smmdaily fence-status, then smmdaily unfence to reconcile before running tasks");
  smmDSet(kSmmDFencedKey, smmDFenceCurrent.fenced);
- if (smmDFenceCurrent.fenced != "") abort("smmDaily: fenced items remain from an earlier run; smmdaily unfence before running tasks");
+ if (smmDFenceCurrent.fenced != "") smmDFenceAbort("smmDaily: fenced items remain from an earlier run; smmdaily unfence before running tasks");
 }
 
 void smmDFenceStatus() {
@@ -225,7 +232,7 @@ void smmDFenceStatus() {
 void smmDFence() {
  if (smmDGet("autoSatisfyWithCloset") == "true") abort("smmDaily: closet sourcing must be disabled before garbo can be fenced");
  smmDFenceLoad();
- if (smmDFenceCurrent.direction != 0) abort("smmDaily: pending fence transfer must be reconciled before garbo can start");
+ if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: pending fence transfer must be reconciled before garbo can start");
  foreach it in smmDFenceItems() {
   if (!smmDFenceTestMode) smmDTakeOff(it);
   int amount = smmDFenceInventory(it);
@@ -234,7 +241,7 @@ void smmDFence() {
   boolean ok = smmDFenceMove(1, it, amount);
   int confirmed = smmDFenceSettle();
   if (!ok || confirmed != amount || smmDFenceInventory(it) > 0 || (!smmDFenceTestMode && equipped_amount(it) > 0))
-   abort("smmDaily: could not closet all " + amount + " " + it + "; garbo was not started");
+   smmDFenceAbort("smmDaily: could not closet all " + amount + " " + it + "; garbo was not started");
   print("smmDaily: closeted " + confirmed + " " + it + " for the garbo run.", "blue");
  }
 }
