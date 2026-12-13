@@ -221,6 +221,23 @@ boolean frRetryEmptyVisit(int emptyVisits) {
 	return emptyVisits == 1;
 }
 
+// Have a FantasyRealm key in inventory, buying one with Rubees if needed.
+// A missing key used to pass silently (fullAcquire's result was ignored).
+boolean frEnsureKey() {
+	item key = $item[FantasyRealm key];
+	if (item_amount(key) >= 1) return true;
+	if (item_amount($item[Rubee&trade;]) >= kFRKeyRubees) {
+		coinmaster store = $coinmaster[FantasyRealm Rubee&trade; Store];
+		if (!buy(store, 1, key)) print("frEnsureKey: could not buy a FantasyRealm key from " + store, "orange");
+	}
+	return item_amount(key) >= 1;
+}
+
+// The final choice is submitted only when the game offers it.
+boolean frChoiceOffered(int endChoice, string [int] options) {
+	return options contains endChoice;
+}
+
 // grind all of the given Fantasy Realm zone with the current outfit and state
 // also dresses for and selects the final choice of the zone if endChoice is > 0
 void grindFRZone(location frloc, int endChoice, string wearForChoice) {
@@ -286,6 +303,12 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 
 		if (handling_choice()) { // we might have already done the final choice, which i have no way to detect
 			int choiceBefore = last_choice();
+			string [int] offered = available_choice_options();
+			if (!frChoiceOffered(endChoice, offered)) {
+				string list = "";
+				foreach n, text in offered list += (list == "" ? "" : "; ") + n + ": " + text;
+				abort("grindFRZone: " + frloc + " choice " + choiceBefore + " does not offer option " + endChoice + " (offered: " + list + ")");
+			}
 			run_choice(endChoice);
 			if (frShouldExitSameChoice(handling_choice(), choiceBefore, last_choice()))
 				run_last_choice_option();
@@ -425,7 +448,7 @@ void fantasyrealmGrind(item targetItem) {
 			frEnsureHoursNeeded(string [] {"The Troll Fortress", "The Mystic Wood", "The Faerie Cyrkle", "The Putrid Swamp"});
 			frEnsureTurnsNeeded(string [] {"The Troll Fortress", "The Mystic Wood", "The Faerie Cyrkle", "The Putrid Swamp"});
 
-			fullAcquire($item[FantasyRealm Key]);
+			assert(frEnsureKey(), "no FantasyRealm key and fewer than " + kFRKeyRubees + " Rubees to buy one");
 			grindFRZoneWithDressup($location[The Putrid Swamp], 2);
 			grindFRZone($location[The Troll Fortress], 2); // don't need to redress for this
 			grindFRZoneWithDressup($location[The Mystic Wood], 1);
@@ -440,7 +463,7 @@ void fantasyrealmGrind(item targetItem) {
 			frEnsureTurnsNeeded(string [] {"The Towering Mountains", "The Old Rubee Mine", "The Cursed Village", "The Evil Cathedral"});
 
 			assert(false, "double check the choice selections");
-			fullAcquire($item[FantasyRealm Key]);
+			assert(frEnsureKey(), "no FantasyRealm key and fewer than " + kFRKeyRubees + " Rubees to buy one");
 			grindFRZoneWithDressup($location[The Towering Mountains], 1);
 			grindFRZoneWithDressup($location[The Old Rubee Mine], 3);
 			grindFRZoneWithDressup($location[The Cursed Village], 1); // The Evil Cathedral
@@ -455,7 +478,7 @@ void fantasyrealmGrind(item targetItem) {
 			frEnsureTurnsNeeded(string [] {"The Sprawling Cemetery", "The Labyrinthine Crypt", "Putrid Swamp", "Near the Witch's House"});
 
 			assert(false, "double check the choice selections");
-			fullAcquire($item[FantasyRealm Key]);
+			assert(frEnsureKey(), "no FantasyRealm key and fewer than " + kFRKeyRubees + " Rubees to buy one");
 			grindFRZoneWithDressup($location[The Sprawling Cemetery], 1); // Labyrinthine Crypt
 			grindFRZoneWithDressup($location[The Labyrinthine Crypt], 1); // hero's skull
 			grindFRZoneWithDressup($location[The Putrid Swamp], 1); // Near the Witch's House
@@ -469,7 +492,7 @@ void fantasyrealmGrind(item targetItem) {
 			frEnsureHoursNeeded(string [] {"The Sprawling Cemetery", "The Cursed Village", "The Towering Mountains", "The Foreboding Cave"});
 			frEnsureTurnsNeeded(string [] {"The Sprawling Cemetery", "The Cursed Village", "The Towering Mountains", "The Foreboding Cave"});
 
-			fullAcquire($item[FantasyRealm Key]);
+			assert(frEnsureKey(), "no FantasyRealm key and fewer than " + kFRKeyRubees + " Rubees to buy one");
 			grindFRZoneWithDressup($location[The Sprawling Cemetery], 4); // 40-60 Rubees
 			grindFRZoneWithDressup($location[The Cursed Village], 5); // 40-60 Rubees
 			grindFRZoneWithDressup($location[The Towering Mountains], 2); // The Foreboding Cave
@@ -521,7 +544,7 @@ void fantasyrealmGrind(item targetItem) {
 			break;
 
 		case $item[the Ley Incursion's waist]: // 5 hours
-			fullAcquire($item[FantasyRealm key]);
+			assert(frEnsureKey(), "no FantasyRealm key and fewer than " + kFRKeyRubees + " Rubees to buy one");
 			grindFRZoneWithDressup($location[The Sprawling Cemetery], 5, "equip FantasyRealm Mage's Hat");
 			grindFRZoneWithDressup($location[The Putrid Swamp], 2);
 			grindFRZoneWithDressup($location[The Troll Fortress], 3);
@@ -563,7 +586,7 @@ void fantasyrealmGrind(item targetItem) {
 			break;
 
 		case $item[Dragonscale breastplate]: // 5 hours
-			fullAcquire($item[FantasyRealm Key]);
+			assert(frEnsureKey(), "no FantasyRealm key and fewer than " + kFRKeyRubees + " Rubees to buy one");
 			grindFRZoneWithDressup($location[The Towering Mountains], 1); // The Old Rubee Mine
 			grindFRZoneWithDressup($location[The Old Rubee Mine], 2);
 			grindFRZoneWithDressup($location[The Cursed Village], 6);

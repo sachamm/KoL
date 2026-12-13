@@ -20,6 +20,13 @@ void main() {
 	check(frRetryEmptyVisit(1), "the first visit with neither a fight nor a choice is retried");
 	check(!frRetryEmptyVisit(2), "a second empty visit in a row still stops the grind");
 	check(!frRetryEmptyVisit(0), "no empty visit, no retry");
+	check(frKeyObtainable(1, 0), "a key in hand allows a key route");
+	check(frKeyObtainable(0, 10), "10 Rubees buy a key");
+	check(!frKeyObtainable(0, 9), "no key and 9 Rubees skips key routes");
+	check(gkFRKeyRoutes contains $item[Dragonscale breastplate], "the Dragonscale route needs a key");
+	string [int] offered = {1: "unlock The Old Rubee Mine", 11: "leave"};
+	check(frChoiceOffered(1, offered), "an offered end choice is submitted");
+	check(!frChoiceOffered(2, offered), "an end choice the game does not offer stops before submitting");
 	if (failures == 0) print("PASS smmFrTest: " + checks + " checks");
 	else print("FAILED smmFrTest: " + failures + " of " + checks);
 }

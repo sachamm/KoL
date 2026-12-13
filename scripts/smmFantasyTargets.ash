@@ -15,6 +15,18 @@ item gkFRFallbackItem = $item[scepter of the Skeleton Lord];
 int kFRTurnsPerRun = 30;
 
 
+// Routes that unlock an area with a FantasyRealm key (10 Rubees at the
+// FantasyRealm Rubee Store). On 2026-12-11 and -12 the Dragonscale route ran
+// with no key: KoLmafia recorded The Old Rubee Mine as unlocked, the server
+// did not, and every visit came back empty.
+boolean [item] gkFRKeyRoutes = $items[denastified haunch, bad rum and good cola, Potion of Heroism, Rubee&trade;, the Ley Incursion's waist, Dragonscale breastplate];
+int kFRKeyRubees = 10;
+
+// A key in hand, or enough Rubees to buy one.
+boolean frKeyObtainable(int keys, int rubees) {
+	return keys >= 1 || rubees >= kFRKeyRubees;
+}
+
 // A run gives one reward, except the Rubee route (40-60 + 40-60 + 90-110).
 int frRunYield(item it) {
 	return it == $item[Rubee&trade;] ? 200 : 1;
@@ -34,6 +46,8 @@ int frRunsToFirst(item it) {
 // Why a reward is not a candidate for the daily run; "" when it is.
 string frSkipReason(item it) {
 	if (gkFRUnverifiedRoutes contains it) return "route not verified";
+	if ((gkFRKeyRoutes contains it) && !frKeyObtainable(item_amount($item[FantasyRealm key]), item_amount($item[Rubee&trade;])))
+		return "no FantasyRealm key and fewer than " + kFRKeyRubees + " Rubees";
 	int runs = frRunsToFirst(it);
 	if (runs < 0) return "no stored Museum ranking";
 	if (runs == 0) return "already enough for #1";
