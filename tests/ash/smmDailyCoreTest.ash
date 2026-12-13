@@ -50,6 +50,8 @@ void stubGarbo() {
 }
 void stubR() { ran["r"] += 1; }
 void stubClose() { ran["close"] += 1; }
+void stubCritShort() { ran["critshort"] += 1; }
+boolean stubNeverDone() { return false; }
 boolean stubAlready() { return true; }
 void stubF() { ran["f"] += 1; }
 void stubCommandFailure() { ran["bad"] += 1; boolean unused = smmDCommandResult("fixture command", false); }
@@ -233,7 +235,7 @@ void testStops() {
 	smmDRun("");
 	check(ran["e"] == 1 && ran["r"] == 0, "a task can stop the run after itself");
 	check(journalCount("t.e", "STOP") == 1, "the stop is journaled");
-	same(smmDGet("_smm.daily.haltKind"), "HALT", "an explicit task stop classifies haltKind as HALT");
+	same(smmDGet("_smm.daily.haltKind"), "TASK_STOP", "a task's own stop is TASK_STOP, not an operator HALT");
 	same(smmDGet("smm.daily.active"), "", "run lock released after a stop");
 
 	stopAfter = "";
@@ -536,6 +538,20 @@ void testFaultContainment() {
  same(smmDGet("_smm.daily.failed.t.crit"), smmDEpoch(), "critical task hard-aborted at limit is marked failed");
  same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "critical task hard-aborted at limit sets CRITICAL_EXHAUSTED");
 
+ // 5b. A critical task whose done-test stays false without any problem (a
+ // diet held back by prices) is a shortfall: it stays open, spends no
+ // attempt, and garbo still runs, on every run.
+ fresh();
+ smmDSet("smm.daily.task.t.critshort", "on");
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDRun("");
+ smmDRun("");
+ smmDRun("");
+ check(ran["critshort"] == 3 && ran["garbo"] == 1, "a critical shortfall reruns each run and never blocks garbo");
+ same(smmDGet("_smm.daily.haltKind"), "", "a critical shortfall sets no halt kind");
+ same(smmDGet("_smm.daily.failed.t.critshort"), "", "a critical shortfall is never marked failed");
+ check(smmDGet("_smm.daily.tries.t.critshort").to_int() == 0, "a critical shortfall spends no attempt");
+
  // 6. Invariant stops: preflight, open fight/choice, and unreconciled fence.
  fresh();
  smmDTestPreflightProblem = "finish the current fight or choice first";
@@ -698,6 +714,7 @@ void main() {
 	addStub(1, "t.c", "", "stubCDone", "stubC", "", "", "on", "on");
 	addStub(1, "t.p1bad", "", "", "stubP1Bad", "", "", "off", "off");
 	addStub(1, "t.crit", "", "", "stubCrit", "", "critical", "off", "off");
+	addStub(1, "t.critshort", "", "stubNeverDone", "stubCritShort", "", "critical", "off", "off");
 	addStub(2, "t.d", "stubDReady", "", "stubD", "", "", "on", "on");
 	addStub(2, "t.f", "", "stubAlready", "stubF", "", "", "on", "on");
 	addStub(2, "t.g", "", "", "stubFreeNew", "stubPaidOld", "turns on-free", "legacy", "on");

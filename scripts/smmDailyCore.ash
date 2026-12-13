@@ -40,7 +40,7 @@ int smmDHaltRank(string kind) {
 	if (kind == "INVARIANT") return 4;
 	if (kind == "CRITICAL_EXHAUSTED") return 3;
 	if (kind == "TASK_ABORT") return 2;
-	if (kind == "HALT") return 1;
+	if (kind == "HALT" || kind == "TASK_STOP") return 1;
 	return 0;
 }
 
@@ -701,15 +701,21 @@ void smmDRunTask(SmmDTask t) {
 	if (outcomeProblem == "" && !finished) outcomeProblem = "postcondition remains false";
 	if (outcomeProblem == "" && ranOut) outcomeProblem = "out of adventures; task remains open";
 	int museum = smmDMuseumTurnsUsed() + (t.museum ? max(0, turns) : 0);
-	int nextTries = ranOut ? tries : (t.repeatable && finished ? 0 : tries + 1);
-	boolean markFailed = false;
 	boolean fenceProblem = smmDIsFenceProblem(smmDTaskProblem) || smmDIsFenceProblem(smmDStopRun);
+	// A critical task that ends without a problem but with its done-test still
+	// false (a diet held back by price limits, a partly unavailable breakfast)
+	// is a shortfall, not a failure: it stays open, costs no attempt and does
+	// not stop the day. Only problems and hard aborts spend critical attempts.
+	boolean criticalShortfall = smmDIsCriticalTask(t) && !t.repeatable && !finished && !ranOut && smmDTaskProblem == "" && !fenceProblem;
+	if (criticalShortfall) note += "; stays open (no failure recorded)";
+	int nextTries = (ranOut || criticalShortfall) ? tries : (t.repeatable && finished ? 0 : tries + 1);
+	boolean markFailed = false;
 	if (fenceProblem) {
 		smmDSetHaltKind("INVARIANT");
 		if (smmDStopRun == "") smmDStopRun = (smmDTaskProblem != "" ? smmDTaskProblem : outcomeProblem) + "; this task remains unfinished";
 	}
 	boolean exhausted = false;
-	if (!t.repeatable && !finished && !ranOut) {
+	if (!t.repeatable && !finished && !ranOut && !criticalShortfall) {
 		if (smmDIsCriticalTask(t)) {
 			if (nextTries >= kSmmDCriticalMaxAttempts) {
 				markFailed = true;
@@ -819,7 +825,7 @@ void smmDRun(string selector) {
 			}
 			if (smmDStopRun != "") {
 				if (smmDIsFenceProblem(smmDStopRun)) smmDSetHaltKind("INVARIANT");
-				else if (smmDGet(kSmmDHaltKindKey) == "") smmDSetHaltKind("HALT");
+				else if (smmDGet(kSmmDHaltKindKey) == "") smmDSetHaltKind("TASK_STOP"); // a task's own stop, not an operator halt
 				smmDLog(t.id, "STOP", smmDStopRun);
 				print("smmDaily: stopped after " + t.id + ": " + smmDStopRun, "orange");
 				break;
