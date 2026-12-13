@@ -46,7 +46,7 @@ int frRunsToFirst(item it) {
 // Why a reward is not a candidate for the daily run; "" when it is.
 string frSkipReason(item it) {
 	if (gkFRUnverifiedRoutes contains it) return "route not verified";
-	if ((gkFRKeyRoutes contains it) && !frKeyObtainable(item_amount($item[FantasyRealm key]), item_amount($item[Rubee&trade;])))
+	if ((gkFRKeyRoutes contains it) && !frKeyObtainable(item_amount($item[FantasyRealm key]) + closet_amount($item[FantasyRealm key]), item_amount($item[Rubee&trade;])))
 		return "no FantasyRealm key and fewer than " + kFRKeyRubees + " Rubees";
 	int runs = frRunsToFirst(it);
 	if (runs < 0) return "no stored Museum ranking";
