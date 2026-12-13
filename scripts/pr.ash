@@ -356,6 +356,25 @@ buffer runPRIslandChoice(string[3] islandPriority) {
 	return run_choice(choiceNumber);
 }
 
+boolean smmPRShopPurchaseMadeProgress(int goldBefore, int goldAfter, boolean purchaseOk) {
+	return purchaseOk && goldAfter < goldBefore;
+}
+
+int smmPRShopSupplyChoice(int gold, int grub, int grog, int glue) {
+	if (gold < 10) return 0;
+	if (grub >= 50 && grog >= 50 && glue >= 2) return 0;
+	int choice = 0;
+	if (grub < grog && grub < 50)
+		choice = 1; // buy grub
+	else if (grog < 50)
+		choice = 2; // buy grog
+	else if (glue < 2)
+		choice = 3; // buy glue
+	if (glue == 0 && grub > 20 && grog > 20)
+		choice = 3;
+	return choice;
+}
+
 // return true if we successfully completed a high-seas adventure AND it wasn't the last adventure
 boolean runPRSeasChoice(PRStatusRecord status, string choicePage) {
 	assert(handling_choice(), "runPRSeasChoice: not handling a choice");
@@ -388,26 +407,33 @@ boolean runPRSeasChoice(PRStatusRecord status, string choicePage) {
 			resultPage = run_choice(4);
 	} else if (choicePage.contains_text("Like Shops in the Night")) {
 		while (status.gold >= 10 && (status.grub < 50 || status.grog < 50 || status.glue < 2)) {
-			if (status.grub < status.grog && status.grub < 50)
-				theChoice = 1; // buy grub
-			else if (status.grog < 50)
-				theChoice = 2; // buy grog
-			else if (status.glue < 2)
-				theChoice = 3; // buy glue
-			if (status.glue == 0 && status.grub >20 && status.grog > 20)
-				theChoice = 3;
+			theChoice = smmPRShopSupplyChoice(status.gold, status.grub, status.grog, status.glue);
 			assert(theChoice != 0, "runPRSeasChoice: should always have a choice");
 
+			int goldBefore = status.gold;
 			resultPage = run_choice(theChoice);
 			status = getPirateRealmStatus();
+			if (!smmPRShopPurchaseMadeProgress(goldBefore, status.gold, resultPage != "")) {
+				print("runPRSeasChoice: PirateRealm shop purchase choice " + theChoice + " made no gold progress (" + status.gold + " gold remaining); stopping.", "orange");
+				break;
+			}
+			if (!handling_choice()) break;
 		}
 
-		while (status.gold > 200) {
+		while (handling_choice() && status.gold > 200) {
+			int goldBefore = status.gold;
 			resultPage = run_choice(4); // buy gun
 			status = getPirateRealmStatus();
+			if (!smmPRShopPurchaseMadeProgress(goldBefore, status.gold, resultPage != "")) {
+				print("runPRSeasChoice: PirateRealm gun purchase made no gold progress (" + status.gold + " gold remaining); stopping.", "orange");
+				break;
+			}
 		}
 
-		run_choice(6); // exit
+		if (handling_choice())
+			run_choice(6); // exit
+		else
+			print("runPRSeasChoice: PirateRealm shop choice closed unexpectedly; skipping exit choice.", "orange");
 	} else if (choicePage.contains_text("The Ship is Wrecked")) {
 		if (available_choice_options()[1] == "")
 			resultPage = run_choice(2); // wait for assistance
