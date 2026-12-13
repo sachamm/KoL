@@ -115,6 +115,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("garboLeaveTurns", "10", "adventures garbo leaves unspent (garbo -N); also what a paid task must leave")
 	&& smmDDeclare("garboGuarded", "false", "true runs garbo through smmDailyGarbo, which holds Museum copies and caps garbo's buys at the price cap and the shared allowance; false (Sacha's choice, 2026-11-30) runs plain garbo with nothing held")
 	&& smmDDeclare("garboArgs", "", "extra garbo arguments; ascend, workshed= and quick are refused")
+	&& smmDDeclare("garboNoDiet", "true", "true passes nodiet to garbo, garbo.final and diet.finish spend-downs so diet.ash owns all organs and turngen (D2 Option A)")
 	&& smmDDeclare("garboReserveTurns", "30", "adventures a Museum grind must leave for garbo, on top of garboLeaveTurns, while the garbo task is on")
 	&& smmDDeclare("mpFloor", "2000", "MP to restore to after breakfast, from free sources only")
 	&& smmDDeclare("combatMpBudget", "5000", "unused since 2026-12-03: overdrunk fights use owned MP restorers only and buy none")
@@ -358,7 +359,7 @@ SmmDTask [int] smmDTasks;
 int [string] smmDTaskIndex;
 
 int kSmmDCriticalMaxAttempts = 2;
-boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
+boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, sword.seed, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
 
 boolean smmDIsCriticalTask(SmmDTask t) {
 	return t.critical || (kSmmDCriticalTaskIds contains t.id);

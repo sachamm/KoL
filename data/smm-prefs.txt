@@ -87,6 +87,7 @@ stationaryButton5	4034
 # Daily run (docs/daily-script.md). smm.daily.runner is not here on purpose:
 # it is set by hand on the one machine that runs the day.
 smm.daily.garboAutoConfirm	true
+smm.daily.garboNoDiet	true
 smm.TurnValue	4500
 smm.IR.maxPaidTurns	100
 # Sacha's choice, 2026-11-28: the day's Dinsey ticket may cost up to 5% over its average sale price.

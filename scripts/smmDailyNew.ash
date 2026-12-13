@@ -53,6 +53,53 @@ void smmDNSecondBreakfast() {
 	if (!smmDLSecondBreakfastDone()) print("smmDaily: second breakfast returned without finishing; the task stays open.", "orange");
 }
 
+// Unbuyable displayable items produced in the Drip (plus any explicit smm.dailyGrind.target.drip).
+boolean [item] kSmmDNDripMuseumItems = $items[
+	Drip harness,
+	Driplet,
+	drippy snail shell,
+	The Eye of the Thing in the Basement,
+	drippy shield,
+	The Fingernail of the Thing in the Basement,
+	lustrous drippy orb,
+	gory drippy orb,
+	annealed drippy orb,
+	drippy diadem
+];
+
+// Pure gate: consume drippy nugget / wine (5 fullness + 5 liver) only while an
+// unbuyable Drip Museum rank gap remains and stored drippyJuice does not already
+// cover the Drip's expected turns.
+boolean smmDNDripPrepNeeded(int drippyJuice, int turnsNeeded, boolean dripRankGapActive) {
+	return dripRankGapActive && turnsNeeded > 0 && drippyJuice < turnsNeeded;
+}
+
+// True when at least one unbuyable Drip Museum target still has a stored rank
+// shortfall. Readiness never fetches missing rankings online.
+boolean smmDNDripRankGapActive() {
+	if (dailyGrindCollectionNeeded("drip")) return true;
+	foreach it in kSmmDNDripMuseumItems {
+		if (it == $item[none] || it.tradeable || !is_displayable(it)) continue;
+		if (!smmTGIsTarget(it) || !smmMuseumStored(it)) continue;
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		if (goal.known && smmMuseumMissing(it, goal) > 0) return true;
+	}
+	return false;
+}
+
+string smmDNDripPrepReady() {
+	string why = smmDLDripPrepReady();
+	if (why != "") return why;
+	int juice = get_property("drippyJuice").to_int();
+	int needed = dailyGrindCollectionTurns("drip");
+	boolean rankGap = smmDNDripRankGapActive();
+	if (!smmDNDripPrepNeeded(juice, needed, rankGap)) {
+		if (!rankGap) return "no unbuyable Drip Museum rank gap remains";
+		return "drippyJuice (" + juice + ") already covers the Drip (" + needed + " turns)";
+	}
+	return "";
+}
+
 boolean smmDNDripPrepDone() { return !dripConsumePending(); }
 
 void smmDNDripPrep() {

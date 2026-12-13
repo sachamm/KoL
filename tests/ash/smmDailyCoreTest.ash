@@ -131,6 +131,12 @@ void testSettings() {
 	check(smmDSettingBool("garboAutoConfirm"), "approved unattended garbo defaults are enabled by default");
 	smmDSet("smm.daily.garboAutoConfirm", "false");
 	check(!smmDSettingBool("garboAutoConfirm"), "an explicit interactive override remains available");
+	check(smmDSettingBool("garboNoDiet"), "D2 garboNoDiet defaults to true so diet.ash owns all organs and turngen");
+	smmDSet("smm.daily.garboNoDiet", "false");
+	check(!smmDSettingBool("garboNoDiet"), "smm.daily.garboNoDiet can be toggled off explicitly");
+	smmDSet("smm.daily.garboNoDiet", "notabool");
+	check(smmDSettingBool("garboNoDiet"), "an invalid smm.daily.garboNoDiet value falls back to true");
+	smmDSet("smm.daily.garboNoDiet", "");
 	same(smmDSetting("noSuchSetting"), "", "unknown setting is empty");
 	foreach name, s in smmDSettings check(s.about != "", "setting " + name + " has a description");
 }
@@ -439,10 +445,11 @@ void testFaultContainment() {
  check(kSmmDCriticalMaxAttempts == 2, "critical task attempt limit allows 1 retry (2 total starts)");
  check(smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.crit"]]), "explicit t.critical marks a task critical");
  check(smmDIsCriticalTask(smmDTasks[smmDTaskIndex["garbo"]]), "garbo is critical by core task ID");
- foreach id in $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report] {
+ foreach id in $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, sword.seed, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report] {
   SmmDTask coreTask = smmDNewTask(id, 0, "check " + id);
   check(smmDIsCriticalTask(coreTask), "core task ID " + id + " is critical");
  }
+ check(!smmDIsCriticalTask(smmDNewTask("diet.pregarbo", 5, "check diet.pregarbo")), "diet.pregarbo stays non-critical ([OPT]) so transient turngen failures never block garbo");
  check(!smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.p1bad"]]), "non-critical phase-1 task is optional");
  check(!smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.bad"]]), "non-critical task is optional");
 

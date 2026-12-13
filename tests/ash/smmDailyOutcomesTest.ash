@@ -1,4 +1,5 @@
 import <smmDailyGarboEvidence.ash>
+import <smmDailyTasks.ash>
 int checks; int failures;
 void check(boolean ok, string why) { checks += 1; if (!ok) { failures += 1; print("FAIL outcomes: " + why); } }
 void manualBooking() {
@@ -38,8 +39,87 @@ void manualBooking() {
   smmSpendLogOffset=oldOffset; smmSpendLogPurchases=oldPurchases; smmSpendOperatingVerified=oldVerified;
  }
 }
+void d2DripSwordTests() {
+ // D2: nodiet injection, case-insensitive token deduplication, and toggle-off.
+ check(smmDTGarboArgsWithNoDiet("", true) == "nodiet", "garboNoDiet injects nodiet when args are empty");
+ check(smmDTGarboArgsWithNoDiet("   ", true) == "nodiet", "garboNoDiet trims whitespace-only args before injecting nodiet");
+ check(smmDTGarboArgsWithNoDiet("nobarf", true) == "nobarf nodiet", "garboNoDiet appends nodiet after existing args");
+ check(smmDTGarboArgsWithNoDiet("nodiet", true) == "nodiet", "garboNoDiet does not duplicate an existing nodiet token");
+ check(smmDTGarboArgsWithNoDiet("nobarf NoDiet", true) == "nobarf NoDiet", "garboNoDiet deduplicates nodiet case-insensitively");
+ check(smmDTGarboArgsWithNoDiet("NODIET nobarf", true) == "NODIET nobarf", "garboNoDiet deduplicates leading nodiet token");
+ check(smmDTGarboArgsWithNoDiet("nodiet_custom", true) == "nodiet_custom nodiet", "garboNoDiet checks whitespace-delimited tokens rather than substrings");
+ check(smmDTGarboArgsWithNoDiet("", false) == "", "garboNoDiet=false leaves empty args empty");
+ check(smmDTGarboArgsWithNoDiet("nobarf", false) == "nobarf", "garboNoDiet=false leaves extra args unchanged");
+ check(smmDTGarboArgsWithNoDiet("nodiet", false) == "nodiet", "garboNoDiet=false preserves an explicit user nodiet arg");
+
+ check(smmDTGarboCommand("garbo", 10, "", true) == "garbo -10 nodiet", "garbo command injects nodiet when enabled");
+ check(smmDTGarboCommand("garbo", 10, "nobarf", true) == "garbo -10 nobarf nodiet", "garbo command appends nodiet after extra args");
+ check(smmDTGarboCommand("garbo", 10, "NoDiet", true) == "garbo -10 NoDiet", "garbo command does not duplicate nodiet");
+ check(smmDTGarboCommand("garbo", 10, "nobarf", false) == "garbo -10 nobarf", "garbo command omits nodiet when disabled");
+ check(smmDTGarboFinalCommand("garbo", 0, "", true) == "garbo nodiet", "garbo.final command injects nodiet with zero stop point");
+ check(smmDTGarboFinalCommand("garbo", 17, "nobarf", true) == "garbo -17 nobarf nodiet", "garbo.final / diet.finish command injects nodiet with stop point");
+ check(smmDTGarboFinalCommand("garbo", 17, "nodiet", true) == "garbo -17 nodiet", "garbo.final command does not duplicate nodiet");
+ check(smmDTGarboFinalCommand("garbo", 17, "nobarf", false) == "garbo -17 nobarf", "garbo.final command omits nodiet when disabled");
+
+ boolean oldTestMode = smmDTestMode;
+ try {
+  smmDTestMode = true;
+  clear(smmDTestProps);
+  check(smmDSettingBool("garboNoDiet"), "smm.daily.garboNoDiet defaults to true");
+  check(smmDTGarboCommand(10, "", smmDSettingBool("garboNoDiet")) == "garbo -10 nodiet", "default garboNoDiet passes nodiet to garbo");
+  check(smmDTGarboFinalCommand(17, "nobarf", smmDSettingBool("garboNoDiet")) == "garbo -17 nobarf nodiet", "default garboNoDiet passes nodiet to garbo.final and diet.finish");
+  smmDSet("smm.daily.garboNoDiet", "false");
+  check(smmDTGarboCommand(10, "", smmDSettingBool("garboNoDiet")) == "garbo -10", "toggling garboNoDiet off omits nodiet from garbo");
+  check(smmDTGarboFinalCommand(17, "nobarf", smmDSettingBool("garboNoDiet")) == "garbo -17 nobarf", "toggling garboNoDiet off omits nodiet from garbo.final");
+
+  // drip.prep organ gating: skip 5 fullness + 5 liver whenever juice suffices or Drip rank gaps are closed.
+  check(smmDNDripPrepNeeded(0, 15, true), "drip.prep runs when Drip rank gap is active and drippyJuice is 0");
+  check(smmDNDripPrepNeeded(14, 15, true), "drip.prep runs when drippyJuice is short of needed turns");
+  check(!smmDNDripPrepNeeded(15, 15, true), "drip.prep skips when drippyJuice exactly covers the Drip");
+  check(!smmDNDripPrepNeeded(25, 15, true), "drip.prep skips when drippyJuice exceeds needed turns");
+  check(!smmDNDripPrepNeeded(0, 15, false), "drip.prep skips when no unbuyable Drip Museum rank gap remains");
+  check(!smmDNDripPrepNeeded(0, 0, true), "drip.prep skips when zero Drip turns are needed");
+  check(smmDTasks[smmDTaskIndex["drip.prep"]].ready_fn == "smmDNDripPrepReady", "drip.prep task uses gated smmDNDripPrepReady");
+
+  // Stage 5 ordering: forced.nc -> sword.seed -> diet.pregarbo -> garbo.
+  check(smmDTaskIndex contains "sword.seed", "sword.seed task is registered");
+  check(smmDTaskIndex["forced.nc"] < smmDTaskIndex["sword.seed"], "sword.seed runs after forced.nc");
+  check(smmDTaskIndex["sword.seed"] < smmDTaskIndex["diet.pregarbo"], "sword.seed runs before diet.pregarbo");
+  check(smmDTaskIndex["diet.pregarbo"] < smmDTaskIndex["garbo"], "diet.pregarbo runs before garbo");
+  SmmDTask swordTask = smmDTasks[smmDTaskIndex["sword.seed"]];
+  check(swordTask.phase == 5, "sword.seed is registered in Stage 5 (garbo)");
+  check(swordTask.spends_turns && !swordTask.museum, "sword.seed spends turns and has no museum flag");
+  check(smmDIsCriticalTask(swordTask), "sword.seed is critical ([CRIT])");
+  check(!smmDIsCriticalTask(smmDTasks[smmDTaskIndex["diet.pregarbo"]]), "diet.pregarbo remains non-critical ([OPT])");
+  check(swordTask.ready_fn == "smmDTSwordSeedReady" && swordTask.done_fn == "smmDTSwordSeedDone" && swordTask.do_fn == "smmDTSwordSeed", "sword.seed wires ready, done, and action functions");
+
+  // Exhausting museumTurns = 100 in Stage 3 must never block sword.seed.
+  smmDSet("smm.daily.museumTurns", "100");
+  smmDSet("_smm.daily.museumTurnsUsed", "100");
+  check(smmDEngineBlock(swordTask) == "", "exhausting museumTurns in Stage 3 never blocks sword.seed");
+
+  // Pure sword.seed readiness and done helpers.
+  check(smmDTSwordSeedSatisfied(false, $monster[none], 0), "unowned Sword of S Words is satisfied without seeding");
+  check(smmDTSwordSeedSatisfied(true, $monster[garbage tourist], 0), "already-seeded Sword of S Words is satisfied");
+  check(smmDTSwordSeedSatisfied(true, $monster[none], 100), "Sword of S Words at 100 kills is satisfied");
+  check(!smmDTSwordSeedSatisfied(true, $monster[none], 0), "owned unseeded Sword of S Words under 100 kills needs seeding");
+  check(smmDTSwordSeedReadyReason(false, $monster[none], 0, 0, true, 0, 10, 100) != "", "unowned Sword skips cleanly");
+  check(smmDTSwordSeedReadyReason(true, $monster[garbage tourist], 0, 0, true, 0, 10, 100) != "", "already-seeded Sword skips cleanly");
+  check(smmDTSwordSeedReadyReason(true, $monster[none], 100, 0, true, 0, 10, 100) != "", "100-kill Sword skips cleanly");
+  check(smmDTSwordSeedReadyReason(true, $monster[none], 0, 3, true, 0, 10, 100) != "", "3 monster changes skips cleanly");
+  check(smmDTSwordSeedReadyReason(true, $monster[none], 0, 0, false, 0, 10, 100) != "", "missing locket skips cleanly");
+  check(smmDTSwordSeedReadyReason(true, $monster[none], 0, 0, true, 3, 10, 100) != "", "exhausted locket fights skips cleanly");
+  check(smmDTSwordSeedReadyReason(true, $monster[none], 0, 0, true, 0, 0, 100) != "", "zero adventures skips cleanly");
+  check(smmDTSwordSeedReadyReason(true, $monster[none], 0, 0, true, 0, 10, 29) != "", "under 30 MP skips cleanly");
+  check(smmDTSwordSeedReadyReason(true, $monster[none], 0, 0, true, 0, 1, 30) == "", "owned unseeded Sword with locket, 1 adv and 30 MP is ready");
+ } finally {
+  clear(smmDTestProps);
+  smmDTestMode = oldTestMode;
+ }
+}
 void main() {
  manualBooking();
+ d2DripSwordTests();
  check(smmDailyVerifiedRank(true,100,100,25,25,1)==1,"fresh matching first place");
  check(smmDailyVerifiedRank(true,101,100,25,25,10)==10,"fresh matching top ten");
  check(smmDailyVerifiedRank(false,101,100,25,25,1)==0,"failed refresh cannot use old row");
