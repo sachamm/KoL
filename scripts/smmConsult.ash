@@ -1325,6 +1325,8 @@ boolean smmConsultIsVoteMonster(monster foe, monster voteMonster) {
 	return $monsters[angry ghost, annoyed snake, government bureaucrat, slime blob, terrible mutant] contains foe;
 }
 
+// Best-effort guard for common free-fight sources so Bullseye's ELR cooldown
+// is not spent when no turn would be saved.
 boolean smmConsultIsFreeFight(monster foe, location loc, monster voteMonster,
 	int voteFreeFights, int nepFreeTurns, int snojoFreeFights,
 	int speakeasyFreeFights, int witchessFights, int machineTunnelsAdv) {
@@ -1370,9 +1372,10 @@ boolean smmConsultWantsThesis(monster foe) {
 }
 
 // Bullseye is a free kill with an Everything Looks Red cooldown. Never queue it
-// on free fights, bosses, or fights with caller custom scripts, Deliver your
-// Thesis, or Heartstone letter stealing. Do not filter on foe.instakillable:
-// KoLmafia flags vote monsters NOINSTAKILL, yet paid vote fights still accept Bullseye.
+// on free fights, bosses, gkNoInstaKillMonsters (e.g. angry ghost), or fights
+// with caller custom scripts, Deliver your Thesis, or Heartstone letter stealing.
+// Do not filter on foe.instakillable: KoLmafia flags vote monsters NOINSTAKILL,
+// yet paid vote fights outside gkNoInstaKillMonsters (e.g. terrible mutant) still accept Bullseye.
 boolean smmConsultMayBullseye(monster foe, boolean hasHolster, int elrTurns, string customScript,
 	boolean wantsThesis, boolean isFreeFight, boolean wantsHeartstoneSteal) {
 	if (!hasHolster || elrTurns > 0) return false;
@@ -1681,8 +1684,10 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
         scriptString += "use cocktail napkin;";
 
     // EVERFUL DART HOLSTER Bullseye is evaluated after doClassSkills, customScript,
-    // and Deliver your Thesis via smmConsultClosingMacro so it never ends combat
-    // before caller actions or spends its cooldown on a free fight.
+    // and Deliver your Thesis via smmConsultClosingMacro in
+    // customScriptWithDefaultKillHelperBottom (the sole caller of doItemsAndBuffs,
+    // shared by customScriptWithOlfactAndDefaultKill and customScriptWithDefaultKill)
+    // so it never ends combat before caller actions or spends its cooldown on a free fight.
 
 	return scriptString;
 }
