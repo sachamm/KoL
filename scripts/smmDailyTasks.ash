@@ -282,6 +282,7 @@ string smmDTForcedReady() {
 }
 
 // Phase 5: Sword of S Words seeding, after forced.nc and before diet.pregarbo / garbo.
+// Mirrors smmIRGenerateSwordSeed()'s guards (including my_mp() < 30).
 string smmDTSwordSeedReadyFrom(boolean routeEnabled, boolean hasSword, boolean hasLocket, int changed, int kills, int locketUsed, int adventures, int mp, boolean overdrunk) {
 	if (!routeEnabled) return "IoTM route is disabled";
 	if (!hasSword) return "no Sword of S Words";
@@ -296,10 +297,13 @@ string smmDTSwordSeedReadyFrom(boolean routeEnabled, boolean hasSword, boolean h
 }
 
 string smmDTSwordSeedReady() {
-	return smmDTSwordSeedReadyFrom(smmIREnabled(), have_familiar($familiar[Sword of S Words]),
+	string why = smmDTSwordSeedReadyFrom(smmIREnabled(), have_familiar($familiar[Sword of S Words]),
 		available_amount($item[combat lover's locket]) > 0, get_property("_swordOfSWordsMonsterChanged").to_int(),
 		get_property("_swordOfSWordsKills").to_int(), count(cllMonstersFought(false)),
 		my_adventures(), my_mp(), my_inebriety() > inebriety_limit());
+	if (why != "") return why;
+	if (smmIRPaidRemaining() < 1) return "no IoTM route paid turns left to seed the Sword";
+	return "";
 }
 
 void smmDTSwordSeed() {

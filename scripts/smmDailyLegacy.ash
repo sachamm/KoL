@@ -327,10 +327,12 @@ void smmDLDrip() {
 // drippyJuice is below the Drip grind's needed turns AND a Drip Museum rank
 // gap is active.
 string smmDLDripPrepGateReason(int drippyJuice, int needed, boolean dripRankGapActive) {
-	if (drippyJuice >= needed)
-		return "already have " + drippyJuice + " drippyJuice (need " + needed + ")";
 	if (!dripRankGapActive)
 		return "no active Drip Museum rank gap";
+	if (needed <= 0)
+		return "no Drip turns needed";
+	if (drippyJuice >= needed)
+		return "already have " + drippyJuice + " drippyJuice (need " + needed + ")";
 	return "";
 }
 

@@ -248,6 +248,7 @@ void testGarbo() {
 	same(smmDTGarboCommand("smmDailyGarbo", 25, "nobarf"), "smmDailyGarbo -25 nobarf nodiet", "extra arguments follow the turn count before nodiet");
 	same(smmDTGarboCommand("garbo", 10, "nodiet"), "garbo -10 nodiet", "existing nodiet is not duplicated");
 	same(smmDTGarboCommand("garbo", 10, "nobarf NODIET"), "garbo -10 nobarf NODIET", "existing NODIET in any case is not duplicated");
+	same(smmDTGarboCommand("garbo", 10, "nodiet_custom"), "garbo -10 nodiet_custom nodiet", "nodiet deduplication matches whole tokens only");
 	same(smmDTGarboCommand("garbo", 10, "", false), "garbo -10", "explicit noDiet=false omits nodiet");
 	same(smmDTGarboCommand("garbo", 10, "nobarf", false), "garbo -10 nobarf", "explicit noDiet=false keeps other args without nodiet");
 	boolean noDietTestMode = smmDTestMode;
@@ -476,6 +477,7 @@ void testRegistry() {
 	check(smmDLDripPrepGateReason(15, 15, true) != "", "drip.prep skips when drippyJuice already meets needed turns");
 	check(smmDLDripPrepGateReason(20, 15, true) != "", "drip.prep skips when drippyJuice exceeds needed turns");
 	check(smmDLDripPrepGateReason(0, 15, false) != "", "drip.prep skips when no Drip Museum rank gap is active");
+	same(smmDLDripPrepGateReason(0, 0, true), "no Drip turns needed", "drip.prep skips cleanly when zero Drip turns are needed");
 	check(smmDLDripPrepGateReason(20, 15, false) != "", "drip.prep skips when both drippyJuice is sufficient and no rank gap is active");
 	SmmDTask swordSeed = smmDTasks[smmDTaskIndex["sword.seed"]];
 	check(swordSeed.phase == 5 && swordSeed.spends_turns && swordSeed.need == 1 && !swordSeed.museum
