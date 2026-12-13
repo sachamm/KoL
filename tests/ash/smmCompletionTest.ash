@@ -393,13 +393,139 @@ void main() {
 	string phaseLine = smmCPhaseSummaryLine(6, 8, 5, 19, 100, 2, dec2);
 	check(phaseLine.contains_text("SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=5 total=19 cap=100 freeFights=2") && phaseLine.contains_text("measuredForgoneMeat=87248") && phaseLine.contains_text("capForgoneMeat=450000"), "structured phase summary includes per-task split and full-cap projection");
 
-	// Reset test properties modified by the reconciliation scenarios.
+	// Heartstone Tier-1 priority, active Tier-2 prefix preservation, and unlocked steal macro
+	check(kSmmHTier1Words == "BOOM|GONE|LUCK" && kSmmHTier2Words == "STUN|BUDS|BUFF", "Heartstone Tier-1 and Tier-2 word partitions are explicit");
+	check(smmHIsTier1Word("BOOM") && smmHIsTier1Word("gone") && smmHIsTier1Word("LUCK") && !smmHIsTier1Word("STUN") && !smmHIsTier1Word("BUDS") && !smmHIsTier1Word("BUFF"), "Tier-1 word predicate distinguishes positive-ROI words from Tier-2");
+	check(smmHHasLockedTier1("BOOM|GONE") && smmHHasLockedTier1("LUCK") && !smmHHasLockedTier1("STUN|BUDS|BUFF") && !smmHHasLockedTier1(""), "locked Tier-1 detection identifies active Tier-1 priority");
+	check(smmHActiveLockedOf("", "", "") == "BOOM|GONE|LUCK", "with nothing unlocked or held, only Tier-1 words are active");
+	check(smmHWanted("", smmHActiveLockedOf("", "", "")) == "BGL", "Tier-1 priority never unions STUN's S ahead of BOOM|GONE|LUCK");
+	check(smmHActiveLockedOf("B", "", "") == "BOOM|GONE|LUCK" && smmHWanted("B", smmHActiveLockedOf("B", "", "")) == "O", "held B continues BOOM (Tier-1) without unioning BUDS/BUFF's U");
+	check(smmHActiveLockedOf("BO", "", "") == "BOOM|GONE|LUCK" && smmHWanted("BO", smmHActiveLockedOf("BO", "", "")) == "O", "held BO continues BOOM");
+	check(smmHActiveLockedOf("BOOM", "", "") == "BOOM|GONE|LUCK", "four held letters reset to active Tier-1 words");
+	check(smmHActiveLockedOf("", "BOOM", "GONE") == "LUCK" && smmHWanted("", smmHActiveLockedOf("", "BOOM", "GONE")) == "L", "partial Tier-1 unlock keeps remaining Tier-1 words ahead of Tier-2");
+	check(smmHActiveLockedOf("ST", "", "") == "STUN|BUDS|BUFF" && smmHWanted("ST", smmHActiveLockedOf("ST", "", "")) == "U", "an in-progress Tier-2 prefix (ST) finishes STUN instead of stranding loose letters");
+	check(smmHActiveLockedOf("BU", "", "") == "STUN|BUDS|BUFF" && smmHWanted("BU", smmHActiveLockedOf("BU", "", "")) == "DF", "an in-progress Tier-2 prefix (BU) finishes BUDS/BUFF even while BOOM is locked");
+	check(smmHActiveLockedOf("B", "BOOM", "") == "STUN|BUDS|BUFF" && smmHWanted("B", smmHActiveLockedOf("B", "BOOM", "")) == "U", "held B with BOOM already unlocked finishes Tier-2 BUDS/BUFF instead of stranding B");
+	check(smmHActiveLockedOf("X", "", "") == "BOOM|GONE|LUCK" && smmHWanted("X", smmHActiveLockedOf("X", "", "")) == "", "an unmatchable prefix stops stealing cleanly");
+	check(smmHActiveLockedOf("", "BOOM|GONE|LUCK", "") == "STUN|BUDS|BUFF" && smmHWanted("", smmHActiveLockedOf("", "BOOM|GONE|LUCK", "")) == "SB", "once all Tier-1 words are unlocked, Tier-2 words become active");
+	check(smmHActiveLockedOf("", "BOOM|GONE", "LUCK|STUN") == "BUDS|BUFF", "spelled Tier-1 and Tier-2 words are excluded from active locked words");
+	check(smmHActiveLockedOf("", kSmmHWords, "") == "", "all six words unlocked leaves no active words");
+
+	string stealExpected = "if hasskill " + kSmmHStealSkill + ";skill " + kSmmHStealSkill + ";endif;";
+	check(smmHStealMacroFor(true, $monster[spooky vampire], "V") == stealExpected, "equipped Heartstone with wanted monster returns steal macro across all non-garbo combats");
+	check(smmHStealMacroFor(true, $monster[spooky vampire], "V", "") == stealExpected, "unset _smm.completion.heartstoneSteal steals without requiring true");
+	check(smmHStealMacroFor(true, $monster[spooky vampire], "V", "true") == stealExpected, "explicit true flag steals normally");
+	check(smmHStealMacroFor(true, $monster[spooky vampire], "V", "false") == "" && smmHStealMacroFor(true, $monster[spooky vampire], "V", "FALSE") == "", "explicit false flag suppresses Heartstone stealing");
+	check(smmHStealMacroFor(false, $monster[spooky vampire], "V", "") == "", "unequipped Heartstone never steals");
+	check(smmHStealMacroFor(true, $monster[spooky vampire], "BG", "") == "" && smmHStealMacroFor(true, $monster[none], "V", "") == "", "unwanted or none monster never steals");
+
+	// D3 value-driven completionism allocator: settings, EV helpers, dailyBudget, safe mixed zones, underwater & Cupid Bow guards
+	check(smmDSettingInt("completionDailyBudget") == 180000 && smmDSettingInt("completionUnlockValue") == 0
+		&& smmDSettingInt("completionLocketValue") == 10000 && smmDSetting("completionSafeMixedZones") == "",
+		"D3 settings declare expected defaults");
+	smmDSet(kSmmCDailyBudgetKey, "");
+	smmDSet(kSmmCUnlockValueKey, "");
+	smmDSet(kSmmCLocketValueKey, "");
+	smmDSet(kSmmCBudgetSpentKey, "");
+	smmDSet("smm.museum.placePrice", "");
+	smmDSet("smm.museum.placePriceEstimate", "");
+	check(smmCDailyBudgetNow() == 180000 && smmCLocketValueNow() == 10000 && smmCUnlockValueNow() == 50000 && smmCBudgetRemainingNow() == 180000,
+		"D3 runtime readers fall back to declared defaults and 50k unlock floor");
+	smmDSet(kSmmCDailyBudgetKey, "90000");
+	smmDSet(kSmmCBudgetSpentKey, "45000");
+	smmDSet(kSmmCLocketValueKey, "15000");
+	smmDSet("smm.museum.placePrice", "300000");
+	check(smmCDailyBudgetNow() == 90000 && smmCBudgetRemainingNow() == 45000 && smmCLocketValueNow() == 15000 && smmCUnlockValueNow() == 150000,
+		"canonical smm.completion.* prefs and placePrice drive live budget and unlock valuation");
+	smmDSet(kSmmCUnlockValueKey, "220000");
+	check(smmCUnlockValueNow() == 220000, "explicit smm.completion.unlockValue overrides placePrice derivation");
+
+	// Tier-1 & Tier-2 Heartstone NPV and per-letter values
+	check(smmCHeartWordNpv30d("BOOM", 4500) == 135000 && smmCHeartWordNpv30d("GONE", 4500) == 150000 && smmCHeartWordNpv30d("LUCK", 4500) == 480000,
+		"Tier-1 30-day NPVs match BOOM=30*turnValue, GONE=150k, LUCK=480k");
+	check(smmCHeartWordNpv30d("STUN", 4500) == 0 && smmCHeartWordNpv30d("NOPE", 4500) == 0, "Tier-2 and unknown words have 0 direct Meat NPV");
+	check(smmCHeartLetterValue("BOOM", 4, 4500, 100000) == 33750.0 && smmCHeartLetterValue("GONE", 4, 4500, 100000) == 37500.0 && smmCHeartLetterValue("LUCK", 4, 4500, 100000) == 120000.0,
+		"Tier-1 per-letter values at 4 letters remaining match 33.75k, 37.5k, 120k");
+	check(smmCHeartLetterValue("BOOM", 2, 4500, 100000) == 67500.0 && smmCHeartLetterValue("STUN", 4, 4500, 100000) == 25000.0 && smmCHeartLetterValue("STUN", 2, 4500, 100000) == 50000.0,
+		"per-letter values scale inversely with remaining letters and use unlockValue for Tier-2");
+	check(smmCHeartMinLetterValue("", "BOOM|GONE|LUCK", 4500, 100000) == 33750.0, "min Tier-1 letter value with nothing held is BOOM's 33.75k");
+	check(smmCHeartMinLetterValue("L", "BOOM|GONE|LUCK", 4500, 100000) == 160000.0, "holding L narrows min letter value to LUCK (480k/3)");
+	check(smmCHeartMinLetterValue("", "STUN|BUDS|BUFF", 4500, 100000) == 25000.0 && smmCHeartMinLetterValue("X", "BOOM|GONE|LUCK", 4500, 100000) == 0.0,
+		"Tier-2 min letter value uses unlockValue/4 and unmatchable prefix returns 0");
+
+	// Unlock value clamping
+	check(smmCUnlockValue(123456, 0) == 123456 && smmCUnlockValue(0, 0) == 50000 && smmCUnlockValue(0, 60000) == 50000
+		&& smmCUnlockValue(0, 400000) == 200000 && smmCUnlockValue(0, 2000000) == 500000,
+		"unlock value uses explicit override or clamps 0.5*c* into [50k, 500k]");
+
+	// Tier-1 & Tier-2 Heartstone admission
+	check(smmCTier1Admit(0.20, 33750.0, 4500), "Tier-1 Heartstone admits 0.20 * 33.75k = 6750 >= 4500 (exempt from dailyBudget)");
+	check(!smmCTier1Admit(0.10, 33750.0, 4500) && !smmCTier1Admit(0.0, 120000.0, 4500) && !smmCTier1Admit(0.5, 0.0, 4500),
+		"Tier-1 Heartstone rejects EV below turnValue or zero score/value");
+	check(smmCTier2HeartAdmit(0.25, 25000.0, 4500, 4500), "Tier-2 Heartstone admits when EV and remaining dailyBudget cover turnValue");
+	check(!smmCTier2HeartAdmit(0.25, 25000.0, 4500, 4499) && !smmCTier2HeartAdmit(0.10, 25000.0, 4500, 180000),
+		"Tier-2 Heartstone rejects when dailyBudget is short or EV is below turnValue");
+
+	// Tier-2 Leprecondo admission
+	check(smmCLeprecondoAdmit(6, 0, 50000, 4500, 180000), "Leprecondo 1st piece/day admitted when 50k/6 >= 4500 and budget covers turn");
+	check(!smmCLeprecondoAdmit(6, 1, 500000, 4500, 180000), "Leprecondo never chases a 2nd piece on the same day (36 encounters)");
+	check(!smmCLeprecondoAdmit(6, 0, 50000, 4500, 4499), "Leprecondo stops when remaining dailyBudget is below turnValue");
+	check(!smmCLeprecondoAdmit(6, 0, 20000, 4500, 180000), "Leprecondo rejects when unlockValue / encountersLeft < turnValue");
+	check(!smmCLeprecondoAdmit(6, 0, 50000, 9000, 180000) && smmCLeprecondoAdmit(5, 0, 50000, 9000, 180000),
+		"2-turn underwater cost without Fishy (9000) requires unlockValue / encountersLeft >= 9000");
+
+	// Tier-3 Locket admission
+	check(smmCLocketAdmit(0.50, 10000, 0.0, 0.0, 0, 4500, 180000), "Locket admits 0.50 * 10k = 5000 >= 4500");
+	check(!smmCLocketAdmit(0.40, 10000, 0.0, 0.0, 0, 4500, 180000), "Locket rejects 0.40 * 10k = 4000 < 4500");
+	check(smmCLocketAdmit(0.40, 10000, 0.05, 33750.0, 0, 4500, 180000), "Heartstone ride-along EV can lift a borderline locket zone above turnValue");
+	check(smmCLocketAdmit(0.40, 10000, 0.0, 0.0, 1000, 4500, 180000), "Toy Cupid Bow bonus can lift a borderline locket zone above turnValue");
+	check(!smmCLocketAdmit(1.0, 10000, 1.0, 33750.0, 1000, 4500, 4499), "Locket rejects even high-EV zones once dailyBudget is exhausted");
+
+	// Safe mixed-zone whitelist (smm.daily.completionSafeMixedZones)
+	check(smmCSkipReason("The Haunted Pantry", "Manor0", "Manor", "indoor", 85.0, false, false, skip, "", "The Haunted Pantry") == "",
+		"a zone on completionSafeMixedZones is allowed even when completionNoncombatZones is false");
+	check(smmCSkipReason("The Haunted Pantry", "Manor0", "Manor", "indoor", 85.0, false, false, skip, "", "the haunted pantry|Madness Bakery") == "",
+		"safe mixed-zone matching is case-insensitive across pipe-separated entries");
+	check(smmCSkipReason("The Haunted Pantry", "Manor0", "Manor", "indoor", 85.0, false, false, skip, "", "Madness Bakery") != "",
+		"mixed zones not on completionSafeMixedZones remain blocked");
+	check(smmCSkipReason("The Briny Deeps", "The Sea", "The Sea", "underwater", 85.0, false, false, skip, "", "The Briny Deeps") != "",
+		"underwater without Fishy is still blocked even if on safeMixedZones");
+	check(smmCSkipReason("Through the Spacegate", "Spacegate", "Mountain", "outdoor", 85.0, false, false, skip, "", "Through the Spacegate") != "",
+		"skipList zones stay blocked even if on safeMixedZones");
+	check(smmCSkipReason("Noob Cave", "Mountain", "Mountain", "indoor", 85.0, false, false, skip, "Noob Cave", "Noob Cave") != "",
+		"badList zones stay blocked even if on safeMixedZones");
+
+	// Tier-0 Cupid Bow exclusions & underwater Leprecondo readiness
+	foreach kind in $strings[fax, locket, spinner, sword, goodnight.adv.fax, goodnight.adv.locket, goodnight.adv.spinner, sword.seed] {
+		check(!smmCCupidBowAllowed(kind, false, false) && !smmCCupidBowAllowed(kind, true, true),
+			"Cupid Bow never displaces familiars on high-drop fight " + kind);
+	}
+	check(smmCCupidBowAllowed("vote", false, false) && smmCCupidBowAllowed("daily_dungeon", false, false) && smmCCupidBowAllowed("completion", false, false),
+		"Cupid Bow is allowed on compatible low-drop land fights");
+	check(!smmCCupidBowAllowed("completion", true, false) && smmCCupidBowAllowed("completion", true, true),
+		"Cupid Bow is suppressed underwater unless the familiar breathes underwater");
+	check(smmCUnderwaterLeprecondoMissing("") && smmCUnderwaterLeprecondoMissing("7") && smmCUnderwaterLeprecondoMissing("15")
+		&& !smmCUnderwaterLeprecondoMissing("7,15"),
+		"underwater Leprecondo missing check tracks pieces #7 and #15");
+	check(smmCUnderwaterLeprecondoReady(true, true, true)
+		&& !smmCUnderwaterLeprecondoReady(false, true, true)
+		&& !smmCUnderwaterLeprecondoReady(true, false, true)
+		&& !smmCUnderwaterLeprecondoReady(true, true, false),
+		"underwater Leprecondo requires a missing sea piece, Fishy, and water breathing");
+
+	// Reset test properties modified by the reconciliation and D3 scenarios.
 	smmDSet("smm.daily.completionTurns", "");
 	smmDSet(kSmmCTurnsKey, "");
 	smmDSet(kSmmCLocketTurnsKey, "");
 	smmDSet(kSmmCHeartTurnsKey, "");
 	smmDSet(kSmmCFurnitureTurnsKey, "");
 	smmDSet(kSmmCActiveKey, "");
+	smmDSet(kSmmCDailyBudgetKey, "");
+	smmDSet(kSmmCUnlockValueKey, "");
+	smmDSet(kSmmCLocketValueKey, "");
+	smmDSet(kSmmCBudgetSpentKey, "");
+	smmDSet("smm.museum.placePrice", "");
+	smmDSet("smm.museum.placePriceEstimate", "");
 
 	if (failures == 0) print("PASS smmCompletionTest: " + checks + " checks", "green");
 	else print("FAIL smmCompletionTest: " + failures + " of " + checks + " checks failed", "red");
