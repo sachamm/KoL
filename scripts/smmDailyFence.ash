@@ -230,7 +230,7 @@ void smmDFenceStatus() {
 }
 
 void smmDFence() {
- if (smmDGet("autoSatisfyWithCloset") == "true") abort("smmDaily: closet sourcing must be disabled before garbo can be fenced");
+ if (smmDGet("autoSatisfyWithCloset") == "true") smmDFenceAbort("smmDaily: closet sourcing must be disabled before garbo can be fenced");
  smmDFenceLoad();
  if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: pending fence transfer must be reconciled before garbo can start");
  foreach it in smmDFenceItems() {

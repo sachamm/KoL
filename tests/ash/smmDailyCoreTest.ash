@@ -475,7 +475,7 @@ void testFaultContainment() {
 
  // 3. Critical task failure (explicit critical flag): attempt 1 stops with TASK_ABORT
  // (allowing 1 retry), attempt 2 marks failed and sets CRITICAL_EXHAUSTED, and a
- // subsequent run keeps blocking downstream tasks until explicitly retried or done.
+ // subsequent run skips to teardown until explicitly retried or done.
  fresh();
  critFail = true;
  smmDSet("smm.daily.task.t.crit", "on");
