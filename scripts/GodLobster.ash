@@ -1,4 +1,5 @@
 import <smmUtils.ash>
+import <smmConfirm.ash>
 import <smmAutomation.ash>
 string __godlobster_version = "0.9";
 
@@ -111,7 +112,7 @@ void main(string arguments) {
 	}
 
 	if (arguments.contains_text("confirm")) {
-		if (!user_confirm(arguments + "?")) {
+		if (!smmConfirm(arguments + "?", false)) {
 			print_html("Stopping.");
 			return;
 		}

@@ -91,6 +91,7 @@ import <smmDailyPolicy.ash>
 import <smmYeti.ash>
 import <smmResourcePlanner.ash>
 import <smmPricegun.ash>
+import <smmConfirm.ash>
 
 string smmDietTrim(string s) {
 	matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
@@ -2347,7 +2348,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	else what = "Buy and consume " + what;
 	string question = what + " (about " + smmDietFmt(cost) + " meat)?";
 	if (smmDietAutoYes) print(question + " Yes (the yes option).", "blue");
-	else if (!user_confirm(question, 60000, false)) {
+	else if (!smmConfirm(question, false)) {
 		print("Diet not executed.", "blue");
 		return;
 	}
