@@ -156,7 +156,37 @@ boolean smmIRAdventure(location zone) {
     return went;
 }
 void smmIRSetAutoAttack(int attack) { set_auto_attack(attack); }
-boolean smmIRCreate(int copies, item it) { return create(copies,it); }
+boolean smmIRCreate(int copies, item it) {
+    string [string] saved;
+    foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit","\\|")
+        saved[prop]=get_property(prop);
+    try {
+        set_property("autoSatisfyWithMall","false");
+        set_property("autoSatisfyWithNPCs","false");
+        set_property("autoSatisfyWithCoinmasters","false");
+        set_property("buyScript","");
+        set_property("autoBuyPriceLimit","-1");
+        return create(copies,it);
+    } finally {
+        foreach prop, value in saved set_property(prop,value);
+    }
+}
+
+boolean smmIROwnedRetrieve(int copies, item it) {
+    string [string] saved;
+    foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit","\\|")
+        saved[prop]=get_property(prop);
+    try {
+        set_property("autoSatisfyWithMall","false");
+        set_property("autoSatisfyWithNPCs","false");
+        set_property("autoSatisfyWithCoinmasters","false");
+        set_property("buyScript","");
+        set_property("autoBuyPriceLimit","-1");
+        return retrieve_item(copies,it);
+    } finally {
+        foreach prop, value in saved set_property(prop,value);
+    }
+}
 
 // buy_price() reports 0 for coinmasters defined by shop rows (Interesting Coin,
 // knucklebones, embers). Fall back to the row's single currency cost.
@@ -344,7 +374,7 @@ boolean smmIRRestorePendingGear() {
 boolean smmIREquip(item it) {
     if (equipped_amount(it)>0) return true;
     if (available_amount(it)<1 || !can_equip(it)) return false;
-    return retrieve_item(1,it) && equip(it);
+    return smmIROwnedRetrieve(1,it) && equip(it);
 }
 
 string smmIRHidden(string html, string name) {
@@ -403,7 +433,7 @@ int smmIRSkeletonExitOption(string [int] options) {
 
 boolean smmIROpenItem(item it, int choice) {
     if (handling_choice()) return last_choice()==choice;
-    if (available_amount(it)<1 || !retrieve_item(1,it)) return false;
+    if (available_amount(it)<1 || !smmIROwnedRetrieve(1,it)) return false;
     string link=smmIRUseLink(smmIRInventory,it);
     if (link=="") {
         smmIRInventory=smmIRVisit("inventory.php?which=2");

@@ -171,7 +171,7 @@ void smmSeaFamilyRun(int turnCap) {
 			print("smmSeaFamily: could not get Fishy and water breathing for " + loc + ".", "orange");
 			return;
 		}
-		healAndRemoveDebuffsWithMPRestore();
+		smmDRequestDebuffCleanup();
 		if (!redirectAdventure(loc, 1)) {
 			print("smmSeaFamily: adventuring in " + loc + " failed.", "red");
 			return;

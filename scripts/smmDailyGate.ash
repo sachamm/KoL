@@ -409,6 +409,8 @@ record SmmDHealingState {
  int mp;
  boolean cocoon;
  boolean walrus;
+ boolean bandages;
+ int bandagesCost;
  int cocoonCost;
  int walrusCost;
 };
@@ -419,6 +421,7 @@ SmmDHealingState smmDReadHealingState() {
  if (smmDTestMode) return smmDTestHealingState;
  SmmDHealingState state;
  state.hp = my_hp(); state.mp = max(0,my_mp()-burnMPHeldForOthers());
+ state.bandages = have_skill($skill[Lasagna Bandages]); state.bandagesCost = mp_cost($skill[Lasagna Bandages]);
  state.cocoon = have_skill($skill[Cannelloni Cocoon]); state.cocoonCost = mp_cost($skill[Cannelloni Cocoon]);
  state.walrus = have_skill($skill[Tongue of the Walrus]); state.walrusCost = mp_cost($skill[Tongue of the Walrus]);
  return state;
@@ -433,6 +436,9 @@ boolean smmDHealToTarget(int target) {
   skill healer = $skill[none];
   if (state.cocoon && state.cocoonCost >= 0 && state.mp >= state.cocoonCost) healer = $skill[Cannelloni Cocoon];
   else if (state.walrus && state.walrusCost >= 0 && state.mp >= state.walrusCost) healer = $skill[Tongue of the Walrus];
+  if (state.bandages && state.bandagesCost >= 0 && state.mp >= state.bandagesCost
+      && target - state.hp <= 10 && (healer == $skill[none] || state.bandagesCost <= (healer == $skill[Cannelloni Cocoon] ? state.cocoonCost : state.walrusCost)))
+   healer = $skill[Lasagna Bandages];
   if (healer == $skill[none]) return false;
   int before = state.hp; // snapshot scalar: ASH record assignment aliases
   smmDRequireActiveDay();
@@ -514,61 +520,144 @@ boolean smmDCureBeatenUp() {
 // realAdvLocation names it here, and it counts like the zone's own.
 boolean [monster] smmDRedirectMonsters;
 int smmDTestZoneDamage = -2; // offline tests only; -2 reads the game
+// A FantasyRealm boss chamber enters its listed boss through a choice. Other
+// zero-rate bosses (e.g. Mother Slime) need an explicit upcoming-monster signal.
+boolean smmDZoneCanRoll(location loc, monster foe, float rate) {
+	return rate > 0 || (loc.combat_percent < 0 && !foe.boss)
+		|| (loc.zone == "FantasyRealm" && loc.combat_percent == 0 && foe.boss);
+}
 int smmDZoneDamagePerRound(location loc) {
 	if (smmDTestZoneDamage > -2) return smmDTestZoneDamage;
-	if (loc == $location[none]) return -1;
-	float [monster] rates = appearance_rates(loc);
 	int worst = -1;
-	foreach i, m in get_monsters(loc)
-		if (rates[m] > 0) worst = max(worst, expected_damage(m));
+	if (loc != $location[none]) {
+		float [monster] rates = appearance_rates(loc);
+		foreach i, m in get_monsters(loc)
+			if (smmDZoneCanRoll(loc, m, rates[m])) worst = max(worst, expected_damage(m));
+	}
 	foreach m in smmDRedirectMonsters worst = max(worst, expected_damage(m));
 	return worst;
 }
 int smmDZoneHpAbortPercent(location loc) {
 	string ccs = get_property("customCombatScript");
 	int worst = smmDailyCcsHpAbortPercent(ccs, "", my_class());
-	if (loc == $location[none]) return worst;
-	foreach i, m in get_monsters(loc) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
+	if (loc != $location[none]) {
+		float [monster] rates = appearance_rates(loc);
+		foreach i, m in get_monsters(loc)
+			if (smmDZoneCanRoll(loc, m, rates[m])) worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
+	}
 	foreach m in smmDRedirectMonsters worst = max(worst, smmDailyCcsHpAbortPercent(ccs, m.to_string(), my_class()));
 	return worst;
 }
 
+int expectedCoatedInSlimeDmg(int coatedTurns) {
+	int effective_turns = max(0, 11 - coatedTurns);
+	float res_percent = 100.0 - elemental_resistance($element[slime]);
+	return expression_eval("ceil(" + effective_turns + "^2.727*" + res_percent + "*" + my_maxhp() + "/10000)");
+}
+
+int expectedCoatedInSlimeDmg() {
+	int coatedTurns = have_effect($effect[Coated in Slime]);
+	if (coatedTurns == 0)
+		coatedTurns = max(1, 11 - ceil(monster_level_adjustment() / 100.0));
+	return expectedCoatedInSlimeDmg(coatedTurns);
+}
+
+int safeExpectedCoatedInSlimeDmg() {
+	return expectedCoatedInSlimeDmg() * kExpectedDamageSafetyFactor;
+}
+
+boolean smmDNoCombatEntry(location loc) {
+	return loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0;
+}
+boolean smmDScythePossible(location loc) {
+	return loc.to_string().contains_text("Shadow Rift") && smmDRedirectMonsters contains $monster[shadow scythe];
+}
 // HP to hold before a fight in loc (smmDailyCombatHpTarget), at least atLeast.
-int smmDFightHpTarget(location loc, int atLeast) {
-	int target = smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent(loc), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"));
+int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
+	if (smmDNoCombatEntry(loc))
+		return min(my_maxhp(), max(0, atLeast));
+	// The scythe has crossed its 50% abort line on its first attack in this outfit.
+	if (smmDScythePossible(loc)) return my_maxhp();
+	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
+	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage);
 	return min(my_maxhp(), max(target, atLeast));
 }
 
-// Called after the final outfit change, immediately before opening a fight
-// in loc ($location[none] when the fight is not a zone's: 60% of maximum).
-// Heals only to what the fight can cost (smmDFightHpTarget), never to maximum
-// for its own sake; KoLmafia's own hpAutoRecovery is off on Tquilla.
-// Free recovery first; only the bounded overdrunk fallback may buy medicine.
-// Campsite rests are never used.
-void smmDCombatPrepare(location loc, int atLeast) {
+int smmDFightHpTarget(location loc, int atLeast) { return smmDFightHpTarget(loc, atLeast, 0); }
+
+// Only a caller that previously requested debuff removal can acquire a cure.
+// Defer it to entry because curing Beaten Up can itself restore HP.
+boolean smmDCleanupRequested;
+void smmDRequestDebuffCleanup() {
+	smmDCleanupRequested = isBeatenUp() || isPoisoned() || have_effect($effect[Teleportitis]) > 0;
+}
+void smmDPrepareDebuffs(location loc) {
+	boolean requested = smmDCleanupRequested || get_property("smm.nativeAdventurePrep") == "cleanup";
+	smmDCleanupRequested = false;
+	if (get_property("smm.nativeAdventurePrep") == "cleanup") set_property("smm.nativeAdventurePrep", "prepare");
+	if (requested && loc.zone != "PirateRealm" && loc.zone != "FantasyRealm") {
+		ensureNotDebuffed();
+	}
+	else if (smmDDeliberateBeatenUp(smmDBeatenUpTurns(), smmDGet("lastEncounter"))) smmDCureBeatenUp();
+}
+
+void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
 	smmDRequireActiveDay();
-	if (get_property("smm.daily.active") == "" || current_round() > 0 || handling_choice()) return;
+	if (current_round() > 0 || handling_choice()) return;
+	if (get_property("smm.daily.active") == "") {
+		smmDPrepareDebuffs(loc);
+		haveAtLeastHPWithMPRestore(smmDFightHpTarget(loc, atLeast, macroAbortPercent));
+		return;
+	}
 	string grind = get_property("_smm.grind.active");
  if (grind != "" && smmDailyFundedTurnsLeft(total_turns_played(), get_property("_smm.grind.startTurns").to_int(), get_property("_smm.grind.turnLimit").to_int()) == 0)
   abort("smmDaily: funded paid-turn limit reached for " + grind + "; collection work is held for another day");
  smmDFreeMP(min(my_maxmp(), max(100, smmDSettingInt("mpLow"))));
  smmDOverdrunkMP(min(my_maxmp(), 100));
-	if (smmDDeliberateBeatenUp(smmDBeatenUpTurns(), smmDGet("lastEncounter"))) smmDCureBeatenUp();
-	int target = smmDFightHpTarget(loc, atLeast);
+	smmDPrepareDebuffs(loc);
+	int target = smmDFightHpTarget(loc, atLeast, macroAbortPercent);
  // Enough MP for the Cocoons the heal needs (1,000 HP each), plus 100 for the fight.
- if (have_skill($skill[Cannelloni Cocoon]))
-  smmDOverdrunkMP(100 + ceil(max(0, target - my_hp()) / 1000.0) * mp_cost($skill[Cannelloni Cocoon]));
+ int missing = max(0, target - my_hp());
+ if (missing > 0 && have_skill($skill[Cannelloni Cocoon])) {
+  int cost = ceil(missing / 1000.0) * mp_cost($skill[Cannelloni Cocoon]);
+  if (missing <= 10 && have_skill($skill[Lasagna Bandages])) cost = min(cost, mp_cost($skill[Lasagna Bandages]));
+  smmDOverdrunkMP(100 + cost);
+ }
  boolean healingReady = smmDHealToTarget(target);
+ // Preserve the pre-existing Rufus boss recovery exception after free MP is spent.
+ if (!healingReady && smmDScythePossible(loc) && !isOverdrunk()) {
+  haveAtLeastHPWithMPRestore(target);
+  healingReady = my_hp() >= target;
+ }
  smmDOverdrunkMP(min(my_maxmp(), 100));
 	if (!healingReady || my_hp() < target)
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
 }
-void smmDCombatPrepare(location loc) { smmDCombatPrepare(loc, 0); }
-// The between-battle script's call. KoLmafia runs it before item-started
-// fights too (a copied, faxed or locket monster), when my_location() is only
-// the last zone visited, so the fight counts as unknown: 60% of maximum, as
-// before 2026-12-11. Zone paths pass their location explicitly.
-void smmDCombatPrepare() { smmDCombatPrepare($location[none], 0); }
+void smmDCombatPrepare(location loc, int atLeast) { smmDCombatPrepare(loc, atLeast, 0); }
+void smmDRequireFightMP(int needed) {
+	if (my_mp() >= needed) return;
+	if (isOverdrunk()) smmDOwnedMP(needed);
+	else smmRestoreMP(needed);
+	assert(my_mp() >= needed, "Encounter needs " + needed + " MP after healing (have " + my_mp() + ")");
+}
+void smmDCombatPrepare(location loc) {
+	smmDCombatPrepare(loc, 0);
+	if (current_round() > 0 || handling_choice()) return;
+	if (loc == $location[The Slime Tube]) smmDRequireFightMP(6 * mp_cost($skill[Saucestorm]));
+	if (loc == $location[Through the Spacegate]) smmDRequireFightMP(3 * mp_cost($skill[Weapon of the Pastalord]));
+}
+void smmDCombatPrepare() { smmDCombatPrepare($location[none]); }
+void smmDPrepareMonster(monster foe, int fightMP) {
+	clear(smmDRedirectMonsters);
+	if (foe != $monster[none]) smmDRedirectMonsters[foe] = true;
+	try {
+		smmDCombatPrepare($location[none]);
+		smmDRequireFightMP(fightMP);
+	}
+	finally { clear(smmDRedirectMonsters); }
+}
+
+void smmDPrepareMonster(monster foe) { smmDPrepareMonster(foe, 0); }
 
 // Before each task: no task starts nearly out of MP while a free restore is
 // left. The line is low on purpose. Today's burnMP spends MP down to about

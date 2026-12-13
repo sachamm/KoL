@@ -454,6 +454,42 @@ string smmMapHold(string why) {
 	return "";
 }
 
+// A native multi-turn adventure calls the hook in a separate interpreter on
+// each turn. Scope standalone preparation to this request and restore on exit.
+string smmNativePrepContext(location loc) {
+	string prior = get_property("smm.nativeAdventurePrep");
+	// With a custom hook, retain the caller's bounded preparation before entry.
+	string hook = get_property("betweenBattleScript").to_lower_case();
+	if (!hook.ends_with("smmpreadventure.ash") && !hook.ends_with("smmpreadventure")) smmDCombatPrepare(loc);
+	set_property("smm.nativeAdventurePrep", smmDCleanupRequested ? "cleanup" : "prepare");
+	smmDCleanupRequested = false;
+	return prior;
+}
+boolean smmAdventure(int turns, location loc, string combat) {
+	if (turns <= 0) return adventure(turns, loc, combat);
+	string prior = smmNativePrepContext(loc);
+	try { return adventure(turns, loc, combat); }
+	finally { set_property("smm.nativeAdventurePrep", prior); }
+}
+boolean smmAdv1(location loc, int cost, string combat) {
+	string prior = smmNativePrepContext(loc);
+	try { return adv1(loc, cost, combat); }
+	finally { set_property("smm.nativeAdventurePrep", prior); }
+}
+
+// Raw requests bypass KoLmafia's between-battle hook. Run the checks that can
+// change equipment before calculating HP in the final outfit.
+string smmZoneRequest(location where, string url, int fightMP) {
+	preAdventureChecks();
+	logEquipment(true);
+	smmDCombatPrepare(where);
+	smmDRequireFightMP(fightMP);
+	return visit_url(url, false, false);
+}
+string smmZoneRequest(location where, string url) { return smmZoneRequest(where, url, 0); }
+string smmZoneRequest(location where, int fightMP) { return smmZoneRequest(where, to_url(where), fightMP); }
+string smmZoneRequest(location where) { return smmZoneRequest(where, to_url(where)); }
+
 string smmMapAction(string action, int decision, location where) {
 	smmDRequireActiveDay();
 	string page;
@@ -462,7 +498,7 @@ string smmMapAction(string action, int decision, location where) {
 		page = call string smmMapTestAction(action, decision, where);
 	} else if (action == "choice") page = run_choice(decision);
 	else if (action == "combat") page = run_combat();
-	else if (action == "adventure") page = advURL(where);
+	else if (action == "adventure") page = smmZoneRequest(where);
 	else abort("unknown mapping action");
 	smmDRequireActiveDay();
 	return page;
@@ -1768,17 +1804,38 @@ boolean smmAdventureLimitReply(string reply) {
 
 // A known declined summon is distinct from an ambiguous failed request. Never
 // call a combat runner on the previous fight page after this explicit reply.
-void smmStartFreeSkillFight(skill source) {
+void smmStartFreeSkillFight(skill source, int fightMP) {
 	if (!have_skill(source)) {
 		smmAdventureUnavailableReason = source + " is not available to this character";
 		return;
 	}
 	string encounter = get_property("lastEncounter");
 	smmDRequireActiveDay();
+	monster foe = $monster[none];
+	if (source == $skill[Aug. 8th: Cat Day!]) foe = $monster[cat-alien];
+	if (source == $skill[Aug. 22nd: Tooth Fairy Day!]) foe = $monster[Tooth Golem];
+	smmDPrepareMonster(foe, fightMP);
 	string reply = smmRPUseSkill(source);
 	smmDRequireActiveDay();
 	if (smmAdventureLimitReply(reply) && current_round() == 0 && !handling_choice() && get_property("lastEncounter") == encounter)
 		smmAdventureUnavailableReason = source + " reached its summon limit without an encounter";
+}
+
+void smmStartFreeSkillFight(skill source) { smmStartFreeSkillFight(source, 0); }
+
+// Item use may invoke the native hook in a fresh interpreter with no zone.
+boolean smmUseFightItem(item source, monster foe, int fightMP) {
+	smmDPrepareMonster(foe, fightMP);
+	string priorFoe = get_property("smm.nativeItemFoe");
+	string priorMP = get_property("smm.nativeItemMP");
+	try {
+		set_property("smm.nativeItemFoe", foe.to_int());
+		set_property("smm.nativeItemMP", fightMP);
+		return museumSafeUse(1, source);
+	} finally {
+		set_property("smm.nativeItemFoe", priorFoe);
+		set_property("smm.nativeItemMP", priorMP);
+	}
 }
 
 // adventures at advRecord (a location, item or skill) including all pre-adventure checks but NOT finishing the turn
@@ -1790,19 +1847,20 @@ string getToAdventure(AdventureRecord advRecord) {
         return call string callString ();
 
     } else if (advRecord.locationToUse != $location[none]) {
-		// advURL does not dress (preAdventureChecks, then visit_url), so this
-		// is the fight's outfit: heal for this zone's fight, last.
 		clear(smmDRedirectMonsters);
-		smmDCombatPrepare(advRecord.locationToUse);
-		return advURL(advRecord.locationToUse);
+		return smmZoneRequest(advRecord.locationToUse);
 	}
 
 	else if (advRecord.itemToUse != $item[none]) {
 		preAdventureChecks();
-		return museumSafeUse(1, advRecord.itemToUse);
+		monster foe = $monster[none];
+		if (advRecord.itemToUse == $item[photocopied monster]) foe = get_property("photocopyMonster").to_monster();
+		if (advRecord.itemToUse == $item[drum machine]) foe = $monster[giant sandworm];
+		return smmUseFightItem(advRecord.itemToUse, foe, 0);
 
 	} else if (advRecord.skillToUse != $skill[none]) {
 		preAdventureChecks();
+		smmDPrepareMonster($monster[none]);
 		return smmRPUseSkill(advRecord.skillToUse);
 	}
 
@@ -1816,13 +1874,6 @@ string getToAdventure(AdventureRecord advRecord) {
 boolean anyAdventure(AdventureRecord advRecord) {
     print("anyAdventure: going to " + toString(advRecord), "green");
 	smmAdventureUnavailableReason = "";
-	// A zone fight is prepared in getToAdventure, right before its request.
-	// A function may dress and adventure itself, an item or skill fight is
-	// not a zone's: both count as unknown (60% of maximum).
-	if (advRecord.funcString != "" || advRecord.locationToUse == $location[none]) {
-		clear(smmDRedirectMonsters);
-		smmDCombatPrepare($location[none]);
-	}
 	string result = getToAdventure(advRecord);
 	if (smmAdventureUnavailableReason != "") {
 		print("anyAdventure: no encounter started: " + smmAdventureUnavailableReason, "orange");
@@ -1842,6 +1893,18 @@ string [location] bugfixMap = {
 };
 
 
+
+// Keep the caller's mood until the entire redirected adventure has finished.
+// Consecutive redirects must not replace it with the first redirect's mood.
+void saveRedirectMood() {
+	if (!haveSavedMood()) saveMood();
+}
+
+void restoreRedirectMood() {
+	if (!haveSavedMood()) return;
+	restoreSavedMood();
+	deleteSavedMood();
+}
 
 // prep for real location we're going to adventure at
 // if we aren't going to redirect, this means doing essentially nothing
@@ -1953,7 +2016,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 	// DRESSUP -- change outfit if redirecting, but make sure the "current" outfit stays the same
 	if (shouldPrep && actualLocation != aLocation) {
-		saveMood();
+		saveRedirectMood();
 		setDefaultMoodForLocation(actualLocation);
 
 		// save and restore the automated dressup settings that got us to our current outfit
@@ -1966,10 +2029,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 		// fight, so the caller heals once, last (advURLWithWanderingMonsterRedirect).
 
 	} else { // if we redirected last adv, this should dress us in the proper attire
-		if (haveSavedMood()) {
-			restoreSavedMood();
-			deleteSavedMood();
-		}
+		restoreRedirectMood();
 
 		set_location(aLocation);
 		dressup("", false);
@@ -2027,18 +2087,17 @@ void stockShadowOrreryItems(boolean bossPossible) {
 		if (item_amount($item[shard of double-ice]) < 1) {
 			int shardPrice = mall_price($item[shard of double-ice]);
 			if (shardPrice > 0 && shardPrice <= 1000)
-				buy(1, $item[shard of double-ice], 1000); // hard cap 1,000 Meat (Sacha, 2026-12-02)
+				smmSpendGuardedBuy(1, $item[shard of double-ice], 1000, "shadow orrery shard"); // hard cap 1,000 Meat (Sacha, 2026-12-02)
 		}
 		int gasCansShort = kShadowOrreryGasCans - item_amount($item[gas can]);
 		if (gasCansShort > 0) {
 			// The lower of 2x the current price (Sacha, 2026-12-02) and the market
-			// average plus 10% (smmDailyPurchaseLimit). smmSpendAveragePrice reads
-			// Pricegun's mall-wide sales average, so any traded item has one; it is
-			// 0 only when Pricegun cannot be reached, and then nothing is bought.
+			// average plus 10% (smmDailyPurchaseLimit). smmSpendGuardedBuy also
+			// enforces the no-buy fence and shared daily allowance before buying.
 			int gasCanPrice = mall_price($item[gas can]);
 			int gasCanLimit = smmDailyPurchaseLimit(2 * gasCanPrice, smmSpendAveragePrice($item[gas can]));
 			if (gasCanLimit > 0 && gasCanPrice > 0 && gasCanPrice <= gasCanLimit)
-				if (buy(gasCansShort, $item[gas can], gasCanLimit) < gasCansShort)
+				if (smmSpendGuardedBuy(gasCansShort, $item[gas can], gasCanLimit, "shadow orrery gas cans") < gasCansShort)
 					print("stockShadowOrreryItems: the mall filled only part of " + gasCansShort + " gas cans at up to " + gasCanLimit + " Meat", "orange");
 		}
 	}
@@ -2062,31 +2121,21 @@ string advURLWithWanderingMonsterRedirect(location aLocation,float minimumItemDr
 	setDefaultMoodForLocation(actualLocation);
 	if (actualLocation==aLocation && minimumItemDrop>0)
 		assert(item_drop_modifier()>=minimumItemDrop,"Target zone needs at least "+minimumItemDrop+"% item drop after dressing");
-	// The one heal before the fight, after the last outfit change, to what
-	// the fight can cost (smmDFightHpTarget), not to maximum (Sacha,
-	// 2026-12-11: healing after each outfit change cast ~58 Cocoons a turn).
-	// A Shadow Rift noncombat on an entity quest brings a Rufus boss: enter it
-	// at full HP, after the dressup: on 2026-12-02 the shadow scythe's first
-	// hit took us under the 50% abort in its CCS section.
-	boolean riftBoss = actualLocation.to_string().contains_text("Shadow Rift")
-		&& (forcedNcPending() || (shadowRiftNoncombatDue(false, get_property("encountersUntilSRChoice")) && get_property("rufusQuestType") == "entity"));
-	smmDCombatPrepare(actualLocation, 0);
-	// Outside smmdaily smmDCombatPrepare does nothing; heal to the same target.
-	if (get_property("smm.daily.active") == "" && current_round() == 0 && !handling_choice())
-		haveAtLeastHPWithMPRestore(smmDFightHpTarget(actualLocation, 0));
-	// The boss heal may restore (and buy) MP, as before 2026-12-11.
-	if (riftBoss) {
-		print("advURLWithWanderingMonsterRedirect: a Rufus boss may come in " + actualLocation + "; healing to max HP", "blue");
-		healToMaxWithMPRestore();
-	}
-	clear(smmDRedirectMonsters);
 	if (actualLocation.to_string().contains_text("Shadow Rift"))
 		stockShadowOrreryItems(shadowOrreryMayCome(shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice")), get_property("rufusQuestType"), get_property("rufusQuestTarget")));
+	if (actualLocation.to_string().contains_text("Shadow Rift") && get_property("rufusQuestType") == "entity"
+		&& shadowRiftNoncombatDue(forcedNcPending(), get_property("encountersUntilSRChoice"))) {
+		monster boss = get_property("rufusQuestTarget").to_monster();
+		if (boss != $monster[none]) smmDRedirectMonsters[boss] = true;
+		else foreach candidate in $monsters[shadow cauldron, shadow matrix, shadow orrery, shadow scythe, shadow spire, shadow tongue]
+			smmDRedirectMonsters[candidate] = true;
+	}
 	string aPage;
-	if (bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0) // shadow rift locations are not standard locations
-		aPage = advUrl(bugfixMap[actualLocation]);
-	else
-		aPage = advURL(actualLocation);
+	try {
+		string url = bugfixMap contains actualLocation && have_effect($effect[Shadow Affinity]) > 0
+			? bugfixMap[actualLocation] : to_url(actualLocation);
+		aPage = smmZoneRequest(actualLocation, url);
+	} finally { clear(smmDRedirectMonsters); }
 
 	// moved back to postAdventure()
 // 	if (actualLocation == $location[The Smut Orc Logging Camp] && aPage.contains_text("fight.php")) {
@@ -2174,6 +2223,9 @@ string redirectAdventureHelper(location aLocation, string scriptString, string r
 			turnResults = call string runTurnCallback(pageString, ""); // if we redirected, use the default script
 
 	} finally {
+		// Restore before postAdventure or goal checks can abort, including
+		// when this was the last turn and no ordinary adventure follows.
+		restoreRedirectMood();
 		postAdventure();
 		if (hadGoals && !haveGoals())
 			abort("redirectAdventureHelper: goals completed!");
@@ -2195,7 +2247,7 @@ boolean redirectAdventure(location aLocation, int turnCount, string scriptString
 	assert(aLocation != $location[none], "redirectAdventure(location, string, int): can't adventure at location none");
 
 	if (inRonin()) { // no redirect in ronin, ever
-		boolean adventureWasSuccessful = adventure(turnCount, aLocation);
+		boolean adventureWasSuccessful = smmAdventure(turnCount, aLocation, "");
 		assert(adventureWasSuccessful, "redirectAdventure (in ronin!): failed adventuring in " + aLocation);
 		return true;
 	}
@@ -2754,6 +2806,13 @@ boolean smmSynthesizeWithinCost(effect buff,int targetTurns,int ceiling) {
 	return true;
 }
 
+// Use a daily reusable item only if a copy is already in inventory. Never let
+// museumSafeUse trigger Mall/NPC acquisition for an unowned or vaulted copy (issue #293).
+boolean smmUseOwnedDailyItem(item it, boolean alreadyUsed) {
+	if (it == $item[none] || alreadyUsed || item_amount(it) < 1) return false;
+	return museumSafeUse(it);
+}
+
 // burn all buffs to maximize meat drop
 void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	setCurrentMood("meat");
@@ -2766,21 +2825,20 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	newAcquire($item[thin black candle], 3, 288);
 	unused = cli_execute("summon meat"); // +100% Meat
 
-	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie])
-		smmRPUseSkill($skill[Bind Lasagmbie]);
+	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Lasagmbie] && have_skill($skill[Bind Lasagmbie]) && !smmRPUseSkill(1, $skill[Bind Lasagmbie]))
+		print("buffForMeatDrop: could not cast Bind Lasagmbie; continuing", "orange");
 
 	if (isAsdonWorkshed())
 		fueled_asdonmartin("observantly", turnsToBuffFor);
 
-	if (have_item($item[lodestone]) && !"_lodestoneUsed".get_property().to_boolean())
-		museumSafeUse($item[lodestone]);
+	smmUseOwnedDailyItem($item[lodestone], "_lodestoneUsed".get_property().to_boolean());
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 4) // save the Monkey Point for olfacting
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], turnsToBuffFor);
 
 	// Aug 7
-	if (!"_aug7Cast".get_property().to_boolean())
-		smmRPUseSkill($skill[Aug. 7th: Lighthouse Day!]);
+	if (!"_aug7Cast".get_property().to_boolean() && have_skill($skill[Aug. 7th: Lighthouse Day!]) && !smmRPUseSkill(1, $skill[Aug. 7th: Lighthouse Day!]))
+		print("buffForMeatDrop: could not cast Aug. 7th: Lighthouse Day!; continuing", "orange");
 
 	// SPLEEN -- Sweet Synthesis
 	if (maxSynthesisCostPerTurn>0 && !smmSynthesizeWithinCost($effect[Synthesis: Greed],turnsToBuffFor,maxSynthesisCostPerTurn))
@@ -2803,6 +2861,42 @@ int smmBuffReachableDuration(int wanted,int active,int uses,int duration) {
 	return max(0,min(wanted,max(0,active)+max(0,uses)*max(0,duration)));
 }
 
+// Cast an optional buff skill up to minimumNumberOfTurns without aborting when
+// MP, owned restores, or planner holds refuse the cast (issue #291).
+// Skills with no associated effect (to_effect == $effect[none]) cast once with
+// no active-effect idempotence check; callers should guard daily/once-off ones.
+boolean smmTrySkillBuffOwned(skill buff, int minimumNumberOfTurns, boolean owned) {
+	if (buff == $skill[none] || minimumNumberOfTurns <= 0) return true;
+	effect theEffect = to_effect(buff);
+	if (theEffect != $effect[none] && have_effect(theEffect) >= minimumNumberOfTurns) return true;
+	if (!owned || smmRPAllowedSkillUses(buff, 1) < 1) return false;
+	if (!uneffectIfNeeded(buff)) {
+		print("smmTrySkillBuff: could not clear song space for " + buff + "; continuing", "orange");
+		return false;
+	}
+	while (theEffect == $effect[none] || have_effect(theEffect) < minimumNumberOfTurns) {
+		int before = theEffect == $effect[none] ? 0 : have_effect(theEffect);
+		if (!smmRPUseSkill(1, buff)) {
+			print("smmTrySkillBuff: could not cast " + buff + " (insufficient MP/restores or planner hold); continuing", "orange");
+			return false;
+		}
+		if (theEffect == $effect[none]) return true;
+		if (have_effect(theEffect) <= before) {
+			print("smmTrySkillBuff: " + buff + " did not increase " + theEffect + "; continuing", "orange");
+			return false;
+		}
+	}
+	return true;
+}
+
+boolean smmTrySkillBuff(skill buff, int minimumNumberOfTurns) {
+	return smmTrySkillBuffOwned(buff, minimumNumberOfTurns, have_skill(buff));
+}
+
+boolean smmTrySkillBuff(skill buff) {
+	return smmTrySkillBuff(buff, 1);
+}
+
 void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSynthesis) {
 	print("buffForItemDrop: " + turnsToBuffFor + ", use sweet Synthesis: " + useSweetSynthesis, "green");
 	if (turnsToBuffFor <= 0) return;
@@ -2812,33 +2906,32 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if (!to_boolean(get_property("_daycareSpa"))) cli_execute("daycare mysticality"); // +25%
 	if (to_int(get_property("_poolGames")) < 3) cli_execute("pool 3"); // +10%
 	briefcase_if_needed($effect[Items Are Forever], turnsToBuffFor);
-	//boolean unused = smmRPUseSkill(1, $skill[Visit your Favorite Bird]);
-	if (!to_boolean(get_property("_favoriteBirdVisited"))) {
-		buffIfNeededWithUneffect($skill[Visit your Favorite Bird]);
-		buffIfNeededWithUneffect($skill[Seek Out a Bird], turnsToBuffFor);
-	}
+	if (!to_boolean(get_property("_favoriteBirdVisited")))
+		smmTrySkillBuff($skill[Visit your Favorite Bird]);
+	int birdCastsAvailable = max(0, 6 - get_property("_birdsSoughtToday").to_int());
+	if (birdCastsAvailable > 0)
+		smmTrySkillBuff($skill[Seek Out a Bird], smmBuffReachableDuration(turnsToBuffFor, have_effect($effect[Blessing of the Bird]), birdCastsAvailable, 10));
 	if (have_skill($skill[incredible self-esteem]))
 		cli_execute("cast incredible self-esteem");
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 5)
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),5-get_property("_monkeyPawWishesUsed").to_int(),30));
 
-	if (!"_portableSteamUnitUsed".get_property().to_boolean())
-		museumSafeUse($item[portable steam unit]);
+	smmUseOwnedDailyItem($item[portable steam unit], "_portableSteamUnitUsed".get_property().to_boolean());
 
-	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost])
-		smmRPUseSkill($skill[Bind Spice Ghost]);
+	if (my_class() == $class[Pastamancer] && my_thrall() != $thrall[Spice Ghost] && have_skill($skill[Bind Spice Ghost]) && !smmRPUseSkill(1, $skill[Bind Spice Ghost]))
+		print("buffForItemDrop: could not cast Bind Spice Ghost; continuing", "orange");
 
 	int thingfinderCastsAvailable = 10 - to_int(get_property("_thingfinderCasts"));
 	if (my_class() == $class[Accordion Thief] && thingfinderCastsAvailable > 0 && my_level() >= 15)
-		buffIfNeededWithUneffect($skill[The Ballad of Richie Thingfinder], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[The Ballad of Richie Thingfinder]),thingfinderCastsAvailable,20));
+		smmTrySkillBuff($skill[The Ballad of Richie Thingfinder], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[The Ballad of Richie Thingfinder]),thingfinderCastsAvailable,20));
 
 	// FOOD: roasted vegetable of Jarlsberg
 	consumeIfNeeded($item[roasted vegetable of Jarlsberg], $effect[Wizard Sight], turnsToBuffFor);
 
 	// Aug 7
-	if (!"_aug7Cast".get_property().to_boolean())
-		smmRPUseSkill($skill[Aug. 7th: Lighthouse Day!]);
+	if (!"_aug7Cast".get_property().to_boolean() && have_skill($skill[Aug. 7th: Lighthouse Day!]) && !smmRPUseSkill(1, $skill[Aug. 7th: Lighthouse Day!]))
+		print("buffForItemDrop: could not cast Aug. 7th: Lighthouse Day!; continuing", "orange");
 
 	// these ones have a cost associated
 	if (!to_boolean(get_property("_madTeaParty"))) cli_execute("hatter 28"); // +20%

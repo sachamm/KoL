@@ -152,13 +152,10 @@ void dressForFRZone(location frloc) {
 			if (my_buffedstat($stat[mysticality]) < 500) cli_execute("telescope look high");
 			if (my_buffedstat($stat[mysticality]) < 500) cli_execute("monorail buff");
 			if (!maximize("-ml, mys 500 min, elemental dmg, effective, +equip fantasyrealm g. e. m.", false)) abort("unable to get 500 mys");
-			healIfRequiredWithMPRestore();
-			burnMP(0);
 			break;
 
 		case $location[The Master Thief's Chalet]:
 			automate_dressup($location[The Master Thief's Chalet], "sleaze res 5 min", "none", "-ml, +equip fantasyrealm g. e. m., +equip LyleCo premium monocle, +equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;");
-			healIfRequiredWithMPRestore();
 			smmRestoreMP(50);
 			break;
 
@@ -172,7 +169,6 @@ void dressForFRZone(location frloc) {
 			if (my_buffedstat($stat[muscle]) < 500) cli_execute("telescope look high");
 			if (my_buffedstat($stat[muscle]) < 500) cli_execute("monorail buff");
 			if (my_buffedstat($stat[muscle]) < 500) abort("unable to get 500 mus");
-			healIfRequiredWithMPRestore();
 			break;
 
 		case $location[The Lair of the Phoenix]:
@@ -184,7 +180,6 @@ void dressForFRZone(location frloc) {
 			if (my_buffedstat($stat[moxie]) < 500) cli_execute("telescope look high");
 			if (my_buffedstat($stat[moxie]) < 500) cli_execute("monorail buff");
 			if (my_buffedstat($stat[moxie]) < 500) abort("unable to get 500 mox");
-			healIfRequiredWithMPRestore();
 			break;
 
 		case $location[The Dragon's Moor]:
@@ -202,7 +197,6 @@ void dressForFRZone(location frloc) {
 			if (my_buffedstat($stat[moxie]) < 500) cli_execute("telescope look high");
 			if (my_buffedstat($stat[moxie]) < 500) cli_execute("monorail buff");
 			if (my_buffedstat($stat[moxie]) < 500) abort("unable to get 500 mox");
-			healIfRequiredWithMPRestore();
 			break;
 
 		default:
@@ -211,6 +205,21 @@ void dressForFRZone(location frloc) {
 }
 
 
+
+// Multi-action FantasyRealm hub choices (e.g., Out of Range choice 1282 when
+// unlocking an area with a FantasyRealm key) stay in the same choice after
+// run_choice(endChoice), waiting for the walk-away option (e.g., option 11).
+boolean frShouldExitSameChoice(boolean stillHandlingChoice, int choiceBefore, int choiceAfter) {
+	return stillHandlingChoice && choiceBefore > 0 && choiceAfter == choiceBefore;
+}
+
+// A visit that returns neither a fight nor a choice is retried once. On
+// 2026-12-11 the first visit to The Old Rubee Mine, right after its key unlock
+// at Out of Range, came back with an empty encounter, spent no turn, and the
+// assert below ended the day.
+boolean frRetryEmptyVisit(int emptyVisits) {
+	return emptyVisits == 1;
+}
 
 // grind all of the given Fantasy Realm zone with the current outfit and state
 // also dresses for and selects the final choice of the zone if endChoice is > 0
@@ -232,13 +241,21 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 
 	// ADVENTURE
 	int tries = advToDo + 3;
+	int emptyVisits = 0;
 	while (advToDo > 0 && tries > 0) {
-		healToMaxWithMPRestore();
-		smmRestoreMP(20);
-		advURL(frloc);
+		smmZoneRequest(frloc, 20);
 
 		if (handling_choice()) // might get a choice sooner than we expect if we're in a boss zone
 			break;
+		if (!inCombat()) {
+			emptyVisits++;
+			if (frRetryEmptyVisit(emptyVisits)) {
+				print("grindFRZone: " + frloc + " returned neither a fight nor a choice (last adventure: " + get_property("lastAdventure") + "); trying once more", "orange");
+				tries--;
+				continue;
+			}
+		} else
+			emptyVisits = 0;
 		assert(inCombat(), "grindFRZone: " + frloc + ", expecting " + advToDo + " more combats but we didn't get into combat, something's wrong");
 		run_combat();
 		postAdventure();
@@ -265,16 +282,20 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 
 		assert(my_adventures() >= 1, "not enough adventures to finish " + frloc);
 		if (!handling_choice()) // we might handling a choice if we're in a boss zone and we didn't need to dressup
-			advURL(frloc);
+			smmZoneRequest(frloc);
 
 		if (handling_choice()) { // we might have already done the final choice, which i have no way to detect
+			int choiceBefore = last_choice();
 			run_choice(endChoice);
+			if (frShouldExitSameChoice(handling_choice(), choiceBefore, last_choice()))
+				run_last_choice_option();
 			postAdventure();
 		} else
 			print("WARNING: wanted to do the end choice at " + frloc + " but we didn't get to a choice adventure! Note that we could have already done it.", "orange");
 	}
 
 	assert(!handling_choice() && !inCombat(), "something wrong while adventuring in " + frloc);
+	if (frloc == $location[The Ley Nexus]) burnMP(0); // spare MP after the last encounter
 }
 
 

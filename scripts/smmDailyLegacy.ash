@@ -385,7 +385,6 @@ void smmDLBeforeOverdrunk() {
 // Each overdrunk activity has its own journal entry in smmdaily.
 void smmDLOverdrunkPrep() {
  automate_dressup($location[none], "item", "item", "0.1 mp, -equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;");
- smmDCombatPrepare();
 }
 void smmDLGoodNightRoute() {
  if (my_adventures() > 0 && smmIREnabled() && !inRonin() && my_path() == $path[none]) smmIRDailyRoute(true, true);

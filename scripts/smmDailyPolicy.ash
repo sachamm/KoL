@@ -3,20 +3,26 @@ boolean smmDailyRocketAllowed(boolean ronin, int copies, int effectTurns) {
 	return !ronin && copies > 0 && effectTurns <= 0;
 }
 
-// Used when the coming fight is not known (no zone, a summoned or copied
-// monster): 60% of maximum HP, as before 2026-12-11.
-int smmDailyCombatHpTarget(int maximum) { return max(1, ceil(maximum * 0.6)); }
-
 // The HP to hold before a known fight (Sacha, 2026-12-11: top up just before
 // the fight, to what it can cost, not to maximum). The combat script's HP
 // abort line (abortPercent of the final outfit's maximum), plus the worst
 // expected hit of the zone's monsters for every round planned, plus one.
 // Capped at maximum. damagePerRound < 0 means the fight is unknown.
-int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
-	if (damagePerRound < 0) return smmDailyCombatHpTarget(maximum);
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds, int openingDamage) {
+	// For an unidentified opponent, retain the historical 60% readiness minimum.
+	boolean unknown = damagePerRound < 0;
+	if (unknown) damagePerRound = max(1, ceil(maximum / 100.0));
 	int line = ceil(maximum * max(0, min(100, abortPercent)) / 100.0);
-	return max(1, min(maximum, line + damagePerRound * max(1, rounds) + 1));
+	int target = line + max(0, openingDamage) + damagePerRound * max(1, rounds) + 1;
+	if (unknown) target = max(target, ceil(maximum * 0.6));
+	return max(1, min(maximum, target));
 }
+
+int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, int rounds) {
+	return smmDailyCombatHpTarget(maximum, abortPercent, damagePerRound, rounds, 0);
+}
+
+int smmDailyCombatHpTarget(int maximum) { return smmDailyCombatHpTarget(maximum, 0, -1, 1); }
 
 // The highest "abort hppercentbelow" a monster meets in ccs/unrestricted.ccs:
 // its own section or the global prefix's setup_aborts. ASH cannot read a CCS
@@ -132,6 +138,47 @@ int smmPriceCap(float average) {
 
 int smmDailyPurchaseLimit(int requested, float average) {
 	return average > 0 ? max(0, min(requested, smmPriceCap(average))) : 0;
+}
+
+// Pure pre-purchase authorization for direct repository buy() calls: refuses
+// under a no-buy task fence, without a verified average, or without shared
+// budget for at least one copy at the capped unit price.
+int smmDailyGuardedBuyQuantity(int quantity, int requested, float average, int budget, boolean fenced) {
+	if (fenced || quantity < 1) return 0;
+	int limit = smmDailyPurchaseLimit(requested > 0 ? requested : smmPriceCap(average), average);
+	if (limit < 1 || budget < limit) return 0;
+	return min(quantity, budget / limit);
+}
+
+// Pre-purchase gate for fixed-price Meat purchase URLs (e.g. Old Man's scuba tank).
+// Refuses when already owned, under a no-buy fence, or when a daily ledger is
+// active and the shared allowance cannot cover the fee.
+boolean smmDailyPurchaseUrlAllowed(int fee, int owned, boolean fenced, boolean ledgerActive, int budget) {
+	if (owned > 0 || fenced || fee < 0) return false;
+	if (ledgerActive && budget < fee) return false;
+	return true;
+}
+
+// Whether a delegated or independent repository interpreter should auto-attach
+// the cooperative buy/craft/cast adapters. An active no-buy fence always takes
+// precedence; otherwise plain garbo intentionally remains unguarded
+// (garboUnguarded == epoch).
+boolean smmDailyAttachAdapters(int playerId, string epoch, string activeEpoch, string buyFence, string garboUnguarded) {
+	if (playerId < 1 || epoch == "") return false;
+	if (buyFence != "") return true;
+	if (garboUnguarded == epoch) return false;
+	return activeEpoch == epoch;
+}
+
+// Owned-craft gate with explicit fee/budget/fence enforcement: fee-free recipes
+// must pass smmDailyOwnedCraftMethod; the modeled Sausage Grinder is allowed
+// when already pre-funded (fee == 0) or when unfenced and within budget; other
+// modeled Meat fees must be unfenced and fit within the available budget.
+boolean smmDailyOwnedCraftAllowed(string method, int quantity, int paidTurns, int cooks, int mixes, boolean knoll, int stills, boolean fenced, int fee, int budget) {
+	if (quantity < 1 || paidTurns != 0 || fee < 0) return false;
+	if (method == "Sausage Grinder") return fee == 0 || (!fenced && budget >= fee);
+	if (fee > 0) return !fenced && budget >= fee;
+	return smmDailyOwnedCraftMethod(method, quantity, paidTurns, cooks, mixes, knoll, stills);
 }
 
 string smmDailyResourceState(int used, int limit, string blocked, string reserved, string owner, boolean failed) {
