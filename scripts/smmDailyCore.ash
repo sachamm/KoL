@@ -56,6 +56,8 @@ void smmDSetHaltKind(string kind) {
 
 // A journal that cannot be read or written is an invariant breach: classify it
 // before aborting, so the runner neither resumes nor changes gear afterwards.
+// Unlike preflight, an invariant abort records its kind even in a dry run: a broken
+// journal or fence is real state, and the runner clears the kind at login.
 void smmDJournalAbort(string message) {
 	smmDSetHaltKind("INVARIANT");
 	abort(message);

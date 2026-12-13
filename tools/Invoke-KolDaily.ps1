@@ -266,7 +266,7 @@ try {
 
   $smm = if ($Mode -eq 'Run') { 'try; smmdaily run' } else { 'smmdaily plan' }
   $onCommandFailed = 'else; ash if (true) { set_property("_smm.daily.resumeNeeded", "true"); print("SMM_DAILY_COMMAND_FAILED"); }'
-  $resumeAttempt = 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && ((get_property("_smm.daily.resumeNeeded") == "true" && get_property("_smm.daily.haltKind") == "") || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) { set_property("_smm.daily.resumeNeeded", ""); cli_execute("smmdaily run"); }'
+  $resumeAttempt = 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && ((get_property("_smm.daily.resumeNeeded") == "true" && get_property("_smm.daily.haltKind") == "") || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) { set_property("_smm.daily.resumeNeeded", ""); if (!cli_execute("smmdaily run")) abort("smmdaily resume failed"); }'
   $resumeCommands = if ($Mode -eq 'Run') {
     @(
       $onCommandFailed,
