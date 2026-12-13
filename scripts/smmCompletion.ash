@@ -514,6 +514,26 @@ int smmCFurniturePick(boolean [int] missing, string [int] blocked, int [int] tri
 	return best;
 }
 
+// Like smmCFurniturePick, but excludes candidates that fail Tier-2 EV,
+// remaining dailyBudget, or remaining turn-count admission (e.g. an underwater
+// piece costing 2 turns without Fishy when a 1-turn land piece is affordable).
+int smmCFurniturePickAdmitted(boolean [int] missing, string [int] blocked, int [int] tried,
+		boolean fishy, int turnsLeft, int piecesFoundToday, int unlockValue, int turnValue, int remainingBudget) {
+	string [int] filtered;
+	foreach id, reason in blocked filtered[id] = reason;
+	foreach id in missing {
+		if (!(kSmmCFurnitureZone contains id) || (filtered contains id) || tried[id] >= kSmmCFurnitureGiveUp) continue;
+		location place = to_location(kSmmCFurnitureZone[id]);
+		boolean underwater = place != $location[none] && place.environment == "underwater";
+		int expectedTurns = (underwater && !fishy) ? 2 : 1;
+		int turnCost = turnValue * expectedTurns;
+		int encountersLeft = max(1, kSmmCFurnitureEncounters - tried[id]);
+		if (expectedTurns > turnsLeft || !smmCLeprecondoAdmit(encountersLeft, piecesFoundToday, unlockValue, turnCost, remainingBudget))
+			filtered[id] = "failed admission";
+	}
+	return smmCFurniturePick(missing, filtered, tried);
+}
+
 // ---------------------------------------------------------------------------
 // Game state
 
@@ -791,6 +811,19 @@ int smmCFurnitureNext() {
 		tried[id] = get_property(kSmmCFurnitureTriedPrefix + id).to_int();
 	}
 	return smmCFurniturePick(missing, blocked, tried);
+}
+
+int smmCFurnitureNextAdmitted(int turnsLeft, int piecesFoundToday, int unlockValue, int turnValue, int remainingBudget) {
+	boolean [int] missing = smmCFurnitureMissing(get_property("leprecondoDiscovered"));
+	string [int] blocked;
+	int [int] tried;
+	foreach id in missing {
+		string why = smmCFurnitureBlock(id);
+		if (why != "") blocked[id] = why;
+		tried[id] = get_property(kSmmCFurnitureTriedPrefix + id).to_int();
+	}
+	return smmCFurniturePickAdmitted(missing, blocked, tried, have_effect($effect[Fishy]) > 0,
+		turnsLeft, piecesFoundToday, unlockValue, turnValue, remainingBudget);
 }
 
 // ---------------------------------------------------------------------------
@@ -1272,6 +1305,9 @@ string smmDCompletionLeprecondoReady() {
 	if (smmCModeTurnsLeft("leprecondo") < 1) return "today's " + smmDSettingInt("completionLeprecondoTurns") + " Leprecondo turns are spent";
 	if (smmCBudgetRemainingNow() < smmCTurnValueNow()) return "today's completion dailyBudget (" + smmCDailyBudgetNow() + " Meat) is spent";
 	if (smmCFurnitureNext() == 0) return "no missing piece's zone can be searched now (see completion.read)";
+	if (smmCFurnitureNextAdmitted(smmCModeTurnsLeft("leprecondo"), get_property("_leprecondoFurniture").to_int(),
+			smmCUnlockValueNow(), smmCTurnValueNow(), smmCBudgetRemainingNow()) == 0)
+		return "no reachable missing piece passes Tier-2 EV, dailyBudget, or remaining Leprecondo turns";
 	return "";
 }
 
@@ -1397,8 +1433,12 @@ void smmCSweep(string mode) {
 				place = smmCBestHeartZone(wanted, missing);
 			} else {
 				if (furnitureBefore > 0) break; // one piece a day: the next takes 36 encounters
-				piece = smmCFurnitureNext();
+				piece = smmCFurnitureNextAdmitted(smmCModeTurnsLeft(mode), furnitureBefore, unlockValue, turnValue, remainingBudget);
 				if (piece != 0) place = to_location(kSmmCFurnitureZone[piece]);
+				else if (smmCFurnitureNext() != 0) {
+					print("smmDaily: completion.leprecondo stops: no reachable furniture piece passes Tier-2 EV, remaining dailyBudget (" + remainingBudget + "), or remaining turns (" + smmCModeTurnsLeft(mode) + ").", "gray");
+					break;
+				}
 			}
 			if (place == $location[none]) {
 				print("smmDaily: " + smmCSweepName(mode) + " has no reachable zone for its next target. smm.daily.completionNoncombatZones = true or smm.daily.completionSafeMixedZones widens the search.", "gray");

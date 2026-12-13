@@ -474,6 +474,29 @@ void main() {
 	check(!smmCLeprecondoAdmit(6, 0, 50000, 9000, 180000) && smmCLeprecondoAdmit(5, 0, 50000, 9000, 180000),
 		"2-turn underwater cost without Fishy (9000) requires unlockValue / encountersLeft >= 9000");
 
+	// Admission-aware furniture selection: fall back to affordable land pieces when underwater piece fails EV/budget/turns
+	boolean [int] seaAndLand;
+	seaAndLand[7] = true;
+	seaAndLand[10] = true;
+	string [int] noBlocks;
+	int [int] noTried;
+	check(smmCFurniturePickAdmitted(seaAndLand, noBlocks, noTried, false, 6, 0, 50000, 4500, 180000) == 10,
+		"when underwater #7 fails EV at 2-turn cost without Fishy, land #10 is selected instead of halting");
+	check(smmCFurniturePickAdmitted(seaAndLand, noBlocks, noTried, true, 6, 0, 50000, 4500, 180000) == 7,
+		"with Fishy (1-turn cost), underwater #7 passes admission and keeps lowest-id priority");
+	check(smmCFurniturePickAdmitted(seaAndLand, noBlocks, noTried, false, 6, 0, 60000, 4500, 4500) == 10,
+		"when remaining dailyBudget covers 1 turn but not 2, land #10 is selected over underwater #7");
+	check(smmCFurniturePickAdmitted(seaAndLand, noBlocks, noTried, false, 1, 0, 60000, 4500, 180000) == 10,
+		"when only 1 Leprecondo turn remains, land #10 is selected over 2-turn underwater #7");
+	int [int] triedSea;
+	triedSea[7] = 1;
+	check(smmCFurniturePickAdmitted(seaAndLand, noBlocks, triedSea, false, 6, 0, 50000, 4500, 180000) == 7,
+		"underwater #7 with 1 prior encounter (50k/5 = 10k >= 9k) passes admission and keeps progress priority");
+	boolean [int] seaOnly;
+	seaOnly[7] = true;
+	check(smmCFurniturePickAdmitted(seaOnly, noBlocks, noTried, false, 6, 0, 50000, 4500, 180000) == 0,
+		"when no reachable furniture piece passes admission, 0 is returned");
+
 	// Tier-3 Locket admission
 	check(smmCLocketAdmit(0.50, 10000, 0.0, 0.0, 0, 4500, 180000), "Locket admits 0.50 * 10k = 5000 >= 4500");
 	check(!smmCLocketAdmit(0.40, 10000, 0.0, 0.0, 0, 4500, 180000), "Locket rejects 0.40 * 10k = 4000 < 4500");
