@@ -46,6 +46,7 @@ void stubGarbo() {
 	if (garboFenceFail) smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 }
 void stubR() { ran["r"] += 1; }
+void stubClose() { ran["close"] += 1; }
 boolean stubAlready() { return true; }
 void stubF() { ran["f"] += 1; }
 void stubCommandFailure() { ran["bad"] += 1; boolean unused = smmDCommandResult("fixture command", false); }
@@ -486,6 +487,8 @@ void testFaultContainment() {
  smmDRun("");
  check(ran["crit"] == 2 && ran["garbo"] == 0, "already-failed critical task keeps blocking subsequent runs before garbo");
  same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "already-failed critical task restores CRITICAL_EXHAUSTED on rerun");
+ check(ran["close"] == 2 && ran["r"] == 0, "an exhausted critical task skips to teardown: close.report runs on both exhausted runs, t.r does not");
+ check(journalCount("t.crit", "STOP") == 3, "each exhausted run journals one skip-to-teardown STOP");
  // Explicit retry unblocks it once fixed.
  critFail = false;
  smmDRetry("t.crit");
@@ -500,7 +503,9 @@ void testFaultContainment() {
  check(ran["garbo"] == 1 && ran["r"] == 0, "critical garbo failure stops before later tasks on attempt 1");
  same(smmDGet("_smm.daily.haltKind"), "TASK_ABORT", "garbo attempt 1 classifies haltKind as TASK_ABORT");
  smmDRun("");
- check(ran["garbo"] == 2 && ran["r"] == 0, "garbo retries once then stops before later tasks");
+ check(ran["garbo"] == 2 && ran["r"] == 0, "garbo retries once then skips the non-teardown tasks after it");
+ check(ran["close"] == 1, "close.report still runs after garbo is exhausted");
+ check(ran["nb"] == 0, "non-teardown repeatable tasks are skipped after exhaustion");
  same(smmDGet("_smm.daily.failed.garbo"), smmDEpoch(), "garbo marked failed after kSmmDCriticalMaxAttempts (2)");
  same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "garbo exhaustion classifies haltKind as CRITICAL_EXHAUSTED");
 
@@ -700,6 +705,7 @@ void main() {
  addStub(6, "t.nb", "", "", "stubNoBuy", "", "repeat nobuy", "on", "on");
 
  addStub(7, "t.bad", "", "", "stubCommandFailure", "", "", "off", "off");
+ addStub(7, "close.report", "", "", "stubClose", "", "repeat nobuy", "on", "on");
  smmDSet("smm.daily.task.t.bad", "off");
 	testSettings();
 	testModes();

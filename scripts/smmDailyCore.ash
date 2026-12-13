@@ -36,8 +36,19 @@ void smmDSet(string name, string value) {
 
 string kSmmDHaltKindKey = "_smm.daily.haltKind";
 
+int smmDHaltRank(string kind) {
+	if (kind == "INVARIANT") return 4;
+	if (kind == "CRITICAL_EXHAUSTED") return 3;
+	if (kind == "TASK_ABORT") return 2;
+	if (kind == "HALT") return 1;
+	return 0;
+}
+
+// "" clears; otherwise the most serious kind of the run is kept, so a
+// teardown task after CRITICAL_EXHAUSTED cannot turn it into a resumable one.
 void smmDSetHaltKind(string kind) {
-	if (kind != "" && smmDGet(kSmmDHaltKindKey) == kind) return;
+	string current = smmDGet(kSmmDHaltKindKey);
+	if (kind != "" && smmDHaltRank(current) >= smmDHaltRank(kind)) return;
 	smmDSet(kSmmDHaltKindKey, kind);
 	if (kind != "") print("SMM_DAILY_HALT_" + kind, kind == "INVARIANT" || kind == "CRITICAL_EXHAUSTED" ? "red" : "orange");
 }
@@ -343,6 +354,26 @@ boolean smmDIsCriticalTask(SmmDTask t) {
 	return t.critical || (kSmmDCriticalTaskIds contains t.id);
 }
 
+// Rollover preparation, unfencing and the closing books still run after a
+// critical task is exhausted: the run skips to them instead of stopping.
+boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.book, close.report];
+boolean smmDTeardownOnly; // set for the rest of a run once a critical task is exhausted
+
+boolean smmDIsTeardownTask(SmmDTask t) {
+	return kSmmDTeardownTaskIds contains t.id;
+}
+
+// A critical task is out of attempts for today: skip to teardown.
+void smmDCriticalExhausted(SmmDTask t, string why) {
+	if (smmDIsTeardownTask(t)) return; // a failed teardown task blocks only itself
+	smmDSetHaltKind("CRITICAL_EXHAUSTED");
+	if (!smmDTeardownOnly) {
+		smmDTeardownOnly = true;
+		smmDLog(t.id, "STOP", why + "; skipping to teardown");
+		print("smmDaily: " + why + "; skipping to rollover preparation and the closing tasks (smmdaily retry " + t.id + " to try again).", "red");
+	}
+}
+
 int smmDTaskMaxAttempts(SmmDTask t) {
 	return smmDIsCriticalTask(t) ? kSmmDCriticalMaxAttempts : smmDSettingInt("maxAttempts");
 }
@@ -603,10 +634,8 @@ void smmDRunTask(SmmDTask t) {
 		return;
 	}
 	if (smmDGet("_smm.daily.failed." + t.id) == smmDEpoch()) {
-		if (smmDIsCriticalTask(t) && mode != "dry") {
-			smmDSetHaltKind("CRITICAL_EXHAUSTED");
-			smmDStopRun = t.id + " failed earlier today (smmdaily retry " + t.id + " to try again)";
-			print("smmDaily: critical task " + t.id + " failed earlier today; stopping before later tasks (smmdaily retry " + t.id + " to try again)", "red");
+		if (smmDIsCriticalTask(t) && !smmDIsTeardownTask(t) && mode != "dry") {
+			smmDCriticalExhausted(t, "critical task " + t.id + " failed earlier today");
 			return;
 		}
 		print("smmDaily: " + t.id + " failed earlier today, skipping (smmdaily retry " + t.id + " to try again)", "orange");
@@ -638,10 +667,7 @@ void smmDRunTask(SmmDTask t) {
 	if (!t.repeatable && tries >= maxAttempts) {
 		smmDCheckpoint(t.id, "FAIL", "started " + tries + " times without finishing", tries, false, true, smmDMuseumTurnsUsed(), smmDGet("_smm.daily.error." + t.id));
 		print("smmDaily: " + t.id + " started " + tries + " times without finishing; marked failed for today.", "red");
-		if (smmDIsCriticalTask(t)) {
-			smmDSetHaltKind("CRITICAL_EXHAUSTED");
-			smmDStopRun = t.id + " exceeded critical attempt limit";
-		}
+		if (smmDIsCriticalTask(t)) smmDCriticalExhausted(t, t.id + " exceeded the critical attempt limit");
 		return;
 	}
 	smmDTaskProblem = "";
@@ -679,23 +705,26 @@ void smmDRunTask(SmmDTask t) {
 		smmDSetHaltKind("INVARIANT");
 		if (smmDStopRun == "") smmDStopRun = (smmDTaskProblem != "" ? smmDTaskProblem : outcomeProblem) + "; this task remains unfinished";
 	}
+	boolean exhausted = false;
 	if (!t.repeatable && !finished && !ranOut) {
 		if (smmDIsCriticalTask(t)) {
 			if (nextTries >= kSmmDCriticalMaxAttempts) {
 				markFailed = true;
-				if (!fenceProblem) smmDSetHaltKind("CRITICAL_EXHAUSTED");
-			} else if (!fenceProblem) {
+				exhausted = !fenceProblem;
+			} else if (!fenceProblem && !smmDTeardownOnly) {
 				smmDSetHaltKind("TASK_ABORT");
+				if (smmDStopRun == "") smmDStopRun = outcomeProblem + "; this task remains unfinished";
 			}
-			if (smmDStopRun == "") smmDStopRun = outcomeProblem + "; this task remains unfinished";
 		} else {
 			if (nextTries >= smmDSettingInt("maxAttempts")) markFailed = true;
 		}
 	} else if (t.repeatable && smmDTaskProblem != "" && !fenceProblem) {
 		if (smmDIsCriticalTask(t)) {
-			if (nextTries >= kSmmDCriticalMaxAttempts) smmDSetHaltKind("CRITICAL_EXHAUSTED");
-			else smmDSetHaltKind("TASK_ABORT");
-			if (smmDStopRun == "") smmDStopRun = smmDTaskProblem + "; this task remains unfinished";
+			if (nextTries >= kSmmDCriticalMaxAttempts) exhausted = true;
+			else if (!smmDTeardownOnly) {
+				smmDSetHaltKind("TASK_ABORT");
+				if (smmDStopRun == "") smmDStopRun = smmDTaskProblem + "; this task remains unfinished";
+			}
 		}
 	}
 	smmDCheckpoint(t.id, "END", note, nextTries, finished && !ranOut && !t.repeatable, markFailed, museum, outcomeProblem);
@@ -703,6 +732,7 @@ void smmDRunTask(SmmDTask t) {
 		smmDCheckpoint(t.id, "FAIL", "started " + nextTries + " times without finishing", nextTries, false, true, museum, outcomeProblem);
 		print("smmDaily: " + t.id + " started " + nextTries + " times without finishing; marked failed for today.", "red");
 	}
+	if (exhausted) smmDCriticalExhausted(t, t.id + " used its " + kSmmDCriticalMaxAttempts + " critical attempts");
 }
 
 // A task that began and never ended (an abort, a crash, a closed window) is
@@ -755,6 +785,7 @@ void smmDRun(string selector) {
 	string epoch = smmDEpoch();
 	smmDRunEpoch = epoch;
 	smmDStopRun = "";
+	smmDTeardownOnly = false;
 	try {
 	if (!dry) {
 		smmDSetHaltKind("");
@@ -770,6 +801,10 @@ void smmDRun(string selector) {
 		smmDRequireEpoch(epoch);
 		foreach i, t in smmDTasks {
 			if (!smmDSelected(t, selector)) continue;
+			if (!dry && smmDTeardownOnly && !smmDIsTeardownTask(t)) {
+				print("smmDaily: " + t.id + ": skipped, a critical task is exhausted for today.", "orange");
+				continue;
+			}
 			if (!dry) smmDRestoreCombatScript();
 			smmDRunTask(t);
 			if (dry) continue;
