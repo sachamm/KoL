@@ -501,6 +501,22 @@ void testRegistry() {
 	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 0, 50, false) != "", "sword.seed skips with 0 adventures");
 	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 10, 29, false) != "", "sword.seed skips under 30 MP");
 	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 10, 50, true) != "", "sword.seed skips when overdrunk");
+	boolean prevNoPaid = smmIRNoPaidTurns;
+	boolean prevSnapValid = smmIRPoolSnapshotValid;
+	try {
+		smmIRPoolSnapshot["turns.paid"] = new SmmRPResource("Paid turns", 10, true, "");
+		smmIRPoolSnapshotValid = true;
+		smmIRNoPaidTurns = true;
+		check(smmIRPaidRemaining() == 0, "smmIRPaidRemaining returns 0 while sober when smmIRNoPaidTurns is left true");
+		check(smmDTSwordSeedPaidRemaining() == 10, "sword.seed paid-turn check ignores a leftover free-only route flag");
+		check(smmIRNoPaidTurns, "sword.seed paid-turn check restores smmIRNoPaidTurns afterward");
+		smmIRPoolSnapshot["turns.paid"] = new SmmRPResource("Paid turns", 0, true, "");
+		check(smmDTSwordSeedPaidRemaining() == 0, "sword.seed paid-turn check returns 0 when no paid turns remain");
+	} finally {
+		smmIRNoPaidTurns = prevNoPaid;
+		smmIRPoolSnapshotValid = prevSnapValid;
+		remove smmIRPoolSnapshot["turns.paid"];
+	}
 	check(smmDTaskIndex["garbo"] < smmDTaskIndex["nightcap.before"] && smmDTaskIndex["nightcap.before"] < smmDTaskIndex["diet.turngen"]
 		&& smmDTaskIndex["diet.turngen"] < smmDTaskIndex["garbo.final"] && smmDTaskIndex["garbo.final"] < smmDTaskIndex["diet.finish"]
 		&& smmDTaskIndex["diet.finish"] < smmDTaskIndex["goodnight.adv"] && smmDTaskIndex["goodnight.adv"] < smmDTaskIndex["goodnight"],

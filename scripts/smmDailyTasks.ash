@@ -296,13 +296,25 @@ string smmDTSwordSeedReadyFrom(boolean routeEnabled, boolean hasSword, boolean h
 	return "";
 }
 
+// Evaluate the IoTM route's remaining paid-turn budget in paid-route mode so a
+// prior free-only route pass (smmIRNoPaidTurns=true) cannot mask it.
+int smmDTSwordSeedPaidRemaining() {
+	boolean prevNoPaid = smmIRNoPaidTurns;
+	smmIRNoPaidTurns = false;
+	try {
+		return smmIRPaidRemaining();
+	} finally {
+		smmIRNoPaidTurns = prevNoPaid;
+	}
+}
+
 string smmDTSwordSeedReady() {
 	string why = smmDTSwordSeedReadyFrom(smmIREnabled(), have_familiar($familiar[Sword of S Words]),
 		available_amount($item[combat lover's locket]) > 0, get_property("_swordOfSWordsMonsterChanged").to_int(),
 		get_property("_swordOfSWordsKills").to_int(), count(cllMonstersFought(false)),
 		my_adventures(), my_mp(), my_inebriety() > inebriety_limit());
 	if (why != "") return why;
-	if (smmIRPaidRemaining() < 1) return "no IoTM route paid turns left to seed the Sword";
+	if (smmDTSwordSeedPaidRemaining() < 1) return "no IoTM route paid turns left to seed the Sword";
 	return "";
 }
 
