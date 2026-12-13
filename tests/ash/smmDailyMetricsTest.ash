@@ -218,6 +218,65 @@ void testAtomicBackupRecoveryAndWriteFailures() {
 	check(count(afterPartial) == 3 && afterPartial["2026-12-13:5:42"].endMeat == 2500000,
 		"newer backup written before primary failure is recovered on load");
 
+	// 7. When backup is newer (or the sole valid copy), a failed primary repair
+	// never overwrites the intact backup copy.
+	smmDailyMetricsTestRejectPrimaryWrite = true;
+	check(!smmDailyMetricsUpsert(sampleRow("2026-12-14:5:42", "COMPLETE", 2600000), 42),
+		"upsert repairs primary first when backup is newer, returning false if primary write fails");
+	smmDailyMetricsTestRejectPrimaryWrite = false;
+	SmmDailyMetricsRow [string] backupStillIntact;
+	check(smmDailyMetricsReadFile(smmDailyMetricsBackupFile(42), backupStillIntact)
+		&& count(backupStillIntact) == 3 && backupStillIntact["2026-12-13:5:42"].endMeat == 2500000
+		&& !(backupStillIntact contains "2026-12-14:5:42"),
+		"failed primary repair leaves sole newer backup untouched");
+
+	// Same check when primary is completely empty and backup is the sole valid copy.
+	clearFile(smmDailyMetricsFile(42));
+	smmDailyMetricsTestRejectPrimaryWrite = true;
+	check(!smmDailyMetricsUpsert(sampleRow("2026-12-14:5:42", "COMPLETE", 2600000), 42),
+		"upsert repairs empty primary first before touching sole valid backup");
+	smmDailyMetricsTestRejectPrimaryWrite = false;
+	check(smmDailyMetricsReadFile(smmDailyMetricsBackupFile(42), backupStillIntact)
+		&& count(backupStillIntact) == 3 && !(backupStillIntact contains "2026-12-14:5:42"),
+		"failed repair of empty primary preserves sole valid backup copy");
+
+	// Subsequent succeeding upsert repairs primary and updates backup cleanly.
+	check(smmDailyMetricsUpsert(sampleRow("2026-12-14:5:42", "COMPLETE", 2600000), 42),
+		"upsert after empty primary repairs primary and updates backup");
+	SmmDailyMetricsRow [string] primarySynced;
+	SmmDailyMetricsRow [string] backupSynced;
+	check(smmDailyMetricsReadFile(smmDailyMetricsFile(42), primarySynced) && count(primarySynced) == 4
+		&& smmDailyMetricsReadFile(smmDailyMetricsBackupFile(42), backupSynced) && count(backupSynced) == 4,
+		"both primary and backup are valid and synced after recovery upsert");
+
+	// 8. Primary truncated mid-value inside final integer (missing trailing newline)
+	// is rejected even when row count and runCount tie with backup.
+	string fullBackup = file_to_buffer(smmDailyMetricsBackupFile(42)).to_string();
+	string withoutTrailingNewline = fullBackup;
+	while (withoutTrailingNewline.ends_with("\n") || withoutTrailingNewline.ends_with("\r")) {
+		withoutTrailingNewline = withoutTrailingNewline.substring(0, length(withoutTrailingNewline) - 1);
+	}
+	// Truncate the last two digits of the final integer (62000 -> 620) with no trailing newline.
+	string truncatedMidInt = withoutTrailingNewline.substring(0, length(withoutTrailingNewline) - 2);
+	buffer midIntBuf;
+	midIntBuf.append(truncatedMidInt);
+	buffer_to_file(midIntBuf, smmDailyMetricsFile(42));
+	SmmDailyMetricsRow [string] badPrimary;
+	check(!smmDailyMetricsReadFile(smmDailyMetricsFile(42), badPrimary),
+		"primary truncated mid-integer (no trailing newline) is rejected");
+	SmmDailyMetricsRow [string] recoveredMidInt = smmDailyMetricsLoad(42);
+	check(count(recoveredMidInt) == 4 && recoveredMidInt["2026-12-14:5:42"].cStarPlacePrice == 62000,
+		"mid-integer primary truncation recovers intact cStarPlacePrice from backup");
+
+	// 9. Valid primary with fewer rows than backup (last row dropped) recovers from backup.
+	string [int] syncedLines = fullBackup.split_string("\n");
+	buffer fewerRows;
+	fewerRows.append(syncedLines[0] + "\n");
+	buffer_to_file(fewerRows, smmDailyMetricsFile(42));
+	SmmDailyMetricsRow [string] recoveredFewer = smmDailyMetricsLoad(42);
+	check(count(recoveredFewer) == 4,
+		"valid primary missing later rows recovers full ledger from backup");
+
 	resetFixture("smm-daily-test-metrics-recovery.txt");
 }
 

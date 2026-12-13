@@ -149,21 +149,26 @@ SmmDailyMetricsRow smmDailyMetricsSanitizeRow(SmmDailyMetricsRow src) {
 	return clean;
 }
 
+boolean smmDailyMetricsIsBlank(string text) {
+	return text == "" || create_matcher("^[ \\t\\r\\n]*$", text).find();
+}
+
 boolean smmDailyMetricsRowValid(string key, SmmDailyMetricsRow row) {
 	if (key == "" || row.epoch == "" || key != row.epoch) return false;
-	if (create_matcher("^[ \\t\\r\\n]*$", row.epoch).find()) return false;
+	if (smmDailyMetricsIsBlank(row.epoch)) return false;
 	if (row.schemaVersion != kSmmDailyMetricsSchemaVersion) return false;
 	if (row.runCount < 1) return false;
 	return true;
 }
 
 // Strict structural + schema validation before trusting file_to_map(): catches
-// truncated TSV rows, wrong column counts, empty trailing columns, and wrong
+// truncated TSV rows (including mid-value truncation missing the terminating
+// newline), wrong column counts, empty trailing columns, and wrong
 // schemaVersion values that file_to_map() would otherwise silently default-fill.
 boolean smmDailyMetricsReadFile(string fileName, SmmDailyMetricsRow [string] out) {
 	clear(out);
 	string raw = file_to_buffer(fileName).to_string();
-	if (raw == "") return false;
+	if (raw == "" || !raw.ends_with("\n")) return false;
 	int expectedRows = 0;
 	foreach i, line in raw.split_string("\n") {
 		if (line.ends_with("\r")) line = line.substring(0, length(line) - 1);
@@ -193,6 +198,23 @@ int smmDailyMetricsTotalRuns(SmmDailyMetricsRow [string] rows) {
 	return total;
 }
 
+boolean smmDailyMetricsBackupNewer(
+		boolean primaryOk, SmmDailyMetricsRow [string] primary,
+		boolean backupOk, SmmDailyMetricsRow [string] backup) {
+	if (!backupOk) return false;
+	if (!primaryOk) return true;
+	return count(backup) > count(primary)
+		|| (count(backup) == count(primary) && smmDailyMetricsTotalRuns(backup) > smmDailyMetricsTotalRuns(primary));
+}
+
+boolean smmDailyMetricsWriteAndVerify(SmmDailyMetricsRow [string] ledger, string fileName, boolean rejectWrite) {
+	if (rejectWrite) return false;
+	if (!map_to_file(ledger, fileName)) return false;
+	SmmDailyMetricsRow [string] verified;
+	if (!smmDailyMetricsReadFile(fileName, verified) || count(verified) != count(ledger)) return false;
+	return true;
+}
+
 // ---------------------------------------------------------------------------
 // Atomic dual-file load & idempotent epoch upsert
 
@@ -201,15 +223,8 @@ SmmDailyMetricsRow [string] smmDailyMetricsLoad(int playerId) {
 	SmmDailyMetricsRow [string] backup;
 	boolean primaryOk = smmDailyMetricsReadFile(smmDailyMetricsFile(playerId), primary);
 	boolean backupOk = smmDailyMetricsReadFile(smmDailyMetricsBackupFile(playerId), backup);
-	if (primaryOk && backupOk) {
-		if (count(backup) > count(primary)
-			|| (count(backup) == count(primary) && smmDailyMetricsTotalRuns(backup) > smmDailyMetricsTotalRuns(primary))) {
-			return backup;
-		}
-		return primary;
-	}
+	if (smmDailyMetricsBackupNewer(primaryOk, primary, backupOk, backup)) return backup;
 	if (primaryOk) return primary;
-	if (backupOk) return backup;
 	SmmDailyMetricsRow [string] empty;
 	return empty;
 }
@@ -220,15 +235,23 @@ SmmDailyMetricsRow [string] smmDailyMetricsLoad() {
 
 boolean smmDailyMetricsUpsert(SmmDailyMetricsRow row, int playerId) {
 	SmmDailyMetricsRow saved = smmDailyMetricsSanitizeRow(row);
-	if (saved.epoch == "" || create_matcher("^ *$", saved.epoch).find()) return false;
+	if (smmDailyMetricsIsBlank(saved.epoch)) return false;
 	if (saved.schemaVersion == 0) saved.schemaVersion = kSmmDailyMetricsSchemaVersion;
 	if (saved.schemaVersion != kSmmDailyMetricsSchemaVersion) return false;
 
 	string primaryPath = smmDailyMetricsFile(playerId);
 	string backupPath = smmDailyMetricsBackupFile(playerId);
-	SmmDailyMetricsRow [string] ledger = smmDailyMetricsLoad(playerId);
+	SmmDailyMetricsRow [string] primary;
+	SmmDailyMetricsRow [string] backup;
+	boolean primaryOk = smmDailyMetricsReadFile(primaryPath, primary);
+	boolean backupOk = smmDailyMetricsReadFile(backupPath, backup);
+	boolean backupNewer = smmDailyMetricsBackupNewer(primaryOk, primary, backupOk, backup);
+	SmmDailyMetricsRow [string] ledger;
+	if (backupNewer) ledger = backup;
+	else if (primaryOk) ledger = primary;
+
 	// Refuse to clobber non-empty unreadable/incompatible files when neither copy is valid.
-	if (count(ledger) == 0 && (file_to_buffer(primaryPath).length() > 0 || file_to_buffer(backupPath).length() > 0)) {
+	if (!primaryOk && !backupOk && (file_to_buffer(primaryPath).length() > 0 || file_to_buffer(backupPath).length() > 0)) {
 		print("smmDailyMetrics: refusing to overwrite unreadable or incompatible metrics ledger " + primaryPath, "orange");
 		return false;
 	}
@@ -240,10 +263,15 @@ boolean smmDailyMetricsUpsert(SmmDailyMetricsRow row, int playerId) {
 	}
 	ledger[saved.epoch] = saved;
 
-	if (smmDailyMetricsTestRejectWrite) return false;
-	if (!map_to_file(ledger, backupPath)) return false;
-	if (smmDailyMetricsTestRejectPrimaryWrite) return false;
-	if (!map_to_file(ledger, primaryPath)) return false;
+	// Never overwrite the sole valid/newer copy before the other copy is written
+	// and read-back validated.
+	if (backupNewer) {
+		if (!smmDailyMetricsWriteAndVerify(ledger, primaryPath, smmDailyMetricsTestRejectPrimaryWrite)) return false;
+		if (!smmDailyMetricsWriteAndVerify(ledger, backupPath, smmDailyMetricsTestRejectWrite)) return false;
+		return true;
+	}
+	if (!smmDailyMetricsWriteAndVerify(ledger, backupPath, smmDailyMetricsTestRejectWrite)) return false;
+	if (!smmDailyMetricsWriteAndVerify(ledger, primaryPath, smmDailyMetricsTestRejectPrimaryWrite)) return false;
 	return true;
 }
 
