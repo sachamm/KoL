@@ -98,6 +98,171 @@ void testGarboPurchaseSegments() {
 	check(!p[0].garbo, "legacy task headers alone never establish a garbo exemption");
 }
 
+void testGarboSpendCarveout() {
+	string dietBuy = "buy 2 spooky hi mein for 15,000 each from shop #11 on 20261213\n"; // 30,000
+	string spendBuy = "buy 1 seal tooth for 5,000 each from shop #12 on 20261213\n"; // 5,000
+	string manualBuy = "buy 1 drum machine for 20,000 each from shop #13 on 20261213\n"; // 20,000
+	string garboSeg1 = "smmDaily garbo BEGIN 20261213:1|garbo|100\n"
+		+ "buy 1 one-day ticket to Dinseylandfill for 150,000 each from shop #21 on 20261213\n"
+		+ "buy 100 oversized sparkler for 1,000 each from Clan Underground Fireworks Shop\n" // NPC buy inside garbo
+		+ "smmDaily garbo END 20261213:1|garbo|100\n"; // 250,000 garbo
+	string garboSeg2 = "smmDaily garbo BEGIN 20261213:1|garbo.final|200\n"
+		+ "buy 4 drum machine for 10,000 each from shop #22 on 20261213\n"
+		+ "smmDaily garbo END 20261213:1|garbo.final|200\n"; // 40,000 garbo
+	string dietFinishSeg = "smmDaily: diet.finish [on] - finish\n"
+		+ "buy 1 resolution: be wealthier for 12,000 each from shop #23 on 20261213\n" // 12,000 diet
+		+ "smmDaily garbo BEGIN 20261213:1|diet.finish|300\n"
+		+ "buy 300,000 meat-cost item for 1 each from shop #24 on 20261213\n"
+		+ "smmDaily garbo END 20261213:1|diet.finish|300\n" // 300,000 garbo (pushes total garbo > half-net!)
+		+ "buy 1 spices for 3,000 each from shop #25 on 20261213\n"; // 3,000 manual after garbo
+	string unmatchedGarbo = "smmDaily garbo BEGIN 20261213:1|garbo|400\n"
+		+ "buy 1 interrupted item for 500,000 each from shop #26 on 20261213\n"; // 500,000 unmatched -> operating!
+	string recoveredGarbo = "smmDaily garbo BEGIN 20261213:1|garbo|500\n"
+		+ "buy 1 resumed item for 15,000 each from shop #27 on 20261213\n"
+		+ "smmDaily garbo END 20261213:1|garbo|500\n"; // 15,000 matched garbo
+
+	// Helper totals check
+	SmmDPurchase [int] parsed = smmDParsePurchases(dietBuy + garboSeg1 + manualBuy + unmatchedGarbo);
+	check(smmDGarboPurchaseTotal(parsed) == 250000, "garbo total sums matched mall and NPC buys only");
+	check(smmDNonGarboPurchaseTotal(parsed) == 30000 + 20000 + 500000, "non-garbo total includes diet, manual, and unmatched garbo buys");
+	check(smmDPurchaseTotal(parsed) == smmDGarboPurchaseTotal(parsed) + smmDNonGarboPurchaseTotal(parsed), "garbo and non-garbo totals partition the purchase log");
+
+	int oldOffset = smmSpendLogOffset;
+	int oldPurchases = smmSpendLogPurchases;
+	boolean oldVerified = smmSpendOperatingVerified;
+	try {
+		smmSpendOperatingTestMode = true;
+		smmSpendOperatingTestPlayer = 42;
+		smmSpendOperatingTestHasLog = true;
+
+		// Run identical multi-step scenario independently through smmSpendRefreshOperating()
+		// and smmDBookPurchases() and verify exact agreement at every step.
+		string [int] stepLog;
+		int [int] stepDiet;
+		int [int] wantGarbo;
+		int [int] wantOperating;
+		string [int] stepLabel;
+
+		stepLog[0] = dietBuy + spendBuy + manualBuy;
+		stepDiet[0] = 30000; wantGarbo[0] = 0; wantOperating[0] = 20000;
+		stepLabel[0] = "before garbo: only manual spend books as operating";
+
+		stepLog[1] = stepLog[0] + garboSeg1;
+		stepDiet[1] = 30000; wantGarbo[1] = 250000; wantOperating[1] = 20000;
+		stepLabel[1] = "matched garbo segment books into _smm.spend.garbo without raising operating spend";
+
+		stepLog[2] = stepLog[1] + garboSeg2;
+		stepDiet[2] = 30000; wantGarbo[2] = 290000; wantOperating[2] = 20000;
+		stepLabel[2] = "garbo.final accumulates monotonically into _smm.spend.garbo";
+
+		stepLog[3] = stepLog[2] + dietFinishSeg;
+		stepDiet[3] = 42000; wantGarbo[3] = 590000; wantOperating[3] = 23000;
+		stepLabel[3] = "diet.finish nested garbo spend-down carves out garbo while booking post-garbo manual buy";
+
+		stepLog[4] = stepLog[3];
+		stepDiet[4] = 42000; wantGarbo[4] = 590000; wantOperating[4] = 23000;
+		stepLabel[4] = "rerun on unchanged log is idempotent for both garbo and operating spend";
+
+		stepLog[5] = stepLog[4] + unmatchedGarbo;
+		stepDiet[5] = 42000; wantGarbo[5] = 590000; wantOperating[5] = 523000;
+		stepLabel[5] = "unmatched/interrupted garbo segment stays conservatively booked as operating spend";
+
+		stepLog[6] = stepLog[5] + recoveredGarbo;
+		stepDiet[6] = 42000; wantGarbo[6] = 605000; wantOperating[6] = 523000;
+		stepLabel[6] = "later matched garbo segment carves out while prior unmatched segment stays operating";
+
+		stepLog[7] = "";
+		stepDiet[7] = 42000; wantGarbo[7] = 605000; wantOperating[7] = 523000;
+		stepLabel[7] = "truncated log preserves both _smm.spend.garbo and _smm.spend.operating monotonically";
+
+		int [int] refreshGarbo;
+		int [int] refreshOperating;
+		int [int] bookGarbo;
+		int [int] bookOperating;
+
+		// Pass 1: standalone smmSpendRefreshOperating()
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "5000";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendLogOffset = 0;
+		smmSpendLogPurchases = 0;
+		foreach i, log in stepLog {
+			smmSpendOperatingTestProperties["_smm.diet.bought"] = stepDiet[i].to_string();
+			smmSpendOperatingTestLog = log;
+			smmSpendRefreshOperating();
+			refreshGarbo[i] = smmSpendOperatingProperty(kSmmSpendGarboKey).to_int();
+			refreshOperating[i] = smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int();
+			check(smmSpendOperatingVerified && refreshGarbo[i] == wantGarbo[i] && refreshOperating[i] == wantOperating[i],
+				"smmSpendRefreshOperating step " + i + " (" + stepLabel[i] + "): garbo=" + refreshGarbo[i] + " op=" + refreshOperating[i]);
+		}
+
+		// Verify D4 allowance & budget-problem outcomes at step 3 (590k matched garbo > 500k half-net!)
+		// vs step 5 (500k unmatched garbo pushes operating to 523k > 500k half-net).
+		check(smmSpendAllowance(1000000, 5000, refreshOperating[3], stepDiet[3], 0.5) == 430000,
+			"590k matched garbo purchases do not reduce smmSpendAllowance() on 1M net");
+		check(smmDBudgetProblem(1000000, 5000, refreshOperating[3], stepDiet[3], 0.5) == "",
+			"590k matched garbo purchases do not trigger smmDBudgetProblem()");
+		check(smmSpendAllowance(1000000, 5000, refreshOperating[5], stepDiet[5], 0.5) == 0,
+			"unmatched garbo segment consumes smmSpendAllowance()");
+		check(smmDBudgetProblem(1000000, 5000, refreshOperating[5], stepDiet[5], 0.5) != "",
+			"unmatched garbo segment pushing over half-net triggers smmDBudgetProblem()");
+
+		// Pass 2: daily close smmDBookPurchases() on the exact same step sequence
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "5000";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		foreach i, log in stepLog {
+			smmSpendOperatingTestProperties["_smm.diet.bought"] = stepDiet[i].to_string();
+			smmSpendOperatingTestLog = log;
+			int ret = smmDBookPurchases();
+			bookGarbo[i] = smmSpendOperatingProperty(kSmmSpendGarboKey).to_int();
+			bookOperating[i] = smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int();
+			check(ret == bookOperating[i] && bookGarbo[i] == refreshGarbo[i] && bookOperating[i] == refreshOperating[i],
+				"smmDBookPurchases matches smmSpendRefreshOperating at step " + i + " (" + stepLabel[i] + ")");
+		}
+
+		// Pass 3: alternating refresh -> book -> refresh on growing log with NPC logAdjustment
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "5000";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "2000"; // e.g., NPC pants discount discrepancy
+		smmSpendOperatingTestProperties["_smm.diet.bought"] = "30000";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendOperatingTestLog = dietBuy + spendBuy + manualBuy + garboSeg1;
+		smmSpendRefreshOperating();
+		int altGarbo1 = smmSpendOperatingProperty(kSmmSpendGarboKey).to_int();
+		int altOp1 = smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int();
+		int altRet = smmDBookPurchases();
+		check(altGarbo1 == 250000 && altOp1 == 18000 && altRet == 18000
+			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 250000,
+			"alternating smmSpendRefreshOperating and smmDBookPurchases agree with NPC logAdjustment");
+
+		// Negative stored property values cannot reduce totals or produce negative spend
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "-500";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "-200";
+		smmSpendOperatingTestLog = "";
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 0 && smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 0,
+			"negative stored spend properties clamp safely to 0");
+	} finally {
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestMode = false;
+		smmSpendOperatingTestPlayer = 0;
+		smmSpendOperatingTestHasLog = true;
+		smmSpendOperatingTestLog = "";
+		smmSpendLogOffset = oldOffset;
+		smmSpendLogPurchases = oldPurchases;
+		smmSpendOperatingVerified = oldVerified;
+	}
+}
+
 void testBooking() {
 	check(smmDOperatingFrom(10000, 4000, 0) == 6000, "the log's total less smmSpend's own buys");
 	check(smmDOperatingFrom(10000, 0, 0) == 10000, "all of it when smmSpend bought nothing");
@@ -520,6 +685,7 @@ void main() {
 	testAllowance();
 	testPurchases();
 	testGarboPurchaseSegments();
+	testGarboSpendCarveout();
 	testBooking();
  testPriceAuditCoverage();
  testPriceAuditPersistence();
