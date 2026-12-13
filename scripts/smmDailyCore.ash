@@ -37,10 +37,11 @@ void smmDSet(string name, string value) {
 string kSmmDHaltKindKey = "_smm.daily.haltKind";
 
 int smmDHaltRank(string kind) {
-	if (kind == "INVARIANT") return 4;
+	if (kind == "INVARIANT") return 5;
+	if (kind == "HALT") return 4; // an operator's smm.daily.halt outranks a failure: nothing automatic follows it
 	if (kind == "CRITICAL_EXHAUSTED") return 3;
 	if (kind == "TASK_ABORT") return 2;
-	if (kind == "HALT" || kind == "TASK_STOP") return 1;
+	if (kind == "TASK_STOP") return 1;
 	return 0;
 }
 

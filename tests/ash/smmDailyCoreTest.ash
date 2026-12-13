@@ -516,6 +516,15 @@ void testFaultContainment() {
  check(ran["nb"] == 0, "non-teardown repeatable tasks are skipped after exhaustion");
  same(smmDGet("_smm.daily.failed.garbo"), smmDEpoch(), "garbo marked failed after kSmmDCriticalMaxAttempts (2)");
  same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "garbo exhaustion classifies haltKind as CRITICAL_EXHAUSTED");
+ // An operator halt on the exhausted task outranks CRITICAL_EXHAUSTED, so the
+ // runner's emergency dressup (which skips HALT) leaves the gear alone.
+ fresh();
+ garboFail = true;
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDRun("");
+ smmDSet("smm.daily.halt", "garbo");
+ smmDRun("");
+ same(smmDGet("_smm.daily.haltKind"), "HALT", "an operator halt on an exhausted critical task keeps HALT");
 
  // 5. Hard-aborted critical task -> resume -> retried once -> second failure marks
  // CRITICAL_EXHAUSTED and blocks subsequent runs.
