@@ -1969,15 +1969,73 @@ int smmDietBlockingOrgan(SmmDietStep step) {
 // per drink, but one wish lasts for all of them, so most of these go unused.
 int [string] smmDietWishBudget;
 
+int kSmmDietPocketWishChoice = 1267;
+
+// KoL choice 1267 ("Rubbed it the Right Way") wish phrasing for an effect.
+// Matches KoLmafia GenieCommand/GenieRequest: "to be " + effectName.
+string smmDietPocketWishText(string effectName) {
+	string trimmed = replace_string(effectName, "\t", " ");
+	while (length(trimmed) > 0 && substring(trimmed, 0, 1) == " ") trimmed = substring(trimmed, 1);
+	while (length(trimmed) > 0 && substring(trimmed, length(trimmed) - 1) == " ") trimmed = substring(trimmed, 0, length(trimmed) - 1);
+	return trimmed == "" ? "" : "to be " + trimmed;
+}
+
+// Direct inv_use URL for pocket wish (9537). Avoids cli_execute("genie ..."),
+// which consumes a genie bottle (9529) wish first whenever _genieWishesUsed < 3.
+string smmDietPocketWishUseUrl() {
+	return "inv_use.php?pwd&which=3&whichitem=" + to_int($item[pocket wish]);
+}
+
+// Choice 1267 submission URL for a pocket wish effect.
+string smmDietPocketWishChoiceUrl(string effectName) {
+	string wish = smmDietPocketWishText(effectName);
+	if (wish == "") return "";
+	return "choice.php?pwd&whichchoice=" + kSmmDietPocketWishChoice + "&option=1&wish=" + url_encode(wish);
+}
+
+// True when choice 1267's HTML confirms a pocket wish rather than the bottle.
+boolean smmDietIsPocketWishChoicePage(string page) {
+	return contains_text(page, "You are using a pocket wish!");
+}
+
+// Exit choice 1267 cleanly if it is still open so nothing leaves a stuck choice.
+void smmDietLeavePocketWishChoice() {
+	if (!handling_choice() || last_choice() != kSmmDietPocketWishChoice) return;
+	if (available_choice_options() contains 2) run_choice(2);
+	else visit_url("main.php", false);
+}
+
+// Use an owned pocket wish (9537) directly via choice 1267 so genie bottle
+// wishes (_genieWishesUsed) and Display Case ponies are never touched.
+boolean smmDietUsePocketWish(effect eff) {
+	if (eff == $effect[none]) return false;
+	if (have_effect(eff) > 0) return true;
+	if (handling_choice()) return false;
+	if (item_amount($item[pocket wish]) < 1) return false;
+	string choiceUrl = smmDietPocketWishChoiceUrl(eff.name);
+	if (choiceUrl == "") return false;
+	string page = visit_url(smmDietPocketWishUseUrl(), true, false);
+	if (!handling_choice() || last_choice() != kSmmDietPocketWishChoice) return have_effect(eff) > 0;
+	if (!smmDietIsPocketWishChoicePage(page)) {
+		smmDietLeavePocketWishChoice();
+		return false;
+	}
+	visit_url(choiceUrl, true, true);
+	smmDietLeavePocketWishChoice();
+	return have_effect(eff) > 0;
+}
+
 boolean smmDietEnsureEffect(string effectName) {
 	effect eff = to_effect(effectName);
+	if (eff == $effect[none]) return false;
 	if (have_effect(eff) > 0) return true;
 	if (effectName == "Gar-ish") {
 		if (!smmDietAcquire("potion of the field gar", 1)) return false;
 		boolean used = use(1, $item[potion of the field gar]);
 	} else if (smmDietWishBudget[effectName] > 0) {
+		if (handling_choice()) return false;
 		if (!smmDietAcquire("pocket wish", 1)) return false;
-		boolean wished = cli_execute("genie effect " + effectName);
+		boolean wished = smmDietUsePocketWish(eff);
 		smmDietWishBudget[effectName] -= 1;
 	}
 	return have_effect(eff) > 0;
