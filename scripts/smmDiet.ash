@@ -601,8 +601,18 @@ void smmDietAdd(DietItem e) { dietConsumables[count(dietConsumables)] = e; }
 // Wetted Whistle, +10 at rollover) survives to rollover and fits under the
 // rollover cap. Any planned overdrunk turns or excess sink spend turns after
 // finish and remove the 1-turn effect before rollover.
+boolean smmDietRolloverEffectSurvives(DietSettings settings) {
+	return settings.overdrunkTurns == 0 && !settings.hasSink;
+}
+
 boolean smmDietAllowRolloverEffectBonus(DietSettings settings) {
-	return settings.overdrunkTurns == 0 && !settings.hasSink && settings.rolloverGain + kSmmDietThreeSheetsBonus <= kSmmDietCap;
+	return smmDietRolloverEffectSurvives(settings) && settings.rolloverGain + kSmmDietThreeSheetsBonus <= kSmmDietCap;
+}
+
+// The effect survives but its +10 cannot fit under the cap: drinking it would
+// still add the 10 at rollover and lose adventures, so it is not planned at all.
+boolean smmDietExcludeRolloverEffectItem(DietSettings settings) {
+	return smmDietRolloverEffectSurvives(settings) && !smmDietAllowRolloverEffectBonus(settings);
 }
 
 // lucky: Lucky! effects wanted; rates: smmDietEffectRates;
@@ -1415,11 +1425,19 @@ DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finis
 // fits. No plan loses an adventure at rollover.
 DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
 	float [int] savedBonus;
+	boolean [string] addedExclusions;
 	if (!smmDietAllowRolloverEffectBonus(settings)) {
+		boolean excludeItem = smmDietExcludeRolloverEffectItem(settings);
 		foreach c, e in dietConsumables {
+			boolean rolloverEffect = e.bonusadv != 0 || e.name == $item[Three Sheets to the Wind].name;
+			if (!rolloverEffect) continue;
 			if (e.bonusadv != 0) {
 				savedBonus[c] = e.bonusadv;
 				e.bonusadv = 0;
+			}
+			if (excludeItem && !settings.excluded[e.name]) {
+				addedExclusions[e.name] = true;
+				settings.excluded[e.name] = true;
 			}
 		}
 	}
@@ -1440,6 +1458,7 @@ DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
 		plan.held = finish ? my_adventures() : 0;
 	} finally {
 		foreach c, b in savedBonus dietConsumables[c].bonusadv = b;
+		foreach name in addedExclusions remove settings.excluded[name];
 	}
 	return plan;
 }

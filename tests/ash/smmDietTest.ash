@@ -730,7 +730,9 @@ void testThreeSheetsRolloverBonus() {
 		"with bonusadv == 0 (hasSink = true), Three Sheets stays in phase 1 instead of phase 3");
 
 	// Case E: rollover cap clamping when overdrunkTurns == 0 && !hasSink.
-	// E1: rolloverGain = 195 leaves only 5 room (< 10), so bonusadv is 0 (base 6 in phase 1).
+	// E1: rolloverGain = 195 leaves only 5 room (< 10). With no turns after finish
+	// Wetted Whistle would still add its 10 at rollover and pass the cap, so
+	// Three Sheets is not planned at all (Codex review on PR #288).
 	DietSettings sCapLowRoom = toySettings(4500);
 	sCapLowRoom.organs = dtoSize(0, 3, 0);
 	sCapLowRoom.base = dtoSize(0, 3, 0);
@@ -739,11 +741,31 @@ void testThreeSheetsRolloverBonus() {
 	sCapLowRoom.rolloverGain = 195;
 	sCapLowRoom.overdrunkTurns = 0;
 	sCapLowRoom.hasSink = false;
+	check(smmDietExcludeRolloverEffectItem(sCapLowRoom), "rolloverGain = 195, no later turns: the rollover effect item is excluded");
+	check(!smmDietExcludeRolloverEffectItem(sOver) && !smmDietExcludeRolloverEffectItem(sSink) && !smmDietExcludeRolloverEffectItem(sClean),
+		"later turns remove the effect, and a fitting effect is credited: neither excludes the item");
 	DietPlan pCapLowRoom = smmDietPlanDay(sCapLowRoom, false);
-	check(count(pCapLowRoom.rows) == 1, "sole Three Sheets planned at rolloverGain = 195");
-	near(pCapLowRoom.rows[0].turns, 6, "at rolloverGain = 195 (< 10 room), Three Sheets gets base 6 turns only");
-	check(pCapLowRoom.parts[0, 1] == 1 && pCapLowRoom.parts[0, 3] == 0,
-		"at rolloverGain = 195, Three Sheets is not forced into phase 3");
+	check(count(pCapLowRoom.rows) == 0, "sole Three Sheets is not planned at rolloverGain = 195: " + count(pCapLowRoom.rows));
+	check(!(sCapLowRoom.excluded contains "Three Sheets to the Wind"), "the temporary exclusion is removed after planning");
+	near(dietConsumables[0].bonusadv, 10, "near-cap planning restores the caller's bonusadv");
+
+	// E1b: the reported case: a finish plan with 8 adventures of room before the cap
+	// (rolloverGain = 192) must not keep Three Sheets, even when its base 6
+	// adventures fit and it beats the only other drink (an overpriced one).
+	smmDietAdd(toy("plain drink", 10, "booze", 0, 3, 0, 60000));
+	DietSettings sFinishNearCap = toySettings(4500);
+	sFinishNearCap.organs = dtoSize(0, 3, 0);
+	sFinishNearCap.base = dtoSize(0, 3, 0);
+	sFinishNearCap.overdrinkCandidates = false;
+	sFinishNearCap.ode = false;
+	sFinishNearCap.rolloverGain = 192;
+	sFinishNearCap.overdrunkTurns = 0;
+	sFinishNearCap.hasSink = false;
+	DietPlan pFinishNearCap = smmDietPlanDay(sFinishNearCap, true);
+	int [string] uFinishNearCap = smmDietPlanUnits(pFinishNearCap);
+	check(uFinishNearCap["Three Sheets to the Wind"] == 0,
+		"finish at rolloverGain = 192 never keeps Three Sheets, whose Wetted Whistle would pass the cap: " + unitList(uFinishNearCap));
+	remove dietConsumables[1];
 
 	// E2: rolloverGain = 185 leaves 15 room (>= 10), but Three Sheets (6 + 10 = 16)
 	// exceeds 15, so smmDietPlanDay trims it rather than crediting turns past 200.
