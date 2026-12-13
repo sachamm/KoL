@@ -782,6 +782,142 @@ void testThreeSheetsRolloverBonus() {
 		"at rolloverGain = 185 (15 room < 16 total), smmDietPlanDay trims Three Sheets so nothing passes the 200 cap");
 }
 
+string dietStripLineComments(string src) {
+	string [int] lines = split_string(src, "\r?\n");
+	buffer out;
+	foreach i, line in lines {
+		int pos = index_of(line, "//");
+		if (pos >= 0) out.append(substring(line, 0, pos));
+		else out.append(line);
+		out.append("\n");
+	}
+	return out.to_string();
+}
+
+string dietExtractFunctionBody(string src, string signature) {
+	int start = index_of(src, signature);
+	if (start < 0) return "";
+	int brace = index_of(src, "{", start);
+	if (brace < 0) return "";
+	int depth = 0;
+	for (int i = brace; i < length(src); i++) {
+		string ch = substring(src, i, i + 1);
+		if (ch == "{") depth += 1;
+		else if (ch == "}") {
+			depth -= 1;
+			if (depth == 0) return substring(src, brace, i + 1);
+		}
+	}
+	return "";
+}
+
+void testPocketWish() {
+	// Pure wish text formatting (choice 1267 expects "to be <effect>").
+	check(smmDietPocketWishText("Refined Palate") == "to be Refined Palate",
+		"pocket wish text prefixes Refined Palate with 'to be '");
+	check(smmDietPocketWishText("Salty Mouth") == "to be Salty Mouth",
+		"pocket wish text prefixes Salty Mouth with 'to be '");
+	check(smmDietPocketWishText("Got Milk") == "to be Got Milk",
+		"pocket wish text prefixes Got Milk with 'to be '");
+	check(smmDietPocketWishText("Ol' Scratch's Salad") == "to be Ol' Scratch's Salad",
+		"pocket wish text preserves punctuation and apostrophes");
+	check(smmDietPocketWishText("Fish & Chips") == "to be Fish & Chips",
+		"pocket wish text preserves ampersands");
+	check(smmDietPocketWishText("  Refined Palate \t ") == "to be Refined Palate",
+		"pocket wish text trims surrounding spaces and tabs");
+	check(smmDietPocketWishText("") == "" && smmDietPocketWishText("  \t  ") == "",
+		"blank effect names produce empty pocket wish text");
+
+	// Direct inv_use and choice 1267 URLs target pocket wish (9537), never genie bottle (9529).
+	check(to_int($item[pocket wish]) == 9537, "pocket wish item ID is 9537");
+	check(smmDietPocketWishUseUrl() == "inv_use.php?pwd&which=3&whichitem=9537",
+		"pocket wish use URL targets item 9537 directly: " + smmDietPocketWishUseUrl());
+	check(smmDietPocketWishChoiceUrl("Refined Palate") == "choice.php?pwd&whichchoice=1267&option=1&wish=to+be+Refined+Palate",
+		"choice 1267 URL encodes Refined Palate: " + smmDietPocketWishChoiceUrl("Refined Palate"));
+	check(smmDietPocketWishChoiceUrl("Salty Mouth") == "choice.php?pwd&whichchoice=1267&option=1&wish=to+be+Salty+Mouth",
+		"choice 1267 URL encodes Salty Mouth: " + smmDietPocketWishChoiceUrl("Salty Mouth"));
+	check(smmDietPocketWishChoiceUrl("Got Milk") == "choice.php?pwd&whichchoice=1267&option=1&wish=to+be+Got+Milk",
+		"choice 1267 URL encodes Got Milk: " + smmDietPocketWishChoiceUrl("Got Milk"));
+	check(smmDietPocketWishChoiceUrl("Fish & Chips") == "choice.php?pwd&whichchoice=1267&option=1&wish=to+be+Fish+%26+Chips",
+		"choice 1267 URL percent-encodes ampersands so form fields cannot split: " + smmDietPocketWishChoiceUrl("Fish & Chips"));
+	check(smmDietPocketWishChoiceUrl("Can't Stop") == "choice.php?pwd&whichchoice=1267&option=1&wish=to+be+Can%27t+Stop",
+		"choice 1267 URL encodes apostrophes cleanly: " + smmDietPocketWishChoiceUrl("Can't Stop"));
+	check(smmDietPocketWishChoiceUrl("") == "" && smmDietPocketWishChoiceUrl("   ") == "",
+		"blank effect names produce empty choice 1267 URL");
+
+	// Choice 1267 page check distinguishes pocket wish from genie bottle.
+	check(smmDietIsPocketWishChoicePage("<p>You are using a pocket wish!</p>"),
+		"pocket wish choice HTML is accepted");
+	check(!smmDietIsPocketWishChoicePage("<p>You have 3 wishes left today.</p>"),
+		"genie bottle 3-wish HTML is rejected");
+	check(!smmDietIsPocketWishChoicePage("<p>You have 1 wish left today.</p>"),
+		"genie bottle 1-wish HTML is rejected");
+	check(!smmDietIsPocketWishChoicePage("") && !smmDietIsPocketWishChoicePage("<p>Some other choice</p>"),
+		"empty or unrelated choice HTML is rejected");
+
+	// Logged-out guardrails: no pocket wish in inventory refuses without network calls or budget loss.
+	check(!smmDietUsePocketWish($effect[none]), "smmDietUsePocketWish refuses $effect[none]");
+	check(!smmDietUsePocketWish($effect[Refined Palate]), "smmDietUsePocketWish refuses when logged out with no pocket wish");
+	check(!smmDietEnsureEffect("not a real effect"), "smmDietEnsureEffect refuses unknown effect names");
+	clear(smmDietWishBudget);
+	smmDietWishBudget["Refined Palate"] = 1;
+	check(!smmDietEnsureEffect("Refined Palate"), "smmDietEnsureEffect fails cleanly logged out when pocket wish cannot be acquired");
+	check(smmDietWishBudget["Refined Palate"] == 1, "failed pocket wish acquisition leaves wish budget intact");
+	clear(smmDietWishBudget);
+
+	// Pricing / purchase-cost alignment: each distinct wished effect counts 1 pocket wish at full mall cost.
+	DietPlan twoWishes = new DietPlan();
+	twoWishes.rows[0] = toyRow("wine A");
+	dtoNote(twoWishes.rows[0], "effect", "wish for", "Refined Palate", false);
+	twoWishes.rows[1] = toyRow("wine B");
+	dtoNote(twoWishes.rows[1], "effect", "wish for", "Refined Palate", false);
+	twoWishes.rows[2] = toyRow("beer A");
+	dtoNote(twoWishes.rows[2], "effect", "wish for", "Salty Mouth", false);
+	twoWishes.parts[0, 1] = 2;
+	twoWishes.parts[1, 3] = 1;
+	twoWishes.parts[2, 1] = 3;
+	int [string] wishUnits = smmDietPlanUnits(twoWishes);
+	check(wishUnits["pocket wish"] == 2, "two distinct wished effects budget exactly 2 pocket wishes: " + wishUnits["pocket wish"]);
+	DietItem [int] wishMarket;
+	wishMarket[0] = toy("pocket wish", 0, "", 0, 0, 0, 50000);
+	near(smmDietPlanPurchaseCost(wishUnits, wishMarket, "spareNone"), 100000,
+		"plan purchase cost prices both pocket wishes at full mall opportunity cost");
+	near(smmDietPlanPurchaseCost(wishUnits, wishMarket, "spareFourEach"), 0,
+		"owned spare pocket wishes reduce cash purchase cost 1:1");
+
+	// Structural contract on scripts/smmDiet.ash (#275): never call cli_execute("genie ...").
+	string src = file_to_buffer("scripts/smmDiet.ash").to_string();
+	string code = dietStripLineComments(src);
+	check(code != "", "scripts/smmDiet.ash is readable for structural checks");
+	check(!contains_text(code, "genie effect"), "scripts/smmDiet.ash never invokes 'genie effect'");
+	check(!contains_text(code, "cli_execute(\"genie"), "scripts/smmDiet.ash never invokes cli_execute(\"genie ...\")");
+	check(!contains_text(code, "_genieWishesUsed"), "scripts/smmDiet.ash never consumes or touches genie bottle wish counters");
+
+	string ensureBody = dietExtractFunctionBody(code, "boolean smmDietEnsureEffect(string effectName)");
+	check(ensureBody != "", "smmDietEnsureEffect() body extracted from scripts/smmDiet.ash");
+	check(contains_text(ensureBody, "smmDietAcquire(\"pocket wish\", 1)"),
+		"smmDietEnsureEffect() acquires 1 pocket wish before wishing");
+	check(contains_text(ensureBody, "smmDietUsePocketWish(eff)"),
+		"smmDietEnsureEffect() delegates to smmDietUsePocketWish(eff)");
+	check(!contains_text(ensureBody, "cli_execute("),
+		"smmDietEnsureEffect() does not call cli_execute()");
+
+	string useBody = dietExtractFunctionBody(code, "boolean smmDietUsePocketWish(effect eff)");
+	check(useBody != "", "smmDietUsePocketWish() body extracted from scripts/smmDiet.ash");
+	check(contains_text(useBody, "$item[pocket wish]"),
+		"smmDietUsePocketWish() checks $item[pocket wish] directly");
+	check(contains_text(useBody, "smmDietPocketWishUseUrl()"),
+		"smmDietUsePocketWish() opens the pocket wish via smmDietPocketWishUseUrl()");
+	check(contains_text(useBody, "handling_choice()") && contains_text(useBody, "last_choice() != kSmmDietPocketWishChoice"),
+		"smmDietUsePocketWish() verifies choice 1267 opened before submitting");
+	check(contains_text(useBody, "smmDietIsPocketWishChoicePage("),
+		"smmDietUsePocketWish() confirms the choice page is a pocket wish");
+	check(contains_text(useBody, "smmDietPocketWishChoiceUrl("),
+		"smmDietUsePocketWish() submits choice 1267 via smmDietPocketWishChoiceUrl()");
+	check(contains_text(useBody, "smmDietLeavePocketWishChoice()"),
+		"smmDietUsePocketWish() cleans up choice 1267 if still open");
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -810,6 +946,7 @@ void main() {
 	testReservations();
 	testReservedOrgans();
 	testThreeSheetsRolloverBonus();
+	testPocketWish();
 	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
 	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
 	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");
