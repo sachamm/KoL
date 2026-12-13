@@ -9,6 +9,7 @@ import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
+import <smmDailyMetrics.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -37,7 +38,12 @@ void smmDTCaseOpen() {
  if (!map_to_file(opening, smmDTCaseFile())) abort("smmDaily: could not save opening Display Case counts");
  set_property("_smm.daily.caseEpoch", smmDEpoch());
 }
+int smmDTMuseumLastCopies;
+int smmDTMuseumLastVerified;
+
 void smmDTMuseumReport() {
+ smmDTMuseumLastCopies = 0;
+ smmDTMuseumLastVerified = 0;
  if (get_property("_smm.daily.caseEpoch") != smmDEpoch()) {
   print("Museum: opening case snapshot missing; no daily rank gains claimed", "orange"); return;
  }
@@ -81,6 +87,8 @@ void smmDTMuseumReport() {
    + (rank > 0 ? ", current Museum rank " + rank : ", current Museum rank UNVERIFIED")
    + (goal.known ? ", short of cached top ten " + max(0, goal.tenth - now) + ", #1 " + max(0, goal.first_minimum - now) : ", ranking unknown"));
  }
+ smmDTMuseumLastCopies = copies;
+ smmDTMuseumLastVerified = verified;
  print("Museum: confirmed " + copies + " added copies across " + items + " items; crossed " + topTen + " top-ten and " + first
   + " #1 thresholds against cached competitors. Refresh ranks to confirm current standings.", "blue");
  print("Museum: fresh matching rows " + verified + "/" + items + "; current top ten " + verifiedTen + ", #1 " + verifiedFirst
@@ -862,6 +870,19 @@ void smmDTReportSteps() {
  smmIncomeReport(smmSpendLiquidMeat(), smmDTodaysLog());
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
+ SmmDailyMetricsRow metrics = smmMetricsBuild(
+  smmDEpoch(),
+  open == "" ? "COMPLETE" : "INCOMPLETE",
+  smmSpendLiquidMeat(),
+  smmIncomeLastShopProceeds,
+  smmSpendBudget(),
+  smmDTMuseumLastCopies,
+  smmDTMuseumLastVerified,
+  smmDTodaysLog(),
+  total_turns_played()
+ );
+ if (!smmMetricsUpsert(metrics))
+  print("smmDaily: could not persist daily metrics ledger.", "orange");
  print("SMM_DAILY_RESULT " + (open == "" ? "COMPLETE" : "INCOMPLETE: " + open), open == "" ? "green" : "red");
 }
 
