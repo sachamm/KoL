@@ -2,6 +2,7 @@
 notify TQuilla;
 since r26718;
 
+import <smmConfirm.ash>
 import <smmAutomation.ash>;
 
 string __gbc_version = "0.1";

@@ -102,7 +102,7 @@ mafia_file() { # Match the production --CLI command-file abort semantics.
 
 # --- 1. everything compiles --------------------------------------------------
 
-for entry in smmdaily.ash smmDailyMetrics.ash GodLobster.ash apriling.ash pr.ash smmHallo.ash fr.ash gbc.ash smmRecovery.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
+for entry in smmdaily.ash smmDailyMetrics.ash GodLobster.ash apriling.ash pr.ash smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
  out="$(mafia "verify $entry")"
  if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
@@ -308,8 +308,14 @@ else pass "no user_prompt or user_notify, and only a user_confirm that times out
 
 # Every active user_confirm call across scripts/ must go through smmConfirm or
 # smmCFaxAsk (#260), so headless runs are never held by a console prompt.
-if grep -n "user_confirm" "$REPO"/scripts/*.ash | grep -v ':[0-9]*:[[:space:]]*//' | grep -vE '/smmConfirm\.ash:[0-9]+:.*return user_confirm\(prompt, 60000, defaultAnswer\);|/smmCompletion\.ash:[0-9]+:.*user_confirm\(prompt, 60000, false\)'; then
-	fail "direct user_confirm call outside smmConfirm and smmCFaxAsk"
+active_confirm="$(grep -n "user_confirm" "$REPO"/scripts/*.ash | grep -v ':[0-9]*:[[:space:]]*//' || true)"
+unexpected_confirm="$(printf '%s\n' "$active_confirm" | grep -v '^$' | grep -vE '/smmConfirm\.ash:[0-9]+:.*return user_confirm\(prompt, 60000, defaultAnswer\);|/smmCompletion\.ash:[0-9]+:.*boolean yes = user_confirm\(prompt, 60000, false\);' || true)"
+confirm_total="$(printf '%s\n' "$active_confirm" | grep -c 'user_confirm' || true)"
+confirm_in_fn="$(sed -n '/^boolean smmConfirm(/,/^}/p' "$REPO/scripts/smmConfirm.ash" | grep -c 'return user_confirm(prompt, 60000, defaultAnswer);' || true)"
+fax_in_fn="$(sed -n '/^void smmCFaxAsk(/,/^}/p' "$REPO/scripts/smmCompletion.ash" | grep -c 'boolean yes = user_confirm(prompt, 60000, false);' || true)"
+if [ -n "$unexpected_confirm" ] || [ "$confirm_total" -ne 2 ] || [ "$confirm_in_fn" -ne 1 ] || [ "$fax_in_fn" -ne 1 ]; then
+	fail "direct user_confirm call outside smmConfirm and smmCFaxAsk (total=$confirm_total, smmConfirm=$confirm_in_fn, smmCFaxAsk=$fax_in_fn)"
+	[ -n "$unexpected_confirm" ] && printf '%s\n' "$unexpected_confirm"
 else
 	pass "all active user_confirm calls in scripts/ go through smmConfirm or smmCFaxAsk"
 fi

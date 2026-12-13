@@ -2,6 +2,7 @@
 notify TQuilla;
 since r26718;
 
+import <smmConfirm.ash>
 import <smmAutomation.ash>;
 import <smmFantasyTargets.ash>
 

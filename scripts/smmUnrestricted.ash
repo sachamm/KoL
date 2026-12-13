@@ -1,4 +1,5 @@
 import "smmUtils.ash";
+import <smmConfirm.ash>
 import "smmAutomation.ash";
 import "VotingBooth.ash";
 import <smmIotmRoute.ash>

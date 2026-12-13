@@ -1,4 +1,5 @@
 import <smmUtils.ash>
+import <smmConfirm.ash>
 import <smmAutomation.ash>
 string __godlobster_version = "0.9";
 
