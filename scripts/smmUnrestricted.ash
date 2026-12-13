@@ -1,4 +1,5 @@
 import "smmUtils.ash";
+import <smmConfirm.ash>
 import "smmAutomation.ash";
 import "VotingBooth.ash";
 import <smmIotmRoute.ash>
@@ -7033,7 +7034,7 @@ void grindDailyDungeon() {
 
 void remove_properties(string filter) {
 	foreach prop in get_all_properties(filter, false) { // false = not global properties file
-		if (user_confirm("Should we delete property '" + prop + "'?\nValue = '" + get_property(prop) + "'"))
+		if (smmConfirm("Should we delete property '" + prop + "'?\nValue = '" + get_property(prop) + "'", false))
 			remove_property(prop, false); // false = not global properties file
 	}
 }

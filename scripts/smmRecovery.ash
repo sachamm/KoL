@@ -1,4 +1,5 @@
 import <smmUtils.ash>
+import <smmConfirm.ash>
 string __smmRecovery_version = "0.1";
 
 
@@ -21,7 +22,7 @@ boolean smmRecoveryHook(string type, int amount) {
             && smmMuseumOwnedCopies($item[magical sausage])-smmMuseumReservedCopies($item[magical sausage],false)>0
             && smmRPMayConsume(1,$item[magical sausage])
             // every question waits a minute (Sacha, 2026-12-11); headless takes the default at once
-            && (is_headless() || user_confirm("Wasn't able to recover mp to " + target + ". Use magical sausage to recover 999 mp?", 60000, true))) {
+            && smmConfirm("Wasn't able to recover mp to " + target + ". Use magical sausage to recover 999 mp?", true)) {
             int before=my_mp();
             if (!museumSafeEat(1, $item[magical sausage]) || my_mp()<=before) break;
         }
