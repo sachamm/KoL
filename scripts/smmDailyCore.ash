@@ -695,10 +695,18 @@ void smmDRunTask(SmmDTask t) {
  if (smmDHookBeforeTask != "") call void smmDHookBeforeTask(t.id);
 	smmDRequireEpoch(taskEpoch);
 	if (t.nobuy) smmDBuyFenceOn();
+	boolean returned = false;
 	try {
 		call void fn();
+		returned = true;
 	} finally {
 		if (t.nobuy) smmDBuyFenceRestore();
+		if (!returned && smmDSetting("halt") == t.id) {
+			// The operator's halt names a task that aborted: record HALT (an invariant
+			// still outranks it) so the runner leaves the account stopped, not resumed.
+			smmDSet("smm.daily.halt", "");
+			smmDSetHaltKind("HALT");
+		}
 	}
 	smmDRequireEpoch(taskEpoch);
 	int turns = total_turns_played() - before.turns;

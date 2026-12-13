@@ -275,6 +275,12 @@ for scenario in write garbo pending ambiguous corrupt conflict; do
  else fail "fence $scenario did not stop safely"; tail -12 <<<"$out"; fi
 done
 
+# An operator halt on a task that aborts outright is recorded as HALT, so the
+# runner's bounded resume leaves the account stopped (#269).
+out="$(mafia "smmDailyHaltAbortTest")"
+if grep -q 'halt-abort fixture' <<<"$out" && grep -q 'HALT_ABORT_KIND HALT' <<<"$out" && grep -q 'HALT_ABORT_SETTING \[\]' <<<"$out" && ! grep -q 'UNSAFE_TASK_EXECUTED' <<<"$out"; then pass "an operator halt on an aborting task records HALT and is consumed"
+else fail "operator halt on an aborting task"; tail -12 <<<"$out"; fi
+
 # --- 3. the plan prints logged out, start to finish --------------------------
 
 out="$(mafia 'smmRedirectMoodTest normal')"
