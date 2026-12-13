@@ -602,6 +602,25 @@ boolean wanderingMonstersBad(string maxString) {
 }
 
 
+// Free vote fights (the first three a day) cost no turn, so exclude turn-saving
+// accessories that would waste charges or Bullseye's Everything Looks Red
+// cooldown without saving a turn. Paid vote fights (_voteFreeFights >= 3) keep them.
+string smmFreeVoteExcludeGear(string maxString, int voteFreeFights) {
+	string rval = maxString;
+	if (voteFreeFights >= 3) return rval;
+	if (!wantsToEquip(rval, $item[mafia thumb ring]) && !wantsToNotEquip(rval, $item[mafia thumb ring]))
+		rval = maxStringAppend(rval, "-equip mafia thumb ring");
+	if (!wantsToEquip(rval, $item[Everfull Dart Holster]) && !wantsToNotEquip(rval, $item[Everfull Dart Holster]))
+		rval = maxStringAppend(rval, "-equip Everfull Dart Holster");
+	return rval;
+}
+
+string smmVoteRedirectMaxString(string baseMaxString, int voteFreeFights) {
+	string rval = maxStringAppend(baseMaxString,
+		"-equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants, equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip June Cleaver");
+	return smmFreeVoteExcludeGear(rval, voteFreeFights);
+}
+
 boolean voteMonsterNext() {
 	return (total_turns_played() % 11 == 1 && to_int(get_property("lastVoteMonsterTurn")) != total_turns_played() && !inRonin());
 }
@@ -1121,9 +1140,8 @@ string maximizerStringForDressup(location advLocation, string selector, string a
 	if (voteMonsterNext() && wantVoteMonster()
 		&& count_accessories(maxString) < 3 && !wantsToNotEquip(maxString, $item[&quot;I Voted!&quot; sticker])) {
 		maxString = maxStringAppend(maxString, "equip \"i voted!\" sticker");
-		// no point in the thumb ring if it is a free fight
-		if (to_int(get_property("_voteFreeFights")) < 3 && !wantsToEquip(maxString, $item[mafia thumb ring]))
-			maxString = maxStringAppend(maxString, "-equip mafia thumb ring");
+		// no point in the thumb ring or dart holster if it is a free fight
+		maxString = smmFreeVoteExcludeGear(maxString, freeVoteFightsDone);
 	}
 
 	// GARBAGE TOTE ITEMS: BROKEN CHAMPAGNE BOTTLE will try to equip all sorts of +item things when we equip the broken champagne bottle
@@ -1965,7 +1983,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 			if (wantVoteMonster()) {
 				actualLocation = redirectionDelayLocation();
 
-				redirectionMaxString = maxStringAppend(redirectionMaxString, "-equip broken champagne bottle, -equip mafia thumb ring, -equip aerogel attache case, -equip pantogram pants, equip \"I Voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip June Cleaver");
+				redirectionMaxString = smmVoteRedirectMaxString(redirectionMaxString, get_property("_voteFreeFights").to_int());
 
 				if (voteMonster == $monster[terrible mutant]
 					|| voteMonster == $monster[angry ghost]

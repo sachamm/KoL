@@ -1319,6 +1319,83 @@ string doOlfaction(monster foe, string scriptSoFar) {
 
 
 
+boolean smmConsultIsVoteMonster(monster foe, monster voteMonster) {
+	if (foe == $monster[none]) return false;
+	if (voteMonster != $monster[none] && foe == voteMonster) return true;
+	return $monsters[angry ghost, annoyed snake, government bureaucrat, slime blob, terrible mutant] contains foe;
+}
+
+boolean smmConsultIsFreeFight(monster foe, location loc, monster voteMonster,
+	int voteFreeFights, int nepFreeTurns, int snojoFreeFights,
+	int speakeasyFreeFights, int witchessFights, int machineTunnelsAdv) {
+	if (foe == $monster[none]) return false;
+	if (foe == $monster[sausage goblin]
+		|| foe == $monster[Eldritch Tentacle]
+		|| foe == $monster[God Lobster]
+		|| foe == $monster[%monster%]
+		|| foe == $monster[piranha plant]) return true;
+	if ($monsters[void guy, void slab, void spider] contains foe) return true;
+	if ($monsters[flaming leaflet, flaming monstera, leaviathan] contains foe) return true;
+	if (smmConsultIsVoteMonster(foe, voteMonster) && voteFreeFights < 3) return true;
+	if (loc == $location[The Neverending Party] && nepFreeTurns < 10) return true;
+	if (loc == $location[The X-32-F Combat Training Snowman] && snojoFreeFights < 10) return true;
+	if (loc == $location[An Unusually Quiet Barroom Brawl] && speakeasyFreeFights < 3) return true;
+	if (($monsters[Witchess Pawn, Witchess Knight, Witchess Bishop, Witchess Rook, Witchess Queen, Witchess King] contains foe) && witchessFights < 5) return true;
+	if (loc == $location[The Deep Machine Tunnels] && machineTunnelsAdv < 5) return true;
+	if (loc == $location[The Tunnel of L.O.V.E.]) return true;
+	return false;
+}
+
+boolean smmConsultIsFreeFight(monster foe) {
+	return smmConsultIsFreeFight(
+		foe,
+		my_location(),
+		get_property("_voteMonster").to_monster(),
+		get_property("_voteFreeFights").to_int(),
+		get_property("_neverendingPartyFreeTurns").to_int(),
+		get_property("_snojoFreeFights").to_int(),
+		get_property("_speakeasyFreeFights").to_int(),
+		get_property("_witchessFights").to_int(),
+		get_property("_machineTunnelsAdv").to_int()
+	);
+}
+
+boolean smmConsultWantsThesis(int champagneEquipped, familiar fam, int monsterHP, boolean thesisDelivered) {
+	return champagneEquipped == 0 && fam == $familiar[Pocket Professor] && monsterHP >= 625 && !thesisDelivered;
+}
+
+boolean smmConsultWantsThesis(monster foe) {
+	return smmConsultWantsThesis(equipped_amount($item[broken champagne bottle]), my_familiar(), monster_hp(foe),
+		get_property("_thesisDelivered").to_boolean());
+}
+
+// Bullseye is a free kill with an Everything Looks Red cooldown. Never queue it
+// on free fights, bosses, or fights with caller custom scripts, Deliver your
+// Thesis, or Heartstone letter stealing. Do not filter on foe.instakillable:
+// KoLmafia flags vote monsters NOINSTAKILL, yet paid vote fights still accept Bullseye.
+boolean smmConsultMayBullseye(monster foe, boolean hasHolster, int elrTurns, string customScript,
+	boolean wantsThesis, boolean isFreeFight, boolean wantsHeartstoneSteal) {
+	if (!hasHolster || elrTurns > 0) return false;
+	if (foe == $monster[none] || foe.boss || (gkNoInstaKillMonsters contains foe)) return false;
+	if (isFreeFight || wantsThesis || wantsHeartstoneSteal) return false;
+	if (create_matcher("\\S", customScript).find()) return false;
+	return true;
+}
+
+boolean smmConsultMayBullseye(monster foe, string customScript, boolean wantsThesis,
+	boolean isFreeFight, boolean wantsHeartstoneSteal) {
+	return smmConsultMayBullseye(foe, have_equipped($item[Everfull Dart Holster]),
+		have_effect($effect[Everything Looks Red]), customScript, wantsThesis,
+		isFreeFight, wantsHeartstoneSteal);
+}
+
+string smmConsultClosingMacro(string customScript, boolean wantsThesis, boolean mayBullseye) {
+	string rval = customScript;
+	if (wantsThesis) rval += "if hasskill 7316;skill 7316;endif;";
+	if (mayBullseye) rval += "skill Darts: Aim for the Bullseye;";
+	return rval;
+}
+
 string smmDartBuffMacro(boolean wantItem,boolean wantMeat,skill [string] targets,int dartsLeft) {
 	string macro;
 	int spare=max(0,dartsLeft-1); // preserve a dart for the next bullseye
@@ -1603,11 +1680,9 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
     if ((last_monster() == $monster[clingy pirate (male)] || last_monster() == $monster[clingy pirate (female)]) && have_item($item[cocktail napkin]))
         scriptString += "use cocktail napkin;";
 
-    // EVERFUL DART HOLSTER
-    if (have_equipped($item[Everfull Dart Holster]) && have_effect($effect[Everything Looks Red]) == 0
-        && foe != $monster[sausage goblin]) { // we might accidentally run into a sausage goblin while dressed with a Holster
-        scriptString += "skill Darts: Aim for the Bullseye;";
-    }
+    // EVERFUL DART HOLSTER Bullseye is evaluated after doClassSkills, customScript,
+    // and Deliver your Thesis via smmConsultClosingMacro so it never ends combat
+    // before caller actions or spends its cooldown on a free fight.
 
 	return scriptString;
 }
@@ -1913,7 +1988,7 @@ boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 
 
 // try to finish the fight. returns the accumulated response after the execution of the given script and the main loop
-string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
+string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar, boolean appendThesis) {
 	assert(foe != $monster[Guy Made Of Bees], "do Guy Made Of Bees manually -- try polar vortex!");
 
 	print("doMainLoop");
@@ -1922,14 +1997,17 @@ string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
     // DELIVER YOUR THESIS -- Pocket Professor -- this is here because we want to ensure the custom script is executed before we deliver our thesis
     // Once a day (_thesisDelivered). The 625 HP floor is this script's own cut for a
     // monster worth the stats (shared with Feel Pride), not a game limit.
-    if (equipped_amount($item[broken champagne bottle]) == 0 && my_familiar() == $familiar[Pocket Professor] && monster_hp(foe) >= 625
-        && !get_property("_thesisDelivered").to_boolean()) {
+    if (appendThesis && smmConsultWantsThesis(foe)) {
 		scriptString += "if hasskill 7316;skill 7316;endif;";
 	}
 
 	basicStrategy(foe, monHPBeforeScript, scriptString);
 
 	return gAccumulatedResponse;
+}
+
+string doMainLoop(monster foe, int monHPBeforeScript, string scriptSoFar) {
+	return doMainLoop(foe, monHPBeforeScript, scriptSoFar, true);
 }
 
 
@@ -1983,10 +2061,12 @@ string customScriptWithDefaultKillHelperBottom(string scriptString, int initroun
 		return doMainLoop(foe, monsterHP, scriptString + customScript);
 	scriptString = doItemsAndBuffs(foe, monsterHP, scriptString);
 	scriptString = doClassSkills(foe, monsterHP, scriptString);
+	boolean wantsThesis = smmConsultWantsThesis(foe);
+	boolean mayBullseye = smmConsultMayBullseye(foe, customScript, wantsThesis,
+		smmConsultIsFreeFight(foe), smmHStealMacro(foe) != "");
+	scriptString += smmConsultClosingMacro(customScript, wantsThesis, mayBullseye);
 
-	scriptString += customScript;
-
-	return doMainLoop(foe, monsterHP, scriptString);
+	return doMainLoop(foe, monsterHP, scriptString, false);
 }
 
 // inserts a custom script at the end of the usual preamble stuff, then kills the monster with
