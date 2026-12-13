@@ -34,6 +34,35 @@ void smmDSet(string name, string value) {
 	else set_property(name, value);
 }
 
+string kSmmDHaltKindKey = "_smm.daily.haltKind";
+
+int smmDHaltRank(string kind) {
+	if (kind == "INVARIANT") return 5;
+	if (kind == "HALT") return 4; // an operator's smm.daily.halt outranks a failure: nothing automatic follows it
+	if (kind == "CRITICAL_EXHAUSTED") return 3;
+	if (kind == "TASK_ABORT") return 2;
+	if (kind == "TASK_STOP") return 1;
+	return 0;
+}
+
+// "" clears; otherwise the most serious kind of the run is kept, so a
+// teardown task after CRITICAL_EXHAUSTED cannot turn it into a resumable one.
+void smmDSetHaltKind(string kind) {
+	string current = smmDGet(kSmmDHaltKindKey);
+	if (kind != "" && smmDHaltRank(current) >= smmDHaltRank(kind)) return;
+	smmDSet(kSmmDHaltKindKey, kind);
+	if (kind != "") print("SMM_DAILY_HALT_" + kind, kind == "INVARIANT" || kind == "CRITICAL_EXHAUSTED" ? "red" : "orange");
+}
+
+// A journal that cannot be read or written is an invariant breach: classify it
+// before aborting, so the runner neither resumes nor changes gear afterwards.
+// Unlike preflight, an invariant abort records its kind even in a dry run: a broken
+// journal or fence is real state, and the runner clears the kind at login.
+void smmDJournalAbort(string message) {
+	smmDSetHaltKind("INVARIANT");
+	abort(message);
+}
+
 // ---------------------------------------------------------------------------
 // Settings: each one declared once, read as smm.daily.<name>.
 
@@ -102,6 +131,12 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("daycarePaidTurns", "0", "opt-in paid Daycare investment; maximum 3 smmdaily turns a day, default 0 retains the free first scavenge without assuming a profitable stat return")
 	&& smmDDeclare("halt", "", "set before a run: stop after this task, then clear this setting");
 
+boolean smmDForceDry; // the 'dry' command
+
+boolean smmDIsDryRun() {
+	return smmDForceDry || smmDSettingBool("dryRun") || !smmDSettingBool("runner");
+}
+
 // ---------------------------------------------------------------------------
 // Day key. smmGameDate() dates the KoL day, so a run that crosses this
 // computer's midnight keeps one key until the next rollover; the resource
@@ -113,8 +148,10 @@ string smmDEpoch() {
 }
 
 void smmDRequireEpoch(string expected) {
-	if (expected != "" && expected != smmDEpoch())
+	if (expected != "" && expected != smmDEpoch()) {
+		if (!smmDIsDryRun()) smmDSetHaltKind("INVARIANT");
 		abort("smmDaily: game day changed; no further task action or completion checkpoint is authorized. Inspect the interrupted run. If no smmdaily run is still running, use 'smmdaily reset' to clear its stale run lock before manual adventuring, or 'smmdaily run' to start today's run.");
+	}
 }
 
 // Separate pre-adventure invocations cannot see the engine's local variables.
@@ -159,7 +196,7 @@ int smmDJournalNext() {
 }
 
 string smmDJournalArchiveFile(string epoch) {
- if (!create_matcher("^[0-9-]+:[0-9-]+:[0-9-]+$", epoch).find()) abort("smmDaily: invalid journal epoch");
+ if (!create_matcher("^[0-9-]+:[0-9-]+:[0-9-]+$", epoch).find()) smmDJournalAbort("smmDaily: invalid journal epoch");
  return smmDJournalFile().replace_string(".txt", "-" + epoch.replace_string(":", "-") + ".txt");
 }
 
@@ -169,7 +206,7 @@ void smmDJournalWrite() {
  // Archive first: a truncated compatibility file can be recovered next run.
  if ((smmDTestMode && smmDTestRejectJournalWrite) || !map_to_file(smmDJournal, smmDJournalArchiveFile(smmDEpoch()))
   || !map_to_file(smmDJournal, smmDJournalFile()))
-  abort("smmDaily: could not write the journal; no further task is authorized");
+  smmDJournalAbort("smmDaily: could not write the journal; no further task is authorized");
 }
 
 SmmDLine smmDLineNow(string task, string event, string note) {
@@ -214,9 +251,9 @@ void smmDJournalLoad() {
    SmmDLine [int] archive;
    file_to_map(smmDJournalArchiveFile(oldEpoch), archive);
    foreach seq, line in earlier if (line.epoch == oldEpoch) archive[seq] = line;
-   if (!map_to_file(archive, smmDJournalArchiveFile(oldEpoch))) abort("smmDaily: could not archive the earlier journal");
+   if (!map_to_file(archive, smmDJournalArchiveFile(oldEpoch))) smmDJournalAbort("smmDaily: could not archive the earlier journal");
   }
-  if (!map_to_file(earlier, smmDJournalFile().replace_string(".txt", "-prev.txt"))) abort("smmDaily: could not preserve the previous journal");
+  if (!map_to_file(earlier, smmDJournalFile().replace_string(".txt", "-prev.txt"))) smmDJournalAbort("smmDaily: could not preserve the previous journal");
  }
  SmmDLine [int] recovered;
  file_to_map(smmDJournalArchiveFile(epoch), recovered);
@@ -277,7 +314,10 @@ void smmDApplyCheckpoint(SmmDLine line) {
 void smmDRecoverState() {
  smmDJournalLoad();
  foreach seq, line in smmDJournal {
-  if (line.event == "GAP") abort("smmDaily: journal gap requires reconciliation from a backup before more tasks may run");
+  if (line.event == "GAP") {
+   smmDSetHaltKind("INVARIANT");
+   abort("smmDaily: journal gap requires reconciliation from a backup before more tasks may run");
+  }
   smmDApplyCheckpoint(line);
  }
 }
@@ -310,11 +350,44 @@ record SmmDTask {
 	boolean museum;     // counts against smm.daily.museumTurns
 	boolean repeatable; // runs on every 'run' (bookkeeping), never marked done
 	boolean nobuy;      // never buys: KoLmafia's automatic buying is off while it runs
+	boolean critical;   // core path task: failure stops the run and exhausts after kSmmDCriticalMaxAttempts
 	string mode_legacy; // default mode in the legacy profile
 	string mode_plan;   // default mode in the plan profile
 };
 SmmDTask [int] smmDTasks;
 int [string] smmDTaskIndex;
+
+int kSmmDCriticalMaxAttempts = 2;
+boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
+
+boolean smmDIsCriticalTask(SmmDTask t) {
+	return t.critical || (kSmmDCriticalTaskIds contains t.id);
+}
+
+// Rollover preparation, unfencing and the closing books still run after a
+// critical task is exhausted: the run skips to them instead of stopping. None
+// of them spends the day: goodnight is ready only once the character is
+// already overdrunk (smmDTOverdrunkReady), so it never drinks the nightcap.
+// A failing teardown task blocks only itself and never stops the others.
+boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.book, close.report];
+boolean smmDTeardownOnly; // set for the rest of a run once a critical task is exhausted
+
+boolean smmDIsTeardownTask(SmmDTask t) {
+	return kSmmDTeardownTaskIds contains t.id;
+}
+
+int smmDTaskMaxAttempts(SmmDTask t) {
+	return smmDIsCriticalTask(t) ? kSmmDCriticalMaxAttempts : smmDSettingInt("maxAttempts");
+}
+
+boolean smmDIsFenceProblem(string text) {
+	return text.contains_text("fenced items remain unreconciled")
+		|| text.contains_text("pending fence transfer")
+		|| text.contains_text("ambiguous pending fence")
+		|| text.contains_text("unreadable fence records")
+		|| text.contains_text("conflicting fence records")
+		|| text.contains_text("invalid legacy fence record");
+}
 
 // The one purchase the day cannot finish without is the day's ticket to
 // Dinseylandfill: it opens the Barf Mountain turns garbo farms, and the mall's
@@ -358,17 +431,11 @@ boolean smmDValidMode(string mode) {
 	return mode == "off" || mode == "dry" || mode == "legacy" || mode == "on";
 }
 
-boolean smmDForceDry; // the 'dry' command
-
 // The task's own mode, before a dry run is applied.
 string smmDConfiguredMode(SmmDTask t) {
 	string explicit = smmDGet("smm.daily.task." + t.id);
 	if (smmDValidMode(explicit)) return explicit;
 	return smmDSetting("profile") == "plan" ? t.mode_plan : t.mode_legacy;
-}
-
-boolean smmDIsDryRun() {
-	return smmDForceDry || smmDSettingBool("dryRun") || !smmDSettingBool("runner");
 }
 
 string smmDMode(SmmDTask t) {
@@ -491,8 +558,16 @@ string smmDHookRunStart;      // void fn(): set by the task files (prompt preset
 string smmDHookRunEnd;        // void fn()
 string smmDHookInterrupted;   // void fn(string task, int beginTurns, int nowTurns): reconcile interrupted task counters
 
+string smmDTestPreflightProblem; // tests only
+boolean smmDTestInEncounter;     // tests only
+
+boolean smmDInEncounter() {
+	if (smmDTestMode) return smmDTestInEncounter;
+	return current_round() > 0 || handling_choice();
+}
+
 string smmDPreflight() {
-	if (smmDTestMode) return "";
+	if (smmDTestMode) return smmDTestPreflightProblem;
 	if (current_round() > 0 || handling_choice()) return "finish the current fight or choice first";
 	if (!can_interact() || my_path() != $path[none]) return "smmDaily is for unrestricted aftercore, out of Ronin";
 	return "";
@@ -548,6 +623,20 @@ void smmDBuyFenceOn() {
  foreach i, prop in kSmmDBuyFenceProps smmDSet(prop, smmDBuyFenceValue(prop));
 }
 
+// A critical task is out of attempts for today: skip to teardown.
+void smmDCriticalExhausted(SmmDTask t, string why) {
+	if (smmDIsTeardownTask(t)) return; // a failed teardown task blocks only itself
+	smmDSetHaltKind("CRITICAL_EXHAUSTED");
+	// The task's own "start it again" stop would end the run before teardown;
+	// an invariant (fence) stop still ends it.
+	if (!smmDIsFenceProblem(smmDStopRun)) smmDStopRun = "";
+	if (!smmDTeardownOnly) {
+		smmDTeardownOnly = true;
+		smmDLog(t.id, "STOP", why + "; skipping to teardown");
+		print("smmDaily: " + why + "; skipping to rollover preparation and the closing tasks (smmdaily retry " + t.id + " to try again).", "red");
+	}
+}
+
 void smmDRunTask(SmmDTask t) {
 	string taskEpoch = smmDEpoch();
 	smmDRequireEpoch(smmDRunEpoch);
@@ -561,6 +650,10 @@ void smmDRunTask(SmmDTask t) {
 		return;
 	}
 	if (smmDGet("_smm.daily.failed." + t.id) == smmDEpoch()) {
+		if (smmDIsCriticalTask(t) && !smmDIsTeardownTask(t) && mode != "dry") {
+			smmDCriticalExhausted(t, "critical task " + t.id + " failed earlier today");
+			return;
+		}
 		print("smmDaily: " + t.id + " failed earlier today, skipping (smmdaily retry " + t.id + " to try again)", "orange");
 		return;
 	}
@@ -586,9 +679,11 @@ void smmDRunTask(SmmDTask t) {
 		return;
 	}
 	int tries = smmDGet("_smm.daily.tries." + t.id).to_int();
-	if (!t.repeatable && tries >= smmDSettingInt("maxAttempts")) {
+	int maxAttempts = smmDTaskMaxAttempts(t);
+	if (!t.repeatable && tries >= maxAttempts) {
 		smmDCheckpoint(t.id, "FAIL", "started " + tries + " times without finishing", tries, false, true, smmDMuseumTurnsUsed(), smmDGet("_smm.daily.error." + t.id));
 		print("smmDaily: " + t.id + " started " + tries + " times without finishing; marked failed for today.", "red");
+		if (smmDIsCriticalTask(t)) smmDCriticalExhausted(t, t.id + " exceeded the critical attempt limit");
 		return;
 	}
 	smmDTaskProblem = "";
@@ -600,10 +695,18 @@ void smmDRunTask(SmmDTask t) {
  if (smmDHookBeforeTask != "") call void smmDHookBeforeTask(t.id);
 	smmDRequireEpoch(taskEpoch);
 	if (t.nobuy) smmDBuyFenceOn();
+	boolean returned = false;
 	try {
 		call void fn();
+		returned = true;
 	} finally {
 		if (t.nobuy) smmDBuyFenceRestore();
+		if (!returned && smmDSetting("halt") == t.id) {
+			// The operator's halt names a task that aborted: record HALT (an invariant
+			// still outranks it) so the runner leaves the account stopped, not resumed.
+			smmDSet("smm.daily.halt", "");
+			smmDSetHaltKind("HALT");
+		}
 	}
 	smmDRequireEpoch(taskEpoch);
 	int turns = total_turns_played() - before.turns;
@@ -611,19 +714,55 @@ void smmDRunTask(SmmDTask t) {
 	string note = "turns " + turns + ", Meat " + (meat >= 0 ? "+" : "") + meat;
 	boolean finished = smmDTaskProblem == "" && (t.done_fn == "" || smmDCallBool(t.done_fn));
 	smmDRequireEpoch(taskEpoch);
- if (smmDTaskProblem != "") {
-  note += "; " + smmDTaskProblem;
-  smmDStopRun = smmDTaskProblem + "; this task remains unfinished";
- }
+	if (smmDTaskProblem != "") note += "; " + smmDTaskProblem;
 	if (!finished) note += "; done-test still false";
 	boolean ranOut = smmDRanOutOfAdventures(t, turns, my_adventures());
 	if (ranOut) note += "; out of adventures, so it stays open";
- string outcomeProblem = smmDTaskProblem;
- if (outcomeProblem == "" && !finished) outcomeProblem = "postcondition remains false";
- if (outcomeProblem == "" && ranOut) outcomeProblem = "out of adventures; task remains open";
- int museum = smmDMuseumTurnsUsed() + (t.museum ? max(0, turns) : 0);
- int nextTries = ranOut ? tries : (t.repeatable && finished ? 0 : tries + 1);
- smmDCheckpoint(t.id, "END", note, nextTries, finished && !ranOut && !t.repeatable, false, museum, outcomeProblem);
+	string outcomeProblem = smmDTaskProblem;
+	if (outcomeProblem == "" && !finished) outcomeProblem = "postcondition remains false";
+	if (outcomeProblem == "" && ranOut) outcomeProblem = "out of adventures; task remains open";
+	int museum = smmDMuseumTurnsUsed() + (t.museum ? max(0, turns) : 0);
+	boolean fenceProblem = smmDIsFenceProblem(smmDTaskProblem) || smmDIsFenceProblem(smmDStopRun);
+	// A critical task that ends without a problem but with its done-test still
+	// false (a diet held back by price limits, a partly unavailable breakfast)
+	// is a shortfall, not a failure: it stays open, costs no attempt and does
+	// not stop the day. Only problems and hard aborts spend critical attempts.
+	boolean criticalShortfall = smmDIsCriticalTask(t) && !t.repeatable && !finished && !ranOut && smmDTaskProblem == "" && !fenceProblem;
+	if (criticalShortfall) note += "; stays open (no failure recorded)";
+	int nextTries = (ranOut || criticalShortfall) ? tries : (t.repeatable && finished ? 0 : tries + 1);
+	boolean markFailed = false;
+	if (fenceProblem) {
+		smmDSetHaltKind("INVARIANT");
+		if (smmDStopRun == "") smmDStopRun = (smmDTaskProblem != "" ? smmDTaskProblem : outcomeProblem) + "; this task remains unfinished";
+	}
+	boolean exhausted = false;
+	if (!t.repeatable && !finished && !ranOut && !criticalShortfall) {
+		if (smmDIsCriticalTask(t)) {
+			if (nextTries >= kSmmDCriticalMaxAttempts) {
+				markFailed = true;
+				exhausted = !fenceProblem;
+			} else if (!fenceProblem && !smmDTeardownOnly && !smmDIsTeardownTask(t)) {
+				smmDSetHaltKind("TASK_ABORT");
+				if (smmDStopRun == "") smmDStopRun = outcomeProblem + "; this task remains unfinished";
+			}
+		} else {
+			if (nextTries >= smmDSettingInt("maxAttempts")) markFailed = true;
+		}
+	} else if (t.repeatable && smmDTaskProblem != "" && !fenceProblem) {
+		if (smmDIsCriticalTask(t)) {
+			if (nextTries >= kSmmDCriticalMaxAttempts) exhausted = true;
+			else if (!smmDTeardownOnly && !smmDIsTeardownTask(t)) {
+				smmDSetHaltKind("TASK_ABORT");
+				if (smmDStopRun == "") smmDStopRun = smmDTaskProblem + "; this task remains unfinished";
+			}
+		}
+	}
+	smmDCheckpoint(t.id, "END", note, nextTries, finished && !ranOut && !t.repeatable, markFailed, museum, outcomeProblem);
+	if (markFailed) {
+		smmDCheckpoint(t.id, "FAIL", "started " + nextTries + " times without finishing", nextTries, false, true, museum, outcomeProblem);
+		print("smmDaily: " + t.id + " started " + nextTries + " times without finishing; marked failed for today.", "red");
+	}
+	if (exhausted) smmDCriticalExhausted(t, t.id + " used its " + kSmmDCriticalMaxAttempts + " critical attempts");
 }
 
 // A task that began and never ended (an abort, a crash, a closed window) is
@@ -665,6 +804,7 @@ void smmDRun(string selector) {
 	}
 	string problem = smmDPreflight();
 	if (problem != "") {
+		if (!smmDIsDryRun()) smmDSetHaltKind("INVARIANT");
 		print("smmDaily: " + problem + ".", "red");
 		return;
 	}
@@ -675,8 +815,10 @@ void smmDRun(string selector) {
 	string epoch = smmDEpoch();
 	smmDRunEpoch = epoch;
 	smmDStopRun = "";
+	smmDTeardownOnly = false;
 	try {
 	if (!dry) {
+		smmDSetHaltKind("");
 		smmDRecoverState();
 		smmDBuyFenceRestore();
 		smmDSet("_smm.daily.garboUnguarded", "");
@@ -689,21 +831,43 @@ void smmDRun(string selector) {
 		smmDRequireEpoch(epoch);
 		foreach i, t in smmDTasks {
 			if (!smmDSelected(t, selector)) continue;
+			if (!dry && smmDTeardownOnly && !smmDIsTeardownTask(t)) {
+				print("smmDaily: " + t.id + ": skipped, a critical task is exhausted for today.", "orange");
+				if (smmDSetting("halt") == t.id) {
+					// Consume the operator halt here, or it would fire on a later day.
+					smmDSet("smm.daily.halt", "");
+					smmDSetHaltKind("HALT");
+					smmDLog(t.id, "STOP", "smm.daily.halt");
+					print("smmDaily: stopped at " + t.id + " (smm.daily.halt).", "orange");
+					break;
+				}
+				continue;
+			}
 			if (!dry) smmDRestoreCombatScript();
 			smmDRunTask(t);
 			if (dry) continue;
-			if (current_round() > 0 || handling_choice()) {
+			if (smmDInEncounter()) {
+				smmDSetHaltKind("INVARIANT");
 				smmDLog(t.id, "STOP", "left in a fight or a choice");
 				print("smmDaily: stopped after " + t.id + ": still in a fight or a choice. Resolve it, then smmdaily run.", "red");
 				break;
 			}
 			if (smmDStopRun != "") {
+				if (smmDSetting("halt") == t.id) {
+					// The operator asked to stop here too: keep the account stopped for inspection.
+					smmDSet("smm.daily.halt", "");
+					smmDSetHaltKind("HALT"); // rank-preserving: an invariant stays above it
+					smmDLog(t.id, "STOP", "smm.daily.halt");
+				}
+				if (smmDIsFenceProblem(smmDStopRun)) smmDSetHaltKind("INVARIANT");
+				else if (smmDGet(kSmmDHaltKindKey) == "") smmDSetHaltKind("TASK_STOP"); // a task's own stop, not an operator halt
 				smmDLog(t.id, "STOP", smmDStopRun);
 				print("smmDaily: stopped after " + t.id + ": " + smmDStopRun, "orange");
 				break;
 			}
 			if (smmDSetting("halt") == t.id) {
 				smmDSet("smm.daily.halt", ""); // one stop, not one every day
+				smmDSetHaltKind("HALT");
 				smmDLog(t.id, "STOP", "smm.daily.halt");
 				print("smmDaily: stopped after " + t.id + " (smm.daily.halt).", "orange");
 				break;

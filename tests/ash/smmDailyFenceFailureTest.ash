@@ -45,6 +45,7 @@ void main(string mode) {
   print("UNSAFE_TASK_EXECUTED");
  } finally {
   print("FENCE_TEST_MOVES " + smmDFenceTestMoves);
+  print("FENCE_TEST_HALT " + smmDGet("_smm.daily.haltKind"));
   if (mode == "garbo") print("FENCE_TEST_RESTORED " + smmDGet("autoSatisfyWithCloset") + " " + smmDGet("garbo_autoUserConfirm"));
  }
 }
