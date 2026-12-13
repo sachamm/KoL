@@ -525,6 +525,16 @@ void testFaultContainment() {
  smmDSet("smm.daily.halt", "garbo");
  smmDRun("");
  same(smmDGet("_smm.daily.haltKind"), "HALT", "an operator halt on an exhausted critical task keeps HALT");
+ // An operator halt on a critical task's first failure is HALT too, so the
+ // runner does not retry it automatically.
+ fresh();
+ garboFail = true;
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDSet("smm.daily.halt", "garbo");
+ smmDRun("");
+ check(ran["garbo"] == 1 && ran["r"] == 0, "operator halt on a first critical failure stops the run");
+ same(smmDGet("_smm.daily.haltKind"), "HALT", "an operator halt on a first critical failure is HALT, not TASK_ABORT");
+ same(smmDGet("smm.daily.halt"), "", "and the operator halt clears itself");
 
  // 5. Hard-aborted critical task -> resume -> retried once -> second failure marks
  // CRITICAL_EXHAUSTED and blocks subsequent runs.

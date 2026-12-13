@@ -835,6 +835,12 @@ void smmDRun(string selector) {
 				break;
 			}
 			if (smmDStopRun != "") {
+				if (smmDSetting("halt") == t.id) {
+					// The operator asked to stop here too: keep the account stopped for inspection.
+					smmDSet("smm.daily.halt", "");
+					smmDSetHaltKind("HALT"); // rank-preserving: an invariant stays above it
+					smmDLog(t.id, "STOP", "smm.daily.halt");
+				}
 				if (smmDIsFenceProblem(smmDStopRun)) smmDSetHaltKind("INVARIANT");
 				else if (smmDGet(kSmmDHaltKindKey) == "") smmDSetHaltKind("TASK_STOP"); // a task's own stop, not an operator halt
 				smmDLog(t.id, "STOP", smmDStopRun);
