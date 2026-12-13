@@ -1,6 +1,7 @@
 // Expected aborts; all workers are synthetic and never contact the game.
 import <smmDailyCore.ash>
 import <smmUnrestricted.ash>
+import <smmDailyLegacy.ash>
 string scenario;
 int workers;
 int gnChecks;
@@ -97,6 +98,50 @@ void checkGoodNightRollover() {
 
  int sausagesPos = index_of(body, "burn_sausages(true)");
  gnCheck(sausagesPos > secondDress, "final rollover dressup must precede burn_sausages(true)");
+
+ // Pure helper for post-excess-burn rollover redress detection (#263).
+ gnCheck(!smmDLGoodNightNeedsRedress(100, 100, 50, 50), "0 turns spent and unchanged adventures should not require redress");
+ gnCheck(!smmDLGoodNightNeedsRedress(100, 100, 50, 55), "0 turns spent and increased adventures should not require redress");
+ gnCheck(smmDLGoodNightNeedsRedress(100, 101, 50, 50), "advancing total_turns_played should require redress even if adventures stayed flat");
+ gnCheck(smmDLGoodNightNeedsRedress(100, 102, 50, 53), "advancing total_turns_played should require redress even if adventures grew");
+ gnCheck(smmDLGoodNightNeedsRedress(100, 100, 50, 49), "dropping my_adventures should require redress even if turns_played stayed flat");
+ gnCheck(smmDLGoodNightNeedsRedress(100, 105, 50, 45), "spending turns and dropping adventures should require redress");
+
+ string totOutfit = "Trick-or-Treating Tot|hat|wep|off|back|shirt|pants|a1|a2|a3|li'l unicorn costume";
+ string farmOutfit = "Jill-of-All-Trades|hat|wep|Drunkula's wineglass|back|shirt|pants|a1|a2|a3|fam";
+ gnCheck(!smmDLGoodNightNeedsRedress(100, 100, 50, 50, totOutfit, totOutfit), "unchanged turns, adventures, and outfit should not require redress");
+ gnCheck(smmDLGoodNightNeedsRedress(100, 100, 50, 50, totOutfit, farmOutfit), "changed outfit/familiar should require redress even with 0 turns spent");
+ gnCheck(smmDLGoodNightNeedsRedress(100, 100, 50, 48, totOutfit, totOutfit), "Beach Comb adventure spend with unchanged outfit should still trigger redress");
+
+ string outfitKey1 = smmDLGoodNightOutfitKey();
+ string outfitKey2 = smmDLGoodNightOutfitKey();
+ gnCheck(outfitKey1 == outfitKey2 && count(split_string(outfitKey1, "\\|")) == 11, "smmDLGoodNightOutfitKey should capture familiar plus 10 equipment slots deterministically");
+
+ // Structural contract on smmDLGoodNight() and plan-mode delegation (#263).
+ string legacySrc = file_to_buffer("scripts/smmDailyLegacy.ash").to_string();
+ string dlBody = gnStripLineComments(gnExtractFunctionBody(legacySrc, "void smmDLGoodNight()"));
+ gnCheck(dlBody != "", "smmDLGoodNight() definition should be readable from scripts/smmDailyLegacy.ash");
+ gnCheck(!contains_text(dlBody, "finally"), "smmDLGoodNight() must not rely on ASH finally for rollover redress");
+
+ int dlGoodNightPos = index_of(dlBody, "good_night()");
+ int dlTurnsBeforePos = index_of(dlBody, "total_turns_played()");
+ int dlAdvBeforePos = index_of(dlBody, "my_adventures()");
+ int dlOutfitBeforePos = index_of(dlBody, "smmDLGoodNightOutfitKey()");
+ int dlBurnPos = index_of(dlBody, "burnOverdrunkExcess()");
+ int dlNeedsRedressPos = index_of(dlBody, "smmDLGoodNightNeedsRedress(");
+ int dlRedressPos = index_of(dlBody, "smmGoodNightDressRollover()");
+ gnCheck(dlGoodNightPos >= 0 && dlBurnPos > dlGoodNightPos, "smmDLGoodNight() should run burnOverdrunkExcess() after good_night()");
+ gnCheck(dlTurnsBeforePos > dlGoodNightPos && dlTurnsBeforePos < dlBurnPos, "smmDLGoodNight() should record total_turns_played() before burnOverdrunkExcess()");
+ gnCheck(dlAdvBeforePos > dlGoodNightPos && dlAdvBeforePos < dlBurnPos, "smmDLGoodNight() should record my_adventures() before burnOverdrunkExcess()");
+ gnCheck(dlOutfitBeforePos > dlGoodNightPos && dlOutfitBeforePos < dlBurnPos, "smmDLGoodNight() should record smmDLGoodNightOutfitKey() before burnOverdrunkExcess()");
+ gnCheck(dlNeedsRedressPos > dlBurnPos, "smmDLGoodNight() should check smmDLGoodNightNeedsRedress() after burnOverdrunkExcess()");
+ gnCheck(dlRedressPos > dlNeedsRedressPos, "smmDLGoodNight() should call smmGoodNightDressRollover() after checking smmDLGoodNightNeedsRedress()");
+
+ string newSrc = gnStripLineComments(file_to_buffer("scripts/smmDailyNew.ash").to_string());
+ gnCheck(contains_text(newSrc, "void smmDNGoodNight() { smmDLGoodNight(); }"), "plan-mode smmDNGoodNight() should delegate to smmDLGoodNight()");
+
+ string tasksSrc = gnStripLineComments(file_to_buffer("scripts/smmDailyTasks.ash").to_string());
+ gnCheck(contains_text(tasksSrc, "\"goodnight\"") && contains_text(tasksSrc, "\"smmDNGoodNight\", \"smmDLGoodNight\""), "goodnight task should wire both plan and legacy profiles through smmDNGoodNight/smmDLGoodNight");
 }
 void main(string arg) {
  scenario = arg;
