@@ -102,7 +102,7 @@ mafia_file() { # Match the production --CLI command-file abort semantics.
 
 # --- 1. everything compiles --------------------------------------------------
 
-for entry in smmdaily.ash GodLobster.ash apriling.ash pr.ash smmHallo.ash fr.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
+for entry in smmdaily.ash GodLobster.ash apriling.ash pr.ash smmHallo.ash fr.ash gbc.ash smmRecovery.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
  out="$(mafia "verify $entry")"
  if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
  else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
@@ -179,7 +179,7 @@ else fail "preferences that are neither KoLmafia's nor listed: $(tr '\n' ' ' <<<
 
 # --- 2. the ASH tests --------------------------------------------------------
 
-for t in smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest smmSwordLeftoverTest smmAuditCalibrationTest; do
+for t in smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest smmSwordLeftoverTest smmAuditCalibrationTest; do
 	out="$(mafia "$t")"
 	verdict="^[[:space:]]*(>[[:space:]]*)?PASS $t:"
 	if grep -Eq "$verdict" <<<"$out"; then pass "$(grep -E "$verdict" <<<"$out" | sed 's/^[[:space:]>]*//')"
@@ -305,6 +305,14 @@ NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smm
 # default is "no", so an unattended run is never held and never says yes.
 if grep -n "user_confirm\|user_prompt\|user_notify" $NEW | grep -v "smmCompletion.ash:[0-9]*:.*user_confirm(prompt, 60000, false)"; then fail "the engine must never ask a question"
 else pass "no user_prompt or user_notify, and only a user_confirm that times out to no, in the smmDaily files"; fi
+
+# Every active user_confirm call across scripts/ must go through smmConfirm or
+# smmCFaxAsk (#260), so headless runs are never held by a console prompt.
+if grep -n "user_confirm" "$REPO"/scripts/*.ash | grep -v ':[0-9]*:[[:space:]]*//' | grep -vE '/smmConfirm\.ash:[0-9]+:.*return user_confirm\(prompt, 60000, defaultAnswer\);|/smmCompletion\.ash:[0-9]+:.*user_confirm\(prompt, 60000, false\)'; then
+	fail "direct user_confirm call outside smmConfirm and smmCFaxAsk"
+else
+	pass "all active user_confirm calls in scripts/ go through smmConfirm or smmCFaxAsk"
+fi
 
 # Free rests refill Cinch on the Cincho de Mayo (60 Cinch forces a noncombat),
 # so the new code must never spend one, least of all for MP.

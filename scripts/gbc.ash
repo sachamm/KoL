@@ -423,7 +423,7 @@ void winSprinkles(int maxMeatCostPerBuffPercentage) {
 
 	// BUFF UP
 	if (buffTurnsNeeded == 30) { // only do this the first time through
-		if (!user_confirm("proceed under the following circumstances?\ntotal buff cost: " + totalCost + ", total buff: " + totalBuffs + "%, total cost per buff percent: " + (totalCost / totalBuffs) + " meat\nturn cost: " + (kTurnValue * 30) + " -- TOTAL COST: " + (totalCost + (kTurnValue * 30)) + "\nVS gain from winning: " + mall_price($item[my life of crime, a memoir]), 60000, false))
+		if (!smmConfirm("proceed under the following circumstances?\ntotal buff cost: " + totalCost + ", total buff: " + totalBuffs + "%, total cost per buff percent: " + (totalCost / totalBuffs) + " meat\nturn cost: " + (kTurnValue * 30) + " -- TOTAL COST: " + (totalCost + (kTurnValue * 30)) + "\nVS gain from winning: " + mall_price($item[my life of crime, a memoir]), false))
 			abort();
 
 		// ONE-OFF BUFFS

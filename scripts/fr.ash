@@ -391,7 +391,7 @@ void fantasyrealmGrind(item targetItem) {
 	}
 	setNoMood(); // don't spend mana, need it all
 
-	if (my_adventures() < 30 && !user_confirm("adventure in FantasyRealm with less than 30 adv?", 60000, true))
+	if (my_adventures() < 30 && !smmConfirm("adventure in FantasyRealm with less than 30 adv?", true))
 		abort("user aborted");
 
 	string maxString;

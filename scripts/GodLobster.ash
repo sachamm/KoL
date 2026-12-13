@@ -111,7 +111,7 @@ void main(string arguments) {
 	}
 
 	if (arguments.contains_text("confirm")) {
-		if (!user_confirm(arguments + "?")) {
+		if (!smmConfirm(arguments + "?", false)) {
 			print_html("Stopping.");
 			return;
 		}
