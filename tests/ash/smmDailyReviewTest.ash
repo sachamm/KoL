@@ -162,6 +162,10 @@ void testBurnLoopGuards() {
  check(!smmLoopMadeProgress(10, 11, false), "increasing counter fails decreasing progress guard");
 
  // Loop 1: burnInstaKills pure guards
+ check(smmInstaKillMaxPasses(0) == 3 && smmInstaKillMaxPasses(-1) == 3, "insta-kill pass ceiling floors at 3");
+ check(smmInstaKillMaxPasses(3) == 6, "insta-kill pass ceiling gives headroom above 3 kills");
+ check(smmInstaKillMaxPasses(7) == 10, "insta-kill pass ceiling accommodates 7+ daily free kills");
+ check(smmInstaKillMaxPasses(2147483647) == 50, "insta-kill pass ceiling caps kMaxInt without overflowing");
  check(smmInstaKillCanContinue($skill[Shattering Punch], 3, 10), "insta-kill loop continues with skill, tries, and adventures");
  check(!smmInstaKillCanContinue($skill[none], 3, 10), "insta-kill loop stops when no skill remains");
  check(!smmInstaKillCanContinue($skill[Shattering Punch], 0, 10), "insta-kill loop stops when tries are exhausted");
@@ -172,6 +176,43 @@ void testBurnLoopGuards() {
  check(smmInstaKillMadeProgress($skill[Darts: Aim for the Bullseye], 2147483647, 2147483647, $skill[none], 0, 0), "exhausting an unlimited-count skill counts as progress");
  check(smmInstaKillMadeProgress($skill[Shattering Punch], 3, 4, $skill[Shattering Punch], 3, 3), "decreasing total free kills counts as progress");
  check(!smmInstaKillMadeProgress($skill[Shattering Punch], 3, 4, $skill[Shattering Punch], 3, 4), "unchanged skill, uses, and total kills fails progress guard");
+
+ // Simulate 7 successful free kills (Chest X-Ray x3, Shattering Punch x3, Mob Hit x1) -> all 7 complete
+ int simMaxPasses = smmInstaKillMaxPasses(7);
+ int simTries = 3;
+ int simRemaining = 7;
+ int simExecuted = 0;
+ while (smmInstaKillCanContinue(simRemaining > 0 ? $skill[Shattering Punch] : $skill[none], min(simTries, simMaxPasses), 10)) {
+  simMaxPasses -= 1;
+  int beforeKills = simRemaining;
+  skill beforeSkill = beforeKills > 4 ? $skill[Chest X-Ray] : (beforeKills > 1 ? $skill[Shattering Punch] : $skill[Gingerbread Mob Hit]);
+  int beforeUses = beforeKills > 4 ? beforeKills - 4 : (beforeKills > 1 ? beforeKills - 1 : 1);
+  simRemaining -= 1;
+  skill afterSkill = simRemaining > 4 ? $skill[Chest X-Ray] : (simRemaining > 1 ? $skill[Shattering Punch] : (simRemaining == 1 ? $skill[Gingerbread Mob Hit] : $skill[none]));
+  int afterUses = simRemaining > 4 ? simRemaining - 4 : (simRemaining > 1 ? simRemaining - 1 : simRemaining);
+  simExecuted += 1;
+  if (!smmInstaKillMadeProgress(beforeSkill, beforeUses, beforeKills, afterSkill, afterUses, simRemaining)) {
+   simTries -= 1;
+   break;
+  }
+  simTries = 3;
+ }
+ check(simExecuted == 7 && simRemaining == 0, "burnInstaKills loop completes all 7 successful free kills without capping at 3");
+
+ // Simulate a stalled pass -> stops immediately after 1 pass
+ int stallMaxPasses = smmInstaKillMaxPasses(7);
+ int stallTries = 3;
+ int stallPasses = 0;
+ while (smmInstaKillCanContinue($skill[Shattering Punch], min(stallTries, stallMaxPasses), 10)) {
+  stallMaxPasses -= 1;
+  stallPasses += 1;
+  if (!smmInstaKillMadeProgress($skill[Shattering Punch], 3, 7, $skill[Shattering Punch], 3, 7)) {
+   stallTries -= 1;
+   break;
+  }
+  stallTries = 3;
+ }
+ check(stallPasses == 1 && stallTries == 2, "burnInstaKills loop stops immediately on the first stalled pass");
 
  // Loop 2: burnTimeSpinnerRecentFights index bounds & filtering
  monster [int] emptyMonsters;
@@ -224,7 +265,9 @@ void testBurnLoopGuards() {
 
  string instaBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void burnInstaKills()"));
  check(instaBody != "", "burnInstaKills() should be readable from scripts/smmUnrestricted.ash");
- check(contains_text(instaBody, "tries -= 1;"), "burnInstaKills() must decrement tries every pass");
+ check(contains_text(instaBody, "if (instaKillSkill.theSkill != $skill[none])"), "burnInstaKills() must gate outfit dressup on having an insta-kill skill");
+ check(contains_text(instaBody, "smmInstaKillMaxPasses(") && contains_text(instaBody, "maxPasses -= 1;"), "burnInstaKills() must bound total passes from initial kills without capping >3 valid kills");
+ check(contains_text(instaBody, "tries -= 1;") && contains_text(instaBody, "tries = 3;"), "burnInstaKills() must decrement tries on stall and reset on progress");
  check(contains_text(instaBody, "smmInstaKillCanContinue("), "burnInstaKills() must bound skill, tries, and adventures");
  check(contains_text(instaBody, "smmInstaKillMadeProgress(") && contains_text(instaBody, "\"orange\"") && contains_text(instaBody, "break;"), "burnInstaKills() must break with an orange warning on no progress");
 

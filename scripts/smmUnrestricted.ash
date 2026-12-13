@@ -4641,6 +4641,13 @@ void burnInstaKill() {
 	postAdventure();
 }
 
+int smmInstaKillMaxPasses(int killsAvailable) {
+	int kMaxCeiling = 50;
+	if (killsAvailable <= 0) return 3;
+	if (killsAvailable >= kMaxCeiling - 3) return kMaxCeiling;
+	return max(3, killsAvailable + 3);
+}
+
 boolean smmInstaKillCanContinue(skill currentSkill, int triesLeft, int adventuresLeft) {
 	return currentSkill != $skill[none] && triesLeft > 0 && adventuresLeft > 0;
 }
@@ -4662,10 +4669,12 @@ void burnInstaKills() {
 	if (my_adventures() == 0)
 		abort("we have insta-kills but we can't insta-kill without any turns!");
 
-	automate_dressup($location[none], "item", "item", "-equip \"i voted!\" sticker");
+	if (instaKillSkill.theSkill != $skill[none])
+		automate_dressup($location[none], "item", "item", "-equip \"i voted!\" sticker");
+	int maxPasses = smmInstaKillMaxPasses(instaKillsAvailable());
 	int tries = 3;
-	while (smmInstaKillCanContinue(instaKillSkill.theSkill, tries, my_adventures())) {
-		tries -= 1;
+	while (smmInstaKillCanContinue(instaKillSkill.theSkill, min(tries, maxPasses), my_adventures())) {
+		maxPasses -= 1;
 		if (instaKillSkill.theItem != $item[none]) {
 			fullAcquire(instaKillSkill.theItem);
 			dressup("equip " + instaKillSkill.theItem);
@@ -4687,12 +4696,14 @@ void burnInstaKills() {
 		instaKillSkill = chooseInstaKillSkill();
 		int killsAfter = instaKillsAvailable();
 		if (!smmInstaKillMadeProgress(skillBefore, usesBefore, killsBefore, instaKillSkill.theSkill, instaKillSkill.usesAvailable, killsAfter)) {
+			tries -= 1;
 			print("burnInstaKills: no free-kill progress for " + skillBefore + " (" + killsAfter + " free kills remaining); stopping.", "orange");
 			break;
 		}
+		tries = 3;
 	}
-	if (instaKillSkill.theSkill != $skill[none] && (tries <= 0 || my_adventures() <= 0)) {
-		print("burnInstaKills: stopping with unspent " + instaKillSkill.theSkill + " (tries left: " + tries + ", adventures: " + my_adventures() + ").", "orange");
+	if (instaKillSkill.theSkill != $skill[none] && (tries <= 0 || maxPasses <= 0 || my_adventures() <= 0)) {
+		print("burnInstaKills: stopping with unspent " + instaKillSkill.theSkill + " (tries left: " + tries + ", passes left: " + maxPasses + ", adventures: " + my_adventures() + ").", "orange");
 	}
 }
 

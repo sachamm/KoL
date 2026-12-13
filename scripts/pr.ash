@@ -432,6 +432,8 @@ boolean runPRSeasChoice(PRStatusRecord status, string choicePage) {
 
 		if (handling_choice())
 			run_choice(6); // exit
+		else
+			print("runPRSeasChoice: PirateRealm shop choice closed unexpectedly; skipping exit choice.", "orange");
 	} else if (choicePage.contains_text("The Ship is Wrecked")) {
 		if (available_choice_options()[1] == "")
 			resultPage = run_choice(2); // wait for assistance
