@@ -126,6 +126,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("fenceItems", "drum machine|Special Seasoning|inflammable leaf|Cincho de Mayo", "items closeted while garbo runs, separated by |. The Cincho de Mayo keeps garbo from spending the free rests and Cinch, which are kept for Fiesta Exits")
 	&& smmDDeclare("garboValueItems", "", "items whose liquid value (0.9 x average sale price, cut by how long the surplus takes to sell) is written to garbo's price overrides, data/garbo_item_values.json, before garbo runs; separated by |. Empty writes an empty file, so garbo uses its own prices")
 	&& smmDDeclare("garboAutoConfirm", "true", "use garbo's documented default answers while smmdaily runs it (Sacha approved 2026-12-03); false retains interactive questions")
+	&& smmDDeclare("garboNoDiet", "true", "inject nodiet into garbo, garbo.final and diet.finish spend-downs so diet.ash is the single diet owner (D2); false lets garbo manage diet")
 	&& smmDDeclare("maxAttempts", "2", "times a task may start in one day before it is marked failed")
 	&& smmDDeclare("museumVerifyLookups", "10", "fresh Museum requests for changed case items at close, bounded to 20; unmatched or unqueried rows remain unverified")
 	&& smmDDeclare("daycarePaidTurns", "0", "opt-in paid Daycare investment; maximum 3 smmdaily turns a day, default 0 retains the free first scavenge without assuming a profitable stat return")
@@ -358,7 +359,7 @@ SmmDTask [int] smmDTasks;
 int [string] smmDTaskIndex;
 
 int kSmmDCriticalMaxAttempts = 2;
-boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
+boolean [string] kSmmDCriticalTaskIds = $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, sword.seed, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report];
 
 boolean smmDIsCriticalTask(SmmDTask t) {
 	return t.critical || (kSmmDCriticalTaskIds contains t.id);

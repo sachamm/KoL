@@ -63,6 +63,16 @@ void smmDLRouteAll() {
 	smmDLRoute(false, "_smm.daily.routeClean.all");
 }
 
+void smmDLRoutePaid() {
+	boolean prevSkip = smmIRSkipSwordSeed;
+	smmIRSkipSwordSeed = true;
+	try {
+		smmDLRoute(false, "_smm.daily.routeClean.all");
+	} finally {
+		smmIRSkipSwordSeed = prevSkip;
+	}
+}
+
 void smmDLRouteFree() {
 	smmDLRoute(true, "_smm.daily.routeClean.free");
 }
@@ -313,11 +323,45 @@ void smmDLDrip() {
 	dailyGrindEnd("drip");
 }
 
+// Pure gating predicate for drip.prep: consume drippy nugget / wine only when
+// drippyJuice is below the Drip grind's needed turns AND a Drip Museum rank
+// gap is active.
+string smmDLDripPrepGateReason(int drippyJuice, int needed, boolean dripRankGapActive) {
+	if (drippyJuice >= needed)
+		return "already have " + drippyJuice + " drippyJuice (need " + needed + ")";
+	if (!dripRankGapActive)
+		return "no active Drip Museum rank gap";
+	return "";
+}
+
+// Checks cached Museum standings only (readiness never fetches missing ranks).
+boolean smmDLDripRankGapActive() {
+	boolean [item] candidates;
+	item configured = dailyGrindCollectionTarget("drip");
+	if (configured != $item[none]) {
+		candidates[configured] = true;
+	} else if (have_item($item[maple magnet])) {
+		candidates[$item[drippy plum(?)]] = true;
+		candidates[$item[drippy stake]] = true;
+	} else {
+		candidates[$item[drippy grub]] = true;
+		candidates[$item[drippy candy bar]] = true;
+	}
+	foreach it in candidates {
+		if (!is_displayable(it) || !smmMuseumStored(it)) continue;
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		if (goal.known && smmMuseumMissing(it, goal) > 0) return true;
+	}
+	return false;
+}
+
 // The Drip's turns come from the drippy nugget and glass of drippy wine, which
 // need organ space, so they go in before the diet fills the organs.
 string smmDLDripPrepReady() {
 	if (smmPrismDay()) return "the Drip waits until after prism day";
 	if (!dripConsumePending()) return "no drippy nugget or glass of drippy wine to use today";
+	string gate = smmDLDripPrepGateReason(get_property("drippyJuice").to_int(), dailyGrindCollectionTurns("drip"), smmDLDripRankGapActive());
+	if (gate != "") return gate;
 	return smmDLControls("drip");
 }
 

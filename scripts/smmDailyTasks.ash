@@ -281,6 +281,42 @@ string smmDTForcedReady() {
 	return "";
 }
 
+// Phase 5: Sword of S Words seeding, after forced.nc and before diet.pregarbo / garbo.
+string smmDTSwordSeedReadyFrom(boolean routeEnabled, boolean hasSword, boolean hasLocket, int changed, int kills, int locketUsed, int adventures, int mp, boolean overdrunk) {
+	if (!routeEnabled) return "IoTM route is disabled";
+	if (!hasSword) return "no Sword of S Words";
+	if (!hasLocket) return "no combat lover's locket";
+	if (changed >= 3) return "Sword target already changed 3 times today";
+	if (kills >= 100) return "Sword of S Words already has 100 kills today";
+	if (locketUsed >= 3) return "all 3 locket fights are used today";
+	if (overdrunk) return "overdrunk";
+	if (adventures < 1) return "no adventures left to seed the Sword";
+	if (mp < 30) return "not enough MP to seed the Sword";
+	return "";
+}
+
+string smmDTSwordSeedReady() {
+	return smmDTSwordSeedReadyFrom(smmIREnabled(), have_familiar($familiar[Sword of S Words]),
+		available_amount($item[combat lover's locket]) > 0, get_property("_swordOfSWordsMonsterChanged").to_int(),
+		get_property("_swordOfSWordsKills").to_int(), count(cllMonstersFought(false)),
+		my_adventures(), my_mp(), my_inebriety() > inebriety_limit());
+}
+
+void smmDTSwordSeed() {
+	boolean prevOnly = smmIRSwordSeedOnly;
+	boolean prevSkip = smmIRSkipSwordSeed;
+	smmIRSwordSeedOnly = true;
+	smmIRSkipSwordSeed = false;
+	try {
+		smmIRDailyRoute(false, true);
+	} finally {
+		smmIRSwordSeedOnly = prevOnly;
+		smmIRSkipSwordSeed = prevSkip;
+	}
+	if (!smmDLRouteCameBackClean())
+		smmDTaskProblem = "Sword of S Words seed did not finish cleanly";
+}
+
 // ---------------------------------------------------------------------------
 // Phase 5: garbo
 
@@ -303,12 +339,30 @@ string smmDTGarboArgsProblem(string args) {
 string smmDTGarboScript(boolean guarded) { return guarded ? "smmDailyGarbo" : "garbo"; }
 string smmDTGarboScript() { return smmDTGarboScript(smmDSettingBool("garboGuarded")); }
 
+// Normalize extra garbo args and programmatically inject nodiet when
+// smm.daily.garboNoDiet is enabled (D2), without duplicating an existing nodiet.
+string smmDTGarboNormalizeArgs(string args, boolean noDiet) {
+	string normalized = "";
+	boolean hasNoDiet = false;
+	foreach i, word in args.split_string("\\s+") {
+		if (word == "") continue;
+		if (word.to_lower_case() == "nodiet") hasNoDiet = true;
+		normalized += (normalized == "" ? "" : " ") + word;
+	}
+	if (noDiet && !hasNoDiet) normalized += (normalized == "" ? "" : " ") + "nodiet";
+	return normalized;
+}
+
 // Always an explicit negative number: "garbo 0" and a bare "garbo" mean no limit.
+string smmDTGarboCommand(string script, int leaveTurns, string args, boolean noDiet) {
+	string finalArgs = smmDTGarboNormalizeArgs(args, noDiet);
+	return script + " -" + max(1, leaveTurns) + (finalArgs != "" ? " " + finalArgs : "");
+}
 string smmDTGarboCommand(string script, int leaveTurns, string args) {
-	return script + " -" + max(1, leaveTurns) + (args != "" ? " " + args : "");
+	return smmDTGarboCommand(script, leaveTurns, args, smmDSettingBool("garboNoDiet"));
 }
 string smmDTGarboCommand(int leaveTurns, string args) {
-	return smmDTGarboCommand(smmDTGarboScript(), leaveTurns, args);
+	return smmDTGarboCommand(smmDTGarboScript(), leaveTurns, args, smmDSettingBool("garboNoDiet"));
 }
 
 string smmDTGarboReady() {
@@ -464,11 +518,15 @@ int smmDTStopPoint(string stored) {
 	return stored.is_integer() ? max(0, stored.to_int()) : 0;
 }
 
+string smmDTGarboFinalCommand(string script, int stopAt, string args, boolean noDiet) {
+	string finalArgs = smmDTGarboNormalizeArgs(args, noDiet);
+	return (stopAt > 0 ? script + " -" + stopAt : script) + (finalArgs != "" ? " " + finalArgs : "");
+}
 string smmDTGarboFinalCommand(string script, int stopAt, string args) {
-	return (stopAt > 0 ? script + " -" + stopAt : script) + (args != "" ? " " + args : "");
+	return smmDTGarboFinalCommand(script, stopAt, args, smmDSettingBool("garboNoDiet"));
 }
 string smmDTGarboFinalCommand(int stopAt, string args) {
-	return smmDTGarboFinalCommand(smmDTGarboScript(), stopAt, args);
+	return smmDTGarboFinalCommand(smmDTGarboScript(), stopAt, args, smmDSettingBool("garboNoDiet"));
 }
 
 string smmDTGarboFinalReady() {
@@ -937,16 +995,18 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(3, "dolphin", "dolphin whistle for the waiting item", "smmDNDolphinReady", "", "smmDNDolphin", "smmDLDolphin", "turns", "on", "on");
 	smmDTAdd(3, "workshed", "compare owned worksheds; preserve Asdon driving before a confirmed installation", "smmDLWorkshedReady", "", "smmDLWorkshed", "smmDLWorkshed", "", "on", "on");
 	smmDTAdd(3, "gingerbread", "Gingerbread City items", "smmDNGingerbreadReady", "", "smmDNGingerbread", "smmDLGingerbread", "turns museum need=20", "on", "on");
-	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds", "", "smmDLRoutePaidDone", "smmDLRouteAll", "smmDLRouteAll", "turns museum", "off", "on");
+	smmDTAdd(3, "route.paid", "the IoTM route's paid-turn actions, after the grinds (excluding sword.seed)", "", "smmDLRoutePaidDone", "smmDLRoutePaid", "smmDLRoutePaid", "turns museum", "off", "on");
 	// 4 completion: the completionism goal, on turns the Museum grinds left and garbo has not taken yet
 	smmDTAdd(4, "completion.read", "read the completionism checklist: locket, Heartstone, Leprecondo, Gingerbread City", "", "", "smmDCompletionRead", "", "nobuy", "on", "on");
 	smmDTAdd(4, "completion.seamaps", "buy the sea maps Big Brother sells for sand dollars (no turns)", "smmDCompletionSeaMapsReady", "", "smmDCompletionSeaMaps", "", "", "on", "on");
 	smmDTAdd(4, "completion.leprecondo", "look for one undiscovered Leprecondo furniture piece in its zone, up to smm.daily.completionLeprecondoTurns paid turns", "smmDCompletionLeprecondoReady", "", "smmDCompletionLeprecondo", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.heartstone", "steal Heartstone letters that spell a word still locked, up to smm.daily.completionHeartstoneTurns paid turns", "smmDCompletionHeartstoneReady", "", "smmDCompletionHeartstone", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.locket", "fight monsters the combat lover's locket lacks, with what is left of smm.daily.completionTurns paid turns", "smmDCompletionLocketReady", "", "smmDCompletionLocket", "", "turns", "on", "on");
-	// 5 garbo. The forced noncombats go first: garbo spends free rests and Cinch otherwise.
-	// diet.pregarbo fills any remaining base organs, ready sweat and phase 2 turngen before garbo runs.
+	// 5 garbo. Forced noncombats go first (garbo spends free rests and Cinch otherwise),
+	// then sword.seed (exempt from museumTurns, so forced.nc never burns Sword kills),
+	// then diet.pregarbo (optional) and garbo.
 	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
+	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	// 6 nightcap

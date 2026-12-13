@@ -93,10 +93,15 @@ SmmRPPlan smmIRGenerate() {
     smmIRPoolSnapshot=smmRPLiveResources(); smmIRPoolSnapshotValid=true;
     smmIRLocketRankingValid=false;
     try {
-        smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
-        smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
-        smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+        if (smmIRSwordSeedOnly) {
+            smmIRGenerateSwordSeed();
+        } else {
+            smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
+            if (!smmIRSkipSwordSeed) smmIRGenerateSwordSeed();
+            smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
+            smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
+            smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+        }
     } finally {
         smmIRPoolSnapshotValid=false;
     }
@@ -610,7 +615,7 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
     clear(smmIROwnedFamiliars);
     smmIRDiscover(); smmIRMoreDiscover();
     if (handling_choice() || current_round()>0) abort("Route discovery reached an unexpected encounter. Resolve it before continuing.");
-    smmIRGardenEvaluate(execute && !overdrunk); // garden encounters can't be fought overdrunk
+    if (!smmIRSwordSeedOnly) smmIRGardenEvaluate(execute && !overdrunk); // garden encounters can't be fought overdrunk
     SmmRPPlan plan=smmIRGenerate(); smmIRReport(plan);
     if (!execute || !plan.valid) return;
     string [string] saved;

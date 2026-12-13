@@ -239,12 +239,25 @@ void testGarbo() {
 	check(!smmDTGarboCompletion("", "ticket above ceiling"), "an interrupted partial worker remains held after restart");
 	same(smmDTGarboScript(false), "garbo", "plain garbo unless smm.daily.garboGuarded is true");
 	same(smmDTGarboScript(true), "smmDailyGarbo", "the guarded worker only on request");
-	same(smmDTGarboCommand("garbo", 10, ""), "garbo -10", "plain garbo leaves N turns");
-	same(smmDTGarboFinalCommand("garbo", 0, ""), "garbo", "plain garbo with nothing to hold");
-	same(smmDTGarboCommand("smmDailyGarbo", 10, ""), "smmDailyGarbo -10", "garbo leaves N turns");
-	same(smmDTGarboCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo -1", "never 'garbo 0' or a bare 'garbo': those mean no limit");
-	same(smmDTGarboCommand("smmDailyGarbo", -5, ""), "smmDailyGarbo -1", "a negative setting cannot become a positive turn count");
-	same(smmDTGarboCommand("smmDailyGarbo", 25, "nobarf"), "smmDailyGarbo -25 nobarf", "extra arguments follow the turn count");
+	check(smmDSettingBool("garboNoDiet"), "D2 single diet owner: smm.daily.garboNoDiet defaults to true");
+	same(smmDTGarboCommand("garbo", 10, ""), "garbo -10 nodiet", "plain garbo leaves N turns and injects nodiet by default");
+	same(smmDTGarboFinalCommand("garbo", 0, ""), "garbo nodiet", "plain garbo with nothing to hold injects nodiet by default");
+	same(smmDTGarboCommand("smmDailyGarbo", 10, ""), "smmDailyGarbo -10 nodiet", "garbo leaves N turns with nodiet");
+	same(smmDTGarboCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo -1 nodiet", "never 'garbo 0' or a bare 'garbo': those mean no limit");
+	same(smmDTGarboCommand("smmDailyGarbo", -5, ""), "smmDailyGarbo -1 nodiet", "a negative setting cannot become a positive turn count");
+	same(smmDTGarboCommand("smmDailyGarbo", 25, "nobarf"), "smmDailyGarbo -25 nobarf nodiet", "extra arguments follow the turn count before nodiet");
+	same(smmDTGarboCommand("garbo", 10, "nodiet"), "garbo -10 nodiet", "existing nodiet is not duplicated");
+	same(smmDTGarboCommand("garbo", 10, "nobarf NODIET"), "garbo -10 nobarf NODIET", "existing NODIET in any case is not duplicated");
+	same(smmDTGarboCommand("garbo", 10, "", false), "garbo -10", "explicit noDiet=false omits nodiet");
+	same(smmDTGarboCommand("garbo", 10, "nobarf", false), "garbo -10 nobarf", "explicit noDiet=false keeps other args without nodiet");
+	boolean noDietTestMode = smmDTestMode;
+	smmDTestMode = true;
+	smmDTestProps["smm.daily.garboNoDiet"] = "false";
+	same(smmDTGarboCommand("garbo", 10, ""), "garbo -10", "smm.daily.garboNoDiet=false omits nodiet from garbo");
+	same(smmDTGarboFinalCommand("garbo", 0, ""), "garbo", "smm.daily.garboNoDiet=false omits nodiet from garbo.final");
+	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf", "smm.daily.garboNoDiet=false omits nodiet from garbo.final with args");
+	remove smmDTestProps["smm.daily.garboNoDiet"];
+	smmDTestMode = noDietTestMode;
 	same(smmDTGarboArgsProblem(""), "", "no extra arguments is fine");
 	same(smmDTGarboArgsProblem("nobarf"), "", "a harmless argument is allowed");
 	check(smmDTGarboArgsProblem("ascend") != "", "ascend is refused");
@@ -265,9 +278,11 @@ void testGarbo() {
  check(!smmDTGarboFinalCompletion(18,17,true,true),"a successful command above the stop point does not finish the final spend-down");
  check(!smmDTGarboFinalCompletion(0,0,false,true) && !smmDTGarboFinalCompletion(0,0,true,false),"zero adventures cannot hide missing garbo completion or an unfinished encounter");
  check(!smmDTGarboFinalCompletion(-1,0,true,true) && !smmDTGarboFinalCompletion(0,-1,true,true),"invalid endpoint readings cannot complete final garbo");
-	same(smmDTGarboFinalCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo", "with nothing to hold, the last garbo run spends every adventure");
-	same(smmDTGarboFinalCommand("smmDailyGarbo", 17, ""), "smmDailyGarbo -17", "otherwise it leaves the stop point");
-	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf", "extra arguments follow, and plain garbo is the default");
+	same(smmDTGarboFinalCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo nodiet", "with nothing to hold, the last garbo run spends every adventure with nodiet");
+	same(smmDTGarboFinalCommand("smmDailyGarbo", 17, ""), "smmDailyGarbo -17 nodiet", "otherwise it leaves the stop point with nodiet");
+	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf nodiet", "extra arguments follow, and plain garbo with nodiet is the default");
+	same(smmDTGarboFinalCommand("garbo", 17, "nodiet"), "garbo -17 nodiet", "garbo.final does not duplicate nodiet");
+	same(smmDTGarboFinalCommand("garbo", 0, "", false), "garbo", "garbo.final omits nodiet when disabled");
 	same(smmDTDietCommand("execute"), "call diet.ash execute yes", "diet.ash is told yes: smmdaily never waits on a question");
 	same(smmDTDietCommand("execute fillBase"), "call diet.ash execute fillBase yes", "phase 1 diet fills base organs without leaving gaps for garbo");
 	same(smmDTDietCommand("turngen fillBase sweat"), "call diet.ash turngen fillBase sweat yes", "pre-garbo diet fills base organs, ready sweat and phase 2 turngen before garbo");
@@ -456,9 +471,34 @@ void testRegistry() {
 	foreach id in $strings[diet, forced.nc, diet.pregarbo, nightcap.before, diet.turngen, garbo.final, diet.finish, goodnight.adv, goodnight]
 		check(smmDTaskWanted(id), id + " runs in the legacy profile");
 	check(smmDTaskIndex["drip.prep"] < smmDTaskIndex["diet"], "the drippy nugget and wine go in before the diet fills the organs");
+	same(smmDLDripPrepGateReason(0, 15, true), "", "drip.prep runs when drippyJuice < needed and a Drip Museum rank gap is active");
+	same(smmDLDripPrepGateReason(14, 15, true), "", "drip.prep runs when drippyJuice is still short of needed with an active rank gap");
+	check(smmDLDripPrepGateReason(15, 15, true) != "", "drip.prep skips when drippyJuice already meets needed turns");
+	check(smmDLDripPrepGateReason(20, 15, true) != "", "drip.prep skips when drippyJuice exceeds needed turns");
+	check(smmDLDripPrepGateReason(0, 15, false) != "", "drip.prep skips when no Drip Museum rank gap is active");
+	check(smmDLDripPrepGateReason(20, 15, false) != "", "drip.prep skips when both drippyJuice is sufficient and no rank gap is active");
+	SmmDTask swordSeed = smmDTasks[smmDTaskIndex["sword.seed"]];
+	check(swordSeed.phase == 5 && swordSeed.spends_turns && swordSeed.need == 1 && !swordSeed.museum
+		&& smmDIsCriticalTask(swordSeed) && swordSeed.mode_plan == "on" && swordSeed.mode_legacy == "off",
+		"sword.seed is a critical 1-turn phase-5 task exempt from museumTurns");
+	same(smmDTasks[smmDTaskIndex["route.paid"]].do_fn, "smmDLRoutePaid", "route.paid excludes sword.seed so Stage 5 owns it");
+	check(smmDTaskIndex["forced.nc"] < smmDTaskIndex["sword.seed"]
+		&& smmDTaskIndex["sword.seed"] < smmDTaskIndex["diet.pregarbo"]
+		&& smmDTaskIndex["diet.pregarbo"] < smmDTaskIndex["garbo"],
+		"Stage 5 runs in order: forced.nc -> sword.seed -> diet.pregarbo -> garbo");
 	check(smmDTasks[smmDTaskIndex["diet.pregarbo"]].phase == 5 && !smmDTasks[smmDTaskIndex["diet.pregarbo"]].spends_turns
-		&& smmDTaskIndex["forced.nc"] < smmDTaskIndex["diet.pregarbo"] && smmDTaskIndex["diet.pregarbo"] < smmDTaskIndex["garbo"],
-		"diet.pregarbo runs in phase 5 after forced.nc and before garbo without spending turns");
+		&& !smmDIsCriticalTask(smmDTasks[smmDTaskIndex["diet.pregarbo"]]),
+		"diet.pregarbo stays optional in phase 5 without spending turns");
+	same(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 10, 50, false), "", "sword.seed is ready when route, Sword, locket, adventures and MP are available");
+	check(smmDTSwordSeedReadyFrom(false, true, true, 0, 0, 0, 10, 50, false) != "", "sword.seed skips when IoTM route is disabled");
+	check(smmDTSwordSeedReadyFrom(true, false, true, 0, 0, 0, 10, 50, false) != "", "sword.seed skips without Sword of S Words");
+	check(smmDTSwordSeedReadyFrom(true, true, false, 0, 0, 0, 10, 50, false) != "", "sword.seed skips without combat lover's locket");
+	check(smmDTSwordSeedReadyFrom(true, true, true, 3, 0, 0, 10, 50, false) != "", "sword.seed skips after 3 daily Sword target changes");
+	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 100, 0, 10, 50, false) != "", "sword.seed skips once Sword reaches 100 kills");
+	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 3, 10, 50, false) != "", "sword.seed skips once all 3 locket fights are used");
+	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 0, 50, false) != "", "sword.seed skips with 0 adventures");
+	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 10, 29, false) != "", "sword.seed skips under 30 MP");
+	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 10, 50, true) != "", "sword.seed skips when overdrunk");
 	check(smmDTaskIndex["garbo"] < smmDTaskIndex["nightcap.before"] && smmDTaskIndex["nightcap.before"] < smmDTaskIndex["diet.turngen"]
 		&& smmDTaskIndex["diet.turngen"] < smmDTaskIndex["garbo.final"] && smmDTaskIndex["garbo.final"] < smmDTaskIndex["diet.finish"]
 		&& smmDTaskIndex["diet.finish"] < smmDTaskIndex["goodnight.adv"] && smmDTaskIndex["goodnight.adv"] < smmDTaskIndex["goodnight"],

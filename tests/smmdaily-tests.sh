@@ -338,7 +338,7 @@ done
 
 prefs="$REPO/data/smm-prefs.txt"
 missing=0
-for line in "smm.TurnValue	4500" "smm.IR.maxPaidTurns	100" "smm.dailyGrind.sea	true" "smm.dailyGrind.stopForBounty	false" \
+for line in "smm.TurnValue	4500" "smm.IR.maxPaidTurns	100" "smm.daily.garboNoDiet	true" "smm.dailyGrind.sea	true" "smm.dailyGrind.stopForBounty	false" \
 	"smm.dailyGrind.useBanishers	true" "smm.dailyGrind.highItem	true" "smm.dailyGrind.dolphin	true" "smm.dailyGrind.gingerbreadItems	true" \
 	"smm.dailyGrind.beerLens	false" "libramSkillsSoftcore	none"; do
 	grep -qxF "$line" "$prefs" || { fail "data/smm-prefs.txt is missing: $line"; missing=1; }

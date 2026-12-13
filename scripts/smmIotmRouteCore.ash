@@ -1251,6 +1251,9 @@ void smmIRGenerateLocket() {
     }
 }
 
+boolean smmIRSkipSwordSeed;
+boolean smmIRSwordSeedOnly;
+
 void smmIRGenerateSwordSeed() {
     if (!have_familiar($familiar[Sword of S Words]) || get_property("_swordOfSWordsMonsterChanged").to_int()>=3
         || get_property("_swordOfSWordsKills").to_int()>=100 || count(cllMonstersFought(false))>=3
