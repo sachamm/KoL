@@ -19,7 +19,7 @@ int kFRTurnsPerRun = 30;
 // FantasyRealm Rubee Store). On 2026-12-11 and -12 the Dragonscale route ran
 // with no key: KoLmafia recorded The Old Rubee Mine as unlocked, the server
 // did not, and every visit came back empty.
-boolean [item] gkFRKeyRoutes = $items[denastified haunch, bad rum and good cola, Potion of Heroism, Rubee&trade;, the Ley Incursion's waist, Dragonscale breastplate];
+boolean [item] gkFRKeyRoutes = $items[denastified haunch, bad rum and good cola, Potion of Heroism, the Ley Incursion's waist, Dragonscale breastplate];
 int kFRKeyRubees = 10;
 
 // A key in hand, or enough Rubees to buy one.
