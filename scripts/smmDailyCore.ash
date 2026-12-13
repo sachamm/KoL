@@ -362,7 +362,10 @@ boolean smmDIsCriticalTask(SmmDTask t) {
 }
 
 // Rollover preparation, unfencing and the closing books still run after a
-// critical task is exhausted: the run skips to them instead of stopping.
+// critical task is exhausted: the run skips to them instead of stopping. None
+// of them spends the day: goodnight is ready only once the character is
+// already overdrunk (smmDTOverdrunkReady), so it never drinks the nightcap.
+// A failing teardown task blocks only itself and never stops the others.
 boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.book, close.report];
 boolean smmDTeardownOnly; // set for the rest of a run once a critical task is exhausted
 
@@ -727,7 +730,7 @@ void smmDRunTask(SmmDTask t) {
 			if (nextTries >= kSmmDCriticalMaxAttempts) {
 				markFailed = true;
 				exhausted = !fenceProblem;
-			} else if (!fenceProblem && !smmDTeardownOnly) {
+			} else if (!fenceProblem && !smmDTeardownOnly && !smmDIsTeardownTask(t)) {
 				smmDSetHaltKind("TASK_ABORT");
 				if (smmDStopRun == "") smmDStopRun = outcomeProblem + "; this task remains unfinished";
 			}
@@ -737,7 +740,7 @@ void smmDRunTask(SmmDTask t) {
 	} else if (t.repeatable && smmDTaskProblem != "" && !fenceProblem) {
 		if (smmDIsCriticalTask(t)) {
 			if (nextTries >= kSmmDCriticalMaxAttempts) exhausted = true;
-			else if (!smmDTeardownOnly) {
+			else if (!smmDTeardownOnly && !smmDIsTeardownTask(t)) {
 				smmDSetHaltKind("TASK_ABORT");
 				if (smmDStopRun == "") smmDStopRun = smmDTaskProblem + "; this task remains unfinished";
 			}

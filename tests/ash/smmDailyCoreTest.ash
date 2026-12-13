@@ -49,7 +49,9 @@ void stubGarbo() {
 	if (garboFenceFail) smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 }
 void stubR() { ran["r"] += 1; }
-void stubClose() { ran["close"] += 1; }
+boolean closeFail;
+void stubClose() { ran["close"] += 1; if (closeFail) { boolean unused = smmDCommandResult("close fixture", false); } }
+void stubCloseAfter() { ran["closeafter"] += 1; }
 void stubCritShort() { ran["critshort"] += 1; }
 boolean stubNeverDone() { return false; }
 boolean stubAlready() { return true; }
@@ -95,6 +97,7 @@ void fresh() {
 	notReady = "";
 	stopAfter = "";
 	critFail = false;
+	closeFail = false;
 	garboFail = false;
 	garboFenceFail = false;
 	leaveEncounter = false;
@@ -492,7 +495,7 @@ void testFaultContainment() {
  smmDRun("");
  check(ran["crit"] == 2 && ran["garbo"] == 0, "already-failed critical task keeps blocking subsequent runs before garbo");
  same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "already-failed critical task restores CRITICAL_EXHAUSTED on rerun");
- check(ran["close"] == 2 && ran["r"] == 0, "an exhausted critical task skips to teardown: close.report runs on both exhausted runs, t.r does not");
+ check(ran["close"] == 2 && ran["r"] == 0, "an exhausted critical task skips to teardown: close.book runs on both exhausted runs, t.r does not");
  check(journalCount("t.crit", "STOP") == 3, "each exhausted run journals one skip-to-teardown STOP");
  // Explicit retry unblocks it once fixed.
  critFail = false;
@@ -509,7 +512,7 @@ void testFaultContainment() {
  same(smmDGet("_smm.daily.haltKind"), "TASK_ABORT", "garbo attempt 1 classifies haltKind as TASK_ABORT");
  smmDRun("");
  check(ran["garbo"] == 2 && ran["r"] == 0, "garbo retries once then skips the non-teardown tasks after it");
- check(ran["close"] == 1, "close.report still runs after garbo is exhausted");
+ check(ran["close"] == 1, "close.book still runs after garbo is exhausted");
  check(ran["nb"] == 0, "non-teardown repeatable tasks are skipped after exhaustion");
  same(smmDGet("_smm.daily.failed.garbo"), smmDEpoch(), "garbo marked failed after kSmmDCriticalMaxAttempts (2)");
  same(smmDGet("_smm.daily.haltKind"), "CRITICAL_EXHAUSTED", "garbo exhaustion classifies haltKind as CRITICAL_EXHAUSTED");
@@ -551,6 +554,15 @@ void testFaultContainment() {
  same(smmDGet("_smm.daily.haltKind"), "", "a critical shortfall sets no halt kind");
  same(smmDGet("_smm.daily.failed.t.critshort"), "", "a critical shortfall is never marked failed");
  check(smmDGet("_smm.daily.tries.t.critshort").to_int() == 0, "a critical shortfall spends no attempt");
+
+ // 5c. A teardown task's first failure blocks only itself: the closing tasks
+ // after it still run and nothing is set up for a resume.
+ fresh();
+ closeFail = true;
+ smmDRun("");
+ check(ran["close"] == 1 && ran["closeafter"] == 1, "a failing close task does not stop the close tasks after it");
+ same(smmDGet("_smm.daily.haltKind"), "", "a teardown failure is not a TASK_ABORT");
+ closeFail = false;
 
  // 6. Invariant stops: preflight, open fight/choice, and unreconciled fence.
  fresh();
@@ -725,7 +737,8 @@ void main() {
  addStub(6, "t.nb", "", "", "stubNoBuy", "", "repeat nobuy", "on", "on");
 
  addStub(7, "t.bad", "", "", "stubCommandFailure", "", "", "off", "off");
- addStub(7, "close.report", "", "", "stubClose", "", "repeat nobuy", "on", "on");
+ addStub(7, "close.book", "", "", "stubClose", "", "repeat nobuy", "on", "on");
+ addStub(7, "close.report", "", "", "stubCloseAfter", "", "repeat nobuy", "on", "on");
  smmDSet("smm.daily.task.t.bad", "off");
 	testSettings();
 	testModes();
