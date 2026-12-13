@@ -5040,17 +5040,114 @@ boolean forcedNcFiesta() {
 	return true;
 }
 
-// Spikes and Avalanches need a fight to be cast in. Once the free fights and
-// free kills are gone, one paid Shadow Rift fight still pays for itself: the
-// noncombat it forces finishes a Rufus quest, and the lodestone gives about
-// 11 free Rift fights. smm.forcedNC.paidTurns=false turns this off.
+int kForcedNcPaidTurns = 3; // paid carrier fight + forced boss + lodestone turn
+
+int forcedNcPaidTurnsPerForce(string raw) {
+	string clean = smmForcedNcTrim(raw);
+	if (clean == "") return kForcedNcPaidTurns;
+	if (!create_matcher("^[0-9]+$", clean).find()) return kForcedNcPaidTurns;
+	int turns = clean.to_int();
+	return turns > 0 ? min(20, turns) : kForcedNcPaidTurns;
+}
+
+int forcedNcPaidTurnsPerForce() {
+	return forcedNcPaidTurnsPerForce(smmDGet("smm.forcedNC.paidTurnsPerForce"));
+}
+
+boolean forcedNcSignedNumber(string raw) {
+	string clean = smmForcedNcTrim(raw);
+	if (!create_matcher("^-?[0-9]+(?:\\.[0-9]+)?$", clean).find()) return false;
+	float value = clean.to_float();
+	return value >= -1000000000.0 && value <= 1000000000.0;
+}
+
+float forcedNcTurnValue() {
+	string raw = smmForcedNcTrim(smmDGet("smm.TurnValue"));
+	if (raw.is_integer() && raw.to_int() > 0) return raw.to_float();
+	return max(0.0, kTurnValue.to_float());
+}
+
+float forcedNcRiftValue();
+
+// Net Meat value of one paid-carrier Shadow Rift force (carrier fight + forced
+// noncombat/boss + lodestone). Shadow Affinity's ~11 free Rift fights come only
+// with the day's first Rufus quest (_shadowAffinityToday), which
+// grindRufusAndTheShadowRiftsForFreeHelper normally takes and spends before any
+// spike or Avalanche. After that, a paid carrier earns no new free fights:
+//   - When a fresh measured smm.forcedNC.<source>.paid.* profile is present
+//     (shadowValue, shadowMeasuredAt, shadowEvidence), that measured net value
+//     (already net of carrier/setup/turn costs) is used directly.
+//   - Otherwise, net value is forceValue - paidTurns * turnValue.
+float forcedNcPaidCarrierNetValue(boolean shadowAffinityToday, float forceValue, int paidTurns, float turnValue,
+		string measuredValueRaw, string measuredAtRaw, string measuredEvidence, int now, int maxAgeDays) {
+	if (paidTurns <= 0) return -1.0;
+	if (forcedNcSignedNumber(measuredValueRaw)
+		&& smmForcedNcFresh(smmForcedNcTimestamp(measuredAtRaw), now, maxAgeDays, measuredEvidence)) {
+		return smmForcedNcTrim(measuredValueRaw).to_float();
+	}
+	float cost = paidTurns * max(0.0, turnValue);
+	return forceValue - cost;
+}
+
+// Spikes and Avalanches need a fight to be cast in. Once free fights and free
+// kills are gone, a paid Shadow Rift carrier costs the carrier fight, the
+// forced boss and the lodestone turn (kForcedNcPaidTurns, default 3), and only
+// the day's first Rufus quest (_shadowAffinityToday == false) grants Shadow
+// Affinity's ~11 free Rift fights. Gate paid carriers on smm.forcedNC.paidTurns,
+// sobriety, enough adventures and smmRPSpendable("turns.paid"), and positive
+// net value (from a fresh measured smm.forcedNC.<source>.paid.* profile when
+// configured, otherwise forceValue - paidTurns * turnValue; an unmeasured
+// carryover quest with !_shadowAffinityToday is also allowed once).
+boolean forcedNcPaidFightAllowed(string paidTurnsPref, int adventures, int inebriety, int inebrietyLimit,
+		int spendablePaidTurns, boolean shadowAffinityToday, float forceValue, int paidTurns, float turnValue,
+		string measuredValueRaw, string measuredAtRaw, string measuredEvidence, int now, int maxAgeDays) {
+	if (paidTurnsPref == "false") return false;
+	if (paidTurns <= 0 || adventures < paidTurns || inebriety > inebrietyLimit) return false;
+	if (spendablePaidTurns < paidTurns) return false;
+	boolean hasFreshMeasured = forcedNcSignedNumber(measuredValueRaw)
+		&& smmForcedNcFresh(smmForcedNcTimestamp(measuredAtRaw), now, maxAgeDays, measuredEvidence);
+	if (hasFreshMeasured) return smmForcedNcTrim(measuredValueRaw).to_float() > 0.0;
+	if (!shadowAffinityToday) return true;
+	return forcedNcPaidCarrierNetValue(shadowAffinityToday, forceValue, paidTurns, turnValue,
+		measuredValueRaw, measuredAtRaw, measuredEvidence, now, maxAgeDays) > 0.0;
+}
+
+boolean forcedNcPaidFightAllowed(string usesPref) {
+	int paidTurns = forcedNcPaidTurnsPerForce();
+	int spendable = smmRPSpendable("turns.paid", smmRPOwner(), smmRPLiveResources(), smmRPReservations());
+	boolean shadowAffinityToday = smmDGet("_shadowAffinityToday").to_boolean();
+	string prefix = smmForcedNcProfile(usesPref, "paid");
+	string measuredVal = prefix != "" ? smmDGet(prefix + "shadowValue") : "";
+	string measuredAt = prefix != "" ? smmDGet(prefix + "shadowMeasuredAt") : "";
+	string measuredEvidence = prefix != "" ? smmDGet(prefix + "shadowEvidence") : "";
+	int now = now_to_int() / 1000;
+	int maxAge = smmForcedNcMaxAgeDays(smmDGet("smm.forcedNC.valueMaxAgeDays"));
+	return forcedNcPaidFightAllowed(
+		smmDGet("smm.forcedNC.paidTurns"),
+		my_adventures(),
+		my_inebriety(),
+		inebriety_limit(),
+		spendable,
+		shadowAffinityToday,
+		forcedNcRiftValue(),
+		paidTurns,
+		forcedNcTurnValue(),
+		measuredVal,
+		measuredAt,
+		measuredEvidence,
+		now,
+		maxAge
+	);
+}
+
 boolean forcedNcPaidFightAllowed() {
-	return get_property("smm.forcedNC.paidTurns") != "false" && my_adventures() > 0 && my_inebriety() <= inebriety_limit();
+	return forcedNcPaidFightAllowed("");
 }
 boolean forcedNcCarrierTarget(string usesPref,string carrierKind,AdventureRecord carrier);
 
 // One paid Rift fight with the given key set (the consult script casts the
-// skill and clears it), then the forced noncombat and the free Rift fights.
+// skill and clears it), then the forced noncombat and any Shadow Affinity
+// follow-up (only the day's first Rufus quest grants Shadow Affinity).
 // Returns false when the cast or carrier's outcome could not be confirmed.
 boolean forcedNcPaidFight(string key, string what, int usedBefore, string usesPref) {
 	print("no free fight left: using a paid Shadow Rift fight to cast " + what, "green");
@@ -5114,7 +5211,7 @@ ForcedNcTarget parseForcedNcTarget(string entry) {
 // items, so a Rift force is worth about 15,000 (docs/resource-ledger.md).
 float kForcedNcRiftValue = 15000.0;
 float forcedNcRiftValue() {
-	string v = get_property("smm.forcedNC.riftValue");
+	string v = smmDGet("smm.forcedNC.riftValue");
 	return v.is_integer() ? v.to_float() : kForcedNcRiftValue;
 }
 
@@ -5392,7 +5489,7 @@ void grindRufusAndTheShadowRiftsForFree() {
 	set_property("_smm.kSpikolodonNextCombat", "false");
 
 	// then paid fights
-	while (ownParka && spikolodonSpikesUsed() < 5 && questStage("questRufus") == 0 && forcedNcPaidFightAllowed()) {
+	while (ownParka && spikolodonSpikesUsed() < 5 && questStage("questRufus") == 0 && forcedNcPaidFightAllowed("_spikolodonSpikeUses")) {
 		if (!forcedNcPaidFight("_smm.kSpikolodonNextCombat", "spikolodon spikes", spikolodonSpikesUsed(), "_spikolodonSpikeUses")) return;
 	}
 
@@ -5418,14 +5515,14 @@ void grindRufusAndTheShadowRiftsForFree() {
 		grindRufusAndTheShadowRiftsForFreeHelper();
 		assert(questStage("questRufus") == 0, "grindRufusAndTheShadowRiftsForFree: Avalanche: we haven't started the quest!");
 	}
-	while (haveSki && avalanchesUsed() < 3 && questStage("questRufus") == 0 && forcedNcPaidFightAllowed()) {
+	while (haveSki && avalanchesUsed() < 3 && questStage("questRufus") == 0 && forcedNcPaidFightAllowed("_mcHugeLargeAvalancheUses")) {
 		if (!forcedNcPaidFight(kAvalancheNextCombatKey, "McHugeLarge Avalanche", avalanchesUsed(), "_mcHugeLargeAvalancheUses")) return;
 	}
 
 	// running out of free combats and free kills before the spikes is normal; leftover spikes are a
 	// missed opportunity. This differs from an attempted but unconfirmed cast,
 	// which stops above before another carrier or target can consume resources.
-	cprint(ownParka && spikolodonSpikesUsed() < 5, "grindRufusAndTheShadowRiftsForFree: " + (5 - spikolodonSpikesUsed()) + " spikolodon spikes left unused: no free combats (" + freeCombatsAvailable() + ") or free kills (" + instaKillsAvailable() + ") left to trigger them, and no paid fight (smm.forcedNC.paidTurns, adventures, sobriety)", "orange");
+	cprint(ownParka && spikolodonSpikesUsed() < 5, "grindRufusAndTheShadowRiftsForFree: " + (5 - spikolodonSpikesUsed()) + " spikolodon spikes left unused: no free combats (" + freeCombatsAvailable() + ") or free kills (" + instaKillsAvailable() + ") left to trigger them, and no paid fight authorized (smm.forcedNC.paidTurns, net value, turns.paid budget, adventures, sobriety)", "orange");
 
 
 	// CINCHO DE MAYO: first the day's chosen targets, then the Rift

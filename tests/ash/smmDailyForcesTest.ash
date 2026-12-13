@@ -257,6 +257,55 @@ void main() {
  fresh(); forcedNcTestLaunch = "declineBeatenUpFixture"; postLaunchBeatenUp = 3;
  check(!forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && !forcedNcCarrierUnavailable && forcedNcFailure != "", "Beaten Up after a declined carrier blocks free-carrier reselection");
 
+ // --- Paid forced-NC carrier valuation and turns.paid gating (#276) ---------
+ check(forcedNcPaidTurnsPerForce("") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("2") == 2 && forcedNcPaidTurnsPerForce("25") == 20, "paid turns per force defaults to 3 and clamps to [1, 20]");
+ check(forcedNcPaidTurnsPerForce("0") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("-2") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("3a") == kForcedNcPaidTurns, "invalid paid turns per force falls back to default");
+ check(forcedNcSignedNumber("1500") && forcedNcSignedNumber(" -1500.5 ") && forcedNcSignedNumber("0") && !forcedNcSignedNumber("15k") && !forcedNcSignedNumber("-1000000001"), "signed numeric parser accepts bounded signed decimals only");
+
+ int now = 1800000000;
+ string freshAt = (now - 100).to_string();
+ string staleAt = (now - 31 * 86400).to_string();
+ string futureAt = (now + 100).to_string();
+
+ // Unmeasured net value after _shadowAffinityToday: forceValue - paidTurns * turnValue
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, 3, 4500.0, "", "", "", now, 30) == 1500.0, "unmeasured paid carrier net value subtracts 3 paid turns at 4500");
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, 3, 5000.0, "", "", "", now, 30) == 0.0, "unmeasured paid carrier breaks even at 5000/turn");
+ check(forcedNcPaidCarrierNetValue(true, 12000.0, 3, 4500.0, "", "", "", now, 30) == -1500.0, "unmeasured paid carrier is negative when forceValue < paidTurns * turnValue");
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, 0, 4500.0, "", "", "", now, 30) < 0.0, "non-positive paidTurns fails closed");
+
+ // Measured smm.forcedNC.<source>.paid.* profile overrides formula when fresh
+ check(forcedNcPaidCarrierNetValue(true, 12000.0, 3, 5000.0, "2500", freshAt, "measured paid rift", now, 30) == 2500.0, "fresh measured positive paid profile overrides formula");
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, 3, 4500.0, "-1200", freshAt, "measured paid rift", now, 30) == -1200.0, "fresh measured negative paid profile overrides formula");
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, 3, 4500.0, "-1200", staleAt, "stale paid rift", now, 30) == 1500.0, "stale measured paid profile falls back to formula");
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, 3, 4500.0, "-1200", futureAt, "future paid rift", now, 30) == 1500.0, "future measured paid profile falls back to formula");
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, 3, 4500.0, "-1200", freshAt, "   ", now, 30) == 1500.0, "blank-evidence measured paid profile falls back to formula");
+
+ // forcedNcPaidFightAllowed decision gates
+ check(forcedNcPaidFightAllowed("", 10, 10, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "net-positive paid carrier allowed with adventures and turns.paid budget");
+ check(!forcedNcPaidFightAllowed("false", 10, 10, 14, 10, false, 15000.0, 3, 4500.0, "", "", "", now, 30), "smm.forcedNC.paidTurns=false refuses even before first Shadow Affinity");
+ check(!forcedNcPaidFightAllowed("", 10, 15, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "overdrunk character refuses paid carrier");
+ check(!forcedNcPaidFightAllowed("", 2, 10, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "fewer adventures than paidTurns refuses paid carrier");
+ check(!forcedNcPaidFightAllowed("", 10, 10, 14, 2, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "resource planner turns.paid below paidTurns refuses paid carrier");
+ check(!forcedNcPaidFightAllowed("", 10, 10, 14, 0, false, 15000.0, 3, 4500.0, "", "", "", now, 30), "turns.paid gate still applies before first Shadow Affinity");
+
+ // After _shadowAffinityToday: no free Rift fights are assumed
+ check(!forcedNcPaidFightAllowed("", 10, 10, 14, 10, true, 15000.0, 3, 5000.0, "", "", "", now, 30), "after Shadow Affinity, break-even unmeasured paid carrier is refused");
+ check(!forcedNcPaidFightAllowed("", 10, 10, 14, 10, true, 12000.0, 3, 4500.0, "", "", "", now, 30), "after Shadow Affinity, net-negative unmeasured paid carrier is refused");
+ check(forcedNcPaidFightAllowed("", 10, 10, 14, 10, true, 12000.0, 3, 5000.0, "2500", freshAt, "measured paid rift", now, 30), "after Shadow Affinity, fresh positive measured paid profile authorizes paid carrier");
+ check(!forcedNcPaidFightAllowed("", 10, 10, 14, 10, true, 15000.0, 3, 4500.0, "0", freshAt, "measured paid rift", now, 30), "after Shadow Affinity, fresh zero measured paid profile refuses paid carrier");
+ check(!forcedNcPaidFightAllowed("", 10, 10, 14, 10, true, 15000.0, 3, 4500.0, "-500", freshAt, "measured paid rift", now, 30), "after Shadow Affinity, fresh negative measured paid profile refuses paid carrier");
+
+ // Before _shadowAffinityToday (e.g. carried-over Rufus quest): first Rufus quest unlocks 11 free Rift fights
+ check(forcedNcPaidFightAllowed("", 10, 10, 14, 10, false, 12000.0, 3, 5000.0, "", "", "", now, 30), "unmeasured carryover quest before Shadow Affinity is allowed when budgeted");
+ check(!forcedNcPaidFightAllowed("", 10, 10, 14, 10, false, 12000.0, 3, 5000.0, "-500", freshAt, "measured paid rift", now, 30), "fresh negative measured paid profile still refuses even before Shadow Affinity");
+
+ // Logged-out live wrappers fail closed (0 adventures / 0 turns.paid)
+ fresh();
+ check(!forcedNcPaidFightAllowed() && !forcedNcPaidFightAllowed("_spikolodonSpikeUses") && !forcedNcPaidFightAllowed("_mcHugeLargeAvalancheUses"), "logged-out paid carrier wrappers refuse before spending turns");
+
+ // Clara's bell pool entry is guarded on available_amount() > 0 (unowned while logged out)
+ check(!smmDTPoolOwned(smmDTParsePool("Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force")), "unowned Clara's bell is gated by available_amount() > 0");
+
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);
 }
