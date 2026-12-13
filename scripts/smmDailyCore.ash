@@ -823,6 +823,14 @@ void smmDRun(string selector) {
 			if (!smmDSelected(t, selector)) continue;
 			if (!dry && smmDTeardownOnly && !smmDIsTeardownTask(t)) {
 				print("smmDaily: " + t.id + ": skipped, a critical task is exhausted for today.", "orange");
+				if (smmDSetting("halt") == t.id) {
+					// Consume the operator halt here, or it would fire on a later day.
+					smmDSet("smm.daily.halt", "");
+					smmDSetHaltKind("HALT");
+					smmDLog(t.id, "STOP", "smm.daily.halt");
+					print("smmDaily: stopped at " + t.id + " (smm.daily.halt).", "orange");
+					break;
+				}
 				continue;
 			}
 			if (!dry) smmDRestoreCombatScript();

@@ -535,6 +535,18 @@ void testFaultContainment() {
  check(ran["garbo"] == 1 && ran["r"] == 0, "operator halt on a first critical failure stops the run");
  same(smmDGet("_smm.daily.haltKind"), "HALT", "an operator halt on a first critical failure is HALT, not TASK_ABORT");
  same(smmDGet("smm.daily.halt"), "", "and the operator halt clears itself");
+ // An operator halt naming a task that teardown-only mode skips is consumed
+ // today, not carried to a later day.
+ fresh();
+ garboFail = true;
+ smmDSet("smm.daily.task.garbo", "on");
+ smmDRun("");
+ smmDRun("");
+ smmDSet("smm.daily.halt", "t.r");
+ smmDRun("");
+ check(ran["r"] == 0, "the halted task is still skipped in teardown-only mode");
+ same(smmDGet("smm.daily.halt"), "", "an operator halt on a skipped task is consumed");
+ same(smmDGet("_smm.daily.haltKind"), "HALT", "an operator halt on a skipped task is HALT");
 
  // 5. Hard-aborted critical task -> resume -> retried once -> second failure marks
  // CRITICAL_EXHAUSTED and blocks subsequent runs.
