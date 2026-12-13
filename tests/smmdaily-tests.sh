@@ -233,7 +233,7 @@ if grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' <<<"$out" && grep -q '^SMM_DAILY_COMMAN
 else fail "production command-file abort protocol did not preserve final reporting"; tail -16 <<<"$out"; fi
 
 out="$(mafia "smmDailyJournalFailureTest")"
-if grep -q "could not write the journal" <<<"$out" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" <<<"$out"; then pass "journal failure stops before the task action"
+if grep -q "could not write the journal" <<<"$out" && grep -q "SMM_DAILY_HALT_INVARIANT" <<<"$out" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" <<<"$out"; then pass "journal failure stops before the task action"
 else fail "journal failure did not prevent the task action"; fi
 
 out="$(mafia "smmDailyJournalGapTest")"
@@ -269,11 +269,17 @@ for scenario in write garbo pending ambiguous corrupt conflict; do
   conflict) expected="conflicting fence records"; moves=0 ;;
  esac
  out="$(mafia "smmDailyFenceFailureTest $scenario")"
- if grep -q "$expected" <<<"$out" && grep -q "FENCE_TEST_MOVES $moves" <<<"$out" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' <<<"$out"; then
+ if grep -q "$expected" <<<"$out" && grep -q "FENCE_TEST_MOVES $moves" <<<"$out" && grep -q "FENCE_TEST_HALT INVARIANT" <<<"$out" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' <<<"$out"; then
   if [ "$scenario" != garbo ] || grep -q 'FENCE_TEST_RESTORED true fixture-original' <<<"$out"; then pass "fence $scenario fails closed with correct cleanup"
   else fail "garbo settings not restored on fence abort"; fi
  else fail "fence $scenario did not stop safely"; tail -12 <<<"$out"; fi
 done
+
+# An operator halt on a task that aborts outright is recorded as HALT, so the
+# runner's bounded resume leaves the account stopped (#269).
+out="$(mafia "smmDailyHaltAbortTest")"
+if grep -q 'halt-abort fixture' <<<"$out" && grep -q 'HALT_ABORT_KIND HALT' <<<"$out" && grep -q 'HALT_ABORT_SETTING \[\]' <<<"$out" && ! grep -q 'UNSAFE_TASK_EXECUTED' <<<"$out"; then pass "an operator halt on an aborting task records HALT and is consumed"
+else fail "operator halt on an aborting task"; tail -12 <<<"$out"; fi
 
 # --- 3. the plan prints logged out, start to finish --------------------------
 

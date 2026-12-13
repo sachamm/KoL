@@ -129,7 +129,7 @@ void main() {
  check(!forcedNcFiesta() && forcedNcFailure != "", "false skill result remains unconfirmed even when state changed");
  fresh(); delta = 0;
  SmmDTask t = smmDNewTask("force.fixture", 5, "synthetic launch then target");
- t.do_fn = "workerFixture"; t.mode_plan = "on";
+ t.do_fn = "workerFixture"; t.mode_plan = "on"; t.critical = true;
  smmDRunTask(t);
  check(targets == 0 && launches == 1, "failed launch never dispatches its target adventure");
  check(smmDGet("_smm.daily.done.force.fixture") == "" && smmDGet("_smm.daily.error.force.fixture") != "", "failed launch leaves the daily task unfinished");
