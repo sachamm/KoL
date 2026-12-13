@@ -1,0 +1,300 @@
+// smmDailyMetrics: versioned atomic daily metrics ledger (schema v1).
+// See docs/maximize-daily-goals-plan.md (§5.3).
+//
+// Zero-import pure leaf module: owns the versioned TSV schema, atomic dual-file
+// (-backup.txt + primary) load/upsert with corruption recovery, TSV delimiter
+// sanitization, and pure session-log Barf Mountain / garbo calibration math.
+
+int kSmmDailyMetricsSchemaVersion = 1;
+// 1 map key (epoch) + 35 record fields = 36 tab-separated columns (35 tabs).
+int kSmmDailyMetricsTabCount = 35;
+
+string smmDailyMetricsFileOverride; // offline tests only
+boolean smmDailyMetricsTestRejectWrite; // offline tests only
+boolean smmDailyMetricsTestRejectPrimaryWrite; // offline tests only
+
+record SmmDailyMetricsRow {
+	// Status
+	int schemaVersion;
+	string epoch;
+	int runCount;
+	string runResult;
+	string quarantinedTasks;
+	string failedTasks;
+
+	// Turns
+	int turnsTotal;
+	int turnsMuseum;
+	int turnsCompletion;
+	int turnsForcedNC;
+	int turnsGarbo;
+	int turnsOverdrunk;
+
+	// Cash & D4 Spend
+	int startMeat;
+	int endMeat;
+	int netMeat;
+	int shopReceipts;
+	int garboSpend;
+	int dietBought;
+	int dietNonMall;
+	int nonGarboOperating;
+	int collectionSpent;
+	int allowanceRemaining;
+
+	// Calibration
+	float garboTotalMeatPerTurn;
+	float barfRawMeatPerTurn;
+	int barfTurns;
+	int swordKills;
+	int saberUses;
+	int forcedNCUsed;
+	int riftYieldEst;
+	int heartstoneLetters;
+	int leprecondoPieces;
+	int locketNew;
+	int museumDeltaCopies;
+	int museumVerifiedRanks;
+	int cStarPlacePrice;
+};
+
+record SmmBarfSample {
+	int turns;
+	int rawMeat;
+	float rawMeatPerTurn;
+};
+
+// ---------------------------------------------------------------------------
+// Versioned filenames
+
+string smmDailyMetricsFile(int playerId) {
+	if (smmDailyMetricsFileOverride != "") return smmDailyMetricsFileOverride;
+	return "smm-daily-metrics-v1-" + playerId + ".txt";
+}
+
+string smmDailyMetricsFile() {
+	return smmDailyMetricsFile(my_id().to_int());
+}
+
+string smmDailyMetricsBackupFile(int playerId) {
+	string fileName = smmDailyMetricsFile(playerId);
+	if (fileName.ends_with(".txt")) return fileName.substring(0, length(fileName) - 4) + "-backup.txt";
+	return fileName + "-backup.txt";
+}
+
+string smmDailyMetricsBackupFile() {
+	return smmDailyMetricsBackupFile(my_id().to_int());
+}
+
+// ---------------------------------------------------------------------------
+// TSV sanitization, copying & validation
+
+string smmDailyMetricsSanitize(string text) {
+	if (text == "") return "";
+	string clean = text.replace_string("\t", " ");
+	clean = clean.replace_string("\r", " ");
+	clean = clean.replace_string("\n", " ");
+	return clean;
+}
+
+SmmDailyMetricsRow smmDailyMetricsCopy(SmmDailyMetricsRow src) {
+	SmmDailyMetricsRow copy;
+	copy.schemaVersion = src.schemaVersion;
+	copy.epoch = src.epoch;
+	copy.runCount = src.runCount;
+	copy.runResult = src.runResult;
+	copy.quarantinedTasks = src.quarantinedTasks;
+	copy.failedTasks = src.failedTasks;
+
+	copy.turnsTotal = src.turnsTotal;
+	copy.turnsMuseum = src.turnsMuseum;
+	copy.turnsCompletion = src.turnsCompletion;
+	copy.turnsForcedNC = src.turnsForcedNC;
+	copy.turnsGarbo = src.turnsGarbo;
+	copy.turnsOverdrunk = src.turnsOverdrunk;
+
+	copy.startMeat = src.startMeat;
+	copy.endMeat = src.endMeat;
+	copy.netMeat = src.netMeat;
+	copy.shopReceipts = src.shopReceipts;
+	copy.garboSpend = src.garboSpend;
+	copy.dietBought = src.dietBought;
+	copy.dietNonMall = src.dietNonMall;
+	copy.nonGarboOperating = src.nonGarboOperating;
+	copy.collectionSpent = src.collectionSpent;
+	copy.allowanceRemaining = src.allowanceRemaining;
+
+	copy.garboTotalMeatPerTurn = src.garboTotalMeatPerTurn;
+	copy.barfRawMeatPerTurn = src.barfRawMeatPerTurn;
+	copy.barfTurns = src.barfTurns;
+	copy.swordKills = src.swordKills;
+	copy.saberUses = src.saberUses;
+	copy.forcedNCUsed = src.forcedNCUsed;
+	copy.riftYieldEst = src.riftYieldEst;
+	copy.heartstoneLetters = src.heartstoneLetters;
+	copy.leprecondoPieces = src.leprecondoPieces;
+	copy.locketNew = src.locketNew;
+	copy.museumDeltaCopies = src.museumDeltaCopies;
+	copy.museumVerifiedRanks = src.museumVerifiedRanks;
+	copy.cStarPlacePrice = src.cStarPlacePrice;
+	return copy;
+}
+
+SmmDailyMetricsRow smmDailyMetricsSanitizeRow(SmmDailyMetricsRow src) {
+	SmmDailyMetricsRow clean = smmDailyMetricsCopy(src);
+	clean.epoch = smmDailyMetricsSanitize(clean.epoch);
+	clean.runResult = smmDailyMetricsSanitize(clean.runResult);
+	clean.quarantinedTasks = smmDailyMetricsSanitize(clean.quarantinedTasks);
+	clean.failedTasks = smmDailyMetricsSanitize(clean.failedTasks);
+	return clean;
+}
+
+boolean smmDailyMetricsRowValid(string key, SmmDailyMetricsRow row) {
+	if (key == "" || row.epoch == "" || key != row.epoch) return false;
+	if (create_matcher("^[ \\t\\r\\n]*$", row.epoch).find()) return false;
+	if (row.schemaVersion != kSmmDailyMetricsSchemaVersion) return false;
+	if (row.runCount < 1) return false;
+	return true;
+}
+
+// Strict structural + schema validation before trusting file_to_map(): catches
+// truncated TSV rows, wrong column counts, empty trailing columns, and wrong
+// schemaVersion values that file_to_map() would otherwise silently default-fill.
+boolean smmDailyMetricsReadFile(string fileName, SmmDailyMetricsRow [string] out) {
+	clear(out);
+	string raw = file_to_buffer(fileName).to_string();
+	if (raw == "") return false;
+	int expectedRows = 0;
+	foreach i, line in raw.split_string("\n") {
+		if (line.ends_with("\r")) line = line.substring(0, length(line) - 1);
+		if (line == "") continue;
+		int tabs = length(line) - length(line.replace_string("\t", ""));
+		if (tabs != kSmmDailyMetricsTabCount) return false;
+		if (!create_matcher("\\t-?[0-9]+$", line).find()) return false;
+		expectedRows += 1;
+	}
+	if (expectedRows == 0) return false;
+	if (!file_to_map(fileName, out) || count(out) != expectedRows) {
+		clear(out);
+		return false;
+	}
+	foreach key, row in out {
+		if (!smmDailyMetricsRowValid(key, row)) {
+			clear(out);
+			return false;
+		}
+	}
+	return true;
+}
+
+int smmDailyMetricsTotalRuns(SmmDailyMetricsRow [string] rows) {
+	int total = 0;
+	foreach key, row in rows total += row.runCount;
+	return total;
+}
+
+// ---------------------------------------------------------------------------
+// Atomic dual-file load & idempotent epoch upsert
+
+SmmDailyMetricsRow [string] smmDailyMetricsLoad(int playerId) {
+	SmmDailyMetricsRow [string] primary;
+	SmmDailyMetricsRow [string] backup;
+	boolean primaryOk = smmDailyMetricsReadFile(smmDailyMetricsFile(playerId), primary);
+	boolean backupOk = smmDailyMetricsReadFile(smmDailyMetricsBackupFile(playerId), backup);
+	if (primaryOk && backupOk) {
+		if (count(backup) > count(primary)
+			|| (count(backup) == count(primary) && smmDailyMetricsTotalRuns(backup) > smmDailyMetricsTotalRuns(primary))) {
+			return backup;
+		}
+		return primary;
+	}
+	if (primaryOk) return primary;
+	if (backupOk) return backup;
+	SmmDailyMetricsRow [string] empty;
+	return empty;
+}
+
+SmmDailyMetricsRow [string] smmDailyMetricsLoad() {
+	return smmDailyMetricsLoad(my_id().to_int());
+}
+
+boolean smmDailyMetricsUpsert(SmmDailyMetricsRow row, int playerId) {
+	SmmDailyMetricsRow saved = smmDailyMetricsSanitizeRow(row);
+	if (saved.epoch == "" || create_matcher("^ *$", saved.epoch).find()) return false;
+	if (saved.schemaVersion == 0) saved.schemaVersion = kSmmDailyMetricsSchemaVersion;
+	if (saved.schemaVersion != kSmmDailyMetricsSchemaVersion) return false;
+
+	string primaryPath = smmDailyMetricsFile(playerId);
+	string backupPath = smmDailyMetricsBackupFile(playerId);
+	SmmDailyMetricsRow [string] ledger = smmDailyMetricsLoad(playerId);
+	// Refuse to clobber non-empty unreadable/incompatible files when neither copy is valid.
+	if (count(ledger) == 0 && (file_to_buffer(primaryPath).length() > 0 || file_to_buffer(backupPath).length() > 0)) {
+		print("smmDailyMetrics: refusing to overwrite unreadable or incompatible metrics ledger " + primaryPath, "orange");
+		return false;
+	}
+
+	if (ledger contains saved.epoch) {
+		saved.runCount = max(1, ledger[saved.epoch].runCount) + 1;
+	} else {
+		saved.runCount = 1;
+	}
+	ledger[saved.epoch] = saved;
+
+	if (smmDailyMetricsTestRejectWrite) return false;
+	if (!map_to_file(ledger, backupPath)) return false;
+	if (smmDailyMetricsTestRejectPrimaryWrite) return false;
+	if (!map_to_file(ledger, primaryPath)) return false;
+	return true;
+}
+
+boolean smmDailyMetricsUpsert(SmmDailyMetricsRow row) {
+	return smmDailyMetricsUpsert(row, my_id().to_int());
+}
+
+// ---------------------------------------------------------------------------
+// Pure calibration parsers & helpers
+
+// Parses strictly Barf Mountain encounter blocks from a KoLmafia session log:
+//   [12345] Barf Mountain
+//   ...
+//   You gain 4,592 Meat
+// Ends each Barf block at the next encounter header (^[N] ...) or blank line,
+// counting distinct turn numbers so 0-turn free fights do not inflate paid Barf
+// turns (matching tools/measure_turn_value.py). Never counts non-Barf zones or
+// post-combat wallet/item Meat gains separated by a blank line.
+SmmBarfSample smmDailyMetricsParseBarf(string sessionLog) {
+	SmmBarfSample sample;
+	if (sessionLog == "") return sample;
+	boolean inBarf = false;
+	boolean [int] seenTurns;
+	foreach i, rawLine in sessionLog.split_string("\n") {
+		string line = rawLine.ends_with("\r") ? rawLine.substring(0, length(rawLine) - 1) : rawLine;
+		if (create_matcher("^[ \\t]*$", line).find()) {
+			inBarf = false;
+			continue;
+		}
+		matcher header = create_matcher("^\\[([0-9]+)\\][ \\t]+(.+?)[ \\t]*$", line);
+		if (header.find()) {
+			if (group(header, 2) == "Barf Mountain") {
+				inBarf = true;
+				seenTurns[group(header, 1).to_int()] = true;
+			} else {
+				inBarf = false;
+			}
+			continue;
+		}
+		if (!inBarf) continue;
+		matcher gain = create_matcher("^You gain ([0-9,]+) Meat\\.?[ \\t]*$", line);
+		if (gain.find()) {
+			int amount = group(gain, 1).to_int();
+			if (amount > 0) sample.rawMeat += amount;
+		}
+	}
+	sample.turns = count(seenTurns);
+	sample.rawMeatPerTurn = sample.turns > 0 ? to_float(sample.rawMeat) / to_float(sample.turns) : 0.0;
+	return sample;
+}
+
+float smmDailyMetricsGarboMeatPerTurn(int meat, int turns) {
+	return turns > 0 ? to_float(meat) / to_float(turns) : 0.0;
+}
