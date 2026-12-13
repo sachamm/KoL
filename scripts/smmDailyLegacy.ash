@@ -412,17 +412,44 @@ void smmDLGoodNightExcess() { burnOverdrunkExcess(); }
 
 void smmDLGoodNightAdv() { smmDLGoodNightRoute(); }
 
+boolean smmDLGoodNightNeedsRedress(int turnsBefore, int turnsAfter, int advBefore, int advAfter, string outfitBefore, string outfitAfter) {
+	return turnsAfter > turnsBefore || advAfter < advBefore || outfitAfter != outfitBefore;
+}
+
+boolean smmDLGoodNightNeedsRedress(int turnsBefore, int turnsAfter, int advBefore, int advAfter) {
+	return smmDLGoodNightNeedsRedress(turnsBefore, turnsAfter, advBefore, advAfter, "", "");
+}
+
+string smmDLGoodNightOutfitKey() {
+	buffer key;
+	key.append(my_familiar().to_string());
+	foreach sl in $slots[hat, weapon, off-hand, back, shirt, pants, acc1, acc2, acc3, familiar] {
+		key.append("|");
+		key.append(equipped_item(sl).to_string());
+	}
+	return key.to_string();
+}
+
 // good_night's burnFreeTurnGen (chocolates, essential tofu, the Mayam
 // calendar, the latte refill) can add adventures after good_night_adv's
-// rollover check, so check again.
+// rollover check, so check again. Any excess sink that spends a turn or
+// changes gear/familiar (such as garbo or smmHallo) requires re-dressing for
+// rollover afterwards so the rollover outfit is always the last outfit change.
 void smmDLGoodNight() {
 	good_night();
 	if (forcedNcFailure != "") { smmDTaskProblem = forcedNcFailure; return; }
 	// spending the excess takes turns: not inside the rollover buffer
-	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60)
+	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 		print("goodnight: too close to rollover to spend the adventures that would pass the cap", "orange");
-	else
-		burnOverdrunkExcess();
+		return;
+	}
+	int turnsBefore = total_turns_played();
+	int advBefore = my_adventures();
+	string outfitBefore = smmDLGoodNightOutfitKey();
+	burnOverdrunkExcess();
+	if (smmDLGoodNightNeedsRedress(turnsBefore, total_turns_played(), advBefore, my_adventures(), outfitBefore, smmDLGoodNightOutfitKey())) {
+		boolean unused = smmGoodNightDressRollover();
+	}
 }
 
 // ---------------------------------------------------------------------------
