@@ -233,7 +233,7 @@ if grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' <<<"$out" && grep -q '^SMM_DAILY_COMMAN
 else fail "production command-file abort protocol did not preserve final reporting"; tail -16 <<<"$out"; fi
 
 out="$(mafia "smmDailyJournalFailureTest")"
-if grep -q "could not write the journal" <<<"$out" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" <<<"$out"; then pass "journal failure stops before the task action"
+if grep -q "could not write the journal" <<<"$out" && grep -q "SMM_DAILY_HALT_INVARIANT" <<<"$out" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" <<<"$out"; then pass "journal failure stops before the task action"
 else fail "journal failure did not prevent the task action"; fi
 
 out="$(mafia "smmDailyJournalGapTest")"

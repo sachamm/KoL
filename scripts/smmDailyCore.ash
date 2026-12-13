@@ -53,6 +53,13 @@ void smmDSetHaltKind(string kind) {
 	if (kind != "") print("SMM_DAILY_HALT_" + kind, kind == "INVARIANT" || kind == "CRITICAL_EXHAUSTED" ? "red" : "orange");
 }
 
+// A journal that cannot be read or written is an invariant breach: classify it
+// before aborting, so the runner neither resumes nor changes gear afterwards.
+void smmDJournalAbort(string message) {
+	smmDSetHaltKind("INVARIANT");
+	abort(message);
+}
+
 // ---------------------------------------------------------------------------
 // Settings: each one declared once, read as smm.daily.<name>.
 
@@ -186,7 +193,7 @@ int smmDJournalNext() {
 }
 
 string smmDJournalArchiveFile(string epoch) {
- if (!create_matcher("^[0-9-]+:[0-9-]+:[0-9-]+$", epoch).find()) abort("smmDaily: invalid journal epoch");
+ if (!create_matcher("^[0-9-]+:[0-9-]+:[0-9-]+$", epoch).find()) smmDJournalAbort("smmDaily: invalid journal epoch");
  return smmDJournalFile().replace_string(".txt", "-" + epoch.replace_string(":", "-") + ".txt");
 }
 
@@ -196,7 +203,7 @@ void smmDJournalWrite() {
  // Archive first: a truncated compatibility file can be recovered next run.
  if ((smmDTestMode && smmDTestRejectJournalWrite) || !map_to_file(smmDJournal, smmDJournalArchiveFile(smmDEpoch()))
   || !map_to_file(smmDJournal, smmDJournalFile()))
-  abort("smmDaily: could not write the journal; no further task is authorized");
+  smmDJournalAbort("smmDaily: could not write the journal; no further task is authorized");
 }
 
 SmmDLine smmDLineNow(string task, string event, string note) {
@@ -241,9 +248,9 @@ void smmDJournalLoad() {
    SmmDLine [int] archive;
    file_to_map(smmDJournalArchiveFile(oldEpoch), archive);
    foreach seq, line in earlier if (line.epoch == oldEpoch) archive[seq] = line;
-   if (!map_to_file(archive, smmDJournalArchiveFile(oldEpoch))) abort("smmDaily: could not archive the earlier journal");
+   if (!map_to_file(archive, smmDJournalArchiveFile(oldEpoch))) smmDJournalAbort("smmDaily: could not archive the earlier journal");
   }
-  if (!map_to_file(earlier, smmDJournalFile().replace_string(".txt", "-prev.txt"))) abort("smmDaily: could not preserve the previous journal");
+  if (!map_to_file(earlier, smmDJournalFile().replace_string(".txt", "-prev.txt"))) smmDJournalAbort("smmDaily: could not preserve the previous journal");
  }
  SmmDLine [int] recovered;
  file_to_map(smmDJournalArchiveFile(epoch), recovered);
