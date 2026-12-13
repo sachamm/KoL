@@ -513,6 +513,58 @@ void main() {
 		&& !smmCUnderwaterLeprecondoReady(true, true, false),
 		"underwater Leprecondo requires a missing sea piece, Fishy, and water breathing");
 
+	// Heartstone steal-enabled predicate and locket ride-along realizability
+	check(smmHStealEnabled("") && smmHStealEnabled("true") && !smmHStealEnabled("false") && !smmHStealEnabled("FALSE"),
+		"smmHStealEnabled honors explicit false override and allows unset/true");
+	check(smmCLocketRideWanted("BGL", true, "") == "BGL" && smmCLocketRideWanted("BGL", true, "true") == "BGL"
+		&& smmCLocketRideWanted("BGL", true, "false") == "" && smmCLocketRideWanted("BGL", true, "FALSE") == ""
+		&& smmCLocketRideWanted("BGL", false, "true") == "" && smmCLocketRideWanted("", true, "true") == "",
+		"locket ride-along Heartstone wanted letters are empty when stealing is disabled or Heartstone is unequipped");
+	string disabledRide = smmCLocketRideWanted("BGL", true, "false");
+	check(!smmCLocketAdmit(0.40, 10000, disabledRide != "" ? 0.50 : 0.0, 33750.0, 0, 4500, 180000),
+		"disabled Heartstone steal cannot lift a below-threshold locket zone into admission");
+
+	// Interrupted-attempt budget persistence & reconciliation (Tier-2/3 chargeable vs Tier-1 exempt)
+	string rawBudgetActive = smmCFormatActive(false, "locket", 5004, 18, 4, 1, 18000, true, 4500);
+	SmmCAttempt parsedBudget = smmCParseActive(rawBudgetActive);
+	check(parsedBudget.valid && !parsedBudget.settled && parsedBudget.budgetSpent == 18000 && parsedBudget.chargeBudget && parsedBudget.turnValue == 4500,
+		"9-field active attempt round-trips budget baseline, charge flag, and turn value");
+	check(!smmCParseActive("active|locket|5004|18|4|1|18000|maybe|4500").valid && !smmCParseActive("active|locket|5004|18|4|1|x|1|4500").valid,
+		"malformed 9-field active attempts are rejected");
+	check(smmCBoundedBudgetDelta(18000, 18000, 5004, 5055, 1, true, 4500) == 4500
+		&& smmCBoundedBudgetDelta(18000, 18000, 5004, 5055, 2, true, 4500) == 9000
+		&& smmCBoundedBudgetDelta(18000, 22500, 5004, 5055, 1, true, 4500) == 0
+		&& smmCBoundedBudgetDelta(18000, 18000, 5004, 5055, 1, false, 4500) == 0,
+		"bounded budget delta caps at maxTurns*turnValue, avoids double-charging, and exempts non-chargeable Tier-1 turns");
+
+	smmDSet(kSmmCTurnsKey, "18");
+	smmDSet(kSmmCLocketTurnsKey, "4");
+	smmDSet(kSmmCBudgetSpentKey, "18000");
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "locket", 5004, 18, 4, 1, 18000, true, 4500));
+	check(smmCReconcileInterrupted("completion.locket", 5000, 5055) == 1 && smmDGet(kSmmCBudgetSpentKey).to_int() == 22500,
+		"reconciling an interrupted chargeable Tier-3 turn charges 1*turnValue to _smm.completion.budgetSpent");
+
+	smmDSet(kSmmCTurnsKey, "18");
+	smmDSet(kSmmCHeartTurnsKey, "4");
+	smmDSet(kSmmCBudgetSpentKey, "18000");
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "heartstone", 5004, 18, 4, 1, 18000, false, 4500));
+	check(smmCReconcileInterrupted("completion.heartstone", 5000, 5055) == 1 && smmDGet(kSmmCBudgetSpentKey).to_int() == 18000,
+		"reconciling an interrupted exempt Tier-1 Heartstone turn does not charge _smm.completion.budgetSpent");
+
+	string prevBudgetEpoch = smmDTestEpoch;
+	smmDTestEpoch = "20261212:10:1";
+	smmDSet(kSmmCTurnsKey, "0");
+	smmDSet(kSmmCLocketTurnsKey, "0");
+	smmDSet(kSmmCBudgetSpentKey, "0");
+	smmDSet(kSmmCActiveKey, "");
+	check(smmCSettleSweep("locket", "20261211:10:1", 9000, 10, 10, 1, 45000, true, 4500, 9001) == 0 && smmDGet(kSmmCBudgetSpentKey).to_int() == 0,
+		"rollover during sweep skips finally budget writes");
+	check(smmCSettleSweep("locket", "20261212:10:1", 9000, 0, 0, 1, 0, true, 4500, 9001) == 1 && smmDGet(kSmmCBudgetSpentKey).to_int() == 4500,
+		"same-epoch finally settles budgetSpent alongside turns");
+	check(smmCReconcileInterrupted("completion.locket", 9000, 9050) == 0 && smmDGet(kSmmCBudgetSpentKey).to_int() == 4500,
+		"settled marker after finally budget settlement never double-charges budgetSpent");
+	smmDTestEpoch = prevBudgetEpoch;
+
 	// Reset test properties modified by the reconciliation and D3 scenarios.
 	smmDSet("smm.daily.completionTurns", "");
 	smmDSet(kSmmCTurnsKey, "");

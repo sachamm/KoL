@@ -162,8 +162,12 @@ string smmHStealMacroFor(boolean equipped, monster foe, string wanted) {
 	return "if hasskill " + kSmmHStealSkill + ";skill " + kSmmHStealSkill + ";endif;";
 }
 
+boolean smmHStealEnabled(string stealFlag) {
+	return stealFlag.to_lower_case() != "false";
+}
+
 string smmHStealMacroFor(boolean equipped, monster foe, string wanted, string stealFlag) {
-	if (stealFlag.to_lower_case() == "false") return "";
+	if (!smmHStealEnabled(stealFlag)) return "";
 	return smmHStealMacroFor(equipped, foe, wanted);
 }
 

@@ -224,6 +224,15 @@ int smmCBoundedChargeDelta(int startUsed, int currentUsed, int startTurns, int n
 	return max(0, expected - max(0, currentUsed));
 }
 
+// Bounded Meat budget delta for an in-flight attempt so interrupted Tier-2/3
+// turns are reconciled without double-charging or charging Tier-1 exempt turns.
+int smmCBoundedBudgetDelta(int startBudget, int currentBudget, int startTurns, int nowTurns, int maxTurns, boolean chargeBudget, int turnValue) {
+	if (!chargeBudget || turnValue <= 0) return 0;
+	int elapsed = min(max(0, maxTurns), max(0, nowTurns - startTurns));
+	int expected = max(0, startBudget) + elapsed * turnValue;
+	return max(0, expected - max(0, currentBudget));
+}
+
 record SmmCAttempt {
 	boolean valid;
 	boolean settled;
@@ -232,21 +241,37 @@ record SmmCAttempt {
 	int phaseUsed;
 	int modeUsed;
 	int maxTurns;
+	int budgetSpent;
+	boolean chargeBudget;
+	int turnValue;
 };
 
-string smmCFormatActive(boolean settled, string mode, int startTurns, int phaseUsed, int modeUsed, int maxTurns) {
+string smmCFormatActive(boolean settled, string mode, int startTurns, int phaseUsed, int modeUsed, int maxTurns,
+		int budgetSpent, boolean chargeBudget, int turnValue) {
 	if (mode == "") return "";
-	return (settled ? "settled" : "active") + "|" + mode + "|" + startTurns + "|" + phaseUsed + "|" + modeUsed + "|" + max(0, maxTurns);
+	return (settled ? "settled" : "active") + "|" + mode + "|" + startTurns + "|" + phaseUsed + "|" + modeUsed
+		+ "|" + max(0, maxTurns) + "|" + max(0, budgetSpent) + "|" + (chargeBudget ? "1" : "0") + "|" + max(0, turnValue);
+}
+
+string smmCFormatActive(boolean settled, string mode, int startTurns, int phaseUsed, int modeUsed, int maxTurns) {
+	return smmCFormatActive(settled, mode, startTurns, phaseUsed, modeUsed, maxTurns, 0, false, 0);
 }
 
 SmmCAttempt smmCParseActive(string raw) {
 	SmmCAttempt a;
 	if (raw == "") return a;
 	string [int] parts = split_string(raw, "\\|");
-	if (count(parts) != 6) return a;
+	int n = count(parts);
+	if (n != 6 && n != 9) return a;
 	if (parts[0] != "active" && parts[0] != "settled") return a;
 	if (parts[1] != "leprecondo" && parts[1] != "heartstone" && parts[1] != "locket") return a;
 	if (!parts[2].is_integer() || !parts[3].is_integer() || !parts[4].is_integer() || !parts[5].is_integer()) return a;
+	if (n == 9) {
+		if (!parts[6].is_integer() || (parts[7] != "0" && parts[7] != "1") || !parts[8].is_integer()) return a;
+		a.budgetSpent = max(0, parts[6].to_int());
+		a.chargeBudget = parts[7] == "1";
+		a.turnValue = max(0, parts[8].to_int());
+	}
 	a.valid = true;
 	a.settled = parts[0] == "settled";
 	a.mode = parts[1];
@@ -396,6 +421,13 @@ boolean smmCLeprecondoAdmit(int encountersLeft, int piecesFoundToday, int unlock
 	int tv = max(0, turnValue);
 	if (piecesFoundToday > 0 || unlockValue <= 0 || remainingBudget < tv) return false;
 	return (to_float(unlockValue) / max(1, encountersLeft)) >= tv;
+}
+
+// Tier 3 (Combat Lover's Locket): realizable Heartstone ride-along letters
+// only when Heartstone is equipped and stealing is not explicitly disabled.
+string smmCLocketRideWanted(string wanted, boolean heartstoneEquipped, string stealFlag) {
+	if (wanted == "" || !heartstoneEquipped || !smmHStealEnabled(stealFlag)) return "";
+	return wanted;
 }
 
 // Tier 3 (Combat Lover's Locket): expected turn value from locket + Heartstone
@@ -600,7 +632,7 @@ location smmCBestZone(boolean [monster] missing) {
 
 // Reachable zone maximizing combined Tier-3 EV (locket + Heartstone ride-along +
 // Toy Cupid Bow bonus) among zones that have at least one missing locket monster.
-location smmCBestLocketZone(boolean [monster] missing, string wanted, float heartLetterValue, int locketValue, int cupidBonus) {
+location smmCBestLocketZone(boolean [monster] missing, string wanted, float heartLetterValue, int locketValue, int cupidBonus, boolean riderUnderwater) {
 	location best = $location[none];
 	float bestEv = 0.0;
 	foreach place in $locations[] {
@@ -609,7 +641,7 @@ location smmCBestLocketZone(boolean [monster] missing, string wanted, float hear
 		float lScore = smmCZoneScore(rates, missing);
 		if (lScore <= 0.0) continue;
 		float hScore = wanted != "" ? smmCHeartScore(rates, wanted) : 0.0;
-		int bowBonus = place.environment == "underwater" ? 0 : cupidBonus;
+		int bowBonus = smmCCupidBowAllowed("completion", place.environment == "underwater", riderUnderwater) ? cupidBonus : 0;
 		float ev = smmCLocketTurnEv(lScore, locketValue, hScore, heartLetterValue, bowBonus);
 		if (ev > bestEv) {
 			bestEv = ev;
@@ -617,6 +649,10 @@ location smmCBestLocketZone(boolean [monster] missing, string wanted, float hear
 		}
 	}
 	return best;
+}
+
+location smmCBestLocketZone(boolean [monster] missing, string wanted, float heartLetterValue, int locketValue, int cupidBonus) {
+	return smmCBestLocketZone(missing, wanted, heartLetterValue, locketValue, cupidBonus, false);
 }
 
 // New locket monsters the phase may still go after today.
@@ -1138,10 +1174,13 @@ int smmCReconcileInterrupted(string task, int beginTurns, int nowTurns) {
 		string modeKey = smmCModeTurnsKey(active.mode);
 		int curPhase = smmDGet(kSmmCTurnsKey).to_int();
 		int curMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+		int curBudget = smmCBudgetSpentNow();
 		int phaseAdd = smmCBoundedChargeDelta(active.phaseUsed, curPhase, active.startTurns, nowTurns, active.maxTurns);
 		int modeAdd = smmCBoundedChargeDelta(active.modeUsed, curMode, active.startTurns, nowTurns, active.maxTurns);
+		int budgetAdd = smmCBoundedBudgetDelta(active.budgetSpent, curBudget, active.startTurns, nowTurns, active.maxTurns, active.chargeBudget, active.turnValue);
 		if (phaseAdd > 0) smmDSet(kSmmCTurnsKey, (curPhase + phaseAdd).to_string());
 		if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (curMode + modeAdd).to_string());
+		if (budgetAdd > 0) smmDSet(kSmmCBudgetSpentKey, (curBudget + budgetAdd).to_string());
 		smmDSet(kSmmCActiveKey, "");
 		return phaseAdd;
 	}
@@ -1253,17 +1292,26 @@ boolean smmCWear(string mode) {
 // settled. When the game day (epoch) has changed (e.g. rollover), skips all
 // accounting writes so yesterday's baselines never overwrite today's reset
 // counters. Returns turns added to the phase counter.
-int smmCSettleSweep(string mode, string sweepEpoch, int stepStartTurns, int stepStartPhase, int stepStartMode, int stepMaxTurns, int nowTurns) {
+int smmCSettleSweep(string mode, string sweepEpoch, int stepStartTurns, int stepStartPhase, int stepStartMode, int stepMaxTurns,
+		int stepStartBudget, boolean stepChargeBudget, int stepTurnValue, int nowTurns) {
 	if (sweepEpoch != "" && sweepEpoch != smmDEpoch()) return 0;
 	string modeKey = smmCModeTurnsKey(mode);
 	int phaseAdd = smmCBoundedChargeDelta(stepStartPhase, smmDGet(kSmmCTurnsKey).to_int(), stepStartTurns, nowTurns, stepMaxTurns);
 	int modeAdd = modeKey != "" ? smmCBoundedChargeDelta(stepStartMode, smmDGet(modeKey).to_int(), stepStartTurns, nowTurns, stepMaxTurns) : 0;
+	int curBudget = smmCBudgetSpentNow();
+	int budgetAdd = smmCBoundedBudgetDelta(stepStartBudget, curBudget, stepStartTurns, nowTurns, stepMaxTurns, stepChargeBudget, stepTurnValue);
 	if (phaseAdd > 0) smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + phaseAdd).to_string());
 	if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + modeAdd).to_string());
+	if (budgetAdd > 0) smmDSet(kSmmCBudgetSpentKey, (curBudget + budgetAdd).to_string());
 	int settledPhase = smmDGet(kSmmCTurnsKey).to_int();
 	int settledMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
-	smmDSet(kSmmCActiveKey, smmCFormatActive(true, mode, nowTurns, settledPhase, settledMode, 0));
+	int settledBudget = smmCBudgetSpentNow();
+	smmDSet(kSmmCActiveKey, smmCFormatActive(true, mode, nowTurns, settledPhase, settledMode, 0, settledBudget, false, 0));
 	return phaseAdd;
+}
+
+int smmCSettleSweep(string mode, string sweepEpoch, int stepStartTurns, int stepStartPhase, int stepStartMode, int stepMaxTurns, int nowTurns) {
+	return smmCSettleSweep(mode, sweepEpoch, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, 0, false, 0, nowTurns);
 }
 
 void smmCSweep(string mode) {
@@ -1290,12 +1338,14 @@ void smmCSweep(string mode) {
 	int stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
 	int stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
 	int stepMaxTurns = 0;
-	boolean stepChargeBudget = true;
+	int stepStartBudget = smmCBudgetSpentNow();
+	boolean stepChargeBudget = false;
+	int stepTurnValue = 0;
 	item [slot] dressed; // slots smmCDressUnderwater changed, with what they held
 	string [int] choicesWere; // choiceAdventure preferences set for the Purple Light District
 	string stealWas = smmDGet(kSmmHStealKey);
-	smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0));
-	if (stealWas.to_lower_case() != "false") smmDSet(kSmmHStealKey, "true");
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0, stepStartBudget, false, 0));
+	if (smmHStealEnabled(stealWas)) smmDSet(kSmmHStealKey, "true");
 	try {
 		if (!smmCWear(mode)) {
 			print("smmDaily: " + smmCSweepName(mode) + " could not put on what it needs.", "orange");
@@ -1334,15 +1384,16 @@ void smmCSweep(string mode) {
 			int remainingBudget = smmCBudgetRemainingNow();
 			float heartLetterVal = activeLocked != "" ? smmCHeartMinLetterValue(lettersBefore, activeLocked, turnValue, unlockValue) : 0.0;
 			boolean heartTier1 = smmHHasLockedTier1(activeLocked);
+			string stealFlag = smmDGet(kSmmHStealKey);
+			string rideWanted = smmCLocketRideWanted(wanted, have_equipped($item[Heartstone]), stealFlag);
 			familiar rider = smmCBowNext();
 			int piece = 0;
 			location place = $location[none];
 			if (mode == "locket") {
-				string rideWanted = have_equipped($item[Heartstone]) ? wanted : "";
 				int rideCupid = rider != $familiar[none] ? kSmmCCupidBowBonus : 0;
-				place = smmCBestLocketZone(missing, rideWanted, heartLetterVal, locketValue, rideCupid);
+				place = smmCBestLocketZone(missing, rideWanted, heartLetterVal, locketValue, rideCupid, rider != $familiar[none] && rider.underwater);
 			} else if (mode == "heartstone") {
-				if (wanted == "" || smmDGet(kSmmCHeartMissKey).to_int() >= 2) break;
+				if (wanted == "" || !smmHStealEnabled(stealFlag) || smmDGet(kSmmCHeartMissKey).to_int() >= 2) break;
 				place = smmCBestHeartZone(wanted, missing);
 			} else {
 				if (furnitureBefore > 0) break; // one piece a day: the next takes 36 encounters
@@ -1384,7 +1435,7 @@ void smmCSweep(string mode) {
 			} else {
 				float [monster] rates = appearance_rates(place);
 				float lScore = smmCZoneScore(rates, missing);
-				float hScore = (wanted != "" && have_equipped($item[Heartstone])) ? smmCHeartScore(rates, wanted) : 0.0;
+				float hScore = rideWanted != "" ? smmCHeartScore(rates, rideWanted) : 0.0;
 				boolean bowOk = rider != $familiar[none] && smmCCupidBowAllowed("completion", underwater, rider.underwater);
 				int cupidBonus = bowOk ? kSmmCCupidBowBonus : 0;
 				if (!smmCLocketAdmit(lScore, locketValue, hScore, heartLetterVal, cupidBonus, turnCost, remainingBudget)) {
@@ -1410,8 +1461,10 @@ void smmCSweep(string mode) {
 			stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
 			stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
 			stepMaxTurns = expectedTurns;
+			stepStartBudget = smmCBudgetSpentNow();
 			stepChargeBudget = chargeBudget;
-			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns));
+			stepTurnValue = turnValue;
+			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, stepStartBudget, stepChargeBudget, stepTurnValue));
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
 			if (went && spent == 0) {
@@ -1429,7 +1482,10 @@ void smmCSweep(string mode) {
 			stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
 			stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
 			stepMaxTurns = 0;
-			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0));
+			stepStartBudget = smmCBudgetSpentNow();
+			stepChargeBudget = false;
+			stepTurnValue = 0;
+			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0, stepStartBudget, false, 0));
 			if (mode == "leprecondo") {
 				string triedKey = kSmmCFurnitureTriedPrefix + piece;
 				if (get_property("_leprecondoFurniture").to_int() > furnitureBefore) {
@@ -1448,7 +1504,7 @@ void smmCSweep(string mode) {
 			// A wanted monster was met and the letters did not move: the steal is
 			// not registering. Twice in a day stops the Heartstone sweep.
 			if (get_property("heartstoneLetters") != lettersBefore) letters += 1;
-			else if (went && spent > 0 && have_equipped($item[Heartstone]) && smmHWantsMonster(last_monster(), wanted))
+			else if (went && spent > 0 && smmHStealEnabled(stealFlag) && have_equipped($item[Heartstone]) && smmHWantsMonster(last_monster(), wanted))
 				smmDSet(kSmmCHeartMissKey, (smmDGet(kSmmCHeartMissKey).to_int() + 1).to_string());
 			smmHLocked(); // remembers a word that now stands complete
 			if (smmCHasLocket() && held > 0) {
@@ -1469,9 +1525,9 @@ void smmCSweep(string mode) {
 		// max cost) and write a settled marker so next-run smmDCloseInterrupted does not
 		// double-charge or charge post-abort manual/garbo turns. Skips accounting writes
 		// if the game day rolled over while keeping gear/choice cleanup intact.
-		int settledAdd = smmCSettleSweep(mode, sweepEpoch, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, total_turns_played());
+		int settledAdd = smmCSettleSweep(mode, sweepEpoch, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns,
+			stepStartBudget, stepChargeBudget, stepTurnValue, total_turns_played());
 		turns += settledAdd;
-		if (settledAdd > 0 && stepChargeBudget) smmDSet(kSmmCBudgetSpentKey, (smmCBudgetSpentNow() + settledAdd * smmCTurnValueNow()).to_string());
 		smmDSet(kSmmHStealKey, stealWas);
 		foreach choice, was in choicesWere set_property("choiceAdventure" + choice, was);
 		if (rode && current_round() == 0 && !handling_choice()) {
