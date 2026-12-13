@@ -1177,20 +1177,63 @@ void smmDailyIRefuseReport() {
 // AUTOMATION -- DAILY
 // -------------------------------------
 
+boolean smmLoopMadeProgress(int before, int after, boolean expectIncrease) {
+	return expectIncrease ? after > before : after < before;
+}
+
+int smmStillNextIndex(item [int] products, int [item] creatable, int startIndex) {
+	int total = count(products);
+	int idx = max(0, startIndex);
+	while (idx < total) {
+		if (!(products contains idx)) {
+			idx += 1;
+			continue;
+		}
+		item prod = products[idx];
+		if (prod != $item[none] && creatable[prod] > 0)
+			return idx;
+		idx += 1;
+	}
+	return total;
+}
+
 void useNashCrosbyStill() {
 	print("useNashCrosbyStill", "green");
-	item[int] distilledLiquour;
-	for i from 0 to 11 {
-			distilledLiquour[i] = to_item(i + 1551);
-		}
+	if (stills_available() <= 0) return;
+
+	item [int] distilledLiquour;
+	for idx from 0 to 11 {
+		distilledLiquour[idx] = to_item(idx + 1551);
+	}
 	distilledLiquour[12] = $item[bottle of Pete's Sake];
 	distilledLiquour[13] = $item[bottle of Ooze-O];
 
 	sort distilledLiquour by available_amount(value);
-	int i = 0;
-	while (stills_available() > 0) {
-		museumSafeCreate(min(stills_available(), creatable_amount(distilledLiquour[i])), distilledLiquour[i]);
-		i++;
+	int [item] creatable;
+	foreach idx, prod in distilledLiquour
+		creatable[prod] = creatable_amount(prod);
+
+	int i = smmStillNextIndex(distilledLiquour, creatable, 0);
+	while (stills_available() > 0 && i < count(distilledLiquour)) {
+		item prod = distilledLiquour[i];
+		int stillsBefore = stills_available();
+		int toCreate = min(stillsBefore, creatable_amount(prod));
+		if (toCreate <= 0) {
+			creatable[prod] = 0;
+			i = smmStillNextIndex(distilledLiquour, creatable, i + 1);
+			continue;
+		}
+		museumSafeCreate(toCreate, prod);
+		int stillsAfter = stills_available();
+		if (!smmLoopMadeProgress(stillsBefore, stillsAfter, false)) {
+			print("useNashCrosbyStill: stills_available() did not decrease creating " + toCreate + " " + prod + " (" + stillsAfter + " stills remaining); stopping.", "orange");
+			break;
+		}
+		creatable[prod] = creatable_amount(prod);
+		i = smmStillNextIndex(distilledLiquour, creatable, i + 1);
+	}
+	if (stills_available() > 0 && i >= count(distilledLiquour)) {
+		print("useNashCrosbyStill: no creatable still products remain with " + stills_available() + " stills available; stopping.", "orange");
 	}
 }
 
@@ -3071,20 +3114,51 @@ void smmSwordOrBaseline(monster foe, familiar baseline, item baselineEquipment, 
 		automate_dressup($location[none], "item", want.to_string(), maxString);
 }
 
+int smmTimeSpinnerNextIndex(monster [int] tsMonsters, int startIndex, int beerLensDrops) {
+	int total = count(tsMonsters);
+	int idx = max(0, startIndex);
+	while (idx < total) {
+		if (!(tsMonsters contains idx)) {
+			idx += 1;
+			continue;
+		}
+		monster candidate = tsMonsters[idx];
+		if (candidate == $monster[none]) {
+			idx += 1;
+			continue;
+		}
+		if (candidate == $monster[unemployed knob goblin] && beerLensDrops >= 3) {
+			idx += 1;
+			continue;
+		}
+		return idx;
+	}
+	return total;
+}
+
 void burnTimeSpinnerRecentFights() {
-	monster [] tsMonsters = timespinnerRecentFightEconomics(false);
+	int timespinnerMinutesUsed = get_property("_timeSpinnerMinutesUsed").to_int();
+	if (timespinnerMinutesUsed > 7) return;
+
+	monster [int] tsMonsters = timespinnerRecentFightEconomics(false);
 	familiar baseline = my_familiar();
 	item baselineEquipment = equipped_item($slot[familiar]);
 	string maxString = "-equip \"i voted!\" sticker, -equip Kramco Sausage-o-Matic&trade;";
-	int bestIndex = 0;
-	monster timespinnerTarget = tsMonsters[bestIndex++];
-	if (timespinnerTarget == $monster[unemployed knob goblin] && "_beerLensDrops".get_property().to_int() >= 3)
-		timespinnerTarget = tsMonsters[bestIndex++];
+	int bestIndex = smmTimeSpinnerNextIndex(tsMonsters, 0, "_beerLensDrops".get_property().to_int());
+	if (bestIndex >= count(tsMonsters)) {
+		print("burnTimeSpinnerRecentFights: no eligible Time-Spinner monster available with " + (10 - timespinnerMinutesUsed) + " minutes remaining; stopping.", "orange");
+		return;
+	}
 
-	int timespinnerMinutesUsed = get_property("_timeSpinnerMinutesUsed").to_int();
-	while(timespinnerMinutesUsed <= 7) {
+	while (timespinnerMinutesUsed <= 7 && bestIndex < count(tsMonsters)) {
+		monster timespinnerTarget = tsMonsters[bestIndex];
+		if (timespinnerTarget == $monster[none]) {
+			print("burnTimeSpinnerRecentFights: target monster is none with " + (10 - timespinnerMinutesUsed) + " Time-Spinner minutes remaining; stopping.", "orange");
+			break;
+		}
 		print("targetting " + timespinnerTarget + " with the remaining " + (10 - timespinnerMinutesUsed) + " Time-Spinner minutes", "blue");
 
+		int minutesBefore = timespinnerMinutesUsed;
 		smmSwordOrBaseline(timespinnerTarget, baseline, baselineEquipment, maxString);
 		smmDPrepareMonster(timespinnerTarget);
 		timeSpinnerFightMP();
@@ -3093,10 +3167,18 @@ void burnTimeSpinnerRecentFights() {
 		postAdventure();
 
 		timespinnerMinutesUsed = get_property("_timeSpinnerMinutesUsed").to_int();
-		if (timespinnerTarget == $monster[unemployed knob goblin] && "_beerLensDrops".get_property().to_int() >= 3)
-			timespinnerTarget = tsMonsters[bestIndex++];
+		if (!smmLoopMadeProgress(minutesBefore, timespinnerMinutesUsed, true)) {
+			print("burnTimeSpinnerRecentFights: Time-Spinner made no minute progress targeting " + timespinnerTarget + " (" + (10 - timespinnerMinutesUsed) + " minutes remaining); stopping.", "orange");
+			break;
+		}
+		if (timespinnerTarget == $monster[unemployed knob goblin] && "_beerLensDrops".get_property().to_int() >= 3) {
+			bestIndex = smmTimeSpinnerNextIndex(tsMonsters, bestIndex + 1, "_beerLensDrops".get_property().to_int());
+			if (bestIndex >= count(tsMonsters) && timespinnerMinutesUsed <= 7) {
+				print("burnTimeSpinnerRecentFights: no further eligible Time-Spinner monster available with " + (10 - timespinnerMinutesUsed) + " minutes remaining; stopping.", "orange");
+				break;
+			}
+		}
 	}
-
 }
 
 
@@ -4120,14 +4202,19 @@ void grindSeals(item sealFigurine) {
 // -------------------------------------
 
 void burnGodLobster() {
-	int glFightsAvailable = 3 - to_int(get_property("_godLobsterFights"));
-	if (glFightsAvailable <= 0) return;
+	int fightsUsed = to_int(get_property("_godLobsterFights"));
+	if (fightsUsed >= 3) return;
 
-	print("burnGodLobster, " + glFightsAvailable + " fights available", "green");
+	print("burnGodLobster, " + (3 - fightsUsed) + " fights available", "green");
 
-	while (glFightsAvailable > 0) {
+	while (fightsUsed < 3) {
 		burnNextGodLobster();
-		glFightsAvailable = 3 - to_int(get_property("_godLobsterFights"));
+		int fightsAfter = to_int(get_property("_godLobsterFights"));
+		if (!smmLoopMadeProgress(fightsUsed, fightsAfter, true)) {
+			print("burnGodLobster: _godLobsterFights did not increase (" + fightsAfter + "/3 used); stopping.", "orange");
+			break;
+		}
+		fightsUsed = fightsAfter;
 	}
 }
 
@@ -4554,6 +4641,23 @@ void burnInstaKill() {
 	postAdventure();
 }
 
+int smmInstaKillMaxPasses(int killsAvailable) {
+	int kMaxCeiling = 50;
+	if (killsAvailable <= 0) return 3;
+	if (killsAvailable >= kMaxCeiling - 3) return kMaxCeiling;
+	return max(3, killsAvailable + 3);
+}
+
+boolean smmInstaKillCanContinue(skill currentSkill, int triesLeft, int adventuresLeft) {
+	return currentSkill != $skill[none] && triesLeft > 0 && adventuresLeft > 0;
+}
+
+boolean smmInstaKillMadeProgress(skill skillBefore, int usesBefore, int killsBefore, skill skillAfter, int usesAfter, int killsAfter) {
+	if (skillAfter != skillBefore) return true;
+	if (smmLoopMadeProgress(usesBefore, usesAfter, false)) return true;
+	return smmLoopMadeProgress(killsBefore, killsAfter, false);
+}
+
 void burnInstaKills() {
 	print("burnInstaKills", "green");
 	PrioritySkillRecord instaKillSkill = chooseInstaKillSkill();
@@ -4567,19 +4671,39 @@ void burnInstaKills() {
 
 	if (instaKillSkill.theSkill != $skill[none])
 		automate_dressup($location[none], "item", "item", "-equip \"i voted!\" sticker");
+	int maxPasses = smmInstaKillMaxPasses(instaKillsAvailable());
 	int tries = 3;
-	while (instaKillSkill.theSkill != $skill[none] && tries > 0) {
+	while (smmInstaKillCanContinue(instaKillSkill.theSkill, min(tries, maxPasses), my_adventures())) {
+		maxPasses -= 1;
 		if (instaKillSkill.theItem != $item[none]) {
 			fullAcquire(instaKillSkill.theItem);
 			dressup("equip " + instaKillSkill.theItem);
+			if (equipped_amount(instaKillSkill.theItem) == 0) {
+				print("burnInstaKills: could not equip " + instaKillSkill.theItem + " for " + instaKillSkill.theSkill + "; stopping.", "orange");
+				break;
+			}
 		}
+		int killsBefore = instaKillsAvailable();
+		skill skillBefore = instaKillSkill.theSkill;
+		int usesBefore = instaKillSkill.usesAvailable;
 		fullAcquire($item[drum machine]);
 		preAdventureChecks();
 		logEquipment(true);
 		smmDPrepareMonster($monster[giant sandworm]);
 		visit_url("/inv_use.php?pwd&which=3&whichitem=2328", true, false);
-		run_combat("pickpocket; pickpocket; skill " + instaKillSkill.theSkill); postAdventure();
+		run_combat("pickpocket; pickpocket; skill " + instaKillSkill.theSkill);
+		postAdventure();
 		instaKillSkill = chooseInstaKillSkill();
+		int killsAfter = instaKillsAvailable();
+		if (!smmInstaKillMadeProgress(skillBefore, usesBefore, killsBefore, instaKillSkill.theSkill, instaKillSkill.usesAvailable, killsAfter)) {
+			tries -= 1;
+			print("burnInstaKills: no free-kill progress for " + skillBefore + " (" + killsAfter + " free kills remaining); stopping.", "orange");
+			break;
+		}
+		tries = 3;
+	}
+	if (instaKillSkill.theSkill != $skill[none] && (tries <= 0 || maxPasses <= 0 || my_adventures() <= 0)) {
+		print("burnInstaKills: stopping with unspent " + instaKillSkill.theSkill + " (tries left: " + tries + ", passes left: " + maxPasses + ", adventures: " + my_adventures() + ").", "orange");
 	}
 }
 
@@ -4646,10 +4770,19 @@ boolean burnStrangeStalagmite() {
 void burnFreeUseItems() {
 	boolean unused;
 
-	while (get_property("_genieWishesUsed").to_int() < 3)
+	int genieBefore = get_property("_genieWishesUsed").to_int();
+	while (genieBefore < 3) {
 		burnGenieWishes($item[none], "pony");
+		int genieAfter = get_property("_genieWishesUsed").to_int();
+		if (!smmLoopMadeProgress(genieBefore, genieAfter, true)) {
+			print("burnFreeUseItems: genie wishes made no progress (" + genieAfter + "/3 used); stopping.", "orange");
+			break;
+		}
+		genieBefore = genieAfter;
+	}
 
-	while ("_monkeyPawWishesUsed".get_property().to_int() < 5) {
+	int pawBefore = "_monkeyPawWishesUsed".get_property().to_int();
+	while (pawBefore < 5) {
 		cli_execute("monkeypaw effect Frosty");
 // 		if (gnomads_available())
 // 			cli_execute("monkeypaw item clockwork key");
@@ -4657,6 +4790,12 @@ void burnFreeUseItems() {
 // 			cli_execute("monkeypaw item software glitch");
 // 		else
 // 			cli_execute("monkeypaw item mojo filter");
+		int pawAfter = "_monkeyPawWishesUsed".get_property().to_int();
+		if (!smmLoopMadeProgress(pawBefore, pawAfter, true)) {
+			print("burnFreeUseItems: monkey paw wishes made no progress (" + pawAfter + "/5 used); stopping.", "orange");
+			break;
+		}
+		pawBefore = pawAfter;
 	}
 
 	if (!get_property("_defectiveTokenUsed").to_boolean())
@@ -4845,10 +4984,19 @@ void grindRufusAndTheShadowRiftsForFreeHelper() {
 	if (questStage("questRufus") < 0)
 		getRufusQuest(1);
 
-	while (have_effect($effect[Shadow Affinity]) > 0) {
-		grindRufusAndTheShadowRifts(have_effect($effect[Shadow Affinity]));
+	while (have_effect($effect[Shadow Affinity]) > 0 && my_adventures() > 0) {
+		int affinityBefore = have_effect($effect[Shadow Affinity]);
+		grindRufusAndTheShadowRifts(affinityBefore);
 		if (have_item($item[Rufus's shadow lodestone]))
 			grindRufusAndTheShadowRiftsForFreeHelper();
+		int affinityAfter = have_effect($effect[Shadow Affinity]);
+		if (!smmLoopMadeProgress(affinityBefore, affinityAfter, false)) {
+			print("grindRufusAndTheShadowRiftsForFreeHelper: Shadow Affinity did not decrease (" + affinityAfter + " turns remaining); stopping.", "orange");
+			break;
+		}
+	}
+	if (have_effect($effect[Shadow Affinity]) > 0 && my_adventures() <= 0) {
+		print("grindRufusAndTheShadowRiftsForFreeHelper: no adventures left to burn " + have_effect($effect[Shadow Affinity]) + " turns of Shadow Affinity; stopping.", "orange");
 	}
 }
 
