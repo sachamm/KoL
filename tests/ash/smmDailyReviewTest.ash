@@ -1,5 +1,6 @@
 // Offline regressions for the November 25-26 live failures and accounting.
 import <smmDailyTasks.ash>
+import <pr.ash>
 int checks;
 int failures;
 void check(boolean ok, string message) {
@@ -129,8 +130,183 @@ void testResourceOutcomes() {
  check(smmDailyResourceState(0, 3, "", "", "goodnight", true).starts_with("missed"), "owner failure is actionable");
  check(smmDailyResourceState(4, 5, "", "", "grinds", false).starts_with("unspent"), "a spare saber use is not automatically waste");
 }
+string smmTestExtractFunctionBody(string src, string signature) {
+ string normalized = replace_string(src, "\r\n", "\n");
+ int start = index_of(normalized, signature);
+ if (start < 0) return "";
+ int end = index_of(normalized, "\n}", start);
+ if (end < 0) return "";
+ return substring(normalized, start, end + 2);
+}
+
+string smmTestStripLineComments(string body) {
+ buffer out;
+ foreach idx, rawLine in split_string(body, "\n") {
+  int commentPos = index_of(rawLine, "//");
+  string code = commentPos >= 0 ? substring(rawLine, 0, commentPos) : rawLine;
+  append(out, code);
+  append(out, "\n");
+ }
+ return out.to_string();
+}
+
+void testBurnLoopGuards() {
+ // Pure counter progress helper
+ check(smmLoopMadeProgress(0, 1, true), "increasing counter makes progress");
+ check(smmLoopMadeProgress(3, 6, true), "multi-step counter increase makes progress");
+ check(!smmLoopMadeProgress(2, 2, true), "unchanged counter fails increasing progress guard");
+ check(!smmLoopMadeProgress(3, 2, true), "decreasing counter fails increasing progress guard");
+ check(smmLoopMadeProgress(10, 9, false), "decreasing counter makes progress");
+ check(smmLoopMadeProgress(11, 0, false), "clearing counter to zero makes progress");
+ check(!smmLoopMadeProgress(10, 10, false), "unchanged counter fails decreasing progress guard");
+ check(!smmLoopMadeProgress(10, 11, false), "increasing counter fails decreasing progress guard");
+
+ // Loop 1: burnInstaKills pure guards
+ check(smmInstaKillMaxPasses(0) == 3 && smmInstaKillMaxPasses(-1) == 3, "insta-kill pass ceiling floors at 3");
+ check(smmInstaKillMaxPasses(3) == 6, "insta-kill pass ceiling gives headroom above 3 kills");
+ check(smmInstaKillMaxPasses(7) == 10, "insta-kill pass ceiling accommodates 7+ daily free kills");
+ check(smmInstaKillMaxPasses(2147483647) == 50, "insta-kill pass ceiling caps kMaxInt without overflowing");
+ check(smmInstaKillCanContinue($skill[Shattering Punch], 3, 10), "insta-kill loop continues with skill, tries, and adventures");
+ check(!smmInstaKillCanContinue($skill[none], 3, 10), "insta-kill loop stops when no skill remains");
+ check(!smmInstaKillCanContinue($skill[Shattering Punch], 0, 10), "insta-kill loop stops when tries are exhausted");
+ check(!smmInstaKillCanContinue($skill[Shattering Punch], -1, 10), "insta-kill loop stops on negative tries");
+ check(!smmInstaKillCanContinue($skill[Shattering Punch], 3, 0), "insta-kill loop stops when adventures reach zero");
+ check(smmInstaKillMadeProgress($skill[Shattering Punch], 3, 4, $skill[Shattering Punch], 2, 3), "decrementing skill uses counts as insta-kill progress");
+ check(smmInstaKillMadeProgress($skill[Shattering Punch], 1, 2, $skill[Gingerbread Mob Hit], 1, 1), "switching to the next free-kill skill counts as progress");
+ check(smmInstaKillMadeProgress($skill[Darts: Aim for the Bullseye], 2147483647, 2147483647, $skill[none], 0, 0), "exhausting an unlimited-count skill counts as progress");
+ check(smmInstaKillMadeProgress($skill[Shattering Punch], 3, 4, $skill[Shattering Punch], 3, 3), "decreasing total free kills counts as progress");
+ check(!smmInstaKillMadeProgress($skill[Shattering Punch], 3, 4, $skill[Shattering Punch], 3, 4), "unchanged skill, uses, and total kills fails progress guard");
+
+ // Simulate 7 successful free kills (Chest X-Ray x3, Shattering Punch x3, Mob Hit x1) -> all 7 complete
+ int simMaxPasses = smmInstaKillMaxPasses(7);
+ int simTries = 3;
+ int simRemaining = 7;
+ int simExecuted = 0;
+ while (smmInstaKillCanContinue(simRemaining > 0 ? $skill[Shattering Punch] : $skill[none], min(simTries, simMaxPasses), 10)) {
+  simMaxPasses -= 1;
+  int beforeKills = simRemaining;
+  skill beforeSkill = beforeKills > 4 ? $skill[Chest X-Ray] : (beforeKills > 1 ? $skill[Shattering Punch] : $skill[Gingerbread Mob Hit]);
+  int beforeUses = beforeKills > 4 ? beforeKills - 4 : (beforeKills > 1 ? beforeKills - 1 : 1);
+  simRemaining -= 1;
+  skill afterSkill = simRemaining > 4 ? $skill[Chest X-Ray] : (simRemaining > 1 ? $skill[Shattering Punch] : (simRemaining == 1 ? $skill[Gingerbread Mob Hit] : $skill[none]));
+  int afterUses = simRemaining > 4 ? simRemaining - 4 : (simRemaining > 1 ? simRemaining - 1 : simRemaining);
+  simExecuted += 1;
+  if (!smmInstaKillMadeProgress(beforeSkill, beforeUses, beforeKills, afterSkill, afterUses, simRemaining)) {
+   simTries -= 1;
+   break;
+  }
+  simTries = 3;
+ }
+ check(simExecuted == 7 && simRemaining == 0, "burnInstaKills loop completes all 7 successful free kills without capping at 3");
+
+ // Simulate a stalled pass -> stops immediately after 1 pass
+ int stallMaxPasses = smmInstaKillMaxPasses(7);
+ int stallTries = 3;
+ int stallPasses = 0;
+ while (smmInstaKillCanContinue($skill[Shattering Punch], min(stallTries, stallMaxPasses), 10)) {
+  stallMaxPasses -= 1;
+  stallPasses += 1;
+  if (!smmInstaKillMadeProgress($skill[Shattering Punch], 3, 7, $skill[Shattering Punch], 3, 7)) {
+   stallTries -= 1;
+   break;
+  }
+  stallTries = 3;
+ }
+ check(stallPasses == 1 && stallTries == 2, "burnInstaKills loop stops immediately on the first stalled pass");
+
+ // Loop 2: burnTimeSpinnerRecentFights index bounds & filtering
+ monster [int] emptyMonsters;
+ check(smmTimeSpinnerNextIndex(emptyMonsters, 0, 0) == 0 && count(emptyMonsters) == 0, "empty Time-Spinner list returns 0 without mutating map");
+ monster [int] tsMonsters;
+ tsMonsters[0] = $monster[none];
+ tsMonsters[1] = $monster[unemployed knob goblin];
+ tsMonsters[2] = $monster[giant sandworm];
+ tsMonsters[3] = $monster[none];
+ check(smmTimeSpinnerNextIndex(tsMonsters, 0, 2) == 1, "Time-Spinner skips $monster[none] and picks unemployed knob goblin before 3 beer lenses");
+ check(smmTimeSpinnerNextIndex(tsMonsters, 0, 3) == 2, "Time-Spinner skips unemployed knob goblin once 3 beer lenses have dropped");
+ check(smmTimeSpinnerNextIndex(tsMonsters, 3, 0) == 4 && count(tsMonsters) == 4, "Time-Spinner stops at count(tsMonsters) when only $monster[none] remains");
+ check(smmTimeSpinnerNextIndex(tsMonsters, 10, 0) == 4 && count(tsMonsters) == 4, "Time-Spinner bounds out-of-range start index without auto-vivifying");
+ check(smmTimeSpinnerNextIndex(tsMonsters, -5, 3) == 2, "Time-Spinner clamps negative start index");
+
+ // Loop 5: useNashCrosbyStill index bounds & creatable filtering
+ item [int] emptyProducts;
+ int [item] emptyCreatable;
+ check(smmStillNextIndex(emptyProducts, emptyCreatable, 0) == 0 && count(emptyProducts) == 0, "empty still list returns 0 without mutating map");
+ item [int] products;
+ products[0] = $item[none];
+ products[1] = $item[bottle of Calcutta Emerald];
+ products[2] = $item[bottle of Pete's Sake];
+ products[3] = $item[bottle of Ooze-O];
+ int [item] creatable;
+ creatable[$item[none]] = 5;
+ creatable[$item[bottle of Calcutta Emerald]] = 0;
+ creatable[$item[bottle of Pete's Sake]] = 3;
+ creatable[$item[bottle of Ooze-O]] = 0;
+ check(smmStillNextIndex(products, creatable, 0) == 2, "still helper skips $item[none] and zero-creatable products");
+ check(smmStillNextIndex(products, creatable, 3) == 4 && count(products) == 4, "still helper stops at count(products) when no creatable product remains");
+ check(smmStillNextIndex(products, creatable, 20) == 4 && count(products) == 4, "still helper bounds out-of-range index without auto-vivifying");
+ check(smmStillNextIndex(products, creatable, -2) == 2, "still helper clamps negative start index");
+
+ // Loop 7: PirateRealm shop pure guards
+ check(smmPRShopPurchaseMadeProgress(50, 40, true), "decreasing gold with non-empty page counts as PirateRealm shop progress");
+ check(!smmPRShopPurchaseMadeProgress(15, 15, true), "unchanged gold fails PirateRealm shop progress guard");
+ check(!smmPRShopPurchaseMadeProgress(15, 25, true), "increasing gold fails PirateRealm shop progress guard");
+ check(!smmPRShopPurchaseMadeProgress(50, 40, false), "failed purchase response fails PirateRealm shop progress guard");
+ check(smmPRShopSupplyChoice(9, 0, 0, 0) == 0, "PirateRealm supply shop stops under 10 gold");
+ check(smmPRShopSupplyChoice(100, 50, 50, 2) == 0, "PirateRealm supply shop stops once grub, grog, and glue targets are met");
+ check(smmPRShopSupplyChoice(100, 10, 20, 1) == 1, "PirateRealm supply shop buys grub when grub trails grog");
+ check(smmPRShopSupplyChoice(100, 20, 20, 1) == 2, "PirateRealm supply shop buys grog when grog is below target and not above grub");
+ check(smmPRShopSupplyChoice(100, 50, 50, 1) == 3, "PirateRealm supply shop buys glue when grub and grog are topped up");
+ check(smmPRShopSupplyChoice(100, 25, 25, 0) == 3, "PirateRealm supply shop prioritizes glue when out of glue with >20 grub and grog");
+
+ // Structural / contract checks for all 7 loops
+ string unrSrc = file_to_buffer("scripts/smmUnrestricted.ash").to_string();
+ string prSrc = file_to_buffer("scripts/pr.ash").to_string();
+
+ string instaBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void burnInstaKills()"));
+ check(instaBody != "", "burnInstaKills() should be readable from scripts/smmUnrestricted.ash");
+ check(contains_text(instaBody, "if (instaKillSkill.theSkill != $skill[none])"), "burnInstaKills() must gate outfit dressup on having an insta-kill skill");
+ check(contains_text(instaBody, "smmInstaKillMaxPasses(") && contains_text(instaBody, "maxPasses -= 1;"), "burnInstaKills() must bound total passes from initial kills without capping >3 valid kills");
+ check(contains_text(instaBody, "tries -= 1;") && contains_text(instaBody, "tries = 3;"), "burnInstaKills() must decrement tries on stall and reset on progress");
+ check(contains_text(instaBody, "smmInstaKillCanContinue("), "burnInstaKills() must bound skill, tries, and adventures");
+ check(contains_text(instaBody, "smmInstaKillMadeProgress(") && contains_text(instaBody, "\"orange\"") && contains_text(instaBody, "break;"), "burnInstaKills() must break with an orange warning on no progress");
+
+ string tsBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void burnTimeSpinnerRecentFights()"));
+ check(tsBody != "", "burnTimeSpinnerRecentFights() should be readable from scripts/smmUnrestricted.ash");
+ check(contains_text(tsBody, "smmTimeSpinnerNextIndex(") && contains_text(tsBody, "bestIndex < count(tsMonsters)"), "burnTimeSpinnerRecentFights() must bound bestIndex by count(tsMonsters)");
+ check(contains_text(tsBody, "== $monster[none]") && contains_text(tsBody, "smmLoopMadeProgress(") && contains_text(tsBody, "\"orange\"") && contains_text(tsBody, "break;"), "burnTimeSpinnerRecentFights() must guard $monster[none] and break with an orange warning on no minute progress");
+
+ string freeUseBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void burnFreeUseItems()"));
+ check(freeUseBody != "", "burnFreeUseItems() should be readable from scripts/smmUnrestricted.ash");
+ int firstFreeUseGuard = index_of(freeUseBody, "smmLoopMadeProgress(");
+ int secondFreeUseGuard = firstFreeUseGuard >= 0 ? index_of(freeUseBody, "smmLoopMadeProgress(", firstFreeUseGuard + 1) : -1;
+ check(firstFreeUseGuard >= 0 && secondFreeUseGuard > firstFreeUseGuard, "burnFreeUseItems() must guard both genie and monkey paw loops with smmLoopMadeProgress()");
+ check(contains_text(freeUseBody, "\"orange\"") && contains_text(freeUseBody, "break;"), "burnFreeUseItems() must break with an orange warning when a wish counter stalls");
+
+ string godLobsterBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void burnGodLobster()"));
+ check(godLobsterBody != "", "burnGodLobster() should be readable from scripts/smmUnrestricted.ash");
+ check(contains_text(godLobsterBody, "smmLoopMadeProgress(") && contains_text(godLobsterBody, "\"orange\"") && contains_text(godLobsterBody, "break;"), "burnGodLobster() must break with an orange warning if _godLobsterFights does not increase");
+
+ string stillBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void useNashCrosbyStill()"));
+ check(stillBody != "", "useNashCrosbyStill() should be readable from scripts/smmUnrestricted.ash");
+ check(contains_text(stillBody, "smmStillNextIndex(") && contains_text(stillBody, "i < count(distilledLiquour)"), "useNashCrosbyStill() must bound its product index by count(distilledLiquour)");
+ check(contains_text(stillBody, "smmLoopMadeProgress(") && contains_text(stillBody, "\"orange\"") && contains_text(stillBody, "break;"), "useNashCrosbyStill() must break with an orange warning if stills_available() does not decrease");
+
+ string shadowBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void grindRufusAndTheShadowRiftsForFreeHelper()"));
+ check(shadowBody != "", "grindRufusAndTheShadowRiftsForFreeHelper() should be readable from scripts/smmUnrestricted.ash");
+ check(contains_text(shadowBody, "my_adventures() > 0"), "Shadow Affinity loop must check my_adventures() > 0");
+ check(contains_text(shadowBody, "smmLoopMadeProgress(") && contains_text(shadowBody, "\"orange\"") && contains_text(shadowBody, "break;"), "Shadow Affinity loop must break with an orange warning if Shadow Affinity does not decrease");
+
+ string prBody = smmTestStripLineComments(smmTestExtractFunctionBody(prSrc, "boolean runPRSeasChoice("));
+ check(prBody != "", "runPRSeasChoice() should be readable from scripts/pr.ash");
+ int firstPrGuard = index_of(prBody, "smmPRShopPurchaseMadeProgress(");
+ int secondPrGuard = firstPrGuard >= 0 ? index_of(prBody, "smmPRShopPurchaseMadeProgress(", firstPrGuard + 1) : -1;
+ check(firstPrGuard >= 0 && secondPrGuard > firstPrGuard, "runPRSeasChoice() must guard both PirateRealm shop loops with smmPRShopPurchaseMadeProgress()");
+ check(contains_text(prBody, "\"orange\"") && contains_text(prBody, "break;"), "runPRSeasChoice() must break with an orange warning when gold does not decrease");
+}
+
 void main() {
- testCombatPolicy(); testReceipts(); testPrices(); testMarginalLiquidity(); testCompletion(); testCollectionBudget(); testResourceOutcomes();
+ testCombatPolicy(); testReceipts(); testPrices(); testMarginalLiquidity(); testCompletion(); testCollectionBudget(); testResourceOutcomes(); testBurnLoopGuards();
  if (failures == 0) print("PASS smmDailyReviewTest: " + checks + " checks");
  else print("FAILED smmDailyReviewTest: " + failures + " of " + checks + " checks", "red");
 }
