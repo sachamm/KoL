@@ -1296,6 +1296,17 @@ void smmIRGenerateSwordSeed() {
     // Filter the shared ranking; its order is preserved.
     monster [int] shortlist;
     foreach i, foe in smmIRLocketRanked() if (foe!=old && smmIRSimpleLoot(foe)) shortlist[count(shortlist)]=foe;
+    // The seed-only pass (sword.seed) fights once, so it offers only the best
+    // seed: the route runs actions by id, not value.
+    if (smmIRSwordSeedOnly) {
+        monster best=$monster[none]; float bestValue=old_value;
+        foreach i, foe in shortlist {
+            float v=smmIRLoot(foe,item_drop_modifier(),false);
+            if (v>bestValue) { best=foe; bestValue=v; }
+        }
+        clear(shortlist);
+        if (best!=$monster[none]) shortlist[0]=best;
+    }
     foreach i, foe in shortlist {
         float value=smmIRLoot(foe,item_drop_modifier(),false);
         // Value only the guaranteed seed fight here; subsequent fights are
