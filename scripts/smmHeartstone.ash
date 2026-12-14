@@ -9,8 +9,11 @@
 //
 // No imports: smmConsult.ash and smmCompletion.ash both use this file.
 
+string kSmmHTier1Words = "BOOM|GONE|LUCK";
+string kSmmHTier2Words = "STUN|BUDS|BUFF";
 string kSmmHWords = "BOOM|GONE|STUN|LUCK|BUDS|BUFF";
-// "true" while a completionism task is fighting: the consult script steals only then
+// Optional explicit override: "false" suppresses Heartstone stealing in smmConsult.ash;
+// unset ("") or "true" steals across all non-garbo combats whenever Heartstone is equipped.
 string kSmmHStealKey = "_smm.completion.heartstoneSteal";
 // words seen completed in heartstoneLetters, kept in case KoLmafia misses the unlock
 string kSmmHSpelledKey = "smm.completion.heartstoneSpelled";
@@ -68,23 +71,54 @@ string smmHUnlockKey(string word) {
 	return "";
 }
 
-// The six words, less those unlocked or already spelled.
-string smmHLockedOf(string unlocked, string spelled) {
+boolean smmHIsTier1Word(string word) {
+	return smmHListed(kSmmHTier1Words, word.to_upper_case());
+}
+
+boolean smmHHasLockedTier1(string locked) {
+	foreach i, word in split_string(locked, "\\|")
+		if (word != "" && smmHIsTier1Word(word)) return true;
+	return false;
+}
+
+// Words from a candidate list that are neither unlocked nor already spelled.
+string smmHLockedIn(string words, string unlocked, string spelled) {
 	string locked = "";
-	foreach i, word in split_string(kSmmHWords, "\\|") {
-		if (smmHListed(unlocked, word) || smmHListed(spelled, word)) continue;
+	foreach i, word in split_string(words, "\\|") {
+		if (word == "" || smmHListed(unlocked, word) || smmHListed(spelled, word)) continue;
 		locked += (locked == "" ? "" : "|") + word;
 	}
 	return locked;
 }
 
+// The six words, less those unlocked or already spelled.
+string smmHLockedOf(string unlocked, string spelled) {
+	return smmHLockedIn(kSmmHWords, unlocked, spelled);
+}
+
+// Active locked words with Tier-1 priority (docs/maximize-daily-goals-plan.md §3.4):
+// - If held letters (length 1-3) already form a non-empty prefix of a locked
+//   Tier-2 word and NOT of any locked Tier-1 word, finish that Tier-2 word so
+//   loose letters are never stranded.
+// - Otherwise, while any Tier-1 word (BOOM, GONE, LUCK) remains locked, return
+//   only locked Tier-1 words so smmHWanted() never unions STUN/BUDS/BUFF ahead.
+// - Once all three Tier-1 words are unlocked/spelled, fall through to Tier-2.
+string smmHActiveLockedOf(string letters, string unlocked, string spelled) {
+	string tier1 = smmHLockedIn(kSmmHTier1Words, unlocked, spelled);
+	string tier2 = smmHLockedIn(kSmmHTier2Words, unlocked, spelled);
+	if (tier1 == "") return tier2;
+	string held = letters.to_upper_case();
+	if (held.length() >= 4) held = "";
+	if (held != "" && smmHWanted(held, tier1) == "" && smmHWanted(held, tier2) != "") return tier2;
+	return tier1;
+}
+
 // ---------------------------------------------------------------------------
 // Game state
 
-// Words whose skill is still locked. A word standing complete in
-// heartstoneLetters is remembered as spelled, so it is never spelled twice
-// even if KoLmafia has not noticed the new skill yet.
-string smmHLocked() {
+// Reads unlocked preferences and records any complete word in heartstoneLetters
+// into kSmmHSpelledKey, so a word is never spelled twice if KoLmafia missed it.
+string smmHUnlockedRecorded() {
 	string spelled = get_property(kSmmHSpelledKey);
 	string letters = get_property("heartstoneLetters").to_upper_case();
 	string unlocked = "";
@@ -95,7 +129,20 @@ string smmHLocked() {
 		}
 		if (get_property(smmHUnlockKey(word)) == "true") unlocked += (unlocked == "" ? "" : "|") + word;
 	}
-	return smmHLockedOf(unlocked, spelled);
+	return unlocked;
+}
+
+// All six words whose skill is still locked (regardless of tier), for reporting.
+string smmHAllLocked() {
+	string unlocked = smmHUnlockedRecorded();
+	return smmHLockedOf(unlocked, get_property(kSmmHSpelledKey));
+}
+
+// Active locked words prioritized by Tier-1 (BOOM|GONE|LUCK) before Tier-2
+// (STUN|BUDS|BUFF), preserving any in-progress Tier-2 prefix in heartstoneLetters.
+string smmHLocked() {
+	string unlocked = smmHUnlockedRecorded();
+	return smmHActiveLockedOf(get_property("heartstoneLetters"), unlocked, get_property(kSmmHSpelledKey));
 }
 
 string smmHWantedNow() {
@@ -108,10 +155,25 @@ boolean smmHWantsMonster(monster foe, string wanted) {
 	return letter != "" && wanted.contains_text(letter);
 }
 
-// The macro text that steals this monster's letter, "" when it is not wanted
-// or no completionism task is fighting.
-string smmHStealMacro(monster foe) {
-	if (get_property(kSmmHStealKey) != "true" || !have_equipped($item[Heartstone])) return "";
-	if (!smmHWantsMonster(foe, smmHWantedNow())) return "";
+// Pure macro builder: steals this monster's letter when Heartstone is equipped
+// and the monster supplies a wanted letter.
+string smmHStealMacroFor(boolean equipped, monster foe, string wanted) {
+	if (!equipped || !smmHWantsMonster(foe, wanted)) return "";
 	return "if hasskill " + kSmmHStealSkill + ";skill " + kSmmHStealSkill + ";endif;";
+}
+
+boolean smmHStealEnabled(string stealFlag) {
+	return stealFlag.to_lower_case() != "false";
+}
+
+string smmHStealMacroFor(boolean equipped, monster foe, string wanted, string stealFlag) {
+	if (!smmHStealEnabled(stealFlag)) return "";
+	return smmHStealMacroFor(equipped, foe, wanted);
+}
+
+// The macro text that steals this monster's letter across all non-garbo
+// combats whenever Heartstone is equipped and a wanted letter is available,
+// unless explicitly disabled via _smm.completion.heartstoneSteal = false.
+string smmHStealMacro(monster foe) {
+	return smmHStealMacroFor(have_equipped($item[Heartstone]), foe, smmHWantedNow(), get_property(kSmmHStealKey));
 }
