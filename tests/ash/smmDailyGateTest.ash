@@ -897,10 +897,6 @@ void testRegistry() {
 		"the seed-only pass stops after one locket fight or target change; whole-route passes are not limited");
 	check(smmDTSwordSeedMPReachable(10, 100) == 30 && smmDTSwordSeedMPReachable(50, 100) == 50 && smmDTSwordSeedMPReachable(10, 20) == 10,
 		"sword.seed readiness counts MP it can restore to 30, unless max MP is below 30");
-	boolean prevSkipSeed = smmIRSkipSwordSeed;
-	smmIRSkipSwordSeed = false;
-	check(smmIRReservedSeedFoe() == $monster[none], "a whole-route pass that plans the seed itself reserves nothing for it");
-	smmIRSkipSwordSeed = prevSkipSeed;
 	check(smmDLDripRankGapFrom(true, false, false, 0) && smmDLDripRankGapFrom(true, true, false, 0),
 		"drip.prep treats an uncached or unknown Museum standing as a rank gap");
 	check(smmDLDripRankGapFrom(true, true, true, 3) && !smmDLDripRankGapFrom(true, true, true, 0) && !smmDLDripRankGapFrom(false, false, false, 0),
@@ -967,7 +963,49 @@ void testDeedsLeft() {
 	check(deeds.do_fn == "smmDTDeeds" && deeds.done_fn == "smmDTDeedsDone" && deeds.mode_plan == "on" && deeds.mode_legacy == "legacy", "deeds: new code in the plan profile, done from the game state");
 }
 
+void testSeedPreviewDiagnostics() {
+	// Logged out, the locket adds no candidates. Supply a block large enough
+	// to trigger pruning, including metadata for the lowest-ranked action.
+	smmIRNote("existing route note");
+	for i from 1 to 61 {
+		string id = "2026-06.seed." + i;
+		smmIRActions[id] = smmRPNewAction("test seed", 1, i);
+		smmIRActions[id].costs["route.locket"] = 1;
+		smmIRWorkers[id].kind = "sword.seed";
+		smmIRWorkers[id].foe = $monster[spooky vampire];
+		smmIRWhy[id] = "preview reason";
+		smmIRExpect[id] = "preview expectation";
+		smmIRThen[id] = "preview next step";
+	}
+	check(smmIRPreviewSeed() == $monster[spooky vampire], "preview still selects a fight after pruning");
+	check(!smmIRCandidatesPruned && count(smmIRNotes) == 1 && smmIRNotes[0] == "existing route note",
+		"preview pruning leaves the paid route's notes and pruning flag alone");
+	check(count(smmIRActions) == 0 && count(smmIRWorkers) == 0 && count(smmIRWhy) == 0
+		&& count(smmIRExpect) == 0 && count(smmIRThen) == 0, "preview clears even pruned candidates' explanations");
+	clear(smmIRNotes);
+}
+
 void testSeedSelection() {
+	monster priorFoe = smmIRSeedReservation;
+	boolean priorSkip = smmIRSkipSwordSeed;
+	boolean priorReserve = smmIRReserveSwordSeed;
+	try {
+		smmIRSeedReservation = $monster[spooky vampire];
+		smmIRSkipSwordSeed = false;
+		smmIRReserveSwordSeed = false;
+		check(smmIRReservedSeedFoe() == $monster[none], "a stored foe alone does not imply a reservation");
+		smmIRReserveSwordSeed = true;
+		check(smmIRReservedSeedFoe() == $monster[none], "a route planning its own seed ignores the held foe");
+		smmIRSkipSwordSeed = true;
+		check(smmIRReservedSeedFoe() == $monster[spooky vampire], "a paid route reserving for later protects the held foe");
+		smmIRReserveSwordSeed = false;
+		check(smmIRReservedSeedFoe() == $monster[none], "skipping without reserving releases the held foe");
+	} finally {
+		smmIRSeedReservation = priorFoe;
+		smmIRSkipSwordSeed = priorSkip;
+		smmIRReserveSwordSeed = priorReserve;
+	}
+
 	SmmRPAction [string] actions;
 	SmmIRWork [string] workers;
 	SmmRPResource [string] pools;
@@ -1002,6 +1040,7 @@ void testSeedSelection() {
 
 void main() {
 	testSeedSelection();
+	testSeedPreviewDiagnostics();
 	testDeedsLeft();
 	testNewImplementations();
 	testWorkshed();
