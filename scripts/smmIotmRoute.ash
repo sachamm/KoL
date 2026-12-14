@@ -123,19 +123,32 @@ monster smmIRSelectedSeed(SmmRPPlan plan, SmmIRWork [string] workers) {
     return $monster[none];
 }
 
-// Called with empty action maps and the pass's shared locket snapshot. Solve
-// the same one-fight problem as phase 5 before allocating the other turns.
-monster smmIRPreviewSeed() {
-    smmIRGenerateSwordSeed(true);
-    if (count(smmIRActions)==0) return $monster[none];
-    SmmRPPlan preview=smmIRSolveRoute(true);
-    monster selected=smmIRSelectedSeed(preview,smmIRWorkers);
+void smmIRClearCandidates() {
     clear(smmIRActions); clear(smmIRWorkers);
-    return selected;
+    // Pruned IDs are already absent from the action and worker maps.
+    clear(smmIRWhy); clear(smmIRExpect); clear(smmIRThen);
+}
+
+// Preview before generating the paid route. Keep its chosen foe, but leave
+// the shared locket snapshot and the route's existing diagnostics intact.
+monster smmIRPreviewSeed() {
+    boolean priorPruned=smmIRCandidatesPruned;
+    string [int] priorNotes=smmIRNotes;
+    string [int] previewNotes;
+    smmIRNotes=previewNotes;
+    try {
+        smmIRGenerateSwordSeed(true);
+        if (count(smmIRActions)==0) return $monster[none];
+        return smmIRSelectedSeed(smmIRSolveRoute(true),smmIRWorkers);
+    } finally {
+        smmIRClearCandidates();
+        smmIRNotes=priorNotes;
+        smmIRCandidatesPruned=priorPruned;
+    }
 }
 
 SmmRPPlan smmIRGenerate() {
-    clear(smmIRActions); clear(smmIRWorkers);
+    smmIRClearCandidates();
     clear(smmIRFamiliarQuotes);
     smmIRCandidatesPruned=false;
     smmCDLoad();
