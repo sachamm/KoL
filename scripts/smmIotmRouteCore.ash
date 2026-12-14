@@ -1253,6 +1253,13 @@ void smmIRGenerateLocket() {
 
 boolean smmIRSkipSwordSeed;
 boolean smmIRSwordSeedOnly;
+// The seed-only pass (sword.seed) is a 1-turn task: once a locket fight or a
+// target change has happened since it began, it plans no further seed.
+int smmIRSeedOnlyStartChanged = -1;
+int smmIRSeedOnlyStartLocket = -1;
+boolean smmIRSeedOnlySpent(int startChanged, int startLocket, int changed, int locketUsed) {
+    return startChanged >= 0 && (changed > startChanged || locketUsed > startLocket);
+}
 
 // The guards of smmIRGenerateSwordSeed() that do not depend on turns or MP:
 // whether a Sword seed can still happen today.
@@ -1272,6 +1279,8 @@ void smmIRGenerateSwordSeed() {
         || get_property("_swordOfSWordsKills").to_int()>=100 || count(cllMonstersFought(false))>=3
         || available_amount($item[combat lover's locket])<1 || my_adventures()<1 || my_mp()<30
         || my_inebriety()>inebriety_limit()) return;
+    if (smmIRSwordSeedOnly && smmIRSeedOnlySpent(smmIRSeedOnlyStartChanged, smmIRSeedOnlyStartLocket,
+        get_property("_swordOfSWordsMonsterChanged").to_int(), count(cllMonstersFought(false)))) return;
     monster old=to_monster(get_property("swordOfSWordsMonster"));
     float old_value=old==$monster[none] ? 0 : smmIRLoot(old,item_drop_modifier(),false);
     // Filter the shared ranking; its order is preserved.

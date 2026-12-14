@@ -328,11 +328,15 @@ void smmDTSwordSeed() {
 	boolean prevSkip = smmIRSkipSwordSeed;
 	smmIRSwordSeedOnly = true;
 	smmIRSkipSwordSeed = false;
+	smmIRSeedOnlyStartChanged = changedBefore; // one seed fight, then the route loop finds nothing more
+	smmIRSeedOnlyStartLocket = count(cllMonstersFought(false));
 	try {
 		smmIRDailyRoute(false, true);
 	} finally {
 		smmIRSwordSeedOnly = prevOnly;
 		smmIRSkipSwordSeed = prevSkip;
+		smmIRSeedOnlyStartChanged = -1;
+		smmIRSeedOnlyStartLocket = -1;
 	}
 	if (!smmDLRouteCameBackClean())
 		smmDTaskProblem = "Sword of S Words seed did not finish cleanly";

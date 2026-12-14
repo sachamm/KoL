@@ -517,6 +517,9 @@ void testRegistry() {
 	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 10, 50, true) != "", "sword.seed skips when overdrunk");
 	check(smmIRSwordSeedReserve(true, true) == 1 && smmIRSwordSeedReserve(true, false) == 0 && smmIRSwordSeedReserve(false, true) == 0,
 		"route.paid (skipping the seed) keeps 1 locket fight and 1 paid turn for a still-eligible sword.seed");
+	check(!smmIRSeedOnlySpent(1, 0, 1, 0) && smmIRSeedOnlySpent(1, 0, 2, 1) && smmIRSeedOnlySpent(1, 0, 1, 1)
+		&& !smmIRSeedOnlySpent(-1, -1, 3, 3),
+		"the seed-only pass stops after one locket fight or target change; whole-route passes are not limited");
 	boolean prevSkipSeed = smmIRSkipSwordSeed;
 	smmIRSkipSwordSeed = false;
 	check(smmIRSwordSeedReserve() == 0, "a whole-route pass that plans the seed itself reserves nothing for it");
