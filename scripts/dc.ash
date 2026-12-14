@@ -3,6 +3,7 @@ notify TQuilla;
 since r26333;
 
 import <smmUtils.ash>
+import <smmRunReserve.ash>
 import <smmSpend.ash>
 import <smmIotmItems.ash>
 string __dc_version = "1.0";
@@ -44,7 +45,8 @@ DCOwnedStock dcReadStock(item it) {
  return new DCOwnedStock(item_amount(it),closet_amount(it),storage_amount(it),display_amount(it),can_interact(),have_display());
 }
 int dcLooseOwned(DCOwnedStock stock) { return max(0,stock.inventory)+max(0,stock.closet)+(stock.storageAllowed ? max(0,stock.storage) : 0); }
-int dcSaveAmount(item it) { return dcTransferTestMode ? dcTestReserved : saveAmount(it); }
+// A run reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14).
+int dcSaveAmount(item it) { return dcTransferTestMode ? dcTestReserved : max(saveAmount(it), smmRunReserve(it)); }
 boolean dcMoveOwned(string operation,int quantity,item it) {
  if (quantity<1 || it==$item[none]) return false;
  if (dcTransferTestMode) {

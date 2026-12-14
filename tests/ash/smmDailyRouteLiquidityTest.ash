@@ -80,6 +80,16 @@ void main() {
  smmIRMarketTestMode=false; clear(smmIRMarkets); smmIRQuotes=1000000;
  SmmNRMarket capped=smmIRMarket($item[disco ball]);
  check(!capped.valid && smmIRQuotes==1000000,"exhausted quote budget authorizes no HTTP lookup or market premium");
+ check(smmRunReserve($item[gas can])==10 && smmRunReserve($item[shard of double-ice])==4 && smmRunReserve($item[disco ball])==0,
+  "run reserves keep the shadow orrery's 10 gas cans and the shards of double-ice");
+ check(smmRunReserveBuys($item[gas can]) && !smmRunReserveBuys($item[drum machine]) && smmRunReserve($item[drum machine])==26,
+  "garbo's and the diet's items are kept but not bought by reserve.stock");
+ foreach it, n in smmRunReserves() check(it!=$item[none] && n>0, "run reserve line resolves: "+it+" "+n);
+ check(count(smmRunReserves())>=30, "every run reserve line in data/smm-run-reserve.txt resolves to an item");
+ check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0 && smmRunReserveCap(150)==300 && smmRunReserveCap(0)==0,
+  "reserve stock buys the shortfall at up to 2x the mall price");
+ remove smmMuseumKeeps[$item[gas can]];
+ check(smmMuseumKeep($item[gas can])>=10,"gas cans below the orrery stock are never Museum stock");
  if (failures==0) print("PASS smmDailyRouteLiquidityTest: "+checks+" checks");
  else print("FAILED smmDailyRouteLiquidityTest: "+failures+" of "+checks);
 }

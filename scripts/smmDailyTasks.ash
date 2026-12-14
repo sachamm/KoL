@@ -9,6 +9,7 @@ import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
+import <smmRunReserve.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -127,6 +128,10 @@ void smmDTBreakfast() {
 
 // Gear is left as it is: the floor is capped at the MP the current outfit
 // holds, and second breakfast dresses for the day straight afterwards.
+// Run reserves: buy every item the run uses up to what one run uses, before
+// any task uses them (Sacha, 2026-12-14; data/smm-run-reserve.txt).
+void smmDTReserveStock() { smmRunReserveStock(); }
+
 void smmDTBootstrap() {
 	boolean unused;
 	int before = my_mp();
@@ -915,6 +920,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "ask.fax", "ask now whether completion.fax may later ask clan chat to change the clan fax (dialog, no answer in a minute is no)", "smmDAskFaxReady", "", "smmDAskFax", "", "nobuy", "on", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
+	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price", "", "", "smmDTReserveStock", "", "", "on", "on");
 	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "", "smmDTBootstrap", "", "nobuy", "on", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
 	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "smmDNDripPrepDone", "smmDNDripPrep", "smmDLDripPrep", "", "legacy", "on");

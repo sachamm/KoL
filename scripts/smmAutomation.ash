@@ -2104,7 +2104,10 @@ void stockShadowOrreryItems(boolean bossPossible) {
 			// enforces the no-buy fence and shared daily allowance before buying.
 			int gasCanPrice = mall_price($item[gas can]);
 			int gasCanLimit = smmDailyPurchaseLimit(2 * gasCanPrice, smmSpendAveragePrice($item[gas can]));
-			if (gasCanLimit > 0 && gasCanPrice > 0 && gasCanPrice <= gasCanLimit)
+			if (gasCanLimit <= 0 || gasCanPrice <= 0 || gasCanPrice > gasCanLimit)
+				print("stockShadowOrreryItems: no gas cans bought: mall price " + gasCanPrice + ", limit " + gasCanLimit
+					+ " (2x price, capped at the average sale price + 10%; 0 means no known average)", "orange");
+			else
 				if (smmSpendGuardedBuy(gasCansShort, $item[gas can], gasCanLimit, "shadow orrery gas cans") < gasCansShort)
 					print("stockShadowOrreryItems: the mall filled only part of " + gasCansShort + " gas cans at up to " + gasCanLimit + " Meat", "orange");
 		}
