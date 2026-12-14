@@ -308,11 +308,15 @@ int smmDTSwordSeedPaidRemaining() {
 	}
 }
 
+// smmDTSwordSeed restores owned MP to 30 first, so low MP alone does not
+// skip a seed that route.paid held a locket fight back for.
+int smmDTSwordSeedMPReachable(int mp, int maxmp) { return maxmp >= 30 ? max(mp, 30) : mp; }
+
 string smmDTSwordSeedReady() {
 	string why = smmDTSwordSeedReadyFrom(smmIREnabled(), have_familiar($familiar[Sword of S Words]),
 		available_amount($item[combat lover's locket]) > 0, get_property("_swordOfSWordsMonsterChanged").to_int(),
 		get_property("_swordOfSWordsKills").to_int(), count(cllMonstersFought(false)),
-		my_adventures(), my_mp(), my_inebriety() > inebriety_limit());
+		my_adventures(), smmDTSwordSeedMPReachable(my_mp(), my_maxmp()), my_inebriety() > inebriety_limit());
 	if (why != "") return why;
 	if (smmDTSwordSeedPaidRemaining() < 1) return "no IoTM route paid turns left to seed the Sword";
 	return "";
@@ -322,6 +326,11 @@ void smmDTSwordSeed() {
 	// smmDLRouteCameBackClean() reads live encounter state and this pass's own
 	// route log (smmIRDailyRoute rewrites smm-iotm-route-last.txt), not the
 	// _smm.daily.routeClean.* markers that smmDLRoute keeps.
+	if (my_mp() < 30) smmDOwnedMP(30); // owned restores only, never store-bought
+	if (my_mp() < 30) {
+		print("smmDaily: sword.seed: only " + my_mp() + " MP after using owned restores (30 needed), so the reserved seed fight waits.", "orange");
+		return;
+	}
 	string before = get_property("swordOfSWordsMonster");
 	int changedBefore = get_property("_swordOfSWordsMonsterChanged").to_int();
 	boolean prevOnly = smmIRSwordSeedOnly;

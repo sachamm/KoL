@@ -883,6 +883,8 @@ void testRegistry() {
 	check(!smmIRSeedOnlySpent(1, 0, 1, 0) && smmIRSeedOnlySpent(1, 0, 2, 1) && smmIRSeedOnlySpent(1, 0, 1, 1)
 		&& !smmIRSeedOnlySpent(-1, -1, 3, 3),
 		"the seed-only pass stops after one locket fight or target change; whole-route passes are not limited");
+	check(smmDTSwordSeedMPReachable(10, 100) == 30 && smmDTSwordSeedMPReachable(50, 100) == 50 && smmDTSwordSeedMPReachable(10, 20) == 10,
+		"sword.seed readiness counts MP it can restore to 30, unless max MP is below 30");
 	boolean prevSkipSeed = smmIRSkipSwordSeed;
 	smmIRSkipSwordSeed = false;
 	check(smmIRSwordSeedReserve() == 0, "a whole-route pass that plans the seed itself reserves nothing for it");

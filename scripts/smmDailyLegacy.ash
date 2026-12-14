@@ -65,7 +65,9 @@ void smmDLRouteAll() {
 
 void smmDLRoutePaid() {
 	boolean prevSkip = smmIRSkipSwordSeed;
-	smmIRSkipSwordSeed = true;
+	// Leave the seed (and its reserved locket fight and turn) to phase 5 only
+	// when sword.seed will run today; otherwise this pass seeds as before.
+	smmIRSkipSwordSeed = smmDTaskWanted("sword.seed");
 	try {
 		smmDLRoute(false, "_smm.daily.routeClean.all");
 	} finally {
