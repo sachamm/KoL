@@ -101,6 +101,65 @@ void main() {
 	check(smmToddlerSuppressedByPendingForce(false,true),"pending McHugeLarge Avalanche suppresses Army of Toddlers so it cannot kill the foe before launching");
 	check(!canStagger($monster[Naughty Sorceress]),"a boss is never planned around a stagger");
 	check(canStagger($monster[fluffy bunny]),"an ordinary monster at no added ML can be staggered");
+	// Everfull Dart Holster Bullseye guard & macro ordering (#271)
+	check(smmConsultMayBullseye($monster[fluffy bunny],true,0,"",false,false,false),"Bullseye is allowed on an ordinary paid fight with holster equipped and no ELR");
+	check(!smmConsultMayBullseye($monster[fluffy bunny],false,0,"",false,false,false),"Bullseye requires the Everfull Dart Holster to be equipped");
+	check(!smmConsultMayBullseye($monster[fluffy bunny],true,1,"",false,false,false),"Bullseye is skipped while Everything Looks Red is active");
+	check(!smmConsultMayBullseye($monster[none],true,0,"",false,false,false),"Bullseye is skipped for an unknown monster");
+	check(!smmConsultMayBullseye($monster[Naughty Sorceress],true,0,"",false,false,false),"Bullseye is skipped for bosses");
+	check(!smmConsultMayBullseye($monster[angry ghost],true,0,"",false,false,false),"Bullseye respects non-instakillable monsters");
+	check(!smmConsultMayBullseye($monster[fluffy bunny],true,0,"skill Hugs and Kisses!;skill Douse Foe;",false,false,false),"Bullseye is skipped when a caller supplies a pickpocket customScript");
+	check(!smmConsultMayBullseye($monster[fluffy bunny],true,0,"skill Feel Nostalgic;",false,false,false),"Bullseye is skipped when a caller supplies a Feel Nostalgic customScript");
+	check(!smmConsultMayBullseye($monster[fluffy bunny],true,0,"skill Use the Force;",false,false,false),"Bullseye is skipped when a caller supplies a Saber Force customScript");
+	check(smmConsultMayBullseye($monster[fluffy bunny],true,0,"   ",false,false,false),"whitespace-only customScript does not suppress Bullseye");
+	check(!smmConsultMayBullseye($monster[fluffy bunny],true,0,"",true,false,false),"Bullseye is skipped when Deliver your Thesis is queued");
+	check(!smmConsultMayBullseye($monster[fluffy bunny],true,0,"",false,true,false),"Bullseye is skipped on free fights");
+	check(!smmConsultMayBullseye($monster[fluffy bunny],true,0,"",false,false,true),"Bullseye is skipped when Heartstone letter stealing is queued");
+	check(smmConsultWantsThesis(0,$familiar[Pocket Professor],625,false),"Deliver your Thesis triggers for Pocket Professor on >= 625 HP monsters");
+	check(!smmConsultWantsThesis(1,$familiar[Pocket Professor],1000,false),"broken champagne bottle suppresses Deliver your Thesis");
+	check(!smmConsultWantsThesis(0,$familiar[Pocket Professor],624,false),"low-HP monsters do not trigger Deliver your Thesis");
+	check(!smmConsultWantsThesis(0,$familiar[Pocket Professor],1000,true),"already-delivered thesis does not re-queue");
+	check(!smmConsultWantsThesis(0,$familiar[none],1000,false),"other familiars do not trigger Deliver your Thesis");
+	string locketCustom="skill Hugs and Kisses!;skill Douse Foe;";
+	string locketTail=smmConsultClosingMacro(locketCustom,false,smmConsultMayBullseye($monster[fluffy bunny],true,0,locketCustom,false,false,false));
+	check(locketTail==locketCustom && !locketTail.contains_text("Darts: Aim for the Bullseye"),"customScript fights never queue Bullseye before or after caller actions");
+	string thesisTail=smmConsultClosingMacro("",true,smmConsultMayBullseye($monster[fluffy bunny],true,0,"",true,false,false));
+	check(thesisTail=="if hasskill 7316;skill 7316;endif;" && !thesisTail.contains_text("Darts: Aim for the Bullseye"),"Deliver your Thesis fights never queue Bullseye");
+	string plainTail=smmConsultClosingMacro("",false,smmConsultMayBullseye($monster[fluffy bunny],true,0,"",false,false,false));
+	check(plainTail=="skill Darts: Aim for the Bullseye;","ordinary paid fights queue Bullseye at the tail of the preamble");
+	string orderedTail=smmConsultClosingMacro("skill Feel Nostalgic;",true,true);
+	int idxCustom=index_of(orderedTail,"skill Feel Nostalgic;");
+	int idxThesis=index_of(orderedTail,"skill 7316;");
+	int idxBullseye=index_of(orderedTail,"skill Darts: Aim for the Bullseye;");
+	check(idxCustom>=0 && idxThesis>idxCustom && idxBullseye>idxThesis,"closing macro always orders customScript before Deliver your Thesis before Bullseye");
+	// Free-fight exclusions for Bullseye (#271)
+	check(!smmConsultIsFreeFight($monster[fluffy bunny],$location[Noob Cave],$monster[none],0,0,0,0,0,0),"an ordinary monster in a normal zone is not a free fight");
+	check(smmConsultIsFreeFight($monster[sausage goblin],$location[Noob Cave],$monster[none],3,10,10,3,5,5),"sausage goblin is always a free fight");
+	check(smmConsultIsFreeFight($monster[terrible mutant],$location[Noob Cave],$monster[terrible mutant],0,10,10,3,5,5),"first free vote fight is excluded from Bullseye");
+	check(smmConsultIsFreeFight($monster[government bureaucrat],$location[Noob Cave],$monster[none],2,10,10,3,5,5),"third free vote fight (_voteFreeFights == 2) is excluded even without _voteMonster set");
+	boolean paidVoteFree=smmConsultIsFreeFight($monster[terrible mutant],$location[Noob Cave],$monster[terrible mutant],3,10,10,3,5,5);
+	check(!paidVoteFree && smmConsultMayBullseye($monster[terrible mutant],true,0,"",false,paidVoteFree,false),"paid vote fight (_voteFreeFights >= 3) allows Bullseye");
+	boolean freeVoteFree=smmConsultIsFreeFight($monster[terrible mutant],$location[Noob Cave],$monster[terrible mutant],2,10,10,3,5,5);
+	check(freeVoteFree && !smmConsultMayBullseye($monster[terrible mutant],true,0,"",false,freeVoteFree,false),"free vote fight (_voteFreeFights < 3) blocks Bullseye");
+	check(smmConsultIsFreeFight($monster[fluffy bunny],$location[The Neverending Party],$monster[none],3,9,10,3,5,5),"Neverending Party free turns (< 10) are excluded");
+	check(!smmConsultIsFreeFight($monster[fluffy bunny],$location[The Neverending Party],$monster[none],3,10,10,3,5,5),"Neverending Party paid turns (>= 10) allow Bullseye");
+	check(smmConsultIsFreeFight($monster[Eldritch Tentacle],$location[Noob Cave],$monster[none],3,10,10,3,5,5),"Eldritch Tentacle is excluded as a free fight");
+	foreach m in $monsters[void guy, void slab, void spider]
+		check(smmConsultIsFreeFight(m,$location[Noob Cave],$monster[none],3,10,10,3,5,5),"void monster "+m+" is excluded as a free fight");
+	foreach m in $monsters[flaming leaflet, flaming monstera, leaviathan]
+		check(smmConsultIsFreeFight(m,$location[Noob Cave],$monster[none],3,10,10,3,5,5),"burning-leaf monster "+m+" is excluded as a free fight");
+	check(smmConsultIsFreeFight($monster[fluffy bunny],$location[The X-32-F Combat Training Snowman],$monster[none],3,10,9,3,5,5),"Snojo free turns (< 10) are excluded");
+	check(!smmConsultIsFreeFight($monster[fluffy bunny],$location[The X-32-F Combat Training Snowman],$monster[none],3,10,10,3,5,5),"Snojo paid turns (>= 10) allow Bullseye");
+	check(smmConsultIsFreeFight($monster[fluffy bunny],$location[An Unusually Quiet Barroom Brawl],$monster[none],3,10,10,2,5,5),"Speakeasy free fights (< 3) are excluded");
+	check(!smmConsultIsFreeFight($monster[fluffy bunny],$location[An Unusually Quiet Barroom Brawl],$monster[none],3,10,10,3,5,5),"Speakeasy paid fights (>= 3) allow Bullseye");
+	check(smmConsultIsFreeFight($monster[Witchess Pawn],$location[Noob Cave],$monster[none],3,10,10,3,4,5),"Witchess free fights (< 5) are excluded");
+	check(!smmConsultIsFreeFight($monster[Witchess Pawn],$location[Noob Cave],$monster[none],3,10,10,3,5,5),"Witchess paid fights (>= 5) allow Bullseye");
+	check(smmConsultIsFreeFight($monster[fluffy bunny],$location[The Deep Machine Tunnels],$monster[none],3,10,10,3,5,4),"Deep Machine Tunnels free turns (< 5) are excluded");
+	check(!smmConsultIsFreeFight($monster[fluffy bunny],$location[The Deep Machine Tunnels],$monster[none],3,10,10,3,5,5),"Deep Machine Tunnels paid turns (>= 5) allow Bullseye");
+	check(smmConsultIsFreeFight($monster[fluffy bunny],$location[The Tunnel of L.O.V.E.],$monster[none],3,10,10,3,5,5),"Tunnel of L.O.V.E. fights are excluded");
+	check(smmConsultIsFreeFight($monster[God Lobster],$location[Noob Cave],$monster[none],3,10,10,3,5,5),"God Lobster is excluded");
+	check(smmConsultIsFreeFight($monster[%monster%],$location[Noob Cave],$monster[none],3,10,10,3,5,5),"glitch season reward fight is excluded");
+	check(smmConsultIsFreeFight($monster[piranha plant],$location[Your Mushroom Garden],$monster[none],3,10,10,3,5,5),"piranha plant is excluded");
 	if (failures==0) print("PASS smmConsultEconomyTest: "+checks+" checks");
 	else print("FAILED smmConsultEconomyTest: "+failures+" of "+checks);
 }
