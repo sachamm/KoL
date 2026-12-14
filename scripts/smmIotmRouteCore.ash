@@ -1274,25 +1274,11 @@ boolean smmIRSwordSeedEligible() {
 // sword.seed task) leaves for the seed: 1 locket fight and 1 paid turn.
 int smmIRSwordSeedReserve(boolean skipping, boolean eligible) { return skipping && eligible ? 1 : 0; }
 
-// Resource snapshots before and after each worker share the pass's reservation.
-// Recompute if a worker spends a fight or changes the target.
-string smmIRSeedCacheKey;
-monster smmIRSeedCachedFoe;
+// The paid pass holds the solver's pick until the next replan. Resource
+// snapshots before and after each worker must use the same reservation.
+monster smmIRSeedReservation;
 monster smmIRReservedSeedFoe() {
-    if (!smmIRSkipSwordSeed || !smmIRReserveSwordSeed || !smmIRSwordSeedEligible()) return $monster[none];
-    string key=get_property("swordOfSWordsMonster")+"|"+get_property("_swordOfSWordsMonsterChanged")
-        +"|"+count(cllMonstersFought(false));
-    if (key==smmIRSeedCacheKey) return smmIRSeedCachedFoe;
-    monster old=to_monster(get_property("swordOfSWordsMonster"));
-    float bestValue=old==$monster[none] ? 0 : smmIRLoot(old,item_drop_modifier(),false);
-    monster best=$monster[none];
-    foreach foe, available in get_locket_monsters() if (available && foe.copyable && !foe.boss && foe!=old && smmIRSimpleLoot(foe)) {
-        float v=smmIRLoot(foe,item_drop_modifier(),false);
-        if (v>bestValue) { best=foe; bestValue=v; }
-    }
-    smmIRSeedCacheKey=key;
-    smmIRSeedCachedFoe=best;
-    return best;
+    return smmIRSkipSwordSeed && smmIRReserveSwordSeed ? smmIRSeedReservation : $monster[none];
 }
 
 // MP the seed fight needs on hand: the seed skill's 30 above the route's own
@@ -1304,11 +1290,15 @@ int smmIRLocketCapacity(int used, int reserved, boolean seedOnly) {
     return seedOnly ? min(1,left) : left;
 }
 
-void smmIRGenerateSwordSeed() {
-    if (!have_familiar($familiar[Sword of S Words]) || get_property("_swordOfSWordsMonsterChanged").to_int()>=3
-        || get_property("_swordOfSWordsKills").to_int()>=100 || count(cllMonstersFought(false))>=3
-        || available_amount($item[combat lover's locket])<1 || my_adventures()<1 || my_mp()<30
-        || my_inebriety()>inebriety_limit()) return;
+// A dedicated seed can use owned restores after the solver selects a fight.
+// Standalone routes still require MP on hand.
+boolean smmIRSeedMPReady(boolean dedicated, int mp, int capacity, int needed) {
+    return dedicated ? max(mp,capacity)>=needed : mp>=30;
+}
+
+void smmIRGenerateSwordSeed(boolean dedicated) {
+    if (!smmIRSwordSeedEligible() || my_adventures()<1
+        || !smmIRSeedMPReady(dedicated,my_mp(),my_maxmp(),smmIRSwordSeedMPNeeded())) return;
     if (smmIRSwordSeedOnly && smmIRSeedOnlySpent(smmIRSeedOnlyStartChanged, smmIRSeedOnlyStartLocket,
         get_property("_swordOfSWordsMonsterChanged").to_int(), count(cllMonstersFought(false)))) return;
     monster old=to_monster(get_property("swordOfSWordsMonster"));

@@ -692,8 +692,9 @@ int smmCLocketDailyLeft() {
 	return max(0, smmDSettingInt("completionLocketDaily") - smmDGet(kSmmCNewKey).to_int());
 }
 
-// sword.seed (phase 5) still has a seed to make today: smmDTaskWanted (on,
-// not done or failed today), and the Sword and locket guards of smmIRGenerateSwordSeed() still pass.
+// smmDTaskPending("sword.seed") excludes off, dry, completed and failed tasks.
+// Keep a turn for phase 5 when routing is enabled and the basic Sword and
+// locket checks pass. The route solver checks the actual upgrade later.
 // The completion phase never reminisces with the locket (it fights monsters in
 // their zones wearing it), so the seed's locket fight is never at risk here;
 // only its 1 adventure is, which smmCKeepAdventures() keeps.

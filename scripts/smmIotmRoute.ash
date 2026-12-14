@@ -11,7 +11,7 @@ import <smmIotmEmber.ash>
 import <smmIotmClub.ash>
 import <smmGardenPlanner.ash>
 
-SmmRPResource [string] smmIRResources() {
+SmmRPResource [string] smmIRResources(boolean seedOnly) {
     SmmRPResource [string] pools=smmRPLiveResources();
     pools["route.mp"]=new SmmRPResource("Unreserved MP above the route reserve",max(0,smmRPSpendable("mp.current",smmIROwner,pools,smmRPReservations())-max(0,smmIRSetting("mpReserve",30).to_int())),pools["mp.current"].known,"");
     monster seedFoe=smmIRReservedSeedFoe();
@@ -21,7 +21,7 @@ SmmRPResource [string] smmIRResources() {
     pools["route.bones"]=new SmmRPResource("Bones above reserve",max(0,item_amount($item[knucklebone])-max(0,smmIRSetting("boneReserve",0).to_int())),true,"");
     boolean embersReady=available_amount($item[Sept-Ember Censer])>0 && get_property("_septEmberBalanceChecked").to_boolean();
     pools["route.embers"]=new SmmRPResource("Embers above reserve",embersReady ? max(0,min(get_property("availableSeptEmbers").to_int(),smmRPSpendable("embers",smmIROwner,pools,smmRPReservations()))-max(0,smmIRSetting("emberReserve",0).to_int())) : 0,pools["embers"].known,"");
-    pools["route.locket"]=new SmmRPResource("Locket reminiscences",smmIRLocketCapacity(count(cllMonstersFought(false)),seedReserve,smmIRSwordSeedOnly),true,"");
+    pools["route.locket"]=new SmmRPResource("Locket reminiscences",smmIRLocketCapacity(count(cllMonstersFought(false)),seedReserve,seedOnly),true,"");
     pools["route.emberHulk"]=new SmmRPResource("Daily Embering Hulk",get_property("_emberingHulkFought").to_boolean() ? 0 : 1,true,"");
     pools["route.liver"]=new SmmRPResource("Available liver",max(0,inebriety_limit()-my_inebriety()),true,"");
     pools["route.cooks"]=new SmmRPResource("Available free cooking",max(0,free_cooks()),true,"");
@@ -44,6 +44,8 @@ SmmRPResource [string] smmIRResources() {
     for plot from 0 to 2 pools["route.harvest."+plot]=new SmmRPResource("Selected garden harvest",1,true,"");
     pools["route.coinWallet"]=new SmmRPResource("Shared coin wallet (retain one coin)",max(0,item_amount($item[Interesting Coin])-1),true,"");
     pools["route.meat"]=new SmmRPResource("Owned Meat",max(0,my_meat()),true,"");
+    boolean [monster] locket;
+    boolean locketLoaded;
     foreach id, action in smmIRActions foreach resource, cost in action.costs {
         if (resource.starts_with("route.need.") || resource.starts_with("route.rank.")) {
             item product=substring(resource,11).to_int().to_item();
@@ -58,13 +60,16 @@ SmmRPResource [string] smmIRResources() {
             pools[resource]=new SmmRPResource("Single garden encounter",(smmIRGarden contains point) && !smmIRGarden[point].done && smmIRGarden[point].reachable ? 1 : 0,true,"");
         } else if (resource.starts_with("route.foe.")) {
             monster foe=to_monster(substring(resource,10).to_int());
-            pools[resource]=new SmmRPResource("Unused locket monster",get_locket_monsters()[foe] && foe!=seedFoe ? 1 : 0,true,"");
+            if (!locketLoaded) { locket=get_locket_monsters(); locketLoaded=true; }
+            pools[resource]=new SmmRPResource("Unused locket monster",locket[foe] && foe!=seedFoe ? 1 : 0,true,"");
         } else if (resource.starts_with("route.acornZone.")) {
             pools[resource]=new SmmRPResource("Unoccupied persistent zone planting slots",smmIRPlantSlots(to_location(substring(resource,16).to_int())),true,"");
         }
     }
     return pools;
 }
+
+SmmRPResource [string] smmIRResources() { return smmIRResources(smmIRSwordSeedOnly); }
 
 void smmIRGenerateMuseumDeposits() {
     if (!smmMuseumEnabled() || !have_display() || get_property("smm.IR.museumDeposit")=="false") return;
@@ -85,30 +90,7 @@ void smmIRGenerateMuseumDeposits() {
     }
 }
 
-SmmRPPlan smmIRGenerate() {
-    clear(smmIRActions); clear(smmIRWorkers);
-    clear(smmIRFamiliarQuotes);
-    smmIRCandidatesPruned=false;
-    smmCDLoad();
-    // Generators only read state, so one pool snapshot serves the whole pass
-    // instead of re-reading every pool for each candidate monster.
-    smmIRPoolSnapshot=smmRPLiveResources(); smmIRPoolSnapshotValid=true;
-    smmIRLocketRankingValid=false;
-    smmIRSeedCacheKey="";
-    try {
-        if (smmIRSwordSeedOnly) {
-            smmIRGenerateSwordSeed();
-        } else {
-            smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
-            if (!smmIRSkipSwordSeed) smmIRGenerateSwordSeed();
-            smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
-            smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-            smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
-        }
-    } finally {
-        smmIRPoolSnapshotValid=false;
-    }
-    smmIRConstrainProduction();
+SmmRPPlan smmIRSolveRoute(boolean seedOnly) {
     float collectionRemaining=smmIRCollectionRemaining();
     SmmRPContext context=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,collectionRemaining.to_int(),20000);
     // The solver has a bounded block size. Preserve high-value older carriers
@@ -132,7 +114,52 @@ SmmRPPlan smmIRGenerate() {
     }
     smmIRCandidatesPruned=pruned;
     if (pruned) smmIRNote("Candidate limit: retained higher forecast marginal values, including older competing carriers; this is a bounded route search.");
-    return smmRPSolve(smmIRActions,smmIRResources(),smmRPReservations(),context);
+    return smmRPSolve(smmIRActions,smmIRResources(seedOnly),smmRPReservations(),context);
+}
+
+monster smmIRSelectedSeed(SmmRPPlan plan, SmmIRWork [string] workers) {
+    if (plan.valid) foreach id, quantity in plan.quantity
+        if (quantity>0 && (workers contains id) && workers[id].kind=="sword.seed") return workers[id].foe;
+    return $monster[none];
+}
+
+// Called with empty action maps and the pass's shared locket snapshot. Solve
+// the same one-fight problem as phase 5 before allocating the other turns.
+monster smmIRPreviewSeed() {
+    smmIRGenerateSwordSeed(true);
+    if (count(smmIRActions)==0) return $monster[none];
+    SmmRPPlan preview=smmIRSolveRoute(true);
+    monster selected=smmIRSelectedSeed(preview,smmIRWorkers);
+    clear(smmIRActions); clear(smmIRWorkers);
+    return selected;
+}
+
+SmmRPPlan smmIRGenerate() {
+    clear(smmIRActions); clear(smmIRWorkers);
+    clear(smmIRFamiliarQuotes);
+    smmIRCandidatesPruned=false;
+    smmCDLoad();
+    // Generators only read state, so one pool snapshot serves the whole pass
+    // instead of re-reading every pool for each candidate monster.
+    smmIRPoolSnapshot=smmRPLiveResources(); smmIRPoolSnapshotValid=true;
+    smmIRLocketRankingValid=false;
+    smmIRSeedReservation=$monster[none];
+    try {
+        if (smmIRSwordSeedOnly) {
+            smmIRGenerateSwordSeed(true);
+        } else {
+            if (smmIRSkipSwordSeed && smmIRReserveSwordSeed) smmIRSeedReservation=smmIRPreviewSeed();
+            smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
+            if (!smmIRSkipSwordSeed) smmIRGenerateSwordSeed(false);
+            smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
+            smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
+            smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+        }
+    } finally {
+        smmIRPoolSnapshotValid=false;
+    }
+    smmIRConstrainProduction();
+    return smmIRSolveRoute(smmIRSwordSeedOnly);
 }
 
 // The consult runs in a separate interpreter. Only this short-lived intent is
@@ -296,6 +323,9 @@ boolean smmIRDispatch(SmmIRWork work) {
         if (!get_locket_monsters()[work.foe]) return false;
         int before=count(cllMonstersFought(false));
         if (work.kind=="sword.seed") {
+            // A replan may follow a failed worker. Never start another
+            // dedicated fight on the strength of MP capacity alone.
+            if (smmIRSwordSeedOnly && my_mp()<smmIRSwordSeedMPNeeded()) return false;
             set_property("smm.IR.seedMonster",work.foe.to_int()); set_property("smm.IR.combatSkill",7593);
         }
         if (!cli_execute("reminisce "+work.foe.to_int())) return false;
@@ -588,9 +618,9 @@ void smmIRRestoreSettings() {
     set_property("smm.IR.savedSettings","");
 }
 
-void smmIRDailyRoute(boolean free_only, boolean execute) {
-    if (!smmIREnabled()) { if (execute) smmIRGardenBreakfast(false); return; }
-    if (inRonin() || my_path()!=$path[none]) { print("IoTM route requires unrestricted aftercore.","gray"); return; }
+SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
+    if (!smmIREnabled()) { if (execute) smmIRGardenBreakfast(false); return new SmmRPPlan(); }
+    if (inRonin() || my_path()!=$path[none]) { print("IoTM route requires unrestricted aftercore.","gray"); return new SmmRPPlan(); }
     // Overdrunk (good_night_adv, after the nightcap): a free-only pass. Zone generators
     // already skip when overdrunk; what is left is work started from an item or skill,
     // chiefly the locket fights held back for this pass (smmIRGenerateLocket).
@@ -620,7 +650,11 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
     if (handling_choice() || current_round()>0) abort("Route discovery reached an unexpected encounter. Resolve it before continuing.");
     if (!smmIRSwordSeedOnly) smmIRGardenEvaluate(execute && !overdrunk); // garden encounters can't be fought overdrunk
     SmmRPPlan plan=smmIRGenerate(); smmIRReport(plan);
-    if (!execute || !plan.valid) return;
+    return plan;
+}
+
+void smmIRRunPlan(SmmRPPlan plan) {
+    if (!plan.valid) return;
     string [string] saved;
     foreach i, prop in split_string("customCombatScript|battleAction|beforeAdventureScript|betweenBattleScript|afterAdventureScript|autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithStash|autoSatisfyWithStorage|autoSatisfyWithCloset|autoSatisfyWithShop|buyScript|autoBuyPriceLimit|familiarScript|currentMood|recoveryScript|manaBurningThreshold|manaBurningTrigger|hpAutoRecovery|mpAutoRecovery","\\|") saved[prop]=get_property(prop);
     string packed;
@@ -687,6 +721,8 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
             }
             print("IoTM route: replanning - "+replan,"gray");
             log.append("REPLAN\t"+replan+"\n");
+            // Owned recovery is a one-time step between planning and execution.
+            if (smmIRSwordSeedOnly && my_mp()<smmIRSwordSeedMPNeeded()) break;
             plan=smmIRGenerate(); plans+=1; stale=false;
         }
         print("IoTM route: "+steps+" actions attempted with "+plans+" planning passes.","blue");
@@ -697,4 +733,9 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
         smmIRRestoreSettings();
         set_property("smm.IR.combatSkill",""); set_property("smm.IR.activeEpoch","");
     }
+}
+
+void smmIRDailyRoute(boolean free_only, boolean execute) {
+    SmmRPPlan plan=smmIRPrepareRoute(free_only,execute);
+    if (execute) smmIRRunPlan(plan);
 }

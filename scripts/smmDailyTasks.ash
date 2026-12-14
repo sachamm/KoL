@@ -282,7 +282,7 @@ string smmDTForcedReady() {
 }
 
 // Phase 5: Sword of S Words seeding, after forced.nc and before diet.pregarbo / garbo.
-// Mirrors smmIRGenerateSwordSeed()'s guards (including my_mp() < 30).
+// Check the MP that could be available after owned recovery.
 string smmDTSwordSeedReadyFrom(boolean routeEnabled, boolean hasSword, boolean hasLocket, int changed, int kills, int locketUsed, int adventures, int mp, boolean overdrunk) {
 	if (!routeEnabled) return "IoTM route is disabled";
 	if (!hasSword) return "no Sword of S Words";
@@ -308,11 +308,11 @@ int smmDTSwordSeedPaidRemaining() {
 	}
 }
 
-// smmDTSwordSeed restores owned MP to 30 first, so low MP alone does not
-// skip a seed that route.paid held a locket fight back for.
+// Check capacity here. Only a selected fight may spend owned restores.
 int smmDTSwordSeedMPReachable(int mp, int maxmp) { return maxmp >= 30 ? max(mp, 30) : mp; }
 
 string smmDTSwordSeedReady() {
+	if (inRonin() || my_path() != $path[none]) return "Sword seeding requires unrestricted aftercore";
 	string why = smmDTSwordSeedReadyFrom(smmIREnabled(), have_familiar($familiar[Sword of S Words]),
 		available_amount($item[combat lover's locket]) > 0, get_property("_swordOfSWordsMonsterChanged").to_int(),
 		get_property("_swordOfSWordsKills").to_int(), count(cllMonstersFought(false)),
@@ -322,18 +322,11 @@ string smmDTSwordSeedReady() {
 	return "";
 }
 
+boolean smmDTSeedNeedsRestore(monster selected, int mp, int needed) {
+	return selected != $monster[none] && mp < needed;
+}
+
 void smmDTSwordSeed() {
-	// smmDLRouteCameBackClean() reads live encounter state and this pass's own
-	// route log (smmIRDailyRoute rewrites smm-iotm-route-last.txt), not the
-	// _smm.daily.routeClean.* markers that smmDLRoute keeps.
-	int mpNeeded = smmIRSwordSeedMPNeeded(); // the seed skill above the route's MP reserve
-	if (my_mp() < mpNeeded) smmDOwnedMP(mpNeeded); // owned restores only, never store-bought
-	if (my_mp() < mpNeeded) {
-		// A problem, not a plain return: a plain return would mark the task done
-		// for the day, and a rerun with more MP should still seed.
-		smmDTaskProblem = "only " + my_mp() + " MP after using owned restores (" + mpNeeded + " needed), so the reserved seed fight waits";
-		return;
-	}
 	string before = get_property("swordOfSWordsMonster");
 	int changedBefore = get_property("_swordOfSWordsMonsterChanged").to_int();
 	boolean prevOnly = smmIRSwordSeedOnly;
@@ -344,7 +337,25 @@ void smmDTSwordSeed() {
 	smmIRSeedOnlyStartLocket = count(cllMonstersFought(false));
 	int locketBefore = smmIRSeedOnlyStartLocket;
 	try {
-		smmIRDailyRoute(false, true);
+		SmmRPPlan plan = smmIRPrepareRoute(false, true);
+		if (!plan.valid) {
+			smmDTaskProblem = "Sword seed planning failed: " + plan.error;
+			return;
+		}
+		monster selected = smmIRSelectedSeed(plan, smmIRWorkers);
+		if (selected == $monster[none]) {
+			print("smmDaily: sword.seed: no feasible upgrade selected.", "gray");
+			return;
+		}
+		int mpNeeded = smmIRSwordSeedMPNeeded();
+		if (smmDTSeedNeedsRestore(selected, my_mp(), mpNeeded)) {
+			smmDOwnedMP(mpNeeded);
+			if (my_mp() < mpNeeded) {
+				smmDTaskProblem = "only " + my_mp() + " MP after using owned restores (" + mpNeeded + " needed), so the reserved seed fight waits";
+				return;
+			}
+		}
+		smmIRRunPlan(plan);
 	} finally {
 		smmIRSwordSeedOnly = prevOnly;
 		smmIRSkipSwordSeed = prevSkip;
@@ -356,7 +367,7 @@ void smmDTSwordSeed() {
 	else if (get_property("_swordOfSWordsMonsterChanged").to_int() == changedBefore && count(cllMonstersFought(false)) > locketBefore)
 		print("smmDaily: sword.seed: a locket fight was used but the Sword's target did not change.", "orange");
 	else if (get_property("_swordOfSWordsMonsterChanged").to_int() == changedBefore)
-		print("smmDaily: sword.seed: no upgrade was selected for the Sword's current target"
+		print("smmDaily: sword.seed: no fight completed for the Sword's current target"
 			+ (before != "" ? " (" + before + ")" : "") + ", so nothing was seeded.", "gray");
 }
 
