@@ -35,45 +35,27 @@ int smmRunReserve(item it) {
 // Copies to buy so that what is on hand (inventory and closet) reaches the reserve.
 int smmRunReserveShortfall(int onHand, int reserve) { return max(0, reserve - max(0, onHand)); }
 
-// Purchase cap: 2x the current mall price (Sacha, 2026-12-02); 0 when no price.
-int smmRunReserveCap(int mallPrice) { return mallPrice > 0 ? 2 * mallPrice : 0; }
-
-// Buys every reserved item up to its reserve. Reserve stock is operating
-// spend for the run itself, so it does not wait for the day's spending
-// allowance; it still respects the no-buy fence. Returns copies bought.
-int smmRunReserveStock() {
-	if (get_property("smm.daily.buyFence") != "") {
-		print("reserve.stock: no-buy fence active; nothing bought (run smmdaily reset if a crash left it)", "orange");
-		return 0;
-	}
-	int bought = 0;
-	foreach it, reserve in smmRunReserves() {
-		if (!smmRunReserveBuys(it)) continue;
-		int onHand = item_amount(it) + closet_amount(it);
-		int short = smmRunReserveShortfall(onHand, reserve);
-		if (short < 1) continue;
-		if (closet_amount(it) > 0) take_closet(min(short, closet_amount(it)), it);
-		short = smmRunReserveShortfall(item_amount(it), reserve);
-		if (short < 1) continue;
-		if (!it.tradeable) {
-			print("reserve.stock: " + it + " is short by " + short + " and cannot be bought", "orange");
-			continue;
-		}
-		int price = mall_price(it);
-		int cap = smmRunReserveCap(price);
-		if (cap < 1) {
-			print("reserve.stock: no mall price for " + it + "; " + short + " short", "orange");
-			continue;
-		}
-		int got = buy(short, it, cap);
-		bought += got;
-		print("reserve.stock: " + it + ": had " + onHand + ", reserve " + reserve + ", bought " + got + " at up to " + cap + " Meat"
-			+ (got < short ? " (" + (short - got) + " still short)" : ""), got < short ? "orange" : "blue");
-	}
-	return bought;
+// Copies to take from the closet so inventory reaches the reserve.
+int smmRunReserveFromCloset(int inventory, int closet, int reserve) {
+	return min(max(0, closet), smmRunReserveShortfall(inventory, reserve));
 }
 
-// Done when every reserved item that can be had is on hand at its reserve.
+// Purchase cap: the lowest of 2x the current mall price (Sacha, 2026-12-02),
+// the verified average + 10% (smmDailyPurchaseLimit, computed by the caller;
+// 0 = no verified average, so no purchase) and any item cap (0 = none).
+int smmRunReserveCap(int mallPrice, int verifiedLimit, int itemCap) {
+	if (mallPrice <= 0 || verifiedLimit <= 0) return 0;
+	int cap = min(2 * mallPrice, verifiedLimit);
+	return itemCap > 0 ? min(cap, itemCap) : cap;
+}
+
+// Item caps that predate run reserves.
+int smmRunReserveItemCap(item it) {
+	if (it == $item[shard of double-ice]) return 1000; // Sacha, 2026-12-02
+	return 0;
+}
+
+// Done when every bought reserve item that can be had is on hand at its reserve.
 boolean smmRunReserveStocked() {
 	foreach it, reserve in smmRunReserves()
 		if (smmRunReserveBuys(it) && it.tradeable && item_amount(it) + closet_amount(it) < reserve) return false;

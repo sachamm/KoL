@@ -86,8 +86,12 @@ void main() {
   "garbo's and the diet's items are kept but not bought by reserve.stock");
  foreach it, n in smmRunReserves() check(it!=$item[none] && n>0, "run reserve line resolves: "+it+" "+n);
  check(count(smmRunReserves())>=30, "every run reserve line in data/smm-run-reserve.txt resolves to an item");
- check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0 && smmRunReserveCap(150)==300 && smmRunReserveCap(0)==0,
-  "reserve stock buys the shortfall at up to 2x the mall price");
+ check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0, "reserve stock buys only the shortfall");
+ check(smmRunReserveCap(150,10000,0)==300 && smmRunReserveCap(150,200,0)==200 && smmRunReserveCap(150,0,0)==0 && smmRunReserveCap(0,500,0)==0
+  && smmRunReserveCap(800,5000,1000)==1000, "reserve cap: lowest of 2x price, verified average + 10% and the item cap; none without a verified average");
+ check(smmRunReserveFromCloset(0,9,10)==9 && smmRunReserveFromCloset(4,9,10)==6 && smmRunReserveFromCloset(12,3,10)==0,
+  "closeted copies fill the reserve before anything is bought");
+ check(smmRunReserveItemCap($item[shard of double-ice])==1000, "the shard of double-ice keeps its 1,000 Meat cap");
  remove smmMuseumKeeps[$item[gas can]];
  check(smmMuseumKeep($item[gas can])>=10,"gas cans below the orrery stock are never Museum stock");
  if (failures==0) print("PASS smmDailyRouteLiquidityTest: "+checks+" checks");
