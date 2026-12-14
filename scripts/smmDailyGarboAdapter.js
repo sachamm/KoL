@@ -311,9 +311,10 @@ exports.loadWorker = function (source, wrapped, routeEligible, gardenEligible, d
 exports.runWorker = function (worker, args, native, policy) {
   policy.ready();
   args = args || "";
-  // Only the standard daily invocation has an implicit Barf strategy. Custom
+  // Only the standard daily invocation (an optional -<turns> leave count and/or
+  // the diet-ownership nodiet flag) has an implicit Barf strategy. Custom
   // arguments retain their meaning and never have a farming method replaced.
-  const standard = /^(?:-\d+)?$/.test(args.trim());
+  const standard = /^(?:-\d+(?:\s+nodiet)?|nodiet(?:\s+-\d+)?)?$/i.test(args.trim());
   const hold = standard ? policy.barfHold() : "";
   const key = "_smm.daily.garboPaidHold";
   if (hold) {

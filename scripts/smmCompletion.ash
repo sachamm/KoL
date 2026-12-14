@@ -692,8 +692,25 @@ int smmCLocketDailyLeft() {
 	return max(0, smmDSettingInt("completionLocketDaily") - smmDGet(kSmmCNewKey).to_int());
 }
 
+// smmDTaskPending("sword.seed") excludes off, dry, completed and failed tasks.
+// Keep a turn for phase 5 when routing is enabled and the basic Sword and
+// locket checks pass. The route solver checks the actual upgrade later.
+// The completion phase never reminisces with the locket (it fights monsters in
+// their zones wearing it), so the seed's locket fight is never at risk here;
+// only its 1 adventure is, which smmCKeepAdventures() keeps.
+boolean smmCSwordSeedDue(boolean wanted, boolean hasSword, boolean hasLocket, int changed, int kills, int locketUsed, boolean overdrunk) {
+	return wanted && hasSword && hasLocket && changed < 3 && kills < 100 && locketUsed < 3 && !overdrunk;
+}
+boolean smmCSwordSeedDue() {
+	int used = count(cllMonstersFought(false));
+	return smmCSwordSeedDue(smmDTaskPending("sword.seed") && smmDGet("smm.IR.enabled") != "false", have_familiar($familiar[Sword of S Words]),
+		available_amount($item[combat lover's locket]) > 0, get_property("_swordOfSWordsMonsterChanged").to_int(),
+		get_property("_swordOfSWordsKills").to_int(), used, my_inebriety() > inebriety_limit());
+}
+
 int smmCKeepAdventures() {
-	return max(0, smmDSettingInt("garboLeaveTurns")) + (smmDGarboPending() ? max(0, smmDSettingInt("garboReserveTurns")) : 0);
+	return max(0, smmDSettingInt("garboLeaveTurns")) + (smmDGarboPending() ? max(0, smmDSettingInt("garboReserveTurns")) : 0)
+		+ (smmCSwordSeedDue() ? 1 : 0); // the Sword seed's locket fight runs after this phase
 }
 
 int smmCSweepTurnsLeft() {

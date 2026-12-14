@@ -1251,16 +1251,63 @@ void smmIRGenerateLocket() {
     }
 }
 
-void smmIRGenerateSwordSeed() {
-    if (!have_familiar($familiar[Sword of S Words]) || get_property("_swordOfSWordsMonsterChanged").to_int()>=3
-        || get_property("_swordOfSWordsKills").to_int()>=100 || count(cllMonstersFought(false))>=3
-        || available_amount($item[combat lover's locket])<1 || my_adventures()<1 || my_mp()<30
-        || my_inebriety()>inebriety_limit()) return;
+boolean smmIRSkipSwordSeed;
+boolean smmIRReserveSwordSeed;
+boolean smmIRSwordSeedOnly;
+// The seed-only pass (sword.seed) is a 1-turn task: once a locket fight or a
+// target change has happened since it began, it plans no further seed.
+int smmIRSeedOnlyStartChanged = -1;
+int smmIRSeedOnlyStartLocket = -1;
+boolean smmIRSeedOnlySpent(int startChanged, int startLocket, int changed, int locketUsed) {
+    return startChanged >= 0 && (changed > startChanged || (startLocket >= 0 && locketUsed > startLocket));
+}
+
+// The guards of smmIRGenerateSwordSeed() that do not depend on turns or MP:
+// whether a Sword seed can still happen today.
+boolean smmIRSwordSeedEligible() {
+    return have_familiar($familiar[Sword of S Words]) && get_property("_swordOfSWordsMonsterChanged").to_int()<3
+        && get_property("_swordOfSWordsKills").to_int()<100 && count(cllMonstersFought(false))<3
+        && available_amount($item[combat lover's locket])>0 && my_inebriety()<=inebriety_limit();
+}
+
+// What a route pass run with smmIRSkipSwordSeed (route.paid, before the later
+// sword.seed task) leaves for the seed: 1 locket fight and 1 paid turn.
+int smmIRSwordSeedReserve(boolean skipping, boolean eligible) { return skipping && eligible ? 1 : 0; }
+
+// The paid pass holds the solver's pick until the next replan. Resource
+// snapshots before and after each worker must use the same reservation.
+monster smmIRSeedReservation;
+monster smmIRReservedSeedFoe() {
+    return smmIRSkipSwordSeed && smmIRReserveSwordSeed ? smmIRSeedReservation : $monster[none];
+}
+
+// MP the seed fight needs on hand: the seed skill's 30 above the route's own
+// MP reserve, which smmIRMPAvailable() keeps back.
+int smmIRSwordSeedMPNeeded() { return 30+max(0,smmIRSetting("mpReserve",30).to_int()); }
+
+int smmIRLocketCapacity(int used, int reserved, boolean seedOnly) {
+    int left=max(0,3-used-reserved);
+    return seedOnly ? min(1,left) : left;
+}
+
+// A dedicated seed can use owned restores after the solver selects a fight.
+// Standalone routes still require MP on hand.
+boolean smmIRSeedMPReady(boolean dedicated, int mp, int capacity, int needed) {
+    return dedicated ? max(mp,capacity)>=needed : mp>=30;
+}
+
+void smmIRGenerateSwordSeed(boolean dedicated) {
+    if (!smmIRSwordSeedEligible() || my_adventures()<1
+        || !smmIRSeedMPReady(dedicated,my_mp(),my_maxmp(),smmIRSwordSeedMPNeeded())) return;
+    if (smmIRSwordSeedOnly && smmIRSeedOnlySpent(smmIRSeedOnlyStartChanged, smmIRSeedOnlyStartLocket,
+        get_property("_swordOfSWordsMonsterChanged").to_int(), count(cllMonstersFought(false)))) return;
     monster old=to_monster(get_property("swordOfSWordsMonster"));
     float old_value=old==$monster[none] ? 0 : smmIRLoot(old,item_drop_modifier(),false);
     // Filter the shared ranking; its order is preserved.
     monster [int] shortlist;
     foreach i, foe in smmIRLocketRanked() if (foe!=old && smmIRSimpleLoot(foe)) shortlist[count(shortlist)]=foe;
+    // Let the solver choose among all feasible improvements. The seed-only
+    // pool permits one fight, including when a blocked foe needs a fallback.
     foreach i, foe in shortlist {
         float value=smmIRLoot(foe,item_drop_modifier(),false);
         // Value only the guaranteed seed fight here; subsequent fights are
