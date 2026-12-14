@@ -361,10 +361,7 @@ boolean smmDLDripRankGapActive() {
 	}
 	foreach it in candidates {
 		if (!is_displayable(it)) continue;
-		if (!smmMuseumStored(it)) {
-			print("smmDaily: drip.prep: no cached Museum standing for " + it + ", so the Drip counts as a rank gap.", "gray");
-			return true;
-		}
+		if (!smmMuseumStored(it)) return true; // no cached standing counts as a gap
 		SmmMuseumGoal goal = smmMuseumGoal(it);
 		if (smmDLDripRankGapFrom(true, true, goal.known, goal.known ? smmMuseumMissing(it, goal) : 0)) return true;
 	}
@@ -376,9 +373,14 @@ boolean smmDLDripRankGapActive() {
 string smmDLDripPrepReady() {
 	if (smmPrismDay()) return "the Drip waits until after prism day";
 	if (!dripConsumePending()) return "no drippy nugget or glass of drippy wine to use today";
-	string gate = smmDLDripPrepGateReason(get_property("drippyJuice").to_int(), dailyGrindCollectionTurns("drip"), smmDLDripRankGapActive());
+	string controls = smmDLControls("drip");
+	if (controls != "") return controls;
+	int juice = get_property("drippyJuice").to_int();
+	int needed = dailyGrindCollectionTurns("drip");
+	// the turn checks first, so the Museum lookup only runs when it decides
+	string gate = smmDLDripPrepGateReason(juice, needed, true);
 	if (gate != "") return gate;
-	return smmDLControls("drip");
+	return smmDLDripPrepGateReason(juice, needed, smmDLDripRankGapActive());
 }
 
 void smmDLDripPrep() {

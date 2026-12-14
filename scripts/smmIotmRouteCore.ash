@@ -1272,7 +1272,17 @@ boolean smmIRSwordSeedEligible() {
 // What a route pass run with smmIRSkipSwordSeed (route.paid, before the later
 // sword.seed task) leaves for the seed: 1 locket fight and 1 paid turn.
 int smmIRSwordSeedReserve(boolean skipping, boolean eligible) { return skipping && eligible ? 1 : 0; }
-int smmIRSwordSeedReserve() { return smmIRSkipSwordSeed ? smmIRSwordSeedReserve(true, smmIRSwordSeedEligible()) : 0; }
+// Whether some locket monster beats the Sword's current target, by the same
+// comparison smmIRGenerateSwordSeed() uses.
+boolean smmIRSwordSeedHasCandidate() {
+    monster old=to_monster(get_property("swordOfSWordsMonster"));
+    float old_value=old==$monster[none] ? 0 : smmIRLoot(old,item_drop_modifier(),false);
+    foreach i, foe in smmIRLocketRanked()
+        if (foe!=old && smmIRSimpleLoot(foe) && smmIRLoot(foe,item_drop_modifier(),false)>old_value) return true;
+    return false;
+}
+
+int smmIRSwordSeedReserve() { return smmIRSkipSwordSeed ? smmIRSwordSeedReserve(true, smmIRSwordSeedEligible() && smmIRSwordSeedHasCandidate()) : 0; }
 
 void smmIRGenerateSwordSeed() {
     if (!have_familiar($familiar[Sword of S Words]) || get_property("_swordOfSWordsMonsterChanged").to_int()>=3

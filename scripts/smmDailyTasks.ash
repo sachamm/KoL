@@ -322,6 +322,7 @@ string smmDTSwordSeedReady() {
 	return "";
 }
 
+int smmIRSeedOnlyLocketAtStart;
 void smmDTSwordSeed() {
 	// smmDLRouteCameBackClean() reads live encounter state and this pass's own
 	// route log (smmIRDailyRoute rewrites smm-iotm-route-last.txt), not the
@@ -341,6 +342,7 @@ void smmDTSwordSeed() {
 	smmIRSkipSwordSeed = false;
 	smmIRSeedOnlyStartChanged = changedBefore; // one seed fight, then the route loop finds nothing more
 	smmIRSeedOnlyStartLocket = count(cllMonstersFought(false));
+	smmIRSeedOnlyLocketAtStart = smmIRSeedOnlyStartLocket;
 	try {
 		smmIRDailyRoute(false, true);
 	} finally {
@@ -351,6 +353,8 @@ void smmDTSwordSeed() {
 	}
 	if (!smmDLRouteCameBackClean())
 		smmDTaskProblem = "Sword of S Words seed did not finish cleanly";
+	else if (get_property("_swordOfSWordsMonsterChanged").to_int() == changedBefore && count(cllMonstersFought(false)) > smmIRSeedOnlyLocketAtStart)
+		print("smmDaily: sword.seed: a locket fight was used but the Sword's target did not change.", "orange");
 	else if (get_property("_swordOfSWordsMonsterChanged").to_int() == changedBefore)
 		print("smmDaily: sword.seed: no locket monster beats the Sword's current target"
 			+ (before != "" ? " (" + before + ")" : "") + ", so nothing was seeded.", "gray");
