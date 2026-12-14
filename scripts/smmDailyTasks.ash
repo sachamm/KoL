@@ -328,7 +328,9 @@ void smmDTSwordSeed() {
 	// _smm.daily.routeClean.* markers that smmDLRoute keeps.
 	if (my_mp() < 30) smmDOwnedMP(30); // owned restores only, never store-bought
 	if (my_mp() < 30) {
-		print("smmDaily: sword.seed: only " + my_mp() + " MP after using owned restores (30 needed), so the reserved seed fight waits.", "orange");
+		// A problem, not a plain return: a plain return would mark the task done
+		// for the day, and a rerun with more MP should still seed.
+		smmDTaskProblem = "only " + my_mp() + " MP after using owned restores (30 needed), so the reserved seed fight waits";
 		return;
 	}
 	string before = get_property("swordOfSWordsMonster");
