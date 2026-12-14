@@ -967,7 +967,41 @@ void testDeedsLeft() {
 	check(deeds.do_fn == "smmDTDeeds" && deeds.done_fn == "smmDTDeedsDone" && deeds.mode_plan == "on" && deeds.mode_legacy == "legacy", "deeds: new code in the plan profile, done from the game state");
 }
 
+void testSeedSelection() {
+	SmmRPAction [string] actions;
+	SmmIRWork [string] workers;
+	SmmRPResource [string] pools;
+	SmmRPReservation [int] reservations;
+	SmmRPContext context = new SmmRPContext("iotm.route", 100, true, 0, 20000);
+	pools["route.locket"] = new SmmRPResource("one fight", smmIRLocketCapacity(0, 0, true), true, "");
+	actions["seed"] = smmRPNewAction("loot upgrade", 1, 90);
+	actions["seed"].input_cost = 100;
+	actions["seed"].costs["route.locket"] = 1;
+	workers["seed"].kind = "sword.seed";
+	workers["seed"].foe = $monster[spooky vampire];
+	SmmRPPlan plan = smmRPSolve(actions, pools, reservations, context);
+	monster selected = smmIRSelectedSeed(plan, workers);
+	check(plan.valid && selected == $monster[none] && !smmDTSeedNeedsRestore(selected, 0, 60),
+		"an unprofitable upgrade reserves no fight and spends no MP restores");
+	actions["seed"].goal = "museum.seed";
+	actions["seed"].missing = 1;
+	actions["seed"].collection_value = 20;
+	plan = smmRPSolve(actions, pools, reservations, context);
+	check(smmIRSelectedSeed(plan, workers) == $monster[none], "an unfunded Museum upgrade cannot reserve a fight");
+	context.collection_budget = 10;
+	plan = smmRPSolve(actions, pools, reservations, context);
+	selected = smmIRSelectedSeed(plan, workers);
+	check(selected == $monster[spooky vampire] && smmDTSeedNeedsRestore(selected, 59, 60)
+		&& !smmDTSeedNeedsRestore(selected, 60, 60), "a funded seed restores only below the MP target");
+	pools["route.locket"].remaining = 0;
+	plan = smmRPSolve(actions, pools, reservations, context);
+	check(smmIRSelectedSeed(plan, workers) == $monster[none], "an exhausted locket prevents reservation");
+	check(smmIRSeedMPReady(true, 0, 60, 60) && !smmIRSeedMPReady(true, 0, 59, 60)
+		&& !smmIRSeedMPReady(false, 0, 60, 60), "only a dedicated fight can plan against recoverable MP");
+}
+
 void main() {
+	testSeedSelection();
 	testDeedsLeft();
 	testNewImplementations();
 	testWorkshed();
