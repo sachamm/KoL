@@ -9,6 +9,37 @@ void smmDFenceAbort(string message) {
 }
 
 string kSmmDFencedKey = "smm.daily.fenced"; // "itemId:count|itemId:count"
+string kSmmDGarboPrefsKey = "smm.daily.garboFencePrefs"; // "v1|<0|1>|<closet>|<confirm>|end"
+
+void smmDGarboPrefsRestore() {
+	string saved = smmDGet(kSmmDGarboPrefsKey);
+	if (saved == "") return;
+	string [int] fields = saved.split_string("\\|");
+	if (count(fields) != 5 || fields[0] != "v1" || (fields[1] != "0" && fields[1] != "1") || fields[4] != "end") {
+		print("smmDaily: ignoring unreadable " + kSmmDGarboPrefsKey + " record: " + saved, "orange");
+		smmDSet(kSmmDGarboPrefsKey, "");
+		return;
+	}
+	boolean restoreAutoConfirm = fields[1] == "1";
+	// Only restore values that still hold the temporary fenced value; intentional changes stay intact.
+	if (smmDGet("autoSatisfyWithCloset") == "false") smmDSet("autoSatisfyWithCloset", url_decode(fields[2]));
+	if (restoreAutoConfirm && smmDGet("garbo_autoUserConfirm") == "true") smmDSet("garbo_autoUserConfirm", url_decode(fields[3]));
+	smmDSet(kSmmDGarboPrefsKey, "");
+}
+
+void smmDGarboPrefsSave(boolean saveAutoConfirm) {
+	// Never overwrite original saved values with temporary fenced ones on a double-save.
+	smmDGarboPrefsRestore();
+	string closetBefore = smmDGet("autoSatisfyWithCloset");
+	string confirmBefore = saveAutoConfirm ? smmDGet("garbo_autoUserConfirm") : "";
+	smmDSet(kSmmDGarboPrefsKey, "v1|" + (saveAutoConfirm ? "1" : "0") + "|" + url_encode(closetBefore) + "|" + url_encode(confirmBefore) + "|end");
+	smmDSet("autoSatisfyWithCloset", "false");
+	if (saveAutoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+}
+
+void smmDGarboPrefsSave() {
+	smmDGarboPrefsSave(smmDSettingBool("garboAutoConfirm"));
+}
 
 int [item] smmDParseFenced(string stored) {
 	int [item] fenced;
@@ -32,6 +63,30 @@ string smmDFencedToString(int [item] fenced) {
 	return out.to_string();
 }
 
+boolean [item] smmDFenceEffectiveItems(boolean [item] configuredItems, int fiestaExitsLeft) {
+	boolean [item] items;
+	foreach it, enabled in configuredItems {
+		if (enabled && it != $item[none]) items[it] = true;
+	}
+	if (fiestaExitsLeft > 0) items[$item[Cincho de Mayo]] = true;
+	else remove items[$item[Cincho de Mayo]];
+	return items;
+}
+
+boolean [item] smmDFenceEffectiveItems(string configuredItems, int fiestaExitsLeft) {
+	boolean [item] parsed;
+	foreach i, name in configuredItems.split_string("\\|") {
+		item it = name.to_item();
+		if (it != $item[none]) parsed[it] = true;
+		else if (name != "") abort("smmDaily: smm.daily.fenceItems names an unknown item: " + name);
+	}
+	return smmDFenceEffectiveItems(parsed, fiestaExitsLeft);
+}
+
+boolean [item] smmDFenceEffectiveItems(int fiestaExitsLeft) {
+	return smmDFenceEffectiveItems(smmDSetting("fenceItems"), fiestaExitsLeft);
+}
+
 boolean [item] smmDFenceItems() {
 	boolean [item] items;
 	foreach i, name in smmDSetting("fenceItems").split_string("\\|") {
@@ -40,6 +95,19 @@ boolean [item] smmDFenceItems() {
 		else if (name != "") abort("smmDaily: smm.daily.fenceItems names an unknown item: " + name);
 	}
 	return items;
+}
+
+// Pure diagnostic: inventory-only closeting cannot protect copies sitting in
+// Hagnk's storage or the mall store from garbo's acquire.ts.
+string smmDFenceExposedWarning(item it, int storageCount, int shopCount, int museumMissing) {
+	if (it == $item[none] || museumMissing <= 0 || (storageCount <= 0 && shopCount <= 0)) return "";
+	string where = "";
+	if (storageCount > 0 && shopCount > 0) where = storageCount + " in Hagnk's storage and " + shopCount + " in mall shop";
+	else if (storageCount > 0) where = storageCount + " in Hagnk's storage";
+	else where = shopCount + " in mall shop";
+	return "smmDaily: " + it + " needs " + museumMissing + " more Display Case copies, but " + where
+		+ " are exposed: inventory-only closeting does not protect Hagnk's storage or mall shop copies from garbo's acquire.ts;"
+		+ " deposit them into the Display Case or pull them to inventory before fencing.";
 }
 
 // Takes an item off wherever it is worn, so it can go into the closet.
@@ -229,11 +297,12 @@ void smmDFenceStatus() {
   + "; closet before/now " + state.closetBefore + "/" + smmDFenceCloset(it), "orange");
 }
 
-void smmDFence() {
+void smmDFence(boolean [item] items) {
  if (smmDGet("autoSatisfyWithCloset") == "true") smmDFenceAbort("smmDaily: closet sourcing must be disabled before garbo can be fenced");
  smmDFenceLoad();
  if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: pending fence transfer must be reconciled before garbo can start");
- foreach it in smmDFenceItems() {
+ foreach it, enabled in items {
+  if (!enabled || it == $item[none]) continue;
   if (!smmDFenceTestMode) smmDTakeOff(it);
   int amount = smmDFenceInventory(it);
   if (amount <= 0) continue;
@@ -244,6 +313,14 @@ void smmDFence() {
    smmDFenceAbort("smmDaily: could not closet all " + amount + " " + it + "; garbo was not started");
   print("smmDaily: closeted " + confirmed + " " + it + " for the garbo run.", "blue");
  }
+}
+
+void smmDFenceFor(int fiestaExitsLeft) {
+ smmDFence(smmDFenceEffectiveItems(smmDSetting("fenceItems"), fiestaExitsLeft));
+}
+
+void smmDFence() {
+ smmDFence(smmDFenceItems());
 }
 
 int smmDFenceRemaining(int owed, int requested, int inventoryBefore, int inventoryAfter) {
@@ -266,5 +343,27 @@ void smmDUnfence() {
   if (!ok || confirmed < amount) print("smmDaily: fenced items remain unreconciled for " + it + "; missing copies stay recorded", "red");
   if (confirmed > 0) print("smmDaily: took " + confirmed + " " + it + " back out of the closet.", "blue");
  }
+}
+
+// Startup auto-unfence for a cleanly settled fence (direction == 0). Ambiguous
+// mid-transfer states (direction != 0), open encounters, and missing copies
+// still fail closed with an INVARIANT abort.
+boolean smmDFenceAutoRecover(int round, boolean inChoice) {
+ smmDFenceLoad();
+ if (smmDFenceCurrent.direction != 0)
+  smmDFenceAbort("smmDaily: pending fence transfer; inspect smmdaily fence-status, then smmdaily unfence to reconcile before running tasks");
+ smmDSet(kSmmDFencedKey, smmDFenceCurrent.fenced);
+ if (smmDFenceCurrent.fenced == "") return false;
+ if (round > 0 || inChoice)
+  smmDFenceAbort("smmDaily: cannot auto-unfence during an active fight or choice; resolve the encounter first");
+ print("smmDaily: cleanly settled fence remains from an earlier run (" + smmDFenceCurrent.fenced + "); auto-unfencing.", "orange");
+ smmDUnfence();
+ if (smmDFenceCurrent.direction != 0 || smmDFenceCurrent.fenced != "")
+  smmDFenceAbort("smmDaily: auto-unfence left fenced items unreconciled (" + smmDFenceCurrent.fenced + "); inspect smmdaily fence-status before continuing");
+ return true;
+}
+
+boolean smmDFenceAutoRecover() {
+ return smmDFenceAutoRecover(current_round(), handling_choice());
 }
 
