@@ -138,7 +138,8 @@ void smmDTReserveStock() {
 		if (!smmRunReserveBuys(it)) continue;
 		// taking closeted copies out spends nothing, so it happens even under the fence
 		int fromCloset = smmRunReserveFromCloset(item_amount(it), closet_amount(it), reserve);
-		if (fromCloset > 0) take_closet(fromCloset, it);
+		if (fromCloset > 0 && !take_closet(fromCloset, it))
+			print("reserve.stock: could not take " + fromCloset + " " + it + " out of the closet", "orange");
 		int onHand = item_amount(it); // fights use inventory only
 		int short = smmRunReserveShortfall(onHand, reserve);
 		if (short < 1 || fenced) continue;
@@ -159,6 +160,11 @@ void smmDTReserveStock() {
 		print("reserve.stock: " + it + ": had " + onHand + ", reserve " + reserve + ", bought " + got + " at up to " + cap + " Meat"
 			+ (got < short ? " (" + (short - got) + " still short)" : ""), got < short ? "orange" : "blue");
 	}
+	string missing = "";
+	foreach it, reserve in smmRunReserves()
+		if (smmRunReserveBuys(it) && !smmRunReserveInInventory(item_amount(it), closet_amount(it), it.tradeable, reserve))
+			missing += (missing == "" ? "" : ", ") + it + " " + item_amount(it) + "/" + reserve;
+	if (missing != "") smmDTaskProblem = "run reserves still short (see the orange reserve.stock lines): " + missing;
 }
 
 // Gear is left as it is: the floor is capped at the MP the current outfit

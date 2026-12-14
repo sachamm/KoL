@@ -16,7 +16,10 @@ void smmRunReserveLoad() {
 		print("smmRunReserve: could not read " + kSmmRunReserveFile + "; no run reserves are kept", "orange");
 	foreach mode, it, n in smmRunReserveFileMap {
 		if (mode != "buy" && mode != "keep") print("smmRunReserve: unknown mode '" + mode + "' for " + it + "; kept, not bought", "orange");
-		if (it == $item[none] || n < 1) continue;
+		if (it == $item[none] || n < 1) {
+			print("smmRunReserve: skipped a " + mode + " row with no known item or no quantity (" + it + ", " + n + ")", "orange");
+			continue;
+		}
 		smmRunReserveMap[it] = max(smmRunReserveMap[it], n);
 		if (mode == "buy") smmRunReserveBuy[it] = true;
 	}
