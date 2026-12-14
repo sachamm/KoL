@@ -492,6 +492,14 @@ void main() {
 	triedSea[7] = 1;
 	check(smmCFurniturePickAdmitted(seaAndLand, noBlocks, triedSea, false, 6, 0, 50000, 4500, 180000) == 7,
 		"underwater #7 with 1 prior encounter (50k/5 = 10k >= 9k) passes admission and keeps progress priority");
+	int [int] encSea;
+	encSea[7] = 1;
+	int [int] triedSea2;
+	triedSea2[7] = 2;
+	check(smmCFurniturePickAdmitted(seaAndLand, noBlocks, triedSea2, encSea, false, 6, 0, 40000, 4500, 180000) == 10,
+		"underwater #7 after 1 encounter that cost 2 turns counts 5 encounters left, not 4 (40k/5 < 9k), so land #10 is picked");
+	check(smmCFurnitureEncountersLeft(0) == 6 && smmCFurnitureEncountersLeft(5) == 1 && smmCFurnitureEncountersLeft(9) == 1,
+		"furniture encounters left counts encounters, floored at 1");
 	boolean [int] seaOnly;
 	seaOnly[7] = true;
 	check(smmCFurniturePickAdmitted(seaOnly, noBlocks, noTried, false, 6, 0, 50000, 4500, 180000) == 0,

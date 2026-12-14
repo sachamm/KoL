@@ -485,6 +485,11 @@ int kSmmCFurnitureCount = 27;
 int kSmmCFurnitureEncounters = 6;
 int kSmmCFurnitureGiveUp = 18;
 
+// Encounters still needed to find a piece, from the encounters already had.
+int smmCFurnitureEncountersLeft(int encountersHad) {
+	return max(1, kSmmCFurnitureEncounters - encountersHad);
+}
+
 // The furniture numbers missing from KoLmafia's leprecondoDiscovered list.
 boolean [int] smmCFurnitureMissing(string discovered) {
 	boolean [int] found;
@@ -517,7 +522,10 @@ int smmCFurniturePick(boolean [int] missing, string [int] blocked, int [int] tri
 // Like smmCFurniturePick, but excludes candidates that fail Tier-2 EV,
 // remaining dailyBudget, or remaining turn-count admission (e.g. an underwater
 // piece costing 2 turns without Fishy when a 1-turn land piece is affordable).
-int smmCFurniturePickAdmitted(boolean [int] missing, string [int] blocked, int [int] tried,
+// tried counts paid turns (an underwater search without Fishy pays 2 a
+// visit) and drives the give-up line; encounters counts visits and drives the
+// encounters still needed for the Tier-2 EV.
+int smmCFurniturePickAdmitted(boolean [int] missing, string [int] blocked, int [int] tried, int [int] encounters,
 		boolean fishy, int turnsLeft, int piecesFoundToday, int unlockValue, int turnValue, int remainingBudget) {
 	string [int] filtered;
 	foreach id, reason in blocked filtered[id] = reason;
@@ -527,11 +535,15 @@ int smmCFurniturePickAdmitted(boolean [int] missing, string [int] blocked, int [
 		boolean underwater = place != $location[none] && place.environment == "underwater";
 		int expectedTurns = (underwater && !fishy) ? 2 : 1;
 		int turnCost = turnValue * expectedTurns;
-		int encountersLeft = max(1, kSmmCFurnitureEncounters - tried[id]);
+		int encountersLeft = smmCFurnitureEncountersLeft(encounters[id]);
 		if (expectedTurns > turnsLeft || !smmCLeprecondoAdmit(encountersLeft, piecesFoundToday, unlockValue, turnCost, remainingBudget))
 			filtered[id] = "failed admission";
 	}
 	return smmCFurniturePick(missing, filtered, tried);
+}
+int smmCFurniturePickAdmitted(boolean [int] missing, string [int] blocked, int [int] tried,
+		boolean fishy, int turnsLeft, int piecesFoundToday, int unlockValue, int turnValue, int remainingBudget) {
+	return smmCFurniturePickAdmitted(missing, blocked, tried, tried, fishy, turnsLeft, piecesFoundToday, unlockValue, turnValue, remainingBudget);
 }
 
 // ---------------------------------------------------------------------------
@@ -695,6 +707,13 @@ string kSmmCHeartTurnsKey = "_smm.completion.heartstoneTurns";
 string kSmmCHeartMissKey = "_smm.completion.heartstoneMisses";
 string kSmmCFurnitureTurnsKey = "_smm.completion.leprecondoTurns";
 string kSmmCFurnitureTriedPrefix = "smm.completion.leprecondoTried."; // kept from day to day, as the game keeps the progress
+// Visits (encounters) per piece, apart from the paid turns above; falls back
+// to the turn count for progress recorded before this counter existed.
+string kSmmCFurnitureSeenPrefix = "smm.completion.leprecondoSeen.";
+int smmCFurnitureEncountersHad(int id) {
+	string seen = get_property(kSmmCFurnitureSeenPrefix + id);
+	return seen != "" ? seen.to_int() : get_property(kSmmCFurnitureTriedPrefix + id).to_int();
+}
 
 boolean smmCHasHeartstone() { return available_amount($item[Heartstone]) > 0; }
 boolean smmCHasLeprecondo() { return item_amount($item[Leprecondo]) > 0; }
@@ -817,12 +836,14 @@ int smmCFurnitureNextAdmitted(int turnsLeft, int piecesFoundToday, int unlockVal
 	boolean [int] missing = smmCFurnitureMissing(get_property("leprecondoDiscovered"));
 	string [int] blocked;
 	int [int] tried;
+	int [int] encounters;
 	foreach id in missing {
 		string why = smmCFurnitureBlock(id);
 		if (why != "") blocked[id] = why;
 		tried[id] = get_property(kSmmCFurnitureTriedPrefix + id).to_int();
+		encounters[id] = smmCFurnitureEncountersHad(id);
 	}
-	return smmCFurniturePickAdmitted(missing, blocked, tried, have_effect($effect[Fishy]) > 0,
+	return smmCFurniturePickAdmitted(missing, blocked, tried, encounters, have_effect($effect[Fishy]) > 0,
 		turnsLeft, piecesFoundToday, unlockValue, turnValue, remainingBudget);
 }
 
@@ -1467,7 +1488,7 @@ void smmCSweep(string mode) {
 					break;
 				}
 			} else if (mode == "leprecondo") {
-				int encountersLeft = max(1, kSmmCFurnitureEncounters - get_property(kSmmCFurnitureTriedPrefix + piece).to_int());
+				int encountersLeft = smmCFurnitureEncountersLeft(smmCFurnitureEncountersHad(piece));
 				if (!smmCLeprecondoAdmit(encountersLeft, furnitureBefore, unlockValue, turnCost, remainingBudget)) {
 					print("smmDaily: completion.leprecondo stops: " + place + " Tier-2 EV (" + round(to_float(unlockValue) / encountersLeft) + " Meat) or remaining dailyBudget (" + remainingBudget + ") is below turn cost " + turnCost + ".", "gray");
 					break;
@@ -1528,10 +1549,15 @@ void smmCSweep(string mode) {
 			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0, stepStartBudget, false, 0));
 			if (mode == "leprecondo") {
 				string triedKey = kSmmCFurnitureTriedPrefix + piece;
+				string seenKey = kSmmCFurnitureSeenPrefix + piece;
 				if (get_property("_leprecondoFurniture").to_int() > furnitureBefore) {
 					pieces += 1;
 					set_property(triedKey, "0");
-				} else if (went) set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
+					set_property(seenKey, "0");
+				} else if (went) {
+					set_property(seenKey, (smmCFurnitureEncountersHad(piece) + 1).to_string());
+					set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
+				}
 			}
 			if (current_round() > 0 || handling_choice()) break; // the engine stops the run and says why
 			if (mode == "leprecondo" && smmCFurnitureClanZone(place.to_string()) && smmCListed(kSmmCPldVan, get_property("lastEncounter"))) {
