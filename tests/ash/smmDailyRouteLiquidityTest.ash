@@ -84,7 +84,6 @@ void main() {
   "run reserves keep the shadow orrery's 10 gas cans and the shards of double-ice");
  check(smmRunReserveBuys($item[gas can]) && !smmRunReserveBuys($item[drum machine]) && smmRunReserve($item[drum machine])==26,
   "garbo's and the diet's items are kept but not bought by reserve.stock");
- foreach it, n in smmRunReserves() check(it!=$item[none] && n>0, "run reserve line resolves: "+it+" "+n);
  check(count(smmRunReserves())>=30, "every run reserve line in data/smm-run-reserve.txt resolves to an item");
  check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0, "reserve stock buys only the shortfall");
  check(smmRunReserveCap(150,10000,0)==300 && smmRunReserveCap(150,200,0)==200 && smmRunReserveCap(150,0,0)==0 && smmRunReserveCap(0,500,0)==0

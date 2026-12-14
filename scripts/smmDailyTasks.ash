@@ -126,8 +126,6 @@ void smmDTBreakfast() {
  else if (smmDTaskProblem == "") smmDTaskProblem = "breakfast did not confirm its configured summons; retry after checking MP and settings";
 }
 
-// Gear is left as it is: the floor is capped at the MP the current outfit
-// holds, and second breakfast dresses for the day straight afterwards.
 // Run reserves: buy every item the run uses up to what one run uses, before
 // any task uses them (Sacha, 2026-12-14; data/smm-run-reserve.txt).
 // Reserve stock is operating spend for the run itself, so it does not wait
@@ -162,6 +160,8 @@ void smmDTReserveStock() {
 	}
 }
 
+// Gear is left as it is: the floor is capped at the MP the current outfit
+// holds, and second breakfast dresses for the day straight afterwards.
 void smmDTBootstrap() {
 	boolean unused;
 	int before = my_mp();

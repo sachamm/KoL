@@ -12,8 +12,10 @@ boolean smmRunReserveLoaded;
 
 void smmRunReserveLoad() {
 	if (smmRunReserveLoaded) return;
-	file_to_map(kSmmRunReserveFile, smmRunReserveFileMap);
+	if (!file_to_map(kSmmRunReserveFile, smmRunReserveFileMap) || count(smmRunReserveFileMap) == 0)
+		print("smmRunReserve: could not read " + kSmmRunReserveFile + "; no run reserves are kept", "orange");
 	foreach mode, it, n in smmRunReserveFileMap {
+		if (mode != "buy" && mode != "keep") print("smmRunReserve: unknown mode '" + mode + "' for " + it + "; kept, not bought", "orange");
 		if (it == $item[none] || n < 1) continue;
 		smmRunReserveMap[it] = max(smmRunReserveMap[it], n);
 		if (mode == "buy") smmRunReserveBuy[it] = true;
@@ -55,9 +57,9 @@ int smmRunReserveItemCap(item it) {
 	return 0;
 }
 
-// Done when every bought reserve item that can be had is on hand at its reserve.
+// Done when every bought reserve item that can be had is in inventory at its reserve.
 boolean smmRunReserveStocked() {
 	foreach it, reserve in smmRunReserves()
-		if (smmRunReserveBuys(it) && it.tradeable && item_amount(it) + closet_amount(it) < reserve) return false;
+		if (smmRunReserveBuys(it) && it.tradeable && item_amount(it) < reserve) return false; // in inventory, where fights use them
 	return true;
 }
