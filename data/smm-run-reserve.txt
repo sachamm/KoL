@@ -1,0 +1,48 @@
+# Run reserves (Sacha, 2026-12-14): every item a daily run uses, with how many
+# one run uses. Nothing below the reserve goes into the Display Case (dc.ash
+# and the Museum step keep at least this many).
+#
+# Tab-separated: mode	item	quantity
+#   buy  = smmdaily's reserve.stock step buys up to the quantity before any
+#          task uses it, at most 2x the current mall price.
+#   keep = kept out of the Display Case only. Its user buys it under its own
+#          caps: diet.ash (diet budget), garbo (never held back), smmSpend's
+#          buy map. Pre-buying at 2x would bypass those caps.
+#
+# Quantities: most used in one day, session logs 2026-12-07..13, unless noted.
+#
+# Combat items thrown by ccs/unrestricted.ccs (shadow orrery: 1 shard, then
+# gas cans two at a time, 10 in all)
+buy	gas can	10
+buy	shard of double-ice	4
+buy	seal tooth	1
+buy	antique hand mirror	1
+buy	Arr, M80	2
+buy	gauze garter	1
+buy	bottle of G&uuml;-Gone	1
+buy	anti-anti-antidote	1
+# Other smmdaily use
+buy	mojo filter	3
+buy	transporter transponder	1
+# Diet, potions and spleen items (owners: diet.ash, smmSpend buy map)
+keep	carbonated water lily	92
+keep	moreltini	24
+keep	abstraction: certainty	18
+keep	abstraction: joy	18
+keep	jumping horseradish	15
+keep	sharkfin gumbo	11
+keep	boiling broth	11
+keep	interrogative elixir	11
+# garbo's own use (garbo buys these itself)
+keep	flapper fly	29
+keep	How to Avoid Scams	28
+keep	drum machine	26
+keep	Sacramento wine	23
+keep	shadow brick	13
+keep	low tide martini	12
+keep	lit leaf lasso	12
+keep	pulled blue taffy	11
+keep	white candy heart	10
+keep	distilled resin	6
+keep	chocolate turtle totem	2
+keep	clock	2

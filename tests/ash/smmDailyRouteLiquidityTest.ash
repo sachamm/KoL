@@ -80,6 +80,24 @@ void main() {
  smmIRMarketTestMode=false; clear(smmIRMarkets); smmIRQuotes=1000000;
  SmmNRMarket capped=smmIRMarket($item[disco ball]);
  check(!capped.valid && smmIRQuotes==1000000,"exhausted quote budget authorizes no HTTP lookup or market premium");
+ check(smmRunReserve($item[gas can])==10 && smmRunReserve($item[shard of double-ice])==4 && smmRunReserve($item[disco ball])==0,
+  "run reserves keep the shadow orrery's 10 gas cans and the shards of double-ice");
+ check(smmRunReserveBuys($item[gas can]) && !smmRunReserveBuys($item[drum machine]) && smmRunReserve($item[drum machine])==26,
+  "garbo's and the diet's items are kept but not bought by reserve.stock");
+ smmRunReserves();
+ int rows=0; boolean rowsOk=true;
+ foreach mode, it, n in smmRunReserveFileMap { rows+=1; if ((mode!="buy" && mode!="keep") || it==$item[none] || n<1) rowsOk=false; }
+ check(rowsOk && rows==count(smmRunReserves()) && rows>=30, "every run reserve row has a valid mode, a known item and a positive quantity");
+ check(smmRunReserveInInventory(10,0,true,10) && !smmRunReserveInInventory(0,10,true,10) && !smmRunReserveInInventory(3,2,false,10) && smmRunReserveInInventory(3,0,false,10),
+  "reserves count as stocked only in inventory; closeted copies are taken out first");
+ check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0, "reserve stock buys only the shortfall");
+ check(smmRunReserveCap(150,10000,0)==300 && smmRunReserveCap(150,200,0)==200 && smmRunReserveCap(150,0,0)==0 && smmRunReserveCap(0,500,0)==0
+  && smmRunReserveCap(800,5000,1000)==1000, "reserve cap: lowest of 2x price, verified average + 10% and the item cap; none without a verified average");
+ check(smmRunReserveFromCloset(0,9,10)==9 && smmRunReserveFromCloset(4,9,10)==6 && smmRunReserveFromCloset(12,3,10)==0,
+  "closeted copies fill the reserve before anything is bought");
+ check(smmRunReserveItemCap($item[shard of double-ice])==1000, "the shard of double-ice keeps its 1,000 Meat cap");
+ remove smmMuseumKeeps[$item[gas can]];
+ check(smmMuseumKeep($item[gas can])>=10,"gas cans below the orrery stock are never Museum stock");
  if (failures==0) print("PASS smmDailyRouteLiquidityTest: "+checks+" checks");
  else print("FAILED smmDailyRouteLiquidityTest: "+failures+" of "+checks);
 }

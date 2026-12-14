@@ -1,4 +1,5 @@
 import <smmUtils.ash>
+import <smmRunReserve.ash>
 
 // Museum rank #1 is preferred; top ten is an intermediate acceptable result.
 // Rankings come from the Museum ranking store in smmUtils.ash (kept across days,
@@ -68,8 +69,9 @@ float smmMuseumRankValue() {
 
 int smmMuseumKeep(item it) {
     string explicit=get_property("smm.IR.keepItem."+it.to_int());
-    if (explicit!="") return max(0,explicit.to_int());
-    if (!(smmMuseumKeeps contains it)) smmMuseumKeeps[it]=max(0,saveAmount(it));
+    // A run reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14).
+    if (explicit!="") return max(smmRunReserve(it),explicit.to_int());
+    if (!(smmMuseumKeeps contains it)) smmMuseumKeeps[it]=max(smmRunReserve(it),saveAmount(it));
     return smmMuseumKeeps[it];
 }
 
