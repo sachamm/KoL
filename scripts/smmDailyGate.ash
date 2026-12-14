@@ -71,11 +71,12 @@ int smmDBookPurchases(boolean commitOpen) {
 	int alreadyGarbo = max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int());
 	int alreadyOperating = max(0, smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int());
 	int alreadyPending = max(0, smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int());
-	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, alreadyPending, commitOpen);
+	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, alreadyPending, commitOpen, smmSpendOperatingProperty(kSmmSpendOpenGarboCommittedKey));
 	smmSpendOpenGarbo = booked.openGarbo;
 	smmSpendSetOperatingProperty(kSmmSpendGarboKey, booked.garbo);
 	smmSpendSetOperatingProperty(kSmmSpendOperatingKey, booked.operating);
 	smmSpendSetOperatingProperty(kSmmSpendGarboPendingKey, booked.garboPending);
+	smmSpendSetOperatingProperty(kSmmSpendOpenGarboCommittedKey, booked.openGarboCommitted);
 	int spent = max(0, smmSpendOperatingProperty(kSmmSpendSpentKey).to_int());
 	print("smmDaily: " + booked.count + " purchases in today's session log on this machine, " + booked.total + " Meat. Booked as operating spend: "
 		+ booked.operating + " (smmSpend's own buys: " + spent + "; the diet's, on its own budget: " + dietBought

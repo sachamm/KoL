@@ -22,6 +22,7 @@ record SmmDPurchaseBooking {
 	boolean hasOpenGarbo;
 	int operating;
 	int garboPending;
+	string openGarboCommitted; // "<segment start>:<Meat>" of a trailing open segment already committed to operating
 };
 
 // KoLmafia logs each purchase request as
@@ -101,6 +102,34 @@ boolean smmDHasOpenGarboSegment(string log) {
 	return pending != "";
 }
 
+// Where the trailing open BEGIN segment starts in the log (the end of its
+// BEGIN line), or -1 when every segment is closed. A session log only grows
+// within a day, so the offset names that segment.
+int smmDOpenGarboSegmentStart(string log) {
+	string pending;
+	int pendingStart = -1;
+	matcher marker = create_matcher("(?m-s)^(?:> )?smmDaily garbo (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$", log);
+	while (find(marker)) {
+		if (group(marker, 1) == "BEGIN") {
+			pending = group(marker, 2);
+			pendingStart = end(marker);
+		} else {
+			pending = "";
+			pendingStart = -1;
+		}
+	}
+	return pending != "" ? pendingStart : -1;
+}
+
+// Meat of the open segment at `start` that an earlier commit already booked as
+// operating spend; 0 when the record names another segment or none.
+int smmDOpenGarboCommittedFor(string committed, int start) {
+	if (start < 0 || committed == "") return 0;
+	matcher m = create_matcher("^([0-9]+):([0-9]+)$", committed);
+	if (!find(m) || group(m, 1).to_int() != start) return 0;
+	return max(0, group(m, 2).to_int());
+}
+
 int smmDNonGarboPurchaseTotal(SmmDPurchase [int] purchases) {
 	int total = 0;
 	foreach i, p in purchases if (!p.garbo) total += p.quantity * p.price;
@@ -125,7 +154,7 @@ int smmDOperatingFrom(int logTotal, int accountedElsewhere, int alreadyBooked) {
 // monotonic operating floor, so closing END later never double-counts them.
 // Provisional guarded-garbo charges (alreadyGarboPending) reconcile cleanly when
 // the segment closes, or fold into operating when commitOpen is true.
-SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating, int alreadyGarboPending, boolean commitOpen) {
+SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating, int alreadyGarboPending, boolean commitOpen, string alreadyOpenCommitted) {
 	SmmDPurchase [int] purchases = smmDParsePurchases(log);
 	SmmDPurchaseBooking booking;
 	booking.count = count(purchases);
@@ -134,7 +163,16 @@ SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBou
 	booking.garbo = max(max(0, alreadyGarbo), booking.logGarbo);
 	int logOpenGarbo = smmDOpenGarboPurchaseTotal(purchases);
 	booking.hasOpenGarbo = smmDHasOpenGarboSegment(log);
-	booking.openGarbo = commitOpen ? 0 : logOpenGarbo;
+	// A commit (day close, or around a garbo run) books the open segment's
+	// purchases into operating and records how much. A later refresh with the
+	// segment still open reserves only what was bought since, so committed
+	// charges are never counted twice (operating floor + open reserve).
+	int openStart = smmDOpenGarboSegmentStart(log);
+	int openCommitted = smmDOpenGarboCommittedFor(alreadyOpenCommitted, openStart);
+	booking.openGarbo = commitOpen ? 0 : max(0, logOpenGarbo - openCommitted);
+	if (openStart < 0) booking.openGarboCommitted = "";
+	else if (commitOpen) booking.openGarboCommitted = openStart + ":" + max(logOpenGarbo, openCommitted);
+	else booking.openGarboCommitted = openCommitted > 0 ? openStart + ":" + openCommitted : "";
 	int elsewhere = max(0, loggedSpent) + max(0, dietBought) + booking.logGarbo + booking.openGarbo;
 	booking.operating = smmDOperatingFrom(booking.total, elsewhere, alreadyOperating);
 	int pending = max(0, alreadyGarboPending);
@@ -152,6 +190,10 @@ SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBou
 	return booking;
 }
 
+SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating, int alreadyGarboPending, boolean commitOpen) {
+	return smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, alreadyGarboPending, commitOpen, "");
+}
+
 SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating) {
-	return smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, 0, false);
+	return smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, 0, false, "");
 }

@@ -359,6 +359,22 @@ void testGarboSpendCarveout() {
 			&& smmSpendOpenGarbo == 0
 			&& smmDBudgetProblem(1000000, 0, closeRet, 0, 0.5) != "",
 			"day-close smmDBookPurchases(true) commits an abandoned open segment into operating spend");
+		// A refresh after that commit, with the segment still open, must not
+		// reserve the committed purchases a second time (operating + open).
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 520000
+			&& smmSpendOpenGarbo == 0
+			&& smmSpendEffectiveOperating() == 520000,
+			"refresh after committing an open segment does not count its purchases twice");
+		smmSpendOperatingTestLog = manualBuy + openSegPrefix + openSegEnd + unmatchedGarbo
+			+ "buy 1 later ticket for 10,000 each from shop #32 on 20261213\n";
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 520000
+			&& smmSpendOpenGarbo == 10000
+			&& smmSpendEffectiveOperating() == 530000,
+			"a buy after the commit, still inside the open segment, is reserved on its own");
+		check(smmDBookPurchases(true) == 530000 && smmSpendOpenGarbo == 0 && smmSpendEffectiveOperating() == 530000,
+			"a second commit adds only the new buy");
 
 		// Pass 7: guarded garbo provisional _smm.spend.garboPending reconciles on close
 		// and folds into operating if the guarded segment is interrupted.

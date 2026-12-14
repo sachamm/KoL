@@ -23,6 +23,7 @@ string kSmmSpendCloseKey = "smm.spend.lastClose";    // kept across days: Meat h
 string kSmmSpendSpentKey = "_smm.spend.spent";       // cleared at rollover
 string kSmmSpendOperatingKey = "_smm.spend.operating"; // cleared at rollover: Meat non-garbo other purchases paid today, booked by smmDaily / smmSpend
 string kSmmSpendGarboKey = "_smm.spend.garbo";       // cleared at rollover: garbo's matched-segment purchases, carved out of operating spend (D4)
+string kSmmSpendOpenGarboCommittedKey = "_smm.spend.openGarboCommitted"; // cleared at rollover: "<log offset>:<Meat>" of an open garbo segment already committed to operating
 string kSmmSpendGarboPendingKey = "_smm.spend.garboPending"; // cleared at rollover: provisional guarded-garbo charges while a segment is open
 string kSmmSpendLogAdjustmentKey = "_smm.spend.logAdjustment"; // NPC log charge minus measured charge
 string kSmmSpendNPCPendingKey = "smm.spend.npcPending"; // survives rollover: interrupted/ambiguous batch needs reconciliation
@@ -171,6 +172,11 @@ void smmSpendSetOperatingProperty(string key, int value) {
  if (smmSpendOperatingTestMode) smmSpendOperatingTestProperties[key] = value.to_string();
  else set_property(key, value);
 }
+void smmSpendSetOperatingProperty(string key, string value) {
+ if (smmSpendOperatingTestMode) smmSpendOperatingTestProperties[key] = value;
+ else if (value == "") remove_property(key);
+ else set_property(key, value);
+}
 // The session log is megabytes by the evening and is read on every budget
 // check: read it again only when Meat on hand has moved since the last read
 // (a purchase always moves it). Always parse the full session log through the
@@ -203,7 +209,8 @@ void smmSpendRefreshOperating() {
   smmSpendOperatingProperty(kSmmSpendGarboKey).to_int(),
   smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int(),
   smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int(),
-  false
+  false,
+  smmSpendOperatingProperty(kSmmSpendOpenGarboCommittedKey)
  );
  smmSpendLogPurchases = booked.total;
  smmSpendLogOffset = logs[0].length();
@@ -211,6 +218,7 @@ void smmSpendRefreshOperating() {
  smmSpendSetOperatingProperty(kSmmSpendGarboKey, booked.garbo);
  smmSpendSetOperatingProperty(kSmmSpendOperatingKey, booked.operating);
  smmSpendSetOperatingProperty(kSmmSpendGarboPendingKey, booked.garboPending);
+ smmSpendSetOperatingProperty(kSmmSpendOpenGarboCommittedKey, booked.openGarboCommitted);
 }
 
 // Effective operating spend for live budget checks: committed non-garbo
