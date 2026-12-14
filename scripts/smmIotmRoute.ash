@@ -15,6 +15,7 @@ SmmRPResource [string] smmIRResources() {
     SmmRPResource [string] pools=smmRPLiveResources();
     pools["route.mp"]=new SmmRPResource("Unreserved MP above the route reserve",max(0,smmRPSpendable("mp.current",smmIROwner,pools,smmRPReservations())-max(0,smmIRSetting("mpReserve",30).to_int())),pools["mp.current"].known,"");
     int seedReserve=smmIRSwordSeedReserve(); // kept for the later sword.seed task
+    monster seedFoe=seedReserve>0 ? smmIRSwordSeedBestFoe() : $monster[none]; // and its monster
     pools["route.paid"]=new SmmRPResource("Remaining route turn budget",max(0,min(my_adventures(),smmIRPaidRemaining())-seedReserve),true,"");
     pools["route.coins"]=new SmmRPResource("Coins above savings reserve",max(0,item_amount($item[Interesting Coin])-max(1,smmIRSetting("coinReserve",10000000).to_int())),true,"");
     pools["route.bones"]=new SmmRPResource("Bones above reserve",max(0,item_amount($item[knucklebone])-max(0,smmIRSetting("boneReserve",0).to_int())),true,"");
@@ -57,7 +58,7 @@ SmmRPResource [string] smmIRResources() {
             pools[resource]=new SmmRPResource("Single garden encounter",(smmIRGarden contains point) && !smmIRGarden[point].done && smmIRGarden[point].reachable ? 1 : 0,true,"");
         } else if (resource.starts_with("route.foe.")) {
             monster foe=to_monster(substring(resource,10).to_int());
-            pools[resource]=new SmmRPResource("Unused locket monster",get_locket_monsters()[foe] ? 1 : 0,true,"");
+            pools[resource]=new SmmRPResource("Unused locket monster",get_locket_monsters()[foe] && foe!=seedFoe ? 1 : 0,true,"");
         } else if (resource.starts_with("route.acornZone.")) {
             pools[resource]=new SmmRPResource("Unoccupied persistent zone planting slots",smmIRPlantSlots(to_location(substring(resource,16).to_int())),true,"");
         }

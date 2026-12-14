@@ -1274,13 +1274,23 @@ boolean smmIRSwordSeedEligible() {
 int smmIRSwordSeedReserve(boolean skipping, boolean eligible) { return skipping && eligible ? 1 : 0; }
 // Whether some locket monster beats the Sword's current target, by the same
 // comparison smmIRGenerateSwordSeed() uses.
-boolean smmIRSwordSeedHasCandidate() {
+// The locket monster the seed would pick: the best loot above the Sword's
+// current target, or none.
+monster smmIRSwordSeedBestFoe() {
     monster old=to_monster(get_property("swordOfSWordsMonster"));
-    float old_value=old==$monster[none] ? 0 : smmIRLoot(old,item_drop_modifier(),false);
-    foreach i, foe in smmIRLocketRanked()
-        if (foe!=old && smmIRSimpleLoot(foe) && smmIRLoot(foe,item_drop_modifier(),false)>old_value) return true;
-    return false;
+    float bestValue=old==$monster[none] ? 0 : smmIRLoot(old,item_drop_modifier(),false);
+    monster best=$monster[none];
+    foreach i, foe in smmIRLocketRanked() if (foe!=old && smmIRSimpleLoot(foe)) {
+        float v=smmIRLoot(foe,item_drop_modifier(),false);
+        if (v>bestValue) { best=foe; bestValue=v; }
+    }
+    return best;
 }
+boolean smmIRSwordSeedHasCandidate() { return smmIRSwordSeedBestFoe()!=$monster[none]; }
+
+// MP the seed fight needs on hand: the seed skill's 30 above the route's own
+// MP reserve, which smmIRMPAvailable() keeps back.
+int smmIRSwordSeedMPNeeded() { return 30+max(0,smmIRSetting("mpReserve",30).to_int()); }
 
 int smmIRSwordSeedReserve() { return smmIRSkipSwordSeed ? smmIRSwordSeedReserve(true, smmIRSwordSeedEligible() && smmIRSwordSeedHasCandidate()) : 0; }
 
@@ -1299,11 +1309,7 @@ void smmIRGenerateSwordSeed() {
     // The seed-only pass (sword.seed) fights once, so it offers only the best
     // seed: the route runs actions by id, not value.
     if (smmIRSwordSeedOnly) {
-        monster best=$monster[none]; float bestValue=old_value;
-        foreach i, foe in shortlist {
-            float v=smmIRLoot(foe,item_drop_modifier(),false);
-            if (v>bestValue) { best=foe; bestValue=v; }
-        }
+        monster best=smmIRSwordSeedBestFoe();
         clear(shortlist);
         if (best!=$monster[none]) shortlist[0]=best;
     }
