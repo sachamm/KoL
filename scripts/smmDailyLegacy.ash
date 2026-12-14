@@ -63,6 +63,20 @@ void smmDLRouteAll() {
 	smmDLRoute(false, "_smm.daily.routeClean.all");
 }
 
+void smmDLRoutePaid() {
+	// Stage 3 never seeds, including when the Phase 5 task is dry or done.
+	boolean prevSkip = smmIRSkipSwordSeed;
+	boolean prevReserve = smmIRReserveSwordSeed;
+	smmIRSkipSwordSeed = true;
+	smmIRReserveSwordSeed = smmDTaskPending("sword.seed");
+	try {
+		smmDLRoute(false, "_smm.daily.routeClean.all");
+	} finally {
+		smmIRSkipSwordSeed = prevSkip;
+		smmIRReserveSwordSeed = prevReserve;
+	}
+}
+
 void smmDLRouteFree() {
 	smmDLRoute(true, "_smm.daily.routeClean.free");
 }
@@ -313,12 +327,74 @@ void smmDLDrip() {
 	dailyGrindEnd("drip");
 }
 
+// Pure gating predicate for drip.prep: consume drippy nugget / wine only when
+// drippyJuice is below the Drip grind's needed turns AND a Drip Museum rank
+// gap is active.
+string smmDLDripPrepGateReason(int drippyJuice, int needed, boolean dripRankGapActive) {
+	if (!dripRankGapActive)
+		return "no active Drip Museum rank gap";
+	if (needed <= 0)
+		return "no Drip turns needed";
+	if (drippyJuice >= needed)
+		return "already have " + drippyJuice + " drippyJuice (need " + needed + ")";
+	return "";
+}
+
+// Checks cached Museum standings only (readiness never fetches missing ranks).
+// An item with no cached standing counts as a gap, so a cold cache keeps the
+// Drip running as it did before this gate (unknown is not "ranked").
+boolean smmDLDripRankGapFrom(boolean displayable, boolean cached, boolean goalKnown, int missing) {
+	if (!displayable) return false;
+	if (!cached || !goalKnown) return true;
+	return missing > 0;
+}
+
+boolean smmDLDripRankGapActive() {
+	boolean [item] candidates;
+	item configured = dailyGrindCollectionTarget("drip");
+	if (configured != $item[none]) {
+		candidates[configured] = true;
+	} else if (have_item($item[maple magnet])) {
+		candidates[$item[drippy plum(?)]] = true;
+		candidates[$item[drippy stake]] = true;
+	} else {
+		candidates[$item[drippy grub]] = true;
+		candidates[$item[drippy candy bar]] = true;
+	}
+	foreach it in candidates {
+		if (!is_displayable(it)) continue;
+		if (!smmMuseumStored(it)) return true; // no cached standing counts as a gap
+		SmmMuseumGoal goal = smmMuseumGoal(it);
+		if (smmDLDripRankGapFrom(true, true, goal.known, goal.known ? smmMuseumMissing(it, goal) : 0)) return true;
+	}
+	return false;
+}
+
 // The Drip's turns come from the drippy nugget and glass of drippy wine, which
 // need organ space, so they go in before the diet fills the organs.
+boolean smmDLDripFits(boolean nugget, int stomach, boolean wine, int liver) {
+	return (nugget && stomach >= 5) || (wine && liver >= 5);
+}
+
+boolean smmDLDripFits() {
+	return smmDLDripFits(!get_property("_drippyNuggetUsed").to_boolean() && available_amount($item[drippy nugget]) > 0,
+		fullness_limit() - my_fullness(),
+		!get_property("_drippyWineUsed").to_boolean() && available_amount($item[glass of drippy wine]) > 0,
+		inebriety_limit() - my_inebriety());
+}
+
 string smmDLDripPrepReady() {
 	if (smmPrismDay()) return "the Drip waits until after prism day";
-	if (!dripConsumePending()) return "no drippy nugget or glass of drippy wine to use today";
-	return smmDLControls("drip");
+	if (!smmDTaskPending("drip")) return "the Drip is not pending today";
+	if (!smmDLDripFits()) return "no pending drippy consumable fits";
+	string controls = smmDLControls("drip");
+	if (controls != "") return controls;
+	int juice = get_property("drippyJuice").to_int();
+	int needed = dailyGrindCollectionTurns("drip");
+	// the turn checks first, so the Museum lookup only runs when it decides
+	string gate = smmDLDripPrepGateReason(juice, needed, true);
+	if (gate != "") return gate;
+	return smmDLDripPrepGateReason(juice, needed, smmDLDripRankGapActive());
 }
 
 void smmDLDripPrep() {

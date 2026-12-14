@@ -14,12 +14,14 @@ import <smmGardenPlanner.ash>
 SmmRPResource [string] smmIRResources() {
     SmmRPResource [string] pools=smmRPLiveResources();
     pools["route.mp"]=new SmmRPResource("Unreserved MP above the route reserve",max(0,smmRPSpendable("mp.current",smmIROwner,pools,smmRPReservations())-max(0,smmIRSetting("mpReserve",30).to_int())),pools["mp.current"].known,"");
-    pools["route.paid"]=new SmmRPResource("Remaining route turn budget",min(my_adventures(),smmIRPaidRemaining()),true,"");
+    monster seedFoe=smmIRReservedSeedFoe();
+    int seedReserve=smmIRSwordSeedReserve(smmIRSkipSwordSeed,seedFoe!=$monster[none]);
+    pools["route.paid"]=new SmmRPResource("Remaining route turn budget",max(0,min(my_adventures(),smmIRPaidRemaining())-seedReserve),true,"");
     pools["route.coins"]=new SmmRPResource("Coins above savings reserve",max(0,item_amount($item[Interesting Coin])-max(1,smmIRSetting("coinReserve",10000000).to_int())),true,"");
     pools["route.bones"]=new SmmRPResource("Bones above reserve",max(0,item_amount($item[knucklebone])-max(0,smmIRSetting("boneReserve",0).to_int())),true,"");
     boolean embersReady=available_amount($item[Sept-Ember Censer])>0 && get_property("_septEmberBalanceChecked").to_boolean();
     pools["route.embers"]=new SmmRPResource("Embers above reserve",embersReady ? max(0,min(get_property("availableSeptEmbers").to_int(),smmRPSpendable("embers",smmIROwner,pools,smmRPReservations()))-max(0,smmIRSetting("emberReserve",0).to_int())) : 0,pools["embers"].known,"");
-    pools["route.locket"]=new SmmRPResource("Locket reminiscences",max(0,3-count(cllMonstersFought(false))),true,"");
+    pools["route.locket"]=new SmmRPResource("Locket reminiscences",smmIRLocketCapacity(count(cllMonstersFought(false)),seedReserve,smmIRSwordSeedOnly),true,"");
     pools["route.emberHulk"]=new SmmRPResource("Daily Embering Hulk",get_property("_emberingHulkFought").to_boolean() ? 0 : 1,true,"");
     pools["route.liver"]=new SmmRPResource("Available liver",max(0,inebriety_limit()-my_inebriety()),true,"");
     pools["route.cooks"]=new SmmRPResource("Available free cooking",max(0,free_cooks()),true,"");
@@ -56,7 +58,7 @@ SmmRPResource [string] smmIRResources() {
             pools[resource]=new SmmRPResource("Single garden encounter",(smmIRGarden contains point) && !smmIRGarden[point].done && smmIRGarden[point].reachable ? 1 : 0,true,"");
         } else if (resource.starts_with("route.foe.")) {
             monster foe=to_monster(substring(resource,10).to_int());
-            pools[resource]=new SmmRPResource("Unused locket monster",get_locket_monsters()[foe] ? 1 : 0,true,"");
+            pools[resource]=new SmmRPResource("Unused locket monster",get_locket_monsters()[foe] && foe!=seedFoe ? 1 : 0,true,"");
         } else if (resource.starts_with("route.acornZone.")) {
             pools[resource]=new SmmRPResource("Unoccupied persistent zone planting slots",smmIRPlantSlots(to_location(substring(resource,16).to_int())),true,"");
         }
@@ -92,11 +94,17 @@ SmmRPPlan smmIRGenerate() {
     // instead of re-reading every pool for each candidate monster.
     smmIRPoolSnapshot=smmRPLiveResources(); smmIRPoolSnapshotValid=true;
     smmIRLocketRankingValid=false;
+    smmIRSeedCacheKey="";
     try {
-        smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
-        smmIRGenerateSwordSeed(); smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
-        smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
-        smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+        if (smmIRSwordSeedOnly) {
+            smmIRGenerateSwordSeed();
+        } else {
+            smmIRGenerateAcorn(); smmIRGenerateGarden(); smmIRGenerateCoins(); smmIRGenerateCup();
+            if (!smmIRSkipSwordSeed) smmIRGenerateSwordSeed();
+            smmIRGeneratePasta(); smmIRGenerateBaseball(); smmIRGenerateSpade();
+            smmIRGenerateHeart(); smmIRGenerateFarming(); smmIRGenerateCollectionFarming(); smmIRGenerate2025(); smmIRGenerateRecovery(); smmIRGenerateLocket();
+            smmIRGardenGenerate(); smmIRExtraGenerate(); smmIRMoreGenerate(); smmIRGenerateEmber(); smmIRGenerateCupid(); smmIRGeneratePeridot(); smmIRGenerateSea(); smmIRGenerateClub(); smmIRGenerateTattoos(); smmIRGenerateMuseumDeposits();
+        }
     } finally {
         smmIRPoolSnapshotValid=false;
     }
@@ -610,7 +618,7 @@ void smmIRDailyRoute(boolean free_only, boolean execute) {
     clear(smmIROwnedFamiliars);
     smmIRDiscover(); smmIRMoreDiscover();
     if (handling_choice() || current_round()>0) abort("Route discovery reached an unexpected encounter. Resolve it before continuing.");
-    smmIRGardenEvaluate(execute && !overdrunk); // garden encounters can't be fought overdrunk
+    if (!smmIRSwordSeedOnly) smmIRGardenEvaluate(execute && !overdrunk); // garden encounters can't be fought overdrunk
     SmmRPPlan plan=smmIRGenerate(); smmIRReport(plan);
     if (!execute || !plan.valid) return;
     string [string] saved;
