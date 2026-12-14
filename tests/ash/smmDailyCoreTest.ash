@@ -447,10 +447,11 @@ void testFaultContainment() {
  check(kSmmDCriticalMaxAttempts == 2, "critical task attempt limit allows 1 retry (2 total starts)");
  check(smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.crit"]]), "explicit t.critical marks a task critical");
  check(smmDIsCriticalTask(smmDTasks[smmDTaskIndex["garbo"]]), "garbo is critical by core task ID");
- foreach id in $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, sword.seed, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report] {
+ foreach id in $strings[day.open, mp.bootstrap, breakfast.second, diet, forced.nc, garbo, diet.turngen, garbo.final, diet.finish, goodnight, close.unfence, close.book, close.report] {
   SmmDTask coreTask = smmDNewTask(id, 0, "check " + id);
   check(smmDIsCriticalTask(coreTask), "core task ID " + id + " is critical");
  }
+ check(!smmDIsCriticalTask(smmDNewTask("sword.seed", 5, "optional Sword seed")), "sword.seed stays optional");
  check(!smmDIsCriticalTask(smmDNewTask("diet.pregarbo", 5, "optional pre-garbo diet")), "diet.pregarbo stays optional");
  check(!smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.p1bad"]]), "non-critical phase-1 task is optional");
  check(!smmDIsCriticalTask(smmDTasks[smmDTaskIndex["t.bad"]]), "non-critical task is optional");

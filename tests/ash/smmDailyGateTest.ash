@@ -481,8 +481,8 @@ void testRegistry() {
 	check(smmDLDripPrepGateReason(20, 15, false) != "", "drip.prep skips when both drippyJuice is sufficient and no rank gap is active");
 	SmmDTask swordSeed = smmDTasks[smmDTaskIndex["sword.seed"]];
 	check(swordSeed.phase == 5 && swordSeed.spends_turns && swordSeed.need == 1 && !swordSeed.museum
-		&& smmDIsCriticalTask(swordSeed) && swordSeed.mode_plan == "on" && swordSeed.mode_legacy == "off",
-		"sword.seed is a critical 1-turn phase-5 task exempt from museumTurns");
+		&& !smmDIsCriticalTask(swordSeed) && swordSeed.mode_plan == "on" && swordSeed.mode_legacy == "off",
+		"sword.seed is an optional 1-turn phase-5 task exempt from museumTurns");
 	same(smmDTasks[smmDTaskIndex["route.paid"]].do_fn, "smmDLRoutePaid", "route.paid excludes sword.seed so Stage 5 owns it");
 	check(smmDTaskIndex["forced.nc"] < smmDTaskIndex["sword.seed"]
 		&& smmDTaskIndex["sword.seed"] < smmDTaskIndex["diet.pregarbo"]

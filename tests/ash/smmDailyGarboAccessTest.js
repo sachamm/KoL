@@ -40,6 +40,12 @@ exports.main = function () {
   check(s.printed.length === 1 && s.printed[0].includes("remains unfinished"), "partial execution is reported plainly");
   s.reason = ""; s.run("-10");
   check(s.args[1] === "-10" && s.props["_smm.daily.garboPaidHold"] === "", "a later successful standard paid run clears the hold");
+  ["-10 nodiet", "nodiet", "-10 NODIET", "nodiet -10"].forEach(function (args) {
+    s = fixture(); s.run(args);
+    check(s.args[0] === args + " nobarf" && s.reads === 1 && s.props["_smm.daily.garboPaidHold"] === s.reason, "standard nodiet invocation still evaluates barfHold: " + args);
+    s.reason = ""; s.run(args);
+    check(s.args[1] === args && s.props["_smm.daily.garboPaidHold"] === "", "subsequent standard nodiet paid run clears the hold: " + args);
+  });
   s = fixture(); s.abort = true;
   throws(function () { s.run(""); }, "partial worker failure propagates without trying another worker");
   check(s.args.length === 1 && s.props["_smm.daily.garboPaidHold"] === s.reason, "failed partial work retains intent for restart");
@@ -48,7 +54,7 @@ exports.main = function () {
   check(s.props["_smm.daily.garboPaidHold"] === s.reason, "epoch failure retains the paid hold");
   s = fixture(); s.reason = ""; s.complete = false; s.props["_smm.daily.garboPaidHold"] = "old hold"; s.run("-10");
   check(s.props["_smm.daily.garboPaidHold"] === "old hold", "an unconfirmed regular return cannot clear a prior hold");
-  ["-10 nobarf", "-10 farmingmethod=copperhead", "-10 quick", "help"].forEach(function (args) {
+  ["-10 nobarf", "-10 nobarf nodiet", "-10 nodiet_custom", "-10 farmingmethod=copperhead", "-10 quick", "help"].forEach(function (args) {
     s = fixture(); s.props["_smm.daily.garboPaidHold"] = "old hold"; s.run(args);
     check(s.args[0] === args && s.reads === 0 && s.props["_smm.daily.garboPaidHold"] === "old hold", "custom arguments keep their meaning and cannot clear an automatic hold: " + args);
   });
