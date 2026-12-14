@@ -1,9 +1,11 @@
 // smmDaily: the safeguards around today's code. See docs/daily-script.md.
 //
 //   - Booking: every purchase in today's session log that did not go through
-//     smmSpend or diet.ash (the old daily code, garbo, buying by hand) counts
-//     as operating spend against the half-of-net rule. diet.ash has a budget
-//     of its own (smm.diet.budget). Every mall purchase, the diet's too, is
+//     smmSpend, diet.ash, or a completed smmDTGarboRun garbo segment (the old
+//     daily code, incomplete garbo runs, buying by hand) counts as operating
+//     spend against the half-of-net rule. Garbo's matched-segment buys are
+//     tracked separately in _smm.spend.garbo (D4). diet.ash has a budget of
+//     its own (smm.diet.budget). Every mall purchase, the diet's too, is
 //     checked against the average sale price afterwards.
 //   - MP: restore to a floor from free daily sources, so a day that starts at
 //     0 MP does not stall.
@@ -13,6 +15,7 @@
 // in tests/ash/.
 
 import <smmDailyCore.ash>
+import <smmPurchaseLog.ash>
 import <smmSpend.ash>
 import <smmDailyPolicy.ash>
 import <smmDailyFence.ash>
@@ -22,77 +25,7 @@ boolean smmDGateSettings =
 	&& smmDDeclare("fullRestoreAt", "2000", "License to Chill (a full restore) is used only when this much MP is missing");
 
 // ---------------------------------------------------------------------------
-// Purchases in the session log
-
-record SmmDPurchase {
-	string name;
-	int quantity;
-	int price;     // each
-	string source; // "shop #123" or an NPC store's name
-	boolean mall;
-	boolean garbo; // requested inside a completed smmDTGarboRun segment
-};
-
-// KoLmafia logs each purchase request as
-//   buy 3 drum machine for 3400 each from shop #1733788 on 20261123
-//   buy 1 oversized sparkler for 900 each from Clan Underground Fireworks Shop
-// The line is the request, so a listing that sold out a moment earlier still
-// counts: the total errs on the high side, which is the safe side for a cap.
-// Only a matched command-level BEGIN/END pair establishes garbo attribution.
-// Task headers include non-garbo work in diet.finish and can outlive a stopped
-// run. A killed process may leave BEGIN without END: conservatively audit that
-// whole incomplete segment normally, rather than exempt later manual buys.
-// Garbo is never held back (Sacha, 2026-11-30), so its requests are reported
-// without keeping the day open.
-SmmDPurchase [int] smmDParsePurchases(string log) {
-	SmmDPurchase [int] found;
-	int [int] segmentStart;
-	int [int] segmentEnd;
-	string pending;
-	int pendingStart;
-	matcher marker = create_matcher("(?m-s)^(?:> )?smmDaily garbo (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$", log);
-	while (find(marker)) {
-		if (group(marker, 1) == "BEGIN") {
-			pending = group(marker, 2);
-			pendingStart = end(marker);
-		} else {
-			if (pending != "" && pending == group(marker, 2)) {
-				int n = count(segmentStart);
-				segmentStart[n] = pendingStart;
-				segmentEnd[n] = start(marker);
-			}
-			pending = "";
-		}
-	}
-	int segment = 0;
-	// create_matcher lets "." match a line break, so the pattern says not to (-s)
-	matcher line = create_matcher("(?m-s)^buy ([0-9,]+) (.+) for ([0-9,]+) each from (.+?)(?: on [0-9]{8})?[ \\t\\r]*$", log);
-	while (find(line)) {
-		SmmDPurchase p;
-		p.quantity = group(line, 1).to_int(); // to_int reads "1,250" as 1250
-		p.name = group(line, 2);
-		p.price = group(line, 3).to_int();
-		p.source = group(line, 4);
-		p.mall = p.source.starts_with("shop #");
-		while (segment < count(segmentEnd) && segmentEnd[segment] < start(line)) segment += 1;
-		p.garbo = segment < count(segmentEnd) && segmentStart[segment] < start(line) && start(line) < segmentEnd[segment];
-		if (p.quantity > 0 && p.price > 0) found[count(found)] = p;
-	}
-	return found;
-}
-
-int smmDPurchaseTotal(SmmDPurchase [int] purchases) {
-	int total = 0;
-	foreach i, p in purchases total += p.quantity * p.price;
-	return total;
-}
-
-// Operating spend: the log's total less what is accounted for elsewhere, which
-// is what smmSpend bought itself and what diet.ash bought on its own budget
-// (their purchases are in the log too). It never goes down within a day.
-int smmDOperatingFrom(int logTotal, int accountedElsewhere, int alreadyBooked) {
-	return max(alreadyBooked, max(0, logTotal - max(0, accountedElsewhere)));
-}
+// Purchases in the session log (parser and D4 booking live in smmPurchaseLog.ash)
 
 // Meat diet.ash paid for purchases today. diet.ash keeps the count as it buys.
 int smmDDietBought() { return max(0, get_property("_smm.diet.bought").to_int()); }
@@ -122,17 +55,37 @@ string smmDTodaysLog() {
 	return count(logs) > 0 ? logs[0] : "";
 }
 
-// Books today's purchases as operating spend. Returns the operating total.
-int smmDBookPurchases() {
-	smmSpendDayStart();
-	SmmDPurchase [int] purchases = smmDParsePurchases(smmDTodaysLog());
-	int total = smmDPurchaseTotal(purchases);
-	int operating = smmDOperatingFrom(total, smmSpendLoggedSpent() + smmDDietBought(), smmSpendOperating());
-	set_property(kSmmSpendOperatingKey, operating);
-	print("smmDaily: " + count(purchases) + " purchases in today's session log on this machine, " + total + " Meat. Booked as operating spend: "
-		+ operating + " (smmSpend's own buys: " + smmSpendSpent() + "; the diet's, on its own budget: " + smmDDietBought() + ").", "blue");
-	return operating;
+// Books today's non-garbo purchases as operating spend and matched-segment
+// garbo purchases into _smm.spend.garbo (D4). When commitOpen is true (outside
+// an active garbo segment, e.g. day close or before/after smmDTGarboRun), any
+// trailing open BEGIN segment and provisional guard spend are committed as
+// unmatched operating spend. Returns the committed operating total.
+int smmDBookPurchases(boolean commitOpen) {
+	if (!smmSpendOperatingTestMode) smmSpendDayStart();
+	string log = smmSpendOperatingTestMode ? (smmSpendOperatingTestHasLog ? smmSpendOperatingTestLog : "") : smmDTodaysLog();
+	int loggedSpent = smmSpendLoggedSpentFrom(
+		smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(),
+		smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int()
+	);
+	int dietBought = max(0, smmSpendOperatingProperty("_smm.diet.bought").to_int());
+	int alreadyGarbo = max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int());
+	int alreadyOperating = max(0, smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int());
+	int alreadyPending = max(0, smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int());
+	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, alreadyPending, commitOpen, smmSpendOperatingProperty(kSmmSpendOpenGarboCommittedKey));
+	smmSpendOpenGarbo = booked.openGarbo;
+	smmSpendSetOperatingProperty(kSmmSpendGarboKey, booked.garbo);
+	smmSpendSetOperatingProperty(kSmmSpendOperatingKey, booked.operating);
+	smmSpendSetOperatingProperty(kSmmSpendGarboPendingKey, booked.garboPending);
+	smmSpendSetOperatingProperty(kSmmSpendOpenGarboCommittedKey, booked.openGarboCommitted);
+	int spent = max(0, smmSpendOperatingProperty(kSmmSpendSpentKey).to_int());
+	print("smmDaily: " + booked.count + " purchases in today's session log on this machine, " + booked.total + " Meat. Booked as operating spend: "
+		+ booked.operating + " (smmSpend's own buys: " + spent + "; the diet's, on its own budget: " + dietBought
+		+ "; garbo purchases: " + booked.garbo
+		+ (booked.openGarbo > 0 ? "; open garbo segment: " + booked.openGarbo : "") + ").", "blue");
+	return booked.operating;
 }
+
+int smmDBookPurchases() { return smmDBookPurchases(false); }
 
 record SmmDBought {
 	string name;

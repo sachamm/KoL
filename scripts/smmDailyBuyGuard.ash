@@ -84,14 +84,16 @@ int smmGuardBuy(int quantity, item it, int requested) {
  // No Museum lookup here: without a stored ranking every owned copy counts as reserved.
  if (!(smmGuardReserveBeforeBuy contains it)) smmGuardReserveBeforeBuy[it] = smmMuseumReservedCopies(it, false);
  smmGuardReady(); // quote, ledger and Museum lookups may have made requests
- int operating = smmSpendOperating();
+ int pending = smmSpendGarboPending();
  int cash = my_meat();
  int bought = buy(offer.quantity, it, offer.limit);
  smmDRequireEpoch(smmGuardEpoch);
  smmGuardBuyObserved(it, bought, offer.limit);
- // Charge observed cash immediately; the later log refresh takes max(), so it
- // does not charge these direct buys twice. Native request logs remain evidence.
- set_property(kSmmSpendOperatingKey, max(smmSpendOperating(), operating + max(0, cash - my_meat())));
+ // Charge observed cash provisionally while the guarded garbo segment is open:
+ // smmSpendBudget() counts max(openGarbo, garboPending) immediately, and closing
+ // the matched segment reconciles it into _smm.spend.garbo instead of sticking
+ // in _smm.spend.operating. Interrupted segments fold into operating on commit.
+ set_property(kSmmSpendGarboPendingKey, max(smmSpendGarboPending(), pending + max(0, cash - my_meat())));
  return bought;
 }
 
