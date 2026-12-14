@@ -319,6 +319,9 @@ string smmDTSwordSeedReady() {
 }
 
 void smmDTSwordSeed() {
+	// smmDLRouteCameBackClean() reads live encounter state and this pass's own
+	// route log (smmIRDailyRoute rewrites smm-iotm-route-last.txt), not the
+	// _smm.daily.routeClean.* markers that smmDLRoute keeps.
 	string before = get_property("swordOfSWordsMonster");
 	int changedBefore = get_property("_swordOfSWordsMonsterChanged").to_int();
 	boolean prevOnly = smmIRSwordSeedOnly;

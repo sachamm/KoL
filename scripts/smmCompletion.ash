@@ -692,9 +692,25 @@ int smmCLocketDailyLeft() {
 	return max(0, smmDSettingInt("completionLocketDaily") - smmDGet(kSmmCNewKey).to_int());
 }
 
+// sword.seed (phase 5) still has a seed to make today: the task is on and not
+// done, and the Sword and locket guards of smmIRGenerateSwordSeed() still pass.
+// The completion phase never reminisces with the locket (it fights monsters in
+// their zones wearing it), so the seed's locket fight is never at risk here;
+// only its 1 adventure is, which smmCKeepAdventures() keeps.
+boolean smmCSwordSeedDue(boolean wanted, boolean hasSword, boolean hasLocket, int changed, int kills, int locketUsed, boolean overdrunk) {
+	return wanted && hasSword && hasLocket && changed < 3 && kills < 100 && locketUsed < 3 && !overdrunk;
+}
+boolean smmCSwordSeedDue() {
+	int used = 0;
+	foreach i, name in get_property("_locketMonstersFought").split_string(",") if (name != "") used += 1;
+	return smmCSwordSeedDue(smmDTaskWanted("sword.seed"), have_familiar($familiar[Sword of S Words]),
+		available_amount($item[combat lover's locket]) > 0, get_property("_swordOfSWordsMonsterChanged").to_int(),
+		get_property("_swordOfSWordsKills").to_int(), used, my_inebriety() > inebriety_limit());
+}
+
 int smmCKeepAdventures() {
 	return max(0, smmDSettingInt("garboLeaveTurns")) + (smmDGarboPending() ? max(0, smmDSettingInt("garboReserveTurns")) : 0)
-		+ (smmDTaskWanted("sword.seed") ? 1 : 0); // the Sword seed's locket fight runs after this phase
+		+ (smmCSwordSeedDue() ? 1 : 0); // the Sword seed's locket fight runs after this phase
 }
 
 int smmCSweepTurnsLeft() {

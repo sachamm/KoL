@@ -484,6 +484,20 @@ void testRegistry() {
 		&& !smmDIsCriticalTask(swordSeed) && swordSeed.mode_plan == "on" && swordSeed.mode_legacy == "off",
 		"sword.seed is an optional 1-turn phase-5 task exempt from museumTurns");
 	same(smmDTasks[smmDTaskIndex["route.paid"]].do_fn, "smmDLRoutePaid", "route.paid excludes sword.seed so Stage 5 owns it");
+	boolean prevTestMode = smmDTestMode;
+	smmDTestMode = true;
+	smmDTestProps["smm.daily.museumTurns"] = "50";
+	smmDTestProps["_smm.daily.museumTurnsUsed"] = "50";
+	same(smmDEngineBlock(swordSeed), "", "the registered sword.seed task still starts once museumTurns is used");
+	remove smmDTestProps["smm.daily.museumTurns"];
+	remove smmDTestProps["_smm.daily.museumTurnsUsed"];
+	smmDTestMode = prevTestMode;
+	check(smmCSwordSeedDue(true, true, true, 0, 0, 2, false), "completion keeps an adventure for a due sword.seed");
+	check(!smmCSwordSeedDue(false, true, true, 0, 0, 0, false) && !smmCSwordSeedDue(true, false, true, 0, 0, 0, false)
+		&& !smmCSwordSeedDue(true, true, false, 0, 0, 0, false) && !smmCSwordSeedDue(true, true, true, 3, 0, 0, false)
+		&& !smmCSwordSeedDue(true, true, true, 0, 100, 0, false) && !smmCSwordSeedDue(true, true, true, 0, 0, 3, false)
+		&& !smmCSwordSeedDue(true, true, true, 0, 0, 0, true),
+		"completion keeps no seed adventure when sword.seed is off or the seed is impossible");
 	check(smmDTaskIndex["forced.nc"] < smmDTaskIndex["sword.seed"]
 		&& smmDTaskIndex["sword.seed"] < smmDTaskIndex["diet.pregarbo"]
 		&& smmDTaskIndex["diet.pregarbo"] < smmDTaskIndex["garbo"],
