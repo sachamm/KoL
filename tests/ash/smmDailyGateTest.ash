@@ -376,6 +376,24 @@ void testGarboSpendCarveout() {
 		check(smmDBookPurchases(true) == 530000 && smmSpendOpenGarbo == 0 && smmSpendEffectiveOperating() == 530000,
 			"a second commit adds only the new buy");
 
+		// smmSpend's own buy inside an abandoned open segment is on its own
+		// ledger (_smm.spend.spent), so the open reserve leaves it out.
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "50000";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
+		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "0";
+		smmSpendOpenGarbo = 0;
+		smmSpendOperatingTestLog = "smmDaily garbo BEGIN 20261213:1|garbo|750\n"
+			+ "buy 1 crashed ticket for 100,000 each from shop #33 on 20261213\n"
+			+ "buy 1 spend item for 50,000 each from shop #34 on 20261213\n";
+		smmSpendRefreshOperating();
+		check(smmSpendOpenGarbo == 100000 && smmSpendEffectiveOperating() == 100000,
+			"an open segment's reserve leaves out smmSpend's own buys, which are already booked as spent");
+
 		// Pass 7: guarded garbo provisional _smm.spend.garboPending reconciles on close
 		// and folds into operating if the guarded segment is interrupted.
 		string guardedOpen = "smmDaily garbo BEGIN 20261213:1|garbo|800\n"

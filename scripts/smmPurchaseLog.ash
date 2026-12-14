@@ -169,7 +169,11 @@ SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBou
 	// charges are never counted twice (operating floor + open reserve).
 	int openStart = smmDOpenGarboSegmentStart(log);
 	int openCommitted = smmDOpenGarboCommittedFor(alreadyOpenCommitted, openStart);
-	booking.openGarbo = commitOpen ? 0 : max(0, logOpenGarbo - openCommitted);
+	// smmSpend's and diet.ash's own buys inside the open segment are already on
+	// their ledgers, so the reserve is at most what no ledger (and no earlier
+	// operating booking) covers yet.
+	int unledgered = max(0, booking.total - booking.logGarbo - max(0, loggedSpent) - max(0, dietBought) - max(0, alreadyOperating));
+	booking.openGarbo = commitOpen ? 0 : min(max(0, logOpenGarbo - openCommitted), unledgered);
 	if (openStart < 0) booking.openGarboCommitted = "";
 	else if (commitOpen) booking.openGarboCommitted = openStart + ":" + max(logOpenGarbo, openCommitted);
 	else booking.openGarboCommitted = openCommitted > 0 ? openStart + ":" + openCommitted : "";
