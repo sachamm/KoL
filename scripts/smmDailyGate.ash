@@ -56,25 +56,35 @@ string smmDTodaysLog() {
 }
 
 // Books today's non-garbo purchases as operating spend and matched-segment
-// garbo purchases into _smm.spend.garbo (D4). Returns the operating total.
-int smmDBookPurchases() {
+// garbo purchases into _smm.spend.garbo (D4). When commitOpen is true (outside
+// an active garbo segment, e.g. day close or before/after smmDTGarboRun), any
+// trailing open BEGIN segment and provisional guard spend are committed as
+// unmatched operating spend. Returns the committed operating total.
+int smmDBookPurchases(boolean commitOpen) {
 	if (!smmSpendOperatingTestMode) smmSpendDayStart();
 	string log = smmSpendOperatingTestMode ? (smmSpendOperatingTestHasLog ? smmSpendOperatingTestLog : "") : smmDTodaysLog();
-	int loggedSpent = smmSpendOperatingTestMode
-		? smmSpendLoggedSpentFrom(smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(), smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int())
-		: smmSpendLoggedSpent();
-	int dietBought = smmSpendOperatingTestMode ? max(0, smmSpendOperatingProperty("_smm.diet.bought").to_int()) : smmDDietBought();
-	int alreadyGarbo = smmSpendOperatingTestMode ? max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int()) : smmSpendGarbo();
-	int alreadyOperating = smmSpendOperatingTestMode ? max(0, smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int()) : smmSpendOperating();
-	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating);
+	int loggedSpent = smmSpendLoggedSpentFrom(
+		smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(),
+		smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int()
+	);
+	int dietBought = max(0, smmSpendOperatingProperty("_smm.diet.bought").to_int());
+	int alreadyGarbo = max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int());
+	int alreadyOperating = max(0, smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int());
+	int alreadyPending = max(0, smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int());
+	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, alreadyPending, commitOpen);
+	smmSpendOpenGarbo = booked.openGarbo;
 	smmSpendSetOperatingProperty(kSmmSpendGarboKey, booked.garbo);
 	smmSpendSetOperatingProperty(kSmmSpendOperatingKey, booked.operating);
-	int spent = smmSpendOperatingTestMode ? max(0, smmSpendOperatingProperty(kSmmSpendSpentKey).to_int()) : smmSpendSpent();
+	smmSpendSetOperatingProperty(kSmmSpendGarboPendingKey, booked.garboPending);
+	int spent = max(0, smmSpendOperatingProperty(kSmmSpendSpentKey).to_int());
 	print("smmDaily: " + booked.count + " purchases in today's session log on this machine, " + booked.total + " Meat. Booked as operating spend: "
 		+ booked.operating + " (smmSpend's own buys: " + spent + "; the diet's, on its own budget: " + dietBought
-		+ "; garbo purchases: " + booked.garbo + ").", "blue");
+		+ "; garbo purchases: " + booked.garbo
+		+ (booked.openGarbo > 0 ? "; open garbo segment: " + booked.openGarbo : "") + ").", "blue");
 	return booked.operating;
 }
+
+int smmDBookPurchases() { return smmDBookPurchases(false); }
 
 record SmmDBought {
 	string name;

@@ -376,7 +376,7 @@ int smmDTGarboSpendSnapshot() {
 }
 
 void smmDTGarboRun(string task, string command) {
-	smmDBookPurchases();
+	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	boolean finished = false;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
@@ -418,9 +418,12 @@ void smmDTGarboRun(string task, string command) {
    smmRPCastAdapter=castingBefore;
   }
 	}
-	smmDBookPurchases();
+	int operatingAfter = smmDBookPurchases(true);
 	int bought = max(0, smmDTGarboSpendSnapshot() - garboBefore);
-	smmDLog(task, "NOTE", "garbo bought " + bought + " Meat of items; its own count: Meat " + get_property("garboResultsMeat")
+	int operatingDelta = max(0, operatingAfter - operatingBefore);
+	smmDLog(task, "NOTE", "garbo bought " + bought + " Meat of items"
+		+ (operatingDelta > 0 ? " (plus " + operatingDelta + " Meat booked as operating)" : "")
+		+ "; its own count: Meat " + get_property("garboResultsMeat")
 		+ ", items " + get_property("garboResultsItems") + ", turns " + get_property("garboResultsTurns"));
 	if (!finished) smmDStopRun = "garbo did not finish; smmdaily run starts it again";
  if (finished && get_property("_smm.daily.garboPaidHold") != "")
@@ -571,7 +574,7 @@ void smmDTUnfence() {
 }
 
 void smmDTBook() {
-	smmDBookPurchases();
+	smmDBookPurchases(true);
 }
 
 // Daily resources that still have uses left. Each line is
@@ -848,7 +851,7 @@ void smmDTReportSteps() {
  int registerGain = smmTGDayClose(smmDEpoch());
  if (registerGain > 0) print("targets: " + registerGain + " register copies gained today from every source", "blue");
 	smmDLLedger();
-	smmDBookPurchases();
+	smmDBookPurchases(true);
 	smmSpendReport();
 	smmDDietReport();
 	SmmDPriceAudit prices = smmDPriceCheck();

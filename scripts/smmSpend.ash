@@ -23,6 +23,7 @@ string kSmmSpendCloseKey = "smm.spend.lastClose";    // kept across days: Meat h
 string kSmmSpendSpentKey = "_smm.spend.spent";       // cleared at rollover
 string kSmmSpendOperatingKey = "_smm.spend.operating"; // cleared at rollover: Meat non-garbo other purchases paid today, booked by smmDaily / smmSpend
 string kSmmSpendGarboKey = "_smm.spend.garbo";       // cleared at rollover: garbo's matched-segment purchases, carved out of operating spend (D4)
+string kSmmSpendGarboPendingKey = "_smm.spend.garboPending"; // cleared at rollover: provisional guarded-garbo charges while a segment is open
 string kSmmSpendLogAdjustmentKey = "_smm.spend.logAdjustment"; // NPC log charge minus measured charge
 string kSmmSpendNPCPendingKey = "smm.spend.npcPending"; // survives rollover: interrupted/ambiguous batch needs reconciliation
 string kSmmSpendBuyMapFile = "unrestricted_buy_map.txt";
@@ -128,6 +129,7 @@ int smmSpendOperating() { return max(0, get_property(kSmmSpendOperatingKey).to_i
 // buys do not double-penalize the half-of-net allowance (they already reduced
 // smmSpendNet() via smmSpendLiquidMeat()).
 int smmSpendGarbo() { return max(0, get_property(kSmmSpendGarboKey).to_int()); }
+int smmSpendGarboPending() { return max(0, get_property(kSmmSpendGarboPendingKey).to_int()); }
 
 // Rule 2 as arithmetic: this script's purchases and the day's other purchases
 // together stay within the fraction of the day's net. Nothing on a losing day.
@@ -155,6 +157,7 @@ void smmSpendLogSnapshotEnd() { smmSpendLogSnapshotOn = false; clear(smmSpendLog
 
 int smmSpendLogOffset;
 int smmSpendLogPurchases;
+int smmSpendOpenGarbo;
 boolean smmSpendOperatingVerified;
 boolean smmSpendOperatingTestMode; // isolated fixtures; never a saved setting
 int smmSpendOperatingTestPlayer;
@@ -198,12 +201,26 @@ void smmSpendRefreshOperating() {
   smmSpendLoggedSpentFrom(smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(), smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int()),
   smmSpendOperatingProperty("_smm.diet.bought").to_int(),
   smmSpendOperatingProperty(kSmmSpendGarboKey).to_int(),
-  smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int()
+  smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int(),
+  smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int(),
+  false
  );
  smmSpendLogPurchases = booked.total;
  smmSpendLogOffset = logs[0].length();
+ smmSpendOpenGarbo = booked.openGarbo;
  smmSpendSetOperatingProperty(kSmmSpendGarboKey, booked.garbo);
  smmSpendSetOperatingProperty(kSmmSpendOperatingKey, booked.operating);
+ smmSpendSetOperatingProperty(kSmmSpendGarboPendingKey, booked.garboPending);
+}
+
+// Effective operating spend for live budget checks: committed non-garbo
+// operating spend plus any provisional spend inside an open garbo segment.
+// Once the segment closes cleanly with END, provisional spend reconciles into
+// _smm.spend.garbo and leaves committed operating spend untouched.
+int smmSpendEffectiveOperating() {
+ int committed = max(0, smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int());
+ int pending = max(0, smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int());
+ return committed + max(max(0, smmSpendOpenGarbo), pending);
 }
 
 // Meat still allowed to be spent today. Never more than the Meat on hand.
@@ -212,7 +229,7 @@ void smmSpendRefreshOperating() {
 int smmSpendBudget() {
  smmSpendRefreshOperating();
  if (!smmSpendOperatingVerified) return 0;
-	return min(smmSpendAllowance(smmSpendNet(), smmSpendSpent(), smmSpendOperating(), smmSpendDietPurchases(), smmSpendFraction()), my_meat());
+	return min(smmSpendAllowance(smmSpendNet(), smmSpendSpent(), smmSpendEffectiveOperating(), smmSpendDietPurchases(), smmSpendFraction()), my_meat());
 }
 
 void smmSpendReport() {

@@ -129,6 +129,7 @@ void testGarboSpendCarveout() {
 
 	int oldOffset = smmSpendLogOffset;
 	int oldPurchases = smmSpendLogPurchases;
+	int oldOpenGarbo = smmSpendOpenGarbo;
 	boolean oldVerified = smmSpendOperatingVerified;
 	try {
 		smmSpendOperatingTestMode = true;
@@ -164,12 +165,12 @@ void testGarboSpendCarveout() {
 		stepLabel[4] = "rerun on unchanged log is idempotent for both garbo and operating spend";
 
 		stepLog[5] = stepLog[4] + unmatchedGarbo;
-		stepDiet[5] = 42000; wantGarbo[5] = 590000; wantOperating[5] = 523000;
-		stepLabel[5] = "unmatched/interrupted garbo segment stays conservatively booked as operating spend";
+		stepDiet[5] = 42000; wantGarbo[5] = 590000; wantOperating[5] = 23000;
+		stepLabel[5] = "trailing open garbo segment stays provisional (not burned into committed operating) until superseded or closed";
 
 		stepLog[6] = stepLog[5] + recoveredGarbo;
 		stepDiet[6] = 42000; wantGarbo[6] = 605000; wantOperating[6] = 523000;
-		stepLabel[6] = "later matched garbo segment carves out while prior unmatched segment stays operating";
+		stepLabel[6] = "later matched garbo segment carves out while superseded unmatched segment commits to operating";
 
 		stepLog[7] = "";
 		stepDiet[7] = 42000; wantGarbo[7] = 605000; wantOperating[7] = 523000;
@@ -177,6 +178,7 @@ void testGarboSpendCarveout() {
 
 		int [int] refreshGarbo;
 		int [int] refreshOperating;
+		int [int] refreshEffective;
 		int [int] bookGarbo;
 		int [int] bookOperating;
 
@@ -187,28 +189,34 @@ void testGarboSpendCarveout() {
 		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
 		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
 		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "0";
 		smmSpendLogOffset = 0;
 		smmSpendLogPurchases = 0;
+		smmSpendOpenGarbo = 0;
 		foreach i, log in stepLog {
 			smmSpendOperatingTestProperties["_smm.diet.bought"] = stepDiet[i].to_string();
 			smmSpendOperatingTestLog = log;
 			smmSpendRefreshOperating();
 			refreshGarbo[i] = smmSpendOperatingProperty(kSmmSpendGarboKey).to_int();
 			refreshOperating[i] = smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int();
+			refreshEffective[i] = smmSpendEffectiveOperating();
 			check(smmSpendOperatingVerified && refreshGarbo[i] == wantGarbo[i] && refreshOperating[i] == wantOperating[i],
 				"smmSpendRefreshOperating step " + i + " (" + stepLabel[i] + "): garbo=" + refreshGarbo[i] + " op=" + refreshOperating[i]);
 		}
 
 		// Verify D4 allowance & budget-problem outcomes at step 3 (590k matched garbo > 500k half-net!)
-		// vs step 5 (500k unmatched garbo pushes operating to 523k > 500k half-net).
-		check(smmSpendAllowance(1000000, 5000, refreshOperating[3], stepDiet[3], 0.5) == 430000,
+		// vs step 5 (500k open garbo provisionally consumes live allowance without burning committed operating)
+		// vs step 6 (superseded 500k unmatched garbo permanently commits to operating and triggers smmDBudgetProblem()).
+		check(smmSpendAllowance(1000000, 5000, refreshEffective[3], stepDiet[3], 0.5) == 430000,
 			"590k matched garbo purchases do not reduce smmSpendAllowance() on 1M net");
 		check(smmDBudgetProblem(1000000, 5000, refreshOperating[3], stepDiet[3], 0.5) == "",
 			"590k matched garbo purchases do not trigger smmDBudgetProblem()");
-		check(smmSpendAllowance(1000000, 5000, refreshOperating[5], stepDiet[5], 0.5) == 0,
-			"unmatched garbo segment consumes smmSpendAllowance()");
-		check(smmDBudgetProblem(1000000, 5000, refreshOperating[5], stepDiet[5], 0.5) != "",
-			"unmatched garbo segment pushing over half-net triggers smmDBudgetProblem()");
+		check(refreshEffective[5] == 523000 && smmSpendAllowance(1000000, 5000, refreshEffective[5], stepDiet[5], 0.5) == 0,
+			"open garbo segment provisionally consumes smmSpendAllowance() while unresolved");
+		check(smmSpendAllowance(1000000, 5000, refreshOperating[6], stepDiet[6], 0.5) == 0,
+			"superseded unmatched garbo segment consumes smmSpendAllowance()");
+		check(smmDBudgetProblem(1000000, 5000, refreshOperating[6], stepDiet[6], 0.5) != "",
+			"superseded unmatched garbo segment pushing over half-net triggers smmDBudgetProblem()");
 
 		// Pass 2: daily close smmDBookPurchases() on the exact same step sequence
 		clear(smmSpendOperatingTestProperties);
@@ -306,12 +314,105 @@ void testGarboSpendCarveout() {
 		check(garboBought2 == 40000,
 			"second garbo run delta reports only its own 40k purchases");
 
+		// Pass 6: booking mid-segment (after BEGIN, before END) then again after END
+		// must leave committed operating spend unchanged once the segment closes,
+		// while day close (commitOpen=true) commits an abandoned open segment.
+		string openSegPrefix = "smmDaily garbo BEGIN 20261213:1|garbo|700\n"
+			+ "buy 1 mid-run ticket for 250,000 each from shop #30 on 20261213\n";
+		string openSegEnd = "smmDaily garbo END 20261213:1|garbo|700\n";
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
+		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "0";
+		smmSpendOpenGarbo = 0;
+		smmSpendOperatingTestLog = manualBuy; // 20,000
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 20000 && smmSpendEffectiveOperating() == 20000,
+			"before BEGIN: committed and effective operating both 20k");
+		smmSpendOperatingTestLog = manualBuy + openSegPrefix; // BEGIN + 250k buy, no END yet
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 20000
+			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 0
+			&& smmSpendOpenGarbo == 250000
+			&& smmSpendEffectiveOperating() == 270000,
+			"mid-segment refresh keeps committed operating at 20k while reserving 250k open garbo");
+		int midBookRet = smmDBookPurchases();
+		check(midBookRet == 20000 && smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 20000
+			&& smmSpendOpenGarbo == 250000,
+			"mid-segment smmDBookPurchases() also keeps committed operating at 20k");
+		smmSpendOperatingTestLog = manualBuy + openSegPrefix + openSegEnd; // END arrives
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 20000
+			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 250000
+			&& smmSpendOpenGarbo == 0
+			&& smmSpendEffectiveOperating() == 20000,
+			"after END arrives: 250k moves cleanly to garbo ledger and operating stays 20k");
+		// Now simulate an interrupted trailing open segment committed at day close
+		smmSpendOperatingTestLog = manualBuy + openSegPrefix + openSegEnd + unmatchedGarbo;
+		int closeRet = smmDBookPurchases(true);
+		check(closeRet == 520000
+			&& smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 520000
+			&& smmSpendOpenGarbo == 0
+			&& smmDBudgetProblem(1000000, 0, closeRet, 0, 0.5) != "",
+			"day-close smmDBookPurchases(true) commits an abandoned open segment into operating spend");
+
+		// Pass 7: guarded garbo provisional _smm.spend.garboPending reconciles on close
+		// and folds into operating if the guarded segment is interrupted.
+		string guardedOpen = "smmDaily garbo BEGIN 20261213:1|garbo|800\n"
+			+ "buy 1 guarded ticket for 100,000 each from shop #31 on 20261213\n";
+		string guardedEnd = "smmDaily garbo END 20261213:1|garbo|800\n";
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
+		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "100000"; // set by smmGuardBuy()
+		smmSpendOpenGarbo = 0;
+		smmSpendOperatingTestLog = guardedOpen;
+		smmSpendRefreshOperating();
+		check(smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 0
+			&& smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int() == 100000
+			&& smmSpendEffectiveOperating() == 100000,
+			"guarded open segment counts 100k provisionally once without sticking in operating");
+		smmSpendOperatingTestLog = guardedOpen + guardedEnd;
+		int guardedCloseOp = smmDBookPurchases(true);
+		check(guardedCloseOp == 0
+			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 100000
+			&& smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int() == 0
+			&& smmSpendEffectiveOperating() == 0,
+			"completed guarded segment reconciles provisional charge into garbo ledger with 0 operating");
+		// Interrupted guarded segment (even if log was truncated) commits pending into operating at close
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
+		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
+		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
+		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "100000";
+		smmSpendOpenGarbo = 0;
+		smmSpendOperatingTestLog = ""; // truncated after crash before END
+		int interruptedGuardOp = smmDBookPurchases(true);
+		check(interruptedGuardOp == 100000
+			&& smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int() == 0
+			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 0,
+			"interrupted guarded segment folds provisional charge into operating on commit");
+
 		// Negative stored property values cannot reduce totals or produce negative spend
 		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "-500";
 		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "-200";
+		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "-100";
 		smmSpendOperatingTestLog = "";
 		smmSpendRefreshOperating();
-		check(smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 0 && smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 0,
+		check(smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 0
+			&& smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 0
+			&& smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int() == 0,
 			"negative stored spend properties clamp safely to 0");
 	} finally {
 		clear(smmSpendOperatingTestProperties);
@@ -321,6 +422,7 @@ void testGarboSpendCarveout() {
 		smmSpendOperatingTestLog = "";
 		smmSpendLogOffset = oldOffset;
 		smmSpendLogPurchases = oldPurchases;
+		smmSpendOpenGarbo = oldOpenGarbo;
 		smmSpendOperatingVerified = oldVerified;
 	}
 }
