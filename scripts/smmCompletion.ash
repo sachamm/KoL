@@ -31,6 +31,10 @@ boolean smmCSettings =
 	&& smmDDeclare("completionLocketDaily", "2", "most new combat lover's locket monsters a day the completion phase goes after (the locket sweep stops there and completion.fax waits); 0 stops both")
 	&& smmDDeclare("completionLocketFax", "true", "true lets completion.fax offer to change the clan fax to a monster the locket lacks and no reachable zone has. Clan rule: it asks in a dialog (cancel after 1 minute), then in clan chat, and changes the fax only if nobody objects within 1 minute")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use zones that also hold noncombat adventures. An unanswered choice stops the day, so the default keeps to all-combat zones")
+	&& smmDDeclare("completionSafeMixedZones", "", "explicit whitelist of mixed combat/noncombat zones with verified non-mutating choice defaults, separated by | (allowed even when completionNoncombatZones is false)")
+	&& smmDDeclare("completionDailyBudget", "180000", "daily forgone-Meat budget for Tier 2-3 paid completion turns (overridden by smm.completion.dailyBudget when set; Tier 1 positive-ROI Heartstone unlocks are exempt)")
+	&& smmDDeclare("completionUnlockValue", "0", "permanent IoTM unlock value in Meat for Tier 2 admission (overridden by smm.completion.unlockValue when set; 0 derives clamp(0.5 * c*, 50000, 500000))")
+	&& smmDDeclare("completionLocketValue", "10000", "per-monster Combat Lover's Locket value in Meat for Tier 3 admission (overridden by smm.completion.locketValue when set; decoupled from raw c*)")
 	&& smmDDeclare("completionSkipZones", "Spacegate|FantasyRealm|PirateRealm|Gingerbread City|Shadow Rift|The Drip|Neverending Party|CyberRealm|Speakeasy|Clan Basement|Dreadsylvania|Hobopolis|The Slime Tube|Orchard|Events|Crimbo|Twitch|Removed|Volcano|Nemesis Cave", "zone groups the locket sweep never enters, separated by |: daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard (its chambers use up glands), event zones, and the Nemesis quest zones (the Nemesis' Lair sends KoLmafia to a page it cannot adventure on, 2026-12-01)");
 
 // ---------------------------------------------------------------------------
@@ -168,13 +172,20 @@ string smmCAccessEffect(string zone) {
 }
 
 // Why the sweep stays out of a zone, "" when it may go in.
+// safeMixedList is an explicit whitelist of mixed combat/noncombat zones
+// with verified non-mutating choice defaults (smm.daily.completionSafeMixedZones).
 string smmCSkipReason(string name, string zone, string parent, string environment, float combatPercent,
-		boolean fishy, boolean noncombatsAllowed, string skipList, string badList) {
+		boolean fishy, boolean noncombatsAllowed, string skipList, string badList, string safeMixedList) {
 	if (smmCListed(badList, name)) return "it would not start there earlier today";
 	if (smmCListed(skipList, zone) || smmCListed(skipList, parent) || smmCListed(skipList, name)) return "it is on smm.daily.completionSkipZones";
 	if (environment == "underwater" && !fishy) return "underwater without Fishy";
-	if (!noncombatsAllowed && combatPercent < 100.0) return "it holds noncombat adventures";
+	if (!noncombatsAllowed && combatPercent < 100.0 && !smmCListed(safeMixedList, name)) return "it holds noncombat adventures";
 	return "";
+}
+
+string smmCSkipReason(string name, string zone, string parent, string environment, float combatPercent,
+		boolean fishy, boolean noncombatsAllowed, string skipList, string badList) {
+	return smmCSkipReason(name, zone, parent, environment, combatPercent, fishy, noncombatsAllowed, skipList, badList, "");
 }
 
 // Paid turns the sweep may still spend: its own daily cap, and the adventures
@@ -213,6 +224,15 @@ int smmCBoundedChargeDelta(int startUsed, int currentUsed, int startTurns, int n
 	return max(0, expected - max(0, currentUsed));
 }
 
+// Bounded Meat budget delta for an in-flight attempt so interrupted Tier-2/3
+// turns are reconciled without double-charging or charging Tier-1 exempt turns.
+int smmCBoundedBudgetDelta(int startBudget, int currentBudget, int startTurns, int nowTurns, int maxTurns, boolean chargeBudget, int turnValue) {
+	if (!chargeBudget || turnValue <= 0) return 0;
+	int elapsed = min(max(0, maxTurns), max(0, nowTurns - startTurns));
+	int expected = max(0, startBudget) + elapsed * turnValue;
+	return max(0, expected - max(0, currentBudget));
+}
+
 record SmmCAttempt {
 	boolean valid;
 	boolean settled;
@@ -221,21 +241,37 @@ record SmmCAttempt {
 	int phaseUsed;
 	int modeUsed;
 	int maxTurns;
+	int budgetSpent;
+	boolean chargeBudget;
+	int turnValue;
 };
 
-string smmCFormatActive(boolean settled, string mode, int startTurns, int phaseUsed, int modeUsed, int maxTurns) {
+string smmCFormatActive(boolean settled, string mode, int startTurns, int phaseUsed, int modeUsed, int maxTurns,
+		int budgetSpent, boolean chargeBudget, int turnValue) {
 	if (mode == "") return "";
-	return (settled ? "settled" : "active") + "|" + mode + "|" + startTurns + "|" + phaseUsed + "|" + modeUsed + "|" + max(0, maxTurns);
+	return (settled ? "settled" : "active") + "|" + mode + "|" + startTurns + "|" + phaseUsed + "|" + modeUsed
+		+ "|" + max(0, maxTurns) + "|" + max(0, budgetSpent) + "|" + (chargeBudget ? "1" : "0") + "|" + max(0, turnValue);
+}
+
+string smmCFormatActive(boolean settled, string mode, int startTurns, int phaseUsed, int modeUsed, int maxTurns) {
+	return smmCFormatActive(settled, mode, startTurns, phaseUsed, modeUsed, maxTurns, 0, false, 0);
 }
 
 SmmCAttempt smmCParseActive(string raw) {
 	SmmCAttempt a;
 	if (raw == "") return a;
 	string [int] parts = split_string(raw, "\\|");
-	if (count(parts) != 6) return a;
+	int n = count(parts);
+	if (n != 6 && n != 9) return a;
 	if (parts[0] != "active" && parts[0] != "settled") return a;
 	if (parts[1] != "leprecondo" && parts[1] != "heartstone" && parts[1] != "locket") return a;
 	if (!parts[2].is_integer() || !parts[3].is_integer() || !parts[4].is_integer() || !parts[5].is_integer()) return a;
+	if (n == 9) {
+		if (!parts[6].is_integer() || (parts[7] != "0" && parts[7] != "1") || !parts[8].is_integer()) return a;
+		a.budgetSpent = max(0, parts[6].to_int());
+		a.chargeBudget = parts[7] == "1";
+		a.turnValue = max(0, parts[8].to_int());
+	}
 	a.valid = true;
 	a.settled = parts[0] == "settled";
 	a.mode = parts[1];
@@ -311,6 +347,119 @@ float smmCHeartScore(float [monster] rates, string wanted) {
 	return score;
 }
 
+// ---------------------------------------------------------------------------
+// D3 value-driven completionism allocator (docs/maximize-daily-goals-plan.md §3.4)
+
+int kSmmCDefaultDailyBudget = 180000;
+int kSmmCDefaultLocketValue = 10000;
+int kSmmCMinUnlockValue = 50000;
+int kSmmCMaxUnlockValue = 500000;
+int kSmmCCupidBowBonus = 1000;
+string kSmmCCupidExcludedFights = "fax|locket|spinner|sword";
+
+// 30-day NPV of unlocking a Tier-1 positive-ROI Heartstone word (Meat).
+// Tier-2 words (STUN|BUDS|BUFF) have no direct Meat NPV here; they use unlockValue
+// in smmCHeartLetterValue().
+int smmCHeartWordNpv30d(string word, int turnValue) {
+	switch (word.to_upper_case()) {
+		case "BOOM": return 30 * max(0, turnValue);
+		case "GONE": return 30 * 5000;
+		case "LUCK": return 30 * 16000;
+	}
+	return 0;
+}
+
+// Marginal value per letter of a Heartstone word given remainingLetters (1..4).
+float smmCHeartLetterValue(string word, int remainingLetters, int turnValue, int unlockValue) {
+	string upper = word.to_upper_case();
+	int npv = smmCHeartWordNpv30d(upper, turnValue);
+	if (npv <= 0 && smmHListed(kSmmHTier2Words, upper)) npv = max(0, unlockValue);
+	if (npv <= 0) return 0.0;
+	return npv / to_float(max(1, remainingLetters));
+}
+
+// Minimum per-letter value among the active locked words matching the held prefix.
+float smmCHeartMinLetterValue(string letters, string activeLocked, int turnValue, int unlockValue) {
+	string held = letters.to_upper_case();
+	if (held.length() >= 4) held = "";
+	int remaining = max(1, 4 - held.length());
+	float minVal = -1.0;
+	foreach i, word in split_string(activeLocked, "\\|") {
+		string upper = word.to_upper_case();
+		if (upper.length() != 4 || !upper.starts_with(held)) continue;
+		float v = smmCHeartLetterValue(upper, remaining, turnValue, unlockValue);
+		if (minVal < 0.0 || v < minVal) minVal = v;
+	}
+	return minVal < 0.0 ? 0.0 : minVal;
+}
+
+// Permanent IoTM unlock value for Tier 2: explicit override when positive,
+// else clamp(0.5 * c*, 50000, 500000).
+int smmCUnlockValue(int explicitUnlockValue, int placePrice) {
+	if (explicitUnlockValue > 0) return explicitUnlockValue;
+	return min(kSmmCMaxUnlockValue, max(kSmmCMinUnlockValue, max(0, placePrice) / 2));
+}
+
+// Tier 1 (Heartstone BOOM|GONE|LUCK): exempt from dailyBudget; admitted
+// whenever expected letter value for the turn covers turnValue.
+boolean smmCTier1Admit(float heartScore, float minLetterValue, int turnValue) {
+	if (heartScore <= 0.0 || minLetterValue <= 0.0) return false;
+	return heartScore * minLetterValue >= max(0, turnValue);
+}
+
+// Tier 2 (Heartstone STUN|BUDS|BUFF): charges dailyBudget.
+boolean smmCTier2HeartAdmit(float heartScore, float minLetterValue, int turnValue, int remainingBudget) {
+	int tv = max(0, turnValue);
+	if (remainingBudget < tv) return false;
+	if (heartScore <= 0.0 || minLetterValue <= 0.0) return false;
+	return heartScore * minLetterValue >= tv;
+}
+
+// Tier 2 (Leprecondo): 1st piece/day only (never chases 2nd piece at 36 encounters).
+// Admitted when dailyBudget covers the turn and expected unlock progress >= turnValue.
+boolean smmCLeprecondoAdmit(int encountersLeft, int piecesFoundToday, int unlockValue, int turnValue, int remainingBudget) {
+	int tv = max(0, turnValue);
+	if (piecesFoundToday > 0 || unlockValue <= 0 || remainingBudget < tv) return false;
+	return (to_float(unlockValue) / max(1, encountersLeft)) >= tv;
+}
+
+// Tier 3 (Combat Lover's Locket): realizable Heartstone ride-along letters
+// only when Heartstone is equipped and stealing is not explicitly disabled.
+string smmCLocketRideWanted(string wanted, boolean heartstoneEquipped, string stealFlag) {
+	if (wanted == "" || !heartstoneEquipped || !smmHStealEnabled(stealFlag)) return "";
+	return wanted;
+}
+
+// Tier 3 (Combat Lover's Locket): expected turn value from locket + Heartstone
+// ride-along + Toy Cupid Bow bonus.
+float smmCLocketTurnEv(float locketScore, int locketValue, float heartScore, float letterValue, int cupidBonus) {
+	return max(0.0, locketScore) * max(0, locketValue)
+		+ max(0.0, heartScore) * max(0.0, letterValue)
+		+ max(0, cupidBonus);
+}
+
+boolean smmCLocketAdmit(float locketScore, int locketValue, float heartScore, float letterValue, int cupidBonus, int turnValue, int remainingBudget) {
+	int tv = max(0, turnValue);
+	if (remainingBudget < tv) return false;
+	return smmCLocketTurnEv(locketScore, locketValue, heartScore, letterValue, cupidBonus) >= tv;
+}
+
+// Tier-0 Toy Cupid Bow guard: never displace familiars on high-drop fights
+// (fax, locket, spinner, sword) or underwater unless the familiar can breathe.
+boolean smmCCupidBowAllowed(string fightKind, boolean underwater, boolean familiarBreathesUnderwater) {
+	string kind = fightKind.to_lower_case();
+	if (smmCListed(kSmmCCupidExcludedFights, kind)) return false;
+	if (kind.contains_text("fax") || kind.contains_text("locket") || kind.contains_text("spinner") || kind.contains_text("sword")) return false;
+	if (underwater && !familiarBreathesUnderwater) return false;
+	return true;
+}
+
+// Underwater Leprecondo (#7 An Octopus's Garden, #15 The Marinara Trench) readiness
+// for pre-fishing sea sweeps: requires a missing underwater piece, Fishy, and water breathing.
+boolean smmCUnderwaterLeprecondoReady(boolean missingUnderwaterPiece, boolean fishy, boolean hasWaterBreathing) {
+	return missingUnderwaterPiece && fishy && hasWaterBreathing;
+}
+
 // Leprecondo furniture found only in one zone, by KoLmafia's furniture number
 // (LeprecondoManager). Pieces 1 to 6 turn up in any of these zones.
 string [int] kSmmCFurnitureZone = {
@@ -336,6 +485,11 @@ int kSmmCFurnitureCount = 27;
 int kSmmCFurnitureEncounters = 6;
 int kSmmCFurnitureGiveUp = 18;
 
+// Encounters still needed to find a piece, from the encounters already had.
+int smmCFurnitureEncountersLeft(int encountersHad) {
+	return max(1, kSmmCFurnitureEncounters - encountersHad);
+}
+
 // The furniture numbers missing from KoLmafia's leprecondoDiscovered list.
 boolean [int] smmCFurnitureMissing(string discovered) {
 	boolean [int] found;
@@ -345,6 +499,11 @@ boolean [int] smmCFurnitureMissing(string discovered) {
 	for id from 1 to kSmmCFurnitureCount
 		if (!(found contains id)) missing[id] = true;
 	return missing;
+}
+
+boolean smmCUnderwaterLeprecondoMissing(string discovered) {
+	boolean [int] missing = smmCFurnitureMissing(discovered);
+	return (missing contains 7) || (missing contains 15);
 }
 
 // Which missing piece to look for: the one with the most turns already spent
@@ -358,6 +517,33 @@ int smmCFurniturePick(boolean [int] missing, string [int] blocked, int [int] tri
 		if (best == 0 || tried[id] > tried[best]) best = id;
 	}
 	return best;
+}
+
+// Like smmCFurniturePick, but excludes candidates that fail Tier-2 EV,
+// remaining dailyBudget, or remaining turn-count admission (e.g. an underwater
+// piece costing 2 turns without Fishy when a 1-turn land piece is affordable).
+// tried counts paid turns (an underwater search without Fishy pays 2 a
+// visit) and drives the give-up line; encounters counts visits and drives the
+// encounters still needed for the Tier-2 EV.
+int smmCFurniturePickAdmitted(boolean [int] missing, string [int] blocked, int [int] tried, int [int] encounters,
+		boolean fishy, int turnsLeft, int piecesFoundToday, int unlockValue, int turnValue, int remainingBudget) {
+	string [int] filtered;
+	foreach id, reason in blocked filtered[id] = reason;
+	foreach id in missing {
+		if (!(kSmmCFurnitureZone contains id) || (filtered contains id) || tried[id] >= kSmmCFurnitureGiveUp) continue;
+		location place = to_location(kSmmCFurnitureZone[id]);
+		boolean underwater = place != $location[none] && place.environment == "underwater";
+		int expectedTurns = (underwater && !fishy) ? 2 : 1;
+		int turnCost = turnValue * expectedTurns;
+		int encountersLeft = smmCFurnitureEncountersLeft(encounters[id]);
+		if (expectedTurns > turnsLeft || !smmCLeprecondoAdmit(encountersLeft, piecesFoundToday, unlockValue, turnCost, remainingBudget))
+			filtered[id] = "failed admission";
+	}
+	return smmCFurniturePick(missing, filtered, tried);
+}
+int smmCFurniturePickAdmitted(boolean [int] missing, string [int] blocked, int [int] tried,
+		boolean fishy, int turnsLeft, int piecesFoundToday, int unlockValue, int turnValue, int remainingBudget) {
+	return smmCFurniturePickAdmitted(missing, blocked, tried, tried, fishy, turnsLeft, piecesFoundToday, unlockValue, turnValue, remainingBudget);
 }
 
 // ---------------------------------------------------------------------------
@@ -426,6 +612,10 @@ string kSmmCActiveKey = "_smm.completion.activeAttempt";
 string kSmmCBadZonesKey = "_smm.completion.badZones";
 string kSmmCNewKey = "_smm.completion.newMonsters";
 string kSmmCFaxKey = "_smm.completion.fax";
+string kSmmCDailyBudgetKey = "smm.completion.dailyBudget";
+string kSmmCUnlockValueKey = "smm.completion.unlockValue";
+string kSmmCLocketValueKey = "smm.completion.locketValue";
+string kSmmCBudgetSpentKey = "_smm.completion.budgetSpent";
 
 string kSmmCPackages = "stocking full of bones|seal-clubbing club loot box|meat shield toddler";
 
@@ -453,7 +643,7 @@ string smmCZoneSkip(location place) {
 	if (access != "" && have_effect(to_effect(access)) <= 0) return "it would use up an access item (" + access + " is not active)";
 	return smmCSkipReason(place.to_string(), place.zone, place.parent, place.environment, place.combat_percent,
 		have_effect($effect[Fishy]) > 0, smmDSettingBool("completionNoncombatZones"),
-		smmDSetting("completionSkipZones"), smmDGet(kSmmCBadZonesKey));
+		smmDSetting("completionSkipZones"), smmDGet(kSmmCBadZonesKey), smmDSetting("completionSafeMixedZones"));
 }
 
 // The reachable zone where one adventure is most likely to meet a monster the
@@ -470,6 +660,31 @@ location smmCBestZone(boolean [monster] missing) {
 		}
 	}
 	return best;
+}
+
+// Reachable zone maximizing combined Tier-3 EV (locket + Heartstone ride-along +
+// Toy Cupid Bow bonus) among zones that have at least one missing locket monster.
+location smmCBestLocketZone(boolean [monster] missing, string wanted, float heartLetterValue, int locketValue, int cupidBonus, boolean riderUnderwater) {
+	location best = $location[none];
+	float bestEv = 0.0;
+	foreach place in $locations[] {
+		if (place == $location[none] || smmCZoneSkip(place) != "" || !can_adventure(place)) continue;
+		float [monster] rates = appearance_rates(place);
+		float lScore = smmCZoneScore(rates, missing);
+		if (lScore <= 0.0) continue;
+		float hScore = wanted != "" ? smmCHeartScore(rates, wanted) : 0.0;
+		int bowBonus = smmCCupidBowAllowed("completion", place.environment == "underwater", riderUnderwater) ? cupidBonus : 0;
+		float ev = smmCLocketTurnEv(lScore, locketValue, hScore, heartLetterValue, bowBonus);
+		if (ev > bestEv) {
+			bestEv = ev;
+			best = place;
+		}
+	}
+	return best;
+}
+
+location smmCBestLocketZone(boolean [monster] missing, string wanted, float heartLetterValue, int locketValue, int cupidBonus) {
+	return smmCBestLocketZone(missing, wanted, heartLetterValue, locketValue, cupidBonus, false);
 }
 
 // New locket monsters the phase may still go after today.
@@ -492,6 +707,13 @@ string kSmmCHeartTurnsKey = "_smm.completion.heartstoneTurns";
 string kSmmCHeartMissKey = "_smm.completion.heartstoneMisses";
 string kSmmCFurnitureTurnsKey = "_smm.completion.leprecondoTurns";
 string kSmmCFurnitureTriedPrefix = "smm.completion.leprecondoTried."; // kept from day to day, as the game keeps the progress
+// Visits (encounters) per piece, apart from the paid turns above; falls back
+// to the turn count for progress recorded before this counter existed.
+string kSmmCFurnitureSeenPrefix = "smm.completion.leprecondoSeen.";
+int smmCFurnitureEncountersHad(int id) {
+	string seen = get_property(kSmmCFurnitureSeenPrefix + id);
+	return seen != "" ? seen.to_int() : get_property(kSmmCFurnitureTriedPrefix + id).to_int();
+}
 
 boolean smmCHasHeartstone() { return available_amount($item[Heartstone]) > 0; }
 boolean smmCHasLeprecondo() { return item_amount($item[Leprecondo]) > 0; }
@@ -570,7 +792,7 @@ string smmCFurnitureBlock(int id) {
 	if (clan) skipList = smmCSkipListWithout(smmCSkipListWithout(skipList, place.zone), place.parent); // Hobopolis, in the Clan Basement
 	string skip = smmCSkipReason(place.to_string(), place.zone, place.parent, place.environment, place.combat_percent,
 		underwater || have_effect($effect[Fishy]) > 0, clan || smmDSettingBool("completionNoncombatZones"),
-		skipList, smmDGet(kSmmCBadZonesKey));
+		skipList, smmDGet(kSmmCBadZonesKey), smmDSetting("completionSafeMixedZones"));
 	if (skip != "") return skip;
 	if (clan) skip = smmCPldBlock(have_effect($effect[Lucky!]) > 0);
 	if (skip != "") return skip;
@@ -608,6 +830,21 @@ int smmCFurnitureNext() {
 		tried[id] = get_property(kSmmCFurnitureTriedPrefix + id).to_int();
 	}
 	return smmCFurniturePick(missing, blocked, tried);
+}
+
+int smmCFurnitureNextAdmitted(int turnsLeft, int piecesFoundToday, int unlockValue, int turnValue, int remainingBudget) {
+	boolean [int] missing = smmCFurnitureMissing(get_property("leprecondoDiscovered"));
+	string [int] blocked;
+	int [int] tried;
+	int [int] encounters;
+	foreach id in missing {
+		string why = smmCFurnitureBlock(id);
+		if (why != "") blocked[id] = why;
+		tried[id] = get_property(kSmmCFurnitureTriedPrefix + id).to_int();
+		encounters[id] = smmCFurnitureEncountersHad(id);
+	}
+	return smmCFurniturePickAdmitted(missing, blocked, tried, encounters, have_effect($effect[Fishy]) > 0,
+		turnsLeft, piecesFoundToday, unlockValue, turnValue, remainingBudget);
 }
 
 // ---------------------------------------------------------------------------
@@ -669,16 +906,17 @@ void smmCWriteLocket(boolean [monster] have, boolean [monster] missing) {
 }
 
 void smmCReadHeartstone(boolean [monster] missing) {
-	string locked = smmHLocked();
+	string allLocked = smmHAllLocked();
+	string activeLocked = smmHLocked();
 	string letters = get_property("heartstoneLetters");
-	int words = 6 - (locked == "" ? 0 : count(split_string(locked, "\\|")));
+	int words = 6 - (allLocked == "" ? 0 : count(split_string(allLocked, "\\|")));
 	string next = "";
-	if (locked != "") {
-		string wanted = smmHWanted(letters, locked);
-		if (wanted == "") next = "the letters held begin none of the locked words (" + locked + "): nothing is stolen until they are used up by hand or lost on ascension";
+	if (activeLocked != "") {
+		string wanted = smmHWanted(letters, activeLocked);
+		if (wanted == "") next = "the letters held begin none of the active locked words (" + activeLocked + "): nothing is stolen until they are used up by hand or lost on ascension";
 		else {
 			location place = smmCBestHeartZone(wanted, missing);
-			next = "words left " + locked + ", next letter one of '" + wanted + "'; "
+			next = "active words " + activeLocked + " (all left " + allLocked + "), next letter one of '" + wanted + "'; "
 				+ (place == $location[none] ? "no reachable zone has a monster with it under the current settings" : "completion.heartstone steals in " + place + " next");
 		}
 	}
@@ -933,6 +1171,41 @@ int smmCTurnValueNow() {
 	return smmCTurnValue(smmDGet("smm.TurnValue"), smmDGet("valueOfAdventure"));
 }
 
+int smmCIntPref(string prefName, string dailySettingName, int fallback) {
+	string raw = smmDGet(prefName);
+	if (raw != "" && is_integer(raw) && length(raw) < 19) return max(0, raw.to_int());
+	if (dailySettingName != "") return max(0, smmDSettingInt(dailySettingName));
+	return max(0, fallback);
+}
+
+int smmCDailyBudgetNow() {
+	return smmCIntPref(kSmmCDailyBudgetKey, "completionDailyBudget", kSmmCDefaultDailyBudget);
+}
+
+int smmCPlacePriceNow() {
+	string primary = smmDGet("smm.museum.placePrice");
+	if (primary != "" && is_integer(primary) && primary.to_int() > 0) return primary.to_int();
+	string est = smmDGet("smm.museum.placePriceEstimate");
+	if (est != "" && is_integer(est) && est.to_int() > 0) return est.to_int();
+	return 0;
+}
+
+int smmCUnlockValueNow() {
+	return smmCUnlockValue(smmCIntPref(kSmmCUnlockValueKey, "completionUnlockValue", 0), smmCPlacePriceNow());
+}
+
+int smmCLocketValueNow() {
+	return smmCIntPref(kSmmCLocketValueKey, "completionLocketValue", kSmmCDefaultLocketValue);
+}
+
+int smmCBudgetSpentNow() {
+	return max(0, smmDGet(kSmmCBudgetSpentKey).to_int());
+}
+
+int smmCBudgetRemainingNow() {
+	return max(0, smmCDailyBudgetNow() - smmCBudgetSpentNow());
+}
+
 float smmCSpendFractionNow() {
 	return smmCSpendFraction(smmDGet("smm.spend.fraction"));
 }
@@ -955,10 +1228,13 @@ int smmCReconcileInterrupted(string task, int beginTurns, int nowTurns) {
 		string modeKey = smmCModeTurnsKey(active.mode);
 		int curPhase = smmDGet(kSmmCTurnsKey).to_int();
 		int curMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
+		int curBudget = smmCBudgetSpentNow();
 		int phaseAdd = smmCBoundedChargeDelta(active.phaseUsed, curPhase, active.startTurns, nowTurns, active.maxTurns);
 		int modeAdd = smmCBoundedChargeDelta(active.modeUsed, curMode, active.startTurns, nowTurns, active.maxTurns);
+		int budgetAdd = smmCBoundedBudgetDelta(active.budgetSpent, curBudget, active.startTurns, nowTurns, active.maxTurns, active.chargeBudget, active.turnValue);
 		if (phaseAdd > 0) smmDSet(kSmmCTurnsKey, (curPhase + phaseAdd).to_string());
 		if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (curMode + modeAdd).to_string());
+		if (budgetAdd > 0) smmDSet(kSmmCBudgetSpentKey, (curBudget + budgetAdd).to_string());
 		smmDSet(kSmmCActiveKey, "");
 		return phaseAdd;
 	}
@@ -1019,18 +1295,24 @@ string smmCSharedReady() {
 string smmDCompletionLocketReady() {
 	if (!smmCHasLocket()) return "no combat lover's locket";
 	if (smmCLocketDailyLeft() < 1) return "today's " + smmDSettingInt("completionLocketDaily") + " new locket monsters are in (smm.daily.completionLocketDaily)";
-	return smmCSharedReady();
+	string shared = smmCSharedReady();
+	if (shared != "") return shared;
+	if (smmCBudgetRemainingNow() < smmCTurnValueNow()) return "today's completion dailyBudget (" + smmCDailyBudgetNow() + " Meat) is spent";
+	return "";
 }
 
 string smmDCompletionHeartstoneReady() {
 	if (!smmCHasHeartstone()) return "no Heartstone";
-	if (smmHLocked() == "") return "all six Heartstone skills are unlocked";
+	string activeLocked = smmHLocked();
+	if (activeLocked == "") return "all six Heartstone skills are unlocked";
 	if (smmHWantedNow() == "") return "the letters held ('" + get_property("heartstoneLetters") + "') begin none of the locked words";
 	if (smmDSettingInt("completionHeartstoneTurns") < 1) return "smm.daily.completionHeartstoneTurns is 0";
 	if (smmDGet(kSmmCHeartMissKey).to_int() >= 2) return "the steal did not register twice today; look at a fight by hand";
 	string shared = smmCSharedReady();
 	if (shared != "") return shared;
 	if (smmCModeTurnsLeft("heartstone") < 1) return "today's " + smmDSettingInt("completionHeartstoneTurns") + " Heartstone turns are spent";
+	if (!smmHHasLockedTier1(activeLocked) && smmCBudgetRemainingNow() < smmCTurnValueNow())
+		return "today's completion dailyBudget (" + smmCDailyBudgetNow() + " Meat) is spent";
 	return "";
 }
 
@@ -1042,7 +1324,11 @@ string smmDCompletionLeprecondoReady() {
 	string shared = smmCSharedReady();
 	if (shared != "") return shared;
 	if (smmCModeTurnsLeft("leprecondo") < 1) return "today's " + smmDSettingInt("completionLeprecondoTurns") + " Leprecondo turns are spent";
+	if (smmCBudgetRemainingNow() < smmCTurnValueNow()) return "today's completion dailyBudget (" + smmCDailyBudgetNow() + " Meat) is spent";
 	if (smmCFurnitureNext() == 0) return "no missing piece's zone can be searched now (see completion.read)";
+	if (smmCFurnitureNextAdmitted(smmCModeTurnsLeft("leprecondo"), get_property("_leprecondoFurniture").to_int(),
+			smmCUnlockValueNow(), smmCTurnValueNow(), smmCBudgetRemainingNow()) == 0)
+		return "no reachable missing piece passes Tier-2 EV, dailyBudget, or remaining Leprecondo turns";
 	return "";
 }
 
@@ -1063,17 +1349,26 @@ boolean smmCWear(string mode) {
 // settled. When the game day (epoch) has changed (e.g. rollover), skips all
 // accounting writes so yesterday's baselines never overwrite today's reset
 // counters. Returns turns added to the phase counter.
-int smmCSettleSweep(string mode, string sweepEpoch, int stepStartTurns, int stepStartPhase, int stepStartMode, int stepMaxTurns, int nowTurns) {
+int smmCSettleSweep(string mode, string sweepEpoch, int stepStartTurns, int stepStartPhase, int stepStartMode, int stepMaxTurns,
+		int stepStartBudget, boolean stepChargeBudget, int stepTurnValue, int nowTurns) {
 	if (sweepEpoch != "" && sweepEpoch != smmDEpoch()) return 0;
 	string modeKey = smmCModeTurnsKey(mode);
 	int phaseAdd = smmCBoundedChargeDelta(stepStartPhase, smmDGet(kSmmCTurnsKey).to_int(), stepStartTurns, nowTurns, stepMaxTurns);
 	int modeAdd = modeKey != "" ? smmCBoundedChargeDelta(stepStartMode, smmDGet(modeKey).to_int(), stepStartTurns, nowTurns, stepMaxTurns) : 0;
+	int curBudget = smmCBudgetSpentNow();
+	int budgetAdd = smmCBoundedBudgetDelta(stepStartBudget, curBudget, stepStartTurns, nowTurns, stepMaxTurns, stepChargeBudget, stepTurnValue);
 	if (phaseAdd > 0) smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + phaseAdd).to_string());
 	if (modeAdd > 0 && modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + modeAdd).to_string());
+	if (budgetAdd > 0) smmDSet(kSmmCBudgetSpentKey, (curBudget + budgetAdd).to_string());
 	int settledPhase = smmDGet(kSmmCTurnsKey).to_int();
 	int settledMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
-	smmDSet(kSmmCActiveKey, smmCFormatActive(true, mode, nowTurns, settledPhase, settledMode, 0));
+	int settledBudget = smmCBudgetSpentNow();
+	smmDSet(kSmmCActiveKey, smmCFormatActive(true, mode, nowTurns, settledPhase, settledMode, 0, settledBudget, false, 0));
 	return phaseAdd;
+}
+
+int smmCSettleSweep(string mode, string sweepEpoch, int stepStartTurns, int stepStartPhase, int stepStartMode, int stepMaxTurns, int nowTurns) {
+	return smmCSettleSweep(mode, sweepEpoch, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, 0, false, 0, nowTurns);
 }
 
 void smmCSweep(string mode) {
@@ -1100,10 +1395,14 @@ void smmCSweep(string mode) {
 	int stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
 	int stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
 	int stepMaxTurns = 0;
+	int stepStartBudget = smmCBudgetSpentNow();
+	boolean stepChargeBudget = false;
+	int stepTurnValue = 0;
 	item [slot] dressed; // slots smmCDressUnderwater changed, with what they held
 	string [int] choicesWere; // choiceAdventure preferences set for the Purple Light District
-	smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0));
-	smmDSet(kSmmHStealKey, "true");
+	string stealWas = smmDGet(kSmmHStealKey);
+	smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0, stepStartBudget, false, 0));
+	if (smmHStealEnabled(stealWas)) smmDSet(kSmmHStealKey, "true");
 	try {
 		if (!smmCWear(mode)) {
 			print("smmDaily: " + smmCSweepName(mode) + " could not put on what it needs.", "orange");
@@ -1132,29 +1431,78 @@ void smmCSweep(string mode) {
 			}
 			boolean [monster] missing;
 			if (count(have) > 0) missing = smmCMissing(have);
-			string wanted = smmCHasHeartstone() ? smmHWantedNow() : "";
+			string activeLocked = smmCHasHeartstone() ? smmHLocked() : "";
+			string wanted = activeLocked != "" ? smmHWantedNow() : "";
 			string lettersBefore = get_property("heartstoneLetters");
 			int furnitureBefore = get_property("_leprecondoFurniture").to_int();
+			int turnValue = smmCTurnValueNow();
+			int unlockValue = smmCUnlockValueNow();
+			int locketValue = smmCLocketValueNow();
+			int remainingBudget = smmCBudgetRemainingNow();
+			float heartLetterVal = activeLocked != "" ? smmCHeartMinLetterValue(lettersBefore, activeLocked, turnValue, unlockValue) : 0.0;
+			boolean heartTier1 = smmHHasLockedTier1(activeLocked);
+			string stealFlag = smmDGet(kSmmHStealKey);
+			string rideWanted = smmCLocketRideWanted(wanted, have_equipped($item[Heartstone]), stealFlag);
+			familiar rider = smmCBowNext();
 			int piece = 0;
 			location place = $location[none];
-			if (mode == "locket") place = smmCBestZone(missing);
-			else if (mode == "heartstone") {
-				if (wanted == "" || smmDGet(kSmmCHeartMissKey).to_int() >= 2) break;
+			if (mode == "locket") {
+				int rideCupid = rider != $familiar[none] ? kSmmCCupidBowBonus : 0;
+				place = smmCBestLocketZone(missing, rideWanted, heartLetterVal, locketValue, rideCupid, rider != $familiar[none] && rider.underwater);
+			} else if (mode == "heartstone") {
+				if (wanted == "" || !smmHStealEnabled(stealFlag) || smmDGet(kSmmCHeartMissKey).to_int() >= 2) break;
 				place = smmCBestHeartZone(wanted, missing);
 			} else {
 				if (furnitureBefore > 0) break; // one piece a day: the next takes 36 encounters
-				piece = smmCFurnitureNext();
+				piece = smmCFurnitureNextAdmitted(smmCModeTurnsLeft(mode), furnitureBefore, unlockValue, turnValue, remainingBudget);
 				if (piece != 0) place = to_location(kSmmCFurnitureZone[piece]);
+				else if (smmCFurnitureNext() != 0) {
+					print("smmDaily: completion.leprecondo stops: no reachable furniture piece passes Tier-2 EV, remaining dailyBudget (" + remainingBudget + "), or remaining turns (" + smmCModeTurnsLeft(mode) + ").", "gray");
+					break;
+				}
 			}
 			if (place == $location[none]) {
-				print("smmDaily: " + smmCSweepName(mode) + " has no reachable zone for its next target. smm.daily.completionNoncombatZones = true widens the search.", "gray");
+				print("smmDaily: " + smmCSweepName(mode) + " has no reachable zone for its next target. smm.daily.completionNoncombatZones = true or smm.daily.completionSafeMixedZones widens the search.", "gray");
 				break;
 			}
 			string bowBefore = get_property("_cupidBowFamiliars");
 			// Without Fishy an underwater encounter costs 2 turns (KoLmafia AdventureRequest).
-			if (place.environment == "underwater" && have_effect($effect[Fishy]) <= 0 && smmCModeTurnsLeft(mode) < 2) {
+			boolean underwater = place.environment == "underwater";
+			int expectedTurns = (underwater && have_effect($effect[Fishy]) <= 0) ? 2 : 1;
+			if (expectedTurns > smmCModeTurnsLeft(mode)) {
 				print("smmDaily: " + smmCSweepName(mode) + " has 1 turn left; " + place + " costs 2 without Fishy.", "gray");
 				break;
+			}
+			int turnCost = turnValue * expectedTurns;
+			boolean chargeBudget = true;
+			if (mode == "heartstone") {
+				float hScore = smmCHeartScore(appearance_rates(place), wanted);
+				if (heartTier1) {
+					chargeBudget = false;
+					if (!smmCTier1Admit(hScore, heartLetterVal, turnCost)) {
+						print("smmDaily: completion.heartstone stops: " + place + " Tier-1 EV (" + round(hScore * heartLetterVal) + " Meat) is below turn cost " + turnCost + ".", "gray");
+						break;
+					}
+				} else if (!smmCTier2HeartAdmit(hScore, heartLetterVal, turnCost, remainingBudget)) {
+					print("smmDaily: completion.heartstone stops: " + place + " Tier-2 EV (" + round(hScore * heartLetterVal) + " Meat) or remaining dailyBudget (" + remainingBudget + ") is below turn cost " + turnCost + ".", "gray");
+					break;
+				}
+			} else if (mode == "leprecondo") {
+				int encountersLeft = smmCFurnitureEncountersLeft(smmCFurnitureEncountersHad(piece));
+				if (!smmCLeprecondoAdmit(encountersLeft, furnitureBefore, unlockValue, turnCost, remainingBudget)) {
+					print("smmDaily: completion.leprecondo stops: " + place + " Tier-2 EV (" + round(to_float(unlockValue) / encountersLeft) + " Meat) or remaining dailyBudget (" + remainingBudget + ") is below turn cost " + turnCost + ".", "gray");
+					break;
+				}
+			} else {
+				float [monster] rates = appearance_rates(place);
+				float lScore = smmCZoneScore(rates, missing);
+				float hScore = rideWanted != "" ? smmCHeartScore(rates, rideWanted) : 0.0;
+				boolean bowOk = rider != $familiar[none] && smmCCupidBowAllowed("completion", underwater, rider.underwater);
+				int cupidBonus = bowOk ? kSmmCCupidBowBonus : 0;
+				if (!smmCLocketAdmit(lScore, locketValue, hScore, heartLetterVal, cupidBonus, turnCost, remainingBudget)) {
+					print("smmDaily: completion.locket stops: " + place + " Tier-3 EV (" + round(smmCLocketTurnEv(lScore, locketValue, hScore, heartLetterVal, cupidBonus)) + " Meat) or remaining dailyBudget (" + remainingBudget + ") is below turn cost " + turnCost + ".", "gray");
+					break;
+				}
 			}
 			if (mode == "leprecondo" && !smmCDressUnderwater(place, dressed)) {
 				print("smmDaily: completion.leprecondo could not dress to breathe in " + place + "; it skips the zone today.", "orange");
@@ -1166,15 +1514,18 @@ void smmCSweep(string mode) {
 					if (!(choicesWere contains choice)) choicesWere[choice] = get_property("choiceAdventure" + choice);
 					set_property("choiceAdventure" + choice, option.to_string());
 				}
-			// The bow rides on a familiar; underwater the familiar may have to stay home.
-			if (place.environment != "underwater" && smmCBowRide()) rode = true;
+			// The bow rides on a familiar; underwater only water-breathing familiars may ride.
+			if (rider != $familiar[none] && smmCCupidBowAllowed("completion", underwater, rider.underwater) && smmCBowRide()) rode = true;
 			int before = total_turns_played();
 			int held = count(have);
 			stepStartTurns = before;
 			stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
 			stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
-			stepMaxTurns = (place.environment == "underwater" && have_effect($effect[Fishy]) <= 0) ? 2 : 1;
-			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns));
+			stepMaxTurns = expectedTurns;
+			stepStartBudget = smmCBudgetSpentNow();
+			stepChargeBudget = chargeBudget;
+			stepTurnValue = turnValue;
+			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, stepStartBudget, stepChargeBudget, stepTurnValue));
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
 			if (went && spent == 0) {
@@ -1185,19 +1536,28 @@ void smmCSweep(string mode) {
 				turns += spent;
 				smmDSet(kSmmCTurnsKey, (smmDGet(kSmmCTurnsKey).to_int() + spent).to_string());
 				if (modeKey != "") smmDSet(modeKey, (smmDGet(modeKey).to_int() + spent).to_string());
+				if (chargeBudget) smmDSet(kSmmCBudgetSpentKey, (smmCBudgetSpentNow() + spent * turnValue).to_string());
 			}
 			// Adventure booked: narrow the in-flight window to 0 until the next adv1().
 			stepStartTurns = total_turns_played();
 			stepStartPhase = smmDGet(kSmmCTurnsKey).to_int();
 			stepStartMode = modeKey != "" ? smmDGet(modeKey).to_int() : 0;
 			stepMaxTurns = 0;
-			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0));
+			stepStartBudget = smmCBudgetSpentNow();
+			stepChargeBudget = false;
+			stepTurnValue = 0;
+			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, 0, stepStartBudget, false, 0));
 			if (mode == "leprecondo") {
 				string triedKey = kSmmCFurnitureTriedPrefix + piece;
+				string seenKey = kSmmCFurnitureSeenPrefix + piece;
 				if (get_property("_leprecondoFurniture").to_int() > furnitureBefore) {
 					pieces += 1;
 					set_property(triedKey, "0");
-				} else if (went) set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
+					set_property(seenKey, "0");
+				} else if (went) {
+					set_property(seenKey, (smmCFurnitureEncountersHad(piece) + 1).to_string());
+					set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
+				}
 			}
 			if (current_round() > 0 || handling_choice()) break; // the engine stops the run and says why
 			if (mode == "leprecondo" && smmCFurnitureClanZone(place.to_string()) && smmCListed(kSmmCPldVan, get_property("lastEncounter"))) {
@@ -1210,7 +1570,7 @@ void smmCSweep(string mode) {
 			// A wanted monster was met and the letters did not move: the steal is
 			// not registering. Twice in a day stops the Heartstone sweep.
 			if (get_property("heartstoneLetters") != lettersBefore) letters += 1;
-			else if (went && spent > 0 && have_equipped($item[Heartstone]) && smmHWantsMonster(last_monster(), wanted))
+			else if (went && spent > 0 && smmHStealEnabled(stealFlag) && have_equipped($item[Heartstone]) && smmHWantsMonster(last_monster(), wanted))
 				smmDSet(kSmmCHeartMissKey, (smmDGet(kSmmCHeartMissKey).to_int() + 1).to_string());
 			smmHLocked(); // remembers a word that now stands complete
 			if (smmCHasLocket() && held > 0) {
@@ -1231,8 +1591,10 @@ void smmCSweep(string mode) {
 		// max cost) and write a settled marker so next-run smmDCloseInterrupted does not
 		// double-charge or charge post-abort manual/garbo turns. Skips accounting writes
 		// if the game day rolled over while keeping gear/choice cleanup intact.
-		turns += smmCSettleSweep(mode, sweepEpoch, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, total_turns_played());
-		smmDSet(kSmmHStealKey, "false");
+		int settledAdd = smmCSettleSweep(mode, sweepEpoch, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns,
+			stepStartBudget, stepChargeBudget, stepTurnValue, total_turns_played());
+		turns += settledAdd;
+		smmDSet(kSmmHStealKey, stealWas);
 		foreach choice, was in choicesWere set_property("choiceAdventure" + choice, was);
 		if (rode && current_round() == 0 && !handling_choice()) {
 			// The bow goes back to the familiar it came from, and the first
