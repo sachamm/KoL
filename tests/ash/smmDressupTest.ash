@@ -156,6 +156,25 @@ void main() {
 	expect("a Crown of Ed in another mode does not count",smmSeaBreathingGear(crown,crown,crown,false).to_string(),"none");
 	expect("a fish-mode Crown that conflicts with the outfit is not required",smmSeaBreathingGear(crown,crown,noneSet,true).to_string(),"none");
 	expect("other worn gear still comes before an owned fish-mode Crown",smmSeaBreathingGear(mask,crown,tankAndMask,true).to_string(),"crappy Mer-kin mask");
+	// Free vote redirect & dressup exclude Everfull Dart Holster while _voteFreeFights < 3 (#271)
+	string freeVoteRedirect0 = smmVoteRedirectMaxString("", 0);
+	expect("first free vote redirect equips I Voted sticker", wantsToEquip(freeVoteRedirect0, $item[&quot;I Voted!&quot; sticker]).to_string(), "true");
+	expect("first free vote redirect excludes Everfull Dart Holster", wantsToNotEquip(freeVoteRedirect0, $item[Everfull Dart Holster]).to_string(), "true");
+	expect("first free vote redirect excludes mafia thumb ring", wantsToNotEquip(freeVoteRedirect0, $item[mafia thumb ring]).to_string(), "true");
+	string freeVoteRedirect2 = smmVoteRedirectMaxString("-equip makeshift garbage shirt", 2);
+	expect("third free vote redirect (_voteFreeFights == 2) excludes Everfull Dart Holster", wantsToNotEquip(freeVoteRedirect2, $item[Everfull Dart Holster]).to_string(), "true");
+	expect("third free vote redirect preserves base exclusions", wantsToNotEquip(freeVoteRedirect2, $item[makeshift garbage shirt]).to_string(), "true");
+	string paidVoteRedirect3 = smmVoteRedirectMaxString("", 3);
+	expect("paid vote redirect (_voteFreeFights == 3) still equips I Voted sticker", wantsToEquip(paidVoteRedirect3, $item[&quot;I Voted!&quot; sticker]).to_string(), "true");
+	expect("paid vote redirect (_voteFreeFights == 3) allows Everfull Dart Holster", wantsToNotEquip(paidVoteRedirect3, $item[Everfull Dart Holster]).to_string(), "false");
+	string freeVoteNoDup = smmVoteRedirectMaxString("-equip Everfull Dart Holster", 1);
+	expect("already-excluded holster is not duplicated in free vote redirect", count(split_string(freeVoteNoDup, "-equip Everfull Dart Holster")).to_string(), "2");
+	string freeVoteExplicit = smmVoteRedirectMaxString("equip Everfull Dart Holster", 0);
+	expect("explicit caller holster request is respected", wantsToNotEquip(freeVoteExplicit, $item[Everfull Dart Holster]).to_string(), "false");
+	string directFreeVote = smmFreeVoteExcludeGear("equip \"i voted!\" sticker", 0);
+	expect("direct free vote dressup excludes mafia thumb ring", wantsToNotEquip(directFreeVote, $item[mafia thumb ring]).to_string(), "true");
+	expect("direct free vote dressup excludes Everfull Dart Holster", wantsToNotEquip(directFreeVote, $item[Everfull Dart Holster]).to_string(), "true");
+	expect("direct paid vote dressup (_voteFreeFights == 3) keeps maxString unchanged", smmFreeVoteExcludeGear("equip \"i voted!\" sticker", 3), "equip \"i voted!\" sticker");
 	if (failed == 0)
 		print("PASS smmDressupTest: " + checks + " checks");
 	else

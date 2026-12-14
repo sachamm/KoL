@@ -325,6 +325,16 @@ fi
 if grep -n '"camp rest\|"rest free\|"rest"\|CampgroundRequest\|campground.php' $NEW; then fail "the smmDaily files must not rest: free rests are kept for Cinch"
 else pass "the smmDaily files never spend a free rest"; fi
 
+# Bullseye moved from doItemsAndBuffs to smmConsultClosingMacro in
+# customScriptWithDefaultKillHelperBottom (#271); ensure no other caller
+# invokes doItemsAndBuffs directly and silently drops Bullseye.
+do_items_callers="$(grep -n 'doItemsAndBuffs(' "$REPO"/scripts/*.ash | grep -v ':[0-9]*:[[:space:]]*//' | grep -vE '/smmConsult\.ash:[0-9]+:string doItemsAndBuffs\(')"
+if [ "$(wc -l <<<"$do_items_callers")" -ne 1 ] || ! grep -qE '/smmConsult\.ash:[0-9]+:[[:space:]]*scriptString = doItemsAndBuffs\(foe, monsterHP, scriptString\);' <<<"$do_items_callers"; then
+	fail "unexpected doItemsAndBuffs caller outside customScriptWithDefaultKillHelperBottom: $do_items_callers"
+else
+	pass "customScriptWithDefaultKillHelperBottom is the sole caller of doItemsAndBuffs"
+fi
+
 # --- 5. every function a task names exists -----------------------------------
 
 missing=0
