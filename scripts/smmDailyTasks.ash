@@ -319,6 +319,8 @@ string smmDTSwordSeedReady() {
 }
 
 void smmDTSwordSeed() {
+	string before = get_property("swordOfSWordsMonster");
+	int changedBefore = get_property("_swordOfSWordsMonsterChanged").to_int();
 	boolean prevOnly = smmIRSwordSeedOnly;
 	boolean prevSkip = smmIRSkipSwordSeed;
 	smmIRSwordSeedOnly = true;
@@ -331,6 +333,9 @@ void smmDTSwordSeed() {
 	}
 	if (!smmDLRouteCameBackClean())
 		smmDTaskProblem = "Sword of S Words seed did not finish cleanly";
+	else if (get_property("_swordOfSWordsMonsterChanged").to_int() == changedBefore)
+		print("smmDaily: sword.seed: no locket monster beats the Sword's current target"
+			+ (before != "" ? " (" + before + ")" : "") + ", so nothing was seeded.", "gray");
 }
 
 // ---------------------------------------------------------------------------

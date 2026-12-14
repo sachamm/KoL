@@ -478,7 +478,8 @@ int smmCLocketDailyLeft() {
 }
 
 int smmCKeepAdventures() {
-	return max(0, smmDSettingInt("garboLeaveTurns")) + (smmDGarboPending() ? max(0, smmDSettingInt("garboReserveTurns")) : 0);
+	return max(0, smmDSettingInt("garboLeaveTurns")) + (smmDGarboPending() ? max(0, smmDSettingInt("garboReserveTurns")) : 0)
+		+ (smmDTaskWanted("sword.seed") ? 1 : 0); // the Sword seed's locket fight runs after this phase
 }
 
 int smmCSweepTurnsLeft() {

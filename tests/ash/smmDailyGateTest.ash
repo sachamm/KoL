@@ -501,6 +501,16 @@ void testRegistry() {
 	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 0, 50, false) != "", "sword.seed skips with 0 adventures");
 	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 10, 29, false) != "", "sword.seed skips under 30 MP");
 	check(smmDTSwordSeedReadyFrom(true, true, true, 0, 0, 0, 10, 50, true) != "", "sword.seed skips when overdrunk");
+	check(smmIRSwordSeedReserve(true, true) == 1 && smmIRSwordSeedReserve(true, false) == 0 && smmIRSwordSeedReserve(false, true) == 0,
+		"route.paid (skipping the seed) keeps 1 locket fight and 1 paid turn for a still-eligible sword.seed");
+	boolean prevSkipSeed = smmIRSkipSwordSeed;
+	smmIRSkipSwordSeed = false;
+	check(smmIRSwordSeedReserve() == 0, "a whole-route pass that plans the seed itself reserves nothing for it");
+	smmIRSkipSwordSeed = prevSkipSeed;
+	check(smmDLDripRankGapFrom(true, false, false, 0) && smmDLDripRankGapFrom(true, true, false, 0),
+		"drip.prep treats an uncached or unknown Museum standing as a rank gap");
+	check(smmDLDripRankGapFrom(true, true, true, 3) && !smmDLDripRankGapFrom(true, true, true, 0) && !smmDLDripRankGapFrom(false, false, false, 0),
+		"drip.prep sees a gap only when copies are missing, and never for an undisplayable item");
 	boolean prevNoPaid = smmIRNoPaidTurns;
 	boolean prevSnapValid = smmIRPoolSnapshotValid;
 	try {

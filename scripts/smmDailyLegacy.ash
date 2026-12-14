@@ -337,6 +337,14 @@ string smmDLDripPrepGateReason(int drippyJuice, int needed, boolean dripRankGapA
 }
 
 // Checks cached Museum standings only (readiness never fetches missing ranks).
+// An item with no cached standing counts as a gap, so a cold cache keeps the
+// Drip running as it did before this gate (unknown is not "ranked").
+boolean smmDLDripRankGapFrom(boolean displayable, boolean cached, boolean goalKnown, int missing) {
+	if (!displayable) return false;
+	if (!cached || !goalKnown) return true;
+	return missing > 0;
+}
+
 boolean smmDLDripRankGapActive() {
 	boolean [item] candidates;
 	item configured = dailyGrindCollectionTarget("drip");
@@ -350,9 +358,13 @@ boolean smmDLDripRankGapActive() {
 		candidates[$item[drippy candy bar]] = true;
 	}
 	foreach it in candidates {
-		if (!is_displayable(it) || !smmMuseumStored(it)) continue;
+		if (!is_displayable(it)) continue;
+		if (!smmMuseumStored(it)) {
+			print("smmDaily: drip.prep: no cached Museum standing for " + it + ", so the Drip counts as a rank gap.", "gray");
+			return true;
+		}
 		SmmMuseumGoal goal = smmMuseumGoal(it);
-		if (goal.known && smmMuseumMissing(it, goal) > 0) return true;
+		if (smmDLDripRankGapFrom(true, true, goal.known, goal.known ? smmMuseumMissing(it, goal) : 0)) return true;
 	}
 	return false;
 }

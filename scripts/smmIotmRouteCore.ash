@@ -1254,6 +1254,19 @@ void smmIRGenerateLocket() {
 boolean smmIRSkipSwordSeed;
 boolean smmIRSwordSeedOnly;
 
+// The guards of smmIRGenerateSwordSeed() that do not depend on turns or MP:
+// whether a Sword seed can still happen today.
+boolean smmIRSwordSeedEligible() {
+    return have_familiar($familiar[Sword of S Words]) && get_property("_swordOfSWordsMonsterChanged").to_int()<3
+        && get_property("_swordOfSWordsKills").to_int()<100 && count(cllMonstersFought(false))<3
+        && available_amount($item[combat lover's locket])>0 && my_inebriety()<=inebriety_limit();
+}
+
+// What a route pass run with smmIRSkipSwordSeed (route.paid, before the later
+// sword.seed task) leaves for the seed: 1 locket fight and 1 paid turn.
+int smmIRSwordSeedReserve(boolean skipping, boolean eligible) { return skipping && eligible ? 1 : 0; }
+int smmIRSwordSeedReserve() { return smmIRSkipSwordSeed ? smmIRSwordSeedReserve(true, smmIRSwordSeedEligible()) : 0; }
+
 void smmIRGenerateSwordSeed() {
     if (!have_familiar($familiar[Sword of S Words]) || get_property("_swordOfSWordsMonsterChanged").to_int()>=3
         || get_property("_swordOfSWordsKills").to_int()>=100 || count(cllMonstersFought(false))>=3
