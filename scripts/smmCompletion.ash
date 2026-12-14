@@ -702,7 +702,7 @@ boolean smmCSwordSeedDue(boolean wanted, boolean hasSword, boolean hasLocket, in
 }
 boolean smmCSwordSeedDue() {
 	int used = count(cllMonstersFought(false));
-	return smmCSwordSeedDue(smmDTaskWanted("sword.seed"), have_familiar($familiar[Sword of S Words]),
+	return smmCSwordSeedDue(smmDTaskPending("sword.seed") && smmDGet("smm.IR.enabled") != "false", have_familiar($familiar[Sword of S Words]),
 		available_amount($item[combat lover's locket]) > 0, get_property("_swordOfSWordsMonsterChanged").to_int(),
 		get_property("_swordOfSWordsKills").to_int(), used, my_inebriety() > inebriety_limit());
 }

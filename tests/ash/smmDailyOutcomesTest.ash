@@ -75,6 +75,8 @@ void main() {
  check(!smmDailySourceUnavailable(true,0,0),"unknown limit is not claimed exhausted");
  check(!smmDailySourceUnavailable(true,-1,10),"negative counter is not claimed exhausted");
  check(smmDailyCanReconcileGarbo("garbo","old access hold",true,10),"completed standard native run and real access supersede an old access hold");
+ check(smmDailyCanReconcileGarbo("garbo nodiet","hold",true,10) && smmDailyCanReconcileGarbo("garbo -10 nodiet","hold",true,10)
+  && !smmDailyCanReconcileGarbo("garbo nodiet -11","hold",true,10),"nodiet preserves guarded leave counts in either order");
  check(smmDailyCanReconcileGarbo("garbo -10","hold",true,10),"matching standard stop point can reconcile");
  check(smmDailyCanReconcileGarbo("garbo -0","hold",true,10),"stricter completed stop point can reconcile");
  check(!smmDailyCanReconcileGarbo("garbo -11","hold",true,10),"leaving more turns cannot satisfy the configured stop point");

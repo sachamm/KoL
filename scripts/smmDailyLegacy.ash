@@ -64,14 +64,16 @@ void smmDLRouteAll() {
 }
 
 void smmDLRoutePaid() {
+	// Stage 3 never seeds, including when the Phase 5 task is dry or done.
 	boolean prevSkip = smmIRSkipSwordSeed;
-	// Leave the seed (and its reserved locket fight and turn) to phase 5 only
-	// when sword.seed will run today; otherwise this pass seeds as before.
-	smmIRSkipSwordSeed = smmDTaskWanted("sword.seed");
+	boolean prevReserve = smmIRReserveSwordSeed;
+	smmIRSkipSwordSeed = true;
+	smmIRReserveSwordSeed = smmDTaskPending("sword.seed");
 	try {
 		smmDLRoute(false, "_smm.daily.routeClean.all");
 	} finally {
 		smmIRSkipSwordSeed = prevSkip;
+		smmIRReserveSwordSeed = prevReserve;
 	}
 }
 
@@ -370,9 +372,21 @@ boolean smmDLDripRankGapActive() {
 
 // The Drip's turns come from the drippy nugget and glass of drippy wine, which
 // need organ space, so they go in before the diet fills the organs.
+boolean smmDLDripFits(boolean nugget, int stomach, boolean wine, int liver) {
+	return (nugget && stomach >= 5) || (wine && liver >= 5);
+}
+
+boolean smmDLDripFits() {
+	return smmDLDripFits(!get_property("_drippyNuggetUsed").to_boolean() && available_amount($item[drippy nugget]) > 0,
+		fullness_limit() - my_fullness(),
+		!get_property("_drippyWineUsed").to_boolean() && available_amount($item[glass of drippy wine]) > 0,
+		inebriety_limit() - my_inebriety());
+}
+
 string smmDLDripPrepReady() {
 	if (smmPrismDay()) return "the Drip waits until after prism day";
-	if (!dripConsumePending()) return "no drippy nugget or glass of drippy wine to use today";
+	if (!smmDTaskPending("drip")) return "the Drip is not pending today";
+	if (!smmDLDripFits()) return "no pending drippy consumable fits";
 	string controls = smmDLControls("drip");
 	if (controls != "") return controls;
 	int juice = get_property("drippyJuice").to_int();

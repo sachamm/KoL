@@ -53,11 +53,11 @@ void smmDNSecondBreakfast() {
 	if (!smmDLSecondBreakfastDone()) print("smmDaily: second breakfast returned without finishing; the task stays open.", "orange");
 }
 
-boolean smmDNDripPrepDone() { return !dripConsumePending(); }
+boolean smmDNDripPrepDone() { return smmPrismDay() || !smmDLDripFits(); }
 
 void smmDNDripPrep() {
 	dripConsume();
-	if (!smmDNDripPrepDone()) print("smmDaily: the drippy nugget or wine is still unused (no organ space?); the task stays open.", "orange");
+	if (!smmDNDripPrepDone()) print("smmDaily: the drippy nugget or wine still fits but is unused; the task stays open.", "orange");
 }
 
 // ---------------------------------------------------------------------------

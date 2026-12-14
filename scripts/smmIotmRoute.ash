@@ -14,14 +14,14 @@ import <smmGardenPlanner.ash>
 SmmRPResource [string] smmIRResources() {
     SmmRPResource [string] pools=smmRPLiveResources();
     pools["route.mp"]=new SmmRPResource("Unreserved MP above the route reserve",max(0,smmRPSpendable("mp.current",smmIROwner,pools,smmRPReservations())-max(0,smmIRSetting("mpReserve",30).to_int())),pools["mp.current"].known,"");
-    int seedReserve=smmIRSwordSeedReserve(); // kept for the later sword.seed task
-    monster seedFoe=seedReserve>0 ? smmIRSwordSeedBestFoe() : $monster[none]; // and its monster
+    monster seedFoe=smmIRReservedSeedFoe();
+    int seedReserve=smmIRSwordSeedReserve(smmIRSkipSwordSeed,seedFoe!=$monster[none]);
     pools["route.paid"]=new SmmRPResource("Remaining route turn budget",max(0,min(my_adventures(),smmIRPaidRemaining())-seedReserve),true,"");
     pools["route.coins"]=new SmmRPResource("Coins above savings reserve",max(0,item_amount($item[Interesting Coin])-max(1,smmIRSetting("coinReserve",10000000).to_int())),true,"");
     pools["route.bones"]=new SmmRPResource("Bones above reserve",max(0,item_amount($item[knucklebone])-max(0,smmIRSetting("boneReserve",0).to_int())),true,"");
     boolean embersReady=available_amount($item[Sept-Ember Censer])>0 && get_property("_septEmberBalanceChecked").to_boolean();
     pools["route.embers"]=new SmmRPResource("Embers above reserve",embersReady ? max(0,min(get_property("availableSeptEmbers").to_int(),smmRPSpendable("embers",smmIROwner,pools,smmRPReservations()))-max(0,smmIRSetting("emberReserve",0).to_int())) : 0,pools["embers"].known,"");
-    pools["route.locket"]=new SmmRPResource("Locket reminiscences",max(0,3-count(cllMonstersFought(false))-seedReserve),true,"");
+    pools["route.locket"]=new SmmRPResource("Locket reminiscences",smmIRLocketCapacity(count(cllMonstersFought(false)),seedReserve,smmIRSwordSeedOnly),true,"");
     pools["route.emberHulk"]=new SmmRPResource("Daily Embering Hulk",get_property("_emberingHulkFought").to_boolean() ? 0 : 1,true,"");
     pools["route.liver"]=new SmmRPResource("Available liver",max(0,inebriety_limit()-my_inebriety()),true,"");
     pools["route.cooks"]=new SmmRPResource("Available free cooking",max(0,free_cooks()),true,"");
@@ -94,6 +94,7 @@ SmmRPPlan smmIRGenerate() {
     // instead of re-reading every pool for each candidate monster.
     smmIRPoolSnapshot=smmRPLiveResources(); smmIRPoolSnapshotValid=true;
     smmIRLocketRankingValid=false;
+    smmIRSeedCacheKey="";
     try {
         if (smmIRSwordSeedOnly) {
             smmIRGenerateSwordSeed();

@@ -842,6 +842,12 @@ void testRegistry() {
 	check(smmDLDripPrepGateReason(0, 15, false) != "", "drip.prep skips when no Drip Museum rank gap is active");
 	same(smmDLDripPrepGateReason(0, 0, true), "no Drip turns needed", "drip.prep skips cleanly when zero Drip turns are needed");
 	check(smmDLDripPrepGateReason(20, 15, false) != "", "drip.prep skips when both drippyJuice is sufficient and no rank gap is active");
+	check(!smmDLDripFits(true, 4, true, 4) && !smmDLDripFits(false, 5, true, 0)
+		&& !smmDLDripFits(true, 0, false, 5), "a full organ or an already consumed item cannot reopen Drip prep");
+	check(smmDLDripFits(true, 5, true, 0) && smmDLDripFits(true, 0, true, 5), "either pending item can use exactly five space");
+	check(smmIRLocketCapacity(0, 0, true) == 1 && smmIRLocketCapacity(3, 0, true) == 0
+		&& smmIRLocketCapacity(0, 1, false) == 2 && smmIRLocketCapacity(0, 0, false) == 3,
+		"seed solver gets at most one fight while paid routing respects the reservation");
 	SmmDTask swordSeed = smmDTasks[smmDTaskIndex["sword.seed"]];
 	check(swordSeed.phase == 5 && swordSeed.spends_turns && swordSeed.need == 1 && !swordSeed.museum
 		&& !smmDIsCriticalTask(swordSeed) && swordSeed.mode_plan == "on" && swordSeed.mode_legacy == "off",
@@ -849,6 +855,12 @@ void testRegistry() {
 	same(smmDTasks[smmDTaskIndex["route.paid"]].do_fn, "smmDLRoutePaid", "route.paid excludes sword.seed so Stage 5 owns it");
 	boolean prevTestMode = smmDTestMode;
 	smmDTestMode = true;
+	smmDTestProps["smm.daily.task.sword.seed"] = "dry";
+	check(!smmDTaskPending("sword.seed"), "dry seed does not reserve resources");
+	remove smmDTestProps["smm.daily.task.sword.seed"];
+	smmDTestProps["_smm.daily.done.drip"] = smmDEpoch();
+	same(smmDLDripPrepReady(), "the Drip is not pending today", "spent juice cannot reopen prep after Drip");
+	remove smmDTestProps["_smm.daily.done.drip"];
 	smmDTestProps["smm.daily.museumTurns"] = "50";
 	smmDTestProps["_smm.daily.museumTurnsUsed"] = "50";
 	same(smmDEngineBlock(swordSeed), "", "the registered sword.seed task still starts once museumTurns is used");
@@ -887,7 +899,7 @@ void testRegistry() {
 		"sword.seed readiness counts MP it can restore to 30, unless max MP is below 30");
 	boolean prevSkipSeed = smmIRSkipSwordSeed;
 	smmIRSkipSwordSeed = false;
-	check(smmIRSwordSeedReserve() == 0, "a whole-route pass that plans the seed itself reserves nothing for it");
+	check(smmIRReservedSeedFoe() == $monster[none], "a whole-route pass that plans the seed itself reserves nothing for it");
 	smmIRSkipSwordSeed = prevSkipSeed;
 	check(smmDLDripRankGapFrom(true, false, false, 0) && smmDLDripRankGapFrom(true, true, false, 0),
 		"drip.prep treats an uncached or unknown Museum standing as a rank gap");

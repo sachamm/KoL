@@ -465,12 +465,14 @@ boolean smmDTaskWanted(string id) {
 	return smmDConfiguredMode(t) != "off" && !smmDTaskDone(t) && smmDGet("_smm.daily.failed." + id) != smmDEpoch();
 }
 
-// garbo will really run later today: its task is set to run, not to dry or off.
-boolean smmDGarboPending() {
-	if (!smmDTaskWanted("garbo")) return false;
-	string mode = smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]);
+// Reserve resources only for tasks that will actually run.
+boolean smmDTaskPending(string id) {
+	if (!smmDTaskWanted(id)) return false;
+	string mode = smmDConfiguredMode(smmDTasks[smmDTaskIndex[id]]);
 	return mode == "on" || mode == "legacy";
 }
+
+boolean smmDGarboPending() { return smmDTaskPending("garbo"); }
 
 int smmDMuseumTurnsUsed() { return smmDGet("_smm.daily.museumTurnsUsed").to_int(); }
 
