@@ -132,23 +132,24 @@ void smmDTBreakfast() {
 // for the day's spending allowance (0 early in the day); it keeps the no-buy
 // fence and every existing price ceiling (verified average + 10%, item caps).
 void smmDTReserveStock() {
-	if (get_property("smm.daily.buyFence") != "") {
-		print("reserve.stock: no-buy fence active; nothing bought (run smmdaily reset if a crash left it)", "orange");
-		return;
-	}
+	boolean fenced = get_property("smm.daily.buyFence") != "";
+	if (fenced) print("reserve.stock: no-buy fence active; closeted copies are taken out, nothing is bought (run smmdaily reset if a crash left it)", "orange");
 	foreach it, reserve in smmRunReserves() {
 		if (!smmRunReserveBuys(it)) continue;
+		// taking closeted copies out spends nothing, so it happens even under the fence
 		int fromCloset = smmRunReserveFromCloset(item_amount(it), closet_amount(it), reserve);
 		if (fromCloset > 0) take_closet(fromCloset, it);
-		int onHand = item_amount(it) + closet_amount(it);
+		int onHand = item_amount(it); // fights use inventory only
 		int short = smmRunReserveShortfall(onHand, reserve);
-		if (short < 1) continue;
+		if (short < 1 || fenced) continue;
 		if (!it.tradeable) {
 			print("reserve.stock: " + it + " is short by " + short + " and cannot be bought", "orange");
 			continue;
 		}
-		int price = mall_price(it);
-		int cap = smmRunReserveCap(price, smmDailyPurchaseLimit(2 * price, smmSpendAveragePrice(it)), smmRunReserveItemCap(it));
+		// An NPC store price is fixed, so it needs no verified mall average.
+		boolean npc = npc_price(it) > 0;
+		int price = npc ? npc_price(it) : mall_price(it);
+		int cap = npc ? price : smmRunReserveCap(price, smmDailyPurchaseLimit(2 * price, smmSpendAveragePrice(it)), smmRunReserveItemCap(it));
 		if (cap < price || cap < 1) {
 			print("reserve.stock: " + it + " is " + short + " short; mall price " + price + " is above its cap " + cap
 				+ " (2x price, verified average + 10%, item cap)", "orange");

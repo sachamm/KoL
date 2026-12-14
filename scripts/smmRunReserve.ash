@@ -57,9 +57,16 @@ int smmRunReserveItemCap(item it) {
 	return 0;
 }
 
+// One item's reserve is ready when its inventory (where fights use it) holds
+// the reserve; an untradeable item only needs whatever the closet can add.
+boolean smmRunReserveInInventory(int inventory, int closet, boolean tradeable, int reserve) {
+	if (inventory >= reserve) return true;
+	return !tradeable && closet < 1;
+}
+
 // Done when every bought reserve item that can be had is in inventory at its reserve.
 boolean smmRunReserveStocked() {
 	foreach it, reserve in smmRunReserves()
-		if (smmRunReserveBuys(it) && it.tradeable && item_amount(it) < reserve) return false; // in inventory, where fights use them
+		if (smmRunReserveBuys(it) && !smmRunReserveInInventory(item_amount(it), closet_amount(it), it.tradeable, reserve)) return false;
 	return true;
 }

@@ -84,7 +84,12 @@ void main() {
   "run reserves keep the shadow orrery's 10 gas cans and the shards of double-ice");
  check(smmRunReserveBuys($item[gas can]) && !smmRunReserveBuys($item[drum machine]) && smmRunReserve($item[drum machine])==26,
   "garbo's and the diet's items are kept but not bought by reserve.stock");
- check(count(smmRunReserves())>=30, "every run reserve line in data/smm-run-reserve.txt resolves to an item");
+ smmRunReserves();
+ int rows=0; boolean rowsOk=true;
+ foreach mode, it, n in smmRunReserveFileMap { rows+=1; if ((mode!="buy" && mode!="keep") || it==$item[none] || n<1) rowsOk=false; }
+ check(rowsOk && rows==count(smmRunReserves()) && rows>=30, "every run reserve row has a valid mode, a known item and a positive quantity");
+ check(smmRunReserveInInventory(10,0,true,10) && !smmRunReserveInInventory(0,10,true,10) && !smmRunReserveInInventory(3,2,false,10) && smmRunReserveInInventory(3,0,false,10),
+  "reserves count as stocked only in inventory; closeted copies are taken out first");
  check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0, "reserve stock buys only the shortfall");
  check(smmRunReserveCap(150,10000,0)==300 && smmRunReserveCap(150,200,0)==200 && smmRunReserveCap(150,0,0)==0 && smmRunReserveCap(0,500,0)==0
   && smmRunReserveCap(800,5000,1000)==1000, "reserve cap: lowest of 2x price, verified average + 10% and the item cap; none without a verified average");
