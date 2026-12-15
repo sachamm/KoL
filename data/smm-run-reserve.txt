@@ -9,6 +9,7 @@
 #   keep = kept out of the Display Case only. Its user buys it under its own
 #          caps: diet.ash (diet budget), garbo (never held back), smmSpend's
 #          buy map. Pre-buying at 2x would bypass those caps.
+#          Untradeable items (no mall) are always keep, never buy.
 #
 # Quantities: most used in one day, session logs 2026-12-07..13, unless noted.
 #
@@ -18,9 +19,9 @@ buy	gas can	10
 buy	shard of double-ice	4
 buy	seal tooth	1
 buy	antique hand mirror	1
-buy	Arr, M80	2
+keep	Arr, M80	2
 buy	gauze garter	1
-buy	bottle of G&uuml;-Gone	1
+keep	bottle of G&uuml;-Gone	1
 buy	anti-anti-antidote	1
 # Other smmdaily use
 buy	mojo filter	3

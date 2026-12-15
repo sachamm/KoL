@@ -82,12 +82,13 @@ void main() {
  check(!capped.valid && smmIRQuotes==1000000,"exhausted quote budget authorizes no HTTP lookup or market premium");
  check(smmRunReserve($item[gas can])==10 && smmRunReserve($item[shard of double-ice])==4 && smmRunReserve($item[disco ball])==0,
   "run reserves keep the shadow orrery's 10 gas cans and the shards of double-ice");
- check(smmRunReserveBuys($item[gas can]) && !smmRunReserveBuys($item[drum machine]) && smmRunReserve($item[drum machine])==26,
+ check(smmRunReserveBuys($item[gas can]) && !smmRunReserveBuys($item[drum machine]) && smmRunReserve($item[drum machine])==26
+  && !smmRunReserveBuys($item[Arr, M80]) && smmRunReserve($item[Arr, M80])==2,
   "garbo's and the diet's items are kept but not bought by reserve.stock");
  smmRunReserves();
  int rows=0; boolean rowsOk=true;
- foreach mode, it, n in smmRunReserveFileMap { rows+=1; if ((mode!="buy" && mode!="keep") || it==$item[none] || n<1) rowsOk=false; }
- check(rowsOk && rows==count(smmRunReserves()) && rows>=30, "every run reserve row has a valid mode, a known item and a positive quantity");
+ foreach mode, it, n in smmRunReserveFileMap { rows+=1; if ((mode!="buy" && mode!="keep") || it==$item[none] || n<1 || (mode=="buy" && !it.tradeable)) rowsOk=false; }
+ check(rowsOk && rows==count(smmRunReserves()) && rows>=30, "every run reserve row has a valid mode, a known item, a positive quantity, and buy rows are tradeable");
  check(smmRunReserveInInventory(10,0,true,10) && !smmRunReserveInInventory(0,10,true,10) && !smmRunReserveInInventory(3,2,false,10) && smmRunReserveInInventory(3,0,false,10),
   "reserves count as stocked only in inventory; closeted copies are taken out first");
  check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0, "reserve stock buys only the shortfall");
