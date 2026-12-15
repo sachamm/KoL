@@ -130,6 +130,17 @@ int smmDLYachtzeeForces(int spikesLeft, int avalanchesLeft, int fiestaExitsLeft,
 	return max(0, spikesLeft) + max(0, avalanchesLeft) + max(0, fiestaExitsLeft) + max(0, tubaLeft) + max(0, claraLeft);
 }
 
+// Conservative turn-bounded force capacity: direct forces (Cincho, Tuba, Clara)
+// cost 1 turn each, while combat-dependent forces (Spikes, Avalanches) require a
+// setup fight before Yachtzee (conservatively 2 turns each if free fights are gone).
+int smmDLYachtzeeUsableForTurns(int directForces, int combatForces, int turnBudget) {
+	int turns = max(0, turnBudget);
+	int directUsed = min(max(0, directForces), turns);
+	int remTurns = max(0, turns - directUsed);
+	int combatUsed = min(max(0, combatForces), remTurns / 2);
+	return directUsed + combatUsed;
+}
+
 record SmmDLYachtzeePlan {
 	boolean active;
 	int forces;
@@ -155,19 +166,22 @@ int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, floa
 }
 
 SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
-		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, int breatheTurns,
+		boolean hasCharter, boolean hasTodayAccess, int directForces, int combatForces, int fishy, int turnBudget, int breatheTurns,
 		int ownedSpareTickets, boolean buyAllowed, int spendBudget, float ticketPrice, float ticketAverage, int ticketHardCap,
 		float yachtzeeValue, float riftValue) {
 	SmmDLYachtzeePlan plan;
-	plan.forces = max(0, forces);
+	int direct = max(0, directForces);
+	int combat = max(0, combatForces);
+	plan.forces = direct + combat;
 	plan.fishy = max(0, fishy);
 	if (!enabled) { plan.reason = "smm.daily.yachtzee is false"; return plan; }
 	if (!garboPending) { plan.reason = "garbo task is not pending"; return plan; }
 	if (breatheTurns <= 0) { plan.reason = "cannot breathe underwater for Yachtzee"; return plan; }
 	if (plan.forces <= 0) { plan.reason = "no forced noncombats left"; return plan; }
 	if (plan.fishy <= 0) { plan.reason = "no Fishy turns available for Yachtzee"; return plan; }
-	if (turnBudget <= 0) { plan.reason = "not enough adventures left for Yachtzee"; return plan; }
-	plan.usable = min(plan.forces, min(plan.fishy, min(turnBudget, breatheTurns)));
+	int turnUsable = smmDLYachtzeeUsableForTurns(direct, combat, turnBudget);
+	if (turnUsable <= 0) { plan.reason = "not enough adventures left for Yachtzee"; return plan; }
+	plan.usable = min(plan.forces, min(plan.fishy, min(turnUsable, breatheTurns)));
 	// Deferring forced.nc surrenders the Shadow Rift baseline on the entire
 	// deferred force pool; Yachtzee must beat that full baseline even if only
 	// a subset of forces have Fishy / turns / underwater breathing.
@@ -213,6 +227,15 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, b
 }
 
 SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
+		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, int breatheTurns,
+		int ownedSpareTickets, boolean buyAllowed, int spendBudget, float ticketPrice, float ticketAverage, int ticketHardCap,
+		float yachtzeeValue, float riftValue) {
+	return smmDLYachtzeeEvaluate(enabled, garboPending, accessAllowed, hasCharter, hasTodayAccess,
+		forces, 0, fishy, turnBudget, breatheTurns, ownedSpareTickets, buyAllowed, spendBudget,
+		ticketPrice, ticketAverage, ticketHardCap, yachtzeeValue, riftValue);
+}
+
+SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
 		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, boolean canBreathe,
 		int ownedSpareTickets, boolean buyAllowed, float ticketPrice, float ticketAverage, int ticketHardCap,
 		float yachtzeeValue, float riftValue) {
@@ -252,15 +275,23 @@ boolean smmDLYachtzeeReservesFishy(boolean yachtzeeActive, int forces, int other
 	return yachtzeeActive && forces > max(0, otherFishyTurns);
 }
 
-int smmDLYachtzeeForcesNow() {
+int smmDLYachtzeeCombatForcesNow() {
 	int spikes = available_amount($item[Jurassic Parka]) > 0 ? max(0, 5 - smmDGet("_spikolodonSpikeUses").to_int()) : 0;
 	int avalanches = available_amount($item[McHugeLarge left ski]) > 0 ? max(0, 3 - smmDGet("_mcHugeLargeAvalancheUses").to_int()) : 0;
+	return spikes + avalanches;
+}
+
+int smmDLYachtzeeDirectForcesNow() {
 	int fiesta = available_amount($item[Cincho de Mayo]) > 0
 		? smmDLFiestaExitsLeft(smmDGet("_cinchUsed").to_int(), smmDGet("_cinchoRests").to_int(), max(0, total_free_rests() - smmDGet("timesRested").to_int()))
 		: 0;
 	int tuba = available_amount($item[Apriling band tuba]) > 0 ? max(0, 3 - smmDGet("_aprilBandTubaUses").to_int()) : 0;
 	int clara = available_amount($item[Clara's bell]) > 0 && smmDGet("_claraBellUsed") != "true" ? 1 : 0;
-	return smmDLYachtzeeForces(spikes, avalanches, fiesta, tuba, clara);
+	return fiesta + tuba + clara;
+}
+
+int smmDLYachtzeeForcesNow() {
+	return smmDLYachtzeeCombatForcesNow() + smmDLYachtzeeDirectForcesNow();
 }
 
 int smmDLYachtzeeOtherFishyNow() {
@@ -299,20 +330,29 @@ int smmDLYachtzeeBreatheTurnsNow() {
 }
 
 // Conservative sober turn budget for Yachtzee when evaluated before diet.pregarbo
-// (or garbo's own diet). Each remaining stomach/liver point yields at least 4 turns
-// in aftercore; once diet is complete/off or organs are full, bounds strictly to my_adventures().
-int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, int inebrietyLeft, boolean overdrunk, boolean dietPending) {
+// (or garbo's own diet). Pending diet turns are credited only when the pending diet
+// is funded (no buy fence, sufficient diet budget and Meat on hand); otherwise
+// bounds strictly to confirmed my_adventures().
+int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, int inebrietyLeft, boolean overdrunk, boolean dietPending, boolean dietFunded) {
 	if (overdrunk) return 0;
-	int pendingDietTurns = dietPending ? (max(0, fullnessLeft) + max(0, inebrietyLeft)) * 4 : 0;
+	int pendingDietTurns = (dietPending && dietFunded) ? (max(0, fullnessLeft) + max(0, inebrietyLeft)) * 4 : 0;
 	return max(0, adventures + pendingDietTurns - max(0, leaveTurns));
+}
+
+int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, int inebrietyLeft, boolean overdrunk, boolean dietPending) {
+	return smmDLYachtzeeTurnBudget(adventures, leaveTurns, fullnessLeft, inebrietyLeft, overdrunk, dietPending, true);
 }
 
 int smmDLYachtzeeTurnBudgetNow() {
 	boolean overdrunk = my_inebriety() > inebriety_limit();
 	boolean dietPending = smmDTaskPending("diet.pregarbo") || (smmDGarboPending() && !smmDSettingBool("garboNoDiet"));
+	boolean buyFence = smmDGet("smm.daily.buyFence") != "";
+	int dietCap = smmDGet("smm.diet.budget") != "" ? max(0, smmDGet("smm.diet.budget").to_int()) : 1000000;
+	int dietSpent = max(0, smmDGet("_smm.diet.bought").to_int());
+	boolean dietFunded = !buyFence && (dietCap - dietSpent) >= 50000 && my_meat() >= 50000;
 	return smmDLYachtzeeTurnBudget(my_adventures(), smmDSettingInt("garboLeaveTurns"),
 		max(0, fullness_limit() - my_fullness()), max(0, inebriety_limit() - my_inebriety()),
-		overdrunk, dietPending);
+		overdrunk, dietPending, dietFunded);
 }
 
 SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
@@ -321,7 +361,9 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 	boolean accessPending = smmDTaskPending("yachtzee.access");
 	boolean hasCharter = smmDGet("sleazeAirportAlways") == "true";
 	boolean hasToday = smmDGet("_sleazeAirportToday") == "true";
-	int forces = smmDLYachtzeeForcesNow();
+	int directForces = smmDLYachtzeeDirectForcesNow();
+	int combatForces = smmDLYachtzeeCombatForcesNow();
+	int forces = directForces + combatForces;
 	int fishy = smmDLYachtzeeFishyNow();
 	int turnBudget = smmDLYachtzeeTurnBudgetNow();
 	int breatheTurns = smmDLYachtzeeBreatheTurnsNow();
@@ -335,7 +377,7 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 		price = to_float(mall_price(ticket));
 		avg = smmSpendAveragePrice(ticket);
 	}
-	return smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, forces, fishy,
+	return smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, directForces, combatForces, fishy,
 		turnBudget, breatheTurns, spares, buyAllowed, spendBudget, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
 }
 

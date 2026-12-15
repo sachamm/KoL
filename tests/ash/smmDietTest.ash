@@ -1002,7 +1002,12 @@ void testSynthesisGreedAndTurngen() {
 
 	// Full selection-to-restriction sequence: when zero-budget mode runs after an abundant
 	// buyable pair won initial selection, smmDietRestrictToOwned repicks the owned pair
-	// instead of discarding Synthesis: Greed.
+	// instead of discarding Synthesis: Greed, while preserving verified opportunity prices.
+	clear(smmDietPriceCache);
+	SmmDietPrice pCheapA = new SmmDietPrice(); pCheapA.ok = true; pCheapA.price = 500.0;
+	SmmDietPrice pCheapB = new SmmDietPrice(); pCheapB.ok = true; pCheapB.price = 600.0;
+	smmDietPriceCache[greedA] = pCheapA;
+	smmDietPriceCache[greedB] = pCheapB;
 	clear(testCustomSpares);
 	testCustomSpares[greedA.name] = greedA == greedB ? 4 : 2;
 	testCustomSpares[greedB.name] = greedA == greedB ? 4 : 2;
@@ -1019,7 +1024,37 @@ void testSynthesisGreedAndTurngen() {
 		&& ((restrictSeq[0].synthA == greedA.name && restrictSeq[0].synthB == greedB.name)
 			|| (restrictSeq[0].synthA == greedB.name && restrictSeq[0].synthB == greedA.name)),
 		"zero-budget restrict repicks feasible owned pair (2 casts) after buyable pair won initial selection");
+
+	// High-market-value / low-autosell owned candy must preserve its opportunity price
+	// and never get burned when a cheaper owned pair exists (or when cost >= valuePerCast).
+	SmmDietPrice pExpensive = new SmmDietPrice(); pExpensive.ok = true; pExpensive.price = 50000.0;
+	SmmDietPrice pAltA = new SmmDietPrice(); pAltA.ok = true; pAltA.price = 1000.0;
+	SmmDietPrice pAltB = new SmmDietPrice(); pAltB.ok = true; pAltB.price = 1000.0;
+	smmDietPriceCache[greedA] = pExpensive;
+	smmDietPriceCache[altA] = pAltA;
+	smmDietPriceCache[altB] = pAltB;
+	testCustomSpares[greedA.name] = 10;
+	testCustomSpares[greedB.name] = 10;
+	testCustomSpares[altA.name] = altA == altB ? 4 : 2;
+	testCustomSpares[altB.name] = altA == altB ? 4 : 2;
+	boolean [string] noExcl;
+	SmmDietSynthPair oppPick = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom");
+	check(oppPick.ok && ((oppPick.a == altA && oppPick.b == altB) || (oppPick.a == altB && oppPick.b == altA)),
+		"owned synthesis fallback preserves opportunity price and chooses cheaper alt pair over 50k candy");
+	testCustomSpares[altA.name] = 0;
+	testCustomSpares[altB.name] = 0;
+	SmmDietSynthPair oppReject = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom");
+	check(!oppReject.ok, "owned synthesis fallback refuses to burn 50k candy for a 27k Synthesis: Greed cast");
+
+	// Budget fallback retains owned spare copies of typeless turngen items (extra time, clock)
+	testCustomSpares["extra time"] = 2;
+	DietItem [int] turngenRestrict;
+	turngenRestrict[0] = toy("extra time", 0, "", 0, 0, 0, 6000);
+	smmDietRestrictToOwned(turngenRestrict, "spareCustom");
+	check(count(turngenRestrict) == 1 && turngenRestrict[0].owned && turngenRestrict[0].limit == 2,
+		"zero-budget restrict retains already-owned extra time spares (limit 2) instead of dropping typeless turngen");
 	clear(testCustomSpares);
+	clear(smmDietPriceCache);
 
 	// Mixed ownership purchase cost: synthOwnedA=true charges only buyable synthB (and vice versa)
 	DietItem [int] mixedSynth;

@@ -413,18 +413,27 @@ void main() {
  check(smmDTYachtzeeTicketSource(0, 0, 1, false) == "", "owned ticket in storage is refused when !can_interact()");
 
  // Pending diet turn estimate before diet.pregarbo (PR #338 review)
- check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true) == 131,
-  "low pre-diet adventures (5) with open stomach/liver (15+19) and pending diet yield conservative turn budget (131)");
- check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, false) == 0,
+ check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, true) == 131,
+  "low pre-diet adventures (5) with open stomach/liver (15+19) and funded pending diet yield conservative turn budget (131)");
+ check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, false) == 0,
+  "unfunded pending diet adds 0 turns and cannot authorize a ticket on low pre-diet adventures");
+ check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, false, true) == 0,
   "without pending diet, low adventures clamp strictly to max(0, adv - leaveTurns)");
- check(smmDLYachtzeeTurnBudget(5, 10, 0, 0, false, true) == 0,
+ check(smmDLYachtzeeTurnBudget(5, 10, 0, 0, false, true, true) == 0,
   "full organs with pending diet add 0 pending turns and clamp strictly to my_adventures");
- check(smmDLYachtzeeTurnBudget(50, 10, 15, 19, true, true) == 0,
+ check(smmDLYachtzeeTurnBudget(50, 10, 15, 19, true, true, true) == 0,
   "overdrunk character always has 0 Yachtzee turn budget");
  SmmDLYachtzeePlan yPreDiet = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15,
-  smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true), true, 0, true, 200000, 200000, 300000, 45000, 15000);
+  smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, true), true, 0, true, 200000, 200000, 300000, 45000, 15000);
  check(yPreDiet.active && yPreDiet.usable == 14 && yPreDiet.netGain == 220000.0,
-  "pending diet capacity keeps Yachtzee active even when pre-diet adventures are low");
+  "funded pending diet capacity keeps Yachtzee active even when pre-diet adventures are low");
+
+ // Combat-dependent forces (Spikes + Avalanches) require setup fights (conservatively 2 turns each)
+ check(smmDLYachtzeeUsableForTurns(0, 8, 8) == 4 && smmDLYachtzeeUsableForTurns(6, 8, 22) == 14,
+  "8 combat-dependent forces fit only 4 setup+Yachtzee pairs in 8 turns; 6 direct + 8 combat fit in 22 turns");
+ SmmDLYachtzeePlan yCombatTight = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 10, 8, 10, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
+ check(!yCombatTight.active && yCombatTight.usable == 4,
+  "8 combat-dependent forces with only 8 turns fit 4 pairs (180k vs 120k Rift + 200k ticket) and refuse ticket");
 
  // Buy fence disables closed-beach ticket purchase when 0 spares are owned, but still allows owned spares and charters
  SmmDLYachtzeePlan yFenced = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, true, 0, false, 200000, 200000, 300000, 45000, 15000);

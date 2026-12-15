@@ -415,6 +415,15 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 			continue;
 		}
 		if (!confirmedEncounter) continue;
+		if (create_matcher("^(use |autosell:|Mall sale:|cast |eat |drink |chew |buy |pull |closet |storage |trade |> )", line).find()) {
+			hasHeader = false;
+			confirmedEncounter = false;
+			currentTurn = -1;
+			currentZone = "";
+			inEmbezzler = false;
+			inYachtzee = false;
+			continue;
+		}
 		matcher gain = create_matcher("^You gain ([0-9,]+) Meat\\.?[ \\t]*$", line);
 		if (gain.find()) {
 			int amount = group(gain, 1).to_int();

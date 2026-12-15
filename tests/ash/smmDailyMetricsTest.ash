@@ -468,6 +468,19 @@ void testStoreExcludedRawMeatTelemetry() {
 	SmmRawMeatSummary multi = smmDailyMetricsParseRawMeat(multiRunLog);
 	check(multi.totalEncounterTurns == 2 && multi.barfTurns == 2 && multi.totalRawMeat == 12000 && approxEqual(multi.barfRawMeatPerTurn, 6000.0, 0.001),
 		"multi-ascension log keeps reused turn [1] separate across runs (2 turns, 12,000 Meat, 6,000/turn): turns=" + multi.totalEncounterTurns);
+
+	// Adjacent non-encounter action without blank separator must not inherit preceding encounter
+	string adjacentLog =
+		"[200] Barf Mountain\n"
+		+ "Encounter: garbage tourist\n"
+		+ "You gain 5,000 Meat\n"
+		+ "use 1 fat wallet\n"
+		+ "You gain 4,000 Meat\n"
+		+ "autosell: 100 meat stack\n"
+		+ "You gain 10,000 Meat\n";
+	SmmRawMeatSummary adj = smmDailyMetricsParseRawMeat(adjacentLog);
+	check(adj.totalEncounterTurns == 1 && adj.barfTurns == 1 && adj.totalRawMeat == 5000 && adj.barfRawMeat == 5000,
+		"adjacent use/autosell without blank separator terminates encounter block (5,000 Meat, not 19,000): " + adj.totalRawMeat);
 }
 
 void main() {

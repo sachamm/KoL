@@ -573,6 +573,7 @@ SmmDietSynthPair smmDietPickSynthesisPair(item [int] candies, float [item] price
 				}
 			}
 			float cost = prices[a] + prices[b];
+			if (valuePerCast > 0.0 && cost >= valuePerCast) continue;
 			int usableCasts = lim > 0 ? min(targetCasts, lim) : targetCasts;
 			float net = valuePerCast > 0.0 ? usableCasts * (valuePerCast - cost) : -cost;
 			if (!best.ok || net > bestNet + kDietEpsilon || (smmDietAbs(net - bestNet) <= kDietEpsilon && cost + kDietEpsilon < bestCost)) {
@@ -1744,6 +1745,13 @@ int smmDietSpareLive(string name) { return max(0, smmDietSpareCopies(to_item(nam
 
 int smmDietSpareOf(string spareFn, string name) { return call int spareFn(name); }
 
+float smmDietOwnedCandyOpportunityPrice(item it) {
+	SmmDietPrice pr = smmDietPriceOf(it);
+	if (pr.ok && pr.price > 0) return pr.price;
+	int liquid = smmDietMuseumSpare contains it ? smmDietMuseumSpare[it].liquid : autosell_price(it);
+	return max(1.0, to_float(liquid));
+}
+
 SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excluded, int wantCasts, float valuePerCast, string spareFn) {
 	item [int] allComplex;
 	float [item] prices;
@@ -1754,14 +1762,14 @@ SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excl
 		int sp = max(0, smmDietSpareOf(spareFn, it.name));
 		if (sp <= 0) continue;
 		allComplex[count(allComplex)] = it;
-		prices[it] = max(1.0, to_float(autosell_price(it)));
+		prices[it] = smmDietOwnedCandyOpportunityPrice(it);
 		ownedOnly[it] = true;
 		spares[it] = sp;
 	}
 	if (count(allComplex) == 0) return new SmmDietSynthPair();
-	// Prefer highest spare count first (tie-breaking by lowest opportunity price)
-	// so abundant owned pairs are kept in each compatibility bucket.
-	sort allComplex by (-spares[value] * 1000000.0 + prices[value]);
+	// Sort by verified opportunity cost ascending so valuable tradeable candies
+	// never crowd out cheaper owned candies or get burned below market value.
+	sort allComplex by prices[value];
 	item pivot = allComplex[0];
 	int [effect] bucketCount;
 	item [int] candidates;
@@ -1961,7 +1969,7 @@ void smmDietRestrictToOwned(DietItem [int] consumables, string spareFn) {
 		}
 		boolean cash = smmDietCashPrice(e) > 0;
 		if (!cash && (e.owned || !(e.price > 0))) continue;
-		int spare = e.type != "" && e.speakeasy == 0 ? smmDietSpareOf(spareFn, e.name) : 0;  // helpers are bought or left out
+		int spare = (e.type != "" || smmDietIsChocolate(e.name)) && e.speakeasy == 0 ? smmDietSpareOf(spareFn, e.name) : 0;  // helpers are bought or left out
 		if (e.free >= 0) spare = e.free;  // sausages: made already, or covered by the grinder's Meat
 		if (spare > 0) {
 			e.limit = e.limit != 0 ? min(e.limit, spare) : spare;
