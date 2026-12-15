@@ -85,6 +85,8 @@ void main() {
  check(smmWorkshedReadyFrom(true,taker,current,1,true,false)!="","already-used workshed swap is refused");
  check(smmWorkshedReadyFrom(false,current,current,1,true,false)!="","already-installed target is a no-op");
  check(smmWorkshedReadyFrom(false,taker,current,0,true,false)!="","unowned target workshed is refused");
+ check(smmWorkshedOwnedCopies(0,0,1,false)==0 && smmWorkshedOwnedCopies(0,0,1,true)==1 && smmWorkshedOwnedCopies(0,1,0,false)==1,
+  "storage workshed counts only when storage withdrawal is permitted (can_interact)");
     item target=$item[Red Roger's reliquary];
     check(smmDailyRealmProblem(true,target,3,4,true)=="","one new reward and a confirmed finish satisfy the postcondition");
     check(smmDailyRealmProblem(true,target,3,3,true)!="","old owned rewards cannot confirm a new voyage");

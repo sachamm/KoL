@@ -318,19 +318,20 @@ int smmDTForcedNoncombatsLeft() {
 	return left;
 }
 
+// Phase 5: Spring Break Beach access for garbo's built-in Yachtzee quest.
+// Runs BEFORE forced.nc so forced.nc only defers once Spring Break Beach is
+// confirmed open; if access fails or is fenced, forced.nc falls back to Shadow Rift.
+boolean smmDTYachtzeeAccessDone() {
+	return smmDGet("sleazeAirportAlways") == "true" || smmDGet("_sleazeAirportToday") == "true";
+}
+
 string smmDTForcedReady() {
 	if (smmDTForcedNoncombatsLeft() <= 0) return "no spikes, Avalanches or Fiesta Exits left";
 	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
-	if (yachtzee.active) return "deferring forced noncombats to garbo Yachtzee (" + yachtzee.reason + ")";
+	if (smmDLYachtzeeDeferForcedNc(yachtzee.active, smmDTYachtzeeAccessDone()))
+		return "deferring forced noncombats to garbo Yachtzee (" + yachtzee.reason + ")";
 	if (available_amount($item[closed-circuit pay phone]) <= 0) return "no closed-circuit pay phone for Rufus's quest";
 	return "";
-}
-
-// Phase 5: Spring Break Beach access for garbo's built-in Yachtzee quest.
-// Uses an owned spare one-day ticket (honoring Museum reserves) or buys one
-// strictly within smmPriceCap(average) and smm.daily.yachtzeeTicketCap.
-boolean smmDTYachtzeeAccessDone() {
-	return smmDGet("sleazeAirportAlways") == "true" || smmDGet("_sleazeAirportToday") == "true";
 }
 
 string smmDTYachtzeeAccessReady() {
@@ -369,7 +370,8 @@ void smmDTYachtzeeAccess() {
 			return;
 		}
 		float avg = smmSpendAveragePrice(ticket);
-		int cap = avg > 0.0 ? min(smmPriceCap(avg), smmDSettingInt("yachtzeeTicketCap")) : 0;
+		int cap = smmDLYachtzeeTicketBuyCap(avg, smmDSettingInt("yachtzeeTicketCap"), yachtzee.usable,
+			to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
 		int price = mall_price(ticket);
 		if (cap <= 0 || price <= 0 || price > cap) {
 			print("smmDaily: yachtzee.access: Spring Break Beach ticket price (" + price + ") exceeds cap (" + cap + "); skipping.", "orange");
@@ -1185,13 +1187,13 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(4, "completion.leprecondo", "look for one undiscovered Leprecondo furniture piece in its zone, up to smm.daily.completionLeprecondoTurns paid turns", "smmDCompletionLeprecondoReady", "", "smmDCompletionLeprecondo", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.heartstone", "steal Heartstone letters that spell a word still locked, up to smm.daily.completionHeartstoneTurns paid turns", "smmDCompletionHeartstoneReady", "", "smmDCompletionHeartstone", "", "turns", "on", "on");
 	smmDTAdd(4, "completion.locket", "fight monsters the combat lover's locket lacks, with what is left of smm.daily.completionTurns paid turns", "smmDCompletionLocketReady", "", "smmDCompletionLocket", "", "turns", "on", "on");
-	// 5 garbo. Forced noncombats go first (garbo spends free rests and Cinch otherwise),
-	// then sword.seed (exempt from museumTurns, so forced.nc never burns Sword kills),
-	// then diet.pregarbo (optional) and garbo.
+	// 5 garbo. Open Spring Break Beach first when Yachtzee beats Shadow Rift so
+	// forced.nc only defers once access is confirmed (falling back to Shadow Rift
+	// on any ticket failure), then sword.seed, diet.pregarbo, and garbo.
+	smmDTAdd(5, "yachtzee.access", "open Spring Break Beach (owned spare or price-capped ticket) when Yachtzee beats Shadow Rift", "smmDTYachtzeeAccessReady", "smmDTYachtzeeAccessDone", "smmDTYachtzeeAccess", "", "", "off", "on");
 	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
-	smmDTAdd(5, "yachtzee.access", "open Spring Break Beach (owned spare or price-capped ticket) when Yachtzee beats Shadow Rift", "smmDTYachtzeeAccessReady", "smmDTYachtzeeAccessDone", "smmDTYachtzeeAccess", "", "", "off", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");

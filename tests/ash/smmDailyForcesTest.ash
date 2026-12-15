@@ -351,12 +351,25 @@ void main() {
  check(!smmDLYachtzeeReservesFishy(true, 14, 40), "allows Phase 3 fishing when pipe+skate Fishy (40) already covers all 14 forces");
  check(!smmDLYachtzeeReservesFishy(false, 14, 0), "inactive Yachtzee never blocks Phase 3 fishing");
 
- // Stage 5 task ordering preserves forced.nc < sword.seed < diet.pregarbo < yachtzee.access < garbo
- check(smmDTaskIndex["diet.pregarbo"] < smmDTaskIndex["yachtzee.access"]
-  && smmDTaskIndex["yachtzee.access"] < smmDTaskIndex["garbo"]
+ // Stage 5 task ordering: yachtzee.access runs BEFORE forced.nc so forced.nc only
+ // defers once Spring Break Beach is confirmed open; failed/fenced access falls back to Shadow Rift.
+ check(smmDTaskIndex["yachtzee.access"] < smmDTaskIndex["forced.nc"]
+  && smmDTaskIndex["forced.nc"] < smmDTaskIndex["garbo"]
   && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_plan == "on"
   && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_legacy == "off",
-  "yachtzee.access is registered in Phase 5 between diet.pregarbo and garbo (plan=on, legacy=off)");
+  "yachtzee.access runs in Phase 5 before forced.nc and garbo (plan=on, legacy=off)");
+ check(smmDLYachtzeeDeferForcedNc(true, true) && !smmDLYachtzeeDeferForcedNc(true, false) && !smmDLYachtzeeDeferForcedNc(false, true),
+  "forced.nc defers to Yachtzee only when Spring Break Beach is actually open (failed/fenced ticket keeps Shadow Rift fallback)");
+
+ // Purchase cap never exceeds projected Yachtzee gain over Shadow Rift even when Pricegun +10% is higher
+ check(smmDLYachtzeeTicketBuyCap(200000, 300000, 7, 45000, 15000) == 209999,
+  "ticket buy cap clamps strictly below projected gain (7 * 30k = 210k -> 209,999, not Pricegun cap 220k)");
+ check(smmDLYachtzeeTicketBuyCap(200000, 300000, 14, 45000, 15000) == 220000,
+  "when projected gain (420k) exceeds Pricegun cap (220k), Pricegun cap governs");
+ check(smmDLYachtzeeTicketBuyCap(290000, 300000, 14, 45000, 15000) == 300000,
+  "when Pricegun cap (319k) exceeds hard cap (300k), hard cap governs");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 7, 7, 0, 210000, 200000, 300000, 45000, 15000).active,
+  "break-even ticket price (210k == 210k gain) is refused");
 
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);

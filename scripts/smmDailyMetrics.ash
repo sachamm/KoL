@@ -347,7 +347,9 @@ record SmmRawMeatSummary {
 SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 	SmmRawMeatSummary s;
 	if (sessionLog == "") return s;
-	boolean inEncounter = false;
+	boolean hasHeader = false;
+	boolean confirmedEncounter = false;
+	int currentTurn = -1;
 	string currentZone = "";
 	boolean inEmbezzler = false;
 	boolean [int] seenAll;
@@ -356,31 +358,38 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 	foreach i, rawLine in sessionLog.split_string("\n") {
 		string line = rawLine.ends_with("\r") ? rawLine.substring(0, length(rawLine) - 1) : rawLine;
 		if (create_matcher("^[ \\t]*$", line).find()) {
-			inEncounter = false;
+			hasHeader = false;
+			confirmedEncounter = false;
+			currentTurn = -1;
 			currentZone = "";
 			inEmbezzler = false;
 			continue;
 		}
 		matcher header = create_matcher("^\\[([0-9]+)\\][ \\t]+(.+?)[ \\t]*$", line);
 		if (header.find()) {
-			int turnNum = group(header, 1).to_int();
+			currentTurn = group(header, 1).to_int();
 			currentZone = group(header, 2);
-			inEncounter = true;
+			hasHeader = true;
+			confirmedEncounter = false;
 			inEmbezzler = false;
-			seenAll[turnNum] = true;
-			if (currentZone == "Barf Mountain") seenBarf[turnNum] = true;
-			else if (currentZone == "The Sunken Party Yacht") seenYachtzee[turnNum] = true;
 			continue;
 		}
-		if (!inEncounter) continue;
+		if (!hasHeader) continue;
 		matcher enc = create_matcher("^Encounter:[ \\t]+(.+?)[ \\t]*$", line);
 		if (enc.find()) {
+			if (!confirmedEncounter) {
+				confirmedEncounter = true;
+				seenAll[currentTurn] = true;
+				if (currentZone == "Barf Mountain") seenBarf[currentTurn] = true;
+				else if (currentZone == "The Sunken Party Yacht") seenYachtzee[currentTurn] = true;
+			}
 			if (to_lower_case(group(enc, 1)) == "knob goblin embezzler") {
 				inEmbezzler = true;
 				s.embezzlerFights += 1;
 			}
 			continue;
 		}
+		if (!confirmedEncounter) continue;
 		matcher gain = create_matcher("^You gain ([0-9,]+) Meat\\.?[ \\t]*$", line);
 		if (gain.find()) {
 			int amount = group(gain, 1).to_int();

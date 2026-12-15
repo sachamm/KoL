@@ -72,11 +72,15 @@ string smmWorkshedReadyFrom(boolean usedToday, item current, item target, int ow
     return "";
 }
 
+int smmWorkshedOwnedCopies(int invCount, int closetCount, int storageCount, boolean canWithdrawStorage) {
+    return max(0, invCount) + max(0, closetCount) + (canWithdrawStorage ? max(0, storageCount) : 0);
+}
+
 string smmWorkshedReady() {
     item current=get_workshed();
     item fallback=smmWorkshedDefaultFallback(current, get_property("smm.workshed.target"));
     item target=smmWorkshedTarget(fallback);
-    int owned=target==$item[none] ? 0 : item_amount(target)+closet_amount(target)+storage_amount(target);
+    int owned=target==$item[none] ? 0 : smmWorkshedOwnedCopies(item_amount(target), closet_amount(target), storage_amount(target), can_interact());
     return smmWorkshedReadyFrom(
         get_property("_workshedItemUsed").to_boolean(),
         current,
@@ -114,7 +118,7 @@ boolean smmWorkshedSwitch() {
     if (item_amount(target)<1) {
         if (closet_amount(target)>0) {
             if (!take_closet(1,target)) return false;
-        } else if (storage_amount(target)>0) {
+        } else if (can_interact() && storage_amount(target)>0) {
             if (!take_storage(1,target)) return false;
         } else return false;
     }

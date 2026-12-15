@@ -510,9 +510,14 @@ boolean smmDietSynthesisGreedEnabled(string setting) {
 	return to_lower_case(smmDietTrim(setting)) != "false";
 }
 
+int smmDietSynthesisGreedCasts(int targetTurns, int existingTurns, int maxCasts, int castToday) {
+	int remainingMax = max(0, maxCasts - max(0, castToday));
+	if (targetTurns <= 0 || remainingMax <= 0 || existingTurns >= targetTurns) return 0;
+	return min(remainingMax, ceil(to_float(targetTurns - existingTurns) / 30.0));
+}
+
 int smmDietSynthesisGreedCasts(int targetTurns, int existingTurns, int maxCasts) {
-	if (targetTurns <= 0 || maxCasts <= 0 || existingTurns >= targetTurns) return 0;
-	return min(maxCasts, ceil(to_float(targetTurns - existingTurns) / 30.0));
+	return smmDietSynthesisGreedCasts(targetTurns, existingTurns, maxCasts, 0);
 }
 
 record SmmDietSynthPair {
@@ -587,11 +592,21 @@ SmmDietSynthPair smmDietFindSynthesisPair(effect eff, boolean [string] excluded)
 		ownedOnly[it] = pr.owned;
 		spares[it] = pr.limit;
 	}
+	if (count(allComplex) == 0) return new SmmDietSynthPair();
 	sort allComplex by prices[value];
-	item [int] top;
-	int cap = min(count(allComplex), 30);
-	for (int i = 0; i < cap; i++) top[i] = allComplex[i];
-	return smmDietPickSynthesisPair(top, prices, ownedOnly, spares, eff);
+	// Group by synthesis compatibility class (using first complex candy as pivot)
+	// and keep the cheapest 6 candies in each bucket so we find the global
+	// minimum-cost pair across all complex candies without O(N^2) over hundreds.
+	item pivot = allComplex[0];
+	int [effect] bucketCount;
+	item [int] candidates;
+	foreach i, it in allComplex {
+		effect bucket = sweet_synthesis_result(pivot, it);
+		if (bucketCount[bucket] >= 6) continue;
+		bucketCount[bucket] += 1;
+		candidates[count(candidates)] = it;
+	}
+	return smmDietPickSynthesisPair(candidates, prices, ownedOnly, spares, eff);
 }
 
 boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float [string] rates) {
@@ -603,7 +618,7 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 		? max(0, smmDietInt(smmDietPref("smm.diet.synthesisGreedTarget"))) : kSmmDietSynthTargetTurns;
 	int maxCasts = smmDietIsNumber(smmDietPref("smm.diet.synthesisGreedMax"))
 		? max(0, smmDietInt(smmDietPref("smm.diet.synthesisGreedMax"))) : kSmmDietSynthMaxCasts;
-	int casts = smmDietSynthesisGreedCasts(targetTurns, have_effect($effect[Synthesis: Greed]), maxCasts);
+	int casts = smmDietSynthesisGreedCasts(targetTurns, have_effect($effect[Synthesis: Greed]), maxCasts, smmDietPrefInt("_smm.diet.synthGreedCasts"));
 	if (casts <= 0) return false;
 	SmmDietSynthPair pair = smmDietFindSynthesisPair($effect[Synthesis: Greed], excluded);
 	if (!pair.ok) return false;
@@ -1263,6 +1278,7 @@ int [int, int] smmDietSplitPhases(DietRow [int] rows, DietSettings settings) {
 	int [int] room = dtoCopySize(settings.base);
 	int [int] used = dtoSize(0, 0, 0);
 	SmmDietUnit [int] movable;
+	SmmDietUnit [int] movableLate; // synthesis overflow: moved to phase 3 only if base spleen is still exceeded
 	int [int, int] parts;
 	foreach i, r in rows {
 		int [int] s = smmDietUnitSize(r);
@@ -1278,13 +1294,14 @@ int [int, int] smmDietSplitPhases(DietRow [int] rows, DietSettings settings) {
 		}
 		// Lucky! (fortune drinks, clovermint) is only worth something while
 		// you can still adventure, cleaners belong to phase 1, and Synthesis:
-		// Greed must run before adventuring so its Meat buff covers the day.
-		boolean canMove = smmDietAnyPositive(s) && !smmDietAnyNegative(s) && !spec.opts["fortune"] && spec.item.bonusvalue == 0 && spec.item.synthA == "";
+		// Greed prefers phase 1 (only overflowing casts that require phase-3 gear move).
+		boolean canMove = smmDietAnyPositive(s) && !smmDietAnyNegative(s) && !spec.opts["fortune"] && spec.item.bonusvalue == 0;
 		if (canMove) for (int k = 0; k < r.amount; k++) {
 			SmmDietUnit u = new SmmDietUnit();
 			u.row = i;
 			u.size = s;
-			movable[count(movable)] = u;
+			if (spec.item.synthA != "") movableLate[count(movableLate)] = u;
+			else movable[count(movable)] = u;
 		}
 	}
 	for (int org = 0; org < 3; org++) {
@@ -1302,6 +1319,21 @@ int [int, int] smmDietSplitPhases(DietRow [int] rows, DietSettings settings) {
 			parts[u.row, 3] += 1;
 			for (int q = 0; q < 3; q++) used[q] -= u.size[q];
 			remove movable[candidateIndex[c]];
+		}
+		need = used[org] - room[org];
+		if (need <= 0) continue;
+		SmmDietUnit [int] lateCandidates;
+		int [int] lateIndex;
+		foreach m, u in movableLate if (u.size[org] > 0) {
+			lateIndex[count(lateCandidates)] = m;
+			lateCandidates[count(lateCandidates)] = u;
+		}
+		foreach p, c in smmDietSmallestCover(lateCandidates, org, need) {
+			SmmDietUnit u = lateCandidates[c];
+			parts[u.row, 1] -= 1;
+			parts[u.row, 3] += 1;
+			for (int q = 0; q < 3; q++) used[q] -= u.size[q];
+			remove movableLate[lateIndex[c]];
 		}
 	}
 	return parts;
@@ -2370,6 +2402,7 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			foreach prop, value in saved set_property(prop, value);
 		}
 		boolean ok = cast && have_effect($effect[Synthesis: Greed]) >= durBefore + 30 && my_spleen_use() == spleenBefore + 1;
+		if (ok) smmDietNoteSpend("_smm.diet.synthGreedCasts", 1);
 		return ok ? "" : "Sweet Synthesis: Greed failed";
 	}
 	item it = to_item(name);

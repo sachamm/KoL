@@ -426,6 +426,8 @@ void testStoreExcludedRawMeatTelemetry() {
 		+ "[104] Combat Lover's Locket\n"
 		+ "Encounter: Knob Goblin Embezzler\n"
 		+ "You gain 20,000 Meat\n\n"
+		+ "[105] use 1 fat wallet\n"
+		+ "You gain 5,000 Meat\n\n"
 		+ "autosell: 100 meat stack\n"
 		+ "You gain 10,000 Meat\n\n"
 		+ "Mall sale: sold 5 Bag of Park Garbage for 500,000 Meat\n"

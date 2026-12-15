@@ -932,6 +932,8 @@ void testSynthesisGreedAndTurngen() {
 		"already at or above target turns -> 0 casts");
 	check(smmDietSynthesisGreedCasts(450, 0, 10) == 10 && smmDietSynthesisGreedCasts(0, 0, 15) == 0,
 		"maxCasts and zero target clamp Greed casts");
+	check(smmDietSynthesisGreedCasts(450, 90, 5, 3) == 2 && smmDietSynthesisGreedCasts(450, 90, 5, 5) == 0,
+		"daily Synthesis: Greed cast counter subtracts completed casts across replans");
 
 	// Pick cheapest valid Synthesis: Greed complex-candy pair from real KoLmafia candies
 	item [int] realComplex;
@@ -1002,6 +1004,22 @@ void testSynthesisGreedAndTurngen() {
 		}
 	}
 	check(synthAllPhase1, "Synthesis: Greed stays in phase 1 even when phase 3 gear adds spleen capacity");
+
+	// Full-capacity overflow regression: 15 Synthesis: Greed casts with 13 base / 15 gear spleen
+	// must put exactly 13 in phase 1 and move the 2 gear-dependent casts to phase 3.
+	dietConsumables[0].limit = 15;
+	DietPlan pSynthFull = smmDietPlanDay(sSynth, false);
+	int synthP1 = 0;
+	int synthP3 = 0;
+	foreach i, r in pSynthFull.rows {
+		if (r.name == kSmmDietSynthGreedName) {
+			synthP1 += pSynthFull.parts[i, 1];
+			synthP3 += pSynthFull.parts[i, 3];
+		}
+	}
+	check(synthP1 == 13 && synthP3 == 2,
+		"full-capacity Synthesis: Greed fills base spleen (13) in phase 1 and moves overflow (2) to phase 3: " + synthP1 + "/" + synthP3);
+	dietConsumables[0].limit = 10;
 	near(smmDietPlannedPrice("peppermint sprout"), 600.0, "smmDietPlannedPrice resolves synthA candy price");
 	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0, "smmDietPlannedPrice resolves synthB candy price");
 	// Purchase cost subtracts owned spare copies of both candies

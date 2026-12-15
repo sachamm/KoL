@@ -141,6 +141,14 @@ record SmmDLYachtzeePlan {
 	string reason;
 };
 
+int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, float yachtzeeValue, float riftValue) {
+	if (average <= 0.0 || hardCap <= 0 || usableForces <= 0) return 0;
+	float gain = usableForces * (yachtzeeValue - max(0.0, riftValue));
+	int profitCap = ceil(gain) - 1;
+	if (profitCap <= 0) return 0;
+	return max(0, min(min(smmPriceCap(average), hardCap), profitCap));
+}
+
 SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboWanted, boolean accessAllowed,
 		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy,
 		int ownedSpareTickets, float ticketPrice, float ticketAverage, int ticketHardCap,
@@ -167,8 +175,9 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboWanted, bo
 			plan.ticketCost = oppCost;
 		} else {
 			if (ticketPrice <= 0.0 || ticketAverage <= 0.0) { plan.reason = "Spring Break Beach ticket mall price or average is unknown"; return plan; }
-			if (ticketPrice > smmPriceCap(ticketAverage) || ticketPrice > ticketHardCap) {
-				plan.reason = "Spring Break Beach ticket (" + round(ticketPrice) + ") exceeds cap (" + min(smmPriceCap(ticketAverage), ticketHardCap) + ")";
+			int marketCap = min(smmPriceCap(ticketAverage), ticketHardCap);
+			if (marketCap <= 0 || ticketPrice > marketCap) {
+				plan.reason = "Spring Break Beach ticket (" + round(ticketPrice) + ") exceeds cap (" + marketCap + ")";
 				return plan;
 			}
 			plan.ticketCost = ticketPrice;
@@ -182,6 +191,13 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboWanted, bo
 	plan.active = true;
 	plan.reason = "Yachtzee active (" + plan.usable + " forces, est +" + round(plan.netGain) + " Meat over Shadow Rift)";
 	return plan;
+}
+
+// Only defer Shadow Rift forced noncombats once Spring Break Beach is actually open
+// (after yachtzee.access has succeeded or with a permanent charter). If ticket
+// acquisition failed or was fenced, forced.nc runs Shadow Rift as its fallback.
+boolean smmDLYachtzeeDeferForcedNc(boolean yachtzeeActive, boolean beachOpen) {
+	return yachtzeeActive && beachOpen;
 }
 
 // True when yesterday's active Fishy must be preserved for garbo's Yachtzee
