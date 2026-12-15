@@ -45,12 +45,11 @@ int smmRunReserveFromCloset(int inventory, int closet, int reserve) {
 	return min(max(0, closet), smmRunReserveShortfall(inventory, reserve));
 }
 
-// Purchase cap: the lowest of 2x the current mall price (Sacha, 2026-12-02),
-// the verified average + 10% (smmDailyPurchaseLimit, computed by the caller;
-// 0 = no verified average, so no purchase) and any item cap (0 = none).
-int smmRunReserveCap(int mallPrice, int verifiedLimit, int itemCap) {
-	if (mallPrice <= 0 || verifiedLimit <= 0) return 0;
-	int cap = min(2 * mallPrice, verifiedLimit);
+// Only reserve.stock may skip the average-price ceiling (Sacha, 2026-12-14).
+// A current quote is still required. An item cap of zero means no extra limit.
+int smmRunReserveCap(int mallPrice, int itemCap) {
+	if (mallPrice <= 0) return 0;
+	int cap = 2 * mallPrice;
 	return itemCap > 0 ? min(cap, itemCap) : cap;
 }
 
