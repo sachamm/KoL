@@ -1071,6 +1071,59 @@ void testSynthesisGreedAndTurngen() {
 	dietConsumables[0].limit = 10;
 	near(smmDietPlannedPrice("peppermint sprout"), 600.0, "smmDietPlannedPrice resolves synthA candy price");
 	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0, "smmDietPlannedPrice resolves synthB candy price");
+
+	// Regression: candy appearing earlier in dietConsumables (as a food/chocolate) with a stale price
+	// gets synced when Synthesis: Greed refreshes so smmDietPlannedPrice never returns a stale ceiling.
+	clear(dietConsumables);
+	smmDietAdd(toy("Crimbo candied pecan", 1, "food", 1, 0, 0, 100)); // earlier index, stale price 100
+	smmDietAdd(synth); // later index, synthB = "Crimbo candied pecan" @ 900
+	smmDietSyncCandyPrice("Crimbo candied pecan", 900.0);
+	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0,
+		"smmDietSyncCandyPrice updates earlier direct candy entry so smmDietPlannedPrice returns refreshed price (900, not stale 100)");
+	near(dietConsumables[0].price, 900.0, "earlier direct consumable entry holds synced live price");
+	clear(dietConsumables);
+	smmDietAdd(synth);
+	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
+
+	// Regression: live refresh flipping a previously buyable synthesis candy to owned-only
+	// clamps cap to spares (or drops when spares are insufficient) and enforces Pricegun cap.
+	SmmDietSynthCandyUpdate flipDiff = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, true, 0, 0.0, 3, false);
+	check(!flipDiff.drop && flipDiff.flippedOwned && flipDiff.cap == 3,
+		"buyable synth candy flipping to live owned-only caps casts to spares (3)");
+	SmmDietSynthCandyUpdate flipSame = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, true, 0, 0.0, 5, true);
+	check(!flipSame.drop && flipSame.flippedOwned && flipSame.cap == 2,
+		"same-candy buyable pair flipping to live owned-only caps casts to floor(5/2) = 2");
+	SmmDietSynthCandyUpdate flipDry = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, true, 0, 0.0, 1, true);
+	check(flipDry.drop, "same-candy pair flipping to owned-only with only 1 spare drops");
+	SmmDietSynthCandyUpdate capDrop = smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 0, false);
+	check(capDrop.drop, "buyable synth candy above Pricegun +10% with 0 spares drops");
+	SmmDietSynthCandyUpdate capOwned = smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 4, false);
+	check(!capOwned.drop && capOwned.flippedOwned && capOwned.cap == 4 && capOwned.price == 1000.0,
+		"buyable synth candy above Pricegun +10% with 4 spares flips to owned-only at floor(avg)");
+	SmmDietSynthCandyUpdate capBuy = smmDietEvalSynthCandyRefresh(false, true, false, 1050.0, true, 0, 1000.0, 0, false);
+	check(!capBuy.drop && !capBuy.flippedOwned, "buyable synth candy within Pricegun +10% stays buyable");
+
+	// Regression: smmDietApplySynthPair resets all pair fields when switching to a fallback pair
+	DietItem repickItem = smmDietNewItem(kSmmDietSynthGreedName);
+	repickItem.owned = true;
+	repickItem.synthOwnedA = true;
+	repickItem.synthOwnedB = true;
+	SmmDietSynthPair fallbackPair = new SmmDietSynthPair();
+	fallbackPair.ok = true; fallbackPair.a = altA; fallbackPair.b = altB;
+	fallbackPair.priceA = 1000.0; fallbackPair.priceB = 1200.0;
+	fallbackPair.owned = false; fallbackPair.ownedA = false; fallbackPair.ownedB = false; fallbackPair.limit = 0;
+	smmDietApplySynthPair(repickItem, fallbackPair, 12);
+	check(repickItem.synthA == altA.name && repickItem.synthB == altB.name && !repickItem.owned
+		&& !repickItem.synthOwnedA && !repickItem.synthOwnedB && repickItem.limit == 12 && repickItem.price == 2200.0,
+		"smmDietApplySynthPair cleanly replaces rejected synthesis pair and resets ownership/limits");
+
+	// Regression: shared complex candy consumed both directly and in Synthesis: Greed must not double-subtract spares
+	DietItem [int] sharedList;
+	sharedList[0] = toy("Crimbo candied pecan", 1, "food", 1, 0, 0, 900);
+	sharedList[1] = synth;
+	int [string] sharedUnits = {"Crimbo candied pecan": 2, kSmmDietSynthGreedName: 3};
+	near(smmDietPlanPurchaseCost(sharedUnits, sharedList, "spareThreeSynth"), 1800.0,
+		"candy consumed both directly (2) and in Synthesis: Greed (3) shares its 3 spares once -> buys 2 remaining (1800)");
 	// Purchase cost subtracts owned spare copies of both candies
 	int [string] tenGreed = {kSmmDietSynthGreedName: 10};
 	near(smmDietPlanPurchaseCost(tenGreed, dietConsumables, "spareNone"), 15000.0, "Synthesis: Greed purchase cost with 0 spares is 10 * (600 + 900)");

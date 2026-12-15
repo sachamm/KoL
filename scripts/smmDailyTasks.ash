@@ -339,6 +339,8 @@ string smmDTYachtzeeAccessReady() {
 	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
 	if (!yachtzee.active) return yachtzee.reason;
 	if (!yachtzee.needTicket) return "Spring Break Beach is already open";
+	if (smmDLYachtzeeSpareTickets() <= 0 && smmSpendStarted() && smmSpendBudget() < ceil(yachtzee.ticketCost))
+		return "shared spending allowance (" + smmSpendBudget() + ") cannot fund Spring Break Beach ticket (" + round(yachtzee.ticketCost) + ")";
 	return "";
 }
 
@@ -351,12 +353,14 @@ void smmDTYachtzeeAccess() {
 	if (spares > 0) {
 		if (item_amount(ticket) < 1) {
 			string [string] saved;
-			foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit", "\\|")
+			foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithShop|autoSatisfyWithStash|buyScript|autoBuyPriceLimit", "\\|")
 				saved[prop] = get_property(prop);
 			try {
 				set_property("autoSatisfyWithMall", "false");
 				set_property("autoSatisfyWithNPCs", "false");
 				set_property("autoSatisfyWithCoinmasters", "false");
+				set_property("autoSatisfyWithShop", "false");
+				set_property("autoSatisfyWithStash", "false");
 				set_property("buyScript", "");
 				set_property("autoBuyPriceLimit", "-1");
 				boolean got = retrieve_item(1, ticket);
@@ -372,14 +376,15 @@ void smmDTYachtzeeAccess() {
 		float avg = smmSpendAveragePrice(ticket);
 		int cap = smmDLYachtzeeTicketBuyCap(avg, smmDSettingInt("yachtzeeTicketCap"), yachtzee.usable,
 			to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
+		int buyCap = smmSpendStarted() ? min(cap, smmSpendBudget()) : cap;
 		int price = mall_price(ticket);
-		if (cap <= 0 || price <= 0 || price > cap) {
-			print("smmDaily: yachtzee.access: Spring Break Beach ticket price (" + price + ") exceeds cap (" + cap + "); skipping.", "orange");
+		if (buyCap <= 0 || price <= 0 || price > buyCap) {
+			print("smmDaily: yachtzee.access: Spring Break Beach ticket price (" + price + ") exceeds cap/allowance (" + buyCap + "); skipping.", "orange");
 			return;
 		}
-		int bought = buy(1, ticket, cap);
+		int bought = smmSpendGuardedBuy(1, ticket, buyCap, "Spring Break Beach ticket for Yachtzee");
 		if (bought < 1) {
-			print("smmDaily: yachtzee.access: could not buy a Spring Break Beach ticket at cap " + cap + ".", "orange");
+			print("smmDaily: yachtzee.access: could not buy a Spring Break Beach ticket at cap " + buyCap + ".", "orange");
 			return;
 		}
 	}

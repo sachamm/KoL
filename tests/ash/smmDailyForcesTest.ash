@@ -379,6 +379,49 @@ void main() {
  check(yBound.active && yBound.usable == 10 && yBound.netGain == 100000.0,
   "remaining adventure budget (10) bounds usable Yachtzee forces and net gain accurately");
 
+ // Pending diet turn estimate before diet.pregarbo (PR #338 review)
+ check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true) == 131,
+  "low pre-diet adventures (5) with open stomach/liver (15+19) and pending diet yield conservative turn budget (131)");
+ check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, false) == 0,
+  "without pending diet, low adventures clamp strictly to max(0, adv - leaveTurns)");
+ check(smmDLYachtzeeTurnBudget(5, 10, 0, 0, false, true) == 0,
+  "full organs with pending diet add 0 pending turns and clamp strictly to my_adventures");
+ check(smmDLYachtzeeTurnBudget(50, 10, 15, 19, true, true) == 0,
+  "overdrunk character always has 0 Yachtzee turn budget");
+ SmmDLYachtzeePlan yPreDiet = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15,
+  smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true), true, 0, true, 200000, 200000, 300000, 45000, 15000);
+ check(yPreDiet.active && yPreDiet.usable == 14 && yPreDiet.netGain == 220000.0,
+  "pending diet capacity keeps Yachtzee active even when pre-diet adventures are low");
+
+ // Buy fence disables closed-beach ticket purchase when 0 spares are owned, but still allows owned spares and charters
+ SmmDLYachtzeePlan yFenced = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, true, 0, false, 200000, 200000, 300000, 45000, 15000);
+ check(!yFenced.active && yFenced.reason.contains_text("no-buy fence"),
+  "buy fence with 0 spare tickets evaluates Yachtzee inactive so fishing and yachtzee.access stay consistent");
+ check(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, true, 2, false, 200000, 200000, 300000, 45000, 15000).active,
+  "buy fence still allows Yachtzee when spare tickets are owned");
+ check(smmDLYachtzeeEvaluate(true, true, false, true, false, 14, 15, 14, true, 0, false, 0, 0, 300000, 45000, 15000).active,
+  "buy fence still allows Yachtzee with a permanent charter");
+
+ // Dry-mode garbo is not pending and must not activate Yachtzee
+ fresh();
+ smmDSet("smm.daily.mode", "plan");
+ smmDSet("smm.daily.task.garbo", "dry");
+ check(smmDTaskWanted("garbo") && !smmDGarboPending(),
+  "garbo=dry is wanted but not pending");
+ SmmDLYachtzeePlan yDryGarbo = smmDLYachtzeePlanNow();
+ check(!yDryGarbo.active && yDryGarbo.reason.contains_text("not pending"),
+  "garbo=dry evaluates Yachtzee inactive so tickets are never bought and forced.nc is never deferred");
+
+ // Structural checks: guarded ticket buy, shop/stash exclusion, and TakerSpace choice check
+ string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
+ check(contains_text(tasksSrc, "smmSpendGuardedBuy(1, ticket, buyCap, \"Spring Break Beach ticket for Yachtzee\")"),
+  "yachtzee.access buys one-day tickets through smmSpendGuardedBuy so the shared half-net spending cap applies");
+ check(contains_text(tasksSrc, "autoSatisfyWithShop") && contains_text(tasksSrc, "autoSatisfyWithStash"),
+  "yachtzee.access disables autoSatisfyWithShop and autoSatisfyWithStash when retrieving owned tickets");
+ string workshedSrc = file_to_buffer("scripts/smmWorksheds.ash").to_string();
+ check(contains_text(workshedSrc, "return !handling_choice() && get_property(\"_takerSpaceSuppliesDelivered\").to_boolean();"),
+  "smmWorkshedCollectTakerSpace verifies !handling_choice() before returning true");
+
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);
 }

@@ -149,15 +149,15 @@ int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, floa
 	return max(0, min(min(smmPriceCap(average), hardCap), profitCap));
 }
 
-SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboWanted, boolean accessAllowed,
+SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
 		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, boolean canBreathe,
-		int ownedSpareTickets, float ticketPrice, float ticketAverage, int ticketHardCap,
+		int ownedSpareTickets, boolean buyAllowed, float ticketPrice, float ticketAverage, int ticketHardCap,
 		float yachtzeeValue, float riftValue) {
 	SmmDLYachtzeePlan plan;
 	plan.forces = max(0, forces);
 	plan.fishy = max(0, fishy);
 	if (!enabled) { plan.reason = "smm.daily.yachtzee is false"; return plan; }
-	if (!garboWanted) { plan.reason = "garbo task is off"; return plan; }
+	if (!garboPending) { plan.reason = "garbo task is not pending"; return plan; }
 	if (!canBreathe) { plan.reason = "cannot breathe underwater for Yachtzee"; return plan; }
 	if (plan.forces <= 0) { plan.reason = "no forced noncombats left"; return plan; }
 	if (plan.fishy <= 0) { plan.reason = "no Fishy turns available for Yachtzee"; return plan; }
@@ -176,6 +176,7 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboWanted, bo
 			if (oppCost <= 0.0) { plan.reason = "Spring Break Beach ticket value is unknown"; return plan; }
 			plan.ticketCost = oppCost;
 		} else {
+			if (!buyAllowed) { plan.reason = "no-buy fence active and no spare Spring Break Beach ticket owned"; return plan; }
 			if (ticketPrice <= 0.0 || ticketAverage <= 0.0) { plan.reason = "Spring Break Beach ticket mall price or average is unknown"; return plan; }
 			int marketCap = min(smmPriceCap(ticketAverage), ticketHardCap);
 			if (marketCap <= 0 || ticketPrice > marketCap) {
@@ -195,12 +196,21 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboWanted, bo
 	return plan;
 }
 
-SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboWanted, boolean accessAllowed,
+SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
+		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, boolean canBreathe,
+		int ownedSpareTickets, float ticketPrice, float ticketAverage, int ticketHardCap,
+		float yachtzeeValue, float riftValue) {
+	return smmDLYachtzeeEvaluate(enabled, garboPending, accessAllowed, hasCharter, hasTodayAccess,
+		forces, fishy, turnBudget, canBreathe, ownedSpareTickets, true, ticketPrice, ticketAverage,
+		ticketHardCap, yachtzeeValue, riftValue);
+}
+
+SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
 		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy,
 		int ownedSpareTickets, float ticketPrice, float ticketAverage, int ticketHardCap,
 		float yachtzeeValue, float riftValue) {
-	return smmDLYachtzeeEvaluate(enabled, garboWanted, accessAllowed, hasCharter, hasTodayAccess,
-		forces, fishy, max(0, forces), true, ownedSpareTickets, ticketPrice, ticketAverage,
+	return smmDLYachtzeeEvaluate(enabled, garboPending, accessAllowed, hasCharter, hasTodayAccess,
+		forces, fishy, max(0, forces), true, ownedSpareTickets, true, ticketPrice, ticketAverage,
 		ticketHardCap, yachtzeeValue, riftValue);
 }
 
@@ -239,7 +249,7 @@ int smmDLYachtzeeFishyNow() {
 
 int smmDLYachtzeeSpareTickets() {
 	item ticket = $item[one-day ticket to Spring Break Beach];
-	int have = available_amount(ticket);
+	int have = item_amount(ticket) + closet_amount(ticket) + (can_interact() ? storage_amount(ticket) : 0);
 	if (have <= 0) return 0;
 	if (!is_displayable(ticket)) return have;
 	return min(have, smmMuseumSpareCopies(ticket));
@@ -254,15 +264,27 @@ boolean smmDLYachtzeeCanBreatheNow() {
 	return false;
 }
 
+// Conservative sober turn budget for Yachtzee when evaluated before diet.pregarbo
+// (or garbo's own diet). Each remaining stomach/liver point yields at least 4 turns
+// in aftercore; once diet is complete/off or organs are full, bounds strictly to my_adventures().
+int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, int inebrietyLeft, boolean overdrunk, boolean dietPending) {
+	if (overdrunk) return 0;
+	int pendingDietTurns = dietPending ? (max(0, fullnessLeft) + max(0, inebrietyLeft)) * 4 : 0;
+	return max(0, adventures + pendingDietTurns - max(0, leaveTurns));
+}
+
 int smmDLYachtzeeTurnBudgetNow() {
-	if (my_inebriety() > inebriety_limit()) return 0;
-	return max(0, my_adventures() - smmDSettingInt("garboLeaveTurns"));
+	boolean overdrunk = my_inebriety() > inebriety_limit();
+	boolean dietPending = smmDTaskPending("diet.pregarbo") || (smmDGarboPending() && !smmDSettingBool("garboNoDiet"));
+	return smmDLYachtzeeTurnBudget(my_adventures(), smmDSettingInt("garboLeaveTurns"),
+		max(0, fullness_limit() - my_fullness()), max(0, inebriety_limit() - my_inebriety()),
+		overdrunk, dietPending);
 }
 
 SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 	boolean enabled = smmDSettingBool("yachtzee");
-	boolean garboWanted = smmDTaskWanted("garbo");
-	boolean accessWanted = smmDTaskWanted("yachtzee.access");
+	boolean garboPending = smmDGarboPending();
+	boolean accessPending = smmDTaskPending("yachtzee.access");
 	boolean hasCharter = smmDGet("sleazeAirportAlways") == "true";
 	boolean hasToday = smmDGet("_sleazeAirportToday") == "true";
 	int forces = smmDLYachtzeeForcesNow();
@@ -270,15 +292,16 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 	int turnBudget = smmDLYachtzeeTurnBudgetNow();
 	boolean canBreathe = smmDLYachtzeeCanBreatheNow();
 	int spares = (hasCharter || hasToday) ? 0 : smmDLYachtzeeSpareTickets();
+	boolean buyAllowed = smmDGet("smm.daily.buyFence") == "";
 	float price = 0.0;
 	float avg = 0.0;
-	if (enabled && garboWanted && canBreathe && forces > 0 && fishy > 0 && turnBudget > 0 && !hasCharter && !hasToday && accessWanted && !smmDTestMode) {
+	if (enabled && garboPending && canBreathe && forces > 0 && fishy > 0 && turnBudget > 0 && !hasCharter && !hasToday && accessPending && (spares > 0 || buyAllowed) && !smmDTestMode) {
 		item ticket = $item[one-day ticket to Spring Break Beach];
 		price = to_float(mall_price(ticket));
 		avg = smmSpendAveragePrice(ticket);
 	}
-	return smmDLYachtzeeEvaluate(enabled, garboWanted, accessWanted, hasCharter, hasToday, forces, fishy,
-		turnBudget, canBreathe, spares, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
+	return smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, forces, fishy,
+		turnBudget, canBreathe, spares, buyAllowed, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
 }
 
 // dailyGrind() decides this first thing, before breakfast and the route can

@@ -100,7 +100,7 @@ boolean smmWorkshedCollectTakerSpace() {
         if (last_choice() == 1537 && (available_choice_options() contains 2)) run_choice(2);
         else return false;
     }
-    return get_property("_takerSpaceSuppliesDelivered").to_boolean();
+    return !handling_choice() && get_property("_takerSpaceSuppliesDelivered").to_boolean();
 }
 
 boolean smmWorkshedSwitch() {
