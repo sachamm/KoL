@@ -123,6 +123,14 @@ void main() {
     check(takerPlan.valid && takerPlan.quantity["rock"]==0 && takerPlan.quantity["garment"]==1,
         "external reservations on taker.gold leave only the affordable craft");
 
+    // --- Prismatic Beret reservation for garbo (#337) ---
+    check(smmIRReserveBeretForGarbo("","") && smmIRReserveBeretForGarbo("","on"),
+        "Prismatic Beret busks default to reserved for garbo when garbo is active");
+    check(!smmIRReserveBeretForGarbo("","off"),
+        "Prismatic Beret busks remain available to the route when garbo is off");
+    check(!smmIRReserveBeretForGarbo("false","on") && smmIRReserveBeretForGarbo("true","off"),
+        "explicit smm.IR.reserveBeretForGarbo overrides the garbo-task default");
+
     // --- Per-day counter helper & route pools ---
     check(smmIRDayCount("testMoreCounter")==0,"unset day counter starts at zero");
     check((livePools contains "route.leafCrafts") && livePools["route.leafCrafts"].remaining==5

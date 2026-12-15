@@ -30,6 +30,25 @@ string smmWorkshedContext() {
         +":"+get_property("trainsetPosition")+":"+get_property("trainsetConfiguration");
 }
 
+boolean [item] kSmmWorkshedAllowed = $items[
+    model train set,
+    TakerSpace letter of Marque,
+    Asdon Martin keyfob (on ring),
+    cold medicine cabinet,
+    diabolic pizza cube,
+    portable Mayo Clinic
+];
+
+item smmWorkshedDefaultFallback(item current, string configuredTarget) {
+    string clean = to_lower_case(configuredTarget);
+    if (clean == "keep" || clean == "none") return current;
+    if (configuredTarget != "") {
+        item want = configuredTarget.to_item();
+        if (kSmmWorkshedAllowed contains want) return want;
+    }
+    return current == $item[Asdon Martin keyfob (on ring)] ? $item[model train set] : current;
+}
+
 item smmWorkshedTarget(item fallback) {
     string file=get_property("smm.workshed.valuesFile");
     if (file=="") return fallback;
@@ -44,26 +63,61 @@ item smmWorkshedTarget(item fallback) {
     return smmWorkshedPick(get_workshed(),values,owned,horizon,smmWorkshedContext(),now_to_int()/1000,days*86400);
 }
 
-string smmWorkshedReady() {
-    if (get_property("_workshedItemUsed").to_boolean()) return "the workshed was already changed today";
-    item fallback=get_workshed()==$item[Asdon Martin keyfob (on ring)] ? $item[model train set] : get_workshed();
-    item target=smmWorkshedTarget(fallback);
+string smmWorkshedReadyFrom(boolean usedToday, item current, item target, int ownedCopies, boolean takerDelivered, boolean usingValuesFile) {
+    if (usedToday) return "the workshed was already changed today";
     if (target==$item[none]) return "workshed values need a fresh evidenced baseline and matching horizon/context";
-    if (target==get_workshed()) return "the installed workshed is preferred";
-    if (item_amount(target)+closet_amount(target)<1) return "the preferred workshed is not owned in inventory/closet";
-    if (get_workshed()==$item[TakerSpace letter of Marque] && !get_property("_takerSpaceSuppliesDelivered").to_boolean()) return "collect the TakerSpace delivery before replacing it";
+    if (target==current) return "the installed workshed is preferred";
+    if (ownedCopies<1) return "the preferred workshed is not owned in inventory/closet/storage";
+    if (usingValuesFile && current==$item[TakerSpace letter of Marque] && !takerDelivered) return "collect the TakerSpace delivery before replacing it";
     return "";
+}
+
+string smmWorkshedReady() {
+    item current=get_workshed();
+    item fallback=smmWorkshedDefaultFallback(current, get_property("smm.workshed.target"));
+    item target=smmWorkshedTarget(fallback);
+    int owned=target==$item[none] ? 0 : item_amount(target)+closet_amount(target)+storage_amount(target);
+    return smmWorkshedReadyFrom(
+        get_property("_workshedItemUsed").to_boolean(),
+        current,
+        target,
+        owned,
+        get_property("_takerSpaceSuppliesDelivered").to_boolean(),
+        get_property("smm.workshed.valuesFile")!=""
+    );
+}
+
+boolean smmWorkshedCollectTakerSpace() {
+    if (get_workshed()!=$item[TakerSpace letter of Marque]) return true;
+    if (get_property("_takerSpaceSuppliesDelivered").to_boolean()) return true;
+    if (my_id()<1 || current_round()>0 || handling_choice()) return false;
+    visit_url("campground.php?action=workshed");
+    if (handling_choice()) {
+        if (available_choice_options() contains 2) run_choice(2);
+        else visit_url("main.php", false);
+    }
+    return get_property("_takerSpaceSuppliesDelivered").to_boolean();
 }
 
 boolean smmWorkshedSwitch() {
     if (smmWorkshedReady()!="" || current_round()>0 || handling_choice()) return false;
-    item target=smmWorkshedTarget(get_workshed()==$item[Asdon Martin keyfob (on ring)] ? $item[model train set] : get_workshed());
+    item fallback=smmWorkshedDefaultFallback(get_workshed(), get_property("smm.workshed.target"));
+    item target=smmWorkshedTarget(fallback);
+    if (get_workshed()==$item[TakerSpace letter of Marque] && !get_property("_takerSpaceSuppliesDelivered").to_boolean()) {
+        if (!smmWorkshedCollectTakerSpace()) return false;
+    }
     if (get_workshed()==$item[Asdon Martin keyfob (on ring)]) {
         int duration=get_property("smm.dailyGrind.asdonTurns")=="" ? 600 : max(1,get_property("smm.dailyGrind.asdonTurns").to_int());
         if (!fueled_asdonmartin("observantly",duration) || have_effect($effect[Driving Observantly])<duration) return false;
     }
     if (smmWorkshedReady()!="" || smmWorkshedTarget(target)!=target) return false;
-    if (item_amount(target)<1 && !take_closet(1,target)) return false;
+    if (item_amount(target)<1) {
+        if (closet_amount(target)>0) {
+            if (!take_closet(1,target)) return false;
+        } else if (storage_amount(target)>0) {
+            if (!take_storage(1,target)) return false;
+        } else return false;
+    }
     int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
     boolean installed=use(1,target);
     return installed && get_workshed()==target && get_property("_workshedItemUsed").to_boolean()

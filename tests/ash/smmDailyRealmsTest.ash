@@ -73,6 +73,18 @@ void main() {
  check(smmWorkshedPick(current,values,owned,101,"fixture",1100,1000)==$item[none],"a different remaining horizon requires a new baseline");
  check(smmWorkshedPick(current,values,owned,100,"changed",1100,1000)==$item[none],"changed supplies or train state invalidate the comparison");
  check(smmWorkshedPick(current,values,owned,100,"fixture",900,1000)==$item[none] && smmWorkshedPick(current,values,owned,100,"fixture",3000,1000)==$item[none],"future and stale measurements cannot authorize a switch");
+ // Direct smm.workshed.target support (TakerSpace -> model train set after daily delivery)
+ item asdon=$item[Asdon Martin keyfob (on ring)];
+ check(smmWorkshedDefaultFallback(taker,"model train set")==current,"configured target switches TakerSpace to model train set");
+ check(smmWorkshedDefaultFallback(asdon,"model train set")==current,"configured target switches Asdon Martin to model train set");
+ check(smmWorkshedDefaultFallback(taker,"")==taker && smmWorkshedDefaultFallback(asdon,"")==current,"blank target preserves legacy Asdon-only fallback");
+ check(smmWorkshedDefaultFallback(taker,"keep")==taker && smmWorkshedDefaultFallback(asdon,"none")==asdon,"keep/none preserves installed workshed");
+ check(smmWorkshedDefaultFallback(taker,"seal tooth")==taker,"non-workshed target falls back safely");
+ check(smmWorkshedReadyFrom(false,taker,current,1,false,false)=="","direct target mode allows TakerSpace swap (switch collects delivery first)");
+ check(smmWorkshedReadyFrom(false,taker,current,1,false,true)!="","values-file mode still requires TakerSpace delivery before swap");
+ check(smmWorkshedReadyFrom(true,taker,current,1,true,false)!="","already-used workshed swap is refused");
+ check(smmWorkshedReadyFrom(false,current,current,1,true,false)!="","already-installed target is a no-op");
+ check(smmWorkshedReadyFrom(false,taker,current,0,true,false)!="","unowned target workshed is refused");
     item target=$item[Red Roger's reliquary];
     check(smmDailyRealmProblem(true,target,3,4,true)=="","one new reward and a confirmed finish satisfy the postcondition");
     check(smmDailyRealmProblem(true,target,3,3,true)!="","old owned rewards cannot confirm a new voyage");

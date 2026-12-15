@@ -92,6 +92,8 @@ int spareTwoPlainFood(string name) { return name == "plain food" ? 2 : 0; }
 int spareTwoFineFood(string name) { return name == "fine food" ? 2 : 0; }
 int spareFourEach(string name) { return 4; }
 int spareAll(string name) { return 23; }
+int spareThreeSynth(string name) { return name == "peppermint sprout" || name == "Crimbo candied pecan" ? 3 : 0; }
+int spareFiveSameSynth(string name) { return name == "peppermint sprout" ? 5 : 0; }
 
 // with nothing left in the budget, sausages are limited to the free ones
 string grind(int free) {
@@ -918,6 +920,205 @@ void testPocketWish() {
 		"smmDietUsePocketWish() cleans up choice 1267 if still open");
 }
 
+void testSynthesisGreedAndTurngen() {
+	// --- Sweet Synthesis: Greed helpers ---
+	check(smmDietSynthesisGreedEnabled("") && smmDietSynthesisGreedEnabled("true") && smmDietSynthesisGreedEnabled(" TRUE "),
+		"Synthesis: Greed is enabled by default and for true");
+	check(!smmDietSynthesisGreedEnabled("false") && !smmDietSynthesisGreedEnabled(" FALSE "),
+		"Synthesis: Greed can be disabled via setting");
+	check(smmDietSynthesisGreedCasts(450, 0, 15) == 15, "450 target turns with 0 active -> 15 casts");
+	check(smmDietSynthesisGreedCasts(450, 120, 15) == 11, "450 target turns with 120 active -> 11 casts");
+	check(smmDietSynthesisGreedCasts(450, 450, 15) == 0 && smmDietSynthesisGreedCasts(450, 500, 15) == 0,
+		"already at or above target turns -> 0 casts");
+	check(smmDietSynthesisGreedCasts(450, 0, 10) == 10 && smmDietSynthesisGreedCasts(0, 0, 15) == 0,
+		"maxCasts and zero target clamp Greed casts");
+
+	// Pick cheapest valid Synthesis: Greed complex-candy pair from real KoLmafia candies
+	item [int] realComplex;
+	foreach it in $items[] {
+		if (it.candy_type == "complex" && count(realComplex) < 30) realComplex[count(realComplex)] = it;
+	}
+	item greedA = $item[none];
+	item greedB = $item[none];
+	for (int i = 0; i < count(realComplex) && greedA == $item[none]; i++) {
+		for (int j = i; j < count(realComplex); j++) {
+			if (sweet_synthesis_result(realComplex[i], realComplex[j]) == $effect[Synthesis: Greed]) {
+				greedA = realComplex[i];
+				greedB = realComplex[j];
+				break;
+			}
+		}
+	}
+	check(greedA != $item[none] && greedB != $item[none], "found a valid real complex-candy pair for Synthesis: Greed");
+	item [int] pickList = {greedA, greedB};
+	float [item] pickPrices;
+	pickPrices[greedA] = 500.0;
+	pickPrices[greedB] = 800.0;
+	boolean [item] pickOwned;
+	int [item] pickSpares;
+	SmmDietSynthPair picked = smmDietPickSynthesisPair(pickList, pickPrices, pickOwned, pickSpares, $effect[Synthesis: Greed]);
+	check(picked.ok && sweet_synthesis_result(picked.a, picked.b) == $effect[Synthesis: Greed],
+		"smmDietPickSynthesisPair finds valid Synthesis: Greed pair");
+	// Owned-only pair with insufficient spares is rejected
+	pickOwned[greedA] = true;
+	pickSpares[greedA] = greedA == greedB ? 1 : 0;
+	SmmDietSynthPair rejected = smmDietPickSynthesisPair(pickList, pickPrices, pickOwned, pickSpares, $effect[Synthesis: Greed]);
+	check(!rejected.ok, "owned-only synthesis candy without enough spares is rejected");
+	pickSpares[greedA] = greedA == greedB ? 4 : 2;
+	SmmDietSynthPair bounded = smmDietPickSynthesisPair(pickList, pickPrices, pickOwned, pickSpares, $effect[Synthesis: Greed]);
+	check(bounded.ok && bounded.limit == 2, "owned-only synthesis candy bounds cast limit to spare pairs: " + bounded.limit);
+
+	// End-to-end diet optimization with Synthesis: Greed vs spleen turngen
+	clear(dietConsumables);
+	DietItem synth = smmDietNewItem(kSmmDietSynthGreedName);
+	synth.type = "spleen";
+	synth.hasSize = true;
+	synth.size = dtoSize(0, 0, 1);
+	synth.effectName = kSmmDietSynthGreedName;
+	synth.effectTurns = 30;
+	synth.effectValue = 27000;
+	synth.effectvalue = 27000;
+	synth.price = 1500;
+	synth.synthA = "peppermint sprout";
+	synth.synthB = "Crimbo candied pecan";
+	synth.synthPriceA = 600;
+	synth.synthPriceB = 900;
+	synth.limit = 10;
+	smmDietAdd(synth);
+	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
+	dietSemirareValue = 30000;
+
+	DietSettings sSynth = toySettings(4500);
+	sSynth.organs = dtoSize(0, 0, 15);
+	sSynth.base = dtoSize(0, 0, 13); // 2 extra spleen from gear in phase 3
+	sSynth.overdrinkCandidates = false;
+	DietPlan pSynth = smmDietPlanDay(sSynth, false);
+	int [string] uSynth = smmDietPlanUnits(pSynth);
+	check(uSynth[kSmmDietSynthGreedName] == 10, "optimizer selects all 10 Synthesis: Greed casts over lower-ROI spleen turngen: " + uSynth[kSmmDietSynthGreedName]);
+	boolean synthAllPhase1 = false;
+	foreach i, r in pSynth.rows {
+		if (r.name == kSmmDietSynthGreedName) {
+			synthAllPhase1 = pSynth.parts[i, 1] == 10 && pSynth.parts[i, 3] == 0;
+		}
+	}
+	check(synthAllPhase1, "Synthesis: Greed stays in phase 1 even when phase 3 gear adds spleen capacity");
+	near(smmDietPlannedPrice("peppermint sprout"), 600.0, "smmDietPlannedPrice resolves synthA candy price");
+	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0, "smmDietPlannedPrice resolves synthB candy price");
+	// Purchase cost subtracts owned spare copies of both candies
+	int [string] tenGreed = {kSmmDietSynthGreedName: 10};
+	near(smmDietPlanPurchaseCost(tenGreed, dietConsumables, "spareNone"), 15000.0, "Synthesis: Greed purchase cost with 0 spares is 10 * (600 + 900)");
+	near(smmDietPlanPurchaseCost(tenGreed, dietConsumables, "spareThreeSynth"), 10500.0, "Synthesis: Greed purchase cost subtracts 3 spare pairs -> 7 * 1500");
+	// Identical candy pair (a == b) requires 2 candies per cast
+	DietItem [int] sameSynthList;
+	DietItem sameSynth = smmDietNewItem(kSmmDietSynthGreedName);
+	sameSynth.type = "spleen";
+	sameSynth.synthA = "peppermint sprout";
+	sameSynth.synthB = "peppermint sprout";
+	sameSynth.synthPriceA = 500;
+	sameSynth.synthPriceB = 500;
+	sameSynth.price = 1000;
+	sameSynth.limit = 10;
+	sameSynthList[0] = sameSynth;
+	int [string] fourGreed = {kSmmDietSynthGreedName: 4};
+	near(smmDietPlanPurchaseCost(fourGreed, sameSynthList, "spareFiveSameSynth"), 1500.0, "same-candy pair with 5 spares buys 3 remaining candies (8 - 5 = 3 * 500)");
+	smmDietRestrictToOwned(sameSynthList, "spareFiveSameSynth");
+	check(count(sameSynthList) == 1 && sameSynthList[0].limit == 2 && sameSynthList[0].owned, "zero-budget restrict caps same-candy Synthesis: Greed to floor(5/2) = 2 casts");
+	DietItem [int] zeroSynthList;
+	DietItem zeroSynth = smmDietNewItem(kSmmDietSynthGreedName);
+	zeroSynth.type = "spleen";
+	zeroSynth.synthA = "peppermint sprout";
+	zeroSynth.synthB = "peppermint sprout";
+	zeroSynth.synthPriceA = 500;
+	zeroSynth.synthPriceB = 500;
+	zeroSynth.price = 1000;
+	zeroSynth.limit = 10;
+	zeroSynthList[0] = zeroSynth;
+	smmDietRestrictToOwned(zeroSynthList, "spareNone");
+	check(count(zeroSynthList) == 0, "zero-budget restrict removes Synthesis: Greed when no spare candy pairs exist");
+
+	// --- Diminishing-return turngen: extra time, clock, LOV Extraterrestrial Chocolate ---
+	clear(dietConsumables);
+	DietSettings sTurn = toySettings(5000);
+	sTurn.organs = dtoSize(0, 0, 0);
+	sTurn.base = dtoSize(0, 0, 0);
+	sTurn.overdrinkCandidates = false;
+	sTurn.extraTimeUsed = 0;
+	sTurn.clocksUsed = 0;
+	sTurn.chocLove = 0;
+	smmDietAdd(toy("extra time", 0, "", 0, 0, 0, 6000)); // 5*5000=25k (yes), 3*5000=15k (yes), 1*5000=5k (no)
+	smmDietAdd(toy("clock", 0, "", 0, 0, 0, 4000));      // 3*5000=15k (yes), 2*5000=10k (yes)
+	DietItem love = toy("LOV Extraterrestrial Chocolate", 0, "", 0, 0, 0, 5);
+	love.owned = true;
+	love.limit = 2; // only 2 spare copies owned -> caps 3/2/1 tiers to 2 uses (5 turns)
+	smmDietAdd(love);
+	DietResult rTurn = smmDietOptimize(sTurn);
+	int [string] uTurn;
+	float turnSum = 0;
+	foreach i, row in rTurn.rows { uTurn[row.name] += row.amount; turnSum += row.turns; }
+	check(uTurn["extra time"] == 2, "extra time takes only the 2 profitable tiers (5 and 3 adv) at 6,000 Meat: " + uTurn["extra time"]);
+	check(uTurn["clock"] == 2, "clock takes both profitable tiers (3 and 2 adv): " + uTurn["clock"]);
+	check(uTurn["LOV Extraterrestrial Chocolate"] == 2, "LOV Extraterrestrial Chocolate is bounded by owned spare copies (2): " + uTurn["LOV Extraterrestrial Chocolate"]);
+	near(turnSum, 18.0, "extra time (8) + clock (5) + 2x LOV chocolate (5) = 18 turns");
+	sTurn.extraTimeUsed = 1;
+	sTurn.clocksUsed = 1;
+	sTurn.chocLove = 2;
+	DietResult rTurnUsed = smmDietOptimize(sTurn);
+	int [string] uTurnUsed;
+	foreach i, row in rTurnUsed.rows uTurnUsed[row.name] += row.amount;
+	check(uTurnUsed["extra time"] == 1 && uTurnUsed["clock"] == 1 && uTurnUsed["LOV Extraterrestrial Chocolate"] == 1,
+		"daily counters skip already-used tiers for extra time, clock and LOV chocolate");
+
+	// --- Food helpers: whet stone (+1 adv) and mini kiwi aioli (+1 adv/fullness) ---
+	dtoS = toySettings(5000);
+	dtoS.classid = 2;
+	bounds(ranged("big meal", "food", "", 5, 0), $strings[whet stone, mini kiwi aioli, special seasoning], 19.0, 21.0,
+		"5-fullness food with whet stone (+1), mini kiwi aioli (+5), and Special Seasoning (+1)");
+	clear(dietConsumables);
+	smmDietAdd(toy("big meal", 20, "food", 5, 0, 0, 10000));
+	smmDietAdd(toy("tiny snack", 4, "food", 1, 0, 0, 2000));
+	smmDietAdd(toy("whet stone", 0, "", 0, 0, 0, 2000));       // < 5,000 -> used on all food
+	smmDietAdd(toy("mini kiwi aioli", 0, "", 0, 0, 0, 10000)); // > 1*5,000 (skip on 1-full), < 5*5,000 (use on 5-full)
+	DietSettings sHelp = toySettings(5000);
+	sHelp.organs = dtoSize(5, 0, 0);
+	sHelp.base = dtoSize(5, 0, 0);
+	sHelp.overdrinkCandidates = false;
+	DietPlan pBig = smmDietPlanDay(sHelp, false);
+	int [string] uBig = smmDietPlanUnits(pBig);
+	check(uBig["big meal"] == 1 && uBig["whet stone"] == 1 && uBig["mini kiwi aioli"] == 1,
+		"5-fullness food equips both whet stone and mini kiwi aioli when profitable: " + unitList(uBig));
+	sHelp.organs = dtoSize(1, 0, 0);
+	sHelp.base = dtoSize(1, 0, 0);
+	DietPlan pTiny = smmDietPlanDay(sHelp, false);
+	int [string] uTiny = smmDietPlanUnits(pTiny);
+	check(uTiny["tiny snack"] == 1 && uTiny["whet stone"] == 1 && uTiny["mini kiwi aioli"] == 0,
+		"1-fullness food uses whet stone (2k < 5k) but skips overpriced mini kiwi aioli (10k > 5k): " + unitList(uTiny));
+
+	// --- Aug. 16th: Roller Coaster Day! (-1 fullness skill extender) ---
+	check(smmDietAug16Available(true, false, 4, false, 1), "Aug. 16th available with skill, <5 casts, and planner allowance");
+	check(!smmDietAug16Available(true, false, 5, false, 1), "Aug. 16th unavailable at 5 casts on other calendar days");
+	check(smmDietAug16Available(true, false, 5, true, 1), "Aug. 16th stays available on August 16 even at 5 casts");
+	check(!smmDietAug16Available(true, true, 0, true, 1) && !smmDietAug16Available(false, false, 0, true, 1) && !smmDietAug16Available(true, false, 0, true, 0),
+		"Aug. 16th respects already-cast flag, skill ownership, and planner allowance");
+	clear(dietConsumables);
+	smmDietAdd(toy("small food", 6, "food", 1, 0, 0, 2000));
+	DietItem aug16 = smmDietNewItem(kSmmDietAug16Name);
+	aug16.type = "extender";
+	aug16.hasSize = true;
+	aug16.size = dtoSize(-1, 0, 0);
+	aug16.limit = 1;
+	aug16.price = 1;
+	aug16.owned = true;
+	smmDietAdd(aug16);
+	DietSettings sAug = toySettings(5000);
+	sAug.organs = dtoSize(1, 0, 0);
+	sAug.base = dtoSize(1, 0, 0);
+	sAug.overdrinkCandidates = false;
+	DietPlan pAug = smmDietPlanDay(sAug, false);
+	int [string] uAug = smmDietPlanUnits(pAug);
+	check(uAug["small food"] == 2 && uAug[kSmmDietAug16Name] == 0,
+		"Aug. 16th extends stomach by 1 for a second food without appearing as a purchasable item: " + unitList(uAug));
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -947,6 +1148,7 @@ void main() {
 	testReservedOrgans();
 	testThreeSheetsRolloverBonus();
 	testPocketWish();
+	testSynthesisGreedAndTurngen();
 	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
 	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
 	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");

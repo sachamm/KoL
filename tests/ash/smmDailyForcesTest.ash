@@ -306,6 +306,58 @@ void main() {
  // Clara's bell pool entry is guarded on available_amount() > 0 (unowned while logged out)
  check(!smmDTPoolOwned(smmDTParsePool("Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force")), "unowned Clara's bell is gated by available_amount() > 0");
 
+ // --- Yachtzee-first forced-NC & Fishy routing (#337) -----------------------
+ check(smmDLYachtzeeFishyTurns(5, true, false, "ice", false) == 45, "Fishy turns combine active (5) + fishy pipe (10) + Skate Park ice (30)");
+ check(smmDLYachtzeeFishyTurns(5, true, true, "war", false) == 5, "used fishy pipe and non-ice Skate Park add 0 Fishy turns");
+ check(smmDLYachtzeeFishyTurns(0, true, false, "ice", true) == 10, "used Skate Park buff adds 0 Fishy turns while unused pipe adds 10");
+ check(smmDLYachtzeeForces(5, 3, 6, 3, 1) == 18, "Yachtzee forces sum spikes + Avalanches + Fiesta Exits + Tuba + Clara's bell");
+
+ // Charter/already-open access activates Yachtzee with 0 ticket cost
+ SmmDLYachtzeePlan yCharter = smmDLYachtzeeEvaluate(true, true, false, true, false, 14, 20, 0, 0, 0, 300000, 45000, 15000);
+ check(yCharter.active && !yCharter.needTicket && yCharter.usable == 14 && yCharter.netGain == 420000.0,
+  "permanent charter activates Yachtzee with 0 ticket cost even if yachtzee.access task is off");
+
+ // Profitable mall ticket within Pricegun cap and hard cap activates Yachtzee
+ SmmDLYachtzeePlan yBuy = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000);
+ check(yBuy.active && yBuy.needTicket && yBuy.usable == 14 && yBuy.ticketCost == 210000.0 && yBuy.netGain == 210000.0,
+  "profitable ticket under Pricegun +10% and hard cap activates Yachtzee");
+
+ // Owned spare ticket prices at average opportunity cost and activates when net positive
+ SmmDLYachtzeePlan yOwned = smmDLYachtzeeEvaluate(true, true, true, false, false, 10, 10, 4, 250000, 200000, 300000, 45000, 15000);
+ check(yOwned.active && yOwned.needTicket && yOwned.ticketCost == 200000.0 && yOwned.netGain == 100000.0,
+  "owned spare ticket activates Yachtzee when gain exceeds average opportunity cost");
+
+ // Too few forces/Fishy to cover ticket falls back to Shadow Rift
+ SmmDLYachtzeePlan yUnprof = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 5, 0, 200000, 200000, 300000, 45000, 15000);
+ check(!yUnprof.active && yUnprof.reason.contains_text("does not cover"),
+  "5 Fishy turns (150k gain) cannot justify a 200k ticket -> falls back to Shadow Rift");
+
+ // Overpriced ticket (above smmPriceCap or hard cap or unknown average) falls back cleanly
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 230000, 200000, 300000, 45000, 15000).active,
+  "ticket above Pricegun average + 10% (230k > 220k) falls back to Shadow Rift");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 310000, 310000, 300000, 45000, 15000).active,
+  "ticket above hard cap (310k > 300k) falls back to Shadow Rift");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 200000, 0, 300000, 45000, 15000).active,
+  "unknown ticket average refuses mall purchase and falls back to Shadow Rift");
+ check(!smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active,
+  "smm.daily.yachtzee=false disables Yachtzee cleanly");
+ check(!smmDLYachtzeeEvaluate(true, false, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active,
+  "garbo off disables Yachtzee cleanly");
+ check(!smmDLYachtzeeEvaluate(true, true, false, false, false, 14, 15, 4, 200000, 200000, 300000, 45000, 15000).active,
+  "closed beach with yachtzee.access off falls back to Shadow Rift");
+
+ // Fishy preservation gate for Phase 3 fishing
+ check(smmDLYachtzeeReservesFishy(true, 14, 10), "preserves yesterday's Fishy when pipe/skate Fishy (10) < forces (14)");
+ check(!smmDLYachtzeeReservesFishy(true, 14, 40), "allows Phase 3 fishing when pipe+skate Fishy (40) already covers all 14 forces");
+ check(!smmDLYachtzeeReservesFishy(false, 14, 0), "inactive Yachtzee never blocks Phase 3 fishing");
+
+ // Stage 5 task ordering preserves forced.nc < sword.seed < diet.pregarbo < yachtzee.access < garbo
+ check(smmDTaskIndex["diet.pregarbo"] < smmDTaskIndex["yachtzee.access"]
+  && smmDTaskIndex["yachtzee.access"] < smmDTaskIndex["garbo"]
+  && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_plan == "on"
+  && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_legacy == "off",
+  "yachtzee.access is registered in Phase 5 between diet.pregarbo and garbo (plan=on, legacy=off)");
+
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);
 }

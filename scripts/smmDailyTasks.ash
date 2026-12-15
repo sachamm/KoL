@@ -5,6 +5,7 @@ import <smmDailyLegacy.ash>
 import <smmDailyRealms.ash>
 import <smmDailyNew.ash>
 import <smmDailyIncome.ash>
+import <smmDailyMetrics.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
 import <smmTargets.ash>
@@ -300,14 +301,11 @@ void smmDTWorkshed() { smmDLWorkshed(); }
 // Cinch, plus what the free rests left would refill (30 for each of the first
 // five rests, 5 less for each one after, never under 5). 60 Cinch an exit.
 int smmDTCinchRestore(int restNumber) {
-	return max(5, min(30, 50 - restNumber * 5));
+	return smmDLCinchRestore(restNumber);
 }
 
 int smmDTFiestaExitsLeft(int cinchUsed, int cinchoRests, int restsLeft) {
-	int cinch = max(0, 100 - cinchUsed);
-	for i from 0 upto restsLeft - 1
-		cinch += smmDTCinchRestore(cinchoRests + i);
-	return cinch / 60;
+	return smmDLFiestaExitsLeft(cinchUsed, cinchoRests, restsLeft);
 }
 
 int smmDTForcedNoncombatsLeft() {
@@ -322,8 +320,78 @@ int smmDTForcedNoncombatsLeft() {
 
 string smmDTForcedReady() {
 	if (smmDTForcedNoncombatsLeft() <= 0) return "no spikes, Avalanches or Fiesta Exits left";
+	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
+	if (yachtzee.active) return "deferring forced noncombats to garbo Yachtzee (" + yachtzee.reason + ")";
 	if (available_amount($item[closed-circuit pay phone]) <= 0) return "no closed-circuit pay phone for Rufus's quest";
 	return "";
+}
+
+// Phase 5: Spring Break Beach access for garbo's built-in Yachtzee quest.
+// Uses an owned spare one-day ticket (honoring Museum reserves) or buys one
+// strictly within smmPriceCap(average) and smm.daily.yachtzeeTicketCap.
+boolean smmDTYachtzeeAccessDone() {
+	return smmDGet("sleazeAirportAlways") == "true" || smmDGet("_sleazeAirportToday") == "true";
+}
+
+string smmDTYachtzeeAccessReady() {
+	if (smmDTYachtzeeAccessDone()) return "Spring Break Beach is already open";
+	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
+	if (!yachtzee.active) return yachtzee.reason;
+	if (!yachtzee.needTicket) return "Spring Break Beach is already open";
+	return "";
+}
+
+void smmDTYachtzeeAccess() {
+	if (smmDTYachtzeeAccessDone()) return;
+	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
+	if (!yachtzee.active || !yachtzee.needTicket) return;
+	item ticket = $item[one-day ticket to Spring Break Beach];
+	int spares = smmDLYachtzeeSpareTickets();
+	if (spares > 0) {
+		if (item_amount(ticket) < 1) {
+			string [string] saved;
+			foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit", "\\|")
+				saved[prop] = get_property(prop);
+			try {
+				set_property("autoSatisfyWithMall", "false");
+				set_property("autoSatisfyWithNPCs", "false");
+				set_property("autoSatisfyWithCoinmasters", "false");
+				set_property("buyScript", "");
+				set_property("autoBuyPriceLimit", "-1");
+				boolean got = retrieve_item(1, ticket);
+			} finally {
+				foreach prop, value in saved set_property(prop, value);
+			}
+		}
+	} else {
+		if (get_property("smm.daily.buyFence") != "") {
+			print("smmDaily: yachtzee.access: no-buy fence active; skipping Spring Break Beach ticket purchase.", "orange");
+			return;
+		}
+		float avg = smmSpendAveragePrice(ticket);
+		int cap = avg > 0.0 ? min(smmPriceCap(avg), smmDSettingInt("yachtzeeTicketCap")) : 0;
+		int price = mall_price(ticket);
+		if (cap <= 0 || price <= 0 || price > cap) {
+			print("smmDaily: yachtzee.access: Spring Break Beach ticket price (" + price + ") exceeds cap (" + cap + "); skipping.", "orange");
+			return;
+		}
+		int bought = buy(1, ticket, cap);
+		if (bought < 1) {
+			print("smmDaily: yachtzee.access: could not buy a Spring Break Beach ticket at cap " + cap + ".", "orange");
+			return;
+		}
+	}
+	if (item_amount(ticket) < 1) {
+		print("smmDaily: yachtzee.access: no Spring Break Beach ticket in inventory; continuing without Yachtzee.", "orange");
+		return;
+	}
+	boolean used = use(1, ticket);
+	if (smmDTYachtzeeAccessDone()) {
+		print("smmDaily: opened Spring Break Beach for garbo Yachtzee (" + yachtzee.reason + ").", "blue");
+		smmDLog("yachtzee.access", "NOTE", "opened Spring Break Beach; " + yachtzee.reason);
+	} else {
+		print("smmDaily: Spring Break Beach did not open after using ticket; garbo will farm without Yachtzee.", "orange");
+	}
 }
 
 // Phase 5: Sword of S Words seeding, after forced.nc and before diet.pregarbo / garbo.
@@ -552,7 +620,11 @@ void smmDTGarboRun(string task, string command) {
   if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
   smmDSet("autoSatisfyWithCloset", "false");
 		// Sacha, 2026-11-30: nothing is closeted from garbo unless smm.daily.garboFence is true.
-		if (smmDSettingBool("garboFence")) smmDFence();
+		// When Yachtzee is active, leave Cincho de Mayo unfenced so garbo can spend Fiesta Exits at Yachtzee.
+		if (smmDSettingBool("garboFence")) {
+			if (smmDLYachtzeePlanNow().active) smmDFenceFor(0);
+			else smmDFence();
+		}
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
 		string segment = smmDEpoch() + "|" + task + "|" + now_to_int();
 		// logprint writes the session log explicitly; ordinary console output
@@ -1026,6 +1098,8 @@ void smmDTReportSteps() {
  }
 	smmDTAudit();
  smmIncomeReport(smmSpendLiquidMeat(), smmDTodaysLog());
+	SmmRawMeatSummary meatSummary = smmDailyMetricsParseRawMeat(smmDTodaysLog());
+	print(smmDailyMetricsFormatMeatSummary(meatSummary), "blue");
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
  print("SMM_DAILY_RESULT " + (open == "" ? "COMPLETE" : "INCOMPLETE: " + open), open == "" ? "green" : "red");
@@ -1117,6 +1191,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
+	smmDTAdd(5, "yachtzee.access", "open Spring Break Beach (owned spare or price-capped ticket) when Yachtzee beats Shadow Rift", "smmDTYachtzeeAccessReady", "smmDTYachtzeeAccessDone", "smmDTYachtzeeAccess", "", "", "off", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");

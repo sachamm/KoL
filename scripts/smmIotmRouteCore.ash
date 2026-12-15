@@ -1328,6 +1328,17 @@ int smmIRArmorPower() {
     return get_power(equipped_item($slot[hat]))*(1+tao)+get_power(equipped_item($slot[pants]))*(1+tao+hammer)+get_power(equipped_item($slot[shirt]));
 }
 
+boolean smmIRReserveBeretForGarbo(string setting, string garboTaskMode) {
+    string clean = to_lower_case(setting);
+    if (clean == "true") return true;
+    if (clean == "false") return false;
+    return to_lower_case(garboTaskMode) != "off";
+}
+
+boolean smmIRReserveBeretForGarbo() {
+    return smmIRReserveBeretForGarbo(get_property("smm.IR.reserveBeretForGarbo"), get_property("smm.daily.task.garbo"));
+}
+
 void smmIRGenerate2025() {
     if (have_familiar($familiar[Skeleton of Crimbo Past])) {
         coinmaster shop=$coinmaster[Skeleton of Crimbo Past];
@@ -1341,7 +1352,7 @@ void smmIRGenerate2025() {
             smmIRAdd("2025-12.shop."+it.to_int(),"Redeem knucklebones for "+it,work,smmIRRewardValue(it),0,"route.bones",cost);
         }
     }
-    if (available_amount($item[prismatic beret])>0 && get_property("_beretBuskingUses").to_int()<5) {
+    if (!smmIRReserveBeretForGarbo() && available_amount($item[prismatic beret])>0 && get_property("_beretBuskingUses").to_int()<5) {
         // The no-argument API predicts the actual current outfit. Only the hat
         // is temporarily changed by the worker, so evaluate that exact power.
         int power=smmIRArmorPower()-get_power(equipped_item($slot[hat]))*(have_skill($skill[Tao of the Terrapin]) ? 2 : 1)
