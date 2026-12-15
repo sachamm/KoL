@@ -94,6 +94,8 @@ int spareFourEach(string name) { return 4; }
 int spareAll(string name) { return 23; }
 int spareThreeSynth(string name) { return name == "peppermint sprout" || name == "Crimbo candied pecan" ? 3 : 0; }
 int spareFiveSameSynth(string name) { return name == "peppermint sprout" ? 5 : 0; }
+int [string] testCustomSpares;
+int spareCustom(string name) { return testCustomSpares[name]; }
 
 // with nothing left in the budget, sausages are limited to the free ones
 string grind(int free) {
@@ -998,6 +1000,27 @@ void testSynthesisGreedAndTurngen() {
 	check(abundant.ok && abundant.a == altA && abundant.b == altB && abundant.limit == 0,
 		"abundant buyable pair (15 casts) beats 1-cast scarce owned pair on total net value");
 
+	// Full selection-to-restriction sequence: when zero-budget mode runs after an abundant
+	// buyable pair won initial selection, smmDietRestrictToOwned repicks the owned pair
+	// instead of discarding Synthesis: Greed.
+	clear(testCustomSpares);
+	testCustomSpares[greedA.name] = greedA == greedB ? 4 : 2;
+	testCustomSpares[greedB.name] = greedA == greedB ? 4 : 2;
+	DietItem [int] restrictSeq;
+	DietItem seqSynth = smmDietNewItem(kSmmDietSynthGreedName);
+	seqSynth.type = "spleen";
+	seqSynth.effectValue = 27000;
+	seqSynth.effectvalue = 27000;
+	smmDietApplySynthPair(seqSynth, abundant, 15);
+	restrictSeq[0] = seqSynth;
+	smmDietRestrictToOwned(restrictSeq, "spareCustom");
+	check(count(restrictSeq) == 1 && restrictSeq[0].owned && restrictSeq[0].synthOwnedA && restrictSeq[0].synthOwnedB
+		&& restrictSeq[0].limit == 2
+		&& ((restrictSeq[0].synthA == greedA.name && restrictSeq[0].synthB == greedB.name)
+			|| (restrictSeq[0].synthA == greedB.name && restrictSeq[0].synthB == greedA.name)),
+		"zero-budget restrict repicks feasible owned pair (2 casts) after buyable pair won initial selection");
+	clear(testCustomSpares);
+
 	// Mixed ownership purchase cost: synthOwnedA=true charges only buyable synthB (and vice versa)
 	DietItem [int] mixedSynth;
 	DietItem ms = smmDietNewItem(kSmmDietSynthGreedName);
@@ -1124,6 +1147,91 @@ void testSynthesisGreedAndTurngen() {
 	int [string] sharedUnits = {"Crimbo candied pecan": 2, kSmmDietSynthGreedName: 3};
 	near(smmDietPlanPurchaseCost(sharedUnits, sharedList, "spareThreeSynth"), 1800.0,
 		"candy consumed both directly (2) and in Synthesis: Greed (3) shares its 3 spares once -> buys 2 remaining (1800)");
+
+	// Regression: owned-only synthesis candy shared with direct consumption cannot allocate
+	// the same 3 spares twice (mixed-ownership, identical-candy, and end-to-end smmDietFitPlan).
+	DietItem [int] ownedSharedList;
+	DietItem directPecan = toy("Crimbo candied pecan", 8, "food", 1, 0, 0, 900);
+	directPecan.owned = true;
+	directPecan.limit = 2;
+	DietItem ownedSynthB = smmDietNewItem(kSmmDietSynthGreedName);
+	ownedSynthB.type = "spleen";
+	ownedSynthB.hasSize = true;
+	ownedSynthB.size = dtoSize(0, 0, 1);
+	ownedSynthB.effectName = kSmmDietSynthGreedName;
+	ownedSynthB.effectTurns = 30;
+	ownedSynthB.effectValue = 27000;
+	ownedSynthB.effectvalue = 27000;
+	ownedSynthB.price = 1500;
+	ownedSynthB.synthA = "peppermint sprout";
+	ownedSynthB.synthB = "Crimbo candied pecan";
+	ownedSynthB.synthPriceA = 600;
+	ownedSynthB.synthPriceB = 900;
+	ownedSynthB.synthOwnedA = false;
+	ownedSynthB.synthOwnedB = true;
+	ownedSynthB.limit = 3;
+	ownedSharedList[0] = directPecan;
+	ownedSharedList[1] = ownedSynthB;
+	check(smmDietResolveSharedOwnedShortage(sharedUnits, ownedSharedList, "spareThreeSynth")
+		&& count(ownedSharedList) == 2 && ownedSharedList[1].limit == 1,
+		"mixed-ownership shared candy shortage (2 direct + 3 owned synth > 3 spares) tightens synth limit to 1");
+
+	// Same check via smmDietFitPlan end-to-end: replans strictly within the 3 shared spares
+	clear(dietConsumables);
+	smmDietAdd(directPecan);
+	DietItem ownedSynthFit = smmDietNewItem(kSmmDietSynthGreedName);
+	ownedSynthFit.type = "spleen";
+	ownedSynthFit.hasSize = true;
+	ownedSynthFit.size = dtoSize(0, 0, 1);
+	ownedSynthFit.effectName = kSmmDietSynthGreedName;
+	ownedSynthFit.effectTurns = 30;
+	ownedSynthFit.effectValue = 27000;
+	ownedSynthFit.effectvalue = 27000;
+	ownedSynthFit.price = 1500;
+	ownedSynthFit.synthA = "peppermint sprout";
+	ownedSynthFit.synthB = "Crimbo candied pecan";
+	ownedSynthFit.synthPriceA = 600;
+	ownedSynthFit.synthPriceB = 900;
+	ownedSynthFit.synthOwnedA = false;
+	ownedSynthFit.synthOwnedB = true;
+	ownedSynthFit.limit = 3;
+	smmDietAdd(ownedSynthFit);
+	DietSettings sShared = toySettings(4500);
+	sShared.organs = dtoSize(2, 0, 3);
+	sShared.base = dtoSize(2, 0, 3);
+	sShared.overdrinkCandidates = false;
+	SmmDietFit fitShared = smmDietFitPlan(smmDietPlanDay(sShared, false), sShared, false, kSmmDietHuge, "", "spareThreeSynth");
+	int [string] uSharedFit = smmDietPlanUnits(fitShared.plan);
+	check(uSharedFit["Crimbo candied pecan"] + uSharedFit[kSmmDietSynthGreedName] <= 3
+		&& uSharedFit["Crimbo candied pecan"] == 2 && uSharedFit[kSmmDietSynthGreedName] == 1,
+		"smmDietFitPlan resolves shared owned-only candy shortage to feasible 2 direct + 1 synth <= 3 spares");
+
+	// Identical-candy pair (2 per cast) with 3 spares and 2 direct -> (3-2)/2 = 0 casts -> drops synth
+	DietItem [int] ownedSameList;
+	DietItem directSprout = toy("peppermint sprout", 8, "food", 1, 0, 0, 600);
+	directSprout.owned = true;
+	directSprout.limit = 2;
+	DietItem ownedSameSynth = smmDietNewItem(kSmmDietSynthGreedName);
+	ownedSameSynth.type = "spleen";
+	ownedSameSynth.synthA = "peppermint sprout";
+	ownedSameSynth.synthB = "peppermint sprout";
+	ownedSameSynth.synthPriceA = 600;
+	ownedSameSynth.synthPriceB = 600;
+	ownedSameSynth.owned = true;
+	ownedSameSynth.synthOwnedA = true;
+	ownedSameSynth.synthOwnedB = true;
+	ownedSameSynth.limit = 2;
+	ownedSameList[0] = directSprout;
+	ownedSameList[1] = ownedSameSynth;
+	int [string] sameShortageUnits = {"peppermint sprout": 2, kSmmDietSynthGreedName: 2};
+	check(smmDietResolveSharedOwnedShortage(sameShortageUnits, ownedSameList, "spareThreeSynth")
+		&& count(ownedSameList) == 1,
+		"identical-candy owned-only shortage (2 direct + 2x2 synth > 3 spares -> 0 remaining pairs) removes infeasible synth");
+
+	// Restore dietConsumables for following assertions
+	clear(dietConsumables);
+	smmDietAdd(synth);
+	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
 	// Purchase cost subtracts owned spare copies of both candies
 	int [string] tenGreed = {kSmmDietSynthGreedName: 10};
 	near(smmDietPlanPurchaseCost(tenGreed, dietConsumables, "spareNone"), 15000.0, "Synthesis: Greed purchase cost with 0 spares is 10 * (600 + 900)");

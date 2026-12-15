@@ -455,6 +455,19 @@ void testStoreExcludedRawMeatTelemetry() {
 	check(formatted.contains_text("Meat efficiency (store-excluded):") && formatted.contains_text("126,000")
 		&& formatted.contains_text("Barf") && formatted.contains_text("Yachtzee") && formatted.contains_text("Embezzlers"),
 		"formatted Meat summary includes store-excluded header and zone breakdowns: " + formatted);
+
+	// Multi-ascension same-day log: reused adventure numbers across runs must not merge turns
+	string multiRunLog =
+		"[1] Barf Mountain\n"
+		+ "Encounter: garbage tourist\n"
+		+ "You gain 5,000 Meat\n\n"
+		+ "Ascend as a Normal Seal Clubber under the Mongoose sign on Day 1\n\n"
+		+ "[1] Barf Mountain\n"
+		+ "Encounter: angry tourist\n"
+		+ "You gain 7,000 Meat\n\n";
+	SmmRawMeatSummary multi = smmDailyMetricsParseRawMeat(multiRunLog);
+	check(multi.totalEncounterTurns == 2 && multi.barfTurns == 2 && multi.totalRawMeat == 12000 && approxEqual(multi.barfRawMeatPerTurn, 6000.0, 0.001),
+		"multi-ascension log keeps reused turn [1] separate across runs (2 turns, 12,000 Meat, 6,000/turn): turns=" + multi.totalEncounterTurns);
 }
 
 void main() {

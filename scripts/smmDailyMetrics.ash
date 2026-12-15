@@ -350,14 +350,27 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 	boolean hasHeader = false;
 	boolean confirmedEncounter = false;
 	int currentTurn = -1;
+	int lastTurn = -1;
+	int runSegment = 0;
 	string currentZone = "";
 	boolean inEmbezzler = false;
 	boolean inYachtzee = false;
-	boolean [int] seenAll;
-	boolean [int] seenBarf;
-	boolean [int] seenYachtzee;
+	boolean [string] seenAll;
+	boolean [string] seenBarf;
+	boolean [string] seenYachtzee;
 	foreach i, rawLine in sessionLog.split_string("\n") {
 		string line = rawLine.ends_with("\r") ? rawLine.substring(0, length(rawLine) - 1) : rawLine;
+		if (line.starts_with("Ascend as a ") || line.starts_with("Beginning New Ascension") || line.starts_with("Welcome to Valhalla!")) {
+			runSegment += 1;
+			lastTurn = -1;
+			hasHeader = false;
+			confirmedEncounter = false;
+			currentTurn = -1;
+			currentZone = "";
+			inEmbezzler = false;
+			inYachtzee = false;
+			continue;
+		}
 		if (create_matcher("^[ \\t]*$", line).find()) {
 			hasHeader = false;
 			confirmedEncounter = false;
@@ -370,6 +383,8 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 		matcher header = create_matcher("^\\[([0-9]+)\\][ \\t]+(.+?)[ \\t]*$", line);
 		if (header.find()) {
 			currentTurn = group(header, 1).to_int();
+			if (currentTurn == 1 && lastTurn > 1) runSegment += 1;
+			lastTurn = currentTurn;
 			currentZone = group(header, 2);
 			hasHeader = true;
 			confirmedEncounter = false;
@@ -381,16 +396,17 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 		matcher enc = create_matcher("^Encounter:[ \\t]+(.+?)[ \\t]*$", line);
 		if (enc.find()) {
 			string encName = to_lower_case(group(enc, 1));
+			string turnKey = runSegment + ":" + currentTurn;
 			inEmbezzler = false;
 			inYachtzee = false;
 			if (!confirmedEncounter) {
 				confirmedEncounter = true;
-				seenAll[currentTurn] = true;
-				if (currentZone == "Barf Mountain") seenBarf[currentTurn] = true;
+				seenAll[turnKey] = true;
+				if (currentZone == "Barf Mountain") seenBarf[turnKey] = true;
 			}
 			if (currentZone == "The Sunken Party Yacht" && encName == "yachtzee!") {
 				inYachtzee = true;
-				seenYachtzee[currentTurn] = true;
+				seenYachtzee[turnKey] = true;
 			}
 			if (encName == "knob goblin embezzler") {
 				inEmbezzler = true;

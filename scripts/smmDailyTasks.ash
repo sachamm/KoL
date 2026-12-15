@@ -344,6 +344,13 @@ string smmDTYachtzeeAccessReady() {
 	return "";
 }
 
+string smmDTYachtzeeTicketSource(int inv, int closet, int storage, boolean canWithdrawStorage) {
+	if (inv > 0) return "inventory";
+	if (closet > 0) return "closet";
+	if (canWithdrawStorage && storage > 0) return "storage";
+	return "";
+}
+
 void smmDTYachtzeeAccess() {
 	if (smmDTYachtzeeAccessDone()) return;
 	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
@@ -351,21 +358,16 @@ void smmDTYachtzeeAccess() {
 	item ticket = $item[one-day ticket to Spring Break Beach];
 	int spares = smmDLYachtzeeSpareTickets();
 	if (spares > 0) {
-		if (item_amount(ticket) < 1) {
-			string [string] saved;
-			foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|autoSatisfyWithShop|autoSatisfyWithStash|buyScript|autoBuyPriceLimit", "\\|")
-				saved[prop] = get_property(prop);
-			try {
-				set_property("autoSatisfyWithMall", "false");
-				set_property("autoSatisfyWithNPCs", "false");
-				set_property("autoSatisfyWithCoinmasters", "false");
-				set_property("autoSatisfyWithShop", "false");
-				set_property("autoSatisfyWithStash", "false");
-				set_property("buyScript", "");
-				set_property("autoBuyPriceLimit", "-1");
-				boolean got = retrieve_item(1, ticket);
-			} finally {
-				foreach prop, value in saved set_property(prop, value);
+		string src = smmDTYachtzeeTicketSource(item_amount(ticket), closet_amount(ticket), storage_amount(ticket), can_interact());
+		if (src == "closet") {
+			if (!take_closet(1, ticket)) {
+				print("smmDaily: yachtzee.access: could not withdraw Spring Break Beach ticket from closet.", "orange");
+				return;
+			}
+		} else if (src == "storage") {
+			if (!take_storage(1, ticket)) {
+				print("smmDaily: yachtzee.access: could not withdraw Spring Break Beach ticket from storage.", "orange");
+				return;
 			}
 		}
 	} else {
@@ -374,7 +376,7 @@ void smmDTYachtzeeAccess() {
 			return;
 		}
 		float avg = smmSpendAveragePrice(ticket);
-		int cap = smmDLYachtzeeTicketBuyCap(avg, smmDSettingInt("yachtzeeTicketCap"), yachtzee.usable,
+		int cap = smmDLYachtzeeTicketBuyCap(avg, smmDSettingInt("yachtzeeTicketCap"), yachtzee.usable, yachtzee.forces,
 			to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
 		int buyCap = smmSpendStarted() ? min(cap, smmSpendBudget()) : cap;
 		int price = mall_price(ticket);

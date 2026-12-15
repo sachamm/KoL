@@ -374,10 +374,43 @@ void main() {
  check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, false, 0, 200000, 200000, 300000, 45000, 15000).active,
   "without underwater breathing, Yachtzee refuses ticket purchase");
  check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 5, true, 0, 200000, 200000, 300000, 45000, 15000).active,
-  "with only 5 remaining adventures (150k gain < 200k ticket), Yachtzee refuses ticket purchase");
+  "with only 5 remaining adventures (225k vs 210k rift + 200k ticket), Yachtzee refuses ticket purchase");
  SmmDLYachtzeePlan yBound = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 10, true, 0, 200000, 200000, 300000, 45000, 15000);
- check(yBound.active && yBound.usable == 10 && yBound.netGain == 100000.0,
-  "remaining adventure budget (10) bounds usable Yachtzee forces and net gain accurately");
+ check(yBound.active && yBound.usable == 10 && yBound.netGain == 40000.0,
+  "remaining adventure budget (10) bounds usable Yachtzee forces and accounts for full 14-force Rift baseline (450k - 210k - 200k = 40k)");
+
+ // Partial-capacity routing: 1 Fishy turn cannot defer all 14 forced noncombats even with a permanent charter
+ SmmDLYachtzeePlan yPartial = smmDLYachtzeeEvaluate(true, true, false, true, false, 14, 1, 14, 14, 0, true, -1, 0, 0, 300000, 45000, 15000);
+ check(!yPartial.active && yPartial.reason.contains_text("does not beat Shadow Rift"),
+  "1 Fishy turn (45k) cannot justify deferring 14 forced noncombats (210k Shadow Rift baseline)");
+ check(smmDLYachtzeeTicketBuyCap(200000, 300000, 10, 14, 45000, 15000) == 220000,
+  "partial-capacity ticket cap with 10/14 forces (240k gain) is governed by Pricegun cap (220k)");
+ check(smmDLYachtzeeTicketBuyCap(200000, 300000, 8, 14, 45000, 15000) == 149999,
+  "partial-capacity ticket cap with 8/14 forces (360k - 210k = 150k gain) clamps strictly below 150k (149,999)");
+
+ // Temporary underwater breathing exhaustion & familiar-only gear exclusion (das boot)
+ check(!(kSmmDLPlayerBreatheGear contains $item[das boot]),
+  "das boot (familiar underwater gear) is excluded from player underwater breathing gear");
+ check(smmDLYachtzeeBreatheTurns(false, 1) == 1 && smmDLYachtzeeBreatheTurns(false, 0) == 0 && smmDLYachtzeeBreatheTurns(true, 0) >= 1000,
+  "player breathing turns reflect exact temporary effect duration when no player breathing gear is owned");
+ SmmDLYachtzeePlan yLowBreathe = smmDLYachtzeeEvaluate(true, true, true, false, false, 10, 10, 10, 1, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
+ check(!yLowBreathe.active && yLowBreathe.usable == 1,
+  "1 turn of temporary underwater breathing bounds usable forces to 1 and refuses 200k ticket");
+
+ // Shared spending allowance gates Yachtzee eligibility consistently across Phase 3 fishing and Phase 5 access
+ SmmDLYachtzeePlan yLowBudget = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, 14, 0, true, 150000, 200000, 200000, 300000, 45000, 15000);
+ check(!yLowBudget.active && yLowBudget.reason.contains_text("shared spending allowance"),
+  "insufficient shared spending allowance (150k < 200k ticket) with 0 owned spares evaluates Yachtzee inactive");
+ check(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, 14, 0, true, 200000, 200000, 200000, 300000, 45000, 15000).active,
+  "sufficient shared spending allowance (200k == 200k ticket) activates Yachtzee");
+ check(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, 14, 1, true, 0, 200000, 200000, 300000, 45000, 15000).active,
+  "0 shared spending allowance still allows Yachtzee when an owned spare ticket is available");
+
+ // Explicit owned-ticket source selection works without autoSatisfyWithCloset/autoSatisfyWithStorage
+ check(smmDTYachtzeeTicketSource(1, 0, 0, false) == "inventory", "owned ticket in inventory uses inventory");
+ check(smmDTYachtzeeTicketSource(0, 1, 0, false) == "closet", "owned ticket in closet selects explicit take_closet()");
+ check(smmDTYachtzeeTicketSource(0, 0, 1, true) == "storage", "owned ticket in storage selects explicit take_storage() when can_interact()");
+ check(smmDTYachtzeeTicketSource(0, 0, 1, false) == "", "owned ticket in storage is refused when !can_interact()");
 
  // Pending diet turn estimate before diet.pregarbo (PR #338 review)
  check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true) == 131,
@@ -412,12 +445,12 @@ void main() {
  check(!yDryGarbo.active && yDryGarbo.reason.contains_text("not pending"),
   "garbo=dry evaluates Yachtzee inactive so tickets are never bought and forced.nc is never deferred");
 
- // Structural checks: guarded ticket buy, shop/stash exclusion, and TakerSpace choice check
+ // Structural checks: guarded ticket buy, explicit closet/storage withdrawal, and TakerSpace choice check
  string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
  check(contains_text(tasksSrc, "smmSpendGuardedBuy(1, ticket, buyCap, \"Spring Break Beach ticket for Yachtzee\")"),
   "yachtzee.access buys one-day tickets through smmSpendGuardedBuy so the shared half-net spending cap applies");
- check(contains_text(tasksSrc, "autoSatisfyWithShop") && contains_text(tasksSrc, "autoSatisfyWithStash"),
-  "yachtzee.access disables autoSatisfyWithShop and autoSatisfyWithStash when retrieving owned tickets");
+ check(contains_text(tasksSrc, "take_closet(1, ticket)") && contains_text(tasksSrc, "take_storage(1, ticket)"),
+  "yachtzee.access explicitly withdraws owned tickets via take_closet()/take_storage() instead of auto-retrieve");
  string workshedSrc = file_to_buffer("scripts/smmWorksheds.ash").to_string();
  check(contains_text(workshedSrc, "return !handling_choice() && get_property(\"_takerSpaceSuppliesDelivered\").to_boolean();"),
   "smmWorkshedCollectTakerSpace verifies !handling_choice() before returning true");

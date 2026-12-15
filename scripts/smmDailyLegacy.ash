@@ -141,30 +141,42 @@ record SmmDLYachtzeePlan {
 	string reason;
 };
 
-int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, float yachtzeeValue, float riftValue) {
+int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, int totalForces, float yachtzeeValue, float riftValue) {
 	if (average <= 0.0 || hardCap <= 0 || usableForces <= 0) return 0;
-	float gain = usableForces * (yachtzeeValue - max(0.0, riftValue));
+	int deferredForces = max(usableForces, totalForces);
+	float gain = usableForces * yachtzeeValue - deferredForces * max(0.0, riftValue);
 	int profitCap = ceil(gain) - 1;
 	if (profitCap <= 0) return 0;
 	return max(0, min(min(smmPriceCap(average), hardCap), profitCap));
 }
 
+int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, float yachtzeeValue, float riftValue) {
+	return smmDLYachtzeeTicketBuyCap(average, hardCap, usableForces, usableForces, yachtzeeValue, riftValue);
+}
+
 SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
-		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, boolean canBreathe,
-		int ownedSpareTickets, boolean buyAllowed, float ticketPrice, float ticketAverage, int ticketHardCap,
+		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, int breatheTurns,
+		int ownedSpareTickets, boolean buyAllowed, int spendBudget, float ticketPrice, float ticketAverage, int ticketHardCap,
 		float yachtzeeValue, float riftValue) {
 	SmmDLYachtzeePlan plan;
 	plan.forces = max(0, forces);
 	plan.fishy = max(0, fishy);
 	if (!enabled) { plan.reason = "smm.daily.yachtzee is false"; return plan; }
 	if (!garboPending) { plan.reason = "garbo task is not pending"; return plan; }
-	if (!canBreathe) { plan.reason = "cannot breathe underwater for Yachtzee"; return plan; }
+	if (breatheTurns <= 0) { plan.reason = "cannot breathe underwater for Yachtzee"; return plan; }
 	if (plan.forces <= 0) { plan.reason = "no forced noncombats left"; return plan; }
 	if (plan.fishy <= 0) { plan.reason = "no Fishy turns available for Yachtzee"; return plan; }
 	if (turnBudget <= 0) { plan.reason = "not enough adventures left for Yachtzee"; return plan; }
-	plan.usable = min(plan.forces, min(plan.fishy, turnBudget));
-	float perForceGain = yachtzeeValue - max(0.0, riftValue);
-	if (perForceGain <= 0.0) { plan.reason = "Yachtzee does not beat Shadow Rift per force"; return plan; }
+	plan.usable = min(plan.forces, min(plan.fishy, min(turnBudget, breatheTurns)));
+	// Deferring forced.nc surrenders the Shadow Rift baseline on the entire
+	// deferred force pool; Yachtzee must beat that full baseline even if only
+	// a subset of forces have Fishy / turns / underwater breathing.
+	float riftBaseline = plan.forces * max(0.0, riftValue);
+	float grossGain = plan.usable * yachtzeeValue - riftBaseline;
+	if (grossGain <= 0.0) {
+		plan.reason = "Yachtzee gain (" + round(plan.usable * yachtzeeValue) + ") does not beat Shadow Rift (" + round(riftBaseline) + ") across " + plan.forces + " forces";
+		return plan;
+	}
 	if (hasCharter || hasTodayAccess) {
 		plan.needTicket = false;
 		plan.ticketCost = 0.0;
@@ -183,12 +195,16 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, b
 				plan.reason = "Spring Break Beach ticket (" + round(ticketPrice) + ") exceeds cap (" + marketCap + ")";
 				return plan;
 			}
+			if (spendBudget >= 0 && ticketPrice > spendBudget) {
+				plan.reason = "shared spending allowance (" + spendBudget + ") cannot fund Spring Break Beach ticket (" + round(ticketPrice) + ")";
+				return plan;
+			}
 			plan.ticketCost = ticketPrice;
 		}
 	}
-	plan.netGain = plan.usable * perForceGain - plan.ticketCost;
+	plan.netGain = grossGain - plan.ticketCost;
 	if (plan.netGain <= 0.0) {
-		plan.reason = "Yachtzee gain (" + round(plan.usable * perForceGain) + ") does not cover Spring Break Beach ticket (" + round(plan.ticketCost) + ")";
+		plan.reason = "Yachtzee gain (" + round(grossGain) + ") does not cover Spring Break Beach ticket (" + round(plan.ticketCost) + ")";
 		return plan;
 	}
 	plan.active = true;
@@ -198,11 +214,20 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, b
 
 SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
 		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, boolean canBreathe,
+		int ownedSpareTickets, boolean buyAllowed, float ticketPrice, float ticketAverage, int ticketHardCap,
+		float yachtzeeValue, float riftValue) {
+	return smmDLYachtzeeEvaluate(enabled, garboPending, accessAllowed, hasCharter, hasTodayAccess,
+		forces, fishy, turnBudget, canBreathe ? max(0, forces) : 0, ownedSpareTickets, buyAllowed, -1,
+		ticketPrice, ticketAverage, ticketHardCap, yachtzeeValue, riftValue);
+}
+
+SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
+		boolean hasCharter, boolean hasTodayAccess, int forces, int fishy, int turnBudget, boolean canBreathe,
 		int ownedSpareTickets, float ticketPrice, float ticketAverage, int ticketHardCap,
 		float yachtzeeValue, float riftValue) {
 	return smmDLYachtzeeEvaluate(enabled, garboPending, accessAllowed, hasCharter, hasTodayAccess,
-		forces, fishy, turnBudget, canBreathe, ownedSpareTickets, true, ticketPrice, ticketAverage,
-		ticketHardCap, yachtzeeValue, riftValue);
+		forces, fishy, turnBudget, canBreathe ? max(0, forces) : 0, ownedSpareTickets, true, -1,
+		ticketPrice, ticketAverage, ticketHardCap, yachtzeeValue, riftValue);
 }
 
 SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, boolean accessAllowed,
@@ -210,8 +235,8 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, b
 		int ownedSpareTickets, float ticketPrice, float ticketAverage, int ticketHardCap,
 		float yachtzeeValue, float riftValue) {
 	return smmDLYachtzeeEvaluate(enabled, garboPending, accessAllowed, hasCharter, hasTodayAccess,
-		forces, fishy, max(0, forces), true, ownedSpareTickets, true, ticketPrice, ticketAverage,
-		ticketHardCap, yachtzeeValue, riftValue);
+		forces, fishy, max(0, forces), max(0, forces), ownedSpareTickets, true, -1,
+		ticketPrice, ticketAverage, ticketHardCap, yachtzeeValue, riftValue);
 }
 
 // Only defer Shadow Rift forced noncombats once Spring Break Beach is actually open
@@ -255,13 +280,22 @@ int smmDLYachtzeeSpareTickets() {
 	return min(have, smmMuseumSpareCopies(ticket));
 }
 
-boolean smmDLYachtzeeCanBreatheNow() {
-	if (breatheWaterTurns() > 0) return true;
-	foreach it in $items[crappy Mer-kin mask, Mer-kin gladiator mask, Mer-kin scholar mask, aerated diving helmet,
-		old SCUBA tank, oxygenated eggnog helmet, The Crown of Ed the Undying, Elf Guard SCUBA tank, das boot] {
-		if (available_amount(it) > 0 && can_equip(it)) return true;
+// Player-only underwater breathing gear (excludes familiar equipment like das boot).
+boolean [item] kSmmDLPlayerBreatheGear = $items[
+	crappy Mer-kin mask, Mer-kin gladiator mask, Mer-kin scholar mask,
+	aerated diving helmet, old SCUBA tank, oxygenated eggnog helmet,
+	The Crown of Ed the Undying, Elf Guard SCUBA tank
+];
+
+int smmDLYachtzeeBreatheTurns(boolean hasPlayerEquip, int effectTurns) {
+	return hasPlayerEquip ? 10000 : max(0, effectTurns);
+}
+
+int smmDLYachtzeeBreatheTurnsNow() {
+	foreach it in kSmmDLPlayerBreatheGear {
+		if (available_amount(it) > 0 && can_equip(it)) return smmDLYachtzeeBreatheTurns(true, 0);
 	}
-	return false;
+	return smmDLYachtzeeBreatheTurns(false, breatheWaterTurns());
 }
 
 // Conservative sober turn budget for Yachtzee when evaluated before diet.pregarbo
@@ -290,18 +324,19 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 	int forces = smmDLYachtzeeForcesNow();
 	int fishy = smmDLYachtzeeFishyNow();
 	int turnBudget = smmDLYachtzeeTurnBudgetNow();
-	boolean canBreathe = smmDLYachtzeeCanBreatheNow();
+	int breatheTurns = smmDLYachtzeeBreatheTurnsNow();
 	int spares = (hasCharter || hasToday) ? 0 : smmDLYachtzeeSpareTickets();
 	boolean buyAllowed = smmDGet("smm.daily.buyFence") == "";
+	int spendBudget = smmSpendStarted() ? smmSpendBudget() : -1;
 	float price = 0.0;
 	float avg = 0.0;
-	if (enabled && garboPending && canBreathe && forces > 0 && fishy > 0 && turnBudget > 0 && !hasCharter && !hasToday && accessPending && (spares > 0 || buyAllowed) && !smmDTestMode) {
+	if (enabled && garboPending && breatheTurns > 0 && forces > 0 && fishy > 0 && turnBudget > 0 && !hasCharter && !hasToday && accessPending && (spares > 0 || buyAllowed) && !smmDTestMode) {
 		item ticket = $item[one-day ticket to Spring Break Beach];
 		price = to_float(mall_price(ticket));
 		avg = smmSpendAveragePrice(ticket);
 	}
 	return smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, forces, fishy,
-		turnBudget, canBreathe, spares, buyAllowed, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
+		turnBudget, breatheTurns, spares, buyAllowed, spendBudget, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
 }
 
 // dailyGrind() decides this first thing, before breakfast and the route can
