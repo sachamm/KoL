@@ -91,8 +91,11 @@ void main() {
  check(smmRunReserveInInventory(10,0,true,10) && !smmRunReserveInInventory(0,10,true,10) && !smmRunReserveInInventory(3,2,false,10) && smmRunReserveInInventory(3,0,false,10),
   "reserves count as stocked only in inventory; closeted copies are taken out first");
  check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0, "reserve stock buys only the shortfall");
- check(smmRunReserveCap(150,10000,0)==300 && smmRunReserveCap(150,200,0)==200 && smmRunReserveCap(150,0,0)==0 && smmRunReserveCap(0,500,0)==0
-  && smmRunReserveCap(800,5000,1000)==1000, "reserve cap: lowest of 2x price, verified average + 10% and the item cap; none without a verified average");
+ check(smmRunReserveCap(500,smmRunReserveItemCap($item[gas can]))==1000
+  && smmRunReserveCap(499,smmRunReserveItemCap($item[shard of double-ice]))==998,
+  "Dec 14 reserve quotes use twice the mall price despite historical limits of 467 and 481");
+ check(smmRunReserveCap(1001,1000)==1000 && smmRunReserveCap(0,1000)==0 && smmRunReserveCap(-1,0)==0,
+  "reserve purchases respect hard caps and require a positive current quote");
  check(smmRunReserveFromCloset(0,9,10)==9 && smmRunReserveFromCloset(4,9,10)==6 && smmRunReserveFromCloset(12,3,10)==0,
   "closeted copies fill the reserve before anything is bought");
  check(smmRunReserveItemCap($item[shard of double-ice])==1000, "the shard of double-ice keeps its 1,000 Meat cap");

@@ -129,8 +129,7 @@ void smmDTBreakfast() {
 // Run reserves: buy every item the run uses up to what one run uses, before
 // any task uses them (Sacha, 2026-12-14; data/smm-run-reserve.txt).
 // Reserve stock is operating spend for the run itself, so it does not wait
-// for the day's spending allowance (0 early in the day); it keeps the no-buy
-// fence and every existing price ceiling (verified average + 10%, item caps).
+// for the day's spending allowance. The no-buy fence and hard item caps apply.
 void smmDTReserveStock() {
 	boolean fenced = get_property("smm.daily.buyFence") != "";
 	if (fenced) print("reserve.stock: no-buy fence active; closeted copies are taken out, nothing is bought (run smmdaily reset if a crash left it)", "orange");
@@ -147,13 +146,17 @@ void smmDTReserveStock() {
 			print("reserve.stock: " + it + " is short by " + short + " and cannot be bought", "orange");
 			continue;
 		}
-		// An NPC store price is fixed, so it needs no verified mall average.
+		// Pay only the fixed price at NPC stores.
 		boolean npc = npc_price(it) > 0;
 		int price = npc ? npc_price(it) : mall_price(it);
-		int cap = npc ? price : smmRunReserveCap(price, smmDailyPurchaseLimit(2 * price, smmSpendAveragePrice(it)), smmRunReserveItemCap(it));
-		if (cap < price || cap < 1) {
+		int cap = npc ? price : smmRunReserveCap(price, smmRunReserveItemCap(it));
+		if (price <= 0) {
+			print("reserve.stock: " + it + " is " + short + " short; no current mall price", "orange");
+			continue;
+		}
+		if (cap < price) {
 			print("reserve.stock: " + it + " is " + short + " short; mall price " + price + " is above its cap " + cap
-				+ " (2x price, verified average + 10%, item cap)", "orange");
+				+ " (2x price or lower item cap)", "orange");
 			continue;
 		}
 		int got = buy(short, it, cap);
