@@ -97,8 +97,8 @@ boolean smmWorkshedCollectTakerSpace() {
     if (my_id()<1 || current_round()>0 || handling_choice()) return false;
     visit_url("campground.php?action=workshed");
     if (handling_choice()) {
-        if (available_choice_options() contains 2) run_choice(2);
-        else visit_url("main.php", false);
+        if (last_choice() == 1537 && (available_choice_options() contains 2)) run_choice(2);
+        else return false;
     }
     return get_property("_takerSpaceSuppliesDelivered").to_boolean();
 }

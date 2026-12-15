@@ -527,13 +527,17 @@ record SmmDietSynthPair {
 	float priceA;
 	float priceB;
 	boolean owned;
+	boolean ownedA;
+	boolean ownedB;
 	int limit;
 };
 
-SmmDietSynthPair smmDietPickSynthesisPair(item [int] candies, float [item] prices, boolean [item] ownedOnly, int [item] spares, effect eff) {
+SmmDietSynthPair smmDietPickSynthesisPair(item [int] candies, float [item] prices, boolean [item] ownedOnly, int [item] spares, effect eff, int wantCasts, float valuePerCast) {
 	SmmDietSynthPair best = new SmmDietSynthPair();
+	float bestNet = -kSmmDietHuge;
 	float bestCost = kSmmDietHuge;
 	int n = count(candies);
+	int targetCasts = max(1, wantCasts);
 	for (int i = 0; i < n; i++) {
 		item a = candies[i];
 		if (!(prices contains a) || !(prices[a] > 0)) continue;
@@ -542,35 +546,42 @@ SmmDietSynthPair smmDietPickSynthesisPair(item [int] candies, float [item] price
 			if (!(prices contains b) || !(prices[b] > 0)) continue;
 			if (sweet_synthesis_result(a, b) != eff) continue;
 			int lim = 0;
+			boolean isOwnedA = ownedOnly[a];
+			boolean isOwnedB = ownedOnly[b];
 			boolean isOwned = false;
 			if (a == b) {
-				if (ownedOnly[a]) {
+				if (isOwnedA) {
 					lim = spares[a] / 2;
 					if (lim < 1) continue;
 					isOwned = true;
 				}
 			} else {
-				if (ownedOnly[a] && ownedOnly[b]) {
+				if (isOwnedA && isOwnedB) {
 					lim = min(spares[a], spares[b]);
 					if (lim < 1) continue;
 					isOwned = true;
-				} else if (ownedOnly[a]) {
+				} else if (isOwnedA) {
 					lim = spares[a];
 					if (lim < 1) continue;
-				} else if (ownedOnly[b]) {
+				} else if (isOwnedB) {
 					lim = spares[b];
 					if (lim < 1) continue;
 				}
 			}
 			float cost = prices[a] + prices[b];
-			if (!best.ok || cost + kDietEpsilon < bestCost) {
+			int usableCasts = lim > 0 ? min(targetCasts, lim) : targetCasts;
+			float net = valuePerCast > 0.0 ? usableCasts * (valuePerCast - cost) : -cost;
+			if (!best.ok || net > bestNet + kDietEpsilon || (smmDietAbs(net - bestNet) <= kDietEpsilon && cost + kDietEpsilon < bestCost)) {
 				best.ok = true;
 				best.a = a;
 				best.b = b;
 				best.priceA = prices[a];
 				best.priceB = prices[b];
 				best.owned = isOwned;
+				best.ownedA = isOwnedA;
+				best.ownedB = isOwnedB;
 				best.limit = lim;
+				bestNet = net;
 				bestCost = cost;
 			}
 		}
@@ -578,7 +589,11 @@ SmmDietSynthPair smmDietPickSynthesisPair(item [int] candies, float [item] price
 	return best;
 }
 
-SmmDietSynthPair smmDietFindSynthesisPair(effect eff, boolean [string] excluded) {
+SmmDietSynthPair smmDietPickSynthesisPair(item [int] candies, float [item] prices, boolean [item] ownedOnly, int [item] spares, effect eff) {
+	return smmDietPickSynthesisPair(candies, prices, ownedOnly, spares, eff, 1, 0.0);
+}
+
+SmmDietSynthPair smmDietFindSynthesisPair(effect eff, boolean [string] excluded, int wantCasts, float valuePerCast) {
 	item [int] allComplex;
 	float [item] prices;
 	boolean [item] ownedOnly;
@@ -595,18 +610,26 @@ SmmDietSynthPair smmDietFindSynthesisPair(effect eff, boolean [string] excluded)
 	if (count(allComplex) == 0) return new SmmDietSynthPair();
 	sort allComplex by prices[value];
 	// Group by synthesis compatibility class (using first complex candy as pivot)
-	// and keep the cheapest 6 candies in each bucket so we find the global
-	// minimum-cost pair across all complex candies without O(N^2) over hundreds.
+	// and keep both the cheapest 6 owned/mixed and cheapest 4 buyable candies per
+	// bucket so scarce owned candies never crowd out abundant buyable pairs.
 	item pivot = allComplex[0];
-	int [effect] bucketCount;
+	int [effect] totalBucket;
+	int [effect] buyableBucket;
 	item [int] candidates;
 	foreach i, it in allComplex {
 		effect bucket = sweet_synthesis_result(pivot, it);
-		if (bucketCount[bucket] >= 6) continue;
-		bucketCount[bucket] += 1;
-		candidates[count(candidates)] = it;
+		boolean take = false;
+		if (totalBucket[bucket] < 6) {
+			totalBucket[bucket] += 1;
+			take = true;
+		}
+		if (!ownedOnly[it] && buyableBucket[bucket] < 4) {
+			buyableBucket[bucket] += 1;
+			take = true;
+		}
+		if (take) candidates[count(candidates)] = it;
 	}
-	return smmDietPickSynthesisPair(candidates, prices, ownedOnly, spares, eff);
+	return smmDietPickSynthesisPair(candidates, prices, ownedOnly, spares, eff, wantCasts, valuePerCast);
 }
 
 boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float [string] rates) {
@@ -620,7 +643,8 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 		? max(0, smmDietInt(smmDietPref("smm.diet.synthesisGreedMax"))) : kSmmDietSynthMaxCasts;
 	int casts = smmDietSynthesisGreedCasts(targetTurns, have_effect($effect[Synthesis: Greed]), maxCasts, smmDietPrefInt("_smm.diet.synthGreedCasts"));
 	if (casts <= 0) return false;
-	SmmDietSynthPair pair = smmDietFindSynthesisPair($effect[Synthesis: Greed], excluded);
+	float effectVal = to_float(round(30.0 * 300.0 * meatRate));
+	SmmDietSynthPair pair = smmDietFindSynthesisPair($effect[Synthesis: Greed], excluded, casts, effectVal);
 	if (!pair.ok) return false;
 	e.name = kSmmDietSynthGreedName;
 	e.advmin = 0;
@@ -630,7 +654,7 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 	e.size = dtoSize(0, 0, 1);
 	e.effectName = kSmmDietSynthGreedName;
 	e.effectTurns = 30;
-	e.effectValue = round(30.0 * 300.0 * meatRate);
+	e.effectValue = round(effectVal);
 	e.effectvalue = e.effectValue;
 	e.price = max(1.0, pair.priceA + pair.priceB);
 	e.synthA = pair.a.name;
@@ -638,6 +662,8 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 	e.synthPriceA = pair.priceA;
 	e.synthPriceB = pair.priceB;
 	e.owned = pair.owned;
+	e.synthOwnedA = pair.ownedA;
+	e.synthOwnedB = pair.ownedB;
 	e.limit = pair.limit > 0 ? min(casts, pair.limit) : casts;
 	e.specialprice = pair.a == pair.b ? "2x " + pair.a.name : pair.a.name + " + " + pair.b.name;
 	return true;
@@ -1715,10 +1741,10 @@ float smmDietPlanPurchaseCost(int [string] units, DietItem [int] consumables, st
 		if (e.synthA != "") {
 			if (!e.owned) {
 				if (e.synthA == e.synthB) {
-					cost += max(0, 2 * n - smmDietSpareOf(spareFn, e.synthA)) * e.synthPriceA;
+					if (!e.synthOwnedA) cost += max(0, 2 * n - smmDietSpareOf(spareFn, e.synthA)) * e.synthPriceA;
 				} else {
-					cost += max(0, n - smmDietSpareOf(spareFn, e.synthA)) * e.synthPriceA;
-					cost += max(0, n - smmDietSpareOf(spareFn, e.synthB)) * e.synthPriceB;
+					if (!e.synthOwnedA) cost += max(0, n - smmDietSpareOf(spareFn, e.synthA)) * e.synthPriceA;
+					if (!e.synthOwnedB) cost += max(0, n - smmDietSpareOf(spareFn, e.synthB)) * e.synthPriceB;
 				}
 			}
 			continue;
@@ -1809,38 +1835,54 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 				e.price = max(1.0, la.price + lb.price);
 				changed = true;
 			}
-			boolean needOwnedOnly = false;
+			boolean synthChanged = false;
 			boolean dropSynth = false;
 			int spareA = max(0, smmDietSpareCopies(ca));
 			int spareB = max(0, smmDietSpareCopies(cb));
-			item [int] pairList;
-			pairList[0] = ca;
-			if (cb != ca) pairList[1] = cb;
-			foreach idxS, sc in pairList {
-				SmmDietPrice lp = sc == ca ? la : lb;
-				int snpc = npc_price(sc);
-				if (!is_tradeable(sc) || lp.owned || (snpc > 0 && snpc <= lp.price)) continue;
-				float savg = smmDietAverageSalePrice(sc);
-				int sspare = sc == ca ? spareA : spareB;
-				string srule = smmDietAverageRule(lp.price, savg, sspare);
-				if (srule == "drop") {
-					print("Not buying " + sc.name + " for " + e.name + ": the mall price is " + smmDietFmt(lp.price) + ", verified average sale price " + smmDietFmt(floor(savg)), "orange");
-					dropSynth = true;
-				} else if (srule == "owned") {
-					needOwnedOnly = true;
+			int restrictedCap = e.limit;
+			if (!e.synthOwnedA) {
+				int snpcA = npc_price(ca);
+				if (is_tradeable(ca) && !la.owned && !(snpcA > 0 && snpcA <= la.price)) {
+					float savgA = smmDietAverageSalePrice(ca);
+					string sruleA = smmDietAverageRule(la.price, savgA, spareA);
+					if (sruleA == "drop") {
+						print("Not buying " + ca.name + " for " + e.name + ": the mall price is " + smmDietFmt(la.price) + ", verified average sale price " + smmDietFmt(floor(savgA)), "orange");
+						dropSynth = true;
+					} else if (sruleA == "owned") {
+						int limA = ca == cb ? spareA / 2 : spareA;
+						if (limA <= 0) dropSynth = true;
+						else {
+							e.synthOwnedA = true;
+							restrictedCap = restrictedCap != 0 ? min(restrictedCap, limA) : limA;
+							synthChanged = true;
+						}
+					}
+				}
+			}
+			if (!dropSynth && ca != cb && !e.synthOwnedB) {
+				int snpcB = npc_price(cb);
+				if (is_tradeable(cb) && !lb.owned && !(snpcB > 0 && snpcB <= lb.price)) {
+					float savgB = smmDietAverageSalePrice(cb);
+					string sruleB = smmDietAverageRule(lb.price, savgB, spareB);
+					if (sruleB == "drop") {
+						print("Not buying " + cb.name + " for " + e.name + ": the mall price is " + smmDietFmt(lb.price) + ", verified average sale price " + smmDietFmt(floor(savgB)), "orange");
+						dropSynth = true;
+					} else if (sruleB == "owned") {
+						if (spareB <= 0) dropSynth = true;
+						else {
+							e.synthOwnedB = true;
+							restrictedCap = restrictedCap != 0 ? min(restrictedCap, spareB) : spareB;
+							synthChanged = true;
+						}
+					}
 				}
 			}
 			if (dropSynth) {
 				remove dietConsumables[c];
 				changed = true;
-			} else if (needOwnedOnly) {
-				int casts = ca == cb ? spareA / 2 : min(spareA, spareB);
-				if (casts > 0) {
-					e.limit = e.limit != 0 ? min(e.limit, casts) : casts;
-					e.owned = true;
-				} else {
-					remove dietConsumables[c];
-				}
+			} else if (synthChanged) {
+				e.limit = restrictedCap;
+				if (ca == cb ? e.synthOwnedA : (e.synthOwnedA && e.synthOwnedB)) e.owned = true;
 				changed = true;
 			}
 			continue;
@@ -2384,8 +2426,14 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			return "invalid Sweet Synthesis pair for " + name;
 		int needA = ca == cb ? 2 : 1;
 		int needB = ca == cb ? 2 : 1;
-		if (!smmDietAcquire(ca.name, needA)) return "cannot get " + ca.name;
-		if (ca != cb && !smmDietAcquire(cb.name, needB)) return "cannot get " + cb.name;
+		if (spec.item.owned || spec.item.synthOwnedA) {
+			if (smmDietSpareCopies(ca) < needA || !smmDietOwnedRetrieve(needA + smmDietReservedCopies(ca), ca)) return "cannot get " + ca.name;
+		} else if (!smmDietAcquire(ca.name, needA)) return "cannot get " + ca.name;
+		if (ca != cb) {
+			if (spec.item.owned || spec.item.synthOwnedB) {
+				if (smmDietSpareCopies(cb) < needB || !smmDietOwnedRetrieve(needB + smmDietReservedCopies(cb), cb)) return "cannot get " + cb.name;
+			} else if (!smmDietAcquire(cb.name, needB)) return "cannot get " + cb.name;
+		}
 		if (item_amount(ca) - smmDietReservedCopies(ca) < needA) return "cannot get " + ca.name;
 		if (ca != cb && item_amount(cb) - smmDietReservedCopies(cb) < needB) return "cannot get " + cb.name;
 		if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;

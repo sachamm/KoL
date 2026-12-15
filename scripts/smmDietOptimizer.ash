@@ -51,6 +51,8 @@ record DietItem {
 	string synthB;       // smm: Sweet Synthesis candy 2
 	float synthPriceA;   // smm: unit price of synthA
 	float synthPriceB;   // smm: unit price of synthB
+	boolean synthOwnedA; // smm: synthA restricted to owned spares only
+	boolean synthOwnedB; // smm: synthB restricted to owned spares only
 };
 
 record DietGear {

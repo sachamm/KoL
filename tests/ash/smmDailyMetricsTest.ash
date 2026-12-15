@@ -420,6 +420,9 @@ void testStoreExcludedRawMeatTelemetry() {
 		+ "[102] The Sunken Party Yacht\n"
 		+ "Encounter: Yachtzee!\n"
 		+ "You gain 75,000 Meat.\n\n"
+		+ "[106] The Sunken Party Yacht\n"
+		+ "Encounter: tipsy pirate\n"
+		+ "You gain 1,000 Meat.\n\n"
 		+ "[103] Cobb's Knob Treasury\n"
 		+ "Encounter: Knob Goblin Embezzler\n"
 		+ "You gain 18,000 Meat\n\n"
@@ -438,18 +441,18 @@ void testStoreExcludedRawMeatTelemetry() {
 		+ "garboResultsMeat=9999999\n";
 
 	SmmRawMeatSummary s = smmDailyMetricsParseRawMeat(fullDayLog);
-	check(s.totalEncounterTurns == 5, "deduplicates same-turn free fight: 5 distinct turns (100..104): " + s.totalEncounterTurns);
-	check(s.totalRawMeat == 125000, "sums only encounter raw Meat (5500+500+6000+75000+18000+20000=125000) and excludes mall/autosell/wallet/echo: " + s.totalRawMeat);
-	check(approxEqual(s.rawMeatPerTurn, 25000.0, 0.001), "blended store-excluded raw Meat/turn is 125000 / 5 = 25000.0");
+	check(s.totalEncounterTurns == 6, "deduplicates same-turn free fight and excludes non-encounter numbered block: 6 distinct turns: " + s.totalEncounterTurns);
+	check(s.totalRawMeat == 126000, "sums only confirmed encounter raw Meat (5500+500+6000+75000+1000+18000+20000=126000) and excludes mall/autosell/wallet/echo: " + s.totalRawMeat);
+	check(approxEqual(s.rawMeatPerTurn, 21000.0, 0.001), "blended store-excluded raw Meat/turn is 126000 / 6 = 21000.0");
 	check(s.barfTurns == 2 && s.barfRawMeat == 12000 && approxEqual(s.barfRawMeatPerTurn, 6000.0, 0.001),
 		"Barf breakdown counts 2 turns, 12,000 Meat, 6,000/turn");
 	check(s.yachtzeeTurns == 1 && s.yachtzeeRawMeat == 75000 && approxEqual(s.yachtzeeMeatPerTurn, 75000.0, 0.001),
-		"Yachtzee breakdown counts 1 turn, 75,000 Meat, 75,000/turn");
+		"Yachtzee breakdown counts only Encounter: Yachtzee! (1 turn, 75,000 Meat), excluding regular tipsy pirate yacht combat");
 	check(s.embezzlerFights == 2 && s.embezzlerRawMeat == 38000,
 		"Embezzler breakdown counts both Treasury and Locket fights (2 fights, 38,000 Meat)");
 
 	string formatted = smmDailyMetricsFormatMeatSummary(s);
-	check(formatted.contains_text("Meat efficiency (store-excluded):") && formatted.contains_text("125,000")
+	check(formatted.contains_text("Meat efficiency (store-excluded):") && formatted.contains_text("126,000")
 		&& formatted.contains_text("Barf") && formatted.contains_text("Yachtzee") && formatted.contains_text("Embezzlers"),
 		"formatted Meat summary includes store-excluded header and zone breakdowns: " + formatted);
 }

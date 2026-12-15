@@ -370,6 +370,14 @@ void main() {
   "when Pricegun cap (319k) exceeds hard cap (300k), hard cap governs");
  check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 7, 7, 0, 210000, 200000, 300000, 45000, 15000).active,
   "break-even ticket price (210k == 210k gain) is refused");
+ // Underwater access and remaining adventure budget bound ticket profitability
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, false, 0, 200000, 200000, 300000, 45000, 15000).active,
+  "without underwater breathing, Yachtzee refuses ticket purchase");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 5, true, 0, 200000, 200000, 300000, 45000, 15000).active,
+  "with only 5 remaining adventures (150k gain < 200k ticket), Yachtzee refuses ticket purchase");
+ SmmDLYachtzeePlan yBound = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 10, true, 0, 200000, 200000, 300000, 45000, 15000);
+ check(yBound.active && yBound.usable == 10 && yBound.netGain == 100000.0,
+  "remaining adventure budget (10) bounds usable Yachtzee forces and net gain accurately");
 
  if (failures == 0) print("PASS smmDailyForcesTest: " + checks + " checks");
  else print("FAILED smmDailyForcesTest: " + failures + " of " + checks);

@@ -622,9 +622,9 @@ void smmDTGarboRun(string task, string command) {
   if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
   smmDSet("autoSatisfyWithCloset", "false");
 		// Sacha, 2026-11-30: nothing is closeted from garbo unless smm.daily.garboFence is true.
-		// When Yachtzee is active, leave Cincho de Mayo unfenced so garbo can spend Fiesta Exits at Yachtzee.
+		// Only leave Cincho de Mayo unfenced when Yachtzee is active AND Spring Break Beach is confirmed open.
 		if (smmDSettingBool("garboFence")) {
-			if (smmDLYachtzeePlanNow().active) smmDFenceFor(0);
+			if (smmDLYachtzeeDeferForcedNc(smmDLYachtzeePlanNow().active, smmDTYachtzeeAccessDone())) smmDFenceFor(0);
 			else smmDFence();
 		}
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));

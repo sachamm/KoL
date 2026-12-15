@@ -970,6 +970,55 @@ void testSynthesisGreedAndTurngen() {
 	SmmDietSynthPair bounded = smmDietPickSynthesisPair(pickList, pickPrices, pickOwned, pickSpares, $effect[Synthesis: Greed]);
 	check(bounded.ok && bounded.limit == 2, "owned-only synthesis candy bounds cast limit to spare pairs: " + bounded.limit);
 
+	// Scarce cheapest owned pair (1 cast) must not crowd out an abundant buyable pair (15 casts)
+	item altA = $item[none];
+	item altB = $item[none];
+	for (int i = 0; i < count(realComplex) && altA == $item[none]; i++) {
+		if (realComplex[i] == greedA || realComplex[i] == greedB) continue;
+		for (int j = i; j < count(realComplex); j++) {
+			if (realComplex[j] == greedA || realComplex[j] == greedB) continue;
+			if (sweet_synthesis_result(realComplex[i], realComplex[j]) == $effect[Synthesis: Greed]) {
+				altA = realComplex[i];
+				altB = realComplex[j];
+				break;
+			}
+		}
+	}
+	check(altA != $item[none] && altB != $item[none], "found a disjoint second complex-candy pair for Synthesis: Greed");
+	item [int] multiList = {greedA, greedB, altA, altB};
+	float [item] multiPrices;
+	multiPrices[greedA] = 5.0; multiPrices[greedB] = 5.0;
+	multiPrices[altA] = 1000.0; multiPrices[altB] = 1000.0;
+	boolean [item] multiOwned;
+	multiOwned[greedA] = true; multiOwned[greedB] = true;
+	int [item] multiSpares;
+	multiSpares[greedA] = greedA == greedB ? 2 : 1; // only 1 cast possible for scarce pair
+	multiSpares[greedB] = greedA == greedB ? 2 : 1;
+	SmmDietSynthPair abundant = smmDietPickSynthesisPair(multiList, multiPrices, multiOwned, multiSpares, $effect[Synthesis: Greed], 15, 27000.0);
+	check(abundant.ok && abundant.a == altA && abundant.b == altB && abundant.limit == 0,
+		"abundant buyable pair (15 casts) beats 1-cast scarce owned pair on total net value");
+
+	// Mixed ownership purchase cost: synthOwnedA=true charges only buyable synthB (and vice versa)
+	DietItem [int] mixedSynth;
+	DietItem ms = smmDietNewItem(kSmmDietSynthGreedName);
+	ms.type = "spleen";
+	ms.synthA = "peppermint sprout";
+	ms.synthB = "Crimbo candied pecan";
+	ms.synthPriceA = 600;
+	ms.synthPriceB = 900;
+	ms.synthOwnedA = true;
+	ms.synthOwnedB = false;
+	ms.price = 1500;
+	mixedSynth[0] = ms;
+	int [string] threeGreed = {kSmmDietSynthGreedName: 3};
+	near(smmDietPlanPurchaseCost(threeGreed, mixedSynth, "spareNone"), 2700.0,
+		"mixed owned-A / buyable-B synthesis charges only buyable synthB (3 * 900)");
+	ms.synthOwnedA = false;
+	ms.synthOwnedB = true;
+	mixedSynth[0] = ms;
+	near(smmDietPlanPurchaseCost(threeGreed, mixedSynth, "spareNone"), 1800.0,
+		"mixed buyable-A / owned-B synthesis charges only buyable synthA (3 * 600)");
+
 	// End-to-end diet optimization with Synthesis: Greed vs spleen turngen
 	clear(dietConsumables);
 	DietItem synth = smmDietNewItem(kSmmDietSynthGreedName);

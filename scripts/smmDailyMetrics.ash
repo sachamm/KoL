@@ -352,6 +352,7 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 	int currentTurn = -1;
 	string currentZone = "";
 	boolean inEmbezzler = false;
+	boolean inYachtzee = false;
 	boolean [int] seenAll;
 	boolean [int] seenBarf;
 	boolean [int] seenYachtzee;
@@ -363,6 +364,7 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 			currentTurn = -1;
 			currentZone = "";
 			inEmbezzler = false;
+			inYachtzee = false;
 			continue;
 		}
 		matcher header = create_matcher("^\\[([0-9]+)\\][ \\t]+(.+?)[ \\t]*$", line);
@@ -372,18 +374,25 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 			hasHeader = true;
 			confirmedEncounter = false;
 			inEmbezzler = false;
+			inYachtzee = false;
 			continue;
 		}
 		if (!hasHeader) continue;
 		matcher enc = create_matcher("^Encounter:[ \\t]+(.+?)[ \\t]*$", line);
 		if (enc.find()) {
+			string encName = to_lower_case(group(enc, 1));
+			inEmbezzler = false;
+			inYachtzee = false;
 			if (!confirmedEncounter) {
 				confirmedEncounter = true;
 				seenAll[currentTurn] = true;
 				if (currentZone == "Barf Mountain") seenBarf[currentTurn] = true;
-				else if (currentZone == "The Sunken Party Yacht") seenYachtzee[currentTurn] = true;
 			}
-			if (to_lower_case(group(enc, 1)) == "knob goblin embezzler") {
+			if (currentZone == "The Sunken Party Yacht" && encName == "yachtzee!") {
+				inYachtzee = true;
+				seenYachtzee[currentTurn] = true;
+			}
+			if (encName == "knob goblin embezzler") {
 				inEmbezzler = true;
 				s.embezzlerFights += 1;
 			}
@@ -396,7 +405,7 @@ SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
 			if (amount > 0) {
 				s.totalRawMeat += amount;
 				if (currentZone == "Barf Mountain") s.barfRawMeat += amount;
-				else if (currentZone == "The Sunken Party Yacht") s.yachtzeeRawMeat += amount;
+				if (inYachtzee) s.yachtzeeRawMeat += amount;
 				if (inEmbezzler) s.embezzlerRawMeat += amount;
 			}
 		}
