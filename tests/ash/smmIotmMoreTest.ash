@@ -126,8 +126,8 @@ void main() {
     // --- Prismatic Beret reservation for garbo (#337) ---
     check(smmIRReserveBeretForGarbo("","") && smmIRReserveBeretForGarbo("","on"),
         "Prismatic Beret busks default to reserved for garbo when garbo is active");
-    check(!smmIRReserveBeretForGarbo("","off"),
-        "Prismatic Beret busks remain available to the route when garbo is off");
+    check(!smmIRReserveBeretForGarbo("","off") && !smmIRReserveBeretForGarbo("","dry"),
+        "Prismatic Beret busks remain available to the route when garbo is off or dry");
     check(!smmIRReserveBeretForGarbo("false","on") && smmIRReserveBeretForGarbo("true","off"),
         "explicit smm.IR.reserveBeretForGarbo overrides the garbo-task default");
 

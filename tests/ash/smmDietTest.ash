@@ -1214,16 +1214,30 @@ void testSynthesisGreedAndTurngen() {
 		&& count(ownedSharedList) == 2 && ownedSharedList[1].limit == 1,
 		"mixed-ownership shared candy shortage (2 direct + 3 owned synth > 3 spares) tightens synth limit to 1");
 
-	// Regression: Sweet Synthesis inventory/reserve readiness with closet/storage spares
-	// and Museum-reserved copies in closet/storage (no double-subtraction against inventory).
-	check(smmDietSynthCandyReady(1, 1, 1), "1 bought/spare candy in inventory with 1 Museum reserve in closet/storage is ready");
-	check(smmDietSynthCandyReady(2, 2, 2), "same-candy pair with 2 in inventory and 2 spares is ready");
-	check(!smmDietSynthCandyReady(0, 2, 1), "spares sitting only in closet/storage (0 in inventory) are not ready until pulled");
-	check(!smmDietSynthCandyReady(1, 0, 1), "1 Museum-reserved copy in inventory with 0 spares is refused");
+	// Regression: Sweet Synthesis inventory/reserve readiness with freshly bought candies,
+	// closet/storage spares, and Museum-reserved copies (no snapshot zero-spare false rejection).
+	check(smmDietSynthUnreserved(1, 0) == 1 && smmDietSynthCandyReady(1, smmDietSynthUnreserved(1, 0), 1),
+		"freshly bought candy (0 planned spares -> 1 available, 0 reserve) is ready");
+	check(smmDietSynthUnreserved(2, 1) == 1 && smmDietSynthCandyReady(1, smmDietSynthUnreserved(2, 1), 1),
+		"1 bought candy in inventory + 1 Museum reserve in closet/storage (2 available, 1 reserve) is ready");
+	check(smmDietSynthCandyReady(2, smmDietSynthUnreserved(2, 0), 2), "same-candy pair with 2 in inventory and 0 reserve is ready");
+	check(!smmDietSynthCandyReady(0, smmDietSynthUnreserved(2, 0), 1), "spares sitting only in closet/storage (0 in inventory) are not ready until pulled");
+	check(!smmDietSynthCandyReady(1, smmDietSynthUnreserved(1, 1), 1), "1 Museum-reserved copy in inventory with 0 unreserved copies is refused");
 	check(smmDietSynthPullAmount(0, 2, 1) == 1 && smmDietSynthPullAmount(1, 2, 2) == 1,
-		"pull helper computes exact shortfall when spares cover need");
+		"pull helper computes exact shortfall when unreserved copies cover need");
 	check(smmDietSynthPullAmount(1, 1, 1) == 0 && smmDietSynthPullAmount(0, 0, 1) == 0,
-		"pull helper pulls 0 when inventory is already ready or spares are insufficient");
+		"pull helper pulls 0 when inventory is already ready or unreserved copies are insufficient");
+
+	// Regression: when both synthesis legs flip owned in one refresh pass, only the
+	// scarce bottleneck leg (< wantCasts) is excluded, never an abundant leg.
+	boolean [string] scarceB = smmDietScarceFlippedCandies("abundant candy", true, 20, "scarce candy", true, 1, 15);
+	check(!(scarceB contains "abundant candy") && (scarceB contains "scarce candy"),
+		"dual owned-flip excludes only the scarce bottleneck leg (cap 1 < 15), not the abundant leg (cap 20)");
+	boolean [string] scarceBoth = smmDietScarceFlippedCandies("candy A", true, 2, "candy B", true, 3, 15);
+	check((scarceBoth contains "candy A") && (scarceBoth contains "candy B"),
+		"when both flipped legs are below wantCasts, both scarce legs are excluded");
+	boolean [string] scarceNone = smmDietScarceFlippedCandies("candy A", true, 15, "candy B", true, 15, 15);
+	check(count(scarceNone) == 0, "when both flipped legs cover wantCasts, neither is excluded");
 
 	// Regression: owned synthesis pair comparison prefers higher capped net value (and cheaper tie)
 	check(smmDietOwnedPairBetter(15, 2000.0, 15, 500.0, 15, 27000.0),

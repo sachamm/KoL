@@ -440,6 +440,13 @@ void main() {
  SmmDLYachtzeePlan yCombatBreathe = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 20, 16, 8, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
  check(!yCombatBreathe.active && yCombatBreathe.usable == 4,
   "8 combat-dependent forces with 8 temporary breathing turns and 16 adventures fit 4 pairs and refuse 200k ticket");
+ // Fishy reservation accounts for 2-turn combat-force Fishy cost (setup fight + Yachtzee)
+ check(smmDLYachtzeeReservesFishy(true, 0, 8, 8, 10),
+  "8 combat forces (16 Fishy needed) with only 10 pipe Fishy must preserve yesterday's active Fishy");
+ check(smmDLYachtzeeReservesFishy(true, 2, 8, 10, 10),
+  "2 direct + 8 combat forces (18 Fishy needed) with 10 pipe Fishy must preserve yesterday's active Fishy");
+ check(!smmDLYachtzeeReservesFishy(true, 0, 8, 8, 16),
+  "8 combat forces covered by 16 other Fishy turns allow Phase 3 fishing");
 
  // Buy fence disables closed-beach ticket purchase when 0 spares are owned, but still allows owned spares and charters
  SmmDLYachtzeePlan yFenced = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, true, 0, false, 200000, 200000, 300000, 45000, 15000);

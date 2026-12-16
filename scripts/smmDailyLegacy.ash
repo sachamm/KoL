@@ -274,9 +274,14 @@ boolean smmDLYachtzeeDeferForcedNc(boolean yachtzeeActive, boolean beachOpen) {
 }
 
 // True when yesterday's active Fishy must be preserved for garbo's Yachtzee
-// instead of being spent in Phase 3's sea fishing grind.
+// instead of being spent in Phase 3's sea fishing grind. Accounts for the
+// 2-turn Fishy cost of combat-dependent forces (setup fight + Yachtzee).
+boolean smmDLYachtzeeReservesFishy(boolean yachtzeeActive, int directForces, int combatForces, int usableForces, int otherFishyTurns) {
+	return yachtzeeActive && usableForces > 0 && smmDLYachtzeeUsableForTurns(directForces, combatForces, max(0, otherFishyTurns)) < usableForces;
+}
+
 boolean smmDLYachtzeeReservesFishy(boolean yachtzeeActive, int forces, int otherFishyTurns) {
-	return yachtzeeActive && forces > max(0, otherFishyTurns);
+	return smmDLYachtzeeReservesFishy(yachtzeeActive, max(0, forces), 0, max(0, forces), otherFishyTurns);
 }
 
 int smmDLYachtzeeCombatForcesNow() {
@@ -395,7 +400,7 @@ void smmDLNoteFishy() {
 
 string smmDLFishingReady() {
 	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
-	if (smmDLYachtzeeReservesFishy(yachtzee.active, yachtzee.forces, smmDLYachtzeeOtherFishyNow()))
+	if (smmDLYachtzeeReservesFishy(yachtzee.active, smmDLYachtzeeDirectForcesNow(), smmDLYachtzeeCombatForcesNow(), yachtzee.usable, smmDLYachtzeeOtherFishyNow()))
 		return "preserving Fishy turns for garbo Yachtzee (" + yachtzee.reason + ")";
 	if (have_effect($effect[Fishy]) >= 8 || get_property(gDailyFishingGrindKey).to_boolean()) return "";
 	return "no Fishy left over from yesterday";

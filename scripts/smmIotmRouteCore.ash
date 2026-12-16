@@ -1332,7 +1332,8 @@ boolean smmIRReserveBeretForGarbo(string setting, string garboTaskMode) {
     string clean = to_lower_case(setting);
     if (clean == "true") return true;
     if (clean == "false") return false;
-    return to_lower_case(garboTaskMode) != "off";
+    string mode = to_lower_case(garboTaskMode);
+    return mode != "off" && mode != "dry";
 }
 
 boolean smmIRReserveBeretForGarbo() {
