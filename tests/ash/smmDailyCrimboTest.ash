@@ -97,7 +97,8 @@ void main() {
 	check(smmDCSalesCap(68, false) == 17 && smmDCSalesCap(48, false) == 12 && smmDCSalesCap(1, false) == 1 && smmDCSalesCap(0, false) == 1, "a quarter of the last day, at least 1");
 	check(smmDCSalesCap(56, true) == 3 && smmDCSalesCap(6, true) == 1, "store-made items at most 3");
 	check(smmDCMakeToday(2, 3, 0) == 5 && smmDCMakeToday(0, 3, 2) == 1 && smmDCMakeToday(0, 1, 4) == 0, "store items to make: Museum gap plus the cap, less what was made");
-	check(smmDCListToday(10, 4, 1) == 3 && smmDCListToday(2, 4, 0) == 2 && smmDCListToday(5, 4, 9) == 0, "listing: spare copies up to the day's cap");
+	check(smmDCListToday(10, 4, 1, 0) == 3 && smmDCListToday(2, 4, 0, 0) == 2 && smmDCListToday(5, 4, 9, 0) == 0, "listing: spare copies up to the day's cap");
+	check(smmDCListToday(10, 4, 0, 3) == 1 && smmDCListToday(10, 4, 0, 6) == 0, "unsold shop stock counts against the cap");
 	string [string] rows = smmDCOneGemRows();
 	check(count(rows) == 6 && rows["slimy hand"] == "Hell amethyst" && rows["cursed top"] == "Hell hematite", "the six 1-gem rows");
 	boolean [string] handSold = smmDCHandSold();
@@ -107,11 +108,11 @@ void main() {
 	check(allNames, "the Crimbo item list");
 
 	// the labyrinth: coordinates
-	SmmDCLRoom [int] rooms = smmDCLParseRooms("272,-331|The Quiet Sacrifice Museum|physical; 50,-223 | The Pyroclastic Quicklime Quarry | Hot;bad|The X Y Z;1,2|Barf Mountain;3,4|The Two Words");
-	check(count(rooms) == 3, "good room entries only: " + count(rooms));
+	SmmDCLRoom [int] rooms = smmDCLParseRooms("272,-331|The Quiet Sacrifice Museum|physical; 50,-223 | The Pyroclastic Quicklime Quarry | Hot;bad|The X Y Z;1,2|Barf Mountain;3,4|The Two Words;5,6|The A B Library;7,8|The A B Library|;9,9|The A B Library|cold");
+	check(count(rooms) == 2, "good room entries only: " + count(rooms));
 	check(rooms[1].pos == "50,-223" && rooms[1].name == "The Pyroclastic Quicklime Quarry" && rooms[1].element == "hot", "spaces trimmed, the element lower case");
-	check(smmDCLParseRooms("1,1|The A B Library")[0].element == "physical", "no element: physical");
-	check(smmDCLParseRooms(smmDCLFormatRooms(rooms)).count() == 3 && smmDCLFormatRooms(rooms).contains_text("50,-223|The Pyroclastic Quicklime Quarry|hot"), "rooms round-trip");
+	check(count(smmDCLParseRooms("1,1|The A B Library;1,2|The A B Library|")) == 0, "a room without an element is dropped");
+	check(smmDCLParseRooms(smmDCLFormatRooms(rooms)).count() == 2 && smmDCLFormatRooms(rooms).contains_text("50,-223|The Pyroclastic Quicklime Quarry|hot"), "rooms round-trip");
 	string [int] veins = smmDCLParseVeins("272,-331; 269,-332;x");
 	check(count(veins) == 2 && veins[1] == "269,-332" && smmDCLFormatVeins(veins) == "272,-331;269,-332", "veins");
 	check(smmDCLPlace("The Vexatious Prison Igloo") == "Igloo" && smmDCLPlace("Barf Mountain") == "", "the place word is the last of three");
@@ -136,8 +137,10 @@ void main() {
 	check(smmDCGarboLeave(false, true, false, 3, 300, 10, 75, 0, 50) == 0 && smmDCGarboLeave(true, false, false, 3, 300, 10, 75, 0, 50) == 0
 		&& smmDCGarboLeave(true, true, true, 3, 300, 10, 75, 0, 50) == 0 && smmDCGarboLeave(true, true, false, 0, 300, 10, 75, 0, 50) == 0,
 		"nothing left when the task is not pending, the answer was no, it stopped, or there are no coordinates");
-	check(smmDCLBudget(50, 50, 0, 60, 10) == 50 && smmDCLBudget(50, 50, 45, 60, 10) == 5 && smmDCLBudget(50, 50, 0, 30, 10) == 20 && smmDCLBudget(0, 50, 0, 60, 10) == 0,
+	check(smmDCLBudget(50, 50, 0, 60, 10, 0) == 50 && smmDCLBudget(50, 50, 45, 60, 10, 0) == 5 && smmDCLBudget(50, 50, 0, 30, 10, 0) == 20 && smmDCLBudget(0, 50, 0, 60, 10, 0) == 0,
 		"the budget: what garbo left, the cap, the adventures over garboLeaveTurns");
+	check(smmDCLBudget(15, 50, 10, 50, 10, 0) == 5 && smmDCLBudget(15, 50, 25, 50, 10, 10) == 0 && smmDCLBudget(15, 50, 12, 50, 10, 10) == 13,
+		"a partial reservation shrinks as it is spent, even with adventures to spare");
 	check(smmDCLBlock(false, "true", "", 1, 0, 5) != "", "an old KoLmafia: no turns");
 	check(smmDCLBlock(true, "", "", 1, 0, 5) != "" && smmDCLBlock(true, "false", "", 1, 0, 5) != "", "no yes from ask.crimbo: no turns");
 	check(smmDCLBlock(true, "true", "HP", 1, 0, 5).contains_text("stopped"), "a stop lasts the day");

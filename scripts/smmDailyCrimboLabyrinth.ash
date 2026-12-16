@@ -57,6 +57,7 @@ boolean smmDCLSettings =
 string kSmmDCLTurnsKey = "_smm.daily.crimboTurns";   // labyrinth adventures spent today
 string kSmmDCLStopKey = "_smm.daily.crimboStop";     // why the labyrinth stopped today
 string kSmmDCLLeaveKey = "_smm.daily.crimboLeave";   // what garbo was asked to leave for it
+string kSmmDCLLeaveSpentKey = "_smm.daily.crimboLeaveSpent"; // labyrinth turns spent when it was asked
 string kSmmDCLRoomsFile = "smm-crimbo26-rooms.txt";
 string kSmmDCLLogFile = "smm-crimbo26-turns.txt";
 int kSmmDCLPickaxePriorFights = 425;
@@ -81,6 +82,8 @@ boolean smmDCLPosOk(string pos) {
 }
 
 // smm.daily.crimboRooms -> rooms. Bad entries are left out.
+boolean smmDCLElementOk(string elem) { return elem == "physical" || elem == "hot"; }
+
 SmmDCLRoom [int] smmDCLParseRooms(string text) {
 	SmmDCLRoom [int] rooms;
 	foreach i, entry in split_string(text, ";") {
@@ -91,9 +94,9 @@ SmmDCLRoom [int] smmDCLParseRooms(string text) {
 		room.name = parts[1].to_string();
 		while (room.name.starts_with(" ")) room.name = room.name.substring(1);
 		while (room.name.ends_with(" ")) room.name = room.name.substring(0, length(room.name) - 1);
-		room.element = count(parts) > 2 ? parts[2].to_lower_case().replace_string(" ", "").to_string() : "physical";
-		if (room.element == "") room.element = "physical";
-		if (!smmDCLPosOk(room.pos) || !room.name.starts_with("The ")) continue;
+		room.element = count(parts) > 2 ? parts[2].to_lower_case().replace_string(" ", "").to_string() : "";
+		// the element is required: a room with none could be hot and skip the hot-room HP checks
+		if (!smmDCLElementOk(room.element) || !smmDCLPosOk(room.pos) || !room.name.starts_with("The ")) continue;
 		rooms[count(rooms)] = room;
 	}
 	return rooms;
@@ -158,7 +161,6 @@ int smmDCLGemMonsters(string room) {
 }
 
 // Only physical and hot rooms are fought in: the others' damage is unmeasured.
-boolean smmDCLElementOk(string elem) { return elem == "physical" || elem == "hot"; }
 
 float smmDCLRate(int drops, int fights) {
 	return (max(0, drops) + 2.0) / (max(0, fights) + 12.0);
@@ -191,8 +193,11 @@ int smmDCGarboLeave(boolean pending, boolean trialYes, boolean stopped, int coor
 }
 
 // Adventures crimbo.labyrinth may spend now.
-int smmDCLBudget(int leave, int cap, int spentToday, int adventures, int leaveTurns) {
-	return max(0, min(min(max(0, leave), max(0, cap) - max(0, spentToday)), adventures - max(0, leaveTurns)));
+// The reservation shrinks as it is used: turns spent since garbo was asked
+// (spentAtLeave) come off what it left.
+int smmDCLBudget(int leave, int cap, int spentToday, int adventures, int leaveTurns, int spentAtLeave) {
+	int sinceLeave = max(0, spentToday - max(0, spentAtLeave));
+	return max(0, min(min(max(0, leave) - sinceLeave, max(0, cap) - max(0, spentToday)), adventures - max(0, leaveTurns)));
 }
 
 // Why no labyrinth turns now, "" when there are.
@@ -338,11 +343,12 @@ int smmDCGarboLeave() {
 		count(smmDCLParseRooms(smmDSetting("crimboRooms"))) + count(smmDCLParseVeins(smmDSetting("crimboVeins"))),
 		my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
 	smmDSet(kSmmDCLLeaveKey, leave.to_string());
+	smmDSet(kSmmDCLLeaveSpentKey, smmDCLSpent().to_string());
 	return leave;
 }
 
 int smmDCLBudgetNow() {
-	return smmDCLBudget(smmDGet(kSmmDCLLeaveKey).to_int(), smmDSettingInt("crimboTurns"), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"));
+	return smmDCLBudget(smmDGet(kSmmDCLLeaveKey).to_int(), smmDSettingInt("crimboTurns"), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
 }
 
 // ---------------------------------------------------------------------------
@@ -572,6 +578,12 @@ void smmDCLabyrinth() {
 	foreach i, pos in veins {
 		if (smmDCLBudgetNow() <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
 		smmDCLMine(pos);
+		if (current_round() != 0 || handling_choice()) {
+			foreach j, rest in veins if (j > i) left[count(left)] = rest;
+			smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+			smmDCLStop("leaving the vein at " + pos + " left a fight or choice open", true);
+			return;
+		}
 	}
 	smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 	// then rooms by modelled value

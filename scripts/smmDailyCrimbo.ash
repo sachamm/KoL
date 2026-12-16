@@ -385,6 +385,10 @@ boolean smmDCSpareGem(item gem, float worth, string why) {
 		float value = smmDCValue(gem);
 		return value > 0 && value < worth; // an unpriced gem is not spent
 	}
+	// a bought gem must come out spare, not fill the Museum's reserve
+	if (smmMuseumEnabled() && is_displayable(gem)
+			&& (!smmMuseumGoal(gem).known || smmMuseumOwnedCopies(gem) + 1 <= smmMuseumReservedCopies(gem, false)))
+		return false;
 	float average = smmSpendAveragePrice(gem);
 	if (average <= 0 || smmPriceCap(average) >= worth) return false;
 	return smmSpendGuardedBuy(1, gem, 0, why) > 0 && smmMuseumSpareCopies(gem) > 0;
@@ -445,9 +449,11 @@ string smmDCStoreReady() {
 }
 boolean smmDCStoreDone() { return smmDGet(kSmmDCStoreKey) == smmDEpoch(); }
 
-// Copies to list today: spare ones in inventory, up to the day's cap.
-int smmDCListToday(int spareInInventory, int cap, int listedToday) {
-	return max(0, min(spareInInventory, cap - max(0, listedToday)));
+// Copies to list today: spare ones in inventory, up to the day's cap, and
+// never so many that the shop holds more than a day's sales (unsold copies
+// carry over).
+int smmDCListToday(int spareInInventory, int cap, int listedToday, int inShop) {
+	return max(0, min(min(spareInInventory, cap - max(0, listedToday)), cap - max(0, inShop)));
 }
 
 void smmDCStore() {
@@ -462,7 +468,7 @@ void smmDCStore() {
 		if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		if (handSold contains name || !it.tradeable) continue;
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
-		int list = smmDCListToday(min(item_amount(it), smmMuseumSpareCopies(it)), smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int());
+		int list = smmDCListToday(min(item_amount(it), smmMuseumSpareCopies(it)), smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), shop_amount(it));
 		if (list <= 0) continue;
 		string floorKey = "smm.daily.crimboListFloor." + it.to_int();
 		boolean firstListing = get_property(floorKey) == "";
