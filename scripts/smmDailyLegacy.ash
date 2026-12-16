@@ -161,6 +161,16 @@ int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, int 
 	return max(0, min(min(smmPriceCap(average), hardCap), profitCap));
 }
 
+int smmDLYachtzeeTicketBuyCapWithDietReserve(int baseCap, int meatNow, boolean needsDietTurns) {
+	if (baseCap <= 0) return 0;
+	if (!needsDietTurns) return baseCap;
+	return max(0, min(baseCap, meatNow - 50000));
+}
+
+boolean smmDLYachtzeeNeedsDietTurns(int usableForces, int directForces, int combatForces, int turnBudgetNoDiet) {
+	return usableForces > 0 && smmDLYachtzeeUsableForTurns(directForces, combatForces, turnBudgetNoDiet) < usableForces;
+}
+
 int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, float yachtzeeValue, float riftValue) {
 	return smmDLYachtzeeTicketBuyCap(average, hardCap, usableForces, usableForces, yachtzeeValue, riftValue);
 }
@@ -365,6 +375,16 @@ boolean smmDLYachtzeeDietFunded(boolean buyFence, int dietCap, int dietSpent, in
 	return !buyFence && (dietCap - dietSpent) >= 50000 && max(0, meatNow - max(0, plannedTicketSpend)) >= 50000;
 }
 
+int smmDLYachtzeeUnreservedOrgan(int limit, int used, int reservedForOthers) {
+	return max(0, limit - used - max(0, reservedForOthers));
+}
+
+int smmDLYachtzeeTurnBudgetNoDietNow() {
+	boolean overdrunk = my_inebriety() > inebriety_limit();
+	int availTurns = smmDLYachtzeeActiveTurns(my_adventures(), smmDTaskPending("sword.seed"));
+	return smmDLYachtzeeTurnBudget(availTurns, smmDSettingInt("garboLeaveTurns"), 0, 0, overdrunk, false, false);
+}
+
 int smmDLYachtzeeTurnBudgetNow(int plannedTicketSpend) {
 	boolean overdrunk = my_inebriety() > inebriety_limit();
 	boolean dietPending = smmDTaskPending("diet.pregarbo") || (smmDGarboPending() && !smmDSettingBool("garboNoDiet"));
@@ -373,9 +393,11 @@ int smmDLYachtzeeTurnBudgetNow(int plannedTicketSpend) {
 	int dietSpent = max(0, smmDGet("_smm.diet.bought").to_int());
 	boolean dietFunded = smmDLYachtzeeDietFunded(buyFence, dietCap, dietSpent, my_meat(), plannedTicketSpend);
 	int availTurns = smmDLYachtzeeActiveTurns(my_adventures(), smmDTaskPending("sword.seed"));
-	return smmDLYachtzeeTurnBudget(availTurns, smmDSettingInt("garboLeaveTurns"),
-		max(0, fullness_limit() - my_fullness()), max(0, inebriety_limit() - my_inebriety()),
-		overdrunk, dietPending, dietFunded);
+	string dietOwner = smmDTaskPending("diet.pregarbo") ? "diet.pregarbo" : "garbo";
+	SmmRPReservation [int] holds = smmRPReservations();
+	int fullLeft = smmDLYachtzeeUnreservedOrgan(fullness_limit(), my_fullness(), smmRPReservedForOthers("organ.stomach", dietOwner, holds));
+	int drunkLeft = smmDLYachtzeeUnreservedOrgan(inebriety_limit(), my_inebriety(), smmRPReservedForOthers("organ.liver", dietOwner, holds));
+	return smmDLYachtzeeTurnBudget(availTurns, smmDSettingInt("garboLeaveTurns"), fullLeft, drunkLeft, overdrunk, dietPending, dietFunded);
 }
 
 int smmDLYachtzeeTurnBudgetNow() {

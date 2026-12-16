@@ -378,6 +378,8 @@ void smmDTYachtzeeAccess() {
 		float avg = smmSpendAveragePrice(ticket);
 		int cap = smmDLYachtzeeTicketBuyCap(avg, smmDSettingInt("yachtzeeTicketCap"), yachtzee.usable, yachtzee.forces,
 			to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
+		boolean needsDiet = smmDLYachtzeeNeedsDietTurns(yachtzee.usable, smmDLYachtzeeDirectForcesNow(), smmDLYachtzeeCombatForcesNow(), smmDLYachtzeeTurnBudgetNoDietNow());
+		cap = smmDLYachtzeeTicketBuyCapWithDietReserve(cap, my_meat(), needsDiet);
 		int buyCap = smmSpendStarted() ? min(cap, smmSpendBudget()) : cap;
 		int price = mall_price(ticket);
 		if (buyCap <= 0 || price <= 0 || price > buyCap) {

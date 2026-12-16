@@ -987,6 +987,21 @@ void testSynthesisGreedAndTurngen() {
 	SmmDietSynthPair abundant = smmDietPickSynthesisPair(multiList, multiPrices, multiOwned, multiSpares, $effect[Synthesis: Greed], 15, 27000.0);
 	check(abundant.ok && abundant.a == altA && abundant.b == altB && abundant.limit == 0, "abundant buyable pair beats 1-cast scarce owned pair");
 
+	// Pareto pruning preserves partial-abundance candies (e.g. 7th candy with 14 spares after 6 1-spare candies)
+	item [int] sameBucket;
+	foreach it in $items[] {
+		if (it.candy_type == "complex" && sweet_synthesis_result(greedA, it) == $effect[Synthesis: Greed] && count(sameBucket) < 7)
+			sameBucket[count(sameBucket)] = it;
+	}
+	check(count(sameBucket) == 7, "found 7 complex candies in one synthesis compatibility class");
+	boolean [item] pruneOwned; int [item] pruneSpares;
+	for (int k = 0; k < 6; k++) { pruneOwned[sameBucket[k]] = true; pruneSpares[sameBucket[k]] = 1; }
+	pruneOwned[sameBucket[6]] = true; pruneSpares[sameBucket[6]] = 14;
+	item [int] pruned = smmDietPruneSynthCandidates(sameBucket, pruneOwned, pruneSpares, 15);
+	boolean keptPartial = false;
+	foreach idx, it in pruned if (it == sameBucket[6]) keptPartial = true;
+	check(keptPartial, "Pareto candidate pruning retains 14-spare partial-abundance candy after 6 1-spare candies");
+
 	check(smmDietMaxSynthSpleenCasts(1, 0) == 1 && smmDietMaxSynthSpleenCasts(1, 3) == 4
 		&& smmDietMaxSynthSpleenCasts(0, 0) == 0 && smmDietMaxSynthSpleenCasts(-1, 0) == 0, "smmDietMaxSynthSpleenCasts bounds by spleen + cleaners");
 	SmmDietSynthPair boundedPick = smmDietPickSynthesisPair(multiList, multiPrices, multiOwned, multiSpares, $effect[Synthesis: Greed], min(15, smmDietMaxSynthSpleenCasts(1, 0)), 27000.0);
@@ -1025,9 +1040,16 @@ void testSynthesisGreedAndTurngen() {
 	DietItem priceyMojo = toy("mojo filter", 0, "extender", 0, 0, -1, 30000); priceyMojo.limit = 3;
 	DietItem [int] cleanCheckList = {sliderItem, pickleItem, mojoItem};
 	check(smmDietSpleenCleanerCapacity(cleanCheckList, 27000.0) == 13, "cleaner capacity combines slider, pickle juice, and affordable mojo");
+	check(smmDietSpleenCleanerCapacity(cleanCheckList, 27000.0, 0, 0) == 3
+		&& smmDietSpleenCleanerCapacity(cleanCheckList, 27000.0, 5, 0) == 8,
+		"cleaner capacity bounds food/booze cleaners by available stomach and liver room");
 	DietItem [int] priceyCleanList = {sliderItem, priceyMojo};
 	check(smmDietSpleenCleanerCapacity(priceyCleanList, 27000.0) == 5, "cleaner capacity keeps food cleaners while skipping pricey extenders");
 	testCustomSpares["extra-greasy slider"] = 1;
+	DietItem [int] oneSlider = {sliderItem};
+	check(smmDietOwnedSpleenCleanerCapacity(oneSlider, "spareCustom", 0, 0) == 0
+		&& smmDietOwnedSpleenCleanerCapacity(oneSlider, "spareCustom", 5, 0) == 5,
+		"owned spleen cleaner capacity bounds food cleaners to available stomach room");
 	DietItem sliderSynth = toySynthItem("", "", 0, 0, false, false, 4);
 	smmDietApplySynthPair(sliderSynth, abundant, 4);
 	DietItem [int] sliderCleanSeq = {sliderItem, sliderSynth};

@@ -307,162 +307,91 @@ void main() {
  check(!smmDTPoolOwned(smmDTParsePool("Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force")), "unowned Clara's bell is gated by available_amount() > 0");
 
  // --- Yachtzee-first forced-NC & Fishy routing (#337) -----------------------
- check(smmDLYachtzeeActiveFishy(5, true) == 4 && smmDLYachtzeeActiveFishy(5, false) == 5 && smmDLYachtzeeActiveFishy(0, true) == 0,
-  "pending sword.seed deducts 1 turn from active Fishy without going negative");
+ check(smmDLYachtzeeActiveFishy(5, true) == 4 && smmDLYachtzeeActiveFishy(5, false) == 5 && smmDLYachtzeeActiveFishy(0, true) == 0, "pending sword.seed deducts 1 Fishy");
  check(smmDLYachtzeeActiveTurns(16, true) == 15 && smmDLYachtzeeActiveTurns(16, false) == 16 && smmDLYachtzeeActiveTurns(0, true) == 0
-  && smmDLYachtzeeTurnBudget(smmDLYachtzeeActiveTurns(16, true), 10, 0, 0, false, false, false) == 5,
-  "pending sword.seed reserves 1 adventure before Yachtzee turn-budget evaluation");
- check(smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(6, true)) == 5
-  && smmDLYachtzeeBreatheTurns(true, smmDLYachtzeeActiveTurns(0, true)) == 10000,
-  "pending sword.seed deducts 1 turn from temporary breathing effects while leaving player gear unchanged");
- // Regression: diet funding must be evaluated AFTER proposed ticket spend so a 200k ticket
- // cannot qualify on pre-purchase Meat (210k) and then leave post-purchase Meat (10k) unable
- // to fund diet turns.
- check(!smmDLYachtzeeDietFunded(false, 1000000, 0, 210000, 200000)
-  && !smmDLYachtzeeDietFunded(false, 1000000, 0, 10000, 0)
-  && smmDLYachtzeeDietFunded(false, 1000000, 0, 260000, 200000)
-  && smmDLYachtzeeDietFunded(false, 1000000, 0, 60000, 0),
-  "Yachtzee diet funding deducts planned ticket spend so pre- and post-purchase evaluations agree");
+  && smmDLYachtzeeTurnBudget(smmDLYachtzeeActiveTurns(16, true), 10, 0, 0, false, false, false) == 5, "pending sword.seed deducts 1 turn");
+ check(smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(6, true)) == 5 && smmDLYachtzeeBreatheTurns(true, smmDLYachtzeeActiveTurns(0, true)) == 10000, "pending sword.seed deducts 1 temp breathe turn");
+ check(!smmDLYachtzeeDietFunded(false, 1000000, 0, 210000, 200000) && !smmDLYachtzeeDietFunded(false, 1000000, 0, 10000, 0)
+  && smmDLYachtzeeDietFunded(false, 1000000, 0, 260000, 200000) && smmDLYachtzeeDietFunded(false, 1000000, 0, 60000, 0), "diet funding deducts planned ticket spend");
  int postTicketTurns = smmDLYachtzeeTurnBudget(5, 10, 15, 14, false, true, smmDLYachtzeeDietFunded(false, 1000000, 0, 210000, 200000));
- SmmDLYachtzeePlan underfundedAfterTicket = smmDLYachtzeeEvaluate(true, true, true, false, false, 10, 0, 20, postTicketTurns, 10000, 0, true, 500000, 200000.0, 200000.0, 400000, 50000.0, 20000.0);
- check(postTicketTurns == 0 && !underfundedAfterTicket.active,
-  "210k Meat with 200k ticket does not credit pending diet turns and declines Yachtzee access");
- check(smmDLYachtzeeFishyTurns(5, true, false, "ice", false) == 45, "Fishy turns combine active (5) + fishy pipe (10) + Skate Park ice (30)");
- check(smmDLYachtzeeFishyTurns(5, true, true, "war", false) == 5, "used fishy pipe and non-ice Skate Park add 0 Fishy turns");
- check(smmDLYachtzeeFishyTurns(0, true, false, "ice", true) == 10, "used Skate Park buff adds 0 Fishy turns while unused pipe adds 10");
- check(smmDLYachtzeeForces(5, 3, 6, 3, 1) == 18, "Yachtzee forces sum spikes + Avalanches + Fiesta Exits + Tuba + Clara's bell");
+ check(postTicketTurns == 0 && !smmDLYachtzeeEvaluate(true, true, true, false, false, 10, 0, 20, postTicketTurns, 10000, 0, true, 500000, 200000.0, 200000.0, 400000, 50000.0, 20000.0).active, "210k Meat with 200k ticket declines Yachtzee");
+ check(smmDLYachtzeeNeedsDietTurns(8, 8, 0, 0) && !smmDLYachtzeeNeedsDietTurns(8, 8, 0, 10)
+  && smmDLYachtzeeTicketBuyCapWithDietReserve(220000, 250000, true) == 200000 && smmDLYachtzeeTicketBuyCapWithDietReserve(220000, 250000, false) == 220000, "buy cap reserves 50k diet funding");
+ check(smmDLYachtzeeUnreservedOrgan(15, 0, 15) == 0 && smmDLYachtzeeUnreservedOrgan(15, 5, 4) == 6
+  && smmDLYachtzeeTurnBudget(5, 10, smmDLYachtzeeUnreservedOrgan(15, 0, 15), smmDLYachtzeeUnreservedOrgan(14, 0, 14), false, true, true) == 0, "turn budget excludes reserved organs");
+ check(smmDLYachtzeeFishyTurns(5, true, false, "ice", false) == 45, "Fishy combines active+pipe+skate");
+ check(smmDLYachtzeeFishyTurns(5, true, true, "war", false) == 5, "used pipe/non-ice skate add 0 Fishy");
+ check(smmDLYachtzeeFishyTurns(0, true, false, "ice", true) == 10, "used skate adds 0, unused pipe adds 10");
+ check(smmDLYachtzeeForces(5, 3, 6, 3, 1) == 18, "forces sum spikes+Avalanches+Fiesta+Tuba+Clara");
 
- // Charter/already-open access activates Yachtzee with 0 ticket cost
  SmmDLYachtzeePlan yCharter = smmDLYachtzeeEvaluate(true, true, false, true, false, 14, 20, 0, 0, 0, 300000, 45000, 15000);
- check(yCharter.active && !yCharter.needTicket && yCharter.usable == 14 && yCharter.netGain == 420000.0,
-  "permanent charter activates Yachtzee with 0 ticket cost even if yachtzee.access task is off");
-
- // Profitable mall ticket within Pricegun cap and hard cap activates Yachtzee
+ check(yCharter.active && !yCharter.needTicket && yCharter.usable == 14 && yCharter.netGain == 420000.0, "charter activates Yachtzee at 0 cost");
  SmmDLYachtzeePlan yBuy = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000);
- check(yBuy.active && yBuy.needTicket && yBuy.usable == 14 && yBuy.ticketCost == 210000.0 && yBuy.netGain == 210000.0,
-  "profitable ticket under Pricegun +10% and hard cap activates Yachtzee");
-
- // Owned spare ticket prices at average opportunity cost and activates when net positive
+ check(yBuy.active && yBuy.needTicket && yBuy.usable == 14 && yBuy.ticketCost == 210000.0 && yBuy.netGain == 210000.0, "profitable ticket activates Yachtzee");
  SmmDLYachtzeePlan yOwned = smmDLYachtzeeEvaluate(true, true, true, false, false, 10, 10, 4, 250000, 200000, 300000, 45000, 15000);
- check(yOwned.active && yOwned.needTicket && yOwned.ticketCost == 200000.0 && yOwned.netGain == 100000.0,
-  "owned spare ticket activates Yachtzee when gain exceeds average opportunity cost");
-
- // Too few forces/Fishy to cover ticket falls back to Shadow Rift
+ check(yOwned.active && yOwned.needTicket && yOwned.ticketCost == 200000.0 && yOwned.netGain == 100000.0, "owned spare ticket activates Yachtzee");
  SmmDLYachtzeePlan yUnprof = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 5, 0, 200000, 200000, 300000, 45000, 15000);
- check(!yUnprof.active && yUnprof.reason.contains_text("does not cover"),
-  "5 Fishy turns (150k gain) cannot justify a 200k ticket -> falls back to Shadow Rift");
+ check(!yUnprof.active && yUnprof.reason.contains_text("does not cover"), "5 Fishy cannot justify 200k ticket");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 230000, 200000, 300000, 45000, 15000).active, "ticket > Pricegun +10% refuses");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 310000, 310000, 300000, 45000, 15000).active, "ticket > hard cap refuses");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 200000, 0, 300000, 45000, 15000).active, "unknown ticket avg refuses");
+ check(!smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active, "yachtzee=false disables");
+ check(!smmDLYachtzeeEvaluate(true, false, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active, "garbo off disables");
+ check(!smmDLYachtzeeEvaluate(true, true, false, false, false, 14, 15, 4, 200000, 200000, 300000, 45000, 15000).active, "closed beach with access off refuses");
 
- // Overpriced ticket (above smmPriceCap or hard cap or unknown average) falls back cleanly
- check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 230000, 200000, 300000, 45000, 15000).active,
-  "ticket above Pricegun average + 10% (230k > 220k) falls back to Shadow Rift");
- check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 310000, 310000, 300000, 45000, 15000).active,
-  "ticket above hard cap (310k > 300k) falls back to Shadow Rift");
- check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 200000, 0, 300000, 45000, 15000).active,
-  "unknown ticket average refuses mall purchase and falls back to Shadow Rift");
- check(!smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active,
-  "smm.daily.yachtzee=false disables Yachtzee cleanly");
- check(!smmDLYachtzeeEvaluate(true, false, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active,
-  "garbo off disables Yachtzee cleanly");
- check(!smmDLYachtzeeEvaluate(true, true, false, false, false, 14, 15, 4, 200000, 200000, 300000, 45000, 15000).active,
-  "closed beach with yachtzee.access off falls back to Shadow Rift");
+ check(smmDLYachtzeeReservesFishy(true, 14, 10), "reserves Fishy when other Fishy < forces");
+ check(!smmDLYachtzeeReservesFishy(true, 14, 40), "allows fishing when other Fishy covers forces");
+ check(!smmDLYachtzeeReservesFishy(false, 14, 0), "inactive Yachtzee never blocks fishing");
+ check(smmDTaskIndex["yachtzee.access"] < smmDTaskIndex["forced.nc"] && smmDTaskIndex["forced.nc"] < smmDTaskIndex["garbo"]
+  && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_plan == "on" && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_legacy == "off", "yachtzee.access precedes forced.nc and garbo");
+ check(smmDLYachtzeeDeferForcedNc(true, true) && !smmDLYachtzeeDeferForcedNc(true, false) && !smmDLYachtzeeDeferForcedNc(false, true), "forced.nc defers only when beach open");
 
- // Fishy preservation gate for Phase 3 fishing
- check(smmDLYachtzeeReservesFishy(true, 14, 10), "preserves yesterday's Fishy when pipe/skate Fishy (10) < forces (14)");
- check(!smmDLYachtzeeReservesFishy(true, 14, 40), "allows Phase 3 fishing when pipe+skate Fishy (40) already covers all 14 forces");
- check(!smmDLYachtzeeReservesFishy(false, 14, 0), "inactive Yachtzee never blocks Phase 3 fishing");
-
- // Stage 5 task ordering: yachtzee.access runs BEFORE forced.nc so forced.nc only
- // defers once Spring Break Beach is confirmed open; failed/fenced access falls back to Shadow Rift.
- check(smmDTaskIndex["yachtzee.access"] < smmDTaskIndex["forced.nc"]
-  && smmDTaskIndex["forced.nc"] < smmDTaskIndex["garbo"]
-  && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_plan == "on"
-  && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_legacy == "off",
-  "yachtzee.access runs in Phase 5 before forced.nc and garbo (plan=on, legacy=off)");
- check(smmDLYachtzeeDeferForcedNc(true, true) && !smmDLYachtzeeDeferForcedNc(true, false) && !smmDLYachtzeeDeferForcedNc(false, true),
-  "forced.nc defers to Yachtzee only when Spring Break Beach is actually open (failed/fenced ticket keeps Shadow Rift fallback)");
-
- // Purchase cap never exceeds projected Yachtzee gain over Shadow Rift even when Pricegun +10% is higher
- check(smmDLYachtzeeTicketBuyCap(200000, 300000, 7, 45000, 15000) == 209999,
-  "ticket buy cap clamps strictly below projected gain (7 * 30k = 210k -> 209,999, not Pricegun cap 220k)");
- check(smmDLYachtzeeTicketBuyCap(200000, 300000, 14, 45000, 15000) == 220000,
-  "when projected gain (420k) exceeds Pricegun cap (220k), Pricegun cap governs");
- check(smmDLYachtzeeTicketBuyCap(290000, 300000, 14, 45000, 15000) == 300000,
-  "when Pricegun cap (319k) exceeds hard cap (300k), hard cap governs");
- check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 7, 7, 0, 210000, 200000, 300000, 45000, 15000).active,
-  "break-even ticket price (210k == 210k gain) is refused");
- // Underwater access and remaining adventure budget bound ticket profitability
- check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, false, 0, 200000, 200000, 300000, 45000, 15000).active,
-  "without underwater breathing, Yachtzee refuses ticket purchase");
- check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 5, true, 0, 200000, 200000, 300000, 45000, 15000).active,
-  "with only 5 remaining adventures (225k vs 210k rift + 200k ticket), Yachtzee refuses ticket purchase");
+ check(smmDLYachtzeeTicketBuyCap(200000, 300000, 7, 45000, 15000) == 209999, "buy cap clamps strictly below projected gain");
+ check(smmDLYachtzeeTicketBuyCap(200000, 300000, 14, 45000, 15000) == 220000, "Pricegun cap governs when gain higher");
+ check(smmDLYachtzeeTicketBuyCap(290000, 300000, 14, 45000, 15000) == 300000, "hard cap governs when Pricegun higher");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 7, 7, 0, 210000, 200000, 300000, 45000, 15000).active, "break-even ticket refused");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, false, 0, 200000, 200000, 300000, 45000, 15000).active, "no breathing refuses ticket");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 5, true, 0, 200000, 200000, 300000, 45000, 15000).active, "5 turns refuses ticket");
  SmmDLYachtzeePlan yBound = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 10, true, 0, 200000, 200000, 300000, 45000, 15000);
- check(yBound.active && yBound.usable == 10 && yBound.netGain == 40000.0,
-  "remaining adventure budget (10) bounds usable Yachtzee forces and accounts for full 14-force Rift baseline (450k - 210k - 200k = 40k)");
+ check(yBound.active && yBound.usable == 10 && yBound.netGain == 40000.0, "10-turn budget bounds usable forces against 14-force Rift baseline");
 
- // Partial-capacity routing: 1 Fishy turn cannot defer all 14 forced noncombats even with a permanent charter
  SmmDLYachtzeePlan yPartial = smmDLYachtzeeEvaluate(true, true, false, true, false, 14, 1, 14, 14, 0, true, -1, 0, 0, 300000, 45000, 15000);
- check(!yPartial.active && yPartial.reason.contains_text("does not beat Shadow Rift"),
-  "1 Fishy turn (45k) cannot justify deferring 14 forced noncombats (210k Shadow Rift baseline)");
- check(smmDLYachtzeeTicketBuyCap(200000, 300000, 10, 14, 45000, 15000) == 220000,
-  "partial-capacity ticket cap with 10/14 forces (240k gain) is governed by Pricegun cap (220k)");
- check(smmDLYachtzeeTicketBuyCap(200000, 300000, 8, 14, 45000, 15000) == 149999,
-  "partial-capacity ticket cap with 8/14 forces (360k - 210k = 150k gain) clamps strictly below 150k (149,999)");
+ check(!yPartial.active && yPartial.reason.contains_text("does not beat Shadow Rift"), "1 Fishy cannot defer 14 forces");
+ check(smmDLYachtzeeTicketBuyCap(200000, 300000, 10, 14, 45000, 15000) == 220000, "10/14 partial cap uses Pricegun cap");
+ check(smmDLYachtzeeTicketBuyCap(200000, 300000, 8, 14, 45000, 15000) == 149999, "8/14 partial cap clamps below 150k");
 
- // Temporary underwater breathing exhaustion & familiar-only gear exclusion (das boot)
- check(!(kSmmDLPlayerBreatheGear contains $item[das boot]),
-  "das boot (familiar underwater gear) is excluded from player underwater breathing gear");
- check(smmDLYachtzeeBreatheTurns(false, 1) == 1 && smmDLYachtzeeBreatheTurns(false, 0) == 0 && smmDLYachtzeeBreatheTurns(true, 0) >= 1000,
-  "player breathing turns reflect exact temporary effect duration when no player breathing gear is owned");
+ check(!(kSmmDLPlayerBreatheGear contains $item[das boot]), "das boot excluded from player breathing gear");
+ check(smmDLYachtzeeBreatheTurns(false, 1) == 1 && smmDLYachtzeeBreatheTurns(false, 0) == 0 && smmDLYachtzeeBreatheTurns(true, 0) >= 1000, "temp breathing duration vs gear");
  SmmDLYachtzeePlan yLowBreathe = smmDLYachtzeeEvaluate(true, true, true, false, false, 10, 10, 10, 1, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
- check(!yLowBreathe.active && yLowBreathe.usable == 1,
-  "1 turn of temporary underwater breathing bounds usable forces to 1 and refuses 200k ticket");
+ check(!yLowBreathe.active && yLowBreathe.usable == 1, "1 breathing turn refuses 200k ticket");
 
- // Shared spending allowance gates Yachtzee eligibility consistently across Phase 3 fishing and Phase 5 access
  SmmDLYachtzeePlan yLowBudget = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, 14, 0, true, 150000, 200000, 200000, 300000, 45000, 15000);
- check(!yLowBudget.active && yLowBudget.reason.contains_text("shared spending allowance"),
-  "insufficient shared spending allowance (150k < 200k ticket) with 0 owned spares evaluates Yachtzee inactive");
- check(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, 14, 0, true, 200000, 200000, 200000, 300000, 45000, 15000).active,
-  "sufficient shared spending allowance (200k == 200k ticket) activates Yachtzee");
- check(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, 14, 1, true, 0, 200000, 200000, 300000, 45000, 15000).active,
-  "0 shared spending allowance still allows Yachtzee when an owned spare ticket is available");
+ check(!yLowBudget.active && yLowBudget.reason.contains_text("shared spending allowance"), "low spend budget declines Yachtzee");
+ check(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, 14, 0, true, 200000, 200000, 200000, 300000, 45000, 15000).active, "exact spend budget activates");
+ check(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, 14, 1, true, 0, 200000, 200000, 300000, 45000, 15000).active, "0 budget still allows owned spare ticket");
 
- // Explicit owned-ticket source selection works without autoSatisfyWithCloset/autoSatisfyWithStorage
- check(smmDTYachtzeeTicketSource(1, 0, 0, false) == "inventory", "owned ticket in inventory uses inventory");
- check(smmDTYachtzeeTicketSource(0, 1, 0, false) == "closet", "owned ticket in closet selects explicit take_closet()");
- check(smmDTYachtzeeTicketSource(0, 0, 1, true) == "storage", "owned ticket in storage selects explicit take_storage() when can_interact()");
- check(smmDTYachtzeeTicketSource(0, 0, 1, false) == "", "owned ticket in storage is refused when !can_interact()");
+ check(smmDTYachtzeeTicketSource(1, 0, 0, false) == "inventory", "ticket source inventory");
+ check(smmDTYachtzeeTicketSource(0, 1, 0, false) == "closet", "ticket source closet");
+ check(smmDTYachtzeeTicketSource(0, 0, 1, true) == "storage", "ticket source storage when can_interact");
+ check(smmDTYachtzeeTicketSource(0, 0, 1, false) == "", "ticket source storage refused when !can_interact");
 
- // Pending diet turn estimate before diet.pregarbo (PR #338 review)
- check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, true) == 131,
-  "low pre-diet adventures (5) with open stomach/liver (15+19) and funded pending diet yield conservative turn budget (131)");
- check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, false) == 0,
-  "unfunded pending diet adds 0 turns and cannot authorize a ticket on low pre-diet adventures");
- check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, false, true) == 0,
-  "without pending diet, low adventures clamp strictly to max(0, adv - leaveTurns)");
- check(smmDLYachtzeeTurnBudget(5, 10, 0, 0, false, true, true) == 0,
-  "full organs with pending diet add 0 pending turns and clamp strictly to my_adventures");
- check(smmDLYachtzeeTurnBudget(50, 10, 15, 19, true, true, true) == 0,
-  "overdrunk character always has 0 Yachtzee turn budget");
+ check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, true) == 131, "funded pending diet yields 131 turns");
+ check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, false) == 0, "unfunded pending diet adds 0 turns");
+ check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, false, true) == 0, "no pending diet clamps to adv - leave");
+ check(smmDLYachtzeeTurnBudget(5, 10, 0, 0, false, true, true) == 0, "full organs add 0 diet turns");
+ check(smmDLYachtzeeTurnBudget(50, 10, 15, 19, true, true, true) == 0, "overdrunk has 0 turn budget");
  SmmDLYachtzeePlan yPreDiet = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15,
   smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, true), true, 0, true, 200000, 200000, 300000, 45000, 15000);
- check(yPreDiet.active && yPreDiet.usable == 14 && yPreDiet.netGain == 220000.0,
-  "funded pending diet capacity keeps Yachtzee active even when pre-diet adventures are low");
+ check(yPreDiet.active && yPreDiet.usable == 14 && yPreDiet.netGain == 220000.0, "funded pending diet keeps Yachtzee active");
 
- // Combat-dependent forces (Spikes + Avalanches) require setup fights (conservatively 2 turns each)
- check(smmDLYachtzeeUsableForTurns(0, 8, 8) == 4 && smmDLYachtzeeUsableForTurns(6, 8, 22) == 14,
-  "8 combat-dependent forces fit only 4 setup+Yachtzee pairs in 8 turns; 6 direct + 8 combat fit in 22 turns");
+ check(smmDLYachtzeeUsableForTurns(0, 8, 8) == 4 && smmDLYachtzeeUsableForTurns(6, 8, 22) == 14, "combat forces require 2 turns each");
  SmmDLYachtzeePlan yCombatTight = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 10, 8, 10, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
- check(!yCombatTight.active && yCombatTight.usable == 4,
-  "8 combat-dependent forces with only 8 turns fit 4 pairs (180k vs 120k Rift + 200k ticket) and refuse ticket");
+ check(!yCombatTight.active && yCombatTight.usable == 4, "8 combat forces in 8 turns fit 4 pairs");
  SmmDLYachtzeePlan yCombatFishy = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 8, 16, 10000, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
- check(!yCombatFishy.active && yCombatFishy.usable == 4,
-  "8 combat-dependent forces with 8 Fishy turns and 16 adventures fit 4 pairs and refuse 200k ticket");
+ check(!yCombatFishy.active && yCombatFishy.usable == 4, "8 combat forces in 8 Fishy fit 4 pairs");
  SmmDLYachtzeePlan yCombatBreathe = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 20, 16, 8, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
- check(!yCombatBreathe.active && yCombatBreathe.usable == 4,
-  "8 combat-dependent forces with 8 temporary breathing turns and 16 adventures fit 4 pairs and refuse 200k ticket");
- // Fishy reservation accounts for 2-turn combat-force Fishy cost (setup fight + Yachtzee)
- check(smmDLYachtzeeReservesFishy(true, 0, 8, 8, 10),
-  "8 combat forces (16 Fishy needed) with only 10 pipe Fishy must preserve yesterday's active Fishy");
+ check(!yCombatBreathe.active && yCombatBreathe.usable == 4, "8 combat forces in 8 breathe fit 4 pairs");
+ check(smmDLYachtzeeReservesFishy(true, 0, 8, 8, 10), "8 combat forces reserve Fishy with 10 pipe Fishy");
  check(smmDLYachtzeeReservesFishy(true, 2, 8, 10, 10),
   "2 direct + 8 combat forces (18 Fishy needed) with 10 pipe Fishy must preserve yesterday's active Fishy");
  check(!smmDLYachtzeeReservesFishy(true, 0, 8, 8, 16),
