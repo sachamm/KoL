@@ -194,6 +194,10 @@ void smmDHTreatLastBlock(string task) {
 	// read the block, then leave it: gear and familiar can't change inside the
 	// choice (garbo's doCandyTreat does the same: look, stop, dress, come back)
 	visit_url("place.php?whichplace=town&action=town_trickortreat");
+	if (!handling_choice() || last_choice() != 804) {
+		smmDLog(task, "NOTE", "the block page did not open: the last block is left untreated");
+		return;
+	}
 	int [int] houses = smmDHTreatHouses(get_property("_trickOrTreatBlock"));
 	smmDHLeaveBlock();
 	if (count(houses) == 0) return;
@@ -221,13 +225,13 @@ void smmDHTreatLastBlock(string task) {
 }
 
 void smmDHTrickOrTreat(string task, int blocks) {
-	int before = my_adventures();
+	int before = my_turncount();
 	float value = smmDHBlockValue(); // also sets smmDHOutfitCache
 	smmDLog(task, "NOTE", "trick-or-treating " + blocks + " blocks in " + smmDHOutfitCache + ": " + value.to_int() + " Meat a block");
 	boolean ok = smmDCommand(smmDHFreecandyCommand(blocks, smmDHOutfitCache));
 	if (ok && current_round() == 0) smmDHTreatLastBlock(task);
 	else smmDHLeaveBlock();
-	smmDLog(task, "NOTE", "freecandy " + (ok ? "returned" : "failed") + " after " + (before - my_adventures()) + " adventures");
+	smmDLog(task, "NOTE", "freecandy " + (ok ? "returned" : "failed") + " after " + (my_turncount() - before) + " turns");
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +245,7 @@ boolean smmDHDone() { return smmDGet(kSmmDHRanKey) == smmDEpoch(); }
 void smmDHalloween() {
 	int blocks = min(smmDSettingInt("halloweenBlocks"), smmDHLeftoverBlocks(my_adventures() - max(0, smmDSettingInt("garboLeaveTurns"))));
 	if (blocks > 0) smmDHTrickOrTreat("halloween", blocks);
-	if (smmDTaskProblem == "" && smmDStopRun == "") smmDSet(kSmmDHRanKey, smmDEpoch());
+	if (smmDTaskProblem == "" && smmDStopRun == "" && current_round() == 0) smmDSet(kSmmDHRanKey, smmDEpoch());
 }
 
 // garbo.final and diet.finish: on Halloween, when a block is worth it, spend
@@ -255,9 +259,9 @@ boolean smmDHSpendDown(string task, int stopAt) {
 	for pass from 1 to 3 {
 		int blocks = smmDHSpendDownBlocks(my_adventures(), stopAt);
 		if (blocks <= 0) break;
-		int before = my_adventures();
+		int before = my_turncount(); // side tasks can add adventures: progress is turns spent
 		smmDHTrickOrTreat(task, blocks);
-		if (smmDTaskProblem != "" || smmDStopRun != "" || my_adventures() >= before) break;
+		if (smmDTaskProblem != "" || smmDStopRun != "" || my_turncount() <= before) break;
 	}
 	return my_adventures() <= max(0, stopAt);
 }
@@ -271,7 +275,7 @@ string smmDHLeftoverReady() {
 	return smmDHBlock(smmDHLeftoverBlocks(my_adventures()));
 }
 
-boolean smmDHLeftoverDone() { return my_adventures() < 5; }
+boolean smmDHLeftoverDone() { return isHalloween() && my_inebriety() > inebriety_limit() && my_adventures() < 5; }
 
 // freecandy's side tasks (sausages, Numberology, ...) can add adventures, so
 // go again while 5 are left and the last pass spent some.
@@ -280,8 +284,8 @@ void smmDHLeftover() {
 		int blocks = smmDHLeftoverBlocks(my_adventures());
 		if (blocks <= 0) return;
 		if (pass > 1 && smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return;
-		int before = my_adventures();
+		int before = my_turncount();
 		smmDHTrickOrTreat("halloween.leftover", blocks);
-		if (smmDTaskProblem != "" || smmDStopRun != "" || my_adventures() >= before) return;
+		if (smmDTaskProblem != "" || smmDStopRun != "" || my_turncount() <= before) return;
 	}
 }
