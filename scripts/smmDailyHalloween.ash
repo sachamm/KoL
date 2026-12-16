@@ -101,6 +101,13 @@ int [int] smmDHTreatHouses(string block) {
 	return houses;
 }
 
+// freecandy's command: blocks positional, and the outfit the value was
+// worked out for (freecandy would otherwise try freecandy_treatOutfit even
+// when it is not owned).
+string smmDHFreecandyCommand(int blocks, string outfit) {
+	return "freecandy " + blocks + (outfit != "" ? " treatOutfit=\"" + outfit + "\"" : "");
+}
+
 // ---------------------------------------------------------------------------
 // The game reads
 
@@ -217,7 +224,7 @@ void smmDHTrickOrTreat(string task, int blocks) {
 	int before = my_adventures();
 	float value = smmDHBlockValue(); // also sets smmDHOutfitCache
 	smmDLog(task, "NOTE", "trick-or-treating " + blocks + " blocks in " + smmDHOutfitCache + ": " + value.to_int() + " Meat a block");
-	boolean ok = smmDCommand("freecandy " + blocks);
+	boolean ok = smmDCommand(smmDHFreecandyCommand(blocks, smmDHOutfitCache));
 	if (ok && current_round() == 0) smmDHTreatLastBlock(task);
 	else smmDHLeaveBlock();
 	smmDLog(task, "NOTE", "freecandy " + (ok ? "returned" : "failed") + " after " + (before - my_adventures()) + " adventures");

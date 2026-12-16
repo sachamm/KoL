@@ -61,6 +61,9 @@ void main() {
 	check(smmDHLeftoverBlocks(23) == 4, "leftover adventures buy whole blocks");
 	check(smmDHLeftoverBlocks(-5) == 0, "a negative count buys nothing");
 
+	check(smmDHFreecandyCommand(12, "Ceramic Suit") == "freecandy 12 treatOutfit=\"Ceramic Suit\"", "freecandy is told the outfit the block was valued in");
+	check(smmDHFreecandyCommand(3, "") == "freecandy 3", "no outfit: freecandy picks its own");
+
 	int [int] houses = smmDHTreatHouses("LDLlSdDLLddL");
 	check(count(houses) == 6 && houses[0] == 0 && houses[2] == 4 && houses[5] == 11, "lit and star houses still unvisited are treated, dark and visited ones are not");
 	check(count(smmDHTreatHouses("")) == 0 && count(smmDHTreatHouses("ldsDDd")) == 0, "an empty or treated block has nothing left");
