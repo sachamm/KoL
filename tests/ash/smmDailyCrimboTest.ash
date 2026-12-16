@@ -18,6 +18,12 @@ void main() {
 	check(smmDCVaporWay(costs, 5000) == "mall", "the comparison follows the turn value");
 	costs["mall"] = 0;
 	check(smmDCVaporWay(costs, 4500) == "mall", "a free way is taken");
+	costs["owned"] = 9000;
+	costs["rubies"] = 9000;
+	costs["mall"] = 9000;
+	check(smmDCVaporWay(costs, 4500) == "owned", "a tie keeps the owned copy before the rubies and the mall");
+	remove costs["owned"];
+	check(smmDCVaporWay(costs, 4500) == "rubies", "and the rubies before the mall");
 	float [string] none;
 	check(smmDCVaporWay(none, 4500) == "", "no way at all: no vapor");
 	check(smmDCVaporWay(costs, -1) == "", "a negative turn value buys nothing");
@@ -35,6 +41,15 @@ void main() {
 	check(smmDCGrimoireBlock(true, false, 0, 0) != "", "nothing owned, nothing read");
 	check(smmDCGrimoireBlock(true, false, 2, 0) != "", "copies the Museum keeps are not read");
 	check(smmDCGrimoireBlock(true, false, 2, 1) == "", "a spare copy is read");
+
+	// exact names only: the pinned pre-Crimbo KoLmafia knows none of these, and
+	// a fuzzy match must not stand in for them
+	check(smmDCItem("chicken vapor") == $item[none] && smmDCItem("Hell ruby") == $item[none], "Crimbo 2026 items are unknown to the pinned KoLmafia");
+	foreach name, skillName in books
+		check(smmDCItem(name) == $item[none] && smmDCSkill(skillName) == $skill[none], name + " and " + skillName + " match nothing older");
+	check(smmDCItem("seal-clubbing club") == $item[seal-clubbing club], "a known name still resolves");
+	check(smmDCItem("seal-clubbing") == $item[none], "a partial name does not");
+	check(smmDCVaporReady() != "" && smmDCGrimoiresReady() != "", "offline both tasks say why they wait");
 
 	// the tasks: free actions in phase 2, after the deeds, on in the plan profile only
 	SmmDTask vapor = smmDTasks[smmDTaskIndex["crimbo.vapor"]];

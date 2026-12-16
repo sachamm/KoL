@@ -47,7 +47,10 @@ string smmDCVaporWay(float [string] costs, int turnValue) {
 	float worth = kSmmDCVaporAdventures * max(0, turnValue);
 	string best = "";
 	float bestCost = worth;
-	foreach way, cost in costs {
+	// a fixed order, so a tie keeps what is owned before buying
+	foreach i, way in split_string("owned,rubies,mall", ",") {
+		if (!(costs contains way)) continue;
+		float cost = costs[way];
 		if (cost < 0 || cost >= bestCost) continue;
 		best = way;
 		bestCost = cost;
@@ -84,7 +87,16 @@ string smmDCGrimoireBlock(boolean known, boolean haveSkill, int owned, int spare
 // ---------------------------------------------------------------------------
 // The game reads
 
-item smmDCItem(string name) { return name.to_item(); }
+// Exact names only: to_item and to_skill match fuzzily, and some of these
+// names are guesses or newer than the KoLmafia that runs them.
+item smmDCItem(string name) {
+	item it = name.to_item();
+	return it != $item[none] && it.name.to_lower_case() == name.to_lower_case() ? it : $item[none];
+}
+skill smmDCSkill(string name) {
+	skill sk = name.to_skill();
+	return sk != $skill[none] && sk.name.to_lower_case() == name.to_lower_case() ? sk : $skill[none];
+}
 
 int smmDCTurnValue() {
 	int voa = get_property("valueOfAdventure").to_int();
@@ -99,8 +111,9 @@ boolean smmDCShopSellsVapor() {
 
 float [string] smmDCVaporCosts(item vapor, item ruby) {
 	float [string] costs;
-	costs["owned"] = smmMuseumSpareCopies(vapor) > 0 ? smmMuseumOwnedValue(vapor, 1) : -1;
-	costs["rubies"] = (ruby != $item[none] && smmMuseumSpareCopies(ruby) >= kSmmDCRubiesPerVapor)
+	// spare copies count only in inventory: the shop and use() take them from there
+	costs["owned"] = item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0 ? smmMuseumOwnedValue(vapor, 1) : -1;
+	costs["rubies"] = (ruby != $item[none] && item_amount(ruby) >= kSmmDCRubiesPerVapor && smmMuseumSpareCopies(ruby) >= kSmmDCRubiesPerVapor)
 		? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : -1;
 	float average = smmSpendAveragePrice(vapor);
 	costs["mall"] = average > 0 ? smmPriceCap(average) : -1;
@@ -115,48 +128,52 @@ string smmDCVaporReady() {
 
 boolean smmDCVaporDone() { return get_property("_chickenVaporUsed") == "true" || smmDGet(kSmmDCVaporKey) == smmDEpoch(); }
 
+// One way to a usable copy: true when there is one in inventory that this
+// way may use (a spare copy, or one it just bought).
+boolean smmDCVaporAcquire(string way, item vapor) {
+	if (way == "owned") return item_amount(vapor) > 0;
+	int before = item_amount(vapor);
+	if (way == "rubies") {
+		if (!smmDCShopSellsVapor()) return false;
+		coinmaster store = "A Demonic Store".to_coinmaster();
+		return store != $coinmaster[none] && buy(store, 1, vapor) && item_amount(vapor) > before;
+	}
+	if (way == "mall") return smmSpendGuardedBuy(1, vapor, 0, "chicken vapor: +5 adventures") > 0 && item_amount(vapor) > before;
+	return false;
+}
+
 void smmDCVapor() {
 	string task = "crimbo.vapor";
 	item vapor = smmDCItem("chicken vapor");
 	item ruby = smmDCItem("Hell ruby");
 	float [string] costs = smmDCVaporCosts(vapor, ruby);
+	int worth = kSmmDCVaporAdventures * smmDCTurnValue();
 	string way = smmDCVaporWay(costs, smmDCTurnValue());
 	if (way == "") {
 		smmDLog(task, "NOTE", "no chicken vapor today: owned " + costs["owned"].to_int() + ", 10 rubies " + costs["rubies"].to_int()
-			+ ", mall cap " + costs["mall"].to_int() + " (-1 is none), against " + (kSmmDCVaporAdventures * smmDCTurnValue()) + " for 5 adventures");
+			+ ", mall cap " + costs["mall"].to_int() + " (-1 is none), against " + worth + " for 5 adventures");
 		smmDSet(kSmmDCVaporKey, smmDEpoch());
 		return;
 	}
-	if (way == "rubies") {
-		if (!smmDCShopSellsVapor()) {
-			smmDLog(task, "NOTE", "A Demonic Store does not sell chicken vapor today; trying the mall");
-			remove costs["rubies"];
-			way = smmDCVaporWay(costs, smmDCTurnValue());
-		} else {
-			coinmaster store = "A Demonic Store".to_coinmaster();
-			int before = item_amount(vapor);
-			boolean bought = store != $coinmaster[none] && buy(store, 1, vapor);
-			if (!bought || item_amount(vapor) <= before) {
-				smmDLog(task, "NOTE", "could not buy chicken vapor with 10 Hell rubies; trying the mall");
-				remove costs["rubies"];
-				way = smmDCVaporWay(costs, smmDCTurnValue());
-			}
-			else way = "owned";
-		}
+	// try the ways cheapest first; a way that fails is dropped and the next one tried
+	string source = "";
+	while (way != "") {
+		if (smmDCVaporAcquire(way, vapor)) { source = way; break; }
+		smmDLog(task, "NOTE", "chicken vapor by " + way + " failed");
+		remove costs[way];
+		way = smmDCVaporWay(costs, smmDCTurnValue());
 	}
-	// Only the owned way may use a copy already held: the mall way must bring
-	// in a new one, or it would eat a copy the Museum keeps.
-	if (way == "mall" && smmSpendGuardedBuy(1, vapor, 0, "chicken vapor: +5 adventures") > 0) way = "owned";
-	if (way != "owned" || item_amount(vapor) == 0) {
-		smmDLog(task, "NOTE", "no chicken vapor to use (" + (way == "" ? "no way left" : way + " failed") + ")");
-		smmDSet(kSmmDCVaporKey, smmDEpoch());
+	// decided for today either way: a rerun must not buy another one
+	smmDSet(kSmmDCVaporKey, smmDEpoch());
+	if (source == "") {
+		smmDLog(task, "NOTE", "no chicken vapor to use: every way failed");
 		return;
 	}
 	int adventures = my_adventures();
 	boolean used = use(1, vapor);
-	smmDLog(task, "NOTE", "used chicken vapor (" + way + "): " + (my_adventures() - adventures) + " adventures");
-	if (used) smmDSet(kSmmDCVaporKey, smmDEpoch());
-	else smmDTaskProblem = "using chicken vapor failed";
+	int gained = my_adventures() - adventures;
+	smmDLog(task, "NOTE", (used ? "used" : "could not use") + " chicken vapor (" + source + "): " + gained + " adventures");
+	if (!used) smmDTaskProblem = "using chicken vapor (" + source + ") failed";
 }
 
 string smmDCGrimoiresReady() {
@@ -164,7 +181,7 @@ string smmDCGrimoiresReady() {
 	string [string] books = smmDCGrimoires();
 	foreach name, skillName in books {
 		item book = smmDCItem(name);
-		skill sk = skillName.to_skill();
+		skill sk = smmDCSkill(skillName);
 		boolean known = book != $item[none] && sk != $skill[none];
 		if (smmDCGrimoireBlock(known, known && have_skill(sk), known ? item_amount(book) : 0,
 				known && item_amount(book) > 0 ? smmMuseumSpareCopies(book) : 0) == "")
@@ -179,13 +196,13 @@ void smmDCReadGrimoires() {
 	string [string] books = smmDCGrimoires();
 	foreach name, skillName in books {
 		item book = smmDCItem(name);
-		skill sk = skillName.to_skill();
+		skill sk = smmDCSkill(skillName);
 		boolean known = book != $item[none] && sk != $skill[none];
 		if (smmDCGrimoireBlock(known, known && have_skill(sk), known ? item_amount(book) : 0,
 				known && item_amount(book) > 0 ? smmMuseumSpareCopies(book) : 0) != "")
 			continue;
 		boolean used = use(1, book);
 		smmDLog("crimbo.grimoires", "NOTE", "read " + name + ": " + (have_skill(sk) ? "learned " : "did not learn ") + skillName);
-		if (!used) smmDTaskProblem = "reading " + name + " failed";
+		if (!used || !have_skill(sk)) smmDTaskProblem = "reading " + name + " did not teach " + skillName;
 	}
 }
