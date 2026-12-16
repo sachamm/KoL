@@ -1,0 +1,340 @@
+#!/usr/bin/env bash
+# Self-contained regression tests for the tests/smmdaily-tests.sh runner harness.
+# Uses a fake `java` and `unzip` shim in a throwaway directory (no KoLmafia download
+# or real JVM needed) to verify batching, isolation, error handling, cancellation,
+# and concurrent invocations.
+
+set -uo pipefail
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+failures=0
+fail() { echo "FAIL: $*"; failures=$((failures + 1)); }
+pass() { echo "ok: $*"; }
+
+# Build a lightweight mock checkout that runs the real tests/smmdaily-tests.sh
+# with fake pinned ext repos and a checksum-matched stub JAR.
+MOCK_REPO="$TMP/repo"
+MOCK_RT="$TMP/runtime"
+FAKE_BIN="$TMP/bin"
+mkdir -p "$MOCK_REPO/tests" "$MOCK_REPO/.github/workflows" "$MOCK_RT/ext" "$FAKE_BIN"
+
+cp "$REPO/tests/smmdaily-tests.sh" "$MOCK_REPO/tests/smmdaily-tests.sh"
+cp -R "$REPO/ccs" "$REPO/data" "$REPO/scripts" "$MOCK_REPO/"
+cp -R "$REPO/tests/ash" "$MOCK_REPO/tests/"
+
+# Create a stub JAR and compute its real sha256 so the harness checksum check runs verbatim.
+printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29462.jar"
+if command -v sha256sum >/dev/null 2>&1; then JAR_SHA="$(sha256sum < "$MOCK_RT/KoLmafia-29462.jar" | cut -d' ' -f1)"
+else JAR_SHA="$(shasum -a 256 < "$MOCK_RT/KoLmafia-29462.jar" | cut -d' ' -f1)"; fi
+
+# Create minimal pinned local git repos for the 4 external dependencies.
+init_stub_repo() {
+	local name="$1" relfile="$2"
+	local dir="$MOCK_RT/ext/$name"
+	mkdir -p "$dir/$(dirname "$relfile")"
+	printf '// stub %s\n' "$name" > "$dir/$relfile"
+	git -C "$dir" init --quiet
+	git -C "$dir" config core.autocrlf false
+	git -C "$dir" config user.email test@example.com
+	git -C "$dir" config user.name test
+	git -C "$dir" add .
+	git -C "$dir" commit --quiet -m "init"
+	git -C "$dir" rev-parse HEAD
+}
+SHA_KU="$(init_stub_repo KoLUtils scripts/smmStubUtils.ash)"
+SHA_VB="$(init_stub_repo Voting-Booth Release/scripts/VotingBooth.ash)"
+SHA_BA="$(init_stub_repo Bastille scripts/bastille.ash)"
+mkdir -p "$MOCK_RT/ext/Bastille/relay" "$MOCK_RT/ext/Bastille/data"
+printf '// relay\n' > "$MOCK_RT/ext/Bastille/relay/bastille.ash"
+printf 'stub\n' > "$MOCK_RT/ext/Bastille/data/bastille.txt"
+git -C "$MOCK_RT/ext/Bastille" add .
+git -C "$MOCK_RT/ext/Bastille" commit --quiet -m "assets"
+SHA_BA="$(git -C "$MOCK_RT/ext/Bastille" rev-parse HEAD)"
+SHA_CO="$(init_stub_repo Choice-Override relay/choice.ash)"
+
+cat > "$MOCK_REPO/.github/workflows/ci.yml" <<EOF
+          echo "$JAR_SHA  \$SMM_TEST_RUNTIME/KoLmafia-29462.jar" | sha256sum --check
+          git -C "\$RUNNER_TEMP/kol-offline/ext/KoLUtils" checkout --quiet --detach $SHA_KU
+          git -C "\$RUNNER_TEMP/kol-offline/ext/Voting-Booth" checkout --quiet --detach $SHA_VB
+          git -C "\$RUNNER_TEMP/kol-offline/ext/Bastille" checkout --quiet --detach $SHA_BA
+          git -C "\$RUNNER_TEMP/kol-offline/ext/Choice-Override" checkout --quiet --detach $SHA_CO
+EOF
+
+# Build a synthetic defaults.txt containing every preference referenced by scripts/
+# so static preference checks pass without needing the real 30MB KoLmafia JAR.
+DEFAULTS_FILE="$TMP/defaults.txt"
+{
+	grep -hv '^[[:space:]]*//' "$MOCK_REPO"/scripts/*.ash "$MOCK_REPO"/scripts/*.js "$MOCK_RT/ext/KoLUtils"/scripts/*.ash \
+		| grep -oE '"[A-Za-z_][A-Za-z0-9_.]*"' | tr -d '"'
+	grep -o 'pref:[A-Za-z_]*' "$MOCK_REPO/scripts/smmDailyTasks.ash" | cut -d: -f2
+	sed -n '/^string \[int\] smmDTPools/,/^};/p' "$MOCK_REPO/scripts/smmDailyTasks.ash" | grep '^	"' | cut -d'|' -f2
+	printf 'heartstone%sUnlocked\n' Alpha Beta Gamma Delta Epsilon Zeta
+	grep -o 'return "heartstone[A-Za-z]*Unlocked"' "$MOCK_REPO/scripts/smmHeartstone.ash" | cut -d'"' -f2
+} | sort -u | awk '{ printf "user\t%s\t\n", $0 }' > "$DEFAULTS_FILE"
+
+cat > "$FAKE_BIN/unzip" <<EOF
+#!/usr/bin/env bash
+cat "$DEFAULTS_FILE"
+EOF
+chmod +x "$FAKE_BIN/unzip"
+
+# Fake `java` that emulates KoLmafia --CLI stdin and --CLI <fixture> modes,
+# driven by FAKE_JAVA_MODE for targeted fault injection.
+cat > "$FAKE_BIN/java" <<'EOF'
+#!/usr/bin/env bash
+set -uo pipefail
+tz=""
+cli_file=""
+prev=""
+for arg in "$@"; do
+	case "$arg" in
+		-Duser.timezone=*) tz="${arg#-Duser.timezone=}" ;;
+	esac
+	if [ "$prev" = "--CLI" ]; then cli_file="$arg"; fi
+	prev="$arg"
+done
+
+mode="${FAKE_JAVA_MODE:-ok}"
+log_file="${FAKE_JAVA_LOG:-}"
+wname="$(basename "$(pwd)")"
+[ -n "$log_file" ] && printf '%s\n' "$wname" >> "$log_file"
+
+if [ "$mode" = "compile_fail_cancel" ] && [ "$wname" != "w_verify" ]; then
+	# Simulate a slow sibling worker that must be cancelled on verify failure.
+	sleep 30
+	exit 0
+fi
+
+emit_cmd() {
+	local line="$1"
+	line="${line#try; }"
+	case "$line" in
+		'ash print("SMM_TZ " + now_to_string("Z"))')
+			if [ "$tz" = "Pacific/Chatham" ]; then printf 'SMM_TZ +1345\n'; else printf 'SMM_TZ +0000\n'; fi
+			;;
+		'ash print("'*'")'*)
+			local msg="${line#ash print(\"}"
+			msg="${msg%\"*}"
+			if [ "$mode" = "missing_end" ] && [[ "$msg" == *"_END_"*"_test_smmConfirmTest@"* ]]; then
+				return 0
+			fi
+			if [ "$mode" = "path_traversal" ] && [[ "$msg" == *"_BEGIN_"*"_test_smmConfirmTest@"* ]]; then
+				local prefix="${msg%_test_smmConfirmTest@@@}"
+				printf '%s_../escaped@@@\n' "$prefix"
+				printf 'ESCAPED_PAYLOAD\n'
+				printf '%s\n' "${prefix/_BEGIN_/_END_}_../escaped@@@"
+			fi
+			printf '%s\n' "$msg"
+			;;
+		'verify '*)
+			local target="${line#verify }"
+			if { [ "$mode" = "compile_fail" ] || [ "$mode" = "compile_fail_cancel" ]; } && [ "$target" = "GodLobster.ash" ]; then
+				printf 'Cannot store string in x of type int (GodLobster.ash, line 1)\n'
+			else
+				printf 'Script verification complete.\n'
+			fi
+			;;
+		'call zz_smmPlainAdventure.ash')
+			printf 'PASS known item hook\nPASS native adventure hook\n'
+			;;
+		'smmdaily plan')
+			printf 'Phase 0: preflight\nclose.report\n'
+			;;
+		'call diet.ash '*)
+			printf 'Stop point: 40\n'
+			;;
+		'smmDailyGarbo -10')
+			printf 'smmDaily: guarded garbo requires a logged-in active daily run\n'
+			;;
+		'smmDailyGarboAbortTest')
+			printf 'SMM_RETRIEVAL_FIXTURE_FENCED true\nSMM_RETRIEVAL_FIXTURE_ABORT\nSMM_RETRIEVAL_FIXTURE_RESTORED true\n'
+			;;
+		'smmDailyGarboAbortTest craft')
+			printf 'SMM_CRAFT_FIXTURE_FENCED true\nSMM_RETRIEVAL_FIXTURE_ABORT\nSMM_CRAFT_FIXTURE_RESTORED true\n'
+			;;
+		'smmDailyJournalFailureTest')
+			printf 'SMM_DAILY_HALT_INVARIANT\nsmmDaily: could not write the journal\n'
+			;;
+		'smmDailyJournalGapTest')
+			printf 'smmDaily: journal gap requires reconciliation\n'
+			;;
+		'smmDailyRolloverTest '*)
+			local sc="${line#smmDailyRolloverTest }"
+			local w=0; [ "$sc" = "body" ] && w=1
+			printf "game day changed; no further task action\nuse 'smmdaily reset' to clear its stale run lock before manual adventuring\nROLLOVER_STATE workers=%d ended=0 wrongDay=0 done= museum=0\n" "$w"
+			;;
+		'smmDailyForcesFailureTest '*)
+			local sc="${line#smmDailyForcesFailureTest }"
+			if [ "$sc" = "epoch" ]; then printf 'game day changed; no further task action\n'; else printf 'FORCED_LAUNCH_FIXTURE_ABORT\n'; fi
+			printf 'FORCED_LAUNCH_CLEANUP flag=false launches=1\n'
+			;;
+		'smmDailyFenceFailureTest '*)
+			local sc="${line#smmDailyFenceFailureTest }"
+			local moves=0
+			case "$sc" in
+				write|garbo) printf 'could not write the fence record\n' ;;
+				pending) printf 'pending fence transfer\n' ;;
+				ambiguous) printf 'ambiguous pending fence transfer\n'; moves=1 ;;
+				corrupt) printf 'unreadable fence records\n' ;;
+				conflict) printf 'conflicting fence records\n' ;;
+			esac
+			printf 'FENCE_TEST_MOVES %d\nFENCE_TEST_HALT INVARIANT\n' "$moves"
+			[ "$sc" = "garbo" ] && printf 'FENCE_TEST_RESTORED true fixture-original\n'
+			;;
+		'smmDailyHaltAbortTest')
+			printf 'halt-abort fixture\nHALT_ABORT_KIND HALT\nHALT_ABORT_SETTING []\n'
+			;;
+		'smmRedirectMoodTest normal')
+			printf 'PASS smmRedirectMoodTest: 6 checks\n'
+			;;
+		'smmRedirectMoodTest abort')
+			printf 'REDIRECT_MOOD_EXPECTED_ABORT\nREDIRECT_MOOD_ABORT_RESTORED true\n'
+			;;
+		exit|'') ;;
+		*)
+			if [ "$mode" = "abort_one_test" ] && [ "$line" = "smmConfirmTest" ]; then
+				printf 'UNEXPECTED_ABORT_SENTINEL\n'
+			else
+				printf 'PASS %s: 1 checks\n' "$line"
+			fi
+			;;
+	esac
+}
+
+if [ -n "$cli_file" ]; then
+	printf 'SMM_RETRIEVAL_FIXTURE_ABORT\nSMM_DAILY_COMMAND_FAILED\nSMM_ABORT_FILE_CONTINUED\nSMM_SUCCESS_FIXTURE\n'
+	exit 0
+fi
+
+first=1
+while IFS= read -r line; do
+	if [ "$first" -eq 1 ]; then first=0; continue; fi
+	emit_cmd "$line"
+done
+
+if [ "$mode" = "nonzero_after_markers" ] && [ "$wname" = "w_tests_0" ]; then
+	exit 17
+fi
+exit 0
+EOF
+chmod +x "$FAKE_BIN/java"
+
+run_harness() {
+	PATH="$FAKE_BIN:$PATH" SMM_TEST_RUNTIME="$MOCK_RT" bash "$MOCK_REPO/tests/smmdaily-tests.sh" 2>&1
+}
+
+# 1. Invalid SMM_TEST_JOBS values rejected with exit 2
+for bad in 0 00 abc -1; do
+	out="$(SMM_TEST_JOBS="$bad" run_harness)"
+	rc=$?
+	if [ "$rc" -eq 2 ] && grep -q 'SMM_TEST_JOBS must be a positive integer' <<<"$out"; then
+		pass "SMM_TEST_JOBS=$bad rejected with exit 2"
+	else fail "SMM_TEST_JOBS=$bad should exit 2 (got rc=$rc)"; fi
+done
+
+# 2. Invalid SMM_TEST_RUNTIME (existing regular file) exits 2
+touch "$TMP/not_a_dir"
+out="$(PATH="$FAKE_BIN:$PATH" SMM_TEST_RUNTIME="$TMP/not_a_dir" bash "$MOCK_REPO/tests/smmdaily-tests.sh" 2>&1)"
+rc=$?
+if [ "$rc" -eq 2 ]; then pass "regular file SMM_TEST_RUNTIME exits 2"
+else fail "regular file SMM_TEST_RUNTIME should exit 2 (got rc=$rc)"; fi
+
+# 3. Pre-existing unrelated files & dangling symlinks in shared RUNTIME/{scripts,relay,data} stay untouched
+mkdir -p "$MOCK_RT/scripts" "$MOCK_RT/relay" "$MOCK_RT/data"
+printf 'KEEP_DATA\n' > "$MOCK_RT/data/user_note.txt"
+printf 'KEEP_RELAY\n' > "$MOCK_RT/relay/user_relay.ash"
+printf 'SENTINEL_TARGET\n' > "$TMP/sentinel.txt"
+ln -sf "$TMP/sentinel.txt" "$MOCK_RT/scripts/smmdaily.ash" 2>/dev/null || true
+ln -sf /nonexistent/dangling/file "$MOCK_RT/relay/dangling.ash" 2>/dev/null || true
+ln -sf /nonexistent/dangling/file "$MOCK_RT/data/dangling.txt" 2>/dev/null || true
+
+out="$(SMM_TEST_JOBS=04 run_harness)"
+rc=$?
+if [ "$rc" -eq 0 ] \
+	&& [ "$(grep -c '^ok: ' <<<"$out")" -eq 127 ] \
+	&& [ "$(cat "$MOCK_RT/data/user_note.txt")" = "KEEP_DATA" ] \
+	&& [ "$(cat "$MOCK_RT/relay/user_relay.ash")" = "KEEP_RELAY" ] \
+	&& [ "$(cat "$TMP/sentinel.txt")" = "SENTINEL_TARGET" ]; then
+	pass "per-run staging preserves shared runtime files, handles dangling links, and accepts SMM_TEST_JOBS=04"
+else
+	fail "per-run staging / SMM_TEST_JOBS=04 check failed (rc=$rc)"
+	tail -15 <<<"$out"
+fi
+
+# 4. Serial mode (SMM_TEST_JOBS=1) passes all 127 checks
+out="$(SMM_TEST_JOBS=1 run_harness)"
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$(grep -c '^ok: ' <<<"$out")" -eq 127 ]; then
+	pass "SMM_TEST_JOBS=1 passes all 127 checks"
+else fail "SMM_TEST_JOBS=1 failed (rc=$rc)"; fi
+
+# 5. Missing END marker fails its case
+out="$(FAKE_JAVA_MODE=missing_end SMM_TEST_JOBS=4 run_harness)"
+rc=$?
+if [ "$rc" -ne 0 ] && grep -q '^FAIL: smmConfirmTest$' <<<"$out"; then
+	pass "missing END marker fails the affected case"
+else fail "missing END marker was not caught (rc=$rc)"; fi
+
+# 6. Marker ../ path traversal is ignored and writes nothing outside cases/
+out="$(FAKE_JAVA_MODE=path_traversal SMM_TEST_JOBS=4 run_harness)"
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$(find "$MOCK_RT" -name 'escaped*' | wc -l)" -eq 0 ]; then
+	pass "unscheduled ../ marker path traversal is ignored safely"
+else fail "marker path traversal check failed (rc=$rc)"; fi
+
+# 7. Worker exiting nonzero after emitting valid markers still fails the suite
+out="$(FAKE_JAVA_MODE=nonzero_after_markers SMM_TEST_JOBS=4 run_harness)"
+rc=$?
+if [ "$rc" -ne 0 ] && grep -q 'exited with status 17' <<<"$out"; then
+	pass "nonzero JVM exit after valid markers fails the suite with status diagnostics"
+else fail "nonzero JVM exit after valid markers was not caught (rc=$rc)"; fi
+
+# 8. Unexpected abort in one test fails that test without breaking sibling tests
+out="$(FAKE_JAVA_MODE=abort_one_test SMM_TEST_JOBS=4 run_harness)"
+rc=$?
+if [ "$rc" -ne 0 ] && grep -q '^FAIL: smmConfirmTest$' <<<"$out" && grep -q 'UNEXPECTED_ABORT_SENTINEL' <<<"$out" && grep -q '^ok: PASS smmMayamTest:' <<<"$out"; then
+	pass "aborted test is isolated and sibling tests in the same shard still pass"
+else fail "aborted test isolation failed (rc=$rc)"; fi
+
+# 9. Compile failure under SMM_TEST_JOBS=1 fails fast without launching any other worker
+inv_log="$TMP/inv_serial.log"
+: > "$inv_log"
+out="$(FAKE_JAVA_MODE=compile_fail FAKE_JAVA_LOG="$inv_log" SMM_TEST_JOBS=1 run_harness)"
+rc=$?
+workers_run="$(tr '\n' ' ' < "$inv_log")"
+if [ "$rc" -eq 1 ] && [ "$workers_run" = "w_verify " ] && grep -q '^FAIL: GodLobster.ash does not compile$' <<<"$out"; then
+	pass "compile failure under SMM_TEST_JOBS=1 fails fast before launching any test worker"
+else fail "compile failure under SMM_TEST_JOBS=1 ran extra workers: [$workers_run] (rc=$rc)"; fi
+
+# 10. Compile failure under SMM_TEST_JOBS=4 cancels slow wave-1 workers and never starts wave 2
+inv_log2="$TMP/inv_par.log"
+: > "$inv_log2"
+t0=$(date +%s)
+out="$(FAKE_JAVA_MODE=compile_fail_cancel FAKE_JAVA_LOG="$inv_log2" SMM_TEST_JOBS=4 run_harness)"
+rc=$?
+t1=$(date +%s)
+elapsed=$((t1 - t0))
+leftovers="$(find "$MOCK_RT" -maxdepth 1 -name '.work-*' | wc -l)"
+if [ "$rc" -eq 1 ] && [ "$elapsed" -lt 15 ] && [ "$leftovers" -eq 0 ] && ! grep -q '^w_cmdfile$' "$inv_log2" && grep -q '^FAIL: GodLobster.ash does not compile$' <<<"$out"; then
+	pass "compile failure under SMM_TEST_JOBS=4 cancels slow sibling workers in ${elapsed}s and cleans up"
+else fail "compile failure cancellation failed (rc=$rc elapsed=${elapsed}s leftovers=$leftovers)"; fi
+
+# 11. Concurrent invocations sharing one SMM_TEST_RUNTIME both pass cleanly
+SMM_TEST_JOBS=4 run_harness > "$TMP/conc1.out" 2>&1 &
+p1=$!
+SMM_TEST_JOBS=4 run_harness > "$TMP/conc2.out" 2>&1 &
+p2=$!
+wait "$p1"; rc1=$?
+wait "$p2"; rc2=$?
+leftovers="$(find "$MOCK_RT" -maxdepth 1 -name '.work-*' | wc -l)"
+if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$leftovers" -eq 0 ] \
+	&& [ "$(grep -c '^ok: ' "$TMP/conc1.out")" -eq 127 ] \
+	&& [ "$(grep -c '^ok: ' "$TMP/conc2.out")" -eq 127 ]; then
+	pass "concurrent invocations sharing SMM_TEST_RUNTIME both pass cleanly"
+else fail "concurrent invocations failed (rc1=$rc1 rc2=$rc2 leftovers=$leftovers)"; fi
+
+echo
+if [ "$failures" -eq 0 ]; then echo "PASS smmdaily-harness-tests"; else echo "FAILED smmdaily-harness-tests: $failures"; exit 1; fi

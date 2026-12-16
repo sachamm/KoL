@@ -51,7 +51,7 @@ fi
 
 # --- the runtime -------------------------------------------------------------
 
-mkdir -p "$RUNTIME/scripts" "$RUNTIME/data" "$RUNTIME/relay" "$RUNTIME/ext"
+mkdir -p "$RUNTIME/ext"
 # The same checksum CI checks (.github/workflows/ci.yml), on every run. A
 # download goes to a .part file and is moved into place only once it matches.
 JAR_SHA="$(sed -nE "s/.*echo \"([0-9a-f]{64})  .*KoLmafia-$REVISION\.jar.*/\1/p" "$REPO/.github/workflows/ci.yml" | head -1)"
@@ -89,9 +89,67 @@ fetch Voting-Booth https://github.com/Ezandora/Voting-Booth.git
 fetch Bastille https://github.com/Ezandora/Bastille.git Release
 fetch Choice-Override https://github.com/Ezandora/Choice-Override.git Release
 
+# --- per-run isolated staging and batched parallel KoLmafia workers ----------
+# Only the cached KoLmafia JAR and pinned ext/ checkouts live in $RUNTIME.
+# Everything mutable (staged scripts/data/relay, per-worker directories, logs,
+# and case outputs) lives inside a unique mktemp directory so concurrent runs
+# sharing $SMM_TEST_RUNTIME never race and pre-existing files in $RUNTIME are
+# never deleted. Within a worker, commands are wrapped in `try;` and delimited
+# with unique BEGIN/END markers so a compile error, abort, or exception stays
+# contained to its own case and a crashed/nonzero JVM fails its cases.
+
+WORK_ROOT="$(mktemp -d "$RUNTIME/.work-XXXXXX")" || { echo "Could not create work directory in '$RUNTIME'."; exit 2; }
+STAGE_DIR="$WORK_ROOT/stage"
+RUN_ID="$$_${WORK_ROOT##*.work-}"
+ACTIVE_PIDS=()
+
+remove_active_pid() {
+	local target="$1" next=() p
+	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
+		[ "$p" = "$target" ] || next+=("$p")
+	done
+	ACTIVE_PIDS=("${next[@]+"${next[@]}"}")
+}
+
+cancel_active_workers() {
+	[ -n "${WORK_ROOT:-}" ] && [ -d "$WORK_ROOT" ] && : > "$WORK_ROOT/cancelled"
+	local p jpid jf
+	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
+		kill "$p" 2>/dev/null || true
+	done
+	for jf in "$WORK_ROOT"/logs/*.java.pid; do
+		[ -f "$jf" ] || continue
+		jpid="$(cat "$jf" 2>/dev/null || true)"
+		[ -n "$jpid" ] && kill "$jpid" 2>/dev/null || true
+	done
+}
+
+cleanup_workers() {
+	local p
+	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
+		wait "$p" 2>/dev/null || true
+	done
+	ACTIVE_PIDS=()
+	[ -n "${WORK_ROOT:-}" ] && rm -rf "$WORK_ROOT"
+}
+cleanup_on_signal() {
+	trap - EXIT
+	cancel_active_workers
+	cleanup_workers
+	exit 130
+}
+trap cleanup_workers EXIT
+trap cleanup_on_signal INT TERM
+
+mkdir -p "$STAGE_DIR/scripts" "$STAGE_DIR/data" "$STAGE_DIR/relay" \
+	"$WORK_ROOT/batches" "$WORK_ROOT/cases" "$WORK_ROOT/logs" \
+	|| { echo "Could not initialize work directory '$WORK_ROOT'."; exit 2; }
+SCHEDULED_TESTS_FILE="$WORK_ROOT/scheduled-tests.txt"
+: > "$SCHEDULED_TESTS_FILE"
+
 # Copies, not links: a JavaScript test that loads an ASH file through a link
-# fails with "Module not found" on Linux. Each run starts from an empty folder
-# and copies afresh, so edits show and a deleted script cannot linger.
+# fails with "Module not found" on Linux. Staging afresh into $STAGE_DIR avoids
+# stale/dangling links and leaves unrelated files in $RUNTIME untouched.
 copy_files() {
 	local dst="$1" f
 	shift
@@ -103,29 +161,22 @@ copy_files() {
 		cp -f "${files[@]}" "$dst/" || { echo "Could not stage files into $dst."; exit 2; }
 	fi
 }
-find "${RUNTIME:?}/scripts" -maxdepth 1 \( -type f -o -type l \) -delete \
-	|| { echo "Could not clean $RUNTIME/scripts."; exit 2; }
 # Copy one source group per invocation so later sources can override earlier
 # basenames cleanly (GNU cp rejects duplicate basenames within a single call).
-copy_files "$RUNTIME/scripts" "$REPO"/scripts/*
-copy_files "$RUNTIME/scripts" "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js
-copy_files "$RUNTIME/scripts" "$KOLUTILS"/scripts/*.ash
-copy_files "$RUNTIME/scripts" \
+copy_files "$STAGE_DIR/scripts" "$REPO"/scripts/*
+copy_files "$STAGE_DIR/scripts" "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js
+copy_files "$STAGE_DIR/scripts" "$KOLUTILS"/scripts/*.ash
+copy_files "$STAGE_DIR/scripts" \
 	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" \
 	"$RUNTIME/ext/Bastille/scripts/bastille.ash"
 
-# Fresh copies (not symlinks) for relay/ and data/ so stale dangling links from
-# older runs cannot break worker staging and tests cannot write into the tree.
-rm -rf "${RUNTIME:?}/relay" "${RUNTIME:?}/data" \
-	&& mkdir -p "$RUNTIME/relay" "$RUNTIME/data" \
-	|| { echo "Could not reset $RUNTIME/relay and $RUNTIME/data."; exit 2; }
-copy_files "$RUNTIME/relay" "$RUNTIME"/ext/Bastille/relay/*
-copy_files "$RUNTIME/relay" "$RUNTIME"/ext/Choice-Override/relay/*
-copy_files "$RUNTIME/data" "$RUNTIME"/ext/Bastille/data/*
+copy_files "$STAGE_DIR/relay" "$RUNTIME"/ext/Bastille/relay/*
+copy_files "$STAGE_DIR/relay" "$RUNTIME"/ext/Choice-Override/relay/*
+copy_files "$STAGE_DIR/data" "$RUNTIME"/ext/Bastille/data/*
 for f in "$REPO"/data/*; do
 	[ -e "$f" ] || continue
-	rm -rf "$RUNTIME/data/$(basename "$f")"
-	cp -R "$f" "$RUNTIME/data/" || { echo "Could not stage $f into $RUNTIME/data."; exit 2; }
+	rm -rf "$STAGE_DIR/data/$(basename "$f")"
+	cp -R "$f" "$STAGE_DIR/data/" || { echo "Could not stage $f into $STAGE_DIR/data."; exit 2; }
 done
 
 # Native user preferences are unavailable logged out. Compile the production
@@ -133,7 +184,8 @@ done
 { printf 'import <smmRedirectMoodFake.ash>\n'
   sed -n '/^void saveRedirectMood()/,/^}/p' "$REPO/scripts/smmAutomation.ash"
   sed -n '/^void restoreRedirectMood()/,/^}/p' "$REPO/scripts/smmAutomation.ash"
-} > "$RUNTIME/scripts/smmRedirectMoodUnderTest.ash"
+} > "$STAGE_DIR/scripts/smmRedirectMoodUnderTest.ash" \
+	|| { echo "Could not generate smmRedirectMoodUnderTest.ash."; exit 2; }
 
 # Exercise the configured hook's production main with a native destination and
 # no daily run or wrapper context. Stub the game actions while logged out.
@@ -160,56 +212,8 @@ void main() {
  runHook();
 }
 ASH
-} > "$RUNTIME/scripts/zz_smmPlainAdventure.ash"
-
-# --- batched parallel KoLmafia workers ---------------------------------------
-# Each worker gets an isolated working directory (scripts, data, relay, and
-# fresh settings) so parallel JVMs never race on preferences or fixture files.
-# Within a worker, commands are wrapped in `try;` and delimited with unique
-# BEGIN/END markers so a compile error, abort, or exception stays contained to
-# its own case and a crashed JVM fails any case missing its END marker.
-
-RUN_ID="$$"
-WORK_ROOT="$RUNTIME/.work-$RUN_ID"
-rm -rf "$WORK_ROOT"
-mkdir -p "$WORK_ROOT/batches" "$WORK_ROOT/cases" "$WORK_ROOT/logs"
-SCHEDULED_TESTS_FILE="$WORK_ROOT/scheduled-tests.txt"
-: > "$SCHEDULED_TESTS_FILE"
-ACTIVE_PIDS=()
-
-remove_active_pid() {
-	local target="$1" next=() p
-	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
-		[ "$p" = "$target" ] || next+=("$p")
-	done
-	ACTIVE_PIDS=("${next[@]+"${next[@]}"}")
-}
-
-cleanup_workers() {
-	local p
-	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
-		wait "$p" 2>/dev/null || true
-	done
-	ACTIVE_PIDS=()
-	rm -rf "$WORK_ROOT"
-}
-cleanup_on_signal() {
-	trap - EXIT
-	: > "$WORK_ROOT/cancelled"
-	local p jpid jf
-	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
-		kill "$p" 2>/dev/null || true
-	done
-	for jf in "$WORK_ROOT"/logs/*.java.pid; do
-		[ -f "$jf" ] || continue
-		jpid="$(cat "$jf" 2>/dev/null || true)"
-		[ -n "$jpid" ] && kill "$jpid" 2>/dev/null || true
-	done
-	cleanup_workers
-	exit 130
-}
-trap cleanup_workers EXIT
-trap cleanup_on_signal INT TERM
+} > "$STAGE_DIR/scripts/zz_smmPlainAdventure.ash" \
+	|| { echo "Could not generate zz_smmPlainAdventure.ash."; exit 2; }
 
 record_test() {
 	printf '%s\n' "$1" >> "$SCHEDULED_TESTS_FILE"
@@ -234,9 +238,9 @@ batch_add() { # batch_add <worker> <case_id> <gCLI command>...
 prepare_worker_dir() {
 	local wdir="$1"
 	mkdir -p "$wdir" && \
-		cp -R "$RUNTIME/scripts" "$wdir/scripts" && \
-		cp -R "$RUNTIME/data" "$wdir/data" && \
-		cp -R "$RUNTIME/relay" "$wdir/relay"
+		cp -R "$STAGE_DIR/scripts" "$wdir/scripts" && \
+		cp -R "$STAGE_DIR/data" "$wdir/data" && \
+		cp -R "$STAGE_DIR/relay" "$wdir/relay"
 }
 
 supports_wait_n() {
@@ -565,21 +569,40 @@ batch_add misc plan 'try; smmdaily plan'
 batch_add misc diet_verify 'try; verify diet.ash'
 batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
 
-# Launch verify first; when running in parallel, start the other workers right
-# away so they execute concurrently while verify runs.
-launch_batch_worker verify
+# Launch verify first plus at most (MAX_JOBS - 1) sibling workers so compile
+# verification fails fast: under SMM_TEST_JOBS=1 no other worker launches before
+# verify passes, and under MAX_JOBS > 1 any compile error cancels active wave-1
+# workers immediately without starting later waves.
+POST_VERIFY_WORKERS=()
 for ((s = 0; s < TEST_SHARDS; s++)); do
-	launch_batch_worker "tests_$s"
+	POST_VERIFY_WORKERS+=("tests_$s")
 done
-launch_batch_worker aborts
-launch_batch_worker misc
-launch_batch_worker tz Pacific/Chatham
-launch_file_worker cmdfile cmdfile \
-	'try; smmDailyGarboAbortTest craft' \
-	'else; ash print("SMM_DAILY_COMMAND_FAILED");' \
-	'ash print("SMM_ABORT_FILE_CONTINUED");' \
-	'try; ash print("SMM_SUCCESS_FIXTURE");' \
-	'else; ash print("UNSAFE_FALSE_FAILURE_MARKER");'
+POST_VERIFY_WORKERS+=(aborts misc tz cmdfile)
+
+launch_post_worker() {
+	local w="$1"
+	case "$w" in
+		tz) launch_batch_worker tz Pacific/Chatham ;;
+		cmdfile)
+			launch_file_worker cmdfile cmdfile \
+				'try; smmDailyGarboAbortTest craft' \
+				'else; ash print("SMM_DAILY_COMMAND_FAILED");' \
+				'ash print("SMM_ABORT_FILE_CONTINUED");' \
+				'try; ash print("SMM_SUCCESS_FIXTURE");' \
+				'else; ash print("UNSAFE_FALSE_FAILURE_MARKER");'
+			;;
+		*) launch_batch_worker "$w" ;;
+	esac
+}
+
+launch_batch_worker verify
+wave1_limit=$((MAX_JOBS - 1))
+launched_post=0
+for w in "${POST_VERIFY_WORKERS[@]}"; do
+	[ "$launched_post" -ge "$wave1_limit" ] && break
+	launch_post_worker "$w"
+	launched_post=$((launched_post + 1))
+done
 
 # --- 1. everything compiles --------------------------------------------------
 
@@ -592,8 +615,17 @@ for entry in "${VERIFY_ENTRIES[@]}"; do
 	else
 		fail "$entry does not compile"
 		show_case_tail "$cid" verify 15
+		cancel_active_workers
 		exit 1
 	fi
+done
+
+idx=0
+for w in "${POST_VERIFY_WORKERS[@]}"; do
+	if [ "$idx" -ge "$launched_post" ]; then
+		launch_post_worker "$w"
+	fi
+	idx=$((idx + 1))
 done
 
 finish_worker misc
@@ -940,6 +972,5 @@ else
 	show_case_tail diet_plan misc 15 | sed 's/^/  /'
 fi
 
-rm -f "$RUNTIME"/data/smm-daily-test*.txt
 echo
 if [ $failures -eq 0 ]; then echo "PASS smmdaily-tests"; else echo "FAILED smmdaily-tests: $failures"; exit 1; fi
