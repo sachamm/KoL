@@ -161,16 +161,6 @@ int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, int 
 	return max(0, min(min(smmPriceCap(average), hardCap), profitCap));
 }
 
-int smmDLYachtzeeTicketBuyCapWithDietReserve(int baseCap, int meatNow, boolean needsDietTurns) {
-	if (baseCap <= 0) return 0;
-	if (!needsDietTurns) return baseCap;
-	return max(0, min(baseCap, meatNow - 50000));
-}
-
-boolean smmDLYachtzeeNeedsDietTurns(int usableForces, int directForces, int combatForces, int turnBudgetNoDiet) {
-	return usableForces > 0 && smmDLYachtzeeUsableForTurns(directForces, combatForces, turnBudgetNoDiet) < usableForces;
-}
-
 int smmDLYachtzeeTicketBuyCap(float average, int hardCap, int usableForces, float yachtzeeValue, float riftValue) {
 	return smmDLYachtzeeTicketBuyCap(average, hardCap, usableForces, usableForces, yachtzeeValue, riftValue);
 }
@@ -314,25 +304,50 @@ int smmDLYachtzeeOtherFishyNow() {
 		smmDGet("skateParkStatus"), smmDGet("_skateBuff1") == "true");
 }
 
+boolean smmDLYachtzeeTaskRunnable(boolean pending, boolean done, string readyWhy, string engineWhy) {
+	return pending && !done && readyWhy == "" && engineWhy == "";
+}
+
+boolean smmDLYachtzeeTaskMayRun(SmmDTask t) {
+	if (!smmDTaskPending(t.id)) return false;
+	boolean done = t.done_fn != "" && smmDCallBool(t.done_fn);
+	if (done) return false;
+	string readyWhy = t.ready_fn != "" ? smmDCallString(t.ready_fn) : "";
+	if (readyWhy != "") return false;
+	return smmDLYachtzeeTaskRunnable(true, false, "", smmDEngineBlock(t));
+}
+
+boolean smmDLYachtzeeSwordSeedMayRun() {
+	return (smmDTaskIndex contains "sword.seed") && smmDLYachtzeeTaskMayRun(smmDTasks[smmDTaskIndex["sword.seed"]]);
+}
+
 int smmDLYachtzeeInterveningTurns(int phase3NeedTurns, int museumCap, int completionTurns, boolean swordSeedPending) {
-	int p3 = museumCap > 0 ? min(max(0, phase3NeedTurns), museumCap) : max(0, phase3NeedTurns);
+	int p3 = museumCap >= 0 ? min(max(0, phase3NeedTurns), museumCap) : max(0, phase3NeedTurns);
 	return p3 + max(0, completionTurns) + (swordSeedPending ? 1 : 0);
 }
 
-int smmDLYachtzeeInterveningTurnsNow() {
+int smmDLYachtzeeInterveningTurnsNow(int fromPhase) {
 	int p3Museum = 0;
 	int p3Other = 0;
 	boolean anyComp = false;
-	foreach i, t in smmDTasks {
-		if (!t.spends_turns || !smmDTaskPending(t.id)) continue;
-		if (t.phase == 3 && t.id != "fishing") {
-			int need = t.need;
-			if (need <= 0 && t.need_fn != "") { string needFn = t.need_fn; need = call int needFn(); }
-			if (t.museum) p3Museum += max(0, need); else p3Other += max(0, need);
-		} else if (t.phase == 4) anyComp = true;
+	if (fromPhase < 5) {
+		foreach i, t in smmDTasks {
+			if (t.phase < fromPhase || t.phase > 4 || !t.spends_turns || t.id == "fishing") continue;
+			if (!smmDLYachtzeeTaskMayRun(t)) continue;
+			if (t.phase == 3) {
+				int need = t.need;
+				if (need <= 0 && t.need_fn != "") need = smmDCallInt(t.need_fn);
+				if (t.museum) p3Museum += max(0, need); else p3Other += max(0, need);
+			} else if (t.phase == 4) anyComp = true;
+		}
 	}
+	int museumLeft = max(0, smmDSettingInt("museumTurns") - smmDMuseumTurnsUsed());
 	int compTurns = anyComp ? max(0, smmDSettingInt("completionTurns")) : 0;
-	return smmDLYachtzeeInterveningTurns(p3Museum, smmDSettingInt("museumTurns"), compTurns, smmDTaskPending("sword.seed")) + p3Other;
+	return smmDLYachtzeeInterveningTurns(p3Museum, museumLeft, compTurns, smmDLYachtzeeSwordSeedMayRun()) + p3Other;
+}
+
+int smmDLYachtzeeInterveningTurnsNow() {
+	return smmDLYachtzeeInterveningTurnsNow(5);
 }
 
 int smmDLYachtzeeActiveFishy(int activeFishy, int interveningTurns) {
@@ -343,8 +358,12 @@ int smmDLYachtzeeActiveFishy(int activeFishy, boolean swordSeedPending) {
 	return smmDLYachtzeeActiveFishy(activeFishy, swordSeedPending ? 1 : 0);
 }
 
+int smmDLYachtzeeFishyNow(int fromPhase) {
+	return smmDLYachtzeeActiveFishy(have_effect($effect[Fishy]), smmDLYachtzeeInterveningTurnsNow(fromPhase)) + smmDLYachtzeeOtherFishyNow();
+}
+
 int smmDLYachtzeeFishyNow() {
-	return smmDLYachtzeeActiveFishy(have_effect($effect[Fishy]), smmDLYachtzeeInterveningTurnsNow()) + smmDLYachtzeeOtherFishyNow();
+	return smmDLYachtzeeFishyNow(5);
 }
 
 int smmDLYachtzeeSpareTickets() {
@@ -362,67 +381,44 @@ boolean [item] kSmmDLPlayerBreatheGear = $items[
 	The Crown of Ed the Undying, Elf Guard SCUBA tank, makeshift SCUBA gear
 ];
 
+int smmDLYachtzeeActiveTurns(int adventures, int interveningTurns) {
+	return max(0, max(0, adventures) - max(0, interveningTurns));
+}
+
 int smmDLYachtzeeActiveTurns(int adventures, boolean swordSeedPending) {
-	return max(0, max(0, adventures) - (swordSeedPending ? 1 : 0));
+	return smmDLYachtzeeActiveTurns(adventures, swordSeedPending ? 1 : 0);
 }
 
 int smmDLYachtzeeBreatheTurns(boolean hasPlayerEquip, int effectTurns) {
 	return hasPlayerEquip ? 10000 : max(0, effectTurns);
 }
 
-int smmDLYachtzeeBreatheTurnsNow() {
+int smmDLYachtzeeBreatheTurnsNow(int interveningTurns) {
 	foreach it in kSmmDLPlayerBreatheGear {
 		if (available_amount(it) > 0 && can_equip(it)) return smmDLYachtzeeBreatheTurns(true, 0);
 	}
-	return smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(breatheWaterTurns(), smmDTaskPending("sword.seed")));
+	return smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(breatheWaterTurns(), interveningTurns));
 }
 
-// Conservative sober turn budget for Yachtzee (credits funded pending diet turns).
-int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, int inebrietyLeft, boolean overdrunk, boolean dietPending, boolean dietFunded) {
-	if (overdrunk) return 0;
-	int pendingDietTurns = (dietPending && dietFunded) ? (max(0, fullnessLeft) + max(0, inebrietyLeft)) * 4 : 0;
-	return max(0, adventures + pendingDietTurns - max(0, leaveTurns));
+int smmDLYachtzeeBreatheTurnsNow() {
+	return smmDLYachtzeeBreatheTurnsNow(smmDLYachtzeeInterveningTurnsNow(5));
 }
 
-int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, int inebrietyLeft, boolean overdrunk, boolean dietPending) {
-	return smmDLYachtzeeTurnBudget(adventures, leaveTurns, fullnessLeft, inebrietyLeft, overdrunk, dietPending, true);
+// Actual available sober turns for Yachtzee (defers ticket purchases until adventures exist).
+int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, boolean overdrunk) {
+	return overdrunk ? 0 : max(0, adventures - max(0, leaveTurns));
 }
 
-// True when pending diet turns can be funded after reserving plannedTicketSpend.
-boolean smmDLYachtzeeDietFunded(boolean buyFence, int dietCap, int dietSpent, int meatNow, int plannedTicketSpend) {
-	return !buyFence && (dietCap - dietSpent) >= 50000 && max(0, meatNow - max(0, plannedTicketSpend)) >= 50000;
-}
-
-int smmDLYachtzeeUnreservedOrgan(int limit, int used, int reservedForOthers) {
-	return max(0, limit - used - max(0, reservedForOthers));
-}
-
-int smmDLYachtzeeTurnBudgetNoDietNow() {
-	boolean overdrunk = my_inebriety() > inebriety_limit();
-	int availTurns = smmDLYachtzeeActiveTurns(my_adventures(), smmDTaskPending("sword.seed"));
-	return smmDLYachtzeeTurnBudget(availTurns, smmDSettingInt("garboLeaveTurns"), 0, 0, overdrunk, false, false);
-}
-
-int smmDLYachtzeeTurnBudgetNow(int plannedTicketSpend) {
-	boolean overdrunk = my_inebriety() > inebriety_limit();
-	boolean dietPending = smmDTaskPending("diet.pregarbo") || (smmDGarboPending() && !smmDSettingBool("garboNoDiet"));
-	boolean buyFence = smmDGet("smm.daily.buyFence") != "";
-	int dietCap = smmDGet("smm.diet.budget") != "" ? max(0, smmDGet("smm.diet.budget").to_int()) : 1000000;
-	int dietSpent = max(0, smmDGet("_smm.diet.bought").to_int());
-	boolean dietFunded = smmDLYachtzeeDietFunded(buyFence, dietCap, dietSpent, my_meat(), plannedTicketSpend);
-	int availTurns = smmDLYachtzeeActiveTurns(my_adventures(), smmDTaskPending("sword.seed"));
-	string dietOwner = smmDTaskPending("diet.pregarbo") ? "diet.pregarbo" : "garbo";
-	SmmRPReservation [int] holds = smmRPReservations();
-	int fullLeft = smmDLYachtzeeUnreservedOrgan(fullness_limit(), my_fullness(), smmRPReservedForOthers("organ.stomach", dietOwner, holds));
-	int drunkLeft = smmDLYachtzeeUnreservedOrgan(inebriety_limit(), my_inebriety(), smmRPReservedForOthers("organ.liver", dietOwner, holds));
-	return smmDLYachtzeeTurnBudget(availTurns, smmDSettingInt("garboLeaveTurns"), fullLeft, drunkLeft, overdrunk, dietPending, dietFunded);
+int smmDLYachtzeeTurnBudgetNow(int interveningTurns) {
+	int availTurns = smmDLYachtzeeActiveTurns(my_adventures(), interveningTurns);
+	return smmDLYachtzeeTurnBudget(availTurns, smmDSettingInt("garboLeaveTurns"), my_inebriety() > inebriety_limit());
 }
 
 int smmDLYachtzeeTurnBudgetNow() {
-	return smmDLYachtzeeTurnBudgetNow(0);
+	return smmDLYachtzeeTurnBudgetNow(smmDLYachtzeeInterveningTurnsNow(5));
 }
 
-SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
+SmmDLYachtzeePlan smmDLYachtzeePlanNow(int fromPhase) {
 	boolean enabled = smmDSettingBool("yachtzee");
 	boolean garboPending = smmDGarboPending();
 	boolean accessPending = smmDTaskPending("yachtzee.access");
@@ -431,9 +427,10 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 	int directForces = smmDLYachtzeeDirectForcesNow();
 	int combatForces = smmDLYachtzeeCombatForcesNow();
 	int forces = directForces + combatForces;
-	int fishy = smmDLYachtzeeFishyNow();
-	int turnBudget = smmDLYachtzeeTurnBudgetNow();
-	int breatheTurns = smmDLYachtzeeBreatheTurnsNow();
+	int intervening = smmDLYachtzeeInterveningTurnsNow(fromPhase);
+	int fishy = smmDLYachtzeeActiveFishy(have_effect($effect[Fishy]), intervening) + smmDLYachtzeeOtherFishyNow();
+	int turnBudget = smmDLYachtzeeTurnBudgetNow(intervening);
+	int breatheTurns = smmDLYachtzeeBreatheTurnsNow(intervening);
 	int spares = (hasCharter || hasToday) ? 0 : smmDLYachtzeeSpareTickets();
 	boolean buyAllowed = can_interact() && smmDGet("smm.daily.buyFence") == "";
 	int spendBudget = smmSpendStarted() ? smmSpendBudget() : -1;
@@ -443,10 +440,13 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 		item ticket = $item[one-day ticket to Spring Break Beach];
 		price = to_float(mall_price(ticket));
 		avg = smmSpendAveragePrice(ticket);
-		if (spares <= 0 && price > 0.0) turnBudget = smmDLYachtzeeTurnBudgetNow(ceil(price));
 	}
 	return smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, directForces, combatForces, fishy,
 		turnBudget, breatheTurns, spares, buyAllowed, spendBudget, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
+}
+
+SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
+	return smmDLYachtzeePlanNow(5);
 }
 
 // dailyGrind() decides this first thing, before breakfast and the route can
@@ -458,7 +458,7 @@ void smmDLNoteFishy() {
 }
 
 string smmDLFishingReady() {
-	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
+	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow(3);
 	if (smmDLYachtzeeReservesFishy(yachtzee.active, smmDLYachtzeeDirectForcesNow(), smmDLYachtzeeCombatForcesNow(), yachtzee.usable, smmDLYachtzeeOtherFishyNow()))
 		return "preserving Fishy turns for garbo Yachtzee (" + yachtzee.reason + ")";
 	if (have_effect($effect[Fishy]) >= 8 || get_property(gDailyFishingGrindKey).to_boolean()) return "";

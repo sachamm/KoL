@@ -98,6 +98,7 @@ int [string] testCustomSpares;
 int spareCustom(string name) { return testCustomSpares[name]; }
 float [item] testLiveOwnedPrices;
 float liveOwnedCustom(item it) { return testLiveOwnedPrices contains it ? testLiveOwnedPrices[it] : 0.0; }
+boolean refreshUnverifiedSynth(DietPlan plan) { smmDietSynthVerifiedPair = ""; return true; }
 
 // with nothing left in the budget, sausages are limited to the free ones
 string grind(int free) {
@@ -1085,6 +1086,12 @@ void testSynthesisGreedAndTurngen() {
 	DietItem [int] staleRestrict = {staleSynth};
 	smmDietRestrictToOwned(staleRestrict, "spareCustom", "liveOwnedCustom");
 	check(count(staleRestrict) == 0, "owned fallback drops Greed when all tradeable pairs exceed effectValue live");
+	// Live move within 2% (26,800 -> 27,200) still updates valuation and fails 27,000 profitability cap
+	clear(smmDietPriceCache); clear(testCustomSpares); clear(testLiveOwnedPrices);
+	smmDietPriceCache[greedA] = toyPrice(13400.0, false); smmDietPriceCache[greedB] = toyPrice(13400.0, false);
+	testCustomSpares[greedA.name] = greedA == greedB ? 10 : 5; testCustomSpares[greedB.name] = greedA == greedB ? 10 : 5;
+	testLiveOwnedPrices[greedA] = 13600.0; testLiveOwnedPrices[greedB] = 13600.0;
+	check(!smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 5, 27000.0, "spareCustom", "liveOwnedCustom").ok, "sub-2% live increase crossing threshold rejects owned pair");
 	// 3 abundant tradeable candies in one compatibility class: first 2 spike live (100/200 -> 50k), 3rd stays 300
 	item [int] threeSame;
 	foreach it in $items[] {
@@ -1305,6 +1312,22 @@ void testSynthesisGreedAndTurngen() {
 	SmmDietFit fitPart = smmDietFitPlan(smmDietPlanDay(sPart, false), sPart, false, 28000.0, "", "spareNone");
 	int [string] uPart = smmDietPlanUnits(fitPart.plan);
 	check(!fitPart.over && !fitPart.ownedOnly && uPart[kSmmDietSynthGreedName] == 14 && fitPart.toBuy == 28000.0, "partial budget keeps 14/15 Greed casts");
+	// Unaffordable single 2k Greed cast with 1k food and 1.5k room drops Greed (cand=0) and keeps the food
+	clear(dietConsumables);
+	smmDietAdd(toy("plain food", 1, "food", 1, 0, 0, 1000));
+	smmDietAdd(toySynthItem("peppermint sprout", "Crimbo candied pecan", 1000, 1000, false, false, 1));
+	DietSettings sDrop0 = toySettings(4500); sDrop0.organs = dtoSize(1, 0, 1); sDrop0.base = dtoSize(1, 0, 1); sDrop0.overdrinkCandidates = false;
+	SmmDietFit fitDrop0 = smmDietFitPlan(smmDietPlanDay(sDrop0, false), sDrop0, false, 1500.0, "", "spareNone");
+	int [string] uDrop0 = smmDietPlanUnits(fitDrop0.plan);
+	check(!fitDrop0.over && !fitDrop0.ownedOnly && uDrop0["plain food"] == 1 && uDrop0[kSmmDietSynthGreedName] == 0 && fitDrop0.toBuy == 1000.0, "unaffordable 1x Greed drops to 0 and keeps affordable food");
+	// Terminal pass limit drops unverified tradeable synthesis rather than returning stale pair
+	clear(dietConsumables);
+	smmDietAdd(toy("plain food", 4, "food", 1, 0, 0, 1000));
+	smmDietAdd(toySynthItem("peppermint sprout", "Crimbo candied pecan", 1000, 1000, false, false, 1));
+	smmDietSynthVerifiedPair = "";
+	SmmDietFit fitUnver = smmDietFitPlan(smmDietPlanDay(sDrop0, false), sDrop0, false, 10000.0, "refreshUnverifiedSynth", "spareNone");
+	int [string] uUnver = smmDietPlanUnits(fitUnver.plan);
+	check(uUnver["plain food"] == 1 && uUnver[kSmmDietSynthGreedName] == 0, "terminal refresh pass drops unverified tradeable Greed");
 
 	clear(dietConsumables);
 	DietSettings sTurn = toySettings(5000);

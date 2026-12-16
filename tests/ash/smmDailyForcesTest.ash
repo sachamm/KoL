@@ -310,17 +310,14 @@ void main() {
  check(smmDLYachtzeeActiveFishy(5, true) == 4 && smmDLYachtzeeActiveFishy(5, false) == 5 && smmDLYachtzeeActiveFishy(0, true) == 0, "pending sword.seed deducts 1 Fishy");
  check(smmDLYachtzeeInterveningTurns(60, 30, 15, true) == 46 && smmDLYachtzeeActiveFishy(20, smmDLYachtzeeInterveningTurns(60, 30, 15, true)) == 0
   && smmDLYachtzeeActiveFishy(20, smmDLYachtzeeInterveningTurns(0, 30, 5, true)) == 14, "intervening Phase 3/4/sword turns drain active Fishy before Phase 5");
+ check(smmDLYachtzeeTaskRunnable(true, false, "", "") && !smmDLYachtzeeTaskRunnable(false, false, "", "")
+  && !smmDLYachtzeeTaskRunnable(true, true, "", "") && !smmDLYachtzeeTaskRunnable(true, false, "skip", "")
+  && !smmDLYachtzeeTaskRunnable(true, false, "", "blocked"), "intervening turns exclude done and skipped tasks");
+ fresh();
+ check(smmDLYachtzeeInterveningTurnsNow(5) == 0 && smmDLYachtzeeInterveningTurnsNow(3) == 0, "Phase 5 ignores Phase 3/4 and skipped tasks add 0 intervening turns");
  check(smmDLYachtzeeActiveTurns(16, true) == 15 && smmDLYachtzeeActiveTurns(16, false) == 16 && smmDLYachtzeeActiveTurns(0, true) == 0
-  && smmDLYachtzeeTurnBudget(smmDLYachtzeeActiveTurns(16, true), 10, 0, 0, false, false, false) == 5, "pending sword.seed deducts 1 turn");
+  && smmDLYachtzeeTurnBudget(smmDLYachtzeeActiveTurns(16, true), 10, false) == 5, "pending sword.seed deducts 1 turn");
  check(smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(6, true)) == 5 && smmDLYachtzeeBreatheTurns(true, smmDLYachtzeeActiveTurns(0, true)) == 10000, "pending sword.seed deducts 1 temp breathe turn");
- check(!smmDLYachtzeeDietFunded(false, 1000000, 0, 210000, 200000) && !smmDLYachtzeeDietFunded(false, 1000000, 0, 10000, 0)
-  && smmDLYachtzeeDietFunded(false, 1000000, 0, 260000, 200000) && smmDLYachtzeeDietFunded(false, 1000000, 0, 60000, 0), "diet funding deducts planned ticket spend");
- int postTicketTurns = smmDLYachtzeeTurnBudget(5, 10, 15, 14, false, true, smmDLYachtzeeDietFunded(false, 1000000, 0, 210000, 200000));
- check(postTicketTurns == 0 && !smmDLYachtzeeEvaluate(true, true, true, false, false, 10, 0, 20, postTicketTurns, 10000, 0, true, 500000, 200000.0, 200000.0, 400000, 50000.0, 20000.0).active, "210k Meat with 200k ticket declines Yachtzee");
- check(smmDLYachtzeeNeedsDietTurns(8, 8, 0, 0) && !smmDLYachtzeeNeedsDietTurns(8, 8, 0, 10)
-  && smmDLYachtzeeTicketBuyCapWithDietReserve(220000, 250000, true) == 200000 && smmDLYachtzeeTicketBuyCapWithDietReserve(220000, 250000, false) == 220000, "buy cap reserves 50k diet funding");
- check(smmDLYachtzeeUnreservedOrgan(15, 0, 15) == 0 && smmDLYachtzeeUnreservedOrgan(15, 5, 4) == 6
-  && smmDLYachtzeeTurnBudget(5, 10, smmDLYachtzeeUnreservedOrgan(15, 0, 15), smmDLYachtzeeUnreservedOrgan(14, 0, 14), false, true, true) == 0, "turn budget excludes reserved organs");
  check(smmDLYachtzeeFishyTurns(5, true, false, "ice", false) == 45, "Fishy combines active+pipe+skate");
  check(smmDLYachtzeeFishyTurns(5, true, true, "war", false) == 5, "used pipe/non-ice skate add 0 Fishy");
  check(smmDLYachtzeeFishyTurns(0, true, false, "ice", true) == 10, "used skate adds 0, unused pipe adds 10");
@@ -377,14 +374,8 @@ void main() {
  check(smmDTYachtzeeTicketSource(0, 0, 1, true) == "storage", "ticket source storage when can_interact");
  check(smmDTYachtzeeTicketSource(0, 0, 1, false) == "", "ticket source storage refused when !can_interact");
 
- check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, true) == 131, "funded pending diet yields 131 turns");
- check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, false) == 0, "unfunded pending diet adds 0 turns");
- check(smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, false, true) == 0, "no pending diet clamps to adv - leave");
- check(smmDLYachtzeeTurnBudget(5, 10, 0, 0, false, true, true) == 0, "full organs add 0 diet turns");
- check(smmDLYachtzeeTurnBudget(50, 10, 15, 19, true, true, true) == 0, "overdrunk has 0 turn budget");
- SmmDLYachtzeePlan yPreDiet = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15,
-  smmDLYachtzeeTurnBudget(5, 10, 15, 19, false, true, true), true, 0, true, 200000, 200000, 300000, 45000, 15000);
- check(yPreDiet.active && yPreDiet.usable == 14 && yPreDiet.netGain == 220000.0, "funded pending diet keeps Yachtzee active");
+ check(smmDLYachtzeeTurnBudget(5, 10, false) == 0 && smmDLYachtzeeTurnBudget(24, 10, false) == 14 && smmDLYachtzeeTurnBudget(50, 10, true) == 0, "turn budget uses actual sober adventures");
+ check(!smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, smmDLYachtzeeTurnBudget(5, 10, false), true, 0, true, 200000, 200000, 300000, 45000, 15000).active, "low actual adventures defer ticket purchase");
 
  check(smmDLYachtzeeUsableForTurns(0, 8, 8) == 4 && smmDLYachtzeeUsableForTurns(6, 8, 22) == 14, "combat forces require 2 turns each");
  SmmDLYachtzeePlan yCombatTight = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 10, 8, 10, 0, true, -1, 200000, 200000, 300000, 45000, 15000);

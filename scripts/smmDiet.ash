@@ -163,6 +163,7 @@ int smmDietSynthBaseCasts;
 int smmDietSynthFullRoom = -1;
 int smmDietSynthDrunkRoom = -1;
 int smmDietSynthSpleenRoom = -1;
+string smmDietSynthVerifiedPair;
 float kSmmDietHuge = 1000000000000000.0;  // "no limit"
 
 // Organ cleaning that KoLmafia lists only as a note tag ("-2 Drunkenness").
@@ -596,6 +597,7 @@ record SmmDietSynthPair {
 	boolean owned;
 	boolean ownedA;
 	boolean ownedB;
+	boolean verified;
 	int limit;
 };
 
@@ -710,6 +712,28 @@ SmmDietSynthPair smmDietFindSynthesisPair(effect eff, boolean [string] excluded,
 	return smmDietPickSynthesisPair(candidates, prices, ownedOnly, spares, eff, wantCasts, valuePerCast);
 }
 
+string smmDietSynthPairKey(DietItem e) { return e.synthA + "|" + e.synthB; }
+
+boolean smmDietSynthNeedsLiveVerify(DietItem e) {
+	if (e.synthA == "") return false;
+	if (!is_tradeable(to_item(e.synthA)) && !is_tradeable(to_item(e.synthB))) return false;
+	return smmDietSynthVerifiedPair != smmDietSynthPairKey(e);
+}
+
+boolean smmDietDropUnverifiedSynth(int [string] units, DietItem [int] consumables) {
+	boolean dropped = false;
+	int [int] keys;
+	foreach c in consumables keys[count(keys)] = c;
+	foreach k, c in keys {
+		DietItem e = consumables[c];
+		if (units[e.name] > 0 && smmDietSynthNeedsLiveVerify(e)) {
+			remove consumables[c];
+			dropped = true;
+		}
+	}
+	return dropped;
+}
+
 void smmDietApplySynthPair(DietItem e, SmmDietSynthPair pair, int casts) {
 	e.price = max(1.0, pair.priceA + pair.priceB);
 	e.synthA = pair.a.name;
@@ -721,6 +745,7 @@ void smmDietApplySynthPair(DietItem e, SmmDietSynthPair pair, int casts) {
 	e.synthOwnedB = pair.ownedB;
 	e.limit = pair.limit > 0 ? min(casts, pair.limit) : casts;
 	e.specialprice = pair.a == pair.b ? "2x " + pair.a.name : pair.a.name + " + " + pair.b.name;
+	smmDietSynthVerifiedPair = pair.verified ? smmDietSynthPairKey(e) : "";
 }
 
 boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float [string] rates, int spleenRoom) {
@@ -903,6 +928,7 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 	smmDietSynthFullRoom = fullRoom;
 	smmDietSynthDrunkRoom = drunkRoom;
 	smmDietSynthSpleenRoom = spleenRoom;
+	smmDietSynthVerifiedPair = "";
 	int myLevel = my_level();
 	foreach it in $items[] {
 		int f = it.fullness;
@@ -1899,9 +1925,10 @@ SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excl
 				if (!(freshA > 0.0)) {
 					remove prices[pair.a];
 					changed = true;
-				} else if (smmDietAbs(freshA - pair.priceA) > 0.02 * pair.priceA) {
+				} else {
+					if (smmDietAbs(freshA - pair.priceA) > 0.02 * pair.priceA) changed = true;
 					prices[pair.a] = freshA;
-					changed = true;
+					pair.priceA = freshA;
 				}
 			}
 			if (pair.b != pair.a && is_tradeable(pair.b) && !(verified contains pair.b)) {
@@ -1910,11 +1937,14 @@ SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excl
 				if (!(freshB > 0.0)) {
 					remove prices[pair.b];
 					changed = true;
-				} else if (smmDietAbs(freshB - pair.priceB) > 0.02 * pair.priceB) {
+				} else {
+					if (smmDietAbs(freshB - pair.priceB) > 0.02 * pair.priceB) changed = true;
 					prices[pair.b] = freshB;
-					changed = true;
+					pair.priceB = freshB;
 				}
 			}
+			if (pair.b == pair.a && (prices contains pair.a)) pair.priceB = prices[pair.a];
+			if (!changed && valuePerCast > 0.0 && pair.priceA + pair.priceB >= valuePerCast) changed = true;
 			if (!changed) break;
 			item [int] liveComplex;
 			foreach idx, it in allComplex if ((prices contains it) && prices[it] > 0.0) liveComplex[count(liveComplex)] = it;
@@ -1925,6 +1955,7 @@ SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excl
 		if (pair.ok && ((is_tradeable(pair.a) && !(verified contains pair.a)) || (is_tradeable(pair.b) && !(verified contains pair.b)))) {
 			return new SmmDietSynthPair();
 		}
+		if (pair.ok) pair.verified = true;
 	}
 	return pair;
 }
@@ -2469,6 +2500,7 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 					if (ca == cb ? e.synthOwnedA : (e.synthOwnedA && e.synthOwnedB)) e.owned = true;
 				}
 				if (!switchedBetter && !removedSynth) {
+					smmDietSynthVerifiedPair = smmDietSynthPairKey(e);
 					if (!e.synthOwnedA) {
 						boolean syncedA = smmDietSyncCandyPrice(ca.name, e.synthPriceA);
 					}
@@ -2522,24 +2554,33 @@ record SmmDietFit {
 	boolean ownedOnly;
 };
 
-// Reduce buyable Synthesis: Greed casts to the largest count fitting within room
-// before dropping the whole diet to owned-only.
-boolean smmDietCapSynthToBudget(int [string] units, DietItem [int] consumables, string spareFn, float room) {
-	foreach c, e in consumables {
+// Reduce or remove buyable Synthesis: Greed casts before dropping to owned-only.
+// Returns 1 when capped to a smaller count, 2 when removed completely, 0 otherwise.
+int smmDietCapSynthToBudget(int [string] units, DietItem [int] consumables, string spareFn, float room) {
+	float fullCost = smmDietPlanPurchaseCost(units, consumables, spareFn);
+	int [int] keys;
+	foreach c in consumables keys[count(keys)] = c;
+	foreach k, c in keys {
+		DietItem e = consumables[c];
 		if (e.synthA == "" || e.owned) continue;
 		int n = units[e.name];
-		if (n <= 1) continue;
+		if (n <= 0) continue;
 		int [string] probe;
-		foreach k, v in units probe[k] = v;
+		foreach p, v in units probe[p] = v;
 		for (int cand = n - 1; cand >= 1; cand--) {
 			probe[e.name] = cand;
 			if (smmDietPlanPurchaseCost(probe, consumables, spareFn) <= room) {
-				if (e.limit != cand) { e.limit = cand; return true; }
-				return false;
+				if (e.limit != cand) { e.limit = cand; return 1; }
+				return 0;
 			}
 		}
+		probe[e.name] = 0;
+		if (smmDietPlanPurchaseCost(probe, consumables, spareFn) < fullCost) {
+			remove consumables[c];
+			return 2;
+		}
 	}
-	return false;
+	return 0;
 }
 
 // Settles a plan: re-plans while the refresh reports changed prices (refreshFn
@@ -2569,13 +2610,23 @@ SmmDietFit smmDietFitPlan(DietPlan plan, DietSettings settings, boolean finish, 
 					plan = smmDietPlanDay(settings, finish);
 					units = smmDietPlanUnits(plan);
 				}
-				toBuy = smmDietPlanPurchaseCost(units, dietConsumables, spareFn);
 			}
+			if (refreshFn != "" && smmDietDropUnverifiedSynth(units, dietConsumables)) {
+				plan = smmDietPlanDay(settings, finish);
+				units = smmDietPlanUnits(plan);
+				if (smmDietResolveSharedOwnedShortage(units, dietConsumables, spareFn, ownedOnly, ownedLiveFn, false)) {
+					plan = smmDietPlanDay(settings, finish);
+					units = smmDietPlanUnits(plan);
+				}
+			}
+			toBuy = smmDietPlanPurchaseCost(units, dietConsumables, spareFn);
 			break;
 		}
 		if (!changed) {
-			if (room > 0 && pass >= kSmmDietPlanPasses - 3 && pass < kSmmDietPlanPasses - 1 && smmDietCapSynthToBudget(units, dietConsumables, spareFn, room)) {
-				// Reduced Synthesis: Greed casts to fit within remaining partial budget.
+			int synthTrim = (room > 0 && pass >= kSmmDietPlanPasses / 2 && pass < kSmmDietPlanPasses - 1)
+				? smmDietCapSynthToBudget(units, dietConsumables, spareFn, room) : 0;
+			if (synthTrim > 0) {
+				if (synthTrim == 2) settings.advValue = fullValue;
 			} else if (room > 0 && pass < kSmmDietPlanPasses - 1) {
 				settings.advValue *= kSmmDietBudgetStep;
 			} else {
