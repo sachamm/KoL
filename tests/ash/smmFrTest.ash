@@ -17,6 +17,8 @@ void main() {
 	check(!frShouldExitSameChoice(true, 1282, 1283), "transitioning to a different follow-up choice does not auto-leave");
 	check(!frShouldExitSameChoice(true, 0, 0), "unknown choice id (0) does not auto-leave");
 	check(!frShouldExitSameChoice(true, -1, -1), "negative choice id does not auto-leave");
+	check(frFightHpFloor($location[The Putrid Swamp], 850) == 850 && frFightHpFloor($location[The Mystic Wood], 850) == 0, "swamp fights start on full HP; other zones use the usual estimate");
+	check(kFRSwampResWeight >= 100 && frSwampMaxString().starts_with("-ml, 100 stench res, ") && frSwampMaxString().contains_text("equip fantasyrealm g. e. m."), "the swamp dressup weighs stench resistance well above mainstat");
 	check(frRetryEmptyVisit(1), "the first visit with neither a fight nor a choice is retried");
 	check(!frRetryEmptyVisit(2), "a second empty visit in a row still stops the grind");
 	check(!frRetryEmptyVisit(0), "no empty visit, no retry");
