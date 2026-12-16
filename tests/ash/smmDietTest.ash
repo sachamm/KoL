@@ -1372,6 +1372,35 @@ void testSynthesisGreedAndTurngen() {
 	check(smmDietOwnedPairBetter(1, 500.0, 15, 2000.0, 15, 27000.0),
 		"abundant pair (15 casts) beats scarce 1-cast pair on total net value");
 
+	// Regression: stale historical price jumping to a high live price (even within Pricegun cap)
+	// repicks a cheaper alternative pair instead of overpaying or dropping Synthesis: Greed.
+	clear(smmDietPriceCache);
+	SmmDietPrice pJumpA = new SmmDietPrice(); pJumpA.ok = true; pJumpA.price = 19500.0;
+	SmmDietPrice pJumpB = new SmmDietPrice(); pJumpB.ok = true; pJumpB.price = 500.0;
+	SmmDietPrice pCheapAltA = new SmmDietPrice(); pCheapAltA.ok = true; pCheapAltA.price = 800.0;
+	SmmDietPrice pCheapAltB = new SmmDietPrice(); pCheapAltB.ok = true; pCheapAltB.price = 900.0;
+	smmDietPriceCache[greedA] = pJumpA;
+	smmDietPriceCache[greedB] = pJumpB;
+	smmDietPriceCache[altA] = pCheapAltA;
+	smmDietPriceCache[altB] = pCheapAltB;
+	boolean [string] onlyFourExcl;
+	foreach it in $items[] {
+		if (it.candy_type == "complex" && it != greedA && it != greedB && it != altA && it != altB) onlyFourExcl[it.name] = true;
+	}
+	SmmDietSynthPair jumpRepick = smmDietBetterLiveSynthPair(greedA, greedB, 15, 20000.0, 15, 27000.0, onlyFourExcl);
+	check(jumpRepick.ok && ((jumpRepick.a == altA && jumpRepick.b == altB) || (jumpRepick.a == altB && jumpRepick.b == altA)),
+		"stale candy jumping to 20k live price repicks cheaper 1,700-Meat alternative pair");
+	pJumpA.price = 29500.0;
+	smmDietPriceCache[greedA] = pJumpA;
+	SmmDietSynthPair overValRepick = smmDietBetterLiveSynthPair(greedA, greedB, 15, 30000.0, 15, 27000.0, onlyFourExcl);
+	check(overValRepick.ok && ((overValRepick.a == altA && overValRepick.b == altB) || (overValRepick.a == altB && overValRepick.b == altA)),
+		"stale candy jumping above effectValue (30k >= 27k) repicks profitable 1,700-Meat alternative pair");
+	pCheapAltA.price = 25000.0;
+	smmDietPriceCache[altA] = pCheapAltA;
+	SmmDietSynthPair noBetterAlt = smmDietBetterLiveSynthPair(greedA, greedB, 15, 20000.0, 15, 27000.0, onlyFourExcl);
+	check(!noBetterAlt.ok, "when no cheaper pair exists after live price increase, keeps current pair without churning");
+	clear(smmDietPriceCache);
+
 	// Same check via smmDietFitPlan end-to-end: replans strictly within the 3 shared spares
 	clear(dietConsumables);
 	smmDietAdd(directPecan);

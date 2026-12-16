@@ -308,8 +308,12 @@ int smmDLYachtzeeOtherFishyNow() {
 		smmDGet("skateParkStatus"), smmDGet("_skateBuff1") == "true");
 }
 
+int smmDLYachtzeeActiveFishy(int activeFishy, boolean swordSeedPending) {
+	return max(0, max(0, activeFishy) - (swordSeedPending ? 1 : 0));
+}
+
 int smmDLYachtzeeFishyNow() {
-	return have_effect($effect[Fishy]) + smmDLYachtzeeOtherFishyNow();
+	return smmDLYachtzeeActiveFishy(have_effect($effect[Fishy]), smmDTaskPending("sword.seed")) + smmDLYachtzeeOtherFishyNow();
 }
 
 int smmDLYachtzeeSpareTickets() {

@@ -655,6 +655,8 @@ SmmDietSynthPair smmDietFindSynthesisPair(effect eff, boolean [string] excluded,
 	item pivot = allComplex[0];
 	int [effect] totalBucket;
 	int [effect] buyableBucket;
+	int [effect] abundantOwnedBucket;
+	int needAbundant = max(1, wantCasts);
 	item [int] candidates;
 	foreach i, it in allComplex {
 		effect bucket = sweet_synthesis_result(pivot, it);
@@ -665,6 +667,10 @@ SmmDietSynthPair smmDietFindSynthesisPair(effect eff, boolean [string] excluded,
 		}
 		if (!ownedOnly[it] && buyableBucket[bucket] < 4) {
 			buyableBucket[bucket] += 1;
+			take = true;
+		}
+		if (ownedOnly[it] && spares[it] >= needAbundant && abundantOwnedBucket[bucket] < 4) {
+			abundantOwnedBucket[bucket] += 1;
 			take = true;
 		}
 		if (take) candidates[count(candidates)] = it;
@@ -2151,6 +2157,21 @@ boolean [string] smmDietScarceFlippedCandies(string nameA, boolean flippedA, int
 	return scarce;
 }
 
+// Re-score synthesis pairs using the refreshed live price cache after a buyable
+// candy's live price rises materially (or pushes pair cost >= valuePerCast).
+// Returns a strictly better alternative pair (or any profitable replacement when
+// the current pair became unprofitable); returns !ok when no better pair exists.
+SmmDietSynthPair smmDietBetterLiveSynthPair(item curA, item curB, int curCap, float curPrice, int wantCasts, float valuePerCast, boolean [string] excluded) {
+	if (wantCasts <= 0 || !(valuePerCast > 0.0)) return new SmmDietSynthPair();
+	SmmDietSynthPair alt = smmDietFindSynthesisPair($effect[Synthesis: Greed], excluded, wantCasts, valuePerCast);
+	if (!alt.ok) return new SmmDietSynthPair();
+	if ((alt.a == curA && alt.b == curB) || (alt.a == curB && alt.b == curA)) return new SmmDietSynthPair();
+	if (curPrice >= valuePerCast) return alt;
+	int altCasts = alt.limit > 0 ? min(wantCasts, alt.limit) : wantCasts;
+	if (smmDietOwnedPairBetter(curCap, curPrice, altCasts, alt.priceA + alt.priceB, wantCasts, valuePerCast)) return alt;
+	return new SmmDietSynthPair();
+}
+
 // Re-checks the live mall price of everything the plan buys and applies the
 // average-sale-price rule to it. True when anything changed, so that the day
 // must be planned again.
@@ -2184,6 +2205,7 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 				lb = smmDietPriceOf(cb, true);
 			}
 			boolean synthChanged = false;
+			boolean priceIncreased = false;
 			boolean dropSynth = false;
 			string rejectedCandy = "";
 			boolean flippedA = false;
@@ -2202,6 +2224,10 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 			} else {
 				float nextPriceA = e.synthOwnedA ? e.synthPriceA : la.price;
 				float nextPriceB = e.synthOwnedB ? e.synthPriceB : lb.price;
+				if ((!e.synthOwnedA && nextPriceA > e.synthPriceA * 1.02)
+					|| (ca != cb && !e.synthOwnedB && nextPriceB > e.synthPriceB * 1.02)) {
+					priceIncreased = true;
+				}
 				if ((!e.synthOwnedA && smmDietAbs(nextPriceA - e.synthPriceA) > 0.02 * e.synthPriceA)
 					|| (ca != cb && !e.synthOwnedB && smmDietAbs(nextPriceB - e.synthPriceB) > 0.02 * e.synthPriceB)) {
 					print("Price of " + e.name + " (" + e.specialprice + "): " + smmDietFmt(e.price) + " -> " + smmDietFmt(nextPriceA + nextPriceB), "gray");
@@ -2270,9 +2296,10 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 				changed = true;
 			} else {
 				boolean switchedBetter = false;
+				boolean removedSynth = false;
+				int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : max(1, e.limit);
+				if (smmDietSynthSpleenRoom >= 0) wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, smmDietPlannedMojoCap(dietConsumables)));
 				if (synthChanged) {
-					int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : max(1, e.limit);
-					if (smmDietSynthSpleenRoom >= 0) wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, smmDietPlannedMojoCap(dietConsumables)));
 					boolean [string] scarceFlipped = smmDietScarceFlippedCandies(ca.name, flippedA, flippedCapA, cb.name, flippedB, flippedCapB, wantCasts);
 					if (wantCasts > 0 && count(scarceFlipped) > 0 && restrictedCap > 0 && restrictedCap < wantCasts && smmDietSynthRepicks < kSmmDietMaxSynthRepicks) {
 						boolean [string] altExcluded;
@@ -2288,13 +2315,36 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 							switchedBetter = true;
 						}
 					}
-					if (!switchedBetter) {
-						e.limit = restrictedCap;
-						if (ca == cb ? e.synthOwnedA : (e.synthOwnedA && e.synthOwnedB)) e.owned = true;
-					}
 					changed = true;
 				}
-				if (!switchedBetter) {
+				if (!switchedBetter && (priceIncreased || e.price >= to_float(e.effectValue))) {
+					int curCap = synthChanged ? restrictedCap : (e.limit > 0 ? min(wantCasts, e.limit) : wantCasts);
+					boolean [string] liveExcluded;
+					foreach exName, exOn in smmDietSynthExcluded if (exOn) liveExcluded[exName] = true;
+					if (flippedA) liveExcluded[ca.name] = true;
+					if (flippedB) liveExcluded[cb.name] = true;
+					SmmDietSynthPair liveAlt = smmDietSynthRepicks < kSmmDietMaxSynthRepicks
+						? smmDietBetterLiveSynthPair(ca, cb, curCap, e.price, wantCasts, to_float(e.effectValue), liveExcluded)
+						: new SmmDietSynthPair();
+					if (liveAlt.ok) {
+						smmDietSynthRepicks += 1;
+						if (flippedA) smmDietSynthExcluded[ca.name] = true;
+						if (flippedB) smmDietSynthExcluded[cb.name] = true;
+						smmDietApplySynthPair(e, liveAlt, wantCasts);
+						print("Switched " + e.name + " to " + e.specialprice + " (" + smmDietFmt(e.price) + ") after live price increase", "gray");
+						switchedBetter = true;
+						changed = true;
+					} else if (e.price >= to_float(e.effectValue)) {
+						remove dietConsumables[c];
+						removedSynth = true;
+						changed = true;
+					}
+				}
+				if (synthChanged && !switchedBetter && !removedSynth) {
+					e.limit = restrictedCap;
+					if (ca == cb ? e.synthOwnedA : (e.synthOwnedA && e.synthOwnedB)) e.owned = true;
+				}
+				if (!switchedBetter && !removedSynth) {
 					if (!e.synthOwnedA) smmDietSyncCandyPrice(ca.name, e.synthPriceA);
 					if (ca != cb && !e.synthOwnedB) smmDietSyncCandyPrice(cb.name, e.synthPriceB);
 				}

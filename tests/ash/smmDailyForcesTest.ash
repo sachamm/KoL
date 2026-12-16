@@ -307,6 +307,8 @@ void main() {
  check(!smmDTPoolOwned(smmDTParsePool("Clara's bell (forces a noncombat)|_claraBellUsed|1|item:Clara's bell|force")), "unowned Clara's bell is gated by available_amount() > 0");
 
  // --- Yachtzee-first forced-NC & Fishy routing (#337) -----------------------
+ check(smmDLYachtzeeActiveFishy(5, true) == 4 && smmDLYachtzeeActiveFishy(5, false) == 5 && smmDLYachtzeeActiveFishy(0, true) == 0,
+  "pending sword.seed deducts 1 turn from active Fishy without going negative");
  check(smmDLYachtzeeFishyTurns(5, true, false, "ice", false) == 45, "Fishy turns combine active (5) + fishy pipe (10) + Skate Park ice (30)");
  check(smmDLYachtzeeFishyTurns(5, true, true, "war", false) == 5, "used fishy pipe and non-ice Skate Park add 0 Fishy turns");
  check(smmDLYachtzeeFishyTurns(0, true, false, "ice", true) == 10, "used Skate Park buff adds 0 Fishy turns while unused pipe adds 10");
