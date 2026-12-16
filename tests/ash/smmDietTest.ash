@@ -1351,8 +1351,11 @@ void testSynthesisGreedAndTurngen() {
 		&& !smmDietSynthCandyReady(10, smmDietSynthUnreserved(10, cast2Reserved), 1)
 		&& smmDietSynthCandyReady(11, smmDietSynthUnreserved(11, cast2Reserved), 1),
 		"Cast 2 preserves all 10 Museum-reserved copies and requires a fresh purchase before casting");
-	// Regression: unconsumed purchase of leg A when leg B fails is credited to the spare snapshot
-	// so the next synthesis unit reuses it instead of treating it as Museum-reserved and re-buying.
+	// Regression: unconsumed purchase is measured by total owned copies (inv+closet+storage)
+	// so closet/storage pulls yield 0 newly acquired copies while real purchases credit spares
+	// centrally inside smmDietAcquire(), and confirmed casts decrement spares by need directly.
+	check(smmDietNewlyAcquiredCopies(11, 11) == 0 && smmDietNewlyAcquiredCopies(11, 12) == 1 && smmDietNewlyAcquiredCopies(11, 10) == 0,
+		"smmDietNewlyAcquiredCopies treats closet/storage pulls (unchanged total owned) as 0 and real buys (+1 total) as 1");
 	remove smmDietMuseumSpare[greedA];
 	smmDietCreditSpareSnapshot(greedA, 1);
 	check((smmDietMuseumSpare contains greedA) && smmDietMuseumSpare[greedA].spare == 1,
@@ -1364,11 +1367,14 @@ void testSynthesisGreedAndTurngen() {
 	clear(smmDietMuseumSpare);
 	foreach k, v in prevMuseumSpare smmDietMuseumSpare[k] = v;
 	string dietCode = dietStripLineComments(file_to_buffer("scripts/smmDiet.ash").to_string());
+	string acquireBody = dietExtractFunctionBody(dietCode, "boolean smmDietAcquire(string name, int n, float plannedOverride)");
 	string consumeBody = dietExtractFunctionBody(dietCode, "string smmDietConsumeUnit(SmmDietStep step, string [int] log)");
-	check(contains_text(consumeBody, "smmDietCreditSpareSnapshot(ca, boughtA)")
-		&& contains_text(consumeBody, "smmDietConsumeSpareSnapshot(ca, min(needA, spareBeforeA + boughtA))")
-		&& contains_text(consumeBody, "smmDietConsumeSpareSnapshot(cb, min(needB, spareBeforeB + boughtB))"),
-		"smmDietConsumeUnit credits acquired spares before partner-leg checks and decrements on confirmed cast");
+	check(contains_text(acquireBody, "smmDietTotalOwnedCopies(it)")
+		&& contains_text(acquireBody, "smmDietCreditSpareSnapshot(it, gained)"),
+		"smmDietAcquire credits newly acquired copies from total owned delta (inv+closet+storage)");
+	check(contains_text(consumeBody, "smmDietConsumeSpareSnapshot(ca, needA)")
+		&& contains_text(consumeBody, "smmDietConsumeSpareSnapshot(cb, needB)"),
+		"smmDietConsumeUnit decrements spare snapshot by needA/needB on confirmed synthesis cast");
 
 	// Regression: when both synthesis legs flip owned in one refresh pass, only the
 	// scarce bottleneck leg (< wantCasts) is excluded, never an abundant leg.

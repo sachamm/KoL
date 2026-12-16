@@ -331,6 +331,10 @@ boolean [item] kSmmDLPlayerBreatheGear = $items[
 	The Crown of Ed the Undying, Elf Guard SCUBA tank, makeshift SCUBA gear
 ];
 
+int smmDLYachtzeeActiveTurns(int adventures, boolean swordSeedPending) {
+	return max(0, max(0, adventures) - (swordSeedPending ? 1 : 0));
+}
+
 int smmDLYachtzeeBreatheTurns(boolean hasPlayerEquip, int effectTurns) {
 	return hasPlayerEquip ? 10000 : max(0, effectTurns);
 }
@@ -339,7 +343,7 @@ int smmDLYachtzeeBreatheTurnsNow() {
 	foreach it in kSmmDLPlayerBreatheGear {
 		if (available_amount(it) > 0 && can_equip(it)) return smmDLYachtzeeBreatheTurns(true, 0);
 	}
-	return smmDLYachtzeeBreatheTurns(false, breatheWaterTurns());
+	return smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(breatheWaterTurns(), smmDTaskPending("sword.seed")));
 }
 
 // Conservative sober turn budget for Yachtzee when evaluated before diet.pregarbo
@@ -354,10 +358,6 @@ int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, in
 
 int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, int inebrietyLeft, boolean overdrunk, boolean dietPending) {
 	return smmDLYachtzeeTurnBudget(adventures, leaveTurns, fullnessLeft, inebrietyLeft, overdrunk, dietPending, true);
-}
-
-int smmDLYachtzeeActiveTurns(int adventures, boolean swordSeedPending) {
-	return max(0, max(0, adventures) - (swordSeedPending ? 1 : 0));
 }
 
 int smmDLYachtzeeTurnBudgetNow() {

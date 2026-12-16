@@ -370,9 +370,20 @@ void smmDietConsumeSpareSnapshot(item it, int used) {
 	smmDietMuseumSpare[it].spare = smmDietSpareAfterUse(smmDietMuseumSpare[it].spare, used);
 }
 
+// Total owned copies across inventory, closet, and (when accessible) storage.
+// Used to measure genuine acquisitions without mistaking closet/storage pulls
+// for fresh purchases when autoSatisfyWithCloset/Storage is false.
+int smmDietTotalOwnedCopies(item it) {
+	return item_amount(it) + closet_amount(it) + (can_interact() ? storage_amount(it) : 0);
+}
+
+int smmDietNewlyAcquiredCopies(int totalBefore, int totalAfter) {
+	return max(0, totalAfter - totalBefore);
+}
+
 // Credit freshly acquired copies to the spare snapshot so an unconsumed
-// purchase (e.g. when a synthesis partner leg fails) is reused by later units
-// instead of being mistaken for a Museum-reserved copy and re-purchased.
+// purchase (e.g. when a synthesis partner leg or main food fails) is reused
+// by later units instead of being mistaken for a Museum-reserved copy.
 void smmDietCreditSpareSnapshot(item it, int added) {
 	if (added <= 0 || !smmDietMuseumKnown || !is_displayable(it)) return;
 	if (!(smmDietMuseumSpare contains it)) {
@@ -2685,11 +2696,14 @@ boolean smmDietOwnedRetrieve(int n, item it) {
 // Make sure n of an item are in inventory, buying at most the slack over plan.
 boolean smmDietAcquire(string name, int n, float plannedOverride) {
 	item it = to_item(name);
+	int totalBefore = smmDietTotalOwnedCopies(it);
 	n += smmDietReservedCopies(it);  // Museum copies stay; eat spare or freshly bought ones
 	int have = available_amount(it);
 	if (have >= n) return smmDietOwnedRetrieve(n, it);
 	if (it == $item[Cold One] || it == $item[spaghetti breakfast]) {
 		boolean cast = smmRPUseSkill(1, it == $item[Cold One] ? $skill[Grab a Cold One] : $skill[Spaghetti Breakfast]);
+		int gained = smmDietNewlyAcquiredCopies(totalBefore, smmDietTotalOwnedCopies(it));
+		if (gained > 0) smmDietCreditSpareSnapshot(it, gained);
 		return available_amount(it) >= n;
 	}
 	boolean fenced = smmDietPref("smm.daily.buyFence") != "";
@@ -2735,6 +2749,8 @@ boolean smmDietAcquire(string name, int n, float plannedOverride) {
 		}
 		if (npc > 0) smmDietNoteSpend("_smm.diet.bought", meatThen - my_meat());  // a store purchase is in the session log too
 	}
+	int gained = smmDietNewlyAcquiredCopies(totalBefore, smmDietTotalOwnedCopies(it));
+	if (gained > 0) smmDietCreditSpareSnapshot(it, gained);
 	return available_amount(it) >= n;
 }
 
@@ -2858,16 +2874,14 @@ boolean smmDietEnsureEffect(string effectName) {
 	if (eff == $effect[none]) return false;
 	if (have_effect(eff) > 0) return true;
 	if (effectName == "Gar-ish") {
-		int garSpare = smmDietSpareCopies($item[potion of the field gar]);
 		if (!smmDietAcquire("potion of the field gar", 1)) return false;
 		boolean used = use(1, $item[potion of the field gar]);
-		if (used) smmDietConsumeSpareSnapshot($item[potion of the field gar], min(1, garSpare));
+		if (used) smmDietConsumeSpareSnapshot($item[potion of the field gar], 1);
 	} else if (smmDietWishBudget[effectName] > 0) {
 		if (handling_choice()) return false;
-		int wishSpare = smmDietSpareCopies($item[pocket wish]);
 		if (!smmDietAcquire("pocket wish", 1)) return false;
 		boolean wished = smmDietUsePocketWish(eff);
-		if (wished) smmDietConsumeSpareSnapshot($item[pocket wish], min(1, wishSpare));
+		if (wished) smmDietConsumeSpareSnapshot($item[pocket wish], 1);
 		smmDietWishBudget[effectName] -= 1;
 	}
 	return have_effect(eff) > 0;
@@ -2935,7 +2949,6 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	DietSpec spec = smmDietRowSpec(row);
 	string name = row.name;
 	item [int] deferredHelpers;
-	int [int] deferredHelperSpares;
 	foreach i, n in row.notes {
 		if (n.type == "effect") {
 			if (!smmDietEnsureEffect(n.effect)) log[count(log)] = "warning: no " + n.effect + " for " + name + " (fewer adventures)";
@@ -2947,7 +2960,6 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			}
 		} else if (n.type == "item" && n.exclude) {
 			item helperItem = to_item(n.itemName);
-			int helperSpare = smmDietSpareCopies(helperItem);
 			if (!smmDietAcquire(n.itemName, 1)) return "cannot get " + n.itemName;
 			if (smmDietUseBefore contains n.itemName) {
 				// A helper that only adds adventures can fail without harm: warn and
@@ -2955,25 +2967,22 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 				// moves a fullness to drunkenness) cannot: the row's size was planned
 				// with it, so stop as before.
 				if (smmDietApplyHelper(n.itemName)) {
-					smmDietConsumeSpareSnapshot(helperItem, min(1, helperSpare));
+					smmDietConsumeSpareSnapshot(helperItem, 1);
 				} else {
 					if (smmDietHelperChangesCapacity(n.itemName)) return "helper failed: " + n.itemName;
 					log[count(log)] = "warning: helper " + n.itemName + " failed; consuming " + name + " without it (fewer adventures)";
 				}
 			} else {
-				int idx = count(deferredHelpers);
-				deferredHelpers[idx] = helperItem;
-				deferredHelperSpares[idx] = helperSpare;
+				deferredHelpers[count(deferredHelpers)] = helperItem;
 			}
 		}
 	}
 
 	if (!smmDietResourcesReady(row)) return "organ capacity changed during helper preparation for " + name;
 	if (name == "Ancestral Recall") {
-		int manaSpare = smmDietSpareCopies($item[blue mana]);
 		if (!smmDietAcquire("blue mana", 1)) return "cannot get blue mana";
 		boolean cast = smmRPUseSkill(1, $skill[Ancestral Recall]);
-		if (cast) smmDietConsumeSpareSnapshot($item[blue mana], min(1, manaSpare));
+		if (cast) smmDietConsumeSpareSnapshot($item[blue mana], 1);
 		return cast ? "" : "Ancestral Recall failed";
 	}
 	if (name == kSmmDietSynthGreedName && spec.item.synthA != "") {
@@ -2983,33 +2992,18 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			return "invalid Sweet Synthesis pair for " + name;
 		int needA = ca == cb ? 2 : 1;
 		int needB = ca == cb ? 2 : 1;
-		int availBeforeA = available_amount(ca);
 		int spareBeforeA = smmDietSpareCopies(ca);
 		int reservedA = smmDietReservedCopies(ca);
-		int boughtA = 0;
 		if (spec.item.owned || spec.item.synthOwnedA) {
 			if (spareBeforeA < needA || !smmDietOwnedRetrieve(needA + reservedA, ca)) return "cannot get " + ca.name;
-		} else {
-			boolean gotA = smmDietAcquire(ca.name, needA, spec.item.synthPriceA);
-			boughtA = max(0, available_amount(ca) - availBeforeA);
-			if (boughtA > 0) smmDietCreditSpareSnapshot(ca, boughtA);
-			if (!gotA) return "cannot get " + ca.name;
-		}
+		} else if (!smmDietAcquire(ca.name, needA, spec.item.synthPriceA)) return "cannot get " + ca.name;
 		if (!smmDietEnsureSynthCandyInInventory(ca, needA, reservedA)) return "cannot get " + ca.name;
-		int spareBeforeB = 0;
-		int boughtB = 0;
 		if (ca != cb) {
-			int availBeforeB = available_amount(cb);
-			spareBeforeB = smmDietSpareCopies(cb);
+			int spareBeforeB = smmDietSpareCopies(cb);
 			int reservedB = smmDietReservedCopies(cb);
 			if (spec.item.owned || spec.item.synthOwnedB) {
 				if (spareBeforeB < needB || !smmDietOwnedRetrieve(needB + reservedB, cb)) return "cannot get " + cb.name;
-			} else {
-				boolean gotB = smmDietAcquire(cb.name, needB, spec.item.synthPriceB);
-				boughtB = max(0, available_amount(cb) - availBeforeB);
-				if (boughtB > 0) smmDietCreditSpareSnapshot(cb, boughtB);
-				if (!gotB) return "cannot get " + cb.name;
-			}
+			} else if (!smmDietAcquire(cb.name, needB, spec.item.synthPriceB)) return "cannot get " + cb.name;
 			if (!smmDietEnsureSynthCandyInInventory(cb, needB, reservedB)) return "cannot get " + cb.name;
 		}
 		if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
@@ -3027,8 +3021,8 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		}
 		boolean ok = cast && have_effect($effect[Synthesis: Greed]) >= durBefore + 30 && my_spleen_use() == spleenBefore + 1;
 		if (ok) {
-			smmDietConsumeSpareSnapshot(ca, min(needA, spareBeforeA + boughtA));
-			if (ca != cb) smmDietConsumeSpareSnapshot(cb, min(needB, spareBeforeB + boughtB));
+			smmDietConsumeSpareSnapshot(ca, needA);
+			if (ca != cb) smmDietConsumeSpareSnapshot(cb, needB);
 			smmDietNoteSpend("_smm.diet.synthGreedCasts", 1);
 		}
 		return ok ? "" : "Sweet Synthesis: Greed failed";
@@ -3039,7 +3033,6 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		boolean drunk = cli_execute("drinksilent 1 [" + to_int(it) + "]");
 		return drunk ? "" : "speakeasy drink failed";
 	}
-	int itemSpare = smmDietSpareCopies(it);
 	if (!smmDietAcquire(name, 1)) return "cannot get " + name;
 	if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
 	string type = spec.item.type;
@@ -3057,8 +3050,8 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	else if (spec.item.eat) ok = eatsilent(1, it);  // magical sausage: food with no fullness
 	else ok = use(1, it);
 	if (ok) {
-		smmDietConsumeSpareSnapshot(it, min(1, itemSpare));
-		foreach idx, dh in deferredHelpers smmDietConsumeSpareSnapshot(dh, min(1, deferredHelperSpares[idx]));
+		smmDietConsumeSpareSnapshot(it, 1);
+		foreach idx, dh in deferredHelpers smmDietConsumeSpareSnapshot(dh, 1);
 	}
 	return ok ? "" : "consuming " + name + " failed";
 }
@@ -3099,11 +3092,10 @@ boolean smmDietUseExtenderFor(int organ, SmmDietExtender [int] extenders, boolea
 				return true;
 			}
 			item extItem = to_item(e.row.name);
-			int extSpare = smmDietSpareCopies(extItem);
 			if (!smmDietAcquire(e.row.name, 1)) return false;
 			boolean used = use(1, extItem);
 			if (!used) return false;
-			smmDietConsumeSpareSnapshot(extItem, min(1, extSpare));
+			smmDietConsumeSpareSnapshot(extItem, 1);
 			e.left -= 1;
 			return true;
 		}
