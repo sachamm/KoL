@@ -1069,8 +1069,37 @@ void testSynthesisGreedAndTurngen() {
 			|| (capShrinkSeq[0].synthA == greedB.name && capShrinkSeq[0].synthB == greedA.name)),
 		"zero-budget restrict with spleenRoom=1 and 0 owned mojo filters re-scores to cheaper 1-cast owned pair");
 	smmDietSynthSpleenRoom = 0;
+	// With an owned extra-greasy slider (-5 spleen) in consumables and 0 spleenRoom / 0 mojo,
+	// Synthesis: Greed is retained (not dropped) using the food cleaner's recovered spleen capacity.
+	DietItem [int] sliderCleanSeq;
+	DietItem sliderItem = toy("extra-greasy slider", 27.5, "food", 5, 0, -5, 20000);
+	sliderItem.limit = 1;
+	DietItem pickleItem = toy("jar of fermented pickle juice", 27.5, "booze", 0, 5, -5, 25000);
+	pickleItem.limit = 1;
+	DietItem mojoItem = toy("mojo filter", 0, "extender", 0, 0, -1, 8000);
+	mojoItem.limit = 3;
+	DietItem priceyMojo = toy("mojo filter", 0, "extender", 0, 0, -1, 30000);
+	priceyMojo.limit = 3;
+	DietItem [int] cleanCheckList = {sliderItem, pickleItem, mojoItem};
+	check(smmDietSpleenCleanerCapacity(cleanCheckList, 27000.0) == 13,
+		"smmDietSpleenCleanerCapacity combines slider (-5), pickle juice (-5), and affordable mojo filters (-3)");
+	DietItem [int] priceyCleanList = {sliderItem, priceyMojo};
+	check(smmDietSpleenCleanerCapacity(priceyCleanList, 27000.0) == 5,
+		"smmDietSpleenCleanerCapacity keeps food cleaners (-5) while skipping unaffordable extenders (>= effectVal)");
+	testCustomSpares["extra-greasy slider"] = 1;
+	DietItem sliderSynth = smmDietNewItem(kSmmDietSynthGreedName);
+	sliderSynth.type = "spleen";
+	sliderSynth.effectValue = 27000;
+	sliderSynth.effectvalue = 27000;
+	smmDietApplySynthPair(sliderSynth, abundant, 4);
+	sliderCleanSeq[0] = sliderItem;
+	sliderCleanSeq[1] = sliderSynth;
+	smmDietRestrictToOwned(sliderCleanSeq, "spareCustom");
+	check(count(sliderCleanSeq) == 2 && sliderCleanSeq[1].limit == 4,
+		"zero-budget restrict with spleenRoom=0 retains Synthesis: Greed via owned extra-greasy slider (-5 spleen)");
+	testCustomSpares["extra-greasy slider"] = 0;
 	smmDietRestrictToOwned(capShrinkSeq, "spareCustom");
-	check(count(capShrinkSeq) == 0, "zero-budget restrict removes Synthesis: Greed when spleenRoom=0 and 0 owned mojo filters");
+	check(count(capShrinkSeq) == 0, "zero-budget restrict removes Synthesis: Greed when spleenRoom=0 and 0 owned spleen cleaners");
 	smmDietSynthBaseCasts = prevBaseCasts;
 	smmDietSynthSpleenRoom = prevSpleenRoom;
 

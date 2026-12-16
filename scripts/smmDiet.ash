@@ -562,26 +562,22 @@ int smmDietSynthesisGreedCasts(int targetTurns, int existingTurns, int maxCasts)
 	return smmDietSynthesisGreedCasts(targetTurns, existingTurns, maxCasts, 0);
 }
 
-// Feasible Sweet Synthesis casts given remaining spleen room and usable mojo filters.
-int smmDietMaxSynthSpleenCasts(int spleenRoom, int mojoLeft) {
-	return max(0, spleenRoom) + max(0, mojoLeft);
+// Feasible Sweet Synthesis casts given remaining spleen room and usable spleen cleaners
+// (mojo filters plus food/booze cleaners such as extra-greasy slider and pickle juice).
+int smmDietMaxSynthSpleenCasts(int spleenRoom, int cleanerSpleen) {
+	return max(0, spleenRoom) + max(0, cleanerSpleen);
 }
 
-int smmDietMojoFilterUses(boolean [string] excluded, float maxWorth) {
-	if (excluded["mojo filter"]) return 0;
-	int left = max(0, 3 - smmDietPrefInt("currentMojoFilters"));
-	if (left <= 0) return 0;
-	SmmDietPrice mp = smmDietPriceOf($item[mojo filter]);
-	if (!mp.ok) return 0;
-	if (maxWorth > 0.0 && mp.price >= maxWorth) return 0;
-	return min(left, mp.limit > 0 ? mp.limit : 99);
-}
-
-int smmDietPlannedMojoCap(DietItem [int] consumables) {
+int smmDietSpleenCleanerCapacity(DietItem [int] consumables, float maxExtenderPrice) {
+	int extra = 0;
 	foreach idx, e in consumables {
-		if (e.name == "mojo filter") return max(0, e.limit);
+		if (!e.hasSize || e.size[2] >= 0) continue;
+		if (e.type == "extender" && maxExtenderPrice > 0.0 && !e.owned && e.price >= maxExtenderPrice) continue;
+		int perUnit = -e.size[2];
+		int lim = e.limit > 0 ? e.limit : kSmmDietSynthMaxCasts;
+		extra += perUnit * lim;
 	}
-	return 0;
+	return extra;
 }
 
 record SmmDietSynthPair {
@@ -729,7 +725,7 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 	int casts = smmDietSynthesisGreedCasts(targetTurns, have_effect($effect[Synthesis: Greed]), maxCasts, smmDietPrefInt("_smm.diet.synthGreedCasts"));
 	float effectVal = to_float(round(30.0 * 300.0 * meatRate));
 	if (spleenRoom >= 0) {
-		int feasible = smmDietMaxSynthSpleenCasts(spleenRoom, smmDietMojoFilterUses(excluded, effectVal));
+		int feasible = smmDietMaxSynthSpleenCasts(spleenRoom, smmDietSpleenCleanerCapacity(dietConsumables, effectVal));
 		casts = min(casts, feasible);
 	}
 	if (casts <= 0) return false;
@@ -982,8 +978,6 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 			smmDietAdd(e);
 		}
 	}
-	DietItem synthGreed = smmDietNewItem(kSmmDietSynthGreedName);
-	if (smmDietSynthesisGreedEntry(synthGreed, excluded, rates, spleenRoom)) smmDietAdd(synthGreed);
 	if (!excluded[kSmmDietAug16Name] && smmDietAug16Available(
 		have_skill($skill[Aug. 16th: Roller Coaster Day!]),
 		smmDietPrefBool("_aug16Cast"),
@@ -1024,6 +1018,10 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 		e.limit = min(x.left, ep.limit > 0 ? ep.limit : 99);
 		smmDietAdd(e);
 	}
+	// Add Synthesis: Greed after organ items and extenders so spleen-cleaning capacity
+	// (mojo filters, extra-greasy slider, jar of fermented pickle juice, etc.) is known.
+	DietItem synthGreed = smmDietNewItem(kSmmDietSynthGreedName);
+	if (smmDietSynthesisGreedEntry(synthGreed, excluded, rates, spleenRoom)) smmDietAdd(synthGreed);
 	foreach i, x in smmDietSimple() {
 		if (x.left <= 0 || excluded[x.name]) continue;
 		item si = to_item(x.name);
@@ -2041,6 +2039,23 @@ float smmDietPlanPurchaseCost(int [string] units, DietItem [int] consumables, st
 	return cost;
 }
 
+boolean smmDietUsesOwnedSpares(DietItem e) {
+	return (e.type != "" || smmDietIsChocolate(e.name)) && e.speakeasy == 0;
+}
+
+int smmDietOwnedSpleenCleanerCapacity(DietItem [int] consumables, string spareFn) {
+	int extra = 0;
+	foreach idx, e in consumables {
+		if (!e.hasSize || e.size[2] >= 0) continue;
+		int perUnit = -e.size[2];
+		int spare = smmDietUsesOwnedSpares(e) ? max(0, smmDietSpareOf(spareFn, e.name)) : 0;
+		if (e.owned && e.limit > 0 && spare == 0) spare = e.limit;
+		int lim = e.limit > 0 ? min(e.limit, spare) : spare;
+		extra += perUnit * max(0, lim);
+	}
+	return extra;
+}
+
 boolean smmDietOwnedPairBetter(int curCasts, float curPrice, int candCasts, float candPrice, int wantCasts, float valuePerCast) {
 	if (candCasts <= 0) return false;
 	if (curCasts <= 0) return true;
@@ -2104,10 +2119,10 @@ boolean smmDietResolveSharedOwnedShortage(int [string] units, DietItem [int] con
 			boolean switched = false;
 			int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : (e.limit > 0 ? e.limit : n);
 			if (smmDietSynthSpleenRoom >= 0) {
-				int mojoCap = ownedOnly
-					? (smmDietSynthExcluded["mojo filter"] ? 0 : min(max(0, 3 - smmDietPrefInt("currentMojoFilters")), smmDietSpareOf(spareFn, "mojo filter")))
-					: smmDietPlannedMojoCap(consumables);
-				wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, mojoCap));
+				int cleanerCap = ownedOnly
+					? smmDietOwnedSpleenCleanerCapacity(consumables, spareFn)
+					: smmDietSpleenCleanerCapacity(consumables, to_float(e.effectValue));
+				wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, cleanerCap));
 			}
 			if (allowRepick && smmDietSynthRepicks < kSmmDietMaxSynthRepicks && wantCasts > 0 && to_float(e.effectValue) > 0.0) {
 				boolean [string] altExcluded;
@@ -2147,10 +2162,6 @@ boolean smmDietResolveSharedOwnedShortage(int [string] units, DietItem [int] con
 	return smmDietResolveSharedOwnedShortage(units, consumables, spareFn, false, "", true);
 }
 
-boolean smmDietUsesOwnedSpares(DietItem e) {
-	return (e.type != "" || smmDietIsChocolate(e.name)) && e.speakeasy == 0;
-}
-
 // Takes everything that costs Meat off the list: an entry with spare owned
 // copies is limited to them, and any other priced entry is removed, as are
 // speakeasy drinks and sausages that would have to be ground.
@@ -2164,8 +2175,8 @@ void smmDietRestrictToOwned(DietItem [int] consumables, string spareFn, string l
 			int baseWant = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : (e.limit > 0 ? e.limit : kSmmDietSynthMaxCasts);
 			int wantCasts = baseWant;
 			if (smmDietSynthSpleenRoom >= 0) {
-				int mojoOwned = smmDietSynthExcluded["mojo filter"] ? 0 : min(max(0, 3 - smmDietPrefInt("currentMojoFilters")), smmDietSpareOf(spareFn, "mojo filter"));
-				wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, mojoOwned));
+				int cleanerOwned = smmDietOwnedSpleenCleanerCapacity(consumables, spareFn);
+				wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, cleanerOwned));
 			}
 			if (wantCasts <= 0) {
 				remove consumables[c];
@@ -2424,7 +2435,7 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 			}
 			if (dropSynth) {
 				int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : max(1, e.limit);
-				if (smmDietSynthSpleenRoom >= 0) wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, smmDietPlannedMojoCap(dietConsumables)));
+				if (smmDietSynthSpleenRoom >= 0) wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, smmDietSpleenCleanerCapacity(dietConsumables, to_float(e.effectValue))));
 				if (rejectedCandy != "") smmDietSynthExcluded[rejectedCandy] = true;
 				if (flippedA && flippedCapA < wantCasts) smmDietSynthExcluded[ca.name] = true;
 				boolean repicked = false;
@@ -2445,7 +2456,7 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 				boolean switchedBetter = false;
 				boolean removedSynth = false;
 				int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : max(1, e.limit);
-				if (smmDietSynthSpleenRoom >= 0) wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, smmDietPlannedMojoCap(dietConsumables)));
+				if (smmDietSynthSpleenRoom >= 0) wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, smmDietSpleenCleanerCapacity(dietConsumables, to_float(e.effectValue))));
 				if (synthChanged) {
 					boolean [string] scarceFlipped = smmDietScarceFlippedCandies(ca.name, flippedA, flippedCapA, cb.name, flippedB, flippedCapB, wantCasts);
 					if (wantCasts > 0 && count(scarceFlipped) > 0 && restrictedCap > 0 && restrictedCap < wantCasts && smmDietSynthRepicks < kSmmDietMaxSynthRepicks) {
