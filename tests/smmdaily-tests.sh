@@ -397,7 +397,8 @@ split_worker_output() {
 			sub(/[[:space:]]*$/, "", clean)
 			if (index(clean, bpre) == 1 && substr(clean, length(clean) - length(suf) + 1) == suf) {
 				cand = substr(clean, length(bpre) + 1, length(clean) - length(bpre) - length(suf))
-				if (!in_case && (cand in allowed) && !(cand in seen)) {
+				if ((cand in allowed) && !(cand in seen)) {
+					if (in_case) { close(out) }
 					cur = cand
 					seen[cur] = 1
 					out = cases_dir "/" cur ".txt"

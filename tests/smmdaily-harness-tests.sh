@@ -7,7 +7,8 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || { echo "Could not create temporary directory."; exit 2; }
+[ -n "$TMP" ] && [ -d "$TMP" ] || { echo "Could not create temporary directory."; exit 2; }
 trap 'rm -rf "$TMP"' EXIT
 
 failures=0
@@ -104,8 +105,8 @@ wname="$(basename "$(pwd)")"
 
 if [ "$mode" = "compile_fail_cancel" ] && [ "$wname" != "w_verify" ]; then
 	# Simulate a slow sibling worker that must be cancelled on verify failure.
-	sleep 30
-	exit 0
+	[ -n "${FAKE_JAVA_PIDS:-}" ] && printf '%s\n' "$$" >> "$FAKE_JAVA_PIDS"
+	exec sleep 30
 fi
 
 emit_cmd() {
@@ -123,9 +124,9 @@ emit_cmd() {
 			fi
 			if [ "$mode" = "path_traversal" ] && [[ "$msg" == *"_BEGIN_"*"_test_smmConfirmTest@"* ]]; then
 				local prefix="${msg%_test_smmConfirmTest@@@}"
-				printf '%s_../escaped@@@\n' "$prefix"
+				printf '%s_../../escaped@@@\n' "$prefix"
 				printf 'ESCAPED_PAYLOAD\n'
-				printf '%s\n' "${prefix/_BEGIN_/_END_}_../escaped@@@"
+				printf '%s\n' "${prefix/_BEGIN_/_END_}_../../escaped@@@"
 			fi
 			printf '%s\n' "$msg"
 			;;
@@ -271,18 +272,19 @@ if [ "$rc" -eq 0 ] && [ "$(grep -c '^ok: ' <<<"$out")" -eq 127 ]; then
 	pass "SMM_TEST_JOBS=1 passes all 127 checks"
 else fail "SMM_TEST_JOBS=1 failed (rc=$rc)"; fi
 
-# 5. Missing END marker fails its case
+# 5. Missing END marker fails its case while subsequent cases in the same shard still pass
 out="$(FAKE_JAVA_MODE=missing_end SMM_TEST_JOBS=4 run_harness)"
 rc=$?
-if [ "$rc" -ne 0 ] && grep -q '^FAIL: smmConfirmTest$' <<<"$out"; then
-	pass "missing END marker fails the affected case"
-else fail "missing END marker was not caught (rc=$rc)"; fi
+if [ "$rc" -ne 0 ] && grep -q '^FAIL: smmConfirmTest$' <<<"$out" && grep -q '^ok: PASS smmMayamTest:' <<<"$out"; then
+	pass "missing END marker fails the affected case without breaking subsequent shard cases"
+else fail "missing END marker resynchronization failed (rc=$rc)"; fi
 
-# 6. Marker ../ path traversal is ignored and writes nothing outside cases/
+# 6. Marker ../../ path traversal targeting outside WORK_ROOT is ignored safely
+rm -f "$MOCK_RT/escaped.txt" "$MOCK_RT/escaped.done"
 out="$(FAKE_JAVA_MODE=path_traversal SMM_TEST_JOBS=4 run_harness)"
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$(find "$MOCK_RT" -name 'escaped*' | wc -l)" -eq 0 ]; then
-	pass "unscheduled ../ marker path traversal is ignored safely"
+if [ "$rc" -eq 0 ] && [ ! -e "$MOCK_RT/escaped.txt" ] && [ ! -e "$MOCK_RT/escaped.done" ]; then
+	pass "unscheduled ../../ marker path traversal outside WORK_ROOT is ignored safely"
 else fail "marker path traversal check failed (rc=$rc)"; fi
 
 # 7. Worker exiting nonzero after emitting valid markers still fails the suite
@@ -311,16 +313,22 @@ else fail "compile failure under SMM_TEST_JOBS=1 ran extra workers: [$workers_ru
 
 # 10. Compile failure under SMM_TEST_JOBS=4 cancels slow wave-1 workers and never starts wave 2
 inv_log2="$TMP/inv_par.log"
+pids_log="$TMP/cancel_pids.log"
 : > "$inv_log2"
+: > "$pids_log"
 t0=$(date +%s)
-out="$(FAKE_JAVA_MODE=compile_fail_cancel FAKE_JAVA_LOG="$inv_log2" SMM_TEST_JOBS=4 run_harness)"
+out="$(FAKE_JAVA_MODE=compile_fail_cancel FAKE_JAVA_LOG="$inv_log2" FAKE_JAVA_PIDS="$pids_log" SMM_TEST_JOBS=4 run_harness)"
 rc=$?
 t1=$(date +%s)
 elapsed=$((t1 - t0))
 leftovers="$(find "$MOCK_RT" -maxdepth 1 -name '.work-*' | wc -l)"
-if [ "$rc" -eq 1 ] && [ "$elapsed" -lt 15 ] && [ "$leftovers" -eq 0 ] && ! grep -q '^w_cmdfile$' "$inv_log2" && grep -q '^FAIL: GodLobster.ash does not compile$' <<<"$out"; then
-	pass "compile failure under SMM_TEST_JOBS=4 cancels slow sibling workers in ${elapsed}s and cleans up"
-else fail "compile failure cancellation failed (rc=$rc elapsed=${elapsed}s leftovers=$leftovers)"; fi
+alive=0
+while IFS= read -r cpid; do
+	[ -n "$cpid" ] && kill -0 "$cpid" 2>/dev/null && alive=$((alive + 1))
+done < "$pids_log"
+if [ "$rc" -eq 1 ] && [ "$elapsed" -lt 15 ] && [ "$leftovers" -eq 0 ] && [ "$alive" -eq 0 ] && ! grep -q '^w_cmdfile$' "$inv_log2" && grep -q '^FAIL: GodLobster.ash does not compile$' <<<"$out"; then
+	pass "compile failure under SMM_TEST_JOBS=4 cancels slow sibling workers in ${elapsed}s with zero surviving PIDs"
+else fail "compile failure cancellation failed (rc=$rc elapsed=${elapsed}s leftovers=$leftovers alive=$alive)"; fi
 
 # 11. Concurrent invocations sharing one SMM_TEST_RUNTIME both pass cleanly
 SMM_TEST_JOBS=4 run_harness > "$TMP/conc1.out" 2>&1 &
