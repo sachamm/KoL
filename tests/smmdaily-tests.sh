@@ -532,6 +532,7 @@ ASH_TESTS=(
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
+	smmDailyCrimboTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -658,11 +659,12 @@ else pass "run scripts use encounter-specific HP targets"; fi
 # by hand (user_props) and older script-owned names (script_props).
 user_props="dressupGlobalTweakString freecandy_treatOutfit"
 script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone _floundryFishingSpots" # gbc.ash, fr.ash and smmUtils.ash keep these
+newer_props="_chickenVaporUsed" # KoLmafia's, newer than the pinned jar (Crimbo 2026, PR #4039)
 prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
 prop_names() { # prop_names <regex>: the quoted name in each match
 	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
 }
-defaults_sorted="$(unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}' | sort -u)"
+defaults_sorted="$( { unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}'; tr ' ' '\n' <<<"$newer_props"; } | sort -u)"
 known_props="$( { printf '%s\n' "$defaults_sorted"; tr ' ' '\n' <<<"$user_props $script_props"; } | sort -u)"
 used_props="$( { prop_names '(^|[^.A-Za-z_])(set_property|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]'
 	prop_names '((^|[^.A-Za-z_])(get_property|getProperty|property_exists|propertyExists|smmDGet|smmDSet)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]|"[A-Za-z_][A-Za-z0-9_.]*"\.(get_property|set_property)\()'
@@ -842,7 +844,7 @@ else fail "smmdaily plan did not list the whole day"; show_case_tail plan misc 2
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.

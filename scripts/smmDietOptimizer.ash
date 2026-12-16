@@ -47,6 +47,12 @@ record DietItem {
 	int free;            // sausages that cost no Meat; -1 when not counted
 	boolean internalLimit;
 	string specialprice;
+	string synthA;       // smm: Sweet Synthesis candy 1 ("" when not synthesis)
+	string synthB;       // smm: Sweet Synthesis candy 2
+	float synthPriceA;   // smm: unit price of synthA
+	float synthPriceB;   // smm: unit price of synthB
+	boolean synthOwnedA; // smm: synthA restricted to owned spares only
+	boolean synthOwnedB; // smm: synthB restricted to owned spares only
 };
 
 record DietGear {
@@ -100,6 +106,9 @@ record DietSettings {
 	int chocVita;
 	int chocCigar;
 	int chocSculpture;
+	int chocLove;
+	int extraTimeUsed;
+	int clocksUsed;
 };
 
 DietItem [int] dietConsumables;
@@ -274,6 +283,8 @@ DietItem dtoBlueMana;
 DietItem dtoXTattoo;
 DietItem dtoTacoSauce;
 DietItem dtoSeasoning;
+DietItem dtoWhetStone;
+DietItem dtoMiniKiwiAioli;
 DietItem dtoMayoflex;
 DietItem dtoMayodiol;
 boolean [string] dtoHave;    // which of the items above are on offer
@@ -363,6 +374,8 @@ float dtoCalculateAdventures(DietItem it, boolean [string] opts, boolean maximum
 		if (dtoS.tuxedo && it.tuxedo) adv += 2;
 		if (opts["mayoflex"]) adv += 1;
 		if (opts["special seasoning"]) adv += 1;
+		if (opts["whet stone"]) adv += 1;
+		if (opts["mini kiwi aioli"]) adv += it.size[0];
 		// item-specific bonuses counted separately AFTER bonuses from munchies/fork/etc
 		if (it.name == "Affirmation Cookie") adv += dtoAffirmationBonus;  // smm: 0 under KoLmafia, whose data includes it
 		// smm: KoLmafia's data already lists spaghetti breakfast and Cold One at
@@ -389,6 +402,8 @@ int dtoCreateSpec(DietItem it, boolean [string] given) {
 	boolean [string] opts = dtoCopyOpts(given);
 	if (it.itemClass == "taco" && dtoHas("taco sauce") && dtoTacoSauce.price + kDietEpsilon < dtoAdvValue) opts["taco sauce"] = true;
 	if (it.type == "food" && dtoHas("special seasoning") && dtoSeasoning.price + kDietEpsilon < dtoAdvValue) opts["special seasoning"] = true;
+	if (it.type == "food" && dtoHas("whet stone") && dtoWhetStone.price + kDietEpsilon < dtoAdvValue) opts["whet stone"] = true;
+	if (it.type == "food" && it.size[0] > 0 && dtoHas("mini kiwi aioli") && dtoMiniKiwiAioli.price + kDietEpsilon < it.size[0] * dtoAdvValue) opts["mini kiwi aioli"] = true;
 
 	float adv = dtoCalculateAdventures(it, opts, false);
 	float price = dtoCalculatePrice(it);
@@ -403,6 +418,8 @@ int dtoCreateSpec(DietItem it, boolean [string] given) {
 	if (opts["mayoflex"]) price += 1000;
 	if (opts["mayodiol"]) price += 1000;
 	if (opts["special seasoning"]) price += dtoSeasoning.price;
+	if (opts["whet stone"]) price += dtoWhetStone.price;
+	if (opts["mini kiwi aioli"]) price += dtoMiniKiwiAioli.price;
 	float value = adv * dtoAdvValue - price;
 	float fvalue = 0;
 	if (opts["fortune"]) {
@@ -842,6 +859,8 @@ DietRow [int] dtoRows(int head, boolean nightcapHead) {
 		if (spec.opts["wish_salty_mouth"]) key += " (wish salty)";
 		if (nd.mime) key += " (with mime shotglass)";
 		if (spec.opts["special seasoning"]) key += " (with special seasoning)";
+		if (spec.opts["whet stone"]) key += " (with whet stone)";
+		if (spec.opts["mini kiwi aioli"]) key += " (with mini kiwi aioli)";
 		float turns = nd.hasAdvOverride && nd.advOverride != 0 ? nd.advOverride : spec.adv;
 		if (!(byKey contains key)) {
 			DietRow r = new DietRow();
@@ -891,6 +910,8 @@ DietRow [int] dtoRows(int head, boolean nightcapHead) {
 		if (spec.opts["brie"]) dtoNote(r, "effect", "with", "Refined Palate", false);
 		if (spec.opts["munchies pill"]) dtoNote(r, "item", "with", dtoMunchies.name, true);
 		if (spec.opts["special seasoning"]) dtoNote(r, "item", "with", dtoSeasoning.name, true);
+		if (spec.opts["whet stone"]) dtoNote(r, "item", "with", dtoWhetStone.name, true);
+		if (spec.opts["mini kiwi aioli"]) dtoNote(r, "item", "with", dtoMiniKiwiAioli.name, true);
 		if (spec.opts["mayoflex"]) dtoNote(r, "item", "with", dtoMayoflex.name, true);
 		if (spec.opts["mayodiol"]) dtoNote(r, "item", "with", dtoMayodiol.name, true);
 		if (spec.tuxedoBoosted) dtoNote(r, "item", "wearing", "tuxedo shirt", false);
@@ -1045,6 +1066,8 @@ DietResult smmDietOptimize(DietSettings s) {
 		case "temporary X tattoos": dtoXTattoo = it; dtoHave["x tattoo"] = true; break;
 		case "Taco Dan's Super Taco-Riffic Taco Sauce!": dtoTacoSauce = it; dtoHave["taco sauce"] = true; break;
 		case "Special Seasoning": dtoSeasoning = it; dtoHave["special seasoning"] = true; break;
+		case "whet stone": dtoWhetStone = it; dtoHave["whet stone"] = true; break;
+		case "mini kiwi aioli": dtoMiniKiwiAioli = it; dtoHave["mini kiwi aioli"] = true; break;
 		case "Mayoflex": dtoMayoflex = it; dtoHave["mayoflex"] = true; break;
 		case "Mayodiol": dtoMayodiol = it; dtoHave["mayodiol"] = true; break;
 		}
@@ -1079,6 +1102,9 @@ DietResult smmDietOptimize(DietSettings s) {
 	DietChocolate [int] nano_chocolate;
 	DietChocolate [int] tobacco_chocolate;
 	DietChocolate [int] sculpture_chocolate;
+	DietChocolate [int] love_chocolate;
+	DietChocolate [int] extra_time;
+	DietChocolate [int] clocks;
 
 	foreach idx, it in dietConsumables {
 		if (it.name == "Cold One" || it.name == "spaghetti breakfast") {
@@ -1158,6 +1184,9 @@ DietResult smmDietOptimize(DietSettings s) {
 		if (it.name == "vitachoconutriment capsule") dtoAddChocolate(nano_chocolate, it, 5, 3, 1);
 		if (it.name == "chocolate cigar") dtoAddChocolate(tobacco_chocolate, it, 5, 3, 1);
 		if (it.name == "fancy chocolate sculpture") dtoAddChocolate(sculpture_chocolate, it, 5, 3, 1);
+		if (it.name == "LOV Extraterrestrial Chocolate") dtoAddChocolate(love_chocolate, it, 3, 2, 1);
+		if (it.name == "extra time") dtoAddChocolate(extra_time, it, 5, 3, 1);
+		if (it.name == "clock") dtoAddChocolate(clocks, it, 3, 2, 0);
 	}
 
 	if (try_field_gar) {
@@ -1314,6 +1343,9 @@ DietResult smmDietOptimize(DietSettings s) {
 	dtoTryChocolate(nano_chocolate, s.chocVita);
 	dtoTryChocolate(tobacco_chocolate, s.chocCigar);
 	dtoTryChocolate(sculpture_chocolate, s.chocSculpture);
+	dtoTryChocolate(love_chocolate, s.chocLove);
+	dtoTryChocolate(extra_time, s.extraTimeUsed);
+	dtoTryChocolate(clocks, s.clocksUsed);
 
 	if (dtoHas("blue mana") && s.recall && s.recallLeft > 0) {
 		DietItem recall = new DietItem();

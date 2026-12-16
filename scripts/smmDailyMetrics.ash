@@ -326,3 +326,132 @@ SmmBarfSample smmDailyMetricsParseBarf(string sessionLog) {
 float smmDailyMetricsGarboMeatPerTurn(int meat, int turns) {
 	return turns > 0 ? to_float(meat) / to_float(turns) : 0.0;
 }
+
+// Store-excluded raw Meat telemetry across all adventuring encounters in a
+// session log. Strictly excludes mall shop receipts, autosell, wallet/item
+// Meat gains outside encounter blocks, and Meat transfers.
+record SmmRawMeatSummary {
+	int totalRawMeat;
+	int totalEncounterTurns;
+	int barfRawMeat;
+	int barfTurns;
+	int yachtzeeRawMeat;
+	int yachtzeeTurns;
+	int embezzlerRawMeat;
+	int embezzlerFights;
+	float rawMeatPerTurn;
+	float barfRawMeatPerTurn;
+	float yachtzeeMeatPerTurn;
+};
+
+SmmRawMeatSummary smmDailyMetricsParseRawMeat(string sessionLog) {
+	SmmRawMeatSummary s;
+	if (sessionLog == "") return s;
+	boolean hasHeader = false;
+	boolean confirmedEncounter = false;
+	int currentTurn = -1;
+	int lastTurn = -1;
+	int runSegment = 0;
+	string currentZone = "";
+	boolean inEmbezzler = false;
+	boolean inYachtzee = false;
+	boolean [string] seenAll;
+	boolean [string] seenBarf;
+	boolean [string] seenYachtzee;
+	foreach i, rawLine in sessionLog.split_string("\n") {
+		string line = rawLine.ends_with("\r") ? rawLine.substring(0, length(rawLine) - 1) : rawLine;
+		if (line.starts_with("Ascend as a ") || line.starts_with("Beginning New Ascension") || line.starts_with("Welcome to Valhalla!")) {
+			runSegment += 1;
+			lastTurn = -1;
+			hasHeader = false;
+			confirmedEncounter = false;
+			currentTurn = -1;
+			currentZone = "";
+			inEmbezzler = false;
+			inYachtzee = false;
+			continue;
+		}
+		if (create_matcher("^[ \\t]*$", line).find()) {
+			hasHeader = false;
+			confirmedEncounter = false;
+			currentTurn = -1;
+			currentZone = "";
+			inEmbezzler = false;
+			inYachtzee = false;
+			continue;
+		}
+		matcher header = create_matcher("^\\[([0-9]+)\\][ \\t]+(.+?)[ \\t]*$", line);
+		if (header.find()) {
+			currentTurn = group(header, 1).to_int();
+			if (currentTurn == 1 && lastTurn > 1) runSegment += 1;
+			lastTurn = currentTurn;
+			currentZone = group(header, 2);
+			hasHeader = true;
+			confirmedEncounter = false;
+			inEmbezzler = false;
+			inYachtzee = false;
+			continue;
+		}
+		if (!hasHeader) continue;
+		matcher enc = create_matcher("^Encounter:[ \\t]+(.+?)[ \\t]*$", line);
+		if (enc.find()) {
+			string encName = to_lower_case(group(enc, 1));
+			string turnKey = runSegment + ":" + currentTurn;
+			inEmbezzler = false;
+			inYachtzee = false;
+			if (!confirmedEncounter) {
+				confirmedEncounter = true;
+				seenAll[turnKey] = true;
+				if (currentZone == "Barf Mountain") seenBarf[turnKey] = true;
+			}
+			if (currentZone == "The Sunken Party Yacht" && encName == "yachtzee!") {
+				inYachtzee = true;
+				seenYachtzee[turnKey] = true;
+			}
+			if (encName == "knob goblin embezzler") {
+				inEmbezzler = true;
+				s.embezzlerFights += 1;
+			}
+			continue;
+		}
+		if (!confirmedEncounter) continue;
+		if (create_matcher("^(use |autosell:|Mall sale:|cast |eat |drink |chew |buy |pull |closet |storage |trade |> )", line).find()) {
+			hasHeader = false;
+			confirmedEncounter = false;
+			currentTurn = -1;
+			currentZone = "";
+			inEmbezzler = false;
+			inYachtzee = false;
+			continue;
+		}
+		matcher gain = create_matcher("^You gain ([0-9,]+) Meat\\.?[ \\t]*$", line);
+		if (gain.find()) {
+			int amount = group(gain, 1).to_int();
+			if (amount > 0) {
+				s.totalRawMeat += amount;
+				if (currentZone == "Barf Mountain") s.barfRawMeat += amount;
+				if (inYachtzee) s.yachtzeeRawMeat += amount;
+				if (inEmbezzler) s.embezzlerRawMeat += amount;
+			}
+		}
+	}
+	s.totalEncounterTurns = count(seenAll);
+	s.barfTurns = count(seenBarf);
+	s.yachtzeeTurns = count(seenYachtzee);
+	s.rawMeatPerTurn = s.totalEncounterTurns > 0 ? to_float(s.totalRawMeat) / to_float(s.totalEncounterTurns) : 0.0;
+	s.barfRawMeatPerTurn = s.barfTurns > 0 ? to_float(s.barfRawMeat) / to_float(s.barfTurns) : 0.0;
+	s.yachtzeeMeatPerTurn = s.yachtzeeTurns > 0 ? to_float(s.yachtzeeRawMeat) / to_float(s.yachtzeeTurns) : 0.0;
+	return s;
+}
+
+string smmDailyMetricsFormatMeatSummary(SmmRawMeatSummary s) {
+	string line = "Meat efficiency (store-excluded): " + to_string(s.totalRawMeat, "%,d")
+		+ " raw Meat across " + s.totalEncounterTurns + " turns (" + to_string(round(s.rawMeatPerTurn), "%,d") + "/turn)";
+	if (s.barfTurns > 0)
+		line += "; Barf " + to_string(s.barfRawMeat, "%,d") + " / " + s.barfTurns + " (" + to_string(round(s.barfRawMeatPerTurn), "%,d") + "/turn)";
+	if (s.yachtzeeTurns > 0)
+		line += "; Yachtzee " + to_string(s.yachtzeeRawMeat, "%,d") + " / " + s.yachtzeeTurns + " (" + to_string(round(s.yachtzeeMeatPerTurn), "%,d") + "/turn)";
+	if (s.embezzlerFights > 0)
+		line += "; Embezzlers " + to_string(s.embezzlerRawMeat, "%,d") + " / " + s.embezzlerFights;
+	return line;
+}

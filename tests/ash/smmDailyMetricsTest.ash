@@ -402,6 +402,87 @@ void testBarfParserAndGarboHelper() {
 		"garbo Meat/turn divides Meat by turns accurately");
 }
 
+void testStoreExcludedRawMeatTelemetry() {
+	SmmRawMeatSummary empty = smmDailyMetricsParseRawMeat("");
+	check(empty.totalRawMeat == 0 && empty.totalEncounterTurns == 0 && empty.rawMeatPerTurn == 0.0,
+		"empty log returns zero store-excluded raw Meat");
+
+	string fullDayLog =
+		"[100] Barf Mountain\n"
+		+ "Encounter: garbage tourist\n"
+		+ "You gain 5,500 Meat\n\n"
+		+ "[100] Barf Mountain\n"
+		+ "Encounter: sausage goblin\n"
+		+ "You gain 500 Meat.\n\n"
+		+ "[101] Barf Mountain\n"
+		+ "Encounter: angry tourist\n"
+		+ "You gain 6,000 Meat\n\n"
+		+ "[102] The Sunken Party Yacht\n"
+		+ "Encounter: Yachtzee!\n"
+		+ "You gain 75,000 Meat.\n\n"
+		+ "[106] The Sunken Party Yacht\n"
+		+ "Encounter: tipsy pirate\n"
+		+ "You gain 1,000 Meat.\n\n"
+		+ "[103] Cobb's Knob Treasury\n"
+		+ "Encounter: Knob Goblin Embezzler\n"
+		+ "You gain 18,000 Meat\n\n"
+		+ "[104] Combat Lover's Locket\n"
+		+ "Encounter: Knob Goblin Embezzler\n"
+		+ "You gain 20,000 Meat\n\n"
+		+ "[105] use 1 fat wallet\n"
+		+ "You gain 5,000 Meat\n\n"
+		+ "autosell: 100 meat stack\n"
+		+ "You gain 10,000 Meat\n\n"
+		+ "Mall sale: sold 5 Bag of Park Garbage for 500,000 Meat\n"
+		+ "You gain 500,000 Meat\n\n"
+		+ "> You gain 999,999 Meat.\n"
+		+ "use 1 fat wallet\n"
+		+ "You gain 4,000 Meat\n\n"
+		+ "garboResultsMeat=9999999\n";
+
+	SmmRawMeatSummary s = smmDailyMetricsParseRawMeat(fullDayLog);
+	check(s.totalEncounterTurns == 6, "deduplicates same-turn free fight and excludes non-encounter numbered block: 6 distinct turns: " + s.totalEncounterTurns);
+	check(s.totalRawMeat == 126000, "sums only confirmed encounter raw Meat (5500+500+6000+75000+1000+18000+20000=126000) and excludes mall/autosell/wallet/echo: " + s.totalRawMeat);
+	check(approxEqual(s.rawMeatPerTurn, 21000.0, 0.001), "blended store-excluded raw Meat/turn is 126000 / 6 = 21000.0");
+	check(s.barfTurns == 2 && s.barfRawMeat == 12000 && approxEqual(s.barfRawMeatPerTurn, 6000.0, 0.001),
+		"Barf breakdown counts 2 turns, 12,000 Meat, 6,000/turn");
+	check(s.yachtzeeTurns == 1 && s.yachtzeeRawMeat == 75000 && approxEqual(s.yachtzeeMeatPerTurn, 75000.0, 0.001),
+		"Yachtzee breakdown counts only Encounter: Yachtzee! (1 turn, 75,000 Meat), excluding regular tipsy pirate yacht combat");
+	check(s.embezzlerFights == 2 && s.embezzlerRawMeat == 38000,
+		"Embezzler breakdown counts both Treasury and Locket fights (2 fights, 38,000 Meat)");
+
+	string formatted = smmDailyMetricsFormatMeatSummary(s);
+	check(formatted.contains_text("Meat efficiency (store-excluded):") && formatted.contains_text("126,000")
+		&& formatted.contains_text("Barf") && formatted.contains_text("Yachtzee") && formatted.contains_text("Embezzlers"),
+		"formatted Meat summary includes store-excluded header and zone breakdowns: " + formatted);
+
+	// Multi-ascension same-day log: reused adventure numbers across runs must not merge turns
+	string multiRunLog =
+		"[1] Barf Mountain\n"
+		+ "Encounter: garbage tourist\n"
+		+ "You gain 5,000 Meat\n\n"
+		+ "Ascend as a Normal Seal Clubber under the Mongoose sign on Day 1\n\n"
+		+ "[1] Barf Mountain\n"
+		+ "Encounter: angry tourist\n"
+		+ "You gain 7,000 Meat\n\n";
+	SmmRawMeatSummary multi = smmDailyMetricsParseRawMeat(multiRunLog);
+	check(multi.totalEncounterTurns == 2 && multi.barfTurns == 2 && multi.totalRawMeat == 12000 && approxEqual(multi.barfRawMeatPerTurn, 6000.0, 0.001),
+		"multi-ascension log keeps reused turn [1] separate across runs (2 turns, 12,000 Meat, 6,000/turn): turns=" + multi.totalEncounterTurns);
+
+	// Adjacent non-encounter action without blank separator must not inherit preceding encounter
+	string adjacentLog =
+		"[200] Barf Mountain\n"
+		+ "Encounter: garbage tourist\n"
+		+ "You gain 5,000 Meat\n"
+		+ "use 1 fat wallet\n"
+		+ "You gain 4,000 Meat\n"
+		+ "autosell: 100 meat stack\n"
+		+ "You gain 10,000 Meat\n";
+	SmmRawMeatSummary adj = smmDailyMetricsParseRawMeat(adjacentLog);
+	check(adj.totalEncounterTurns == 1 && adj.barfTurns == 1 && adj.totalRawMeat == 5000 && adj.barfRawMeat == 5000,
+		"adjacent use/autosell without blank separator terminates encounter block (5,000 Meat, not 19,000): " + adj.totalRawMeat);
+}
+
 void main() {
 	testFilenames();
 	testSanitize();
@@ -409,6 +490,7 @@ void main() {
 	testAtomicBackupRecoveryAndWriteFailures();
 	testSchemaValidation();
 	testBarfParserAndGarboHelper();
+	testStoreExcludedRawMeatTelemetry();
 	if (failures == 0) print("PASS smmDailyMetricsTest: " + checks + " checks");
 	else print("FAILED smmDailyMetricsTest: " + failures + " of " + checks + " checks", "red");
 }
