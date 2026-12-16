@@ -198,7 +198,8 @@ void smmDHTreatLastBlock(string task) {
 		smmDLog(task, "NOTE", "the block page did not open: the last block is left untreated");
 		return;
 	}
-	int [int] houses = smmDHTreatHouses(get_property("_trickOrTreatBlock"));
+	string block = get_property("_trickOrTreatBlock");
+	int [int] houses = smmDHTreatHouses(block);
 	smmDHLeaveBlock();
 	if (count(houses) == 0) return;
 	// in another outfit the lit houses give little: leave them rather than waste them
@@ -212,7 +213,11 @@ void smmDHTreatLastBlock(string task) {
 		smmDLog(task, "NOTE", "the block page did not open again: the last block's " + count(houses) + " houses are left untreated");
 		return;
 	}
-	string block = get_property("_trickOrTreatBlock");
+	if (get_property("_trickOrTreatBlock") != block) {
+		smmDLog(task, "NOTE", "the block changed while dressing: the last block is left untreated");
+		smmDHLeaveBlock();
+		return;
+	}
 	foreach i, house in houses {
 		visit_url("choice.php?whichchoice=804&option=3&whichhouse=" + house + "&pwd");
 		if (block.char_at(house) == "S") {
@@ -231,6 +236,9 @@ void smmDHTrickOrTreat(string task, int blocks) {
 	boolean ok = smmDCommand(smmDHFreecandyCommand(blocks, smmDHOutfitCache));
 	if (ok && current_round() == 0) smmDHTreatLastBlock(task);
 	else smmDHLeaveBlock();
+	// a fight left open stops the task: nothing (more blocks, garbo) runs on top of it
+	if (current_round() != 0 && smmDTaskProblem == "")
+		smmDTaskProblem = "freecandy left a fight unfinished (round " + current_round() + ")";
 	smmDLog(task, "NOTE", "freecandy " + (ok ? "returned" : "failed") + " after " + (my_turncount() - before) + " turns");
 }
 

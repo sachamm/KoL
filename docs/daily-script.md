@@ -188,7 +188,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.completionLocketFax` | true | `false` stops `completion.fax` from offering a clan fax change. |
 | `smm.daily.completionNoncombatZones` | false | `true` lets the sweep use zones that also hold noncombat adventures. |
 | `smm.daily.completionSkipZones` | see `smmdaily settings` | Zone groups the sweep never enters, separated by `\|`. |
-| `smm.daily.halloweenBlocks` | 1000 | On Halloween, the most trick-or-treat blocks (5 adventures each) the `halloween` task does; 1,000 means no cap. 0 turns trick-or-treating off (the Halloween diet value and spend-downs too). |
+| `smm.daily.halloweenBlocks` | 1000 | On Halloween, the most trick-or-treat blocks (5 adventures each) the `halloween` task does; 1,000 means no cap. 0 turns trick-or-treating off (the Halloween diet value and spend-downs too). A small cap throttles only that task: the diet still plans at the block value and the spend-downs and leftover pass still use blocks, so to stop Halloween use 0. |
 | `smm.daily.halloweenGarboTurns` | 75 | On Halloween, adventures garbo keeps for its copy-target fights, Lucky embezzlers and other non-Barf turns; the rest go to blocks. |
 | `smm.daily.halloweenLeftover` | true | On Halloween, `halloween.leftover` spends every adventure left after the fixed overdrunk fights on blocks. |
 | `smm.daily.halt` | | Set before a run: stop after this task, then clear itself. |
