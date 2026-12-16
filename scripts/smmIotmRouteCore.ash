@@ -1328,11 +1328,16 @@ int smmIRArmorPower() {
     return get_power(equipped_item($slot[hat]))*(1+tao)+get_power(equipped_item($slot[pants]))*(1+tao+hammer)+get_power(equipped_item($slot[shirt]));
 }
 
+string smmIRTrim(string s) {
+    matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
+    return m.find() ? m.group(1) : s;
+}
+
 boolean smmIRReserveBeretForGarbo(string setting, string garboTaskMode) {
-    string clean = to_lower_case(setting);
+    string clean = to_lower_case(smmIRTrim(setting));
     if (clean == "true") return true;
     if (clean == "false") return false;
-    string mode = to_lower_case(garboTaskMode);
+    string mode = to_lower_case(smmIRTrim(garboTaskMode));
     return mode != "off" && mode != "dry";
 }
 

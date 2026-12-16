@@ -160,6 +160,7 @@ string kSmmDietAug16Name = "Aug. 16th: Roller Coaster Day!";
 boolean [string] smmDietSynthExcluded;
 int smmDietSynthRepicks;
 int smmDietSynthBaseCasts;
+int smmDietSynthSpleenRoom = -1;
 float kSmmDietHuge = 1000000000000000.0;  // "no limit"
 
 // Organ cleaning that KoLmafia lists only as a note tag ("-2 Drunkenness").
@@ -358,6 +359,17 @@ int smmDietSpareCopies(item it) {
 // Owned copies the Museum still needs: never consumed.
 int smmDietReservedCopies(item it) { return max(0, available_amount(it) - smmDietSpareCopies(it)); }
 
+// Pure helper: remaining spare copies after consuming `used` copies.
+int smmDietSpareAfterUse(int spare, int used) { return max(0, max(0, spare) - max(0, used)); }
+
+// Decrement the planning-time Museum spare snapshot after confirmed consumption
+// so successive units/casts in the same run cannot reuse spent spare slots and
+// erode Museum-reserved copies.
+void smmDietConsumeSpareSnapshot(item it, int used) {
+	if (used <= 0 || !smmDietMuseumKnown || !(smmDietMuseumSpare contains it)) return;
+	smmDietMuseumSpare[it].spare = smmDietSpareAfterUse(smmDietMuseumSpare[it].spare, used);
+}
+
 // ---------------------------------------------------------------------------
 // Prices
 
@@ -524,6 +536,28 @@ int smmDietSynthesisGreedCasts(int targetTurns, int existingTurns, int maxCasts)
 	return smmDietSynthesisGreedCasts(targetTurns, existingTurns, maxCasts, 0);
 }
 
+// Feasible Sweet Synthesis casts given remaining spleen room and usable mojo filters.
+int smmDietMaxSynthSpleenCasts(int spleenRoom, int mojoLeft) {
+	return max(0, spleenRoom) + max(0, mojoLeft);
+}
+
+int smmDietMojoFilterUses(boolean [string] excluded, float maxWorth) {
+	if (excluded["mojo filter"]) return 0;
+	int left = max(0, 3 - smmDietPrefInt("currentMojoFilters"));
+	if (left <= 0) return 0;
+	SmmDietPrice mp = smmDietPriceOf($item[mojo filter]);
+	if (!mp.ok) return 0;
+	if (maxWorth > 0.0 && mp.price >= maxWorth) return 0;
+	return min(left, mp.limit > 0 ? mp.limit : 99);
+}
+
+int smmDietPlannedMojoCap(DietItem [int] consumables) {
+	foreach idx, e in consumables {
+		if (e.name == "mojo filter") return max(0, e.limit);
+	}
+	return 0;
+}
+
 record SmmDietSynthPair {
 	boolean ok;
 	item a;
@@ -607,6 +641,7 @@ SmmDietSynthPair smmDietFindSynthesisPair(effect eff, boolean [string] excluded,
 		if (it.candy_type != "complex" || excluded[it.name]) continue;
 		SmmDietPrice pr = smmDietPriceOf(it);
 		if (!pr.ok || !(pr.price > 0)) continue;
+		if (is_tradeable(it) && pr.owned) continue; // unpriced tradeable candy: never value at autosell
 		allComplex[count(allComplex)] = it;
 		prices[it] = pr.price;
 		ownedOnly[it] = pr.owned;
@@ -650,7 +685,7 @@ void smmDietApplySynthPair(DietItem e, SmmDietSynthPair pair, int casts) {
 	e.specialprice = pair.a == pair.b ? "2x " + pair.a.name : pair.a.name + " + " + pair.b.name;
 }
 
-boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float [string] rates) {
+boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float [string] rates, int spleenRoom) {
 	if (!smmDietSynthesisGreedEnabled(smmDietPref("smm.diet.synthesisGreed"))) return false;
 	if (excluded[kSmmDietSynthGreedName] || !have_skill($skill[Sweet Synthesis])) return false;
 	float meatRate = rates["Meat Drop"];
@@ -660,8 +695,12 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 	int maxCasts = smmDietIsNumber(smmDietPref("smm.diet.synthesisGreedMax"))
 		? max(0, smmDietInt(smmDietPref("smm.diet.synthesisGreedMax"))) : kSmmDietSynthMaxCasts;
 	int casts = smmDietSynthesisGreedCasts(targetTurns, have_effect($effect[Synthesis: Greed]), maxCasts, smmDietPrefInt("_smm.diet.synthGreedCasts"));
-	if (casts <= 0) return false;
 	float effectVal = to_float(round(30.0 * 300.0 * meatRate));
+	if (spleenRoom >= 0) {
+		int feasible = smmDietMaxSynthSpleenCasts(spleenRoom, smmDietMojoFilterUses(excluded, effectVal));
+		casts = min(casts, feasible);
+	}
+	if (casts <= 0) return false;
 	SmmDietSynthPair pair = smmDietFindSynthesisPair($effect[Synthesis: Greed], excluded, casts, effectVal);
 	if (!pair.ok) return false;
 	smmDietSynthBaseCasts = casts;
@@ -677,6 +716,10 @@ boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float 
 	e.effectvalue = e.effectValue;
 	smmDietApplySynthPair(e, pair, casts);
 	return true;
+}
+
+boolean smmDietSynthesisGreedEntry(DietItem e, boolean [string] excluded, float [string] rates) {
+	return smmDietSynthesisGreedEntry(e, excluded, rates, -1);
 }
 
 boolean smmDietAug16Available(boolean hasSkill, boolean castToday, int augCasts, boolean isAug16, int allowedUses) {
@@ -804,13 +847,15 @@ boolean smmDietExcludeRolloverEffectItem(DietSettings settings) {
 }
 
 // lucky: Lucky! effects wanted; rates: smmDietEffectRates;
-// allowRolloverEffectBonus: credit 1-turn rollover effects (Three Sheets)
-void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string] rates, boolean allowRolloverEffectBonus) {
+// allowRolloverEffectBonus: credit 1-turn rollover effects (Three Sheets);
+// spleenRoom: remaining spleen capacity for bounding Synthesis: Greed scoring (-1 = unbounded)
+void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string] rates, boolean allowRolloverEffectBonus, int spleenRoom) {
 	clear(dietConsumables);
 	clear(smmDietSynthExcluded);
 	foreach name in excluded smmDietSynthExcluded[name] = true;
 	smmDietSynthRepicks = 0;
 	smmDietSynthBaseCasts = 0;
+	smmDietSynthSpleenRoom = spleenRoom;
 	int myLevel = my_level();
 	foreach it in $items[] {
 		int f = it.fullness;
@@ -899,7 +944,7 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 		}
 	}
 	DietItem synthGreed = smmDietNewItem(kSmmDietSynthGreedName);
-	if (smmDietSynthesisGreedEntry(synthGreed, excluded, rates)) smmDietAdd(synthGreed);
+	if (smmDietSynthesisGreedEntry(synthGreed, excluded, rates, spleenRoom)) smmDietAdd(synthGreed);
 	if (!excluded[kSmmDietAug16Name] && smmDietAug16Available(
 		have_skill($skill[Aug. 16th: Roller Coaster Day!]),
 		smmDietPrefBool("_aug16Cast"),
@@ -958,8 +1003,12 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 	}
 }
 
+void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string] rates, boolean allowRolloverEffectBonus) {
+	smmDietBuildConsumables(excluded, lucky, rates, allowRolloverEffectBonus, -1);
+}
+
 void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string] rates) {
-	smmDietBuildConsumables(excluded, lucky, rates, true);
+	smmDietBuildConsumables(excluded, lucky, rates, true, -1);
 }
 
 // ---------------------------------------------------------------------------
@@ -1747,6 +1796,10 @@ int smmDietSpareOf(string spareFn, string name) { return call int spareFn(name);
 
 float smmDietOwnedCandyOpportunityPrice(item it) {
 	SmmDietPrice pr = smmDietPriceOf(it);
+	if (is_tradeable(it)) {
+		if (pr.ok && !pr.owned && pr.price > 0) return pr.price;
+		return 0.0;
+	}
 	if (pr.ok && pr.price > 0) return pr.price;
 	int liquid = smmDietMuseumSpare contains it ? smmDietMuseumSpare[it].liquid : autosell_price(it);
 	return max(1.0, to_float(liquid));
@@ -1761,8 +1814,10 @@ SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excl
 		if (it.candy_type != "complex" || excluded[it.name]) continue;
 		int sp = max(0, smmDietSpareOf(spareFn, it.name));
 		if (sp <= 0) continue;
+		float oppPrice = smmDietOwnedCandyOpportunityPrice(it);
+		if (!(oppPrice > 0.0)) continue;
 		allComplex[count(allComplex)] = it;
-		prices[it] = smmDietOwnedCandyOpportunityPrice(it);
+		prices[it] = oppPrice;
 		ownedOnly[it] = true;
 		spares[it] = sp;
 	}
@@ -1960,11 +2015,20 @@ void smmDietRestrictToOwned(DietItem [int] consumables, string spareFn) {
 		int c = keys[k];
 		DietItem e = consumables[c];
 		if (e.synthA != "") {
-			if (e.owned) continue;
+			int baseWant = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : (e.limit > 0 ? e.limit : kSmmDietSynthMaxCasts);
+			int wantCasts = baseWant;
+			if (smmDietSynthSpleenRoom >= 0) {
+				int mojoOwned = smmDietSynthExcluded["mojo filter"] ? 0 : min(max(0, 3 - smmDietPrefInt("currentMojoFilters")), smmDietSpareOf(spareFn, "mojo filter"));
+				wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, mojoOwned));
+			}
+			if (wantCasts <= 0) {
+				remove consumables[c];
+				continue;
+			}
+			if (e.owned && wantCasts >= baseWant) continue;
 			int casts = e.synthA == e.synthB
 				? smmDietSpareOf(spareFn, e.synthA) / 2
 				: min(smmDietSpareOf(spareFn, e.synthA), smmDietSpareOf(spareFn, e.synthB));
-			int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : (e.limit > 0 ? e.limit : kSmmDietSynthMaxCasts);
 			SmmDietSynthPair ownedPair = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], smmDietSynthExcluded, wantCasts, to_float(e.effectValue), spareFn);
 			if (ownedPair.ok && smmDietOwnedPairBetter(casts, e.price, ownedPair.limit, ownedPair.priceA + ownedPair.priceB, wantCasts, to_float(e.effectValue))) {
 				smmDietApplySynthPair(e, ownedPair, wantCasts);
@@ -1972,7 +2036,7 @@ void smmDietRestrictToOwned(DietItem [int] consumables, string spareFn) {
 				e.synthOwnedA = true;
 				e.synthOwnedB = true;
 			} else if (casts > 0) {
-				e.limit = e.limit != 0 ? min(e.limit, casts) : casts;
+				e.limit = min(wantCasts, e.limit != 0 ? min(e.limit, casts) : casts);
 				e.owned = true;
 				e.synthOwnedA = true;
 				e.synthOwnedB = true;
@@ -2154,16 +2218,20 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 				}
 			}
 			if (dropSynth) {
+				int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : max(1, e.limit);
+				if (smmDietSynthSpleenRoom >= 0) wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, smmDietPlannedMojoCap(dietConsumables)));
 				if (rejectedCandy != "") smmDietSynthExcluded[rejectedCandy] = true;
+				if (flippedA && flippedCapA < wantCasts) smmDietSynthExcluded[ca.name] = true;
 				boolean repicked = false;
 				if (smmDietSynthRepicks < kSmmDietMaxSynthRepicks) {
 					smmDietSynthRepicks += 1;
-					int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : max(1, e.limit);
-					SmmDietSynthPair nextPair = smmDietFindSynthesisPair($effect[Synthesis: Greed], smmDietSynthExcluded, wantCasts, to_float(e.effectValue));
-					if (nextPair.ok) {
-						smmDietApplySynthPair(e, nextPair, wantCasts);
-						print("Switched " + e.name + " to " + e.specialprice + " (" + smmDietFmt(e.price) + ")", "gray");
-						repicked = true;
+					if (wantCasts > 0) {
+						SmmDietSynthPair nextPair = smmDietFindSynthesisPair($effect[Synthesis: Greed], smmDietSynthExcluded, wantCasts, to_float(e.effectValue));
+						if (nextPair.ok) {
+							smmDietApplySynthPair(e, nextPair, wantCasts);
+							print("Switched " + e.name + " to " + e.specialprice + " (" + smmDietFmt(e.price) + ")", "gray");
+							repicked = true;
+						}
 					}
 				}
 				if (!repicked) remove dietConsumables[c];
@@ -2172,8 +2240,9 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 				boolean switchedBetter = false;
 				if (synthChanged) {
 					int wantCasts = smmDietSynthBaseCasts > 0 ? smmDietSynthBaseCasts : max(1, e.limit);
+					if (smmDietSynthSpleenRoom >= 0) wantCasts = min(wantCasts, smmDietMaxSynthSpleenCasts(smmDietSynthSpleenRoom, smmDietPlannedMojoCap(dietConsumables)));
 					boolean [string] scarceFlipped = smmDietScarceFlippedCandies(ca.name, flippedA, flippedCapA, cb.name, flippedB, flippedCapB, wantCasts);
-					if (count(scarceFlipped) > 0 && restrictedCap > 0 && restrictedCap < wantCasts && smmDietSynthRepicks < kSmmDietMaxSynthRepicks) {
+					if (wantCasts > 0 && count(scarceFlipped) > 0 && restrictedCap > 0 && restrictedCap < wantCasts && smmDietSynthRepicks < kSmmDietMaxSynthRepicks) {
 						boolean [string] altExcluded;
 						foreach exName, exOn in smmDietSynthExcluded if (exOn) altExcluded[exName] = true;
 						foreach scName in scarceFlipped altExcluded[scName] = true;
@@ -2679,12 +2748,16 @@ boolean smmDietEnsureEffect(string effectName) {
 	if (eff == $effect[none]) return false;
 	if (have_effect(eff) > 0) return true;
 	if (effectName == "Gar-ish") {
+		int garSpare = smmDietSpareCopies($item[potion of the field gar]);
 		if (!smmDietAcquire("potion of the field gar", 1)) return false;
 		boolean used = use(1, $item[potion of the field gar]);
+		if (used) smmDietConsumeSpareSnapshot($item[potion of the field gar], min(1, garSpare));
 	} else if (smmDietWishBudget[effectName] > 0) {
 		if (handling_choice()) return false;
+		int wishSpare = smmDietSpareCopies($item[pocket wish]);
 		if (!smmDietAcquire("pocket wish", 1)) return false;
 		boolean wished = smmDietUsePocketWish(eff);
+		if (wished) smmDietConsumeSpareSnapshot($item[pocket wish], min(1, wishSpare));
 		smmDietWishBudget[effectName] -= 1;
 	}
 	return have_effect(eff) > 0;
@@ -2751,6 +2824,8 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	if (!smmDietResourcesReady(row)) return "organ capacity reserved for another task: " + row.name;
 	DietSpec spec = smmDietRowSpec(row);
 	string name = row.name;
+	item [int] deferredHelpers;
+	int [int] deferredHelperSpares;
 	foreach i, n in row.notes {
 		if (n.type == "effect") {
 			if (!smmDietEnsureEffect(n.effect)) log[count(log)] = "warning: no " + n.effect + " for " + name + " (fewer adventures)";
@@ -2761,24 +2836,34 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 				boolean worn = gear == $item[mafia pinky ring] ? equip(smmDietRingSlot(), gear) : equip(gear);
 			}
 		} else if (n.type == "item" && n.exclude) {
+			item helperItem = to_item(n.itemName);
+			int helperSpare = smmDietSpareCopies(helperItem);
 			if (!smmDietAcquire(n.itemName, 1)) return "cannot get " + n.itemName;
 			if (smmDietUseBefore contains n.itemName) {
 				// A helper that only adds adventures can fail without harm: warn and
 				// still consume the item. One that changes organ capacity (Mayodiol
 				// moves a fullness to drunkenness) cannot: the row's size was planned
 				// with it, so stop as before.
-				if (!smmDietApplyHelper(n.itemName)) {
+				if (smmDietApplyHelper(n.itemName)) {
+					smmDietConsumeSpareSnapshot(helperItem, min(1, helperSpare));
+				} else {
 					if (smmDietHelperChangesCapacity(n.itemName)) return "helper failed: " + n.itemName;
 					log[count(log)] = "warning: helper " + n.itemName + " failed; consuming " + name + " without it (fewer adventures)";
 				}
+			} else {
+				int idx = count(deferredHelpers);
+				deferredHelpers[idx] = helperItem;
+				deferredHelperSpares[idx] = helperSpare;
 			}
 		}
 	}
 
 	if (!smmDietResourcesReady(row)) return "organ capacity changed during helper preparation for " + name;
 	if (name == "Ancestral Recall") {
+		int manaSpare = smmDietSpareCopies($item[blue mana]);
 		if (!smmDietAcquire("blue mana", 1)) return "cannot get blue mana";
 		boolean cast = smmRPUseSkill(1, $skill[Ancestral Recall]);
+		if (cast) smmDietConsumeSpareSnapshot($item[blue mana], min(1, manaSpare));
 		return cast ? "" : "Ancestral Recall failed";
 	}
 	if (name == kSmmDietSynthGreedName && spec.item.synthA != "") {
@@ -2788,15 +2873,18 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			return "invalid Sweet Synthesis pair for " + name;
 		int needA = ca == cb ? 2 : 1;
 		int needB = ca == cb ? 2 : 1;
+		int spareBeforeA = smmDietSpareCopies(ca);
 		int reservedA = smmDietReservedCopies(ca);
 		if (spec.item.owned || spec.item.synthOwnedA) {
-			if (smmDietSpareCopies(ca) < needA || !smmDietOwnedRetrieve(needA + reservedA, ca)) return "cannot get " + ca.name;
+			if (spareBeforeA < needA || !smmDietOwnedRetrieve(needA + reservedA, ca)) return "cannot get " + ca.name;
 		} else if (!smmDietAcquire(ca.name, needA, spec.item.synthPriceA)) return "cannot get " + ca.name;
 		if (!smmDietEnsureSynthCandyInInventory(ca, needA, reservedA)) return "cannot get " + ca.name;
+		int spareBeforeB = 0;
 		if (ca != cb) {
+			spareBeforeB = smmDietSpareCopies(cb);
 			int reservedB = smmDietReservedCopies(cb);
 			if (spec.item.owned || spec.item.synthOwnedB) {
-				if (smmDietSpareCopies(cb) < needB || !smmDietOwnedRetrieve(needB + reservedB, cb)) return "cannot get " + cb.name;
+				if (spareBeforeB < needB || !smmDietOwnedRetrieve(needB + reservedB, cb)) return "cannot get " + cb.name;
 			} else if (!smmDietAcquire(cb.name, needB, spec.item.synthPriceB)) return "cannot get " + cb.name;
 			if (!smmDietEnsureSynthCandyInInventory(cb, needB, reservedB)) return "cannot get " + cb.name;
 		}
@@ -2814,7 +2902,11 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			foreach prop, value in saved set_property(prop, value);
 		}
 		boolean ok = cast && have_effect($effect[Synthesis: Greed]) >= durBefore + 30 && my_spleen_use() == spleenBefore + 1;
-		if (ok) smmDietNoteSpend("_smm.diet.synthGreedCasts", 1);
+		if (ok) {
+			smmDietConsumeSpareSnapshot(ca, min(needA, spareBeforeA));
+			if (ca != cb) smmDietConsumeSpareSnapshot(cb, min(needB, spareBeforeB));
+			smmDietNoteSpend("_smm.diet.synthGreedCasts", 1);
+		}
 		return ok ? "" : "Sweet Synthesis: Greed failed";
 	}
 	item it = to_item(name);
@@ -2823,6 +2915,7 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		boolean drunk = cli_execute("drinksilent 1 [" + to_int(it) + "]");
 		return drunk ? "" : "speakeasy drink failed";
 	}
+	int itemSpare = smmDietSpareCopies(it);
 	if (!smmDietAcquire(name, 1)) return "cannot get " + name;
 	if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
 	string type = spec.item.type;
@@ -2839,6 +2932,10 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	else if (type == "spleen") ok = chew(1, it);
 	else if (spec.item.eat) ok = eatsilent(1, it);  // magical sausage: food with no fullness
 	else ok = use(1, it);
+	if (ok) {
+		smmDietConsumeSpareSnapshot(it, min(1, itemSpare));
+		foreach idx, dh in deferredHelpers smmDietConsumeSpareSnapshot(dh, min(1, deferredHelperSpares[idx]));
+	}
 	return ok ? "" : "consuming " + name + " failed";
 }
 
@@ -2877,9 +2974,12 @@ boolean smmDietUseExtenderFor(int organ, SmmDietExtender [int] extenders, boolea
 				e.left -= 1;
 				return true;
 			}
+			item extItem = to_item(e.row.name);
+			int extSpare = smmDietSpareCopies(extItem);
 			if (!smmDietAcquire(e.row.name, 1)) return false;
-			boolean used = use(1, to_item(e.row.name));
+			boolean used = use(1, extItem);
 			if (!used) return false;
+			smmDietConsumeSpareSnapshot(extItem, min(1, extSpare));
 			e.left -= 1;
 			return true;
 		}
@@ -3161,7 +3261,7 @@ void smmDietMain(string args) {
 	dietSemirareValue = mall_price($item[11-leaf clover]);
 	clear(smmDietPriceCache);
 	smmDietLoadMuseumSpare(smmDietCandidates());
-	smmDietBuildConsumables(settings.excluded, settings.luckyWanted, settings.effectRates, smmDietAllowRolloverEffectBonus(settings));
+	smmDietBuildConsumables(settings.excluded, settings.luckyWanted, settings.effectRates, smmDietAllowRolloverEffectBonus(settings), settings.organs[2]);
 	DietPlan plan = smmDietPlanDay(settings, finish);
 
 	// Historical prices can be stale: re-check live mall prices for everything
