@@ -5,28 +5,35 @@
 // the Trick-or-Treating Tot, garbo and freecandy both value a block as
 //   3 x the outfit's candy x 1.6 + a fifth of a huge bowl of candy + 0.8 Prunets
 // (garbo adds the dark houses' free fights). In the Ceramic Suit that was about
-// 55,000 Meat on 2026-12-16 (11,000 an adventure, 7,000 without the bowl),
-// against a turn value of 4,500. So on Halloween:
+// 47,700 Meat on 2026-12-16 (9,500 an adventure), against a turn value of
+// 4,500. The candy is sold over the ~96 days to the next Halloween, so the
+// market's daily volume does not cap the blocks worth doing. So on Halloween,
+// when a block beats valueOfAdventure, every adventure but the ones garbo
+// needs for its own work goes to blocks:
 //
-// - `halloween` (phase 5, after garbo): garbo leaves 5 x smm.daily.halloweenBlocks
-//   adventures, and freecandy spends them on blocks. garbo still runs first, so
-//   its copy chains and other turns worth more than a Barf turn are untouched;
-//   only its last Barf turns become blocks.
-// - `halloween.leftover` (phase 6, overdrunk, before good_night): the adventures
-//   that would otherwise roll over to tomorrow (worth a turn tomorrow) go to
-//   blocks too. Trick-or-treating works overdrunk.
+// - garbo keeps smm.daily.halloweenGarboTurns adventures (its copy-target
+//   fights, Lucky embezzlers and other non-Barf turns: ~72 on 2026-12-15) and
+//   leaves the rest; `halloween` (phase 5, after garbo) spends them on blocks.
+// - garbo.final and diet.finish spend down to the diet's stop point on blocks
+//   instead of garbo.
+// - the diet plans with a block's value per adventure (diet.ash value= and
+//   sinkvalue=), the nightcap included.
+// - `halloween.leftover` (phase 6, overdrunk, after the fixed good_night_adv
+//   fights and before the excess sink) spends every adventure left, instead
+//   of rolling them over to a 4,500 turn tomorrow. Trick-or-treating works
+//   overdrunk.
 //
-// Both run only when a block, valued with today's prices, beats
-// valueOfAdventure. The trick-or-treating itself is freecandy's
-// (loathers/freecandydotexe), which picks the houses, the Tot and the fights;
-// freecandy_treatOutfit (data/smm-prefs.txt) names the outfit.
+// The trick-or-treating itself is freecandy's (loathers/freecandydotexe),
+// which picks the houses, the Tot and the fights; freecandy_treatOutfit
+// (data/smm-prefs.txt) names the outfit.
 
 import <smmUtils.ash>
 import <smmValue.ash>
 import <smmDailyCore.ash>
 
 boolean smmDHSettings =
-	smmDDeclare("halloweenBlocks", "100", "on Halloween, trick-or-treat blocks (5 adventures each) garbo leaves for freecandy; 0 turns it off")
+	smmDDeclare("halloweenBlocks", "1000", "on Halloween, the most trick-or-treat blocks (5 adventures each) a day before the leftover pass; 0 turns trick-or-treating off")
+	&& smmDDeclare("halloweenGarboTurns", "75", "on Halloween, adventures garbo keeps for its copy-target fights, embezzlers and other non-Barf turns; the rest go to trick-or-treating")
 	&& smmDDeclare("halloweenLeftover", "true", "on Halloween, spend the adventures left after the overdrunk work on trick-or-treat blocks instead of rolling them over");
 
 string kSmmDHRanKey = "_smm.daily.halloween";
@@ -51,9 +58,26 @@ string smmDHBlock(boolean halloween, int blocks, string outfit, float blockValue
 	return "";
 }
 
-// Adventures garbo leaves for the halloween task, on top of garboLeaveTurns.
-int smmDHGarboLeave(boolean pending, string block, int blocks) {
-	return pending && block == "" ? 5 * max(0, blocks) : 0;
+// Adventures garbo leaves for the halloween task, on top of garboLeaveTurns:
+// all it holds but garboLeaveTurns and the garboTurns it keeps, up to the
+// block cap.
+int smmDHGarboLeave(boolean pending, string block, int blocks, int adventures, int leaveTurns, int garboTurns) {
+	if (!pending || block != "") return 0;
+	return min(5 * max(0, blocks), max(0, adventures - max(0, leaveTurns) - max(0, garboTurns)));
+}
+
+// Blocks that bring the adventures down to a stop point (at it or up to 4 under).
+int smmDHSpendDownBlocks(int adventures, int stopAt) {
+	int over = adventures - max(0, stopAt);
+	return over <= 0 ? 0 : (over + 4) / 5;
+}
+
+// diet.ash options on Halloween: a block's value per adventure, for the whole
+// day and the nightcap's overdrunk adventures. "" when it does not apply.
+string smmDHDietArgs(string block, float blockValue) {
+	if (block != "") return "";
+	int perAdventure = (blockValue / 5.0).to_int();
+	return " value=" + perAdventure + " sinkvalue=" + perAdventure;
 }
 
 // Blocks the leftover adventures pay for; freecandy's first block of the day is free.
@@ -125,7 +149,15 @@ string smmDHBlock(int blocks) {
 int smmDHGarboLeave() {
 	if (!isHalloween()) return 0;
 	int blocks = smmDSettingInt("halloweenBlocks");
-	return smmDHGarboLeave(smmDTaskPending("halloween"), smmDHBlock(blocks), blocks);
+	return smmDHGarboLeave(smmDTaskPending("halloween"), smmDHBlock(blocks), blocks, my_adventures(),
+		smmDSettingInt("garboLeaveTurns"), smmDSettingInt("halloweenGarboTurns"));
+}
+
+// The diet's options for today (smmDTDietRun).
+string smmDHDietArgs() {
+	if (!isHalloween()) return "";
+	string block = smmDHBlock(smmDSettingInt("halloweenBlocks"));
+	return smmDHDietArgs(block, block == "" ? smmDHBlockValue() : 0);
 }
 
 // freecandy can stop on the block page (choice 804); leave it, so the next task can start.
@@ -174,9 +206,19 @@ string smmDHReady() { return smmDHBlock(smmDSettingInt("halloweenBlocks")); }
 boolean smmDHDone() { return smmDGet(kSmmDHRanKey) == smmDEpoch(); }
 
 void smmDHalloween() {
-	int blocks = min(smmDSettingInt("halloweenBlocks"), smmDHLeftoverBlocks(my_adventures()));
+	int blocks = min(smmDSettingInt("halloweenBlocks"), smmDHLeftoverBlocks(my_adventures() - max(0, smmDSettingInt("garboLeaveTurns"))));
 	if (blocks > 0) smmDHTrickOrTreat("halloween", blocks);
 	if (smmDTaskProblem == "") smmDSet(kSmmDHRanKey, smmDEpoch());
+}
+
+// garbo.final and diet.finish: on Halloween, when a block is worth it, spend
+// down to the stop point on blocks instead of garbo. False when garbo should.
+boolean smmDHSpendDown(string task, int stopAt) {
+	if (!isHalloween()) return false;
+	if (smmDHBlock(smmDSettingInt("halloweenBlocks")) != "") return false;
+	int blocks = smmDHSpendDownBlocks(my_adventures(), stopAt);
+	if (blocks > 0) smmDHTrickOrTreat(task, blocks);
+	return true;
 }
 
 string smmDHLeftoverReady() {

@@ -17,10 +17,23 @@ void main() {
 	check(smmDHBlock(true, 40, "Ceramic Suit", 22500, 4500) != "", "a block worth exactly five turns is not");
 	check(smmDHBlock(true, 40, "Ceramic Suit", 22500, 4000) == "", "the comparison follows the turn value");
 
-	check(smmDHGarboLeave(true, "", 40) == 200, "garbo leaves 5 adventures a block");
-	check(smmDHGarboLeave(false, "", 40) == 0, "a halloween task that is off or done leaves garbo every adventure");
-	check(smmDHGarboLeave(true, "not Halloween today", 40) == 0, "other days leave garbo every adventure");
-	check(smmDHGarboLeave(true, "", -3) == 0, "a negative setting leaves nothing");
+	// garbo keeps 75 turns (and garboLeaveTurns 10), the rest go to blocks
+	check(smmDHGarboLeave(true, "", 1000, 600, 10, 75) == 515, "garbo leaves all but its own turns and garboLeaveTurns");
+	check(smmDHGarboLeave(true, "", 40, 600, 10, 75) == 200, "the block cap limits what garbo leaves");
+	check(smmDHGarboLeave(true, "", 1000, 60, 10, 75) == 0, "a short day leaves garbo every adventure");
+	check(smmDHGarboLeave(false, "", 1000, 600, 10, 75) == 0, "a halloween task that is off or done leaves garbo every adventure");
+	check(smmDHGarboLeave(true, "not Halloween today", 1000, 600, 10, 75) == 0, "other days leave garbo every adventure");
+	check(smmDHGarboLeave(true, "", -3, 600, 10, 75) == 0, "a negative setting leaves nothing");
+	check(smmDHGarboLeave(true, "", 1000, 600, 10, -5) == 590, "a negative garbo share counts as 0");
+
+	check(smmDHSpendDownBlocks(120, 100) == 4, "spend-down reaches the stop point exactly");
+	check(smmDHSpendDownBlocks(103, 100) == 1, "or goes up to 4 under it, never stays over");
+	check(smmDHSpendDownBlocks(100, 100) == 0 && smmDHSpendDownBlocks(50, 100) == 0, "at or under the stop point: nothing");
+	check(smmDHSpendDownBlocks(7, -3) == 2, "a negative stop point is 0");
+
+	check(smmDHDietArgs("", 47720) == " value=9544 sinkvalue=9544", "the diet and the nightcap plan with a block's value per adventure");
+	check(smmDHDietArgs("not Halloween today", 47720) == "", "other days the diet keeps its own value");
+	check(smmDTDietCommand("finish" + smmDHDietArgs("", 47720)) == "call diet.ash finish value=9544 sinkvalue=9544 yes", "diet.ash gets them before yes");
 
 	check(smmDHLeftoverBlocks(0) == 0 && smmDHLeftoverBlocks(4) == 0, "fewer than 5 adventures buy no block");
 	check(smmDHLeftoverBlocks(23) == 4, "leftover adventures buy whole blocks");
@@ -41,9 +54,10 @@ void main() {
 	check(halloween.phase == 5 && smmDTaskIndex["halloween"] == smmDTaskIndex["garbo"] + 1, "the halloween task runs right after garbo");
 	check(smmDSpendsTurns(halloween) && halloween.done_fn == "smmDHDone", "it spends turns and has its own done-test");
 	check(halloween.mode_plan == "on" && halloween.mode_legacy == "off", "on in the plan profile only");
-	check(leftover.phase == 6 && smmDTaskIndex["halloween.leftover"] == smmDTaskIndex["goodnight"] - 1, "the leftover pass runs just before good_night");
+	check(leftover.phase == 6 && smmDTaskIndex["halloween.leftover"] == smmDTaskIndex["goodnight.adv.excess"] - 1, "the leftover pass runs just before the excess sink");
+	check(smmDTaskIndex["halloween.leftover"] > smmDTaskIndex["goodnight.adv.daycare"] && smmDTaskIndex["halloween.leftover"] > smmDTaskIndex["goodnight.adv.locket"], "after the fixed overdrunk fights");
 	check(!smmDSpendsTurns(leftover), "the leftover pass is overdrunk, like the other good-night turns");
-	check(smmDSettingInt("halloweenBlocks") == 100 && smmDSettingBool("halloweenLeftover"), "defaults: 100 blocks, leftover on");
+	check(smmDSettingInt("halloweenBlocks") == 1000 && smmDSettingInt("halloweenGarboTurns") == 75 && smmDSettingBool("halloweenLeftover"), "defaults: 1,000 blocks, garbo keeps 75, leftover on");
 	check(garbo.phase == 5, "garbo is still phase 5");
 	if (failures == 0) print("PASS smmDailyHalloweenTest: " + checks + " checks");
 	else print("FAILED smmDailyHalloweenTest: " + failures + " of " + checks);

@@ -200,6 +200,12 @@ string smmDTDietCommand(string part) {
 	return "call diet.ash " + part + " yes";
 }
 
+// On Halloween, when a trick-or-treat block beats the turn value, the diet
+// plans with the block's value per adventure (smmDailyHalloween.ash).
+string smmDTDietRun(string part) {
+	return smmDTDietCommand(part + smmDHDietArgs());
+}
+
 boolean smmDTOrgansFull() {
 	return my_fullness() >= fullness_limit() && my_inebriety() >= inebriety_limit() && my_spleen_use() >= spleen_limit();
 }
@@ -210,7 +216,7 @@ string smmDTDietReady() {
 }
 
 void smmDTDiet() {
-	boolean unused = smmDCommand(smmDTDietCommand("execute fillBase"));
+	boolean unused = smmDCommand(smmDTDietRun("execute fillBase"));
 }
 
 // Pre-garbo diet fill: cast ready Sweat Out Some Booze, fill any remaining
@@ -223,7 +229,7 @@ string smmDTDietPreGarboReady() {
 }
 
 void smmDTDietPreGarbo() {
-	boolean unused = smmDCommand(smmDTDietCommand("turngen fillBase sweat"));
+	boolean unused = smmDCommand(smmDTDietRun("turngen fillBase sweat"));
 }
 
 // ---------------------------------------------------------------------------
@@ -630,7 +636,7 @@ string smmDTSoberAfterGarboReady() {
 }
 
 void smmDTDietTurngen() {
-	boolean unused = smmDCommand(smmDTDietCommand("turngen sweat"));
+	boolean unused = smmDCommand(smmDTDietRun("turngen sweat"));
 }
 
 // diet.ash records the stop point of its last plan in _smm.diet.stopAt: the
@@ -671,6 +677,7 @@ boolean smmDTGarboFinalDone() {
 }
 
 void smmDTGarboFinal() {
+	if (smmDHSpendDown("garbo.final", smmDTStopPoint(get_property("_smm.diet.stopAt")))) return; // Halloween: blocks instead
 	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(smmDTStopPoint(get_property("_smm.diet.stopAt")), smmDSetting("garboArgs")));
 }
 
@@ -686,7 +693,7 @@ boolean smmDTOverdrunk() {
 void smmDTDietFinish() {
 	int spendDowns = 0;
 	while (true) {
-		boolean unused = smmDCommand(smmDTDietCommand("finish"));
+		boolean unused = smmDCommand(smmDTDietRun("finish"));
   if (smmDTaskProblem != "") return;
 		if (smmDTOverdrunk() || smmDStopRun != "") return;
 		int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
@@ -695,6 +702,13 @@ void smmDTDietFinish() {
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 			smmDLog("diet.finish", "NOTE", "finish wants garbo down to " + stopAt + ", but rollover is too close: left for the next run");
 			return;
+		}
+		// on Halloween, trick-or-treat blocks instead of garbo
+		if (isHalloween() && smmDHReady() == "") {
+			spendDowns += 1;
+			boolean spent = smmDHSpendDown("diet.finish", stopAt);
+			if (smmDStopRun != "" || smmDTaskProblem != "") return;
+			continue;
 		}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();
@@ -1132,7 +1146,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
-	smmDTAdd(5, "halloween", "on Halloween: freecandy spends the adventures garbo left (5 x smm.daily.halloweenBlocks) on trick-or-treat blocks, when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
+	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
@@ -1144,8 +1158,8 @@ boolean smmDTRegisterAll() {
  smmDTAdd(6, "goodnight.adv.spinner", "overdrunk Time-Spinner fights", "smmDTOverdrunkTurnsReady", "smmDTSpinnerDone", "smmDNGoodNightSpinner", "smmDLGoodNightSpinner", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "smmDNGoodNightLocket", "smmDLGoodNightLocket", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightDaycare", "smmDLGoodNightDaycare", "", "legacy", "on");
+ smmDTAdd(6, "halloween.leftover", "on Halloween: after the fixed overdrunk fights, every adventure left goes to trick-or-treat blocks instead of rolling over (freecandy, overdrunk)", "smmDHLeftoverReady", "smmDHLeftoverDone", "smmDHLeftover", "", "", "off", "on");
  smmDTAdd(6, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightExcess", "smmDLGoodNightExcess", "", "legacy", "on");
- smmDTAdd(6, "halloween.leftover", "on Halloween: the adventures that would roll over go to trick-or-treat blocks instead (freecandy, overdrunk)", "smmDHLeftoverReady", "smmDHLeftoverDone", "smmDHLeftover", "", "", "off", "on");
  smmDTAdd(6, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "smmDNGoodNight", "smmDLGoodNight", "", "legacy", "on");
 	// 7 close
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
