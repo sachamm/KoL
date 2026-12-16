@@ -3070,7 +3070,7 @@ int timeSpinnerHealMP() {
 }
 
 boolean timeSpinnerFightReady(monster foe) {
-	int healMP = timeSpinnerHealMP();
+	int healMP = my_hp() >= my_maxhp() ? 0 : timeSpinnerHealMP(); // full HP: no Cocoon will be cast
 	int goal = timeSpinnerFightMPGoal(mp_cost($skill[Saucestorm]), healMP, my_maxmp());
 	if (goal < 0) {
 		print("Time-Spinner: this outfit holds only " + my_maxmp() + " MP, too little for a fight; skipping the fights left", "orange");
@@ -3079,7 +3079,6 @@ boolean timeSpinnerFightReady(monster foe) {
 	// smmDOwnedMP (smmDailyGate.ash) never aborts: on a shortfall it prints
 	// "owned MP restorers reached N of M MP" and returns, so the skips below run.
 	// The 2026-12-16 stops came from the assert this replaced.
-	if (my_hp() >= my_maxhp()) healMP = 0; // no Cocoon will be cast
 	smmDOwnedMP(goal + healMP);
 	if (my_mp() < goal) {
 		print("Time-Spinner: owned MP restorers reached " + my_mp() + " of " + goal + " MP; skipping the fights left", "orange");
