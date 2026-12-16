@@ -402,6 +402,29 @@ string smmSpendWithoutRests(string list) {
 // Owned-only native HP recovery: fences all automatic purchasing, buyScript,
 // and recoveryScript around restore_hp() so independent scripts never buy HP
 // restorers, and takes rests out of the recovery lists so it never rests.
+// Runs a gCLI command (a mood) with buying and rests out of KoLmafia's
+// recovery, as smmSpendRestoreOwnedHP does. False when a rest was used anyway.
+boolean smmSpendRunOwnedOnly(string command) {
+ string [string] saved;
+ foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit|recoveryScript|hpAutoRecoveryItems|mpAutoRecoveryItems", "\\|")
+  saved[prop] = get_property(prop);
+ int rested = get_property("timesRested").to_int();
+ try {
+  set_property("autoSatisfyWithMall", "false");
+  set_property("autoSatisfyWithNPCs", "false");
+  set_property("autoSatisfyWithCoinmasters", "false");
+  set_property("buyScript", "");
+  set_property("autoBuyPriceLimit", "-1");
+  set_property("recoveryScript", "");
+  set_property("hpAutoRecoveryItems", smmSpendWithoutRests(saved["hpAutoRecoveryItems"]));
+  set_property("mpAutoRecoveryItems", smmSpendWithoutRests(saved["mpAutoRecoveryItems"]));
+  cli_execute(command);
+ } finally {
+  foreach prop, value in saved set_property(prop, value);
+ }
+ return get_property("timesRested").to_int() == rested;
+}
+
 boolean smmSpendRestoreOwnedHP(int target) {
  if (my_id().to_int() < 1) return false;
  string [string] saved;

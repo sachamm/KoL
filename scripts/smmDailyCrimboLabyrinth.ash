@@ -49,10 +49,10 @@ boolean smmDCLSettings =
 	&& smmDDeclare("crimboTrialDefault", "true", "the answer ask.crimbo takes for the labyrinth question when nobody answers in a minute (and headless)")
 	&& smmDDeclare("crimboStopValue", "5175", "a labyrinth room must be worth at least this much a fight (modelled), else the day's labyrinth turns stop")
 	&& smmDDeclare("crimboHotMaxHp", "10000", "hot labyrinth rooms only when maximum HP is at least this")
-	&& smmDDeclare("crimboHotStartHp", "3200", "a hot labyrinth fight starts at full HP and at least this much; the macro casts Cannelloni Cocoon under it")
+	&& smmDDeclare("crimboHotStartHp", "3200", "a hot labyrinth fight starts at full HP and at least this much")
 	&& smmDDeclare("crimboHpFloor", "1600", "HP under this after a labyrinth fight stops the day's labyrinth turns")
-	&& smmDDeclare("crimboHealCost", "1000", "Meat a hot labyrinth fight costs in healing (2.4 Cocoons, ~48 MP)")
-	&& smmDDeclare("crimboMacro", "", "the combat macro for labyrinth fights; empty = Sing Along, then Saucegeyser (attack without it), Cannelloni Cocoon under crimboHotStartHp, no abort lines");
+	&& smmDDeclare("crimboHealCost", "1000", "Meat a hot labyrinth fight costs in healing (2.4 Cocoons cast before the fight, ~48 MP)")
+	&& smmDDeclare("crimboMacro", "", "the combat macro for labyrinth fights; empty = Sing Along, then Saucegeyser (attack without it), no abort lines");
 
 string kSmmDCLTurnsKey = "_smm.daily.crimboTurns";   // labyrinth adventures spent today
 string kSmmDCLStopKey = "_smm.daily.crimboStop";     // why the labyrinth stopped today
@@ -230,13 +230,21 @@ boolean smmDCLMacroOk(string macro) {
 // What a won fight page shows.
 boolean smmDCLWon(string page) { return page.contains_text("WINWINWIN"); }
 
-// Items a page says were acquired: "You acquire an item: X", "You acquire X (3)".
+// Items a page says were acquired: "You acquire an item: <b>X</b>",
+// "You acquire <b>3 Xs</b>" (KoL's plural) and "You acquire X (3)" (the
+// session log). Effects and intrinsics are not items. A plural name is
+// turned back into the item's name when KoLmafia knows the item.
 int [string] smmDCLAcquired(string page) {
 	int [string] got;
-	matcher m = create_matcher("You acquire (?:an item: )?(?:<b>)?([^<(]+?)(?:</b>)?(?: \\(([0-9,]+)\\))?(?:<|$)", page);
+	matcher m = create_matcher("You acquire (?!an effect|an intrinsic)(?:an item: )?(?:<b>)?(?:([0-9,]+) )?([^<(]+?)(?:</b>)?(?: \\(([0-9,]+)\\))?(?:<|$)", page);
 	while (m.find()) {
-		string name = m.group(1);
-		int n = m.group(2) == "" ? 1 : m.group(2).replace_string(",", "").to_string().to_int();
+		string name = m.group(2);
+		string count = m.group(3) != "" ? m.group(3) : m.group(1);
+		int n = count == "" ? 1 : count.replace_string(",", "").to_string().to_int();
+		if (m.group(1) != "") {
+			item it = to_item(name, n);
+			if (it != $item[none]) name = it.name;
+		}
 		got[name] += n;
 	}
 	return got;
@@ -413,11 +421,21 @@ string smmDCLMacro() {
 	return macro;
 }
 
+// MP for the default macro: Sing Along and five Saucegeysers (0 without the skills).
+int smmDCLMpWanted() {
+	int mp = 0;
+	skill sing = "Sing Along".to_skill();
+	if (sing != $skill[none] && have_skill(sing)) mp += mp_cost(sing);
+	if (have_skill($skill[Saucegeyser])) mp += 5 * mp_cost($skill[Saucegeyser]);
+	return mp;
+}
+
 string smmDCLOutfitDone;
 boolean smmDCLNoHot; // the hot-room outfit fell short of crimboHotMaxHp this run
 void smmDCLDress(string elem) {
 	if (smmDCLOutfitDone == elem) return;
-	maximize("item drop" + (elem == "hot" ? ", 3 hot resistance" : "") + ", -tie", false);
+	// hot rooms: hot resistance weighs heavily up to 3 levels, then item drop decides
+	maximize("item drop" + (elem == "hot" ? ", 50 hot resistance 3 max" : "") + ", -tie", false);
 	smmDCLOutfitDone = elem;
 }
 
@@ -482,7 +500,10 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	int floor = smmDSettingInt("crimboHpFloor");
 	// dress and run the mood first: the outfit changes maximum HP, which the checks below are about
 	smmDCLDress(room.element);
-	cli_execute("mood execute");
+	if (!smmSpendRunOwnedOnly("mood execute")) { // no buying, no rests
+		smmDCLStop("the mood used a free rest", true);
+		return false;
+	}
 	if (hot && my_maxhp() < smmDSettingInt("crimboHotMaxHp")) {
 		smmDLog("crimbo.labyrinth", "NOTE", "maximum HP " + my_maxhp() + " in the hot-room outfit is under smm.daily.crimboHotMaxHp: no hot rooms this run");
 		smmDCLNoHot = true;
@@ -505,6 +526,11 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("could not heal above the HP floor (" + my_hp() + " HP)", true);
 		return false;
 	}
+	int mpWanted = smmDCLMpWanted();
+	if (my_mp() < mpWanted) {
+		smmRestoreOwnedMP(min(my_maxmp(), mpWanted)); // owned restorers only, never a rest
+		if (my_mp() < mpWanted) smmDLog(task, "NOTE", "MP " + my_mp() + " of " + mpWanted + " wanted for the macro's spells");
+	}
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("fight", room.pos, room.name, room.element);
@@ -516,7 +542,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		return false;
 	}
 	turn.monster = last_monster().to_string();
-	page = run_combat(macro);
+	// an auto-attack can win the fight on the first page; then there is no combat to run
+	if (!(current_round() == 0 && smmDCLWon(page))) page = run_combat(macro);
 	smmDCLCount(before);
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
 	turn.meat = my_meat() - meat;

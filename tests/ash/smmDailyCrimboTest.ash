@@ -90,6 +90,7 @@ void main() {
 	check(smmDCRuleValue(nothing, false) == 0 && smmDCListPrice(nothing, 0) == 0, "nothing known: no value, no listing");
 	check(smmDCListPrice(m, 0) == 33933, "the listing price is the lower of the last day and the median");
 	check(smmDCListPrice(m, 40000) == 40000, "never under the first listing day's valuation");
+	check(smmDCListPrice(nothing, 40000) == 0, "no price today: no listing, whatever the floor");
 	float [int] odd = {0: 5.0, 1: 1.0, 2: 3.0};
 	float [int] even = {0: 4.0, 1: 1.0, 2: 3.0, 3: 2.0};
 	float [int] empty;
@@ -156,6 +157,8 @@ void main() {
 	check(smmDCLWon("<!--WINWINWIN-->") && !smmDCLWon("You lose."), "a won fight");
 	int [string] got = smmDCLAcquired("You acquire an item: <b>Crimbonium pickaxe</b></td>You acquire Hell diamond (3)<br>You acquire an item: <b>inflammable leaf</b> (2)<");
 	check(got["Crimbonium pickaxe"] == 1 && got["Hell diamond"] == 3 && got["inflammable leaf"] == 2, "acquired items: " + smmDCLAcquiredText(got));
+	got = smmDCLAcquired("You acquire an effect: <b>Hot Hands</b> (5)<br>You acquire an intrinsic: <b>Thing</b><br>You acquire <b>3 seal teeth</b><br>You acquire <b>4 Hell gizmos</b></td>");
+	check(count(got) == 2 && got["seal tooth"] == 3 && got["Hell gizmos"] == 4, "effects are not items; KoL's plurals count: " + smmDCLAcquiredText(got));
 	check(smmDCLLocation() == $location[none], "the pinned KoLmafia has no labyrinth location");
 	check(smmDCLReady() != "" && smmDCGarboLeave() == 0, "offline: no labyrinth turns, garbo leaves nothing extra");
 	SmmDCLPlace [string] places = smmDCLPlaces();

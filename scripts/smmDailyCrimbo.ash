@@ -295,6 +295,7 @@ int smmDCListPrice(SmmDCMarket market, int floor) {
 	float day = market.lastDay > 0 ? market.lastDay : market.overall;
 	float low = day;
 	if (market.median > 0 && (low <= 0 || market.median < low)) low = market.median;
+	if (low <= 0) return 0; // no market price today: list nothing rather than at an old floor
 	return max(max(0, floor), low.to_int());
 }
 
