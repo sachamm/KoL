@@ -677,7 +677,7 @@ boolean smmDTGarboFinalDone() {
 }
 
 void smmDTGarboFinal() {
-	if (smmDHSpendDown("garbo.final", smmDTStopPoint(get_property("_smm.diet.stopAt")))) return; // Halloween: blocks instead
+	if (smmDHSpendDown("garbo.final", smmDTStopPoint(get_property("_smm.diet.stopAt")))) return; // Halloween: blocks instead, garbo for what they can't reach
 	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(smmDTStopPoint(get_property("_smm.diet.stopAt")), smmDSetting("garboArgs")));
 }
 
@@ -704,11 +704,14 @@ void smmDTDietFinish() {
 			return;
 		}
 		// on Halloween, trick-or-treat blocks instead of garbo
+		// (what blocks can't reach, fewer than 5 adventures, falls to garbo below)
 		if (isHalloween() && smmDHReady() == "") {
-			spendDowns += 1;
-			boolean spent = smmDHSpendDown("diet.finish", stopAt);
+			boolean reached = smmDHSpendDown("diet.finish", stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
-			continue;
+			if (reached) {
+				spendDowns += 1;
+				continue;
+			}
 		}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();

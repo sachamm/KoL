@@ -29,7 +29,9 @@ void main() {
 	check(smmDHSpendDownBlocks(120, 100) == 4, "spend-down reaches the stop point exactly");
 	check(smmDHSpendDownBlocks(103, 100) == 1, "or goes up to 4 under it, never stays over");
 	check(smmDHSpendDownBlocks(100, 100) == 0 && smmDHSpendDownBlocks(50, 100) == 0, "at or under the stop point: nothing");
-	check(smmDHSpendDownBlocks(7, -3) == 2, "a negative stop point is 0");
+	check(smmDHSpendDownBlocks(7, -3) == 1, "a negative stop point is 0, and 7 adventures pay for 1 block");
+	check(smmDHSpendDownBlocks(3, 0) == 0, "under 5 adventures buy no block: garbo spends them");
+	check(smmDHSpendDownBlocks(12, 0) == 2, "a low stop point: the blocks the adventures pay for, the rest to garbo");
 
 	check(smmDHDietArgs("", 47720) == " value=9544 sinkvalue=9544", "the diet and the nightcap plan with a block's value per adventure");
 	check(smmDHDietArgs("not Halloween today", 47720) == "", "other days the diet keeps its own value");

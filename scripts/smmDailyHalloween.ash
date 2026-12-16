@@ -66,10 +66,12 @@ int smmDHGarboLeave(boolean pending, string block, int blocks, int adventures, i
 	return min(5 * max(0, blocks), max(0, adventures - max(0, leaveTurns) - max(0, garboTurns)));
 }
 
-// Blocks that bring the adventures down to a stop point (at it or up to 4 under).
+// Blocks that bring the adventures down to a stop point (at it or up to 4
+// under), as many as the adventures held pay for: a block needs 5, so under
+// 5 adventures over a low stop point are left for garbo.
 int smmDHSpendDownBlocks(int adventures, int stopAt) {
 	int over = adventures - max(0, stopAt);
-	return over <= 0 ? 0 : (over + 4) / 5;
+	return over <= 0 ? 0 : min((over + 4) / 5, max(0, adventures) / 5);
 }
 
 // diet.ash options on Halloween: a block's value per adventure, for the whole
@@ -212,17 +214,20 @@ void smmDHalloween() {
 }
 
 // garbo.final and diet.finish: on Halloween, when a block is worth it, spend
-// down to the stop point on blocks instead of garbo. False when garbo should.
+// down to the stop point on blocks instead of garbo. False when garbo should
+// spend what is still over the stop point (not Halloween, or fewer than 5
+// adventures left over a low stop point, or freecandy stopped short).
 boolean smmDHSpendDown(string task, int stopAt) {
 	if (!isHalloween()) return false;
 	if (smmDHBlock(smmDSettingInt("halloweenBlocks")) != "") return false;
 	int blocks = smmDHSpendDownBlocks(my_adventures(), stopAt);
 	if (blocks > 0) smmDHTrickOrTreat(task, blocks);
-	return true;
+	return my_adventures() <= max(0, stopAt);
 }
 
 string smmDHLeftoverReady() {
 	if (!smmDSettingBool("halloweenLeftover")) return "smm.daily.halloweenLeftover is false";
+	if (smmDSettingInt("halloweenBlocks") <= 0) return "smm.daily.halloweenBlocks is 0: trick-or-treating is off";
 	if (my_inebriety() <= inebriety_limit()) return "the nightcap is not in yet";
 	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return "too close to rollover to spend turns";
 	return smmDHBlock(smmDHLeftoverBlocks(my_adventures()));
