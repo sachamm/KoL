@@ -68,6 +68,8 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `diet` | `call diet.ash execute fillBase yes`: fills 100% of base organs and planned cleaners without leaving phase-3 gaps for garbo | on | on |
 | free | `route` | The IoTM route. `legacy` runs all of it, `on` only its free actions | legacy | on |
 | | `deeds` | The four no-adventure deeds of `dailyDeedsAdv` (garden familiar item, space jellyfish, li'l pirate costume, LOV Tunnel), each only while the game shows it unfinished; the task stays open until all four are done. A missing li'l ninja costume, a chance drop of the jelly fights, is only reported | legacy | on |
+| | `crimbo.vapor` | One chicken vapor a day (+5 adventures; Crimbo 2026, still usable after it): the cheapest of a spare owned copy, 10 spare Hell rubies at A Demonic Store, or the mall at the price cap, used only when that costs less than 5 x `valueOfAdventure`. See **Crimbo 2026** below | off | on |
+| | `crimbo.grimoires` | Reads a spare sin grimoire (Grimoire of Wrath: Wrath Enthusiast) whose skill is not known yet | off | on |
 | grinds | `fishing`, `bounty`, `science`, `nep`, `pregrind`, `dolphin` | As in `dailyGrind()`. Handing in the snack or booze quest ends the party until rollover ("Party's Over", seen on 2026-11-26 and 2026-11-30), so `nep` fights at that noncombat instead while doing so loses more free turns than the paid turns it takes to reach the next one, and records any free turns lost after the quest in `_smm.nep.blocked`. | legacy | on |
 | | `workshed` | Fuels Driving Observantly to `smm.dailyGrind.asdonTurns` (600), then puts the model train set in the workshed. A short tank leaves the Asdon in place and the task open, where the old code aborted the run; done when the train set is installed | legacy | on |
 | | `hold` | Stops the run after the bounty when `smm.dailyGrind.useBanishers` is `false`, or `highItem` is `false` with the champagne bottle still usable | legacy | on |
@@ -99,6 +101,14 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 **New code in the plan profile.** Since 2026-12-04 every task has its own implementation (`scripts/smmDailyNew.ash` for the ones that wrapped `dailyGrind()`); the legacy profile still runs the old blocks in `smmDailyLegacy.ash`, and `smm.daily.task.<id> = legacy` picks the old one for a single task. Each grind now has a done-test that reads what it spends (`_beerLensDrops`, `_spacegateTurnsLeft`, `drippyJuice`, `dailyDungeonDone`, `_fantasyRealmDone`, the PirateRealm flag, Fishy and water breathing, the Eldritch fights, the party's free turns, the champagne charge, the dolphin item, Gingerbread City turns), and tells `dailyGrindEnd` whether it finished, so a grind that stops early stays open and is retried instead of being recorded as done. FantasyRealm no longer sets `_fantasyRealmDone` itself when `fr best` did not finish. Gingerbread City counts as decided when the leaderboard is left for `gbc win` by hand or the grind is declined (`_smm.daily.gingerbread`). The nightcap tasks, `forced.nc`, `hold`, `oasis` and the store/spend tasks were already self-contained blocks with explicit outcomes and run the same code; the overdrunk fax fight gained a done-test. None of this has run in the game.
 
 The `close` tasks run on every `smmdaily run`, and come after `good_night`, so the report's list of unused daily resources is the day's real one. If the nightcap is not in when the report runs, it says so first.
+
+**Crimbo 2026.** Crimbo Island (the Big Mountains, from 2026-12-15, end date not known yet) holds the Endless Hell Labyrinth, a shared JavaScript map: a turn there is `crimbo26.php?action=adventure&pos=X,Y` on a room picked from compressed map chunks, KoLmafia has no support for it, and nobody has published drop rates or Meat a turn yet, so smmdaily spends no turns there. What it does (`scripts/smmDailyCrimbo.ash`, issue #350):
+
+- `crimbo.vapor`: chicken vapor gives 5 adventures once a day (`_chickenVaporUsed`), worth 5 x `valueOfAdventure` (22,500). A Demonic Store (shop `crimbo26`) sells it for 10 Hell rubies. The task takes the cheapest of a spare owned copy, 10 spare rubies (both valued with `smmMuseumOwnedValue`, so copies the Museum still needs are never spent) and one mall copy at the price cap (`smmSpendGuardedBuy`), uses it when it costs less than the adventures, and runs before garbo so garbo gets them. No other gems or store items are bought: there is no mall watch (Sacha, 2026-12-16).
+- `crimbo.grimoires`: reads a spare Grimoire of Wrath for Wrath Enthusiast (an instakill that gives Everything Looks Red). The other six sin skills (Greed: +5% item drop; Sloth: 5 free rests; Gluttony; Pride; Lust; Envy) are in KoLmafia, but their books' names are guessed as "Grimoire of <Sin>" and skipped until KoLmafia knows them.
+- Nothing visits Abuela's chrysalis: shards of Helletite are untradeable Museum items and merge into it there.
+
+The item names are looked up at run time, since the tests' KoLmafia predates the event. Not run in the game yet.
 
 **Garbo runs unguarded.** Since 2026-11-30 (Sacha: garbo always does its job) the `garbo`, `garbo.final` and `diet.finish` tasks run plain `garbo`: nothing is held for the Museum, and garbo buys at its own limits, outside the price cap and the shared allowance. Its buys are still booked from the purchase log. The guarded worker `smmDailyGarbo` (Museum holds, direct-buy and allowance holds, the paid-farming hold, the route and crafting holds) stays in the repository and runs again with `smm.daily.garboGuarded = true`. The fence is off as well: nothing is closeted while garbo runs, so garbo may spend the Cincho de Mayo's rests and Cinch; `smm.daily.garboFence = true` turns it back on. Items still closeted from an earlier run are taken back out as before.
 
@@ -188,6 +198,8 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.completionLocketFax` | true | `false` stops `completion.fax` from offering a clan fax change. |
 | `smm.daily.completionNoncombatZones` | false | `true` lets the sweep use zones that also hold noncombat adventures. |
 | `smm.daily.completionSkipZones` | see `smmdaily settings` | Zone groups the sweep never enters, separated by `\|`. |
+| `smm.daily.crimboVapor` | true | `false` stops `crimbo.vapor`. |
+| `smm.daily.crimboGrimoires` | true | `false` stops `crimbo.grimoires`. |
 | `smm.daily.halloweenBlocks` | 1000 | On Halloween, the most trick-or-treat blocks (5 adventures each) the `halloween` task does; 1,000 means no cap. 0 turns trick-or-treating off (the Halloween diet value and spend-downs too). A small cap throttles only that task: the diet still plans at the block value and the spend-downs and leftover pass still use blocks, so to stop Halloween use 0. |
 | `smm.daily.halloweenGarboTurns` | 75 | On Halloween, adventures garbo keeps for its copy-target fights, Lucky embezzlers and other non-Barf turns; the rest go to blocks. |
 | `smm.daily.halloweenLeftover` | true | On Halloween, `halloween.leftover` spends every adventure left after the fixed overdrunk fights on blocks. |
@@ -282,6 +294,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyNew.ash` | The plan profile's code for the tasks that wrapped `dailyGrind()`, with game-state done-tests. |
 | `scripts/smmDailyTasks.ash` | The new tasks, the audit table, and the day's task list. |
 | `scripts/smmDailyHalloween.ash` | Halloween: the block value, the turns garbo leaves, the diet's value, the spend-downs, the `halloween` and `halloween.leftover` tasks. |
+| `scripts/smmDailyCrimbo.ash` | Crimbo 2026: the `crimbo.vapor` and `crimbo.grimoires` tasks. |
 | `scripts/smmCompletion.ash` | The completionism phase: the checklist and the Leprecondo, Heartstone and locket sweeps. |
 | `scripts/smmHeartstone.ash` | Which Heartstone letter to steal next. Used by the phase and by the consult script. |
 | `scripts/smmSpend.ash` | Gained the operating-spend figure in the budget. |
@@ -302,6 +315,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 - NPC resale respects the fourteen-day demand window, one-year stock ceiling, remaining spending budget, jelly versus pants-only profit, exact vendor rows and receipt checks, and reconciles the NPC log's pants-only charge (`tests/ash/smmNpcResaleTest.ash`). See [daily-spending.md](daily-spending.md#npc-resale-batches).
 
 - on Halloween a block is valued with garbo's model, trick-or-treating runs only when a block beats five turns, garbo leaves all but its own 75 turns, spend-downs reach the stop point, the diet gets the block value, leftover adventures buy whole blocks, and the two tasks sit right after garbo and right before `goodnight.adv.excess` (`tests/ash/smmDailyHalloweenTest.ash`).
+- chicken vapor is taken the cheapest way that costs less than its 5 adventures, a sin grimoire is read only from spare copies for a skill not yet known, and both Crimbo tasks are free actions right after `deeds` (`tests/ash/smmDailyCrimboTest.ash`).
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
 

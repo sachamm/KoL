@@ -12,6 +12,7 @@ import <smmTargets.ash>
 import <smmAuditCalibration.ash>
 import <smmRunReserve.ash>
 import <smmDailyHalloween.ash>
+import <smmDailyCrimbo.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -1197,6 +1198,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
+	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 turns", "smmDCVaporReady", "smmDCVaporDone", "smmDCVapor", "", "", "off", "on");
+	smmDTAdd(2, "crimbo.grimoires", "read a spare Crimbo 2026 sin grimoire (Grimoire of Wrath) for its skill", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "", "off", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on
 	// 2026-11-23. A grind is
