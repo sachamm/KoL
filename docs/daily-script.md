@@ -83,11 +83,13 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | garbo | `forced.nc` | `grindRufusAndTheShadowRiftsForFree`: spikolodon spikes, McHugeLarge Avalanches and Fiesta Exits (resting for Cinch) at the Shadow Rift, before garbo can spend the rests and Cinch | legacy | on |
 | | `diet.pregarbo` | `call diet.ash turngen fillBase sweat yes`: casts ready `Sweat Out Some Booze`, fills any remaining base organ space and consumes available phase 2 turngen (chocolates, tofu, sausages, Ancestral Recall) before garbo runs (see [diet.md](diet.md#garbo-diet-comparison-and-coordination-240)) | on | on |
 | | `garbo` | Fence, `garbo -N`, unfence | on | on |
+| | `halloween` | Halloween only: garbo leaves 5 x `smm.daily.halloweenBlocks` more adventures, then `freecandy <blocks>` spends them on trick-or-treat blocks. Runs only when a block beats the turn value. See **Halloween** below | off | on |
 | nightcap | `nightcap.before` | `beforeOverdrunkGoodNight` | legacy | on |
 | | `diet.turngen` | `call diet.ash turngen sweat yes`: catches newly ground sausages and newly built sweat after garbo, and sets `_smm.diet.stopAt` before `garbo.final` | on | on |
 | | `garbo.final` | Fence, garbo down to the diet's stop point (`_smm.diet.stopAt`, all adventures when it is 0), unfence | on | on |
 | | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. | on | on |
 | | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | on |
+| | `halloween.leftover` | Halloween only, overdrunk: the adventures that would roll over to tomorrow go to `freecandy` blocks instead, while a block beats the turn value | off | on |
 | | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures | legacy | on |
 | close | `close.unfence` | Takes back anything still fenced | on | on |
 | | `close.book` | Books the day's purchases | on | on |
@@ -99,6 +101,13 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 The `close` tasks run on every `smmdaily run`, and come after `good_night`, so the report's list of unused daily resources is the day's real one. If the nightcap is not in when the report runs, it says so first.
 
 **Garbo runs unguarded.** Since 2026-11-30 (Sacha: garbo always does its job) the `garbo`, `garbo.final` and `diet.finish` tasks run plain `garbo`: nothing is held for the Museum, and garbo buys at its own limits, outside the price cap and the shared allowance. Its buys are still booked from the purchase log. The guarded worker `smmDailyGarbo` (Museum holds, direct-buy and allowance holds, the paid-farming hold, the route and crafting holds) stays in the repository and runs again with `smm.daily.garboGuarded = true`. The fence is off as well: nothing is closeted while garbo runs, so garbo may spend the Cincho de Mayo's rests and Cinch; `smm.daily.garboFence = true` turns it back on. Items still closeted from an earlier run are taken back out as before.
+
+**Halloween.** KoL's Halloween is every Porktober 8 (every 96 days: 2026-09-11, 2026-12-16, next about 2027-03-22) and real October 31; `isHalloween()` in smmUtils reads KoLmafia's holiday list. Visiting a house costs no adventure, a new block of 12 houses costs 5, and trick-or-treating works overdrunk. garbo skips trick-or-treating on Halloween (its candy-map tasks are for other days), and a block is worth more than five Barf turns: garbo and freecandy value one at 3 x the outfit's candy x 1.6 (the Trick-or-Treating Tot) + a fifth of a huge bowl of candy + 0.8 Prunets. On 2026-12-16 that was about 47,700 Meat in the Ceramic Suit (porcelain candy dish ~5,000, bowl ~100,000, Prunets ~4,650), 9,500 an adventure, against a turn value of 4,500; the Dec 14 candy-map block gave 6 dishes, 4 Swizzlers, a bowl and a Prunets. So on Halloween the day changes in two places (`scripts/smmDailyHalloween.ash`):
+
+- `garbo` leaves 5 x `smm.daily.halloweenBlocks` (40 blocks, 200 adventures) more, so only its last Barf turns become blocks: its copy chains and other high-value turns come first. `halloween` then runs `freecandy <blocks>` (installed from loathers/freecandydotexe; `freecandy_treatOutfit` in `data/smm-prefs.txt` names the outfit, else the owned outfit whose candy is worth most) and leaves the block page.
+- `halloween.leftover`, after the overdrunk work and before `good_night`, spends what would roll over to tomorrow (worth a Barf turn then) on blocks.
+
+Both check first that a block, valued with today's prices (`smmItemValue`), is worth more than five times `valueOfAdventure`. freecandy also runs its own side tasks between blocks (Sweat Out Some Booze, Numberology, the magical sausage, Pantsgiving fullness, wanderers), which the later diet steps then see as used. First pass, not yet run in the game: the diet does not yet plan a bigger nightcap for the leftover pass, the overdrunk excess sink still values trick-or-treating at the turn value (`smm.TrickOrTreatTurnValue`), and the candy goes into stock for the Museum steps and the store like any other drop.
 
 The nightcap tasks wait for garbo to have finished today, so with `smm.daily.task.garbo = dry` you can still run garbo by hand and then `smmdaily run` again for the rest. `goodnight.adv` and `goodnight` wait for the nightcap drink.
 
@@ -177,6 +186,8 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.completionLocketFax` | true | `false` stops `completion.fax` from offering a clan fax change. |
 | `smm.daily.completionNoncombatZones` | false | `true` lets the sweep use zones that also hold noncombat adventures. |
 | `smm.daily.completionSkipZones` | see `smmdaily settings` | Zone groups the sweep never enters, separated by `\|`. |
+| `smm.daily.halloweenBlocks` | 40 | On Halloween, trick-or-treat blocks (5 adventures each) garbo leaves for the `halloween` task. 0 turns it off. 40 blocks make about 240 porcelain candy dishes, near a day of what the market takes. |
+| `smm.daily.halloweenLeftover` | true | On Halloween, `halloween.leftover` spends the adventures that would roll over on blocks. |
 | `smm.daily.halt` | | Set before a run: stop after this task, then clear itself. |
 | `smm.daily.applyPrefs` | true | `day.open` runs `smmPrefs apply`, so settings that `git update` brought in apply the same day. `false` only checks. |
 
@@ -267,6 +278,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyLegacy.ash` | Today's code, one function per task. |
 | `scripts/smmDailyNew.ash` | The plan profile's code for the tasks that wrapped `dailyGrind()`, with game-state done-tests. |
 | `scripts/smmDailyTasks.ash` | The new tasks, the audit table, and the day's task list. |
+| `scripts/smmDailyHalloween.ash` | Halloween: the block value, the extra turns garbo leaves, the `halloween` and `halloween.leftover` tasks. |
 | `scripts/smmCompletion.ash` | The completionism phase: the checklist and the Leprecondo, Heartstone and locket sweeps. |
 | `scripts/smmHeartstone.ash` | Which Heartstone letter to steal next. Used by the phase and by the consult script. |
 | `scripts/smmSpend.ash` | Gained the operating-spend figure in the budget. |
@@ -285,6 +297,8 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 - `diet.ash` compiles, plans a day logged out, keeps its price rule, budget and adventure bounds (`tests/ash/smmDietTest.ash`), and has the same default budget as `smmDailyGate.ash`.
 - the completionism phase picks its targets, zones and turn budget correctly, reads a monster's middle letter, takes only letters that continue a locked Heartstone word, and orders the Leprecondo pieces (`tests/ash/smmCompletionTest.ash`);
 - NPC resale respects the fourteen-day demand window, one-year stock ceiling, remaining spending budget, jelly versus pants-only profit, exact vendor rows and receipt checks, and reconciles the NPC log's pants-only charge (`tests/ash/smmNpcResaleTest.ash`). See [daily-spending.md](daily-spending.md#npc-resale-batches).
+
+- on Halloween a block is valued with garbo's model, trick-or-treating runs only when a block beats five turns, garbo leaves 5 adventures a block, leftover adventures buy whole blocks, and the two tasks sit right after garbo and right before `good_night` (`tests/ash/smmDailyHalloweenTest.ash`).
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
 

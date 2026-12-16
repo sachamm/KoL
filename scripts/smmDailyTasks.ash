@@ -10,6 +10,7 @@ import <smmDailyCyber.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
 import <smmRunReserve.ash>
+import <smmDailyHalloween.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -584,8 +585,11 @@ void smmDTGarboRun(string task, string command) {
  if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 }
 
+// On Halloween garbo also leaves the turns the halloween task spends on
+// trick-or-treat blocks (smmDailyHalloween.ash): its last Barf turns are worth
+// less than a block.
 void smmDTGarbo() {
-	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns"), smmDSetting("garboArgs")));
+	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + smmDHGarboLeave(), smmDSetting("garboArgs")));
 }
 
 // ---------------------------------------------------------------------------
@@ -1118,6 +1122,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
+	smmDTAdd(5, "halloween", "on Halloween: freecandy spends the adventures garbo left (5 x smm.daily.halloweenBlocks) on trick-or-treat blocks, when a block beats the turn value", "smmDHReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
@@ -1130,6 +1135,7 @@ boolean smmDTRegisterAll() {
  smmDTAdd(6, "goodnight.adv.locket", "overdrunk locket fights", "smmDTOverdrunkTurnsReady", "smmDTLocketDone", "smmDNGoodNightLocket", "smmDLGoodNightLocket", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.daycare", "Boxing Daycare scavenging", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightDaycare", "smmDLGoodNightDaycare", "", "legacy", "on");
  smmDTAdd(6, "goodnight.adv.excess", "spend adventures above the rollover cap", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightExcess", "smmDLGoodNightExcess", "", "legacy", "on");
+ smmDTAdd(6, "halloween.leftover", "on Halloween: the adventures that would roll over go to trick-or-treat blocks instead (freecandy, overdrunk)", "smmDHLeftoverReady", "smmDHLeftoverDone", "smmDHLeftover", "", "", "off", "on");
  smmDTAdd(6, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "smmDNGoodNight", "smmDLGoodNight", "", "legacy", "on");
 	// 7 close
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
