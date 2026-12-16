@@ -26,6 +26,15 @@ void main() {
 	check(smmDHLeftoverBlocks(23) == 4, "leftover adventures buy whole blocks");
 	check(smmDHLeftoverBlocks(-5) == 0, "a negative count buys nothing");
 
+	int [int] houses = smmDHTreatHouses("LDLlSdDLLddL");
+	check(count(houses) == 6 && houses[0] == 0 && houses[2] == 4 && houses[5] == 11, "lit and star houses still unvisited are treated, dark and visited ones are not");
+	check(count(smmDHTreatHouses("")) == 0 && count(smmDHTreatHouses("ldsDDd")) == 0, "an empty or treated block has nothing left");
+
+	check(smmDTHalloweenReadyFrom("garbo has not finished today", "on", "") != "", "halloween waits for garbo");
+	check(smmDTHalloweenReadyFrom("garbo has not finished today", "dry", "") != "", "and for a garbo left dry to run by hand");
+	check(smmDTHalloweenReadyFrom("garbo has not finished today", "off", "") == "", "garbo off for the day: nothing to wait for");
+	check(smmDTHalloweenReadyFrom("", "on", "not Halloween today") == "not Halloween today", "after garbo its own check decides");
+
 	SmmDTask garbo = smmDTasks[smmDTaskIndex["garbo"]];
 	SmmDTask halloween = smmDTasks[smmDTaskIndex["halloween"]];
 	SmmDTask leftover = smmDTasks[smmDTaskIndex["halloween.leftover"]];

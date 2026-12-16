@@ -601,6 +601,16 @@ string smmDTAfterGarboReady() {
 	return smmDTGarboDone() ? "" : "garbo has not finished today (run it, or set smm.daily.task.garbo = on)";
 }
 
+// The halloween task spends the turns garbo left, so it waits for garbo too,
+// unless garbo is off for the day (then there is nothing to wait for).
+string smmDTHalloweenReadyFrom(string garboWhy, string garboMode, string halloweenWhy) {
+	if (garboWhy != "" && garboMode != "off") return garboWhy;
+	return halloweenWhy;
+}
+string smmDTHalloweenReady() {
+	return smmDTHalloweenReadyFrom(smmDTAfterGarboReady(), smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDHReady());
+}
+
 // The spending step uses the whole day's allowance. On 2026-11-30 it ran
 // while garbo was still unfinished, left 113 Meat, and the buy guard then
 // refused garbo's 1 tied-up flaming leaflet, which ended garbo. Buying waits
@@ -1122,7 +1132,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
-	smmDTAdd(5, "halloween", "on Halloween: freecandy spends the adventures garbo left (5 x smm.daily.halloweenBlocks) on trick-or-treat blocks, when a block beats the turn value", "smmDHReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
+	smmDTAdd(5, "halloween", "on Halloween: freecandy spends the adventures garbo left (5 x smm.daily.halloweenBlocks) on trick-or-treat blocks, when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
