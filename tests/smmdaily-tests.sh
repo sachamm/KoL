@@ -152,7 +152,7 @@ else pass "run scripts use encounter-specific HP targets"; fi
 # and choiceAdventur312 did, 2026-12-10). Exempt: names starting smm or _smm,
 # garbo's own, the per-choice choiceAdventureN settings, settings Sacha sets
 # by hand (user_props) and older script-owned names (script_props).
-user_props="dressupGlobalTweakString"
+user_props="dressupGlobalTweakString freecandy_treatOutfit"
 script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone _floundryFishingSpots" # gbc.ash, fr.ash and smmUtils.ash keep these
 prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
 prop_names() { # prop_names <regex>: the quoted name in each match
@@ -179,7 +179,7 @@ else fail "preferences that are neither KoLmafia's nor listed: $(tr '\n' ' ' <<<
 
 # --- 2. the ASH tests --------------------------------------------------------
 
-for t in smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest smmSwordLeftoverTest smmAuditCalibrationTest; do
+for t in smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest; do
 	out="$(mafia "$t")"
 	verdict="^[[:space:]]*(>[[:space:]]*)?PASS $t:"
 	if grep -Eq "$verdict" <<<"$out"; then pass "$(grep -E "$verdict" <<<"$out" | sed 's/^[[:space:]>]*//')"
@@ -299,7 +299,7 @@ else fail "smmdaily plan did not list the whole day"; tail -20 <<<"$out"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
@@ -353,7 +353,7 @@ read_directly="$(grep -oh 'get_property("[A-Za-z_]*")' $NEW | cut -d'"' -f2)"
 heartstone="$(grep -o 'return "heartstone[A-Za-z]*Unlocked"' "$REPO/scripts/smmHeartstone.ash" | cut -d'"' -f2)"
 [ "$(wc -w <<<"$heartstone")" -eq 6 ] || { fail "smmHeartstone.ash should name six unlock preferences"; missing=1; }
 for pref in $(printf '%s\n' $audited $needed $read_directly $heartstone | sort -u); do
-	case "$pref" in _smm*|smm*|_garbo*|garbo*|pref|_fantasyRealmDone) continue ;; esac # ours, garbo's, or the old code's own
+	case "$pref" in _smm*|smm*|_garbo*|garbo*|freecandy_*|pref|_fantasyRealmDone) continue ;; esac # ours, garbo's or freecandy's, or the old code's own
 	grep -qx "$pref" <<<"$defaults" || { fail "KoLmafia r$REVISION has no preference called $pref"; missing=1; }
 done
 [ $missing -eq 0 ] && pass "every KoLmafia preference the smmDaily files read exists in r$REVISION"
