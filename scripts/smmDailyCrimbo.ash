@@ -368,6 +368,15 @@ int smmDCMuseumGap(item it) {
 // ---------------------------------------------------------------------------
 // crimbo.shop
 
+// The day's target (Museum gap + sales cap) is fixed at the first run, so a
+// rerun after an interruption does not count the copies already made twice
+// (once as a smaller gap, once as made today).
+int smmDCMakeWant(item it, string madeKey) {
+	string targetKey = "_smm.daily.crimboMakeTarget." + it.to_int();
+	if (smmDGet(targetKey) == "") smmDSet(targetKey, (max(0, smmDCMuseumGap(it)) + max(0, smmDCCap(it, true)) + smmDGet(madeKey).to_int()).to_string());
+	return smmDCMakeToday(smmDGet(targetKey).to_int(), 0, smmDGet(madeKey).to_int());
+}
+
 string kSmmDCShopKey = "_smm.daily.crimboShop";
 
 string smmDCShopReady() {
@@ -405,7 +414,7 @@ void smmDCShop() {
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue; // not on sale today
 		string madeKey = "_smm.daily.crimboMade." + it.to_int();
 		float worth = smmDCValue(it);
-		int want = smmDCMakeToday(smmDCMuseumGap(it), smmDCCap(it, true), smmDGet(madeKey).to_int());
+		int want = smmDCMakeWant(it, madeKey);
 		int made = 0;
 		while (made < want) {
 			if (!smmDCSpareGem(gem, worth, name + " at A Demonic Store")) break;
@@ -424,7 +433,7 @@ void smmDCShop() {
 	item ruby = smmDCItem("Hell ruby");
 	if (vapor != $item[none] && ruby != $item[none] && sells_item(store, vapor) && smmDCValue(ruby) > 0) {
 		string madeKey = "_smm.daily.crimboMade." + vapor.to_int();
-		int want = smmDCMakeToday(smmDCMuseumGap(vapor), smmDCCap(vapor, true), smmDGet(madeKey).to_int());
+		int want = smmDCMakeWant(vapor, madeKey);
 		int made = 0;
 		while (made < want && smmMuseumSpareCopies(ruby) >= kSmmDCRubiesPerVapor && item_amount(ruby) >= kSmmDCRubiesPerVapor
 				&& kSmmDCRubiesPerVapor * smmDCValue(ruby) < smmDCValue(vapor)) {

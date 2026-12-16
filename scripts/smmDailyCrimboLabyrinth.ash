@@ -529,7 +529,13 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	int mpWanted = smmDCLMpWanted();
 	if (my_mp() < mpWanted) {
 		smmRestoreOwnedMP(min(my_maxmp(), mpWanted)); // owned restorers only, never a rest
-		if (my_mp() < mpWanted) smmDLog(task, "NOTE", "MP " + my_mp() + " of " + mpWanted + " wanted for the macro's spells");
+		if (my_mp() < mpWanted) {
+			if (smmDSetting("crimboMacro") == "") { // the default macro cannot kill without its spells
+				smmDCLStop("owned MP restorers reached " + my_mp() + " of " + mpWanted + " MP for the macro's spells", false);
+				return false;
+			}
+			smmDLog(task, "NOTE", "MP " + my_mp() + " of " + mpWanted + " wanted for the default macro's spells (a custom macro is in use)");
+		}
 	}
 	int before = my_turncount();
 	int meat = my_meat();
