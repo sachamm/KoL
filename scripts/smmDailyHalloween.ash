@@ -26,7 +26,7 @@ import <smmValue.ash>
 import <smmDailyCore.ash>
 
 boolean smmDHSettings =
-	smmDDeclare("halloweenBlocks", "40", "on Halloween, trick-or-treat blocks (5 adventures each) garbo leaves for freecandy; 0 turns it off")
+	smmDDeclare("halloweenBlocks", "100", "on Halloween, trick-or-treat blocks (5 adventures each) garbo leaves for freecandy; 0 turns it off")
 	&& smmDDeclare("halloweenLeftover", "true", "on Halloween, spend the adventures left after the overdrunk work on trick-or-treat blocks instead of rolling them over");
 
 string kSmmDHRanKey = "_smm.daily.halloween";

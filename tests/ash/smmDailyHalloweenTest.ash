@@ -34,7 +34,7 @@ void main() {
 	check(halloween.mode_plan == "on" && halloween.mode_legacy == "off", "on in the plan profile only");
 	check(leftover.phase == 6 && smmDTaskIndex["halloween.leftover"] == smmDTaskIndex["goodnight"] - 1, "the leftover pass runs just before good_night");
 	check(!smmDSpendsTurns(leftover), "the leftover pass is overdrunk, like the other good-night turns");
-	check(smmDSettingInt("halloweenBlocks") == 40 && smmDSettingBool("halloweenLeftover"), "defaults: 40 blocks, leftover on");
+	check(smmDSettingInt("halloweenBlocks") == 100 && smmDSettingBool("halloweenLeftover"), "defaults: 100 blocks, leftover on");
 	check(garbo.phase == 5, "garbo is still phase 5");
 	if (failures == 0) print("PASS smmDailyHalloweenTest: " + checks + " checks");
 	else print("FAILED smmDailyHalloweenTest: " + failures + " of " + checks);
