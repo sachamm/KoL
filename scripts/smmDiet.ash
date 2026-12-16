@@ -370,6 +370,21 @@ void smmDietConsumeSpareSnapshot(item it, int used) {
 	smmDietMuseumSpare[it].spare = smmDietSpareAfterUse(smmDietMuseumSpare[it].spare, used);
 }
 
+// Credit freshly acquired copies to the spare snapshot so an unconsumed
+// purchase (e.g. when a synthesis partner leg fails) is reused by later units
+// instead of being mistaken for a Museum-reserved copy and re-purchased.
+void smmDietCreditSpareSnapshot(item it, int added) {
+	if (added <= 0 || !smmDietMuseumKnown || !is_displayable(it)) return;
+	if (!(smmDietMuseumSpare contains it)) {
+		SmmDietSpare e = new SmmDietSpare();
+		e.spare = added;
+		e.liquid = autosell_price(it);
+		smmDietMuseumSpare[it] = e;
+	} else {
+		smmDietMuseumSpare[it].spare += added;
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Prices
 
@@ -2132,21 +2147,29 @@ SmmDietSynthCandyUpdate smmDietEvalSynthCandyRefresh(boolean alreadyOwned, boole
 	return res;
 }
 
-void smmDietSyncCandyPrice(string candyName, float livePrice) {
-	if (candyName == "" || !(livePrice > 0)) return;
+// Synchronize a refreshed live price onto matching direct/synthesis entries.
+// Returns true when any buyable synthesis leg's price increased materially (>2%),
+// preserving the price-jump repick signal when a shared candy refreshes before
+// the Synthesis: Greed entry.
+boolean smmDietSyncCandyPrice(string candyName, float livePrice) {
+	boolean synthJumped = false;
+	if (candyName == "" || !(livePrice > 0)) return false;
 	foreach idx, other in dietConsumables {
 		if (other.name == candyName && !other.owned && other.speakeasy == 0) {
 			other.price = livePrice;
 		}
 		if (other.synthA == candyName && !other.synthOwnedA) {
+			if (livePrice > other.synthPriceA * 1.02) synthJumped = true;
 			other.synthPriceA = livePrice;
 			other.price = max(1.0, other.synthPriceA + other.synthPriceB);
 		}
 		if (other.synthB == candyName && !other.synthOwnedB) {
+			if (livePrice > other.synthPriceB * 1.02) synthJumped = true;
 			other.synthPriceB = livePrice;
 			other.price = max(1.0, other.synthPriceA + other.synthPriceB);
 		}
 	}
+	return synthJumped;
 }
 
 boolean [string] smmDietScarceFlippedCandies(string nameA, boolean flippedA, int capA, string nameB, boolean flippedB, int capB, int wantCasts) {
@@ -2178,6 +2201,7 @@ SmmDietSynthPair smmDietBetterLiveSynthPair(item curA, item curB, int curCap, fl
 boolean smmDietRefreshPlanPrices(DietPlan plan) {
 	boolean [string] names = smmDietPlanItemNames(plan);
 	boolean changed = false;
+	boolean syncedSynthPriceIncreased = false;
 	int [int] keys;
 	foreach c in dietConsumables keys[count(keys)] = c;
 	foreach k, c in keys {
@@ -2205,7 +2229,7 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 				lb = smmDietPriceOf(cb, true);
 			}
 			boolean synthChanged = false;
-			boolean priceIncreased = false;
+			boolean priceIncreased = syncedSynthPriceIncreased;
 			boolean dropSynth = false;
 			string rejectedCandy = "";
 			boolean flippedA = false;
@@ -2345,8 +2369,12 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 					if (ca == cb ? e.synthOwnedA : (e.synthOwnedA && e.synthOwnedB)) e.owned = true;
 				}
 				if (!switchedBetter && !removedSynth) {
-					if (!e.synthOwnedA) smmDietSyncCandyPrice(ca.name, e.synthPriceA);
-					if (ca != cb && !e.synthOwnedB) smmDietSyncCandyPrice(cb.name, e.synthPriceB);
+					if (!e.synthOwnedA) {
+						boolean syncedA = smmDietSyncCandyPrice(ca.name, e.synthPriceA);
+					}
+					if (ca != cb && !e.synthOwnedB) {
+						boolean syncedB = smmDietSyncCandyPrice(cb.name, e.synthPriceB);
+					}
 				}
 			}
 			continue;
@@ -2361,14 +2389,14 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 		}
 		int npc = npc_price(it);
 		if (!is_tradeable(it) || live.owned || (npc > 0 && npc <= live.price)) {
-			if (!live.owned) smmDietSyncCandyPrice(e.name, live.price);
+			if (!live.owned && smmDietSyncCandyPrice(e.name, live.price)) syncedSynthPriceIncreased = true;
 			continue;  // not a mall purchase
 		}
 		float average = smmDietAverageSalePrice(it);
 		int spare = smmDietUsesOwnedSpares(e) ? max(0, smmDietSpareCopies(it)) : 0;  // helpers are bought or left out
 		string rule = smmDietAverageRule(live.price, average, spare);
 		if (rule == "buy") {
-			smmDietSyncCandyPrice(e.name, live.price);
+			if (smmDietSyncCandyPrice(e.name, live.price)) syncedSynthPriceIncreased = true;
 			continue;
 		}
 		print("Not buying " + e.name + ": the mall price is " + smmDietFmt(live.price) + ", verified average sale price " + smmDietFmt(floor(average))
@@ -2955,19 +2983,33 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			return "invalid Sweet Synthesis pair for " + name;
 		int needA = ca == cb ? 2 : 1;
 		int needB = ca == cb ? 2 : 1;
+		int availBeforeA = available_amount(ca);
 		int spareBeforeA = smmDietSpareCopies(ca);
 		int reservedA = smmDietReservedCopies(ca);
+		int boughtA = 0;
 		if (spec.item.owned || spec.item.synthOwnedA) {
 			if (spareBeforeA < needA || !smmDietOwnedRetrieve(needA + reservedA, ca)) return "cannot get " + ca.name;
-		} else if (!smmDietAcquire(ca.name, needA, spec.item.synthPriceA)) return "cannot get " + ca.name;
+		} else {
+			boolean gotA = smmDietAcquire(ca.name, needA, spec.item.synthPriceA);
+			boughtA = max(0, available_amount(ca) - availBeforeA);
+			if (boughtA > 0) smmDietCreditSpareSnapshot(ca, boughtA);
+			if (!gotA) return "cannot get " + ca.name;
+		}
 		if (!smmDietEnsureSynthCandyInInventory(ca, needA, reservedA)) return "cannot get " + ca.name;
 		int spareBeforeB = 0;
+		int boughtB = 0;
 		if (ca != cb) {
+			int availBeforeB = available_amount(cb);
 			spareBeforeB = smmDietSpareCopies(cb);
 			int reservedB = smmDietReservedCopies(cb);
 			if (spec.item.owned || spec.item.synthOwnedB) {
 				if (spareBeforeB < needB || !smmDietOwnedRetrieve(needB + reservedB, cb)) return "cannot get " + cb.name;
-			} else if (!smmDietAcquire(cb.name, needB, spec.item.synthPriceB)) return "cannot get " + cb.name;
+			} else {
+				boolean gotB = smmDietAcquire(cb.name, needB, spec.item.synthPriceB);
+				boughtB = max(0, available_amount(cb) - availBeforeB);
+				if (boughtB > 0) smmDietCreditSpareSnapshot(cb, boughtB);
+				if (!gotB) return "cannot get " + cb.name;
+			}
 			if (!smmDietEnsureSynthCandyInInventory(cb, needB, reservedB)) return "cannot get " + cb.name;
 		}
 		if (!smmDietResourcesReady(row)) return "organ capacity changed while acquiring " + name;
@@ -2985,8 +3027,8 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		}
 		boolean ok = cast && have_effect($effect[Synthesis: Greed]) >= durBefore + 30 && my_spleen_use() == spleenBefore + 1;
 		if (ok) {
-			smmDietConsumeSpareSnapshot(ca, min(needA, spareBeforeA));
-			if (ca != cb) smmDietConsumeSpareSnapshot(cb, min(needB, spareBeforeB));
+			smmDietConsumeSpareSnapshot(ca, min(needA, spareBeforeA + boughtA));
+			if (ca != cb) smmDietConsumeSpareSnapshot(cb, min(needB, spareBeforeB + boughtB));
 			smmDietNoteSpend("_smm.diet.synthGreedCasts", 1);
 		}
 		return ok ? "" : "Sweet Synthesis: Greed failed";
@@ -3052,7 +3094,7 @@ boolean smmDietUseExtenderFor(int organ, SmmDietExtender [int] extenders, boolea
 				if (my_fullness() < 1) continue;
 				int fullBefore = my_fullness();
 				boolean cast = smmRPUseSkill(1, $skill[Aug. 16th: Roller Coaster Day!]);
-				if (!cast || (my_fullness() >= fullBefore && !smmDietPrefBool("_aug16Cast"))) return false;
+				if (!cast || my_fullness() >= fullBefore) return false;
 				e.left -= 1;
 				return true;
 			}

@@ -1215,14 +1215,21 @@ void testSynthesisGreedAndTurngen() {
 	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0, "smmDietPlannedPrice resolves synthB candy price");
 
 	// Regression: candy appearing earlier in dietConsumables (as a food/chocolate) with a stale price
-	// gets synced when Synthesis: Greed refreshes so smmDietPlannedPrice never returns a stale ceiling.
+	// gets synced when Synthesis: Greed refreshes so smmDietPlannedPrice never returns a stale ceiling,
+	// and syncing a >2% increase onto a buyable synth leg signals the price-jump repick.
 	clear(dietConsumables);
 	smmDietAdd(toy("Crimbo candied pecan", 1, "food", 1, 0, 0, 100)); // earlier index, stale price 100
 	smmDietAdd(synth); // later index, synthB = "Crimbo candied pecan" @ 900
-	smmDietSyncCandyPrice("Crimbo candied pecan", 900.0);
+	boolean smallSync = smmDietSyncCandyPrice("Crimbo candied pecan", 900.0);
+	check(!smallSync, "smmDietSyncCandyPrice does not flag a jump when synth leg price is unchanged (900 -> 900)");
 	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0,
 		"smmDietSyncCandyPrice updates earlier direct candy entry so smmDietPlannedPrice returns refreshed price (900, not stale 100)");
 	near(dietConsumables[0].price, 900.0, "earlier direct consumable entry holds synced live price");
+	boolean bigSync = smmDietSyncCandyPrice("Crimbo candied pecan", 15000.0);
+	check(bigSync && dietConsumables[1].synthPriceB == 15000.0,
+		"smmDietSyncCandyPrice returns true when a shared direct candy refresh jumps a buyable synth leg >2%");
+	synth.synthPriceB = 900.0;
+	synth.price = 1500.0;
 	clear(dietConsumables);
 	smmDietAdd(synth);
 	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
@@ -1344,14 +1351,24 @@ void testSynthesisGreedAndTurngen() {
 		&& !smmDietSynthCandyReady(10, smmDietSynthUnreserved(10, cast2Reserved), 1)
 		&& smmDietSynthCandyReady(11, smmDietSynthUnreserved(11, cast2Reserved), 1),
 		"Cast 2 preserves all 10 Museum-reserved copies and requires a fresh purchase before casting");
+	// Regression: unconsumed purchase of leg A when leg B fails is credited to the spare snapshot
+	// so the next synthesis unit reuses it instead of treating it as Museum-reserved and re-buying.
+	remove smmDietMuseumSpare[greedA];
+	smmDietCreditSpareSnapshot(greedA, 1);
+	check((smmDietMuseumSpare contains greedA) && smmDietMuseumSpare[greedA].spare == 1,
+		"smmDietCreditSpareSnapshot credits a freshly purchased candy even when initial spare snapshot was empty");
+	smmDietConsumeSpareSnapshot(greedA, 1);
+	check(smmDietMuseumSpare[greedA].spare == 0,
+		"consuming the credited spare returns the spare snapshot to 0");
 	smmDietMuseumKnown = prevMuseumKnown;
 	clear(smmDietMuseumSpare);
 	foreach k, v in prevMuseumSpare smmDietMuseumSpare[k] = v;
 	string dietCode = dietStripLineComments(file_to_buffer("scripts/smmDiet.ash").to_string());
 	string consumeBody = dietExtractFunctionBody(dietCode, "string smmDietConsumeUnit(SmmDietStep step, string [int] log)");
-	check(contains_text(consumeBody, "smmDietConsumeSpareSnapshot(ca, min(needA, spareBeforeA))")
-		&& contains_text(consumeBody, "smmDietConsumeSpareSnapshot(cb, min(needB, spareBeforeB))"),
-		"smmDietConsumeUnit decrements spare snapshot for both synthesis candies on confirmed cast");
+	check(contains_text(consumeBody, "smmDietCreditSpareSnapshot(ca, boughtA)")
+		&& contains_text(consumeBody, "smmDietConsumeSpareSnapshot(ca, min(needA, spareBeforeA + boughtA))")
+		&& contains_text(consumeBody, "smmDietConsumeSpareSnapshot(cb, min(needB, spareBeforeB + boughtB))"),
+		"smmDietConsumeUnit credits acquired spares before partner-leg checks and decrements on confirmed cast");
 
 	// Regression: when both synthesis legs flip owned in one refresh pass, only the
 	// scarce bottleneck leg (< wantCasts) is excluded, never an abundant leg.

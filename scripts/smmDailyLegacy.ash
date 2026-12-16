@@ -328,7 +328,7 @@ int smmDLYachtzeeSpareTickets() {
 boolean [item] kSmmDLPlayerBreatheGear = $items[
 	crappy Mer-kin mask, Mer-kin gladiator mask, Mer-kin scholar mask,
 	aerated diving helmet, old SCUBA tank, oxygenated eggnog helmet,
-	The Crown of Ed the Undying, Elf Guard SCUBA tank
+	The Crown of Ed the Undying, Elf Guard SCUBA tank, makeshift SCUBA gear
 ];
 
 int smmDLYachtzeeBreatheTurns(boolean hasPlayerEquip, int effectTurns) {
@@ -356,6 +356,10 @@ int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, in
 	return smmDLYachtzeeTurnBudget(adventures, leaveTurns, fullnessLeft, inebrietyLeft, overdrunk, dietPending, true);
 }
 
+int smmDLYachtzeeActiveTurns(int adventures, boolean swordSeedPending) {
+	return max(0, max(0, adventures) - (swordSeedPending ? 1 : 0));
+}
+
 int smmDLYachtzeeTurnBudgetNow() {
 	boolean overdrunk = my_inebriety() > inebriety_limit();
 	boolean dietPending = smmDTaskPending("diet.pregarbo") || (smmDGarboPending() && !smmDSettingBool("garboNoDiet"));
@@ -363,7 +367,8 @@ int smmDLYachtzeeTurnBudgetNow() {
 	int dietCap = smmDGet("smm.diet.budget") != "" ? max(0, smmDGet("smm.diet.budget").to_int()) : 1000000;
 	int dietSpent = max(0, smmDGet("_smm.diet.bought").to_int());
 	boolean dietFunded = !buyFence && (dietCap - dietSpent) >= 50000 && my_meat() >= 50000;
-	return smmDLYachtzeeTurnBudget(my_adventures(), smmDSettingInt("garboLeaveTurns"),
+	int availTurns = smmDLYachtzeeActiveTurns(my_adventures(), smmDTaskPending("sword.seed"));
+	return smmDLYachtzeeTurnBudget(availTurns, smmDSettingInt("garboLeaveTurns"),
 		max(0, fullness_limit() - my_fullness()), max(0, inebriety_limit() - my_inebriety()),
 		overdrunk, dietPending, dietFunded);
 }
