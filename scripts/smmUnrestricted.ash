@@ -3048,12 +3048,49 @@ int timeSpinnerWayBackFightsLeft(int minutesUsed) {
 
 // The consult's Saucestorm loop has no MP check. On 2026-12-02 a Way Back in
 // Time fight started with 53 MP (the heal before it spent the rest), ran out
-// in round 10 and stopped the nightcap. Top up from owned restorers first
-// (never bought, see smmDOwnedMP).
-void timeSpinnerFightMP() {
-	int needed = 25 * mp_cost($skill[Saucestorm]);
-	smmDOwnedMP(needed);
-	assert(my_mp() >= needed, "Time-Spinner: insufficient owned MP for the fight");
+// in round 10 and stopped the nightcap. On 2026-12-16 the low-stat outfit had
+// about 158 max MP, the heal's Cocoon took 20 and the 150 MP check stopped the
+// nightcap five times (issue #352). Now, right before each fight: top up MP
+// from owned restorers (never bought, see smmDOwnedMP) to the fight's need plus
+// the heal's cost, then heal (Sacha, 2026-12-16: recover only right before
+// combat), then check. Short of MP, the fights left are skipped with a warning
+// and the nightcap carries on.
+int kTimeSpinnerFightCasts = 25;
+int kTimeSpinnerMinCasts = 15;
+
+// MP a fight needs: 25 Saucestorms, capped by what the outfit can hold after
+// the heal. -1 when even 15 Saucestorms do not fit.
+int timeSpinnerFightMPGoal(int sauceCost, int healMP, int maxMP) {
+	int goal = min(kTimeSpinnerFightCasts * sauceCost, maxMP - max(0, healMP));
+	return goal < kTimeSpinnerMinCasts * sauceCost ? -1 : goal;
+}
+
+int timeSpinnerHealMP() {
+	return have_skill($skill[Cannelloni Cocoon]) ? mp_cost($skill[Cannelloni Cocoon]) : 0;
+}
+
+boolean timeSpinnerFightReady(monster foe) {
+	int healMP = my_hp() >= my_maxhp() ? 0 : timeSpinnerHealMP(); // full HP: no Cocoon will be cast
+	int goal = timeSpinnerFightMPGoal(mp_cost($skill[Saucestorm]), healMP, my_maxmp());
+	if (goal < 0) {
+		print("Time-Spinner: this outfit holds only " + my_maxmp() + " MP, too little for a fight; skipping the fights left", "orange");
+		return false;
+	}
+	// smmDOwnedMP (smmDailyGate.ash) never aborts: on a shortfall it prints
+	// "owned MP restorers reached N of M MP" and returns, so the skips below run.
+	// The 2026-12-16 stops came from the assert this replaced.
+	smmDOwnedMP(goal + healMP);
+	if (my_mp() < goal) {
+		print("Time-Spinner: owned MP restorers reached " + my_mp() + " of " + goal + " MP; skipping the fights left", "orange");
+		return false;
+	}
+	smmDPrepareMonster(foe);
+	if (my_mp() < goal) smmDOwnedMP(goal);
+	if (my_mp() < goal) {
+		print("Time-Spinner: " + my_mp() + " MP after healing, " + goal + " needed; skipping the fights left", "orange");
+		return false;
+	}
+	return true;
 }
 
 void burnTimeSpinnerWayBackInTime() {
@@ -3066,7 +3103,11 @@ void burnTimeSpinnerWayBackInTime() {
 	cli_execute("mcd 0");
 	cli_execute("uneffect ode");
 	buffIfNeededWithUneffect($skill[Jackasses' Symphony of Destruction], 11);
-	burnMP();
+	// Spend MP above the fight's need now: the low-stat outfit's small max MP
+	// would throw the rest away. (The outfit keeps mp at 0.1: a bigger weight
+	// would outweigh -mys and raise Krakrox's stats.)
+	// Base costs: -MP cost gear worn now may come off in the fight outfit.
+	burnMP(-(kTimeSpinnerFightCasts * max(6, mp_cost($skill[Saucestorm])) + max(timeSpinnerHealMP(), have_skill($skill[Cannelloni Cocoon]) ? 20 : 0)));
 
 	clearAutomateDressup();
 	dressup($location[none], "0.1 hp", "default", "-mys, -mus, -mox, -ml, 0.1 mp, -equip wristwatch of the white knight");
@@ -3075,8 +3116,7 @@ void burnTimeSpinnerWayBackInTime() {
 	for i from 1 to fights {
 			if (timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed"))) <= 0) break;
 			smmDRequestDebuffCleanup();
-			smmDPrepareMonster($monster[Krakrox the Barbarian]);
-			timeSpinnerFightMP();
+			if (!timeSpinnerFightReady($monster[Krakrox the Barbarian])) break;
 			visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);
 			run_choice(3);
 		}
@@ -3161,8 +3201,7 @@ void burnTimeSpinnerRecentFights() {
 
 		int minutesBefore = timespinnerMinutesUsed;
 		smmSwordOrBaseline(timespinnerTarget, baseline, baselineEquipment, maxString);
-		smmDPrepareMonster(timespinnerTarget);
-		timeSpinnerFightMP();
+		if (!timeSpinnerFightReady(timespinnerTarget)) break;
 		timespinnerRecentFight(timespinnerTarget);
 		run_combat();
 		postAdventure();

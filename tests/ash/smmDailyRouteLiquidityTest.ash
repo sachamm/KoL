@@ -85,6 +85,8 @@ void main() {
  check(smmRunReserveBuys($item[gas can]) && !smmRunReserveBuys($item[drum machine]) && smmRunReserve($item[drum machine])==26
   && !smmRunReserveBuys($item[Arr, M80]) && smmRunReserve($item[Arr, M80])==2,
   "garbo's and the diet's items are kept but not bought by reserve.stock");
+ check(smmRunReserveBuys($item[carbonated water lily]) && smmRunReserve($item[carbonated water lily])==92,
+  "reserve.stock buys carbonated water lilies, the overdrunk MP source (Sacha's card, 2026-12-16)");
  smmRunReserves();
  int rows=0; boolean rowsOk=true;
  foreach mode, it, n in smmRunReserveFileMap { rows+=1; if ((mode!="buy" && mode!="keep") || it==$item[none] || n<1 || (mode=="buy" && !it.tradeable)) rowsOk=false; }
