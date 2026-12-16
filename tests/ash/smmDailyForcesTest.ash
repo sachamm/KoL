@@ -308,6 +308,8 @@ void main() {
 
  // --- Yachtzee-first forced-NC & Fishy routing (#337) -----------------------
  check(smmDLYachtzeeActiveFishy(5, true) == 4 && smmDLYachtzeeActiveFishy(5, false) == 5 && smmDLYachtzeeActiveFishy(0, true) == 0, "pending sword.seed deducts 1 Fishy");
+ check(smmDLYachtzeeInterveningTurns(60, 30, 15, true) == 46 && smmDLYachtzeeActiveFishy(20, smmDLYachtzeeInterveningTurns(60, 30, 15, true)) == 0
+  && smmDLYachtzeeActiveFishy(20, smmDLYachtzeeInterveningTurns(0, 30, 5, true)) == 14, "intervening Phase 3/4/sword turns drain active Fishy before Phase 5");
  check(smmDLYachtzeeActiveTurns(16, true) == 15 && smmDLYachtzeeActiveTurns(16, false) == 16 && smmDLYachtzeeActiveTurns(0, true) == 0
   && smmDLYachtzeeTurnBudget(smmDLYachtzeeActiveTurns(16, true), 10, 0, 0, false, false, false) == 5, "pending sword.seed deducts 1 turn");
  check(smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(6, true)) == 5 && smmDLYachtzeeBreatheTurns(true, smmDLYachtzeeActiveTurns(0, true)) == 10000, "pending sword.seed deducts 1 temp breathe turn");

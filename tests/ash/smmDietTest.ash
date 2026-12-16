@@ -1181,7 +1181,9 @@ void testSynthesisGreedAndTurngen() {
 	check(smmDietEvalSynthCandyRefresh(false, true, true, 50.0, false, 0, 0.0, 1, true).drop, "same-candy liveOwned with 1 spare drops");
 	check(smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 0, false).drop, "above Pricegun +10% with 0 spares drops");
 	SmmDietSynthCandyUpdate capOwned = smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 4, false);
-	check(!capOwned.drop && capOwned.flippedOwned && capOwned.cap == 4 && capOwned.price == 1000.0, "above Pricegun +10% with 4 spares flips owned");
+	check(!capOwned.drop && capOwned.flippedOwned && capOwned.cap == 4 && capOwned.price == 1500.0, "above Pricegun +10% with 4 spares flips owned at live price");
+	SmmDietSynthCandyUpdate spikeOwned = smmDietEvalSynthCandyRefresh(false, true, false, 50000.0, true, 0, 1000.0, 4, false);
+	check(!spikeOwned.drop && spikeOwned.flippedOwned && spikeOwned.price == 50000.0, "50k live spike with 1k avg keeps 50k opportunity cost");
 	SmmDietSynthCandyUpdate capBuy = smmDietEvalSynthCandyRefresh(false, true, false, 1050.0, true, 0, 1000.0, 0, false);
 	check(!capBuy.drop && !capBuy.flippedOwned, "within Pricegun +10% stays buyable");
 
@@ -1295,6 +1297,14 @@ void testSynthesisGreedAndTurngen() {
 	DietItem [int] zeroSynthList = {toySynthItem("peppermint sprout", "peppermint sprout", 500, 500, false, false, 10)};
 	smmDietRestrictToOwned(zeroSynthList, "spareNone");
 	check(count(zeroSynthList) == 0, "zero spares removes Greed");
+
+	// Partial budget (28k for 15x 2k Greed casts, 0 spares) caps to 14 casts instead of dropping all 15
+	clear(dietConsumables);
+	smmDietAdd(toySynthItem("peppermint sprout", "Crimbo candied pecan", 1000, 1000, false, false, 15));
+	DietSettings sPart = toySettings(4500); sPart.organs = dtoSize(0, 0, 15); sPart.base = dtoSize(0, 0, 15); sPart.overdrinkCandidates = false;
+	SmmDietFit fitPart = smmDietFitPlan(smmDietPlanDay(sPart, false), sPart, false, 28000.0, "", "spareNone");
+	int [string] uPart = smmDietPlanUnits(fitPart.plan);
+	check(!fitPart.over && !fitPart.ownedOnly && uPart[kSmmDietSynthGreedName] == 14 && fitPart.toBuy == 28000.0, "partial budget keeps 14/15 Greed casts");
 
 	clear(dietConsumables);
 	DietSettings sTurn = toySettings(5000);

@@ -361,41 +361,25 @@ int smmDietSpareCopies(item it) {
 // Owned copies the Museum still needs: never consumed.
 int smmDietReservedCopies(item it) { return max(0, available_amount(it) - smmDietSpareCopies(it)); }
 
-// Pure helper: remaining spare copies after consuming `used` copies.
 int smmDietSpareAfterUse(int spare, int used) { return max(0, max(0, spare) - max(0, used)); }
 
-// Decrement the planning-time Museum spare snapshot after confirmed consumption
-// so successive units/casts in the same run cannot reuse spent spare slots and
-// erode Museum-reserved copies.
 void smmDietConsumeSpareSnapshot(item it, int used) {
 	if (used <= 0 || !smmDietMuseumKnown || !(smmDietMuseumSpare contains it)) return;
 	smmDietMuseumSpare[it].spare = smmDietSpareAfterUse(smmDietMuseumSpare[it].spare, used);
 }
 
-// Total owned copies across inventory, closet, and (when accessible) storage.
-// Used to measure genuine acquisitions without mistaking closet/storage pulls
-// for fresh purchases when autoSatisfyWithCloset/Storage is false.
 int smmDietTotalOwnedCopies(item it) {
 	return item_amount(it) + closet_amount(it) + (can_interact() ? storage_amount(it) : 0);
 }
 
-int smmDietNewlyAcquiredCopies(int totalBefore, int totalAfter) {
-	return max(0, totalAfter - totalBefore);
-}
+int smmDietNewlyAcquiredCopies(int totalBefore, int totalAfter) { return max(0, totalAfter - totalBefore); }
 
-// Credit freshly acquired copies to the spare snapshot so an unconsumed
-// purchase (e.g. when a synthesis partner leg or main food fails) is reused
-// by later units instead of being mistaken for a Museum-reserved copy.
 void smmDietCreditSpareSnapshot(item it, int added) {
 	if (added <= 0 || !smmDietMuseumKnown || !is_displayable(it)) return;
 	if (!(smmDietMuseumSpare contains it)) {
-		SmmDietSpare e = new SmmDietSpare();
-		e.spare = added;
-		e.liquid = autosell_price(it);
+		SmmDietSpare e = new SmmDietSpare(); e.spare = added; e.liquid = autosell_price(it);
 		smmDietMuseumSpare[it] = e;
-	} else {
-		smmDietMuseumSpare[it].spare += added;
-	}
+	} else smmDietMuseumSpare[it].spare += added;
 }
 
 // ---------------------------------------------------------------------------
@@ -1955,102 +1939,52 @@ SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excl
 	return smmDietFindOwnedSynthesisPair(eff, excluded, wantCasts, valuePerCast, spareFn, "", noDirect);
 }
 
-// Meat a plan still has to pay: the copies beyond the spare ones already
-// owned, at the planned price, plus what speakeasy drinks and sausage
-// grinding cost. Owned-only consumption reserves shared spares first so
-// buyable consumption accurately pays for copies beyond remaining spares.
+int smmDietTakeSpare(string name, int want, int [string] sparesLeft, boolean [string] sparesLoaded, string spareFn) {
+	if (!(sparesLoaded contains name)) {
+		sparesLeft[name] = max(0, smmDietSpareOf(spareFn, name));
+		sparesLoaded[name] = true;
+	}
+	int used = min(max(0, want), sparesLeft[name]);
+	sparesLeft[name] -= used;
+	return used;
+}
+
+// Meat a plan still has to pay: copies beyond owned spares, plus speakeasy drinks
+// and sausage grinding. Owned-only consumption reserves shared spares first.
 float smmDietPlanPurchaseCost(int [string] units, DietItem [int] consumables, string spareFn) {
 	float cost = 0;
 	int [string] sparesLeft;
 	boolean [string] sparesLoaded;
-	// Pass 1: reserve spares claimed by owned-only entries and owned-only synthesis legs.
 	foreach c, e in consumables {
 		int n = units[e.name];
 		if (n == 0) continue;
 		if (e.synthA != "") {
 			if (e.synthA == e.synthB) {
-				if (e.owned || e.synthOwnedA) {
-					if (!(sparesLoaded contains e.synthA)) {
-						sparesLeft[e.synthA] = max(0, smmDietSpareOf(spareFn, e.synthA));
-						sparesLoaded[e.synthA] = true;
-					}
-					sparesLeft[e.synthA] = max(0, sparesLeft[e.synthA] - 2 * n);
-				}
+				if (e.owned || e.synthOwnedA) smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
 			} else {
-				if (e.owned || e.synthOwnedA) {
-					if (!(sparesLoaded contains e.synthA)) {
-						sparesLeft[e.synthA] = max(0, smmDietSpareOf(spareFn, e.synthA));
-						sparesLoaded[e.synthA] = true;
-					}
-					sparesLeft[e.synthA] = max(0, sparesLeft[e.synthA] - n);
-				}
-				if (e.owned || e.synthOwnedB) {
-					if (!(sparesLoaded contains e.synthB)) {
-						sparesLeft[e.synthB] = max(0, smmDietSpareOf(spareFn, e.synthB));
-						sparesLoaded[e.synthB] = true;
-					}
-					sparesLeft[e.synthB] = max(0, sparesLeft[e.synthB] - n);
-				}
+				if (e.owned || e.synthOwnedA) smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
+				if (e.owned || e.synthOwnedB) smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
 			}
-			continue;
-		}
-		if (smmDietCashPrice(e) <= 0 && e.owned) {
-			if (!(sparesLoaded contains e.name)) {
-				sparesLeft[e.name] = max(0, smmDietSpareOf(spareFn, e.name));
-				sparesLoaded[e.name] = true;
-			}
-			sparesLeft[e.name] = max(0, sparesLeft[e.name] - n);
+		} else if (smmDietCashPrice(e) <= 0 && e.owned) {
+			smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
 		}
 	}
-	// Pass 2: allocate remaining spares to buyable entries and price the uncovered remainder.
 	foreach c, e in consumables {
 		int n = units[e.name];
 		if (n == 0) continue;
 		if (e.synthA != "") {
 			if (!e.owned) {
 				if (e.synthA == e.synthB) {
-					if (!e.synthOwnedA) {
-						int needA = 2 * n;
-						if (!(sparesLoaded contains e.synthA)) {
-							sparesLeft[e.synthA] = max(0, smmDietSpareOf(spareFn, e.synthA));
-							sparesLoaded[e.synthA] = true;
-						}
-						int useA = min(needA, sparesLeft[e.synthA]);
-						sparesLeft[e.synthA] -= useA;
-						cost += (needA - useA) * e.synthPriceA;
-					}
+					if (!e.synthOwnedA) cost += (2 * n - smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn)) * e.synthPriceA;
 				} else {
-					if (!e.synthOwnedA) {
-						if (!(sparesLoaded contains e.synthA)) {
-							sparesLeft[e.synthA] = max(0, smmDietSpareOf(spareFn, e.synthA));
-							sparesLoaded[e.synthA] = true;
-						}
-						int useA = min(n, sparesLeft[e.synthA]);
-						sparesLeft[e.synthA] -= useA;
-						cost += (n - useA) * e.synthPriceA;
-					}
-					if (!e.synthOwnedB) {
-						if (!(sparesLoaded contains e.synthB)) {
-							sparesLeft[e.synthB] = max(0, smmDietSpareOf(spareFn, e.synthB));
-							sparesLoaded[e.synthB] = true;
-						}
-						int useB = min(n, sparesLeft[e.synthB]);
-						sparesLeft[e.synthB] -= useB;
-						cost += (n - useB) * e.synthPriceB;
-					}
+					if (!e.synthOwnedA) cost += (n - smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn)) * e.synthPriceA;
+					if (!e.synthOwnedB) cost += (n - smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn)) * e.synthPriceB;
 				}
 			}
-			continue;
-		}
-		if (smmDietCashPrice(e) > 0) cost += n * smmDietCashPrice(e);
-		else if (!e.owned && e.price > 0) {
-			if (!(sparesLoaded contains e.name)) {
-				sparesLeft[e.name] = max(0, smmDietSpareOf(spareFn, e.name));
-				sparesLoaded[e.name] = true;
-			}
-			int useOwned = min(n, sparesLeft[e.name]);
-			sparesLeft[e.name] -= useOwned;
-			cost += (n - useOwned) * e.price;
+		} else if (smmDietCashPrice(e) > 0) {
+			cost += n * smmDietCashPrice(e);
+		} else if (!e.owned && e.price > 0) {
+			cost += (n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn)) * e.price;
 		}
 	}
 	return cost;
@@ -2107,11 +2041,8 @@ boolean smmDietOwnedPairBetter(int curCasts, float curPrice, int candCasts, floa
 	return smmDietAbs(candNet - curNet) <= kDietEpsilon && candPrice + kDietEpsilon < curPrice;
 }
 
-// Enforce shared owned-only inventory across direct consumption and synthesis.
-// Direct consumption runs before spleen/synthesis, so when an owned-only
-// synthesis candy is also consumed directly and combined demand exceeds spares,
-// first try re-scoring an uncontended alternative pair against remaining
-// inventory; only tighten (or drop) synthesis if no better pair exists.
+// Enforce shared owned-only inventory across direct consumption and synthesis,
+// repicking an uncontended pair before tightening or removing synthesis.
 boolean smmDietResolveSharedOwnedShortage(int [string] units, DietItem [int] consumables, string spareFn, boolean ownedOnly, string livePriceFn, boolean allowRepick) {
 	boolean adjusted = false;
 	int [int] keys;
@@ -2315,17 +2246,14 @@ SmmDietSynthCandyUpdate smmDietEvalSynthCandyRefresh(boolean alreadyOwned, boole
 			if (lim <= 0) { res.drop = true; return res; }
 			res.flippedOwned = true;
 			res.cap = lim;
-			res.price = avgSale > 0 ? floor(avgSale) : livePrice;
+			res.price = max(livePrice, avgSale > 0 ? floor(avgSale) : livePrice);
 			return res;
 		}
 	}
 	return res;
 }
 
-// Synchronize a refreshed live price onto matching direct/synthesis entries.
-// Returns true when any buyable synthesis leg's price increased materially (>2%),
-// preserving the price-jump repick signal when a shared candy refreshes before
-// the Synthesis: Greed entry.
+// Sync a refreshed live price onto matching entries; true if a buyable synth leg jumped >2%.
 boolean smmDietSyncCandyPrice(string candyName, float livePrice) {
 	boolean synthJumped = false;
 	if (candyName == "" || !(livePrice > 0)) return false;
@@ -2355,10 +2283,7 @@ boolean [string] smmDietScarceFlippedCandies(string nameA, boolean flippedA, int
 	return scarce;
 }
 
-// Re-score synthesis pairs using the refreshed live price cache after a buyable
-// candy's live price rises materially (or pushes pair cost >= valuePerCast).
-// Returns a strictly better alternative pair (or any profitable replacement when
-// the current pair became unprofitable); returns !ok when no better pair exists.
+// Re-score synthesis pairs after a buyable leg's live price jumps or exceeds valuePerCast.
 SmmDietSynthPair smmDietBetterLiveSynthPair(item curA, item curB, int curCap, float curPrice, int wantCasts, float valuePerCast, boolean [string] excluded) {
 	if (wantCasts <= 0 || !(valuePerCast > 0.0)) return new SmmDietSynthPair();
 	SmmDietSynthPair alt = smmDietFindSynthesisPair($effect[Synthesis: Greed], excluded, wantCasts, valuePerCast);
@@ -2597,6 +2522,26 @@ record SmmDietFit {
 	boolean ownedOnly;
 };
 
+// Reduce buyable Synthesis: Greed casts to the largest count fitting within room
+// before dropping the whole diet to owned-only.
+boolean smmDietCapSynthToBudget(int [string] units, DietItem [int] consumables, string spareFn, float room) {
+	foreach c, e in consumables {
+		if (e.synthA == "" || e.owned) continue;
+		int n = units[e.name];
+		if (n <= 1) continue;
+		int [string] probe;
+		foreach k, v in units probe[k] = v;
+		for (int cand = n - 1; cand >= 1; cand--) {
+			probe[e.name] = cand;
+			if (smmDietPlanPurchaseCost(probe, consumables, spareFn) <= room) {
+				if (e.limit != cand) { e.limit = cand; return true; }
+				return false;
+			}
+		}
+	}
+	return false;
+}
+
 // Settles a plan: re-plans while the refresh reports changed prices (refreshFn
 // "" for none), and while the plan's purchases cost more than room (the Meat
 // left in the diet's budget; kSmmDietHuge for no limit). Over budget, each
@@ -2629,7 +2574,9 @@ SmmDietFit smmDietFitPlan(DietPlan plan, DietSettings settings, boolean finish, 
 			break;
 		}
 		if (!changed) {
-			if (room > 0 && pass < kSmmDietPlanPasses - 1) {
+			if (room > 0 && pass >= kSmmDietPlanPasses - 3 && pass < kSmmDietPlanPasses - 1 && smmDietCapSynthToBudget(units, dietConsumables, spareFn, room)) {
+				// Reduced Synthesis: Greed casts to fit within remaining partial budget.
+			} else if (room > 0 && pass < kSmmDietPlanPasses - 1) {
 				settings.advValue *= kSmmDietBudgetStep;
 			} else {
 				smmDietRestrictToOwned(dietConsumables, spareFn, ownedLiveFn);
@@ -3076,22 +3023,9 @@ boolean smmDietHelperChangesCapacity(string helper) {
 	return helper == "Mayodiol" || helper == "dieting pill";
 }
 
-// Pure inventory/reserve checks for Sweet Synthesis candy readiness.
-// Computes unreserved copies from live available_amount minus the pre-acquisition
-// Museum reserve so freshly bought candies are credited while Museum-reserved
-// copies (whether in inventory, closet, or storage) are never consumed.
-int smmDietSynthUnreserved(int availableNow, int origReserved) {
-	return max(0, availableNow - max(0, origReserved));
-}
-
-boolean smmDietSynthCandyReady(int invCount, int unreservedCount, int need) {
-	return need > 0 && invCount >= need && unreservedCount >= need;
-}
-
-int smmDietSynthPullAmount(int invCount, int unreservedCount, int need) {
-	if (need <= 0 || unreservedCount < need || invCount >= need) return 0;
-	return need - invCount;
-}
+int smmDietSynthUnreserved(int availableNow, int origReserved) { return max(0, availableNow - max(0, origReserved)); }
+boolean smmDietSynthCandyReady(int invCount, int unreservedCount, int need) { return need > 0 && invCount >= need && unreservedCount >= need; }
+int smmDietSynthPullAmount(int invCount, int unreservedCount, int need) { return (need <= 0 || unreservedCount < need || invCount >= need) ? 0 : need - invCount; }
 
 boolean smmDietEnsureSynthCandyInInventory(item it, int need, int origReserved) {
 	int unreserved = smmDietSynthUnreserved(available_amount(it), origReserved);

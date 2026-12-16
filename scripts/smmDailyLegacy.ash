@@ -276,16 +276,12 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, b
 		ticketPrice, ticketAverage, ticketHardCap, yachtzeeValue, riftValue);
 }
 
-// Only defer Shadow Rift forced noncombats once Spring Break Beach is actually open
-// (after yachtzee.access has succeeded or with a permanent charter). If ticket
-// acquisition failed or was fenced, forced.nc runs Shadow Rift as its fallback.
+// Defer forced.nc only once Spring Break Beach is confirmed open.
 boolean smmDLYachtzeeDeferForcedNc(boolean yachtzeeActive, boolean beachOpen) {
 	return yachtzeeActive && beachOpen;
 }
 
-// True when yesterday's active Fishy must be preserved for garbo's Yachtzee
-// instead of being spent in Phase 3's sea fishing grind. Accounts for the
-// 2-turn Fishy cost of combat-dependent forces (setup fight + Yachtzee).
+// Preserve active Fishy when other Fishy sources cannot cover usable Yachtzee forces.
 boolean smmDLYachtzeeReservesFishy(boolean yachtzeeActive, int directForces, int combatForces, int usableForces, int otherFishyTurns) {
 	return yachtzeeActive && usableForces > 0 && smmDLYachtzeeUsableForTurns(directForces, combatForces, max(0, otherFishyTurns)) < usableForces;
 }
@@ -318,12 +314,37 @@ int smmDLYachtzeeOtherFishyNow() {
 		smmDGet("skateParkStatus"), smmDGet("_skateBuff1") == "true");
 }
 
+int smmDLYachtzeeInterveningTurns(int phase3NeedTurns, int museumCap, int completionTurns, boolean swordSeedPending) {
+	int p3 = museumCap > 0 ? min(max(0, phase3NeedTurns), museumCap) : max(0, phase3NeedTurns);
+	return p3 + max(0, completionTurns) + (swordSeedPending ? 1 : 0);
+}
+
+int smmDLYachtzeeInterveningTurnsNow() {
+	int p3Museum = 0;
+	int p3Other = 0;
+	boolean anyComp = false;
+	foreach i, t in smmDTasks {
+		if (!t.spends_turns || !smmDTaskPending(t.id)) continue;
+		if (t.phase == 3 && t.id != "fishing") {
+			int need = t.need;
+			if (need <= 0 && t.need_fn != "") { string needFn = t.need_fn; need = call int needFn(); }
+			if (t.museum) p3Museum += max(0, need); else p3Other += max(0, need);
+		} else if (t.phase == 4) anyComp = true;
+	}
+	int compTurns = anyComp ? max(0, smmDSettingInt("completionTurns")) : 0;
+	return smmDLYachtzeeInterveningTurns(p3Museum, smmDSettingInt("museumTurns"), compTurns, smmDTaskPending("sword.seed")) + p3Other;
+}
+
+int smmDLYachtzeeActiveFishy(int activeFishy, int interveningTurns) {
+	return max(0, max(0, activeFishy) - max(0, interveningTurns));
+}
+
 int smmDLYachtzeeActiveFishy(int activeFishy, boolean swordSeedPending) {
-	return max(0, max(0, activeFishy) - (swordSeedPending ? 1 : 0));
+	return smmDLYachtzeeActiveFishy(activeFishy, swordSeedPending ? 1 : 0);
 }
 
 int smmDLYachtzeeFishyNow() {
-	return smmDLYachtzeeActiveFishy(have_effect($effect[Fishy]), smmDTaskPending("sword.seed")) + smmDLYachtzeeOtherFishyNow();
+	return smmDLYachtzeeActiveFishy(have_effect($effect[Fishy]), smmDLYachtzeeInterveningTurnsNow()) + smmDLYachtzeeOtherFishyNow();
 }
 
 int smmDLYachtzeeSpareTickets() {
@@ -356,10 +377,7 @@ int smmDLYachtzeeBreatheTurnsNow() {
 	return smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(breatheWaterTurns(), smmDTaskPending("sword.seed")));
 }
 
-// Conservative sober turn budget for Yachtzee when evaluated before diet.pregarbo
-// (or garbo's own diet). Pending diet turns are credited only when the pending diet
-// is funded (no buy fence, sufficient diet budget and Meat on hand); otherwise
-// bounds strictly to confirmed my_adventures().
+// Conservative sober turn budget for Yachtzee (credits funded pending diet turns).
 int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, int inebrietyLeft, boolean overdrunk, boolean dietPending, boolean dietFunded) {
 	if (overdrunk) return 0;
 	int pendingDietTurns = (dietPending && dietFunded) ? (max(0, fullnessLeft) + max(0, inebrietyLeft)) * 4 : 0;
