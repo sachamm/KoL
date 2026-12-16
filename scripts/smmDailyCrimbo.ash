@@ -447,6 +447,8 @@ int smmDCListToday(int spareInInventory, int cap, int listedToday) {
 void smmDCStore() {
 	string task = "crimbo.store";
 	boolean [string] handSold = smmDCHandSold();
+	boolean [string] storeMade = { "chicken vapor": true };
+	foreach row in smmDCOneGemRows() storeMade[row] = true;
 	foreach i, name in smmDCItemNames() {
 		item it = smmDCItem(name);
 		if (it == $item[none] || item_amount(it) == 0) continue;
@@ -454,7 +456,7 @@ void smmDCStore() {
 		if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		if (handSold contains name || !it.tradeable) continue;
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
-		int list = smmDCListToday(min(item_amount(it), smmMuseumSpareCopies(it)), smmDCCap(it, false), smmDGet(listedKey).to_int());
+		int list = smmDCListToday(min(item_amount(it), smmMuseumSpareCopies(it)), smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int());
 		if (list <= 0) continue;
 		string floorKey = "smm.daily.crimboListFloor." + it.to_int();
 		if (get_property(floorKey) == "") set_property(floorKey, smmDCValue(it).to_int().to_string());

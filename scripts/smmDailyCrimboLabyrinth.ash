@@ -407,6 +407,7 @@ string smmDCLMacro() {
 }
 
 string smmDCLOutfitDone;
+boolean smmDCLNoHot; // the hot-room outfit fell short of crimboHotMaxHp this run
 void smmDCLDress(string elem) {
 	if (smmDCLOutfitDone == elem) return;
 	maximize("item drop" + (elem == "hot" ? ", 3 hot resistance" : "") + ", -tie", false);
@@ -472,6 +473,14 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	string task = "crimbo.labyrinth";
 	boolean hot = room.element == "hot";
 	int floor = smmDSettingInt("crimboHpFloor");
+	// dress and run the mood first: the outfit changes maximum HP, which the checks below are about
+	smmDCLDress(room.element);
+	cli_execute("mood execute");
+	if (hot && my_maxhp() < smmDSettingInt("crimboHotMaxHp")) {
+		smmDLog("crimbo.labyrinth", "NOTE", "maximum HP " + my_maxhp() + " in the hot-room outfit is under smm.daily.crimboHotMaxHp: no hot rooms this run");
+		smmDCLNoHot = true;
+		return true; // no turn spent; smmDCLPick skips hot rooms from now on
+	}
 	int target = hot ? my_maxhp() : min(my_maxhp(), max(floor * 2, smmDSettingInt("crimboHotStartHp")));
 	if (my_hp() < target) smmSpendRestoreOwnedHP(target);
 	if (get_property("timesRested") != smmDGet("_smm.daily.crimboRested")) {
@@ -486,8 +495,6 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("could not heal above the HP floor (" + my_hp() + " HP)", true);
 		return false;
 	}
-	smmDCLDress(room.element);
-	cli_execute("mood execute");
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("fight", room.pos, room.name, room.element);
@@ -505,6 +512,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
 	string trail = get_property("lastAdventureTrail");
+	if (smmDCLPlace(trail) != "") turn.room = trail; // the room actually fought in
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + room.pos, turn);
 	if (current_round() != 0 || handling_choice()) {
 		smmDCLStop("a fight or choice was left open at " + room.pos + " (round " + current_round() + ")", true);
@@ -526,7 +534,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("HP " + my_hp() + " under the floor of " + floor + " after a fight in " + room.name, true);
 		return false;
 	}
-	smmDSet("_smm.daily.crimboFights." + smmDCLPlace(room.name), (smmDGet("_smm.daily.crimboFights." + smmDCLPlace(room.name)).to_int() + 1).to_string());
+	string place = smmDCLPlace(turn.room);
+	smmDSet("_smm.daily.crimboFights." + place, (smmDGet("_smm.daily.crimboFights." + place).to_int() + 1).to_string());
 	return true;
 }
 
@@ -538,7 +547,7 @@ int smmDCLPick(SmmDCLRoom [int] rooms, float [int] values) {
 	int hotMaxHp = smmDSettingInt("crimboHotMaxHp");
 	foreach i, room in rooms {
 		if (!smmDCLElementOk(room.element) || smmDCLPlace(room.name) == "") continue;
-		if (room.element == "hot" && my_maxhp() < hotMaxHp) continue;
+		if (room.element == "hot" && (smmDCLNoHot || my_maxhp() < hotMaxHp)) continue;
 		if (smmDGet("_smm.daily.crimboFights." + smmDCLPlace(room.name)).to_int() >= smmDCLRoomCapOf(room)) continue;
 		if (values[i] > bestValue) { best = i; bestValue = values[i]; }
 	}
@@ -565,7 +574,10 @@ void smmDCLabyrinth() {
 	smmDCLPool();
 	while (smmDCLBudgetNow() > 0) {
 		SmmDCLRoom [int] rooms = smmDCLParseRooms(smmDSetting("crimboRooms"));
-		if (count(rooms) == 0) break;
+		if (count(rooms) == 0) {
+			smmDCLStop("every vein is mined and no room is left in smm.daily.crimboRooms", false);
+			return;
+		}
 		float [int] values;
 		foreach i, room in rooms values[i] = smmDCLValueOf(room);
 		int pick = smmDCLPick(rooms, values);
