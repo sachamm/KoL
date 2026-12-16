@@ -200,11 +200,11 @@ string smmDCGrimoireToRead() {
 }
 
 // Why no grimoire is read, "" when one is. A copy sells for tens of millions,
-// so reading needs today's yes from ask.crimbo.
+// so reading needs today's yes from ask.crimbo, which names the one book.
 string smmDCGrimoiresReadyFrom(boolean on, string candidate, string ok) {
 	if (!on) return "smm.daily.crimboGrimoires is false";
 	if (candidate == "") return "no unread spare sin grimoire";
-	if (ok != "true") return "not allowed today: ask.crimbo got no yes for reading " + candidate;
+	if (ok != candidate) return "not allowed today: ask.crimbo got no yes for reading " + candidate;
 	return "";
 }
 
@@ -216,9 +216,10 @@ string smmDCGrimoiresReady() {
 boolean smmDCGrimoiresDone() { return smmDCGrimoireToRead() == ""; }
 
 void smmDCReadGrimoires() {
-	if (smmDGet(kSmmDCGrimoiresOkKey) != "true") return; // the ready check says why
+	string approved = smmDGet(kSmmDCGrimoiresOkKey);
 	string [string] books = smmDCGrimoires();
 	foreach name, skillName in books {
+		if (name != approved) continue; // ask.crimbo's yes names one book; the ready check says why
 		item book = smmDCItem(name);
 		skill sk = smmDCSkill(skillName);
 		boolean known = book != $item[none] && sk != $skill[none];
@@ -370,7 +371,9 @@ string kSmmDCShopKey = "_smm.daily.crimboShop";
 
 string smmDCShopReady() {
 	if (!smmDSettingBool("crimboShop")) return "smm.daily.crimboShop is false";
-	if ("A Demonic Store".to_coinmaster() == $coinmaster[none] || smmDCItem("Hell ruby") == $item[none]) return "this KoLmafia does not know A Demonic Store (update it)";
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	if (store == $coinmaster[none] || smmDCItem("Hell ruby") == $item[none]) return "this KoLmafia does not know A Demonic Store (update it)";
+	if (!is_accessible(store)) return "A Demonic Store is not open: " + inaccessible_reason(store);
 	return "";
 }
 boolean smmDCShopDone() { return smmDGet(kSmmDCShopKey) == smmDEpoch(); }
@@ -378,7 +381,10 @@ boolean smmDCShopDone() { return smmDGet(kSmmDCShopKey) == smmDEpoch(); }
 // One spare gem in inventory, from the mall at the price cap when none is
 // spare and the item is worth more. False when there is none to spend.
 boolean smmDCSpareGem(item gem, float worth, string why) {
-	if (item_amount(gem) > 0 && smmMuseumSpareCopies(gem) > 0) return smmDCValue(gem) < worth;
+	if (item_amount(gem) > 0 && smmMuseumSpareCopies(gem) > 0) {
+		float value = smmDCValue(gem);
+		return value > 0 && value < worth; // an unpriced gem is not spent
+	}
 	float average = smmSpendAveragePrice(gem);
 	if (average <= 0 || smmPriceCap(average) >= worth) return false;
 	return smmSpendGuardedBuy(1, gem, 0, why) > 0 && smmMuseumSpareCopies(gem) > 0;
@@ -391,7 +397,7 @@ void smmDCShop() {
 	foreach name, gemName in rows {
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
-		if (it == $item[none] || gem == $item[none]) continue;
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue; // not on sale today
 		string madeKey = "_smm.daily.crimboMade." + it.to_int();
 		float worth = smmDCValue(it);
 		int want = smmDCMakeToday(smmDCMuseumGap(it), smmDCCap(it, true), smmDGet(madeKey).to_int());
@@ -411,7 +417,7 @@ void smmDCShop() {
 	// chicken vapor to sell: 10 spare rubies for a copy worth more
 	item vapor = smmDCItem("chicken vapor");
 	item ruby = smmDCItem("Hell ruby");
-	if (vapor != $item[none] && ruby != $item[none]) {
+	if (vapor != $item[none] && ruby != $item[none] && sells_item(store, vapor) && smmDCValue(ruby) > 0) {
 		string madeKey = "_smm.daily.crimboMade." + vapor.to_int();
 		int want = smmDCMakeToday(smmDCMuseumGap(vapor), smmDCCap(vapor, true), smmDGet(madeKey).to_int());
 		int made = 0;
@@ -459,13 +465,16 @@ void smmDCStore() {
 		int list = smmDCListToday(min(item_amount(it), smmMuseumSpareCopies(it)), smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int());
 		if (list <= 0) continue;
 		string floorKey = "smm.daily.crimboListFloor." + it.to_int();
-		if (get_property(floorKey) == "") set_property(floorKey, smmDCValue(it).to_int().to_string());
-		int price = smmDCListPrice(smmDCMarket(it), get_property(floorKey).to_int());
+		boolean firstListing = get_property(floorKey) == "";
+		int listFloor = firstListing ? smmDCValue(it).to_int() : get_property(floorKey).to_int();
+		if (firstListing && listFloor <= 0) continue; // no price yet: the first listing waits for one
+		int price = smmDCListPrice(smmDCMarket(it), listFloor);
 		if (price <= 0) continue;
 		if (!put_shop(price, 0, list, it)) {
 			smmDLog(task, "NOTE", "could not list " + list + " " + name + " at " + price);
 			continue;
 		}
+		if (firstListing) set_property(floorKey, listFloor.to_string()); // kept only once a listing succeeded
 		smmDSet(listedKey, (smmDGet(listedKey).to_int() + list).to_string());
 		smmDLog(task, "NOTE", "listed " + list + " " + name + " at " + price);
 	}

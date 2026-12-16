@@ -207,10 +207,11 @@ string smmDCLBlock(boolean known, string trial, string stop, int rooms, int vein
 
 // The default macro: no abort lines, so a fight that goes wrong ends the
 // macro with the fight open and this script stops softly.
-string smmDCLDefaultMacro(int cocoonBelow) {
+// No in-fight healing: Cannelloni Cocoon is a noncombat skill, so every fight
+// starts healed instead (full HP in a hot room).
+string smmDCLDefaultMacro() {
 	return "if hasskill Sing Along;skill Sing Along;endif;"
 		+ "while !pastround 25;"
-		+ "if hpbelow " + max(1, cocoonBelow) + " && hasskill Cannelloni Cocoon;skill Cannelloni Cocoon;endif;"
 		+ "if hasskill Saucegeyser;skill Saucegeyser;endif;"
 		+ "if !hasskill Saucegeyser;attack;endif;"
 		+ "endwhile;";
@@ -218,7 +219,7 @@ string smmDCLDefaultMacro(int cocoonBelow) {
 
 // A macro that throws an item is not used: Crimbo items are Museum stock.
 boolean smmDCLMacroOk(string macro) {
-	return !create_matcher("(?i)(^|;)\\s*(use|item)\\s", macro).find() && !create_matcher("(?i)\\babort\\b", macro).find();
+	return !create_matcher("(?i)(^|[;\\n\\r])\\s*(use|item)\\s", macro).find() && !create_matcher("(?i)\\babort\\b", macro).find();
 }
 
 // What a won fight page shows.
@@ -367,7 +368,7 @@ void smmDCAsk() {
 		item it = smmDCItem(book);
 		boolean yes = smmConfirm("smmDaily: read a spare " + book + " now for its skill? A copy sells for about "
 			+ smmDCValue(it).to_int() + " Meat (no answer in a minute is no).", false);
-		smmDSet(kSmmDCGrimoiresOkKey, yes ? "true" : "false");
+		smmDSet(kSmmDCGrimoiresOkKey, yes ? book : "false"); // the yes covers this book only
 		smmDLog("ask.crimbo", "NOTE", "read " + book + ": " + (yes ? "yes" : "no"));
 	}
 	if (smmDCLWanted()) {
@@ -402,7 +403,7 @@ void smmDCLStop(string why, boolean problem) {
 
 string smmDCLMacro() {
 	string macro = smmDSetting("crimboMacro");
-	if (macro == "") macro = smmDCLDefaultMacro(smmDSettingInt("crimboHotStartHp"));
+	if (macro == "") macro = smmDCLDefaultMacro();
 	return macro;
 }
 
@@ -482,12 +483,15 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		return true; // no turn spent; smmDCLPick skips hot rooms from now on
 	}
 	int target = hot ? my_maxhp() : min(my_maxhp(), max(floor * 2, smmDSettingInt("crimboHotStartHp")));
-	if (my_hp() < target) smmSpendRestoreOwnedHP(target);
+	if (my_hp() < target && !smmSpendRestoreOwnedHP(target) && get_property("timesRested") == smmDGet("_smm.daily.crimboRested")) {
+		smmDCLStop("HP recovery failed (" + my_hp() + "/" + target + " HP)", true);
+		return false;
+	}
 	if (get_property("timesRested") != smmDGet("_smm.daily.crimboRested")) {
 		smmDCLStop("HP recovery used a free rest", true);
 		return false;
 	}
-	if (hot && (my_hp() < smmDSettingInt("crimboHotStartHp") || my_hp() * 100 < my_maxhp() * 95)) {
+	if (hot && (my_hp() < smmDSettingInt("crimboHotStartHp") || my_hp() < my_maxhp())) {
 		smmDCLStop("could not heal to full (" + my_hp() + "/" + my_maxhp() + " HP) before a hot fight", true);
 		return false;
 	}

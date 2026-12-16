@@ -61,11 +61,12 @@ void main() {
 	check(smmDSettingBool("crimboVapor") && smmDSettingBool("crimboGrimoires"), "both settings default to true");
 
 	// the grimoire gate: never read without today's yes
-	check(smmDCGrimoiresReadyFrom(false, "Grimoire of Wrath", "true") != "", "the setting off: never");
-	check(smmDCGrimoiresReadyFrom(true, "", "true") == "no unread spare sin grimoire", "no candidate: nothing to read");
+	check(smmDCGrimoiresReadyFrom(false, "Grimoire of Wrath", "Grimoire of Wrath") != "", "the setting off: never");
+	check(smmDCGrimoiresReadyFrom(true, "", "Grimoire of Wrath") == "no unread spare sin grimoire", "no candidate: nothing to read");
 	check(smmDCGrimoiresReadyFrom(true, "Grimoire of Wrath", "") != "", "not asked: not read");
 	check(smmDCGrimoiresReadyFrom(true, "Grimoire of Wrath", "false") != "", "answered no: not read");
-	check(smmDCGrimoiresReadyFrom(true, "Grimoire of Wrath", "true") == "", "answered yes: read");
+	check(smmDCGrimoiresReadyFrom(true, "Grimoire of Wrath", "Grimoire of Wrath") == "", "answered yes: read");
+	check(smmDCGrimoiresReadyFrom(true, "Grimoire of Gluttony", "Grimoire of Wrath") != "" && smmDCGrimoiresReadyFrom(true, "Grimoire of Wrath", "true") != "", "a yes covers only the book it named");
 	check(smmDCGrimoiresDone(), "offline there is nothing to read, so the task is done");
 
 	// the market rule: 0.7 x min(last-day average, median of 20); the pickaxe 0.9 x last day
@@ -144,10 +145,11 @@ void main() {
 	check(smmDCLBlock(true, "true", "", 0, 2, 5) == "", "veins alone are enough");
 
 	// the macro and the fight page
-	string macro = smmDCLDefaultMacro(3200);
-	check(macro.contains_text("hpbelow 3200") && macro.contains_text("Cannelloni Cocoon") && macro.contains_text("Saucegeyser"), "the default macro heals and kills");
+	string macro = smmDCLDefaultMacro();
+	check(!macro.contains_text("Cannelloni Cocoon") && macro.contains_text("Saucegeyser"), "the default macro kills and casts no noncombat heal");
 	check(smmDCLMacroOk(macro), "and has no abort line and throws nothing");
 	check(!smmDCLMacroOk("abort hppercentbelow 20;attack;") && !smmDCLMacroOk("use Hell nostril;attack;") && !smmDCLMacroOk("attack;item cursed top;"), "an abort or an item in a custom macro is refused");
+	check(!smmDCLMacroOk("attack\nuse Hell nostril") && !smmDCLMacroOk("attack\r\n  item cursed top") && smmDCLMacroOk("attack\nskill Saucegeyser"), "commands on separate lines are checked too");
 	check(smmDCLWon("<!--WINWINWIN-->") && !smmDCLWon("You lose."), "a won fight");
 	int [string] got = smmDCLAcquired("You acquire an item: <b>Crimbonium pickaxe</b></td>You acquire Hell diamond (3)<br>You acquire an item: <b>inflammable leaf</b> (2)<");
 	check(got["Crimbonium pickaxe"] == 1 && got["Hell diamond"] == 3 && got["inflammable leaf"] == 2, "acquired items: " + smmDCLAcquiredText(got));
