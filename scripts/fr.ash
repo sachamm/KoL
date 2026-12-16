@@ -71,7 +71,12 @@ void getFantasyrealmQuest() {
 // macro's 10% HP line in round 4 (issue #344). Weigh resistance heavily, and
 // enter every swamp fight on full HP: on 2026-12-13 the failing fight started
 // on HP left over from the one before.
-int kFRSwampResWeight = 10;
+// Weight per level of stench resistance. Mainstat scores per stat point
+// (tens to hundreds per slot), so 100 lets +1 to +3 res outweigh it.
+int kFRSwampResWeight = 100;
+string frSwampMaxString() {
+	return "-ml, " + kFRSwampResWeight + " stench res, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;";
+}
 int frFightHpFloor(location frloc, int maxhp) {
 	return frloc == $location[The Putrid Swamp] ? maxhp : 0;
 }
@@ -104,7 +109,7 @@ void dressForFRZone(location frloc) {
 			break;
 
 		case $location[The Putrid Swamp]: // swamp monster
-			maxString = "-ml, " + kFRSwampResWeight + " stench res, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;";
+			maxString = frSwampMaxString();
 			automate_dressup(frloc, "mainstat", "none", maxString);
 			smmRestoreMP(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
 			break;
