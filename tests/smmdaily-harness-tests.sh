@@ -255,7 +255,8 @@ ln -sf /nonexistent/dangling/file "$MOCK_RT/data/dangling.txt" 2>/dev/null || tr
 out="$(SMM_TEST_JOBS=04 run_harness)"
 rc=$?
 if [ "$rc" -eq 0 ] \
-	&& [ "$(grep -c '^ok: ' <<<"$out")" -eq 127 ] \
+	&& grep -q '^PASS smmdaily-tests$' <<<"$out" \
+	&& [ "$(grep -c '^ok: ' <<<"$out")" -ge 127 ] \
 	&& [ "$(cat "$MOCK_RT/data/user_note.txt")" = "KEEP_DATA" ] \
 	&& [ "$(cat "$MOCK_RT/relay/user_relay.ash")" = "KEEP_RELAY" ] \
 	&& [ "$(cat "$TMP/sentinel.txt")" = "SENTINEL_TARGET" ]; then
@@ -265,11 +266,11 @@ else
 	tail -15 <<<"$out"
 fi
 
-# 4. Serial mode (SMM_TEST_JOBS=1) passes all 127 checks
+# 4. Serial mode (SMM_TEST_JOBS=1) passes all checks
 out="$(SMM_TEST_JOBS=1 run_harness)"
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$(grep -c '^ok: ' <<<"$out")" -eq 127 ]; then
-	pass "SMM_TEST_JOBS=1 passes all 127 checks"
+if [ "$rc" -eq 0 ] && grep -q '^PASS smmdaily-tests$' <<<"$out" && [ "$(grep -c '^ok: ' <<<"$out")" -ge 127 ]; then
+	pass "SMM_TEST_JOBS=1 passes all checks"
 else fail "SMM_TEST_JOBS=1 failed (rc=$rc)"; fi
 
 # 5. Missing END marker fails its case while subsequent cases in the same shard still pass
@@ -339,8 +340,10 @@ wait "$p1"; rc1=$?
 wait "$p2"; rc2=$?
 leftovers="$(find "$MOCK_RT" -maxdepth 1 -name '.work-*' | wc -l)"
 if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$leftovers" -eq 0 ] \
-	&& [ "$(grep -c '^ok: ' "$TMP/conc1.out")" -eq 127 ] \
-	&& [ "$(grep -c '^ok: ' "$TMP/conc2.out")" -eq 127 ]; then
+	&& grep -q '^PASS smmdaily-tests$' "$TMP/conc1.out" \
+	&& grep -q '^PASS smmdaily-tests$' "$TMP/conc2.out" \
+	&& [ "$(grep -c '^ok: ' "$TMP/conc1.out")" -ge 127 ] \
+	&& [ "$(grep -c '^ok: ' "$TMP/conc2.out")" -ge 127 ]; then
 	pass "concurrent invocations sharing SMM_TEST_RUNTIME both pass cleanly"
 else fail "concurrent invocations failed (rc1=$rc1 rc2=$rc2 leftovers=$leftovers)"; fi
 

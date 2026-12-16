@@ -9,6 +9,7 @@ record SmmMuseumGoal {
     int first;
     int first_minimum;
     int tenth;
+    int keep; // copies kept from being spent: first, or first place + 50% for a scarce item
 };
 
 SmmMuseumGoal [item] smmMuseumGoals;
@@ -48,6 +49,8 @@ SmmMuseumGoal smmMuseumGoal(item it) {
     goal=smmMuseumBounds(rankings,my_name(),buffer_size);
     // Nobody displays it: there is no list, but the targets are known.
     if (!goal.known && smmMuseumNobodyHas(it)) { goal.known=true; goal.first=buffer_size; goal.first_minimum=1; goal.tenth=1; }
+    // Untradeable and uncraftable: keep first place + 50% (KoLUtils smmMuseumScarceTarget, Sacha 2026-12-15).
+    goal.keep=goal.known && smmMuseumScarce(it) ? smmMuseumScarceTarget(goal.first,goal.first_minimum-1) : goal.first;
     smmMuseumGoals[it]=goal;
     return goal;
 }
@@ -103,7 +106,7 @@ float smmMuseumMoney(item it, int quantity, float sale, float replacement) {
 float smmMuseumInput(item it, int quantity, float sale, float replacement) {
     if (!smmMuseumEnabled() || !is_displayable(it)) return quantity*sale;
     SmmMuseumGoal goal=smmMuseumGoal(it);
-    int surplus=goal.known ? max(0,smmMuseumDisplay(it)+smmMuseumStock(it)-goal.first) : 0;
+    int surplus=goal.known ? max(0,smmMuseumDisplay(it)+smmMuseumStock(it)-max(goal.first,goal.keep)) : 0;
     int needed=max(0,quantity-surplus);
     if (needed>0 && replacement<=0) return 1000000000.0;
     return (quantity-needed)*sale+needed*max(sale,replacement);

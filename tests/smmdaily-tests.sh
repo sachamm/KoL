@@ -523,7 +523,7 @@ ASH_TESTS=(
 	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
-	smmSwordLeftoverTest smmAuditCalibrationTest
+	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -648,7 +648,7 @@ else pass "run scripts use encounter-specific HP targets"; fi
 # and choiceAdventur312 did, 2026-12-10). Exempt: names starting smm or _smm,
 # garbo's own, the per-choice choiceAdventureN settings, settings Sacha sets
 # by hand (user_props) and older script-owned names (script_props).
-user_props="dressupGlobalTweakString"
+user_props="dressupGlobalTweakString freecandy_treatOutfit"
 script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone _floundryFishingSpots" # gbc.ash, fr.ash and smmUtils.ash keep these
 prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
 prop_names() { # prop_names <regex>: the quoted name in each match
@@ -834,7 +834,7 @@ else fail "smmdaily plan did not list the whole day"; show_case_tail plan misc 2
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
@@ -889,7 +889,7 @@ needed="$(grep -o 'pref:[A-Za-z_]*' "$REPO/scripts/smmDailyTasks.ash" | cut -d: 
 read_directly="$(grep -oh 'get_property("[A-Za-z_]*")' $NEW | cut -d'"' -f2)"
 heartstone="$(grep -o 'return "heartstone[A-Za-z]*Unlocked"' "$REPO/scripts/smmHeartstone.ash" | cut -d'"' -f2)"
 [ "$(wc -w <<<"$heartstone")" -eq 6 ] || { fail "smmHeartstone.ash should name six unlock preferences"; missing=1; }
-smmdaily_prefs="$(printf '%s\n' $audited $needed $read_directly $heartstone | sort -u | grep -vE '^(_smm|smm|_garbo|garbo|pref$|_fantasyRealmDone$)' || true)"
+smmdaily_prefs="$(printf '%s\n' $audited $needed $read_directly $heartstone | sort -u | grep -vE '^(_smm|smm|_garbo|garbo|freecandy_|pref$|_fantasyRealmDone$)' || true)"
 missing_prefs="$(comm -23 <(printf '%s\n' "$smmdaily_prefs") <(printf '%s\n' "$defaults_sorted") | grep -v '^$' || true)"
 for pref in $missing_prefs; do
 	fail "KoLmafia r$REVISION has no preference called $pref"

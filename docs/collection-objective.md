@@ -19,6 +19,8 @@ Meat is purchasing power for this objective. An action can be productive by gene
 
 Owned copies are never free while the Museum still needs them. `smmMuseumSpareCopies(item)` counts the copies beyond the #1 target (with buffer); only those may be spent, and an item without a usable ranking snapshot has none. `smmMuseumOwnedValue(item, quantity)` prices spending copies: spare copies at what they could otherwise be turned into (`smmItemLiquidValue` from `smmValue.ash`: mall, conversion or autosell), needed copies at their replacement price (`smm.IR.museumCopyValue.<item ID>`, else the mall price). An untradeable needed copy with no explicit value is effectively priceless and is never spent.
 
+Untradeable items that no recipe makes can never be replaced, so they are held longer (Sacha, 2026-12-15): they stay in the Display Case or in reserve until we hold first place with 50% to spare, that is 1.5x the count that takes first place (strongest other collection + 1), and never less than the usual #1 target. Only copies above that may be used. KoLUtils `smmMuseumKeepTarget` applies this in `smmMuseumReservedCopies` (every `museumSafe*` guard and `smmMuseumSpareCopies`), and `SmmMuseumGoal.keep` applies it in `smmMuseumInput`.
+
 Making a new copy always costs its inputs, even after #1: `smmItemValue` prices an item that can't be bought by what it is made from (FantasyRealm mead = 100 Rubees x the value of a Rubee).
 
 `diet.ash` follows this: owned untradeable food, drink and spleen items are limited to spare copies, and a bought item is bought fresh instead of eating a reserved copy.
