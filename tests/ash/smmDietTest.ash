@@ -1085,7 +1085,23 @@ void testSynthesisGreedAndTurngen() {
 	DietItem [int] staleRestrict = {staleSynth};
 	smmDietRestrictToOwned(staleRestrict, "spareCustom", "liveOwnedCustom");
 	check(count(staleRestrict) == 0, "owned fallback drops Greed when all tradeable pairs exceed effectValue live");
-	clear(testLiveOwnedPrices);
+	// 3 abundant tradeable candies in one compatibility class: first 2 spike live (100/200 -> 50k), 3rd stays 300
+	item [int] threeSame;
+	foreach it in $items[] {
+		if (it.candy_type == "complex" && it != greedB && is_tradeable(it)
+			&& sweet_synthesis_result(it, greedB) == $effect[Synthesis: Greed] && count(threeSame) < 3)
+			threeSame[count(threeSame)] = it;
+	}
+	if (count(threeSame) == 3) {
+		clear(smmDietPriceCache); clear(testCustomSpares); clear(testLiveOwnedPrices);
+		smmDietPriceCache[greedB] = toyPrice(500.0, false); testCustomSpares[greedB.name] = 5; testLiveOwnedPrices[greedB] = 500.0;
+		smmDietPriceCache[threeSame[0]] = toyPrice(100.0, false); testCustomSpares[threeSame[0].name] = 5; testLiveOwnedPrices[threeSame[0]] = 50000.0;
+		smmDietPriceCache[threeSame[1]] = toyPrice(200.0, false); testCustomSpares[threeSame[1].name] = 5; testLiveOwnedPrices[threeSame[1]] = 50000.0;
+		smmDietPriceCache[threeSame[2]] = toyPrice(300.0, false); testCustomSpares[threeSame[2].name] = 5; testLiveOwnedPrices[threeSame[2]] = 300.0;
+		SmmDietSynthPair repruned = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 5, 27000.0, "spareCustom", "liveOwnedCustom");
+		check(repruned.ok && (repruned.a == threeSame[2] || repruned.b == threeSame[2]), "re-pruning after live jump recovers 3rd same-class candy");
+	}
+	clear(testLiveOwnedPrices); clear(testCustomSpares); clear(smmDietPriceCache);
 
 	// Unpriced tradeable complex candy returns 0.0 and is skipped; untradeable still uses liquid/autosell
 	item tradeableUnpriced = $item[none]; item untradeableComplex = $item[none];

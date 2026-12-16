@@ -1932,6 +1932,10 @@ SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excl
 				}
 			}
 			if (!changed) break;
+			item [int] liveComplex;
+			foreach idx, it in allComplex if ((prices contains it) && prices[it] > 0.0) liveComplex[count(liveComplex)] = it;
+			sort liveComplex by prices[value];
+			candidates = smmDietPruneSynthCandidates(liveComplex, ownedOnly, spares, wantCasts);
 			pair = smmDietPickSynthesisPair(candidates, prices, ownedOnly, spares, eff, wantCasts, valuePerCast);
 		}
 		if (pair.ok && ((is_tradeable(pair.a) && !(verified contains pair.a)) || (is_tradeable(pair.b) && !(verified contains pair.b)))) {
