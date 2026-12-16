@@ -3082,6 +3082,7 @@ boolean timeSpinnerFightReady(monster foe) {
 		return false;
 	}
 	smmDPrepareMonster(foe);
+	if (my_mp() < goal) smmDOwnedMP(goal);
 	if (my_mp() < goal) {
 		print("Time-Spinner: " + my_mp() + " MP after healing, " + goal + " needed; skipping the fights left", "orange");
 		return false;
@@ -3100,11 +3101,13 @@ void burnTimeSpinnerWayBackInTime() {
 	cli_execute("uneffect ode");
 	buffIfNeededWithUneffect($skill[Jackasses' Symphony of Destruction], 11);
 	// Spend MP above the fight's need now: the low-stat outfit's small max MP
-	// would throw the rest away.
-	burnMP(-(kTimeSpinnerFightCasts * mp_cost($skill[Saucestorm]) + timeSpinnerHealMP()));
+	// would throw the rest away. (The outfit keeps mp at 0.1: a bigger weight
+	// would outweigh -mys and raise Krakrox's stats.)
+	// Base costs: -MP cost gear worn now may come off in the fight outfit.
+	burnMP(-(kTimeSpinnerFightCasts * max(6, mp_cost($skill[Saucestorm])) + max(timeSpinnerHealMP(), have_skill($skill[Cannelloni Cocoon]) ? 20 : 0)));
 
 	clearAutomateDressup();
-	dressup($location[none], "0.1 hp", "default", "-mys, -mus, -mox, -ml, 1 mp, -equip wristwatch of the white knight");
+	dressup($location[none], "0.1 hp", "default", "-mys, -mus, -mox, -ml, 0.1 mp, -equip wristwatch of the white knight");
 
 	int fights = timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed")));
 	for i from 1 to fights {
