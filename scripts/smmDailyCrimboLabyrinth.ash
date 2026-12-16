@@ -339,7 +339,12 @@ int smmDCLRoomCapOf(SmmDCLRoom room) {
 	if (!(places contains place)) return 0;
 	item it = smmDCItem(places[place].item);
 	if (it == $item[none]) return 0;
-	return smmDCLRoomCap(smmDCMuseumGap(it), smmDCCap(it, false), smmDCLRate(smmDCLDrops[place], smmDCLFights[place]));
+	// fixed for the day at its first use: fights already counted against it
+	// also shrank the Museum gap, so recomputing would count that progress twice
+	string capKey = "_smm.daily.crimboRoomCap." + place;
+	if (smmDGet(capKey) == "")
+		smmDSet(capKey, smmDCLRoomCap(smmDCMuseumGap(it), smmDCCap(it, false), smmDCLRate(smmDCLDrops[place], smmDCLFights[place])).to_string());
+	return smmDGet(capKey).to_int();
 }
 
 int smmDCLSpent() { return smmDGet(kSmmDCLTurnsKey).to_int(); }
