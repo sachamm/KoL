@@ -1214,6 +1214,25 @@ void testSynthesisGreedAndTurngen() {
 		&& count(ownedSharedList) == 2 && ownedSharedList[1].limit == 1,
 		"mixed-ownership shared candy shortage (2 direct + 3 owned synth > 3 spares) tightens synth limit to 1");
 
+	// Regression: Sweet Synthesis inventory/reserve readiness with closet/storage spares
+	// and Museum-reserved copies in closet/storage (no double-subtraction against inventory).
+	check(smmDietSynthCandyReady(1, 1, 1), "1 bought/spare candy in inventory with 1 Museum reserve in closet/storage is ready");
+	check(smmDietSynthCandyReady(2, 2, 2), "same-candy pair with 2 in inventory and 2 spares is ready");
+	check(!smmDietSynthCandyReady(0, 2, 1), "spares sitting only in closet/storage (0 in inventory) are not ready until pulled");
+	check(!smmDietSynthCandyReady(1, 0, 1), "1 Museum-reserved copy in inventory with 0 spares is refused");
+	check(smmDietSynthPullAmount(0, 2, 1) == 1 && smmDietSynthPullAmount(1, 2, 2) == 1,
+		"pull helper computes exact shortfall when spares cover need");
+	check(smmDietSynthPullAmount(1, 1, 1) == 0 && smmDietSynthPullAmount(0, 0, 1) == 0,
+		"pull helper pulls 0 when inventory is already ready or spares are insufficient");
+
+	// Regression: owned synthesis pair comparison prefers higher capped net value (and cheaper tie)
+	check(smmDietOwnedPairBetter(15, 2000.0, 15, 500.0, 15, 27000.0),
+		"when both owned pairs satisfy wantCasts, cheaper opportunity-cost pair wins");
+	check(!smmDietOwnedPairBetter(15, 500.0, 20, 2000.0, 15, 27000.0),
+		"extra raw spares above wantCasts (20 vs 15) do not justify switching to a pricier pair");
+	check(smmDietOwnedPairBetter(1, 500.0, 15, 2000.0, 15, 27000.0),
+		"abundant pair (15 casts) beats scarce 1-cast pair on total net value");
+
 	// Same check via smmDietFitPlan end-to-end: replans strictly within the 3 shared spares
 	clear(dietConsumables);
 	smmDietAdd(directPecan);

@@ -372,7 +372,7 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 	int turnBudget = smmDLYachtzeeTurnBudgetNow();
 	int breatheTurns = smmDLYachtzeeBreatheTurnsNow();
 	int spares = (hasCharter || hasToday) ? 0 : smmDLYachtzeeSpareTickets();
-	boolean buyAllowed = smmDGet("smm.daily.buyFence") == "";
+	boolean buyAllowed = can_interact() && smmDGet("smm.daily.buyFence") == "";
 	int spendBudget = smmSpendStarted() ? smmSpendBudget() : -1;
 	float price = 0.0;
 	float avg = 0.0;
