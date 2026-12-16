@@ -434,6 +434,12 @@ void main() {
  SmmDLYachtzeePlan yCombatTight = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 10, 8, 10, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
  check(!yCombatTight.active && yCombatTight.usable == 4,
   "8 combat-dependent forces with only 8 turns fit 4 pairs (180k vs 120k Rift + 200k ticket) and refuse ticket");
+ SmmDLYachtzeePlan yCombatFishy = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 8, 16, 10000, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
+ check(!yCombatFishy.active && yCombatFishy.usable == 4,
+  "8 combat-dependent forces with 8 Fishy turns and 16 adventures fit 4 pairs and refuse 200k ticket");
+ SmmDLYachtzeePlan yCombatBreathe = smmDLYachtzeeEvaluate(true, true, true, false, false, 0, 8, 20, 16, 8, 0, true, -1, 200000, 200000, 300000, 45000, 15000);
+ check(!yCombatBreathe.active && yCombatBreathe.usable == 4,
+  "8 combat-dependent forces with 8 temporary breathing turns and 16 adventures fit 4 pairs and refuse 200k ticket");
 
  // Buy fence disables closed-beach ticket purchase when 0 spares are owned, but still allows owned spares and charters
  SmmDLYachtzeePlan yFenced = smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 14, true, 0, false, 200000, 200000, 300000, 45000, 15000);

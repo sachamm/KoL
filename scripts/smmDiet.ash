@@ -1936,6 +1936,10 @@ boolean smmDietResolveSharedOwnedShortage(int [string] units, DietItem [int] con
 	return adjusted;
 }
 
+boolean smmDietUsesOwnedSpares(DietItem e) {
+	return (e.type != "" || smmDietIsChocolate(e.name)) && e.speakeasy == 0;
+}
+
 // Takes everything that costs Meat off the list: an entry with spare owned
 // copies is limited to them, and any other priced entry is removed, as are
 // speakeasy drinks and sausages that would have to be ground.
@@ -1969,7 +1973,7 @@ void smmDietRestrictToOwned(DietItem [int] consumables, string spareFn) {
 		}
 		boolean cash = smmDietCashPrice(e) > 0;
 		if (!cash && (e.owned || !(e.price > 0))) continue;
-		int spare = (e.type != "" || smmDietIsChocolate(e.name)) && e.speakeasy == 0 ? smmDietSpareOf(spareFn, e.name) : 0;  // helpers are bought or left out
+		int spare = smmDietUsesOwnedSpares(e) ? smmDietSpareOf(spareFn, e.name) : 0;  // helpers are bought or left out
 		if (e.free >= 0) spare = e.free;  // sausages: made already, or covered by the grinder's Meat
 		if (spare > 0) {
 			e.limit = e.limit != 0 ? min(e.limit, spare) : spare;
@@ -2163,7 +2167,7 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 			continue;  // not a mall purchase
 		}
 		float average = smmDietAverageSalePrice(it);
-		int spare = e.type != "" ? max(0, smmDietSpareCopies(it)) : 0;  // helpers are bought or left out
+		int spare = smmDietUsesOwnedSpares(e) ? max(0, smmDietSpareCopies(it)) : 0;  // helpers are bought or left out
 		string rule = smmDietAverageRule(live.price, average, spare);
 		if (rule == "buy") {
 			smmDietSyncCandyPrice(e.name, live.price);

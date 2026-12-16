@@ -1046,10 +1046,13 @@ void testSynthesisGreedAndTurngen() {
 	SmmDietSynthPair oppReject = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom");
 	check(!oppReject.ok, "owned synthesis fallback refuses to burn 50k candy for a 27k Synthesis: Greed cast");
 
-	// Budget fallback retains owned spare copies of typeless turngen items (extra time, clock)
+	// Budget fallback and live price refresh retain owned spare copies of typeless turngen items (extra time, clock)
 	testCustomSpares["extra time"] = 2;
 	DietItem [int] turngenRestrict;
 	turngenRestrict[0] = toy("extra time", 0, "", 0, 0, 0, 6000);
+	check(smmDietUsesOwnedSpares(turngenRestrict[0]) && smmDietUsesOwnedSpares(toy("clock", 0, "", 0, 0, 0, 4000))
+		&& !smmDietUsesOwnedSpares(toy("whet stone", 0, "", 0, 0, 0, 2000)),
+		"extra time and clock count owned spares in both live refresh and zero-budget restriction, while helpers stay bought");
 	smmDietRestrictToOwned(turngenRestrict, "spareCustom");
 	check(count(turngenRestrict) == 1 && turngenRestrict[0].owned && turngenRestrict[0].limit == 2,
 		"zero-budget restrict retains already-owned extra time spares (limit 2) instead of dropping typeless turngen");

@@ -180,8 +180,12 @@ SmmDLYachtzeePlan smmDLYachtzeeEvaluate(boolean enabled, boolean garboPending, b
 	if (plan.forces <= 0) { plan.reason = "no forced noncombats left"; return plan; }
 	if (plan.fishy <= 0) { plan.reason = "no Fishy turns available for Yachtzee"; return plan; }
 	int turnUsable = smmDLYachtzeeUsableForTurns(direct, combat, turnBudget);
+	int fishyUsable = smmDLYachtzeeUsableForTurns(direct, combat, plan.fishy);
+	int breatheUsable = smmDLYachtzeeUsableForTurns(direct, combat, breatheTurns);
 	if (turnUsable <= 0) { plan.reason = "not enough adventures left for Yachtzee"; return plan; }
-	plan.usable = min(plan.forces, min(plan.fishy, min(turnUsable, breatheTurns)));
+	if (fishyUsable <= 0) { plan.reason = "not enough Fishy turns left for Yachtzee"; return plan; }
+	if (breatheUsable <= 0) { plan.reason = "not enough underwater breathing turns left for Yachtzee"; return plan; }
+	plan.usable = min(plan.forces, min(fishyUsable, min(turnUsable, breatheUsable)));
 	// Deferring forced.nc surrenders the Shadow Rift baseline on the entire
 	// deferred force pool; Yachtzee must beat that full baseline even if only
 	// a subset of forces have Fishy / turns / underwater breathing.
