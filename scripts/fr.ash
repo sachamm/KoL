@@ -64,6 +64,23 @@ void getFantasyrealmQuest() {
 
 
 
+// The swamp monster hits with physical + stench damage (monsters.txt: Atk 120,
+// EA stench) and Saucestorm needs 4-5 rounds. With stench res at weight 1 the
+// maximizer chose a daily shirt over the Dragonscale breastplate (+3 all res)
+// on 2026-12-15: hits went from 147-165 to 259 and the run stopped below the
+// macro's 10% HP line in round 4 (issue #344). Weigh resistance heavily, and
+// enter every swamp fight on full HP: on 2026-12-13 the failing fight started
+// on HP left over from the one before.
+// Weight per level of stench resistance. Mainstat scores per stat point
+// (tens to hundreds per slot), so 100 lets +1 to +3 res outweigh it.
+int kFRSwampResWeight = 100;
+string frSwampMaxString() {
+	return "-ml, " + kFRSwampResWeight + " stench res, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;";
+}
+int frFightHpFloor(location frloc, int maxhp) {
+	return frloc == $location[The Putrid Swamp] ? maxhp : 0;
+}
+
 void dressForFRZone(location frloc) {
 	if (frZoneFinished(frloc)) return;
 	string maxString;
@@ -92,7 +109,7 @@ void dressForFRZone(location frloc) {
 			break;
 
 		case $location[The Putrid Swamp]: // swamp monster
-			maxString = "-ml, stench res, equip fantasyrealm g. e. m., equip LyleCo premium monocle, equip LyleCo premium magnifying glass, -equip Kramco Sausage-o-Matic&trade;";
+			maxString = frSwampMaxString();
 			automate_dressup(frloc, "mainstat", "none", maxString);
 			smmRestoreMP(min(my_maxmp(), mp_cost($skill[Saucestorm]) * 10 + mp_cost($skill[Cannelloni Cocoon]) * 5));
 			break;
@@ -275,6 +292,8 @@ void grindFRZone(location frloc, int endChoice, string wearForChoice) {
 	int tries = advToDo + 3;
 	int emptyVisits = 0;
 	while (advToDo > 0 && tries > 0) {
+		int hpFloor = frFightHpFloor(frloc, my_maxhp());
+		if (hpFloor > 0) smmDCombatPrepare(frloc, hpFloor);
 		smmZoneRequest(frloc, 20);
 
 		if (handling_choice()) // might get a choice sooner than we expect if we're in a boss zone
