@@ -144,10 +144,11 @@ void smmDCVapor() {
 			else way = "owned";
 		}
 	}
-	if (way == "mall" && item_amount(vapor) == 0)
-		smmSpendGuardedBuy(1, vapor, 0, "chicken vapor: +5 adventures");
-	if (item_amount(vapor) == 0) {
-		smmDLog(task, "NOTE", "no chicken vapor to use");
+	// Only the owned way may use a copy already held: the mall way must bring
+	// in a new one, or it would eat a copy the Museum keeps.
+	if (way == "mall" && smmSpendGuardedBuy(1, vapor, 0, "chicken vapor: +5 adventures") > 0) way = "owned";
+	if (way != "owned" || item_amount(vapor) == 0) {
+		smmDLog(task, "NOTE", "no chicken vapor to use (" + (way == "" ? "no way left" : way + " failed") + ")");
 		smmDSet(kSmmDCVaporKey, smmDEpoch());
 		return;
 	}
