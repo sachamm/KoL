@@ -105,18 +105,27 @@ copy_files() {
 }
 find "${RUNTIME:?}/scripts" -maxdepth 1 \( -type f -o -type l \) -delete \
 	|| { echo "Could not clean $RUNTIME/scripts."; exit 2; }
+# Copy one source group per invocation so later sources can override earlier
+# basenames cleanly (GNU cp rejects duplicate basenames within a single call).
+copy_files "$RUNTIME/scripts" "$REPO"/scripts/*
+copy_files "$RUNTIME/scripts" "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js
+copy_files "$RUNTIME/scripts" "$KOLUTILS"/scripts/*.ash
 copy_files "$RUNTIME/scripts" \
-	"$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js "$KOLUTILS"/scripts/*.ash \
-	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" "$RUNTIME/ext/Bastille/scripts/bastille.ash"
-ln -sf "$RUNTIME"/ext/Bastille/relay/* "$RUNTIME/relay/"
-ln -sf "$RUNTIME"/ext/Choice-Override/relay/* "$RUNTIME/relay/"
-ln -sf "$RUNTIME"/ext/Bastille/data/* "$RUNTIME/data/"
-# Copies, so a test that writes a data file can't write through a link into
-# the working tree.
+	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" \
+	"$RUNTIME/ext/Bastille/scripts/bastille.ash"
+
+# Fresh copies (not symlinks) for relay/ and data/ so stale dangling links from
+# older runs cannot break worker staging and tests cannot write into the tree.
+rm -rf "${RUNTIME:?}/relay" "${RUNTIME:?}/data" \
+	&& mkdir -p "$RUNTIME/relay" "$RUNTIME/data" \
+	|| { echo "Could not reset $RUNTIME/relay and $RUNTIME/data."; exit 2; }
+copy_files "$RUNTIME/relay" "$RUNTIME"/ext/Bastille/relay/*
+copy_files "$RUNTIME/relay" "$RUNTIME"/ext/Choice-Override/relay/*
+copy_files "$RUNTIME/data" "$RUNTIME"/ext/Bastille/data/*
 for f in "$REPO"/data/*; do
 	[ -e "$f" ] || continue
 	rm -rf "$RUNTIME/data/$(basename "$f")"
-	cp -R "$f" "$RUNTIME/data/"
+	cp -R "$f" "$RUNTIME/data/" || { echo "Could not stage $f into $RUNTIME/data."; exit 2; }
 done
 
 # Native user preferences are unavailable logged out. Compile the production
@@ -166,21 +175,29 @@ rm -rf "$WORK_ROOT"
 mkdir -p "$WORK_ROOT/batches" "$WORK_ROOT/cases" "$WORK_ROOT/logs"
 SCHEDULED_TESTS_FILE="$WORK_ROOT/scheduled-tests.txt"
 : > "$SCHEDULED_TESTS_FILE"
-ALL_WORKER_PIDS=()
 ACTIVE_PIDS=()
+
+remove_active_pid() {
+	local target="$1" next=() p
+	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
+		[ "$p" = "$target" ] || next+=("$p")
+	done
+	ACTIVE_PIDS=("${next[@]+"${next[@]}"}")
+}
 
 cleanup_workers() {
 	local p
-	for p in "${ALL_WORKER_PIDS[@]+"${ALL_WORKER_PIDS[@]}"}"; do
+	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
 		wait "$p" 2>/dev/null || true
 	done
+	ACTIVE_PIDS=()
 	rm -rf "$WORK_ROOT"
 }
 cleanup_on_signal() {
 	trap - EXIT
 	: > "$WORK_ROOT/cancelled"
 	local p jpid jf
-	for p in "${ALL_WORKER_PIDS[@]+"${ALL_WORKER_PIDS[@]}"}"; do
+	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
 		kill "$p" 2>/dev/null || true
 	done
 	for jf in "$WORK_ROOT"/logs/*.java.pid; do
@@ -218,8 +235,8 @@ prepare_worker_dir() {
 	local wdir="$1"
 	mkdir -p "$wdir" && \
 		cp -R "$RUNTIME/scripts" "$wdir/scripts" && \
-		cp -RL "$RUNTIME/data" "$wdir/data" && \
-		cp -RL "$RUNTIME/relay" "$wdir/relay"
+		cp -R "$RUNTIME/data" "$wdir/data" && \
+		cp -R "$RUNTIME/relay" "$wdir/relay"
 }
 
 supports_wait_n() {
@@ -306,7 +323,6 @@ launch_batch_worker() { # launch_batch_worker <worker> [tz]
 	) </dev/null >/dev/null 2>&1 &
 	pid=$!
 	printf '%s\n' "$pid" > "$WORK_ROOT/logs/$worker.pid"
-	ALL_WORKER_PIDS+=("$pid")
 	ACTIVE_PIDS+=("$pid")
 }
 
@@ -346,7 +362,6 @@ launch_file_worker() { # Match the production --CLI command-file abort semantics
 	) </dev/null >/dev/null 2>&1 &
 	pid=$!
 	printf '%s\n' "$pid" > "$WORK_ROOT/logs/$worker.pid"
-	ALL_WORKER_PIDS+=("$pid")
 	ACTIVE_PIDS+=("$pid")
 }
 
@@ -415,6 +430,8 @@ finish_worker() {
 	if [ -f "$WORK_ROOT/logs/$worker.pid" ]; then
 		pid="$(cat "$WORK_ROOT/logs/$worker.pid")"
 		wait "$pid" 2>/dev/null || true
+		remove_active_pid "$pid"
+		rm -f "$WORK_ROOT/logs/$worker.pid"
 	fi
 	if [ -f "$WORK_ROOT/batches/$worker.in" ]; then
 		split_worker_output "$worker"
@@ -867,7 +884,7 @@ else pass "smm.daily.runner is not shared"; fi
 # monster section above the class line (25) must be in the table at its value,
 # and no global prefix line may be above 25.
 ccs_lines="$(awk '/^\[/{sec=$0; sub(/^\[ */,"",sec); sub(/ *\]$/,"",sec)} /abort hppercentbelow/{match($0,/[0-9]+/); print sec "|" substr($0,RSTART,RLENGTH)}' "$REPO/ccs/unrestricted.ccs" | grep -v "^this is to make sure")"
-policy_lines="$(sed -nE 's/^\t"([^"]+)": ([0-9]+),$/\1|\2/p' "$REPO/scripts/smmDailyPolicy.ash")"
+policy_lines="$(sed -nE 's/^[[:blank:]]+"([^"]+)": ([0-9]+),$/\1|\2/p' "$REPO/scripts/smmDailyPolicy.ash")"
 abort_errs="$(awk -F'|' '
 	FNR == NR {
 		if ($1 == "") next
