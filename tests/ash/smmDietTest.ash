@@ -1227,16 +1227,29 @@ void testSynthesisGreedAndTurngen() {
 	smmDietAdd(synth);
 	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
 
+	// Unpriced tradeable chocolates/turngen must never be admitted as owned=true at autosell;
+	// untradeable chocolates (LOV Extraterrestrial Chocolate) still enter as owned-only.
+	check(smmDietAllowOwnedHelper($item[LOV Extraterrestrial Chocolate], true)
+		&& !smmDietAllowOwnedHelper($item[extra time], true)
+		&& !smmDietAllowOwnedHelper($item[clock], true)
+		&& !smmDietAllowOwnedHelper($item[fancy chocolate], true)
+		&& smmDietAllowOwnedHelper($item[extra time], false),
+		"smmDietAllowOwnedHelper admits untradeable owned chocolates while rejecting unpriced tradeable chocolates/turngen");
+
 	// Regression: live refresh flipping a previously buyable synthesis candy to owned-only
-	// clamps cap to spares (or drops when spares are insufficient) and enforces Pricegun cap.
-	SmmDietSynthCandyUpdate flipDiff = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, true, 0, 0.0, 3, false);
+	// rejects unpriced tradeable candies (never burns at autosell), while untradeable candies
+	// clamp cap to spares (or drop when spares are insufficient), and enforces Pricegun cap.
+	SmmDietSynthCandyUpdate flipTradeable = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, true, 0, 0.0, 3, false);
+	check(flipTradeable.drop && !flipTradeable.flippedOwned,
+		"out-of-stock tradeable synth candy falling back to liveOwned autosell drops for repick");
+	SmmDietSynthCandyUpdate flipDiff = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, false, 0, 0.0, 3, false);
 	check(!flipDiff.drop && flipDiff.flippedOwned && flipDiff.cap == 3,
-		"buyable synth candy flipping to live owned-only caps casts to spares (3)");
-	SmmDietSynthCandyUpdate flipSame = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, true, 0, 0.0, 5, true);
+		"untradeable synth candy flipping to live owned-only caps casts to spares (3)");
+	SmmDietSynthCandyUpdate flipSame = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, false, 0, 0.0, 5, true);
 	check(!flipSame.drop && flipSame.flippedOwned && flipSame.cap == 2,
-		"same-candy buyable pair flipping to live owned-only caps casts to floor(5/2) = 2");
-	SmmDietSynthCandyUpdate flipDry = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, true, 0, 0.0, 1, true);
-	check(flipDry.drop, "same-candy pair flipping to owned-only with only 1 spare drops");
+		"same-candy untradeable pair flipping to live owned-only caps casts to floor(5/2) = 2");
+	SmmDietSynthCandyUpdate flipDry = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, false, 0, 0.0, 1, true);
+	check(flipDry.drop, "same-candy untradeable pair flipping to owned-only with only 1 spare drops");
 	SmmDietSynthCandyUpdate capDrop = smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 0, false);
 	check(capDrop.drop, "buyable synth candy above Pricegun +10% with 0 spares drops");
 	SmmDietSynthCandyUpdate capOwned = smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 4, false);

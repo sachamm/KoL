@@ -39,11 +39,17 @@ boolean [item] kSmmWorkshedAllowed = $items[
     portable Mayo Clinic
 ];
 
+string smmWorkshedTrim(string s) {
+    matcher m = create_matcher("^\\s*(.*?)\\s*$", s);
+    return m.find() ? m.group(1) : s;
+}
+
 item smmWorkshedDefaultFallback(item current, string configuredTarget) {
-    string clean = to_lower_case(configuredTarget);
+    string trimmed = smmWorkshedTrim(configuredTarget);
+    string clean = to_lower_case(trimmed);
     if (clean == "keep" || clean == "none") return current;
-    if (configuredTarget != "") {
-        item want = configuredTarget.to_item();
+    if (trimmed != "") {
+        item want = trimmed.to_item();
         if (kSmmWorkshedAllowed contains want) return want;
     }
     return current == $item[Asdon Martin keyfob (on ring)] ? $item[model train set] : current;

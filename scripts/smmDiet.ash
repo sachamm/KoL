@@ -846,6 +846,13 @@ boolean smmDietExcludeRolloverEffectItem(DietSettings settings) {
 	return smmDietRolloverEffectSurvives(settings) && !smmDietAllowRolloverEffectBonus(settings);
 }
 
+// Untradeable chocolates (e.g. LOV Extraterrestrial Chocolate) have no mall
+// price and enter the diet as owned-only; tradeable helpers/chocolates/turngen
+// require a verified market price (never an autosell fallback).
+boolean smmDietAllowOwnedHelper(item hi, boolean isOwned) {
+	return !isOwned || (smmDietIsChocolate(hi.name) && !is_tradeable(hi));
+}
+
 // lucky: Lucky! effects wanted; rates: smmDietEffectRates;
 // allowRolloverEffectBonus: credit 1-turn rollover effects (Three Sheets);
 // spleenRoom: remaining spleen capacity for bounding Synthesis: Greed scoring (-1 = unbounded)
@@ -932,7 +939,7 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 		item hi = to_item(name);
 		if (excluded[hi.name]) continue;
 		SmmDietPrice hp = smmDietPriceOf(hi);
-		if (hp.ok && (!hp.owned || smmDietIsChocolate(hi.name))) {
+		if (hp.ok && smmDietAllowOwnedHelper(hi, hp.owned)) {
 			if (hp.owned && hp.limit <= 0) continue;
 			DietItem e = smmDietNewItem(hi.name);
 			e.price = hp.price;
@@ -1827,13 +1834,21 @@ SmmDietSynthPair smmDietFindOwnedSynthesisPair(effect eff, boolean [string] excl
 	sort allComplex by prices[value];
 	item pivot = allComplex[0];
 	int [effect] bucketCount;
+	int [effect] abundantCount;
 	item [int] candidates;
+	int needAbundant = max(1, wantCasts);
 	foreach i, it in allComplex {
 		effect bucket = sweet_synthesis_result(pivot, it);
+		boolean take = false;
 		if (bucketCount[bucket] < 6) {
 			bucketCount[bucket] += 1;
-			candidates[count(candidates)] = it;
+			take = true;
 		}
+		if (spares[it] >= needAbundant && abundantCount[bucket] < 4) {
+			abundantCount[bucket] += 1;
+			take = true;
+		}
+		if (take) candidates[count(candidates)] = it;
 	}
 	return smmDietPickSynthesisPair(candidates, prices, ownedOnly, spares, eff, wantCasts, valuePerCast);
 }
@@ -2089,6 +2104,7 @@ SmmDietSynthCandyUpdate smmDietEvalSynthCandyRefresh(boolean alreadyOwned, boole
 	if (!liveOk) { res.drop = true; return res; }
 	if (alreadyOwned) return res;
 	if (liveOwned) {
+		if (tradeable) { res.drop = true; return res; }
 		int lim = sameCandy ? spare / 2 : spare;
 		if (lim <= 0) { res.drop = true; return res; }
 		res.flippedOwned = true;
@@ -2149,8 +2165,24 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 		if (e.synthA != "") {
 			item ca = to_item(e.synthA);
 			item cb = to_item(e.synthB);
-			SmmDietPrice la = smmDietPriceOf(ca, true);
-			SmmDietPrice lb = ca == cb ? la : smmDietPriceOf(cb, true);
+			SmmDietPrice la = new SmmDietPrice();
+			if (e.synthOwnedA) {
+				la.ok = true;
+				la.price = e.synthPriceA;
+				la.owned = true;
+			} else {
+				la = smmDietPriceOf(ca, true);
+			}
+			SmmDietPrice lb = new SmmDietPrice();
+			if (ca == cb) {
+				lb = la;
+			} else if (e.synthOwnedB) {
+				lb.ok = true;
+				lb.price = e.synthPriceB;
+				lb.owned = true;
+			} else {
+				lb = smmDietPriceOf(cb, true);
+			}
 			boolean synthChanged = false;
 			boolean dropSynth = false;
 			string rejectedCandy = "";
