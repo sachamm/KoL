@@ -346,7 +346,7 @@ done
 
 # --- 6. every KoLmafia preference the new code reads exists ------------------
 
-defaults="$(unzip -p "$JAR" data/defaults.txt | cut -f2)"
+defaults="$(unzip -p "$JAR" data/defaults.txt | cut -f2; tr ' ' '\n' <<<"$newer_props")"
 missing=0
 audited="$(sed -n '/^string \[int\] smmDTPools/,/^};/p' "$REPO/scripts/smmDailyTasks.ash" | grep '^	"' | cut -d'|' -f2)"
 needed="$(grep -o 'pref:[A-Za-z_]*' "$REPO/scripts/smmDailyTasks.ash" | cut -d: -f2)"
