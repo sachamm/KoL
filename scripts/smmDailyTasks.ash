@@ -678,7 +678,8 @@ void smmDTGarboRun(string task, string command) {
 // trick-or-treat blocks (smmDailyHalloween.ash): its last Barf turns are worth
 // less than a block.
 void smmDTGarbo() {
-	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + smmDHGarboLeave() + smmDCGarboLeave(), smmDSetting("garboArgs")));
+	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + smmDCGarboExtra(smmDHGarboLeave(), smmDCGarboLeave(), my_adventures(),
+		smmDSettingInt("garboLeaveTurns"), max(smmDSettingInt("halloweenGarboTurns"), smmDSettingInt("crimboGarboTurns"))), smmDSetting("garboArgs")));
 }
 
 // ---------------------------------------------------------------------------

@@ -52,6 +52,8 @@ class Turn:
         return [str(self.line), self.kind, self.pos, self.room, self.place(), self.monster, items, str(self.meat)]
 
 
+HELL_GEMS = {"Hell " + g for g in ("diamond", "ruby", "sapphire", "emerald", "hematite", "amethyst")}
+
 def extract(lines):
     turns = []
     room = ""
@@ -95,7 +97,7 @@ def extract(lines):
                 current.monster = name
             continue
         m = ACQUIRE.match(text)
-        if m and not text.startswith("You acquire an effect"):
+        if m and not text.startswith(("You acquire an effect", "You acquire an intrinsic")):
             current.items[m.group(1)] += int((m.group(2) or "1").replace(",", ""))
             continue
         m = MEAT.match(text)
@@ -132,8 +134,7 @@ def summary(turns, rooms):
             drops[place] += 1
         letter = t.monster[:1].upper()
         letters[letter] += 1
-        gems[letter] += sum(v for k, v in t.items.items() if k.startswith("Hell ") and k.split()[1] in
-                            ("diamond", "ruby", "sapphire", "emerald", "hematite", "amethyst"))
+        gems[letter] += sum(v for k, v in t.items.items() if k in HELL_GEMS)
         pickaxes += t.items.get("Crimbonium pickaxe", 0)
     out.append("place\tfights\tdrops\trate")
     for place in sorted(fights):

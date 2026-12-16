@@ -84,6 +84,24 @@ boolean smmDCLPosOk(string pos) {
 // smm.daily.crimboRooms -> rooms. Bad entries are left out.
 boolean smmDCLElementOk(string elem) { return elem == "physical" || elem == "hot"; }
 
+string [int] smmDCLWords(string room) {
+	string [int] words;
+	if (!room.starts_with("The ")) return words;
+	string [int] parts = split_string(room.substring(4), " ");
+	if (count(parts) != 3) return words;
+	foreach i, w in parts {
+		if (w == "") { string [int] none; return none; }
+		words[count(words)] = w;
+	}
+	return words;
+}
+
+// The place word picks the room item ("Prison" can also be a second word).
+string smmDCLPlace(string room) {
+	string [int] words = smmDCLWords(room);
+	return count(words) == 3 ? words[2] : "";
+}
+
 SmmDCLRoom [int] smmDCLParseRooms(string text) {
 	SmmDCLRoom [int] rooms;
 	foreach i, entry in split_string(text, ";") {
@@ -96,7 +114,7 @@ SmmDCLRoom [int] smmDCLParseRooms(string text) {
 		while (room.name.ends_with(" ")) room.name = room.name.substring(0, length(room.name) - 1);
 		room.element = count(parts) > 2 ? parts[2].to_lower_case().replace_string(" ", "").to_string() : "";
 		// the element is required: a room with none could be hot and skip the hot-room HP checks
-		if (!smmDCLElementOk(room.element) || !smmDCLPosOk(room.pos) || !room.name.starts_with("The ")) continue;
+		if (!smmDCLElementOk(room.element) || !smmDCLPosOk(room.pos) || smmDCLPlace(room.name) == "") continue; // "The W1 W2 Place", three words
 		rooms[count(rooms)] = room;
 	}
 	return rooms;
@@ -131,23 +149,6 @@ string smmDCLFormatVeins(string [int] veins) {
 
 // "The Bestial Sacrifice Quarry" -> "Bestial", "Sacrifice", "Quarry"; an
 // empty map when the name is not "The" and three words.
-string [int] smmDCLWords(string room) {
-	string [int] words;
-	if (!room.starts_with("The ")) return words;
-	string [int] parts = split_string(room.substring(4), " ");
-	if (count(parts) != 3) return words;
-	foreach i, w in parts {
-		if (w == "") return words;
-		words[count(words)] = w;
-	}
-	return words;
-}
-
-// The place word picks the room item ("Prison" can also be a second word).
-string smmDCLPlace(string room) {
-	string [int] words = smmDCLWords(room);
-	return count(words) == 3 ? words[2] : "";
-}
 
 // Monsters whose names start with T, Q or U dropped every gem on 16 Dec; a
 // room has one monster per word's first letter.
@@ -349,6 +350,13 @@ int smmDCLRoomCapOf(SmmDCLRoom room) {
 
 int smmDCLSpent() { return smmDGet(kSmmDCLTurnsKey).to_int(); }
 
+// What garbo leaves on top of garboLeaveTurns when Halloween and the
+// labyrinth both want turns: never so much that garbo keeps fewer than the
+// larger of their garbo shares.
+int smmDCGarboExtra(int halloween, int crimbo, int adventures, int leaveTurns, int keep) {
+	return min(max(0, halloween) + max(0, crimbo), max(0, adventures - max(0, leaveTurns) - max(0, keep)));
+}
+
 // garbo -N leaves this many more adventures for the labyrinth (smmDTGarbo).
 int smmDCGarboLeave() {
 	if (smmDCLLocation() == $location[none]) return 0;
@@ -440,8 +448,9 @@ boolean smmDCLNoHot; // the hot-room outfit fell short of crimboHotMaxHp this ru
 void smmDCLDress(string elem) {
 	if (smmDCLOutfitDone == elem) return;
 	// hot rooms: hot resistance weighs heavily up to 3 levels, then item drop decides
-	maximize("item drop" + (elem == "hot" ? ", 50 hot resistance 3 max" : "") + ", -tie", false);
-	smmDCLOutfitDone = elem;
+	// ("1000 max" after a weight is the maximizer's own form, as in its "0.1 DA 1000 max" default)
+	if (maximize("item drop" + (elem == "hot" ? ", 50 hot resistance 3 max" : "") + ", -tie", false))
+		smmDCLOutfitDone = elem; // a failed maximize is tried again before the next fight
 }
 
 string smmDCLAcquiredText(int [string] got) {
@@ -487,6 +496,13 @@ boolean smmDCLMine(string pos) {
 		}
 	}
 	visit_url("crimbo26.php?action=leave");
+	if (handling_choice()) { // a choice that leave did not close: take its way out
+		foreach option, text in available_choice_options() {
+			if (!create_matcher("(?i)\\b(leave|walk away|go back|back away|never ?mind|cancel)\\b", text).find()) continue;
+			run_choice(option);
+			break;
+		}
+	}
 	smmDCLCount(before);
 	turn.room = get_property("lastAdventureTrail");
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
@@ -546,7 +562,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("fight", room.pos, room.name, room.element);
 	string page = visit_url("crimbo26.php?action=adventure&pos=" + room.pos);
-	if (current_round() == 0 && !page.contains_text("fight.php")) {
+	if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
 		if (handling_choice()) visit_url("crimbo26.php?action=leave");
 		smmDCLCount(before);
 		smmDCLStop("the room at " + room.pos + " did not start a fight", true);

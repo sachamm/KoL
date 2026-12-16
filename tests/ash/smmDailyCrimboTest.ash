@@ -113,6 +113,9 @@ void main() {
 	check(count(rooms) == 2, "good room entries only: " + count(rooms));
 	check(rooms[1].pos == "50,-223" && rooms[1].name == "The Pyroclastic Quicklime Quarry" && rooms[1].element == "hot", "spaces trimmed, the element lower case");
 	check(count(smmDCLParseRooms("1,1|The A B Library;1,2|The A B Library|")) == 0, "a room without an element is dropped");
+	check(count(smmDCLParseRooms("1,1|The Two Words|physical")) == 0 && count(smmDCLWords("The A  B")) == 0, "a room name needs three words");
+	check(smmDCGarboExtra(0, 50, 300, 10, 75) == 50 && smmDCGarboExtra(215, 50, 300, 10, 75) == 215 && smmDCGarboExtra(0, 50, 100, 10, 75) == 15,
+		"Halloween and the labyrinth together never take garbo under its share");
 	check(smmDCLParseRooms(smmDCLFormatRooms(rooms)).count() == 2 && smmDCLFormatRooms(rooms).contains_text("50,-223|The Pyroclastic Quicklime Quarry|hot"), "rooms round-trip");
 	string [int] veins = smmDCLParseVeins("272,-331; 269,-332;x");
 	check(count(veins) == 2 && veins[1] == "269,-332" && smmDCLFormatVeins(veins) == "272,-331;269,-332", "veins");

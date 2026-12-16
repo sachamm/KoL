@@ -373,7 +373,9 @@ int smmDCMuseumGap(item it) {
 // (once as a smaller gap, once as made today).
 int smmDCMakeWant(item it, string madeKey) {
 	string targetKey = "_smm.daily.crimboMakeTarget." + it.to_int();
-	if (smmDGet(targetKey) == "") smmDSet(targetKey, (max(0, smmDCMuseumGap(it)) + max(0, smmDCCap(it, true)) + smmDGet(madeKey).to_int()).to_string());
+	// the sales share is the cap less spare copies already waiting (in the shop or inventory)
+	int waiting = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
+	if (smmDGet(targetKey) == "") smmDSet(targetKey, (max(0, smmDCMuseumGap(it)) + max(0, smmDCCap(it, true) - waiting) + smmDGet(madeKey).to_int()).to_string());
 	return smmDCMakeToday(smmDGet(targetKey).to_int(), 0, smmDGet(madeKey).to_int());
 }
 
