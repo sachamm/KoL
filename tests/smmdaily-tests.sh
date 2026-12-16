@@ -298,9 +298,21 @@ out="$(mafia "smmdaily plan")"
 if grep -q "Phase 0: preflight" <<<"$out" && grep -q "close.report" <<<"$out"; then pass "smmdaily plan lists the whole day"
 else fail "smmdaily plan did not list the whole day"; tail -20 <<<"$out"; fi
 
+# --- the Crimbo 2026 session-log extractor (tools/crimbo26_extract.py) ------
+
+if command -v python3 >/dev/null; then
+	out="$(python3 -I "$REPO/tools/crimbo26_extract.py" "$REPO/tests/fixtures/crimbo26-session-sample.txt" --summary --rooms "$REPO/data/smm-crimbo26-rooms.txt" 2>&1)"
+	rows="$(python3 -I "$REPO/tools/crimbo26_extract.py" "$REPO/tests/fixtures/crimbo26-session-sample.txt" 2>&1)"
+	if grep -qx $'Edifice\t3\t1\t0.200' <<<"$out" && grep -qx $'fights\t3\tveins\t1\tpickaxes\t1' <<<"$out" \
+		&& grep -q $'^2\tvein\t272,-331\tThe Scary Torture Undercroft\tUndercroft\t\tHell diamond:3\t0$' <<<"$rows" \
+		&& grep -q $'\tmound\t269,-332\t' <<<"$rows" && ! grep -q 'Barf Mountain\|lucky gold ring' <<<"$rows"; then
+		pass "crimbo26_extract.py reads labyrinth fights, veins and pickaxes from a session log"
+	else fail "crimbo26_extract.py: $out"; fi
+else echo "skip: no python3 for crimbo26_extract.py"; fi
+
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.

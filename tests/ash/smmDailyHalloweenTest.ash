@@ -76,7 +76,7 @@ void main() {
 	SmmDTask garbo = smmDTasks[smmDTaskIndex["garbo"]];
 	SmmDTask halloween = smmDTasks[smmDTaskIndex["halloween"]];
 	SmmDTask leftover = smmDTasks[smmDTaskIndex["halloween.leftover"]];
-	check(halloween.phase == 5 && smmDTaskIndex["halloween"] == smmDTaskIndex["garbo"] + 1, "the halloween task runs right after garbo");
+	check(halloween.phase == 5 && smmDTaskIndex["halloween"] == smmDTaskIndex["garbo"] + 2 && smmDTaskIndex["crimbo.labyrinth"] == smmDTaskIndex["garbo"] + 1, "the halloween task runs right after garbo and the labyrinth, which spends only the turns garbo left for it");
 	check(smmDSpendsTurns(halloween) && halloween.done_fn == "smmDHDone", "it spends turns and has its own done-test");
 	check(halloween.mode_plan == "on" && halloween.mode_legacy == "off", "on in the plan profile only");
 	check(leftover.phase == 6 && smmDTaskIndex["halloween.leftover"] == smmDTaskIndex["goodnight.adv.excess"] - 1, "the leftover pass runs just before the excess sink");

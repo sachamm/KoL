@@ -386,13 +386,29 @@ int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
  return buy(quantity, it, limit);
 }
 
+// A recovery list (hpAutoRecoveryItems, mpAutoRecoveryItems: ";"-separated)
+// without its rest entries (campground, Chateau, ...): free rests are saved
+// for Cincho de Mayo, never spent on HP or MP.
+string smmSpendWithoutRests(string list) {
+ buffer out;
+ foreach i, entry in split_string(list, ";") {
+  if (entry == "" || create_matcher("(?i)\\brest\\b", entry).find()) continue;
+  if (length(out) > 0) out.append(";");
+  out.append(entry);
+ }
+ return out.to_string();
+}
+
 // Owned-only native HP recovery: fences all automatic purchasing, buyScript,
-// and recoveryScript around restore_hp() so independent scripts never buy HP restorers.
+// and recoveryScript around restore_hp() so independent scripts never buy HP
+// restorers, and takes rests out of the recovery lists so it never rests.
 boolean smmSpendRestoreOwnedHP(int target) {
  if (my_id().to_int() < 1) return false;
  string [string] saved;
- foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit|recoveryScript", "\\|")
+ foreach i, prop in split_string("autoSatisfyWithMall|autoSatisfyWithNPCs|autoSatisfyWithCoinmasters|buyScript|autoBuyPriceLimit|recoveryScript|hpAutoRecoveryItems|mpAutoRecoveryItems", "\\|")
   saved[prop] = get_property(prop);
+ int rested = get_property("timesRested").to_int();
+ boolean restored = false;
  try {
   set_property("autoSatisfyWithMall", "false");
   set_property("autoSatisfyWithNPCs", "false");
@@ -400,10 +416,15 @@ boolean smmSpendRestoreOwnedHP(int target) {
   set_property("buyScript", "");
   set_property("autoBuyPriceLimit", "-1");
   set_property("recoveryScript", "");
-  return restore_hp(target);
+  set_property("hpAutoRecoveryItems", smmSpendWithoutRests(saved["hpAutoRecoveryItems"]));
+  set_property("mpAutoRecoveryItems", smmSpendWithoutRests(saved["mpAutoRecoveryItems"]));
+  restored = restore_hp(target);
  } finally {
   foreach prop, value in saved set_property(prop, value);
  }
+ if (get_property("timesRested").to_int() != rested)
+  print("Spending: HP recovery used a rest (timesRested " + rested + " -> " + get_property("timesRested") + "); rests are saved for Cinch", "red");
+ return restored && get_property("timesRested").to_int() == rested;
 }
 
 // Delegated repository scripts run in their own ASH interpreter where
