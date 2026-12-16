@@ -17,8 +17,9 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 RUNTIME="${SMM_TEST_RUNTIME:-$REPO/tests/.runtime}"
-mkdir -p "$RUNTIME"
-RUNTIME="$(cd "$RUNTIME" && pwd)"
+mkdir -p "$RUNTIME" || { echo "Could not create runtime directory '$RUNTIME'."; exit 2; }
+RUNTIME="$(cd "$RUNTIME" && pwd)" || { echo "Could not resolve runtime directory '$RUNTIME'."; exit 2; }
+[ -n "$RUNTIME" ] || { echo "Could not resolve runtime directory."; exit 2; }
 REVISION=29462
 JAR="$RUNTIME/KoLmafia-$REVISION.jar"
 failures=0
@@ -40,8 +41,13 @@ detect_jobs() {
 
 MAX_JOBS="${SMM_TEST_JOBS:-$(detect_jobs)}"
 case "$MAX_JOBS" in
-	''|*[!0-9]*|0) echo "SMM_TEST_JOBS must be a positive integer (got '$MAX_JOBS')."; exit 2 ;;
+	''|*[!0-9]*) echo "SMM_TEST_JOBS must be a positive integer (got '$MAX_JOBS')."; exit 2 ;;
 esac
+MAX_JOBS=$((10#$MAX_JOBS))
+if [ "$MAX_JOBS" -lt 1 ]; then
+	echo "SMM_TEST_JOBS must be a positive integer (got '${SMM_TEST_JOBS:-$MAX_JOBS}')."
+	exit 2
+fi
 
 # --- the runtime -------------------------------------------------------------
 
@@ -93,9 +99,12 @@ copy_files() {
 	for f in "$@"; do
 		[ -f "$f" ] && files+=("$f")
 	done
-	[ "${#files[@]}" -eq 0 ] || cp -f "${files[@]}" "$dst/"
+	if [ "${#files[@]}" -gt 0 ]; then
+		cp -f "${files[@]}" "$dst/" || { echo "Could not stage files into $dst."; exit 2; }
+	fi
 }
-find "${RUNTIME:?}/scripts" -maxdepth 1 -type f -delete
+find "${RUNTIME:?}/scripts" -maxdepth 1 \( -type f -o -type l \) -delete \
+	|| { echo "Could not clean $RUNTIME/scripts."; exit 2; }
 copy_files "$RUNTIME/scripts" \
 	"$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js "$KOLUTILS"/scripts/*.ash \
 	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" "$RUNTIME/ext/Bastille/scripts/bastille.ash"
@@ -168,9 +177,16 @@ cleanup_workers() {
 	rm -rf "$WORK_ROOT"
 }
 cleanup_on_signal() {
-	local p
+	trap - EXIT
+	: > "$WORK_ROOT/cancelled"
+	local p jpid jf
 	for p in "${ALL_WORKER_PIDS[@]+"${ALL_WORKER_PIDS[@]}"}"; do
 		kill "$p" 2>/dev/null || true
+	done
+	for jf in "$WORK_ROOT"/logs/*.java.pid; do
+		[ -f "$jf" ] || continue
+		jpid="$(cat "$jf" 2>/dev/null || true)"
+		[ -n "$jpid" ] && kill "$jpid" 2>/dev/null || true
 	done
 	cleanup_workers
 	exit 130
@@ -185,6 +201,10 @@ record_test() {
 batch_add() { # batch_add <worker> <case_id> <gCLI command>...
 	local worker="$1" case_id="$2" cmd
 	shift 2
+	case "$case_id" in
+		''|*[!A-Za-z0-9_.-]*|*..*) echo "Invalid case id '$case_id'."; exit 2 ;;
+	esac
+	printf '%s\n' "$case_id" >> "$WORK_ROOT/batches/$worker.cases"
 	{
 		printf 'ash print("@@@SMM_BEGIN_%s_%s@@@");\n' "$RUN_ID" "$case_id"
 		for cmd in "$@"; do
@@ -196,10 +216,10 @@ batch_add() { # batch_add <worker> <case_id> <gCLI command>...
 
 prepare_worker_dir() {
 	local wdir="$1"
-	mkdir -p "$wdir"
-	cp -R "$RUNTIME/scripts" "$wdir/scripts"
-	cp -RL "$RUNTIME/data" "$wdir/data"
-	cp -RL "$RUNTIME/relay" "$wdir/relay"
+	mkdir -p "$wdir" && \
+		cp -R "$RUNTIME/scripts" "$wdir/scripts" && \
+		cp -RL "$RUNTIME/data" "$wdir/data" && \
+		cp -RL "$RUNTIME/relay" "$wdir/relay"
 }
 
 supports_wait_n() {
@@ -231,16 +251,58 @@ acquire_slot() {
 	done
 }
 
+run_java_in_worker() { # run_java_in_worker <worker> <wdir> <stdin_file> <raw_out> [java_args...]
+	local worker="$1" wdir="$2" stdin_file="$3" raw_out="$4"
+	shift 4
+	local jpid="" rc=1
+	[ -f "$WORK_ROOT/cancelled" ] && return 143
+	trap 'if [ -n "$jpid" ]; then kill "$jpid" 2>/dev/null || true; wait "$jpid" 2>/dev/null || true; fi; rm -f "$WORK_ROOT/logs/$worker.java.pid"; exit 143' INT TERM
+	( cd "$wdir" && exec java "$@" ) < "$stdin_file" > "$raw_out" 2>&1 &
+	jpid=$!
+	printf '%s\n' "$jpid" > "$WORK_ROOT/logs/$worker.java.pid"
+	if [ -f "$WORK_ROOT/cancelled" ]; then
+		kill "$jpid" 2>/dev/null || true
+		wait "$jpid" 2>/dev/null || true
+		rm -f "$WORK_ROOT/logs/$worker.java.pid"
+		trap - INT TERM
+		return 143
+	fi
+	wait "$jpid"
+	rc=$?
+	rm -f "$WORK_ROOT/logs/$worker.java.pid"
+	trap - INT TERM
+	return "$rc"
+}
+
 launch_batch_worker() { # launch_batch_worker <worker> [tz]
 	local worker="$1" tz="${2:-}" pid
 	acquire_slot
 	(
+		trap 'exit 143' INT TERM
+		[ -f "$WORK_ROOT/cancelled" ] && exit 143
 		local wdir="$WORK_ROOT/w_$worker"
-		prepare_worker_dir "$wdir"
-		( cd "$wdir" && { printf '\n'; cat "$WORK_ROOT/batches/$worker.in"; printf 'exit\n'; } \
-			| java ${tz:+-Duser.timezone=$tz} -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI 2>&1 ) \
-			| tr -d '\r' > "$WORK_ROOT/logs/$worker.out"
-		printf '%s\n' "${PIPESTATUS[0]}" > "$WORK_ROOT/logs/$worker.rc"
+		local stdin_file="$WORK_ROOT/batches/$worker.stdin"
+		local raw_out="$WORK_ROOT/logs/$worker.raw"
+		if ! prepare_worker_dir "$wdir" > "$WORK_ROOT/logs/$worker.out" 2>&1; then
+			printf '1\n' > "$WORK_ROOT/logs/$worker.rc"
+			exit 1
+		fi
+		[ -f "$WORK_ROOT/cancelled" ] && exit 143
+		if ! { printf '\n'; cat "$WORK_ROOT/batches/$worker.in"; printf 'exit\n'; } > "$stdin_file" 2>> "$WORK_ROOT/logs/$worker.out"; then
+			printf '1\n' > "$WORK_ROOT/logs/$worker.rc"
+			exit 1
+		fi
+		local java_args=()
+		[ -n "$tz" ] && java_args+=("-Duser.timezone=$tz")
+		java_args+=(-Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI)
+		local rc=0
+		run_java_in_worker "$worker" "$wdir" "$stdin_file" "$raw_out" "${java_args[@]}" || rc=$?
+		if ! tr -d '\r' < "$raw_out" > "$WORK_ROOT/logs/$worker.out" 2>&1; then
+			rc=1
+		fi
+		rm -f "$raw_out" "$stdin_file"
+		printf '%s\n' "$rc" > "$WORK_ROOT/logs/$worker.rc"
+		exit "$rc"
 	) </dev/null >/dev/null 2>&1 &
 	pid=$!
 	printf '%s\n' "$pid" > "$WORK_ROOT/logs/$worker.pid"
@@ -253,17 +315,34 @@ launch_file_worker() { # Match the production --CLI command-file abort semantics
 	shift 2
 	acquire_slot
 	(
+		trap 'exit 143' INT TERM
+		[ -f "$WORK_ROOT/cancelled" ] && exit 143
 		local wdir="$WORK_ROOT/w_$worker"
 		local fixture="zz_smmdaily_refusal_test.txt"
-		prepare_worker_dir "$wdir"
-		printf '%s\n' "$@" exit > "$wdir/scripts/$fixture"
-		( cd "$wdir" && printf '\n' | java -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI "$fixture" 2>&1 ) \
-			| tr -d '\r' > "$WORK_ROOT/cases/$case_id.txt"
-		local rc="${PIPESTATUS[0]}"
-		rm -f "$wdir/scripts/$fixture"
-		cp "$WORK_ROOT/cases/$case_id.txt" "$WORK_ROOT/logs/$worker.out"
+		local stdin_file="$WORK_ROOT/batches/$worker.stdin"
+		local raw_out="$WORK_ROOT/logs/$worker.raw"
+		if ! prepare_worker_dir "$wdir" > "$WORK_ROOT/logs/$worker.out" 2>&1; then
+			printf '1\n' > "$WORK_ROOT/logs/$worker.rc"
+			exit 1
+		fi
+		[ -f "$WORK_ROOT/cancelled" ] && exit 143
+		if ! printf '%s\n' "$@" exit > "$wdir/scripts/$fixture" 2>> "$WORK_ROOT/logs/$worker.out"; then
+			printf '1\n' > "$WORK_ROOT/logs/$worker.rc"
+			exit 1
+		fi
+		printf '\n' > "$stdin_file"
+		local rc=0
+		run_java_in_worker "$worker" "$wdir" "$stdin_file" "$raw_out" \
+			-Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI "$fixture" || rc=$?
+		rm -f "$wdir/scripts/$fixture" "$stdin_file"
+		if ! tr -d '\r' < "$raw_out" > "$WORK_ROOT/cases/$case_id.txt" 2>&1; then
+			rc=1
+		fi
+		rm -f "$raw_out"
+		cp -f "$WORK_ROOT/cases/$case_id.txt" "$WORK_ROOT/logs/$worker.out" 2>/dev/null || true
 		printf '%s\n' "$rc" > "$WORK_ROOT/logs/$worker.rc"
 		[ "$rc" -eq 0 ] && : > "$WORK_ROOT/cases/$case_id.done"
+		exit "$rc"
 	) </dev/null >/dev/null 2>&1 &
 	pid=$!
 	printf '%s\n' "$pid" > "$WORK_ROOT/logs/$worker.pid"
@@ -273,8 +352,13 @@ launch_file_worker() { # Match the production --CLI command-file abort semantics
 
 split_worker_output() {
 	local worker="$1"
+	local cases_list="$WORK_ROOT/batches/$worker.cases"
 	[ -f "$WORK_ROOT/logs/$worker.split" ] && return 0
-	awk -v run_id="$RUN_ID" -v cases_dir="$WORK_ROOT/cases" '
+	[ -s "$cases_list" ] || return 0
+	[ -f "$WORK_ROOT/logs/$worker.out" ] || return 0
+	local rc="1"
+	[ -f "$WORK_ROOT/logs/$worker.rc" ] && rc="$(cat "$WORK_ROOT/logs/$worker.rc" 2>/dev/null || printf '1')"
+	awk -v run_id="$RUN_ID" -v cases_dir="$WORK_ROOT/cases" -v worker_ok="$( [ "$rc" = "0" ] && printf '1' || printf '0' )" '
 		BEGIN {
 			bpre = "@@@SMM_BEGIN_" run_id "_"
 			epre = "@@@SMM_END_" run_id "_"
@@ -283,24 +367,33 @@ split_worker_output() {
 			cur = ""
 			out = ""
 		}
+		FNR == NR {
+			if ($0 != "") allowed[$0] = 1
+			next
+		}
 		{
 			line = $0
 			clean = line
 			sub(/^[[:space:]]*(>[[:space:]]*)?/, "", clean)
 			sub(/[[:space:]]*$/, "", clean)
 			if (index(clean, bpre) == 1 && substr(clean, length(clean) - length(suf) + 1) == suf) {
-				if (in_case) { close(out) }
-				cur = substr(clean, length(bpre) + 1, length(clean) - length(bpre) - length(suf))
-				out = cases_dir "/" cur ".txt"
-				printf "" > out
-				in_case = 1
-				next
+				cand = substr(clean, length(bpre) + 1, length(clean) - length(bpre) - length(suf))
+				if (!in_case && (cand in allowed) && !(cand in seen)) {
+					cur = cand
+					seen[cur] = 1
+					out = cases_dir "/" cur ".txt"
+					printf "" > out
+					in_case = 1
+					next
+				}
 			}
 			if (in_case && clean == epre cur suf) {
 				close(out)
-				done = cases_dir "/" cur ".done"
-				printf "" > done
-				close(done)
+				if (worker_ok == "1") {
+					done = cases_dir "/" cur ".done"
+					printf "" > done
+					close(done)
+				}
 				in_case = 0
 				cur = ""
 				out = ""
@@ -313,7 +406,7 @@ split_worker_output() {
 		END {
 			if (in_case) { close(out) }
 		}
-	' "$WORK_ROOT/logs/$worker.out"
+	' "$cases_list" "$WORK_ROOT/logs/$worker.out"
 	: > "$WORK_ROOT/logs/$worker.split"
 }
 
@@ -330,7 +423,11 @@ finish_worker() {
 
 case_done() { [ -f "$WORK_ROOT/cases/$1.done" ]; }
 show_case_tail() { # show_case_tail <case_id> <worker> <lines>
-	local cf="$WORK_ROOT/cases/$1.txt" wf="$WORK_ROOT/logs/$2.out" n="$3"
+	local cf="$WORK_ROOT/cases/$1.txt" wf="$WORK_ROOT/logs/$2.out" rcf="$WORK_ROOT/logs/$2.rc" n="$3" rc
+	if [ -f "$rcf" ]; then
+		rc="$(cat "$rcf" 2>/dev/null || true)"
+		[ "$rc" = "0" ] || echo "  (worker $2 exited with status ${rc:-unknown})"
+	fi
 	if [ -s "$cf" ]; then tail -n "$n" "$cf"
 	elif [ -f "$wf" ]; then tail -n "$n" "$wf"
 	fi
