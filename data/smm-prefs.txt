@@ -96,6 +96,23 @@ smm.IR.maxPaidTurns	100
 smm.daily.accessTolerancePercent	0
 # Sacha's choice, 2026-11-29: the diet may pay up to 1,000,000 Meat a day.
 smm.diet.budget	1000000
+# Resource-efficiency Meat farming settings (#337):
+# Calibrated farming effect rates (Barf + Embezzler + Yachtzee base Meat ~300, Item Drop ~2.0, FamWt ~7.5).
+smm.MeatDropValue	3.0
+smm.ItemDropValue	2.0
+smm.FamiliarWeightValue	7.5
+# Sweet Synthesis: Greed (+300% Meat Drop, 30 turns/spleen) in diet.ash up to 450 turns.
+smm.diet.synthesisGreed	true
+smm.diet.synthesisGreedTarget	450
+smm.diet.synthesisGreedMax	15
+# Reserve Prismatic Beret busks for garbo's targeted Meat/FamWt buffs.
+smm.IR.reserveBeretForGarbo	true
+# Route forced noncombats to garbo's Yachtzee when Spring Break Beach + Fishy beat Shadow Rift.
+smm.daily.yachtzee	true
+smm.daily.yachtzeeValue	45000
+smm.daily.yachtzeeTicketCap	300000
+# Collect TakerSpace daily delivery, then swap workshed to model train set for Barf Meat Mine.
+smm.workshed.target	model train set
 smm.dailyGrind.sea	true
 smm.dailyGrind.stopForBounty	false
 smm.dailyGrind.useBanishers	true
