@@ -315,6 +315,18 @@ void main() {
  check(smmDLYachtzeeBreatheTurns(false, smmDLYachtzeeActiveTurns(6, true)) == 5
   && smmDLYachtzeeBreatheTurns(true, smmDLYachtzeeActiveTurns(0, true)) == 10000,
   "pending sword.seed deducts 1 turn from temporary breathing effects while leaving player gear unchanged");
+ // Regression: diet funding must be evaluated AFTER proposed ticket spend so a 200k ticket
+ // cannot qualify on pre-purchase Meat (210k) and then leave post-purchase Meat (10k) unable
+ // to fund diet turns.
+ check(!smmDLYachtzeeDietFunded(false, 1000000, 0, 210000, 200000)
+  && !smmDLYachtzeeDietFunded(false, 1000000, 0, 10000, 0)
+  && smmDLYachtzeeDietFunded(false, 1000000, 0, 260000, 200000)
+  && smmDLYachtzeeDietFunded(false, 1000000, 0, 60000, 0),
+  "Yachtzee diet funding deducts planned ticket spend so pre- and post-purchase evaluations agree");
+ int postTicketTurns = smmDLYachtzeeTurnBudget(5, 10, 15, 14, false, true, smmDLYachtzeeDietFunded(false, 1000000, 0, 210000, 200000));
+ SmmDLYachtzeePlan underfundedAfterTicket = smmDLYachtzeeEvaluate(true, true, true, false, false, 10, 0, 20, postTicketTurns, 10000, 0, true, 500000, 200000.0, 200000.0, 400000, 50000.0, 20000.0);
+ check(postTicketTurns == 0 && !underfundedAfterTicket.active,
+  "210k Meat with 200k ticket does not credit pending diet turns and declines Yachtzee access");
  check(smmDLYachtzeeFishyTurns(5, true, false, "ice", false) == 45, "Fishy turns combine active (5) + fishy pipe (10) + Skate Park ice (30)");
  check(smmDLYachtzeeFishyTurns(5, true, true, "war", false) == 5, "used fishy pipe and non-ice Skate Park add 0 Fishy turns");
  check(smmDLYachtzeeFishyTurns(0, true, false, "ice", true) == 10, "used Skate Park buff adds 0 Fishy turns while unused pipe adds 10");

@@ -96,6 +96,8 @@ int spareThreeSynth(string name) { return name == "peppermint sprout" || name ==
 int spareFiveSameSynth(string name) { return name == "peppermint sprout" ? 5 : 0; }
 int [string] testCustomSpares;
 int spareCustom(string name) { return testCustomSpares[name]; }
+float [item] testLiveOwnedPrices;
+float liveOwnedCustom(item it) { return testLiveOwnedPrices contains it ? testLiveOwnedPrices[it] : 0.0; }
 
 // with nothing left in the budget, sausages are limited to the free ones
 string grind(int free) {
@@ -1093,6 +1095,39 @@ void testSynthesisGreedAndTurngen() {
 	SmmDietSynthPair oppReject = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom");
 	check(!oppReject.ok, "owned synthesis fallback refuses to burn 50k candy for a 27k Synthesis: Greed cast");
 
+	// Regression: owned-only fallback live-refreshes selected tradeable candies before accepting
+	// their opportunity cost so a stale 500-Meat historical candy whose live price is 50k is not burned.
+	SmmDietPrice pStaleA = new SmmDietPrice(); pStaleA.ok = true; pStaleA.price = 500.0;
+	SmmDietPrice pStaleB = new SmmDietPrice(); pStaleB.ok = true; pStaleB.price = 500.0;
+	smmDietPriceCache[greedA] = pStaleA;
+	smmDietPriceCache[greedB] = pStaleB;
+	smmDietPriceCache[altA] = pAltA;
+	smmDietPriceCache[altB] = pAltB;
+	testCustomSpares[greedA.name] = greedA == greedB ? 10 : 5;
+	testCustomSpares[greedB.name] = greedA == greedB ? 10 : 5;
+	testCustomSpares[altA.name] = altA == altB ? 10 : 5;
+	testCustomSpares[altB.name] = altA == altB ? 10 : 5;
+	clear(testLiveOwnedPrices);
+	testLiveOwnedPrices[greedA] = 50000.0;
+	testLiveOwnedPrices[greedB] = 500.0;
+	testLiveOwnedPrices[altA] = 1000.0;
+	testLiveOwnedPrices[altB] = 1000.0;
+	SmmDietSynthPair liveVerified = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 5, 27000.0, "spareCustom", "liveOwnedCustom");
+	check(liveVerified.ok && ((liveVerified.a == altA && liveVerified.b == altB) || (liveVerified.a == altB && liveVerified.b == altA)),
+		"owned-only fallback live-refreshes stale 500-Meat tradeable candy (50k live) and switches to verified 2k pair");
+	testLiveOwnedPrices[altA] = 50000.0;
+	DietItem [int] staleRestrict;
+	DietItem staleSynth = smmDietNewItem(kSmmDietSynthGreedName);
+	staleSynth.type = "spleen";
+	staleSynth.effectValue = 27000;
+	staleSynth.effectvalue = 27000;
+	smmDietApplySynthPair(staleSynth, abundant, 5);
+	staleRestrict[0] = staleSynth;
+	smmDietRestrictToOwned(staleRestrict, "spareCustom", "liveOwnedCustom");
+	check(count(staleRestrict) == 0,
+		"owned-only fallback drops Synthesis: Greed when all owned tradeable pairs exceed effectValue after live refresh");
+	clear(testLiveOwnedPrices);
+
 	// Unpriced tradeable complex candy must return 0.0 opportunity price and be skipped
 	// rather than falling back to autosell value and getting burned in Sweet Synthesis.
 	item tradeableUnpriced = $item[none];
@@ -1311,9 +1346,55 @@ void testSynthesisGreedAndTurngen() {
 	ownedSynthB.limit = 3;
 	ownedSharedList[0] = directPecan;
 	ownedSharedList[1] = ownedSynthB;
-	check(smmDietResolveSharedOwnedShortage(sharedUnits, ownedSharedList, "spareThreeSynth")
+	// First verify repicking an uncontended alternative pair when one exists (preserves all 3 casts)
+	clear(smmDietPriceCache);
+	SmmDietPrice pRepickA = new SmmDietPrice(); pRepickA.ok = true; pRepickA.price = 700.0;
+	SmmDietPrice pRepickB = new SmmDietPrice(); pRepickB.ok = true; pRepickB.price = 800.0;
+	smmDietPriceCache[altA] = pRepickA;
+	smmDietPriceCache[altB] = pRepickB;
+	clear(testCustomSpares);
+	testCustomSpares["Crimbo candied pecan"] = 3;
+	testCustomSpares["peppermint sprout"] = 3;
+	testCustomSpares[altA.name] = altA == altB ? 6 : 3;
+	testCustomSpares[altB.name] = altA == altB ? 6 : 3;
+	boolean [string] prevSynthExcl;
+	foreach exK, exV in smmDietSynthExcluded prevSynthExcl[exK] = exV;
+	int prevRepicks = smmDietSynthRepicks;
+	clear(smmDietSynthExcluded);
+	smmDietSynthRepicks = 0;
+	DietItem [int] repickSharedList;
+	repickSharedList[0] = directPecan;
+	DietItem repickSynth = smmDietNewItem(kSmmDietSynthGreedName);
+	repickSynth.type = "spleen";
+	repickSynth.hasSize = true;
+	repickSynth.size = dtoSize(0, 0, 1);
+	repickSynth.effectName = kSmmDietSynthGreedName;
+	repickSynth.effectTurns = 30;
+	repickSynth.effectValue = 27000;
+	repickSynth.effectvalue = 27000;
+	repickSynth.price = 1500;
+	repickSynth.synthA = "peppermint sprout";
+	repickSynth.synthB = "Crimbo candied pecan";
+	repickSynth.synthPriceA = 600;
+	repickSynth.synthPriceB = 900;
+	repickSynth.synthOwnedA = false;
+	repickSynth.synthOwnedB = true;
+	repickSynth.limit = 3;
+	repickSharedList[1] = repickSynth;
+	check(smmDietResolveSharedOwnedShortage(sharedUnits, repickSharedList, "spareCustom", true, "", true)
+		&& count(repickSharedList) == 2 && repickSharedList[1].limit == 3
+		&& ((repickSharedList[1].synthA == altA.name && repickSharedList[1].synthB == altB.name)
+			|| (repickSharedList[1].synthA == altB.name && repickSharedList[1].synthB == altA.name)),
+		"shared candy shortage repicks an uncontended alternative pair to preserve all 3 casts");
+	// When no alternative exists (allowRepick=false or no uncontended candidates), tightens limit to 1
+	clear(testCustomSpares);
+	clear(smmDietPriceCache);
+	clear(smmDietSynthExcluded);
+	foreach exK, exV in prevSynthExcl smmDietSynthExcluded[exK] = exV;
+	smmDietSynthRepicks = prevRepicks;
+	check(smmDietResolveSharedOwnedShortage(sharedUnits, ownedSharedList, "spareThreeSynth", true, "", true)
 		&& count(ownedSharedList) == 2 && ownedSharedList[1].limit == 1,
-		"mixed-ownership shared candy shortage (2 direct + 3 owned synth > 3 spares) tightens synth limit to 1");
+		"mixed-ownership shared candy shortage (2 direct + 3 owned synth > 3 spares) tightens synth limit to 1 when no uncontended pair exists");
 
 	// Regression: Sweet Synthesis inventory/reserve readiness with freshly bought candies,
 	// closet/storage spares, and Museum-reserved copies (no snapshot zero-spare false rejection).
@@ -1424,7 +1505,7 @@ void testSynthesisGreedAndTurngen() {
 	check(!noBetterAlt.ok, "when no cheaper pair exists after live price increase, keeps current pair without churning");
 	clear(smmDietPriceCache);
 
-	// Same check via smmDietFitPlan end-to-end: replans strictly within the 3 shared spares
+	// Same check via smmDietFitPlan end-to-end: when no alternative pair exists, replans strictly within the 3 shared spares
 	clear(dietConsumables);
 	smmDietAdd(directPecan);
 	DietItem ownedSynthFit = smmDietNewItem(kSmmDietSynthGreedName);
@@ -1448,7 +1529,10 @@ void testSynthesisGreedAndTurngen() {
 	sShared.organs = dtoSize(2, 0, 3);
 	sShared.base = dtoSize(2, 0, 3);
 	sShared.overdrinkCandidates = false;
+	clear(smmDietSynthExcluded);
+	foreach it in $items[] if (it.candy_type == "complex") smmDietSynthExcluded[it.name] = true;
 	SmmDietFit fitShared = smmDietFitPlan(smmDietPlanDay(sShared, false), sShared, false, kSmmDietHuge, "", "spareThreeSynth");
+	clear(smmDietSynthExcluded);
 	int [string] uSharedFit = smmDietPlanUnits(fitShared.plan);
 	check(uSharedFit["Crimbo candied pecan"] + uSharedFit[kSmmDietSynthGreedName] <= 3
 		&& uSharedFit["Crimbo candied pecan"] == 2 && uSharedFit[kSmmDietSynthGreedName] == 1,

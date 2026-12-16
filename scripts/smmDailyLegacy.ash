@@ -360,17 +360,26 @@ int smmDLYachtzeeTurnBudget(int adventures, int leaveTurns, int fullnessLeft, in
 	return smmDLYachtzeeTurnBudget(adventures, leaveTurns, fullnessLeft, inebrietyLeft, overdrunk, dietPending, true);
 }
 
-int smmDLYachtzeeTurnBudgetNow() {
+// True when pending diet turns can be funded after reserving plannedTicketSpend.
+boolean smmDLYachtzeeDietFunded(boolean buyFence, int dietCap, int dietSpent, int meatNow, int plannedTicketSpend) {
+	return !buyFence && (dietCap - dietSpent) >= 50000 && max(0, meatNow - max(0, plannedTicketSpend)) >= 50000;
+}
+
+int smmDLYachtzeeTurnBudgetNow(int plannedTicketSpend) {
 	boolean overdrunk = my_inebriety() > inebriety_limit();
 	boolean dietPending = smmDTaskPending("diet.pregarbo") || (smmDGarboPending() && !smmDSettingBool("garboNoDiet"));
 	boolean buyFence = smmDGet("smm.daily.buyFence") != "";
 	int dietCap = smmDGet("smm.diet.budget") != "" ? max(0, smmDGet("smm.diet.budget").to_int()) : 1000000;
 	int dietSpent = max(0, smmDGet("_smm.diet.bought").to_int());
-	boolean dietFunded = !buyFence && (dietCap - dietSpent) >= 50000 && my_meat() >= 50000;
+	boolean dietFunded = smmDLYachtzeeDietFunded(buyFence, dietCap, dietSpent, my_meat(), plannedTicketSpend);
 	int availTurns = smmDLYachtzeeActiveTurns(my_adventures(), smmDTaskPending("sword.seed"));
 	return smmDLYachtzeeTurnBudget(availTurns, smmDSettingInt("garboLeaveTurns"),
 		max(0, fullness_limit() - my_fullness()), max(0, inebriety_limit() - my_inebriety()),
 		overdrunk, dietPending, dietFunded);
+}
+
+int smmDLYachtzeeTurnBudgetNow() {
+	return smmDLYachtzeeTurnBudgetNow(0);
 }
 
 SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
@@ -394,6 +403,7 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow() {
 		item ticket = $item[one-day ticket to Spring Break Beach];
 		price = to_float(mall_price(ticket));
 		avg = smmSpendAveragePrice(ticket);
+		if (spares <= 0 && price > 0.0) turnBudget = smmDLYachtzeeTurnBudgetNow(ceil(price));
 	}
 	return smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, directForces, combatForces, fishy,
 		turnBudget, breatheTurns, spares, buyAllowed, spendBudget, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
