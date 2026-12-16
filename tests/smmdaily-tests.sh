@@ -3,12 +3,13 @@
 #
 #   tests/smmdaily-tests.sh
 #
-# Runs a logged-out, headless KoLmafia in a throwaway directory. Nothing logs
-# in and nothing is sent to the game. The first run downloads KoLmafia and
+# Runs logged-out, headless KoLmafia workers in throwaway directories. Nothing
+# logs in and nothing is sent to the game. The first run downloads KoLmafia and
 # clones the scripts this repository imports; later runs reuse them.
 #
 #   SMM_TEST_RUNTIME   where the throwaway KoLmafia lives (default tests/.runtime)
 #   SMM_KOLUTILS       an existing KoLUtils checkout to use instead of cloning
+#   SMM_TEST_JOBS      max parallel KoLmafia workers (default: auto, capped at 8)
 #
 # Needs java 21+, git, curl and unzip.
 
@@ -16,12 +17,31 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 RUNTIME="${SMM_TEST_RUNTIME:-$REPO/tests/.runtime}"
+mkdir -p "$RUNTIME"
+RUNTIME="$(cd "$RUNTIME" && pwd)"
 REVISION=29462
 JAR="$RUNTIME/KoLmafia-$REVISION.jar"
 failures=0
 
 fail() { echo "FAIL: $*"; failures=$((failures + 1)); }
 pass() { echo "ok: $*"; }
+
+detect_jobs() {
+	local n=""
+	if command -v nproc >/dev/null 2>&1; then n="$(nproc 2>/dev/null || true)"
+	elif command -v sysctl >/dev/null 2>&1; then n="$(sysctl -n hw.ncpu 2>/dev/null || true)"
+	elif command -v getconf >/dev/null 2>&1; then n="$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
+	fi
+	case "$n" in ''|*[!0-9]*) n=4 ;; esac
+	[ "$n" -lt 1 ] && n=1
+	[ "$n" -gt 8 ] && n=8
+	printf '%s\n' "$n"
+}
+
+MAX_JOBS="${SMM_TEST_JOBS:-$(detect_jobs)}"
+case "$MAX_JOBS" in
+	''|*[!0-9]*|0) echo "SMM_TEST_JOBS must be a positive integer (got '$MAX_JOBS')."; exit 2 ;;
+esac
 
 # --- the runtime -------------------------------------------------------------
 
@@ -66,19 +86,29 @@ fetch Choice-Override https://github.com/Ezandora/Choice-Override.git Release
 # Copies, not links: a JavaScript test that loads an ASH file through a link
 # fails with "Module not found" on Linux. Each run starts from an empty folder
 # and copies afresh, so edits show and a deleted script cannot linger.
+copy_files() {
+	local dst="$1" f
+	shift
+	local files=()
+	for f in "$@"; do
+		[ -f "$f" ] && files+=("$f")
+	done
+	[ "${#files[@]}" -eq 0 ] || cp -f "${files[@]}" "$dst/"
+}
 find "${RUNTIME:?}/scripts" -maxdepth 1 -type f -delete
-for f in "$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js "$KOLUTILS"/scripts/*.ash \
-	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" "$RUNTIME/ext/Bastille/scripts/bastille.ash"; do
-	[ -f "$f" ] || continue
-	rm -f "$RUNTIME/scripts/$(basename "$f")"
-	cp "$f" "$RUNTIME/scripts/"
-done
+copy_files "$RUNTIME/scripts" \
+	"$REPO"/scripts/* "$REPO"/tests/ash/*.ash "$REPO"/tests/ash/*.js "$KOLUTILS"/scripts/*.ash \
+	"$RUNTIME/ext/Voting-Booth/Release/scripts/VotingBooth.ash" "$RUNTIME/ext/Bastille/scripts/bastille.ash"
 ln -sf "$RUNTIME"/ext/Bastille/relay/* "$RUNTIME/relay/"
 ln -sf "$RUNTIME"/ext/Choice-Override/relay/* "$RUNTIME/relay/"
 ln -sf "$RUNTIME"/ext/Bastille/data/* "$RUNTIME/data/"
 # Copies, so a test that writes a data file can't write through a link into
 # the working tree.
-for f in "$REPO"/data/*; do rm -f "$RUNTIME/data/$(basename "$f")"; cp -R "$f" "$RUNTIME/data/"; done
+for f in "$REPO"/data/*; do
+	[ -e "$f" ] || continue
+	rm -rf "$RUNTIME/data/$(basename "$f")"
+	cp -R "$f" "$RUNTIME/data/"
+done
 
 # Native user preferences are unavailable logged out. Compile the production
 # redirect mood helpers against the fixture's fake mood API instead.
@@ -86,28 +116,6 @@ for f in "$REPO"/data/*; do rm -f "$RUNTIME/data/$(basename "$f")"; cp -R "$f" "
   sed -n '/^void saveRedirectMood()/,/^}/p' "$REPO/scripts/smmAutomation.ash"
   sed -n '/^void restoreRedirectMood()/,/^}/p' "$REPO/scripts/smmAutomation.ash"
 } > "$RUNTIME/scripts/smmRedirectMoodUnderTest.ash"
-
-mafia() { # mafia <gCLI command>...   The empty first line answers the login prompt.
-	# SMM_TZ=<zone> runs KoLmafia in that time zone.
-	( cd "$RUNTIME" && { printf '\n'; printf '%s\n' "$@"; printf 'exit\n'; } \
-		| java ${SMM_TZ:+-Duser.timezone=$SMM_TZ} -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI 2>&1 )
-}
-
-mafia_file() { # Match the production --CLI command-file abort semantics.
- local fixture="zz_smmdaily_refusal_test.txt"
- printf '%s\n' "$@" exit > "$RUNTIME/scripts/$fixture"
- ( cd "$RUNTIME" && printf '\n' | java -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI "$fixture" 2>&1 )
- rm -f "$RUNTIME/scripts/$fixture"
-}
-
-# --- 1. everything compiles --------------------------------------------------
-
-for entry in smmdaily.ash smmDailyMetrics.ash GodLobster.ash apriling.ash pr.ash smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash; do
- out="$(mafia "verify $entry")"
- if grep -q "Script verification complete" <<<"$out"; then pass "$entry and everything it imports compiles"
- else fail "$entry does not compile"; tail -15 <<<"$out"; exit 1; fi
-done
-
 
 # Exercise the configured hook's production main with a native destination and
 # no daily run or wrapper context. Stub the game actions while logged out.
@@ -135,10 +143,351 @@ void main() {
 }
 ASH
 } > "$RUNTIME/scripts/zz_smmPlainAdventure.ash"
-out="$(mafia "call zz_smmPlainAdventure.ash")"
-if grep -q "^PASS known item hook" <<<"$out"; then pass "known item overrides a stale native zone"; else fail "item hook lost its fight context"; fi
-if grep -q "^PASS native adventure hook" <<<"$out"; then pass "plain native adventures prepare outside smmdaily"
-else fail "native adventure hook skipped preparation"; fi
+
+# --- batched parallel KoLmafia workers ---------------------------------------
+# Each worker gets an isolated working directory (scripts, data, relay, and
+# fresh settings) so parallel JVMs never race on preferences or fixture files.
+# Within a worker, commands are wrapped in `try;` and delimited with unique
+# BEGIN/END markers so a compile error, abort, or exception stays contained to
+# its own case and a crashed JVM fails any case missing its END marker.
+
+RUN_ID="$$"
+WORK_ROOT="$RUNTIME/.work-$RUN_ID"
+rm -rf "$WORK_ROOT"
+mkdir -p "$WORK_ROOT/batches" "$WORK_ROOT/cases" "$WORK_ROOT/logs"
+SCHEDULED_TESTS_FILE="$WORK_ROOT/scheduled-tests.txt"
+: > "$SCHEDULED_TESTS_FILE"
+ALL_WORKER_PIDS=()
+ACTIVE_PIDS=()
+
+cleanup_workers() {
+	local p
+	for p in "${ALL_WORKER_PIDS[@]+"${ALL_WORKER_PIDS[@]}"}"; do
+		wait "$p" 2>/dev/null || true
+	done
+	rm -rf "$WORK_ROOT"
+}
+cleanup_on_signal() {
+	local p
+	for p in "${ALL_WORKER_PIDS[@]+"${ALL_WORKER_PIDS[@]}"}"; do
+		kill "$p" 2>/dev/null || true
+	done
+	cleanup_workers
+	exit 130
+}
+trap cleanup_workers EXIT
+trap cleanup_on_signal INT TERM
+
+record_test() {
+	printf '%s\n' "$1" >> "$SCHEDULED_TESTS_FILE"
+}
+
+batch_add() { # batch_add <worker> <case_id> <gCLI command>...
+	local worker="$1" case_id="$2" cmd
+	shift 2
+	{
+		printf 'ash print("@@@SMM_BEGIN_%s_%s@@@");\n' "$RUN_ID" "$case_id"
+		for cmd in "$@"; do
+			printf '%s\n' "$cmd"
+		done
+		printf 'ash print("@@@SMM_END_%s_%s@@@");\n' "$RUN_ID" "$case_id"
+	} >> "$WORK_ROOT/batches/$worker.in"
+}
+
+prepare_worker_dir() {
+	local wdir="$1"
+	mkdir -p "$wdir"
+	cp -R "$RUNTIME/scripts" "$wdir/scripts"
+	cp -RL "$RUNTIME/data" "$wdir/data"
+	cp -RL "$RUNTIME/relay" "$wdir/relay"
+}
+
+supports_wait_n() {
+	[ "${BASH_VERSINFO[0]:-0}" -gt 4 ] || { [ "${BASH_VERSINFO[0]:-0}" -eq 4 ] && [ "${BASH_VERSINFO[1]:-0}" -ge 3 ]; }
+}
+
+prune_active_pids() {
+	local next=() p
+	for p in "${ACTIVE_PIDS[@]+"${ACTIVE_PIDS[@]}"}"; do
+		if kill -0 "$p" 2>/dev/null; then next+=("$p"); fi
+	done
+	ACTIVE_PIDS=("${next[@]+"${next[@]}"}")
+}
+
+acquire_slot() {
+	while [ "${#ACTIVE_PIDS[@]}" -ge "$MAX_JOBS" ]; do
+		if supports_wait_n; then
+			wait -n 2>/dev/null || true
+			prune_active_pids
+			if [ "${#ACTIVE_PIDS[@]}" -ge "$MAX_JOBS" ]; then
+				wait "${ACTIVE_PIDS[0]}" 2>/dev/null || true
+				ACTIVE_PIDS=("${ACTIVE_PIDS[@]:1}")
+			fi
+		else
+			wait "${ACTIVE_PIDS[0]}" 2>/dev/null || true
+			ACTIVE_PIDS=("${ACTIVE_PIDS[@]:1}")
+			prune_active_pids
+		fi
+	done
+}
+
+launch_batch_worker() { # launch_batch_worker <worker> [tz]
+	local worker="$1" tz="${2:-}" pid
+	acquire_slot
+	(
+		local wdir="$WORK_ROOT/w_$worker"
+		prepare_worker_dir "$wdir"
+		( cd "$wdir" && { printf '\n'; cat "$WORK_ROOT/batches/$worker.in"; printf 'exit\n'; } \
+			| java ${tz:+-Duser.timezone=$tz} -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI 2>&1 ) \
+			| tr -d '\r' > "$WORK_ROOT/logs/$worker.out"
+		printf '%s\n' "${PIPESTATUS[0]}" > "$WORK_ROOT/logs/$worker.rc"
+	) </dev/null >/dev/null 2>&1 &
+	pid=$!
+	printf '%s\n' "$pid" > "$WORK_ROOT/logs/$worker.pid"
+	ALL_WORKER_PIDS+=("$pid")
+	ACTIVE_PIDS+=("$pid")
+}
+
+launch_file_worker() { # Match the production --CLI command-file abort semantics.
+	local worker="$1" case_id="$2" pid
+	shift 2
+	acquire_slot
+	(
+		local wdir="$WORK_ROOT/w_$worker"
+		local fixture="zz_smmdaily_refusal_test.txt"
+		prepare_worker_dir "$wdir"
+		printf '%s\n' "$@" exit > "$wdir/scripts/$fixture"
+		( cd "$wdir" && printf '\n' | java -Djava.awt.headless=true -DuseCWDasROOT=true -jar "$JAR" --CLI "$fixture" 2>&1 ) \
+			| tr -d '\r' > "$WORK_ROOT/cases/$case_id.txt"
+		local rc="${PIPESTATUS[0]}"
+		rm -f "$wdir/scripts/$fixture"
+		cp "$WORK_ROOT/cases/$case_id.txt" "$WORK_ROOT/logs/$worker.out"
+		printf '%s\n' "$rc" > "$WORK_ROOT/logs/$worker.rc"
+		[ "$rc" -eq 0 ] && : > "$WORK_ROOT/cases/$case_id.done"
+	) </dev/null >/dev/null 2>&1 &
+	pid=$!
+	printf '%s\n' "$pid" > "$WORK_ROOT/logs/$worker.pid"
+	ALL_WORKER_PIDS+=("$pid")
+	ACTIVE_PIDS+=("$pid")
+}
+
+split_worker_output() {
+	local worker="$1"
+	[ -f "$WORK_ROOT/logs/$worker.split" ] && return 0
+	awk -v run_id="$RUN_ID" -v cases_dir="$WORK_ROOT/cases" '
+		BEGIN {
+			bpre = "@@@SMM_BEGIN_" run_id "_"
+			epre = "@@@SMM_END_" run_id "_"
+			suf = "@@@"
+			in_case = 0
+			cur = ""
+			out = ""
+		}
+		{
+			line = $0
+			clean = line
+			sub(/^[[:space:]]*(>[[:space:]]*)?/, "", clean)
+			sub(/[[:space:]]*$/, "", clean)
+			if (index(clean, bpre) == 1 && substr(clean, length(clean) - length(suf) + 1) == suf) {
+				if (in_case) { close(out) }
+				cur = substr(clean, length(bpre) + 1, length(clean) - length(bpre) - length(suf))
+				out = cases_dir "/" cur ".txt"
+				printf "" > out
+				in_case = 1
+				next
+			}
+			if (in_case && clean == epre cur suf) {
+				close(out)
+				done = cases_dir "/" cur ".done"
+				printf "" > done
+				close(done)
+				in_case = 0
+				cur = ""
+				out = ""
+				next
+			}
+			if (in_case) {
+				print line >> out
+			}
+		}
+		END {
+			if (in_case) { close(out) }
+		}
+	' "$WORK_ROOT/logs/$worker.out"
+	: > "$WORK_ROOT/logs/$worker.split"
+}
+
+finish_worker() {
+	local worker="$1" pid
+	if [ -f "$WORK_ROOT/logs/$worker.pid" ]; then
+		pid="$(cat "$WORK_ROOT/logs/$worker.pid")"
+		wait "$pid" 2>/dev/null || true
+	fi
+	if [ -f "$WORK_ROOT/batches/$worker.in" ]; then
+		split_worker_output "$worker"
+	fi
+}
+
+case_done() { [ -f "$WORK_ROOT/cases/$1.done" ]; }
+show_case_tail() { # show_case_tail <case_id> <worker> <lines>
+	local cf="$WORK_ROOT/cases/$1.txt" wf="$WORK_ROOT/logs/$2.out" n="$3"
+	if [ -s "$cf" ]; then tail -n "$n" "$cf"
+	elif [ -f "$wf" ]; then tail -n "$n" "$wf"
+	fi
+}
+file_has_line_substr() { # file_has_line_substr <file> <substring> (no fork)
+	local f="$1" needle="$2" line
+	[ -f "$f" ] || return 1
+	while IFS= read -r line; do
+		case "$line" in
+			*"$needle"*) return 0 ;;
+		esac
+	done < "$f"
+	return 1
+}
+extract_pass_verdict() { # extract_pass_verdict <file> <test_name> -> sets PASS_VERDICT (no fork)
+	local f="$1" t="$2" line trimmed
+	PASS_VERDICT=""
+	[ -f "$f" ] || return 1
+	while IFS= read -r line; do
+		trimmed="$line"
+		while :; do
+			case "$trimmed" in
+				' '*|$'\t'*) trimmed="${trimmed#?}" ;;
+				*) break ;;
+			esac
+		done
+		case "$trimmed" in
+			'>'*)
+				trimmed="${trimmed#>}"
+				while :; do
+					case "$trimmed" in
+						' '*|$'\t'*) trimmed="${trimmed#?}" ;;
+						*) break ;;
+					esac
+				done
+				;;
+		esac
+		case "$trimmed" in
+			"PASS $t:"*) PASS_VERDICT="$trimmed"; return 0 ;;
+		esac
+	done < "$f"
+	return 1
+}
+
+# --- schedule all KoLmafia batches -------------------------------------------
+
+VERIFY_ENTRIES=(
+	smmdaily.ash smmDailyMetrics.ash GodLobster.ash apriling.ash pr.ash
+	smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash
+	targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash
+)
+for entry in "${VERIFY_ENTRIES[@]}"; do
+	batch_add verify "verify_$entry" "try; verify $entry"
+done
+
+ASH_TESTS=(
+	smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest
+	smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest
+	smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
+	smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest
+	smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest
+	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest
+	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
+	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyBuyGuardTest
+	smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest
+	smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest
+	smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest
+	smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest
+	smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest
+	smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest
+	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest
+	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
+	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
+	smmSwordLeftoverTest smmAuditCalibrationTest
+)
+
+TEST_SHARDS="$MAX_JOBS"
+[ "$TEST_SHARDS" -gt 4 ] && TEST_SHARDS=4
+idx=0
+for t in "${ASH_TESTS[@]}"; do
+	shard=$((idx % TEST_SHARDS))
+	batch_add "tests_$shard" "test_$t" "try; $t"
+	record_test "$t"
+	idx=$((idx + 1))
+done
+
+TZ_TESTS=(smmDailyCoreTest smmPricegunTest)
+for t in "${TZ_TESTS[@]}"; do
+	batch_add tz "tz_$t" 'ash print("SMM_TZ " + now_to_string("Z"))' "try; $t"
+done
+
+batch_add aborts garbo_inactive 'try; smmDailyGarbo -10'
+batch_add aborts garbo_abort_ret 'try; smmDailyGarboAbortTest'; record_test smmDailyGarboAbortTest
+batch_add aborts garbo_abort_craft 'try; smmDailyGarboAbortTest craft'
+batch_add aborts journal_fail 'try; smmDailyJournalFailureTest'; record_test smmDailyJournalFailureTest
+batch_add aborts journal_gap 'try; smmDailyJournalGapTest'; record_test smmDailyJournalGapTest
+ROLLOVER_SCENARIOS=(start before body active journal checkpoint)
+for scenario in "${ROLLOVER_SCENARIOS[@]}"; do
+	batch_add aborts "rollover_$scenario" "try; smmDailyRolloverTest $scenario"
+done
+record_test smmDailyRolloverTest
+FORCES_SCENARIOS=(abort epoch)
+for scenario in "${FORCES_SCENARIOS[@]}"; do
+	batch_add aborts "forces_$scenario" "try; smmDailyForcesFailureTest $scenario"
+done
+record_test smmDailyForcesFailureTest
+FENCE_SCENARIOS=(write garbo pending ambiguous corrupt conflict)
+for scenario in "${FENCE_SCENARIOS[@]}"; do
+	batch_add aborts "fence_$scenario" "try; smmDailyFenceFailureTest $scenario"
+done
+record_test smmDailyFenceFailureTest
+batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
+batch_add aborts redirect_normal 'try; smmRedirectMoodTest normal'; record_test smmRedirectMoodTest
+batch_add aborts redirect_abort 'try; smmRedirectMoodTest abort'
+
+batch_add misc plain_adv 'try; call zz_smmPlainAdventure.ash'
+batch_add misc plan 'try; smmdaily plan'
+batch_add misc diet_verify 'try; verify diet.ash'
+batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
+
+# Launch verify first; when running in parallel, start the other workers right
+# away so they execute concurrently while verify runs.
+launch_batch_worker verify
+for ((s = 0; s < TEST_SHARDS; s++)); do
+	launch_batch_worker "tests_$s"
+done
+launch_batch_worker aborts
+launch_batch_worker misc
+launch_batch_worker tz Pacific/Chatham
+launch_file_worker cmdfile cmdfile \
+	'try; smmDailyGarboAbortTest craft' \
+	'else; ash print("SMM_DAILY_COMMAND_FAILED");' \
+	'ash print("SMM_ABORT_FILE_CONTINUED");' \
+	'try; ash print("SMM_SUCCESS_FIXTURE");' \
+	'else; ash print("UNSAFE_FALSE_FAILURE_MARKER");'
+
+# --- 1. everything compiles --------------------------------------------------
+
+finish_worker verify
+for entry in "${VERIFY_ENTRIES[@]}"; do
+	cid="verify_$entry"
+	cf="$WORK_ROOT/cases/$cid.txt"
+	if case_done "$cid" && file_has_line_substr "$cf" "Script verification complete"; then
+		pass "$entry and everything it imports compiles"
+	else
+		fail "$entry does not compile"
+		show_case_tail "$cid" verify 15
+		exit 1
+	fi
+done
+
+finish_worker misc
+plain_cf="$WORK_ROOT/cases/plain_adv.txt"
+if case_done plain_adv && grep -q "^PASS known item hook" "$plain_cf"; then pass "known item overrides a stale native zone"
+else fail "item hook lost its fight context"; show_case_tail plain_adv misc 12; fi
+if case_done plain_adv && grep -q "^PASS native adventure hook" "$plain_cf"; then pass "plain native adventures prepare outside smmdaily"
+else fail "native adventure hook skipped preparation"; show_case_tail plain_adv misc 12; fi
 
 # A setup or post-combat call to a legacy top-up bypasses encounter-specific HP.
 if grep -nE '\b(healIfRequired|healAndRemoveDebuffs|healToMax)(WithMPRestore)?\(' "$REPO"/scripts/*.ash; then
@@ -158,7 +507,8 @@ prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.a
 prop_names() { # prop_names <regex>: the quoted name in each match
 	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
 }
-known_props="$( { unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}'; tr ' ' '\n' <<<"$user_props $script_props"; } | sort -u)"
+defaults_sorted="$(unzip -p "$JAR" data/defaults.txt | awk -F'\t' 'NF>1{print $2}' | sort -u)"
+known_props="$( { printf '%s\n' "$defaults_sorted"; tr ' ' '\n' <<<"$user_props $script_props"; } | sort -u)"
 used_props="$( { prop_names '(^|[^.A-Za-z_])(set_property|setProperty|remove_property|removeProperty)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]'
 	prop_names '((^|[^.A-Za-z_])(get_property|getProperty|property_exists|propertyExists|smmDGet|smmDSet)\("[A-Za-z_][A-Za-z0-9_.]*"[[:space:]]*[,)]|"[A-Za-z_][A-Za-z0-9_.]*"\.(get_property|set_property)\()'
 	# JavaScript's kolmafia.getProperty("…") and ASH name constants (string kFooKey = "…")
@@ -179,123 +529,161 @@ else fail "preferences that are neither KoLmafia's nor listed: $(tr '\n' ' ' <<<
 
 # --- 2. the ASH tests --------------------------------------------------------
 
-for t in smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyBuyGuardTest smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmDailyBreakfastTest smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest smmSwordLeftoverTest smmAuditCalibrationTest; do
-	out="$(mafia "$t")"
-	verdict="^[[:space:]]*(>[[:space:]]*)?PASS $t:"
-	if grep -Eq "$verdict" <<<"$out"; then pass "$(grep -E "$verdict" <<<"$out" | sed 's/^[[:space:]>]*//')"
+for ((s = 0; s < TEST_SHARDS; s++)); do
+	finish_worker "tests_$s"
+done
 
+idx=0
+for t in "${ASH_TESTS[@]}"; do
+	shard=$((idx % TEST_SHARDS))
+	cid="test_$t"
+	cf="$WORK_ROOT/cases/$cid.txt"
+	if case_done "$cid" && extract_pass_verdict "$cf" "$t"; then
+		pass "$PASS_VERDICT"
 	else
 		fail "$t"
-		grep "FAIL\|Expected\|undefined\|aborted\|not an integer" <<<"$out" | head -40
-		# no verdict at all means KoLmafia itself did not get through the script: show where it stopped
-		grep -q "FAIL" <<<"$out" || { echo "  last lines of KoLmafia's output:"; tail -15 <<<"$out" | sed 's/^/  /'; }
+		if [ -f "$cf" ]; then
+			grep "FAIL\|Expected\|undefined\|aborted\|not an integer" "$cf" | head -40
+			# no verdict at all means KoLmafia itself did not get through the script: show where it stopped
+			grep -q "FAIL" "$cf" || { echo "  last lines of KoLmafia's output:"; show_case_tail "$cid" "tests_$shard" 15 | sed 's/^/  /'; }
+		else
+			echo "  last lines of KoLmafia's output:"
+			show_case_tail "$cid" "tests_$shard" 15 | sed 's/^/  /'
+		fi
 	fi
+	idx=$((idx + 1))
 done
 
 # The day-key tests again far from UTC (+1245/+1345, a quarter-hour zone):
 # KoL's day must not follow the computer's date. The offset KoLmafia reports
 # proves the zone took effect.
-for t in smmDailyCoreTest smmPricegunTest; do
-	out="$(SMM_TZ=Pacific/Chatham mafia 'ash print("SMM_TZ " + now_to_string("Z"))' "$t")"
-	if grep -Eq '^[[:space:]]*(>[[:space:]]*)?SMM_TZ \+1[23]45' <<<"$out" && grep -Eq "^[[:space:]]*(>[[:space:]]*)?PASS $t:" <<<"$out"; then pass "$t passes in Pacific/Chatham too"
-	else fail "$t in Pacific/Chatham"; grep "SMM_TZ\|FAIL" <<<"$out" | head -10; fi
+finish_worker tz
+for t in "${TZ_TESTS[@]}"; do
+	cid="tz_$t"
+	cf="$WORK_ROOT/cases/$cid.txt"
+	if case_done "$cid" && grep -Eq '^[[:space:]]*(>[[:space:]]*)?SMM_TZ \+1[23]45' "$cf" && extract_pass_verdict "$cf" "$t"; then
+		pass "$t passes in Pacific/Chatham too"
+	else
+		fail "$t in Pacific/Chatham"
+		[ -f "$cf" ] && grep "SMM_TZ\|FAIL" "$cf" | head -10
+		case_done "$cid" || show_case_tail "$cid" tz 10
+	fi
 done
 
 # Every test file runs here unless it is listed with its reason. A new test
-# that nobody adds to the list above fails this check instead of never running.
+# that nobody adds to the scheduled batches fails this check instead of never running.
 optional_tests="smmDailyStockConsistencyTest smmDailyGarboLoadTest" # need a login / an installed garbo bundle
-unrun=""
+candidate_tests=()
 for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
-	name="$(basename "${f%.*}")"
-	grep -qw "$name" <<<"$optional_tests" && continue
-	# Run means listed in the loop above or launched by a mafia call below,
-	# not merely named in a comment.
-	grep -Eq "^for t in (.*[[:space:]])?$name[[:space:];]|mafia(_file)? [\"'](try; )?$name[ \"']" "$REPO/tests/smmdaily-tests.sh" || unrun+="$name "
+	[ -f "$f" ] || continue
+	base="${f##*/}"
+	name="${base%.*}"
+	case " $optional_tests " in *" $name "*) continue ;; esac
+	candidate_tests+=("$name")
 done
+unrun="$(comm -23 <(printf '%s\n' "${candidate_tests[@]+"${candidate_tests[@]}"}" | sort -u) <(sort -u "$SCHEDULED_TESTS_FILE") | tr '\n' ' ')"
 if [ -z "$unrun" ]; then pass "every test file in tests/ash runs here or is listed as optional"
 else fail "test files that never run: $unrun"; fi
 
 # The expected abort proves intent must reach disk before a task can act.
-out="$(mafia "smmDailyGarbo -10")"
-if grep -q 'guarded garbo requires a logged-in active daily run' <<<"$out"; then pass "guarded garbo refuses a logged-out or inactive run before loading its worker"
-else fail "guarded garbo did not refuse the inactive run"; tail -12 <<<"$out"; fi
+finish_worker aborts
+finish_worker cmdfile
 
-out="$(mafia "smmDailyGarboAbortTest")"
-if grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' <<<"$out" && grep -q 'SMM_RETRIEVAL_FIXTURE_FENCED true' <<<"$out" && grep -q 'SMM_RETRIEVAL_FIXTURE_RESTORED true' <<<"$out" && ! grep -qE 'UNSAFE_(RETRIEVAL|BUY)_EXECUTED' <<<"$out"; then pass "real ASH abort restores fixture retrieval settings before any transfer"
-else fail "retrieval ASH abort did not restore settings safely"; tail -12 <<<"$out"; fi
+cf="$WORK_ROOT/cases/garbo_inactive.txt"
+if case_done garbo_inactive && grep -q 'guarded garbo requires a logged-in active daily run' "$cf"; then
+	pass "guarded garbo refuses a logged-out or inactive run before loading its worker"
+else fail "guarded garbo did not refuse the inactive run"; show_case_tail garbo_inactive aborts 12; fi
 
-out="$(mafia "smmDailyGarboAbortTest craft")"
-if grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' <<<"$out" && grep -q 'SMM_CRAFT_FIXTURE_FENCED true' <<<"$out" && grep -q 'SMM_CRAFT_FIXTURE_RESTORED true' <<<"$out" && ! grep -qE 'UNSAFE_(CRAFT|BUY)_EXECUTED' <<<"$out"; then pass "real ASH abort restores all nine crafting settings before any action"
-else fail "crafting ASH abort did not restore settings safely"; tail -12 <<<"$out"; fi
+cf="$WORK_ROOT/cases/garbo_abort_ret.txt"
+if case_done garbo_abort_ret && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q 'SMM_RETRIEVAL_FIXTURE_FENCED true' "$cf" && grep -q 'SMM_RETRIEVAL_FIXTURE_RESTORED true' "$cf" && ! grep -qE 'UNSAFE_(RETRIEVAL|BUY)_EXECUTED' "$cf"; then
+	pass "real ASH abort restores fixture retrieval settings before any transfer"
+else fail "retrieval ASH abort did not restore settings safely"; show_case_tail garbo_abort_ret aborts 12; fi
 
-out="$(mafia_file 'try; smmDailyGarboAbortTest craft' 'else; ash print("SMM_DAILY_COMMAND_FAILED");' 'ash print("SMM_ABORT_FILE_CONTINUED");' 'try; ash print("SMM_SUCCESS_FIXTURE");' 'else; ash print("UNSAFE_FALSE_FAILURE_MARKER");')"
-if grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' <<<"$out" && grep -q '^SMM_DAILY_COMMAND_FAILED' <<<"$out" && grep -q '^SMM_ABORT_FILE_CONTINUED' <<<"$out" && grep -q '^SMM_SUCCESS_FIXTURE' <<<"$out" && ! grep -q 'UNSAFE_FALSE_FAILURE_MARKER' <<<"$out"; then pass "command-file hard abort records failure and continues to final audit/exit without false failure on success"
-else fail "production command-file abort protocol did not preserve final reporting"; tail -16 <<<"$out"; fi
+cf="$WORK_ROOT/cases/garbo_abort_craft.txt"
+if case_done garbo_abort_craft && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q 'SMM_CRAFT_FIXTURE_FENCED true' "$cf" && grep -q 'SMM_CRAFT_FIXTURE_RESTORED true' "$cf" && ! grep -qE 'UNSAFE_(CRAFT|BUY)_EXECUTED' "$cf"; then
+	pass "real ASH abort restores all nine crafting settings before any action"
+else fail "crafting ASH abort did not restore settings safely"; show_case_tail garbo_abort_craft aborts 12; fi
 
-out="$(mafia "smmDailyJournalFailureTest")"
-if grep -q "could not write the journal" <<<"$out" && grep -q "SMM_DAILY_HALT_INVARIANT" <<<"$out" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" <<<"$out"; then pass "journal failure stops before the task action"
-else fail "journal failure did not prevent the task action"; fi
+cf="$WORK_ROOT/cases/cmdfile.txt"
+if case_done cmdfile && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q '^SMM_DAILY_COMMAND_FAILED' "$cf" && grep -q '^SMM_ABORT_FILE_CONTINUED' "$cf" && grep -q '^SMM_SUCCESS_FIXTURE' "$cf" && ! grep -q 'UNSAFE_FALSE_FAILURE_MARKER' "$cf"; then
+	pass "command-file hard abort records failure and continues to final audit/exit without false failure on success"
+else fail "production command-file abort protocol did not preserve final reporting"; show_case_tail cmdfile cmdfile 16; fi
 
-out="$(mafia "smmDailyJournalGapTest")"
-if grep -q "journal gap requires reconciliation" <<<"$out" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" <<<"$out"; then pass "unrecoverable journal gap stops before any task or recovery hook"
-else fail "journal gap did not prevent the task action"; fi
+cf="$WORK_ROOT/cases/journal_fail.txt"
+if case_done journal_fail && grep -q "could not write the journal" "$cf" && grep -q "SMM_DAILY_HALT_INVARIANT" "$cf" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" "$cf"; then
+	pass "journal failure stops before the task action"
+else fail "journal failure did not prevent the task action"; show_case_tail journal_fail aborts 12; fi
+
+cf="$WORK_ROOT/cases/journal_gap.txt"
+if case_done journal_gap && grep -q "journal gap requires reconciliation" "$cf" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" "$cf"; then
+	pass "unrecoverable journal gap stops before any task or recovery hook"
+else fail "journal gap did not prevent the task action"; show_case_tail journal_gap aborts 12; fi
 
 # Simulated day changes must stop before another worker or checkpoint.
-for scenario in start before body active journal checkpoint; do
- out="$(mafia "smmDailyRolloverTest $scenario")"
- workers=0
- [ "$scenario" != body ] || workers=1
- if grep -q 'game day changed; no further task action' <<<"$out" && grep -q "use 'smmdaily reset' to clear its stale run lock before manual adventuring" <<<"$out" && grep -q "ROLLOVER_STATE workers=$workers ended=0 wrongDay=0 done= museum=0" <<<"$out" && ! grep -q UNSAFE_NEXT_EXECUTED <<<"$out"; then
-  pass "rollover $scenario stops without new-day completion or charges"
- else fail "rollover $scenario did not stop safely"; tail -12 <<<"$out"; fi
+for scenario in "${ROLLOVER_SCENARIOS[@]}"; do
+	cid="rollover_$scenario"
+	cf="$WORK_ROOT/cases/$cid.txt"
+	workers=0
+	[ "$scenario" != body ] || workers=1
+	if case_done "$cid" && grep -q 'game day changed; no further task action' "$cf" && grep -q "use 'smmdaily reset' to clear its stale run lock before manual adventuring" "$cf" && grep -q "ROLLOVER_STATE workers=$workers ended=0 wrongDay=0 done= museum=0" "$cf" && ! grep -q UNSAFE_NEXT_EXECUTED "$cf"; then
+		pass "rollover $scenario stops without new-day completion or charges"
+	else fail "rollover $scenario did not stop safely"; show_case_tail "$cid" aborts 12; fi
 done
 
-for scenario in abort epoch; do
- expected='FORCED_LAUNCH_FIXTURE_ABORT'
- [ "$scenario" != epoch ] || expected='game day changed; no further task action'
- out="$(mafia "smmDailyForcesFailureTest $scenario")"
- if grep -q "$expected" <<<"$out" && grep -q 'FORCED_LAUNCH_CLEANUP flag=false launches=1' <<<"$out" && ! grep -q 'UNSAFE_FORCE_TARGET_EXECUTED' <<<"$out"; then pass "forced launch $scenario clears its flag without dispatching a target"
- else fail "forced launch $scenario cleanup failed"; tail -12 <<<"$out"; fi
+for scenario in "${FORCES_SCENARIOS[@]}"; do
+	cid="forces_$scenario"
+	cf="$WORK_ROOT/cases/$cid.txt"
+	expected='FORCED_LAUNCH_FIXTURE_ABORT'
+	[ "$scenario" != epoch ] || expected='game day changed; no further task action'
+	if case_done "$cid" && grep -q "$expected" "$cf" && grep -q 'FORCED_LAUNCH_CLEANUP flag=false launches=1' "$cf" && ! grep -q 'UNSAFE_FORCE_TARGET_EXECUTED' "$cf"; then
+		pass "forced launch $scenario clears its flag without dispatching a target"
+	else fail "forced launch $scenario cleanup failed"; show_case_tail "$cid" aborts 12; fi
 done
 
 # Persistent fencing fails closed before another game move. The garbo case
 # also verifies its settings are restored despite an abort during fencing.
-for scenario in write garbo pending ambiguous corrupt conflict; do
- case "$scenario" in
-  write|garbo) expected="could not write the fence record"; moves=0 ;;
-  pending) expected="pending fence transfer"; moves=0 ;;
-  ambiguous) expected="ambiguous pending fence transfer"; moves=1 ;;
-  corrupt) expected="unreadable fence records"; moves=0 ;;
-  conflict) expected="conflicting fence records"; moves=0 ;;
- esac
- out="$(mafia "smmDailyFenceFailureTest $scenario")"
- if grep -q "$expected" <<<"$out" && grep -q "FENCE_TEST_MOVES $moves" <<<"$out" && grep -q "FENCE_TEST_HALT INVARIANT" <<<"$out" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' <<<"$out"; then
-  if [ "$scenario" != garbo ] || grep -q 'FENCE_TEST_RESTORED true fixture-original' <<<"$out"; then pass "fence $scenario fails closed with correct cleanup"
-  else fail "garbo settings not restored on fence abort"; fi
- else fail "fence $scenario did not stop safely"; tail -12 <<<"$out"; fi
+for scenario in "${FENCE_SCENARIOS[@]}"; do
+	cid="fence_$scenario"
+	cf="$WORK_ROOT/cases/$cid.txt"
+	case "$scenario" in
+		write|garbo) expected="could not write the fence record"; moves=0 ;;
+		pending) expected="pending fence transfer"; moves=0 ;;
+		ambiguous) expected="ambiguous pending fence transfer"; moves=1 ;;
+		corrupt) expected="unreadable fence records"; moves=0 ;;
+		conflict) expected="conflicting fence records"; moves=0 ;;
+	esac
+	if case_done "$cid" && grep -q "$expected" "$cf" && grep -q "FENCE_TEST_MOVES $moves" "$cf" && grep -q "FENCE_TEST_HALT INVARIANT" "$cf" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' "$cf"; then
+		if [ "$scenario" != garbo ] || grep -q 'FENCE_TEST_RESTORED true fixture-original' "$cf"; then
+			pass "fence $scenario fails closed with correct cleanup"
+		else fail "garbo settings not restored on fence abort"; fi
+	else fail "fence $scenario did not stop safely"; show_case_tail "$cid" aborts 12; fi
 done
 
 # An operator halt on a task that aborts outright is recorded as HALT, so the
 # runner's bounded resume leaves the account stopped (#269).
-out="$(mafia "smmDailyHaltAbortTest")"
-if grep -q 'halt-abort fixture' <<<"$out" && grep -q 'HALT_ABORT_KIND HALT' <<<"$out" && grep -q 'HALT_ABORT_SETTING \[\]' <<<"$out" && ! grep -q 'UNSAFE_TASK_EXECUTED' <<<"$out"; then pass "an operator halt on an aborting task records HALT and is consumed"
-else fail "operator halt on an aborting task"; tail -12 <<<"$out"; fi
+cf="$WORK_ROOT/cases/halt_abort.txt"
+if case_done halt_abort && grep -q 'halt-abort fixture' "$cf" && grep -q 'HALT_ABORT_KIND HALT' "$cf" && grep -q 'HALT_ABORT_SETTING \[\]' "$cf" && ! grep -q 'UNSAFE_TASK_EXECUTED' "$cf"; then
+	pass "an operator halt on an aborting task records HALT and is consumed"
+else fail "operator halt on an aborting task"; show_case_tail halt_abort aborts 12; fi
 
 # --- 3. the plan prints logged out, start to finish --------------------------
 
-out="$(mafia 'smmRedirectMoodTest normal')"
-if grep -q 'PASS smmRedirectMoodTest:' <<<"$out"; then pass "$(grep 'PASS smmRedirectMoodTest:' <<<"$out")"
-else fail "smmRedirectMoodTest"; tail -12 <<<"$out"; fi
-out="$(mafia 'smmRedirectMoodTest abort')"
-if grep -q 'REDIRECT_MOOD_EXPECTED_ABORT' <<<"$out" && grep -q 'REDIRECT_MOOD_ABORT_RESTORED true' <<<"$out"; then pass "an ASH abort restores the original redirect mood and removes the backup"
-else fail "redirect mood abort cleanup"; tail -12 <<<"$out"; fi
+cf="$WORK_ROOT/cases/redirect_normal.txt"
+if case_done redirect_normal && extract_pass_verdict "$cf" smmRedirectMoodTest; then
+	pass "$PASS_VERDICT"
+else fail "smmRedirectMoodTest"; show_case_tail redirect_normal aborts 12; fi
+cf="$WORK_ROOT/cases/redirect_abort.txt"
+if case_done redirect_abort && grep -q 'REDIRECT_MOOD_EXPECTED_ABORT' "$cf" && grep -q 'REDIRECT_MOOD_ABORT_RESTORED true' "$cf"; then
+	pass "an ASH abort restores the original redirect mood and removes the backup"
+else fail "redirect mood abort cleanup"; show_case_tail redirect_abort aborts 12; fi
 redirect_cleanup="$(sed -n '/^string redirectAdventureHelper(/,/^}/p' "$REPO/scripts/smmAutomation.ash" | sed -n '/} finally {/,/postAdventure();/p')"
 if grep -q 'restoreRedirectMood();' <<<"$redirect_cleanup"; then pass "redirectAdventureHelper restores the mood in finally before abort-prone postAdventure and goal checks"
 else fail "redirectAdventureHelper does not restore the mood before postAdventure"; fi
 
-out="$(mafia "smmdaily plan")"
-if grep -q "Phase 0: preflight" <<<"$out" && grep -q "close.report" <<<"$out"; then pass "smmdaily plan lists the whole day"
-else fail "smmdaily plan did not list the whole day"; tail -20 <<<"$out"; fi
+cf="$WORK_ROOT/cases/plan.txt"
+if case_done plan && grep -q "Phase 0: preflight" "$cf" && grep -q "close.report" "$cf"; then
+	pass "smmdaily plan lists the whole day"
+else fail "smmdaily plan did not list the whole day"; show_case_tail plan misc 20; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
@@ -337,24 +725,28 @@ fi
 
 # --- 5. every function a task names exists -----------------------------------
 
-missing=0
-for fn in $(grep "smmDTAdd(" "$REPO/scripts/smmDailyTasks.ash" | grep -o '"smmD[A-Za-z]*"\|need=smmD[A-Za-z]*' | tr -d '"' | sed 's/^need=//' | sort -u); do
-	grep -qE "^(void|string|boolean|int) $fn\(\)" $NEW || { fail "task function $fn is not defined"; missing=1; }
-done
-[ $missing -eq 0 ] && pass "every function named in the task list is defined"
+defined_fns="$(grep -hEo '^(void|string|boolean|int) smmD[A-Za-z]*\(\)' $NEW | awk '{sub(/\(\)$/, "", $2); print $2}' | sort -u)"
+task_fns="$(grep "smmDTAdd(" "$REPO/scripts/smmDailyTasks.ash" | grep -o '"smmD[A-Za-z]*"\|need=smmD[A-Za-z]*' | tr -d '"' | sed 's/^need=//' | sort -u)"
+missing_fns="$(comm -23 <(printf '%s\n' "$task_fns") <(printf '%s\n' "$defined_fns"))"
+if [ -z "$missing_fns" ]; then
+	pass "every function named in the task list is defined"
+else
+	for fn in $missing_fns; do fail "task function $fn is not defined"; done
+fi
 
 # --- 6. every KoLmafia preference the new code reads exists ------------------
 
-defaults="$(unzip -p "$JAR" data/defaults.txt | cut -f2)"
 missing=0
 audited="$(sed -n '/^string \[int\] smmDTPools/,/^};/p' "$REPO/scripts/smmDailyTasks.ash" | grep '^	"' | cut -d'|' -f2)"
 needed="$(grep -o 'pref:[A-Za-z_]*' "$REPO/scripts/smmDailyTasks.ash" | cut -d: -f2)"
 read_directly="$(grep -oh 'get_property("[A-Za-z_]*")' $NEW | cut -d'"' -f2)"
 heartstone="$(grep -o 'return "heartstone[A-Za-z]*Unlocked"' "$REPO/scripts/smmHeartstone.ash" | cut -d'"' -f2)"
 [ "$(wc -w <<<"$heartstone")" -eq 6 ] || { fail "smmHeartstone.ash should name six unlock preferences"; missing=1; }
-for pref in $(printf '%s\n' $audited $needed $read_directly $heartstone | sort -u); do
-	case "$pref" in _smm*|smm*|_garbo*|garbo*|pref|_fantasyRealmDone) continue ;; esac # ours, garbo's, or the old code's own
-	grep -qx "$pref" <<<"$defaults" || { fail "KoLmafia r$REVISION has no preference called $pref"; missing=1; }
+smmdaily_prefs="$(printf '%s\n' $audited $needed $read_directly $heartstone | sort -u | grep -vE '^(_smm|smm|_garbo|garbo|pref$|_fantasyRealmDone$)' || true)"
+missing_prefs="$(comm -23 <(printf '%s\n' "$smmdaily_prefs") <(printf '%s\n' "$defaults_sorted") | grep -v '^$' || true)"
+for pref in $missing_prefs; do
+	fail "KoLmafia r$REVISION has no preference called $pref"
+	missing=1
 done
 [ $missing -eq 0 ] && pass "every KoLmafia preference the smmDaily files read exists in r$REVISION"
 
@@ -378,32 +770,61 @@ else pass "smm.daily.runner is not shared"; fi
 # monster section above the class line (25) must be in the table at its value,
 # and no global prefix line may be above 25.
 ccs_lines="$(awk '/^\[/{sec=$0; sub(/^\[ */,"",sec); sub(/ *\]$/,"",sec)} /abort hppercentbelow/{match($0,/[0-9]+/); print sec "|" substr($0,RSTART,RLENGTH)}' "$REPO/ccs/unrestricted.ccs" | grep -v "^this is to make sure")"
-abort_ok=1
-while IFS='|' read -r sec pct; do
-	[ -n "$sec" ] || continue
-	if [ "$sec" = "global prefix" ]; then [ "$pct" -le 25 ] || { fail "ccs/unrestricted.ccs global prefix aborts under $pct%, above the 25% smmDailyCcsHpAbortPercent assumes"; abort_ok=0; }; continue; fi
-	[ "$pct" -le 25 ] && continue
-	grep -qiF "\"$sec\": $pct," "$REPO/scripts/smmDailyPolicy.ash" || { fail "smmDailyCcsHpAbortTable lacks \"$sec\": $pct from ccs/unrestricted.ccs"; abort_ok=0; }
-done <<<"$ccs_lines"
-# and the other way: every table entry is a section of the file with that line
-while IFS='|' read -r sec pct; do
-	[ -n "$sec" ] || continue
-	grep -qixF "$sec|$pct" <<<"$ccs_lines" || { fail "smmDailyCcsHpAbortTable has \"$sec\": $pct, which ccs/unrestricted.ccs no longer has"; abort_ok=0; }
-done <<<"$(sed -nE 's/^\t"([^"]+)": ([0-9]+),$/\1|\2/p' "$REPO/scripts/smmDailyPolicy.ash")"
-[ $abort_ok -eq 1 ] && pass "smmDailyCcsHpAbortTable matches the HP abort lines in ccs/unrestricted.ccs"
+policy_lines="$(sed -nE 's/^\t"([^"]+)": ([0-9]+),$/\1|\2/p' "$REPO/scripts/smmDailyPolicy.ash")"
+abort_errs="$(awk -F'|' '
+	FNR == NR {
+		if ($1 == "") next
+		sec = $1; pct = $2 + 0; key = tolower(sec) "|" pct
+		ccs_all[key] = 1
+		if (sec == "global prefix") {
+			if (pct > 25) print "ccs/unrestricted.ccs global prefix aborts under " pct "%, above the 25% smmDailyCcsHpAbortPercent assumes"
+		} else if (pct > 25) {
+			ccs_req[key] = sec "|" pct
+		}
+		next
+	}
+	{
+		if ($1 == "") next
+		sec = $1; pct = $2 + 0; key = tolower(sec) "|" pct
+		pol[key] = 1
+		if (!(key in ccs_all)) print "smmDailyCcsHpAbortTable has \"" sec "\": " pct ", which ccs/unrestricted.ccs no longer has"
+	}
+	END {
+		for (k in ccs_req) {
+			if (!(k in pol)) {
+				split(ccs_req[k], a, "|")
+				print "smmDailyCcsHpAbortTable lacks \"" a[1] "\": " a[2] " from ccs/unrestricted.ccs"
+			}
+		}
+	}
+' <(printf '%s\n' "$ccs_lines") <(printf '%s\n' "$policy_lines"))"
+if [ -z "$abort_errs" ]; then
+	pass "smmDailyCcsHpAbortTable matches the HP abort lines in ccs/unrestricted.ccs"
+else
+	while IFS= read -r err; do [ -n "$err" ] && fail "$err"; done <<<"$abort_errs"
+fi
 
 # --- 8. diet.ash -------------------------------------------------------------
 
-out="$(mafia "verify diet.ash")"
-if grep -q "Script verification complete" <<<"$out"; then pass "diet.ash and everything it imports compiles"
-else fail "diet.ash does not compile"; grep -n "smmDiet\|diet.ash" <<<"$out" | head -20; fi
+diet_vcf="$WORK_ROOT/cases/diet_verify.txt"
+if case_done diet_verify && file_has_line_substr "$diet_vcf" "Script verification complete"; then
+	pass "diet.ash and everything it imports compiles"
+else
+	fail "diet.ash does not compile"
+	[ -f "$diet_vcf" ] && grep -n "smmDiet\|diet.ash" "$diet_vcf" | head -20
+	case_done diet_verify || show_case_tail diet_verify misc 15
+fi
 dietBudget="$(sed -n 's/^int kSmmDietBudget = \([0-9]*\);.*/\1/p' "$REPO/scripts/smmDiet.ash")"
 gateBudget="$(sed -n 's/^int kSmmDDietBudget = \([0-9]*\);.*/\1/p' "$REPO/scripts/smmDailyGate.ash")"
 if [ -n "$dietBudget" ] && [ "$dietBudget" = "$gateBudget" ]; then pass "smmDiet.ash and smmDailyGate.ash have the same default diet budget ($dietBudget)"
 else fail "the default diet budget differs: smmDiet.ash '$dietBudget', smmDailyGate.ash '$gateBudget'"; fi
-out="$(mafia "call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh")"
-if grep -q "^Stop point:" <<<"$out" && ! grep -qi "aborted\|bad item\|undefined\|exception" <<<"$out"; then pass "diet.ash plans a day logged out"
-else fail "diet.ash did not plan a day logged out"; tail -15 <<<"$out" | sed 's/^/  /'; fi
+diet_pcf="$WORK_ROOT/cases/diet_plan.txt"
+if case_done diet_plan && grep -q "^Stop point:" "$diet_pcf" && ! grep -qi "aborted\|bad item\|undefined\|exception" "$diet_pcf"; then
+	pass "diet.ash plans a day logged out"
+else
+	fail "diet.ash did not plan a day logged out"
+	show_case_tail diet_plan misc 15 | sed 's/^/  /'
+fi
 
 rm -f "$RUNTIME"/data/smm-daily-test*.txt
 echo
