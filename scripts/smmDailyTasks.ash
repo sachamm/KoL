@@ -614,6 +614,7 @@ string smmDTHalloweenReadyFrom(string garboWhy, string garboMode, string hallowe
 	return halloweenWhy;
 }
 string smmDTHalloweenReady() {
+	if (!isHalloween()) return "not Halloween today";
 	return smmDTHalloweenReadyFrom(smmDTAfterGarboReady(), smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDHReady());
 }
 
@@ -678,6 +679,7 @@ boolean smmDTGarboFinalDone() {
 
 void smmDTGarboFinal() {
 	if (smmDHSpendDown("garbo.final", smmDTStopPoint(get_property("_smm.diet.stopAt")))) return; // Halloween: blocks instead, garbo for what they can't reach
+	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
 	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(smmDTStopPoint(get_property("_smm.diet.stopAt")), smmDSetting("garboArgs")));
 }
 
@@ -705,7 +707,7 @@ void smmDTDietFinish() {
 		}
 		// on Halloween, trick-or-treat blocks instead of garbo
 		// (what blocks can't reach, fewer than 5 adventures, falls to garbo below)
-		if (isHalloween() && smmDHReady() == "") {
+		if (isHalloween() && smmDHDayOn() && smmDHReady() == "") {
 			boolean reached = smmDHSpendDown("diet.finish", stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {

@@ -33,9 +33,29 @@ void main() {
 	check(smmDHSpendDownBlocks(3, 0) == 0, "under 5 adventures buy no block: garbo spends them");
 	check(smmDHSpendDownBlocks(12, 0) == 2, "a low stop point: the blocks the adventures pay for, the rest to garbo");
 
-	check(smmDHDietArgs("", 47720) == " value=9544 sinkvalue=9544", "the diet and the nightcap plan with a block's value per adventure");
-	check(smmDHDietArgs("not Halloween today", 47720) == "", "other days the diet keeps its own value");
-	check(smmDTDietCommand("finish" + smmDHDietArgs("", 47720)) == "call diet.ash finish value=9544 sinkvalue=9544 yes", "diet.ash gets them before yes");
+	check(smmDHDietArgs("", 47720, true, true) == " value=9544 sinkvalue=9544", "the diet and the nightcap plan with a block's value per adventure");
+	check(smmDHDietArgs("not Halloween today", 47720, true, true) == "", "other days the diet keeps its own value");
+	check(smmDHDietArgs("", 47720, false, true) == " sinkvalue=9544", "halloween off (or legacy): the day keeps its value, the leftover pass still sets the sink");
+	check(smmDHDietArgs("", 47720, true, false) == " value=9544", "leftover pass off: the nightcap keeps the usual sink");
+	check(smmDHDietArgs("", 47720, false, false) == "", "both off: nothing changes");
+	check(smmDTDietCommand("finish" + smmDHDietArgs("", 47720, true, true)) == "call diet.ash finish value=9544 sinkvalue=9544 yes", "diet.ash gets them before yes");
+
+	// the task modes gate the diet value and the spend-downs (configured mode, not pending)
+	smmDTestMode = true;
+	smmDSet("smm.daily.profile", "plan");
+	check(smmDHDayOn() && smmDHSinkOn(), "plan profile: both on");
+	smmDSet("smm.daily.task.halloween", "dry");
+	check(!smmDHDayOn(), "halloween dry: no Halloween diet value or spend-down");
+	smmDSet("smm.daily.task.halloween", "off");
+	check(!smmDHDayOn(), "halloween off: none either");
+	smmDSet("smm.daily.task.halloween", "");
+	smmDSet("smm.daily.halloweenLeftover", "false");
+	check(!smmDHSinkOn(), "halloweenLeftover false: no Halloween sink value");
+	smmDSet("smm.daily.halloweenLeftover", "");
+	smmDSet("smm.daily.profile", "legacy");
+	check(!smmDHDayOn() && !smmDHSinkOn(), "legacy profile: both off");
+	smmDSet("smm.daily.profile", "");
+	smmDTestMode = false;
 
 	check(smmDHLeftoverBlocks(0) == 0 && smmDHLeftoverBlocks(4) == 0, "fewer than 5 adventures buy no block");
 	check(smmDHLeftoverBlocks(23) == 4, "leftover adventures buy whole blocks");
