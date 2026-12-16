@@ -924,788 +924,383 @@ void testPocketWish() {
 		"smmDietUsePocketWish() cleans up choice 1267 if still open");
 }
 
-void testSynthesisGreedAndTurngen() {
-	// --- Sweet Synthesis: Greed helpers ---
-	check(smmDietSynthesisGreedEnabled("") && smmDietSynthesisGreedEnabled("true") && smmDietSynthesisGreedEnabled(" TRUE "),
-		"Synthesis: Greed is enabled by default and for true");
-	check(!smmDietSynthesisGreedEnabled("false") && !smmDietSynthesisGreedEnabled(" FALSE "),
-		"Synthesis: Greed can be disabled via setting");
-	check(smmDietSynthesisGreedCasts(450, 0, 15) == 15, "450 target turns with 0 active -> 15 casts");
-	check(smmDietSynthesisGreedCasts(450, 120, 15) == 11, "450 target turns with 120 active -> 11 casts");
-	check(smmDietSynthesisGreedCasts(450, 450, 15) == 0 && smmDietSynthesisGreedCasts(450, 500, 15) == 0,
-		"already at or above target turns -> 0 casts");
-	check(smmDietSynthesisGreedCasts(450, 0, 10) == 10 && smmDietSynthesisGreedCasts(0, 0, 15) == 0,
-		"maxCasts and zero target clamp Greed casts");
-	check(smmDietSynthesisGreedCasts(450, 90, 5, 3) == 2 && smmDietSynthesisGreedCasts(450, 90, 5, 5) == 0,
-		"daily Synthesis: Greed cast counter subtracts completed casts across replans");
+DietItem toySynthItem(string a, string b, float pa, float pb, boolean ownA, boolean ownB, int lim) {
+	DietItem e = smmDietNewItem(kSmmDietSynthGreedName);
+	e.type = "spleen"; e.hasSize = true; e.size = dtoSize(0, 0, 1);
+	e.effectName = kSmmDietSynthGreedName; e.effectTurns = 30;
+	e.effectValue = 27000; e.effectvalue = 27000;
+	e.synthA = a; e.synthB = b; e.synthPriceA = pa; e.synthPriceB = pb;
+	e.synthOwnedA = ownA; e.synthOwnedB = ownB; e.owned = ownA && ownB;
+	e.price = max(1.0, pa + pb); e.limit = lim;
+	return e;
+}
 
-	// Pick cheapest valid Synthesis: Greed complex-candy pair from real KoLmafia candies
+SmmDietPrice toyPrice(float p, boolean owned) {
+	SmmDietPrice pr = new SmmDietPrice(); pr.ok = p > 0.0; pr.price = p; pr.owned = owned;
+	return pr;
+}
+
+boolean pairIs(string sa, string sb, item a, item b) {
+	return (sa == a.name && sb == b.name) || (sa == b.name && sb == a.name);
+}
+
+void testSynthesisGreedAndTurngen() {
+	check(smmDietSynthesisGreedEnabled("") && smmDietSynthesisGreedEnabled("true") && smmDietSynthesisGreedEnabled(" TRUE "), "Greed enabled by default/true");
+	check(!smmDietSynthesisGreedEnabled("false") && !smmDietSynthesisGreedEnabled(" FALSE "), "Greed disabled via false");
+	check(smmDietSynthesisGreedCasts(450, 0, 15) == 15, "450 target / 0 active -> 15 casts");
+	check(smmDietSynthesisGreedCasts(450, 120, 15) == 11, "450 target / 120 active -> 11 casts");
+	check(smmDietSynthesisGreedCasts(450, 450, 15) == 0 && smmDietSynthesisGreedCasts(450, 500, 15) == 0, "at/above target -> 0 casts");
+	check(smmDietSynthesisGreedCasts(450, 0, 10) == 10 && smmDietSynthesisGreedCasts(0, 0, 15) == 0, "maxCasts/zero target clamp");
+	check(smmDietSynthesisGreedCasts(450, 90, 5, 3) == 2 && smmDietSynthesisGreedCasts(450, 90, 5, 5) == 0, "daily cast counter subtracts completed casts");
+
 	item [int] realComplex;
-	foreach it in $items[] {
-		if (it.candy_type == "complex" && count(realComplex) < 30) realComplex[count(realComplex)] = it;
-	}
-	item greedA = $item[none];
-	item greedB = $item[none];
-	for (int i = 0; i < count(realComplex) && greedA == $item[none]; i++) {
-		for (int j = i; j < count(realComplex); j++) {
-			if (sweet_synthesis_result(realComplex[i], realComplex[j]) == $effect[Synthesis: Greed]) {
-				greedA = realComplex[i];
-				greedB = realComplex[j];
-				break;
-			}
-		}
-	}
-	check(greedA != $item[none] && greedB != $item[none], "found a valid real complex-candy pair for Synthesis: Greed");
+	foreach it in $items[] if (it.candy_type == "complex" && count(realComplex) < 30) realComplex[count(realComplex)] = it;
+	item greedA = $item[none]; item greedB = $item[none];
+	for (int i = 0; i < count(realComplex) && greedA == $item[none]; i++)
+		for (int j = i; j < count(realComplex); j++)
+			if (sweet_synthesis_result(realComplex[i], realComplex[j]) == $effect[Synthesis: Greed]) { greedA = realComplex[i]; greedB = realComplex[j]; break; }
+	check(greedA != $item[none] && greedB != $item[none], "found real Greed complex-candy pair");
 	item [int] pickList = {greedA, greedB};
-	float [item] pickPrices;
-	pickPrices[greedA] = 500.0;
-	pickPrices[greedB] = 800.0;
-	boolean [item] pickOwned;
-	int [item] pickSpares;
+	float [item] pickPrices = {greedA: 500.0, greedB: 800.0};
+	boolean [item] pickOwned; int [item] pickSpares;
 	SmmDietSynthPair picked = smmDietPickSynthesisPair(pickList, pickPrices, pickOwned, pickSpares, $effect[Synthesis: Greed]);
-	check(picked.ok && sweet_synthesis_result(picked.a, picked.b) == $effect[Synthesis: Greed],
-		"smmDietPickSynthesisPair finds valid Synthesis: Greed pair");
-	// Owned-only pair with insufficient spares is rejected
-	pickOwned[greedA] = true;
-	pickSpares[greedA] = greedA == greedB ? 1 : 0;
-	SmmDietSynthPair rejected = smmDietPickSynthesisPair(pickList, pickPrices, pickOwned, pickSpares, $effect[Synthesis: Greed]);
-	check(!rejected.ok, "owned-only synthesis candy without enough spares is rejected");
+	check(picked.ok && sweet_synthesis_result(picked.a, picked.b) == $effect[Synthesis: Greed], "smmDietPickSynthesisPair finds valid pair");
+	pickOwned[greedA] = true; pickSpares[greedA] = greedA == greedB ? 1 : 0;
+	check(!smmDietPickSynthesisPair(pickList, pickPrices, pickOwned, pickSpares, $effect[Synthesis: Greed]).ok, "owned-only insufficient spares rejected");
 	pickSpares[greedA] = greedA == greedB ? 4 : 2;
 	SmmDietSynthPair bounded = smmDietPickSynthesisPair(pickList, pickPrices, pickOwned, pickSpares, $effect[Synthesis: Greed]);
-	check(bounded.ok && bounded.limit == 2, "owned-only synthesis candy bounds cast limit to spare pairs: " + bounded.limit);
+	check(bounded.ok && bounded.limit == 2, "owned-only bounds cast limit: " + bounded.limit);
 
-	// Scarce cheapest owned pair (1 cast) must not crowd out an abundant buyable pair (15 casts)
-	item altA = $item[none];
-	item altB = $item[none];
+	item altA = $item[none]; item altB = $item[none];
 	for (int i = 0; i < count(realComplex) && altA == $item[none]; i++) {
 		if (realComplex[i] == greedA || realComplex[i] == greedB) continue;
 		for (int j = i; j < count(realComplex); j++) {
 			if (realComplex[j] == greedA || realComplex[j] == greedB) continue;
-			if (sweet_synthesis_result(realComplex[i], realComplex[j]) == $effect[Synthesis: Greed]) {
-				altA = realComplex[i];
-				altB = realComplex[j];
-				break;
-			}
+			if (sweet_synthesis_result(realComplex[i], realComplex[j]) == $effect[Synthesis: Greed]) { altA = realComplex[i]; altB = realComplex[j]; break; }
 		}
 	}
-	check(altA != $item[none] && altB != $item[none], "found a disjoint second complex-candy pair for Synthesis: Greed");
+	check(altA != $item[none] && altB != $item[none], "found disjoint second Greed pair");
 	item [int] multiList = {greedA, greedB, altA, altB};
-	float [item] multiPrices;
-	multiPrices[greedA] = 5.0; multiPrices[greedB] = 5.0;
-	multiPrices[altA] = 1000.0; multiPrices[altB] = 1000.0;
-	boolean [item] multiOwned;
-	multiOwned[greedA] = true; multiOwned[greedB] = true;
-	int [item] multiSpares;
-	multiSpares[greedA] = greedA == greedB ? 2 : 1; // only 1 cast possible for scarce pair
-	multiSpares[greedB] = greedA == greedB ? 2 : 1;
+	float [item] multiPrices = {greedA: 5.0, greedB: 5.0, altA: 1000.0, altB: 1000.0};
+	boolean [item] multiOwned = {greedA: true, greedB: true};
+	int [item] multiSpares = {greedA: greedA == greedB ? 2 : 1, greedB: greedA == greedB ? 2 : 1};
 	SmmDietSynthPair abundant = smmDietPickSynthesisPair(multiList, multiPrices, multiOwned, multiSpares, $effect[Synthesis: Greed], 15, 27000.0);
-	check(abundant.ok && abundant.a == altA && abundant.b == altB && abundant.limit == 0,
-		"abundant buyable pair (15 casts) beats 1-cast scarce owned pair on total net value");
+	check(abundant.ok && abundant.a == altA && abundant.b == altB && abundant.limit == 0, "abundant buyable pair beats 1-cast scarce owned pair");
 
-	// Bounding by feasible spleen cast capacity (spleenRoom=1, mojoLeft=0 -> 1 cast):
-	// the cheaper 1-cast owned pair (10 Meat) must beat the 2,000-Meat buyable pair
-	// instead of being crowded out by 15 infeasible target casts.
 	check(smmDietMaxSynthSpleenCasts(1, 0) == 1 && smmDietMaxSynthSpleenCasts(1, 3) == 4
-		&& smmDietMaxSynthSpleenCasts(0, 0) == 0 && smmDietMaxSynthSpleenCasts(-1, 0) == 0,
-		"smmDietMaxSynthSpleenCasts bounds casts by spleen room plus usable mojo filters");
-	int boundedWant = min(15, smmDietMaxSynthSpleenCasts(1, 0));
-	SmmDietSynthPair boundedPick = smmDietPickSynthesisPair(multiList, multiPrices, multiOwned, multiSpares, $effect[Synthesis: Greed], boundedWant, 27000.0);
-	check(boundedPick.ok && boundedPick.a == greedA && boundedPick.b == greedB && boundedPick.limit == 1,
-		"bounded to 1 feasible spleen cast, cheaper 1-cast owned pair beats 2,000-Meat buyable pair");
+		&& smmDietMaxSynthSpleenCasts(0, 0) == 0 && smmDietMaxSynthSpleenCasts(-1, 0) == 0, "smmDietMaxSynthSpleenCasts bounds by spleen + cleaners");
+	SmmDietSynthPair boundedPick = smmDietPickSynthesisPair(multiList, multiPrices, multiOwned, multiSpares, $effect[Synthesis: Greed], min(15, smmDietMaxSynthSpleenCasts(1, 0)), 27000.0);
+	check(boundedPick.ok && boundedPick.a == greedA && boundedPick.b == greedB && boundedPick.limit == 1, "bounded to 1 spleen, cheaper 1-cast owned pair wins");
 
-	// Full selection-to-restriction sequence: when zero-budget mode runs after an abundant
-	// buyable pair won initial selection, smmDietRestrictToOwned repicks the owned pair
-	// instead of discarding Synthesis: Greed, while preserving verified opportunity prices.
 	clear(smmDietPriceCache);
-	SmmDietPrice pCheapA = new SmmDietPrice(); pCheapA.ok = true; pCheapA.price = 500.0;
-	SmmDietPrice pCheapB = new SmmDietPrice(); pCheapB.ok = true; pCheapB.price = 600.0;
-	smmDietPriceCache[greedA] = pCheapA;
-	smmDietPriceCache[greedB] = pCheapB;
+	smmDietPriceCache[greedA] = toyPrice(500.0, false); smmDietPriceCache[greedB] = toyPrice(600.0, false);
 	clear(testCustomSpares);
-	testCustomSpares[greedA.name] = greedA == greedB ? 4 : 2;
-	testCustomSpares[greedB.name] = greedA == greedB ? 4 : 2;
+	testCustomSpares[greedA.name] = greedA == greedB ? 4 : 2; testCustomSpares[greedB.name] = greedA == greedB ? 4 : 2;
 	DietItem [int] restrictSeq;
-	DietItem seqSynth = smmDietNewItem(kSmmDietSynthGreedName);
-	seqSynth.type = "spleen";
-	seqSynth.effectValue = 27000;
-	seqSynth.effectvalue = 27000;
+	DietItem seqSynth = toySynthItem("", "", 0, 0, false, false, 15);
 	smmDietApplySynthPair(seqSynth, abundant, 15);
 	restrictSeq[0] = seqSynth;
 	smmDietRestrictToOwned(restrictSeq, "spareCustom");
 	check(count(restrictSeq) == 1 && restrictSeq[0].owned && restrictSeq[0].synthOwnedA && restrictSeq[0].synthOwnedB
-		&& restrictSeq[0].limit == 2
-		&& ((restrictSeq[0].synthA == greedA.name && restrictSeq[0].synthB == greedB.name)
-			|| (restrictSeq[0].synthA == greedB.name && restrictSeq[0].synthB == greedA.name)),
-		"zero-budget restrict repicks feasible owned pair (2 casts) after buyable pair won initial selection");
+		&& restrictSeq[0].limit == 2 && pairIs(restrictSeq[0].synthA, restrictSeq[0].synthB, greedA, greedB),
+		"zero-budget restrict repicks feasible owned pair (2 casts)");
 
-	// When zero-budget restriction shrinks feasible spleen capacity (0 owned mojo filters,
-	// spleenRoom=1), even an already-owned 4-cast pair @ 2,000 Meat is re-scored at 1 cast
-	// so a cheaper 1-cast owned pair @ 1,100 Meat wins; 0 spleen + 0 owned mojo drops synth.
-	SmmDietPrice pAltRestrictA = new SmmDietPrice(); pAltRestrictA.ok = true; pAltRestrictA.price = 1000.0;
-	SmmDietPrice pAltRestrictB = new SmmDietPrice(); pAltRestrictB.ok = true; pAltRestrictB.price = 1000.0;
-	smmDietPriceCache[altA] = pAltRestrictA;
-	smmDietPriceCache[altB] = pAltRestrictB;
-	testCustomSpares[greedA.name] = greedA == greedB ? 2 : 1;
-	testCustomSpares[greedB.name] = greedA == greedB ? 2 : 1;
-	testCustomSpares[altA.name] = altA == altB ? 8 : 4;
-	testCustomSpares[altB.name] = altA == altB ? 8 : 4;
+	smmDietPriceCache[altA] = toyPrice(1000.0, false); smmDietPriceCache[altB] = toyPrice(1000.0, false);
+	testCustomSpares[greedA.name] = greedA == greedB ? 2 : 1; testCustomSpares[greedB.name] = greedA == greedB ? 2 : 1;
+	testCustomSpares[altA.name] = altA == altB ? 8 : 4; testCustomSpares[altB.name] = altA == altB ? 8 : 4;
 	DietItem [int] capShrinkSeq;
-	DietItem capShrinkSynth = smmDietNewItem(kSmmDietSynthGreedName);
-	capShrinkSynth.type = "spleen";
-	capShrinkSynth.effectValue = 27000;
-	capShrinkSynth.effectvalue = 27000;
+	DietItem capShrinkSynth = toySynthItem("", "", 0, 0, false, false, 4);
 	smmDietApplySynthPair(capShrinkSynth, abundant, 4);
-	capShrinkSynth.owned = true;
-	capShrinkSynth.synthOwnedA = true;
-	capShrinkSynth.synthOwnedB = true;
+	capShrinkSynth.owned = true; capShrinkSynth.synthOwnedA = true; capShrinkSynth.synthOwnedB = true;
 	capShrinkSeq[0] = capShrinkSynth;
-	int prevBaseCasts = smmDietSynthBaseCasts;
-	int prevSpleenRoom = smmDietSynthSpleenRoom;
-	smmDietSynthBaseCasts = 4;
-	smmDietSynthSpleenRoom = 1;
+	int prevBaseCasts = smmDietSynthBaseCasts; int prevSpleenRoom = smmDietSynthSpleenRoom;
+	smmDietSynthBaseCasts = 4; smmDietSynthSpleenRoom = 1;
 	smmDietRestrictToOwned(capShrinkSeq, "spareCustom");
-	check(count(capShrinkSeq) == 1 && capShrinkSeq[0].limit == 1
-		&& ((capShrinkSeq[0].synthA == greedA.name && capShrinkSeq[0].synthB == greedB.name)
-			|| (capShrinkSeq[0].synthA == greedB.name && capShrinkSeq[0].synthB == greedA.name)),
-		"zero-budget restrict with spleenRoom=1 and 0 owned mojo filters re-scores to cheaper 1-cast owned pair");
+	check(count(capShrinkSeq) == 1 && capShrinkSeq[0].limit == 1 && pairIs(capShrinkSeq[0].synthA, capShrinkSeq[0].synthB, greedA, greedB),
+		"zero-budget restrict with spleenRoom=1 re-scores to cheaper 1-cast owned pair");
 	smmDietSynthSpleenRoom = 0;
-	// With an owned extra-greasy slider (-5 spleen) in consumables and 0 spleenRoom / 0 mojo,
-	// Synthesis: Greed is retained (not dropped) using the food cleaner's recovered spleen capacity.
-	DietItem [int] sliderCleanSeq;
-	DietItem sliderItem = toy("extra-greasy slider", 27.5, "food", 5, 0, -5, 20000);
-	sliderItem.limit = 1;
-	DietItem pickleItem = toy("jar of fermented pickle juice", 27.5, "booze", 0, 5, -5, 25000);
-	pickleItem.limit = 1;
-	DietItem mojoItem = toy("mojo filter", 0, "extender", 0, 0, -1, 8000);
-	mojoItem.limit = 3;
-	DietItem priceyMojo = toy("mojo filter", 0, "extender", 0, 0, -1, 30000);
-	priceyMojo.limit = 3;
+	DietItem sliderItem = toy("extra-greasy slider", 27.5, "food", 5, 0, -5, 20000); sliderItem.limit = 1;
+	DietItem pickleItem = toy("jar of fermented pickle juice", 27.5, "booze", 0, 5, -5, 25000); pickleItem.limit = 1;
+	DietItem mojoItem = toy("mojo filter", 0, "extender", 0, 0, -1, 8000); mojoItem.limit = 3;
+	DietItem priceyMojo = toy("mojo filter", 0, "extender", 0, 0, -1, 30000); priceyMojo.limit = 3;
 	DietItem [int] cleanCheckList = {sliderItem, pickleItem, mojoItem};
-	check(smmDietSpleenCleanerCapacity(cleanCheckList, 27000.0) == 13,
-		"smmDietSpleenCleanerCapacity combines slider (-5), pickle juice (-5), and affordable mojo filters (-3)");
+	check(smmDietSpleenCleanerCapacity(cleanCheckList, 27000.0) == 13, "cleaner capacity combines slider, pickle juice, and affordable mojo");
 	DietItem [int] priceyCleanList = {sliderItem, priceyMojo};
-	check(smmDietSpleenCleanerCapacity(priceyCleanList, 27000.0) == 5,
-		"smmDietSpleenCleanerCapacity keeps food cleaners (-5) while skipping unaffordable extenders (>= effectVal)");
+	check(smmDietSpleenCleanerCapacity(priceyCleanList, 27000.0) == 5, "cleaner capacity keeps food cleaners while skipping pricey extenders");
 	testCustomSpares["extra-greasy slider"] = 1;
-	DietItem sliderSynth = smmDietNewItem(kSmmDietSynthGreedName);
-	sliderSynth.type = "spleen";
-	sliderSynth.effectValue = 27000;
-	sliderSynth.effectvalue = 27000;
+	DietItem sliderSynth = toySynthItem("", "", 0, 0, false, false, 4);
 	smmDietApplySynthPair(sliderSynth, abundant, 4);
-	sliderCleanSeq[0] = sliderItem;
-	sliderCleanSeq[1] = sliderSynth;
+	DietItem [int] sliderCleanSeq = {sliderItem, sliderSynth};
 	smmDietRestrictToOwned(sliderCleanSeq, "spareCustom");
-	check(count(sliderCleanSeq) == 2 && sliderCleanSeq[1].limit == 4,
-		"zero-budget restrict with spleenRoom=0 retains Synthesis: Greed via owned extra-greasy slider (-5 spleen)");
+	check(count(sliderCleanSeq) == 2 && sliderCleanSeq[1].limit == 4, "spleenRoom=0 retains Greed via owned extra-greasy slider");
 	testCustomSpares["extra-greasy slider"] = 0;
 	smmDietRestrictToOwned(capShrinkSeq, "spareCustom");
-	check(count(capShrinkSeq) == 0, "zero-budget restrict removes Synthesis: Greed when spleenRoom=0 and 0 owned spleen cleaners");
-	smmDietSynthBaseCasts = prevBaseCasts;
-	smmDietSynthSpleenRoom = prevSpleenRoom;
+	check(count(capShrinkSeq) == 0, "spleenRoom=0 with 0 owned cleaners removes Greed");
+	smmDietSynthBaseCasts = prevBaseCasts; smmDietSynthSpleenRoom = prevSpleenRoom;
 
-	// High-market-value / low-autosell owned candy must preserve its opportunity price
-	// and never get burned when a cheaper owned pair exists (or when cost >= valuePerCast).
-	SmmDietPrice pExpensive = new SmmDietPrice(); pExpensive.ok = true; pExpensive.price = 50000.0;
-	SmmDietPrice pAltA = new SmmDietPrice(); pAltA.ok = true; pAltA.price = 1000.0;
-	SmmDietPrice pAltB = new SmmDietPrice(); pAltB.ok = true; pAltB.price = 1000.0;
-	smmDietPriceCache[greedA] = pExpensive;
-	smmDietPriceCache[altA] = pAltA;
-	smmDietPriceCache[altB] = pAltB;
-	testCustomSpares[greedA.name] = 10;
-	testCustomSpares[greedB.name] = 10;
-	testCustomSpares[altA.name] = altA == altB ? 4 : 2;
-	testCustomSpares[altB.name] = altA == altB ? 4 : 2;
+	smmDietPriceCache[greedA] = toyPrice(50000.0, false);
+	smmDietPriceCache[altA] = toyPrice(1000.0, false); smmDietPriceCache[altB] = toyPrice(1000.0, false);
+	testCustomSpares[greedA.name] = 10; testCustomSpares[greedB.name] = 10;
+	testCustomSpares[altA.name] = altA == altB ? 4 : 2; testCustomSpares[altB.name] = altA == altB ? 4 : 2;
 	boolean [string] noExcl;
 	SmmDietSynthPair oppPick = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom");
-	check(oppPick.ok && ((oppPick.a == altA && oppPick.b == altB) || (oppPick.a == altB && oppPick.b == altA)),
-		"owned synthesis fallback preserves opportunity price and chooses cheaper alt pair over 50k candy");
-	testCustomSpares[altA.name] = 0;
-	testCustomSpares[altB.name] = 0;
-	SmmDietSynthPair oppReject = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom");
-	check(!oppReject.ok, "owned synthesis fallback refuses to burn 50k candy for a 27k Synthesis: Greed cast");
+	check(oppPick.ok && pairIs(oppPick.a.name, oppPick.b.name, altA, altB), "owned fallback chooses cheaper pair over 50k candy");
+	testCustomSpares[altA.name] = 0; testCustomSpares[altB.name] = 0;
+	check(!smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom").ok, "owned fallback refuses 50k candy");
 
-	// Regression: owned-only fallback live-refreshes selected tradeable candies before accepting
-	// their opportunity cost so a stale 500-Meat historical candy whose live price is 50k is not burned.
-	SmmDietPrice pStaleA = new SmmDietPrice(); pStaleA.ok = true; pStaleA.price = 500.0;
-	SmmDietPrice pStaleB = new SmmDietPrice(); pStaleB.ok = true; pStaleB.price = 500.0;
-	smmDietPriceCache[greedA] = pStaleA;
-	smmDietPriceCache[greedB] = pStaleB;
-	smmDietPriceCache[altA] = pAltA;
-	smmDietPriceCache[altB] = pAltB;
-	testCustomSpares[greedA.name] = greedA == greedB ? 10 : 5;
-	testCustomSpares[greedB.name] = greedA == greedB ? 10 : 5;
-	testCustomSpares[altA.name] = altA == altB ? 10 : 5;
-	testCustomSpares[altB.name] = altA == altB ? 10 : 5;
+	// Live refresh in owned-only fallback rejects stale historical 500-Meat tradeable candy (50k live)
+	smmDietPriceCache[greedA] = toyPrice(500.0, false); smmDietPriceCache[greedB] = toyPrice(500.0, false);
+	testCustomSpares[greedA.name] = greedA == greedB ? 10 : 5; testCustomSpares[greedB.name] = greedA == greedB ? 10 : 5;
+	testCustomSpares[altA.name] = altA == altB ? 10 : 5; testCustomSpares[altB.name] = altA == altB ? 10 : 5;
 	clear(testLiveOwnedPrices);
-	testLiveOwnedPrices[greedA] = 50000.0;
-	testLiveOwnedPrices[greedB] = 500.0;
-	testLiveOwnedPrices[altA] = 1000.0;
-	testLiveOwnedPrices[altB] = 1000.0;
+	testLiveOwnedPrices[greedA] = 50000.0; testLiveOwnedPrices[greedB] = 500.0;
+	testLiveOwnedPrices[altA] = 1000.0; testLiveOwnedPrices[altB] = 1000.0;
 	SmmDietSynthPair liveVerified = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 5, 27000.0, "spareCustom", "liveOwnedCustom");
-	check(liveVerified.ok && ((liveVerified.a == altA && liveVerified.b == altB) || (liveVerified.a == altB && liveVerified.b == altA)),
-		"owned-only fallback live-refreshes stale 500-Meat tradeable candy (50k live) and switches to verified 2k pair");
+	check(liveVerified.ok && pairIs(liveVerified.a.name, liveVerified.b.name, altA, altB), "owned fallback live-refreshes stale 500-Meat candy (50k live)");
 	testLiveOwnedPrices[altA] = 50000.0;
-	DietItem [int] staleRestrict;
-	DietItem staleSynth = smmDietNewItem(kSmmDietSynthGreedName);
-	staleSynth.type = "spleen";
-	staleSynth.effectValue = 27000;
-	staleSynth.effectvalue = 27000;
+	DietItem staleSynth = toySynthItem("", "", 0, 0, false, false, 5);
 	smmDietApplySynthPair(staleSynth, abundant, 5);
-	staleRestrict[0] = staleSynth;
+	DietItem [int] staleRestrict = {staleSynth};
 	smmDietRestrictToOwned(staleRestrict, "spareCustom", "liveOwnedCustom");
-	check(count(staleRestrict) == 0,
-		"owned-only fallback drops Synthesis: Greed when all owned tradeable pairs exceed effectValue after live refresh");
+	check(count(staleRestrict) == 0, "owned fallback drops Greed when all tradeable pairs exceed effectValue live");
 	clear(testLiveOwnedPrices);
 
-	// Unpriced tradeable complex candy must return 0.0 opportunity price and be skipped
-	// rather than falling back to autosell value and getting burned in Sweet Synthesis.
-	item tradeableUnpriced = $item[none];
-	item untradeableComplex = $item[none];
+	// Unpriced tradeable complex candy returns 0.0 and is skipped; untradeable still uses liquid/autosell
+	item tradeableUnpriced = $item[none]; item untradeableComplex = $item[none];
 	foreach it in $items[] {
 		if (it.candy_type != "complex") continue;
 		if (tradeableUnpriced == $item[none] && is_tradeable(it) && npc_price(it) <= 0 && historical_price(it) <= 0) tradeableUnpriced = it;
 		if (untradeableComplex == $item[none] && !is_tradeable(it)) untradeableComplex = it;
 	}
 	if (tradeableUnpriced == $item[none] && is_tradeable(greedA) && npc_price(greedA) <= 0) tradeableUnpriced = greedA;
-	check(tradeableUnpriced != $item[none], "found a tradeable complex candy for unpriced opportunity-cost check");
-	SmmDietPrice unpricedCache = new SmmDietPrice();
-	unpricedCache.ok = false;
-	smmDietPriceCache[tradeableUnpriced] = unpricedCache;
-	near(smmDietOwnedCandyOpportunityPrice(tradeableUnpriced), 0.0,
-		"unpriced tradeable complex candy returns 0.0 instead of autosell fallback");
-	// Also test when smmDietPriceOf returned owned=true (liquid/autosell fallback) for a tradeable candy
-	SmmDietPrice ownedFallbackCache = new SmmDietPrice();
-	ownedFallbackCache.ok = true;
-	ownedFallbackCache.owned = true;
-	ownedFallbackCache.price = 5.0;
-	smmDietPriceCache[tradeableUnpriced] = ownedFallbackCache;
-	near(smmDietOwnedCandyOpportunityPrice(tradeableUnpriced), 0.0,
-		"tradeable complex candy with owned-only autosell fallback returns 0.0 and is skipped");
-	// Confirm smmDietFindOwnedSynthesisPair skips it even if it has abundant spares
-	clear(testCustomSpares);
-	testCustomSpares[tradeableUnpriced.name] = 20;
-	SmmDietSynthPair skipUnpriced = smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom");
-	check(!skipUnpriced.ok, "owned synthesis fallback skips unpriced tradeable complex candy even with 20 spares");
-	if (untradeableComplex != $item[none]) {
-		check(smmDietOwnedCandyOpportunityPrice(untradeableComplex) >= 1.0,
-			"untradeable complex candy still uses positive liquid/autosell opportunity price");
-	}
+	check(tradeableUnpriced != $item[none], "found tradeable complex candy for unpriced check");
+	smmDietPriceCache[tradeableUnpriced] = toyPrice(0.0, false);
+	near(smmDietOwnedCandyOpportunityPrice(tradeableUnpriced), 0.0, "unpriced tradeable candy returns 0.0");
+	smmDietPriceCache[tradeableUnpriced] = toyPrice(5.0, true);
+	near(smmDietOwnedCandyOpportunityPrice(tradeableUnpriced), 0.0, "tradeable candy with owned-only autosell fallback returns 0.0");
+	clear(testCustomSpares); testCustomSpares[tradeableUnpriced.name] = 20;
+	check(!smmDietFindOwnedSynthesisPair($effect[Synthesis: Greed], noExcl, 10, 27000.0, "spareCustom").ok, "owned fallback skips unpriced tradeable candy");
+	if (untradeableComplex != $item[none])
+		check(smmDietOwnedCandyOpportunityPrice(untradeableComplex) >= 1.0, "untradeable candy uses positive liquid/autosell value");
 
-	// Budget fallback and live price refresh retain owned spare copies of typeless turngen items (extra time, clock)
 	testCustomSpares["extra time"] = 2;
-	DietItem [int] turngenRestrict;
-	turngenRestrict[0] = toy("extra time", 0, "", 0, 0, 0, 6000);
+	DietItem [int] turngenRestrict = {toy("extra time", 0, "", 0, 0, 0, 6000)};
 	check(smmDietUsesOwnedSpares(turngenRestrict[0]) && smmDietUsesOwnedSpares(toy("clock", 0, "", 0, 0, 0, 4000))
-		&& !smmDietUsesOwnedSpares(toy("whet stone", 0, "", 0, 0, 0, 2000)),
-		"extra time and clock count owned spares in both live refresh and zero-budget restriction, while helpers stay bought");
+		&& !smmDietUsesOwnedSpares(toy("whet stone", 0, "", 0, 0, 0, 2000)), "extra time/clock use owned spares; helpers stay bought");
 	smmDietRestrictToOwned(turngenRestrict, "spareCustom");
-	check(count(turngenRestrict) == 1 && turngenRestrict[0].owned && turngenRestrict[0].limit == 2,
-		"zero-budget restrict retains already-owned extra time spares (limit 2) instead of dropping typeless turngen");
-	clear(testCustomSpares);
-	clear(smmDietPriceCache);
+	check(count(turngenRestrict) == 1 && turngenRestrict[0].owned && turngenRestrict[0].limit == 2, "zero-budget retains owned extra time");
+	clear(testCustomSpares); clear(smmDietPriceCache);
 
-	// Mixed ownership purchase cost: synthOwnedA=true charges only buyable synthB (and vice versa)
-	DietItem [int] mixedSynth;
-	DietItem ms = smmDietNewItem(kSmmDietSynthGreedName);
-	ms.type = "spleen";
-	ms.synthA = "peppermint sprout";
-	ms.synthB = "Crimbo candied pecan";
-	ms.synthPriceA = 600;
-	ms.synthPriceB = 900;
-	ms.synthOwnedA = true;
-	ms.synthOwnedB = false;
-	ms.price = 1500;
-	mixedSynth[0] = ms;
+	DietItem ms = toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, true, false, 10);
+	DietItem [int] mixedSynth = {ms};
 	int [string] threeGreed = {kSmmDietSynthGreedName: 3};
-	near(smmDietPlanPurchaseCost(threeGreed, mixedSynth, "spareNone"), 2700.0,
-		"mixed owned-A / buyable-B synthesis charges only buyable synthB (3 * 900)");
-	ms.synthOwnedA = false;
-	ms.synthOwnedB = true;
-	mixedSynth[0] = ms;
-	near(smmDietPlanPurchaseCost(threeGreed, mixedSynth, "spareNone"), 1800.0,
-		"mixed buyable-A / owned-B synthesis charges only buyable synthA (3 * 600)");
+	near(smmDietPlanPurchaseCost(threeGreed, mixedSynth, "spareNone"), 2700.0, "mixed owned-A charges buyable synthB");
+	ms.synthOwnedA = false; ms.synthOwnedB = true; mixedSynth[0] = ms;
+	near(smmDietPlanPurchaseCost(threeGreed, mixedSynth, "spareNone"), 1800.0, "mixed owned-B charges buyable synthA");
 
-	// End-to-end diet optimization with Synthesis: Greed vs spleen turngen
 	clear(dietConsumables);
-	DietItem synth = smmDietNewItem(kSmmDietSynthGreedName);
-	synth.type = "spleen";
-	synth.hasSize = true;
-	synth.size = dtoSize(0, 0, 1);
-	synth.effectName = kSmmDietSynthGreedName;
-	synth.effectTurns = 30;
-	synth.effectValue = 27000;
-	synth.effectvalue = 27000;
-	synth.price = 1500;
-	synth.synthA = "peppermint sprout";
-	synth.synthB = "Crimbo candied pecan";
-	synth.synthPriceA = 600;
-	synth.synthPriceB = 900;
-	synth.limit = 10;
-	smmDietAdd(synth);
-	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
+	DietItem synth = toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, false, false, 10);
+	smmDietAdd(synth); smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
 	dietSemirareValue = 30000;
-
 	DietSettings sSynth = toySettings(4500);
-	sSynth.organs = dtoSize(0, 0, 15);
-	sSynth.base = dtoSize(0, 0, 13); // 2 extra spleen from gear in phase 3
-	sSynth.overdrinkCandidates = false;
+	sSynth.organs = dtoSize(0, 0, 15); sSynth.base = dtoSize(0, 0, 13); sSynth.overdrinkCandidates = false;
 	DietPlan pSynth = smmDietPlanDay(sSynth, false);
 	int [string] uSynth = smmDietPlanUnits(pSynth);
-	check(uSynth[kSmmDietSynthGreedName] == 10, "optimizer selects all 10 Synthesis: Greed casts over lower-ROI spleen turngen: " + uSynth[kSmmDietSynthGreedName]);
+	check(uSynth[kSmmDietSynthGreedName] == 10, "optimizer selects all 10 Greed casts: " + uSynth[kSmmDietSynthGreedName]);
 	boolean synthAllPhase1 = false;
-	foreach i, r in pSynth.rows {
-		if (r.name == kSmmDietSynthGreedName) {
-			synthAllPhase1 = pSynth.parts[i, 1] == 10 && pSynth.parts[i, 3] == 0;
-		}
-	}
-	check(synthAllPhase1, "Synthesis: Greed stays in phase 1 even when phase 3 gear adds spleen capacity");
+	foreach i, r in pSynth.rows if (r.name == kSmmDietSynthGreedName) synthAllPhase1 = pSynth.parts[i, 1] == 10 && pSynth.parts[i, 3] == 0;
+	check(synthAllPhase1, "Greed stays in phase 1 despite phase 3 spleen gear");
 
-	// Full-capacity overflow regression: 15 Synthesis: Greed casts with 13 base / 15 gear spleen
-	// must put exactly 13 in phase 1 and move the 2 gear-dependent casts to phase 3.
 	dietConsumables[0].limit = 15;
 	DietPlan pSynthFull = smmDietPlanDay(sSynth, false);
-	int synthP1 = 0;
-	int synthP3 = 0;
-	foreach i, r in pSynthFull.rows {
-		if (r.name == kSmmDietSynthGreedName) {
-			synthP1 += pSynthFull.parts[i, 1];
-			synthP3 += pSynthFull.parts[i, 3];
-		}
-	}
-	check(synthP1 == 13 && synthP3 == 2,
-		"full-capacity Synthesis: Greed fills base spleen (13) in phase 1 and moves overflow (2) to phase 3: " + synthP1 + "/" + synthP3);
+	int synthP1 = 0; int synthP3 = 0;
+	foreach i, r in pSynthFull.rows if (r.name == kSmmDietSynthGreedName) { synthP1 += pSynthFull.parts[i, 1]; synthP3 += pSynthFull.parts[i, 3]; }
+	check(synthP1 == 13 && synthP3 == 2, "full-capacity Greed splits 13/2 across phase 1/3: " + synthP1 + "/" + synthP3);
 	dietConsumables[0].limit = 10;
-	near(smmDietPlannedPrice("peppermint sprout"), 600.0, "smmDietPlannedPrice resolves synthA candy price");
-	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0, "smmDietPlannedPrice resolves synthB candy price");
+	near(smmDietPlannedPrice("peppermint sprout"), 600.0, "smmDietPlannedPrice resolves synthA");
+	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0, "smmDietPlannedPrice resolves synthB");
 
-	// Regression: candy appearing earlier in dietConsumables (as a food/chocolate) with a stale price
-	// gets synced when Synthesis: Greed refreshes so smmDietPlannedPrice never returns a stale ceiling,
-	// and syncing a >2% increase onto a buyable synth leg signals the price-jump repick.
 	clear(dietConsumables);
-	smmDietAdd(toy("Crimbo candied pecan", 1, "food", 1, 0, 0, 100)); // earlier index, stale price 100
-	smmDietAdd(synth); // later index, synthB = "Crimbo candied pecan" @ 900
-	boolean smallSync = smmDietSyncCandyPrice("Crimbo candied pecan", 900.0);
-	check(!smallSync, "smmDietSyncCandyPrice does not flag a jump when synth leg price is unchanged (900 -> 900)");
-	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0,
-		"smmDietSyncCandyPrice updates earlier direct candy entry so smmDietPlannedPrice returns refreshed price (900, not stale 100)");
-	near(dietConsumables[0].price, 900.0, "earlier direct consumable entry holds synced live price");
-	boolean bigSync = smmDietSyncCandyPrice("Crimbo candied pecan", 15000.0);
-	check(bigSync && dietConsumables[1].synthPriceB == 15000.0,
-		"smmDietSyncCandyPrice returns true when a shared direct candy refresh jumps a buyable synth leg >2%");
-	synth.synthPriceB = 900.0;
-	synth.price = 1500.0;
-	clear(dietConsumables);
-	smmDietAdd(synth);
-	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
+	smmDietAdd(toy("Crimbo candied pecan", 1, "food", 1, 0, 0, 100)); smmDietAdd(synth);
+	check(!smmDietSyncCandyPrice("Crimbo candied pecan", 900.0), "unchanged synth leg sync does not flag jump");
+	near(smmDietPlannedPrice("Crimbo candied pecan"), 900.0, "synced earlier direct candy price = 900");
+	near(dietConsumables[0].price, 900.0, "earlier direct entry holds synced price");
+	check(smmDietSyncCandyPrice("Crimbo candied pecan", 15000.0) && dietConsumables[1].synthPriceB == 15000.0, "shared candy jump >2% signals repick");
+	synth.synthPriceB = 900.0; synth.price = 1500.0;
+	clear(dietConsumables); smmDietAdd(synth); smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
 
-	// Unpriced tradeable chocolates/turngen must never be admitted as owned=true at autosell;
-	// untradeable chocolates (LOV Extraterrestrial Chocolate) still enter as owned-only.
 	check(smmDietAllowOwnedHelper($item[LOV Extraterrestrial Chocolate], true)
-		&& !smmDietAllowOwnedHelper($item[extra time], true)
-		&& !smmDietAllowOwnedHelper($item[clock], true)
-		&& !smmDietAllowOwnedHelper($item[fancy chocolate], true)
-		&& smmDietAllowOwnedHelper($item[extra time], false),
-		"smmDietAllowOwnedHelper admits untradeable owned chocolates while rejecting unpriced tradeable chocolates/turngen");
+		&& !smmDietAllowOwnedHelper($item[extra time], true) && !smmDietAllowOwnedHelper($item[clock], true)
+		&& !smmDietAllowOwnedHelper($item[fancy chocolate], true) && smmDietAllowOwnedHelper($item[extra time], false),
+		"smmDietAllowOwnedHelper admits untradeable chocolates only");
 
-	// Regression: live refresh flipping a previously buyable synthesis candy to owned-only
-	// rejects unpriced tradeable candies (never burns at autosell), while untradeable candies
-	// clamp cap to spares (or drop when spares are insufficient), and enforces Pricegun cap.
 	SmmDietSynthCandyUpdate flipTradeable = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, true, 0, 0.0, 3, false);
-	check(flipTradeable.drop && !flipTradeable.flippedOwned,
-		"out-of-stock tradeable synth candy falling back to liveOwned autosell drops for repick");
+	check(flipTradeable.drop && !flipTradeable.flippedOwned, "out-of-stock tradeable liveOwned drops for repick");
 	SmmDietSynthCandyUpdate flipDiff = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, false, 0, 0.0, 3, false);
-	check(!flipDiff.drop && flipDiff.flippedOwned && flipDiff.cap == 3,
-		"untradeable synth candy flipping to live owned-only caps casts to spares (3)");
+	check(!flipDiff.drop && flipDiff.flippedOwned && flipDiff.cap == 3, "untradeable liveOwned caps to spares (3)");
 	SmmDietSynthCandyUpdate flipSame = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, false, 0, 0.0, 5, true);
-	check(!flipSame.drop && flipSame.flippedOwned && flipSame.cap == 2,
-		"same-candy untradeable pair flipping to live owned-only caps casts to floor(5/2) = 2");
-	SmmDietSynthCandyUpdate flipDry = smmDietEvalSynthCandyRefresh(false, true, true, 50.0, false, 0, 0.0, 1, true);
-	check(flipDry.drop, "same-candy untradeable pair flipping to owned-only with only 1 spare drops");
-	SmmDietSynthCandyUpdate capDrop = smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 0, false);
-	check(capDrop.drop, "buyable synth candy above Pricegun +10% with 0 spares drops");
+	check(!flipSame.drop && flipSame.flippedOwned && flipSame.cap == 2, "same-candy untradeable liveOwned caps to floor(5/2)");
+	check(smmDietEvalSynthCandyRefresh(false, true, true, 50.0, false, 0, 0.0, 1, true).drop, "same-candy liveOwned with 1 spare drops");
+	check(smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 0, false).drop, "above Pricegun +10% with 0 spares drops");
 	SmmDietSynthCandyUpdate capOwned = smmDietEvalSynthCandyRefresh(false, true, false, 1500.0, true, 0, 1000.0, 4, false);
-	check(!capOwned.drop && capOwned.flippedOwned && capOwned.cap == 4 && capOwned.price == 1000.0,
-		"buyable synth candy above Pricegun +10% with 4 spares flips to owned-only at floor(avg)");
+	check(!capOwned.drop && capOwned.flippedOwned && capOwned.cap == 4 && capOwned.price == 1000.0, "above Pricegun +10% with 4 spares flips owned");
 	SmmDietSynthCandyUpdate capBuy = smmDietEvalSynthCandyRefresh(false, true, false, 1050.0, true, 0, 1000.0, 0, false);
-	check(!capBuy.drop && !capBuy.flippedOwned, "buyable synth candy within Pricegun +10% stays buyable");
+	check(!capBuy.drop && !capBuy.flippedOwned, "within Pricegun +10% stays buyable");
 
-	// Regression: smmDietApplySynthPair resets all pair fields when switching to a fallback pair
-	DietItem repickItem = smmDietNewItem(kSmmDietSynthGreedName);
-	repickItem.owned = true;
-	repickItem.synthOwnedA = true;
-	repickItem.synthOwnedB = true;
+	DietItem repickItem = toySynthItem("", "", 0, 0, true, true, 1);
 	SmmDietSynthPair fallbackPair = new SmmDietSynthPair();
-	fallbackPair.ok = true; fallbackPair.a = altA; fallbackPair.b = altB;
-	fallbackPair.priceA = 1000.0; fallbackPair.priceB = 1200.0;
-	fallbackPair.owned = false; fallbackPair.ownedA = false; fallbackPair.ownedB = false; fallbackPair.limit = 0;
+	fallbackPair.ok = true; fallbackPair.a = altA; fallbackPair.b = altB; fallbackPair.priceA = 1000.0; fallbackPair.priceB = 1200.0;
 	smmDietApplySynthPair(repickItem, fallbackPair, 12);
 	check(repickItem.synthA == altA.name && repickItem.synthB == altB.name && !repickItem.owned
-		&& !repickItem.synthOwnedA && !repickItem.synthOwnedB && repickItem.limit == 12 && repickItem.price == 2200.0,
-		"smmDietApplySynthPair cleanly replaces rejected synthesis pair and resets ownership/limits");
+		&& !repickItem.synthOwnedA && !repickItem.synthOwnedB && repickItem.limit == 12 && repickItem.price == 2200.0, "smmDietApplySynthPair resets fields");
 
-	// Regression: shared complex candy consumed both directly and in Synthesis: Greed must not double-subtract spares
-	DietItem [int] sharedList;
-	sharedList[0] = toy("Crimbo candied pecan", 1, "food", 1, 0, 0, 900);
-	sharedList[1] = synth;
+	DietItem [int] sharedList = {toy("Crimbo candied pecan", 1, "food", 1, 0, 0, 900), synth};
 	int [string] sharedUnits = {"Crimbo candied pecan": 2, kSmmDietSynthGreedName: 3};
-	near(smmDietPlanPurchaseCost(sharedUnits, sharedList, "spareThreeSynth"), 1800.0,
-		"candy consumed both directly (2) and in Synthesis: Greed (3) shares its 3 spares once -> buys 2 remaining (1800)");
+	near(smmDietPlanPurchaseCost(sharedUnits, sharedList, "spareThreeSynth"), 1800.0, "shared direct+synth spares counted once");
 
-	// Regression: owned-only synthesis candy shared with direct consumption cannot allocate
-	// the same 3 spares twice (mixed-ownership, identical-candy, and end-to-end smmDietFitPlan).
-	DietItem [int] ownedSharedList;
-	DietItem directPecan = toy("Crimbo candied pecan", 8, "food", 1, 0, 0, 900);
-	directPecan.owned = true;
-	directPecan.limit = 2;
-	DietItem ownedSynthB = smmDietNewItem(kSmmDietSynthGreedName);
-	ownedSynthB.type = "spleen";
-	ownedSynthB.hasSize = true;
-	ownedSynthB.size = dtoSize(0, 0, 1);
-	ownedSynthB.effectName = kSmmDietSynthGreedName;
-	ownedSynthB.effectTurns = 30;
-	ownedSynthB.effectValue = 27000;
-	ownedSynthB.effectvalue = 27000;
-	ownedSynthB.price = 1500;
-	ownedSynthB.synthA = "peppermint sprout";
-	ownedSynthB.synthB = "Crimbo candied pecan";
-	ownedSynthB.synthPriceA = 600;
-	ownedSynthB.synthPriceB = 900;
-	ownedSynthB.synthOwnedA = false;
-	ownedSynthB.synthOwnedB = true;
-	ownedSynthB.limit = 3;
-	ownedSharedList[0] = directPecan;
-	ownedSharedList[1] = ownedSynthB;
-	// First verify repicking an uncontended alternative pair when one exists (preserves all 3 casts)
+	DietItem directPecan = toy("Crimbo candied pecan", 8, "food", 1, 0, 0, 900); directPecan.owned = true; directPecan.limit = 2;
+	DietItem [int] ownedSharedList = {directPecan, toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, false, true, 3)};
 	clear(smmDietPriceCache);
-	SmmDietPrice pRepickA = new SmmDietPrice(); pRepickA.ok = true; pRepickA.price = 700.0;
-	SmmDietPrice pRepickB = new SmmDietPrice(); pRepickB.ok = true; pRepickB.price = 800.0;
-	smmDietPriceCache[altA] = pRepickA;
-	smmDietPriceCache[altB] = pRepickB;
+	smmDietPriceCache[altA] = toyPrice(700.0, false); smmDietPriceCache[altB] = toyPrice(800.0, false);
 	clear(testCustomSpares);
-	testCustomSpares["Crimbo candied pecan"] = 3;
-	testCustomSpares["peppermint sprout"] = 3;
-	testCustomSpares[altA.name] = altA == altB ? 6 : 3;
-	testCustomSpares[altB.name] = altA == altB ? 6 : 3;
-	boolean [string] prevSynthExcl;
-	foreach exK, exV in smmDietSynthExcluded prevSynthExcl[exK] = exV;
-	int prevRepicks = smmDietSynthRepicks;
-	clear(smmDietSynthExcluded);
-	smmDietSynthRepicks = 0;
-	DietItem [int] repickSharedList;
-	repickSharedList[0] = directPecan;
-	DietItem repickSynth = smmDietNewItem(kSmmDietSynthGreedName);
-	repickSynth.type = "spleen";
-	repickSynth.hasSize = true;
-	repickSynth.size = dtoSize(0, 0, 1);
-	repickSynth.effectName = kSmmDietSynthGreedName;
-	repickSynth.effectTurns = 30;
-	repickSynth.effectValue = 27000;
-	repickSynth.effectvalue = 27000;
-	repickSynth.price = 1500;
-	repickSynth.synthA = "peppermint sprout";
-	repickSynth.synthB = "Crimbo candied pecan";
-	repickSynth.synthPriceA = 600;
-	repickSynth.synthPriceB = 900;
-	repickSynth.synthOwnedA = false;
-	repickSynth.synthOwnedB = true;
-	repickSynth.limit = 3;
-	repickSharedList[1] = repickSynth;
+	testCustomSpares["Crimbo candied pecan"] = 3; testCustomSpares["peppermint sprout"] = 3;
+	testCustomSpares[altA.name] = altA == altB ? 6 : 3; testCustomSpares[altB.name] = altA == altB ? 6 : 3;
+	boolean [string] prevSynthExcl; foreach exK, exV in smmDietSynthExcluded prevSynthExcl[exK] = exV;
+	int prevRepicks = smmDietSynthRepicks; clear(smmDietSynthExcluded); smmDietSynthRepicks = 0;
+	DietItem [int] repickSharedList = {directPecan, toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, false, true, 3)};
 	check(smmDietResolveSharedOwnedShortage(sharedUnits, repickSharedList, "spareCustom", true, "", true)
-		&& count(repickSharedList) == 2 && repickSharedList[1].limit == 3
-		&& ((repickSharedList[1].synthA == altA.name && repickSharedList[1].synthB == altB.name)
-			|| (repickSharedList[1].synthA == altB.name && repickSharedList[1].synthB == altA.name)),
-		"shared candy shortage repicks an uncontended alternative pair to preserve all 3 casts");
-	// When no alternative exists (allowRepick=false or no uncontended candidates), tightens limit to 1
-	clear(testCustomSpares);
-	clear(smmDietPriceCache);
-	clear(smmDietSynthExcluded);
-	foreach exK, exV in prevSynthExcl smmDietSynthExcluded[exK] = exV;
-	smmDietSynthRepicks = prevRepicks;
+		&& count(repickSharedList) == 2 && repickSharedList[1].limit == 3 && pairIs(repickSharedList[1].synthA, repickSharedList[1].synthB, altA, altB),
+		"shared shortage repicks uncontended pair preserving 3 casts");
+	clear(testCustomSpares); clear(smmDietPriceCache); clear(smmDietSynthExcluded);
+	foreach exK, exV in prevSynthExcl smmDietSynthExcluded[exK] = exV; smmDietSynthRepicks = prevRepicks;
 	check(smmDietResolveSharedOwnedShortage(sharedUnits, ownedSharedList, "spareThreeSynth", true, "", true)
-		&& count(ownedSharedList) == 2 && ownedSharedList[1].limit == 1,
-		"mixed-ownership shared candy shortage (2 direct + 3 owned synth > 3 spares) tightens synth limit to 1 when no uncontended pair exists");
+		&& count(ownedSharedList) == 2 && ownedSharedList[1].limit == 1, "shared shortage tightens to 1 when no alt exists");
 
-	// Regression: Sweet Synthesis inventory/reserve readiness with freshly bought candies,
-	// closet/storage spares, and Museum-reserved copies (no snapshot zero-spare false rejection).
-	check(smmDietSynthUnreserved(1, 0) == 1 && smmDietSynthCandyReady(1, smmDietSynthUnreserved(1, 0), 1),
-		"freshly bought candy (0 planned spares -> 1 available, 0 reserve) is ready");
-	check(smmDietSynthUnreserved(2, 1) == 1 && smmDietSynthCandyReady(1, smmDietSynthUnreserved(2, 1), 1),
-		"1 bought candy in inventory + 1 Museum reserve in closet/storage (2 available, 1 reserve) is ready");
-	check(smmDietSynthCandyReady(2, smmDietSynthUnreserved(2, 0), 2), "same-candy pair with 2 in inventory and 0 reserve is ready");
-	check(!smmDietSynthCandyReady(0, smmDietSynthUnreserved(2, 0), 1), "spares sitting only in closet/storage (0 in inventory) are not ready until pulled");
-	check(!smmDietSynthCandyReady(1, smmDietSynthUnreserved(1, 1), 1), "1 Museum-reserved copy in inventory with 0 unreserved copies is refused");
-	check(smmDietSynthPullAmount(0, 2, 1) == 1 && smmDietSynthPullAmount(1, 2, 2) == 1,
-		"pull helper computes exact shortfall when unreserved copies cover need");
-	check(smmDietSynthPullAmount(1, 1, 1) == 0 && smmDietSynthPullAmount(0, 0, 1) == 0,
-		"pull helper pulls 0 when inventory is already ready or unreserved copies are insufficient");
-
-	// Regression: Museum spare snapshot decrements after confirmed synthesis/consumption so
-	// Cast 2 cannot treat Cast 1's already-consumed spare as still spare and erode Museum reserves.
-	check(smmDietSpareAfterUse(1, 1) == 0 && smmDietSpareAfterUse(1, 2) == 0 && smmDietSpareAfterUse(3, 1) == 2,
-		"smmDietSpareAfterUse decrements spares cleanly without going negative");
-	boolean prevMuseumKnown = smmDietMuseumKnown;
-	SmmDietSpare [item] prevMuseumSpare;
+	// Inventory/reserve readiness & spare snapshot accounting
+	check(smmDietSynthUnreserved(1, 0) == 1 && smmDietSynthCandyReady(1, smmDietSynthUnreserved(1, 0), 1), "freshly bought candy ready");
+	check(smmDietSynthUnreserved(2, 1) == 1 && smmDietSynthCandyReady(1, smmDietSynthUnreserved(2, 1), 1), "1 bought + 1 Museum reserve ready");
+	check(smmDietSynthCandyReady(2, smmDietSynthUnreserved(2, 0), 2), "same-candy 2 inv / 0 reserve ready");
+	check(!smmDietSynthCandyReady(0, smmDietSynthUnreserved(2, 0), 1), "0 in inventory not ready until pulled");
+	check(!smmDietSynthCandyReady(1, smmDietSynthUnreserved(1, 1), 1), "Museum-reserved copy refused");
+	check(smmDietSynthPullAmount(0, 2, 1) == 1 && smmDietSynthPullAmount(1, 2, 2) == 1, "pull helper shortfall");
+	check(smmDietSynthPullAmount(1, 1, 1) == 0 && smmDietSynthPullAmount(0, 0, 1) == 0, "pull helper 0 when ready/insufficient");
+	check(smmDietSpareAfterUse(1, 1) == 0 && smmDietSpareAfterUse(1, 2) == 0 && smmDietSpareAfterUse(3, 1) == 2, "smmDietSpareAfterUse clamps at 0");
+	boolean prevMuseumKnown = smmDietMuseumKnown; SmmDietSpare [item] prevMuseumSpare;
 	foreach k, v in smmDietMuseumSpare prevMuseumSpare[k] = v;
 	smmDietMuseumKnown = true;
-	SmmDietSpare oneSpare = new SmmDietSpare();
-	oneSpare.spare = 1;
-	oneSpare.liquid = 50;
-	smmDietMuseumSpare[greedA] = oneSpare;
-	// Cast 1: 11 owned (10 Museum-reserved + 1 spare) consumes 1 spare -> snapshot drops 1 -> 0
+	SmmDietSpare oneSpare = new SmmDietSpare(); oneSpare.spare = 1; oneSpare.liquid = 50; smmDietMuseumSpare[greedA] = oneSpare;
 	smmDietConsumeSpareSnapshot(greedA, min(1, smmDietMuseumSpare[greedA].spare));
-	check(smmDietMuseumSpare[greedA].spare == 0,
-		"confirmed Cast 1 decrements planning-time spare snapshot from 1 to 0");
-	// Cast 2: 10 owned remain, 0 spare left -> all 10 are reserved (0 unreserved until freshly bought)
+	check(smmDietMuseumSpare[greedA].spare == 0, "Cast 1 decrements spare snapshot 1 -> 0");
 	int cast2Reserved = 10 - min(10, smmDietMuseumSpare[greedA].spare);
 	check(cast2Reserved == 10 && smmDietSynthUnreserved(10, cast2Reserved) == 0
 		&& !smmDietSynthCandyReady(10, smmDietSynthUnreserved(10, cast2Reserved), 1)
-		&& smmDietSynthCandyReady(11, smmDietSynthUnreserved(11, cast2Reserved), 1),
-		"Cast 2 preserves all 10 Museum-reserved copies and requires a fresh purchase before casting");
-	// Regression: unconsumed purchase is measured by total owned copies (inv+closet+storage)
-	// so closet/storage pulls yield 0 newly acquired copies while real purchases credit spares
-	// centrally inside smmDietAcquire(), and confirmed casts decrement spares by need directly.
-	check(smmDietNewlyAcquiredCopies(11, 11) == 0 && smmDietNewlyAcquiredCopies(11, 12) == 1 && smmDietNewlyAcquiredCopies(11, 10) == 0,
-		"smmDietNewlyAcquiredCopies treats closet/storage pulls (unchanged total owned) as 0 and real buys (+1 total) as 1");
-	remove smmDietMuseumSpare[greedA];
-	smmDietCreditSpareSnapshot(greedA, 1);
-	check((smmDietMuseumSpare contains greedA) && smmDietMuseumSpare[greedA].spare == 1,
-		"smmDietCreditSpareSnapshot credits a freshly purchased candy even when initial spare snapshot was empty");
+		&& smmDietSynthCandyReady(11, smmDietSynthUnreserved(11, cast2Reserved), 1), "Cast 2 preserves 10 Museum copies");
+	check(smmDietNewlyAcquiredCopies(11, 11) == 0 && smmDietNewlyAcquiredCopies(11, 12) == 1 && smmDietNewlyAcquiredCopies(11, 10) == 0, "total owned delta distinguishes pulls vs buys");
+	remove smmDietMuseumSpare[greedA]; smmDietCreditSpareSnapshot(greedA, 1);
+	check((smmDietMuseumSpare contains greedA) && smmDietMuseumSpare[greedA].spare == 1, "smmDietCreditSpareSnapshot credits new buys");
 	smmDietConsumeSpareSnapshot(greedA, 1);
-	check(smmDietMuseumSpare[greedA].spare == 0,
-		"consuming the credited spare returns the spare snapshot to 0");
-	smmDietMuseumKnown = prevMuseumKnown;
-	clear(smmDietMuseumSpare);
-	foreach k, v in prevMuseumSpare smmDietMuseumSpare[k] = v;
+	check(smmDietMuseumSpare[greedA].spare == 0, "consuming credited spare returns to 0");
+	smmDietMuseumKnown = prevMuseumKnown; clear(smmDietMuseumSpare); foreach k, v in prevMuseumSpare smmDietMuseumSpare[k] = v;
 	string dietCode = dietStripLineComments(file_to_buffer("scripts/smmDiet.ash").to_string());
 	string acquireBody = dietExtractFunctionBody(dietCode, "boolean smmDietAcquire(string name, int n, float plannedOverride)");
 	string consumeBody = dietExtractFunctionBody(dietCode, "string smmDietConsumeUnit(SmmDietStep step, string [int] log)");
-	check(contains_text(acquireBody, "smmDietTotalOwnedCopies(it)")
-		&& contains_text(acquireBody, "smmDietCreditSpareSnapshot(it, gained)"),
-		"smmDietAcquire credits newly acquired copies from total owned delta (inv+closet+storage)");
-	check(contains_text(consumeBody, "smmDietConsumeSpareSnapshot(ca, needA)")
-		&& contains_text(consumeBody, "smmDietConsumeSpareSnapshot(cb, needB)"),
-		"smmDietConsumeUnit decrements spare snapshot by needA/needB on confirmed synthesis cast");
+	check(contains_text(acquireBody, "smmDietTotalOwnedCopies(it)") && contains_text(acquireBody, "smmDietCreditSpareSnapshot(it, gained)"), "smmDietAcquire credits total-owned delta");
+	check(contains_text(consumeBody, "smmDietConsumeSpareSnapshot(ca, needA)") && contains_text(consumeBody, "smmDietConsumeSpareSnapshot(cb, needB)"), "smmDietConsumeUnit decrements synth spares");
 
-	// Regression: when both synthesis legs flip owned in one refresh pass, only the
-	// scarce bottleneck leg (< wantCasts) is excluded, never an abundant leg.
 	boolean [string] scarceB = smmDietScarceFlippedCandies("abundant candy", true, 20, "scarce candy", true, 1, 15);
-	check(!(scarceB contains "abundant candy") && (scarceB contains "scarce candy"),
-		"dual owned-flip excludes only the scarce bottleneck leg (cap 1 < 15), not the abundant leg (cap 20)");
+	check(!(scarceB contains "abundant candy") && (scarceB contains "scarce candy"), "dual flip excludes scarce leg only");
 	boolean [string] scarceBoth = smmDietScarceFlippedCandies("candy A", true, 2, "candy B", true, 3, 15);
-	check((scarceBoth contains "candy A") && (scarceBoth contains "candy B"),
-		"when both flipped legs are below wantCasts, both scarce legs are excluded");
-	boolean [string] scarceNone = smmDietScarceFlippedCandies("candy A", true, 15, "candy B", true, 15, 15);
-	check(count(scarceNone) == 0, "when both flipped legs cover wantCasts, neither is excluded");
+	check((scarceBoth contains "candy A") && (scarceBoth contains "candy B"), "both scarce legs excluded");
+	check(count(smmDietScarceFlippedCandies("candy A", true, 15, "candy B", true, 15, 15)) == 0, "abundant legs not excluded");
 
-	// Regression: owned synthesis pair comparison prefers higher capped net value (and cheaper tie)
-	check(smmDietOwnedPairBetter(15, 2000.0, 15, 500.0, 15, 27000.0),
-		"when both owned pairs satisfy wantCasts, cheaper opportunity-cost pair wins");
-	check(!smmDietOwnedPairBetter(15, 500.0, 20, 2000.0, 15, 27000.0),
-		"extra raw spares above wantCasts (20 vs 15) do not justify switching to a pricier pair");
-	check(smmDietOwnedPairBetter(1, 500.0, 15, 2000.0, 15, 27000.0),
-		"abundant pair (15 casts) beats scarce 1-cast pair on total net value");
+	check(smmDietOwnedPairBetter(15, 2000.0, 15, 500.0, 15, 27000.0), "cheaper tie-break wins");
+	check(!smmDietOwnedPairBetter(15, 500.0, 20, 2000.0, 15, 27000.0), "extra raw spares above wantCasts ignored");
+	check(smmDietOwnedPairBetter(1, 500.0, 15, 2000.0, 15, 27000.0), "abundant pair beats scarce 1-cast pair");
 
-	// Regression: stale historical price jumping to a high live price (even within Pricegun cap)
-	// repicks a cheaper alternative pair instead of overpaying or dropping Synthesis: Greed.
 	clear(smmDietPriceCache);
-	SmmDietPrice pJumpA = new SmmDietPrice(); pJumpA.ok = true; pJumpA.price = 19500.0;
-	SmmDietPrice pJumpB = new SmmDietPrice(); pJumpB.ok = true; pJumpB.price = 500.0;
-	SmmDietPrice pCheapAltA = new SmmDietPrice(); pCheapAltA.ok = true; pCheapAltA.price = 800.0;
-	SmmDietPrice pCheapAltB = new SmmDietPrice(); pCheapAltB.ok = true; pCheapAltB.price = 900.0;
-	smmDietPriceCache[greedA] = pJumpA;
-	smmDietPriceCache[greedB] = pJumpB;
-	smmDietPriceCache[altA] = pCheapAltA;
-	smmDietPriceCache[altB] = pCheapAltB;
+	smmDietPriceCache[greedA] = toyPrice(19500.0, false); smmDietPriceCache[greedB] = toyPrice(500.0, false);
+	smmDietPriceCache[altA] = toyPrice(800.0, false); smmDietPriceCache[altB] = toyPrice(900.0, false);
 	boolean [string] onlyFourExcl;
-	foreach it in $items[] {
-		if (it.candy_type == "complex" && it != greedA && it != greedB && it != altA && it != altB) onlyFourExcl[it.name] = true;
-	}
+	foreach it in $items[] if (it.candy_type == "complex" && it != greedA && it != greedB && it != altA && it != altB) onlyFourExcl[it.name] = true;
 	SmmDietSynthPair jumpRepick = smmDietBetterLiveSynthPair(greedA, greedB, 15, 20000.0, 15, 27000.0, onlyFourExcl);
-	check(jumpRepick.ok && ((jumpRepick.a == altA && jumpRepick.b == altB) || (jumpRepick.a == altB && jumpRepick.b == altA)),
-		"stale candy jumping to 20k live price repicks cheaper 1,700-Meat alternative pair");
-	pJumpA.price = 29500.0;
-	smmDietPriceCache[greedA] = pJumpA;
+	check(jumpRepick.ok && pairIs(jumpRepick.a.name, jumpRepick.b.name, altA, altB), "20k live jump repicks cheaper pair");
+	smmDietPriceCache[greedA] = toyPrice(29500.0, false);
 	SmmDietSynthPair overValRepick = smmDietBetterLiveSynthPair(greedA, greedB, 15, 30000.0, 15, 27000.0, onlyFourExcl);
-	check(overValRepick.ok && ((overValRepick.a == altA && overValRepick.b == altB) || (overValRepick.a == altB && overValRepick.b == altA)),
-		"stale candy jumping above effectValue (30k >= 27k) repicks profitable 1,700-Meat alternative pair");
-	pCheapAltA.price = 25000.0;
-	smmDietPriceCache[altA] = pCheapAltA;
-	SmmDietSynthPair noBetterAlt = smmDietBetterLiveSynthPair(greedA, greedB, 15, 20000.0, 15, 27000.0, onlyFourExcl);
-	check(!noBetterAlt.ok, "when no cheaper pair exists after live price increase, keeps current pair without churning");
+	check(overValRepick.ok && pairIs(overValRepick.a.name, overValRepick.b.name, altA, altB), "30k >= effectValue repicks profitable pair");
+	smmDietPriceCache[altA] = toyPrice(25000.0, false);
+	check(!smmDietBetterLiveSynthPair(greedA, greedB, 15, 20000.0, 15, 27000.0, onlyFourExcl).ok, "no cheaper pair keeps current without churning");
 	clear(smmDietPriceCache);
 
-	// Same check via smmDietFitPlan end-to-end: when no alternative pair exists, replans strictly within the 3 shared spares
-	clear(dietConsumables);
-	smmDietAdd(directPecan);
-	DietItem ownedSynthFit = smmDietNewItem(kSmmDietSynthGreedName);
-	ownedSynthFit.type = "spleen";
-	ownedSynthFit.hasSize = true;
-	ownedSynthFit.size = dtoSize(0, 0, 1);
-	ownedSynthFit.effectName = kSmmDietSynthGreedName;
-	ownedSynthFit.effectTurns = 30;
-	ownedSynthFit.effectValue = 27000;
-	ownedSynthFit.effectvalue = 27000;
-	ownedSynthFit.price = 1500;
-	ownedSynthFit.synthA = "peppermint sprout";
-	ownedSynthFit.synthB = "Crimbo candied pecan";
-	ownedSynthFit.synthPriceA = 600;
-	ownedSynthFit.synthPriceB = 900;
-	ownedSynthFit.synthOwnedA = false;
-	ownedSynthFit.synthOwnedB = true;
-	ownedSynthFit.limit = 3;
-	smmDietAdd(ownedSynthFit);
-	DietSettings sShared = toySettings(4500);
-	sShared.organs = dtoSize(2, 0, 3);
-	sShared.base = dtoSize(2, 0, 3);
-	sShared.overdrinkCandidates = false;
-	clear(smmDietSynthExcluded);
-	foreach it in $items[] if (it.candy_type == "complex") smmDietSynthExcluded[it.name] = true;
+	clear(dietConsumables); smmDietAdd(directPecan); smmDietAdd(toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, false, true, 3));
+	DietSettings sShared = toySettings(4500); sShared.organs = dtoSize(2, 0, 3); sShared.base = dtoSize(2, 0, 3); sShared.overdrinkCandidates = false;
+	clear(smmDietSynthExcluded); foreach it in $items[] if (it.candy_type == "complex") smmDietSynthExcluded[it.name] = true;
 	SmmDietFit fitShared = smmDietFitPlan(smmDietPlanDay(sShared, false), sShared, false, kSmmDietHuge, "", "spareThreeSynth");
 	clear(smmDietSynthExcluded);
 	int [string] uSharedFit = smmDietPlanUnits(fitShared.plan);
-	check(uSharedFit["Crimbo candied pecan"] + uSharedFit[kSmmDietSynthGreedName] <= 3
-		&& uSharedFit["Crimbo candied pecan"] == 2 && uSharedFit[kSmmDietSynthGreedName] == 1,
-		"smmDietFitPlan resolves shared owned-only candy shortage to feasible 2 direct + 1 synth <= 3 spares");
+	check(uSharedFit["Crimbo candied pecan"] + uSharedFit[kSmmDietSynthGreedName] <= 3 && uSharedFit["Crimbo candied pecan"] == 2 && uSharedFit[kSmmDietSynthGreedName] == 1,
+		"smmDietFitPlan resolves shared shortage to 2 direct + 1 synth");
 
-	// Identical-candy pair (2 per cast) with 3 spares and 2 direct -> (3-2)/2 = 0 casts -> drops synth
-	DietItem [int] ownedSameList;
-	DietItem directSprout = toy("peppermint sprout", 8, "food", 1, 0, 0, 600);
-	directSprout.owned = true;
-	directSprout.limit = 2;
-	DietItem ownedSameSynth = smmDietNewItem(kSmmDietSynthGreedName);
-	ownedSameSynth.type = "spleen";
-	ownedSameSynth.synthA = "peppermint sprout";
-	ownedSameSynth.synthB = "peppermint sprout";
-	ownedSameSynth.synthPriceA = 600;
-	ownedSameSynth.synthPriceB = 600;
-	ownedSameSynth.owned = true;
-	ownedSameSynth.synthOwnedA = true;
-	ownedSameSynth.synthOwnedB = true;
-	ownedSameSynth.limit = 2;
-	ownedSameList[0] = directSprout;
-	ownedSameList[1] = ownedSameSynth;
+	DietItem directSprout = toy("peppermint sprout", 8, "food", 1, 0, 0, 600); directSprout.owned = true; directSprout.limit = 2;
+	DietItem [int] ownedSameList = {directSprout, toySynthItem("peppermint sprout", "peppermint sprout", 600, 600, true, true, 2)};
 	int [string] sameShortageUnits = {"peppermint sprout": 2, kSmmDietSynthGreedName: 2};
-	check(smmDietResolveSharedOwnedShortage(sameShortageUnits, ownedSameList, "spareThreeSynth")
-		&& count(ownedSameList) == 1,
-		"identical-candy owned-only shortage (2 direct + 2x2 synth > 3 spares -> 0 remaining pairs) removes infeasible synth");
+	check(smmDietResolveSharedOwnedShortage(sameShortageUnits, ownedSameList, "spareThreeSynth") && count(ownedSameList) == 1, "identical-candy shortage drops infeasible synth");
 
-	// Restore dietConsumables for following assertions
-	clear(dietConsumables);
-	smmDietAdd(synth);
-	smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
-	// Purchase cost subtracts owned spare copies of both candies
+	clear(dietConsumables); smmDietAdd(synth); smmDietAdd(toy("spleen thing", 5, "spleen", 0, 0, 3, 4000));
 	int [string] tenGreed = {kSmmDietSynthGreedName: 10};
-	near(smmDietPlanPurchaseCost(tenGreed, dietConsumables, "spareNone"), 15000.0, "Synthesis: Greed purchase cost with 0 spares is 10 * (600 + 900)");
-	near(smmDietPlanPurchaseCost(tenGreed, dietConsumables, "spareThreeSynth"), 10500.0, "Synthesis: Greed purchase cost subtracts 3 spare pairs -> 7 * 1500");
-	// Identical candy pair (a == b) requires 2 candies per cast
-	DietItem [int] sameSynthList;
-	DietItem sameSynth = smmDietNewItem(kSmmDietSynthGreedName);
-	sameSynth.type = "spleen";
-	sameSynth.synthA = "peppermint sprout";
-	sameSynth.synthB = "peppermint sprout";
-	sameSynth.synthPriceA = 500;
-	sameSynth.synthPriceB = 500;
-	sameSynth.price = 1000;
-	sameSynth.limit = 10;
-	sameSynthList[0] = sameSynth;
+	near(smmDietPlanPurchaseCost(tenGreed, dietConsumables, "spareNone"), 15000.0, "0 spares cost = 15000");
+	near(smmDietPlanPurchaseCost(tenGreed, dietConsumables, "spareThreeSynth"), 10500.0, "3 spare pairs cost = 10500");
+	DietItem [int] sameSynthList = {toySynthItem("peppermint sprout", "peppermint sprout", 500, 500, false, false, 10)};
 	int [string] fourGreed = {kSmmDietSynthGreedName: 4};
-	near(smmDietPlanPurchaseCost(fourGreed, sameSynthList, "spareFiveSameSynth"), 1500.0, "same-candy pair with 5 spares buys 3 remaining candies (8 - 5 = 3 * 500)");
+	near(smmDietPlanPurchaseCost(fourGreed, sameSynthList, "spareFiveSameSynth"), 1500.0, "same-candy 5 spares buys 3");
 	smmDietRestrictToOwned(sameSynthList, "spareFiveSameSynth");
-	check(count(sameSynthList) == 1 && sameSynthList[0].limit == 2 && sameSynthList[0].owned, "zero-budget restrict caps same-candy Synthesis: Greed to floor(5/2) = 2 casts");
-	DietItem [int] zeroSynthList;
-	DietItem zeroSynth = smmDietNewItem(kSmmDietSynthGreedName);
-	zeroSynth.type = "spleen";
-	zeroSynth.synthA = "peppermint sprout";
-	zeroSynth.synthB = "peppermint sprout";
-	zeroSynth.synthPriceA = 500;
-	zeroSynth.synthPriceB = 500;
-	zeroSynth.price = 1000;
-	zeroSynth.limit = 10;
-	zeroSynthList[0] = zeroSynth;
+	check(count(sameSynthList) == 1 && sameSynthList[0].limit == 2 && sameSynthList[0].owned, "same-candy restrict caps to floor(5/2) = 2");
+	DietItem [int] zeroSynthList = {toySynthItem("peppermint sprout", "peppermint sprout", 500, 500, false, false, 10)};
 	smmDietRestrictToOwned(zeroSynthList, "spareNone");
-	check(count(zeroSynthList) == 0, "zero-budget restrict removes Synthesis: Greed when no spare candy pairs exist");
+	check(count(zeroSynthList) == 0, "zero spares removes Greed");
 
-	// --- Diminishing-return turngen: extra time, clock, LOV Extraterrestrial Chocolate ---
 	clear(dietConsumables);
 	DietSettings sTurn = toySettings(5000);
-	sTurn.organs = dtoSize(0, 0, 0);
-	sTurn.base = dtoSize(0, 0, 0);
-	sTurn.overdrinkCandidates = false;
-	sTurn.extraTimeUsed = 0;
-	sTurn.clocksUsed = 0;
-	sTurn.chocLove = 0;
-	smmDietAdd(toy("extra time", 0, "", 0, 0, 0, 6000)); // 5*5000=25k (yes), 3*5000=15k (yes), 1*5000=5k (no)
-	smmDietAdd(toy("clock", 0, "", 0, 0, 0, 4000));      // 3*5000=15k (yes), 2*5000=10k (yes)
-	DietItem love = toy("LOV Extraterrestrial Chocolate", 0, "", 0, 0, 0, 5);
-	love.owned = true;
-	love.limit = 2; // only 2 spare copies owned -> caps 3/2/1 tiers to 2 uses (5 turns)
+	sTurn.organs = dtoSize(0, 0, 0); sTurn.base = dtoSize(0, 0, 0); sTurn.overdrinkCandidates = false;
+	sTurn.extraTimeUsed = 0; sTurn.clocksUsed = 0; sTurn.chocLove = 0;
+	smmDietAdd(toy("extra time", 0, "", 0, 0, 0, 6000));
+	smmDietAdd(toy("clock", 0, "", 0, 0, 0, 4000));
+	DietItem love = toy("LOV Extraterrestrial Chocolate", 0, "", 0, 0, 0, 5); love.owned = true; love.limit = 2;
 	smmDietAdd(love);
 	DietResult rTurn = smmDietOptimize(sTurn);
-	int [string] uTurn;
-	float turnSum = 0;
+	int [string] uTurn; float turnSum = 0;
 	foreach i, row in rTurn.rows { uTurn[row.name] += row.amount; turnSum += row.turns; }
-	check(uTurn["extra time"] == 2, "extra time takes only the 2 profitable tiers (5 and 3 adv) at 6,000 Meat: " + uTurn["extra time"]);
-	check(uTurn["clock"] == 2, "clock takes both profitable tiers (3 and 2 adv): " + uTurn["clock"]);
-	check(uTurn["LOV Extraterrestrial Chocolate"] == 2, "LOV Extraterrestrial Chocolate is bounded by owned spare copies (2): " + uTurn["LOV Extraterrestrial Chocolate"]);
-	near(turnSum, 18.0, "extra time (8) + clock (5) + 2x LOV chocolate (5) = 18 turns");
-	sTurn.extraTimeUsed = 1;
-	sTurn.clocksUsed = 1;
-	sTurn.chocLove = 2;
-	DietResult rTurnUsed = smmDietOptimize(sTurn);
-	int [string] uTurnUsed;
+	check(uTurn["extra time"] == 2, "extra time takes 2 profitable tiers: " + uTurn["extra time"]);
+	check(uTurn["clock"] == 2, "clock takes 2 profitable tiers: " + uTurn["clock"]);
+	check(uTurn["LOV Extraterrestrial Chocolate"] == 2, "LOV chocolate bounded by 2 spares: " + uTurn["LOV Extraterrestrial Chocolate"]);
+	near(turnSum, 18.0, "extra time + clock + LOV = 18 turns");
+	sTurn.extraTimeUsed = 1; sTurn.clocksUsed = 1; sTurn.chocLove = 2;
+	DietResult rTurnUsed = smmDietOptimize(sTurn); int [string] uTurnUsed;
 	foreach i, row in rTurnUsed.rows uTurnUsed[row.name] += row.amount;
-	check(uTurnUsed["extra time"] == 1 && uTurnUsed["clock"] == 1 && uTurnUsed["LOV Extraterrestrial Chocolate"] == 1,
-		"daily counters skip already-used tiers for extra time, clock and LOV chocolate");
+	check(uTurnUsed["extra time"] == 1 && uTurnUsed["clock"] == 1 && uTurnUsed["LOV Extraterrestrial Chocolate"] == 1, "daily counters skip used turngen tiers");
 
-	// --- Food helpers: whet stone (+1 adv) and mini kiwi aioli (+1 adv/fullness) ---
-	dtoS = toySettings(5000);
-	dtoS.classid = 2;
-	bounds(ranged("big meal", "food", "", 5, 0), $strings[whet stone, mini kiwi aioli, special seasoning], 19.0, 21.0,
-		"5-fullness food with whet stone (+1), mini kiwi aioli (+5), and Special Seasoning (+1)");
+	dtoS = toySettings(5000); dtoS.classid = 2;
+	bounds(ranged("big meal", "food", "", 5, 0), $strings[whet stone, mini kiwi aioli, special seasoning], 19.0, 21.0, "5-full food with whet stone + kiwi aioli + seasoning");
 	clear(dietConsumables);
-	smmDietAdd(toy("big meal", 20, "food", 5, 0, 0, 10000));
-	smmDietAdd(toy("tiny snack", 4, "food", 1, 0, 0, 2000));
-	smmDietAdd(toy("whet stone", 0, "", 0, 0, 0, 2000));       // < 5,000 -> used on all food
-	smmDietAdd(toy("mini kiwi aioli", 0, "", 0, 0, 0, 10000)); // > 1*5,000 (skip on 1-full), < 5*5,000 (use on 5-full)
-	DietSettings sHelp = toySettings(5000);
-	sHelp.organs = dtoSize(5, 0, 0);
-	sHelp.base = dtoSize(5, 0, 0);
-	sHelp.overdrinkCandidates = false;
-	DietPlan pBig = smmDietPlanDay(sHelp, false);
-	int [string] uBig = smmDietPlanUnits(pBig);
-	check(uBig["big meal"] == 1 && uBig["whet stone"] == 1 && uBig["mini kiwi aioli"] == 1,
-		"5-fullness food equips both whet stone and mini kiwi aioli when profitable: " + unitList(uBig));
-	sHelp.organs = dtoSize(1, 0, 0);
-	sHelp.base = dtoSize(1, 0, 0);
-	DietPlan pTiny = smmDietPlanDay(sHelp, false);
-	int [string] uTiny = smmDietPlanUnits(pTiny);
-	check(uTiny["tiny snack"] == 1 && uTiny["whet stone"] == 1 && uTiny["mini kiwi aioli"] == 0,
-		"1-fullness food uses whet stone (2k < 5k) but skips overpriced mini kiwi aioli (10k > 5k): " + unitList(uTiny));
+	smmDietAdd(toy("big meal", 20, "food", 5, 0, 0, 10000)); smmDietAdd(toy("tiny snack", 4, "food", 1, 0, 0, 2000));
+	smmDietAdd(toy("whet stone", 0, "", 0, 0, 0, 2000)); smmDietAdd(toy("mini kiwi aioli", 0, "", 0, 0, 0, 10000));
+	DietSettings sHelp = toySettings(5000); sHelp.organs = dtoSize(5, 0, 0); sHelp.base = dtoSize(5, 0, 0); sHelp.overdrinkCandidates = false;
+	int [string] uBig = smmDietPlanUnits(smmDietPlanDay(sHelp, false));
+	check(uBig["big meal"] == 1 && uBig["whet stone"] == 1 && uBig["mini kiwi aioli"] == 1, "5-full uses whet stone + kiwi aioli: " + unitList(uBig));
+	sHelp.organs = dtoSize(1, 0, 0); sHelp.base = dtoSize(1, 0, 0);
+	int [string] uTiny = smmDietPlanUnits(smmDietPlanDay(sHelp, false));
+	check(uTiny["tiny snack"] == 1 && uTiny["whet stone"] == 1 && uTiny["mini kiwi aioli"] == 0, "1-full uses whet stone, skips kiwi aioli: " + unitList(uTiny));
 
-	// --- Aug. 16th: Roller Coaster Day! (-1 fullness skill extender) ---
-	check(smmDietAug16Available(true, false, 4, false, 1), "Aug. 16th available with skill, <5 casts, and planner allowance");
-	check(!smmDietAug16Available(true, false, 5, false, 1), "Aug. 16th unavailable at 5 casts on other calendar days");
-	check(smmDietAug16Available(true, false, 5, true, 1), "Aug. 16th stays available on August 16 even at 5 casts");
-	check(!smmDietAug16Available(true, true, 0, true, 1) && !smmDietAug16Available(false, false, 0, true, 1) && !smmDietAug16Available(true, false, 0, true, 0),
-		"Aug. 16th respects already-cast flag, skill ownership, and planner allowance");
-	clear(dietConsumables);
-	smmDietAdd(toy("small food", 6, "food", 1, 0, 0, 2000));
+	check(smmDietAug16Available(true, false, 4, false, 1), "Aug. 16th available <5 casts");
+	check(!smmDietAug16Available(true, false, 5, false, 1), "Aug. 16th unavailable at 5 casts off-day");
+	check(smmDietAug16Available(true, false, 5, true, 1), "Aug. 16th available on Aug 16 at 5 casts");
+	check(!smmDietAug16Available(true, true, 0, true, 1) && !smmDietAug16Available(false, false, 0, true, 1) && !smmDietAug16Available(true, false, 0, true, 0), "Aug. 16th respects flags/skill/allowance");
+	clear(dietConsumables); smmDietAdd(toy("small food", 6, "food", 1, 0, 0, 2000));
 	DietItem aug16 = smmDietNewItem(kSmmDietAug16Name);
-	aug16.type = "extender";
-	aug16.hasSize = true;
-	aug16.size = dtoSize(-1, 0, 0);
-	aug16.limit = 1;
-	aug16.price = 1;
-	aug16.owned = true;
+	aug16.type = "extender"; aug16.hasSize = true; aug16.size = dtoSize(-1, 0, 0); aug16.limit = 1; aug16.price = 1; aug16.owned = true;
 	smmDietAdd(aug16);
-	DietSettings sAug = toySettings(5000);
-	sAug.organs = dtoSize(1, 0, 0);
-	sAug.base = dtoSize(1, 0, 0);
-	sAug.overdrinkCandidates = false;
-	DietPlan pAug = smmDietPlanDay(sAug, false);
-	int [string] uAug = smmDietPlanUnits(pAug);
-	check(uAug["small food"] == 2 && uAug[kSmmDietAug16Name] == 0,
-		"Aug. 16th extends stomach by 1 for a second food without appearing as a purchasable item: " + unitList(uAug));
+	DietSettings sAug = toySettings(5000); sAug.organs = dtoSize(1, 0, 0); sAug.base = dtoSize(1, 0, 0); sAug.overdrinkCandidates = false;
+	int [string] uAug = smmDietPlanUnits(smmDietPlanDay(sAug, false));
+	check(uAug["small food"] == 2 && uAug[kSmmDietAug16Name] == 0, "Aug. 16th extends stomach by 1 without buying: " + unitList(uAug));
 }
 
 void main() {
