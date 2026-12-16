@@ -775,6 +775,10 @@ void testMpSources() {
 	check(timeSpinnerWayBackFightsLeft(8) == 2, "8 Time-Spinner minutes used: 2 fights, not 3 (2026-12-01 stop)");
 	check(timeSpinnerWayBackFightsLeft(10) == 0, "all 10 minutes used: no fight");
 	check(timeSpinnerWayBackFightsLeft(0) == 10, "a fresh spinner: 10 fights");
+	check(timeSpinnerFightMPGoal(6, 20, 9000) == 150, "a roomy outfit keeps the full 25 Saucestorms");
+	check(timeSpinnerFightMPGoal(6, 20, 158) == 138, "the 2026-12-16 outfit (158 max MP, 20 MP Cocoon) needs 138, not an unreachable 150");
+	check(timeSpinnerFightMPGoal(6, 20, 100) == -1, "under 15 Saucestorms after the heal: skip, do not stop the nightcap");
+	check(timeSpinnerFightMPGoal(6, 0, 90) == 90, "15 Saucestorms exactly is enough");
 }
 
 void testAuditTable() {

@@ -27,7 +27,7 @@ buy	anti-anti-antidote	1
 buy	mojo filter	3
 buy	transporter transponder	1
 # Diet, potions and spleen items (owners: diet.ash, smmSpend buy map)
-keep	carbonated water lily	92
+buy	carbonated water lily	92
 keep	moreltini	24
 keep	abstraction: certainty	18
 keep	abstraction: joy	18
