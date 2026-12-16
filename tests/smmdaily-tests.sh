@@ -93,10 +93,11 @@ fetch Choice-Override https://github.com/Ezandora/Choice-Override.git Release
 # Only the cached KoLmafia JAR and pinned ext/ checkouts live in $RUNTIME.
 # Everything mutable (staged scripts/data/relay, per-worker directories, logs,
 # and case outputs) lives inside a unique mktemp directory so concurrent runs
-# sharing $SMM_TEST_RUNTIME never race and pre-existing files in $RUNTIME are
-# never deleted. Within a worker, commands are wrapped in `try;` and delimited
-# with unique BEGIN/END markers so a compile error, abort, or exception stays
-# contained to its own case and a crashed/nonzero JVM fails its cases.
+# sharing a populated $SMM_TEST_RUNTIME never race and pre-existing files in
+# $RUNTIME are never deleted. Within a worker, commands are wrapped in `try;`
+# and delimited with unique BEGIN/END markers so a compile error, abort, or
+# exception stays contained to its own case and a crashed/nonzero JVM fails its
+# cases.
 
 WORK_ROOT="$(mktemp -d "$RUNTIME/.work-XXXXXX")" || { echo "Could not create work directory in '$RUNTIME'."; exit 2; }
 STAGE_DIR="$WORK_ROOT/stage"
@@ -275,13 +276,15 @@ acquire_slot() {
 run_java_in_worker() { # run_java_in_worker <worker> <wdir> <stdin_file> <raw_out> [java_args...]
 	local worker="$1" wdir="$2" stdin_file="$3" raw_out="$4"
 	shift 4
-	local jpid="" rc=1
+	local jpid="" got_cancel=0 rc=0
 	[ -f "$WORK_ROOT/cancelled" ] && return 143
-	trap 'if [ -n "$jpid" ]; then kill "$jpid" 2>/dev/null || true; wait "$jpid" 2>/dev/null || true; fi; rm -f "$WORK_ROOT/logs/$worker.java.pid"; exit 143' INT TERM
+	# Defer exit until jpid is registered so a signal arriving between spawn
+	# and jpid=$! still terminates and reaps the child JVM cleanly.
+	trap 'got_cancel=1; [ -n "$jpid" ] && kill "$jpid" 2>/dev/null || true' INT TERM
 	( cd "$wdir" && exec java "$@" ) < "$stdin_file" > "$raw_out" 2>&1 &
 	jpid=$!
 	printf '%s\n' "$jpid" > "$WORK_ROOT/logs/$worker.java.pid"
-	if [ -f "$WORK_ROOT/cancelled" ]; then
+	if [ "$got_cancel" -ne 0 ] || [ -f "$WORK_ROOT/cancelled" ]; then
 		kill "$jpid" 2>/dev/null || true
 		wait "$jpid" 2>/dev/null || true
 		rm -f "$WORK_ROOT/logs/$worker.java.pid"
@@ -290,6 +293,11 @@ run_java_in_worker() { # run_java_in_worker <worker> <wdir> <stdin_file> <raw_ou
 	fi
 	wait "$jpid"
 	rc=$?
+	if [ "$got_cancel" -ne 0 ] || [ -f "$WORK_ROOT/cancelled" ]; then
+		kill "$jpid" 2>/dev/null || true
+		wait "$jpid" 2>/dev/null || true
+		rc=143
+	fi
 	rm -f "$WORK_ROOT/logs/$worker.java.pid"
 	trap - INT TERM
 	return "$rc"

@@ -108,6 +108,13 @@ if [ "$mode" = "compile_fail_cancel" ] && [ "$wname" != "w_verify" ]; then
 	[ -n "${FAKE_JAVA_PIDS:-}" ] && printf '%s\n' "$$" >> "$FAKE_JAVA_PIDS"
 	exec sleep 30
 fi
+if [ "$mode" = "compile_fail_cancel" ] && [ "$wname" = "w_verify" ] && [ -n "${FAKE_JAVA_PIDS:-}" ]; then
+	# Wait until at least one slow wave-1 sibling has registered its PID.
+	for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+		[ -s "$FAKE_JAVA_PIDS" ] && break
+		sleep 0.25
+	done
+fi
 
 emit_cmd() {
 	local line="$1"
@@ -324,14 +331,17 @@ t1=$(date +%s)
 elapsed=$((t1 - t0))
 leftovers="$(find "$MOCK_RT" -maxdepth 1 -name '.work-*' | wc -l)"
 alive=0
+recorded=0
 while IFS= read -r cpid; do
-	[ -n "$cpid" ] && kill -0 "$cpid" 2>/dev/null && alive=$((alive + 1))
+	[ -n "$cpid" ] || continue
+	recorded=$((recorded + 1))
+	kill -0 "$cpid" 2>/dev/null && alive=$((alive + 1))
 done < "$pids_log"
-if [ "$rc" -eq 1 ] && [ "$elapsed" -lt 15 ] && [ "$leftovers" -eq 0 ] && [ "$alive" -eq 0 ] && ! grep -q '^w_cmdfile$' "$inv_log2" && grep -q '^FAIL: GodLobster.ash does not compile$' <<<"$out"; then
-	pass "compile failure under SMM_TEST_JOBS=4 cancels slow sibling workers in ${elapsed}s with zero surviving PIDs"
-else fail "compile failure cancellation failed (rc=$rc elapsed=${elapsed}s leftovers=$leftovers alive=$alive)"; fi
+if [ "$rc" -eq 1 ] && [ "$elapsed" -lt 15 ] && [ "$leftovers" -eq 0 ] && [ "$recorded" -ge 1 ] && [ "$alive" -eq 0 ] && ! grep -q '^w_cmdfile$' "$inv_log2" && grep -q '^FAIL: GodLobster.ash does not compile$' <<<"$out"; then
+	pass "compile failure under SMM_TEST_JOBS=4 cancels $recorded slow sibling worker(s) in ${elapsed}s with zero surviving PIDs"
+else fail "compile failure cancellation failed (rc=$rc elapsed=${elapsed}s leftovers=$leftovers recorded=$recorded alive=$alive)"; fi
 
-# 11. Concurrent invocations sharing one SMM_TEST_RUNTIME both pass cleanly
+# 11. Concurrent invocations sharing one populated SMM_TEST_RUNTIME both pass cleanly
 SMM_TEST_JOBS=4 run_harness > "$TMP/conc1.out" 2>&1 &
 p1=$!
 SMM_TEST_JOBS=4 run_harness > "$TMP/conc2.out" 2>&1 &
@@ -344,7 +354,7 @@ if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$leftovers" -eq 0 ] \
 	&& grep -q '^PASS smmdaily-tests$' "$TMP/conc2.out" \
 	&& [ "$(grep -c '^ok: ' "$TMP/conc1.out")" -ge 127 ] \
 	&& [ "$(grep -c '^ok: ' "$TMP/conc2.out")" -ge 127 ]; then
-	pass "concurrent invocations sharing SMM_TEST_RUNTIME both pass cleanly"
+	pass "concurrent invocations sharing a populated SMM_TEST_RUNTIME both pass cleanly"
 else fail "concurrent invocations failed (rc1=$rc1 rc2=$rc2 leftovers=$leftovers)"; fi
 
 echo
