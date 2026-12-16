@@ -299,7 +299,7 @@ else fail "smmdaily plan did not list the whole day"; tail -20 <<<"$out"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
@@ -353,7 +353,7 @@ read_directly="$(grep -oh 'get_property("[A-Za-z_]*")' $NEW | cut -d'"' -f2)"
 heartstone="$(grep -o 'return "heartstone[A-Za-z]*Unlocked"' "$REPO/scripts/smmHeartstone.ash" | cut -d'"' -f2)"
 [ "$(wc -w <<<"$heartstone")" -eq 6 ] || { fail "smmHeartstone.ash should name six unlock preferences"; missing=1; }
 for pref in $(printf '%s\n' $audited $needed $read_directly $heartstone | sort -u); do
-	case "$pref" in _smm*|smm*|_garbo*|garbo*|pref|_fantasyRealmDone) continue ;; esac # ours, garbo's, or the old code's own
+	case "$pref" in _smm*|smm*|_garbo*|garbo*|freecandy_*|pref|_fantasyRealmDone) continue ;; esac # ours, garbo's or freecandy's, or the old code's own
 	grep -qx "$pref" <<<"$defaults" || { fail "KoLmafia r$REVISION has no preference called $pref"; missing=1; }
 done
 [ $missing -eq 0 ] && pass "every KoLmafia preference the smmDaily files read exists in r$REVISION"
