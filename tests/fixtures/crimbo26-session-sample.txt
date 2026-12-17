@@ -1,0 +1,53 @@
+crimbo26.php?action=updates&since=1853440
+crimbo26.php?action=poi&pos=272,-331
+Preference lastEncounter changed from Wretched Soul to A Gem Vein
+Encounter: A Gem Vein
+Took choice 1647/1: Mine the Vein (1 Adventure)
+choice.php?pwd&whichchoice=1647&option=1
+You acquire Hell diamond (3)
+Preference lastAdventureTrail changed from The Calamitous Ghoul Windmill to The Scary Torture Undercroft
+crimbo26.php?action=leave
+crimbo26.php?action=updates&since=1854257
+crimbo26.php?action=poi&pos=269,-332
+Preference lastEncounter changed from A Gem Vein to A Meat Mound
+Encounter: A Meat Mound
+Took choice 1646/1: Carve Some Out (1 Adventure)
+choice.php?pwd&whichchoice=1646&option=1
+You gain 1,000 Meat
+Preference lastAdventureTrail changed from The Scary Torture Undercroft to The Pernicious Ugliness Dungeon
+crimbo26.php?action=leave
+crimbo26.php?action=adventure&pos=50,-223
+
+[73] Endless Hell Labyrinth
+Preference lastAdventureTrail changed from The Pernicious Ugliness Dungeon to The Malignant Blood Edifice
+Encounter: Evisceratee
+Round 3: Tquilla wins the fight!
+You acquire an item: hot powder
+You acquire an item: desk flask
+You gain 312 Meat
+
+[74] Endless Hell Labyrinth
+Preference lastEncounter changed from Evisceratee to Manhandler
+Encounter: Manhandler
+Round 3: Tquilla wins the fight!
+You acquire an item: Crimbonium pickaxe
+You acquire an item: inflammable leaf (2)
+
+[75] Endless Hell Labyrinth
+Encounter: Quisling Souls
+Round 2: Tquilla wins the fight!
+You acquire an item: Hell diamond
+
+buy 1 Crimbonium pickaxe for 900000 each from the mall
+You acquire an item: Crimbonium pickaxe
+You gain 777 Meat
+
+[76] Barf Mountain
+Encounter: garbage tourist
+You acquire an item: lucky gold ring
+crimbo26.php?action=digchoice&pos=50,-222
+Encounter: Road Closed
+Took choice 1650/1: Dig through the crystal
+choice.php?pwd&whichchoice=1650&option=1
+You acquire an item: shard of Helletite
+crimbo26.php?action=leave

@@ -13,6 +13,7 @@ import <smmAuditCalibration.ash>
 import <smmRunReserve.ash>
 import <smmDailyHalloween.ash>
 import <smmDailyCrimbo.ash>
+import <smmDailyCrimboLabyrinth.ash>
 
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
@@ -677,7 +678,7 @@ void smmDTGarboRun(string task, string command) {
 // trick-or-treat blocks (smmDailyHalloween.ash): its last Barf turns are worth
 // less than a block.
 void smmDTGarbo() {
-	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + smmDHGarboLeave(), smmDSetting("garboArgs")));
+	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + smmDCGarboExtraNow(smmDHGarboLeave()), smmDSetting("garboArgs")));
 }
 
 // ---------------------------------------------------------------------------
@@ -694,6 +695,10 @@ string smmDTAfterGarboReady() {
 string smmDTHalloweenReadyFrom(string garboWhy, string garboMode, string halloweenWhy) {
 	if (garboWhy != "" && garboMode != "off") return garboWhy;
 	return halloweenWhy;
+}
+// crimbo.labyrinth spends the adventures garbo left for it, so it waits for garbo too.
+string smmDTCrimboReady() {
+	return smmDTHalloweenReadyFrom(smmDTAfterGarboReady(), smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDCLReady());
 }
 string smmDTHalloweenReady() {
 	if (!isHalloween()) return "not Halloween today";
@@ -1187,6 +1192,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "day.open", "record the opening Meat and check the shared settings", "", "", "smmDTOpen", "", "", "on", "on");
 	// Every question to Sacha comes first, so the rest of the run is unattended (Sacha, 2026-12-11).
 	smmDTAdd(0, "ask.fax", "ask now whether completion.fax may later ask clan chat to change the clan fax (dialog, no answer in a minute is no)", "smmDAskFaxReady", "", "smmDAskFax", "", "nobuy", "on", "on");
+	smmDTAdd(0, "ask.crimbo", "Crimbo 2026: ask now whether to spend labyrinth turns today (no answer in a minute is yes) and whether to read a spare Grimoire of Wrath (no answer is no)", "smmDCAskReady", "smmDCAskDone", "smmDCAsk", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
 	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
@@ -1199,7 +1205,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 turns", "smmDCVaporReady", "smmDCVaporDone", "smmDCVapor", "", "", "off", "on");
-	smmDTAdd(2, "crimbo.grimoires", "read a spare Crimbo 2026 sin grimoire (Grimoire of Wrath) for its skill", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "", "off", "on");
+	smmDTAdd(2, "crimbo.grimoires", "read a spare Crimbo 2026 sin grimoire (Grimoire of Wrath) for its skill, only after a yes from ask.crimbo today", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "", "off", "on");
+	smmDTAdd(2, "crimbo.shop", "Crimbo 2026: the 1-gem items at A Demonic Store from spare gems (missing gems from the mall at the cap) and chicken vapor from spare rubies, for the Museum and the day's sales caps", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on
 	// 2026-11-23. A grind is
@@ -1238,6 +1245,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
+	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (up to smm.daily.crimboTurns) in the Endless Hell Labyrinth: veins, then rooms worth more than smm.daily.crimboStopValue; stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDCLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
@@ -1256,6 +1264,7 @@ boolean smmDTRegisterAll() {
 	// 7 close
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "smmDNStore", "smmDLStore", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");

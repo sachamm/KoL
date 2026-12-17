@@ -1,0 +1,32 @@
+# Endless Hell Labyrinth rooms (Crimbo 2026): the place word (a room name's
+# last word) -> the room item it drops, with Tquilla's 16 Dec fights there and
+# how many of the item dropped (the prior for crimbo.labyrinth's room rates).
+# From the KoL wiki's room list and the 16 Dec session log.
+#
+# Tab-separated: place	item	fights	drops
+Abattoir	Hell nostril	28	9
+Bordello	sinful perfume	44	8
+Casino	abandoned beer	0	0
+Dungeon	rickety shackles	1	1
+Edifice	desk flask	38	4
+Fortress	model fortress	29	4
+Gazebo	charred bunting	16	4
+Henge	stophenge	0	0
+Igloo	ice cube from Hell	31	5
+Jail	delousing powder	0	0
+Kiosk	Hell newspaper	0	0
+Library	pamphlet of banishing	0	0
+Museum	old infernal key	41	7
+Nursery	accursed fruit	4	1
+Orphanage	unused birthday cupcake	26	3
+Prison	warm toilet hooch	16	2
+Quarry	infernal chisel	59	7
+Restaurant	tortured egg	17	3
+Spire	infernal lightning rod	24	5
+Theater	slightly-burned popcorn	0	0
+Undercroft	twice-burned ashes	12	1
+Vault	old infernal lockbox	17	2
+Windmill	accursed flour	13	1
+Xylophone-Store	infernal xylophone mallet	0	0
+Yurt	ultraconcentrated patchouli oil	0	0
+Ziggurat	blood of the damned	9	3
