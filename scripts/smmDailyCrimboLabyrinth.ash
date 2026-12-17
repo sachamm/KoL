@@ -461,6 +461,9 @@ void smmDCLStop(string why, boolean problem) {
 string smmDCLMacro() {
 	string macro = smmDSetting("crimboMacro");
 	if (macro == "") macro = smmDCLDefaultMacro();
+	// run_combat takes a string with a ";" as macro text, without one as a
+	// function name (KoLmafia's Macrofier.setMacroOverride)
+	if (!macro.contains_text(";")) macro += ";";
 	return macro;
 }
 
@@ -477,9 +480,9 @@ string smmDCLOutfitDone;
 boolean smmDCLNoHot; // the hot-room outfit fell short of crimboHotMaxHp this run
 void smmDCLDress(string elem) {
 	if (smmDCLOutfitDone == elem) return;
-	// hot rooms: hot resistance weighs heavily up to 3 levels, then item drop decides
+	// hot rooms: up to 3 levels of hot resistance come first, then item drop decides
 	// ("1000 max" after a weight is the maximizer's own form, as in its "0.1 DA 1000 max" default)
-	if (maximize("item drop" + (elem == "hot" ? ", 50 hot resistance 3 max" : "") + ", -tie", false))
+	if (maximize("item drop" + (elem == "hot" ? ", 1000 hot resistance 3 max" : "") + ", -tie", false))
 		smmDCLOutfitDone = elem; // a failed maximize is tried again before the next fight
 }
 
