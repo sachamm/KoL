@@ -375,7 +375,9 @@ int smmDCMakeWant(item it, string madeKey) {
 	string targetKey = "_smm.daily.crimboMakeTarget." + it.to_int();
 	// the sales share is the cap less spare copies already waiting (in the shop or inventory)
 	int waiting = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
-	if (smmDGet(targetKey) == "") smmDSet(targetKey, (max(0, smmDCMuseumGap(it)) + max(0, smmDCCap(it, true) - waiting) + smmDGet(madeKey).to_int()).to_string());
+	// with no Museum ranking yet nothing is spare to list, so make only the Museum's copies
+	int sales = !smmMuseumEnabled() || !is_displayable(it) || smmMuseumGoal(it).known ? max(0, smmDCCap(it, true) - waiting) : 0;
+	if (smmDGet(targetKey) == "") smmDSet(targetKey, (max(0, smmDCMuseumGap(it)) + sales + smmDGet(madeKey).to_int()).to_string());
 	return smmDCMakeToday(smmDGet(targetKey).to_int(), 0, smmDGet(madeKey).to_int());
 }
 

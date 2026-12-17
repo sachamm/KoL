@@ -237,7 +237,7 @@ boolean smmDCLWon(string page) { return page.contains_text("WINWINWIN"); }
 // turned back into the item's name when KoLmafia knows the item.
 int [string] smmDCLAcquired(string page) {
 	int [string] got;
-	matcher m = create_matcher("You acquire (?!an effect|an intrinsic)(?:an item: )?(?:<b>)?(?:([0-9,]+) )?([^<(]+?)(?:</b>)?(?: \\(([0-9,]+)\\))?(?:<|$)", page);
+	matcher m = create_matcher("You acquire (?!an effect|an intrinsic)(?:an item: )?(?:<b>)?(?:([0-9,]+) )?([^<(]+?)(?:</b>)?(?: \\(([0-9,]+)\\))?(?:<|\\r?\\n|$)", page);
 	while (m.find()) {
 		string name = m.group(2);
 		string count = m.group(3) != "" ? m.group(3) : m.group(1);
@@ -360,9 +360,11 @@ int smmDCGarboExtra(int halloween, int crimbo, int adventures, int leaveTurns, i
 // garbo -N leaves this many more adventures for the labyrinth (smmDTGarbo).
 int smmDCGarboLeave() {
 	if (smmDCLLocation() == $location[none]) return 0;
+	int rooms = count(smmDCLParseRooms(smmDSetting("crimboRooms")));
+	int veins = count(smmDCLParseVeins(smmDSetting("crimboVeins")));
 	int leave = smmDCGarboLeave(smmDTaskPending("crimbo.labyrinth"), smmDGet(kSmmDCTrialKey) == "true", smmDGet(kSmmDCLStopKey) != "",
-		count(smmDCLParseRooms(smmDSetting("crimboRooms"))) + count(smmDCLParseVeins(smmDSetting("crimboVeins"))),
-		my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
+		rooms + veins, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
+	if (rooms == 0) leave = min(leave, veins); // veins only: a turn each
 	smmDSet(kSmmDCLLeaveKey, leave.to_string());
 	smmDSet(kSmmDCLLeaveSpentKey, smmDCLSpent().to_string());
 	return leave;
@@ -380,8 +382,15 @@ int smmDCGarboExtraNow(int halloween) {
 }
 
 
+// What garbo left; with no garbo run today (garbo off, or the task run on
+// its own) the labyrinth may use up to crimboTurns of what is held.
+int smmDCLLeaveNow() {
+	string leave = smmDGet(kSmmDCLLeaveKey);
+	return leave == "" ? smmDSettingInt("crimboTurns") : leave.to_int();
+}
+
 int smmDCLBudgetNow() {
-	return smmDCLBudget(smmDGet(kSmmDCLLeaveKey).to_int(), smmDSettingInt("crimboTurns"), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
+	return smmDCLBudget(smmDCLLeaveNow(), smmDSettingInt("crimboTurns"), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
 }
 
 // ---------------------------------------------------------------------------
@@ -392,17 +401,22 @@ boolean smmDCLWanted() {
 		&& count(smmDCLParseRooms(smmDSetting("crimboRooms"))) + count(smmDCLParseVeins(smmDSetting("crimboVeins"))) > 0;
 }
 
+// Each question is asked once a day on its own, so a rerun after the
+// coordinates are set still asks about labyrinth turns.
+boolean smmDCAskGrimoire() {
+	return smmDGet(kSmmDCGrimoiresOkKey) == "" && smmDSettingBool("crimboGrimoires") && smmDCGrimoireToRead() != "";
+}
+boolean smmDCAskTrial() { return smmDGet(kSmmDCTrialKey) == "" && smmDCLWanted(); }
+
 string smmDCAskReady() {
-	if (smmDGet(kSmmDCAskedKey) == smmDEpoch()) return "already asked today";
-	boolean grimoire = smmDSettingBool("crimboGrimoires") && smmDCGrimoireToRead() != "";
-	if (!grimoire && !smmDCLWanted()) return "nothing to ask today";
+	if (!smmDCAskGrimoire() && !smmDCAskTrial()) return "nothing to ask today";
 	return "";
 }
 
-boolean smmDCAskDone() { return smmDGet(kSmmDCAskedKey) == smmDEpoch(); }
+boolean smmDCAskDone() { return !smmDCAskGrimoire() && !smmDCAskTrial(); }
 
 void smmDCAsk() {
-	string book = smmDSettingBool("crimboGrimoires") ? smmDCGrimoireToRead() : "";
+	string book = smmDCAskGrimoire() ? smmDCGrimoireToRead() : "";
 	if (book != "") {
 		item it = smmDCItem(book);
 		boolean yes = smmConfirm("smmDaily: read a spare " + book + " now for its skill? A copy sells for about "
@@ -410,7 +424,7 @@ void smmDCAsk() {
 		smmDSet(kSmmDCGrimoiresOkKey, yes ? book : "false"); // the yes covers this book only
 		smmDLog("ask.crimbo", "NOTE", "read " + book + ": " + (yes ? "yes" : "no"));
 	}
-	if (smmDCLWanted()) {
+	if (smmDCAskTrial()) {
 		boolean fallback = smmDSettingBool("crimboTrialDefault");
 		boolean yes = smmConfirm("smmDaily: spend up to " + smmDSettingInt("crimboTurns") + " adventures in the Endless Hell Labyrinth today (veins first, then rooms while they beat Barf)? No answer in a minute is "
 			+ (fallback ? "yes" : "no") + ".", fallback);
@@ -429,7 +443,7 @@ string smmDCLReady() {
 }
 
 boolean smmDCLDone() {
-	return smmDGet(kSmmDCLStopKey) != "" || (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0);
+	return smmDGet(kSmmDCLStopKey) != "" || smmDCLBudgetNow() <= 0;
 }
 
 // A soft stop: no abort(), so the close.* tasks run; the turns left fall to
@@ -549,8 +563,11 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	}
 	// MP first: healing (Cannelloni Cocoon) and the macro both need it
 	int mpWanted = smmDCLMpWanted();
-	if (my_mp() < my_maxmp()) smmRestoreOwnedMP(my_maxmp()); // owned restorers only, never a rest
 	int target = hot ? my_maxhp() : min(my_maxhp(), max(floor * 2, smmDSettingInt("crimboHotStartHp")));
+	// Cocoons for the missing HP (about 1,000 HP and 20 MP each) plus the macro's spells
+	skill cocoon = $skill[Cannelloni Cocoon];
+	int healMp = my_hp() >= target || !have_skill(cocoon) ? 0 : ((target - my_hp()) / 1000 + 1) * mp_cost(cocoon);
+	if (my_mp() < mpWanted + healMp) smmRestoreOwnedMP(min(my_maxmp(), mpWanted + healMp)); // owned restorers only, never a rest
 	if (my_hp() < target && !smmSpendRestoreOwnedHP(target) && get_property("timesRested") == smmDGet("_smm.daily.crimboRested")) {
 		smmDCLStop("HP recovery failed (" + my_hp() + "/" + target + " HP)", true);
 		return false;
@@ -589,7 +606,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	}
 	turn.monster = last_monster().to_string();
 	// an auto-attack can win the fight on the first page; then there is no combat to run
-	if (!(current_round() == 0 && smmDCLWon(page))) page = run_combat(macro);
+	if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(macro); // keeps round-0 drops
 	smmDCLCount(before);
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
 	turn.meat = my_meat() - meat;
@@ -626,13 +643,13 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 // under its daily cap, hot only when max HP allows.
 int smmDCLPick(SmmDCLRoom [int] rooms, float [int] values) {
 	int best = -1;
-	float bestValue = -1;
+	float bestValue = 0;
 	int hotMaxHp = smmDSettingInt("crimboHotMaxHp");
 	foreach i, room in rooms {
 		if (!smmDCLElementOk(room.element) || smmDCLPlace(room.name) == "") continue;
-		if (room.element == "hot" && (smmDCLNoHot || my_maxhp() < hotMaxHp)) continue;
+		if (room.element == "hot" && smmDCLNoHot) continue; // smmDCLFight checks max HP after dressing
 		if (smmDGet("_smm.daily.crimboFights." + smmDCLPlace(room.name)).to_int() >= smmDCLRoomCapOf(room)) continue;
-		if (values[i] > bestValue) { best = i; bestValue = values[i]; }
+		if (best < 0 || values[i] > bestValue) { best = i; bestValue = values[i]; }
 	}
 	return best;
 }
