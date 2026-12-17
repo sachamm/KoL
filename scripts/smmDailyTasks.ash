@@ -1192,7 +1192,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "day.open", "record the opening Meat and check the shared settings", "", "", "smmDTOpen", "", "", "on", "on");
 	// Every question to Sacha comes first, so the rest of the run is unattended (Sacha, 2026-12-11).
 	smmDTAdd(0, "ask.fax", "ask now whether completion.fax may later ask clan chat to change the clan fax (dialog, no answer in a minute is no)", "smmDAskFaxReady", "", "smmDAskFax", "", "nobuy", "on", "on");
-	smmDTAdd(0, "ask.crimbo", "Crimbo 2026: ask now whether to spend labyrinth turns today (no answer in a minute is yes) and whether to read a spare Grimoire of Wrath (no answer is no)", "smmDCAskReady", "smmDCAskDone", "smmDCAsk", "", "nobuy,repeat", "off", "on");
+	smmDTAdd(0, "ask.crimbo", "Crimbo 2026: ask now whether to spend labyrinth turns today (no answer in a minute is yes) and whether to read a spare Grimoire of Wrath (no answer is no)", "smmDCAskReady", "smmDCAskDone", "smmDCAsk", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
 	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");

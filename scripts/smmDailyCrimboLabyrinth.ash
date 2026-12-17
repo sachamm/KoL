@@ -404,7 +404,7 @@ boolean smmDCLWanted() {
 // Each question is asked once a day on its own, so a rerun after the
 // coordinates are set still asks about labyrinth turns.
 boolean smmDCAskGrimoire() {
-	return smmDGet(kSmmDCGrimoiresOkKey) == "" && smmDSettingBool("crimboGrimoires") && smmDCGrimoireToRead() != "";
+	return smmDGet(kSmmDCGrimoiresOkKey) == "" && smmDTaskPending("crimbo.grimoires") && smmDSettingBool("crimboGrimoires") && smmDCGrimoireToRead() != "";
 }
 boolean smmDCAskTrial() { return smmDGet(kSmmDCTrialKey) == "" && smmDCLWanted(); }
 
@@ -443,7 +443,11 @@ string smmDCLReady() {
 }
 
 boolean smmDCLDone() {
-	return smmDGet(kSmmDCLStopKey) != "" || smmDCLBudgetNow() <= 0;
+	// before garbo has run, a low adventure count is not "done": the diet and
+	// garbo come first and set the real leave
+	if (smmDGet(kSmmDCLStopKey) != "" || smmDCLSpent() >= smmDSettingInt("crimboTurns")) return true;
+	boolean garboRan = smmDGet(kSmmDCLLeaveKey) != "" || !smmDTaskPending("garbo");
+	return garboRan && smmDCLBudgetNow() <= 0;
 }
 
 // A soft stop: no abort(), so the close.* tasks run; the turns left fall to
@@ -644,7 +648,6 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 int smmDCLPick(SmmDCLRoom [int] rooms, float [int] values) {
 	int best = -1;
 	float bestValue = 0;
-	int hotMaxHp = smmDSettingInt("crimboHotMaxHp");
 	foreach i, room in rooms {
 		if (!smmDCLElementOk(room.element) || smmDCLPlace(room.name) == "") continue;
 		if (room.element == "hot" && smmDCLNoHot) continue; // smmDCLFight checks max HP after dressing
@@ -659,6 +662,10 @@ void smmDCLabyrinth() {
 	string macro = smmDCLMacro();
 	if (!smmDCLMacroOk(macro)) {
 		smmDCLStop("smm.daily.crimboMacro uses an item or has an abort line", true);
+		return;
+	}
+	if (current_round() != 0 || handling_choice()) {
+		smmDCLStop("a fight or choice was already open", true);
 		return;
 	}
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
