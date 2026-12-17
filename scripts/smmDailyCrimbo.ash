@@ -462,7 +462,6 @@ string smmDCStoreReady() {
 	if (smmDCItem("Hell ruby") == $item[none]) return "this KoLmafia does not know the Crimbo 2026 items (update it)";
 	return "";
 }
-boolean smmDCStoreDone() { return smmDGet(kSmmDCStoreKey) == smmDEpoch(); }
 
 // Copies to list today: spare ones in inventory, up to the day's cap, and
 // never so many that the shop holds more than a day's sales (unsold copies

@@ -62,6 +62,11 @@ def extract(lines):
     for number, raw in enumerate(lines, 1):
         text = html.unescape(raw.rstrip("\n"))
         text = re.sub(r"^\d+: ", "", text)  # excerpts keep line numbers
+        if not text.strip():
+            # KoLmafia ends each adventure block with a blank line; what
+            # follows (buys, uses, moods) belongs to no labyrinth turn
+            current = None
+            continue
         m = URL.search(text)
         if m:
             action, pos = m.groups()

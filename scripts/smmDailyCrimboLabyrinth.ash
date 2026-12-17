@@ -237,7 +237,7 @@ boolean smmDCLWon(string page) { return page.contains_text("WINWINWIN"); }
 // turned back into the item's name when KoLmafia knows the item.
 int [string] smmDCLAcquired(string page) {
 	int [string] got;
-	matcher m = create_matcher("You acquire (?!an effect|an intrinsic)(?:an item: )?(?:<b>)?(?:([0-9,]+) )?([^<(]+?)(?:</b>)?(?: \\(([0-9,]+)\\))?\\s*(?:<|\\r?\\n|$)", page);
+	matcher m = create_matcher("You acquire (?!an effect|an intrinsic)(?:an item: )?(?:<b>)?(?:([0-9,]+) )?([^<(\\r\\n\\t]+?)(?:</b>)?(?: \\(([0-9,]+)\\))?\\s*(?:<|\\r?\\n|$)", page);
 	while (m.find()) {
 		string name = m.group(2);
 		string count = m.group(3) != "" ? m.group(3) : m.group(1);
@@ -455,6 +455,9 @@ boolean smmDCLDone() {
 	if (smmDGet(kSmmDCLStopKey) != "" || smmDCLSpent() >= smmDSettingInt("crimboTurns")) return true;
 	// Unconfigured (no trial yes or no coordinates) is not done: setting
 	// them and rerunning must still reach the labyrinth.
+	// a reservation garbo left and now used up is done, even with the last
+	// vein mined or the last room dropped
+	if (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0) return true;
 	if (smmDGet(kSmmDCTrialKey) != "true") return false;
 	if (count(smmDCLParseRooms(smmDSetting("crimboRooms"))) + count(smmDCLParseVeins(smmDSetting("crimboVeins"))) <= 0) return false;
 	boolean garboRan = smmDGet(kSmmDCLLeaveKey) != "" || !smmDTaskPending("garbo");
@@ -641,14 +644,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	boolean moved = trail != trailBefore && smmDCLPlace(trail) != "";
 	if (moved) turn.room = trail; // the room actually fought in
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + room.pos, turn);
-	if (current_round() != 0 || handling_choice()) {
-		smmDCLStop("a fight or choice was left open at " + room.pos + " (round " + current_round() + ")", true);
-		return false;
-	}
-	if (!smmDCLWon(page)) {
-		smmDCLStop("lost or did not finish the fight at " + room.pos + " (" + room.name + ")", true);
-		return false;
-	}
+	// a changed room is dropped even when the fight went wrong, so the next
+	// day does not walk into it again
 	if (moved && trail.to_lower_case() != room.name.to_lower_case()) {
 		// the shared map changed: drop the coordinates
 		SmmDCLRoom [int] kept;
@@ -656,6 +653,14 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 			if (r.pos != room.pos) kept[count(kept)] = r;
 		smmDSet("smm.daily.crimboRooms", smmDCLFormatRooms(kept));
 		smmDLog(task, "NOTE", room.pos + " is now " + trail + ", not " + room.name + ": dropped from smm.daily.crimboRooms");
+	}
+	if (current_round() != 0 || handling_choice()) {
+		smmDCLStop("a fight or choice was left open at " + room.pos + " (round " + current_round() + ")", true);
+		return false;
+	}
+	if (!smmDCLWon(page)) {
+		smmDCLStop("lost or did not finish the fight at " + room.pos + " (" + room.name + ")", true);
+		return false;
 	}
 	if (my_hp() < floor) {
 		smmDCLStop("HP " + my_hp() + " under the floor of " + floor + " after a fight in " + room.name, true);

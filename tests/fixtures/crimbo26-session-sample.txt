@@ -38,6 +38,10 @@ Encounter: Quisling Souls
 Round 2: Tquilla wins the fight!
 You acquire an item: Hell diamond
 
+buy 1 Crimbonium pickaxe for 900000 each from the mall
+You acquire an item: Crimbonium pickaxe
+You gain 777 Meat
+
 [76] Barf Mountain
 Encounter: garbage tourist
 You acquire an item: lucky gold ring

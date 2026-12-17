@@ -849,7 +849,7 @@ if command -v python3 >/dev/null; then
 	rows="$(python3 -I "$REPO/tools/crimbo26_extract.py" "$REPO/tests/fixtures/crimbo26-session-sample.txt" 2>&1)"
 	if grep -qx $'Edifice\t3\t1\t0.200' <<<"$out" && grep -qx $'fights\t3\tveins\t1\tpickaxes\t1' <<<"$out" \
 		&& grep -q $'^2\tvein\t272,-331\tThe Scary Torture Undercroft\tUndercroft\t\tHell diamond:3\t0$' <<<"$rows" \
-		&& grep -q $'\tmound\t269,-332\t' <<<"$rows" && ! grep -q 'Barf Mountain\|lucky gold ring' <<<"$rows"; then
+		&& grep -q $'\tmound\t269,-332\t' <<<"$rows" && ! grep -q 'Barf Mountain\|lucky gold ring\|777' <<<"$rows"; then
 		pass "crimbo26_extract.py reads labyrinth fights, veins and pickaxes from a session log"
 	else fail "crimbo26_extract.py: $out"; fi
 else echo "skip: no python3 for crimbo26_extract.py"; fi

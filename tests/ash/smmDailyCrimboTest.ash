@@ -165,6 +165,15 @@ void main() {
 	check(smmDCLLocation() == $location[none], "the pinned KoLmafia has no labyrinth location");
 	check(smmDCLReady() != "" && smmDCGarboLeave() == 0, "offline: no labyrinth turns, garbo leaves nothing extra");
 	check(smmDGet(kSmmDCLLeaveKey) == "" && !smmDCLDone(), "no coordinates: no reservation saved and the labyrinth stays pending for a rerun");
+	smmDTestMode = true;
+	smmDSet(kSmmDCLLeaveKey, "2");
+	smmDSet(kSmmDCLLeaveSpentKey, "0");
+	smmDSet(kSmmDCLTurnsKey, "2");
+	check(smmDCLDone(), "a used-up reservation is done even with no coordinates left (veins all mined)");
+	smmDSet(kSmmDCLLeaveKey, "");
+	smmDSet(kSmmDCLLeaveSpentKey, "");
+	smmDSet(kSmmDCLTurnsKey, "");
+	smmDTestMode = false;
 	SmmDCLPlace [string] places = smmDCLPlaces();
 	check(count(places) == 26 && places["Nursery"].item == "accursed fruit" && places["Quarry"].fights == 59 && places["Quarry"].drops == 7, "data/smm-crimbo26-rooms.txt: 26 place words with the 16 Dec prior");
 

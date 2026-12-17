@@ -392,7 +392,7 @@ int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
 string smmSpendWithoutRests(string list) {
  buffer out;
  foreach i, entry in split_string(list, ";") {
-  if (entry == "" || create_matcher("(?i)\\brest\\b", entry).find()) continue;
+  if (entry == "" || create_matcher("(?i)\\brest(s|ing)?\\b", entry).find()) continue;
   if (length(out) > 0) out.append(";");
   out.append(entry);
  }
