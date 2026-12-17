@@ -24,6 +24,18 @@ int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, in
 
 int smmDailyCombatHpTarget(int maximum) { return smmDailyCombatHpTarget(maximum, 0, -1, 1); }
 
+// Why nep has nothing to do today, "" when it has. KoLmafia sets
+// _questPartyFair to "unstarted" at rollover and to "" when the quest is
+// rejected (choice 1322/2): garbo's "Check Neverending Party Quest" rejects
+// it when garbo runs first (2026-12-17), and the party then offers no quest,
+// only choice 1324, which nep.ash cannot walk.
+string smmDailyNepBlock(int freeTurnsUsed, string questStep) {
+	if (freeTurnsUsed >= 10) return "the 10 free party turns are used";
+	if (questStep == "finished") return "the quest is finished, so the party is over until rollover";
+	if (questStep == "") return "the party quest was declined today (garbo's quest check ran first), so there is no quest to do";
+	return "";
+}
+
 // A known noncombat visit (the waiter disguise's Copperhead Club choice,
 // 2026-12-16): no zone fight, but a wanderer can still take the turn. With
 // no named redirect only the abort line is held; a named redirect keeps its

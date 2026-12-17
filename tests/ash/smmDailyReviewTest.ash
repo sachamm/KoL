@@ -41,6 +41,9 @@ void testCombatPolicy() {
  check(!smmDNoncombatVisit($location[none]), "the none location is never a marked visit");
  check(smmDZoneHpAbortPercent($location[none]) >= 25, "with no monster named the visit keeps the combat script's global abort line");
  check(!smmDNoCombatEntry($location[The Copperhead Club]), "the Copperhead Club itself stays a fight zone (wanderers, unmarked visits)");
+ check(smmDailyNepBlock(0, "unstarted") == "" && smmDailyNepBlock(3, "started") == "", "nep runs while the quest is on offer or under way");
+ check(smmDailyNepBlock(1, "") != "", "nep skips once the quest was declined today (2026-12-17, garbo first)");
+ check(smmDailyNepBlock(0, "finished") != "" && smmDailyNepBlock(10, "started") != "", "a finished quest or used free turns still stop nep");
  check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300) == 601, "slime opening damage adds to the macro floor and expected hits");
  check(smmDailyCombatHpTarget(1000, 50, 10, 5) == 551, "CyberRealm needs a hit allowance above its 50% abort");
  check(smmDailyCombatHpTarget(1000, 25, 8 + 9 + 10, 5) == 386, "the LOV choice chain budgets for all three fights");
