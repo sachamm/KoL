@@ -519,15 +519,20 @@ int safeExpectedCoatedInSlimeDmg() {
 	return expectedCoatedInSlimeDmg() * kExpectedDamageSafetyFactor;
 }
 
-// A caller that knows its next visit to loc is a noncombat (the waiter
-// disguise's Copperhead Club choice, 2026-12-16) names loc in this property
-// for that visit; the preAdventure hook is a separate script, so a variable
-// would not reach it.
-string kSmmDNoncombatVisitKey = "smm.nativeNoncombatVisit";
+// A caller that knows its next visit to a zone is a noncombat (the waiter
+// disguise's Copperhead Club choice, 2026-12-16) marks it here for that turn
+// only; the preAdventure hook is a separate script, so a variable would not
+// reach it. A daily property bound to the turn count cannot outlive a crash.
+string kSmmDNoncombatVisitKey = "_smm.nativeNoncombatVisit";
 string smmDTestNoncombatVisit = "-"; // offline tests only: a logged-out KoLmafia keeps no character properties
-string smmDNoncombatVisit() { return smmDTestNoncombatVisit != "-" ? smmDTestNoncombatVisit : get_property(kSmmDNoncombatVisitKey); }
+void smmDBeginNoncombatVisit(location loc) { set_property(kSmmDNoncombatVisitKey, total_turns_played() + ":" + loc.to_string()); }
+void smmDEndNoncombatVisit() { set_property(kSmmDNoncombatVisitKey, ""); }
+boolean smmDNoncombatVisit(location loc) {
+	if (loc == $location[none]) return false;
+	if (smmDTestNoncombatVisit != "-") return smmDTestNoncombatVisit == loc.to_string();
+	return get_property(kSmmDNoncombatVisitKey) == total_turns_played() + ":" + loc.to_string();
+}
 boolean smmDNoCombatEntry(location loc) {
-	if (loc != $location[none] && smmDNoncombatVisit() == loc.to_string() && count(smmDRedirectMonsters) == 0) return true;
 	return loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0;
 }
 boolean smmDScythePossible(location loc) {
@@ -537,6 +542,13 @@ boolean smmDScythePossible(location loc) {
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
 	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
+	// A marked noncombat visit has no zone fight, but a wanderer can still
+	// take the turn: hold the combat script's abort line and any named
+	// redirect's hits, not 60% of maximum for an unknown fight.
+	if (smmDNoncombatVisit(loc)) {
+		int visitTarget = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent($location[none])), max(0, smmDZoneDamagePerRound($location[none])), smmDSettingInt("healRounds"), 0);
+		return min(my_maxhp(), max(visitTarget, atLeast));
+	}
 	// The scythe has crossed its 50% abort line on its first attack in this outfit.
 	if (smmDScythePossible(loc)) return my_maxhp();
 	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;

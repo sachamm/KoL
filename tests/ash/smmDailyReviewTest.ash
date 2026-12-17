@@ -27,10 +27,14 @@ void testCombatPolicy() {
  clear(smmDRedirectMonsters);
  check(smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "clearing the redirect restores the no-combat entry");
  smmDTestNoncombatVisit = "The Copperhead Club";
- check(smmDNoCombatEntry($location[The Copperhead Club]) && smmDFightHpTarget($location[The Copperhead Club], 0) == 0, "a named noncombat visit (the waiter disguise) has no fight HP target");
- check(!smmDNoCombatEntry($location[The Daily Dungeon]), "the noncombat visit covers only the zone it names");
+ check(!smmDNoCombatEntry($location[The Copperhead Club]), "a marked noncombat visit still counts as a possible fight (wanderers)");
+ check(smmDNoncombatVisit($location[The Copperhead Club]) && !smmDNoncombatVisit($location[The Daily Dungeon]), "the marked visit covers only the zone it names");
+ check(smmDailyCombatHpTarget(99257, 25, 0, 5, 0) == 24816 && smmDailyCombatHpTarget(99257, 25, -1, 5) == 59555, "the 2026-12-16 science stop: a wanderer-only budget is the abort line, an unknown fight 60%");
+ check(smmDFightHpTarget($location[The Copperhead Club], 0) == min(my_maxhp(), smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent($location[none]), max(0, smmDZoneDamagePerRound($location[none])), smmDSettingInt("healRounds"), 0)), "a marked noncombat visit holds the abort line for wanderers, not the unknown-fight 60%");
+ check(smmDFightHpTarget($location[The Copperhead Club], 7) >= min(my_maxhp(), 7), "a caller's own minimum still applies to a marked visit");
  smmDTestNoncombatVisit = "";
- check(!smmDNoCombatEntry($location[The Copperhead Club]), "clearing the visit restores the Copperhead Club's fights");
+ check(!smmDNoncombatVisit($location[The Copperhead Club]), "clearing the mark restores the Copperhead Club's fight target");
+ smmDTestNoncombatVisit = "-";
  check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300) == 601, "slime opening damage adds to the macro floor and expected hits");
  check(smmDailyCombatHpTarget(1000, 50, 10, 5) == 551, "CyberRealm needs a hit allowance above its 50% abort");
  check(smmDailyCombatHpTarget(1000, 25, 8 + 9 + 10, 5) == 386, "the LOV choice chain budgets for all three fights");
