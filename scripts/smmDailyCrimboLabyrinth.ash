@@ -237,7 +237,7 @@ boolean smmDCLWon(string page) { return page.contains_text("WINWINWIN"); }
 // turned back into the item's name when KoLmafia knows the item.
 int [string] smmDCLAcquired(string page) {
 	int [string] got;
-	matcher m = create_matcher("You acquire (?!an effect|an intrinsic)(?:an item: )?(?:<b>)?(?:([0-9,]+) )?([^<(]+?)(?:</b>)?(?: \\(([0-9,]+)\\))?(?:<|\\r?\\n|$)", page);
+	matcher m = create_matcher("You acquire (?!an effect|an intrinsic)(?:an item: )?(?:<b>)?(?:([0-9,]+) )?([^<(]+?)(?:</b>)?(?: \\(([0-9,]+)\\))?\\s*(?:<|\\r?\\n|$)", page);
 	while (m.find()) {
 		string name = m.group(2);
 		string count = m.group(3) != "" ? m.group(3) : m.group(1);
@@ -478,12 +478,14 @@ int smmDCLMpWanted() {
 
 string smmDCLOutfitDone;
 boolean smmDCLNoHot; // the hot-room outfit fell short of crimboHotMaxHp this run
-void smmDCLDress(string elem) {
-	if (smmDCLOutfitDone == elem) return;
+boolean smmDCLDress(string elem) {
+	if (smmDCLOutfitDone == elem) return true;
 	// hot rooms: up to 3 levels of hot resistance come first, then item drop decides
 	// ("1000 max" after a weight is the maximizer's own form, as in its "0.1 DA 1000 max" default)
-	if (maximize("item drop" + (elem == "hot" ? ", 1000 hot resistance 3 max" : "") + ", -tie", false))
-		smmDCLOutfitDone = elem; // a failed maximize is tried again before the next fight
+	if (!maximize("item drop" + (elem == "hot" ? ", 1000 hot resistance 3 max" : "") + ", -tie", false))
+		return false; // tried again before the next fight
+	smmDCLOutfitDone = elem;
+	return true;
 }
 
 string smmDCLAcquiredText(int [string] got) {
@@ -558,7 +560,11 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	boolean hot = room.element == "hot";
 	int floor = smmDSettingInt("crimboHpFloor");
 	// dress and run the mood first: the outfit changes maximum HP, which the checks below are about
-	smmDCLDress(room.element);
+	if (!smmDCLDress(room.element) && hot) { // no hot resistance outfit: no hot rooms this run
+		smmDLog(task, "NOTE", "the hot-room maximize failed: no hot rooms this run");
+		smmDCLNoHot = true;
+		return true;
+	}
 	if (!smmSpendRunOwnedOnly("mood execute")) { // no buying, no rests
 		smmDCLStop("the mood used a free rest", true);
 		return false;
@@ -604,6 +610,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("fight", room.pos, room.name, room.element);
+	string trailBefore = get_property("lastAdventureTrail");
 	string page = visit_url("crimbo26.php?action=adventure&pos=" + room.pos, false);
 	if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
 		if (handling_choice()) smmDCLLeave();
@@ -619,7 +626,9 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
 	string trail = get_property("lastAdventureTrail");
-	if (smmDCLPlace(trail) != "") turn.room = trail; // the room actually fought in
+	// only a trail this fight changed says where it was (a wanderer leaves it alone)
+	boolean moved = trail != trailBefore && smmDCLPlace(trail) != "";
+	if (moved) turn.room = trail; // the room actually fought in
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + room.pos, turn);
 	if (current_round() != 0 || handling_choice()) {
 		smmDCLStop("a fight or choice was left open at " + room.pos + " (round " + current_round() + ")", true);
@@ -629,7 +638,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("lost or did not finish the fight at " + room.pos + " (" + room.name + ")", true);
 		return false;
 	}
-	if (trail != "" && trail.to_lower_case() != room.name.to_lower_case()) {
+	if (moved && trail.to_lower_case() != room.name.to_lower_case()) {
 		// the shared map changed: drop the coordinates
 		SmmDCLRoom [int] kept;
 		foreach i, r in smmDCLParseRooms(smmDSetting("crimboRooms"))
