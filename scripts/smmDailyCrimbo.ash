@@ -506,6 +506,7 @@ void smmDCStore() {
 			smmDLog(task, "NOTE", "did not list " + name + " at " + price + ": " + block);
 			continue;
 		}
+		price = smmMarketAsk(price, mallPrice); // never under the market (#364)
 		if (!put_shop(price, 0, list, it)) {
 			smmDLog(task, "NOTE", "could not list " + list + " " + name + " at " + price);
 			continue;

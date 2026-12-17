@@ -211,3 +211,11 @@ int smmPricegunParseVolume(string text) {
 	while (find(volumes)) units += to_int(group(volumes, 1));
 	return units;
 }
+
+// The asking price for a mall listing: never under the market, KoLmafia's
+// mall_price (issue #364). 0, so nothing is listed, when no mall price or
+// no price of the caller's own is known.
+int smmMarketAsk(int price, int mallPrice) {
+	if (price <= 0 || mallPrice <= 0) return 0;
+	return max(price, mallPrice);
+}
