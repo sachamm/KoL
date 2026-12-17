@@ -519,6 +519,16 @@ int safeExpectedCoatedInSlimeDmg() {
 	return expectedCoatedInSlimeDmg() * kExpectedDamageSafetyFactor;
 }
 
+// A caller that knows its next visit to a zone is a noncombat (the waiter
+// disguise's Copperhead Club choice, 2026-12-16) marks it here; the
+// preAdventure hook is a separate script, so a variable would not reach it.
+// finally clears the mark; one left by a crash lapses once a turn is spent.
+string kSmmDNoncombatVisitKey = "_smm.nativeNoncombatVisit";
+void smmDBeginNoncombatVisit(location loc) { set_property(kSmmDNoncombatVisitKey, smmDailyNoncombatVisitMark(total_turns_played(), loc.to_string())); }
+void smmDEndNoncombatVisit() { set_property(kSmmDNoncombatVisitKey, ""); }
+boolean smmDNoncombatVisit(location loc) {
+	return loc != $location[none] && smmDailyNoncombatVisitMatches(get_property(kSmmDNoncombatVisitKey), total_turns_played(), loc.to_string());
+}
 boolean smmDNoCombatEntry(location loc) {
 	return loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0;
 }
@@ -531,6 +541,15 @@ int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
 		return min(my_maxhp(), max(0, atLeast));
 	// The scythe has crossed its 50% abort line on its first attack in this outfit.
 	if (smmDScythePossible(loc)) return my_maxhp();
+	// A marked noncombat visit has no zone fight, but a wanderer can still
+	// take the turn: hold the combat script's abort line (its global line
+	// when no monster is named) and any named redirect's hits, not 60% of
+	// maximum for an unknown fight.
+	if (smmDNoncombatVisit(loc)) {
+		int redirects = count(smmDRedirectMonsters);
+		return smmDailyNoncombatVisitHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent($location[none])),
+			redirects, redirects > 0 ? smmDZoneDamagePerRound($location[none]) : 0, smmDSettingInt("healRounds"), atLeast);
+	}
 	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
 	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage);
 	return min(my_maxhp(), max(target, atLeast));
