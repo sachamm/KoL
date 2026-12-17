@@ -26,15 +26,19 @@ void testCombatPolicy() {
  check(!smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "a named redirected opponent supersedes the zone-only noncombat estimate");
  clear(smmDRedirectMonsters);
  check(smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "clearing the redirect restores the no-combat entry");
- smmDTestNoncombatVisit = "The Copperhead Club";
- check(!smmDNoCombatEntry($location[The Copperhead Club]), "a marked noncombat visit still counts as a possible fight (wanderers)");
- check(smmDNoncombatVisit($location[The Copperhead Club]) && !smmDNoncombatVisit($location[The Daily Dungeon]), "the marked visit covers only the zone it names");
- check(smmDailyCombatHpTarget(99257, 25, 0, 5, 0) == 24816 && smmDailyCombatHpTarget(99257, 25, -1, 5) == 59555, "the 2026-12-16 science stop: a wanderer-only budget is the abort line, an unknown fight 60%");
- check(smmDFightHpTarget($location[The Copperhead Club], 0) == min(my_maxhp(), smmDailyCombatHpTarget(my_maxhp(), smmDZoneHpAbortPercent($location[none]), max(0, smmDZoneDamagePerRound($location[none])), smmDSettingInt("healRounds"), 0)), "a marked noncombat visit holds the abort line for wanderers, not the unknown-fight 60%");
- check(smmDFightHpTarget($location[The Copperhead Club], 7) >= min(my_maxhp(), 7), "a caller's own minimum still applies to a marked visit");
- smmDTestNoncombatVisit = "";
- check(!smmDNoncombatVisit($location[The Copperhead Club]), "clearing the mark restores the Copperhead Club's fight target");
- smmDTestNoncombatVisit = "-";
+ // 2026-12-16 science stop: the waiter disguise's Copperhead Club visit
+ check(smmDailyNoncombatVisitHpTarget(99257, 25, 0, -1, 5, 0) == 24816, "a marked visit without a redirect holds only the abort line");
+ check(smmDailyCombatHpTarget(99257, 25, -1, 5) == 59555, "the same visit unmarked was an unknown fight at 60%");
+ check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, -1, 5, 0) == 59555, "a named redirect with unknown damage keeps the 60% minimum");
+ check(smmDailyNoncombatVisitHpTarget(99257, 25, 1, 600, 5, 0) == 27816, "a named redirect's known hits are budgeted");
+ check(smmDailyNoncombatVisitHpTarget(99257, 25, 0, 0, 5, 30000) == 30000, "a caller's higher minimum wins");
+ check(smmDailyNoncombatVisitHpTarget(1000, 25, 0, 0, 5, 5000) == 1000, "the target is capped at maximum");
+ string mark = smmDailyNoncombatVisitMark(1489227, "The Copperhead Club");
+ check(smmDailyNoncombatVisitMatches(mark, 1489227, "The Copperhead Club"), "a mark matches its own turn and zone");
+ check(!smmDailyNoncombatVisitMatches(mark, 1489228, "The Copperhead Club"), "a mark lapses once a turn is spent");
+ check(!smmDailyNoncombatVisitMatches(mark, 1489227, "The Daily Dungeon"), "a mark covers only its zone");
+ check(!smmDailyNoncombatVisitMatches("", 1489227, "The Copperhead Club") && !smmDailyNoncombatVisitMatches(smmDailyNoncombatVisitMark(5, "none"), 5, "none"), "no mark, or the none location, never matches");
+ check(!smmDNoCombatEntry($location[The Copperhead Club]), "the Copperhead Club itself stays a fight zone (wanderers, unmarked visits)");
  check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300) == 601, "slime opening damage adds to the macro floor and expected hits");
  check(smmDailyCombatHpTarget(1000, 50, 10, 5) == 551, "CyberRealm needs a hit allowance above its 50% abort");
  check(smmDailyCombatHpTarget(1000, 25, 8 + 9 + 10, 5) == 386, "the LOV choice chain budgets for all three fights");

@@ -24,6 +24,21 @@ int smmDailyCombatHpTarget(int maximum, int abortPercent, int damagePerRound, in
 
 int smmDailyCombatHpTarget(int maximum) { return smmDailyCombatHpTarget(maximum, 0, -1, 1); }
 
+// A known noncombat visit (the waiter disguise's Copperhead Club choice,
+// 2026-12-16): no zone fight, but a wanderer can still take the turn. With
+// no named redirect only the abort line is held; a named redirect keeps its
+// own damage, -1 (unknown) included, so it still gets the 60% minimum.
+int smmDailyNoncombatVisitHpTarget(int maximum, int abortPercent, int redirects, int redirectDamage, int rounds, int atLeast) {
+	int target = smmDailyCombatHpTarget(maximum, abortPercent, redirects > 0 ? redirectDamage : 0, rounds, 0);
+	return min(maximum, max(target, atLeast));
+}
+// The mark for such a visit: the turn count and the zone, so a mark left by
+// a crash lapses once a turn is spent (and the daily property at rollover).
+string smmDailyNoncombatVisitMark(int turns, string zone) { return turns + ":" + zone; }
+boolean smmDailyNoncombatVisitMatches(string stored, int turns, string zone) {
+	return zone != "" && zone != "none" && stored == smmDailyNoncombatVisitMark(turns, zone);
+}
+
 // The highest "abort hppercentbelow" a monster meets in ccs/unrestricted.ccs:
 // its own section or the global prefix's setup_aborts. ASH cannot read a CCS
 // file, so tests/smmdaily-tests.sh checks this table against the file. Any
