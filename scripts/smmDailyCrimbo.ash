@@ -470,6 +470,16 @@ int smmDCListToday(int spareInInventory, int cap, int listedToday, int inShop) {
 	return max(0, min(min(spareInInventory, cap - max(0, listedToday)), cap - max(0, inShop)));
 }
 
+// A sanity check on Pricegun's numbers against KoLmafia's own mall price: a
+// price (or a first listing floor) under half the current lowest mall listing
+// comes from a burst of mall-minimum sales, not the market (issue #362).
+// "" when the price may be used; with no mall price known, nothing is listed.
+string smmDCPriceBlock(int price, int mallPrice) {
+	if (mallPrice <= 0) return "no mall price";
+	if (price * 2 < mallPrice) return price + " is under half the mall price of " + mallPrice;
+	return "";
+}
+
 void smmDCStore() {
 	string task = "crimbo.store";
 	boolean [string] handSold = smmDCHandSold();
@@ -490,6 +500,12 @@ void smmDCStore() {
 		if (firstListing && listFloor <= 0) continue; // no price yet: the first listing waits for one
 		int price = smmDCListPrice(smmDCMarket(it), listFloor);
 		if (price <= 0) continue;
+		int mallPrice = mall_price(it);
+		string block = smmDCPriceBlock(firstListing ? min(price, listFloor) : price, mallPrice);
+		if (block != "") {
+			smmDLog(task, "NOTE", "did not list " + name + " at " + price + ": " + block);
+			continue;
+		}
 		if (!put_shop(price, 0, list, it)) {
 			smmDLog(task, "NOTE", "could not list " + list + " " + name + " at " + price);
 			continue;
