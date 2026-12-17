@@ -522,9 +522,7 @@ void smmDLScience() {
 
 // Finishing the quest ends the party until rollover, even with free turns left.
 string smmDLNepReady() {
-	if (get_property("_neverendingPartyFreeTurns").to_int() >= 10) return "the 10 free party turns are used";
-	if (get_property("_questPartyFair") == "finished") return "the quest is finished, so the party is over until rollover";
-	return "";
+	return smmDailyNepBlock(get_property("_neverendingPartyFreeTurns").to_int(), get_property("_questPartyFair"));
 }
 
 void smmDLNep() {
