@@ -658,10 +658,11 @@ boolean smmSpendNPCBuy(SmmSpendNPCOffer offer, item pants, boolean fiveFinger,
 	// Only the newly purchased copies are listed, keeping the per-buyer limit;
 	// the ask is never under the market, even when that reprices older stock up.
 	int ask = smmMarketAsk(resale, mall_price(it)); // never under the market (#364)
-	if (ask <= 0 || !put_shop(ask, shop_limit(it), received, it))
-		print("Spending: listing failed for " + received + " " + it + "; stock retained and counts against the next batch.", "orange");
-	print("Spending: NPC resale bought " + received + " " + it + " for " + paid + ", listing at " + ask
-		+ " each; projected profit " + batch.profit + (batch.jelly ? " after jelly and spleen value" : " with pants only"), "blue");
+	boolean listed = ask > 0 && put_shop(ask, shop_limit(it), received, it);
+	if (!listed)
+		print("Spending: " + (ask <= 0 ? "no mall price, not listing " : "listing failed for ") + received + " " + it + "; stock retained and counts against the next batch.", "orange");
+	print("Spending: NPC resale bought " + received + " " + it + " for " + paid + (listed ? ", listing at " + ask + " each" : ", not listed")
+		+ "; projected profit " + batch.profit + (batch.jelly ? " after jelly and spleen value" : " with pants only"), "blue");
 	return true;
 }
 
@@ -1066,8 +1067,8 @@ void smmSpendPortfolio() {
    if (quantity<=0) continue;
    boolean listed=false;
    int ask=smmMarketAsk(choice.limit,mall_price(it)); // never under the market (#364)
-   if (smmSpendDryRun()) print("Spending (dry run): list "+quantity+" surplus "+it+" at "+ask,"blue");
-   else if (ask<=0) print("Spending: no mall price for "+it+"; surplus not listed","orange");
+   if (ask<=0) print("Spending"+(smmSpendDryRun()?" (dry run)":"")+": no mall price for "+it+"; surplus not listed","orange");
+   else if (smmSpendDryRun()) print("Spending (dry run): list "+quantity+" surplus "+it+" at "+ask,"blue");
    else if (!put_shop(ask,shop_limit(it),quantity,it)) print("Spending: surplus listing failed for "+it,"orange");
    else listed=true;
    smmSpendSettleMiss(misses,it,listed);
