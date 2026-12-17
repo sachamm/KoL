@@ -365,6 +365,13 @@ int smmDCGarboLeave() {
 	int leave = smmDCGarboLeave(smmDTaskPending("crimbo.labyrinth"), smmDGet(kSmmDCTrialKey) == "true", smmDGet(kSmmDCLStopKey) != "",
 		rooms + veins, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
 	if (rooms == 0) leave = min(leave, veins); // veins only: a turn each
+	// Only a requested reservation is saved: with no coordinates or no trial
+	// yes the key stays empty, so the task stays pending and a rerun after
+	// the coordinates are set can still ask and reserve turns.
+	if (leave <= 0) {
+		smmDSet(kSmmDCLLeaveKey, "");
+		return 0;
+	}
 	smmDSet(kSmmDCLLeaveKey, leave.to_string());
 	smmDSet(kSmmDCLLeaveSpentKey, smmDCLSpent().to_string());
 	return leave;
@@ -446,6 +453,10 @@ boolean smmDCLDone() {
 	// before garbo has run, a low adventure count is not "done": the diet and
 	// garbo come first and set the real leave
 	if (smmDGet(kSmmDCLStopKey) != "" || smmDCLSpent() >= smmDSettingInt("crimboTurns")) return true;
+	// Unconfigured (no trial yes or no coordinates) is not done: setting
+	// them and rerunning must still reach the labyrinth.
+	if (smmDGet(kSmmDCTrialKey) != "true") return false;
+	if (count(smmDCLParseRooms(smmDSetting("crimboRooms"))) + count(smmDCLParseVeins(smmDSetting("crimboVeins"))) <= 0) return false;
 	boolean garboRan = smmDGet(kSmmDCLLeaveKey) != "" || !smmDTaskPending("garbo");
 	return garboRan && smmDCLBudgetNow() <= 0;
 }
