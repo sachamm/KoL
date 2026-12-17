@@ -38,6 +38,8 @@ void testCombatPolicy() {
  check(!smmDailyNoncombatVisitMatches(mark, 1489228, "The Copperhead Club"), "a mark lapses once a turn is spent");
  check(!smmDailyNoncombatVisitMatches(mark, 1489227, "The Daily Dungeon"), "a mark covers only its zone");
  check(!smmDailyNoncombatVisitMatches("", 1489227, "The Copperhead Club") && !smmDailyNoncombatVisitMatches(smmDailyNoncombatVisitMark(5, "none"), 5, "none"), "no mark, or the none location, never matches");
+ check(!smmDNoncombatVisit($location[none]), "the none location is never a marked visit");
+ check(smmDZoneHpAbortPercent($location[none]) >= 25, "with no monster named the visit keeps the combat script's global abort line");
  check(!smmDNoCombatEntry($location[The Copperhead Club]), "the Copperhead Club itself stays a fight zone (wanderers, unmarked visits)");
  check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300) == 601, "slime opening damage adds to the macro floor and expected hits");
  check(smmDailyCombatHpTarget(1000, 50, 10, 5) == 551, "CyberRealm needs a hit allowance above its 50% abort");

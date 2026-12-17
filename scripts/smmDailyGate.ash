@@ -539,14 +539,17 @@ boolean smmDScythePossible(location loc) {
 int smmDFightHpTarget(location loc, int atLeast, int macroAbortPercent) {
 	if (smmDNoCombatEntry(loc))
 		return min(my_maxhp(), max(0, atLeast));
-	// A marked noncombat visit has no zone fight, but a wanderer can still
-	// take the turn: hold the combat script's abort line and any named
-	// redirect's hits, not 60% of maximum for an unknown fight.
-	if (smmDNoncombatVisit(loc))
-		return smmDailyNoncombatVisitHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent($location[none])),
-			count(smmDRedirectMonsters), smmDZoneDamagePerRound($location[none]), smmDSettingInt("healRounds"), atLeast);
 	// The scythe has crossed its 50% abort line on its first attack in this outfit.
 	if (smmDScythePossible(loc)) return my_maxhp();
+	// A marked noncombat visit has no zone fight, but a wanderer can still
+	// take the turn: hold the combat script's abort line (its global line
+	// when no monster is named) and any named redirect's hits, not 60% of
+	// maximum for an unknown fight.
+	if (smmDNoncombatVisit(loc)) {
+		int redirects = count(smmDRedirectMonsters);
+		return smmDailyNoncombatVisitHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent($location[none])),
+			redirects, redirects > 0 ? smmDZoneDamagePerRound($location[none]) : 0, smmDSettingInt("healRounds"), atLeast);
+	}
 	int openingDamage = loc == $location[The Slime Tube] ? safeExpectedCoatedInSlimeDmg() : 0;
 	int target = smmDailyCombatHpTarget(my_maxhp(), max(macroAbortPercent, smmDZoneHpAbortPercent(loc)), smmDZoneDamagePerRound(loc), smmDSettingInt("healRounds"), openingDamage);
 	return min(my_maxhp(), max(target, atLeast));
