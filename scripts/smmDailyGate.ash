@@ -519,7 +519,15 @@ int safeExpectedCoatedInSlimeDmg() {
 	return expectedCoatedInSlimeDmg() * kExpectedDamageSafetyFactor;
 }
 
+// A caller that knows its next visit to loc is a noncombat (the waiter
+// disguise's Copperhead Club choice, 2026-12-16) names loc in this property
+// for that visit; the preAdventure hook is a separate script, so a variable
+// would not reach it.
+string kSmmDNoncombatVisitKey = "smm.nativeNoncombatVisit";
+string smmDTestNoncombatVisit = "-"; // offline tests only: a logged-out KoLmafia keeps no character properties
+string smmDNoncombatVisit() { return smmDTestNoncombatVisit != "-" ? smmDTestNoncombatVisit : get_property(kSmmDNoncombatVisitKey); }
 boolean smmDNoCombatEntry(location loc) {
+	if (loc != $location[none] && smmDNoncombatVisit() == loc.to_string() && count(smmDRedirectMonsters) == 0) return true;
 	return loc != $location[none] && loc.combat_percent == 0 && !loc.wanderers && count(get_monsters(loc)) == 0 && count(smmDRedirectMonsters) == 0;
 }
 boolean smmDScythePossible(location loc) {

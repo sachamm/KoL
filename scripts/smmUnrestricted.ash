@@ -1851,10 +1851,17 @@ void grindEldritchHorror(boolean useSweetSynthesis) {
 
 	if (have_effect($effect[Crappily Disguised as a Waiter]) > 0) {
 		string savedProperty = get_property("choiceAdventure855");
+		// the disguise makes this visit choice 855, not a fight: no fight HP target
+		// (2026-12-16 it asked for 60% of 99,257 HP and stopped the run)
+		string savedVisit = get_property("smm.nativeNoncombatVisit");
 		try {
 			set_property("choiceAdventure855", "4");
+			set_property("smm.nativeNoncombatVisit", $location[The Copperhead Club].to_string());
 			smmAdv1($location[The Copperhead Club], 0, "");
-		} finally { set_property("choiceAdventure855", savedProperty); }
+		} finally {
+			set_property("choiceAdventure855", savedProperty);
+			set_property("smm.nativeNoncombatVisit", savedVisit);
+		}
 	}
 }
 

@@ -26,6 +26,11 @@ void testCombatPolicy() {
  check(!smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "a named redirected opponent supersedes the zone-only noncombat estimate");
  clear(smmDRedirectMonsters);
  check(smmDNoCombatEntry($location[Sailing the PirateRealm Seas]), "clearing the redirect restores the no-combat entry");
+ smmDTestNoncombatVisit = "The Copperhead Club";
+ check(smmDNoCombatEntry($location[The Copperhead Club]) && smmDFightHpTarget($location[The Copperhead Club], 0) == 0, "a named noncombat visit (the waiter disguise) has no fight HP target");
+ check(!smmDNoCombatEntry($location[The Daily Dungeon]), "the noncombat visit covers only the zone it names");
+ smmDTestNoncombatVisit = "";
+ check(!smmDNoCombatEntry($location[The Copperhead Club]), "clearing the visit restores the Copperhead Club's fights");
  check(smmDailyCombatHpTarget(1000, 25, 10, 5, 300) == 601, "slime opening damage adds to the macro floor and expected hits");
  check(smmDailyCombatHpTarget(1000, 50, 10, 5) == 551, "CyberRealm needs a hit allowance above its 50% abort");
  check(smmDailyCombatHpTarget(1000, 25, 8 + 9 + 10, 5) == 386, "the LOV choice chain budgets for all three fights");
