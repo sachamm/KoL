@@ -334,8 +334,17 @@ boolean smmDTYachtzeeAccessDone() {
 	return smmDGet("sleazeAirportAlways") == "true" || smmDGet("_sleazeAirportToday") == "true";
 }
 
+// KoL starts no fight, free or not, with 0 adventures, and preAdventureChecks
+// aborts the run there (2026-12-17, after the day's turns were spent by hand
+// in the Crimbo labyrinth). Wait for adventures instead.
+string smmDTForcedAdventureBlock(int adventures) {
+	return adventures <= 0 ? "no adventures left: even the free Shadow Rift fights need one" : "";
+}
+
 string smmDTForcedReady() {
 	if (smmDTForcedNoncombatsLeft() <= 0) return "no spikes, Avalanches or Fiesta Exits left";
+	string noAdventures = smmDTForcedAdventureBlock(my_adventures());
+	if (noAdventures != "") return noAdventures;
 	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
 	if (smmDLYachtzeeDeferForcedNc(yachtzee.active, smmDTYachtzeeAccessDone()))
 		return "deferring forced noncombats to garbo Yachtzee (" + yachtzee.reason + ")";
