@@ -418,7 +418,8 @@ boolean smmSpendRunOwnedOnly(string command) {
   set_property("recoveryScript", "");
   set_property("hpAutoRecoveryItems", smmSpendWithoutRests(saved["hpAutoRecoveryItems"]));
   set_property("mpAutoRecoveryItems", smmSpendWithoutRests(saved["mpAutoRecoveryItems"]));
-  cli_execute(command);
+  boolean ran = cli_execute(command); // captured: a failed mood trigger must not abort the caller
+  if (!ran) print("Spending: \"" + command + "\" did not finish (no buying, no rests)", "orange");
  } finally {
   foreach prop, value in saved set_property(prop, value);
  }

@@ -368,6 +368,18 @@ int smmDCGarboLeave() {
 	return leave;
 }
 
+// The whole extra leave for garbo -N: the shares of the tasks that want
+// turns today, keeping garbo the larger garbo share among those tasks only.
+// The labyrinth's reservation is cut to what garbo actually leaves.
+int smmDCGarboExtraNow(int halloween) {
+	int crimbo = smmDCGarboLeave();
+	int keep = max(halloween > 0 ? smmDSettingInt("halloweenGarboTurns") : 0, crimbo > 0 ? smmDSettingInt("crimboGarboTurns") : 0);
+	int extra = smmDCGarboExtra(halloween, crimbo, my_adventures(), smmDSettingInt("garboLeaveTurns"), keep);
+	if (crimbo > 0) smmDSet(kSmmDCLLeaveKey, min(crimbo, extra).to_string());
+	return extra;
+}
+
+
 int smmDCLBudgetNow() {
 	return smmDCLBudget(smmDGet(kSmmDCLLeaveKey).to_int(), smmDSettingInt("crimboTurns"), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
 }
@@ -480,11 +492,23 @@ void smmDCLCount(int before) {
 }
 
 // Mines one vein. False when it was not a vein (the entry is dropped either way).
+// Leaves a point of interest (no turn); when a choice is still open, takes
+// its own way out.
+void smmDCLLeave() {
+	visit_url("crimbo26.php?action=leave", false);
+	if (!handling_choice()) return;
+	foreach option, text in available_choice_options() {
+		if (!create_matcher("(?i)\\b(leave|walk away|go back|back away|never ?mind|cancel)\\b", text).find()) continue;
+		run_choice(option);
+		return;
+	}
+}
+
 boolean smmDCLMine(string pos) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("vein", pos, "", "");
-	visit_url("crimbo26.php?action=poi&pos=" + pos);
+	visit_url("crimbo26.php?action=poi&pos=" + pos, false);
 	boolean mined = false;
 	string page = "";
 	if (handling_choice() && last_choice() == 1647) {
@@ -495,14 +519,7 @@ boolean smmDCLMine(string pos) {
 			break;
 		}
 	}
-	visit_url("crimbo26.php?action=leave");
-	if (handling_choice()) { // a choice that leave did not close: take its way out
-		foreach option, text in available_choice_options() {
-			if (!create_matcher("(?i)\\b(leave|walk away|go back|back away|never ?mind|cancel)\\b", text).find()) continue;
-			run_choice(option);
-			break;
-		}
-	}
+	smmDCLLeave();
 	smmDCLCount(before);
 	turn.room = get_property("lastAdventureTrail");
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
@@ -530,6 +547,9 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLNoHot = true;
 		return true; // no turn spent; smmDCLPick skips hot rooms from now on
 	}
+	// MP first: healing (Cannelloni Cocoon) and the macro both need it
+	int mpWanted = smmDCLMpWanted();
+	if (my_mp() < my_maxmp()) smmRestoreOwnedMP(my_maxmp()); // owned restorers only, never a rest
 	int target = hot ? my_maxhp() : min(my_maxhp(), max(floor * 2, smmDSettingInt("crimboHotStartHp")));
 	if (my_hp() < target && !smmSpendRestoreOwnedHP(target) && get_property("timesRested") == smmDGet("_smm.daily.crimboRested")) {
 		smmDCLStop("HP recovery failed (" + my_hp() + "/" + target + " HP)", true);
@@ -547,9 +567,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("could not heal above the HP floor (" + my_hp() + " HP)", true);
 		return false;
 	}
-	int mpWanted = smmDCLMpWanted();
 	if (my_mp() < mpWanted) {
-		smmRestoreOwnedMP(min(my_maxmp(), mpWanted)); // owned restorers only, never a rest
+		smmRestoreOwnedMP(min(my_maxmp(), mpWanted)); // again after healing
 		if (my_mp() < mpWanted) {
 			if (smmDSetting("crimboMacro") == "") { // the default macro cannot kill without its spells
 				smmDCLStop("owned MP restorers reached " + my_mp() + " of " + mpWanted + " MP for the macro's spells", false);
@@ -561,9 +580,9 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("fight", room.pos, room.name, room.element);
-	string page = visit_url("crimbo26.php?action=adventure&pos=" + room.pos);
+	string page = visit_url("crimbo26.php?action=adventure&pos=" + room.pos, false);
 	if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
-		if (handling_choice()) visit_url("crimbo26.php?action=leave");
+		if (handling_choice()) smmDCLLeave();
 		smmDCLCount(before);
 		smmDCLStop("the room at " + room.pos + " did not start a fight", true);
 		return false;
@@ -586,7 +605,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("lost or did not finish the fight at " + room.pos + " (" + room.name + ")", true);
 		return false;
 	}
-	if (trail.to_lower_case() != room.name.to_lower_case()) {
+	if (trail != "" && trail.to_lower_case() != room.name.to_lower_case()) {
 		// the shared map changed: drop the coordinates
 		SmmDCLRoom [int] kept;
 		foreach i, r in smmDCLParseRooms(smmDSetting("crimboRooms"))
