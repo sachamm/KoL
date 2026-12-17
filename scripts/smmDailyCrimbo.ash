@@ -362,7 +362,8 @@ int smmDCMuseumGap(item it) {
 	if (!smmMuseumEnabled() || !is_displayable(it)) return 0;
 	SmmMuseumGoal goal = smmMuseumGoal(it);
 	int target = goal.known ? goal.first : 3;
-	return max(0, target - smmMuseumDisplay(it) - item_amount(it));
+	if (goal.known) return smmMuseumMissing(it, goal); // counts closet and storage copies too
+	return max(0, target - smmMuseumDisplay(it) - smmMuseumStock(it));
 }
 
 // ---------------------------------------------------------------------------
