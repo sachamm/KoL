@@ -622,7 +622,7 @@ SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried,
 		float value = smmDCLPileValue(smmDCLPileGems(row.distance), gemValues[elem], 0, 0);
 		piles[count(piles)] = new SmmDCLPile(pos, elem, row.distance, giant, value);
 	}
-	sort piles by -value.value;
+	sort piles by -(value.value - value.distance / 1000.0); // equal value: nearer first (less resistance)
 	return piles;
 }
 
@@ -1331,7 +1331,7 @@ int smmDCLGiantMisses; // Giant Vein coordinates with nothing there, this run
 float [string] smmDCLPileShort; // element -> nearest distance this run's outfit fell short at
 // The resistance a pile's page asks for, 0 when it names none.
 int smmDCLPileNeed(string page) {
-	matcher m = create_matcher("\\(requires ([0-9]+) [a-z]+ resistance\\)", page);
+	matcher m = create_matcher("(?i)\\(requires ([0-9]+) [a-z]+ resistance\\)", page);
 	return m.find() ? m.group(1).to_int() : 0;
 }
 // Picks up one gem pile or mines the Giant Vein (#374). False when nothing
@@ -1348,10 +1348,11 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	// distance 846 (2026-12-18); short of it, KoL offers no pick-up option
 	int need = smmDCLPileNeed(first);
 	float have = numeric_modifier(pile.element + " Resistance");
-	if (opened && need > 0 && have < need) {
-		smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " pile at " + pile.pos + " needs " + need + " resistance, the outfit has " + have.to_int());
-		if (!(smmDCLPileShort contains pile.element) || pile.distance < smmDCLPileShort[pile.element]) smmDCLPileShort[pile.element] = pile.distance;
-		opened = !pile.giant && opened; // a short Giant Vein is not the day's try
+	boolean short = opened && need > 0 && have < need;
+	if (short) {
+		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
+		smmDLog("crimbo.labyrinth", "NOTE", "the " + (pile.giant ? "Giant Vein" : pile.element + " pile") + " at " + pile.pos + " needs " + need + " " + pile.element + " resistance, the outfit has " + have.to_int());
+		if (!(smmDCLPileShort contains shortKey) || pile.distance < smmDCLPileShort[shortKey]) smmDCLPileShort[shortKey] = pile.distance;
 	} else if (opened) {
 		if (pile.giant) {
 			buffer opts;
@@ -1370,8 +1371,10 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	smmDSet(kSmmDCLPileSpentKey, (smmDCLPileSpent() + max(0, my_turncount() - before)).to_string());
 	// once a day: tried once it opened (whatever its options) or spent a turn;
 	// three stale coordinates in a run also end the day's tries
-	if (pile.giant && !(picked || opened || my_turncount() > before)) smmDCLGiantMisses += 1;
-	if (pile.giant && (picked || opened || my_turncount() > before || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
+	// a Giant Vein the outfit is short for is neither the day's try nor a miss
+	boolean tried = picked || (opened && !short) || my_turncount() > before;
+	if (pile.giant && !short && !tried) smmDCLGiantMisses += 1;
+	if (pile.giant && !short && (tried || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
 	// gone either way; the Giant Veins count once, when the day's try is over
 	if (smmDCLPileTurnsCache > 0 && (!pile.giant || smmDGet(kSmmDCLGiantKey) == "true")) smmDCLPileTurnsCache -= 1;
 	turn.room = get_property("lastAdventureTrail");
@@ -1566,6 +1569,8 @@ void smmDCLabyrinth() {
 	// turn (#374); the live map only
 	int pileFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
 	int hpFloor = smmDSettingInt("crimboHpFloor");
+	clear(smmDCLPileShort);
+	smmDCLGiantMisses = 0;
 	SmmDCLPile [int] piles = smmDCLExecutablePiles();
 	if (smmDCLHasLiveMap()) smmDCLPileTurnsCache = smmDCLWorthPiles(piles, pileFloor);
 	foreach i, pile in piles {
@@ -1576,8 +1581,13 @@ void smmDCLabyrinth() {
 		}
 		if (pile.value < pileFloor || smmDCLBudgetNow() <= 0) break;
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
-		// farther piles need more resistance: skip those past one the outfit fell short of
-		if (!pile.giant && (smmDCLPileShort contains pile.element) && pile.distance >= smmDCLPileShort[pile.element]) continue;
+		// farther piles need more resistance: skip those past one the outfit fell
+		// short of, and drop them for the day so the cap and done-test agree
+		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
+		if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
+			smmDCLInvalidatePos(pile.pos);
+			continue;
+		}
 		if (!smmDCLDress("pile", pile.element)) // first: the outfit changes maximum HP
 			smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
 		if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) {
