@@ -575,10 +575,28 @@ void testFence() {
 	same(smmDFencedToString(fenced), leaf + ":12", "an item taken back drops out of the record");
 	check(smmDParseFenced(drum + ":2|" + drum + ":3")[$item[drum machine]] == 5, "repeated items add up");
 
+	check(smmDSettingBool("garboFence"), "D1a Phase 2 switch-on: smm.daily.garboFence defaults to true");
 	boolean [item] items = smmDFenceItems();
-	check(count(items) == 4, "the default fence list names four real items, got " + count(items));
-	check(items[$item[drum machine]] && items[$item[Special Seasoning]] && items[$item[inflammable leaf]], "the default fence list");
-	check(items[$item[Cincho de Mayo]], "the Cincho de Mayo is fenced, so garbo cannot spend the free rests and Cinch kept for Fiesta Exits");
+	check(count(items) == 2, "the D1a default fence list names two base items, got " + count(items));
+	check(items[$item[drum machine]] && items[$item[inflammable leaf]], "the D1a default base fence list covers drum machine and inflammable leaf");
+	check(!items[$item[Special Seasoning]], "D1a drops Special Seasoning under garbo nodiet");
+	check(!items[$item[Cincho de Mayo]], "D1a does not statically include Cincho de Mayo in base fenceItems");
+	boolean [item] withCincho = smmDFenceEffectiveItems(1);
+	check(count(withCincho) == 3 && withCincho[$item[Cincho de Mayo]], "D1a dynamically adds Cincho de Mayo when Fiesta Exits remain");
+	boolean [item] withoutCincho = smmDFenceEffectiveItems(0);
+	check(count(withoutCincho) == 2 && !withoutCincho[$item[Cincho de Mayo]], "D1a omits Cincho de Mayo once Fiesta Exits are done");
+	boolean savedTestMode = smmDTestMode;
+	smmDTestMode = true;
+	smmDTestProps["_cinchUsed"] = "0";
+	smmDTestProps["_cinchoRests"] = "0";
+	smmDTestProps["timesRested"] = "0";
+	check(smmDTFiestaExitsLeftNow() == 1, "smmDTFiestaExitsLeftNow() sees 1 Fiesta Exit at 0 Cinch used");
+	smmDTestProps["_cinchUsed"] = "100";
+	check(smmDTFiestaExitsLeftNow() == 0, "smmDTFiestaExitsLeftNow() returns 0 once Cinch and rests are exhausted");
+	remove smmDTestProps["_cinchUsed"];
+	remove smmDTestProps["_cinchoRests"];
+	remove smmDTestProps["timesRested"];
+	smmDTestMode = savedTestMode;
 }
 
 void testGarbo() {
