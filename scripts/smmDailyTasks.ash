@@ -623,34 +623,57 @@ int smmDTGarboSpendSnapshot() {
 	return smmSpendOperatingTestMode ? max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int()) : smmSpendGarbo();
 }
 
+int smmDTFiestaExitsLeftNow(int totalFreeRests) {
+	return smmDTFiestaExitsLeft(
+		smmDGet("_cinchUsed").to_int(),
+		smmDGet("_cinchoRests").to_int(),
+		max(0, totalFreeRests - smmDGet("timesRested").to_int()));
+}
+
+int smmDTFiestaExitsLeftNow() {
+	return smmDTFiestaExitsLeftNow(total_free_rests());
+}
+
+void smmDTWarnFenceExposure(boolean [item] items) {
+	if (smmDTestMode) return;
+	foreach it, enabled in items {
+		if (!enabled || it == $item[none] || it == $item[Cincho de Mayo]) continue;
+		SmmMuseumGoal goal = smmMuseumBounds(smmMuseumCachedCollection(it), my_name(), 11);
+		if (!goal.known) continue;
+		int missing = max(0, goal.first_minimum - display_amount(it));
+		string warn = smmDFenceExposedWarning(it, storage_amount(it), shop_amount(it), missing);
+		if (warn != "") print(warn, "orange");
+	}
+}
+
 void smmDTGarboRun(string task, string command) {
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	boolean finished = false;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
-	string confirmBefore = smmDGet("garbo_autoUserConfirm");
  string acquisitionBefore=smmAcquisitionBuyAdapter;
  string craftingBefore=smmAcquisitionCraftAdapter;
  string castingBefore=smmRPCastAdapter;
  string unguardedBefore=smmDGet("_smm.daily.garboUnguarded");
- string closetBefore = smmDGet("autoSatisfyWithCloset");
 	try {
 		// Sacha's standing policy: garbo runs unguarded by default.
 		if (!smmDSettingBool("garboGuarded")) {
    smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; smmRPCastAdapter="";
    smmDSet("_smm.daily.garboUnguarded", smmDEpoch());
   }
-		if (autoConfirm) smmDSet("garbo_autoUserConfirm", "true");
+		smmDGarboPrefsSave(autoConfirm);
 		if (!smmDTestMode) smmDTGarboOverrides();
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
   // has none, so an old one must not keep the day's later tasks waiting.
   if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
-  smmDSet("autoSatisfyWithCloset", "false");
-		// Sacha, 2026-11-30: nothing is closeted from garbo unless smm.daily.garboFence is true.
-		// Only leave Cincho de Mayo unfenced when Yachtzee is active AND Spring Break Beach is confirmed open.
+		// D1a selective fence: closet fenceItems and dynamically include Cincho de Mayo
+		// only while Fiesta Exits remain (unless Yachtzee is active with Beach access).
 		if (smmDSettingBool("garboFence")) {
-			if (smmDLYachtzeeDeferForcedNc(smmDLYachtzeePlanNow().active, smmDTYachtzeeAccessDone())) smmDFenceFor(0);
-			else smmDFence();
+			int fiestaLeft = smmDLYachtzeeDeferForcedNc(smmDLYachtzeePlanNow().active, smmDTYachtzeeAccessDone())
+				? 0
+				: smmDTFiestaExitsLeftNow();
+			smmDTWarnFenceExposure(smmDFenceEffectiveItems(fiestaLeft));
+			smmDFenceFor(fiestaLeft);
 		}
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
 		string segment = smmDEpoch() + "|" + task + "|" + now_to_int();
@@ -662,8 +685,7 @@ void smmDTGarboRun(string task, string command) {
 	} finally {
   try { smmDUnfence(); }
   finally {
-   if (autoConfirm) smmDSet("garbo_autoUserConfirm", confirmBefore);
-   smmDSet("autoSatisfyWithCloset", closetBefore);
+   smmDGarboPrefsRestore();
    smmDSet("_smm.daily.garboUnguarded", unguardedBefore);
    smmAcquisitionBuyAdapter=acquisitionBefore;
    smmAcquisitionCraftAdapter=craftingBefore;

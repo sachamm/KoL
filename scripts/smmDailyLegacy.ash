@@ -910,7 +910,8 @@ string [string] smmDLPromptAnswers = {
 boolean [string] smmDLPromptsSet;
 
 void smmDLRunStart() {
-	smmDFenceEnsureReady();
+	smmDGarboPrefsRestore();
+	smmDFenceAutoRecover();
 	smmDLNoteFishy();
 	foreach name, answer in smmDLPromptAnswers {
 		if (get_property("smm.dailyGrind." + name) != "") continue;
