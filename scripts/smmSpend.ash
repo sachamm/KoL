@@ -1003,6 +1003,26 @@ int [int] smmSpendPortfolioOrder(int [int] rotated, float [int] stake, int ranke
  return ordered;
 }
 
+boolean smmSpendCrimboSellBlockedFrom(string itemName, string sellPickaxePref, int liveMall) {
+	if (itemName == "infernal jigsaw puzzle piece" || itemName == "Helletite ring" || itemName == "Helletite earrings"
+			|| itemName == "Helletite choker" || itemName == "shard of Helletite") return true;
+	if (itemName.starts_with("Grimoire of ") && (itemName == "Grimoire of Wrath" || itemName == "Grimoire of Wrath (used)"
+			|| itemName == "Grimoire of Gluttony" || itemName == "Grimoire of Gluttony (used)"
+			|| itemName == "Grimoire of Sloth" || itemName == "Grimoire of Sloth (used)"
+			|| itemName == "Grimoire of Greed" || itemName == "Grimoire of Greed (used)"
+			|| itemName == "Grimoire of Lust" || itemName == "Grimoire of Lust (used)"
+			|| itemName == "Grimoire of Envy" || itemName == "Grimoire of Envy (used)"
+			|| itemName == "Grimoire of Pride" || itemName == "Grimoire of Pride (used)")) return true;
+	if (itemName == "Crimbonium pickaxe") {
+		if (sellPickaxePref.to_lower_case() == "false") return true;
+		if (liveMall < 2000000) return true;
+	}
+	return false;
+}
+boolean smmSpendCrimboSellBlocked(item it, int liveMall) {
+	return smmSpendCrimboSellBlockedFrom(it.name, get_property("smm.daily.crimboSellPickaxe"), liveMall);
+}
+
 int smmSpendPortfolioKeepFrom(int museumKeep, string itemName, string rawReserve) {
 	int keep = museumKeep;
 	if (itemName == "Hell diamond" || itemName == "Hell ruby" || itemName == "Hell sapphire"
@@ -1032,7 +1052,7 @@ void smmSpendPortfolio() {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
-  int surplus=smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmSpendCrimboSellBlocked(it,2000000) ? 0 : smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
   int missing=smmMuseumMissing(it,goal);
   if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
   ids[count(ids)]=it.to_int();
@@ -1061,7 +1081,7 @@ void smmSpendPortfolio() {
   SmmMuseumGoal goal=smmMuseumGoal(it);
   SmmPortfolioOffer offer;
   offer.it=it;
-  int surplus=smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmSpendCrimboSellBlocked(it,price) ? 0 : smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
   if (surplus>0) {
    offer.sell=true; offer.quantity=surplus;
    offer.limit=max(autosell_price(it)+1,min(price,floor(average)));
@@ -1087,7 +1107,7 @@ void smmSpendPortfolio() {
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
-   int quantity=min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
+   int quantity=smmSpendCrimboSellBlocked(it,mall_price(it)) ? 0 : min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
    if (quantity<=0) continue;
    boolean listed=false;
    int ask=smmMarketAsk(choice.limit,mall_price(it)); // never under the market (#364)

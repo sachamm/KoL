@@ -36,7 +36,7 @@ function decodeCoord(index) {
 
 function parseNonNegInt(val) {
     if (val === undefined || val === null || val === '') return 0;
-    if (typeof val === 'boolean') return -1;
+    if (typeof val !== 'number' && typeof val !== 'string') return -1;
     if (typeof val === 'string' && !/^\s*\d+\s*$/.test(val)) return -1;
     var n = Number(val);
     if (!isFinite(n) || n < 0 || Math.floor(n) !== n) return -1;
@@ -196,6 +196,8 @@ function fetchMap(visitFn, options) {
         since = 0;
     }
 
+    var startSeq = state.seq;
+    var prevSeq = startSeq;
     var pages = 0;
     for (;;) {
         if (pages >= maxPages) {
@@ -218,9 +220,13 @@ function fetchMap(visitFn, options) {
             return { ok: false, error: 'updates payload missing rooms/seq at since=' + since, seq: state.seq, rooms: [], state: null };
         }
         var nextSeq = Number(updates.seq);
+        if (prevSeq > 0 && nextSeq < prevSeq) {
+            return { ok: false, error: 'sequence regressed from ' + prevSeq + ' to ' + nextSeq + ' at since=' + since, seq: state.seq, rooms: [], state: null };
+        }
         if (updates.more && nextSeq <= since) {
             return { ok: false, error: 'non-advancing seq (' + nextSeq + ') with more=true at since=' + since, seq: state.seq, rooms: [], state: null };
         }
+        prevSeq = nextSeq;
         if (!updates.more) break;
         since = nextSeq;
     }

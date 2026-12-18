@@ -218,6 +218,8 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(map.isLocked('bad', {}), true);
     assert.equal(map.isLocked(-1, {}), true);
     assert.equal(map.isLocked(true, {}), true);
+    assert.equal(map.isLocked([], {}), true);
+    assert.equal(map.isLocked({}, {}), true);
     assert.equal(map.isLocked(100, { '100': [0, '0'] }), true);
     assert.equal(map.isLocked(100, { '100': [0, '1'] }), false);
     assert.equal(map.decodeRoom([gridIndex(6, 0), 1, roomCode(0, 0, 0), 0, '', 'bad', ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
@@ -227,6 +229,13 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(map.decodeRoom([gridIndex(8, 0), 1, roomCode(0, 0, 0), 'bad', '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
     const protoZeroRoom = map.decodeRoom([gridIndex(8, 0), 1, roomCode(0, 0, 0), 0, '', 0, ''], SAMPLE_WORDS, { '0': { k: 'vein' } }, {}, {}, {});
     assert.equal(protoZeroRoom.poiKey, '');
+    // Sequence regression with more=false fails closed instead of accepting stale state
+    const regressed = map.fetchMap(() => JSON.stringify({ seq: 0, more: false, rooms: [] }), {
+        epoch: '20261218:10:1234',
+        savedState: { epoch: '20261218:10:1234', words: SAMPLE_WORDS, protos: {}, towers: {}, rows: {}, spent: {}, towersUsed: {}, seq: 1000 }
+    });
+    assert.equal(regressed.ok, false);
+    assert.match(regressed.error, /sequence regressed/);
 
     const Module = require('module');
     const origLoad = Module._load;

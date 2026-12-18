@@ -484,6 +484,34 @@ float smmDCLGemValue(string elem) {
 SmmDCLMapRow [string] smmDCLMapCache;
 boolean smmDCLMapLoaded;
 string smmDCLMapFile() { return "smm-crimbo26-map-" + my_id() + ".txt"; }
+string kSmmDCLInvalidKey = "_smm.crimbo.mapInvalid";
+
+boolean [string] smmDCLInvalidSet() {
+	boolean [string] dead;
+	string raw = smmDGet(kSmmDCLInvalidKey);
+	string prefix = smmDEpoch() + "|";
+	if (!raw.starts_with(prefix)) return dead;
+	foreach i, pos in split_string(raw.substring(length(prefix)), "\\|")
+		if (pos != "") dead[pos] = true;
+	return dead;
+}
+
+void smmDCLInvalidatePos(string pos) {
+	if (pos == "") return;
+	if (smmDCLMapCache contains pos) remove smmDCLMapCache[pos];
+	boolean [string] dead = smmDCLInvalidSet();
+	if (dead contains pos) return;
+	dead[pos] = true;
+	buffer out;
+	out.append(smmDEpoch());
+	foreach p in dead { out.append("|"); out.append(p); }
+	smmDSet(kSmmDCLInvalidKey, out.to_string());
+}
+
+void smmDCLApplyInvalidations() {
+	foreach pos in smmDCLInvalidSet()
+		if (smmDCLMapCache contains pos) remove smmDCLMapCache[pos];
+}
 
 boolean smmDCLRefreshMap(boolean full) {
 	if (smmDTestMode) return smmDCLMapLoaded;
@@ -495,6 +523,7 @@ boolean smmDCLRefreshMap(boolean full) {
 	clear(smmDCLMapCache);
 	if (smmDGet("_smm.crimbo.mapEpoch") != epoch || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
 	file_to_map(smmDCLMapFile(), smmDCLMapCache);
+	smmDCLApplyInvalidations();
 	smmDCLMapLoaded = count(smmDCLMapCache) > 0;
 	return smmDCLMapLoaded;
 }
@@ -503,6 +532,7 @@ SmmDCLMapRow [string] smmDCLMapRows() {
 	if (!smmDCLMapLoaded && !smmDTestMode && my_id().to_int() > 0
 			&& smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok") {
 		file_to_map(smmDCLMapFile(), smmDCLMapCache);
+		smmDCLApplyInvalidations();
 		smmDCLMapLoaded = count(smmDCLMapCache) > 0;
 	}
 	return smmDCLMapCache;
@@ -602,6 +632,10 @@ int smmDCGarboLeave() {
 		smmDSet(kSmmDCLLeaveKey, "");
 		return 0;
 	}
+	if (smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch()) {
+		smmDSet("_smm.crimbo.mapAttemptEpoch", smmDEpoch());
+		smmDCLRefreshMap(false);
+	}
 	smmDCLPool();
 	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
 	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
@@ -696,7 +730,7 @@ void smmDCAsk() {
 		smmDSet(kSmmDCGrimoiresOkKey, length(okBooks) > 0 ? okBooks.to_string() : "false");
 	}
 	if (smmDCAskTrial()) {
-		if (smmDCLMapTargetCount() == 0 && smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch()) {
+		if (smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch()) {
 			smmDSet("_smm.crimbo.mapAttemptEpoch", smmDEpoch());
 			smmDCLRefreshMap(false);
 		}
@@ -977,8 +1011,8 @@ void smmDCFreeKills() {
 			string trail = get_property("lastAdventureTrail");
 			boolean moved = trail != trailBefore && smmDCLPlace(trail) != "";
 			if (moved && trail.to_lower_case() != pickRow.name.to_lower_case()) {
-				if (smmDCLMapCache contains pickPos) remove smmDCLMapCache[pickPos];
-				smmDLog(task, "NOTE", "shared map room at " + pickPos + " changed (" + pickRow.name + " -> " + trail + "); dropped from live cache");
+				smmDCLInvalidatePos(pickPos);
+				smmDLog(task, "NOTE", "shared map room at " + pickPos + " changed (" + pickRow.name + " -> " + trail + "); invalidated for today");
 			}
 			if (current_round() != 0 || handling_choice() || !smmDCLWon(page)) {
 				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
@@ -1214,10 +1248,12 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	turn.items = smmDCLAcquiredText(acquired);
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
-	// Record non-jackpot expected & realized value for the 20-fight drift breaker (#370).
+	// Record non-jackpot expected & realized value on the same gross (pre-heal)
+	// cost basis for the 20-fight drift breaker (#370).
+	float healCost = room.element != "physical" ? smmDSettingInt("crimboHealCost").to_float() : 0.0;
 	float expectedTotal = smmDCLValueOf(room);
 	float pickaxeTerm = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
-	turn.expectedEV = max(0.0, expectedTotal - pickaxeTerm);
+	turn.expectedEV = max(0.0, expectedTotal - pickaxeTerm + healCost);
 	float realized = max(0, turn.meat).to_float();
 	foreach itemName, qty in acquired {
 		if (itemName == "Crimbonium pickaxe") continue;
@@ -1232,8 +1268,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	// a changed room is dropped even when the fight went wrong, so the next
 	// day does not walk into it again
 	if (moved && trail.to_lower_case() != room.name.to_lower_case()) {
-		// the shared map changed: drop the coordinates from both live cache and manual pref
-		if (smmDCLMapCache contains room.pos) remove smmDCLMapCache[room.pos];
+		// the shared map changed: invalidate persistently for today and drop manual pref
+		smmDCLInvalidatePos(room.pos);
 		SmmDCLRoom [int] kept;
 		foreach i, r in smmDCLParseRooms(smmDSetting("crimboRooms"))
 			if (r.pos != room.pos) kept[count(kept)] = r;
@@ -1325,6 +1361,7 @@ void smmDCLabyrinth() {
 		}
 		if (smmDCLBudgetNow() <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
 		smmDCLMine(pos);
+		if (usingLiveMap) smmDCLInvalidatePos(pos);
 		if (current_round() != 0 || handling_choice()) {
 			foreach j, rest in veins if (j > i) left[count(left)] = rest;
 			if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));

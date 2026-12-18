@@ -281,6 +281,13 @@ void main() {
 	boolean [string] cLetters = smmCCrimboMapLetters(cRows, "physical|hot");
 	check((cLetters contains "q") && (cLetters contains "s") && (cLetters contains "m") && !(cLetters contains "x") && !(cLetters contains "a"), "completion.fax reachability only includes letters from executable allowed-element rooms");
 	check(smmSpendPortfolioKeepFrom(1, "Hell diamond", "100") == 101 && smmSpendPortfolioKeepFrom(1, "Hell ruby", "0") == 1 && smmSpendPortfolioKeepFrom(1, "old infernal key", "100") == 1, "portfolio keep honors smm.daily.crimboGemReserve for all 6 Hell gems");
+	check(smmSpendCrimboSellBlockedFrom("Grimoire of Wrath", "true", 50000000) && smmSpendCrimboSellBlockedFrom("Grimoire of Sloth (used)", "true", 50000000) && smmSpendCrimboSellBlockedFrom("shard of Helletite", "true", 5000000) && smmSpendCrimboSellBlockedFrom("Crimbonium pickaxe", "false", 3000000) && smmSpendCrimboSellBlockedFrom("Crimbonium pickaxe", "true", 1999999) && !smmSpendCrimboSellBlockedFrom("Crimbonium pickaxe", "true", 2000000) && !smmSpendCrimboSellBlockedFrom("old infernal key", "true", 10000), "portfolio sell blocks hand-sold Crimbo items and sub-2M/opt-out pickaxes");
+	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
+	smmDCLInvalidatePos("55,0");
+	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
+	smmDCLApplyInvalidations();
+	check(!(smmDCLMapCache contains "55,0"), "epoch-scoped map invalidations survive cache reloads");
+	check(smmDCLYieldDriftTripped(20, 5999.0 * 20, 10000.0 * 20) && !smmDCLYieldDriftTripped(20, 6000.0 * 20, 10000.0 * 20), "drift breaker boundary on gross (pre-heal) EV basis");
 	check(!smmDCLFreeKillMacro("Shattering Punch").contains_text("Saucegeyser") && !smmDCLFreeKillMacro("shadow brick").contains_text("attack"), "free-kill macros never fall through to paid damage macros");
 	smmDSet("smm.daily.task.crimbo.shop", "off");
 	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "off" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "legacy smm.daily.task.crimbo.shop=off opt-out carries over to split shop tasks");
