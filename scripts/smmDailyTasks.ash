@@ -1063,6 +1063,7 @@ string smmDTPoolOwner(SmmDPool pool) {
  if (pref.contains_text("restused") || pref == "nunsvisits" || pref == "_eternalcarbatteryused" || pref.contains_text("licensetochill")) return "mp.bootstrap / goodnight";
  if (pref == "_powerfulglovebatterypowerused") return "route / garbo";
  if (pref.contains_text("hatred") || pref.contains_text("snoke") || pref.contains_text("tranquilizer") || pref.contains_text("saberforce")) return "grinds / garbo";
+ if (pref.contains_text("chestxray") || pref.contains_text("shatteringpunch") || pref.contains_text("gingerbreadmobhit")) return "crimbo.freekills / forced.nc / garbo";
  if (pref.contains_text("neverendingparty")) return "nep";
  if (pref.contains_text("sweatout")) return "diet.pregarbo / diet.turngen / diet.finish";
  if (pref.contains_text("timespinner")) return "goodnight.adv.spinner";
@@ -1230,14 +1231,14 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "", "smmDTBootstrap", "", "nobuy", "on", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
 	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "smmDNDripPrepDone", "smmDNDripPrep", "smmDLDripPrep", "", "legacy", "on");
+	smmDTAdd(1, "crimbo.grimoires", "read approved Crimbo 2026 sin grimoire copy #1 for its skill before diet (Gluttony +1 fullness, Sloth +5 rests)", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "nobuy", "off", "on");
 	smmDTAdd(1, "diet", "diet.ash: buy and consume the first part of the day's diet", "smmDTDietReady", "", "smmDTDiet", "", "", "on", "on");
 	// 2 free
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
-	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 turns", "smmDCVaporReady", "smmDCVaporDone", "smmDCVapor", "", "", "off", "on");
-	smmDTAdd(2, "crimbo.grimoires", "read a spare Crimbo 2026 sin grimoire (Grimoire of Wrath) for its skill, only after a yes from ask.crimbo today", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "", "off", "on");
-	smmDTAdd(2, "crimbo.shop", "Crimbo 2026: the 1-gem items at A Demonic Store from spare gems (missing gems from the mall at the cap) and chicken vapor from spare rubies, for the Museum and the day's sales caps", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
+	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDCVapor", "", "", "off", "on");
+	smmDTAdd(2, "crimbo.shop.early", "Crimbo 2026: early utility gear from owned spare gems only (familiar shackle once verified safe)", "smmDCShopReady", "smmDCShopEarlyDone", "smmDCShopEarly", "", "nobuy", "off", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on
 	// 2026-11-23. A grind is
@@ -1275,6 +1276,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
+	smmDTAdd(5, "crimbo.freekills", "Crimbo 2026: strictly 0-turn free kills (27-monster locket sweep first, then post-locket only if EV > garbo baseline)", "smmDCFreeKillsReady", "smmDCFreeKillsDone", "smmDCFreeKills", "", "nobuy", "off", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (up to smm.daily.crimboTurns) in the Endless Hell Labyrinth: veins, then rooms worth more than smm.daily.crimboStopValue; stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDCLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
@@ -1295,6 +1297,7 @@ boolean smmDTRegisterAll() {
 	// 7 close
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
+	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "repeat", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "smmDNStore", "smmDLStore", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");

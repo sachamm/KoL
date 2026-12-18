@@ -1,0 +1,163 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const map = require('../scripts/smmCrimboMap.js');
+
+const SAMPLE_WORDS = {
+    physical_1: ['ancient', 'bestial', 'cursed', 'dread', 'eerie', 'fiendish', 'grim', 'hellish', 'infernal', 'jagged', 'kooky', 'lurid', 'malign', 'noxious', 'obsidian', 'profane', 'quiet', 'rotting', 'sinister', 'tormented', 'unholy', 'vile', 'wicked', 'xenial', 'yawning', 'zealous'],
+    physical_2: ['ash', 'blood', 'cinder', 'doom', 'ember', 'flame', 'gloom', 'hex', 'iron', 'jinx', 'knell', 'lament', 'malice', 'night', 'omen', 'plague', 'quicklime', 'ruin', 'sacrifice', 'torment', 'urn', 'void', 'wrath', 'x-ray', 'yoke', 'zenith'],
+    hot_1: ['blazing', 'burning', 'charred', 'fiery', 'glowing', 'heated', 'ignited', 'incandescent', 'lava', 'molten', 'overheated', 'pyroclastic', 'roasting', 'scalding', 'searing', 'smoldering', 'torrid', 'volcanic', 'warm', 'baked', 'cooked', 'flaming', 'parched', 'scorched', 'sizzling', 'toasty'],
+    hot_2: ['ash', 'brimstone', 'coal', 'cinder', 'ember', 'fire', 'furnace', 'hearth', 'inferno', 'kiln', 'magma', 'napalm', 'oven', 'pyre', 'quicklime', 'roast', 'slag', 'tinder', 'urn', 'vent', 'wildfire', 'x-ray', 'yule', 'zinc', 'blaze', 'spark'],
+    cold_1: Array(26).fill('frigid'),
+    cold_2: Array(26).fill('frost'),
+    stench_1: Array(26).fill('foul'),
+    stench_2: Array(26).fill('rot'),
+    spooky_1: Array(26).fill('bleak'),
+    spooky_2: Array(26).fill('dread'),
+    sleaze_1: Array(26).fill('depraved'),
+    sleaze_2: Array(26).fill('slime'),
+    all_3: ['abattoir', 'bordello', 'casino', 'dungeon', 'edifice', 'fortress', 'gazebo', 'henge', 'igloo', 'jail', 'kiosk', 'library', 'museum', 'nursery', 'orphanage', 'prison', 'quarry', 'restaurant', 'spire', 'theater', 'undercroft', 'vault', 'windmill', 'xylophone-store', 'yurt', 'ziggurat']
+};
+
+function gridIndex(x, y) {
+    return (y + map.GRID_CENTRE) * map.GRID_SIZE + (x + map.GRID_CENTRE);
+}
+
+function roomCode(a, b, c) {
+    return a * 676 + b * 26 + c;
+}
+
+test('decodeCoord decodes origin and signed coordinates with Euclidean distance', () => {
+    const origin = map.decodeCoord(gridIndex(0, 0));
+    assert.equal(origin.x, 0);
+    assert.equal(origin.y, 0);
+    assert.equal(origin.pos, '0,0');
+    assert.equal(origin.distance, 0);
+
+    const far = map.decodeCoord(gridIndex(30, -40));
+    assert.equal(far.x, 30);
+    assert.equal(far.y, -40);
+    assert.equal(far.pos, '30,-40');
+    assert.equal(far.distance, 50);
+
+    assert.equal(map.decodeCoord(-1), null);
+    assert.equal(map.decodeCoord(1.5), null);
+});
+
+test('isLocked resolves multi-hop open/closed tower chains and fails closed on cycles', () => {
+    const towers = {
+        '10': [0, 1],
+        '20': [10, 1],
+        '30': [20, 0],
+        '40': [30, 1],
+        '50': [60, 1],
+        '60': [50, 1]
+    };
+    assert.equal(map.isLocked(0, towers), false);
+    assert.equal(map.isLocked(20, towers), false);
+    assert.equal(map.isLocked(30, towers), true);
+    assert.equal(map.isLocked(40, towers), true);
+    assert.equal(map.isLocked(50, towers), true); // cycle fails closed
+});
+
+test('fetchMap parses LIVE/WORDS, paginates updates, decodes all elements/POIs, and filters locked rooms', () => {
+    const idxOpen = gridIndex(10, 0);
+    const idxVein = gridIndex(30, -40);
+    const idxTower = gridIndex(100, 0);
+    const idxBehindClosed = gridIndex(120, 0);
+
+    const html = [
+        '<html><script>',
+        'var LIVE = ' + JSON.stringify({
+            towers: { [String(idxTower)]: [0, 0] },
+            protos: { '1': { k: 'vein' }, '2': { k: 'guardtower' }, '3': { k: 'trial' } }
+        }) + ';',
+        'var WORDS = ' + JSON.stringify(SAMPLE_WORDS) + ';',
+        '</script></html>'
+    ].join('\n');
+
+    const pages = {
+        'crimbo26.php': html,
+        'crimbo26.php?action=updates&since=0': JSON.stringify({
+            seq: 5,
+            more: true,
+            rooms: [
+                [idxOpen, 1, roomCode(16, 18, 12), 0, '', 0, ''], // Q, S, M -> Quiet Sacrifice Museum (physical)
+                [idxVein, 2, roomCode(11, 16, 16), 1, 'Giant Ruby Vein', 0, ''] // Pyroclastic Quicklime Quarry (hot)
+            ],
+            spent: [idxVein]
+        }),
+        'crimbo26.php?action=updates&since=5': JSON.stringify({
+            seq: 12,
+            more: false,
+            rooms: [
+                [idxTower, 3, roomCode(0, 0, 1), 2, 'One More Tower', 0, ''], // cold guard tower
+                [idxBehindClosed, 4, roomCode(0, 0, 2), 3, 'Locked Pile', idxTower, ''] // locked behind idxTower
+            ],
+            towers: { [String(idxTower)]: [0, 0] },
+            spent: [idxVein],
+            towersused: []
+        })
+    };
+
+    const res = map.fetchMap((url) => pages[url]);
+    assert.equal(res.ok, true);
+    assert.equal(res.truncated, false);
+    assert.equal(res.seq, 12);
+    assert.equal(res.pages, 2);
+    assert.equal(res.rooms.length, 3); // locked room excluded
+
+    const byPos = Object.fromEntries(res.rooms.map((r) => [r.pos, r]));
+    assert.equal(byPos['10,0'].name, 'The Quiet Sacrifice Museum');
+    assert.equal(byPos['10,0'].element, 'physical');
+    assert.equal(byPos['10,0'].letters, 'qsm');
+    assert.equal(byPos['30,-40'].element, 'hot');
+    assert.equal(byPos['30,-40'].poiKey, 'vein');
+    assert.equal(byPos['30,-40'].spent, true);
+    assert.equal(byPos['30,-40'].distance, 50);
+    assert.equal(byPos['100,0'].element, 'cold');
+    assert.equal(byPos['100,0'].poiKey, 'guardtower');
+    assert.equal(byPos['100,0'].towerOpen, false);
+    assert.equal(byPos['100,0'].towerUsed, false);
+    assert.equal(byPos['120,0'], undefined);
+
+    const tsv = map.formatTsv(res.rooms);
+    const lines = tsv.trim().split('\n');
+    assert.equal(lines.length, 3);
+    assert.equal(lines[0].split('\t').length, 13);
+});
+
+test('fetchMap enforces pagination cap and non-advancing since guard', () => {
+    const html = 'var LIVE = {"towers":{},"protos":{}};\nvar WORDS = ' + JSON.stringify(SAMPLE_WORDS) + ';';
+    let calls = 0;
+    const capped = map.fetchMap((url) => {
+        if (url === 'crimbo26.php') return html;
+        calls += 1;
+        return JSON.stringify({ seq: calls * 10, more: true, rooms: [] });
+    }, { maxPages: 3 });
+    assert.equal(capped.ok, true);
+    assert.equal(capped.truncated, true);
+    assert.equal(capped.pages, 3);
+
+    // non-advancing seq stops immediately rather than looping forever
+    let stuckCalls = 0;
+    const stuck = map.fetchMap((url) => {
+        if (url === 'crimbo26.php') return html;
+        stuckCalls += 1;
+        return JSON.stringify({ seq: 0, more: true, rooms: [] });
+    }, { maxPages: 10 });
+    assert.equal(stuck.ok, true);
+    assert.equal(stuckCalls, 1);
+});
+
+test('fetchMap fails softly on maintenance HTML or malformed JSON', () => {
+    const maint = map.fetchMap(() => '<html>Rollover in progress</html>');
+    assert.equal(maint.ok, false);
+    assert.match(maint.error, /LIVE\/WORDS/);
+
+    const html = 'var LIVE = {"towers":{},"protos":{}};\nvar WORDS = ' + JSON.stringify(SAMPLE_WORDS) + ';';
+    const badJson = map.fetchMap((url) => (url === 'crimbo26.php' ? html : '<html>502 Bad Gateway</html>'));
+    assert.equal(badJson.ok, false);
+    assert.match(badJson.error, /not valid JSON/);
+});

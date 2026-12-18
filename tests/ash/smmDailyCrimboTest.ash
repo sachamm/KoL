@@ -39,8 +39,16 @@ void main() {
 	check(smmDCGrimoireBlock(false, false, 1, 1) != "", "a book this KoLmafia does not know is skipped");
 	check(smmDCGrimoireBlock(true, true, 1, 1) != "", "a known skill is not read again");
 	check(smmDCGrimoireBlock(true, false, 0, 0) != "", "nothing owned, nothing read");
-	check(smmDCGrimoireBlock(true, false, 2, 0) != "", "copies the Museum keeps are not read");
-	check(smmDCGrimoireBlock(true, false, 2, 1) == "", "a spare copy is read");
+	check(smmDCGrimoireBlock(true, false, 1, 0) == "", "copy #1 is read for its non-negotiable skill even with 0 spare (#370)");
+	check(smmDCGrimoireBlock(true, false, 2, 1) == "", "a spare copy is also read");
+	check(smmDCGrimoireApproved("Grimoire of Wrath", "Grimoire of Wrath|Grimoire of Gluttony")
+		&& smmDCGrimoireApproved("Grimoire of Gluttony", "Grimoire of Wrath|Grimoire of Gluttony")
+		&& !smmDCGrimoireApproved("Grimoire of Sloth", "Grimoire of Wrath|Grimoire of Gluttony")
+		&& !smmDCGrimoireApproved("Grimoire of Wrath", "true"), "multi-book '|' approval matches exact book names only");
+	check(smmDCGrimoireDepositKeep("Grimoire of Wrath", false, 1)
+		&& !smmDCGrimoireDepositKeep("Grimoire of Wrath", true, 1)
+		&& !smmDCGrimoireDepositKeep("Grimoire of Wrath", false, 2)
+		&& !smmDCGrimoireDepositKeep("old infernal key", false, 1), "unread copy #1 of a sin grimoire is kept out of Display Case");
 
 	// exact names only: the pinned pre-Crimbo KoLmafia knows none of these, and
 	// a fuzzy match must not stand in for them
@@ -51,18 +59,18 @@ void main() {
 	check(smmDCItem("seal-clubbing") == $item[none], "a partial name does not");
 	check(smmDCVaporReady() != "" && smmDCGrimoiresReady() != "", "offline both tasks say why they wait");
 
-	// the tasks: free actions in phase 2, after the deeds, on in the plan profile only
+	// the tasks: grimoires before diet (phase 1), vapor + shop.early in phase 2, freekills in phase 5
 	SmmDTask vapor = smmDTasks[smmDTaskIndex["crimbo.vapor"]];
 	SmmDTask grimoires = smmDTasks[smmDTaskIndex["crimbo.grimoires"]];
+	check(grimoires.phase == 1 && smmDTaskIndex["crimbo.grimoires"] == smmDTaskIndex["diet"] - 1, "crimbo.grimoires runs in phase 1 right before diet (#370)");
 	check(vapor.phase == 2 && smmDTaskIndex["crimbo.vapor"] == smmDTaskIndex["deeds"] + 1, "crimbo.vapor runs right after the deeds, before garbo");
-	check(grimoires.phase == 2 && smmDTaskIndex["crimbo.grimoires"] == smmDTaskIndex["crimbo.vapor"] + 1, "crimbo.grimoires runs after it");
 	check(!smmDSpendsTurns(vapor) && !smmDSpendsTurns(grimoires), "neither spends turns");
 	check(vapor.mode_plan == "on" && vapor.mode_legacy == "off" && grimoires.mode_plan == "on" && grimoires.mode_legacy == "off", "on in the plan profile only");
 	check(smmDSettingBool("crimboVapor") && smmDSettingBool("crimboGrimoires"), "both settings default to true");
 
 	// the grimoire gate: never read without today's yes
 	check(smmDCGrimoiresReadyFrom(false, "Grimoire of Wrath", "Grimoire of Wrath") != "", "the setting off: never");
-	check(smmDCGrimoiresReadyFrom(true, "", "Grimoire of Wrath") == "no unread spare sin grimoire", "no candidate: nothing to read");
+	check(smmDCGrimoiresReadyFrom(true, "", "Grimoire of Wrath") == "no unread sin grimoire", "no candidate: nothing to read");
 	check(smmDCGrimoiresReadyFrom(true, "Grimoire of Wrath", "") != "", "not asked: not read");
 	check(smmDCGrimoiresReadyFrom(true, "Grimoire of Wrath", "false") != "", "answered no: not read");
 	check(smmDCGrimoiresReadyFrom(true, "Grimoire of Wrath", "Grimoire of Wrath") == "", "answered yes: read");
@@ -108,9 +116,19 @@ void main() {
 	check(smmDCListToday(10, 4, 0, 3) == 1 && smmDCListToday(10, 4, 0, 6) == 0, "unsold shop stock counts against the cap");
 	string [string] rows = smmDCOneGemRows();
 	check(count(rows) == 6 && rows["slimy hand"] == "Hell amethyst" && rows["cursed top"] == "Hell hematite", "the six 1-gem rows");
-	boolean [string] handSold = smmDCHandSold();
-	check((handSold contains "Crimbonium pickaxe") && (handSold contains "shard of Helletite") && !(handSold contains "old infernal key"), "pickaxes and shards are never listed by the script");
-	boolean allNames = count(smmDCItemNames()) >= 60;
+	boolean [string] handSold = smmDCHandSold(false);
+	check((handSold contains "Crimbonium pickaxe") && (handSold contains "shard of Helletite") && (handSold contains "Grimoire of Gluttony") && (handSold contains "Grimoire of Wrath (used)") && !(handSold contains "old infernal key"), "all 7 grimoires/(used), shards, and opt-out pickaxes are hand-sold");
+	boolean [string] handSoldSellPick = smmDCHandSold(true);
+	check(!(handSoldSellPick contains "Crimbonium pickaxe") && (handSoldSellPick contains "Grimoire of Wrath"), "crimboSellPickaxe allows auto-listing spare pickaxes while keeping grimoires hand-sold");
+	check(smmDCPickaxeListOk(true, 2000000) && !smmDCPickaxeListOk(true, 1999999) && !smmDCPickaxeListOk(false, 3000000), "pickaxe auto-list requires >= 2M mall price");
+	check(smmDCRuleValueWithMall(m, false, 20000).to_int() == 14000, "stale-market guard substitutes live mall_price when < 70% of lastDay");
+	check(smmDCSalesCap(2, false, true) == 5 && smmDCSalesCap(2, true, true) == 1 && smmDCSalesCap(2, false, false) == 1, "early liquidity cap allows 5/day on low-volume drops");
+	check(smmDCArbitrageOk(500000, 500000, 100, 2000, 2000) && !smmDCArbitrageOk(220000, 220000, 100, 2000, 2000), "100-gem arbitrage requires 15% margin vs live mall");
+	check(smmDCCraftBeatsMall(100, 2000, 250000) && !smmDCCraftBeatsMall(100, 2000, 150000), "utility craft vs mall argmin");
+	check(smmDCEffectiveTurnValueFrom(4500, 5175, false, 47500) == 5175 && smmDCEffectiveTurnValueFrom(4500, 5175, true, 47500) == 9500, "unified V_turn raises to Halloween block/5");
+	check(smmDCVaporStockpileWorth(1800, 4500) && !smmDCVaporStockpileWorth(2000, 4500), "late-event vapor stockpile threshold");
+	check(smmSpendCollectionBudgetFrom(5000000, 120000000, 100000000) == 5000000 && smmSpendCollectionBudgetFrom(5000000, 90000000, 100000000) == 0 && smmSpendCollectionBudgetFrom(5000000, 102000000, 100000000) == 2000000, "smmSpendCollectionBudget scopes meatReserve to close.spend");
+	boolean allNames = count(smmDCItemNames()) >= 75;
 	foreach i, name in smmDCItemNames() if (name == "") allNames = false;
 	check(allNames, "the Crimbo item list");
 
@@ -129,10 +147,22 @@ void main() {
 	check(smmDCLGemMonsters("The Quiet Torture Undercroft") == 3 && smmDCLGemMonsters("The Bestial Sacrifice Quarry") == 1 && smmDCLGemMonsters("The Grody Horror Museum") == 0, "T, Q and U monsters");
 	check(smmDCLElementOk("physical") && smmDCLElementOk("hot") && !smmDCLElementOk("cold") && !smmDCLElementOk("sleaze"), "physical and hot rooms only");
 
-	// the room model
+	// the room model & v3 EV / safety helpers
 	check(smmDCLRate(1, 4) == 0.1875 && smmDCLRate(0, 0) == 2.0 / 12.0, "rate = (drops + 2) / (fights + 12)");
-	check(smmDCLPickaxeTerm(0, 0, 2600000).to_int() == 6117, "the pickaxe prior: 1 in 425 at 2.6M: " + smmDCLPickaxeTerm(0, 0, 2600000));
-	check(smmDCLPickaxeTerm(0, 770, 2600000).to_int() == 2175, "770 dry fights bring it to about 2,175");
+	check(smmDCLPickaxeTerm(0, 0, 2600000).to_int() == 1300, "conservative Beta(1,2000) pickaxe prior: " + smmDCLPickaxeTerm(0, 0, 2600000));
+	check(smmDCLPickaxeTerm(5, 0, 2600000).to_int() == 2500, "pickaxe EV capped at 2,500 until 1,000 fights");
+	check(smmDCLElementGem("cold") == "Hell sapphire" && smmDCLElementGem("sleaze") == "Hell amethyst", "all 6 element -> gem mappings");
+	check(smmDCLTubResists("stench") == "hot|spooky" && smmDCLTubResists("cold") == "stench|sleaze", "5-tub off-element pairing table");
+	check(smmDCLNeedsFullHp("physical", "aqm") && smmDCLNeedsFullHp("physical", "nzm") && !smmDCLNeedsFullHp("physical", "tqu") && smmDCLNeedsFullHp("hot", "tqu"), "full HP required for A/N (Init:10000) and elemental rooms");
+	check(smmDCLVeinValue(5.0, 2000.0) == 10000.0 && smmDCLPileValue(8.0, 2000.0, 500.0, 0.0) == 15500.0, "vein & pile EV");
+	check(smmDCLPileRequiredRes(45.0, 0) == 3 && smmDCLPileRequiredRes(46.0, 0) == 4 && smmDCLPileRequiredRes(45.0, 7) == 7, "pile required res = ceil(d/15) or page override");
+	check(smmDCLMoundValue(6000.0, 200.0, false) == 6000.0 && smmDCLMoundValue(6000.0, 200.0, true) == 18000.0, "mound EV with/without meat scaling");
+	check(smmDCLSoberValue(4.0, 2500.0, 3000.0) == 7000.0, "sober demon EV");
+	check(smmDCLLocketRoomScore("ttq", "t") == 2.0 / 3.0 && smmDCLLocketRoomScore("abc", "ab") == 2.0 / 3.0 && smmDCLLocketRoomScore("xyz", "ab") == 0.0, "locket room score weights repeated letters by 1/3 per slot");
+	check(smmDCLFreeKillWorth(true, 1000.0, 4592.0, 0) && smmDCLFreeKillWorth(true, 1000.0, 4592.0, 4000) && !smmDCLFreeKillWorth(true, 1000.0, 4592.0, 5000), "locket free-kill & brick gate");
+	check(!smmDCLFreeKillWorth(false, 4000.0, 4592.0, 0) && smmDCLFreeKillWorth(false, 6000.0, 4592.0, 0) && !smmDCLFreeKillWorth(false, 6000.0, 4592.0, 6500), "post-locket free-kill & brick gate vs garbo baseline");
+	check(!smmDCLYieldDriftTripped(19, 10000.0, 100000.0) && smmDCLYieldDriftTripped(20, 59000.0, 100000.0) && !smmDCLYieldDriftTripped(20, 60000.0, 100000.0), "20-fight yield drift circuit breaker");
+	check(smmDCLFreeKillMacroOk("use replica bat-oomerang;attack;") && smmDCLFreeKillMacroOk("use shadow brick;attack;") && !smmDCLFreeKillMacroOk("use Hell nostril;attack;") && !smmDCLFreeKillMacroOk("abort;use shadow brick;"), "free-kill macro allowlists only bat-oomerang and shadow brick");
 	float nursery = smmDCLRoomValue(0.1875, 45421, 0, 1600, 0, 0);
 	check(nursery.to_int() == 8516, "Nursery on its item alone: " + nursery);
 	check(smmDCLRoomValue(0, 0, 1, 1600, 0, 0).to_int() == 261 && smmDCLRoomValue(0, 0, 1, 2650, 0, 0).to_int() == 432, "a T/Q/U monster adds about 260 (diamond) or 430 (ruby)");
@@ -189,11 +219,12 @@ void main() {
 
 	// the tasks
 	check(smmDTasks[smmDTaskIndex["ask.crimbo"]].phase == 0, "ask.crimbo asks at the start");
-	check(smmDTaskIndex["crimbo.shop"] == smmDTaskIndex["crimbo.grimoires"] + 1, "crimbo.shop after the grimoires");
+	check(smmDTaskIndex["crimbo.shop.early"] == smmDTaskIndex["crimbo.vapor"] + 1, "crimbo.shop.early after crimbo.vapor");
+	check(smmDTaskIndex["crimbo.freekills"] == smmDTaskIndex["diet.pregarbo"] + 1 && smmDTaskIndex["garbo"] == smmDTaskIndex["crimbo.freekills"] + 1, "crimbo.freekills after diet.pregarbo, before garbo");
 	check(smmDTaskIndex["crimbo.labyrinth"] == smmDTaskIndex["garbo"] + 1 && smmDTaskIndex["halloween"] == smmDTaskIndex["crimbo.labyrinth"] + 1, "crimbo.labyrinth right after garbo, before halloween");
 	check(smmDSpendsTurns(smmDTasks[smmDTaskIndex["crimbo.labyrinth"]]), "and it spends turns");
-	check(smmDTaskIndex["close.store"] == smmDTaskIndex["crimbo.store"] + 1, "crimbo.store right before close.store");
-	foreach i, id in split_string("ask.crimbo,crimbo.shop,crimbo.labyrinth,crimbo.store", ",") {
+	check(smmDTaskIndex["crimbo.store"] == smmDTaskIndex["crimbo.shop.close"] + 1 && smmDTaskIndex["close.store"] == smmDTaskIndex["crimbo.store"] + 1, "crimbo.shop.close -> crimbo.store -> close.store");
+	foreach i, id in split_string("ask.crimbo,crimbo.grimoires,crimbo.vapor,crimbo.shop.early,crimbo.freekills,crimbo.labyrinth,crimbo.shop.close,crimbo.store", ",") {
 		SmmDTask t = smmDTasks[smmDTaskIndex[id]];
 		check(t.mode_plan == "on" && t.mode_legacy == "off", id + ": on in the plan profile only");
 	}

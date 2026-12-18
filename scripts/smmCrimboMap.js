@@ -1,0 +1,275 @@
+'use strict';
+
+// Live map reader for Crimbo 2026 (Endless Hell Labyrinth, crimbo26.php).
+// Dual-mode: runs inside KoLmafia Rhino JS (`call smmCrimboMap.js [full|incremental]`)
+// and exports pure helpers for Node offline tests (`tests/smmCrimboMap-tests.cjs`).
+// Read-only against KoL: only fetches crimbo26.php and crimbo26.php?action=updates,
+// never spends turns, opens choices, or moves items.
+
+var GRID_SIZE = 1333;
+var GRID_CENTRE = 666;
+var ROOM_CODE_COUNT = 26 * 26 * 26;
+var UPDATE_OVERLAP = 50;
+var DEFAULT_MAX_PAGES = 200;
+var MAX_LOCK_HOPS = 100;
+var ELEMENTS = ['', 'physical', 'hot', 'cold', 'stench', 'spooky', 'sleaze'];
+
+function extractPageVar(page, name) {
+    if (typeof page !== 'string' || !page) return null;
+    var re = new RegExp('^\\s*var\\s+' + name + '\\s*=\\s*(.+?);\\s*(?://.*)?$', 'm');
+    var match = re.exec(page);
+    if (!match) return null;
+    try {
+        return JSON.parse(match[1]);
+    } catch (e) {
+        return null;
+    }
+}
+
+function decodeCoord(index) {
+    var idx = Number(index);
+    if (!isFinite(idx) || idx < 0 || Math.floor(idx) !== idx) return null;
+    var x = (idx % GRID_SIZE) - GRID_CENTRE;
+    var y = Math.floor(idx / GRID_SIZE) - GRID_CENTRE;
+    return { x: x, y: y, pos: x + ',' + y, distance: Math.sqrt(x * x + y * y) };
+}
+
+function isLocked(gate, towers) {
+    var current = Number(gate) || 0;
+    var visited = {};
+    var hops = 0;
+    while (current && hops < MAX_LOCK_HOPS) {
+        if (visited[current]) return true; // cyclic lock chain: fail closed
+        visited[current] = true;
+        var tower = towers ? towers[String(current)] : null;
+        if (!tower) return false;
+        if (!tower[1]) return true;
+        current = Number(tower[0]) || 0;
+        hops += 1;
+    }
+    return current !== 0;
+}
+
+function capitalize(word) {
+    if (!word) return '';
+    return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
+    if (!Array.isArray(row) || row.length < 6) return null;
+    var coord = decodeCoord(row[0]);
+    if (!coord) return null;
+    var element = ELEMENTS[(Number(row[1]) || 0) & 7] || '';
+    var code = Number(row[2]);
+    if (!element || !isFinite(code) || code < 0 || code >= ROOM_CODE_COUNT) return null;
+    var l0 = Math.floor(code / 676);
+    var l1 = Math.floor(code / 26) % 26;
+    var l2 = code % 26;
+    var list0 = words ? words[element + '_1'] : null;
+    var list1 = words ? words[element + '_2'] : null;
+    var list2 = words ? words.all_3 : null;
+    var w0 = list0 && list0[l0] ? String(list0[l0]) : '';
+    var w1 = list1 && list1[l1] ? String(list1[l1]) : '';
+    var w2 = list2 && list2[l2] ? String(list2[l2]) : '';
+    if (!w0 || !w1 || !w2) return null;
+    var gate = Number(row[5]) || 0;
+    if (isLocked(gate, towers)) return null;
+    var protoId = Number(row[3]) || 0;
+    var proto = protos && protos[String(protoId)] ? protos[String(protoId)] : null;
+    var poiKey = proto && proto.k ? String(proto.k) : '';
+    var poiTitle = row[4] ? String(row[4]).replace(/[\t\r\n]+/g, ' ').trim() : '';
+    var idxKey = String(row[0]);
+    var towerEntry = towers && towers[idxKey] ? towers[idxKey] : null;
+    return {
+        index: Number(row[0]),
+        pos: coord.pos,
+        x: coord.x,
+        y: coord.y,
+        distance: Math.round(coord.distance * 100) / 100,
+        element: element,
+        letters: String.fromCharCode(97 + l0) + String.fromCharCode(97 + l1) + String.fromCharCode(97 + l2),
+        name: 'The ' + capitalize(w0) + ' ' + capitalize(w1) + ' ' + capitalize(w2),
+        gate: gate,
+        proto: protoId,
+        poiKey: poiKey,
+        poiTitle: poiTitle,
+        spent: Boolean(spentMap && spentMap[idxKey]),
+        towerOpen: Boolean(towerEntry && towerEntry[1]),
+        towerUsed: Boolean(towersUsedMap && towersUsedMap[idxKey])
+    };
+}
+
+function toSetMap(arr) {
+    var map = {};
+    if (!Array.isArray(arr)) return map;
+    for (var i = 0; i < arr.length; i++) map[String(arr[i])] = true;
+    return map;
+}
+
+function applyUpdates(state, updates) {
+    if (!updates || typeof updates !== 'object') return false;
+    if (Array.isArray(updates.rooms)) {
+        for (var i = 0; i < updates.rooms.length; i++) {
+            var row = updates.rooms[i];
+            if (Array.isArray(row) && row.length >= 6) state.rows[String(row[0])] = row;
+        }
+    }
+    if (updates.protos && typeof updates.protos === 'object') {
+        var pkeys = Object.keys(updates.protos);
+        for (var p = 0; p < pkeys.length; p++) state.protos[pkeys[p]] = updates.protos[pkeys[p]];
+    }
+    if (updates.towers && typeof updates.towers === 'object') state.towers = updates.towers;
+    if (Array.isArray(updates.spent)) state.spent = toSetMap(updates.spent);
+    if (Array.isArray(updates.towersused)) state.towersUsed = toSetMap(updates.towersused);
+    var nextSeq = Number(updates.seq);
+    if (isFinite(nextSeq) && nextSeq > state.seq) state.seq = nextSeq;
+    return true;
+}
+
+function fetchMap(visitFn, options) {
+    var opts = options || {};
+    var maxPages = opts.maxPages > 0 ? opts.maxPages : DEFAULT_MAX_PAGES;
+    var since = opts.since > 0 ? Math.max(0, Number(opts.since) - UPDATE_OVERLAP) : 0;
+    var state = {
+        words: opts.words || null,
+        protos: opts.protos ? JSON.parse(JSON.stringify(opts.protos)) : {},
+        towers: opts.towers ? JSON.parse(JSON.stringify(opts.towers)) : {},
+        rows: opts.rows ? JSON.parse(JSON.stringify(opts.rows)) : {},
+        spent: opts.spent ? JSON.parse(JSON.stringify(opts.spent)) : {},
+        towersUsed: opts.towersUsed ? JSON.parse(JSON.stringify(opts.towersUsed)) : {},
+        seq: opts.since > 0 ? Number(opts.since) : 0
+    };
+
+    if (!state.words) {
+        var page = '';
+        try {
+            page = String(visitFn('crimbo26.php') || '');
+        } catch (e) {
+            return { ok: false, error: 'crimbo26.php request failed: ' + e.message, seq: state.seq, rooms: [] };
+        }
+        var live = extractPageVar(page, 'LIVE');
+        var words = extractPageVar(page, 'WORDS');
+        if (!live || !words) {
+            return { ok: false, error: 'crimbo26.php did not expose LIVE/WORDS JSON (maintenance or event closed)', seq: state.seq, rooms: [] };
+        }
+        state.words = words;
+        if (live.towers && typeof live.towers === 'object') state.towers = live.towers;
+        if (live.protos && typeof live.protos === 'object') {
+            var keys = Object.keys(live.protos);
+            for (var i = 0; i < keys.length; i++) state.protos[keys[i]] = live.protos[keys[i]];
+        }
+        since = 0;
+    }
+
+    var pages = 0;
+    var truncated = false;
+    for (;;) {
+        if (pages >= maxPages) {
+            truncated = true;
+            break;
+        }
+        pages += 1;
+        var raw = '';
+        try {
+            raw = String(visitFn('crimbo26.php?action=updates&since=' + since) || '');
+        } catch (e) {
+            return { ok: false, error: 'updates request failed at since=' + since + ': ' + e.message, seq: state.seq, rooms: [] };
+        }
+        var updates = null;
+        try {
+            updates = JSON.parse(raw);
+        } catch (e) {
+            return { ok: false, error: 'updates response was not valid JSON at since=' + since, seq: state.seq, rooms: [] };
+        }
+        if (!applyUpdates(state, updates)) {
+            return { ok: false, error: 'updates payload was empty at since=' + since, seq: state.seq, rooms: [] };
+        }
+        var nextSeq = Number(updates.seq);
+        if (!updates.more || !isFinite(nextSeq) || nextSeq <= since) break;
+        since = nextSeq;
+    }
+
+    var decoded = [];
+    var rowKeys = Object.keys(state.rows);
+    for (var r = 0; r < rowKeys.length; r++) {
+        var room = decodeRoom(state.rows[rowKeys[r]], state.words, state.protos, state.towers, state.spent, state.towersUsed);
+        if (room) decoded.push(room);
+    }
+    decoded.sort(function (a, b) { return a.index - b.index; });
+    return {
+        ok: true,
+        error: truncated ? 'pagination cap reached (' + maxPages + ' pages)' : '',
+        truncated: truncated,
+        pages: pages,
+        seq: state.seq,
+        rooms: decoded
+    };
+}
+
+function formatTsv(rooms) {
+    var lines = [];
+    for (var i = 0; i < rooms.length; i++) {
+        var r = rooms[i];
+        lines.push([
+            r.pos,
+            r.index,
+            r.x,
+            r.y,
+            r.distance,
+            r.element,
+            r.letters,
+            r.name,
+            r.poiKey,
+            r.poiTitle,
+            r.spent ? 'true' : 'false',
+            r.towerOpen ? 'true' : 'false',
+            r.towerUsed ? 'true' : 'false'
+        ].join('\t'));
+    }
+    return lines.join('\n') + (lines.length ? '\n' : '');
+}
+
+function main(argString) {
+    var k = require('kolmafia');
+    if (k.myId() <= 0) {
+        k.setProperty('_smm.crimbo.mapStatus', 'logged out');
+        return;
+    }
+    var arg = String(argString || '').trim().toLowerCase();
+    var result = fetchMap(function (url) { return k.visitUrl(url, false); }, {
+        maxPages: DEFAULT_MAX_PAGES,
+        since: arg === 'incremental' ? Number(k.getProperty('_smm.crimbo.mapSeq') || '0') : 0
+    });
+    if (!result.ok) {
+        k.setProperty('_smm.crimbo.mapStatus', 'error: ' + result.error);
+        k.print('smmCrimboMap: ' + result.error, 'orange');
+        return;
+    }
+    var path = 'smm-crimbo26-map-' + k.myId() + '.txt';
+    var ok = k.bufferToFile(formatTsv(result.rooms), path);
+    if (!ok) {
+        k.setProperty('_smm.crimbo.mapStatus', 'error: could not write ' + path);
+        k.print('smmCrimboMap: could not write ' + path, 'orange');
+        return;
+    }
+    k.setProperty('_smm.crimbo.mapEpoch', k.todayToString() + '-' + k.myAscensions());
+    k.setProperty('_smm.crimbo.mapSeq', String(result.seq));
+    k.setProperty('_smm.crimbo.mapStatus', result.truncated ? 'ok (truncated)' : 'ok');
+    k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms (seq ' + result.seq + ', ' + result.pages + ' page(s))', 'blue');
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        GRID_SIZE: GRID_SIZE,
+        GRID_CENTRE: GRID_CENTRE,
+        DEFAULT_MAX_PAGES: DEFAULT_MAX_PAGES,
+        extractPageVar: extractPageVar,
+        decodeCoord: decodeCoord,
+        isLocked: isLocked,
+        decodeRoom: decodeRoom,
+        applyUpdates: applyUpdates,
+        fetchMap: fetchMap,
+        formatTsv: formatTsv,
+        main: main
+    };
+}

@@ -240,6 +240,18 @@ int smmSpendBudget() {
 	return min(smmSpendAllowance(smmSpendNet(), smmSpendSpent(), smmSpendEffectiveOperating(), smmSpendDietPurchases(), smmSpendFraction()), my_meat());
 }
 
+// Liquid-Meat reserve floor for discretionary Display Case / Museum buys in
+// close.spend (smmSpendPortfolio). Scoped away from smmSpendBudget() so
+// positive-return operating tasks (e.g. yachtzee.access, crimbo.vapor, Pass 1)
+// are never starved while saving for non-negotiable event skillbooks (#370).
+int smmSpendMeatReserve() { return max(0, get_property("smm.spend.meatReserve").to_int()); }
+int smmSpendCollectionBudgetFrom(int budget, int meat, int reserve) {
+	return max(0, min(max(0, budget), max(0, meat) - max(0, reserve)));
+}
+int smmSpendCollectionBudget() {
+	return smmSpendCollectionBudgetFrom(smmSpendBudget(), my_meat(), smmSpendMeatReserve());
+}
+
 void smmSpendReport() {
 	if (!smmSpendStarted()) {
 		print("Spending: no opening Meat recorded today, so the budget is 0.", "orange");
@@ -1057,7 +1069,7 @@ void smmSpendPortfolio() {
   }
   offers[count(offers)]=offer;
  }
- SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,smmSpendBudget());
+ SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,smmSpendCollectionBudget());
  print("Spending: portfolio selected "+count(plan)+" actions from "+count(offers)+" verified quotes; listings contribute no spending allowance.","blue");
  try { foreach i, choice in plan {
   item it=choice.it;
@@ -1078,7 +1090,11 @@ void smmSpendPortfolio() {
   if (missing<=0 || (choice.whole && missing>choice.quantity)) continue;
   SmmSpendOffer buyOffer;
   buyOffer.it=it; buyOffer.limit=choice.limit; buyOffer.quantity=min(choice.quantity,missing);
-  if (choice.whole && buyOffer.quantity>smmSpendBudget()/choice.limit) continue;
+  int collectionBudget=smmSpendCollectionBudget();
+  if (choice.limit<=0 || collectionBudget<choice.limit) continue;
+  if (choice.whole && buyOffer.quantity>collectionBudget/choice.limit) continue;
+  if (!choice.whole) buyOffer.quantity=min(buyOffer.quantity,collectionBudget/choice.limit);
+  if (buyOffer.quantity<=0) continue;
   if (choice.whole) {
    SmmMallSupply supply=smmSpendCheckMallSupply(it,buyOffer.quantity,buyOffer.limit);
    if (smmSpendWholeGapBlocked(supply,buyOffer.quantity)) {

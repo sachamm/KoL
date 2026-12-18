@@ -27,16 +27,21 @@
 import <smmUtils.ash>
 import <smmValue.ash>
 import <smmDailyCore.ash>
+import <smmDailyHalloween.ash>
 import <smmSpend.ash>
 import <smmMuseumPolicy.ash>
 import <smmPricegun.ash>
 import <smmConfirm.ash>
 
 boolean smmDCSettings =
-	smmDDeclare("crimboVapor", "true", "during and after Crimbo 2026, get and use one chicken vapor a day (+5 adventures) when it costs less than 5 x valueOfAdventure")
-	&& smmDDeclare("crimboGrimoires", "true", "ask at the start of the run (default no) whether to read an owned spare Crimbo 2026 sin grimoire (Grimoire of Wrath); false never asks or reads")
-	&& smmDDeclare("crimboShop", "true", "Crimbo 2026: buy the 1-gem items at A Demonic Store with spare gems (missing gems from the mall at the price cap), and chicken vapor with spare rubies, within the daily sales caps")
-	&& smmDDeclare("crimboStore", "true", "Crimbo 2026: put Crimbo items in the Display Case up to the Museum target and list spare copies in the store within the daily sales caps");
+	smmDDeclare("crimboVapor", "true", "during and after Crimbo 2026, get and use one chicken vapor a day (+5 adventures) when it costs less than 5 x effective turn value")
+	&& smmDDeclare("crimboGrimoires", "true", "ask at the start of the run whether to read owned Crimbo 2026 sin grimoire copy #1 for its skill (non-negotiable skill goal); false never asks or reads")
+	&& smmDDeclare("crimboShop", "true", "Crimbo 2026: buy profitable/Museum items at A Demonic Store (1-gem, 10-gem, 100-gem rows and chicken vapor) respecting gem reserves and live mall prices")
+	&& smmDDeclare("crimboStore", "true", "Crimbo 2026: put Crimbo items in the Display Case up to the Museum target and list spare copies in the store within the daily sales caps")
+	&& smmDDeclare("crimboGemReserve", "0", "spare copies of each Hell gem kept in reserve for future high-tier Demonic Store unlocks (e.g. 1,000-gem rows)")
+	&& smmDDeclare("crimboFamiliarShackleSafe", "false", "set true only after verifying familiar shackle's blue-text downside does not impair combat familiars")
+	&& smmDDeclare("crimboSellPickaxe", "true", "auto-list spare Crimbonium pickaxe drops above the Museum target when mall_price >= 2,000,000")
+	&& smmDDeclare("crimboEarlyLiquidity", "true", "during Days 1-5 when lastDayVolume < 4, allow listing up to 5 spare copies/day of non-store-made drops");
 
 string kSmmDCVaporKey = "_smm.daily.crimboVapor";
 string kSmmDCGrimoiresOkKey = "_smm.daily.crimboGrimoiresOk";
@@ -74,29 +79,52 @@ string smmDCVaporBlock(boolean known, boolean on, boolean used, boolean usedHere
 	return "";
 }
 
-// Sin grimoire -> the skill it teaches. Only Wrath is known (2026-12-16);
-// the others' names are guesses and are skipped until KoLmafia knows them.
+// Sin grimoire -> the skill it teaches (explicit verified 7-book map, KoLmafia PR #4036).
+// Books not yet added to KoLmafia are skipped safely via exact-name lookup.
 string [string] smmDCGrimoires() {
 	string [string] books;
-	foreach i, sin in split_string("Wrath,Greed,Lust,Pride,Sloth,Envy,Gluttony", ",")
-		books["Grimoire of " + sin] = sin + " Enthusiast";
+	books["Grimoire of Wrath"] = "Wrath Enthusiast";
+	books["Grimoire of Gluttony"] = "Gluttony Enthusiast";
+	books["Grimoire of Sloth"] = "Sloth Enthusiast";
+	books["Grimoire of Greed"] = "Greed Enthusiast";
+	books["Grimoire of Lust"] = "Lust Enthusiast";
+	books["Grimoire of Envy"] = "Envy Enthusiast";
+	books["Grimoire of Pride"] = "Pride Enthusiast";
 	return books;
 }
 
 // Why a grimoire is not read, "" when it is.
+// Copy #1 is always eligible to read for its non-negotiable skill (and yields
+// the untradeable (used) book for the Display Case); spare is retained in the
+// signature for compatibility (#370).
 string smmDCGrimoireBlock(boolean known, boolean haveSkill, int owned, int spare) {
 	if (!known) return "not known to this KoLmafia";
 	if (haveSkill) return "skill already known";
 	if (owned <= 0) return "none owned";
-	if (spare <= 0) return "every copy is kept for the Museum";
 	return "";
+}
+
+// Multi-book approval check: kSmmDCGrimoiresOkKey stores a '|'-delimited list
+// of exact approved book names (so multiple newly bought Grimoires are all
+// read in one Phase 1 run before diet). Bare "true" never matches.
+boolean smmDCGrimoireApproved(string book, string okList) {
+	if (book == "" || okList == "" || okList == "false") return false;
+	foreach i, part in split_string(okList, "\\|")
+		if (part == book) return true;
+	return false;
+}
+
+// Keep unread Grimoire copy #1 in inventory (do not deposit to Display Case)
+// until its skill is learned (#370).
+boolean smmDCGrimoireDepositKeep(string name, boolean haveSkill, int owned) {
+	return (smmDCGrimoires() contains name) && !haveSkill && owned <= 1;
 }
 
 // ---------------------------------------------------------------------------
 // The game reads
 
-// Exact names only: to_item and to_skill match fuzzily, and some of these
-// names are guesses or newer than the KoLmafia that runs them.
+// Exact names only: to_item/to_skill/to_effect/to_monster match fuzzily, and
+// Crimbo 2026 entities are newer than the pinned KoLmafia r29462 used by CI.
 item smmDCItem(string name) {
 	item it = name.to_item();
 	return it != $item[none] && it.name.to_lower_case() == name.to_lower_case() ? it : $item[none];
@@ -105,10 +133,37 @@ skill smmDCSkill(string name) {
 	skill sk = name.to_skill();
 	return sk != $skill[none] && sk.name.to_lower_case() == name.to_lower_case() ? sk : $skill[none];
 }
+effect smmDCEffect(string name) {
+	effect ef = name.to_effect();
+	return ef != $effect[none] && ef.name.to_lower_case() == name.to_lower_case() ? ef : $effect[none];
+}
+monster smmDCMonster(string name) {
+	monster m = name.to_monster();
+	return m != $monster[none] && m.name.to_lower_case() == name.to_lower_case() ? m : $monster[none];
+}
 
 int smmDCTurnValue() {
 	int voa = get_property("valueOfAdventure").to_int();
 	return voa > 0 ? voa : kTurnValue;
+}
+
+// Single canonical turn hurdle: max(valueOfAdventure, crimboStopValue),
+// raised to Halloween block/5 (~9,500) on active Halloween days (#370).
+int smmDCEffectiveTurnValueFrom(int voa, int stopValue, boolean halloweenOn, float blockValue) {
+	int base = max(max(0, voa), max(0, stopValue));
+	if (halloweenOn && blockValue > 0) return max(base, (blockValue / 5.0).to_int());
+	return base;
+}
+
+int smmDCEffectiveTurnValue() {
+	boolean hallo = isHalloween() && smmDHDayOn() && smmDHReady() == "";
+	return smmDCEffectiveTurnValueFrom(smmDCTurnValue(), smmDSettingInt("crimboStopValue"), hallo, hallo ? smmDHBlockValue() : 0.0);
+}
+
+// Late-event chicken vapor stockpile check (Dec 26-28): true when 10 rubies
+// cost at most 80% of 5 effective turns.
+boolean smmDCVaporStockpileWorth(int rubyMallPrice, int turnValue) {
+	return rubyMallPrice > 0 && turnValue > 0 && kSmmDCRubiesPerVapor * rubyMallPrice <= 0.80 * kSmmDCVaporAdventures * turnValue;
 }
 
 // A Demonic Store's rows today (one request, only when it is needed).
@@ -137,8 +192,10 @@ string smmDCVaporReady() {
 boolean smmDCVaporDone() { return get_property("_chickenVaporUsed") == "true" || smmDGet(kSmmDCVaporKey) == smmDEpoch(); }
 
 // One way to a usable copy: true when there is one in inventory that this
-// way may use (a spare copy, or one it just bought).
-boolean smmDCVaporAcquire(string way, item vapor) {
+// way may use (a spare copy, or one it just bought). Positive-ROI mall buy
+// (< 5 * V_turn and within smmPriceCap) is explicitly exempt from morning
+// smmSpendBudget() <= 0 stall per Rule 1 of docs/aftercore-goals.md (#370).
+boolean smmDCVaporAcquire(string way, item vapor, int turnValue) {
 	if (way == "owned") return item_amount(vapor) > 0;
 	int before = item_amount(vapor);
 	if (way == "rubies") {
@@ -146,7 +203,13 @@ boolean smmDCVaporAcquire(string way, item vapor) {
 		coinmaster store = "A Demonic Store".to_coinmaster();
 		return store != $coinmaster[none] && buy(store, 1, vapor) && item_amount(vapor) > before;
 	}
-	if (way == "mall") return smmSpendGuardedBuy(1, vapor, 0, "chicken vapor: +5 adventures") > 0 && item_amount(vapor) > before;
+	if (way == "mall") {
+		float average = smmSpendAveragePrice(vapor);
+		int cap = min(average > 0 ? smmPriceCap(average) : 0, kSmmDCVaporAdventures * max(0, turnValue) - 1);
+		int price = mall_price(vapor);
+		if (cap <= 0 || price <= 0 || price > cap || my_meat() < price) return false;
+		return buy(1, vapor, cap) > 0 && item_amount(vapor) > before;
+	}
 	return false;
 }
 
@@ -155,8 +218,9 @@ void smmDCVapor() {
 	item vapor = smmDCItem("chicken vapor");
 	item ruby = smmDCItem("Hell ruby");
 	float [string] costs = smmDCVaporCosts(vapor, ruby);
-	int worth = kSmmDCVaporAdventures * smmDCTurnValue();
-	string way = smmDCVaporWay(costs, smmDCTurnValue());
+	int turnVal = smmDCEffectiveTurnValue();
+	int worth = kSmmDCVaporAdventures * turnVal;
+	string way = smmDCVaporWay(costs, turnVal);
 	if (way == "") {
 		smmDLog(task, "NOTE", "no chicken vapor today: owned " + costs["owned"].to_int() + ", 10 rubies " + costs["rubies"].to_int()
 			+ ", mall cap " + costs["mall"].to_int() + " (-1 is none), against " + worth + " for 5 adventures");
@@ -166,10 +230,10 @@ void smmDCVapor() {
 	// try the ways cheapest first; a way that fails is dropped and the next one tried
 	string source = "";
 	while (way != "") {
-		if (smmDCVaporAcquire(way, vapor)) { source = way; break; }
+		if (smmDCVaporAcquire(way, vapor, turnVal)) { source = way; break; }
 		smmDLog(task, "NOTE", "chicken vapor by " + way + " failed");
 		remove costs[way];
-		way = smmDCVaporWay(costs, smmDCTurnValue());
+		way = smmDCVaporWay(costs, turnVal);
 	}
 	// decided for today either way: a rerun must not buy another one
 	smmDSet(kSmmDCVaporKey, smmDEpoch());
@@ -184,47 +248,54 @@ void smmDCVapor() {
 	if (!used) smmDTaskProblem = "using chicken vapor (" + source + ") failed";
 }
 
-// A sin grimoire that could be read now (known, skill unknown, a spare copy
-// in inventory), "" when none.
-string smmDCGrimoireToRead() {
+// All unread sin grimoires currently in inventory (copy #1 always eligible).
+string [int] smmDCGrimoiresToRead() {
+	string [int] found;
 	string [string] books = smmDCGrimoires();
 	foreach name, skillName in books {
 		item book = smmDCItem(name);
 		skill sk = smmDCSkill(skillName);
 		boolean known = book != $item[none] && sk != $skill[none];
-		if (smmDCGrimoireBlock(known, known && have_skill(sk), known ? item_amount(book) : 0,
-				known && item_amount(book) > 0 ? smmMuseumSpareCopies(book) : 0) == "")
-			return name;
+		if (smmDCGrimoireBlock(known, known && have_skill(sk), known ? item_amount(book) : 0, 1) == "")
+			found[count(found)] = name;
 	}
-	return "";
+	return found;
 }
 
-// Why no grimoire is read, "" when one is. A copy sells for tens of millions,
-// so reading needs today's yes from ask.crimbo, which names the one book.
+string smmDCGrimoireToRead() {
+	string [int] found = smmDCGrimoiresToRead();
+	return count(found) > 0 ? found[0] : "";
+}
+
+// Why no grimoire is read, "" when at least one approved unread book is held.
 string smmDCGrimoiresReadyFrom(boolean on, string candidate, string ok) {
 	if (!on) return "smm.daily.crimboGrimoires is false";
-	if (candidate == "") return "no unread spare sin grimoire";
-	if (ok != candidate) return "not allowed today: ask.crimbo got no yes for reading " + candidate;
+	if (candidate == "") return "no unread sin grimoire";
+	if (!smmDCGrimoireApproved(candidate, ok)) return "not allowed today: ask.crimbo got no yes for reading " + candidate;
 	return "";
 }
 
 string smmDCGrimoiresReady() {
 	if (!smmDSettingBool("crimboGrimoires")) return smmDCGrimoiresReadyFrom(false, "", "");
-	return smmDCGrimoiresReadyFrom(true, smmDCGrimoireToRead(), smmDGet(kSmmDCGrimoiresOkKey));
+	string ok = smmDGet(kSmmDCGrimoiresOkKey);
+	string [int] candidates = smmDCGrimoiresToRead();
+	if (count(candidates) == 0) return smmDCGrimoiresReadyFrom(true, "", ok);
+	foreach i, name in candidates
+		if (smmDCGrimoireApproved(name, ok)) return "";
+	return smmDCGrimoiresReadyFrom(true, candidates[0], ok);
 }
 
-boolean smmDCGrimoiresDone() { return smmDCGrimoireToRead() == ""; }
+boolean smmDCGrimoiresDone() { return count(smmDCGrimoiresToRead()) == 0; }
 
 void smmDCReadGrimoires() {
 	string approved = smmDGet(kSmmDCGrimoiresOkKey);
 	string [string] books = smmDCGrimoires();
 	foreach name, skillName in books {
-		if (name != approved) continue; // ask.crimbo's yes names one book; the ready check says why
+		if (!smmDCGrimoireApproved(name, approved)) continue;
 		item book = smmDCItem(name);
 		skill sk = smmDCSkill(skillName);
 		boolean known = book != $item[none] && sk != $skill[none];
-		if (smmDCGrimoireBlock(known, known && have_skill(sk), known ? item_amount(book) : 0,
-				known && item_amount(book) > 0 ? smmMuseumSpareCopies(book) : 0) != "")
+		if (smmDCGrimoireBlock(known, known && have_skill(sk), known ? item_amount(book) : 0, 1) != "")
 			continue;
 		boolean used = use(1, book);
 		smmDLog("crimbo.grimoires", "NOTE", "read " + name + ": " + (have_skill(sk) ? "learned " : "did not learn ") + skillName);
@@ -280,17 +351,24 @@ SmmDCMarket smmDCParseMarket(string text, int id) {
 	return market;
 }
 
-// The plan's valuation rule. 0 when nothing is known.
-float smmDCRuleValue(SmmDCMarket market, boolean pickaxe) {
+// The plan's valuation rule with stale-market guard: if live mall_price is
+// below 70% of Pricegun's last-day average, substitute live mall_price (#370).
+float smmDCRuleValueWithMall(SmmDCMarket market, boolean pickaxe, int liveMall) {
 	float day = market.lastDay > 0 ? market.lastDay : market.overall;
-	if (pickaxe) return 0.9 * day;
+	if (liveMall > 0 && (day <= 0 || liveMall < 0.70 * day)) day = liveMall;
+	if (pickaxe) return 0.9 * max(0.0, day);
 	float low = day;
 	if (market.median > 0 && (low <= 0 || market.median < low)) low = market.median;
+	if (liveMall > 0 && (low <= 0 || liveMall < low)) low = liveMall;
 	return 0.7 * max(0.0, low);
 }
 
+float smmDCRuleValue(SmmDCMarket market, boolean pickaxe) {
+	return smmDCRuleValueWithMall(market, pickaxe, 0);
+}
+
 // The asking price of a spare copy: the lower of the last-day average and
-// the median, never under the valuation of the day it was first listed.
+// the median, never under floor (0 for rolling market ask).
 int smmDCListPrice(SmmDCMarket market, int floor) {
 	float day = market.lastDay > 0 ? market.lastDay : market.overall;
 	float low = day;
@@ -299,12 +377,16 @@ int smmDCListPrice(SmmDCMarket market, int floor) {
 	return max(max(0, floor), low.to_int());
 }
 
-int smmDCSalesCap(int lastDayVolume, boolean storeMade) {
+int smmDCSalesCap(int lastDayVolume, boolean storeMade, boolean earlyLiquidity) {
+	if (earlyLiquidity && !storeMade && lastDayVolume < 4) return 5;
 	int cap = max(1, lastDayVolume / 4);
 	return storeMade ? min(3, cap) : cap;
 }
+int smmDCSalesCap(int lastDayVolume, boolean storeMade) {
+	return smmDCSalesCap(lastDayVolume, storeMade, false);
+}
 
-// A Demonic Store's 1-gem rows (KoLmafia shoprows): item -> the gem it costs.
+// A Demonic Store's 1-gem, 10-gem, and Day 3 100-gem rows (KoLmafia PR #4044).
 string [string] smmDCOneGemRows() {
 	string [string] rows;
 	rows["torment jacks"] = "Hell diamond";
@@ -315,6 +397,47 @@ string [string] smmDCOneGemRows() {
 	rows["slimy hand"] = "Hell amethyst";
 	return rows;
 }
+string [string] smmDCTenGemRows() {
+	string [string] rows;
+	rows["deviled ham"] = "Hell diamond";
+	rows["chicken vapor"] = "Hell ruby";
+	rows["bloodsicle"] = "Hell sapphire";
+	rows["bottle of Lacryma Diaboli"] = "Hell emerald";
+	rows["absent turkey"] = "Hell hematite";
+	rows["virgin sex on the beach"] = "Hell amethyst";
+	return rows;
+}
+string [string] smmDCHundredGemRows() {
+	string [string] rows;
+	rows["familiar shackle"] = "Hell diamond";
+	rows["charred marionette"] = "Hell ruby";
+	rows["snow devil"] = "Hell sapphire";
+	rows["Emetize-Me Emily"] = "Hell emerald";
+	rows["Madness Ball"] = "Hell hematite";
+	rows["crusty sock monkey"] = "Hell amethyst";
+	return rows;
+}
+
+// Arbitrage craft gate (10-gem & 100-gem): require 15% safety margin checked
+// against live mall_price on both the output and the gem (#370).
+boolean smmDCArbitrageOk(float itemRuleValue, int itemMallPrice, int gemCount, float gemRuleValue, int gemMallPrice) {
+	if (gemCount <= 0) return false;
+	float outVal = itemRuleValue;
+	if (itemMallPrice > 0 && (outVal <= 0 || 0.70 * itemMallPrice < outVal)) outVal = 0.70 * itemMallPrice;
+	float gemCost = max(gemRuleValue, gemMallPrice > 0 ? gemMallPrice.to_float() : 0.0);
+	return outVal > 0 && gemCost > 0 && outVal > gemCount * gemCost * 1.15;
+}
+
+// Utility / Museum copy #1: craft iff gem cost <= live mall price.
+boolean smmDCCraftBeatsMall(int gemCount, float gemValue, int itemMallPrice) {
+	if (gemCount <= 0 || gemValue <= 0) return false;
+	return itemMallPrice <= 0 || gemCount * gemValue <= itemMallPrice;
+}
+
+// Auto-sell spare Crimbonium pickaxes above Museum target when mall >= 2M.
+boolean smmDCPickaxeListOk(boolean sellPickaxe, int mallPrice) {
+	return sellPickaxe && mallPrice >= 2000000;
+}
 
 // Copies of a store item to make today: the Museum still needs `gap`, and the
 // sales cap allows `cap` a day, less what was already made today.
@@ -322,21 +445,37 @@ int smmDCMakeToday(int gap, int cap, int madeToday) {
 	return max(0, max(0, gap) + max(0, cap) - max(0, madeToday));
 }
 
-// Crimbo 2026 items for the Display Case and the store. sell=false: kept in
-// the case and sold by hand above the target (rare or untradeable).
-boolean [string] smmDCHandSold() {
-	return $strings[Crimbonium pickaxe, Grimoire of Wrath, infernal jigsaw puzzle piece, Helletite ring, Helletite earrings, Helletite choker, shard of Helletite];
+// Crimbo 2026 items kept out of automated listing (all 7 unread & (used)
+// Grimoires, jigsaw pieces, Helletite gear/shards, and pickaxes when
+// crimboSellPickaxe is false).
+boolean [string] smmDCHandSold(boolean sellPickaxe) {
+	boolean [string] kept;
+	foreach it in $strings[infernal jigsaw puzzle piece, Helletite ring, Helletite earrings, Helletite choker, shard of Helletite]
+		kept[it] = true;
+	if (!sellPickaxe) kept["Crimbonium pickaxe"] = true;
+	foreach name in smmDCGrimoires() {
+		kept[name] = true;
+		kept[name + " (used)"] = true;
+	}
+	return kept;
 }
+boolean [string] smmDCHandSold() { return smmDCHandSold(smmDSettingBool("crimboSellPickaxe")); }
+
 string [int] smmDCItemNames() {
 	string [int] names;
 	foreach i, name in split_string("Crimbonium pickaxe,Hell diamond,Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,"
 		+ "torment jacks,deviled ham,smoldering fireball,chicken vapor,ice-cold bath bomb,bloodsicle,can of Stinky String,bottle of Lacryma Diaboli,"
-		+ "cursed top,absent turkey,slimy hand,virgin sex on the beach,shard of Helletite,Hell nostril,sinful perfume,abandoned beer,rickety shackles,"
+		+ "cursed top,absent turkey,slimy hand,virgin sex on the beach,familiar shackle,charred marionette,snow devil,Emetize-Me Emily,Madness Ball,"
+		+ "crusty sock monkey,shard of Helletite,Hell nostril,sinful perfume,abandoned beer,rickety shackles,"
 		+ "desk flask,model fortress,charred bunting,stophenge,ice cube from Hell,delousing powder,Hell newspaper,pamphlet of banishing,old infernal key,"
 		+ "accursed fruit,unused birthday cupcake,warm toilet hooch,infernal chisel,tortured egg,infernal lightning rod,slightly-burned popcorn,"
 		+ "twice-burned ashes,old infernal lockbox,accursed flour,infernal xylophone mallet,ultraconcentrated patchouli oil,blood of the damned,"
+		+ "crystal cocoa,crown of Hell,scepter of Hell,demonhorn cap,"
+		+ "Proclamation of Hell's Toasty Fire,Proclamation of Hell's Frigid Wastes,Proclamation of Hell's Foulest Pits,Proclamation of Hell's Bleakest Expanses,Proclamation of Hell's Depraved Depths,"
 		+ "Hellforged belt buckle,Hellflame belt buckle,Hellfrost belt buckle,Hellbarf belt buckle,Hellscream belt buckle,Hellsmut belt buckle,"
-		+ "Grimoire of Wrath,Lilith's pudding,infernal jigsaw puzzle piece,single pomegranate seed,shot of pomegranate schnapps,"
+		+ "Grimoire of Wrath,Grimoire of Wrath (used),Grimoire of Gluttony,Grimoire of Gluttony (used),Grimoire of Sloth,Grimoire of Sloth (used),"
+		+ "Grimoire of Greed,Grimoire of Greed (used),Grimoire of Lust,Grimoire of Lust (used),Grimoire of Envy,Grimoire of Envy (used),"
+		+ "Grimoire of Pride,Grimoire of Pride (used),Lilith's pudding,infernal jigsaw puzzle piece,single pomegranate seed,shot of pomegranate schnapps,"
 		+ "Helletite ring,Helletite earrings,Helletite choker", ",")
 		names[count(names)] = name;
 	return names;
@@ -352,9 +491,11 @@ SmmDCMarket smmDCMarket(item it) {
 }
 float smmDCValue(item it) {
 	if (it == $item[none] || !it.tradeable) return 0;
-	return smmDCRuleValue(smmDCMarket(it), it.name == "Crimbonium pickaxe");
+	return smmDCRuleValueWithMall(smmDCMarket(it), it.name == "Crimbonium pickaxe", mall_price(it));
 }
-int smmDCCap(item it, boolean storeMade) { return smmDCSalesCap(smmDCMarket(it).lastDayVolume, storeMade); }
+int smmDCCap(item it, boolean storeMade) {
+	return smmDCSalesCap(smmDCMarket(it).lastDayVolume, storeMade, smmDSettingBool("crimboEarlyLiquidity"));
+}
 
 // Copies the Museum still needs held (case plus inventory short of the
 // target); 3 copies for an item with no ranking snapshot yet.
@@ -382,6 +523,7 @@ int smmDCMakeWant(item it, string madeKey) {
 	return smmDCMakeToday(smmDGet(targetKey).to_int(), 0, smmDGet(madeKey).to_int());
 }
 
+string kSmmDCShopEarlyKey = "_smm.daily.crimboShopEarly";
 string kSmmDCShopKey = "_smm.daily.crimboShop";
 
 string smmDCShopReady() {
@@ -391,12 +533,37 @@ string smmDCShopReady() {
 	if (!is_accessible(store)) return "A Demonic Store is not open: " + inaccessible_reason(store);
 	return "";
 }
+boolean smmDCShopEarlyDone() { return smmDGet(kSmmDCShopEarlyKey) == smmDEpoch(); }
 boolean smmDCShopDone() { return smmDGet(kSmmDCShopKey) == smmDEpoch(); }
 
-// One spare gem in inventory, from the mall at the price cap when none is
-// spare and the item is worth more. False when there is none to spend.
+int smmDCGemReserve() { return max(0, smmDSettingInt("crimboGemReserve")); }
+int smmDCSpareGemsAboveReserve(item gem) {
+	if (gem == $item[none]) return 0;
+	return max(0, min(item_amount(gem), smmMuseumSpareCopies(gem)) - smmDCGemReserve());
+}
+
+// Phase 2 early utility pass (nobuy, owned spare gems only): acquire verified
+// immediate-use gear (familiar shackle only once its downside is verified safe).
+void smmDCShopEarly() {
+	string task = "crimbo.shop.early";
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	item shackle = smmDCItem("familiar shackle");
+	item diamond = smmDCItem("Hell diamond");
+	if (smmDSettingBool("crimboFamiliarShackleSafe") && shackle != $item[none] && diamond != $item[none]
+			&& available_amount(shackle) + display_amount(shackle) == 0 && sells_item(store, shackle)
+			&& smmDCSpareGemsAboveReserve(diamond) >= 100
+			&& smmDCCraftBeatsMall(100, smmDCValue(diamond), mall_price(shackle))) {
+		int before = item_amount(shackle);
+		if (buy(store, 1, shackle) && item_amount(shackle) > before)
+			smmDLog(task, "NOTE", "crafted familiar shackle from 100 spare Hell diamonds");
+	}
+	smmDSet(kSmmDCShopEarlyKey, smmDEpoch());
+}
+
+// One spare gem in inventory (above crimboGemReserve), from the mall at the
+// price cap when none is spare and the item is worth more. False when none.
 boolean smmDCSpareGem(item gem, float worth, string why) {
-	if (item_amount(gem) > 0 && smmMuseumSpareCopies(gem) > 0) {
+	if (smmDCSpareGemsAboveReserve(gem) > 0) {
 		float value = smmDCValue(gem);
 		return value > 0 && value < worth; // an unpriced gem is not spent
 	}
@@ -410,7 +577,7 @@ boolean smmDCSpareGem(item gem, float worth, string why) {
 }
 
 void smmDCShop() {
-	string task = "crimbo.shop";
+	string task = "crimbo.shop.close";
 	coinmaster store = "A Demonic Store".to_coinmaster();
 	string [string] rows = smmDCOneGemRows();
 	foreach name, gemName in rows {
@@ -433,21 +600,41 @@ void smmDCShop() {
 		}
 		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " (worth " + worth.to_int() + " each) from " + gemName);
 	}
-	// chicken vapor to sell: 10 spare rubies for a copy worth more
+	// chicken vapor to sell: 10 spare rubies (above reserve) with 15% margin
 	item vapor = smmDCItem("chicken vapor");
 	item ruby = smmDCItem("Hell ruby");
 	if (vapor != $item[none] && ruby != $item[none] && sells_item(store, vapor) && smmDCValue(ruby) > 0) {
 		string madeKey = "_smm.daily.crimboMade." + vapor.to_int();
 		int want = smmDCMakeWant(vapor, madeKey);
 		int made = 0;
-		while (made < want && smmMuseumSpareCopies(ruby) >= kSmmDCRubiesPerVapor && item_amount(ruby) >= kSmmDCRubiesPerVapor
-				&& kSmmDCRubiesPerVapor * smmDCValue(ruby) < smmDCValue(vapor)) {
+		while (made < want && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor
+				&& smmDCArbitrageOk(smmDCValue(vapor), mall_price(vapor), kSmmDCRubiesPerVapor, smmDCValue(ruby), mall_price(ruby))) {
 			int before = item_amount(vapor);
 			if (!buy(store, 1, vapor) || item_amount(vapor) <= before) break; // once a day, or not today
 			made += 1;
 			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
 		}
 		if (made > 0) smmDLog(task, "NOTE", "made " + made + " chicken vapor from rubies to sell");
+	}
+	// Day 3 100-gem offhands: Museum gap first (argmin craft vs mall), then at
+	// most 1 unsold arbitrage copy using owned spare gems only with 15% margin.
+	foreach name, gemName in smmDCHundredGemRows() {
+		item it = smmDCItem(name);
+		item gem = smmDCItem(gemName);
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		float gemVal = smmDCValue(gem);
+		int itemMall = mall_price(it);
+		if (smmDCMuseumGap(it) > 0 && smmDCSpareGemsAboveReserve(gem) >= 100 && smmDCCraftBeatsMall(100, gemVal, itemMall)) {
+			int before = item_amount(it);
+			if (buy(store, 1, it) && item_amount(it) > before)
+				smmDLog(task, "NOTE", "made 1 " + name + " for Museum from 100 spare " + gemName);
+		}
+		if (shop_amount(it) < 1 && smmDCSpareGemsAboveReserve(gem) >= 100
+				&& smmDCArbitrageOk(smmDCValue(it), itemMall, 100, gemVal, mall_price(gem))) {
+			int before = item_amount(it);
+			if (buy(store, 1, it) && item_amount(it) > before)
+				smmDLog(task, "NOTE", "made 1 " + name + " for arbitrage from 100 spare " + gemName);
+		}
 	}
 	smmDSet(kSmmDCShopKey, smmDEpoch());
 }
@@ -482,26 +669,33 @@ string smmDCPriceBlock(int price, int mallPrice) {
 
 void smmDCStore() {
 	string task = "crimbo.store";
-	boolean [string] handSold = smmDCHandSold();
+	boolean sellPickaxe = smmDSettingBool("crimboSellPickaxe");
+	boolean [string] handSold = smmDCHandSold(sellPickaxe);
 	boolean [string] storeMade = { "chicken vapor": true };
+	string [string] grimoires = smmDCGrimoires();
 	foreach row in smmDCOneGemRows() storeMade[row] = true;
+	foreach row in smmDCHundredGemRows() storeMade[row] = true;
 	foreach i, name in smmDCItemNames() {
 		item it = smmDCItem(name);
 		if (it == $item[none] || item_amount(it) == 0) continue;
-		int deposit = smmMuseumDepositAmount(it);
+		// Never deposit unread Grimoire copy #1 to Display Case before its skill is learned (#370).
+		boolean keepUnread = false;
+		if (grimoires contains name) {
+			skill sk = smmDCSkill(grimoires[name]);
+			keepUnread = smmDCGrimoireDepositKeep(name, sk != $skill[none] && have_skill(sk), item_amount(it));
+		}
+		int deposit = keepUnread ? 0 : smmMuseumDepositAmount(it);
 		if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		if (handSold contains name || !it.tradeable) continue;
+		int mallPrice = mall_price(it);
+		if (name == "Crimbonium pickaxe" && !smmDCPickaxeListOk(sellPickaxe, mallPrice)) continue;
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
 		int list = smmDCListToday(min(item_amount(it), smmMuseumSpareCopies(it)), smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), shop_amount(it));
 		if (list <= 0) continue;
-		string floorKey = "smm.daily.crimboListFloor." + it.to_int();
-		boolean firstListing = get_property(floorKey) == "";
-		int listFloor = firstListing ? smmDCValue(it).to_int() : get_property(floorKey).to_int();
-		if (firstListing && listFloor <= 0) continue; // no price yet: the first listing waits for one
-		int price = smmDCListPrice(smmDCMarket(it), listFloor);
+		// Rolling market ask (no permanent Day-2 crimboListFloor that strands drops unsold, #370).
+		int price = smmDCListPrice(smmDCMarket(it), 0);
 		if (price <= 0) continue;
-		int mallPrice = mall_price(it);
-		string block = smmDCPriceBlock(firstListing ? min(price, listFloor) : price, mallPrice);
+		string block = smmDCPriceBlock(price, mallPrice);
 		if (block != "") {
 			smmDLog(task, "NOTE", "did not list " + name + " at " + price + ": " + block);
 			continue;
@@ -511,7 +705,6 @@ void smmDCStore() {
 			smmDLog(task, "NOTE", "could not list " + list + " " + name + " at " + price);
 			continue;
 		}
-		if (firstListing) set_property(floorKey, listFloor.to_string()); // kept only once a listing succeeded
 		smmDSet(listedKey, (smmDGet(listedKey).to_int() + list).to_string());
 		smmDLog(task, "NOTE", "listed " + list + " " + name + " at " + price);
 	}

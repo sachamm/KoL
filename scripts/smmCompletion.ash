@@ -1666,13 +1666,21 @@ void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 // the locket on. It sits in phase 6, after garbo, so garbo's own use of the
 // fax (if any) comes first and the change is fought at once.
 
-// Monsters any zone the sweep may enter could show.
+// Monsters any zone the sweep may enter could show. Live Crimbo 2026 monsters
+// are also marked reachable while Crimbo Island is active so completion.fax
+// never wastes a clan fax on a monster crimbo.freekills is sweeping (#370).
 boolean [monster] smmCReachable() {
 	boolean [monster] seen;
 	foreach place in $locations[] {
 		if (place == $location[none] || smmCZoneSkip(place) != "" || !can_adventure(place)) continue;
 		foreach foe, rate in appearance_rates(place)
 			if (rate > 0.0) seen[foe] = true;
+	}
+	location crimboLab = "Endless Hell Labyrinth".to_location();
+	if (crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
+		foreach i, foe in get_monsters(crimboLab) seen[foe] = true;
+		monster horned = "1-Horned Demon".to_monster();
+		if (horned != $monster[none] && horned.name.to_lower_case() == "1-horned demon") seen[horned] = true;
 	}
 	return seen;
 }
