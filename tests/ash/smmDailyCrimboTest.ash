@@ -250,7 +250,8 @@ void main() {
 	check(count(piles) == 4 && piles[0].giant && piles[3].pos == "100,0" && piles[2].pos == "800,0" && piles[2].element == "hot", "piles: unspent only, worth-most first, veins left out");
 	check(smmDCLWorthPiles(piles, 22500) == 2, "a Giant Vein counts once; a near pile under the turn value does not count");
 	check(count(smmDCLPilesFrom(pileRows, true, gemValues)) == 2, "the Giant Vein is skipped once tried today");
-	check(smmDCLCap(50, 120) == 170 && smmDCLCap(50, -3) == 50, "the day's cap is crimboTurns plus the pile turns");
+	check(smmDCLCap(50, 30, 120) == 200 && smmDCLCap(50, 0, -3) == 50, "the day's cap is crimboTurns plus pile turns spent plus piles still worth a turn");
+	check(smmDCLOtherBudget(100, 50, 80, 60) == 30 && smmDCLOtherBudget(10, 50, 0, 0) == 10 && smmDCLOtherBudget(100, 0, 40, 40) == 0, "veins and rooms never spend more than crimboTurns of their own");
 	SmmDCLRoom [int] dupRooms;
 	dupRooms[0] = new SmmDCLRoom("10,0", "The Quiet Sacrifice Nursery", "physical");
 	dupRooms[1] = new SmmDCLRoom("11,0", "The Ancient Blood Nursery", "physical");

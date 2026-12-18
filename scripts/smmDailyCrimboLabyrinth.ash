@@ -588,7 +588,7 @@ SmmDCLRoom [int] smmDCLExecutableRooms() {
 // Vein of Gems can be mined once a day. Both come from the live map only.
 
 string kSmmDCLGiantKey = "_smm.daily.crimboGiantVein"; // the Giant Vein was tried today
-string kSmmDCLPileCapKey = "_smm.daily.crimboPileCap"; // pile turns added to crimboTurns today
+string kSmmDCLPileSpentKey = "_smm.daily.crimboPileSpent"; // adventures spent on piles today
 
 record SmmDCLPile {
 	string pos;
@@ -628,7 +628,9 @@ SmmDCLPile [int] smmDCLExecutablePiles() {
 	SmmDCLPile [int] none;
 	if (!smmDCLHasLiveMap()) return none;
 	boolean any = false; // no price lookups unless the map has a pile
-	foreach pos, row in smmDCLMapRows() if (!row.spent && (row.poiKey == "trial" || row.poiKey == "gembonanza")) { any = true; break; }
+	boolean giantTried = smmDGet(kSmmDCLGiantKey) == "true";
+	foreach pos, row in smmDCLMapRows()
+		if (!row.spent && ((row.poiKey == "gembonanza" && !giantTried) || (row.poiKey == "trial" && smmDCLPileElement(row.poiTitle) != ""))) { any = true; break; }
 	if (!any) return none;
 	float [string] gemValues;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = smmDCLGemValue(elem);
@@ -650,23 +652,24 @@ int smmDCLWorthPiles(SmmDCLPile [int] piles, float stopFloor) {
 	return n;
 }
 
-// The day's labyrinth cap: crimboTurns plus every pile worth a turn, fixed at
-// its first use so piles picked today do not shrink the cap under what was spent.
-int smmDCLCap(int crimboTurns, int pileTurns) {
-	return max(0, crimboTurns) + max(0, pileTurns);
+// The day's labyrinth cap: crimboTurns for veins and rooms, plus the turns
+// already spent on piles, plus one for each pile still worth a turn. Piles
+// taken by other players shrink it, newly mapped ones grow it, and spare
+// pile turns never go to veins or rooms (smmDCLOtherBudget).
+int smmDCLCap(int crimboTurns, int pileSpent, int pileTurns) {
+	return max(0, crimboTurns) + max(0, pileSpent) + max(0, pileTurns);
 }
+// What veins and rooms may still spend: never more than crimboTurns of their own.
+int smmDCLOtherBudget(int budget, int crimboTurns, int spentToday, int pileSpent) {
+	return max(0, min(budget, max(0, crimboTurns) - max(0, spentToday - max(0, pileSpent))));
+}
+int smmDCLPileSpent() { return smmDGet(kSmmDCLPileSpentKey).to_int(); }
 int smmDCLPileTurnsNow() {
 	if (!smmDCLHasLiveMap()) return 0;
 	return smmDCLWorthPiles(smmDCLExecutablePiles(), max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()));
 }
-// Fixed only when garbo is asked to leave turns or the labyrinth runs, so a
-// plan or readiness check changes nothing.
-void smmDCLFixCap() {
-	if (smmDGet(kSmmDCLPileCapKey) == "" && smmDCLHasLiveMap()) smmDSet(kSmmDCLPileCapKey, smmDCLPileTurnsNow().to_string());
-}
 int smmDCLCapNow() {
-	string fixed = smmDGet(kSmmDCLPileCapKey);
-	return smmDCLCap(smmDSettingInt("crimboTurns"), fixed != "" ? fixed.to_int() : smmDCLPileTurnsNow());
+	return smmDCLCap(smmDSettingInt("crimboTurns"), smmDCLPileSpent(), smmDCLPileTurnsNow());
 }
 
 int smmDCLMapTargetCount() {
@@ -735,7 +738,6 @@ int smmDCGarboLeave() {
 		smmDCLRefreshMap(false);
 	}
 	smmDCLPool();
-	smmDCLFixCap();
 	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
 	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
 	float [int] values;
@@ -784,8 +786,12 @@ int smmDCLLeaveNow() {
 	return leave == "" ? smmDCLCapNow() : leave.to_int();
 }
 
+int smmDCLOtherBudgetNow();
 int smmDCLBudgetNow() {
 	return smmDCLBudget(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
+}
+int smmDCLOtherBudgetNow() {
+	return smmDCLOtherBudget(smmDCLBudgetNow(), smmDSettingInt("crimboTurns"), smmDCLSpent(), smmDCLPileSpent());
 }
 
 // ---------------------------------------------------------------------------
@@ -1327,7 +1333,7 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	string page = "";
 	if (handling_choice()) {
 		foreach option, text in available_choice_options() {
-			if (!create_matcher("(?i)\\b(pick them up|mine)\\b", text).find()) continue;
+			if (!create_matcher(pile.giant ? "(?i)\\bmine\\b" : "(?i)\\bpick them up\\b", text).find()) continue;
 			page = run_choice(option);
 			picked = true;
 			break;
@@ -1335,6 +1341,7 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	}
 	smmDCLLeave();
 	smmDCLCount(before);
+	smmDSet(kSmmDCLPileSpentKey, (smmDCLPileSpent() + max(0, my_turncount() - before)).to_string());
 	turn.room = get_property("lastAdventureTrail");
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
 	turn.meat = my_meat() - meat;
@@ -1525,8 +1532,8 @@ void smmDCLabyrinth() {
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 	// gem piles and the Giant Vein first, worth-most first, while each beats a
 	// turn (#374); the live map only
-	smmDCLFixCap();
 	int pileFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
+	int hpFloor = smmDSettingInt("crimboHpFloor");
 	foreach i, pile in smmDCLExecutablePiles() {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
@@ -1534,10 +1541,19 @@ void smmDCLabyrinth() {
 			return;
 		}
 		if (pile.value < pileFloor || smmDCLBudgetNow() <= 0) break;
+		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
+		if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
+			smmDCLStop("HP recovery before a gem pile failed (" + my_hp() + " HP)", true);
+			return;
+		}
 		smmDCLPickPile(pile);
 		smmDCLInvalidatePos(pile.pos);
 		if (current_round() != 0 || handling_choice()) {
 			smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true);
+			return;
+		}
+		if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) {
+			smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true);
 			return;
 		}
 	}
@@ -1554,7 +1570,7 @@ void smmDCLabyrinth() {
 			smmDCLStop("within rollover buffer", false);
 			return;
 		}
-		if (smmDCLBudgetNow() <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
+		if (smmDCLOtherBudgetNow() <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
 		smmDCLMine(pos);
 		if (usingLiveMap) smmDCLInvalidatePos(pos);
 		if (current_round() != 0 || handling_choice()) {
@@ -1569,7 +1585,7 @@ void smmDCLabyrinth() {
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
 	smmDCLPool();
 	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
-	while (smmDCLBudgetNow() > 0) {
+	while (smmDCLOtherBudgetNow() > 0) {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 			smmDCLStop("within rollover buffer", false);
