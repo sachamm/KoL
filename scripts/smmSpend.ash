@@ -1003,45 +1003,39 @@ int [int] smmSpendPortfolioOrder(int [int] rotated, float [int] stake, int ranke
  return ordered;
 }
 
-// Crimbo 2026 items are owned exclusively by crimbo.store for surplus listing
-// (enforcing daily sales caps, shop-stock limits, gem reserves, pickaxe 2M
-// floor, and hand-sold exclusions). Exclude them from close.spend's portfolio
-// surplus sales so close.spend never bypasses crimbo.store's caps (#370).
+// Canonical Crimbo 2026 item list owned exclusively by crimbo.store for surplus
+// listing (daily sales caps, shop-stock limits, gem reserves, pickaxe 2M floor,
+// and hand-sold exclusions). Shared with smmDailyCrimbo.ash (#370).
+string [int] smmSpendCrimboItemNames() {
+	string [int] names;
+	foreach i, name in split_string("Crimbonium pickaxe,Hell diamond,Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,"
+		+ "torment jacks,deviled ham,smoldering fireball,chicken vapor,ice-cold bath bomb,bloodsicle,can of Stinky String,bottle of Lacryma Diaboli,"
+		+ "cursed top,absent turkey,slimy hand,virgin sex on the beach,familiar shackle,charred marionette,snow devil,Emetize-Me Emily,Madness Ball,"
+		+ "crusty sock monkey,shard of Helletite,Hell nostril,sinful perfume,abandoned beer,rickety shackles,"
+		+ "desk flask,model fortress,charred bunting,stophenge,ice cube from Hell,delousing powder,Hell newspaper,pamphlet of banishing,old infernal key,"
+		+ "accursed fruit,unused birthday cupcake,warm toilet hooch,infernal chisel,tortured egg,infernal lightning rod,slightly-burned popcorn,"
+		+ "twice-burned ashes,old infernal lockbox,accursed flour,infernal xylophone mallet,ultraconcentrated patchouli oil,blood of the damned,"
+		+ "crystal cocoa,crown of Hell,scepter of Hell,demonhorn cap,"
+		+ "Proclamation of Hell's Toasty Fire,Proclamation of Hell's Frigid Wastes,Proclamation of Hell's Foulest Pits,Proclamation of Hell's Bleakest Expanses,Proclamation of Hell's Depraved Depths,"
+		+ "Hellforged belt buckle,Hellflame belt buckle,Hellfrost belt buckle,Hellbarf belt buckle,Hellscream belt buckle,Hellsmut belt buckle,"
+		+ "Grimoire of Wrath,Grimoire of Wrath (used),Grimoire of Gluttony,Grimoire of Gluttony (used),Grimoire of Sloth,Grimoire of Sloth (used),"
+		+ "Grimoire of Greed,Grimoire of Greed (used),Grimoire of Lust,Grimoire of Lust (used),Grimoire of Envy,Grimoire of Envy (used),"
+		+ "Grimoire of Pride,Grimoire of Pride (used),Lilith's pudding,infernal jigsaw puzzle piece,single pomegranate seed,shot of pomegranate schnapps,"
+		+ "Helletite ring,Helletite earrings,Helletite choker", ",")
+		names[count(names)] = name;
+	return names;
+}
+
 boolean [string] smmSpendCrimboManagedCache;
 boolean smmSpendCrimboSellBlockedFrom(string itemName) {
 	if (count(smmSpendCrimboManagedCache) == 0) {
-		foreach i, name in split_string("Crimbonium pickaxe,Hell diamond,Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,"
-			+ "torment jacks,deviled ham,smoldering fireball,chicken vapor,ice-cold bath bomb,bloodsicle,can of Stinky String,bottle of Lacryma Diaboli,"
-			+ "cursed top,absent turkey,slimy hand,virgin sex on the beach,familiar shackle,charred marionette,snow devil,Emetize-Me Emily,Madness Ball,"
-			+ "crusty sock monkey,shard of Helletite,Hell nostril,sinful perfume,abandoned beer,rickety shackles,"
-			+ "desk flask,model fortress,charred bunting,stophenge,ice cube from Hell,delousing powder,Hell newspaper,pamphlet of banishing,old infernal key,"
-			+ "accursed fruit,unused birthday cupcake,warm toilet hooch,infernal chisel,tortured egg,infernal lightning rod,slightly-burned popcorn,"
-			+ "twice-burned ashes,old infernal lockbox,accursed flour,infernal xylophone mallet,ultraconcentrated patchouli oil,blood of the damned,"
-			+ "crystal cocoa,crown of Hell,scepter of Hell,demonhorn cap,"
-			+ "Proclamation of Hell's Toasty Fire,Proclamation of Hell's Frigid Wastes,Proclamation of Hell's Foulest Pits,Proclamation of Hell's Bleakest Expanses,Proclamation of Hell's Depraved Depths,"
-			+ "Hellforged belt buckle,Hellflame belt buckle,Hellfrost belt buckle,Hellbarf belt buckle,Hellscream belt buckle,Hellsmut belt buckle,"
-			+ "Grimoire of Wrath,Grimoire of Wrath (used),Grimoire of Gluttony,Grimoire of Gluttony (used),Grimoire of Sloth,Grimoire of Sloth (used),"
-			+ "Grimoire of Greed,Grimoire of Greed (used),Grimoire of Lust,Grimoire of Lust (used),Grimoire of Envy,Grimoire of Envy (used),"
-			+ "Grimoire of Pride,Grimoire of Pride (used),Lilith's pudding,infernal jigsaw puzzle piece,single pomegranate seed,shot of pomegranate schnapps,"
-			+ "Helletite ring,Helletite earrings,Helletite choker", ",")
+		foreach i, name in smmSpendCrimboItemNames()
 			smmSpendCrimboManagedCache[name] = true;
 	}
 	return smmSpendCrimboManagedCache contains itemName;
 }
 boolean smmSpendCrimboSellBlocked(item it) {
 	return smmSpendCrimboSellBlockedFrom(it.name);
-}
-
-int smmSpendPortfolioKeepFrom(int museumKeep, string itemName, string rawReserve) {
-	int keep = museumKeep;
-	if (itemName == "Hell diamond" || itemName == "Hell ruby" || itemName == "Hell sapphire"
-			|| itemName == "Hell emerald" || itemName == "Hell hematite" || itemName == "Hell amethyst") {
-		if (rawReserve != "" && rawReserve.is_integer()) keep += max(0, rawReserve.to_int());
-	}
-	return keep;
-}
-int smmSpendPortfolioKeep(item it) {
-	return smmSpendPortfolioKeepFrom(smmMuseumKeep(it), it.name, get_property("smm.daily.crimboGemReserve"));
 }
 
 // One quote pool and one cash allocation for both collection purchases and
@@ -1061,7 +1055,7 @@ void smmSpendPortfolio() {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
-  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
   int missing=smmMuseumMissing(it,goal);
   if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
   ids[count(ids)]=it.to_int();
@@ -1090,7 +1084,7 @@ void smmSpendPortfolio() {
   SmmMuseumGoal goal=smmMuseumGoal(it);
   SmmPortfolioOffer offer;
   offer.it=it;
-  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
   if (surplus>0) {
    offer.sell=true; offer.quantity=surplus;
    offer.limit=max(autosell_price(it)+1,min(price,floor(average)));
@@ -1116,7 +1110,7 @@ void smmSpendPortfolio() {
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
-   int quantity=smmSpendCrimboSellBlocked(it) ? 0 : min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
+   int quantity=smmSpendCrimboSellBlocked(it) ? 0 : min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
    if (quantity<=0) continue;
    boolean listed=false;
    int ask=smmMarketAsk(choice.limit,mall_price(it)); // never under the market (#364)

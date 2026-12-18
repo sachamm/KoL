@@ -256,6 +256,22 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(overlap.ok, true);
     assert.equal(overlap.seq, 110);
     assert.deepEqual(overlapUrls, ['crimbo26.php?action=updates&since=50', 'crimbo26.php?action=updates&since=80']);
+    // Truncated/malformed replacement row in incremental update fails closed instead of retaining stale room
+    const idxOld = gridIndex(1, 0);
+    const badReplace = map.fetchMap(() => JSON.stringify({ seq: 120, more: false, rooms: [[idxOld, 1]] }), {
+        epoch: '20261218:10:1234',
+        savedState: {
+            epoch: '20261218:10:1234',
+            words: SAMPLE_WORDS,
+            protos: {},
+            towers: {},
+            rows: { [String(idxOld)]: [idxOld, 1, roomCode(0, 0, 0), 0, '', 0, ''] },
+            spent: {},
+            towersUsed: {},
+            seq: 100
+        }
+    });
+    assert.equal(badReplace.ok, false);
 
     const Module = require('module');
     const origLoad = Module._load;

@@ -486,23 +486,7 @@ boolean [string] smmDCHandSold(boolean sellPickaxe) {
 boolean [string] smmDCHandSold() { return smmDCHandSold(smmDSettingBool("crimboSellPickaxe")); }
 
 string [int] smmDCItemNames() {
-	string [int] names;
-	foreach i, name in split_string("Crimbonium pickaxe,Hell diamond,Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,"
-		+ "torment jacks,deviled ham,smoldering fireball,chicken vapor,ice-cold bath bomb,bloodsicle,can of Stinky String,bottle of Lacryma Diaboli,"
-		+ "cursed top,absent turkey,slimy hand,virgin sex on the beach,familiar shackle,charred marionette,snow devil,Emetize-Me Emily,Madness Ball,"
-		+ "crusty sock monkey,shard of Helletite,Hell nostril,sinful perfume,abandoned beer,rickety shackles,"
-		+ "desk flask,model fortress,charred bunting,stophenge,ice cube from Hell,delousing powder,Hell newspaper,pamphlet of banishing,old infernal key,"
-		+ "accursed fruit,unused birthday cupcake,warm toilet hooch,infernal chisel,tortured egg,infernal lightning rod,slightly-burned popcorn,"
-		+ "twice-burned ashes,old infernal lockbox,accursed flour,infernal xylophone mallet,ultraconcentrated patchouli oil,blood of the damned,"
-		+ "crystal cocoa,crown of Hell,scepter of Hell,demonhorn cap,"
-		+ "Proclamation of Hell's Toasty Fire,Proclamation of Hell's Frigid Wastes,Proclamation of Hell's Foulest Pits,Proclamation of Hell's Bleakest Expanses,Proclamation of Hell's Depraved Depths,"
-		+ "Hellforged belt buckle,Hellflame belt buckle,Hellfrost belt buckle,Hellbarf belt buckle,Hellscream belt buckle,Hellsmut belt buckle,"
-		+ "Grimoire of Wrath,Grimoire of Wrath (used),Grimoire of Gluttony,Grimoire of Gluttony (used),Grimoire of Sloth,Grimoire of Sloth (used),"
-		+ "Grimoire of Greed,Grimoire of Greed (used),Grimoire of Lust,Grimoire of Lust (used),Grimoire of Envy,Grimoire of Envy (used),"
-		+ "Grimoire of Pride,Grimoire of Pride (used),Lilith's pudding,infernal jigsaw puzzle piece,single pomegranate seed,shot of pomegranate schnapps,"
-		+ "Helletite ring,Helletite earrings,Helletite choker", ",")
-		names[count(names)] = name;
-	return names;
+	return smmSpendCrimboItemNames();
 }
 
 // ---------------------------------------------------------------------------
@@ -706,20 +690,23 @@ void smmDCStore() {
 	foreach row in smmDCHundredGemRows() storeMade[row] = true;
 	foreach i, name in smmDCItemNames() {
 		item it = smmDCItem(name);
-		if (it == $item[none] || item_amount(it) == 0) continue;
-		// Cap unread Grimoire deposit so copy #1 always stays in inventory (#370).
-		int maxDep = item_amount(it);
-		if (grimoires contains name) {
-			skill sk = smmDCSkill(grimoires[name]);
-			maxDep = smmDCGrimoireMaxDeposit(name, sk != $skill[none] && have_skill(sk), item_amount(it));
+		if (it == $item[none] || (item_amount(it) == 0 && shop_amount(it) == 0)) continue;
+		if (item_amount(it) > 0) {
+			// Cap unread Grimoire deposit so copy #1 always stays in inventory (#370).
+			int maxDep = item_amount(it);
+			if (grimoires contains name) {
+				skill sk = smmDCSkill(grimoires[name]);
+				maxDep = smmDCGrimoireMaxDeposit(name, sk != $skill[none] && have_skill(sk), item_amount(it));
+			}
+			int deposit = min(maxDep, smmMuseumDepositAmount(it));
+			if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		}
-		int deposit = min(maxDep, smmMuseumDepositAmount(it));
-		if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		if (handSold contains name || !it.tradeable) continue;
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
 		int spareInv = smmDCIsGem(name) ? smmDCSpareGemsAboveReserve(it) : min(item_amount(it), smmMuseumSpareCopies(it));
-		int list = smmDCListToday(spareInv, smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), shop_amount(it));
-		if (list <= 0) continue;
+		int inShop = shop_amount(it);
+		int list = smmDCListToday(spareInv, smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), inShop);
+		if (list <= 0 && inShop <= 0) continue;
 		// Rolling market ask (no permanent Day-2 crimboListFloor that strands drops unsold, #370).
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		if (price <= 0) continue;
@@ -727,11 +714,16 @@ void smmDCStore() {
 		if (name == "Crimbonium pickaxe" && !smmDCPickaxeListOk(sellPickaxe, mallPrice)) continue;
 		string block = smmDCPriceBlock(price, mallPrice);
 		if (block != "") {
-			smmDLog(task, "NOTE", "did not list " + name + " at " + price + ": " + block);
+			smmDLog(task, "NOTE", "did not list/reprice " + name + " at " + price + ": " + block);
 			continue;
 		}
 		price = smmMarketAsk(price, mallPrice); // never under the market (#364)
 		if (name == "Crimbonium pickaxe") price = max(2000000, price);
+		if (inShop > 0 && shop_price(it) != price) {
+			if (reprice_shop(price, it)) smmDLog(task, "NOTE", "repriced " + inShop + " " + name + " in shop to " + price);
+			else smmDLog(task, "NOTE", "could not reprice " + name + " in shop to " + price);
+		}
+		if (list <= 0) continue;
 		if (!put_shop(price, 0, list, it)) {
 			smmDLog(task, "NOTE", "could not list " + list + " " + name + " at " + price);
 			continue;

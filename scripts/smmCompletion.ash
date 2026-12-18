@@ -1722,6 +1722,12 @@ boolean smmCCrimboSweepActive() {
 	return smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok";
 }
 
+string smmCCrimboAllowedElements() {
+	if (smmDGet("_smm.crimbo.noElementalEpoch") == smmDEpoch()) return "physical";
+	string allowedElems = smmDSetting("crimboElementalRooms");
+	return allowedElems == "" ? "physical|hot" : allowedElems;
+}
+
 // Monsters any zone the sweep may enter could show. Live Crimbo 2026 monsters
 // whose letters appear in executable sweep rooms are also marked reachable so
 // completion.fax never wastes a clan fax on a monster crimbo.freekills can
@@ -1737,9 +1743,7 @@ boolean [monster] smmCReachable() {
 	if (smmCCrimboSweepActive() && my_id().to_int() > 0 && crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
 		SmmCCrimboMapRow [string] mapRows;
 		file_to_map("smm-crimbo26-map-" + my_id() + ".txt", mapRows);
-		string allowedElems = smmDSetting("crimboElementalRooms");
-		if (allowedElems == "") allowedElems = "physical|hot";
-		boolean [string] sweepLetters = smmCCrimboMapLetters(mapRows, allowedElems);
+		boolean [string] sweepLetters = smmCCrimboMapLetters(mapRows, smmCCrimboAllowedElements());
 		foreach i, foe in get_monsters(crimboLab) {
 			matcher m = create_matcher("^hellmob([a-z])\\.gif$", foe.image);
 			if (m.find() && (sweepLetters contains m.group(1))) seen[foe] = true;

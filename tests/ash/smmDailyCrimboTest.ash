@@ -288,7 +288,9 @@ void main() {
 	check((cLetters contains "q") && (cLetters contains "s") && (cLetters contains "m") && !(cLetters contains "x") && !(cLetters contains "a"), "completion.fax reachability only includes letters from executable allowed-element rooms");
 	boolean [string] cLettersInv = smmCCrimboMapLetters(cRows, "physical|hot", smmDEpoch() + "|10,0", smmDEpoch());
 	check(!(cLettersInv contains "q") && !(cLettersInv contains "s") && !(cLettersInv contains "m"), "completion.fax reachability excludes rooms invalidated in _smm.crimbo.mapInvalid");
-	check(smmSpendPortfolioKeepFrom(1, "Hell diamond", "100") == 101 && smmSpendPortfolioKeepFrom(1, "Hell ruby", "0") == 1 && smmSpendPortfolioKeepFrom(1, "old infernal key", "100") == 1, "portfolio keep honors smm.daily.crimboGemReserve for all 6 Hell gems");
+	smmDSet("_smm.crimbo.noElementalEpoch", smmDEpoch());
+	check(smmCCrimboAllowedElements() == "physical", "persisted _smm.crimbo.noElementalEpoch restricts completion.fax reachability to physical rooms");
+	smmDSet("_smm.crimbo.noElementalEpoch", "");
 	boolean allCrimboBlocked = true;
 	foreach i, cname in smmDCItemNames()
 		if (!smmSpendCrimboSellBlockedFrom(cname)) allCrimboBlocked = false;

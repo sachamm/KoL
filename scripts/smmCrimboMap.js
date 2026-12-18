@@ -135,7 +135,13 @@ function applyUpdates(state, updates) {
     if (nextSeq < 0) return false;
     for (var i = 0; i < updates.rooms.length; i++) {
         var row = updates.rooms[i];
-        if (Array.isArray(row) && row.length >= 6) state.rows[String(row[0])] = row;
+        if (!Array.isArray(row) || row.length < 6 || parseStrictNonNegInt(row[0]) < 0 || parseStrictNonNegInt(row[2]) < 0) {
+            return false;
+        }
+    }
+    for (var j = 0; j < updates.rooms.length; j++) {
+        var validRow = updates.rooms[j];
+        state.rows[String(validRow[0])] = validRow;
     }
     if (isPlainObject(updates.protos)) {
         var pkeys = Object.keys(updates.protos);

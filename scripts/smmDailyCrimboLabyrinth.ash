@@ -976,6 +976,7 @@ void smmDCFreeKills() {
 			}
 			if (pickRow.element != "physical" && (my_maxhp() < smmDSettingInt("crimboHotMaxHp") || my_maxhp() < smmDSettingInt("crimboHotStartHp"))) {
 				noElemental = true;
+				smmDSet("_smm.crimbo.noElementalEpoch", epoch);
 				smmDLog(task, "NOTE", "max HP " + my_maxhp() + " below elemental floor; falling back to physical rooms");
 				continue;
 			}
@@ -994,6 +995,7 @@ void smmDCFreeKills() {
 			if (!smmDCLHpSafe(pickRow.element, my_maxhp(), my_hp(), smmDSettingInt("crimboHotMaxHp"), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), needsFull)) {
 				if (pickRow.element != "physical" && !noElemental) {
 					noElemental = true; // fall back to safe physical rooms instead of stopping the day
+					smmDSet("_smm.crimbo.noElementalEpoch", epoch);
 					continue;
 				}
 				smmDCLFkStop("HP/maxHP below safe floor (" + my_hp() + "/" + my_maxhp() + ") for " + pickRow.element, false);
@@ -1006,14 +1008,15 @@ void smmDCFreeKills() {
 			if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
 				smmDCLInvalidatePos(pickPos);
 				if (handling_choice()) smmDCLLeave();
-				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
-				smmDCLFkStop("room " + pickPos + " did not start a fight", current_round() != 0 || handling_choice());
+				boolean spentTurn = my_turncount() > turnsBefore || my_adventures() < advBefore;
+				if (spentTurn) smmDCLCount(turnsBefore);
+				smmDCLFkStop("room " + pickPos + " did not start a fight", current_round() != 0 || handling_choice() || spentTurn);
 				break;
 			}
 			// Unexpected non-Crimbo monster (e.g. paid wanderer): never spend an
 			// unapproved paid turn; stop with task problem so garbo does not run mid-combat (#370).
 			if (!smmDCLIsCrimboMonster(last_monster())) {
-				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
+				if (my_turncount() > turnsBefore || my_adventures() < advBefore) smmDCLCount(turnsBefore);
 				smmDCLFkStop("unexpected non-Crimbo monster (" + last_monster() + ") at " + pickPos + "; stopping without spending a paid turn", true);
 				break;
 			}
@@ -1025,7 +1028,7 @@ void smmDCFreeKills() {
 				smmDLog(task, "NOTE", "shared map room at " + pickPos + " changed (" + pickRow.name + " -> " + trail + "); invalidated for today");
 			}
 			if (current_round() != 0 || handling_choice() || !smmDCLWon(page)) {
-				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
+				if (my_turncount() > turnsBefore || my_adventures() < advBefore) smmDCLCount(turnsBefore);
 				smmDCLFkStop("combat did not finish cleanly at " + pickPos, true);
 				break;
 			}
