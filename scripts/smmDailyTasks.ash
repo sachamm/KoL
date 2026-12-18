@@ -44,10 +44,12 @@ void smmDTCaseOpen() {
 }
 int smmDTMuseumLastCopies;
 int smmDTMuseumLastVerified;
+boolean smmDTMuseumLastAvailable;
 
 void smmDTMuseumReport() {
  smmDTMuseumLastCopies = 0;
  smmDTMuseumLastVerified = 0;
+ smmDTMuseumLastAvailable = false;
  if (get_property("_smm.daily.caseEpoch") != smmDEpoch()) {
   print("Museum: opening case snapshot missing; no daily rank gains claimed", "orange"); return;
  }
@@ -93,6 +95,7 @@ void smmDTMuseumReport() {
  }
  smmDTMuseumLastCopies = copies;
  smmDTMuseumLastVerified = verified;
+ smmDTMuseumLastAvailable = true;
  print("Museum: confirmed " + copies + " added copies across " + items + " items; crossed " + topTen + " top-ten and " + first
   + " #1 thresholds against cached competitors. Refresh ranks to confirm current standings.", "blue");
  print("Museum: fresh matching rows " + verified + "/" + items + "; current top ten " + verifiedTen + ", #1 " + verifiedFirst
@@ -1160,6 +1163,7 @@ int smmDTMetricsJournalTaskTurns(string epoch, string taskId, boolean prefixMatc
 			: (line.task == taskId);
 		if (!matches) continue;
 		if (line.event == "BEGIN") {
+			if (open[line.task]) total += max(0, line.turns - beginTurns[line.task]);
 			open[line.task] = true;
 			beginTurns[line.task] = line.turns;
 		} else if ((line.event == "END" || line.event == "FAIL") && open[line.task]) {
@@ -1170,22 +1174,30 @@ int smmDTMetricsJournalTaskTurns(string epoch, string taskId, boolean prefixMatc
 	return total;
 }
 
-boolean smmDTMetricsJournalRanTask(string epoch, string taskId) {
+boolean smmDTMetricsJournalCompletedTask(string epoch, string taskId) {
 	foreach seq, line in smmDJournal {
 		if (line.epoch != epoch || line.task != taskId) continue;
-		if (line.event == "BEGIN" || line.event == "END" || line.event == "FAIL") return true;
+		if (line.event == "END") return true;
 	}
 	return false;
 }
 
-int smmDTMetricsForcedNCUsed() {
+int smmDTMetricsForcedNCUsed(string sessionLog) {
+	// Only count preferences exclusively representing forced-NC activations;
+	// multi-purpose resources (Cincho, Pill Keeper, Allied Radio) are counted
+	// from confirmed session-log lines so unrelated skills/effects are excluded.
 	int total = max(0, smmDGet("_spikolodonSpikeUses").to_int())
 		+ max(0, smmDGet("_mcHugeLargeAvalancheUses").to_int())
-		+ max(0, smmDGet("_aprilBandTubaUses").to_int())
-		+ max(0, smmDGet("_alliedRadioDropsUsed").to_int())
-		+ max(0, smmDGet("_cinchUsed").to_int()) / 60;
+		+ max(0, smmDGet("_aprilBandTubaUses").to_int());
 	if (smmDGet("_claraBellUsed").to_boolean()) total += 1;
-	if (smmDGet("_freePillKeeperUsed").to_boolean()) total += 1;
+	if (sessionLog != "") {
+		foreach i, rawLine in sessionLog.split_string("\n") {
+			string line = rawLine.ends_with("\r") ? rawLine.substring(0, length(rawLine) - 1) : rawLine;
+			matcher fiesta = create_matcher("^cast ([0-9]+) Cincho: Fiesta Exit\\b", line);
+			if (fiesta.find()) { total += max(1, fiesta.group(1).to_int()); continue; }
+			if (create_matcher("^You acquire an effect: (?:Sneakisol|Sniper Support)\\b", line).find()) total += 1;
+		}
+	}
 	return total;
 }
 
@@ -1251,19 +1263,22 @@ SmmDailyMetricsRow smmDTBuildMetricsRow(
 	row.turnsForcedNC = smmDTMetricsJournalTaskTurns(epoch, "forced.nc", false);
 	int garboJournalTurns = smmDTMetricsJournalTaskTurns(epoch, "garbo", false)
 		+ smmDTMetricsJournalTaskTurns(epoch, "garbo.final", false);
-	boolean garboRanToday = smmDTMetricsJournalRanTask(epoch, "garbo")
-		|| smmDTMetricsJournalRanTask(epoch, "garbo.final");
-	int garboPrefTurns = garboRanToday ? max(0, smmDGet("garboResultsTurns").to_int()) : 0;
+	boolean garboCompletedToday = smmDTMetricsJournalCompletedTask(epoch, "garbo")
+		|| smmDTMetricsJournalCompletedTask(epoch, "garbo.final");
+	int garboPrefTurns = garboCompletedToday ? max(0, smmDGet("garboResultsTurns").to_int()) : 0;
 	row.turnsGarbo = max(garboJournalTurns, garboPrefTurns);
 	row.turnsOverdrunk = smmDTMetricsJournalTaskTurns(epoch, "goodnight.adv", true);
 
-	// Cash & D4 Spend
+	// Cash & D4 Spend (-1 marks unavailable observations; preserve verified same-epoch values on repeat)
+	SmmDailyMetricsRow [string] priorLedger = smmDailyMetricsLoad();
+	boolean hasPrior = priorLedger contains epoch;
 	string startPref = smmDGet("_smm.spend.startMeat");
 	row.startMeat = startPref.to_int();
 	row.endMeat = endMeat;
 	row.collectionSpent = max(0, smmDGet("_smm.spend.spent").to_int());
 	row.netMeat = startPref != "" ? (row.endMeat + row.collectionSpent - row.startMeat) : 0;
-	row.shopReceipts = max(0, shopReceipts);
+	if (shopReceipts >= 0) row.shopReceipts = shopReceipts;
+	else row.shopReceipts = (hasPrior && priorLedger[epoch].shopReceipts >= 0) ? priorLedger[epoch].shopReceipts : -1;
 	row.garboSpend = max(0, smmDGet("_smm.spend.garbo").to_int());
 	row.dietBought = max(0, smmDGet("_smm.diet.bought").to_int());
 	int dietSpent = max(0, smmDGet("_smm.diet.spent").to_int());
@@ -1271,21 +1286,23 @@ SmmDailyMetricsRow smmDTBuildMetricsRow(
 	row.nonGarboOperating = max(0, smmDGet("_smm.spend.operating").to_int());
 	row.allowanceRemaining = max(0, allowanceRemaining);
 
-	// Calibration signals (garboResults* are non-resetting prefs, so gate on today's journal)
-	int garboMeat = garboRanToday ? max(0, smmDGet("garboResultsMeat").to_int()) : 0;
+	// Calibration signals (garboResults* are non-resetting prefs, so require a completed garbo run today)
+	int garboMeat = garboCompletedToday ? max(0, smmDGet("garboResultsMeat").to_int()) : 0;
 	row.garboTotalMeatPerTurn = smmDailyMetricsGarboMeatPerTurn(garboMeat, garboPrefTurns);
 	SmmBarfSample barf = smmDailyMetricsParseBarf(sessionLog);
 	row.barfRawMeatPerTurn = barf.rawMeatPerTurn;
 	row.barfTurns = barf.turns;
 	row.swordKills = max(0, smmDGet("_swordOfSWordsKills").to_int());
 	row.saberUses = max(0, smmDGet("_saberForceUses").to_int());
-	row.forcedNCUsed = smmDTMetricsForcedNCUsed();
+	row.forcedNCUsed = smmDTMetricsForcedNCUsed(sessionLog);
 	row.riftYieldEst = smmDTMetricsRiftYieldEst();
 	row.heartstoneLetters = length(smmDGet("heartstoneLetters"));
 	row.leprecondoPieces = smmDTMetricsLeprecondoCount(smmDGet("leprecondoDiscovered"));
 	row.locketNew = max(0, smmDGet("_smm.completion.newMonsters").to_int());
-	row.museumDeltaCopies = max(0, museumDeltaCopies);
-	row.museumVerifiedRanks = max(0, museumVerifiedRanks);
+	if (museumDeltaCopies >= 0) row.museumDeltaCopies = museumDeltaCopies;
+	else row.museumDeltaCopies = (hasPrior && priorLedger[epoch].museumDeltaCopies >= 0) ? priorLedger[epoch].museumDeltaCopies : -1;
+	if (museumVerifiedRanks >= 0) row.museumVerifiedRanks = museumVerifiedRanks;
+	else row.museumVerifiedRanks = (hasPrior && priorLedger[epoch].museumVerifiedRanks >= 0) ? priorLedger[epoch].museumVerifiedRanks : -1;
 	row.cStarPlacePrice = smmDTMetricsCStarPlacePrice();
 	return row;
 }
@@ -1323,10 +1340,10 @@ void smmDTReportSteps() {
 		smmDEpoch(),
 		open == "" ? "COMPLETE" : "INCOMPLETE",
 		smmSpendLiquidMeat(),
-		smmIncomeLastShopProceeds,
+		smmIncomeLastShopAvailable ? smmIncomeLastShopProceeds : -1,
 		smmSpendBudget(),
-		smmDTMuseumLastCopies,
-		smmDTMuseumLastVerified,
+		smmDTMuseumLastAvailable ? smmDTMuseumLastCopies : -1,
+		smmDTMuseumLastAvailable ? smmDTMuseumLastVerified : -1,
 		todaysLog,
 		total_turns_played());
 	if (!smmDailyMetricsUpsert(metricsRow))

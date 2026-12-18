@@ -204,9 +204,11 @@ void smmIncomeOpen(int cash, int fundingBase, string log) {
 }
 
 int smmIncomeLastShopProceeds;
+boolean smmIncomeLastShopAvailable;
 
 void smmIncomeReport(int cash, string log) {
  smmIncomeLastShopProceeds = 0;
+ smmIncomeLastShopAvailable = false;
  string [string] saved = smmIncomeLoadOpening();
  if (!smmIncomeOpeningValid(saved)) {
   print("SMM_DAILY_INCOME_COVERAGE UNVERIFIED: opening snapshot missing, corrupt or conflicting");
@@ -225,6 +227,7 @@ void smmIncomeReport(int cash, string log) {
  if (shop) sales = get_shop_log();
  SmmIncomeShopBook after = smmIncomeShopBookFrom(sales, !shop || count(sales) > 0);
  SmmIncomeShopDelta delta = smmIncomeShopDiff(before, after);
+ smmIncomeLastShopAvailable = delta.available;
  smmIncomeLastShopProceeds = delta.available ? max(0, delta.proceeds) : 0;
  int offset = saved["meta:logOffset"].to_int();
  boolean logComplete = smmIncomeLogCovered(log, offset, saved["meta:logAnchor"], saved["meta:logAnchorFormat"]);

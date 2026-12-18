@@ -328,8 +328,12 @@ void testDailyMetricsRowWiring() {
  clear(smmDTestProps);
  clear(smmDJournal);
  string epoch = "20261218:1:42";
+ smmDailyMetricsFileOverride = "smm-daily-metrics-wiring-test.txt";
+ buffer empty;
+ buffer_to_file(empty, smmDailyMetricsFile());
+ buffer_to_file(empty, smmDailyMetricsBackupFile());
 
- // 1. Stale garboResults* prefs must be ignored when today's journal has no garbo entry.
+ // 1. Stale garboResults* prefs must be ignored when garbo only failed (BEGIN->FAIL) without END.
  smmDTestProps["garboResultsTurns"] = "200";
  smmDTestProps["garboResultsMeat"] = "1000000";
  smmDTestProps["_smm.spend.startMeat"] = "500000";
@@ -345,48 +349,61 @@ void testDailyMetricsRowWiring() {
  smmDTestProps["_saberForceUses"] = "5";
  smmDTestProps["_spikolodonSpikeUses"] = "3";
  smmDTestProps["_cinchUsed"] = "120";
+ smmDTestProps["_freePillKeeperUsed"] = "true";
+ smmDTestProps["_alliedRadioDropsUsed"] = "2";
  smmDTestProps["_claraBellUsed"] = "true";
  smmDTestProps["smm.forcedNC.shadowValue"] = "12345";
  smmDTestProps["heartstoneLetters"] = "BG";
  smmDTestProps["leprecondoDiscovered"] = "1, 4, 9";
  smmDTestProps["smm.museum.placePrice"] = "250000";
 
- SmmDLine l1; l1.epoch = epoch; l1.task = "forced.nc"; l1.event = "BEGIN"; l1.turns = 100;
+ // Interrupted attempt (BEGIN->BEGIN->FAIL) preserves turns across both attempts.
+ SmmDLine l0; l0.epoch = epoch; l0.task = "forced.nc"; l0.event = "BEGIN"; l0.turns = 100;
+ SmmDLine l1; l1.epoch = epoch; l1.task = "forced.nc"; l1.event = "BEGIN"; l1.turns = 102;
  SmmDLine l2; l2.epoch = epoch; l2.task = "forced.nc"; l2.event = "FAIL"; l2.turns = 106;
- smmDJournal[1] = l1;
- smmDJournal[2] = l2;
+ SmmDLine gf1; gf1.epoch = epoch; gf1.task = "garbo"; gf1.event = "BEGIN"; gf1.turns = 106;
+ SmmDLine gf2; gf2.epoch = epoch; gf2.task = "garbo"; gf2.event = "FAIL"; gf2.turns = 109;
+ smmDJournal[1] = l0;
+ smmDJournal[2] = l1;
+ smmDJournal[3] = l2;
+ smmDJournal[4] = gf1;
+ smmDJournal[5] = gf2;
 
  string barfLog = "[101] Barf Mountain\nEncounter: garbage tourist\nYou gain 5,000 Meat\n";
- SmmDailyMetricsRow staleRow = smmDTBuildMetricsRow(epoch, "INCOMPLETE", 700000, 50000, 80000, 14, 3, barfLog, 110);
- check(staleRow.turnsGarbo == 0 && staleRow.garboTotalMeatPerTurn == 0.0,
-  "stale garboResultsTurns/Meat are ignored when garbo did not run in this epoch");
- check(staleRow.turnsForcedNC == 6, "failed task turns (BEGIN->FAIL) are counted in turnsForcedNC");
+ SmmDailyMetricsRow staleRow = smmDTBuildMetricsRow(epoch, "INCOMPLETE", 700000, -1, 80000, -1, -1, barfLog, 110);
+ check(staleRow.turnsGarbo == 3 && staleRow.garboTotalMeatPerTurn == 0.0,
+  "failed garbo (BEGIN->FAIL) retains journal turns (3) and ignores stale garboResults* prefs");
+ check(staleRow.turnsForcedNC == 6, "interrupted + failed task turns (BEGIN->BEGIN->FAIL) sum to 6");
  check(staleRow.turnsTotal == 10, "turnsTotal counts from earliest journal line to currentTurns");
  check(staleRow.netMeat == 300000 && staleRow.dietNonMall == 15000 && staleRow.garboSpend == 25000,
   "cash and D4 spend columns match opening/collection/diet/garbo prefs");
- check(staleRow.forcedNCUsed == 6 && staleRow.heartstoneLetters == 2 && staleRow.leprecondoPieces == 3 && staleRow.cStarPlacePrice == 250000,
-  "calibration counts and c* populate from prefs");
+ check(staleRow.shopReceipts == -1 && staleRow.museumDeltaCopies == -1 && staleRow.museumVerifiedRanks == -1,
+  "unavailable shop/museum observations record -1 rather than fabricated zeros");
+ check(staleRow.forcedNCUsed == 4 && staleRow.heartstoneLetters == 2 && staleRow.leprecondoPieces == 3 && staleRow.cStarPlacePrice == 250000,
+  "unrelated Cinch/PillKeeper/AlliedRadio prefs do not inflate forcedNCUsed (3 spikes + 1 Clara = 4)");
  check(staleRow.barfTurns == 1 && staleRow.barfRawMeatPerTurn == 5000.0, "Barf sample is extracted from session log");
 
- // 2. When garbo ran in today's journal, garboResults* are trusted and upsert succeeds.
+ // 2. Confirmed Fiesta Exit + Sneakisol in log + completed garbo (END) populate accurately.
  SmmDLine l3; l3.epoch = epoch; l3.task = "garbo"; l3.event = "BEGIN"; l3.turns = 110;
  SmmDLine l4; l4.epoch = epoch; l4.task = "garbo"; l4.event = "END"; l4.turns = 290;
- smmDJournal[3] = l3;
- smmDJournal[4] = l4;
- SmmDailyMetricsRow activeRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, 50000, 80000, 14, 3, barfLog, 310);
+ smmDJournal[6] = l3;
+ smmDJournal[7] = l4;
+ string ncLog = barfLog + "cast 1 Cincho: Fiesta Exit\nYou acquire an effect: Sneakisol (1)\n";
+ SmmDailyMetricsRow activeRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, 50000, 80000, 14, 3, ncLog, 310);
  check(activeRow.turnsGarbo == 200 && activeRow.garboTotalMeatPerTurn == 5000.0,
-  "garboResultsTurns/Meat are used when today's journal records a garbo run");
+  "garboResultsTurns/Meat are used when today's journal records a completed garbo END");
+ check(activeRow.forcedNCUsed == 6, "confirmed Fiesta Exit and Sneakisol in session log add to forcedNCUsed (4 + 2 = 6)");
 
- smmDailyMetricsFileOverride = "smm-daily-metrics-wiring-test.txt";
- buffer empty;
- buffer_to_file(empty, smmDailyMetricsFile(42));
- buffer_to_file(empty, smmDailyMetricsBackupFile(42));
- check(smmDailyMetricsUpsert(activeRow, 42), "built metrics row upserts cleanly into ledger");
- SmmDailyMetricsRow [string] loaded = smmDailyMetricsLoad(42);
+ check(smmDailyMetricsUpsert(activeRow), "built metrics row upserts cleanly into ledger");
+ // 3. Subsequent report with unavailable shop/museum observations preserves prior verified values.
+ SmmDailyMetricsRow repeatRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, -1, 80000, -1, -1, ncLog, 310);
+ check(repeatRow.shopReceipts == 50000 && repeatRow.museumDeltaCopies == 14 && repeatRow.museumVerifiedRanks == 3,
+  "unavailable repeat observation preserves previously verified same-epoch shop and museum counts");
+ SmmDailyMetricsRow [string] loaded = smmDailyMetricsLoad();
  check((loaded contains epoch) && loaded[epoch].runResult == "COMPLETE" && loaded[epoch].turnsGarbo == 200,
   "upserted metrics row loads back with expected values");
- buffer_to_file(empty, smmDailyMetricsFile(42));
- buffer_to_file(empty, smmDailyMetricsBackupFile(42));
+ buffer_to_file(empty, smmDailyMetricsFile());
+ buffer_to_file(empty, smmDailyMetricsBackupFile());
  smmDailyMetricsFileOverride = "";
  clear(smmDJournal);
  clear(smmDTestProps);
