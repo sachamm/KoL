@@ -803,7 +803,9 @@ boolean smmDCLFreeKillReadyNow(string fk) {
 string smmDCLFreeKillMacro(string source) {
 	if (source == "replica bat-oomerang") return "use replica bat-oomerang;";
 	if (source == "shadow brick") return "use shadow brick;";
-	return "if hasskill " + source + ";skill " + source + ";endif;";
+	skill sk = smmDCSkill(source);
+	string ref = sk != $skill[none] ? sk.to_int().to_string() : source;
+	return "if hasskill " + ref + ";skill " + ref + ";endif;";
 }
 
 boolean smmDCLIsCrimboMonster(monster m) {
@@ -841,10 +843,16 @@ void smmDCLLeave();
 string smmDCLMacro();
 void smmDCLCount(int before);
 
+void smmDCLFkStop(string why, boolean problem) {
+	smmDSet(kSmmDCLFkStopKey, why);
+	smmDLog("crimbo.freekills", "NOTE", "stopped: " + why);
+	if (problem && smmDTaskProblem == "") smmDTaskProblem = "crimbo.freekills: " + why;
+}
+
 void smmDCFreeKills() {
 	string task = "crimbo.freekills";
 	if (current_round() != 0 || handling_choice()) {
-		smmDSet(kSmmDCLFkStopKey, "a fight or choice was already open");
+		smmDCLFkStop("a fight or choice was already open", true);
 		return;
 	}
 	string epoch = smmDEpoch();
@@ -857,6 +865,7 @@ void smmDCFreeKills() {
 	string missing = smmDCLMissingLocketLetters(true);
 	boolean yachtzeeDefer = smmDGet("_smm.daily.yachtzeeDefer") == epoch;
 	float garboBase = max(smmDSettingInt("crimboGarboFkBaseline").to_float(), smmDCEffectiveTurnValue().to_float());
+	smmDCLPool();
 	int prevAA = get_auto_attack();
 	familiar prevFam = my_familiar();
 	item prevFamEq = familiar_equipped_equipment(prevFam);
@@ -879,20 +888,19 @@ void smmDCFreeKills() {
 				if (have_skill($skill[Tongue of the Walrus]) && my_mp() >= mp_cost($skill[Tongue of the Walrus]))
 					use_skill(1, $skill[Tongue of the Walrus]);
 				if (have_effect($effect[Beaten Up]) > 0) {
-					smmDSet(kSmmDCLFkStopKey, "Beaten Up could not be cured with owned MP");
+					smmDCLFkStop("Beaten Up could not be cured with owned MP", true);
 					break;
 				}
 			}
 			// Pick best eligible non-POI combat room (physical or measured-safe elemental only, #370).
-			// For locket: rank by missing-letter probability; if no safe room has a
-			// missing letter, fall through to post-locket EV selection rather than
-			// abandoning profitable post-locket free kills.
+			// For locket: rank by missing-letter probability, breaking ties by
+			// physical safety and room EV; if no safe room has a missing letter,
+			// fall through to post-locket EV selection.
 			string pickPos = "";
 			SmmDCLMapRow pickRow;
 			float bestScore = -1.0;
 			float bestEv = -1.0;
 			boolean forLocket = !locketDone && missing != "";
-			smmDCLPool();
 			foreach pos, row in smmDCLMapRows() {
 				if (row.poiKey != "" || row.poiTitle != "" || !smmDCLPosOk(pos)) continue;
 				if (!smmDCLElementOk(row.element) || smmDCLPlace(row.name) == "") continue;
@@ -902,7 +910,7 @@ void smmDCFreeKills() {
 				if (forLocket) {
 					float score = smmDCLLocketRoomScore(row.letters, missing);
 					if (score <= 0) continue;
-					float tie = (row.element == "physical" ? 1000.0 : 0.0) + row.distance * 0.01 + smmDCLGemMonsters(row.name) * 0.1;
+					float tie = (row.element == "physical" ? 1000.0 : 0.0) + min(999.0, max(0.0, candEv) * 0.01);
 					float total = score * 10000.0 + tie;
 					if (total > bestScore) { bestScore = total; pickPos = pos; pickRow = row; bestEv = candEv; }
 				} else {
@@ -975,7 +983,7 @@ void smmDCFreeKills() {
 			int targetHp = needsFull ? my_maxhp() : min(my_maxhp(), max(smmDSettingInt("crimboHpFloor") * 2, smmDSettingInt("crimboHotStartHp")));
 			if (my_hp() < targetHp) smmSpendRestoreOwnedHP(targetHp);
 			if (get_property("timesRested") != smmDGet("_smm.daily.crimboRested")) {
-				smmDSet(kSmmDCLFkStopKey, "HP recovery used a free rest");
+				smmDCLFkStop("HP recovery used a free rest", true);
 				break;
 			}
 			// Recheck free-kill readiness AFTER HP recovery (e.g., Cocoon MP spend) (#370).
@@ -988,7 +996,7 @@ void smmDCFreeKills() {
 					noElemental = true; // fall back to safe physical rooms instead of stopping the day
 					continue;
 				}
-				smmDSet(kSmmDCLFkStopKey, "HP/maxHP below safe floor (" + my_hp() + "/" + my_maxhp() + ") for " + pickRow.element);
+				smmDCLFkStop("HP/maxHP below safe floor (" + my_hp() + "/" + my_maxhp() + ") for " + pickRow.element, false);
 				break;
 			}
 			int turnsBefore = my_turncount();
@@ -996,16 +1004,17 @@ void smmDCFreeKills() {
 			string trailBefore = get_property("lastAdventureTrail");
 			string page = visit_url("crimbo26.php?action=adventure&pos=" + pickPos, false);
 			if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
+				smmDCLInvalidatePos(pickPos);
 				if (handling_choice()) smmDCLLeave();
 				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
-				smmDSet(kSmmDCLFkStopKey, "room " + pickPos + " did not start a fight");
+				smmDCLFkStop("room " + pickPos + " did not start a fight", current_round() != 0 || handling_choice());
 				break;
 			}
 			// Unexpected non-Crimbo monster (e.g. paid wanderer): never spend an
-			// unapproved paid turn; stop softly for manual resolution (#370).
+			// unapproved paid turn; stop with task problem so garbo does not run mid-combat (#370).
 			if (!smmDCLIsCrimboMonster(last_monster())) {
 				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
-				smmDSet(kSmmDCLFkStopKey, "unexpected non-Crimbo monster (" + last_monster() + ") at " + pickPos + "; stopping without spending a paid turn");
+				smmDCLFkStop("unexpected non-Crimbo monster (" + last_monster() + ") at " + pickPos + "; stopping without spending a paid turn", true);
 				break;
 			}
 			if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(macro);
@@ -1017,12 +1026,12 @@ void smmDCFreeKills() {
 			}
 			if (current_round() != 0 || handling_choice() || !smmDCLWon(page)) {
 				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
-				smmDSet(kSmmDCLFkStopKey, "combat did not finish cleanly at " + pickPos);
+				smmDCLFkStop("combat did not finish cleanly at " + pickPos, true);
 				break;
 			}
 			if (my_turncount() > turnsBefore || my_adventures() < advBefore) {
 				smmDCLCount(turnsBefore); // account for any unavoidable paid turn before stopping
-				smmDSet(kSmmDCLFkStopKey, "unexpected paid turn spent during free kill (" + fk + "); stopping immediately");
+				smmDCLFkStop("unexpected paid turn spent during free kill (" + fk + "); stopping immediately", true);
 				break;
 			}
 			kills += 1;

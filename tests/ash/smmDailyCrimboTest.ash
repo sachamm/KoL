@@ -289,7 +289,15 @@ void main() {
 	boolean [string] cLettersInv = smmCCrimboMapLetters(cRows, "physical|hot", smmDEpoch() + "|10,0", smmDEpoch());
 	check(!(cLettersInv contains "q") && !(cLettersInv contains "s") && !(cLettersInv contains "m"), "completion.fax reachability excludes rooms invalidated in _smm.crimbo.mapInvalid");
 	check(smmSpendPortfolioKeepFrom(1, "Hell diamond", "100") == 101 && smmSpendPortfolioKeepFrom(1, "Hell ruby", "0") == 1 && smmSpendPortfolioKeepFrom(1, "old infernal key", "100") == 1, "portfolio keep honors smm.daily.crimboGemReserve for all 6 Hell gems");
-	check(smmSpendCrimboSellBlockedFrom("Grimoire of Wrath") && smmSpendCrimboSellBlockedFrom("Grimoire of Sloth (used)") && smmSpendCrimboSellBlockedFrom("shard of Helletite") && smmSpendCrimboSellBlockedFrom("Crimbonium pickaxe") && smmSpendCrimboSellBlockedFrom("old infernal key") && !smmSpendCrimboSellBlockedFrom("seal tooth"), "portfolio sales exclude all Crimbo-managed items so crimbo.store owns their caps and rules");
+	boolean allCrimboBlocked = true;
+	foreach i, cname in smmDCItemNames()
+		if (!smmSpendCrimboSellBlockedFrom(cname)) allCrimboBlocked = false;
+	check(allCrimboBlocked && !smmSpendCrimboSellBlockedFrom("seal tooth"), "portfolio sales exclude every item in smmDCItemNames() so crimbo.store owns their caps and rules");
+	smmDTaskProblem = "";
+	smmDCLFkStop("open fight", true);
+	check(smmDTaskProblem == "crimbo.freekills: open fight", "smmDCLFkStop(problem=true) sets smmDTaskProblem so smmDaily halts before garbo");
+	smmDTaskProblem = "";
+	smmDSet(kSmmDCLFkStopKey, "");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	smmDCLInvalidatePos("55,0");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);

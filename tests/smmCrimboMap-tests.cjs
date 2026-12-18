@@ -43,6 +43,10 @@ test('decodeCoord decodes origin and signed coordinates with Euclidean distance'
 
     assert.equal(map.decodeCoord(-1), null);
     assert.equal(map.decodeCoord(1.5), null);
+    assert.equal(map.decodeCoord(''), null);
+    assert.equal(map.decodeCoord(null), null);
+    assert.equal(map.decodeCoord(false), null);
+    assert.equal(map.decodeCoord([]), null);
 });
 
 test('isLocked resolves multi-hop open/closed tower chains and fails closed on cycles', () => {
@@ -210,6 +214,9 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(map.applyUpdates(state, { seq: '', rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: '   ', rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: false, rooms: [] }), false);
+    assert.equal(map.applyUpdates(state, { seq: -1, rooms: [] }), false);
+    assert.equal(map.decodeRoom([gridIndex(5, 0), 1, '', 0, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
+    assert.equal(map.decodeRoom([gridIndex(5, 0), 1, null, 0, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
     const unknownPoi = map.decodeRoom([gridIndex(5, 0), 1, roomCode(0, 0, 23), 99, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {});
     assert.equal(unknownPoi.poiKey, 'proto_99');
     assert.equal(unknownPoi.name, 'The Ancient Ash Xylophone-Store');

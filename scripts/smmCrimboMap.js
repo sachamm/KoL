@@ -26,9 +26,17 @@ function extractPageVar(page, name) {
     }
 }
 
+function parseStrictNonNegInt(val) {
+    if (typeof val !== 'number' && typeof val !== 'string') return -1;
+    if (typeof val === 'string' && !/^\s*\d+\s*$/.test(val)) return -1;
+    var n = Number(val);
+    if (!isFinite(n) || n < 0 || Math.floor(n) !== n) return -1;
+    return n;
+}
+
 function decodeCoord(index) {
-    var idx = Number(index);
-    if (!isFinite(idx) || idx < 0 || Math.floor(idx) !== idx) return null;
+    var idx = parseStrictNonNegInt(index);
+    if (idx < 0) return null;
     var x = (idx % GRID_SIZE) - GRID_CENTRE;
     var y = Math.floor(idx / GRID_SIZE) - GRID_CENTRE;
     return { x: x, y: y, pos: x + ',' + y, distance: Math.sqrt(x * x + y * y) };
@@ -36,11 +44,7 @@ function decodeCoord(index) {
 
 function parseNonNegInt(val) {
     if (val === undefined || val === null || val === '') return 0;
-    if (typeof val !== 'number' && typeof val !== 'string') return -1;
-    if (typeof val === 'string' && !/^\s*\d+\s*$/.test(val)) return -1;
-    var n = Number(val);
-    if (!isFinite(n) || n < 0 || Math.floor(n) !== n) return -1;
-    return n;
+    return parseStrictNonNegInt(val);
 }
 
 function isTowerOpen(entry) {
@@ -81,8 +85,8 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
     var coord = decodeCoord(row[0]);
     if (!coord) return null;
     var element = ELEMENTS[(Number(row[1]) || 0) & 7] || '';
-    var code = Number(row[2]);
-    if (!element || !isFinite(code) || code < 0 || code >= ROOM_CODE_COUNT) return null;
+    var code = parseStrictNonNegInt(row[2]);
+    if (!element || code < 0 || code >= ROOM_CODE_COUNT) return null;
     var l0 = Math.floor(code / 676);
     var l1 = Math.floor(code / 26) % 26;
     var l2 = code % 26;
@@ -127,9 +131,8 @@ function isPlainObject(val) {
 
 function applyUpdates(state, updates) {
     if (!isPlainObject(updates) || !Array.isArray(updates.rooms)) return false;
-    if ((typeof updates.seq !== 'number' && typeof updates.seq !== 'string') || (typeof updates.seq === 'string' && !updates.seq.trim())) return false;
-    var nextSeq = Number(updates.seq);
-    if (!isFinite(nextSeq)) return false;
+    var nextSeq = parseStrictNonNegInt(updates.seq);
+    if (nextSeq < 0) return false;
     for (var i = 0; i < updates.rooms.length; i++) {
         var row = updates.rooms[i];
         if (Array.isArray(row) && row.length >= 6) state.rows[String(row[0])] = row;

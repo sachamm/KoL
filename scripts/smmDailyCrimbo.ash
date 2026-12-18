@@ -716,8 +716,6 @@ void smmDCStore() {
 		int deposit = min(maxDep, smmMuseumDepositAmount(it));
 		if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		if (handSold contains name || !it.tradeable) continue;
-		int mallPrice = mall_price(it);
-		if (name == "Crimbonium pickaxe" && !smmDCPickaxeListOk(sellPickaxe, mallPrice)) continue;
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
 		int spareInv = smmDCIsGem(name) ? smmDCSpareGemsAboveReserve(it) : min(item_amount(it), smmMuseumSpareCopies(it));
 		int list = smmDCListToday(spareInv, smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), shop_amount(it));
@@ -725,6 +723,8 @@ void smmDCStore() {
 		// Rolling market ask (no permanent Day-2 crimboListFloor that strands drops unsold, #370).
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		if (price <= 0) continue;
+		int mallPrice = mall_price(it);
+		if (name == "Crimbonium pickaxe" && !smmDCPickaxeListOk(sellPickaxe, mallPrice)) continue;
 		string block = smmDCPriceBlock(price, mallPrice);
 		if (block != "") {
 			smmDLog(task, "NOTE", "did not list " + name + " at " + price + ": " + block);
