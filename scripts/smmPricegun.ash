@@ -213,7 +213,7 @@ int smmPricegunParseVolume(string text) {
 }
 
 // The asking price for a mall listing: never more than 10% under the market,
-// KoLmafia's mall_price (issues #364, Sacha 2026-12-18). 0, so nothing is listed, when no mall price or
+// KoLmafia's mall_price (issues #364 and #372). 0, so nothing is listed, when no mall price or
 // no price of the caller's own is known.
 int smmMarketAsk(int price, int mallPrice) {
 	if (price <= 0 || mallPrice <= 0) return 0;
