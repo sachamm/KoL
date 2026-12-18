@@ -45,11 +45,18 @@ void smmDTCaseOpen() {
 int smmDTMuseumLastCopies;
 int smmDTMuseumLastVerified;
 boolean smmDTMuseumLastAvailable;
+boolean smmDTMuseumLastVerifiedAvailable;
+
+boolean smmDTMuseumRankObservationAvailable(int items, int limit, int fetchFailures) {
+ if (items <= 0) return true;
+ return limit > 0 && fetchFailures == 0;
+}
 
 void smmDTMuseumReport() {
  smmDTMuseumLastCopies = 0;
  smmDTMuseumLastVerified = 0;
  smmDTMuseumLastAvailable = false;
+ smmDTMuseumLastVerifiedAvailable = false;
  if (get_property("_smm.daily.caseEpoch") != smmDEpoch()) {
   print("Museum: opening case snapshot missing; no daily rank gains claimed", "orange"); return;
  }
@@ -61,7 +68,7 @@ void smmDTMuseumReport() {
  int items = 0;
  int topTen = 0;
  int first = 0;
- int verified = 0; int verifiedTen = 0; int verifiedFirst = 0; int queried = 0; int failedInARow = 0;
+ int verified = 0; int verifiedTen = 0; int verifiedFirst = 0; int queried = 0; int failedInARow = 0; int fetchFailures = 0;
  int started = smmMuseumNow();
  int limit = min(20, max(0, smmDSettingInt("museumVerifyLookups")));
  string epoch = smmDEpoch();
@@ -79,6 +86,7 @@ void smmDTMuseumReport() {
    smmDRequireEpoch(epoch);
    fetched = smmMuseumFetch(it);
    queried += 1;
+   if (!fetched) fetchFailures += 1;
    failedInARow = fetched ? 0 : failedInARow + 1;
    smmDRequireEpoch(epoch);
   }
@@ -96,6 +104,7 @@ void smmDTMuseumReport() {
  smmDTMuseumLastCopies = copies;
  smmDTMuseumLastVerified = verified;
  smmDTMuseumLastAvailable = true;
+ smmDTMuseumLastVerifiedAvailable = smmDTMuseumRankObservationAvailable(items, limit, fetchFailures);
  print("Museum: confirmed " + copies + " added copies across " + items + " items; crossed " + topTen + " top-ten and " + first
   + " #1 thresholds against cached competitors. Refresh ranks to confirm current standings.", "blue");
  print("Museum: fresh matching rows " + verified + "/" + items + "; current top ten " + verifiedTen + ", #1 " + verifiedFirst
@@ -1228,7 +1237,9 @@ int smmDTMetricsLeprecondoCount(string discovered) {
 int smmDTMetricsRiftYieldEst() {
 	int primary = max(0, smmDGet("smm.forcedNC.riftValue").to_int());
 	if (primary > 0) return primary;
-	return max(0, smmDGet("smm.forcedNC.shadowValue").to_int());
+	int fallback = max(0, smmDGet("smm.forcedNC.shadowValue").to_int());
+	if (fallback > 0) return fallback;
+	return max(0, round(forcedNcRiftValue()));
 }
 
 int smmDTMetricsCStarPlacePrice() {
@@ -1358,7 +1369,7 @@ void smmDTReportSteps() {
 		smmIncomeLastShopAvailable ? smmIncomeLastShopProceeds : -1,
 		smmSpendBudget(),
 		smmDTMuseumLastAvailable ? smmDTMuseumLastCopies : -1,
-		smmDTMuseumLastAvailable ? smmDTMuseumLastVerified : -1,
+		smmDTMuseumLastVerifiedAvailable ? smmDTMuseumLastVerified : -1,
 		todaysLog,
 		total_turns_played());
 	if (!smmDailyMetricsUpsert(metricsRow))

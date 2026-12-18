@@ -450,10 +450,22 @@ void testDailyMetricsRowWiring() {
   "unavailable closing shop observation is rejected by smmIncomeShopDeltaUsable so prior verified receipts are preserved");
 
  check(smmDailyMetricsUpsert(activeRow), "built metrics row upserts cleanly into ledger");
- // 4. Subsequent report with unavailable shop/museum observations preserves prior verified values.
- SmmDailyMetricsRow repeatRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, -1, 80000, -1, -1, ncLog, 310);
- check(repeatRow.shopReceipts == 50000 && repeatRow.museumDeltaCopies == 14 && repeatRow.museumVerifiedRanks == 3,
-  "unavailable repeat observation preserves previously verified same-epoch shop and museum counts");
+ // 4. Subsequent report with unavailable shop/museum observations preserves prior verified values;
+ //    separate rank availability preserves museumVerifiedRanks when Display Case copies are available
+ //    but Museum rank fetches failed.
+ check(smmDTMuseumRankObservationAvailable(0, 20, 0), "0 gained items counts as available Museum rank observation");
+ check(smmDTMuseumRankObservationAvailable(3, 20, 0), "successful Museum fetches count as available rank observation");
+ check(!smmDTMuseumRankObservationAvailable(3, 20, 1), "failed Museum fetch marks rank observation unavailable");
+ check(!smmDTMuseumRankObservationAvailable(3, 0, 0), "disabled Museum verify lookups mark rank observation unavailable");
+ SmmDailyMetricsRow repeatRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, -1, 80000, 16, -1, ncLog, 310);
+ check(repeatRow.shopReceipts == 50000 && repeatRow.museumDeltaCopies == 16 && repeatRow.museumVerifiedRanks == 3,
+  "unavailable rank observation preserves previously verified museumVerifiedRanks even when case copies update");
+
+ // 5. Unset Rift valuation prefs fall back to the planner's effective default (forcedNcRiftValue).
+ smmDTestProps["smm.forcedNC.riftValue"] = "";
+ smmDTestProps["smm.forcedNC.shadowValue"] = "";
+ check(smmDTMetricsRiftYieldEst() == round(forcedNcRiftValue()) && smmDTMetricsRiftYieldEst() > 0,
+  "unset Rift valuation prefs record the planner's effective default valuation");
  SmmDailyMetricsRow [string] loaded = smmDailyMetricsLoad();
  check((loaded contains epoch) && loaded[epoch].runResult == "COMPLETE" && loaded[epoch].turnsGarbo == 200,
   "upserted metrics row loads back with expected values");
