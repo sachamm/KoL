@@ -680,6 +680,9 @@ void smmDTGarboRun(string task, string command) {
 		try { finished = smmDCommand(command); }
 		finally { logged = cli_execute("logprint smmDaily garbo END " + segment); }
 	} finally {
+  int workerTurns = max(0, total_turns_played() - turnsBefore);
+  if (workerTurns > 0)
+   smmDSet("_smm.daily.garboWorkerTurns", (max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int()) + workerTurns).to_string());
   try { smmDUnfence(); }
   finally {
    if (autoConfirm) smmDSet("garbo_autoUserConfirm", confirmBefore);
@@ -1190,6 +1193,32 @@ int smmDTMetricsJournalTaskTurns(string epoch, string taskId, boolean prefixMatc
 	return total;
 }
 
+int smmDTMetricsGarboFinalWorkerTurns(string epoch) {
+	// On Halloween, garbo.final may spend turns in smmDHSpendDown() before (or
+	// instead of) invoking smmDTGarboRun(). Only count turns from the worker's
+	// pre-command NOTE marker so Halloween trick-or-treat blocks are excluded.
+	int total = 0;
+	boolean active = false;
+	int activeBegin = 0;
+	foreach seq, line in smmDJournal {
+		if (line.epoch != epoch) continue;
+		if (line.event == "BEGIN") {
+			if (active) {
+				total += max(0, line.turns - activeBegin);
+				active = false;
+			}
+		} else if (line.task == "garbo.final" && line.event == "NOTE" && line.note.contains_text("; fenced ")) {
+			if (active) total += max(0, line.turns - activeBegin);
+			active = true;
+			activeBegin = line.turns;
+		} else if ((line.event == "END" || line.event == "FAIL") && line.task == "garbo.final" && active) {
+			total += max(0, line.turns - activeBegin);
+			active = false;
+		}
+	}
+	return total;
+}
+
 int smmDTMetricsForcedNCUsed(string sessionLog) {
 	// Only count preferences exclusively representing forced-NC activations;
 	// multi-purpose resources (Cincho, Pill Keeper, Allied Radio) are counted
@@ -1287,11 +1316,12 @@ SmmDailyMetricsRow smmDTBuildMetricsRow(
 	row.turnsCompletion = max(0, smmDGet("_smm.completion.turnsUsed").to_int());
 	row.turnsForcedNC = smmDTMetricsJournalTaskTurns(epoch, "forced.nc", false);
 	int garboJournalTurns = smmDTMetricsJournalTaskTurns(epoch, "garbo", false)
-		+ smmDTMetricsJournalTaskTurns(epoch, "garbo.final", false);
+		+ smmDTMetricsGarboFinalWorkerTurns(epoch);
+	int garboWorkerPrefTurns = max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int());
 	boolean garboCompletedToday = smmDGet("_garboCompleted") != ""
 		|| smmDGet("_smm.daily.garboRan") == epoch;
 	int garboPrefTurns = garboCompletedToday ? max(0, smmDGet("garboResultsTurns").to_int()) : 0;
-	row.turnsGarbo = max(garboJournalTurns, garboPrefTurns);
+	row.turnsGarbo = max(max(garboJournalTurns, garboWorkerPrefTurns), garboPrefTurns);
 	row.turnsOverdrunk = smmDTMetricsJournalTaskTurns(epoch, "goodnight.adv", true)
 		+ smmDTMetricsJournalTaskTurns(epoch, "halloween.leftover", false);
 

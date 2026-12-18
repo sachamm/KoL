@@ -375,19 +375,20 @@ void testDailyMetricsRowWiring() {
  SmmDLine lMid2; lMid2.epoch = epoch; lMid2.task = "fishing"; lMid2.event = "END"; lMid2.turns = 105;
  SmmDLine l1; l1.epoch = epoch; l1.task = "forced.nc"; l1.event = "BEGIN"; l1.turns = 105;
  SmmDLine l2; l2.epoch = epoch; l2.task = "forced.nc"; l2.event = "FAIL"; l2.turns = 109;
- // Interrupted garbo END (done=false) + 0-turn garbo.final END must NOT unlock stale garboResults*.
+ // Interrupted garbo END (done=false) + Halloween garbo.final spending 15 block turns without running garbo
+ // must NOT count block turns as turnsGarbo and must NOT unlock stale garboResults*.
  SmmDLine gf1; gf1.epoch = epoch; gf1.task = "garbo"; gf1.event = "BEGIN"; gf1.turns = 109;
  SmmDLine gf2; gf2.epoch = epoch; gf2.task = "garbo"; gf2.event = "END"; gf2.turns = 112;
  gf2.note = smmDCheckpointNote("interrupted; closed by the next run", 1, false, false, 15, "interrupted; outcome unconfirmed");
  SmmDLine gf3; gf3.epoch = epoch; gf3.task = "garbo.final"; gf3.event = "BEGIN"; gf3.turns = 112;
- SmmDLine gf4; gf4.epoch = epoch; gf4.task = "garbo.final"; gf4.event = "END"; gf4.turns = 112;
- gf4.note = smmDCheckpointNote("0-turn no-op", 1, true, false, 15, "");
+ SmmDLine gf4; gf4.epoch = epoch; gf4.task = "garbo.final"; gf4.event = "END"; gf4.turns = 127;
+ gf4.note = smmDCheckpointNote("Halloween blocks only", 1, true, false, 15, "");
  // Overdrunk turns across both goodnight.adv.* (with uncaught abort) and halloween.leftover.
- SmmDLine od1; od1.epoch = epoch; od1.task = "goodnight.adv.fax"; od1.event = "BEGIN"; od1.turns = 112;
- SmmDLine od2; od2.epoch = epoch; od2.task = "goodnight.adv.locket"; od2.event = "BEGIN"; od2.turns = 115;
- SmmDLine od3; od3.epoch = epoch; od3.task = "goodnight.adv.locket"; od3.event = "END"; od3.turns = 119;
- SmmDLine od4; od4.epoch = epoch; od4.task = "halloween.leftover"; od4.event = "BEGIN"; od4.turns = 119;
- SmmDLine od5; od5.epoch = epoch; od5.task = "halloween.leftover"; od5.event = "END"; od5.turns = 124;
+ SmmDLine od1; od1.epoch = epoch; od1.task = "goodnight.adv.fax"; od1.event = "BEGIN"; od1.turns = 127;
+ SmmDLine od2; od2.epoch = epoch; od2.task = "goodnight.adv.locket"; od2.event = "BEGIN"; od2.turns = 130;
+ SmmDLine od3; od3.epoch = epoch; od3.task = "goodnight.adv.locket"; od3.event = "END"; od3.turns = 134;
+ SmmDLine od4; od4.epoch = epoch; od4.task = "halloween.leftover"; od4.event = "BEGIN"; od4.turns = 134;
+ SmmDLine od5; od5.epoch = epoch; od5.task = "halloween.leftover"; od5.event = "END"; od5.turns = 139;
  smmDJournal[1] = l0;
  smmDJournal[2] = lMid1;
  smmDJournal[3] = lMid2;
@@ -404,12 +405,12 @@ void testDailyMetricsRowWiring() {
  smmDJournal[14] = od5;
 
  string barfLog = "[101] Barf Mountain\nEncounter: garbage tourist\nYou gain 5,000 Meat\n";
- SmmDailyMetricsRow staleRow = smmDTBuildMetricsRow(epoch, "INCOMPLETE", 700000, -1, 80000, -1, -1, barfLog, 125);
+ SmmDailyMetricsRow staleRow = smmDTBuildMetricsRow(epoch, "INCOMPLETE", 700000, -1, 80000, -1, -1, barfLog, 140);
  check(staleRow.turnsGarbo == 3 && staleRow.garboTotalMeatPerTurn == 0.0,
-  "interrupted garbo END + 0-turn garbo.final END retains journal turns (3) and ignores stale garboResults* prefs");
+  "interrupted garbo END + Halloween garbo.final blocks retains only garbo turns (3) and ignores stale garboResults* prefs");
  check(staleRow.turnsForcedNC == 6, "uncaught abort closed by intervening task BEGIN does not count intervening turns (2 + 4 = 6)");
  check(staleRow.turnsOverdrunk == 12, "turnsOverdrunk sums goodnight.adv.* (3 + 4) and halloween.leftover (5) without double-counting");
- check(staleRow.turnsTotal == 25 && staleRow.turnsMuseum == 15 && staleRow.turnsCompletion == 7,
+ check(staleRow.turnsTotal == 40 && staleRow.turnsMuseum == 15 && staleRow.turnsCompletion == 7,
   "turnsTotal, turnsMuseum, and turnsCompletion match journal and daily prefs");
  check(staleRow.netMeat == 300000 && staleRow.dietBought == 30000 && staleRow.dietNonMall == 15000
   && staleRow.garboSpend == 25000 && staleRow.nonGarboOperating == 12000 && staleRow.allowanceRemaining == 80000,
@@ -466,6 +467,17 @@ void testDailyMetricsRowWiring() {
  smmDTestProps["smm.forcedNC.shadowValue"] = "";
  check(smmDTMetricsRiftYieldEst() == round(forcedNcRiftValue()) && smmDTMetricsRiftYieldEst() > 0,
   "unset Rift valuation prefs record the planner's effective default valuation");
+
+ // 6. garbo.final worker segment after Halloween blocks counts only the worker turns, not the block turns.
+ SmmDLine gf5; gf5.epoch = epoch; gf5.task = "garbo.final"; gf5.event = "BEGIN"; gf5.turns = 140;
+ SmmDLine gf6; gf6.epoch = epoch; gf6.task = "garbo.final"; gf6.event = "NOTE"; gf6.turns = 150;
+ gf6.note = "garbo -5 nodiet; fenced ";
+ SmmDLine gf7; gf7.epoch = epoch; gf7.task = "garbo.final"; gf7.event = "END"; gf7.turns = 154;
+ smmDJournal[15] = gf5;
+ smmDJournal[16] = gf6;
+ smmDJournal[17] = gf7;
+ check(smmDTMetricsGarboFinalWorkerTurns(epoch) == 4,
+  "garbo.final counts only worker turns after its pre-command NOTE marker, excluding Halloween block turns");
  SmmDailyMetricsRow [string] loaded = smmDailyMetricsLoad();
  check((loaded contains epoch) && loaded[epoch].runResult == "COMPLETE" && loaded[epoch].turnsGarbo == 200,
   "upserted metrics row loads back with expected values");
