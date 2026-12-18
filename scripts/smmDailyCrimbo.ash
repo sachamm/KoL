@@ -631,6 +631,7 @@ void smmDCShop() {
 	// most 1 unsold arbitrage copy (shop + spare inventory) using owned spare
 	// gems only with 15% live-quoted margin.
 	foreach name, gemName in smmDCHundredGemRows() {
+		if (name == "familiar shackle" && !smmDSettingBool("crimboFamiliarShackleSafe")) continue;
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
@@ -643,8 +644,7 @@ void smmDCShop() {
 				smmDLog(task, "NOTE", "made 1 " + name + " for Museum from 100 spare " + gemName);
 		}
 		int unsold = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
-		boolean arbSafe = (name != "familiar shackle" || smmDSettingBool("crimboFamiliarShackleSafe"));
-		if (arbSafe && unsold < 1 && smmDCSpareGemsAboveReserve(gem) >= 100
+		if (unsold < 1 && smmDCSpareGemsAboveReserve(gem) >= 100
 				&& smmDCListPrice(smmDCMarket(it), 0) > 0
 				&& smmDCArbitrageOk(smmDCValue(it), itemMall, 100, gemVal, mall_price(gem))) {
 			int before = item_amount(it);

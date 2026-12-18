@@ -307,6 +307,19 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(phpEmpty.ok, true);
     assert.deepEqual(phpEmpty.state.towers, { '1': [0, 1] });
     assert.deepEqual(phpEmpty.state.protos, { '1': { k: 'vein' } });
+    // Partially corrupted savedState (missing rows) falls back to full fetch instead of dropping rooms
+    const partialUrls = [];
+    const partialHtml = 'var LIVE = {"towers":{},"protos":{}};\nvar WORDS = ' + JSON.stringify(SAMPLE_WORDS) + ';';
+    const partialRes = map.fetchMap((url) => {
+        partialUrls.push(url);
+        if (url === 'crimbo26.php') return partialHtml;
+        return JSON.stringify({ seq: 150, more: false, rooms: [[idxOld, 1, roomCode(0, 0, 0), 0, '', 0, '']] });
+    }, {
+        epoch: '20261218:10:1234',
+        savedState: { epoch: '20261218:10:1234', words: SAMPLE_WORDS, rows: null, seq: 100 }
+    });
+    assert.equal(partialRes.ok, true);
+    assert.deepEqual(partialUrls, ['crimbo26.php', 'crimbo26.php?action=updates&since=0']);
 
     const Module = require('module');
     const origLoad = Module._load;

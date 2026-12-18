@@ -180,6 +180,8 @@ function fetchMap(visitFn, options) {
         isPlainObject(saved) &&
         isPlainObject(saved.words) &&
         Object.keys(saved.words).length > 0 &&
+        isPlainObject(saved.rows) &&
+        parseStrictNonNegInt(saved.seq) >= 0 &&
         (!expectedEpoch || saved.epoch === expectedEpoch)
     );
     var state = {

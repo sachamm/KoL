@@ -298,7 +298,7 @@ void main() {
 	boolean [string] cLettersInv = smmCCrimboMapLetters(cRows, "physical|hot", smmDEpoch() + "|10,0", smmDEpoch());
 	check(!(cLettersInv contains "q") && !(cLettersInv contains "s") && !(cLettersInv contains "m"), "completion.fax reachability excludes rooms invalidated in _smm.crimbo.mapInvalid");
 	smmDSet("_smm.crimbo.noElementalEpoch", smmDEpoch());
-	check(smmCCrimboAllowedElements() == "physical", "persisted _smm.crimbo.noElementalEpoch restricts completion.fax reachability to physical rooms");
+	check(smmCCrimboAllowedElements() == "physical" && smmDCLElementOk("physical") && !smmDCLElementOk("hot"), "persisted _smm.crimbo.noElementalEpoch restricts both completion.fax and labyrinth element checks to physical");
 	smmDSet("smm.daily.crimboElementalRooms", "hot");
 	check(smmCCrimboAllowedElements() == "" && count(smmCCrimboMapLetters(cRows, smmCCrimboAllowedElements(), "", smmDEpoch())) == 0, "hot-only config intersected with noElemental produces empty allowed set");
 	smmDSet("smm.daily.crimboElementalRooms", "");

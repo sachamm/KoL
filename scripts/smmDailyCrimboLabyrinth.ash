@@ -133,6 +133,7 @@ string smmDCLTubResists(string tubElement) {
 boolean smmDCLElementOk(string elem) {
 	string low = elem.to_lower_case();
 	if (smmDCLElementGem(low) == "") return false;
+	if (low != "physical" && smmDGet("_smm.crimbo.noElementalEpoch") == smmDEpoch()) return false;
 	foreach i, allowed in split_string(smmDSetting("crimboElementalRooms").to_lower_case(), "\\|")
 		if (allowed == low) return true;
 	return false;
@@ -888,7 +889,7 @@ void smmDCFreeKills() {
 			return;
 		}
 		boolean [string] skippedFk;
-		boolean noElemental = false;
+		boolean noElemental = (smmDGet("_smm.crimbo.noElementalEpoch") == epoch);
 		boolean locketDone = (missing == "");
 		int kills = 0;
 		while (my_adventures() > 0 && kills < 25) {
@@ -1229,6 +1230,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	if (!smmDCLDress(room.element) && elemRoom) { // no elemental resistance outfit: fall back to physical rooms
 		smmDLog(task, "NOTE", "the " + room.element + "-room maximize failed: skipping elemental rooms this run");
 		smmDCLNoHot = true;
+		smmDSet("_smm.crimbo.noElementalEpoch", smmDEpoch());
 		return true;
 	}
 	if (!smmSpendRunOwnedOnly("mood execute")) { // no buying, no rests
@@ -1238,6 +1240,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	if (elemRoom && (my_maxhp() < smmDSettingInt("crimboHotMaxHp") || my_maxhp() < smmDSettingInt("crimboHotStartHp"))) {
 		smmDLog("crimbo.labyrinth", "NOTE", "maximum HP " + my_maxhp() + " in the " + room.element + "-room outfit is under elemental HP floor: skipping elemental rooms this run");
 		smmDCLNoHot = true;
+		smmDSet("_smm.crimbo.noElementalEpoch", smmDEpoch());
 		return true; // no turn spent; smmDCLPick skips elemental rooms from now on
 	}
 	// MP first: healing (Cannelloni Cocoon) and the macro both need it.
