@@ -1666,13 +1666,94 @@ void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 // the locket on. It sits in phase 6, after garbo, so garbo's own use of the
 // fax (if any) comes first and the change is fought at once.
 
-// Monsters any zone the sweep may enter could show.
+record SmmCCrimboMapRow {
+	int index;
+	int x;
+	int y;
+	float distance;
+	string element;
+	string letters;
+	string name;
+	string poiKey;
+	string poiTitle;
+	boolean spent;
+	boolean towerOpen;
+	boolean towerUsed;
+};
+
+boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string allowedElements, string invalidRaw, string epoch) {
+	boolean [string] allowed;
+	foreach i, elem in split_string(allowedElements.to_lower_case(), "\\|")
+		if (elem != "") allowed[elem] = true;
+	boolean [string] invalid;
+	string prefix = epoch + "|";
+	if (epoch != "" && invalidRaw.starts_with(prefix)) {
+		foreach i, pos in split_string(invalidRaw.substring(length(prefix)), "\\|")
+			if (pos != "") invalid[pos] = true;
+	}
+	boolean [string] letters;
+	foreach pos, row in rows {
+		if (invalid contains pos) continue;
+		if (row.poiKey != "" || row.poiTitle != "") continue;
+		if (!create_matcher("^-?[0-9]+,-?[0-9]+$", pos).find()) continue;
+		if (!(allowed contains row.element.to_lower_case())) continue;
+		if (!row.name.starts_with("The ") || count(split_string(row.name.substring(4), " ")) != 3) continue;
+		string low = row.letters.to_lower_case();
+		if (length(low) != 3) continue;
+		for i from 0 to 2 letters[low.char_at(i)] = true;
+	}
+	return letters;
+}
+boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string allowedElements) {
+	return smmCCrimboMapLetters(rows, allowedElements, smmDGet("_smm.crimbo.mapInvalid"), smmDEpoch());
+}
+
+// Multi-day invariant: Phase 5 (crimbo.freekills) runs before Phase 6
+// (completion.fax) every day and sets _smm.daily.crimboFreeKillsDone on normal
+// completion. Intentionally does NOT check Done, so completion.fax never wastes
+// the daily clan fax on live Crimbo monsters that tomorrow's 0-turn free-kill
+// sweep will collect for free; only disabling the task, a stop/failure, or an
+// unhealthy map re-enables the fax fallback (#370).
+boolean smmCCrimboSweepActive() {
+	if (!(smmDTaskIndex contains "crimbo.freekills")) return false;
+	string fkMode = smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.freekills"]]);
+	if (fkMode != "on" && fkMode != "legacy") return false;
+	if (!smmDSettingBool("crimboFreeKills")) return false;
+	if (smmDGet("_smm.daily.crimboFreeKillsStop") != "" || smmDGet("_smm.daily.failed.crimbo.freekills") == smmDEpoch()) return false;
+	return smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok";
+}
+
+string smmCCrimboAllowedElements() {
+	string allowedElems = smmDSetting("crimboElementalRooms");
+	if (allowedElems == "") allowedElems = "physical|hot";
+	if (smmDGet("_smm.crimbo.noElementalEpoch") == smmDEpoch()) {
+		foreach i, e in split_string(allowedElems.to_lower_case(), "\\|")
+			if (e == "physical") return "physical";
+		return "";
+	}
+	return allowedElems;
+}
+
+// Monsters any zone the sweep may enter could show. Live Crimbo 2026 monsters
+// whose letters appear in executable sweep rooms are also marked reachable so
+// completion.fax never wastes a clan fax on a monster crimbo.freekills can
+// sweep, while leaving excluded-element/POI-only letters faxable (#370).
 boolean [monster] smmCReachable() {
 	boolean [monster] seen;
 	foreach place in $locations[] {
 		if (place == $location[none] || smmCZoneSkip(place) != "" || !can_adventure(place)) continue;
 		foreach foe, rate in appearance_rates(place)
 			if (rate > 0.0) seen[foe] = true;
+	}
+	location crimboLab = "Endless Hell Labyrinth".to_location();
+	if (smmCCrimboSweepActive() && my_id().to_int() > 0 && crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
+		SmmCCrimboMapRow [string] mapRows;
+		file_to_map("smm-crimbo26-map-" + my_id() + ".txt", mapRows);
+		boolean [string] sweepLetters = smmCCrimboMapLetters(mapRows, smmCCrimboAllowedElements());
+		foreach i, foe in get_monsters(crimboLab) {
+			matcher m = create_matcher("^hellmob([a-z])\\.gif$", foe.image);
+			if (m.find() && (sweepLetters contains m.group(1))) seen[foe] = true;
+		}
 	}
 	return seen;
 }

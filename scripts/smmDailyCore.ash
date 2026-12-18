@@ -436,6 +436,10 @@ boolean smmDValidMode(string mode) {
 string smmDConfiguredMode(SmmDTask t) {
 	string explicit = smmDGet("smm.daily.task." + t.id);
 	if (smmDValidMode(explicit)) return explicit;
+	if (t.id == "crimbo.shop.early" || t.id == "crimbo.shop.close") {
+		string legacyShop = smmDGet("smm.daily.task.crimbo.shop");
+		if (smmDValidMode(legacyShop)) return legacyShop;
+	}
 	return smmDSetting("profile") == "plan" ? t.mode_plan : t.mode_legacy;
 }
 
