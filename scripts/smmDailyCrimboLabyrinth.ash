@@ -556,7 +556,10 @@ string [int] smmDCLExecutableVeins() {
 			if (!row.spent && row.poiKey == "vein" && smmDCLPosOk(pos)) veins[count(veins)] = pos;
 		return veins;
 	}
-	return smmDCLParseVeins(smmDSetting("crimboVeins"));
+	boolean [string] dead = smmDCLInvalidSet();
+	foreach i, pos in smmDCLParseVeins(smmDSetting("crimboVeins"))
+		if (!(dead contains pos)) veins[count(veins)] = pos;
+	return veins;
 }
 
 SmmDCLRoom [int] smmDCLExecutableRooms() {
@@ -569,7 +572,10 @@ SmmDCLRoom [int] smmDCLExecutableRooms() {
 		}
 		return rooms;
 	}
-	return smmDCLParseRooms(smmDSetting("crimboRooms"));
+	boolean [string] dead = smmDCLInvalidSet();
+	foreach i, r in smmDCLParseRooms(smmDSetting("crimboRooms"))
+		if (!(dead contains r.pos)) rooms[count(rooms)] = r;
+	return rooms;
 }
 
 int smmDCLMapTargetCount() {
@@ -825,7 +831,7 @@ string smmDCLMissingLocketLetters(boolean refresh) {
 	boolean [monster] have = (refresh && count(cllMonstersFought(false)) < 3) ? smmCLocket() : get_locket_monsters();
 	if (count(have) == 0) {
 		smmDLog("crimbo.freekills", "NOTE", "locket monster list returned empty; treating locket status as unknown (fail-safe)");
-		return "";
+		return "?";
 	}
 	buffer missing;
 	location lab = smmDCLLocation();
@@ -863,6 +869,10 @@ void smmDCFreeKills() {
 		return;
 	}
 	string missing = smmDCLMissingLocketLetters(true);
+	if (missing == "?") {
+		smmDCLFkStop("locket monster list returned empty (unknown locket state)", false);
+		return;
+	}
 	boolean yachtzeeDefer = smmDGet("_smm.daily.yachtzeeDefer") == epoch;
 	float garboBase = max(smmDSettingInt("crimboGarboFkBaseline").to_float(), smmDCEffectiveTurnValue().to_float());
 	smmDCLPool();
@@ -873,6 +883,10 @@ void smmDCFreeKills() {
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 	try {
 		set_auto_attack(0); // server-synced: prevent round-0 auto-attack from burning a paid turn
+		if (get_auto_attack() != 0) {
+			smmDCLFkStop("could not disable auto-attack before free kills (still " + get_auto_attack() + ")", false);
+			return;
+		}
 		boolean [string] skippedFk;
 		boolean noElemental = false;
 		boolean locketDone = (missing == "");
@@ -1041,6 +1055,10 @@ void smmDCFreeKills() {
 			smmDLog(task, "NOTE", "free kill (" + fk + ") vs " + last_monster() + " at " + pickPos + " (" + pickRow.name + ")");
 			if (forLocket) {
 				missing = smmDCLMissingLocketLetters(false);
+				if (missing == "?") {
+					smmDCLFkStop("locket monster list returned empty (unknown locket state)", false);
+					break;
+				}
 				if (missing == "") locketDone = true;
 			}
 		}

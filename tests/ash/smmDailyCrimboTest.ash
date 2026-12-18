@@ -227,6 +227,13 @@ void main() {
 	smmDCLMapCache["41,0"] = new SmmDCLMapRow(5, 41, 0, 41.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	smmDCLInvalidatePos("41,0");
 	check(smmDCLHasLiveMap() && count(smmDCLExecutableRooms()) == 0, "invalidating last live room stays authoritative and does not reactivate manual coords");
+	// Failed refresh after invalidation: manual fallback still excludes invalidated coordinates
+	smmDCLInvalidatePos("98,98");
+	smmDCLInvalidatePos("99,99");
+	smmDCLMapLoaded = false;
+	check(!smmDCLHasLiveMap() && count(smmDCLExecutableRooms()) == 0 && count(smmDCLExecutableVeins()) == 0, "manual fallback filters out epoch-scoped invalidated coords after a failed live refresh");
+	smmDCLMapLoaded = true;
+	smmDSet(kSmmDCLInvalidKey, "");
 	SmmDCLRoom [int] dupRooms;
 	dupRooms[0] = new SmmDCLRoom("10,0", "The Quiet Sacrifice Nursery", "physical");
 	dupRooms[1] = new SmmDCLRoom("11,0", "The Ancient Blood Nursery", "physical");
@@ -280,6 +287,8 @@ void main() {
 	check(smmCCrimboSweepActive(), "smmCCrimboSweepActive is true when task is on and map is ok");
 	smmDSet("smm.daily.task.crimbo.freekills", "off");
 	check(!smmCCrimboSweepActive(), "smmCCrimboSweepActive is false when crimbo.freekills task mode is off");
+	smmDSet("smm.daily.task.crimbo.freekills", "dry");
+	check(!smmCCrimboSweepActive(), "smmCCrimboSweepActive is false when crimbo.freekills task mode is dry");
 	SmmCCrimboMapRow [string] cRows;
 	cRows["10,0"] = new SmmCCrimboMapRow(1, 10, 0, 10.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	cRows["20,0"] = new SmmCCrimboMapRow(2, 20, 0, 20.0, "cold", "xyz", "The Xenial Yoke Ziggurat", "", "", false, false, false);

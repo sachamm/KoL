@@ -1716,7 +1716,8 @@ boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string all
 // unhealthy map re-enables the fax fallback (#370).
 boolean smmCCrimboSweepActive() {
 	if (!(smmDTaskIndex contains "crimbo.freekills")) return false;
-	if (smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.freekills"]]) == "off") return false;
+	string fkMode = smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.freekills"]]);
+	if (fkMode != "on" && fkMode != "legacy") return false;
 	if (!smmDSettingBool("crimboFreeKills")) return false;
 	if (smmDGet("_smm.daily.crimboFreeKillsStop") != "" || smmDGet("_smm.daily.failed.crimbo.freekills") == smmDEpoch()) return false;
 	return smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok";

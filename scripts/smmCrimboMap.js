@@ -135,6 +135,10 @@ function applyUpdates(state, updates) {
     if (!isPlainObject(updates) || !Array.isArray(updates.rooms)) return false;
     var nextSeq = parseStrictNonNegInt(updates.seq);
     if (nextSeq < 0) return false;
+    if (updates.protos !== undefined && updates.protos !== null && !isPlainObject(updates.protos)) return false;
+    if (updates.towers !== undefined && updates.towers !== null && !isPlainObject(updates.towers)) return false;
+    if (updates.spent !== undefined && updates.spent !== null && !Array.isArray(updates.spent)) return false;
+    if (updates.towersused !== undefined && updates.towersused !== null && !Array.isArray(updates.towersused)) return false;
     for (var i = 0; i < updates.rooms.length; i++) {
         var row = updates.rooms[i];
         if (!Array.isArray(row) || row.length < 6 || parseStrictNonNegInt(row[0]) < 0 || parseStrictNonNegInt(row[2]) < 0) {

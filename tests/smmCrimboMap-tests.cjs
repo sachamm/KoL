@@ -275,6 +275,21 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
         }
     });
     assert.equal(badReplace.ok, false);
+    // Malformed towers array in incremental update fails closed instead of keeping old open towers and advancing seq
+    const badTowers = map.fetchMap(() => JSON.stringify({ seq: 120, more: false, rooms: [], towers: [[0, 1]] }), {
+        epoch: '20261218:10:1234',
+        savedState: {
+            epoch: '20261218:10:1234',
+            words: SAMPLE_WORDS,
+            protos: {},
+            towers: { '1': [0, 1] },
+            rows: { [String(idxOld)]: [idxOld, 1, roomCode(0, 0, 0), 0, '', 0, ''] },
+            spent: {},
+            towersUsed: {},
+            seq: 100
+        }
+    });
+    assert.equal(badTowers.ok, false);
 
     const Module = require('module');
     const origLoad = Module._load;

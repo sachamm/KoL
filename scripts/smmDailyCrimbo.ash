@@ -726,6 +726,7 @@ void smmDCStore() {
 			if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		}
 		if (handSold contains name || !it.tradeable) continue;
+		if (inShop > 0 && !managedInShop) continue; // never mix with or reprice a manually parked shop listing (#370)
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
 		int spareInv = smmDCIsGem(name) ? smmDCSpareGemsAboveReserve(it) : min(item_amount(it), smmMuseumSpareCopies(it));
 		int list = smmDCListToday(spareInv, smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), inShop);
