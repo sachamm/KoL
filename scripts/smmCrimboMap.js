@@ -106,19 +106,23 @@ function toSetMap(arr) {
     return map;
 }
 
+function isPlainObject(val) {
+    return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
 function applyUpdates(state, updates) {
-    if (!updates || typeof updates !== 'object' || !Array.isArray(updates.rooms)) return false;
+    if (!isPlainObject(updates) || !Array.isArray(updates.rooms)) return false;
     var nextSeq = Number(updates.seq);
     if (!isFinite(nextSeq)) return false;
     for (var i = 0; i < updates.rooms.length; i++) {
         var row = updates.rooms[i];
         if (Array.isArray(row) && row.length >= 6) state.rows[String(row[0])] = row;
     }
-    if (updates.protos && typeof updates.protos === 'object') {
+    if (isPlainObject(updates.protos)) {
         var pkeys = Object.keys(updates.protos);
         for (var p = 0; p < pkeys.length; p++) state.protos[pkeys[p]] = updates.protos[pkeys[p]];
     }
-    if (updates.towers && typeof updates.towers === 'object') state.towers = updates.towers;
+    if (isPlainObject(updates.towers)) state.towers = updates.towers;
     if (Array.isArray(updates.spent)) state.spent = toSetMap(updates.spent);
     if (Array.isArray(updates.towersused)) state.towersUsed = toSetMap(updates.towersused);
     if (nextSeq > state.seq) state.seq = nextSeq;
@@ -162,8 +166,8 @@ function fetchMap(visitFn, options) {
             return { ok: false, error: 'crimbo26.php did not expose LIVE/WORDS JSON (maintenance or event closed)', seq: state.seq, rooms: [], state: null };
         }
         state.words = words;
-        if (live.towers && typeof live.towers === 'object') state.towers = live.towers;
-        if (live.protos && typeof live.protos === 'object') {
+        if (isPlainObject(live.towers)) state.towers = live.towers;
+        if (isPlainObject(live.protos)) {
             var keys = Object.keys(live.protos);
             for (var i = 0; i < keys.length; i++) state.protos[keys[i]] = live.protos[keys[i]];
         }
@@ -246,8 +250,9 @@ function main(argString) {
         k.setProperty('_smm.crimbo.mapStatus', 'logged out');
         return;
     }
-    var arg = String(argString || '').trim().toLowerCase();
-    var epoch = k.todayToString() + ':' + k.myAscensions() + ':' + k.myId();
+    var parts = String(argString || '').trim().split(/\s+/);
+    var arg = (parts[0] || '').toLowerCase();
+    var epoch = parts[1] ? parts[1] : (k.todayToString() + ':' + k.myAscensions() + ':' + k.myId());
     var statePath = 'smm-crimbo26-state-' + k.myId() + '.json';
     var savedState = null;
     if (arg === 'incremental') {
