@@ -42,7 +42,12 @@ void smmDTCaseOpen() {
  if (!map_to_file(opening, smmDTCaseFile())) abort("smmDaily: could not save opening Display Case counts");
  set_property("_smm.daily.caseEpoch", smmDEpoch());
 }
+int smmDTMuseumLastCopies;
+int smmDTMuseumLastVerified;
+
 void smmDTMuseumReport() {
+ smmDTMuseumLastCopies = 0;
+ smmDTMuseumLastVerified = 0;
  if (get_property("_smm.daily.caseEpoch") != smmDEpoch()) {
   print("Museum: opening case snapshot missing; no daily rank gains claimed", "orange"); return;
  }
@@ -86,6 +91,8 @@ void smmDTMuseumReport() {
    + (rank > 0 ? ", current Museum rank " + rank : ", current Museum rank UNVERIFIED")
    + (goal.known ? ", short of cached top ten " + max(0, goal.tenth - now) + ", #1 " + max(0, goal.first_minimum - now) : ", ranking unknown"));
  }
+ smmDTMuseumLastCopies = copies;
+ smmDTMuseumLastVerified = verified;
  print("Museum: confirmed " + copies + " added copies across " + items + " items; crossed " + topTen + " top-ten and " + first
   + " #1 thresholds against cached competitors. Refresh ranks to confirm current standings.", "blue");
  print("Museum: fresh matching rows " + verified + "/" + items + "; current top ten " + verifiedTen + ", #1 " + verifiedFirst
@@ -1129,6 +1136,160 @@ string smmDTDayEndProblem() {
 	return "";
 }
 
+int smmDTMetricsJournalTurnsTotal(string epoch, int currentTurns) {
+	int first = -1;
+	int latest = -1;
+	foreach seq, line in smmDJournal {
+		if (line.epoch != epoch) continue;
+		if (first < 0 || line.turns < first) first = line.turns;
+		if (line.turns > latest) latest = line.turns;
+	}
+	if (first < 0) return 0;
+	int endTurns = currentTurns > latest ? currentTurns : latest;
+	return max(0, endTurns - first);
+}
+
+int smmDTMetricsJournalTaskTurns(string epoch, string taskId, boolean prefixMatch) {
+	int total = 0;
+	boolean [string] open;
+	int [string] beginTurns;
+	foreach seq, line in smmDJournal {
+		if (line.epoch != epoch) continue;
+		boolean matches = prefixMatch
+			? (line.task == taskId || line.task.starts_with(taskId + "."))
+			: (line.task == taskId);
+		if (!matches) continue;
+		if (line.event == "BEGIN") {
+			open[line.task] = true;
+			beginTurns[line.task] = line.turns;
+		} else if ((line.event == "END" || line.event == "FAIL") && open[line.task]) {
+			total += max(0, line.turns - beginTurns[line.task]);
+			open[line.task] = false;
+		}
+	}
+	return total;
+}
+
+boolean smmDTMetricsJournalRanTask(string epoch, string taskId) {
+	foreach seq, line in smmDJournal {
+		if (line.epoch != epoch || line.task != taskId) continue;
+		if (line.event == "BEGIN" || line.event == "END" || line.event == "FAIL") return true;
+	}
+	return false;
+}
+
+int smmDTMetricsForcedNCUsed() {
+	int total = max(0, smmDGet("_spikolodonSpikeUses").to_int())
+		+ max(0, smmDGet("_mcHugeLargeAvalancheUses").to_int())
+		+ max(0, smmDGet("_aprilBandTubaUses").to_int())
+		+ max(0, smmDGet("_alliedRadioDropsUsed").to_int())
+		+ max(0, smmDGet("_cinchUsed").to_int()) / 60;
+	if (smmDGet("_claraBellUsed").to_boolean()) total += 1;
+	if (smmDGet("_freePillKeeperUsed").to_boolean()) total += 1;
+	return total;
+}
+
+int smmDTMetricsLeprecondoCount(string discovered) {
+	if (discovered == "") return 0;
+	int pieces = 0;
+	foreach i, part in discovered.split_string(",") {
+		string clean = part.replace_string(" ", "");
+		if (clean != "" && is_integer(clean) && clean.to_int() > 0) pieces += 1;
+	}
+	return pieces;
+}
+
+int smmDTMetricsRiftYieldEst() {
+	int primary = max(0, smmDGet("smm.forcedNC.riftValue").to_int());
+	if (primary > 0) return primary;
+	return max(0, smmDGet("smm.forcedNC.shadowValue").to_int());
+}
+
+int smmDTMetricsCStarPlacePrice() {
+	int place = max(0, smmDGet("smm.museum.placePrice").to_int());
+	if (place > 0) return place;
+	return max(0, smmDGet("smm.museum.placePriceEstimate").to_int());
+}
+
+string smmDTMetricsTaskList(string epoch, boolean quarantinedOnly) {
+	buffer out;
+	foreach i, t in smmDTasks {
+		boolean isFailed = smmDGet("_smm.daily.failed." + t.id) == epoch;
+		boolean hasActiveError = smmDGet("_smm.daily.error." + t.id) != "" && !smmDTaskDone(t);
+		boolean include = quarantinedOnly
+			? (isFailed && !smmDIsCriticalTask(t))
+			: (isFailed || hasActiveError);
+		if (!include) continue;
+		if (out.length() > 0) out.append(",");
+		out.append(t.id);
+	}
+	return out.to_string();
+}
+
+SmmDailyMetricsRow smmDTBuildMetricsRow(
+		string epoch,
+		string runResult,
+		int endMeat,
+		int shopReceipts,
+		int allowanceRemaining,
+		int museumDeltaCopies,
+		int museumVerifiedRanks,
+		string sessionLog,
+		int currentTurns) {
+	SmmDailyMetricsRow row;
+	row.schemaVersion = kSmmDailyMetricsSchemaVersion;
+	row.epoch = epoch;
+	row.runCount = 1;
+	row.runResult = runResult == "COMPLETE" ? "COMPLETE" : "INCOMPLETE";
+	row.quarantinedTasks = smmDTMetricsTaskList(epoch, true);
+	row.failedTasks = smmDTMetricsTaskList(epoch, false);
+
+	// Turns
+	row.turnsTotal = smmDTMetricsJournalTurnsTotal(epoch, currentTurns);
+	row.turnsMuseum = max(0, smmDMuseumTurnsUsed());
+	row.turnsCompletion = max(0, smmDGet("_smm.completion.turnsUsed").to_int());
+	row.turnsForcedNC = smmDTMetricsJournalTaskTurns(epoch, "forced.nc", false);
+	int garboJournalTurns = smmDTMetricsJournalTaskTurns(epoch, "garbo", false)
+		+ smmDTMetricsJournalTaskTurns(epoch, "garbo.final", false);
+	boolean garboRanToday = smmDTMetricsJournalRanTask(epoch, "garbo")
+		|| smmDTMetricsJournalRanTask(epoch, "garbo.final");
+	int garboPrefTurns = garboRanToday ? max(0, smmDGet("garboResultsTurns").to_int()) : 0;
+	row.turnsGarbo = max(garboJournalTurns, garboPrefTurns);
+	row.turnsOverdrunk = smmDTMetricsJournalTaskTurns(epoch, "goodnight.adv", true);
+
+	// Cash & D4 Spend
+	string startPref = smmDGet("_smm.spend.startMeat");
+	row.startMeat = startPref.to_int();
+	row.endMeat = endMeat;
+	row.collectionSpent = max(0, smmDGet("_smm.spend.spent").to_int());
+	row.netMeat = startPref != "" ? (row.endMeat + row.collectionSpent - row.startMeat) : 0;
+	row.shopReceipts = max(0, shopReceipts);
+	row.garboSpend = max(0, smmDGet("_smm.spend.garbo").to_int());
+	row.dietBought = max(0, smmDGet("_smm.diet.bought").to_int());
+	int dietSpent = max(0, smmDGet("_smm.diet.spent").to_int());
+	row.dietNonMall = max(0, dietSpent - row.dietBought);
+	row.nonGarboOperating = max(0, smmDGet("_smm.spend.operating").to_int());
+	row.allowanceRemaining = max(0, allowanceRemaining);
+
+	// Calibration signals (garboResults* are non-resetting prefs, so gate on today's journal)
+	int garboMeat = garboRanToday ? max(0, smmDGet("garboResultsMeat").to_int()) : 0;
+	row.garboTotalMeatPerTurn = smmDailyMetricsGarboMeatPerTurn(garboMeat, garboPrefTurns);
+	SmmBarfSample barf = smmDailyMetricsParseBarf(sessionLog);
+	row.barfRawMeatPerTurn = barf.rawMeatPerTurn;
+	row.barfTurns = barf.turns;
+	row.swordKills = max(0, smmDGet("_swordOfSWordsKills").to_int());
+	row.saberUses = max(0, smmDGet("_saberForceUses").to_int());
+	row.forcedNCUsed = smmDTMetricsForcedNCUsed();
+	row.riftYieldEst = smmDTMetricsRiftYieldEst();
+	row.heartstoneLetters = length(smmDGet("heartstoneLetters"));
+	row.leprecondoPieces = smmDTMetricsLeprecondoCount(smmDGet("leprecondoDiscovered"));
+	row.locketNew = max(0, smmDGet("_smm.completion.newMonsters").to_int());
+	row.museumDeltaCopies = max(0, museumDeltaCopies);
+	row.museumVerifiedRanks = max(0, museumVerifiedRanks);
+	row.cStarPlacePrice = smmDTMetricsCStarPlacePrice();
+	return row;
+}
+
 void smmDTReportSteps() {
 	string open = smmDTDayEndProblem();
  if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
@@ -1154,9 +1315,22 @@ void smmDTReportSteps() {
   if (open == "") open = finance;
  }
 	smmDTAudit();
- smmIncomeReport(smmSpendLiquidMeat(), smmDTodaysLog());
-	SmmRawMeatSummary meatSummary = smmDailyMetricsParseRawMeat(smmDTodaysLog());
+	string todaysLog = smmDTodaysLog();
+	smmIncomeReport(smmSpendLiquidMeat(), todaysLog);
+	SmmRawMeatSummary meatSummary = smmDailyMetricsParseRawMeat(todaysLog);
 	print(smmDailyMetricsFormatMeatSummary(meatSummary), "blue");
+	SmmDailyMetricsRow metricsRow = smmDTBuildMetricsRow(
+		smmDEpoch(),
+		open == "" ? "COMPLETE" : "INCOMPLETE",
+		smmSpendLiquidMeat(),
+		smmIncomeLastShopProceeds,
+		smmSpendBudget(),
+		smmDTMuseumLastCopies,
+		smmDTMuseumLastVerified,
+		todaysLog,
+		total_turns_played());
+	if (!smmDailyMetricsUpsert(metricsRow))
+		print("smmDaily: could not update daily metrics ledger", "orange");
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
  print("SMM_DAILY_RESULT " + (open == "" ? "COMPLETE" : "INCOMPLETE: " + open), open == "" ? "green" : "red");

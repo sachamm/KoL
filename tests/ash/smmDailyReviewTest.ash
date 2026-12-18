@@ -323,8 +323,78 @@ void testBurnLoopGuards() {
  check(contains_text(prBody, "\"orange\"") && contains_text(prBody, "break;"), "runPRSeasChoice() must break with an orange warning when gold does not decrease");
 }
 
+void testDailyMetricsRowWiring() {
+ smmDTestMode = true;
+ clear(smmDTestProps);
+ clear(smmDJournal);
+ string epoch = "20261218:1:42";
+
+ // 1. Stale garboResults* prefs must be ignored when today's journal has no garbo entry.
+ smmDTestProps["garboResultsTurns"] = "200";
+ smmDTestProps["garboResultsMeat"] = "1000000";
+ smmDTestProps["_smm.spend.startMeat"] = "500000";
+ smmDTestProps["_smm.spend.spent"] = "100000";
+ smmDTestProps["_smm.spend.garbo"] = "25000";
+ smmDTestProps["_smm.spend.operating"] = "12000";
+ smmDTestProps["_smm.diet.bought"] = "30000";
+ smmDTestProps["_smm.diet.spent"] = "45000";
+ smmDTestProps["_smm.daily.museumTurnsUsed"] = "15";
+ smmDTestProps["_smm.completion.turnsUsed"] = "7";
+ smmDTestProps["_smm.completion.newMonsters"] = "2";
+ smmDTestProps["_swordOfSWordsKills"] = "40";
+ smmDTestProps["_saberForceUses"] = "5";
+ smmDTestProps["_spikolodonSpikeUses"] = "3";
+ smmDTestProps["_cinchUsed"] = "120";
+ smmDTestProps["_claraBellUsed"] = "true";
+ smmDTestProps["smm.forcedNC.shadowValue"] = "12345";
+ smmDTestProps["heartstoneLetters"] = "BG";
+ smmDTestProps["leprecondoDiscovered"] = "1, 4, 9";
+ smmDTestProps["smm.museum.placePrice"] = "250000";
+
+ SmmDLine l1; l1.epoch = epoch; l1.task = "forced.nc"; l1.event = "BEGIN"; l1.turns = 100;
+ SmmDLine l2; l2.epoch = epoch; l2.task = "forced.nc"; l2.event = "FAIL"; l2.turns = 106;
+ smmDJournal[1] = l1;
+ smmDJournal[2] = l2;
+
+ string barfLog = "[101] Barf Mountain\nEncounter: garbage tourist\nYou gain 5,000 Meat\n";
+ SmmDailyMetricsRow staleRow = smmDTBuildMetricsRow(epoch, "INCOMPLETE", 700000, 50000, 80000, 14, 3, barfLog, 110);
+ check(staleRow.turnsGarbo == 0 && staleRow.garboTotalMeatPerTurn == 0.0,
+  "stale garboResultsTurns/Meat are ignored when garbo did not run in this epoch");
+ check(staleRow.turnsForcedNC == 6, "failed task turns (BEGIN->FAIL) are counted in turnsForcedNC");
+ check(staleRow.turnsTotal == 10, "turnsTotal counts from earliest journal line to currentTurns");
+ check(staleRow.netMeat == 300000 && staleRow.dietNonMall == 15000 && staleRow.garboSpend == 25000,
+  "cash and D4 spend columns match opening/collection/diet/garbo prefs");
+ check(staleRow.forcedNCUsed == 6 && staleRow.heartstoneLetters == 2 && staleRow.leprecondoPieces == 3 && staleRow.cStarPlacePrice == 250000,
+  "calibration counts and c* populate from prefs");
+ check(staleRow.barfTurns == 1 && staleRow.barfRawMeatPerTurn == 5000.0, "Barf sample is extracted from session log");
+
+ // 2. When garbo ran in today's journal, garboResults* are trusted and upsert succeeds.
+ SmmDLine l3; l3.epoch = epoch; l3.task = "garbo"; l3.event = "BEGIN"; l3.turns = 110;
+ SmmDLine l4; l4.epoch = epoch; l4.task = "garbo"; l4.event = "END"; l4.turns = 290;
+ smmDJournal[3] = l3;
+ smmDJournal[4] = l4;
+ SmmDailyMetricsRow activeRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, 50000, 80000, 14, 3, barfLog, 310);
+ check(activeRow.turnsGarbo == 200 && activeRow.garboTotalMeatPerTurn == 5000.0,
+  "garboResultsTurns/Meat are used when today's journal records a garbo run");
+
+ smmDailyMetricsFileOverride = "smm-daily-metrics-wiring-test.txt";
+ buffer empty;
+ buffer_to_file(empty, smmDailyMetricsFile(42));
+ buffer_to_file(empty, smmDailyMetricsBackupFile(42));
+ check(smmDailyMetricsUpsert(activeRow, 42), "built metrics row upserts cleanly into ledger");
+ SmmDailyMetricsRow [string] loaded = smmDailyMetricsLoad(42);
+ check((loaded contains epoch) && loaded[epoch].runResult == "COMPLETE" && loaded[epoch].turnsGarbo == 200,
+  "upserted metrics row loads back with expected values");
+ buffer_to_file(empty, smmDailyMetricsFile(42));
+ buffer_to_file(empty, smmDailyMetricsBackupFile(42));
+ smmDailyMetricsFileOverride = "";
+ clear(smmDJournal);
+ clear(smmDTestProps);
+ smmDTestMode = false;
+}
+
 void main() {
- testCombatPolicy(); testReceipts(); testPrices(); testMarginalLiquidity(); testCompletion(); testCollectionBudget(); testResourceOutcomes(); testBurnLoopGuards();
+ testCombatPolicy(); testReceipts(); testPrices(); testMarginalLiquidity(); testCompletion(); testCollectionBudget(); testResourceOutcomes(); testBurnLoopGuards(); testDailyMetricsRowWiring();
  if (failures == 0) print("PASS smmDailyReviewTest: " + checks + " checks");
  else print("FAILED smmDailyReviewTest: " + failures + " of " + checks + " checks", "red");
 }
