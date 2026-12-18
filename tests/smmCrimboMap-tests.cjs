@@ -59,6 +59,7 @@ test('isLocked resolves multi-hop open/closed tower chains and fails closed on c
     assert.equal(map.isLocked(30, towers), true);
     assert.equal(map.isLocked(40, towers), true);
     assert.equal(map.isLocked(50, towers), true); // cycle fails closed
+    assert.equal(map.isLocked(999, towers), true); // unresolved gate fails closed
 });
 
 test('fetchMap parses LIVE/WORDS, paginates updates, decodes all elements/POIs, and filters locked rooms', () => {
@@ -128,7 +129,7 @@ test('fetchMap parses LIVE/WORDS, paginates updates, decodes all elements/POIs, 
     assert.equal(lines[0].split('\t').length, 13);
 });
 
-test('fetchMap enforces pagination cap and non-advancing since guard', () => {
+test('fetchMap fails closed on pagination cap, non-advancing seq, empty payload, and supports incremental state', () => {
     const html = 'var LIVE = {"towers":{},"protos":{}};\nvar WORDS = ' + JSON.stringify(SAMPLE_WORDS) + ';';
     let calls = 0;
     const capped = map.fetchMap((url) => {
@@ -136,19 +137,41 @@ test('fetchMap enforces pagination cap and non-advancing since guard', () => {
         calls += 1;
         return JSON.stringify({ seq: calls * 10, more: true, rooms: [] });
     }, { maxPages: 3 });
-    assert.equal(capped.ok, true);
+    assert.equal(capped.ok, false);
     assert.equal(capped.truncated, true);
     assert.equal(capped.pages, 3);
 
-    // non-advancing seq stops immediately rather than looping forever
+    // non-advancing seq with more=true fails closed
     let stuckCalls = 0;
     const stuck = map.fetchMap((url) => {
         if (url === 'crimbo26.php') return html;
         stuckCalls += 1;
         return JSON.stringify({ seq: 0, more: true, rooms: [] });
     }, { maxPages: 10 });
-    assert.equal(stuck.ok, true);
+    assert.equal(stuck.ok, false);
     assert.equal(stuckCalls, 1);
+
+    // empty JSON object fails closed
+    const emptyObj = map.fetchMap((url) => (url === 'crimbo26.php' ? html : '{}'));
+    assert.equal(emptyObj.ok, false);
+
+    // two successive invocations: incremental resumes from savedState without re-fetching crimbo26.php
+    const idx1 = gridIndex(1, 0);
+    const idx2 = gridIndex(2, 0);
+    const first = map.fetchMap((url) => {
+        if (url === 'crimbo26.php') return html;
+        return JSON.stringify({ seq: 100, more: false, rooms: [[idx1, 1, roomCode(0, 0, 0), 0, '', 0, '']] });
+    });
+    assert.equal(first.ok, true);
+    assert.equal(first.rooms.length, 1);
+    const seenUrls = [];
+    const second = map.fetchMap((url) => {
+        seenUrls.push(url);
+        return JSON.stringify({ seq: 120, more: false, rooms: [[idx2, 1, roomCode(1, 1, 1), 0, '', 0, '']] });
+    }, { savedState: first.state });
+    assert.equal(second.ok, true);
+    assert.deepEqual(seenUrls, ['crimbo26.php?action=updates&since=50']);
+    assert.equal(second.rooms.length, 2);
 });
 
 test('fetchMap fails softly on maintenance HTML or malformed JSON', () => {

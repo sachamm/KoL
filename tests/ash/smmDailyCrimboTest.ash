@@ -45,10 +45,10 @@ void main() {
 		&& smmDCGrimoireApproved("Grimoire of Gluttony", "Grimoire of Wrath|Grimoire of Gluttony")
 		&& !smmDCGrimoireApproved("Grimoire of Sloth", "Grimoire of Wrath|Grimoire of Gluttony")
 		&& !smmDCGrimoireApproved("Grimoire of Wrath", "true"), "multi-book '|' approval matches exact book names only");
-	check(smmDCGrimoireDepositKeep("Grimoire of Wrath", false, 1)
-		&& !smmDCGrimoireDepositKeep("Grimoire of Wrath", true, 1)
-		&& !smmDCGrimoireDepositKeep("Grimoire of Wrath", false, 2)
-		&& !smmDCGrimoireDepositKeep("old infernal key", false, 1), "unread copy #1 of a sin grimoire is kept out of Display Case");
+	check(smmDCGrimoireMaxDeposit("Grimoire of Wrath", false, 1) == 0
+		&& smmDCGrimoireMaxDeposit("Grimoire of Wrath", false, 2) == 1
+		&& smmDCGrimoireMaxDeposit("Grimoire of Wrath", true, 2) == 2
+		&& smmDCGrimoireMaxDeposit("old infernal key", false, 2) == 2, "unread grimoire deposit capped at owned-1 even with multiple copies");
 
 	// exact names only: the pinned pre-Crimbo KoLmafia knows none of these, and
 	// a fuzzy match must not stand in for them
@@ -123,7 +123,9 @@ void main() {
 	check(smmDCPickaxeListOk(true, 2000000) && !smmDCPickaxeListOk(true, 1999999) && !smmDCPickaxeListOk(false, 3000000), "pickaxe auto-list requires >= 2M mall price");
 	check(smmDCRuleValueWithMall(m, false, 20000).to_int() == 14000, "stale-market guard substitutes live mall_price when < 70% of lastDay");
 	check(smmDCSalesCap(2, false, true) == 5 && smmDCSalesCap(2, true, true) == 1 && smmDCSalesCap(2, false, false) == 1, "early liquidity cap allows 5/day on low-volume drops");
-	check(smmDCArbitrageOk(500000, 500000, 100, 2000, 2000) && !smmDCArbitrageOk(220000, 220000, 100, 2000, 2000), "100-gem arbitrage requires 15% margin vs live mall");
+	check(smmDCArbitrageOk(500000, 500000, 100, 2000, 2000) && !smmDCArbitrageOk(220000, 220000, 100, 2000, 2000)
+		&& !smmDCArbitrageOk(500000, 0, 100, 2000, 2000) && !smmDCArbitrageOk(500000, 500000, 100, 2000, 0), "100-gem arbitrage requires 15% margin and live mall quotes on both sides");
+	check(smmDCEarlyLiquidityDateOk("20261215") && smmDCEarlyLiquidityDateOk("20261219") && !smmDCEarlyLiquidityDateOk("20261220") && !smmDCEarlyLiquidityDateOk("20261214"), "early liquidity cap limited to Days 1-5 (Dec 15-19)");
 	check(smmDCCraftBeatsMall(100, 2000, 250000) && !smmDCCraftBeatsMall(100, 2000, 150000), "utility craft vs mall argmin");
 	check(smmDCEffectiveTurnValueFrom(4500, 5175, false, 47500) == 5175 && smmDCEffectiveTurnValueFrom(4500, 5175, true, 47500) == 9500, "unified V_turn raises to Halloween block/5");
 	check(smmDCVaporStockpileWorth(1800, 4500) && !smmDCVaporStockpileWorth(2000, 4500), "late-event vapor stockpile threshold");
@@ -154,6 +156,7 @@ void main() {
 	check(smmDCLElementGem("cold") == "Hell sapphire" && smmDCLElementGem("sleaze") == "Hell amethyst", "all 6 element -> gem mappings");
 	check(smmDCLTubResists("stench") == "hot|spooky" && smmDCLTubResists("cold") == "stench|sleaze", "5-tub off-element pairing table");
 	check(smmDCLNeedsFullHp("physical", "aqm") && smmDCLNeedsFullHp("physical", "nzm") && !smmDCLNeedsFullHp("physical", "tqu") && smmDCLNeedsFullHp("hot", "tqu"), "full HP required for A/N (Init:10000) and elemental rooms");
+	check(!smmDCLHpSafe("hot", 2000, 2000, 10000, 3200, 1600, true) && smmDCLHpSafe("hot", 10000, 10000, 10000, 3200, 1600, true) && smmDCLHpSafe("physical", 2000, 2000, 10000, 3200, 1600, true) && !smmDCLHpSafe("physical", 2000, 1900, 10000, 3200, 1600, true), "low-maxHP hot rooms rejected; A/N physical rooms require full HP");
 	check(smmDCLVeinValue(5.0, 2000.0) == 10000.0 && smmDCLPileValue(8.0, 2000.0, 500.0, 0.0) == 15500.0, "vein & pile EV");
 	check(smmDCLPileRequiredRes(45.0, 0) == 3 && smmDCLPileRequiredRes(46.0, 0) == 4 && smmDCLPileRequiredRes(45.0, 7) == 7, "pile required res = ceil(d/15) or page override");
 	check(smmDCLMoundValue(6000.0, 200.0, false) == 6000.0 && smmDCLMoundValue(6000.0, 200.0, true) == 18000.0, "mound EV with/without meat scaling");

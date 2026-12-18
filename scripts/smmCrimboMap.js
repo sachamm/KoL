@@ -42,7 +42,7 @@ function isLocked(gate, towers) {
         if (visited[current]) return true; // cyclic lock chain: fail closed
         visited[current] = true;
         var tower = towers ? towers[String(current)] : null;
-        if (!tower) return false;
+        if (!tower) return true; // unresolved gate tower: fail closed (#370)
         if (!tower[1]) return true;
         current = Number(tower[0]) || 0;
         hops += 1;
@@ -107,12 +107,12 @@ function toSetMap(arr) {
 }
 
 function applyUpdates(state, updates) {
-    if (!updates || typeof updates !== 'object') return false;
-    if (Array.isArray(updates.rooms)) {
-        for (var i = 0; i < updates.rooms.length; i++) {
-            var row = updates.rooms[i];
-            if (Array.isArray(row) && row.length >= 6) state.rows[String(row[0])] = row;
-        }
+    if (!updates || typeof updates !== 'object' || !Array.isArray(updates.rooms)) return false;
+    var nextSeq = Number(updates.seq);
+    if (!isFinite(nextSeq)) return false;
+    for (var i = 0; i < updates.rooms.length; i++) {
+        var row = updates.rooms[i];
+        if (Array.isArray(row) && row.length >= 6) state.rows[String(row[0])] = row;
     }
     if (updates.protos && typeof updates.protos === 'object') {
         var pkeys = Object.keys(updates.protos);
@@ -121,36 +121,36 @@ function applyUpdates(state, updates) {
     if (updates.towers && typeof updates.towers === 'object') state.towers = updates.towers;
     if (Array.isArray(updates.spent)) state.spent = toSetMap(updates.spent);
     if (Array.isArray(updates.towersused)) state.towersUsed = toSetMap(updates.towersused);
-    var nextSeq = Number(updates.seq);
-    if (isFinite(nextSeq) && nextSeq > state.seq) state.seq = nextSeq;
+    if (nextSeq > state.seq) state.seq = nextSeq;
     return true;
 }
 
 function fetchMap(visitFn, options) {
     var opts = options || {};
     var maxPages = opts.maxPages > 0 ? opts.maxPages : DEFAULT_MAX_PAGES;
-    var since = opts.since > 0 ? Math.max(0, Number(opts.since) - UPDATE_OVERLAP) : 0;
+    var saved = opts.savedState || null;
     var state = {
-        words: opts.words || null,
-        protos: opts.protos ? JSON.parse(JSON.stringify(opts.protos)) : {},
-        towers: opts.towers ? JSON.parse(JSON.stringify(opts.towers)) : {},
-        rows: opts.rows ? JSON.parse(JSON.stringify(opts.rows)) : {},
-        spent: opts.spent ? JSON.parse(JSON.stringify(opts.spent)) : {},
-        towersUsed: opts.towersUsed ? JSON.parse(JSON.stringify(opts.towersUsed)) : {},
-        seq: opts.since > 0 ? Number(opts.since) : 0
+        words: (saved && saved.words) || opts.words || null,
+        protos: saved && saved.protos ? JSON.parse(JSON.stringify(saved.protos)) : (opts.protos ? JSON.parse(JSON.stringify(opts.protos)) : {}),
+        towers: saved && saved.towers ? JSON.parse(JSON.stringify(saved.towers)) : (opts.towers ? JSON.parse(JSON.stringify(opts.towers)) : {}),
+        rows: saved && saved.rows ? JSON.parse(JSON.stringify(saved.rows)) : (opts.rows ? JSON.parse(JSON.stringify(opts.rows)) : {}),
+        spent: saved && saved.spent ? JSON.parse(JSON.stringify(saved.spent)) : (opts.spent ? JSON.parse(JSON.stringify(opts.spent)) : {}),
+        towersUsed: saved && saved.towersUsed ? JSON.parse(JSON.stringify(saved.towersUsed)) : (opts.towersUsed ? JSON.parse(JSON.stringify(opts.towersUsed)) : {}),
+        seq: saved && isFinite(Number(saved.seq)) ? Number(saved.seq) : (opts.since > 0 ? Number(opts.since) : 0)
     };
+    var since = state.words && state.seq > 0 ? Math.max(0, state.seq - UPDATE_OVERLAP) : 0;
 
     if (!state.words) {
         var page = '';
         try {
             page = String(visitFn('crimbo26.php') || '');
         } catch (e) {
-            return { ok: false, error: 'crimbo26.php request failed: ' + e.message, seq: state.seq, rooms: [] };
+            return { ok: false, error: 'crimbo26.php request failed: ' + e.message, seq: state.seq, rooms: [], state: null };
         }
         var live = extractPageVar(page, 'LIVE');
         var words = extractPageVar(page, 'WORDS');
         if (!live || !words) {
-            return { ok: false, error: 'crimbo26.php did not expose LIVE/WORDS JSON (maintenance or event closed)', seq: state.seq, rooms: [] };
+            return { ok: false, error: 'crimbo26.php did not expose LIVE/WORDS JSON (maintenance or event closed)', seq: state.seq, rooms: [], state: null };
         }
         state.words = words;
         if (live.towers && typeof live.towers === 'object') state.towers = live.towers;
@@ -162,30 +162,31 @@ function fetchMap(visitFn, options) {
     }
 
     var pages = 0;
-    var truncated = false;
     for (;;) {
         if (pages >= maxPages) {
-            truncated = true;
-            break;
+            return { ok: false, error: 'pagination cap reached (' + maxPages + ' pages)', truncated: true, pages: pages, seq: state.seq, rooms: [], state: null };
         }
         pages += 1;
         var raw = '';
         try {
             raw = String(visitFn('crimbo26.php?action=updates&since=' + since) || '');
         } catch (e) {
-            return { ok: false, error: 'updates request failed at since=' + since + ': ' + e.message, seq: state.seq, rooms: [] };
+            return { ok: false, error: 'updates request failed at since=' + since + ': ' + e.message, seq: state.seq, rooms: [], state: null };
         }
         var updates = null;
         try {
             updates = JSON.parse(raw);
         } catch (e) {
-            return { ok: false, error: 'updates response was not valid JSON at since=' + since, seq: state.seq, rooms: [] };
+            return { ok: false, error: 'updates response was not valid JSON at since=' + since, seq: state.seq, rooms: [], state: null };
         }
         if (!applyUpdates(state, updates)) {
-            return { ok: false, error: 'updates payload was empty at since=' + since, seq: state.seq, rooms: [] };
+            return { ok: false, error: 'updates payload missing rooms/seq at since=' + since, seq: state.seq, rooms: [], state: null };
         }
         var nextSeq = Number(updates.seq);
-        if (!updates.more || !isFinite(nextSeq) || nextSeq <= since) break;
+        if (updates.more && nextSeq <= since) {
+            return { ok: false, error: 'non-advancing seq (' + nextSeq + ') with more=true at since=' + since, seq: state.seq, rooms: [], state: null };
+        }
+        if (!updates.more) break;
         since = nextSeq;
     }
 
@@ -198,11 +199,12 @@ function fetchMap(visitFn, options) {
     decoded.sort(function (a, b) { return a.index - b.index; });
     return {
         ok: true,
-        error: truncated ? 'pagination cap reached (' + maxPages + ' pages)' : '',
-        truncated: truncated,
+        error: '',
+        truncated: false,
         pages: pages,
         seq: state.seq,
-        rooms: decoded
+        rooms: decoded,
+        state: state
     };
 }
 
@@ -236,9 +238,19 @@ function main(argString) {
         return;
     }
     var arg = String(argString || '').trim().toLowerCase();
+    var statePath = 'smm-crimbo26-state-' + k.myId() + '.json';
+    var savedState = null;
+    if (arg === 'incremental') {
+        try {
+            var rawState = k.fileToBuffer(statePath);
+            if (rawState) savedState = JSON.parse(String(rawState));
+        } catch (e) {
+            savedState = null;
+        }
+    }
     var result = fetchMap(function (url) { return k.visitUrl(url, false); }, {
         maxPages: DEFAULT_MAX_PAGES,
-        since: arg === 'incremental' ? Number(k.getProperty('_smm.crimbo.mapSeq') || '0') : 0
+        savedState: savedState
     });
     if (!result.ok) {
         k.setProperty('_smm.crimbo.mapStatus', 'error: ' + result.error);
@@ -252,9 +264,10 @@ function main(argString) {
         k.print('smmCrimboMap: could not write ' + path, 'orange');
         return;
     }
+    k.bufferToFile(JSON.stringify(result.state), statePath);
     k.setProperty('_smm.crimbo.mapEpoch', k.todayToString() + '-' + k.myAscensions());
     k.setProperty('_smm.crimbo.mapSeq', String(result.seq));
-    k.setProperty('_smm.crimbo.mapStatus', result.truncated ? 'ok (truncated)' : 'ok');
+    k.setProperty('_smm.crimbo.mapStatus', 'ok');
     k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms (seq ' + result.seq + ', ' + result.pages + ' page(s))', 'blue');
 }
 
