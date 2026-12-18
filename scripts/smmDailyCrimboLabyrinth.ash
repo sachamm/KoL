@@ -1360,7 +1360,7 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 			smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options:" + opts.to_string());
 		}
 		foreach option, text in available_choice_options() {
-			if (!create_matcher(pile.giant ? "(?i)\\bmine\\b" : "(?i)\\bpick them up\\b", text).find()) continue;
+			if (!create_matcher(pile.giant ? "(?i)\\b(take a bunch|mine)\\b" : "(?i)\\bpick them up\\b", text).find()) continue;
 			page = run_choice(option);
 			picked = true;
 			break;
@@ -1588,7 +1588,8 @@ void smmDCLabyrinth() {
 			smmDCLInvalidatePos(pile.pos);
 			continue;
 		}
-		if (!smmDCLDress("pile", pile.element)) // first: the outfit changes maximum HP
+		// a Giant Vein asks for no resistance ("Take a Bunch", 2026-12-18)
+		if (!pile.giant && !smmDCLDress("pile", pile.element)) // first: the outfit changes maximum HP
 			smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
 		if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) {
 			smmDCLStop("Beaten Up or maximum HP " + my_maxhp() + " under crimboHpFloor before a gem pile", true);
