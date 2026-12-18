@@ -43,8 +43,8 @@ import <smmCompletion.ash>
 import <smmDailyCrimbo.ash>
 
 boolean smmDCLSettings =
-	smmDDeclare("crimboRooms", "", "Crimbo 2026 labyrinth rooms fallback: X,Y|The Word Word Place|element, ';' between rooms (override/fallback when live map cache is absent)")
-	&& smmDDeclare("crimboVeins", "", "Crimbo 2026 gem veins fallback: X,Y, ';' between them (override/fallback when live map cache is absent)")
+	smmDDeclare("crimboRooms", "", "Crimbo 2026 labyrinth rooms fallback: X,Y|The Word Word Place|element, ';' between rooms (fallback when live map cache is absent)")
+	&& smmDDeclare("crimboVeins", "", "Crimbo 2026 gem veins fallback: X,Y, ';' between them (fallback when live map cache is absent)")
 	&& smmDDeclare("crimboTurns", "50", "most adventures a day crimbo.labyrinth spends; garbo leaves them for it")
 	&& smmDDeclare("crimboGarboTurns", "75", "adventures garbo keeps for its own non-Barf work on a labyrinth day; only the rest can go to the labyrinth")
 	&& smmDDeclare("crimboTrialDefault", "true", "the answer ask.crimbo takes for the labyrinth question when nobody answers in a minute (and headless)")
@@ -826,6 +826,7 @@ void smmDCFreeKills() {
 			if (pickPos == "") {
 				if (forLocket) {
 					locketDone = true;
+					clear(skippedFk);
 					smmDLog(task, "NOTE", "no safe combat room with remaining missing locket letters (" + missing + "); switching to post-locket EV");
 					continue;
 				}
@@ -848,6 +849,7 @@ void smmDCFreeKills() {
 			if (fk == "") {
 				if (forLocket) {
 					locketDone = true;
+					clear(skippedFk);
 					smmDLog(task, "NOTE", "no eligible free kills for locket room (EV " + ev.to_int() + "); switching to post-locket EV");
 					continue;
 				}
@@ -1085,8 +1087,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("the mood used a free rest", true);
 		return false;
 	}
-	if (elemRoom && my_maxhp() < smmDSettingInt("crimboHotMaxHp")) {
-		smmDLog("crimbo.labyrinth", "NOTE", "maximum HP " + my_maxhp() + " in the " + room.element + "-room outfit is under smm.daily.crimboHotMaxHp: skipping elemental rooms this run");
+	if (elemRoom && (my_maxhp() < smmDSettingInt("crimboHotMaxHp") || my_maxhp() < smmDSettingInt("crimboHotStartHp"))) {
+		smmDLog("crimbo.labyrinth", "NOTE", "maximum HP " + my_maxhp() + " in the " + room.element + "-room outfit is under elemental HP floor: skipping elemental rooms this run");
 		smmDCLNoHot = true;
 		return true; // no turn spent; smmDCLPick skips elemental rooms from now on
 	}
@@ -1265,7 +1267,7 @@ void smmDCLabyrinth() {
 	// then rooms by modelled value (unified from live map cache or manual fallback,
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
 	smmDCLPool();
-	int stopFloor = smmDCEffectiveTurnValue();
+	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
 	while (smmDCLBudgetNow() > 0) {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {

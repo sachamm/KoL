@@ -151,17 +151,19 @@ int smmDCTurnValue() {
 	return voa > 0 ? voa : kTurnValue;
 }
 
-// Single canonical turn hurdle: max(valueOfAdventure, crimboStopValue),
-// raised to Halloween block/5 (~9,500) on active Halloween days (#370).
-int smmDCEffectiveTurnValueFrom(int voa, int stopValue, boolean halloweenOn, float blockValue) {
-	int base = max(max(0, voa), max(0, stopValue));
+// Marginal value of an extra adventure: valueOfAdventure, raised to
+// Halloween block/5 (~9,500) on active Halloween days. Kept separate from
+// crimboStopValue (the labyrinth room hurdle) so raising crimboStopValue
+// never inflates crimbo.vapor's willingness to pay (#370).
+int smmDCEffectiveTurnValueFrom(int voa, boolean halloweenOn, float blockValue) {
+	int base = max(0, voa);
 	if (halloweenOn && blockValue > 0) return max(base, (blockValue / 5.0).to_int());
 	return base;
 }
 
 int smmDCEffectiveTurnValue() {
 	boolean hallo = isHalloween() && smmDHDayOn() && smmDHReady() == "";
-	return smmDCEffectiveTurnValueFrom(smmDCTurnValue(), smmDSettingInt("crimboStopValue"), hallo, hallo ? smmDHBlockValue() : 0.0);
+	return smmDCEffectiveTurnValueFrom(smmDCTurnValue(), hallo, hallo ? smmDHBlockValue() : 0.0);
 }
 
 // Late-event chicken vapor stockpile check (Dec 26-28): true when 10 rubies

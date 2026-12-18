@@ -76,7 +76,7 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
     if (isLocked(gate, towers)) return null;
     var protoId = Number(row[3]) || 0;
     var proto = protos && protos[String(protoId)] ? protos[String(protoId)] : null;
-    var poiKey = proto && proto.k ? String(proto.k) : '';
+    var poiKey = proto && proto.k ? String(proto.k) : (protoId > 0 ? ('proto_' + protoId) : '');
     var poiTitle = row[4] ? String(row[4]).replace(/[\t\r\n]+/g, ' ').trim() : '';
     var idxKey = String(row[0]);
     var towerEntry = towers && towers[idxKey] ? towers[idxKey] : null;
@@ -112,6 +112,7 @@ function isPlainObject(val) {
 
 function applyUpdates(state, updates) {
     if (!isPlainObject(updates) || !Array.isArray(updates.rooms)) return false;
+    if (updates.seq === null || updates.seq === '' || typeof updates.seq === 'boolean') return false;
     var nextSeq = Number(updates.seq);
     if (!isFinite(nextSeq)) return false;
     for (var i = 0; i < updates.rooms.length; i++) {
@@ -126,8 +127,12 @@ function applyUpdates(state, updates) {
         var tkeys = Object.keys(updates.towers);
         for (var t = 0; t < tkeys.length; t++) state.towers[tkeys[t]] = updates.towers[tkeys[t]];
     }
-    if (Array.isArray(updates.spent)) state.spent = toSetMap(updates.spent);
-    if (Array.isArray(updates.towersused)) state.towersUsed = toSetMap(updates.towersused);
+    if (Array.isArray(updates.spent)) {
+        for (var s = 0; s < updates.spent.length; s++) state.spent[String(updates.spent[s])] = true;
+    }
+    if (Array.isArray(updates.towersused)) {
+        for (var u = 0; u < updates.towersused.length; u++) state.towersUsed[String(updates.towersused[u])] = true;
+    }
     if (nextSeq > state.seq) state.seq = nextSeq;
     return true;
 }

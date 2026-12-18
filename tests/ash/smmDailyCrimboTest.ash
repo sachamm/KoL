@@ -127,7 +127,7 @@ void main() {
 		&& !smmDCArbitrageOk(500000, 0, 100, 2000, 2000) && !smmDCArbitrageOk(500000, 500000, 100, 2000, 0), "100-gem arbitrage requires 15% margin and live mall quotes on both sides");
 	check(smmDCEarlyLiquidityDateOk("20261215") && smmDCEarlyLiquidityDateOk("20261219") && !smmDCEarlyLiquidityDateOk("20261220") && !smmDCEarlyLiquidityDateOk("20261214"), "early liquidity cap limited to Days 1-5 (Dec 15-19)");
 	check(smmDCCraftBeatsMall(100, 2000, 250000) && !smmDCCraftBeatsMall(100, 2000, 150000) && !smmDCCraftBeatsMall(100, 2000, 0) && !smmDCCraftBeatsMall(100, 2000, -1), "utility craft vs mall argmin requires positive live quote");
-	check(smmDCEffectiveTurnValueFrom(4500, 5175, false, 47500) == 5175 && smmDCEffectiveTurnValueFrom(4500, 5175, true, 47500) == 9500, "unified V_turn raises to Halloween block/5");
+	check(smmDCEffectiveTurnValueFrom(4500, false, 47500) == 4500 && smmDCEffectiveTurnValueFrom(4500, true, 47500) == 9500, "marginal V_turn uses valueOfAdventure (not crimboStopValue) and raises to Halloween block/5");
 	check(smmDCVaporStockpileWorth(1800, 4500) && !smmDCVaporStockpileWorth(2000, 4500), "late-event vapor stockpile threshold");
 	check(smmSpendCollectionBudgetFrom(5000000, 120000000, 100000000) == 5000000 && smmSpendCollectionBudgetFrom(5000000, 90000000, 100000000) == 0 && smmSpendCollectionBudgetFrom(5000000, 102000000, 100000000) == 2000000, "smmSpendCollectionBudget scopes meatReserve to close.spend");
 	boolean allNames = count(smmDCItemNames()) >= 75;
@@ -245,6 +245,20 @@ void main() {
 	}
 	check(smmDSettingInt("crimboTurns") == 50 && smmDSettingInt("crimboGarboTurns") == 75 && smmDSettingInt("crimboStopValue") == 5175 && smmDSettingInt("crimboHpFloor") == 1600, "the plan's numbers are the defaults");
 	check(smmDCAskReady() != "", "offline: nothing to ask");
+	// completion.fax honors crimbo.freekills task mode and map status, and high crimboStopValue does not inflate smmDCEffectiveTurnValue
+	smmDTestMode = true;
+	clear(smmDTestProps);
+	smmDSet("smm.daily.profile", "plan");
+	smmDSet("smm.daily.task.crimbo.freekills", "");
+	smmDSet("smm.daily.crimboStopValue", "50000");
+	smmDSet("_smm.crimbo.mapEpoch", smmDEpoch());
+	smmDSet("_smm.crimbo.mapStatus", "ok");
+	check(smmDCEffectiveTurnValue() < 50000, "high crimboStopValue does not inflate crimbo.vapor marginal turn value");
+	check(smmCCrimboSweepActive(), "smmCCrimboSweepActive is true when task is on and map is ok");
+	smmDSet("smm.daily.task.crimbo.freekills", "off");
+	check(!smmCCrimboSweepActive(), "smmCCrimboSweepActive is false when crimbo.freekills task mode is off");
+	clear(smmDTestProps);
+	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboTest: " + failures + " of " + checks);
 }

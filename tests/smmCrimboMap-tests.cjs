@@ -196,12 +196,21 @@ test('fetchMap fails softly on maintenance HTML or malformed JSON', () => {
     assert.match(badJson.error, /not valid JSON/);
 });
 
-test('applyUpdates merges towers without clobbering prior open towers and main preserves same-day cache on transient incremental failure', () => {
-    const state = { rows: {}, protos: {}, towers: { '1': { open: true } }, spent: {}, towersUsed: {}, seq: 10 };
-    assert.equal(map.applyUpdates(state, { seq: 15, rooms: [], towers: {} }), true);
+test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom fails closed on unknown proto, and main preserves same-day cache on transient incremental failure', () => {
+    const state = { rows: {}, protos: {}, towers: { '1': { open: true } }, spent: { '10': true }, towersUsed: { '1': true }, seq: 10 };
+    assert.equal(map.applyUpdates(state, { seq: 15, rooms: [], towers: {}, spent: [], towersused: [] }), true);
     assert.deepEqual(state.towers, { '1': { open: true } });
-    assert.equal(map.applyUpdates(state, { seq: 20, rooms: [], towers: { '2': { open: false } } }), true);
+    assert.deepEqual(state.spent, { '10': true });
+    assert.deepEqual(state.towersUsed, { '1': true });
+    assert.equal(map.applyUpdates(state, { seq: 20, rooms: [], towers: { '2': { open: false } }, spent: [20], towersused: [2] }), true);
     assert.deepEqual(state.towers, { '1': { open: true }, '2': { open: false } });
+    assert.deepEqual(state.spent, { '10': true, '20': true });
+    assert.deepEqual(state.towersUsed, { '1': true, '2': true });
+    assert.equal(map.applyUpdates(state, { seq: null, rooms: [] }), false);
+    assert.equal(map.applyUpdates(state, { seq: '', rooms: [] }), false);
+    assert.equal(map.applyUpdates(state, { seq: false, rooms: [] }), false);
+    const unknownPoi = map.decodeRoom([gridIndex(5, 0), 1, roomCode(0, 0, 0), 99, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {});
+    assert.equal(unknownPoi.poiKey, 'proto_99');
 
     const Module = require('module');
     const origLoad = Module._load;

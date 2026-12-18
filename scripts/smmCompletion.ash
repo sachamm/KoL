@@ -1666,6 +1666,14 @@ void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 // the locket on. It sits in phase 6, after garbo, so garbo's own use of the
 // fax (if any) comes first and the change is fought at once.
 
+boolean smmCCrimboSweepActive() {
+	if (!(smmDTaskIndex contains "crimbo.freekills")) return false;
+	if (smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.freekills"]]) == "off") return false;
+	if (!smmDSettingBool("crimboFreeKills")) return false;
+	if (smmDGet("_smm.daily.crimboFreeKillsStop") != "" || smmDGet("_smm.daily.failed.crimbo.freekills") == smmDEpoch()) return false;
+	return smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok";
+}
+
 // Monsters any zone the sweep may enter could show. Live Crimbo 2026 monsters
 // are also marked reachable while Crimbo Island is active so completion.fax
 // never wastes a clan fax on a monster crimbo.freekills is sweeping (#370).
@@ -1677,14 +1685,7 @@ boolean [monster] smmCReachable() {
 			if (rate > 0.0) seen[foe] = true;
 	}
 	location crimboLab = "Endless Hell Labyrinth".to_location();
-	// Exclude live Crimbo A-Z monsters from completion.fax whenever the sweep is
-	// enabled, the map is healthy today, and crimbo.freekills did not fail-stop
-	// (normal completion sets _smm.daily.crimboFreeKillsDone, not Stop, #370).
-	boolean crimboSweepActive = smmDSettingBool("crimboFreeKills")
-		&& smmDGet("_smm.daily.crimboFreeKillsStop") == ""
-		&& smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch()
-		&& smmDGet("_smm.crimbo.mapStatus") == "ok";
-	if (crimboSweepActive && crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
+	if (smmCCrimboSweepActive() && crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
 		foreach i, foe in get_monsters(crimboLab)
 			if (create_matcher("^hellmob[a-z]\\.gif$", foe.image).find()) seen[foe] = true;
 	}
