@@ -744,7 +744,7 @@ void smmDCStore() {
 			smmDLog(task, "NOTE", "did not list/reprice " + name + " at " + price + ": " + block);
 			continue;
 		}
-		price = smmMarketAsk(price, mallPrice); // never under the market (#364)
+		price = smmMarketAsk(price, mallPrice); // never more than 10% under the market (#364)
 		if (name == "Crimbonium pickaxe") price = max(2000000, price);
 		if (managedInShop && shop_price(it) != price) {
 			if (reprice_shop(price, it)) smmDLog(task, "NOTE", "repriced " + inShop + " " + name + " in shop to " + price);

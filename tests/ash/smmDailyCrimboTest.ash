@@ -103,7 +103,8 @@ void main() {
 	check(smmDCPriceBlock(1125, 2250) == "" && smmDCPriceBlock(2899, 2486) == "", "a price at or above half the mall price may list");
 	check(smmDCPriceBlock(1125, 2251) != "" && smmDCPriceBlock(1126, 2251) == "", "odd mall price: half is not rounded down");
 	check(smmDCPriceBlock(2899, 0) != "" && smmDCPriceBlock(2899, -1) != "", "no mall price: nothing listed");
-	check(smmMarketAsk(2000, 2486) == 2486 && smmMarketAsk(2899, 2486) == 2899, "the ask is never under the mall price (#364)");
+	check(smmMarketAsk(2000, 2486) == 2238 && smmMarketAsk(2899, 2486) == 2899 && smmMarketAsk(2238, 2486) == 2238, "the ask is never more than 10% under the mall price (#364)");
+	check(smmMarketAsk(1, 2500) == 2250 && smmMarketAsk(1, 10) == 9 && smmMarketAsk(1, 11) == 10, "90% of the mall price, rounded up");
 	check(smmMarketAsk(2899, 0) == 0 && smmMarketAsk(2899, -1) == 0 && smmMarketAsk(0, 2486) == 0, "no mall price or no own price: no ask");
 	float [int] odd = {0: 5.0, 1: 1.0, 2: 3.0};
 	float [int] even = {0: 4.0, 1: 1.0, 2: 3.0, 3: 2.0};

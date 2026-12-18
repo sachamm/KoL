@@ -669,7 +669,7 @@ boolean smmSpendNPCBuy(SmmSpendNPCOffer offer, item pants, boolean fiveFinger,
 	set_property(kSmmSpendNPCPendingKey, "");
 	// Only the newly purchased copies are listed, keeping the per-buyer limit;
 	// the ask is never under the market, even when that reprices older stock up.
-	int ask = smmMarketAsk(resale, mall_price(it)); // never under the market (#364)
+	int ask = smmMarketAsk(resale, mall_price(it)); // never more than 10% under the market (#364)
 	boolean listed = ask > 0 && put_shop(ask, shop_limit(it), received, it);
 	if (!listed)
 		print("Spending: " + (ask <= 0 ? "no mall price, not listing " : "listing failed for ") + received + " " + it + "; stock retained and counts against the next batch.", "orange");
@@ -1113,7 +1113,7 @@ void smmSpendPortfolio() {
    int quantity=smmSpendCrimboSellBlocked(it) ? 0 : min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
    if (quantity<=0) continue;
    boolean listed=false;
-   int ask=smmMarketAsk(choice.limit,mall_price(it)); // never under the market (#364)
+   int ask=smmMarketAsk(choice.limit,mall_price(it)); // never more than 10% under the market (#364)
    if (ask<=0) print("Spending"+(smmSpendDryRun()?" (dry run)":"")+": no mall price for "+it+"; surplus not listed","orange");
    else if (smmSpendDryRun()) print("Spending (dry run): list "+quantity+" surplus "+it+" at "+ask,"blue");
    else if (!put_shop(ask,shop_limit(it),quantity,it)) print("Spending: surplus listing failed for "+it,"orange");
