@@ -636,7 +636,7 @@ SmmDCLPile [int] smmDCLExecutablePiles() {
 	if (!any) return none;
 	float [string] gemValues;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = smmDCLGemValue(elem);
-	return smmDCLPilesFrom(smmDCLMapRows(), smmDGet(kSmmDCLGiantKey) == "true", gemValues);
+	return smmDCLPilesFrom(smmDCLMapRows(), giantTried, gemValues);
 }
 
 // Piles worth an adventure at today's turn value. A Giant Vein counts once.
@@ -1339,7 +1339,11 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	boolean opened = handling_choice();
 	string page = "";
 	if (opened) {
-		if (pile.giant) smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options: " + available_choice_options().to_string());
+		if (pile.giant) {
+			buffer opts;
+			foreach option, text in available_choice_options() opts.append(" " + option + "=" + text);
+			smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options:" + opts.to_string());
+		}
 		foreach option, text in available_choice_options() {
 			if (!create_matcher(pile.giant ? "(?i)\\bmine\\b" : "(?i)\\bpick them up\\b", text).find()) continue;
 			page = run_choice(option);
@@ -1354,7 +1358,8 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	// three stale coordinates in a run also end the day's tries
 	if (pile.giant && !(picked || opened || my_turncount() > before)) smmDCLGiantMisses += 1;
 	if (pile.giant && (picked || opened || my_turncount() > before || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
-	if (smmDCLPileTurnsCache > 0) smmDCLPileTurnsCache -= 1; // gone either way
+	// gone either way; the Giant Veins count once, when the day's try is over
+	if (smmDCLPileTurnsCache > 0 && (!pile.giant || smmDGet(kSmmDCLGiantKey) == "true")) smmDCLPileTurnsCache -= 1;
 	turn.room = get_property("lastAdventureTrail");
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
 	turn.meat = my_meat() - meat;
@@ -1547,7 +1552,9 @@ void smmDCLabyrinth() {
 	// turn (#374); the live map only
 	int pileFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
 	int hpFloor = smmDSettingInt("crimboHpFloor");
-	foreach i, pile in smmDCLExecutablePiles() {
+	SmmDCLPile [int] piles = smmDCLExecutablePiles();
+	if (smmDCLHasLiveMap()) smmDCLPileTurnsCache = smmDCLWorthPiles(piles, pileFloor);
+	foreach i, pile in piles {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 			smmDCLStop("within rollover buffer", false);
@@ -1557,6 +1564,10 @@ void smmDCLabyrinth() {
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
 		if (!smmDCLDress("pile", pile.element)) // first: the outfit changes maximum HP
 			smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
+		if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) {
+			smmDCLStop("Beaten Up or maximum HP " + my_maxhp() + " under crimboHpFloor before a gem pile", true);
+			return;
+		}
 		if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
 			smmDCLStop("HP recovery before a gem pile failed (" + my_hp() + " HP)", true);
 			return;
@@ -1572,6 +1583,7 @@ void smmDCLabyrinth() {
 			return;
 		}
 	}
+	smmDCLPileTurnsCache = -1; // recount once: the map may have run out of Giant Veins early
 	// then veins (unified from live map cache or manual fallback); preserve
 	// manual smm.daily.crimboVeins whenever the live map is authoritative (#370).
 	boolean usingLiveMap = smmDCLHasLiveMap();
