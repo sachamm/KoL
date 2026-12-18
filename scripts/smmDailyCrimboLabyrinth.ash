@@ -60,7 +60,8 @@ boolean smmDCLSettings =
 
 string kSmmDCLTurnsKey = "_smm.daily.crimboTurns";   // labyrinth adventures spent today
 string kSmmDCLStopKey = "_smm.daily.crimboStop";     // why the labyrinth stopped today
-string kSmmDCLFkStopKey = "_smm.daily.crimboFreeKillsStop"; // why crimbo.freekills stopped today
+string kSmmDCLFkStopKey = "_smm.daily.crimboFreeKillsStop"; // why crimbo.freekills fail-stopped today
+string kSmmDCLFkDoneKey = "_smm.daily.crimboFreeKillsDone"; // normal daily completion of crimbo.freekills
 string kSmmDCLLeaveKey = "_smm.daily.crimboLeave";   // what garbo was asked to leave for it
 string kSmmDCLLeaveSpentKey = "_smm.daily.crimboLeaveSpent"; // labyrinth turns spent when it was asked
 string kSmmDCLRoomsFile = "smm-crimbo26-rooms.txt";
@@ -478,8 +479,9 @@ string smmDCLMapFile() { return "smm-crimbo26-map-" + my_id() + ".txt"; }
 
 boolean smmDCLRefreshMap(boolean full) {
 	if (smmDTestMode) return smmDCLMapLoaded;
-	if (my_id() <= 0 || current_round() > 0 || handling_choice()) return false;
-	boolean ran = cli_execute("call smmCrimboMap.js " + (full ? "full" : "incremental"));
+	if (my_id().to_int() <= 0 || current_round() > 0 || handling_choice()) return false;
+	boolean needFull = full || smmDGet("_smm.crimbo.mapEpoch") != smmDEpoch();
+	boolean ran = cli_execute("call smmCrimboMap.js " + (needFull ? "full" : "incremental"));
 	smmDCLMapLoaded = false;
 	clear(smmDCLMapCache);
 	if (!ran || smmDGet("_smm.crimbo.mapEpoch") != smmDEpoch() || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
@@ -489,7 +491,7 @@ boolean smmDCLRefreshMap(boolean full) {
 }
 
 SmmDCLMapRow [string] smmDCLMapRows() {
-	if (!smmDCLMapLoaded && !smmDTestMode && my_id() > 0
+	if (!smmDCLMapLoaded && !smmDTestMode && my_id().to_int() > 0
 			&& smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok") {
 		file_to_map(smmDCLMapFile(), smmDCLMapCache);
 		smmDCLMapLoaded = count(smmDCLMapCache) > 0;
@@ -504,6 +506,7 @@ boolean smmDCLHasLiveVeins() {
 }
 
 // Unified executable target lists shared by reservation, readiness, and execution (#370).
+// Non-combat POI rooms (poiKey != "" || poiTitle != "") are strictly excluded from combat rooms.
 string [int] smmDCLExecutableVeins() {
 	string [int] veins;
 	foreach pos, row in smmDCLMapRows()
@@ -515,6 +518,7 @@ string [int] smmDCLExecutableVeins() {
 SmmDCLRoom [int] smmDCLExecutableRooms() {
 	SmmDCLRoom [int] rooms;
 	foreach pos, row in smmDCLMapRows() {
+		if (row.poiKey != "" || row.poiTitle != "") continue;
 		if (!smmDCLElementOk(row.element) || !smmDCLPosOk(pos) || smmDCLPlace(row.name) == "") continue;
 		rooms[count(rooms)] = new SmmDCLRoom(pos, row.name, row.element);
 	}
@@ -656,6 +660,7 @@ void smmDCAsk() {
 string smmDCFreeKillsReady() {
 	if (!smmDSettingBool("crimboFreeKills")) return "smm.daily.crimboFreeKills is false";
 	if (smmDCLLocation() == $location[none]) return "this KoLmafia does not know the Endless Hell Labyrinth (update it)";
+	if (smmDGet(kSmmDCLFkDoneKey) == smmDEpoch()) return "already finished today";
 	if (smmDGet(kSmmDCLFkStopKey) != "") return "stopped today: " + smmDGet(kSmmDCLFkStopKey);
 	if (my_adventures() <= 0) return "no adventures available to start a free fight";
 	if (my_inebriety() > inebriety_limit()) return "overdrunk";
@@ -663,29 +668,34 @@ string smmDCFreeKillsReady() {
 }
 
 boolean smmDCFreeKillsDone() {
-	return smmDGet(kSmmDCLFkStopKey) != "" || !smmDSettingBool("crimboFreeKills");
+	return smmDGet(kSmmDCLFkDoneKey) == smmDEpoch() || smmDGet(kSmmDCLFkStopKey) != "" || !smmDSettingBool("crimboFreeKills");
 }
 
 // Next available 0-turn free-kill source in lowest slot/ray opportunity-cost
 // order (excludes Spit jurassic acid which is a turn-consuming Yellow Ray, #370).
-string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBaseline) {
-	if (have_skill($skill[Shattering Punch]) && get_property("_shatteringPunchUsed").to_int() < 3) return "Shattering Punch";
-	if (have_skill($skill[Gingerbread Mob Hit]) && !get_property("_gingerbreadMobHitUsed").to_boolean()) return "Gingerbread Mob Hit";
-	if (get_property("shockingLickCharges").to_int() > 0) return "Shocking Lick";
-	if (available_amount($item[Lil' Doctor&trade; bag]) > 0 && get_property("_chestXRayUsed").to_int() < 3) return "Chest X-Ray";
-	if (available_amount($item[replica bat-oomerang]) > 0 && get_property("_usedReplicaBatoomerang").to_int() < 3) return "replica bat-oomerang";
-	if (available_amount($item[The Jokester's gun]) > 0 && !get_property("_firedJokestersGun").to_boolean()) return "Fire the Jokester's Gun";
-	if (have_skill($skill[Free-For-All]) && have_effect($effect[Everything Looks Red]) == 0) return "Free-For-All";
+string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBaseline, boolean [string] skipped) {
+	if (!(skipped contains "Shattering Punch") && have_skill($skill[Shattering Punch]) && get_property("_shatteringPunchUsed").to_int() < 3) return "Shattering Punch";
+	if (!(skipped contains "Gingerbread Mob Hit") && have_skill($skill[Gingerbread Mob Hit]) && !get_property("_gingerbreadMobHitUsed").to_boolean()) return "Gingerbread Mob Hit";
+	if (!(skipped contains "Shocking Lick") && get_property("shockingLickCharges").to_int() > 0) return "Shocking Lick";
+	if (!(skipped contains "Chest X-Ray") && available_amount($item[Lil' Doctor&trade; bag]) > 0 && get_property("_chestXRayUsed").to_int() < 3) return "Chest X-Ray";
+	if (!(skipped contains "replica bat-oomerang") && item_amount($item[replica bat-oomerang]) > 0 && get_property("_usedReplicaBatoomerang").to_int() < 3) return "replica bat-oomerang";
+	if (!(skipped contains "Fire the Jokester's Gun") && available_amount($item[The Jokester's gun]) > 0 && !get_property("_firedJokestersGun").to_boolean()) return "Fire the Jokester's Gun";
+	if (!(skipped contains "Free-For-All") && have_skill($skill[Free-For-All]) && have_effect($effect[Everything Looks Red]) == 0) return "Free-For-All";
 	skill wrath = smmDCSkill("Wrath Enthusiast");
-	if (wrath != $skill[none] && have_skill(wrath) && have_effect($effect[Everything Looks Red]) == 0) return "Wrath Enthusiast";
+	if (!(skipped contains "Wrath Enthusiast") && wrath != $skill[none] && have_skill(wrath) && have_effect($effect[Everything Looks Red]) == 0) return "Wrath Enthusiast";
 	item brick = $item[shadow brick];
-	if (item_amount(brick) > 0 && smmMuseumSpareCopies(brick) > 0 && get_property("_shadowBricksUsed").to_int() < 13
+	if (!(skipped contains "shadow brick") && item_amount(brick) > 0 && smmMuseumSpareCopies(brick) > 0 && get_property("_shadowBricksUsed").to_int() < 13
 			&& smmDCLFreeKillWorth(locketNeeded, crimboEv, garboBaseline, true, mall_price(brick)))
 		return "shadow brick";
 	return "";
 }
+string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBaseline) {
+	boolean [string] none;
+	return smmDCLNextFreeKill(locketNeeded, crimboEv, garboBaseline, none);
+}
 
 boolean smmDCLFreeKillReadyNow(string fk) {
+	if (fk == "Shocking Lick") return get_property("shockingLickCharges").to_int() > 0;
 	if (fk == "replica bat-oomerang") return item_amount($item[replica bat-oomerang]) > 0;
 	if (fk == "shadow brick") return item_amount($item[shadow brick]) > 0;
 	if (fk == "Chest X-Ray") return have_equipped($item[Lil' Doctor&trade; bag]);
@@ -753,11 +763,14 @@ void smmDCFreeKills() {
 	try {
 		set_auto_attack(0); // server-synced: prevent round-0 auto-attack from burning a paid turn
 		string epoch = smmDEpoch();
+		boolean [string] skippedFk;
+		boolean noElemental = false;
 		int kills = 0;
 		while (my_adventures() > 0 && kills < 25) {
 			smmDRequireEpoch(epoch);
 			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
-				smmDSet(kSmmDCLFkStopKey, "within rollover buffer");
+				smmDSet(kSmmDCLFkDoneKey, epoch);
+				smmDLog(task, "NOTE", "free kills stopped: within rollover buffer");
 				break;
 			}
 			if (have_effect($effect[Beaten Up]) > 0) {
@@ -768,7 +781,7 @@ void smmDCFreeKills() {
 					break;
 				}
 			}
-			// Pick best eligible room (physical or measured-safe elemental only, #370).
+			// Pick best eligible non-POI combat room (physical or measured-safe elemental only, #370).
 			// For locket: rank by missing-letter probability; post-locket: rank by
 			// actual calculated net EV so high-drop-value rooms are never skipped.
 			string pickPos = "";
@@ -778,7 +791,9 @@ void smmDCFreeKills() {
 			boolean forLocket = missing != "";
 			smmDCLPool();
 			foreach pos, row in smmDCLMapRows() {
+				if (row.poiKey != "" || row.poiTitle != "") continue;
 				if (!smmDCLElementOk(row.element) || smmDCLPlace(row.name) == "") continue;
+				if (noElemental && row.element != "physical") continue;
 				SmmDCLRoom cand = new SmmDCLRoom(pos, row.name, row.element);
 				float candEv = smmDCLValueOf(cand);
 				if (forLocket) {
@@ -792,27 +807,31 @@ void smmDCFreeKills() {
 				}
 			}
 			if (pickPos == "") {
-				smmDSet(kSmmDCLFkStopKey, forLocket ? "no safe room with missing locket letters" : "no eligible map room");
+				smmDSet(kSmmDCLFkDoneKey, epoch);
+				smmDLog(task, "NOTE", forLocket ? "no safe combat room with missing locket letters" : "no eligible combat room");
 				break;
 			}
 			if (!forLocket && yachtzeeDefer) {
-				smmDSet(kSmmDCLFkStopKey, "Yachtzee deferral active; post-locket free kills reserved for garbo");
+				smmDSet(kSmmDCLFkDoneKey, epoch);
+				smmDLog(task, "NOTE", "Yachtzee deferral active; post-locket free kills reserved for garbo");
 				break;
 			}
 			float ev = bestEv;
 			if (!forLocket && ev <= garboBase) {
-				smmDSet(kSmmDCLFkStopKey, "post-locket Crimbo EV (" + ev.to_int() + ") <= garbo baseline (" + garboBase.to_int() + "); leaving free kills for garbo");
+				smmDSet(kSmmDCLFkDoneKey, epoch);
+				smmDLog(task, "NOTE", "post-locket Crimbo EV (" + ev.to_int() + ") <= garbo baseline (" + garboBase.to_int() + "); leaving free kills for garbo");
 				break;
 			}
-			string fk = smmDCLNextFreeKill(forLocket, ev, garboBase);
+			string fk = smmDCLNextFreeKill(forLocket, ev, garboBase, skippedFk);
 			if (fk == "") {
-				smmDSet(kSmmDCLFkStopKey, "no eligible free kills remaining");
+				smmDSet(kSmmDCLFkDoneKey, epoch);
+				smmDLog(task, "NOTE", "no eligible free kills remaining");
 				break;
 			}
 			string macro = smmDCLFreeKillMacro(fk);
 			if (!smmDCLFreeKillMacroOk(macro)) {
-				smmDSet(kSmmDCLFkStopKey, "free-kill macro failed safety check for " + fk);
-				break;
+				skippedFk[fk] = true;
+				continue;
 			}
 			string maxSpec = "item drop, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip \"I Voted!\" sticker, -equip June cleaver, -tie";
 			if (!smmDSettingBool("crimboFamiliarShackleSafe")) maxSpec += ", -equip familiar shackle";
@@ -821,16 +840,16 @@ void smmDCFreeKills() {
 			else if (fk == "Fire the Jokester's Gun") maxSpec += ", +equip The Jokester's gun";
 			if (pickRow.element != "physical") maxSpec += ", 1000 " + pickRow.element + " resistance 3 max";
 			if (!maximize(maxSpec, false)) {
-				smmDSet(kSmmDCLFkStopKey, "maximize failed for " + fk);
-				break;
+				skippedFk[fk] = true;
+				continue;
 			}
 			if (forLocket && !have_equipped($item[combat lover's locket])) {
-				smmDSet(kSmmDCLFkStopKey, "combat lover's locket could not be equipped for " + fk);
-				break;
+				skippedFk[fk] = true;
+				continue;
 			}
 			if (!smmDCLFreeKillReadyNow(fk)) {
-				smmDSet(kSmmDCLFkStopKey, "free-kill source " + fk + " not ready (missing skill/item/MP/equip)");
-				break;
+				skippedFk[fk] = true;
+				continue;
 			}
 			boolean needsFull = smmDCLNeedsFullHp(pickRow.element, pickRow.letters);
 			int targetHp = needsFull ? my_maxhp() : min(my_maxhp(), max(smmDSettingInt("crimboHpFloor") * 2, smmDSettingInt("crimboHotStartHp")));
@@ -841,10 +860,14 @@ void smmDCFreeKills() {
 			}
 			// Recheck free-kill readiness AFTER HP recovery (e.g., Cocoon MP spend) (#370).
 			if (!smmDCLFreeKillReadyNow(fk)) {
-				smmDSet(kSmmDCLFkStopKey, "free-kill source " + fk + " not ready after HP recovery");
-				break;
+				skippedFk[fk] = true;
+				continue;
 			}
 			if (!smmDCLHpSafe(pickRow.element, my_maxhp(), my_hp(), smmDSettingInt("crimboHotMaxHp"), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), needsFull)) {
+				if (pickRow.element != "physical" && !noElemental) {
+					noElemental = true; // fall back to safe physical rooms instead of stopping the day
+					continue;
+				}
 				smmDSet(kSmmDCLFkStopKey, "HP/maxHP below safe floor (" + my_hp() + "/" + my_maxhp() + ") for " + pickRow.element);
 				break;
 			}
@@ -872,6 +895,7 @@ void smmDCFreeKills() {
 			smmDLog(task, "NOTE", "free kill (" + fk + ") vs " + last_monster() + " at " + pickPos + " (" + pickRow.name + ")");
 			if (forLocket) missing = smmDCLMissingLocketLetters();
 		}
+		if (kills >= 25 && smmDGet(kSmmDCLFkStopKey) == "") smmDSet(kSmmDCLFkDoneKey, epoch);
 	} finally {
 		set_auto_attack(prevAA);
 		if (my_familiar() != prevFam) use_familiar(prevFam);
@@ -1031,9 +1055,14 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLNoHot = true;
 		return true; // no turn spent; smmDCLPick skips hot rooms from now on
 	}
-	// MP first: healing (Cannelloni Cocoon) and the macro both need it
+	// MP first: healing (Cannelloni Cocoon) and the macro both need it.
+	// Compute rNeedsFull BEFORE initial HP recovery so the single timesRested
+	// check below covers A/N rooms and all elemental rooms (#370).
+	string [int] rWords = smmDCLWords(room.name);
+	string rLetters = count(rWords) == 3 ? (rWords[0].char_at(0) + rWords[1].char_at(0) + rWords[2].char_at(0)) : "";
+	boolean rNeedsFull = smmDCLNeedsFullHp(room.element, rLetters);
 	int mpWanted = smmDCLMpWanted();
-	int target = hot ? my_maxhp() : min(my_maxhp(), max(floor * 2, smmDSettingInt("crimboHotStartHp")));
+	int target = rNeedsFull ? my_maxhp() : min(my_maxhp(), max(floor * 2, smmDSettingInt("crimboHotStartHp")));
 	// Cocoons for the missing HP (about 1,000 HP and 20 MP each) plus the macro's spells
 	skill cocoon = $skill[Cannelloni Cocoon];
 	int healMp = my_hp() >= target || !have_skill(cocoon) ? 0 : ((target - my_hp()) / 1000 + 1) * mp_cost(cocoon);
@@ -1046,10 +1075,6 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("HP recovery used a free rest", true);
 		return false;
 	}
-	string [int] rWords = smmDCLWords(room.name);
-	string rLetters = count(rWords) == 3 ? (rWords[0].char_at(0) + rWords[1].char_at(0) + rWords[2].char_at(0)) : "";
-	boolean rNeedsFull = smmDCLNeedsFullHp(room.element, rLetters);
-	if (rNeedsFull && my_hp() < my_maxhp()) smmSpendRestoreOwnedHP(my_maxhp());
 	if (!smmDCLHpSafe(room.element, my_maxhp(), my_hp(), smmDSettingInt("crimboHotMaxHp"), smmDSettingInt("crimboHotStartHp"), floor, rNeedsFull)) {
 		smmDCLStop("HP/maxHP below safe floor (" + my_hp() + "/" + my_maxhp() + ") before a " + room.element + " fight", true);
 		return false;
@@ -1101,12 +1126,13 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	// a changed room is dropped even when the fight went wrong, so the next
 	// day does not walk into it again
 	if (moved && trail.to_lower_case() != room.name.to_lower_case()) {
-		// the shared map changed: drop the coordinates
+		// the shared map changed: drop the coordinates from both live cache and manual pref
+		if (smmDCLMapCache contains room.pos) remove smmDCLMapCache[room.pos];
 		SmmDCLRoom [int] kept;
 		foreach i, r in smmDCLParseRooms(smmDSetting("crimboRooms"))
 			if (r.pos != room.pos) kept[count(kept)] = r;
 		smmDSet("smm.daily.crimboRooms", smmDCLFormatRooms(kept));
-		smmDLog(task, "NOTE", room.pos + " is now " + trail + ", not " + room.name + ": dropped from smm.daily.crimboRooms");
+		smmDLog(task, "NOTE", room.pos + " is now " + trail + ", not " + room.name + ": dropped from cache and smm.daily.crimboRooms");
 	}
 	if (current_round() != 0 || handling_choice()) {
 		smmDCLStop("a fight or choice was left open at " + room.pos + " (round " + current_round() + ")", true);

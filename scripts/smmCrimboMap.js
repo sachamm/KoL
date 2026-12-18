@@ -87,7 +87,7 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
         y: coord.y,
         distance: Math.round(coord.distance * 100) / 100,
         element: element,
-        letters: String.fromCharCode(97 + l0) + String.fromCharCode(97 + l1) + String.fromCharCode(97 + l2),
+        letters: (w0.charAt(0) + w1.charAt(0) + w2.charAt(0)).toLowerCase(),
         name: 'The ' + capitalize(w0) + ' ' + capitalize(w1) + ' ' + capitalize(w2),
         gate: gate,
         proto: protoId,
@@ -128,15 +128,24 @@ function applyUpdates(state, updates) {
 function fetchMap(visitFn, options) {
     var opts = options || {};
     var maxPages = opts.maxPages > 0 ? opts.maxPages : DEFAULT_MAX_PAGES;
+    var expectedEpoch = opts.epoch ? String(opts.epoch) : '';
     var saved = opts.savedState || null;
+    var savedValid = Boolean(
+        saved &&
+        saved.words &&
+        typeof saved.words === 'object' &&
+        Object.keys(saved.words).length > 0 &&
+        (!expectedEpoch || saved.epoch === expectedEpoch)
+    );
     var state = {
-        words: (saved && saved.words) || opts.words || null,
-        protos: saved && saved.protos ? JSON.parse(JSON.stringify(saved.protos)) : (opts.protos ? JSON.parse(JSON.stringify(opts.protos)) : {}),
-        towers: saved && saved.towers ? JSON.parse(JSON.stringify(saved.towers)) : (opts.towers ? JSON.parse(JSON.stringify(opts.towers)) : {}),
-        rows: saved && saved.rows ? JSON.parse(JSON.stringify(saved.rows)) : (opts.rows ? JSON.parse(JSON.stringify(opts.rows)) : {}),
-        spent: saved && saved.spent ? JSON.parse(JSON.stringify(saved.spent)) : (opts.spent ? JSON.parse(JSON.stringify(opts.spent)) : {}),
-        towersUsed: saved && saved.towersUsed ? JSON.parse(JSON.stringify(saved.towersUsed)) : (opts.towersUsed ? JSON.parse(JSON.stringify(opts.towersUsed)) : {}),
-        seq: saved && isFinite(Number(saved.seq)) ? Number(saved.seq) : (opts.since > 0 ? Number(opts.since) : 0)
+        epoch: expectedEpoch || (savedValid && saved.epoch ? String(saved.epoch) : ''),
+        words: (savedValid && saved.words) || opts.words || null,
+        protos: savedValid && saved.protos ? JSON.parse(JSON.stringify(saved.protos)) : (opts.protos ? JSON.parse(JSON.stringify(opts.protos)) : {}),
+        towers: savedValid && saved.towers ? JSON.parse(JSON.stringify(saved.towers)) : (opts.towers ? JSON.parse(JSON.stringify(opts.towers)) : {}),
+        rows: savedValid && saved.rows ? JSON.parse(JSON.stringify(saved.rows)) : (opts.rows ? JSON.parse(JSON.stringify(opts.rows)) : {}),
+        spent: savedValid && saved.spent ? JSON.parse(JSON.stringify(saved.spent)) : (opts.spent ? JSON.parse(JSON.stringify(opts.spent)) : {}),
+        towersUsed: savedValid && saved.towersUsed ? JSON.parse(JSON.stringify(saved.towersUsed)) : (opts.towersUsed ? JSON.parse(JSON.stringify(opts.towersUsed)) : {}),
+        seq: savedValid && isFinite(Number(saved.seq)) ? Number(saved.seq) : (opts.since > 0 ? Number(opts.since) : 0)
     };
     var since = state.words && state.seq > 0 ? Math.max(0, state.seq - UPDATE_OVERLAP) : 0;
 
@@ -233,11 +242,12 @@ function formatTsv(rooms) {
 
 function main(argString) {
     var k = require('kolmafia');
-    if (k.myId() <= 0) {
+    if (Number(k.myId()) <= 0) {
         k.setProperty('_smm.crimbo.mapStatus', 'logged out');
         return;
     }
     var arg = String(argString || '').trim().toLowerCase();
+    var epoch = k.todayToString() + ':' + k.myAscensions() + ':' + k.myId();
     var statePath = 'smm-crimbo26-state-' + k.myId() + '.json';
     var savedState = null;
     if (arg === 'incremental') {
@@ -250,6 +260,7 @@ function main(argString) {
     }
     var result = fetchMap(function (url) { return k.visitUrl(url, false); }, {
         maxPages: DEFAULT_MAX_PAGES,
+        epoch: epoch,
         savedState: savedState
     });
     if (!result.ok) {
@@ -265,7 +276,7 @@ function main(argString) {
         return;
     }
     k.bufferToFile(JSON.stringify(result.state), statePath);
-    k.setProperty('_smm.crimbo.mapEpoch', k.todayToString() + '-' + k.myAscensions());
+    k.setProperty('_smm.crimbo.mapEpoch', epoch);
     k.setProperty('_smm.crimbo.mapSeq', String(result.seq));
     k.setProperty('_smm.crimbo.mapStatus', 'ok');
     k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms (seq ' + result.seq + ', ' + result.pages + ' page(s))', 'blue');

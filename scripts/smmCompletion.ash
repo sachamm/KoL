@@ -1677,6 +1677,9 @@ boolean [monster] smmCReachable() {
 			if (rate > 0.0) seen[foe] = true;
 	}
 	location crimboLab = "Endless Hell Labyrinth".to_location();
+	// Exclude live Crimbo A-Z monsters from completion.fax whenever the sweep is
+	// enabled, the map is healthy today, and crimbo.freekills did not fail-stop
+	// (normal completion sets _smm.daily.crimboFreeKillsDone, not Stop, #370).
 	boolean crimboSweepActive = smmDSettingBool("crimboFreeKills")
 		&& smmDGet("_smm.daily.crimboFreeKillsStop") == ""
 		&& smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch()

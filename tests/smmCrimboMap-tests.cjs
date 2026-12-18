@@ -114,6 +114,7 @@ test('fetchMap parses LIVE/WORDS, paginates updates, decodes all elements/POIs, 
     assert.equal(byPos['10,0'].element, 'physical');
     assert.equal(byPos['10,0'].letters, 'qsm');
     assert.equal(byPos['30,-40'].element, 'hot');
+    assert.equal(byPos['30,-40'].letters, 'psq'); // derived from word initials (Pyroclastic Slag Quarry)
     assert.equal(byPos['30,-40'].poiKey, 'vein');
     assert.equal(byPos['30,-40'].spent, true);
     assert.equal(byPos['30,-40'].distance, 50);
@@ -161,17 +162,27 @@ test('fetchMap fails closed on pagination cap, non-advancing seq, empty payload,
     const first = map.fetchMap((url) => {
         if (url === 'crimbo26.php') return html;
         return JSON.stringify({ seq: 100, more: false, rooms: [[idx1, 1, roomCode(0, 0, 0), 0, '', 0, '']] });
-    });
+    }, { epoch: '20261218:10:1234' });
     assert.equal(first.ok, true);
     assert.equal(first.rooms.length, 1);
     const seenUrls = [];
     const second = map.fetchMap((url) => {
         seenUrls.push(url);
         return JSON.stringify({ seq: 120, more: false, rooms: [[idx2, 1, roomCode(1, 1, 1), 0, '', 0, '']] });
-    }, { savedState: first.state });
+    }, { epoch: '20261218:10:1234', savedState: first.state });
     assert.equal(second.ok, true);
     assert.deepEqual(seenUrls, ['crimbo26.php?action=updates&since=50']);
     assert.equal(second.rooms.length, 2);
+
+    // epoch change forces a full crimbo26.php refresh instead of reusing stale savedState
+    const nextDayUrls = [];
+    const nextDay = map.fetchMap((url) => {
+        nextDayUrls.push(url);
+        if (url === 'crimbo26.php') return html;
+        return JSON.stringify({ seq: 130, more: false, rooms: [[idx2, 1, roomCode(1, 1, 1), 0, '', 0, '']] });
+    }, { epoch: '20261219:10:1234', savedState: first.state });
+    assert.equal(nextDay.ok, true);
+    assert.deepEqual(nextDayUrls, ['crimbo26.php', 'crimbo26.php?action=updates&since=0']);
 });
 
 test('fetchMap fails softly on maintenance HTML or malformed JSON', () => {

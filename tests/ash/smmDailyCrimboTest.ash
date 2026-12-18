@@ -206,6 +206,17 @@ void main() {
 	check(smmDCLReady() != "" && smmDCGarboLeave() == 0, "offline: no labyrinth turns, garbo leaves nothing extra");
 	check(smmDGet(kSmmDCLLeaveKey) == "" && !smmDCLDone(), "no coordinates: no reservation saved and the labyrinth stays pending for a rerun");
 	smmDTestMode = true;
+	smmDCLMapLoaded = true;
+	clear(smmDCLMapCache);
+	smmDCLMapCache["10,0"] = new SmmDCLMapRow(1, 10, 0, 10.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
+	smmDCLMapCache["20,0"] = new SmmDCLMapRow(2, 20, 0, 20.0, "physical", "qsm", "The Quiet Sacrifice Museum", "vein", "Giant Vein", false, false, false);
+	smmDCLMapCache["30,0"] = new SmmDCLMapRow(3, 30, 0, 30.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "Mystery Shrine", false, false, false);
+	SmmDCLRoom [int] execRooms = smmDCLExecutableRooms();
+	string [int] execVeins = smmDCLExecutableVeins();
+	check(count(execRooms) == 1 && execRooms[0].pos == "10,0", "smmDCLExecutableRooms excludes POI rooms (poiKey or poiTitle)");
+	check(count(execVeins) == 1 && execVeins[0] == "20,0", "smmDCLExecutableVeins picks unspent vein POIs");
+	clear(smmDCLMapCache);
+	smmDCLMapLoaded = false;
 	smmDSet(kSmmDCLLeaveKey, "2");
 	smmDSet(kSmmDCLLeaveSpentKey, "0");
 	smmDSet(kSmmDCLTurnsKey, "2");

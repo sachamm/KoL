@@ -567,7 +567,7 @@ void smmDCShopEarly() {
 	if (smmDSettingBool("crimboFamiliarShackleSafe") && shackle != $item[none] && diamond != $item[none]
 			&& available_amount(shackle) + display_amount(shackle) == 0 && sells_item(store, shackle)
 			&& smmDCSpareGemsAboveReserve(diamond) >= 100
-			&& smmDCCraftBeatsMall(100, smmDCValue(diamond), mall_price(shackle))) {
+			&& smmDCCraftBeatsMall(100, max(smmDCValue(diamond), mall_price(diamond).to_float()), mall_price(shackle))) {
 		int before = item_amount(shackle);
 		if (buy(store, 1, shackle) && item_amount(shackle) > before)
 			smmDLog(task, "NOTE", "crafted familiar shackle from 100 spare Hell diamonds");
@@ -625,7 +625,7 @@ void smmDCShop() {
 		int want = smmDCMakeWant(it, madeKey);
 		int made = 0;
 		while (made < want && smmDCSpareGemsAboveReserve(gem) >= 10
-				&& (smmDCMuseumGap(it) > 0 && smmDCCraftBeatsMall(10, smmDCValue(gem), mall_price(it))
+				&& (smmDCMuseumGap(it) > 0 && smmDCCraftBeatsMall(10, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it))
 					|| smmDCArbitrageOk(smmDCValue(it), mall_price(it), 10, smmDCValue(gem), mall_price(gem)))) {
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) break;
@@ -642,8 +642,9 @@ void smmDCShop() {
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
 		float gemVal = smmDCValue(gem);
+		float gemCost = max(gemVal, mall_price(gem).to_float());
 		int itemMall = mall_price(it);
-		if (smmDCMuseumGap(it) > 0 && smmDCSpareGemsAboveReserve(gem) >= 100 && smmDCCraftBeatsMall(100, gemVal, itemMall)) {
+		if (smmDCMuseumGap(it) > 0 && smmDCSpareGemsAboveReserve(gem) >= 100 && smmDCCraftBeatsMall(100, gemCost, itemMall)) {
 			int before = item_amount(it);
 			if (buy(store, 1, it) && item_amount(it) > before)
 				smmDLog(task, "NOTE", "made 1 " + name + " for Museum from 100 spare " + gemName);
@@ -723,6 +724,7 @@ void smmDCStore() {
 			continue;
 		}
 		price = smmMarketAsk(price, mallPrice); // never under the market (#364)
+		if (name == "Crimbonium pickaxe") price = max(2000000, price);
 		if (!put_shop(price, 0, list, it)) {
 			smmDLog(task, "NOTE", "could not list " + list + " " + name + " at " + price);
 			continue;
