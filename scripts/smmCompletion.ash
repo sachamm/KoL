@@ -1666,6 +1666,38 @@ void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 // the locket on. It sits in phase 6, after garbo, so garbo's own use of the
 // fax (if any) comes first and the change is fought at once.
 
+record SmmCCrimboMapRow {
+	int index;
+	int x;
+	int y;
+	float distance;
+	string element;
+	string letters;
+	string name;
+	string poiKey;
+	string poiTitle;
+	boolean spent;
+	boolean towerOpen;
+	boolean towerUsed;
+};
+
+boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string allowedElements) {
+	boolean [string] allowed;
+	foreach i, elem in split_string(allowedElements.to_lower_case(), "\\|")
+		if (elem != "") allowed[elem] = true;
+	boolean [string] letters;
+	foreach pos, row in rows {
+		if (row.poiKey != "" || row.poiTitle != "") continue;
+		if (!create_matcher("^-?[0-9]+,-?[0-9]+$", pos).find()) continue;
+		if (!(allowed contains row.element.to_lower_case())) continue;
+		if (!row.name.starts_with("The ") || count(split_string(row.name.substring(4), " ")) != 3) continue;
+		string low = row.letters.to_lower_case();
+		if (length(low) != 3) continue;
+		for i from 0 to 2 letters[low.char_at(i)] = true;
+	}
+	return letters;
+}
+
 boolean smmCCrimboSweepActive() {
 	if (!(smmDTaskIndex contains "crimbo.freekills")) return false;
 	if (smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.freekills"]]) == "off") return false;
@@ -1675,8 +1707,9 @@ boolean smmCCrimboSweepActive() {
 }
 
 // Monsters any zone the sweep may enter could show. Live Crimbo 2026 monsters
-// are also marked reachable while Crimbo Island is active so completion.fax
-// never wastes a clan fax on a monster crimbo.freekills is sweeping (#370).
+// whose letters appear in executable sweep rooms are also marked reachable so
+// completion.fax never wastes a clan fax on a monster crimbo.freekills can
+// sweep, while leaving excluded-element/POI-only letters faxable (#370).
 boolean [monster] smmCReachable() {
 	boolean [monster] seen;
 	foreach place in $locations[] {
@@ -1685,9 +1718,16 @@ boolean [monster] smmCReachable() {
 			if (rate > 0.0) seen[foe] = true;
 	}
 	location crimboLab = "Endless Hell Labyrinth".to_location();
-	if (smmCCrimboSweepActive() && crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
-		foreach i, foe in get_monsters(crimboLab)
-			if (create_matcher("^hellmob[a-z]\\.gif$", foe.image).find()) seen[foe] = true;
+	if (smmCCrimboSweepActive() && my_id().to_int() > 0 && crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
+		SmmCCrimboMapRow [string] mapRows;
+		file_to_map("smm-crimbo26-map-" + my_id() + ".txt", mapRows);
+		string allowedElems = smmDSetting("crimboElementalRooms");
+		if (allowedElems == "") allowedElems = "physical|hot";
+		boolean [string] sweepLetters = smmCCrimboMapLetters(mapRows, allowedElems);
+		foreach i, foe in get_monsters(crimboLab) {
+			matcher m = create_matcher("^hellmob([a-z])\\.gif$", foe.image);
+			if (m.find() && (sweepLetters contains m.group(1))) seen[foe] = true;
+		}
 	}
 	return seen;
 }
