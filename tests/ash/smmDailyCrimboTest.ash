@@ -290,6 +290,9 @@ void main() {
 	check(!(cLettersInv contains "q") && !(cLettersInv contains "s") && !(cLettersInv contains "m"), "completion.fax reachability excludes rooms invalidated in _smm.crimbo.mapInvalid");
 	smmDSet("_smm.crimbo.noElementalEpoch", smmDEpoch());
 	check(smmCCrimboAllowedElements() == "physical", "persisted _smm.crimbo.noElementalEpoch restricts completion.fax reachability to physical rooms");
+	smmDSet("smm.daily.crimboElementalRooms", "hot");
+	check(smmCCrimboAllowedElements() == "" && count(smmCCrimboMapLetters(cRows, smmCCrimboAllowedElements(), "", smmDEpoch())) == 0, "hot-only config intersected with noElemental produces empty allowed set");
+	smmDSet("smm.daily.crimboElementalRooms", "");
 	smmDSet("_smm.crimbo.noElementalEpoch", "");
 	boolean allCrimboBlocked = true;
 	foreach i, cname in smmDCItemNames()

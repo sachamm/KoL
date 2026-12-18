@@ -1723,9 +1723,14 @@ boolean smmCCrimboSweepActive() {
 }
 
 string smmCCrimboAllowedElements() {
-	if (smmDGet("_smm.crimbo.noElementalEpoch") == smmDEpoch()) return "physical";
 	string allowedElems = smmDSetting("crimboElementalRooms");
-	return allowedElems == "" ? "physical|hot" : allowedElems;
+	if (allowedElems == "") allowedElems = "physical|hot";
+	if (smmDGet("_smm.crimbo.noElementalEpoch") == smmDEpoch()) {
+		foreach i, e in split_string(allowedElems.to_lower_case(), "\\|")
+			if (e == "physical") return "physical";
+		return "";
+	}
+	return allowedElems;
 }
 
 // Monsters any zone the sweep may enter could show. Live Crimbo 2026 monsters

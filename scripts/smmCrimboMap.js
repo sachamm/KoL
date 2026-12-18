@@ -36,7 +36,7 @@ function parseStrictNonNegInt(val) {
 
 function decodeCoord(index) {
     var idx = parseStrictNonNegInt(index);
-    if (idx < 0) return null;
+    if (idx < 0 || idx >= GRID_SIZE * GRID_SIZE) return null;
     var x = (idx % GRID_SIZE) - GRID_CENTRE;
     var y = Math.floor(idx / GRID_SIZE) - GRID_CENTRE;
     return { x: x, y: y, pos: x + ',' + y, distance: Math.sqrt(x * x + y * y) };
@@ -84,7 +84,9 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
     if (!Array.isArray(row) || row.length < 6) return null;
     var coord = decodeCoord(row[0]);
     if (!coord) return null;
-    var element = ELEMENTS[(Number(row[1]) || 0) & 7] || '';
+    var elemRaw = parseStrictNonNegInt(row[1]);
+    if (elemRaw < 0) return null;
+    var element = ELEMENTS[elemRaw & 7] || '';
     var code = parseStrictNonNegInt(row[2]);
     if (!element || code < 0 || code >= ROOM_CODE_COUNT) return null;
     var l0 = Math.floor(code / 676);
@@ -189,12 +191,12 @@ function fetchMap(visitFn, options) {
         try {
             page = String(visitFn('crimbo26.php') || '');
         } catch (e) {
-            return { ok: false, error: 'crimbo26.php request failed: ' + e.message, seq: state.seq, rooms: [], state: null };
+            return { ok: false, transient: true, error: 'crimbo26.php request failed: ' + e.message, seq: state.seq, rooms: [], state: null };
         }
         var live = extractPageVar(page, 'LIVE');
         var words = extractPageVar(page, 'WORDS');
         if (!live || !words) {
-            return { ok: false, error: 'crimbo26.php did not expose LIVE/WORDS JSON (maintenance or event closed)', seq: state.seq, rooms: [], state: null };
+            return { ok: false, transient: true, error: 'crimbo26.php did not expose LIVE/WORDS JSON (maintenance or event closed)', seq: state.seq, rooms: [], state: null };
         }
         state.words = words;
         if (isPlainObject(live.towers)) state.towers = live.towers;
@@ -211,30 +213,30 @@ function fetchMap(visitFn, options) {
     var pages = 0;
     for (;;) {
         if (pages >= maxPages) {
-            return { ok: false, error: 'pagination cap reached (' + maxPages + ' pages)', truncated: true, pages: pages, seq: state.seq, rooms: [], state: null };
+            return { ok: false, transient: false, error: 'pagination cap reached (' + maxPages + ' pages)', truncated: true, pages: pages, seq: state.seq, rooms: [], state: null };
         }
         pages += 1;
         var raw = '';
         try {
             raw = String(visitFn('crimbo26.php?action=updates&since=' + since) || '');
         } catch (e) {
-            return { ok: false, error: 'updates request failed at since=' + since + ': ' + e.message, seq: state.seq, rooms: [], state: null };
+            return { ok: false, transient: true, error: 'updates request failed at since=' + since + ': ' + e.message, seq: state.seq, rooms: [], state: null };
         }
         var updates = null;
         try {
             updates = JSON.parse(raw);
         } catch (e) {
-            return { ok: false, error: 'updates response was not valid JSON at since=' + since, seq: state.seq, rooms: [], state: null };
+            return { ok: false, transient: true, error: 'updates response was not valid JSON at since=' + since, seq: state.seq, rooms: [], state: null };
         }
         if (!applyUpdates(state, updates)) {
-            return { ok: false, error: 'updates payload missing rooms/seq at since=' + since, seq: state.seq, rooms: [], state: null };
+            return { ok: false, transient: false, error: 'updates payload missing rooms/seq at since=' + since, seq: state.seq, rooms: [], state: null };
         }
         var nextSeq = Number(updates.seq);
         if (prevSeq > 0 && nextSeq < prevSeq) {
-            return { ok: false, error: 'sequence regressed from ' + prevSeq + ' to ' + nextSeq + ' at since=' + since, seq: state.seq, rooms: [], state: null };
+            return { ok: false, transient: false, error: 'sequence regressed from ' + prevSeq + ' to ' + nextSeq + ' at since=' + since, seq: state.seq, rooms: [], state: null };
         }
         if (updates.more && nextSeq <= since) {
-            return { ok: false, error: 'non-advancing seq (' + nextSeq + ') with more=true at since=' + since, seq: state.seq, rooms: [], state: null };
+            return { ok: false, transient: false, error: 'non-advancing seq (' + nextSeq + ') with more=true at since=' + since, seq: state.seq, rooms: [], state: null };
         }
         prevSeq = nextSeq;
         finalSeq = nextSeq;
@@ -242,7 +244,7 @@ function fetchMap(visitFn, options) {
         since = nextSeq;
     }
     if (startSeq > 0 && finalSeq < startSeq) {
-        return { ok: false, error: 'sequence regressed from ' + startSeq + ' to ' + finalSeq + ' on final page', seq: state.seq, rooms: [], state: null };
+        return { ok: false, transient: false, error: 'sequence regressed from ' + startSeq + ' to ' + finalSeq + ' on final page', seq: state.seq, rooms: [], state: null };
     }
 
     var decoded = [];
@@ -315,8 +317,8 @@ function main(argString) {
     });
     if (!result.ok) {
         k.setProperty('_smm.crimbo.mapLastError', result.error);
-        if (hasSameDayCache) {
-            k.print('smmCrimboMap: incremental refresh failed; preserving same-day cache: ' + result.error, 'orange');
+        if (hasSameDayCache && result.transient) {
+            k.print('smmCrimboMap: transient incremental refresh failure; preserving same-day cache: ' + result.error, 'orange');
         } else {
             k.setProperty('_smm.crimbo.mapStatus', 'error: ' + result.error);
             k.print('smmCrimboMap: ' + result.error, 'orange');

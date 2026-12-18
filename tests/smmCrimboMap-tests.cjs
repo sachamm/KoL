@@ -42,6 +42,7 @@ test('decodeCoord decodes origin and signed coordinates with Euclidean distance'
     assert.equal(far.distance, 50);
 
     assert.equal(map.decodeCoord(-1), null);
+    assert.equal(map.decodeCoord(map.GRID_SIZE * map.GRID_SIZE), null);
     assert.equal(map.decodeCoord(1.5), null);
     assert.equal(map.decodeCoord(''), null);
     assert.equal(map.decodeCoord(null), null);
@@ -217,6 +218,8 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(map.applyUpdates(state, { seq: -1, rooms: [] }), false);
     assert.equal(map.decodeRoom([gridIndex(5, 0), 1, '', 0, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
     assert.equal(map.decodeRoom([gridIndex(5, 0), 1, null, 0, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
+    assert.equal(map.decodeRoom([gridIndex(5, 0), true, roomCode(0, 0, 0), 0, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
+    assert.equal(map.decodeRoom([gridIndex(5, 0), 1.5, roomCode(0, 0, 0), 0, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
     const unknownPoi = map.decodeRoom([gridIndex(5, 0), 1, roomCode(0, 0, 23), 99, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {});
     assert.equal(unknownPoi.poiKey, 'proto_99');
     assert.equal(unknownPoi.name, 'The Ancient Ash Xylophone-Store');
@@ -306,9 +309,14 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     };
     try {
         map.main('incremental 20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
+        assert.match(props['_smm.crimbo.mapLastError'], /not valid JSON/);
+
+        // Non-transient data-integrity failure (sequence regression) must NOT preserve ok status
+        fakeKolmafia.visitUrl = () => JSON.stringify({ seq: 0, more: false, rooms: [] });
+        map.main('incremental 20261218:10:1234');
+        assert.match(props['_smm.crimbo.mapStatus'], /^error: sequence regressed/);
     } finally {
         Module._load = origLoad;
     }
-    assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
-    assert.match(props['_smm.crimbo.mapLastError'], /not valid JSON/);
 });

@@ -1281,13 +1281,16 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	// a changed room is dropped even when the fight went wrong, so the next
 	// day does not walk into it again
 	if (moved && trail.to_lower_case() != room.name.to_lower_case()) {
-		// the shared map changed: invalidate persistently for today and drop manual pref
+		// the shared map changed: invalidate persistently for today; only rewrite
+		// manual smm.daily.crimboRooms when not running against the live map (#370).
 		smmDCLInvalidatePos(room.pos);
-		SmmDCLRoom [int] kept;
-		foreach i, r in smmDCLParseRooms(smmDSetting("crimboRooms"))
-			if (r.pos != room.pos) kept[count(kept)] = r;
-		smmDSet("smm.daily.crimboRooms", smmDCLFormatRooms(kept));
-		smmDLog(task, "NOTE", room.pos + " is now " + trail + ", not " + room.name + ": dropped from cache and smm.daily.crimboRooms");
+		if (!smmDCLHasLiveMap()) {
+			SmmDCLRoom [int] kept;
+			foreach i, r in smmDCLParseRooms(smmDSetting("crimboRooms"))
+				if (r.pos != room.pos) kept[count(kept)] = r;
+			smmDSet("smm.daily.crimboRooms", smmDCLFormatRooms(kept));
+		}
+		smmDLog(task, "NOTE", room.pos + " is now " + trail + ", not " + room.name + ": invalidated for today");
 	}
 	if (current_round() != 0 || handling_choice()) {
 		smmDCLStop("a fight or choice was left open at " + room.pos + " (round " + current_round() + ")", true);

@@ -41,7 +41,8 @@ boolean smmDCSettings =
 	&& smmDDeclare("crimboGemReserve", "0", "spare copies of each Hell gem kept in reserve for future high-tier Demonic Store unlocks (e.g. 1,000-gem rows)")
 	&& smmDDeclare("crimboFamiliarShackleSafe", "false", "set true only after verifying familiar shackle's blue-text downside does not impair combat familiars")
 	&& smmDDeclare("crimboSellPickaxe", "true", "auto-list spare Crimbonium pickaxe drops above the Museum target when mall_price >= 2,000,000")
-	&& smmDDeclare("crimboEarlyLiquidity", "true", "during Days 1-5, raise the daily sales cap on non-store-made drops to at least 5 spare copies/day");
+	&& smmDDeclare("crimboEarlyLiquidity", "true", "during Days 1-5, raise the daily sales cap on non-store-made drops to at least 5 spare copies/day")
+	&& smmDDeclare("crimboManagedShop", "", "item IDs whose shop listings were created by crimbo.store and may be repriced automatically (| separated)");
 
 string kSmmDCVaporKey = "_smm.daily.crimboVapor";
 string kSmmDCGrimoiresOkKey = "_smm.daily.crimboGrimoiresOk";
@@ -679,6 +680,25 @@ string smmDCPriceBlock(int price, int mallPrice) {
 	return "";
 }
 
+boolean [string] smmDCManagedShopSet() {
+	boolean [string] ids;
+	foreach i, id in split_string(smmDSetting("crimboManagedShop"), "\\|")
+		if (id != "") ids[id] = true;
+	return ids;
+}
+void smmDCSetManagedShop(item it, boolean managed) {
+	string key = it.to_int().to_string();
+	boolean [string] ids = smmDCManagedShopSet();
+	if (managed) ids[key] = true;
+	else if (ids contains key) remove ids[key];
+	buffer out;
+	foreach id in ids {
+		if (length(out) > 0) out.append("|");
+		out.append(id);
+	}
+	smmDSet("smm.daily.crimboManagedShop", out.to_string());
+}
+
 void smmDCStore() {
 	string task = "crimbo.store";
 	boolean sellPickaxe = smmDSettingBool("crimboSellPickaxe");
@@ -690,7 +710,11 @@ void smmDCStore() {
 	foreach row in smmDCHundredGemRows() storeMade[row] = true;
 	foreach i, name in smmDCItemNames() {
 		item it = smmDCItem(name);
-		if (it == $item[none] || (item_amount(it) == 0 && shop_amount(it) == 0)) continue;
+		if (it == $item[none]) continue;
+		int inShop = shop_amount(it);
+		boolean managedInShop = inShop > 0 && (smmDCManagedShopSet() contains it.to_int().to_string());
+		if (inShop <= 0 && (smmDCManagedShopSet() contains it.to_int().to_string())) smmDCSetManagedShop(it, false);
+		if (item_amount(it) == 0 && !managedInShop) continue;
 		if (item_amount(it) > 0) {
 			// Cap unread Grimoire deposit so copy #1 always stays in inventory (#370).
 			int maxDep = item_amount(it);
@@ -704,9 +728,8 @@ void smmDCStore() {
 		if (handSold contains name || !it.tradeable) continue;
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
 		int spareInv = smmDCIsGem(name) ? smmDCSpareGemsAboveReserve(it) : min(item_amount(it), smmMuseumSpareCopies(it));
-		int inShop = shop_amount(it);
 		int list = smmDCListToday(spareInv, smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), inShop);
-		if (list <= 0 && inShop <= 0) continue;
+		if (list <= 0 && !managedInShop) continue;
 		// Rolling market ask (no permanent Day-2 crimboListFloor that strands drops unsold, #370).
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		if (price <= 0) continue;
@@ -719,7 +742,7 @@ void smmDCStore() {
 		}
 		price = smmMarketAsk(price, mallPrice); // never under the market (#364)
 		if (name == "Crimbonium pickaxe") price = max(2000000, price);
-		if (inShop > 0 && shop_price(it) != price) {
+		if (managedInShop && shop_price(it) != price) {
 			if (reprice_shop(price, it)) smmDLog(task, "NOTE", "repriced " + inShop + " " + name + " in shop to " + price);
 			else smmDLog(task, "NOTE", "could not reprice " + name + " in shop to " + price);
 		}
@@ -728,6 +751,7 @@ void smmDCStore() {
 			smmDLog(task, "NOTE", "could not list " + list + " " + name + " at " + price);
 			continue;
 		}
+		smmDCSetManagedShop(it, true);
 		smmDSet(listedKey, (smmDGet(listedKey).to_int() + list).to_string());
 		smmDLog(task, "NOTE", "listed " + list + " " + name + " at " + price);
 	}
