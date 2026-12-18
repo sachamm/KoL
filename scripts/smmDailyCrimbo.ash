@@ -195,7 +195,9 @@ float [string] smmDCVaporCosts(item vapor, item ruby) {
 	costs["rubies"] = (ruby != $item[none] && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor)
 		? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : -1;
 	float average = smmSpendAveragePrice(vapor);
-	costs["mall"] = average > 0 ? smmPriceCap(average) : -1;
+	int cap = average > 0 ? smmPriceCap(average) : 0;
+	int live = mall_price(vapor);
+	costs["mall"] = (cap > 0 && live > 0 && live <= cap) ? live.to_float() : -1;
 	return costs;
 }
 

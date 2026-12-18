@@ -214,6 +214,16 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(unknownPoi.poiKey, 'proto_99');
     assert.equal(unknownPoi.name, 'The Ancient Ash Xylophone-Store');
 
+    // Malformed gates and string "0" tower flags fail closed
+    assert.equal(map.isLocked('bad', {}), true);
+    assert.equal(map.isLocked(-1, {}), true);
+    assert.equal(map.isLocked(true, {}), true);
+    assert.equal(map.isLocked(100, { '100': [0, '0'] }), true);
+    assert.equal(map.isLocked(100, { '100': [0, '1'] }), false);
+    assert.equal(map.decodeRoom([gridIndex(6, 0), 1, roomCode(0, 0, 0), 0, '', 'bad', ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
+    const closedStrTower = map.decodeRoom([gridIndex(7, 0), 1, roomCode(0, 0, 0), 0, '', 0, ''], SAMPLE_WORDS, {}, { [String(gridIndex(7, 0))]: [0, '0'] }, {}, {});
+    assert.equal(closedStrTower.towerOpen, false);
+
     const Module = require('module');
     const origLoad = Module._load;
     const props = {

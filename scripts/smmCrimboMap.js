@@ -34,17 +34,36 @@ function decodeCoord(index) {
     return { x: x, y: y, pos: x + ',' + y, distance: Math.sqrt(x * x + y * y) };
 }
 
+function parseNonNegInt(val) {
+    if (val === undefined || val === null || val === '') return 0;
+    if (typeof val === 'boolean') return -1;
+    if (typeof val === 'string' && !/^\s*\d+\s*$/.test(val)) return -1;
+    var n = Number(val);
+    if (!isFinite(n) || n < 0 || Math.floor(n) !== n) return -1;
+    return n;
+}
+
+function isTowerOpen(entry) {
+    if (!Array.isArray(entry) || entry.length < 2) return false;
+    var flag = entry[1];
+    if (typeof flag === 'boolean') return flag;
+    if (typeof flag === 'number') return flag === 1;
+    if (typeof flag === 'string') return flag === '1' || flag.toLowerCase() === 'true';
+    return false;
+}
+
 function isLocked(gate, towers) {
-    var current = Number(gate) || 0;
+    var current = parseNonNegInt(gate);
+    if (current < 0) return true; // malformed gate: fail closed
     var visited = {};
     var hops = 0;
     while (current && hops < MAX_LOCK_HOPS) {
         if (visited[current]) return true; // cyclic lock chain: fail closed
         visited[current] = true;
         var tower = towers ? towers[String(current)] : null;
-        if (!tower) return true; // unresolved gate tower: fail closed (#370)
-        if (!tower[1]) return true;
-        current = Number(tower[0]) || 0;
+        if (!tower || !isTowerOpen(tower)) return true; // unresolved or closed gate tower: fail closed (#370)
+        current = parseNonNegInt(tower[0]);
+        if (current < 0) return true; // malformed parent gate: fail closed
         hops += 1;
     }
     return current !== 0;
@@ -74,8 +93,8 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
     var w1 = list1 && list1[l1] ? String(list1[l1]) : '';
     var w2 = list2 && list2[l2] ? String(list2[l2]) : '';
     if (!w0 || !w1 || !w2) return null;
-    var gate = Number(row[5]) || 0;
-    if (isLocked(gate, towers)) return null;
+    var gate = parseNonNegInt(row[5]);
+    if (gate < 0 || isLocked(gate, towers)) return null;
     var protoId = Number(row[3]) || 0;
     var proto = protos && protos[String(protoId)] ? protos[String(protoId)] : null;
     var poiKey = proto && proto.k ? String(proto.k) : (protoId > 0 ? ('proto_' + protoId) : '');
@@ -96,7 +115,7 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
         poiKey: poiKey,
         poiTitle: poiTitle,
         spent: Boolean(spentMap && spentMap[idxKey]),
-        towerOpen: Boolean(towerEntry && towerEntry[1]),
+        towerOpen: isTowerOpen(towerEntry),
         towerUsed: Boolean(towersUsedMap && towersUsedMap[idxKey])
     };
 }

@@ -215,6 +215,14 @@ void main() {
 	string [int] execVeins = smmDCLExecutableVeins();
 	check(count(execRooms) == 1 && execRooms[0].pos == "10,0", "smmDCLExecutableRooms excludes POI rooms (poiKey or poiTitle)");
 	check(count(execVeins) == 1 && execVeins[0] == "20,0", "smmDCLExecutableVeins picks unspent vein POIs");
+	// Populated live map with only a spent vein and no eligible combat rooms is strictly authoritative
+	clear(smmDCLMapCache);
+	smmDCLMapCache["40,0"] = new SmmDCLMapRow(4, 40, 0, 40.0, "physical", "qsm", "The Quiet Sacrifice Museum", "vein", "Giant Vein", true, false, false);
+	smmDSet("smm.daily.crimboVeins", "99,99");
+	smmDSet("smm.daily.crimboRooms", "98,98|The Quiet Sacrifice Museum|physical");
+	check(smmDCLHasLiveMap() && count(smmDCLExecutableVeins()) == 0 && count(smmDCLExecutableRooms()) == 0, "populated live map with only spent veins is authoritative and does not fall back to manual coords");
+	smmDSet("smm.daily.crimboVeins", "");
+	smmDSet("smm.daily.crimboRooms", "");
 	clear(smmDCLMapCache);
 	smmDCLMapLoaded = false;
 	smmDSet(kSmmDCLLeaveKey, "2");
@@ -265,6 +273,11 @@ void main() {
 	boolean [string] cLetters = smmCCrimboMapLetters(cRows, "physical|hot");
 	check((cLetters contains "q") && (cLetters contains "s") && (cLetters contains "m") && !(cLetters contains "x") && !(cLetters contains "a"), "completion.fax reachability only includes letters from executable allowed-element rooms");
 	check(smmSpendPortfolioKeepFrom(1, "Hell diamond", "100") == 101 && smmSpendPortfolioKeepFrom(1, "Hell ruby", "0") == 1 && smmSpendPortfolioKeepFrom(1, "old infernal key", "100") == 1, "portfolio keep honors smm.daily.crimboGemReserve for all 6 Hell gems");
+	check(!smmDCLFreeKillMacro("Shattering Punch").contains_text("Saucegeyser") && !smmDCLFreeKillMacro("shadow brick").contains_text("attack"), "free-kill macros never fall through to paid damage macros");
+	smmDSet("smm.daily.task.crimbo.shop", "off");
+	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "off" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "legacy smm.daily.task.crimbo.shop=off opt-out carries over to split shop tasks");
+	smmDSet("smm.daily.task.crimbo.shop.early", "on");
+	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "on" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "explicit split task mode overrides legacy crimbo.shop fallback");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

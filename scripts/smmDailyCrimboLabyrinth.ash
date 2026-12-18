@@ -508,13 +508,13 @@ SmmDCLMapRow [string] smmDCLMapRows() {
 	return smmDCLMapCache;
 }
 
-boolean smmDCLHasLiveVeins() {
-	foreach pos, row in smmDCLMapRows()
-		if (!row.spent && row.poiKey == "vein" && smmDCLPosOk(pos)) return true;
-	return false;
+boolean smmDCLHasLiveMap() {
+	return count(smmDCLMapRows()) > 0;
 }
 
 // Unified executable target lists shared by reservation, readiness, and execution (#370).
+// When the live map is loaded, it is strictly authoritative (no fallback to stale
+// manual coordinates); manual prefs are used only when the live map is absent.
 // Non-combat POI rooms (poiKey != "" || poiTitle != "") are strictly excluded from combat rooms.
 string [int] smmDCLExecutableVeins() {
 	string [int] veins;
@@ -529,12 +529,15 @@ string [int] smmDCLExecutableVeins() {
 
 SmmDCLRoom [int] smmDCLExecutableRooms() {
 	SmmDCLRoom [int] rooms;
-	foreach pos, row in smmDCLMapRows() {
-		if (row.poiKey != "" || row.poiTitle != "") continue;
-		if (!smmDCLElementOk(row.element) || !smmDCLPosOk(pos) || smmDCLPlace(row.name) == "") continue;
-		rooms[count(rooms)] = new SmmDCLRoom(pos, row.name, row.element);
+	SmmDCLMapRow [string] rows = smmDCLMapRows();
+	if (count(rows) > 0) {
+		foreach pos, row in rows {
+			if (row.poiKey != "" || row.poiTitle != "") continue;
+			if (!smmDCLElementOk(row.element) || !smmDCLPosOk(pos) || smmDCLPlace(row.name) == "") continue;
+			rooms[count(rooms)] = new SmmDCLRoom(pos, row.name, row.element);
+		}
+		return rooms;
 	}
-	if (count(rooms) > 0) return rooms;
 	return smmDCLParseRooms(smmDSetting("crimboRooms"));
 }
 
@@ -580,11 +583,19 @@ int smmDCGarboExtra(int halloween, int crimbo, int adventures, int leaveTurns, i
 // manual) never reserve more turns than the number of veins (#370).
 int smmDCGarboLeave() {
 	if (smmDCLLocation() == $location[none]) return 0;
-	int nRooms = count(smmDCLExecutableRooms());
+	smmDCLPool();
+	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
+	int roomTurns = 0;
+	foreach i, room in smmDCLExecutableRooms() {
+		if (smmDCLValueOf(room) < stopFloor) continue;
+		int rem = max(0, smmDCLRoomCapOf(room) - smmDGet("_smm.daily.crimboFights." + smmDCLPlaceKey(smmDCLPlace(room.name))).to_int());
+		roomTurns += rem;
+	}
 	int nVeins = count(smmDCLExecutableVeins());
+	int maxUseful = roomTurns + nVeins;
 	int leave = smmDCGarboLeave(smmDTaskPending("crimbo.labyrinth"), smmDGet(kSmmDCTrialKey) == "true", smmDGet(kSmmDCLStopKey) != "",
-		nRooms + nVeins, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
-	if (nRooms == 0) leave = min(leave, nVeins); // veins only: a turn each
+		maxUseful, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
+	leave = min(leave, maxUseful);
 	if (leave <= 0) {
 		smmDSet(kSmmDCLLeaveKey, "");
 		return 0;
@@ -725,10 +736,13 @@ boolean smmDCLFreeKillReadyNow(string fk) {
 	return sk != $skill[none] && have_skill(sk) && my_mp() >= mp_cost(sk);
 }
 
+// Strictly 0-turn free-kill macro: never falls through to a paid kill macro;
+// if the free-kill skill/item does not end combat, combat stays open and
+// smmDCFreeKills stops softly for manual resolution (#370).
 string smmDCLFreeKillMacro(string source) {
-	if (source == "replica bat-oomerang") return "use replica bat-oomerang;" + smmDCLDefaultMacro();
-	if (source == "shadow brick") return "use shadow brick;" + smmDCLDefaultMacro();
-	return "if hasskill " + source + ";skill " + source + ";endif;" + smmDCLDefaultMacro();
+	if (source == "replica bat-oomerang") return "use replica bat-oomerang;";
+	if (source == "shadow brick") return "use shadow brick;";
+	return "if hasskill " + source + ";skill " + source + ";endif;";
 }
 
 boolean smmDCLIsCrimboMonster(monster m) {
@@ -922,12 +936,18 @@ void smmDCFreeKills() {
 			string page = visit_url("crimbo26.php?action=adventure&pos=" + pickPos, false);
 			if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
 				if (handling_choice()) smmDCLLeave();
+				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
 				smmDSet(kSmmDCLFkStopKey, "room " + pickPos + " did not start a fight");
 				break;
 			}
-			// Unexpected wanderer: finish cleanly with regular macro without wasting free kill.
-			string useMacro = smmDCLIsCrimboMonster(last_monster()) ? macro : smmDCLMacro();
-			if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(useMacro);
+			// Unexpected non-Crimbo monster (e.g. paid wanderer): never spend an
+			// unapproved paid turn; stop softly for manual resolution (#370).
+			if (!smmDCLIsCrimboMonster(last_monster())) {
+				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
+				smmDSet(kSmmDCLFkStopKey, "unexpected non-Crimbo monster (" + last_monster() + ") at " + pickPos + "; stopping without spending a paid turn");
+				break;
+			}
+			if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(macro);
 			string trail = get_property("lastAdventureTrail");
 			boolean moved = trail != trailBefore && smmDCLPlace(trail) != "";
 			if (moved && trail.to_lower_case() != pickRow.name.to_lower_case()) {
@@ -935,6 +955,7 @@ void smmDCFreeKills() {
 				smmDLog(task, "NOTE", "shared map room at " + pickPos + " changed (" + pickRow.name + " -> " + trail + "); dropped from live cache");
 			}
 			if (current_round() != 0 || handling_choice() || !smmDCLWon(page)) {
+				if (my_turncount() > turnsBefore) smmDCLCount(turnsBefore);
 				smmDSet(kSmmDCLFkStopKey, "combat did not finish cleanly at " + pickPos);
 				break;
 			}
@@ -963,7 +984,7 @@ void smmDCFreeKills() {
 // crimbo.labyrinth (phase 5, after garbo)
 
 string smmDCLReady() {
-	int coords = smmDCLMapTargetCount() + count(smmDCLParseRooms(smmDSetting("crimboRooms"))) + count(smmDCLParseVeins(smmDSetting("crimboVeins")));
+	int coords = smmDCLMapTargetCount();
 	return smmDCLBlock(smmDCLLocation() != $location[none], smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey),
 		coords, 0, smmDCLBudgetNow());
 }
@@ -976,7 +997,7 @@ boolean smmDCLDone() {
 	// vein mined or the last room dropped
 	if (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0) return true;
 	if (smmDGet(kSmmDCTrialKey) != "true") return false;
-	int coords = smmDCLMapTargetCount() + count(smmDCLParseRooms(smmDSetting("crimboRooms"))) + count(smmDCLParseVeins(smmDSetting("crimboVeins")));
+	int coords = smmDCLMapTargetCount();
 	if (coords <= 0) return false;
 	boolean garboRan = smmDGet(kSmmDCLLeaveKey) != "" || !smmDTaskPending("garbo");
 	return garboRan && smmDCLBudgetNow() <= 0;
@@ -1260,15 +1281,15 @@ void smmDCLabyrinth() {
 	smmDCLRefreshMap(false);
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 	// veins first (unified from live map cache or manual fallback); preserve
-	// manual smm.daily.crimboVeins when mining live map veins (#370).
-	boolean usingLiveVeins = smmDCLHasLiveVeins();
+	// manual smm.daily.crimboVeins whenever the live map is authoritative (#370).
+	boolean usingLiveMap = smmDCLHasLiveMap();
 	string [int] veins = smmDCLExecutableVeins();
 	string [int] left;
 	foreach i, pos in veins {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 			foreach j, rest in veins if (j >= i) left[count(left)] = rest;
-			if (!usingLiveVeins) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+			if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 			smmDCLStop("within rollover buffer", false);
 			return;
 		}
@@ -1276,12 +1297,12 @@ void smmDCLabyrinth() {
 		smmDCLMine(pos);
 		if (current_round() != 0 || handling_choice()) {
 			foreach j, rest in veins if (j > i) left[count(left)] = rest;
-			if (!usingLiveVeins) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+			if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 			smmDCLStop("leaving the vein at " + pos + " left a fight or choice open", true);
 			return;
 		}
 	}
-	if (!usingLiveVeins) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+	if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 	// then rooms by modelled value (unified from live map cache or manual fallback,
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
 	smmDCLPool();
