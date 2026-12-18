@@ -227,6 +227,7 @@ void main() {
 	smmDTestMode = false;
 	SmmDCLPlace [string] places = smmDCLPlaces();
 	check(count(places) == 26 && places["Nursery"].item == "accursed fruit" && places["Quarry"].fights == 59 && places["Quarry"].drops == 7, "data/smm-crimbo26-rooms.txt: 26 place words with the 16 Dec prior");
+	check(smmDCLPlaceKey("Xylophone-store") == "Xylophone-Store" && smmDCLPlaceKey("Xylophone-Store") == "Xylophone-Store", "place lookup canonicalizes hyphenated capitalization");
 
 	// healing never rests: free rests are for Cinch
 	check(smmSpendWithoutRests("rest at your campground;Cannelloni Cocoon;rest at the chateau;forest juice;") == "Cannelloni Cocoon;forest juice", "rests leave the recovery list, nothing else does: " + smmSpendWithoutRests("rest at your campground;Cannelloni Cocoon;rest at the chateau;forest juice;"));

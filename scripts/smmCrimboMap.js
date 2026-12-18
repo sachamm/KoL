@@ -52,7 +52,9 @@ function isLocked(gate, towers) {
 
 function capitalize(word) {
     if (!word) return '';
-    return word.charAt(0).toUpperCase() + word.slice(1);
+    return String(word).replace(/(^|-)([a-z])/g, function (_, sep, ch) {
+        return sep + ch.toUpperCase();
+    });
 }
 
 function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {

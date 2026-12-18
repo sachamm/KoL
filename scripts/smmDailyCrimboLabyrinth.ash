@@ -399,6 +399,14 @@ SmmDCLPlace [string] smmDCLPlaces() {
 	if (count(smmDCLPlacesCache) == 0) file_to_map(kSmmDCLRoomsFile, smmDCLPlacesCache);
 	return smmDCLPlacesCache;
 }
+string smmDCLPlaceKey(string place) {
+	SmmDCLPlace [string] places = smmDCLPlaces();
+	if (places contains place) return place;
+	string low = place.to_lower_case();
+	foreach key in places
+		if (key.to_lower_case() == low) return key;
+	return place;
+}
 
 // The turn log: "date|turnsPlayed|pos" -> the turn.
 // Original 11 fields remain in their exact positional order for backward
@@ -456,7 +464,7 @@ void smmDCLPool() {
 	smmDCLReadLog();
 	foreach key, turn in smmDCLLog {
 		if (turn.kind != "fight") continue;
-		string place = smmDCLPlace(turn.room);
+		string place = smmDCLPlaceKey(smmDCLPlace(turn.room));
 		smmDCLFights[place] += 1;
 		smmDCLAllFights += 1;
 		if (places contains place && turn.items.contains_text(places[place].item + ":")) smmDCLDrops[place] += 1;
@@ -532,7 +540,7 @@ int smmDCLMapTargetCount() {
 }
 
 float smmDCLValueOf(SmmDCLRoom room) {
-	string place = smmDCLPlace(room.name);
+	string place = smmDCLPlaceKey(smmDCLPlace(room.name));
 	SmmDCLPlace [string] places = smmDCLPlaces();
 	float itemValue = places contains place ? smmDCValue(smmDCItem(places[place].item)) : 0;
 	float pickaxe = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
@@ -542,7 +550,7 @@ float smmDCLValueOf(SmmDCLRoom room) {
 }
 
 int smmDCLRoomCapOf(SmmDCLRoom room) {
-	string place = smmDCLPlace(room.name);
+	string place = smmDCLPlaceKey(smmDCLPlace(room.name));
 	SmmDCLPlace [string] places = smmDCLPlaces();
 	if (!(places contains place)) return 0;
 	item it = smmDCItem(places[place].item);

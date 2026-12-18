@@ -209,8 +209,9 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(map.applyUpdates(state, { seq: null, rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: '', rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: false, rooms: [] }), false);
-    const unknownPoi = map.decodeRoom([gridIndex(5, 0), 1, roomCode(0, 0, 0), 99, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {});
+    const unknownPoi = map.decodeRoom([gridIndex(5, 0), 1, roomCode(0, 0, 23), 99, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {});
     assert.equal(unknownPoi.poiKey, 'proto_99');
+    assert.equal(unknownPoi.name, 'The Ancient Ash Xylophone-Store');
 
     const Module = require('module');
     const origLoad = Module._load;
