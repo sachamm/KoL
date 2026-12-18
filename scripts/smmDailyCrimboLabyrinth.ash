@@ -287,7 +287,7 @@ float smmDCLLocketRoomScore(string letters, string missingLetters) {
 // positive live quote and EV > max(baseline, brickPrice) (#370).
 boolean smmDCLFreeKillWorth(boolean forLocket, float crimboEv, float garboBaseline, boolean usesBrick, int brickPrice) {
 	if (usesBrick && brickPrice <= 0) return false;
-	if (forLocket) return !usesBrick || brickPrice < garboBaseline;
+	if (forLocket) return !usesBrick || brickPrice < garboBaseline || crimboEv > max(garboBaseline, brickPrice.to_float());
 	if (crimboEv <= garboBaseline) return false;
 	return !usesBrick || crimboEv > max(garboBaseline, brickPrice.to_float());
 }
@@ -482,10 +482,10 @@ boolean smmDCLRefreshMap(boolean full) {
 	if (my_id().to_int() <= 0 || current_round() > 0 || handling_choice()) return false;
 	string epoch = smmDEpoch();
 	boolean needFull = full || smmDGet("_smm.crimbo.mapEpoch") != epoch;
-	boolean ran = cli_execute("call smmCrimboMap.js " + (needFull ? "full " : "incremental ") + epoch);
+	cli_execute("call smmCrimboMap.js " + (needFull ? "full " : "incremental ") + epoch);
 	smmDCLMapLoaded = false;
 	clear(smmDCLMapCache);
-	if (!ran || smmDGet("_smm.crimbo.mapEpoch") != epoch || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
+	if (smmDGet("_smm.crimbo.mapEpoch") != epoch || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
 	file_to_map(smmDCLMapFile(), smmDCLMapCache);
 	smmDCLMapLoaded = count(smmDCLMapCache) > 0;
 	return smmDCLMapLoaded;
@@ -764,8 +764,8 @@ void smmDCFreeKills() {
 	string epoch = smmDEpoch();
 	smmDCLRefreshMap(false);
 	if (count(smmDCLMapRows()) == 0) {
-		smmDSet(kSmmDCLFkDoneKey, epoch);
-		smmDLog(task, "NOTE", "no live labyrinth map rows available; skipping free kills");
+		if (smmDGet("_smm.crimbo.mapStatus") == "ok") smmDSet(kSmmDCLFkDoneKey, epoch);
+		smmDLog(task, "NOTE", "no live labyrinth map rows available (status: " + smmDGet("_smm.crimbo.mapStatus") + "); skipping free kills");
 		return;
 	}
 	string missing = smmDCLMissingLocketLetters(true);
@@ -846,6 +846,11 @@ void smmDCFreeKills() {
 			}
 			string fk = smmDCLNextFreeKill(forLocket, ev, garboBase, skippedFk);
 			if (fk == "") {
+				if (forLocket) {
+					locketDone = true;
+					smmDLog(task, "NOTE", "no eligible free kills for locket room (EV " + ev.to_int() + "); switching to post-locket EV");
+					continue;
+				}
 				smmDSet(kSmmDCLFkDoneKey, epoch);
 				smmDLog(task, "NOTE", "no eligible free kills remaining");
 				break;
@@ -871,6 +876,11 @@ void smmDCFreeKills() {
 			}
 			if (!smmDCLFreeKillReadyNow(fk)) {
 				skippedFk[fk] = true;
+				continue;
+			}
+			if (pickRow.element != "physical" && (my_maxhp() < smmDSettingInt("crimboHotMaxHp") || my_maxhp() < smmDSettingInt("crimboHotStartHp"))) {
+				noElemental = true;
+				smmDLog(task, "NOTE", "max HP " + my_maxhp() + " below elemental floor; falling back to physical rooms");
 				continue;
 			}
 			boolean needsFull = smmDCLNeedsFullHp(pickRow.element, pickRow.letters);

@@ -122,7 +122,10 @@ function applyUpdates(state, updates) {
         var pkeys = Object.keys(updates.protos);
         for (var p = 0; p < pkeys.length; p++) state.protos[pkeys[p]] = updates.protos[pkeys[p]];
     }
-    if (isPlainObject(updates.towers)) state.towers = updates.towers;
+    if (isPlainObject(updates.towers)) {
+        var tkeys = Object.keys(updates.towers);
+        for (var t = 0; t < tkeys.length; t++) state.towers[tkeys[t]] = updates.towers[tkeys[t]];
+    }
     if (Array.isArray(updates.spent)) state.spent = toSetMap(updates.spent);
     if (Array.isArray(updates.towersused)) state.towersUsed = toSetMap(updates.towersused);
     if (nextSeq > state.seq) state.seq = nextSeq;
@@ -263,20 +266,29 @@ function main(argString) {
             savedState = null;
         }
     }
+    var hasSameDayCache = arg === 'incremental'
+        && k.getProperty('_smm.crimbo.mapEpoch') === epoch
+        && k.getProperty('_smm.crimbo.mapStatus') === 'ok';
     var result = fetchMap(function (url) { return k.visitUrl(url, false); }, {
         maxPages: DEFAULT_MAX_PAGES,
         epoch: epoch,
         savedState: savedState
     });
     if (!result.ok) {
-        k.setProperty('_smm.crimbo.mapStatus', 'error: ' + result.error);
-        k.print('smmCrimboMap: ' + result.error, 'orange');
+        k.setProperty('_smm.crimbo.mapLastError', result.error);
+        if (hasSameDayCache) {
+            k.print('smmCrimboMap: incremental refresh failed; preserving same-day cache: ' + result.error, 'orange');
+        } else {
+            k.setProperty('_smm.crimbo.mapStatus', 'error: ' + result.error);
+            k.print('smmCrimboMap: ' + result.error, 'orange');
+        }
         return;
     }
     var path = 'smm-crimbo26-map-' + k.myId() + '.txt';
     var ok = k.bufferToFile(formatTsv(result.rooms), path);
     if (!ok) {
-        k.setProperty('_smm.crimbo.mapStatus', 'error: could not write ' + path);
+        k.setProperty('_smm.crimbo.mapLastError', 'could not write ' + path);
+        if (!hasSameDayCache) k.setProperty('_smm.crimbo.mapStatus', 'error: could not write ' + path);
         k.print('smmCrimboMap: could not write ' + path, 'orange');
         return;
     }
@@ -284,6 +296,7 @@ function main(argString) {
     k.setProperty('_smm.crimbo.mapEpoch', epoch);
     k.setProperty('_smm.crimbo.mapSeq', String(result.seq));
     k.setProperty('_smm.crimbo.mapStatus', 'ok');
+    k.setProperty('_smm.crimbo.mapLastError', '');
     k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms (seq ' + result.seq + ', ' + result.pages + ' page(s))', 'blue');
 }
 

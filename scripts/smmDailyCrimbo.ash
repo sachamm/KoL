@@ -394,8 +394,8 @@ int smmDCListPrice(SmmDCMarket market, int floor) {
 }
 
 int smmDCSalesCap(int lastDayVolume, boolean storeMade, boolean earlyLiquidity) {
-	if (earlyLiquidity && !storeMade && lastDayVolume < 4) return 5;
 	int cap = max(1, lastDayVolume / 4);
+	if (earlyLiquidity && !storeMade) cap = max(5, cap);
 	return storeMade ? min(3, cap) : cap;
 }
 int smmDCSalesCap(int lastDayVolume, boolean storeMade) {
@@ -626,7 +626,8 @@ void smmDCShop() {
 		int made = 0;
 		while (made < want && smmDCSpareGemsAboveReserve(gem) >= 10
 				&& (smmDCMuseumGap(it) > 0 && smmDCCraftBeatsMall(10, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it))
-					|| smmDCArbitrageOk(smmDCValue(it), mall_price(it), 10, smmDCValue(gem), mall_price(gem)))) {
+					|| (smmDCListPrice(smmDCMarket(it), 0) > 0
+						&& smmDCArbitrageOk(smmDCValue(it), mall_price(it), 10, smmDCValue(gem), mall_price(gem))))) {
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) break;
 			made += 1;
@@ -650,7 +651,9 @@ void smmDCShop() {
 				smmDLog(task, "NOTE", "made 1 " + name + " for Museum from 100 spare " + gemName);
 		}
 		int unsold = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
-		if (unsold < 1 && smmDCSpareGemsAboveReserve(gem) >= 100
+		boolean arbSafe = (name != "familiar shackle" || smmDSettingBool("crimboFamiliarShackleSafe"));
+		if (arbSafe && unsold < 1 && smmDCSpareGemsAboveReserve(gem) >= 100
+				&& smmDCListPrice(smmDCMarket(it), 0) > 0
 				&& smmDCArbitrageOk(smmDCValue(it), itemMall, 100, gemVal, mall_price(gem))) {
 			int before = item_amount(it);
 			if (buy(store, 1, it) && item_amount(it) > before)

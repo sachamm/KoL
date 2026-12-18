@@ -195,3 +195,50 @@ test('fetchMap fails softly on maintenance HTML or malformed JSON', () => {
     assert.equal(badJson.ok, false);
     assert.match(badJson.error, /not valid JSON/);
 });
+
+test('applyUpdates merges towers without clobbering prior open towers and main preserves same-day cache on transient incremental failure', () => {
+    const state = { rows: {}, protos: {}, towers: { '1': { open: true } }, spent: {}, towersUsed: {}, seq: 10 };
+    assert.equal(map.applyUpdates(state, { seq: 15, rooms: [], towers: {} }), true);
+    assert.deepEqual(state.towers, { '1': { open: true } });
+    assert.equal(map.applyUpdates(state, { seq: 20, rooms: [], towers: { '2': { open: false } } }), true);
+    assert.deepEqual(state.towers, { '1': { open: true }, '2': { open: false } });
+
+    const Module = require('module');
+    const origLoad = Module._load;
+    const props = {
+        '_smm.crimbo.mapEpoch': '20261218:10:1234',
+        '_smm.crimbo.mapStatus': 'ok',
+        '_smm.crimbo.mapLastError': ''
+    };
+    const fakeKolmafia = {
+        myId: () => '1234',
+        todayToString: () => '20261218',
+        myAscensions: () => 10,
+        getProperty: (k) => props[k] || '',
+        setProperty: (k, v) => { props[k] = String(v); },
+        fileToBuffer: () => JSON.stringify({
+            epoch: '20261218:10:1234',
+            words: SAMPLE_WORDS,
+            protos: {},
+            towers: {},
+            rows: {},
+            spent: {},
+            towersUsed: {},
+            seq: 50
+        }),
+        bufferToFile: () => true,
+        visitUrl: () => '<html>502 Bad Gateway</html>',
+        print: () => {}
+    };
+    Module._load = function (request, parent, isMain) {
+        if (request === 'kolmafia') return fakeKolmafia;
+        return origLoad.apply(this, arguments);
+    };
+    try {
+        map.main('incremental 20261218:10:1234');
+    } finally {
+        Module._load = origLoad;
+    }
+    assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
+    assert.match(props['_smm.crimbo.mapLastError'], /not valid JSON/);
+});

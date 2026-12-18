@@ -122,7 +122,7 @@ void main() {
 	check(!(handSoldSellPick contains "Crimbonium pickaxe") && (handSoldSellPick contains "Grimoire of Wrath"), "crimboSellPickaxe allows auto-listing spare pickaxes while keeping grimoires hand-sold");
 	check(smmDCPickaxeListOk(true, 2000000) && !smmDCPickaxeListOk(true, 1999999) && !smmDCPickaxeListOk(false, 3000000), "pickaxe auto-list requires >= 2M mall price");
 	check(smmDCRuleValueWithMall(m, false, 20000).to_int() == 14000, "stale-market guard substitutes live mall_price when < 70% of lastDay");
-	check(smmDCSalesCap(2, false, true) == 5 && smmDCSalesCap(2, true, true) == 1 && smmDCSalesCap(2, false, false) == 1, "early liquidity cap allows 5/day on low-volume drops");
+	check(smmDCSalesCap(2, false, true) == 5 && smmDCSalesCap(4, false, true) == 5 && smmDCSalesCap(19, false, true) == 5 && smmDCSalesCap(24, false, true) == 6 && smmDCSalesCap(2, true, true) == 1 && smmDCSalesCap(2, false, false) == 1, "early liquidity cap is monotonic (at least 5/day on drops, capped at 3 on store-made)");
 	check(smmDCArbitrageOk(500000, 500000, 100, 2000, 2000) && !smmDCArbitrageOk(220000, 220000, 100, 2000, 2000)
 		&& !smmDCArbitrageOk(500000, 0, 100, 2000, 2000) && !smmDCArbitrageOk(500000, 500000, 100, 2000, 0), "100-gem arbitrage requires 15% margin and live mall quotes on both sides");
 	check(smmDCEarlyLiquidityDateOk("20261215") && smmDCEarlyLiquidityDateOk("20261219") && !smmDCEarlyLiquidityDateOk("20261220") && !smmDCEarlyLiquidityDateOk("20261214"), "early liquidity cap limited to Days 1-5 (Dec 15-19)");
@@ -162,7 +162,7 @@ void main() {
 	check(smmDCLMoundValue(6000.0, 200.0, false) == 6000.0 && smmDCLMoundValue(6000.0, 200.0, true) == 18000.0, "mound EV with/without meat scaling");
 	check(smmDCLSoberValue(4.0, 2500.0, 3000.0) == 7000.0, "sober demon EV");
 	check(smmDCLLocketRoomScore("ttq", "t") == 2.0 / 3.0 && smmDCLLocketRoomScore("abc", "ab") == 2.0 / 3.0 && smmDCLLocketRoomScore("xyz", "ab") == 0.0, "locket room score weights repeated letters by 1/3 per slot");
-	check(smmDCLFreeKillWorth(true, 1000.0, 4592.0, false, 0) && smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 4000) && !smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 5000) && !smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 0), "locket free-kill & brick gate requires positive quote for bricks");
+	check(smmDCLFreeKillWorth(true, 1000.0, 4592.0, false, 0) && smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 4000) && !smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 5000) && smmDCLFreeKillWorth(true, 7000.0, 4592.0, true, 5000) && !smmDCLFreeKillWorth(true, 4800.0, 4592.0, true, 5000) && !smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 0), "locket free-kill & brick gate allows profitable self-funding bricks and requires positive quote");
 	check(!smmDCLFreeKillWorth(false, 4000.0, 4592.0, false, 0) && smmDCLFreeKillWorth(false, 6000.0, 4592.0, false, 0) && !smmDCLFreeKillWorth(false, 6000.0, 4592.0, true, 6500) && !smmDCLFreeKillWorth(false, 6000.0, 4592.0, true, 0), "post-locket free-kill & brick gate vs garbo baseline");
 	check(smmDCLLogTurn("20261217:1:123|99|1,2") == 99 && smmDCLLogTurn("20261217:1:123|119|1,2") == 119 && smmDCLLogTurn("20261217:1:123|99|1,2") < smmDCLLogTurn("20261217:1:123|100|1,2"), "numeric turn extraction sorts 99 before 100");
 	check(!smmDCLYieldDriftTripped(19, 10000.0, 100000.0) && smmDCLYieldDriftTripped(20, 59000.0, 100000.0) && !smmDCLYieldDriftTripped(20, 60000.0, 100000.0), "20-fight yield drift circuit breaker");
