@@ -483,6 +483,7 @@ float smmDCLGemValue(string elem) {
 // Offline tests set smmDTestMode = true so live visitUrl is never invoked.
 
 SmmDCLMapRow [string] smmDCLMapCache;
+int smmDCLPileTurnsCache = -1; // worthwhile piles left this run, -1 until counted (#374)
 boolean smmDCLMapLoaded;
 string smmDCLMapFile() { return "smm-crimbo26-map-" + my_id() + ".txt"; }
 string kSmmDCLInvalidKey = "_smm.crimbo.mapInvalid";
@@ -522,6 +523,7 @@ boolean smmDCLRefreshMap(boolean full) {
 	cli_execute("call smmCrimboMap.js " + (needFull ? "full " : "incremental ") + epoch);
 	smmDCLMapLoaded = false;
 	clear(smmDCLMapCache);
+	smmDCLPileTurnsCache = -1;
 	if (smmDGet("_smm.crimbo.mapEpoch") != epoch || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
 	file_to_map(smmDCLMapFile(), smmDCLMapCache);
 	smmDCLApplyInvalidations();
@@ -664,16 +666,20 @@ int smmDCLOtherBudget(int budget, int crimboTurns, int spentToday, int pileSpent
 	return max(0, min(budget, max(0, crimboTurns) - max(0, spentToday - max(0, pileSpent))));
 }
 int smmDCLPileSpent() { return smmDGet(kSmmDCLPileSpentKey).to_int(); }
+// Cached for the run (a full map scan, smmDCLPileTurnsCache): -1 until
+// counted; reset when the map is refreshed, one less for each pile visited.
 int smmDCLPileTurnsNow() {
 	if (!smmDCLHasLiveMap()) return 0;
-	return smmDCLWorthPiles(smmDCLExecutablePiles(), max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()));
+	if (smmDCLPileTurnsCache < 0)
+		smmDCLPileTurnsCache = smmDCLWorthPiles(smmDCLExecutablePiles(), max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()));
+	return smmDCLPileTurnsCache;
 }
 int smmDCLCapNow() {
 	return smmDCLCap(smmDSettingInt("crimboTurns"), smmDCLPileSpent(), smmDCLPileTurnsNow());
 }
 
 int smmDCLMapTargetCount() {
-	return count(smmDCLExecutableVeins()) + count(smmDCLExecutableRooms()) + count(smmDCLExecutablePiles());
+	return count(smmDCLExecutableVeins()) + count(smmDCLExecutableRooms()) + smmDCLPileTurnsNow();
 }
 
 float smmDCLValueOf(SmmDCLRoom room) {
@@ -1200,7 +1206,9 @@ string smmDCLReady() {
 boolean smmDCLDone() {
 	// before garbo has run, a low adventure count is not "done": the diet and
 	// garbo come first and set the real leave
-	if (smmDGet(kSmmDCLStopKey) != "" || smmDCLSpent() >= smmDCLCapNow()) return true;
+	if (smmDGet(kSmmDCLStopKey) != "") return true;
+	// without today's map the pile share is unknown: only crimboTurns counts
+	if ((smmDCLHasLiveMap() || smmDSettingInt("crimboTurns") > 0) && smmDCLSpent() >= smmDCLCapNow()) return true;
 	// a reservation garbo left and now used up is done, even with the last
 	// vein mined or the last room dropped
 	if (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0) return true;
@@ -1319,18 +1327,19 @@ boolean smmDCLMine(string pos) {
 	return mined;
 }
 
+int smmDCLGiantMisses; // Giant Vein coordinates with nothing there, this run
 // Picks up one gem pile or mines the Giant Vein (#374). False when nothing
 // was taken (another player got there first, or no option matched).
 boolean smmDCLPickPile(SmmDCLPile pile) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("pile", pile.pos, "", pile.element);
-	if (!smmDCLDress("pile", pile.element))
-		smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
 	visit_url("crimbo26.php?action=poi&pos=" + pile.pos, false);
 	boolean picked = false;
+	boolean opened = handling_choice();
 	string page = "";
-	if (handling_choice()) {
+	if (opened) {
+		if (pile.giant) smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options: " + available_choice_options().to_string());
 		foreach option, text in available_choice_options() {
 			if (!create_matcher(pile.giant ? "(?i)\\bmine\\b" : "(?i)\\bpick them up\\b", text).find()) continue;
 			page = run_choice(option);
@@ -1341,7 +1350,11 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	smmDCLLeave();
 	smmDCLCount(before);
 	smmDSet(kSmmDCLPileSpentKey, (smmDCLPileSpent() + max(0, my_turncount() - before)).to_string());
-	if (pile.giant && (picked || my_turncount() > before)) smmDSet(kSmmDCLGiantKey, "true"); // once a day
+	// once a day: tried once it opened (whatever its options) or spent a turn;
+	// three stale coordinates in a run also end the day's tries
+	if (pile.giant && !(picked || opened || my_turncount() > before)) smmDCLGiantMisses += 1;
+	if (pile.giant && (picked || opened || my_turncount() > before || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
+	if (smmDCLPileTurnsCache > 0) smmDCLPileTurnsCache -= 1; // gone either way
 	turn.room = get_property("lastAdventureTrail");
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
 	turn.meat = my_meat() - meat;
@@ -1542,7 +1555,8 @@ void smmDCLabyrinth() {
 		}
 		if (pile.value < pileFloor || smmDCLBudgetNow() <= 0) break;
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
-		smmDCLDress("pile", pile.element); // first: the outfit changes maximum HP
+		if (!smmDCLDress("pile", pile.element)) // first: the outfit changes maximum HP
+			smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
 		if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
 			smmDCLStop("HP recovery before a gem pile failed (" + my_hp() + " HP)", true);
 			return;
