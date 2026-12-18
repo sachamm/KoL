@@ -915,6 +915,7 @@ void smmDCFreeKills() {
 			}
 			int turnsBefore = my_turncount();
 			int advBefore = my_adventures();
+			string trailBefore = get_property("lastAdventureTrail");
 			string page = visit_url("crimbo26.php?action=adventure&pos=" + pickPos, false);
 			if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
 				if (handling_choice()) smmDCLLeave();
@@ -924,6 +925,12 @@ void smmDCFreeKills() {
 			// Unexpected wanderer: finish cleanly with regular macro without wasting free kill.
 			string useMacro = smmDCLIsCrimboMonster(last_monster()) ? macro : smmDCLMacro();
 			if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(useMacro);
+			string trail = get_property("lastAdventureTrail");
+			boolean moved = trail != trailBefore && smmDCLPlace(trail) != "";
+			if (moved && trail.to_lower_case() != pickRow.name.to_lower_case()) {
+				if (smmDCLMapCache contains pickPos) remove smmDCLMapCache[pickPos];
+				smmDLog(task, "NOTE", "shared map room at " + pickPos + " changed (" + pickRow.name + " -> " + trail + "); dropped from live cache");
+			}
 			if (current_round() != 0 || handling_choice() || !smmDCLWon(page)) {
 				smmDSet(kSmmDCLFkStopKey, "combat did not finish cleanly at " + pickPos);
 				break;

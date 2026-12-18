@@ -264,6 +264,7 @@ void main() {
 	cRows["30,0"] = new SmmCCrimboMapRow(3, 30, 0, 30.0, "physical", "abc", "The Ancient Blood Casino", "vein", "Giant Vein", false, false, false);
 	boolean [string] cLetters = smmCCrimboMapLetters(cRows, "physical|hot");
 	check((cLetters contains "q") && (cLetters contains "s") && (cLetters contains "m") && !(cLetters contains "x") && !(cLetters contains "a"), "completion.fax reachability only includes letters from executable allowed-element rooms");
+	check(smmSpendPortfolioKeepFrom(1, "Hell diamond", "100") == 101 && smmSpendPortfolioKeepFrom(1, "Hell ruby", "0") == 1 && smmSpendPortfolioKeepFrom(1, "old infernal key", "100") == 1, "portfolio keep honors smm.daily.crimboGemReserve for all 6 Hell gems");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

@@ -1698,6 +1698,12 @@ boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string all
 	return letters;
 }
 
+// Multi-day invariant: Phase 5 (crimbo.freekills) runs before Phase 6
+// (completion.fax) every day and sets _smm.daily.crimboFreeKillsDone on normal
+// completion. Intentionally does NOT check Done, so completion.fax never wastes
+// the daily clan fax on live Crimbo monsters that tomorrow's 0-turn free-kill
+// sweep will collect for free; only disabling the task, a stop/failure, or an
+// unhealthy map re-enables the fax fallback (#370).
 boolean smmCCrimboSweepActive() {
 	if (!(smmDTaskIndex contains "crimbo.freekills")) return false;
 	if (smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.freekills"]]) == "off") return false;

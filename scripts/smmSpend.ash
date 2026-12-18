@@ -1003,6 +1003,18 @@ int [int] smmSpendPortfolioOrder(int [int] rotated, float [int] stake, int ranke
  return ordered;
 }
 
+int smmSpendPortfolioKeepFrom(int museumKeep, string itemName, string rawReserve) {
+	int keep = museumKeep;
+	if (itemName == "Hell diamond" || itemName == "Hell ruby" || itemName == "Hell sapphire"
+			|| itemName == "Hell emerald" || itemName == "Hell hematite" || itemName == "Hell amethyst") {
+		if (rawReserve != "" && rawReserve.is_integer()) keep += max(0, rawReserve.to_int());
+	}
+	return keep;
+}
+int smmSpendPortfolioKeep(item it) {
+	return smmSpendPortfolioKeepFrom(smmMuseumKeep(it), it.name, get_property("smm.daily.crimboGemReserve"));
+}
+
 // One quote pool and one cash allocation for both collection purchases and
 // inventory surplus listings. No purchase probes precede the comparison.
 string kSmmSpendPortfolioMissKey = "smm.spend.portfolioMiss";
@@ -1020,7 +1032,7 @@ void smmSpendPortfolio() {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
-  int surplus=smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
   int missing=smmMuseumMissing(it,goal);
   if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
   ids[count(ids)]=it.to_int();
@@ -1049,7 +1061,7 @@ void smmSpendPortfolio() {
   SmmMuseumGoal goal=smmMuseumGoal(it);
   SmmPortfolioOffer offer;
   offer.it=it;
-  int surplus=smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
   if (surplus>0) {
    offer.sell=true; offer.quantity=surplus;
    offer.limit=max(autosell_price(it)+1,min(price,floor(average)));
@@ -1075,7 +1087,7 @@ void smmSpendPortfolio() {
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
-   int quantity=min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
+   int quantity=min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmSpendPortfolioKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
    if (quantity<=0) continue;
    boolean listed=false;
    int ask=smmMarketAsk(choice.limit,mall_price(it)); // never under the market (#364)
