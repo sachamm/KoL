@@ -244,7 +244,7 @@ void smmDCVapor() {
 	string way = smmDCVaporWay(costs, turnVal);
 	if (way == "") {
 		smmDLog(task, "NOTE", "no chicken vapor today: owned " + costs["owned"].to_int() + ", 10 rubies " + costs["rubies"].to_int()
-			+ ", mall cap " + costs["mall"].to_int() + " (-1 is none), against " + worth + " for 5 adventures");
+			+ ", mall " + costs["mall"].to_int() + " (-1 is none), against " + worth + " for 5 adventures");
 		smmDSet(kSmmDCVaporKey, smmDEpoch());
 		return;
 	}
@@ -494,13 +494,16 @@ string [int] smmDCItemNames() {
 // Market reads
 
 SmmDCMarket [item] smmDCMarkets;
+float [item] smmDCValues;
 SmmDCMarket smmDCMarket(item it) {
 	if (!(smmDCMarkets contains it)) smmDCMarkets[it] = smmDCParseMarket(smmPricegunResponse(it), it.to_int());
 	return smmDCMarkets[it];
 }
 float smmDCValue(item it) {
 	if (it == $item[none] || !it.tradeable) return 0;
-	return smmDCRuleValueWithMall(smmDCMarket(it), it.name == "Crimbonium pickaxe", mall_price(it));
+	if (!(smmDCValues contains it))
+		smmDCValues[it] = smmDCRuleValueWithMall(smmDCMarket(it), it.name == "Crimbonium pickaxe", mall_price(it));
+	return smmDCValues[it];
 }
 int smmDCCap(item it, boolean storeMade) {
 	boolean early = smmDSettingBool("crimboEarlyLiquidity") && smmDCEarlyLiquidityDateOk(smmGameDate());
@@ -609,7 +612,7 @@ void smmDCShop() {
 	foreach name, gemName in smmDCTenGemRows() {
 		item it = smmDCItem(name);
 		item gem = smmDCItem(gemName);
-		if (it == $item[none] || gem == $item[none] || !sells_item(store, it) || smmDCValue(gem) <= 0) continue;
+		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
 		string madeKey = "_smm.daily.crimboMade." + it.to_int();
 		int want = smmDCMakeWant(it, madeKey);
 		int made = 0;

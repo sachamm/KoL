@@ -919,15 +919,17 @@ void smmDCFreeKills() {
 				if (row.poiKey != "" || row.poiTitle != "" || !smmDCLPosOk(pos)) continue;
 				if (!smmDCLElementOk(row.element) || smmDCLPlace(row.name) == "") continue;
 				if (noElemental && row.element != "physical") continue;
-				SmmDCLRoom cand = new SmmDCLRoom(pos, row.name, row.element);
-				float candEv = smmDCLValueOf(cand);
 				if (forLocket) {
 					float score = smmDCLLocketRoomScore(row.letters, missing);
 					if (score <= 0) continue;
+					SmmDCLRoom cand = new SmmDCLRoom(pos, row.name, row.element);
+					float candEv = smmDCLValueOf(cand);
 					float tie = (row.element == "physical" ? 1000.0 : 0.0) + min(999.0, max(0.0, candEv) * 0.01);
 					float total = score * 10000.0 + tie;
 					if (total > bestScore) { bestScore = total; pickPos = pos; pickRow = row; bestEv = candEv; }
 				} else {
+					SmmDCLRoom cand = new SmmDCLRoom(pos, row.name, row.element);
+					float candEv = smmDCLValueOf(cand);
 					if (candEv > bestEv) { bestEv = candEv; bestScore = candEv; pickPos = pos; pickRow = row; }
 				}
 			}
@@ -981,7 +983,9 @@ void smmDCFreeKills() {
 				continue;
 			}
 			if (forLocket && !have_equipped($item[combat lover's locket])) {
-				skippedFk[fk] = true;
+				locketDone = true;
+				clear(skippedFk);
+				smmDLog(task, "NOTE", "combat lover's locket could not be equipped; switching to post-locket EV");
 				continue;
 			}
 			if (!smmDCLFreeKillReadyNow(fk)) {
@@ -1053,6 +1057,16 @@ void smmDCFreeKills() {
 			}
 			kills += 1;
 			smmDLog(task, "NOTE", "free kill (" + fk + ") vs " + last_monster() + " at " + pickPos + " (" + pickRow.name + ")");
+			if (my_hp() < smmDSettingInt("crimboHpFloor")) {
+				if (pickRow.element != "physical" && !noElemental) {
+					noElemental = true;
+					smmDSet("_smm.crimbo.noElementalEpoch", epoch);
+					smmDLog(task, "NOTE", "post-fight HP " + my_hp() + " below floor " + smmDSettingInt("crimboHpFloor") + " in " + pickRow.element + " room; disabling elemental rooms for today");
+				} else {
+					smmDCLFkStop("post-fight HP " + my_hp() + " under floor of " + smmDSettingInt("crimboHpFloor") + " in " + pickRow.name, true);
+					break;
+				}
+			}
 			if (forLocket) {
 				missing = smmDCLMissingLocketLetters(false);
 				if (missing == "?") {

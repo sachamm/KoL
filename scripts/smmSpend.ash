@@ -1030,9 +1030,9 @@ boolean [string] smmSpendCrimboManagedCache;
 boolean smmSpendCrimboSellBlockedFrom(string itemName) {
 	if (count(smmSpendCrimboManagedCache) == 0) {
 		foreach i, name in smmSpendCrimboItemNames()
-			smmSpendCrimboManagedCache[name] = true;
+			smmSpendCrimboManagedCache[name.to_lower_case()] = true;
 	}
-	return smmSpendCrimboManagedCache contains itemName;
+	return smmSpendCrimboManagedCache contains itemName.to_lower_case();
 }
 boolean smmSpendCrimboSellBlocked(item it) {
 	return smmSpendCrimboSellBlockedFrom(it.name);

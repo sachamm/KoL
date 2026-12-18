@@ -306,7 +306,7 @@ void main() {
 	boolean allCrimboBlocked = true;
 	foreach i, cname in smmDCItemNames()
 		if (!smmSpendCrimboSellBlockedFrom(cname)) allCrimboBlocked = false;
-	check(allCrimboBlocked && !smmSpendCrimboSellBlockedFrom("seal tooth"), "portfolio sales exclude every item in smmDCItemNames() so crimbo.store owns their caps and rules");
+	check(allCrimboBlocked && smmSpendCrimboSellBlockedFrom("grimoire of wrath") && !smmSpendCrimboSellBlockedFrom("seal tooth"), "portfolio sales exclude every item in smmDCItemNames() case-insensitively");
 	smmDTaskProblem = "";
 	smmDCLFkStop("open fight", true);
 	check(smmDTaskProblem == "crimbo.freekills: open fight", "smmDCLFkStop(problem=true) sets smmDTaskProblem so smmDaily halts before garbo");

@@ -290,6 +290,23 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
         }
     });
     assert.equal(badTowers.ok, false);
+    // PHP empty associative arrays ([] for towers/protos) are accepted as empty deltas without wiping prior state
+    const phpEmpty = map.fetchMap(() => JSON.stringify({ seq: 120, more: false, rooms: [], towers: [], protos: [] }), {
+        epoch: '20261218:10:1234',
+        savedState: {
+            epoch: '20261218:10:1234',
+            words: SAMPLE_WORDS,
+            protos: { '1': { k: 'vein' } },
+            towers: { '1': [0, 1] },
+            rows: { [String(idxOld)]: [idxOld, 1, roomCode(0, 0, 0), 0, '', 0, ''] },
+            spent: {},
+            towersUsed: {},
+            seq: 100
+        }
+    });
+    assert.equal(phpEmpty.ok, true);
+    assert.deepEqual(phpEmpty.state.towers, { '1': [0, 1] });
+    assert.deepEqual(phpEmpty.state.protos, { '1': { k: 'vein' } });
 
     const Module = require('module');
     const origLoad = Module._load;

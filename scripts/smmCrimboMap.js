@@ -106,7 +106,7 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
     var proto = protoId > 0 && protos && protos[String(protoId)] ? protos[String(protoId)] : null;
     var poiKey = proto && proto.k ? String(proto.k) : (protoId > 0 ? ('proto_' + protoId) : '');
     var poiTitle = row[4] ? String(row[4]).replace(/[\t\r\n]+/g, ' ').trim() : '';
-    var idxKey = String(row[0]);
+    var idxKey = String(Number(row[0]));
     var towerEntry = towers && towers[idxKey] ? towers[idxKey] : null;
     return {
         index: Number(row[0]),
@@ -131,12 +131,16 @@ function isPlainObject(val) {
     return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
 
+function isObjectOrEmptyArray(val) {
+    return isPlainObject(val) || (Array.isArray(val) && val.length === 0);
+}
+
 function applyUpdates(state, updates) {
     if (!isPlainObject(updates) || !Array.isArray(updates.rooms)) return false;
     var nextSeq = parseStrictNonNegInt(updates.seq);
     if (nextSeq < 0) return false;
-    if (updates.protos !== undefined && updates.protos !== null && !isPlainObject(updates.protos)) return false;
-    if (updates.towers !== undefined && updates.towers !== null && !isPlainObject(updates.towers)) return false;
+    if (updates.protos !== undefined && updates.protos !== null && !isObjectOrEmptyArray(updates.protos)) return false;
+    if (updates.towers !== undefined && updates.towers !== null && !isObjectOrEmptyArray(updates.towers)) return false;
     if (updates.spent !== undefined && updates.spent !== null && !Array.isArray(updates.spent)) return false;
     if (updates.towersused !== undefined && updates.towersused !== null && !Array.isArray(updates.towersused)) return false;
     for (var i = 0; i < updates.rooms.length; i++) {
@@ -147,7 +151,7 @@ function applyUpdates(state, updates) {
     }
     for (var j = 0; j < updates.rooms.length; j++) {
         var validRow = updates.rooms[j];
-        state.rows[String(validRow[0])] = validRow;
+        state.rows[String(parseStrictNonNegInt(validRow[0]))] = validRow;
     }
     if (isPlainObject(updates.protos)) {
         var pkeys = Object.keys(updates.protos);
