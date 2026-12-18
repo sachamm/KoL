@@ -1678,12 +1678,12 @@ boolean [monster] smmCReachable() {
 	}
 	location crimboLab = "Endless Hell Labyrinth".to_location();
 	boolean crimboSweepActive = smmDSettingBool("crimboFreeKills")
+		&& smmDGet("_smm.daily.crimboFreeKillsStop") == ""
 		&& smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch()
 		&& smmDGet("_smm.crimbo.mapStatus") == "ok";
 	if (crimboSweepActive && crimboLab != $location[none] && crimboLab.to_string() == "Endless Hell Labyrinth") {
-		foreach i, foe in get_monsters(crimboLab) seen[foe] = true;
-		monster horned = "1-Horned Demon".to_monster();
-		if (horned != $monster[none] && horned.name.to_lower_case() == "1-horned demon") seen[horned] = true;
+		foreach i, foe in get_monsters(crimboLab)
+			if (create_matcher("^hellmob[a-z]\\.gif$", foe.image).find()) seen[foe] = true;
 	}
 	return seen;
 }

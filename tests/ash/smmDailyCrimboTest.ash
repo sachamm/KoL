@@ -126,7 +126,7 @@ void main() {
 	check(smmDCArbitrageOk(500000, 500000, 100, 2000, 2000) && !smmDCArbitrageOk(220000, 220000, 100, 2000, 2000)
 		&& !smmDCArbitrageOk(500000, 0, 100, 2000, 2000) && !smmDCArbitrageOk(500000, 500000, 100, 2000, 0), "100-gem arbitrage requires 15% margin and live mall quotes on both sides");
 	check(smmDCEarlyLiquidityDateOk("20261215") && smmDCEarlyLiquidityDateOk("20261219") && !smmDCEarlyLiquidityDateOk("20261220") && !smmDCEarlyLiquidityDateOk("20261214"), "early liquidity cap limited to Days 1-5 (Dec 15-19)");
-	check(smmDCCraftBeatsMall(100, 2000, 250000) && !smmDCCraftBeatsMall(100, 2000, 150000), "utility craft vs mall argmin");
+	check(smmDCCraftBeatsMall(100, 2000, 250000) && !smmDCCraftBeatsMall(100, 2000, 150000) && !smmDCCraftBeatsMall(100, 2000, 0) && !smmDCCraftBeatsMall(100, 2000, -1), "utility craft vs mall argmin requires positive live quote");
 	check(smmDCEffectiveTurnValueFrom(4500, 5175, false, 47500) == 5175 && smmDCEffectiveTurnValueFrom(4500, 5175, true, 47500) == 9500, "unified V_turn raises to Halloween block/5");
 	check(smmDCVaporStockpileWorth(1800, 4500) && !smmDCVaporStockpileWorth(2000, 4500), "late-event vapor stockpile threshold");
 	check(smmSpendCollectionBudgetFrom(5000000, 120000000, 100000000) == 5000000 && smmSpendCollectionBudgetFrom(5000000, 90000000, 100000000) == 0 && smmSpendCollectionBudgetFrom(5000000, 102000000, 100000000) == 2000000, "smmSpendCollectionBudget scopes meatReserve to close.spend");
@@ -162,8 +162,9 @@ void main() {
 	check(smmDCLMoundValue(6000.0, 200.0, false) == 6000.0 && smmDCLMoundValue(6000.0, 200.0, true) == 18000.0, "mound EV with/without meat scaling");
 	check(smmDCLSoberValue(4.0, 2500.0, 3000.0) == 7000.0, "sober demon EV");
 	check(smmDCLLocketRoomScore("ttq", "t") == 2.0 / 3.0 && smmDCLLocketRoomScore("abc", "ab") == 2.0 / 3.0 && smmDCLLocketRoomScore("xyz", "ab") == 0.0, "locket room score weights repeated letters by 1/3 per slot");
-	check(smmDCLFreeKillWorth(true, 1000.0, 4592.0, 0) && smmDCLFreeKillWorth(true, 1000.0, 4592.0, 4000) && !smmDCLFreeKillWorth(true, 1000.0, 4592.0, 5000), "locket free-kill & brick gate");
-	check(!smmDCLFreeKillWorth(false, 4000.0, 4592.0, 0) && smmDCLFreeKillWorth(false, 6000.0, 4592.0, 0) && !smmDCLFreeKillWorth(false, 6000.0, 4592.0, 6500), "post-locket free-kill & brick gate vs garbo baseline");
+	check(smmDCLFreeKillWorth(true, 1000.0, 4592.0, false, 0) && smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 4000) && !smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 5000) && !smmDCLFreeKillWorth(true, 1000.0, 4592.0, true, 0), "locket free-kill & brick gate requires positive quote for bricks");
+	check(!smmDCLFreeKillWorth(false, 4000.0, 4592.0, false, 0) && smmDCLFreeKillWorth(false, 6000.0, 4592.0, false, 0) && !smmDCLFreeKillWorth(false, 6000.0, 4592.0, true, 6500) && !smmDCLFreeKillWorth(false, 6000.0, 4592.0, true, 0), "post-locket free-kill & brick gate vs garbo baseline");
+	check(smmDCLLogTurn("20261217-1|99|1,2") == 99 && smmDCLLogTurn("20261217-1|119|1,2") == 119 && smmDCLLogTurn("20261217-1|99|1,2") < smmDCLLogTurn("20261217-1|100|1,2"), "numeric turn extraction sorts 99 before 100");
 	check(!smmDCLYieldDriftTripped(19, 10000.0, 100000.0) && smmDCLYieldDriftTripped(20, 59000.0, 100000.0) && !smmDCLYieldDriftTripped(20, 60000.0, 100000.0), "20-fight yield drift circuit breaker");
 	check(smmDCLFreeKillMacroOk("use replica bat-oomerang;attack;") && smmDCLFreeKillMacroOk("use shadow brick;attack;") && !smmDCLFreeKillMacroOk("use Hell nostril;attack;") && !smmDCLFreeKillMacroOk("abort;use shadow brick;"), "free-kill macro allowlists only bat-oomerang and shadow brick");
 	float nursery = smmDCLRoomValue(0.1875, 45421, 0, 1600, 0, 0);

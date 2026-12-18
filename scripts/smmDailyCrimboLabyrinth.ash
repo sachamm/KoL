@@ -55,9 +55,6 @@ boolean smmDCLSettings =
 	&& smmDDeclare("crimboHealCost", "1000", "Meat a hot labyrinth fight costs in healing (2.4 Cocoons cast before the fight, ~48 MP)")
 	&& smmDDeclare("crimboMacro", "", "the combat macro for labyrinth fights; empty = Sing Along, then Saucegeyser (attack without it), no abort lines")
 	&& smmDDeclare("crimboFreeKills", "true", "spend eligible post-forced.nc free kills in crimbo.freekills (locket sweep first, then post-locket only when EV > garbo baseline)")
-	&& smmDDeclare("crimboYellowRay", "false", "opt-in: allow Spit jurassic acid (100t Everything Looks Yellow) in crimbo.freekills")
-	&& smmDDeclare("crimboTubsFree", "false", "set true once supervised live probe confirms Elemental Tubs cost 0 adventures")
-	&& smmDDeclare("crimboGuardTowerFreeKill", "false", "set true once supervised live probe confirms 1-Horned Demon accepts free kills")
 	&& smmDDeclare("crimboElementalRooms", "physical|hot", "labyrinth room elements whose combat damage has been measured safe (| separated)")
 	&& smmDDeclare("crimboGarboFkBaseline", "4592", "minimum Crimbo fight EV to divert a post-locket free kill from garbo");
 
@@ -285,11 +282,13 @@ float smmDCLLocketRoomScore(string letters, string missingLetters) {
 }
 
 // Free-kill opportunity-cost gate: post-locket free kill only iff Crimbo EV
-// beats garbo baseline; owned shadow brick only iff EV > max(baseline, brick).
-boolean smmDCLFreeKillWorth(boolean forLocket, float crimboEv, float garboBaseline, int brickPrice) {
-	if (forLocket) return brickPrice <= 0 || brickPrice < garboBaseline;
+// beats garbo baseline; owned shadow brick (usesBrick=true) requires a
+// positive live quote and EV > max(baseline, brickPrice) (#370).
+boolean smmDCLFreeKillWorth(boolean forLocket, float crimboEv, float garboBaseline, boolean usesBrick, int brickPrice) {
+	if (usesBrick && brickPrice <= 0) return false;
+	if (forLocket) return !usesBrick || brickPrice < garboBaseline;
 	if (crimboEv <= garboBaseline) return false;
-	return brickPrice <= 0 || crimboEv > max(garboBaseline, brickPrice.to_float());
+	return !usesBrick || crimboEv > max(garboBaseline, brickPrice.to_float());
 }
 
 // Realized-yield drift circuit breaker: trip if over >= 20 paid fights,
@@ -480,12 +479,10 @@ string smmDCLMapFile() { return "smm-crimbo26-map-" + my_id() + ".txt"; }
 boolean smmDCLRefreshMap(boolean full) {
 	if (smmDTestMode) return smmDCLMapLoaded;
 	if (my_id() <= 0 || current_round() > 0 || handling_choice()) return false;
-	if (!full && smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok" && smmDCLMapLoaded)
-		return true;
-	cli_execute("call smmCrimboMap.js " + (full ? "full" : "incremental"));
+	boolean ran = cli_execute("call smmCrimboMap.js " + (full ? "full" : "incremental"));
 	smmDCLMapLoaded = false;
 	clear(smmDCLMapCache);
-	if (smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
+	if (!ran || smmDGet("_smm.crimbo.mapEpoch") != smmDEpoch() || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
 	file_to_map(smmDCLMapFile(), smmDCLMapCache);
 	smmDCLMapLoaded = count(smmDCLMapCache) > 0;
 	return smmDCLMapLoaded;
@@ -498,6 +495,12 @@ SmmDCLMapRow [string] smmDCLMapRows() {
 		smmDCLMapLoaded = count(smmDCLMapCache) > 0;
 	}
 	return smmDCLMapCache;
+}
+
+boolean smmDCLHasLiveVeins() {
+	foreach pos, row in smmDCLMapRows()
+		if (!row.spent && row.poiKey == "vein" && smmDCLPosOk(pos)) return true;
+	return false;
 }
 
 // Unified executable target lists shared by reservation, readiness, and execution (#370).
@@ -557,17 +560,15 @@ int smmDCGarboExtra(int halloween, int crimbo, int adventures, int leaveTurns, i
 }
 
 // garbo -N leaves this many more adventures for the labyrinth (smmDTGarbo).
-// Uses live map cache when present (exact profitable POIs + planned fights)
-// and falls back to manual smm.daily.crimboRooms / smm.daily.crimboVeins.
+// Counts executable rooms and veins separately so vein-only configs (live or
+// manual) never reserve more turns than the number of veins (#370).
 int smmDCGarboLeave() {
 	if (smmDCLLocation() == $location[none]) return 0;
-	int rooms = count(smmDCLParseRooms(smmDSetting("crimboRooms")));
-	int veins = count(smmDCLParseVeins(smmDSetting("crimboVeins")));
-	int mapTargets = smmDCLMapTargetCount();
-	int coords = mapTargets > 0 ? mapTargets : (rooms + veins);
+	int nRooms = count(smmDCLExecutableRooms());
+	int nVeins = count(smmDCLExecutableVeins());
 	int leave = smmDCGarboLeave(smmDTaskPending("crimbo.labyrinth"), smmDGet(kSmmDCTrialKey) == "true", smmDGet(kSmmDCLStopKey) != "",
-		coords, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
-	if (mapTargets == 0 && rooms == 0) leave = min(leave, veins); // manual veins only: a turn each
+		nRooms + nVeins, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
+	if (nRooms == 0) leave = min(leave, nVeins); // veins only: a turn each
 	if (leave <= 0) {
 		smmDSet(kSmmDCLLeaveKey, "");
 		return 0;
@@ -640,7 +641,7 @@ void smmDCAsk() {
 	}
 	if (smmDCAskTrial()) {
 		boolean fallback = smmDSettingBool("crimboTrialDefault");
-		boolean yes = smmConfirm("smmDaily: spend up to " + smmDSettingInt("crimboTurns") + " adventures in the Endless Hell Labyrinth today (veins/piles/mounds first, then rooms while they beat Barf)? No answer in a minute is "
+		boolean yes = smmConfirm("smmDaily: spend up to " + smmDSettingInt("crimboTurns") + " adventures in the Endless Hell Labyrinth today (veins first, then rooms while they beat Barf)? No answer in a minute is "
 			+ (fallback ? "yes" : "no") + ".", fallback);
 		smmDSet(kSmmDCTrialKey, yes ? "true" : "false");
 		smmDLog("ask.crimbo", "NOTE", "labyrinth turns today: " + (yes ? "yes" : "no"));
@@ -679,7 +680,7 @@ string smmDCLNextFreeKill(boolean locketNeeded, float crimboEv, float garboBasel
 	if (wrath != $skill[none] && have_skill(wrath) && have_effect($effect[Everything Looks Red]) == 0) return "Wrath Enthusiast";
 	item brick = $item[shadow brick];
 	if (item_amount(brick) > 0 && smmMuseumSpareCopies(brick) > 0 && get_property("_shadowBricksUsed").to_int() < 13
-			&& smmDCLFreeKillWorth(locketNeeded, crimboEv, garboBaseline, mall_price(brick)))
+			&& smmDCLFreeKillWorth(locketNeeded, crimboEv, garboBaseline, true, mall_price(brick)))
 		return "shadow brick";
 	return "";
 }
@@ -707,12 +708,14 @@ boolean smmDCLIsCrimboMonster(monster m) {
 	return m.name.to_lower_case() == "1-horned demon";
 }
 
-// Missing A-Z locket letters among the 26 labyrinth monsters. Empty string
-// when locket is unavailable, all 3 reminisces used, or empty-map fail-safe
-// triggers (never treat count(have) == 0 as all 27 missing, #370).
+// Missing A-Z locket letters among the 26 labyrinth monsters. Refreshes via
+// smmCLocket() when < 3 reminisces are used, and falls back to KoLmafia's
+// cached get_locket_monsters() when 3 reminisces are already used (wearing
+// the locket in combat still records new monsters!). Empty-map fail-safe
+// prevents treating an unknown list as all 26 missing (#370).
 string smmDCLMissingLocketLetters() {
-	if (available_amount($item[combat lover's locket]) <= 0 || count(cllMonstersFought(false)) >= 3) return "";
-	boolean [monster] have = smmCLocket();
+	if (available_amount($item[combat lover's locket]) <= 0) return "";
+	boolean [monster] have = count(cllMonstersFought(false)) < 3 ? smmCLocket() : get_locket_monsters();
 	if (count(have) == 0) {
 		smmDLog("crimbo.freekills", "NOTE", "locket monster list returned empty; treating locket status as unknown (fail-safe)");
 		return "";
@@ -730,6 +733,7 @@ string smmDCLMissingLocketLetters() {
 
 void smmDCLLeave();
 string smmDCLMacro();
+void smmDCLCount(int before);
 
 void smmDCFreeKills() {
 	string task = "crimbo.freekills";
@@ -748,8 +752,14 @@ void smmDCFreeKills() {
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 	try {
 		set_auto_attack(0); // server-synced: prevent round-0 auto-attack from burning a paid turn
+		string epoch = smmDEpoch();
 		int kills = 0;
 		while (my_adventures() > 0 && kills < 25) {
+			smmDRequireEpoch(epoch);
+			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+				smmDSet(kSmmDCLFkStopKey, "within rollover buffer");
+				break;
+			}
 			if (have_effect($effect[Beaten Up]) > 0) {
 				if (have_skill($skill[Tongue of the Walrus]) && my_mp() >= mp_cost($skill[Tongue of the Walrus]))
 					use_skill(1, $skill[Tongue of the Walrus]);
@@ -829,6 +839,11 @@ void smmDCFreeKills() {
 				smmDSet(kSmmDCLFkStopKey, "HP recovery used a free rest");
 				break;
 			}
+			// Recheck free-kill readiness AFTER HP recovery (e.g., Cocoon MP spend) (#370).
+			if (!smmDCLFreeKillReadyNow(fk)) {
+				smmDSet(kSmmDCLFkStopKey, "free-kill source " + fk + " not ready after HP recovery");
+				break;
+			}
 			if (!smmDCLHpSafe(pickRow.element, my_maxhp(), my_hp(), smmDSettingInt("crimboHotMaxHp"), smmDSettingInt("crimboHotStartHp"), smmDSettingInt("crimboHpFloor"), needsFull)) {
 				smmDSet(kSmmDCLFkStopKey, "HP/maxHP below safe floor (" + my_hp() + "/" + my_maxhp() + ") for " + pickRow.element);
 				break;
@@ -849,6 +864,7 @@ void smmDCFreeKills() {
 				break;
 			}
 			if (my_turncount() > turnsBefore || my_adventures() < advBefore) {
+				smmDCLCount(turnsBefore); // account for any unavoidable paid turn before stopping
 				smmDSet(kSmmDCLFkStopKey, "unexpected paid turn spent during free kill (" + fk + "); stopping immediately");
 				break;
 			}
@@ -990,6 +1006,7 @@ boolean smmDCLMine(string pos) {
 	turn.hpAfter = my_hp();
 	if (!mined) turn.kind = "skip";
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pos, turn);
+	if (smmDCLMapCache contains pos) smmDCLMapCache[pos].spent = true;
 	smmDLog("crimbo.labyrinth", "NOTE", (mined ? "mined the vein at " : "no vein to mine at ") + pos + (mined ? ": " + turn.items : ""));
 	return mined;
 }
@@ -1029,12 +1046,12 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("HP recovery used a free rest", true);
 		return false;
 	}
-	if (hot && (my_hp() < smmDSettingInt("crimboHotStartHp") || my_hp() < my_maxhp())) {
-		smmDCLStop("could not heal to full (" + my_hp() + "/" + my_maxhp() + " HP) before a hot fight", true);
-		return false;
-	}
-	if (my_hp() <= floor) {
-		smmDCLStop("could not heal above the HP floor (" + my_hp() + " HP)", true);
+	string [int] rWords = smmDCLWords(room.name);
+	string rLetters = count(rWords) == 3 ? (rWords[0].char_at(0) + rWords[1].char_at(0) + rWords[2].char_at(0)) : "";
+	boolean rNeedsFull = smmDCLNeedsFullHp(room.element, rLetters);
+	if (rNeedsFull && my_hp() < my_maxhp()) smmSpendRestoreOwnedHP(my_maxhp());
+	if (!smmDCLHpSafe(room.element, my_maxhp(), my_hp(), smmDSettingInt("crimboHotMaxHp"), smmDSettingInt("crimboHotStartHp"), floor, rNeedsFull)) {
+		smmDCLStop("HP/maxHP below safe floor (" + my_hp() + "/" + my_maxhp() + ") before a " + room.element + " fight", true);
 		return false;
 	}
 	if (my_mp() < mpWanted) {
@@ -1122,13 +1139,21 @@ int smmDCLPick(SmmDCLRoom [int] rooms, float [int] values) {
 	return best;
 }
 
-// Check realized-yield drift over the most recent 20 paid fights with expectedEV > 0.
-boolean smmDCLDriftNow() {
+// Extract numeric turn count from "epoch|turnsPlayed|pos" log keys.
+int smmDCLLogTurn(string key) {
+	string [int] parts = split_string(key, "\\|");
+	return count(parts) >= 2 && parts[1].is_integer() ? parts[1].to_int() : 0;
+}
+
+// Check realized-yield drift over the most recent 20 paid fights in the
+// current epoch, sorted by numeric turn count (daily reset on new epoch, #370).
+boolean smmDCLDriftNow(string epoch) {
 	smmDCLReadLog();
 	string [int] keys;
-	foreach k, t in smmDCLLog if (t.kind == "fight" && t.expectedEV > 0) keys[count(keys)] = k;
+	string prefix = epoch + "|";
+	foreach k, t in smmDCLLog if (k.starts_with(prefix) && t.kind == "fight" && t.expectedEV > 0) keys[count(keys)] = k;
 	if (count(keys) < 20) return false;
-	sort keys by value;
+	sort keys by smmDCLLogTurn(value);
 	float sumExp = 0.0;
 	float sumReal = 0.0;
 	for i from count(keys) - 20 to count(keys) - 1 {
@@ -1150,26 +1175,35 @@ void smmDCLabyrinth() {
 		smmDCLStop("a fight or choice was already open", true);
 		return;
 	}
+	string epoch = smmDEpoch();
 	smmDCLRefreshMap(false);
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
-	// veins first (unified from live map cache or manual fallback)
+	// veins first (unified from live map cache or manual fallback); preserve
+	// manual smm.daily.crimboVeins when mining live map veins (#370).
+	boolean usingLiveVeins = smmDCLHasLiveVeins();
 	string [int] veins = smmDCLExecutableVeins();
 	string [int] left;
 	foreach i, pos in veins {
+		smmDRequireEpoch(epoch);
+		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+			foreach j, rest in veins if (j >= i) left[count(left)] = rest;
+			if (!usingLiveVeins) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+			smmDCLStop("within rollover buffer", false);
+			return;
+		}
 		if (smmDCLBudgetNow() <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
 		smmDCLMine(pos);
 		if (current_round() != 0 || handling_choice()) {
 			foreach j, rest in veins if (j > i) left[count(left)] = rest;
-			smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+			if (!usingLiveVeins) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 			smmDCLStop("leaving the vein at " + pos + " left a fight or choice open", true);
 			return;
 		}
 	}
-	smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+	if (!usingLiveVeins) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 	// then rooms by modelled value (unified from live map cache or manual fallback,
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
 	smmDCLPool();
-	string epoch = smmDEpoch();
 	int stopFloor = smmDCEffectiveTurnValue();
 	while (smmDCLBudgetNow() > 0) {
 		smmDRequireEpoch(epoch);
@@ -1177,7 +1211,7 @@ void smmDCLabyrinth() {
 			smmDCLStop("within rollover buffer", false);
 			return;
 		}
-		if (smmDCLDriftNow()) {
+		if (smmDCLDriftNow(epoch)) {
 			smmDCLStop("realized non-jackpot yield over last 20 fights fell under 60% of modelled EV", false);
 			return;
 		}

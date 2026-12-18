@@ -448,10 +448,10 @@ boolean smmDCArbitrageOk(float itemRuleValue, int itemMallPrice, int gemCount, f
 	return outVal > 0 && gemCost > 0 && outVal > gemCount * gemCost * 1.15;
 }
 
-// Utility / Museum copy #1: craft iff gem cost <= live mall price.
+// Utility / Museum copy #1: craft iff live mall quote is known and gem cost <= mall price.
 boolean smmDCCraftBeatsMall(int gemCount, float gemValue, int itemMallPrice) {
-	if (gemCount <= 0 || gemValue <= 0) return false;
-	return itemMallPrice <= 0 || gemCount * gemValue <= itemMallPrice;
+	if (gemCount <= 0 || gemValue <= 0 || itemMallPrice <= 0) return false;
+	return gemCount * gemValue <= itemMallPrice;
 }
 
 // Auto-sell spare Crimbonium pickaxes above Museum target when mall >= 2M.
