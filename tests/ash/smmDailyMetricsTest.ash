@@ -481,6 +481,19 @@ void testStoreExcludedRawMeatTelemetry() {
 	SmmRawMeatSummary adj = smmDailyMetricsParseRawMeat(adjacentLog);
 	check(adj.totalEncounterTurns == 1 && adj.barfTurns == 1 && adj.totalRawMeat == 5000 && adj.barfRawMeat == 5000,
 		"adjacent use/autosell without blank separator terminates encounter block (5,000 Meat, not 19,000): " + adj.totalRawMeat);
+	// Empty quarantinedTasks and failedTasks (common production day) must round-trip cleanly.
+	resetFixture("smm-daily-metrics-test-empty-fields.txt");
+	SmmDailyMetricsRow cleanDay = sampleRow("20261218:100:42", "COMPLETE", 2000000);
+	cleanDay.quarantinedTasks = "";
+	cleanDay.failedTasks = "";
+	check(smmDailyMetricsUpsert(cleanDay, 42), "upsert succeeds with empty quarantinedTasks and failedTasks");
+	SmmDailyMetricsRow [string] loadedClean = smmDailyMetricsLoad(42);
+	check((loadedClean contains "20261218:100:42")
+		&& loadedClean["20261218:100:42"].quarantinedTasks == ""
+		&& loadedClean["20261218:100:42"].failedTasks == ""
+		&& loadedClean["20261218:100:42"].cStarPlacePrice == cleanDay.cStarPlacePrice,
+		"empty quarantinedTasks/failedTasks round-trip without tab-collapsing");
+	resetFixture("smm-daily-metrics-test-empty-fields.txt");
 }
 
 void main() {
