@@ -101,20 +101,13 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
     };
 }
 
-function toSetMap(arr) {
-    var map = {};
-    if (!Array.isArray(arr)) return map;
-    for (var i = 0; i < arr.length; i++) map[String(arr[i])] = true;
-    return map;
-}
-
 function isPlainObject(val) {
     return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
 
 function applyUpdates(state, updates) {
     if (!isPlainObject(updates) || !Array.isArray(updates.rooms)) return false;
-    if (updates.seq === null || updates.seq === '' || typeof updates.seq === 'boolean') return false;
+    if ((typeof updates.seq !== 'number' && typeof updates.seq !== 'string') || (typeof updates.seq === 'string' && !updates.seq.trim())) return false;
     var nextSeq = Number(updates.seq);
     if (!isFinite(nextSeq)) return false;
     for (var i = 0; i < updates.rooms.length; i++) {

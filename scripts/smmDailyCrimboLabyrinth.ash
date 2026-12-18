@@ -518,9 +518,12 @@ boolean smmDCLHasLiveVeins() {
 // Non-combat POI rooms (poiKey != "" || poiTitle != "") are strictly excluded from combat rooms.
 string [int] smmDCLExecutableVeins() {
 	string [int] veins;
-	foreach pos, row in smmDCLMapRows()
-		if (!row.spent && row.poiKey == "vein" && smmDCLPosOk(pos)) veins[count(veins)] = pos;
-	if (count(veins) > 0) return veins;
+	SmmDCLMapRow [string] rows = smmDCLMapRows();
+	if (count(rows) > 0) {
+		foreach pos, row in rows
+			if (!row.spent && row.poiKey == "vein" && smmDCLPosOk(pos)) veins[count(veins)] = pos;
+		return veins;
+	}
 	return smmDCLParseVeins(smmDSetting("crimboVeins"));
 }
 
@@ -871,7 +874,7 @@ void smmDCFreeKills() {
 				continue;
 			}
 			string maxSpec = "item drop, -equip Kramco Sausage-o-Matic&trade;, -equip cursed magnifying glass, -equip \"I Voted!\" sticker, -equip June cleaver, -tie";
-			if (!smmDSettingBool("crimboFamiliarShackleSafe")) maxSpec += ", -equip familiar shackle";
+			if (!smmDSettingBool("crimboFamiliarShackleSafe") && smmDCItem("familiar shackle") != $item[none]) maxSpec += ", -equip familiar shackle";
 			if (forLocket) maxSpec += ", +equip combat lover's locket";
 			if (fk == "Chest X-Ray") maxSpec += ", +equip Lil' Doctor&trade; bag";
 			else if (fk == "Fire the Jokester's Gun") maxSpec += ", +equip The Jokester's gun";
@@ -1013,7 +1016,7 @@ boolean smmDCLDress(string mode, string elem) {
 	string spec = mode == "pile"
 		? ("1000 " + elem + " resistance, -tie")
 		: ("item drop" + (elem != "physical" ? (", 1000 " + elem + " resistance 3 max") : "") + ", -tie");
-	if (!smmDSettingBool("crimboFamiliarShackleSafe")) spec += ", -equip familiar shackle";
+	if (!smmDSettingBool("crimboFamiliarShackleSafe") && smmDCItem("familiar shackle") != $item[none]) spec += ", -equip familiar shackle";
 	if (!maximize(spec, false)) return false; // tried again before the next fight
 	smmDCLOutfitDone = key;
 	return true;
@@ -1198,7 +1201,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDCLStop("HP " + my_hp() + " under the floor of " + floor + " after a fight in " + room.name, true);
 		return false;
 	}
-	string place = smmDCLPlace(turn.room);
+	string place = smmDCLPlaceKey(smmDCLPlace(turn.room));
 	smmDSet("_smm.daily.crimboFights." + place, (smmDGet("_smm.daily.crimboFights." + place).to_int() + 1).to_string());
 	return true;
 }
@@ -1211,7 +1214,7 @@ int smmDCLPick(SmmDCLRoom [int] rooms, float [int] values) {
 	foreach i, room in rooms {
 		if (!smmDCLElementOk(room.element) || smmDCLPlace(room.name) == "") continue;
 		if (room.element != "physical" && smmDCLNoHot) continue; // smmDCLFight checks max HP after dressing
-		if (smmDGet("_smm.daily.crimboFights." + smmDCLPlace(room.name)).to_int() >= smmDCLRoomCapOf(room)) continue;
+		if (smmDGet("_smm.daily.crimboFights." + smmDCLPlaceKey(smmDCLPlace(room.name))).to_int() >= smmDCLRoomCapOf(room)) continue;
 		if (best < 0 || values[i] > bestValue) { best = i; bestValue = values[i]; }
 	}
 	return best;

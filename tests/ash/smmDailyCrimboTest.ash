@@ -121,7 +121,7 @@ void main() {
 	boolean [string] handSoldSellPick = smmDCHandSold(true);
 	check(!(handSoldSellPick contains "Crimbonium pickaxe") && (handSoldSellPick contains "Grimoire of Wrath"), "crimboSellPickaxe allows auto-listing spare pickaxes while keeping grimoires hand-sold");
 	check(smmDCPickaxeListOk(true, 2000000) && !smmDCPickaxeListOk(true, 1999999) && !smmDCPickaxeListOk(false, 3000000), "pickaxe auto-list requires >= 2M mall price");
-	check(smmDCRuleValueWithMall(m, false, 20000).to_int() == 14000, "stale-market guard substitutes live mall_price when < 70% of lastDay");
+	check(smmDCRuleValueWithMall(m, false, 20000).to_int() == 14000 && smmDCRuleValueWithMall(nothing, false, 999999999) == 0 && smmDCRuleValueWithMall(nothing, true, 999999999) == 0, "stale-market guard caps downward only and never invents a price without Pricegun data");
 	check(smmDCSalesCap(2, false, true) == 5 && smmDCSalesCap(4, false, true) == 5 && smmDCSalesCap(19, false, true) == 5 && smmDCSalesCap(24, false, true) == 6 && smmDCSalesCap(2, true, true) == 1 && smmDCSalesCap(2, false, false) == 1, "early liquidity cap is monotonic (at least 5/day on drops, capped at 3 on store-made)");
 	check(smmDCArbitrageOk(500000, 500000, 100, 2000, 2000) && !smmDCArbitrageOk(220000, 220000, 100, 2000, 2000)
 		&& !smmDCArbitrageOk(500000, 0, 100, 2000, 2000) && !smmDCArbitrageOk(500000, 500000, 100, 2000, 0), "100-gem arbitrage requires 15% margin and live mall quotes on both sides");

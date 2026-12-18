@@ -208,6 +208,7 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.deepEqual(state.towersUsed, { '1': true, '2': true });
     assert.equal(map.applyUpdates(state, { seq: null, rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: '', rooms: [] }), false);
+    assert.equal(map.applyUpdates(state, { seq: '   ', rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: false, rooms: [] }), false);
     const unknownPoi = map.decodeRoom([gridIndex(5, 0), 1, roomCode(0, 0, 23), 99, '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {});
     assert.equal(unknownPoi.poiKey, 'proto_99');

@@ -41,7 +41,7 @@ boolean smmDCSettings =
 	&& smmDDeclare("crimboGemReserve", "0", "spare copies of each Hell gem kept in reserve for future high-tier Demonic Store unlocks (e.g. 1,000-gem rows)")
 	&& smmDDeclare("crimboFamiliarShackleSafe", "false", "set true only after verifying familiar shackle's blue-text downside does not impair combat familiars")
 	&& smmDDeclare("crimboSellPickaxe", "true", "auto-list spare Crimbonium pickaxe drops above the Museum target when mall_price >= 2,000,000")
-	&& smmDDeclare("crimboEarlyLiquidity", "true", "during Days 1-5 when lastDayVolume < 4, allow listing up to 5 spare copies/day of non-store-made drops");
+	&& smmDDeclare("crimboEarlyLiquidity", "true", "during Days 1-5, raise the daily sales cap on non-store-made drops to at least 5 spare copies/day");
 
 string kSmmDCVaporKey = "_smm.daily.crimboVapor";
 string kSmmDCGrimoiresOkKey = "_smm.daily.crimboGrimoiresOk";
@@ -373,11 +373,11 @@ SmmDCMarket smmDCParseMarket(string text, int id) {
 // below 70% of Pricegun's last-day average, substitute live mall_price (#370).
 float smmDCRuleValueWithMall(SmmDCMarket market, boolean pickaxe, int liveMall) {
 	float day = market.lastDay > 0 ? market.lastDay : market.overall;
-	if (liveMall > 0 && (day <= 0 || liveMall < 0.70 * day)) day = liveMall;
+	if (day > 0 && liveMall > 0 && liveMall < 0.70 * day) day = liveMall;
 	if (pickaxe) return 0.9 * max(0.0, day);
 	float low = day;
 	if (market.median > 0 && (low <= 0 || market.median < low)) low = market.median;
-	if (liveMall > 0 && (low <= 0 || liveMall < low)) low = liveMall;
+	if (low > 0 && liveMall > 0 && liveMall < low) low = liveMall;
 	return 0.7 * max(0.0, low);
 }
 
