@@ -756,7 +756,7 @@ int smmDCGarboLeave() {
 	int nPiles = smmDCLWorthPiles(smmDCLExecutablePiles(), stopFloor); // #374: one adventure a pile
 	int maxUseful = roomTurns + nVeins + nPiles;
 	int leave = smmDCGarboLeave(true, true, false,
-		maxUseful, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDCLCapNow());
+		maxUseful, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDCLCap(smmDSettingInt("crimboTurns"), smmDCLPileSpent(), nPiles));
 	leave = min(leave, maxUseful);
 	if (leave <= 0) {
 		smmDSet(kSmmDCLLeaveKey, "");
@@ -1325,7 +1325,6 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("pile", pile.pos, "", pile.element);
-	if (pile.giant) smmDSet(kSmmDCLGiantKey, "true"); // once a day: never retried
 	if (!smmDCLDress("pile", pile.element))
 		smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
 	visit_url("crimbo26.php?action=poi&pos=" + pile.pos, false);
@@ -1342,6 +1341,7 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	smmDCLLeave();
 	smmDCLCount(before);
 	smmDSet(kSmmDCLPileSpentKey, (smmDCLPileSpent() + max(0, my_turncount() - before)).to_string());
+	if (pile.giant && (picked || my_turncount() > before)) smmDSet(kSmmDCLGiantKey, "true"); // once a day
 	turn.room = get_property("lastAdventureTrail");
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
 	turn.meat = my_meat() - meat;
@@ -1542,6 +1542,7 @@ void smmDCLabyrinth() {
 		}
 		if (pile.value < pileFloor || smmDCLBudgetNow() <= 0) break;
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
+		smmDCLDress("pile", pile.element); // first: the outfit changes maximum HP
 		if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
 			smmDCLStop("HP recovery before a gem pile failed (" + my_hp() + " HP)", true);
 			return;
