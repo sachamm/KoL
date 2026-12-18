@@ -590,12 +590,25 @@ void testFence() {
 	smmDTestProps["_cinchUsed"] = "0";
 	smmDTestProps["_cinchoRests"] = "0";
 	smmDTestProps["timesRested"] = "0";
-	check(smmDTFiestaExitsLeftNow() == 1, "smmDTFiestaExitsLeftNow() sees 1 Fiesta Exit at 0 Cinch used");
+	check(smmDTFiestaExitsLeftNow(0) == 1, "smmDTFiestaExitsLeftNow(0) sees 1 Fiesta Exit at 0 Cinch used");
 	smmDTestProps["_cinchUsed"] = "100";
-	check(smmDTFiestaExitsLeftNow() == 0, "smmDTFiestaExitsLeftNow() returns 0 once Cinch and rests are exhausted");
+	check(smmDTFiestaExitsLeftNow(0) == 0, "smmDTFiestaExitsLeftNow(0) returns 0 once Cinch and rests are exhausted");
+	check(smmDTFiestaExitsLeftNow(5) > 0, "smmDTFiestaExitsLeftNow(5) sees additional Fiesta Exits when free rests replenish Cinch");
+	// Startup recovery restores crash-persisted garboFencePrefs.
+	smmDTestProps["autoSatisfyWithCloset"] = "true";
+	smmDTestProps["garbo_autoUserConfirm"] = "false";
+	smmDGarboPrefsSave(true);
+	check(smmDGet("autoSatisfyWithCloset") == "false" && smmDGet("garbo_autoUserConfirm") == "true",
+		"smmDGarboPrefsSave sets temporary fenced prefs");
+	smmDGarboPrefsRestore();
+	check(smmDGet("autoSatisfyWithCloset") == "true" && smmDGet("garbo_autoUserConfirm") == "false" && smmDGet(kSmmDGarboPrefsKey) == "",
+		"smmDGarboPrefsRestore restores original prefs and clears durable key");
 	remove smmDTestProps["_cinchUsed"];
 	remove smmDTestProps["_cinchoRests"];
 	remove smmDTestProps["timesRested"];
+	remove smmDTestProps["autoSatisfyWithCloset"];
+	remove smmDTestProps["garbo_autoUserConfirm"];
+	remove smmDTestProps[kSmmDGarboPrefsKey];
 	smmDTestMode = savedTestMode;
 }
 

@@ -623,11 +623,15 @@ int smmDTGarboSpendSnapshot() {
 	return smmSpendOperatingTestMode ? max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int()) : smmSpendGarbo();
 }
 
-int smmDTFiestaExitsLeftNow() {
+int smmDTFiestaExitsLeftNow(int totalFreeRests) {
 	return smmDTFiestaExitsLeft(
 		smmDGet("_cinchUsed").to_int(),
 		smmDGet("_cinchoRests").to_int(),
-		max(0, total_free_rests() - smmDGet("timesRested").to_int()));
+		max(0, totalFreeRests - smmDGet("timesRested").to_int()));
+}
+
+int smmDTFiestaExitsLeftNow() {
+	return smmDTFiestaExitsLeftNow(total_free_rests());
 }
 
 void smmDTWarnFenceExposure(boolean [item] items) {
