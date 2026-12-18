@@ -1525,7 +1525,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "crimbo.freekills", "Crimbo 2026: strictly 0-turn free kills (26-monster A-Z locket sweep first, then post-locket only if EV > garbo baseline)", "smmDCFreeKillsReady", "smmDCFreeKillsDone", "smmDCFreeKills", "", "nobuy", "off", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
-	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (up to smm.daily.crimboTurns) in the Endless Hell Labyrinth: veins, then rooms worth more than smm.daily.crimboStopValue; stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDCLabyrinth", "", "turns", "off", "on");
+	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue; stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDCLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
