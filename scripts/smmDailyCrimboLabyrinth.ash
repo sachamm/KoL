@@ -524,8 +524,8 @@ boolean smmDCLRefreshMap(boolean full) {
 	if (smmDGet("_smm.crimbo.mapEpoch") != epoch || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
 	file_to_map(smmDCLMapFile(), smmDCLMapCache);
 	smmDCLApplyInvalidations();
-	smmDCLMapLoaded = count(smmDCLMapCache) > 0;
-	return smmDCLMapLoaded;
+	smmDCLMapLoaded = true;
+	return true;
 }
 
 SmmDCLMapRow [string] smmDCLMapRows() {
@@ -533,24 +533,26 @@ SmmDCLMapRow [string] smmDCLMapRows() {
 			&& smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok") {
 		file_to_map(smmDCLMapFile(), smmDCLMapCache);
 		smmDCLApplyInvalidations();
-		smmDCLMapLoaded = count(smmDCLMapCache) > 0;
+		smmDCLMapLoaded = true;
 	}
 	return smmDCLMapCache;
 }
 
 boolean smmDCLHasLiveMap() {
-	return count(smmDCLMapRows()) > 0;
+	if (smmDTestMode) return smmDCLMapLoaded;
+	if (!smmDCLMapLoaded) smmDCLMapRows();
+	return smmDCLMapLoaded || (smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok");
 }
 
 // Unified executable target lists shared by reservation, readiness, and execution (#370).
-// When the live map is loaded, it is strictly authoritative (no fallback to stale
-// manual coordinates); manual prefs are used only when the live map is absent.
+// When the live map is valid today, it is strictly authoritative even when it has
+// zero open rooms or every cached room was invalidated; manual prefs are used only
+// when no valid live map exists.
 // Non-combat POI rooms (poiKey != "" || poiTitle != "") are strictly excluded from combat rooms.
 string [int] smmDCLExecutableVeins() {
 	string [int] veins;
-	SmmDCLMapRow [string] rows = smmDCLMapRows();
-	if (count(rows) > 0) {
-		foreach pos, row in rows
+	if (smmDCLHasLiveMap()) {
+		foreach pos, row in smmDCLMapRows()
 			if (!row.spent && row.poiKey == "vein" && smmDCLPosOk(pos)) veins[count(veins)] = pos;
 		return veins;
 	}
@@ -559,9 +561,8 @@ string [int] smmDCLExecutableVeins() {
 
 SmmDCLRoom [int] smmDCLExecutableRooms() {
 	SmmDCLRoom [int] rooms;
-	SmmDCLMapRow [string] rows = smmDCLMapRows();
-	if (count(rows) > 0) {
-		foreach pos, row in rows {
+	if (smmDCLHasLiveMap()) {
+		foreach pos, row in smmDCLMapRows() {
 			if (row.poiKey != "" || row.poiTitle != "") continue;
 			if (!smmDCLElementOk(row.element) || !smmDCLPosOk(pos) || smmDCLPlace(row.name) == "") continue;
 			rooms[count(rooms)] = new SmmDCLRoom(pos, row.name, row.element);

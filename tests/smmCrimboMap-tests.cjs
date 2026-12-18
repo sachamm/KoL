@@ -236,6 +236,19 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     });
     assert.equal(regressed.ok, false);
     assert.match(regressed.error, /sequence regressed/);
+    // Overlapping multi-page incremental pagination (intermediate page inside 50-event overlap) succeeds
+    const overlapUrls = [];
+    const overlap = map.fetchMap((url) => {
+        overlapUrls.push(url);
+        if (url.endsWith('since=50')) return JSON.stringify({ seq: 80, more: true, rooms: [] });
+        return JSON.stringify({ seq: 110, more: false, rooms: [] });
+    }, {
+        epoch: '20261218:10:1234',
+        savedState: { epoch: '20261218:10:1234', words: SAMPLE_WORDS, protos: {}, towers: {}, rows: {}, spent: {}, towersUsed: {}, seq: 100 }
+    });
+    assert.equal(overlap.ok, true);
+    assert.equal(overlap.seq, 110);
+    assert.deepEqual(overlapUrls, ['crimbo26.php?action=updates&since=50', 'crimbo26.php?action=updates&since=80']);
 
     const Module = require('module');
     const origLoad = Module._load;

@@ -221,6 +221,12 @@ void main() {
 	smmDSet("smm.daily.crimboVeins", "99,99");
 	smmDSet("smm.daily.crimboRooms", "98,98|The Quiet Sacrifice Museum|physical");
 	check(smmDCLHasLiveMap() && count(smmDCLExecutableVeins()) == 0 && count(smmDCLExecutableRooms()) == 0, "populated live map with only spent veins is authoritative and does not fall back to manual coords");
+	// Empty live map and fully-invalidated live map remain authoritative and do not fall back to manual prefs
+	clear(smmDCLMapCache);
+	check(smmDCLHasLiveMap() && count(smmDCLExecutableVeins()) == 0 && count(smmDCLExecutableRooms()) == 0, "empty live map stays authoritative and does not reactivate manual coords");
+	smmDCLMapCache["41,0"] = new SmmDCLMapRow(5, 41, 0, 41.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
+	smmDCLInvalidatePos("41,0");
+	check(smmDCLHasLiveMap() && count(smmDCLExecutableRooms()) == 0, "invalidating last live room stays authoritative and does not reactivate manual coords");
 	SmmDCLRoom [int] dupRooms;
 	dupRooms[0] = new SmmDCLRoom("10,0", "The Quiet Sacrifice Nursery", "physical");
 	dupRooms[1] = new SmmDCLRoom("11,0", "The Ancient Blood Nursery", "physical");
@@ -278,10 +284,12 @@ void main() {
 	cRows["10,0"] = new SmmCCrimboMapRow(1, 10, 0, 10.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	cRows["20,0"] = new SmmCCrimboMapRow(2, 20, 0, 20.0, "cold", "xyz", "The Xenial Yoke Ziggurat", "", "", false, false, false);
 	cRows["30,0"] = new SmmCCrimboMapRow(3, 30, 0, 30.0, "physical", "abc", "The Ancient Blood Casino", "vein", "Giant Vein", false, false, false);
-	boolean [string] cLetters = smmCCrimboMapLetters(cRows, "physical|hot");
+	boolean [string] cLetters = smmCCrimboMapLetters(cRows, "physical|hot", "", smmDEpoch());
 	check((cLetters contains "q") && (cLetters contains "s") && (cLetters contains "m") && !(cLetters contains "x") && !(cLetters contains "a"), "completion.fax reachability only includes letters from executable allowed-element rooms");
+	boolean [string] cLettersInv = smmCCrimboMapLetters(cRows, "physical|hot", smmDEpoch() + "|10,0", smmDEpoch());
+	check(!(cLettersInv contains "q") && !(cLettersInv contains "s") && !(cLettersInv contains "m"), "completion.fax reachability excludes rooms invalidated in _smm.crimbo.mapInvalid");
 	check(smmSpendPortfolioKeepFrom(1, "Hell diamond", "100") == 101 && smmSpendPortfolioKeepFrom(1, "Hell ruby", "0") == 1 && smmSpendPortfolioKeepFrom(1, "old infernal key", "100") == 1, "portfolio keep honors smm.daily.crimboGemReserve for all 6 Hell gems");
-	check(smmSpendCrimboSellBlockedFrom("Grimoire of Wrath", "true", 50000000) && smmSpendCrimboSellBlockedFrom("Grimoire of Sloth (used)", "true", 50000000) && smmSpendCrimboSellBlockedFrom("shard of Helletite", "true", 5000000) && smmSpendCrimboSellBlockedFrom("Crimbonium pickaxe", "false", 3000000) && smmSpendCrimboSellBlockedFrom("Crimbonium pickaxe", "true", 1999999) && !smmSpendCrimboSellBlockedFrom("Crimbonium pickaxe", "true", 2000000) && !smmSpendCrimboSellBlockedFrom("old infernal key", "true", 10000), "portfolio sell blocks hand-sold Crimbo items and sub-2M/opt-out pickaxes");
+	check(smmSpendCrimboSellBlockedFrom("Grimoire of Wrath") && smmSpendCrimboSellBlockedFrom("Grimoire of Sloth (used)") && smmSpendCrimboSellBlockedFrom("shard of Helletite") && smmSpendCrimboSellBlockedFrom("Crimbonium pickaxe") && smmSpendCrimboSellBlockedFrom("old infernal key") && !smmSpendCrimboSellBlockedFrom("seal tooth"), "portfolio sales exclude all Crimbo-managed items so crimbo.store owns their caps and rules");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	smmDCLInvalidatePos("55,0");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);

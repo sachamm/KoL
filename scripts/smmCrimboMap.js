@@ -197,7 +197,8 @@ function fetchMap(visitFn, options) {
     }
 
     var startSeq = state.seq;
-    var prevSeq = startSeq;
+    var prevSeq = since;
+    var finalSeq = 0;
     var pages = 0;
     for (;;) {
         if (pages >= maxPages) {
@@ -227,8 +228,12 @@ function fetchMap(visitFn, options) {
             return { ok: false, error: 'non-advancing seq (' + nextSeq + ') with more=true at since=' + since, seq: state.seq, rooms: [], state: null };
         }
         prevSeq = nextSeq;
+        finalSeq = nextSeq;
         if (!updates.more) break;
         since = nextSeq;
+    }
+    if (startSeq > 0 && finalSeq < startSeq) {
+        return { ok: false, error: 'sequence regressed from ' + startSeq + ' to ' + finalSeq + ' on final page', seq: state.seq, rooms: [], state: null };
     }
 
     var decoded = [];

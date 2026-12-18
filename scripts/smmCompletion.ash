@@ -1681,12 +1681,19 @@ record SmmCCrimboMapRow {
 	boolean towerUsed;
 };
 
-boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string allowedElements) {
+boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string allowedElements, string invalidRaw, string epoch) {
 	boolean [string] allowed;
 	foreach i, elem in split_string(allowedElements.to_lower_case(), "\\|")
 		if (elem != "") allowed[elem] = true;
+	boolean [string] invalid;
+	string prefix = epoch + "|";
+	if (epoch != "" && invalidRaw.starts_with(prefix)) {
+		foreach i, pos in split_string(invalidRaw.substring(length(prefix)), "\\|")
+			if (pos != "") invalid[pos] = true;
+	}
 	boolean [string] letters;
 	foreach pos, row in rows {
+		if (invalid contains pos) continue;
 		if (row.poiKey != "" || row.poiTitle != "") continue;
 		if (!create_matcher("^-?[0-9]+,-?[0-9]+$", pos).find()) continue;
 		if (!(allowed contains row.element.to_lower_case())) continue;
@@ -1696,6 +1703,9 @@ boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string all
 		for i from 0 to 2 letters[low.char_at(i)] = true;
 	}
 	return letters;
+}
+boolean [string] smmCCrimboMapLetters(SmmCCrimboMapRow [string] rows, string allowedElements) {
+	return smmCCrimboMapLetters(rows, allowedElements, smmDGet("_smm.crimbo.mapInvalid"), smmDEpoch());
 }
 
 // Multi-day invariant: Phase 5 (crimbo.freekills) runs before Phase 6
