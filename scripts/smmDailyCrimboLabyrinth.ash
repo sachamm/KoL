@@ -578,22 +578,48 @@ int smmDCGarboExtra(int halloween, int crimbo, int adventures, int leaveTurns, i
 	return min(max(0, halloween) + max(0, crimbo), max(0, adventures - max(0, leaveTurns) - max(0, keep)));
 }
 
+// Remaining profitable room turns deduplicated per canonical place word:
+// smmDCLPick/smmDCLFight enforce daily caps per place word, not per room coord (#370).
+int smmDCLUsefulRoomTurns(SmmDCLRoom [int] rooms, float [int] values, int [string] caps, int [string] fights, int stopFloor) {
+	boolean [string] seenPlace;
+	int total = 0;
+	foreach i, room in rooms {
+		if (values[i] < stopFloor) continue;
+		string place = smmDCLPlaceKey(smmDCLPlace(room.name));
+		if (place == "" || (seenPlace contains place)) continue;
+		seenPlace[place] = true;
+		total += max(0, caps[place] - max(0, fights[place]));
+	}
+	return total;
+}
+
 // garbo -N leaves this many more adventures for the labyrinth (smmDTGarbo).
-// Counts executable rooms and veins separately so vein-only configs (live or
-// manual) never reserve more turns than the number of veins (#370).
+// Counts remaining profitable turns deduplicated per place word plus unspent
+// veins so multiple rooms sharing a place word never over-reserve (#370).
 int smmDCGarboLeave() {
-	if (smmDCLLocation() == $location[none]) return 0;
+	if (smmDCLLocation() == $location[none] || !smmDTaskPending("crimbo.labyrinth")
+			|| smmDGet(kSmmDCTrialKey) != "true" || smmDGet(kSmmDCLStopKey) != "") {
+		smmDSet(kSmmDCLLeaveKey, "");
+		return 0;
+	}
 	smmDCLPool();
 	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
-	int roomTurns = 0;
-	foreach i, room in smmDCLExecutableRooms() {
-		if (smmDCLValueOf(room) < stopFloor) continue;
-		int rem = max(0, smmDCLRoomCapOf(room) - smmDGet("_smm.daily.crimboFights." + smmDCLPlaceKey(smmDCLPlace(room.name))).to_int());
-		roomTurns += rem;
+	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
+	float [int] values;
+	int [string] caps;
+	int [string] fights;
+	foreach i, room in rooms {
+		values[i] = smmDCLValueOf(room);
+		string place = smmDCLPlaceKey(smmDCLPlace(room.name));
+		if (place != "" && !(caps contains place)) {
+			caps[place] = smmDCLRoomCapOf(room);
+			fights[place] = smmDGet("_smm.daily.crimboFights." + place).to_int();
+		}
 	}
+	int roomTurns = smmDCLUsefulRoomTurns(rooms, values, caps, fights, stopFloor);
 	int nVeins = count(smmDCLExecutableVeins());
 	int maxUseful = roomTurns + nVeins;
-	int leave = smmDCGarboLeave(smmDTaskPending("crimbo.labyrinth"), smmDGet(kSmmDCTrialKey) == "true", smmDGet(kSmmDCLStopKey) != "",
+	int leave = smmDCGarboLeave(true, true, false,
 		maxUseful, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
 	leave = min(leave, maxUseful);
 	if (leave <= 0) {
@@ -973,10 +999,14 @@ void smmDCFreeKills() {
 		}
 		if (kills >= 25 && smmDGet(kSmmDCLFkStopKey) == "") smmDSet(kSmmDCLFkDoneKey, epoch);
 	} finally {
-		set_auto_attack(prevAA);
-		if (my_familiar() != prevFam) use_familiar(prevFam);
-		if (prevFamEq != $item[none] && familiar_equipped_equipment(my_familiar()) != prevFamEq) equip($slot[familiar], prevFamEq);
-		outfit("checkpoint");
+		if (current_round() == 0 && !handling_choice()) {
+			set_auto_attack(prevAA);
+			if (my_familiar() != prevFam) { boolean okFam = use_familiar(prevFam); }
+			if (prevFamEq != $item[none] && familiar_equipped_equipment(my_familiar()) != prevFamEq) { boolean okEq = equip($slot[familiar], prevFamEq); }
+			boolean okOut = outfit("checkpoint");
+		} else {
+			smmDLog(task, "NOTE", "fight or choice still open; left auto-attack at 0 and skipped checkpoint/familiar restore");
+		}
 	}
 }
 

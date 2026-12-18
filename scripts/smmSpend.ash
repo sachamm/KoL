@@ -1027,7 +1027,7 @@ void smmSpendPortfolio() {
  int today=smmSpendToday(); int retryDays=smmSpendRankRetryDays();
  int [int] misses=smmSpendRankMisses(get_property(kSmmSpendPortfolioMissKey));
  // With nothing left to spend, only surplus to list is worth a quote.
- boolean canBuy=smmSpendBudget()>0;
+ boolean canBuy=smmSpendCollectionBudget()>0;
  foreach it in $items[] {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);

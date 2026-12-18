@@ -95,8 +95,9 @@ function decodeRoom(row, words, protos, towers, spentMap, towersUsedMap) {
     if (!w0 || !w1 || !w2) return null;
     var gate = parseNonNegInt(row[5]);
     if (gate < 0 || isLocked(gate, towers)) return null;
-    var protoId = Number(row[3]) || 0;
-    var proto = protos && protos[String(protoId)] ? protos[String(protoId)] : null;
+    var protoId = parseNonNegInt(row[3]);
+    if (protoId < 0) return null;
+    var proto = protoId > 0 && protos && protos[String(protoId)] ? protos[String(protoId)] : null;
     var poiKey = proto && proto.k ? String(proto.k) : (protoId > 0 ? ('proto_' + protoId) : '');
     var poiTitle = row[4] ? String(row[4]).replace(/[\t\r\n]+/g, ' ').trim() : '';
     var idxKey = String(row[0]);
@@ -157,20 +158,19 @@ function fetchMap(visitFn, options) {
     var expectedEpoch = opts.epoch ? String(opts.epoch) : '';
     var saved = opts.savedState || null;
     var savedValid = Boolean(
-        saved &&
-        saved.words &&
-        typeof saved.words === 'object' &&
+        isPlainObject(saved) &&
+        isPlainObject(saved.words) &&
         Object.keys(saved.words).length > 0 &&
         (!expectedEpoch || saved.epoch === expectedEpoch)
     );
     var state = {
         epoch: expectedEpoch || (savedValid && saved.epoch ? String(saved.epoch) : ''),
         words: (savedValid && saved.words) || opts.words || null,
-        protos: savedValid && saved.protos ? JSON.parse(JSON.stringify(saved.protos)) : (opts.protos ? JSON.parse(JSON.stringify(opts.protos)) : {}),
-        towers: savedValid && saved.towers ? JSON.parse(JSON.stringify(saved.towers)) : (opts.towers ? JSON.parse(JSON.stringify(opts.towers)) : {}),
-        rows: savedValid && saved.rows ? JSON.parse(JSON.stringify(saved.rows)) : (opts.rows ? JSON.parse(JSON.stringify(opts.rows)) : {}),
-        spent: savedValid && saved.spent ? JSON.parse(JSON.stringify(saved.spent)) : (opts.spent ? JSON.parse(JSON.stringify(opts.spent)) : {}),
-        towersUsed: savedValid && saved.towersUsed ? JSON.parse(JSON.stringify(saved.towersUsed)) : (opts.towersUsed ? JSON.parse(JSON.stringify(opts.towersUsed)) : {}),
+        protos: savedValid && isPlainObject(saved.protos) ? JSON.parse(JSON.stringify(saved.protos)) : (isPlainObject(opts.protos) ? JSON.parse(JSON.stringify(opts.protos)) : {}),
+        towers: savedValid && isPlainObject(saved.towers) ? JSON.parse(JSON.stringify(saved.towers)) : (isPlainObject(opts.towers) ? JSON.parse(JSON.stringify(opts.towers)) : {}),
+        rows: savedValid && isPlainObject(saved.rows) ? JSON.parse(JSON.stringify(saved.rows)) : (isPlainObject(opts.rows) ? JSON.parse(JSON.stringify(opts.rows)) : {}),
+        spent: savedValid && isPlainObject(saved.spent) ? JSON.parse(JSON.stringify(saved.spent)) : (isPlainObject(opts.spent) ? JSON.parse(JSON.stringify(opts.spent)) : {}),
+        towersUsed: savedValid && isPlainObject(saved.towersUsed) ? JSON.parse(JSON.stringify(saved.towersUsed)) : (isPlainObject(opts.towersUsed) ? JSON.parse(JSON.stringify(opts.towersUsed)) : {}),
         seq: savedValid && isFinite(Number(saved.seq)) ? Number(saved.seq) : (opts.since > 0 ? Number(opts.since) : 0)
     };
     var since = state.words && state.seq > 0 ? Math.max(0, state.seq - UPDATE_OVERLAP) : 0;

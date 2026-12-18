@@ -223,6 +223,10 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.equal(map.decodeRoom([gridIndex(6, 0), 1, roomCode(0, 0, 0), 0, '', 'bad', ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
     const closedStrTower = map.decodeRoom([gridIndex(7, 0), 1, roomCode(0, 0, 0), 0, '', 0, ''], SAMPLE_WORDS, {}, { [String(gridIndex(7, 0))]: [0, '0'] }, {}, {});
     assert.equal(closedStrTower.towerOpen, false);
+    // Malformed protoId fails closed and protos["0"] never marks normal combat rooms as POIs
+    assert.equal(map.decodeRoom([gridIndex(8, 0), 1, roomCode(0, 0, 0), 'bad', '', 0, ''], SAMPLE_WORDS, {}, {}, {}, {}), null);
+    const protoZeroRoom = map.decodeRoom([gridIndex(8, 0), 1, roomCode(0, 0, 0), 0, '', 0, ''], SAMPLE_WORDS, { '0': { k: 'vein' } }, {}, {}, {});
+    assert.equal(protoZeroRoom.poiKey, '');
 
     const Module = require('module');
     const origLoad = Module._load;

@@ -221,6 +221,14 @@ void main() {
 	smmDSet("smm.daily.crimboVeins", "99,99");
 	smmDSet("smm.daily.crimboRooms", "98,98|The Quiet Sacrifice Museum|physical");
 	check(smmDCLHasLiveMap() && count(smmDCLExecutableVeins()) == 0 && count(smmDCLExecutableRooms()) == 0, "populated live map with only spent veins is authoritative and does not fall back to manual coords");
+	SmmDCLRoom [int] dupRooms;
+	dupRooms[0] = new SmmDCLRoom("10,0", "The Quiet Sacrifice Nursery", "physical");
+	dupRooms[1] = new SmmDCLRoom("11,0", "The Ancient Blood Nursery", "physical");
+	dupRooms[2] = new SmmDCLRoom("12,0", "The Quiet Sacrifice Museum", "physical");
+	float [int] dupVals = {0: 8000.0, 1: 7500.0, 2: 3000.0};
+	int [string] dupCaps = {"Nursery": 10, "Museum": 20};
+	int [string] dupFights = {"Nursery": 5, "Museum": 0};
+	check(smmDCLUsefulRoomTurns(dupRooms, dupVals, dupCaps, dupFights, 5175) == 5, "smmDCLUsefulRoomTurns deduplicates remaining cap per place word and skips rooms under stopFloor");
 	smmDSet("smm.daily.crimboVeins", "");
 	smmDSet("smm.daily.crimboRooms", "");
 	clear(smmDCLMapCache);
