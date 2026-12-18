@@ -636,6 +636,7 @@ int smmDTGarboSpendSnapshot() {
 void smmDTGarboRun(string task, string command) {
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
+	int turnsBefore = total_turns_played();
 	boolean finished = false;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
 	string confirmBefore = smmDGet("garbo_autoUserConfirm");
@@ -688,6 +689,8 @@ void smmDTGarboRun(string task, string command) {
 		+ "; its own count: Meat " + get_property("garboResultsMeat")
 		+ ", items " + get_property("garboResultsItems") + ", turns " + get_property("garboResultsTurns"));
 	if (!finished) smmDStopRun = "garbo did not finish; smmdaily run starts it again";
+	else if (total_turns_played() > turnsBefore || get_property("_garboCompleted") != "")
+		smmDSet("_smm.daily.garboRan", smmDEpoch());
  if (finished && get_property("_smm.daily.garboPaidHold") != "")
   smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + get_property("_smm.daily.garboPaidHold");
  if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
@@ -1154,38 +1157,34 @@ int smmDTMetricsJournalTurnsTotal(string epoch, int currentTurns) {
 
 int smmDTMetricsJournalTaskTurns(string epoch, string taskId, boolean prefixMatch) {
 	int total = 0;
-	boolean [string] open;
-	int [string] beginTurns;
+	string activeTask = "";
+	int activeBegin = 0;
 	foreach seq, line in smmDJournal {
 		if (line.epoch != epoch) continue;
 		boolean matches = prefixMatch
 			? (line.task == taskId || line.task.starts_with(taskId + "."))
 			: (line.task == taskId);
-		if (!matches) continue;
 		if (line.event == "BEGIN") {
-			if (open[line.task]) total += max(0, line.turns - beginTurns[line.task]);
-			open[line.task] = true;
-			beginTurns[line.task] = line.turns;
-		} else if ((line.event == "END" || line.event == "FAIL") && open[line.task]) {
-			total += max(0, line.turns - beginTurns[line.task]);
-			open[line.task] = false;
+			if (activeTask != "") {
+				total += max(0, line.turns - activeBegin);
+				activeTask = "";
+			}
+			if (matches) {
+				activeTask = line.task;
+				activeBegin = line.turns;
+			}
+		} else if ((line.event == "END" || line.event == "FAIL") && activeTask == line.task) {
+			total += max(0, line.turns - activeBegin);
+			activeTask = "";
 		}
 	}
 	return total;
 }
 
-boolean smmDTMetricsJournalCompletedTask(string epoch, string taskId) {
-	foreach seq, line in smmDJournal {
-		if (line.epoch != epoch || line.task != taskId) continue;
-		if (line.event == "END") return true;
-	}
-	return false;
-}
-
 int smmDTMetricsForcedNCUsed(string sessionLog) {
 	// Only count preferences exclusively representing forced-NC activations;
 	// multi-purpose resources (Cincho, Pill Keeper, Allied Radio) are counted
-	// from confirmed session-log lines so unrelated skills/effects are excluded.
+	// from confirmed KoLmafia session-log lines so unrelated skills/choices are excluded.
 	int total = max(0, smmDGet("_spikolodonSpikeUses").to_int())
 		+ max(0, smmDGet("_mcHugeLargeAvalancheUses").to_int())
 		+ max(0, smmDGet("_aprilBandTubaUses").to_int());
@@ -1193,9 +1192,24 @@ int smmDTMetricsForcedNCUsed(string sessionLog) {
 	if (sessionLog != "") {
 		foreach i, rawLine in sessionLog.split_string("\n") {
 			string line = rawLine.ends_with("\r") ? rawLine.substring(0, length(rawLine) - 1) : rawLine;
-			matcher fiesta = create_matcher("^cast ([0-9]+) Cincho: Fiesta Exit\\b", line);
-			if (fiesta.find()) { total += max(1, fiesta.group(1).to_int()); continue; }
-			if (create_matcher("^You acquire an effect: (?:Sneakisol|Sniper Support)\\b", line).find()) total += 1;
+			if (line.starts_with("cast ") && line.contains_text("Cincho: Fiesta Exit")) {
+				matcher fiesta = create_matcher("^cast ([0-9]+) Cincho: Fiesta Exit\\b", line);
+				if (fiesta.find()) total += max(1, fiesta.group(1).to_int());
+				continue;
+			}
+			if (line.starts_with("Took choice 1395/3:")) {
+				total += 1;
+				continue;
+			}
+			if (line.starts_with("choice.php?") && (line.contains_text("whichchoice=1561") || line.contains_text("whichchoice=1563"))) {
+				string lower = line.to_lower_case();
+				if (lower.contains_text("sniper")
+					&& create_matcher("(?:^|[?&])whichchoice=156[13](?:&|$)", lower).find()
+					&& create_matcher("(?:^|[?&])option=1(?:&|$)", lower).find()
+					&& create_matcher("(?:^|[?&])request=sniper(?:\\+|%20)support(?:&|$)", lower).find()) {
+					total += 1;
+				}
+			}
 		}
 	}
 	return total;
@@ -1263,11 +1277,12 @@ SmmDailyMetricsRow smmDTBuildMetricsRow(
 	row.turnsForcedNC = smmDTMetricsJournalTaskTurns(epoch, "forced.nc", false);
 	int garboJournalTurns = smmDTMetricsJournalTaskTurns(epoch, "garbo", false)
 		+ smmDTMetricsJournalTaskTurns(epoch, "garbo.final", false);
-	boolean garboCompletedToday = smmDTMetricsJournalCompletedTask(epoch, "garbo")
-		|| smmDTMetricsJournalCompletedTask(epoch, "garbo.final");
+	boolean garboCompletedToday = smmDGet("_garboCompleted") != ""
+		|| smmDGet("_smm.daily.garboRan") == epoch;
 	int garboPrefTurns = garboCompletedToday ? max(0, smmDGet("garboResultsTurns").to_int()) : 0;
 	row.turnsGarbo = max(garboJournalTurns, garboPrefTurns);
-	row.turnsOverdrunk = smmDTMetricsJournalTaskTurns(epoch, "goodnight.adv", true);
+	row.turnsOverdrunk = smmDTMetricsJournalTaskTurns(epoch, "goodnight.adv", true)
+		+ smmDTMetricsJournalTaskTurns(epoch, "halloween.leftover", false);
 
 	// Cash & D4 Spend (-1 marks unavailable observations; preserve verified same-epoch values on repeat)
 	SmmDailyMetricsRow [string] priorLedger = smmDailyMetricsLoad();

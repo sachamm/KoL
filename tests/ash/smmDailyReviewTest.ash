@@ -327,13 +327,24 @@ void testDailyMetricsRowWiring() {
  smmDTestMode = true;
  clear(smmDTestProps);
  clear(smmDJournal);
+ clear(smmDTasks);
+ clear(smmDTaskIndex);
  string epoch = "20261218:1:42";
  smmDailyMetricsFileOverride = "smm-daily-metrics-wiring-test.txt";
  buffer empty;
  buffer_to_file(empty, smmDailyMetricsFile());
  buffer_to_file(empty, smmDailyMetricsBackupFile());
 
- // 1. Stale garboResults* prefs must be ignored when garbo only failed (BEGIN->FAIL) without END.
+ // Seed representative critical and non-critical tasks to verify quarantinedTasks vs failedTasks.
+ SmmDTask critTask; critTask.id = "garbo"; smmDTasks[0] = critTask;
+ SmmDTask nonCritTask; nonCritTask.id = "fishing"; smmDTasks[1] = nonCritTask;
+ SmmDTask errTask; errTask.id = "diet"; smmDTasks[2] = errTask;
+ smmDTestProps["_smm.daily.failed.garbo"] = epoch;
+ smmDTestProps["_smm.daily.failed.fishing"] = epoch;
+ smmDTestProps["_smm.daily.error.diet"] = "stall";
+
+ // 1. Stale garboResults* prefs must be ignored when garbo only failed, was interrupted (END done=false),
+ //    or garbo.final exited as a 0-turn no-op END without garbo actually completing today.
  smmDTestProps["garboResultsTurns"] = "200";
  smmDTestProps["garboResultsMeat"] = "1000000";
  smmDTestProps["_smm.spend.startMeat"] = "500000";
@@ -357,45 +368,89 @@ void testDailyMetricsRowWiring() {
  smmDTestProps["leprecondoDiscovered"] = "1, 4, 9";
  smmDTestProps["smm.museum.placePrice"] = "250000";
 
- // Interrupted attempt (BEGIN->BEGIN->FAIL) preserves turns across both attempts.
+ // Uncaught abort of forced.nc followed by another task BEGIN closes forced.nc at the intervening BEGIN
+ // instead of attributing intervening turns to a later retry.
  SmmDLine l0; l0.epoch = epoch; l0.task = "forced.nc"; l0.event = "BEGIN"; l0.turns = 100;
- SmmDLine l1; l1.epoch = epoch; l1.task = "forced.nc"; l1.event = "BEGIN"; l1.turns = 102;
- SmmDLine l2; l2.epoch = epoch; l2.task = "forced.nc"; l2.event = "FAIL"; l2.turns = 106;
- SmmDLine gf1; gf1.epoch = epoch; gf1.task = "garbo"; gf1.event = "BEGIN"; gf1.turns = 106;
- SmmDLine gf2; gf2.epoch = epoch; gf2.task = "garbo"; gf2.event = "FAIL"; gf2.turns = 109;
+ SmmDLine lMid1; lMid1.epoch = epoch; lMid1.task = "fishing"; lMid1.event = "BEGIN"; lMid1.turns = 102;
+ SmmDLine lMid2; lMid2.epoch = epoch; lMid2.task = "fishing"; lMid2.event = "END"; lMid2.turns = 105;
+ SmmDLine l1; l1.epoch = epoch; l1.task = "forced.nc"; l1.event = "BEGIN"; l1.turns = 105;
+ SmmDLine l2; l2.epoch = epoch; l2.task = "forced.nc"; l2.event = "FAIL"; l2.turns = 109;
+ // Interrupted garbo END (done=false) + 0-turn garbo.final END must NOT unlock stale garboResults*.
+ SmmDLine gf1; gf1.epoch = epoch; gf1.task = "garbo"; gf1.event = "BEGIN"; gf1.turns = 109;
+ SmmDLine gf2; gf2.epoch = epoch; gf2.task = "garbo"; gf2.event = "END"; gf2.turns = 112;
+ gf2.note = smmDCheckpointNote("interrupted; closed by the next run", 1, false, false, 15, "interrupted; outcome unconfirmed");
+ SmmDLine gf3; gf3.epoch = epoch; gf3.task = "garbo.final"; gf3.event = "BEGIN"; gf3.turns = 112;
+ SmmDLine gf4; gf4.epoch = epoch; gf4.task = "garbo.final"; gf4.event = "END"; gf4.turns = 112;
+ gf4.note = smmDCheckpointNote("0-turn no-op", 1, true, false, 15, "");
+ // Overdrunk turns across both goodnight.adv.* (with uncaught abort) and halloween.leftover.
+ SmmDLine od1; od1.epoch = epoch; od1.task = "goodnight.adv.fax"; od1.event = "BEGIN"; od1.turns = 112;
+ SmmDLine od2; od2.epoch = epoch; od2.task = "goodnight.adv.locket"; od2.event = "BEGIN"; od2.turns = 115;
+ SmmDLine od3; od3.epoch = epoch; od3.task = "goodnight.adv.locket"; od3.event = "END"; od3.turns = 119;
+ SmmDLine od4; od4.epoch = epoch; od4.task = "halloween.leftover"; od4.event = "BEGIN"; od4.turns = 119;
+ SmmDLine od5; od5.epoch = epoch; od5.task = "halloween.leftover"; od5.event = "END"; od5.turns = 124;
  smmDJournal[1] = l0;
- smmDJournal[2] = l1;
- smmDJournal[3] = l2;
- smmDJournal[4] = gf1;
- smmDJournal[5] = gf2;
+ smmDJournal[2] = lMid1;
+ smmDJournal[3] = lMid2;
+ smmDJournal[4] = l1;
+ smmDJournal[5] = l2;
+ smmDJournal[6] = gf1;
+ smmDJournal[7] = gf2;
+ smmDJournal[8] = gf3;
+ smmDJournal[9] = gf4;
+ smmDJournal[10] = od1;
+ smmDJournal[11] = od2;
+ smmDJournal[12] = od3;
+ smmDJournal[13] = od4;
+ smmDJournal[14] = od5;
 
  string barfLog = "[101] Barf Mountain\nEncounter: garbage tourist\nYou gain 5,000 Meat\n";
- SmmDailyMetricsRow staleRow = smmDTBuildMetricsRow(epoch, "INCOMPLETE", 700000, -1, 80000, -1, -1, barfLog, 110);
+ SmmDailyMetricsRow staleRow = smmDTBuildMetricsRow(epoch, "INCOMPLETE", 700000, -1, 80000, -1, -1, barfLog, 125);
  check(staleRow.turnsGarbo == 3 && staleRow.garboTotalMeatPerTurn == 0.0,
-  "failed garbo (BEGIN->FAIL) retains journal turns (3) and ignores stale garboResults* prefs");
- check(staleRow.turnsForcedNC == 6, "interrupted + failed task turns (BEGIN->BEGIN->FAIL) sum to 6");
- check(staleRow.turnsTotal == 10, "turnsTotal counts from earliest journal line to currentTurns");
- check(staleRow.netMeat == 300000 && staleRow.dietNonMall == 15000 && staleRow.garboSpend == 25000,
-  "cash and D4 spend columns match opening/collection/diet/garbo prefs");
+  "interrupted garbo END + 0-turn garbo.final END retains journal turns (3) and ignores stale garboResults* prefs");
+ check(staleRow.turnsForcedNC == 6, "uncaught abort closed by intervening task BEGIN does not count intervening turns (2 + 4 = 6)");
+ check(staleRow.turnsOverdrunk == 12, "turnsOverdrunk sums goodnight.adv.* (3 + 4) and halloween.leftover (5) without double-counting");
+ check(staleRow.turnsTotal == 25 && staleRow.turnsMuseum == 15 && staleRow.turnsCompletion == 7,
+  "turnsTotal, turnsMuseum, and turnsCompletion match journal and daily prefs");
+ check(staleRow.netMeat == 300000 && staleRow.dietBought == 30000 && staleRow.dietNonMall == 15000
+  && staleRow.garboSpend == 25000 && staleRow.nonGarboOperating == 12000 && staleRow.allowanceRemaining == 80000,
+  "cash and D4 spend columns match opening/collection/diet/garbo/operating/allowance prefs");
  check(staleRow.shopReceipts == -1 && staleRow.museumDeltaCopies == -1 && staleRow.museumVerifiedRanks == -1,
   "unavailable shop/museum observations record -1 rather than fabricated zeros");
- check(staleRow.forcedNCUsed == 4 && staleRow.heartstoneLetters == 2 && staleRow.leprecondoPieces == 3 && staleRow.cStarPlacePrice == 250000,
-  "unrelated Cinch/PillKeeper/AlliedRadio prefs do not inflate forcedNCUsed (3 spikes + 1 Clara = 4)");
+ check(staleRow.forcedNCUsed == 4 && staleRow.swordKills == 40 && staleRow.saberUses == 5
+  && staleRow.riftYieldEst == 12345 && staleRow.locketNew == 2
+  && staleRow.heartstoneLetters == 2 && staleRow.leprecondoPieces == 3 && staleRow.cStarPlacePrice == 250000,
+  "unrelated Cinch/PillKeeper/AlliedRadio prefs do not inflate forcedNCUsed and calibration signals match prefs");
+ check(staleRow.quarantinedTasks == "fishing" && staleRow.failedTasks == "garbo,fishing,diet",
+  "quarantinedTasks includes only failed non-critical tasks while failedTasks includes critical failures and active errors");
  check(staleRow.barfTurns == 1 && staleRow.barfRawMeatPerTurn == 5000.0, "Barf sample is extracted from session log");
 
- // 2. Confirmed Fiesta Exit + Sneakisol in log + completed garbo (END) populate accurately.
- SmmDLine l3; l3.epoch = epoch; l3.task = "garbo"; l3.event = "BEGIN"; l3.turns = 110;
- SmmDLine l4; l4.epoch = epoch; l4.task = "garbo"; l4.event = "END"; l4.turns = 290;
- smmDJournal[6] = l3;
- smmDJournal[7] = l4;
- string ncLog = barfLog + "cast 1 Cincho: Fiesta Exit\nYou acquire an effect: Sneakisol (1)\n";
+ // 2. Confirmed Fiesta Exit + Pill Keeper 1395/3 + Allied Radio sniper support (1561/1563) + completed garbo.
+ smmDTestProps["_garboCompleted"] = "20261218";
+ string ncLog = barfLog
+  + "cast 1 Cincho: Fiesta Exit\n"
+  + "Took choice 1395/3: Sneakisol\n"
+  + "Took choice 1395/5: Semirare\n"
+  + "choice.php?pwd&whichchoice=1561&option=1&request=sniper+support\n"
+  + "choice.php?pwd&whichchoice=1563&option=1&request=sniper%20support\n"
+  + "choice.php?pwd&whichchoice=1561&option=1&request=materiel+intel\n";
  SmmDailyMetricsRow activeRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, 50000, 80000, 14, 3, ncLog, 310);
  check(activeRow.turnsGarbo == 200 && activeRow.garboTotalMeatPerTurn == 5000.0,
-  "garboResultsTurns/Meat are used when today's journal records a completed garbo END");
- check(activeRow.forcedNCUsed == 6, "confirmed Fiesta Exit and Sneakisol in session log add to forcedNCUsed (4 + 2 = 6)");
+  "garboResultsTurns/Meat are used when _garboCompleted confirms garbo finished today");
+ check(activeRow.forcedNCUsed == 8,
+  "confirmed Fiesta Exit + Sneakisol (1395/3) + Allied Radio sniper support (1561/1563) add to forcedNCUsed while unrelated choices are ignored (4 + 4 = 8)");
+
+ // 3. Closing shop observation failure (available=true, complete=false) must be rejected as unavailable.
+ string [int] openSales;
+ openSales[0] = "12/18/26 01:00:00 buyer bought 1 (Mr. Accessory) for 1000 Meat.";
+ string [int] emptySales;
+ SmmIncomeShopBook openBook = smmIncomeShopBookFrom(openSales, true);
+ SmmIncomeShopBook failedCloseBook = smmIncomeShopBookFrom(emptySales, false);
+ SmmIncomeShopDelta failedCloseDelta = smmIncomeShopDiff(openBook, failedCloseBook);
+ check(failedCloseDelta.available && !failedCloseDelta.complete && !smmIncomeShopDeltaUsable(failedCloseDelta),
+  "unavailable closing shop observation is rejected by smmIncomeShopDeltaUsable so prior verified receipts are preserved");
 
  check(smmDailyMetricsUpsert(activeRow), "built metrics row upserts cleanly into ledger");
- // 3. Subsequent report with unavailable shop/museum observations preserves prior verified values.
+ // 4. Subsequent report with unavailable shop/museum observations preserves prior verified values.
  SmmDailyMetricsRow repeatRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, -1, 80000, -1, -1, ncLog, 310);
  check(repeatRow.shopReceipts == 50000 && repeatRow.museumDeltaCopies == 14 && repeatRow.museumVerifiedRanks == 3,
   "unavailable repeat observation preserves previously verified same-epoch shop and museum counts");
@@ -405,6 +460,8 @@ void testDailyMetricsRowWiring() {
  buffer_to_file(empty, smmDailyMetricsFile());
  buffer_to_file(empty, smmDailyMetricsBackupFile());
  smmDailyMetricsFileOverride = "";
+ clear(smmDTasks);
+ clear(smmDTaskIndex);
  clear(smmDJournal);
  clear(smmDTestProps);
  smmDTestMode = false;
