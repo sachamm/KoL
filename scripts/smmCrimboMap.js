@@ -142,6 +142,7 @@ function applyUpdates(state, updates) {
     if (updates.protos !== undefined && updates.protos !== null && !isObjectOrEmptyArray(updates.protos)) return false;
     if (updates.towers !== undefined && updates.towers !== null && !isObjectOrEmptyArray(updates.towers)) return false;
     if (updates.spent !== undefined && updates.spent !== null && !Array.isArray(updates.spent)) return false;
+    if (updates.acchidden !== undefined && updates.acchidden !== null && !Array.isArray(updates.acchidden)) return false;
     if (updates.towersused !== undefined && updates.towersused !== null && !Array.isArray(updates.towersused)) return false;
     for (var i = 0; i < updates.rooms.length; i++) {
         var row = updates.rooms[i];
@@ -163,6 +164,10 @@ function applyUpdates(state, updates) {
     }
     if (Array.isArray(updates.spent)) {
         for (var s = 0; s < updates.spent.length; s++) state.spent[String(updates.spent[s])] = true;
+    }
+    // POIs this character already used (acchidden) are spent for it (#374)
+    if (Array.isArray(updates.acchidden)) {
+        for (var h = 0; h < updates.acchidden.length; h++) state.spent[String(updates.acchidden[h])] = true;
     }
     if (Array.isArray(updates.towersused)) {
         for (var u = 0; u < updates.towersused.length; u++) state.towersUsed[String(updates.towersused[u])] = true;

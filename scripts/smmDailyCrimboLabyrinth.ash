@@ -579,8 +579,98 @@ SmmDCLRoom [int] smmDCLExecutableRooms() {
 	return rooms;
 }
 
+// ---------------------------------------------------------------------------
+// Gem piles and the Giant Vein (#374)
+//
+// A Pile of <Element> Gems (choice 1652 "Pick them Up", one adventure) gives
+// about 0.115 gems per square of distance from 0,0, up to 102 (Tquilla,
+// 2026-12-17: 84 at ~720, 102 from ~880), many times a Barf turn. A Giant
+// Vein of Gems can be mined once a day. Both come from the live map only.
+
+string kSmmDCLGiantKey = "_smm.daily.crimboGiantVein"; // the Giant Vein was tried today
+string kSmmDCLPileCapKey = "_smm.daily.crimboPileCap"; // pile turns added to crimboTurns today
+
+record SmmDCLPile {
+	string pos;
+	string element;
+	float distance;
+	boolean giant;
+	float value;
+};
+
+// "A Pile of Hot Gems" -> "hot"; "" for anything else.
+string smmDCLPileElement(string title) {
+	matcher m = create_matcher("(?i)\\bPile of (Hot|Cold|Stench|Spooky|Sleaze|Physical) Gems\\b", title);
+	return m.find() ? m.group(1).to_lower_case() : "";
+}
+
+float smmDCLPileGems(float distance) {
+	return min(102.0, 0.115 * max(0.0, distance));
+}
+
+// Unspent piles (and today's Giant Vein unless tried), worth-most first.
+SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues) {
+	SmmDCLPile [int] piles;
+	foreach pos, row in rows {
+		if (row.spent || !smmDCLPosOk(pos)) continue;
+		boolean giant = row.poiKey == "gembonanza";
+		if (giant && giantTried) continue;
+		string elem = giant ? row.element : (row.poiKey == "trial" ? smmDCLPileElement(row.poiTitle) : "");
+		if (elem == "" || !(gemValues contains elem)) continue;
+		float value = smmDCLPileValue(smmDCLPileGems(row.distance), gemValues[elem], 0, 0);
+		piles[count(piles)] = new SmmDCLPile(pos, elem, row.distance, giant, value);
+	}
+	sort piles by -value.value;
+	return piles;
+}
+
+SmmDCLPile [int] smmDCLExecutablePiles() {
+	SmmDCLPile [int] none;
+	if (!smmDCLHasLiveMap()) return none;
+	boolean any = false; // no price lookups unless the map has a pile
+	foreach pos, row in smmDCLMapRows() if (!row.spent && (row.poiKey == "trial" || row.poiKey == "gembonanza")) { any = true; break; }
+	if (!any) return none;
+	float [string] gemValues;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = smmDCLGemValue(elem);
+	return smmDCLPilesFrom(smmDCLMapRows(), smmDGet(kSmmDCLGiantKey) == "true", gemValues);
+}
+
+// Piles worth an adventure at today's turn value. A Giant Vein counts once.
+int smmDCLWorthPiles(SmmDCLPile [int] piles, float stopFloor) {
+	int n = 0;
+	boolean giant = false;
+	foreach i, pile in piles {
+		if (pile.value < stopFloor) continue;
+		if (pile.giant) {
+			if (giant) continue;
+			giant = true;
+		}
+		n += 1;
+	}
+	return n;
+}
+
+// The day's labyrinth cap: crimboTurns plus every pile worth a turn, fixed at
+// its first use so piles picked today do not shrink the cap under what was spent.
+int smmDCLCap(int crimboTurns, int pileTurns) {
+	return max(0, crimboTurns) + max(0, pileTurns);
+}
+int smmDCLPileTurnsNow() {
+	if (!smmDCLHasLiveMap()) return 0;
+	return smmDCLWorthPiles(smmDCLExecutablePiles(), max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()));
+}
+// Fixed only when garbo is asked to leave turns or the labyrinth runs, so a
+// plan or readiness check changes nothing.
+void smmDCLFixCap() {
+	if (smmDGet(kSmmDCLPileCapKey) == "" && smmDCLHasLiveMap()) smmDSet(kSmmDCLPileCapKey, smmDCLPileTurnsNow().to_string());
+}
+int smmDCLCapNow() {
+	string fixed = smmDGet(kSmmDCLPileCapKey);
+	return smmDCLCap(smmDSettingInt("crimboTurns"), fixed != "" ? fixed.to_int() : smmDCLPileTurnsNow());
+}
+
 int smmDCLMapTargetCount() {
-	return count(smmDCLExecutableVeins()) + count(smmDCLExecutableRooms());
+	return count(smmDCLExecutableVeins()) + count(smmDCLExecutableRooms()) + count(smmDCLExecutablePiles());
 }
 
 float smmDCLValueOf(SmmDCLRoom room) {
@@ -645,6 +735,7 @@ int smmDCGarboLeave() {
 		smmDCLRefreshMap(false);
 	}
 	smmDCLPool();
+	smmDCLFixCap();
 	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
 	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
 	float [int] values;
@@ -660,9 +751,10 @@ int smmDCGarboLeave() {
 	}
 	int roomTurns = smmDCLUsefulRoomTurns(rooms, values, caps, fights, stopFloor);
 	int nVeins = count(smmDCLExecutableVeins());
-	int maxUseful = roomTurns + nVeins;
+	int nPiles = smmDCLWorthPiles(smmDCLExecutablePiles(), stopFloor); // #374: one adventure a pile
+	int maxUseful = roomTurns + nVeins + nPiles;
 	int leave = smmDCGarboLeave(true, true, false,
-		maxUseful, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDSettingInt("crimboTurns"));
+		maxUseful, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDCLCapNow());
 	leave = min(leave, maxUseful);
 	if (leave <= 0) {
 		smmDSet(kSmmDCLLeaveKey, "");
@@ -689,11 +781,11 @@ int smmDCGarboExtraNow(int halloween) {
 // its own) the labyrinth may use up to crimboTurns of what is held.
 int smmDCLLeaveNow() {
 	string leave = smmDGet(kSmmDCLLeaveKey);
-	return leave == "" ? smmDSettingInt("crimboTurns") : leave.to_int();
+	return leave == "" ? smmDCLCapNow() : leave.to_int();
 }
 
 int smmDCLBudgetNow() {
-	return smmDCLBudget(smmDCLLeaveNow(), smmDSettingInt("crimboTurns"), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
+	return smmDCLBudget(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
 }
 
 // ---------------------------------------------------------------------------
@@ -744,7 +836,7 @@ void smmDCAsk() {
 		}
 		if (smmDCLMapTargetCount() > 0) {
 			boolean fallback = smmDSettingBool("crimboTrialDefault");
-			boolean yes = smmConfirm("smmDaily: spend up to " + smmDSettingInt("crimboTurns") + " adventures in the Endless Hell Labyrinth today (veins first, then rooms while they beat Barf)? No answer in a minute is "
+			boolean yes = smmConfirm("smmDaily: spend up to " + smmDCLCapNow() + " adventures in the Endless Hell Labyrinth today (gem piles first, then veins, then rooms while they beat Barf)? No answer in a minute is "
 				+ (fallback ? "yes" : "no") + ".", fallback);
 			smmDSet(kSmmDCTrialKey, yes ? "true" : "false");
 			smmDLog("ask.crimbo", "NOTE", "labyrinth turns today: " + (yes ? "yes" : "no"));
@@ -1102,7 +1194,7 @@ string smmDCLReady() {
 boolean smmDCLDone() {
 	// before garbo has run, a low adventure count is not "done": the diet and
 	// garbo come first and set the real leave
-	if (smmDGet(kSmmDCLStopKey) != "" || smmDCLSpent() >= smmDSettingInt("crimboTurns")) return true;
+	if (smmDGet(kSmmDCLStopKey) != "" || smmDCLSpent() >= smmDCLCapNow()) return true;
 	// a reservation garbo left and now used up is done, even with the last
 	// vein mined or the last room dropped
 	if (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0) return true;
@@ -1219,6 +1311,40 @@ boolean smmDCLMine(string pos) {
 	if (smmDCLMapCache contains pos) smmDCLMapCache[pos].spent = true;
 	smmDLog("crimbo.labyrinth", "NOTE", (mined ? "mined the vein at " : "no vein to mine at ") + pos + (mined ? ": " + turn.items : ""));
 	return mined;
+}
+
+// Picks up one gem pile or mines the Giant Vein (#374). False when nothing
+// was taken (another player got there first, or no option matched).
+boolean smmDCLPickPile(SmmDCLPile pile) {
+	int before = my_turncount();
+	int meat = my_meat();
+	SmmDCLTurn turn = smmDCLNewTurn("pile", pile.pos, "", pile.element);
+	if (pile.giant) smmDSet(kSmmDCLGiantKey, "true"); // once a day: never retried
+	if (!smmDCLDress("pile", pile.element))
+		smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
+	visit_url("crimbo26.php?action=poi&pos=" + pile.pos, false);
+	boolean picked = false;
+	string page = "";
+	if (handling_choice()) {
+		foreach option, text in available_choice_options() {
+			if (!create_matcher("(?i)\\b(pick them up|mine)\\b", text).find()) continue;
+			page = run_choice(option);
+			picked = true;
+			break;
+		}
+	}
+	smmDCLLeave();
+	smmDCLCount(before);
+	turn.room = get_property("lastAdventureTrail");
+	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
+	turn.meat = my_meat() - meat;
+	turn.hpAfter = my_hp();
+	if (!picked) turn.kind = "skip";
+	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pile.pos, turn);
+	if (smmDCLMapCache contains pile.pos) smmDCLMapCache[pile.pos].spent = true;
+	smmDLog("crimbo.labyrinth", "NOTE", (picked ? "took the " : "nothing to take at the ") + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
+		+ " at " + pile.pos + " (distance " + pile.distance.to_int() + ")" + (picked ? ": " + turn.items : ""));
+	return picked;
 }
 
 // One fight. False when the labyrinth stopped.
@@ -1397,7 +1523,25 @@ void smmDCLabyrinth() {
 	string epoch = smmDEpoch();
 	smmDCLRefreshMap(false);
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
-	// veins first (unified from live map cache or manual fallback); preserve
+	// gem piles and the Giant Vein first, worth-most first, while each beats a
+	// turn (#374); the live map only
+	smmDCLFixCap();
+	int pileFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
+	foreach i, pile in smmDCLExecutablePiles() {
+		smmDRequireEpoch(epoch);
+		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+			smmDCLStop("within rollover buffer", false);
+			return;
+		}
+		if (pile.value < pileFloor || smmDCLBudgetNow() <= 0) break;
+		smmDCLPickPile(pile);
+		smmDCLInvalidatePos(pile.pos);
+		if (current_round() != 0 || handling_choice()) {
+			smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true);
+			return;
+		}
+	}
+	// then veins (unified from live map cache or manual fallback); preserve
 	// manual smm.daily.crimboVeins whenever the live map is authoritative (#370).
 	boolean usingLiveMap = smmDCLHasLiveMap();
 	string [int] veins = smmDCLExecutableVeins();

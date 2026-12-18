@@ -235,6 +235,22 @@ void main() {
 	check(!smmDCLHasLiveMap() && count(smmDCLExecutableRooms()) == 0 && count(smmDCLExecutableVeins()) == 0, "manual fallback filters out epoch-scoped invalidated coords after a failed live refresh");
 	smmDCLMapLoaded = true;
 	smmDSet(kSmmDCLInvalidKey, "");
+	// gem piles and the Giant Vein (#374)
+	check(smmDCLPileElement("A Pile of Hot Gems") == "hot" && smmDCLPileElement("A Pile of Sleaze Gems") == "sleaze" && smmDCLPileElement("A Gem Vein") == "", "pile element from its title");
+	check(smmDCLPileGems(880) > 101.19 && smmDCLPileGems(880) < 101.21 && smmDCLPileGems(2000) == 102.0 && smmDCLPileGems(-5) == 0.0, "pile gems: 0.115 a square of distance, at most 102");
+	SmmDCLMapRow [string] pileRows;
+	pileRows["800,0"] = new SmmDCLMapRow(6, 800, 0, 800.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
+	pileRows["100,0"] = new SmmDCLMapRow(7, 100, 0, 100.0, "cold", "abc", "The Abc", "trial", "A Pile of Cold Gems", false, false, false);
+	pileRows["900,0"] = new SmmDCLMapRow(8, 900, 0, 900.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", true, false, false);
+	pileRows["850,0"] = new SmmDCLMapRow(9, 850, 0, 850.0, "sleaze", "abc", "The Abc", "gembonanza", "A Giant Vein of Gems", false, false, false);
+	pileRows["860,0"] = new SmmDCLMapRow(10, 860, 0, 860.0, "sleaze", "abc", "The Abc", "gembonanza", "A Giant Vein of Gems", false, false, false);
+	pileRows["50,0"] = new SmmDCLMapRow(11, 50, 0, 50.0, "physical", "abc", "The Abc", "vein", "A Gem Vein", false, false, false);
+	float [string] gemValues = { "hot": 1500.0, "cold": 1700.0, "sleaze": 3000.0 };
+	SmmDCLPile [int] piles = smmDCLPilesFrom(pileRows, false, gemValues);
+	check(count(piles) == 4 && piles[0].giant && piles[3].pos == "100,0" && piles[2].pos == "800,0" && piles[2].element == "hot", "piles: unspent only, worth-most first, veins left out");
+	check(smmDCLWorthPiles(piles, 22500) == 2, "a Giant Vein counts once; a near pile under the turn value does not count");
+	check(count(smmDCLPilesFrom(pileRows, true, gemValues)) == 2, "the Giant Vein is skipped once tried today");
+	check(smmDCLCap(50, 120) == 170 && smmDCLCap(50, -3) == 50, "the day's cap is crimboTurns plus the pile turns");
 	SmmDCLRoom [int] dupRooms;
 	dupRooms[0] = new SmmDCLRoom("10,0", "The Quiet Sacrifice Nursery", "physical");
 	dupRooms[1] = new SmmDCLRoom("11,0", "The Ancient Blood Nursery", "physical");

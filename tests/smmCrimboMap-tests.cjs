@@ -211,6 +211,9 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.deepEqual(state.towers, { '1': { open: true }, '2': { open: false } });
     assert.deepEqual(state.spent, { '10': true, '20': true });
     assert.deepEqual(state.towersUsed, { '1': true, '2': true });
+    assert.equal(map.applyUpdates(state, { seq: 21, rooms: [], acchidden: [30] }), true);
+    assert.deepEqual(state.spent, { '10': true, '20': true, '30': true }, 'POIs this character used (acchidden) are spent (#374)');
+    assert.equal(map.applyUpdates(state, { seq: 22, rooms: [], acchidden: 'x' }), false);
     assert.equal(map.applyUpdates(state, { seq: null, rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: '', rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: '   ', rooms: [] }), false);
