@@ -838,13 +838,27 @@ boolean smmDCLWanted() {
 	return smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch();
 }
 
+// Unread grimoires that still need ordinary ask.crimbo prompting (excludes a
+// verified Gluttony purchase that already carries purchase-derived read approval).
+string [int] smmDCGrimoiresToAskFrom(string [int] unread, string buyGluttonyState) {
+	string [int] ask;
+	foreach i, name in unread {
+		if (name == "Grimoire of Gluttony" && buyGluttonyState == "verified") continue;
+		ask[count(ask)] = name;
+	}
+	return ask;
+}
+string [int] smmDCGrimoiresToAsk() {
+	return smmDCGrimoiresToAskFrom(smmDCGrimoiresToRead(), smmDGet(kSmmDCBuyGluttonyKey));
+}
+
 // Each question is asked once a day on its own, so a rerun after the
 // coordinates are set still asks about labyrinth turns.
 boolean smmDCAskGrimoireFrom(string okList, boolean pending, boolean settingOn, int unreadCount) {
 	return okList == "" && pending && settingOn && unreadCount > 0;
 }
 boolean smmDCAskGrimoire() {
-	return smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), smmDTaskPending("crimbo.grimoires"), smmDSettingBool("crimboGrimoires"), count(smmDCGrimoiresToRead()));
+	return smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), smmDTaskPending("crimbo.grimoires"), smmDSettingBool("crimboGrimoires"), count(smmDCGrimoiresToAsk()));
 }
 boolean smmDCAskBuyGluttony() {
 	return smmDGet(kSmmDCBuyGluttonyKey) == "" && smmDTaskPending("crimbo.grimoires") && smmDSettingBool("crimboGrimoires") && smmDCGluttonyBuyReady();
@@ -865,7 +879,7 @@ boolean smmDCAskDone() { return !smmDCAskGrimoire() && !smmDCAskBuyGluttony() &&
 void smmDCAsk() {
 	if (smmDCAskGrimoire()) {
 		buffer okBooks;
-		foreach i, book in smmDCGrimoiresToRead() {
+		foreach i, book in smmDCGrimoiresToAsk() {
 			item it = smmDCItem(book);
 			boolean yes = smmConfirm("smmDaily: read " + book + " copy #1 now for its non-negotiable skill? A copy sells for about "
 				+ smmDCValue(it).to_int() + " Meat (no answer in a minute is no).", false);

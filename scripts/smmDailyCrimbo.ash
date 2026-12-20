@@ -118,6 +118,14 @@ boolean smmDCGrimoireApproved(string book, string okList) {
 	return false;
 }
 
+// Effective read approval combines ordinary ask.crimbo prompting (okList) with
+// purchase-derived approval (buyGluttonyState == "verified"), kept separate so
+// a verified Gluttony purchase never suppresses later unread-grimoire prompts.
+boolean smmDCGrimoireReadApproved(string book, string okList, string buyGluttonyState) {
+	if (smmDCGrimoireApproved(book, okList)) return true;
+	return book == "Grimoire of Gluttony" && buyGluttonyState == "verified";
+}
+
 // Optional 1,000-amethyst purchase eligibility for Grimoire of Gluttony copy #1
 // at A Demonic Store (ROW1790) inside crimbo.grimoires (PR 3).
 boolean smmDCGluttonyBuyEligible(boolean known, boolean haveSkill, int available, int spareAmethyst, float amethystVal, int mallPrice) {
@@ -370,30 +378,18 @@ boolean smmDCShouldReadAfterGluttonyBuy(boolean attempted, boolean verified) {
 	return !attempted || verified;
 }
 
-void smmDCApproveGrimoireRead(string bookName) {
-	if (bookName == "") return;
-	string existing = smmDGet(kSmmDCGrimoiresOkKey);
-	if (existing == "" || existing == "false") smmDSet(kSmmDCGrimoiresOkKey, bookName);
-	else if (!smmDCGrimoireApproved(bookName, existing)) smmDSet(kSmmDCGrimoiresOkKey, existing + "|" + bookName);
-}
-
 // Consume buy approval immediately before invoking buy() so an aborted or
 // interrupted purchase never retains "true" for a subsequent retry.
 void smmDCBeginGluttonyPurchase() {
 	smmDSet(kSmmDCBuyGluttonyKey, "false");
 }
 
-// Persist post-purchase approval state: only grant read approval after a
-// verified exact 1,000-amethyst purchase; revoke buy approval on any failure
-// so a broken craft is never retried or auto-read later the same day.
+// Persist post-purchase approval state independently of kSmmDCGrimoiresOkKey:
+// verified exact 1,000-amethyst purchases become "verified" (read-approved
+// without suppressing later grimoire prompts); failures stay "false".
 boolean smmDCSettleGluttonyPurchase(boolean verified) {
-	if (verified) {
-		smmDSet(kSmmDCBuyGluttonyKey, "done");
-		smmDCApproveGrimoireRead("Grimoire of Gluttony");
-		return true;
-	}
-	smmDSet(kSmmDCBuyGluttonyKey, "false");
-	return false;
+	smmDSet(kSmmDCBuyGluttonyKey, verified ? "verified" : "false");
+	return verified;
 }
 
 boolean smmDCGrimoiresDoneFrom(int unreadCount, boolean gluttonyApproved) {
@@ -414,9 +410,10 @@ string smmDCGrimoiresReady() {
 	boolean buyApproved = smmDCGluttonyBuyApproved();
 	if (smmDCGluttonyBuyActionable(buyApproved)) return "";
 	string ok = smmDGet(kSmmDCGrimoiresOkKey);
+	string buyState = smmDGet(kSmmDCBuyGluttonyKey);
 	string [int] candidates = smmDCGrimoiresToRead();
 	foreach i, name in candidates
-		if (smmDCGrimoireApproved(name, ok)) return "";
+		if (smmDCGrimoireReadApproved(name, ok, buyState)) return "";
 	string buyBlock = smmDCGluttonyBuyBlockNow(buyApproved);
 	if (buyBlock != "") return buyBlock;
 	if (count(candidates) == 0) return smmDCGrimoiresReadyFrom(true, "", ok);
@@ -458,9 +455,10 @@ void smmDCReadGrimoires() {
 		}
 	}
 	string approved = smmDGet(kSmmDCGrimoiresOkKey);
+	string buyState = smmDGet(kSmmDCBuyGluttonyKey);
 	string [string] books = smmDCGrimoires();
 	foreach name, skillName in books {
-		if (!smmDCGrimoireApproved(name, approved)) continue;
+		if (!smmDCGrimoireReadApproved(name, approved, buyState)) continue;
 		item book = smmDCItem(name);
 		skill sk = smmDCSkill(skillName);
 		boolean known = book != $item[none] && sk != $skill[none];

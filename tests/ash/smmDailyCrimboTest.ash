@@ -421,7 +421,9 @@ void main() {
 
 	// Regression: normal smmdaily runner installs nobuy fence for crimbo.grimoires, yet allows its approved Gluttony coinmaster craft while blocking external fences
 	int gIdx = smmDTaskIndex["crimbo.grimoires"];
-	SmmDTask savedGrimoireTask = smmDTasks[gIdx];
+	string savedReadyFn = smmDTasks[gIdx].ready_fn;
+	string savedDoneFn = smmDTasks[gIdx].done_fn;
+	string savedDoFn = smmDTasks[gIdx].do_fn;
 	string savedJournal = smmDJournalOverride;
 	string savedEpoch = smmDTestEpoch;
 	string savedPreflight = smmDTestPreflightProblem;
@@ -455,7 +457,7 @@ void main() {
 		smmDTasks[gIdx].do_fn = "testGrimoireProbeRun";
 		testGrimoireRunnerCalls = 0;
 		smmDRun("crimbo.grimoires");
-		check(savedGrimoireTask.nobuy && testGrimoireRunnerCalls == 1, "crimbo.grimoires retains nobuy and executes under normal smmdaily runner");
+		check(smmDTasks[gIdx].nobuy && testGrimoireRunnerCalls == 1, "crimbo.grimoires retains nobuy and executes under normal smmdaily runner");
 		check(testGrimoireFenceActiveInTask && testGrimoireAutoBuyOffInTask && testGrimoireOtherTaskFencedInTask,
 			"normal runner keeps Meat auto-buy and generic buyFence active inside crimbo.grimoires");
 		check(!testGrimoireExternalFenceInTask && testGrimoireBlockInTask == "" && testGrimoireActionableInTask,
@@ -474,7 +476,9 @@ void main() {
 		clear(smmDJournal);
 		map_to_file(smmDJournal, smmDJournalOverride);
 		map_to_file(smmDJournal, smmDJournalArchiveFile(smmDTestEpoch));
-		smmDTasks[gIdx] = savedGrimoireTask;
+		smmDTasks[gIdx].ready_fn = savedReadyFn;
+		smmDTasks[gIdx].done_fn = savedDoneFn;
+		smmDTasks[gIdx].do_fn = savedDoFn;
 		smmDJournalOverride = savedJournal;
 		smmDTestEpoch = savedEpoch;
 		smmDTestPreflightProblem = savedPreflight;
@@ -486,8 +490,10 @@ void main() {
 		smmDJournalEpoch = "";
 		smmDBuyFenceTask = "";
 	}
+	check(smmDTasks[gIdx].ready_fn == "smmDCGrimoiresReady" && smmDTasks[gIdx].done_fn == "smmDCGrimoiresDone" && smmDTasks[gIdx].do_fn == "smmDCReadGrimoires",
+		"runner fixture restores crimbo.grimoires callback fields cleanly");
 
-	// Post-failure state persistence & later-drop grimoire prompting (deferred read approval until verified)
+	// Post-failure state persistence & later-drop grimoire prompting (separate purchase-derived read approval)
 	clear(smmDTestProps);
 	smmDSet("smm.daily.profile", "plan");
 	smmDSet(kSmmDCBuyGluttonyKey, "true");
@@ -496,34 +502,52 @@ void main() {
 		"approving Gluttony buy does not populate _smm.daily.crimboGrimoiresOk, so later unread grimoire drops still prompt");
 	check(!smmDCSettleGluttonyPurchase(false), "failed purchase verification settles false");
 	check(smmDGet(kSmmDCBuyGluttonyKey) == "false" && smmDGet(kSmmDCGrimoiresOkKey) == ""
-		&& !smmDCGrimoireApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey))
+		&& !smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
 		&& smmDCGrimoiresReadyFrom(true, "Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey)) != "",
 		"failed Gluttony verification revokes buy approval (no retry) and never auto-approves reading on subsequent same-day runs");
 	check(smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), true, true, 1),
 		"after a failed Gluttony craft, unread copies still require explicit ask.crimbo approval");
-	// Verified purchase appends Grimoire of Gluttony while preserving existing approvals or replacing "false"
+	// Verified purchase followed by a different unread grimoire drop later that day still prompts for the new drop
+	smmDSet(kSmmDCBuyGluttonyKey, "true");
+	smmDSet(kSmmDCGrimoiresOkKey, "");
+	check(smmDCSettleGluttonyPurchase(true) && smmDGet(kSmmDCBuyGluttonyKey) == "verified" && smmDGet(kSmmDCGrimoiresOkKey) == "",
+		"verified Gluttony purchase records purchase-derived approval separately without populating _smm.daily.crimboGrimoiresOk");
+	check(smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
+		&& !smmDCGrimoireReadApproved("Grimoire of Wrath", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey)),
+		"verified Gluttony purchase authorizes reading only Grimoire of Gluttony");
+	string [int] laterDrops = {0: "Grimoire of Gluttony", 1: "Grimoire of Wrath"};
+	string [int] askLater = smmDCGrimoiresToAskFrom(laterDrops, smmDGet(kSmmDCBuyGluttonyKey));
+	check(count(askLater) == 1 && askLater[0] == "Grimoire of Wrath"
+		&& smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), true, true, count(askLater)),
+		"after a verified Gluttony purchase, a different unread grimoire dropped later that day still triggers ask.crimbo prompting (while verified Gluttony is not re-asked)");
+	string [int] gluttonyOnly = {0: "Grimoire of Gluttony"};
+	check(count(smmDCGrimoiresToAskFrom(gluttonyOnly, "verified")) == 0 && count(smmDCGrimoiresToAskFrom(gluttonyOnly, "false")) == 1,
+		"verified Gluttony copy is not re-asked on retry, whereas an unverified copy still asks");
+	// Verified purchase preserves existing ordinary approvals and respects prior "false" refusal of other books
 	smmDSet(kSmmDCBuyGluttonyKey, "true");
 	smmDSet(kSmmDCGrimoiresOkKey, "Grimoire of Wrath");
-	check(smmDCSettleGluttonyPurchase(true) && smmDGet(kSmmDCBuyGluttonyKey) == "done"
-		&& smmDCGrimoireApproved("Grimoire of Wrath", smmDGet(kSmmDCGrimoiresOkKey))
-		&& smmDCGrimoireApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey)),
-		"verified Gluttony purchase marks buy done and appends Grimoire of Gluttony alongside existing approved books");
+	check(smmDCSettleGluttonyPurchase(true) && smmDGet(kSmmDCBuyGluttonyKey) == "verified"
+		&& smmDCGrimoireReadApproved("Grimoire of Wrath", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
+		&& smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey)),
+		"verified Gluttony purchase authorizes both Gluttony and previously approved other grimoires");
 	smmDSet(kSmmDCBuyGluttonyKey, "true");
 	smmDSet(kSmmDCGrimoiresOkKey, "false");
-	check(smmDCSettleGluttonyPurchase(true) && smmDGet(kSmmDCGrimoiresOkKey) == "Grimoire of Gluttony"
-		&& !smmDCGrimoireApproved("Grimoire of Wrath", smmDGet(kSmmDCGrimoiresOkKey)),
-		"verified Gluttony purchase after declining other grimoires approves only Grimoire of Gluttony");
+	check(smmDCSettleGluttonyPurchase(true) && smmDGet(kSmmDCGrimoiresOkKey) == "false"
+		&& smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
+		&& !smmDCGrimoireReadApproved("Grimoire of Wrath", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey)),
+		"verified Gluttony purchase after declining other grimoires authorizes only Grimoire of Gluttony");
 	smmDSet(kSmmDCBuyGluttonyKey, "true");
 	smmDSet(kSmmDCGrimoiresOkKey, "Grimoire of Wrath");
 	check(!smmDCSettleGluttonyPurchase(false) && smmDGet(kSmmDCBuyGluttonyKey) == "false"
-		&& smmDGet(kSmmDCGrimoiresOkKey) == "Grimoire of Wrath",
+		&& smmDGet(kSmmDCGrimoiresOkKey) == "Grimoire of Wrath"
+		&& !smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey)),
 		"failed Gluttony purchase revokes buy approval without disturbing already-approved other grimoires");
 	// Interrupted purchase (abort during buy() before settlement): pre-buy clear prevents retry and never grants read approval
 	smmDSet(kSmmDCBuyGluttonyKey, "true");
 	smmDSet(kSmmDCGrimoiresOkKey, "");
 	smmDCBeginGluttonyPurchase();
 	check(smmDGet(kSmmDCBuyGluttonyKey) == "false" && smmDGet(kSmmDCGrimoiresOkKey) == ""
-		&& !smmDCGrimoireApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey))
+		&& !smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
 		&& !smmDCGluttonyBuyApproved(),
 		"pre-buy approval consumption ensures an interrupted/aborted buy() never retries or auto-reads Gluttony");
 	clear(smmDTestProps);
