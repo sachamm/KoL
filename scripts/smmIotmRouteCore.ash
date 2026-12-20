@@ -231,15 +231,26 @@ SmmNRMarket smmIRMarket(item it) {
     // only a likely live lookup counts against the ceiling. One saved by
     // another runtime since may still count: the safe side.
     smmPGLoad();
-    if (!(smmSpendAverages contains it) && !smmPricegunAnswered(it) && smmPricegunContext() != "cacheonly") {
-        if (smmIRQuotes>=max(0,smmIRSetting("maxQuotes",150).to_int())) { smmIRMarkets[it]=market; return market; }
-        smmIRQuotes+=1;
+    boolean needsFetch = !(smmSpendAverages contains it) && !smmPricegunAnswered(it) && smmPricegunContext() != "cacheonly";
+    if (needsFetch) {
+        if (!smmPGAdmitNow(smmPricegunContext())) {
+            // Reserve-floor / tier denial: never consume smmIRQuotes or sticky-memoize an empty market.
+            string cached = (smmSpendMarketResponses contains it) ? smmSpendMarketResponses[it] : smmPricegunCachedResponse(it);
+            if (cached == "") return market;
+            int cachedAvg = floor(smmPricegunParseAverage(cached, it.to_int()));
+            market = smmNRMarketFrom(cached, cachedAvg, now_to_int()/86400000);
+            if (market.volume < smmSpendMinSales()) market.valid = false;
+            return market;
+        }
+        if (smmIRQuotes >= max(0, smmIRSetting("maxQuotes", 150).to_int())) { smmIRMarkets[it]=market; return market; }
     }
-    int average=floor(smmSpendAveragePrice(it));
+    int reqBefore = smmPGRequests;
+    int average = floor(smmSpendAveragePrice(it));
     boolean skipMemo = smmPricegunSkipMemo();
+    if (smmPGRequests > reqBefore) smmIRQuotes += (smmPGRequests - reqBefore);
     string response = (smmSpendMarketResponses contains it) ? smmSpendMarketResponses[it] : smmPricegunCachedResponse(it);
-    market=smmNRMarketFrom(response,average,now_to_int()/86400000);
-    if (market.volume<smmSpendMinSales()) market.valid=false;
+    market = smmNRMarketFrom(response, average, now_to_int()/86400000);
+    if (market.volume < smmSpendMinSales()) market.valid = false;
     if (!skipMemo) smmIRMarkets[it]=market;
     return market;
 }

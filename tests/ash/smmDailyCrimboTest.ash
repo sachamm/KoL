@@ -411,6 +411,8 @@ void main() {
 		"golden store isolation: smmDCParseMarket/smmDCListPrice/smmDCRuleValueWithMall remain bit-for-bit unchanged");
 	check(round(smmDCLabyrinthRuleValue(baitJson, 999, 10, 3150)) == 2178,
 		"labyrinth-only valuation recovers 0.7 * 3111 = 2177.7 while store pricing is untouched");
+	check(smmDCLabyrinthRuleValue(baitJson, 998, 10, 3150) == 0.0,
+		"smmDCLabyrinthRuleValue rejects mismatched itemId response before parsing sales");
 
 	// PR 1a Workstream B.1/B.2: 5-state pile classification, reversible deferral,
 	// mapUnknown retry-after-mapRev, and post-garbo deferred/unknown-only termination.
@@ -461,6 +463,28 @@ void main() {
 		&& smmDTParseFinishStatus("", "tok1").starts_with("failed:")
 		&& smmDTParseFinishStatus("tok1|garbage", "tok1").starts_with("failed:"),
 		"smmDTParseFinishStatus accepts valid matched statuses and fails closed on stale/missing/malformed tokens");
+	// Early diet (execute / turngen) status propagation prevents silent scheduler continuation
+	check(smmDTParseDietRunStatus("tok1|ok", "tok1") == "ok"
+		&& smmDTParseDietRunStatus("tok1|failed:unverified_price:seal tooth", "tok1") == "failed:unverified_price:seal tooth"
+		&& smmDTParseDietRunStatus("tok1|failed:pending_buy_reconcile", "tok1") == "failed:pending_buy_reconcile"
+		&& smmDTParseDietRunStatus("tok0|ok", "tok1") == "failed:stale_or_mismatched_token"
+		&& smmDTParseDietRunStatus("", "tok1") == "failed:missing_status"
+		&& smmDTParseDietRunStatus("tok1|need_spend_down", "tok1") == "failed:malformed_status",
+		"smmDTParseDietRunStatus validates early diet run status and fails closed on missing/stale/malformed tokens");
+	check(smmDTDietEarlyProblem("diet", "ok") == ""
+		&& smmDTDietEarlyProblem("diet", "failed:pending_buy_reconcile") == "diet failed (pending_buy_reconcile)"
+		&& smmDTDietEarlyProblem("diet.turngen", "failed:over_budget") == "diet.turngen failed (over_budget)",
+		"smmDTDietEarlyProblem maps rejected early diet status to non-empty smmDTaskProblem");
+	// Verify early diet failure switches scheduler into teardown-only mode so downstream tasks do not run
+	SmmDTask mockDietTask; mockDietTask.id = "diet"; mockDietTask.critical = true;
+	SmmDTask mockGarboTask; mockGarboTask.id = "garbo"; mockGarboTask.critical = true;
+	check(smmDIsCriticalTask(mockDietTask) && !smmDIsTeardownTask(mockGarboTask),
+		"critical diet task failure stops downstream garbo execution once attempts exhaust");
+	string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
+	check(contains_text(tasksSrc, "smmDTDietRunEarly(\"diet\", \"execute fillBase\")")
+		&& contains_text(tasksSrc, "smmDTDietRunEarly(\"diet.pregarbo\", \"turngen fillBase sweat\")")
+		&& contains_text(tasksSrc, "smmDTDietRunEarly(\"diet.turngen\", \"turngen sweat\")"),
+		"all three early diet tasks propagate explicit run status into smmDTaskProblem via smmDTDietRunEarly()");
 	// Same-day capability-improvement recovery for deferred piles, Feel Peaceful single-pile retry, and unknown retry gating
 	string resDef = smmDCLFormatResDefer("hot", 43, 38, 6);
 	check(smmDCLDeferredNeed(resDef) == 43 && smmDCLDeferredNeed("43") == 43, "smmDCLDeferredNeed parses structured and legacy deferral strings");
@@ -470,11 +494,15 @@ void main() {
 	check(!smmDCLDeferredStillActive(resDef, 43, 6, 0), "direct gear resistance reaching need (43 > 38) re-enables deferred pile same day");
 	string shortDef = smmDCLFormatShortDefer("sleaze", 40, 4);
 	check(smmDCLDeferredStillActive(shortDef, 12, 4, 0) && !smmDCLDeferredStillActive(shortDef, 12, 6, 0), "distance-short deferred pile stays excluded until resistance buff/gear improves");
-	string hpDef = smmDCLFormatHpDefer(2000, 1500, 100);
-	check(smmDCLDeferredStillActive(hpDef, 0, 0, 100, 2000) && !smmDCLDeferredStillActive(hpDef, 0, 0, 300, 2000)
-		&& !smmDCLDeferredStillActive(hpDef, 0, 0, 100, 1500)
-		&& !smmDCLDeferredStillActive(hpDef, 0, 0, 100, 0),
-		"HP-deferred pile stays excluded across checkpoint restore and re-enables once HP buff increases or crimboHpFloor is lowered/disabled");
+	int hpCapBase = smmDCLHpCapabilityFrom(100, 100, 200);
+	string hpDef = smmDCLFormatHpDefer(2000, 1500, hpCapBase);
+	check(smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 2000)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(100, 300, 200), 2000)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(105, 100, 200), 2000)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(100, 100, 500), 2000)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 1500)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 0),
+		"HP-deferred pile stays excluded across checkpoint restore and re-enables on buff, base Muscle, new HP gear, or lowered/disabled crimboHpFloor");
 	// Clearing deferred/unknown maps to empty still resets smmDCLPileTurnsCache to -1
 	smmDCLDeferPos("821,0", resDef);
 	smmDCLPileTurnsCache = 7;

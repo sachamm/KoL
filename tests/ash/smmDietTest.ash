@@ -100,6 +100,32 @@ float [item] testLiveOwnedPrices;
 float liveOwnedCustom(item it) { return testLiveOwnedPrices contains it ? testLiveOwnedPrices[it] : 0.0; }
 boolean refreshUnverifiedSynth(DietPlan plan) { smmDietSynthVerifiedPair = ""; return true; }
 
+// Simulated Stage 2 purchase callback for behavioral preflight testing.
+int [item] testS2FillLimit;
+int [item] testS2UnitPrice;
+item testS2InterruptOn = $item[none];
+int [item] testS2BuyCalls;
+int stage2SimBuy(int qty, item it, int cap) {
+	testS2BuyCalls[it] += 1;
+	int unit = testS2UnitPrice contains it ? testS2UnitPrice[it] : cap;
+	if (unit <= 0 || unit > cap) return 0;
+	int canBuy = (testS2FillLimit contains it) ? min(qty, testS2FillLimit[it]) : qty;
+	if (canBuy <= 0) return 0;
+	int affordable = smmDietStage2TestMeat / unit;
+	int filled = min(canBuy, affordable);
+	if (filled <= 0) return 0;
+	smmDietStage2TestMeat -= filled * unit;
+	smmDietStage2TestTotal[it] += filled;
+	smmDietStage2TestInv[it] += filled;
+	smmDietStage2TestAvail[it] += filled;
+	testCustomSpares[it.name] += filled;
+	if (it == testS2InterruptOn) {
+		smmDietStage2TestInterrupted = true;
+		testS2InterruptOn = $item[none];
+	}
+	return filled;
+}
+
 // with nothing left in the budget, sausages are limited to the free ones
 string grind(int free) {
 	DietItem [int] list;
@@ -1704,6 +1730,107 @@ void testNightcapPreflightAndMuseumCredits() {
 	near(smmDietBudgetLeftFrom(80000.0, 500000, 450000), 30000.0, "after 50k Stage 2 purchase (>50% of 80k room), exact 30k remains (no double-count)");
 	near(smmDietBudgetLeftFrom(80000.0, 500000, 425000), 5000.0, "after second 25k Stage 2 purchase, exact 5k remains for NPC/directCash/Speakeasy");
 	near(smmDietBudgetLeftFrom(kSmmDietHuge, 500000, 400000), kSmmDietHuge, "unbounded budget stays unbounded");
+
+	// Behavioral Stage 2 purchase seam: partial fulfillment, interruption +
+	// pendingBuy credit restoration on restart, multi-item budget tracking, and
+	// prevention of premature consumption.
+	boolean prevS2Mode = smmDietStage2TestMode;
+	float prevBudgetRoom = smmDietBudgetRoom;
+	int prevMeatStart = smmDietMeatAtStart;
+	boolean prevMusKnown = smmDietMuseumKnown;
+	SmmDietSpare [item] prevMusSpare;
+	foreach k, v in smmDietMuseumSpare prevMusSpare[k] = v;
+
+	item itA = $item[seal tooth];
+	item itB = $item[Knob Goblin seltzer];
+	item itNpc = $item[fortune cookie];
+	string s2Epoch = "20261220:1:1";
+	clear(dietConsumables);
+	DietItem diA = toy(itA.name, 10, "food", 1, 0, 0, 10000);
+	DietItem diB = toy(itB.name, 10, "booze", 0, 1, 0, 10000);
+	DietItem diNpc = toy(itNpc.name, 1, "food", 1, 0, 0, 40);
+	smmDietAdd(diA); smmDietAdd(diB); smmDietAdd(diNpc);
+	DietPlan s2Plan = new DietPlan();
+	s2Plan.rows[0] = toyRow(itA.name); s2Plan.rows[0].spec = dtoNewSpec(diA); s2Plan.parts[0, 1] = 2;
+	s2Plan.rows[1] = toyRow(itB.name); s2Plan.rows[1].spec = dtoNewSpec(diB); s2Plan.parts[1, 3] = 2;
+	s2Plan.rows[2] = toyRow(itNpc.name); s2Plan.rows[2].spec = dtoNewSpec(diNpc); s2Plan.parts[2, 3] = 1;
+
+	smmDietStage2TestMode = true;
+	smmDietStage2TestBuyFn = "stage2SimBuy";
+	smmDietMuseumKnown = true;
+	clear(smmDietMuseumSpare);
+	clear(smmDietStage2TestProps);
+	clear(smmDietStage2TestTotal); clear(smmDietStage2TestInv); clear(smmDietStage2TestAvail); clear(smmDietStage2TestReserved);
+	clear(smmDietStage2TestAvg); clear(smmDietStage2TestMall); clear(smmDietStage2TestNpc);
+	clear(testCustomSpares); clear(testS2FillLimit); clear(testS2UnitPrice); clear(testS2BuyCalls);
+	smmDietStage2TestAvg[itA] = 10000.0; smmDietStage2TestMall[itA] = 10000;
+	smmDietStage2TestAvg[itB] = 10000.0; smmDietStage2TestMall[itB] = 10000;
+	smmDietStage2TestNpc[itNpc] = 40;
+	smmDietStage2TestReserved[itA] = 5; smmDietStage2TestTotal[itA] = 5; smmDietStage2TestAvail[itA] = 5;
+	smmDietStage2TestReserved[itB] = 3; smmDietStage2TestTotal[itB] = 3; smmDietStage2TestAvail[itB] = 3;
+	smmDietStage2TestSpLeft = 3; smmDietStage2TestSpAccess = true;
+
+	// Case 1: Partial fulfillment on item B (1 of 2) after item A succeeds (2 of 2) ->
+	// readyToConsume == false (no premature consumption!), item A & partial item B
+	// fresh credits persisted, pendingBuy cleared, and NPC never attempted.
+	smmDietStage2TestMeat = 100000;
+	smmDietMeatAtStart = 100000;
+	smmDietBudgetRoom = 50000.0; // >50% spent across item A (20k) + item B (10k)
+	testS2UnitPrice[itA] = 10000; testS2FillLimit[itA] = 2;
+	testS2UnitPrice[itB] = 10000; testS2FillLimit[itB] = 1; // short fill!
+	testS2UnitPrice[itNpc] = 40; testS2FillLimit[itNpc] = 1;
+	testS2InterruptOn = $item[none];
+	SmmDietStage2Result rPartial = smmDietStage2Preflight(s2Plan, termSettings, s2Epoch, false, "spareCustom");
+	check(!rPartial.readyToConsume && rPartial.error == "preflight_acquire_failed:" + itB.name,
+		"Stage 2 partial fulfillment blocks consumption with preflight_acquire_failed: " + rPartial.error);
+	check(rPartial.recordedSpent == 30000 && smmDietStage2TestProps[kSmmDietPendingBuyKey] == ""
+		&& smmDietS2FreshCredit(s2Epoch, itA) == 2 && smmDietS2FreshCredit(s2Epoch, itB) == 1
+		&& testS2BuyCalls[itNpc] == 0,
+		"Stage 2 partial failure records exact spend/credits, clears pendingBuy, and skips later NPC buys");
+
+	// Case 2: Mid-buy interruption on item B's remaining 1 copy -> pendingBuy stays
+	// persisted with pre-buy state; restart reconciles exact delta into freshCredits
+	// & spend, then retries Stage 2 cleanly (buys only NPC, zero double-buy of A/B)
+	// and sets readyToConsume = true!
+	testS2FillLimit[itB] = 1;
+	testS2InterruptOn = itB;
+	smmDietMeatAtStart = smmDietStage2TestMeat; // 70,000 remaining
+	smmDietBudgetRoom = 20000.0; // 50k - 30k = 20k left (10k item B + 40 NPC fits)
+	SmmDietStage2Result rInt = smmDietStage2Preflight(s2Plan, termSettings, s2Epoch, false, "spareCustom");
+	check(!rInt.readyToConsume && rInt.error == "interrupted:" + itB.name
+		&& smmDietStage2TestProps[kSmmDietPendingBuyKey] != "",
+		"Stage 2 interruption stops before consumption and leaves pendingBuy record intact");
+	// Simulate restart reconciliation of pendingBuy
+	SmmDietPendingReconcile rec = smmDietReconcilePendingBuyState(
+		smmDietStage2TestProps[kSmmDietPendingBuyKey], s2Epoch,
+		smmDietStage2TestTotal[itB], smmDietStage2TestMeat,
+		smmDietS2FreshCredit(s2Epoch, itB),
+		smmDietStage2TestProps["_smm.diet.spent"].to_int(),
+		smmDietStage2TestProps["_smm.diet.bought"].to_int());
+	check(rec.error == "" && rec.targetCredit == 2 && rec.targetSpent == 40000 && rec.targetBought == 40000,
+		"restart reconciliation promotes interrupted item B delta (credit 1->2, spent 30k->40k)");
+	smmDietS2SetFreshCredit(s2Epoch, itB, rec.targetCredit);
+	smmDietStage2TestProps["_smm.diet.spent"] = to_string(rec.targetSpent);
+	smmDietStage2TestProps["_smm.diet.bought"] = to_string(rec.targetBought);
+	smmDietStage2TestProps[kSmmDietPendingBuyKey] = "";
+	// Restart Stage 2: A (2/2) and B (2/2) are now credited spares; only NPC (40) is bought!
+	int callsABefore = testS2BuyCalls[itA];
+	int callsBBefore = testS2BuyCalls[itB];
+	smmDietMeatAtStart = smmDietStage2TestMeat; // 60,000 remaining
+	smmDietBudgetRoom = 10000.0; // 50k - 40k = 10k left
+	SmmDietStage2Result rRestart = smmDietStage2Preflight(s2Plan, termSettings, s2Epoch, false, "spareCustom");
+	check(rRestart.readyToConsume && rRestart.error == "" && rRestart.recordedSpent == 40
+		&& testS2BuyCalls[itA] == callsABefore && testS2BuyCalls[itB] == callsBBefore
+		&& testS2BuyCalls[itNpc] == 1,
+		"post-reconciliation Stage 2 restart buys only missing NPC item with zero double-buy and unlocks consumption");
+
+	smmDietStage2TestMode = prevS2Mode;
+	smmDietBudgetRoom = prevBudgetRoom;
+	smmDietMeatAtStart = prevMeatStart;
+	smmDietMuseumKnown = prevMusKnown;
+	clear(smmDietMuseumSpare); foreach k, v in prevMusSpare smmDietMuseumSpare[k] = v;
+	clear(testCustomSpares); clear(testS2FillLimit); clear(testS2UnitPrice); clear(testS2BuyCalls);
+	clear(smmDietStage2TestProps);
 }
 
 void main() {

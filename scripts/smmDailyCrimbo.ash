@@ -580,6 +580,7 @@ float smmDCBaitRobustMedian(SmmDCSale [int] sales, float refPrice, int autosell)
 // Labyrinth-only conservative 70% valuation using bait-robust weighted median.
 // Keeps SmmDCMarket / smmDCValue / smmDCListPrice / smmDCStore untouched.
 float smmDCLabyrinthRuleValue(string pgResponse, int id, int autosell, int liveMall) {
+	if (!smmPGUsable(id, pgResponse)) return 0.0;
 	SmmDCMarket market = smmDCParseMarket(pgResponse, id);
 	float refPrice = market.lastDay > 0.0 ? market.lastDay : market.overall;
 	float wmed = smmDCBaitRobustMedian(smmDCParseSales(pgResponse), refPrice, autosell);

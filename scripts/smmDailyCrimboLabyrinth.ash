@@ -649,6 +649,38 @@ int smmDCLEffectHpScore() {
 	return total;
 }
 
+// Outfit-independent owned HP/Muscle gear capability (deduplicated across
+// inventory and equipped character slots so checkpoint outfit swaps keep the
+// score identical while acquiring new HP/Muscle gear strictly raises it).
+int smmDCLOwnedHpGearScore() {
+	boolean [item] seen;
+	foreach it, qty in get_inventory() {
+		slot sl = to_slot(it);
+		if (qty > 0 && sl != $slot[none] && sl != $slot[familiar]) seen[it] = true;
+	}
+	foreach sl in $slots[] {
+		if (sl == $slot[familiar]) continue;
+		item eq = equipped_item(sl);
+		if (eq != $item[none] && to_slot(eq) != $slot[none]) seen[eq] = true;
+	}
+	int total = 0;
+	foreach it in seen {
+		total += max(0, numeric_modifier(it, "Maximum HP").to_int());
+		total += 10 * max(0, numeric_modifier(it, "Maximum HP Percent").to_int());
+		total += 10 * max(0, numeric_modifier(it, "Muscle").to_int());
+		total += 10 * max(0, numeric_modifier(it, "Muscle Percent").to_int());
+	}
+	return total;
+}
+
+int smmDCLHpCapabilityFrom(int baseMuscle, int effHpScore, int gearHpScore) {
+	return max(0, baseMuscle) * 10 + effHpScore + gearHpScore;
+}
+
+int smmDCLHpCapabilityScore() {
+	return smmDCLHpCapabilityFrom(my_basestat($stat[Muscle]), smmDCLEffectHpScore(), smmDCLOwnedHpGearScore());
+}
+
 string smmDCLFormatResDefer(string elem, int need, int haveAtDefer, int effResAtDefer) {
 	return "res;" + elem + ";" + need + ";" + haveAtDefer + ";" + effResAtDefer;
 }
@@ -720,7 +752,7 @@ boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] 
 		string elem = (count(p) >= 2 && (p[0] == "res" || p[0] == "short")) ? p[1] : "";
 		int curRes = elem != "" ? numeric_modifier(elem + " Resistance").to_int() : 0;
 		int curEffRes = elem != "" ? smmDCLEffectResistance(elem) : 0;
-		int curEffHp = reason.starts_with("hp;") ? smmDCLEffectHpScore() : 0;
+		int curEffHp = reason.starts_with("hp;") ? smmDCLHpCapabilityScore() : 0;
 		if (smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp)) return true;
 	}
 	if (unknowns contains pos) return !smmDCLUnknownRetryEligible(unknowns[pos], curRev);
@@ -2039,7 +2071,7 @@ void smmDCLabyrinth() {
 			return;
 		}
 		if (my_maxhp() < hpFloor) {
-			smmDCLDeferPos(pile.pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLEffectHpScore()));
+			smmDCLDeferPos(pile.pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLHpCapabilityScore()));
 			smmDLog("crimbo.labyrinth", "NOTE", "deferred " + pile.pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
 			continue;
 		}

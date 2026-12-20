@@ -240,9 +240,37 @@ string smmDTDietReady() {
 	return smmDTOrgansFull() ? "the organs are full" : "";
 }
 
-void smmDTDiet() {
+// Parse cross-script diet.ash early execution protocol status (`<token>|<status>`).
+// Returns "ok" or "failed:<reason>".
+string smmDTParseDietRunStatus(string raw, string expectedToken) {
+	if (expectedToken == "" || raw == "") return "failed:missing_status";
+	string prefix = expectedToken + "|";
+	if (!raw.starts_with(prefix)) return "failed:stale_or_mismatched_token";
+	string status = raw.substring(length(prefix));
+	if (status == "ok" || status.starts_with("failed:")) return status;
+	return "failed:malformed_status";
+}
+
+string smmDTDietEarlyProblem(string taskName, string status) {
+	if (status == "ok") return "";
+	string reason = status.starts_with("failed:") ? status.substring(7) : status;
+	return taskName + " failed (" + reason + ")";
+}
+
+void smmDTDietRunEarly(string taskName, string part) {
+	string tok = smmDEpoch() + "|" + now_to_int() + "|" + taskName;
+	set_property("_smm.diet.runToken", tok);
+	set_property("_smm.diet.runStatus", "failed:uninitialized");
 	smmPricegunFlush();
-	boolean unused = smmDCommand(smmDTDietRun("execute fillBase"));
+	boolean unused = smmDCommand(smmDTDietRun(part));
+	if (smmDTaskProblem != "" || smmDStopRun != "") return;
+	string status = smmDTParseDietRunStatus(get_property("_smm.diet.runStatus"), tok);
+	string prob = smmDTDietEarlyProblem(taskName, status);
+	if (prob != "") smmDTaskProblem = prob;
+}
+
+void smmDTDiet() {
+	smmDTDietRunEarly("diet", "execute fillBase");
 }
 
 // Pre-garbo diet fill: cast ready Sweat Out Some Booze, fill any remaining
@@ -255,8 +283,7 @@ string smmDTDietPreGarboReady() {
 }
 
 void smmDTDietPreGarbo() {
-	smmPricegunFlush();
-	boolean unused = smmDCommand(smmDTDietRun("turngen fillBase sweat"));
+	smmDTDietRunEarly("diet.pregarbo", "turngen fillBase sweat");
 }
 
 // ---------------------------------------------------------------------------
@@ -798,8 +825,7 @@ string smmDTSoberAfterGarboReady() {
 }
 
 void smmDTDietTurngen() {
-	smmPricegunFlush();
-	boolean unused = smmDCommand(smmDTDietRun("turngen sweat"));
+	smmDTDietRunEarly("diet.turngen", "turngen sweat");
 }
 
 // diet.ash records the stop point of its last plan in _smm.diet.stopAt: the

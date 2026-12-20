@@ -80,6 +80,44 @@ void main() {
  smmIRMarketTestMode=false; clear(smmIRMarkets); smmIRQuotes=1000000;
  SmmNRMarket capped=smmIRMarket($item[disco ball]);
  check(!capped.valid && smmIRQuotes==1000000,"exhausted quote budget authorizes no HTTP lookup or market premium");
+ // Reserve-floor denials in normal tier must NOT consume smmIRQuotes or sticky-memoize
+ // empty markets, so lookups recover cleanly once the finish reserve is released.
+ boolean prevPgMode = smmPGFixtureMode;
+ string prevPgDate = smmPGDateOverride;
+ string prevPgFile = smmPGFileOverride;
+ string prevPgCtx = smmPricegunContext();
+ smmPGFixtureMode = true;
+ smmPGDateOverride = "20261220";
+ smmPGFileOverride = "smm-pricegun-route-test.txt";
+ clear(smmPGTestProps);
+ clear(smmPGResponses); clear(smmPGFailed);
+ smmPGFileLoaded = true; smmPGLoadedDay = "20261220"; smmPGRequestsToday = 0; smmPGFailuresInARow = 0;
+ string [int] emptyPg; map_to_file(emptyPg, smmPGFileOverride);
+ smmPGTestProps[kSmmPGRequestsKey] = "487"; // normal ceiling under 500 when finish(10) + audit(3) held
+ item testBall = $item[disco ball];
+ clear(smmIRMarkets); remove smmSpendAverages[testBall]; remove smmSpendMarketResponses[testBall];
+ int todayDay = now_to_int() / 86400000;
+ smmPGFixture[testBall] = "{\"itemId\":" + testBall.to_int()
+  + ",\"value\":{\"__decimal__\":\"5000\"},\"sales\":[{\"unitPrice\":5000,\"quantity\":25}]"
+  + ",\"history\":[{\"date\":" + todayDay + ",\"volume\":50,\"value\":5000}]}";
+ smmPricegunSetContext("normal");
+ smmIRQuotes = 0;
+ boolean allDeniedInvalid = true;
+ for (int k = 0; k < 200; k++) {
+  SmmNRMarket denied = smmIRMarket(testBall);
+  if (denied.valid) allDeniedInvalid = false;
+ }
+ check(allDeniedInvalid && smmIRQuotes == 0 && !(smmIRMarkets contains testBall),
+  "200 reserve-floor denied smmIRMarket calls consume 0 smmIRQuotes and never sticky-memoize");
+ smmPricegunMarkFinishTerminal();
+ SmmNRMarket recovered = smmIRMarket(testBall);
+ check(recovered.valid && recovered.price > 0 && smmIRQuotes == 1 && (smmIRMarkets contains testBall),
+  "after finish reserve release, smmIRMarket fetches live once, increments smmIRQuotes to 1, and memoizes");
+ map_to_file(emptyPg, smmPGFileOverride);
+ clear(smmPGTestProps); clear(smmPGResponses); clear(smmPGFailed);
+ smmPGFixtureMode = prevPgMode; smmPGDateOverride = prevPgDate; smmPGFileOverride = prevPgFile;
+ smmPricegunSetContext(prevPgCtx);
+ clear(smmIRMarkets); remove smmSpendAverages[testBall]; remove smmSpendMarketResponses[testBall];
  check(smmRunReserve($item[gas can])==10 && smmRunReserve($item[shard of double-ice])==4 && smmRunReserve($item[disco ball])==0,
   "run reserves keep the shadow orrery's 10 gas cans and the shards of double-ice");
  check(smmRunReserveBuys($item[gas can]) && !smmRunReserveBuys($item[drum machine]) && smmRunReserve($item[drum machine])==26
