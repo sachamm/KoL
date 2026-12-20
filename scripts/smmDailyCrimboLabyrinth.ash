@@ -1320,14 +1320,13 @@ float smmDCLDeferredVaporValueAll(SmmDCLPile [int] piles, int pileStartIdx,
 		float [int] veinVals, int veinStartIdx,
 		float [int] roomVals, int [int] roomCaps,
 		int capRemaining, int otherCapRemaining, float stopFloor, float fallbackTurnVal,
-		float [string] shortDistByKey) {
+		float [string] shortDistByKey, boolean giantUsed) {
 	if (capRemaining <= 0) return 0.0;
 	int labQuota = min(kSmmDCVaporAdventures, capRemaining);
 	int otherQuota = min(labQuota, max(0, otherCapRemaining));
 	float total = 0.0;
 	int taken = 0;
 	int otherTaken = 0;
-	boolean giantUsed = smmDGet(kSmmDCLGiantKey) == "true";
 	for (int j = max(0, pileStartIdx); j < count(piles) && taken < labQuota; j++) {
 		SmmDCLPile p = piles[j];
 		if (p.value < stopFloor) break;
@@ -1363,6 +1362,15 @@ float smmDCLDeferredVaporValueAll(SmmDCLPile [int] piles, int pileStartIdx,
 	}
 	if (taken < kSmmDCVaporAdventures) total += (kSmmDCVaporAdventures - taken) * max(0.0, fallbackTurnVal);
 	return total;
+}
+
+float smmDCLDeferredVaporValueAll(SmmDCLPile [int] piles, int pileStartIdx,
+		float [int] veinVals, int veinStartIdx,
+		float [int] roomVals, int [int] roomCaps,
+		int capRemaining, int otherCapRemaining, float stopFloor, float fallbackTurnVal,
+		float [string] shortDistByKey) {
+	return smmDCLDeferredVaporValueAll(piles, pileStartIdx, veinVals, veinStartIdx, roomVals, roomCaps,
+		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey, smmDGet(kSmmDCLGiantKey) == "true");
 }
 
 float smmDCLDeferredVaporValue(SmmDCLPile [int] piles, int startIdx, int capRemaining, float stopFloor, float fallbackTurnVal, float [string] shortDistByKey) {
@@ -2498,7 +2506,7 @@ float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, stri
 		}
 	}
 	return smmDCLDeferredVaporValueAll(piles, pileStartIdx, veinVals, 0, roomVals, roomCaps,
-		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey);
+		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey, smmDGet(kSmmDCLGiantKey) == "true");
 }
 
 // Deferred vapor retry on normal target-exhaustion exits at fallback turn value.

@@ -1637,21 +1637,15 @@ void testNightcapPreflightAndMuseumCredits() {
 	// PR 2 Workstream D.1: effectvalue=N anchors non-drop modifiers independently from advValue; meatdrop=0 overrides smm.MeatDropValue while preserving itemdrop
 	string [string] effOpts = smmDietParseArgs("value=13000 effectvalue=4500 meatdrop=0");
 	float [string] effRates = smmDietEffectRates(effOpts, 13000.0);
-	check(!(effRates contains "Meat Drop") && smmDietAbs(effRates["Familiar Weight"] - 0.005 * 4500.0) < 0.01,
-		"effectvalue=4500 meatdrop=0 removes Meat Drop and anchors Familiar Weight to 4500 instead of 13000");
+	check(!(effRates contains "Meat Drop") && smmDietAbs(effRates["Familiar Weight"] - 0.005 * 4500.0) < 0.01, "effectvalue anchors FamWt");
 	string [string] effDefOpts = smmDietParseArgs("value=13000");
 	float [string] effDefRates = smmDietEffectRates(effDefOpts, 13000.0);
-	check(smmDietAbs(effDefRates["Familiar Weight"] - 0.005 * 13000.0) < 0.01,
-		"omitting effectvalue keeps default advValue scaling");
-
-	// PR 2 Workstream D.2: Curve integration, Pass-1 shortlist priority, and 5-point incremental grid with joint vapor
+	check(smmDietAbs(effDefRates["Familiar Weight"] - 0.005 * 13000.0) < 0.01, "default advValue scaling");
 	SmmDietCurveSeg [int] cSegs = smmDietParseCurve("8000:10,12000:5", 0.0);
-	check(count(cSegs) == 2 && cSegs[0].rate == 12000.0 && cSegs[1].rate == 8000.0, "smmDietParseCurve sorts segments descending by rate");
-	near(smmDietCurveIntegral(cSegs, 17.0, 4500.0), 5.0 * 12000.0 + 10.0 * 8000.0 + 2.0 * 4500.0, "smmDietCurveIntegral integrates piecewise curve and falls back past finite tail");
+	check(count(cSegs) == 2 && cSegs[0].rate == 12000.0 && cSegs[1].rate == 8000.0, "parseCurve sorts desc");
+	near(smmDietCurveIntegral(cSegs, 17.0, 4500.0), 5.0 * 12000.0 + 10.0 * 8000.0 + 2.0 * 4500.0, "curve integral + tail");
 	SmmDietCurveSeg [int] hSegs = smmDietParseCurve("8000:10,12000:5", 10000.0);
-	check(hSegs[0].rate == 12000.0 && hSegs[1].rate == 10000.0, "Halloween hallowFloor floors curve segments at Halloween per-adv value");
-
-	// Shortlist priority: nightcap wine first, then descending plan value, deterministic item-id tie-break, capped at 8
+	check(hSegs[0].rate == 12000.0 && hSegs[1].rate == 10000.0, "hallowFloor floors curve");
 	clear(dietConsumables);
 	clear(smmPGResponses);
 	smmPGFileLoaded = true;
@@ -1667,8 +1661,7 @@ void testNightcapPreflightAndMuseumCredits() {
 	slPlan.rows[1] = toyRow(slB.name); slPlan.rows[1].value = 50000.0; slPlan.parts[1, 1] = 1;
 	slPlan.rows[2] = toyRow(slWine.name); slPlan.rows[2].value = 1000.0; slPlan.rows[2].isNightcap = true; slPlan.parts[2, 4] = 1;
 	item [int] sl = smmDietSelectShortlist(slPlan, 2, "spareNone");
-	check(count(sl) == 2 && sl[0] == slWine && sl[1] == slB,
-		"Pass-1 shortlist prioritizes nightcap wine first, then descending plan value, capped at maxItems");
+	check(count(sl) == 2 && sl[0] == slWine && sl[1] == slB, "shortlist prioritizes nightcap");
 
 	// Grid solver core checks
 	SmmDietCurveSeg [int] richCurve = smmDietParseCurve("14000:100,9000:50", 0.0);
@@ -1815,18 +1808,17 @@ void testNightcapPreflightAndMuseumCredits() {
 	SmmDietCurveSeg [int] ordAboveGv = smmDietParseCurve("2000000:0.75,1500000:0.75,12000:30", 0.0);
 	SmmDietCurveSeg [int] noPrematureGv2 = smmDietCurveDeplete(ordAboveGv, ordAboveGv, 0.75, new SmmDietCurveSeg(1400000.0, 0.75), 0.75);
 	check(count(gv2Prom) >= 2 && gv2Prom[0].rate == 1400000.0 && gv2Prom[0].turns == 0.75
-		&& count(noPrematureGv2) == 2 && noPrematureGv2[0].rate == 1500000.0 && noPrematureGv2[1].rate == 12000.0,
-		"smmDietCurveDeplete promotes GV2 only after depletion passes gv1Before (ordinary pile > GV1 never promotes GV2)");
+		&& count(noPrematureGv2) == 2 && noPrematureGv2[0].rate == 1500000.0 && noPrematureGv2[1].rate == 12000.0, "gv2 promotion gated by gv1Before");
 	SmmDietGridCandidate gvB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 130.0, 0.0);
 	SmmDietGridCandidate gvCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 71.0, 100000.0, 0.0, 0.0, true, 129.0, 1.0);
 	near(smmDietGridIncrementalNet(gvCk, gvB0, gvTomorrow, gvTomorrow, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 0.0, new SmmDietCurveSeg(1400000.0, 0.75), 0.0),
-		0.75 * 1400000.0 + 0.25 * 4500.0 - 100000.0,
-		"2-Giant-Vein promotion credits +0.75*1.4M replacement GV2 + 0.25*4.5k - 100k when GV1 is mined today");
+		0.75 * 1400000.0 + 0.25 * 4500.0 - 100000.0, "2-GV promotion credits GV2");
 	// Signed rolloverBase when overdrunkTurns > rolloverGain + retained (40 - 60 = -20):
 	// B0(70)->50 vs Ck(90)->70 against 12000:70 credits +20*12k=+240k (-160k = +80k), NOT +90k (-70k).
 	DietSettings odSet = toySettings(4500); odSet.rolloverGain = 40; odSet.overdrunkTurns = 60;
 	DietPlan odPlan = new DietPlan(); odPlan.held = 0; odPlan.stopAt = 0;
-	near(smmDietRolloverBaseTurns(odPlan, odSet, true), -20.0, "signed rolloverBase preserves -20 overdrunk deficit");
+	near(smmDietRolloverBaseTurns(odPlan, odSet, true), -20.0, "signed finish rolloverBase -20");
+	near(smmDietRolloverBaseTurns(odPlan, odSet, false), 0.0, "non-finish rolloverBase clamps at 0");
 	SmmDietCurveSeg [int] odCurve = smmDietParseCurve("12000:70", 0.0);
 	SmmDietGridCandidate odB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, -20.0, 0.0);
 	SmmDietGridCandidate odCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 90.0, 160000.0, 0.0, 0.0, true, -20.0, 0.0);
@@ -1889,8 +1881,9 @@ void testNightcapPreflightAndMuseumCredits() {
 	string [string] intOpts = smmDietParseArgs("execute fillBase curve=12000:10 availturns=0 basevalue=4500 vaporopp=20000 vaporrubyturns=8 vaporrubyopp=50000 vaporrubycap=12 vapormallheadroom=30000 vapormallopp=20000");
 	SmmDietCurveArgs intCa = smmDietParseCurveArgs(intOpts, false);
 	check(intCa.baseVal == 4500.0 && intCa.vaporRubyTurns == 8 && intCa.vaporRubyOpp == 50000.0
-		&& intCa.vaporRubyCapRem == 12 && intCa.vaporMallHeadroom == 30000.0 && intCa.vaporMallOpp == 20000.0,
-		"parse curve/vapor args");
+		&& intCa.vaporRubyCapRem == 12 && intCa.vaporMallHeadroom == 30000.0 && intCa.vaporMallOpp == 20000.0
+		&& smmDietParseCurveArgs(smmDietParseArgs("availturns=-20"), false).availTurns == -20.0,
+		"parse curve/vapor/signed availturns args");
 	clear(dietConsumables);
 	DietItem intCheap = toy("Bee's Knees", 2, "booze", 0, 1, 0, 1000); intCheap.speakeasy = 1000;
 	DietItem intRich = toy("Sockdollager", 10, "booze", 0, 1, 0, 50000); intRich.speakeasy = 50000;
@@ -2018,7 +2011,14 @@ void testNightcapPreflightAndMuseumCredits() {
 	pass1ResPlan.rows[0] = toyRow("bottle of gin"); pass1ResPlan.parts[0, 4] = 1;
 	pass1ResPlan.rows[1] = toyRow("bottle of vodka"); pass1ResPlan.parts[1, 4] = 1;
 	pass1ResPlan.rows[2] = toyRow("bottle of rum"); pass1ResPlan.parts[2, 4] = 1;
-	int p1Count = smmDietUncachedFinishItems(pass1ResPlan, "spareNone");
+	boolean [item] p1Set = smmDietUncachedFinishItemSet(pass1ResPlan, "spareNone");
+	// Base-value preview adds a distinct Phase 4 nightcap item that vMaxPlan didn't include:
+	string [string] bpOpts = smmDietBasePreviewOpts(fbOpts, 4500.0);
+	clear(dietConsumables); clear(dtoSpecs); dtoSpecCount = 0;
+	smmDietAdd(toy("bottle of tequila", 5, "booze", 0, 1, 0, 1000));
+	DietPlan bpPlan = new DietPlan(); bpPlan.rows[0] = toyRow("bottle of tequila"); bpPlan.parts[0, 4] = 1;
+	foreach bit in smmDietUncachedFinishItemSet(bpPlan, "spareNone") p1Set[bit] = true;
+	int p1Count = count(p1Set);
 	clear(dietConsumables); clear(dtoSpecs); dtoSpecCount = 0; smmDietAdd(intCheap);
 	string badExecBlock = smmDietExecuteBlockReason(false, true, true, "", true, badWin, "", false);
 	boolean badUpdated = smmDietMaybeUpdateFinishReserveCount(p1Count, false, false, badExecBlock == "", true, false, smmDietGridExecutionError(badWin, ""), false, false);
@@ -2027,8 +2027,9 @@ void testNightcapPreflightAndMuseumCredits() {
 	int afterOkFinRes = smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220");
 	smmPGFixtureMode = prevP1Fix; smmPGDateOverride = prevP1Date;
 	clear(smmPGTestProps); foreach k, v in prevP1Props smmPGTestProps[k] = v;
-	check(p1Count == 3 && !badUpdated && afterBadFinRes == 7 && okUpdated && afterOkFinRes == 3 && contains_text(mainBody, "pass1FinishUncached"),
-		"Pass 1 captures Phase 4 uncached count before grid overwrites globals and persists only when valid");
+	check(p1Count == 4 && !smmDietOpt(bpOpts, "fillBase") && bpOpts["value"] == "4500"
+		&& !badUpdated && afterBadFinRes == 7 && okUpdated && afterOkFinRes == 4 && contains_text(mainBody, "smmDietBasePreviewOpts"),
+		"Pass 1 unions vMax and baseVal uncached Phase 4 items before grid mutates globals");
 	// Retained-winner dtoSpecs preservation when B0 wins and C13000 mutates dtoSpecs with different items/options:
 	DietSpec [int, int] retSpecs;
 	DietPlan [int] retPlans;

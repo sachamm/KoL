@@ -2307,12 +2307,16 @@ string smmDietVerifyCashAndBudget(float totalCost, float myMeat, float room) {
 	if (totalCost > max(0.0, room) + kDietEpsilon) return "over_budget";
 	return totalCost > max(0.0, myMeat) + kDietEpsilon ? "insufficient_meat" : "";
 }
-int smmDietUncachedFinishItems(DietPlan plan, string spareFn) {
+boolean [item] smmDietUncachedFinishItemSet(DietPlan plan, string spareFn) {
 	int [item] fullNeed = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn);
 	int [item] earlyNeed = smmDietTerminalNeedBuy(plan, 2, spareFn);
-	int uncached = 0;
-	foreach it, qty in fullNeed if (qty - (earlyNeed contains it ? earlyNeed[it] : 0) > 0 && smmPricegunCachedResponse(it) == "") uncached += 1;
+	boolean [item] uncached;
+	foreach it, qty in fullNeed if (qty - (earlyNeed contains it ? earlyNeed[it] : 0) > 0 && smmPricegunCachedResponse(it) == "") uncached[it] = true;
 	return uncached;
+}
+
+int smmDietUncachedFinishItems(DietPlan plan, string spareFn) {
+	return count(smmDietUncachedFinishItemSet(plan, spareFn));
 }
 
 float smmDietTerminalDirectCashCost(DietPlan plan, int lastPhase, string spareFn) {
@@ -4248,11 +4252,12 @@ SmmDietSpendDown smmDietFinishSpendDown(int held, int stopAt, boolean finish, fl
 	return new SmmDietSpendDown(s, hTurns, afterHallow - s);
 }
 
-// Signed non-diet adventures entering tomorrow before this plan's rollover turns
-// (rolloverGain - overdrunkTurns + retained); clamped only after adding rolloverTurns.
+// Non-diet adventures entering tomorrow before rollover turns: signed at finish
+// (clamped after adding rolloverTurns); non-negative before finish when retained is unknown.
 float smmDietRolloverBaseTurns(DietPlan plan, DietSettings settings, boolean finish, float hallowFloor, int maxBlocks) {
 	SmmDietSpendDown sd = smmDietFinishSpendDown(plan.held, plan.stopAt, finish, hallowFloor, maxBlocks);
-	return to_float(settings.rolloverGain - settings.overdrunkTurns + sd.retained);
+	int raw = settings.rolloverGain - settings.overdrunkTurns + sd.retained;
+	return to_float(finish ? raw : max(0, raw));
 }
 
 float smmDietRolloverBaseTurns(DietPlan plan, DietSettings settings, boolean finish) {
@@ -4540,6 +4545,16 @@ string [string] smmDietShortlistPreviewOpts(string [string] opts, float baseVal)
 	return vMaxOpts;
 }
 
+string [string] smmDietBasePreviewOpts(string [string] opts, float baseVal) {
+	string [string] bOpts;
+	foreach k, v in opts bOpts[k] = v;
+	remove bOpts["fillBase"];
+	remove bOpts["meatdrop"];
+	remove bOpts["effectvalue"];
+	bOpts["value"] = to_string(round(baseVal));
+	return bOpts;
+}
+
 string smmDietMuseumExecuteBlock(string museumErr, boolean executing) {
 	if (museumErr == "" || !executing) return "";
 	return museumErr;
@@ -4622,21 +4637,31 @@ void smmDietMainBody(string [string] opts) {
 		float todayFallback = finish ? baseVal : max(baseVal, hallowFloor);
 		float rolloverFallback = baseVal;
 
-		// Pass 1: bounded nightcap-first prefetch at V_max = 13000 (execute/turngen stage finishReserve).
+		// Pass 1: bounded nightcap-first prefetch (V_max=13000 + baseVal union for finishReserve).
 		if (smmDietPass1Eligible(executing, refreshFn, smmDietMuseumCreditError)) {
 			string [string] vMaxOpts = smmDietShortlistPreviewOpts(opts, baseVal);
 			DietSettings vMaxS = smmDietInitSettings(vMaxOpts, overdrunkNow);
 			smmDietBuildConsumables(vMaxS.excluded, vMaxS.luckyWanted, vMaxS.effectRates, smmDietAllowRolloverEffectBonus(vMaxS), vMaxS.organs[2], vMaxS.organs[0], vMaxS.organs[1]);
 			DietPlan vMaxPlan = smmDietPlanDay(vMaxS, finish);
+			int pass1Lim = smmDietPass1ShortlistLimit(finish, smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), smmPGDay()), smmPGTierUsedToday(kSmmPGFinishUsedKey));
+			int p1Fetched = 0;
 			if (room > 0.0) {
-				int pass1Lim = smmDietPass1ShortlistLimit(finish, smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), smmPGDay()), smmPGTierUsedToday(kSmmPGFinishUsedKey));
 				item [int] shortlist = smmDietSelectShortlist(vMaxPlan, pass1Lim, "smmDietSpareLive");
-				foreach si, sit in shortlist {
-					string fetched = smmPricegunResponse(sit);
-				}
+				foreach si, sit in shortlist { string fetched = smmPricegunResponse(sit); p1Fetched += 1; }
 			}
 			if (!finish) {
-				pass1FinishUncached = smmDietUncachedFinishItems(vMaxPlan, "smmDietSpareLive");
+				boolean [item] p1Uncached = smmDietUncachedFinishItemSet(vMaxPlan, "smmDietSpareLive");
+				string [string] basePrevOpts = smmDietBasePreviewOpts(opts, baseVal);
+				DietSettings basePrevS = smmDietInitSettings(basePrevOpts, overdrunkNow);
+				smmDietBuildConsumables(basePrevS.excluded, basePrevS.luckyWanted, basePrevS.effectRates, smmDietAllowRolloverEffectBonus(basePrevS), basePrevS.organs[2], basePrevS.organs[0], basePrevS.organs[1]);
+				DietPlan basePrevPlan = smmDietPlanDay(basePrevS, false);
+				if (room > 0.0 && p1Fetched < pass1Lim) {
+					item [int] baseShort = smmDietSelectShortlist(basePrevPlan, pass1Lim - p1Fetched, "smmDietSpareLive");
+					foreach bsi, bsit in baseShort { string bfetched = smmPricegunResponse(bsit); }
+				}
+				foreach bit in smmDietUncachedFinishItemSet(basePrevPlan, "smmDietSpareLive") p1Uncached[bit] = true;
+				foreach uit in p1Uncached if (smmPricegunCachedResponse(uit) != "") remove p1Uncached[uit];
+				pass1FinishUncached = count(p1Uncached);
 				pass1FillBase = vMaxS.fillBase;
 			}
 		}
@@ -4681,7 +4706,8 @@ void smmDietMainBody(string [string] opts) {
 				gPlan = gFit.plan;
 				string gErr = smmDietVerifyPlanTerminal(gPlan, gSet, targetPhase, room, true, "smmDietSpareLive");
 				SmmDietSpendDown gSd = smmDietFinishSpendDown(gPlan.held, gPlan.stopAt, finish, finishHallowFloor, finishHallowBlocks);
-				float gRollBase = to_float(gSet.rolloverGain - gSet.overdrunkTurns + gSd.retained);
+				int gRawBase = gSet.rolloverGain - gSet.overdrunkTurns + gSd.retained;
+				float gRollBase = to_float(finish ? gRawBase : max(0, gRawBase));
 				float gTodayTurns = smmDietPlanTodayTurns(gPlan);
 				float gAllTurns = smmDietPlanTotalTurns(gPlan, kSmmDietLastPhase);
 				float gLateTurns = max(0.0, gAllTurns - gTodayTurns);
