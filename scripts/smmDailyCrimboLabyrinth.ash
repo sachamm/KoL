@@ -2730,6 +2730,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (!smmDCLFight(rooms[pick], macro)) return;
 		smmDCLPool();
 	}
+	if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
 	smmDLog(task, "NOTE", "labyrinth turns today: " + smmDCLSpent());
 	} finally {
 		if (count(batchDeferred) > 0) smmDCLDeferBatch(batchDeferred);

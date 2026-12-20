@@ -953,11 +953,13 @@ void smmDTGarboFinal() {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
-	if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
-	if (smmDStopRun != "" || smmDTaskProblem != "") return;
-	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
-		smmDLog("garbo.final", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
-		return;
+	if (smmDCLSpendDownEligible()) {
+		if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
+		if (smmDStopRun != "" || smmDTaskProblem != "") return;
+		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+			smmDLog("garbo.final", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
+			return;
+		}
 	}
 	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(stopAt, smmDSetting("garboArgs")));
 }

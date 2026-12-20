@@ -4526,6 +4526,10 @@ float smmDietPlanNonAdvBenefit(DietPlan plan, int lastPhase, float [string] cons
 	return smmDietPlanNonAdvBenefit(plan, lastPhase, consistentRates, pvpValue, dietSemirareValue, fallbackAdv);
 }
 
+boolean smmDietPass1Eligible(boolean executing, string refreshFn, string museumCreditErr) {
+	return executing && refreshFn != "" && museumCreditErr == "";
+}
+
 string [string] smmDietShortlistPreviewOpts(string [string] opts, float baseVal) {
 	string [string] vMaxOpts;
 	foreach k, v in opts vMaxOpts[k] = v;
@@ -4618,8 +4622,8 @@ void smmDietMainBody(string [string] opts) {
 		float todayFallback = finish ? baseVal : max(baseVal, hallowFloor);
 		float rolloverFallback = baseVal;
 
-		// Pass 1: bounded nightcap-first prefetch at V_max = 13000 (execute stages finishReserve).
-		if ((finish || smmDietOpt(opts, "execute")) && refreshFn != "" && smmDietMuseumCreditError == "") {
+		// Pass 1: bounded nightcap-first prefetch at V_max = 13000 (execute/turngen stage finishReserve).
+		if (smmDietPass1Eligible(executing, refreshFn, smmDietMuseumCreditError)) {
 			string [string] vMaxOpts = smmDietShortlistPreviewOpts(opts, baseVal);
 			DietSettings vMaxS = smmDietInitSettings(vMaxOpts, overdrunkNow);
 			smmDietBuildConsumables(vMaxS.excluded, vMaxS.luckyWanted, vMaxS.effectRates, smmDietAllowRolloverEffectBonus(vMaxS), vMaxS.organs[2], vMaxS.organs[0], vMaxS.organs[1]);

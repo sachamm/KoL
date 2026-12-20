@@ -1873,6 +1873,12 @@ void testNightcapPreflightAndMuseumCredits() {
 	near(smmDietCandidateVaporOpp(0.0, -1, 0.0, -1, 10000.0, 20000.0, 0.0, 10.0, 10000.0), 20000.0, "10k cash <= 10k headroom");
 	near(smmDietCandidateVaporOpp(0.0, 0, 15000.0, 50, -1.0, 0.0, -5.0, 0.0, 0.0), 0.0, "deep deficit blocks rubies retry");
 	near(smmDietCandidateVaporOpp(0.0, 0, 15000.0, 50, -1.0, 0.0, -3.0, 0.0, 0.0), 15000.0, "partial deficit allows rubies retry");
+	check(smmDietPass1Eligible(true, "smmDietRefreshPlanPrices", "")
+		&& !smmDietPass1Eligible(false, "smmDietRefreshPlanPrices", "")
+		&& !smmDietPass1Eligible(true, "", "")
+		&& !smmDietPass1Eligible(true, "smmDietRefreshPlanPrices", "err")
+		&& contains_text(mainBody, "smmDietPass1Eligible(executing,"),
+		"Pass 1 prefetch runs for all executing modes including turngen/turngen fillBase");
 	check(smmDietPass1ShortlistLimit(false, 5, 5) == 8
 		&& smmDietPass1ShortlistLimit(true, 10, 0) == 8
 		&& smmDietPass1ShortlistLimit(true, 5, 0) == 5

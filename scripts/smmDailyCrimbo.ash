@@ -230,8 +230,7 @@ boolean smmDCIsGem(string name) {
 		|| name == "Hell emerald" || name == "Hell hematite" || name == "Hell amethyst";
 }
 
-// Realizable market value of chicken vapor: capped at live mall_price when > 0
-// because an owned or ruby-minted copy cannot be resold above the lowest live listing.
+// Realizable market value of chicken vapor: live mall_price when > 0, else dcVal.
 float smmDCVaporMarketValue(float dcVal, int livePrice) {
 	return livePrice > 0 ? livePrice.to_float() : max(0.0, dcVal);
 }
