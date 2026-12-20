@@ -123,8 +123,8 @@ boolean smmDCGrimoireApproved(string book, string okList) {
 boolean smmDCGluttonyBuyEligible(boolean known, boolean haveSkill, int available, int spareAmethyst, float amethystVal, int mallPrice) {
 	if (!known || haveSkill || available != 0) return false;
 	if (spareAmethyst < kSmmDCGluttonyAmethysts) return false;
-	if (amethystVal <= 0.0) return false;
-	return mallPrice <= 0 || kSmmDCGluttonyAmethysts * amethystVal <= mallPrice;
+	if (amethystVal <= 0.0 || mallPrice <= 0) return false;
+	return kSmmDCGluttonyAmethysts * amethystVal <= mallPrice;
 }
 
 // Cap Display Case deposit for unread Grimoires so at least copy #1 always
@@ -377,6 +377,12 @@ void smmDCApproveGrimoireRead(string bookName) {
 	else if (!smmDCGrimoireApproved(bookName, existing)) smmDSet(kSmmDCGrimoiresOkKey, existing + "|" + bookName);
 }
 
+// Consume buy approval immediately before invoking buy() so an aborted or
+// interrupted purchase never retains "true" for a subsequent retry.
+void smmDCBeginGluttonyPurchase() {
+	smmDSet(kSmmDCBuyGluttonyKey, "false");
+}
+
 // Persist post-purchase approval state: only grant read approval after a
 // verified exact 1,000-amethyst purchase; revoke buy approval on any failure
 // so a broken craft is never retried or auto-read later the same day.
@@ -436,6 +442,7 @@ void smmDCReadGrimoires() {
 			}
 			int beforeBook = item_amount(book);
 			int beforeGem = item_amount(amethyst);
+			smmDCBeginGluttonyPurchase();
 			boolean bought = buy(store, 1, book);
 			int afterBook = item_amount(book);
 			int afterGem = item_amount(amethyst);

@@ -382,7 +382,7 @@ void main() {
 	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
 	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");
 	check(smmDCGluttonyBuyEligible(true, false, 0, 1000, 775.0, 1000000), "Gluttony buy eligible when skill unknown, 0 held, >= 1,000 spare amethysts, and 1000*val <= mall");
-	check(smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, 0), "Gluttony buy eligible when mall unavailable and spare amethysts >= 1,000");
+	check(!smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, 0) && !smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, -1), "Gluttony buy refuses when mall quote is unavailable (<= 0)");
 	check(!smmDCGluttonyBuyEligible(false, false, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when KoLmafia does not know item/skill");
 	check(!smmDCGluttonyBuyEligible(true, true, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when Gluttony Enthusiast is already known");
 	check(!smmDCGluttonyBuyEligible(true, false, 1, 1000, 775.0, 1000000), "Gluttony buy refuses when copy #1 is already available (in inventory/storage/closet)");
@@ -518,6 +518,14 @@ void main() {
 	check(!smmDCSettleGluttonyPurchase(false) && smmDGet(kSmmDCBuyGluttonyKey) == "false"
 		&& smmDGet(kSmmDCGrimoiresOkKey) == "Grimoire of Wrath",
 		"failed Gluttony purchase revokes buy approval without disturbing already-approved other grimoires");
+	// Interrupted purchase (abort during buy() before settlement): pre-buy clear prevents retry and never grants read approval
+	smmDSet(kSmmDCBuyGluttonyKey, "true");
+	smmDSet(kSmmDCGrimoiresOkKey, "");
+	smmDCBeginGluttonyPurchase();
+	check(smmDGet(kSmmDCBuyGluttonyKey) == "false" && smmDGet(kSmmDCGrimoiresOkKey) == ""
+		&& !smmDCGrimoireApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey))
+		&& !smmDCGluttonyBuyApproved(),
+		"pre-buy approval consumption ensures an interrupted/aborted buy() never retries or auto-reads Gluttony");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");
