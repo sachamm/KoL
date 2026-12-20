@@ -1260,12 +1260,20 @@ string smmDCLTomorrowCurveFrom(SmmDCLPile [int] piles, float stopFloor, int crim
 
 string smmDCLTomorrowCurveNow() {
 	if (!smmDCLTomorrowValuationEligible()) return "";
-	// Giant Veins reset daily at rollover, so tomorrow's curve uses giantUsed=false
-	// even after today's Giant Vein has been collected.
+	// The account's once-per-day Giant Vein limit resets at rollover, so tomorrow's
+	// curve uses giantUsed=false to keep remaining unspent Giant Veins on the map
+	// eligible even after today's Giant Vein was mined (while the already-mined
+	// coordinate itself stays spent/invalidated on the shared world map).
 	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false);
 	if (count(piles) == 0) return "";
 	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
 	return smmDCLTomorrowCurveFrom(piles, floorVal, smmDCTurns());
+}
+
+// Valuation of +5 deferred vapor adventures on normal labyrinth target exhaustion
+// (no worthwhile piles, veins, or rooms left): all 5 turns flow to fallbackTurnVal.
+float smmDCLDeferredVaporFallbackValue(float fallbackTurnVal) {
+	return kSmmDCVaporAdventures * max(0.0, fallbackTurnVal);
 }
 
 // Compute sum of top min(kSmmDCVaporAdventures, capRemaining) remaining
@@ -1342,7 +1350,7 @@ float smmDCLDeferredVaporValue(SmmDCLPile [int] piles, int startIdx, int capRema
 // / vapormallheadroom+vapormallopp) so owned/mall sources are never penalized by expensive rubies
 // and deferred ruby vapor enforces both supplying-pile reachability and remaining run cap.
 string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
-		int baseTurnValue, string curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
+		int baseTurnValue, string curve, string todayCurve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
 		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp) {
 	if (!activeDay) return "";
 	if (isFinish && !continuesTomorrow) return "";
@@ -1350,7 +1358,10 @@ string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean c
 	string out = " effectvalue=" + baseVal + " meatdrop=0";
 	if (curve != "") {
 		out += " curve=" + curve + " availturns=" + availTurns + " basevalue=" + baseVal;
-		if (isFinish && continuesTomorrow) out += " rollovercurve=1";
+		if (isFinish && continuesTomorrow) {
+			out += " rollovercurve=1";
+			if (todayCurve != "") out += " todaycurve=" + todayCurve;
+		}
 		if (hallowPerAdv > 0 && !isFinish) out += " hallowfloor=" + hallowPerAdv;
 		boolean hasReady = vaporReadyOpp > 0.0;
 		boolean hasRuby = vaporRubyTurns >= 0 && vaporRubyOpp > 0.0 && vaporRubyCapRem != 0;
@@ -1370,6 +1381,13 @@ string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean c
 		}
 	}
 	return out;
+}
+
+string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
+		int baseTurnValue, string curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
+		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp) {
+	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, "", availTurns,
+		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp);
 }
 
 string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
@@ -1401,7 +1419,8 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 		if (!cont || !smmDCLTomorrowValuationEligible()) return "";
 		string tCurve = smmDCLTomorrowCurveNow();
 		if (tCurve == "") return "";
-		return smmDCDietValuationArgsFrom(true, true, true, smmDCTurnValue(), tCurve, availTurns,
+		string todayCurve = smmDCLCurveNow();
+		return smmDCDietValuationArgsFrom(true, true, true, smmDCTurnValue(), tCurve, todayCurve, availTurns,
 			0.0, 0, -1, 0.0, -1, -1, 0.0);
 	}
 	if (!smmDCLDietValuationEligible()) return "";
@@ -2465,6 +2484,18 @@ float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, stri
 		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey);
 }
 
+// On normal target-exhaustion exits with spare adventures remaining, still
+// evaluate the deferred rubies-only vapor retry at fallback turn value so
+// profitable exchanges (e.g. cheap rubies or Halloween fallback) are not skipped.
+boolean smmDCLTryDeferredVaporOnExhaustion(string epoch, boolean bounded, boolean vaporRetried) {
+	if (vaporRetried || bounded
+			|| smmDGet(kSmmDCVaporDeferredKey) != epoch || smmDGet(kSmmDCVaporRetryDoneKey) == epoch
+			|| get_property("_chickenVaporUsed") == "true") return false;
+	float fallback5 = smmDCLDeferredVaporFallbackValue(smmDCEffectiveTurnValue().to_float());
+	if (fallback5 <= 0.0) return false;
+	return smmDCVaporRetryDeferred(fallback5);
+}
+
 void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	string macro = smmDCLMacro();
 	if (!smmDCLMacroOk(macro)) {
@@ -2664,6 +2695,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		}
 		SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
 		if (count(rooms) == 0) {
+			if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
 			if (!bounded) smmDCLStop("every vein is mined and no eligible room is left", false);
 			return;
 		}
@@ -2671,10 +2703,12 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		foreach i, room in rooms values[i] = smmDCLValueOf(room);
 		int pick = smmDCLPick(rooms, values);
 		if (pick < 0) {
+			if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
 			if (!bounded) smmDCLStop("no room left under its daily cap that this character can fight in", false);
 			return;
 		}
 		if (values[pick] < stopFloor) {
+			if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
 			if (!bounded) smmDCLStop("the best room (" + rooms[pick].name + ") is worth " + values[pick].to_int() + " a fight, under " + stopFloor, false);
 			return;
 		}

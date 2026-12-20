@@ -1864,15 +1864,24 @@ void testNightcapPreflightAndMuseumCredits() {
 	near(smmDietFinishSpendDownTurns(spCk, true), 30.0, "finish C_k spendDown = 100 - 70 = 30");
 	near(smmDietFinishSpendDownTurns(spCk, false), 0.0, "non-finish spendDown is always 0");
 	SmmDietCurveSeg [int] capCurve = smmDietParseCurve("12000:200", 0.0);
+	SmmDietCurveSeg [int] noTodayCurve;
+	SmmDietCurveSeg [int] liveTodayCurve = smmDietParseCurve("12000:30", 0.0);
+	SmmDietCurveSeg [int] partTodayCurve = smmDietParseCurve("12000:15", 0.0);
 	SmmDietGridCandidate [int] gcCap;
 	gcCap[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true,
 		smmDietRolloverBaseTurns(spB0, spSet, true), smmDietFinishSpendDownTurns(spB0, true));
 	gcCap[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 90.0, 160000.0, 0.0, 0.0, true,
 		smmDietRolloverBaseTurns(spCk, spSet, true), smmDietFinishSpendDownTurns(spCk, true));
-	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -70000.0,
-		"160k nightcap upgrade displacing 20 held turns at 200-adv cap earns +90k today fallback (-70k net), not +240k tomorrow curve");
-	check(smmDietPickGridWinner(gcCap, capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 0,
-		"per-candidate retained-adventure cursor keeps B0 ahead of 160k upgrade that only displaces held turns");
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], noTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -70000.0,
+		"exhausted today labyrinth: 160k nightcap upgrade displacing 20 held turns at 200-adv cap earns +90k today fallback (-70k net)");
+	check(smmDietPickGridWinner(gcCap, noTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 0,
+		"exhausted today labyrinth keeps B0 ahead of 160k upgrade that only displaces held turns");
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), 80000.0,
+		"still-executable today labyrinth (12000:30): +20 displaced spend-down turns earn +240k today (+80k net vs 160k)");
+	check(smmDietPickGridWinner(gcCap, liveTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 1,
+		"still-executable today labyrinth lets C6500 win when displaced spend-down enters today's 12k curve");
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], partTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -32500.0,
+		"partial today labyrinth (12000:15): 5 displaced turns earn 12k (+60k) + 15 fallback (+67.5k) - 160k = -32.5k");
 	// Straddle case (80 held): B0 retains 80 (190 tomorrow, 0 spendDown), C_k retains 70 (200 tomorrow, 10 spendDown):
 	// +10 tomorrow @ 12k (+120k) + 10 today fallback @ 4.5k (+45k) - 160k = +5,000 -> C_k wins.
 	spB0.held = 80; spCk.held = 80;
@@ -1881,16 +1890,29 @@ void testNightcapPreflightAndMuseumCredits() {
 		smmDietRolloverBaseTurns(spB0, spSet, true), smmDietFinishSpendDownTurns(spB0, true));
 	gcStraddle[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 90.0, 160000.0, 0.0, 0.0, true,
 		smmDietRolloverBaseTurns(spCk, spSet, true), smmDietFinishSpendDownTurns(spCk, true));
-	near(smmDietGridIncrementalNet(gcStraddle[1], gcStraddle[0], capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), 5000.0,
+	near(smmDietGridIncrementalNet(gcStraddle[1], gcStraddle[0], noTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), 5000.0,
 		"straddling 80 held turns credits +10 tomorrow @ 12k and +10 today spend-down @ 4.5k (+165k - 160k = +5k)");
-	check(smmDietPickGridWinner(gcStraddle, capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 1,
+	check(smmDietPickGridWinner(gcStraddle, noTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 1,
 		"straddling 80 held turns lets C6500 win when 10 extra tomorrow turns + 10 spend-down turns exceed 160k");
 	// Zero rolloverBase asymmetry: B0 retains 10 (rollBase=10, spendDown=0), C_k retains 0 (rollBase=0, spendDown=10)
 	SmmDietGridCandidate [int] gcZeroRb;
 	gcZeroRb[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 10.0, 0.0);
 	gcZeroRb[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 80.0, 50000.0, 0.0, 0.0, true, 0.0, 10.0);
-	near(smmDietGridIncrementalNet(gcZeroRb[1], gcZeroRb[0], capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -5000.0,
+	near(smmDietGridIncrementalNet(gcZeroRb[1], gcZeroRb[0], noTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -5000.0,
 		"candidate with rolloverBase=0 vs B0 rolloverBase=10 scores 0 tomorrow delta + 10*4.5k spend-down - 50k = -5k");
+	// Full-plan mall vapor affordability: 30k available cash (10k headroom after 20k vapor), 5k Phase 1 + 25k later = 30k total > 10k headroom -> 0 mall vapor credit
+	near(smmDietCandidateVaporOpp(0.0, -1, 0.0, -1, 10000.0, 20000.0, 0.0, 10.0, 30000.0), 0.0,
+		"full-plan cash (30k) exceeding 10k vapor mall headroom cannot credit 20k mall vapor alongside full plan");
+	near(smmDietCandidateVaporOpp(0.0, -1, 0.0, -1, 10000.0, 20000.0, 0.0, 10.0, 10000.0), 20000.0,
+		"full-plan cash (10k) within 10k vapor mall headroom credits 20k mall vapor");
+	// Cumulative Pass-1 shortlist prefetch limit across execute and repeated finish preflights
+	check(smmDietPass1ShortlistLimit(false, 5, 5) == 8
+		&& smmDietPass1ShortlistLimit(true, 10, 0) == 8
+		&& smmDietPass1ShortlistLimit(true, 5, 0) == 5
+		&& smmDietPass1ShortlistLimit(true, 5, 3) == 2
+		&& smmDietPass1ShortlistLimit(true, 5, 5) == 0
+		&& smmDietPass1ShortlistLimit(true, 5, 8) == 0,
+		"smmDietPass1ShortlistLimit gives execute 8 and cumulatively bounds repeated finish preflights to unused finishReserve");
 	// End-to-end integration fixture: parse args -> parse curve/vapor args -> plan & validate candidates -> pick winner -> rebuild -> execution decision
 	string [string] intOpts = smmDietParseArgs("execute fillBase curve=12000:10 availturns=0 basevalue=4500 vaporopp=20000 vaporrubyturns=8 vaporrubyopp=50000 vaporrubycap=12 vapormallheadroom=30000 vapormallopp=20000");
 	SmmDietCurveArgs intCa = smmDietParseCurveArgs(intOpts, false);
@@ -2030,8 +2052,9 @@ void testNightcapPreflightAndMuseumCredits() {
 	clear(smmPGTestProps); foreach k, v in prevP1Props smmPGTestProps[k] = v;
 	check(!badUpdated && afterBadFinRes == 7 && !contains_text(mainBody, "pass1UpdatedFinishReserve"),
 		"entirely invalid grid preserves existing _smm.pricegun.finishReserve without premature Pass 1 overwrite");
-	check(contains_text(mainBody, "smmDietGridExecutionError(") && contains_text(mainBody, "smmDietExecuteBlockReason("),
-		"smmDietMainBody routes grid failure and execution blocking through explicit fail-closed helpers");
+	check(contains_text(mainBody, "smmDietGridExecutionError(") && contains_text(mainBody, "smmDietExecuteBlockReason(")
+		&& contains_text(mainBody, "smmDietPass1ShortlistLimit(") && !contains_text(mainBody, "gPreCash"),
+		"smmDietMainBody routes grid failure, execution blocking, cumulative finish prefetch limit, and full-plan vapor cash checks cleanly");
 }
 
 void main() {

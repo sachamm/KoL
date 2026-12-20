@@ -677,18 +677,19 @@ void main() {
 	string ownedArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", 0, 25000.0, 0, -1, 0.0, -1, -1, 0.0);
 	check(ownedArgs.contains_text("vaporopp=25000") && ownedArgs.contains_text("vaporready=1") && ownedArgs.contains_text("vaporreadyopp=25000"),
 		"owned vapor emits vaporreadyopp without ruby inflation");
-	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
-	check(finHallowArgs.contains_text("rollovercurve=1") && !finHallowArgs.contains_text("hallowfloor="),
-		"diet.finish with crimboContinuesTomorrow never leaks today's hallowfloor into tomorrow's nightcap");
+	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", "12000:25", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
+	check(finHallowArgs.contains_text("rollovercurve=1") && finHallowArgs.contains_text("todaycurve=12000:25") && !finHallowArgs.contains_text("hallowfloor="),
+		"diet.finish with crimboContinuesTomorrow emits separate todaycurve= for executable spend-down without leaking hallowfloor");
 	// Opted-in finish after daily cap exhaustion still builds tomorrow's rollover curve independently of today's cap/stop;
-	// collecting today's Giant Vein excludes it from today's piles but keeps tomorrow's Giant Vein eligible (daily reset).
+	// collecting one Giant Vein (50,50) invalidates that spent coordinate while tomorrow's giantUsed=false restores remaining unspent Giant Veins (60,60).
 	check(!smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 500, 500)
 		&& smmDCLTomorrowValuationEligibleFrom(true, true, "on", true, true, true)
 		&& !smmDCLTomorrowValuationEligibleFrom(true, false, "on", true, true, true)
 		&& smmDCLTomorrowCurveFrom(cPiles, 5175.0, 50) == "12000:1.5",
 		"crimboContinuesTomorrow finish keeps tomorrow's rollover curve available even after today's daily cap is exhausted");
 	SmmDCLMapRow [string] giantRows;
-	giantRows["50,50"] = new SmmDCLMapRow(1, 50, 50, 70.7, "hot", "gv", "The Gv", "gembonanza", "A Giant Vein", false, false, false);
+	giantRows["50,50"] = new SmmDCLMapRow(1, 50, 50, 70.7, "hot", "gv", "The Gv", "gembonanza", "A Giant Vein", true, false, false);
+	giantRows["60,60"] = new SmmDCLMapRow(2, 60, 60, 84.8, "hot", "gv2", "The Gv2", "gembonanza", "A Giant Vein", false, false, false);
 	float [string] gvVals = {"hot": 3000.0};
 	SmmDCLPile [int] todayAfterGiant = smmDCLPilesFrom(giantRows, true, gvVals);
 	SmmDCLPile [int] tomorrowAfterGiant = smmDCLPilesFrom(giantRows, false, gvVals);
@@ -697,7 +698,7 @@ void main() {
 	string savedMapStatus = smmDGet("_smm.crimbo.mapStatus");
 	boolean savedMapLoaded = smmDCLMapLoaded;
 	clear(smmDCLMapCache);
-	smmDCLMapCache["50,50"] = giantRows["50,50"];
+	smmDCLMapCache["60,60"] = giantRows["60,60"]; // 50,50 was already mined/invalidated today; 60,60 remains unspent
 	smmDCLMapLoaded = true;
 	smmDSet(kSmmDCLGiantKey, "true");
 	smmDSet("_smm.crimbo.mapEpoch", smmDEpoch());
@@ -711,10 +712,10 @@ void main() {
 	smmDCLMapLoaded = savedMapLoaded;
 	clear(smmDCLMapCache);
 	clear(smmDCLGemValues);
-	check(count(todayAfterGiant) == 0 && count(tomorrowAfterGiant) == 1
-		&& count(cachedToday) == 0 && count(cachedTomorrow) == 1
+	check(count(todayAfterGiant) == 0 && count(tomorrowAfterGiant) == 1 && tomorrowAfterGiant[0].pos == "60,60"
+		&& count(cachedToday) == 0 && count(cachedTomorrow) == 1 && cachedTomorrow[0].pos == "60,60"
 		&& smmDCLTomorrowCurveFrom(cachedTomorrow, 5175.0, 50) != "",
-		"smmDCLCachedPilesForDay(false) / smmDCLTomorrowCurveNow retains tomorrow's Giant Vein even after today's Giant Vein is collected");
+		"smmDCLCachedPilesForDay(false) keeps spent 50,50 excluded while restoring remaining unspent Giant Vein 60,60 for tomorrow");
 	// Deferred vapor excludes same-pass smmDCLPileShort resistance-short piles
 	float [string] shortMap;
 	shortMap["hot"] = 140.0;
@@ -761,6 +762,17 @@ void main() {
 		&& round(smmDCLDeferredVaporValue(defPiles, 0, partDefUsable, 5175.0, 4500.0, noShort)) == 2 * 12000 + 3 * 4500
 		&& round(smmDCLDeferredVaporValue(defPiles, 0, zeroDefUsable, 5175.0, 4500.0, noShort)) == 5 * 12000,
 		"deferred vapor skips full reserve deficit (0.0) and prices partial deficit as usable lab turns + fallback turns");
+	// Target-exhaustion deferred vapor retry with spare adventures and no profitable rooms:
+	// evaluates all 5 turns at fallbackTurnVal (22,500 at 4.5k; 50,000 at 10k Halloween) against max(rubyOpp, vaporMarket).
+	float exhaustBarf = smmDCLDeferredVaporFallbackValue(4500.0);
+	float exhaustHallow = smmDCLDeferredVaporFallbackValue(10000.0);
+	string labCode = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	check(round(exhaustBarf) == 22500 && round(exhaustHallow) == 50000
+		&& smmDCVaporWorth(exhaustBarf, 15000.0, 18000.0)
+		&& !smmDCVaporWorth(exhaustBarf, 15000.0, 28743.0)
+		&& smmDCVaporWorth(exhaustHallow, 15000.0, 28743.0)
+		&& contains_text(labCode, "smmDCLTryDeferredVaporOnExhaustion("),
+		"normal target-exhaustion exits with spare adventures evaluate deferred vapor at 5*fallbackTurnVal");
 	clear(smmDCLMapCache);
 	// Diet valuation predicate separates day-wide budget guard from remaining-labyrinth effect valuation
 	check(smmDCLDietValuationEligibleFrom(true, true)
