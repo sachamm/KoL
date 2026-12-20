@@ -733,8 +733,20 @@ void smmDTGarboRun(string task, string command) {
 // On Halloween garbo also leaves the turns the halloween task spends on
 // trick-or-treat blocks (smmDailyHalloween.ash): its last Barf turns are worth
 // less than a block.
+// On a Crimbo-first labyrinth day (issue #379) garbo also gets nobarf: it
+// burns the free fights and the day's no-turn value and leaves every turn,
+// the labyrinth spends what beats the turn value, and garbo.final (without
+// nobarf) spends the rest in Barf Mountain.
+string smmDTGarboArgsWithNoBarf(string args, boolean noBarf) {
+	if (!noBarf) return args;
+	foreach i, word in args.to_lower_case().split_string("\\s+") if (word == "nobarf") return args;
+	return args + (args == "" ? "" : " ") + "nobarf";
+}
 void smmDTGarbo() {
-	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + smmDCGarboExtraNow(smmDHGarboLeave()), smmDSetting("garboArgs")));
+	int extra = smmDCGarboExtraNow(smmDHGarboLeave());
+	boolean noBarf = smmDCLabyrinthDay(); // after smmDCGarboExtraNow, which loads today's map
+	if (noBarf) smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth spends the turns that beat the turn value and garbo.final the rest");
+	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + extra, smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf)));
 }
 
 // ---------------------------------------------------------------------------

@@ -295,6 +295,21 @@ void main() {
 		check(t.mode_plan == "on" && t.mode_legacy == "off", id + ": on in the plan profile only");
 	}
 	check(smmDSettingInt("crimboTurns") == 50 && smmDSettingInt("crimboGarboTurns") == 75 && smmDSettingInt("crimboStopValue") == 5175 && smmDSettingInt("crimboHpFloor") == 1600, "the plan's numbers are the defaults");
+	// #379: Crimbo-first is the default; the labyrinth's cap is lifted and garbo keeps nothing
+	check(smmDSettingBool("crimboFirst"), "crimboFirst is on by default (Sacha, 2026-12-19)");
+	check(smmDCTurns() == kSmmDCFirstTurns && smmDCGarboKeep() == 0, "crimboFirst: no labyrinth cap of its own, garbo keeps no turns");
+	check(smmDCTurnsFrom(false, 50) == 50 && smmDCGarboKeepFrom(false, 75) == 75, "crimboFirst off: crimboTurns and crimboGarboTurns as set");
+	check(smmDCGarboLeave(true, true, false, 3, 391, 1, smmDCGarboKeepFrom(true, 75), 0, smmDCLCap(smmDCTurnsFrom(true, 50), 0, 380)) == 390, "crimboFirst: garbo leaves every turn but garboLeaveTurns");
+	check(smmDTGarboArgsWithNoBarf("", true) == "nobarf" && smmDTGarboArgsWithNoBarf("nodiet", true) == "nodiet nobarf", "Crimbo-first garbo gets nobarf");
+	check(smmDTGarboArgsWithNoBarf("NoBarf", true) == "NoBarf" && smmDTGarboArgsWithNoBarf("x", false) == "x", "never twice, and only on a labyrinth day");
+	check(smmDCLabyrinthDayFrom(true, true, true, "true", "", 5), "labyrinth day: nobarf whatever the pre-garbo adventure count");
+	check(!smmDCLabyrinthDayFrom(false, true, true, "true", "", 5) && !smmDCLabyrinthDayFrom(true, true, true, "", "", 5)
+		&& !smmDCLabyrinthDayFrom(true, true, true, "true", "lost a fight", 5) && !smmDCLabyrinthDayFrom(true, true, true, "true", "", 0)
+		&& !smmDCLabyrinthDayFrom(true, true, false, "true", "", 5) && !smmDCLabyrinthDayFrom(true, false, true, "true", "", 5),
+		"no nobarf when crimboFirst is off, no yes, stopped, nothing to do, task done or zone unknown");
+	smmDSet(kSmmDCLLeaveKey, "3");
+	check(smmDCLLeaveNow() == smmDCLCapNow(), "crimboFirst: the labyrinth is not capped to garbo's pre-run snapshot");
+	smmDSet(kSmmDCLLeaveKey, "");
 	check(smmDCAskReady() != "", "offline: nothing to ask");
 	// completion.fax honors crimbo.freekills task mode and map status, and high crimboStopValue does not inflate smmDCEffectiveTurnValue
 	smmDTestMode = true;

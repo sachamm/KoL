@@ -349,6 +349,27 @@ int smmDOwnedMP(int target) {
  return my_mp();
 }
 
+// MP for a pre-fight heal, from owned restorers only (never bought), sober or
+// overdrunk. Until 2026-12-19 only overdrunk fights topped up here, so a
+// sober fight after deeds had spent the MP pool found MP 1 of 64,827 and
+// ended the day on the heal check (science 12-16, nep, dailyDungeon and
+// forced.nc 12-19; issue #378). MP that burnMP holds for others is added,
+// since smmDHealToTarget only spends what is above it.
+int smmDHealMPTarget(int need, int held, int maxMp) { return min(maxMp, max(0, need) + max(0, held)); }
+void smmDHealMP(int need) {
+ int target = smmDHealMPTarget(need, burnMPHeldForOthers(), my_maxmp());
+ if (my_mp() >= target) return;
+ smmDRequireActiveDay();
+ smmDOwnedMP(target);
+}
+
+// A heal that still falls short ends the run (the preAdventure hook can only
+// abort). The mark lets the next run close that task as failed for today, so
+// a rerun goes on to the rest of the day instead of hitting the same check.
+void smmDMarkHealShort(location loc, int target) {
+ smmDSet(kSmmDHealShortKey, total_turns_played() + "|" + loc + "|" + target + "|" + my_hp() + "|" + my_mp());
+}
+
 // The old nightcap can reach 12 MP after free restores are exhausted.
 // Overdrunk fights top up from owned restorers only.
 void smmDOverdrunkMP(int target) {
@@ -593,7 +614,7 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
  if (missing > 0 && have_skill($skill[Cannelloni Cocoon])) {
   int cost = ceil(missing / 1000.0) * mp_cost($skill[Cannelloni Cocoon]);
   if (missing <= 10 && have_skill($skill[Lasagna Bandages])) cost = min(cost, mp_cost($skill[Lasagna Bandages]));
-  smmDOverdrunkMP(100 + cost);
+  smmDHealMP(100 + cost);
  }
  boolean healingReady = smmDHealToTarget(target);
  // Preserve the pre-existing Rufus boss recovery exception after free MP is spent.
@@ -602,8 +623,10 @@ void smmDCombatPrepare(location loc, int atLeast, int macroAbortPercent) {
   healingReady = my_hp() >= target;
  }
  smmDOverdrunkMP(min(my_maxmp(), 100));
-	if (!healingReady || my_hp() < target)
+	if (!healingReady || my_hp() < target) {
+		smmDMarkHealShort(loc, target);
 		abort("smmDaily: combat preparation needs " + target + " HP after dressing (have " + my_hp() + "); further affordable healing was not confirmed");
+	}
 }
 void smmDCombatPrepare(location loc, int atLeast) { smmDCombatPrepare(loc, atLeast, 0); }
 void smmDRequireFightMP(int needed) {

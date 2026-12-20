@@ -424,6 +424,22 @@ void testJournal() {
 	check(journalCount("t.a", "BEGIN") == 2 && journalCount("t.a", "END") == 2, "the interrupted BEGIN gets its END");
 	same(smmDJournalOpenTask(), "", "nothing is left open");
 	check(smmDJournalOpenSeq() == 0, "no open line");
+	// #378: an interrupted task with a heal-short mark is failed for today, once, and the mark is cleared
+	fresh();
+	smmDLog("t.a", "BEGIN", "on");
+	smmDSet(kSmmDHealShortKey, total_turns_played() + "|The Daily Dungeon|62925|40966|1");
+	smmDCloseInterrupted();
+	same(smmDGet("_smm.daily.failed.t.a"), smmDEpoch(), "heal-short interrupted task is failed for today");
+	check(journalCount("t.a", "END") == 1 && journalCount("t.a", "FAIL") == 1, "one END and one FAIL");
+	same(smmDGet(kSmmDHealShortKey), "", "the mark is cleared");
+	fresh();
+	smmDLog("t.a", "BEGIN", "on");
+	smmDCloseInterrupted();
+	same(smmDGet("_smm.daily.failed.t.a"), "", "without a mark an interrupted task is not failed");
+	fresh();
+	smmDSet(kSmmDHealShortKey, "0|x|1|1|1");
+	smmDCloseInterrupted();
+	same(smmDGet(kSmmDHealShortKey), "", "a mark with no open task is cleared");
 }
 
 void testCommandFailure() {

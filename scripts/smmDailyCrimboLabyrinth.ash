@@ -56,7 +56,19 @@ boolean smmDCLSettings =
 	&& smmDDeclare("crimboMacro", "", "the combat macro for labyrinth fights; empty = Sing Along, then Saucegeyser (attack without it), no abort lines")
 	&& smmDDeclare("crimboFreeKills", "true", "spend eligible post-forced.nc free kills in crimbo.freekills (locket sweep first, then post-locket only when EV > garbo baseline)")
 	&& smmDDeclare("crimboElementalRooms", "physical|hot", "labyrinth room elements whose combat damage has been measured safe (| separated)")
-	&& smmDDeclare("crimboGarboFkBaseline", "4592", "minimum Crimbo fight EV to divert a post-locket free kill from garbo");
+	&& smmDDeclare("crimboGarboFkBaseline", "4592", "minimum Crimbo fight EV to divert a post-locket free kill from garbo")
+	&& smmDDeclare("crimboFirst", "true", "on a labyrinth day the labyrinth takes every turn that beats the turn value, garbo runs nobarf (free fights only) and keeps none; garbo.final spends what is left. false = crimboTurns / crimboGarboTurns");
+
+// Sacha, 2026-12-19: "that is the default during crimbo: use the labyrinth and
+// then have garbo run in crimbo to burn our free fights and such" (issue #379).
+// With crimboFirst the labyrinth's own cap is lifted and garbo keeps nothing;
+// rooms still stop under max(crimboStopValue, turn value), and those turns
+// fall to garbo.final, which runs without nobarf.
+int kSmmDCFirstTurns = 100000;
+int smmDCTurnsFrom(boolean first, int crimboTurns) { return first ? kSmmDCFirstTurns : crimboTurns; }
+int smmDCGarboKeepFrom(boolean first, int crimboGarboTurns) { return first ? 0 : crimboGarboTurns; }
+int smmDCTurns() { return smmDCTurnsFrom(smmDSettingBool("crimboFirst"), smmDSettingInt("crimboTurns")); }
+int smmDCGarboKeep() { return smmDCGarboKeepFrom(smmDSettingBool("crimboFirst"), smmDSettingInt("crimboGarboTurns")); }
 
 string kSmmDCLTurnsKey = "_smm.daily.crimboTurns";   // labyrinth adventures spent today
 string kSmmDCLStopKey = "_smm.daily.crimboStop";     // why the labyrinth stopped today
@@ -675,7 +687,7 @@ int smmDCLPileTurnsNow() {
 	return smmDCLPileTurnsCache;
 }
 int smmDCLCapNow() {
-	return smmDCLCap(smmDSettingInt("crimboTurns"), smmDCLPileSpent(), smmDCLPileTurnsNow());
+	return smmDCLCap(smmDCTurns(), smmDCLPileSpent(), smmDCLPileTurnsNow());
 }
 
 int smmDCLMapTargetCount() {
@@ -762,7 +774,7 @@ int smmDCGarboLeave() {
 	int nPiles = smmDCLWorthPiles(smmDCLExecutablePiles(), stopFloor); // #374: one adventure a pile
 	int maxUseful = roomTurns + nVeins + nPiles;
 	int leave = smmDCGarboLeave(true, true, false,
-		maxUseful, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDSettingInt("crimboGarboTurns"), smmDCLSpent(), smmDCLCap(smmDSettingInt("crimboTurns"), smmDCLPileSpent(), nPiles));
+		maxUseful, my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDCGarboKeep(), smmDCLSpent(), smmDCLCap(smmDCTurns(), smmDCLPileSpent(), nPiles));
 	leave = min(leave, maxUseful);
 	if (leave <= 0) {
 		smmDSet(kSmmDCLLeaveKey, "");
@@ -773,12 +785,23 @@ int smmDCGarboLeave() {
 	return leave;
 }
 
+// Crimbo-first garbo gets nobarf whenever the labyrinth has work today, not
+// only when the pre-garbo adventure count left room for a reservation: garbo
+// eats and drinks first, so a low count before it says nothing (issue #379).
+boolean smmDCLabyrinthDayFrom(boolean first, boolean known, boolean pending, string trial, string stop, int targets) {
+	return first && known && pending && trial == "true" && stop == "" && targets > 0;
+}
+boolean smmDCLabyrinthDay() {
+	return smmDCLabyrinthDayFrom(smmDSettingBool("crimboFirst"), smmDCLLocation() != $location[none], smmDTaskPending("crimbo.labyrinth"),
+		smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey), smmDCLMapTargetCount());
+}
+
 // The whole extra leave for garbo -N: the shares of the tasks that want
 // turns today, keeping garbo the larger garbo share among those tasks only.
 // The labyrinth's reservation is cut to what garbo actually leaves.
 int smmDCGarboExtraNow(int halloween) {
 	int crimbo = smmDCGarboLeave();
-	int keep = max(halloween > 0 ? smmDSettingInt("halloweenGarboTurns") : 0, crimbo > 0 ? smmDSettingInt("crimboGarboTurns") : 0);
+	int keep = max(halloween > 0 ? smmDSettingInt("halloweenGarboTurns") : 0, crimbo > 0 ? smmDCGarboKeep() : 0);
 	int extra = smmDCGarboExtra(halloween, crimbo, my_adventures(), smmDSettingInt("garboLeaveTurns"), keep);
 	if (crimbo > 0) smmDSet(kSmmDCLLeaveKey, min(crimbo, extra).to_string());
 	return extra;
@@ -788,6 +811,9 @@ int smmDCGarboExtraNow(int halloween) {
 // What garbo left; with no garbo run today (garbo off, or the task run on
 // its own) the labyrinth may use up to crimboTurns of what is held.
 int smmDCLLeaveNow() {
+	// Crimbo-first: garbo ran nobarf, so turns it gained during the run (its
+	// diet, turngen) are the labyrinth's too; never cap to the pre-garbo snapshot
+	if (smmDSettingBool("crimboFirst")) return smmDCLCapNow();
 	string leave = smmDGet(kSmmDCLLeaveKey);
 	return leave == "" ? smmDCLCapNow() : leave.to_int();
 }
@@ -797,7 +823,7 @@ int smmDCLBudgetNow() {
 	return smmDCLBudget(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
 }
 int smmDCLOtherBudgetNow() {
-	return smmDCLOtherBudget(smmDCLBudgetNow(), smmDSettingInt("crimboTurns"), smmDCLSpent(), smmDCLPileSpent());
+	return smmDCLOtherBudget(smmDCLBudgetNow(), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 }
 
 // ---------------------------------------------------------------------------
@@ -1208,7 +1234,7 @@ boolean smmDCLDone() {
 	// garbo come first and set the real leave
 	if (smmDGet(kSmmDCLStopKey) != "") return true;
 	// without today's map the pile share is unknown: only crimboTurns counts
-	if ((smmDCLHasLiveMap() || smmDSettingInt("crimboTurns") > 0) && smmDCLSpent() >= smmDCLCapNow()) return true;
+	if ((smmDCLHasLiveMap() || smmDCTurns() > 0) && smmDCLSpent() >= smmDCLCapNow()) return true;
 	// a reservation garbo left and now used up is done, even with the last
 	// vein mined or the last room dropped
 	if (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0) return true;
