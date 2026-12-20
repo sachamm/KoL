@@ -473,10 +473,12 @@ void main() {
 	smmDSet(kSmmDPGFinishReleasedKey, ""); smmDSet("smm.daily.runner", "true"); smmDSet("smm.daily.dryRun", "false"); boolean prevDry = smmDForceDry;
 	smmDForceDry = true; smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch()); check(smmDGet(kSmmDPGFinishReleasedKey) == "", "dry run never releases finish reserve");
 	smmDForceDry = false; smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch()); check(smmDGet(kSmmDPGFinishReleasedKey) == smmDEpoch(), "real run releases finish reserve"); smmDForceDry = prevDry;
-	check(smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 42) && smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 41)
+	check(smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1 - 0, 5, 43, 42) && !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1 - 1, 5, 43, 42)
+		&& smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 2 - 1, 5, 43, 41)
 		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 40) && !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 0, 5, 43, 42)
 		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", true, 1, 5, 43, 42) && smmDCLFeelPeacefulIncreased(true, 41, 43)
-		&& !smmDCLFeelPeacefulIncreased(true, 41, 41) && !smmDCLFeelPeacefulIncreased(false, 41, 43), "Feel Peaceful gating");
+		&& !smmDCLFeelPeacefulIncreased(true, 41, 41) && !smmDCLFeelPeacefulIncreased(false, 41, 43)
+		&& contains_text(labSrc, "preAttemptBudget - pileTurnsUsed") && contains_text(labSrc, "smmDCLItemValue("), "Feel Peaceful turn-delta gating & labyrinth item valuation");
 	SmmDCLUnknownEntry unkReady = new SmmDCLUnknownEntry(1, 0);
 	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "unknown retry gating");
 	clear(smmDCLGemValues);

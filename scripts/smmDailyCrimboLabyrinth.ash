@@ -487,8 +487,18 @@ void smmDCLPool() {
 
 float [string] smmDCLGemValues;
 
-// Labyrinth-only gem valuation (Workstream A.1): uses bait-robust weighted
+// Labyrinth-only item/gem valuation (Workstream A.1): uses bait-robust weighted
 // median inside its own cache, leaving smmDCValue() / crimbo.store untouched.
+float [item] smmDCLItemValues;
+float smmDCLItemValue(item it) {
+	if (it == $item[none] || !it.tradeable) return 0.0;
+	if (smmDCLItemValues contains it) return smmDCLItemValues[it];
+	string resp = smmPricegunResponse(it);
+	boolean skipMemo = smmPricegunSkipMemo();
+	float v = smmDCLabyrinthRuleValue(resp, it.to_int(), autosell_price(it), mall_price(it));
+	if (!skipMemo) smmDCLItemValues[it] = v;
+	return v;
+}
 float smmDCLGemValue(string elem) {
 	string key = elem.to_lower_case();
 	if (smmDCLGemValues contains key) return smmDCLGemValues[key];
@@ -496,10 +506,8 @@ float smmDCLGemValue(string elem) {
 	if (gemName == "") return 0.0;
 	item it = smmDCItem(gemName);
 	if (it == $item[none] || !it.tradeable) return 0.0;
-	string resp = smmPricegunResponse(it);
-	boolean skipMemo = smmPricegunSkipMemo();
-	float v = smmDCLabyrinthRuleValue(resp, it.to_int(), autosell_price(it), mall_price(it));
-	if (!skipMemo) smmDCLGemValues[key] = v;
+	float v = smmDCLItemValue(it);
+	if (!smmPricegunSkipMemo()) smmDCLGemValues[key] = v;
 	return v;
 }
 
@@ -756,7 +764,7 @@ boolean smmDCLUnknownRetryEligible(SmmDCLUnknownEntry e, int curRev) {
 	return e.retryCount == 0 && curRev > e.failedRev;
 }
 
-boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
+boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev, int [string] capCache) {
 	if (pos == "") return true;
 	if (invalid contains pos) return true;
 	if (deferred contains pos) {
@@ -764,12 +772,25 @@ boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] 
 		string [int] p = split_string(reason, ";");
 		string elem = (count(p) >= 2 && (p[0] == "res" || p[0] == "short")) ? p[1] : "";
 		int curRes = elem != "" ? numeric_modifier(elem + " Resistance").to_int() : 0;
-		int curEffRes = elem != "" ? smmDCLResCapabilityScore(elem) : 0;
-		int curEffHp = reason.starts_with("hp;") ? smmDCLHpCapabilityScore() : 0;
+		int curEffRes = 0;
+		if (elem != "") {
+			string rk = "res:" + elem;
+			if (!(capCache contains rk)) capCache[rk] = smmDCLResCapabilityScore(elem);
+			curEffRes = capCache[rk];
+		}
+		int curEffHp = 0;
+		if (reason.starts_with("hp;")) {
+			if (!(capCache contains "hp")) capCache["hp"] = smmDCLHpCapabilityScore();
+			curEffHp = capCache["hp"];
+		}
 		if (smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp)) return true;
 	}
 	if (unknowns contains pos) return !smmDCLUnknownRetryEligible(unknowns[pos], curRev);
 	return false;
+}
+boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
+	int [string] capCache;
+	return smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev, capCache);
 }
 
 boolean [string] smmDCLInvalidSet() {
@@ -916,9 +937,10 @@ float smmDCLPileGems(float distance) {
 SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues,
 		boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
 	SmmDCLPile [int] piles;
+	int [string] capCache;
 	foreach pos, row in rows {
 		if (row.spent || !smmDCLPosOk(pos)) continue;
-		if (smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev)) continue;
+		if (smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev, capCache)) continue;
 		boolean giant = row.poiKey == "gembonanza";
 		if (giant && giantTried) continue;
 		string elem = giant ? row.element : (row.poiKey == "trial" ? smmDCLPileElement(row.poiTitle) : "");
@@ -947,8 +969,9 @@ SmmDCLPile [int] smmDCLExecutablePiles() {
 	int curRev = smmDCLMapRevNow();
 	boolean any = false; // no price lookups unless the map has an executable pile
 	boolean giantTried = smmDGet(kSmmDCLGiantKey) == "true";
+	int [string] capCache;
 	foreach pos, row in smmDCLMapRows() {
-		if (row.spent || !smmDCLPosOk(pos) || smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev)) continue;
+		if (row.spent || !smmDCLPosOk(pos) || smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev, capCache)) continue;
 		if ((row.poiKey == "gembonanza" && !giantTried) || (row.poiKey == "trial" && smmDCLPileElement(row.poiTitle) != "")) { any = true; break; }
 	}
 	if (!any) return none;
@@ -1003,7 +1026,7 @@ int smmDCLMapTargetCount() {
 float smmDCLValueOf(SmmDCLRoom room) {
 	string place = smmDCLPlaceKey(smmDCLPlace(room.name));
 	SmmDCLPlace [string] places = smmDCLPlaces();
-	float itemValue = places contains place ? smmDCValue(smmDCItem(places[place].item)) : 0;
+	float itemValue = places contains place ? smmDCLItemValue(smmDCItem(places[place].item)) : 0;
 	float pickaxe = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
 	return smmDCLRoomValue(smmDCLRate(smmDCLDrops[place], smmDCLFights[place]), itemValue,
 		smmDCLGemMonsters(room.name), smmDCLGemValue(room.element), pickaxe,
@@ -1985,7 +2008,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	foreach itemName, qty in acquired {
 		if (itemName == "Crimbonium pickaxe") continue;
 		string gemElem = smmDCLGemNameToElement(itemName);
-		realized += qty * (gemElem != "" ? smmDCLGemValue(gemElem) : smmDCValue(smmDCItem(itemName)));
+		realized += qty * (gemElem != "" ? smmDCLGemValue(gemElem) : smmDCLItemValue(smmDCItem(itemName)));
 	}
 	turn.realizedValue = realized;
 	string trail = get_property("lastAdventureTrail");
@@ -2140,8 +2163,10 @@ void smmDCLabyrinth() {
 		if ((unknownsBefore contains pile.pos) && smmDCLShouldConsumeUnknownRetry(true, unknownsBefore[pile.pos], curRev, true)) {
 			smmDCLMarkUnknownRetried(pile.pos);
 		}
+		int turnsBeforePile = my_turncount();
 		int haveBeforePile = numeric_modifier(pile.element + " Resistance").to_int();
 		string outcome = smmDCLPickPileOutcome(pile, hpFloor);
+		int pileTurnsUsed = max(0, my_turncount() - turnsBeforePile);
 		if (!smmDCLCheckNoRestSpent("pile pickup")) return;
 		if (current_round() != 0 || handling_choice()) {
 			smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true);
@@ -2152,12 +2177,11 @@ void smmDCLabyrinth() {
 			return;
 		}
 		if (outcome == "resistance_short") shortHaveByKey[shortKey] = haveBeforePile;
-		// On-demand Feel Peaceful (+2 all res, 0 MP, 20t): if this pile was
-		// resistance-short by only 1..2, preserve pre-attempt budget so the last
-		// worthwhile pile can still retry once, and require an actual res gain.
+		// On-demand Feel Peaceful (+2 all res, 0 MP, 20t): preserve pre-attempt
+		// budget less turns spent by the first visit so retries never steal turns.
 		string defReason = (smmDCLDeferredMap() contains pile.pos) ? smmDCLDeferredMap()[pile.pos] : "";
 		int needVal = smmDCLDeferredNeed(defReason);
-		if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget, my_adventures(), needVal, haveBeforePile)) {
+		if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), needVal, haveBeforePile)) {
 			boolean castOk = smmDCLCastFeelPeaceful();
 			if (!smmDCLCheckNoRestSpent("Feel Peaceful")) return;
 			int haveAfterFp = numeric_modifier(pile.element + " Resistance").to_int();

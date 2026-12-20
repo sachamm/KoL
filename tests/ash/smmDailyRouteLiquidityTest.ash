@@ -80,49 +80,33 @@ void main() {
  smmIRMarketTestMode=false; clear(smmIRMarkets); smmIRQuotes=1000000;
  SmmNRMarket capped=smmIRMarket($item[disco ball]);
  check(!capped.valid && smmIRQuotes==1000000,"exhausted quote budget authorizes no HTTP lookup or market premium");
- // Reserve-floor denials in normal tier must NOT consume smmIRQuotes or sticky-memoize
- // empty markets, so lookups recover cleanly once the finish reserve is released.
- boolean prevPgMode = smmPGFixtureMode;
- string prevPgDate = smmPGDateOverride;
- string prevPgFile = smmPGFileOverride;
- string prevPgCtx = smmPricegunContext();
- smmPGFixtureMode = true;
- smmPGDateOverride = "20261220";
- smmPGFileOverride = "smm-pricegun-route-test.txt";
- clear(smmPGTestProps);
- clear(smmPGResponses); clear(smmPGFailed);
+ // Reserve-floor denials never consume smmIRQuotes or sticky-memoize; explicit overrides persist.
+ boolean prevPgM = smmPGFixtureMode; string prevPgD = smmPGDateOverride; string prevPgF = smmPGFileOverride; string prevPgC = smmPricegunContext();
+ smmPGFixtureMode = true; smmPGDateOverride = "20261220"; smmPGFileOverride = "smm-pricegun-route-test.txt";
+ clear(smmPGTestProps); clear(smmPGResponses); clear(smmPGFailed);
  smmPGFileLoaded = true; smmPGLoadedDay = "20261220"; smmPGRequestsToday = 0; smmPGFailuresInARow = 0;
  string [int] emptyPg; map_to_file(emptyPg, smmPGFileOverride);
- smmPGTestProps[kSmmPGRequestsKey] = "487"; // normal ceiling under 500 when finish(10) + audit(3) held
- item testBall = $item[disco ball];
- clear(smmIRMarkets); remove smmSpendAverages[testBall]; remove smmSpendMarketResponses[testBall];
- int todayDay = now_to_int() / 86400000;
- buffer histBuf;
+ smmPGTestProps[kSmmPGRequestsKey] = "487";
+ item testBall = $item[disco ball]; clear(smmIRMarkets); remove smmSpendAverages[testBall]; remove smmSpendMarketResponses[testBall];
+ int todayDay = now_to_int() / 86400000; buffer histBuf;
  for (int d = 2; d <= 5; d++) {
   if (d > 2) histBuf.append(",");
-  string iso = timestamp_to_date((todayDay - d) * 86400000 + 43200000, "yyyy-MM-dd") + "T00:00:00.000Z";
-  histBuf.append("{\"date\":\"" + iso + "\",\"volume\":20,\"value\":5000}");
+  histBuf.append("{\"date\":\"" + timestamp_to_date((todayDay - d) * 86400000 + 43200000, "yyyy-MM-dd") + "T00:00:00.000Z\",\"volume\":20,\"value\":5000}");
  }
- smmPGFixture[testBall] = "{\"itemId\":" + testBall.to_int()
-  + ",\"value\":{\"__decimal__\":\"5000\"},\"sales\":[{\"unitPrice\":{\"__decimal__\":\"5000\"},\"quantity\":25}]"
-  + ",\"history\":[" + histBuf.to_string() + "]}";
- smmPricegunSetContext("normal");
- smmIRQuotes = 0;
- boolean allDeniedInvalid = true;
- for (int k = 0; k < 200; k++) {
-  SmmNRMarket denied = smmIRMarket(testBall);
-  if (denied.valid) allDeniedInvalid = false;
- }
- check(allDeniedInvalid && smmIRQuotes == 0 && !(smmIRMarkets contains testBall),
-  "200 reserve-floor denied smmIRMarket calls consume 0 smmIRQuotes and never sticky-memoize");
- smmPricegunMarkFinishTerminal();
- SmmNRMarket recovered = smmIRMarket(testBall);
- check(recovered.valid && recovered.price > 0 && smmIRQuotes == 1 && (smmIRMarkets contains testBall),
-  "after finish reserve release, smmIRMarket fetches live once, increments smmIRQuotes to 1, and memoizes");
- map_to_file(emptyPg, smmPGFileOverride);
- clear(smmPGTestProps); clear(smmPGResponses); clear(smmPGFailed);
- smmPGFixtureMode = prevPgMode; smmPGDateOverride = prevPgDate; smmPGFileOverride = prevPgFile;
- smmPricegunSetContext(prevPgCtx);
+ smmPGFixture[testBall] = "{\"itemId\":" + testBall.to_int() + ",\"value\":{\"__decimal__\":\"5000\"},\"sales\":[{\"unitPrice\":{\"__decimal__\":\"5000\"},\"quantity\":25}],\"history\":[" + histBuf.to_string() + "]}";
+ smmPricegunSetContext("normal"); smmIRQuotes = 0; boolean allDen = true;
+ for (int k = 0; k < 200; k++) if (smmIRMarket(testBall).valid) allDen = false;
+ check(allDen && smmIRQuotes == 0 && !(smmIRMarkets contains testBall), "200 denied smmIRMarket calls use 0 quotes and skip memo");
+ boolean prevPropM = smmIRPropTestMode; smmIRPropTestMode = true; clear(smmIRPrices); clear(smmIRReplacementPrices);
+ string ovKey = "smm.IR.museumCopyValue." + testBall.to_int(); smmIRTestProps[ovKey] = "12345";
+ smmIRSaleValue(testBall);
+ check(smmIRReplacementPrices[testBall] == 12345 && !(smmIRPrices contains testBall), "explicit museumCopyValue override preserved under reserve-floor denial");
+ remove smmIRTestProps[ovKey]; smmIRPropTestMode = prevPropM; clear(smmIRPrices); clear(smmIRReplacementPrices);
+ smmIRQuotes = 0; smmPricegunMarkFinishTerminal();
+ SmmNRMarket recM = smmIRMarket(testBall);
+ check(recM.valid && recM.price > 0 && smmIRQuotes == 1 && (smmIRMarkets contains testBall), "post-release smmIRMarket fetches once & memoizes");
+ map_to_file(emptyPg, smmPGFileOverride); clear(smmPGTestProps); clear(smmPGResponses); clear(smmPGFailed);
+ smmPGFixtureMode = prevPgM; smmPGDateOverride = prevPgD; smmPGFileOverride = prevPgF; smmPricegunSetContext(prevPgC);
  clear(smmIRMarkets); remove smmSpendAverages[testBall]; remove smmSpendMarketResponses[testBall];
  check(smmRunReserve($item[gas can])==10 && smmRunReserve($item[shard of double-ice])==4 && smmRunReserve($item[disco ball])==0,
   "run reserves keep the shadow orrery's 10 gas cans and the shards of double-ice");

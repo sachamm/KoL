@@ -275,9 +275,10 @@ float smmIRSaleValue(item it) {
         if (guardedQuote > max(100,2*autosell_price(it)))
             value=max(value,guardedQuote*min(1.0,max(0.0,smmIRSetting("saleDiscount",0.8))));
     }
-    if (smmPricegunSkipMemo()) return value;
     string explicitOv = replace_all(create_matcher("^\\s+|\\s+$", smmIRGetProp("smm.IR.museumCopyValue." + it.to_int())), "");
-    smmIRReplacementPrices[it] = explicitOv != "" ? max(0, explicitOv.to_int()) : guardedQuote;
+    if (explicitOv != "") smmIRReplacementPrices[it] = max(0, explicitOv.to_int());
+    if (smmPricegunSkipMemo()) return value;
+    if (explicitOv == "") smmIRReplacementPrices[it] = guardedQuote;
     smmIRPrices[it]=value;
     return value;
 }

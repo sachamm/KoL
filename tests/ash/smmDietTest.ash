@@ -105,6 +105,7 @@ int [item] testS2FillLimit;
 int [item] testS2UnitPrice;
 item testS2InterruptOn = $item[none];
 int [item] testS2BuyCalls;
+boolean testS2SkipPay; int testS2ExtraGain;
 int stage2SimBuy(int qty, item it, int cap) {
 	testS2BuyCalls[it] += 1;
 	int unit = testS2UnitPrice contains it ? testS2UnitPrice[it] : cap;
@@ -114,15 +115,11 @@ int stage2SimBuy(int qty, item it, int cap) {
 	int affordable = smmDietStage2TestMeat / unit;
 	int filled = min(canBuy, affordable);
 	if (filled <= 0) return 0;
-	smmDietStage2TestMeat -= filled * unit;
-	smmDietStage2TestTotal[it] += filled;
-	smmDietStage2TestInv[it] += filled;
-	smmDietStage2TestAvail[it] += filled;
-	testCustomSpares[it.name] += filled;
-	if (it == testS2InterruptOn) {
-		smmDietStage2TestInterrupted = true;
-		testS2InterruptOn = $item[none];
-	}
+	if (!testS2SkipPay) smmDietStage2TestMeat -= filled * unit;
+	int gain = filled + testS2ExtraGain;
+	smmDietStage2TestTotal[it] += gain; smmDietStage2TestInv[it] += gain; smmDietStage2TestAvail[it] += gain;
+	testCustomSpares[it.name] += gain;
+	if (it == testS2InterruptOn) { smmDietStage2TestInterrupted = true; testS2InterruptOn = $item[none]; }
 	return filled;
 }
 
@@ -1594,6 +1591,20 @@ void testNightcapPreflightAndMuseumCredits() {
 	SmmDietStage2Result rMix = smmDietStage2Preflight(mixPlan, termSettings, ep, false, "spareCustom");
 	check(rMix.readyToConsume && testS2BuyCalls[itNpc] == 2 && smmDietStage2TestTotal[itNpc] == 2,
 		"pre-purchase snapshot buys both mall and NPC allocations of a mixed-source shared ingredient");
+	// Live Stage 2 purchase consistency: missing payment or unexpected extra gain retains pendingBuy & credits nothing
+	clear(testCustomSpares); clear(smmDietStage2TestProps); testCustomSpares[itA.name] = 1;
+	smmDietStage2TestTotal[itNpc] = 0; smmDietStage2TestInv[itNpc] = 0; smmDietStage2TestAvail[itNpc] = 0;
+	testS2SkipPay = true; testS2ExtraGain = 0;
+	SmmDietStage2Result rNoPay = smmDietStage2Preflight(mixPlan, termSettings, ep, false, "spareCustom");
+	check(!rNoPay.readyToConsume && rNoPay.error == "pending_buy_reconcile:" + itNpc.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "" && smmDietS2FreshCredit(ep, itNpc) == 0,
+		"live buy with missing payment fails pending_buy_reconcile, retains pendingBuy, credits 0");
+	clear(testCustomSpares); clear(smmDietStage2TestProps); testCustomSpares[itA.name] = 1;
+	smmDietStage2TestTotal[itNpc] = 0; smmDietStage2TestInv[itNpc] = 0; smmDietStage2TestAvail[itNpc] = 0;
+	testS2SkipPay = false; testS2ExtraGain = 2;
+	SmmDietStage2Result rExtra = smmDietStage2Preflight(mixPlan, termSettings, ep, false, "spareCustom");
+	check(!rExtra.readyToConsume && rExtra.error == "pending_buy_reconcile:" + itNpc.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "" && smmDietS2FreshCredit(ep, itNpc) == 0,
+		"live buy with unexpected extra holdings fails pending_buy_reconcile, retains pendingBuy, credits 0");
+	testS2SkipPay = false; testS2ExtraGain = 0;
 	smmDietStage2TestMode = prevS2; smmDietBudgetRoom = prevRoom; smmDietMeatAtStart = prevStart; smmDietMuseumKnown = prevMK;
 	clear(smmDietMuseumSpare); foreach k, v in prevMS smmDietMuseumSpare[k] = v;
 	clear(testCustomSpares); clear(testS2FillLimit); clear(testS2UnitPrice); clear(testS2BuyCalls); clear(smmDietStage2TestProps);

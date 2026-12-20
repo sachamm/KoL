@@ -345,181 +345,97 @@ string kSmmDietMuseumPreReserveKey = "_smm.diet.museumPreReserve";
 string kSmmDietFreshCreditsKey = "_smm.diet.freshCredits";
 string kSmmDietCapacityLockKey = "_smm.diet.capacityLock";
 
-string smmDietEpochNow() {
-	return smmGameDate() + ":" + my_ascensions() + ":" + my_id();
-}
-
-int smmDietTotalOwnedCopies(item it) {
-	return item_amount(it) + closet_amount(it) + (can_interact() ? storage_amount(it) : 0);
-}
-
+string smmDietEpochNow() { return smmGameDate() + ":" + my_ascensions() + ":" + my_id(); }
+int smmDietTotalOwnedCopies(item it) { return item_amount(it) + closet_amount(it) + (can_interact() ? storage_amount(it) : 0); }
 int smmDietNewlyAcquiredCopies(int totalBefore, int totalAfter) { return max(0, totalAfter - totalBefore); }
 
 int [int] smmDietParseEpochIntMap(string raw, string epoch) {
 	int [int] out;
-	if (epoch == "" || raw == "") return out;
-	string prefix = epoch + "|";
-	if (!raw.starts_with(prefix)) return out;
-	string rest = raw.substring(length(prefix));
-	if (rest == "") return out;
-	foreach i, entry in split_string(rest, ";") {
-		if (entry == "") continue;
+	if (epoch == "" || !raw.starts_with(epoch + "|")) return out;
+	foreach i, entry in split_string(raw.substring(length(epoch) + 1), ";") {
 		string [int] kv = split_string(entry, ":");
-		if (count(kv) == 2 && kv[0].is_integer() && kv[1].is_integer())
-			out[kv[0].to_int()] = kv[1].to_int();
+		if (count(kv) == 2 && kv[0].is_integer() && kv[1].is_integer()) out[kv[0].to_int()] = kv[1].to_int();
 	}
 	return out;
 }
 
 string smmDietFormatEpochIntMap(string epoch, int [int] m) {
 	if (epoch == "" || count(m) == 0) return "";
-	buffer out;
-	out.append(epoch);
-	out.append("|");
-	boolean first = true;
+	buffer out; out.append(epoch); out.append("|"); boolean first = true;
 	foreach id, val in m {
 		if (val < 0) continue;
 		if (!first) out.append(";");
-		out.append(id.to_string());
-		out.append(":");
-		out.append(val.to_string());
-		first = false;
+		out.append(id + ":" + val); first = false;
 	}
 	return first ? "" : out.to_string();
 }
 
-// Reconcile persisted fresh-copy credits against actual holdings and pre-purchase
-// Museum reserve. Returns -1 (fail closed) on inconsistent holdings/evidence.
 int smmDietReconciledFreshCredit(int persistedCredit, int actualOwned, int preReserve) {
 	if (persistedCredit < 0 || preReserve < 0) return -1;
 	if (persistedCredit == 0) return 0;
-	if (actualOwned < preReserve) return -1;
-	int aboveReserve = actualOwned - preReserve;
-	if (aboveReserve < persistedCredit) return -1;
-	return min(persistedCredit, aboveReserve);
+	if (actualOwned < preReserve || actualOwned - preReserve < persistedCredit) return -1;
+	return min(persistedCredit, actualOwned - preReserve);
 }
 
-// Reconcile an interrupted pre-buy pending purchase record
-// (`epoch|id|beforeOwned|reqQty|prevCredit|beforeMeat|prevSpent|prevBought|cap`).
-// Rejects contradictory quantity/payment evidence across restarts and is
-// idempotent both before and after freshCredits / spend writes.
-// Returns "" on clean reconciliation, or "pending_buy_reconcile" on mismatch.
-record SmmDietPendingReconcile {
-	string error;
-	int itemId;
-	int targetCredit;
-	int targetSpent;
-	int targetBought;
-};
+// Reconcile pendingBuy (`epoch|id|beforeOwned|reqQty|prevCredit|beforeMeat|prevSpent|prevBought|cap`).
+record SmmDietPendingReconcile { string error; int itemId; int targetCredit; int targetSpent; int targetBought; };
 
 SmmDietPendingReconcile smmDietReconcilePendingBuyState(string pendingRaw, string epoch, int actualOwned, int actualMeat, int curCredit, int curSpent, int curBought) {
-	SmmDietPendingReconcile res;
-	res.error = "";
-	res.itemId = 0;
-	res.targetCredit = curCredit;
-	res.targetSpent = curSpent;
-	res.targetBought = curBought;
-	if (pendingRaw == "" || epoch == "") return res;
-	string prefix = epoch + "|";
-	if (!pendingRaw.starts_with(prefix)) return res;
-	string [int] parts = split_string(pendingRaw.substring(length(prefix)), "\\|");
-	if (count(parts) != 8) { res.error = "pending_buy_reconcile"; return res; }
-	for (int i = 0; i < 8; i++) if (!parts[i].is_integer()) { res.error = "pending_buy_reconcile"; return res; }
-	int itemId = parts[0].to_int();
-	int beforeAmt = parts[1].to_int();
-	int reqQty = parts[2].to_int();
-	int prevCredit = parts[3].to_int();
-	int beforeMeat = parts[4].to_int();
-	int prevSpent = parts[5].to_int();
-	int prevBought = parts[6].to_int();
-	int unitCap = parts[7].to_int();
-	if (itemId <= 0 || beforeAmt < 0 || reqQty <= 0 || prevCredit < 0 || beforeMeat < 0 || prevSpent < 0 || prevBought < 0 || unitCap <= 0) {
-		res.error = "pending_buy_reconcile";
-		return res;
-	}
-	int delta = actualOwned - beforeAmt;
-	if (delta < 0 || delta > reqQty) { res.error = "pending_buy_reconcile"; return res; }
-	int targetCredit = prevCredit + delta;
-	if (curCredit != prevCredit && curCredit != targetCredit) {
-		res.error = "pending_buy_reconcile";
-		return res;
-	}
-	int meatDelta = beforeMeat - actualMeat;
-	if (delta == 0) {
-		// Unchanged holdings with changed Meat indicates unrelated Meat activity: fail closed.
-		if (meatDelta != 0) { res.error = "pending_buy_reconcile"; return res; }
-	} else {
-		// Acquired copies must match a positive payment bounded by delta * unitCap.
-		if (meatDelta <= 0 || meatDelta > delta * unitCap) { res.error = "pending_buy_reconcile"; return res; }
-	}
-	res.itemId = itemId;
-	res.targetCredit = targetCredit;
-	res.targetSpent = max(curSpent, prevSpent + meatDelta);
-	res.targetBought = max(curBought, prevBought + meatDelta);
+	SmmDietPendingReconcile res; res.targetCredit = curCredit; res.targetSpent = curSpent; res.targetBought = curBought;
+	if (pendingRaw == "" || epoch == "" || !pendingRaw.starts_with(epoch + "|")) return res;
+	string [int] p = split_string(pendingRaw.substring(length(epoch) + 1), "\\|");
+	if (count(p) != 8) { res.error = "pending_buy_reconcile"; return res; }
+	for (int i = 0; i < 8; i++) if (!p[i].is_integer()) { res.error = "pending_buy_reconcile"; return res; }
+	int itemId = p[0].to_int(); int beforeAmt = p[1].to_int(); int reqQty = p[2].to_int(); int prevCredit = p[3].to_int();
+	int beforeMeat = p[4].to_int(); int prevSpent = p[5].to_int(); int prevBought = p[6].to_int(); int unitCap = p[7].to_int();
+	if (itemId <= 0 || beforeAmt < 0 || reqQty <= 0 || prevCredit < 0 || beforeMeat < 0 || prevSpent < 0 || prevBought < 0 || unitCap <= 0) { res.error = "pending_buy_reconcile"; return res; }
+	int delta = actualOwned - beforeAmt; int targetCredit = prevCredit + delta; int meatDelta = beforeMeat - actualMeat;
+	if (delta < 0 || delta > reqQty || (curCredit != prevCredit && curCredit != targetCredit)
+		|| (delta == 0 ? meatDelta != 0 : (meatDelta <= 0 || meatDelta > delta * unitCap))) { res.error = "pending_buy_reconcile"; return res; }
+	res.itemId = itemId; res.targetCredit = targetCredit;
+	res.targetSpent = max(curSpent, prevSpent + meatDelta); res.targetBought = max(curBought, prevBought + meatDelta);
 	return res;
 }
 
 string smmDietReconcilePendingBuyFrom(string pendingRaw, string epoch, int actualOwned, int [int] freshCredits) {
-	if (pendingRaw == "" || epoch == "") return "";
-	string prefix = epoch + "|";
-	if (!pendingRaw.starts_with(prefix)) return "";
-	string [int] parts = split_string(pendingRaw.substring(length(prefix)), "\\|");
-	int itemId = count(parts) >= 1 && parts[0].is_integer() ? parts[0].to_int() : 0;
-	int beforeAmt = count(parts) >= 2 && parts[1].is_integer() ? parts[1].to_int() : 0;
-	int beforeMeat = count(parts) >= 5 && parts[4].is_integer() ? parts[4].to_int() : 0;
-	int unitCap = count(parts) >= 8 && parts[7].is_integer() ? parts[7].to_int() : 0;
+	if (pendingRaw == "" || epoch == "" || !pendingRaw.starts_with(epoch + "|")) return "";
+	string [int] p = split_string(pendingRaw.substring(length(epoch) + 1), "\\|");
+	int itemId = count(p) >= 1 && p[0].is_integer() ? p[0].to_int() : 0;
+	int beforeAmt = count(p) >= 2 && p[1].is_integer() ? p[1].to_int() : 0;
+	int beforeMeat = count(p) >= 5 && p[4].is_integer() ? p[4].to_int() : 0;
+	int unitCap = count(p) >= 8 && p[7].is_integer() ? p[7].to_int() : 0;
 	int delta = actualOwned - beforeAmt;
 	int impliedMeat = delta > 0 ? max(0, beforeMeat - delta * unitCap) : beforeMeat;
-	int curCredit = (freshCredits contains itemId) ? freshCredits[itemId] : 0;
-	SmmDietPendingReconcile r = smmDietReconcilePendingBuyState(pendingRaw, epoch, actualOwned, impliedMeat, curCredit, 0, 0);
+	SmmDietPendingReconcile r = smmDietReconcilePendingBuyState(pendingRaw, epoch, actualOwned, impliedMeat, freshCredits contains itemId ? freshCredits[itemId] : 0, 0, 0);
 	if (r.error != "") return r.error;
-	if (r.itemId > 0) {
-		if (r.targetCredit > 0) freshCredits[r.itemId] = r.targetCredit;
-		else remove freshCredits[r.itemId];
-	}
+	if (r.itemId > 0) { if (r.targetCredit > 0) freshCredits[r.itemId] = r.targetCredit; else remove freshCredits[r.itemId]; }
 	return "";
 }
 
 string smmDietReconcilePersistedMuseumState() {
-	smmDietMuseumCreditError = "";
-	string epoch = smmDietEpochNow();
+	smmDietMuseumCreditError = ""; string epoch = smmDietEpochNow();
 	int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), epoch);
 	string pendingRaw = smmDietPref(kSmmDietPendingBuyKey);
 	if (pendingRaw != "" && pendingRaw.starts_with(epoch + "|")) {
-		string [int] parts = split_string(pendingRaw.substring(length(epoch) + 1), "\\|");
-		int itemId = count(parts) >= 1 && parts[0].is_integer() ? parts[0].to_int() : 0;
+		string [int] p = split_string(pendingRaw.substring(length(epoch) + 1), "\\|");
+		int itemId = count(p) >= 1 && p[0].is_integer() ? p[0].to_int() : 0;
 		item pit = to_item(itemId);
-		int owned = pit != $item[none] ? smmDietTotalOwnedCopies(pit) : -1;
-		int curCredit = (credits contains itemId) ? credits[itemId] : 0;
-		int curSpent = smmDietPrefInt("_smm.diet.spent");
-		int curBought = smmDietPrefInt("_smm.diet.bought");
-		SmmDietPendingReconcile r = smmDietReconcilePendingBuyState(pendingRaw, epoch, owned, my_meat(), curCredit, curSpent, curBought);
-		if (r.error != "") {
-			smmDietMuseumCreditError = r.error;
-			return r.error;
-		}
-		if (r.itemId > 0) {
-			if (r.targetCredit > 0) credits[r.itemId] = r.targetCredit;
-			else remove credits[r.itemId];
-		}
+		int curSpent = smmDietPrefInt("_smm.diet.spent"); int curBought = smmDietPrefInt("_smm.diet.bought");
+		SmmDietPendingReconcile r = smmDietReconcilePendingBuyState(pendingRaw, epoch, pit != $item[none] ? smmDietTotalOwnedCopies(pit) : -1, my_meat(), credits contains itemId ? credits[itemId] : 0, curSpent, curBought);
+		if (r.error != "") { smmDietMuseumCreditError = r.error; return r.error; }
+		if (r.itemId > 0) { if (r.targetCredit > 0) credits[r.itemId] = r.targetCredit; else remove credits[r.itemId]; }
 		set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(epoch, credits));
 		if (r.targetSpent > curSpent) set_property("_smm.diet.spent", to_string(r.targetSpent));
 		if (r.targetBought > curBought) set_property("_smm.diet.bought", to_string(r.targetBought));
 		set_property(kSmmDietPendingBuyKey, "");
 	}
-	int [int] preReserves = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), epoch);
+	int [int] preRes = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), epoch);
 	foreach itemId, credit in credits {
 		if (credit <= 0) continue;
 		item it = to_item(itemId);
 		if (it == $item[none] || !is_displayable(it)) continue;
-		if (!(preReserves contains itemId)) {
-			smmDietMuseumCreditError = "museum_credit_mismatch";
-			return smmDietMuseumCreditError;
-		}
-		int usable = smmDietReconciledFreshCredit(credit, smmDietTotalOwnedCopies(it), preReserves[itemId]);
-		if (usable < 0) {
-			smmDietMuseumCreditError = "museum_credit_mismatch";
-			return smmDietMuseumCreditError;
+		if (!(preRes contains itemId) || smmDietReconciledFreshCredit(credit, smmDietTotalOwnedCopies(it), preRes[itemId]) < 0) {
+			smmDietMuseumCreditError = "museum_credit_mismatch"; return smmDietMuseumCreditError;
 		}
 	}
 	return "";
@@ -527,72 +443,46 @@ string smmDietReconcilePersistedMuseumState() {
 
 int smmDietPersistedFreshCreditOf(item it) {
 	if (it == $item[none] || !is_displayable(it)) return 0;
-	int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), smmDietEpochNow());
-	int id = it.to_int();
-	return (credits contains id) ? max(0, credits[id]) : 0;
+	int [int] c = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), smmDietEpochNow());
+	return c contains it.to_int() ? max(0, c[it.to_int()]) : 0;
 }
-
 void smmDietSetPersistedFreshCredit(item it, int value) {
 	if (it == $item[none] || !is_displayable(it)) return;
-	string epoch = smmDietEpochNow();
-	int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), epoch);
-	int id = it.to_int();
-	if (value > 0) credits[id] = value;
-	else remove credits[id];
-	set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(epoch, credits));
+	string ep = smmDietEpochNow(); int [int] c = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), ep);
+	if (value > 0) c[it.to_int()] = value; else remove c[it.to_int()];
+	set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(ep, c));
 }
-
 void smmDietRecordMuseumPreReserve(item it, int reserved) {
 	if (it == $item[none] || !is_displayable(it)) return;
-	string epoch = smmDietEpochNow();
-	int [int] preReserves = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), epoch);
-	if (preReserves contains it.to_int()) return;
-	preReserves[it.to_int()] = max(0, reserved);
-	set_property(kSmmDietMuseumPreReserveKey, smmDietFormatEpochIntMap(epoch, preReserves));
+	string ep = smmDietEpochNow(); int [int] p = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), ep);
+	if (p contains it.to_int()) return;
+	p[it.to_int()] = max(0, reserved); set_property(kSmmDietMuseumPreReserveKey, smmDietFormatEpochIntMap(ep, p));
 }
-
 void smmDietAdjustPersistedFreshCredit(item it, int delta) {
 	if (it == $item[none] || delta == 0 || !is_displayable(it)) return;
-	string epoch = smmDietEpochNow();
-	int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), epoch);
-	int id = it.to_int();
-	int next = max(0, (credits contains id ? credits[id] : 0) + delta);
-	if (next > 0) credits[id] = next;
-	else remove credits[id];
-	set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(epoch, credits));
+	smmDietSetPersistedFreshCredit(it, max(0, smmDietPersistedFreshCreditOf(it) + delta));
 }
 
 void smmDietLoadMuseumSpare(boolean [item] candidates) {
-	clear(smmDietMuseumSpare);
-	smmDietMuseumKnown = true;
+	clear(smmDietMuseumSpare); smmDietMuseumKnown = true;
 	string reconcileErr = smmDietReconcilePersistedMuseumState();
 	foreach it in candidates {
 		if (available_amount(it) <= 0 || !is_displayable(it)) continue;
-		SmmDietSpare e = new SmmDietSpare();
-		e.spare = smmMuseumSpareCopies(it);
-		e.liquid = round(smmItemLiquidValue(it));
+		SmmDietSpare e = new SmmDietSpare(); e.spare = smmMuseumSpareCopies(it); e.liquid = round(smmItemLiquidValue(it));
 		smmDietMuseumSpare[it] = e;
 	}
-	if (reconcileErr == "") {
-		string epoch = smmDietEpochNow();
-		int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), epoch);
-		int [int] preReserves = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), epoch);
-		foreach itemId, credit in credits {
-			if (credit <= 0) continue;
-			item it = to_item(itemId);
-			if (it == $item[none] || !is_displayable(it)) continue;
-			int usable = smmDietReconciledFreshCredit(credit, smmDietTotalOwnedCopies(it), preReserves[itemId]);
-			if (usable > 0) {
-				if (!(smmDietMuseumSpare contains it)) {
-					SmmDietSpare e = new SmmDietSpare();
-					e.spare = usable;
-					e.liquid = round(smmItemLiquidValue(it));
-					smmDietMuseumSpare[it] = e;
-				} else {
-					smmDietMuseumSpare[it].spare = max(smmDietMuseumSpare[it].spare, usable);
-				}
-			}
-		}
+	if (reconcileErr != "") return;
+	string epoch = smmDietEpochNow();
+	int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), epoch);
+	int [int] preRes = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), epoch);
+	foreach itemId, credit in credits {
+		if (credit <= 0) continue;
+		item it = to_item(itemId);
+		if (it == $item[none] || !is_displayable(it)) continue;
+		int usable = smmDietReconciledFreshCredit(credit, smmDietTotalOwnedCopies(it), preRes[itemId]);
+		if (usable <= 0) continue;
+		if (!(smmDietMuseumSpare contains it)) { SmmDietSpare e = new SmmDietSpare(); e.spare = usable; e.liquid = round(smmItemLiquidValue(it)); smmDietMuseumSpare[it] = e; }
+		else smmDietMuseumSpare[it].spare = max(smmDietMuseumSpare[it].spare, usable);
 	}
 }
 
@@ -2295,47 +2185,28 @@ boolean smmDietUsesOwnedSpares(DietItem e) {
 	return (e.type != "" || smmDietIsChocolate(e.name)) && e.speakeasy == 0;
 }
 
-// Reserve owned-only spares across phases 1..lastPhase and fail closed if any
-// required owned allocation cannot be satisfied (including shared candies across
-// multiple synthesis/direct entries).
+// Reserve owned-only spares across phases 1..lastPhase; fail closed on any shortfall.
 string smmDietReserveOwnedSpares(int [string] units, DietSettings settings, int [string] sparesLeft, boolean [string] sparesLoaded, string spareFn) {
 	string shortage = "";
 	foreach c, e in dietConsumables {
 		int n = units[e.name];
 		if (n <= 0) continue;
 		if (e.synthA != "") {
+			item ca = to_item(e.synthA);
+			boolean mustA = e.owned || e.synthOwnedA || (ca != $item[none] && !is_tradeable(ca) && npc_price(ca) <= 0);
 			if (e.synthA == e.synthB) {
-				item ca = to_item(e.synthA);
-				boolean mustOwnA = e.owned || e.synthOwnedA || (ca != $item[none] && !is_tradeable(ca) && npc_price(ca) <= 0);
-				if (mustOwnA) {
-					int want = 2 * n;
-					int taken = smmDietTakeSpare(e.synthA, want, sparesLeft, sparesLoaded, spareFn);
-					if (taken < want && shortage == "") shortage = "owned_shortage:" + e.synthA;
-				}
+				if (mustA && smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn) < 2 * n && shortage == "") shortage = "owned_shortage:" + e.synthA;
 			} else {
-				item ca = to_item(e.synthA);
 				item cb = to_item(e.synthB);
-				boolean mustOwnA = e.owned || e.synthOwnedA || (ca != $item[none] && !is_tradeable(ca) && npc_price(ca) <= 0);
-				boolean mustOwnB = e.owned || e.synthOwnedB || (cb != $item[none] && !is_tradeable(cb) && npc_price(cb) <= 0);
-				if (mustOwnA) {
-					int takenA = smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
-					if (takenA < n && shortage == "") shortage = "owned_shortage:" + e.synthA;
-				}
-				if (mustOwnB) {
-					int takenB = smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
-					if (takenB < n && shortage == "") shortage = "owned_shortage:" + e.synthB;
-				}
+				boolean mustB = e.owned || e.synthOwnedB || (cb != $item[none] && !is_tradeable(cb) && npc_price(cb) <= 0);
+				if (mustA && smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn) < n && shortage == "") shortage = "owned_shortage:" + e.synthA;
+				if (mustB && smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn) < n && shortage == "") shortage = "owned_shortage:" + e.synthB;
 			}
 		} else if (smmDietCashPrice(e) <= 0 && e.owned) {
-			if (e.free >= 0) {
-				if (n > e.free && shortage == "") shortage = "owned_shortage:" + e.name;
-			} else {
-				int skillFree = (e.name == "Cold One" && settings.coldOne) || (e.name == "spaghetti breakfast" && settings.breakfast) ? 1 : 0;
-				int needSpare = max(0, n - skillFree);
-				if (needSpare > 0) {
-					int taken = smmDietTakeSpare(e.name, needSpare, sparesLeft, sparesLoaded, spareFn);
-					if (taken < needSpare && shortage == "") shortage = "owned_shortage:" + e.name;
-				}
+			if (e.free >= 0) { if (n > e.free && shortage == "") shortage = "owned_shortage:" + e.name; }
+			else {
+				int needSpare = max(0, n - ((e.name == "Cold One" && settings.coldOne) || (e.name == "spaghetti breakfast" && settings.breakfast) ? 1 : 0));
+				if (needSpare > 0 && smmDietTakeSpare(e.name, needSpare, sparesLeft, sparesLoaded, spareFn) < needSpare && shortage == "") shortage = "owned_shortage:" + e.name;
 			}
 		}
 	}
@@ -3938,19 +3809,24 @@ boolean smmDietStage2AcquireOne(item it, int reqQty, int cap, string epoch, SmmD
 	int prevSpent = smmDietS2Prop("_smm.diet.spent").to_int();
 	int prevBought = smmDietS2Prop("_smm.diet.bought").to_int();
 	int meatBefore = smmDietS2MeatNow();
-	smmDietS2SetProp(kSmmDietPendingBuyKey, epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty + "|" + prevCredit + "|" + meatBefore + "|" + prevSpent + "|" + prevBought + "|" + cap);
+	string pRec = epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty + "|" + prevCredit + "|" + meatBefore + "|" + prevSpent + "|" + prevBought + "|" + cap;
+	smmDietS2SetProp(kSmmDietPendingBuyKey, pRec);
 	int bought = smmDietS2Buy(reqQty, it, cap);
 	if (smmDietStage2TestMode && smmDietStage2TestInterrupted) { res.error = "interrupted:" + it.name; return false; }
-	int buyCost = max(0, meatBefore - smmDietS2MeatNow());
+	int afterTotal = smmDietS2TotalOwned(it);
+	int afterMeat = smmDietS2MeatNow();
+	SmmDietPendingReconcile rec = smmDietReconcilePendingBuyState(pRec, epoch, afterTotal, afterMeat, prevCredit, prevSpent, prevBought);
+	if (rec.error != "") { res.error = rec.error + ":" + it.name; return false; }
+	int buyCost = max(0, meatBefore - afterMeat);
 	smmDietS2NoteSpend("_smm.diet.bought", buyCost);
 	// smmDietBudgetLeftNow() subtracts (smmDietMeatAtStart - my_meat()) from fixed smmDietBudgetRoom
 	// (never re-reading _smm.diet.spent); finally subtracts recordedSpent so _smm.diet.spent is written once.
 	smmDietS2NoteSpend("_smm.diet.spent", buyCost);
 	res.recordedSpent += buyCost;
-	int gained = smmDietNewlyAcquiredCopies(beforeTotal, smmDietS2TotalOwned(it));
+	int gained = smmDietNewlyAcquiredCopies(beforeTotal, afterTotal);
 	if (gained > 0) {
 		smmDietCreditSpareSnapshot(it, gained);
-		smmDietS2SetFreshCredit(epoch, it, prevCredit + gained);
+		smmDietS2SetFreshCredit(epoch, it, rec.targetCredit);
 	}
 	smmDietS2SetProp(kSmmDietPendingBuyKey, "");
 	if (bought < reqQty || gained < reqQty || smmDietS2Inv(it) < beforeInv + reqQty || smmDietS2Avail(it) < reqQty + preRes) {
