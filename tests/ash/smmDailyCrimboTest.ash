@@ -381,210 +381,98 @@ void main() {
 	smmDSet("smm.daily.task.crimbo.shop.early", "on");
 	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "on" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "explicit split task mode overrides legacy crimbo.shop fallback");
 
-	// PR 1a Workstream A.1: brace-depth sales parser, bait-robust weighted median,
-	// and complete golden store/shop isolation.
+	// PR 1a: bait-robust sales valuation & store isolation
 	string reorderedSales = "{\"itemId\":1,\"value\":{\"__decimal__\":\"3000\"},\"history\":[{\"date\":\"2026-12-19\",\"volume\":5661,\"price\":{\"__decimal__\":\"3120\"}}],\"sales\":["
-		+ "{\"quantity\":1,\"buyer\":\"a\\\"b\\\\c\",\"unitPrice\":{\"__decimal__\":\"100\"}},"
-		+ "{\"unitPrice\":{\"__decimal__\":\"100\"},\"quantity\":1},"
-		+ "{\"quantity\":618,\"unitPrice\":{\"__decimal__\":\"3330\"}},"
-		+ "{\"quantity\":100,\"unitPrice\":{\"__decimal__\":\"3330\"}},"
-		+ "{\"quantity\":4926,\"unitPrice\":{\"__decimal__\":\"3111\"}},"
-		+ "{\"quantity\":0,\"unitPrice\":{\"__decimal__\":\"9999\"}}"
-		+ "]}";
+		+ "{\"quantity\":1,\"buyer\":\"a\\\"b\\\\c\",\"unitPrice\":{\"__decimal__\":\"100\"}},{\"unitPrice\":{\"__decimal__\":\"100\"},\"quantity\":1},"
+		+ "{\"quantity\":618,\"unitPrice\":{\"__decimal__\":\"3330\"}},{\"quantity\":100,\"unitPrice\":{\"__decimal__\":\"3330\"}},"
+		+ "{\"quantity\":4926,\"unitPrice\":{\"__decimal__\":\"3111\"}},{\"quantity\":0,\"unitPrice\":{\"__decimal__\":\"9999\"}}]}";
 	SmmDCSale [int] parsedDiamond = smmDCParseSales(reorderedSales);
-	check(count(parsedDiamond) == 5 && parsedDiamond[0].qty == 1 && parsedDiamond[4].price == 3111.0 && parsedDiamond[4].qty == 4926, "smmDCParseSales handles reordered keys, escaped quotes, nested __decimal__, and skips qty=0");
-	check(smmDCBaitRobustMedian(parsedDiamond, 3120.0, 10) == 3111.0, "Hell diamond bait-robust weighted median = 3,111");
-	// Golden store isolation: SmmDCMarket.median stays unweighted (100/100/3111/3330/3330 -> 3111 here; test 17x1@100 + 3 real where unweighted=100!)
-	SmmDCSale [int] diamond17;
-	for (int k = 0; k < 17; k++) diamond17[count(diamond17)] = new SmmDCSale(100.0, 1);
-	diamond17[count(diamond17)] = new SmmDCSale(3330.0, 618);
-	diamond17[count(diamond17)] = new SmmDCSale(3330.0, 100);
-	diamond17[count(diamond17)] = new SmmDCSale(3111.0, 4926);
-	check(smmDCBaitRobustMedian(diamond17, 3120.0, 10) == 3111.0, "Hell diamond with 17x1@100 bait -> 3,111");
-	SmmDCSale [int] pudding17;
-	for (int k = 0; k < 17; k++) pudding17[count(pudding17)] = new SmmDCSale(111.0, 1);
-	pudding17[count(pudding17)] = new SmmDCSale(87995.0, 2);
-	pudding17[count(pudding17)] = new SmmDCSale(94888.0, 1);
-	pudding17[count(pudding17)] = new SmmDCSale(95000.0, 5);
-	check(smmDCBaitRobustMedian(pudding17, 94000.0, 50) == 95000.0, "Lilith's pudding with 17x1@111 bait -> 95,000");
-	SmmDCSale [int] milk17;
-	for (int k = 0; k < 17; k++) milk17[count(milk17)] = new SmmDCSale(100.0, 1);
-	milk17[count(milk17)] = new SmmDCSale(420.0, 2);
-	milk17[count(milk17)] = new SmmDCSale(500.0, 2);
-	milk17[count(milk17)] = new SmmDCSale(420.0, 2);
-	check(smmDCBaitRobustMedian(milk17, 302.75, 36) == 420.0, "milk of magnesium with 17x1@100 bait -> 420");
-	SmmDCSale [int] allBait;
-	allBait[0] = new SmmDCSale(100.0, 1); allBait[1] = new SmmDCSale(100.0, 1);
-	check(smmDCBaitRobustMedian(allBait, 3000.0, 10) == 0.0, "all-bait sales returns 0.0 so caller falls back to refPrice");
-	check(smmDCBaitRobustMedian(milk17, 0.0, 36) == 100.0, "refPrice == 0 uses plain quantity-weighted median");
-	SmmDCSale [int] qty2Bait;
-	qty2Bait[0] = new SmmDCSale(100.0, 2); qty2Bait[1] = new SmmDCSale(5000.0, 1);
-	check(smmDCBaitRobustMedian(qty2Bait, 5000.0, 10) == 100.0, "qty == 2 low sale is never falsely filtered as single-unit bait");
-	// Golden store/shop isolation: identical bait JSON keeps SmmDCMarket.median & smmDCListPrice untouched while labyrinth valuation uses 3,111!
-	buffer baitJsonBuf;
-	baitJsonBuf.append("{\"itemId\":999,\"value\":{\"__decimal__\":\"3100\"},\"history\":[{\"date\":\"2026-12-19\",\"volume\":5661,\"price\":{\"__decimal__\":\"3120\"}}],\"sales\":[");
-	for (int k = 0; k < 17; k++) baitJsonBuf.append("{\"unitPrice\":{\"__decimal__\":\"100\"},\"quantity\":1},");
-	baitJsonBuf.append("{\"unitPrice\":{\"__decimal__\":\"3330\"},\"quantity\":618},{\"unitPrice\":{\"__decimal__\":\"3330\"},\"quantity\":100},{\"unitPrice\":{\"__decimal__\":\"3111\"},\"quantity\":4926}]}");
-	string baitJson = baitJsonBuf.to_string();
-	SmmDCMarket goldenMkt = smmDCParseMarket(baitJson, 999);
-	check(goldenMkt.median == 100.0 && smmDCListPrice(goldenMkt, 0) == 100 && smmDCRuleValueWithMall(goldenMkt, false, 3150) == 70.0,
-		"golden store isolation: smmDCParseMarket/smmDCListPrice/smmDCRuleValueWithMall remain bit-for-bit unchanged");
-	check(round(smmDCLabyrinthRuleValue(baitJson, 999, 10, 3150)) == 2178,
-		"labyrinth-only valuation recovers 0.7 * 3111 = 2177.7 while store pricing is untouched");
-	check(smmDCLabyrinthRuleValue(baitJson, 998, 10, 3150) == 0.0,
-		"smmDCLabyrinthRuleValue rejects mismatched itemId response before parsing sales");
+	check(count(parsedDiamond) == 5 && parsedDiamond[0].qty == 1 && parsedDiamond[4].price == 3111.0 && parsedDiamond[4].qty == 4926 && smmDCBaitRobustMedian(parsedDiamond, 3120.0, 10) == 3111.0, "smmDCParseSales & diamond median");
+	SmmDCSale [int] d17; SmmDCSale [int] p17; SmmDCSale [int] m17;
+	for (int k = 0; k < 17; k++) { d17[k] = new SmmDCSale(100.0, 1); p17[k] = new SmmDCSale(111.0, 1); m17[k] = new SmmDCSale(100.0, 1); }
+	d17[17] = new SmmDCSale(3330.0, 618); d17[18] = new SmmDCSale(3330.0, 100); d17[19] = new SmmDCSale(3111.0, 4926);
+	p17[17] = new SmmDCSale(87995.0, 2); p17[18] = new SmmDCSale(94888.0, 1); p17[19] = new SmmDCSale(95000.0, 5);
+	m17[17] = new SmmDCSale(420.0, 2); m17[18] = new SmmDCSale(500.0, 2); m17[19] = new SmmDCSale(420.0, 2);
+	SmmDCSale [int] allBait = {new SmmDCSale(100.0, 1), new SmmDCSale(100.0, 1)};
+	SmmDCSale [int] qty2Bait = {new SmmDCSale(100.0, 2), new SmmDCSale(5000.0, 1)};
+	check(smmDCBaitRobustMedian(d17, 3120.0, 10) == 3111.0 && smmDCBaitRobustMedian(p17, 94000.0, 50) == 95000.0 && smmDCBaitRobustMedian(m17, 302.75, 36) == 420.0
+		&& smmDCBaitRobustMedian(allBait, 3000.0, 10) == 0.0 && smmDCBaitRobustMedian(m17, 0.0, 36) == 100.0 && smmDCBaitRobustMedian(qty2Bait, 5000.0, 10) == 100.0, "bait-robust medians & edge cases");
+	buffer bBuf; bBuf.append("{\"itemId\":999,\"value\":{\"__decimal__\":\"3100\"},\"history\":[{\"date\":\"2026-12-19\",\"volume\":5661,\"price\":{\"__decimal__\":\"3120\"}}],\"sales\":[");
+	for (int k = 0; k < 17; k++) bBuf.append("{\"unitPrice\":{\"__decimal__\":\"100\"},\"quantity\":1},");
+	bBuf.append("{\"unitPrice\":{\"__decimal__\":\"3330\"},\"quantity\":618},{\"unitPrice\":{\"__decimal__\":\"3330\"},\"quantity\":100},{\"unitPrice\":{\"__decimal__\":\"3111\"},\"quantity\":4926}]}");
+	string baitJson = bBuf.to_string(); SmmDCMarket gMkt = smmDCParseMarket(baitJson, 999);
+	check(gMkt.median == 100.0 && smmDCListPrice(gMkt, 0) == 100 && smmDCRuleValueWithMall(gMkt, false, 3150) == 70.0
+		&& round(smmDCLabyrinthRuleValue(baitJson, 999, 10, 3150)) == 2178 && smmDCLabyrinthRuleValue(baitJson, 998, 10, 3150) == 0.0, "store isolation, labyrinth valuation & itemId mismatch");
 
-	// PR 1a Workstream B.1/B.2: 5-state pile classification, reversible deferral,
-	// mapUnknown retry-after-mapRev, and post-garbo deferred/unknown-only termination.
-	check(smmDCLClassifyPile("ok", true, 1652, "1=Pick them Up", 0, 10.0, 50, 0, false, 3000, 1600) == "collected", "classify collected requires verified acquiredCount > 0");
-	check(smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 0, false, 3000, 1600) == "resistance_short", "classify resistance_short unconditionally even when opened=false");
-	check(smmDCLClassifyPile("(requires 43 hot resistance)", true, 1652, "2=Leave", 43, 45.0, 0, 0, false, 3000, 1600) == "resistance_short", "classify resistance_short when choice 1652 omits Pick them Up");
-	check(smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 3000, 1600) == "unknown", "empty page classifies as unknown (not confirmed_spent)");
-	check(smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 1, false, 3000, 1600) == "unsafe", "open combat takes soft-stop precedence over resistance_short");
-	check(smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 0, true, 3000, 1600) == "unsafe", "Beaten Up takes soft-stop precedence over resistance_short");
-	check(smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 1000, 1600) == "unsafe", "HP below hpFloor classifies as unsafe");
-	check(!smmDCLConfirmedSpentPage("anything"), "confirmed_spent matcher stays false until Day-1 fingerprints define positive text");
-
-	// mapDeferred & mapUnknown shared filter + 1-retry-after-mapRev + deferred-only termination
-	smmDTestMode = true;
-	clear(smmDTestProps);
-	smmDSet(kSmmDCTrialKey, "true");
-	smmDSet(kSmmDCLMapRevEpochKey, smmDEpoch());
-	smmDSet(kSmmDCLMapRevKey, "1");
-	smmDCLMapLoaded = true;
-	clear(smmDCLMapCache);
+	// PR 1a: 5-state pile classification, reversible deferral, mapUnknown retry-after-mapRev
+	check(smmDCLClassifyPile("ok", true, 1652, "1=Pick them Up", 0, 10.0, 50, 0, false, 3000, 1600) == "collected"
+		&& smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 0, false, 3000, 1600) == "resistance_short"
+		&& smmDCLClassifyPile("(requires 43 hot resistance)", true, 1652, "2=Leave", 43, 45.0, 0, 0, false, 3000, 1600) == "resistance_short"
+		&& smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 3000, 1600) == "unknown"
+		&& smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 1, false, 3000, 1600) == "unsafe"
+		&& smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 0, true, 3000, 1600) == "unsafe"
+		&& smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 1000, 1600) == "unsafe" && !smmDCLConfirmedSpentPage("anything"), "5-state pile classification");
+	smmDTestMode = true; clear(smmDTestProps); smmDSet(kSmmDCTrialKey, "true"); smmDSet(kSmmDCLMapRevEpochKey, smmDEpoch()); smmDSet(kSmmDCLMapRevKey, "1");
+	smmDCLMapLoaded = true; clear(smmDCLMapCache);
 	smmDCLMapCache["800,0"] = new SmmDCLMapRow(1, 800, 0, 800.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
 	smmDCLMapCache["810,0"] = new SmmDCLMapRow(2, 810, 0, 810.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
-	smmDCLDeferPos("800,0", "43");
-	smmDCLMarkUnknown("810,0", 1, 0);
-	SmmDCLPile [int] exclPiles = smmDCLPilesFrom(smmDCLMapCache, true, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow());
-	check(count(exclPiles) == 0, "deferred and same-rev unknown positions excluded from executable piles");
-	// Unchanged mapRev (failed refresh) keeps 810,0 excluded
-	check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 1), "unchanged mapRev keeps unknown excluded");
-	// Fresh map write advances mapRev 1 -> 2: 810,0 becomes eligible for its single retry
-	smmDSet(kSmmDCLMapRevKey, "2");
-	check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "advancing mapRev allows one retry of unknown position");
-	// Marking retried BEFORE visiting sets retryCount=1; rev 3 must NOT retry again!
-	smmDCLMarkUnknownRetried("810,0");
-	smmDSet(kSmmDCLMapRevKey, "3");
-	check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 3), "after 1 retry, further mapRev advances never retry again");
-	// Post-garbo with live map and only deferred/unknown targets left: smmDCLDone() returns true!
-	smmDCLGemValues["hot"] = 1500.0;
-	smmDCLPileTurnsCache = -1;
-	smmDSet("_smm.daily.done.garbo", smmDEpoch());
-	check(smmDCLMapTargetCount() == 0 && smmDCLDone(), "post-garbo live map with only deferred/unknown targets completes cleanly");
-	// Capacity lock & finish-status protocol unit checks
-	check(smmDCapacityLockedFrom(smmDEpoch(), smmDEpoch(), 20, 20) && !smmDCapacityLockedFrom(smmDEpoch(), smmDEpoch(), 21, 20), "capacity lock holds at equality (<= limit) and clears once strictly overdrunk");
-	check(smmDCapacityLockAllowsTask("diet.finish") && smmDCapacityLockAllowsTask("close.report") && !smmDCapacityLockAllowsTask("goodnight") && !smmDCapacityLockAllowsTask("crimbo.labyrinth"), "capacity lock blocks outfit-changing workers while permitting diet.finish and close.report");
-	check(smmDTDietFinishSpendDownBlocked(true) != "" && smmDTDietFinishSpendDownBlocked(false) == "", "diet.finish blocks nested Halloween/Garbo spend-down when capacity lock is active");
+	smmDCLDeferPos("800,0", "43"); smmDCLMarkUnknown("810,0", 1, 0);
+	check(count(smmDCLPilesFrom(smmDCLMapCache, true, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow())) == 0
+		&& smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 1), "deferred & same-rev unknown excluded");
+	smmDSet(kSmmDCLMapRevKey, "2"); check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "mapRev advance unlocks 1 retry");
+	smmDCLMarkUnknownRetried("810,0"); smmDSet(kSmmDCLMapRevKey, "3");
+	check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 3), "after 1 retry unknown stays excluded");
+	smmDCLGemValues["hot"] = 1500.0; smmDCLPileTurnsCache = -1; smmDSet("_smm.daily.done.garbo", smmDEpoch());
+	check(smmDCLMapTargetCount() == 0 && smmDCLDone(), "post-garbo deferred/unknown-only terminates cleanly");
+
+	// Capacity lock, finish/early diet status protocols, and scheduler propagation
+	check(smmDCapacityLockedFrom(smmDEpoch(), smmDEpoch(), 20, 20) && !smmDCapacityLockedFrom(smmDEpoch(), smmDEpoch(), 21, 20)
+		&& smmDCapacityLockAllowsTask("diet.finish") && smmDCapacityLockAllowsTask("close.report") && !smmDCapacityLockAllowsTask("goodnight") && !smmDCapacityLockAllowsTask("crimbo.labyrinth")
+		&& smmDTDietFinishSpendDownBlocked(true) != "" && smmDTDietFinishSpendDownBlocked(false) == "", "capacity lock protocol");
 	check(smmDTParseFinishStatus("tok1|ok", "tok1") == "ok" && smmDTParseFinishStatus("tok1|need_spend_down", "tok1") == "need_spend_down"
-		&& smmDTParseFinishStatus("tok1|failed:no_overdrink", "tok1") == "failed:no_overdrink"
-		&& smmDTParseFinishStatus("tok0|ok", "tok1").starts_with("failed:")
-		&& smmDTParseFinishStatus("", "tok1").starts_with("failed:")
-		&& smmDTParseFinishStatus("tok1|garbage", "tok1").starts_with("failed:"),
-		"smmDTParseFinishStatus accepts valid matched statuses and fails closed on stale/missing/malformed tokens");
-	// Early diet (execute / turngen) status propagation prevents silent scheduler continuation
-	check(smmDTParseDietRunStatus("tok1|ok", "tok1") == "ok"
-		&& smmDTParseDietRunStatus("tok1|failed:unverified_price:seal tooth", "tok1") == "failed:unverified_price:seal tooth"
-		&& smmDTParseDietRunStatus("tok1|failed:pending_buy_reconcile", "tok1") == "failed:pending_buy_reconcile"
-		&& smmDTParseDietRunStatus("tok0|ok", "tok1") == "failed:stale_or_mismatched_token"
-		&& smmDTParseDietRunStatus("", "tok1") == "failed:missing_status"
-		&& smmDTParseDietRunStatus("tok1|need_spend_down", "tok1") == "failed:malformed_status",
-		"smmDTParseDietRunStatus validates early diet run status and fails closed on missing/stale/malformed tokens");
-	check(smmDTDietEarlyProblem("diet", "ok") == ""
-		&& smmDTDietEarlyProblem("diet", "failed:pending_buy_reconcile") == "diet failed (pending_buy_reconcile)"
-		&& smmDTDietEarlyProblem("diet.turngen", "failed:over_budget") == "diet.turngen failed (over_budget)",
-		"smmDTDietEarlyProblem maps rejected early diet status to non-empty smmDTaskProblem");
-	// Verify early diet failure switches scheduler into teardown-only mode so downstream tasks do not run
-	SmmDTask mockDietTask; mockDietTask.id = "diet"; mockDietTask.critical = true;
-	SmmDTask mockGarboTask; mockGarboTask.id = "garbo"; mockGarboTask.critical = true;
-	check(smmDIsCriticalTask(mockDietTask) && !smmDIsTeardownTask(mockGarboTask),
-		"critical diet task failure stops downstream garbo execution once attempts exhaust");
+		&& smmDTParseFinishStatus("tok1|failed:no_overdrink", "tok1") == "failed:no_overdrink" && smmDTParseFinishStatus("tok0|ok", "tok1").starts_with("failed:")
+		&& smmDTParseFinishStatus("", "tok1").starts_with("failed:") && smmDTParseFinishStatus("tok1|garbage", "tok1").starts_with("failed:"), "finish status protocol");
+	check(smmDTParseDietRunStatus("tok1|ok", "tok1") == "ok" && smmDTParseDietRunStatus("tok1|failed:unverified_price:seal tooth", "tok1") == "failed:unverified_price:seal tooth"
+		&& smmDTParseDietRunStatus("tok1|failed:pending_buy_reconcile", "tok1") == "failed:pending_buy_reconcile" && smmDTParseDietRunStatus("tok0|ok", "tok1") == "failed:stale_or_mismatched_token"
+		&& smmDTParseDietRunStatus("", "tok1") == "failed:missing_status" && smmDTParseDietRunStatus("tok1|need_spend_down", "tok1") == "failed:malformed_status", "early diet run status protocol");
+	check(smmDTDietEarlyProblem("diet", "ok") == "" && smmDTDietEarlyProblem("diet", "failed:pending_buy_reconcile") == "diet failed (pending_buy_reconcile)"
+		&& smmDTDietEarlyProblem("diet.turngen", "failed:over_budget") == "diet.turngen failed (over_budget)", "early diet failure -> smmDTaskProblem");
+	SmmDTask mockDietTask; mockDietTask.id = "diet"; mockDietTask.critical = true; SmmDTask mockGarboTask; mockGarboTask.id = "garbo"; mockGarboTask.critical = true;
 	string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
-	check(contains_text(tasksSrc, "smmDTDietRunEarly(\"diet\", \"execute fillBase\")")
+	check(smmDIsCriticalTask(mockDietTask) && !smmDIsTeardownTask(mockGarboTask)
+		&& contains_text(tasksSrc, "smmDTDietRunEarly(\"diet\", \"execute fillBase\")")
 		&& contains_text(tasksSrc, "smmDTDietRunEarly(\"diet.pregarbo\", \"turngen fillBase sweat\")")
-		&& contains_text(tasksSrc, "smmDTDietRunEarly(\"diet.turngen\", \"turngen sweat\")"),
-		"all three early diet tasks propagate explicit run status into smmDTaskProblem via smmDTDietRunEarly()");
-	// Same-day capability-improvement recovery for deferred piles, Feel Peaceful single-pile retry, and unknown retry gating
-	string resDef = smmDCLFormatResDefer("hot", 43, 38, 6);
-	check(smmDCLDeferredNeed(resDef) == 43 && smmDCLDeferredNeed("43") == 43, "smmDCLDeferredNeed parses structured and legacy deferral strings");
-	check(smmDCLDeferredStillActive(resDef, 12, 6, 0), "unchanged buffs/checkpoint gear keep resistance-deferred pile excluded");
-	check(smmDCLDeferredStillActive(resDef, 12, 7, 0), "partial +1 res buff (38+1 < 43) keeps pile excluded");
-	check(!smmDCLDeferredStillActive(resDef, 12, 11, 0), "+5 res buff (38+5 >= 43) re-enables deferred pile same day");
-	check(!smmDCLDeferredStillActive(resDef, 43, 6, 0), "direct gear resistance reaching need (43 > 38) re-enables deferred pile same day");
-	string shortDef = smmDCLFormatShortDefer("sleaze", 40, 4);
-	check(smmDCLDeferredStillActive(shortDef, 12, 4, 0) && !smmDCLDeferredStillActive(shortDef, 12, 6, 0), "distance-short deferred pile stays excluded until resistance buff/gear improves");
-	int hpCapBase = smmDCLHpCapabilityFrom(100, 100, 200);
-	string hpDef = smmDCLFormatHpDefer(2000, 1500, hpCapBase);
-	check(smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 2000)
-		&& !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(100, 300, 200), 2000)
-		&& !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(105, 100, 200), 2000)
-		&& !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(100, 100, 500), 2000)
-		&& !smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 1500)
-		&& !smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 0),
-		"HP-deferred pile stays excluded across checkpoint restore and re-enables on buff, base Muscle, new HP gear, or lowered/disabled crimboHpFloor");
-	// Clearing deferred/unknown maps to empty still resets smmDCLPileTurnsCache to -1
-	smmDCLDeferPos("821,0", resDef);
-	smmDCLPileTurnsCache = 7;
-	smmDCLClearDeferred("821,0");
-	check(smmDCLPileTurnsCache == -1, "clearing the last deferred entry resets smmDCLPileTurnsCache");
-	smmDCLMarkUnknown("822,0", 1, 0);
-	smmDCLPileTurnsCache = 5;
-	smmDCLClearUnknown("822,0");
-	check(smmDCLPileTurnsCache == -1, "clearing the last unknown entry resets smmDCLPileTurnsCache");
-	// Structural contracts for round-2 review fixes (familiar restore before veins/fights,
-	// looted-pile invalidation even on low HP, Feel Peaceful rest check, and smmIRSaleValue skipMemo)
+		&& contains_text(tasksSrc, "smmDTDietRunEarly(\"diet.turngen\", \"turngen sweat\")"), "early diet tasks propagate failures to scheduler");
+
+	// Deferral capability recovery, Feel Peaceful, cache invalidation & structural checks
+	string resDef = smmDCLFormatResDefer("hot", 43, 38, 6); string shortDef = smmDCLFormatShortDefer("sleaze", 40, 4);
+	check(smmDCLDeferredNeed(resDef) == 43 && smmDCLDeferredNeed("43") == 43 && smmDCLDeferredStillActive(resDef, 12, 6, 0) && smmDCLDeferredStillActive(resDef, 12, 7, 0)
+		&& !smmDCLDeferredStillActive(resDef, 12, 11, 0) && !smmDCLDeferredStillActive(resDef, 43, 6, 0)
+		&& smmDCLDeferredStillActive(shortDef, 12, 4, 0) && !smmDCLDeferredStillActive(shortDef, 12, 6, 0), "res/short deferral recovery");
+	int hpCapBase = smmDCLHpCapabilityFrom(100, 100, 200); string hpDef = smmDCLFormatHpDefer(2000, 1500, hpCapBase);
+	check(smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 2000) && !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(100, 300, 200), 2000)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(105, 100, 200), 2000) && !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(100, 100, 500), 2000)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 1500) && !smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 0), "HP deferral recovery on buff/Muscle/gear/floor");
+	smmDCLDeferPos("821,0", resDef); smmDCLPileTurnsCache = 7; smmDCLClearDeferred("821,0"); check(smmDCLPileTurnsCache == -1, "clear deferred resets cache");
+	smmDCLMarkUnknown("822,0", 1, 0); smmDCLPileTurnsCache = 5; smmDCLClearUnknown("822,0"); check(smmDCLPileTurnsCache == -1, "clear unknown resets cache");
 	string labSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
-	int pileLoopEnd = index_of(labSrc, "smmDCLPileTurnsCache = -1; // recount once");
-	int veinsStart = index_of(labSrc, "string [int] veins = smmDCLExecutableVeins();");
-	int restoreMid = index_of(labSrc, "smmDCLRestoreFamiliar(prevFam, prevFamEq)", pileLoopEnd);
-	check(pileLoopEnd > 0 && veinsStart > pileLoopEnd && restoreMid > pileLoopEnd && restoreMid < veinsStart,
-		"smmDCLabyrinth restores pre-labyrinth familiar/equipment between gem piles and veins/fights");
-	int fpCast = index_of(labSrc, "boolean castOk = smmDCLCastFeelPeaceful();");
-	int fpInc = index_of(labSrc, "if (smmDCLFeelPeacefulIncreased(", fpCast);
-	int fpRest = index_of(labSrc, "smmDCLCheckNoRestSpent(\"Feel Peaceful\")", fpCast);
-	check(fpCast > 0 && fpInc > fpCast && fpRest > fpCast && fpRest < fpInc,
-		"smmDCLabyrinth checks smmDCLCheckNoRestSpent immediately after smmDCLCastFeelPeaceful()");
-	check(contains_text(labSrc, "boolean looted = picked && acquiredCount > 0;")
-		&& contains_text(labSrc, "if (looted || outcome == \"collected\" || outcome == \"confirmed_spent\")"),
-		"smmDCLPickPileOutcome invalidates looted piles even when elemental damage drops HP below hpFloor");
-	string routeCoreSrc = file_to_buffer("scripts/smmIotmRouteCore.ash").to_string();
-	int saleValPos = index_of(routeCoreSrc, "float smmIRSaleValue(item it)");
-	int marketPos = index_of(routeCoreSrc, "SmmNRMarket smmIRMarket(item it)", saleValPos);
-	string saleValBody = saleValPos >= 0 && marketPos > saleValPos ? substring(routeCoreSrc, saleValPos, marketPos) : "";
-	check(contains_text(saleValBody, "if (smmPricegunSkipMemo()) return value;"),
-		"smmIRSaleValue guards memoization with smmPricegunSkipMemo()");
-	// State transition: unknown -> refreshed retry -> resistance_short clears unknown -> improved res makes pile executable!
-	smmDCLMarkUnknown("820,0", 1, 0);
-	smmDCLMarkUnknownRetried("820,0");
-	smmDCLClearUnknown("820,0");
-	smmDCLDeferPos("820,0", resDef);
-	check(!(smmDCLUnknownMap() contains "820,0") && (smmDCLDeferredMap() contains "820,0")
-		&& !smmDCLDeferredStillActive(smmDCLDeferredMap()["820,0"], 12, 11, 0, 2000),
-		"resistance_short clears obsolete exhausted unknown record so improved resistance re-enables the pile");
-	// Global dry run must NEVER release the live Pricegun finish reserve!
-	smmDSet(kSmmDPGFinishReleasedKey, "");
-	smmDSet("smm.daily.runner", "true");
-	smmDSet("smm.daily.dryRun", "false");
-	boolean prevDry = smmDForceDry;
-	smmDForceDry = true;
-	smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch());
-	check(smmDGet(kSmmDPGFinishReleasedKey) == "", "global dry run leaves _smm.pricegun.finishReleased untouched");
-	smmDForceDry = false;
-	smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch());
-	check(smmDGet(kSmmDPGFinishReleasedKey) == smmDEpoch(), "real run releases finish reserve when diet.finish is terminal/disabled");
-	smmDForceDry = prevDry;
-	check(smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 42)
-		&& smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 41)
-		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 40)
-		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 0, 5, 43, 42)
-		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", true, 1, 5, 43, 42),
-		"Feel Peaceful retry preserves pre-attempt single-pile budget and bounds gap to 1..2 on non-giant piles");
-	check(smmDCLFeelPeacefulIncreased(true, 41, 43) && !smmDCLFeelPeacefulIncreased(true, 41, 41) && !smmDCLFeelPeacefulIncreased(false, 41, 43),
-		"Feel Peaceful retry requires both a fresh cast and an actual resistance increase");
+	int pEnd = index_of(labSrc, "smmDCLPileTurnsCache = -1; // recount once"); int vStart = index_of(labSrc, "string [int] veins = smmDCLExecutableVeins();"); int rMid = index_of(labSrc, "smmDCLRestoreFamiliar(prevFam, prevFamEq)", pEnd);
+	int fpCast = index_of(labSrc, "boolean castOk = smmDCLCastFeelPeaceful();"); int fpInc = index_of(labSrc, "if (smmDCLFeelPeacefulIncreased(", fpCast); int fpRest = index_of(labSrc, "smmDCLCheckNoRestSpent(\"Feel Peaceful\")", fpCast);
+	string rcSrc = file_to_buffer("scripts/smmIotmRouteCore.ash").to_string(); int svPos = index_of(rcSrc, "float smmIRSaleValue(item it)"); int mkPos = index_of(rcSrc, "SmmNRMarket smmIRMarket(item it)", svPos);
+	check(pEnd > 0 && vStart > pEnd && rMid > pEnd && rMid < vStart && fpCast > 0 && fpInc > fpCast && fpRest > fpCast && fpRest < fpInc
+		&& contains_text(labSrc, "boolean looted = picked && acquiredCount > 0;") && contains_text(labSrc, "if (looted || outcome == \"collected\" || outcome == \"confirmed_spent\")")
+		&& svPos >= 0 && mkPos > svPos && contains_text(substring(rcSrc, svPos, mkPos), "if (smmPricegunSkipMemo()) return value;"), "labyrinth & routeCore structural contracts");
+	smmDCLMarkUnknown("820,0", 1, 0); smmDCLMarkUnknownRetried("820,0"); smmDCLClearUnknown("820,0"); smmDCLDeferPos("820,0", resDef);
+	check(!(smmDCLUnknownMap() contains "820,0") && (smmDCLDeferredMap() contains "820,0") && !smmDCLDeferredStillActive(smmDCLDeferredMap()["820,0"], 12, 11, 0, 2000), "resistance_short clears obsolete unknown");
+	smmDSet(kSmmDPGFinishReleasedKey, ""); smmDSet("smm.daily.runner", "true"); smmDSet("smm.daily.dryRun", "false"); boolean prevDry = smmDForceDry;
+	smmDForceDry = true; smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch()); check(smmDGet(kSmmDPGFinishReleasedKey) == "", "dry run never releases finish reserve");
+	smmDForceDry = false; smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch()); check(smmDGet(kSmmDPGFinishReleasedKey) == smmDEpoch(), "real run releases finish reserve"); smmDForceDry = prevDry;
+	check(smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 42) && smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 41)
+		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 40) && !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 0, 5, 43, 42)
+		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", true, 1, 5, 43, 42) && smmDCLFeelPeacefulIncreased(true, 41, 43)
+		&& !smmDCLFeelPeacefulIncreased(true, 41, 41) && !smmDCLFeelPeacefulIncreased(false, 41, 43), "Feel Peaceful gating");
 	SmmDCLUnknownEntry unkReady = new SmmDCLUnknownEntry(1, 0);
-	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true),
-		"failed pre-visit checks (e.g., HP recovery) never consume the single unknown-pile retry");
+	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "unknown retry gating");
 	clear(smmDCLGemValues);
 	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
 	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");

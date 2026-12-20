@@ -2349,64 +2349,61 @@ string smmDietVerifyOwnedSpares(DietPlan plan, DietSettings settings, int lastPh
 	return smmDietReserveOwnedSpares(units, settings, sparesLeft, sparesLoaded, spareFn);
 }
 
-// Expand all mall-purchased dependencies across phases 1..lastPhase into exact
-// purchase counts above spareFn's owned spares (ordinary consumables, helpers,
-// extenders, simple items, synthesis candy pairs, pocket wishes, shared items).
-int [item] smmDietTerminalNeedBuy(DietPlan plan, int lastPhase, string spareFn) {
+// Expand mall- or NPC-purchased dependencies across phases 1..lastPhase above owned spares.
+int [item] smmDietTerminalNeeds(DietPlan plan, int lastPhase, string spareFn, boolean npcMode) {
 	int [string] units = smmDietPlanUnitsForPhase(plan, lastPhase);
 	int [string] sparesLeft;
 	boolean [string] sparesLoaded;
-	int [item] needBuy;
+	int [item] need;
 	string unusedShortage = smmDietReserveOwnedSpares(units, new DietSettings(), sparesLeft, sparesLoaded, spareFn);
 	foreach c, e in dietConsumables {
 		int n = units[e.name];
 		if (n <= 0) continue;
 		if (e.synthA != "") {
-			if (!e.owned) {
-				if (e.synthA == e.synthB) {
-					if (!e.synthOwnedA) {
-						item ca = to_item(e.synthA);
-						int buyN = 2 * n - smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
-						if (ca != $item[none] && is_tradeable(ca) && buyN > 0 && !(npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA))
-							needBuy[ca] += buyN;
-					}
-				} else {
-					if (!e.synthOwnedA) {
-						item ca = to_item(e.synthA);
-						int buyA = n - smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
-						if (ca != $item[none] && is_tradeable(ca) && buyA > 0 && !(npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA))
-							needBuy[ca] += buyA;
-					}
-					if (!e.synthOwnedB) {
-						item cb = to_item(e.synthB);
-						int buyB = n - smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
-						if (cb != $item[none] && is_tradeable(cb) && buyB > 0 && !(npc_price(cb) > 0 && npc_price(cb) <= e.synthPriceB))
-							needBuy[cb] += buyB;
-					}
+			if (e.owned) continue;
+			if (e.synthA == e.synthB) {
+				if (!e.synthOwnedA) {
+					item ca = to_item(e.synthA);
+					int buyN = 2 * n - smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
+					boolean isNpc = ca != $item[none] && npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA;
+					if (ca != $item[none] && buyN > 0 && (npcMode ? isNpc : (is_tradeable(ca) && !isNpc))) need[ca] += buyN;
+				}
+			} else {
+				if (!e.synthOwnedA) {
+					item ca = to_item(e.synthA);
+					int buyA = n - smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
+					boolean isNpc = ca != $item[none] && npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA;
+					if (ca != $item[none] && buyA > 0 && (npcMode ? isNpc : (is_tradeable(ca) && !isNpc))) need[ca] += buyA;
+				}
+				if (!e.synthOwnedB) {
+					item cb = to_item(e.synthB);
+					int buyB = n - smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
+					boolean isNpc = cb != $item[none] && npc_price(cb) > 0 && npc_price(cb) <= e.synthPriceB;
+					if (cb != $item[none] && buyB > 0 && (npcMode ? isNpc : (is_tradeable(cb) && !isNpc))) need[cb] += buyB;
 				}
 			}
 		} else if (smmDietCashPrice(e) <= 0 && !e.owned && e.price > 0) {
 			item it = to_item(e.name);
-			int spareUsed = smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
-			int buyN = n - spareUsed;
-			if (it != $item[none] && is_tradeable(it) && buyN > 0 && !(npc_price(it) > 0 && npc_price(it) <= e.price))
-				needBuy[it] += buyN;
+			int buyN = n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
+			boolean isNpc = it != $item[none] && npc_price(it) > 0 && npc_price(it) <= e.price;
+			if (it != $item[none] && buyN > 0 && (npcMode ? isNpc : (is_tradeable(it) && !isNpc))) need[it] += buyN;
 		}
 	}
-	// Also check explicit helper/wish/field-gar items in units not matched above.
 	foreach name, n in units {
 		if (n <= 0) continue;
 		boolean matched = false;
 		foreach c, e in dietConsumables if (e.name == name) { matched = true; break; }
 		if (matched) continue;
 		item it = to_item(name);
-		if (it == $item[none] || !is_tradeable(it)) continue;
-		int spareUsed = smmDietTakeSpare(name, n, sparesLeft, sparesLoaded, spareFn);
-		int buyN = n - spareUsed;
-		if (buyN > 0 && npc_price(it) <= 0) needBuy[it] += buyN;
+		if (it == $item[none] || (!npcMode && !is_tradeable(it))) continue;
+		int buyN = n - smmDietTakeSpare(name, n, sparesLeft, sparesLoaded, spareFn);
+		if (buyN > 0 && (npcMode ? npc_price(it) > 0 : npc_price(it) <= 0)) need[it] += buyN;
 	}
-	return needBuy;
+	return need;
 }
+
+int [item] smmDietTerminalNeedBuy(DietPlan plan, int lastPhase, string spareFn) { return smmDietTerminalNeeds(plan, lastPhase, spareFn, false); }
+int [item] smmDietTerminalNeedNpc(DietPlan plan, int lastPhase, string spareFn) { return smmDietTerminalNeeds(plan, lastPhase, spareFn, true); }
 
 // Aggregate Speakeasy drink count and cash cost check across phases 1..lastPhase.
 string smmDietVerifySpeakeasyFrom(DietPlan plan, int lastPhase, int speakeasyLeft, boolean speakeasyAccessible, float meatAvailable) {
@@ -2417,73 +2414,13 @@ string smmDietVerifySpeakeasyFrom(DietPlan plan, int lastPhase, int speakeasyLef
 		for (int ph = 1; ph <= lastPhase; ph++) n += plan.parts[r, ph];
 		if (n <= 0) continue;
 		DietSpec spec = smmDietRowSpec(row);
-		if (spec.item.speakeasy > 0) {
-			drinks += n;
-			cost += n * spec.item.speakeasy;
-		}
+		if (spec.item.speakeasy > 0) { drinks += n; cost += n * spec.item.speakeasy; }
 	}
 	if (drinks <= 0) return "";
 	if (!speakeasyAccessible) return "speakeasy_inaccessible";
 	if (drinks > max(0, speakeasyLeft)) return "speakeasy_limit";
 	if (cost > max(0.0, meatAvailable)) return "speakeasy_meat";
 	return "";
-}
-
-// Expand unowned NPC-priced dependencies across phases 1..lastPhase so
-// terminal preflight and Stage 2 finish acquisition cover them alongside mall buys.
-int [item] smmDietTerminalNeedNpc(DietPlan plan, int lastPhase, string spareFn) {
-	int [string] units = smmDietPlanUnitsForPhase(plan, lastPhase);
-	int [string] sparesLeft;
-	boolean [string] sparesLoaded;
-	int [item] needNpc;
-	string unusedShortage = smmDietReserveOwnedSpares(units, new DietSettings(), sparesLeft, sparesLoaded, spareFn);
-	foreach c, e in dietConsumables {
-		int n = units[e.name];
-		if (n <= 0) continue;
-		if (e.synthA != "") {
-			if (!e.owned) {
-				if (e.synthA == e.synthB) {
-					if (!e.synthOwnedA) {
-						item ca = to_item(e.synthA);
-						int buyN = 2 * n - smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
-						if (ca != $item[none] && buyN > 0 && npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA)
-							needNpc[ca] += buyN;
-					}
-				} else {
-					if (!e.synthOwnedA) {
-						item ca = to_item(e.synthA);
-						int buyA = n - smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
-						if (ca != $item[none] && buyA > 0 && npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA)
-							needNpc[ca] += buyA;
-					}
-					if (!e.synthOwnedB) {
-						item cb = to_item(e.synthB);
-						int buyB = n - smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
-						if (cb != $item[none] && buyB > 0 && npc_price(cb) > 0 && npc_price(cb) <= e.synthPriceB)
-							needNpc[cb] += buyB;
-					}
-				}
-			}
-		} else if (smmDietCashPrice(e) <= 0 && !e.owned && e.price > 0) {
-			item it = to_item(e.name);
-			int spareUsed = smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
-			int buyN = n - spareUsed;
-			if (it != $item[none] && buyN > 0 && npc_price(it) > 0 && npc_price(it) <= e.price)
-				needNpc[it] += buyN;
-		}
-	}
-	foreach name, n in units {
-		if (n <= 0) continue;
-		boolean matched = false;
-		foreach c, e in dietConsumables if (e.name == name) { matched = true; break; }
-		if (matched) continue;
-		item it = to_item(name);
-		if (it == $item[none]) continue;
-		int spareUsed = smmDietTakeSpare(name, n, sparesLeft, sparesLoaded, spareFn);
-		int buyN = n - spareUsed;
-		if (buyN > 0 && npc_price(it) > 0) needNpc[it] += buyN;
-	}
-	return needNpc;
 }
 
 float smmDietSpeakeasyCashRoom(float myMeat, float budgetRoom, float mallBuyCost) {
@@ -4029,95 +3966,62 @@ int smmDietS2Buy(int qty, item it, int cap) {
 	return call int smmDietStage2TestBuyFn(qty, it, cap);
 }
 
+boolean smmDietStage2AcquireOne(item it, int reqQty, int cap, string epoch, SmmDietStage2Result res) {
+	int preRes = smmDietS2Reserved(it);
+	if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it, preRes);
+	int beforeTotal = smmDietS2TotalOwned(it);
+	int beforeInv = smmDietS2Inv(it);
+	int prevCredit = smmDietS2FreshCredit(epoch, it);
+	int prevSpent = smmDietS2Prop("_smm.diet.spent").to_int();
+	int prevBought = smmDietS2Prop("_smm.diet.bought").to_int();
+	int meatBefore = smmDietS2MeatNow();
+	smmDietS2SetProp(kSmmDietPendingBuyKey, epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty + "|" + prevCredit + "|" + meatBefore + "|" + prevSpent + "|" + prevBought + "|" + cap);
+	int bought = smmDietS2Buy(reqQty, it, cap);
+	if (smmDietStage2TestMode && smmDietStage2TestInterrupted) { res.error = "interrupted:" + it.name; return false; }
+	int buyCost = max(0, meatBefore - smmDietS2MeatNow());
+	smmDietS2NoteSpend("_smm.diet.bought", buyCost);
+	// smmDietBudgetLeftNow() subtracts (smmDietMeatAtStart - my_meat()) from fixed smmDietBudgetRoom
+	// (never re-reading _smm.diet.spent); finally subtracts recordedSpent so _smm.diet.spent is written once.
+	smmDietS2NoteSpend("_smm.diet.spent", buyCost);
+	res.recordedSpent += buyCost;
+	int gained = smmDietNewlyAcquiredCopies(beforeTotal, smmDietS2TotalOwned(it));
+	if (gained > 0) {
+		smmDietCreditSpareSnapshot(it, gained);
+		smmDietS2SetFreshCredit(epoch, it, prevCredit + gained);
+	}
+	smmDietS2SetProp(kSmmDietPendingBuyKey, "");
+	if (bought < reqQty || gained < reqQty || smmDietS2Inv(it) < beforeInv + reqQty || smmDietS2Avail(it) < reqQty + preRes) {
+		res.error = "preflight_acquire_failed:" + it.name;
+		return false;
+	}
+	return true;
+}
+
 // Stage 2 atomic acquisition preflight for finish: verify owned spares and
-// acquire the full needBuy/needNpc multiset BEFORE Sweat, Stooper, capacity
-// gear, or Phase 1-3 consumption.
+// acquire full needBuy/needNpc BEFORE Sweat, Stooper, capacity gear, or Phase 1-3 consumption.
 SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings, string epoch, boolean fenced, string spareFn) {
 	SmmDietStage2Result res = new SmmDietStage2Result();
 	smmDietStage2TestInterrupted = false;
 	string ownedErr = smmDietVerifyOwnedSpares(plan, settings, kSmmDietLastPhase, spareFn);
 	if (ownedErr != "") { res.error = ownedErr; return res; }
-	int [item] needBuy = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn);
-	foreach it, reqQty in needBuy {
+	foreach it, reqQty in smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn) {
 		if (reqQty <= 0) continue;
 		if (fenced) { res.error = "buy_fence_active:" + it.name; return res; }
-		int preRes = smmDietS2Reserved(it);
-		if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it, preRes);
-		int beforeTotal = smmDietS2TotalOwned(it);
-		int beforeInv = smmDietS2Inv(it);
 		float avg = smmDietS2Avg(it);
 		float planned = smmDietPlannedPrice(it.name);
 		if (planned <= 0) planned = smmDietS2Mall(it).to_float();
-		float budgetLeft = smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, smmDietS2MeatNow());
-		int cap = smmDietBuyCap(planned, avg, budgetLeft, reqQty);
+		int cap = smmDietBuyCap(planned, avg, smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, smmDietS2MeatNow()), reqQty);
 		if (cap <= 0) { res.error = (avg <= 0 ? "unverified_price:" : "budget_exhausted:") + it.name; return res; }
-		int prevCredit = smmDietS2FreshCredit(epoch, it);
-		int prevSpent = smmDietS2Prop("_smm.diet.spent").to_int();
-		int prevBought = smmDietS2Prop("_smm.diet.bought").to_int();
-		int meatBefore = smmDietS2MeatNow();
-		smmDietS2SetProp(kSmmDietPendingBuyKey, epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty + "|" + prevCredit + "|" + meatBefore + "|" + prevSpent + "|" + prevBought + "|" + cap);
-		int bought = smmDietS2Buy(reqQty, it, cap);
-		if (smmDietStage2TestMode && smmDietStage2TestInterrupted) {
-			res.error = "interrupted:" + it.name;
-			return res;
-		}
-		int buyCost = max(0, meatBefore - smmDietS2MeatNow());
-		smmDietS2NoteSpend("_smm.diet.bought", buyCost);
-		// Keep smmDietMeatAtStart at startMeat: smmDietBudgetLeftNow() subtracts
-		// (smmDietMeatAtStart - my_meat()) from the fixed smmDietBudgetRoom
-		// snapshot without re-reading _smm.diet.spent, while finally subtracts
-		// recordedSpent so _smm.diet.spent is written once.
-		smmDietS2NoteSpend("_smm.diet.spent", buyCost);
-		res.recordedSpent += buyCost;
-		int gained = smmDietNewlyAcquiredCopies(beforeTotal, smmDietS2TotalOwned(it));
-		if (gained > 0) {
-			smmDietCreditSpareSnapshot(it, gained);
-			smmDietS2SetFreshCredit(epoch, it, prevCredit + gained);
-		}
-		smmDietS2SetProp(kSmmDietPendingBuyKey, "");
-		if (bought < reqQty || gained < reqQty || smmDietS2Inv(it) < beforeInv + reqQty || smmDietS2Avail(it) < reqQty + preRes) {
-			res.error = "preflight_acquire_failed:" + it.name;
-			return res;
-		}
+		if (!smmDietStage2AcquireOne(it, reqQty, cap, epoch, res)) return res;
 	}
-	int [item] needNpc = smmDietTerminalNeedNpc(plan, kSmmDietLastPhase, spareFn);
-	foreach it, reqQty in needNpc {
+	foreach it, reqQty in smmDietTerminalNeedNpc(plan, kSmmDietLastPhase, spareFn) {
 		if (reqQty <= 0) continue;
 		if (fenced) { res.error = "buy_fence_active:" + it.name; return res; }
 		int npc = smmDietS2Npc(it);
 		if (npc <= 0) { res.error = "no_npc_price:" + it.name; return res; }
-		float npcCost = to_float(reqQty * npc);
-		float budgetLeft = smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, smmDietS2MeatNow());
-		string cashErr = smmDietVerifyCashAndBudget(npcCost, to_float(smmDietS2MeatNow()), budgetLeft);
+		string cashErr = smmDietVerifyCashAndBudget(to_float(reqQty * npc), to_float(smmDietS2MeatNow()), smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, smmDietS2MeatNow()));
 		if (cashErr != "") { res.error = cashErr + ":" + it.name; return res; }
-		int preRes = smmDietS2Reserved(it);
-		if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it, preRes);
-		int beforeTotal = smmDietS2TotalOwned(it);
-		int beforeInv = smmDietS2Inv(it);
-		int prevCredit = smmDietS2FreshCredit(epoch, it);
-		int prevSpent = smmDietS2Prop("_smm.diet.spent").to_int();
-		int prevBought = smmDietS2Prop("_smm.diet.bought").to_int();
-		int meatBefore = smmDietS2MeatNow();
-		smmDietS2SetProp(kSmmDietPendingBuyKey, epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty + "|" + prevCredit + "|" + meatBefore + "|" + prevSpent + "|" + prevBought + "|" + npc);
-		int bought = smmDietS2Buy(reqQty, it, npc);
-		if (smmDietStage2TestMode && smmDietStage2TestInterrupted) {
-			res.error = "interrupted:" + it.name;
-			return res;
-		}
-		int buyCost = max(0, meatBefore - smmDietS2MeatNow());
-		smmDietS2NoteSpend("_smm.diet.bought", buyCost);
-		smmDietS2NoteSpend("_smm.diet.spent", buyCost);
-		res.recordedSpent += buyCost;
-		int gained = smmDietNewlyAcquiredCopies(beforeTotal, smmDietS2TotalOwned(it));
-		if (gained > 0) {
-			smmDietCreditSpareSnapshot(it, gained);
-			smmDietS2SetFreshCredit(epoch, it, prevCredit + gained);
-		}
-		smmDietS2SetProp(kSmmDietPendingBuyKey, "");
-		if (bought < reqQty || gained < reqQty || smmDietS2Inv(it) < beforeInv + reqQty || smmDietS2Avail(it) < reqQty + preRes) {
-			res.error = "preflight_acquire_failed:" + it.name;
-			return res;
-		}
+		if (!smmDietStage2AcquireOne(it, reqQty, npc, epoch, res)) return res;
 	}
 	float directCash = smmDietTerminalDirectCashCost(plan, kSmmDietLastPhase, spareFn);
 	float budgetLeft = smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, smmDietS2MeatNow());
