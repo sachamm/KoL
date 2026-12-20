@@ -70,6 +70,8 @@ boolean smmIRMarketTestMode;
 int [item] smmIRTestStock;
 boolean smmIRPropTestMode;
 string [string] smmIRTestProps;
+boolean smmIRQuoteTestMode;
+int [item] smmIRTestQuotes;
 boolean [string] smmIRBlocked;
 boolean [location] smmIRZones;
 string [int] smmIRNotes;
@@ -141,7 +143,10 @@ string smmIRVisit(string url) { return visit_url(url); }
 boolean smmIRCast(skill sk) {
     return sk!=$skill[none] && have_skill(sk) && mp_cost(sk)<=smmIRMPAvailable() && smmRPUseSkill(1,sk);
 }
-int smmIRQuote(item it) { return mall_price(it); }
+int smmIRQuote(item it) {
+    if (smmIRQuoteTestMode && (smmIRTestQuotes contains it)) return smmIRTestQuotes[it];
+    return mall_price(it);
+}
 int smmIRTurns() { return my_turncount(); }
 boolean smmIRWaterReady(location zone) {
     if (zone.environment!="underwater" && get_property("_seadentWaveZone")!=zone.to_string()) return true;
@@ -245,22 +250,33 @@ int smmIRResolveReplacementPrice(item it, int quote) {
     return smmIRResolveReplacementPrice(it, quote, smmIRGetProp("smm.IR.museumCopyValue." + it.to_int()));
 }
 
+// Guard a tradeable live mall quote against troll listings using smmIRMarkets
+// or already-cached smmPGResponses (zero new Pricegun HTTP fetches).
+int smmIRGuardedMallQuote(item it, int quote) {
+    if (it == $item[none] || !it.tradeable || quote <= 0) return 0;
+    return smmIRResolveReplacementPrice(it, quote, "");
+}
+
 float smmIRSaleValue(item it) {
+    if (it == $item[none]) return 0;
     if (smmIRPrices contains it) return smmIRPrices[it];
     if (smmIRMarketTestMode) { smmIRPrices[it]=max(0,autosell_price(it)); smmIRReplacementPrices[it]=0; return smmIRPrices[it]; }
     float value=max(0,autosell_price(it));
     int quote;
+    int guardedQuote;
     // Conversion quotes remain opportunity costs for inputs. Surplus reward
     // valuation below does not book an unexecuted conversion as sale proceeds.
     if (!it.tradeable)
         value=max(value,smmItemLiquidValue(it)*min(1.0,max(0.0,smmIRSetting("saleDiscount",0.8))));
     if (it.tradeable) {
         if (smmIRQuotes<max(0,smmIRSetting("maxQuotes",150).to_int())) { quote=smmIRQuote(it); smmIRQuotes+=1; }
+        guardedQuote = smmIRGuardedMallQuote(it, quote);
         // A minimum-price listing is not evidence that an unlimited amount sells.
-        if (quote > max(100,2*autosell_price(it)))
-            value=max(value,quote*min(1.0,max(0.0,smmIRSetting("saleDiscount",0.8))));
+        if (guardedQuote > max(100,2*autosell_price(it)))
+            value=max(value,guardedQuote*min(1.0,max(0.0,smmIRSetting("saleDiscount",0.8))));
     }
-    smmIRReplacementPrices[it]=smmIRResolveReplacementPrice(it, quote);
+    string explicitOv = replace_all(create_matcher("^\\s+|\\s+$", smmIRGetProp("smm.IR.museumCopyValue." + it.to_int())), "");
+    smmIRReplacementPrices[it] = explicitOv != "" ? max(0, explicitOv.to_int()) : guardedQuote;
     smmIRPrices[it]=value;
     return value;
 }

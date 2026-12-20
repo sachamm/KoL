@@ -144,7 +144,43 @@ void main() {
   check(smmIRResolveReplacementPrice(rpIt, 0) == 0 && !smmPGFileLoaded, "quote <= 0 without override short-circuits before smmPGLoad()");
   smmIRTestProps[tokenPref] = "7500";
   check(smmIRResolveReplacementPrice(token, 0) == 7500, "two-argument resolver honors smm.IR.museumCopyValue.<id> for untradeable items");
+
+  // End-to-end route scoring consumers (smmIRSaleValue, smmIRRewardValue, smmIRInputValue) must also obey the troll-listing guard
+  smmIRQuoteTestMode = true;
+  clear(smmIRTestQuotes);
+  smmIRTestQuotes[rpIt] = 666666;
+  smmPGFileLoaded = true;
+  smmPGLoadedDay = smmPGDay();
+  smmMuseumGoals[rpIt] = need;
+  remove smmIRTestProps[rpPref];
+  clear(smmIRMarkets);
+  clear(smmIRPrices);
+  clear(smmIRReplacementPrices);
+  smmIRQuotes = 0;
+  equal(smmIRSaleValue(rpIt), 198 * 0.8, "smmIRSaleValue caps troll mall quote to 198 before saleDiscount (not 533,333)");
+  equal(smmIRReplacementPrices[rpIt], 198, "smmIRSaleValue caches capped replacement price (198)");
+  equal(smmIRRewardValue(rpIt, 1), 198, "smmIRRewardValue uses capped price (198) for Museum-needed item under troll mall listing");
+  equal(smmIRInputValue(rpIt, 1), 198, "smmIRInputValue uses capped price (198) for Museum-needed item under troll mall listing");
+
+  // With valid smmIRMarkets (price 200 -> cap 220), consumers use 220
+  smmIRMarkets[rpIt] = rpMkt;
+  clear(smmIRPrices);
+  clear(smmIRReplacementPrices);
+  smmIRQuotes = 0;
+  equal(smmIRRewardValue(rpIt, 1), 220, "smmIRRewardValue uses smmIRMarkets cap (220) over Pricegun");
+  equal(smmIRInputValue(rpIt, 1), 220, "smmIRInputValue uses smmIRMarkets cap (220) over Pricegun");
+
+  // With explicit smm.IR.museumCopyValue.<id> override (5000), Museum consumers use 5000 while sale value stays guarded (176)
+  smmIRTestProps[rpPref] = "5000";
+  clear(smmIRPrices);
+  clear(smmIRReplacementPrices);
+  smmIRQuotes = 0;
+  equal(smmIRSaleValue(rpIt), 220 * 0.8, "explicit Museum override does not inflate resale value");
+  equal(smmIRRewardValue(rpIt, 1), 5000, "smmIRRewardValue honors explicit smm.IR.museumCopyValue.<id> override");
+  equal(smmIRInputValue(rpIt, 1), 5000, "smmIRInputValue honors explicit smm.IR.museumCopyValue.<id> override");
  } finally {
+  clear(smmIRTestQuotes);
+  smmIRQuoteTestMode = false;
   clear(smmIRTestProps);
   smmIRPropTestMode = false;
  }
