@@ -303,6 +303,27 @@ string smmDCGrimoireToRead() {
 // Forward declaration: smmDCValue is defined in the Market reads section below.
 float smmDCValue(item it);
 
+// Count readable owned copies across inventory, closet, and storage even when
+// KoLmafia's autoSatisfyWithCloset/autoSatisfyWithStorage are false.
+int smmDCOwnedReadableCopiesFrom(int invAmt, int closetAmt, int storageAmt, int availAmt) {
+	return max(max(0, availAmt), max(0, invAmt) + max(0, closetAmt) + max(0, storageAmt));
+}
+
+int smmDCOwnedReadableCopies(item it) {
+	if (it == $item[none]) return 0;
+	return smmDCOwnedReadableCopiesFrom(item_amount(it), closet_amount(it), storage_amount(it), available_amount(it));
+}
+
+// Fail-closed shop recipe verification: exact single currency and exact cost.
+boolean smmDCGluttonyRecipeMatches(int [item] costs, item expectedCurrency, int expectedAmount) {
+	if (expectedCurrency == $item[none] || expectedAmount <= 0) return false;
+	return count(costs) == 1 && (costs contains expectedCurrency) && costs[expectedCurrency] == expectedAmount;
+}
+
+boolean smmDCGluttonyPurchaseVerified(boolean bought, int beforeBook, int afterBook, int beforeGem, int afterGem) {
+	return bought && afterBook == beforeBook + 1 && (beforeGem - afterGem) == kSmmDCGluttonyAmethysts;
+}
+
 boolean smmDCGluttonyBuyReady() {
 	item book = smmDCItem("Grimoire of Gluttony");
 	skill sk = smmDCSkill("Gluttony Enthusiast");
@@ -310,8 +331,9 @@ boolean smmDCGluttonyBuyReady() {
 	if (book == $item[none] || sk == $skill[none] || amethyst == $item[none]) return false;
 	coinmaster store = "A Demonic Store".to_coinmaster();
 	if (store == $coinmaster[none] || !is_accessible(store) || !sells_item(store, book)) return false;
+	if (!smmDCGluttonyRecipeMatches(sell_cost(store, book), amethyst, kSmmDCGluttonyAmethysts)) return false;
 	float gemVal = max(smmDCValue(amethyst), mall_price(amethyst).to_float());
-	return smmDCGluttonyBuyEligible(true, have_skill(sk), available_amount(book),
+	return smmDCGluttonyBuyEligible(true, have_skill(sk), smmDCOwnedReadableCopies(book),
 		smmDCSpareGemsAboveReserve(amethyst), gemVal, mall_price(book));
 }
 
@@ -319,8 +341,19 @@ boolean smmDCGluttonyBuyApproved() {
 	return smmDGet(kSmmDCBuyGluttonyKey) == "true" && smmDCGluttonyBuyReady();
 }
 
+string smmDCGluttonyBuyBlockFrom(boolean approved, boolean fenced, boolean dryRun) {
+	if (!approved) return "";
+	if (fenced) return "Grimoire of Gluttony purchase blocked (buy fence active)";
+	if (dryRun) return "Grimoire of Gluttony purchase blocked (dry run active)";
+	return "";
+}
+
+boolean smmDCGluttonyBuyActionable() {
+	return smmDCGluttonyBuyApproved() && get_property("smm.daily.buyFence") == "" && !smmSpendDryRun();
+}
+
 // Why no grimoire is read, "" when at least one approved unread book is held
-// or an approved 1,000-amethyst Grimoire of Gluttony purchase is ready.
+// or an approved, unblocked 1,000-amethyst Grimoire of Gluttony purchase is ready.
 string smmDCGrimoiresReadyFrom(boolean on, string candidate, string ok) {
 	if (!on) return "smm.daily.crimboGrimoires is false";
 	if (candidate == "") return "no unread sin grimoire";
@@ -330,35 +363,43 @@ string smmDCGrimoiresReadyFrom(boolean on, string candidate, string ok) {
 
 string smmDCGrimoiresReady() {
 	if (!smmDSettingBool("crimboGrimoires")) return smmDCGrimoiresReadyFrom(false, "", "");
-	if (smmDCGluttonyBuyApproved()) return "";
+	if (smmDCGluttonyBuyActionable()) return "";
 	string ok = smmDGet(kSmmDCGrimoiresOkKey);
 	string [int] candidates = smmDCGrimoiresToRead();
-	if (count(candidates) == 0) return smmDCGrimoiresReadyFrom(true, "", ok);
 	foreach i, name in candidates
 		if (smmDCGrimoireApproved(name, ok)) return "";
+	string buyBlock = smmDCGluttonyBuyBlockFrom(smmDCGluttonyBuyApproved(), get_property("smm.daily.buyFence") != "", smmSpendDryRun());
+	if (buyBlock != "") return buyBlock;
+	if (count(candidates) == 0) return smmDCGrimoiresReadyFrom(true, "", ok);
 	return smmDCGrimoiresReadyFrom(true, candidates[0], ok);
 }
 
-boolean smmDCGrimoiresDone() { return count(smmDCGrimoiresToRead()) == 0 && !smmDCGluttonyBuyApproved(); }
+boolean smmDCGrimoiresDone() { return count(smmDCGrimoiresToRead()) == 0 && !smmDCGluttonyBuyActionable(); }
 
 void smmDCReadGrimoires() {
 	if (smmDCGluttonyBuyApproved()) {
-		if (get_property("smm.daily.buyFence") != "" || smmSpendDryRun()) {
-			smmDLog("crimbo.grimoires", "NOTE", "skipped Grimoire of Gluttony amethyst craft (buy fence or dry run active)");
+		string block = smmDCGluttonyBuyBlockFrom(true, get_property("smm.daily.buyFence") != "", smmSpendDryRun());
+		if (block != "") {
+			smmDLog("crimbo.grimoires", "NOTE", "skipped " + block);
 		} else {
 			item book = smmDCItem("Grimoire of Gluttony");
 			item amethyst = smmDCItem("Hell amethyst");
 			coinmaster store = "A Demonic Store".to_coinmaster();
-			int beforeBook = item_amount(book);
-			int beforeGem = item_amount(amethyst);
-			boolean bought = buy(store, 1, book);
-			int afterBook = item_amount(book);
-			int afterGem = item_amount(amethyst);
-			if (bought && afterBook >= beforeBook + 1 && afterGem <= beforeGem - kSmmDCGluttonyAmethysts) {
-				smmDLog("crimbo.grimoires", "NOTE", "crafted Grimoire of Gluttony copy #1 for 1,000 spare Hell amethysts");
-			} else {
-				smmDTaskProblem = "crafting Grimoire of Gluttony at A Demonic Store failed";
+			if (!smmDCGluttonyRecipeMatches(sell_cost(store, book), amethyst, kSmmDCGluttonyAmethysts)) {
+				smmDTaskProblem = "A Demonic Store recipe for Grimoire of Gluttony does not match 1,000 Hell amethysts";
 				smmDLog("crimbo.grimoires", "FAIL", smmDTaskProblem);
+			} else {
+				int beforeBook = item_amount(book);
+				int beforeGem = item_amount(amethyst);
+				boolean bought = buy(store, 1, book);
+				int afterBook = item_amount(book);
+				int afterGem = item_amount(amethyst);
+				if (smmDCGluttonyPurchaseVerified(bought, beforeBook, afterBook, beforeGem, afterGem)) {
+					smmDLog("crimbo.grimoires", "NOTE", "crafted Grimoire of Gluttony copy #1 for 1,000 spare Hell amethysts");
+				} else {
+					smmDTaskProblem = "crafting Grimoire of Gluttony at A Demonic Store failed or spent unexpected amethyst count (" + (beforeGem - afterGem) + ")";
+					smmDLog("crimbo.grimoires", "FAIL", smmDTaskProblem);
+				}
 			}
 		}
 	}

@@ -109,6 +109,22 @@ void main() {
  check(smmIRReplacementPriceFrom(666666, true, 5000, 180.0) == 5000, "explicit museumCopyValue override still takes precedence");
  check(smmIRReplacementPriceFrom(1500, false, 0, 0.0) == 1500, "missing Pricegun avg preserves raw quote");
  check(smmIRReplacementPriceFrom(150, false, 0, 180.0) == 150, "cheap mall listing under verified avg keeps lower live quote");
+ // Production smmIRResolveReplacementPrice integration across smmIRMarkets, smmPGResponses, uncached, and explicit override
+ item rpIt = $item[seal tooth];
+ int rpId = rpIt.to_int();
+ smmPGFileLoaded = true;
+ smmPGLoadedDay = smmPGDay();
+ clear(smmIRMarkets);
+ remove smmPGResponses[rpId];
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "") == 666666, "uncached production lookup preserves raw quote without live Pricegun fetch");
+ smmPGResponses[rpId] = "{\"itemId\":" + rpId + ",\"value\":{\"__decimal__\":\"180\"},\"sales\":[{\"unitPrice\":{\"__decimal__\":\"180\"},\"quantity\":5}],\"history\":[{\"date\":\"2026-12-19\",\"volume\":5,\"price\":{\"__decimal__\":\"180\"}}]}";
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "") == 198, "cached smmPGResponses average caps troll mall quote to 198");
+ SmmNRMarket rpMkt; rpMkt.valid = true; rpMkt.price = 200;
+ smmIRMarkets[rpIt] = rpMkt;
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "") == 220, "valid smmIRMarkets price takes priority over cached smmPGResponses (220)");
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "5000") == 5000, "explicit museumCopyValue.<id> override wins over market and Pricegun cap");
+ clear(smmIRMarkets);
+ remove smmPGResponses[rpId];
  if (failures==0) print("PASS smmDailyRouteLiquidityTest: "+checks+" checks");
  else print("FAILED smmDailyRouteLiquidityTest: "+failures+" of "+checks);
 }

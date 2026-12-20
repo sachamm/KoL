@@ -369,6 +369,29 @@ void main() {
 	check(!smmDCGluttonyBuyEligible(true, false, 999, 999, 775.0, 1000000) && !smmDCGluttonyBuyEligible(true, false, 0, 999, 775.0, 1000000), "Gluttony buy refuses under 1,000 spare amethysts above Museum/gem reserve");
 	check(!smmDCGluttonyBuyEligible(true, false, 0, 1000, 1001.0, 1000000), "Gluttony buy refuses when 1,000 amethysts cost more than mall");
 	check(!smmDCGluttonyBuyEligible(true, false, 0, 1000, 0.0, 1000000), "Gluttony buy refuses without positive amethyst valuation");
+	// Stored copies with auto-retrieval disabled (available_amount == 0) still block purchase
+	check(smmDCOwnedReadableCopiesFrom(0, 1, 0, 0) == 1 && smmDCOwnedReadableCopiesFrom(0, 0, 1, 0) == 1 && smmDCOwnedReadableCopiesFrom(0, 0, 0, 0) == 0,
+		"smmDCOwnedReadableCopiesFrom detects closet and storage copies even when available_amount is 0");
+	check(!smmDCGluttonyBuyEligible(true, false, smmDCOwnedReadableCopiesFrom(0, 1, 0, 0), 1200, 775.0, 1000000),
+		"closeted unread copy blocks Gluttony buy even with retrieval disabled");
+	// Recipe currency & exact 1,000-amethyst cost verification
+	int [item] exactRecipe = {$item[seal tooth]: 1000};
+	int [item] wrongPrice = {$item[seal tooth]: 1500};
+	int [item] wrongCurrency = {$item[spices]: 1000};
+	int [item] multiCurrency = {$item[seal tooth]: 1000, $item[spices]: 1};
+	int [item] emptyRecipe;
+	check(smmDCGluttonyRecipeMatches(exactRecipe, $item[seal tooth], 1000), "exact single-currency 1,000 recipe passes");
+	check(!smmDCGluttonyRecipeMatches(wrongPrice, $item[seal tooth], 1000), "changed price (1,500) fails closed");
+	check(!smmDCGluttonyRecipeMatches(wrongCurrency, $item[seal tooth], 1000), "unexpected currency fails closed");
+	check(!smmDCGluttonyRecipeMatches(multiCurrency, $item[seal tooth], 1000) && !smmDCGluttonyRecipeMatches(emptyRecipe, $item[seal tooth], 1000), "multi-currency or unknown recipe fails closed");
+	check(smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 500) && !smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 499) && !smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 501),
+		"post-purchase verification requires exact +1 book and exact 1,000-amethyst spend");
+	// Blocked purchase lifecycle under buy fence / dry run
+	check(smmDCGluttonyBuyBlockFrom(true, true, false).contains_text("buy fence")
+		&& smmDCGluttonyBuyBlockFrom(true, false, true).contains_text("dry run")
+		&& smmDCGluttonyBuyBlockFrom(true, false, false) == ""
+		&& smmDCGluttonyBuyBlockFrom(false, true, true) == "",
+		"blocked Gluttony purchase reports explicit fence/dry-run reason cleanly");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

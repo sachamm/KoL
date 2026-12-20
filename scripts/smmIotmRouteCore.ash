@@ -211,6 +211,31 @@ int smmIRReplacementPriceFrom(int quote, boolean hasOverride, int overrideVal, f
     return base;
 }
 
+// Production replacement-price resolver: honors explicit museumCopyValue.<id>
+// overrides, else caps tradeable live quotes with smmPriceCap(verifiedAvg)
+// from smmIRMarkets or already-cached smmPGResponses (zero new Pricegun calls).
+int smmIRResolveReplacementPrice(item it, int quote, string explicitOverride) {
+    if (it == $item[none]) return 0;
+    boolean hasOv = explicitOverride != "";
+    int ovVal = hasOv ? explicitOverride.to_int() : 0;
+    float verifiedAvg = 0.0;
+    if (it.tradeable && !hasOv) {
+        if (smmIRMarkets contains it && smmIRMarkets[it].valid && smmIRMarkets[it].price > 0) {
+            verifiedAvg = smmIRMarkets[it].price.to_float();
+        } else {
+            smmPGLoad();
+            int id = it.to_int();
+            if (smmPGResponses contains id) verifiedAvg = smmPricegunParseAverage(smmPGResponses[id], id);
+        }
+    }
+    return smmIRReplacementPriceFrom(quote, hasOv, ovVal, verifiedAvg);
+}
+
+int smmIRResolveReplacementPrice(item it, int quote) {
+    if (it == $item[none]) return 0;
+    return smmIRResolveReplacementPrice(it, quote, get_property("smm.iotmRoute.museumCopyValue." + it.to_int()));
+}
+
 float smmIRSaleValue(item it) {
     if (smmIRPrices contains it) return smmIRPrices[it];
     if (smmIRMarketTestMode) { smmIRPrices[it]=max(0,autosell_price(it)); smmIRReplacementPrices[it]=0; return smmIRPrices[it]; }
@@ -226,20 +251,7 @@ float smmIRSaleValue(item it) {
         if (quote > max(100,2*autosell_price(it)))
             value=max(value,quote*min(1.0,max(0.0,smmIRSetting("saleDiscount",0.8))));
     }
-    string ovKey = "smm.iotmRoute.museumCopyValue." + it.to_int();
-    boolean hasOv = get_property(ovKey) != "";
-    int ovVal = hasOv ? get_property(ovKey).to_int() : 0;
-    float verifiedAvg = 0.0;
-    if (it.tradeable && !hasOv) {
-        if (smmIRMarkets contains it && smmIRMarkets[it].valid && smmIRMarkets[it].price > 0) {
-            verifiedAvg = smmIRMarkets[it].price.to_float();
-        } else {
-            smmPGLoad();
-            int id = it.to_int();
-            if (smmPGResponses contains id) verifiedAvg = smmPricegunParseAverage(smmPGResponses[id], id);
-        }
-    }
-    smmIRReplacementPrices[it]=smmIRReplacementPriceFrom(quote, hasOv, ovVal, verifiedAvg);
+    smmIRReplacementPrices[it]=smmIRResolveReplacementPrice(it, quote);
     smmIRPrices[it]=value;
     return value;
 }
