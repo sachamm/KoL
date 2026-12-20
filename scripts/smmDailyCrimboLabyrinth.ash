@@ -671,8 +671,8 @@ int smmDCLDeferredNeed(string reason) {
 
 // Pure capability-improvement check for a deferred pile record.
 // Returns true while the pile should remain deferred; false once same-day
-// buffs/gear clear the recorded threshold (monotonic & terminating).
-boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int curEffHp) {
+// buffs/gear/config clear the recorded threshold (monotonic & terminating).
+boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int curEffHp, int curHpFloor) {
 	if (reason == "") return false;
 	string [int] p = split_string(reason, ";");
 	if (count(p) >= 5 && p[0] == "res" && p[2].is_integer() && p[3].is_integer() && p[4].is_integer()) {
@@ -692,11 +692,17 @@ boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int 
 		return true;
 	}
 	if (count(p) >= 4 && p[0] == "hp" && p[1].is_integer() && p[2].is_integer() && p[3].is_integer()) {
+		int maxHpAt = p[2].to_int();
 		int effAt = p[3].to_int();
+		if (curHpFloor > 0 && curHpFloor <= maxHpAt) return false;
 		if (curEffHp > effAt) return false;
 		return true;
 	}
 	return true;
+}
+
+boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int curEffHp) {
+	return smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp, smmDSettingInt("crimboHpFloor"));
 }
 
 // Single shared executable-target filter used across enumeration, reservation,
@@ -1779,6 +1785,8 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 		if (smmDCLMapCache contains pile.pos) smmDCLMapCache[pile.pos].spent = true;
 		smmDCLInvalidatePos(pile.pos);
 	} else if (outcome == "resistance_short") {
+		// Positively establishing resistance_short supersedes any exhausted unknown record.
+		smmDCLClearUnknown(pile.pos);
 		smmDCLDeferPos(pile.pos, smmDCLFormatResDefer(pile.element, need, have.to_int(), smmDCLEffectResistance(pile.element)));
 	} else {
 		smmDCLMarkUnknown(pile.pos, smmDCLMapRevNow(), 0);

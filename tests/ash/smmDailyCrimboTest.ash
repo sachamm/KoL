@@ -471,7 +471,29 @@ void main() {
 	string shortDef = smmDCLFormatShortDefer("sleaze", 40, 4);
 	check(smmDCLDeferredStillActive(shortDef, 12, 4, 0) && !smmDCLDeferredStillActive(shortDef, 12, 6, 0), "distance-short deferred pile stays excluded until resistance buff/gear improves");
 	string hpDef = smmDCLFormatHpDefer(2000, 1500, 100);
-	check(smmDCLDeferredStillActive(hpDef, 0, 0, 100) && !smmDCLDeferredStillActive(hpDef, 0, 0, 300), "HP-deferred pile stays excluded across checkpoint restore and re-enables once HP buff increases");
+	check(smmDCLDeferredStillActive(hpDef, 0, 0, 100, 2000) && !smmDCLDeferredStillActive(hpDef, 0, 0, 300, 2000)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, 100, 1500),
+		"HP-deferred pile stays excluded across checkpoint restore and re-enables once HP buff increases or crimboHpFloor is lowered");
+	// State transition: unknown -> refreshed retry -> resistance_short clears unknown -> improved res makes pile executable!
+	smmDCLMarkUnknown("820,0", 1, 0);
+	smmDCLMarkUnknownRetried("820,0");
+	smmDCLClearUnknown("820,0");
+	smmDCLDeferPos("820,0", resDef);
+	check(!(smmDCLUnknownMap() contains "820,0") && (smmDCLDeferredMap() contains "820,0")
+		&& !smmDCLDeferredStillActive(smmDCLDeferredMap()["820,0"], 12, 11, 0, 2000),
+		"resistance_short clears obsolete exhausted unknown record so improved resistance re-enables the pile");
+	// Global dry run must NEVER release the live Pricegun finish reserve!
+	smmDSet(kSmmDPGFinishReleasedKey, "");
+	smmDSet("smm.daily.runner", "true");
+	smmDSet("smm.daily.dryRun", "false");
+	boolean prevDry = smmDForceDry;
+	smmDForceDry = true;
+	smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch());
+	check(smmDGet(kSmmDPGFinishReleasedKey) == "", "global dry run leaves _smm.pricegun.finishReleased untouched");
+	smmDForceDry = false;
+	smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch());
+	check(smmDGet(kSmmDPGFinishReleasedKey) == smmDEpoch(), "real run releases finish reserve when diet.finish is terminal/disabled");
+	smmDForceDry = prevDry;
 	check(smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 42)
 		&& smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 41)
 		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 40)

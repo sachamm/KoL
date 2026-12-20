@@ -137,9 +137,10 @@ void main() {
 	check(smmPGFinishReserveFrom("20261218|3","20261219")==10,"stale-day finishReserve defaults to 10");
 	check(smmPGFinishReserveFrom("20261219|4","20261219")==4 && smmPGFinishReserveFrom("20261219:231:2771003|4","20261219")==4,"same-day finishReserve parses both day and epoch prefixes");
 	check(smmPGAuditReserveFrom("")==3 && smmPGAuditReserveFrom("5")==5 && smmPGAuditReserveFrom("0")==0,"auditReserve defaults to 3 and respects setting");
-	// Fixture (a): normal fills to limit - finishHeld - auditHeld; finish still gets full reserve.
+	// Fixture (a): normal fills to limit - finishHeld - auditHeld; finish still gets full reserve and can borrow unreserved headroom above 10 without touching auditHeld.
 	check(smmPGAdmitFrom("normal",186,0,0,10,3,false,false,200) && !smmPGAdmitFrom("normal",187,0,0,10,3,false,false,200),"normal stops at 187 when finish(10) and audit(3) are held under 200");
 	check(smmPGAdmitFrom("finish",187,0,0,10,3,false,false,200) && smmPGAdmitFrom("finish",196,9,0,10,3,false,false,200) && !smmPGAdmitFrom("finish",197,10,0,10,3,false,false,200),"finish guaranteed all 10 slots without stealing audit(3)");
+	check(smmPGAdmitFrom("finish",100,10,0,10,3,false,false,500) && !smmPGAdmitFrom("finish",497,15,0,10,3,false,false,500),"finish may borrow unreserved daily headroom past 10 while strictly preserving audit(3)");
 	check(smmPGAdmitFrom("normal",486,0,0,10,3,false,false,500) && !smmPGAdmitFrom("normal",487,0,0,10,3,false,false,500),"normal stops at 487 when finish(10) and audit(3) are held under 500");
 	// Fixture (b): 187 normal + 6 finish (terminal) + 7 audit (3 reserved + 4 freed finish) = 200; 201 rejected.
 	check(smmPGAdmitFrom("audit",199,6,6,10,3,true,false,200) && !smmPGAdmitFrom("audit",200,6,7,10,3,true,false,200),"terminal finish release gives unused slots to audit up to 200, rejecting 201");

@@ -221,7 +221,7 @@ boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed
 	int finishHeld = finishTerminal ? 0 : max(0, max(0, finishReserve) - max(0, finishUsed));
 	int auditHeld = auditTerminal ? 0 : max(0, max(0, auditReserve) - max(0, auditUsed));
 	if (tier == "normal") return used + finishHeld + auditHeld < dailyLimit;
-	if (tier == "finish") return used + auditHeld < dailyLimit && max(0, finishUsed) < kSmmPGFinishMaxReserve;
+	if (tier == "finish") return used + auditHeld < dailyLimit;
 	if (tier == "audit") return used + finishHeld < dailyLimit;
 	return false;
 }

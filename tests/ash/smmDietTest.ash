@@ -1376,10 +1376,11 @@ void testSynthesisGreedAndTurngen() {
 
 void testNightcapPreflightAndMuseumCredits() {
 	// Pre-buy pending purchase reconciliation: idempotent across crash BOTH
-	// before and after freshCredits / spend recording (zero double-credit or double-spend).
+	// before and after freshCredits / spend recording, and rejects contradictory
+	// quantity/payment evidence (unrelated Meat change or credit without payment).
 	int [int] credits;
 	int sealId = to_int($item[seal tooth]);
-	string pRec = "20261219:1:1|" + sealId + "|5|2|1|100000|40000|30000";
+	string pRec = "20261219:1:1|" + sealId + "|5|2|1|100000|40000|30000|7000";
 	// Boundary 1: crash immediately after buy() BEFORE freshCredits or _smm.diet.spent/bought update
 	SmmDietPendingReconcile rBefore = smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 88000, 1, 40000, 30000);
 	check(rBefore.error == "" && rBefore.targetCredit == 3 && rBefore.targetSpent == 52000 && rBefore.targetBought == 42000,
@@ -1388,22 +1389,37 @@ void testNightcapPreflightAndMuseumCredits() {
 	SmmDietPendingReconcile rAfter = smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 88000, 3, 52000, 42000);
 	check(rAfter.error == "" && rAfter.targetCredit == 3 && rAfter.targetSpent == 52000 && rAfter.targetBought == 42000,
 		"pendingBuy crash after credit/spend write is strictly idempotent (zero double-credit or double-spend)");
+	// Contradictory deltas fail closed (preserving pending record)
+	check(smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 100000, 1, 40000, 30000).error == "pending_buy_reconcile",
+		"pendingBuy rejects holdings gain with unchanged Meat (credit without payment)");
+	check(smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 5, 95000, 1, 40000, 30000).error == "pending_buy_reconcile",
+		"pendingBuy rejects unchanged holdings with decreased Meat (unrelated Meat loss)");
+	check(smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 80000, 1, 40000, 30000).error == "pending_buy_reconcile",
+		"pendingBuy rejects Meat drop exceeding delta * unitCap (20k > 2*7k)");
+	check(smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 5, 100000, 1, 40000, 30000).error == "",
+		"pendingBuy with 0 holdings delta and 0 Meat delta reconciles cleanly");
 	// Boundary 3: unexpected external credit tamper fails closed
 	SmmDietPendingReconcile rTamper = smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 88000, 2, 52000, 42000);
 	check(rTamper.error == "pending_buy_reconcile", "pendingBuy fails closed when persisted credit matches neither prev nor target");
 
 	// Wrapper compatibility & bounds checks
-	string p0 = "20261219:1:1|" + sealId + "|5|2|0|50000|0|0";
+	string p0 = "20261219:1:1|" + sealId + "|5|2|0|50000|0|0|1000";
 	check(smmDietReconcilePendingBuyFrom(p0, "20261219:1:1", 7, credits) == "" && credits[sealId] == 2,
 		"pendingBuy promotes exact verified purchase delta into freshCredits on restart");
-	check(smmDietReconcilePendingBuyFrom("20261219:1:1|" + sealId + "|5|2|2|50000|0|0", "20261219:1:1", 5, credits) == "" && credits[sealId] == 2,
+	check(smmDietReconcilePendingBuyFrom("20261219:1:1|" + sealId + "|5|2|2|50000|0|0|1000", "20261219:1:1", 5, credits) == "" && credits[sealId] == 2,
 		"pendingBuy with 0 delta adds no spurious credit");
 	check(smmDietReconcilePendingBuyFrom(p0, "20261219:1:1", 4, credits) == "pending_buy_reconcile",
 		"pendingBuy fails closed when holdings dropped below pre-buy count");
 	check(smmDietReconcilePendingBuyFrom(p0, "20261219:1:1", 9, credits) == "pending_buy_reconcile",
 		"pendingBuy fails closed when holdings exceed pre-buy + reqQty");
-	check(smmDietReconcilePendingBuyFrom("20261218:1:1|" + sealId + "|5|2|0|50000|0|0", "20261219:1:1", 1, credits) == "",
+	check(smmDietReconcilePendingBuyFrom("20261218:1:1|" + sealId + "|5|2|0|50000|0|0|1000", "20261219:1:1", 1, credits) == "",
 		"stale-epoch pendingBuy is ignored cleanly");
+	// Reconciliation failure blocks ALL executing modes (execute/turngen/finish), while planning stays allowed
+	check(smmDietMuseumExecuteBlock("pending_buy_reconcile", true) == "pending_buy_reconcile"
+		&& smmDietMuseumExecuteBlock("museum_credit_mismatch", true) == "museum_credit_mismatch"
+		&& smmDietMuseumExecuteBlock("pending_buy_reconcile", false) == ""
+		&& smmDietMuseumExecuteBlock("", true) == "",
+		"Museum reconciliation errors block every executing diet mode (execute/turngen/finish) while keeping planning open");
 
 	// Persisted fresh-copy Museum credit reconciliation (never consumes original reserved stock)
 	check(smmDietReconciledFreshCredit(2, 7, 5) == 2, "fresh credit 2 with 7 owned and 5 reserved stays usable without touching reserved 5");
@@ -1432,7 +1448,11 @@ void testNightcapPreflightAndMuseumCredits() {
 	check(smmDietVerifySpeakeasyFrom(spPlan, 4, 4, false, 5000.0) == "speakeasy_inaccessible", "inaccessible Speakeasy fails closed");
 	check(smmDietVerifySpeakeasyFrom(spPlan, 4, 4, true, 1500.0) == "speakeasy_meat", "insufficient Meat for aggregate Speakeasy cost fails closed");
 	check(smmDietVerifySpeakeasyFrom(spPlan, 4, 4, true, 2000.0) == "", "accessible Speakeasy within uses and Meat passes");
-	// Cash-limited Speakeasy preflight: 1,000 Meat on hand, 900 mall buys, 500 Speakeasy drink, 1,000,000 budget -> rejected!
+	// Cash-limited Speakeasy & zero-Speakeasy mall+NPC affordability checks
+	check(smmDietVerifyCashAndBudget(1500.0, 1000.0, 1000000.0) == "insufficient_meat",
+		"terminal preflight rejects 1,500 purchase with 1,000 Meat on hand even with 1M budget and zero Speakeasy drinks");
+	check(smmDietVerifyCashAndBudget(1500.0, 100000.0, 1000.0) == "over_budget" && smmDietVerifyCashAndBudget(1500.0, 1500.0, 1500.0) == "",
+		"smmDietVerifyCashAndBudget enforces both budget room and on-hand cash");
 	DietPlan spSingle = new DietPlan();
 	spSingle.rows[0] = toyRow("Bee's Knees");
 	spSingle.rows[0].spec = 0;
@@ -1441,18 +1461,27 @@ void testNightcapPreflightAndMuseumCredits() {
 	check(spRoom < 101.0 && smmDietVerifySpeakeasyFrom(spSingle, 4, 3, true, spRoom) == "speakeasy_meat",
 		"Speakeasy preflight deducts planned mall cost from both my_meat() and budget room");
 
-	// Quantity-aware terminal needBuy expansion (shared items + helpers + wishes)
+	// Quantity-aware terminal needBuy + NPC dependency expansion (shared items + helpers + wishes)
 	clear(dietConsumables);
 	smmDietAdd(toy("seal tooth", 10, "food", 1, 0, 0, 1000));
 	smmDietAdd(toy("pocket wish", 0, "", 0, 0, 0, 50000));
+	smmDietAdd(toy("fortune cookie", 1, "food", 1, 0, 0, 40)); // NPC-priced item
 	DietPlan nbPlan = new DietPlan();
 	nbPlan.rows[0] = toyRow("seal tooth");
 	dtoNote(nbPlan.rows[0], "effect", "wish for", "Refined Palate", false);
 	nbPlan.parts[0, 1] = 3;
 	nbPlan.parts[0, 3] = 2;
+	nbPlan.rows[1] = toyRow("fortune cookie");
+	nbPlan.parts[1, 3] = 2;
 	int [item] needNone = smmDietTerminalNeedBuy(nbPlan, 4, "spareNone");
-	check(needNone[$item[seal tooth]] == 5 && needNone[$item[pocket wish]] == 1,
-		"smmDietTerminalNeedBuy sums Phase 1+3 quantities and pocket wish dependencies");
+	int [item] needNpc = smmDietTerminalNeedNpc(nbPlan, 4, "spareNone");
+	check(needNone[$item[seal tooth]] == 5 && needNone[$item[pocket wish]] == 1 && !(needNone contains $item[fortune cookie]),
+		"smmDietTerminalNeedBuy sums Phase 1+3 mall quantities and excludes NPC-priced dependencies");
+	check(needNpc[$item[fortune cookie]] == 2,
+		"smmDietTerminalNeedNpc tracks unowned NPC dependencies separately for combined preflight cash/acquisition");
+	// Mixed mall (1000) + NPC (80) combined cash check rejects 1050 Meat even though mall alone (1000) fits
+	check(smmDietVerifyCashAndBudget(1000.0 + 2 * 40.0, 1050.0, 1000000.0) == "insufficient_meat",
+		"mixed mall + NPC dependency cash check catches combined shortfall before consumption");
 	int [item] needFour = smmDietTerminalNeedBuy(nbPlan, 4, "spareFourEach");
 	check(needFour[$item[seal tooth]] == 1 && !(needFour contains $item[pocket wish]),
 		"smmDietTerminalNeedBuy subtracts exact owned spares");

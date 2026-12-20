@@ -678,24 +678,31 @@ boolean smmDCapacityLockAllowsTask(string taskId) {
 		|| taskId == "close.report";
 }
 
+// Release the Pricegun finish reserve ONLY on real (non-dry-run) runs so a
+// global `smmdaily dry` never mutates live Pricegun reserve state.
+void smmDReleaseFinishReserveIfReal(string taskId, string taskEpoch) {
+	if (smmDIsDryRun() || taskId != "diet.finish" || taskEpoch == "") return;
+	smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
+}
+
 void smmDRunTask(SmmDTask t) {
 	string taskEpoch = smmDEpoch();
 	smmDRequireEpoch(smmDRunEpoch);
 	string mode = smmDMode(t);
 	if (mode == "off") {
-		if (t.id == "diet.finish") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		return;
 	}
 	if (smmDTaskDone(t)) return;
 	if (t.done_fn != "" && smmDCallBool(t.done_fn)) {
-		if (t.id == "diet.finish") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		if (mode != "dry") {
 			smmDCheckpoint(t.id, "DONE", "already done (game state)", 0, true, false, smmDMuseumTurnsUsed(), "");
 		}
 		return;
 	}
 	if (smmDGet("_smm.daily.failed." + t.id) == smmDEpoch()) {
-		if (t.id == "diet.finish") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		if (smmDIsCriticalTask(t) && !smmDIsTeardownTask(t) && mode != "dry") {
 			smmDCriticalExhausted(t, "critical task " + t.id + " failed earlier today");
 			return;
@@ -717,7 +724,7 @@ void smmDRunTask(SmmDTask t) {
 		return;
 	}
 	if (mode == "dry") {
-		if (t.id == "diet.finish") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		if (smmDIsDryRun() && smmDConfiguredMode(t) == "dry")
 			print("smmDaily (dry run): " + t.id + " is set to dry, so a real run would not run it either - " + t.about + ". To have it run: set smm.daily.task." + t.id + " = on", "blue");
 		else if (smmDIsDryRun())
