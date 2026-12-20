@@ -386,12 +386,16 @@ void main() {
 	check(!smmDCGluttonyRecipeMatches(multiCurrency, $item[seal tooth], 1000) && !smmDCGluttonyRecipeMatches(emptyRecipe, $item[seal tooth], 1000), "multi-currency or unknown recipe fails closed");
 	check(smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 500) && !smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 499) && !smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 501),
 		"post-purchase verification requires exact +1 book and exact 1,000-amethyst spend");
-	// Blocked purchase lifecycle under buy fence / dry run
+	check(!smmDCShouldReadAfterGluttonyBuy(true, false) && smmDCShouldReadAfterGluttonyBuy(true, true) && smmDCShouldReadAfterGluttonyBuy(false, false),
+		"failed Gluttony purchase verification halts before irreversible book consumption");
+	// Blocked purchase lifecycle under buy fence / dry run: reading another book does NOT prematurely mark crimbo.grimoires done
 	check(smmDCGluttonyBuyBlockFrom(true, true, false).contains_text("buy fence")
 		&& smmDCGluttonyBuyBlockFrom(true, false, true).contains_text("dry run")
 		&& smmDCGluttonyBuyBlockFrom(true, false, false) == ""
 		&& smmDCGluttonyBuyBlockFrom(false, true, true) == "",
 		"blocked Gluttony purchase reports explicit fence/dry-run reason cleanly");
+	check(!smmDCGrimoiresDoneFrom(1, true) && !smmDCGrimoiresDoneFrom(0, true) && smmDCGrimoiresDoneFrom(0, false),
+		"outstanding approved Gluttony purchase keeps task incomplete after reading another book so it retries once fence/dry-run clears");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");
