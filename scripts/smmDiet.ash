@@ -2290,6 +2290,60 @@ boolean smmDietUsesOwnedSpares(DietItem e) {
 	return (e.type != "" || smmDietIsChocolate(e.name)) && e.speakeasy == 0;
 }
 
+// Reserve owned-only spares across phases 1..lastPhase and fail closed if any
+// required owned allocation cannot be satisfied (including shared candies across
+// multiple synthesis/direct entries).
+string smmDietReserveOwnedSpares(int [string] units, DietSettings settings, int [string] sparesLeft, boolean [string] sparesLoaded, string spareFn) {
+	string shortage = "";
+	foreach c, e in dietConsumables {
+		int n = units[e.name];
+		if (n <= 0) continue;
+		if (e.synthA != "") {
+			if (e.synthA == e.synthB) {
+				item ca = to_item(e.synthA);
+				boolean mustOwnA = e.owned || e.synthOwnedA || (ca != $item[none] && !is_tradeable(ca) && npc_price(ca) <= 0);
+				if (mustOwnA) {
+					int want = 2 * n;
+					int taken = smmDietTakeSpare(e.synthA, want, sparesLeft, sparesLoaded, spareFn);
+					if (taken < want && shortage == "") shortage = "owned_shortage:" + e.synthA;
+				}
+			} else {
+				item ca = to_item(e.synthA);
+				item cb = to_item(e.synthB);
+				boolean mustOwnA = e.owned || e.synthOwnedA || (ca != $item[none] && !is_tradeable(ca) && npc_price(ca) <= 0);
+				boolean mustOwnB = e.owned || e.synthOwnedB || (cb != $item[none] && !is_tradeable(cb) && npc_price(cb) <= 0);
+				if (mustOwnA) {
+					int takenA = smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
+					if (takenA < n && shortage == "") shortage = "owned_shortage:" + e.synthA;
+				}
+				if (mustOwnB) {
+					int takenB = smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
+					if (takenB < n && shortage == "") shortage = "owned_shortage:" + e.synthB;
+				}
+			}
+		} else if (smmDietCashPrice(e) <= 0 && e.owned) {
+			if (e.free >= 0) {
+				if (n > e.free && shortage == "") shortage = "owned_shortage:" + e.name;
+			} else {
+				int skillFree = (e.name == "Cold One" && settings.coldOne) || (e.name == "spaghetti breakfast" && settings.breakfast) ? 1 : 0;
+				int needSpare = max(0, n - skillFree);
+				if (needSpare > 0) {
+					int taken = smmDietTakeSpare(e.name, needSpare, sparesLeft, sparesLoaded, spareFn);
+					if (taken < needSpare && shortage == "") shortage = "owned_shortage:" + e.name;
+				}
+			}
+		}
+	}
+	return shortage;
+}
+
+string smmDietVerifyOwnedSpares(DietPlan plan, DietSettings settings, int lastPhase, string spareFn) {
+	int [string] units = smmDietPlanUnitsForPhase(plan, lastPhase);
+	int [string] sparesLeft;
+	boolean [string] sparesLoaded;
+	return smmDietReserveOwnedSpares(units, settings, sparesLeft, sparesLoaded, spareFn);
+}
+
 // Expand all mall-purchased dependencies across phases 1..lastPhase into exact
 // purchase counts above spareFn's owned spares (ordinary consumables, helpers,
 // extenders, simple items, synthesis candy pairs, pocket wishes, shared items).
@@ -2298,20 +2352,7 @@ int [item] smmDietTerminalNeedBuy(DietPlan plan, int lastPhase, string spareFn) 
 	int [string] sparesLeft;
 	boolean [string] sparesLoaded;
 	int [item] needBuy;
-	foreach c, e in dietConsumables {
-		int n = units[e.name];
-		if (n <= 0) continue;
-		if (e.synthA != "") {
-			if (e.synthA == e.synthB) {
-				if (e.owned || e.synthOwnedA) smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
-			} else {
-				if (e.owned || e.synthOwnedA) smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
-				if (e.owned || e.synthOwnedB) smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
-			}
-		} else if (smmDietCashPrice(e) <= 0 && e.owned) {
-			smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
-		}
-	}
+	string unusedShortage = smmDietReserveOwnedSpares(units, new DietSettings(), sparesLeft, sparesLoaded, spareFn);
 	foreach c, e in dietConsumables {
 		int n = units[e.name];
 		if (n <= 0) continue;
@@ -2390,20 +2431,7 @@ int [item] smmDietTerminalNeedNpc(DietPlan plan, int lastPhase, string spareFn) 
 	int [string] sparesLeft;
 	boolean [string] sparesLoaded;
 	int [item] needNpc;
-	foreach c, e in dietConsumables {
-		int n = units[e.name];
-		if (n <= 0) continue;
-		if (e.synthA != "") {
-			if (e.synthA == e.synthB) {
-				if (e.owned || e.synthOwnedA) smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
-			} else {
-				if (e.owned || e.synthOwnedA) smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
-				if (e.owned || e.synthOwnedB) smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
-			}
-		} else if (smmDietCashPrice(e) <= 0 && e.owned) {
-			smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
-		}
-	}
+	string unusedShortage = smmDietReserveOwnedSpares(units, new DietSettings(), sparesLeft, sparesLoaded, spareFn);
 	foreach c, e in dietConsumables {
 		int n = units[e.name];
 		if (n <= 0) continue;
@@ -2477,8 +2505,53 @@ int smmDietUncachedFinishItems(DietPlan plan, string spareFn) {
 	return uncached;
 }
 
-// Quantity-aware terminal verification across all purchased dependencies (mall + NPC + Speakeasy).
-string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastPhase, float room, boolean cacheOnly, string spareFn) {
+// Required non-Speakeasy direct cash costs across phases 1..lastPhase:
+// sausage grinder fees (and any positive non-Speakeasy smmDietCashPrice()) plus
+// Mayo Clinic coinmaster helpers (Mayoflex / Mayodiol) above owned spares.
+float smmDietTerminalDirectCashCost(DietPlan plan, int lastPhase, string spareFn) {
+	int [string] units = smmDietPlanUnitsForPhase(plan, lastPhase);
+	int [string] sparesLeft;
+	boolean [string] sparesLoaded;
+	string unusedShortage = smmDietReserveOwnedSpares(units, new DietSettings(), sparesLeft, sparesLoaded, spareFn);
+	float cashCost = 0.0;
+	foreach c, e in dietConsumables {
+		int n = units[e.name];
+		if (n <= 0 || e.speakeasy > 0) continue;
+		float direct = smmDietCashPrice(e);
+		if (direct > 0.0) {
+			cashCost += n * direct;
+		} else if (!e.owned && e.price > 0 && (e.name == "Mayoflex" || e.name == "Mayodiol")) {
+			int spareUsed = smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
+			int need = n - spareUsed;
+			if (need > 0) cashCost += need * e.price;
+		}
+	}
+	foreach name, n in units {
+		if (n <= 0 || (name != "Mayoflex" && name != "Mayodiol")) continue;
+		boolean matched = false;
+		foreach c, e in dietConsumables if (e.name == name) { matched = true; break; }
+		if (matched) continue;
+		int spareUsed = smmDietTakeSpare(name, n, sparesLeft, sparesLoaded, spareFn);
+		int need = n - spareUsed;
+		if (need > 0) cashCost += need * 1000.0;
+	}
+	return cashCost;
+}
+
+// Update the Pricegun finish reserve only when an early executing plan actually
+// models phases 3-4 (fillBase omits late gear, Stooper, and overdrink, so it
+// must preserve the existing reserve until a whole-day plan exists).
+boolean smmDietMaybeUpdateFinishReserve(DietPlan plan, DietSettings settings, boolean finish, boolean executing, string spareFn) {
+	if (finish || !executing || settings.fillBase) return false;
+	smmPricegunSetFinishReserve(smmDietUncachedFinishItems(plan, spareFn));
+	return true;
+}
+
+// Quantity-aware terminal verification across owned spares and all purchased /
+// direct-cash dependencies (mall + NPC + sausage/Mayo direct cash + Speakeasy).
+string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastPhase, float room, boolean cacheOnly, string spareFn, float myMeat, int spLeft, boolean spAccess) {
+	string ownedErr = smmDietVerifyOwnedSpares(plan, settings, lastPhase, spareFn);
+	if (ownedErr != "") return ownedErr;
 	int [item] needBuy = smmDietTerminalNeedBuy(plan, lastPhase, spareFn);
 	int [item] needNpc = smmDietTerminalNeedNpc(plan, lastPhase, spareFn);
 	float totalCost = 0.0;
@@ -2498,11 +2571,16 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 		if (npc <= 0) return "no_npc_price:" + it.name;
 		totalCost += qty * npc;
 	}
-	string cashErr = smmDietVerifyCashAndBudget(totalCost, to_float(my_meat()), room);
+	totalCost += smmDietTerminalDirectCashCost(plan, lastPhase, spareFn);
+	string cashErr = smmDietVerifyCashAndBudget(totalCost, myMeat, room);
 	if (cashErr != "") return cashErr;
+	return smmDietVerifySpeakeasyFrom(plan, lastPhase, spLeft, spAccess, smmDietSpeakeasyCashRoom(myMeat, room, totalCost));
+}
+
+string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastPhase, float room, boolean cacheOnly, string spareFn) {
 	int spLeft = max(0, 3 - get_property("_speakeasyDrinksDrunk").to_int());
 	boolean spAccess = get_clan_lounge() contains $item[Clan speakeasy];
-	return smmDietVerifySpeakeasyFrom(plan, lastPhase, spLeft, spAccess, smmDietSpeakeasyCashRoom(to_float(my_meat()), room, totalCost));
+	return smmDietVerifyPlanTerminal(plan, settings, lastPhase, room, cacheOnly, spareFn, to_float(my_meat()), spLeft, spAccess);
 }
 
 int smmDietOwnedSpleenCleanerCapacity(DietItem [int] consumables, string spareFn, int fullRoom, int drunkRoom) {
@@ -3870,6 +3948,12 @@ void smmDietWearLateGear(DietSettings settings, string [int] log) {
 	}
 }
 
+// Keep temporary capacity gear / Stooper equipped whenever gear transition has
+// started or the same-day capacity lock is active without verified overdrink.
+boolean smmDietShouldKeepCapacityGear(boolean wore, boolean lockActive, boolean actuallyOverdrunk) {
+	return (wore || lockActive) && !actuallyOverdrunk;
+}
+
 // Carry out phases 1 to lastPhase (1 execute, 2 turngen, 4 finish), with anything earlier left over.
 void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	boolean finish = lastPhase == kSmmDietLastPhase;
@@ -3948,11 +4032,15 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	boolean checkpoint = cli_execute("checkpoint");
 	smmDietSkipped = 0;
 	try {
-		// Stage 2 atomic acquisition preflight for finish: acquire the full
-		// needBuy multiset inside this single spending try/finally BEFORE
-		// Sweat, Stooper, liver-capacity gear, or Phase 1-3 consumption.
+		// Stage 2 atomic acquisition preflight for finish: verify owned spares
+		// and acquire the full needBuy/needNpc multiset inside this single
+		// spending try/finally BEFORE Sweat, Stooper, liver-capacity gear, or
+		// Phase 1-3 consumption.
 		if (finish) {
-			int [item] needBuy = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, "smmDietSpareLive");
+			string ownedErr = smmDietVerifyOwnedSpares(plan, settings, kSmmDietLastPhase, "smmDietSpareLive");
+			if (ownedErr != "") error = ownedErr;
+			int [item] needBuy;
+			if (error == "") needBuy = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, "smmDietSpareLive");
 			boolean fenced = smmDietPref("smm.daily.buyFence") != "";
 			string epoch = smmDietEpochNow();
 			foreach it, reqQty in needBuy {
@@ -4027,10 +4115,15 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 				}
 			}
 			if (error == "") {
-				int spLeft = max(0, 3 - get_property("_speakeasyDrinksDrunk").to_int());
-				boolean spAccess = get_clan_lounge() contains $item[Clan speakeasy];
-				string spErr = smmDietVerifySpeakeasyFrom(plan, kSmmDietLastPhase, spLeft, spAccess, min(to_float(my_meat()), smmDietBudgetLeftNow()));
-				if (spErr != "") error = spErr;
+				float directCash = smmDietTerminalDirectCashCost(plan, kSmmDietLastPhase, "smmDietSpareLive");
+				string directErr = smmDietVerifyCashAndBudget(directCash, to_float(my_meat()), smmDietBudgetLeftNow());
+				if (directErr != "") error = directErr;
+				else {
+					int spLeft = max(0, 3 - get_property("_speakeasyDrinksDrunk").to_int());
+					boolean spAccess = get_clan_lounge() contains $item[Clan speakeasy];
+					string spErr = smmDietVerifySpeakeasyFrom(plan, kSmmDietLastPhase, spLeft, spAccess, smmDietSpeakeasyCashRoom(to_float(my_meat()), smmDietBudgetLeftNow(), directCash));
+					if (spErr != "") error = spErr;
+				}
 			}
 		}
 		if (error == "") {
@@ -4041,11 +4134,12 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 		}
 		if (finish && error == "") {
 			// Organs are filled to the gear's capacity (never over), then the
-			// overdrink; persist capacity lock BEFORE equipping temporary capacity
-			// gear / Stooper and clear ONLY after verified actual overdrink.
+			// overdrink; arm both the cleanup guard and persistent capacity lock
+			// BEFORE equipping temporary capacity gear / Stooper and clear ONLY
+			// after verified actual overdrink.
+			wore = true;
 			set_property(kSmmDietCapacityLockKey, smmDietEpochNow());
 			smmDietWearLateGear(settings, log);
-			wore = true;
 			SmmDietStep [int] rest;
 			foreach i, st in left rest[count(rest)] = st;
 			foreach i, st in late rest[count(rest)] = st;
@@ -4059,14 +4153,15 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	} finally {
 		smmDietNoteSpend("_smm.diet.spent", max(0, (startMeat - my_meat()) - recordedSpent));  // against the day's diet budget
 		actuallyOverdrunk = my_inebriety() > inebriety_limit();
+		boolean lockActive = get_property(kSmmDietCapacityLockKey) == smmDietEpochNow();
 		// Stopped before a verified overdrink: taking the gear or Stooper off
 		// now could leave you over your liver limit without the nightcap.
-		boolean keepGear = wore && !actuallyOverdrunk;
+		boolean keepGear = smmDietShouldKeepCapacityGear(wore, lockActive, actuallyOverdrunk);
 		if (keepGear) {
 			log[count(log)] = "warning: stopped before the overdrink: the organ gear and Stooper stay on; "
 				+ "fix the problem and run finish again (or overdrink by hand) before taking them off";
 		} else {
-			if (actuallyOverdrunk && get_property(kSmmDietCapacityLockKey) == smmDietEpochNow())
+			if (actuallyOverdrunk && lockActive)
 				set_property(kSmmDietCapacityLockKey, "");
 			boolean restored = cli_execute("outfit checkpoint");
 			if (my_familiar() != fam) {
@@ -4156,9 +4251,7 @@ void smmDietMainBody(string [string] opts) {
 	} else if (executing) {
 		termErr = smmDietVerifyPlanTerminal(plan, settings, targetPhase, room, true, "smmDietSpareLive");
 	}
-	if (!finish && executing) {
-		smmPricegunSetFinishReserve(smmDietUncachedFinishItems(plan, "smmDietSpareLive"));
-	}
+	smmDietMaybeUpdateFinishReserve(plan, settings, finish, executing, "smmDietSpareLive");
 	string budgetNote = "Diet budget: " + smmDietFmt(max(0, budget - spentToday)) + " of " + smmDietFmt(budget) + " meat left today (smm.diet.budget, or budget=N), so this plan ";
 	if (fit.ownedOnly) print(budgetNote + "buys nothing and uses only what is owned.", "orange");
 	else if (settings.advValue < fullValue) print(budgetNote + "values an adventure at " + smmDietFmt(settings.advValue) + " meat instead of " + smmDietFmt(fullValue) + ".", "orange");

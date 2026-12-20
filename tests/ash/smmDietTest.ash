@@ -1499,6 +1499,202 @@ void testNightcapPreflightAndMuseumCredits() {
 	check(smmDietUncachedFinishItems(nbPlan, "spareNone") == 0,
 		"smmDietUncachedFinishItems excludes already-cached Phase 3-4 items");
 	clear(smmPGResponses);
+
+	// Finding 1 regression: early execute fillBase and turngen fillBase sweat omit
+	// phases 3-4 and must preserve the default 10-request Pricegun finish reserve
+	// until a whole-day plan (without fillBase) actually models phases 3-4.
+	boolean prevPgFixture = smmPGFixtureMode;
+	string prevPgDate = smmPGDateOverride;
+	string [string] prevPgProps;
+	foreach k, v in smmPGTestProps prevPgProps[k] = v;
+	smmPGFixtureMode = true;
+	smmPGDateOverride = "20261220";
+	clear(smmPGTestProps);
+	clear(smmPGResponses);
+	smmPGFileLoaded = true;
+	smmPGLoadedDay = "20261220";
+	clear(dietConsumables);
+	smmDietAdd(toy("seal tooth", 10, "food", 5, 0, 0, 1000));
+	smmDietAdd(toy("fine drink", 12, "booze", 0, 2, 0, 2000));
+	smmDietAdd(toy("Knob Goblin seltzer", 12, "booze", 0, 2, 0, 2000));
+	smmDietAdd(toy("fortune cookie", 2, "food", 1, 0, 0, 40));
+	// Step 1: execute fillBase (no phases 3-4) -> must NOT overwrite default 10 reserve
+	string [string] optsExecFill = smmDietParseArgs("execute fillBase yes");
+	DietSettings sExecFill = toySettings(4500);
+	sExecFill.organs = dtoSize(17, 16, 0);
+	sExecFill.base = dtoSize(15, 14, 0);
+	sExecFill.stooper = true;
+	sExecFill.gear[0] = smmDietGear("angelbone chopsticks", "acc1", smmDietCapacityGear["angelbone chopsticks"], false);
+	if (smmDietOpt(optsExecFill, "fillBase") && !smmDietOpt(optsExecFill, "finish")) smmDietApplyFillBase(sExecFill);
+	DietPlan pExecFill = smmDietPlanDay(sExecFill, false);
+	check(!smmDietMaybeUpdateFinishReserve(pExecFill, sExecFill, false, true, "spareNone"),
+		"execute fillBase skips updating Pricegun finish reserve");
+	check(smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 10,
+		"execute fillBase preserves default 10-request Pricegun finish reserve");
+	// Step 2: turngen fillBase sweat (still no phases 3-4) -> still preserves default 10
+	string [string] optsTurnFill = smmDietParseArgs("turngen fillBase sweat yes");
+	DietSettings sTurnFill = toySettings(4500);
+	sTurnFill.organs = dtoSize(17, 16, 0);
+	sTurnFill.base = dtoSize(15, 14, 0);
+	sTurnFill.stooper = true;
+	if (smmDietOpt(optsTurnFill, "fillBase") && !smmDietOpt(optsTurnFill, "finish")) smmDietApplyFillBase(sTurnFill);
+	DietPlan pTurnFill = smmDietPlanDay(sTurnFill, false);
+	check(!smmDietMaybeUpdateFinishReserve(pTurnFill, sTurnFill, false, true, "spareNone"),
+		"turngen fillBase sweat skips updating Pricegun finish reserve");
+	check(smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 10,
+		"turngen fillBase sweat preserves default 10-request Pricegun finish reserve");
+	check(!smmPGAdmitFrom("normal", 487, 0, 0, smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220"), 3, false, false, 500),
+		"normal traffic still stops at 487 while full 10-request finish reserve is preserved across fillBase calls");
+	// Step 3: whole-day turngen sweat (no fillBase) -> models phases 3-4 and updates reserve
+	DietSettings sWholeDay = toySettings(4500);
+	sWholeDay.organs = dtoSize(15, 16, 0);
+	sWholeDay.base = dtoSize(10, 14, 0);
+	sWholeDay.stooper = true;
+	DietPlan pWholeDay = new DietPlan();
+	pWholeDay.rows[0] = toyRow("seal tooth"); pWholeDay.parts[0, 3] = 1;
+	pWholeDay.rows[1] = toyRow("Knob Goblin seltzer"); pWholeDay.parts[1, 3] = 1;
+	pWholeDay.rows[2] = toyRow("Cloaca-Cola"); pWholeDay.parts[2, 4] = 1;
+	smmDietAdd(toy("Cloaca-Cola", 10, "booze", 0, 2, 0, 2000));
+	check(smmDietMaybeUpdateFinishReserve(pWholeDay, sWholeDay, false, true, "spareNone"),
+		"whole-day turngen sweat (without fillBase) updates Pricegun finish reserve");
+	check(smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 3,
+		"whole-day plan sets finish reserve to exact 3 uncached Phase 3-4 items");
+	check(!smmDietMaybeUpdateFinishReserve(pWholeDay, sWholeDay, true, true, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWholeDay, sWholeDay, false, false, "spareNone"),
+		"finish and read-only planning do not overwrite finish reserve");
+	smmPGFixtureMode = prevPgFixture;
+	smmPGDateOverride = prevPgDate;
+	clear(smmPGTestProps);
+	foreach k, v in prevPgProps smmPGTestProps[k] = v;
+	clear(smmPGResponses);
+
+	// Finding 2 regression: terminal affordability includes non-Speakeasy direct
+	// cash costs (sausage grinder Meat fees, Mayoflex / Mayodiol) alongside mall,
+	// NPC, and Speakeasy costs when checking my_meat(), budget room, and Speakeasy room.
+	clear(dietConsumables);
+	DietItem cashSausage = toy("magical sausage", 1, "simple", 0, 0, 0, 1332);
+	cashSausage.owned = true;
+	cashSausage.eat = true;
+	smmDietAdd(cashSausage);
+	DietItem cashMayo = toy("Mayoflex", 0, "", 0, 0, 0, 1000);
+	smmDietAdd(cashMayo);
+	DietItem cashCookie = toy("fortune cookie", 1, "food", 1, 0, 0, 40);
+	smmDietAdd(cashCookie);
+	DietItem cashSp = toy("Bee's Knees", 10, "booze", 0, 2, 0, 500);
+	cashSp.speakeasy = 500;
+	smmDietAdd(cashSp);
+	DietPlan cashPlan = new DietPlan();
+	cashPlan.rows[0] = toyRow("magical sausage");
+	cashPlan.rows[0].spec = dtoNewSpec(cashSausage);
+	cashPlan.parts[0, 2] = 2; // 2 * 1332 = 2664 Meat grinder fee
+	cashPlan.rows[1] = toyRow("fortune cookie");
+	cashPlan.rows[1].spec = dtoNewSpec(cashCookie);
+	dtoNote(cashPlan.rows[1], "item", "using", "Mayoflex", true);
+	cashPlan.parts[1, 1] = 1; // 40 NPC + 1000 Mayoflex
+	cashPlan.rows[2] = toyRow("Bee's Knees");
+	cashPlan.rows[2].spec = dtoNewSpec(cashSp);
+	cashPlan.parts[2, 3] = 1; // 500 Speakeasy
+	// Combined non-Speakeasy cost: 40 (NPC) + 2664 (sausages) + 1000 (Mayoflex) = 3704; plus 500 Speakeasy = 4204
+	near(smmDietTerminalDirectCashCost(cashPlan, 4, "spareNone"), 3664.0,
+		"smmDietTerminalDirectCashCost sums sausage grinder fees (2664) and unowned Mayoflex (1000)");
+	clear(testCustomSpares);
+	testCustomSpares["Mayoflex"] = 1;
+	near(smmDietTerminalDirectCashCost(cashPlan, 4, "spareCustom"), 2664.0,
+		"smmDietTerminalDirectCashCost subtracts owned Mayoflex spares while retaining sausage grinder fees");
+	clear(testCustomSpares);
+	check(smmDietVerifyPlanTerminal(cashPlan, termSettings, 4, 1000000.0, true, "spareNone", 3700.0, 3, true) == "insufficient_meat",
+		"terminal verification rejects Meat below NPC + sausage + Mayoflex total (3700 < 3704)");
+	check(smmDietVerifyPlanTerminal(cashPlan, termSettings, 4, 3700.0, true, "spareNone", 1000000.0, 3, true) == "over_budget",
+		"terminal verification rejects budget room below NPC + sausage + Mayoflex total (3700 < 3704)");
+	check(smmDietVerifyPlanTerminal(cashPlan, termSettings, 4, 1000000.0, true, "spareNone", 4000.0, 3, true) == "speakeasy_meat",
+		"terminal verification deducts sausage + Mayoflex direct cash from Speakeasy room (4000 - 3704 < 500)");
+	check(smmDietVerifyPlanTerminal(cashPlan, termSettings, 4, 4204.0, true, "spareNone", 4204.0, 3, true) == "",
+		"terminal verification passes when Meat and budget cover NPC + sausage + Mayoflex + Speakeasy (4204)");
+
+	// Finding 3 regression: capacity-lock cleanup guard is armed BEFORE
+	// smmDietWearLateGear() so an abort during partial gear swaps keeps gear on
+	// and never restores checkpoint while leaving _smm.diet.capacityLock active.
+	check(smmDietShouldKeepCapacityGear(true, true, false),
+		"interrupted late-gear transition (wore=true, lockActive=true, !overdrunk) keeps gear on");
+	check(smmDietShouldKeepCapacityGear(true, false, false),
+		"wore=true without overdrink keeps gear on");
+	check(smmDietShouldKeepCapacityGear(false, true, false),
+		"active same-day capacity lock without overdrink keeps gear on");
+	check(!smmDietShouldKeepCapacityGear(true, true, true),
+		"verified overdrink releases capacity gear for checkpoint restore");
+	check(!smmDietShouldKeepCapacityGear(false, false, false),
+		"preflight failure before gear transition restores checkpoint normally");
+	string dietCodeAll = dietStripLineComments(file_to_buffer("scripts/smmDiet.ash").to_string());
+	string execBody = dietExtractFunctionBody(dietCodeAll, "void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase)");
+	string mainBody = dietExtractFunctionBody(dietCodeAll, "void smmDietMainBody(string [string] opts)");
+	int worePos = index_of(execBody, "wore = true;");
+	int lockPos = index_of(execBody, "set_property(kSmmDietCapacityLockKey");
+	int wearPos = index_of(execBody, "smmDietWearLateGear(");
+	check(worePos > 0 && lockPos > 0 && wearPos > 0 && worePos < wearPos && lockPos < wearPos,
+		"smmDietExecute arms both wore and capacityLock BEFORE calling smmDietWearLateGear()");
+	check(contains_text(execBody, "smmDietShouldKeepCapacityGear("),
+		"smmDietExecute finally block delegates keepGear policy to smmDietShouldKeepCapacityGear()");
+	check(contains_text(mainBody, "smmDietMaybeUpdateFinishReserve(") && !contains_text(mainBody, "smmPricegunSetFinishReserve("),
+		"smmDietMainBody updates finish reserve strictly through smmDietMaybeUpdateFinishReserve()");
+
+	// Finding 4 regression: owned-only spare allocation validates every required
+	// owned copy (including shared owned candies across synthesis/direct entries)
+	// and fails closed instead of silently discarding short smmDietTakeSpare() counts.
+	clear(dietConsumables);
+	DietItem ownDirectPecan = toy("Crimbo candied pecan", 8, "food", 1, 0, 0, 900);
+	ownDirectPecan.owned = true;
+	ownDirectPecan.limit = 2;
+	DietItem ownSynthGreed = toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, true, true, 3);
+	DietItem ownSynthAlt = toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, true, true, 3);
+	ownSynthAlt.name = "Synthesis: Learning";
+	smmDietAdd(ownDirectPecan);
+	smmDietAdd(ownSynthGreed);
+	smmDietAdd(ownSynthAlt);
+	DietPlan sharedShortPlan = new DietPlan();
+	sharedShortPlan.rows[0] = toyRow("Crimbo candied pecan");
+	sharedShortPlan.rows[0].spec = dtoNewSpec(ownDirectPecan);
+	sharedShortPlan.parts[0, 1] = 2;
+	sharedShortPlan.rows[1] = toyRow(kSmmDietSynthGreedName);
+	sharedShortPlan.rows[1].spec = dtoNewSpec(ownSynthGreed);
+	sharedShortPlan.parts[1, 1] = 2;
+	clear(testCustomSpares);
+	testCustomSpares["Crimbo candied pecan"] = 3; // needs 2 direct + 2 synth = 4
+	testCustomSpares["peppermint sprout"] = 5;
+	check(smmDietVerifyOwnedSpares(sharedShortPlan, termSettings, 4, "spareCustom") == "owned_shortage:Crimbo candied pecan",
+		"direct + synthesis sharing insufficient owned candy (3 < 4) fails closed with owned_shortage");
+	check(smmDietVerifyPlanTerminal(sharedShortPlan, termSettings, 4, 1000000.0, true, "spareCustom", 1000000.0, 3, true) == "owned_shortage:Crimbo candied pecan",
+		"smmDietVerifyPlanTerminal rejects direct + synthesis shared owned candy shortage");
+	// Two synthesis entries sharing insufficient owned candy (2 + 2 = 4 vs 3 spares)
+	DietPlan twoSynthPlan = new DietPlan();
+	twoSynthPlan.rows[0] = toyRow(kSmmDietSynthGreedName);
+	twoSynthPlan.rows[0].spec = dtoNewSpec(ownSynthGreed);
+	twoSynthPlan.parts[0, 1] = 2;
+	twoSynthPlan.rows[1] = toyRow("Synthesis: Learning");
+	twoSynthPlan.rows[1].spec = dtoNewSpec(ownSynthAlt);
+	twoSynthPlan.parts[1, 3] = 2;
+	check(smmDietVerifyOwnedSpares(twoSynthPlan, termSettings, 4, "spareCustom") == "owned_shortage:Crimbo candied pecan",
+		"two synthesis entries sharing insufficient owned candy (3 < 4) fail closed with owned_shortage");
+	// Sufficient spares (4 pecan, 5 sprout) pass cleanly
+	testCustomSpares["Crimbo candied pecan"] = 4;
+	check(smmDietVerifyOwnedSpares(sharedShortPlan, termSettings, 4, "spareCustom") == ""
+		&& smmDietVerifyOwnedSpares(twoSynthPlan, termSettings, 4, "spareCustom") == ""
+		&& smmDietVerifyPlanTerminal(sharedShortPlan, termSettings, 4, 1000000.0, true, "spareCustom", 1000000.0, 3, true) == "",
+		"sufficient shared owned candy spares (4 == 4) pass terminal owned verification");
+	// Same-candy synthesis (2*n = 4 vs 3 spares) fails closed
+	clear(dietConsumables);
+	DietItem sameCandyItem = toySynthItem("peppermint sprout", "peppermint sprout", 600, 600, true, true, 2);
+	smmDietAdd(sameCandyItem);
+	DietPlan sameCandyPlan = new DietPlan();
+	sameCandyPlan.rows[0] = toyRow(kSmmDietSynthGreedName);
+	sameCandyPlan.rows[0].spec = dtoNewSpec(sameCandyItem);
+	sameCandyPlan.parts[0, 1] = 2;
+	testCustomSpares["peppermint sprout"] = 3;
+	check(smmDietVerifyOwnedSpares(sameCandyPlan, termSettings, 4, "spareCustom") == "owned_shortage:peppermint sprout",
+		"same-candy owned synthesis (2*2 = 4 vs 3 spares) fails closed");
+	testCustomSpares["peppermint sprout"] = 4;
+	check(smmDietVerifyOwnedSpares(sameCandyPlan, termSettings, 4, "spareCustom") == "",
+		"same-candy owned synthesis with exact 4 spares passes");
+	clear(testCustomSpares);
 }
 
 void main() {

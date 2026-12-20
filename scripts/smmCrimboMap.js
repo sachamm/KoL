@@ -348,7 +348,13 @@ function main(argString) {
         k.print('smmCrimboMap: could not write ' + path, 'orange');
         return;
     }
-    k.bufferToFile(JSON.stringify(result.state), statePath);
+    var stateOk = k.bufferToFile(JSON.stringify(result.state), statePath);
+    if (!stateOk) {
+        k.setProperty('_smm.crimbo.mapLastError', 'could not write ' + statePath);
+        k.setProperty('_smm.crimbo.mapStatus', 'error: could not write ' + statePath);
+        k.print('smmCrimboMap: could not write ' + statePath, 'orange');
+        return;
+    }
     var revEpoch = k.getProperty('_smm.crimbo.mapRevEpoch');
     var prevRev = revEpoch === epoch ? parseInt(k.getProperty('_smm.crimbo.mapRev') || '0', 10) : 0;
     if (!isFinite(prevRev) || prevRev < 0) prevRev = 0;
