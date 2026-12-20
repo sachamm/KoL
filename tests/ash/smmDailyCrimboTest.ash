@@ -485,6 +485,285 @@ void main() {
 		&& contains_text(labSrc, "preAttemptBudget - pileTurnsUsed") && contains_text(labSrc, "smmDCLItemValue("), "Feel Peaceful turn-delta gating & labyrinth item valuation");
 	SmmDCLUnknownEntry unkReady = new SmmDCLUnknownEntry(1, 0);
 	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "unknown retry gating");
+
+	check(smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 422, 500), "Phase 6 eligible");
+	check(!smmDCLSpendDownEligibleFrom("off", false, true, "", true, false, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("dry", false, true, "", true, false, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", true, true, "", true, false, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", false, true, "", false, false, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", false, true, "", true, true, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, false, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 500, 500), "Phase 6 guards");
+	check(smmDCLSpendDownBudget(46, 20, 500, 422) == 26 && smmDCLSpendDownBudget(46, 0, 440, 422) == 18 && smmDCLSpendDownBudget(20, 20, 500, 422) == 0, "Phase 6 budget");
+	string vEp = "20261219:231:2771003";
+	check(smmDCVaporAttemptBlocked(vEp + "|mall|pending", vEp)
+		&& smmDCVaporAttemptBlocked(vEp + "|rubies|ambiguous", vEp)
+		&& smmDCVaporAttemptBlocked(vEp + "|mall|ok", vEp)
+		&& smmDCVaporAttemptBlocked(vEp + "|mall|bogus", vEp)
+		&& smmDCVaporAttemptBlocked(vEp + "|unknown|no_tx", vEp)
+		&& smmDCVaporAttemptBlocked(vEp, vEp)
+		&& !smmDCVaporAttemptBlocked(vEp + "|rubies|no_tx", vEp)
+		&& !smmDCVaporAttemptBlocked(vEp + "|mall|no_tx", vEp)
+		&& !smmDCVaporAttemptBlocked("20261218:231:2771003|mall|pending", vEp)
+		&& smmDCVaporAttemptBlocked("20261219:231:277100", vEp)
+		&& smmDCVaporAttemptBlocked("20261218:231:2771003|mall|pen", vEp)
+		&& smmDCVaporAttemptBlocked("20261219", vEp)
+		&& smmDCVaporAttemptBlocked("20261219:231", vEp)
+		&& smmDCVaporAttemptBlocked("corrupt", vEp), "vapor attempt fail-closed");
+	check(smmDCVaporClassifyTx(true, 0, 1, 100, 90, 10, true) == "ok"
+		&& smmDCVaporClassifyTx(false, 0, 0, 100, 100, 10, true) == "no_tx"
+		&& smmDCVaporClassifyTx(true, 0, 0, 100, 100, 10, true) == "ambiguous"
+		&& smmDCVaporClassifyTx(false, 0, 0, 100, 90, 10, true) == "ambiguous"
+		&& smmDCVaporClassifyTx(true, 0, 1, 100, 89, 10, true) == "ambiguous"
+		&& smmDCVaporClassifyTx(true, 0, 1, 50000, 21257, 28743, false) == "ok"
+		&& smmDCVaporClassifyTx(true, 0, 1, 50000, 20000, 28743, false) == "ambiguous", "vapor classify tx");
+	// 1.5x worst-case allowance boundary for 28,743 vapor + Yachtzee operating reserve
+	check(smmDCVaporMallBuyCap(false, false, true, 43114, 1000000, 50000, 0, 0, 30824.0, 10000) == 28742
+		&& smmDCVaporMallBuyCap(false, false, true, 43115, 1000000, 50000, 0, 0, 30824.0, 10000) == 28743
+		&& smmDCVaporMallBuyCap(false, false, true, 343114, 1000000, 50000, 300000, 0, 30824.0, 10000) == 28742
+		&& smmDCVaporMallBuyCap(false, false, true, 343115, 1000000, 50000, 300000, 0, 30824.0, 10000) == 28743
+		&& smmDCVaporMallBuyCap(true, false, true, 1000000, 1000000, 0, 0, 0, 30824.0, 10000) == 0
+		&& smmDCVaporMallBuyCap(false, true, true, 1000000, 1000000, 0, 0, 0, 30824.0, 10000) == 0
+		&& smmDCVaporMallBuyCap(false, false, false, 1000000, 1000000, 0, 0, 0, 30824.0, 10000) == 0, "vapor mall buy cap");
+	check(smmDCVaporWorth(35000.0, 15000.0, 28743.0) && !smmDCVaporWorth(28000.0, 15000.0, 28743.0), "vapor worth max(ruby, mkt)");
+	check(smmDCVaporCanStillAcquire(true, "on", false, false, "", "", "", "", vEp, false, true, false)
+		&& !smmDCVaporCanStillAcquire(true, "on", false, false, "", vEp, "", "", vEp, false, true, true)
+		&& smmDCVaporCanStillAcquire(true, "on", false, false, vEp + "|mall|no_tx", vEp, vEp, "", vEp, false, true, false)
+		&& !smmDCVaporCanStillAcquire(true, "on", false, false, vEp + "|mall|no_tx", vEp, vEp, "", vEp, false, true, false, false)
+		&& !smmDCVaporCanStillAcquire(true, "on", false, false, vEp + "|rubies|no_tx", vEp, vEp, vEp, vEp, false, true, false)
+		&& !smmDCVaporCanStillAcquire(true, "on", false, false, "", "", "", "", vEp, false, false, false), "vapor acquisition gate");
+	check(smmDCVaporMallHeadroom(false, false, true, 45000, 1000000, 50000, 0, 0, 20000.0, 10000, 20000) == 10000
+		&& smmDCVaporMallHeadroom(false, false, true, 45000, 80000, 50000, 0, 0, 20000.0, 10000, 20000) == 10000
+		&& smmDCVaporMallHeadroom(false, false, true, 45000, 75000, 50000, 0, 0, 20000.0, 10000, 20000) == 5000
+		&& smmDCVaporMallHeadroom(false, false, true, 29999, 1000000, 50000, 0, 0, 20000.0, 10000, 20000) == -1
+		&& smmDCVaporMallHeadroom(true, false, true, 1000000, 1000000, 0, 0, 0, 20000.0, 10000, 20000) == -1, "vapor mall headroom");
+	check(smmDCVaporDeferredRetryAllowed(vEp, "", vEp + "|mall|no_tx", vEp, true, "on", false, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, vEp, "", vEp, true, "on", false, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", vEp + "|mall|pending", vEp, true, "on", false, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "off", false, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "on", true, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "on", false, false, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "on", false, true, true, true, false, 9), "deferred retry guards");
+	check(smmDCShouldDeferVapor(false, true) && !smmDCShouldDeferVapor(true, true) && !smmDCShouldDeferVapor(false, false)
+		&& smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "on", false, true, true, true, false, 15)
+		&& smmDCVaporWorth(60000.0, 30000.0, 28743.0), "way==empty defers with >=10 rubies");
+	check(!smmDCVaporOwnedExecutable(true, 30000.0, 4500)
+		&& smmDCVaporOwnedExecutable(true, 22499.0, 4500)
+		&& !smmDCVaporOwnedExecutable(false, 10000.0, 4500), "owned vapor executable gate");
+	check(smmDCVaporRubiesExecutable(0, false, 20000.0, 4500, false)
+		&& !smmDCVaporRubiesExecutable(0, false, 30000.0, 4500, false)
+		&& smmDCVaporRubiesExecutable(0, false, 30000.0, 4500, true)
+		&& !smmDCVaporRubiesExecutable(0, true, 20000.0, 4500, false)
+		&& smmDCVaporRubiesExecutable(0, true, 20000.0, 4500, true), "rubies vapor executable gate");
+	float effRubyCost = smmDCVaporRubyEffectiveCost(15000.0, 28743.0);
+	float [string] mktRubyCosts = {"owned": -1.0, "rubies": effRubyCost, "mall": -1.0};
+	check(round(effRubyCost) == 28743
+		&& smmDCVaporWay(mktRubyCosts, 4500) == ""
+		&& !smmDCVaporRubiesExecutable(0, false, effRubyCost, 4500, false)
+		&& smmDCVaporRubiesExecutable(0, false, effRubyCost, 4500, true)
+		&& !smmDCVaporWorth(22500.0, 15000.0, 28743.0)
+		&& smmDCVaporWorth(60000.0, 15000.0, 28743.0), "cheap rubies defer at Barf rate");
+	check(smmDSettingInt("crimboMuseumAllowanceFloor") == 0 && !smmDSettingBool("crimboContinuesTomorrow"), "PR 2 defaults");
+	check(smmDCDietBudgetCap(1000000, 66175, false, 18000000, 494000000, 1000000, 0, 0) == 66175, "unverified ledger 0 new spend");
+	check(smmDCDietBudgetCap(1000000, 66175, true, 0, 494000000, 1000000, 0, 0) == 66175, "zero allowance 0 new spend");
+	check(smmDCDietBudgetCap(1000000, 66175, true, 450000, 494000000, 1000000, 150000, 0) == 266175, "1.5x allowance + reservedOp");
+	check(smmDCDietBudgetCap(1000000, 66175, true, 18000000, 1200000, 1000000, 100000, 0) == 166175, "cashRoom reserves");
+	check(smmDTYachtzeeReservedCostFrom("on", false, false, "", 0, true, true, 300000.2) == 300001
+		&& smmDTYachtzeeReservedCostFrom("off", false, false, "", 0, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom("dry", false, false, "", 0, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom("on", true, false, "", 0, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom(true, "", 0, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom(false, "", 1, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom(false, "not ready", 0, true, true, 300000.0) == 0, "Yachtzee ticket reserve");
+	check(smmDTMuseumTurnsRemainingFrom(100, 0, false, 0, false) == 0
+		&& smmDTMuseumTurnsRemainingFrom(100, 15, false, 0, false) == 0
+		&& smmDTMuseumTurnsRemainingFrom(100, 0, true, 24, false) == 24
+		&& smmDTMuseumTurnsRemainingFrom(100, 90, true, 24, false) == 10
+		&& smmDTMuseumTurnsRemainingFrom(100, 15, true, 24, true) == 85
+		&& smmDTMuseumTurnsRemainingFrom(100, 100, true, 24, true) == 0
+		&& smmDTDietAvailTurnsFrom(50, true, 30, 10) == 20
+		&& smmDTDietAvailTurnsFrom(50, false, 30, 10) == 40
+		&& smmDTDietAvailTurnsFrom(20, false, 0, 35) == -15, "Museum reserve & stopAt availTurns");
+	string tasksCode = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
+	check(contains_text(tasksCode, "labyrinth spend-down reached rollover buffer; skipping garbo fallback"), "rollover buffer recheck");
+	check(smmDCDietValuationArgsFrom(false, false, false, 4500, "12000:10", 100, 28743.0, 0) == "", "non-Crimbo empty args");
+	check(smmDCDietValuationArgsFrom(true, true, false, 4500, "12000:10", 100, 28743.0, 0) == "", "finish no curve by default");
+	check(smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", 0, 0.0, 0).contains_text("rollovercurve=1"), "finish rollovercurve=1");
+	check(smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", -20, 0.0, 0).contains_text("availturns=-20"), "signed availturns=-20");
+	string valArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10,8000:20", 100, 28743.0, 10000);
+	check(valArgs.contains_text("effectvalue=4500") && valArgs.contains_text("meatdrop=0")
+		&& valArgs.contains_text("curve=12000:10,8000:20") && valArgs.contains_text("availturns=100")
+		&& valArgs.contains_text("vaporopp=28743") && valArgs.contains_text("hallowfloor=10000")
+		&& !valArgs.contains_text("sinkvalue=") && !valArgs.contains_text("itemdrop="), "Crimbo valuation args");
+	SmmDCLPile [int] cPiles;
+	cPiles[0] = new SmmDCLPile("100,100", "hot", 141.0, false, 12100.0);
+	cPiles[1] = new SmmDCLPile("110,110", "hot", 155.0, false, 11900.0);
+	cPiles[2] = new SmmDCLPile("50,50", "spooky", 70.0, false, 4000.0);
+	SmmDCLPile [int] floorPiles;
+	floorPiles[0] = new SmmDCLPile("10,10", "hot", 20.0, false, 5200.0);
+	check(smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25) == "12000:1.5"
+		&& smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, 1) == "12000:1.0"
+		&& smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, 0) == ""
+		&& smmDCLBuildCurveStringFrom(floorPiles, 5175.0, 0.25) == "5175:0.75", "curve bucketing & floor clamp");
+	// Multi-bucket rounding cap check: 4 distinct buckets at 0.75 with cap=3 must NEVER exceed 3.0 turns!
+	SmmDCLPile [int] mbPiles;
+	mbPiles[0] = new SmmDCLPile("1,1", "cold", 100.0, false, 14000.0);
+	mbPiles[1] = new SmmDCLPile("2,2", "cold", 100.0, false, 13000.0);
+	mbPiles[2] = new SmmDCLPile("3,3", "cold", 100.0, false, 12000.0);
+	mbPiles[3] = new SmmDCLPile("4,4", "cold", 100.0, false, 11000.0);
+	string mbCurve = smmDCLBuildCurveStringFrom(mbPiles, 5175.0, 0.25, 3);
+	float mbSum = 0.0;
+	foreach idx, seg in split_string(mbCurve, ",") {
+		string [int] kv = split_string(seg, ":");
+		if (count(kv) == 2) mbSum += kv[1].to_float();
+	}
+	check(mbSum > 0.0 && mbSum <= 3.0001, "curve total <= remCap 3");
+	check(!smmDCLHasReachableRubies(mbPiles, 0, 5175.0, 10)
+		&& smmDCLHasReachableRubies(mbPiles, 10, 5175.0, 10)
+		&& smmDCLHasReachableRubies(cPiles, 0, 5175.0, 10),
+		"reachable rubies gate");
+	check(smmDCAdditionalRubiesNeededFrom(5, 5, 10) == 15
+		&& smmDCAdditionalRubiesNeededFrom(0, -3, 5) == 18
+		&& smmDCAdditionalRubiesNeededFrom(20, 20, 10) == 0
+		&& smmDCAdditionalRubiesNeededFrom(8, 50, 10) == 12,
+		"below-reserve/Museum ruby deficit");
+	SmmDCLPile [int] smallHotPiles;
+	smallHotPiles[0] = new SmmDCLPile("100,0", "hot", 100.0, false, 12000.0);
+	smallHotPiles[1] = new SmmDCLPile("101,0", "hot", 100.0, false, 11900.0);
+	check(smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 10, 5175.0, 5, true) == 1
+		&& smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 15, 5175.0, 5, true) == 2
+		&& smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 15, 5175.0, 2, true) == -1,
+		"deficit needs 2nd hot pile + capRem>0");
+	SmmDCLPile [int] deepHotPiles;
+	for (int di = 0; di < 20; di++) deepHotPiles[di] = new SmmDCLPile((di + 1) + ",1", "cold", 500.0, false, 14000.0 - di * 10.0);
+	deepHotPiles[20] = new SmmDCLPile("100,100", "hot", 141.0, false, 12000.0);
+	check(smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 50, true) == 21
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 22, true) == 21
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 21, true) == -1
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 20, true) == -1
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 50, false) == -1
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 10, 5175.0, 50, false) == 0,
+		"remCap-1 boundary & unboundedRetryOpen");
+	string pathArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", 0, 0.0, 10000, 21, 50000.0, 22, 10000, 20000.0);
+	check(pathArgs.contains_text("vaporopp=20000") && pathArgs.contains_text("vaporrubyturns=21")
+		&& pathArgs.contains_text("vaporrubyopp=50000") && pathArgs.contains_text("vaporrubycap=22")
+		&& pathArgs.contains_text("vapormallheadroom=10000") && pathArgs.contains_text("vapormallopp=20000")
+		&& !pathArgs.contains_text("vaporready=1") && pathArgs.contains_text("hallowfloor=10000"),
+		"per-source vapor opp serialization");
+	string ownedArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", 0, 25000.0, 0, -1, 0.0, -1, -1, 0.0);
+	check(ownedArgs.contains_text("vaporopp=25000") && ownedArgs.contains_text("vaporready=1") && ownedArgs.contains_text("vaporreadyopp=25000"),
+		"owned vapor emits vaporreadyopp");
+	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", "12000:25", "1400000:0.75", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
+	check(finHallowArgs.contains_text("rollovercurve=1") && finHallowArgs.contains_text("todaycurve=12000:25")
+		&& finHallowArgs.contains_text("gv2=1400000:0.75") && finHallowArgs.contains_text("hallowfloor=10000"),
+		"finish emits todaycurve/gv2/hallowfloor");
+	SmmDCLPile [int] twoGvs;
+	twoGvs[0] = new SmmDCLPile("10,10", "cold", 50.0, false, 2000000.0);
+	twoGvs[1] = new SmmDCLPile("50,50", "hot", 70.0, true, 1500000.0);
+	twoGvs[2] = new SmmDCLPile("60,60", "hot", 85.0, true, 1400000.0);
+	SmmDCLPile [int] oneGv; oneGv[0] = twoGvs[1];
+	check(smmDCLSecondGiantVeinCurveFrom(twoGvs, 5175.0, 0.25, 10) == "1400000:0.75:0.75"
+		&& smmDCLSecondGiantVeinCurveFrom(oneGv, 5175.0, 0.25, 10) == "",
+		"gv2 records gv1Before=0.75");
+	check(smmDCLSpendDownBudget(50, 20, 500, 420) == 30 && smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, max(0, 500 - 420)) == "12000:1.5"
+		&& smmDCLBudget(10, 500, 420, 50, 0, 410) == 0
+		&& smmDCLDietCurveCapFrom(true, 0, 80) == 0 && smmDCLDietCurveCapFrom(false, 0, 80) == 80,
+		"exhausted Phase 5 keeps Phase 6 cap");
+	check(!smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 500, 500)
+		&& smmDCLTomorrowValuationEligibleFrom(true, true, "on", true, true, true)
+		&& !smmDCLTomorrowValuationEligibleFrom(true, false, "on", true, true, true)
+		&& smmDCLTomorrowCurveFrom(cPiles, 5175.0, 50) == "12000:1.5",
+		"tomorrow curve ignores today cap exhaustion");
+	SmmDCLMapRow [string] giantRows;
+	giantRows["50,50"] = new SmmDCLMapRow(1, 50, 50, 70.7, "hot", "gv", "The Gv", "gembonanza", "A Giant Vein", true, false, false);
+	giantRows["60,60"] = new SmmDCLMapRow(2, 60, 60, 84.8, "hot", "gv2", "The Gv2", "gembonanza", "A Giant Vein", false, false, false);
+	float [string] gvVals = {"hot": 3000.0};
+	SmmDCLPile [int] todayAfterGiant = smmDCLPilesFrom(giantRows, true, gvVals);
+	SmmDCLPile [int] tomorrowAfterGiant = smmDCLPilesFrom(giantRows, false, gvVals);
+	string savedGiant = smmDGet(kSmmDCLGiantKey);
+	string savedMapEpoch = smmDGet("_smm.crimbo.mapEpoch");
+	string savedMapStatus = smmDGet("_smm.crimbo.mapStatus");
+	boolean savedMapLoaded = smmDCLMapLoaded;
+	clear(smmDCLMapCache);
+	smmDCLMapCache["60,60"] = giantRows["60,60"];
+	smmDCLMapLoaded = true;
+	smmDSet(kSmmDCLGiantKey, "true");
+	smmDSet("_smm.crimbo.mapEpoch", smmDEpoch());
+	smmDSet("_smm.crimbo.mapStatus", "ok");
+	smmDCLGemValues["hot"] = 3000.0;
+	SmmDCLPile [int] cachedToday = smmDCLCachedPilesNow();
+	SmmDCLPile [int] cachedTomorrow = smmDCLCachedPilesForDay(false);
+	smmDSet(kSmmDCLGiantKey, savedGiant);
+	smmDSet("_smm.crimbo.mapEpoch", savedMapEpoch);
+	smmDSet("_smm.crimbo.mapStatus", savedMapStatus);
+	smmDCLMapLoaded = savedMapLoaded;
+	clear(smmDCLMapCache);
+	clear(smmDCLGemValues);
+	check(count(todayAfterGiant) == 0 && count(tomorrowAfterGiant) == 1 && tomorrowAfterGiant[0].pos == "60,60"
+		&& count(cachedToday) == 0 && count(cachedTomorrow) == 1 && cachedTomorrow[0].pos == "60,60"
+		&& smmDCLTomorrowCurveFrom(cachedTomorrow, 5175.0, 50) != "",
+		"smmDCLCachedPilesForDay(false) restores unspent GV 60,60");
+	float [string] shortMap;
+	shortMap["hot"] = 140.0;
+	check(smmDCLDeferredVaporValue(cPiles, 0, 0, 5175.0, 4500.0) == 0.0
+		&& round(smmDCLDeferredVaporValue(cPiles, 0, 1, 5175.0, 4500.0)) == 12100 + 4 * 4500
+		&& round(smmDCLDeferredVaporValue(cPiles, 0, 5, 5175.0, 4500.0, shortMap)) == 5 * 4500,
+		"deferred vapor respects cap & shortMap");
+	float [int] dvVeins = {0: 7000.0, 1: 6500.0};
+	float [int] dvRooms = {0: 8000.0, 1: 9500.0, 2: 4000.0};
+	int [int] dvCaps = {0: 5, 1: 2, 2: 10};
+	SmmDCLPile [int] noPiles;
+	float [string] noShort;
+	check(round(smmDCLDeferredVaporValueAll(noPiles, 0, dvVeins, 0, dvRooms, dvCaps, 10, 10, 5175.0, 4500.0, noShort)) == 7000 + 6500 + 2 * 9500 + 8000
+		&& round(smmDCLDeferredVaporValueAll(noPiles, 0, dvVeins, 2, dvRooms, dvCaps, 10, 10, 5175.0, 4500.0, noShort)) == 2 * 9500 + 3 * 8000
+		&& round(smmDCLDeferredVaporValueAll(noPiles, 0, dvVeins, 2, dvRooms, dvCaps, 10, 2, 5175.0, 4500.0, noShort)) == 2 * 9500 + 3 * 4500
+		&& round(smmDCLDeferredVaporValueAll(cPiles, 0, dvVeins, 0, dvRooms, dvCaps, 10, 10, 5175.0, 4500.0, noShort)) == 12100 + 11900 + 7000 + 6500 + 9500,
+		"deferred vapor values piles/veins/rooms");
+	clear(smmDCLMapCache);
+	smmDCLMapCache["10,10"] = new SmmDCLMapRow(1, 10, 10, 14.0, "hot", "abc", "The Abc", "vein", "A Gem Vein", false, false, false);
+	smmDCLMapCache["20,20"] = new SmmDCLMapRow(2, 20, 20, 28.0, "hot", "abc", "The Abc", "vein", "A Gem Vein", false, false, false);
+	smmDCLGemValues["hot"] = 3000.0;
+	string [int] twoVeins = {0: "10,10", 1: "20,20"};
+	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, twoVeins, 1, 10, 10, 5175.0, 4500.0, noShort)) == 9000 + 4 * 4500,
+		"deferred vapor slices veins from veinStartIdx");
+	string [int] unknownVeins = {0: "99,99"};
+	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 5175.0, 4500.0, noShort)) == 4 * 4500
+		&& round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 20000.0, 4500.0, noShort)) == 4 * 4500,
+		"unknown veins price at 0.0");
+	SmmDCLPile [int] defPiles;
+	for (int dpi = 0; dpi < 5; dpi++) defPiles[dpi] = new SmmDCLPile((10 + dpi) + ",10", "hot", 15.0, false, 12000.0);
+	int fullDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 20, 30, 0);
+	int exactDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 25, 30, 0);
+	int partDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 27, 30, 0);
+	int zeroDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 30, 30, 0);
+	check(fullDefUsable == 0 && exactDefUsable == 0 && partDefUsable == 2 && zeroDefUsable == 5,
+		"deferred vapor usable turns bounded by leaveTurns");
+	check(round(smmDCLDeferredVaporValue(defPiles, 0, fullDefUsable, 5175.0, 4500.0, noShort)) == 0
+		&& round(smmDCLDeferredVaporValue(defPiles, 0, partDefUsable, 5175.0, 4500.0, noShort)) == 2 * 12000 + 3 * 4500
+		&& round(smmDCLDeferredVaporValue(defPiles, 0, zeroDefUsable, 5175.0, 4500.0, noShort)) == 5 * 12000,
+		"deferred vapor handles reserve deficits");
+	float exhaustBarf = smmDCLDeferredVaporFallbackValue(4500.0);
+	float exhaustHallow = smmDCLDeferredVaporFallbackValue(10000.0);
+	string labCode = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	check(round(exhaustBarf) == 22500 && round(exhaustHallow) == 50000
+		&& smmDCVaporWorth(exhaustBarf, 15000.0, 18000.0)
+		&& !smmDCVaporWorth(exhaustBarf, 15000.0, 28743.0)
+		&& smmDCVaporWorth(exhaustHallow, 15000.0, 28743.0)
+		&& contains_text(labCode, "smmDCLTryDeferredVaporOnExhaustion("),
+		"target-exhaustion deferred vapor fallback");
+	clear(smmDCLMapCache);
+	check(smmDCLDietValuationEligibleFrom(true, true)
+		&& !smmDCLDietValuationEligibleFrom(true, false)
+		&& !smmDCLDietValuationEligibleFrom(false, true),
+		"diet valuation eligibility gate");
+	smmDSet("smm.daily.crimboFirst", "true");
+	smmDSet(kSmmDCTrialKey, "true");
+	smmDSet(kSmmDCLStopKey, "the best room is under stop floor");
+	check(!smmDCLDietValuationEligible() && smmDCDietValuationArgs("turngen fillBase sweat", 50, 0, 0) == "",
+		"soft-stopped labyrinth suppresses Crimbo diet args");
+	if (smmDCLLocation() != $location[none])
+		check(smmDCLActiveDietDay(), "soft-stopped day keeps active diet budget guard");
+	smmDSet(kSmmDCLStopKey, "");
 	clear(smmDCLGemValues);
 	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
 	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");
@@ -657,6 +936,40 @@ void main() {
 		&& !smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
 		&& !smmDCGluttonyBuyApproved(),
 		"pre-buy approval consumption ensures an interrupted/aborted buy() never retries or auto-reads Gluttony");
+	// Vapor costs: live mall dip below dcVal/ownedVal must never buy mall ahead of owned/rubies
+	check(smmDCVaporMarketValue(25000.0, 22000) == 22000.0 && smmDCVaporMarketValue(22000.0, 28749) == 28749.0 && smmDCVaporMarketValue(25000.0, 0) == 25000.0,
+		"smmDCVaporMarketValue tracks live mall price when >0 and falls back to dcVal offline");
+	float [string] vcDip = smmDCVaporCostsFrom(true, 25000.0, true, 18000.0, 25000.0, 22000, 30000);
+	check(vcDip["owned"] == 22000.0 && vcDip["rubies"] == 22000.0 && vcDip["mall"] == 22000.0 && smmDCVaporWay(vcDip, 4500) == "owned",
+		"live mall dip below dcVal/ownedVal selects owned spare copy ahead of mall");
+	float [string] vcRub = smmDCVaporCostsFrom(false, 0.0, true, 18000.0, 25000.0, 22000, 30000);
+	check(smmDCVaporWay(vcRub, 4500) == "rubies", "live mall dip without owned selects cheap spare rubies ahead of mall");
+	float [string] vcExpRub = smmDCVaporCostsFrom(false, 0.0, true, 30000.0, 25000.0, 22000, 30000);
+	check(smmDCVaporWay(vcExpRub, 4500) == "mall", "expensive rubies (30k > 22k live) still allow cheaper mall purchase");
+	float [string] vcHigh = smmDCVaporCostsFrom(true, 22000.0, true, 18000.0, 22000.0, 28749, 30000);
+	check(smmDCVaporWay(vcHigh, 4500) == "", "high live mall (28749 >= 22500) defers owned/rubies at Barf turn value");
+	check(smmDTDietHallowPerAdvFrom(true, "", 22500.0, 4500) == 0 && smmDTDietHallowPerAdvFrom(true, "", 47500.0, 4500) == 9500,
+		"hallowPerAdv gates on blockValue/5 > smmDCTurnValue");
+	check(smmDTProtectedTurnsFrom(0, 0, 10) == 10 && smmDTProtectedTurnsFrom(20, 0, 10) == 30
+		&& smmDTDietAvailTurnsFrom(10, true, smmDTProtectedTurnsFrom(0, 0, 10), 0) == 0,
+		"pending labyrinth reserve includes garboLeaveTurns");
+	SmmDCLPile [int] gvOnly; gvOnly[0] = new SmmDCLPile("50,50", "hot", 70.0, true, 150000.0);
+	float [int] noDvV; float [int] noDvR; int [int] noDvC;
+	check(round(smmDCLDeferredVaporValueAll(gvOnly, 0, noDvV, 0, noDvR, noDvC, 5, 0, 5175.0, 4500.0, noShort, false)) == 150000 + 4 * 4500
+		&& round(smmDCLDeferredVaporValueAll(gvOnly, 0, noDvV, 0, noDvR, noDvC, 5, 0, 5175.0, 4500.0, noShort, true)) == 5 * 4500,
+		"explicit giantUsed in smmDCLDeferredVaporValueAll");
+	check(smmDCLDeferredVaporBootstrapBudgetFrom(0, 5, 10, true) == 5
+		&& smmDCLDeferredVaporBootstrapBudgetFrom(0, 0, 10, true) == 0
+		&& smmDCLDeferredVaporBootstrapBudgetFrom(0, 5, 0, true) == 0
+		&& smmDCLDeferredVaporBootstrapBudgetFrom(0, 5, 10, false) == 0
+		&& smmDCLDeferredVaporBootstrapBudgetFrom(3, 5, 10, true) == 0, "zero-budget deferred vapor bootstrap");
+	check(!smmDCLDeferredVaporExhaustionAllowed(false, false, smmDCLDeferredVaporUsableTurns(500, 500, 500, 50, 10, 0))
+		&& smmDCLDeferredVaporExhaustionAllowed(false, false, smmDCLDeferredVaporUsableTurns(500, 500, 420, 50, 10, 0))
+		&& !smmDCLDeferredVaporExhaustionAllowed(true, false, 5)
+		&& !smmDCLDeferredVaporExhaustionAllowed(false, true, 5), "exhaustion retry enforces capRem > 0");
+	check(smmDTDietUsesPlanStop(false, "turngen") && !smmDTDietUsesPlanStop(true, "turngen")
+		&& !smmDTDietUsesPlanStop(false, "turngen fillBase sweat") && !smmDTDietUsesPlanStop(false, "finish"),
+		"post-labyrinth non-fillBase uses candidate stopAt");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

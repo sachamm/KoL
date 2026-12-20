@@ -84,6 +84,11 @@ void main() {
 	check(!smmDSpendsTurns(leftover), "the leftover pass is overdrunk, like the other good-night turns");
 	check(smmDSettingInt("halloweenBlocks") == 1000 && smmDSettingInt("halloweenGarboTurns") == 75 && smmDSettingBool("halloweenLeftover"), "defaults: 1,000 blocks, garbo keeps 75, leftover on");
 	check(garbo.phase == 5, "garbo is still phase 5");
+	// PR 2: Dec 16 Porktober 8 overlap retains Halloween sinkvalue= alongside Crimbo hallowfloor=
+	string hArgs = smmDHDietArgs("", 50000.0, true, true);
+	string cArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:5,8000:10", 50, 28743.0, 10000);
+	check(hArgs.contains_text("sinkvalue=10000") && cArgs.contains_text("hallowfloor=10000") && !cArgs.contains_text("sinkvalue="),
+		"Halloween+Crimbo overlap retains Halloween sinkvalue= and passes hallowfloor=10000 to floor Crimbo curve");
 	if (failures == 0) print("PASS smmDailyHalloweenTest: " + checks + " checks");
 	else print("FAILED smmDailyHalloweenTest: " + failures + " of " + checks);
 }

@@ -43,9 +43,14 @@ boolean smmDCSettings =
 	&& smmDDeclare("crimboSellPickaxe", "true", "auto-list spare Crimbonium pickaxe drops above the Museum target when mall_price >= 2,000,000")
 	&& smmDDeclare("crimboEarlyLiquidity", "true", "during Days 1-5, raise the daily sales cap on non-store-made drops to at least 5 spare copies/day")
 	&& smmDDeclare("crimboManagedShop", "", "item IDs whose shop listings were created by crimbo.store and may be repriced automatically (| separated)")
-	&& smmDDeclare("crimboOvenMax", "0", "maximum Accursed Oven bakes per day (0 = off by default; speculative resale baking excluded until separately probed)");
+	&& smmDDeclare("crimboOvenMax", "0", "maximum Accursed Oven bakes per day (0 = off by default; speculative resale baking excluded until separately probed)")
+	&& smmDDeclare("crimboContinuesTomorrow", "false", "opt-in: value diet.finish rollover turns with the Crimbo curve instead of ordinary smm.TurnValue")
+	&& smmDDeclare("crimboMuseumAllowanceFloor", "0", "optional extra shared spending allowance floor reserved for Museum purchases ahead of Crimbo diet/operating buys (default 0)");
 
 string kSmmDCVaporKey = "_smm.daily.crimboVapor";
+string kSmmDCVaporAttemptKey = "_smm.daily.crimboVaporAttempt";   // epoch|source|pending|ok|no_tx|ambiguous
+string kSmmDCVaporDeferredKey = "_smm.daily.crimboVaporDeferred"; // epoch when deferred for post-labyrinth rubies retry
+string kSmmDCVaporRetryDoneKey = "_smm.daily.crimboVaporRetryAttempted"; // epoch when deferred retry was attempted
 string kSmmDCGrimoiresOkKey = "_smm.daily.crimboGrimoiresOk";
 string kSmmDCBuyGluttonyKey = "_smm.daily.crimboBuyGluttony";
 int kSmmDCGluttonyAmethysts = 1000;
@@ -204,22 +209,66 @@ int smmDCSpareGemsAboveReserve(item gem) {
 	if (gem == $item[none]) return 0;
 	return max(0, min(item_amount(gem), smmMuseumSpareCopies(gem)) - smmDCGemReserve());
 }
+
+// Additional Hell rubies needed in inventory before smmDCSpareGemsAboveReserve(ruby)
+// reaches kSmmDCRubiesPerVapor, accounting for any deficit below the gem reserve
+// or Museum reserve (unlike clamped spare rubies).
+int smmDCAdditionalRubiesNeededFrom(int invAmount, int signedMuseumSpare, int gemReserve) {
+	return max(0, max(0, gemReserve) + kSmmDCRubiesPerVapor - min(max(0, invAmount), signedMuseumSpare));
+}
+
+int smmDCAdditionalRubiesNeededNow(item ruby) {
+	if (ruby == $item[none]) return kSmmDCRubiesPerVapor;
+	if (smmMuseumEnabled() && is_displayable(ruby) && !smmMuseumGoal(ruby).known) return 1000000;
+	int signedMuseumSpare = smmMuseumEnabled() && is_displayable(ruby)
+		? (smmMuseumOwnedCopies(ruby) - smmMuseumReservedCopies(ruby, false))
+		: smmMuseumOwnedCopies(ruby);
+	return smmDCAdditionalRubiesNeededFrom(item_amount(ruby), signedMuseumSpare, smmDCGemReserve());
+}
 boolean smmDCIsGem(string name) {
 	return name == "Hell diamond" || name == "Hell ruby" || name == "Hell sapphire"
 		|| name == "Hell emerald" || name == "Hell hematite" || name == "Hell amethyst";
 }
 
-float [string] smmDCVaporCosts(item vapor, item ruby) {
+// Realizable market value of chicken vapor: live mall_price when > 0, else dcVal.
+float smmDCVaporMarketValue(float dcVal, int livePrice) {
+	return livePrice > 0 ? livePrice.to_float() : max(0.0, dcVal);
+}
+
+// Effective opportunity cost of consuming 1 spare owned chicken vapor.
+// Capped at live mall_price when > 0 so a live mall buy never undercuts a spare owned copy.
+float smmDCVaporOwnedEffectiveCost(float ownedVal, float vaporMarket, int livePrice) {
+	float opp = max(max(0.0, ownedVal), max(0.0, vaporMarket));
+	return livePrice > 0 ? min(opp, livePrice.to_float()) : opp;
+}
+
+// Opportunity cost of 10-ruby vapor exchange (shared across Phase 2/5/diet).
+float smmDCVaporRubyEffectiveCost(float rubyOpp, float vaporMarket) {
+	return max(rubyOpp, vaporMarket);
+}
+
+float [string] smmDCVaporCostsFrom(boolean hasOwnedSpare, float ownedVal, boolean hasSpareRubies,
+		float rubyOpp, float dcVal, int livePrice, int priceCap) {
 	float [string] costs;
-	// spare copies count only in inventory: the shop and use() take them from there
-	costs["owned"] = item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0 ? smmMuseumOwnedValue(vapor, 1) : -1;
-	costs["rubies"] = (ruby != $item[none] && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor)
-		? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : -1;
+	float vaporMarket = smmDCVaporMarketValue(dcVal, livePrice);
+	costs["owned"] = hasOwnedSpare ? smmDCVaporOwnedEffectiveCost(ownedVal, vaporMarket, livePrice) : -1;
+	costs["rubies"] = hasSpareRubies ? smmDCVaporRubyEffectiveCost(rubyOpp, vaporMarket) : -1;
+	costs["mall"] = (priceCap > 0 && livePrice > 0 && livePrice <= priceCap) ? livePrice.to_float() : -1;
+	return costs;
+}
+
+float smmDCValue(item it);
+
+float [string] smmDCVaporCosts(item vapor, item ruby) {
 	float average = smmSpendAveragePrice(vapor);
 	int cap = average > 0 ? smmPriceCap(average) : 0;
 	int live = mall_price(vapor);
-	costs["mall"] = (cap > 0 && live > 0 && live <= cap) ? live.to_float() : -1;
-	return costs;
+	// spare copies count only in inventory: the shop and use() take them from there
+	boolean hasOwned = item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0;
+	boolean hasRubies = ruby != $item[none] && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor;
+	return smmDCVaporCostsFrom(hasOwned, hasOwned ? smmMuseumOwnedValue(vapor, 1) : 0.0,
+		hasRubies, hasRubies ? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : 0.0,
+		smmDCValue(vapor), live, cap);
 }
 
 string smmDCVaporReady() {
@@ -230,34 +279,142 @@ string smmDCVaporReady() {
 
 boolean smmDCVaporDone() { return get_property("_chickenVaporUsed") == "true" || smmDGet(kSmmDCVaporKey) == smmDEpoch(); }
 
-// One way to a usable copy: true when there is one in inventory that this
-// way may use (a spare copy, or one it just bought). Positive-ROI mall buy
-// (< 5 * V_turn and within smmPriceCap) is explicitly exempt from morning
-// smmSpendBudget() <= 0 stall per Rule 1 of docs/aftercore-goals.md (#370).
-boolean smmDCVaporAcquire(string way, item vapor, int turnValue) {
-	if (way == "owned") return item_amount(vapor) > 0;
-	int before = item_amount(vapor);
-	if (way == "rubies") {
-		item ruby = smmDCItem("Hell ruby");
-		if (ruby == $item[none] || smmDCSpareGemsAboveReserve(ruby) < kSmmDCRubiesPerVapor) return false;
-		if (!smmDCShopSellsVapor()) return false;
-		coinmaster store = "A Demonic Store".to_coinmaster();
-		return store != $coinmaster[none] && buy(store, 1, vapor) && item_amount(vapor) > before;
-	}
-	if (way == "mall") {
-		float average = smmSpendAveragePrice(vapor);
-		int cap = min(average > 0 ? smmPriceCap(average) : 0, kSmmDCVaporAdventures * max(0, turnValue) - 1);
-		int price = mall_price(vapor);
-		if (cap <= 0 || price <= 0 || price > cap || my_meat() < price) return false;
-		return buy(1, vapor, cap) > 0 && item_amount(vapor) > before;
-	}
-	return false;
+// Cumulative daily diet budget cap on Crimbo-first days (1.5x allowance + cash).
+int smmDCDietBudgetCap(int configuredBudget, int spentToday, boolean spendStarted,
+		int spendBudget, int myMeat, int meatReserve, int reservedOperating, int museumFloor) {
+	int cfg = max(0, configuredBudget);
+	int spent = max(0, spentToday);
+	if (!spendStarted) return min(cfg, spent); // unverified ledger: 0 new purchases
+	int cashRoom = max(0, myMeat - max(0, meatReserve) - max(0, reservedOperating));
+	int allowRoom = floor(max(0, spendBudget - max(0, reservedOperating) - max(0, museumFloor)) / 1.5);
+	int remainingSafe = min(cashRoom, allowRoom);
+	return min(cfg, spent + remainingSafe);
 }
 
-void smmDCVapor() {
+// Only complete 3-field records pass; truncated/corrupt records fail closed.
+boolean smmDCVaporAttemptBlocked(string raw, string epoch) {
+	if (raw == "" || epoch == "") return false;
+	string [int] segs = split_string(raw, "\\|");
+	if (count(segs) != 3) return true;
+	boolean validSrc = segs[1] == "rubies" || segs[1] == "mall";
+	boolean validSt = segs[2] == "pending" || segs[2] == "ok" || segs[2] == "no_tx" || segs[2] == "ambiguous";
+	if (!validSrc || !validSt) return true;
+	if (segs[0] != epoch) return !create_matcher("^\\d{8}:\\d+:\\d+$", segs[0]).find();
+	return segs[2] != "no_tx";
+}
+
+// 3-state vapor tx classification ("ok" | "no_tx" | "ambiguous").
+string smmDCVaporClassifyTx(boolean callOk, int beforeVapor, int afterVapor, int beforeAsset, int afterAsset, int maxExpectedSpend, boolean exactSpend) {
+	int vDelta = afterVapor - beforeVapor; int aSpent = beforeAsset - afterAsset;
+	if (vDelta == 0 && aSpent == 0) return callOk ? "ambiguous" : "no_tx";
+	if (vDelta == 1 && aSpent > 0) {
+		if (exactSpend) return aSpent == maxExpectedSpend ? "ok" : "ambiguous";
+		if (maxExpectedSpend <= 0 || aSpent <= maxExpectedSpend) return "ok";
+	}
+	return "ambiguous";
+}
+
+// Worst-case 1.5x allowance cap for mall vapor buy (caller must reject <= 0).
+int smmDCVaporMallBuyCap(boolean fenced, boolean dryRun, boolean spendStarted, int spendBudget,
+		int myMeat, int meatReserve, int reservedOperating, int museumFloor, float avg, int turnValue) {
+	if (fenced || dryRun || !spendStarted || avg <= 0.0 || turnValue <= 0) return 0;
+	int allowCap = floor(max(0, spendBudget - max(0, reservedOperating) - max(0, museumFloor)) / 1.5);
+	int cashCap = max(0, myMeat - max(0, meatReserve) - max(0, reservedOperating));
+	return max(0, min(min(allowCap, cashCap), min(smmPriceCap(avg), kSmmDCVaporAdventures * turnValue - 1)));
+}
+
+int smmDCVaporMallHeadroom(boolean fenced, boolean dryRun, boolean spendStarted, int spendBudget,
+		int myMeat, int meatReserve, int reservedOperating, int museumFloor, float avg, int turnValue, int vMallPrice) {
+	if (vMallPrice <= 0) return -1;
+	if (smmDCVaporMallBuyCap(fenced, dryRun, spendStarted, spendBudget, myMeat, meatReserve, reservedOperating, museumFloor, avg, turnValue) < vMallPrice) return -1;
+	int allowCap = floor(max(0, spendBudget - max(0, reservedOperating) - max(0, museumFloor)) / 1.5);
+	int cashCap = max(0, myMeat - max(0, meatReserve) - max(0, reservedOperating));
+	return max(0, min(allowCap, cashCap) - vMallPrice);
+}
+
+boolean smmDCVaporWorth(float next5TurnsVal, float rubyOppCost, float vaporMarketVal) {
+	if (next5TurnsVal <= 0.0) return false;
+	float opp = max(max(0.0, rubyOppCost), max(0.0, vaporMarketVal));
+	return opp > 0.0 && next5TurnsVal > opp;
+}
+
+boolean smmDCVaporRubyRecipeOk(int [item] costs, item ruby) {
+	return ruby != $item[none] && count(costs) == 1 && (costs contains ruby) && costs[ruby] == kSmmDCRubiesPerVapor;
+}
+
+boolean smmDCVaporDeferredRetryAllowed(string deferredEpoch, string retryDoneEpoch, string attemptRaw, string epoch,
+		boolean settingOn, string taskMode, boolean failedToday, boolean sober, boolean clean,
+		boolean rolloverOk, boolean usedToday, int spareRubies) {
+	if (epoch == "" || deferredEpoch != epoch || retryDoneEpoch == epoch || smmDCVaporAttemptBlocked(attemptRaw, epoch)) return false;
+	return settingOn && taskMode == "on" && !failedToday && sober && clean && rolloverOk && !usedToday && spareRubies >= kSmmDCRubiesPerVapor;
+}
+
+string smmDCVaporAcquireState(string way, item vapor, int turnValue, int reservedOperating) {
+	string epoch = smmDEpoch();
+	if (smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch)) return "ambiguous";
+	if (way == "owned") return (item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0) ? "ok" : "no_tx";
+	boolean fenced = get_property("smm.daily.buyFence") != ""; boolean dry = smmSpendDryRun();
+	if (way == "rubies") {
+		if (fenced || dry) return "no_tx";
+		item ruby = smmDCItem("Hell ruby");
+		if (ruby == $item[none] || smmDCSpareGemsAboveReserve(ruby) < kSmmDCRubiesPerVapor || !smmDCShopSellsVapor()) return "no_tx";
+		coinmaster store = "A Demonic Store".to_coinmaster();
+		if (store == $coinmaster[none] || !is_accessible(store) || !smmDCVaporRubyRecipeOk(sell_cost(store, vapor), ruby)) return "no_tx";
+		int beforeVapor = item_amount(vapor); int beforeRuby = item_amount(ruby);
+		smmDSet(kSmmDCVaporAttemptKey, epoch + "|rubies|pending");
+		boolean callOk = buy(store, 1, vapor);
+		string state = smmDCVaporClassifyTx(callOk, beforeVapor, item_amount(vapor), beforeRuby, item_amount(ruby), kSmmDCRubiesPerVapor, true);
+		smmDSet(kSmmDCVaporAttemptKey, epoch + "|rubies|" + state);
+		return state;
+	}
+	if (way == "mall") {
+		int buyCap = smmDCVaporMallBuyCap(fenced, dry, smmSpendStarted(), smmSpendBudget(),
+			my_meat(), smmDSettingInt("meatReserve"), reservedOperating,
+			smmDSettingInt("crimboMuseumAllowanceFloor"), smmSpendAveragePrice(vapor), turnValue);
+		int price = mall_price(vapor);
+		if (buyCap <= 0 || price <= 0 || price > buyCap) return "no_tx";
+		int beforeVapor = item_amount(vapor); int beforeMeat = my_meat();
+		smmDSet(kSmmDCVaporAttemptKey, epoch + "|mall|pending");
+		int bought = buy(1, vapor, buyCap);
+		string state = smmDCVaporClassifyTx(bought > 0, beforeVapor, item_amount(vapor), beforeMeat, my_meat(), buyCap, false);
+		smmDSet(kSmmDCVaporAttemptKey, epoch + "|mall|" + state);
+		return state;
+	}
+	return "no_tx";
+}
+
+boolean smmDCVaporAcquire(string way, item vapor, int turnValue) { return smmDCVaporAcquireState(way, vapor, turnValue, 0) == "ok"; }
+boolean smmDCShouldDeferVapor(boolean usedToday, boolean rubyKnown) { return !usedToday && rubyKnown; }
+boolean smmDCVaporOwnedExecutable(boolean hasOwnedSpare, float ownedCost, int effectiveTurnVal) {
+	return hasOwnedSpare && effectiveTurnVal > 0 && ownedCost >= 0.0 && ownedCost < (kSmmDCVaporAdventures * effectiveTurnVal).to_float();
+}
+boolean smmDCVaporRubiesExecutable(int rubyTurns, boolean vaporDone, float rubyCost, int effectiveTurnVal, boolean unboundedRetryOpen) {
+	if (rubyTurns < 0) return false;
+	if (rubyTurns == 0) return (!vaporDone && effectiveTurnVal > 0 && rubyCost >= 0.0 && rubyCost < (kSmmDCVaporAdventures * effectiveTurnVal).to_float()) || unboundedRetryOpen;
+	return unboundedRetryOpen;
+}
+boolean smmDCVaporCanStillAcquire(boolean settingOn, string taskMode, boolean failedToday, boolean usedToday,
+		string attemptRaw, string vaporDoneEpoch, string deferredEpoch, string retryDoneEpoch, string epoch,
+		boolean hasOwnedSpare, boolean hasRubiesOrFutureLab, boolean canMallBuy, boolean unboundedRetryOpen) {
+	if (epoch == "" || !settingOn || taskMode != "on" || failedToday || usedToday || smmDCVaporAttemptBlocked(attemptRaw, epoch)) return false;
+	if (vaporDoneEpoch == epoch) return deferredEpoch == epoch && retryDoneEpoch != epoch && unboundedRetryOpen && hasRubiesOrFutureLab;
+	return hasOwnedSpare || hasRubiesOrFutureLab || canMallBuy;
+}
+boolean smmDCVaporCanStillAcquire(boolean s, string m, boolean f, boolean u, string a, string vd, string d, string rd, string e, boolean ho, boolean hr, boolean cm) {
+	return smmDCVaporCanStillAcquire(s, m, f, u, a, vd, d, rd, e, ho, hr, cm, true);
+}
+
+void smmDCVaporWithReserve(int reservedOperating) {
 	string task = "crimbo.vapor";
+	string epoch = smmDEpoch();
 	item vapor = smmDCItem("chicken vapor");
 	item ruby = smmDCItem("Hell ruby");
+	if (smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch)) {
+		smmDLog(task, "NOTE", "halted chicken vapor: prior attempt for today is pending/ambiguous (" + smmDGet(kSmmDCVaporAttemptKey) + ")");
+		smmDTaskProblem = "chicken vapor has an unresolved pending/ambiguous acquisition (" + smmDGet(kSmmDCVaporAttemptKey) + ")";
+		smmDSet(kSmmDCVaporKey, epoch);
+		return;
+	}
 	float [string] costs = smmDCVaporCosts(vapor, ruby);
 	int turnVal = smmDCEffectiveTurnValue();
 	int worth = kSmmDCVaporAdventures * turnVal;
@@ -265,28 +422,81 @@ void smmDCVapor() {
 	if (way == "") {
 		smmDLog(task, "NOTE", "no chicken vapor today: owned " + costs["owned"].to_int() + ", 10 rubies " + costs["rubies"].to_int()
 			+ ", mall " + costs["mall"].to_int() + " (-1 is none), against " + worth + " for 5 adventures");
-		smmDSet(kSmmDCVaporKey, smmDEpoch());
+		if (smmDCShouldDeferVapor(get_property("_chickenVaporUsed") == "true", ruby != $item[none]))
+			smmDSet(kSmmDCVaporDeferredKey, epoch);
+		smmDSet(kSmmDCVaporKey, epoch);
 		return;
 	}
-	// try the ways cheapest first; a way that fails is dropped and the next one tried
+	// Try cheapest source first; fall through ONLY on confirmed "no_tx".
+	// Any "ambiguous" outcome halts immediately to prevent duplicate buys.
 	string source = "";
 	while (way != "") {
-		if (smmDCVaporAcquire(way, vapor, turnVal)) { source = way; break; }
-		smmDLog(task, "NOTE", "chicken vapor by " + way + " failed");
+		string st = smmDCVaporAcquireState(way, vapor, turnVal, reservedOperating);
+		if (st == "ok") { source = way; break; }
+		if (st == "ambiguous") {
+			smmDTaskProblem = "chicken vapor acquisition via " + way + " was ambiguous; halting further vapor purchases";
+			smmDLog(task, "FAIL", smmDTaskProblem);
+			smmDSet(kSmmDCVaporKey, epoch);
+			return;
+		}
+		smmDLog(task, "NOTE", "chicken vapor by " + way + " confirmed no_tx");
 		remove costs[way];
 		way = smmDCVaporWay(costs, turnVal);
 	}
 	// decided for today either way: a rerun must not buy another one
-	smmDSet(kSmmDCVaporKey, smmDEpoch());
+	smmDSet(kSmmDCVaporKey, epoch);
 	if (source == "") {
-		smmDLog(task, "NOTE", "no chicken vapor to use: every way failed");
+		if (get_property("_chickenVaporUsed") != "true" && !smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch))
+			smmDSet(kSmmDCVaporDeferredKey, epoch);
+		smmDLog(task, "NOTE", "no chicken vapor to use: every way confirmed no_tx");
 		return;
 	}
 	int adventures = my_adventures();
 	boolean used = use(1, vapor);
 	int gained = my_adventures() - adventures;
-	smmDLog(task, "NOTE", (used ? "used" : "could not use") + " chicken vapor (" + source + "): " + gained + " adventures");
-	if (!used) smmDTaskProblem = "using chicken vapor (" + source + ") failed";
+	boolean verified = used && gained >= kSmmDCVaporAdventures && get_property("_chickenVaporUsed") == "true";
+	smmDLog(task, "NOTE", (verified ? "used" : "could not verify use of") + " chicken vapor (" + source + "): " + gained + " adventures");
+	if (!verified) smmDTaskProblem = "using chicken vapor (" + source + ") did not confirm +5 adventures and _chickenVaporUsed";
+}
+
+void smmDCVapor() {
+	smmDCVaporWithReserve(0);
+}
+
+// Single post-labyrinth "rubies"-only deferred retry (Workstream C.2).
+// Never buys from the mall; charges full market opportunity cost max(rubyOppCost, vaporMarketVal).
+boolean smmDCVaporRetryDeferred(float next5TurnsVal) {
+	string epoch = smmDEpoch();
+	item vapor = smmDCItem("chicken vapor");
+	item ruby = smmDCItem("Hell ruby");
+	if (vapor == $item[none] || ruby == $item[none]) return false;
+	string mode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
+	boolean rolloverOk = smmDSecondsToRollover() >= smmDSettingInt("rolloverBufferMin") * 60;
+	int spareRubies = smmDCSpareGemsAboveReserve(ruby);
+	if (!smmDCVaporDeferredRetryAllowed(smmDGet(kSmmDCVaporDeferredKey), smmDGet(kSmmDCVaporRetryDoneKey),
+			smmDGet(kSmmDCVaporAttemptKey), epoch, smmDSettingBool("crimboVapor"), mode,
+			smmDGet("_smm.daily.failed.crimbo.vapor") == epoch, my_inebriety() <= inebriety_limit(),
+			current_round() == 0 && !handling_choice(), rolloverOk, get_property("_chickenVaporUsed") == "true", spareRubies))
+		return false;
+	float rubyOpp = smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor);
+	float vaporMarket = smmDCVaporMarketValue(smmDCValue(vapor), mall_price(vapor));
+	if (!smmDCVaporWorth(next5TurnsVal, rubyOpp, vaporMarket)) return false;
+	smmDSet(kSmmDCVaporRetryDoneKey, epoch);
+	string st = smmDCVaporAcquireState("rubies", vapor, smmDCEffectiveTurnValue(), 0);
+	if (st != "ok") {
+		if (st == "ambiguous") {
+			smmDTaskProblem = "deferred chicken vapor rubies acquisition was ambiguous";
+			smmDLog("crimbo.vapor", "FAIL", smmDTaskProblem);
+		}
+		return false;
+	}
+	int advBefore = my_adventures();
+	boolean used = use(1, vapor);
+	int gained = my_adventures() - advBefore;
+	boolean verified = used && gained >= kSmmDCVaporAdventures && get_property("_chickenVaporUsed") == "true";
+	smmDLog("crimbo.vapor", "NOTE", (verified ? "deferred rubies retry used" : "deferred rubies retry failed to verify") + " chicken vapor: +" + gained + " adventures");
+	if (!verified) smmDTaskProblem = "deferred chicken vapor use failed verification";
+	return verified;
 }
 
 // All unread sin grimoires currently in inventory (copy #1 always eligible).

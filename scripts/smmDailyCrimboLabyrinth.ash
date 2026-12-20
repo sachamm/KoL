@@ -511,6 +511,19 @@ float smmDCLGemValue(string elem) {
 	return v;
 }
 
+// Non-fetching cached gem value for diet curve generation.
+float smmDCLGemValueCachedOnly(string elem) {
+	string key = elem.to_lower_case();
+	if (smmDCLGemValues contains key) return smmDCLGemValues[key];
+	string gemName = smmDCLElementGem(key);
+	if (gemName == "") return 0.0;
+	item it = smmDCItem(gemName);
+	if (it == $item[none] || !it.tradeable) return 0.0;
+	string resp = smmPricegunCachedResponse(it);
+	if (resp == "") return 0.0;
+	return smmDCLabyrinthRuleValue(resp, it.to_int(), autosell_price(it), historical_price(it));
+}
+
 string smmDCLGemNameToElement(string itemName) {
 	if (itemName == "Hell diamond") return "physical";
 	if (itemName == "Hell ruby") return "hot";
@@ -1053,6 +1066,381 @@ int smmDCLOtherBudgetNow() {
 	return smmDCLOtherBudget(smmDCLBudgetNow(), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 }
 
+// Post-vapor executable labyrinth turns (respects leave, cap, and garboLeaveTurns).
+int smmDCLDeferredVaporUsableTurns(int leave, int cap, int spentToday, int adventures, int leaveTurns, int spentAtLeave) {
+	return smmDCLBudget(leave, cap, spentToday, adventures + kSmmDCVaporAdventures, leaveTurns, spentAtLeave);
+}
+
+int smmDCLDeferredVaporUsableTurnsNow() {
+	return smmDCLDeferredVaporUsableTurns(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(),
+		my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
+}
+
+// Workstream C.1: Phase 6 spend-down eligibility & budget (independent of Phase 5).
+boolean smmDCLSpendDownEligibleFrom(string mode, boolean failedToday, boolean trialOn, string stopWhy,
+		boolean sober, boolean capLocked, boolean locKnown, boolean hasTargets, int spent, int cap) {
+	return mode == "on" && !failedToday && trialOn && stopWhy == "" && sober && !capLocked
+		&& locKnown && hasTargets && max(0, spent) < max(0, cap);
+}
+
+int smmDCLSpendDownBudget(int advNow, int stopAt, int capNow, int spentNow) {
+	return max(0, min(max(0, advNow) - max(0, stopAt), max(0, capNow) - max(0, spentNow)));
+}
+
+boolean smmDCLSpendDownEligible() {
+	string mode = (smmDTaskIndex contains "crimbo.labyrinth") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.labyrinth"]]) : "off";
+	string epoch = smmDEpoch();
+	boolean hasTargets = smmDCLMapTargetCount() > 0;
+	return smmDCLSpendDownEligibleFrom(mode, smmDGet("_smm.daily.failed.crimbo.labyrinth") == epoch,
+		smmDGet(kSmmDCTrialKey) == "true", smmDGet(kSmmDCLStopKey),
+		my_inebriety() <= inebriety_limit(), smmDCapacityLocked(),
+		smmDCLLocation() != $location[none], hasTargets, smmDCLSpent(), smmDCLCapNow());
+}
+
+boolean smmDCLActiveDietDay() {
+	return smmDCLabyrinthDay() || (smmDSettingBool("crimboFirst") && smmDGet(kSmmDCTrialKey) == "true" && smmDCLLocation() != $location[none]);
+}
+boolean smmDCLDietValuationEligibleFrom(boolean crimboFirst, boolean spendDownEligible) { return crimboFirst && spendDownEligible; }
+boolean smmDCLDietValuationEligible() { return smmDCLDietValuationEligibleFrom(smmDSettingBool("crimboFirst"), smmDCLSpendDownEligible()); }
+
+string smmDCLBuildCurveStringFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate, int maxTurns) {
+	float surv = max(0.0, min(1.0, 1.0 - max(0.0, discountRate)));
+	if (surv <= 0.0 || count(piles) == 0 || maxTurns <= 0) return "";
+	float [int] buckets; float remaining = maxTurns.to_float(); boolean giant = false;
+	foreach i, pile in piles {
+		if (remaining <= 0.0 || pile.value < stopFloor) break;
+		if (pile.giant) { if (giant) continue; giant = true; }
+		float take = min(surv, remaining);
+		buckets[max(max(500, ceil(stopFloor)), round(pile.value / 500.0) * 500)] += take;
+		remaining -= take;
+	}
+	if (count(buckets) == 0) return "";
+	int [int] rates; foreach r in buckets rates[count(rates)] = r; sort rates by -value;
+	buffer out; float emitted = 0.0; float capTotal = maxTurns.to_float();
+	foreach i, r in rates {
+		float roomLeft = max(0.0, capTotal - emitted); if (roomLeft <= 0.0) break;
+		float n = floor(min(buckets[r], roomLeft) * 100.0 + 0.0001) / 100.0; if (n <= 0.0) continue;
+		emitted += n; if (length(out) > 0) out.append(","); out.append(r.to_string() + ":" + n.to_string());
+	}
+	return out.to_string();
+}
+string smmDCLBuildCurveStringFrom(SmmDCLPile [int] p, float sf, float dr) { return smmDCLBuildCurveStringFrom(p, sf, dr, count(p)); }
+
+int smmDCLFirstReachableHotPileTurnsNeeded(SmmDCLPile [int] piles, int rubiesNeeded, float stopFloor, int remCap, boolean unboundedRetryOpen) {
+	int need = max(0, rubiesNeeded); if (need == 0) return 0;
+	int maxSupplyTurns = remCap - 1; if (!unboundedRetryOpen || maxSupplyTurns <= 0) return -1;
+	int turnIdx = 0; boolean giant = false; float gained = 0.0;
+	foreach i, pile in piles {
+		if (turnIdx >= maxSupplyTurns || pile.value < stopFloor) break;
+		if (pile.giant) { if (giant) continue; giant = true; }
+		turnIdx += 1;
+		if (pile.element == "hot") {
+			gained += pile.giant ? smmDCLGiantVeinGems() : smmDCLPileGems(pile.pos, pile.distance);
+			if (gained + 0.0001 >= need.to_float()) return turnIdx;
+		}
+	}
+	return -1;
+}
+int smmDCLFirstReachableHotPileTurns(SmmDCLPile [int] p, int sr, float sf, int rc, boolean uro) {
+	return smmDCLFirstReachableHotPileTurnsNeeded(p, max(0, kSmmDCRubiesPerVapor - max(0, sr)), sf, rc, uro);
+}
+boolean smmDCLHasReachableRubies(SmmDCLPile [int] p, int sr, float sf, int rc) { return smmDCLFirstReachableHotPileTurns(p, sr, sf, rc, true) >= 0; }
+
+SmmDCLPile [int] smmDCLCachedPilesForDay(boolean giantUsed) {
+	SmmDCLPile [int] none; if (!smmDCLHasLiveMap()) return none;
+	float [string] gemValues;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] { float v = smmDCLGemValueCachedOnly(elem); if (v > 0.0) gemValues[elem] = v; }
+	if (count(gemValues) == 0) return none;
+	return smmDCLPilesFrom(smmDCLMapRows(), giantUsed, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow());
+}
+SmmDCLPile [int] smmDCLCachedPilesNow() { return smmDCLCachedPilesForDay(smmDGet(kSmmDCLGiantKey) == "true"); }
+int smmDCLRemainingRunCap() {
+	int sinceLeave = max(0, smmDCLSpent() - max(0, smmDGet(kSmmDCLLeaveSpentKey).to_int()));
+	return min(max(0, smmDCLLeaveNow() - sinceLeave), max(0, smmDCLCapNow() - smmDCLSpent()));
+}
+boolean smmDCLTomorrowValuationEligibleFrom(boolean cf, boolean ct, string m, boolean tr, boolean lk, boolean hm) { return cf && ct && m == "on" && tr && lk && hm; }
+boolean smmDCLTomorrowValuationEligible() {
+	string mode = (smmDTaskIndex contains "crimbo.labyrinth") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.labyrinth"]]) : "off";
+	return smmDCLTomorrowValuationEligibleFrom(smmDSettingBool("crimboFirst"), smmDSettingBool("crimboContinuesTomorrow"),
+		mode, smmDGet(kSmmDCTrialKey) == "true", smmDCLLocation() != $location[none], smmDCLHasLiveMap());
+}
+string smmDCLCurveForCap(int maxTurns) {
+	if (!smmDCLHasLiveMap() || !smmDCLSpendDownEligible() || maxTurns <= 0) return "";
+	SmmDCLPile [int] piles = smmDCLCachedPilesNow(); if (count(piles) == 0) return "";
+	return smmDCLBuildCurveStringFrom(piles, max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float(), 0.25, maxTurns);
+}
+int smmDCLDietCurveCapFrom(boolean labPending, int runCapRem, int dailyCapRem) { return labPending ? runCapRem : dailyCapRem; }
+string smmDCLCurveNow() { return smmDCLCurveForCap(smmDCLRemainingRunCap()); }
+string smmDCLSpendDownCurveNow() { return smmDCLCurveForCap(max(0, smmDCLCapNow() - smmDCLSpent())); }
+string smmDCLTomorrowCurveFrom(SmmDCLPile [int] piles, float stopFloor, int crimboTurns) {
+	if (count(piles) == 0) return "";
+	int tomorrowCap = smmDCLCap(crimboTurns, 0, smmDCLWorthPiles(piles, stopFloor));
+	return tomorrowCap <= 0 ? "" : smmDCLBuildCurveStringFrom(piles, stopFloor, 0.25, tomorrowCap);
+}
+string smmDCLTomorrowCurveNow() {
+	if (!smmDCLTomorrowValuationEligible()) return "";
+	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false); if (count(piles) == 0) return "";
+	return smmDCLTomorrowCurveFrom(piles, max(smmDSettingInt("crimboStopValue"), smmDCTurnValue()).to_float(), smmDCTurns());
+}
+
+// Replacement Giant Vein (2nd unspent Giant Vein) as "<gv2Rate>:<surv>:<gv1Before>"
+// when today's Giant Vein allowance is unused, GV1 fits within maxTodayTurns, and >= 2 exist.
+string smmDCLSecondGiantVeinCurveFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate, int maxTodayTurns) {
+	float surv = max(0.0, min(1.0, 1.0 - max(0.0, discountRate)));
+	if (surv <= 0.0 || count(piles) == 0 || maxTodayTurns <= 0) return "";
+	float before = 0.0;
+	float gv1Before = -1.0;
+	float capLeft = maxTodayTurns.to_float();
+	int seen = 0;
+	foreach i, pile in piles {
+		if (pile.value < stopFloor) break;
+		if (pile.giant) {
+			seen += 1;
+			if (seen == 1) {
+				if (capLeft <= 0.0) return "";
+				gv1Before = floor(before * 100.0 + 0.0001) / 100.0;
+				float take = min(surv, capLeft);
+				before += take;
+				capLeft -= take;
+			} else if (seen == 2) {
+				int rate = max(max(500, ceil(stopFloor)), round(pile.value / 500.0) * 500);
+				float n = floor(surv * 100.0 + 0.0001) / 100.0;
+				return n > 0.0 ? (rate.to_string() + ":" + n.to_string() + ":" + gv1Before.to_string()) : "";
+			}
+			continue;
+		}
+		if (seen == 0 && capLeft > 0.0) {
+			float take = min(surv, capLeft);
+			before += take;
+			capLeft -= take;
+		}
+	}
+	return "";
+}
+
+string smmDCLSecondGiantVeinCurveFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate) {
+	return smmDCLSecondGiantVeinCurveFrom(piles, stopFloor, discountRate, count(piles));
+}
+
+string smmDCLSecondGiantVeinCurveNow() {
+	if (smmDGet(kSmmDCLGiantKey) == "true" || !smmDCLTomorrowValuationEligible()) return "";
+	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false);
+	if (count(piles) == 0) return "";
+	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCTurnValue()).to_float();
+	return smmDCLSecondGiantVeinCurveFrom(piles, floorVal, 0.25, max(0, smmDCLCapNow() - smmDCLSpent()));
+}
+
+// Valuation of +5 deferred vapor adventures on normal labyrinth target exhaustion
+// (no worthwhile piles, veins, or rooms left): all 5 turns flow to fallbackTurnVal.
+float smmDCLDeferredVaporFallbackValue(float fallbackTurnVal) {
+	return kSmmDCVaporAdventures * max(0.0, fallbackTurnVal);
+}
+
+// Compute top min(5, capRemaining) remaining executable opportunities (piles, veins, rooms),
+// pricing any remainder up to 5 turns at fallbackTurnVal. Returns 0 when capRemaining <= 0.
+float smmDCLDeferredVaporValueAll(SmmDCLPile [int] piles, int pileStartIdx,
+		float [int] veinVals, int veinStartIdx,
+		float [int] roomVals, int [int] roomCaps,
+		int capRemaining, int otherCapRemaining, float stopFloor, float fallbackTurnVal,
+		float [string] shortDistByKey, boolean giantUsed) {
+	if (capRemaining <= 0) return 0.0;
+	int labQuota = min(kSmmDCVaporAdventures, capRemaining);
+	int otherQuota = min(labQuota, max(0, otherCapRemaining));
+	float total = 0.0;
+	int taken = 0;
+	int otherTaken = 0;
+	for (int j = max(0, pileStartIdx); j < count(piles) && taken < labQuota; j++) {
+		SmmDCLPile p = piles[j];
+		if (p.value < stopFloor) break;
+		if (p.giant) {
+			if (giantUsed) continue;
+			giantUsed = true;
+		}
+		string shortKey = (p.giant ? "giant:" : "") + p.element;
+		if ((shortDistByKey contains shortKey) && p.distance >= shortDistByKey[shortKey]) continue;
+		total += p.value;
+		taken += 1;
+	}
+	for (int v = max(0, veinStartIdx); v < count(veinVals) && taken < labQuota && otherTaken < otherQuota; v++) {
+		total += max(0.0, veinVals[v]);
+		taken += 1;
+		otherTaken += 1;
+	}
+	if (taken < labQuota && otherTaken < otherQuota && count(roomVals) > 0) {
+		int [int] order;
+		foreach idx in roomVals order[count(order)] = idx;
+		sort order by -roomVals[value];
+		foreach k, idx in order {
+			if (taken >= labQuota || otherTaken >= otherQuota) break;
+			float rv = roomVals[idx];
+			if (rv < stopFloor) break;
+			int rc = (roomCaps contains idx) ? max(0, roomCaps[idx]) : 0;
+			int take = min(rc, min(labQuota - taken, otherQuota - otherTaken));
+			if (take <= 0) continue;
+			total += take * rv;
+			taken += take;
+			otherTaken += take;
+		}
+	}
+	// Shared helper keeps smmDCLDeferredVaporValueAll/Now concise.
+	if (taken < kSmmDCVaporAdventures) total += (kSmmDCVaporAdventures - taken) * max(0.0, fallbackTurnVal);
+	return total;
+}
+float smmDCLDeferredVaporValueAll(SmmDCLPile [int] p, int pi, float [int] vv, int vi, float [int] rv, int [int] rc, int cr, int ocr, float sf, float fb, float [string] sd) {
+	return smmDCLDeferredVaporValueAll(p, pi, vv, vi, rv, rc, cr, ocr, sf, fb, sd, smmDGet(kSmmDCLGiantKey) == "true");
+}
+float smmDCLDeferredVaporValue(SmmDCLPile [int] p, int si, int cr, float sf, float fb, float [string] sd) {
+	float [int] nv; float [int] nr; int [int] nc;
+	return smmDCLDeferredVaporValueAll(p, si, nv, 0, nr, nc, cr, 0, sf, fb, sd);
+}
+float smmDCLDeferredVaporValue(SmmDCLPile [int] p, int si, int cr, float sf, float fb) {
+	float [string] es; return smmDCLDeferredVaporValue(p, si, cr, sf, fb, es);
+}
+
+// Crimbo-first diet.ash valuation args (Workstreams D.1/D.2).
+string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
+		int baseTurnValue, string curve, string todayCurve, string gv2Curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
+		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp) {
+	if (!activeDay || (isFinish && !continuesTomorrow)) return "";
+	int baseVal = baseTurnValue > 0 ? baseTurnValue : 5000;
+	string out = " effectvalue=" + baseVal + " meatdrop=0";
+	if (curve != "") {
+		out += " curve=" + curve + " availturns=" + availTurns + " basevalue=" + baseVal;
+		if (isFinish && continuesTomorrow) {
+			out += " rollovercurve=1";
+			if (todayCurve != "") {
+				out += " todaycurve=" + todayCurve;
+				if (gv2Curve != "") out += " gv2=" + gv2Curve;
+			}
+		}
+		if (hallowPerAdv > 0) out += " hallowfloor=" + hallowPerAdv;
+		boolean hasReady = vaporReadyOpp > 0.0;
+		boolean hasRuby = vaporRubyTurns >= 0 && vaporRubyOpp > 0.0 && vaporRubyCapRem != 0;
+		boolean hasMall = vaporMallHeadroom >= 0 && vaporMallOpp > 0.0;
+		if (hasReady || hasRuby || hasMall) {
+			float minOpp = 0.0;
+			if (hasReady) minOpp = vaporReadyOpp;
+			if (hasRuby && (minOpp <= 0.0 || vaporRubyOpp < minOpp)) minOpp = vaporRubyOpp;
+			if (hasMall && (minOpp <= 0.0 || vaporMallOpp < minOpp)) minOpp = vaporMallOpp;
+			out += " vaporopp=" + round(minOpp);
+			if (hasReady) out += " vaporready=1 vaporreadyopp=" + round(vaporReadyOpp);
+			if (hasRuby) {
+				out += " vaporrubyturns=" + vaporRubyTurns + " vaporrubyopp=" + round(vaporRubyOpp);
+				if (vaporRubyCapRem > 0) out += " vaporrubycap=" + vaporRubyCapRem;
+			}
+			if (hasMall) out += " vapormallheadroom=" + vaporMallHeadroom + " vapormallopp=" + round(vaporMallOpp);
+		}
+	}
+	return out;
+}
+
+string smmDCDietValuationArgsFrom(boolean ad, boolean isF, boolean ct, int btv, string c, int av, float vro, int hpa, int vrt, float vrubo, int vrc, int vmh, float vmo) {
+	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vro, hpa, vrt, vrubo, vrc, vmh, vmo);
+}
+string smmDCDietValuationArgsFrom(boolean ad, boolean isF, boolean ct, int btv, string c, int av, float vo, int hpa) {
+	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vo > 0.0 ? vo : 0.0, hpa, -1, 0.0, -1, -1, 0.0);
+}
+
+string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int reservedOperating) {
+	boolean isFinish = contains_text(part, "finish");
+	boolean cont = smmDSettingBool("crimboContinuesTomorrow");
+	if (isFinish) {
+		if (!cont || !smmDCLTomorrowValuationEligible()) return "";
+		string tCurve = smmDCLTomorrowCurveNow();
+		if (tCurve == "") return "";
+		string todayCurve = smmDCLSpendDownCurveNow();
+		string gv2Curve = todayCurve != "" ? smmDCLSecondGiantVeinCurveNow() : "";
+		return smmDCDietValuationArgsFrom(true, true, true, smmDCTurnValue(), tCurve, todayCurve, gv2Curve, availTurns,
+			0.0, hallowPerAdv, -1, 0.0, -1, -1, 0.0);
+	}
+	if (!smmDCLDietValuationEligible()) return "";
+	string curve = smmDCLCurveForCap(smmDCLDietCurveCapFrom(
+		smmDTaskPending("crimbo.labyrinth"), smmDCLRemainingRunCap(), max(0, smmDCLCapNow() - smmDCLSpent())));
+	float vaporReadyOpp = 0.0;
+	int vaporRubyTurns = -1;
+	float vaporRubyOpp = 0.0;
+	int vaporRubyCapRem = -1;
+	int vaporMallHeadroom = -1;
+	float vaporMallOpp = 0.0;
+	string epoch = smmDEpoch();
+	string vMode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
+	boolean vaporDone = smmDGet(kSmmDCVaporKey) == epoch;
+	int remCap = smmDCLRemainingRunCap();
+	boolean unboundedRetryOpen = smmDTaskPending("crimbo.labyrinth") && smmDCLSpendDownEligible() && remCap > 0;
+	// Skip market/shop reads when vapor is unavailable with no open deferred retry.
+	boolean vaporPreEligible = curve != "" && smmDSettingBool("crimboVapor") && vMode == "on"
+		&& smmDGet("_smm.daily.failed.crimbo.vapor") != epoch
+		&& get_property("_chickenVaporUsed") != "true"
+		&& !smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch)
+		&& (!vaporDone || (smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen));
+	if (vaporPreEligible) {
+		item vapor = smmDCItem("chicken vapor");
+		item ruby = smmDCItem("Hell ruby");
+		boolean fenced = get_property("smm.daily.buyFence") != "";
+		boolean dry = smmSpendDryRun();
+		boolean hasOwned = !vaporDone && vapor != $item[none] && item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0;
+		coinmaster store = "A Demonic Store".to_coinmaster();
+		boolean exchangeOk = !fenced && !dry && ruby != $item[none] && vapor != $item[none]
+			&& store != $coinmaster[none] && is_accessible(store) && smmDCShopSellsVapor()
+			&& smmDCVaporRubyRecipeOk(sell_cost(store, vapor), ruby);
+		float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
+		boolean rubiesPathOpen = exchangeOk && (!vaporDone
+			|| (smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen));
+		int rubiesNeeded = smmDCAdditionalRubiesNeededNow(ruby);
+		int rubyTurns = rubiesPathOpen
+			? smmDCLFirstReachableHotPileTurnsNeeded(smmDCLCachedPilesNow(), rubiesNeeded, floorVal, remCap, unboundedRetryOpen)
+			: -1;
+		int effTurnVal = smmDCEffectiveTurnValue();
+		float vAvg = 0.0;
+		float vMkt = 0.0;
+		int vMallPrice = vapor != $item[none] ? mall_price(vapor) : 0;
+		if (vapor != $item[none]) {
+			string vResp = smmPricegunCachedResponse(vapor);
+			if (vResp != "") {
+				vAvg = smmPricegunParseAverage(vResp, vapor.to_int());
+				vMkt = smmDCLabyrinthRuleValue(vResp, vapor.to_int(), autosell_price(vapor), vMallPrice);
+			}
+			vMkt = smmDCVaporMarketValue(vMkt, vMallPrice);
+		}
+		// Match Phase 2/5 vapor opp costs so Phase 2 never executes negative-net.
+		float ownedCost = hasOwned ? smmDCVaporOwnedEffectiveCost(smmMuseumOwnedValue(vapor, 1), vMkt, vMallPrice) : -1.0;
+		boolean ownedExec = smmDCVaporOwnedExecutable(hasOwned, ownedCost, effTurnVal);
+		float rubyOpp = ruby != $item[none] ? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : 0.0;
+		float rubiesPathOpp = smmDCVaporRubyEffectiveCost(rubyOpp, vMkt);
+		boolean rubiesExec = smmDCVaporRubiesExecutable(rubyTurns, vaporDone, rubiesPathOpp, effTurnVal, unboundedRetryOpen);
+		boolean rubiesPhase2Direct = rubyTurns == 0 && !vaporDone && effTurnVal > 0
+			&& rubiesPathOpp >= 0.0 && rubiesPathOpp < (kSmmDCVaporAdventures * effTurnVal).to_float();
+		int execRubyTurns = rubiesExec ? rubyTurns : -1;
+		int mallHeadroom = !vaporDone ? smmDCVaporMallHeadroom(fenced, dry, smmSpendStarted(), smmSpendBudget(),
+			my_meat(), smmDSettingInt("meatReserve"), reservedOperating,
+			smmDSettingInt("crimboMuseumAllowanceFloor"), vAvg, effTurnVal, vMallPrice) : -1;
+		if (smmDCVaporCanStillAcquire(smmDSettingBool("crimboVapor"), vMode,
+				smmDGet("_smm.daily.failed.crimbo.vapor") == epoch, get_property("_chickenVaporUsed") == "true",
+				smmDGet(kSmmDCVaporAttemptKey), smmDGet(kSmmDCVaporKey),
+				smmDGet(kSmmDCVaporDeferredKey), smmDGet(kSmmDCVaporRetryDoneKey),
+				epoch, ownedExec, execRubyTurns >= 0, mallHeadroom >= 0, unboundedRetryOpen)) {
+			float ownedOpp = ownedExec ? ownedCost : 0.0;
+			float mallOpp = mallHeadroom >= 0 ? vMallPrice.to_float() : 0.0;
+			float execRubyOpp = execRubyTurns >= 0 ? rubiesPathOpp : 0.0;
+			if (ownedOpp > 0.0) vaporReadyOpp = ownedOpp;
+			if (execRubyTurns == 0 && rubiesPhase2Direct && execRubyOpp > 0.0 && (vaporReadyOpp <= 0.0 || execRubyOpp < vaporReadyOpp))
+				vaporReadyOpp = execRubyOpp;
+			if (execRubyTurns >= 0 && !(execRubyTurns == 0 && rubiesPhase2Direct) && execRubyOpp > 0.0
+					&& (vaporReadyOpp <= 0.0 || execRubyOpp < vaporReadyOpp)) {
+				vaporRubyTurns = execRubyTurns;
+				vaporRubyOpp = execRubyOpp;
+				vaporRubyCapRem = remCap;
+			}
+			if (mallHeadroom >= 0 && mallOpp > 0.0 && (vaporReadyOpp <= 0.0 || mallOpp < vaporReadyOpp)) {
+				vaporMallHeadroom = mallHeadroom;
+				vaporMallOpp = mallOpp;
+			}
+		}
+	}
+	return smmDCDietValuationArgsFrom(true, false, cont, smmDCTurnValue(), curve, availTurns,
+		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp);
+}
+
 // ---------------------------------------------------------------------------
 // ask.crimbo (phase 0): both questions at the start of the run
 
@@ -1483,10 +1871,34 @@ void smmDCFreeKills() {
 // ---------------------------------------------------------------------------
 // crimbo.labyrinth (phase 5, after garbo)
 
+int smmDCLDeferredVaporBootstrapBudgetFrom(int budgetNow, int usableLabTurns, int coords, boolean retryAllowed) {
+	return (budgetNow <= 0 && coords > 0 && usableLabTurns > 0 && retryAllowed) ? usableLabTurns : 0;
+}
+
+int smmDCLDeferredVaporBootstrapBudgetNow(int budgetNow, int coords) {
+	if (budgetNow > 0 || coords <= 0) return 0;
+	int usable = smmDCLDeferredVaporUsableTurnsNow();
+	if (usable <= 0) return 0;
+	string epoch = smmDEpoch();
+	item vapor = smmDCItem("chicken vapor");
+	item ruby = smmDCItem("Hell ruby");
+	if (vapor == $item[none] || ruby == $item[none]) return 0;
+	string mode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
+	boolean rolloverOk = smmDSecondsToRollover() >= smmDSettingInt("rolloverBufferMin") * 60;
+	boolean allowed = smmDCVaporDeferredRetryAllowed(smmDGet(kSmmDCVaporDeferredKey), smmDGet(kSmmDCVaporRetryDoneKey),
+		smmDGet(kSmmDCVaporAttemptKey), epoch, smmDSettingBool("crimboVapor"), mode,
+		smmDGet("_smm.daily.failed.crimbo.vapor") == epoch, my_inebriety() <= inebriety_limit(),
+		current_round() == 0 && !handling_choice(), rolloverOk, get_property("_chickenVaporUsed") == "true",
+		smmDCSpareGemsAboveReserve(ruby));
+	return smmDCLDeferredVaporBootstrapBudgetFrom(budgetNow, usable, coords, allowed);
+}
+
 string smmDCLReady() {
 	int coords = smmDCLMapTargetCount();
+	int bud = smmDCLBudgetNow();
+	int eff = max(bud, smmDCLDeferredVaporBootstrapBudgetNow(bud, coords));
 	return smmDCLBlock(smmDCLLocation() != $location[none], smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey),
-		coords, 0, smmDCLBudgetNow());
+		coords, 0, eff);
 }
 
 boolean smmDCLDone() {
@@ -1495,17 +1907,19 @@ boolean smmDCLDone() {
 	if (smmDGet(kSmmDCLStopKey) != "") return true;
 	// without today's map the pile share is unknown: only crimboTurns counts
 	if ((smmDCLHasLiveMap() || smmDCTurns() > 0) && smmDCLSpent() >= smmDCLCapNow()) return true;
+	int coords = smmDCLMapTargetCount();
+	int bud = smmDCLBudgetNow();
+	int eff = max(bud, smmDCLDeferredVaporBootstrapBudgetNow(bud, coords));
 	// a reservation garbo left and now used up is done, even with the last
 	// vein mined or the last room dropped
-	if (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0) return true;
+	if (smmDGet(kSmmDCLLeaveKey) != "" && eff <= 0) return true;
 	if (smmDGet(kSmmDCTrialKey) != "true") return false;
 	boolean garboRan = smmDGet(kSmmDCLLeaveKey) != "" || !smmDTaskPending("garbo");
-	int coords = smmDCLMapTargetCount();
 	// Post-garbo with a live map and zero executable targets remaining (e.g.
 	// only deferred or unknown positions left): complete cleanly.
 	if (garboRan && smmDCLHasLiveMap() && coords <= 0) return true;
 	if (coords <= 0) return false;
-	return garboRan && smmDCLBudgetNow() <= 0;
+	return garboRan && eff <= 0;
 }
 
 // A soft stop: no abort(), so the close.* tasks run; the turns left fall to
@@ -1965,8 +2379,78 @@ boolean smmDCLDriftNow(string epoch) {
 	return smmDCLYieldDriftTripped(20, sumReal, sumExp);
 }
 
-void smmDCLabyrinth() {
-	string task = "crimbo.labyrinth";
+int smmDCLActiveStepBudget(boolean bounded, int stopAt) {
+	if (!bounded) return smmDCLBudgetNow();
+	return smmDCLSpendDownBudget(my_adventures(), stopAt, smmDCLCapNow(), smmDCLSpent());
+}
+
+int smmDCLActiveOtherBudget(boolean bounded, int stopAt) {
+	if (!bounded) return smmDCLOtherBudgetNow();
+	return smmDCLOtherBudget(smmDCLActiveStepBudget(true, stopAt), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
+}
+
+// Runtime deferred vapor valuation of remaining piles/veins/rooms.
+float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, string [int] veins, int veinStartIdx,
+		int capRemaining, int otherCapRemaining, float stopFloor, float fallbackTurnVal, float [string] shortDistByKey) {
+	if (capRemaining <= 0) return 0.0;
+	float [int] veinVals;
+	SmmDCLMapRow [string] rows = smmDCLHasLiveMap() ? smmDCLMapRows() : smmDCLMapCache;
+	for (int v = max(0, veinStartIdx); v < count(veins); v++) {
+		string pos = veins[v];
+		float vv = 0.0;
+		if ((rows contains pos) && rows[pos].element != "") {
+			float gv = smmDCLGemValue(rows[pos].element);
+			if (gv > 0.0) vv = smmDCLVeinValue(3.0, gv);
+		}
+		veinVals[count(veinVals)] = vv;
+	}
+	float [int] roomVals;
+	int [int] roomCaps;
+	if (otherCapRemaining > 0) {
+		smmDCLPool();
+		SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
+		float [string] bestByPlace;
+		int [string] remByPlace;
+		foreach i, room in rooms {
+			if (!smmDCLElementOk(room.element)) continue;
+			string place = smmDCLPlaceKey(smmDCLPlace(room.name));
+			if (place == "") continue;
+			if (room.element != "physical" && smmDCLNoHot) continue;
+			int rem = max(0, smmDCLRoomCapOf(room) - smmDGet("_smm.daily.crimboFights." + place).to_int());
+			if (rem <= 0) continue;
+			float v = smmDCLValueOf(room);
+			if (v < stopFloor) continue;
+			if (!(bestByPlace contains place) || v > bestByPlace[place]) {
+				bestByPlace[place] = v;
+				remByPlace[place] = rem;
+			}
+		}
+		int rIdx = 0;
+		foreach place, bv in bestByPlace {
+			roomVals[rIdx] = bv;
+			roomCaps[rIdx] = remByPlace[place];
+			rIdx += 1;
+		}
+	}
+	return smmDCLDeferredVaporValueAll(piles, pileStartIdx, veinVals, 0, roomVals, roomCaps,
+		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey, smmDGet(kSmmDCLGiantKey) == "true");
+}
+
+boolean smmDCLDeferredVaporExhaustionAllowed(boolean vaporRetried, boolean bounded, int usableLabTurns) {
+	return !vaporRetried && !bounded && usableLabTurns > 0;
+}
+
+// Deferred vapor retry on normal target-exhaustion exits at fallback turn value.
+boolean smmDCLTryDeferredVaporOnExhaustion(string epoch, boolean bounded, boolean vaporRetried) {
+	if (!smmDCLDeferredVaporExhaustionAllowed(vaporRetried, bounded, smmDCLDeferredVaporUsableTurnsNow())
+			|| smmDGet(kSmmDCVaporDeferredKey) != epoch || smmDGet(kSmmDCVaporRetryDoneKey) == epoch
+			|| get_property("_chickenVaporUsed") == "true") return false;
+	float fallback5 = smmDCLDeferredVaporFallbackValue(smmDCEffectiveTurnValue().to_float());
+	if (fallback5 <= 0.0) return false;
+	return smmDCVaporRetryDeferred(fallback5);
+}
+
+void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	string macro = smmDCLMacro();
 	if (!smmDCLMacroOk(macro)) {
 		smmDCLStop("smm.daily.crimboMacro uses an item or has an abort line", true);
@@ -1984,7 +2468,7 @@ void smmDCLabyrinth() {
 	item prevFamEq = familiar_equipped_equipment(prevFam);
 	boolean checkpointOk = cli_execute("checkpoint");
 	if (!checkpointOk) {
-		smmDCLStop("could not save checkpoint outfit before crimbo.labyrinth", true);
+		smmDCLStop("could not save checkpoint outfit before " + task, true);
 		return;
 	}
 	string [string] batchDeferred;
@@ -2004,14 +2488,30 @@ void smmDCLabyrinth() {
 	int curRev = smmDCLMapRevNow();
 	SmmDCLPile [int] piles = smmDCLExecutablePiles();
 	if (smmDCLHasLiveMap()) smmDCLPileTurnsCache = smmDCLWorthPiles(piles, pileFloor);
+	boolean vaporRetried = false;
 	foreach i, pile in piles {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 			smmDCLStop("within rollover buffer", false);
 			return;
 		}
-		int preAttemptBudget = smmDCLBudgetNow();
-		if (pile.value < pileFloor || preAttemptBudget <= 0) break;
+		if (pile.value < pileFloor) break;
+		int preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
+		if (preAttemptBudget <= 0) {
+			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
+			if (!vaporRetried && !bounded && usableLabTurns > 0
+					&& smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch
+					&& get_property("_chickenVaporUsed") != "true") {
+				vaporRetried = true;
+				int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
+				float next5Val = smmDCLDeferredVaporValueNow(piles, i, smmDCLExecutableVeins(), 0,
+					usableLabTurns, otherCapRem, pileFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
+				if (next5Val > 0.0 && smmDCVaporRetryDeferred(next5Val)) {
+					preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
+				}
+			}
+			if (preAttemptBudget <= 0) break;
+		}
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
 		if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
@@ -2020,9 +2520,10 @@ void smmDCLabyrinth() {
 			batchDeferred[pile.pos] = smmDCLFormatShortDefer(pile.element, refHave, shortCapByKey[shortKey]);
 			continue;
 		}
+		// a Giant Vein asks for no resistance ("Take a Bunch", 2026-12-18)
 		if (!pile.giant && !smmDCLDress("pile", pile.element)) {
 			if (!smmDCLCheckNoRestSpent("pile dress")) return;
-			smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
+			smmDLog(task, "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
 		}
 		if (!smmDCLCheckNoRestSpent("pile dress")) return;
 		if (have_effect($effect[Beaten Up]) > 0) {
@@ -2031,7 +2532,7 @@ void smmDCLabyrinth() {
 		}
 		if (my_maxhp() < hpFloor) {
 			smmDCLDeferPos(pile.pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLHpCapabilityScore()));
-			smmDLog("crimbo.labyrinth", "NOTE", "deferred " + pile.pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
+			smmDLog(task, "NOTE", "deferred " + pile.pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
 			continue;
 		}
 		if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
@@ -2085,7 +2586,20 @@ void smmDCLabyrinth() {
 			smmDCLStop("within rollover buffer", false);
 			return;
 		}
-		if (smmDCLOtherBudgetNow() <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
+		if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0 && current_round() == 0 && !handling_choice()) {
+			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
+			int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
+			if (!vaporRetried && !bounded && usableLabTurns > 0 && otherCapRem > 0
+					&& smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch
+					&& get_property("_chickenVaporUsed") != "true") {
+				vaporRetried = true;
+				SmmDCLPile [int] noPiles;
+				float next5Val = smmDCLDeferredVaporValueNow(noPiles, 0, veins, i,
+					usableLabTurns, otherCapRem, pileFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
+				if (next5Val > 0.0) smmDCVaporRetryDeferred(next5Val);
+			}
+		}
+		if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
 		smmDCLMine(pos);
 		if (usingLiveMap) smmDCLInvalidatePos(pos);
 		if (current_round() != 0 || handling_choice()) {
@@ -2100,7 +2614,30 @@ void smmDCLabyrinth() {
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
 	smmDCLPool();
 	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
-	while (smmDCLOtherBudgetNow() > 0) {
+	while (true) {
+		if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0) {
+			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
+			int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
+			if (vaporRetried || bounded || usableLabTurns <= 0 || otherCapRem <= 0
+					|| smmDGet(kSmmDCVaporDeferredKey) != epoch || smmDGet(kSmmDCVaporRetryDoneKey) == epoch
+					|| get_property("_chickenVaporUsed") == "true") break;
+			smmDRequireEpoch(epoch);
+			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+				smmDCLStop("within rollover buffer", false);
+				return;
+			}
+			if (smmDCLDriftNow(epoch)) {
+				smmDCLStop("realized non-jackpot yield over last 20 fights fell under 60% of modelled EV", false);
+				return;
+			}
+			vaporRetried = true;
+			SmmDCLPile [int] noPiles;
+			string [int] noVeins;
+			float next5Val = smmDCLDeferredVaporValueNow(noPiles, 0, noVeins, 0,
+				usableLabTurns, otherCapRem, stopFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
+			if (next5Val <= 0.0 || !smmDCVaporRetryDeferred(next5Val)) break;
+			if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0) break;
+		}
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 			smmDCLStop("within rollover buffer", false);
@@ -2112,23 +2649,30 @@ void smmDCLabyrinth() {
 		}
 		SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
 		if (count(rooms) == 0) {
-			smmDCLStop("every vein is mined and no eligible room is left", false);
+			if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
+			if (!bounded) smmDCLStop("every vein is mined and no eligible room is left", false);
 			return;
 		}
 		float [int] values;
 		foreach i, room in rooms values[i] = smmDCLValueOf(room);
 		int pick = smmDCLPick(rooms, values);
 		if (pick < 0) {
-			smmDCLStop("no room left under its daily cap that this character can fight in", false);
+			if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
+			if (!bounded) smmDCLStop("no room left under its daily cap that this character can fight in", false);
 			return;
 		}
 		if (values[pick] < stopFloor) {
-			smmDCLStop("the best room (" + rooms[pick].name + ") is worth " + values[pick].to_int() + " a fight, under " + stopFloor, false);
+			if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
+			if (!bounded) smmDCLStop("the best room (" + rooms[pick].name + ") is worth " + values[pick].to_int() + " a fight, under " + stopFloor, false);
 			return;
 		}
 		if (!smmDCLFight(rooms[pick], macro)) return;
 		smmDCLPool();
 	}
+	if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
+	// Zero-budget bootstrap where deferred vapor proved unprofitable: mark attempted so smmDCLDone terminates.
+	if (!bounded && smmDCLBudgetNow() <= 0 && smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch)
+		smmDSet(kSmmDCVaporRetryDoneKey, epoch);
 	smmDLog(task, "NOTE", "labyrinth turns today: " + smmDCLSpent());
 	} finally {
 		if (count(batchDeferred) > 0) smmDCLDeferBatch(batchDeferred);
@@ -2137,7 +2681,7 @@ void smmDCLabyrinth() {
 			boolean restoreOk = smmDCLRestoreFamiliar(prevFam, prevFamEq);
 			if (!outfit("checkpoint")) restoreOk = false;
 			if (!restoreOk) {
-				string msg = "crimbo.labyrinth failed to restore checkpoint outfit/familiar";
+				string msg = task + " failed to restore checkpoint outfit/familiar";
 				smmDLog(task, "FAIL", msg);
 				if (smmDTaskProblem == "") smmDTaskProblem = msg;
 				if (smmDStopRun == "") smmDStopRun = msg;
@@ -2146,4 +2690,18 @@ void smmDCLabyrinth() {
 			smmDLog(task, "NOTE", "skipped checkpoint/familiar restore (combat/choice open or capacity lock active)");
 		}
 	}
+}
+
+void smmDCLabyrinth() {
+	smmDCLRunCore("crimbo.labyrinth", false, 0);
+}
+
+// Phase 6 spend-down (Workstream C.1): spend turns above stopAt before garbo.
+boolean smmDCLSpendDown(string task, int stopAt) {
+	if (!smmDCLSpendDownEligible()) return false;
+	int floorStop = max(0, stopAt);
+	if (my_adventures() <= floorStop) return true;
+	if (smmDCLSpendDownBudget(my_adventures(), floorStop, smmDCLCapNow(), smmDCLSpent()) <= 0) return false;
+	smmDCLRunCore(task, true, floorStop);
+	return my_adventures() <= floorStop;
 }
