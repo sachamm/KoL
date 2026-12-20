@@ -57,8 +57,13 @@ int kSmmSpendNpcMaxQuantity = 16777215; // KoLmafia PurchaseRequest.MAX_QUANTITY
 // ---------------------------------------------------------------------------
 // Settings
 
+// Offline test seam for exercising smmSpendGuardedBuy() without live KoL state.
+boolean smmSpendTestMode = false;
+boolean smmSpendTestDryRun = false;
+int smmSpendTestDirectBuyCalls = 0;
+
 boolean smmSpendEnabled() { return get_property("smm.spend.enabled") != "false"; }
-boolean smmSpendDryRun() { return get_property("smm.spend.dryRun") == "true"; }
+boolean smmSpendDryRun() { return smmSpendTestMode ? smmSpendTestDryRun : (get_property("smm.spend.dryRun") == "true"); }
 
 float smmSpendFraction() {
 	string explicit = get_property("smm.spend.fraction");
@@ -280,21 +285,25 @@ int smmSpendParseVolume(string response) { return smmPricegunParseVolume(respons
 float smmSpendParseAverage(item it, string response) { return smmPricegunParseAverage(response, it.to_int()); }
 
 // 0 when unknown. One Pricegun request per item per game day (smmPricegun).
+// Non-sticky: do not memoize entries produced under cacheonly or throttled tiers.
 float smmSpendAveragePrice(item it) {
-	if (!(smmSpendAverages contains it)) {
-		smmSpendLookups += 1;
-		string response = smmPricegunResponse(it); // shared, cached and throttled
-		smmSpendMarketResponses[it] = response;
-		smmSpendAverages[it] = smmSpendParseAverage(it, response);
-		smmSpendVolumes[it] = smmSpendAverages[it] > 0 ? smmSpendParseVolume(response) : 0;
-	}
-	return smmSpendAverages[it];
+	if (smmSpendAverages contains it) return smmSpendAverages[it];
+	smmSpendLookups += 1;
+	string response = smmPricegunResponse(it); // shared, cached and throttled
+	float avg = smmSpendParseAverage(it, response);
+	if (smmPricegunSkipMemo()) return avg;
+	smmSpendMarketResponses[it] = response;
+	smmSpendAverages[it] = avg;
+	smmSpendVolumes[it] = avg > 0 ? smmSpendParseVolume(response) : 0;
+	return avg;
 }
 
 // Copies sold recently, from the same request as the average.
 int smmSpendSalesVolume(item it) {
-	smmSpendAveragePrice(it);
-	return smmSpendVolumes[it];
+	if (smmSpendAverages contains it) return smmSpendVolumes[it];
+	float avg = smmSpendAveragePrice(it);
+	if (smmSpendVolumes contains it) return smmSpendVolumes[it];
+	return avg > 0 ? smmSpendParseVolume(smmPricegunCachedResponse(it)) : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -369,7 +378,7 @@ int smmSpendLibraryBuy(int quantity,item it,int requested) {
 // Enforces the no-buy fence, the verified average+10% price cap, and (when a
 // daily ledger is active) the shared half-net budget before any Meat moves.
 int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
- if (my_id().to_int() < 1 || quantity < 1 || it == $item[none] || current_round() > 0 || handling_choice()) return 0;
+ if ((!smmSpendTestMode && my_id().to_int() < 1) || quantity < 1 || it == $item[none] || current_round() > 0 || handling_choice()) return 0;
  boolean fenced = get_property("smm.daily.buyFence") != "";
  if (fenced) {
   print("Spending: no-buy fence active; refused " + it + " (" + reason + "; run smmdaily or smmdaily reset if left by a crash)", "orange");
@@ -394,6 +403,14 @@ int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
   int before = item_amount(it);
   smmSpendBuy(offer, reason);
   return max(0, item_amount(it) - before);
+ }
+ if (smmSpendDryRun()) {
+  print("Spending (dry run): would buy " + quantity + " " + it + " at up to " + limit + " each (" + reason + ")", "blue");
+  return 0;
+ }
+ if (smmSpendTestMode) {
+  smmSpendTestDirectBuyCalls += 1;
+  return quantity;
  }
  return buy(quantity, it, limit);
 }

@@ -356,14 +356,53 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
         return origLoad.apply(this, arguments);
     };
     try {
+        // Successful full/incremental write advances _smm.crimbo.mapRev monotonically
+        fakeKolmafia.visitUrl = () => JSON.stringify({ seq: 60, more: false, rooms: [] });
         map.main('incremental 20261218:10:1234');
         assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
+        assert.equal(props['_smm.crimbo.mapRevEpoch'], '20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapRev'], '1');
+
+        // Transient incremental failure retains same-day cache AND must NOT advance _smm.crimbo.mapRev
+        fakeKolmafia.visitUrl = () => '<html>502 Bad Gateway</html>';
+        map.main('incremental 20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
+        assert.equal(props['_smm.crimbo.mapRev'], '1');
         assert.match(props['_smm.crimbo.mapLastError'], /not valid JSON/);
 
-        // Non-transient data-integrity failure (sequence regression) must NOT preserve ok status
+        // Failed file write must NOT advance _smm.crimbo.mapRev
+        fakeKolmafia.visitUrl = () => JSON.stringify({ seq: 70, more: false, rooms: [] });
+        fakeKolmafia.bufferToFile = () => false;
+        map.main('incremental 20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapRev'], '1');
+        fakeKolmafia.bufferToFile = () => true;
+
+        // Second verified successful write advances _smm.crimbo.mapRev to 2
+        map.main('incremental 20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapRev'], '2');
+        assert.equal(props['_smm.crimbo.mapSeq'], '70');
+
+        // Room-cache write succeeds, but state-file write fails -> must NOT advance mapRev or publish ok
+        fakeKolmafia.visitUrl = () => JSON.stringify({ seq: 75, more: false, rooms: [] });
+        fakeKolmafia.bufferToFile = (content, filePath) => !String(filePath).includes('-state-');
+        map.main('incremental 20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapRev'], '2');
+        assert.equal(props['_smm.crimbo.mapSeq'], '70');
+        assert.match(props['_smm.crimbo.mapStatus'], /^error: could not write smm-crimbo26-state-1234\.json$/);
+        assert.equal(props['_smm.crimbo.mapLastError'], 'could not write smm-crimbo26-state-1234.json');
+        fakeKolmafia.bufferToFile = () => true;
+
+        // Restore ok state before testing non-transient sequence regression
+        fakeKolmafia.visitUrl = () => JSON.stringify({ seq: 80, more: false, rooms: [] });
+        map.main('incremental 20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
+        assert.equal(props['_smm.crimbo.mapRev'], '3');
+
+        // Non-transient data-integrity failure (sequence regression) must NOT preserve ok status or advance rev
         fakeKolmafia.visitUrl = () => JSON.stringify({ seq: 0, more: false, rooms: [] });
         map.main('incremental 20261218:10:1234');
         assert.match(props['_smm.crimbo.mapStatus'], /^error: sequence regressed/);
+        assert.equal(props['_smm.crimbo.mapRev'], '3');
     } finally {
         Module._load = origLoad;
     }

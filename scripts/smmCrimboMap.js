@@ -348,12 +348,23 @@ function main(argString) {
         k.print('smmCrimboMap: could not write ' + path, 'orange');
         return;
     }
-    k.bufferToFile(JSON.stringify(result.state), statePath);
+    var stateOk = k.bufferToFile(JSON.stringify(result.state), statePath);
+    if (!stateOk) {
+        k.setProperty('_smm.crimbo.mapLastError', 'could not write ' + statePath);
+        k.setProperty('_smm.crimbo.mapStatus', 'error: could not write ' + statePath);
+        k.print('smmCrimboMap: could not write ' + statePath, 'orange');
+        return;
+    }
+    var revEpoch = k.getProperty('_smm.crimbo.mapRevEpoch');
+    var prevRev = revEpoch === epoch ? parseInt(k.getProperty('_smm.crimbo.mapRev') || '0', 10) : 0;
+    if (!isFinite(prevRev) || prevRev < 0) prevRev = 0;
+    k.setProperty('_smm.crimbo.mapRevEpoch', epoch);
+    k.setProperty('_smm.crimbo.mapRev', String(prevRev + 1));
     k.setProperty('_smm.crimbo.mapEpoch', epoch);
     k.setProperty('_smm.crimbo.mapSeq', String(result.seq));
     k.setProperty('_smm.crimbo.mapStatus', 'ok');
     k.setProperty('_smm.crimbo.mapLastError', '');
-    k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms (seq ' + result.seq + ', ' + result.pages + ' page(s))', 'blue');
+    k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms (seq ' + result.seq + ', rev ' + (prevRev + 1) + ', ' + result.pages + ' page(s))', 'blue');
 }
 
 if (typeof module !== 'undefined' && module.exports) {

@@ -636,20 +636,84 @@ string [int] smmDCItemNames() {
 	return smmSpendCrimboItemNames();
 }
 
+// Labyrinth-only bait-robust valuation (isolated from SmmDCMarket/smmDCValue/smmDCListPrice/smmDCStore).
+record SmmDCSale { float price; int qty; };
+
+SmmDCSale [int] smmDCParseSales(string text) {
+	SmmDCSale [int] out;
+	if (text == "") return out;
+	matcher startM = create_matcher("\"sales\"\\s*:\\s*\\[", text);
+	if (!startM.find()) return out;
+	int len = length(text); int depth = 0; int objStart = -1; boolean inStr = false; boolean esc = false;
+	for (int i = startM.end(); i < len && count(out) < 20; i++) {
+		string ch = char_at(text, i);
+		if (inStr) { if (esc) esc = false; else if (ch == "\\") esc = true; else if (ch == "\"") inStr = false; continue; }
+		if (ch == "\"") { inStr = true; continue; }
+		if (ch == "]" && depth == 0) break;
+		if (ch == "{") { if (depth == 0) objStart = i; depth += 1; }
+		else if (ch == "}") {
+			depth -= 1;
+			if (depth < 0) break;
+			if (depth == 0 && objStart >= 0) {
+				string obj = substring(text, objStart, i + 1); objStart = -1; float price = 0.0;
+				matcher upDec = create_matcher("\"unitPrice\"\\s*:\\s*\\{\\s*\"__decimal__\"\\s*:\\s*\"([0-9]+(?:\\.[0-9]+)?)\"", obj);
+				if (upDec.find()) price = upDec.group(1).to_float();
+				else { matcher upNum = create_matcher("\"unitPrice\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*[,}]", obj); if (upNum.find()) price = upNum.group(1).to_float(); }
+				matcher qm = create_matcher("\"quantity\"\\s*:\\s*([0-9]+)\\b", obj);
+				int qty = qm.find() ? qm.group(1).to_int() : 0;
+				if (price > 0.0 && qty > 0) out[count(out)] = new SmmDCSale(price, qty);
+			}
+		}
+	}
+	return out;
+}
+
+float smmDCBaitRobustMedian(SmmDCSale [int] sales, float refPrice, int autosell) {
+	if (count(sales) == 0) return 0.0;
+	int mallMin = max(100, 2 * max(0, autosell));
+	SmmDCSale [int] kept; int totalQty = 0;
+	foreach i, s in sales {
+		if (s.price <= 0.0 || s.qty <= 0) continue;
+		if (s.qty == 1 && ((refPrice > 0.0 && s.price < 0.25 * refPrice) || (refPrice > mallMin * 1.5 && s.price <= mallMin))) continue;
+		kept[count(kept)] = new SmmDCSale(s.price, s.qty); totalQty += s.qty;
+	}
+	if (count(kept) == 0 || totalQty <= 0) return 0.0;
+	sort kept by value.price;
+	int target = (totalQty + 1) / 2; int cum = 0;
+	foreach i, s in kept { cum += s.qty; if (cum >= target) return s.price; }
+	return kept[count(kept) - 1].price;
+}
+
+float smmDCLabyrinthRuleValue(string pgResponse, int id, int autosell, int liveMall) {
+	if (!smmPGUsable(id, pgResponse)) return 0.0;
+	SmmDCMarket market = smmDCParseMarket(pgResponse, id);
+	float refPrice = market.lastDay > 0.0 ? market.lastDay : market.overall;
+	float wmed = smmDCBaitRobustMedian(smmDCParseSales(pgResponse), refPrice, autosell);
+	float low = refPrice;
+	if (wmed > 0.0 && (low <= 0.0 || wmed < low)) low = wmed;
+	if (low > 0.0 && liveMall > 0 && liveMall < low) low = liveMall;
+	return 0.7 * max(0.0, low);
+}
+
 // ---------------------------------------------------------------------------
 // Market reads
 
 SmmDCMarket [item] smmDCMarkets;
 float [item] smmDCValues;
 SmmDCMarket smmDCMarket(item it) {
-	if (!(smmDCMarkets contains it)) smmDCMarkets[it] = smmDCParseMarket(smmPricegunResponse(it), it.to_int());
-	return smmDCMarkets[it];
+	if (smmDCMarkets contains it) return smmDCMarkets[it];
+	SmmDCMarket m = smmDCParseMarket(smmPricegunResponse(it), it.to_int());
+	if (!smmPricegunSkipMemo()) smmDCMarkets[it] = m;
+	return m;
 }
 float smmDCValue(item it) {
 	if (it == $item[none] || !it.tradeable) return 0;
-	if (!(smmDCValues contains it))
-		smmDCValues[it] = smmDCRuleValueWithMall(smmDCMarket(it), it.name == "Crimbonium pickaxe", mall_price(it));
-	return smmDCValues[it];
+	if (smmDCValues contains it) return smmDCValues[it];
+	SmmDCMarket m = smmDCMarket(it);
+	boolean skipMemo = smmPricegunSkipMemo();
+	float v = smmDCRuleValueWithMall(m, it.name == "Crimbonium pickaxe", mall_price(it));
+	if (!skipMemo) smmDCValues[it] = v;
+	return v;
 }
 int smmDCCap(item it, boolean storeMade) {
 	boolean early = smmDSettingBool("crimboEarlyLiquidity") && smmDCEarlyLiquidityDateOk(smmGameDate());

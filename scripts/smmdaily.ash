@@ -77,13 +77,16 @@ void smmDailyCommand(string command) {
 		smmSpendReport();
 		smmDDietReport();
 		break;
-	case "audit":
+	case "audit": {
 		smmDBookPurchases();
 		smmSpendReport();
 		smmDDietReport();
-		smmDPriceCheck();
+		string prevTier = smmPricegunSetContext("audit");
+		try { smmDPriceCheck(); }
+		finally { smmPricegunSetContext(prevTier); }
 		smmDTAudit();
 		break;
+	}
 	case "unfence":
 		smmDUnfence();
 		break;

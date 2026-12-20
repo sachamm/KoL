@@ -129,6 +129,30 @@ void main() {
 	smmPricegunFlush();
 	file_to_map(smmPGFileOverride,saved);
 	check(saved[lily.to_int()]==real,"another runtime's real answer survives this runtime's empty one");
+
+	// PR 1a: raised 500 daily cap, dynamic reserve floors, non-fetching cached lookup,
+	// tier-denial bypass of failure breaker, and order-independent admission.
+	check(kSmmPGDailyRequests==500 && smmPGFinishReserveFrom("","20261219")==10 && smmPGFinishReserveFrom("20261218|3","20261219")==10
+		&& smmPGFinishReserveFrom("20261219|4","20261219")==4 && smmPGFinishReserveFrom("20261219:231:2771003|4","20261219")==4
+		&& smmPGAuditReserveFrom("")==3 && smmPGAuditReserveFrom("5")==5 && smmPGAuditReserveFrom("0")==0,"500 cap & finish/audit reserve defaults");
+	check(smmPGAdmitFrom("normal",186,0,0,10,3,false,false,200) && !smmPGAdmitFrom("normal",187,0,0,10,3,false,false,200)
+		&& smmPGAdmitFrom("finish",187,0,0,10,3,false,false,200) && smmPGAdmitFrom("finish",196,9,0,10,3,false,false,200) && !smmPGAdmitFrom("finish",197,10,0,10,3,false,false,200)
+		&& smmPGAdmitFrom("finish",100,10,0,10,3,false,false,500) && !smmPGAdmitFrom("finish",497,15,0,10,3,false,false,500)
+		&& smmPGAdmitFrom("normal",486,0,0,10,3,false,false,500) && !smmPGAdmitFrom("normal",487,0,0,10,3,false,false,500),"normal/finish admission & borrow");
+	check(smmPGAdmitFrom("audit",199,6,6,10,3,true,false,200) && !smmPGAdmitFrom("audit",200,6,7,10,3,true,false,200)
+		&& smmPGAdmitFrom("audit",14,0,14,10,3,false,false,200) && smmPGAdmitFrom("normal",189,0,15,10,3,false,false,200) && !smmPGAdmitFrom("normal",190,0,15,10,3,false,false,200)
+		&& smmPGAdmitFrom("finish",199,9,15,10,3,false,false,200) && !smmPGAdmitFrom("finish",200,10,15,10,3,false,false,200)
+		&& !smmPGAdmitFrom("normal",187,0,0,10,3,false,false,200) && smmPGAdmitFrom("normal",196,0,0,10,3,true,false,200) && !smmPGAdmitFrom("normal",197,0,0,10,3,true,false,200),"audit/order-independent/terminal release");
+	newRuntime(); smmPGDateOverride="20261219"; clear(smmPGTestProps); smmPGTestProps[kSmmPGRequestsKey]="487";
+	int reqBefore = smmPGRequests; string [int] diskOnly; diskOnly[tooth.to_int()]=smmPGFixture[tooth]; writeDayFile(diskOnly,"20261219");
+	check(smmPricegunCachedResponse(tooth)==smmPGFixture[tooth] && smmPGRequests==reqBefore,"cachedResponse merges disk without fetch");
+	smmPGFixture[$item[ketchup]]="{\"itemId\":"+$item[ketchup].to_int()+",\"value\":99,\"sales\":[{}],\"history\":[{}]}";
+	foreach it in $items[ketchup, Mountain Stream soda, fortune cookie, Cloaca-Cola, Dyspepsi-Cola]
+		check(smmPricegunResponse(it)=="" && smmPricegunLastThrottled(),"normal tier denial: " + it);
+	check(smmPGRequests==reqBefore && smmPGFailuresInARow==0 && count(smmPGFailed)==0,"tier denials bypass breaker/failed");
+	string prevCtx = smmPricegunSetContext("finish");
+	check(smmPricegunResponse($item[ketchup])==smmPGFixture[$item[ketchup]] && smmPGRequests==reqBefore+1 && !smmPricegunLastThrottled(),"finish fetches previously denied item");
+	smmPricegunSetContext(prevCtx);
 	map_to_file(empty,smmPGFileOverride);
 	if (failures==0) print("PASS smmPricegunTest: "+checks+" checks");
 	else print("FAILED smmPricegunTest: "+failures+" of "+checks);

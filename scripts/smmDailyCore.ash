@@ -654,24 +654,46 @@ void smmDCriticalExhausted(SmmDTask t, string why) {
 	}
 }
 
+string kSmmDCapacityLockKey = "_smm.diet.capacityLock";
+string kSmmDPGFinishReleasedKey = "_smm.pricegun.finishReleased";
+boolean smmDCapacityLockedFrom(string lockVal, string epoch, int drunk, int limit) { return epoch != "" && lockVal == epoch && drunk <= limit; }
+boolean smmDCapacityLocked() { return smmDCapacityLockedFrom(smmDGet(kSmmDCapacityLockKey), smmDEpoch(), my_inebriety(), inebriety_limit()); }
+boolean smmDCapacityLockAllowsTask(string taskId) {
+	return $strings[diet.finish, day.open, ask.fax, ask.crimbo, store.open, close.unfence, close.book, crimbo.shop.close, crimbo.store, close.store, close.spend, close.report] contains taskId;
+}
+void smmDReleaseFinishReserveIfReal(string taskId, string taskEpoch) {
+	if (!smmDIsDryRun() && taskId == "diet.finish" && taskEpoch != "") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
+}
+
 void smmDRunTask(SmmDTask t) {
 	string taskEpoch = smmDEpoch();
 	smmDRequireEpoch(smmDRunEpoch);
 	string mode = smmDMode(t);
-	if (mode == "off") return;
+	if (mode == "off") {
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
+		return;
+	}
 	if (smmDTaskDone(t)) return;
 	if (t.done_fn != "" && smmDCallBool(t.done_fn)) {
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		if (mode != "dry") {
 			smmDCheckpoint(t.id, "DONE", "already done (game state)", 0, true, false, smmDMuseumTurnsUsed(), "");
 		}
 		return;
 	}
 	if (smmDGet("_smm.daily.failed." + t.id) == smmDEpoch()) {
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		if (smmDIsCriticalTask(t) && !smmDIsTeardownTask(t) && mode != "dry") {
 			smmDCriticalExhausted(t, "critical task " + t.id + " failed earlier today");
 			return;
 		}
 		print("smmDaily: " + t.id + " failed earlier today, skipping (smmdaily retry " + t.id + " to try again)", "orange");
+		return;
+	}
+	if (smmDCapacityLocked() && !smmDCapacityLockAllowsTask(t.id)) {
+		string lockWhy = "temporary liver-capacity gear / Stooper lock active before overdrink; finish nightcap first";
+		print("smmDaily: skipping " + t.id + ": " + lockWhy, "orange");
+		if (mode != "dry") smmDLog(t.id, "SKIP", lockWhy);
 		return;
 	}
 	string why = t.ready_fn == "" ? "" : smmDCallString(t.ready_fn);
@@ -682,6 +704,7 @@ void smmDRunTask(SmmDTask t) {
 		return;
 	}
 	if (mode == "dry") {
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		if (smmDIsDryRun() && smmDConfiguredMode(t) == "dry")
 			print("smmDaily (dry run): " + t.id + " is set to dry, so a real run would not run it either - " + t.about + ". To have it run: set smm.daily.task." + t.id + " = on", "blue");
 		else if (smmDIsDryRun())
@@ -698,6 +721,7 @@ void smmDRunTask(SmmDTask t) {
 	int tries = smmDGet("_smm.daily.tries." + t.id).to_int();
 	int maxAttempts = smmDTaskMaxAttempts(t);
 	if (!t.repeatable && tries >= maxAttempts) {
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		smmDCheckpoint(t.id, "FAIL", "started " + tries + " times without finishing", tries, false, true, smmDMuseumTurnsUsed(), smmDGet("_smm.daily.error." + t.id));
 		print("smmDaily: " + t.id + " started " + tries + " times without finishing; marked failed for today.", "red");
 		if (smmDIsCriticalTask(t)) smmDCriticalExhausted(t, t.id + " exceeded the critical attempt limit");

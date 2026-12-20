@@ -100,6 +100,29 @@ float [item] testLiveOwnedPrices;
 float liveOwnedCustom(item it) { return testLiveOwnedPrices contains it ? testLiveOwnedPrices[it] : 0.0; }
 boolean refreshUnverifiedSynth(DietPlan plan) { smmDietSynthVerifiedPair = ""; return true; }
 
+// Simulated Stage 2 purchase callback for behavioral preflight testing.
+int [item] testS2FillLimit;
+int [item] testS2UnitPrice;
+item testS2InterruptOn = $item[none];
+int [item] testS2BuyCalls;
+boolean testS2SkipPay; int testS2ExtraGain;
+int stage2SimBuy(int qty, item it, int cap) {
+	testS2BuyCalls[it] += 1;
+	int unit = testS2UnitPrice contains it ? testS2UnitPrice[it] : cap;
+	if (unit <= 0 || unit > cap) return 0;
+	int canBuy = (testS2FillLimit contains it) ? min(qty, testS2FillLimit[it]) : qty;
+	if (canBuy <= 0) return 0;
+	int affordable = smmDietStage2TestMeat / unit;
+	int filled = min(canBuy, affordable);
+	if (filled <= 0) return 0;
+	if (!testS2SkipPay) smmDietStage2TestMeat -= filled * unit;
+	int gain = filled + testS2ExtraGain;
+	smmDietStage2TestTotal[it] += gain; smmDietStage2TestInv[it] += gain; smmDietStage2TestAvail[it] += gain;
+	testCustomSpares[it.name] += gain;
+	if (it == testS2InterruptOn) { smmDietStage2TestInterrupted = true; testS2InterruptOn = $item[none]; }
+	return filled;
+}
+
 // with nothing left in the budget, sausages are limited to the free ones
 string grind(int free) {
 	DietItem [int] list;
@@ -1374,6 +1397,244 @@ void testSynthesisGreedAndTurngen() {
 	check(uAug["small food"] == 2 && uAug[kSmmDietAug16Name] == 0, "Aug. 16th extends stomach by 1 without buying: " + unitList(uAug));
 }
 
+void testNightcapPreflightAndMuseumCredits() {
+	int [int] credits; int sealId = to_int($item[seal tooth]);
+	string pRec = "20261219:1:1|" + sealId + "|5|2|1|100000|40000|30000|7000";
+	SmmDietPendingReconcile rB = smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 88000, 1, 40000, 30000);
+	SmmDietPendingReconcile rA = smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 88000, 3, 52000, 42000);
+	check(rB.error == "" && rB.targetCredit == 3 && rB.targetSpent == 52000 && rB.targetBought == 42000
+		&& rA.error == "" && rA.targetCredit == 3 && rA.targetSpent == 52000 && rA.targetBought == 42000, "pendingBuy idempotent before/after write");
+	check(smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 100000, 1, 40000, 30000).error == "pending_buy_reconcile"
+		&& smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 5, 95000, 1, 40000, 30000).error == "pending_buy_reconcile"
+		&& smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 80000, 1, 40000, 30000).error == "pending_buy_reconcile"
+		&& smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 7, 88000, 2, 52000, 42000).error == "pending_buy_reconcile"
+		&& smmDietReconcilePendingBuyState(pRec, "20261219:1:1", 5, 100000, 1, 40000, 30000).error == "", "pendingBuy rejects contradictory/tampered deltas");
+	string p0 = "20261219:1:1|" + sealId + "|5|2|0|50000|0|0|1000";
+	check(smmDietReconcilePendingBuyFrom(p0, "20261219:1:1", 7, credits) == "" && credits[sealId] == 2
+		&& smmDietReconcilePendingBuyFrom("20261219:1:1|" + sealId + "|5|2|2|50000|0|0|1000", "20261219:1:1", 5, credits) == "" && credits[sealId] == 2
+		&& smmDietReconcilePendingBuyFrom(p0, "20261219:1:1", 4, credits) == "pending_buy_reconcile"
+		&& smmDietReconcilePendingBuyFrom(p0, "20261219:1:1", 9, credits) == "pending_buy_reconcile"
+		&& smmDietReconcilePendingBuyFrom("20261218:1:1|" + sealId + "|5|2|0|50000|0|0|1000", "20261219:1:1", 1, credits) == "", "pendingBuy wrapper bounds & stale epoch");
+	check(smmDietMuseumExecuteBlock("pending_buy_reconcile", true) == "pending_buy_reconcile" && smmDietMuseumExecuteBlock("museum_credit_mismatch", true) == "museum_credit_mismatch"
+		&& smmDietMuseumExecuteBlock("pending_buy_reconcile", false) == "" && smmDietMuseumExecuteBlock("", true) == "", "Museum errors block executing modes only");
+	check(smmDietReconciledFreshCredit(2, 7, 5) == 2 && smmDietReconciledFreshCredit(2, 6, 5) == -1 && smmDietReconciledFreshCredit(2, 4, 5) == -1 && smmDietReconciledFreshCredit(0, 5, 5) == 0
+		&& smmDietNextPreReserve(false, 0, 0, 5) == 5 && smmDietNextPreReserve(true, 5, 2, 8) == 5 && smmDietNextPreReserve(true, 5, 0, 8) == 8, "fresh credit & new-cycle pre-reserve refresh");
+	check(smmDietProjectedRolloverLoss(10, 37.0, 0.0, 5, true, 173) <= 0 && smmDietProjectedRolloverLoss(10, 37.0, 0.0, 5, false, 173) > 0 && smmDietProjectedRolloverLoss(0, 27.0, 0.0, 5, false, 173) <= 0, "post-spend-down rollover check");
+
+	clear(dietConsumables); DietItem spDrink = toy("Bee's Knees", 10, "booze", 0, 2, 0, 500); spDrink.speakeasy = 500; smmDietAdd(spDrink);
+	DietPlan spPlan = new DietPlan(); spPlan.rows[0] = toyRow("Bee's Knees"); spPlan.rows[0].spec = 0; dtoSpecs[0] = new DietSpec(); dtoSpecs[0].item = spDrink; spPlan.parts[0, 1] = 2; spPlan.parts[0, 3] = 2;
+	check(smmDietVerifySpeakeasyFrom(spPlan, 4, 3, true, 5000.0) == "speakeasy_limit" && smmDietVerifySpeakeasyFrom(spPlan, 4, 4, false, 5000.0) == "speakeasy_inaccessible"
+		&& smmDietVerifySpeakeasyFrom(spPlan, 4, 4, true, 1500.0) == "speakeasy_meat" && smmDietVerifySpeakeasyFrom(spPlan, 4, 4, true, 2000.0) == "", "aggregate Speakeasy checks");
+	check(smmDietVerifyCashAndBudget(1500.0, 1000.0, 1000000.0) == "insufficient_meat" && smmDietVerifyCashAndBudget(1500.0, 100000.0, 1000.0) == "over_budget" && smmDietVerifyCashAndBudget(1500.0, 1500.0, 1500.0) == "", "cash and budget checks");
+	DietPlan spSingle = new DietPlan(); spSingle.rows[0] = toyRow("Bee's Knees"); spSingle.rows[0].spec = 0; spSingle.parts[0, 1] = 1;
+	float spRoom = smmDietSpeakeasyCashRoom(1000.0, 1000000.0, 900.0);
+	check(spRoom < 101.0 && smmDietVerifySpeakeasyFrom(spSingle, 4, 3, true, spRoom) == "speakeasy_meat", "Speakeasy deducts mall cost");
+
+	clear(dietConsumables); smmDietAdd(toy("seal tooth", 10, "food", 1, 0, 0, 1000)); smmDietAdd(toy("pocket wish", 0, "", 0, 0, 0, 50000)); smmDietAdd(toy("fortune cookie", 1, "food", 1, 0, 0, 40));
+	DietPlan nbPlan = new DietPlan(); nbPlan.rows[0] = toyRow("seal tooth"); dtoNote(nbPlan.rows[0], "effect", "wish for", "Refined Palate", false); nbPlan.parts[0, 1] = 3; nbPlan.parts[0, 3] = 2; nbPlan.rows[1] = toyRow("fortune cookie"); nbPlan.parts[1, 3] = 2;
+	int [item] needNone = smmDietTerminalNeedBuy(nbPlan, 4, "spareNone"); int [item] needNpc = smmDietTerminalNeedNpc(nbPlan, 4, "spareNone"); int [item] needFour = smmDietTerminalNeedBuy(nbPlan, 4, "spareFourEach");
+	check(needNone[$item[seal tooth]] == 5 && needNone[$item[pocket wish]] == 1 && !(needNone contains $item[fortune cookie]) && needNpc[$item[fortune cookie]] == 2 && needFour[$item[seal tooth]] == 1 && !(needFour contains $item[pocket wish]), "needBuy/needNpc expansion & spares");
+	check(smmDietVerifyCashAndBudget(1080.0, 1050.0, 1000000.0) == "insufficient_meat", "mixed mall+NPC cash shortfall");
+	clear(smmPGResponses); smmPGFileLoaded = true; smmPGLoadedDay = smmPGDay(); DietSettings termSettings = toySettings(4500);
+	check(smmDietVerifyPlanTerminal(nbPlan, termSettings, 1, 1000000.0, true, "spareNone").starts_with("unverified_price:") && smmDietUncachedFinishItems(nbPlan, "spareNone") == 1, "cacheOnly rejects uncached; counts 1 uncached late item");
+	smmPGResponses[to_int($item[seal tooth])] = "{\"itemId\":" + to_int($item[seal tooth]) + ",\"value\":{\"__decimal__\":\"1000\"}}";
+	check(smmDietUncachedFinishItems(nbPlan, "spareNone") == 0, "cached item excluded from uncached finish count");
+	clear(smmPGResponses);
+
+	// fillBase & throttled/fallback whole-day runs preserve default 10-request finish reserve
+	boolean prevPgFix = smmPGFixtureMode; string prevPgDate = smmPGDateOverride; int prevPgToday = smmPGRequestsToday;
+	string [string] prevPgProps; foreach k, v in smmPGTestProps prevPgProps[k] = v;
+	smmPGFixtureMode = true; smmPGDateOverride = "20261220"; smmPGRequestsToday = 0; clear(smmPGTestProps); clear(smmPGResponses); clear(smmPGFailed);
+	smmPGFileLoaded = true; smmPGLoadedDay = "20261220"; clear(dietConsumables);
+	smmDietAdd(toy("seal tooth", 10, "food", 5, 0, 0, 1000)); smmDietAdd(toy("fine drink", 12, "booze", 0, 2, 0, 2000));
+	smmDietAdd(toy("Knob Goblin seltzer", 12, "booze", 0, 2, 0, 2000)); smmDietAdd(toy("fortune cookie", 2, "food", 1, 0, 0, 40));
+	foreach cmd in $strings[execute fillBase yes, turngen fillBase sweat yes] {
+		string [string] o = smmDietParseArgs(cmd);
+		DietSettings sf = toySettings(4500); sf.organs = dtoSize(17, 16, 0); sf.base = dtoSize(15, 14, 0); sf.stooper = true;
+		if (smmDietOpt(o, "fillBase") && !smmDietOpt(o, "finish")) smmDietApplyFillBase(sf);
+		check(!smmDietMaybeUpdateFinishReserve(smmDietPlanDay(sf, false), sf, false, true, true, false, "", false, false, "spareNone")
+			&& smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 10, cmd + " preserves default 10 finish reserve");
+	}
+	check(!smmPGAdmitFrom("normal", 487, 0, 0, smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220"), 3, false, false, 500), "normal stops at 487 under preserved 10 reserve");
+	DietSettings sWhole = toySettings(4500); sWhole.organs = dtoSize(15, 16, 0); sWhole.base = dtoSize(10, 14, 0); sWhole.stooper = true;
+	DietPlan pWhole = new DietPlan();
+	pWhole.rows[0] = toyRow("seal tooth"); pWhole.parts[0, 3] = 1;
+	pWhole.rows[1] = toyRow("Knob Goblin seltzer"); pWhole.parts[1, 3] = 1;
+	pWhole.rows[2] = toyRow("Cloaca-Cola"); pWhole.parts[2, 4] = 1;
+	smmDietAdd(toy("Cloaca-Cola", 10, "booze", 0, 2, 0, 2000));
+	smmPGTestProps[kSmmPGRequestsKey] = "487";
+	check(!smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "", false, false, "spareNone")
+		&& smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 10, "throttled normal tier (487/500) preserves 10 reserve");
+	smmPGTestProps[kSmmPGRequestsKey] = "100";
+	check(!smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, false, false, "", false, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, true, "", false, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "over_budget", false, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "", true, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "", false, true, "spareNone")
+		&& smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 10, "noRefresh/fallback/error/over/ownedOnly preserve 10 reserve");
+	check(smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "", false, false, "spareNone")
+		&& smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 3
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, true, true, true, false, "", false, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, false, true, false, "", false, false, "spareNone"), "clean whole-day updates reserve to 3; finish/read-only skip");
+	smmPGFixtureMode = prevPgFix; smmPGDateOverride = prevPgDate; smmPGRequestsToday = prevPgToday; clear(smmPGTestProps); foreach k, v in prevPgProps smmPGTestProps[k] = v; clear(smmPGResponses); clear(smmPGFailed);
+
+	// Terminal affordability includes direct cash costs (sausage + Mayoflex) without double-counting when Mayo Clinic npc_price==1000
+	clear(dietConsumables);
+	DietItem cSaus = toy("magical sausage", 1, "simple", 0, 0, 0, 1332); cSaus.owned = true; cSaus.eat = true; smmDietAdd(cSaus);
+	DietItem cMayo = toy("Mayoflex", 0, "", 0, 0, 0, 1000); smmDietAdd(cMayo);
+	DietItem cCook = toy("fortune cookie", 1, "food", 1, 0, 0, 40); smmDietAdd(cCook);
+	DietItem cSp = toy("Bee's Knees", 10, "booze", 0, 2, 0, 500); cSp.speakeasy = 500; smmDietAdd(cSp);
+	DietPlan cPlan = new DietPlan();
+	cPlan.rows[0] = toyRow("magical sausage"); cPlan.rows[0].spec = dtoNewSpec(cSaus); cPlan.parts[0, 2] = 2;
+	cPlan.rows[1] = toyRow("fortune cookie"); cPlan.rows[1].spec = dtoNewSpec(cCook); dtoNote(cPlan.rows[1], "item", "using", "Mayoflex", true); cPlan.parts[1, 1] = 1;
+	cPlan.rows[2] = toyRow("Bee's Knees"); cPlan.rows[2].spec = dtoNewSpec(cSp); cPlan.parts[2, 3] = 1;
+	boolean prevMayoS2 = smmDietStage2TestMode; smmDietStage2TestMode = true; clear(smmDietStage2TestNpc);
+	smmDietStage2TestNpc[$item[Mayoflex]] = 1000; smmDietStage2TestNpc[$item[fortune cookie]] = 40;
+	int [item] cNeedNpc = smmDietTerminalNeedNpc(cPlan, 4, "spareNone");
+	check(!(cNeedNpc contains $item[Mayoflex]) && cNeedNpc[$item[fortune cookie]] == 1, "Mayoflex excluded from needNpc even with npc_price==1000");
+	near(smmDietTerminalDirectCashCost(cPlan, 4, "spareNone"), 3664.0, "directCash sums sausage (2664) + Mayoflex (1000)");
+	clear(testCustomSpares); testCustomSpares["Mayoflex"] = 1;
+	near(smmDietTerminalDirectCashCost(cPlan, 4, "spareCustom"), 2664.0, "directCash subtracts owned Mayoflex spares");
+	clear(testCustomSpares);
+	check(smmDietVerifyPlanTerminal(cPlan, termSettings, 4, 1000000.0, true, "spareNone", 3700.0, 3, true) == "insufficient_meat"
+		&& smmDietVerifyPlanTerminal(cPlan, termSettings, 4, 3700.0, true, "spareNone", 1000000.0, 3, true) == "over_budget"
+		&& smmDietVerifyPlanTerminal(cPlan, termSettings, 4, 1000000.0, true, "spareNone", 4000.0, 3, true) == "speakeasy_meat"
+		&& smmDietVerifyPlanTerminal(cPlan, termSettings, 4, 4204.0, true, "spareNone", 4204.0, 3, true) == "",
+		"terminal check enforces NPC + sausage + Mayoflex + Speakeasy once (4204, no double-count)");
+	smmDietStage2TestMode = prevMayoS2; clear(smmDietStage2TestNpc);
+
+	// Capacity-lock cleanup guard armed before smmDietWearLateGear()
+	check(smmDietShouldKeepCapacityGear(true, true, false) && smmDietShouldKeepCapacityGear(true, false, false)
+		&& smmDietShouldKeepCapacityGear(false, true, false) && !smmDietShouldKeepCapacityGear(true, true, true)
+		&& !smmDietShouldKeepCapacityGear(false, false, false), "smmDietShouldKeepCapacityGear keeps gear while wore/locked until overdrunk");
+	string dietCodeAll = dietStripLineComments(file_to_buffer("scripts/smmDiet.ash").to_string());
+	string execBody = dietExtractFunctionBody(dietCodeAll, "void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase)");
+	string mainBody = dietExtractFunctionBody(dietCodeAll, "void smmDietMainBody(string [string] opts)");
+	int worePos = index_of(execBody, "wore = true;"); int lockPos = index_of(execBody, "set_property(kSmmDietCapacityLockKey"); int wearPos = index_of(execBody, "smmDietWearLateGear(");
+	check(worePos > 0 && lockPos > 0 && wearPos > 0 && worePos < wearPos && lockPos < wearPos && contains_text(execBody, "smmDietShouldKeepCapacityGear("),
+		"smmDietExecute arms wore + capacityLock before smmDietWearLateGear() and checks smmDietShouldKeepCapacityGear in finally");
+	check(contains_text(mainBody, "smmDietMaybeUpdateFinishReserve(") && !contains_text(mainBody, "smmPricegunSetFinishReserve("),
+		"smmDietMainBody updates finish reserve only via smmDietMaybeUpdateFinishReserve()");
+
+	// Shared owned-candy shortage validation across direct + synthesis & multi-synthesis entries
+	clear(dietConsumables);
+	DietItem oPec = toy("Crimbo candied pecan", 8, "food", 1, 0, 0, 900); oPec.owned = true; oPec.limit = 2;
+	DietItem oS1 = toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, true, true, 3);
+	DietItem oS2 = toySynthItem("peppermint sprout", "Crimbo candied pecan", 600, 900, true, true, 3); oS2.name = "Synthesis: Learning";
+	smmDietAdd(oPec); smmDietAdd(oS1); smmDietAdd(oS2);
+	DietPlan pShared = new DietPlan();
+	pShared.rows[0] = toyRow("Crimbo candied pecan"); pShared.rows[0].spec = dtoNewSpec(oPec); pShared.parts[0, 1] = 2;
+	pShared.rows[1] = toyRow(kSmmDietSynthGreedName); pShared.rows[1].spec = dtoNewSpec(oS1); pShared.parts[1, 1] = 2;
+	DietPlan pTwoS = new DietPlan();
+	pTwoS.rows[0] = toyRow(kSmmDietSynthGreedName); pTwoS.rows[0].spec = dtoNewSpec(oS1); pTwoS.parts[0, 1] = 2;
+	pTwoS.rows[1] = toyRow("Synthesis: Learning"); pTwoS.rows[1].spec = dtoNewSpec(oS2); pTwoS.parts[1, 3] = 2;
+	clear(testCustomSpares); testCustomSpares["Crimbo candied pecan"] = 3; testCustomSpares["peppermint sprout"] = 5;
+	check(smmDietVerifyOwnedSpares(pShared, termSettings, 4, "spareCustom") == "owned_shortage:Crimbo candied pecan"
+		&& smmDietVerifyPlanTerminal(pShared, termSettings, 4, 1000000.0, true, "spareCustom", 1000000.0, 3, true) == "owned_shortage:Crimbo candied pecan"
+		&& smmDietVerifyOwnedSpares(pTwoS, termSettings, 4, "spareCustom") == "owned_shortage:Crimbo candied pecan",
+		"shared owned-candy shortage (3 < 4) fails closed");
+	testCustomSpares["Crimbo candied pecan"] = 4;
+	check(smmDietVerifyOwnedSpares(pShared, termSettings, 4, "spareCustom") == "" && smmDietVerifyOwnedSpares(pTwoS, termSettings, 4, "spareCustom") == ""
+		&& smmDietVerifyPlanTerminal(pShared, termSettings, 4, 1000000.0, true, "spareCustom", 1000000.0, 3, true) == "", "exact 4 shared spares pass");
+	clear(dietConsumables); DietItem oSame = toySynthItem("peppermint sprout", "peppermint sprout", 600, 600, true, true, 2); smmDietAdd(oSame);
+	DietPlan pSame = new DietPlan(); pSame.rows[0] = toyRow(kSmmDietSynthGreedName); pSame.rows[0].spec = dtoNewSpec(oSame); pSame.parts[0, 1] = 2;
+	testCustomSpares["peppermint sprout"] = 3; check(smmDietVerifyOwnedSpares(pSame, termSettings, 4, "spareCustom") == "owned_shortage:peppermint sprout", "same-candy 3<4 fails");
+	testCustomSpares["peppermint sprout"] = 4; check(smmDietVerifyOwnedSpares(pSame, termSettings, 4, "spareCustom") == "", "same-candy 4==4 passes");
+	clear(testCustomSpares);
+
+	// Stage 2 budget accounting (no double-count) & behavioral partial-fill / interruption / restart seam
+	near(smmDietBudgetLeftFrom(80000.0, 500000, 450000), 30000.0, "50k spend leaves 30k of 80k room (no double-count)");
+	near(smmDietBudgetLeftFrom(80000.0, 500000, 425000), 5000.0, "second 25k spend leaves 5k");
+	near(smmDietBudgetLeftFrom(kSmmDietHuge, 500000, 400000), kSmmDietHuge, "unbounded stays unbounded");
+	boolean prevS2 = smmDietStage2TestMode; float prevRoom = smmDietBudgetRoom; int prevStart = smmDietMeatAtStart;
+	boolean prevMK = smmDietMuseumKnown; SmmDietSpare [item] prevMS; foreach k, v in smmDietMuseumSpare prevMS[k] = v;
+	item itA = $item[seal tooth]; item itB = $item[Knob Goblin seltzer]; item itNpc = $item[fortune cookie]; string ep = "20261220:1:1";
+	clear(dietConsumables);
+	DietItem diA = toy(itA.name, 10, "food", 1, 0, 0, 10000); DietItem diB = toy(itB.name, 10, "booze", 0, 1, 0, 10000); DietItem diNpc = toy(itNpc.name, 1, "food", 1, 0, 0, 40);
+	smmDietAdd(diA); smmDietAdd(diB); smmDietAdd(diNpc);
+	DietPlan s2Plan = new DietPlan();
+	s2Plan.rows[0] = toyRow(itA.name); s2Plan.rows[0].spec = dtoNewSpec(diA); s2Plan.parts[0, 1] = 2;
+	s2Plan.rows[1] = toyRow(itB.name); s2Plan.rows[1].spec = dtoNewSpec(diB); s2Plan.parts[1, 3] = 2;
+	s2Plan.rows[2] = toyRow(itNpc.name); s2Plan.rows[2].spec = dtoNewSpec(diNpc); s2Plan.parts[2, 3] = 1;
+	smmDietStage2TestMode = true; smmDietStage2TestBuyFn = "stage2SimBuy"; smmDietMuseumKnown = true;
+	clear(smmDietMuseumSpare); clear(smmDietStage2TestProps); clear(smmDietStage2TestTotal); clear(smmDietStage2TestInv);
+	clear(smmDietStage2TestAvail); clear(smmDietStage2TestReserved); clear(smmDietStage2TestAvg); clear(smmDietStage2TestMall);
+	clear(smmDietStage2TestNpc); clear(testCustomSpares); clear(testS2FillLimit); clear(testS2UnitPrice); clear(testS2BuyCalls);
+	smmDietStage2TestAvg[itA] = 10000.0; smmDietStage2TestMall[itA] = 10000; smmDietStage2TestAvg[itB] = 10000.0; smmDietStage2TestMall[itB] = 10000; smmDietStage2TestNpc[itNpc] = 40;
+	smmDietStage2TestReserved[itA] = 5; smmDietStage2TestTotal[itA] = 5; smmDietStage2TestAvail[itA] = 5;
+	smmDietStage2TestReserved[itB] = 3; smmDietStage2TestTotal[itB] = 3; smmDietStage2TestAvail[itB] = 3;
+	smmDietStage2TestSpLeft = 3; smmDietStage2TestSpAccess = true;
+	smmDietStage2TestMeat = 100000; smmDietMeatAtStart = 100000; smmDietBudgetRoom = 50000.0;
+	testS2UnitPrice[itA] = 10000; testS2FillLimit[itA] = 2; testS2UnitPrice[itB] = 10000; testS2FillLimit[itB] = 1; testS2UnitPrice[itNpc] = 40; testS2FillLimit[itNpc] = 1;
+	SmmDietStage2Result rPart = smmDietStage2Preflight(s2Plan, termSettings, ep, false, "spareCustom");
+	check(!rPart.readyToConsume && rPart.error == "preflight_acquire_failed:" + itB.name && rPart.recordedSpent == 30000
+		&& smmDietStage2TestProps[kSmmDietPendingBuyKey] == "" && smmDietS2FreshCredit(ep, itA) == 2 && smmDietS2FreshCredit(ep, itB) == 1 && testS2BuyCalls[itNpc] == 0,
+		"Stage 2 partial fill blocks consumption, persists partial credits, clears pendingBuy, skips NPC");
+	testS2FillLimit[itB] = 1; testS2InterruptOn = itB; smmDietMeatAtStart = smmDietStage2TestMeat; smmDietBudgetRoom = 20000.0;
+	SmmDietStage2Result rInt = smmDietStage2Preflight(s2Plan, termSettings, ep, false, "spareCustom");
+	check(!rInt.readyToConsume && rInt.error == "interrupted:" + itB.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "", "interruption leaves pendingBuy intact");
+	SmmDietPendingReconcile rec = smmDietReconcilePendingBuyState(smmDietStage2TestProps[kSmmDietPendingBuyKey], ep, smmDietStage2TestTotal[itB], smmDietStage2TestMeat,
+		smmDietS2FreshCredit(ep, itB), smmDietStage2TestProps["_smm.diet.spent"].to_int(), smmDietStage2TestProps["_smm.diet.bought"].to_int());
+	check(rec.error == "" && rec.targetCredit == 2 && rec.targetSpent == 40000 && rec.targetBought == 40000, "restart reconciles interrupted delta");
+	smmDietS2SetFreshCredit(ep, itB, rec.targetCredit); smmDietStage2TestProps["_smm.diet.spent"] = to_string(rec.targetSpent);
+	smmDietStage2TestProps["_smm.diet.bought"] = to_string(rec.targetBought); smmDietStage2TestProps[kSmmDietPendingBuyKey] = "";
+	int cA = testS2BuyCalls[itA]; int cB = testS2BuyCalls[itB]; smmDietMeatAtStart = smmDietStage2TestMeat; smmDietBudgetRoom = 10000.0;
+	SmmDietStage2Result rOk = smmDietStage2Preflight(s2Plan, termSettings, ep, false, "spareCustom");
+	check(rOk.readyToConsume && rOk.error == "" && rOk.recordedSpent == 40 && testS2BuyCalls[itA] == cA && testS2BuyCalls[itB] == cB && testS2BuyCalls[itNpc] == 1,
+		"post-reconcile restart buys only NPC with zero double-buy and unlocks consumption");
+	// Caller-owned stage2.recordedSpent updates immediately after buy #1 before buy #2 interrupts
+	clear(testCustomSpares); clear(smmDietStage2TestProps); clear(testS2BuyCalls);
+	smmDietStage2TestMeat = 100000; smmDietMeatAtStart = 100000; smmDietBudgetRoom = 50000.0;
+	smmDietStage2TestTotal[itA] = 5; smmDietStage2TestInv[itA] = 0; smmDietStage2TestAvail[itA] = 5;
+	smmDietStage2TestTotal[itB] = 3; smmDietStage2TestInv[itB] = 0; smmDietStage2TestAvail[itB] = 3;
+	testS2FillLimit[itA] = 2; testS2FillLimit[itB] = 2; testS2InterruptOn = itB;
+	SmmDietStage2Result rAbort = new SmmDietStage2Result();
+	smmDietStage2Preflight(s2Plan, termSettings, ep, false, "spareCustom", rAbort);
+	check(!rAbort.readyToConsume && rAbort.recordedSpent == 20000 && (100000 - smmDietStage2TestMeat) - rAbort.recordedSpent == 20000,
+		"caller-owned recordedSpent tracks buy #1 before buy #2 abort (no double-count in finally)");
+	// Mixed-source shared ingredient: mall + NPC maps snapshotted before buying so mall buy never masks NPC need
+	clear(dietConsumables); clear(testCustomSpares); clear(smmDietStage2TestProps); clear(testS2BuyCalls);
+	DietItem mCook = toy(itNpc.name, 1, "food", 1, 0, 0, 10); // planned 10 < npc 40 -> mall branch
+	DietItem sMix = toySynthItem(itA.name, itNpc.name, 100, 40, true, false, 1); // synthPriceB 40 >= npc 40 -> NPC branch
+	smmDietAdd(mCook); smmDietAdd(sMix);
+	DietPlan mixPlan = new DietPlan();
+	mixPlan.rows[0] = toyRow(itNpc.name); mixPlan.rows[0].spec = dtoNewSpec(mCook); mixPlan.parts[0, 1] = 1;
+	mixPlan.rows[1] = toyRow(kSmmDietSynthGreedName); mixPlan.rows[1].spec = dtoNewSpec(sMix); mixPlan.parts[1, 3] = 1;
+	testCustomSpares[itA.name] = 1; smmDietStage2TestAvg[itNpc] = 40.0; smmDietStage2TestMall[itNpc] = 10; smmDietStage2TestNpc[itNpc] = 40;
+	smmDietStage2TestReserved[itNpc] = 0; smmDietStage2TestTotal[itNpc] = 0; smmDietStage2TestInv[itNpc] = 0; smmDietStage2TestAvail[itNpc] = 0;
+	smmDietStage2TestMeat = 10000; smmDietMeatAtStart = 10000; smmDietBudgetRoom = 10000.0;
+	testS2UnitPrice[itNpc] = 10; testS2FillLimit[itNpc] = 5; testS2InterruptOn = $item[none];
+	SmmDietStage2Result rMix = smmDietStage2Preflight(mixPlan, termSettings, ep, false, "spareCustom");
+	check(rMix.readyToConsume && testS2BuyCalls[itNpc] == 2 && smmDietStage2TestTotal[itNpc] == 2,
+		"pre-purchase snapshot buys both mall and NPC allocations of a mixed-source shared ingredient");
+	// Live Stage 2 purchase consistency: missing payment or unexpected extra gain retains pendingBuy & credits nothing
+	clear(testCustomSpares); clear(smmDietStage2TestProps); testCustomSpares[itA.name] = 1;
+	smmDietStage2TestTotal[itNpc] = 0; smmDietStage2TestInv[itNpc] = 0; smmDietStage2TestAvail[itNpc] = 0;
+	testS2SkipPay = true; testS2ExtraGain = 0;
+	SmmDietStage2Result rNoPay = smmDietStage2Preflight(mixPlan, termSettings, ep, false, "spareCustom");
+	check(!rNoPay.readyToConsume && rNoPay.error == "pending_buy_reconcile:" + itNpc.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "" && smmDietS2FreshCredit(ep, itNpc) == 0,
+		"live buy with missing payment fails pending_buy_reconcile, retains pendingBuy, credits 0");
+	clear(testCustomSpares); clear(smmDietStage2TestProps); testCustomSpares[itA.name] = 1;
+	smmDietStage2TestTotal[itNpc] = 0; smmDietStage2TestInv[itNpc] = 0; smmDietStage2TestAvail[itNpc] = 0;
+	testS2SkipPay = false; testS2ExtraGain = 2;
+	SmmDietStage2Result rExtra = smmDietStage2Preflight(mixPlan, termSettings, ep, false, "spareCustom");
+	check(!rExtra.readyToConsume && rExtra.error == "pending_buy_reconcile:" + itNpc.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "" && smmDietS2FreshCredit(ep, itNpc) == 0,
+		"live buy with unexpected extra holdings fails pending_buy_reconcile, retains pendingBuy, credits 0");
+	testS2SkipPay = false; testS2ExtraGain = 0;
+	// Cash-only fenced plans (sausage/Mayo direct cash or Speakeasy) fail closed in Stage 2 before consumption
+	clear(dietConsumables); DietItem fSaus = toy("magical sausage", 1, "simple", 0, 0, 0, 1332); fSaus.owned = true; fSaus.eat = true; smmDietAdd(fSaus);
+	DietPlan fSausPlan = new DietPlan(); fSausPlan.rows[0] = toyRow("magical sausage"); fSausPlan.rows[0].spec = dtoNewSpec(fSaus); fSausPlan.parts[0, 2] = 1;
+	SmmDietStage2Result rFenceCash = smmDietStage2Preflight(fSausPlan, termSettings, ep, true, "spareNone");
+	clear(dietConsumables); DietItem fSp = toy("Bee's Knees", 10, "booze", 0, 2, 0, 500); fSp.speakeasy = 500; smmDietAdd(fSp);
+	DietPlan fSpPlan = new DietPlan(); fSpPlan.rows[0] = toyRow("Bee's Knees"); fSpPlan.rows[0].spec = dtoNewSpec(fSp); fSpPlan.parts[0, 3] = 1;
+	SmmDietStage2Result rFenceSp = smmDietStage2Preflight(fSpPlan, termSettings, ep, true, "spareNone");
+	check(!rFenceCash.readyToConsume && rFenceCash.error == "buy_fence_active:direct_cash"
+		&& !rFenceSp.readyToConsume && rFenceSp.error == "buy_fence_active:speakeasy", "fenced direct-cash & Speakeasy plans fail closed in Stage 2");
+	smmDietStage2TestMode = prevS2; smmDietBudgetRoom = prevRoom; smmDietMeatAtStart = prevStart; smmDietMuseumKnown = prevMK;
+	clear(smmDietMuseumSpare); foreach k, v in prevMS smmDietMuseumSpare[k] = v;
+	clear(testCustomSpares); clear(testS2FillLimit); clear(testS2UnitPrice); clear(testS2BuyCalls); clear(smmDietStage2TestProps);
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -1404,6 +1665,7 @@ void main() {
 	testThreeSheetsRolloverBonus();
 	testPocketWish();
 	testSynthesisGreedAndTurngen();
+	testNightcapPreflightAndMuseumCredits();
 	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
 	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
 	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");
