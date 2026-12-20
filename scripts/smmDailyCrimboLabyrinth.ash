@@ -838,24 +838,48 @@ boolean smmDCLWanted() {
 	return smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch();
 }
 
+// Unread grimoires that still need ordinary ask.crimbo prompting (excludes a
+// verified Gluttony purchase that already carries purchase-derived read approval).
+string [int] smmDCGrimoiresToAskFrom(string [int] unread, string buyGluttonyState) {
+	string [int] ask;
+	foreach i, name in unread {
+		if (name == "Grimoire of Gluttony" && buyGluttonyState == "verified") continue;
+		ask[count(ask)] = name;
+	}
+	return ask;
+}
+string [int] smmDCGrimoiresToAsk() {
+	return smmDCGrimoiresToAskFrom(smmDCGrimoiresToRead(), smmDGet(kSmmDCBuyGluttonyKey));
+}
+
 // Each question is asked once a day on its own, so a rerun after the
 // coordinates are set still asks about labyrinth turns.
+boolean smmDCAskGrimoireFrom(string okList, boolean pending, boolean settingOn, int unreadCount) {
+	return okList == "" && pending && settingOn && unreadCount > 0;
+}
 boolean smmDCAskGrimoire() {
-	return smmDGet(kSmmDCGrimoiresOkKey) == "" && smmDTaskPending("crimbo.grimoires") && smmDSettingBool("crimboGrimoires") && count(smmDCGrimoiresToRead()) > 0;
+	return smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), smmDTaskPending("crimbo.grimoires"), smmDSettingBool("crimboGrimoires"), count(smmDCGrimoiresToAsk()));
+}
+boolean smmDCAskBuyGluttony() {
+	return smmDGet(kSmmDCBuyGluttonyKey) == "" && smmDTaskPending("crimbo.grimoires") && smmDSettingBool("crimboGrimoires") && smmDCGluttonyBuyReady();
 }
 boolean smmDCAskTrial() { return smmDGet(kSmmDCTrialKey) == "" && smmDCLWanted(); }
 
+string smmDCGluttonyMallText(int mallPrice) {
+	return mallPrice > 0 ? ("mall " + mallPrice) : "mall unavailable";
+}
+
 string smmDCAskReady() {
-	if (!smmDCAskGrimoire() && !smmDCAskTrial()) return "nothing to ask today";
+	if (!smmDCAskGrimoire() && !smmDCAskBuyGluttony() && !smmDCAskTrial()) return "nothing to ask today";
 	return "";
 }
 
-boolean smmDCAskDone() { return !smmDCAskGrimoire() && !smmDCAskTrial(); }
+boolean smmDCAskDone() { return !smmDCAskGrimoire() && !smmDCAskBuyGluttony() && !smmDCAskTrial(); }
 
 void smmDCAsk() {
 	if (smmDCAskGrimoire()) {
 		buffer okBooks;
-		foreach i, book in smmDCGrimoiresToRead() {
+		foreach i, book in smmDCGrimoiresToAsk() {
 			item it = smmDCItem(book);
 			boolean yes = smmConfirm("smmDaily: read " + book + " copy #1 now for its non-negotiable skill? A copy sells for about "
 				+ smmDCValue(it).to_int() + " Meat (no answer in a minute is no).", false);
@@ -866,6 +890,15 @@ void smmDCAsk() {
 			smmDLog("ask.crimbo", "NOTE", "read " + book + ": " + (yes ? "yes" : "no"));
 		}
 		smmDSet(kSmmDCGrimoiresOkKey, length(okBooks) > 0 ? okBooks.to_string() : "false");
+	}
+	if (smmDCAskBuyGluttony()) {
+		item amethyst = smmDCItem("Hell amethyst");
+		item book = smmDCItem("Grimoire of Gluttony");
+		int gemCost = (kSmmDCGluttonyAmethysts * max(smmDCValue(amethyst), mall_price(amethyst).to_float())).to_int();
+		boolean yes = smmConfirm("smmDaily: craft and read Grimoire of Gluttony copy #1 for 1,000 spare Hell amethysts (about "
+			+ gemCost + " Meat vs " + smmDCGluttonyMallText(mall_price(book)) + ") to learn Gluttony Enthusiast? (no answer in a minute is no).", false);
+		smmDSet(kSmmDCBuyGluttonyKey, yes ? "true" : "false");
+		smmDLog("ask.crimbo", "NOTE", "craft+read Grimoire of Gluttony (1,000 amethysts): " + (yes ? "yes" : "no"));
 	}
 	if (smmDCAskTrial()) {
 		if (smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch()) {

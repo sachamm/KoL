@@ -2,6 +2,26 @@ import <smmDailyTasks.ash>
 int checks;
 int failures;
 void check(boolean ok, string why) { checks++; if (!ok) { failures++; print("FAIL: " + why); } }
+
+int testGrimoireRunnerCalls;
+boolean testGrimoireFenceActiveInTask;
+boolean testGrimoireAutoBuyOffInTask;
+boolean testGrimoireExternalFenceInTask;
+string testGrimoireBlockInTask;
+boolean testGrimoireActionableInTask;
+boolean testGrimoireOtherTaskFencedInTask;
+string testGrimoireProbeReady() { return ""; }
+boolean testGrimoireProbeDone() { return false; }
+void testGrimoireProbeRun() {
+	testGrimoireRunnerCalls += 1;
+	testGrimoireFenceActiveInTask = smmDGet("smm.daily.buyFence") != "";
+	testGrimoireAutoBuyOffInTask = smmDGet("autoSatisfyWithMall") == "false" && smmDGet("autoBuyPriceLimit") == "-1";
+	testGrimoireExternalFenceInTask = smmDCGluttonyBuyFenced();
+	testGrimoireBlockInTask = smmDCGluttonyBuyBlockNow(true);
+	testGrimoireActionableInTask = smmDCGluttonyBuyActionable(true);
+	testGrimoireOtherTaskFencedInTask = smmDBuyFenceExternalFor("other.task");
+}
+
 void main() {
 	// chicken vapor: 5 adventures at 4,500 are worth 22,500
 	float [string] costs;
@@ -359,6 +379,177 @@ void main() {
 	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "off" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "legacy smm.daily.task.crimbo.shop=off opt-out carries over to split shop tasks");
 	smmDSet("smm.daily.task.crimbo.shop.early", "on");
 	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "on" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "explicit split task mode overrides legacy crimbo.shop fallback");
+	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
+	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");
+	check(smmDCGluttonyBuyEligible(true, false, 0, 1000, 775.0, 1000000), "Gluttony buy eligible when skill unknown, 0 held, >= 1,000 spare amethysts, and 1000*val <= mall");
+	check(!smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, 0) && !smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, -1), "Gluttony buy refuses when mall quote is unavailable (<= 0)");
+	check(!smmDCGluttonyBuyEligible(false, false, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when KoLmafia does not know item/skill");
+	check(!smmDCGluttonyBuyEligible(true, true, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when Gluttony Enthusiast is already known");
+	check(!smmDCGluttonyBuyEligible(true, false, 1, 1000, 775.0, 1000000), "Gluttony buy refuses when copy #1 is already available (in inventory/storage/closet)");
+	check(!smmDCGluttonyBuyEligible(true, false, 999, 999, 775.0, 1000000) && !smmDCGluttonyBuyEligible(true, false, 0, 999, 775.0, 1000000), "Gluttony buy refuses under 1,000 spare amethysts above Museum/gem reserve");
+	check(!smmDCGluttonyBuyEligible(true, false, 0, 1000, 1001.0, 1000000), "Gluttony buy refuses when 1,000 amethysts cost more than mall");
+	check(!smmDCGluttonyBuyEligible(true, false, 0, 1000, 0.0, 1000000), "Gluttony buy refuses without positive amethyst valuation");
+	// Stored copies with auto-retrieval disabled (available_amount == 0) still block purchase
+	check(smmDCOwnedReadableCopiesFrom(0, 1, 0, 0) == 1 && smmDCOwnedReadableCopiesFrom(0, 0, 1, 0) == 1 && smmDCOwnedReadableCopiesFrom(0, 0, 0, 0) == 0,
+		"smmDCOwnedReadableCopiesFrom detects closet and storage copies even when available_amount is 0");
+	check(!smmDCGluttonyBuyEligible(true, false, smmDCOwnedReadableCopiesFrom(0, 1, 0, 0), 1200, 775.0, 1000000),
+		"closeted unread copy blocks Gluttony buy even with retrieval disabled");
+	// Recipe currency & exact 1,000-amethyst cost verification
+	int [item] exactRecipe = {$item[seal tooth]: 1000};
+	int [item] wrongPrice = {$item[seal tooth]: 1500};
+	int [item] wrongCurrency = {$item[spices]: 1000};
+	int [item] multiCurrency = {$item[seal tooth]: 1000, $item[spices]: 1};
+	int [item] emptyRecipe;
+	check(smmDCGluttonyRecipeMatches(exactRecipe, $item[seal tooth], 1000), "exact single-currency 1,000 recipe passes");
+	check(!smmDCGluttonyRecipeMatches(wrongPrice, $item[seal tooth], 1000), "changed price (1,500) fails closed");
+	check(!smmDCGluttonyRecipeMatches(wrongCurrency, $item[seal tooth], 1000), "unexpected currency fails closed");
+	check(!smmDCGluttonyRecipeMatches(multiCurrency, $item[seal tooth], 1000) && !smmDCGluttonyRecipeMatches(emptyRecipe, $item[seal tooth], 1000), "multi-currency or unknown recipe fails closed");
+	check(smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 500) && !smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 499) && !smmDCGluttonyPurchaseVerified(true, 0, 1, 1500, 501),
+		"post-purchase verification requires exact +1 book and exact 1,000-amethyst spend");
+	check(!smmDCShouldReadAfterGluttonyBuy(true, false) && smmDCShouldReadAfterGluttonyBuy(true, true) && smmDCShouldReadAfterGluttonyBuy(false, false),
+		"failed Gluttony purchase verification halts before irreversible book consumption");
+	// Blocked purchase lifecycle under buy fence / dry run: reading another book does NOT prematurely mark crimbo.grimoires done
+	check(smmDCGluttonyBuyBlockFrom(true, true, false).contains_text("buy fence")
+		&& smmDCGluttonyBuyBlockFrom(true, false, true).contains_text("dry run")
+		&& smmDCGluttonyBuyBlockFrom(true, false, false) == ""
+		&& smmDCGluttonyBuyBlockFrom(false, true, true) == "",
+		"blocked Gluttony purchase reports explicit fence/dry-run reason cleanly");
+	check(!smmDCGrimoiresDoneFrom(1, true) && !smmDCGrimoiresDoneFrom(0, true) && smmDCGrimoiresDoneFrom(0, false),
+		"outstanding approved Gluttony purchase keeps task incomplete after reading another book so it retries once fence/dry-run clears");
+	check(smmDCGluttonyMallText(1000000) == "mall 1000000" && smmDCGluttonyMallText(0) == "mall unavailable" && smmDCGluttonyMallText(-1) == "mall unavailable",
+		"Gluttony prompt formats non-positive mall prices as unavailable");
+
+	// Regression: normal smmdaily runner installs nobuy fence for crimbo.grimoires, yet allows its approved Gluttony coinmaster craft while blocking external fences
+	int gIdx = smmDTaskIndex["crimbo.grimoires"];
+	string savedReadyFn = smmDTasks[gIdx].ready_fn;
+	string savedDoneFn = smmDTasks[gIdx].done_fn;
+	string savedDoFn = smmDTasks[gIdx].do_fn;
+	string savedJournal = smmDJournalOverride;
+	string savedEpoch = smmDTestEpoch;
+	string savedPreflight = smmDTestPreflightProblem;
+	string savedHookStart = smmDHookRunStart;
+	string savedHookEnd = smmDHookRunEnd;
+	string savedHookBefore = smmDHookBeforeTask;
+	string savedHookInt = smmDHookInterrupted;
+	try {
+		smmDJournalOverride = "smm-daily-crimbo-test.txt";
+		smmDTestEpoch = "20991220:0:999";
+		smmDTestPreflightProblem = "";
+		smmDHookRunStart = "";
+		smmDHookRunEnd = "";
+		smmDHookBeforeTask = "";
+		smmDHookInterrupted = "";
+		smmDJournalLoaded = false;
+		smmDJournalEpoch = "";
+		clear(smmDJournal);
+		map_to_file(smmDJournal, smmDJournalOverride);
+		map_to_file(smmDJournal, smmDJournalArchiveFile(smmDTestEpoch));
+		clear(smmDTestProps);
+		smmDSet("smm.daily.profile", "plan");
+		smmDSet("smm.daily.runner", "true");
+		smmDSet("smm.daily.dryRun", "false");
+		smmDSet("autoSatisfyWithMall", "true");
+		smmDSet("autoSatisfyWithNPCs", "true");
+		smmDSet("autoSatisfyWithCoinmasters", "true");
+		smmDSet("autoBuyPriceLimit", "20000");
+		smmDTasks[gIdx].ready_fn = "testGrimoireProbeReady";
+		smmDTasks[gIdx].done_fn = "testGrimoireProbeDone";
+		smmDTasks[gIdx].do_fn = "testGrimoireProbeRun";
+		testGrimoireRunnerCalls = 0;
+		smmDRun("crimbo.grimoires");
+		check(smmDTasks[gIdx].nobuy && testGrimoireRunnerCalls == 1, "crimbo.grimoires retains nobuy and executes under normal smmdaily runner");
+		check(testGrimoireFenceActiveInTask && testGrimoireAutoBuyOffInTask && testGrimoireOtherTaskFencedInTask,
+			"normal runner keeps Meat auto-buy and generic buyFence active inside crimbo.grimoires");
+		check(!testGrimoireExternalFenceInTask && testGrimoireBlockInTask == "" && testGrimoireActionableInTask,
+			"approved Gluttony coinmaster purchase is not blocked by crimbo.grimoires's own runner nobuy fence");
+		check(smmDGet("smm.daily.buyFence") == "" && smmDBuyFenceTask == "", "runner clears buy fence after crimbo.grimoires finishes");
+
+		// External buy fence set before task invocation still blocks Gluttony purchase and is preserved
+		smmDSet("smm.daily.buyFence", "external-fence");
+		testGrimoireRunnerCalls = 0;
+		smmDRunTask(smmDTasks[gIdx]);
+		check(testGrimoireRunnerCalls == 1 && testGrimoireExternalFenceInTask && testGrimoireBlockInTask.contains_text("buy fence") && !testGrimoireActionableInTask,
+			"external buy fence still blocks Gluttony purchase inside crimbo.grimoires");
+		check(smmDGet("smm.daily.buyFence") == "external-fence", "external buy fence is preserved after task returns");
+		smmDSet("smm.daily.buyFence", "");
+	} finally {
+		clear(smmDJournal);
+		map_to_file(smmDJournal, smmDJournalOverride);
+		map_to_file(smmDJournal, smmDJournalArchiveFile(smmDTestEpoch));
+		smmDTasks[gIdx].ready_fn = savedReadyFn;
+		smmDTasks[gIdx].done_fn = savedDoneFn;
+		smmDTasks[gIdx].do_fn = savedDoFn;
+		smmDJournalOverride = savedJournal;
+		smmDTestEpoch = savedEpoch;
+		smmDTestPreflightProblem = savedPreflight;
+		smmDHookRunStart = savedHookStart;
+		smmDHookRunEnd = savedHookEnd;
+		smmDHookBeforeTask = savedHookBefore;
+		smmDHookInterrupted = savedHookInt;
+		smmDJournalLoaded = false;
+		smmDJournalEpoch = "";
+		smmDBuyFenceTask = "";
+	}
+	check(smmDTasks[gIdx].ready_fn == "smmDCGrimoiresReady" && smmDTasks[gIdx].done_fn == "smmDCGrimoiresDone" && smmDTasks[gIdx].do_fn == "smmDCReadGrimoires",
+		"runner fixture restores crimbo.grimoires callback fields cleanly");
+
+	// Post-failure state persistence & later-drop grimoire prompting (separate purchase-derived read approval)
+	clear(smmDTestProps);
+	smmDSet("smm.daily.profile", "plan");
+	smmDSet(kSmmDCBuyGluttonyKey, "true");
+	smmDSet(kSmmDCGrimoiresOkKey, "");
+	check(smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), true, true, 1),
+		"approving Gluttony buy does not populate _smm.daily.crimboGrimoiresOk, so later unread grimoire drops still prompt");
+	check(!smmDCSettleGluttonyPurchase(false), "failed purchase verification settles false");
+	check(smmDGet(kSmmDCBuyGluttonyKey) == "false" && smmDGet(kSmmDCGrimoiresOkKey) == ""
+		&& !smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
+		&& smmDCGrimoiresReadyFrom(true, "Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey)) != "",
+		"failed Gluttony verification revokes buy approval (no retry) and never auto-approves reading on subsequent same-day runs");
+	check(smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), true, true, 1),
+		"after a failed Gluttony craft, unread copies still require explicit ask.crimbo approval");
+	// Verified purchase followed by a different unread grimoire drop later that day still prompts for the new drop
+	smmDSet(kSmmDCBuyGluttonyKey, "true");
+	smmDSet(kSmmDCGrimoiresOkKey, "");
+	check(smmDCSettleGluttonyPurchase(true) && smmDGet(kSmmDCBuyGluttonyKey) == "verified" && smmDGet(kSmmDCGrimoiresOkKey) == "",
+		"verified Gluttony purchase records purchase-derived approval separately without populating _smm.daily.crimboGrimoiresOk");
+	check(smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
+		&& !smmDCGrimoireReadApproved("Grimoire of Wrath", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey)),
+		"verified Gluttony purchase authorizes reading only Grimoire of Gluttony");
+	string [int] laterDrops = {0: "Grimoire of Gluttony", 1: "Grimoire of Wrath"};
+	string [int] askLater = smmDCGrimoiresToAskFrom(laterDrops, smmDGet(kSmmDCBuyGluttonyKey));
+	check(count(askLater) == 1 && askLater[0] == "Grimoire of Wrath"
+		&& smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), true, true, count(askLater)),
+		"after a verified Gluttony purchase, a different unread grimoire dropped later that day still triggers ask.crimbo prompting (while verified Gluttony is not re-asked)");
+	string [int] gluttonyOnly = {0: "Grimoire of Gluttony"};
+	check(count(smmDCGrimoiresToAskFrom(gluttonyOnly, "verified")) == 0 && count(smmDCGrimoiresToAskFrom(gluttonyOnly, "false")) == 1,
+		"verified Gluttony copy is not re-asked on retry, whereas an unverified copy still asks");
+	// Verified purchase preserves existing ordinary approvals and respects prior "false" refusal of other books
+	smmDSet(kSmmDCBuyGluttonyKey, "true");
+	smmDSet(kSmmDCGrimoiresOkKey, "Grimoire of Wrath");
+	check(smmDCSettleGluttonyPurchase(true) && smmDGet(kSmmDCBuyGluttonyKey) == "verified"
+		&& smmDCGrimoireReadApproved("Grimoire of Wrath", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
+		&& smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey)),
+		"verified Gluttony purchase authorizes both Gluttony and previously approved other grimoires");
+	smmDSet(kSmmDCBuyGluttonyKey, "true");
+	smmDSet(kSmmDCGrimoiresOkKey, "false");
+	check(smmDCSettleGluttonyPurchase(true) && smmDGet(kSmmDCGrimoiresOkKey) == "false"
+		&& smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
+		&& !smmDCGrimoireReadApproved("Grimoire of Wrath", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey)),
+		"verified Gluttony purchase after declining other grimoires authorizes only Grimoire of Gluttony");
+	smmDSet(kSmmDCBuyGluttonyKey, "true");
+	smmDSet(kSmmDCGrimoiresOkKey, "Grimoire of Wrath");
+	check(!smmDCSettleGluttonyPurchase(false) && smmDGet(kSmmDCBuyGluttonyKey) == "false"
+		&& smmDGet(kSmmDCGrimoiresOkKey) == "Grimoire of Wrath"
+		&& !smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey)),
+		"failed Gluttony purchase revokes buy approval without disturbing already-approved other grimoires");
+	// Interrupted purchase (abort during buy() before settlement): pre-buy clear prevents retry and never grants read approval
+	smmDSet(kSmmDCBuyGluttonyKey, "true");
+	smmDSet(kSmmDCGrimoiresOkKey, "");
+	smmDCBeginGluttonyPurchase();
+	check(smmDGet(kSmmDCBuyGluttonyKey) == "false" && smmDGet(kSmmDCGrimoiresOkKey) == ""
+		&& !smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
+		&& !smmDCGluttonyBuyApproved(),
+		"pre-buy approval consumption ensures an interrupted/aborted buy() never retries or auto-reads Gluttony");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");
