@@ -649,10 +649,8 @@ int smmDCLEffectHpScore() {
 	return total;
 }
 
-// Outfit-independent owned HP/Muscle gear capability (deduplicated across
-// inventory and equipped character slots so checkpoint outfit swaps keep the
-// score identical while acquiring new HP/Muscle gear strictly raises it).
-int smmDCLOwnedHpGearScore() {
+// Deduplicated owned non-familiar equipment set (invariant across checkpoint swaps).
+boolean [item] smmDCLOwnedEquipSet() {
 	boolean [item] seen;
 	foreach it, qty in get_inventory() {
 		slot sl = to_slot(it);
@@ -663,8 +661,23 @@ int smmDCLOwnedHpGearScore() {
 		item eq = equipped_item(sl);
 		if (eq != $item[none] && to_slot(eq) != $slot[none]) seen[eq] = true;
 	}
+	return seen;
+}
+
+int smmDCLOwnedResGearScore(string elem) {
+	if (elem == "" || elem == "physical") return 0;
+	string mod = elem + " Resistance";
 	int total = 0;
-	foreach it in seen {
+	foreach it in smmDCLOwnedEquipSet() total += max(0, numeric_modifier(it, mod).to_int());
+	return total;
+}
+
+int smmDCLResCapabilityFrom(int effRes, int gearRes) { return effRes + gearRes; }
+int smmDCLResCapabilityScore(string elem) { return smmDCLResCapabilityFrom(smmDCLEffectResistance(elem), smmDCLOwnedResGearScore(elem)); }
+
+int smmDCLOwnedHpGearScore() {
+	int total = 0;
+	foreach it in smmDCLOwnedEquipSet() {
 		total += max(0, numeric_modifier(it, "Maximum HP").to_int());
 		total += 10 * max(0, numeric_modifier(it, "Maximum HP Percent").to_int());
 		total += 10 * max(0, numeric_modifier(it, "Muscle").to_int());
@@ -751,7 +764,7 @@ boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] 
 		string [int] p = split_string(reason, ";");
 		string elem = (count(p) >= 2 && (p[0] == "res" || p[0] == "short")) ? p[1] : "";
 		int curRes = elem != "" ? numeric_modifier(elem + " Resistance").to_int() : 0;
-		int curEffRes = elem != "" ? smmDCLEffectResistance(elem) : 0;
+		int curEffRes = elem != "" ? smmDCLResCapabilityScore(elem) : 0;
 		int curEffHp = reason.starts_with("hp;") ? smmDCLHpCapabilityScore() : 0;
 		if (smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp)) return true;
 	}
@@ -1768,7 +1781,7 @@ boolean smmDCLConfirmedSpentPage(string page) {
 }
 
 // Compact page fingerprint (<= 120 char snippet) for non-collected pile skips.
-string smmDCLPileFingerprint(string page, boolean opened, int choiceId, string optsText, int need, float have, float distance) {
+string smmDCLPileFingerprint(string page, boolean opened, int choiceId, string optsText, int need, float have, float distance, int estNeed) {
 	string snippet = "";
 	matcher reqM = create_matcher("(?i)([^<>\\r\\n]{0,60}requires[^<>\\r\\n]{0,60})", page);
 	if (reqM.find()) snippet = reqM.group(1);
@@ -1781,22 +1794,30 @@ string smmDCLPileFingerprint(string page, boolean opened, int choiceId, string o
 	string cleanOpts = replace_all(create_matcher("^\\s+|\\s+$", optsText), "");
 	if (length(snippet) > 120) snippet = substring(snippet, 0, 120);
 	return "choice=" + choiceId + " opened=" + opened + " opts=[" + cleanOpts + "] need=" + need
+		+ (need == 0 && estNeed > 0 ? " estNeed=" + estNeed : "")
 		+ " have=" + have.to_int() + " dist=" + distance.to_int() + " fam=" + my_familiar()
 		+ (snippet != "" ? " text=\"" + snippet + "\"" : "");
 }
+string smmDCLPileFingerprint(string page, boolean opened, int choiceId, string optsText, int need, float have, float distance) {
+	return smmDCLPileFingerprint(page, opened, choiceId, optsText, need, have, distance, 0);
+}
 
 // Centralized 5-state pile outcome classification (Workstream B.1).
-// Combat/choice/Beaten-Up/low-HP soft-stop ("unsafe") takes precedence over
+// Combat/open-choice/Beaten-Up/low-HP soft-stop ("unsafe") takes precedence over
 // ordinary deferral.
 string smmDCLClassifyPile(string page, boolean opened, int choiceId, string optsText,
-		int need, float have, int acquiredCount, int curRound, boolean beatenUp, int hp, int hpFloor) {
-	if (curRound != 0 || beatenUp || (hpFloor > 0 && hp < hpFloor)) return "unsafe";
+		int need, float have, int acquiredCount, int curRound, boolean beatenUp, int hp, int hpFloor, boolean postChoiceOpen) {
+	if (curRound != 0 || postChoiceOpen || beatenUp || (hpFloor > 0 && hp < hpFloor)) return "unsafe";
 	if (acquiredCount > 0) return "collected";
 	if (need > 0 && have < need) return "resistance_short";
 	if (opened && choiceId == 1652 && need > 0 && !create_matcher("(?i)\\bpick them up\\b", optsText).find())
 		return "resistance_short";
 	if (smmDCLConfirmedSpentPage(page)) return "confirmed_spent";
 	return "unknown";
+}
+string smmDCLClassifyPile(string page, boolean opened, int choiceId, string optsText,
+		int need, float have, int acquiredCount, int curRound, boolean beatenUp, int hp, int hpFloor) {
+	return smmDCLClassifyPile(page, opened, choiceId, optsText, need, have, acquiredCount, curRound, beatenUp, hp, hpFloor, false);
 }
 
 // Picks up one gem pile or mines the Giant Vein (#374, Workstream B.1/B.2).
@@ -1817,6 +1838,7 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	string optsText = optsBuf.to_string();
 	// Unconditional parse of resistance need regardless of opened state.
 	int need = smmDCLPileNeed(first);
+	int estNeed = pile.giant ? 0 : smmDCLPileRequiredRes(pile.distance, need);
 	float have = numeric_modifier(pile.element + " Resistance");
 	turn.elemRes = have.to_int();
 	if (opened && !(need > 0 && have < need)) {
@@ -1836,7 +1858,7 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	foreach name, qty in got acquiredCount += qty;
 	boolean looted = picked && acquiredCount > 0;
 	string outcome = smmDCLClassifyPile(first + "\n" + page, opened, choiceId, optsText, need, have,
-		looted ? acquiredCount : 0, current_round(), have_effect($effect[Beaten Up]) > 0, my_hp(), hpFloor);
+		looted ? acquiredCount : 0, current_round(), have_effect($effect[Beaten Up]) > 0, my_hp(), hpFloor, handling_choice());
 	boolean isShort = outcome == "resistance_short";
 	if (isShort) {
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
@@ -1860,7 +1882,7 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	} else if (outcome == "resistance_short") {
 		// Positively establishing resistance_short supersedes any exhausted unknown record.
 		smmDCLClearUnknown(pile.pos);
-		smmDCLDeferPos(pile.pos, smmDCLFormatResDefer(pile.element, need, have.to_int(), smmDCLEffectResistance(pile.element)));
+		smmDCLDeferPos(pile.pos, smmDCLFormatResDefer(pile.element, need, have.to_int(), smmDCLResCapabilityScore(pile.element)));
 	} else {
 		smmDCLMarkUnknown(pile.pos, smmDCLMapRevNow(), 0);
 	}
@@ -1869,7 +1891,7 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 			+ " at " + pile.pos + " (distance " + pile.distance.to_int() + "): " + turn.items);
 	} else {
 		smmDLog("crimbo.labyrinth", "NOTE", "pile outcome=" + outcome + " at " + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
-			+ " " + pile.pos + " (" + smmDCLPileFingerprint(first, opened, choiceId, optsText, need, have, pile.distance) + ")");
+			+ " " + pile.pos + " (" + smmDCLPileFingerprint(first, opened, choiceId, optsText, need, have, pile.distance, estNeed) + ")");
 	}
 	return outcome;
 }
@@ -2092,7 +2114,7 @@ void smmDCLabyrinth() {
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
 		if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
 			int refHave = (shortHaveByKey contains shortKey) ? shortHaveByKey[shortKey] : numeric_modifier(pile.element + " Resistance").to_int();
-			smmDCLDeferPos(pile.pos, smmDCLFormatShortDefer(pile.element, refHave, smmDCLEffectResistance(pile.element)));
+			smmDCLDeferPos(pile.pos, smmDCLFormatShortDefer(pile.element, refHave, smmDCLResCapabilityScore(pile.element)));
 			continue;
 		}
 		// a Giant Vein asks for no resistance ("Take a Bunch", 2026-12-18)

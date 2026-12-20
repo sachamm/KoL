@@ -3902,33 +3902,15 @@ boolean smmDietShouldKeepCapacityGear(boolean wore, boolean lockActive, boolean 
 	return (wore || lockActive) && !actuallyOverdrunk;
 }
 
-// Stage 2 atomic finish-preflight acquisition result and offline test seam.
-record SmmDietStage2Result {
-	string error;
-	int recordedSpent;
-	boolean readyToConsume;
-};
+record SmmDietStage2Result { string error; int recordedSpent; boolean readyToConsume; };
+boolean smmDietStage2TestMode; string smmDietStage2TestBuyFn; int smmDietStage2TestMeat;
+int [item] smmDietStage2TestTotal; int [item] smmDietStage2TestInv; int [item] smmDietStage2TestAvail;
+int [item] smmDietStage2TestReserved; float [item] smmDietStage2TestAvg; int [item] smmDietStage2TestMall;
+int [item] smmDietStage2TestNpc; int smmDietStage2TestSpLeft; boolean smmDietStage2TestSpAccess;
+string [string] smmDietStage2TestProps; boolean smmDietStage2TestInterrupted;
 
-boolean smmDietStage2TestMode;
-string smmDietStage2TestBuyFn;
-int smmDietStage2TestMeat;
-int [item] smmDietStage2TestTotal;
-int [item] smmDietStage2TestInv;
-int [item] smmDietStage2TestAvail;
-int [item] smmDietStage2TestReserved;
-float [item] smmDietStage2TestAvg;
-int [item] smmDietStage2TestMall;
-int [item] smmDietStage2TestNpc;
-int smmDietStage2TestSpLeft;
-boolean smmDietStage2TestSpAccess;
-string [string] smmDietStage2TestProps;
-boolean smmDietStage2TestInterrupted;
-
-string smmDietS2Prop(string key) { return smmDietStage2TestMode ? smmDietStage2TestProps[key] : get_property(key); }
-void smmDietS2SetProp(string key, string value) {
-	if (smmDietStage2TestMode) smmDietStage2TestProps[key] = value;
-	else set_property(key, value);
-}
+string smmDietS2Prop(string k) { return smmDietStage2TestMode ? smmDietStage2TestProps[k] : get_property(k); }
+void smmDietS2SetProp(string k, string v) { if (smmDietStage2TestMode) smmDietStage2TestProps[k] = v; else set_property(k, v); }
 int smmDietS2MeatNow() { return smmDietStage2TestMode ? smmDietStage2TestMeat : my_meat(); }
 int smmDietS2TotalOwned(item it) { return smmDietStage2TestMode ? smmDietStage2TestTotal[it] : smmDietTotalOwnedCopies(it); }
 int smmDietS2Inv(item it) { return smmDietStage2TestMode ? smmDietStage2TestInv[it] : item_amount(it); }
@@ -3937,34 +3919,15 @@ int smmDietS2Reserved(item it) { return smmDietStage2TestMode ? smmDietStage2Tes
 float smmDietS2Avg(item it) { return smmDietStage2TestMode ? smmDietStage2TestAvg[it] : smmDietAverageSalePrice(it); }
 int smmDietS2Mall(item it) { return smmDietStage2TestMode ? smmDietStage2TestMall[it] : mall_price(it); }
 int smmDietS2Npc(item it) { return smmDietStage2TestMode ? smmDietStage2TestNpc[it] : npc_price(it); }
-
-int smmDietS2FreshCredit(string epoch, item it) {
-	if (!smmDietStage2TestMode) return smmDietPersistedFreshCreditOf(it);
-	int [int] credits = smmDietParseEpochIntMap(smmDietS2Prop(kSmmDietFreshCreditsKey), epoch);
-	return credits[it.to_int()];
+int smmDietS2FreshCredit(string ep, item it) { return !smmDietStage2TestMode ? smmDietPersistedFreshCreditOf(it) : smmDietParseEpochIntMap(smmDietS2Prop(kSmmDietFreshCreditsKey), ep)[it.to_int()]; }
+void smmDietS2SetFreshCredit(string ep, item it, int qty) {
+	if (!smmDietStage2TestMode) { smmDietSetPersistedFreshCredit(it, qty); return; }
+	int [int] c = smmDietParseEpochIntMap(smmDietS2Prop(kSmmDietFreshCreditsKey), ep);
+	if (qty > 0) c[it.to_int()] = qty; else remove c[it.to_int()];
+	smmDietS2SetProp(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(ep, c));
 }
-
-void smmDietS2SetFreshCredit(string epoch, item it, int qty) {
-	if (!smmDietStage2TestMode) {
-		smmDietSetPersistedFreshCredit(it, qty);
-		return;
-	}
-	int [int] credits = smmDietParseEpochIntMap(smmDietS2Prop(kSmmDietFreshCreditsKey), epoch);
-	if (qty > 0) credits[it.to_int()] = qty;
-	else remove credits[it.to_int()];
-	smmDietS2SetProp(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(epoch, credits));
-}
-
-void smmDietS2NoteSpend(string key, int paid) {
-	if (paid <= 0) return;
-	if (smmDietStage2TestMode) smmDietS2SetProp(key, to_string(smmDietS2Prop(key).to_int() + paid));
-	else smmDietNoteSpend(key, paid);
-}
-
-int smmDietS2Buy(int qty, item it, int cap) {
-	if (!smmDietStage2TestMode) return buy(qty, it, cap);
-	return call int smmDietStage2TestBuyFn(qty, it, cap);
-}
+void smmDietS2NoteSpend(string k, int paid) { if (paid <= 0) return; if (smmDietStage2TestMode) smmDietS2SetProp(k, to_string(smmDietS2Prop(k).to_int() + paid)); else smmDietNoteSpend(k, paid); }
+int smmDietS2Buy(int qty, item it, int cap) { return !smmDietStage2TestMode ? buy(qty, it, cap) : call int smmDietStage2TestBuyFn(qty, it, cap); }
 
 boolean smmDietStage2AcquireOne(item it, int reqQty, int cap, string epoch, SmmDietStage2Result res) {
 	int preRes = smmDietS2Reserved(it);
@@ -3999,12 +3962,15 @@ boolean smmDietStage2AcquireOne(item it, int reqQty, int cap, string epoch, SmmD
 
 // Stage 2 atomic acquisition preflight for finish: verify owned spares and
 // acquire full needBuy/needNpc BEFORE Sweat, Stooper, capacity gear, or Phase 1-3 consumption.
-SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings, string epoch, boolean fenced, string spareFn) {
-	SmmDietStage2Result res = new SmmDietStage2Result();
+// Populates caller-owned res in place so res.recordedSpent stays accurate on mid-buy abort.
+SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings, string epoch, boolean fenced, string spareFn, SmmDietStage2Result res) {
 	smmDietStage2TestInterrupted = false;
 	string ownedErr = smmDietVerifyOwnedSpares(plan, settings, kSmmDietLastPhase, spareFn);
 	if (ownedErr != "") { res.error = ownedErr; return res; }
-	foreach it, reqQty in smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn) {
+	// Snapshot both purchase maps before buying so mall buys never mask shared NPC needs.
+	int [item] needBuy = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn);
+	int [item] needNpc = smmDietTerminalNeedNpc(plan, kSmmDietLastPhase, spareFn);
+	foreach it, reqQty in needBuy {
 		if (reqQty <= 0) continue;
 		if (fenced) { res.error = "buy_fence_active:" + it.name; return res; }
 		float avg = smmDietS2Avg(it);
@@ -4014,7 +3980,7 @@ SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings,
 		if (cap <= 0) { res.error = (avg <= 0 ? "unverified_price:" : "budget_exhausted:") + it.name; return res; }
 		if (!smmDietStage2AcquireOne(it, reqQty, cap, epoch, res)) return res;
 	}
-	foreach it, reqQty in smmDietTerminalNeedNpc(plan, kSmmDietLastPhase, spareFn) {
+	foreach it, reqQty in needNpc {
 		if (reqQty <= 0) continue;
 		if (fenced) { res.error = "buy_fence_active:" + it.name; return res; }
 		int npc = smmDietS2Npc(it);
@@ -4033,6 +3999,10 @@ SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings,
 	if (spErr != "") { res.error = spErr; return res; }
 	res.readyToConsume = true;
 	return res;
+}
+
+SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings, string epoch, boolean fenced, string spareFn) {
+	return smmDietStage2Preflight(plan, settings, epoch, fenced, spareFn, new SmmDietStage2Result());
 }
 
 // Carry out phases 1 to lastPhase (1 execute, 2 turngen, 4 finish), with anything earlier left over.
@@ -4107,7 +4077,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	}
 
 	int startMeat = my_meat();
-	int recordedSpent = 0;
+	SmmDietStage2Result stage2 = new SmmDietStage2Result();
 	int startAdv = my_adventures();
 	smmDietMeatAtStart = startMeat;
 	string [int] log;
@@ -4121,8 +4091,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	smmDietSkipped = 0;
 	try {
 		if (finish) {
-			SmmDietStage2Result stage2 = smmDietStage2Preflight(plan, settings, smmDietEpochNow(), smmDietPref("smm.daily.buyFence") != "", "smmDietSpareLive");
-			recordedSpent += stage2.recordedSpent;
+			smmDietStage2Preflight(plan, settings, smmDietEpochNow(), smmDietPref("smm.daily.buyFence") != "", "smmDietSpareLive", stage2);
 			if (!stage2.readyToConsume) error = stage2.error != "" ? stage2.error : "preflight_failed";
 		}
 		if (error == "") {
@@ -4150,7 +4119,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 			actuallyOverdrunk = my_inebriety() > inebriety_limit();
 		}
 	} finally {
-		smmDietNoteSpend("_smm.diet.spent", max(0, (startMeat - my_meat()) - recordedSpent));  // against the day's diet budget
+		smmDietNoteSpend("_smm.diet.spent", max(0, (startMeat - my_meat()) - stage2.recordedSpent));  // against the day's diet budget
 		actuallyOverdrunk = my_inebriety() > inebriety_limit();
 		boolean lockActive = get_property(kSmmDietCapacityLockKey) == smmDietEpochNow();
 		// Stopped before a verified overdrink: taking the gear or Stooper off

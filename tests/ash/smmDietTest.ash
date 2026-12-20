@@ -1569,6 +1569,31 @@ void testNightcapPreflightAndMuseumCredits() {
 	SmmDietStage2Result rOk = smmDietStage2Preflight(s2Plan, termSettings, ep, false, "spareCustom");
 	check(rOk.readyToConsume && rOk.error == "" && rOk.recordedSpent == 40 && testS2BuyCalls[itA] == cA && testS2BuyCalls[itB] == cB && testS2BuyCalls[itNpc] == 1,
 		"post-reconcile restart buys only NPC with zero double-buy and unlocks consumption");
+	// Caller-owned stage2.recordedSpent updates immediately after buy #1 before buy #2 interrupts
+	clear(testCustomSpares); clear(smmDietStage2TestProps); clear(testS2BuyCalls);
+	smmDietStage2TestMeat = 100000; smmDietMeatAtStart = 100000; smmDietBudgetRoom = 50000.0;
+	smmDietStage2TestTotal[itA] = 5; smmDietStage2TestInv[itA] = 0; smmDietStage2TestAvail[itA] = 5;
+	smmDietStage2TestTotal[itB] = 3; smmDietStage2TestInv[itB] = 0; smmDietStage2TestAvail[itB] = 3;
+	testS2FillLimit[itA] = 2; testS2FillLimit[itB] = 2; testS2InterruptOn = itB;
+	SmmDietStage2Result rAbort = new SmmDietStage2Result();
+	smmDietStage2Preflight(s2Plan, termSettings, ep, false, "spareCustom", rAbort);
+	check(!rAbort.readyToConsume && rAbort.recordedSpent == 20000 && (100000 - smmDietStage2TestMeat) - rAbort.recordedSpent == 20000,
+		"caller-owned recordedSpent tracks buy #1 before buy #2 abort (no double-count in finally)");
+	// Mixed-source shared ingredient: mall + NPC maps snapshotted before buying so mall buy never masks NPC need
+	clear(dietConsumables); clear(testCustomSpares); clear(smmDietStage2TestProps); clear(testS2BuyCalls);
+	DietItem mCook = toy(itNpc.name, 1, "food", 1, 0, 0, 10); // planned 10 < npc 40 -> mall branch
+	DietItem sMix = toySynthItem(itA.name, itNpc.name, 100, 40, true, false, 1); // synthPriceB 40 >= npc 40 -> NPC branch
+	smmDietAdd(mCook); smmDietAdd(sMix);
+	DietPlan mixPlan = new DietPlan();
+	mixPlan.rows[0] = toyRow(itNpc.name); mixPlan.rows[0].spec = dtoNewSpec(mCook); mixPlan.parts[0, 1] = 1;
+	mixPlan.rows[1] = toyRow(kSmmDietSynthGreedName); mixPlan.rows[1].spec = dtoNewSpec(sMix); mixPlan.parts[1, 3] = 1;
+	testCustomSpares[itA.name] = 1; smmDietStage2TestAvg[itNpc] = 40.0; smmDietStage2TestMall[itNpc] = 10; smmDietStage2TestNpc[itNpc] = 40;
+	smmDietStage2TestReserved[itNpc] = 0; smmDietStage2TestTotal[itNpc] = 0; smmDietStage2TestInv[itNpc] = 0; smmDietStage2TestAvail[itNpc] = 0;
+	smmDietStage2TestMeat = 10000; smmDietMeatAtStart = 10000; smmDietBudgetRoom = 10000.0;
+	testS2UnitPrice[itNpc] = 10; testS2FillLimit[itNpc] = 5; testS2InterruptOn = $item[none];
+	SmmDietStage2Result rMix = smmDietStage2Preflight(mixPlan, termSettings, ep, false, "spareCustom");
+	check(rMix.readyToConsume && testS2BuyCalls[itNpc] == 2 && smmDietStage2TestTotal[itNpc] == 2,
+		"pre-purchase snapshot buys both mall and NPC allocations of a mixed-source shared ingredient");
 	smmDietStage2TestMode = prevS2; smmDietBudgetRoom = prevRoom; smmDietMeatAtStart = prevStart; smmDietMuseumKnown = prevMK;
 	clear(smmDietMuseumSpare); foreach k, v in prevMS smmDietMuseumSpare[k] = v;
 	clear(testCustomSpares); clear(testS2FillLimit); clear(testS2UnitPrice); clear(testS2BuyCalls); clear(smmDietStage2TestProps);

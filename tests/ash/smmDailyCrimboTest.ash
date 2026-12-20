@@ -411,7 +411,11 @@ void main() {
 		&& smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 3000, 1600) == "unknown"
 		&& smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 1, false, 3000, 1600) == "unsafe"
 		&& smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 0, true, 3000, 1600) == "unsafe"
-		&& smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 1000, 1600) == "unsafe" && !smmDCLConfirmedSpentPage("anything"), "5-state pile classification");
+		&& smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 1000, 1600) == "unsafe"
+		&& smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 0, false, 3000, 1600, true) == "unsafe"
+		&& !smmDCLConfirmedSpentPage("anything"), "5-state pile classification (incl. post-leave choice)");
+	check(contains_text(smmDCLPileFingerprint("", false, 0, "", 0, 30.0, 860.0, smmDCLPileRequiredRes(860.0, 0)), "need=0 estNeed=43")
+		&& !contains_text(smmDCLPileFingerprint("", false, 0, "", 43, 30.0, 860.0, 43), "estNeed="), "fingerprint records estNeed only when page need is unparsed");
 	smmDTestMode = true; clear(smmDTestProps); smmDSet(kSmmDCTrialKey, "true"); smmDSet(kSmmDCLMapRevEpochKey, smmDEpoch()); smmDSet(kSmmDCLMapRevKey, "1");
 	smmDCLMapLoaded = true; clear(smmDCLMapCache);
 	smmDCLMapCache["800,0"] = new SmmDCLMapRow(1, 800, 0, 800.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
@@ -445,10 +449,12 @@ void main() {
 		&& contains_text(tasksSrc, "smmDTDietRunEarly(\"diet.turngen\", \"turngen sweat\")"), "early diet tasks propagate failures to scheduler");
 
 	// Deferral capability recovery, Feel Peaceful, cache invalidation & structural checks
-	string resDef = smmDCLFormatResDefer("hot", 43, 38, 6); string shortDef = smmDCLFormatShortDefer("sleaze", 40, 4);
-	check(smmDCLDeferredNeed(resDef) == 43 && smmDCLDeferredNeed("43") == 43 && smmDCLDeferredStillActive(resDef, 12, 6, 0) && smmDCLDeferredStillActive(resDef, 12, 7, 0)
-		&& !smmDCLDeferredStillActive(resDef, 12, 11, 0) && !smmDCLDeferredStillActive(resDef, 43, 6, 0)
-		&& smmDCLDeferredStillActive(shortDef, 12, 4, 0) && !smmDCLDeferredStillActive(shortDef, 12, 6, 0), "res/short deferral recovery");
+	string resDef = smmDCLFormatResDefer("hot", 43, 38, smmDCLResCapabilityFrom(6, 20)); string shortDef = smmDCLFormatShortDefer("sleaze", 40, smmDCLResCapabilityFrom(4, 10));
+	check(smmDCLDeferredNeed(resDef) == 43 && smmDCLDeferredNeed("43") == 43
+		&& smmDCLDeferredStillActive(resDef, 12, smmDCLResCapabilityFrom(6, 20), 0) && smmDCLDeferredStillActive(resDef, 12, smmDCLResCapabilityFrom(7, 20), 0)
+		&& !smmDCLDeferredStillActive(resDef, 12, smmDCLResCapabilityFrom(11, 20), 0) && !smmDCLDeferredStillActive(resDef, 12, smmDCLResCapabilityFrom(6, 25), 0)
+		&& !smmDCLDeferredStillActive(resDef, 43, smmDCLResCapabilityFrom(6, 20), 0)
+		&& smmDCLDeferredStillActive(shortDef, 12, smmDCLResCapabilityFrom(4, 10), 0) && !smmDCLDeferredStillActive(shortDef, 12, smmDCLResCapabilityFrom(4, 12), 0), "res/short deferral recovery on buffs or unequipped gear");
 	int hpCapBase = smmDCLHpCapabilityFrom(100, 100, 200); string hpDef = smmDCLFormatHpDefer(2000, 1500, hpCapBase);
 	check(smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 2000) && !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(100, 300, 200), 2000)
 		&& !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(105, 100, 200), 2000) && !smmDCLDeferredStillActive(hpDef, 0, 0, smmDCLHpCapabilityFrom(100, 100, 500), 2000)
@@ -463,7 +469,7 @@ void main() {
 		&& contains_text(labSrc, "boolean looted = picked && acquiredCount > 0;") && contains_text(labSrc, "if (looted || outcome == \"collected\" || outcome == \"confirmed_spent\")")
 		&& svPos >= 0 && mkPos > svPos && contains_text(substring(rcSrc, svPos, mkPos), "if (smmPricegunSkipMemo()) return value;"), "labyrinth & routeCore structural contracts");
 	smmDCLMarkUnknown("820,0", 1, 0); smmDCLMarkUnknownRetried("820,0"); smmDCLClearUnknown("820,0"); smmDCLDeferPos("820,0", resDef);
-	check(!(smmDCLUnknownMap() contains "820,0") && (smmDCLDeferredMap() contains "820,0") && !smmDCLDeferredStillActive(smmDCLDeferredMap()["820,0"], 12, 11, 0, 2000), "resistance_short clears obsolete unknown");
+	check(!(smmDCLUnknownMap() contains "820,0") && (smmDCLDeferredMap() contains "820,0") && !smmDCLDeferredStillActive(smmDCLDeferredMap()["820,0"], 12, smmDCLResCapabilityFrom(11, 20), 0, 2000), "resistance_short clears obsolete unknown");
 	smmDSet(kSmmDPGFinishReleasedKey, ""); smmDSet("smm.daily.runner", "true"); smmDSet("smm.daily.dryRun", "false"); boolean prevDry = smmDForceDry;
 	smmDForceDry = true; smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch()); check(smmDGet(kSmmDPGFinishReleasedKey) == "", "dry run never releases finish reserve");
 	smmDForceDry = false; smmDReleaseFinishReserveIfReal("diet.finish", smmDEpoch()); check(smmDGet(kSmmDPGFinishReleasedKey) == smmDEpoch(), "real run releases finish reserve"); smmDForceDry = prevDry;
