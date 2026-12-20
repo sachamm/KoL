@@ -4086,6 +4086,12 @@ float smmDietCurveIntegral(SmmDietCurveSeg [int] segs, float turns, float fallba
 	return total;
 }
 
+float smmDietCurveTotalTurns(SmmDietCurveSeg [int] segs) {
+	float total = 0.0;
+	foreach i, seg in segs total += max(0.0, seg.turns);
+	return total;
+}
+
 float smmDietCurveSegmentGain(SmmDietCurveSeg [int] segs, float startCursor, float addTurns, float fallbackRate) {
 	if (addTurns <= 0.0) return 0.0;
 	float labStart = max(0.0, startCursor);
@@ -4118,7 +4124,7 @@ SmmDietCurveArgs smmDietParseCurveArgs(string [string] opts, boolean finish) {
 	SmmDietCurveArgs a = new SmmDietCurveArgs();
 	a.baseVal = smmDietIsNumber(opts["basevalue"]) ? smmDietNumber(opts["basevalue"]) : smmDietNumber(smmDietPref("smm.TurnValue"));
 	if (a.baseVal <= 0.0) a.baseVal = 5000.0;
-	a.hallowFloor = !finish && smmDietIsNumber(opts["hallowfloor"]) ? smmDietNumber(opts["hallowfloor"]) : 0.0;
+	a.hallowFloor = smmDietIsNumber(opts["hallowfloor"]) ? smmDietNumber(opts["hallowfloor"]) : 0.0;
 	a.availTurns = smmDietIsNumber(opts["availturns"]) ? smmDietNumber(opts["availturns"]) : to_float(my_adventures());
 	a.vaporOpp = smmDietIsNumber(opts["vaporopp"]) ? smmDietNumber(opts["vaporopp"]) : 0.0;
 	boolean hasVaporPathArgs = (opts contains "vaporready") || (opts contains "vaporreadyopp")
@@ -4221,9 +4227,15 @@ float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate 
 	float rBaseB0 = max(0.0, b0.rolloverBase > 0.0 ? b0.rolloverBase : rolloverBase);
 	float rollTotalCand = rBaseCand + max(0.0, cand.rolloverTurns);
 	float rollTotalB0 = rBaseB0 + max(0.0, b0.rolloverTurns);
+	// Account for candidate-specific depletion of shared finite piles: pre-finish
+	// spend-down turns consumed from todaySegs advance tomorrow's rollover cursor
+	// so the same finite map piles are never double-counted across today and tomorrow.
+	float todayCap = smmDietCurveTotalTurns(todaySegs);
+	float todayLabCand = min(max(0.0, cand.spendDownTurns), todayCap);
+	float todayLabB0 = min(max(0.0, b0.spendDownTurns), todayCap);
 	float rollGain = rolloverUsesCurve
-		? (smmDietCurveIntegral(rolloverSegs, rollTotalCand, rolloverFallback)
-			- smmDietCurveIntegral(rolloverSegs, rollTotalB0, rolloverFallback))
+		? (smmDietCurveSegmentGain(rolloverSegs, todayLabCand, rollTotalCand, rolloverFallback)
+			- smmDietCurveSegmentGain(rolloverSegs, todayLabB0, rollTotalB0, rolloverFallback))
 		: ((rollTotalCand - rollTotalB0) * max(0.0, rolloverFallback));
 	// Held adventures displaced into pre-finish spend-down by a lower stopAt are
 	// spent today on todaySegs (today's remaining Crimbo curve when still executable,
@@ -4571,7 +4583,8 @@ void smmDietMainBody(string [string] opts) {
 		consistentOpts["meatdrop"] = "0";
 		float [string] consistentRates = smmDietEffectRates(consistentOpts, baseVal);
 		string [int] labels = {0: "B0", 1: "C4500", 2: "C6000", 3: "C6500", 4: "C10000", 5: "C13000"};
-		float [int] gridVs = {0: finish ? rolloverFallback : todayFallback, 1: max(4500.0, hallowFloor), 2: max(6000.0, hallowFloor), 3: max(6500.0, hallowFloor), 4: max(10000.0, hallowFloor), 5: max(13000.0, hallowFloor)};
+		float gridFloor = finish ? 0.0 : hallowFloor;
+		float [int] gridVs = {0: finish ? rolloverFallback : todayFallback, 1: max(4500.0, gridFloor), 2: max(6000.0, gridFloor), 3: max(6500.0, gridFloor), 4: max(10000.0, gridFloor), 5: max(13000.0, gridFloor)};
 		SmmDietGridCandidate [int] cands;
 		float [int] candVapOpps;
 		float b0Benefit = 0.0;
@@ -4606,7 +4619,7 @@ void smmDietMainBody(string [string] opts) {
 				float gCash = smmDietPlanPurchaseCost(gUnits, dietConsumables, "smmDietSpareLive");
 				float gTotCost = smmDietPlanTotalCost(gPlan, kSmmDietLastPhase);
 				float gOwnedOpp = max(0.0, gTotCost - gCash);
-				float gBenefit = smmDietPlanNonAdvBenefit(gPlan, kSmmDietLastPhase, consistentRates, gSet.pvpValue, dietSemirareValue, todayFallback)
+				float gBenefit = smmDietPlanNonAdvBenefit(gPlan, kSmmDietLastPhase, consistentRates, gSet.pvpValue, dietSemirareValue, finish ? rolloverFallback : todayFallback)
 					+ smmDietPlanSinkBenefit(gSinkTurns, gSet);
 				if (g == 0) b0Benefit = gBenefit;
 				float gDisplaced = g == 0 ? 0.0 : (b0Benefit - gBenefit);

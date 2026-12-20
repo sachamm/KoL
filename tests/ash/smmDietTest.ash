@@ -1864,6 +1864,7 @@ void testNightcapPreflightAndMuseumCredits() {
 	near(smmDietFinishSpendDownTurns(spCk, true), 30.0, "finish C_k spendDown = 100 - 70 = 30");
 	near(smmDietFinishSpendDownTurns(spCk, false), 0.0, "non-finish spendDown is always 0");
 	SmmDietCurveSeg [int] capCurve = smmDietParseCurve("12000:200", 0.0);
+	SmmDietCurveSeg [int] bigTomorrowCurve = smmDietParseCurve("12000:250", 0.0);
 	SmmDietCurveSeg [int] noTodayCurve;
 	SmmDietCurveSeg [int] liveTodayCurve = smmDietParseCurve("12000:30", 0.0);
 	SmmDietCurveSeg [int] partTodayCurve = smmDietParseCurve("12000:15", 0.0);
@@ -1876,12 +1877,17 @@ void testNightcapPreflightAndMuseumCredits() {
 		"exhausted today labyrinth: 160k nightcap upgrade displacing 20 held turns at 200-adv cap earns +90k today fallback (-70k net)");
 	check(smmDietPickGridWinner(gcCap, noTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 0,
 		"exhausted today labyrinth keeps B0 ahead of 160k upgrade that only displaces held turns");
-	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), 80000.0,
-		"still-executable today labyrinth (12000:30): +20 displaced spend-down turns earn +240k today (+80k net vs 160k)");
-	check(smmDietPickGridWinner(gcCap, liveTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 1,
-		"still-executable today labyrinth lets C6500 win when displaced spend-down enters today's 12k curve");
-	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], partTodayCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -32500.0,
-		"partial today labyrinth (12000:15): 5 displaced turns earn 12k (+60k) + 15 fallback (+67.5k) - 160k = -32.5k");
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, liveTodayCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -70000.0,
+		"shared finite map (12000:30 today & tomorrow): mining 20 more today depletes tomorrow's 30 piles so net stays +90k - 160k = -70k");
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, bigTomorrowCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), 80000.0,
+		"abundant map (12000:30 today, 12000:250 tomorrow): +20 displaced turns harvest 20 extra 12k piles (+240k - 160k = +80k)");
+	check(smmDietPickGridWinner(gcCap, liveTodayCurve, bigTomorrowCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 1,
+		"abundant map lets C6500 win when displaced spend-down harvests 20 extra 12k piles");
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], partTodayCurve, bigTomorrowCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -32500.0,
+		"partial today labyrinth (12000:15, abundant tomorrow): 5 displaced turns @ 12k + 15 fallback - 160k = -32.5k");
+	// Halloween finish: hallowfloor=10000 applies ONLY to today's spend-down (+20*10k - 160k = +40k), NOT tomorrow's 4.5k rollover
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], noTodayCurve, capCurve, 0.0, 0.0, 10000.0, 4500.0, 0.0, 0.0, true), 40000.0,
+		"Halloween finish applies 10k hallowfloor to displaced today spend-down (+200k - 160k = +40k) while keeping tomorrow at 4.5k");
 	// Straddle case (80 held): B0 retains 80 (190 tomorrow, 0 spendDown), C_k retains 70 (200 tomorrow, 10 spendDown):
 	// +10 tomorrow @ 12k (+120k) + 10 today fallback @ 4.5k (+45k) - 160k = +5,000 -> C_k wins.
 	spB0.held = 80; spCk.held = 80;
@@ -1934,19 +1940,18 @@ void testNightcapPreflightAndMuseumCredits() {
 		igS.organs = dtoSize(0, 1, 0); igS.base = dtoSize(0, 1, 0); igS.overdrinkCandidates = false; igS.fillBase = true;
 		igS.ode = false; igS.speakeasy = true; igS.speakeasyLeft = 3;
 		DietPlan igP = smmDietPlanDay(igS, false);
-		SmmDietFit igF = smmDietFitPlan(igP, igS, false, 100000.0, "", "spareNone");
+		SmmDietFit igF = smmDietFitPlan(igP, igS, false, 100000.0, "smmDietRefreshPlanPricesCacheOnly", "spareNone");
 		igP = igF.plan;
 		string igE = smmDietVerifyPlanTerminal(igP, igS, 1, 100000.0, true, "spareNone", 200000.0, 3, true);
 		float igToday = smmDietPlanTodayTurns(igP);
 		float igAll = smmDietPlanTotalTurns(igP, kSmmDietLastPhase);
-		float igSink = smmDietPlanSinkTurns(igP, igS, max(0.0, igAll - igToday));
-		float igRoll = max(0.0, max(0.0, igAll - igToday) - igSink);
+		float igOver = smmDietPlanOverflowTurns(igP, max(0.0, igAll - igToday));
+		float igRoll = max(0.0, max(0.0, igAll - igToday) - igOver);
 		float igCash = smmDietPlanPurchaseCost(smmDietPlanUnitsForPhase(igP, kSmmDietLastPhase), dietConsumables, "spareNone");
-		float igPreCash = smmDietPlanPurchaseCost(smmDietPlanUnitsForPhase(igP, 1), dietConsumables, "spareNone");
 		float igOwn = max(0.0, smmDietPlanTotalCost(igP, kSmmDietLastPhase) - igCash);
-		boolean igOk = smmDietGridCandidateValid(false, igP.hasOverdrink, igF.over, igE);
+		boolean igOk = smmDietGridCandidateValid(false, igP.hasOverdrink, igF.over, igE, 0);
 		intCands[ig] = new SmmDietGridCandidate(intLabels[ig], intVs[ig], igToday, igRoll, igCash, igOwn, 0.0, igOk);
-		intVapOpps[ig] = smmDietCandidateVaporOpp(intCa.vaporReadyOpp, intCa.vaporRubyTurns, intCa.vaporRubyOpp, intCa.vaporRubyCapRem, intCa.vaporMallHeadroom, intCa.vaporMallOpp, intCa.availTurns, igToday, igPreCash);
+		intVapOpps[ig] = smmDietCandidateVaporOpp(intCa.vaporReadyOpp, intCa.vaporRubyTurns, intCa.vaporRubyOpp, intCa.vaporRubyCapRem, intCa.vaporMallHeadroom, intCa.vaporMallOpp, intCa.availTurns, igToday, igCash);
 	}
 	// B0 picks Bee's Knees (2t, 1k cash -> mall vapor 20k); C13000 picks Sockdollager (10t, 50k cash -> loses mall vapor, hits ruby turn 8 < cap 12 at 50k opp -> 0 vapor net):
 	// Today gain = +8*12k = +96k, cost delta = +49k, vapor delta = 0 - (5*12k - 20k) = -40k -> net = +7k > 0 -> C13000 wins and rebuild validates cleanly!
@@ -1954,11 +1959,17 @@ void testNightcapPreflightAndMuseumCredits() {
 	DietSettings winS = toySettings(intVs[intWin]); winS.organs = dtoSize(0, 1, 0); winS.base = dtoSize(0, 1, 0); winS.overdrinkCandidates = false; winS.fillBase = true;
 	winS.ode = false; winS.speakeasy = true; winS.speakeasyLeft = 3;
 	DietPlan winP = smmDietPlanDay(winS, false);
-	SmmDietFit winF = smmDietFitPlan(winP, winS, false, 100000.0, "", "spareNone");
+	SmmDietFit winF = smmDietFitPlan(winP, winS, false, 100000.0, "smmDietRefreshPlanPricesCacheOnly", "spareNone");
 	string winE = smmDietGridExecutionError(intWin, smmDietVerifyPlanTerminal(winF.plan, winS, 1, 100000.0, true, "spareNone", 200000.0, 3, true));
+	// Also confirm a later-phase purchase (Phase 1 5k + Phase 4 25k = 30k total > 10k headroom) eliminates mall vapor even though Phase 1 alone fits:
+	DietPlan splitCashP = new DietPlan();
+	splitCashP.rows[0] = toyRow("Bee's Knees"); splitCashP.parts[0, 1] = 1;
+	splitCashP.rows[1] = toyRow("Sockdollager"); splitCashP.parts[1, 4] = 1;
+	float splitFullCash = smmDietPlanPurchaseCost(smmDietPlanUnitsForPhase(splitCashP, kSmmDietLastPhase), dietConsumables, "spareNone");
 	check(intWin == 1 && intVapOpps[0] == 20000.0 && intVapOpps[1] == 50000.0
+		&& splitFullCash == 51000.0 && smmDietCandidateVaporOpp(0.0, -1, 0.0, -1, 10000.0, 20000.0, 0.0, 2.0, splitFullCash) == 0.0
 		&& smmDietExecuteBlockReason(false, true, true, "", true, intWin, winE, winF.over) == "",
-		"end-to-end Crimbo grid integration fixture parses args, scores per-source vapor, picks C13000, rebuilds, and clears execution preflight");
+		"end-to-end Crimbo grid integration uses cache-only validation and full-plan cash for vapor affordability");
 	// Finish rollover boundary (plan.roll = 1): all finish-generated phases (1-4) count as rollover turns on one curve
 	DietPlan finSplitPlan = new DietPlan();
 	finSplitPlan.roll = 1;

@@ -1236,16 +1236,21 @@ boolean smmDCLTomorrowValuationEligible() {
 		mode, smmDGet(kSmmDCTrialKey) == "true", smmDCLLocation() != $location[none], smmDCLHasLiveMap());
 }
 
-string smmDCLCurveNow() {
-	if (!smmDCLHasLiveMap()) return "";
-	// Gate curve generation on actual labyrinth execution eligibility & remaining cap.
-	if (!smmDCLSpendDownEligible()) return "";
-	int remCap = smmDCLRemainingRunCap();
-	if (remCap <= 0) return "";
+string smmDCLCurveForCap(int maxTurns) {
+	if (!smmDCLHasLiveMap() || !smmDCLSpendDownEligible() || maxTurns <= 0) return "";
 	SmmDCLPile [int] piles = smmDCLCachedPilesNow();
 	if (count(piles) == 0) return "";
 	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
-	return smmDCLBuildCurveStringFrom(piles, floorVal, 0.25, remCap);
+	return smmDCLBuildCurveStringFrom(piles, floorVal, 0.25, maxTurns);
+}
+
+string smmDCLCurveNow() {
+	return smmDCLCurveForCap(smmDCLRemainingRunCap());
+}
+
+// Phase 6 spend-down ignores Phase 5's leave limit and runs up to daily cap - spent.
+string smmDCLSpendDownCurveNow() {
+	return smmDCLCurveForCap(max(0, smmDCLCapNow() - smmDCLSpent()));
 }
 
 // Tomorrow's rollover curve for diet.finish with crimboContinuesTomorrow=true:
@@ -1264,9 +1269,10 @@ string smmDCLTomorrowCurveNow() {
 	// curve uses giantUsed=false to keep remaining unspent Giant Veins on the map
 	// eligible even after today's Giant Vein was mined (while the already-mined
 	// coordinate itself stays spent/invalidated on the shared world map).
+	// Use tomorrow's ordinary baseline smmDCTurnValue() (not today's Halloween floor).
 	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false);
 	if (count(piles) == 0) return "";
-	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
+	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCTurnValue()).to_float();
 	return smmDCLTomorrowCurveFrom(piles, floorVal, smmDCTurns());
 }
 
@@ -1362,7 +1368,7 @@ string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean c
 			out += " rollovercurve=1";
 			if (todayCurve != "") out += " todaycurve=" + todayCurve;
 		}
-		if (hallowPerAdv > 0 && !isFinish) out += " hallowfloor=" + hallowPerAdv;
+		if (hallowPerAdv > 0) out += " hallowfloor=" + hallowPerAdv;
 		boolean hasReady = vaporReadyOpp > 0.0;
 		boolean hasRuby = vaporRubyTurns >= 0 && vaporRubyOpp > 0.0 && vaporRubyCapRem != 0;
 		boolean hasMall = vaporMallHeadroom >= 0 && vaporMallOpp > 0.0;
@@ -1419,9 +1425,9 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 		if (!cont || !smmDCLTomorrowValuationEligible()) return "";
 		string tCurve = smmDCLTomorrowCurveNow();
 		if (tCurve == "") return "";
-		string todayCurve = smmDCLCurveNow();
+		string todayCurve = smmDCLSpendDownCurveNow();
 		return smmDCDietValuationArgsFrom(true, true, true, smmDCTurnValue(), tCurve, todayCurve, availTurns,
-			0.0, 0, -1, 0.0, -1, -1, 0.0);
+			0.0, hallowPerAdv, -1, 0.0, -1, -1, 0.0);
 	}
 	if (!smmDCLDietValuationEligible()) return "";
 	string curve = smmDCLCurveNow();
