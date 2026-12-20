@@ -1067,6 +1067,17 @@ int smmDCLOtherBudgetNow() {
 	return smmDCLOtherBudget(smmDCLBudgetNow(), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 }
 
+// Executable labyrinth turns unlocked if chicken vapor (+kSmmDCVaporAdventures)
+// is used right now: respects leave, cap, and the protected garboLeaveTurns reserve.
+int smmDCLDeferredVaporUsableTurns(int leave, int cap, int spentToday, int adventures, int leaveTurns, int spentAtLeave) {
+	return smmDCLBudget(leave, cap, spentToday, adventures + kSmmDCVaporAdventures, leaveTurns, spentAtLeave);
+}
+
+int smmDCLDeferredVaporUsableTurnsNow() {
+	return smmDCLDeferredVaporUsableTurns(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(),
+		my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
+}
+
 // Workstream C.1: Independent Phase 6 spend-down eligibility & dedicated budget.
 // Modeled on smmDHTaskOn() — independent of smmDTaskPending("crimbo.labyrinth")
 // so completed Phase 5 still allows garbo.final and diet.finish to spend late
@@ -2490,14 +2501,14 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (pile.value < pileFloor) break;
 		int preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
 		if (preAttemptBudget <= 0) {
-			int capRem = smmDCLRemainingRunCap();
-			if (!vaporRetried && !bounded && capRem > 0
+			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
+			if (!vaporRetried && !bounded && usableLabTurns > 0
 					&& smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch
 					&& get_property("_chickenVaporUsed") != "true") {
 				vaporRetried = true;
-				int otherCapRem = max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent()));
+				int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
 				float next5Val = smmDCLDeferredVaporValueNow(piles, i, smmDCLExecutableVeins(), 0,
-					capRem, otherCapRem, pileFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
+					usableLabTurns, otherCapRem, pileFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
 				if (next5Val > 0.0 && smmDCVaporRetryDeferred(next5Val)) {
 					preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
 				}
@@ -2579,15 +2590,15 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			return;
 		}
 		if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0 && current_round() == 0 && !handling_choice()) {
-			int capRem = smmDCLRemainingRunCap();
-			int otherCapRem = max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent()));
-			if (!vaporRetried && !bounded && capRem > 0 && otherCapRem > 0
+			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
+			int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
+			if (!vaporRetried && !bounded && usableLabTurns > 0 && otherCapRem > 0
 					&& smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch
 					&& get_property("_chickenVaporUsed") != "true") {
 				vaporRetried = true;
 				SmmDCLPile [int] noPiles;
 				float next5Val = smmDCLDeferredVaporValueNow(noPiles, 0, veins, i,
-					capRem, otherCapRem, pileFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
+					usableLabTurns, otherCapRem, pileFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
 				if (next5Val > 0.0) smmDCVaporRetryDeferred(next5Val);
 			}
 		}
@@ -2608,9 +2619,9 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	int stopFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
 	while (true) {
 		if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0) {
-			int capRem = smmDCLRemainingRunCap();
-			int otherCapRem = max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent()));
-			if (vaporRetried || bounded || capRem <= 0 || otherCapRem <= 0
+			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
+			int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
+			if (vaporRetried || bounded || usableLabTurns <= 0 || otherCapRem <= 0
 					|| smmDGet(kSmmDCVaporDeferredKey) != epoch || smmDGet(kSmmDCVaporRetryDoneKey) == epoch
 					|| get_property("_chickenVaporUsed") == "true") break;
 			smmDRequireEpoch(epoch);
@@ -2626,7 +2637,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			SmmDCLPile [int] noPiles;
 			string [int] noVeins;
 			float next5Val = smmDCLDeferredVaporValueNow(noPiles, 0, noVeins, 0,
-				capRem, otherCapRem, stopFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
+				usableLabTurns, otherCapRem, stopFloor.to_float(), smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
 			if (next5Val <= 0.0 || !smmDCVaporRetryDeferred(next5Val)) break;
 			if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0) break;
 		}

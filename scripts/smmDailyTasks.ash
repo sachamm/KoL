@@ -432,18 +432,26 @@ string smmDTYachtzeeAccessReady() {
 }
 
 // Operating reserve for a pending Spring Break Beach ticket when yachtzee.access
-// is eligible and has no spare ticket on hand (Workstream D.3).
-int smmDTYachtzeeReservedCostFrom(boolean accessDone, string readyWhy, int spareTickets, boolean active, boolean needTicket, float ticketCost) {
-	if (accessDone || readyWhy != "" || spareTickets > 0 || !active || !needTicket) return 0;
+// is configured on, has not failed today, is eligible, and has no spare ticket on hand (Workstream D.3).
+int smmDTYachtzeeReservedCostFrom(string mode, boolean failedToday, boolean accessDone, string readyWhy, int spareTickets, boolean active, boolean needTicket, float ticketCost) {
+	if (mode != "on" || failedToday || accessDone || readyWhy != "" || spareTickets > 0 || !active || !needTicket) return 0;
 	return max(0, ceil(ticketCost));
 }
 
+int smmDTYachtzeeReservedCostFrom(boolean accessDone, string readyWhy, int spareTickets, boolean active, boolean needTicket, float ticketCost) {
+	return smmDTYachtzeeReservedCostFrom("on", false, accessDone, readyWhy, spareTickets, active, needTicket, ticketCost);
+}
+
 int smmDTYachtzeeReservedCost() {
+	if (!(smmDTaskIndex contains "yachtzee.access")) return 0;
+	string mode = smmDConfiguredMode(smmDTasks[smmDTaskIndex["yachtzee.access"]]);
+	boolean failedToday = smmDGet("_smm.daily.failed.yachtzee.access") == smmDEpoch();
+	if (mode != "on" || failedToday) return 0;
 	if (smmDTYachtzeeAccessDone()) return 0;
 	string why = smmDTYachtzeeAccessReady();
 	if (why != "") return 0;
 	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
-	return smmDTYachtzeeReservedCostFrom(false, why, smmDLYachtzeeSpareTickets(), yachtzee.active, yachtzee.needTicket, yachtzee.ticketCost);
+	return smmDTYachtzeeReservedCostFrom(mode, failedToday, false, why, smmDLYachtzeeSpareTickets(), yachtzee.active, yachtzee.needTicket, yachtzee.ticketCost);
 }
 
 string smmDTYachtzeeTicketSource(int inv, int closet, int storage, boolean canWithdrawStorage) {

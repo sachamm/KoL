@@ -4173,9 +4173,13 @@ boolean smmDietCandidateVaporEligible(boolean vaporReady, int vaporRubyTurns, fl
 		vaporMallHeadroom, vaporMallHeadroom >= 0.0 ? 1.0 : 0.0, availTurns, candTurns, candPreVaporCash) > 0.0;
 }
 
-boolean smmDietGridCandidateValid(boolean finish, boolean hasOverdrink, boolean fitOver, string termErr) {
-	if (finish && !hasOverdrink) return false;
+boolean smmDietGridCandidateValid(boolean finish, boolean hasOverdrink, boolean fitOver, string termErr, int postSpendRolloverLoss) {
+	if (finish && (!hasOverdrink || postSpendRolloverLoss > 0)) return false;
 	return !fitOver && termErr == "";
+}
+
+boolean smmDietGridCandidateValid(boolean finish, boolean hasOverdrink, boolean fitOver, string termErr) {
+	return smmDietGridCandidateValid(finish, hasOverdrink, fitOver, termErr, 0);
 }
 
 // Non-diet adventures already entering tomorrow before this plan's rollover turns:
@@ -4370,12 +4374,20 @@ float smmDietPlanTodayTurns(DietPlan plan) {
 	return rollStart <= 1 ? 0.0 : smmDietPlanTotalTurns(plan, rollStart - 1);
 }
 
+// Adventures past KoL's 200-adventure rollover cap (plan.overflow): excluded from
+// tomorrow's rollover turns unconditionally so wasted overflow never earns tomorrow
+// value when !settings.hasSink; credited at sinkValue only when settings.hasSink.
+float smmDietPlanOverflowTurns(DietPlan plan, float lateTurns) {
+	if (plan.overflow <= 0) return 0.0;
+	return min(max(0.0, lateTurns), to_float(plan.overflow));
+}
+
 // Adventures past rollover room that good_night_adv spends overdrunk on an
 // overdrunk sink (plan.overflow when settings.hasSink); priced at sinkValue
 // separately from rollover turns entering tomorrow.
 float smmDietPlanSinkTurns(DietPlan plan, DietSettings settings, float lateTurns) {
-	if (!settings.hasSink || plan.overflow <= 0) return 0.0;
-	return min(max(0.0, lateTurns), to_float(plan.overflow));
+	if (!settings.hasSink) return 0.0;
+	return smmDietPlanOverflowTurns(plan, lateTurns);
 }
 
 float smmDietPlanSinkBenefit(float sinkTurns, DietSettings settings) {
@@ -4514,14 +4526,15 @@ void smmDietMainBody(string [string] opts) {
 		float todayFallback = max(baseVal, hallowFloor);
 		float rolloverFallback = baseVal;
 
-		// Pass 1 (execute only, inside diet's normal Pricegun budget):
-		// plan read-only whole-day (without fillBase) at V_max = 13000 to fetch <= 8
-		// uncached shortlist items (nightcap wine first) and record _smm.pricegun.finishReserve.
-		if (!finish && smmDietOpt(opts, "execute") && refreshFn != "" && smmDietMuseumCreditError == "") {
+		// Pass 1 (execute or finish, inside the caller's active Pricegun tier):
+		// plan read-only at V_max = 13000 (without fillBase) to fetch <= 8 uncached
+		// shortlist items (nightcap wine first); execute also records _smm.pricegun.finishReserve,
+		// while finish uses its dedicated finishReserve so uncached evening nightcaps verify cleanly.
+		if ((finish || smmDietOpt(opts, "execute")) && refreshFn != "" && smmDietMuseumCreditError == "") {
 			string [string] vMaxOpts = smmDietShortlistPreviewOpts(opts, baseVal);
 			DietSettings vMaxS = smmDietInitSettings(vMaxOpts, overdrunkNow);
 			smmDietBuildConsumables(vMaxS.excluded, vMaxS.luckyWanted, vMaxS.effectRates, smmDietAllowRolloverEffectBonus(vMaxS), vMaxS.organs[2], vMaxS.organs[0], vMaxS.organs[1]);
-			DietPlan vMaxPlan = smmDietPlanDay(vMaxS, false);
+			DietPlan vMaxPlan = smmDietPlanDay(vMaxS, finish);
 			item [int] shortlist = smmDietSelectShortlist(vMaxPlan, 8, "smmDietSpareLive");
 			foreach si, sit in shortlist {
 				string fetched = smmPricegunResponse(sit);
@@ -4567,8 +4580,9 @@ void smmDietMainBody(string [string] opts) {
 				float gTodayTurns = smmDietPlanTodayTurns(gPlan);
 				float gAllTurns = smmDietPlanTotalTurns(gPlan, kSmmDietLastPhase);
 				float gLateTurns = max(0.0, gAllTurns - gTodayTurns);
+				float gOverflowTurns = smmDietPlanOverflowTurns(gPlan, gLateTurns);
 				float gSinkTurns = smmDietPlanSinkTurns(gPlan, gSet, gLateTurns);
-				float gRollTurns = max(0.0, gLateTurns - gSinkTurns);
+				float gRollTurns = max(0.0, gLateTurns - gOverflowTurns);
 				int [string] gUnits = smmDietPlanUnitsForPhase(gPlan, kSmmDietLastPhase);
 				float gCash = smmDietPlanPurchaseCost(gUnits, dietConsumables, "smmDietSpareLive");
 				int [string] gPreUnits = smmDietPlanUnitsForPhase(gPlan, targetPhase);
@@ -4579,7 +4593,9 @@ void smmDietMainBody(string [string] opts) {
 					+ smmDietPlanSinkBenefit(gSinkTurns, gSet);
 				if (g == 0) b0Benefit = gBenefit;
 				float gDisplaced = g == 0 ? 0.0 : (b0Benefit - gBenefit);
-				boolean gOk = smmDietGridCandidateValid(finish, gPlan.hasOverdrink, gFit.over, gErr);
+				int gPlannedHeld = finish ? min(max(0, gPlan.held), max(0, gPlan.stopAt)) : 0;
+				int gPostSpendLoss = finish ? smmDietProjectedRolloverLoss(gPlannedHeld, gPlan.late, gPlan.spread, gSet.overdrunkTurns, gSet.hasSink, gSet.rolloverGain) : 0;
+				boolean gOk = smmDietGridCandidateValid(finish, gPlan.hasOverdrink, gFit.over, gErr, gPostSpendLoss);
 				cands[g] = new SmmDietGridCandidate(labels[g], gridVs[g], gTodayTurns, gRollTurns, gCash, gOwnedOpp, gDisplaced, gOk, gRollBase, gSpendDown);
 				candVapOpps[g] = smmDietCandidateVaporOpp(ca.vaporReadyOpp, ca.vaporRubyTurns, ca.vaporRubyOpp, ca.vaporRubyCapRem, ca.vaporMallHeadroom, ca.vaporMallOpp, availTurns, gTodayTurns, gPreCash);
 			}

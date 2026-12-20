@@ -1969,6 +1969,26 @@ void testNightcapPreflightAndMuseumCredits() {
 		"10 overdrunk sink-overflow turns costing 30k earn 15k sink value (net -15k), not 45k rollover fallback");
 	check(smmDietPickGridWinner(gcSink, finCurve, 0.0, 4500.0, false, 0.0, false) == 0,
 		"sink overflow penalty keeps B0 ahead of a 30k diet whose extra 10 turns overflow to a 1.5k sink");
+	// Wasted 200-adv rollover overflow when !hasSink: excluded from rolloverTurns AND earns 0 sink benefit;
+	// at finish, postSpendRolloverLoss > 0 also disqualifies the candidate before ranking.
+	DietSettings noSinkSet = toySettings(4500);
+	noSinkSet.hasSink = false; noSinkSet.sinkValue = 0.0;
+	DietPlan wastePlan = new DietPlan(); wastePlan.overflow = 15;
+	float wOver = smmDietPlanOverflowTurns(wastePlan, 55.0);
+	float wSink = smmDietPlanSinkTurns(wastePlan, noSinkSet, 55.0);
+	near(wOver, 15.0, "smmDietPlanOverflowTurns extracts 15 wasted overflow turns even when !hasSink");
+	near(wSink, 0.0, "smmDietPlanSinkTurns returns 0 when !hasSink");
+	SmmDietGridCandidate [int] gcWaste;
+	gcWaste[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 40.0, 0.0, 0.0, 0.0, true, 160.0, 0.0);
+	gcWaste[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 55.0 - wOver, 25000.0, 0.0, 0.0 - smmDietPlanSinkBenefit(wSink, noSinkSet), true, 160.0, 0.0);
+	near(smmDietGridIncrementalNet(gcWaste[1], gcWaste[0], capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -25000.0,
+		"15 wasted rollover-overflow turns without a sink earn 0 tomorrow value (-25k net vs B0), not +180k");
+	check(smmDietPickGridWinner(gcWaste, capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 0,
+		"wasted rollover overflow keeps valid B0 ahead of capped C6500");
+	check(!smmDietGridCandidateValid(true, true, false, "", 5)
+		&& smmDietGridCandidateValid(true, true, false, "", 0)
+		&& smmDietGridCandidateValid(false, false, false, "", 5),
+		"smmDietGridCandidateValid rejects finish candidates with postSpendRolloverLoss > 0");
 	// Mixed-validity finish grid: cheaper B0 without overdrink is rejected so valid nightcap C6500 wins
 	check(!smmDietGridCandidateValid(true, false, false, "")
 		&& smmDietGridCandidateValid(true, true, false, "")

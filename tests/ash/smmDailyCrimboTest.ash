@@ -581,11 +581,14 @@ void main() {
 		"1.5x allowance cap deducts reservedOperating (150k) and preserves cumulative spentToday without double-subtracting");
 	check(smmDCDietBudgetCap(1000000, 66175, true, 18000000, 1200000, 1000000, 100000, 0) == 166175,
 		"cashRoom respects both meatReserve and reservedOperating on my_meat()");
-	check(smmDTYachtzeeReservedCostFrom(false, "", 0, true, true, 300000.2) == 300001
+	check(smmDTYachtzeeReservedCostFrom("on", false, false, "", 0, true, true, 300000.2) == 300001
+		&& smmDTYachtzeeReservedCostFrom("off", false, false, "", 0, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom("dry", false, false, "", 0, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom("on", true, false, "", 0, true, true, 300000.0) == 0
 		&& smmDTYachtzeeReservedCostFrom(true, "", 0, true, true, 300000.0) == 0
 		&& smmDTYachtzeeReservedCostFrom(false, "", 1, true, true, 300000.0) == 0
 		&& smmDTYachtzeeReservedCostFrom(false, "not ready", 0, true, true, 300000.0) == 0,
-		"smmDTYachtzeeReservedCostFrom reserves ticket cost only when yachtzee.access is pending, eligible, and has 0 spare tickets");
+		"smmDTYachtzeeReservedCostFrom reserves ticket cost only when yachtzee.access is on, not failed today, pending, eligible, and has 0 spare tickets");
 	// Valuation args: non-Crimbo omits all; finish omits curve/meatdrop unless crimboContinuesTomorrow; active omits sinkvalue=
 	check(smmDCDietValuationArgsFrom(false, false, false, 4500, "12000:10", 100, 28743.0, 0) == "",
 		"non-Crimbo day emits no Crimbo diet valuation args");
@@ -701,6 +704,21 @@ void main() {
 	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 5175.0, 4500.0, noShort)) == 4 * 4500
 		&& round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 20000.0, 4500.0, noShort)) == 4 * 4500,
 		"unpriced/unknown veins contribute 0.0 so increasing crimboStopValue cannot inflate vapor revenue");
+	// Deferred vapor reserve-deficit bounding (smmDCLDeferredVaporUsableTurns):
+	// Full reserve deficit (20 adv vs 30 leaveTurns -> +5 = 25 <= 30 -> 0 usable lab turns -> skips retry = 0.0);
+	// Partial reserve deficit (27 adv vs 30 leaveTurns -> +5 = 32 -> 2 usable lab turns -> 2*12k + 3*4.5k = 37,500).
+	SmmDCLPile [int] defPiles;
+	for (int dpi = 0; dpi < 5; dpi++) defPiles[dpi] = new SmmDCLPile((10 + dpi) + ",10", "hot", 15.0, false, 12000.0);
+	int fullDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 20, 30, 0);
+	int exactDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 25, 30, 0);
+	int partDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 27, 30, 0);
+	int zeroDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 30, 30, 0);
+	check(fullDefUsable == 0 && exactDefUsable == 0 && partDefUsable == 2 && zeroDefUsable == 5,
+		"smmDCLDeferredVaporUsableTurns bounds post-vapor executable labyrinth turns by protected leaveTurns reserve");
+	check(round(smmDCLDeferredVaporValue(defPiles, 0, fullDefUsable, 5175.0, 4500.0, noShort)) == 0
+		&& round(smmDCLDeferredVaporValue(defPiles, 0, partDefUsable, 5175.0, 4500.0, noShort)) == 2 * 12000 + 3 * 4500
+		&& round(smmDCLDeferredVaporValue(defPiles, 0, zeroDefUsable, 5175.0, 4500.0, noShort)) == 5 * 12000,
+		"deferred vapor skips full reserve deficit (0.0) and prices partial deficit as usable lab turns + fallback turns");
 	clear(smmDCLMapCache);
 	// Diet valuation predicate separates day-wide budget guard from remaining-labyrinth effect valuation
 	check(smmDCLDietValuationEligibleFrom(true, true)
