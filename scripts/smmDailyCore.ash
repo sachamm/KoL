@@ -608,6 +608,11 @@ boolean smmDKnownSelector(string selector) {
 string kSmmDBuyFenceKey = "smm.daily.buyFence";
 string [int] kSmmDBuyFenceProps = {
  0: "autoSatisfyWithMall", 1: "autoSatisfyWithNPCs", 2: "autoSatisfyWithCoinmasters", 3: "autoBuyPriceLimit", 4: "buyScript"};
+string smmDBuyFenceTask; // task id whose own nobuy fence smmDRunTask currently holds
+
+boolean smmDBuyFenceExternalFor(string taskId) {
+ return smmDGet(kSmmDBuyFenceKey) != "" && (taskId == "" || smmDBuyFenceTask != taskId);
+}
 
 string smmDBuyFenceValue(string prop) {
  if (prop == "autoBuyPriceLimit") return "-1";
@@ -617,13 +622,14 @@ string smmDBuyFenceValue(string prop) {
 
 void smmDBuyFenceRestore() {
  string saved = smmDGet(kSmmDBuyFenceKey);
- if (saved == "") return;
+ if (saved == "") { smmDBuyFenceTask = ""; return; }
  string [int] values = saved.split_string("\\|");
  foreach i, prop in kSmmDBuyFenceProps {
   // only what is still fenced: a task that set the value itself keeps it
   if (i < count(values) && smmDGet(prop) == smmDBuyFenceValue(prop)) smmDSet(prop, values[i]);
  }
  smmDSet(kSmmDBuyFenceKey, "");
+ smmDBuyFenceTask = "";
 }
 
 void smmDBuyFenceOn() {
@@ -756,13 +762,29 @@ void smmDRunTask(SmmDTask t) {
  smmDRequireEpoch(taskEpoch);
  if (smmDHookBeforeTask != "") call void smmDHookBeforeTask(t.id);
 	smmDRequireEpoch(taskEpoch);
-	if (t.nobuy) smmDBuyFenceOn();
+	boolean ownBuyFence = t.nobuy && smmDGet(kSmmDBuyFenceKey) == "";
+	string [string] extBuyFenceSaved;
+	if (t.nobuy) {
+		if (ownBuyFence) {
+			smmDBuyFenceOn();
+			smmDBuyFenceTask = t.id;
+		} else {
+			foreach i, prop in kSmmDBuyFenceProps {
+				extBuyFenceSaved[prop] = smmDGet(prop);
+				smmDSet(prop, smmDBuyFenceValue(prop));
+			}
+		}
+	}
 	boolean returned = false;
 	try {
 		call void fn();
 		returned = true;
 	} finally {
-		if (t.nobuy) smmDBuyFenceRestore();
+		if (t.nobuy) {
+			if (ownBuyFence) smmDBuyFenceRestore();
+			else foreach prop, value in extBuyFenceSaved
+				if (smmDGet(prop) == smmDBuyFenceValue(prop)) smmDSet(prop, value);
+		}
 		if (!returned && smmDSetting("halt") == t.id) {
 			// The operator's halt names a task that aborted: record HALT (an invariant
 			// still outranks it) so the runner leaves the account stopped, not resumed.

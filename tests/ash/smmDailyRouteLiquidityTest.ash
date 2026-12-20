@@ -142,6 +142,88 @@ void main() {
  check(smmRunReserveItemCap($item[shard of double-ice])==1000, "the shard of double-ice keeps its 1,000 Meat cap");
  remove smmMuseumKeeps[$item[gas can]];
  check(smmMuseumKeep($item[gas can])>=10,"gas cans below the orrery stock are never Museum stock");
+ // PR 3: troll mall-listing guard for Museum replacement prices (mermaid's purse 666,666 vs verified avg 180)
+ check(smmIRReplacementPriceFrom(666666, false, 0, 180.0) == 198, "troll mall quote (666,666) is capped at smmPriceCap(180) = 198 when verified Pricegun avg exists");
+ check(smmIRReplacementPriceFrom(666666, true, 5000, 180.0) == 5000, "explicit museumCopyValue override still takes precedence");
+ check(smmIRReplacementPriceFrom(1500, false, 0, 0.0) == 1500, "missing Pricegun avg preserves raw quote");
+ check(smmIRReplacementPriceFrom(150, false, 0, 180.0) == 150, "cheap mall listing under verified avg keeps lower live quote");
+ // Production smmIRResolveReplacementPrice integration across smmIRMarkets, smmPGResponses, uncached, and smm.IR.museumCopyValue.<id>
+ item rpIt = $item[seal tooth];
+ int rpId = rpIt.to_int();
+ string rpDate = now_to_string("yyyy-MM-dd");
+ smmPGFileLoaded = true;
+ smmPGLoadedDay = smmPGDay();
+ clear(smmIRMarkets);
+ remove smmPGResponses[rpId];
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "") == 666666, "uncached production lookup preserves raw quote without live Pricegun fetch");
+ smmPGResponses[rpId] = "{\"itemId\":" + rpId + ",\"value\":{\"__decimal__\":\"180\"},\"sales\":[{\"unitPrice\":{\"__decimal__\":\"180\"},\"quantity\":5}],\"history\":[{\"date\":\"" + rpDate + "\",\"volume\":5,\"price\":{\"__decimal__\":\"180\"}}]}";
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "") == 198, "cached smmPGResponses average caps troll mall quote to 198");
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "   ") == 198, "whitespace-only override is ignored and falls through to Pricegun cap");
+ SmmNRMarket rpMkt; rpMkt.valid = true; rpMkt.price = 200;
+ smmIRMarkets[rpIt] = rpMkt;
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "") == 220, "valid smmIRMarkets price takes priority over cached smmPGResponses (220)");
+ check(smmIRResolveReplacementPrice(rpIt, 666666, "5000") == 5000, "explicit museumCopyValue.<id> override wins over market and Pricegun cap");
+ // Two-argument production resolver reads smm.IR.museumCopyValue.<id> (for tradeable and untradeable items)
+ string rpPref = "smm.IR.museumCopyValue." + rpId;
+ string wrongPref = "smm.iotmRoute.museumCopyValue." + rpId;
+ string tokenPref = "smm.IR.museumCopyValue." + token.to_int();
+ smmIRPropTestMode = true;
+ clear(smmIRTestProps);
+ try {
+  smmIRTestProps[wrongPref] = "99999";
+  check(smmIRResolveReplacementPrice(rpIt, 666666) == 220, "two-argument resolver ignores wrong smm.iotmRoute namespace");
+  smmIRTestProps[rpPref] = "5000";
+  check(smmIRResolveReplacementPrice(rpIt, 666666) == 5000, "two-argument resolver reads smm.IR.museumCopyValue.<id> for tradeable items");
+  smmIRTestProps[rpPref] = "  ";
+  check(smmIRResolveReplacementPrice(rpIt, 666666) == 220, "two-argument resolver ignores whitespace-only smm.IR.museumCopyValue.<id>");
+  remove smmIRTestProps[rpPref];
+  clear(smmIRMarkets);
+  smmPGFileLoaded = false;
+  check(smmIRResolveReplacementPrice(rpIt, 0) == 0 && !smmPGFileLoaded, "quote <= 0 without override short-circuits before smmPGLoad()");
+  smmIRTestProps[tokenPref] = "7500";
+  check(smmIRResolveReplacementPrice(token, 0) == 7500, "two-argument resolver honors smm.IR.museumCopyValue.<id> for untradeable items");
+
+  // End-to-end route scoring consumers (smmIRSaleValue, smmIRRewardValue, smmIRInputValue) must also obey the troll-listing guard
+  smmIRQuoteTestMode = true;
+  clear(smmIRTestQuotes);
+  smmIRTestQuotes[rpIt] = 666666;
+  smmPGFileLoaded = true;
+  smmPGLoadedDay = smmPGDay();
+  smmMuseumGoals[rpIt] = need;
+  remove smmIRTestProps[rpPref];
+  clear(smmIRMarkets);
+  clear(smmIRPrices);
+  clear(smmIRReplacementPrices);
+  smmIRQuotes = 0;
+  equal(smmIRSaleValue(rpIt), 198 * 0.8, "smmIRSaleValue caps troll mall quote to 198 before saleDiscount (not 533,333)");
+  equal(smmIRReplacementPrices[rpIt], 198, "smmIRSaleValue caches capped replacement price (198)");
+  equal(smmIRRewardValue(rpIt, 1), 198, "smmIRRewardValue uses capped price (198) for Museum-needed item under troll mall listing");
+  equal(smmIRInputValue(rpIt, 1), 198, "smmIRInputValue uses capped price (198) for Museum-needed item under troll mall listing");
+
+  // With valid smmIRMarkets (price 200 -> cap 220), consumers use 220
+  smmIRMarkets[rpIt] = rpMkt;
+  clear(smmIRPrices);
+  clear(smmIRReplacementPrices);
+  smmIRQuotes = 0;
+  equal(smmIRRewardValue(rpIt, 1), 220, "smmIRRewardValue uses smmIRMarkets cap (220) over Pricegun");
+  equal(smmIRInputValue(rpIt, 1), 220, "smmIRInputValue uses smmIRMarkets cap (220) over Pricegun");
+
+  // With explicit smm.IR.museumCopyValue.<id> override (5000), Museum consumers use 5000 while sale value stays guarded (176)
+  smmIRTestProps[rpPref] = "5000";
+  clear(smmIRPrices);
+  clear(smmIRReplacementPrices);
+  smmIRQuotes = 0;
+  equal(smmIRSaleValue(rpIt), 220 * 0.8, "explicit Museum override does not inflate resale value");
+  equal(smmIRRewardValue(rpIt, 1), 5000, "smmIRRewardValue honors explicit smm.IR.museumCopyValue.<id> override");
+  equal(smmIRInputValue(rpIt, 1), 5000, "smmIRInputValue honors explicit smm.IR.museumCopyValue.<id> override");
+ } finally {
+  clear(smmIRTestQuotes);
+  smmIRQuoteTestMode = false;
+  clear(smmIRTestProps);
+  smmIRPropTestMode = false;
+ }
+ clear(smmIRMarkets);
+ remove smmPGResponses[rpId];
  if (failures==0) print("PASS smmDailyRouteLiquidityTest: "+checks+" checks");
  else print("FAILED smmDailyRouteLiquidityTest: "+failures+" of "+checks);
 }
