@@ -602,6 +602,17 @@ void main() {
 		&& smmDTYachtzeeReservedCostFrom(false, "", 1, true, true, 300000.0) == 0
 		&& smmDTYachtzeeReservedCostFrom(false, "not ready", 0, true, true, 300000.0) == 0,
 		"smmDTYachtzeeReservedCostFrom reserves ticket cost only when yachtzee.access is on, not failed today, pending, eligible, and has 0 spare tickets");
+	// Museum turn reserve releases once grinds finish/disable and bounds to remaining executable demand:
+	check(smmDTMuseumTurnsRemainingFrom(100, 0, false, 0, false) == 0
+		&& smmDTMuseumTurnsRemainingFrom(100, 15, false, 0, false) == 0
+		&& smmDTMuseumTurnsRemainingFrom(100, 0, true, 24, false) == 24
+		&& smmDTMuseumTurnsRemainingFrom(100, 90, true, 24, false) == 10
+		&& smmDTMuseumTurnsRemainingFrom(100, 15, true, 24, true) == 85
+		&& smmDTMuseumTurnsRemainingFrom(100, 100, true, 24, true) == 0,
+		"smmDTMuseumTurnsRemainingFrom reserves only remaining executable Museum demand");
+	string tasksCode = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
+	check(contains_text(tasksCode, "labyrinth spend-down reached rollover buffer; skipping garbo fallback"),
+		"garbo.final and diet.finish recheck rollover buffer after smmDCLSpendDown before garbo fallback");
 	// Valuation args: non-Crimbo omits all; finish omits curve/meatdrop unless crimboContinuesTomorrow; active omits sinkvalue=
 	check(smmDCDietValuationArgsFrom(false, false, false, 4500, "12000:10", 100, 28743.0, 0) == "",
 		"non-Crimbo day emits no Crimbo diet valuation args");
@@ -677,9 +688,17 @@ void main() {
 	string ownedArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", 0, 25000.0, 0, -1, 0.0, -1, -1, 0.0);
 	check(ownedArgs.contains_text("vaporopp=25000") && ownedArgs.contains_text("vaporready=1") && ownedArgs.contains_text("vaporreadyopp=25000"),
 		"owned vapor emits vaporreadyopp without ruby inflation");
-	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", "12000:25", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
-	check(finHallowArgs.contains_text("rollovercurve=1") && finHallowArgs.contains_text("todaycurve=12000:25") && finHallowArgs.contains_text("hallowfloor=10000"),
-		"diet.finish with crimboContinuesTomorrow emits separate todaycurve= and hallowfloor= (applied only to today spend-down)");
+	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", "12000:25", "1400000:0.75", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
+	check(finHallowArgs.contains_text("rollovercurve=1") && finHallowArgs.contains_text("todaycurve=12000:25")
+		&& finHallowArgs.contains_text("gv2=1400000:0.75") && finHallowArgs.contains_text("hallowfloor=10000"),
+		"diet.finish emits todaycurve=, gv2= replacement Giant Vein, and hallowfloor=");
+	SmmDCLPile [int] twoGvs;
+	twoGvs[0] = new SmmDCLPile("50,50", "hot", 70.0, true, 1500000.0);
+	twoGvs[1] = new SmmDCLPile("60,60", "hot", 85.0, true, 1400000.0);
+	SmmDCLPile [int] oneGv; oneGv[0] = twoGvs[0];
+	check(smmDCLSecondGiantVeinCurveFrom(twoGvs, 5175.0, 0.25) == "1400000:0.75"
+		&& smmDCLSecondGiantVeinCurveFrom(oneGv, 5175.0, 0.25) == "",
+		"smmDCLSecondGiantVeinCurveFrom returns 2nd Giant Vein only when >= 2 unspent Giant Veins exist");
 	// Phase 6 spend-down & post-Phase-5 diet.turngen curves ignore exhausted Phase 5 leave when daily capacity remains:
 	check(smmDCLSpendDownBudget(50, 20, 500, 420) == 30 && smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, max(0, 500 - 420)) == "12000:1.5"
 		&& smmDCLBudget(10, 500, 420, 50, 0, 410) == 0

@@ -1283,17 +1283,41 @@ string smmDCLTomorrowCurveNow() {
 	return smmDCLTomorrowCurveFrom(piles, floorVal, smmDCTurns());
 }
 
+// Replacement Giant Vein (2nd unspent Giant Vein on the map) emitted at finish
+// when today's Giant Vein allowance is still unused so depleting GV1 today promotes GV2 tomorrow.
+string smmDCLSecondGiantVeinCurveFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate) {
+	float surv = max(0.0, min(1.0, 1.0 - max(0.0, discountRate)));
+	if (surv <= 0.0 || count(piles) == 0) return "";
+	int seen = 0;
+	foreach i, pile in piles {
+		if (pile.value < stopFloor) break;
+		if (!pile.giant) continue;
+		seen += 1;
+		if (seen == 2) {
+			int rate = max(500, round(pile.value / 500.0) * 500);
+			float n = floor(surv * 100.0 + 0.0001) / 100.0;
+			return n > 0.0 ? (rate.to_string() + ":" + n.to_string()) : "";
+		}
+	}
+	return "";
+}
+
+string smmDCLSecondGiantVeinCurveNow() {
+	if (smmDGet(kSmmDCLGiantKey) == "true" || !smmDCLTomorrowValuationEligible()) return "";
+	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false);
+	if (count(piles) == 0) return "";
+	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCTurnValue()).to_float();
+	return smmDCLSecondGiantVeinCurveFrom(piles, floorVal, 0.25);
+}
+
 // Valuation of +5 deferred vapor adventures on normal labyrinth target exhaustion
 // (no worthwhile piles, veins, or rooms left): all 5 turns flow to fallbackTurnVal.
 float smmDCLDeferredVaporFallbackValue(float fallbackTurnVal) {
 	return kSmmDCVaporAdventures * max(0.0, fallbackTurnVal);
 }
 
-// Compute sum of top min(kSmmDCVaporAdventures, capRemaining) remaining
-// executable labyrinth opportunities (worthwhile piles respecting same-pass
-// smmDCLPileShort exclusions, then veins, then profitable rooms by per-place
-// remaining daily cap), pricing any remainder up to 5 turns at fallbackTurnVal.
-// Returns 0.0 when capRemaining <= 0.
+// Compute top min(5, capRemaining) remaining executable opportunities (piles, veins, rooms),
+// pricing any remainder up to 5 turns at fallbackTurnVal. Returns 0 when capRemaining <= 0.
 float smmDCLDeferredVaporValueAll(SmmDCLPile [int] piles, int pileStartIdx,
 		float [int] veinVals, int veinStartIdx,
 		float [int] roomVals, int [int] roomCaps,
@@ -1355,25 +1379,21 @@ float smmDCLDeferredVaporValue(SmmDCLPile [int] piles, int startIdx, int capRema
 	return smmDCLDeferredVaporValue(piles, startIdx, capRemaining, stopFloor, fallbackTurnVal, emptyShort);
 }
 
-// Valuation arguments for diet.ash on active Crimbo-first days (Workstreams D.1/D.2).
-// Preserves signed availTurns so protected-turn deficits are never inflated onto the curve,
-// emits rollovercurve=1 when diet.finish explicitly opts into crimboContinuesTomorrow
-// (without leaking today's Halloween floor into tomorrow's nightcap), and passes
-// per-source vapor opportunity costs & constraints (vaporreadyopp / vaporrubyturns+vaporrubyopp+vaporrubycap
-// / vapormallheadroom+vapormallopp) so owned/mall sources are never penalized by expensive rubies
-// and deferred ruby vapor enforces both supplying-pile reachability and remaining run cap.
+// Crimbo-first diet.ash valuation args (Workstreams D.1/D.2).
 string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
-		int baseTurnValue, string curve, string todayCurve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
+		int baseTurnValue, string curve, string todayCurve, string gv2Curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
 		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp) {
-	if (!activeDay) return "";
-	if (isFinish && !continuesTomorrow) return "";
+	if (!activeDay || (isFinish && !continuesTomorrow)) return "";
 	int baseVal = baseTurnValue > 0 ? baseTurnValue : 5000;
 	string out = " effectvalue=" + baseVal + " meatdrop=0";
 	if (curve != "") {
 		out += " curve=" + curve + " availturns=" + availTurns + " basevalue=" + baseVal;
 		if (isFinish && continuesTomorrow) {
 			out += " rollovercurve=1";
-			if (todayCurve != "") out += " todaycurve=" + todayCurve;
+			if (todayCurve != "") {
+				out += " todaycurve=" + todayCurve;
+				if (gv2Curve != "") out += " gv2=" + gv2Curve;
+			}
 		}
 		if (hallowPerAdv > 0) out += " hallowfloor=" + hallowPerAdv;
 		boolean hasReady = vaporReadyOpp > 0.0;
@@ -1399,30 +1419,14 @@ string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean c
 string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
 		int baseTurnValue, string curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
 		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp) {
-	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, "", availTurns,
+	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, "", "", availTurns,
 		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp);
 }
 
 string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
-		int baseTurnValue, string curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
-		int vaporRubyTurns, float vaporRubyOpp, int vaporMallHeadroom, float vaporMallOpp) {
-	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, availTurns,
-		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, -1, vaporMallHeadroom, vaporMallOpp);
-}
-
-string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
-		int baseTurnValue, string curve, int availTurns, float vaporOpp, int hallowPerAdv,
-		boolean vaporReady, int vaporRubyTurns, int vaporMallHeadroom) {
-	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, availTurns,
-		vaporReady ? vaporOpp : 0.0, hallowPerAdv,
-		vaporRubyTurns, vaporRubyTurns > 0 ? vaporOpp : 0.0, -1,
-		vaporMallHeadroom, vaporMallHeadroom >= 0 ? vaporOpp : 0.0);
-}
-
-string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
 		int baseTurnValue, string curve, int availTurns, float vaporOpp, int hallowPerAdv) {
-	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, availTurns,
-		vaporOpp, hallowPerAdv, vaporOpp > 0.0, -1, -1);
+	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, "", "", availTurns,
+		vaporOpp > 0.0 ? vaporOpp : 0.0, hallowPerAdv, -1, 0.0, -1, -1, 0.0);
 }
 
 string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int reservedOperating) {
@@ -1433,7 +1437,8 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 		string tCurve = smmDCLTomorrowCurveNow();
 		if (tCurve == "") return "";
 		string todayCurve = smmDCLSpendDownCurveNow();
-		return smmDCDietValuationArgsFrom(true, true, true, smmDCTurnValue(), tCurve, todayCurve, availTurns,
+		string gv2Curve = todayCurve != "" ? smmDCLSecondGiantVeinCurveNow() : "";
+		return smmDCDietValuationArgsFrom(true, true, true, smmDCTurnValue(), tCurve, todayCurve, gv2Curve, availTurns,
 			0.0, hallowPerAdv, -1, 0.0, -1, -1, 0.0);
 	}
 	if (!smmDCLDietValuationEligible()) return "";

@@ -230,9 +230,7 @@ boolean smmDCIsGem(string name) {
 		|| name == "Hell emerald" || name == "Hell hematite" || name == "Hell amethyst";
 }
 
-// True opportunity cost of exchanging 10 Hell rubies for a tradable chicken
-// vapor: max of the rubies' value and the vapor's market value, shared across
-// Phase 2 (smmDCVaporCosts), Phase 5 (smmDCVaporRetryDeferred), and diet valuation.
+// Opportunity cost of 10-ruby vapor exchange (shared across Phase 2/5/diet).
 float smmDCVaporRubyEffectiveCost(float rubyOpp, float vaporMarket) {
 	return max(rubyOpp, vaporMarket);
 }
@@ -262,9 +260,7 @@ string smmDCVaporReady() {
 
 boolean smmDCVaporDone() { return get_property("_chickenVaporUsed") == "true" || smmDGet(kSmmDCVaporKey) == smmDEpoch(); }
 
-// Pure cumulative daily budget cap for Crimbo-first days (Workstream D.3).
-// Direct diet buys reduce net by X (costing 0.5X allowance) and also book 1.0X
-// into _smm.diet.bought -> 1.5X total allowance consumption per 1.0X spent.
+// Cumulative daily diet budget cap on Crimbo-first days (1.5x allowance + cash).
 int smmDCDietBudgetCap(int configuredBudget, int spentToday, boolean spendStarted,
 		int spendBudget, int myMeat, int meatReserve, int reservedOperating, int museumFloor) {
 	int cfg = max(0, configuredBudget);
@@ -276,9 +272,7 @@ int smmDCDietBudgetCap(int configuredBudget, int spentToday, boolean spendStarte
 	return min(cfg, spent + remainingSafe);
 }
 
-// Durable per-source vapor attempt state (Workstream C.2):
-// Strictly allow-lists well-formed same-epoch `no_tx` records; any `pending`,
-// `ambiguous`, `ok`, unknown state, or truncated/malformed same-epoch record fails closed.
+// Durable per-source vapor attempt state: only well-formed same-epoch no_tx passes.
 boolean smmDCVaporAttemptBlocked(string raw, string epoch) {
 	if (raw == "" || epoch == "") return false;
 	if (raw == epoch) return true;
@@ -307,8 +301,7 @@ string smmDCVaporClassifyTx(boolean callOk, int beforeVapor, int afterVapor, int
 	return "ambiguous";
 }
 
-// Worst-case 1.5x allowance cap for direct operating mall purchase of chicken vapor.
-// Caller MUST reject buyCap <= 0 BEFORE invoking any buy() call.
+// Worst-case 1.5x allowance cap for mall vapor buy (caller must reject <= 0).
 int smmDCVaporMallBuyCap(boolean fenced, boolean dryRun, boolean spendStarted, int spendBudget,
 		int myMeat, int meatReserve, int reservedOperating, int museumFloor, float avg, int turnValue) {
 	if (fenced || dryRun || !spendStarted || avg <= 0.0 || turnValue <= 0) return 0;
@@ -319,9 +312,7 @@ int smmDCVaporMallBuyCap(boolean fenced, boolean dryRun, boolean spendStarted, i
 	return max(0, min(min(allowCap, cashCap), min(priceCap, evCap)));
 }
 
-// Maximum pre-vapor direct diet cash spend (Meat) that still leaves a chicken
-// vapor at vMallPrice affordable under both the 1.5x allowance guard and cash
-// reserve guard. Returns -1 when mall vapor is unavailable even at 0 spend.
+// Max diet cash spend still leaving mall vapor affordable (-1 when unavailable).
 int smmDCVaporMallHeadroom(boolean fenced, boolean dryRun, boolean spendStarted, int spendBudget,
 		int myMeat, int meatReserve, int reservedOperating, int museumFloor, float avg, int turnValue, int vMallPrice) {
 	if (vMallPrice <= 0) return -1;
@@ -333,8 +324,7 @@ int smmDCVaporMallHeadroom(boolean fenced, boolean dryRun, boolean spendStarted,
 	return max(0, min(allowCap, cashCap) - vMallPrice);
 }
 
-// Dedicated 5-turn vapor economic gate (Workstream C.2): charges full market
-// opportunity cost max(rubyOppCost, vaporMarketVal) against the next 5 turns.
+// 5-turn vapor economic gate charging max(rubyOppCost, vaporMarketVal).
 boolean smmDCVaporWorth(float next5TurnsVal, float rubyOppCost, float vaporMarketVal) {
 	if (next5TurnsVal <= 0.0) return false;
 	float opp = max(max(0.0, rubyOppCost), max(0.0, vaporMarketVal));
@@ -357,10 +347,7 @@ boolean smmDCVaporDeferredRetryAllowed(string deferredEpoch, string retryDoneEpo
 	return spareRubies >= kSmmDCRubiesPerVapor;
 }
 
-// One way to a usable copy: durable three-state ("ok" | "no_tx" | "ambiguous").
-// Persists `_smm.daily.crimboVaporAttempt = epoch|source|pending` BEFORE EACH
-// transactional source (both rubies coinmaster AND mall purchase), and enforces
-// worst-case 1.5x allowance cap on direct mall buys.
+// Durable three-state vapor acquisition ("ok" | "no_tx" | "ambiguous").
 string smmDCVaporAcquireState(string way, item vapor, int turnValue, int reservedOperating) {
 	string epoch = smmDEpoch();
 	if (smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch)) return "ambiguous";
@@ -405,25 +392,16 @@ boolean smmDCVaporAcquire(string way, item vapor, int turnValue) {
 	return smmDCVaporAcquireState(way, vapor, turnValue, 0) == "ok";
 }
 
-// Whether Phase 2 crimbo.vapor should defer to Phase 5's rubies-only retry when
-// way == "": defer regardless of current spare rubies, since >= 10 held rubies
-// rejected at 5 * ordinary turn value may still beat max(rubyOpp, vaporMarket)
-// against Phase 5's Crimbo next5Val.
+// Defer Phase 2 vapor when way == "" so Phase 5 retries against Crimbo next5Val.
 boolean smmDCShouldDeferVapor(boolean usedToday, boolean rubyKnown) {
 	return !usedToday && rubyKnown;
 }
 
-// Whether an owned spare chicken vapor will actually be accepted by Phase 2
-// smmDCVaporWay(costs, effectiveTurnVal) (Phase 5 retry is rubies-only).
 boolean smmDCVaporOwnedExecutable(boolean hasOwnedSpare, float ownedCost, int effectiveTurnVal) {
 	return hasOwnedSpare && effectiveTurnVal > 0 && ownedCost >= 0.0
 		&& ownedCost < (kSmmDCVaporAdventures * effectiveTurnVal).to_float();
 }
 
-// Whether a ruby-exchange vapor path is actually executable:
-//  - rubyTurns == 0: either Phase 2 executes directly (rubyCost < 5 * effectiveTurnVal)
-//    OR Phase 2 defers and Phase 5 executes an unbounded retry (unboundedRetryOpen).
-//  - rubyTurns > 0: strictly requires unboundedRetryOpen in Phase 5.
 boolean smmDCVaporRubiesExecutable(int rubyTurns, boolean vaporDone, float rubyCost, int effectiveTurnVal, boolean unboundedRetryOpen) {
 	if (rubyTurns < 0) return false;
 	if (rubyTurns == 0) {
@@ -434,9 +412,6 @@ boolean smmDCVaporRubiesExecutable(int rubyTurns, boolean vaporDone, float rubyC
 	return unboundedRetryOpen;
 }
 
-// Pure eligibility predicate for whether diet.ash may still credit joint chicken
-// vapor turns (respects deferred/retry-done markers, purchase fences, remaining
-// paths, and whether an unbounded Phase 5 retry remains available).
 boolean smmDCVaporCanStillAcquire(boolean settingOn, string taskMode, boolean failedToday, boolean usedToday,
 		string attemptRaw, string vaporDoneEpoch, string deferredEpoch, string retryDoneEpoch, string epoch,
 		boolean hasOwnedSpare, boolean hasRubiesOrFutureLab, boolean canMallBuy, boolean unboundedRetryOpen) {

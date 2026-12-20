@@ -4086,27 +4086,39 @@ float smmDietCurveIntegral(SmmDietCurveSeg [int] segs, float turns, float fallba
 	return total;
 }
 
-// Subtract the segments consumed by spentTurns of todaySegs from rolloverSegs
-// without depleting higher-rate opportunities absent from todaySegs (such as
-// tomorrow's resetting Giant Vein after today's Giant Vein allowance was used).
-SmmDietCurveSeg [int] smmDietCurveDeplete(SmmDietCurveSeg [int] rolloverSegs, SmmDietCurveSeg [int] todaySegs, float spentTurns) {
-	SmmDietCurveSeg [int] out;
-	foreach i, seg in rolloverSegs out[i] = new SmmDietCurveSeg(seg.rate, seg.turns);
+// Subtract segments consumed by spentTurns of todaySegs from rolloverSegs without
+// depleting higher-rate tomorrow-only segments; when gv2Seg is provided and today's
+// top Giant Vein segment is depleted, promote the replacement Giant Vein for tomorrow.
+SmmDietCurveSeg [int] smmDietCurveDeplete(SmmDietCurveSeg [int] rolloverSegs, SmmDietCurveSeg [int] todaySegs, float spentTurns, SmmDietCurveSeg gv2Seg) {
+	SmmDietCurveSeg [int] work;
+	foreach i, seg in rolloverSegs work[i] = new SmmDietCurveSeg(seg.rate, seg.turns);
 	float left = max(0.0, spentTurns);
+	float firstDepleted = 0.0;
 	foreach i, ts in todaySegs {
 		if (left <= 0.0) break;
 		float take = min(left, max(0.0, ts.turns));
 		left -= take;
 		float rem = take;
-		foreach j, rs in out {
+		foreach j, rs in work {
 			if (rem <= 0.0) break;
 			if (rs.rate > ts.rate + kDietEpsilon || rs.turns <= 0.0) continue;
 			float sub = min(rem, rs.turns);
 			rs.turns -= sub;
 			rem -= sub;
+			if (i == 0) firstDepleted += sub;
 		}
 	}
+	SmmDietCurveSeg [int] out;
+	foreach j, rs in work if (rs.turns > kDietEpsilon) out[count(out)] = rs;
+	if (firstDepleted > 0.0 && gv2Seg.rate > 0.0 && gv2Seg.turns > 0.0) {
+		out[count(out)] = new SmmDietCurveSeg(gv2Seg.rate, min(firstDepleted, gv2Seg.turns));
+		sort out by -value.rate;
+	}
 	return out;
+}
+
+SmmDietCurveSeg [int] smmDietCurveDeplete(SmmDietCurveSeg [int] rolloverSegs, SmmDietCurveSeg [int] todaySegs, float spentTurns) {
+	return smmDietCurveDeplete(rolloverSegs, todaySegs, spentTurns, new SmmDietCurveSeg(0.0, 0.0));
 }
 
 float smmDietCurveSegmentGain(SmmDietCurveSeg [int] segs, float startCursor, float addTurns, float fallbackRate) {
@@ -4163,12 +4175,7 @@ SmmDietCurveArgs smmDietParseCurveArgs(string [string] opts, boolean finish) {
 	return a;
 }
 
-// Effective minimum vapor opportunity cost across the acquisition sources
-// reachable by this candidate (0.0 when no source is reachable):
-//  1) ready source (Phase 2 direct owned/held rubies): vaporReadyOpp
-//  2) deferred rubies exchange (surplus lab turns >= vaporRubyTurns AND
-//     < vaporRubyCapRem when bounded, so cap remains when adventures run out): vaporRubyOpp
-//  3) mall purchase (pre-vapor cash <= vaporMallHeadroom): vaporMallOpp
+// Effective minimum vapor opp cost across reachable sources (0 when unreachable).
 float smmDietCandidateVaporOpp(float vaporReadyOpp, int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem,
 		float vaporMallHeadroom, float vaporMallOpp, float availTurns, float candTurns, float candPreVaporCash) {
 	float best = 0.0;
@@ -4182,12 +4189,6 @@ float smmDietCandidateVaporOpp(float vaporReadyOpp, int vaporRubyTurns, float va
 		if (best <= 0.0 || vaporMallOpp < best) best = vaporMallOpp;
 	}
 	return best;
-}
-
-float smmDietCandidateVaporOpp(float vaporReadyOpp, int vaporRubyTurns, float vaporRubyOpp,
-		float vaporMallHeadroom, float vaporMallOpp, float availTurns, float candTurns, float candPreVaporCash) {
-	return smmDietCandidateVaporOpp(vaporReadyOpp, vaporRubyTurns, vaporRubyOpp, -1,
-		vaporMallHeadroom, vaporMallOpp, availTurns, candTurns, candPreVaporCash);
 }
 
 boolean smmDietCandidateVaporEligible(boolean vaporReady, int vaporRubyTurns, float vaporMallHeadroom,
@@ -4205,31 +4206,31 @@ boolean smmDietGridCandidateValid(boolean finish, boolean hasOverdrink, boolean 
 	return smmDietGridCandidateValid(finish, hasOverdrink, fitOver, termErr, 0);
 }
 
-// Non-diet adventures already entering tomorrow before this plan's rollover turns:
-// rolloverGain minus overdrunkTurns, plus retained held adventures after any
-// required spend-down (min(plan.held, max(0, plan.stopAt)) at finish).
+// Non-diet adventures entering tomorrow before this plan's rollover turns.
 float smmDietRolloverBaseTurns(DietPlan plan, DietSettings settings, boolean finish) {
 	int retained = finish ? min(max(0, plan.held), max(0, plan.stopAt)) : 0;
 	return max(0.0, to_float(settings.rolloverGain - settings.overdrunkTurns + retained));
 }
 
-// Held adventures that must be spent down today before finish can execute
-// (excess above this candidate's stopAt).
 float smmDietFinishSpendDownTurns(DietPlan plan, boolean finish) {
 	if (!finish) return 0.0;
 	int held = max(0, plan.held);
-	int retained = min(held, max(0, plan.stopAt));
-	return to_float(held - retained);
+	return to_float(held - min(held, max(0, plan.stopAt)));
+}
+
+// 5-adventure Halloween trick-or-treat blocks absorbed before labyrinth spend-down.
+float smmDietFinishHallowTurns(float spendDownTurns, float hallowFloor) {
+	if (hallowFloor <= 0.0 || spendDownTurns < 5.0) return 0.0;
+	return to_float(floor(spendDownTurns / 5.0) * 5);
 }
 
 float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate b0,
 		SmmDietCurveSeg [int] todaySegs, SmmDietCurveSeg [int] rolloverSegs,
 		float availTurns, float rolloverBase, float todayFallback, float rolloverFallback,
-		float candVaporOpp, float b0VaporOpp, boolean rolloverUsesCurve) {
+		float candVaporOpp, float b0VaporOpp, boolean rolloverUsesCurve,
+		float finishHallowFloor, SmmDietCurveSeg gv2Seg) {
 	if (!cand.valid) return -kSmmDietHuge;
 	if (cand.label == b0.label) return 0.0;
-	// Preserve signed availTurns so turns consumed by a protected reserve deficit
-	// earn todayFallback rather than Crimbo curve peak; only surplus turns enter the curve.
 	float rawB0 = availTurns + b0.turns;
 	float rawK = availTurns + cand.turns;
 	float labB0 = max(0.0, rawB0);
@@ -4237,33 +4238,40 @@ float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate 
 	float nonLabDelta = (cand.turns - b0.turns) - (labK - labB0);
 	float todayGain = (smmDietCurveIntegral(todaySegs, labK, todayFallback) - smmDietCurveIntegral(todaySegs, labB0, todayFallback))
 		+ nonLabDelta * max(0.0, todayFallback);
-	// Rollover/nightcap turns are spent tomorrow (after Halloween ends) starting after
-	// each candidate's own non-diet rollover adventures (cand.rolloverBase / b0.rolloverBase,
-	// falling back to shared rolloverBase only for legacy callers that leave both 0).
 	float rBaseCand = max(0.0, cand.rolloverBase > 0.0 ? cand.rolloverBase : rolloverBase);
 	float rBaseB0 = max(0.0, b0.rolloverBase > 0.0 ? b0.rolloverBase : rolloverBase);
 	float rollTotalCand = rBaseCand + max(0.0, cand.rolloverTurns);
 	float rollTotalB0 = rBaseB0 + max(0.0, b0.rolloverTurns);
-	// Account for candidate-specific depletion of shared finite piles using the
-	// actual segments available in todaySegs, preserving tomorrow-only segments
-	// (e.g. tomorrow's resetting Giant Vein when today's Giant Vein was used).
-	SmmDietCurveSeg [int] remRollCand = rolloverUsesCurve && cand.spendDownTurns > 0.0 && count(todaySegs) > 0
-		? smmDietCurveDeplete(rolloverSegs, todaySegs, cand.spendDownTurns) : rolloverSegs;
-	SmmDietCurveSeg [int] remRollB0 = rolloverUsesCurve && b0.spendDownTurns > 0.0 && count(todaySegs) > 0
-		? smmDietCurveDeplete(rolloverSegs, todaySegs, b0.spendDownTurns) : rolloverSegs;
+	// On Halloween, smmDTDietFinish runs 5-adventure Halloween blocks first; only the
+	// remainder (all spendDown off Halloween) enters todaySegs and depletes rolloverSegs.
+	float hCand = smmDietFinishHallowTurns(max(0.0, cand.spendDownTurns), finishHallowFloor);
+	float hB0 = smmDietFinishHallowTurns(max(0.0, b0.spendDownTurns), finishHallowFloor);
+	float labSdCand = max(0.0, cand.spendDownTurns) - hCand;
+	float labSdB0 = max(0.0, b0.spendDownTurns) - hB0;
+	SmmDietCurveSeg [int] remRollCand = rolloverUsesCurve && labSdCand > 0.0 && count(todaySegs) > 0
+		? smmDietCurveDeplete(rolloverSegs, todaySegs, labSdCand, gv2Seg) : rolloverSegs;
+	SmmDietCurveSeg [int] remRollB0 = rolloverUsesCurve && labSdB0 > 0.0 && count(todaySegs) > 0
+		? smmDietCurveDeplete(rolloverSegs, todaySegs, labSdB0, gv2Seg) : rolloverSegs;
 	float rollGain = rolloverUsesCurve
 		? (smmDietCurveIntegral(remRollCand, rollTotalCand, rolloverFallback)
 			- smmDietCurveIntegral(remRollB0, rollTotalB0, rolloverFallback))
 		: ((rollTotalCand - rollTotalB0) * max(0.0, rolloverFallback));
-	// Held adventures displaced into pre-finish spend-down by a lower stopAt are
-	// spent today on todaySegs (today's remaining Crimbo curve when still executable,
-	// else todayFallback) rather than adding tomorrow rollover turns.
-	float spendDownGain = smmDietCurveIntegral(todaySegs, max(0.0, cand.spendDownTurns), todayFallback)
-		- smmDietCurveIntegral(todaySegs, max(0.0, b0.spendDownTurns), todayFallback);
+	float remFallback = finishHallowFloor > 0.0 ? rolloverFallback : todayFallback;
+	float spendDownGain = (hCand - hB0) * max(0.0, finishHallowFloor)
+		+ (smmDietCurveIntegral(todaySegs, labSdCand, remFallback)
+			- smmDietCurveIntegral(todaySegs, labSdB0, remFallback));
 	float costDelta = (cand.grossCash - b0.grossCash) + (cand.ownedOpp - b0.ownedOpp) + cand.displacedCost;
 	float vapDelta = smmDietVaporNetAt(todaySegs, rawK, todayFallback, candVaporOpp > 0.0, candVaporOpp)
 		- smmDietVaporNetAt(todaySegs, rawB0, todayFallback, b0VaporOpp > 0.0, b0VaporOpp);
 	return todayGain + rollGain + spendDownGain - costDelta + vapDelta;
+}
+
+float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate b0,
+		SmmDietCurveSeg [int] todaySegs, SmmDietCurveSeg [int] rolloverSegs,
+		float availTurns, float rolloverBase, float todayFallback, float rolloverFallback,
+		float candVaporOpp, float b0VaporOpp, boolean rolloverUsesCurve) {
+	return smmDietGridIncrementalNet(cand, b0, todaySegs, rolloverSegs, availTurns, rolloverBase,
+		todayFallback, rolloverFallback, candVaporOpp, b0VaporOpp, rolloverUsesCurve, 0.0, new SmmDietCurveSeg(0.0, 0.0));
 }
 
 float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate b0,
@@ -4294,13 +4302,11 @@ float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate 
 		vaporEligible ? vaporOpp : 0.0, vaporEligible ? vaporOpp : 0.0, false);
 }
 
-// Select argmax incrementalNet across {B0, C4500..C13000}; ties break on lower
-// grossCash (and deterministic label order if still tied). Returns -1 when every
-// candidate is invalid. Order-invariant over C_k.
 int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
 		SmmDietCurveSeg [int] todaySegs, SmmDietCurveSeg [int] rolloverSegs,
 		float availTurns, float rolloverBase, float todayFallback, float rolloverFallback,
-		float [int] candVaporOpps, boolean rolloverUsesCurve) {
+		float [int] candVaporOpps, boolean rolloverUsesCurve,
+		float finishHallowFloor, SmmDietCurveSeg gv2Seg) {
 	if (count(cands) == 0) return -1;
 	SmmDietGridCandidate b0 = cands[0];
 	float b0VapOpp = (candVaporOpps contains 0) ? candVaporOpps[0] : 0.0;
@@ -4311,7 +4317,7 @@ int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
 		if (!cand.valid) continue;
 		float cVapOpp = (candVaporOpps contains i) ? candVaporOpps[i] : 0.0;
 		float net = smmDietGridIncrementalNet(cand, b0, todaySegs, rolloverSegs, availTurns, rolloverBase,
-			todayFallback, rolloverFallback, cVapOpp, b0VapOpp, rolloverUsesCurve);
+			todayFallback, rolloverFallback, cVapOpp, b0VapOpp, rolloverUsesCurve, finishHallowFloor, gv2Seg);
 		if (bestIdx < 0 || net > bestNet + kDietEpsilon) {
 			bestIdx = i;
 			bestNet = net;
@@ -4326,6 +4332,14 @@ int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
 		}
 	}
 	return bestIdx;
+}
+
+int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
+		SmmDietCurveSeg [int] todaySegs, SmmDietCurveSeg [int] rolloverSegs,
+		float availTurns, float rolloverBase, float todayFallback, float rolloverFallback,
+		float [int] candVaporOpps, boolean rolloverUsesCurve) {
+	return smmDietPickGridWinner(cands, todaySegs, rolloverSegs, availTurns, rolloverBase,
+		todayFallback, rolloverFallback, candVaporOpps, rolloverUsesCurve, 0.0, new SmmDietCurveSeg(0.0, 0.0));
 }
 
 int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
@@ -4357,16 +4371,12 @@ int smmDietPickGridWinner(SmmDietGridCandidate [int] cands, SmmDietCurveSeg [int
 	return smmDietPickGridWinner(cands, segs, availTurns, fallbackRate, vaporEligible, vaporOpp, false);
 }
 
-// Cumulative Pass-1 shortlist prefetch limit: execute gets up to 8; finish is
-// strictly capped to the remaining unused _smm.pricegun.finishReserve across all
-// finish invocations today so repeated need_spend_down preflights never overspend.
+// Cumulative Pass-1 shortlist cap (execute: 8; finish: unused finishReserve).
 int smmDietPass1ShortlistLimit(boolean finish, int finishReserve, int finishUsed) {
 	return finish ? min(8, max(0, finishReserve - max(0, finishUsed))) : 8;
 }
 
-// Bounded Pass-1 shortlist selection (<= maxItems, default 8):
-// Prioritize the planned nightcap wine first, then sort remaining uncached
-// mall-buyable items by descending plan-value contribution, tie-breaking by item id.
+// Bounded Pass-1 shortlist (nightcap wine first, then descending plan value).
 item [int] smmDietSelectShortlist(DietPlan vMaxPlan, int maxItems, string spareFn) {
 	item [int] out;
 	if (maxItems <= 0) return out;
@@ -4405,25 +4415,16 @@ float smmDietPlanTotalTurns(DietPlan plan, int lastPhase) {
 	return total;
 }
 
-// Today's usable sober turns honor the plan's rollover boundary: plan.roll is 1
-// at finish (all finish-generated phases 1-4 roll over) and 3 otherwise (phases 1-2
-// are spent today while phases 3-4 roll over).
 float smmDietPlanTodayTurns(DietPlan plan) {
 	int rollStart = plan.roll > 0 ? plan.roll : 3;
 	return rollStart <= 1 ? 0.0 : smmDietPlanTotalTurns(plan, rollStart - 1);
 }
 
-// Adventures past KoL's 200-adventure rollover cap (plan.overflow): excluded from
-// tomorrow's rollover turns unconditionally so wasted overflow never earns tomorrow
-// value when !settings.hasSink; credited at sinkValue only when settings.hasSink.
 float smmDietPlanOverflowTurns(DietPlan plan, float lateTurns) {
 	if (plan.overflow <= 0) return 0.0;
 	return min(max(0.0, lateTurns), to_float(plan.overflow));
 }
 
-// Adventures past rollover room that good_night_adv spends overdrunk on an
-// overdrunk sink (plan.overflow when settings.hasSink); priced at sinkValue
-// separately from rollover turns entering tomorrow.
 float smmDietPlanSinkTurns(DietPlan plan, DietSettings settings, float lateTurns) {
 	if (!settings.hasSink) return 0.0;
 	return smmDietPlanOverflowTurns(plan, lateTurns);
@@ -4444,9 +4445,7 @@ float smmDietPlanTotalCost(DietPlan plan, int lastPhase) {
 	return total;
 }
 
-// Evaluate non-adventure benefits (effects, PvP fights, and Lucky! sources:
-// DietItem.bonusvalue for clovermint + fortune drinks evaluated at a consistent
-// fortuneValue and adventure penalty rate) so displaced benefits are priced accurately.
+// Non-adventure benefits (effects, PvP, Lucky!) on consistent Crimbo rates.
 float smmDietPlanNonAdvBenefit(DietPlan plan, int lastPhase, float [string] consistentRates, float pvpValue,
 		float fortuneValue, float fortuneAdvRate) {
 	float total = 0.0;
@@ -4480,9 +4479,6 @@ float smmDietPlanNonAdvBenefit(DietPlan plan, int lastPhase, float [string] cons
 	return smmDietPlanNonAdvBenefit(plan, lastPhase, consistentRates, pvpValue, dietSemirareValue, fallbackAdv);
 }
 
-// Build read-only whole-day shortlist preview options at V_max = 13000 without
-// fillBase so Phase 3 capacity gear and Phase 4 nightcap overdrink candidates
-// remain visible for nightcap-first prefetching and finishReserve counting.
 string [string] smmDietShortlistPreviewOpts(string [string] opts, float baseVal) {
 	string [string] vMaxOpts;
 	foreach k, v in opts vMaxOpts[k] = v;
@@ -4493,22 +4489,16 @@ string [string] smmDietShortlistPreviewOpts(string [string] opts, float baseVal)
 	return vMaxOpts;
 }
 
-// Block every executing mode (execute, turngen, finish) when Museum credit /
-// pendingBuy reconciliation failed; read-only planning warns without aborting.
 string smmDietMuseumExecuteBlock(string museumErr, boolean executing) {
 	if (museumErr == "" || !executing) return "";
 	return museumErr;
 }
 
-// Explicit fail-closed grid error: when every grid candidate failed validation
-// (winIdx < 0), block execution unconditionally even if a rebuild returned "".
 string smmDietGridExecutionError(int winIdx, string termErr) {
 	if (winIdx < 0) return termErr != "" ? termErr : "grid_no_valid_candidate";
 	return termErr;
 }
 
-// Complete pre-execution block decision for execute/turngen/finish modes.
-// Returns "" when execution may proceed; returns a non-empty reason when blocked.
 string smmDietExecuteBlockReason(boolean finish, boolean executing, boolean hasOverdrink,
 		string museumErr, boolean hasCurve, int winIdx, string termErr, boolean fitOver) {
 	if (!executing) return "";
@@ -4563,17 +4553,16 @@ void smmDietMainBody(string [string] opts) {
 		float availTurns = ca.availTurns;
 		boolean rolloverUsesCurve = ca.rolloverUsesCurve;
 		SmmDietCurveSeg [int] curveSegs = finish
-			? smmDietParseCurve((opts contains "todaycurve") ? opts["todaycurve"] : "", hallowFloor)
+			? smmDietParseCurve((opts contains "todaycurve") ? opts["todaycurve"] : "", 0.0)
 			: smmDietParseCurve(opts["curve"], hallowFloor);
 		SmmDietCurveSeg [int] rolloverSegs = smmDietParseCurve(opts["curve"], 0.0);
-		float todayFallback = max(baseVal, hallowFloor);
+		SmmDietCurveSeg [int] gv2List = finish && (opts contains "gv2") ? smmDietParseCurve(opts["gv2"], 0.0) : smmDietParseCurve("", 0.0);
+		SmmDietCurveSeg gv2Seg = count(gv2List) > 0 ? gv2List[0] : new SmmDietCurveSeg(0.0, 0.0);
+		float finishHallowFloor = finish ? hallowFloor : 0.0;
+		float todayFallback = finish ? baseVal : max(baseVal, hallowFloor);
 		float rolloverFallback = baseVal;
 
-		// Pass 1 (execute or finish, inside the caller's active Pricegun tier):
-		// plan read-only at V_max = 13000 (without fillBase) to fetch <= pass1Lim
-		// uncached shortlist items (nightcap wine first; finish cumulatively bounded
-		// to remaining unused _smm.pricegun.finishReserve). Stage the preview plan
-		// for execute so _smm.pricegun.finishReserve is persisted ONLY after preflight succeeds.
+		// Pass 1: bounded nightcap-first prefetch at V_max = 13000 (execute stages finishReserve).
 		if ((finish || smmDietOpt(opts, "execute")) && refreshFn != "" && smmDietMuseumCreditError == "") {
 			string [string] vMaxOpts = smmDietShortlistPreviewOpts(opts, baseVal);
 			DietSettings vMaxS = smmDietInitSettings(vMaxOpts, overdrunkNow);
@@ -4591,10 +4580,7 @@ void smmDietMainBody(string [string] opts) {
 			}
 		}
 
-		// Isolated pgtier=cacheonly grid over {B0, C4500, C6000, C6500, C10000, C13000}
-		// using explicit cache-only validation callback (NEVER empty noRefresh!).
-		// Consistent Crimbo-day non-adventure effect rates (effectvalue=baseVal, meatdrop=0)
-		// price displaced Item Drop / Familiar Weight / PvP / Lucky! benefits fairly across all candidates.
+		// Isolated cacheonly grid over {B0, C4500..C13000} with cache-only validation.
 		string [string] consistentOpts;
 		foreach k, v in opts consistentOpts[k] = v;
 		consistentOpts["effectvalue"] = to_string(round(baseVal));
@@ -4610,6 +4596,7 @@ void smmDietMainBody(string [string] opts) {
 		SmmDietFit [int] candFits;
 		string [int] candErrs;
 		DietItem [int, int] candCons;
+		DietSpec [int, int] candSpecs;
 		float [int] candVapOpps;
 		float b0Benefit = 0.0;
 		string savedTier = smmPricegunSetContext("cacheonly");
@@ -4658,14 +4645,13 @@ void smmDietMainBody(string [string] opts) {
 				candFits[g] = gFit;
 				candErrs[g] = gErr;
 				foreach ci, ce in dietConsumables candCons[g, ci] = ce;
-				// Gate mall vapor against the full credited plan cash (gCash) so diet + vapor never exceed available cash/allowance.
+				foreach si, sp in dtoSpecs candSpecs[g, si] = sp;
 				candVapOpps[g] = smmDietCandidateVaporOpp(ca.vaporReadyOpp, ca.vaporRubyTurns, ca.vaporRubyOpp, ca.vaporRubyCapRem, ca.vaporMallHeadroom, ca.vaporMallOpp, availTurns, gTodayTurns, gCash);
 			}
 		} finally {
 			smmPricegunSetContext(savedTier);
 		}
-		winIdx = smmDietPickGridWinner(cands, curveSegs, rolloverSegs, availTurns, 0.0, todayFallback, rolloverFallback, candVapOpps, rolloverUsesCurve);
-		// Execute the exact validated winner retained from the grid loop (no rebuild drift).
+		winIdx = smmDietPickGridWinner(cands, curveSegs, rolloverSegs, availTurns, 0.0, todayFallback, rolloverFallback, candVapOpps, rolloverUsesCurve, finishHallowFloor, gv2Seg);
 		int buildIdx = winIdx >= 0 ? winIdx : 0;
 		settings = candSets[buildIdx];
 		fullValue = candFullVals[buildIdx];
@@ -4673,9 +4659,12 @@ void smmDietMainBody(string [string] opts) {
 		fit = candFits[buildIdx];
 		clear(dietConsumables);
 		foreach ci, ce in candCons[buildIdx] dietConsumables[ci] = ce;
+		clear(dtoSpecs);
+		foreach si, sp in candSpecs[buildIdx] dtoSpecs[si] = sp;
+		dtoSpecCount = count(dtoSpecs);
 		termErr = smmDietGridExecutionError(winIdx, candErrs[buildIdx]);
 		if (winIdx >= 0) {
-			float winNet = smmDietGridIncrementalNet(cands[winIdx], cands[0], curveSegs, rolloverSegs, availTurns, 0.0, todayFallback, rolloverFallback, candVapOpps[winIdx], candVapOpps[0], rolloverUsesCurve);
+			float winNet = smmDietGridIncrementalNet(cands[winIdx], cands[0], curveSegs, rolloverSegs, availTurns, 0.0, todayFallback, rolloverFallback, candVapOpps[winIdx], candVapOpps[0], rolloverUsesCurve, finishHallowFloor, gv2Seg);
 			print("Crimbo grid selected " + labels[winIdx] + " (V=" + round(gridVs[winIdx]) + ", net "
 				+ (winNet >= 0.0 ? "+" : "") + smmDietFmt(winNet) + " vs B0).", "blue");
 		} else {

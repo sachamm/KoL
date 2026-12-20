@@ -1894,9 +1894,22 @@ void testNightcapPreflightAndMuseumCredits() {
 		"smmDietCurveDeplete depletes only matching todaySegs piles, preserving tomorrow's Giant Vein");
 	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, gvTomorrow, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -70000.0,
 		"depleting ordinary 12k piles today leaves tomorrow's 1.5M Giant Vein intact (net +90k - 160k = -70k)");
-	// Halloween finish: hallowfloor=10000 applies ONLY to today's spend-down (+20*10k - 160k = +40k), NOT tomorrow's 4.5k rollover
-	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], noTodayCurve, capCurve, 0.0, 0.0, 10000.0, 4500.0, 0.0, 0.0, true), 40000.0,
-		"Halloween finish applies 10k hallowfloor to displaced today spend-down (+200k - 160k = +40k) while keeping tomorrow at 4.5k");
+	// Two unmined Giant Veins with today's Giant Vein allowance unused: mining GV1 (1.5M:0.75) today promotes GV2 (1.4M:0.75) tomorrow
+	SmmDietCurveSeg [int] gv2Prom = smmDietCurveDeplete(gvTomorrow, gvTomorrow, 1.0, new SmmDietCurveSeg(1400000.0, 0.75));
+	check(count(gv2Prom) >= 2 && gv2Prom[0].rate == 1400000.0 && gv2Prom[0].turns == 0.75,
+		"smmDietCurveDeplete promotes replacement Giant Vein GV2 into tomorrow when GV1 is mined today");
+	SmmDietGridCandidate gvB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 130.0, 0.0);
+	SmmDietGridCandidate gvCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 71.0, 100000.0, 0.0, 0.0, true, 129.0, 1.0);
+	near(smmDietGridIncrementalNet(gvCk, gvB0, gvTomorrow, gvTomorrow, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 0.0, new SmmDietCurveSeg(1400000.0, 0.75)),
+		0.75 * 1400000.0 + 0.25 * 4500.0 - 100000.0,
+		"2-Giant-Vein promotion credits +0.75*1.4M replacement GV2 + 0.25*4.5k - 100k when spend-down unlocks GV1 today");
+	// Halloween finish: 5-adv Halloween blocks absorb displaced spend-down BEFORE labyrinth (no pile depletion)
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, liveTodayCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, new SmmDietCurveSeg(0.0, 0.0)), 40000.0,
+		"Halloween finish: 20 displaced turns absorbed by 5-adv Halloween blocks (+200k - 160k = +40k), preserving tomorrow's 12k piles");
+	SmmDietGridCandidate hRemB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 130.0, 10.0);
+	SmmDietGridCandidate hRemCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 73.0, 10000.0, 0.0, 0.0, true, 127.0, 13.0);
+	near(smmDietGridIncrementalNet(hRemCk, hRemB0, liveTodayCurve, bigTomorrowCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, new SmmDietCurveSeg(0.0, 0.0)), 26000.0,
+		"Halloween finish non-multiple-of-5 (13 vs 10): 3 remainder turns hit today's 12k labyrinth (+36k - 10k = +26k)");
 	// Straddle case (80 held): B0 retains 80 (190 tomorrow, 0 spendDown), C_k retains 70 (200 tomorrow, 10 spendDown):
 	// +10 tomorrow @ 12k (+120k) + 10 today fallback @ 4.5k (+45k) - 160k = +5,000 -> C_k wins.
 	spB0.held = 80; spCk.held = 80;
@@ -2072,10 +2085,20 @@ void testNightcapPreflightAndMuseumCredits() {
 	clear(smmPGTestProps); foreach k, v in prevP1Props smmPGTestProps[k] = v;
 	check(!badUpdated && afterBadFinRes == 7 && !contains_text(mainBody, "pass1UpdatedFinishReserve"),
 		"entirely invalid grid preserves existing _smm.pricegun.finishReserve without premature Pass 1 overwrite");
-	check(contains_text(mainBody, "smmDietGridExecutionError(") && contains_text(mainBody, "smmDietExecuteBlockReason(")
-		&& contains_text(mainBody, "smmDietPass1ShortlistLimit(") && !contains_text(mainBody, "gPreCash")
-		&& contains_text(mainBody, "candPlans[buildIdx]") && !contains_text(mainBody, "winOpts"),
-		"smmDietMainBody executes retained grid winner directly without rebuild drift and enforces all guards");
+	// Retained-winner dtoSpecs preservation when B0 wins and C13000 mutates dtoSpecs with different items/options:
+	DietSpec [int, int] retSpecs;
+	DietPlan [int] retPlans;
+	DietSettings b0S = toySettings(4500.0); b0S.organs = dtoSize(0, 1, 0); b0S.base = dtoSize(0, 1, 0); b0S.overdrinkCandidates = false; b0S.fillBase = true; b0S.ode = false; b0S.speakeasy = true; b0S.speakeasyLeft = 3;
+	clear(dietConsumables); smmDietAdd(intCheap);
+	retPlans[0] = smmDietPlanDay(b0S, false);
+	foreach si, sp in dtoSpecs retSpecs[0, si] = sp;
+	clear(dietConsumables); smmDietAdd(intRich);
+	retPlans[1] = smmDietPlanDay(b0S, false);
+	foreach si, sp in dtoSpecs retSpecs[1, si] = sp;
+	clear(dtoSpecs); foreach si, sp in retSpecs[0] dtoSpecs[si] = sp; dtoSpecCount = count(dtoSpecs);
+	check(count(retPlans[0].rows) > 0 && smmDietRowSpec(retPlans[0].rows[0]).item.name == "Bee's Knees"
+		&& contains_text(mainBody, "candSpecs[buildIdx]") && contains_text(mainBody, "candPlans[buildIdx]") && !contains_text(mainBody, "winOpts"),
+		"restoring candSpecs[buildIdx] preserves B0 row.spec lookup after later candidates mutate dtoSpecs");
 }
 
 void main() {

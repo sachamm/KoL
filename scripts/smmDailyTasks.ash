@@ -227,9 +227,33 @@ string smmDTDietCommand(string part) {
 
 int smmDTYachtzeeReservedCost();
 
+// Remaining committed Museum turns: 0 once no executable t.museum task is pending.
+int smmDTMuseumTurnsRemainingFrom(int cap, int used, boolean anyPending, int demand, boolean hasOpenDemand) {
+	int rem = max(0, cap - max(0, used));
+	if (!anyPending || rem <= 0) return 0;
+	return hasOpenDemand ? rem : min(rem, max(0, demand));
+}
+
+int smmDTMuseumTurnsRemainingNow() {
+	int rem = max(0, smmDSettingInt("museumTurns") - smmDMuseumTurnsUsed());
+	if (rem <= 0) return 0;
+	boolean anyPending = false;
+	boolean hasOpen = false;
+	int demand = 0;
+	foreach i, t in smmDTasks {
+		string mode = smmDConfiguredMode(t);
+		if (!t.museum || !smmDTaskPending(t.id) || (mode != "on" && mode != "legacy")) continue;
+		if (t.ready_fn != "" && smmDCallString(t.ready_fn) != "") continue;
+		anyPending = true;
+		int need = t.need_fn != "" ? smmDCallInt(t.need_fn) : t.need;
+		if (need > 0) demand += need;
+		else hasOpen = true;
+	}
+	return smmDTMuseumTurnsRemainingFrom(smmDSettingInt("museumTurns"), smmDMuseumTurnsUsed(), anyPending, demand, hasOpen);
+}
+
 int smmDTProtectedTurnsNow() {
-	int museumLeft = max(0, smmDSettingInt("museumTurns") - smmDMuseumTurnsUsed());
-	return museumLeft + max(0, smmDCGarboKeep());
+	return smmDTMuseumTurnsRemainingNow() + max(0, smmDCGarboKeep());
 }
 
 // Mandatory cumulative daily diet budget cap on active Crimbo-first days (D.3).
@@ -916,6 +940,10 @@ void smmDTGarboFinal() {
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
 	if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
 	if (smmDStopRun != "" || smmDTaskProblem != "") return;
+	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+		smmDLog("garbo.final", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
+		return;
+	}
 	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(stopAt, smmDSetting("garboArgs")));
 }
 
@@ -1001,6 +1029,10 @@ void smmDTDietFinish() {
 			if (reached) {
 				spendDowns += 1;
 				continue;
+			}
+			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
+				return;
 			}
 		}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
