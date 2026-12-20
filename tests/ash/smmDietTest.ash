@@ -1851,6 +1851,46 @@ void testNightcapPreflightAndMuseumCredits() {
 	float [int] noVapOpps;
 	check(smmDietPickGridWinner(gcRb, rbCurve, rbCurve, 0.0, 40.0, 4500.0, 4500.0, noVapOpps, true) == 0,
 		"offsetting tomorrow's curve by 40 baseline rollover turns keeps B0 ahead of overpriced nightcap");
+	// Per-candidate retained-adventure cursor & pre-finish spend-down (crimboContinuesTomorrow):
+	// 100 held, 40 rolloverGain, 0 overdrunkTurns/spread; B0 (70t, stopAt 90) retains 90 (spendDown 10, rollBase 130 -> 200 tomorrow)
+	// vs C_k (90t, stopAt 70) retains 70 (spendDown 30, rollBase 110 -> 200 tomorrow). Against 12000:200,
+	// both hit 200 tomorrow (0 tomorrow gain), and the +20 displaced held turns earn today's 4,500 fallback (+90k - 160k = -70k).
+	DietSettings spSet = toySettings(4500); spSet.rolloverGain = 40; spSet.overdrunkTurns = 0;
+	DietPlan spB0 = new DietPlan(); spB0.held = 100; spB0.stopAt = 90;
+	DietPlan spCk = new DietPlan(); spCk.held = 100; spCk.stopAt = 70;
+	near(smmDietRolloverBaseTurns(spB0, spSet, true), 130.0, "finish B0 rolloverBase = 40 + min(100, 90) = 130");
+	near(smmDietFinishSpendDownTurns(spB0, true), 10.0, "finish B0 spendDown = 100 - 90 = 10");
+	near(smmDietRolloverBaseTurns(spCk, spSet, true), 110.0, "finish C_k rolloverBase = 40 + min(100, 70) = 110");
+	near(smmDietFinishSpendDownTurns(spCk, true), 30.0, "finish C_k spendDown = 100 - 70 = 30");
+	near(smmDietFinishSpendDownTurns(spCk, false), 0.0, "non-finish spendDown is always 0");
+	SmmDietCurveSeg [int] capCurve = smmDietParseCurve("12000:200", 0.0);
+	SmmDietGridCandidate [int] gcCap;
+	gcCap[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true,
+		smmDietRolloverBaseTurns(spB0, spSet, true), smmDietFinishSpendDownTurns(spB0, true));
+	gcCap[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 90.0, 160000.0, 0.0, 0.0, true,
+		smmDietRolloverBaseTurns(spCk, spSet, true), smmDietFinishSpendDownTurns(spCk, true));
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -70000.0,
+		"160k nightcap upgrade displacing 20 held turns at 200-adv cap earns +90k today fallback (-70k net), not +240k tomorrow curve");
+	check(smmDietPickGridWinner(gcCap, capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 0,
+		"per-candidate retained-adventure cursor keeps B0 ahead of 160k upgrade that only displaces held turns");
+	// Straddle case (80 held): B0 retains 80 (190 tomorrow, 0 spendDown), C_k retains 70 (200 tomorrow, 10 spendDown):
+	// +10 tomorrow @ 12k (+120k) + 10 today fallback @ 4.5k (+45k) - 160k = +5,000 -> C_k wins.
+	spB0.held = 80; spCk.held = 80;
+	SmmDietGridCandidate [int] gcStraddle;
+	gcStraddle[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true,
+		smmDietRolloverBaseTurns(spB0, spSet, true), smmDietFinishSpendDownTurns(spB0, true));
+	gcStraddle[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 90.0, 160000.0, 0.0, 0.0, true,
+		smmDietRolloverBaseTurns(spCk, spSet, true), smmDietFinishSpendDownTurns(spCk, true));
+	near(smmDietGridIncrementalNet(gcStraddle[1], gcStraddle[0], capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), 5000.0,
+		"straddling 80 held turns credits +10 tomorrow @ 12k and +10 today spend-down @ 4.5k (+165k - 160k = +5k)");
+	check(smmDietPickGridWinner(gcStraddle, capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, noVapOpps, true) == 1,
+		"straddling 80 held turns lets C6500 win when 10 extra tomorrow turns + 10 spend-down turns exceed 160k");
+	// Zero rolloverBase asymmetry: B0 retains 10 (rollBase=10, spendDown=0), C_k retains 0 (rollBase=0, spendDown=10)
+	SmmDietGridCandidate [int] gcZeroRb;
+	gcZeroRb[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 10.0, 0.0);
+	gcZeroRb[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 80.0, 50000.0, 0.0, 0.0, true, 0.0, 10.0);
+	near(smmDietGridIncrementalNet(gcZeroRb[1], gcZeroRb[0], capCurve, capCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -5000.0,
+		"candidate with rolloverBase=0 vs B0 rolloverBase=10 scores 0 tomorrow delta + 10*4.5k spend-down - 50k = -5k");
 	// End-to-end integration fixture: parse args -> parse curve/vapor args -> plan & validate candidates -> pick winner -> rebuild -> execution decision
 	string [string] intOpts = smmDietParseArgs("execute fillBase curve=12000:10 availturns=0 basevalue=4500 vaporopp=20000 vaporrubyturns=8 vaporrubyopp=50000 vaporrubycap=12 vapormallheadroom=30000 vapormallopp=20000");
 	SmmDietCurveArgs intCa = smmDietParseCurveArgs(intOpts, false);

@@ -2685,9 +2685,9 @@ void smmDCLabyrinth() {
 // labyrinth (piles/veins/rooms) before falling back to garbo. Returns true
 // when my_adventures() <= max(0, stopAt).
 boolean smmDCLSpendDown(string task, int stopAt) {
+	if (!smmDCLSpendDownEligible()) return false;
 	int floorStop = max(0, stopAt);
 	if (my_adventures() <= floorStop) return true;
-	if (!smmDCLSpendDownEligible()) return false;
 	if (smmDCLSpendDownBudget(my_adventures(), floorStop, smmDCLCapNow(), smmDCLSpent()) <= 0) return false;
 	smmDCLRunCore(task, true, floorStop);
 	return my_adventures() <= floorStop;
