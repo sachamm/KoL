@@ -680,10 +680,11 @@ void main() {
 	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", "12000:25", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
 	check(finHallowArgs.contains_text("rollovercurve=1") && finHallowArgs.contains_text("todaycurve=12000:25") && finHallowArgs.contains_text("hallowfloor=10000"),
 		"diet.finish with crimboContinuesTomorrow emits separate todaycurve= and hallowfloor= (applied only to today spend-down)");
-	// Phase 6 spend-down curve ignores exhausted Phase 5 leave when daily capacity remains:
+	// Phase 6 spend-down & post-Phase-5 diet.turngen curves ignore exhausted Phase 5 leave when daily capacity remains:
 	check(smmDCLSpendDownBudget(50, 20, 500, 420) == 30 && smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, max(0, 500 - 420)) == "12000:1.5"
-		&& smmDCLBudget(10, 500, 420, 50, 0, 410) == 0,
-		"exhausted Phase 5 leave (0) still leaves Phase 6 spend-down daily capacity (80) for finish todaycurve=");
+		&& smmDCLBudget(10, 500, 420, 50, 0, 410) == 0
+		&& smmDCLDietCurveCapFrom(true, 0, 80) == 0 && smmDCLDietCurveCapFrom(false, 0, 80) == 80,
+		"exhausted Phase 5 leave (0) keeps Phase 6 daily capacity (80) for both finish todaycurve= and post-Phase-5 diet.turngen");
 	// Opted-in finish after daily cap exhaustion still builds tomorrow's rollover curve independently of today's cap/stop;
 	// collecting one Giant Vein (50,50) invalidates that spent coordinate while tomorrow's giantUsed=false restores remaining unspent Giant Veins (60,60).
 	check(!smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 500, 500)

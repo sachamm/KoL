@@ -1885,6 +1885,15 @@ void testNightcapPreflightAndMuseumCredits() {
 		"abundant map lets C6500 win when displaced spend-down harvests 20 extra 12k piles");
 	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], partTodayCurve, bigTomorrowCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -32500.0,
 		"partial today labyrinth (12000:15, abundant tomorrow): 5 displaced turns @ 12k + 15 fallback - 160k = -32.5k");
+	// Tomorrow-only Giant Vein protection during shared-map depletion:
+	// todaySegs has only ordinary 12k piles (30); tomorrow has Giant Vein (1.5M:0.75) + same 30 ordinary 12k piles.
+	// Spending 30 vs 10 ordinary piles today depletes ONLY the 12k segment, leaving tomorrow's 1.5M Giant Vein untouched (-70k net).
+	SmmDietCurveSeg [int] gvTomorrow = smmDietParseCurve("1500000:0.75,12000:30", 0.0);
+	SmmDietCurveSeg [int] gvDepleted = smmDietCurveDeplete(gvTomorrow, liveTodayCurve, 20.0);
+	check(count(gvDepleted) == 2 && gvDepleted[0].rate == 1500000.0 && gvDepleted[0].turns == 0.75 && gvDepleted[1].turns == 10.0,
+		"smmDietCurveDeplete depletes only matching todaySegs piles, preserving tomorrow's Giant Vein");
+	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, gvTomorrow, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -70000.0,
+		"depleting ordinary 12k piles today leaves tomorrow's 1.5M Giant Vein intact (net +90k - 160k = -70k)");
 	// Halloween finish: hallowfloor=10000 applies ONLY to today's spend-down (+20*10k - 160k = +40k), NOT tomorrow's 4.5k rollover
 	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], noTodayCurve, capCurve, 0.0, 0.0, 10000.0, 4500.0, 0.0, 0.0, true), 40000.0,
 		"Halloween finish applies 10k hallowfloor to displaced today spend-down (+200k - 160k = +40k) while keeping tomorrow at 4.5k");
@@ -2064,8 +2073,9 @@ void testNightcapPreflightAndMuseumCredits() {
 	check(!badUpdated && afterBadFinRes == 7 && !contains_text(mainBody, "pass1UpdatedFinishReserve"),
 		"entirely invalid grid preserves existing _smm.pricegun.finishReserve without premature Pass 1 overwrite");
 	check(contains_text(mainBody, "smmDietGridExecutionError(") && contains_text(mainBody, "smmDietExecuteBlockReason(")
-		&& contains_text(mainBody, "smmDietPass1ShortlistLimit(") && !contains_text(mainBody, "gPreCash"),
-		"smmDietMainBody routes grid failure, execution blocking, cumulative finish prefetch limit, and full-plan vapor cash checks cleanly");
+		&& contains_text(mainBody, "smmDietPass1ShortlistLimit(") && !contains_text(mainBody, "gPreCash")
+		&& contains_text(mainBody, "candPlans[buildIdx]") && !contains_text(mainBody, "winOpts"),
+		"smmDietMainBody executes retained grid winner directly without rebuild drift and enforces all guards");
 }
 
 void main() {

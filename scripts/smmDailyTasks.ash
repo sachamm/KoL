@@ -234,12 +234,15 @@ int smmDTProtectedTurnsNow() {
 
 // Mandatory cumulative daily diet budget cap on active Crimbo-first days (D.3).
 // Non-Crimbo days omit budget= completely so behavior matches origin/main.
-int smmDCDietBudgetCapNow() {
+int smmDCDietBudgetCapNow(int reservedOp) {
 	int cfg = get_property("smm.diet.budget") != "" ? get_property("smm.diet.budget").to_int() : 1000000;
 	int spent = get_property("_smm.diet.spent").to_int();
-	int reservedOp = smmDTYachtzeeReservedCost();
 	return smmDCDietBudgetCap(cfg, spent, smmSpendStarted(), smmSpendBudget(),
 		my_meat(), smmDSettingInt("meatReserve"), reservedOp, smmDSettingInt("crimboMuseumAllowanceFloor"));
+}
+
+int smmDCDietBudgetCapNow() {
+	return smmDCDietBudgetCapNow(smmDTYachtzeeReservedCost());
 }
 
 // On Halloween, when a trick-or-treat block beats the turn value, the diet
@@ -251,8 +254,9 @@ string smmDTDietRun(string part) {
 	if (smmDCLActiveDietDay()) {
 		int hallowPerAdv = (isHalloween() && smmDHDayOn() && smmDHReady() == "") ? (smmDHBlockValue() / 5.0).to_int() : 0;
 		int avail = my_adventures() - smmDTProtectedTurnsNow(); // preserve signed reserve deficit
-		args += smmDCDietValuationArgs(part, avail, hallowPerAdv, smmDTYachtzeeReservedCost());
-		args += " budget=" + smmDCDietBudgetCapNow();
+		int reservedOp = smmDTYachtzeeReservedCost();
+		args += smmDCDietValuationArgs(part, avail, hallowPerAdv, reservedOp);
+		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
 	}
 	return smmDTDietCommand(args);
 }

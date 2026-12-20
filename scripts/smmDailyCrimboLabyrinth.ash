@@ -1244,6 +1244,13 @@ string smmDCLCurveForCap(int maxTurns) {
 	return smmDCLBuildCurveStringFrom(piles, floorVal, 0.25, maxTurns);
 }
 
+// Non-finish Crimbo curve cap: Phase 5 uses smmDCLRemainingRunCap() while
+// crimbo.labyrinth is pending; once Phase 5 finishes, Phase 6 diet.turngen
+// feeds smmDCLSpendDown() which runs up to daily cap - spent (ignoring leave).
+int smmDCLDietCurveCapFrom(boolean labPending, int runCapRem, int dailyCapRem) {
+	return labPending ? runCapRem : dailyCapRem;
+}
+
 string smmDCLCurveNow() {
 	return smmDCLCurveForCap(smmDCLRemainingRunCap());
 }
@@ -1430,7 +1437,8 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 			0.0, hallowPerAdv, -1, 0.0, -1, -1, 0.0);
 	}
 	if (!smmDCLDietValuationEligible()) return "";
-	string curve = smmDCLCurveNow();
+	string curve = smmDCLCurveForCap(smmDCLDietCurveCapFrom(
+		smmDTaskPending("crimbo.labyrinth"), smmDCLRemainingRunCap(), max(0, smmDCLCapNow() - smmDCLSpent())));
 	float vaporReadyOpp = 0.0;
 	int vaporRubyTurns = -1;
 	float vaporRubyOpp = 0.0;
