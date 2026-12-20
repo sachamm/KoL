@@ -60,9 +60,15 @@ void stubCommandFailure() { ran["bad"] += 1; boolean unused = smmDCommandResult(
 void stubFreeNew() { ran["g.new"] += 1; }
 void stubPaidOld() { ran["g.old"] += 1; }
 string buyingSeen;
+boolean ownFenceExternalSeen;
+boolean otherFenceExternalSeen;
+boolean anyFenceExternalSeen;
 void stubNoBuy() {
  ran["nb"] += 1;
  buyingSeen = smmDGet("autoSatisfyWithMall") + "," + smmDGet("autoSatisfyWithNPCs") + "," + smmDGet("autoSatisfyWithCoinmasters") + "," + smmDGet("autoBuyPriceLimit");
+ ownFenceExternalSeen = smmDBuyFenceExternalFor("t.nb");
+ otherFenceExternalSeen = smmDBuyFenceExternalFor("other.task");
+ anyFenceExternalSeen = smmDBuyFenceExternalFor("");
 }
 
 void addStub(int phase, string id, string ready_fn, string done_fn, string do_fn, string legacy_fn, string flags, string mode_legacy, string mode_plan) {
@@ -727,8 +733,23 @@ void testNoBuy() {
  smmDRun("t.nb");
  check(ran["nb"] == 1, "the no-buying task ran");
  same(buyingSeen, "false,false,false,-1", "automatic buying is off while a no-buying task runs");
+ check(!ownFenceExternalSeen && otherFenceExternalSeen && anyFenceExternalSeen, "runner nobuy fence is scoped to its owning task while still fencing other tasks and generic checks");
  same(buyingNow(), "true,true,true,20000", "automatic buying is back afterwards");
  same(smmDGet("smm.daily.buyFence"), "", "nothing left to restore");
+ same(smmDBuyFenceTask, "", "owning nobuy task marker is cleared afterwards");
+
+ // A pre-existing external buyFence stays external and is not cleared by a nobuy task.
+ fresh();
+ buyingOn();
+ buyingSeen = "";
+ smmDSet("smm.daily.buyFence", "external");
+ smmDRunTask(smmDTasks[smmDTaskIndex["t.nb"]]);
+ check(ran["nb"] == 1, "nobuy task ran under an external buy fence");
+ same(buyingSeen, "false,false,false,-1", "automatic buying is still off during the nobuy task under an external fence");
+ check(ownFenceExternalSeen && otherFenceExternalSeen && anyFenceExternalSeen, "pre-existing external buy fence still reads as external to the running task");
+ same(smmDGet("smm.daily.buyFence"), "external", "pre-existing external buy fence is preserved after the task finishes");
+ same(buyingNow(), "true,true,true,20000", "locally fenced auto-buy props are restored without clearing external fence");
+ smmDSet("smm.daily.buyFence", "");
 
  fresh();
  buyingOn();

@@ -840,13 +840,20 @@ boolean smmDCLWanted() {
 
 // Each question is asked once a day on its own, so a rerun after the
 // coordinates are set still asks about labyrinth turns.
+boolean smmDCAskGrimoireFrom(string okList, boolean pending, boolean settingOn, int unreadCount) {
+	return okList == "" && pending && settingOn && unreadCount > 0;
+}
 boolean smmDCAskGrimoire() {
-	return smmDGet(kSmmDCGrimoiresOkKey) == "" && smmDTaskPending("crimbo.grimoires") && smmDSettingBool("crimboGrimoires") && count(smmDCGrimoiresToRead()) > 0;
+	return smmDCAskGrimoireFrom(smmDGet(kSmmDCGrimoiresOkKey), smmDTaskPending("crimbo.grimoires"), smmDSettingBool("crimboGrimoires"), count(smmDCGrimoiresToRead()));
 }
 boolean smmDCAskBuyGluttony() {
 	return smmDGet(kSmmDCBuyGluttonyKey) == "" && smmDTaskPending("crimbo.grimoires") && smmDSettingBool("crimboGrimoires") && smmDCGluttonyBuyReady();
 }
 boolean smmDCAskTrial() { return smmDGet(kSmmDCTrialKey) == "" && smmDCLWanted(); }
+
+string smmDCGluttonyMallText(int mallPrice) {
+	return mallPrice > 0 ? ("mall " + mallPrice) : "mall unavailable";
+}
 
 string smmDCAskReady() {
 	if (!smmDCAskGrimoire() && !smmDCAskBuyGluttony() && !smmDCAskTrial()) return "nothing to ask today";
@@ -875,13 +882,8 @@ void smmDCAsk() {
 		item book = smmDCItem("Grimoire of Gluttony");
 		int gemCost = (kSmmDCGluttonyAmethysts * max(smmDCValue(amethyst), mall_price(amethyst).to_float())).to_int();
 		boolean yes = smmConfirm("smmDaily: craft and read Grimoire of Gluttony copy #1 for 1,000 spare Hell amethysts (about "
-			+ gemCost + " Meat vs mall " + mall_price(book) + ") to learn Gluttony Enthusiast? (no answer in a minute is no).", false);
+			+ gemCost + " Meat vs " + smmDCGluttonyMallText(mall_price(book)) + ") to learn Gluttony Enthusiast? (no answer in a minute is no).", false);
 		smmDSet(kSmmDCBuyGluttonyKey, yes ? "true" : "false");
-		if (yes) {
-			string existing = smmDGet(kSmmDCGrimoiresOkKey);
-			if (existing == "" || existing == "false") smmDSet(kSmmDCGrimoiresOkKey, "Grimoire of Gluttony");
-			else if (!smmDCGrimoireApproved("Grimoire of Gluttony", existing)) smmDSet(kSmmDCGrimoiresOkKey, existing + "|Grimoire of Gluttony");
-		}
 		smmDLog("ask.crimbo", "NOTE", "craft+read Grimoire of Gluttony (1,000 amethysts): " + (yes ? "yes" : "no"));
 	}
 	if (smmDCAskTrial()) {

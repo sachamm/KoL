@@ -68,6 +68,8 @@ SmmNRMarket [item] smmIRMarkets;
 boolean smmIRShopStockLoaded;
 boolean smmIRMarketTestMode;
 int [item] smmIRTestStock;
+boolean smmIRPropTestMode;
+string [string] smmIRTestProps;
 boolean [string] smmIRBlocked;
 boolean [location] smmIRZones;
 string [int] smmIRNotes;
@@ -90,8 +92,13 @@ float smmIRSelectedLoss;
 string smmIRChosenGarden;
 boolean smmIRCandidatesPruned;
 
+string smmIRGetProp(string key) {
+    if (smmIRPropTestMode) return (smmIRTestProps contains key) ? smmIRTestProps[key] : "";
+    return get_property(key);
+}
+
 float smmIRSetting(string name, float fallback) {
-    string value=get_property("smm.IR."+name);
+    string value=smmIRGetProp("smm.IR."+name);
     return value == "" ? fallback : value.to_float();
 }
 
@@ -211,13 +218,15 @@ int smmIRReplacementPriceFrom(int quote, boolean hasOverride, int overrideVal, f
     return base;
 }
 
-// Production replacement-price resolver: honors explicit museumCopyValue.<id>
+// Production replacement-price resolver: honors explicit smm.IR.museumCopyValue.<id>
 // overrides, else caps tradeable live quotes with smmPriceCap(verifiedAvg)
 // from smmIRMarkets or already-cached smmPGResponses (zero new Pricegun calls).
 int smmIRResolveReplacementPrice(item it, int quote, string explicitOverride) {
     if (it == $item[none]) return 0;
-    boolean hasOv = explicitOverride != "";
-    int ovVal = hasOv ? explicitOverride.to_int() : 0;
+    string trimmedOv = replace_all(create_matcher("^\\s+|\\s+$", explicitOverride), "");
+    boolean hasOv = trimmedOv != "";
+    if (!hasOv && quote <= 0) return 0;
+    int ovVal = hasOv ? trimmedOv.to_int() : 0;
     float verifiedAvg = 0.0;
     if (it.tradeable && !hasOv) {
         if (smmIRMarkets contains it && smmIRMarkets[it].valid && smmIRMarkets[it].price > 0) {
@@ -233,7 +242,7 @@ int smmIRResolveReplacementPrice(item it, int quote, string explicitOverride) {
 
 int smmIRResolveReplacementPrice(item it, int quote) {
     if (it == $item[none]) return 0;
-    return smmIRResolveReplacementPrice(it, quote, get_property("smm.iotmRoute.museumCopyValue." + it.to_int()));
+    return smmIRResolveReplacementPrice(it, quote, smmIRGetProp("smm.IR.museumCopyValue." + it.to_int()));
 }
 
 float smmIRSaleValue(item it) {
