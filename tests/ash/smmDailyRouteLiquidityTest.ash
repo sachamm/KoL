@@ -97,9 +97,15 @@ void main() {
  item testBall = $item[disco ball];
  clear(smmIRMarkets); remove smmSpendAverages[testBall]; remove smmSpendMarketResponses[testBall];
  int todayDay = now_to_int() / 86400000;
+ buffer histBuf;
+ for (int d = 2; d <= 5; d++) {
+  if (d > 2) histBuf.append(",");
+  string iso = timestamp_to_date((todayDay - d) * 86400000 + 43200000, "yyyy-MM-dd") + "T00:00:00.000Z";
+  histBuf.append("{\"date\":\"" + iso + "\",\"volume\":20,\"value\":5000}");
+ }
  smmPGFixture[testBall] = "{\"itemId\":" + testBall.to_int()
-  + ",\"value\":{\"__decimal__\":\"5000\"},\"sales\":[{\"unitPrice\":5000,\"quantity\":25}]"
-  + ",\"history\":[{\"date\":" + todayDay + ",\"volume\":50,\"value\":5000}]}";
+  + ",\"value\":{\"__decimal__\":\"5000\"},\"sales\":[{\"unitPrice\":{\"__decimal__\":\"5000\"},\"quantity\":25}]"
+  + ",\"history\":[" + histBuf.to_string() + "]}";
  smmPricegunSetContext("normal");
  smmIRQuotes = 0;
  boolean allDeniedInvalid = true;
