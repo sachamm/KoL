@@ -53,6 +53,13 @@ void main() {
  check(!smmDHealToTarget(9000) && casts == 1, "zero-cost no-progress casts cannot loop forever");
  fresh(0, 100); smmDTestHealingState.cocoonCost = -1; smmDTestHealingState.walrus = false;
  check(!smmDHealToTarget(1000) && casts == 0, "invalid healing cost does not authorize a cast");
+ // #378: owned MP for a sober heal includes what burnMP holds; capped at max MP
+ check(smmDHealMPTarget(700, 0, 64827) == 700 && smmDHealMPTarget(700, 300, 64827) == 1000, "heal MP target adds MP held for others");
+ check(smmDHealMPTarget(70000, 0, 64827) == 64827 && smmDHealMPTarget(-5, 0, 100) == 0, "heal MP target capped at max MP, never negative");
+ // #378: a heal-short mark set during the interrupted task fails it for today; not before it began, not a critical task
+ check(smmDHealShortFails("1200|The Daily Dungeon|62925|40966|1", 1190, false), "heal-short mark inside the task fails it");
+ check(!smmDHealShortFails("1180|The Daily Dungeon|62925|40966|1", 1190, false), "a mark from before the task began is ignored");
+ check(!smmDHealShortFails("1200|x|1|1|1", 1190, true) && !smmDHealShortFails("", 1190, false), "critical tasks and no mark keep the old behaviour");
  if (failures == 0) print("PASS smmDailyHealingTest: " + checks + " checks");
  else print("FAILED smmDailyHealingTest: " + failures + " of " + checks);
 }

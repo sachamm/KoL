@@ -775,6 +775,18 @@ void smmDRunTask(SmmDTask t) {
 // A task that began and never ended (an abort, a crash, a closed window) is
 // closed here, at the start of the next run. Its turns are still charged: the
 // turns played since it began are the most it can have used.
+// smmDCombatPrepare's mark when a pre-fight heal fell short (turns|location|
+// target|HP|MP). Read and cleared here; set in smmDailyGate.ash.
+string kSmmDHealShortKey = "_smm.daily.healShort";
+
+// The heal-short mark belongs to the interrupted task when it was set at or
+// after the task began (issue #378). A critical task is never failed this way.
+boolean smmDHealShortFails(string mark, int beganTurns, boolean critical) {
+	if (mark == "" || critical) return false;
+	string [int] parts = mark.split_string("\\|");
+	return count(parts) >= 1 && parts[0].to_int() >= beganTurns;
+}
+
 void smmDCloseInterrupted() {
 	int open = smmDJournalOpenSeq();
 	if (open == 0) return;
@@ -782,11 +794,21 @@ void smmDCloseInterrupted() {
 	int nowTurns = total_turns_played();
 	int turns = max(0, nowTurns - begin.turns);
 	boolean museum = (smmDTaskIndex contains begin.task) && smmDTasks[smmDTaskIndex[begin.task]].museum;
+	boolean critical = (smmDTaskIndex contains begin.task) && smmDIsCriticalTask(smmDTasks[smmDTaskIndex[begin.task]]);
+	string healShort = get_property(kSmmDHealShortKey);
+	boolean failHeal = smmDHealShortFails(healShort, begin.turns, critical);
+	if (healShort != "") set_property(kSmmDHealShortKey, "");
 	if (smmDHookInterrupted != "") call void smmDHookInterrupted(begin.task, begin.turns, nowTurns);
+	int tries = smmDGet("_smm.daily.tries." + begin.task).to_int();
+	string problem = failHeal ? "pre-fight heal fell short (" + healShort + "); skipped for today" : "interrupted; outcome unconfirmed";
  smmDCheckpoint(begin.task, "END", "interrupted; closed by the next run, " + turns + " turns played since it began",
-  smmDGet("_smm.daily.tries." + begin.task).to_int(), false, false,
-  smmDMuseumTurnsUsed() + (museum ? turns : 0), "interrupted; outcome unconfirmed");
+  tries, false, failHeal,
+  smmDMuseumTurnsUsed() + (museum ? turns : 0), problem);
 	print("smmDaily: the last run stopped inside " + begin.task + " (" + turns + " turns played since it began).", "orange");
+	if (failHeal) {
+		smmDCheckpoint(begin.task, "FAIL", problem, tries, false, true, smmDMuseumTurnsUsed() + (museum ? turns : 0), problem);
+		print("smmDaily: " + begin.task + " stopped on a pre-fight heal it could not afford; marked failed for today so the run goes on.", "red");
+	}
 }
 
 // garbo swaps in its own combat script (garbo, then grimoire_macro, a blank
