@@ -721,7 +721,7 @@ void smmDRunTask(SmmDTask t) {
 	int tries = smmDGet("_smm.daily.tries." + t.id).to_int();
 	int maxAttempts = smmDTaskMaxAttempts(t);
 	if (!t.repeatable && tries >= maxAttempts) {
-		if (t.id == "diet.finish") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
+		smmDReleaseFinishReserveIfReal(t.id, taskEpoch);
 		smmDCheckpoint(t.id, "FAIL", "started " + tries + " times without finishing", tries, false, true, smmDMuseumTurnsUsed(), smmDGet("_smm.daily.error." + t.id));
 		print("smmDaily: " + t.id + " started " + tries + " times without finishing; marked failed for today.", "red");
 		if (smmDIsCriticalTask(t)) smmDCriticalExhausted(t, t.id + " exceeded the critical attempt limit");

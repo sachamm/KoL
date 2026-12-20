@@ -2020,9 +2020,10 @@ void smmDCLabyrinth() {
 			batchDeferred[pile.pos] = smmDCLFormatShortDefer(pile.element, refHave, shortCapByKey[shortKey]);
 			continue;
 		}
-		// a Giant Vein asks for no resistance ("Take a Bunch", 2026-12-18)
-		if (!pile.giant && !smmDCLDress("pile", pile.element)) // first: the outfit changes maximum HP
+		if (!pile.giant && !smmDCLDress("pile", pile.element)) {
+			if (!smmDCLCheckNoRestSpent("pile dress")) return;
 			smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
+		}
 		if (!smmDCLCheckNoRestSpent("pile dress")) return;
 		if (have_effect($effect[Beaten Up]) > 0) {
 			smmDCLStop("Beaten Up before a gem pile", true);

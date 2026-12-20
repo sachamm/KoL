@@ -1441,10 +1441,10 @@ void testNightcapPreflightAndMuseumCredits() {
 	check(smmDietUncachedFinishItems(nbPlan, "spareNone") == 0, "cached item excluded from uncached finish count");
 	clear(smmPGResponses);
 
-	// fillBase sequence preserves default 10-request finish reserve until a whole-day plan runs
-	boolean prevPgFix = smmPGFixtureMode; string prevPgDate = smmPGDateOverride;
+	// fillBase & throttled/fallback whole-day runs preserve default 10-request finish reserve
+	boolean prevPgFix = smmPGFixtureMode; string prevPgDate = smmPGDateOverride; int prevPgToday = smmPGRequestsToday;
 	string [string] prevPgProps; foreach k, v in smmPGTestProps prevPgProps[k] = v;
-	smmPGFixtureMode = true; smmPGDateOverride = "20261220"; clear(smmPGTestProps); clear(smmPGResponses);
+	smmPGFixtureMode = true; smmPGDateOverride = "20261220"; smmPGRequestsToday = 0; clear(smmPGTestProps); clear(smmPGResponses); clear(smmPGFailed);
 	smmPGFileLoaded = true; smmPGLoadedDay = "20261220"; clear(dietConsumables);
 	smmDietAdd(toy("seal tooth", 10, "food", 5, 0, 0, 1000)); smmDietAdd(toy("fine drink", 12, "booze", 0, 2, 0, 2000));
 	smmDietAdd(toy("Knob Goblin seltzer", 12, "booze", 0, 2, 0, 2000)); smmDietAdd(toy("fortune cookie", 2, "food", 1, 0, 0, 40));
@@ -1452,7 +1452,7 @@ void testNightcapPreflightAndMuseumCredits() {
 		string [string] o = smmDietParseArgs(cmd);
 		DietSettings sf = toySettings(4500); sf.organs = dtoSize(17, 16, 0); sf.base = dtoSize(15, 14, 0); sf.stooper = true;
 		if (smmDietOpt(o, "fillBase") && !smmDietOpt(o, "finish")) smmDietApplyFillBase(sf);
-		check(!smmDietMaybeUpdateFinishReserve(smmDietPlanDay(sf, false), sf, false, true, "spareNone")
+		check(!smmDietMaybeUpdateFinishReserve(smmDietPlanDay(sf, false), sf, false, true, true, false, "", false, false, "spareNone")
 			&& smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 10, cmd + " preserves default 10 finish reserve");
 	}
 	check(!smmPGAdmitFrom("normal", 487, 0, 0, smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220"), 3, false, false, 500), "normal stops at 487 under preserved 10 reserve");
@@ -1462,13 +1462,23 @@ void testNightcapPreflightAndMuseumCredits() {
 	pWhole.rows[1] = toyRow("Knob Goblin seltzer"); pWhole.parts[1, 3] = 1;
 	pWhole.rows[2] = toyRow("Cloaca-Cola"); pWhole.parts[2, 4] = 1;
 	smmDietAdd(toy("Cloaca-Cola", 10, "booze", 0, 2, 0, 2000));
-	check(smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, "spareNone")
+	smmPGTestProps[kSmmPGRequestsKey] = "487";
+	check(!smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "", false, false, "spareNone")
+		&& smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 10, "throttled normal tier (487/500) preserves 10 reserve");
+	smmPGTestProps[kSmmPGRequestsKey] = "100";
+	check(!smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, false, false, "", false, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, true, "", false, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "over_budget", false, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "", true, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "", false, true, "spareNone")
+		&& smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 10, "noRefresh/fallback/error/over/ownedOnly preserve 10 reserve");
+	check(smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, true, true, false, "", false, false, "spareNone")
 		&& smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220") == 3
-		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, true, true, "spareNone")
-		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, false, "spareNone"), "whole-day updates reserve to 3; finish/read-only skip");
-	smmPGFixtureMode = prevPgFix; smmPGDateOverride = prevPgDate; clear(smmPGTestProps); foreach k, v in prevPgProps smmPGTestProps[k] = v; clear(smmPGResponses);
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, true, true, true, false, "", false, false, "spareNone")
+		&& !smmDietMaybeUpdateFinishReserve(pWhole, sWhole, false, false, true, false, "", false, false, "spareNone"), "clean whole-day updates reserve to 3; finish/read-only skip");
+	smmPGFixtureMode = prevPgFix; smmPGDateOverride = prevPgDate; smmPGRequestsToday = prevPgToday; clear(smmPGTestProps); foreach k, v in prevPgProps smmPGTestProps[k] = v; clear(smmPGResponses); clear(smmPGFailed);
 
-	// Terminal affordability includes direct cash costs (sausage grinder + Mayoflex) with NPC & Speakeasy
+	// Terminal affordability includes direct cash costs (sausage + Mayoflex) without double-counting when Mayo Clinic npc_price==1000
 	clear(dietConsumables);
 	DietItem cSaus = toy("magical sausage", 1, "simple", 0, 0, 0, 1332); cSaus.owned = true; cSaus.eat = true; smmDietAdd(cSaus);
 	DietItem cMayo = toy("Mayoflex", 0, "", 0, 0, 0, 1000); smmDietAdd(cMayo);
@@ -1478,6 +1488,10 @@ void testNightcapPreflightAndMuseumCredits() {
 	cPlan.rows[0] = toyRow("magical sausage"); cPlan.rows[0].spec = dtoNewSpec(cSaus); cPlan.parts[0, 2] = 2;
 	cPlan.rows[1] = toyRow("fortune cookie"); cPlan.rows[1].spec = dtoNewSpec(cCook); dtoNote(cPlan.rows[1], "item", "using", "Mayoflex", true); cPlan.parts[1, 1] = 1;
 	cPlan.rows[2] = toyRow("Bee's Knees"); cPlan.rows[2].spec = dtoNewSpec(cSp); cPlan.parts[2, 3] = 1;
+	boolean prevMayoS2 = smmDietStage2TestMode; smmDietStage2TestMode = true; clear(smmDietStage2TestNpc);
+	smmDietStage2TestNpc[$item[Mayoflex]] = 1000; smmDietStage2TestNpc[$item[fortune cookie]] = 40;
+	int [item] cNeedNpc = smmDietTerminalNeedNpc(cPlan, 4, "spareNone");
+	check(!(cNeedNpc contains $item[Mayoflex]) && cNeedNpc[$item[fortune cookie]] == 1, "Mayoflex excluded from needNpc even with npc_price==1000");
 	near(smmDietTerminalDirectCashCost(cPlan, 4, "spareNone"), 3664.0, "directCash sums sausage (2664) + Mayoflex (1000)");
 	clear(testCustomSpares); testCustomSpares["Mayoflex"] = 1;
 	near(smmDietTerminalDirectCashCost(cPlan, 4, "spareCustom"), 2664.0, "directCash subtracts owned Mayoflex spares");
@@ -1486,7 +1500,8 @@ void testNightcapPreflightAndMuseumCredits() {
 		&& smmDietVerifyPlanTerminal(cPlan, termSettings, 4, 3700.0, true, "spareNone", 1000000.0, 3, true) == "over_budget"
 		&& smmDietVerifyPlanTerminal(cPlan, termSettings, 4, 1000000.0, true, "spareNone", 4000.0, 3, true) == "speakeasy_meat"
 		&& smmDietVerifyPlanTerminal(cPlan, termSettings, 4, 4204.0, true, "spareNone", 4204.0, 3, true) == "",
-		"terminal check enforces NPC + sausage + Mayoflex + Speakeasy combined cash/budget");
+		"terminal check enforces NPC + sausage + Mayoflex + Speakeasy once (4204, no double-count)");
+	smmDietStage2TestMode = prevMayoS2; clear(smmDietStage2TestNpc);
 
 	// Capacity-lock cleanup guard armed before smmDietWearLateGear()
 	check(smmDietShouldKeepCapacityGear(true, true, false) && smmDietShouldKeepCapacityGear(true, false, false)

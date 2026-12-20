@@ -2230,48 +2230,57 @@ string smmDietVerifyOwnedSpares(DietPlan plan, DietSettings settings, int lastPh
 	return smmDietReserveOwnedSpares(units, settings, sparesLeft, sparesLoaded, spareFn);
 }
 
+boolean smmDietStage2TestMode; int [item] smmDietStage2TestNpc;
+int smmDietNpcPriceNow(item it) { return (smmDietStage2TestMode && (smmDietStage2TestNpc contains it)) ? smmDietStage2TestNpc[it] : npc_price(it); }
+boolean smmDietIsDirectCashHelper(string name) { return name == "Mayoflex" || name == "Mayodiol"; }
+
 int [item] smmDietTerminalNeeds(DietPlan plan, int lastPhase, string spareFn, boolean npcMode) {
 	int [string] units = smmDietPlanUnitsForPhase(plan, lastPhase);
 	int [string] sparesLeft; boolean [string] sparesLoaded; int [item] need;
 	string unusedShortage = smmDietReserveOwnedSpares(units, new DietSettings(), sparesLeft, sparesLoaded, spareFn);
 	foreach c, e in dietConsumables {
 		int n = units[e.name];
-		if (n <= 0) continue;
+		if (n <= 0 || smmDietIsDirectCashHelper(e.name)) continue;
 		if (e.synthA != "") {
 			if (e.owned) continue;
 			if (e.synthA == e.synthB) {
 				if (!e.synthOwnedA) {
 					item ca = to_item(e.synthA); int buyN = 2 * n - smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
-					boolean isNpc = ca != $item[none] && npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA;
+					int npcA = ca != $item[none] ? smmDietNpcPriceNow(ca) : 0;
+					boolean isNpc = npcA > 0 && npcA <= e.synthPriceA;
 					if (ca != $item[none] && buyN > 0 && (npcMode ? isNpc : (is_tradeable(ca) && !isNpc))) need[ca] += buyN;
 				}
 			} else {
 				if (!e.synthOwnedA) {
 					item ca = to_item(e.synthA); int buyA = n - smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
-					boolean isNpc = ca != $item[none] && npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA;
+					int npcA = ca != $item[none] ? smmDietNpcPriceNow(ca) : 0;
+					boolean isNpc = npcA > 0 && npcA <= e.synthPriceA;
 					if (ca != $item[none] && buyA > 0 && (npcMode ? isNpc : (is_tradeable(ca) && !isNpc))) need[ca] += buyA;
 				}
 				if (!e.synthOwnedB) {
 					item cb = to_item(e.synthB); int buyB = n - smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
-					boolean isNpc = cb != $item[none] && npc_price(cb) > 0 && npc_price(cb) <= e.synthPriceB;
+					int npcB = cb != $item[none] ? smmDietNpcPriceNow(cb) : 0;
+					boolean isNpc = npcB > 0 && npcB <= e.synthPriceB;
 					if (cb != $item[none] && buyB > 0 && (npcMode ? isNpc : (is_tradeable(cb) && !isNpc))) need[cb] += buyB;
 				}
 			}
 		} else if (smmDietCashPrice(e) <= 0 && !e.owned && e.price > 0) {
 			item it = to_item(e.name); int buyN = n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
-			boolean isNpc = it != $item[none] && npc_price(it) > 0 && npc_price(it) <= e.price;
+			int npcI = it != $item[none] ? smmDietNpcPriceNow(it) : 0;
+			boolean isNpc = npcI > 0 && npcI <= e.price;
 			if (it != $item[none] && buyN > 0 && (npcMode ? isNpc : (is_tradeable(it) && !isNpc))) need[it] += buyN;
 		}
 	}
 	foreach name, n in units {
-		if (n <= 0) continue;
+		if (n <= 0 || smmDietIsDirectCashHelper(name)) continue;
 		boolean matched = false;
 		foreach c, e in dietConsumables if (e.name == name) { matched = true; break; }
 		if (matched) continue;
 		item it = to_item(name);
 		if (it == $item[none] || (!npcMode && !is_tradeable(it))) continue;
 		int buyN = n - smmDietTakeSpare(name, n, sparesLeft, sparesLoaded, spareFn);
-		if (buyN > 0 && (npcMode ? npc_price(it) > 0 : npc_price(it) <= 0)) need[it] += buyN;
+		int npcU = smmDietNpcPriceNow(it);
+		if (buyN > 0 && (npcMode ? npcU > 0 : npcU <= 0)) need[it] += buyN;
 	}
 	return need;
 }
@@ -2330,8 +2339,10 @@ float smmDietTerminalDirectCashCost(DietPlan plan, int lastPhase, string spareFn
 	return cashCost;
 }
 
-boolean smmDietMaybeUpdateFinishReserve(DietPlan plan, DietSettings settings, boolean finish, boolean executing, string spareFn) {
-	if (finish || !executing || settings.fillBase) return false;
+boolean smmDietMaybeUpdateFinishReserve(DietPlan plan, DietSettings settings, boolean finish, boolean executing,
+		boolean liveRefresh, boolean usedCacheFallback, string termErr, boolean fitOver, boolean fitOwnedOnly, string spareFn) {
+	if (finish || !executing || settings.fillBase || !liveRefresh || usedCacheFallback || termErr != "" || fitOver || fitOwnedOnly) return false;
+	if (smmPricegunDown() || !smmPGAdmitNow("normal") || count(smmPGFailed) > 0) return false;
 	smmPricegunSetFinishReserve(smmDietUncachedFinishItems(plan, spareFn));
 	return true;
 }
@@ -2353,7 +2364,7 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 	}
 	foreach it, qty in needNpc {
 		if (qty <= 0) continue;
-		int npc = npc_price(it);
+		int npc = smmDietNpcPriceNow(it);
 		if (npc <= 0) return "no_npc_price:" + it.name;
 		totalCost += qty * npc;
 	}
@@ -3745,10 +3756,10 @@ boolean smmDietShouldKeepCapacityGear(boolean wore, boolean lockActive, boolean 
 }
 
 record SmmDietStage2Result { string error; int recordedSpent; boolean readyToConsume; };
-boolean smmDietStage2TestMode; string smmDietStage2TestBuyFn; int smmDietStage2TestMeat;
+string smmDietStage2TestBuyFn; int smmDietStage2TestMeat;
 int [item] smmDietStage2TestTotal; int [item] smmDietStage2TestInv; int [item] smmDietStage2TestAvail;
 int [item] smmDietStage2TestReserved; float [item] smmDietStage2TestAvg; int [item] smmDietStage2TestMall;
-int [item] smmDietStage2TestNpc; int smmDietStage2TestSpLeft; boolean smmDietStage2TestSpAccess;
+int smmDietStage2TestSpLeft; boolean smmDietStage2TestSpAccess;
 string [string] smmDietStage2TestProps; boolean smmDietStage2TestInterrupted;
 
 string smmDietS2Prop(string k) { return smmDietStage2TestMode ? smmDietStage2TestProps[k] : get_property(k); }
@@ -4059,11 +4070,11 @@ void smmDietMainBody(string [string] opts) {
 	int targetPhase = finish ? kSmmDietLastPhase : (smmDietOpt(opts, "turngen") ? 2 : 1);
 	boolean executing = finish || smmDietOpt(opts, "turngen") || smmDietOpt(opts, "execute");
 	string termErr = "";
+	boolean usedCacheFallback = false;
 	if (refreshFn != "") {
 		termErr = smmDietVerifyPlanTerminal(plan, settings, targetPhase, room, false, "smmDietSpareLive");
 		if (termErr != "" && (smmPricegunDown() || termErr.starts_with("unverified_price:"))) {
-			// Rebuild once with a cache-only validation callback (enforcing smmDietAverageRule),
-			// then re-validate strictly from cache so no unverified/invalid plan executes.
+			usedCacheFallback = true;
 			fit = smmDietFitPlan(plan, settings, finish, room, "smmDietRefreshPlanPricesCacheOnly", "smmDietSpareLive");
 			plan = fit.plan;
 			termErr = smmDietVerifyPlanTerminal(plan, settings, targetPhase, room, true, "smmDietSpareLive");
@@ -4071,7 +4082,7 @@ void smmDietMainBody(string [string] opts) {
 	} else if (executing) {
 		termErr = smmDietVerifyPlanTerminal(plan, settings, targetPhase, room, true, "smmDietSpareLive");
 	}
-	smmDietMaybeUpdateFinishReserve(plan, settings, finish, executing, "smmDietSpareLive");
+	smmDietMaybeUpdateFinishReserve(plan, settings, finish, executing, refreshFn != "", usedCacheFallback, termErr, fit.over, fit.ownedOnly, "smmDietSpareLive");
 	string budgetNote = "Diet budget: " + smmDietFmt(max(0, budget - spentToday)) + " of " + smmDietFmt(budget) + " meat left today (smm.diet.budget, or budget=N), so this plan ";
 	if (fit.ownedOnly) print(budgetNote + "buys nothing and uses only what is owned.", "orange");
 	else if (settings.advValue < fullValue) print(budgetNote + "values an adventure at " + smmDietFmt(settings.advValue) + " meat instead of " + smmDietFmt(fullValue) + ".", "orange");
