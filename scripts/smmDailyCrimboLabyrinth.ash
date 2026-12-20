@@ -511,8 +511,7 @@ float smmDCLGemValue(string elem) {
 	return v;
 }
 
-// Strictly non-fetching cached labyrinth gem value for diet curve generation
-// (zero live Pricegun or mall searches; uses cached Pricegun + historical_price).
+// Non-fetching cached gem value for diet curve generation.
 float smmDCLGemValueCachedOnly(string elem) {
 	string key = elem.to_lower_case();
 	if (smmDCLGemValues contains key) return smmDCLGemValues[key];
@@ -1067,8 +1066,7 @@ int smmDCLOtherBudgetNow() {
 	return smmDCLOtherBudget(smmDCLBudgetNow(), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 }
 
-// Executable labyrinth turns unlocked if chicken vapor (+kSmmDCVaporAdventures)
-// is used right now: respects leave, cap, and the protected garboLeaveTurns reserve.
+// Post-vapor executable labyrinth turns (respects leave, cap, and garboLeaveTurns).
 int smmDCLDeferredVaporUsableTurns(int leave, int cap, int spentToday, int adventures, int leaveTurns, int spentAtLeave) {
 	return smmDCLBudget(leave, cap, spentToday, adventures + kSmmDCVaporAdventures, leaveTurns, spentAtLeave);
 }
@@ -1078,10 +1076,7 @@ int smmDCLDeferredVaporUsableTurnsNow() {
 		my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
 }
 
-// Workstream C.1: Independent Phase 6 spend-down eligibility & dedicated budget.
-// Modeled on smmDHTaskOn() — independent of smmDTaskPending("crimbo.labyrinth")
-// so completed Phase 5 still allows garbo.final and diet.finish to spend late
-// turns in the labyrinth down to stopAt.
+// Workstream C.1: Phase 6 spend-down eligibility & budget (independent of Phase 5).
 boolean smmDCLSpendDownEligibleFrom(string mode, boolean failedToday, boolean trialOn, string stopWhy,
 		boolean sober, boolean capLocked, boolean locKnown, boolean hasTargets, int spent, int cap) {
 	return mode == "on" && !failedToday && trialOn && stopWhy == "" && sober && !capLocked
@@ -1158,14 +1153,7 @@ string smmDCLBuildCurveStringFrom(SmmDCLPile [int] piles, float stopFloor, float
 	return smmDCLBuildCurveStringFrom(piles, stopFloor, discountRate, count(piles));
 }
 
-// Minimum labyrinth surplus turns required before enough Hell rubies are
-// collected (covering any deficit below gem/Museum reserves plus 10 spendable)
-// while still leaving >= 1 labyrinth cap turn for the deferred vapor retry
-// (smmDCLRunCore requires capRem > 0).
-//   0             when rubiesNeeded <= 0,
-//   k in 1..remCap-1 when hot piles (counting Giant Vein once) supply rubiesNeeded
-//                 by turn k AND an unbounded Phase 5 retry remains available,
-//  -1             when rubies cannot be reached with execution cap left over.
+// Min labyrinth surplus turns to collect rubiesNeeded while leaving >= 1 cap turn (-1 if unreachable).
 int smmDCLFirstReachableHotPileTurnsNeeded(SmmDCLPile [int] piles, int rubiesNeeded, float stopFloor, int remCap, boolean unboundedRetryOpen) {
 	int need = max(0, rubiesNeeded);
 	if (need == 0) return 0;
@@ -1193,8 +1181,6 @@ int smmDCLFirstReachableHotPileTurns(SmmDCLPile [int] piles, int spareRubies, fl
 	return smmDCLFirstReachableHotPileTurnsNeeded(piles, max(0, kSmmDCRubiesPerVapor - max(0, spareRubies)), stopFloor, remCap, unboundedRetryOpen);
 }
 
-// Check whether the account already holds >= 10 spare Hell rubies OR has a
-// worthwhile executable hot pile within remCap - 1 capable of supplying rubies.
 boolean smmDCLHasReachableRubies(SmmDCLPile [int] piles, int spareRubies, float stopFloor, int remCap) {
 	return smmDCLFirstReachableHotPileTurns(piles, spareRubies, stopFloor, remCap, true) >= 0;
 }
@@ -1222,9 +1208,7 @@ int smmDCLRemainingRunCap() {
 	return min(leaveRem, max(0, smmDCLCapNow() - smmDCLSpent()));
 }
 
-// Separate tomorrow's crimboContinuesTomorrow finish eligibility and fresh daily
-// cap from today's exhausted cap / soft-stop state so exhausting today's cap never
-// suppresses tomorrow's rollover curve.
+// Tomorrow's crimboContinuesTomorrow finish eligibility (independent of today's cap/stop).
 boolean smmDCLTomorrowValuationEligibleFrom(boolean crimboFirst, boolean continuesTomorrow,
 		string mode, boolean trialOn, boolean locKnown, boolean hasLiveMap) {
 	return crimboFirst && continuesTomorrow && mode == "on" && trialOn && locKnown && hasLiveMap;
@@ -1244,9 +1228,6 @@ string smmDCLCurveForCap(int maxTurns) {
 	return smmDCLBuildCurveStringFrom(piles, floorVal, 0.25, maxTurns);
 }
 
-// Non-finish Crimbo curve cap: Phase 5 uses smmDCLRemainingRunCap() while
-// crimbo.labyrinth is pending; once Phase 5 finishes, Phase 6 diet.turngen
-// feeds smmDCLSpendDown() which runs up to daily cap - spent (ignoring leave).
 int smmDCLDietCurveCapFrom(boolean labPending, int runCapRem, int dailyCapRem) {
 	return labPending ? runCapRem : dailyCapRem;
 }
@@ -1255,13 +1236,10 @@ string smmDCLCurveNow() {
 	return smmDCLCurveForCap(smmDCLRemainingRunCap());
 }
 
-// Phase 6 spend-down ignores Phase 5's leave limit and runs up to daily cap - spent.
 string smmDCLSpendDownCurveNow() {
 	return smmDCLCurveForCap(max(0, smmDCLCapNow() - smmDCLSpent()));
 }
 
-// Tomorrow's rollover curve for diet.finish with crimboContinuesTomorrow=true:
-// uses fresh next-day daily capacity (independent of today's spent/stop state).
 string smmDCLTomorrowCurveFrom(SmmDCLPile [int] piles, float stopFloor, int crimboTurns) {
 	if (count(piles) == 0) return "";
 	int worthPiles = smmDCLWorthPiles(piles, stopFloor);
@@ -1283,23 +1261,43 @@ string smmDCLTomorrowCurveNow() {
 	return smmDCLTomorrowCurveFrom(piles, floorVal, smmDCTurns());
 }
 
-// Replacement Giant Vein (2nd unspent Giant Vein on the map) emitted at finish
-// when today's Giant Vein allowance is still unused so depleting GV1 today promotes GV2 tomorrow.
-string smmDCLSecondGiantVeinCurveFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate) {
+// Replacement Giant Vein (2nd unspent Giant Vein) as "<gv2Rate>:<surv>:<gv1Before>"
+// when today's Giant Vein allowance is unused, GV1 fits within maxTodayTurns, and >= 2 exist.
+string smmDCLSecondGiantVeinCurveFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate, int maxTodayTurns) {
 	float surv = max(0.0, min(1.0, 1.0 - max(0.0, discountRate)));
-	if (surv <= 0.0 || count(piles) == 0) return "";
+	if (surv <= 0.0 || count(piles) == 0 || maxTodayTurns <= 0) return "";
+	float before = 0.0;
+	float gv1Before = -1.0;
+	float capLeft = maxTodayTurns.to_float();
 	int seen = 0;
 	foreach i, pile in piles {
 		if (pile.value < stopFloor) break;
-		if (!pile.giant) continue;
-		seen += 1;
-		if (seen == 2) {
-			int rate = max(500, round(pile.value / 500.0) * 500);
-			float n = floor(surv * 100.0 + 0.0001) / 100.0;
-			return n > 0.0 ? (rate.to_string() + ":" + n.to_string()) : "";
+		if (pile.giant) {
+			seen += 1;
+			if (seen == 1) {
+				if (capLeft <= 0.0) return "";
+				gv1Before = floor(before * 100.0 + 0.0001) / 100.0;
+				float take = min(surv, capLeft);
+				before += take;
+				capLeft -= take;
+			} else if (seen == 2) {
+				int rate = max(500, round(pile.value / 500.0) * 500);
+				float n = floor(surv * 100.0 + 0.0001) / 100.0;
+				return n > 0.0 ? (rate.to_string() + ":" + n.to_string() + ":" + gv1Before.to_string()) : "";
+			}
+			continue;
+		}
+		if (seen == 0 && capLeft > 0.0) {
+			float take = min(surv, capLeft);
+			before += take;
+			capLeft -= take;
 		}
 	}
 	return "";
+}
+
+string smmDCLSecondGiantVeinCurveFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate) {
+	return smmDCLSecondGiantVeinCurveFrom(piles, stopFloor, discountRate, count(piles));
 }
 
 string smmDCLSecondGiantVeinCurveNow() {
@@ -1307,7 +1305,7 @@ string smmDCLSecondGiantVeinCurveNow() {
 	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false);
 	if (count(piles) == 0) return "";
 	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCTurnValue()).to_float();
-	return smmDCLSecondGiantVeinCurveFrom(piles, floorVal, 0.25);
+	return smmDCLSecondGiantVeinCurveFrom(piles, floorVal, 0.25, max(0, smmDCLCapNow() - smmDCLSpent()));
 }
 
 // Valuation of +5 deferred vapor adventures on normal labyrinth target exhaustion
@@ -2503,9 +2501,7 @@ float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, stri
 		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey);
 }
 
-// On normal target-exhaustion exits with spare adventures remaining, still
-// evaluate the deferred rubies-only vapor retry at fallback turn value so
-// profitable exchanges (e.g. cheap rubies or Halloween fallback) are not skipped.
+// Deferred vapor retry on normal target-exhaustion exits at fallback turn value.
 boolean smmDCLTryDeferredVaporOnExhaustion(string epoch, boolean bounded, boolean vaporRetried) {
 	if (vaporRetried || bounded
 			|| smmDGet(kSmmDCVaporDeferredKey) != epoch || smmDGet(kSmmDCVaporRetryDoneKey) == epoch
@@ -2757,9 +2753,7 @@ void smmDCLabyrinth() {
 	smmDCLRunCore("crimbo.labyrinth", false, 0);
 }
 
-// Phase 6 spend-down (Workstream C.1): spend turns above stopAt in the
-// labyrinth (piles/veins/rooms) before falling back to garbo. Returns true
-// when my_adventures() <= max(0, stopAt).
+// Phase 6 spend-down (Workstream C.1): spend turns above stopAt before garbo.
 boolean smmDCLSpendDown(string task, int stopAt) {
 	if (!smmDCLSpendDownEligible()) return false;
 	int floorStop = max(0, stopAt);

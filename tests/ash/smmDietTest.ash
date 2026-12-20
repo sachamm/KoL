@@ -1894,15 +1894,18 @@ void testNightcapPreflightAndMuseumCredits() {
 		"smmDietCurveDeplete depletes only matching todaySegs piles, preserving tomorrow's Giant Vein");
 	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, gvTomorrow, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), -70000.0,
 		"depleting ordinary 12k piles today leaves tomorrow's 1.5M Giant Vein intact (net +90k - 160k = -70k)");
-	// Two unmined Giant Veins with today's Giant Vein allowance unused: mining GV1 (1.5M:0.75) today promotes GV2 (1.4M:0.75) tomorrow
-	SmmDietCurveSeg [int] gv2Prom = smmDietCurveDeplete(gvTomorrow, gvTomorrow, 1.0, new SmmDietCurveSeg(1400000.0, 0.75));
-	check(count(gv2Prom) >= 2 && gv2Prom[0].rate == 1400000.0 && gv2Prom[0].turns == 0.75,
-		"smmDietCurveDeplete promotes replacement Giant Vein GV2 into tomorrow when GV1 is mined today");
+	// Two unmined Giant Veins: mining GV1 promotes GV2, but mining a higher ordinary pile before GV1 (gv1Before=0.75) does NOT!
+	SmmDietCurveSeg [int] gv2Prom = smmDietCurveDeplete(gvTomorrow, gvTomorrow, 1.0, new SmmDietCurveSeg(1400000.0, 0.75), 0.0);
+	SmmDietCurveSeg [int] ordAboveGv = smmDietParseCurve("2000000:0.75,1500000:0.75,12000:30", 0.0);
+	SmmDietCurveSeg [int] noPrematureGv2 = smmDietCurveDeplete(ordAboveGv, ordAboveGv, 0.75, new SmmDietCurveSeg(1400000.0, 0.75), 0.75);
+	check(count(gv2Prom) >= 2 && gv2Prom[0].rate == 1400000.0 && gv2Prom[0].turns == 0.75
+		&& count(noPrematureGv2) == 2 && noPrematureGv2[0].rate == 1500000.0 && noPrematureGv2[1].rate == 12000.0,
+		"smmDietCurveDeplete promotes GV2 only after depletion passes gv1Before (ordinary pile > GV1 never promotes GV2)");
 	SmmDietGridCandidate gvB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 130.0, 0.0);
 	SmmDietGridCandidate gvCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 71.0, 100000.0, 0.0, 0.0, true, 129.0, 1.0);
-	near(smmDietGridIncrementalNet(gvCk, gvB0, gvTomorrow, gvTomorrow, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 0.0, new SmmDietCurveSeg(1400000.0, 0.75)),
+	near(smmDietGridIncrementalNet(gvCk, gvB0, gvTomorrow, gvTomorrow, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 0.0, new SmmDietCurveSeg(1400000.0, 0.75), 0.0),
 		0.75 * 1400000.0 + 0.25 * 4500.0 - 100000.0,
-		"2-Giant-Vein promotion credits +0.75*1.4M replacement GV2 + 0.25*4.5k - 100k when spend-down unlocks GV1 today");
+		"2-Giant-Vein promotion credits +0.75*1.4M replacement GV2 + 0.25*4.5k - 100k when GV1 is mined today");
 	// Halloween finish: 5-adv Halloween blocks absorb displaced spend-down BEFORE labyrinth (no pile depletion)
 	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, liveTodayCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, new SmmDietCurveSeg(0.0, 0.0)), 40000.0,
 		"Halloween finish: 20 displaced turns absorbed by 5-adv Halloween blocks (+200k - 160k = +40k), preserving tomorrow's 12k piles");

@@ -4086,14 +4086,14 @@ float smmDietCurveIntegral(SmmDietCurveSeg [int] segs, float turns, float fallba
 	return total;
 }
 
-// Subtract segments consumed by spentTurns of todaySegs from rolloverSegs without
-// depleting higher-rate tomorrow-only segments; when gv2Seg is provided and today's
-// top Giant Vein segment is depleted, promote the replacement Giant Vein for tomorrow.
-SmmDietCurveSeg [int] smmDietCurveDeplete(SmmDietCurveSeg [int] rolloverSegs, SmmDietCurveSeg [int] todaySegs, float spentTurns, SmmDietCurveSeg gv2Seg) {
+// Deplete rolloverSegs by spentTurns of todaySegs without touching higher-rate
+// tomorrow-only segments; promote gv2Seg only once actual depletion passes gv1Before.
+SmmDietCurveSeg [int] smmDietCurveDeplete(SmmDietCurveSeg [int] rolloverSegs, SmmDietCurveSeg [int] todaySegs,
+		float spentTurns, SmmDietCurveSeg gv2Seg, float gv1Before) {
 	SmmDietCurveSeg [int] work;
 	foreach i, seg in rolloverSegs work[i] = new SmmDietCurveSeg(seg.rate, seg.turns);
 	float left = max(0.0, spentTurns);
-	float firstDepleted = 0.0;
+	float totalDepleted = 0.0;
 	foreach i, ts in todaySegs {
 		if (left <= 0.0) break;
 		float take = min(left, max(0.0, ts.turns));
@@ -4105,20 +4105,25 @@ SmmDietCurveSeg [int] smmDietCurveDeplete(SmmDietCurveSeg [int] rolloverSegs, Sm
 			float sub = min(rem, rs.turns);
 			rs.turns -= sub;
 			rem -= sub;
-			if (i == 0) firstDepleted += sub;
+			totalDepleted += sub;
 		}
 	}
 	SmmDietCurveSeg [int] out;
 	foreach j, rs in work if (rs.turns > kDietEpsilon) out[count(out)] = rs;
-	if (firstDepleted > 0.0 && gv2Seg.rate > 0.0 && gv2Seg.turns > 0.0) {
-		out[count(out)] = new SmmDietCurveSeg(gv2Seg.rate, min(firstDepleted, gv2Seg.turns));
+	float gv1Depleted = max(0.0, totalDepleted - max(0.0, gv1Before));
+	if (gv1Depleted > kDietEpsilon && gv2Seg.rate > 0.0 && gv2Seg.turns > 0.0) {
+		out[count(out)] = new SmmDietCurveSeg(gv2Seg.rate, min(gv1Depleted, gv2Seg.turns));
 		sort out by -value.rate;
 	}
 	return out;
 }
 
+SmmDietCurveSeg [int] smmDietCurveDeplete(SmmDietCurveSeg [int] rolloverSegs, SmmDietCurveSeg [int] todaySegs, float spentTurns, SmmDietCurveSeg gv2Seg) {
+	return smmDietCurveDeplete(rolloverSegs, todaySegs, spentTurns, gv2Seg, 0.0);
+}
+
 SmmDietCurveSeg [int] smmDietCurveDeplete(SmmDietCurveSeg [int] rolloverSegs, SmmDietCurveSeg [int] todaySegs, float spentTurns) {
-	return smmDietCurveDeplete(rolloverSegs, todaySegs, spentTurns, new SmmDietCurveSeg(0.0, 0.0));
+	return smmDietCurveDeplete(rolloverSegs, todaySegs, spentTurns, new SmmDietCurveSeg(0.0, 0.0), 0.0);
 }
 
 float smmDietCurveSegmentGain(SmmDietCurveSeg [int] segs, float startCursor, float addTurns, float fallbackRate) {
@@ -4228,7 +4233,7 @@ float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate 
 		SmmDietCurveSeg [int] todaySegs, SmmDietCurveSeg [int] rolloverSegs,
 		float availTurns, float rolloverBase, float todayFallback, float rolloverFallback,
 		float candVaporOpp, float b0VaporOpp, boolean rolloverUsesCurve,
-		float finishHallowFloor, SmmDietCurveSeg gv2Seg) {
+		float finishHallowFloor, SmmDietCurveSeg gv2Seg, float gv1Before) {
 	if (!cand.valid) return -kSmmDietHuge;
 	if (cand.label == b0.label) return 0.0;
 	float rawB0 = availTurns + b0.turns;
@@ -4242,16 +4247,14 @@ float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate 
 	float rBaseB0 = max(0.0, b0.rolloverBase > 0.0 ? b0.rolloverBase : rolloverBase);
 	float rollTotalCand = rBaseCand + max(0.0, cand.rolloverTurns);
 	float rollTotalB0 = rBaseB0 + max(0.0, b0.rolloverTurns);
-	// On Halloween, smmDTDietFinish runs 5-adventure Halloween blocks first; only the
-	// remainder (all spendDown off Halloween) enters todaySegs and depletes rolloverSegs.
 	float hCand = smmDietFinishHallowTurns(max(0.0, cand.spendDownTurns), finishHallowFloor);
 	float hB0 = smmDietFinishHallowTurns(max(0.0, b0.spendDownTurns), finishHallowFloor);
 	float labSdCand = max(0.0, cand.spendDownTurns) - hCand;
 	float labSdB0 = max(0.0, b0.spendDownTurns) - hB0;
 	SmmDietCurveSeg [int] remRollCand = rolloverUsesCurve && labSdCand > 0.0 && count(todaySegs) > 0
-		? smmDietCurveDeplete(rolloverSegs, todaySegs, labSdCand, gv2Seg) : rolloverSegs;
+		? smmDietCurveDeplete(rolloverSegs, todaySegs, labSdCand, gv2Seg, gv1Before) : rolloverSegs;
 	SmmDietCurveSeg [int] remRollB0 = rolloverUsesCurve && labSdB0 > 0.0 && count(todaySegs) > 0
-		? smmDietCurveDeplete(rolloverSegs, todaySegs, labSdB0, gv2Seg) : rolloverSegs;
+		? smmDietCurveDeplete(rolloverSegs, todaySegs, labSdB0, gv2Seg, gv1Before) : rolloverSegs;
 	float rollGain = rolloverUsesCurve
 		? (smmDietCurveIntegral(remRollCand, rollTotalCand, rolloverFallback)
 			- smmDietCurveIntegral(remRollB0, rollTotalB0, rolloverFallback))
@@ -4264,6 +4267,15 @@ float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate 
 	float vapDelta = smmDietVaporNetAt(todaySegs, rawK, todayFallback, candVaporOpp > 0.0, candVaporOpp)
 		- smmDietVaporNetAt(todaySegs, rawB0, todayFallback, b0VaporOpp > 0.0, b0VaporOpp);
 	return todayGain + rollGain + spendDownGain - costDelta + vapDelta;
+}
+
+float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate b0,
+		SmmDietCurveSeg [int] todaySegs, SmmDietCurveSeg [int] rolloverSegs,
+		float availTurns, float rolloverBase, float todayFallback, float rolloverFallback,
+		float candVaporOpp, float b0VaporOpp, boolean rolloverUsesCurve,
+		float finishHallowFloor, SmmDietCurveSeg gv2Seg) {
+	return smmDietGridIncrementalNet(cand, b0, todaySegs, rolloverSegs, availTurns, rolloverBase,
+		todayFallback, rolloverFallback, candVaporOpp, b0VaporOpp, rolloverUsesCurve, finishHallowFloor, gv2Seg, 0.0);
 }
 
 float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate b0,
@@ -4306,7 +4318,7 @@ int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
 		SmmDietCurveSeg [int] todaySegs, SmmDietCurveSeg [int] rolloverSegs,
 		float availTurns, float rolloverBase, float todayFallback, float rolloverFallback,
 		float [int] candVaporOpps, boolean rolloverUsesCurve,
-		float finishHallowFloor, SmmDietCurveSeg gv2Seg) {
+		float finishHallowFloor, SmmDietCurveSeg gv2Seg, float gv1Before) {
 	if (count(cands) == 0) return -1;
 	SmmDietGridCandidate b0 = cands[0];
 	float b0VapOpp = (candVaporOpps contains 0) ? candVaporOpps[0] : 0.0;
@@ -4317,7 +4329,7 @@ int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
 		if (!cand.valid) continue;
 		float cVapOpp = (candVaporOpps contains i) ? candVaporOpps[i] : 0.0;
 		float net = smmDietGridIncrementalNet(cand, b0, todaySegs, rolloverSegs, availTurns, rolloverBase,
-			todayFallback, rolloverFallback, cVapOpp, b0VapOpp, rolloverUsesCurve, finishHallowFloor, gv2Seg);
+			todayFallback, rolloverFallback, cVapOpp, b0VapOpp, rolloverUsesCurve, finishHallowFloor, gv2Seg, gv1Before);
 		if (bestIdx < 0 || net > bestNet + kDietEpsilon) {
 			bestIdx = i;
 			bestNet = net;
@@ -4339,7 +4351,7 @@ int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
 		float availTurns, float rolloverBase, float todayFallback, float rolloverFallback,
 		float [int] candVaporOpps, boolean rolloverUsesCurve) {
 	return smmDietPickGridWinner(cands, todaySegs, rolloverSegs, availTurns, rolloverBase,
-		todayFallback, rolloverFallback, candVaporOpps, rolloverUsesCurve, 0.0, new SmmDietCurveSeg(0.0, 0.0));
+		todayFallback, rolloverFallback, candVaporOpps, rolloverUsesCurve, 0.0, new SmmDietCurveSeg(0.0, 0.0), 0.0);
 }
 
 int smmDietPickGridWinner(SmmDietGridCandidate [int] cands,
@@ -4556,8 +4568,15 @@ void smmDietMainBody(string [string] opts) {
 			? smmDietParseCurve((opts contains "todaycurve") ? opts["todaycurve"] : "", 0.0)
 			: smmDietParseCurve(opts["curve"], hallowFloor);
 		SmmDietCurveSeg [int] rolloverSegs = smmDietParseCurve(opts["curve"], 0.0);
-		SmmDietCurveSeg [int] gv2List = finish && (opts contains "gv2") ? smmDietParseCurve(opts["gv2"], 0.0) : smmDietParseCurve("", 0.0);
-		SmmDietCurveSeg gv2Seg = count(gv2List) > 0 ? gv2List[0] : new SmmDietCurveSeg(0.0, 0.0);
+		SmmDietCurveSeg gv2Seg = new SmmDietCurveSeg(0.0, 0.0);
+		float gv1Before = 0.0;
+		if (finish && (opts contains "gv2") && opts["gv2"] != "") {
+			string [int] gp = split_string(opts["gv2"], ":");
+			if (count(gp) >= 2 && smmDietIsNumber(gp[0]) && smmDietIsNumber(gp[1])) {
+				gv2Seg = new SmmDietCurveSeg(smmDietNumber(gp[0]), smmDietNumber(gp[1]));
+				if (count(gp) >= 3 && smmDietIsNumber(gp[2])) gv1Before = max(0.0, smmDietNumber(gp[2]));
+			}
+		}
 		float finishHallowFloor = finish ? hallowFloor : 0.0;
 		float todayFallback = finish ? baseVal : max(baseVal, hallowFloor);
 		float rolloverFallback = baseVal;
@@ -4651,7 +4670,7 @@ void smmDietMainBody(string [string] opts) {
 		} finally {
 			smmPricegunSetContext(savedTier);
 		}
-		winIdx = smmDietPickGridWinner(cands, curveSegs, rolloverSegs, availTurns, 0.0, todayFallback, rolloverFallback, candVapOpps, rolloverUsesCurve, finishHallowFloor, gv2Seg);
+		winIdx = smmDietPickGridWinner(cands, curveSegs, rolloverSegs, availTurns, 0.0, todayFallback, rolloverFallback, candVapOpps, rolloverUsesCurve, finishHallowFloor, gv2Seg, gv1Before);
 		int buildIdx = winIdx >= 0 ? winIdx : 0;
 		settings = candSets[buildIdx];
 		fullValue = candFullVals[buildIdx];
@@ -4664,7 +4683,7 @@ void smmDietMainBody(string [string] opts) {
 		dtoSpecCount = count(dtoSpecs);
 		termErr = smmDietGridExecutionError(winIdx, candErrs[buildIdx]);
 		if (winIdx >= 0) {
-			float winNet = smmDietGridIncrementalNet(cands[winIdx], cands[0], curveSegs, rolloverSegs, availTurns, 0.0, todayFallback, rolloverFallback, candVapOpps[winIdx], candVapOpps[0], rolloverUsesCurve, finishHallowFloor, gv2Seg);
+			float winNet = smmDietGridIncrementalNet(cands[winIdx], cands[0], curveSegs, rolloverSegs, availTurns, 0.0, todayFallback, rolloverFallback, candVapOpps[winIdx], candVapOpps[0], rolloverUsesCurve, finishHallowFloor, gv2Seg, gv1Before);
 			print("Crimbo grid selected " + labels[winIdx] + " (V=" + round(gridVs[winIdx]) + ", net "
 				+ (winNet >= 0.0 ? "+" : "") + smmDietFmt(winNet) + " vs B0).", "blue");
 		} else {

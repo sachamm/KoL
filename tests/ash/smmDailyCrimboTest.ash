@@ -693,12 +693,13 @@ void main() {
 		&& finHallowArgs.contains_text("gv2=1400000:0.75") && finHallowArgs.contains_text("hallowfloor=10000"),
 		"diet.finish emits todaycurve=, gv2= replacement Giant Vein, and hallowfloor=");
 	SmmDCLPile [int] twoGvs;
-	twoGvs[0] = new SmmDCLPile("50,50", "hot", 70.0, true, 1500000.0);
-	twoGvs[1] = new SmmDCLPile("60,60", "hot", 85.0, true, 1400000.0);
-	SmmDCLPile [int] oneGv; oneGv[0] = twoGvs[0];
-	check(smmDCLSecondGiantVeinCurveFrom(twoGvs, 5175.0, 0.25) == "1400000:0.75"
-		&& smmDCLSecondGiantVeinCurveFrom(oneGv, 5175.0, 0.25) == "",
-		"smmDCLSecondGiantVeinCurveFrom returns 2nd Giant Vein only when >= 2 unspent Giant Veins exist");
+	twoGvs[0] = new SmmDCLPile("10,10", "cold", 50.0, false, 2000000.0);
+	twoGvs[1] = new SmmDCLPile("50,50", "hot", 70.0, true, 1500000.0);
+	twoGvs[2] = new SmmDCLPile("60,60", "hot", 85.0, true, 1400000.0);
+	SmmDCLPile [int] oneGv; oneGv[0] = twoGvs[1];
+	check(smmDCLSecondGiantVeinCurveFrom(twoGvs, 5175.0, 0.25, 10) == "1400000:0.75:0.75"
+		&& smmDCLSecondGiantVeinCurveFrom(oneGv, 5175.0, 0.25, 10) == "",
+		"smmDCLSecondGiantVeinCurveFrom records gv1Before (0.75) when a higher ordinary pile precedes GV1");
 	// Phase 6 spend-down & post-Phase-5 diet.turngen curves ignore exhausted Phase 5 leave when daily capacity remains:
 	check(smmDCLSpendDownBudget(50, 20, 500, 420) == 30 && smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, max(0, 500 - 420)) == "12000:1.5"
 		&& smmDCLBudget(10, 500, 420, 50, 0, 410) == 0
