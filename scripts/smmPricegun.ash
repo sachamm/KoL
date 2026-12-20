@@ -146,73 +146,33 @@ void smmPricegunFlush() {
 }
 
 string smmPricegunContext() { return smmPGContext; }
-
 string smmPricegunSetContext(string tier) {
 	string prev = smmPGContext;
-	if (tier == "normal" || tier == "finish" || tier == "audit" || tier == "cacheonly")
-		smmPGContext = tier;
-	else
-		smmPGContext = "normal";
+	smmPGContext = (tier == "normal" || tier == "finish" || tier == "audit" || tier == "cacheonly") ? tier : "normal";
 	return prev;
 }
-
 boolean smmPricegunLastThrottled() { return smmPGLastDenied; }
 boolean smmPricegunSkipMemo() { return smmPGLastDenied || smmPGContext == "cacheonly"; }
-
-boolean smmPGDayMatches(string prefix, string day) {
-	return prefix == day || prefix.starts_with(day + ":");
-}
-
+boolean smmPGDayMatches(string prefix, string day) { return prefix == day || prefix.starts_with(day + ":"); }
 int smmPGParseDayCount(string raw, string day, int fallback) {
 	if (raw == "") return fallback;
-	string [int] parts = split_string(raw, "\\|");
-	if (count(parts) >= 2 && smmPGDayMatches(parts[0], day) && parts[1].is_integer())
-		return max(0, parts[1].to_int());
-	return fallback;
+	string [int] p = split_string(raw, "\\|");
+	return (count(p) >= 2 && smmPGDayMatches(p[0], day) && p[1].is_integer()) ? max(0, p[1].to_int()) : fallback;
 }
-
-int smmPGTierUsedToday(string key) {
-	return smmPGParseDayCount(smmPGProp(key), smmPGDay(), 0);
-}
-
+int smmPGTierUsedToday(string key) { return smmPGParseDayCount(smmPGProp(key), smmPGDay(), 0); }
 void smmPGBumpTierUsed(string tier) {
 	string key = tier == "finish" ? kSmmPGFinishUsedKey : (tier == "audit" ? kSmmPGAuditUsedKey : kSmmPGNormalUsedKey);
 	string day = smmPGDay();
-	int next = smmPGParseDayCount(smmPGProp(key), day, 0) + 1;
-	smmPGSetProp(key, day + "|" + next);
+	smmPGSetProp(key, day + "|" + (smmPGParseDayCount(smmPGProp(key), day, 0) + 1));
 }
+int smmPGFinishReserveFrom(string raw, string day) { return min(kSmmPGFinishMaxReserve, max(0, smmPGParseDayCount(raw, day, kSmmPGFinishMaxReserve))); }
+int smmPGAuditReserveFrom(string raw) { return (raw == "" || !raw.is_integer()) ? kSmmPGAuditDefaultReserve : max(0, raw.to_int()); }
+void smmPricegunSetFinishReserve(int uncached) { smmPGSetProp(kSmmPGFinishReserveKey, smmPGDay() + "|" + max(2, min(kSmmPGFinishMaxReserve, uncached))); }
+void smmPricegunMarkFinishTerminal() { smmPGSetProp(kSmmPGFinishReleasedKey, smmPGDay()); }
+void smmPricegunMarkAuditTerminal() { smmPGSetProp(kSmmPGAuditDoneKey, smmPGDay()); }
+boolean smmPGFinishTerminalNow() { return smmPGDayMatches(smmPGProp(kSmmPGFinishReleasedKey), smmPGDay()); }
+boolean smmPGAuditTerminalNow() { return smmPGDayMatches(smmPGProp(kSmmPGAuditDoneKey), smmPGDay()); }
 
-int smmPGFinishReserveFrom(string raw, string day) {
-	return min(kSmmPGFinishMaxReserve, max(0, smmPGParseDayCount(raw, day, kSmmPGFinishMaxReserve)));
-}
-
-int smmPGAuditReserveFrom(string raw) {
-	if (raw == "" || !raw.is_integer()) return kSmmPGAuditDefaultReserve;
-	return max(0, raw.to_int());
-}
-
-void smmPricegunSetFinishReserve(int uncached) {
-	int bounded = max(2, min(kSmmPGFinishMaxReserve, uncached));
-	smmPGSetProp(kSmmPGFinishReserveKey, smmPGDay() + "|" + bounded);
-}
-
-void smmPricegunMarkFinishTerminal() {
-	smmPGSetProp(kSmmPGFinishReleasedKey, smmPGDay());
-}
-
-void smmPricegunMarkAuditTerminal() {
-	smmPGSetProp(kSmmPGAuditDoneKey, smmPGDay());
-}
-
-boolean smmPGFinishTerminalNow() {
-	return smmPGDayMatches(smmPGProp(kSmmPGFinishReleasedKey), smmPGDay());
-}
-
-boolean smmPGAuditTerminalNow() {
-	return smmPGDayMatches(smmPGProp(kSmmPGAuditDoneKey), smmPGDay());
-}
-
-// Pure dynamic reserve-floor admission check across all tiers.
 boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
 		int finishReserve, int auditReserve, boolean finishTerminal, boolean auditTerminal, int dailyLimit) {
 	if (tier == "cacheonly") return false;
@@ -222,18 +182,15 @@ boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed
 	int auditHeld = auditTerminal ? 0 : max(0, max(0, auditReserve) - max(0, auditUsed));
 	if (tier == "normal") return used + finishHeld + auditHeld < dailyLimit;
 	if (tier == "finish") return used + auditHeld < dailyLimit;
-	if (tier == "audit") return used + finishHeld < dailyLimit;
-	return false;
+	return tier == "audit" && used + finishHeld < dailyLimit;
 }
 
 boolean smmPGAdmitNow(string tier) {
 	string day = smmPGDay();
-	int totalUsed = max(smmPGProp(kSmmPGRequestsKey).to_int(), smmPGRequestsToday);
-	int finishUsed = smmPGTierUsedToday(kSmmPGFinishUsedKey);
-	int auditUsed = smmPGTierUsedToday(kSmmPGAuditUsedKey);
-	int finishReserve = smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), day);
-	int auditReserve = smmPGAuditReserveFrom(smmPGProp(kSmmPGAuditReserveSettingKey));
-	return smmPGAdmitFrom(tier, totalUsed, finishUsed, auditUsed, finishReserve, auditReserve,
+	return smmPGAdmitFrom(tier, max(smmPGProp(kSmmPGRequestsKey).to_int(), smmPGRequestsToday),
+		smmPGTierUsedToday(kSmmPGFinishUsedKey), smmPGTierUsedToday(kSmmPGAuditUsedKey),
+		smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), day),
+		smmPGAuditReserveFrom(smmPGProp(kSmmPGAuditReserveSettingKey)),
 		smmPGFinishTerminalNow(), smmPGAuditTerminalNow(), kSmmPGDailyRequests);
 }
 
@@ -246,13 +203,11 @@ string smmPGFetch(item it) {
 	return smmExternalVisit("https://pricegun.loathers.net/api/" + it.to_int(), kSmmPGLastKey);
 }
 
-// Merges any answers saved to disk by other runtimes since this runtime loaded.
 void smmPGMergeDisk() {
 	foreach savedId, savedResponse in smmPGReadFile()
 		if (!(smmPGResponses contains savedId)) smmPGResponses[savedId] = savedResponse;
 }
 
-// Strictly non-fetching cache lookup (memory + disk merge, never calls smmPGFetch).
 string smmPricegunCachedResponse(item it) {
 	smmPGLastDenied = false;
 	if (it == $item[none] || !it.tradeable) return "";

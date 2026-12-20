@@ -461,12 +461,16 @@ void main() {
 		&& !smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 1500) && !smmDCLDeferredStillActive(hpDef, 0, 0, hpCapBase, 0), "HP deferral recovery on buff/Muscle/gear/floor");
 	smmDCLDeferPos("821,0", resDef); smmDCLPileTurnsCache = 7; smmDCLClearDeferred("821,0"); check(smmDCLPileTurnsCache == -1, "clear deferred resets cache");
 	smmDCLMarkUnknown("822,0", 1, 0); smmDCLPileTurnsCache = 5; smmDCLClearUnknown("822,0"); check(smmDCLPileTurnsCache == -1, "clear unknown resets cache");
+	string [string] batchDef = {"823,0": shortDef, "824,0": shortDef}; smmDCLPileTurnsCache = 4; smmDCLDeferBatch(batchDef);
+	check(smmDCLPileTurnsCache == -1 && (smmDCLDeferredMap() contains "823,0") && (smmDCLDeferredMap() contains "824,0"), "smmDCLDeferBatch writes multiple deferrals and resets cache");
+	smmDCLClearDeferred("823,0"); smmDCLClearDeferred("824,0");
 	string labSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
 	int pEnd = index_of(labSrc, "smmDCLPileTurnsCache = -1; // recount once"); int vStart = index_of(labSrc, "string [int] veins = smmDCLExecutableVeins();"); int rMid = index_of(labSrc, "smmDCLRestoreFamiliar(prevFam, prevFamEq)", pEnd);
+	int rStop = index_of(labSrc, "smmDCLStop(\"could not restore pre-labyrinth familiar", rMid);
 	int fpCast = index_of(labSrc, "boolean castOk = smmDCLCastFeelPeaceful();"); int fpInc = index_of(labSrc, "if (smmDCLFeelPeacefulIncreased(", fpCast); int fpRest = index_of(labSrc, "smmDCLCheckNoRestSpent(\"Feel Peaceful\")", fpCast);
 	string rcSrc = file_to_buffer("scripts/smmIotmRouteCore.ash").to_string(); int svPos = index_of(rcSrc, "float smmIRSaleValue(item it)"); int mkPos = index_of(rcSrc, "SmmNRMarket smmIRMarket(item it)", svPos);
-	check(pEnd > 0 && vStart > pEnd && rMid > pEnd && rMid < vStart && fpCast > 0 && fpInc > fpCast && fpRest > fpCast && fpRest < fpInc
-		&& contains_text(labSrc, "boolean looted = picked && acquiredCount > 0;") && contains_text(labSrc, "if (looted || outcome == \"collected\" || outcome == \"confirmed_spent\")")
+	check(pEnd > 0 && vStart > pEnd && rMid > pEnd && rMid < vStart && rStop > rMid && rStop < vStart && fpCast > 0 && fpInc > fpCast && fpRest > fpCast && fpRest < fpInc
+		&& contains_text(labSrc, "return my_familiar() == prevFam") && contains_text(labSrc, "boolean looted = picked && acquiredCount > 0;") && contains_text(labSrc, "if (looted || outcome == \"collected\" || outcome == \"confirmed_spent\")")
 		&& svPos >= 0 && mkPos > svPos && contains_text(substring(rcSrc, svPos, mkPos), "if (smmPricegunSkipMemo()) return value;"), "labyrinth & routeCore structural contracts");
 	smmDCLMarkUnknown("820,0", 1, 0); smmDCLMarkUnknownRetried("820,0"); smmDCLClearUnknown("820,0"); smmDCLDeferPos("820,0", resDef);
 	check(!(smmDCLUnknownMap() contains "820,0") && (smmDCLDeferredMap() contains "820,0") && !smmDCLDeferredStillActive(smmDCLDeferredMap()["820,0"], 12, smmDCLResCapabilityFrom(11, 20), 0, 2000), "resistance_short clears obsolete unknown");

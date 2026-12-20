@@ -538,10 +538,7 @@ string kSmmDCLUnknownKey = "_smm.crimbo.mapUnknown";   // epoch|pos:failedRev:re
 string kSmmDCLMapRevKey = "_smm.crimbo.mapRev";
 string kSmmDCLMapRevEpochKey = "_smm.crimbo.mapRevEpoch";
 
-record SmmDCLUnknownEntry {
-	int failedRev;
-	int retryCount;
-};
+record SmmDCLUnknownEntry { int failedRev; int retryCount; };
 
 int smmDCLMapRevNow() {
 	if (smmDGet(kSmmDCLMapRevEpochKey) != smmDEpoch()) return 0;
@@ -550,12 +547,9 @@ int smmDCLMapRevNow() {
 }
 
 string [string] smmDCLDeferredMap() {
-	string [string] out;
-	string raw = smmDGet(kSmmDCLDeferredKey);
-	string prefix = smmDEpoch() + "|";
+	string [string] out; string raw = smmDGet(kSmmDCLDeferredKey); string prefix = smmDEpoch() + "|";
 	if (!raw.starts_with(prefix)) return out;
 	foreach i, entry in split_string(raw.substring(length(prefix)), "\\|") {
-		if (entry == "") continue;
 		string [int] kv = split_string(entry, ":");
 		if (count(kv) >= 2 && kv[0] != "") out[kv[0]] = kv[1];
 	}
@@ -565,36 +559,26 @@ string [string] smmDCLDeferredMap() {
 void smmDCLSaveDeferredMap(string [string] m) {
 	smmDCLPileTurnsCache = -1;
 	if (count(m) == 0) { smmDSet(kSmmDCLDeferredKey, ""); return; }
-	buffer out;
-	out.append(smmDEpoch());
-	foreach pos, reason in m { out.append("|"); out.append(pos); out.append(":"); out.append(reason); }
+	buffer out; out.append(smmDEpoch());
+	foreach pos, reason in m out.append("|" + pos + ":" + reason);
 	smmDSet(kSmmDCLDeferredKey, out.to_string());
 }
 
-void smmDCLDeferPos(string pos, string reason) {
-	if (pos == "") return;
+void smmDCLDeferBatch(string [string] batch) {
+	if (count(batch) == 0) return;
 	string [string] m = smmDCLDeferredMap();
-	m[pos] = reason == "" ? "short" : reason;
+	foreach pos, reason in batch if (pos != "") m[pos] = reason == "" ? "short" : reason;
 	smmDCLSaveDeferredMap(m);
 }
-
-void smmDCLClearDeferred(string pos) {
-	string [string] m = smmDCLDeferredMap();
-	if (!(m contains pos)) return;
-	remove m[pos];
-	smmDCLSaveDeferredMap(m);
-}
+void smmDCLDeferPos(string pos, string reason) { if (pos != "") { string [string] m = smmDCLDeferredMap(); m[pos] = reason == "" ? "short" : reason; smmDCLSaveDeferredMap(m); } }
+void smmDCLClearDeferred(string pos) { string [string] m = smmDCLDeferredMap(); if (m contains pos) { remove m[pos]; smmDCLSaveDeferredMap(m); } }
 
 SmmDCLUnknownEntry [string] smmDCLUnknownMap() {
-	SmmDCLUnknownEntry [string] out;
-	string raw = smmDGet(kSmmDCLUnknownKey);
-	string prefix = smmDEpoch() + "|";
+	SmmDCLUnknownEntry [string] out; string raw = smmDGet(kSmmDCLUnknownKey); string prefix = smmDEpoch() + "|";
 	if (!raw.starts_with(prefix)) return out;
 	foreach i, entry in split_string(raw.substring(length(prefix)), "\\|") {
-		if (entry == "") continue;
 		string [int] kv = split_string(entry, ":");
-		if (count(kv) >= 3 && kv[0] != "" && kv[1].is_integer() && kv[2].is_integer())
-			out[kv[0]] = new SmmDCLUnknownEntry(kv[1].to_int(), kv[2].to_int());
+		if (count(kv) >= 3 && kv[0] != "" && kv[1].is_integer() && kv[2].is_integer()) out[kv[0]] = new SmmDCLUnknownEntry(kv[1].to_int(), kv[2].to_int());
 	}
 	return out;
 }
@@ -602,195 +586,109 @@ SmmDCLUnknownEntry [string] smmDCLUnknownMap() {
 void smmDCLSaveUnknownMap(SmmDCLUnknownEntry [string] m) {
 	smmDCLPileTurnsCache = -1;
 	if (count(m) == 0) { smmDSet(kSmmDCLUnknownKey, ""); return; }
-	buffer out;
-	out.append(smmDEpoch());
-	foreach pos, e in m {
-		out.append("|"); out.append(pos);
-		out.append(":"); out.append(e.failedRev.to_string());
-		out.append(":"); out.append(e.retryCount.to_string());
-	}
+	buffer out; out.append(smmDEpoch());
+	foreach pos, e in m out.append("|" + pos + ":" + e.failedRev + ":" + e.retryCount);
 	smmDSet(kSmmDCLUnknownKey, out.to_string());
 }
 
 void smmDCLMarkUnknown(string pos, int failedRev, int retryCount) {
 	if (pos == "") return;
 	SmmDCLUnknownEntry [string] m = smmDCLUnknownMap();
-	int nextRetry = retryCount;
-	if ((m contains pos) && m[pos].retryCount > nextRetry) nextRetry = m[pos].retryCount;
+	int nextRetry = (m contains pos) && m[pos].retryCount > retryCount ? m[pos].retryCount : retryCount;
 	m[pos] = new SmmDCLUnknownEntry(max(0, failedRev), max(0, nextRetry));
 	smmDCLSaveUnknownMap(m);
 }
-
 void smmDCLMarkUnknownRetried(string pos) {
 	if (pos == "") return;
 	SmmDCLUnknownEntry [string] m = smmDCLUnknownMap();
 	if (!(m contains pos)) return;
-	m[pos].retryCount = max(1, m[pos].retryCount + 1);
-	m[pos].failedRev = smmDCLMapRevNow();
+	m[pos].retryCount = max(1, m[pos].retryCount + 1); m[pos].failedRev = smmDCLMapRevNow();
 	smmDCLSaveUnknownMap(m);
 }
+void smmDCLClearUnknown(string pos) { SmmDCLUnknownEntry [string] m = smmDCLUnknownMap(); if (m contains pos) { remove m[pos]; smmDCLSaveUnknownMap(m); } }
 
-void smmDCLClearUnknown(string pos) {
-	SmmDCLUnknownEntry [string] m = smmDCLUnknownMap();
-	if (!(m contains pos)) return;
-	remove m[pos];
-	smmDCLSaveUnknownMap(m);
-}
-
-// Outfit-independent buff capability helpers for same-day deferral recovery.
 int smmDCLEffectResistance(string elem) {
 	if (elem == "" || elem == "physical") return 0;
-	string mod = elem + " Resistance";
-	int total = 0;
+	string mod = elem + " Resistance"; int total = 0;
 	foreach ef in my_effects() total += numeric_modifier(ef, mod).to_int();
 	return total;
 }
 
 int smmDCLEffectHpScore() {
 	int total = 0;
-	foreach ef in my_effects() {
-		total += numeric_modifier(ef, "Maximum HP").to_int();
-		total += 10 * numeric_modifier(ef, "Maximum HP Percent").to_int();
-		total += 10 * numeric_modifier(ef, "Muscle").to_int();
-		total += 10 * numeric_modifier(ef, "Muscle Percent").to_int();
-	}
+	foreach ef in my_effects()
+		total += numeric_modifier(ef, "Maximum HP").to_int() + 10 * numeric_modifier(ef, "Maximum HP Percent").to_int() + 10 * numeric_modifier(ef, "Muscle").to_int() + 10 * numeric_modifier(ef, "Muscle Percent").to_int();
 	return total;
 }
 
-// Deduplicated owned non-familiar equipment set (invariant across checkpoint swaps).
 boolean [item] smmDCLOwnedEquipSet() {
 	boolean [item] seen;
-	foreach it, qty in get_inventory() {
-		slot sl = to_slot(it);
-		if (qty > 0 && sl != $slot[none] && sl != $slot[familiar]) seen[it] = true;
-	}
-	foreach sl in $slots[] {
-		if (sl == $slot[familiar]) continue;
-		item eq = equipped_item(sl);
-		if (eq != $item[none] && to_slot(eq) != $slot[none]) seen[eq] = true;
-	}
+	foreach it, qty in get_inventory() { slot sl = to_slot(it); if (qty > 0 && sl != $slot[none] && sl != $slot[familiar]) seen[it] = true; }
+	foreach sl in $slots[] { if (sl == $slot[familiar]) continue; item eq = equipped_item(sl); if (eq != $item[none] && to_slot(eq) != $slot[none]) seen[eq] = true; }
 	return seen;
 }
 
 int smmDCLOwnedResGearScore(string elem) {
 	if (elem == "" || elem == "physical") return 0;
-	string mod = elem + " Resistance";
-	int total = 0;
+	string mod = elem + " Resistance"; int total = 0;
 	foreach it in smmDCLOwnedEquipSet() total += max(0, numeric_modifier(it, mod).to_int());
 	return total;
 }
-
 int smmDCLResCapabilityFrom(int effRes, int gearRes) { return effRes + gearRes; }
 int smmDCLResCapabilityScore(string elem) { return smmDCLResCapabilityFrom(smmDCLEffectResistance(elem), smmDCLOwnedResGearScore(elem)); }
 
 int smmDCLOwnedHpGearScore() {
 	int total = 0;
-	foreach it in smmDCLOwnedEquipSet() {
-		total += max(0, numeric_modifier(it, "Maximum HP").to_int());
-		total += 10 * max(0, numeric_modifier(it, "Maximum HP Percent").to_int());
-		total += 10 * max(0, numeric_modifier(it, "Muscle").to_int());
-		total += 10 * max(0, numeric_modifier(it, "Muscle Percent").to_int());
-	}
+	foreach it in smmDCLOwnedEquipSet()
+		total += max(0, numeric_modifier(it, "Maximum HP").to_int()) + 10 * max(0, numeric_modifier(it, "Maximum HP Percent").to_int()) + 10 * max(0, numeric_modifier(it, "Muscle").to_int()) + 10 * max(0, numeric_modifier(it, "Muscle Percent").to_int());
 	return total;
 }
+int smmDCLHpCapabilityFrom(int baseMuscle, int effHpScore, int gearHpScore) { return max(0, baseMuscle) * 10 + effHpScore + gearHpScore; }
+int smmDCLHpCapabilityScore() { return smmDCLHpCapabilityFrom(my_basestat($stat[Muscle]), smmDCLEffectHpScore(), smmDCLOwnedHpGearScore()); }
 
-int smmDCLHpCapabilityFrom(int baseMuscle, int effHpScore, int gearHpScore) {
-	return max(0, baseMuscle) * 10 + effHpScore + gearHpScore;
-}
-
-int smmDCLHpCapabilityScore() {
-	return smmDCLHpCapabilityFrom(my_basestat($stat[Muscle]), smmDCLEffectHpScore(), smmDCLOwnedHpGearScore());
-}
-
-string smmDCLFormatResDefer(string elem, int need, int haveAtDefer, int effResAtDefer) {
-	return "res;" + elem + ";" + need + ";" + haveAtDefer + ";" + effResAtDefer;
-}
-
-string smmDCLFormatShortDefer(string elem, int haveAtDefer, int effResAtDefer) {
-	return "short;" + elem + ";" + haveAtDefer + ";" + effResAtDefer;
-}
-
-string smmDCLFormatHpDefer(int hpFloor, int maxHpAtDefer, int effHpAtDefer) {
-	return "hp;" + hpFloor + ";" + maxHpAtDefer + ";" + effHpAtDefer;
-}
+string smmDCLFormatResDefer(string elem, int need, int haveAtDefer, int effResAtDefer) { return "res;" + elem + ";" + need + ";" + haveAtDefer + ";" + effResAtDefer; }
+string smmDCLFormatShortDefer(string elem, int haveAtDefer, int effResAtDefer) { return "short;" + elem + ";" + haveAtDefer + ";" + effResAtDefer; }
+string smmDCLFormatHpDefer(int hpFloor, int maxHpAtDefer, int effHpAtDefer) { return "hp;" + hpFloor + ";" + maxHpAtDefer + ";" + effHpAtDefer; }
 
 int smmDCLDeferredNeed(string reason) {
 	if (reason == "") return 0;
 	if (reason.is_integer()) return reason.to_int();
 	string [int] p = split_string(reason, ";");
-	if (count(p) >= 3 && p[0] == "res" && p[2].is_integer()) return p[2].to_int();
-	return 0;
+	return count(p) >= 3 && p[0] == "res" && p[2].is_integer() ? p[2].to_int() : 0;
 }
 
-// Pure capability-improvement check for a deferred pile record.
-// Returns true while the pile should remain deferred; false once same-day
-// buffs/gear/config clear the recorded threshold (monotonic & terminating).
 boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int curEffHp, int curHpFloor) {
 	if (reason == "") return false;
 	string [int] p = split_string(reason, ";");
 	if (count(p) >= 5 && p[0] == "res" && p[2].is_integer() && p[3].is_integer() && p[4].is_integer()) {
-		int need = p[2].to_int();
-		int haveAt = p[3].to_int();
-		int effAt = p[4].to_int();
+		int need = p[2].to_int(); int haveAt = p[3].to_int(); int effAt = p[4].to_int();
 		if (need > 0 && curRes >= need && curRes > haveAt) return false;
-		if (curEffRes > effAt) {
-			if (need <= 0 || haveAt + (curEffRes - effAt) >= need) return false;
-		}
-		return true;
+		return !(curEffRes > effAt && (need <= 0 || haveAt + (curEffRes - effAt) >= need));
 	}
-	if (count(p) >= 4 && p[0] == "short" && p[2].is_integer() && p[3].is_integer()) {
-		int haveAt = p[2].to_int();
-		int effAt = p[3].to_int();
-		if (curRes > haveAt || curEffRes > effAt) return false;
-		return true;
-	}
-	if (count(p) >= 4 && p[0] == "hp" && p[1].is_integer() && p[2].is_integer() && p[3].is_integer()) {
-		int maxHpAt = p[2].to_int();
-		int effAt = p[3].to_int();
-		if (curHpFloor <= maxHpAt) return false;
-		if (curEffHp > effAt) return false;
-		return true;
-	}
+	if (count(p) >= 4 && p[0] == "short" && p[2].is_integer() && p[3].is_integer()) return !(curRes > p[2].to_int() || curEffRes > p[3].to_int());
+	if (count(p) >= 4 && p[0] == "hp" && p[1].is_integer() && p[2].is_integer() && p[3].is_integer()) return curHpFloor > p[2].to_int() && curEffHp <= p[3].to_int();
 	return true;
 }
-
-boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int curEffHp) {
-	return smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp, smmDSettingInt("crimboHpFloor"));
-}
-
-// Single shared executable-target filter used across enumeration, reservation,
-// smmDCLPileTurnsNow, smmDCLCapNow, readiness, execution, and smmDCLDone.
-boolean smmDCLUnknownRetryEligible(SmmDCLUnknownEntry e, int curRev) {
-	return e.retryCount == 0 && curRev > e.failedRev;
-}
+boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int curEffHp) { return smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp, smmDSettingInt("crimboHpFloor")); }
+boolean smmDCLUnknownRetryEligible(SmmDCLUnknownEntry e, int curRev) { return e.retryCount == 0 && curRev > e.failedRev; }
 
 boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev, int [string] capCache) {
-	if (pos == "") return true;
-	if (invalid contains pos) return true;
+	if (pos == "" || (invalid contains pos)) return true;
 	if (deferred contains pos) {
 		string reason = deferred[pos];
 		string [int] p = split_string(reason, ";");
 		string elem = (count(p) >= 2 && (p[0] == "res" || p[0] == "short")) ? p[1] : "";
 		int curRes = elem != "" ? numeric_modifier(elem + " Resistance").to_int() : 0;
 		int curEffRes = 0;
-		if (elem != "") {
-			string rk = "res:" + elem;
-			if (!(capCache contains rk)) capCache[rk] = smmDCLResCapabilityScore(elem);
-			curEffRes = capCache[rk];
-		}
+		if (elem != "") { string rk = "res:" + elem; if (!(capCache contains rk)) capCache[rk] = smmDCLResCapabilityScore(elem); curEffRes = capCache[rk]; }
 		int curEffHp = 0;
-		if (reason.starts_with("hp;")) {
-			if (!(capCache contains "hp")) capCache["hp"] = smmDCLHpCapabilityScore();
-			curEffHp = capCache["hp"];
-		}
+		if (reason.starts_with("hp;")) { if (!(capCache contains "hp")) capCache["hp"] = smmDCLHpCapabilityScore(); curEffHp = capCache["hp"]; }
 		if (smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp)) return true;
 	}
-	if (unknowns contains pos) return !smmDCLUnknownRetryEligible(unknowns[pos], curRev);
-	return false;
+	return (unknowns contains pos) && !smmDCLUnknownRetryEligible(unknowns[pos], curRev);
 }
 boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
-	int [string] capCache;
-	return smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev, capCache);
+	int [string] capCache; return smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev, capCache);
 }
 
 boolean [string] smmDCLInvalidSet() {
@@ -1648,14 +1546,10 @@ boolean smmDCLCheckNoRestSpent(string context) {
 	return true;
 }
 
-// Renew zero-cost stacking resistance buffs (Elemental Saucesphere +2 all,
-// Scarysauce +2 cold/sleaze, Astral Shell +1 all) using owned-only MP fencing.
 boolean smmDCLRenewResBuffs(string elem) {
 	if (!smmDCLCheckNoRestSpent("buff check")) return false;
-	skill [int] want;
-	want[count(want)] = $skill[Elemental Saucesphere];
-	want[count(want)] = $skill[Astral Shell];
-	if (elem == "cold" || elem == "sleaze") want[count(want)] = $skill[Scarysauce];
+	skill [int] want; want[0] = $skill[Elemental Saucesphere]; want[1] = $skill[Astral Shell];
+	if (elem == "cold" || elem == "sleaze") want[2] = $skill[Scarysauce];
 	foreach i, sk in want {
 		if (!have_skill(sk)) continue;
 		effect ef = to_effect(sk);
@@ -1667,38 +1561,28 @@ boolean smmDCLRenewResBuffs(string elem) {
 	return true;
 }
 
-// On-demand Feel Peaceful (0 MP, 20 turns, +2 all resistance, 3/day).
-// Returns true ONLY when a fresh cast was executed (already-active buff cannot add +2).
 boolean smmDCLCastFeelPeaceful() {
 	skill fp = "Feel Peaceful".to_skill();
 	if (fp == $skill[none] || !have_skill(fp)) return false;
 	effect ef = to_effect(fp);
-	if (ef != $effect[none] && have_effect(ef) > 0) return false;
-	if (get_property("_feelPeacefulUsed").to_int() >= 3) return false;
+	if ((ef != $effect[none] && have_effect(ef) > 0) || get_property("_feelPeacefulUsed").to_int() >= 3) return false;
 	boolean ok = smmRPUseSkill(1, fp);
 	if (!smmDCLCheckNoRestSpent("Feel Peaceful")) return false;
 	return ok && (ef == $effect[none] || have_effect(ef) > 0);
 }
 
 boolean smmDCLCanRetryWithFeelPeaceful(string outcome, boolean isGiant, int preAttemptBudget, int advNow, int need, int have) {
-	if (outcome != "resistance_short" || isGiant) return false;
-	if (preAttemptBudget <= 0 || advNow <= 0) return false;
-	return need > 0 && need - have >= 1 && need - have <= 2;
+	return outcome == "resistance_short" && !isGiant && preAttemptBudget > 0 && advNow > 0 && need > 0 && need - have >= 1 && need - have <= 2;
 }
-
-boolean smmDCLFeelPeacefulIncreased(boolean castOk, int haveBefore, int haveAfter) {
-	return castOk && haveAfter > haveBefore;
-}
-
+boolean smmDCLFeelPeacefulIncreased(boolean castOk, int haveBefore, int haveAfter) { return castOk && haveAfter > haveBefore; }
 boolean smmDCLShouldConsumeUnknownRetry(boolean inUnknowns, SmmDCLUnknownEntry entry, int curRev, boolean preChecksPassed) {
 	return preChecksPassed && inUnknowns && smmDCLUnknownRetryEligible(entry, curRev);
 }
 
 boolean smmDCLRestoreFamiliar(familiar prevFam, item prevFamEq) {
-	boolean ok = true;
-	if (my_familiar() != prevFam && !use_familiar(prevFam)) ok = false;
-	if (prevFamEq != $item[none] && familiar_equipped_equipment(my_familiar()) != prevFamEq && !equip($slot[familiar], prevFamEq)) ok = false;
-	return ok;
+	if (my_familiar() != prevFam) { boolean okFam = use_familiar(prevFam); }
+	if (prevFamEq != $item[none] && familiar_equipped_equipment(my_familiar()) != prevFamEq) { boolean okEq = equip($slot[familiar], prevFamEq); }
+	return my_familiar() == prevFam && (prevFamEq == $item[none] || familiar_equipped_equipment(my_familiar()) == prevFamEq);
 }
 
 boolean smmDCLDress(string mode, string elem) {
@@ -1825,18 +1709,13 @@ string smmDCLPileFingerprint(string page, boolean opened, int choiceId, string o
 	return smmDCLPileFingerprint(page, opened, choiceId, optsText, need, have, distance, 0);
 }
 
-// Centralized 5-state pile outcome classification (Workstream B.1).
-// Combat/open-choice/Beaten-Up/low-HP soft-stop ("unsafe") takes precedence over
-// ordinary deferral.
 string smmDCLClassifyPile(string page, boolean opened, int choiceId, string optsText,
 		int need, float have, int acquiredCount, int curRound, boolean beatenUp, int hp, int hpFloor, boolean postChoiceOpen) {
 	if (curRound != 0 || postChoiceOpen || beatenUp || (hpFloor > 0 && hp < hpFloor)) return "unsafe";
 	if (acquiredCount > 0) return "collected";
 	if (need > 0 && have < need) return "resistance_short";
-	if (opened && choiceId == 1652 && need > 0 && !create_matcher("(?i)\\bpick them up\\b", optsText).find())
-		return "resistance_short";
-	if (smmDCLConfirmedSpentPage(page)) return "confirmed_spent";
-	return "unknown";
+	if (opened && choiceId == 1652 && need > 0 && !create_matcher("(?i)\\bpick them up\\b", optsText).find()) return "resistance_short";
+	return smmDCLConfirmedSpentPage(page) ? "confirmed_spent" : "unknown";
 }
 string smmDCLClassifyPile(string page, boolean opened, int choiceId, string optsText,
 		int need, float have, int acquiredCount, int curRound, boolean beatenUp, int hp, int hpFloor) {
@@ -2108,6 +1987,7 @@ void smmDCLabyrinth() {
 		smmDCLStop("could not save checkpoint outfit before crimbo.labyrinth", true);
 		return;
 	}
+	string [string] batchDeferred;
 	try {
 	string epoch = smmDEpoch();
 	smmDCLRefreshMap(false);
@@ -2118,6 +1998,7 @@ void smmDCLabyrinth() {
 	int hpFloor = smmDSettingInt("crimboHpFloor");
 	clear(smmDCLPileShort);
 	int [string] shortHaveByKey;
+	int [string] shortCapByKey;
 	smmDCLGiantMisses = 0;
 	SmmDCLUnknownEntry [string] unknownsBefore = smmDCLUnknownMap();
 	int curRev = smmDCLMapRevNow();
@@ -2132,12 +2013,11 @@ void smmDCLabyrinth() {
 		int preAttemptBudget = smmDCLBudgetNow();
 		if (pile.value < pileFloor || preAttemptBudget <= 0) break;
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
-		// farther piles need more resistance: defer (do not permanently invalidate!)
-		// those past one the outfit fell short of this pass.
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
 		if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
 			int refHave = (shortHaveByKey contains shortKey) ? shortHaveByKey[shortKey] : numeric_modifier(pile.element + " Resistance").to_int();
-			smmDCLDeferPos(pile.pos, smmDCLFormatShortDefer(pile.element, refHave, smmDCLResCapabilityScore(pile.element)));
+			if (!(shortCapByKey contains shortKey)) shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element);
+			batchDeferred[pile.pos] = smmDCLFormatShortDefer(pile.element, refHave, shortCapByKey[shortKey]);
 			continue;
 		}
 		// a Giant Vein asks for no resistance ("Take a Bunch", 2026-12-18)
@@ -2158,57 +2038,38 @@ void smmDCLabyrinth() {
 			return;
 		}
 		if (!smmDCLCheckNoRestSpent("pile HP restore")) return;
-		// Mark eligible unknown retry IMMEDIATELY before visiting (after all pre-checks succeed)
-		// so failed HP recovery or Beaten Up never wastes the one retry.
-		if ((unknownsBefore contains pile.pos) && smmDCLShouldConsumeUnknownRetry(true, unknownsBefore[pile.pos], curRev, true)) {
-			smmDCLMarkUnknownRetried(pile.pos);
-		}
+		if ((unknownsBefore contains pile.pos) && smmDCLShouldConsumeUnknownRetry(true, unknownsBefore[pile.pos], curRev, true)) smmDCLMarkUnknownRetried(pile.pos);
 		int turnsBeforePile = my_turncount();
 		int haveBeforePile = numeric_modifier(pile.element + " Resistance").to_int();
 		string outcome = smmDCLPickPileOutcome(pile, hpFloor);
 		int pileTurnsUsed = max(0, my_turncount() - turnsBeforePile);
 		if (!smmDCLCheckNoRestSpent("pile pickup")) return;
-		if (current_round() != 0 || handling_choice()) {
-			smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true);
-			return;
-		}
-		if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) {
-			smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true);
-			return;
-		}
-		if (outcome == "resistance_short") shortHaveByKey[shortKey] = haveBeforePile;
-		// On-demand Feel Peaceful (+2 all res, 0 MP, 20t): preserve pre-attempt
-		// budget less turns spent by the first visit so retries never steal turns.
+		if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
+		if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }
+		if (outcome == "resistance_short") { shortHaveByKey[shortKey] = haveBeforePile; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
 		string defReason = (smmDCLDeferredMap() contains pile.pos) ? smmDCLDeferredMap()[pile.pos] : "";
-		int needVal = smmDCLDeferredNeed(defReason);
-		if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), needVal, haveBeforePile)) {
+		if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), smmDCLDeferredNeed(defReason), haveBeforePile)) {
 			boolean castOk = smmDCLCastFeelPeaceful();
 			if (!smmDCLCheckNoRestSpent("Feel Peaceful")) return;
 			int haveAfterFp = numeric_modifier(pile.element + " Resistance").to_int();
 			if (smmDCLFeelPeacefulIncreased(castOk, haveBeforePile, haveAfterFp)) {
-				smmDCLClearDeferred(pile.pos);
-				remove smmDCLPileShort[shortKey];
-				remove shortHaveByKey[shortKey];
+				smmDCLClearDeferred(pile.pos); remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
 				string retryOut = smmDCLPickPileOutcome(pile, hpFloor);
 				if (!smmDCLCheckNoRestSpent("Feel Peaceful pile retry")) return;
-				if (current_round() != 0 || handling_choice()) {
-					smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true);
-					return;
-				}
-				if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) {
-					smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true);
-					return;
-				}
-				if (retryOut == "resistance_short") shortHaveByKey[shortKey] = haveAfterFp;
+				if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
+				if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }
+				if (retryOut == "resistance_short") { shortHaveByKey[shortKey] = haveAfterFp; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
 			}
 		}
 	}
+	if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); }
 	smmDCLPileTurnsCache = -1; // recount once: the map may have run out of Giant Veins early
-	// Restore pre-labyrinth familiar/equipment before vein mining and combat
-	// rooms so fights do not inherit Exotic Parrot from gem-pile dressing.
+	// Restore pre-labyrinth familiar/equipment before veins/fights; stop safely on failure.
 	if (current_round() == 0 && !handling_choice() && !smmDCapacityLocked()) {
-		if (!smmDCLRestoreFamiliar(prevFam, prevFamEq))
-			smmDLog(task, "NOTE", "could not restore pre-labyrinth familiar " + prevFam + " before veins/fights");
+		if (!smmDCLRestoreFamiliar(prevFam, prevFamEq)) {
+			smmDCLStop("could not restore pre-labyrinth familiar " + prevFam + " before veins/fights", true);
+			return;
+		}
 	}
 	// then veins (unified from live map cache or manual fallback); preserve
 	// manual smm.daily.crimboVeins whenever the live map is authoritative (#370).
@@ -2269,6 +2130,7 @@ void smmDCLabyrinth() {
 	}
 	smmDLog(task, "NOTE", "labyrinth turns today: " + smmDCLSpent());
 	} finally {
+		if (count(batchDeferred) > 0) smmDCLDeferBatch(batchDeferred);
 		smmDCLOutfitDone = "";
 		if (current_round() == 0 && !handling_choice() && !smmDCapacityLocked()) {
 			boolean restoreOk = smmDCLRestoreFamiliar(prevFam, prevFamEq);

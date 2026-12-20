@@ -1417,7 +1417,8 @@ void testNightcapPreflightAndMuseumCredits() {
 		&& smmDietReconcilePendingBuyFrom("20261218:1:1|" + sealId + "|5|2|0|50000|0|0|1000", "20261219:1:1", 1, credits) == "", "pendingBuy wrapper bounds & stale epoch");
 	check(smmDietMuseumExecuteBlock("pending_buy_reconcile", true) == "pending_buy_reconcile" && smmDietMuseumExecuteBlock("museum_credit_mismatch", true) == "museum_credit_mismatch"
 		&& smmDietMuseumExecuteBlock("pending_buy_reconcile", false) == "" && smmDietMuseumExecuteBlock("", true) == "", "Museum errors block executing modes only");
-	check(smmDietReconciledFreshCredit(2, 7, 5) == 2 && smmDietReconciledFreshCredit(2, 6, 5) == -1 && smmDietReconciledFreshCredit(2, 4, 5) == -1 && smmDietReconciledFreshCredit(0, 5, 5) == 0, "fresh credit reconciliation");
+	check(smmDietReconciledFreshCredit(2, 7, 5) == 2 && smmDietReconciledFreshCredit(2, 6, 5) == -1 && smmDietReconciledFreshCredit(2, 4, 5) == -1 && smmDietReconciledFreshCredit(0, 5, 5) == 0
+		&& smmDietNextPreReserve(false, 0, 0, 5) == 5 && smmDietNextPreReserve(true, 5, 2, 8) == 5 && smmDietNextPreReserve(true, 5, 0, 8) == 8, "fresh credit & new-cycle pre-reserve refresh");
 	check(smmDietProjectedRolloverLoss(10, 37.0, 0.0, 5, true, 173) <= 0 && smmDietProjectedRolloverLoss(10, 37.0, 0.0, 5, false, 173) > 0 && smmDietProjectedRolloverLoss(0, 27.0, 0.0, 5, false, 173) <= 0, "post-spend-down rollover check");
 
 	clear(dietConsumables); DietItem spDrink = toy("Bee's Knees", 10, "booze", 0, 2, 0, 500); spDrink.speakeasy = 500; smmDietAdd(spDrink);
@@ -1605,6 +1606,15 @@ void testNightcapPreflightAndMuseumCredits() {
 	check(!rExtra.readyToConsume && rExtra.error == "pending_buy_reconcile:" + itNpc.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "" && smmDietS2FreshCredit(ep, itNpc) == 0,
 		"live buy with unexpected extra holdings fails pending_buy_reconcile, retains pendingBuy, credits 0");
 	testS2SkipPay = false; testS2ExtraGain = 0;
+	// Cash-only fenced plans (sausage/Mayo direct cash or Speakeasy) fail closed in Stage 2 before consumption
+	clear(dietConsumables); DietItem fSaus = toy("magical sausage", 1, "simple", 0, 0, 0, 1332); fSaus.owned = true; fSaus.eat = true; smmDietAdd(fSaus);
+	DietPlan fSausPlan = new DietPlan(); fSausPlan.rows[0] = toyRow("magical sausage"); fSausPlan.rows[0].spec = dtoNewSpec(fSaus); fSausPlan.parts[0, 2] = 1;
+	SmmDietStage2Result rFenceCash = smmDietStage2Preflight(fSausPlan, termSettings, ep, true, "spareNone");
+	clear(dietConsumables); DietItem fSp = toy("Bee's Knees", 10, "booze", 0, 2, 0, 500); fSp.speakeasy = 500; smmDietAdd(fSp);
+	DietPlan fSpPlan = new DietPlan(); fSpPlan.rows[0] = toyRow("Bee's Knees"); fSpPlan.rows[0].spec = dtoNewSpec(fSp); fSpPlan.parts[0, 3] = 1;
+	SmmDietStage2Result rFenceSp = smmDietStage2Preflight(fSpPlan, termSettings, ep, true, "spareNone");
+	check(!rFenceCash.readyToConsume && rFenceCash.error == "buy_fence_active:direct_cash"
+		&& !rFenceSp.readyToConsume && rFenceSp.error == "buy_fence_active:speakeasy", "fenced direct-cash & Speakeasy plans fail closed in Stage 2");
 	smmDietStage2TestMode = prevS2; smmDietBudgetRoom = prevRoom; smmDietMeatAtStart = prevStart; smmDietMuseumKnown = prevMK;
 	clear(smmDietMuseumSpare); foreach k, v in prevMS smmDietMuseumSpare[k] = v;
 	clear(testCustomSpares); clear(testS2FillLimit); clear(testS2UnitPrice); clear(testS2BuyCalls); clear(smmDietStage2TestProps);

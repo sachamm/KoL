@@ -446,17 +446,27 @@ int smmDietPersistedFreshCreditOf(item it) {
 	int [int] c = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), smmDietEpochNow());
 	return c contains it.to_int() ? max(0, c[it.to_int()]) : 0;
 }
+int smmDietNextPreReserve(boolean hasPrev, int prevReserve, int curCredit, int curReserve) {
+	return (!hasPrev || curCredit <= 0) ? max(0, curReserve) : prevReserve;
+}
 void smmDietSetPersistedFreshCredit(item it, int value) {
 	if (it == $item[none] || !is_displayable(it)) return;
 	string ep = smmDietEpochNow(); int [int] c = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), ep);
-	if (value > 0) c[it.to_int()] = value; else remove c[it.to_int()];
+	if (value > 0) c[it.to_int()] = value;
+	else {
+		remove c[it.to_int()];
+		int [int] p = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), ep);
+		if (p contains it.to_int()) { remove p[it.to_int()]; set_property(kSmmDietMuseumPreReserveKey, smmDietFormatEpochIntMap(ep, p)); }
+	}
 	set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(ep, c));
 }
 void smmDietRecordMuseumPreReserve(item it, int reserved) {
 	if (it == $item[none] || !is_displayable(it)) return;
 	string ep = smmDietEpochNow(); int [int] p = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), ep);
-	if (p contains it.to_int()) return;
-	p[it.to_int()] = max(0, reserved); set_property(kSmmDietMuseumPreReserveKey, smmDietFormatEpochIntMap(ep, p));
+	int id = it.to_int();
+	int next = smmDietNextPreReserve(p contains id, p contains id ? p[id] : 0, smmDietPersistedFreshCreditOf(it), reserved);
+	if ((p contains id) && p[id] == next) return;
+	p[id] = next; set_property(kSmmDietMuseumPreReserveKey, smmDietFormatEpochIntMap(ep, p));
 }
 void smmDietAdjustPersistedFreshCredit(item it, int delta) {
 	if (it == $item[none] || delta == 0 || !is_displayable(it)) return;
@@ -2220,12 +2230,9 @@ string smmDietVerifyOwnedSpares(DietPlan plan, DietSettings settings, int lastPh
 	return smmDietReserveOwnedSpares(units, settings, sparesLeft, sparesLoaded, spareFn);
 }
 
-// Expand mall- or NPC-purchased dependencies across phases 1..lastPhase above owned spares.
 int [item] smmDietTerminalNeeds(DietPlan plan, int lastPhase, string spareFn, boolean npcMode) {
 	int [string] units = smmDietPlanUnitsForPhase(plan, lastPhase);
-	int [string] sparesLeft;
-	boolean [string] sparesLoaded;
-	int [item] need;
+	int [string] sparesLeft; boolean [string] sparesLoaded; int [item] need;
 	string unusedShortage = smmDietReserveOwnedSpares(units, new DietSettings(), sparesLeft, sparesLoaded, spareFn);
 	foreach c, e in dietConsumables {
 		int n = units[e.name];
@@ -2234,28 +2241,24 @@ int [item] smmDietTerminalNeeds(DietPlan plan, int lastPhase, string spareFn, bo
 			if (e.owned) continue;
 			if (e.synthA == e.synthB) {
 				if (!e.synthOwnedA) {
-					item ca = to_item(e.synthA);
-					int buyN = 2 * n - smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
+					item ca = to_item(e.synthA); int buyN = 2 * n - smmDietTakeSpare(e.synthA, 2 * n, sparesLeft, sparesLoaded, spareFn);
 					boolean isNpc = ca != $item[none] && npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA;
 					if (ca != $item[none] && buyN > 0 && (npcMode ? isNpc : (is_tradeable(ca) && !isNpc))) need[ca] += buyN;
 				}
 			} else {
 				if (!e.synthOwnedA) {
-					item ca = to_item(e.synthA);
-					int buyA = n - smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
+					item ca = to_item(e.synthA); int buyA = n - smmDietTakeSpare(e.synthA, n, sparesLeft, sparesLoaded, spareFn);
 					boolean isNpc = ca != $item[none] && npc_price(ca) > 0 && npc_price(ca) <= e.synthPriceA;
 					if (ca != $item[none] && buyA > 0 && (npcMode ? isNpc : (is_tradeable(ca) && !isNpc))) need[ca] += buyA;
 				}
 				if (!e.synthOwnedB) {
-					item cb = to_item(e.synthB);
-					int buyB = n - smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
+					item cb = to_item(e.synthB); int buyB = n - smmDietTakeSpare(e.synthB, n, sparesLeft, sparesLoaded, spareFn);
 					boolean isNpc = cb != $item[none] && npc_price(cb) > 0 && npc_price(cb) <= e.synthPriceB;
 					if (cb != $item[none] && buyB > 0 && (npcMode ? isNpc : (is_tradeable(cb) && !isNpc))) need[cb] += buyB;
 				}
 			}
 		} else if (smmDietCashPrice(e) <= 0 && !e.owned && e.price > 0) {
-			item it = to_item(e.name);
-			int buyN = n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
+			item it = to_item(e.name); int buyN = n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
 			boolean isNpc = it != $item[none] && npc_price(it) > 0 && npc_price(it) <= e.price;
 			if (it != $item[none] && buyN > 0 && (npcMode ? isNpc : (is_tradeable(it) && !isNpc))) need[it] += buyN;
 		}
@@ -2272,17 +2275,13 @@ int [item] smmDietTerminalNeeds(DietPlan plan, int lastPhase, string spareFn, bo
 	}
 	return need;
 }
-
 int [item] smmDietTerminalNeedBuy(DietPlan plan, int lastPhase, string spareFn) { return smmDietTerminalNeeds(plan, lastPhase, spareFn, false); }
 int [item] smmDietTerminalNeedNpc(DietPlan plan, int lastPhase, string spareFn) { return smmDietTerminalNeeds(plan, lastPhase, spareFn, true); }
 
-// Aggregate Speakeasy drink count and cash cost check across phases 1..lastPhase.
 string smmDietVerifySpeakeasyFrom(DietPlan plan, int lastPhase, int speakeasyLeft, boolean speakeasyAccessible, float meatAvailable) {
-	int drinks = 0;
-	float cost = 0.0;
+	int drinks = 0; float cost = 0.0;
 	foreach r, row in plan.rows {
-		int n = 0;
-		for (int ph = 1; ph <= lastPhase; ph++) n += plan.parts[r, ph];
+		int n = 0; for (int ph = 1; ph <= lastPhase; ph++) n += plan.parts[r, ph];
 		if (n <= 0) continue;
 		DietSpec spec = smmDietRowSpec(row);
 		if (spec.item.speakeasy > 0) { drinks += n; cost += n * spec.item.speakeasy; }
@@ -2290,52 +2289,33 @@ string smmDietVerifySpeakeasyFrom(DietPlan plan, int lastPhase, int speakeasyLef
 	if (drinks <= 0) return "";
 	if (!speakeasyAccessible) return "speakeasy_inaccessible";
 	if (drinks > max(0, speakeasyLeft)) return "speakeasy_limit";
-	if (cost > max(0.0, meatAvailable)) return "speakeasy_meat";
-	return "";
+	return cost > max(0.0, meatAvailable) ? "speakeasy_meat" : "";
 }
-
-float smmDietSpeakeasyCashRoom(float myMeat, float budgetRoom, float mallBuyCost) {
-	return min(max(0.0, myMeat - mallBuyCost), max(0.0, budgetRoom - mallBuyCost)) + kDietEpsilon;
-}
-
+float smmDietSpeakeasyCashRoom(float myMeat, float budgetRoom, float mallBuyCost) { return min(max(0.0, myMeat - mallBuyCost), max(0.0, budgetRoom - mallBuyCost)) + kDietEpsilon; }
 string smmDietVerifyCashAndBudget(float totalCost, float myMeat, float room) {
 	if (totalCost > max(0.0, room) + kDietEpsilon) return "over_budget";
-	if (totalCost > max(0.0, myMeat) + kDietEpsilon) return "insufficient_meat";
-	return "";
+	return totalCost > max(0.0, myMeat) + kDietEpsilon ? "insufficient_meat" : "";
 }
-
-// Count distinct uncached Phase 3-4 purchased items so the Pricegun finish reserve
-// tracks actual end-of-day lookup need.
 int smmDietUncachedFinishItems(DietPlan plan, string spareFn) {
 	int [item] fullNeed = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn);
 	int [item] earlyNeed = smmDietTerminalNeedBuy(plan, 2, spareFn);
 	int uncached = 0;
-	foreach it, qty in fullNeed {
-		int lateQty = qty - (earlyNeed contains it ? earlyNeed[it] : 0);
-		if (lateQty <= 0) continue;
-		if (smmPricegunCachedResponse(it) == "") uncached += 1;
-	}
+	foreach it, qty in fullNeed if (qty - (earlyNeed contains it ? earlyNeed[it] : 0) > 0 && smmPricegunCachedResponse(it) == "") uncached += 1;
 	return uncached;
 }
 
-// Required non-Speakeasy direct cash costs across phases 1..lastPhase:
-// sausage grinder fees (and any positive non-Speakeasy smmDietCashPrice()) plus
-// Mayo Clinic coinmaster helpers (Mayoflex / Mayodiol) above owned spares.
 float smmDietTerminalDirectCashCost(DietPlan plan, int lastPhase, string spareFn) {
 	int [string] units = smmDietPlanUnitsForPhase(plan, lastPhase);
-	int [string] sparesLeft;
-	boolean [string] sparesLoaded;
+	int [string] sparesLeft; boolean [string] sparesLoaded;
 	string unusedShortage = smmDietReserveOwnedSpares(units, new DietSettings(), sparesLeft, sparesLoaded, spareFn);
 	float cashCost = 0.0;
 	foreach c, e in dietConsumables {
 		int n = units[e.name];
 		if (n <= 0 || e.speakeasy > 0) continue;
 		float direct = smmDietCashPrice(e);
-		if (direct > 0.0) {
-			cashCost += n * direct;
-		} else if (!e.owned && e.price > 0 && (e.name == "Mayoflex" || e.name == "Mayodiol")) {
-			int spareUsed = smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
-			int need = n - spareUsed;
+		if (direct > 0.0) cashCost += n * direct;
+		else if (!e.owned && e.price > 0 && (e.name == "Mayoflex" || e.name == "Mayodiol")) {
+			int need = n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn);
 			if (need > 0) cashCost += need * e.price;
 		}
 	}
@@ -2344,24 +2324,18 @@ float smmDietTerminalDirectCashCost(DietPlan plan, int lastPhase, string spareFn
 		boolean matched = false;
 		foreach c, e in dietConsumables if (e.name == name) { matched = true; break; }
 		if (matched) continue;
-		int spareUsed = smmDietTakeSpare(name, n, sparesLeft, sparesLoaded, spareFn);
-		int need = n - spareUsed;
+		int need = n - smmDietTakeSpare(name, n, sparesLeft, sparesLoaded, spareFn);
 		if (need > 0) cashCost += need * 1000.0;
 	}
 	return cashCost;
 }
 
-// Update the Pricegun finish reserve only when an early executing plan actually
-// models phases 3-4 (fillBase omits late gear, Stooper, and overdrink, so it
-// must preserve the existing reserve until a whole-day plan exists).
 boolean smmDietMaybeUpdateFinishReserve(DietPlan plan, DietSettings settings, boolean finish, boolean executing, string spareFn) {
 	if (finish || !executing || settings.fillBase) return false;
 	smmPricegunSetFinishReserve(smmDietUncachedFinishItems(plan, spareFn));
 	return true;
 }
 
-// Quantity-aware terminal verification across owned spares and all purchased /
-// direct-cash dependencies (mall + NPC + sausage/Mayo direct cash + Speakeasy).
 string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastPhase, float room, boolean cacheOnly, string spareFn, float myMeat, int spLeft, boolean spAccess) {
 	string ownedErr = smmDietVerifyOwnedSpares(plan, settings, lastPhase, spareFn);
 	if (ownedErr != "") return ownedErr;
@@ -2370,8 +2344,7 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 	float totalCost = 0.0;
 	foreach it, qty in needBuy {
 		if (qty <= 0) continue;
-		string resp = cacheOnly ? smmPricegunCachedResponse(it) : smmPricegunResponse(it);
-		float avg = smmDietParseAverage(resp, to_int(it));
+		float avg = smmDietParseAverage(cacheOnly ? smmPricegunCachedResponse(it) : smmPricegunResponse(it), to_int(it));
 		if (avg <= 0.0) return "unverified_price:" + it.name;
 		int live = mall_price(it);
 		if (live <= 0) return "no_mall_price:" + it.name;
@@ -2389,11 +2362,9 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 	if (cashErr != "") return cashErr;
 	return smmDietVerifySpeakeasyFrom(plan, lastPhase, spLeft, spAccess, smmDietSpeakeasyCashRoom(myMeat, room, totalCost));
 }
-
 string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastPhase, float room, boolean cacheOnly, string spareFn) {
-	int spLeft = max(0, 3 - get_property("_speakeasyDrinksDrunk").to_int());
-	boolean spAccess = get_clan_lounge() contains $item[Clan speakeasy];
-	return smmDietVerifyPlanTerminal(plan, settings, lastPhase, room, cacheOnly, spareFn, to_float(my_meat()), spLeft, spAccess);
+	return smmDietVerifyPlanTerminal(plan, settings, lastPhase, room, cacheOnly, spareFn, to_float(my_meat()),
+		max(0, 3 - get_property("_speakeasyDrinksDrunk").to_int()), get_clan_lounge() contains $item[Clan speakeasy]);
 }
 
 int smmDietOwnedSpleenCleanerCapacity(DietItem [int] consumables, string spareFn, int fullRoom, int drunkRoom) {
@@ -3866,11 +3837,13 @@ SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings,
 		if (!smmDietStage2AcquireOne(it, reqQty, npc, epoch, res)) return res;
 	}
 	float directCash = smmDietTerminalDirectCashCost(plan, kSmmDietLastPhase, spareFn);
+	if (fenced && directCash > 0.0) { res.error = "buy_fence_active:direct_cash"; return res; }
 	float budgetLeft = smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, smmDietS2MeatNow());
 	string directErr = smmDietVerifyCashAndBudget(directCash, to_float(smmDietS2MeatNow()), budgetLeft);
 	if (directErr != "") { res.error = directErr; return res; }
 	int spLeft = smmDietStage2TestMode ? smmDietStage2TestSpLeft : max(0, 3 - get_property("_speakeasyDrinksDrunk").to_int());
 	boolean spAccess = smmDietStage2TestMode ? smmDietStage2TestSpAccess : (get_clan_lounge() contains $item[Clan speakeasy]);
+	if (fenced && smmDietVerifySpeakeasyFrom(plan, kSmmDietLastPhase, 0, true, kSmmDietHuge) == "speakeasy_limit") { res.error = "buy_fence_active:speakeasy"; return res; }
 	string spErr = smmDietVerifySpeakeasyFrom(plan, kSmmDietLastPhase, spLeft, spAccess, smmDietSpeakeasyCashRoom(to_float(smmDietS2MeatNow()), budgetLeft, directCash));
 	if (spErr != "") { res.error = spErr; return res; }
 	res.readyToConsume = true;

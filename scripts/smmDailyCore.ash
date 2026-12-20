@@ -654,41 +654,15 @@ void smmDCriticalExhausted(SmmDTask t, string why) {
 	}
 }
 
-// Persistent temporary liver-capacity gear / Stooper lock before verified overdrink.
 string kSmmDCapacityLockKey = "_smm.diet.capacityLock";
 string kSmmDPGFinishReleasedKey = "_smm.pricegun.finishReleased";
-
-boolean smmDCapacityLockedFrom(string lockVal, string epoch, int drunk, int limit) {
-	return epoch != "" && lockVal == epoch && drunk <= limit;
-}
-
-boolean smmDCapacityLocked() {
-	return smmDCapacityLockedFrom(smmDGet(kSmmDCapacityLockKey), smmDEpoch(), my_inebriety(), inebriety_limit());
-}
-
-// Tasks allowed while temporary liver-capacity gear / Stooper is locked prior to
-// verified overdrink: diet.finish (to complete overdrinking) plus non-outfit
-// administrative/close tasks. Every outfit/familiar-changing worker is blocked.
+boolean smmDCapacityLockedFrom(string lockVal, string epoch, int drunk, int limit) { return epoch != "" && lockVal == epoch && drunk <= limit; }
+boolean smmDCapacityLocked() { return smmDCapacityLockedFrom(smmDGet(kSmmDCapacityLockKey), smmDEpoch(), my_inebriety(), inebriety_limit()); }
 boolean smmDCapacityLockAllowsTask(string taskId) {
-	return taskId == "diet.finish"
-		|| taskId == "day.open"
-		|| taskId == "ask.fax"
-		|| taskId == "ask.crimbo"
-		|| taskId == "store.open"
-		|| taskId == "close.unfence"
-		|| taskId == "close.book"
-		|| taskId == "crimbo.shop.close"
-		|| taskId == "crimbo.store"
-		|| taskId == "close.store"
-		|| taskId == "close.spend"
-		|| taskId == "close.report";
+	return $strings[diet.finish, day.open, ask.fax, ask.crimbo, store.open, close.unfence, close.book, crimbo.shop.close, crimbo.store, close.store, close.spend, close.report] contains taskId;
 }
-
-// Release the Pricegun finish reserve ONLY on real (non-dry-run) runs so a
-// global `smmdaily dry` never mutates live Pricegun reserve state.
 void smmDReleaseFinishReserveIfReal(string taskId, string taskEpoch) {
-	if (smmDIsDryRun() || taskId != "diet.finish" || taskEpoch == "") return;
-	smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
+	if (!smmDIsDryRun() && taskId == "diet.finish" && taskEpoch != "") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
 }
 
 void smmDRunTask(SmmDTask t) {
