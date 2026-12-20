@@ -860,6 +860,13 @@ string smmDTParseFinishStatus(string raw, string expectedToken) {
 	return "failed:malformed_status";
 }
 
+// Refuse nested Halloween/Garbo spend-down when temporary liver-capacity gear
+// or Stooper is locked on (removing them could leave the account over-liver).
+string smmDTDietFinishSpendDownBlocked(boolean capacityLocked) {
+	if (!capacityLocked) return "";
+	return "diet.finish requested spend-down while temporary liver-capacity gear / Stooper lock is active; overdrink or clear lock by hand before spending turns";
+}
+
 // diet.ash finish plans again with the drunkenness Sweat Out Some Booze frees,
 // which turngen leaves out, so its stop point can be lower than the one
 // garbo.final stopped at (sweat also builds while garbo runs). It then
@@ -895,6 +902,11 @@ void smmDTDietFinish() {
 			return;
 		}
 		// status == "need_spend_down"
+		string lockErr = smmDTDietFinishSpendDownBlocked(smmDCapacityLocked());
+		if (lockErr != "") {
+			smmDTaskProblem = lockErr;
+			return;
+		}
 		int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 		if (my_adventures() <= stopAt || spendDowns >= 2) {
 			smmDTaskProblem = "diet.finish requested spend-down that did not settle (adv " + my_adventures() + ", stopAt " + stopAt + ")";

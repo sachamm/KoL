@@ -57,8 +57,13 @@ int kSmmSpendNpcMaxQuantity = 16777215; // KoLmafia PurchaseRequest.MAX_QUANTITY
 // ---------------------------------------------------------------------------
 // Settings
 
+// Offline test seam for exercising smmSpendGuardedBuy() without live KoL state.
+boolean smmSpendTestMode = false;
+boolean smmSpendTestDryRun = false;
+int smmSpendTestDirectBuyCalls = 0;
+
 boolean smmSpendEnabled() { return get_property("smm.spend.enabled") != "false"; }
-boolean smmSpendDryRun() { return get_property("smm.spend.dryRun") == "true"; }
+boolean smmSpendDryRun() { return smmSpendTestMode ? smmSpendTestDryRun : (get_property("smm.spend.dryRun") == "true"); }
 
 float smmSpendFraction() {
 	string explicit = get_property("smm.spend.fraction");
@@ -373,7 +378,7 @@ int smmSpendLibraryBuy(int quantity,item it,int requested) {
 // Enforces the no-buy fence, the verified average+10% price cap, and (when a
 // daily ledger is active) the shared half-net budget before any Meat moves.
 int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
- if (my_id().to_int() < 1 || quantity < 1 || it == $item[none] || current_round() > 0 || handling_choice()) return 0;
+ if ((!smmSpendTestMode && my_id().to_int() < 1) || quantity < 1 || it == $item[none] || current_round() > 0 || handling_choice()) return 0;
  boolean fenced = get_property("smm.daily.buyFence") != "";
  if (fenced) {
   print("Spending: no-buy fence active; refused " + it + " (" + reason + "; run smmdaily or smmdaily reset if left by a crash)", "orange");
@@ -402,6 +407,10 @@ int smmSpendGuardedBuy(int quantity, item it, int requested, string reason) {
  if (smmSpendDryRun()) {
   print("Spending (dry run): would buy " + quantity + " " + it + " at up to " + limit + " each (" + reason + ")", "blue");
   return 0;
+ }
+ if (smmSpendTestMode) {
+  smmSpendTestDirectBuyCalls += 1;
+  return quantity;
  }
  return buy(quantity, it, limit);
 }

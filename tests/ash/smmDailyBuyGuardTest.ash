@@ -89,15 +89,21 @@ void main() {
  check(!smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, true, 333, 500), "modeled Meat craft fee refused under a no-buy fence");
  check(!smmDailyOwnedCraftAllowed("Sausage Grinder", 2, 0, 0, 0, false, 0, false, 333, 332), "modeled Meat craft fee refused when budget is short");
  check(smmSpendGuardedBuy(1, $item[seal tooth], 100, "fixture") == 0, "logged-out smmSpendGuardedBuy refuses before native buy");
- // PR 1a: verify smmSpendGuardedBuy dry-run guard exists before fallback buy()
- // while preserving requested <= 0 full-cap semantics for existing shop callers (smmDailyCrimbo.ash:583).
+ // PR 1a: behavioral tests of smmSpendGuardedBuy() dry-run guard and requested<=0 semantics.
  check(smmDailyGuardedBuyQuantity(1, 0, 1000.0, 5000, false) == 1 && smmGuardOfferFor(1, 0, 1000.0, 5000).limit == 1100,
   "existing requested <= 0 shop caller semantics preserve verified price cap (1100)");
- string spendSrc = file_to_buffer("scripts/smmSpend.ash").to_string();
- int gbPos = index_of(spendSrc, "int smmSpendGuardedBuy(");
- int gbEnd = index_of(spendSrc, "return buy(quantity, it, limit);", gbPos);
- check(gbPos >= 0 && gbEnd > gbPos && contains_text(substring(spendSrc, gbPos, gbEnd), "if (smmSpendDryRun())"),
-  "smmSpendGuardedBuy checks smmSpendDryRun() before unguarded fallback buy() when !smmSpendStarted()");
+ item testIt = $item[seal tooth];
+ smmSpendAverages[testIt] = 1000.0;
+ smmSpendTestMode = true;
+ smmSpendTestDirectBuyCalls = 0;
+ smmSpendTestDryRun = true;
+ check(smmSpendGuardedBuy(1, testIt, 1000, "dry-run fixture") == 0 && smmSpendTestDirectBuyCalls == 0,
+  "smmSpendGuardedBuy blocks native buy() under smmSpendDryRun() when !smmSpendStarted()");
+ smmSpendTestDryRun = false;
+ check(smmSpendGuardedBuy(1, testIt, 0, "shop-caller requested<=0 fixture") == 1 && smmSpendTestDirectBuyCalls == 1,
+  "smmSpendGuardedBuy executes when unfenced and not dry-run, preserving requested <= 0 cap semantics");
+ smmSpendTestMode = false;
+ remove smmSpendAverages[testIt];
  check(!smmSpendRestoreOwnedHP(10), "logged-out smmSpendRestoreOwnedHP refuses without native recovery");
  if (failures == 0) print("PASS smmDailyBuyGuardTest: " + checks + " checks");
  else print("FAILED smmDailyBuyGuardTest: " + failures + " of " + checks);

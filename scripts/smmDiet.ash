@@ -399,23 +399,70 @@ int smmDietReconciledFreshCredit(int persistedCredit, int actualOwned, int preRe
 	return min(persistedCredit, aboveReserve);
 }
 
-// Reconcile an interrupted pre-buy pending purchase record (`epoch|id|before|reqQty`).
-// Returns "" on clean reconciliation (promoting verified delta into freshCredits),
-// or "pending_buy_reconcile" on inconsistent evidence (fail closed).
+// Reconcile an interrupted pre-buy pending purchase record
+// (`epoch|id|beforeOwned|reqQty|prevCredit|beforeMeat|prevSpent|prevBought`).
+// Idempotent across restarts both before and after freshCredits / spend writes.
+// Returns "" on clean reconciliation, or "pending_buy_reconcile" on mismatch.
+record SmmDietPendingReconcile {
+	string error;
+	int itemId;
+	int targetCredit;
+	int targetSpent;
+	int targetBought;
+};
+
+SmmDietPendingReconcile smmDietReconcilePendingBuyState(string pendingRaw, string epoch, int actualOwned, int actualMeat, int curCredit, int curSpent, int curBought) {
+	SmmDietPendingReconcile res;
+	res.error = "";
+	res.itemId = 0;
+	res.targetCredit = curCredit;
+	res.targetSpent = curSpent;
+	res.targetBought = curBought;
+	if (pendingRaw == "" || epoch == "") return res;
+	string prefix = epoch + "|";
+	if (!pendingRaw.starts_with(prefix)) return res;
+	string [int] parts = split_string(pendingRaw.substring(length(prefix)), "\\|");
+	if (count(parts) != 7) { res.error = "pending_buy_reconcile"; return res; }
+	for (int i = 0; i < 7; i++) if (!parts[i].is_integer()) { res.error = "pending_buy_reconcile"; return res; }
+	int itemId = parts[0].to_int();
+	int beforeAmt = parts[1].to_int();
+	int reqQty = parts[2].to_int();
+	int prevCredit = parts[3].to_int();
+	int beforeMeat = parts[4].to_int();
+	int prevSpent = parts[5].to_int();
+	int prevBought = parts[6].to_int();
+	if (itemId <= 0 || beforeAmt < 0 || reqQty <= 0 || prevCredit < 0 || beforeMeat < 0 || prevSpent < 0 || prevBought < 0) {
+		res.error = "pending_buy_reconcile";
+		return res;
+	}
+	int delta = actualOwned - beforeAmt;
+	if (delta < 0 || delta > reqQty) { res.error = "pending_buy_reconcile"; return res; }
+	int targetCredit = prevCredit + delta;
+	if (curCredit != prevCredit && curCredit != targetCredit) {
+		res.error = "pending_buy_reconcile";
+		return res;
+	}
+	int spentDelta = max(0, beforeMeat - actualMeat);
+	res.itemId = itemId;
+	res.targetCredit = targetCredit;
+	res.targetSpent = max(curSpent, prevSpent + spentDelta);
+	res.targetBought = max(curBought, prevBought + spentDelta);
+	return res;
+}
+
 string smmDietReconcilePendingBuyFrom(string pendingRaw, string epoch, int actualOwned, int [int] freshCredits) {
 	if (pendingRaw == "" || epoch == "") return "";
 	string prefix = epoch + "|";
 	if (!pendingRaw.starts_with(prefix)) return "";
 	string [int] parts = split_string(pendingRaw.substring(length(prefix)), "\\|");
-	if (count(parts) != 3 || !parts[0].is_integer() || !parts[1].is_integer() || !parts[2].is_integer())
-		return "pending_buy_reconcile";
-	int itemId = parts[0].to_int();
-	int beforeAmt = parts[1].to_int();
-	int reqQty = parts[2].to_int();
-	if (itemId <= 0 || beforeAmt < 0 || reqQty <= 0) return "pending_buy_reconcile";
-	int delta = actualOwned - beforeAmt;
-	if (delta < 0 || delta > reqQty) return "pending_buy_reconcile";
-	if (delta > 0) freshCredits[itemId] += delta;
+	int itemId = count(parts) >= 1 && parts[0].is_integer() ? parts[0].to_int() : 0;
+	int curCredit = (freshCredits contains itemId) ? freshCredits[itemId] : 0;
+	SmmDietPendingReconcile r = smmDietReconcilePendingBuyState(pendingRaw, epoch, actualOwned, 0, curCredit, 0, 0);
+	if (r.error != "") return r.error;
+	if (r.itemId > 0) {
+		if (r.targetCredit > 0) freshCredits[r.itemId] = r.targetCredit;
+		else remove freshCredits[r.itemId];
+	}
 	return "";
 }
 
@@ -429,12 +476,21 @@ string smmDietReconcilePersistedMuseumState() {
 		int itemId = count(parts) >= 1 && parts[0].is_integer() ? parts[0].to_int() : 0;
 		item pit = to_item(itemId);
 		int owned = pit != $item[none] ? smmDietTotalOwnedCopies(pit) : -1;
-		string err = smmDietReconcilePendingBuyFrom(pendingRaw, epoch, owned, credits);
-		if (err != "") {
-			smmDietMuseumCreditError = err;
-			return err;
+		int curCredit = (credits contains itemId) ? credits[itemId] : 0;
+		int curSpent = smmDietPrefInt("_smm.diet.spent");
+		int curBought = smmDietPrefInt("_smm.diet.bought");
+		SmmDietPendingReconcile r = smmDietReconcilePendingBuyState(pendingRaw, epoch, owned, my_meat(), curCredit, curSpent, curBought);
+		if (r.error != "") {
+			smmDietMuseumCreditError = r.error;
+			return r.error;
+		}
+		if (r.itemId > 0) {
+			if (r.targetCredit > 0) credits[r.itemId] = r.targetCredit;
+			else remove credits[r.itemId];
 		}
 		set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(epoch, credits));
+		if (r.targetSpent > curSpent) set_property("_smm.diet.spent", to_string(r.targetSpent));
+		if (r.targetBought > curBought) set_property("_smm.diet.bought", to_string(r.targetBought));
 		set_property(kSmmDietPendingBuyKey, "");
 	}
 	int [int] preReserves = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), epoch);
@@ -453,6 +509,23 @@ string smmDietReconcilePersistedMuseumState() {
 		}
 	}
 	return "";
+}
+
+int smmDietPersistedFreshCreditOf(item it) {
+	if (it == $item[none] || !is_displayable(it)) return 0;
+	int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), smmDietEpochNow());
+	int id = it.to_int();
+	return (credits contains id) ? max(0, credits[id]) : 0;
+}
+
+void smmDietSetPersistedFreshCredit(item it, int value) {
+	if (it == $item[none] || !is_displayable(it)) return;
+	string epoch = smmDietEpochNow();
+	int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), epoch);
+	int id = it.to_int();
+	if (value > 0) credits[id] = value;
+	else remove credits[id];
+	set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(epoch, credits));
 }
 
 void smmDietRecordMuseumPreReserve(item it, int reserved) {
@@ -2296,6 +2369,24 @@ string smmDietVerifySpeakeasyFrom(DietPlan plan, int lastPhase, int speakeasyLef
 	return "";
 }
 
+float smmDietSpeakeasyCashRoom(float myMeat, float budgetRoom, float mallBuyCost) {
+	return min(max(0.0, myMeat - mallBuyCost), max(0.0, budgetRoom - mallBuyCost)) + kDietEpsilon;
+}
+
+// Count distinct uncached Phase 3-4 purchased items so the Pricegun finish reserve
+// tracks actual end-of-day lookup need.
+int smmDietUncachedFinishItems(DietPlan plan, string spareFn) {
+	int [item] fullNeed = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn);
+	int [item] earlyNeed = smmDietTerminalNeedBuy(plan, 2, spareFn);
+	int uncached = 0;
+	foreach it, qty in fullNeed {
+		int lateQty = qty - (earlyNeed contains it ? earlyNeed[it] : 0);
+		if (lateQty <= 0) continue;
+		if (smmPricegunCachedResponse(it) == "") uncached += 1;
+	}
+	return uncached;
+}
+
 // Quantity-aware terminal verification across all purchased dependencies.
 string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastPhase, float room, boolean cacheOnly, string spareFn) {
 	int [item] needBuy = smmDietTerminalNeedBuy(plan, lastPhase, spareFn);
@@ -2313,7 +2404,7 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 	if (totalCost > max(0.0, room) + kDietEpsilon) return "over_budget";
 	int spLeft = max(0, 3 - get_property("_speakeasyDrinksDrunk").to_int());
 	boolean spAccess = get_clan_lounge() contains $item[Clan speakeasy];
-	return smmDietVerifySpeakeasyFrom(plan, lastPhase, spLeft, spAccess, min(to_float(my_meat()), max(0.0, room) - totalCost + kDietEpsilon));
+	return smmDietVerifySpeakeasyFrom(plan, lastPhase, spLeft, spAccess, smmDietSpeakeasyCashRoom(to_float(my_meat()), room, totalCost));
 }
 
 int smmDietOwnedSpleenCleanerCapacity(DietItem [int] consumables, string spareFn, int fullRoom, int drunkRoom) {
@@ -3746,6 +3837,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	}
 
 	int startMeat = my_meat();
+	int recordedSpent = 0;
 	int startAdv = my_adventures();
 	smmDietMeatAtStart = startMeat;
 	string [int] log;
@@ -3777,14 +3869,20 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 				if (planned <= 0) planned = mall_price(it).to_float();
 				int cap = smmDietBuyCap(planned, avg, smmDietBudgetLeftNow(), reqQty);
 				if (cap <= 0) { error = (avg <= 0 ? "unverified_price:" : "budget_exhausted:") + it.name; break; }
-				set_property(kSmmDietPendingBuyKey, epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty);
+				int prevCredit = smmDietPersistedFreshCreditOf(it);
+				int prevSpent = smmDietPrefInt("_smm.diet.spent");
+				int prevBought = smmDietPrefInt("_smm.diet.bought");
 				int meatBefore = my_meat();
+				set_property(kSmmDietPendingBuyKey, epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty + "|" + prevCredit + "|" + meatBefore + "|" + prevSpent + "|" + prevBought);
 				int bought = buy(reqQty, it, cap);
-				smmDietNoteSpend("_smm.diet.bought", meatBefore - my_meat());
+				int buyCost = max(0, meatBefore - my_meat());
+				smmDietNoteSpend("_smm.diet.bought", buyCost);
+				smmDietNoteSpend("_smm.diet.spent", buyCost);
+				recordedSpent += buyCost;
 				int gained = smmDietNewlyAcquiredCopies(beforeTotal, smmDietTotalOwnedCopies(it));
 				if (gained > 0) {
 					smmDietCreditSpareSnapshot(it, gained);
-					smmDietAdjustPersistedFreshCredit(it, gained);
+					smmDietSetPersistedFreshCredit(it, prevCredit + gained);
 				}
 				set_property(kSmmDietPendingBuyKey, "");
 				if (bought < reqQty || gained < reqQty || item_amount(it) < beforeInv + reqQty || available_amount(it) < reqQty + preRes) {
@@ -3823,7 +3921,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 			actuallyOverdrunk = my_inebriety() > inebriety_limit();
 		}
 	} finally {
-		smmDietNoteSpend("_smm.diet.spent", startMeat - my_meat());  // against the day's diet budget
+		smmDietNoteSpend("_smm.diet.spent", max(0, (startMeat - my_meat()) - recordedSpent));  // against the day's diet budget
 		actuallyOverdrunk = my_inebriety() > inebriety_limit();
 		// Stopped before a verified overdrink: taking the gear or Stooper off
 		// now could leave you over your liver limit without the nightcap.
@@ -3901,13 +3999,22 @@ void smmDietMainBody(string [string] opts) {
 	SmmDietFit fit = smmDietFitPlan(plan, settings, finish, room, refreshFn, "smmDietSpareLive");
 	plan = fit.plan;
 	int targetPhase = finish ? kSmmDietLastPhase : (smmDietOpt(opts, "turngen") ? 2 : 1);
-	if (refreshFn != "" && !fit.ownedOnly) {
-		string termErr = smmDietVerifyPlanTerminal(plan, settings, targetPhase, room, false, "smmDietSpareLive");
+	boolean executing = finish || smmDietOpt(opts, "turngen") || smmDietOpt(opts, "execute");
+	string termErr = "";
+	if (refreshFn != "") {
+		termErr = smmDietVerifyPlanTerminal(plan, settings, targetPhase, room, false, "smmDietSpareLive");
 		if (termErr != "" && (smmPricegunDown() || termErr.starts_with("unverified_price:"))) {
-			// Rebuild once with a cache-only validation callback (enforcing smmDietAverageRule).
+			// Rebuild once with a cache-only validation callback (enforcing smmDietAverageRule),
+			// then re-validate strictly from cache so no unverified/invalid plan executes.
 			fit = smmDietFitPlan(plan, settings, finish, room, "smmDietRefreshPlanPricesCacheOnly", "smmDietSpareLive");
 			plan = fit.plan;
+			termErr = smmDietVerifyPlanTerminal(plan, settings, targetPhase, room, true, "smmDietSpareLive");
 		}
+	} else if (executing) {
+		termErr = smmDietVerifyPlanTerminal(plan, settings, targetPhase, room, true, "smmDietSpareLive");
+	}
+	if (!finish && executing) {
+		smmPricegunSetFinishReserve(smmDietUncachedFinishItems(plan, "smmDietSpareLive"));
 	}
 	string budgetNote = "Diet budget: " + smmDietFmt(max(0, budget - spentToday)) + " of " + smmDietFmt(budget) + " meat left today (smm.diet.budget, or budget=N), so this plan ";
 	if (fit.ownedOnly) print(budgetNote + "buys nothing and uses only what is owned.", "orange");
@@ -3929,13 +4036,10 @@ void smmDietMainBody(string [string] opts) {
 			smmDietEmitFinishStatus("failed:" + smmDietMuseumCreditError);
 			return;
 		}
-		if (refreshFn != "") {
-			string termErr = smmDietVerifyPlanTerminal(plan, settings, kSmmDietLastPhase, room, false, "smmDietSpareLive");
-			if (termErr != "") {
-				print("Not finishing: terminal preflight failed (" + termErr + "). Nothing is bought or consumed.", "red");
-				smmDietEmitFinishStatus("failed:" + termErr);
-				return;
-			}
+		if (termErr != "") {
+			print("Not finishing: terminal preflight failed (" + termErr + "). Nothing is bought or consumed.", "red");
+			smmDietEmitFinishStatus("failed:" + termErr);
+			return;
 		}
 		if (fit.over) {
 			print("Diet budget: this plan buys about " + smmDietFmt(fit.toBuy) + " meat of items, with " + smmDietFmt(spentToday) + " already spent today and a budget of "
@@ -3965,6 +4069,9 @@ void smmDietMainBody(string [string] opts) {
 			smmDietEmitFinishStatus("failed:rollover_loss");
 			return;
 		}
+	} else if (executing && termErr != "") {
+		print("Not executing: terminal preflight failed (" + termErr + "). Nothing is bought or consumed.", "red");
+		return;
 	}
 	if (fit.over) {
 		print("Diet budget: this plan buys about " + smmDietFmt(fit.toBuy) + " meat of items, with " + smmDietFmt(spentToday) + " already spent today and a budget of "

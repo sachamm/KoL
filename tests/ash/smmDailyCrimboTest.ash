@@ -454,12 +454,35 @@ void main() {
 	// Capacity lock & finish-status protocol unit checks
 	check(smmDCapacityLockedFrom(smmDEpoch(), smmDEpoch(), 20, 20) && !smmDCapacityLockedFrom(smmDEpoch(), smmDEpoch(), 21, 20), "capacity lock holds at equality (<= limit) and clears once strictly overdrunk");
 	check(smmDCapacityLockAllowsTask("diet.finish") && smmDCapacityLockAllowsTask("close.report") && !smmDCapacityLockAllowsTask("goodnight") && !smmDCapacityLockAllowsTask("crimbo.labyrinth"), "capacity lock blocks outfit-changing workers while permitting diet.finish and close.report");
+	check(smmDTDietFinishSpendDownBlocked(true) != "" && smmDTDietFinishSpendDownBlocked(false) == "", "diet.finish blocks nested Halloween/Garbo spend-down when capacity lock is active");
 	check(smmDTParseFinishStatus("tok1|ok", "tok1") == "ok" && smmDTParseFinishStatus("tok1|need_spend_down", "tok1") == "need_spend_down"
 		&& smmDTParseFinishStatus("tok1|failed:no_overdrink", "tok1") == "failed:no_overdrink"
 		&& smmDTParseFinishStatus("tok0|ok", "tok1").starts_with("failed:")
 		&& smmDTParseFinishStatus("", "tok1").starts_with("failed:")
 		&& smmDTParseFinishStatus("tok1|garbage", "tok1").starts_with("failed:"),
 		"smmDTParseFinishStatus accepts valid matched statuses and fails closed on stale/missing/malformed tokens");
+	// Same-day capability-improvement recovery for deferred piles, Feel Peaceful single-pile retry, and unknown retry gating
+	string resDef = smmDCLFormatResDefer("hot", 43, 38, 6);
+	check(smmDCLDeferredNeed(resDef) == 43 && smmDCLDeferredNeed("43") == 43, "smmDCLDeferredNeed parses structured and legacy deferral strings");
+	check(smmDCLDeferredStillActive(resDef, 12, 6, 0), "unchanged buffs/checkpoint gear keep resistance-deferred pile excluded");
+	check(smmDCLDeferredStillActive(resDef, 12, 7, 0), "partial +1 res buff (38+1 < 43) keeps pile excluded");
+	check(!smmDCLDeferredStillActive(resDef, 12, 11, 0), "+5 res buff (38+5 >= 43) re-enables deferred pile same day");
+	check(!smmDCLDeferredStillActive(resDef, 43, 6, 0), "direct gear resistance reaching need (43 > 38) re-enables deferred pile same day");
+	string shortDef = smmDCLFormatShortDefer("sleaze", 40, 4);
+	check(smmDCLDeferredStillActive(shortDef, 12, 4, 0) && !smmDCLDeferredStillActive(shortDef, 12, 6, 0), "distance-short deferred pile stays excluded until resistance buff/gear improves");
+	string hpDef = smmDCLFormatHpDefer(2000, 1500, 100);
+	check(smmDCLDeferredStillActive(hpDef, 0, 0, 100) && !smmDCLDeferredStillActive(hpDef, 0, 0, 300), "HP-deferred pile stays excluded across checkpoint restore and re-enables once HP buff increases");
+	check(smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 42)
+		&& smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 41)
+		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 1, 5, 43, 40)
+		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", false, 0, 5, 43, 42)
+		&& !smmDCLCanRetryWithFeelPeaceful("resistance_short", true, 1, 5, 43, 42),
+		"Feel Peaceful retry preserves pre-attempt single-pile budget and bounds gap to 1..2 on non-giant piles");
+	check(smmDCLFeelPeacefulIncreased(true, 41, 43) && !smmDCLFeelPeacefulIncreased(true, 41, 41) && !smmDCLFeelPeacefulIncreased(false, 41, 43),
+		"Feel Peaceful retry requires both a fresh cast and an actual resistance increase");
+	SmmDCLUnknownEntry unkReady = new SmmDCLUnknownEntry(1, 0);
+	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true),
+		"failed pre-visit checks (e.g., HP recovery) never consume the single unknown-pile retry");
 	clear(smmDCLGemValues);
 	clear(smmDTestProps);
 	smmDTestMode = false;

@@ -629,6 +629,76 @@ void smmDCLClearUnknown(string pos) {
 	smmDCLSaveUnknownMap(m);
 }
 
+// Outfit-independent buff capability helpers for same-day deferral recovery.
+int smmDCLEffectResistance(string elem) {
+	if (elem == "" || elem == "physical") return 0;
+	string mod = elem + " Resistance";
+	int total = 0;
+	foreach ef in my_effects() total += numeric_modifier(ef, mod).to_int();
+	return total;
+}
+
+int smmDCLEffectHpScore() {
+	int total = 0;
+	foreach ef in my_effects() {
+		total += numeric_modifier(ef, "Maximum HP").to_int();
+		total += 10 * numeric_modifier(ef, "Maximum HP Percent").to_int();
+		total += 10 * numeric_modifier(ef, "Muscle").to_int();
+		total += 10 * numeric_modifier(ef, "Muscle Percent").to_int();
+	}
+	return total;
+}
+
+string smmDCLFormatResDefer(string elem, int need, int haveAtDefer, int effResAtDefer) {
+	return "res;" + elem + ";" + need + ";" + haveAtDefer + ";" + effResAtDefer;
+}
+
+string smmDCLFormatShortDefer(string elem, int haveAtDefer, int effResAtDefer) {
+	return "short;" + elem + ";" + haveAtDefer + ";" + effResAtDefer;
+}
+
+string smmDCLFormatHpDefer(int hpFloor, int maxHpAtDefer, int effHpAtDefer) {
+	return "hp;" + hpFloor + ";" + maxHpAtDefer + ";" + effHpAtDefer;
+}
+
+int smmDCLDeferredNeed(string reason) {
+	if (reason == "") return 0;
+	if (reason.is_integer()) return reason.to_int();
+	string [int] p = split_string(reason, ";");
+	if (count(p) >= 3 && p[0] == "res" && p[2].is_integer()) return p[2].to_int();
+	return 0;
+}
+
+// Pure capability-improvement check for a deferred pile record.
+// Returns true while the pile should remain deferred; false once same-day
+// buffs/gear clear the recorded threshold (monotonic & terminating).
+boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int curEffHp) {
+	if (reason == "") return false;
+	string [int] p = split_string(reason, ";");
+	if (count(p) >= 5 && p[0] == "res" && p[2].is_integer() && p[3].is_integer() && p[4].is_integer()) {
+		int need = p[2].to_int();
+		int haveAt = p[3].to_int();
+		int effAt = p[4].to_int();
+		if (need > 0 && curRes >= need && curRes > haveAt) return false;
+		if (curEffRes > effAt) {
+			if (need <= 0 || haveAt + (curEffRes - effAt) >= need) return false;
+		}
+		return true;
+	}
+	if (count(p) >= 4 && p[0] == "short" && p[2].is_integer() && p[3].is_integer()) {
+		int haveAt = p[2].to_int();
+		int effAt = p[3].to_int();
+		if (curRes > haveAt || curEffRes > effAt) return false;
+		return true;
+	}
+	if (count(p) >= 4 && p[0] == "hp" && p[1].is_integer() && p[2].is_integer() && p[3].is_integer()) {
+		int effAt = p[3].to_int();
+		if (curEffHp > effAt) return false;
+		return true;
+	}
+	return true;
+}
+
 // Single shared executable-target filter used across enumeration, reservation,
 // smmDCLPileTurnsNow, smmDCLCapNow, readiness, execution, and smmDCLDone.
 boolean smmDCLUnknownRetryEligible(SmmDCLUnknownEntry e, int curRev) {
@@ -638,7 +708,15 @@ boolean smmDCLUnknownRetryEligible(SmmDCLUnknownEntry e, int curRev) {
 boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
 	if (pos == "") return true;
 	if (invalid contains pos) return true;
-	if (deferred contains pos) return true;
+	if (deferred contains pos) {
+		string reason = deferred[pos];
+		string [int] p = split_string(reason, ";");
+		string elem = (count(p) >= 2 && (p[0] == "res" || p[0] == "short")) ? p[1] : "";
+		int curRes = elem != "" ? numeric_modifier(elem + " Resistance").to_int() : 0;
+		int curEffRes = elem != "" ? smmDCLEffectResistance(elem) : 0;
+		int curEffHp = reason.starts_with("hp;") ? smmDCLEffectHpScore() : 0;
+		if (smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp)) return true;
+	}
 	if (unknowns contains pos) return !smmDCLUnknownRetryEligible(unknowns[pos], curRev);
 	return false;
 }
@@ -1483,15 +1561,30 @@ boolean smmDCLRenewResBuffs(string elem) {
 }
 
 // On-demand Feel Peaceful (0 MP, 20 turns, +2 all resistance, 3/day).
+// Returns true ONLY when a fresh cast was executed (already-active buff cannot add +2).
 boolean smmDCLCastFeelPeaceful() {
 	skill fp = "Feel Peaceful".to_skill();
 	if (fp == $skill[none] || !have_skill(fp)) return false;
 	effect ef = to_effect(fp);
-	if (ef != $effect[none] && have_effect(ef) > 0) return true;
+	if (ef != $effect[none] && have_effect(ef) > 0) return false;
 	if (get_property("_feelPeacefulUsed").to_int() >= 3) return false;
 	boolean ok = smmRPUseSkill(1, fp);
 	if (!smmDCLCheckNoRestSpent("Feel Peaceful")) return false;
 	return ok && (ef == $effect[none] || have_effect(ef) > 0);
+}
+
+boolean smmDCLCanRetryWithFeelPeaceful(string outcome, boolean isGiant, int preAttemptBudget, int advNow, int need, int have) {
+	if (outcome != "resistance_short" || isGiant) return false;
+	if (preAttemptBudget <= 0 || advNow <= 0) return false;
+	return need > 0 && need - have >= 1 && need - have <= 2;
+}
+
+boolean smmDCLFeelPeacefulIncreased(boolean castOk, int haveBefore, int haveAfter) {
+	return castOk && haveAfter > haveBefore;
+}
+
+boolean smmDCLShouldConsumeUnknownRetry(boolean inUnknowns, SmmDCLUnknownEntry entry, int curRev, boolean preChecksPassed) {
+	return preChecksPassed && inUnknowns && smmDCLUnknownRetryEligible(entry, curRev);
 }
 
 boolean smmDCLDress(string mode, string elem) {
@@ -1686,7 +1779,7 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 		if (smmDCLMapCache contains pile.pos) smmDCLMapCache[pile.pos].spent = true;
 		smmDCLInvalidatePos(pile.pos);
 	} else if (outcome == "resistance_short") {
-		smmDCLDeferPos(pile.pos, need > 0 ? need.to_string() : "short");
+		smmDCLDeferPos(pile.pos, smmDCLFormatResDefer(pile.element, need, have.to_int(), smmDCLEffectResistance(pile.element)));
 	} else {
 		smmDCLMarkUnknown(pile.pos, smmDCLMapRevNow(), 0);
 	}
@@ -1898,6 +1991,7 @@ void smmDCLabyrinth() {
 	int pileFloor = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
 	int hpFloor = smmDSettingInt("crimboHpFloor");
 	clear(smmDCLPileShort);
+	int [string] shortHaveByKey;
 	smmDCLGiantMisses = 0;
 	SmmDCLUnknownEntry [string] unknownsBefore = smmDCLUnknownMap();
 	int curRev = smmDCLMapRevNow();
@@ -1909,18 +2003,16 @@ void smmDCLabyrinth() {
 			smmDCLStop("within rollover buffer", false);
 			return;
 		}
-		if (pile.value < pileFloor || smmDCLBudgetNow() <= 0) break;
+		int preAttemptBudget = smmDCLBudgetNow();
+		if (pile.value < pileFloor || preAttemptBudget <= 0) break;
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
 		// farther piles need more resistance: defer (do not permanently invalidate!)
 		// those past one the outfit fell short of this pass.
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
 		if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
-			smmDCLDeferPos(pile.pos, "short");
+			int refHave = (shortHaveByKey contains shortKey) ? shortHaveByKey[shortKey] : numeric_modifier(pile.element + " Resistance").to_int();
+			smmDCLDeferPos(pile.pos, smmDCLFormatShortDefer(pile.element, refHave, smmDCLEffectResistance(pile.element)));
 			continue;
-		}
-		// Mark eligible unknown retry BEFORE visiting so crash/interrupt never loops.
-		if ((unknownsBefore contains pile.pos) && smmDCLUnknownRetryEligible(unknownsBefore[pile.pos], curRev)) {
-			smmDCLMarkUnknownRetried(pile.pos);
 		}
 		// a Giant Vein asks for no resistance ("Take a Bunch", 2026-12-18)
 		if (!pile.giant && !smmDCLDress("pile", pile.element)) // first: the outfit changes maximum HP
@@ -1931,7 +2023,7 @@ void smmDCLabyrinth() {
 			return;
 		}
 		if (my_maxhp() < hpFloor) {
-			smmDCLDeferPos(pile.pos, "hp");
+			smmDCLDeferPos(pile.pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLEffectHpScore()));
 			smmDLog("crimbo.labyrinth", "NOTE", "deferred " + pile.pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
 			continue;
 		}
@@ -1940,6 +2032,12 @@ void smmDCLabyrinth() {
 			return;
 		}
 		if (!smmDCLCheckNoRestSpent("pile HP restore")) return;
+		// Mark eligible unknown retry IMMEDIATELY before visiting (after all pre-checks succeed)
+		// so failed HP recovery or Beaten Up never wastes the one retry.
+		if ((unknownsBefore contains pile.pos) && smmDCLShouldConsumeUnknownRetry(true, unknownsBefore[pile.pos], curRev, true)) {
+			smmDCLMarkUnknownRetried(pile.pos);
+		}
+		int haveBeforePile = numeric_modifier(pile.element + " Resistance").to_int();
 		string outcome = smmDCLPickPileOutcome(pile, hpFloor);
 		if (!smmDCLCheckNoRestSpent("pile pickup")) return;
 		if (current_round() != 0 || handling_choice()) {
@@ -1950,15 +2048,19 @@ void smmDCLabyrinth() {
 			smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true);
 			return;
 		}
+		if (outcome == "resistance_short") shortHaveByKey[shortKey] = haveBeforePile;
 		// On-demand Feel Peaceful (+2 all res, 0 MP, 20t): if this pile was
-		// resistance-short by only 1..2, cast Feel Peaceful and retry once!
-		if (outcome == "resistance_short" && !pile.giant && smmDCLBudgetNow() > 0) {
-			string defReason = smmDCLDeferredMap()[pile.pos];
-			int needVal = defReason.is_integer() ? defReason.to_int() : 0;
-			int haveNow = numeric_modifier(pile.element + " Resistance").to_int();
-			if (needVal > 0 && needVal - haveNow >= 1 && needVal - haveNow <= 2 && smmDCLCastFeelPeaceful()) {
+		// resistance-short by only 1..2, preserve pre-attempt budget so the last
+		// worthwhile pile can still retry once, and require an actual res gain.
+		string defReason = (smmDCLDeferredMap() contains pile.pos) ? smmDCLDeferredMap()[pile.pos] : "";
+		int needVal = smmDCLDeferredNeed(defReason);
+		if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget, my_adventures(), needVal, haveBeforePile)) {
+			boolean castOk = smmDCLCastFeelPeaceful();
+			int haveAfterFp = numeric_modifier(pile.element + " Resistance").to_int();
+			if (smmDCLFeelPeacefulIncreased(castOk, haveBeforePile, haveAfterFp)) {
 				smmDCLClearDeferred(pile.pos);
 				remove smmDCLPileShort[shortKey];
+				remove shortHaveByKey[shortKey];
 				string retryOut = smmDCLPickPileOutcome(pile, hpFloor);
 				if (!smmDCLCheckNoRestSpent("Feel Peaceful pile retry")) return;
 				if (current_round() != 0 || handling_choice()) {
@@ -1969,6 +2071,7 @@ void smmDCLabyrinth() {
 					smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true);
 					return;
 				}
+				if (retryOut == "resistance_short") shortHaveByKey[shortKey] = haveAfterFp;
 			}
 		}
 	}
