@@ -257,6 +257,10 @@ int smmDTDietAvailTurnsFrom(int adventures, boolean labPending, int protectedTur
 	return adventures - (labPending ? max(0, protectedTurns) : max(0, stopAt));
 }
 
+boolean smmDTDietUsesPlanStop(boolean labPending, string part) {
+	return !labPending && !contains_text(part, "fillBase") && !contains_text(part, "finish");
+}
+
 int smmDTDietHallowPerAdvFrom(boolean halloweenOn, string readyWhy, float blockValue, int turnValue) {
 	return (halloweenOn && readyWhy == "" && blockValue / 5.0 > turnValue) ? (blockValue / 5.0).to_int() : 0;
 }
@@ -291,10 +295,14 @@ string smmDTDietRun(string part) {
 	if (smmDCLActiveDietDay()) {
 		int hallowPerAdv = (isHalloween() && smmDHDayOn() && smmDHReady() == "")
 			? smmDTDietHallowPerAdvFrom(true, "", smmDHBlockValue(), smmDCTurnValue()) : 0;
-		int avail = smmDTDietAvailTurnsFrom(my_adventures(), smmDTaskPending("crimbo.labyrinth"),
-			smmDTProtectedTurnsNow(), smmDTStopPoint(get_property("_smm.diet.stopAt")));
+		boolean labPending = smmDTaskPending("crimbo.labyrinth");
+		boolean usePlanStop = smmDTDietUsesPlanStop(labPending, part);
+		int avail = usePlanStop ? my_adventures()
+			: smmDTDietAvailTurnsFrom(my_adventures(), labPending, smmDTProtectedTurnsNow(), smmDTStopPoint(get_property("_smm.diet.stopAt")));
 		int reservedOp = smmDTYachtzeeReservedCost();
-		args += smmDCDietValuationArgs(part, avail, hallowPerAdv, reservedOp);
+		string valArgs = smmDCDietValuationArgs(part, avail, hallowPerAdv, reservedOp);
+		args += valArgs;
+		if (usePlanStop && contains_text(valArgs, "curve=")) args += " useplanstop=1";
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
 	}
 	return smmDTDietCommand(args);

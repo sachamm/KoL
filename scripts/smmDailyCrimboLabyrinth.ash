@@ -1360,29 +1360,19 @@ float smmDCLDeferredVaporValueAll(SmmDCLPile [int] piles, int pileStartIdx,
 			otherTaken += take;
 		}
 	}
+	// Shared helper keeps smmDCLDeferredVaporValueAll/Now concise.
 	if (taken < kSmmDCVaporAdventures) total += (kSmmDCVaporAdventures - taken) * max(0.0, fallbackTurnVal);
 	return total;
 }
-
-float smmDCLDeferredVaporValueAll(SmmDCLPile [int] piles, int pileStartIdx,
-		float [int] veinVals, int veinStartIdx,
-		float [int] roomVals, int [int] roomCaps,
-		int capRemaining, int otherCapRemaining, float stopFloor, float fallbackTurnVal,
-		float [string] shortDistByKey) {
-	return smmDCLDeferredVaporValueAll(piles, pileStartIdx, veinVals, veinStartIdx, roomVals, roomCaps,
-		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey, smmDGet(kSmmDCLGiantKey) == "true");
+float smmDCLDeferredVaporValueAll(SmmDCLPile [int] p, int pi, float [int] vv, int vi, float [int] rv, int [int] rc, int cr, int ocr, float sf, float fb, float [string] sd) {
+	return smmDCLDeferredVaporValueAll(p, pi, vv, vi, rv, rc, cr, ocr, sf, fb, sd, smmDGet(kSmmDCLGiantKey) == "true");
 }
-
-float smmDCLDeferredVaporValue(SmmDCLPile [int] piles, int startIdx, int capRemaining, float stopFloor, float fallbackTurnVal, float [string] shortDistByKey) {
-	float [int] noVeins;
-	float [int] noRooms;
-	int [int] noCaps;
-	return smmDCLDeferredVaporValueAll(piles, startIdx, noVeins, 0, noRooms, noCaps, capRemaining, 0, stopFloor, fallbackTurnVal, shortDistByKey);
+float smmDCLDeferredVaporValue(SmmDCLPile [int] p, int si, int cr, float sf, float fb, float [string] sd) {
+	float [int] nv; float [int] nr; int [int] nc;
+	return smmDCLDeferredVaporValueAll(p, si, nv, 0, nr, nc, cr, 0, sf, fb, sd);
 }
-
-float smmDCLDeferredVaporValue(SmmDCLPile [int] piles, int startIdx, int capRemaining, float stopFloor, float fallbackTurnVal) {
-	float [string] emptyShort;
-	return smmDCLDeferredVaporValue(piles, startIdx, capRemaining, stopFloor, fallbackTurnVal, emptyShort);
+float smmDCLDeferredVaporValue(SmmDCLPile [int] p, int si, int cr, float sf, float fb) {
+	float [string] es; return smmDCLDeferredVaporValue(p, si, cr, sf, fb, es);
 }
 
 // Crimbo-first diet.ash valuation args (Workstreams D.1/D.2).
@@ -1422,17 +1412,11 @@ string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean c
 	return out;
 }
 
-string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
-		int baseTurnValue, string curve, int availTurns, float vaporReadyOpp, int hallowPerAdv,
-		int vaporRubyTurns, float vaporRubyOpp, int vaporRubyCapRem, int vaporMallHeadroom, float vaporMallOpp) {
-	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, "", "", availTurns,
-		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp);
+string smmDCDietValuationArgsFrom(boolean ad, boolean isF, boolean ct, int btv, string c, int av, float vro, int hpa, int vrt, float vrubo, int vrc, int vmh, float vmo) {
+	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vro, hpa, vrt, vrubo, vrc, vmh, vmo);
 }
-
-string smmDCDietValuationArgsFrom(boolean activeDay, boolean isFinish, boolean continuesTomorrow,
-		int baseTurnValue, string curve, int availTurns, float vaporOpp, int hallowPerAdv) {
-	return smmDCDietValuationArgsFrom(activeDay, isFinish, continuesTomorrow, baseTurnValue, curve, "", "", availTurns,
-		vaporOpp > 0.0 ? vaporOpp : 0.0, hallowPerAdv, -1, 0.0, -1, -1, 0.0);
+string smmDCDietValuationArgsFrom(boolean ad, boolean isF, boolean ct, int btv, string c, int av, float vo, int hpa) {
+	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vo > 0.0 ? vo : 0.0, hpa, -1, 0.0, -1, -1, 0.0);
 }
 
 string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int reservedOperating) {
@@ -1461,8 +1445,7 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 	boolean vaporDone = smmDGet(kSmmDCVaporKey) == epoch;
 	int remCap = smmDCLRemainingRunCap();
 	boolean unboundedRetryOpen = smmDTaskPending("crimbo.labyrinth") && smmDCLSpendDownEligible() && remCap > 0;
-	// Gate market/shop reads early when vapor is disabled, used, failed, blocked,
-	// or already decided with no open deferred Phase 5 retry.
+	// Skip market/shop reads when vapor is unavailable with no open deferred retry.
 	boolean vaporPreEligible = curve != "" && smmDSettingBool("crimboVapor") && vMode == "on"
 		&& smmDGet("_smm.daily.failed.crimbo.vapor") != epoch
 		&& get_property("_chickenVaporUsed") != "true"
@@ -1497,8 +1480,7 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 			}
 			vMkt = smmDCVaporMarketValue(vMkt, vMallPrice);
 		}
-		// Match Phase 2 (smmDCVaporCosts) and Phase 5 (smmDCVaporRetryDeferred)
-		// opportunity costs exactly so Phase 2 can never execute a negative-net trade.
+		// Match Phase 2/5 vapor opp costs so Phase 2 never executes negative-net.
 		float ownedCost = hasOwned ? smmDCVaporOwnedEffectiveCost(smmMuseumOwnedValue(vapor, 1), vMkt, vMallPrice) : -1.0;
 		boolean ownedExec = smmDCVaporOwnedExecutable(hasOwned, ownedCost, effTurnVal);
 		float rubyOpp = ruby != $item[none] ? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : 0.0;
@@ -1967,10 +1949,34 @@ void smmDCFreeKills() {
 // ---------------------------------------------------------------------------
 // crimbo.labyrinth (phase 5, after garbo)
 
+int smmDCLDeferredVaporBootstrapBudgetFrom(int budgetNow, int usableLabTurns, int coords, boolean retryAllowed) {
+	return (budgetNow <= 0 && coords > 0 && usableLabTurns > 0 && retryAllowed) ? usableLabTurns : 0;
+}
+
+int smmDCLDeferredVaporBootstrapBudgetNow(int budgetNow, int coords) {
+	if (budgetNow > 0 || coords <= 0) return 0;
+	int usable = smmDCLDeferredVaporUsableTurnsNow();
+	if (usable <= 0) return 0;
+	string epoch = smmDEpoch();
+	item vapor = smmDCItem("chicken vapor");
+	item ruby = smmDCItem("Hell ruby");
+	if (vapor == $item[none] || ruby == $item[none]) return 0;
+	string mode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
+	boolean rolloverOk = smmDSecondsToRollover() >= smmDSettingInt("rolloverBufferMin") * 60;
+	boolean allowed = smmDCVaporDeferredRetryAllowed(smmDGet(kSmmDCVaporDeferredKey), smmDGet(kSmmDCVaporRetryDoneKey),
+		smmDGet(kSmmDCVaporAttemptKey), epoch, smmDSettingBool("crimboVapor"), mode,
+		smmDGet("_smm.daily.failed.crimbo.vapor") == epoch, my_inebriety() <= inebriety_limit(),
+		current_round() == 0 && !handling_choice(), rolloverOk, get_property("_chickenVaporUsed") == "true",
+		smmDCSpareGemsAboveReserve(ruby));
+	return smmDCLDeferredVaporBootstrapBudgetFrom(budgetNow, usable, coords, allowed);
+}
+
 string smmDCLReady() {
 	int coords = smmDCLMapTargetCount();
+	int bud = smmDCLBudgetNow();
+	int eff = max(bud, smmDCLDeferredVaporBootstrapBudgetNow(bud, coords));
 	return smmDCLBlock(smmDCLLocation() != $location[none], smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey),
-		coords, 0, smmDCLBudgetNow());
+		coords, 0, eff);
 }
 
 boolean smmDCLDone() {
@@ -1979,17 +1985,19 @@ boolean smmDCLDone() {
 	if (smmDGet(kSmmDCLStopKey) != "") return true;
 	// without today's map the pile share is unknown: only crimboTurns counts
 	if ((smmDCLHasLiveMap() || smmDCTurns() > 0) && smmDCLSpent() >= smmDCLCapNow()) return true;
+	int coords = smmDCLMapTargetCount();
+	int bud = smmDCLBudgetNow();
+	int eff = max(bud, smmDCLDeferredVaporBootstrapBudgetNow(bud, coords));
 	// a reservation garbo left and now used up is done, even with the last
 	// vein mined or the last room dropped
-	if (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0) return true;
+	if (smmDGet(kSmmDCLLeaveKey) != "" && eff <= 0) return true;
 	if (smmDGet(kSmmDCTrialKey) != "true") return false;
 	boolean garboRan = smmDGet(kSmmDCLLeaveKey) != "" || !smmDTaskPending("garbo");
-	int coords = smmDCLMapTargetCount();
 	// Post-garbo with a live map and zero executable targets remaining (e.g.
 	// only deferred or unknown positions left): complete cleanly.
 	if (garboRan && smmDCLHasLiveMap() && coords <= 0) return true;
 	if (coords <= 0) return false;
-	return garboRan && smmDCLBudgetNow() <= 0;
+	return garboRan && eff <= 0;
 }
 
 // A soft stop: no abort(), so the close.* tasks run; the turns left fall to
@@ -2459,8 +2467,7 @@ int smmDCLActiveOtherBudget(boolean bounded, int stopAt) {
 	return smmDCLOtherBudget(smmDCLActiveStepBudget(true, stopAt), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 }
 
-// Runtime valuation of remaining executable opportunities (piles, veins, rooms)
-// for the post-pile / in-labyrinth deferred chicken vapor rubies retry.
+// Runtime deferred vapor valuation of remaining piles/veins/rooms.
 float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, string [int] veins, int veinStartIdx,
 		int capRemaining, int otherCapRemaining, float stopFloor, float fallbackTurnVal, float [string] shortDistByKey) {
 	if (capRemaining <= 0) return 0.0;
@@ -2468,8 +2475,6 @@ float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, stri
 	SmmDCLMapRow [string] rows = smmDCLHasLiveMap() ? smmDCLMapRows() : smmDCLMapCache;
 	for (int v = max(0, veinStartIdx); v < count(veins); v++) {
 		string pos = veins[v];
-		// Conservative 0.0 for unpriced/unknown veins so raising crimboStopValue
-		// can never inflate estimated revenue and trigger an uneconomic vapor spend.
 		float vv = 0.0;
 		if ((rows contains pos) && rows[pos].element != "") {
 			float gv = smmDCLGemValue(rows[pos].element);
@@ -2509,9 +2514,13 @@ float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, stri
 		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey, smmDGet(kSmmDCLGiantKey) == "true");
 }
 
+boolean smmDCLDeferredVaporExhaustionAllowed(boolean vaporRetried, boolean bounded, int usableLabTurns) {
+	return !vaporRetried && !bounded && usableLabTurns > 0;
+}
+
 // Deferred vapor retry on normal target-exhaustion exits at fallback turn value.
 boolean smmDCLTryDeferredVaporOnExhaustion(string epoch, boolean bounded, boolean vaporRetried) {
-	if (vaporRetried || bounded
+	if (!smmDCLDeferredVaporExhaustionAllowed(vaporRetried, bounded, smmDCLDeferredVaporUsableTurnsNow())
 			|| smmDGet(kSmmDCVaporDeferredKey) != epoch || smmDGet(kSmmDCVaporRetryDoneKey) == epoch
 			|| get_property("_chickenVaporUsed") == "true") return false;
 	float fallback5 = smmDCLDeferredVaporFallbackValue(smmDCEffectiveTurnValue().to_float());
@@ -2739,6 +2748,9 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		smmDCLPool();
 	}
 	if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
+	// Zero-budget bootstrap where deferred vapor proved unprofitable: mark attempted so smmDCLDone terminates.
+	if (!bounded && smmDCLBudgetNow() <= 0 && smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch)
+		smmDSet(kSmmDCVaporRetryDoneKey, epoch);
 	smmDLog(task, "NOTE", "labyrinth turns today: " + smmDCLSpent());
 	} finally {
 		if (count(batchDeferred) > 0) smmDCLDeferBatch(batchDeferred);

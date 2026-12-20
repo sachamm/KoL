@@ -504,7 +504,10 @@ void main() {
 		&& smmDCVaporAttemptBlocked(vEp, vEp)
 		&& !smmDCVaporAttemptBlocked(vEp + "|rubies|no_tx", vEp)
 		&& !smmDCVaporAttemptBlocked(vEp + "|mall|no_tx", vEp)
-		&& !smmDCVaporAttemptBlocked("20261218:231:2771003|mall|pending", vEp), "vapor attempt fail-closed");
+		&& !smmDCVaporAttemptBlocked("20261218:231:2771003|mall|pending", vEp)
+		&& smmDCVaporAttemptBlocked("20261219", vEp)
+		&& smmDCVaporAttemptBlocked("20261219:231", vEp)
+		&& smmDCVaporAttemptBlocked("corrupt", vEp), "vapor attempt fail-closed");
 	check(smmDCVaporClassifyTx(true, 0, 1, 100, 90, 10, true) == "ok"
 		&& smmDCVaporClassifyTx(false, 0, 0, 100, 100, 10, true) == "no_tx"
 		&& smmDCVaporClassifyTx(true, 0, 0, 100, 100, 10, true) == "ambiguous"
@@ -952,7 +955,19 @@ void main() {
 	float [int] noDvV; float [int] noDvR; int [int] noDvC;
 	check(round(smmDCLDeferredVaporValueAll(gvOnly, 0, noDvV, 0, noDvR, noDvC, 5, 0, 5175.0, 4500.0, noShort, false)) == 150000 + 4 * 4500
 		&& round(smmDCLDeferredVaporValueAll(gvOnly, 0, noDvV, 0, noDvR, noDvC, 5, 0, 5175.0, 4500.0, noShort, true)) == 5 * 4500,
-		"explicit giantUsed parameter in smmDCLDeferredVaporValueAll");
+		"explicit giantUsed in smmDCLDeferredVaporValueAll");
+	check(smmDCLDeferredVaporBootstrapBudgetFrom(0, 5, 10, true) == 5
+		&& smmDCLDeferredVaporBootstrapBudgetFrom(0, 0, 10, true) == 0
+		&& smmDCLDeferredVaporBootstrapBudgetFrom(0, 5, 0, true) == 0
+		&& smmDCLDeferredVaporBootstrapBudgetFrom(0, 5, 10, false) == 0
+		&& smmDCLDeferredVaporBootstrapBudgetFrom(3, 5, 10, true) == 0, "zero-budget deferred vapor bootstrap");
+	check(!smmDCLDeferredVaporExhaustionAllowed(false, false, smmDCLDeferredVaporUsableTurns(500, 500, 500, 50, 10, 0))
+		&& smmDCLDeferredVaporExhaustionAllowed(false, false, smmDCLDeferredVaporUsableTurns(500, 500, 420, 50, 10, 0))
+		&& !smmDCLDeferredVaporExhaustionAllowed(true, false, 5)
+		&& !smmDCLDeferredVaporExhaustionAllowed(false, true, 5), "exhaustion retry enforces capRem > 0");
+	check(smmDTDietUsesPlanStop(false, "turngen") && !smmDTDietUsesPlanStop(true, "turngen")
+		&& !smmDTDietUsesPlanStop(false, "turngen fillBase sweat") && !smmDTDietUsesPlanStop(false, "finish"),
+		"post-labyrinth non-fillBase uses candidate stopAt");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");
