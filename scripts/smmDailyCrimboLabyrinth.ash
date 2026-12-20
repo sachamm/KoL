@@ -1126,7 +1126,7 @@ string smmDCLBuildCurveStringFrom(SmmDCLPile [int] piles, float stopFloor, float
 			giant = true;
 		}
 		float take = min(surv, remaining);
-		int rate = max(500, round(pile.value / 500.0) * 500);
+		int rate = max(max(500, ceil(stopFloor)), round(pile.value / 500.0) * 500);
 		buckets[rate] += take;
 		remaining -= take;
 	}

@@ -226,6 +226,7 @@ string smmDTDietCommand(string part) {
 }
 
 int smmDTYachtzeeReservedCost();
+int smmDTStopPoint(string stored);
 
 // Remaining committed Museum turns: 0 once no executable t.museum task is pending.
 int smmDTMuseumTurnsRemainingFrom(int cap, int used, boolean anyPending, int demand, boolean hasOpenDemand) {
@@ -250,6 +251,10 @@ int smmDTMuseumTurnsRemainingNow() {
 		else hasOpen = true;
 	}
 	return smmDTMuseumTurnsRemainingFrom(smmDSettingInt("museumTurns"), smmDMuseumTurnsUsed(), anyPending, demand, hasOpen);
+}
+
+int smmDTDietAvailTurnsFrom(int adventures, boolean labPending, int protectedTurns, int stopAt) {
+	return adventures - (labPending ? max(0, protectedTurns) : max(0, stopAt));
 }
 
 int smmDTProtectedTurnsNow() {
@@ -277,7 +282,8 @@ string smmDTDietRun(string part) {
 	string args = part + smmDHDietArgs();
 	if (smmDCLActiveDietDay()) {
 		int hallowPerAdv = (isHalloween() && smmDHDayOn() && smmDHReady() == "") ? (smmDHBlockValue() / 5.0).to_int() : 0;
-		int avail = my_adventures() - smmDTProtectedTurnsNow(); // preserve signed reserve deficit
+		int avail = smmDTDietAvailTurnsFrom(my_adventures(), smmDTaskPending("crimbo.labyrinth"),
+			smmDTProtectedTurnsNow(), smmDTStopPoint(get_property("_smm.diet.stopAt")));
 		int reservedOp = smmDTYachtzeeReservedCost();
 		args += smmDCDietValuationArgs(part, avail, hallowPerAdv, reservedOp);
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);

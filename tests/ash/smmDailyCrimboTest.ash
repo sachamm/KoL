@@ -608,8 +608,11 @@ void main() {
 		&& smmDTMuseumTurnsRemainingFrom(100, 0, true, 24, false) == 24
 		&& smmDTMuseumTurnsRemainingFrom(100, 90, true, 24, false) == 10
 		&& smmDTMuseumTurnsRemainingFrom(100, 15, true, 24, true) == 85
-		&& smmDTMuseumTurnsRemainingFrom(100, 100, true, 24, true) == 0,
-		"smmDTMuseumTurnsRemainingFrom reserves only remaining executable Museum demand");
+		&& smmDTMuseumTurnsRemainingFrom(100, 100, true, 24, true) == 0
+		&& smmDTDietAvailTurnsFrom(50, true, 30, 10) == 20
+		&& smmDTDietAvailTurnsFrom(50, false, 30, 10) == 40
+		&& smmDTDietAvailTurnsFrom(20, false, 0, 35) == -15,
+		"Museum turn reserve and post-Phase-5 stopAt availTurns switch cleanly when Phase 5 finishes");
 	string tasksCode = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
 	check(contains_text(tasksCode, "labyrinth spend-down reached rollover buffer; skipping garbo fallback"),
 		"garbo.final and diet.finish recheck rollover buffer after smmDCLSpendDown before garbo fallback");
@@ -632,10 +635,13 @@ void main() {
 	cPiles[0] = new SmmDCLPile("100,100", "hot", 141.0, false, 12100.0);
 	cPiles[1] = new SmmDCLPile("110,110", "hot", 155.0, false, 11900.0);
 	cPiles[2] = new SmmDCLPile("50,50", "spooky", 70.0, false, 4000.0);
+	SmmDCLPile [int] floorPiles;
+	floorPiles[0] = new SmmDCLPile("10,10", "hot", 20.0, false, 5200.0);
 	check(smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25) == "12000:1.5"
 		&& smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, 1) == "12000:1.0"
-		&& smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, 0) == "",
-		"smmDCLBuildCurveStringFrom buckets worthwhile piles with 0.25 survival discount and truncates strictly to remaining cap");
+		&& smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, 0) == ""
+		&& smmDCLBuildCurveStringFrom(floorPiles, 5175.0, 0.25) == "5175:0.75",
+		"smmDCLBuildCurveStringFrom buckets piles, truncates to cap, and clamps rounded rate >= stopFloor");
 	// Multi-bucket rounding cap check: 4 distinct buckets at 0.75 with cap=3 must NEVER exceed 3.0 turns!
 	SmmDCLPile [int] mbPiles;
 	mbPiles[0] = new SmmDCLPile("1,1", "cold", 100.0, false, 14000.0);
