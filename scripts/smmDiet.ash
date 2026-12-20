@@ -4514,7 +4514,9 @@ void smmDietMainBody(string [string] opts) {
 	boolean usedCacheFallback = false;
 	boolean hasCurve = (opts contains "curve") && opts["curve"] != "";
 	int winIdx = 0;
-	boolean pass1UpdatedFinishReserve = false;
+	boolean hasPass1Plan = false;
+	DietPlan pass1Plan;
+	DietSettings pass1Set;
 	if (hasCurve) {
 		SmmDietCurveArgs ca = smmDietParseCurveArgs(opts, finish);
 		float baseVal = ca.baseVal;
@@ -4528,8 +4530,8 @@ void smmDietMainBody(string [string] opts) {
 
 		// Pass 1 (execute or finish, inside the caller's active Pricegun tier):
 		// plan read-only at V_max = 13000 (without fillBase) to fetch <= 8 uncached
-		// shortlist items (nightcap wine first); execute also records _smm.pricegun.finishReserve,
-		// while finish uses its dedicated finishReserve so uncached evening nightcaps verify cleanly.
+		// shortlist items (nightcap wine first). Stage the preview plan for execute
+		// so _smm.pricegun.finishReserve is persisted ONLY after grid preflight succeeds.
 		if ((finish || smmDietOpt(opts, "execute")) && refreshFn != "" && smmDietMuseumCreditError == "") {
 			string [string] vMaxOpts = smmDietShortlistPreviewOpts(opts, baseVal);
 			DietSettings vMaxS = smmDietInitSettings(vMaxOpts, overdrunkNow);
@@ -4539,7 +4541,11 @@ void smmDietMainBody(string [string] opts) {
 			foreach si, sit in shortlist {
 				string fetched = smmPricegunResponse(sit);
 			}
-			pass1UpdatedFinishReserve = smmDietMaybeUpdateFinishReserve(vMaxPlan, vMaxS, finish, executing, true, false, "", false, false, "smmDietSpareLive");
+			if (!finish) {
+				pass1Plan = vMaxPlan;
+				pass1Set = vMaxS;
+				hasPass1Plan = true;
+			}
 		}
 
 		// Isolated pgtier=cacheonly grid over {B0, C4500, C6000, C6500, C10000, C13000}
@@ -4661,7 +4667,9 @@ void smmDietMainBody(string [string] opts) {
 		}
 	}
 	string execBlock = smmDietExecuteBlockReason(finish, executing, plan.hasOverdrink, smmDietMuseumCreditError, hasCurve, winIdx, termErr, fit.over);
-	if (!pass1UpdatedFinishReserve)
+	if (hasPass1Plan)
+		smmDietMaybeUpdateFinishReserve(pass1Plan, pass1Set, finish, executing && execBlock == "", refreshFn != "", false, termErr, fit.over, fit.ownedOnly, "smmDietSpareLive");
+	else
 		smmDietMaybeUpdateFinishReserve(plan, settings, finish, executing && execBlock == "", refreshFn != "", usedCacheFallback, termErr, fit.over, fit.ownedOnly, "smmDietSpareLive");
 	string budgetNote = "Diet budget: " + smmDietFmt(max(0, budget - spentToday)) + " of " + smmDietFmt(budget) + " meat left today (smm.diet.budget, or budget=N), so this plan ";
 	if (fit.ownedOnly) print(budgetNote + "buys nothing and uses only what is owned.", "orange");

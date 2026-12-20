@@ -1199,7 +1199,7 @@ boolean smmDCLHasReachableRubies(SmmDCLPile [int] piles, int spareRubies, float 
 	return smmDCLFirstReachableHotPileTurns(piles, spareRubies, stopFloor, remCap, true) >= 0;
 }
 
-SmmDCLPile [int] smmDCLCachedPilesNow() {
+SmmDCLPile [int] smmDCLCachedPilesForDay(boolean giantUsed) {
 	SmmDCLPile [int] none;
 	if (!smmDCLHasLiveMap()) return none;
 	float [string] gemValues;
@@ -1208,8 +1208,12 @@ SmmDCLPile [int] smmDCLCachedPilesNow() {
 		if (v > 0.0) gemValues[elem] = v;
 	}
 	if (count(gemValues) == 0) return none;
-	return smmDCLPilesFrom(smmDCLMapRows(), smmDGet(kSmmDCLGiantKey) == "true", gemValues,
+	return smmDCLPilesFrom(smmDCLMapRows(), giantUsed, gemValues,
 		smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow());
+}
+
+SmmDCLPile [int] smmDCLCachedPilesNow() {
+	return smmDCLCachedPilesForDay(smmDGet(kSmmDCLGiantKey) == "true");
 }
 
 int smmDCLRemainingRunCap() {
@@ -1256,7 +1260,9 @@ string smmDCLTomorrowCurveFrom(SmmDCLPile [int] piles, float stopFloor, int crim
 
 string smmDCLTomorrowCurveNow() {
 	if (!smmDCLTomorrowValuationEligible()) return "";
-	SmmDCLPile [int] piles = smmDCLCachedPilesNow();
+	// Giant Veins reset daily at rollover, so tomorrow's curve uses giantUsed=false
+	// even after today's Giant Vein has been collected.
+	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false);
 	if (count(piles) == 0) return "";
 	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
 	return smmDCLTomorrowCurveFrom(piles, floorVal, smmDCTurns());
@@ -1408,14 +1414,21 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 	float vaporMallOpp = 0.0;
 	string epoch = smmDEpoch();
 	string vMode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
-	if (curve != "") {
+	boolean vaporDone = smmDGet(kSmmDCVaporKey) == epoch;
+	int remCap = smmDCLRemainingRunCap();
+	boolean unboundedRetryOpen = smmDTaskPending("crimbo.labyrinth") && smmDCLSpendDownEligible() && remCap > 0;
+	// Gate market/shop reads early when vapor is disabled, used, failed, blocked,
+	// or already decided with no open deferred Phase 5 retry.
+	boolean vaporPreEligible = curve != "" && smmDSettingBool("crimboVapor") && vMode == "on"
+		&& smmDGet("_smm.daily.failed.crimbo.vapor") != epoch
+		&& get_property("_chickenVaporUsed") != "true"
+		&& !smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch)
+		&& (!vaporDone || (smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen));
+	if (vaporPreEligible) {
 		item vapor = smmDCItem("chicken vapor");
 		item ruby = smmDCItem("Hell ruby");
 		boolean fenced = get_property("smm.daily.buyFence") != "";
 		boolean dry = smmSpendDryRun();
-		boolean vaporDone = smmDGet(kSmmDCVaporKey) == epoch;
-		int remCap = smmDCLRemainingRunCap();
-		boolean unboundedRetryOpen = smmDTaskPending("crimbo.labyrinth") && smmDCLSpendDownEligible() && remCap > 0;
 		boolean hasOwned = !vaporDone && vapor != $item[none] && item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0;
 		coinmaster store = "A Demonic Store".to_coinmaster();
 		boolean exchangeOk = !fenced && !dry && ruby != $item[none] && vapor != $item[none]
@@ -1429,19 +1442,27 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 			? smmDCLFirstReachableHotPileTurnsNeeded(smmDCLCachedPilesNow(), rubiesNeeded, floorVal, remCap, unboundedRetryOpen)
 			: -1;
 		int effTurnVal = smmDCEffectiveTurnValue();
-		float ownedCost = hasOwned ? smmMuseumOwnedValue(vapor, 1) : -1.0;
-		boolean ownedExec = smmDCVaporOwnedExecutable(hasOwned, ownedCost, effTurnVal);
-		float rubyOpp = ruby != $item[none] ? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : 0.0;
-		boolean rubiesExec = smmDCVaporRubiesExecutable(rubyTurns, vaporDone, rubyOpp, effTurnVal, unboundedRetryOpen);
-		boolean rubiesPhase2Direct = rubyTurns == 0 && !vaporDone && effTurnVal > 0
-			&& rubyOpp >= 0.0 && rubyOpp < (kSmmDCVaporAdventures * effTurnVal).to_float();
-		int execRubyTurns = rubiesExec ? rubyTurns : -1;
 		float vAvg = 0.0;
+		float vMkt = 0.0;
+		int vMallPrice = vapor != $item[none] ? mall_price(vapor) : 0;
 		if (vapor != $item[none]) {
 			string vResp = smmPricegunCachedResponse(vapor);
-			if (vResp != "") vAvg = smmPricegunParseAverage(vResp, vapor.to_int());
+			if (vResp != "") {
+				vAvg = smmPricegunParseAverage(vResp, vapor.to_int());
+				vMkt = smmDCLabyrinthRuleValue(vResp, vapor.to_int(), autosell_price(vapor), vMallPrice);
+			}
+			if (vMallPrice > 0) vMkt = max(vMkt, vMallPrice.to_float());
 		}
-		int vMallPrice = vapor != $item[none] ? mall_price(vapor) : 0;
+		// Match Phase 2 (smmDCVaporCosts) and Phase 5 (smmDCVaporRetryDeferred)
+		// opportunity costs exactly so Phase 2 can never execute a negative-net trade.
+		float ownedCost = hasOwned ? max(smmMuseumOwnedValue(vapor, 1), vMkt) : -1.0;
+		boolean ownedExec = smmDCVaporOwnedExecutable(hasOwned, ownedCost, effTurnVal);
+		float rubyOpp = ruby != $item[none] ? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : 0.0;
+		float rubiesPathOpp = smmDCVaporRubyEffectiveCost(rubyOpp, vMkt);
+		boolean rubiesExec = smmDCVaporRubiesExecutable(rubyTurns, vaporDone, rubiesPathOpp, effTurnVal, unboundedRetryOpen);
+		boolean rubiesPhase2Direct = rubyTurns == 0 && !vaporDone && effTurnVal > 0
+			&& rubiesPathOpp >= 0.0 && rubiesPathOpp < (kSmmDCVaporAdventures * effTurnVal).to_float();
+		int execRubyTurns = rubiesExec ? rubyTurns : -1;
 		int mallHeadroom = !vaporDone ? smmDCVaporMallHeadroom(fenced, dry, smmSpendStarted(), smmSpendBudget(),
 			my_meat(), smmDSettingInt("meatReserve"), reservedOperating,
 			smmDSettingInt("crimboMuseumAllowanceFloor"), vAvg, effTurnVal, vMallPrice) : -1;
@@ -1450,25 +1471,16 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 				smmDGet(kSmmDCVaporAttemptKey), smmDGet(kSmmDCVaporKey),
 				smmDGet(kSmmDCVaporDeferredKey), smmDGet(kSmmDCVaporRetryDoneKey),
 				epoch, ownedExec, execRubyTurns >= 0, mallHeadroom >= 0, unboundedRetryOpen)) {
-			float vMkt = 0.0;
-			if (vapor != $item[none]) {
-				string vResp2 = smmPricegunCachedResponse(vapor);
-				if (vResp2 != "") vMkt = smmDCLabyrinthRuleValue(vResp2, vapor.to_int(), autosell_price(vapor), vMallPrice);
-				if (vMallPrice > 0) vMkt = max(vMkt, vMallPrice.to_float());
-			}
-			// Source-specific opportunity costs gated by actual Phase 2/Phase 5
-			// execution eligibility: owned & mall never include rubyOpp; ruby
-			// exchanges retain the full max(rubyOpp, vMkt).
-			float ownedOpp = ownedExec ? max(ownedCost, vMkt) : 0.0;
-			float mallOpp = mallHeadroom >= 0 ? max(vMallPrice.to_float(), vMkt) : 0.0;
-			float rubiesPathOpp = execRubyTurns >= 0 ? max(rubyOpp, vMkt) : 0.0;
+			float ownedOpp = ownedExec ? ownedCost : 0.0;
+			float mallOpp = mallHeadroom >= 0 ? vMallPrice.to_float() : 0.0;
+			float execRubyOpp = execRubyTurns >= 0 ? rubiesPathOpp : 0.0;
 			if (ownedOpp > 0.0) vaporReadyOpp = ownedOpp;
-			if (execRubyTurns == 0 && rubiesPhase2Direct && rubiesPathOpp > 0.0 && (vaporReadyOpp <= 0.0 || rubiesPathOpp < vaporReadyOpp))
-				vaporReadyOpp = rubiesPathOpp;
-			if (execRubyTurns >= 0 && !(execRubyTurns == 0 && rubiesPhase2Direct) && rubiesPathOpp > 0.0
-					&& (vaporReadyOpp <= 0.0 || rubiesPathOpp < vaporReadyOpp)) {
+			if (execRubyTurns == 0 && rubiesPhase2Direct && execRubyOpp > 0.0 && (vaporReadyOpp <= 0.0 || execRubyOpp < vaporReadyOpp))
+				vaporReadyOpp = execRubyOpp;
+			if (execRubyTurns >= 0 && !(execRubyTurns == 0 && rubiesPhase2Direct) && execRubyOpp > 0.0
+					&& (vaporReadyOpp <= 0.0 || execRubyOpp < vaporReadyOpp)) {
 				vaporRubyTurns = execRubyTurns;
-				vaporRubyOpp = rubiesPathOpp;
+				vaporRubyOpp = execRubyOpp;
 				vaporRubyCapRem = remCap;
 			}
 			if (mallHeadroom >= 0 && mallOpp > 0.0 && (vaporReadyOpp <= 0.0 || mallOpp < vaporReadyOpp)) {

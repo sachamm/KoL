@@ -2014,6 +2014,22 @@ void testNightcapPreflightAndMuseumCredits() {
 		&& smmDietExecuteBlockReason(false, false, true, "", true, badWin, "", false) == ""
 		&& smmDietExecuteBlockReason(false, true, true, "", true, 0, "", false) == "",
 		"entirely invalid grid explicitly blocks execute/turngen/finish while allowing read-only planning");
+	// Staging Pass 1 finishReserve update: an entirely invalid grid preserves any previously recorded valid reserve.
+	boolean prevP1Fix = smmPGFixtureMode; string prevP1Date = smmPGDateOverride;
+	string [string] prevP1Props; foreach k, v in smmPGTestProps prevP1Props[k] = v;
+	smmPGFixtureMode = true; smmPGDateOverride = "20261220";
+	smmPGTestProps[kSmmPGRequestsKey] = "100";
+	smmPGTestProps[kSmmPGFinishReserveKey] = "20261220|7";
+	string badExecBlock = smmDietExecuteBlockReason(false, true, true, "", true, badWin, "", false);
+	DietSettings pass1ResSet = toySettings(13000);
+	pass1ResSet.fillBase = false;
+	DietPlan pass1ResPlan = new DietPlan();
+	boolean badUpdated = smmDietMaybeUpdateFinishReserve(pass1ResPlan, pass1ResSet, false, badExecBlock == "", true, false, smmDietGridExecutionError(badWin, ""), false, false, "spareNone");
+	int afterBadFinRes = smmPGFinishReserveFrom(smmPGTestProps[kSmmPGFinishReserveKey], "20261220");
+	smmPGFixtureMode = prevP1Fix; smmPGDateOverride = prevP1Date;
+	clear(smmPGTestProps); foreach k, v in prevP1Props smmPGTestProps[k] = v;
+	check(!badUpdated && afterBadFinRes == 7 && !contains_text(mainBody, "pass1UpdatedFinishReserve"),
+		"entirely invalid grid preserves existing _smm.pricegun.finishReserve without premature Pass 1 overwrite");
 	check(contains_text(mainBody, "smmDietGridExecutionError(") && contains_text(mainBody, "smmDietExecuteBlockReason("),
 		"smmDietMainBody routes grid failure and execution blocking through explicit fail-closed helpers");
 }

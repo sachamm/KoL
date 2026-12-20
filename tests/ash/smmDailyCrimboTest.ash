@@ -569,6 +569,19 @@ void main() {
 		&& !smmDCVaporRubiesExecutable(0, true, 20000.0, 4500, false)
 		&& smmDCVaporRubiesExecutable(0, true, 20000.0, 4500, true),
 		"smmDCVaporRubiesExecutable requires Phase 2 direct eligibility or open unbounded Phase 5 retry");
+	// Phase 2 / Phase 5 / diet alignment when rubies cost less than vapor market value:
+	// 15,000 in rubies vs 28,743 vapor market vs 5 ordinary 4,500 turns (22,500).
+	// Phase 2 charges max(15000, 28743)=28,743 so it refuses/defers instead of burning -6,243 on ordinary turns,
+	// matching diet valuation (0 without unbounded retry, deferred retry only against Crimbo turns).
+	float effRubyCost = smmDCVaporRubyEffectiveCost(15000.0, 28743.0);
+	float [string] mktRubyCosts = {"owned": -1.0, "rubies": effRubyCost, "mall": -1.0};
+	check(round(effRubyCost) == 28743
+		&& smmDCVaporWay(mktRubyCosts, 4500) == ""
+		&& !smmDCVaporRubiesExecutable(0, false, effRubyCost, 4500, false)
+		&& smmDCVaporRubiesExecutable(0, false, effRubyCost, 4500, true)
+		&& !smmDCVaporWorth(22500.0, 15000.0, 28743.0)
+		&& smmDCVaporWorth(60000.0, 15000.0, 28743.0),
+		"cheap rubies (15k) with expensive vapor market (28,743) defer in Phase 2 instead of losing -6,243 on 4.5k turns");
 
 	// PR 2 Workstream D.3 & D.1/D.2: Mandatory cumulative budget cap, Yachtzee reserve, cap-truncated curve, and deferred vapor cap guard
 	check(smmDSettingInt("crimboMuseumAllowanceFloor") == 0 && !smmDSettingBool("crimboContinuesTomorrow"),
@@ -667,12 +680,41 @@ void main() {
 	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
 	check(finHallowArgs.contains_text("rollovercurve=1") && !finHallowArgs.contains_text("hallowfloor="),
 		"diet.finish with crimboContinuesTomorrow never leaks today's hallowfloor into tomorrow's nightcap");
-	// Opted-in finish after daily cap exhaustion still builds tomorrow's rollover curve independently of today's cap/stop
+	// Opted-in finish after daily cap exhaustion still builds tomorrow's rollover curve independently of today's cap/stop;
+	// collecting today's Giant Vein excludes it from today's piles but keeps tomorrow's Giant Vein eligible (daily reset).
 	check(!smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 500, 500)
 		&& smmDCLTomorrowValuationEligibleFrom(true, true, "on", true, true, true)
 		&& !smmDCLTomorrowValuationEligibleFrom(true, false, "on", true, true, true)
 		&& smmDCLTomorrowCurveFrom(cPiles, 5175.0, 50) == "12000:1.5",
 		"crimboContinuesTomorrow finish keeps tomorrow's rollover curve available even after today's daily cap is exhausted");
+	SmmDCLMapRow [string] giantRows;
+	giantRows["50,50"] = new SmmDCLMapRow(1, 50, 50, 70.7, "hot", "gv", "The Gv", "gembonanza", "A Giant Vein", false, false, false);
+	float [string] gvVals = {"hot": 3000.0};
+	SmmDCLPile [int] todayAfterGiant = smmDCLPilesFrom(giantRows, true, gvVals);
+	SmmDCLPile [int] tomorrowAfterGiant = smmDCLPilesFrom(giantRows, false, gvVals);
+	string savedGiant = smmDGet(kSmmDCLGiantKey);
+	string savedMapEpoch = smmDGet("_smm.crimbo.mapEpoch");
+	string savedMapStatus = smmDGet("_smm.crimbo.mapStatus");
+	boolean savedMapLoaded = smmDCLMapLoaded;
+	clear(smmDCLMapCache);
+	smmDCLMapCache["50,50"] = giantRows["50,50"];
+	smmDCLMapLoaded = true;
+	smmDSet(kSmmDCLGiantKey, "true");
+	smmDSet("_smm.crimbo.mapEpoch", smmDEpoch());
+	smmDSet("_smm.crimbo.mapStatus", "ok");
+	smmDCLGemValues["hot"] = 3000.0;
+	SmmDCLPile [int] cachedToday = smmDCLCachedPilesNow();
+	SmmDCLPile [int] cachedTomorrow = smmDCLCachedPilesForDay(false);
+	smmDSet(kSmmDCLGiantKey, savedGiant);
+	smmDSet("_smm.crimbo.mapEpoch", savedMapEpoch);
+	smmDSet("_smm.crimbo.mapStatus", savedMapStatus);
+	smmDCLMapLoaded = savedMapLoaded;
+	clear(smmDCLMapCache);
+	clear(smmDCLGemValues);
+	check(count(todayAfterGiant) == 0 && count(tomorrowAfterGiant) == 1
+		&& count(cachedToday) == 0 && count(cachedTomorrow) == 1
+		&& smmDCLTomorrowCurveFrom(cachedTomorrow, 5175.0, 50) != "",
+		"smmDCLCachedPilesForDay(false) / smmDCLTomorrowCurveNow retains tomorrow's Giant Vein even after today's Giant Vein is collected");
 	// Deferred vapor excludes same-pass smmDCLPileShort resistance-short piles
 	float [string] shortMap;
 	shortMap["hot"] = 140.0;

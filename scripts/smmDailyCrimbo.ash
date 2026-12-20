@@ -230,15 +230,26 @@ boolean smmDCIsGem(string name) {
 		|| name == "Hell emerald" || name == "Hell hematite" || name == "Hell amethyst";
 }
 
+// True opportunity cost of exchanging 10 Hell rubies for a tradable chicken
+// vapor: max of the rubies' value and the vapor's market value, shared across
+// Phase 2 (smmDCVaporCosts), Phase 5 (smmDCVaporRetryDeferred), and diet valuation.
+float smmDCVaporRubyEffectiveCost(float rubyOpp, float vaporMarket) {
+	return max(rubyOpp, vaporMarket);
+}
+
+float smmDCValue(item it);
+
 float [string] smmDCVaporCosts(item vapor, item ruby) {
 	float [string] costs;
-	// spare copies count only in inventory: the shop and use() take them from there
-	costs["owned"] = item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0 ? smmMuseumOwnedValue(vapor, 1) : -1;
-	costs["rubies"] = (ruby != $item[none] && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor)
-		? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : -1;
 	float average = smmSpendAveragePrice(vapor);
 	int cap = average > 0 ? smmPriceCap(average) : 0;
 	int live = mall_price(vapor);
+	float vaporMarket = max(smmDCValue(vapor), live > 0 ? live.to_float() : 0.0);
+	// spare copies count only in inventory: the shop and use() take them from there
+	costs["owned"] = item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0
+		? max(smmMuseumOwnedValue(vapor, 1), vaporMarket) : -1;
+	costs["rubies"] = (ruby != $item[none] && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor)
+		? smmDCVaporRubyEffectiveCost(smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor), vaporMarket) : -1;
 	costs["mall"] = (cap > 0 && live > 0 && live <= cap) ? live.to_float() : -1;
 	return costs;
 }
@@ -393,9 +404,6 @@ string smmDCVaporAcquireState(string way, item vapor, int turnValue, int reserve
 boolean smmDCVaporAcquire(string way, item vapor, int turnValue) {
 	return smmDCVaporAcquireState(way, vapor, turnValue, 0) == "ok";
 }
-
-// Forward declaration: smmDCValue is defined in the Market reads section below.
-float smmDCValue(item it);
 
 // Whether Phase 2 crimbo.vapor should defer to Phase 5's rubies-only retry when
 // way == "": defer regardless of current spare rubies, since >= 10 held rubies
