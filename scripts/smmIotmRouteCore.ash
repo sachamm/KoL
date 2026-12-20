@@ -214,6 +214,7 @@ float smmIRSaleValue(item it) {
         if (quote > max(100,2*autosell_price(it)))
             value=max(value,quote*min(1.0,max(0.0,smmIRSetting("saleDiscount",0.8))));
     }
+    if (smmPricegunContext() == "cacheonly") return value;
     smmIRReplacementPrices[it]=max(0,smmIRSetting("museumCopyValue."+it.to_int(),quote));
     smmIRPrices[it]=value;
     return value;
@@ -230,14 +231,16 @@ SmmNRMarket smmIRMarket(item it) {
     // only a likely live lookup counts against the ceiling. One saved by
     // another runtime since may still count: the safe side.
     smmPGLoad();
-    if (!(smmSpendAverages contains it) && !smmPricegunAnswered(it)) {
+    if (!(smmSpendAverages contains it) && !smmPricegunAnswered(it) && smmPricegunContext() != "cacheonly") {
         if (smmIRQuotes>=max(0,smmIRSetting("maxQuotes",150).to_int())) { smmIRMarkets[it]=market; return market; }
         smmIRQuotes+=1;
     }
     int average=floor(smmSpendAveragePrice(it));
-    market=smmNRMarketFrom(smmSpendMarketResponses[it],average,now_to_int()/86400000);
+    boolean skipMemo = smmPricegunSkipMemo();
+    string response = (smmSpendMarketResponses contains it) ? smmSpendMarketResponses[it] : smmPricegunCachedResponse(it);
+    market=smmNRMarketFrom(response,average,now_to_int()/86400000);
     if (market.volume<smmSpendMinSales()) market.valid=false;
-    smmIRMarkets[it]=market;
+    if (!skipMemo) smmIRMarkets[it]=market;
     return market;
 }
 

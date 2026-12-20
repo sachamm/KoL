@@ -1374,6 +1374,66 @@ void testSynthesisGreedAndTurngen() {
 	check(uAug["small food"] == 2 && uAug[kSmmDietAug16Name] == 0, "Aug. 16th extends stomach by 1 without buying: " + unitList(uAug));
 }
 
+void testNightcapPreflightAndMuseumCredits() {
+	// Pre-buy pending purchase reconciliation (restart immediately after buy() before credit recording)
+	int [int] credits;
+	int sealId = to_int($item[seal tooth]);
+	check(smmDietReconcilePendingBuyFrom("20261219:1:1|" + sealId + "|5|2", "20261219:1:1", 7, credits) == "" && credits[sealId] == 2,
+		"pendingBuy promotes exact verified purchase delta into freshCredits on restart");
+	check(smmDietReconcilePendingBuyFrom("20261219:1:1|" + sealId + "|5|2", "20261219:1:1", 5, credits) == "" && credits[sealId] == 2,
+		"pendingBuy with 0 delta adds no spurious credit");
+	check(smmDietReconcilePendingBuyFrom("20261219:1:1|" + sealId + "|5|2", "20261219:1:1", 4, credits) == "pending_buy_reconcile",
+		"pendingBuy fails closed when holdings dropped below pre-buy count");
+	check(smmDietReconcilePendingBuyFrom("20261219:1:1|" + sealId + "|5|2", "20261219:1:1", 9, credits) == "pending_buy_reconcile",
+		"pendingBuy fails closed when holdings exceed pre-buy + reqQty");
+	check(smmDietReconcilePendingBuyFrom("20261218:1:1|" + sealId + "|5|2", "20261219:1:1", 1, credits) == "",
+		"stale-epoch pendingBuy is ignored cleanly");
+
+	// Persisted fresh-copy Museum credit reconciliation (never consumes original reserved stock)
+	check(smmDietReconciledFreshCredit(2, 7, 5) == 2, "fresh credit 2 with 7 owned and 5 reserved stays usable without touching reserved 5");
+	check(smmDietReconciledFreshCredit(2, 6, 5) == -1, "fresh credit 2 with only 1 copy above reserved 5 fails closed");
+	check(smmDietReconciledFreshCredit(2, 4, 5) == -1, "holdings below pre-purchase Museum reserve fail closed");
+	check(smmDietReconciledFreshCredit(0, 5, 5) == 0, "zero fresh credit stays zero");
+
+	// Post-spend-down rollover loss check (allows need_spend_down when held > stopAt)
+	check(smmDietProjectedRolloverLoss(10, 37.0, 0.0, 5, true, 173) <= 0, "sink-present plan has zero rollover loss");
+	check(smmDietProjectedRolloverLoss(10, 37.0, 0.0, 5, false, 173) > 0, "excessive post-spend-down without sink detects rollover loss");
+	check(smmDietProjectedRolloverLoss(0, 27.0, 0.0, 5, false, 173) <= 0, "trimmed post-spend-down fits inside 200 cap");
+
+	// Aggregate Speakeasy verification
+	clear(dietConsumables);
+	DietItem spDrink = toy("Bee's Knees", 10, "booze", 0, 2, 0, 500);
+	spDrink.speakeasy = 500;
+	smmDietAdd(spDrink);
+	DietPlan spPlan = new DietPlan();
+	spPlan.rows[0] = toyRow("Bee's Knees");
+	spPlan.rows[0].spec = 0;
+	dtoSpecs[0] = new DietSpec();
+	dtoSpecs[0].item = spDrink;
+	spPlan.parts[0, 1] = 2;
+	spPlan.parts[0, 3] = 2;
+	check(smmDietVerifySpeakeasyFrom(spPlan, 4, 3, true, 5000.0) == "speakeasy_limit", "aggregate Phase 1-4 Speakeasy drinks > remaining uses fails closed");
+	check(smmDietVerifySpeakeasyFrom(spPlan, 4, 4, false, 5000.0) == "speakeasy_inaccessible", "inaccessible Speakeasy fails closed");
+	check(smmDietVerifySpeakeasyFrom(spPlan, 4, 4, true, 1500.0) == "speakeasy_meat", "insufficient Meat for aggregate Speakeasy cost fails closed");
+	check(smmDietVerifySpeakeasyFrom(spPlan, 4, 4, true, 2000.0) == "", "accessible Speakeasy within uses and Meat passes");
+
+	// Quantity-aware terminal needBuy expansion (shared items + helpers + wishes)
+	clear(dietConsumables);
+	smmDietAdd(toy("seal tooth", 10, "food", 1, 0, 0, 1000));
+	smmDietAdd(toy("pocket wish", 0, "", 0, 0, 0, 50000));
+	DietPlan nbPlan = new DietPlan();
+	nbPlan.rows[0] = toyRow("seal tooth");
+	dtoNote(nbPlan.rows[0], "effect", "wish for", "Refined Palate", false);
+	nbPlan.parts[0, 1] = 3;
+	nbPlan.parts[0, 3] = 2;
+	int [item] needNone = smmDietTerminalNeedBuy(nbPlan, 4, "spareNone");
+	check(needNone[$item[seal tooth]] == 5 && needNone[$item[pocket wish]] == 1,
+		"smmDietTerminalNeedBuy sums Phase 1+3 quantities and pocket wish dependencies");
+	int [item] needFour = smmDietTerminalNeedBuy(nbPlan, 4, "spareFourEach");
+	check(needFour[$item[seal tooth]] == 1 && !(needFour contains $item[pocket wish]),
+		"smmDietTerminalNeedBuy subtracts exact owned spares");
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -1404,6 +1464,7 @@ void main() {
 	testThreeSheetsRolloverBonus();
 	testPocketWish();
 	testSynthesisGreedAndTurngen();
+	testNightcapPreflightAndMuseumCredits();
 	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
 	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
 	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");

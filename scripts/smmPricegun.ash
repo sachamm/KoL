@@ -1,7 +1,8 @@
 // Pricegun (pricegun.loathers.net) answers, shared by the diet, the spender
 // and the free-crafting valuer. Pricegun is a volunteer site (Sacha's rule,
-// 2026-11-30: few requests, throttled, cached), so each item is asked about
-// at most once a KoL day across every script:
+// 2026-11-30: few requests, throttled, cached; daily cap raised to 500 on
+// 2026-12-20 with dynamic finish/audit reserve floors), so each item is asked
+// about at most once a KoL day across every script:
 // - answers, and items Pricegun could not answer, are kept in memory and in
 //   one file (smm-pricegun.txt) that holds only the current game day;
 // - live requests are spaced at least a second apart across the scripts of a
@@ -25,9 +26,20 @@ int smmPGFailuresInARow;
 string kSmmPGLastKey = "_smm.pricegun.last"; // now_to_int() of the last live request
 string kSmmPGRequestsKey = "_smm.pricegun.requests"; // live requests today, this session's scripts
 string kSmmPGTornSeenKey = "_smm.pricegun.tornSeen"; // the cut day file a flush already left alone (any script)
-int kSmmPGDailyRequests = 200;
+string kSmmPGNormalUsedKey = "_smm.pricegun.normalUsed"; // day|count
+string kSmmPGFinishUsedKey = "_smm.pricegun.finishUsed"; // day|count
+string kSmmPGAuditUsedKey = "_smm.pricegun.auditUsed"; // day|count
+string kSmmPGFinishReserveKey = "_smm.pricegun.finishReserve"; // day|count (default 10 before Pass 1)
+string kSmmPGFinishReleasedKey = "_smm.pricegun.finishReleased"; // day when diet.finish became terminal
+string kSmmPGAuditDoneKey = "_smm.pricegun.auditDone"; // day when close.report's smmDPriceCheck completed
+string kSmmPGAuditReserveSettingKey = "smm.daily.pricegunAuditReserve";
+int kSmmPGDailyRequests = 500;
+int kSmmPGFinishMaxReserve = 10;
+int kSmmPGAuditDefaultReserve = 3;
 string smmPGLoadedDay;         // the KoL day smmPGResponses belongs to
 boolean [int] smmPGFailed;     // items whose request failed this run (not saved)
+string smmPGContext = "normal"; // active tier: normal | finish | audit | cacheonly
+boolean smmPGLastDenied;        // true when last lookup returned "" due to cacheonly or tier/limit denial
 
 // Test seam: in fixture mode answers come from smmPGFixture and no request
 // leaves the computer.
@@ -133,12 +145,124 @@ void smmPricegunFlush() {
 	else print("Pricegun: could not save today's answers; other scripts will ask again.", "orange");
 }
 
+string smmPricegunContext() { return smmPGContext; }
+
+string smmPricegunSetContext(string tier) {
+	string prev = smmPGContext;
+	if (tier == "normal" || tier == "finish" || tier == "audit" || tier == "cacheonly")
+		smmPGContext = tier;
+	else
+		smmPGContext = "normal";
+	return prev;
+}
+
+boolean smmPricegunLastThrottled() { return smmPGLastDenied; }
+boolean smmPricegunSkipMemo() { return smmPGLastDenied || smmPGContext == "cacheonly"; }
+
+boolean smmPGDayMatches(string prefix, string day) {
+	return prefix == day || prefix.starts_with(day + ":");
+}
+
+int smmPGParseDayCount(string raw, string day, int fallback) {
+	if (raw == "") return fallback;
+	string [int] parts = split_string(raw, "\\|");
+	if (count(parts) >= 2 && smmPGDayMatches(parts[0], day) && parts[1].is_integer())
+		return max(0, parts[1].to_int());
+	return fallback;
+}
+
+int smmPGTierUsedToday(string key) {
+	return smmPGParseDayCount(smmPGProp(key), smmPGDay(), 0);
+}
+
+void smmPGBumpTierUsed(string tier) {
+	string key = tier == "finish" ? kSmmPGFinishUsedKey : (tier == "audit" ? kSmmPGAuditUsedKey : kSmmPGNormalUsedKey);
+	string day = smmPGDay();
+	int next = smmPGParseDayCount(smmPGProp(key), day, 0) + 1;
+	smmPGSetProp(key, day + "|" + next);
+}
+
+int smmPGFinishReserveFrom(string raw, string day) {
+	return min(kSmmPGFinishMaxReserve, max(0, smmPGParseDayCount(raw, day, kSmmPGFinishMaxReserve)));
+}
+
+int smmPGAuditReserveFrom(string raw) {
+	if (raw == "" || !raw.is_integer()) return kSmmPGAuditDefaultReserve;
+	return max(0, raw.to_int());
+}
+
+void smmPricegunSetFinishReserve(int uncached) {
+	int bounded = max(2, min(kSmmPGFinishMaxReserve, uncached));
+	smmPGSetProp(kSmmPGFinishReserveKey, smmPGDay() + "|" + bounded);
+}
+
+void smmPricegunMarkFinishTerminal() {
+	smmPGSetProp(kSmmPGFinishReleasedKey, smmPGDay());
+}
+
+void smmPricegunMarkAuditTerminal() {
+	smmPGSetProp(kSmmPGAuditDoneKey, smmPGDay());
+}
+
+boolean smmPGFinishTerminalNow() {
+	return smmPGDayMatches(smmPGProp(kSmmPGFinishReleasedKey), smmPGDay());
+}
+
+boolean smmPGAuditTerminalNow() {
+	return smmPGDayMatches(smmPGProp(kSmmPGAuditDoneKey), smmPGDay());
+}
+
+// Pure dynamic reserve-floor admission check across all tiers.
+boolean smmPGAdmitFrom(string tier, int totalUsed, int finishUsed, int auditUsed,
+		int finishReserve, int auditReserve, boolean finishTerminal, boolean auditTerminal, int dailyLimit) {
+	if (tier == "cacheonly") return false;
+	int used = max(0, totalUsed);
+	if (used >= dailyLimit) return false;
+	int finishHeld = finishTerminal ? 0 : max(0, max(0, finishReserve) - max(0, finishUsed));
+	int auditHeld = auditTerminal ? 0 : max(0, max(0, auditReserve) - max(0, auditUsed));
+	if (tier == "normal") return used + finishHeld + auditHeld < dailyLimit;
+	if (tier == "finish") return used + auditHeld < dailyLimit && max(0, finishUsed) < kSmmPGFinishMaxReserve;
+	if (tier == "audit") return used + finishHeld < dailyLimit;
+	return false;
+}
+
+boolean smmPGAdmitNow(string tier) {
+	string day = smmPGDay();
+	int totalUsed = max(smmPGProp(kSmmPGRequestsKey).to_int(), smmPGRequestsToday);
+	int finishUsed = smmPGTierUsedToday(kSmmPGFinishUsedKey);
+	int auditUsed = smmPGTierUsedToday(kSmmPGAuditUsedKey);
+	int finishReserve = smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), day);
+	int auditReserve = smmPGAuditReserveFrom(smmPGProp(kSmmPGAuditReserveSettingKey));
+	return smmPGAdmitFrom(tier, totalUsed, finishUsed, auditUsed, finishReserve, auditReserve,
+		smmPGFinishTerminalNow(), smmPGAuditTerminalNow(), kSmmPGDailyRequests);
+}
+
 // One live request, spaced and never retried by KoLmafia (smmExternalVisit).
 string smmPGFetch(item it) {
 	smmPGRequests += 1; smmPGRequestsToday += 1;
 	smmPGSetProp(kSmmPGRequestsKey, (smmPGProp(kSmmPGRequestsKey).to_int() + 1).to_string());
+	smmPGBumpTierUsed(smmPGContext);
 	if (smmPGFixtureMode) return smmPGFixture[it];
 	return smmExternalVisit("https://pricegun.loathers.net/api/" + it.to_int(), kSmmPGLastKey);
+}
+
+// Merges any answers saved to disk by other runtimes since this runtime loaded.
+void smmPGMergeDisk() {
+	foreach savedId, savedResponse in smmPGReadFile()
+		if (!(smmPGResponses contains savedId)) smmPGResponses[savedId] = savedResponse;
+}
+
+// Strictly non-fetching cache lookup (memory + disk merge, never calls smmPGFetch).
+string smmPricegunCachedResponse(item it) {
+	smmPGLastDenied = false;
+	if (it == $item[none] || !it.tradeable) return "";
+	int id = it.to_int();
+	smmPGLoad();
+	if (smmPGResponses contains id) return smmPGResponses[id];
+	smmPGMergeDisk();
+	if (smmPGResponses contains id) return smmPGResponses[id];
+	smmPGLastDenied = true;
+	return "";
 }
 
 // Whether Pricegun answered for the item today (an answer may still hold no
@@ -162,6 +286,7 @@ boolean smmPGAnswered(string response) {
 
 // Pricegun's JSON answer for the item, or "" when it has none.
 string smmPricegunResponse(item it) {
+	smmPGLastDenied = false;
 	if (it == $item[none] || !it.tradeable) return "";
 	int id = it.to_int();
 	smmPGLoad();
@@ -170,10 +295,12 @@ string smmPricegunResponse(item it) {
 	// Another runtime (a diet or garbo call inside this run) may have saved it
 	// since this one read the file: look again before asking the site.
 	// The whole re-read joins memory, so later misses it answers need no read.
-	foreach savedId, savedResponse in smmPGReadFile()
-		if (!(smmPGResponses contains savedId)) smmPGResponses[savedId] = savedResponse;
+	smmPGMergeDisk();
 	if (smmPGResponses contains id) return smmPGResponses[id];
-	if (smmPricegunDown()) return ""; // tomorrow may answer
+	// Tier/cacheonly admission check precedes smmPGFetch() and the failure
+	// breaker so policy denials never populate smmPGFailed or trip the breaker.
+	if (!smmPGAdmitNow(smmPGContext)) { smmPGLastDenied = true; return ""; }
+	if (smmPricegunDown()) { smmPGLastDenied = true; return ""; } // tomorrow may answer
 	// The cache file is tab-separated, one entry a line: JSON needs neither.
 	string response = replace_all(create_matcher("[\\t\\r\\n]+", smmPGFetch(it)), " ");
 	if (!smmPGAnswered(response)) { // site trouble: not an answer about the item

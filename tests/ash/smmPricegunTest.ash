@@ -129,6 +129,51 @@ void main() {
 	smmPricegunFlush();
 	file_to_map(smmPGFileOverride,saved);
 	check(saved[lily.to_int()]==real,"another runtime's real answer survives this runtime's empty one");
+
+	// PR 1a: raised 500 daily cap, dynamic reserve floors, non-fetching cached lookup,
+	// tier-denial bypass of failure breaker, and order-independent admission.
+	check(kSmmPGDailyRequests==500,"daily Pricegun request cap raised to 500 per Sacha's authorization");
+	check(smmPGFinishReserveFrom("","20261219")==10,"finishReserve defaults to 10 before Pass 1");
+	check(smmPGFinishReserveFrom("20261218|3","20261219")==10,"stale-day finishReserve defaults to 10");
+	check(smmPGFinishReserveFrom("20261219|4","20261219")==4 && smmPGFinishReserveFrom("20261219:231:2771003|4","20261219")==4,"same-day finishReserve parses both day and epoch prefixes");
+	check(smmPGAuditReserveFrom("")==3 && smmPGAuditReserveFrom("5")==5 && smmPGAuditReserveFrom("0")==0,"auditReserve defaults to 3 and respects setting");
+	// Fixture (a): normal fills to limit - finishHeld - auditHeld; finish still gets full reserve.
+	check(smmPGAdmitFrom("normal",186,0,0,10,3,false,false,200) && !smmPGAdmitFrom("normal",187,0,0,10,3,false,false,200),"normal stops at 187 when finish(10) and audit(3) are held under 200");
+	check(smmPGAdmitFrom("finish",187,0,0,10,3,false,false,200) && smmPGAdmitFrom("finish",196,9,0,10,3,false,false,200) && !smmPGAdmitFrom("finish",197,10,0,10,3,false,false,200),"finish guaranteed all 10 slots without stealing audit(3)");
+	check(smmPGAdmitFrom("normal",486,0,0,10,3,false,false,500) && !smmPGAdmitFrom("normal",487,0,0,10,3,false,false,500),"normal stops at 487 when finish(10) and audit(3) are held under 500");
+	// Fixture (b): 187 normal + 6 finish (terminal) + 7 audit (3 reserved + 4 freed finish) = 200; 201 rejected.
+	check(smmPGAdmitFrom("audit",199,6,6,10,3,true,false,200) && !smmPGAdmitFrom("audit",200,6,7,10,3,true,false,200),"terminal finish release gives unused slots to audit up to 200, rejecting 201");
+	// Fixture (c): order-independent 175 normal + 15 early audit + 10 finish = 200.
+	check(smmPGAdmitFrom("audit",14,0,14,10,3,false,false,200),"early audit allowed opportunistically while leaving finishHeld intact");
+	check(smmPGAdmitFrom("normal",189,0,15,10,3,false,false,200) && !smmPGAdmitFrom("normal",190,0,15,10,3,false,false,200),"after 15 early audit, normal stops at 175 (total 190)");
+	check(smmPGAdmitFrom("finish",199,9,15,10,3,false,false,200) && !smmPGAdmitFrom("finish",200,10,15,10,3,false,false,200),"finish still gets all 10 after 15 early audit + 175 normal");
+	// Fixture (d): retryable failure retains finishHeld; terminal release frees it to normal.
+	check(!smmPGAdmitFrom("normal",187,0,0,10,3,false,false,200) && smmPGAdmitFrom("normal",196,0,0,10,3,true,false,200),"terminal finish release returns unused reserve to normal");
+	// Fixture (e): Phase 7 counterexample (175 main + 8 shortlist = 183 used, finishTerminal, auditHeld=3 -> 14 left).
+	int p7Left = max(0, 200 - 183 - 0 - 3);
+	check(p7Left == 14 && smmPGAdmitFrom("normal",196,0,0,10,3,true,false,200) && !smmPGAdmitFrom("normal",197,0,0,10,3,true,false,200),"Phase 7 counterexample leaves exact 14 normal slots (183..196) before audit(3)");
+	// Fixture (f) & (g): non-fetching smmPricegunCachedResponse merges disk, and 5 consecutive tier denials
+	// bypass smmPGFailed / 3-failure breaker so a later finish lookup for the SAME item succeeds live!
+	newRuntime(); smmPGDateOverride="20261219";
+	smmPGTestProps[kSmmPGRequestsKey]="487"; // normal ceiling under 500 when finish(10)+audit(3) held
+	smmPGTestProps[kSmmPGFinishReserveKey]="";
+	smmPGTestProps[kSmmPGFinishReleasedKey]="";
+	smmPGTestProps[kSmmPGAuditDoneKey]="";
+	smmPGTestProps[kSmmPGFinishUsedKey]="";
+	smmPGTestProps[kSmmPGAuditUsedKey]="";
+	int reqBefore = smmPGRequests;
+	string [int] diskOnly; diskOnly[tooth.to_int()]=smmPGFixture[tooth];
+	writeDayFile(diskOnly,"20261219");
+	check(smmPricegunCachedResponse(tooth)==smmPGFixture[tooth] && smmPGRequests==reqBefore,"smmPricegunCachedResponse merges disk without fetching");
+	// 5 consecutive denials in normal/cacheonly must NOT increment smmPGFailuresInARow or populate smmPGFailed
+	smmPGFixture[$item[ketchup]]="{\"itemId\":"+$item[ketchup].to_int()+",\"value\":99,\"sales\":[{}],\"history\":[{}]}";
+	foreach it in $items[ketchup, Mountain Stream soda, fortune cookie, Cloaca-Cola, Dyspepsi-Cola] {
+		check(smmPricegunResponse(it)=="" && smmPricegunLastThrottled(),"normal tier denial returns empty and marks throttled: " + it);
+	}
+	check(smmPGRequests==reqBefore && smmPGFailuresInARow==0 && count(smmPGFailed)==0,"5 consecutive tier denials leave smmPGFailed empty and 3-failure breaker untouched");
+	string prevCtx = smmPricegunSetContext("finish");
+	check(smmPricegunResponse($item[ketchup])==smmPGFixture[$item[ketchup]] && smmPGRequests==reqBefore+1 && !smmPricegunLastThrottled(),"later finish lookup for the same denied item fetches live");
+	smmPricegunSetContext(prevCtx);
 	map_to_file(empty,smmPGFileOverride);
 	if (failures==0) print("PASS smmPricegunTest: "+checks+" checks");
 	else print("FAILED smmPricegunTest: "+failures+" of "+checks);

@@ -270,7 +270,7 @@ float smmDCLPileValue(float expectedGems, float gemValue, float hpCost, float bu
 }
 int smmDCLPileRequiredRes(float distance, int pageRequired) {
 	if (pageRequired > 0) return pageRequired;
-	return ceil(max(0.0, distance) / 15.0).to_int();
+	return ceil(max(0.0, distance) / 20.0).to_int();
 }
 float smmDCLMoundValue(float expectedMeat, float meatDropMod, boolean scalesWithMeat) {
 	return max(0.0, expectedMeat) * (scalesWithMeat ? (1.0 + max(0.0, meatDropMod) / 100.0) : 1.0);
@@ -485,10 +485,36 @@ void smmDCLPool() {
 	}
 }
 
+float [string] smmDCLGemValues;
+
+// Labyrinth-only gem valuation (Workstream A.1): uses bait-robust weighted
+// median inside its own cache, leaving smmDCValue() / crimbo.store untouched.
 float smmDCLGemValue(string elem) {
-	string gemName = smmDCLElementGem(elem);
-	return gemName == "" ? 0.0 : smmDCValue(smmDCItem(gemName));
+	string key = elem.to_lower_case();
+	if (smmDCLGemValues contains key) return smmDCLGemValues[key];
+	string gemName = smmDCLElementGem(key);
+	if (gemName == "") return 0.0;
+	item it = smmDCItem(gemName);
+	if (it == $item[none] || !it.tradeable) return 0.0;
+	string resp = smmPricegunResponse(it);
+	boolean skipMemo = smmPricegunSkipMemo();
+	float v = smmDCLabyrinthRuleValue(resp, it.to_int(), autosell_price(it), mall_price(it));
+	if (!skipMemo) smmDCLGemValues[key] = v;
+	return v;
 }
+
+string smmDCLGemNameToElement(string itemName) {
+	if (itemName == "Hell diamond") return "physical";
+	if (itemName == "Hell ruby") return "hot";
+	if (itemName == "Hell sapphire") return "cold";
+	if (itemName == "Hell emerald") return "stench";
+	if (itemName == "Hell hematite") return "spooky";
+	if (itemName == "Hell amethyst") return "sleaze";
+	return "";
+}
+
+// Constant Giant Vein prior (700 gems; Dec 18 Physical skip was option regex, fixed in 07ef5f1).
+float smmDCLGiantVeinGems() { return 700.0; }
 
 // ---------------------------------------------------------------------------
 // Live map cache (scripts/smmCrimboMap.js -> data/smm-crimbo26-map-<id>.txt)
@@ -499,6 +525,123 @@ int smmDCLPileTurnsCache = -1; // worthwhile piles left this run, -1 until count
 boolean smmDCLMapLoaded;
 string smmDCLMapFile() { return "smm-crimbo26-map-" + my_id() + ".txt"; }
 string kSmmDCLInvalidKey = "_smm.crimbo.mapInvalid";
+string kSmmDCLDeferredKey = "_smm.crimbo.mapDeferred"; // epoch|pos:reason|...
+string kSmmDCLUnknownKey = "_smm.crimbo.mapUnknown";   // epoch|pos:failedRev:retryCount|...
+string kSmmDCLMapRevKey = "_smm.crimbo.mapRev";
+string kSmmDCLMapRevEpochKey = "_smm.crimbo.mapRevEpoch";
+
+record SmmDCLUnknownEntry {
+	int failedRev;
+	int retryCount;
+};
+
+int smmDCLMapRevNow() {
+	if (smmDGet(kSmmDCLMapRevEpochKey) != smmDEpoch()) return 0;
+	string raw = smmDGet(kSmmDCLMapRevKey);
+	return raw.is_integer() ? max(0, raw.to_int()) : 0;
+}
+
+string [string] smmDCLDeferredMap() {
+	string [string] out;
+	string raw = smmDGet(kSmmDCLDeferredKey);
+	string prefix = smmDEpoch() + "|";
+	if (!raw.starts_with(prefix)) return out;
+	foreach i, entry in split_string(raw.substring(length(prefix)), "\\|") {
+		if (entry == "") continue;
+		string [int] kv = split_string(entry, ":");
+		if (count(kv) >= 2 && kv[0] != "") out[kv[0]] = kv[1];
+	}
+	return out;
+}
+
+void smmDCLSaveDeferredMap(string [string] m) {
+	if (count(m) == 0) { smmDSet(kSmmDCLDeferredKey, ""); return; }
+	buffer out;
+	out.append(smmDEpoch());
+	foreach pos, reason in m { out.append("|"); out.append(pos); out.append(":"); out.append(reason); }
+	smmDSet(kSmmDCLDeferredKey, out.to_string());
+	smmDCLPileTurnsCache = -1;
+}
+
+void smmDCLDeferPos(string pos, string reason) {
+	if (pos == "") return;
+	string [string] m = smmDCLDeferredMap();
+	m[pos] = reason == "" ? "short" : reason;
+	smmDCLSaveDeferredMap(m);
+}
+
+void smmDCLClearDeferred(string pos) {
+	string [string] m = smmDCLDeferredMap();
+	if (!(m contains pos)) return;
+	remove m[pos];
+	smmDCLSaveDeferredMap(m);
+}
+
+SmmDCLUnknownEntry [string] smmDCLUnknownMap() {
+	SmmDCLUnknownEntry [string] out;
+	string raw = smmDGet(kSmmDCLUnknownKey);
+	string prefix = smmDEpoch() + "|";
+	if (!raw.starts_with(prefix)) return out;
+	foreach i, entry in split_string(raw.substring(length(prefix)), "\\|") {
+		if (entry == "") continue;
+		string [int] kv = split_string(entry, ":");
+		if (count(kv) >= 3 && kv[0] != "" && kv[1].is_integer() && kv[2].is_integer())
+			out[kv[0]] = new SmmDCLUnknownEntry(kv[1].to_int(), kv[2].to_int());
+	}
+	return out;
+}
+
+void smmDCLSaveUnknownMap(SmmDCLUnknownEntry [string] m) {
+	if (count(m) == 0) { smmDSet(kSmmDCLUnknownKey, ""); return; }
+	buffer out;
+	out.append(smmDEpoch());
+	foreach pos, e in m {
+		out.append("|"); out.append(pos);
+		out.append(":"); out.append(e.failedRev.to_string());
+		out.append(":"); out.append(e.retryCount.to_string());
+	}
+	smmDSet(kSmmDCLUnknownKey, out.to_string());
+	smmDCLPileTurnsCache = -1;
+}
+
+void smmDCLMarkUnknown(string pos, int failedRev, int retryCount) {
+	if (pos == "") return;
+	SmmDCLUnknownEntry [string] m = smmDCLUnknownMap();
+	int nextRetry = retryCount;
+	if ((m contains pos) && m[pos].retryCount > nextRetry) nextRetry = m[pos].retryCount;
+	m[pos] = new SmmDCLUnknownEntry(max(0, failedRev), max(0, nextRetry));
+	smmDCLSaveUnknownMap(m);
+}
+
+void smmDCLMarkUnknownRetried(string pos) {
+	if (pos == "") return;
+	SmmDCLUnknownEntry [string] m = smmDCLUnknownMap();
+	if (!(m contains pos)) return;
+	m[pos].retryCount = max(1, m[pos].retryCount + 1);
+	m[pos].failedRev = smmDCLMapRevNow();
+	smmDCLSaveUnknownMap(m);
+}
+
+void smmDCLClearUnknown(string pos) {
+	SmmDCLUnknownEntry [string] m = smmDCLUnknownMap();
+	if (!(m contains pos)) return;
+	remove m[pos];
+	smmDCLSaveUnknownMap(m);
+}
+
+// Single shared executable-target filter used across enumeration, reservation,
+// smmDCLPileTurnsNow, smmDCLCapNow, readiness, execution, and smmDCLDone.
+boolean smmDCLUnknownRetryEligible(SmmDCLUnknownEntry e, int curRev) {
+	return e.retryCount == 0 && curRev > e.failedRev;
+}
+
+boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
+	if (pos == "") return true;
+	if (invalid contains pos) return true;
+	if (deferred contains pos) return true;
+	if (unknowns contains pos) return !smmDCLUnknownRetryEligible(unknowns[pos], curRev);
+	return false;
+}
 
 boolean [string] smmDCLInvalidSet() {
 	boolean [string] dead;
@@ -513,6 +656,8 @@ boolean [string] smmDCLInvalidSet() {
 void smmDCLInvalidatePos(string pos) {
 	if (pos == "") return;
 	if (smmDCLMapCache contains pos) remove smmDCLMapCache[pos];
+	smmDCLClearDeferred(pos);
+	smmDCLClearUnknown(pos);
 	boolean [string] dead = smmDCLInvalidSet();
 	if (dead contains pos) return;
 	dead[pos] = true;
@@ -520,6 +665,7 @@ void smmDCLInvalidatePos(string pos) {
 	out.append(smmDEpoch());
 	foreach p in dead { out.append("|"); out.append(p); }
 	smmDSet(kSmmDCLInvalidKey, out.to_string());
+	smmDCLPileTurnsCache = -1;
 }
 
 void smmDCLApplyInvalidations() {
@@ -618,37 +764,68 @@ string smmDCLPileElement(string title) {
 	return m.find() ? m.group(1).to_lower_case() : "";
 }
 
-float smmDCLPileGems(float distance) {
-	return min(102.0, 0.115 * max(0.0, distance));
+// Empirical quadrant-calibrated pile yield (Workstream B.5):
+// ++ quadrant (x > 0 && y > 0): min(102, round(0.137*d + 4)); others: min(102, round(0.115*d)).
+boolean smmDCLIsPlusPlusQuad(string pos) {
+	string [int] parts = split_string(pos, ",");
+	if (count(parts) != 2 || !parts[0].is_integer() || !parts[1].is_integer()) return false;
+	return parts[0].to_int() > 0 && parts[1].to_int() > 0;
 }
 
-// Unspent piles (and today's Giant Vein unless tried), worth-most first.
-SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues) {
+float smmDCLPileGems(string pos, float distance) {
+	float d = max(0.0, distance);
+	float raw = smmDCLIsPlusPlusQuad(pos) ? (0.137 * d + 4.0) : (0.115 * d);
+	return min(102.0, round(raw).to_float());
+}
+
+float smmDCLPileGems(float distance) {
+	return min(102.0, round(0.115 * max(0.0, distance)).to_float());
+}
+
+// Unspent executable piles (and today's Giant Vein unless tried), filtered by
+// the shared invalid/deferred/unknown policy, worth-most first.
+SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues,
+		boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev) {
 	SmmDCLPile [int] piles;
 	foreach pos, row in rows {
 		if (row.spent || !smmDCLPosOk(pos)) continue;
+		if (smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev)) continue;
 		boolean giant = row.poiKey == "gembonanza";
 		if (giant && giantTried) continue;
 		string elem = giant ? row.element : (row.poiKey == "trial" ? smmDCLPileElement(row.poiTitle) : "");
 		if (elem == "" || !(gemValues contains elem)) continue;
-		float value = smmDCLPileValue(smmDCLPileGems(row.distance), gemValues[elem], 0, 0);
+		float gems = giant ? smmDCLGiantVeinGems() : smmDCLPileGems(pos, row.distance);
+		float value = smmDCLPileValue(gems, gemValues[elem], 0, 0);
 		piles[count(piles)] = new SmmDCLPile(pos, elem, row.distance, giant, value);
 	}
 	sort piles by -(value.value - value.distance / 1000.0); // equal value: nearer first (less resistance)
 	return piles;
 }
 
+SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried, float [string] gemValues) {
+	boolean [string] noInvalid;
+	string [string] noDeferred;
+	SmmDCLUnknownEntry [string] noUnknowns;
+	return smmDCLPilesFrom(rows, giantTried, gemValues, noInvalid, noDeferred, noUnknowns, 0);
+}
+
 SmmDCLPile [int] smmDCLExecutablePiles() {
 	SmmDCLPile [int] none;
 	if (!smmDCLHasLiveMap()) return none;
-	boolean any = false; // no price lookups unless the map has a pile
+	boolean [string] invalid = smmDCLInvalidSet();
+	string [string] deferred = smmDCLDeferredMap();
+	SmmDCLUnknownEntry [string] unknowns = smmDCLUnknownMap();
+	int curRev = smmDCLMapRevNow();
+	boolean any = false; // no price lookups unless the map has an executable pile
 	boolean giantTried = smmDGet(kSmmDCLGiantKey) == "true";
-	foreach pos, row in smmDCLMapRows()
-		if (!row.spent && ((row.poiKey == "gembonanza" && !giantTried) || (row.poiKey == "trial" && smmDCLPileElement(row.poiTitle) != ""))) { any = true; break; }
+	foreach pos, row in smmDCLMapRows() {
+		if (row.spent || !smmDCLPosOk(pos) || smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev)) continue;
+		if ((row.poiKey == "gembonanza" && !giantTried) || (row.poiKey == "trial" && smmDCLPileElement(row.poiTitle) != "")) { any = true; break; }
+	}
 	if (!any) return none;
 	float [string] gemValues;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = smmDCLGemValue(elem);
-	return smmDCLPilesFrom(smmDCLMapRows(), giantTried, gemValues);
+	return smmDCLPilesFrom(smmDCLMapRows(), giantTried, gemValues, invalid, deferred, unknowns, curRev);
 }
 
 // Piles worth an adventure at today's turn value. A Giant Vein counts once.
@@ -1239,9 +1416,12 @@ boolean smmDCLDone() {
 	// vein mined or the last room dropped
 	if (smmDGet(kSmmDCLLeaveKey) != "" && smmDCLBudgetNow() <= 0) return true;
 	if (smmDGet(kSmmDCTrialKey) != "true") return false;
-	int coords = smmDCLMapTargetCount();
-	if (coords <= 0) return false;
 	boolean garboRan = smmDGet(kSmmDCLLeaveKey) != "" || !smmDTaskPending("garbo");
+	int coords = smmDCLMapTargetCount();
+	// Post-garbo with a live map and zero executable targets remaining (e.g.
+	// only deferred or unknown positions left): complete cleanly.
+	if (garboRan && smmDCLHasLiveMap() && coords <= 0) return true;
+	if (coords <= 0) return false;
 	return garboRan && smmDCLBudgetNow() <= 0;
 }
 
@@ -1273,7 +1453,56 @@ int smmDCLMpWanted() {
 
 string smmDCLOutfitDone;
 boolean smmDCLNoHot; // the hot-room outfit fell short of crimboHotMaxHp this run
+
+boolean smmDCLCheckNoRestSpent(string context) {
+	string baseline = smmDGet("_smm.daily.crimboRested");
+	if (baseline != "" && get_property("timesRested") != baseline) {
+		smmDCLStop("free rests changed during " + context + " (" + baseline + " -> " + get_property("timesRested") + ")", true);
+		return false;
+	}
+	return true;
+}
+
+// Renew zero-cost stacking resistance buffs (Elemental Saucesphere +2 all,
+// Scarysauce +2 cold/sleaze, Astral Shell +1 all) using owned-only MP fencing.
+boolean smmDCLRenewResBuffs(string elem) {
+	if (!smmDCLCheckNoRestSpent("buff check")) return false;
+	skill [int] want;
+	want[count(want)] = $skill[Elemental Saucesphere];
+	want[count(want)] = $skill[Astral Shell];
+	if (elem == "cold" || elem == "sleaze") want[count(want)] = $skill[Scarysauce];
+	foreach i, sk in want {
+		if (!have_skill(sk)) continue;
+		effect ef = to_effect(sk);
+		if (ef != $effect[none] && have_effect(ef) > 1) continue;
+		if (!smmSpendLibraryCast(sk)) continue;
+		boolean ok = smmRPUseSkill(1, sk);
+		if (!smmDCLCheckNoRestSpent(sk.to_string())) return false;
+	}
+	return true;
+}
+
+// On-demand Feel Peaceful (0 MP, 20 turns, +2 all resistance, 3/day).
+boolean smmDCLCastFeelPeaceful() {
+	skill fp = "Feel Peaceful".to_skill();
+	if (fp == $skill[none] || !have_skill(fp)) return false;
+	effect ef = to_effect(fp);
+	if (ef != $effect[none] && have_effect(ef) > 0) return true;
+	if (get_property("_feelPeacefulUsed").to_int() >= 3) return false;
+	boolean ok = smmRPUseSkill(1, fp);
+	if (!smmDCLCheckNoRestSpent("Feel Peaceful")) return false;
+	return ok && (ef == $effect[none] || have_effect(ef) > 0);
+}
+
 boolean smmDCLDress(string mode, string elem) {
+	if (mode == "pile") {
+		// Always renew short/expiring buffs BEFORE the smmDCLOutfitDone cache return.
+		if (!smmDCLRenewResBuffs(elem)) return false;
+		if (have_familiar($familiar[Exotic Parrot]) && my_familiar() != $familiar[Exotic Parrot]) {
+			if (!use_familiar($familiar[Exotic Parrot]))
+				smmDLog("crimbo.labyrinth", "NOTE", "could not switch to Exotic Parrot before " + elem + " pile");
+		}
+	}
 	string key = mode + ":" + elem;
 	if (smmDCLOutfitDone == key) return true;
 	string spec = mode == "pile"
@@ -1360,31 +1589,67 @@ int smmDCLPileNeed(string page) {
 	matcher m = create_matcher("(?i)\\(requires ([0-9]+) [a-z]+ resistance\\)", page);
 	return m.find() ? m.group(1).to_int() : 0;
 }
-// Picks up one gem pile or mines the Giant Vein (#374). False when nothing
-// was taken (another player got there first, or no option matched).
-boolean smmDCLPickPile(SmmDCLPile pile) {
+
+// Positive already-looted text matcher (unpopulated until PR 1a Day-1
+// fingerprints define the exact already-looted page text).
+boolean smmDCLConfirmedSpentPage(string page) {
+	return false;
+}
+
+// Compact page fingerprint (<= 120 char snippet) for non-collected pile skips.
+string smmDCLPileFingerprint(string page, boolean opened, int choiceId, string optsText, int need, float have, float distance) {
+	string snippet = "";
+	matcher reqM = create_matcher("(?i)([^<>\\r\\n]{0,60}requires[^<>\\r\\n]{0,60})", page);
+	if (reqM.find()) snippet = reqM.group(1);
+	else {
+		matcher titleM = create_matcher("(?is)<b[^>]*>([^<]{1,120})</b>", page);
+		if (titleM.find()) snippet = titleM.group(1);
+	}
+	snippet = replace_all(create_matcher("[\\t\\r\\n]+", snippet), " ");
+	snippet = replace_all(create_matcher("^\\s+|\\s+$", snippet), "");
+	string cleanOpts = replace_all(create_matcher("^\\s+|\\s+$", optsText), "");
+	if (length(snippet) > 120) snippet = substring(snippet, 0, 120);
+	return "choice=" + choiceId + " opened=" + opened + " opts=[" + cleanOpts + "] need=" + need
+		+ " have=" + have.to_int() + " dist=" + distance.to_int() + " fam=" + my_familiar()
+		+ (snippet != "" ? " text=\"" + snippet + "\"" : "");
+}
+
+// Centralized 5-state pile outcome classification (Workstream B.1).
+// Combat/choice/Beaten-Up/low-HP soft-stop ("unsafe") takes precedence over
+// ordinary deferral.
+string smmDCLClassifyPile(string page, boolean opened, int choiceId, string optsText,
+		int need, float have, int acquiredCount, int curRound, boolean beatenUp, int hp, int hpFloor) {
+	if (curRound != 0 || beatenUp || (hpFloor > 0 && hp < hpFloor)) return "unsafe";
+	if (acquiredCount > 0) return "collected";
+	if (need > 0 && have < need) return "resistance_short";
+	if (opened && choiceId == 1652 && need > 0 && !create_matcher("(?i)\\bpick them up\\b", optsText).find())
+		return "resistance_short";
+	if (smmDCLConfirmedSpentPage(page)) return "confirmed_spent";
+	return "unknown";
+}
+
+// Picks up one gem pile or mines the Giant Vein (#374, Workstream B.1/B.2).
+// Returns outcome: collected | resistance_short | confirmed_spent | unsafe | unknown.
+string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("pile", pile.pos, "", pile.element);
 	string first = visit_url("crimbo26.php?action=poi&pos=" + pile.pos, false);
 	boolean picked = false;
 	boolean opened = handling_choice();
+	int choiceId = opened ? last_choice() : 0;
 	string page = "";
-	// the page states the requirement, e.g. "(requires 43 hot resistance)" at
-	// distance 846 (2026-12-18); short of it, KoL offers no pick-up option
+	buffer optsBuf;
+	if (opened) {
+		foreach option, text in available_choice_options() optsBuf.append(" " + option + "=" + text);
+	}
+	string optsText = optsBuf.to_string();
+	// Unconditional parse of resistance need regardless of opened state.
 	int need = smmDCLPileNeed(first);
 	float have = numeric_modifier(pile.element + " Resistance");
-	boolean short = opened && need > 0 && have < need;
-	if (short) {
-		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
-		smmDLog("crimbo.labyrinth", "NOTE", "the " + (pile.giant ? "Giant Vein" : pile.element + " pile") + " at " + pile.pos + " needs " + need + " " + pile.element + " resistance, the outfit has " + have.to_int());
-		if (!(smmDCLPileShort contains shortKey) || pile.distance < smmDCLPileShort[shortKey]) smmDCLPileShort[shortKey] = pile.distance;
-	} else if (opened) {
-		if (pile.giant) {
-			buffer opts;
-			foreach option, text in available_choice_options() opts.append(" " + option + "=" + text);
-			smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options:" + opts.to_string());
-		}
+	turn.elemRes = have.to_int();
+	if (opened && !(need > 0 && have < need)) {
+		if (pile.giant) smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options:" + optsText);
 		foreach option, text in available_choice_options() {
 			if (!create_matcher(pile.giant ? "(?i)\\b(take a bunch|mine)\\b" : "(?i)\\bpick them up\\b", text).find()) continue;
 			page = run_choice(option);
@@ -1395,24 +1660,48 @@ boolean smmDCLPickPile(SmmDCLPile pile) {
 	smmDCLLeave();
 	smmDCLCount(before);
 	smmDSet(kSmmDCLPileSpentKey, (smmDCLPileSpent() + max(0, my_turncount() - before)).to_string());
-	// once a day: tried once it opened (whatever its options) or spent a turn;
-	// three stale coordinates in a run also end the day's tries
-	// a Giant Vein the outfit is short for is neither the day's try nor a miss
-	boolean tried = picked || (opened && !short) || my_turncount() > before;
-	if (pile.giant && !short && !tried) smmDCLGiantMisses += 1;
-	if (pile.giant && !short && (tried || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
-	// gone either way; the Giant Veins count once, when the day's try is over
-	if (smmDCLPileTurnsCache > 0 && (!pile.giant || smmDGet(kSmmDCLGiantKey) == "true")) smmDCLPileTurnsCache -= 1;
+	int [string] got = smmDCLAcquired(page);
+	int acquiredCount = 0;
+	foreach name, qty in got acquiredCount += qty;
+	string outcome = smmDCLClassifyPile(first + "\n" + page, opened, choiceId, optsText, need, have,
+		picked ? acquiredCount : 0, current_round(), have_effect($effect[Beaten Up]) > 0, my_hp(), hpFloor);
+	boolean isShort = outcome == "resistance_short";
+	if (isShort) {
+		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
+		smmDLog("crimbo.labyrinth", "NOTE", "the " + (pile.giant ? "Giant Vein" : pile.element + " pile") + " at " + pile.pos + " needs " + need + " " + pile.element + " resistance, the outfit has " + have.to_int());
+		if (!(smmDCLPileShort contains shortKey) || pile.distance < smmDCLPileShort[shortKey]) smmDCLPileShort[shortKey] = pile.distance;
+	}
+	// once a day: tried once it collected or opened without shortfall or spent a turn;
+	// three stale coordinates in a run also end the day's tries.
+	boolean tried = outcome == "collected" || (opened && !isShort) || my_turncount() > before;
+	if (pile.giant && !isShort && !tried) smmDCLGiantMisses += 1;
+	if (pile.giant && !isShort && (tried || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
 	turn.room = get_property("lastAdventureTrail");
-	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
+	turn.items = smmDCLAcquiredText(got);
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
-	if (!picked) turn.kind = "skip";
+	if (outcome != "collected") turn.kind = "skip";
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pile.pos, turn);
-	if (smmDCLMapCache contains pile.pos) smmDCLMapCache[pile.pos].spent = true;
-	smmDLog("crimbo.labyrinth", "NOTE", (picked ? "took the " : "nothing to take at the ") + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
-		+ " at " + pile.pos + " (distance " + pile.distance.to_int() + ")" + (picked ? ": " + turn.items : ""));
-	return picked;
+	if (outcome == "collected" || outcome == "confirmed_spent") {
+		if (smmDCLMapCache contains pile.pos) smmDCLMapCache[pile.pos].spent = true;
+		smmDCLInvalidatePos(pile.pos);
+	} else if (outcome == "resistance_short") {
+		smmDCLDeferPos(pile.pos, need > 0 ? need.to_string() : "short");
+	} else {
+		smmDCLMarkUnknown(pile.pos, smmDCLMapRevNow(), 0);
+	}
+	if (outcome == "collected") {
+		smmDLog("crimbo.labyrinth", "NOTE", "took the " + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
+			+ " at " + pile.pos + " (distance " + pile.distance.to_int() + "): " + turn.items);
+	} else {
+		smmDLog("crimbo.labyrinth", "NOTE", "pile outcome=" + outcome + " at " + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
+			+ " " + pile.pos + " (" + smmDCLPileFingerprint(first, opened, choiceId, optsText, need, have, pile.distance) + ")");
+	}
+	return outcome;
+}
+
+boolean smmDCLPickPile(SmmDCLPile pile) {
+	return smmDCLPickPileOutcome(pile, smmDSettingInt("crimboHpFloor")) == "collected";
 }
 
 // One fight. False when the labyrinth stopped.
@@ -1499,7 +1788,8 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	float realized = max(0, turn.meat).to_float();
 	foreach itemName, qty in acquired {
 		if (itemName == "Crimbonium pickaxe") continue;
-		realized += qty * smmDCValue(smmDCItem(itemName));
+		string gemElem = smmDCLGemNameToElement(itemName);
+		realized += qty * (gemElem != "" ? smmDCLGemValue(gemElem) : smmDCValue(smmDCItem(itemName)));
 	}
 	turn.realizedValue = realized;
 	string trail = get_property("lastAdventureTrail");
@@ -1588,6 +1878,18 @@ void smmDCLabyrinth() {
 		smmDCLStop("a fight or choice was already open", true);
 		return;
 	}
+	if (smmDCapacityLocked()) {
+		smmDCLStop("temporary liver-capacity gear / Stooper lock active before overdrink", true);
+		return;
+	}
+	familiar prevFam = my_familiar();
+	item prevFamEq = familiar_equipped_equipment(prevFam);
+	boolean checkpointOk = cli_execute("checkpoint");
+	if (!checkpointOk) {
+		smmDCLStop("could not save checkpoint outfit before crimbo.labyrinth", true);
+		return;
+	}
+	try {
 	string epoch = smmDEpoch();
 	smmDCLRefreshMap(false);
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
@@ -1597,6 +1899,8 @@ void smmDCLabyrinth() {
 	int hpFloor = smmDSettingInt("crimboHpFloor");
 	clear(smmDCLPileShort);
 	smmDCLGiantMisses = 0;
+	SmmDCLUnknownEntry [string] unknownsBefore = smmDCLUnknownMap();
+	int curRev = smmDCLMapRevNow();
 	SmmDCLPile [int] piles = smmDCLExecutablePiles();
 	if (smmDCLHasLiveMap()) smmDCLPileTurnsCache = smmDCLWorthPiles(piles, pileFloor);
 	foreach i, pile in piles {
@@ -1607,26 +1911,37 @@ void smmDCLabyrinth() {
 		}
 		if (pile.value < pileFloor || smmDCLBudgetNow() <= 0) break;
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
-		// farther piles need more resistance: skip those past one the outfit fell
-		// short of, and drop them for the day so the cap and done-test agree
+		// farther piles need more resistance: defer (do not permanently invalidate!)
+		// those past one the outfit fell short of this pass.
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
 		if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
-			smmDCLInvalidatePos(pile.pos);
+			smmDCLDeferPos(pile.pos, "short");
 			continue;
+		}
+		// Mark eligible unknown retry BEFORE visiting so crash/interrupt never loops.
+		if ((unknownsBefore contains pile.pos) && smmDCLUnknownRetryEligible(unknownsBefore[pile.pos], curRev)) {
+			smmDCLMarkUnknownRetried(pile.pos);
 		}
 		// a Giant Vein asks for no resistance ("Take a Bunch", 2026-12-18)
 		if (!pile.giant && !smmDCLDress("pile", pile.element)) // first: the outfit changes maximum HP
 			smmDLog("crimbo.labyrinth", "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
-		if (have_effect($effect[Beaten Up]) > 0 || my_maxhp() < hpFloor) {
-			smmDCLStop("Beaten Up or maximum HP " + my_maxhp() + " under crimboHpFloor before a gem pile", true);
+		if (!smmDCLCheckNoRestSpent("pile dress")) return;
+		if (have_effect($effect[Beaten Up]) > 0) {
+			smmDCLStop("Beaten Up before a gem pile", true);
 			return;
+		}
+		if (my_maxhp() < hpFloor) {
+			smmDCLDeferPos(pile.pos, "hp");
+			smmDLog("crimbo.labyrinth", "NOTE", "deferred " + pile.pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
+			continue;
 		}
 		if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
 			smmDCLStop("HP recovery before a gem pile failed (" + my_hp() + " HP)", true);
 			return;
 		}
-		smmDCLPickPile(pile);
-		smmDCLInvalidatePos(pile.pos);
+		if (!smmDCLCheckNoRestSpent("pile HP restore")) return;
+		string outcome = smmDCLPickPileOutcome(pile, hpFloor);
+		if (!smmDCLCheckNoRestSpent("pile pickup")) return;
 		if (current_round() != 0 || handling_choice()) {
 			smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true);
 			return;
@@ -1634,6 +1949,27 @@ void smmDCLabyrinth() {
 		if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) {
 			smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true);
 			return;
+		}
+		// On-demand Feel Peaceful (+2 all res, 0 MP, 20t): if this pile was
+		// resistance-short by only 1..2, cast Feel Peaceful and retry once!
+		if (outcome == "resistance_short" && !pile.giant && smmDCLBudgetNow() > 0) {
+			string defReason = smmDCLDeferredMap()[pile.pos];
+			int needVal = defReason.is_integer() ? defReason.to_int() : 0;
+			int haveNow = numeric_modifier(pile.element + " Resistance").to_int();
+			if (needVal > 0 && needVal - haveNow >= 1 && needVal - haveNow <= 2 && smmDCLCastFeelPeaceful()) {
+				smmDCLClearDeferred(pile.pos);
+				remove smmDCLPileShort[shortKey];
+				string retryOut = smmDCLPickPileOutcome(pile, hpFloor);
+				if (!smmDCLCheckNoRestSpent("Feel Peaceful pile retry")) return;
+				if (current_round() != 0 || handling_choice()) {
+					smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true);
+					return;
+				}
+				if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) {
+					smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true);
+					return;
+				}
+			}
 		}
 	}
 	smmDCLPileTurnsCache = -1; // recount once: the map may have run out of Giant Veins early
@@ -1695,4 +2031,21 @@ void smmDCLabyrinth() {
 		smmDCLPool();
 	}
 	smmDLog(task, "NOTE", "labyrinth turns today: " + smmDCLSpent());
+	} finally {
+		smmDCLOutfitDone = "";
+		if (current_round() == 0 && !handling_choice() && !smmDCapacityLocked()) {
+			boolean restoreOk = true;
+			if (my_familiar() != prevFam && !use_familiar(prevFam)) restoreOk = false;
+			if (prevFamEq != $item[none] && familiar_equipped_equipment(my_familiar()) != prevFamEq && !equip($slot[familiar], prevFamEq)) restoreOk = false;
+			if (!outfit("checkpoint")) restoreOk = false;
+			if (!restoreOk) {
+				string msg = "crimbo.labyrinth failed to restore checkpoint outfit/familiar";
+				smmDLog(task, "FAIL", msg);
+				if (smmDTaskProblem == "") smmDTaskProblem = msg;
+				if (smmDStopRun == "") smmDStopRun = msg;
+			}
+		} else {
+			smmDLog(task, "NOTE", "skipped checkpoint/familiar restore (combat/choice open or capacity lock active)");
+		}
+	}
 }

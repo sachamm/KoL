@@ -491,19 +491,125 @@ string [int] smmDCItemNames() {
 }
 
 // ---------------------------------------------------------------------------
+// Labyrinth-only bait-robust valuation (Workstream A.1; isolated from
+// SmmDCMarket, smmDCValue, smmDCListPrice, smmDCShop, and smmDCStore).
+
+record SmmDCSale {
+	float price;
+	int qty;
+};
+
+// Brace-depth JSON sales parser walking `"sales":[...]` object boundaries with
+// quote/escape tracking, handling nested `"unitPrice":{"__decimal__":"..."}`
+// and arbitrary key order (max 20 newest-first rows, skipping malformed rows).
+SmmDCSale [int] smmDCParseSales(string text) {
+	SmmDCSale [int] out;
+	if (text == "") return out;
+	matcher startM = create_matcher("\"sales\"\\s*:\\s*\\[", text);
+	if (!startM.find()) return out;
+	int pos = startM.end();
+	int len = length(text);
+	int depth = 0;
+	int objStart = -1;
+	boolean inStr = false;
+	boolean esc = false;
+	for (int i = pos; i < len && count(out) < 20; i++) {
+		string ch = char_at(text, i);
+		if (inStr) {
+			if (esc) { esc = false; continue; }
+			if (ch == "\\") { esc = true; continue; }
+			if (ch == "\"") inStr = false;
+			continue;
+		}
+		if (ch == "\"") { inStr = true; continue; }
+		if (ch == "]" && depth == 0) break;
+		if (ch == "{") {
+			if (depth == 0) objStart = i;
+			depth += 1;
+		} else if (ch == "}") {
+			depth -= 1;
+			if (depth < 0) break;
+			if (depth == 0 && objStart >= 0) {
+				string obj = substring(text, objStart, i + 1);
+				objStart = -1;
+				float price = 0.0;
+				matcher upDec = create_matcher("\"unitPrice\"\\s*:\\s*\\{\\s*\"__decimal__\"\\s*:\\s*\"([0-9]+(?:\\.[0-9]+)?)\"", obj);
+				if (upDec.find()) price = upDec.group(1).to_float();
+				else {
+					matcher upNum = create_matcher("\"unitPrice\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*[,}]", obj);
+					if (upNum.find()) price = upNum.group(1).to_float();
+				}
+				int qty = 0;
+				matcher qm = create_matcher("\"quantity\"\\s*:\\s*([0-9]+)\\b", obj);
+				if (qm.find()) qty = qm.group(1).to_int();
+				if (price > 0.0 && qty > 0) out[count(out)] = new SmmDCSale(price, qty);
+			}
+		}
+	}
+	return out;
+}
+
+// Quantity-weighted median filtering single-unit bait listings (qty == 1 at
+// < 25% of refPrice or at/below mallMin when refPrice > 1.5 * mallMin).
+// Returns 0.0 when empty or all sales are filtered out.
+float smmDCBaitRobustMedian(SmmDCSale [int] sales, float refPrice, int autosell) {
+	if (count(sales) == 0) return 0.0;
+	int mallMin = max(100, 2 * max(0, autosell));
+	SmmDCSale [int] kept;
+	int totalQty = 0;
+	foreach i, s in sales {
+		if (s.price <= 0.0 || s.qty <= 0) continue;
+		boolean bait = s.qty == 1 && (
+			(refPrice > 0.0 && s.price < 0.25 * refPrice)
+			|| (refPrice > mallMin * 1.5 && s.price <= mallMin));
+		if (bait) continue;
+		kept[count(kept)] = new SmmDCSale(s.price, s.qty);
+		totalQty += s.qty;
+	}
+	if (count(kept) == 0 || totalQty <= 0) return 0.0;
+	sort kept by value.price;
+	int target = (totalQty + 1) / 2;
+	int cum = 0;
+	foreach i, s in kept {
+		cum += s.qty;
+		if (cum >= target) return s.price;
+	}
+	return kept[count(kept) - 1].price;
+}
+
+// Labyrinth-only conservative 70% valuation using bait-robust weighted median.
+// Keeps SmmDCMarket / smmDCValue / smmDCListPrice / smmDCStore untouched.
+float smmDCLabyrinthRuleValue(string pgResponse, int id, int autosell, int liveMall) {
+	SmmDCMarket market = smmDCParseMarket(pgResponse, id);
+	float refPrice = market.lastDay > 0.0 ? market.lastDay : market.overall;
+	float day = refPrice;
+	if (day > 0.0 && liveMall > 0 && liveMall < 0.70 * day) day = liveMall;
+	float wmed = smmDCBaitRobustMedian(smmDCParseSales(pgResponse), refPrice, autosell);
+	float low = day;
+	if (wmed > 0.0 && (low <= 0.0 || wmed < low)) low = wmed;
+	if (low > 0.0 && liveMall > 0 && liveMall < low) low = liveMall;
+	return 0.7 * max(0.0, low);
+}
+
+// ---------------------------------------------------------------------------
 // Market reads
 
 SmmDCMarket [item] smmDCMarkets;
 float [item] smmDCValues;
 SmmDCMarket smmDCMarket(item it) {
-	if (!(smmDCMarkets contains it)) smmDCMarkets[it] = smmDCParseMarket(smmPricegunResponse(it), it.to_int());
-	return smmDCMarkets[it];
+	if (smmDCMarkets contains it) return smmDCMarkets[it];
+	SmmDCMarket m = smmDCParseMarket(smmPricegunResponse(it), it.to_int());
+	if (!smmPricegunSkipMemo()) smmDCMarkets[it] = m;
+	return m;
 }
 float smmDCValue(item it) {
 	if (it == $item[none] || !it.tradeable) return 0;
-	if (!(smmDCValues contains it))
-		smmDCValues[it] = smmDCRuleValueWithMall(smmDCMarket(it), it.name == "Crimbonium pickaxe", mall_price(it));
-	return smmDCValues[it];
+	if (smmDCValues contains it) return smmDCValues[it];
+	SmmDCMarket m = smmDCMarket(it);
+	boolean skipMemo = smmPricegunSkipMemo();
+	float v = smmDCRuleValueWithMall(m, it.name == "Crimbonium pickaxe", mall_price(it));
+	if (!skipMemo) smmDCValues[it] = v;
+	return v;
 }
 int smmDCCap(item it, boolean storeMade) {
 	boolean early = smmDSettingBool("crimboEarlyLiquidity") && smmDCEarlyLiquidityDateOk(smmGameDate());

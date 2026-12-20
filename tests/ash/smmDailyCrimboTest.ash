@@ -159,7 +159,7 @@ void main() {
 	check(smmDCLNeedsFullHp("physical", "aqm") && smmDCLNeedsFullHp("physical", "nzm") && !smmDCLNeedsFullHp("physical", "tqu") && smmDCLNeedsFullHp("hot", "tqu"), "full HP required for A/N (Init:10000) and elemental rooms");
 	check(!smmDCLHpSafe("hot", 2000, 2000, 10000, 3200, 1600, true) && smmDCLHpSafe("hot", 10000, 10000, 10000, 3200, 1600, true) && smmDCLHpSafe("physical", 2000, 2000, 10000, 3200, 1600, true) && !smmDCLHpSafe("physical", 2000, 1900, 10000, 3200, 1600, true), "low-maxHP hot rooms rejected; A/N physical rooms require full HP");
 	check(smmDCLVeinValue(5.0, 2000.0) == 10000.0 && smmDCLPileValue(8.0, 2000.0, 500.0, 0.0) == 15500.0, "vein & pile EV");
-	check(smmDCLPileRequiredRes(45.0, 0) == 3 && smmDCLPileRequiredRes(46.0, 0) == 4 && smmDCLPileRequiredRes(45.0, 7) == 7, "pile required res = ceil(d/15) or page override");
+	check(smmDCLPileRequiredRes(45.0, 0) == 3 && smmDCLPileRequiredRes(46.0, 0) == 3 && smmDCLPileRequiredRes(846.0, 0) == 43 && smmDCLPileRequiredRes(45.0, 7) == 7, "pile required res = ceil(d/20) or page override");
 	check(smmDCLMoundValue(6000.0, 200.0, false) == 6000.0 && smmDCLMoundValue(6000.0, 200.0, true) == 18000.0, "mound EV with/without meat scaling");
 	check(smmDCLSoberValue(4.0, 2500.0, 3000.0) == 7000.0, "sober demon EV");
 	check(smmDCLLocketRoomScore("ttq", "t") == 2.0 / 3.0 && smmDCLLocketRoomScore("abc", "ab") == 2.0 / 3.0 && smmDCLLocketRoomScore("xyz", "ab") == 0.0, "locket room score weights repeated letters by 1/3 per slot");
@@ -237,7 +237,8 @@ void main() {
 	smmDSet(kSmmDCLInvalidKey, "");
 	// gem piles and the Giant Vein (#374)
 	check(smmDCLPileElement("A Pile of Hot Gems") == "hot" && smmDCLPileElement("A Pile of Sleaze Gems") == "sleaze" && smmDCLPileElement("A Gem Vein") == "", "pile element from its title");
-	check(smmDCLPileGems(880) > 101.19 && smmDCLPileGems(880) < 101.21 && smmDCLPileGems(2000) == 102.0 && smmDCLPileGems(-5) == 0.0, "pile gems: 0.115 a square of distance, at most 102");
+	check(smmDCLPileGems(880) == 101.0 && smmDCLPileGems("500,500", 707.1) == 101.0 && smmDCLPileGems("500,-500", 707.1) == 81.0 && smmDCLPileGems(2000) == 102.0 && smmDCLPileGems(-5) == 0.0, "pile gems: quadrant-calibrated rounded yield, at most 102");
+	check(smmDCLGiantVeinGems() == 700.0, "Giant Vein constant prior is 700 gems");
 	SmmDCLMapRow [string] pileRows;
 	pileRows["800,0"] = new SmmDCLMapRow(6, 800, 0, 800.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
 	pileRows["100,0"] = new SmmDCLMapRow(7, 100, 0, 100.0, "cold", "abc", "The Abc", "trial", "A Pile of Cold Gems", false, false, false);
@@ -359,6 +360,107 @@ void main() {
 	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "off" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "legacy smm.daily.task.crimbo.shop=off opt-out carries over to split shop tasks");
 	smmDSet("smm.daily.task.crimbo.shop.early", "on");
 	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "on" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "explicit split task mode overrides legacy crimbo.shop fallback");
+
+	// PR 1a Workstream A.1: brace-depth sales parser, bait-robust weighted median,
+	// and complete golden store/shop isolation.
+	string reorderedSales = "{\"itemId\":1,\"value\":{\"__decimal__\":\"3000\"},\"history\":[{\"date\":\"2026-12-19\",\"volume\":5661,\"price\":{\"__decimal__\":\"3120\"}}],\"sales\":["
+		+ "{\"quantity\":1,\"buyer\":\"a\\\"b\\\\c\",\"unitPrice\":{\"__decimal__\":\"100\"}},"
+		+ "{\"unitPrice\":{\"__decimal__\":\"100\"},\"quantity\":1},"
+		+ "{\"quantity\":618,\"unitPrice\":{\"__decimal__\":\"3330\"}},"
+		+ "{\"quantity\":100,\"unitPrice\":{\"__decimal__\":\"3330\"}},"
+		+ "{\"quantity\":4926,\"unitPrice\":{\"__decimal__\":\"3111\"}},"
+		+ "{\"quantity\":0,\"unitPrice\":{\"__decimal__\":\"9999\"}}"
+		+ "]}";
+	SmmDCSale [int] parsedDiamond = smmDCParseSales(reorderedSales);
+	check(count(parsedDiamond) == 5 && parsedDiamond[0].qty == 1 && parsedDiamond[4].price == 3111.0 && parsedDiamond[4].qty == 4926, "smmDCParseSales handles reordered keys, escaped quotes, nested __decimal__, and skips qty=0");
+	check(smmDCBaitRobustMedian(parsedDiamond, 3120.0, 10) == 3111.0, "Hell diamond bait-robust weighted median = 3,111");
+	// Golden store isolation: SmmDCMarket.median stays unweighted (100/100/3111/3330/3330 -> 3111 here; test 17x1@100 + 3 real where unweighted=100!)
+	SmmDCSale [int] diamond17;
+	for (int k = 0; k < 17; k++) diamond17[count(diamond17)] = new SmmDCSale(100.0, 1);
+	diamond17[count(diamond17)] = new SmmDCSale(3330.0, 618);
+	diamond17[count(diamond17)] = new SmmDCSale(3330.0, 100);
+	diamond17[count(diamond17)] = new SmmDCSale(3111.0, 4926);
+	check(smmDCBaitRobustMedian(diamond17, 3120.0, 10) == 3111.0, "Hell diamond with 17x1@100 bait -> 3,111");
+	SmmDCSale [int] pudding17;
+	for (int k = 0; k < 17; k++) pudding17[count(pudding17)] = new SmmDCSale(111.0, 1);
+	pudding17[count(pudding17)] = new SmmDCSale(87995.0, 2);
+	pudding17[count(pudding17)] = new SmmDCSale(94888.0, 1);
+	pudding17[count(pudding17)] = new SmmDCSale(95000.0, 5);
+	check(smmDCBaitRobustMedian(pudding17, 94000.0, 50) == 95000.0, "Lilith's pudding with 17x1@111 bait -> 95,000");
+	SmmDCSale [int] milk17;
+	for (int k = 0; k < 17; k++) milk17[count(milk17)] = new SmmDCSale(100.0, 1);
+	milk17[count(milk17)] = new SmmDCSale(420.0, 2);
+	milk17[count(milk17)] = new SmmDCSale(500.0, 2);
+	milk17[count(milk17)] = new SmmDCSale(420.0, 2);
+	check(smmDCBaitRobustMedian(milk17, 302.75, 36) == 420.0, "milk of magnesium with 17x1@100 bait -> 420");
+	SmmDCSale [int] allBait;
+	allBait[0] = new SmmDCSale(100.0, 1); allBait[1] = new SmmDCSale(100.0, 1);
+	check(smmDCBaitRobustMedian(allBait, 3000.0, 10) == 0.0, "all-bait sales returns 0.0 so caller falls back to refPrice");
+	check(smmDCBaitRobustMedian(milk17, 0.0, 36) == 100.0, "refPrice == 0 uses plain quantity-weighted median");
+	SmmDCSale [int] qty2Bait;
+	qty2Bait[0] = new SmmDCSale(100.0, 2); qty2Bait[1] = new SmmDCSale(5000.0, 1);
+	check(smmDCBaitRobustMedian(qty2Bait, 5000.0, 10) == 100.0, "qty == 2 low sale is never falsely filtered as single-unit bait");
+	// Golden store/shop isolation: identical bait JSON keeps SmmDCMarket.median & smmDCListPrice untouched while labyrinth valuation uses 3,111!
+	buffer baitJsonBuf;
+	baitJsonBuf.append("{\"itemId\":999,\"value\":{\"__decimal__\":\"3100\"},\"history\":[{\"date\":\"2026-12-19\",\"volume\":5661,\"price\":{\"__decimal__\":\"3120\"}}],\"sales\":[");
+	for (int k = 0; k < 17; k++) baitJsonBuf.append("{\"unitPrice\":{\"__decimal__\":\"100\"},\"quantity\":1},");
+	baitJsonBuf.append("{\"unitPrice\":{\"__decimal__\":\"3330\"},\"quantity\":618},{\"unitPrice\":{\"__decimal__\":\"3330\"},\"quantity\":100},{\"unitPrice\":{\"__decimal__\":\"3111\"},\"quantity\":4926}]}");
+	string baitJson = baitJsonBuf.to_string();
+	SmmDCMarket goldenMkt = smmDCParseMarket(baitJson, 999);
+	check(goldenMkt.median == 100.0 && smmDCListPrice(goldenMkt, 0) == 100 && smmDCRuleValueWithMall(goldenMkt, false, 3150) == 70.0,
+		"golden store isolation: smmDCParseMarket/smmDCListPrice/smmDCRuleValueWithMall remain bit-for-bit unchanged");
+	check(round(smmDCLabyrinthRuleValue(baitJson, 999, 10, 3150)) == 2178,
+		"labyrinth-only valuation recovers 0.7 * 3111 = 2177.7 while store pricing is untouched");
+
+	// PR 1a Workstream B.1/B.2: 5-state pile classification, reversible deferral,
+	// mapUnknown retry-after-mapRev, and post-garbo deferred/unknown-only termination.
+	check(smmDCLClassifyPile("ok", true, 1652, "1=Pick them Up", 0, 10.0, 50, 0, false, 3000, 1600) == "collected", "classify collected requires verified acquiredCount > 0");
+	check(smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 0, false, 3000, 1600) == "resistance_short", "classify resistance_short unconditionally even when opened=false");
+	check(smmDCLClassifyPile("(requires 43 hot resistance)", true, 1652, "2=Leave", 43, 45.0, 0, 0, false, 3000, 1600) == "resistance_short", "classify resistance_short when choice 1652 omits Pick them Up");
+	check(smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 3000, 1600) == "unknown", "empty page classifies as unknown (not confirmed_spent)");
+	check(smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 1, false, 3000, 1600) == "unsafe", "open combat takes soft-stop precedence over resistance_short");
+	check(smmDCLClassifyPile("(requires 43 hot resistance)", false, 0, "", 43, 38.0, 0, 0, true, 3000, 1600) == "unsafe", "Beaten Up takes soft-stop precedence over resistance_short");
+	check(smmDCLClassifyPile("", false, 0, "", 0, 30.0, 0, 0, false, 1000, 1600) == "unsafe", "HP below hpFloor classifies as unsafe");
+	check(!smmDCLConfirmedSpentPage("anything"), "confirmed_spent matcher stays false until Day-1 fingerprints define positive text");
+
+	// mapDeferred & mapUnknown shared filter + 1-retry-after-mapRev + deferred-only termination
+	smmDTestMode = true;
+	clear(smmDTestProps);
+	smmDSet(kSmmDCTrialKey, "true");
+	smmDSet(kSmmDCLMapRevEpochKey, smmDEpoch());
+	smmDSet(kSmmDCLMapRevKey, "1");
+	smmDCLMapLoaded = true;
+	clear(smmDCLMapCache);
+	smmDCLMapCache["800,0"] = new SmmDCLMapRow(1, 800, 0, 800.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
+	smmDCLMapCache["810,0"] = new SmmDCLMapRow(2, 810, 0, 810.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
+	smmDCLDeferPos("800,0", "43");
+	smmDCLMarkUnknown("810,0", 1, 0);
+	SmmDCLPile [int] exclPiles = smmDCLPilesFrom(smmDCLMapCache, true, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow());
+	check(count(exclPiles) == 0, "deferred and same-rev unknown positions excluded from executable piles");
+	// Unchanged mapRev (failed refresh) keeps 810,0 excluded
+	check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 1), "unchanged mapRev keeps unknown excluded");
+	// Fresh map write advances mapRev 1 -> 2: 810,0 becomes eligible for its single retry
+	smmDSet(kSmmDCLMapRevKey, "2");
+	check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "advancing mapRev allows one retry of unknown position");
+	// Marking retried BEFORE visiting sets retryCount=1; rev 3 must NOT retry again!
+	smmDCLMarkUnknownRetried("810,0");
+	smmDSet(kSmmDCLMapRevKey, "3");
+	check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 3), "after 1 retry, further mapRev advances never retry again");
+	// Post-garbo with live map and only deferred/unknown targets left: smmDCLDone() returns true!
+	smmDCLGemValues["hot"] = 1500.0;
+	smmDCLPileTurnsCache = -1;
+	smmDSet("_smm.daily.done.garbo", smmDEpoch());
+	check(smmDCLMapTargetCount() == 0 && smmDCLDone(), "post-garbo live map with only deferred/unknown targets completes cleanly");
+	// Capacity lock & finish-status protocol unit checks
+	check(smmDCapacityLockedFrom(smmDEpoch(), smmDEpoch(), 20, 20) && !smmDCapacityLockedFrom(smmDEpoch(), smmDEpoch(), 21, 20), "capacity lock holds at equality (<= limit) and clears once strictly overdrunk");
+	check(smmDCapacityLockAllowsTask("diet.finish") && smmDCapacityLockAllowsTask("close.report") && !smmDCapacityLockAllowsTask("goodnight") && !smmDCapacityLockAllowsTask("crimbo.labyrinth"), "capacity lock blocks outfit-changing workers while permitting diet.finish and close.report");
+	check(smmDTParseFinishStatus("tok1|ok", "tok1") == "ok" && smmDTParseFinishStatus("tok1|need_spend_down", "tok1") == "need_spend_down"
+		&& smmDTParseFinishStatus("tok1|failed:no_overdrink", "tok1") == "failed:no_overdrink"
+		&& smmDTParseFinishStatus("tok0|ok", "tok1").starts_with("failed:")
+		&& smmDTParseFinishStatus("", "tok1").starts_with("failed:")
+		&& smmDTParseFinishStatus("tok1|garbage", "tok1").starts_with("failed:"),
+		"smmDTParseFinishStatus accepts valid matched statuses and fails closed on stale/missing/malformed tokens");
+	clear(smmDCLGemValues);
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

@@ -15,6 +15,9 @@ import <smmDailyHalloween.ash>
 import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
 
+boolean smmDTPricegunSettings =
+	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
+
 // ---------------------------------------------------------------------------
 // Phase 0: open the day
 
@@ -238,6 +241,7 @@ string smmDTDietReady() {
 }
 
 void smmDTDiet() {
+	smmPricegunFlush();
 	boolean unused = smmDCommand(smmDTDietRun("execute fillBase"));
 }
 
@@ -251,6 +255,7 @@ string smmDTDietPreGarboReady() {
 }
 
 void smmDTDietPreGarbo() {
+	smmPricegunFlush();
 	boolean unused = smmDCommand(smmDTDietRun("turngen fillBase sweat"));
 }
 
@@ -700,6 +705,7 @@ void smmDTGarboRun(string task, string command) {
 		// logprint writes the session log explicitly; ordinary console output
 		// and the enclosing task header are not command-boundary evidence.
 		boolean logged = cli_execute("logprint smmDaily garbo BEGIN " + segment);
+		smmPricegunFlush();
 		try { finished = smmDCommand(command); }
 		finally { logged = cli_execute("logprint smmDaily garbo END " + segment); }
 	} finally {
@@ -792,6 +798,7 @@ string smmDTSoberAfterGarboReady() {
 }
 
 void smmDTDietTurngen() {
+	smmPricegunFlush();
 	boolean unused = smmDCommand(smmDTDietRun("turngen sweat"));
 }
 
@@ -842,19 +849,57 @@ boolean smmDTOverdrunk() {
 	return my_inebriety() > inebriety_limit();
 }
 
+// Parse cross-script diet.ash finish protocol status (`<token>|<status>`).
+// Returns "ok", "need_spend_down", or "failed:<reason>".
+string smmDTParseFinishStatus(string raw, string expectedToken) {
+	if (expectedToken == "" || raw == "") return "failed:missing_status";
+	string prefix = expectedToken + "|";
+	if (!raw.starts_with(prefix)) return "failed:stale_or_mismatched_token";
+	string status = raw.substring(length(prefix));
+	if (status == "ok" || status == "need_spend_down" || status.starts_with("failed:")) return status;
+	return "failed:malformed_status";
+}
+
 // diet.ash finish plans again with the drunkenness Sweat Out Some Booze frees,
 // which turngen leaves out, so its stop point can be lower than the one
 // garbo.final stopped at (sweat also builds while garbo runs). It then
-// refuses, having recorded the new stop point: spend down to it and finish
-// again.
+// refuses with <token>|need_spend_down (after Stage 1 read-only preflight,
+// zero purchases) having recorded the new stop point: spend down to it and
+// finish again.
 void smmDTDietFinish() {
+	if (smmDTOverdrunk()) {
+		smmPricegunMarkFinishTerminal();
+		return;
+	}
 	int spendDowns = 0;
 	while (true) {
-		boolean unused = smmDCommand(smmDTDietRun("finish"));
-  if (smmDTaskProblem != "") return;
-		if (smmDTOverdrunk() || smmDStopRun != "") return;
+		string tok = smmDEpoch() + "|" + now_to_int() + "|" + spendDowns;
+		set_property("_smm.diet.finishToken", tok);
+		set_property("_smm.diet.finishStatus", "failed:uninitialized");
+		smmPricegunFlush();
+		boolean unused = smmDCommand(smmDTDietRun("finish pgtier=finish"));
+		if (smmDTaskProblem != "") return;
+		if (smmDStopRun != "") return;
+		string status = smmDTParseFinishStatus(get_property("_smm.diet.finishStatus"), tok);
+		if (status == "ok") {
+			if (smmDTOverdrunk()) {
+				smmPricegunMarkFinishTerminal();
+				return;
+			}
+			smmDTaskProblem = "diet.finish reported ok without overdrinking";
+			return;
+		}
+		if (status.starts_with("failed:")) {
+			if (status == "failed:no_overdrink") smmPricegunMarkFinishTerminal();
+			smmDTaskProblem = "diet.finish failed (" + status.substring(7) + ")";
+			return;
+		}
+		// status == "need_spend_down"
 		int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
-		if (my_adventures() <= stopAt || spendDowns >= 2) return; // refused for another reason, or not settling
+		if (my_adventures() <= stopAt || spendDowns >= 2) {
+			smmDTaskProblem = "diet.finish requested spend-down that did not settle (adv " + my_adventures() + ", stopAt " + stopAt + ")";
+			return;
+		}
 		// the engine's turn gate, which garbo.final passed and this task does not go through
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 			smmDLog("diet.finish", "NOTE", "finish wants garbo down to " + stopAt + ", but rollover is too close: left for the next run");
@@ -1115,7 +1160,7 @@ string smmDTPoolBlocked(SmmDPool pool) {
  return "";
 }
 
-void smmDTAudit() {
+void smmDTAuditBody() {
 	int open = 0;
 	float openValue = 0;
 	int unvalued = 0;
@@ -1173,6 +1218,12 @@ void smmDTAudit() {
 		+ smmDSettingInt("museumTurns") + " paid turns; completionism used " + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns")
 		+ " paid turns; operating spend " + smmSpendOperating() + ", smmSpend " + smmSpendSpent() + ", diet " + get_property("_smm.diet.spent")
 		+ ", net " + smmSpendNet());
+}
+
+void smmDTAudit() {
+	string prevTier = smmPricegunSetContext("cacheonly");
+	try { smmDTAuditBody(); }
+	finally { smmPricegunSetContext(prevTier); }
 }
 
 // The day is over only when the nightcap is in. A diet.ash finish that refused
@@ -1409,7 +1460,14 @@ void smmDTReportSteps() {
 	smmDBookPurchases(true);
 	smmSpendReport();
 	smmDDietReport();
-	SmmDPriceAudit prices = smmDPriceCheck();
+	SmmDPriceAudit prices;
+	string prevAuditTier = smmPricegunSetContext("audit");
+	try {
+		prices = smmDPriceCheck();
+		smmPricegunMarkAuditTerminal();
+	} finally {
+		smmPricegunSetContext(prevAuditTier);
+	}
  string priceWarning = smmDPriceAuditWarning(prices);
  if (priceWarning != "") print("smmDaily: price audit warning (the day can still finish): " + priceWarning, "orange");
  string finance = smmDPriceAuditProblem(prices);
