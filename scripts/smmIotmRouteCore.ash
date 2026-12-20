@@ -199,6 +199,18 @@ int smmIRShopPrice(coinmaster shop, item it) {
     return price;
 }
 
+// Guard Museum replacement prices against troll mall listings (e.g. mermaid's
+// purse listed at 666,666 vs verified Pricegun average / autosell). Explicit
+// museumCopyValue.<id> overrides still win; otherwise cap live quotes by
+// smmPriceCap(verifiedAvg) when a verified Pricegun average is available.
+int smmIRReplacementPriceFrom(int quote, boolean hasOverride, int overrideVal, float verifiedAvg) {
+    if (hasOverride) return max(0, overrideVal);
+    int base = max(0, quote);
+    if (base <= 0) return 0;
+    if (verifiedAvg > 0.0) return min(base, smmPriceCap(verifiedAvg));
+    return base;
+}
+
 float smmIRSaleValue(item it) {
     if (smmIRPrices contains it) return smmIRPrices[it];
     if (smmIRMarketTestMode) { smmIRPrices[it]=max(0,autosell_price(it)); smmIRReplacementPrices[it]=0; return smmIRPrices[it]; }
@@ -214,7 +226,20 @@ float smmIRSaleValue(item it) {
         if (quote > max(100,2*autosell_price(it)))
             value=max(value,quote*min(1.0,max(0.0,smmIRSetting("saleDiscount",0.8))));
     }
-    smmIRReplacementPrices[it]=max(0,smmIRSetting("museumCopyValue."+it.to_int(),quote));
+    string ovKey = "smm.iotmRoute.museumCopyValue." + it.to_int();
+    boolean hasOv = get_property(ovKey) != "";
+    int ovVal = hasOv ? get_property(ovKey).to_int() : 0;
+    float verifiedAvg = 0.0;
+    if (it.tradeable && !hasOv) {
+        if (smmIRMarkets contains it && smmIRMarkets[it].valid && smmIRMarkets[it].price > 0) {
+            verifiedAvg = smmIRMarkets[it].price.to_float();
+        } else {
+            smmPGLoad();
+            int id = it.to_int();
+            if (smmPGResponses contains id) verifiedAvg = smmPricegunParseAverage(smmPGResponses[id], id);
+        }
+    }
+    smmIRReplacementPrices[it]=smmIRReplacementPriceFrom(quote, hasOv, ovVal, verifiedAvg);
     smmIRPrices[it]=value;
     return value;
 }

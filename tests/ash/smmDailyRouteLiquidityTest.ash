@@ -104,6 +104,11 @@ void main() {
  check(smmRunReserveItemCap($item[shard of double-ice])==1000, "the shard of double-ice keeps its 1,000 Meat cap");
  remove smmMuseumKeeps[$item[gas can]];
  check(smmMuseumKeep($item[gas can])>=10,"gas cans below the orrery stock are never Museum stock");
+ // PR 3: troll mall-listing guard for Museum replacement prices (mermaid's purse 666,666 vs verified avg 180)
+ check(smmIRReplacementPriceFrom(666666, false, 0, 180.0) == 198, "troll mall quote (666,666) is capped at smmPriceCap(180) = 198 when verified Pricegun avg exists");
+ check(smmIRReplacementPriceFrom(666666, true, 5000, 180.0) == 5000, "explicit museumCopyValue override still takes precedence");
+ check(smmIRReplacementPriceFrom(1500, false, 0, 0.0) == 1500, "missing Pricegun avg preserves raw quote");
+ check(smmIRReplacementPriceFrom(150, false, 0, 180.0) == 150, "cheap mall listing under verified avg keeps lower live quote");
  if (failures==0) print("PASS smmDailyRouteLiquidityTest: "+checks+" checks");
  else print("FAILED smmDailyRouteLiquidityTest: "+failures+" of "+checks);
 }

@@ -843,14 +843,17 @@ boolean smmDCLWanted() {
 boolean smmDCAskGrimoire() {
 	return smmDGet(kSmmDCGrimoiresOkKey) == "" && smmDTaskPending("crimbo.grimoires") && smmDSettingBool("crimboGrimoires") && count(smmDCGrimoiresToRead()) > 0;
 }
+boolean smmDCAskBuyGluttony() {
+	return smmDGet(kSmmDCBuyGluttonyKey) == "" && smmDTaskPending("crimbo.grimoires") && smmDSettingBool("crimboGrimoires") && smmDCGluttonyBuyReady();
+}
 boolean smmDCAskTrial() { return smmDGet(kSmmDCTrialKey) == "" && smmDCLWanted(); }
 
 string smmDCAskReady() {
-	if (!smmDCAskGrimoire() && !smmDCAskTrial()) return "nothing to ask today";
+	if (!smmDCAskGrimoire() && !smmDCAskBuyGluttony() && !smmDCAskTrial()) return "nothing to ask today";
 	return "";
 }
 
-boolean smmDCAskDone() { return !smmDCAskGrimoire() && !smmDCAskTrial(); }
+boolean smmDCAskDone() { return !smmDCAskGrimoire() && !smmDCAskBuyGluttony() && !smmDCAskTrial(); }
 
 void smmDCAsk() {
 	if (smmDCAskGrimoire()) {
@@ -866,6 +869,20 @@ void smmDCAsk() {
 			smmDLog("ask.crimbo", "NOTE", "read " + book + ": " + (yes ? "yes" : "no"));
 		}
 		smmDSet(kSmmDCGrimoiresOkKey, length(okBooks) > 0 ? okBooks.to_string() : "false");
+	}
+	if (smmDCAskBuyGluttony()) {
+		item amethyst = smmDCItem("Hell amethyst");
+		item book = smmDCItem("Grimoire of Gluttony");
+		int gemCost = (kSmmDCGluttonyAmethysts * max(smmDCValue(amethyst), mall_price(amethyst).to_float())).to_int();
+		boolean yes = smmConfirm("smmDaily: craft and read Grimoire of Gluttony copy #1 for 1,000 spare Hell amethysts (about "
+			+ gemCost + " Meat vs mall " + mall_price(book) + ") to learn Gluttony Enthusiast? (no answer in a minute is no).", false);
+		smmDSet(kSmmDCBuyGluttonyKey, yes ? "true" : "false");
+		if (yes) {
+			string existing = smmDGet(kSmmDCGrimoiresOkKey);
+			if (existing == "" || existing == "false") smmDSet(kSmmDCGrimoiresOkKey, "Grimoire of Gluttony");
+			else if (!smmDCGrimoireApproved("Grimoire of Gluttony", existing)) smmDSet(kSmmDCGrimoiresOkKey, existing + "|Grimoire of Gluttony");
+		}
+		smmDLog("ask.crimbo", "NOTE", "craft+read Grimoire of Gluttony (1,000 amethysts): " + (yes ? "yes" : "no"));
 	}
 	if (smmDCAskTrial()) {
 		if (smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch()) {

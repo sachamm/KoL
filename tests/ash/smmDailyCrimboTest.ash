@@ -359,6 +359,16 @@ void main() {
 	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "off" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "legacy smm.daily.task.crimbo.shop=off opt-out carries over to split shop tasks");
 	smmDSet("smm.daily.task.crimbo.shop.early", "on");
 	check(smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.early"]]) == "on" && smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) == "off", "explicit split task mode overrides legacy crimbo.shop fallback");
+	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
+	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");
+	check(smmDCGluttonyBuyEligible(true, false, 0, 1000, 775.0, 1000000), "Gluttony buy eligible when skill unknown, 0 held, >= 1,000 spare amethysts, and 1000*val <= mall");
+	check(smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, 0), "Gluttony buy eligible when mall unavailable and spare amethysts >= 1,000");
+	check(!smmDCGluttonyBuyEligible(false, false, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when KoLmafia does not know item/skill");
+	check(!smmDCGluttonyBuyEligible(true, true, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when Gluttony Enthusiast is already known");
+	check(!smmDCGluttonyBuyEligible(true, false, 1, 1000, 775.0, 1000000), "Gluttony buy refuses when copy #1 is already available (in inventory/storage/closet)");
+	check(!smmDCGluttonyBuyEligible(true, false, 999, 999, 775.0, 1000000) && !smmDCGluttonyBuyEligible(true, false, 0, 999, 775.0, 1000000), "Gluttony buy refuses under 1,000 spare amethysts above Museum/gem reserve");
+	check(!smmDCGluttonyBuyEligible(true, false, 0, 1000, 1001.0, 1000000), "Gluttony buy refuses when 1,000 amethysts cost more than mall");
+	check(!smmDCGluttonyBuyEligible(true, false, 0, 1000, 0.0, 1000000), "Gluttony buy refuses without positive amethyst valuation");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");
