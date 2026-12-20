@@ -986,7 +986,10 @@ void main() {
 	float [string] vcHigh = smmDCVaporCostsFrom(true, 22000.0, true, 18000.0, 22000.0, 28749, 30000);
 	check(smmDCVaporWay(vcHigh, 4500) == "", "high live mall (28749 >= 22500) defers owned/rubies at Barf turn value");
 	check(smmDTDietHallowPerAdvFrom(true, "", 22500.0, 4500) == 0 && smmDTDietHallowPerAdvFrom(true, "", 47500.0, 4500) == 9500,
-		"hallowPerAdv gates on blockValue/5 strictly beating smmDCTurnValue");
+		"hallowPerAdv gates on blockValue/5 > smmDCTurnValue");
+	check(smmDTProtectedTurnsFrom(0, 0, 10) == 10 && smmDTProtectedTurnsFrom(20, 0, 10) == 30
+		&& smmDTDietAvailTurnsFrom(10, true, smmDTProtectedTurnsFrom(0, 0, 10), 0) == 0,
+		"pending labyrinth reserve includes garboLeaveTurns (10 held -> 0 avail)");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

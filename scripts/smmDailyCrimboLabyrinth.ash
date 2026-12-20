@@ -1281,7 +1281,7 @@ string smmDCLSecondGiantVeinCurveFrom(SmmDCLPile [int] piles, float stopFloor, f
 				before += take;
 				capLeft -= take;
 			} else if (seen == 2) {
-				int rate = max(500, round(pile.value / 500.0) * 500);
+				int rate = max(max(500, ceil(stopFloor)), round(pile.value / 500.0) * 500);
 				float n = floor(surv * 100.0 + 0.0001) / 100.0;
 				return n > 0.0 ? (rate.to_string() + ":" + n.to_string() + ":" + gv1Before.to_string()) : "";
 			}

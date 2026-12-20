@@ -261,8 +261,12 @@ int smmDTDietHallowPerAdvFrom(boolean halloweenOn, string readyWhy, float blockV
 	return (halloweenOn && readyWhy == "" && blockValue / 5.0 > turnValue) ? (blockValue / 5.0).to_int() : 0;
 }
 
+int smmDTProtectedTurnsFrom(int museumRem, int garboKeep, int leaveTurns) {
+	return max(0, museumRem) + max(0, garboKeep) + max(0, leaveTurns);
+}
+
 int smmDTProtectedTurnsNow() {
-	return smmDTMuseumTurnsRemainingNow() + max(0, smmDCGarboKeep());
+	return smmDTProtectedTurnsFrom(smmDTMuseumTurnsRemainingNow(), smmDCGarboKeep(), smmDSettingInt("garboLeaveTurns"));
 }
 
 // Mandatory cumulative daily diet budget cap on active Crimbo-first days (D.3).

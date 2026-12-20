@@ -2341,6 +2341,14 @@ float smmDietTerminalDirectCashCost(DietPlan plan, int lastPhase, string spareFn
 	return cashCost;
 }
 
+boolean smmDietMaybeUpdateFinishReserveCount(int uncachedFinishCount, boolean fillBase, boolean finish, boolean executing,
+		boolean liveRefresh, boolean usedCacheFallback, string termErr, boolean fitOver, boolean fitOwnedOnly) {
+	if (finish || !executing || fillBase || !liveRefresh || usedCacheFallback || termErr != "" || fitOver || fitOwnedOnly) return false;
+	if (smmPricegunDown() || !smmPGAdmitNow("normal") || count(smmPGFailed) > 0) return false;
+	smmPricegunSetFinishReserve(uncachedFinishCount);
+	return true;
+}
+
 boolean smmDietMaybeUpdateFinishReserve(DietPlan plan, DietSettings settings, boolean finish, boolean executing,
 		boolean liveRefresh, boolean usedCacheFallback, string termErr, boolean fitOver, boolean fitOwnedOnly, string spareFn) {
 	if (finish || !executing || settings.fillBase || !liveRefresh || usedCacheFallback || termErr != "" || fitOver || fitOwnedOnly) return false;
@@ -4189,7 +4197,7 @@ float smmDietCandidateVaporOpp(float vaporReadyOpp, int vaporRubyTurns, float va
 	float best = 0.0;
 	if (vaporReadyOpp > 0.0) best = vaporReadyOpp;
 	float labTurns = max(0.0, availTurns + candTurns);
-	boolean rubyCapOk = vaporRubyCapRem < 0 || (labTurns + kDietEpsilon < to_float(vaporRubyCapRem));
+	boolean rubyCapOk = vaporRubyCapRem < 0 || (labTurns + kDietEpsilon < to_float(vaporRubyCapRem) && availTurns + candTurns + 5.0 > kDietEpsilon);
 	if (vaporRubyTurns >= 0 && vaporRubyOpp > 0.0 && labTurns + kDietEpsilon >= to_float(vaporRubyTurns) && rubyCapOk) {
 		if (best <= 0.0 || vaporRubyOpp < best) best = vaporRubyOpp;
 	}
@@ -4582,9 +4590,8 @@ void smmDietMainBody(string [string] opts) {
 	boolean usedCacheFallback = false;
 	boolean hasCurve = (opts contains "curve") && opts["curve"] != "";
 	int winIdx = 0;
-	boolean hasPass1Plan = false;
-	DietPlan pass1Plan;
-	DietSettings pass1Set;
+	int pass1FinishUncached = -1;
+	boolean pass1FillBase = false;
 	float finishHallowFloor = 0.0;
 	int finishHallowBlocks = -1;
 	if (hasCurve) {
@@ -4617,15 +4624,16 @@ void smmDietMainBody(string [string] opts) {
 			DietSettings vMaxS = smmDietInitSettings(vMaxOpts, overdrunkNow);
 			smmDietBuildConsumables(vMaxS.excluded, vMaxS.luckyWanted, vMaxS.effectRates, smmDietAllowRolloverEffectBonus(vMaxS), vMaxS.organs[2], vMaxS.organs[0], vMaxS.organs[1]);
 			DietPlan vMaxPlan = smmDietPlanDay(vMaxS, finish);
-			int pass1Lim = smmDietPass1ShortlistLimit(finish, smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), smmPGDay()), smmPGTierUsedToday(kSmmPGFinishUsedKey));
-			item [int] shortlist = smmDietSelectShortlist(vMaxPlan, pass1Lim, "smmDietSpareLive");
-			foreach si, sit in shortlist {
-				string fetched = smmPricegunResponse(sit);
+			if (room > 0.0) {
+				int pass1Lim = smmDietPass1ShortlistLimit(finish, smmPGFinishReserveFrom(smmPGProp(kSmmPGFinishReserveKey), smmPGDay()), smmPGTierUsedToday(kSmmPGFinishUsedKey));
+				item [int] shortlist = smmDietSelectShortlist(vMaxPlan, pass1Lim, "smmDietSpareLive");
+				foreach si, sit in shortlist {
+					string fetched = smmPricegunResponse(sit);
+				}
 			}
 			if (!finish) {
-				pass1Plan = vMaxPlan;
-				pass1Set = vMaxS;
-				hasPass1Plan = true;
+				pass1FinishUncached = smmDietUncachedFinishItems(vMaxPlan, "smmDietSpareLive");
+				pass1FillBase = vMaxS.fillBase;
 			}
 		}
 
@@ -4745,8 +4753,8 @@ void smmDietMainBody(string [string] opts) {
 		}
 	}
 	string execBlock = smmDietExecuteBlockReason(finish, executing, plan.hasOverdrink, smmDietMuseumCreditError, hasCurve, winIdx, termErr, fit.over);
-	if (hasPass1Plan)
-		smmDietMaybeUpdateFinishReserve(pass1Plan, pass1Set, finish, executing && execBlock == "", refreshFn != "", false, termErr, fit.over, fit.ownedOnly, "smmDietSpareLive");
+	if (pass1FinishUncached >= 0)
+		smmDietMaybeUpdateFinishReserveCount(pass1FinishUncached, pass1FillBase, finish, executing && execBlock == "", refreshFn != "", false, termErr, fit.over, fit.ownedOnly);
 	else
 		smmDietMaybeUpdateFinishReserve(plan, settings, finish, executing && execBlock == "", refreshFn != "", usedCacheFallback, termErr, fit.over, fit.ownedOnly, "smmDietSpareLive");
 	string budgetNote = "Diet budget: " + smmDietFmt(max(0, budget - spentToday)) + " of " + smmDietFmt(budget) + " meat left today (smm.diet.budget, or budget=N), so this plan ";
