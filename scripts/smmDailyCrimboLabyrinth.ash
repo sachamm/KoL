@@ -785,6 +785,17 @@ int smmDCGarboLeave() {
 	return leave;
 }
 
+// Crimbo-first garbo gets nobarf whenever the labyrinth has work today, not
+// only when the pre-garbo adventure count left room for a reservation: garbo
+// eats and drinks first, so a low count before it says nothing (issue #379).
+boolean smmDCLabyrinthDayFrom(boolean first, boolean known, boolean pending, string trial, string stop, int targets) {
+	return first && known && pending && trial == "true" && stop == "" && targets > 0;
+}
+boolean smmDCLabyrinthDay() {
+	return smmDCLabyrinthDayFrom(smmDSettingBool("crimboFirst"), smmDCLLocation() != $location[none], smmDTaskPending("crimbo.labyrinth"),
+		smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey), smmDCLMapTargetCount());
+}
+
 // The whole extra leave for garbo -N: the shares of the tasks that want
 // turns today, keeping garbo the larger garbo share among those tasks only.
 // The labyrinth's reservation is cut to what garbo actually leaves.
@@ -800,6 +811,9 @@ int smmDCGarboExtraNow(int halloween) {
 // What garbo left; with no garbo run today (garbo off, or the task run on
 // its own) the labyrinth may use up to crimboTurns of what is held.
 int smmDCLLeaveNow() {
+	// Crimbo-first: garbo ran nobarf, so turns it gained during the run (its
+	// diet, turngen) are the labyrinth's too; never cap to the pre-garbo snapshot
+	if (smmDSettingBool("crimboFirst")) return smmDCLCapNow();
 	string leave = smmDGet(kSmmDCLLeaveKey);
 	return leave == "" ? smmDCLCapNow() : leave.to_int();
 }

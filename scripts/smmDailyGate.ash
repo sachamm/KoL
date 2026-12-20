@@ -367,7 +367,7 @@ void smmDHealMP(int need) {
 // abort). The mark lets the next run close that task as failed for today, so
 // a rerun goes on to the rest of the day instead of hitting the same check.
 void smmDMarkHealShort(location loc, int target) {
- set_property(kSmmDHealShortKey, total_turns_played() + "|" + loc + "|" + target + "|" + my_hp() + "|" + my_mp());
+ smmDSet(kSmmDHealShortKey, total_turns_played() + "|" + loc + "|" + target + "|" + my_hp() + "|" + my_mp());
 }
 
 // The old nightcap can reach 12 MP after free restores are exhausted.

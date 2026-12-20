@@ -29,6 +29,10 @@ string smmDGet(string name) {
 	return get_property(name);
 }
 
+// smmDCombatPrepare's mark when a pre-fight heal fell short (turns|location|
+// target|HP|MP). Set in smmDailyGate.ash; cleared when a task starts and read
+// by smmDCloseInterrupted (issue #378).
+string kSmmDHealShortKey = "_smm.daily.healShort";
 void smmDSet(string name, string value) {
 	if (smmDTestMode) smmDTestProps[name] = value;
 	else set_property(name, value);
@@ -694,6 +698,7 @@ void smmDRunTask(SmmDTask t) {
 		return;
 	}
 	smmDTaskProblem = "";
+	if (smmDGet(kSmmDHealShortKey) != "") smmDSet(kSmmDHealShortKey, ""); // only a mark set inside this task counts
 
 	print("smmDaily: " + t.id + " [" + mode + "] - " + t.about, "blue");
 	SmmDLine before = smmDLog(t.id, "BEGIN", smmDCheckpointNote(mode + (tries > 0 ? ", attempt " + (tries + 1) : ""), tries + 1, false, false, smmDMuseumTurnsUsed(), ""));
@@ -775,10 +780,6 @@ void smmDRunTask(SmmDTask t) {
 // A task that began and never ended (an abort, a crash, a closed window) is
 // closed here, at the start of the next run. Its turns are still charged: the
 // turns played since it began are the most it can have used.
-// smmDCombatPrepare's mark when a pre-fight heal fell short (turns|location|
-// target|HP|MP). Read and cleared here; set in smmDailyGate.ash.
-string kSmmDHealShortKey = "_smm.daily.healShort";
-
 // The heal-short mark belongs to the interrupted task when it was set at or
 // after the task began (issue #378). A critical task is never failed this way.
 boolean smmDHealShortFails(string mark, int beganTurns, boolean critical) {
@@ -789,15 +790,16 @@ boolean smmDHealShortFails(string mark, int beganTurns, boolean critical) {
 
 void smmDCloseInterrupted() {
 	int open = smmDJournalOpenSeq();
-	if (open == 0) return;
+	// a mark with no open task (a manual fight's preAdventure hook) is stale
+	if (open == 0) { if (smmDGet(kSmmDHealShortKey) != "") smmDSet(kSmmDHealShortKey, ""); return; }
 	SmmDLine begin = smmDJournal[open];
 	int nowTurns = total_turns_played();
 	int turns = max(0, nowTurns - begin.turns);
 	boolean museum = (smmDTaskIndex contains begin.task) && smmDTasks[smmDTaskIndex[begin.task]].museum;
 	boolean critical = (smmDTaskIndex contains begin.task) && smmDIsCriticalTask(smmDTasks[smmDTaskIndex[begin.task]]);
-	string healShort = get_property(kSmmDHealShortKey);
+	string healShort = smmDGet(kSmmDHealShortKey);
 	boolean failHeal = smmDHealShortFails(healShort, begin.turns, critical);
-	if (healShort != "") set_property(kSmmDHealShortKey, "");
+	if (healShort != "") smmDSet(kSmmDHealShortKey, "");
 	if (smmDHookInterrupted != "") call void smmDHookInterrupted(begin.task, begin.turns, nowTurns);
 	int tries = smmDGet("_smm.daily.tries." + begin.task).to_int();
 	string problem = failHeal ? "pre-fight heal fell short (" + healShort + "); skipped for today" : "interrupted; outcome unconfirmed";

@@ -744,8 +744,8 @@ string smmDTGarboArgsWithNoBarf(string args, boolean noBarf) {
 }
 void smmDTGarbo() {
 	int extra = smmDCGarboExtraNow(smmDHGarboLeave());
-	boolean noBarf = smmDSettingBool("crimboFirst") && smmDGet(kSmmDCLLeaveKey).to_int() > 0;
-	if (noBarf) smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth has " + smmDGet(kSmmDCLLeaveKey) + " turns and garbo.final spends the rest");
+	boolean noBarf = smmDCLabyrinthDay(); // after smmDCGarboExtraNow, which loads today's map
+	if (noBarf) smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth spends the turns that beat the turn value and garbo.final the rest");
 	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + extra, smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf)));
 }
 
