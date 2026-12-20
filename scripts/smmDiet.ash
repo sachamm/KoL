@@ -4219,8 +4219,19 @@ float smmDietRolloverBaseTurns(DietPlan plan, DietSettings settings, boolean fin
 float smmDietRolloverBaseTurns(DietPlan p, DietSettings s, boolean f) { return smmDietRolloverBaseTurns(p, s, f, 0.0, -1); }
 float smmDietFinishSpendDownTurns(DietPlan p, boolean f) { return to_float(smmDietFinishSpendDown(p.held, p.stopAt, f, 0.0, -1).labTurns); }
 float smmDietRolloverTotalTurns(float pre, float roll, float gain) { return max(0.0, pre + max(0.0, roll)) + max(0.0, gain); }
-float smmDietPostLabRetained(float held, float sober, int stopAt) { return min(max(0.0, held + max(0.0, sober)), to_float(max(0, stopAt))); }
-float smmDietPostLabTodayTurns(float held, float sober, int stopAt) { return max(0.0, max(0.0, held + max(0.0, sober)) - smmDietPostLabRetained(held, sober, stopAt)); }
+float smmDietPostLabHallowTurns(float held, float sober, int stopAt, float hallowFloor, int maxBlocks) {
+	if (hallowFloor <= 0.0) return 0.0;
+	return to_float(smmDietFinishSpendDown(floor(max(0.0, held + max(0.0, sober)) + 0.0001), stopAt, true, hallowFloor, maxBlocks).hallowTurns);
+}
+float smmDietPostLabRetained(float held, float sober, int stopAt, float hallowFloor, int maxBlocks) {
+	return min(max(0.0, max(0.0, held + max(0.0, sober)) - smmDietPostLabHallowTurns(held, sober, stopAt, hallowFloor, maxBlocks)), to_float(max(0, stopAt)));
+}
+float smmDietPostLabTodayTurns(float held, float sober, int stopAt, float hallowFloor, int maxBlocks) {
+	float h = smmDietPostLabHallowTurns(held, sober, stopAt, hallowFloor, maxBlocks);
+	return max(0.0, max(0.0, held + max(0.0, sober)) - h - smmDietPostLabRetained(held, sober, stopAt, hallowFloor, maxBlocks));
+}
+float smmDietPostLabRetained(float h, float s, int st) { return smmDietPostLabRetained(h, s, st, 0.0, -1); }
+float smmDietPostLabTodayTurns(float h, float s, int st) { return smmDietPostLabTodayTurns(h, s, st, 0.0, -1); }
 
 float smmDietGridIncrementalNet(SmmDietGridCandidate cand, SmmDietGridCandidate b0,
 		SmmDietCurveSeg [int] todaySegs, SmmDietCurveSeg [int] rolloverSegs,
@@ -4369,54 +4380,30 @@ item [int] smmDietSelectShortlist(DietPlan vMaxPlan, int maxItems, string spareF
 float smmDietPlanTotalTurns(DietPlan plan, int lastPhase) {
 	float total = 0.0;
 	foreach j, r in plan.rows {
-		int units = 0;
-		for (int ph = 1; ph <= lastPhase; ph++) units += plan.parts[j, ph];
+		int units = 0; for (int ph = 1; ph <= lastPhase; ph++) units += plan.parts[j, ph];
 		if (units > 0 && r.amount > 0) total += r.turns * units / r.amount;
 	}
 	return total;
 }
-
-float smmDietPlanTodayTurns(DietPlan plan) {
-	int rollStart = plan.roll > 0 ? plan.roll : 3;
-	return rollStart <= 1 ? 0.0 : smmDietPlanTotalTurns(plan, rollStart - 1);
-}
-
-float smmDietPlanOverflowTurns(DietPlan plan, float lateTurns) {
-	if (plan.overflow <= 0) return 0.0;
-	return min(max(0.0, lateTurns), to_float(plan.overflow));
-}
-
-float smmDietPlanSinkTurns(DietPlan plan, DietSettings settings, float lateTurns) {
-	if (!settings.hasSink) return 0.0;
-	return smmDietPlanOverflowTurns(plan, lateTurns);
-}
-
-float smmDietPlanSinkBenefit(float sinkTurns, DietSettings settings) {
-	if (!settings.hasSink || sinkTurns <= 0.0) return 0.0;
-	return sinkTurns * max(0.0, settings.sinkValue);
-}
-
+float smmDietPlanTodayTurns(DietPlan plan) { int rs = plan.roll > 0 ? plan.roll : 3; return rs <= 1 ? 0.0 : smmDietPlanTotalTurns(plan, rs - 1); }
+float smmDietPlanOverflowTurns(DietPlan plan, float lateTurns) { return plan.overflow <= 0 ? 0.0 : min(max(0.0, lateTurns), to_float(plan.overflow)); }
+float smmDietPlanSinkTurns(DietPlan plan, DietSettings settings, float lateTurns) { return settings.hasSink ? smmDietPlanOverflowTurns(plan, lateTurns) : 0.0; }
+float smmDietPlanSinkBenefit(float sinkTurns, DietSettings settings) { return (settings.hasSink && sinkTurns > 0.0) ? sinkTurns * max(0.0, settings.sinkValue) : 0.0; }
 float smmDietPlanTotalCost(DietPlan plan, int lastPhase) {
 	float total = 0.0;
 	foreach j, r in plan.rows {
-		int units = 0;
-		for (int ph = 1; ph <= lastPhase; ph++) units += plan.parts[j, ph];
+		int units = 0; for (int ph = 1; ph <= lastPhase; ph++) units += plan.parts[j, ph];
 		if (units > 0 && r.amount > 0) total += r.price * units / r.amount;
 	}
 	return total;
 }
-
-// Non-adventure benefits (effects, PvP, Lucky!) on consistent Crimbo rates.
-float smmDietPlanNonAdvBenefit(DietPlan plan, int lastPhase, float [string] consistentRates, float pvpValue,
-		float fortuneValue, float fortuneAdvRate) {
+float smmDietPlanNonAdvBenefit(DietPlan plan, int lastPhase, float [string] consistentRates, float pvpValue, float fortuneValue, float fortuneAdvRate) {
 	float total = 0.0;
 	foreach j, r in plan.rows {
-		int units = 0;
-		for (int ph = 1; ph <= lastPhase; ph++) units += plan.parts[j, ph];
+		int units = 0; for (int ph = 1; ph <= lastPhase; ph++) units += plan.parts[j, ph];
 		if (units <= 0 || r.amount <= 0) continue;
 		if (pvpValue > 0.0 && r.fights > 0) total += to_float(r.fights) * pvpValue * units / r.amount;
-		DietSpec spec = smmDietRowSpec(r);
-		DietItem di = spec.item;
+		DietSpec spec = smmDietRowSpec(r); DietItem di = spec.item;
 		if (di.effectName != "") {
 			effect eff = to_effect(di.effectName);
 			if (eff != $effect[none] && di.effectTurns > 0) {
@@ -4426,72 +4413,38 @@ float smmDietPlanNonAdvBenefit(DietPlan plan, int lastPhase, float [string] cons
 			}
 		}
 		if (di.bonusvalue != 0.0) total += di.bonusvalue * units;
-		if (spec.opts["fortune"]) {
-			float penalty = di.name == "fortune cookie" ? 1.25 : (di.name == "Lucky Lindy" ? 1.0 : 0.0);
-			total += (fortuneValue - penalty * max(0.0, fortuneAdvRate)) * units;
-		}
+		if (spec.opts["fortune"]) total += (fortuneValue - (di.name == "fortune cookie" ? 1.25 : (di.name == "Lucky Lindy" ? 1.0 : 0.0)) * max(0.0, fortuneAdvRate)) * units;
 	}
 	return total;
 }
-
-float smmDietPlanNonAdvBenefit(DietPlan plan, int lastPhase, float [string] consistentRates, float pvpValue) {
-	float fallbackAdv = smmDietNumber(smmDietPref("smm.TurnValue"));
-	if (fallbackAdv <= 0.0) fallbackAdv = 5000.0;
-	return smmDietPlanNonAdvBenefit(plan, lastPhase, consistentRates, pvpValue, dietSemirareValue, fallbackAdv);
+float smmDietPlanNonAdvBenefit(DietPlan p, int lp, float [string] cr, float pv) {
+	float fb = smmDietNumber(smmDietPref("smm.TurnValue"));
+	return smmDietPlanNonAdvBenefit(p, lp, cr, pv, dietSemirareValue, fb > 0.0 ? fb : 5000.0);
 }
-
-boolean smmDietPass1Eligible(boolean executing, string refreshFn, string museumCreditErr) {
-	return executing && refreshFn != "" && museumCreditErr == "";
-}
-
+boolean smmDietPass1Eligible(boolean executing, string refreshFn, string museumCreditErr) { return executing && refreshFn != "" && museumCreditErr == ""; }
 string [string] smmDietShortlistPreviewOpts(string [string] opts, float baseVal) {
-	string [string] vMaxOpts;
-	foreach k, v in opts vMaxOpts[k] = v;
-	remove vMaxOpts["fillBase"];
-	vMaxOpts["value"] = "13000";
-	vMaxOpts["effectvalue"] = to_string(round(baseVal));
-	vMaxOpts["meatdrop"] = "0";
-	return vMaxOpts;
+	string [string] o; foreach k, v in opts o[k] = v;
+	remove o["fillBase"]; o["value"] = "13000"; o["effectvalue"] = to_string(round(baseVal)); o["meatdrop"] = "0"; return o;
 }
-
 string [string] smmDietBasePreviewOpts(string [string] opts, float baseVal) {
-	string [string] bOpts;
-	foreach k, v in opts bOpts[k] = v;
-	remove bOpts["fillBase"];
-	remove bOpts["meatdrop"];
-	remove bOpts["effectvalue"];
-	bOpts["value"] = to_string(round(baseVal));
-	return bOpts;
+	string [string] o; foreach k, v in opts o[k] = v;
+	remove o["fillBase"]; remove o["meatdrop"]; remove o["effectvalue"]; o["value"] = to_string(round(baseVal)); return o;
 }
-
-string smmDietMuseumExecuteBlock(string museumErr, boolean executing) {
-	if (museumErr == "" || !executing) return "";
-	return museumErr;
-}
-
-string smmDietGridExecutionError(int winIdx, string termErr) {
-	if (winIdx < 0) return termErr != "" ? termErr : "grid_no_valid_candidate";
-	return termErr;
-}
-
-string smmDietExecuteBlockReason(boolean finish, boolean executing, boolean hasOverdrink,
-		string museumErr, boolean hasCurve, int winIdx, string termErr, boolean fitOver) {
+string smmDietMuseumExecuteBlock(string museumErr, boolean executing) { return (museumErr != "" && executing) ? museumErr : ""; }
+string smmDietGridExecutionError(int winIdx, string termErr) { return (winIdx < 0 && termErr == "") ? "grid_no_valid_candidate" : termErr; }
+string smmDietExecuteBlockReason(boolean finish, boolean executing, boolean hasOverdrink, string museumErr, boolean hasCurve, int winIdx, string termErr, boolean fitOver) {
 	if (!executing) return "";
 	string effectiveTermErr = hasCurve ? smmDietGridExecutionError(winIdx, termErr) : termErr;
 	if (finish && !hasOverdrink) return "no_overdrink";
 	string musBlock = smmDietMuseumExecuteBlock(museumErr, true);
 	if (musBlock != "") return musBlock;
 	if (effectiveTermErr != "") return effectiveTermErr;
-	if (fitOver) return "over_budget";
-	return "";
+	return fitOver ? "over_budget" : "";
 }
-
 DietSettings smmDietInitSettings(string [string] opts, boolean overdrunkNow) {
 	DietSettings s = smmDietBuildSettings(opts);
-	s.rolloverGain = smmDietRolloverGain(opts);
-	s.overdrunkTurns = overdrunkNow ? 0 : smmDietOverdrunkTurns(opts);
-	if (overdrunkNow) s.hasSink = false;
-	else smmDietOverdrunkSink(opts, s);
+	s.rolloverGain = smmDietRolloverGain(opts); s.overdrunkTurns = overdrunkNow ? 0 : smmDietOverdrunkTurns(opts);
+	if (overdrunkNow) s.hasSink = false; else smmDietOverdrunkSink(opts, s);
 	return s;
 }
 
@@ -4528,9 +4481,10 @@ void smmDietMainBody(string [string] opts) {
 		float hallowFloor = ca.hallowFloor;
 		float availTurns = ca.availTurns;
 		boolean rolloverUsesCurve = ca.rolloverUsesCurve;
+		boolean usePlanStop = ca.usePlanStop && !finish && !smmDietOpt(opts, "fillBase");
 		SmmDietCurveSeg [int] curveSegs = finish
 			? smmDietParseCurve((opts contains "todaycurve") ? opts["todaycurve"] : "", 0.0)
-			: smmDietParseCurve(opts["curve"], hallowFloor);
+			: smmDietParseCurve(opts["curve"], usePlanStop ? 0.0 : hallowFloor);
 		SmmDietCurveSeg [int] rolloverSegs = smmDietParseCurve(opts["curve"], 0.0);
 		SmmDietCurveSeg gv2Seg = new SmmDietCurveSeg(0.0, 0.0);
 		float gv1Before = 0.0;
@@ -4541,12 +4495,12 @@ void smmDietMainBody(string [string] opts) {
 				if (count(gp) >= 3 && smmDietIsNumber(gp[2])) gv1Before = max(0.0, smmDietNumber(gp[2]));
 			}
 		}
-		finishHallowFloor = finish ? hallowFloor : 0.0;
+		finishHallowFloor = (finish || usePlanStop) ? hallowFloor : 0.0;
 		finishHallowBlocks = ca.hallowBlocks;
-		float todayFallback = finish ? baseVal : max(baseVal, hallowFloor);
+		float todayFallback = (finish || usePlanStop) ? baseVal : max(baseVal, hallowFloor);
 		float rolloverFallback = baseVal;
 
-		// Pass 1: bounded nightcap-first prefetch (V_max=13000 + baseVal union for finishReserve).
+		// Pass 1: bounded nightcap-first prefetch (V_max=13000 + baseVal within pass1Lim).
 		if (smmDietPass1Eligible(executing, refreshFn, smmDietMuseumCreditError)) {
 			string [string] vMaxOpts = smmDietShortlistPreviewOpts(opts, baseVal);
 			DietSettings vMaxS = smmDietInitSettings(vMaxOpts, overdrunkNow);
@@ -4558,37 +4512,36 @@ void smmDietMainBody(string [string] opts) {
 				item [int] shortlist = smmDietSelectShortlist(vMaxPlan, pass1Lim, "smmDietSpareLive");
 				foreach si, sit in shortlist { string fetched = smmPricegunResponse(sit); p1Fetched += 1; }
 			}
-			if (!finish) {
-				boolean [item] p1Uncached = smmDietUncachedFinishItemSet(vMaxPlan, "smmDietSpareLive");
+			boolean [item] p1Uncached;
+			if (!finish) p1Uncached = smmDietUncachedFinishItemSet(vMaxPlan, "smmDietSpareLive");
+			if (!finish || (room > 0.0 && p1Fetched < pass1Lim)) {
 				string [string] basePrevOpts = smmDietBasePreviewOpts(opts, baseVal);
 				DietSettings basePrevS = smmDietInitSettings(basePrevOpts, overdrunkNow);
 				smmDietBuildConsumables(basePrevS.excluded, basePrevS.luckyWanted, basePrevS.effectRates, smmDietAllowRolloverEffectBonus(basePrevS), basePrevS.organs[2], basePrevS.organs[0], basePrevS.organs[1]);
-				DietPlan basePrevPlan = smmDietPlanDay(basePrevS, false);
+				DietPlan basePrevPlan = smmDietPlanDay(basePrevS, finish);
 				if (room > 0.0 && p1Fetched < pass1Lim) {
 					item [int] baseShort = smmDietSelectShortlist(basePrevPlan, pass1Lim - p1Fetched, "smmDietSpareLive");
 					foreach bsi, bsit in baseShort { string bfetched = smmPricegunResponse(bsit); }
 				}
-				foreach bit in smmDietUncachedFinishItemSet(basePrevPlan, "smmDietSpareLive") p1Uncached[bit] = true;
-				foreach uit in p1Uncached if (smmPricegunCachedResponse(uit) != "") remove p1Uncached[uit];
-				pass1FinishUncached = count(p1Uncached);
-				pass1FillBase = vMaxS.fillBase;
+				if (!finish) {
+					foreach bit in smmDietUncachedFinishItemSet(basePrevPlan, "smmDietSpareLive") p1Uncached[bit] = true;
+					foreach uit in p1Uncached if (smmPricegunCachedResponse(uit) != "") remove p1Uncached[uit];
+					pass1FinishUncached = count(p1Uncached);
+					pass1FillBase = vMaxS.fillBase;
+				}
 			}
 		}
 
-		// Isolated cacheonly grid over {B0, C4500..C13000} with cache-only validation.
-		string [string] consistentOpts;
-		foreach k, v in opts consistentOpts[k] = v;
-		consistentOpts["effectvalue"] = to_string(round(baseVal));
-		consistentOpts["meatdrop"] = "0";
+		string [string] consistentOpts; foreach k, v in opts consistentOpts[k] = v;
+		consistentOpts["effectvalue"] = to_string(round(baseVal)); consistentOpts["meatdrop"] = "0";
 		float [string] consistentRates = smmDietEffectRates(consistentOpts, baseVal);
 		string [int] labels = {0: "B0", 1: "C4500", 2: "C6000", 3: "C6500", 4: "C10000", 5: "C13000"};
-		float gridFloor = finish ? 0.0 : hallowFloor;
+		float gridFloor = (finish || usePlanStop) ? 0.0 : hallowFloor;
 		float [int] gridVs = {0: finish ? rolloverFallback : todayFallback, 1: max(4500.0, gridFloor), 2: max(6000.0, gridFloor), 3: max(6500.0, gridFloor), 4: max(10000.0, gridFloor), 5: max(13000.0, gridFloor)};
 		SmmDietGridCandidate [int] cands; DietSettings [int] candSets; float [int] candFullVals;
 		DietPlan [int] candPlans; SmmDietFit [int] candFits; string [int] candErrs;
 		DietItem [int, int] candCons; DietSpec [int, int] candSpecs; float [int] candVapOpps;
 		float b0Benefit = 0.0;
-		boolean usePlanStop = ca.usePlanStop && !finish && !smmDietOpt(opts, "fillBase");
 		float gridAvail = usePlanStop ? 0.0 : availTurns;
 		string savedTier = smmPricegunSetContext("cacheonly");
 		try {
@@ -4608,9 +4561,10 @@ void smmDietMainBody(string [string] opts) {
 				float gLateTurns = max(0.0, smmDietPlanTotalTurns(gPlan, kSmmDietLastPhase) - gTodayTurns);
 				float gRollTurns = max(0.0, gLateTurns - smmDietPlanOverflowTurns(gPlan, gLateTurns));
 				float gSinkTurns = smmDietPlanSinkTurns(gPlan, gSet, gLateTurns);
-				float gCandToday = usePlanStop ? smmDietPostLabTodayTurns(availTurns, gTodayTurns, gPlan.stopAt) : gTodayTurns;
+				float gCandToday = usePlanStop ? smmDietPostLabTodayTurns(availTurns, gTodayTurns, gPlan.stopAt, finishHallowFloor, finishHallowBlocks) : gTodayTurns;
+				float gHallowTurns = usePlanStop ? smmDietPostLabHallowTurns(availTurns, gTodayTurns, gPlan.stopAt, finishHallowFloor, finishHallowBlocks) : to_float(gSd.hallowTurns);
 				float gRollBase = usePlanStop
-					? (smmDietPostLabRetained(availTurns, gTodayTurns, gPlan.stopAt) - to_float(gSet.overdrunkTurns))
+					? (smmDietPostLabRetained(availTurns, gTodayTurns, gPlan.stopAt, finishHallowFloor, finishHallowBlocks) - to_float(gSet.overdrunkTurns))
 					: (finish ? to_float(gSd.retained - gSet.overdrunkTurns) : 0.0);
 				float gRollGain = to_float(max(0, gSet.rolloverGain));
 				float gCash = smmDietPlanPurchaseCost(smmDietPlanUnitsForPhase(gPlan, kSmmDietLastPhase), dietConsumables, "smmDietSpareLive");
@@ -4620,7 +4574,7 @@ void smmDietMainBody(string [string] opts) {
 				if (g == 0) b0Benefit = gBenefit;
 				int gPostSpendLoss = finish ? smmDietProjectedRolloverLoss(gSd.retained, gPlan.late, gPlan.spread, gSet.overdrunkTurns, gSet.hasSink, gSet.rolloverGain) : 0;
 				boolean gOk = smmDietGridCandidateValid(finish, gPlan.hasOverdrink, gFit.over, gErr, gPostSpendLoss);
-				cands[g] = new SmmDietGridCandidate(labels[g], gridVs[g], gCandToday, gRollTurns, gCash, gOwnedOpp, g == 0 ? 0.0 : (b0Benefit - gBenefit), gOk, gRollBase, to_float(gSd.labTurns), to_float(gSd.hallowTurns), gRollGain);
+				cands[g] = new SmmDietGridCandidate(labels[g], gridVs[g], gCandToday, gRollTurns, gCash, gOwnedOpp, g == 0 ? 0.0 : (b0Benefit - gBenefit), gOk, gRollBase, to_float(gSd.labTurns), gHallowTurns, gRollGain);
 				candSets[g] = gSet; candFullVals[g] = gFullVal; candPlans[g] = gPlan; candFits[g] = gFit; candErrs[g] = gErr;
 				foreach ci, ce in dietConsumables candCons[g, ci] = ce;
 				foreach si, sp in dtoSpecs candSpecs[g, si] = sp;

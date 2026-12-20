@@ -291,14 +291,16 @@ int smmDCDietBudgetCap(int configuredBudget, int spentToday, boolean spendStarte
 	return min(cfg, spent + remainingSafe);
 }
 
-// Only well-formed same-epoch no_tx or valid different epoch passes; truncated/corrupt records fail closed.
+// Only complete 3-field records pass; truncated/corrupt records fail closed.
 boolean smmDCVaporAttemptBlocked(string raw, string epoch) {
 	if (raw == "" || epoch == "") return false;
 	string [int] segs = split_string(raw, "\\|");
-	string rawEpoch = count(segs) > 0 ? segs[0] : "";
-	if (rawEpoch != epoch) return !create_matcher("^\\d{8}:\\d+:\\d+$", rawEpoch).find();
 	if (count(segs) != 3) return true;
-	return !((segs[1] == "rubies" || segs[1] == "mall") && segs[2] == "no_tx");
+	boolean validSrc = segs[1] == "rubies" || segs[1] == "mall";
+	boolean validSt = segs[2] == "pending" || segs[2] == "ok" || segs[2] == "no_tx" || segs[2] == "ambiguous";
+	if (!validSrc || !validSt) return true;
+	if (segs[0] != epoch) return !create_matcher("^\\d{8}:\\d+:\\d+$", segs[0]).find();
+	return segs[2] != "no_tx";
 }
 
 // 3-state vapor tx classification ("ok" | "no_tx" | "ambiguous").

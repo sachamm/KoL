@@ -505,6 +505,8 @@ void main() {
 		&& !smmDCVaporAttemptBlocked(vEp + "|rubies|no_tx", vEp)
 		&& !smmDCVaporAttemptBlocked(vEp + "|mall|no_tx", vEp)
 		&& !smmDCVaporAttemptBlocked("20261218:231:2771003|mall|pending", vEp)
+		&& smmDCVaporAttemptBlocked("20261219:231:277100", vEp)
+		&& smmDCVaporAttemptBlocked("20261218:231:2771003|mall|pen", vEp)
 		&& smmDCVaporAttemptBlocked("20261219", vEp)
 		&& smmDCVaporAttemptBlocked("20261219:231", vEp)
 		&& smmDCVaporAttemptBlocked("corrupt", vEp), "vapor attempt fail-closed");

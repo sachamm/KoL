@@ -1097,77 +1097,42 @@ boolean smmDCLSpendDownEligible() {
 		smmDCLLocation() != $location[none], hasTargets, smmDCLSpent(), smmDCLCapNow());
 }
 
-// Workstream D.1/D.2: Day-wide Crimbo-first predicate (used for cumulative
-// budget= guard across all four diet calls) and remaining-labyrinth valuation
-// predicate (gates effectvalue=/meatdrop=0/curve= so stopping the labyrinth
-// restores ordinary Barf Mountain Meat Drop / Synthesis: Greed valuation).
 boolean smmDCLActiveDietDay() {
 	return smmDCLabyrinthDay() || (smmDSettingBool("crimboFirst") && smmDGet(kSmmDCTrialKey) == "true" && smmDCLLocation() != $location[none]);
 }
-
-boolean smmDCLDietValuationEligibleFrom(boolean crimboFirst, boolean spendDownEligible) {
-	return crimboFirst && spendDownEligible;
-}
-
-boolean smmDCLDietValuationEligible() {
-	return smmDCLDietValuationEligibleFrom(smmDSettingBool("crimboFirst"), smmDCLSpendDownEligible());
-}
+boolean smmDCLDietValuationEligibleFrom(boolean crimboFirst, boolean spendDownEligible) { return crimboFirst && spendDownEligible; }
+boolean smmDCLDietValuationEligible() { return smmDCLDietValuationEligibleFrom(smmDSettingBool("crimboFirst"), smmDCLSpendDownEligible()); }
 
 string smmDCLBuildCurveStringFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate, int maxTurns) {
 	float surv = max(0.0, min(1.0, 1.0 - max(0.0, discountRate)));
 	if (surv <= 0.0 || count(piles) == 0 || maxTurns <= 0) return "";
-	float [int] buckets;
-	float remaining = maxTurns.to_float();
-	boolean giant = false;
+	float [int] buckets; float remaining = maxTurns.to_float(); boolean giant = false;
 	foreach i, pile in piles {
 		if (remaining <= 0.0 || pile.value < stopFloor) break;
-		if (pile.giant) {
-			if (giant) continue;
-			giant = true;
-		}
+		if (pile.giant) { if (giant) continue; giant = true; }
 		float take = min(surv, remaining);
-		int rate = max(max(500, ceil(stopFloor)), round(pile.value / 500.0) * 500);
-		buckets[rate] += take;
+		buckets[max(max(500, ceil(stopFloor)), round(pile.value / 500.0) * 500)] += take;
 		remaining -= take;
 	}
 	if (count(buckets) == 0) return "";
-	int [int] rates;
-	foreach r in buckets rates[count(rates)] = r;
-	sort rates by -value;
-	buffer out;
-	float emitted = 0.0;
-	float capTotal = maxTurns.to_float();
+	int [int] rates; foreach r in buckets rates[count(rates)] = r; sort rates by -value;
+	buffer out; float emitted = 0.0; float capTotal = maxTurns.to_float();
 	foreach i, r in rates {
-		float roomLeft = max(0.0, capTotal - emitted);
-		if (roomLeft <= 0.0) break;
-		float n = floor(min(buckets[r], roomLeft) * 100.0 + 0.0001) / 100.0;
-		if (n <= 0.0) continue;
-		emitted += n;
-		if (length(out) > 0) out.append(",");
-		out.append(r.to_string() + ":" + n.to_string());
+		float roomLeft = max(0.0, capTotal - emitted); if (roomLeft <= 0.0) break;
+		float n = floor(min(buckets[r], roomLeft) * 100.0 + 0.0001) / 100.0; if (n <= 0.0) continue;
+		emitted += n; if (length(out) > 0) out.append(","); out.append(r.to_string() + ":" + n.to_string());
 	}
 	return out.to_string();
 }
+string smmDCLBuildCurveStringFrom(SmmDCLPile [int] p, float sf, float dr) { return smmDCLBuildCurveStringFrom(p, sf, dr, count(p)); }
 
-string smmDCLBuildCurveStringFrom(SmmDCLPile [int] piles, float stopFloor, float discountRate) {
-	return smmDCLBuildCurveStringFrom(piles, stopFloor, discountRate, count(piles));
-}
-
-// Min labyrinth surplus turns to collect rubiesNeeded while leaving >= 1 cap turn (-1 if unreachable).
 int smmDCLFirstReachableHotPileTurnsNeeded(SmmDCLPile [int] piles, int rubiesNeeded, float stopFloor, int remCap, boolean unboundedRetryOpen) {
-	int need = max(0, rubiesNeeded);
-	if (need == 0) return 0;
-	int maxSupplyTurns = remCap - 1; // strictly < remCap so capRem > 0 remains for the retry
-	if (!unboundedRetryOpen || maxSupplyTurns <= 0) return -1;
-	int turnIdx = 0;
-	boolean giant = false;
-	float gained = 0.0;
+	int need = max(0, rubiesNeeded); if (need == 0) return 0;
+	int maxSupplyTurns = remCap - 1; if (!unboundedRetryOpen || maxSupplyTurns <= 0) return -1;
+	int turnIdx = 0; boolean giant = false; float gained = 0.0;
 	foreach i, pile in piles {
 		if (turnIdx >= maxSupplyTurns || pile.value < stopFloor) break;
-		if (pile.giant) {
-			if (giant) continue;
-			giant = true;
-		}
+		if (pile.giant) { if (giant) continue; giant = true; }
 		turnIdx += 1;
 		if (pile.element == "hot") {
 			gained += pile.giant ? smmDCLGiantVeinGems() : smmDCLPileGems(pile.pos, pile.distance);
@@ -1176,89 +1141,46 @@ int smmDCLFirstReachableHotPileTurnsNeeded(SmmDCLPile [int] piles, int rubiesNee
 	}
 	return -1;
 }
-
-int smmDCLFirstReachableHotPileTurns(SmmDCLPile [int] piles, int spareRubies, float stopFloor, int remCap, boolean unboundedRetryOpen) {
-	return smmDCLFirstReachableHotPileTurnsNeeded(piles, max(0, kSmmDCRubiesPerVapor - max(0, spareRubies)), stopFloor, remCap, unboundedRetryOpen);
+int smmDCLFirstReachableHotPileTurns(SmmDCLPile [int] p, int sr, float sf, int rc, boolean uro) {
+	return smmDCLFirstReachableHotPileTurnsNeeded(p, max(0, kSmmDCRubiesPerVapor - max(0, sr)), sf, rc, uro);
 }
-
-boolean smmDCLHasReachableRubies(SmmDCLPile [int] piles, int spareRubies, float stopFloor, int remCap) {
-	return smmDCLFirstReachableHotPileTurns(piles, spareRubies, stopFloor, remCap, true) >= 0;
-}
+boolean smmDCLHasReachableRubies(SmmDCLPile [int] p, int sr, float sf, int rc) { return smmDCLFirstReachableHotPileTurns(p, sr, sf, rc, true) >= 0; }
 
 SmmDCLPile [int] smmDCLCachedPilesForDay(boolean giantUsed) {
-	SmmDCLPile [int] none;
-	if (!smmDCLHasLiveMap()) return none;
+	SmmDCLPile [int] none; if (!smmDCLHasLiveMap()) return none;
 	float [string] gemValues;
-	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
-		float v = smmDCLGemValueCachedOnly(elem);
-		if (v > 0.0) gemValues[elem] = v;
-	}
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] { float v = smmDCLGemValueCachedOnly(elem); if (v > 0.0) gemValues[elem] = v; }
 	if (count(gemValues) == 0) return none;
-	return smmDCLPilesFrom(smmDCLMapRows(), giantUsed, gemValues,
-		smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow());
+	return smmDCLPilesFrom(smmDCLMapRows(), giantUsed, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow());
 }
-
-SmmDCLPile [int] smmDCLCachedPilesNow() {
-	return smmDCLCachedPilesForDay(smmDGet(kSmmDCLGiantKey) == "true");
-}
-
+SmmDCLPile [int] smmDCLCachedPilesNow() { return smmDCLCachedPilesForDay(smmDGet(kSmmDCLGiantKey) == "true"); }
 int smmDCLRemainingRunCap() {
 	int sinceLeave = max(0, smmDCLSpent() - max(0, smmDGet(kSmmDCLLeaveSpentKey).to_int()));
-	int leaveRem = max(0, smmDCLLeaveNow() - sinceLeave);
-	return min(leaveRem, max(0, smmDCLCapNow() - smmDCLSpent()));
+	return min(max(0, smmDCLLeaveNow() - sinceLeave), max(0, smmDCLCapNow() - smmDCLSpent()));
 }
-
-// Tomorrow's crimboContinuesTomorrow finish eligibility (independent of today's cap/stop).
-boolean smmDCLTomorrowValuationEligibleFrom(boolean crimboFirst, boolean continuesTomorrow,
-		string mode, boolean trialOn, boolean locKnown, boolean hasLiveMap) {
-	return crimboFirst && continuesTomorrow && mode == "on" && trialOn && locKnown && hasLiveMap;
-}
-
+boolean smmDCLTomorrowValuationEligibleFrom(boolean cf, boolean ct, string m, boolean tr, boolean lk, boolean hm) { return cf && ct && m == "on" && tr && lk && hm; }
 boolean smmDCLTomorrowValuationEligible() {
 	string mode = (smmDTaskIndex contains "crimbo.labyrinth") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.labyrinth"]]) : "off";
 	return smmDCLTomorrowValuationEligibleFrom(smmDSettingBool("crimboFirst"), smmDSettingBool("crimboContinuesTomorrow"),
 		mode, smmDGet(kSmmDCTrialKey) == "true", smmDCLLocation() != $location[none], smmDCLHasLiveMap());
 }
-
 string smmDCLCurveForCap(int maxTurns) {
 	if (!smmDCLHasLiveMap() || !smmDCLSpendDownEligible() || maxTurns <= 0) return "";
-	SmmDCLPile [int] piles = smmDCLCachedPilesNow();
-	if (count(piles) == 0) return "";
-	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
-	return smmDCLBuildCurveStringFrom(piles, floorVal, 0.25, maxTurns);
+	SmmDCLPile [int] piles = smmDCLCachedPilesNow(); if (count(piles) == 0) return "";
+	return smmDCLBuildCurveStringFrom(piles, max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float(), 0.25, maxTurns);
 }
-
-int smmDCLDietCurveCapFrom(boolean labPending, int runCapRem, int dailyCapRem) {
-	return labPending ? runCapRem : dailyCapRem;
-}
-
-string smmDCLCurveNow() {
-	return smmDCLCurveForCap(smmDCLRemainingRunCap());
-}
-
-string smmDCLSpendDownCurveNow() {
-	return smmDCLCurveForCap(max(0, smmDCLCapNow() - smmDCLSpent()));
-}
-
+int smmDCLDietCurveCapFrom(boolean labPending, int runCapRem, int dailyCapRem) { return labPending ? runCapRem : dailyCapRem; }
+string smmDCLCurveNow() { return smmDCLCurveForCap(smmDCLRemainingRunCap()); }
+string smmDCLSpendDownCurveNow() { return smmDCLCurveForCap(max(0, smmDCLCapNow() - smmDCLSpent())); }
 string smmDCLTomorrowCurveFrom(SmmDCLPile [int] piles, float stopFloor, int crimboTurns) {
 	if (count(piles) == 0) return "";
-	int worthPiles = smmDCLWorthPiles(piles, stopFloor);
-	int tomorrowCap = smmDCLCap(crimboTurns, 0, worthPiles);
-	if (tomorrowCap <= 0) return "";
-	return smmDCLBuildCurveStringFrom(piles, stopFloor, 0.25, tomorrowCap);
+	int tomorrowCap = smmDCLCap(crimboTurns, 0, smmDCLWorthPiles(piles, stopFloor));
+	return tomorrowCap <= 0 ? "" : smmDCLBuildCurveStringFrom(piles, stopFloor, 0.25, tomorrowCap);
 }
-
 string smmDCLTomorrowCurveNow() {
 	if (!smmDCLTomorrowValuationEligible()) return "";
-	// The account's once-per-day Giant Vein limit resets at rollover, so tomorrow's
-	// curve uses giantUsed=false to keep remaining unspent Giant Veins on the map
-	// eligible even after today's Giant Vein was mined (while the already-mined
-	// coordinate itself stays spent/invalidated on the shared world map).
-	// Use tomorrow's ordinary baseline smmDCTurnValue() (not today's Halloween floor).
-	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false);
-	if (count(piles) == 0) return "";
-	float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCTurnValue()).to_float();
-	return smmDCLTomorrowCurveFrom(piles, floorVal, smmDCTurns());
+	SmmDCLPile [int] piles = smmDCLCachedPilesForDay(false); if (count(piles) == 0) return "";
+	return smmDCLTomorrowCurveFrom(piles, max(smmDSettingInt("crimboStopValue"), smmDCTurnValue()).to_float(), smmDCTurns());
 }
 
 // Replacement Giant Vein (2nd unspent Giant Vein) as "<gv2Rate>:<surv>:<gv1Before>"

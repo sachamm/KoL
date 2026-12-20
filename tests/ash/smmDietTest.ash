@@ -1828,10 +1828,13 @@ void testNightcapPreflightAndMuseumCredits() {
 	SmmDietGridCandidate odLowB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 30.0, 0.0, 0.0, 0.0, true, -60.0, 0.0, 0.0, 40.0);
 	SmmDietGridCandidate odLowCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 70.0, 80000.0, 0.0, 0.0, true, -60.0, 0.0, 0.0, 40.0);
 	near(smmDietGridIncrementalNet(odLowCk, odLowB0, noTodayCurve, odCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), 40000.0, "40..50 on 12k:70 (+120k - 80k = +40k)");
-	// Post-labyrinth useplanstop=1: identical sober=20, held=100, stopAt 90 vs 70 -> 30 vs 50 today lab (+240k - 160k = +80k), 200 vs 200 tomorrow
+	// Post-labyrinth useplanstop=1: non-Halloween (+240k-160k=+80k) vs Halloween (+200k-160k=+40k)
 	SmmDietGridCandidate psB0 = new SmmDietGridCandidate("B0", 4500.0, smmDietPostLabTodayTurns(100.0, 20.0, 90), 70.0, 0.0, 0.0, 0.0, true, smmDietPostLabRetained(100.0, 20.0, 90), 0.0, 0.0, 40.0);
 	SmmDietGridCandidate psCk = new SmmDietGridCandidate("C6500", 6500.0, smmDietPostLabTodayTurns(100.0, 20.0, 70), 90.0, 160000.0, 0.0, 0.0, true, smmDietPostLabRetained(100.0, 20.0, 70), 0.0, 0.0, 40.0);
-	near(smmDietGridIncrementalNet(psCk, psB0, vFlipCurve, vFlipCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, false), 80000.0, "post-lab projected stopAt 90 vs 70 (+80k)");
+	near(smmDietGridIncrementalNet(psCk, psB0, vFlipCurve, vFlipCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, false), 80000.0, "post-lab stopAt 90 vs 70 (+80k)");
+	SmmDietGridCandidate pshB0 = new SmmDietGridCandidate("B0", 4500.0, smmDietPostLabTodayTurns(100.0, 20.0, 90, 10000.0, -1), 70.0, 0.0, 0.0, 0.0, true, smmDietPostLabRetained(100.0, 20.0, 90, 10000.0, -1), 0.0, smmDietPostLabHallowTurns(100.0, 20.0, 90, 10000.0, -1), 40.0);
+	SmmDietGridCandidate pshCk = new SmmDietGridCandidate("C6500", 6500.0, smmDietPostLabTodayTurns(100.0, 20.0, 70, 10000.0, -1), 90.0, 160000.0, 0.0, 0.0, true, smmDietPostLabRetained(100.0, 20.0, 70, 10000.0, -1), 0.0, smmDietPostLabHallowTurns(100.0, 20.0, 70, 10000.0, -1), 40.0);
+	near(smmDietGridIncrementalNet(pshCk, pshB0, vFlipCurve, vFlipCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, false, 10000.0, new SmmDietCurveSeg(0.0, 0.0), 0.0), 40000.0, "post-lab Halloween blocks (+40k)");
 	SmmDietSpendDown hSdUp = smmDietFinishSpendDown(100, 94, true, 10000.0, -1);
 	check(hSdUp.retained == 90 && hSdUp.hallowTurns == 10 && hSdUp.labTurns == 0, "Halloween round-up 10 adv, 90 retained");
 	SmmDietSpendDown hSdCap = smmDietFinishSpendDown(100, 94, true, 10000.0, 1);
@@ -2023,8 +2026,9 @@ void testNightcapPreflightAndMuseumCredits() {
 	smmPGFixtureMode = prevP1Fix; smmPGDateOverride = prevP1Date;
 	clear(smmPGTestProps); foreach k, v in prevP1Props smmPGTestProps[k] = v;
 	check(p1Count == 4 && !smmDietOpt(bpOpts, "fillBase") && bpOpts["value"] == "4500"
-		&& !badUpdated && afterBadFinRes == 7 && okUpdated && afterOkFinRes == 4 && contains_text(mainBody, "smmDietBasePreviewOpts"),
-		"Pass 1 unions vMax+baseVal Phase 4 items");
+		&& !badUpdated && afterBadFinRes == 7 && okUpdated && afterOkFinRes == 4
+		&& contains_text(mainBody, "smmDietBasePreviewOpts") && contains_text(mainBody, "smmDietPlanDay(basePrevS, finish)"),
+		"Pass 1 unions vMax+baseVal Phase 4 items and prefetches B0 at finish");
 	DietSpec [int, int] retSpecs; DietPlan [int] retPlans;
 	DietSettings b0S = toySettings(4500.0); b0S.organs = dtoSize(0, 1, 0); b0S.base = dtoSize(0, 1, 0); b0S.overdrinkCandidates = false; b0S.fillBase = true; b0S.ode = false; b0S.speakeasy = true; b0S.speakeasyLeft = 3;
 	clear(dietConsumables); smmDietAdd(intCheap); retPlans[0] = smmDietPlanDay(b0S, false);
