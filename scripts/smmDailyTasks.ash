@@ -225,10 +225,36 @@ string smmDTDietCommand(string part) {
 	return "call diet.ash " + part + " yes";
 }
 
+int smmDTYachtzeeReservedCost();
+
+int smmDTProtectedTurnsNow() {
+	int museumLeft = max(0, smmDSettingInt("museumTurns") - smmDMuseumTurnsUsed());
+	return museumLeft + max(0, smmDCGarboKeep());
+}
+
+// Mandatory cumulative daily diet budget cap on active Crimbo-first days (D.3).
+// Non-Crimbo days omit budget= completely so behavior matches origin/main.
+int smmDCDietBudgetCapNow() {
+	int cfg = get_property("smm.diet.budget") != "" ? get_property("smm.diet.budget").to_int() : 1000000;
+	int spent = get_property("_smm.diet.spent").to_int();
+	int reservedOp = smmDTYachtzeeReservedCost();
+	return smmDCDietBudgetCap(cfg, spent, smmSpendStarted(), smmSpendBudget(),
+		my_meat(), smmDSettingInt("meatReserve"), reservedOp, smmDSettingInt("crimboMuseumAllowanceFloor"));
+}
+
 // On Halloween, when a trick-or-treat block beats the turn value, the diet
 // plans with the block's value per adventure (smmDailyHalloween.ash).
+// On active Crimbo-first days, attach Crimbo valuation args (D.1/D.2) and the
+// mandatory cumulative budget cap (D.3) across all four diet calls.
 string smmDTDietRun(string part) {
-	return smmDTDietCommand(part + smmDHDietArgs());
+	string args = part + smmDHDietArgs();
+	if (smmDCLActiveDietDay()) {
+		int hallowPerAdv = (isHalloween() && smmDHDayOn() && smmDHReady() == "") ? (smmDHBlockValue() / 5.0).to_int() : 0;
+		int avail = my_adventures() - smmDTProtectedTurnsNow(); // preserve signed reserve deficit
+		args += smmDCDietValuationArgs(part, avail, hallowPerAdv, smmDTYachtzeeReservedCost());
+		args += " budget=" + smmDCDietBudgetCapNow();
+	}
+	return smmDTDietCommand(args);
 }
 
 boolean smmDTOrgansFull() {
@@ -403,6 +429,21 @@ string smmDTYachtzeeAccessReady() {
 	if (smmDLYachtzeeSpareTickets() <= 0 && smmSpendStarted() && smmSpendBudget() < ceil(yachtzee.ticketCost))
 		return "shared spending allowance (" + smmSpendBudget() + ") cannot fund Spring Break Beach ticket (" + round(yachtzee.ticketCost) + ")";
 	return "";
+}
+
+// Operating reserve for a pending Spring Break Beach ticket when yachtzee.access
+// is eligible and has no spare ticket on hand (Workstream D.3).
+int smmDTYachtzeeReservedCostFrom(boolean accessDone, string readyWhy, int spareTickets, boolean active, boolean needTicket, float ticketCost) {
+	if (accessDone || readyWhy != "" || spareTickets > 0 || !active || !needTicket) return 0;
+	return max(0, ceil(ticketCost));
+}
+
+int smmDTYachtzeeReservedCost() {
+	if (smmDTYachtzeeAccessDone()) return 0;
+	string why = smmDTYachtzeeAccessReady();
+	if (why != "") return 0;
+	SmmDLYachtzeePlan yachtzee = smmDLYachtzeePlanNow();
+	return smmDTYachtzeeReservedCostFrom(false, why, smmDLYachtzeeSpareTickets(), yachtzee.active, yachtzee.needTicket, yachtzee.ticketCost);
 }
 
 string smmDTYachtzeeTicketSource(int inv, int closet, int storage, boolean canWithdrawStorage) {
@@ -858,9 +899,12 @@ boolean smmDTGarboFinalDone() {
 }
 
 void smmDTGarboFinal() {
-	if (smmDHSpendDown("garbo.final", smmDTStopPoint(get_property("_smm.diet.stopAt")))) return; // Halloween: blocks instead, garbo for what they can't reach
+	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
+	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
-	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(smmDTStopPoint(get_property("_smm.diet.stopAt")), smmDSetting("garboArgs")));
+	if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
+	if (smmDStopRun != "" || smmDTaskProblem != "") return;
+	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(stopAt, smmDSetting("garboArgs")));
 }
 
 boolean smmDTOverdrunk() {
@@ -932,6 +976,15 @@ void smmDTDietFinish() {
 		// (what blocks can't reach, fewer than 5 adventures, falls to garbo below)
 		if (isHalloween() && smmDHDayOn() && smmDHReady() == "") {
 			boolean reached = smmDHSpendDown("diet.finish", stopAt);
+			if (smmDStopRun != "" || smmDTaskProblem != "") return;
+			if (reached) {
+				spendDowns += 1;
+				continue;
+			}
+		}
+		// Crimbo labyrinth spend-down (C.1) before garbo fallback
+		if (smmDCLSpendDownEligible()) {
+			boolean reached = smmDCLSpendDown("diet.finish", stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {
 				spendDowns += 1;
@@ -1559,6 +1612,10 @@ void smmDTAdd(int phase, string id, string about, string ready_fn, string done_f
 	smmDRegister(t);
 }
 
+void smmDTDCVapor() {
+	smmDCVaporWithReserve(smmDTYachtzeeReservedCost());
+}
+
 boolean smmDTRegisterAll() {
 	// 0 preflight
 	smmDTAdd(0, "day.open", "record the opening Meat and check the shared settings", "", "", "smmDTOpen", "", "", "on", "on");
@@ -1577,7 +1634,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(2, "cyber.free", "remaining OVERCLOCK fights in Cyberzone 1, including its free halfway choice", "smmDCyberReady", "smmDCyberDone", "smmDCyber", "", "", "on", "on");
 	smmDTAdd(2, "route", "the IoTM route (legacy: all of it; on: free actions only)", "", "smmDLRouteDone", "smmDLRouteFree", "smmDLRouteAll", "turns on-free", "legacy", "on");
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
-	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDCVapor", "", "", "off", "on");
+	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDTDCVapor", "", "", "off", "on");
 	smmDTAdd(2, "crimbo.shop.early", "Crimbo 2026: early utility gear from owned spare gems only (familiar shackle once verified safe)", "smmDCShopReady", "smmDCShopEarlyDone", "smmDCShopEarly", "", "nobuy", "off", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on

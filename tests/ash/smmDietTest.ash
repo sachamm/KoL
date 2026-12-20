@@ -1633,6 +1633,329 @@ void testNightcapPreflightAndMuseumCredits() {
 	smmDietStage2TestMode = prevS2; smmDietBudgetRoom = prevRoom; smmDietMeatAtStart = prevStart; smmDietMuseumKnown = prevMK;
 	clear(smmDietMuseumSpare); foreach k, v in prevMS smmDietMuseumSpare[k] = v;
 	clear(testCustomSpares); clear(testS2FillLimit); clear(testS2UnitPrice); clear(testS2BuyCalls); clear(smmDietStage2TestProps);
+
+	// PR 2 Workstream D.1: effectvalue=N anchors non-drop modifiers independently from advValue; meatdrop=0 overrides smm.MeatDropValue while preserving itemdrop
+	string [string] effOpts = smmDietParseArgs("value=13000 effectvalue=4500 meatdrop=0");
+	float [string] effRates = smmDietEffectRates(effOpts, 13000.0);
+	check(!(effRates contains "Meat Drop") && smmDietAbs(effRates["Familiar Weight"] - 0.005 * 4500.0) < 0.01,
+		"effectvalue=4500 meatdrop=0 removes Meat Drop and anchors Familiar Weight to 4500 instead of 13000");
+	string [string] effDefOpts = smmDietParseArgs("value=13000");
+	float [string] effDefRates = smmDietEffectRates(effDefOpts, 13000.0);
+	check(smmDietAbs(effDefRates["Familiar Weight"] - 0.005 * 13000.0) < 0.01,
+		"omitting effectvalue keeps default advValue scaling");
+
+	// PR 2 Workstream D.2: Curve integration, Pass-1 shortlist priority, and 5-point incremental grid with joint vapor
+	SmmDietCurveSeg [int] cSegs = smmDietParseCurve("8000:10,12000:5", 0.0);
+	check(count(cSegs) == 2 && cSegs[0].rate == 12000.0 && cSegs[1].rate == 8000.0, "smmDietParseCurve sorts segments descending by rate");
+	near(smmDietCurveIntegral(cSegs, 17.0, 4500.0), 5.0 * 12000.0 + 10.0 * 8000.0 + 2.0 * 4500.0, "smmDietCurveIntegral integrates piecewise curve and falls back past finite tail");
+	SmmDietCurveSeg [int] hSegs = smmDietParseCurve("8000:10,12000:5", 10000.0);
+	check(hSegs[0].rate == 12000.0 && hSegs[1].rate == 10000.0, "Halloween hallowFloor floors curve segments at Halloween per-adv value");
+
+	// Shortlist priority: nightcap wine first, then descending plan value, deterministic item-id tie-break, capped at 8
+	clear(dietConsumables);
+	clear(smmPGResponses);
+	smmPGFileLoaded = true;
+	smmPGLoadedDay = smmPGDay();
+	item slWine = $item[mulled berry wine];
+	item slA = $item[seal tooth];
+	item slB = $item[spices];
+	smmDietAdd(toy(slWine.name, 20, "booze", 0, 4, 0, 20000));
+	smmDietAdd(toy(slA.name, 5, "food", 1, 0, 0, 1000));
+	smmDietAdd(toy(slB.name, 10, "food", 1, 0, 0, 1000));
+	DietPlan slPlan = new DietPlan();
+	slPlan.rows[0] = toyRow(slA.name); slPlan.rows[0].value = 5000.0; slPlan.parts[0, 1] = 1;
+	slPlan.rows[1] = toyRow(slB.name); slPlan.rows[1].value = 50000.0; slPlan.parts[1, 1] = 1;
+	slPlan.rows[2] = toyRow(slWine.name); slPlan.rows[2].value = 1000.0; slPlan.rows[2].isNightcap = true; slPlan.parts[2, 4] = 1;
+	item [int] sl = smmDietSelectShortlist(slPlan, 2, "spareNone");
+	check(count(sl) == 2 && sl[0] == slWine && sl[1] == slB,
+		"Pass-1 shortlist prioritizes nightcap wine first, then descending plan value, capped at maxItems");
+
+	// Grid solver: C4500 beats B0; all C_k negative -> B0 wins; uncached invalid candidate cannot win;
+	// identical nightcaps never displace today's sober turns off the Crimbo curve; lost effects reverse winner;
+	// order-invariance & lower gross cash tie-break.
+	SmmDietCurveSeg [int] richCurve = smmDietParseCurve("14000:100,9000:50", 0.0);
+	SmmDietGridCandidate [int] gc1;
+	gc1[0] = new SmmDietGridCandidate("B0", 4500.0, 20.0, 30.0, 50000.0, 0.0, 0.0, true);
+	gc1[1] = new SmmDietGridCandidate("C4500", 4500.0, 75.0, 30.0, 220000.0, 0.0, 0.0, true);
+	gc1[2] = new SmmDietGridCandidate("C13000", 13000.0, 120.0, 30.0, 250000.0, 0.0, 0.0, false); // uncached invalid!
+	check(smmDietPickGridWinner(gc1, richCurve, 10.0, 4500.0, false, 0.0) == 1,
+		"C4500 beats B0 while uncached/invalid C13000 candidate is rejected");
+	// Identical 30-turn nightcap must NOT shift cursorB0 past a 30-turn finite curve!
+	SmmDietCurveSeg [int] tightCurve = smmDietParseCurve("12000:30", 0.0);
+	SmmDietGridCandidate [int] gcNight;
+	gcNight[0] = new SmmDietGridCandidate("B0", 4500.0, 10.0, 30.0, 20000.0, 0.0, 0.0, true);
+	gcNight[1] = new SmmDietGridCandidate("C4500", 4500.0, 20.0, 30.0, 100000.0, 0.0, 0.0, true); // +10 sober turns @ 12k = +120k vs +80k cost -> +40k!
+	check(smmDietPickGridWinner(gcNight, tightCurve, 10.0, 4500.0, false, 0.0) == 1,
+		"identical 30-turn nightcap does not displace today's sober turns off the 30-turn Crimbo curve");
+	// Displaced non-adventure benefits (e.g. +50k lost Item Drop effect) reverse the winner from C4500 back to B0
+	SmmDietGridCandidate [int] gcDisp;
+	gcDisp[0] = new SmmDietGridCandidate("B0", 4500.0, 10.0, 30.0, 20000.0, 0.0, 0.0, true);
+	gcDisp[1] = new SmmDietGridCandidate("C4500", 4500.0, 20.0, 30.0, 100000.0, 0.0, 50000.0, true); // +120k - 80k - 50k = -10k < 0
+	check(smmDietPickGridWinner(gcDisp, tightCurve, 10.0, 4500.0, false, 0.0) == 0,
+		"accounting for displaced non-adventure effect benefit reverses winner back to B0");
+	SmmDietCurveSeg [int] deadCurve = smmDietParseCurve("4500:5", 0.0);
+	SmmDietGridCandidate [int] gcLose;
+	gcLose[0] = new SmmDietGridCandidate("B0", 4500.0, 20.0, 30.0, 50000.0, 0.0, 0.0, true);
+	gcLose[1] = new SmmDietGridCandidate("C6500", 6500.0, 30.0, 30.0, 120000.0, 0.0, 0.0, true);
+	check(smmDietPickGridWinner(gcLose, deadCurve, 10.0, 4500.0, false, 0.0) == 0,
+		"when every Crimbo candidate loses to B0, B0 wins");
+	// Tie-break on lower grossCash + order invariance
+	SmmDietGridCandidate [int] gcTieA;
+	gcTieA[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 30.0, 0.0, 0.0, 0.0, true);
+	gcTieA[1] = new SmmDietGridCandidate("C6500", 6500.0, 10.0, 30.0, 50000.0, 0.0, 0.0, true);
+	gcTieA[2] = new SmmDietGridCandidate("C4500", 4500.0, 10.0, 30.0, 40000.0, 10000.0, 0.0, true);
+	check(gcTieA[smmDietPickGridWinner(gcTieA, richCurve, 0.0, 4500.0, false, 0.0)].label == "C4500",
+		"grid tie-break prefers lower grossCash when incrementalNet ties");
+
+	// Joint-vapor regression fixtures (Plan v8 §4.2): prove vapor STRICTLY flips winner from C6500 -> C4500!
+	// (1) 18 spl, 80%, -20%: without vapor C6500 beats C4500 by +6,000; WITH vapor C4500+vapor beats C6500 by +4,257!
+	SmmDietCurveSeg [int] jv18 = smmDietParseCurve("11000:77.5,7800:5.0,5800:10.0", 0.0);
+	SmmDietGridCandidate [int] gJv18;
+	gJv18[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 30.0, 0.0, 0.0, 0.0, true);
+	gJv18[1] = new SmmDietGridCandidate("C4500", 4500.0, 77.5, 30.0, 186000.0, 61000.0, 0.0, true);
+	gJv18[2] = new SmmDietGridCandidate("C6500", 6500.0, 92.5, 30.0, 277000.0, 61000.0, 0.0, true);
+	check(gJv18[smmDietPickGridWinner(gJv18, jv18, 0.0, 4500.0, false, 28743.0)].label == "C6500"
+		&& gJv18[smmDietPickGridWinner(gJv18, jv18, 0.0, 4500.0, true, 28743.0)].label == "C4500",
+		"joint-vapor fixture (18 spl, 80%, -20%): C6500 wins without vapor, C4500 + vapor wins with vapor");
+	// (2) 15 spl, 75%, -20%: without vapor C6500 beats C4500 by +6,000; WITH vapor C4500+vapor beats C6500 by +4,257!
+	SmmDietCurveSeg [int] jv15 = smmDietParseCurve("10500:70.0,7800:5.0,5800:10.0", 0.0);
+	SmmDietGridCandidate [int] gJv15;
+	gJv15[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 30.0, 0.0, 0.0, 0.0, true);
+	gJv15[1] = new SmmDietGridCandidate("C4500", 4500.0, 70.0, 30.0, 174000.0, 62000.0, 0.0, true);
+	gJv15[2] = new SmmDietGridCandidate("C6500", 6500.0, 85.0, 30.0, 265000.0, 62000.0, 0.0, true);
+	check(gJv15[smmDietPickGridWinner(gJv15, jv15, 0.0, 4500.0, false, 28743.0)].label == "C6500"
+		&& gJv15[smmDietPickGridWinner(gJv15, jv15, 0.0, 4500.0, true, 28743.0)].label == "C4500",
+		"joint-vapor fixture (15 spl, 75%, -20%): C6500 wins without vapor, C4500 + vapor wins with vapor");
+	// Signed reserve deficit: availTurns = -20 (10 held - 30 protected) -> 20 generated turns satisfy reserve at 4500, NOT 12000!
+	SmmDietGridCandidate [int] gcDef;
+	gcDef[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 30.0, 0.0, 0.0, 0.0, true);
+	gcDef[1] = new SmmDietGridCandidate("C6500", 6500.0, 20.0, 30.0, 140000.0, 0.0, 0.0, true); // 20 * 4500 = 90k < 140k -> loses!
+	check(smmDietPickGridWinner(gcDef, tightCurve, -20.0, 4500.0, false, 0.0) == 0,
+		"reserve deficit (availTurns=-20) prevents crediting Crimbo curve peak to turns absorbed by protected reserve");
+	// Signed reserve deficit for vapor: availTurns=-20, B0=0 turns, cand=+25 turns costing 160k, curve 12000:10, fallback 4500, vaporOpp 30000 -> +20,000!
+	SmmDietCurveSeg [int] defCurve = smmDietParseCurve("12000:10", 0.0);
+	near(smmDietCurveSegmentGain(defCurve, -20.0, 5.0, 4500.0), 5.0 * 4500.0,
+		"smmDietCurveSegmentGain values turns fully inside reserve deficit at fallbackRate");
+	near(smmDietCurveSegmentGain(defCurve, -3.0, 5.0, 4500.0), 3.0 * 4500.0 + 2.0 * 12000.0,
+		"smmDietCurveSegmentGain splits partial deficit crossing between fallbackRate and curve");
+	SmmDietGridCandidate [int] gcDefVap;
+	gcDefVap[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 0.0, 0.0, 0.0, 0.0, true);
+	gcDefVap[1] = new SmmDietGridCandidate("C6500", 6500.0, 25.0, 0.0, 160000.0, 0.0, 0.0, true);
+	near(smmDietGridIncrementalNet(gcDefVap[1], gcDefVap[0], defCurve, -20.0, 4500.0, true, 30000.0), 20000.0,
+		"signed reserve deficit vapor valuation yields +20,000 instead of -10,000");
+	check(smmDietPickGridWinner(gcDefVap, defCurve, -20.0, 4500.0, true, 30000.0) == 1,
+		"signed reserve deficit vapor valuation selects the candidate that unlocks curve vapor");
+	// Pass-1 whole-day shortlist preview strips fillBase while retaining fillBase in original opts
+	string [string] fbOpts = smmDietParseArgs("execute fillBase curve=12000:10");
+	string [string] prevOpts = smmDietShortlistPreviewOpts(fbOpts, 4500.0);
+	check(smmDietOpt(fbOpts, "fillBase") && !smmDietOpt(prevOpts, "fillBase")
+		&& prevOpts["value"] == "13000" && prevOpts["effectvalue"] == "4500" && prevOpts["meatdrop"] == "0",
+		"smmDietShortlistPreviewOpts strips fillBase for whole-day nightcap/finishReserve preview without mutating caller opts");
+	// Lucky! benefits (clovermint bonusvalue and fortune drink at consistent adv rate) are priced in smmDietPlanNonAdvBenefit
+	float [string] noRates;
+	DietItem cmItem = toy("clovermint", 0, "spleen", 0, 0, 1, 5000);
+	cmItem.bonusvalue = 15000.0;
+	DietItem llItem = toy("Lucky Lindy", 1, "booze", 0, 1, 0, 500);
+	dtoSpecs[0] = new DietSpec();
+	dtoSpecs[0].item = cmItem;
+	dtoSpecs[1] = new DietSpec();
+	dtoSpecs[1].item = llItem;
+	dtoSpecs[1].opts["fortune"] = true;
+	dtoSpecs[1].fortuneValue = 15000.0 - 13000.0; // stale per-candidate fortuneValue at V=13000 must NOT skew consistent scoring
+	DietPlan cmPlan = new DietPlan();
+	cmPlan.rows[0] = toyRow("clovermint"); cmPlan.rows[0].spec = 0; cmPlan.parts[0, 1] = 1;
+	DietPlan llPlan = new DietPlan();
+	llPlan.rows[0] = toyRow("Lucky Lindy"); llPlan.rows[0].spec = 1; llPlan.parts[0, 1] = 1;
+	near(smmDietPlanNonAdvBenefit(cmPlan, kSmmDietLastPhase, noRates, 0.0, 15000.0, 4500.0), 15000.0,
+		"smmDietPlanNonAdvBenefit credits DietItem.bonusvalue (clovermint)");
+	near(smmDietPlanNonAdvBenefit(llPlan, kSmmDietLastPhase, noRates, 0.0, 15000.0, 4500.0), 10500.0,
+		"smmDietPlanNonAdvBenefit credits fortune drink Lucky! benefit at consistent adventure penalty rate");
+	// Rollover opt-in (rolloverUsesCurve = true vs false): identical sober turns, +10 rollover turns costing +80k
+	SmmDietGridCandidate [int] gcRoll;
+	gcRoll[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 20.0, 0.0, 0.0, 0.0, true);
+	gcRoll[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 30.0, 80000.0, 0.0, 0.0, true); // +10 roll: 45k (<80k) ordinary vs 120k (>80k) with rollovercurve=1!
+	check(smmDietPickGridWinner(gcRoll, tightCurve, 0.0, 4500.0, false, 0.0, false) == 0
+		&& smmDietPickGridWinner(gcRoll, tightCurve, 0.0, 4500.0, false, 0.0, true) == 1,
+		"rolloverUsesCurve=true values extra nightcap turns on tomorrow's curve while default uses ordinary fallbackRate");
+	// Halloween floor applies ONLY to today's sober turns/vapor, NEVER to tomorrow's rollover turns!
+	SmmDietCurveSeg [int] hTodaySegs = smmDietParseCurve("12000:5,8000:10", 10000.0); // 12000:5, 10000:10
+	SmmDietCurveSeg [int] hRollSegs = smmDietParseCurve("12000:5,8000:10", 0.0);      // 12000:5, 8000:10
+	SmmDietGridCandidate [int] gcHallow;
+	gcHallow[0] = new SmmDietGridCandidate("B0", 10000.0, 0.0, 5.0, 0.0, 0.0, 0.0, true);
+	gcHallow[1] = new SmmDietGridCandidate("C10000", 10000.0, 0.0, 15.0, 90000.0, 0.0, 0.0, true); // +10 rollover turns costing 90k
+	// Without rollovercurve: 10 * 4500 = 45k < 90k -> net -45k (would falsely be +10k if Halloween 10k leaked!)
+	near(smmDietGridIncrementalNet(gcHallow[1], gcHallow[0], hTodaySegs, hRollSegs, 0.0, 10000.0, 4500.0, false, false, 0.0, false), -45000.0,
+		"Halloween todayFallback (10k) does not leak into non-curve rollover turns (4.5k)");
+	// With rollovercurve: turns [5..15] on un-floored rolloverSegs = 10 * 8000 = 80k < 90k -> net -10k (would falsely be +10k if Halloween-floored segs leaked!)
+	near(smmDietGridIncrementalNet(gcHallow[1], gcHallow[0], hTodaySegs, hRollSegs, 0.0, 10000.0, 4500.0, false, false, 0.0, true), -10000.0,
+		"Halloween-floored todaySegs do not leak into rolloverUsesCurve tomorrow valuation");
+	// Per-candidate vapor eligibility: unreachable hot pile (rubyTurns=21) & mall headroom (10k) evaluated per candidate
+	check(!smmDietCandidateVaporEligible(false, 21, -1.0, 0.0, 10.0, 0.0)
+		&& smmDietCandidateVaporEligible(false, 21, -1.0, 0.0, 21.0, 50000.0)
+		&& smmDietCandidateVaporEligible(false, -1, 10000.0, 0.0, 10.0, 10000.0)
+		&& !smmDietCandidateVaporEligible(false, -1, 10000.0, 0.0, 10.0, 20000.0)
+		&& smmDietCandidateVaporEligible(true, -1, -1.0, 0.0, 0.0, 999999.0),
+		"smmDietCandidateVaporEligible enforces per-candidate hot-pile turn reachability and 1.5x mall spend headroom");
+	// Grid winner flips when candidate loses mall vapor affordability due to its own pre-vapor spending (45k allow, 20k vapor -> 10k headroom)
+	SmmDietCurveSeg [int] vFlipCurve = smmDietParseCurve("12000:50", 0.0);
+	SmmDietGridCandidate [int] gcMallFlip;
+	gcMallFlip[0] = new SmmDietGridCandidate("B0", 4500.0, 10.0, 0.0, 5000.0, 0.0, 0.0, true);
+	gcMallFlip[1] = new SmmDietGridCandidate("C6500", 6500.0, 12.0, 0.0, 20000.0, 0.0, 0.0, true); // +2 turns (+24k) - 15k spend = +9k, BUT loses +40k vapor!
+	boolean [int] mallFlipVap;
+	mallFlipVap[0] = smmDietCandidateVaporEligible(false, -1, 10000.0, 0.0, 10.0, 5000.0);
+	mallFlipVap[1] = smmDietCandidateVaporEligible(false, -1, 10000.0, 0.0, 12.0, 20000.0);
+	check(mallFlipVap[0] && !mallFlipVap[1]
+		&& smmDietPickGridWinner(gcMallFlip, vFlipCurve, vFlipCurve, 0.0, 4500.0, 4500.0, mallFlipVap, 20000.0, false) == 0,
+		"candidate spending past 1.5x mall vapor headroom loses vapor credit and no longer beats B0");
+	// Grid winner flips when only the higher-turn candidate reaches a hot pile at turn 21 (rubyTurns=21)
+	SmmDietGridCandidate [int] gcRubyFlip;
+	gcRubyFlip[0] = new SmmDietGridCandidate("B0", 4500.0, 10.0, 0.0, 0.0, 0.0, 0.0, true);
+	gcRubyFlip[1] = new SmmDietGridCandidate("C6500", 6500.0, 25.0, 0.0, 200000.0, 0.0, 0.0, true); // +15 turns (+180k) - 200k = -20k, BUT unlocks +40k vapor -> +20k!
+	boolean [int] rubyFlipVap;
+	rubyFlipVap[0] = smmDietCandidateVaporEligible(false, 21, -1.0, 0.0, 10.0, 0.0);
+	rubyFlipVap[1] = smmDietCandidateVaporEligible(false, 21, -1.0, 0.0, 25.0, 200000.0);
+	check(!rubyFlipVap[0] && rubyFlipVap[1]
+		&& smmDietPickGridWinner(gcRubyFlip, vFlipCurve, vFlipCurve, 0.0, 4500.0, 4500.0, rubyFlipVap, 20000.0, false) == 1,
+		"candidate reaching turn-21 hot pile unlocks rubies vapor credit while 10-turn B0 does not");
+	// Per-source vapor opp cost & deferred ruby cap boundary:
+	// owned/mall sources are never penalized by expensive rubies, and deferred ruby vapor
+	// requires labTurns < vaporRubyCapRem so cap remains when adventures run out.
+	near(smmDietCandidateVaporOpp(25000.0, 21, 50000.0, 22, -1.0, 0.0, 0.0, 10.0, 0.0), 25000.0,
+		"owned vapor uses its own 25k opp cost despite 50k rubies");
+	near(smmDietCandidateVaporOpp(0.0, 21, 50000.0, 22, 10000.0, 20000.0, 0.0, 10.0, 5000.0), 20000.0,
+		"candidate within mall headroom uses 20k mall opp cost despite 50k rubies");
+	near(smmDietCandidateVaporOpp(0.0, 21, 50000.0, 30, 10000.0, 20000.0, 0.0, 25.0, 20000.0), 50000.0,
+		"candidate exceeding mall headroom with cap remaining (25 < 30) falls back to reachable rubies at 50k opp cost");
+	near(smmDietCandidateVaporOpp(0.0, 21, 50000.0, 22, -1.0, 0.0, 0.0, 21.0, 0.0), 50000.0,
+		"candidate reaching turn-21 hot pile with 21 < 22 cap gets deferred ruby vapor credit");
+	near(smmDietCandidateVaporOpp(0.0, 21, 50000.0, 22, -1.0, 0.0, 0.0, 25.0, 0.0), 0.0,
+		"candidate with 25 turns exhausts 22-turn cap before retrying and gets 0 deferred ruby vapor credit");
+	near(smmDietCandidateVaporOpp(0.0, 21, 50000.0, 22, -1.0, 0.0, 0.0, 22.0, 0.0), 0.0,
+		"candidate at exact 22-turn cap boundary gets 0 deferred ruby vapor credit");
+	near(smmDietCandidateVaporOpp(0.0, 21, 50000.0, 22, 10000.0, 20000.0, 0.0, 10.0, 20000.0), 0.0,
+		"candidate exceeding mall headroom without reaching turn-21 hot pile gets 0 vapor eligibility");
+	// Rollover cursor offset: existing rolloverGain + retained held turns consume tomorrow's curve first!
+	DietSettings rBaseSet = toySettings(4500); rBaseSet.rolloverGain = 45; rBaseSet.overdrunkTurns = 5;
+	DietPlan rBasePlan = new DietPlan(); rBasePlan.held = 12; rBasePlan.stopAt = 0;
+	near(smmDietRolloverBaseTurns(rBasePlan, rBaseSet, true), 40.0,
+		"smmDietRolloverBaseTurns offsets by rolloverGain - overdrunkTurns + min(held, stopAt)");
+	rBasePlan.stopAt = 10;
+	near(smmDietRolloverBaseTurns(rBasePlan, rBaseSet, true), 50.0,
+		"smmDietRolloverBaseTurns includes retained held adventures after spend-down (min(12, 10)=10)");
+	SmmDietCurveSeg [int] rbCurve = smmDietParseCurve("12000:10", 0.0);
+	SmmDietGridCandidate [int] gcRb;
+	gcRb[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 5.0, 0.0, 0.0, 0.0, true);
+	gcRb[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 15.0, 60000.0, 0.0, 0.0, true);
+	near(smmDietGridIncrementalNet(gcRb[1], gcRb[0], rbCurve, rbCurve, 0.0, 40.0, 4500.0, 4500.0, 0.0, 0.0, true), -15000.0,
+		"40 baseline rollover turns consume 12000:10 curve so +10 nightcap turns costing 60k net -15,000");
+	float [int] noVapOpps;
+	check(smmDietPickGridWinner(gcRb, rbCurve, rbCurve, 0.0, 40.0, 4500.0, 4500.0, noVapOpps, true) == 0,
+		"offsetting tomorrow's curve by 40 baseline rollover turns keeps B0 ahead of overpriced nightcap");
+	// End-to-end integration fixture: parse args -> parse curve/vapor args -> plan & validate candidates -> pick winner -> rebuild -> execution decision
+	string [string] intOpts = smmDietParseArgs("execute fillBase curve=12000:10 availturns=0 basevalue=4500 vaporopp=20000 vaporrubyturns=8 vaporrubyopp=50000 vaporrubycap=12 vapormallheadroom=30000 vapormallopp=20000");
+	SmmDietCurveArgs intCa = smmDietParseCurveArgs(intOpts, false);
+	check(intCa.baseVal == 4500.0 && intCa.vaporRubyTurns == 8 && intCa.vaporRubyOpp == 50000.0
+		&& intCa.vaporRubyCapRem == 12 && intCa.vaporMallHeadroom == 30000.0 && intCa.vaporMallOpp == 20000.0,
+		"smmDietParseCurveArgs parses all Crimbo curve and per-source vapor arguments");
+	clear(dietConsumables);
+	DietItem intCheap = toy("Bee's Knees", 2, "booze", 0, 1, 0, 1000); intCheap.speakeasy = 1000;
+	DietItem intRich = toy("Sockdollager", 10, "booze", 0, 1, 0, 50000); intRich.speakeasy = 50000;
+	smmDietAdd(intCheap);
+	smmDietAdd(intRich);
+	SmmDietCurveSeg [int] intSegs = smmDietParseCurve(intOpts["curve"], intCa.hallowFloor);
+	SmmDietGridCandidate [int] intCands;
+	float [int] intVapOpps;
+	float [int] intVs = {0: 4500.0, 1: 13000.0};
+	string [int] intLabels = {0: "B0", 1: "C13000"};
+	for (int ig = 0; ig < 2; ig++) {
+		DietSettings igS = toySettings(intVs[ig]);
+		igS.organs = dtoSize(0, 1, 0); igS.base = dtoSize(0, 1, 0); igS.overdrinkCandidates = false; igS.fillBase = true;
+		igS.ode = false; igS.speakeasy = true; igS.speakeasyLeft = 3;
+		DietPlan igP = smmDietPlanDay(igS, false);
+		SmmDietFit igF = smmDietFitPlan(igP, igS, false, 100000.0, "", "spareNone");
+		igP = igF.plan;
+		string igE = smmDietVerifyPlanTerminal(igP, igS, 1, 100000.0, true, "spareNone", 200000.0, 3, true);
+		float igToday = smmDietPlanTodayTurns(igP);
+		float igAll = smmDietPlanTotalTurns(igP, kSmmDietLastPhase);
+		float igSink = smmDietPlanSinkTurns(igP, igS, max(0.0, igAll - igToday));
+		float igRoll = max(0.0, max(0.0, igAll - igToday) - igSink);
+		float igCash = smmDietPlanPurchaseCost(smmDietPlanUnitsForPhase(igP, kSmmDietLastPhase), dietConsumables, "spareNone");
+		float igPreCash = smmDietPlanPurchaseCost(smmDietPlanUnitsForPhase(igP, 1), dietConsumables, "spareNone");
+		float igOwn = max(0.0, smmDietPlanTotalCost(igP, kSmmDietLastPhase) - igCash);
+		boolean igOk = smmDietGridCandidateValid(false, igP.hasOverdrink, igF.over, igE);
+		intCands[ig] = new SmmDietGridCandidate(intLabels[ig], intVs[ig], igToday, igRoll, igCash, igOwn, 0.0, igOk);
+		intVapOpps[ig] = smmDietCandidateVaporOpp(intCa.vaporReadyOpp, intCa.vaporRubyTurns, intCa.vaporRubyOpp, intCa.vaporRubyCapRem, intCa.vaporMallHeadroom, intCa.vaporMallOpp, intCa.availTurns, igToday, igPreCash);
+	}
+	// B0 picks Bee's Knees (2t, 1k cash -> mall vapor 20k); C13000 picks Sockdollager (10t, 50k cash -> loses mall vapor, hits ruby turn 8 < cap 12 at 50k opp -> 0 vapor net):
+	// Today gain = +8*12k = +96k, cost delta = +49k, vapor delta = 0 - (5*12k - 20k) = -40k -> net = +7k > 0 -> C13000 wins and rebuild validates cleanly!
+	int intWin = smmDietPickGridWinner(intCands, intSegs, intSegs, intCa.availTurns, 0.0, 4500.0, 4500.0, intVapOpps, false);
+	DietSettings winS = toySettings(intVs[intWin]); winS.organs = dtoSize(0, 1, 0); winS.base = dtoSize(0, 1, 0); winS.overdrinkCandidates = false; winS.fillBase = true;
+	winS.ode = false; winS.speakeasy = true; winS.speakeasyLeft = 3;
+	DietPlan winP = smmDietPlanDay(winS, false);
+	SmmDietFit winF = smmDietFitPlan(winP, winS, false, 100000.0, "", "spareNone");
+	string winE = smmDietGridExecutionError(intWin, smmDietVerifyPlanTerminal(winF.plan, winS, 1, 100000.0, true, "spareNone", 200000.0, 3, true));
+	check(intWin == 1 && intVapOpps[0] == 20000.0 && intVapOpps[1] == 50000.0
+		&& smmDietExecuteBlockReason(false, true, true, "", true, intWin, winE, winF.over) == "",
+		"end-to-end Crimbo grid integration fixture parses args, scores per-source vapor, picks C13000, rebuilds, and clears execution preflight");
+	// Finish rollover boundary (plan.roll = 1): all finish-generated phases (1-4) count as rollover turns on one curve
+	DietPlan finSplitPlan = new DietPlan();
+	finSplitPlan.roll = 1;
+	finSplitPlan.rows[0] = toyRow("seal tooth"); finSplitPlan.rows[0].turns = 10.0; finSplitPlan.parts[0, 1] = 1;
+	finSplitPlan.rows[1] = toyRow("spices"); finSplitPlan.rows[1].turns = 5.0; finSplitPlan.parts[1, 4] = 1;
+	float finToday = smmDietPlanTodayTurns(finSplitPlan);
+	float finRoll = max(0.0, smmDietPlanTotalTurns(finSplitPlan, kSmmDietLastPhase) - finToday);
+	near(finToday, 0.0, "finish plan (roll=1) classifies 0 turns as today's turns");
+	near(finRoll, 15.0, "finish plan (roll=1) classifies all phase 1-4 turns as rollover turns");
+	finSplitPlan.roll = 3;
+	near(smmDietPlanTodayTurns(finSplitPlan), 10.0, "non-finish plan (roll=3) classifies phase 1-2 turns as today's turns");
+	SmmDietCurveSeg [int] finCurve = smmDietParseCurve("12000:10", 0.0);
+	SmmDietGridCandidate [int] gcFinRoll;
+	gcFinRoll[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 0.0, 0.0, 0.0, 0.0, true);
+	gcFinRoll[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 10.0, 80000.0, 0.0, 0.0, true);
+	near(smmDietGridIncrementalNet(gcFinRoll[1], gcFinRoll[0], finCurve, finCurve, 20.0, 4500.0, 4500.0, 0.0, 0.0, true), 40000.0,
+		"finish phase-1 turns classified as rollover enter tomorrow's 12000:10 curve (+120k - 80k = +40k) regardless of today's availTurns=20");
+	// Overdrunk sink overflow turns (plan.overflow) are separated from rollover turns and valued at settings.sinkValue
+	DietSettings sinkSet = toySettings(4500);
+	sinkSet.hasSink = true; sinkSet.sinkValue = 1500.0;
+	DietPlan sinkPlan = new DietPlan(); sinkPlan.overflow = 10;
+	float sTurns = smmDietPlanSinkTurns(sinkPlan, sinkSet, 30.0);
+	float sBen = smmDietPlanSinkBenefit(sTurns, sinkSet);
+	near(sTurns, 10.0, "smmDietPlanSinkTurns extracts 10 sink-bound overflow turns from 30 late turns");
+	near(sBen, 15000.0, "smmDietPlanSinkBenefit prices 10 overflow turns at sinkValue 1,500 = 15,000");
+	SmmDietGridCandidate [int] gcSink;
+	gcSink[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 20.0, 0.0, 0.0, 0.0, true);
+	gcSink[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 30.0 - sTurns, 30000.0, 0.0, 0.0 - sBen, true);
+	near(smmDietGridIncrementalNet(gcSink[1], gcSink[0], finCurve, finCurve, 0.0, 4500.0, 4500.0, 0.0, 0.0, false), -15000.0,
+		"10 overdrunk sink-overflow turns costing 30k earn 15k sink value (net -15k), not 45k rollover fallback");
+	check(smmDietPickGridWinner(gcSink, finCurve, 0.0, 4500.0, false, 0.0, false) == 0,
+		"sink overflow penalty keeps B0 ahead of a 30k diet whose extra 10 turns overflow to a 1.5k sink");
+	// Mixed-validity finish grid: cheaper B0 without overdrink is rejected so valid nightcap C6500 wins
+	check(!smmDietGridCandidateValid(true, false, false, "")
+		&& smmDietGridCandidateValid(true, true, false, "")
+		&& smmDietGridCandidateValid(false, false, false, "")
+		&& !smmDietGridCandidateValid(true, true, true, "")
+		&& !smmDietGridCandidateValid(true, true, false, "unverified_price:x"),
+		"smmDietGridCandidateValid rejects finish candidates lacking an overdrink before ranking");
+	SmmDietGridCandidate [int] gcMixFin;
+	gcMixFin[0] = new SmmDietGridCandidate("B0", 4500.0, 0.0, 20.0, 0.0, 0.0, 0.0, smmDietGridCandidateValid(true, false, false, ""));
+	gcMixFin[1] = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 25.0, 100000.0, 0.0, 0.0, smmDietGridCandidateValid(true, true, false, ""));
+	check(smmDietPickGridWinner(gcMixFin, tightCurve, 0.0, 4500.0, false, 0.0, false) == 1,
+		"mixed-validity finish grid skips cheaper no-overdrink B0 and selects valid nightcap candidate");
+	// Entirely invalid grid returns -1 AND explicitly blocks execution across execute/turngen/finish even if rebuild termErr is ""
+	SmmDietGridCandidate [int] gcAllBad;
+	gcAllBad[0] = new SmmDietGridCandidate("B0", 4500.0, 10.0, 30.0, 0.0, 0.0, 0.0, false);
+	gcAllBad[1] = new SmmDietGridCandidate("C4500", 4500.0, 20.0, 30.0, 0.0, 0.0, 0.0, false);
+	int badWin = smmDietPickGridWinner(gcAllBad, tightCurve, 0.0, 4500.0, false, 0.0);
+	check(badWin == -1
+		&& smmDietGridExecutionError(badWin, "") == "grid_no_valid_candidate"
+		&& smmDietGridExecutionError(badWin, "unverified_price:x") == "unverified_price:x"
+		&& smmDietExecuteBlockReason(false, true, true, "", true, badWin, "", false) == "grid_no_valid_candidate"
+		&& smmDietExecuteBlockReason(true, true, true, "", true, badWin, "", false) == "grid_no_valid_candidate"
+		&& smmDietExecuteBlockReason(false, false, true, "", true, badWin, "", false) == ""
+		&& smmDietExecuteBlockReason(false, true, true, "", true, 0, "", false) == "",
+		"entirely invalid grid explicitly blocks execute/turngen/finish while allowing read-only planning");
+	check(contains_text(mainBody, "smmDietGridExecutionError(") && contains_text(mainBody, "smmDietExecuteBlockReason("),
+		"smmDietMainBody routes grid failure and execution blocking through explicit fail-closed helpers");
 }
 
 void main() {

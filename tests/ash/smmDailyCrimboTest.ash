@@ -485,6 +485,236 @@ void main() {
 		&& contains_text(labSrc, "preAttemptBudget - pileTurnsUsed") && contains_text(labSrc, "smmDCLItemValue("), "Feel Peaceful turn-delta gating & labyrinth item valuation");
 	SmmDCLUnknownEntry unkReady = new SmmDCLUnknownEntry(1, 0);
 	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "unknown retry gating");
+
+	// PR 2 Workstream C.1: Independent Phase 6 spend-down eligibility & bounded budget
+	check(smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 422, 500),
+		"Phase 6 spend-down is eligible independent of Phase 5 pending state");
+	check(!smmDCLSpendDownEligibleFrom("off", false, true, "", true, false, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("dry", false, true, "", true, false, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", true, true, "", true, false, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", false, true, "", false, false, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", false, true, "", true, true, true, true, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, false, 422, 500)
+		&& !smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 500, 500),
+		"Phase 6 spend-down respects off/dry/failed/overdrunk/capacityLock/exhausted/cap limits");
+	check(smmDCLSpendDownBudget(46, 20, 500, 422) == 26 && smmDCLSpendDownBudget(46, 0, 440, 422) == 18 && smmDCLSpendDownBudget(20, 20, 500, 422) == 0,
+		"Phase 6 spend-down budget bounds turns by min(adv - stopAt, cap - spent)");
+
+	// PR 2 Workstream C.2: Durable 3-state vapor journal, 1.5x allowance cap, full opp-cost gate, deferred rubies retry
+	string vEp = "20261219:231:2771003";
+	check(smmDCVaporAttemptBlocked(vEp + "|mall|pending", vEp)
+		&& smmDCVaporAttemptBlocked(vEp + "|rubies|ambiguous", vEp)
+		&& smmDCVaporAttemptBlocked(vEp + "|mall|ok", vEp)
+		&& smmDCVaporAttemptBlocked(vEp + "|mall|bogus", vEp)
+		&& smmDCVaporAttemptBlocked(vEp + "|unknown|no_tx", vEp)
+		&& smmDCVaporAttemptBlocked(vEp, vEp)
+		&& !smmDCVaporAttemptBlocked(vEp + "|rubies|no_tx", vEp)
+		&& !smmDCVaporAttemptBlocked(vEp + "|mall|no_tx", vEp)
+		&& !smmDCVaporAttemptBlocked("20261218:231:2771003|mall|pending", vEp),
+		"only well-formed same-epoch rubies/mall no_tx allows fallback; pending/ambiguous/ok/truncated/malformed fail closed");
+	check(smmDCVaporClassifyTx(true, 0, 1, 100, 90, 10, true) == "ok"
+		&& smmDCVaporClassifyTx(false, 0, 0, 100, 100, 10, true) == "no_tx"
+		&& smmDCVaporClassifyTx(true, 0, 0, 100, 100, 10, true) == "ambiguous"
+		&& smmDCVaporClassifyTx(false, 0, 0, 100, 90, 10, true) == "ambiguous"
+		&& smmDCVaporClassifyTx(true, 0, 1, 100, 89, 10, true) == "ambiguous"
+		&& smmDCVaporClassifyTx(true, 0, 1, 50000, 21257, 28743, false) == "ok"
+		&& smmDCVaporClassifyTx(true, 0, 1, 50000, 20000, 28743, false) == "ambiguous",
+		"smmDCVaporClassifyTx classifies contradictory callOk=true with 0 deltas as ambiguous");
+	// 1.5x worst-case allowance boundary for 28,743 vapor + Yachtzee operating reserve
+	check(smmDCVaporMallBuyCap(false, false, true, 43114, 1000000, 50000, 0, 0, 30824.0, 10000) == 28742
+		&& smmDCVaporMallBuyCap(false, false, true, 43115, 1000000, 50000, 0, 0, 30824.0, 10000) == 28743
+		&& smmDCVaporMallBuyCap(false, false, true, 343114, 1000000, 50000, 300000, 0, 30824.0, 10000) == 28742
+		&& smmDCVaporMallBuyCap(false, false, true, 343115, 1000000, 50000, 300000, 0, 30824.0, 10000) == 28743
+		&& smmDCVaporMallBuyCap(true, false, true, 1000000, 1000000, 0, 0, 0, 30824.0, 10000) == 0
+		&& smmDCVaporMallBuyCap(false, true, true, 1000000, 1000000, 0, 0, 0, 30824.0, 10000) == 0
+		&& smmDCVaporMallBuyCap(false, false, false, 1000000, 1000000, 0, 0, 0, 30824.0, 10000) == 0,
+		"vapor direct mall buy enforces 1.5x allowance multiplier, Yachtzee reservedOperating, fence, dryRun, and verified spend ledger");
+	check(smmDCVaporWorth(35000.0, 15000.0, 28743.0) && !smmDCVaporWorth(28000.0, 15000.0, 28743.0),
+		"smmDCVaporWorth charges full market opportunity cost max(rubyOppCost, vaporMarketVal)");
+	check(smmDCVaporCanStillAcquire(true, "on", false, false, "", "", "", "", vEp, false, true, false)
+		&& !smmDCVaporCanStillAcquire(true, "on", false, false, "", vEp, "", "", vEp, false, true, true)
+		&& smmDCVaporCanStillAcquire(true, "on", false, false, vEp + "|mall|no_tx", vEp, vEp, "", vEp, false, true, false)
+		&& !smmDCVaporCanStillAcquire(true, "on", false, false, vEp + "|mall|no_tx", vEp, vEp, "", vEp, false, true, false, false)
+		&& !smmDCVaporCanStillAcquire(true, "on", false, false, vEp + "|rubies|no_tx", vEp, vEp, vEp, vEp, false, true, false)
+		&& !smmDCVaporCanStillAcquire(true, "on", false, false, "", "", "", "", vEp, false, false, false),
+		"smmDCVaporCanStillAcquire credits joint vapor only when an acquisition path and unbounded retry remain open");
+	// Mall vapor headroom under 1.5x allowance guard and cash reserve (45,000 allowance, 20,000 vapor -> 10,000 headroom)
+	check(smmDCVaporMallHeadroom(false, false, true, 45000, 1000000, 50000, 0, 0, 20000.0, 10000, 20000) == 10000
+		&& smmDCVaporMallHeadroom(false, false, true, 45000, 80000, 50000, 0, 0, 20000.0, 10000, 20000) == 10000
+		&& smmDCVaporMallHeadroom(false, false, true, 45000, 75000, 50000, 0, 0, 20000.0, 10000, 20000) == 5000
+		&& smmDCVaporMallHeadroom(false, false, true, 29999, 1000000, 50000, 0, 0, 20000.0, 10000, 20000) == -1
+		&& smmDCVaporMallHeadroom(true, false, true, 1000000, 1000000, 0, 0, 0, 20000.0, 10000, 20000) == -1,
+		"smmDCVaporMallHeadroom computes exact pre-vapor diet spend headroom under 1.5x allowance and cash guards");
+	check(smmDCVaporDeferredRetryAllowed(vEp, "", vEp + "|mall|no_tx", vEp, true, "on", false, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, vEp, "", vEp, true, "on", false, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", vEp + "|mall|pending", vEp, true, "on", false, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "off", false, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "on", true, true, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "on", false, false, true, true, false, 10)
+		&& !smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "on", false, true, true, true, false, 9),
+		"deferred rubies-only vapor retry respects once-per-day, pending/ambiguous block, mode, failure, sober, and >=10 spare rubies");
+	// Phase 2 way=="" defers even when >= 10 spare rubies are held, so Phase 5 retries against Crimbo next5Val;
+	// owned & ruby execution predicates match Phase 2 smmDCVaporWay and Phase 5 unbounded retry.
+	check(smmDCShouldDeferVapor(false, true) && !smmDCShouldDeferVapor(true, true) && !smmDCShouldDeferVapor(false, false)
+		&& smmDCVaporDeferredRetryAllowed(vEp, "", "", vEp, true, "on", false, true, true, true, false, 15)
+		&& smmDCVaporWorth(60000.0, 30000.0, 28743.0),
+		"way==empty defers even with >= 10 spare rubies so Phase 5 retries against Crimbo next5Val");
+	check(!smmDCVaporOwnedExecutable(true, 30000.0, 4500)
+		&& smmDCVaporOwnedExecutable(true, 22499.0, 4500)
+		&& !smmDCVaporOwnedExecutable(false, 10000.0, 4500),
+		"smmDCVaporOwnedExecutable gates owned vapor credit on Phase 2 5*effectiveTurnVal threshold");
+	check(smmDCVaporRubiesExecutable(0, false, 20000.0, 4500, false)
+		&& !smmDCVaporRubiesExecutable(0, false, 30000.0, 4500, false)
+		&& smmDCVaporRubiesExecutable(0, false, 30000.0, 4500, true)
+		&& !smmDCVaporRubiesExecutable(0, true, 20000.0, 4500, false)
+		&& smmDCVaporRubiesExecutable(0, true, 20000.0, 4500, true),
+		"smmDCVaporRubiesExecutable requires Phase 2 direct eligibility or open unbounded Phase 5 retry");
+
+	// PR 2 Workstream D.3 & D.1/D.2: Mandatory cumulative budget cap, Yachtzee reserve, cap-truncated curve, and deferred vapor cap guard
+	check(smmDSettingInt("crimboMuseumAllowanceFloor") == 0 && !smmDSettingBool("crimboContinuesTomorrow"),
+		"crimboMuseumAllowanceFloor defaults to 0 and crimboContinuesTomorrow defaults to false");
+	check(smmDCDietBudgetCap(1000000, 66175, false, 18000000, 494000000, 1000000, 0, 0) == 66175,
+		"unverified spend ledger allows 0 new diet purchases (cumulative cap == spentToday)");
+	check(smmDCDietBudgetCap(1000000, 66175, true, 0, 494000000, 1000000, 0, 0) == 66175,
+		"zero allowance allows 0 new diet purchases");
+	check(smmDCDietBudgetCap(1000000, 66175, true, 450000, 494000000, 1000000, 150000, 0) == 266175,
+		"1.5x allowance cap deducts reservedOperating (150k) and preserves cumulative spentToday without double-subtracting");
+	check(smmDCDietBudgetCap(1000000, 66175, true, 18000000, 1200000, 1000000, 100000, 0) == 166175,
+		"cashRoom respects both meatReserve and reservedOperating on my_meat()");
+	check(smmDTYachtzeeReservedCostFrom(false, "", 0, true, true, 300000.2) == 300001
+		&& smmDTYachtzeeReservedCostFrom(true, "", 0, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom(false, "", 1, true, true, 300000.0) == 0
+		&& smmDTYachtzeeReservedCostFrom(false, "not ready", 0, true, true, 300000.0) == 0,
+		"smmDTYachtzeeReservedCostFrom reserves ticket cost only when yachtzee.access is pending, eligible, and has 0 spare tickets");
+	// Valuation args: non-Crimbo omits all; finish omits curve/meatdrop unless crimboContinuesTomorrow; active omits sinkvalue=
+	check(smmDCDietValuationArgsFrom(false, false, false, 4500, "12000:10", 100, 28743.0, 0) == "",
+		"non-Crimbo day emits no Crimbo diet valuation args");
+	check(smmDCDietValuationArgsFrom(true, true, false, 4500, "12000:10", 100, 28743.0, 0) == "",
+		"diet.finish omits Crimbo curve when crimboContinuesTomorrow is false");
+	check(smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", 0, 0.0, 0).contains_text("rollovercurve=1"),
+		"diet.finish with crimboContinuesTomorrow emits rollovercurve=1");
+	check(smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", -20, 0.0, 0).contains_text("availturns=-20"),
+		"signed reserve deficit (availturns=-20) is preserved through argument serialization");
+	string valArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10,8000:20", 100, 28743.0, 10000);
+	check(valArgs.contains_text("effectvalue=4500") && valArgs.contains_text("meatdrop=0")
+		&& valArgs.contains_text("curve=12000:10,8000:20") && valArgs.contains_text("availturns=100")
+		&& valArgs.contains_text("vaporopp=28743") && valArgs.contains_text("hallowfloor=10000")
+		&& !valArgs.contains_text("sinkvalue=") && !valArgs.contains_text("itemdrop="),
+		"Crimbo valuation args anchor effectvalue, zero meatdrop, pass curve/availturns/vaporopp/hallowfloor, and preserve itemdrop & sinkvalue");
+	SmmDCLPile [int] cPiles;
+	cPiles[0] = new SmmDCLPile("100,100", "hot", 141.0, false, 12100.0);
+	cPiles[1] = new SmmDCLPile("110,110", "hot", 155.0, false, 11900.0);
+	cPiles[2] = new SmmDCLPile("50,50", "spooky", 70.0, false, 4000.0);
+	check(smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25) == "12000:1.5"
+		&& smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, 1) == "12000:1.0"
+		&& smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, 0) == "",
+		"smmDCLBuildCurveStringFrom buckets worthwhile piles with 0.25 survival discount and truncates strictly to remaining cap");
+	// Multi-bucket rounding cap check: 4 distinct buckets at 0.75 with cap=3 must NEVER exceed 3.0 turns!
+	SmmDCLPile [int] mbPiles;
+	mbPiles[0] = new SmmDCLPile("1,1", "cold", 100.0, false, 14000.0);
+	mbPiles[1] = new SmmDCLPile("2,2", "cold", 100.0, false, 13000.0);
+	mbPiles[2] = new SmmDCLPile("3,3", "cold", 100.0, false, 12000.0);
+	mbPiles[3] = new SmmDCLPile("4,4", "cold", 100.0, false, 11000.0);
+	string mbCurve = smmDCLBuildCurveStringFrom(mbPiles, 5175.0, 0.25, 3);
+	float mbSum = 0.0;
+	foreach idx, seg in split_string(mbCurve, ",") {
+		string [int] kv = split_string(seg, ":");
+		if (count(kv) == 2) mbSum += kv[1].to_float();
+	}
+	check(mbSum > 0.0 && mbSum <= 3.0001, "multi-bucket curve total (" + mbSum + ") never exceeds remaining cap 3");
+	// Reachable rubies check: valuable cold-only map with 0 spare rubies cannot claim rubies vapor path;
+	// hot pile behind 20 cold piles requires 21 labyrinth turns, remaining cap AFTER turn 21 (remCap >= 22),
+	// and an open unbounded Phase 5 retry; below-reserve deficits require collecting deficit + 10 rubies.
+	check(!smmDCLHasReachableRubies(mbPiles, 0, 5175.0, 10)
+		&& smmDCLHasReachableRubies(mbPiles, 10, 5175.0, 10)
+		&& smmDCLHasReachableRubies(cPiles, 0, 5175.0, 10),
+		"smmDCLHasReachableRubies requires >= 10 spare rubies or a reachable worthwhile hot pile");
+	check(smmDCAdditionalRubiesNeededFrom(5, 5, 10) == 15
+		&& smmDCAdditionalRubiesNeededFrom(0, -3, 5) == 18
+		&& smmDCAdditionalRubiesNeededFrom(20, 20, 10) == 0
+		&& smmDCAdditionalRubiesNeededFrom(8, 50, 10) == 12,
+		"smmDCAdditionalRubiesNeededFrom includes below-reserve and Museum deficits");
+	SmmDCLPile [int] smallHotPiles;
+	smallHotPiles[0] = new SmmDCLPile("100,0", "hot", 100.0, false, 12000.0); // 12 rubies (< 15 needed when 5 below reserve!)
+	smallHotPiles[1] = new SmmDCLPile("101,0", "hot", 100.0, false, 11900.0); // +12 = 24 >= 15
+	check(smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 10, 5175.0, 5, true) == 1
+		&& smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 15, 5175.0, 5, true) == 2
+		&& smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 15, 5175.0, 2, true) == -1,
+		"below-reserve deficit (15 needed) requires reaching the 2nd hot pile AND leaving capRem > 0 after");
+	SmmDCLPile [int] deepHotPiles;
+	for (int di = 0; di < 20; di++) deepHotPiles[di] = new SmmDCLPile((di + 1) + ",1", "cold", 500.0, false, 14000.0 - di * 10.0);
+	deepHotPiles[20] = new SmmDCLPile("100,100", "hot", 141.0, false, 12000.0);
+	check(smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 50, true) == 21
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 22, true) == 21
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 21, true) == -1
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 20, true) == -1
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 50, false) == -1
+		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 10, 5175.0, 50, false) == 0,
+		"smmDCLFirstReachableHotPileTurns enforces exact remCap-1 boundary (capRem > 0 after supplying pile) and unboundedRetryOpen");
+	// Valuation args serialize per-source vapor opportunity costs & deferred ruby cap (owned/mall never inflated by expensive rubies) and omit Halloween floor on diet.finish
+	string pathArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", 0, 0.0, 10000, 21, 50000.0, 22, 10000, 20000.0);
+	check(pathArgs.contains_text("vaporopp=20000") && pathArgs.contains_text("vaporrubyturns=21")
+		&& pathArgs.contains_text("vaporrubyopp=50000") && pathArgs.contains_text("vaporrubycap=22")
+		&& pathArgs.contains_text("vapormallheadroom=10000") && pathArgs.contains_text("vapormallopp=20000")
+		&& !pathArgs.contains_text("vaporready=1") && pathArgs.contains_text("hallowfloor=10000"),
+		"smmDCDietValuationArgsFrom serializes per-source vapor opp costs and vaporrubycap without letting expensive rubies override mall");
+	string ownedArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", 0, 25000.0, 0, -1, 0.0, -1, -1, 0.0);
+	check(ownedArgs.contains_text("vaporopp=25000") && ownedArgs.contains_text("vaporready=1") && ownedArgs.contains_text("vaporreadyopp=25000"),
+		"owned vapor emits vaporreadyopp without ruby inflation");
+	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
+	check(finHallowArgs.contains_text("rollovercurve=1") && !finHallowArgs.contains_text("hallowfloor="),
+		"diet.finish with crimboContinuesTomorrow never leaks today's hallowfloor into tomorrow's nightcap");
+	// Opted-in finish after daily cap exhaustion still builds tomorrow's rollover curve independently of today's cap/stop
+	check(!smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 500, 500)
+		&& smmDCLTomorrowValuationEligibleFrom(true, true, "on", true, true, true)
+		&& !smmDCLTomorrowValuationEligibleFrom(true, false, "on", true, true, true)
+		&& smmDCLTomorrowCurveFrom(cPiles, 5175.0, 50) == "12000:1.5",
+		"crimboContinuesTomorrow finish keeps tomorrow's rollover curve available even after today's daily cap is exhausted");
+	// Deferred vapor excludes same-pass smmDCLPileShort resistance-short piles
+	float [string] shortMap;
+	shortMap["hot"] = 140.0;
+	check(smmDCLDeferredVaporValue(cPiles, 0, 0, 5175.0, 4500.0) == 0.0
+		&& round(smmDCLDeferredVaporValue(cPiles, 0, 1, 5175.0, 4500.0)) == 12100 + 4 * 4500
+		&& round(smmDCLDeferredVaporValue(cPiles, 0, 5, 5175.0, 4500.0, shortMap)) == 5 * 4500,
+		"deferred vapor respects capRemaining AND skips same-pass resistance-short piles");
+	// Deferred vapor after pile loop values remaining veins and profitable rooms by remaining cap
+	float [int] dvVeins = {0: 7000.0, 1: 6500.0};
+	float [int] dvRooms = {0: 8000.0, 1: 9500.0, 2: 4000.0};
+	int [int] dvCaps = {0: 5, 1: 2, 2: 10};
+	SmmDCLPile [int] noPiles;
+	float [string] noShort;
+	check(round(smmDCLDeferredVaporValueAll(noPiles, 0, dvVeins, 0, dvRooms, dvCaps, 10, 10, 5175.0, 4500.0, noShort)) == 7000 + 6500 + 2 * 9500 + 8000
+		&& round(smmDCLDeferredVaporValueAll(noPiles, 0, dvVeins, 2, dvRooms, dvCaps, 10, 10, 5175.0, 4500.0, noShort)) == 2 * 9500 + 3 * 8000
+		&& round(smmDCLDeferredVaporValueAll(noPiles, 0, dvVeins, 2, dvRooms, dvCaps, 10, 2, 5175.0, 4500.0, noShort)) == 2 * 9500 + 3 * 4500
+		&& round(smmDCLDeferredVaporValueAll(cPiles, 0, dvVeins, 0, dvRooms, dvCaps, 10, 10, 5175.0, 4500.0, noShort)) == 12100 + 11900 + 7000 + 6500 + 9500,
+		"deferred vapor evaluates remaining piles, veins, and profitable rooms (respecting otherCapRemaining and per-place caps)");
+	// Runtime deferred vapor wrapper slices veins properly from non-zero veinStartIdx
+	// and prices unpriced/unknown veins conservatively at 0.0 regardless of stopFloor (crimboStopValue)
+	clear(smmDCLMapCache);
+	smmDCLMapCache["10,10"] = new SmmDCLMapRow(1, 10, 10, 14.0, "hot", "abc", "The Abc", "vein", "A Gem Vein", false, false, false);
+	smmDCLMapCache["20,20"] = new SmmDCLMapRow(2, 20, 20, 28.0, "hot", "abc", "The Abc", "vein", "A Gem Vein", false, false, false);
+	smmDCLGemValues["hot"] = 3000.0; // 3 gems * 3000 = 9000/vein
+	string [int] twoVeins = {0: "10,10", 1: "20,20"};
+	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, twoVeins, 1, 10, 10, 5175.0, 4500.0, noShort)) == 9000 + 4 * 4500,
+		"smmDCLDeferredVaporValueNow preserves remaining veins starting at non-zero veinStartIdx");
+	string [int] unknownVeins = {0: "99,99"};
+	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 5175.0, 4500.0, noShort)) == 4 * 4500
+		&& round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 20000.0, 4500.0, noShort)) == 4 * 4500,
+		"unpriced/unknown veins contribute 0.0 so increasing crimboStopValue cannot inflate vapor revenue");
+	clear(smmDCLMapCache);
+	// Diet valuation predicate separates day-wide budget guard from remaining-labyrinth effect valuation
+	check(smmDCLDietValuationEligibleFrom(true, true)
+		&& !smmDCLDietValuationEligibleFrom(true, false)
+		&& !smmDCLDietValuationEligibleFrom(false, true),
+		"smmDCLDietValuationEligibleFrom gates Crimbo diet valuation on remaining labyrinth eligibility");
+	smmDSet("smm.daily.crimboFirst", "true");
+	smmDSet(kSmmDCTrialKey, "true");
+	smmDSet(kSmmDCLStopKey, "the best room is under stop floor");
+	check(!smmDCLDietValuationEligible() && smmDCDietValuationArgs("turngen fillBase sweat", 50, 0, 0) == "",
+		"soft-stopped labyrinth suppresses meatdrop=0/effectvalue= so diet.turngen uses ordinary Barf valuation");
+	if (smmDCLLocation() != $location[none])
+		check(smmDCLActiveDietDay(), "soft-stopped Crimbo-first day keeps smmDCLActiveDietDay true for cumulative budget guard");
+	smmDSet(kSmmDCLStopKey, "");
 	clear(smmDCLGemValues);
 	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
 	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");

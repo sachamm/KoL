@@ -1112,6 +1112,11 @@ void main() {
 	testMpSources();
 	testAuditTable();
 	testRegistry();
+	// PR 2 safety invariant: zero set_property("valueOfAdventure", ...) calls across Crimbo/diet/daily scripts
+	foreach fname in $strings[scripts/smmDiet.ash, scripts/smmDailyTasks.ash, scripts/smmDailyCrimbo.ash, scripts/smmDailyCrimboLabyrinth.ash, scripts/smmDailyCore.ash] {
+		string src = file_to_buffer(fname).to_string();
+		check(length(src) > 0 && !contains_text(src, "set_property(\"valueOfAdventure\""), fname + " loaded and never mutates valueOfAdventure");
+	}
 	if (failures == 0) print("PASS smmDailyGateTest: " + checks + " checks");
 	else print("FAILED smmDailyGateTest: " + failures + " of " + checks + " checks", "red");
 }
