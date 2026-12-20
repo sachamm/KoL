@@ -1832,15 +1832,30 @@ void testNightcapPreflightAndMuseumCredits() {
 	SmmDietGridCandidate odCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 90.0, 160000.0, 0.0, 0.0, true, -20.0, 0.0);
 	near(smmDietGridIncrementalNet(odCk, odB0, noTodayCurve, odCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true), 80000.0,
 		"signed rolloverBase (-20) evaluates 50..70 on 12000:70 (+240k - 160k = +80k)");
-	// Halloween finish: unbounded vs capped blocks (maxBlocks=1 caps at 5 adv so remaining spend-down enters labyrinth)
-	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, liveTodayCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, -1, new SmmDietCurveSeg(0.0, 0.0), 0.0), 40000.0,
+	// Executable Halloween spend-down rounding (matching smmDHSpendDownBlocks):
+	// 100 held, stopAt=94 -> 2 blocks (10 Halloween adv), 0 lab adv, 90 retained;
+	// 100 held, stopAt=94, maxBlocks=1 -> 1 block (5 Halloween adv), 1 lab adv, 94 retained;
+	// 4 held, stopAt=1 -> 0 blocks, 3 lab adv, 1 retained.
+	SmmDietSpendDown hSdUp = smmDietFinishSpendDown(100, 94, true, 10000.0, -1);
+	check(hSdUp.retained == 90 && hSdUp.hallowTurns == 10 && hSdUp.labTurns == 0, "Halloween spend-down rounds up to 2 blocks (10 adv, 90 retained, 0 lab)");
+	SmmDietSpendDown hSdCap = smmDietFinishSpendDown(100, 94, true, 10000.0, 1);
+	check(hSdCap.retained == 94 && hSdCap.hallowTurns == 5 && hSdCap.labTurns == 1, "Halloween maxBlocks=1 caps at 5 adv with 1 lab turn");
+	SmmDietSpendDown hSdLow = smmDietFinishSpendDown(4, 1, true, 10000.0, -1);
+	check(hSdLow.retained == 1 && hSdLow.hallowTurns == 0 && hSdLow.labTurns == 3, "Halloween held<5 sends 3 remainder turns to labyrinth");
+	// 100 held: B0(stopAt=100, roll=60 -> 200) vs Ck(stopAt=94, roll=66 -> 196, +10 Hallow, 0 lab): -4*4.5k + 10*10k - 50k = +32k
+	SmmDietGridCandidate hRoundB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 60.0, 0.0, 0.0, 0.0, true, 140.0, 0.0, 0.0);
+	SmmDietGridCandidate hRoundCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 66.0, 50000.0, 0.0, 0.0, true, 130.0, 0.0, 10.0);
+	near(smmDietGridIncrementalNet(hRoundCk, hRoundB0, liveTodayCurve, liveTodayCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, new SmmDietCurveSeg(0.0, 0.0), 0.0), 32000.0,
+		"Halloween round-up model: 10 Hallow turns, 90 retained, 0 lab depletion (+100k - 18k - 50k = +32k)");
+	// Unbounded vs capped blocks (100 held, B0 stopAt=90 vs Ck stopAt=70)
+	SmmDietGridCandidate hUnbB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 130.0, 0.0, 10.0);
+	SmmDietGridCandidate hUnbCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 90.0, 160000.0, 0.0, 0.0, true, 110.0, 0.0, 30.0);
+	near(smmDietGridIncrementalNet(hUnbCk, hUnbB0, liveTodayCurve, liveTodayCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, new SmmDietCurveSeg(0.0, 0.0), 0.0), 40000.0,
 		"Halloween finish unbounded: +20 displaced turns in 5-adv blocks (+200k - 160k = +40k)");
-	near(smmDietGridIncrementalNet(gcCap[1], gcCap[0], liveTodayCurve, liveTodayCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, 1, new SmmDietCurveSeg(0.0, 0.0), 0.0), -70000.0,
-		"Halloween finish capped at 1 block: both cap at 5 Halloween turns; extra 20 deplete shared 12k piles (+90k - 160k = -70k)");
-	SmmDietGridCandidate hRemB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 130.0, 10.0);
-	SmmDietGridCandidate hRemCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 73.0, 10000.0, 0.0, 0.0, true, 127.0, 13.0);
-	near(smmDietGridIncrementalNet(hRemCk, hRemB0, liveTodayCurve, bigTomorrowCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, -1, new SmmDietCurveSeg(0.0, 0.0), 0.0), 26000.0,
-		"Halloween finish non-multiple-of-5: 3 remainder turns hit 12k labyrinth (+36k - 10k = +26k)");
+	SmmDietGridCandidate hCapB0 = new SmmDietGridCandidate("B0", 4500.0, 0.0, 70.0, 0.0, 0.0, 0.0, true, 130.0, 5.0, 5.0);
+	SmmDietGridCandidate hCapCk = new SmmDietGridCandidate("C6500", 6500.0, 0.0, 90.0, 160000.0, 0.0, 0.0, true, 110.0, 25.0, 5.0);
+	near(smmDietGridIncrementalNet(hCapCk, hCapB0, liveTodayCurve, liveTodayCurve, 0.0, 0.0, 4500.0, 4500.0, 0.0, 0.0, true, 10000.0, new SmmDietCurveSeg(0.0, 0.0), 0.0), -70000.0,
+		"Halloween finish capped at 1 block: extra 20 deplete shared 12k piles (+90k - 160k = -70k)");
 	// Straddle case (80 held): B0 retains 80 (190 tomorrow, 0 spendDown), C_k retains 70 (200 tomorrow, 10 spendDown):
 	// +10 tomorrow @ 12k (+120k) + 10 today fallback @ 4.5k (+45k) - 160k = +5,000 -> C_k wins.
 	spB0.held = 80; spCk.held = 80;

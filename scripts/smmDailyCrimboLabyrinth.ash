@@ -1487,11 +1487,11 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 				vAvg = smmPricegunParseAverage(vResp, vapor.to_int());
 				vMkt = smmDCLabyrinthRuleValue(vResp, vapor.to_int(), autosell_price(vapor), vMallPrice);
 			}
-			if (vMallPrice > 0) vMkt = max(vMkt, vMallPrice.to_float());
+			vMkt = smmDCVaporMarketValue(vMkt, vMallPrice);
 		}
 		// Match Phase 2 (smmDCVaporCosts) and Phase 5 (smmDCVaporRetryDeferred)
 		// opportunity costs exactly so Phase 2 can never execute a negative-net trade.
-		float ownedCost = hasOwned ? max(smmMuseumOwnedValue(vapor, 1), vMkt) : -1.0;
+		float ownedCost = hasOwned ? smmDCVaporOwnedEffectiveCost(smmMuseumOwnedValue(vapor, 1), vMkt, vMallPrice) : -1.0;
 		boolean ownedExec = smmDCVaporOwnedExecutable(hasOwned, ownedCost, effTurnVal);
 		float rubyOpp = ruby != $item[none] ? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : 0.0;
 		float rubiesPathOpp = smmDCVaporRubyEffectiveCost(rubyOpp, vMkt);

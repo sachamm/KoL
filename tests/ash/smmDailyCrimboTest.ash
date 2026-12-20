@@ -654,26 +654,23 @@ void main() {
 		string [int] kv = split_string(seg, ":");
 		if (count(kv) == 2) mbSum += kv[1].to_float();
 	}
-	check(mbSum > 0.0 && mbSum <= 3.0001, "multi-bucket curve total (" + mbSum + ") never exceeds remaining cap 3");
-	// Reachable rubies check: valuable cold-only map with 0 spare rubies cannot claim rubies vapor path;
-	// hot pile behind 20 cold piles requires 21 labyrinth turns, remaining cap AFTER turn 21 (remCap >= 22),
-	// and an open unbounded Phase 5 retry; below-reserve deficits require collecting deficit + 10 rubies.
+	check(mbSum > 0.0 && mbSum <= 3.0001, "curve total <= remCap 3");
 	check(!smmDCLHasReachableRubies(mbPiles, 0, 5175.0, 10)
 		&& smmDCLHasReachableRubies(mbPiles, 10, 5175.0, 10)
 		&& smmDCLHasReachableRubies(cPiles, 0, 5175.0, 10),
-		"smmDCLHasReachableRubies requires >= 10 spare rubies or a reachable worthwhile hot pile");
+		"reachable rubies gate");
 	check(smmDCAdditionalRubiesNeededFrom(5, 5, 10) == 15
 		&& smmDCAdditionalRubiesNeededFrom(0, -3, 5) == 18
 		&& smmDCAdditionalRubiesNeededFrom(20, 20, 10) == 0
 		&& smmDCAdditionalRubiesNeededFrom(8, 50, 10) == 12,
-		"smmDCAdditionalRubiesNeededFrom includes below-reserve and Museum deficits");
+		"below-reserve/Museum ruby deficit");
 	SmmDCLPile [int] smallHotPiles;
-	smallHotPiles[0] = new SmmDCLPile("100,0", "hot", 100.0, false, 12000.0); // 12 rubies (< 15 needed when 5 below reserve!)
-	smallHotPiles[1] = new SmmDCLPile("101,0", "hot", 100.0, false, 11900.0); // +12 = 24 >= 15
+	smallHotPiles[0] = new SmmDCLPile("100,0", "hot", 100.0, false, 12000.0);
+	smallHotPiles[1] = new SmmDCLPile("101,0", "hot", 100.0, false, 11900.0);
 	check(smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 10, 5175.0, 5, true) == 1
 		&& smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 15, 5175.0, 5, true) == 2
 		&& smmDCLFirstReachableHotPileTurnsNeeded(smallHotPiles, 15, 5175.0, 2, true) == -1,
-		"below-reserve deficit (15 needed) requires reaching the 2nd hot pile AND leaving capRem > 0 after");
+		"deficit needs 2nd hot pile + capRem>0");
 	SmmDCLPile [int] deepHotPiles;
 	for (int di = 0; di < 20; di++) deepHotPiles[di] = new SmmDCLPile((di + 1) + ",1", "cold", 500.0, false, 14000.0 - di * 10.0);
 	deepHotPiles[20] = new SmmDCLPile("100,100", "hot", 141.0, false, 12000.0);
@@ -683,21 +680,20 @@ void main() {
 		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 20, true) == -1
 		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 0, 5175.0, 50, false) == -1
 		&& smmDCLFirstReachableHotPileTurns(deepHotPiles, 10, 5175.0, 50, false) == 0,
-		"smmDCLFirstReachableHotPileTurns enforces exact remCap-1 boundary (capRem > 0 after supplying pile) and unboundedRetryOpen");
-	// Valuation args serialize per-source vapor opportunity costs & deferred ruby cap (owned/mall never inflated by expensive rubies) and omit Halloween floor on diet.finish
+		"remCap-1 boundary & unboundedRetryOpen");
 	string pathArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", 0, 0.0, 10000, 21, 50000.0, 22, 10000, 20000.0);
 	check(pathArgs.contains_text("vaporopp=20000") && pathArgs.contains_text("vaporrubyturns=21")
 		&& pathArgs.contains_text("vaporrubyopp=50000") && pathArgs.contains_text("vaporrubycap=22")
 		&& pathArgs.contains_text("vapormallheadroom=10000") && pathArgs.contains_text("vapormallopp=20000")
 		&& !pathArgs.contains_text("vaporready=1") && pathArgs.contains_text("hallowfloor=10000"),
-		"smmDCDietValuationArgsFrom serializes per-source vapor opp costs and vaporrubycap without letting expensive rubies override mall");
+		"per-source vapor opp serialization");
 	string ownedArgs = smmDCDietValuationArgsFrom(true, false, false, 4500, "12000:10", 0, 25000.0, 0, -1, 0.0, -1, -1, 0.0);
 	check(ownedArgs.contains_text("vaporopp=25000") && ownedArgs.contains_text("vaporready=1") && ownedArgs.contains_text("vaporreadyopp=25000"),
-		"owned vapor emits vaporreadyopp without ruby inflation");
+		"owned vapor emits vaporreadyopp");
 	string finHallowArgs = smmDCDietValuationArgsFrom(true, true, true, 4500, "12000:10", "12000:25", "1400000:0.75", 0, 0.0, 10000, -1, 0.0, -1, -1, 0.0);
 	check(finHallowArgs.contains_text("rollovercurve=1") && finHallowArgs.contains_text("todaycurve=12000:25")
 		&& finHallowArgs.contains_text("gv2=1400000:0.75") && finHallowArgs.contains_text("hallowfloor=10000"),
-		"diet.finish emits todaycurve=, gv2= replacement Giant Vein, and hallowfloor=");
+		"finish emits todaycurve/gv2/hallowfloor");
 	SmmDCLPile [int] twoGvs;
 	twoGvs[0] = new SmmDCLPile("10,10", "cold", 50.0, false, 2000000.0);
 	twoGvs[1] = new SmmDCLPile("50,50", "hot", 70.0, true, 1500000.0);
@@ -705,19 +701,16 @@ void main() {
 	SmmDCLPile [int] oneGv; oneGv[0] = twoGvs[1];
 	check(smmDCLSecondGiantVeinCurveFrom(twoGvs, 5175.0, 0.25, 10) == "1400000:0.75:0.75"
 		&& smmDCLSecondGiantVeinCurveFrom(oneGv, 5175.0, 0.25, 10) == "",
-		"smmDCLSecondGiantVeinCurveFrom records gv1Before (0.75) when a higher ordinary pile precedes GV1");
-	// Phase 6 spend-down & post-Phase-5 diet.turngen curves ignore exhausted Phase 5 leave when daily capacity remains:
+		"gv2 records gv1Before=0.75");
 	check(smmDCLSpendDownBudget(50, 20, 500, 420) == 30 && smmDCLBuildCurveStringFrom(cPiles, 5175.0, 0.25, max(0, 500 - 420)) == "12000:1.5"
 		&& smmDCLBudget(10, 500, 420, 50, 0, 410) == 0
 		&& smmDCLDietCurveCapFrom(true, 0, 80) == 0 && smmDCLDietCurveCapFrom(false, 0, 80) == 80,
-		"exhausted Phase 5 leave (0) keeps Phase 6 daily capacity (80) for both finish todaycurve= and post-Phase-5 diet.turngen");
-	// Opted-in finish after daily cap exhaustion still builds tomorrow's rollover curve independently of today's cap/stop;
-	// collecting one Giant Vein (50,50) invalidates that spent coordinate while tomorrow's giantUsed=false restores remaining unspent Giant Veins (60,60).
+		"exhausted Phase 5 keeps Phase 6 cap");
 	check(!smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 500, 500)
 		&& smmDCLTomorrowValuationEligibleFrom(true, true, "on", true, true, true)
 		&& !smmDCLTomorrowValuationEligibleFrom(true, false, "on", true, true, true)
 		&& smmDCLTomorrowCurveFrom(cPiles, 5175.0, 50) == "12000:1.5",
-		"crimboContinuesTomorrow finish keeps tomorrow's rollover curve available even after today's daily cap is exhausted");
+		"tomorrow curve ignores today cap exhaustion");
 	SmmDCLMapRow [string] giantRows;
 	giantRows["50,50"] = new SmmDCLMapRow(1, 50, 50, 70.7, "hot", "gv", "The Gv", "gembonanza", "A Giant Vein", true, false, false);
 	giantRows["60,60"] = new SmmDCLMapRow(2, 60, 60, 84.8, "hot", "gv2", "The Gv2", "gembonanza", "A Giant Vein", false, false, false);
@@ -729,7 +722,7 @@ void main() {
 	string savedMapStatus = smmDGet("_smm.crimbo.mapStatus");
 	boolean savedMapLoaded = smmDCLMapLoaded;
 	clear(smmDCLMapCache);
-	smmDCLMapCache["60,60"] = giantRows["60,60"]; // 50,50 was already mined/invalidated today; 60,60 remains unspent
+	smmDCLMapCache["60,60"] = giantRows["60,60"];
 	smmDCLMapLoaded = true;
 	smmDSet(kSmmDCLGiantKey, "true");
 	smmDSet("_smm.crimbo.mapEpoch", smmDEpoch());
@@ -746,15 +739,13 @@ void main() {
 	check(count(todayAfterGiant) == 0 && count(tomorrowAfterGiant) == 1 && tomorrowAfterGiant[0].pos == "60,60"
 		&& count(cachedToday) == 0 && count(cachedTomorrow) == 1 && cachedTomorrow[0].pos == "60,60"
 		&& smmDCLTomorrowCurveFrom(cachedTomorrow, 5175.0, 50) != "",
-		"smmDCLCachedPilesForDay(false) keeps spent 50,50 excluded while restoring remaining unspent Giant Vein 60,60 for tomorrow");
-	// Deferred vapor excludes same-pass smmDCLPileShort resistance-short piles
+		"smmDCLCachedPilesForDay(false) restores unspent GV 60,60");
 	float [string] shortMap;
 	shortMap["hot"] = 140.0;
 	check(smmDCLDeferredVaporValue(cPiles, 0, 0, 5175.0, 4500.0) == 0.0
 		&& round(smmDCLDeferredVaporValue(cPiles, 0, 1, 5175.0, 4500.0)) == 12100 + 4 * 4500
 		&& round(smmDCLDeferredVaporValue(cPiles, 0, 5, 5175.0, 4500.0, shortMap)) == 5 * 4500,
-		"deferred vapor respects capRemaining AND skips same-pass resistance-short piles");
-	// Deferred vapor after pile loop values remaining veins and profitable rooms by remaining cap
+		"deferred vapor respects cap & shortMap");
 	float [int] dvVeins = {0: 7000.0, 1: 6500.0};
 	float [int] dvRooms = {0: 8000.0, 1: 9500.0, 2: 4000.0};
 	int [int] dvCaps = {0: 5, 1: 2, 2: 10};
@@ -764,23 +755,18 @@ void main() {
 		&& round(smmDCLDeferredVaporValueAll(noPiles, 0, dvVeins, 2, dvRooms, dvCaps, 10, 10, 5175.0, 4500.0, noShort)) == 2 * 9500 + 3 * 8000
 		&& round(smmDCLDeferredVaporValueAll(noPiles, 0, dvVeins, 2, dvRooms, dvCaps, 10, 2, 5175.0, 4500.0, noShort)) == 2 * 9500 + 3 * 4500
 		&& round(smmDCLDeferredVaporValueAll(cPiles, 0, dvVeins, 0, dvRooms, dvCaps, 10, 10, 5175.0, 4500.0, noShort)) == 12100 + 11900 + 7000 + 6500 + 9500,
-		"deferred vapor evaluates remaining piles, veins, and profitable rooms (respecting otherCapRemaining and per-place caps)");
-	// Runtime deferred vapor wrapper slices veins properly from non-zero veinStartIdx
-	// and prices unpriced/unknown veins conservatively at 0.0 regardless of stopFloor (crimboStopValue)
+		"deferred vapor values piles/veins/rooms");
 	clear(smmDCLMapCache);
 	smmDCLMapCache["10,10"] = new SmmDCLMapRow(1, 10, 10, 14.0, "hot", "abc", "The Abc", "vein", "A Gem Vein", false, false, false);
 	smmDCLMapCache["20,20"] = new SmmDCLMapRow(2, 20, 20, 28.0, "hot", "abc", "The Abc", "vein", "A Gem Vein", false, false, false);
-	smmDCLGemValues["hot"] = 3000.0; // 3 gems * 3000 = 9000/vein
+	smmDCLGemValues["hot"] = 3000.0;
 	string [int] twoVeins = {0: "10,10", 1: "20,20"};
 	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, twoVeins, 1, 10, 10, 5175.0, 4500.0, noShort)) == 9000 + 4 * 4500,
-		"smmDCLDeferredVaporValueNow preserves remaining veins starting at non-zero veinStartIdx");
+		"deferred vapor slices veins from veinStartIdx");
 	string [int] unknownVeins = {0: "99,99"};
 	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 5175.0, 4500.0, noShort)) == 4 * 4500
 		&& round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 20000.0, 4500.0, noShort)) == 4 * 4500,
-		"unpriced/unknown veins contribute 0.0 so increasing crimboStopValue cannot inflate vapor revenue");
-	// Deferred vapor reserve-deficit bounding (smmDCLDeferredVaporUsableTurns):
-	// Full reserve deficit (20 adv vs 30 leaveTurns -> +5 = 25 <= 30 -> 0 usable lab turns -> skips retry = 0.0);
-	// Partial reserve deficit (27 adv vs 30 leaveTurns -> +5 = 32 -> 2 usable lab turns -> 2*12k + 3*4.5k = 37,500).
+		"unknown veins price at 0.0");
 	SmmDCLPile [int] defPiles;
 	for (int dpi = 0; dpi < 5; dpi++) defPiles[dpi] = new SmmDCLPile((10 + dpi) + ",10", "hot", 15.0, false, 12000.0);
 	int fullDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 20, 30, 0);
@@ -788,13 +774,11 @@ void main() {
 	int partDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 27, 30, 0);
 	int zeroDefUsable = smmDCLDeferredVaporUsableTurns(500, 500, 420, 30, 30, 0);
 	check(fullDefUsable == 0 && exactDefUsable == 0 && partDefUsable == 2 && zeroDefUsable == 5,
-		"smmDCLDeferredVaporUsableTurns bounds post-vapor executable labyrinth turns by protected leaveTurns reserve");
+		"deferred vapor usable turns bounded by leaveTurns");
 	check(round(smmDCLDeferredVaporValue(defPiles, 0, fullDefUsable, 5175.0, 4500.0, noShort)) == 0
 		&& round(smmDCLDeferredVaporValue(defPiles, 0, partDefUsable, 5175.0, 4500.0, noShort)) == 2 * 12000 + 3 * 4500
 		&& round(smmDCLDeferredVaporValue(defPiles, 0, zeroDefUsable, 5175.0, 4500.0, noShort)) == 5 * 12000,
-		"deferred vapor skips full reserve deficit (0.0) and prices partial deficit as usable lab turns + fallback turns");
-	// Target-exhaustion deferred vapor retry with spare adventures and no profitable rooms:
-	// evaluates all 5 turns at fallbackTurnVal (22,500 at 4.5k; 50,000 at 10k Halloween) against max(rubyOpp, vaporMarket).
+		"deferred vapor handles reserve deficits");
 	float exhaustBarf = smmDCLDeferredVaporFallbackValue(4500.0);
 	float exhaustHallow = smmDCLDeferredVaporFallbackValue(10000.0);
 	string labCode = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
@@ -803,20 +787,19 @@ void main() {
 		&& !smmDCVaporWorth(exhaustBarf, 15000.0, 28743.0)
 		&& smmDCVaporWorth(exhaustHallow, 15000.0, 28743.0)
 		&& contains_text(labCode, "smmDCLTryDeferredVaporOnExhaustion("),
-		"normal target-exhaustion exits with spare adventures evaluate deferred vapor at 5*fallbackTurnVal");
+		"target-exhaustion deferred vapor fallback");
 	clear(smmDCLMapCache);
-	// Diet valuation predicate separates day-wide budget guard from remaining-labyrinth effect valuation
 	check(smmDCLDietValuationEligibleFrom(true, true)
 		&& !smmDCLDietValuationEligibleFrom(true, false)
 		&& !smmDCLDietValuationEligibleFrom(false, true),
-		"smmDCLDietValuationEligibleFrom gates Crimbo diet valuation on remaining labyrinth eligibility");
+		"diet valuation eligibility gate");
 	smmDSet("smm.daily.crimboFirst", "true");
 	smmDSet(kSmmDCTrialKey, "true");
 	smmDSet(kSmmDCLStopKey, "the best room is under stop floor");
 	check(!smmDCLDietValuationEligible() && smmDCDietValuationArgs("turngen fillBase sweat", 50, 0, 0) == "",
-		"soft-stopped labyrinth suppresses meatdrop=0/effectvalue= so diet.turngen uses ordinary Barf valuation");
+		"soft-stopped labyrinth suppresses Crimbo diet args");
 	if (smmDCLLocation() != $location[none])
-		check(smmDCLActiveDietDay(), "soft-stopped Crimbo-first day keeps smmDCLActiveDietDay true for cumulative budget guard");
+		check(smmDCLActiveDietDay(), "soft-stopped day keeps active diet budget guard");
 	smmDSet(kSmmDCLStopKey, "");
 	clear(smmDCLGemValues);
 	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
@@ -990,6 +973,20 @@ void main() {
 		&& !smmDCGrimoireReadApproved("Grimoire of Gluttony", smmDGet(kSmmDCGrimoiresOkKey), smmDGet(kSmmDCBuyGluttonyKey))
 		&& !smmDCGluttonyBuyApproved(),
 		"pre-buy approval consumption ensures an interrupted/aborted buy() never retries or auto-reads Gluttony");
+	// Vapor costs: live mall dip below dcVal/ownedVal must never buy mall ahead of owned/rubies
+	check(smmDCVaporMarketValue(25000.0, 22000) == 22000.0 && smmDCVaporMarketValue(22000.0, 28749) == 28749.0 && smmDCVaporMarketValue(25000.0, 0) == 25000.0,
+		"smmDCVaporMarketValue tracks live mall price when >0 and falls back to dcVal offline");
+	float [string] vcDip = smmDCVaporCostsFrom(true, 25000.0, true, 18000.0, 25000.0, 22000, 30000);
+	check(vcDip["owned"] == 22000.0 && vcDip["rubies"] == 22000.0 && vcDip["mall"] == 22000.0 && smmDCVaporWay(vcDip, 4500) == "owned",
+		"live mall dip below dcVal/ownedVal selects owned spare copy ahead of mall");
+	float [string] vcRub = smmDCVaporCostsFrom(false, 0.0, true, 18000.0, 25000.0, 22000, 30000);
+	check(smmDCVaporWay(vcRub, 4500) == "rubies", "live mall dip without owned selects cheap spare rubies ahead of mall");
+	float [string] vcExpRub = smmDCVaporCostsFrom(false, 0.0, true, 30000.0, 25000.0, 22000, 30000);
+	check(smmDCVaporWay(vcExpRub, 4500) == "mall", "expensive rubies (30k > 22k live) still allow cheaper mall purchase");
+	float [string] vcHigh = smmDCVaporCostsFrom(true, 22000.0, true, 18000.0, 22000.0, 28749, 30000);
+	check(smmDCVaporWay(vcHigh, 4500) == "", "high live mall (28749 >= 22500) defers owned/rubies at Barf turn value");
+	check(smmDTDietHallowPerAdvFrom(true, "", 22500.0, 4500) == 0 && smmDTDietHallowPerAdvFrom(true, "", 47500.0, 4500) == 9500,
+		"hallowPerAdv gates on blockValue/5 strictly beating smmDCTurnValue");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

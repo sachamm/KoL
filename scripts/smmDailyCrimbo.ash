@@ -230,26 +230,46 @@ boolean smmDCIsGem(string name) {
 		|| name == "Hell emerald" || name == "Hell hematite" || name == "Hell amethyst";
 }
 
+// Realizable market value of chicken vapor: capped at live mall_price when > 0
+// because an owned or ruby-minted copy cannot be resold above the lowest live listing.
+float smmDCVaporMarketValue(float dcVal, int livePrice) {
+	return livePrice > 0 ? livePrice.to_float() : max(0.0, dcVal);
+}
+
+// Effective opportunity cost of consuming 1 spare owned chicken vapor.
+// Capped at live mall_price when > 0 so a live mall buy never undercuts a spare owned copy.
+float smmDCVaporOwnedEffectiveCost(float ownedVal, float vaporMarket, int livePrice) {
+	float opp = max(max(0.0, ownedVal), max(0.0, vaporMarket));
+	return livePrice > 0 ? min(opp, livePrice.to_float()) : opp;
+}
+
 // Opportunity cost of 10-ruby vapor exchange (shared across Phase 2/5/diet).
 float smmDCVaporRubyEffectiveCost(float rubyOpp, float vaporMarket) {
 	return max(rubyOpp, vaporMarket);
 }
 
+float [string] smmDCVaporCostsFrom(boolean hasOwnedSpare, float ownedVal, boolean hasSpareRubies,
+		float rubyOpp, float dcVal, int livePrice, int priceCap) {
+	float [string] costs;
+	float vaporMarket = smmDCVaporMarketValue(dcVal, livePrice);
+	costs["owned"] = hasOwnedSpare ? smmDCVaporOwnedEffectiveCost(ownedVal, vaporMarket, livePrice) : -1;
+	costs["rubies"] = hasSpareRubies ? smmDCVaporRubyEffectiveCost(rubyOpp, vaporMarket) : -1;
+	costs["mall"] = (priceCap > 0 && livePrice > 0 && livePrice <= priceCap) ? livePrice.to_float() : -1;
+	return costs;
+}
+
 float smmDCValue(item it);
 
 float [string] smmDCVaporCosts(item vapor, item ruby) {
-	float [string] costs;
 	float average = smmSpendAveragePrice(vapor);
 	int cap = average > 0 ? smmPriceCap(average) : 0;
 	int live = mall_price(vapor);
-	float vaporMarket = max(smmDCValue(vapor), live > 0 ? live.to_float() : 0.0);
 	// spare copies count only in inventory: the shop and use() take them from there
-	costs["owned"] = item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0
-		? max(smmMuseumOwnedValue(vapor, 1), vaporMarket) : -1;
-	costs["rubies"] = (ruby != $item[none] && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor)
-		? smmDCVaporRubyEffectiveCost(smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor), vaporMarket) : -1;
-	costs["mall"] = (cap > 0 && live > 0 && live <= cap) ? live.to_float() : -1;
-	return costs;
+	boolean hasOwned = item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0;
+	boolean hasRubies = ruby != $item[none] && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor;
+	return smmDCVaporCostsFrom(hasOwned, hasOwned ? smmMuseumOwnedValue(vapor, 1) : 0.0,
+		hasRubies, hasRubies ? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : 0.0,
+		smmDCValue(vapor), live, cap);
 }
 
 string smmDCVaporReady() {
@@ -505,7 +525,7 @@ boolean smmDCVaporRetryDeferred(float next5TurnsVal) {
 			current_round() == 0 && !handling_choice(), rolloverOk, get_property("_chickenVaporUsed") == "true", spareRubies))
 		return false;
 	float rubyOpp = smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor);
-	float vaporMarket = max(smmDCValue(vapor), mall_price(vapor).to_float());
+	float vaporMarket = smmDCVaporMarketValue(smmDCValue(vapor), mall_price(vapor));
 	if (!smmDCVaporWorth(next5TurnsVal, rubyOpp, vaporMarket)) return false;
 	smmDSet(kSmmDCVaporRetryDoneKey, epoch);
 	string st = smmDCVaporAcquireState("rubies", vapor, smmDCEffectiveTurnValue(), 0);
