@@ -801,12 +801,13 @@ void smmDCloseInterrupted() {
 	if (smmDHookInterrupted != "") call void smmDHookInterrupted(begin.task, begin.turns, nowTurns);
 	int tries = smmDGet("_smm.daily.tries." + begin.task).to_int();
 	string problem = failHeal ? "pre-fight heal fell short (" + healShort + "); skipped for today" : "interrupted; outcome unconfirmed";
+	// computed once: the END checkpoint applies it, so reading it again would count the turns twice
+	int museumTotal = smmDMuseumTurnsUsed() + (museum ? turns : 0);
  smmDCheckpoint(begin.task, "END", "interrupted; closed by the next run, " + turns + " turns played since it began",
-  tries, false, failHeal,
-  smmDMuseumTurnsUsed() + (museum ? turns : 0), problem);
+  tries, false, failHeal, museumTotal, problem);
 	print("smmDaily: the last run stopped inside " + begin.task + " (" + turns + " turns played since it began).", "orange");
 	if (failHeal) {
-		smmDCheckpoint(begin.task, "FAIL", problem, tries, false, true, smmDMuseumTurnsUsed() + (museum ? turns : 0), problem);
+		smmDCheckpoint(begin.task, "FAIL", problem, tries, false, true, museumTotal, problem);
 		print("smmDaily: " + begin.task + " stopped on a pre-fight heal it could not afford; marked failed for today so the run goes on.", "red");
 	}
 }
