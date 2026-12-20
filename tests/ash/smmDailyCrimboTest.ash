@@ -472,8 +472,40 @@ void main() {
 	check(smmDCLDeferredStillActive(shortDef, 12, 4, 0) && !smmDCLDeferredStillActive(shortDef, 12, 6, 0), "distance-short deferred pile stays excluded until resistance buff/gear improves");
 	string hpDef = smmDCLFormatHpDefer(2000, 1500, 100);
 	check(smmDCLDeferredStillActive(hpDef, 0, 0, 100, 2000) && !smmDCLDeferredStillActive(hpDef, 0, 0, 300, 2000)
-		&& !smmDCLDeferredStillActive(hpDef, 0, 0, 100, 1500),
-		"HP-deferred pile stays excluded across checkpoint restore and re-enables once HP buff increases or crimboHpFloor is lowered");
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, 100, 1500)
+		&& !smmDCLDeferredStillActive(hpDef, 0, 0, 100, 0),
+		"HP-deferred pile stays excluded across checkpoint restore and re-enables once HP buff increases or crimboHpFloor is lowered/disabled");
+	// Clearing deferred/unknown maps to empty still resets smmDCLPileTurnsCache to -1
+	smmDCLDeferPos("821,0", resDef);
+	smmDCLPileTurnsCache = 7;
+	smmDCLClearDeferred("821,0");
+	check(smmDCLPileTurnsCache == -1, "clearing the last deferred entry resets smmDCLPileTurnsCache");
+	smmDCLMarkUnknown("822,0", 1, 0);
+	smmDCLPileTurnsCache = 5;
+	smmDCLClearUnknown("822,0");
+	check(smmDCLPileTurnsCache == -1, "clearing the last unknown entry resets smmDCLPileTurnsCache");
+	// Structural contracts for round-2 review fixes (familiar restore before veins/fights,
+	// looted-pile invalidation even on low HP, Feel Peaceful rest check, and smmIRSaleValue skipMemo)
+	string labSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	int pileLoopEnd = index_of(labSrc, "smmDCLPileTurnsCache = -1; // recount once");
+	int veinsStart = index_of(labSrc, "string [int] veins = smmDCLExecutableVeins();");
+	int restoreMid = index_of(labSrc, "smmDCLRestoreFamiliar(prevFam, prevFamEq)", pileLoopEnd);
+	check(pileLoopEnd > 0 && veinsStart > pileLoopEnd && restoreMid > pileLoopEnd && restoreMid < veinsStart,
+		"smmDCLabyrinth restores pre-labyrinth familiar/equipment between gem piles and veins/fights");
+	int fpCast = index_of(labSrc, "boolean castOk = smmDCLCastFeelPeaceful();");
+	int fpInc = index_of(labSrc, "if (smmDCLFeelPeacefulIncreased(", fpCast);
+	int fpRest = index_of(labSrc, "smmDCLCheckNoRestSpent(\"Feel Peaceful\")", fpCast);
+	check(fpCast > 0 && fpInc > fpCast && fpRest > fpCast && fpRest < fpInc,
+		"smmDCLabyrinth checks smmDCLCheckNoRestSpent immediately after smmDCLCastFeelPeaceful()");
+	check(contains_text(labSrc, "boolean looted = picked && acquiredCount > 0;")
+		&& contains_text(labSrc, "if (looted || outcome == \"collected\" || outcome == \"confirmed_spent\")"),
+		"smmDCLPickPileOutcome invalidates looted piles even when elemental damage drops HP below hpFloor");
+	string routeCoreSrc = file_to_buffer("scripts/smmIotmRouteCore.ash").to_string();
+	int saleValPos = index_of(routeCoreSrc, "float smmIRSaleValue(item it)");
+	int marketPos = index_of(routeCoreSrc, "SmmNRMarket smmIRMarket(item it)", saleValPos);
+	string saleValBody = saleValPos >= 0 && marketPos > saleValPos ? substring(routeCoreSrc, saleValPos, marketPos) : "";
+	check(contains_text(saleValBody, "if (smmPricegunSkipMemo()) return value;"),
+		"smmIRSaleValue guards memoization with smmPricegunSkipMemo()");
 	// State transition: unknown -> refreshed retry -> resistance_short clears unknown -> improved res makes pile executable!
 	smmDCLMarkUnknown("820,0", 1, 0);
 	smmDCLMarkUnknownRetried("820,0");

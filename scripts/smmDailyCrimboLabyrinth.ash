@@ -555,12 +555,12 @@ string [string] smmDCLDeferredMap() {
 }
 
 void smmDCLSaveDeferredMap(string [string] m) {
+	smmDCLPileTurnsCache = -1;
 	if (count(m) == 0) { smmDSet(kSmmDCLDeferredKey, ""); return; }
 	buffer out;
 	out.append(smmDEpoch());
 	foreach pos, reason in m { out.append("|"); out.append(pos); out.append(":"); out.append(reason); }
 	smmDSet(kSmmDCLDeferredKey, out.to_string());
-	smmDCLPileTurnsCache = -1;
 }
 
 void smmDCLDeferPos(string pos, string reason) {
@@ -592,6 +592,7 @@ SmmDCLUnknownEntry [string] smmDCLUnknownMap() {
 }
 
 void smmDCLSaveUnknownMap(SmmDCLUnknownEntry [string] m) {
+	smmDCLPileTurnsCache = -1;
 	if (count(m) == 0) { smmDSet(kSmmDCLUnknownKey, ""); return; }
 	buffer out;
 	out.append(smmDEpoch());
@@ -601,7 +602,6 @@ void smmDCLSaveUnknownMap(SmmDCLUnknownEntry [string] m) {
 		out.append(":"); out.append(e.retryCount.to_string());
 	}
 	smmDSet(kSmmDCLUnknownKey, out.to_string());
-	smmDCLPileTurnsCache = -1;
 }
 
 void smmDCLMarkUnknown(string pos, int failedRev, int retryCount) {
@@ -694,7 +694,7 @@ boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int 
 	if (count(p) >= 4 && p[0] == "hp" && p[1].is_integer() && p[2].is_integer() && p[3].is_integer()) {
 		int maxHpAt = p[2].to_int();
 		int effAt = p[3].to_int();
-		if (curHpFloor > 0 && curHpFloor <= maxHpAt) return false;
+		if (curHpFloor <= maxHpAt) return false;
 		if (curEffHp > effAt) return false;
 		return true;
 	}
@@ -1593,6 +1593,13 @@ boolean smmDCLShouldConsumeUnknownRetry(boolean inUnknowns, SmmDCLUnknownEntry e
 	return preChecksPassed && inUnknowns && smmDCLUnknownRetryEligible(entry, curRev);
 }
 
+boolean smmDCLRestoreFamiliar(familiar prevFam, item prevFamEq) {
+	boolean ok = true;
+	if (my_familiar() != prevFam && !use_familiar(prevFam)) ok = false;
+	if (prevFamEq != $item[none] && familiar_equipped_equipment(my_familiar()) != prevFamEq && !equip($slot[familiar], prevFamEq)) ok = false;
+	return ok;
+}
+
 boolean smmDCLDress(string mode, string elem) {
 	if (mode == "pile") {
 		// Always renew short/expiring buffs BEFORE the smmDCLOutfitDone cache return.
@@ -1762,8 +1769,9 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	int [string] got = smmDCLAcquired(page);
 	int acquiredCount = 0;
 	foreach name, qty in got acquiredCount += qty;
+	boolean looted = picked && acquiredCount > 0;
 	string outcome = smmDCLClassifyPile(first + "\n" + page, opened, choiceId, optsText, need, have,
-		picked ? acquiredCount : 0, current_round(), have_effect($effect[Beaten Up]) > 0, my_hp(), hpFloor);
+		looted ? acquiredCount : 0, current_round(), have_effect($effect[Beaten Up]) > 0, my_hp(), hpFloor);
 	boolean isShort = outcome == "resistance_short";
 	if (isShort) {
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
@@ -1772,16 +1780,16 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	}
 	// once a day: tried once it collected or opened without shortfall or spent a turn;
 	// three stale coordinates in a run also end the day's tries.
-	boolean tried = outcome == "collected" || (opened && !isShort) || my_turncount() > before;
+	boolean tried = looted || outcome == "collected" || (opened && !isShort) || my_turncount() > before;
 	if (pile.giant && !isShort && !tried) smmDCLGiantMisses += 1;
 	if (pile.giant && !isShort && (tried || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
 	turn.room = get_property("lastAdventureTrail");
 	turn.items = smmDCLAcquiredText(got);
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
-	if (outcome != "collected") turn.kind = "skip";
+	if (!looted && outcome != "collected") turn.kind = "skip";
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pile.pos, turn);
-	if (outcome == "collected" || outcome == "confirmed_spent") {
+	if (looted || outcome == "collected" || outcome == "confirmed_spent") {
 		if (smmDCLMapCache contains pile.pos) smmDCLMapCache[pile.pos].spent = true;
 		smmDCLInvalidatePos(pile.pos);
 	} else if (outcome == "resistance_short") {
@@ -1791,7 +1799,7 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	} else {
 		smmDCLMarkUnknown(pile.pos, smmDCLMapRevNow(), 0);
 	}
-	if (outcome == "collected") {
+	if (looted || outcome == "collected") {
 		smmDLog("crimbo.labyrinth", "NOTE", "took the " + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
 			+ " at " + pile.pos + " (distance " + pile.distance.to_int() + "): " + turn.items);
 	} else {
@@ -2064,6 +2072,7 @@ void smmDCLabyrinth() {
 		int needVal = smmDCLDeferredNeed(defReason);
 		if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget, my_adventures(), needVal, haveBeforePile)) {
 			boolean castOk = smmDCLCastFeelPeaceful();
+			if (!smmDCLCheckNoRestSpent("Feel Peaceful")) return;
 			int haveAfterFp = numeric_modifier(pile.element + " Resistance").to_int();
 			if (smmDCLFeelPeacefulIncreased(castOk, haveBeforePile, haveAfterFp)) {
 				smmDCLClearDeferred(pile.pos);
@@ -2084,6 +2093,12 @@ void smmDCLabyrinth() {
 		}
 	}
 	smmDCLPileTurnsCache = -1; // recount once: the map may have run out of Giant Veins early
+	// Restore pre-labyrinth familiar/equipment before vein mining and combat
+	// rooms so fights do not inherit Exotic Parrot from gem-pile dressing.
+	if (current_round() == 0 && !handling_choice() && !smmDCapacityLocked()) {
+		if (!smmDCLRestoreFamiliar(prevFam, prevFamEq))
+			smmDLog(task, "NOTE", "could not restore pre-labyrinth familiar " + prevFam + " before veins/fights");
+	}
 	// then veins (unified from live map cache or manual fallback); preserve
 	// manual smm.daily.crimboVeins whenever the live map is authoritative (#370).
 	boolean usingLiveMap = smmDCLHasLiveMap();
@@ -2145,9 +2160,7 @@ void smmDCLabyrinth() {
 	} finally {
 		smmDCLOutfitDone = "";
 		if (current_round() == 0 && !handling_choice() && !smmDCapacityLocked()) {
-			boolean restoreOk = true;
-			if (my_familiar() != prevFam && !use_familiar(prevFam)) restoreOk = false;
-			if (prevFamEq != $item[none] && familiar_equipped_equipment(my_familiar()) != prevFamEq && !equip($slot[familiar], prevFamEq)) restoreOk = false;
+			boolean restoreOk = smmDCLRestoreFamiliar(prevFam, prevFamEq);
 			if (!outfit("checkpoint")) restoreOk = false;
 			if (!restoreOk) {
 				string msg = "crimbo.labyrinth failed to restore checkpoint outfit/familiar";

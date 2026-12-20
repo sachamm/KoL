@@ -214,7 +214,7 @@ float smmIRSaleValue(item it) {
         if (quote > max(100,2*autosell_price(it)))
             value=max(value,quote*min(1.0,max(0.0,smmIRSetting("saleDiscount",0.8))));
     }
-    if (smmPricegunContext() == "cacheonly") return value;
+    if (smmPricegunSkipMemo()) return value;
     smmIRReplacementPrices[it]=max(0,smmIRSetting("museumCopyValue."+it.to_int(),quote));
     smmIRPrices[it]=value;
     return value;

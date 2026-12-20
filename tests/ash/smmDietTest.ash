@@ -1695,6 +1695,15 @@ void testNightcapPreflightAndMuseumCredits() {
 	check(smmDietVerifyOwnedSpares(sameCandyPlan, termSettings, 4, "spareCustom") == "",
 		"same-candy owned synthesis with exact 4 spares passes");
 	clear(testCustomSpares);
+
+	// Stage 2 multi-item budget accounting: smmDietBudgetLeftFrom() deducts
+	// (meatAtStart - currentMeat) from the fixed pre-execution budgetRoom snapshot
+	// without re-reading _smm.diet.spent, so multi-item Stage 2 purchases exceeding
+	// half the remaining budget are counted once, never double-counted.
+	near(smmDietBudgetLeftFrom(80000.0, 500000, 500000), 80000.0, "before Stage 2 buys, full budgetRoom remains");
+	near(smmDietBudgetLeftFrom(80000.0, 500000, 450000), 30000.0, "after 50k Stage 2 purchase (>50% of 80k room), exact 30k remains (no double-count)");
+	near(smmDietBudgetLeftFrom(80000.0, 500000, 425000), 5000.0, "after second 25k Stage 2 purchase, exact 5k remains for NPC/directCash/Speakeasy");
+	near(smmDietBudgetLeftFrom(kSmmDietHuge, 500000, 400000), kSmmDietHuge, "unbounded budget stays unbounded");
 }
 
 void main() {

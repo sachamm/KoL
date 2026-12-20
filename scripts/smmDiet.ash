@@ -3338,9 +3338,15 @@ int smmDietMeatAtStart;
 boolean smmDietAutoYes;
 
 // The Meat an execution may still pay: what was left of the budget when it
-// started, less what it has paid since.
+// started (fixed snapshot smmDietBudgetRoom), less what it has paid since
+// (smmDietMeatAtStart - currentMeat). Note: this never re-reads _smm.diet.spent,
+// so writing buyCost to _smm.diet.spent during Stage 2 never double-counts it.
+float smmDietBudgetLeftFrom(float budgetRoom, int meatAtStart, int currentMeat) {
+	return budgetRoom >= kSmmDietHuge ? kSmmDietHuge : budgetRoom - (meatAtStart - currentMeat);
+}
+
 float smmDietBudgetLeftNow() {
-	return smmDietBudgetRoom >= kSmmDietHuge ? kSmmDietHuge : smmDietBudgetRoom - (smmDietMeatAtStart - my_meat());
+	return smmDietBudgetLeftFrom(smmDietBudgetRoom, smmDietMeatAtStart, my_meat());
 }
 
 void smmDietNoteSpend(string key, int paid) {
@@ -4063,6 +4069,10 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 				int bought = buy(reqQty, it, cap);
 				int buyCost = max(0, meatBefore - my_meat());
 				smmDietNoteSpend("_smm.diet.bought", buyCost);
+				// Keep smmDietMeatAtStart at startMeat: smmDietBudgetLeftNow() subtracts
+				// (smmDietMeatAtStart - my_meat()) from the fixed smmDietBudgetRoom
+				// snapshot without re-reading _smm.diet.spent, while finally subtracts
+				// recordedSpent so _smm.diet.spent is written once.
 				smmDietNoteSpend("_smm.diet.spent", buyCost);
 				recordedSpent += buyCost;
 				int gained = smmDietNewlyAcquiredCopies(beforeTotal, smmDietTotalOwnedCopies(it));

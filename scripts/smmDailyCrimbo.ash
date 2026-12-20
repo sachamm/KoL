@@ -582,10 +582,8 @@ float smmDCBaitRobustMedian(SmmDCSale [int] sales, float refPrice, int autosell)
 float smmDCLabyrinthRuleValue(string pgResponse, int id, int autosell, int liveMall) {
 	SmmDCMarket market = smmDCParseMarket(pgResponse, id);
 	float refPrice = market.lastDay > 0.0 ? market.lastDay : market.overall;
-	float day = refPrice;
-	if (day > 0.0 && liveMall > 0 && liveMall < 0.70 * day) day = liveMall;
 	float wmed = smmDCBaitRobustMedian(smmDCParseSales(pgResponse), refPrice, autosell);
-	float low = day;
+	float low = refPrice;
 	if (wmed > 0.0 && (low <= 0.0 || wmed < low)) low = wmed;
 	if (low > 0.0 && liveMall > 0 && liveMall < low) low = liveMall;
 	return 0.7 * max(0.0, low);
