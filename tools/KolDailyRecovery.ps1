@@ -34,7 +34,8 @@ function Get-KolDailyDayResult {
 }
 
 # In-session second pass: once per run, only when the first pass ended
-# INCOMPLETE with no halt kind (smmdaily sets one for every stop it makes),
+# INCOMPLETE (the close report records _smm.daily.lastResult; the login
+# clears it, so an early failure with no close never qualifies) with no halt kind (smmdaily sets one for every stop it makes),
 # no financial hold ("financial review required" or spending over the shared
 # cap) and nothing open. It runs after the resume attempts, so a task abort
 # that resumed is not run a third time.
@@ -43,7 +44,7 @@ function New-KolDailySecondPassCommand {
  'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id()' +
  ' && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true"' +
  ' && get_property("_smm.daily.complete") == "" && get_property("_smm.daily.haltKind") == "" && get_property("_smm.daily.resumeNeeded") == ""' +
- ' && get_property("_smm.daily.financialHold") == ""' +
+ ' && get_property("_smm.daily.financialHold") == "" && get_property("_smm.daily.lastResult") == "INCOMPLETE"' +
  ' && get_property("_smm.daily.secondPass") != "' + $RunId + '" && current_round() == 0 && !handling_choice()) {' +
  ' set_property("_smm.daily.secondPass", "' + $RunId + '"); print("DAILY-RUNNER: second pass"); if (!cli_execute("smmdaily run")) abort("smmdaily second pass failed"); }'
 }
@@ -65,23 +66,31 @@ function Test-KolDailySupersededResult {
 # rollover buffer + 60 minutes away. Never after a stop smmdaily made on
 # purpose (INVARIANT, HALT, IO, CRITICAL_EXHAUSTED, TASK_STOP): the login
 # commands clear the halt kind, so a relaunch would run past it. Returns the
-# reason to relaunch, or '' with $Why naming why not.
+# reason to relaunch, or '' with $Why naming why not. Never when the day is
+# already complete, when custom login commands would be replayed, or when
+# rollover passed while the first attempt ran.
 function Get-KolDailyRelaunchDecision {
  param([bool] $LoggedIn, [bool] $TimedOut, [bool] $BoundaryEnded, [string[]] $HaltKinds, [double] $MinutesToRollover,
-       [int] $BufferMinutes, [bool] $AlreadyRelaunched, [string] $Mode = 'Run')
- $reason = if ($TimedOut) { 'KoLmafia was stopped after going silent or running too long' }
-           elseif (-not $LoggedIn) { 'the login failed' }
-           elseif (-not $BoundaryEnded) { 'KoLmafia exited before the end of the run' }
-           else { '' }
+       [int] $BufferMinutes, [bool] $AlreadyRelaunched, [string] $Mode = 'Run', [string] $DayResult = '',
+       [bool] $CustomCommands = $false, $StartedUtc = $null, $NowUtc = $null)
+ # A run that reached its END boundary is over, even if KoLmafia then hung on
+ # its way out (that is reported as a failed exit, never relaunched).
+ $reason = if (-not $LoggedIn) { 'the login failed' }
+           elseif ($BoundaryEnded) { '' }
+           elseif ($TimedOut) { 'KoLmafia was stopped after going silent or running too long' }
+           else { 'KoLmafia exited before the end of the run' }
  $why = ''
+ $deliberate = @($HaltKinds | Where-Object { $_ -and $_ -ne 'TASK_ABORT' } | Select-Object -Unique)
  if (-not $reason) { $why = 'the run reached its end' }
+ elseif ($DayResult -eq 'COMPLETE') { $why = 'the day is already complete' }
  elseif ($Mode -ne 'Run') { $why = 'not a Run' }
  elseif ($AlreadyRelaunched) { $why = 'already relaunched once' }
- elseif (@($HaltKinds | Where-Object { $_ -ne 'TASK_ABORT' }).Count) { $why = 'smmdaily stopped on purpose (' + ((@($HaltKinds | Where-Object { $_ -ne 'TASK_ABORT' }) | Select-Object -Unique) -join ', ') + ')' }
+ elseif ($CustomCommands) { $why = 'custom -AfterLoginCommands are not replayed' }
+ elseif ($deliberate.Count) { $why = 'smmdaily stopped on purpose (' + ($deliberate -join ', ') + ')' }
+ elseif ($null -ne $StartedUtc -and $null -ne $NowUtc -and (Get-KolDailyLastRolloverUtc ([datetime]$StartedUtc)) -ne (Get-KolDailyLastRolloverUtc ([datetime]$NowUtc))) { $why = 'rollover passed during the run; the next scheduled run takes the new day' }
  elseif ($MinutesToRollover -le ($BufferMinutes + 60)) { $why = "rollover is $MinutesToRollover minutes away (needs more than $($BufferMinutes + 60))" }
  [pscustomobject]@{ Relaunch = ($reason -and -not $why); Reason = $reason; Why = $why }
 }
-
 # "price audit incomplete" with no request over the price cap is a warning
 # (smmdaily prints it on its own line); the runner lists it in warnings.
 function Get-KolDailyPriceAuditWarnings {
@@ -91,8 +100,9 @@ function Get-KolDailyPriceAuditWarnings {
  return ,$out
 }
 
-# The alert text: short, with the first errors; no command lines or secrets
-# (the errors are the runner's own log lines).
+# The local alert text (alert file and toast): the first errors, shortened, and
+# the log. Errors can quote KoLmafia output, so this text never leaves the PC;
+# the push gets New-KolDailyPushMessage instead.
 function New-KolDailyAlertMessage {
  param([string] $Result, [string[]] $Errors, [string] $LogFile)
  $first = @($Errors | Where-Object { $_ } | Select-Object -First 3 | ForEach-Object { if ($_.Length -gt 200) { $_.Substring(0, 200) + '...' } else { $_ } })
@@ -102,15 +112,27 @@ function New-KolDailyAlertMessage {
  return $body
 }
 
+# What leaves the PC: the result, how many error lines, and which file to read.
+# No diagnostic text, so nothing KoLmafia printed is sent.
+function New-KolDailyPushMessage {
+ param([string] $Result, [int] $ErrorCount, [string] $LogFile)
+ $body = "KoL daily: $Result ($ErrorCount error lines)."
+ if ($LogFile) { $body += ' Log: ' + [IO.Path]::GetFileName($LogFile) }
+ return $body
+}
+
 # Writes alert-latest.txt in the log folder (always), shows a Windows toast
 # when a desktop session can (best effort), and posts to KOL_DAILY_ALERT_URL
 # (an ntfy-style endpoint Sacha sets) only when that variable is set.
 function Send-KolDailyAlert {
- param([string] $Title, [string] $Message, [string] $LogDir, [switch] $NoToast, [switch] $NoPush)
+ param([string] $Title, [string] $Message, [string] $LogDir, [switch] $NoToast, [switch] $NoPush, [string] $PushMessage = '')
  $sent = @()
- $file = Join-Path $LogDir 'alert-latest.txt'
- Set-Content -LiteralPath $file -Value ('{0} {1}: {2}' -f (Get-Date).ToString('o'), $Title, $Message) -Encoding utf8
- $sent += 'file'
+ # Each channel is tried on its own: a missing or unwritable folder does not stop the toast or the push.
+ try {
+  if (-not (Test-Path -LiteralPath $LogDir)) { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null }
+  Set-Content -LiteralPath (Join-Path $LogDir 'alert-latest.txt') -Value ('{0} {1}: {2}' -f (Get-Date).ToString('o'), $Title, $Message) -Encoding utf8
+  $sent += 'file'
+ } catch { }
  if (-not $NoToast) {
   try {
    $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -126,7 +148,7 @@ function Send-KolDailyAlert {
  $url = $env:KOL_DAILY_ALERT_URL
  if (-not $NoPush -and $url) {
   try {
-   Invoke-RestMethod -Uri $url -Method Post -Body $Message -Headers @{ Title = $Title; 'User-Agent' = 'kol-daily-runner' } -TimeoutSec 30 | Out-Null
+   Invoke-RestMethod -Uri $url -Method Post -Body $(if ($PushMessage) { $PushMessage } else { $Title }) -Headers @{ Title = $Title; 'User-Agent' = 'kol-daily-runner' } -TimeoutSec 30 | Out-Null
    $sent += 'push'
   } catch { }
  }
@@ -142,13 +164,19 @@ function Send-KolDailyAlert {
 function ConvertTo-KolDailyUtc {
  param($Value)
  if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
- return [datetime]::Parse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+ $parsed = [datetime]::MinValue
+ # A malformed date is skipped (null), never an error that stops the watchdog.
+ if ([datetime]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { return $parsed.ToUniversalTime() }
+ return $null
 }
+# Only the account's own statuses count (two accounts can share a root);
+# statuses written before the runner recorded its account are ignored.
 function Get-KolDailyWatchdogVerdict {
- param([object[]] $Statuses, [datetime] $NowUtc)
+ param([object[]] $Statuses, [datetime] $NowUtc, [string] $Username)
  $since = Get-KolDailyLastRolloverUtc $NowUtc
- $today = @($Statuses | Where-Object { $_ -and $_.started -and ((ConvertTo-KolDailyUtc $_.started) -ge $since) })
- if (-not $today.Count) { return "the daily runner has not run since rollover ($($since.ToString('u')))" }
+ $today = @($Statuses | Where-Object { $_ -and $_.started -and $_.username -and ([string]$_.username).ToLowerInvariant() -eq $Username.Trim().ToLowerInvariant() } |
+            Where-Object { $at = ConvertTo-KolDailyUtc $_.started; $null -ne $at -and $at -ge $since })
+ if (-not $today.Count) { return "the daily runner has not run for $Username since rollover ($($since.ToString('u')))" }
  if (@($today | Where-Object { $_.dayResult -eq 'COMPLETE' }).Count) { return '' }
  $last = $today | Sort-Object { ConvertTo-KolDailyUtc $_.started } | Select-Object -Last 1
  $state = if ($last.result -eq 'running' -and -not $last.finished) { 'still running or killed' } else { "result $($last.result)" }

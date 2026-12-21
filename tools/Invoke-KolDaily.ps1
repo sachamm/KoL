@@ -78,7 +78,7 @@ if ($NoLogin) { $SkipJarUpdate = $true; $SkipGitUpdate = $true }
 
 $stamp   = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logDir  = Join-Path $MafiaRoot 'runlogs\daily'
-if ($CatchUp -and -not $NoLogin -and -not (Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir) ([datetime]::UtcNow))) {
+if ($CatchUp -and -not $NoLogin -and -not (Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username)) {
   Write-Output 'KoL daily catch-up: a run since the last rollover completed the day; nothing to do.'
   exit 0
 }
@@ -98,7 +98,7 @@ $status = [ordered]@{
   requestedRoot = $requestedRoot; canonicalRoot = $MafiaRoot; localDirectory = $null; preflight = $null; loginChoice = $null
   runId = $runId; evidenceFile = $evidenceFile; sourceDigest = $null; sourceStable = $null; candidateForLiveReview = $false
   customLoginCommands = ($AfterLoginCommands.Count -gt 0)
-  dayResult = $null; secondPass = $false; relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; alert = $null
+  username = $Username; dayResult = $null; secondPass = $false; relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; alert = $null
 }
 
 function Write-Log([string] $msg, [string] $level = 'INFO') {
@@ -367,7 +367,7 @@ try {
       "login $Username",
       ('ash if (my_name().to_lower_case() != "' + $Username.ToLowerInvariant() + '") abort("DAILY-RUNNER: wrong or missing account");'),
       $(if ($Mode -eq 'Run') { 'set _smm.daily.breakfastDeferred = true' }),
-      $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", "");' }),
+      $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", ""); set_property("_smm.daily.lastResult", "");' }),
       $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.runnerAuditEpoch", today_to_string() + ":" + my_ascensions() + ":" + my_id());' }),
       (New-KolDailyBoundaryCommand $runId 'START'),
       'ash print("DAILY-RUNNER: logged in as " + my_name() + ", day " + today_to_string() + ", rollover in " + (rollover() - now_to_int() / 1000) / 60 + " min");'
@@ -412,12 +412,14 @@ try {
       [pscustomobject]@{ R = $r; Findings = $findings; LoggedIn = $loggedIn
                          Ended = ($r.Text -match ('(?m)^[\t >]*SMM_DAILY_BOUNDARY ' + $runId + ' END ')) }
     }
+    $attemptStartUtc = [datetime]::UtcNow
     $attempt = Invoke-DailyAttempt 'run'
     # Plan 1.6: relaunch once in a new process after an idle-timeout kill, a failed
     # login or an exit without the END boundary, while rollover is far enough away.
     $decision = Get-KolDailyRelaunchDecision -LoggedIn $attempt.LoggedIn -TimedOut $attempt.R.TimedOut -BoundaryEnded $attempt.Ended `
       -HaltKinds (Get-KolDailyHaltKinds $attempt.R.Text) -MinutesToRollover (Get-KolDailyMinutesToRollover ([datetime]::UtcNow)) `
-      -BufferMinutes $RolloverBufferMinutes -AlreadyRelaunched $false -Mode $Mode
+      -BufferMinutes $RolloverBufferMinutes -AlreadyRelaunched $false -Mode $Mode -DayResult (Get-KolDailyDayResult $attempt.R.Text) `
+      -CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc -NowUtc ([datetime]::UtcNow)
     if ($decision.Relaunch) {
       Write-Log "Relaunching KoLmafia once in a new process: $($decision.Reason)." 'WARN'
       $status.relaunch = $decision.Reason
@@ -479,7 +481,7 @@ finally {
   # Plan 1.6: push/toast on result=error (alert-latest.txt always; a toast where a desktop
   # session can show one; a push only when KOL_DAILY_ALERT_URL is set).
   if ($status.result -eq 'error' -and -not $NoLogin) {
-   try { $status.alert = @(Send-KolDailyAlert 'KoL daily: error' (New-KolDailyAlertMessage $status.result $status.errors $logFile) $logDir) }
+   try { $status.alert = @(Send-KolDailyAlert 'KoL daily: error' (New-KolDailyAlertMessage $status.result $status.errors $logFile) $logDir -PushMessage (New-KolDailyPushMessage $status.result $status.errors.Count $logFile)) }
    catch { $status.alert = @("failed: $_") }
   }
   Write-Log "Daily runner finished: $($status.result) ($($status.errors.Count) error lines, $($status.warnings.Count) warnings)."

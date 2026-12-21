@@ -1416,7 +1416,9 @@ Built and tested offline only; nothing here has run against the account yet.
 **Map failure on an event day (1.3).** An event day is one where A Demonic
 Store is open; yesterday's map alone does not make one. On an event day the
 first map load before garbo (in `ask.crimbo`, or in garbo's leave when nothing
-was asked) tries `smmCrimboMap.js` three times. If the map stays down,
+was asked) tries `smmCrimboMap.js` three times. The attempt is marked only once
+the tries are over, so a run interrupted mid-fetch tries again. If the map
+stays down,
 `_smm.crimbo.mapDown` records the day. `ask.crimbo` still asks the labyrinth
 question; no answer takes `smm.daily.crimboTrialDefault`. garbo runs `nobarf`
 and leaves the turns. Then `crimbo.labyrinth` and `garbo.final` each try the map
@@ -1459,8 +1461,10 @@ diet.finish`, or overdrink by hand.
 `tests/kol-daily-recovery-tests.ps1`.
 
 - *Second pass.* After the bounded resumes, the runner runs `smmdaily run` once
-  more in the same session when the first pass ended INCOMPLETE and all of these
-  hold:
+  more in the same session when the first pass's close report printed
+  INCOMPLETE and all of these hold. The close report records
+  `_smm.daily.lastResult`, and the login clears it, so a pass that failed before
+  its close never qualifies.
   - no halt kind is set;
   - no resume is pending;
   - `_smm.daily.financialHold` is empty. The close report sets it when
@@ -1476,23 +1480,29 @@ diet.finish`, or overdrink by hand.
   `SMM_DAILY_COMMAND_FAILED: the second pass aborted`.
 - *Relaunch.* After an idle-timeout kill, a failed login or an exit without the
   run's END boundary, the runner closes this root's KoLmafia and runs the whole
-  login and `smmdaily run` once more in a new process. It does so only if:
+  login and `smmdaily run` once more in a new process. A run that printed its
+  END boundary or a complete day is never relaunched, even if KoLmafia then
+  hung on its way out. It relaunches only if:
   - rollover is more than `-RolloverBufferMinutes` (10, as
     `smm.daily.rolloverBufferMin`) + 60 minutes away;
   - smmdaily did not stop on purpose (INVARIANT, HALT, IO, CRITICAL_EXHAUSTED
     or TASK_STOP). The login commands clear the halt kind, so a relaunch would
-    run past such a stop.
+    run past such a stop;
+  - no `-AfterLoginCommands` were given (they are not replayed);
+  - rollover did not pass while the first attempt ran.
 
   `smmdaily run` leaves the known choices itself (1.5). A relaunch that does not
   get past login is an error and is not retried. The status JSON records
   `relaunch`, `relaunchSkipped` and `relaunchHungAtLogin`. If the relaunch
   completes the day, the first attempt's findings are warnings.
 - *Alerts.* On `result=error`, the runner writes `runlogs\daily\alert-latest.txt`,
-  shows a Windows toast when a desktop session can show one, and posts the
-  message to `KOL_DAILY_ALERT_URL` (an ntfy-style endpoint) only when that
-  environment variable is set. A scheduled task "run whether the user is logged
-  on or not" has no desktop, so set the URL for that case. The message names the
-  first three errors and the log, never a command line.
+  shows a Windows toast when a desktop session can show one, and posts to
+  `KOL_DAILY_ALERT_URL` (an ntfy-style endpoint) only when that environment
+  variable is set. Each channel is tried on its own. A scheduled task "run
+  whether the user is logged on or not" has no desktop, so set the URL for that
+  case. The file and toast name the first three errors and the log. The push
+  carries only the result, the number of error lines and the log's file name,
+  never text KoLmafia printed.
 - *Price audit.* "price audit incomplete" with no quoted request over the price
   cap is now a warning (`SMM_DAILY_PRICE_AUDIT INCOMPLETE_WARNING`). The
   unquoted requests are still listed in the report, and the warning goes to
@@ -1502,8 +1512,10 @@ diet.finish`, or overdrink by hand.
   `secondPass` are in the status JSON.
 
 **Watchdog (1.6).** `tools/Invoke-KolDailyWatchdog.ps1` reads only the dated
-status files. It alerts when no run since the last rollover (03:30 UTC)
-reported a complete day, including when the runner never started. Exit 0 means
+status files of one account (`-Username`, default Tquilla; statuses written
+before the runner recorded its account are ignored). It alerts when no run
+since the last rollover (03:30 UTC) reported a complete day, including when
+the runner never started or never created its log folder. Exit 0 means
 the day is complete; exit 1 means it alerted. Run it four hours before
 rollover, 23:30 UTC, from its own scheduled task. No task was created; Sacha
 registers it, for example:
@@ -1548,9 +1560,10 @@ supervised day:
   is logged on or not". If that is not wanted, note the reason here; toasts
   need a desktop session, so set `KOL_DAILY_ALERT_URL` instead.
 - keep the 21:00 trigger;
-- add a 09:00 trigger that runs the runner with `-CatchUp`. `-CatchUp` exits
-  before any lease, status file or login when a run since the last rollover
-  reported a complete day, so it does nothing on a day that is already done.
+- add a separate 09:00 task (a trigger cannot pass its own arguments) that runs
+  the runner with `-CatchUp`. `-CatchUp` exits before any lease, status file or
+  login when a run of this account since the last rollover reported a complete
+  day, so it does nothing on a day that is already done.
 
 Nothing here changes a scheduled task.
 

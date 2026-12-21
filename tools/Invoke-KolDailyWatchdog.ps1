@@ -11,14 +11,16 @@
 [CmdletBinding()]
 param(
   [string] $MafiaRoot = 'D:\Projects\runtime\kol\mafia',
+  [string] $Username = 'Tquilla',
   [switch] $NoToast
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'KolDailyRecovery.ps1')
 $logDir = Join-Path $MafiaRoot 'runlogs\daily'
 $statuses = Read-KolDailyStatuses $logDir
-$verdict = Get-KolDailyWatchdogVerdict $statuses ([datetime]::UtcNow)
+$verdict = Get-KolDailyWatchdogVerdict $statuses ([datetime]::UtcNow) $Username
 if (-not $verdict) { Write-Output 'KoL daily watchdog: the day is complete.'; exit 0 }
 Write-Output "KoL daily watchdog: $verdict"
-if (Test-Path -LiteralPath $logDir) { $null = Send-KolDailyAlert 'KoL daily watchdog' "KoL daily: $verdict." $logDir -NoToast:$NoToast }
+# The verdict names no diagnostics, so it may also be pushed. A missing folder is created if it can be.
+$null = Send-KolDailyAlert 'KoL daily watchdog' "KoL daily: $verdict." $logDir -NoToast:$NoToast -PushMessage "KoL daily watchdog: $verdict."
 exit 1
