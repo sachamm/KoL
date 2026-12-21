@@ -535,11 +535,60 @@ record SmmDietPrice {
 
 SmmDietPrice [item] smmDietPriceCache;
 
+// Crimbo 2026 (#390 3.1): smmdaily passes storeprice=<id>:<price>:<max>,...
+// while smm.daily.crimboDietGems is on. Those items (A Demonic Store's 10-gem
+// consumables) are planned at their gem cost, at most max copies beyond the
+// spare ones, and bought only at the store with spare gems, never the mall.
+int [item] smmDietStorePrice;
+int [item] smmDietStoreMax;
+void smmDietParseStorePrices(string raw) {
+	clear(smmDietStorePrice);
+	clear(smmDietStoreMax);
+	foreach i, entry in split_string(raw, ",") {
+		string [int] f = split_string(entry, ":");
+		if (count(f) != 3 || !is_integer(f[0]) || !is_integer(f[1]) || !is_integer(f[2])) continue;
+		if (length(f[1]) >= 10 || length(f[2]) >= 6) continue;
+		item it = to_item(f[0].to_int());
+		int price = f[1].to_int();
+		int most = f[2].to_int();
+		if (it == $item[none] || price <= 0 || most <= 0) continue;
+		smmDietStorePrice[it] = price;
+		smmDietStoreMax[it] = most;
+	}
+}
+
+// Copies of a store row bought at A Demonic Store: at most what is left of
+// its max; true when n are then in inventory. Nothing is bought from the mall.
+boolean smmDietStoreAcquire(item it, int n) {
+	int have = available_amount(it);
+	if (have >= n) return true;
+	if (!(smmDietStorePrice contains it) || get_property("smm.daily.buyFence") != "") return false;
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	int want = min(n - have, max(0, smmDietStoreMax[it]));
+	if (want <= 0 || store == $coinmaster[none] || !is_accessible(store) || !sells_item(store, it)) return false;
+	int totalBefore = smmDietTotalOwnedCopies(it);
+	int before = item_amount(it);
+	boolean ok = buy(store, want, it);
+	int made = max(0, item_amount(it) - before);
+	smmDietStoreMax[it] = max(0, smmDietStoreMax[it] - made);
+	int gained = smmDietNewlyAcquiredCopies(totalBefore, smmDietTotalOwnedCopies(it));
+	if (gained > 0) smmDietCreditSpareSnapshot(it, gained);
+	print("Made " + made + " " + it + " at A Demonic Store from spare gems (" + smmDietStorePrice[it] + " Meat each at gem cost).", "blue");
+	return available_amount(it) >= n;
+}
+
 // Meat cost of one of an item: mall (or NPC store if cheaper). Untradeable
 // items cost what a spare owned copy could otherwise be turned into (at least
 // 1 meat) and are capped at the number of spare copies.
 SmmDietPrice smmDietPriceOf(item it, boolean fresh) {
 	if (!fresh && (smmDietPriceCache contains it) && smmDietPriceCache[it].ok) return smmDietPriceCache[it];
+	if (smmDietStorePrice contains it) { // #390 3.1: the store's gem cost, not the mall
+		SmmDietPrice sp = new SmmDietPrice();
+		sp.ok = true;
+		sp.price = smmDietStorePrice[it];
+		smmDietPriceCache[it] = sp;
+		return sp;
+	}
 	float p = 0;
 	if (is_tradeable(it)) {
 		p = fresh ? mall_price(it) : historical_price(it);
@@ -1140,6 +1189,10 @@ void smmDietBuildConsumables(boolean [string] excluded, int lucky, float [string
 			if (pr.limit > 0) {
 				e.limit = e.limit != 0 ? min(e.limit, pr.limit) : pr.limit;
 				e.owned = true;
+			}
+			if (smmDietStorePrice contains it) { // spare copies plus what the spare gems make
+				int storeCap = smmDietStoreMax[it] + max(0, smmDietSpareCopies(it));
+				e.limit = e.limit != 0 ? min(e.limit, storeCap) : storeCap;
 			}
 		}
 		smmDietAdd(e);
@@ -3250,6 +3303,7 @@ boolean smmDietAcquire(string name, int n, float plannedOverride) {
 		if (gained > 0) smmDietCreditSpareSnapshot(it, gained);
 		return available_amount(it) >= n;
 	}
+	if (smmDietStorePrice contains it) return smmDietStoreAcquire(it, n); // #390 3.1: never the mall for a store row
 	boolean fenced = smmDietPref("smm.daily.buyFence") != "";
 	int npc = npc_price(it);
 	if (!fenced && is_tradeable(it) && can_interact()) {
@@ -3845,6 +3899,10 @@ SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings,
 	foreach it, reqQty in needBuy {
 		if (reqQty <= 0) continue;
 		if (fenced) { res.error = "buy_fence_active:" + it.name; return res; }
+		if (smmDietStorePrice contains it) { // #390 3.1: A Demonic Store with spare gems, never the mall
+			if (!smmDietStoreAcquire(it, reqQty + smmDietS2Reserved(it))) { res.error = "store_acquire_failed:" + it.name; return res; }
+			continue;
+		}
 		float avg = smmDietS2Avg(it);
 		float planned = smmDietPlannedPrice(it.name);
 		if (planned <= 0) planned = smmDietS2Mall(it).to_float();
@@ -4454,6 +4512,7 @@ void smmDietMainBody(string [string] opts) {
 	boolean overdrunkNow = my_inebriety() > inebriety_limit();
 	dietSemirareValue = mall_price($item[11-leaf clover]);
 	clear(smmDietPriceCache);
+	smmDietParseStorePrices((opts contains "storeprice") ? opts["storeprice"] : "");
 	smmDietLoadMuseumSpare(smmDietCandidates());
 
 	int budget = smmDietBudget(opts);

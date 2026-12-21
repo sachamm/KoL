@@ -32,6 +32,7 @@ import <smmSpend.ash>
 import <smmMuseumPolicy.ash>
 import <smmPricegun.ash>
 import <smmConfirm.ash>
+import <smmDailyCrimboSplit.ash>
 
 boolean smmDCSettings =
 	smmDDeclare("crimboVapor", "true", "during and after Crimbo 2026, get and use one chicken vapor a day (+5 adventures) when it costs less than 5 x effective turn value")
@@ -218,6 +219,16 @@ int smmDCGemReserve() { return max(0, smmDSettingInt("crimboGemReserve")); }
 int smmDCSpareGemsAboveReserve(item gem) {
 	if (gem == $item[none]) return 0;
 	return max(0, min(item_amount(gem), smmMuseumSpareCopies(gem)) - smmDCGemReserve());
+}
+
+// #390 3.4: spare gems crimbo.store may list and crimbo.shop may spend. With
+// smm.daily.crimboStorePricing on, tomorrow's 10 vapor rubies stay.
+boolean smmDCHoldVaporRubies() {
+	return smmDCSwitchOnFrom(smmDGet("smm.daily." + kSmmDCSwitchStorePricing)) && smmDSettingBool("crimboVapor");
+}
+int smmDCGemsForMarket(item gem) {
+	if (gem == $item[none]) return 0;
+	return smmDCSGemsForMarketFrom(smmDCSpareGemsAboveReserve(gem), gem.name == "Hell ruby", smmDCHoldVaporRubies(), kSmmDCRubiesPerVapor);
 }
 
 // Additional Hell rubies needed in inventory before smmDCSpareGemsAboveReserve(ruby)
@@ -1000,7 +1011,7 @@ void smmDCShopEarly() {
 // One spare gem in inventory (above crimboGemReserve), from the mall at the
 // price cap when none is spare and the item is worth more. False when none.
 boolean smmDCSpareGem(item gem, float worth, string why) {
-	if (smmDCSpareGemsAboveReserve(gem) > 0) {
+	if (smmDCGemsForMarket(gem) > 0) {
 		float value = smmDCValue(gem);
 		return value > 0 && value < worth; // an unpriced gem is not spent
 	}
@@ -1046,7 +1057,7 @@ void smmDCShop() {
 		string madeKey = "_smm.daily.crimboMade." + it.to_int();
 		int want = smmDCMakeWant(it, madeKey);
 		int made = 0;
-		while (made < want && smmDCSpareGemsAboveReserve(gem) >= 10
+		while (made < want && smmDCGemsForMarket(gem) >= 10
 				&& (smmDCMuseumGap(it) > 0 && smmDCCraftBeatsMall(10, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it))
 					|| (smmDCListPrice(smmDCMarket(it), 0) > 0
 						&& smmDCArbitrageOk(smmDCValue(it), mall_price(it), 10, smmDCValue(gem), mall_price(gem))))) {
@@ -1068,13 +1079,13 @@ void smmDCShop() {
 		float gemVal = smmDCValue(gem);
 		float gemCost = max(gemVal, mall_price(gem).to_float());
 		int itemMall = mall_price(it);
-		if (smmDCMuseumGap(it) > 0 && smmDCSpareGemsAboveReserve(gem) >= 100 && smmDCCraftBeatsMall(100, gemCost, itemMall)) {
+		if (smmDCMuseumGap(it) > 0 && smmDCGemsForMarket(gem) >= 100 && smmDCCraftBeatsMall(100, gemCost, itemMall)) {
 			int before = item_amount(it);
 			if (buy(store, 1, it) && item_amount(it) > before)
 				smmDLog(task, "NOTE", "made 1 " + name + " for Museum from 100 spare " + gemName);
 		}
 		int unsold = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
-		if (unsold < 1 && smmDCSpareGemsAboveReserve(gem) >= 100
+		if (unsold < 1 && smmDCGemsForMarket(gem) >= 100
 				&& smmDCListPrice(smmDCMarket(it), 0) > 0
 				&& smmDCArbitrageOk(smmDCValue(it), itemMall, 100, gemVal, mall_price(gem))) {
 			int before = item_amount(it);
@@ -1161,7 +1172,7 @@ void smmDCStore() {
 		if (handSold contains name || !it.tradeable) continue;
 		if (inShop > 0 && !managedInShop) continue; // never mix with or reprice a manually parked shop listing (#370)
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
-		int spareInv = smmDCIsGem(name) ? smmDCSpareGemsAboveReserve(it) : min(item_amount(it), smmMuseumSpareCopies(it));
+		int spareInv = smmDCIsGem(name) ? smmDCGemsForMarket(it) : min(item_amount(it), smmMuseumSpareCopies(it));
 		int list = smmDCListToday(spareInv, smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), inShop);
 		if (list <= 0 && !managedInShop) continue;
 		// Rolling market ask (no permanent Day-2 crimboListFloor that strands drops unsold, #370).

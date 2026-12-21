@@ -724,7 +724,8 @@ void main() {
 	smmDCLMapCache["20,20"] = new SmmDCLMapRow(2, 20, 20, 28.0, "hot", "abc", "The Abc", "vein", "A Gem Vein", false, false, false);
 	smmDCLGemValues["hot"] = 3000.0;
 	string [int] twoVeins = {0: "10,10", 1: "20,20"};
-	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, twoVeins, 1, 10, 10, 5175.0, 4500.0, noShort)) == 9000 + 4 * 4500,
+	// 4.0 gems a vein (#390 2.4; was 3.0): 4 x 3000.
+	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, twoVeins, 1, 10, 10, 5175.0, 4500.0, noShort)) == 12000 + 4 * 4500,
 		"deferred vapor slices veins from veinStartIdx");
 	string [int] unknownVeins = {0: "99,99"};
 	check(round(smmDCLDeferredVaporValueNow(noPiles, 0, unknownVeins, 0, 10, 10, 5175.0, 4500.0, noShort)) == 4 * 4500

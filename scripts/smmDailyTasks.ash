@@ -305,6 +305,11 @@ string smmDTDietRun(string part) {
 		if (usePlanStop && contains_text(valArgs, "curve=")) args += " useplanstop=1";
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
 	}
+	if (smmDCLSwitch(kSmmDCSwitchDietGems)) { // #390 3.1: store consumables at gem cost
+		string storeArgs = smmDCDietStoreArgsNow();
+		if (storeArgs != "") smmDLog("diet", "NOTE", "A Demonic Store rows at gem cost for the diet:" + storeArgs);
+		args += storeArgs;
+	}
 	return smmDTDietCommand(args);
 }
 
@@ -957,11 +962,47 @@ boolean smmDTGarboFinalDone() {
      smmDTGarboDone(),current_round()==0 && !handling_choice());
 }
 
+// #390 2.6: with crimboTurnSplit on, garbo.final re-solves the turn split
+// with what is left: the labyrinth spends k turns (down to adventures - k),
+// garbo the other T - k. With k = T no garbo runs and its extras are given up.
+int smmDTCrimboSplitTurnsNow(boolean final) {
+	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
+	int protect = final ? smmDTMuseumTurnsRemainingNow() : smmDTProtectedTurnsNow();
+	return smmDCSTurnsFrom(my_adventures(), stopAt, protect, my_inebriety() <= inebriety_limit());
+}
+
+// crimbo.labyrinth: with crimboTurnSplit on, the split is solved once before
+// the labyrinth (T = sober turns above stopAt less the protected turns) and its
+// k caps the labyrinth's turns; a rerun keeps the day's split.
+void smmDTCrimboLabyrinth() {
+	if (smmDCLSplitOn()) {
+		SmmDCSplitState st = smmDCLSplitStateNow();
+		if (!st.ok) smmDCLSolveSplitNow("crimbo.labyrinth", "labyrinth", smmDTCrimboSplitTurnsNow(false));
+	}
+	smmDCLabyrinth();
+}
+
 void smmDTGarboFinal() {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
-	if (smmDCLSpendDownEligible()) {
+	if (smmDCLSpendDownEligible() && smmDCLSplitOn()) {
+		SmmDCSplit split = smmDCLSolveSplitNow("garbo.final", "final", smmDTCrimboSplitTurnsNow(true));
+		int labStop = smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k);
+		boolean reached = split.k <= 0 || smmDCLSpendDown("garbo.final", labStop);
+		if (smmDStopRun != "" || smmDTaskProblem != "") return;
+		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+			smmDLog("garbo.final", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
+			return;
+		}
+		if (my_adventures() <= stopAt) {
+			if (split.k >= split.turns && split.turns > 0)
+				smmDLog("garbo.final", "NOTE", "turn split gave all " + split.turns + " turns to the labyrinth; no garbo.final, extras of " + round(split.extras) + " given up");
+			return;
+		}
+		if (reached && split.k < split.turns)
+			smmDLog("garbo.final", "NOTE", "turn split: garbo.final takes " + (my_adventures() - stopAt) + " turns (T - k = " + (split.turns - split.k) + ")");
+	} else if (smmDCLSpendDownEligible()) {
 		if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
@@ -1744,7 +1785,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "crimbo.freekills", "Crimbo 2026: strictly 0-turn free kills (26-monster A-Z locket sweep first, then post-locket only if EV > garbo baseline)", "smmDCFreeKillsReady", "smmDCFreeKillsDone", "smmDCFreeKills", "", "nobuy", "off", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
-	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue; stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDCLabyrinth", "", "turns", "off", "on");
+	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue (O with smm.daily.crimboTurnSplit); stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDTCrimboLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");

@@ -1,0 +1,226 @@
+// Offline tests for the Crimbo 2026 council plan v4 (#390), lane B PR-B1
+// (#392): the Definitions tests as #390 states them (turn split, O, X), P(e)
+// parts (a) and (c), vein ranking (2.4), the floor (2.5, the retired
+// crimboStopValue), 2.6's labyrinth stop, 2.1's potion test, 3.1's store rows
+// and 3.4's vapor rubies.
+import <smmDailyTasks.ash>
+int checks;
+int failures;
+void check(boolean ok, string why) { checks++; if (!ok) { failures++; print("FAIL: " + why); } }
+boolean near(float a, float b) { return a - b < 0.5 && b - a < 0.5; }
+
+void main() {
+	// --- Definitions: the turn split ---------------------------------------
+	// T = 4, values [50k, 6k, 4k, 3k], VOA 4.5k, ticket 120k, extras 40k -> k = 4, no ticket
+	float [int] v4;
+	v4[0] = 50000; v4[1] = 6000; v4[2] = 4000; v4[3] = 3000;
+	SmmDCSplit noAccess = smmDCSTurnSplitFrom(v4, 4, 4500, 40000, 120000);
+	check(noAccess.k == 4, "T=4 [50k,6k,4k,3k] VOA 4.5k ticket 120k extras 40k: k = 4 (got " + noAccess.k + ")");
+	check(noAccess.turns - noAccess.k == 0, "with k = T garbo.final gets no turns, so no ticket is bought");
+	check(near(noAccess.objective, 63000), "k = 4 objective is the labyrinth's 63k (got " + noAccess.objective + ")");
+	check(near(noAccess.outside, 3000), "O = v_k = 3k");
+	// with Dinsey access (ticket 0) -> k = 2
+	SmmDCSplit access = smmDCSTurnSplitFrom(v4, 4, 4500, 40000, smmDCSTicketFrom(false, true, 120000));
+	check(access.k == 2, "with Dinsey access k = 2 (got " + access.k + ")");
+	check(near(access.outside, 6000), "with Dinsey access O = v_2 = 6k");
+	check(near(access.objective, 105000), "k = 2 objective: 56k + 2 x 4.5k + 40k = 105k");
+	check(smmDCSTicketFrom(true, false, 120000) == 0 && smmDCSTicketFrom(false, false, 120000) == 120000,
+		"the ticket counts only without stenchAirportAlways or _stenchAirportToday");
+	// input order does not matter: the values are ranked first
+	float [int] v4r;
+	v4r[0] = 3000; v4r[1] = 50000; v4r[2] = 4000; v4r[3] = 6000;
+	check(smmDCSTurnSplitFrom(v4r, 4, 4500, 40000, 0).k == 2, "unsorted values give the same split");
+	// k = 0: O is VOA, never below 0
+	float [int] low;
+	low[0] = 1000;
+	SmmDCSplit garboOnly = smmDCSTurnSplitFrom(low, 3, 4500, 40000, 0);
+	check(garboOnly.k == 0 && near(garboOnly.outside, 4500), "labyrinth worth less than garbo: k = 0, O = VOA");
+	float [int] none;
+	check(smmDCSTurnSplitFrom(none, 0, 4500, 40000, 120000).k == 0 && smmDCSTurnSplitFrom(none, 0, -5, 0, 0).outside >= 0,
+		"no turns: k = 0, O >= 0");
+	check(smmDCSGarboValueFrom(0, 4500, 40000, 120000) == 0, "G(0) = 0");
+	check(near(smmDCSGarboValueFrom(2, 4500, 40000, 120000), -71000), "G(2) = 2 x 4.5k + 40k - 120k");
+	// k never exceeds T nor the number of actions
+	check(smmDCSTurnSplitFrom(v4, 2, 0, 0, 0).k == 2 && smmDCSTurnSplitFrom(v4, 9, 0, 0, 0).k == 4, "k <= min(T, actions)");
+
+	// --- Definitions: O and X ----------------------------------------------
+	// ranked [50k, 20k, 6k], O = 4.5k -> all three taken
+	float [int] v3;
+	v3[0] = 50000; v3[1] = 20000; v3[2] = 6000;
+	SmmDCSplit all3 = smmDCSTurnSplitFrom(v3, 5, 4500, 0, 0);
+	check(all3.k == 3, "ranked [50k,20k,6k] with garbo at 4.5k a turn: all three taken (k = " + all3.k + ")");
+	string [int] three;
+	three[0] = "1,1"; three[1] = "2,2"; three[2] = "3,3";
+	check(count(smmDCSRankVeinsFrom(three, v3, 4500)) == 3, "ranked [50k,20k,6k] at a floor O = 4.5k: all three taken");
+	// at budget 2 with ticket 120k and extras 40k, X = 6k
+	check(near(smmDCSExtraValueFrom(v3, 2, 4500, 40000, 120000, 1), 6000),
+		"at budget 2 with ticket 120k and extras 40k, X = 6k (got " + smmDCSExtraValueFrom(v3, 2, 4500, 40000, 120000, 1) + ")");
+	// in the Dinsey-access split test, X = 4.5k
+	check(near(smmDCSExtraValueFrom(v4, 4, 4500, 40000, 0, 1), 4500),
+		"in the Dinsey-access split test, X = 4.5k (got " + smmDCSExtraValueFrom(v4, 4, 4500, 40000, 0, 1) + ")");
+	// chicken vapor: the gain for 5 more turns, divided by 5
+	check(near(smmDCSExtraValueFrom(v4, 4, 4500, 40000, 0, 5), 4500), "X5 with Dinsey access is VOA: the 5 turns go to garbo");
+	check(near(smmDCSExtraValueFrom(v3, 0, 4500, 0, 0, 5), (50000 + 20000 + 6000 + 2 * 4500) / 5.0), "X5 from T = 0 averages the next 5 turns");
+	check(smmDCSExtraValueFrom(v3, 2, 0, 0, 0, 0) >= 0, "X is never negative and a step of 0 counts as 1");
+
+	// T and the extras
+	check(smmDCSTurnsFrom(120, 30, 10, true) == 80 && smmDCSTurnsFrom(20, 30, 10, true) == 0 && smmDCSTurnsFrom(120, 30, 10, false) == 0,
+		"T = sober turns above stopAt less the protected turns");
+	check(smmDCSExtrasFrom(40000, true, true, 0, 0) == 40000, "extras count after the nobarf run");
+	check(smmDCSExtrasFrom(40000, true, true, 0, 25) == 0, "extras are 0 once garbo ran again today (worker turns above the base)");
+	check(smmDCSExtrasFrom(40000, false, false, 0, 0) == 0, "extras are 0 once garbo.final is no longer to come");
+	check(smmDCSExtrasFrom(40000, true, false, 0, 99) == 40000, "no recorded base: the configured extras");
+
+	// 2.6: the labyrinth's stop and budget under the split
+	check(smmDCSLabyrinthStopFrom(100, 20, 30) == 70 && smmDCSLabyrinthStopFrom(100, 20, 80) == 20 && smmDCSLabyrinthStopFrom(100, 20, 500) == 20,
+		"the labyrinth spends down to adventures - k, never under stopAt");
+	check(smmDCSBudgetLeftFrom(30, 5, 5) == 30 && smmDCSBudgetLeftFrom(30, 5, 25) == 10 && smmDCSBudgetLeftFrom(30, 5, 50) == 0,
+		"the split's k caps the labyrinth's turns after the solve");
+
+	// --- 2.5: the floor; the retired crimboStopValue -------------------------
+	check(smmDCSFloorFrom(false, true, 3000, "", 5175, 4500) == 5175, "switch off: the old max(crimboStopValue, turn value)");
+	check(smmDCSFloorFrom(true, true, 3000, "", 5175, 4500) == 3000, "switch on: O, and the default crimboStopValue does not raise it");
+	check(smmDCSFloorFrom(true, false, 0, "", 5175, 4500) == 4500, "switch on, split not solved yet: the effective turn value (O at k = 0)");
+	check(smmDCSFloorFrom(true, true, 3000, "6000", 5175, 4500) == 6000 && smmDCSFloorOverrideFrom(true, true, 3000, "6000", 4500),
+		"an explicit crimboStopValue above O is an override (logged)");
+	check(smmDCSFloorFrom(true, true, 8000, "6000", 5175, 4500) == 8000 && !smmDCSFloorOverrideFrom(true, true, 8000, "6000", 4500),
+		"an explicit crimboStopValue under O does not lower it");
+	check(smmDCSFloorFrom(true, true, 3000, "abc", 5175, 4500) == 3000, "a non-number crimboStopValue is ignored");
+
+	// the stored split
+	SmmDCSplit fmt = smmDCSTurnSplitFrom(v4, 4, 4500, 40000, 0);
+	string raw = smmDCSFormatSplit("20261221:1:1", "labyrinth", fmt, 4500, 4500, 7);
+	SmmDCSplitState st = smmDCSParseSplitFrom(raw, "20261221:1:1");
+	check(st.ok && st.phase == "labyrinth" && st.turns == 4 && st.k == 2 && near(st.outside, 6000) && near(st.x5, 4500) && st.spentAtSolve == 7,
+		"the day's split round-trips (" + raw + ")");
+	check(!smmDCSParseSplitFrom(raw, "20261222:1:1").ok, "yesterday's split is not today's");
+	check(!smmDCSParseSplitFrom("20261221:1:1|labyrinth|4|9|1|1|1|1|1|1|1", "20261221:1:1").ok, "a split with k > T is refused");
+	check(!smmDCSParseSplitFrom("garbage", "20261221:1:1").ok && !smmDCSParseSplitFrom("", "20261221:1:1").ok, "a malformed split is refused");
+
+	// --- P(e) part (a) ------------------------------------------------------
+	check(smmDCSGemHaircutFrom(0, 10, 0.10, 0.30) == 0 && smmDCSGemHaircutFrom(10, 10, 0.10, 0.30) == 0, "no haircut within one day of own sales");
+	check(near(smmDCSGemHaircutFrom(20, 10, 0.10, 0.30) * 100, 10), "one day beyond: 10%");
+	check(near(smmDCSGemHaircutFrom(100, 10, 0.10, 0.30) * 100, 30), "capped at 30%");
+	check(near(smmDCSGemHaircutFrom(5, 0, 0.10, 0.30) * 100, 30), "unsold stock with no measured sales takes the cap");
+	check(near(smmDCSGemAskFrom(2500, 2221, 2400, 0), 2221), "part (a) is the lowest of Pricegun's day, the mall and today's ask");
+	check(near(smmDCSGemAskFrom(0, 2221, 0, 0.10), 1998.9), "unknown prices are skipped; the haircut comes off");
+	check(smmDCSGemAskFrom(0, 0, 0, 0) == 0, "nothing known: 0");
+
+	// --- P(e) part (c) ------------------------------------------------------
+	check(smmDCSGemShadowPriceFrom(1500, 41, 2221) == 2221 && smmDCSGemShadowPriceFrom(1500, 0, 2221) == 1500,
+		"the Museum's missing copies are worth their replacement cost; then P(e) falls to (a)");
+	check(near(smmDCSGemBatchValueFrom(700, 41, 2221, 1500), 41 * 2221 + 659 * 1500.0),
+		"a diamond Giant Vein: 41 missing copies at replacement cost, the rest at (a)");
+	check(near(smmDCSGemBatchValueFrom(4, 0, 2221, 1500), 6000) && near(smmDCSGemBatchValueFrom(4, 10, 1000, 1500), 6000),
+		"once the Museum is full, or replacement is cheaper, a batch is worth (a)");
+
+	// --- 2.4: veins by value ------------------------------------------------
+	string [int] veinElems;
+	veinElems[0] = "sleaze"; veinElems[1] = "physical"; veinElems[2] = "physical"; veinElems[3] = ""; veinElems[4] = "stench";
+	float [string] ask;
+	ask["sleaze"] = 375; ask["physical"] = 2221; ask["stench"] = 1300;
+	int [string] need;
+	need["physical"] = 6;
+	float [string] repl;
+	repl["physical"] = 2500;
+	float [int] vv = smmDCSVeinValuesFrom(veinElems, ask, need, repl);
+	check(near(vv[0], 1500), "a sleaze vein is 4.0 x P(e) = 1.5k (not 3.0 gems)");
+	check(near(vv[1], 4 * 2500), "the first diamond vein fills 4 missing Museum copies at replacement cost");
+	check(near(vv[2], 2 * 2500 + 2 * 2221), "the second takes the last 2, then (a)");
+	check(vv[3] < 0, "a vein of unknown element is unranked");
+	string [int] veinPos;
+	veinPos[0] = "a"; veinPos[1] = "b"; veinPos[2] = "c"; veinPos[3] = "manual"; veinPos[4] = "e";
+	string [int] rankedVeins = smmDCSRankVeinsFrom(veinPos, vv, 4500);
+	check(count(rankedVeins) == 4 && rankedVeins[0] == "b" && rankedVeins[1] == "c" && rankedVeins[2] == "e" && rankedVeins[3] == "manual",
+		"veins best first, only while >= O (the 1.5k sleaze vein is left), unknown element last");
+
+	// the ranked list for the split: one Giant Vein, room places for their caps, at most maxTurns
+	float [int] pv; boolean [int] pg;
+	pv[0] = 900000; pg[0] = true;
+	pv[1] = 800000; pg[1] = true;
+	pv[2] = 12000; pg[2] = false;
+	float [int] rv; int [int] rc;
+	rv[0] = 5000; rc[0] = 3;
+	float [int] rankedAll = smmDCSRankedFrom(pv, pg, vv, rv, rc, 6);
+	check(count(rankedAll) == 6 && rankedAll[0] == 900000 && rankedAll[1] == 12000, "one Giant Vein a day, best first, at most maxTurns");
+	float [int] rankedAllBig = smmDCSRankedFrom(pv, pg, vv, rv, rc, 100);
+	check(count(rankedAllBig) == 2 + 4 + 3, "piles, ranked veins (unknown element left out) and 3 room fights");
+
+	// shadow-priced piles: the biggest pile of an element takes the Museum's copies
+	SmmDCLPile [int] piles;
+	piles[0] = new SmmDCLPile("10,10", "physical", 100.0, false, 0.0, 11.0);
+	piles[1] = new SmmDCLPile("50,50", "physical", 70.0, true, 0.0, 700.0);
+	piles[2] = new SmmDCLPile("20,20", "hot", 150.0, false, 0.0, 17.0);
+	float [string] pAsk;
+	pAsk["physical"] = 1500; pAsk["hot"] = 400;
+	int [string] pNeed;
+	pNeed["physical"] = 41;
+	float [string] pRepl;
+	pRepl["physical"] = 2221;
+	SmmDCLPile [int] shadow = smmDCLPilesAtShadowPriceFrom(piles, pAsk, pNeed, pRepl);
+	check(shadow[0].giant && near(shadow[0].value, 41 * 2221 + 659 * 1500.0), "the diamond Giant Vein ranks first and closes the Museum gap in one turn");
+	check(near(shadow[1].value, 11 * 1500.0) && near(shadow[2].value, 17 * 400.0), "the other piles are worth (a) once the gap is closed");
+
+	// --- 2.5: deferred vapor at X5 -----------------------------------------
+	check(near(smmDCLVaporNext5From(true, true, 4500, 99999), 22500) && near(smmDCLVaporNext5From(false, true, 4500, 99999), 99999)
+		&& near(smmDCLVaporNext5From(true, false, 4500, 99999), 99999), "deferred vapor is worth 5 x X5 only with the split on and solved");
+
+	// --- 2.1: the potion test ----------------------------------------------
+	check(smmDCSResistPotion("sleaze") == "sinful perfume" && smmDCSResistPotion("stench") == "ultraconcentrated patchouli oil"
+		&& smmDCSResistPotion("spooky") == "twice-burned ashes" && smmDCSResistPotion("hot") == "ice cube from Hell"
+		&& smmDCSResistPotion("cold") == "charred bunting" && smmDCSResistPotion("physical") == "", "the +9 potion for each element");
+	check(!smmDCSPotionTestDueFrom(1, 1) && smmDCSPotionTestDueFrom(2, 0) && smmDCSPotionTestDueFrom(1, 2), "due after 2 days or 2 map revisions");
+	check(smmDCSPotionVerdictFrom(3, 1, 40) == "confirmed", "any collected revisit confirms");
+	check(smmDCSPotionVerdictFrom(3, 0, 51) == "negative", "negative only with resistance >= 51 at the revisit");
+	check(smmDCSPotionVerdictFrom(3, 0, 50) == "inconclusive" && smmDCSPotionVerdictFrom(0, 0, 99) == "inconclusive",
+		"a weaker test (or none) leaves the positions unknown, never dead");
+	check(smmDCSShortNeedFrom(102) == 51 && smmDCSShortNeedFrom(40) == 20 && smmDCSShortNeedFrom(0) == 1, "need = yield / 2, at most 51");
+	check(smmDCSPotionAffordableFrom(30000, 60000, 100000) && !smmDCSPotionAffordableFrom(50000, 60000, 100000) && !smmDCSPotionAffordableFrom(0, 0, 100000),
+		"the potion fits the day's resistance budget, and an unknown price buys nothing");
+	SmmDCSUnknownSeen [string] seen;
+	smmDCSNoteUnknownFrom(seen, "5,6", "hot", "2026-12-20", 80);
+	smmDCSNoteUnknownFrom(seen, "5,6", "hot", "2026-12-20", 80);
+	check(seen["5,6"].days == 1, "a second unknown visit the same day counts once");
+	smmDCSNoteUnknownFrom(seen, "5,6", "hot", "2026-12-21", 82);
+	check(seen["5,6"].days == 2 && seen["5,6"].yield == 82, "a new day counts");
+	seen["5,6"].status = "short:41";
+	smmDCSNoteUnknownFrom(seen, "7,8", "cold", "2026-12-21", 60);
+	SmmDCSUnknownSeen [string] back = smmDCSParseUnknownSeenFrom(smmDCSFormatUnknownSeen(seen));
+	check(count(back) == 2 && back["5,6"].status == "short:41" && smmDCSSeenShortNeedFrom(back["5,6"].status) == 41 && back["7,8"].element == "cold",
+		"the across-day record round-trips");
+	smmDCSNoteUnknownFrom(seen, "9,9", "cold", "2026-12-19", 60);
+	smmDCSPruneUnknownSeenFrom(seen, "2026-12-21", 2);
+	check(count(seen) == 2 && !(seen contains "9,9"), "pruning drops old single-day entries first");
+
+	// --- 3.1 and 3.4 --------------------------------------------------------
+	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 35) == "10001:10000:3", "Lacryma at 10 emeralds x P(e): 3 copies from 35 spare gems");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 3500.0, 29997, 35) == "", "no store row when the mall is cheaper");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 9) == "", "no store row without 10 spare gems");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 0, 10) == "10001:10000:1", "no mall price: the store row still counts");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 0.0, 29997, 50) == "", "an unpriced gem is not spent");
+	check(smmDCSGemsForMarketFrom(25, true, true, 10) == 15 && smmDCSGemsForMarketFrom(8, true, true, 10) == 0
+		&& smmDCSGemsForMarketFrom(25, true, false, 10) == 25 && smmDCSGemsForMarketFrom(25, false, true, 10) == 25,
+		"tomorrow's 10 vapor rubies are never listed or spent; other gems are not held");
+
+	// --- kill switches ------------------------------------------------------
+	check(smmDCSwitchOnFrom("true") && !smmDCSwitchOnFrom("") && !smmDCSwitchOnFrom("True") && !smmDCSwitchOnFrom("false"),
+		"a switch is on only when it is exactly true");
+	smmDTestMode = true;
+	clear(smmDTestProps);
+	check(!smmDCLSplitOn() && !smmDCLSwitch(kSmmDCSwitchDietGems) && !smmDCLSwitch(kSmmDCSwitchResistBoost)
+		&& !smmDCLSwitch(kSmmDCSwitchStorePricing) && !smmDCLSwitch(kSmmDCSwitchArbitrage), "every new acting path ships off");
+	check(!smmDCHoldVaporRubies(), "the vapor-ruby hold is off by default");
+	smmDTestProps["smm.daily.crimboStopValue"] = "";
+	check(smmDCLFloorNow() == max(5175, smmDCEffectiveTurnValue()), "with the switch off the floor is unchanged");
+	smmDTestProps["smm.daily." + kSmmDCSwitchTurnSplit] = "true";
+	smmDTestProps[kSmmDCLSplitKey] = smmDCSFormatSplit(smmDEpoch(), "labyrinth", smmDCSTurnSplitFrom(v4, 4, 4500, 40000, 0), 4500, 4500, 0);
+	check(smmDCLSplitOn() && smmDCLSplitStateNow().ok && near(smmDCLFloorNow(), 6000), "switch on with today's split: the floor is O");
+	smmDTestProps["smm.daily." + kSmmDCSwitchStorePricing] = "true";
+	smmDTestProps["smm.daily.crimboVapor"] = "true";
+	check(smmDCHoldVaporRubies(), "crimboStorePricing holds tomorrow's vapor rubies while crimboVapor is on");
+	clear(smmDTestProps);
+	smmDTestMode = false;
+
+	if (failures == 0) print("PASS smmDailyCrimboSplitTest: " + checks + " checks");
+	else print("FAILED smmDailyCrimboSplitTest: " + failures + " of " + checks);
+}
