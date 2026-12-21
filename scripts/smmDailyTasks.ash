@@ -273,6 +273,51 @@ int smmDTProtectedTurnsNow() {
 	return smmDTProtectedTurnsFrom(smmDTMuseumTurnsRemainingNow(), smmDCGarboKeep(), smmDSettingInt("garboLeaveTurns"));
 }
 
+// ---------------------------------------------------------------------------
+// Crimbo-day order (plan 1.4, #391). On 2026-12-19 and 12-20 nep and the Daily
+// Dungeon aborted before the labyrinth, the day's income, and the run never
+// reached it. On a day the labyrinth will run, the turn-spending grinds and
+// completion tasks (phases 3 and 4) run after crimbo.labyrinth instead.
+// forced.nc, yachtzee.access, sword.seed and diet.pregarbo keep their places
+// before crimbo.freekills and garbo: they share free-kill preferences and
+// "before garbo" contracts. The labyrinth leaves smmDTProtectedTurnsNow() for
+// the tasks it moved (a W4.5 deferral of the Museum grinds is not recorded,
+// so the Museum turns are kept); whatever they leave goes to garbo.final.
+string kSmmDTCrimboAnchor = "crimbo.labyrinth";
+
+boolean smmDTCrimboDeferrable(int phase, boolean spendsTurns) {
+	return (phase == 3 || phase == 4) && spendsTurns;
+}
+
+boolean smmDTCrimboOrderDayFrom(boolean labPending, boolean labKnown, string trial, string stopWhy) {
+	return labPending && labKnown && trial == "true" && stopWhy == "";
+}
+
+boolean smmDTCrimboOrderDay() {
+	return smmDTCrimboOrderDayFrom(smmDTaskPending(kSmmDTCrimboAnchor), smmDCLLocation() != $location[none],
+		smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey));
+}
+
+string smmDTDeferredAfter(string id) {
+	if (!(smmDTaskIndex contains id)) return "";
+	SmmDTask t = smmDTasks[smmDTaskIndex[id]];
+	if (!smmDTCrimboDeferrable(t.phase, t.spends_turns)) return "";
+	return smmDTCrimboOrderDay() ? kSmmDTCrimboAnchor : "";
+}
+
+// The protected turns read the Museum grinds' ready tests, so they are worked
+// out once per Museum-turn count rather than on every labyrinth turn.
+int smmDTProtectedCache = -1;
+int smmDTProtectedCacheMuseum = -1;
+int smmDTDeferredProtectedTurns() {
+	if (!smmDTCrimboOrderDay()) return 0;
+	if (smmDTProtectedCache < 0 || smmDTProtectedCacheMuseum != smmDMuseumTurnsUsed()) {
+		smmDTProtectedCache = smmDTProtectedTurnsNow();
+		smmDTProtectedCacheMuseum = smmDMuseumTurnsUsed();
+	}
+	return smmDTProtectedCache;
+}
+
 // Mandatory cumulative daily diet budget cap on active Crimbo-first days (D.3).
 // Non-Crimbo days omit budget= completely so behavior matches origin/main.
 int smmDCDietBudgetCapNow(int reservedOp) {
@@ -664,6 +709,9 @@ string smmDTGarboArgsProblem(string args) {
 		if (word == "ascend") return "'ascend' spends every ember and coin";
 		if (word.starts_with("workshed")) return "'workshed=' drains TakerSpace";
 		if (word == "quick") return "'quick' skips garbo's setup";
+		// smmdaily adds nobarf itself on a labyrinth day; set by hand it would
+		// also reach garbo.final and leave the day's turns unspent (plan 1.8)
+		if (word == "nobarf") return "'nobarf' is added by smmdaily on a Crimbo labyrinth day only; set here it would leave garbo.final's turns unspent";
 		if (create_matcher("^-?[0-9]+$", word).find()) return "the turn count is set by smm.daily.garboLeaveTurns";
 		if (word.starts_with("turns=")) return "the turn count is set by smm.daily.garboLeaveTurns";
 	}
@@ -1772,6 +1820,8 @@ boolean smmDTRegisterAll() {
 	smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDLRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";
+	smmDHookDeferredAfter = "smmDTDeferredAfter";
+	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";
 	return true;
 }
 boolean smmDTRegistered = smmDTRegisterAll();

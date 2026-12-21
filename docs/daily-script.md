@@ -41,6 +41,7 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 | `smmdaily audit` | Books purchases, checks their prices, and lists daily resources with uses left, with the Meat the uses left are worth where a value is measured or priced: forced noncombats at one Shadow Rift force each (`smm.forcedNC.riftValue`), Cinch at a sixtieth of that, Hermit clovers and genie wishes at the average sale price of an 11-leaf clover and a pocket wish, free beach walks at 1,000 (the diet planner's figure). The rest say how many have no value yet. Before the nightcap that list still holds what the nightcap steps and `good_night` spend, so run it again after them. |
 | `smmdaily unfence` | Takes fenced items back out of the closet. |
 | `smmdaily settings` | Every `smm.daily.*` setting with its value and meaning. |
+| `smmdaily decisions` | Read-only: what today's run would decide and why: the task order (including the Crimbo day order), turn values, the labyrinth budget, gem piles, veins and rooms, diet curves and commands, chicken vapor, the spend-down, the gem store, garbo's arguments and the Crimbo settings. Changes nothing (the offline tests run it logged out). |
 | `smmdaily reset` | Clears the run lock left by a crashed run. Nothing else is cleared. |
 
 A killed run can leave its active marker behind after rollover. The pre-adventure
@@ -174,7 +175,7 @@ Its pure helpers, interrupted-attempt turn reconciliation, and opportunity-cost 
 
 **Feel Envy** (Emotion Chip, 3 a day: the monster drops every item it has) is cast by the consult script in fights the run's own scripts start (not garbo's), on a monster whose drops still left to chance are worth at least `smm.envy.minGain` (default two turns). Each drop counts its value times the chance it would not drop anyway; pickpocket-only, conditional and unknown-rate drops are left out.
 
-**garbo.** The `garbo` task refuses to start unless `valueOfAdventure` is between 3,500 and 10,000. It always passes an explicit negative turn count, and refuses `ascend`, `workshed=`, `quick` and a turn count in `smm.daily.garboArgs`. While garbo runs, the items in `smm.daily.fenceItems` sit in the closet. Two versioned files (`data/smm-daily-fence-<playerid>[-backup].txt`) record transfer intent before each request and confirm conserved inventory/closet changes afterwards; `smm.daily.fenced` is their compatibility cache. The finalizer attempts to return confirmed copies and restores temporary settings even if recovery fails. Missing copies stay recorded. A restart stops before workers if a transfer is pending or items remain fenced. Inspect `smmdaily fence-status`, then use `smmdaily unfence` to reconcile conserved counts; ambiguous changes require manual investigation. Neither file should be deleted to bypass a pending transfer. **The Dinsey ticket.** garbo's Barf Mountain turns need the day's ticket to Dinseylandfill. Like every purchase it is held when the mall's price is more than 10% above the average sale price (the general price cap since 2026-11-30); the daily work still runs, but the paid turns and the nightcap then wait (on 2026-11-27 the ticket stood at 153,000 against an average of 152,142). `smm.daily.accessTolerancePercent` (0 to 10, default 0) raises the ceiling further for this one item, in the buy, the forecast and the closing price audit alike. A ticket garbo buys is garbo's to use: the Museum reserve of an item is frozen at its size before the run's first guarded buy of it, so a bought copy is never held back as collection stock (on 2026-11-30 a 150,000 Meat ticket was). A ticket the Museum already keeps does not count as access. **Garbo's diet.** When a diet step finds no copy within the price cap, or the Museum guard holds the drink or food, garbo skips that step, records it in `_smm.daily.garboDietSkipped` and goes on with the rest of the diet and its turns. Before 2026-11-30 the refusal ended garbo with no turns run.
+**garbo.** The `garbo` task refuses to start unless `valueOfAdventure` is between 3,500 and 10,000. It always passes an explicit negative turn count, and refuses `ascend`, `workshed=`, `quick`, `nobarf` and a turn count in `smm.daily.garboArgs` (`nobarf` is added by smmdaily on a labyrinth day only; set by hand it would leave `garbo.final`'s turns unspent). While garbo runs, the items in `smm.daily.fenceItems` sit in the closet. Two versioned files (`data/smm-daily-fence-<playerid>[-backup].txt`) record transfer intent before each request and confirm conserved inventory/closet changes afterwards; `smm.daily.fenced` is their compatibility cache. The finalizer attempts to return confirmed copies and restores temporary settings even if recovery fails. Missing copies stay recorded. A restart stops before workers if a transfer is pending or items remain fenced. Inspect `smmdaily fence-status`, then use `smmdaily unfence` to reconcile conserved counts; ambiguous changes require manual investigation. Neither file should be deleted to bypass a pending transfer. **The Dinsey ticket.** garbo's Barf Mountain turns need the day's ticket to Dinseylandfill. Like every purchase it is held when the mall's price is more than 10% above the average sale price (the general price cap since 2026-11-30); the daily work still runs, but the paid turns and the nightcap then wait (on 2026-11-27 the ticket stood at 153,000 against an average of 152,142). `smm.daily.accessTolerancePercent` (0 to 10, default 0) raises the ceiling further for this one item, in the buy, the forecast and the closing price audit alike. A ticket garbo buys is garbo's to use: the Museum reserve of an item is frozen at its size before the run's first guarded buy of it, so a bought copy is never held back as collection stock (on 2026-11-30 a 150,000 Meat ticket was). A ticket the Museum already keeps does not count as access. **Garbo's diet.** When a diet step finds no copy within the price cap, or the Museum guard holds the drink or food, garbo skips that step, records it in `_smm.daily.garboDietSkipped` and goes on with the rest of the diet and its turns. Before 2026-11-30 the refusal ended garbo with no turns run.
 
 **Turns.** The overdrunk nightcap steps check the rollover buffer themselves: `goodnight.adv` waits for the next run, `goodnight` still runs but leaves the adventures over the cap unspent, and `diet.finish` does not start its garbo spend-down. A task that spends turns does not start when overdrunk, within `smm.daily.rolloverBufferMin` minutes of rollover, or with `smm.daily.garboLeaveTurns` adventures or fewer left. A grind also needs enough adventures to finish, on top of those held back: 30 for a fresh FantasyRealm, 35 for PirateRealm, 20 for the Spacegate, Gingerbread City, the bounty and fishing, 15 for the Daily Dungeon and the Drip, 11 for the ghost costume and the champagne bottle, 9 for beer lenses. Today's code stops with an error when the adventures run out halfway, so a grind that cannot finish is not started. The Museum grinds share a cap of `smm.daily.museumTurns` paid turns, and leave `smm.daily.garboReserveTurns` more for garbo while the garbo task is on. Both are checked before a grind starts, not during it.
 
@@ -262,10 +263,10 @@ Known limits of what is built:
 - Grind history migrates to version 3. Physical snapshots include inventory, closet, storage, shop, all equipment slots and inactive familiar equipment. Signed changes charge consumed owned inputs at opportunity value. Reusable returns are excluded unless an observed native drop establishes production. Session transactions distinguish purchase requests and acquisitions. Per-item evidence is written to `data/smm-grind-<player>-<date>-<grind>-<starting-turn>.txt`. The report separates native retained loot estimates from the complete signed inventory estimate. Neither is realized sales.
 - The close report compares actual case counts with the saved opening counts. It prints confirmed added copies and threshold crossings against cached competitor rankings, without claiming fresh ranks. Resource rows include an owner and used, blocked, deliberately retained, unspent or missed outcomes. A Party attempt without counter advancement is recorded as blocked.
 - A nightcap and successful garbo are insufficient for completion. Required nightcap children and `goodnight` must finish, and enabled failed tasks keep the result incomplete. Only the end of a successful closing report prints `SMM_DAILY_RESULT COMPLETE`. A run clears its previous completion marker first.
-- `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1` and `KolDailyLogin.ps1` beside any copied runner. Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
-- Before login, the runner compiles `smmdaily.ash`, `fr.ash`, `diet.ash` and `smmPreAdventure.ash` using the selected jar. FantasyRealm is called dynamically and is not compiled by verifying the main import graph alone. Four real verification-complete lines and a successful non-timeout process are required; incomplete compilation stops before account actions. `compileCheck` in the status JSON records the result.
+- `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1`, `KolDailyLogin.ps1`, `KolDailyPreflight.ps1` and `Close-KolMafia.ps1` beside any copied runner (see "Crimbo 2026 reliability" below). Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
+- Before login, the runner compiles `smmdaily.ash`, `fr.ash`, `diet.ash`, `smmPreAdventure.ash` and `smmConsult.ash` using the selected jar. FantasyRealm is called dynamically and is not compiled by verifying the main import graph alone. Five real verification-complete lines and a successful non-timeout process are required; incomplete compilation stops before account actions. `compileCheck` in the status JSON records the result.
 - While Mafia is stopped, the runner borrows four automatic-login flags: global/account breakfast and Git/SVN login updates. A journal in `runlogs/daily/login-settings.json` stores only their original presence and boolean rows, never other settings or credentials. Settings are replaced atomically, restored only after the owned child terminates, and recovered before a subsequent run after a crash. Unrelated settings written by Mafia are retained. Corrupt recovery evidence stops login. Automatic breakfast is deferred to `mp.bootstrap`, after `day.open` records cash, receipts and case counts; a run-only deferral marker overrides a stale `breakfastCompleted` value. Failed or unconfirmed breakfast stays unfinished. Explicit breakfast performs its full actions in the [installed Mafia build](https://github.com/kolmafia/kolmafia/blob/a40009d/src/main/java/net/sourceforge/kolmafia/textui/command/BreakfastCommand.java).
-- Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all five runner modules and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
+- Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all seven runner files and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
 - Runner checks: `tests/kol-daily-diagnostics-tests.ps1`, `tests/kol-daily-ownership-tests.ps1`, `tests/kol-daily-evidence-tests.ps1` and `tests/kol-daily-login-tests.ps1`. These use fixtures and fake process APIs, without logging into an account.
 
 The added `smmDailyReviewTest` covers combat policies, signed item changes, transaction classification, price ceilings, child selection, incomplete days and collection budgets. Offline success does not establish live unattended completion or market liquidity.
@@ -1247,3 +1248,97 @@ measurements (realised sales volume and liquidation proceeds, buff/setup turn
 costs, carrier/replacement chain costs, forced-choice full-chain returns, and
 live garbo phase samples) remain required before updating modeled account
 values.
+
+## Crimbo 2026 reliability (issue #391, plan #390 lane A, PR-A1)
+
+Plan items 1.1, 1.2, 1.4, 1.8, 1.10 and 1.11. Built and tested offline only;
+nothing here has run against the account yet.
+
+**Runner preflight (1.1).** On 2026-12-21 the runner launched KoLmafia from
+`C:\Users\sacha\Projects\...`, a junction to `D:\Projects`. KoLmafia printed
+`Local Directory is D:\Projects\runtime\kol\mafia` (it resolves its own root)
+and then refused to create that day's journal as "not within KoLmafia's
+directories", because it compared the new file's plain path with the resolved
+root. The runner now resolves `-MafiaRoot` through every junction and symbolic
+link (`Resolve-KolDailyCanonicalPath` in `tools/KolDailyPreflight.ps1`) and
+launches KoLmafia from the result, with a warning when the two differ. After
+the jar update and before the git update, the compile check and any login, a
+logged-out KoLmafia writes `data\smm-preflight-<runId>.txt` with `map_to_file`,
+reads it back and prints `SMM_DAILY_PREFLIGHT WRITE_OK`. The runner then checks
+that the file exists under the canonical root and deletes it. A timeout, a
+missing or different Local Directory (`ROOT_MISMATCH`), a refused write
+(`WRITE_FAILED`, quoting KoLmafia's reason), a different read-back
+(`READBACK_FAILED`) or a missing file (`PROBE_MISSING`) stops the run before
+login. `preflight`, `requestedRoot`, `canonicalRoot` and `localDirectory` are
+in the status JSON. The 2026-12-21 refusal was reproduced in a scratch root
+through a junction (`WRITE_FAILED`), and the new runner passed the same scratch
+root given by its junction path.
+
+**Journal writes (1.2).** A journal write that KoLmafia refuses is tried three
+times, a second apart ("could not write data/<file> (attempt N of 3); trying
+again."). If all three fail the run halts with the new `IO` halt kind, the
+highest rank, and prints `SMM_DAILY_HALT_IO file=data/<file>`. The runner
+reports that line with the canonical path and KoLmafia's Local Directory. Its
+bounded resume does not rerun an `IO` halt, and no emergency rollover dressup
+follows one. The labyrinth log write (`smmDCLWrite`) now checks `map_to_file`
+and stops the labyrinth softly when it fails.
+
+**Crimbo day order (1.4).** On a labyrinth day (`crimbo.labyrinth` pending, a
+labyrinth location known, `_smm.daily.crimboTrial` true, no
+`_smm.daily.crimboStop`), the turn-spending tasks of the `grinds` and
+`completion` phases run after `crimbo.labyrinth` instead of before it. `plan`
+and `dry` show "(after crimbo.labyrinth today)", and the journal records
+"Crimbo day order: now running ...". The labyrinth leaves the turns those tasks
+need: its budget keeps the larger of `garboLeaveTurns` and the deferred tasks'
+protected turns (`smmDLeaveTurnsNow`, hooks `smmDHookDeferredAfter` and
+`smmDHookProtectedTurns`). A labyrinth abort still ends the KoLmafia command;
+the runner's bounded resume then starts `smmdaily run` again, and the deferred
+tasks run after the labyrinth is closed as failed or done
+(`tests/ash/smmDailyAbortResumeTest.ash`).
+
+**Heal shortfalls (#378 follow-up).** `forced.nc` is a critical task. When it
+stops because the pre-fight heal fell short, that no longer exhausts the day as
+`CRITICAL_EXHAUSTED`: the task is skipped for the day like a non-critical one.
+
+**nep basement (#381).** The NEP woots choice sends the party to the basement
+only when an electronics kit is held, and otherwise fights. Choice 1328 is never
+left open: the script leaves it with the lowest option offered after the
+adventure and in its `finally` (the 2026-12-19 run stopped on "Choice option
+1328/4 is not available").
+
+**garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
+
+**`smmdaily decisions` (1.10).** Read-only report of what the run would decide
+and why; see Commands. The turn-value figures from lane B (#392) and the
+kill-switch list (plan 1.7, PR-A2) show as "not built yet" until they land.
+
+**Runner under change control (1.11).** The installed runner in
+`runtime\kol\daily` had drifted from `tools/`. It had the 2026-12-20 D: path
+defaults and a `Close-KolMafia.ps1` step before the leases, but lacked the
+bounded resume chain (#269), `git sync` and the `smmConsult.ash` compile check.
+`tools/` now has both: D: defaults, `Close-KolMafia.ps1` (copied unchanged from
+the installed copy) and everything the installed copy lacked.
+`Register-KolCloseMafiaTask.ps1` stays in the installed folder only, and the
+scheduled tasks are unchanged. The evidence manifest now fingerprints all seven
+runner files. Installing the reconciled runner into `runtime\kol\daily` is
+Sacha's deliberate step.
+
+`-NoLogin` is the logged-out harness. It runs the preflight, the write probe
+and the compile check, then stops. It never updates the jar or git, moves no
+stale scripts, never runs `Close-KolMafia.ps1`, refuses to start while a
+KoLmafia it owns is running, never touches login settings and writes
+`runlogs\daily\nologin-latest.json`, never `latest.json`. Example, on a scratch
+copy:
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\Invoke-KolDaily.ps1 -NoLogin -MafiaRoot <scratch>\kol\mafia -BackupRoot <scratch>\kol\backups -AccountLockRoot <scratch>\kol\account-locks
+
+Java comes from `runtime\tools` beside the root (the jar needs Java 25), or
+from PATH under `-NoLogin` only.
+
+Tests: `tests/kol-daily-preflight-tests.ps1` (canonical path through a real
+junction, preflight classification, HALT_IO details, the runner's NoLogin
+structure), `tests/ash/smmDailyOrderTest.ash` (order, leave turns, heal
+shortfall, journal retries), `tests/ash/smmDailyAbortResumeTest.ash`, plus new
+checks in `smmDailyCrimboTest`, `smmNepTest`, `smmDailyGateTest`, the
+`journal_fail` and `decisions` batches of `tests/smmdaily-tests.sh` and the
+diagnostics and evidence runner tests.

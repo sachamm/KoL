@@ -12,11 +12,11 @@ Set-Content (Join-Path $root 'relay/relay.ash') 'fixture relay'
 Set-Content (Join-Path $root 'settings/passwords.txt') 'fixture only: never read'
 $jar = Join-Path $root 'KoLmafia-00000.jar'; Set-Content $jar 'fixture jar, never executed'
 foreach ($name in 'smm-prefs.txt','smm-target-sources.txt','smmFreeCraftingMethods.txt','unrestricted_use_map.txt','unrestricted_pull_map.txt','unrestricted_buy_map.txt') { Set-Content (Join-Path $root ('data/' + $name)) 'fixture policy' }
-foreach ($name in 'Invoke-KolDaily.ps1','KolDailyDiagnostics.ps1','KolDailyOwnership.ps1','KolDailyEvidence.ps1','KolDailyLogin.ps1') { Set-Content (Join-Path $runner $name) 'fixture runner' }
+foreach ($name in 'Invoke-KolDaily.ps1','KolDailyDiagnostics.ps1','KolDailyOwnership.ps1','KolDailyEvidence.ps1','KolDailyLogin.ps1','KolDailyPreflight.ps1','Close-KolMafia.ps1') { Set-Content (Join-Path $runner $name) 'fixture runner' }
 $before = Get-KolDailySourceManifest $root $jar $runner
 $again = Get-KolDailySourceManifest $root $jar $runner
 Assert-Evidence ($before.digest -eq $again.digest) 'Capture time must not alter the content fingerprint'
-Assert-Evidence ($before.files.Count -eq 15) 'Manifest includes all selected source, policy, runner and jar files'
+Assert-Evidence ($before.files.Count -eq 17) 'Manifest includes all selected source, policy, runner and jar files'
 Set-Content (Join-Path $root 'settings/passwords.txt') 'changed ignored fixture'
 Assert-Evidence ((Get-KolDailySourceManifest $root $jar $runner).digest -eq $before.digest) 'Account settings stay outside the source manifest'
 foreach ($path in (Join-Path $root 'scripts/dependency.js'),(Join-Path $root 'data/smm-prefs.txt'),(Join-Path $runner 'Invoke-KolDaily.ps1'),(Join-Path $runner 'KolDailyLogin.ps1'),$jar) {
@@ -86,7 +86,7 @@ Assert-Evidence ($source -match '\$r.ExitCode -ne 0') 'Nonzero Mafia exit is an 
 $auditCommand = New-KolDailyAuditCommand
 Assert-Evidence ($auditCommand -match 'my_id\(\).to_int\(\) > 0' -and $auditCommand -match '_smm.daily.runnerAuditEpoch' -and $auditCommand -match 'today_to_string\(\)' -and $auditCommand -match 'my_ascensions\(\)') 'Stopped-run audit requires the same logged-in epoch'
 Assert-Evidence ($auditCommand -match 'cli_execute\("smmdaily audit"\)' -and $auditCommand -match 'SMM_DAILY_AUDIT SKIPPED') 'Audit or explicit coverage gap is always reported'
-$smmLine = [regex]::Match($source, '(?m)^    \$smm\r?$')
+$smmLine = [regex]::Match($source, '(?m)^\s+\$smm\r?$')
 Assert-Evidence ($smmLine.Success -and $source.IndexOf('New-KolDailyAuditCommand') -gt $smmLine.Index -and $source.IndexOf('New-KolDailyAuditCommand') -lt $source.IndexOf("New-KolDailyBoundaryCommand `$runId 'END'")) 'Audit runs after the daily command but inside the evidence boundary'
 Assert-Evidence ($source.Contains("'try; smmdaily run'") -and $source.IndexOf('SMM_DAILY_COMMAND_FAILED') -lt $source.IndexOf('New-KolDailyAuditCommand')) 'Hard child abort is explicitly recorded before the audit/exit continuation'
 Assert-Evidence ($source.Contains('if (!cli_execute("smmdaily run")) abort("smmdaily resume failed");')) 'A resumed run that fails softly still aborts, so the else branch marks the failure and keeps the resume chain going'

@@ -18,7 +18,7 @@ function Get-KolDailySourceManifest {
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing installed policy table: $name" }
   $entries += [pscustomobject]@{path=('data/' + $name);sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()}
  }
- foreach ($name in 'Invoke-KolDaily.ps1','KolDailyDiagnostics.ps1','KolDailyOwnership.ps1','KolDailyEvidence.ps1','KolDailyLogin.ps1') {
+ foreach ($name in 'Invoke-KolDaily.ps1','KolDailyDiagnostics.ps1','KolDailyOwnership.ps1','KolDailyEvidence.ps1','KolDailyLogin.ps1','KolDailyPreflight.ps1','Close-KolMafia.ps1') {
   $path = Join-Path $RunnerRoot $name
   $entries += [pscustomobject]@{path=('runner/' + $name);sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()}
  }

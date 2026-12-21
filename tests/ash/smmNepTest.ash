@@ -27,6 +27,13 @@ void main() {
 	check(nepDJSelector(2000, 7, 10) == "item", "2,000 owed with 3 left fits: stay on items");
 	check(nepDJSelector(10000, 0, 10) == "meat", "hard mode needs the cap every fight");
 	check(nepDJSelector(500, 10, 10) == "meat", "free fights gone: Meat finishes fastest");
+	// Amp up (#381): the basement lights only with the kit; an unoffered option is left by the lowest offered one.
+	check(nepAmpUpUsesBasement(1), "with an electronics kit the party goes to the basement");
+	check(!nepAmpUpUsesBasement(0), "without an electronics kit the party fights instead");
+	boolean [int] offered = {1: true, 3: true, 2: true};
+	check(nepBasementExitOption(offered) == 1, "Basement Urges is left by the lowest offered option");
+	boolean [int] none;
+	check(nepBasementExitOption(none) == -1, "no offered option leaves nothing to pick");
 	check(nepDJKeepGoing(4000, 9, 10), "a free fight is left: keep going");
 	check(nepDJKeepGoing(800, 10, 10), "one paid fight finishes the quest: keep going");
 	check(!nepDJKeepGoing(2500, 10, 10), "several paid fights to pay the DJ: stop");

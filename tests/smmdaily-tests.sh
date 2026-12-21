@@ -532,7 +532,7 @@ ASH_TESTS=(
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
-	smmDailyCrimboTest smmDailyCrimboOverrideTest
+	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyOrderTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -571,11 +571,13 @@ for scenario in "${FENCE_SCENARIOS[@]}"; do
 done
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
+batch_add aborts abort_resume 'try; smmDailyAbortResumeTest 1' 'try; smmDailyAbortResumeTest 2' 'try; smmDailyAbortResumeTest 3'; record_test smmDailyAbortResumeTest
 batch_add aborts redirect_normal 'try; smmRedirectMoodTest normal'; record_test smmRedirectMoodTest
 batch_add aborts redirect_abort 'try; smmRedirectMoodTest abort'
 
 batch_add misc plain_adv 'try; call zz_smmPlainAdventure.ash'
 batch_add misc plan 'try; smmdaily plan'
+batch_add misc decisions 'try; smmdaily decisions'
 batch_add misc diet_verify 'try; verify diet.ash'
 batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
 
@@ -767,8 +769,9 @@ if case_done cmdfile && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q '
 else fail "production command-file abort protocol did not preserve final reporting"; show_case_tail cmdfile cmdfile 16; fi
 
 cf="$WORK_ROOT/cases/journal_fail.txt"
-if case_done journal_fail && grep -q "could not write the journal" "$cf" && grep -q "SMM_DAILY_HALT_INVARIANT" "$cf" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" "$cf"; then
-	pass "journal failure stops before the task action"
+if case_done journal_fail && grep -q "could not write the journal" "$cf" && grep -q "SMM_DAILY_HALT_IO file=data/smm-daily-" "$cf" \
+	&& [ "$(grep -c 'attempt [12] of 3); trying again' "$cf")" -ge 2 ] && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" "$cf"; then
+	pass "journal failure retries three times, halts as SMM_DAILY_HALT_IO naming the file, and stops before the task action"
 else fail "journal failure did not prevent the task action"; show_case_tail journal_fail aborts 12; fi
 
 cf="$WORK_ROOT/cases/journal_gap.txt"
@@ -823,6 +826,17 @@ if case_done halt_abort && grep -q 'halt-abort fixture' "$cf" && grep -q 'HALT_A
 	pass "an operator halt on an aborting task records HALT and is consumed"
 else fail "operator halt on an aborting task"; show_case_tail halt_abort aborts 12; fi
 
+# A task worker's abort() ends the run (KoLmafia propagates it, ASH has no
+# catch); on a Crimbo day the labyrinth has already run, and the runner's
+# bounded resume marks the task FAIL after maxAttempts and goes on (plan 1.4, #391).
+cf="$WORK_ROOT/cases/abort_resume.txt"
+if case_done abort_resume && [ "$(grep -c 'ABORT_RESUME_FIXTURE_ABORT' "$cf")" -ge 2 ] \
+	&& grep -q 'ABORT_RESUME_1 order=\[first lab abort\] tries=1 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_2 order=\[first lab abort abort\] tries=2 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_3 order=\[first lab abort abort after\] tries=2 failed=true halt=\[\]' "$cf"; then
+	pass "an aborting worker runs after the labyrinth on a Crimbo day, is marked FAIL on the second resume, and the run continues"
+else fail "abort, resume and FAIL sequence"; show_case_tail abort_resume aborts 30; fi
+
 # --- 3. the plan prints logged out, start to finish --------------------------
 
 cf="$WORK_ROOT/cases/redirect_normal.txt"
@@ -841,6 +855,12 @@ cf="$WORK_ROOT/cases/plan.txt"
 if case_done plan && grep -q "Phase 0: preflight" "$cf" && grep -q "close.report" "$cf"; then
 	pass "smmdaily plan lists the whole day"
 else fail "smmdaily plan did not list the whole day"; show_case_tail plan misc 20; fi
+
+cf="$WORK_ROOT/cases/decisions.txt"
+if case_done decisions && grep -q "smmDaily decisions" "$cf" && grep -q "Task order (plan 1.4)" "$cf" && grep -q "Diet commands" "$cf" \
+	&& grep -q "Crimbo settings" "$cf" && ! grep -qiE "Unknown variable|Unknown function|Script parsing error|aborted" "$cf"; then
+	pass "smmdaily decisions prints every section logged out without acting"
+else fail "smmdaily decisions did not print every section"; show_case_tail decisions misc 25; fi
 
 # --- the Crimbo 2026 session-log extractor (tools/crimbo26_extract.py) ------
 

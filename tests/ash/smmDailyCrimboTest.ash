@@ -970,6 +970,19 @@ void main() {
 	check(smmDTDietUsesPlanStop(false, "turngen") && !smmDTDietUsesPlanStop(true, "turngen")
 		&& !smmDTDietUsesPlanStop(false, "turngen fillBase sweat") && !smmDTDietUsesPlanStop(false, "finish"),
 		"post-labyrinth non-fillBase uses candidate stopAt");
+	// Crimbo-day order (plan 1.4, #391): which real tasks move behind the labyrinth.
+	boolean [string] moved;
+	foreach i, t in smmDTasks if (smmDTCrimboDeferrable(t.phase, t.spends_turns)) moved[t.id] = true;
+	foreach id in $strings[nep, dailyDungeon, fishing, science, beerLens, ghostCostume, spacegate, fantasyRealm, pirateRealm, drip, gingerbread, route.paid, completion.leprecondo, completion.heartstone, completion.locket]
+		check(moved contains id, id + " runs after the labyrinth on a Crimbo day");
+	foreach id in $strings[forced.nc, yachtzee.access, sword.seed, diet.pregarbo, crimbo.freekills, garbo, crimbo.labyrinth, bounty, workshed, completion.read, completion.seamaps, diet, route]
+		check(!(moved contains id), id + " keeps its place on a Crimbo day");
+	check(smmDTCrimboOrderDayFrom(true, true, "true", ""), "labyrinth pending, known, accepted and not stopped: Crimbo day order");
+	check(!smmDTCrimboOrderDayFrom(false, true, "true", ""), "no Crimbo order when the labyrinth task is off, done or failed");
+	check(!smmDTCrimboOrderDayFrom(true, false, "true", ""), "no Crimbo order when this KoLmafia has no labyrinth");
+	check(!smmDTCrimboOrderDayFrom(true, true, "false", ""), "no Crimbo order when Sacha said no labyrinth today");
+	check(!smmDTCrimboOrderDayFrom(true, true, "true", "every vein is mined"), "no Crimbo order once the labyrinth stopped for the day");
+	check(smmDHookDeferredAfter == "smmDTDeferredAfter" && smmDHookProtectedTurns == "smmDTDeferredProtectedTurns", "the task table installs the Crimbo order hooks");
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

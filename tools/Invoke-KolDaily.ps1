@@ -1,7 +1,8 @@
 ﻿<#
   Nightly KoLmafia run for Tquilla on this PC.
 
-  1. Acquires exclusive root/account ownership; closes only Mafia processes identified with this root.
+  1. Runs Close-KolMafia.ps1 (any KoLmafia left open), then acquires exclusive
+     root/account ownership and closes only Mafia processes identified with this root.
   2. Installs the newest KoLmafia jar from github.com/kolmafia/kolmafia releases.
   3. Runs `git update` (sachamm/KoL, KoLUtils and the other git installs) logged out,
      then `git sync` for KoL and KoLUtils so a checkout moved by hand is fully installed,
@@ -20,18 +21,35 @@
   Other configured login hooks can act; Plan is not a read-only account API.
   For read-only inspection use the existing session; do not start this runner.
   -SkipJarUpdate / -SkipGitUpdate skip those steps.
+
+  KoLmafia is always launched from the canonical root (-MafiaRoot with every
+  junction resolved): from C:\Users\sacha\Projects, a junction to D:\Projects,
+  KoLmafia refused to create new data files on 2026-12-21. Before the git
+  update and before any login, a logged-out preflight checks that KoLmafia's
+  "Local Directory" is that root and that a new file in data\ can be created,
+  read back and deleted (Crimbo 2026 plan 1.1, issue #391).
+
+  -NoLogin is the logged-out harness: the preflight, the write probe and the
+  compile check, then stop. It never logs in, never updates the jar or git,
+  never closes a running KoLmafia (it refuses to start beside one on this root)
+  and writes runlogs\daily\nologin-latest.json instead of latest.json.
+
+  This file is versioned in the repository (tools/). Installing it into
+  runtime\kol\daily is a deliberate, recorded step, as for a source merge
+  (plan 0.2 and 1.11).
 #>
 [CmdletBinding()]
 param(
   [ValidateSet('Run', 'Plan')] [string] $Mode = 'Run',
   [ValidatePattern('^[^;"\\\r\n]+$')] [string] $Username = 'Tquilla',
-  [string] $MafiaRoot = 'C:\Users\sacha\Projects\runtime\kol\mafia',
-  [string] $BackupRoot = 'C:\Users\sacha\Projects\runtime\kol\backups',
-  [string] $AccountLockRoot = 'C:\Users\sacha\Projects\runtime\kol\account-locks',
+  [string] $MafiaRoot = 'D:\Projects\runtime\kol\mafia',
+  [string] $BackupRoot = 'D:\Projects\runtime\kol\backups',
+  [string] $AccountLockRoot = 'D:\Projects\runtime\kol\account-locks',
   [int] $RunTimeoutMinutes = 360,
   [int] $IdleMinutes = 20,
   [switch] $SkipJarUpdate,
   [switch] $SkipGitUpdate,
+  [switch] $NoLogin,
   # gCLI commands run right after login, before smmdaily (e.g. 'set smm.daily.garboAutoConfirm = true').
   [string[]] $AfterLoginCommands = @()
 )
@@ -40,26 +58,30 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+. (Join-Path $PSScriptRoot 'KolDailyPreflight.ps1')
 if ([string]::IsNullOrWhiteSpace($AccountLockRoot)) { $AccountLockRoot = Join-Path (Split-Path $BackupRoot) 'account-locks' }
-$MafiaRoot = [IO.Path]::GetFullPath($MafiaRoot)
+$requestedRoot = [IO.Path]::GetFullPath($MafiaRoot)
+$MafiaRoot = Resolve-KolDailyCanonicalPath $requestedRoot
 $Username = $Username.Trim()
 $runId = [guid]::NewGuid().ToString('N')
+if ($NoLogin) { $SkipJarUpdate = $true; $SkipGitUpdate = $true }
 
 $stamp   = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logDir  = Join-Path $MafiaRoot 'runlogs\daily'
 New-Item -ItemType Directory -Force $logDir | Out-Null
-$stamp = $stamp + '-' + $runId.Substring(0,8)
+$stamp = $stamp + '-' + $runId.Substring(0,8) + $(if ($NoLogin) { '-nologin' } else { '' })
 $logFile = Join-Path $logDir "daily-$stamp.log"
 $evidenceFile = Join-Path $logDir "daily-$stamp.evidence.json"
-$statusFile = Join-Path $logDir 'latest.json'
+$statusFile = Join-Path $logDir $(if ($NoLogin) { 'nologin-latest.json' } else { 'latest.json' })
 $lockFile = Join-Path $logDir 'runner.lock'
 
 $status = [ordered]@{
-  started = (Get-Date).ToString('o'); finished = $null; mode = $Mode; result = 'running'
+  started = (Get-Date).ToString('o'); finished = $null; mode = $(if ($NoLogin) { 'NoLogin' } else { $Mode }); result = 'running'
   log = $logFile; jarBefore = $null; jarAfter = $null; jarUpdate = $null; gitUpdate = $null
   closedProcesses = 0; movedStaleScripts = @(); mafiaExitCode = $null; timedOut = $false
   loggedIn = $false; errors = @(); warnings = @(); smmdailyLines = @()
   compileCheck = $null
+  requestedRoot = $requestedRoot; canonicalRoot = $MafiaRoot; localDirectory = $null; preflight = $null
   runId = $runId; evidenceFile = $evidenceFile; sourceDigest = $null; sourceStable = $null; candidateForLiveReview = $false
   customLoginCommands = ($AfterLoginCommands.Count -gt 0)
 }
@@ -76,12 +98,15 @@ function Save-Status {
 }
 
 function Get-JavaExe {
-  foreach ($j in 'C:\Users\sacha\Projects\runtime\tools\temurin25-jre\jdk-25.0.5.1+2-jre',
-                 'C:\Users\sacha\Projects\runtime\tools\temurin21-jre\jdk-21.0.13.1+2-jre') {
+  # runtime\tools beside runtime\kol\mafia; java on PATH for a -NoLogin harness root elsewhere.
+  $tools = Join-Path (Split-Path (Split-Path $MafiaRoot)) 'tools'
+  foreach ($j in (Join-Path $tools 'temurin25-jre\jdk-25.0.5.1+2-jre'), (Join-Path $tools 'temurin21-jre\jdk-21.0.13.1+2-jre')) {
     $exe = Join-Path $j 'bin\java.exe'
     if (Test-Path $exe) { return $exe }
   }
-  throw 'No portable Java found under runtime\tools.'
+  $onPath = Get-Command java -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($NoLogin -and $onPath) { return $onPath.Source }
+  throw "No portable Java found under $tools."
 }
 function Get-NewestJar {
   Get-ChildItem $MafiaRoot -Filter 'KoLmafia-*.jar' |
@@ -132,6 +157,10 @@ function Stop-Mafia {
            Where-Object { $_.CommandLine -match 'KoLmafia' }
   $unknown = @($procs | Where-Object { (Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot) -eq 'unknown' })
   if ($unknown.Count) { throw 'An unidentifiable Mafia process is running. Close or identify it before this runner starts; no process was stopped.' }
+  # The logged-out harness never closes a session: it refuses to start beside one.
+  if ($NoLogin -and @($procs | Where-Object { (Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot) -eq 'owned' }).Count) {
+    throw "KoLmafia is running on $MafiaRoot. -NoLogin never closes it; close it yourself or run the harness on another root."
+  }
   foreach ($cp in $procs) {
     if ((Get-KolDailyProcessDisposition $cp.CommandLine $MafiaRoot) -ne 'owned') { continue }
     Write-Log "Closing KoLmafia (pid $($cp.ProcessId)): $($cp.CommandLine)"
@@ -214,6 +243,20 @@ function Find-Problems([string] $text, [string] $phase) {
  }
 }
 
+# Close any KoLmafia left open before this run (reconciled from the installed copy,
+# 2026-12-20). Runs before the leases: once this runner holds runner.lock open,
+# Close-KolMafia.ps1 would see it and skip. Another active runner still holds the
+# lock, so it skips then. Child process, because it ends with exit 1 on failure.
+# Never under -NoLogin, which must not close anyone's session.
+if (-not $NoLogin) {
+  try {
+    $closeOut = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Close-KolMafia.ps1') -MafiaRoot $MafiaRoot
+    $closeCode = $LASTEXITCODE
+    foreach ($cl in @($closeOut)) { if ($cl) { Write-Log "Close-KolMafia: $cl" } }
+    if ($closeCode -ne 0) { Write-Log "Close-KolMafia.ps1 exited $closeCode; continuing (Stop-Mafia still checks)." 'WARN' }
+  } catch { Write-Log "Could not run Close-KolMafia.ps1: $_" 'WARN' }
+}
+
 # Obtain both leases before changing latest status or stopping any process.
 # Failed contenders write only their own log, never the owner's latest.json.
 $ownership = $null
@@ -222,12 +265,31 @@ try { $ownership = Enter-KolDailyOwnership $MafiaRoot $Username $AccountLockRoot
 catch { Write-Log "Runner ownership denied: $_" 'ERROR'; exit 2 }
 try {
   Save-Status
-  Write-Log "Daily runner starting: mode $Mode, user $Username, root $MafiaRoot"
+  Write-Log "Daily runner starting: mode $($status.mode), user $Username, root $MafiaRoot"
   Stop-Mafia
 
   if ($SkipJarUpdate) { Write-Log 'Skipping the jar update.'; $status.jarUpdate = 'skipped'; $status.jarBefore = (Get-NewestJar).Name }
   else { try { Update-Jar } catch { Write-Log "Jar update failed, keeping $((Get-NewestJar).Name): $_" 'WARN'; $status.jarUpdate = 'failed' } }
   $status.jarAfter = (Get-NewestJar).Name
+
+  # Logged-out preflight (plan 1.1): KoLmafia must start on the canonical root and
+  # be able to create, read back and delete a new file in data\, or no login.
+  if (-not (Test-KolDailySamePath $requestedRoot $MafiaRoot)) { Write-Log "Root $requestedRoot resolves to $MafiaRoot; KoLmafia is launched from $MafiaRoot." 'WARN' }
+  $probeName = New-KolDailyPreflightProbeName $runId
+  $probePath = Join-Path $MafiaRoot ('data\' + $probeName)
+  $pf = Invoke-MafiaCli 'preflight' (New-KolDailyPreflightCommands $probeName ([guid]::NewGuid().ToString('N'))) 10
+  Add-Content $logFile "----- preflight output -----`r`n$($pf.Text)`r`n----------------------------" -Encoding utf8
+  if (Test-Path $pf.Err) { $pfErr = Get-Content $pf.Err -Raw; if ($pfErr) { Add-Content $logFile "----- preflight stderr -----`r`n$pfErr" -Encoding utf8; Write-Log "Preflight stderr: $(($pfErr -split "`r?`n" | Where-Object { $_ } | Select-Object -First 1))" 'WARN' } }
+  $probeFound = Test-Path -LiteralPath $probePath -PathType Leaf
+  if ($probeFound) {
+    try { Remove-Item -LiteralPath $probePath -Force } catch { Write-Log "Could not delete the preflight probe $probePath : $_" 'WARN' }
+  }
+  $status.localDirectory = Get-KolDailyLocalDirectory $pf.Text
+  $preflightProblem = Get-KolDailyPreflightProblem $pf $MafiaRoot $probeName $probeFound
+  if ($preflightProblem) { $status.preflight = 'failed'; throw $preflightProblem }
+  $status.preflight = 'passed'
+  Write-Log "Preflight passed: Local Directory $($status.localDirectory); data\$probeName created, read back and deleted."
+  Save-Status
 
   if ($SkipGitUpdate) { Write-Log 'Skipping git update.'; $status.gitUpdate = 'skipped' }
   else {
@@ -245,7 +307,7 @@ try {
       $status.gitUpdate = 'problem'
     } else { $status.gitUpdate = 'ok' }
   }
-  Remove-StaleScripts
+  if (-not $NoLogin) { Remove-StaleScripts }
   # Dynamic CLI workers are not part of smmdaily's static import graph.
   # Verify them with the actual selected jar before any account login.
   $compileResult = Invoke-MafiaCli 'verify' @('verify smmdaily.ash','verify fr.ash','verify diet.ash','verify smmPreAdventure.ash','verify smmConsult.ash') 20
@@ -259,79 +321,85 @@ try {
   # Persist the source identity before any login or custom command can act.
   Write-KolDailyJson $evidenceFile ([ordered]@{schemaVersion=1;runId=$runId;state='before-login';sourceBefore=$sourceBefore;candidateForLiveReview=$false})
   Save-Status
+  if ($NoLogin) {
+    Write-Log 'NoLogin: preflight and compile check passed; stopping before any login.'
+  } else {
+    # Mafia is stopped and both leases are held. Restore an interrupted guard,
+    # then borrow only login flags; explicit breakfast runs after day.open.
+    Enter-KolDailyLoginGuard $MafiaRoot $Username
 
-  # Mafia is stopped and both leases are held. Restore an interrupted guard,
-  # then borrow only login flags; explicit breakfast runs after day.open.
-  Enter-KolDailyLoginGuard $MafiaRoot $Username
-
-  $smm = if ($Mode -eq 'Run') { 'try; smmdaily run' } else { 'smmdaily plan' }
-  $onCommandFailed = 'else; ash if (true) { set_property("_smm.daily.resumeNeeded", "true"); print("SMM_DAILY_COMMAND_FAILED"); }'
-  $resumeAttempt = 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && ((get_property("_smm.daily.resumeNeeded") == "true" && get_property("_smm.daily.haltKind") == "") || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) { set_property("_smm.daily.resumeNeeded", ""); if (!cli_execute("smmdaily run")) abort("smmdaily resume failed"); }'
-  $resumeCommands = if ($Mode -eq 'Run') {
-    @(
-      $onCommandFailed,
-      $resumeAttempt,
-      $onCommandFailed,
-      $resumeAttempt,
-      $onCommandFailed,
-      $resumeAttempt,
-      $onCommandFailed,
-      $resumeAttempt,
-      $onCommandFailed
+    $smm = if ($Mode -eq 'Run') { 'try; smmdaily run' } else { 'smmdaily plan' }
+    $onCommandFailed = 'else; ash if (true) { set_property("_smm.daily.resumeNeeded", "true"); print("SMM_DAILY_COMMAND_FAILED"); }'
+    $resumeAttempt = 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && ((get_property("_smm.daily.resumeNeeded") == "true" && get_property("_smm.daily.haltKind") == "") || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) { set_property("_smm.daily.resumeNeeded", ""); if (!cli_execute("smmdaily run")) abort("smmdaily resume failed"); }'
+    $resumeCommands = if ($Mode -eq 'Run') {
+      @(
+        $onCommandFailed,
+        $resumeAttempt,
+        $onCommandFailed,
+        $resumeAttempt,
+        $onCommandFailed,
+        $resumeAttempt,
+        $onCommandFailed,
+        $resumeAttempt,
+        $onCommandFailed
+      )
+    } else { @() }
+    $rolloverDressupCommands = if ($Mode -eq 'Run') {
+      @(
+        'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && get_property("_smm.daily.haltKind") != "INVARIANT" && get_property("_smm.daily.haltKind") != "HALT" && get_property("_smm.daily.haltKind") != "IO" && get_property("_smm.daily.complete") == "" && get_property("_smm.daily.done.goodnight") == "" && get_property("smm.daily.task.goodnight") != "off" && get_property("smm.daily.task.goodnight") != "dry" && get_property("smm.daily.fenced") == "" && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { string mall = get_property("autoSatisfyWithMall"); string npcs = get_property("autoSatisfyWithNPCs"); string cm = get_property("autoSatisfyWithCoinmasters"); string lim = get_property("autoBuyPriceLimit"); string closet = get_property("autoSatisfyWithCloset"); try { set_property("autoSatisfyWithCloset", "false"); set_property("autoSatisfyWithMall", "false"); set_property("autoSatisfyWithNPCs", "false"); set_property("autoSatisfyWithCoinmasters", "false"); set_property("autoBuyPriceLimit", "-1"); if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); } finally { set_property("autoSatisfyWithMall", mall); set_property("autoSatisfyWithNPCs", npcs); set_property("autoSatisfyWithCoinmasters", cm); set_property("autoBuyPriceLimit", lim); set_property("autoSatisfyWithCloset", closet); } }',
+        'else; ash print("SMM_DAILY_ROLLOVER_DRESSUP_FAILED");'
+      )
+    } else { @() }
+    $cmds = @(
+      "login $Username",
+      ('ash if (my_name().to_lower_case() != "' + $Username.ToLowerInvariant() + '") abort("DAILY-RUNNER: wrong or missing account");'),
+      $(if ($Mode -eq 'Run') { 'set _smm.daily.breakfastDeferred = true' }),
+      $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", "");' }),
+      $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.runnerAuditEpoch", today_to_string() + ":" + my_ascensions() + ":" + my_id());' }),
+      (New-KolDailyBoundaryCommand $runId 'START'),
+      'ash print("DAILY-RUNNER: logged in as " + my_name() + ", day " + today_to_string() + ", rollover in " + (rollover() - now_to_int() / 1000) / 60 + " min");'
+      # An open Combat Lover's Locket screen (choice 1463) left from manual play makes smmdaily refuse to start;
+      # it costs nothing to walk away from, so leave it. Any other open fight or choice is left for Sacha.
+      'ash if (handling_choice() && last_choice() == 1463) { visit_url("main.php"); print("DAILY-RUNNER: left the open locket screen; handling_choice=" + handling_choice()); }'
+    ) + $AfterLoginCommands + @(
+      $smm
+    ) + $resumeCommands + $rolloverDressupCommands + @(
+      $(if ($Mode -eq 'Run') { New-KolDailyAuditCommand }),
+      'smmdaily status',
+      'smmdaily journal 40',
+      (New-KolDailyBoundaryCommand $runId 'END'),
+      'ash print("DAILY-RUNNER: finished; adventures " + my_adventures() + ", meat " + my_meat() + ", inebriety " + my_inebriety() + "/" + inebriety_limit());'
     )
-  } else { @() }
-  $rolloverDressupCommands = if ($Mode -eq 'Run') {
-    @(
-      'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true" && get_property("_smm.daily.haltKind") != "INVARIANT" && get_property("_smm.daily.haltKind") != "HALT" && get_property("_smm.daily.complete") == "" && get_property("_smm.daily.done.goodnight") == "" && get_property("smm.daily.task.goodnight") != "off" && get_property("smm.daily.task.goodnight") != "dry" && get_property("smm.daily.fenced") == "" && my_inebriety() > inebriety_limit() && current_round() == 0 && !handling_choice()) { string mall = get_property("autoSatisfyWithMall"); string npcs = get_property("autoSatisfyWithNPCs"); string cm = get_property("autoSatisfyWithCoinmasters"); string lim = get_property("autoBuyPriceLimit"); string closet = get_property("autoSatisfyWithCloset"); try { set_property("autoSatisfyWithCloset", "false"); set_property("autoSatisfyWithMall", "false"); set_property("autoSatisfyWithNPCs", "false"); set_property("autoSatisfyWithCoinmasters", "false"); set_property("autoBuyPriceLimit", "-1"); if (!maximize("adventures, switch tot", false)) abort("emergency rollover dressup failed"); } finally { set_property("autoSatisfyWithMall", mall); set_property("autoSatisfyWithNPCs", npcs); set_property("autoSatisfyWithCoinmasters", cm); set_property("autoBuyPriceLimit", lim); set_property("autoSatisfyWithCloset", closet); } }',
-      'else; ash print("SMM_DAILY_ROLLOVER_DRESSUP_FAILED");'
-    )
-  } else { @() }
-  $cmds = @(
-    "login $Username",
-    ('ash if (my_name().to_lower_case() != "' + $Username.ToLowerInvariant() + '") abort("DAILY-RUNNER: wrong or missing account");'),
-    $(if ($Mode -eq 'Run') { 'set _smm.daily.breakfastDeferred = true' }),
-    $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", "");' }),
-    $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.runnerAuditEpoch", today_to_string() + ":" + my_ascensions() + ":" + my_id());' }),
-    (New-KolDailyBoundaryCommand $runId 'START'),
-    'ash print("DAILY-RUNNER: logged in as " + my_name() + ", day " + today_to_string() + ", rollover in " + (rollover() - now_to_int() / 1000) / 60 + " min");'
-    # An open Combat Lover's Locket screen (choice 1463) left from manual play makes smmdaily refuse to start;
-    # it costs nothing to walk away from, so leave it. Any other open fight or choice is left for Sacha.
-    'ash if (handling_choice() && last_choice() == 1463) { visit_url("main.php"); print("DAILY-RUNNER: left the open locket screen; handling_choice=" + handling_choice()); }'
-  ) + $AfterLoginCommands + @(
-    $smm
-  ) + $resumeCommands + $rolloverDressupCommands + @(
-    $(if ($Mode -eq 'Run') { New-KolDailyAuditCommand }),
-    'smmdaily status',
-    'smmdaily journal 40',
-    (New-KolDailyBoundaryCommand $runId 'END'),
-    'ash print("DAILY-RUNNER: finished; adventures " + my_adventures() + ", meat " + my_meat() + ", inebriety " + my_inebriety() + "/" + inebriety_limit());'
-  )
-  $r = Invoke-MafiaCli 'run' $cmds $RunTimeoutMinutes
-  Add-Content $logFile "----- KoLmafia output -----`r`n$($r.Text)`r`n---------------------------" -Encoding utf8
-  if (Test-Path $r.Err) { $errText = Get-Content $r.Err -Raw; if ($errText) { Add-Content $logFile "----- stderr -----`r`n$errText" -Encoding utf8 } }
-  $status.mafiaExitCode = $r.ExitCode
-  $status.timedOut = $r.TimedOut
-  if ($r.TimedOut -or $r.ExitCode -ne 0) { Write-Log 'KoLmafia did not exit successfully.' 'ERROR' }
-  $status.loggedIn = $r.Text -match 'DAILY-RUNNER: logged in as'
-  $status.smmdailyLines = @(($r.Text -split "`r?`n") | Where-Object { $_ -match '^(smmDaily|DAILY-RUNNER)' } | Select-Object -Last 60)
+    $r = Invoke-MafiaCli 'run' $cmds $RunTimeoutMinutes
+    Add-Content $logFile "----- KoLmafia output -----`r`n$($r.Text)`r`n---------------------------" -Encoding utf8
+    if (Test-Path $r.Err) { $errText = Get-Content $r.Err -Raw; if ($errText) { Add-Content $logFile "----- stderr -----`r`n$errText" -Encoding utf8 } }
+    $status.mafiaExitCode = $r.ExitCode
+    $status.timedOut = $r.TimedOut
+    if ($r.TimedOut -or $r.ExitCode -ne 0) { Write-Log 'KoLmafia did not exit successfully.' 'ERROR' }
+    $status.loggedIn = $r.Text -match 'DAILY-RUNNER: logged in as'
+    $status.smmdailyLines = @(($r.Text -split "`r?`n") | Where-Object { $_ -match '^(smmDaily|DAILY-RUNNER)' } | Select-Object -Last 60)
 
-  Find-Problems $r.Text 'run'
-  if (Test-Path $r.Err) { Find-Problems (Get-Content $r.Err -Raw) 'stderr' }
-  if (-not $status.loggedIn) { Write-Log "Did not log in as $Username (saved password missing or rejected, or the server was down)." 'ERROR' }
-  elseif ($r.Text -notmatch 'DAILY-RUNNER: finished') { Write-Log "The run stopped before its last step (smmdaily aborted or KoLmafia exited early)." 'ERROR' }
+    Find-Problems $r.Text 'run'
+    if (Test-Path $r.Err) { Find-Problems (Get-Content $r.Err -Raw) 'stderr' }
+    foreach ($io in (Get-KolDailyHaltIoDetails $r.Text $MafiaRoot)) { Write-Log $io 'ERROR' }
+    if (-not $status.loggedIn) { Write-Log "Did not log in as $Username (saved password missing or rejected, or the server was down)." 'ERROR' }
+    elseif ($r.Text -notmatch 'DAILY-RUNNER: finished') { Write-Log "The run stopped before its last step (smmdaily aborted or KoLmafia exited early)." 'ERROR' }
+  }
 }
 catch {
   Write-Log "Runner failed: $_ `n$($_.ScriptStackTrace)" 'ERROR'
 }
 finally {
  try {
-  try { Stop-Mafia; $null = Restore-KolDailyLoginGuard $MafiaRoot }
-  catch { Write-Log "Could not restore automatic-login settings: $_" 'ERROR' }
+  if (-not $NoLogin) {
+   try { Stop-Mafia; $null = Restore-KolDailyLoginGuard $MafiaRoot }
+   catch { Write-Log "Could not restore automatic-login settings: $_" 'ERROR' }
+  }
   $status.finished = (Get-Date).ToString('o')
-  if ($Mode -eq 'Run' -and $r.Text -notmatch '(?m)^>?\s*SMM_DAILY_RESULT COMPLETE\s*$') {
+  if (-not $NoLogin -and $Mode -eq 'Run' -and $r.Text -notmatch '(?m)^>?\s*SMM_DAILY_RESULT COMPLETE\s*$') {
     Write-Log 'smmdaily did not confirm a complete day; inspect the journal for failed, blocked or unfinished tasks.' 'ERROR'
   }
-  if ($sourceBefore) {
+  if ($sourceBefore -and -not $NoLogin) {
    try { $sourceAfter = Get-KolDailySourceManifest $MafiaRoot (Join-Path $MafiaRoot (Get-NewestJar).Name) $PSScriptRoot }
    catch { Write-Log "Could not capture final source manifest: $_" 'ERROR' }
    $evidence = Get-KolDailyRunEvidence $r.Text $runId $sourceBefore $sourceAfter $Mode ($status.errors.Count -eq 0 -and $status.loggedIn -and -not $status.timedOut -and $r.ExitCode -eq 0)
