@@ -59,6 +59,10 @@ test('a rerun that lists, crafts, spends or loses Meat is reported', () => {
     seq = base.length;
     const lines = c.parseJournal([
         ...base,
+        // run 4 lists what crimbo.shop.close made since run 3 (new stock); run 5 reruns it
+        line('crimbo.store', 'BEGIN', 1400, 5010000, 'on'),
+        line('crimbo.store', 'NOTE', 1400, 5010000, 'listed 1 snow devil at 50000'),
+        line('crimbo.store', 'END', 1400, 5010000),
         line('crimbo.store', 'BEGIN', 1400, 5010000, 'on'),
         line('crimbo.store', 'NOTE', 1400, 5010000, 'repriced 4014 Hell hematite in shop to 2000'),
         line('crimbo.store', 'END', 1400, 5010000),
@@ -77,7 +81,7 @@ test('a rerun that lists, crafts, spends or loses Meat is reported', () => {
     ].join('\n'));
     const got = c.rerunFindings(lines).map(f => [f.task, f.run, f.kind]);
     assert.deepEqual(got, [
-        ['crimbo.store', 4, 'list'],
+        ['crimbo.store', 5, 'list'],
         ['crimbo.shop.close', 3, 'craft'],
         ['crimbo.vapor', 2, 'spend'],
         ['crimbo.vapor', 2, 'spend'], // the Meat drop too
@@ -116,23 +120,54 @@ test('the CLI exits 1 on findings, 0 when clean, 2 on usage', () => {
         const bad = path.join(tmp, 'bad.txt');
         const base = day();
         seq = base.length;
-        fs.writeFileSync(bad, [...base, line('crimbo.store', 'BEGIN', 1400, 5010000), line('crimbo.store', 'NOTE', 1400, 5010000, 'listed 1 x at 1'),
+        fs.writeFileSync(bad, [...base, line('crimbo.store', 'BEGIN', 1400, 5010000), line('crimbo.store', 'END', 1400, 5010000),
+            line('crimbo.store', 'BEGIN', 1400, 5010000), line('crimbo.store', 'NOTE', 1400, 5010000, 'listed 1 x at 1'),
             line('crimbo.store', 'END', 1400, 5010000)].join('\n'));
+        const junk = path.join(tmp, 'junk.txt');
+        fs.writeFileSync(junk, 'not a journal\n');
+        const empty = path.join(tmp, 'empty.txt');
+        fs.writeFileSync(empty, '\n');
         process.stdout.write = s => { out.push(String(s)); return true; };
         process.stderr.write = s => { out.push('ERR ' + String(s)); return true; };
-        const rc = [c.main([clean]), c.main([bad]), c.main([]), c.main([path.join(tmp, 'missing.txt')])];
+        const rc = [c.main([clean]), c.main([bad]), c.main([]), c.main([path.join(tmp, 'missing.txt')]), c.main([junk]), c.main([empty])];
         process.stdout.write = write;
         process.stderr.write = err;
-        assert.deepEqual(rc, [0, 1, 2, 2]);
+        assert.deepEqual(rc, [0, 1, 2, 2, 2, 2]);
         const text = out.join('');
         assert.match(text, /20261222:1:1: 2 rerun\(s\) judged \(crimbo\.store run 3, crimbo\.shop\.close run 2\)/);
         assert.match(text, /not a rerun: crimbo\.store run 2: 400 turns played since the run before it/);
         assert.match(text, /ok: the reruns spent, listed and crafted nothing/);
-        assert.match(text, /20261222:1:1\tcrimbo\.store\trun 4\tlist\t\d+\tlisted 1 x at 1/);
+        assert.match(text, /20261222:1:1\tcrimbo\.store\trun 5\tlist\t\d+\tlisted 1 x at 1/);
+        assert.match(text, /ERR line 1 is not a journal line/);
+        assert.match(text, /ERR no journal lines in/);
         assert.match(text, /ERR usage:/);
     } finally {
         process.stdout.write = write;
         process.stderr.write = err;
         fs.rmSync(tmp, { recursive: true, force: true });
     }
+});
+
+test('review: new stock at the same turn count, an incomplete rerun, a malformed line', () => {
+    const base = day();
+    seq = base.length;
+    const lines = c.parseJournal([
+        ...base,
+        line('crimbo.store', 'BEGIN', 1400, 5010000, 'on'),
+        line('crimbo.store', 'END', 1400, 5010000),
+        line('crimbo.shop.close', 'BEGIN', 1400, 5010000, 'on'),
+        line('crimbo.shop.close', 'NOTE', 1400, 5010000, 'made 2 bottle of Lacryma Diaboli from 10 Hell emerald'),
+        line('crimbo.shop.close', 'END', 1400, 5010000),
+        line('crimbo.store', 'BEGIN', 1400, 5010000, 'on'),
+        line('crimbo.store', 'NOTE', 1400, 5010000, 'listed 2 bottle of Lacryma Diaboli at 29997'),
+        line('crimbo.store', 'END', 1400, 5010000),
+        line('crimbo.store', 'BEGIN', 1400, 5010000, 'on'), // the session died
+    ].join('\n'));
+    const e = c.rerunEpochs(lines).get(E);
+    assert.ok(e.unjudged.some(u => /^crimbo\.store run 5: new stock since the run before it \(crimbo\.shop\.close: made 2 bottle/.test(u)), e.unjudged.join(' | '));
+    assert.deepEqual(c.rerunFindings(lines).map(f => [f.task, f.run, f.kind]), [
+        ['crimbo.shop.close', 3, 'craft'],
+        ['crimbo.store', 6, 'incomplete'],
+    ]);
+    assert.throws(() => c.parseJournal('1\t' + E + '\t12:00:00\tcrimbo.store\tEND\t1\t2\tlots\t4\tnote'), /line 1 is not a journal line/);
 });

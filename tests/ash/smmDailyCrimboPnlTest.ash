@@ -55,6 +55,28 @@ void main() {
 	check(garbo["garbo.final"].rawMeat == 8000 && garbo["garbo.final"].segments == 1, "another epoch's segment and Meat between segments are left out");
 	check(count(smmDCPnlGarboFrom("", epoch)) == 0 && count(smmDCPnlGarboFrom(session, "")) == 0, "nothing to read: nothing");
 
+	// Purchases are matched to their delivery; a segment counts only at its END.
+	string cut = " > smmDaily garbo BEGIN 20261220:231:1|garbo|10\n"
+		+ "\n[2000] Barf Mountain\nEncounter: garbage tourist\nYou gain 5,000 Meat\n"
+		+ "\nbuy 2 bag of park garbage for 100 each from shop #1 on 20261220\nYou acquire an item: Spooky Putty sheet\n"
+		+ "\nYou acquire bag of park garbage (3)\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|10\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo|11\n"                 // cut short by the next BEGIN
+		+ "\n[2001] Barf Mountain\nEncounter: garbage tourist\nYou gain 7,000 Meat\nYou acquire an item: lost item\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo|12\n"
+		+ "\n[2002] Barf Mountain\nEncounter: garbage tourist\nYou gain 1,000 Meat\n"
+		+ " > smmDaily garbo END 20261220:231:1|garbo|99\n"                   // not this segment's END
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo.final|13\n"
+		+ "\n[2003] Barf Mountain\nEncounter: garbage tourist\nYou gain 2,000 Meat\n"; // the log ends
+	SmmDCPnlGarbo [string] cuts = smmDCPnlGarboFrom(cut, epoch);
+	SmmDCPnlGarbo c = cuts["garbo"];
+	check(c.segments == 1 && c.rawMeat == 5000 && c.turns == 1 && c.unfinished == 2, "only the ended segment counts: " + c.segments + "/" + c.rawMeat + "/" + c.unfinished);
+	check(c.spent == 200 && c.itemCount == 2 && c.items["Spooky Putty sheet"] == 1 && c.items["bag of park garbage"] == 1 && !(c.items contains "lost item"),
+		"the unrelated drop next to a buy is a gain, the 2 bought are not, the third is: " + c.itemCount);
+	check(cuts["garbo.final"].segments == 0 && cuts["garbo.final"].rawMeat == 0 && cuts["garbo.final"].unfinished == 1, "a segment the log cuts off is unfinished");
+	string [int] cutLines = smmDCPnlLines(epoch, lab, pe, 5175.0, cuts, pe, 0, 0);
+	check(cutLines[3].contains_text("(2 unfinished segments left out)") && cutLines[4].contains_text("(1 unfinished segment left out)"), cutLines[3] + " / " + cutLines[4]);
+
 	float [string] itemValues = { "FunFunds&trade;": 3000.0 };
 	string [int] lines = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, itemValues, 4, 7);
 	check(lines[0] == "Crimbo P&L " + epoch, "a header");

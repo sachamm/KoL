@@ -16,12 +16,16 @@
 // The labyrinth's own turns ("took ...", "mined ...") are not spending in this
 // sense: a second pass resumes the turns the first one left.
 // A later run is judged only when it is a true rerun: the run before it
-// ended, and no turn was played between that END and this BEGIN. Several
-// tasks run more than once a day by design (crimbo.store lists again after
-// the labyrinth and garbo.final bring new gems), and new stock is no rerun.
+// ended, no turn was played between that END and this BEGIN, and no task
+// made or crafted anything in between. Several tasks run more than
+// once a day by design (crimbo.store lists again after the labyrinth,
+// garbo.final or crimbo.shop.close bring new stock), and new stock is no
+// rerun. A judged rerun with no END is a finding of its own ("incomplete"):
+// its Meat cannot be compared, so the audit never calls it clean.
 //
 //   node tools/crimbo-rerun-check.cjs JOURNAL... [--json]
-// Exit 0: no second run did anything; 1: findings; 2: usage or unreadable input.
+// Exit 0: no rerun did anything; 1: findings; 2: usage, or an unreadable or
+// malformed journal.
 
 const fs = require('node:fs');
 
@@ -31,12 +35,19 @@ const ACTIONS = [
     ['spend', /^(used .*chicken vapor|deferred rubies retry used|bought |read )/],
 ];
 
+const INT = /^-?\d+$/;
+// Throws on a line that is not a journal line: a malformed journal must not
+// pass the audit by being skipped.
 function parseJournal(text) {
     const lines = [];
+    let n = 0;
     for (const raw of String(text).split(/\r?\n/)) {
+        n += 1;
         if (!raw.trim()) continue;
         const f = raw.split('\t');
-        if (f.length < 9 || !/^\d+$/.test(f[0])) continue;
+        if (f.length < 9 || !/^\d+$/.test(f[0]) || ![f[5], f[6], f[7], f[8]].every(v => INT.test(v)) || !f[1] || !f[3] || !f[4]) {
+            throw new Error('line ' + n + ' is not a journal line: ' + JSON.stringify(raw.slice(0, 80)));
+        }
         lines.push({
             seq: Number(f[0]), epoch: f[1], at: f[2], task: f[3], event: f[4],
             turns: Number(f[5]), adventures: Number(f[6]), meat: Number(f[7]), mp: Number(f[8]),
@@ -76,10 +87,20 @@ function crimboRuns(lines) {
     return runs;
 }
 
+// Stock a Crimbo task lists or crafts from: what another task made (garbo's
+// purchases are what garbo uses, not stock to sell).
+const STOCK = /^(made|crafted) /;
+
 // Each later run of a Crimbo task in its epoch: judged (a true rerun) or why not.
 function laterRuns(lines) {
     const out = [];
     const prev = new Map();
+    const stockSeqs = new Map(); // epoch -> seqs of NOTEs that made or bought stock
+    for (const l of lines) {
+        if (l.event !== 'NOTE' || !STOCK.test(l.note)) continue;
+        if (!stockSeqs.has(l.epoch)) stockSeqs.set(l.epoch, []);
+        stockSeqs.get(l.epoch).push(l);
+    }
     for (const run of crimboRuns(lines)) {
         const key = run.epoch + '|' + run.task;
         const before = prev.get(key);
@@ -89,6 +110,10 @@ function laterRuns(lines) {
         let why = '';
         if (!before.end) why = 'the run before it did not end';
         else if (run.begin.turns !== before.end.turns) why = (run.begin.turns - before.end.turns) + ' turns played since the run before it';
+        else {
+            const made = (stockSeqs.get(run.epoch) || []).find(l => l.seq > before.end.seq && l.seq < run.begin.seq);
+            if (made) why = 'new stock since the run before it (' + made.task + ': ' + made.note.slice(0, 60) + ')';
+        }
         out.push({ run, why });
     }
     return out;
@@ -105,7 +130,10 @@ function rerunFindings(lines) {
                 if (re.test(note.note)) { findings.push({ epoch: run.epoch, task: run.task, run: n, kind, seq: note.seq, note: note.note }); break; }
             }
         }
-        if (run.end && run.end.meat < run.begin.meat) {
+        if (!run.end) {
+            findings.push({ epoch: run.epoch, task: run.task, run: n, kind: 'incomplete', seq: run.begin.seq,
+                note: 'no END: the rerun was cut short and its Meat cannot be compared' });
+        } else if (run.end.meat < run.begin.meat) {
             findings.push({ epoch: run.epoch, task: run.task, run: n, kind: 'spend', seq: run.end.seq,
                 note: 'Meat ' + run.begin.meat + ' -> ' + run.end.meat + ' (' + (run.end.meat - run.begin.meat) + ')' });
         }
@@ -131,10 +159,12 @@ function main(argv) {
         process.stderr.write('usage: crimbo-rerun-check.cjs JOURNAL... [--json]\n');
         return 2;
     }
-    let texts;
-    try { texts = files.map(f => fs.readFileSync(f, 'utf8')); }
-    catch (e) { process.stderr.write(String(e.message) + '\n'); return 2; }
-    const lines = mergeJournals(texts);
+    let lines;
+    try {
+        const texts = files.map(f => fs.readFileSync(f, 'utf8'));
+        lines = mergeJournals(texts);
+        if (lines.length === 0) throw new Error('no journal lines in ' + files.join(', '));
+    } catch (e) { process.stderr.write(String(e.message) + '\n'); return 2; }
     const findings = rerunFindings(lines);
     const epochs = rerunEpochs(lines);
     if (json) process.stdout.write(JSON.stringify({ rerunEpochs: Object.fromEntries(epochs), findings }, null, 2) + '\n');

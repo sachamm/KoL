@@ -43,7 +43,20 @@ record SmmDCPnlGarbo {
 	int spent;            // Meat on "buy" lines inside the segment
 	int [string] items;   // acquired, purchases excluded
 	int itemCount;
+	int unfinished;       // segments with no END (interrupted): left out whole
 };
+
+// One segment's totals, added to its task only at its matching END.
+void smmDCPnlAddSegment(SmmDCPnlGarbo into, SmmDCPnlGarbo seg) {
+	into.segments += 1;
+	into.rawMeat += seg.rawMeat;
+	into.turns += seg.turns;
+	into.barfTurns += seg.barfTurns;
+	into.barfMeat += seg.barfMeat;
+	into.spent += seg.spent;
+	foreach name, n in seg.items into.items[name] += n;
+	into.itemCount += seg.itemCount;
+}
 
 // "x,y" -> distance from 0,0 to two decimals, as smmCrimboMap.js stores it.
 float smmDCPnlDistance(string pos) {
@@ -95,32 +108,44 @@ boolean smmDCPnlAcquire(string line, int [string] items) {
 	return false;
 }
 
+int smmDCPnlInt(string digits) { return digits.replace_string(",", "").to_string().to_int(); }
+
 // garbo's segments of one epoch in a session log, by task ("garbo", "garbo.final").
+// A segment counts only when its END (same epoch|task|id) is found; one cut
+// short (a new BEGIN, or the log's end, first) is left out whole and counted
+// as unfinished. What a "buy N X for P each" line bought is matched against
+// the next acquisitions of X and is spend, not gain; other acquisitions,
+// before or after, are gains.
 SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 	SmmDCPnlGarbo [string] out;
 	if (sessionLog == "" || epoch == "") return out;
 	string task = "";
+	string segmentId = "";
 	buffer segment;
-	boolean afterBuy = false;
+	SmmDCPnlGarbo seg;
+	int [string] bought; // purchased, not yet delivered
 	foreach i, raw in split_string(sessionLog, "\n") {
 		string line = raw.ends_with("\r") ? raw.substring(0, length(raw) - 1) : raw;
-		matcher mark = create_matcher("^\\s*>?\\s*smmDaily garbo (BEGIN|END) ([^|]+)\\|([^|]+)\\|", line);
+		matcher mark = create_matcher("^\\s*>?\\s*smmDaily garbo (BEGIN|END) ([^|]+)\\|([^|]+)\\|(\\S+)", line);
 		if (mark.find()) {
 			if (mark.group(2) != epoch) continue;
 			if (mark.group(1) == "BEGIN") {
+				if (task != "") out[task].unfinished += 1;
 				task = mark.group(3);
-				segment.set_length(0);
-				afterBuy = false;
+				segmentId = mark.group(4);
 				if (!(out contains task)) out[task] = new SmmDCPnlGarbo();
-				out[task].segments += 1;
+				segment.set_length(0);
+				seg = new SmmDCPnlGarbo();
+				clear(bought);
 				continue;
 			}
-			if (task != "" && mark.group(3) == task) {
+			if (task != "" && mark.group(3) == task && mark.group(4) == segmentId) {
 				SmmRawMeatSummary meat = smmDailyMetricsParseRawMeat(segment.to_string());
-				out[task].rawMeat += meat.totalRawMeat;
-				out[task].turns += meat.totalEncounterTurns;
-				out[task].barfTurns += meat.barfTurns;
-				out[task].barfMeat += meat.barfRawMeat;
+				seg.rawMeat = meat.totalRawMeat;
+				seg.turns = meat.totalEncounterTurns;
+				seg.barfTurns = meat.barfTurns;
+				seg.barfMeat = meat.barfRawMeat;
+				smmDCPnlAddSegment(out[task], seg);
 				task = "";
 			}
 			continue;
@@ -128,18 +153,25 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 		if (task == "") continue;
 		segment.append(line);
 		segment.append("\n");
-		matcher buy = create_matcher("^buy ([0-9,]+) .+ for ([0-9,]+) each", line);
+		matcher buy = create_matcher("^buy ([0-9,]+) (.+?) for ([0-9,]+) each", line);
 		if (buy.find()) {
-			out[task].spent += buy.group(1).replace_string(",", "").to_string().to_int() * buy.group(2).replace_string(",", "").to_string().to_int();
-			afterBuy = true;
+			int qty = smmDCPnlInt(buy.group(1));
+			seg.spent += qty * smmDCPnlInt(buy.group(3));
+			bought[buy.group(2)] += qty;
 			continue;
 		}
-		if (line == "") { afterBuy = false; continue; }
-		if (afterBuy) continue; // what a buy delivers is a purchase, not a gain
 		int [string] got;
-		if (smmDCPnlAcquire(line, got))
-			foreach name, n in got { out[task].items[name] += n; out[task].itemCount += n; }
+		if (!smmDCPnlAcquire(line, got)) continue;
+		foreach name, n in got {
+			int delivered = min(n, bought[name]);
+			if (delivered > 0) bought[name] -= delivered;
+			int gain = n - delivered;
+			if (gain <= 0) continue;
+			seg.items[name] += gain;
+			seg.itemCount += gain;
+		}
 	}
+	if (task != "") out[task].unfinished += 1;
 	return out;
 }
 
@@ -188,7 +220,8 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 		lines[count(lines)] = task + ": raw Meat " + g.rawMeat + " over " + g.turns + " encounter turns (Barf " + g.barfTurns
 			+ " turns, " + g.barfMeat + " Meat; other " + (g.turns - g.barfTurns) + " turns); items " + g.itemCount
 			+ " worth " + round(itemsValue) + (unvalued > 0 ? " (" + unvalued + " unvalued)" : "") + "; bought " + g.spent
-			+ "; net " + round(g.rawMeat + itemsValue - g.spent);
+			+ "; net " + round(g.rawMeat + itemsValue - g.spent)
+			+ (g.unfinished > 0 ? " (" + g.unfinished + " unfinished segment" + (g.unfinished == 1 ? "" : "s") + " left out)" : "");
 	}
 	lines[count(lines)] = "store: made " + made + " items at A Demonic Store, listed " + listed + " copies";
 	return lines;
@@ -223,8 +256,9 @@ void smmDCPnlReport(string sessionLog) {
 	foreach task, g in garbo foreach name in g.items {
 		if (itemValues contains name) continue;
 		item it = name.to_item();
-		if (it != $item[none] && it.name.to_lower_case() == name.to_lower_case())
-			itemValues[name] = max(it.tradeable ? historical_price(it) : 0, autosell_price(it)).to_float();
+		if (it == $item[none] || it.name.to_lower_case() != name.to_lower_case()) continue;
+		int value = max(it.tradeable ? historical_price(it) : 0, autosell_price(it));
+		if (value > 0) itemValues[name] = value.to_float(); // no price: reported as unvalued, never as 0
 	}
 	string [int] lines = smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues,
 		smmDCPnlCounter("_smm.daily.crimboMade."), smmDCPnlCounter("_smm.daily.crimboListed."));
