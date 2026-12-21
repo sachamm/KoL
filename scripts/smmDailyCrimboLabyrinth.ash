@@ -825,11 +825,12 @@ boolean smmDCLMapDownNow() {
 void smmDCLPreGarboMap(string who) {
 	string epoch = smmDEpoch();
 	if (smmDGet("_smm.crimbo.mapAttemptEpoch") == epoch) return;
-	smmDSet("_smm.crimbo.mapAttemptEpoch", epoch);
 	boolean eventDay = smmDCLEventDayNow();
-	if (smmDCLRefreshMapTries(who, smmDCLMapTriesFrom(eventDay))) return;
-	if (!eventDay) return;
-	smmDSet(kSmmDCLMapDownKey, epoch);
+	boolean loaded = smmDCLRefreshMapTries(who, smmDCLMapTriesFrom(eventDay));
+	// marked only once the tries are over (pre-review): a run interrupted mid-fetch tries again
+	if (!loaded && eventDay) smmDSet(kSmmDCLMapDownKey, epoch);
+	smmDSet("_smm.crimbo.mapAttemptEpoch", epoch);
+	if (loaded || !eventDay) return;
 	smmDLog(who, "NOTE", "Crimbo event day but the labyrinth map is down after " + smmDCLMapTriesFrom(true)
 		+ " tries: garbo runs nobarf and leaves the turns; crimbo.labyrinth and garbo.final try the map again");
 }

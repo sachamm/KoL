@@ -1839,6 +1839,8 @@ void smmDTReportSteps() {
 	smmDCPnlReport(todaysLog);
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
+ // plan 1.6: the runner's second pass needs this session's close to have reported INCOMPLETE
+ set_property("_smm.daily.lastResult", open == "" ? "COMPLETE" : "INCOMPLETE");
  print("SMM_DAILY_RESULT " + (open == "" ? "COMPLETE" : "INCOMPLETE: " + open), open == "" ? "green" : "red");
 }
 
