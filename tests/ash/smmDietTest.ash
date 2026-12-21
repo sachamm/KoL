@@ -2097,8 +2097,14 @@ void main() {
 	check(smmDietStoreRowOkFrom("deviled ham", 1, 10) && !smmDietStoreRowOkFrom("chicken vapor", 1, 10)
 		&& !smmDietStoreRowOkFrom("familiar shackle", 1, 100) && !smmDietStoreRowOkFrom("torment jacks", 1, 1) && !smmDietStoreRowOkFrom("deviled ham", 2, 10),
 		"the diet buys only 10-gem store rows, never chicken vapor");
-	smmDietParseStorePrices("1:5000:3,x:1:1,2:0:4,3:9999999999:1");
-	check(count(smmDietStorePrice) == 1 && smmDietStorePrice[to_item(1)] == 5000 && smmDietStoreMax[to_item(1)] == 3, "storeprice parses id:price:max and drops junk");
+	smmDietParseStorePrices("1:5000:3:20,x:1:1:0,2:0:4:0,3:9999999999:1:0,4:5000:1,5:5000:1:-1", true);
+	check(count(smmDietStorePrice) == 1 && smmDietStorePrice[to_item(1)] == 5000 && smmDietStoreMax[to_item(1)] == 3 && smmDietStoreKeep[to_item(1)] == 20,
+		"storeprice parses id:price:max:keep and drops junk");
+	smmDietParseStorePrices("1:5000:3:20", false);
+	check(count(smmDietStorePrice) == 0, "crimboDietGems off: storeprice is ignored, whoever passes it");
+	check(smmDietStoreAffordableFrom(35, 12, 10) == 2 && smmDietStoreAffordableFrom(25, 20, 10) == 0 && smmDietStoreAffordableFrom(5, 30, 10) == 0,
+		"the gems in hand above keep bound the copies (an inflated max or a changed inventory cannot spend reserves)");
+	smmDietParseStorePrices("1:5000:3:0", true);
 	check(smmDietStoreBuy(to_item(1), 1) == 0 && !smmDietStoreAcquire(to_item(1), 99), "no store (offline): nothing is bought, never from the mall");
 	smmDietParseStorePrices("");
 	check(count(smmDietStorePrice) == 0, "no storeprice: no store rows");

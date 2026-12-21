@@ -535,26 +535,43 @@ record SmmDietPrice {
 
 SmmDietPrice [item] smmDietPriceCache;
 
-// Crimbo 2026 (#390 3.1): smmdaily passes storeprice=<id>:<price>:<max>,...
+// Crimbo 2026 (#390 3.1): smmdaily passes storeprice=<id>:<price>:<max>:<keep>,...
 // while smm.daily.crimboDietGems is on. Those items (A Demonic Store's 10-gem
 // consumables) are planned at their gem cost, at most max copies beyond the
-// spare ones, and bought only at the store with spare gems, never the mall.
+// spare ones, and bought only at the store with spare gems, never the mall,
+// never leaving fewer than keep of the gem (smmdaily's reserves). Ignored
+// when the switch is off, whoever passes it.
 int [item] smmDietStorePrice;
 int [item] smmDietStoreMax;
-void smmDietParseStorePrices(string raw) {
+int [item] smmDietStoreKeep;
+void smmDietParseStorePrices(string raw, boolean switchOn) {
 	clear(smmDietStorePrice);
 	clear(smmDietStoreMax);
+	clear(smmDietStoreKeep);
+	if (!switchOn) return;
 	foreach i, entry in split_string(raw, ",") {
 		string [int] f = split_string(entry, ":");
-		if (count(f) != 3 || !is_integer(f[0]) || !is_integer(f[1]) || !is_integer(f[2])) continue;
-		if (length(f[1]) >= 10 || length(f[2]) >= 6) continue;
+		if (count(f) != 4) continue;
+		boolean ok = true;
+		foreach j, x in f if (!is_integer(x) || length(x) >= 10) ok = false;
+		if (!ok || length(f[2]) >= 6) continue;
 		item it = to_item(f[0].to_int());
 		int price = f[1].to_int();
 		int most = f[2].to_int();
-		if (it == $item[none] || price <= 0 || most <= 0) continue;
+		int keep = f[3].to_int();
+		if (it == $item[none] || price <= 0 || most <= 0 || keep < 0) continue;
 		smmDietStorePrice[it] = price;
 		smmDietStoreMax[it] = most;
+		smmDietStoreKeep[it] = keep;
 	}
+}
+void smmDietParseStorePrices(string raw) {
+	smmDietParseStorePrices(raw, get_property("smm.daily.crimboDietGems") == "true");
+}
+
+// Copies the gems in hand allow, keeping keep of them.
+int smmDietStoreAffordableFrom(int gemsHeld, int keep, int per) {
+	return per <= 0 ? 0 : max(0, gemsHeld - max(0, keep)) / per;
 }
 
 // The only rows the diet may buy at A Demonic Store: one currency, 10 of it
@@ -565,8 +582,8 @@ boolean smmDietStoreRowOkFrom(string name, int currencyKinds, int currencyQty) {
 
 // Buys qty more copies of a store row at A Demonic Store, checked again at the
 // counter: the row must pass smmDietStoreRowOkFrom, and it takes at most what
-// is left of its max (smmdaily's spare gems above every reserve) and the gems
-// in inventory. The number made. Nothing is bought from the mall.
+// is left of its max and what the gems in hand allow above keep (smmdaily's
+// reserves, checked again here). The number made. Nothing is bought from the mall.
 int smmDietStoreBuy(item it, int qty) {
 	if (qty <= 0 || !(smmDietStorePrice contains it) || get_property("smm.daily.buyFence") != "") return 0;
 	coinmaster store = "A Demonic Store".to_coinmaster();
@@ -582,7 +599,7 @@ int smmDietStoreBuy(item it, int qty) {
 		print("Refused " + it + " at A Demonic Store: not a 10-gem store row the diet may buy.", "orange");
 		return 0;
 	}
-	int want = min(qty, min(max(0, smmDietStoreMax[it]), item_amount(gem) / per));
+	int want = min(qty, min(max(0, smmDietStoreMax[it]), smmDietStoreAffordableFrom(item_amount(gem), smmDietStoreKeep[it], per)));
 	if (want <= 0) return 0;
 	int totalBefore = smmDietTotalOwnedCopies(it);
 	int before = item_amount(it);

@@ -182,6 +182,22 @@ void main() {
 	check(count(mixed) == 2 && mixed[0] == 10000 && mixed[1] == 8000 && mixS.k == 2 && near(mixS.outside, 8000),
 		"the non-pile cap: one vein and the pile, O = 8k (the executor can do both)");
 	check(count(smmDCSRankedFrom(mixP, mixG, mixV, rv, rc, 10, 0)) == 1, "no non-pile turns left: piles only");
+	// the executor's vein threshold: 1 non-pile turn, a 9k vein and a 50k room -> the vein waits for the room
+	float [int] thV; float [int] thR; int [int] thC;
+	thV[0] = 9000; thR[0] = 50000; thC[0] = 3;
+	check(near(smmDCSOtherThresholdFrom(thV, thR, thC, 1), 50000), "one non-pile turn: only the 50k room passes, not the 9k vein");
+	check(near(smmDCSOtherThresholdFrom(thV, thR, thC, 4), 0), "enough non-pile turns for all: no threshold");
+	check(smmDCSOtherThresholdFrom(thV, thR, thC, 0) > 100000000.0, "no non-pile turn: no vein");
+	thV[1] = 60000;
+	check(near(smmDCSOtherThresholdFrom(thV, thR, thC, 2), 50000), "two turns: the 60k vein and a 50k room, not the 9k vein");
+	// an explicit crimboStopValue: the split, X and X5 count only what the executor takes
+	float [int] ov;
+	ov[0] = 20000; ov[1] = 9000; ov[2] = 9000; ov[3] = 9000; ov[4] = 9000; ov[5] = 9000; ov[6] = -500;
+	float [int] ovAt = smmDCSRankedAtLeastFrom(ov, smmDCSExplicitMinFrom("10000"));
+	check(count(ovAt) == 1 && near(smmDCSExtraValueFrom(ovAt, 1, 4500, 0, 0, 5), 4500),
+		"crimboStopValue 10k: the five 9k actions are not counted, X5 = 4.5k (not 9k)");
+	check(count(smmDCSRankedAtLeastFrom(ov, smmDCSExplicitMinFrom(""))) == 6 && smmDCSExplicitMinFrom("x") == 0,
+		"no explicit stop value: only the negative action is left out");
 
 	// shadow-priced piles: the biggest pile of an element takes the Museum's copies
 	SmmDCLPile [int] piles;
@@ -236,11 +252,11 @@ void main() {
 	check(count(many) == 2 && !(many contains "a") && (many contains "c"), "then the oldest multi-day entries: the bound holds");
 
 	// --- 3.1 and 3.4 --------------------------------------------------------
-	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 35) == "10001:10000:3", "Lacryma at 10 emeralds x P(e): 3 copies from 35 spare gems");
-	check(smmDCSDietStoreEntryFrom(10001, 10, 3500.0, 29997, 35) == "", "no store row when the mall is cheaper");
-	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 9) == "", "no store row without 10 spare gems");
-	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 0, 10) == "10001:10000:1", "no mall price: the store row still counts");
-	check(smmDCSDietStoreEntryFrom(10001, 10, 0.0, 29997, 50) == "", "an unpriced gem is not spent");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 35, 12) == "10001:10000:3:12", "Lacryma at 10 emeralds x P(e): 3 copies from 35 spare gems, 12 kept");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 3500.0, 29997, 35, 0) == "", "no store row when the mall is cheaper");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 9, 0) == "", "no store row without 10 spare gems");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 0, 10, -3) == "10001:10000:1:0", "no mall price: the store row still counts");
+	check(smmDCSDietStoreEntryFrom(10001, 10, 0.0, 29997, 50, 0) == "", "an unpriced gem is not spent");
 	check(smmDCSGemsForMarketFrom(25, true, true, 10) == 15 && smmDCSGemsForMarketFrom(8, true, true, 10) == 0
 		&& smmDCSGemsForMarketFrom(25, true, false, 10) == 25 && smmDCSGemsForMarketFrom(25, false, true, 10) == 25,
 		"tomorrow's 10 vapor rubies are never listed or spent; other gems are not held");

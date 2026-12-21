@@ -341,6 +341,40 @@ float [int] smmDCSRankedFrom(float [int] pileValues, boolean [int] pileGiant, fl
 	return out;
 }
 
+// The least an action must be worth for the executor to take it whatever O
+// is: 0, or an explicit crimboStopValue (smmDCSFloorOverrideFrom's input).
+float smmDCSExplicitMinFrom(string stopValueRaw) {
+	if (!is_integer(stopValueRaw) || length(stopValueRaw) >= 10) return 0.0;
+	return max(0, stopValueRaw.to_int()).to_float();
+}
+
+// The ranked values the executor will take (>= minValue), best first: the
+// split, X and X5 are solved on these only.
+float [int] smmDCSRankedAtLeastFrom(float [int] ranked, float minValue) {
+	float [int] out;
+	foreach i, v in ranked if (v >= minValue) out[count(out)] = v;
+	return out;
+}
+
+// The executor mines veins before rooms. With more vein and room turns worth
+// taking than the non-pile budget (otherCap) allows, a vein is mined only if
+// it is among the best otherCap of them: this returns the otherCap-th best
+// value (0 when the budget is not binding), so a cheaper vein never takes the
+// turn of a better room.
+float smmDCSOtherThresholdFrom(float [int] veinValues, float [int] roomValues, int [int] roomCaps, int otherCap) {
+	int cap = max(0, otherCap);
+	float [int] other;
+	foreach i, v in veinValues if (v >= 0.0) other[count(other)] = v;
+	foreach i, v in roomValues {
+		int c = min(cap + 1, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
+		for (int j = 0; j < c; j++) other[count(other)] = v;
+	}
+	if (count(other) <= cap) return 0.0;
+	if (cap == 0) return 1000000000.0; // no non-pile turn left
+	float [int] sorted = smmDCSSortedDesc(other);
+	return sorted[cap - 1];
+}
+
 // ---------------------------------------------------------------------------
 // 2.1's potion test
 
@@ -385,15 +419,17 @@ boolean smmDCSPotionAffordableFrom(int price, int spentToday, int dailyCap) {
 // ---------------------------------------------------------------------------
 // 3.1: A Demonic Store's 10-gem consumables at gem cost
 
-// "id:price:max" for the diet, "" when the store does not make it cheaper than
-// the mall or no gems are spare: price = gemCount x P(e), max = spare / gemCount.
-string smmDCSDietStoreEntryFrom(int itemId, int gemCount, float gemPrice, int mallPrice, int spareGems) {
+// "id:price:max:keep" for the diet, "" when the store does not make it cheaper
+// than the mall or no gems are spare: price = gemCount x P(e), max = spare /
+// gemCount, keep = the gems held back now (the reserves and the Museum's),
+// which the diet checks again at the store.
+string smmDCSDietStoreEntryFrom(int itemId, int gemCount, float gemPrice, int mallPrice, int spareGems, int keepGems) {
 	if (itemId <= 0 || gemCount <= 0 || gemPrice <= 0.0) return "";
 	int copies = max(0, spareGems) / gemCount;
 	if (copies <= 0) return "";
 	int price = max(1, ceil(gemCount * gemPrice));
 	if (mallPrice > 0 && price >= mallPrice) return "";
-	return itemId + ":" + price + ":" + copies;
+	return itemId + ":" + price + ":" + copies + ":" + max(0, keepGems);
 }
 
 // 3.4: gems the store may list or the shop spend: tomorrow's 10 vapor rubies stay.
