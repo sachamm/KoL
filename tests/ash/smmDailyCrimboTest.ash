@@ -1124,7 +1124,119 @@ void main() {
 	check(smmDHookDeferredAfter == "smmDTDeferredAfter" && smmDHookProtectedTurns == "smmDTDeferredProtectedTurns", "the task table installs the Crimbo order hooks");
 	testProtectedIntegrated();
 	testZeroNeedIntegrated();
+
+	// Kill switches (plan 1.7, #391)
+	smmDTestMode = true;
 	clear(smmDTestProps);
+	check(count(kSmmDSwitches) == 8, "eight kill switches");
+	foreach i, name in kSmmDSwitches check(smmDSettings contains name, name + " is a declared setting");
+	foreach name in $strings[crimboSpendDown, crimboGrid, crimboVaporDeferred]
+		check(smmDSwitchOn(name), name + " (merged with #385-387) stays on by default");
+	foreach name in $strings[crimboResistBoost, crimboTurnSplit, crimboDietGems, crimboStorePricing, crimboArbitrage]
+		check(!smmDSwitchOn(name), name + " ships off");
+	smmDTestProps["smm.daily.crimboTurnSplit"] = "true";
+	check(smmDSwitchOn("crimboTurnSplit"), "exactly true switches a path on");
+	smmDTestProps["smm.daily.crimboTurnSplit"] = "True";
+	check(!smmDSwitchOn("crimboTurnSplit"), "anything but exactly true is off");
+	smmDTestProps["smm.daily.crimboGrid"] = "false";
+	smmDTestProps["smm.daily.crimboSpendDown"] = "false";
+	check(smmDCDietValuationArgs("execute", 50, 0, 0) == "" && smmDCDietValuationArgs("finish pgtier=finish", 50, 0, 0) == "",
+		"crimboGrid off: the diet gets no Crimbo valuation args");
+	check(!smmDCLSpendDownEligible() && !smmDCLDietValuationEligible(), "crimboSpendDown off: no labyrinth spend-down (and so no curve)");
+	check(!contains_text(smmDTDietRunFor("execute", false), "curve="), "the plain diet command carries no curve");
+	clear(smmDTestProps);
+
+	// Grid fallback (plan 1.7): only a grid failure of a curve plan is planned again
+	check(smmDTDietGridFallbackFrom("failed:grid_no_valid_candidate", "ash diet.ash execute curve=1:5000"), "a grid failure with a curve falls back");
+	check(!smmDTDietGridFallbackFrom("failed:grid_no_valid_candidate", "ash diet.ash execute"), "no curve: nothing to fall back from (no loop)");
+	check(!smmDTDietGridFallbackFrom("failed:over_budget", "ash diet.ash execute curve=1:5000"), "another failure is not retried");
+	check(!smmDTDietGridFallbackFrom("ok", "ash diet.ash execute curve=1:5000"), "success is not retried");
+
+	// One deferred-vapor reader (plan 5.4a): the four retry paths share it
+	check(smmDCVaporDeferredEpochFrom(true, "e1") == "e1" && smmDCVaporDeferredEpochFrom(false, "e1") == "",
+		"crimboVaporDeferred off hides a deferral recorded earlier today");
+	check(smmDCVaporDeferredPendingFrom("e1", "", "e1", false), "deferred today, not tried, no vapor used: retry open");
+	check(!smmDCVaporDeferredPendingFrom("e0", "", "e1", false), "yesterday's deferral is closed");
+	check(!smmDCVaporDeferredPendingFrom("e1", "e1", "e1", false), "one retry a day");
+	check(!smmDCVaporDeferredPendingFrom("e1", "", "e1", true), "a vapor already used closes it");
+	check(!smmDCVaporDeferredPendingFrom("", "", "", false), "no epoch, no retry");
+	smmDTestProps[kSmmDCVaporDeferredKey] = smmDEpoch();
+	boolean openWithSwitch = smmDCVaporDeferredEpochNow() == smmDEpoch();
+	smmDTestProps["smm.daily.crimboVaporDeferred"] = "false";
+	check(openWithSwitch && smmDCVaporDeferredEpochNow() == "" && !smmDCVaporDeferredPendingNow(smmDEpoch()),
+		"the live reader follows the switch");
+	clear(smmDTestProps);
+
+	// Map failure on an event day (plan 1.3), with injected map failures (plan 5.4d)
+	check(smmDCLMapTriesFrom(true) == 3 && smmDCLMapTriesFrom(false) == 1, "3 map tries before garbo on an event day, 1 otherwise");
+	check(smmDCLMapDownFrom("e1", "e1", false) && !smmDCLMapDownFrom("e1", "e1", true) && !smmDCLMapDownFrom("e0", "e1", false)
+		&& !smmDCLMapDownFrom("", "", false), "the map is down only today and only until it loads");
+	check(smmDCLMapHoldFrom(true, true, true, "true", "", true), "map down, labyrinth wanted: garbo holds Barf");
+	check(!smmDCLMapHoldFrom(true, true, true, "false", "", true) && !smmDCLMapHoldFrom(true, true, true, "true", "stopped", true)
+		&& !smmDCLMapHoldFrom(false, true, true, "true", "", true) && !smmDCLMapHoldFrom(true, true, false, "true", "", true)
+		&& !smmDCLMapHoldFrom(true, false, true, "true", "", true) && !smmDCLMapHoldFrom(true, true, true, "true", "", false),
+		"no hold when the labyrinth is refused, stopped, off, done, unknown, or the map is up");
+	string mapTestJournal = smmDJournalOverride;
+	string mapTestEpoch = smmDTestEpoch;
+	boolean mapTestLoaded = smmDCLMapLoaded;
+	try {
+		smmDTestMode = true;
+		smmDJournalOverride = "smm-daily-crimbo-map-test.txt";
+		smmDTestEpoch = "20991221:0:999";
+		smmDJournalLoaded = false;
+		smmDJournalEpoch = "";
+		clear(smmDJournal);
+		map_to_file(smmDJournal, smmDJournalOverride);
+		map_to_file(smmDJournal, smmDJournalArchiveFile(smmDTestEpoch));
+		string ep = smmDTestEpoch;
+
+		// an event day whose map stays down through 3 tries
+		clear(smmDTestProps);
+		smmDCLMapLoaded = false;
+		smmDTestProps["_smm.test.crimboEventDay"] = "true";
+		smmDCLTestMapFailures = 99;
+		smmDCLTestMapCalls = 0;
+		smmDCLPreGarboMap("ask.crimbo");
+		check(smmDCLTestMapCalls == 3 && smmDGet(kSmmDCLMapDownKey) == ep && smmDCLMapDownNow(), "event day: 3 tries, then the map is recorded down");
+		smmDCLPreGarboMap("garbo");
+		check(smmDCLTestMapCalls == 3, "garbo does not try again after ask.crimbo's tries the same day");
+		check(!smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey) && smmDCLTestMapCalls == 4, "garbo.final tries once more");
+		check(!smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey) && smmDCLTestMapCalls == 4, "and only once");
+		check(!smmDCLMapRetryOnce("crimbo.labyrinth", kSmmDCLMapLabRetryKey) && smmDCLTestMapCalls == 5, "crimbo.labyrinth has its own retry");
+		check(smmDCLDone(), "a labyrinth whose map retry failed is done for now (no failure): garbo.final spends the turns");
+		// the map comes back at the labyrinth's retry
+		smmDTestProps[kSmmDCLMapLabRetryKey] = "";
+		smmDCLTestMapFailures = 0;
+		check(smmDCLMapRetryOnce("crimbo.labyrinth", kSmmDCLMapLabRetryKey) && smmDCLTestMapCalls == 6 && !smmDCLMapDownNow(),
+			"a map that comes back ends the hold");
+		check(!smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey) && smmDCLTestMapCalls == 6, "no retry once the map is up");
+
+		// an event day where the third try loads
+		clear(smmDTestProps);
+		smmDCLMapLoaded = false;
+		smmDTestProps["_smm.test.crimboEventDay"] = "true";
+		smmDCLTestMapFailures = 2;
+		smmDCLTestMapCalls = 0;
+		smmDCLPreGarboMap("ask.crimbo");
+		check(smmDCLTestMapCalls == 3 && smmDGet(kSmmDCLMapDownKey) == "" && smmDCLHasLiveMap(), "event day: the third try loads the map");
+
+		// not an event day: one try and no hold (yesterday's map alone is not an event day)
+		clear(smmDTestProps);
+		smmDCLMapLoaded = false;
+		smmDCLTestMapFailures = 99;
+		smmDCLTestMapCalls = 0;
+		smmDCLPreGarboMap("ask.crimbo");
+		check(smmDCLTestMapCalls == 1 && smmDGet(kSmmDCLMapDownKey) == "" && !smmDCLMapDownNow(), "no event day: one try, nothing held");
+	} finally {
+		smmDCLTestMapFailures = -1;
+		smmDCLMapLoaded = mapTestLoaded;
+		smmDJournalOverride = mapTestJournal;
+		smmDTestEpoch = mapTestEpoch;
+		smmDJournalLoaded = false;
+		smmDJournalEpoch = "";
+		clear(smmDJournal);
+		clear(smmDTestProps);
+	}
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboTest: " + failures + " of " + checks);

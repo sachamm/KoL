@@ -52,6 +52,11 @@ param(
   [switch] $SkipJarUpdate,
   [switch] $SkipGitUpdate,
   [switch] $NoLogin,
+  # Plan 1.9: the 09:00 catch-up run. It does nothing (no lease, no status, no login) once
+  # a run since the last rollover reported a complete day.
+  [switch] $CatchUp,
+  # Plan 1.6: a relaunch needs rollover more than this + 60 minutes away (smm.daily.rolloverBufferMin).
+  [int] $RolloverBufferMinutes = 10,
   # gCLI commands run right after login, before smmdaily (e.g. 'set smm.daily.garboAutoConfirm = true').
   [string[]] $AfterLoginCommands = @()
 )
@@ -61,6 +66,7 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 . (Join-Path $PSScriptRoot 'KolDailyPreflight.ps1')
+. (Join-Path $PSScriptRoot 'KolDailyRecovery.ps1')
 if ([string]::IsNullOrWhiteSpace($AccountLockRoot)) { $AccountLockRoot = Join-Path (Split-Path $BackupRoot) 'account-locks' }
 # A network root is refused before GetFullPath, which can look a short name up on a share.
 if (Test-KolDailyNetworkPath $MafiaRoot) { throw "Refusing network path $MafiaRoot" }
@@ -72,6 +78,10 @@ if ($NoLogin) { $SkipJarUpdate = $true; $SkipGitUpdate = $true }
 
 $stamp   = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logDir  = Join-Path $MafiaRoot 'runlogs\daily'
+if ($CatchUp -and -not $NoLogin -and -not (Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir) ([datetime]::UtcNow))) {
+  Write-Output 'KoL daily catch-up: a run since the last rollover completed the day; nothing to do.'
+  exit 0
+}
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $stamp = $stamp + '-' + $runId.Substring(0,8) + $(if ($NoLogin) { '-nologin' } else { '' })
 $logFile = Join-Path $logDir "daily-$stamp.log"
@@ -85,9 +95,10 @@ $status = [ordered]@{
   closedProcesses = 0; movedStaleScripts = @(); mafiaExitCode = $null; timedOut = $false
   loggedIn = $false; errors = @(); warnings = @(); smmdailyLines = @()
   compileCheck = $null
-  requestedRoot = $requestedRoot; canonicalRoot = $MafiaRoot; localDirectory = $null; preflight = $null
+  requestedRoot = $requestedRoot; canonicalRoot = $MafiaRoot; localDirectory = $null; preflight = $null; loginChoice = $null
   runId = $runId; evidenceFile = $evidenceFile; sourceDigest = $null; sourceStable = $null; candidateForLiveReview = $false
   customLoginCommands = ($AfterLoginCommands.Count -gt 0)
+  dayResult = $null; secondPass = $false; relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; alert = $null
 }
 
 function Write-Log([string] $msg, [string] $level = 'INFO') {
@@ -360,32 +371,82 @@ try {
       $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.runnerAuditEpoch", today_to_string() + ":" + my_ascensions() + ":" + my_id());' }),
       (New-KolDailyBoundaryCommand $runId 'START'),
       'ash print("DAILY-RUNNER: logged in as " + my_name() + ", day " + today_to_string() + ", rollover in " + (rollover() - now_to_int() / 1000) / 60 + " min");'
+      # Plan 1.5: a choice page at login is reported distinctly; smmdaily run walks away from the
+      # known ones (1328, 1646-1659) itself and refuses to start in any other.
+      'ash if (handling_choice()) print("DAILY-RUNNER: redirected to a choice page at login (choice " + last_choice() + ")");'
       # An open Combat Lover's Locket screen (choice 1463) left from manual play makes smmdaily refuse to start;
       # it costs nothing to walk away from, so leave it. Any other open fight or choice is left for Sacha.
       'ash if (handling_choice() && last_choice() == 1463) { visit_url("main.php"); print("DAILY-RUNNER: left the open locket screen; handling_choice=" + handling_choice()); }'
     ) + $AfterLoginCommands + @(
       $smm
-    ) + $resumeCommands + $rolloverDressupCommands + @(
+    ) + $resumeCommands + $(if ($Mode -eq 'Run') {
+      # Plan 1.6: one more pass in this session when the first ended INCOMPLETE with no
+      # halt kind, no financial hold and nothing open (KolDailyRecovery.ps1).
+      @((New-KolDailySecondPassCommand $runId), 'else; ash print("SMM_DAILY_COMMAND_FAILED: the second pass aborted");')
+    } else { @() }) + $rolloverDressupCommands + @(
       $(if ($Mode -eq 'Run') { New-KolDailyAuditCommand }),
       'smmdaily status',
       'smmdaily journal 40',
       (New-KolDailyBoundaryCommand $runId 'END'),
       'ash print("DAILY-RUNNER: finished; adventures " + my_adventures() + ", meat " + my_meat() + ", inebriety " + my_inebriety() + "/" + inebriety_limit());'
     )
-    $r = Invoke-MafiaCli 'run' $cmds $RunTimeoutMinutes
-    Add-Content $logFile "----- KoLmafia output -----`r`n$($r.Text)`r`n---------------------------" -Encoding utf8
-    if (Test-Path $r.Err) { $errText = Get-Content $r.Err -Raw; if ($errText) { Add-Content $logFile "----- stderr -----`r`n$errText" -Encoding utf8 } }
+    # One KoLmafia process: its output, and what it found, without writing them
+    # into the status yet (a relaunch decides whether they stay errors).
+    function Invoke-DailyAttempt([string] $name) {
+      $r = Invoke-MafiaCli $name $cmds $RunTimeoutMinutes
+      Add-Content $logFile "----- KoLmafia output ($name) -----`r`n$($r.Text)`r`n---------------------------" -Encoding utf8
+      $findings = @()
+      if (Test-Path $r.Err) { $errText = Get-Content $r.Err -Raw; if ($errText) { Add-Content $logFile "----- stderr ($name) -----`r`n$errText" -Encoding utf8
+        foreach ($line in ($errText -split "\r?\n")) { if (Test-KolDailyProblemLine $line) { $findings += "[stderr] $($line.Trim())" } } } }
+      if ($r.TimedOut -or $r.ExitCode -ne 0) { $findings += 'KoLmafia did not exit successfully.' }
+      $lines = [string]$r.Text -split "\r?\n"
+      for ($i = 0; $i -lt $lines.Count; $i++) {
+        if (-not (Test-KolDailyProblemLine $lines[$i])) { continue }
+        # A first pass's INCOMPLETE that the second pass completed is a warning (plan 1.6).
+        if (Test-KolDailySupersededResult $r.Text $i) { Write-Log "The first pass ended incomplete and the second pass completed the day: $($lines[$i].Trim())" 'WARN' }
+        else { $findings += "[$name] $($lines[$i].Trim())" }
+      }
+      $loggedIn = $r.Text -match 'DAILY-RUNNER: logged in as'
+      if (-not $loggedIn) { $findings += "Did not log in as $Username (saved password missing or rejected, or the server was down)." }
+      elseif ($r.Text -notmatch 'DAILY-RUNNER: finished') { $findings += 'The run stopped before its last step (smmdaily aborted or KoLmafia exited early).' }
+      [pscustomobject]@{ R = $r; Findings = $findings; LoggedIn = $loggedIn
+                         Ended = ($r.Text -match ('(?m)^[\t >]*SMM_DAILY_BOUNDARY ' + $runId + ' END ')) }
+    }
+    $attempt = Invoke-DailyAttempt 'run'
+    # Plan 1.6: relaunch once in a new process after an idle-timeout kill, a failed
+    # login or an exit without the END boundary, while rollover is far enough away.
+    $decision = Get-KolDailyRelaunchDecision -LoggedIn $attempt.LoggedIn -TimedOut $attempt.R.TimedOut -BoundaryEnded $attempt.Ended `
+      -HaltKinds (Get-KolDailyHaltKinds $attempt.R.Text) -MinutesToRollover (Get-KolDailyMinutesToRollover ([datetime]::UtcNow)) `
+      -BufferMinutes $RolloverBufferMinutes -AlreadyRelaunched $false -Mode $Mode
+    if ($decision.Relaunch) {
+      Write-Log "Relaunching KoLmafia once in a new process: $($decision.Reason)." 'WARN'
+      $status.relaunch = $decision.Reason
+      $first = $attempt
+      $relaunchOk = $true
+      try { Stop-Mafia } catch { $relaunchOk = $false; Write-Log "No relaunch: $_" 'ERROR' }
+      if ($relaunchOk) {
+        $attempt = Invoke-DailyAttempt 'relaunch'
+        # A relaunch that hangs or fails at login alerts and is not retried again.
+        if (-not $attempt.LoggedIn) { $status.relaunchHungAtLogin = $true; Write-Log 'The relaunch did not get past login; it is not retried again.' 'ERROR' }
+        $recovered = (Get-KolDailyDayResult $attempt.R.Text) -eq 'COMPLETE'
+        foreach ($f in $first.Findings) { Write-Log "First attempt: $f" $(if ($recovered) { 'WARN' } else { 'ERROR' }) }
+      } else { foreach ($f in $first.Findings) { $status.errors += $f } }
+    } elseif ($decision.Reason) {
+      $status.relaunchSkipped = $decision.Why
+      Write-Log "No relaunch after '$($decision.Reason)': $($decision.Why)." 'WARN'
+    }
+    $r = $attempt.R
+    foreach ($f in $attempt.Findings) { $status.errors += $f }
     $status.mafiaExitCode = $r.ExitCode
     $status.timedOut = $r.TimedOut
-    if ($r.TimedOut -or $r.ExitCode -ne 0) { Write-Log 'KoLmafia did not exit successfully.' 'ERROR' }
-    $status.loggedIn = $r.Text -match 'DAILY-RUNNER: logged in as'
+    $status.loggedIn = $attempt.LoggedIn
     $status.smmdailyLines = @(($r.Text -split "`r?`n") | Where-Object { $_ -match '^(smmDaily|DAILY-RUNNER)' } | Select-Object -Last 60)
-
-    Find-Problems $r.Text 'run'
-    if (Test-Path $r.Err) { Find-Problems (Get-Content $r.Err -Raw) 'stderr' }
+    $status.dayResult = Get-KolDailyDayResult $r.Text
+    $status.secondPass = $r.Text -match '(?m)^[\t >]*DAILY-RUNNER: second pass\s*$'
+    foreach ($pw in (Get-KolDailyPriceAuditWarnings $r.Text)) { Write-Log "Price audit warning (the day can still finish): $pw" 'WARN' }
     foreach ($io in (Get-KolDailyHaltIoDetails $r.Text $MafiaRoot)) { Write-Log $io 'ERROR' }
-    if (-not $status.loggedIn) { Write-Log "Did not log in as $Username (saved password missing or rejected, or the server was down)." 'ERROR' }
-    elseif ($r.Text -notmatch 'DAILY-RUNNER: finished') { Write-Log "The run stopped before its last step (smmdaily aborted or KoLmafia exited early)." 'ERROR' }
+    $loginChoice = [regex]::Match($r.Text, '(?m)^>?\s*DAILY-RUNNER: redirected to a choice page at login \(choice ([0-9]+)\)')
+    if ($loginChoice.Success) { $status.loginChoice = [int]$loginChoice.Groups[1].Value; Write-Log "Login was redirected to a choice page (choice $($status.loginChoice)); smmdaily leaves only the known ones (1328, 1646-1659, and the runner the locket's 1463)." 'WARN' }
   }
 }
 catch {
@@ -415,6 +476,12 @@ finally {
    catch { $status.candidateForLiveReview = $false; Write-Log "Could not persist final run evidence: $_" 'ERROR' }
   }
   $status.result = if ($status.errors.Count) { 'error' } elseif ($status.warnings.Count) { 'warning' } else { 'ok' }
+  # Plan 1.6: push/toast on result=error (alert-latest.txt always; a toast where a desktop
+  # session can show one; a push only when KOL_DAILY_ALERT_URL is set).
+  if ($status.result -eq 'error' -and -not $NoLogin) {
+   try { $status.alert = @(Send-KolDailyAlert 'KoL daily: error' (New-KolDailyAlertMessage $status.result $status.errors $logFile) $logDir) }
+   catch { $status.alert = @("failed: $_") }
+  }
   Write-Log "Daily runner finished: $($status.result) ($($status.errors.Count) error lines, $($status.warnings.Count) warnings)."
   Save-Status
   # Keep 60 days of runner logs.

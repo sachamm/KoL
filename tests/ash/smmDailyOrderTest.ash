@@ -22,7 +22,12 @@ int protectedTurns;
 void note(string id) { order += (order == "" ? "" : " ") + id; if (stopAfter == id) smmDStopRun = "stub stop"; }
 void stubOpen() { note("open"); }
 void stubFree() { note("free"); }
-void stubGrind() { note("grind"); }
+int openChoice;               // a choice the grind stub leaves open (plan 1.5)
+string [int] openOptions;
+void stubGrind() {
+	note("grind");
+	if (openChoice > 0) { smmDTestInEncounter = true; smmDTestChoice = openChoice; smmDTestChoiceOptions = openOptions; }
+}
 void stubComp() { note("comp"); }
 void stubForced() { note("forced"); }
 void stubGarbo() { note("garbo"); }
@@ -150,6 +155,58 @@ void testJournalRetry() {
 	check(smmDHaltRank("IO") > smmDHaltRank("INVARIANT"), "an IO halt outranks every other halt");
 }
 
+string takenText() { string s = ""; foreach i, o in smmDTestChoiceTaken s += (s == "" ? "" : " ") + o; return s; }
+
+void freshChoice(int choice, string [int] options) {
+	fresh();
+	crimboDay = false;
+	openChoice = choice;
+	clear(openOptions);
+	foreach o, text in options openOptions[o] = text;
+	clear(smmDTestChoiceTaken);
+	smmDTestInEncounter = false;
+}
+
+// Plan 1.5 (#391): known choices are walked away from; others still stop.
+void testOpenChoice() {
+	check(smmDSafeExitChoice(1328) && smmDSafeExitChoice(1646) && smmDSafeExitChoice(1659), "1328 and 1646-1659 have safe exits");
+	check(!smmDSafeExitChoice(1645) && !smmDSafeExitChoice(1660) && !smmDSafeExitChoice(1463), "other choices have none");
+	check(smmDSafeExitOption(1652, string [int] {1: "Pick them Up", 2: "Walk away"}) == 2, "a labyrinth choice is left by its walk-away option");
+	check(smmDSafeExitOption(1650, string [int] {1: "Fight the thing"}) == -1, "a labyrinth choice with no leaving option has no safe exit");
+	check(smmDSafeExitOption(1328, string [int] {4: "lights", 2: "speakers", 3: "x"}) == 2, "Basement Urges is left by the lowest offered option");
+	check(smmDSafeExitOption(1234, string [int] {1: "Leave"}) == -1, "an unknown choice is never left, even by a Leave option");
+
+	freshChoice(1652, string [int] {1: "Pick them Up", 2: "Walk away"});
+	smmDRun("");
+	same(order, "open free grind comp forced garbo lab final close", "a known choice left open by a task is walked away from and the day goes on");
+	same(takenText(), "2", "it was left by the walk-away option");
+	same(smmDGet(kSmmDHaltKindKey), "", "no halt");
+
+	freshChoice(1234, string [int] {1: "Leave", 2: "Stay"});
+	smmDRun("");
+	same(order, "open free grind", "an unknown choice still stops the run after the task");
+	same(smmDGet(kSmmDHaltKindKey), "INVARIANT", "as an invariant");
+	same(takenText(), "", "and no option is taken");
+
+	freshChoice(0, string [int] {});
+	smmDTestInEncounter = true;
+	smmDTestChoice = 1647;
+	clear(smmDTestChoiceOptions);
+	smmDTestChoiceOptions[1] = "Mine the Vein";
+	smmDTestChoiceOptions[3] = "Leave the vein alone";
+	smmDRun("");
+	same(order, "open free grind comp forced garbo lab final close", "a known choice open at the start is left before the run begins");
+	same(takenText(), "3", "by its leaving option, not by mining");
+	smmDTestInEncounter = false;
+	openChoice = 0;
+
+	string [int] none = smmDCapacityLockLinesFrom(false, "", 5, 15, "", "Stooper");
+	check(count(none) == 0, "status says nothing about the capacity lock when it is not active");
+	string [int] lines = smmDCapacityLockLinesFrom(true, "20261221:3:2771003", 15, 15, "tuxedo shirt", "Stooper");
+	check(count(lines) == 3 && lines[0].contains_text("_smm.diet.capacityLock") && lines[1].contains_text("tuxedo shirt")
+		&& lines[2].contains_text("smmdaily run diet.finish"), "an active capacity lock shows the lock, the worn gear and the recovery command");
+}
+
 void main() {
 	smmDTestMode = true;
 	smmDJournalOverride = "smm-daily-test-order.txt";
@@ -168,6 +225,7 @@ void main() {
 	testLeaveTurns();
 	testHealSoftCritical();
 	testJournalRetry();
+	testOpenChoice();
 	fresh(); // leave an empty test journal behind
 	if (failures == 0) print("PASS smmDailyOrderTest: " + checks + " checks");
 	else print("FAILED smmDailyOrderTest: " + failures + " of " + checks + " checks", "red");

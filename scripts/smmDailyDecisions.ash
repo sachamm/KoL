@@ -58,6 +58,9 @@ void smmDDecBudget() {
 	smmDDecLine("crimboTurns " + smmDCTurns() + ", cap now " + smmDCLCapNow() + ", spent " + smmDCLSpent() + " (piles " + smmDCLPileSpent() + ")"
 		+ ", leave now " + smmDCLLeaveNow() + ", budget now " + smmDCLBudgetNow() + ", veins/rooms budget " + smmDCLOtherBudgetNow());
 	smmDDecLine("crimbo.labyrinth ready: " + smmDDecOr(smmDCLReady(), "yes") + "; done today " + smmDDecYes(smmDCLDone()));
+	smmDDecLine("map: live " + smmDDecYes(smmDCLHasLiveMap()) + ", status " + smmDDecOr(smmDGet("_smm.crimbo.mapStatus"), "none") + "; event day " + smmDDecYes(smmDCLEventDayNow())
+		+ "; down today " + smmDDecYes(smmDCLMapDownNow()) + " (garbo holds Barf " + smmDDecYes(smmDCLMapHoldNow()) + "; labyrinth retried " + smmDDecYes(smmDGet(kSmmDCLMapLabRetryKey) == smmDEpoch())
+		+ ", garbo.final retried " + smmDDecYes(smmDGet(kSmmDCLMapFinalRetryKey) == smmDEpoch()) + ")");
 }
 
 void smmDDecTargets() {
@@ -164,9 +167,15 @@ void smmDDecGarbo() {
 }
 
 void smmDDecSwitches() {
-	smmDDecHead("Crimbo settings (the kill-switch list arrives with plan 1.7)");
+	smmDDecHead("Kill switches (plan 1.7): on only when smm.daily.<name> is exactly true");
+	boolean [string] isSwitch;
+	foreach i, name in kSmmDSwitches {
+		isSwitch[name] = true;
+		smmDDecLine(name + ": " + (smmDSwitchOn(name) ? "on" : "off") + (smmDGet("smm.daily." + name) == "" ? " (default)" : " (smm.daily." + name + " = " + smmDGet("smm.daily." + name) + ")"));
+	}
+	smmDDecHead("Other Crimbo settings");
 	foreach name in smmDSettings {
-		if (!name.starts_with("crimbo")) continue;
+		if (!name.starts_with("crimbo") || (isSwitch contains name)) continue;
 		smmDDecLine("smm.daily." + name + " = " + smmDSetting(name) + (smmDGet("smm.daily." + name) == "" ? " (default)" : ""));
 	}
 	foreach i, t in smmDTasks
