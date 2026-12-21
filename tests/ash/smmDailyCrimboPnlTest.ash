@@ -1,0 +1,69 @@
+// The close-of-day Crimbo P&L (#393, council plan 5.3): its pure parts.
+import <smmDailyTasks.ash>
+int checks;
+int failures;
+void check(boolean ok, string why) { checks++; if (!ok) { failures++; print("FAIL: " + why); } }
+
+SmmDCLTurn turn(string kind, string pos, string elem, string items) {
+	SmmDCLTurn t;
+	t.kind = kind;
+	t.pos = pos;
+	t.element = elem;
+	t.items = items;
+	return t;
+}
+
+void main() {
+	string epoch = "20261220:231:1";
+	SmmDCLTurn [string] log;
+	log[epoch + "|100|446,467"] = turn("pile", "446,467", "hot", "Hell ruby:102");      // ++ quadrant, model 92
+	log[epoch + "|101|-58,-634"] = turn("pile", "-58,-634", "spooky", "Hell hematite:66"); // model 73
+	log[epoch + "|102|465,-630"] = turn("pile", "465,-630", "hot", "Hell ruby:600");    // the Giant Vein
+	log[epoch + "|103|-1,-2"] = turn("vein", "-1,-2", "", "Hell diamond:5");
+	log[epoch + "|104|-1,-228"] = turn("vein", "-1,-228", "", "Hell amethyst:3");
+	log[epoch + "|104|151,579"] = turn("skip", "151,579", "hot", "");
+	log["20261219:231:1|90|1,1"] = turn("pile", "1,1", "hot", "Hell ruby:50");          // another day
+	float [string] pe = { "physical": 1710.0, "hot": 648.0, "spooky": 538.0, "sleaze": 280.0 };
+
+	check(smmDCPnlDistance("446,467") == 645.76 && smmDCPnlDistance("3,4") == 5.0 && smmDCPnlDistance("x") == 0.0, "distance from the position, two decimals");
+	SmmDCPnlLab lab = smmDCPnlLabFrom(log, epoch, pe, 5175.0);
+	check(lab.turns == 5 && lab.piles == 2 && lab.giants == 1 && lab.veins == 2 && lab.skips == 1, "turns by kind, the other day left out: " + lab.turns + "/" + lab.piles + "/" + lab.giants + "/" + lab.veins + "/" + lab.skips);
+	check(lab.gems["hot"] == 702 && lab.gems["spooky"] == 66 && lab.gems["physical"] == 5 && lab.gems["sleaze"] == 3, "gems by element");
+	check(lab.pileGems == 168 && lab.pileModel == 92 + 73, "pile gems against the model: " + lab.pileGems + " / " + lab.pileModel);
+	check(lab.giantGems == 600 && lab.veinGems == 8, "the Giant Vein and veins apart");
+	float value = 702 * 648.0 + 66 * 538.0 + 5 * 1710.0 + 3 * 280.0;
+	check(lab.value - value < 0.5 && value - lab.value < 0.5, "value at the gem prices: " + lab.value);
+	check(lab.belowFloor == 1, "the amethyst vein (840) is the one turn under the floor");
+
+	// garbo's share: raw encounter Meat, items acquired, purchases apart
+	string session = " > smmDaily garbo BEGIN 20261220:231:1|garbo|1\n"
+		+ "\n[1000] Barf Mountain\nEncounter: garbage tourist\nYou gain 9,000 Meat\nYou acquire an item: FunFunds&trade;\n"
+		+ "\n[1001] The Neverending Party\nEncounter: party girl\nYou gain 1,500 Meat\nYou acquire bag of park garbage (2)\n"
+		+ "\nbuy 1 one-day ticket to Dinseylandfill for 119,911 each from shop #1 on 20261220\nYou acquire an item: one-day ticket to Dinseylandfill\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|1\n"
+		+ "\n[1002] Barf Mountain\nEncounter: garbage tourist\nYou gain 50,000 Meat\n"  // between segments: not garbo's
+		+ "\n > smmDaily garbo BEGIN 20261219:231:1|garbo.final|2\n\n[900] Barf Mountain\nEncounter: x\nYou gain 7 Meat\n\n > smmDaily garbo END 20261219:231:1|garbo.final|2\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo.final|3\n"
+		+ "\n[1003] Barf Mountain\nEncounter: garbage tourist\nYou gain 8,000 Meat\nYou acquire an item: FunFunds&trade;\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo.final|3\n";
+	SmmDCPnlGarbo [string] garbo = smmDCPnlGarboFrom(session, epoch);
+	check(count(garbo) == 2 && (garbo contains "garbo") && (garbo contains "garbo.final"), "one entry per garbo task of the epoch");
+	SmmDCPnlGarbo g = garbo["garbo"];
+	check(g.segments == 1 && g.rawMeat == 10500 && g.turns == 2 && g.barfTurns == 1 && g.barfMeat == 9000, "raw Meat over encounter turns: " + g.rawMeat + " / " + g.turns + " / " + g.barfTurns);
+	check(g.spent == 119911 && !(g.items contains "one-day ticket to Dinseylandfill"), "a purchase is spend, not a gain");
+	check(g.itemCount == 3 && g.items["bag of park garbage"] == 2 && g.items["FunFunds&trade;"] == 1, "session item deltas");
+	check(garbo["garbo.final"].rawMeat == 8000 && garbo["garbo.final"].segments == 1, "another epoch's segment and Meat between segments are left out");
+	check(count(smmDCPnlGarboFrom("", epoch)) == 0 && count(smmDCPnlGarboFrom(session, "")) == 0, "nothing to read: nothing");
+
+	float [string] itemValues = { "FunFunds&trade;": 3000.0 };
+	string [int] lines = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, itemValues, 4, 7);
+	check(lines[0] == "Crimbo P&L " + epoch, "a header");
+	check(lines[1].contains_text("5 turns (2 piles, 1 Giant Vein, 2 veins), 1 zero-turn pile visits") && lines[1].contains_text("against the floor 5175 (1 turns under it)"), lines[1]);
+	check(lines[2].contains_text("piles 168 of 165 gems (102%)") && lines[2].contains_text("Giant Vein 600 (700 modelled)") && lines[2].contains_text("veins 8 (4.0 a vein)"), lines[2]);
+	check(lines[3].starts_with("garbo: raw Meat 10500 over 2 encounter turns") && lines[3].contains_text("items 3 worth 3000 (2 unvalued); bought 119911; net -106411"), lines[3]);
+	check(lines[4].starts_with("garbo.final: raw Meat 8000"), lines[4]);
+	check(lines[5] == "store: made 4 items at A Demonic Store, listed 7 copies", lines[5]);
+
+	if (failures == 0) print("PASS smmDailyCrimboPnlTest: " + checks + " checks");
+	else print("FAILED smmDailyCrimboPnlTest: " + failures + " of " + checks);
+}

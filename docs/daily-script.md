@@ -322,6 +322,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyHalloween.ash` | Halloween: the block value, the turns garbo leaves, the diet's value, the spend-downs, the `halloween` and `halloween.leftover` tasks. |
 | `scripts/smmDailyCrimbo.ash` | Crimbo 2026: `crimbo.vapor`, `crimbo.grimoires`, `crimbo.shop`, `crimbo.store` and the market rules. |
 | `scripts/smmDailyCrimboLabyrinth.ash` | Crimbo 2026: `ask.crimbo`, `crimbo.labyrinth` and garbo's leave for it. |
+| `scripts/smmDailyCrimboPnl.ash` | Crimbo 2026: the close-of-day P&L. It covers the labyrinth's realised gems against the pile model and the floor, garbo's raw Meat and item gains from its session-log segments, and what the store made and listed. |
 | `data/smm-crimbo26-rooms.txt` | Labyrinth place word -> room item, with the 16 Dec fights and drops. |
 | `tools/crimbo26_extract.py` | Labyrinth turns and rates from session logs. |
 | `scripts/smmCompletion.ash` | The completionism phase: the checklist and the Leprecondo, Heartstone and locket sweeps. |

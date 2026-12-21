@@ -14,6 +14,7 @@ import <smmRunReserve.ash>
 import <smmDailyHalloween.ash>
 import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
+import <smmDailyCrimboPnl.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
@@ -1642,6 +1643,9 @@ void smmDTReportSteps() {
 		total_turns_played());
 	if (!smmDailyMetricsUpsert(metricsRow))
 		print("smmDaily: could not update daily metrics ledger", "orange");
+	// Crimbo 2026's close-of-day P&L (#393): read-only, silent on a day with no
+	// labyrinth turns and no garbo segments.
+	smmDCPnlReport(todaysLog);
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
  print("SMM_DAILY_RESULT " + (open == "" ? "COMPLETE" : "INCOMPLETE: " + open), open == "" ? "green" : "red");
