@@ -100,11 +100,13 @@ void main() {
 
 	// A fixture that did not load must not pass as a shorter golden (or be
 	// written over one in update mode).
+	// The counts are the fixtures' own (README); change them with the fixtures.
 	string missing = "";
-	if (count(gemValues) < 6) missing += " pricegun";
-	if (dayTurns == 0) missing += " turns";
-	if (count(rows) == 0) missing += " map";
-	if (count(pages) < 3) missing += " pages";
+	if (count(gemValues) != 6) missing += " pricegun";
+	if (dayTurns != 447 || daySkips != 127) missing += " turns";
+	if (count(rows) != 574) missing += " map";
+	foreach nm in $strings[collected, resistance_short, unknown]
+		if (!(pages contains nm)) missing += " pages:" + nm;
 	if (missing != "") {
 		print("SMM_REPLAY_INCOMPLETE:" + missing);
 		clear(smmDCLMapCache);

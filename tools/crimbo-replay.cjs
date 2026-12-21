@@ -50,7 +50,11 @@ function parseItems(text) {
 // smm-crimbo26-turns.txt: "epoch|turnsPlayed|pos" TAB the SmmDCLTurn fields
 // in order; fields appended later (lane B telemetry) are kept in `extra`, and
 // by name when extraNames (the CLI's --fields) names them.
+const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap']);
 function parseTurns(text, extraNames = []) {
+    for (const name of extraNames) {
+        if (RESERVED.has(name) || TURN_FIELDS.includes(name)) throw new Error('--fields cannot name ' + name + ': the row already has it');
+    }
     const rows = [];
     for (const line of String(text).split(/\r?\n/)) {
         if (!line.trim()) continue;
@@ -166,8 +170,11 @@ function round2(v) { return Math.round(v * 100) / 100; }
 
 // One player's rows: positions, the Giant Vein and the turn count are each
 // player's own, so a day mixing players is refused (pick one: --player).
+// A row whose epoch names no player counts as one more player ("(none)"):
+// it cannot hide among another player's rows. Rows built without a player
+// field (programmatic inputs) are taken as one player.
 function playersOf(rows) {
-    return [...new Set(rows.map(r => r.player).filter(p => p !== undefined && p !== ''))].sort();
+    return [...new Set(rows.filter(r => r.player !== undefined).map(r => r.player === '' ? '(none)' : r.player))].sort();
 }
 function onePlayer(rows) {
     const players = playersOf(rows);
@@ -284,9 +291,16 @@ function candidatesFor(dayRows, prices, map) {
 // candidate is worth O outside the labyrinth (garbo). A Giant Vein counts
 // once a day. Realised = the taken rows at P(e) plus the Museum value.
 // A gem without a price makes the day unjudged (error), never a pass.
+// The floor O: omitted is 0; otherwise a number >= 0 or its plain decimal
+// string. Blank, null, booleans and "5,175" are errors, never 0.
+function floorOf(v) {
+    if (v === undefined) return 0;
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+    if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v)) return Number(v);
+    throw new Error('floor must be a number >= 0, not ' + JSON.stringify(v));
+}
 function optimumFor(dayRows, prices, opts = {}) {
-    const floor = opts.floor === undefined ? 0 : Number(opts.floor);
-    if (!Number.isFinite(floor) || floor < 0) throw new Error('floor must be a number >= 0, not ' + JSON.stringify(opts.floor));
+    const floor = floorOf(opts.floor);
     const museum = Number(opts.museumValue) || 0;
     const map = opts.map;
     const { cands, turns, missing } = candidatesFor(dayRows, prices, map);
@@ -405,7 +419,9 @@ function main(argv) {
         return 2;
     }
     const fields = typeof a.fields === 'string' ? a.fields.split(',').map(x => x.trim()).filter(Boolean) : [];
-    let rows = parseTurns(fs.readFileSync(a.turns, 'utf8'), fields);
+    let rows;
+    try { rows = parseTurns(fs.readFileSync(a.turns, 'utf8'), fields); }
+    catch (e) { process.stderr.write(e.message + '\n'); return 2; }
     if (a.player !== undefined) {
         if (typeof a.player !== 'string') { process.stderr.write('--player needs a player id\n'); return 2; }
         rows = rows.filter(r => r.player === a.player);
@@ -446,7 +462,7 @@ function main(argv) {
 module.exports = {
     ELEMENTS, GEM_ELEMENT, GIANT_VEIN_GEMS, VEIN_GEMS_ASSUMED, VEIN_GEMS_OBSERVED, DEAD_HAVE,
     parseItems, parseTurns, parseMap, parsePrices, distanceOf, pileGems, gemsOf, gemElementOf, valueOf,
-    rowClass, outcomeOf, playersOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
+    rowClass, outcomeOf, playersOf, floorOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
 };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

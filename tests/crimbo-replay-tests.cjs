@@ -276,6 +276,17 @@ test('review round 2: full-precision P(e), one player, a positive test resets, a
     // A floor that is not a number is an error, never 0.
     assert.throws(() => r.optimumFor([], {}, { floor: '5,175' }), /floor must be a number/);
     assert.throws(() => r.optimumFor([], {}, { floor: -1 }), /floor must be a number/);
+    for (const bad of ['', ' ', null, false, true, NaN]) assert.throws(() => r.floorOf(bad), /floor must be a number/, JSON.stringify(bad));
+    assert.equal(r.floorOf(undefined), 0);
+    assert.equal(r.floorOf('5175.5'), 5175.5);
+
+    // Telemetry cannot rename a row's identity, and an epoch with no player
+    // is one more player, not none.
+    assert.throws(() => r.parseTurns('', ['player']), /cannot name player/);
+    assert.throws(() => r.parseTurns('', ['element']), /cannot name element/);
+    const mixed = r.parseTurns('20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261222:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
+    assert.deepEqual(r.playersOf(mixed), ['(none)', '1']);
+    assert.throws(() => r.joinDays(mixed, null), /several players/);
 
     // A skip collected later needs no price for its own element.
     const later = [row('d', 'skip', '5,-5', 'cold', '', { outcome: 'resistance_short' }), row('d', 'pile', '5,-5', 'cold', 'Hell ruby:50')];
