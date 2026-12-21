@@ -17,16 +17,23 @@ void main() {
 	string epoch = "20261221:231:1";
 	smmDTestEpoch = epoch;
 
+	// What this KoLmafia resolves on its own (none on r29462; real items on a
+	// jar that knows Crimbo 2026), so the checks hold on either.
+	item nativeRuby = smmDCItem("Hell ruby");
+	item nativeVapor = smmDCItem("chicken vapor");
+
 	// A live run never reads the map, even when something filled it.
 	smmDTestMode = false;
 	smmDCItemTestOverride["hell ruby"] = $item[hot wad];
-	check(smmDCItem("Hell ruby") == $item[none], "outside smmDTestMode the override is ignored");
+	smmDCItemTestOverride["seal-clubbing club"] = $item[hot wad];
+	check(smmDCItem("Hell ruby") == nativeRuby && smmDCItem("seal-clubbing club") == $item[seal-clubbing club], "outside smmDTestMode the override is ignored");
 	clear(smmDCItemTestOverride);
 
 	smmDTestMode = true;
 	clear(smmDTestProps);
-	check(smmDCItem("Hell ruby") == $item[none] && smmDCItem("chicken vapor") == $item[none], "an empty override changes nothing in test mode");
-	check(smmDCStoreReady() != "" && smmDCVaporReady() != "", "without stand-ins the store and vapor tasks wait for a newer KoLmafia");
+	check(smmDCItem("Hell ruby") == nativeRuby && smmDCItem("chicken vapor") == nativeVapor, "an empty override changes nothing in test mode");
+	if (nativeRuby == $item[none])
+		check(smmDCStoreReady() != "" && smmDCVaporReady() != "", "without stand-ins the store and vapor tasks wait for a newer KoLmafia");
 
 	smmDCItemTestOverride["hell diamond"] = $item[twinkly wad];
 	smmDCItemTestOverride["hell ruby"] = $item[hot wad];
@@ -67,7 +74,7 @@ void main() {
 	check(!smmDCVaporRetryDeferred(50000.0) && smmDGet(kSmmDCVaporAttemptKey) == "", "and spare rubies; it records no attempt");
 
 	clear(smmDCItemTestOverride);
-	check(smmDCItem("Hell ruby") == $item[none] && smmDCStoreReady() != "", "clearing the override restores r29462's view");
+	check(smmDCItem("Hell ruby") == nativeRuby && smmDCItem("chicken vapor") == nativeVapor, "clearing the override restores this KoLmafia's own view");
 	clear(smmDTestProps);
 	smmDTestEpoch = "";
 	smmDTestMode = false;
