@@ -58,6 +58,14 @@ void main() {
 	string slowMax = maxStringAppend(kNEPTrashSlow, nepTrashAdditionalMax(kNEPTrashSlow, "-equip June Cleaver"));
 	check(wantsToNotEquip(slowMax, $item[cursed magnifying glass]), "maximizerStringForDressup's wantsToNotEquip guard suppresses forced cursed magnifying glass in slow trash mode");
 	check(!wantsToNotEquip(maxStringAppend(kNEPTrashFast, nepTrashAdditionalMax(kNEPTrashFast, "-equip June Cleaver")), $item[cursed magnifying glass]), "fast trash mode does not exclude cursed magnifying glass");
+	// The grind's finally block restores Sacha's choice settings (#381 review).
+	// Logged out KoLmafia keeps no choiceAdventure settings, so the plan is checked.
+	string [int] before = {1328: "2"};
+	string [int] back = nepChoicesToRestore(before);
+	check(back[1328] == "2", "a choice Sacha had set (1328=2) is put back after the grind");
+	check(back[1324] == "" && back[1325] == "" && back[1326] == "" && back[1327] == "", "choices that were unset before the grind are removed again");
+	check(count(back) == 5, "all five party choices (1324 to 1328) are restored");
+	check(count(nepSaveChoices()) == 5, "all five party choices are saved before the grind");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }

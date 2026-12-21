@@ -99,13 +99,14 @@ if ($noLoginElse -lt 0) { $noLoginElse = & $at "if (`$NoLogin) {`n    Write-Log 
 Assert-Preflight ($noLoginElse -gt 0) 'NoLogin stops in its own branch'
 Assert-Preflight ($noLoginElse -gt (& $at '$compileProblem = Get-KolDailyCompileProblem') -and $noLoginElse -lt (& $at 'Enter-KolDailyLoginGuard $MafiaRoot') -and $noLoginElse -lt (& $at '"login $Username"')) 'NoLogin stops after the compile check and before every login step'
 Assert-Preflight ($runnerText.Contains('if ($NoLogin) { $SkipJarUpdate = $true; $SkipGitUpdate = $true }')) 'NoLogin never updates the jar or git'
-Assert-Preflight ($runnerText.Contains("if (`$NoLogin -and @(`$procs | Where-Object { (Get-KolDailyProcessDisposition `$_.CommandLine `$MafiaRoot) -eq 'owned' }).Count) {")) 'NoLogin refuses to start beside a running KoLmafia instead of closing it'
-Assert-Preflight ((& $at 'if (-not $NoLogin) {') -lt (& $at "Close-KolMafia.ps1') -MafiaRoot")) 'NoLogin never runs Close-KolMafia'
+Assert-Preflight ($runnerText.Contains('if ($NoLogin -and $mine.Count) {') -and $runnerText.IndexOf('if ($NoLogin -and $mine.Count) {') -lt $runnerText.IndexOf('foreach ($cp in $mine) {')) 'NoLogin refuses to start beside a running KoLmafia instead of closing it'
+Assert-Preflight (-not $runnerText.Contains('Close-KolMafia')) 'No process is closed before the leases: the installed Close-KolMafia step is not run (pre-review P1/P2)'
 Assert-Preflight ($runnerText.Contains("  if (-not `$NoLogin) {`r`n   try { Stop-Mafia; `$null = Restore-KolDailyLoginGuard") -or $runnerText.Contains("  if (-not `$NoLogin) {`n   try { Stop-Mafia; `$null = Restore-KolDailyLoginGuard")) 'NoLogin never closes Mafia or touches login settings in the final step'
 Assert-Preflight ($runnerText.Contains('nologin-latest.json')) 'NoLogin never overwrites latest.json'
 Assert-Preflight ($runnerText.Contains('get_property("_smm.daily.haltKind") != "IO"')) 'No rollover dressup after an IO halt'
 Assert-Preflight ($runnerText.Contains('Get-KolDailyHaltIoDetails $r.Text $MafiaRoot')) 'The runner reports HALT_IO with canonical paths'
-Assert-Preflight ((& $at "Close-KolMafia.ps1') -MafiaRoot") -lt (& $at 'Enter-KolDailyOwnership $MafiaRoot')) 'Close-KolMafia runs before the leases, as in the installed copy'
-Assert-Preflight (Test-Path (Join-Path $PSScriptRoot '..\tools\Close-KolMafia.ps1')) 'Close-KolMafia.ps1 is versioned beside the runner'
+$stopMafia = [regex]::Match($runnerText, '(?s)function Stop-Mafia \{.*?\n\}').Value
+Assert-Preflight ($stopMafia -and -not $stopMafia.Contains('CommandLine)"') -and -not $stopMafia.Contains('$($cp.CommandLine)') -and $stopMafia.Contains('Get-KolDailyProcessLabel')) 'Stop-Mafia logs a pid and jar label, never a command line'
+Assert-Preflight ($stopMafia.Contains("Test-KolDailyRootGui `$_.CommandLine `$MafiaRoot")) 'Stop-Mafia recognises this root''s GUI'
 
 Write-Output "PASS kol-daily-preflight: $script:preflightChecks checks; fixtures only, no KoLmafia started"

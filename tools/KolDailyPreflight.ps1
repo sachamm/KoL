@@ -100,7 +100,7 @@ function Get-KolDailyHaltIoDetails([AllowEmptyString()][string] $Text, [string] 
  $local = Get-KolDailyLocalDirectory $Text
  foreach ($m in [regex]::Matches([string]$Text, '(?m)^\s*>?\s*SMM_DAILY_HALT_IO file=(data/[^\s]+)')) {
   $file = $m.Groups[1].Value
-  $details += ("SMM_DAILY_HALT_IO: KoLmafia could not write $file; canonical path " + (Join-Path $CanonicalRoot ($file -replace '/', '\')) + "; KoLmafia's Local Directory " + $(if ($local) { $local } else { 'not printed' }))
+  $details += ("SMM_DAILY_HALT_IO: KoLmafia could not write $file; canonical path " + [IO.Path]::Combine($CanonicalRoot, ($file -replace '/', '\')) + "; KoLmafia's Local Directory " + $(if ($local) { $local } else { 'not printed' }))
  }
  $details
 }

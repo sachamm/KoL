@@ -65,6 +65,41 @@ $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'An unknown Mafia process prevents any stop or login'
 
+# This root's GUI (relative jar, javaw from the runtime tools beside the root) is
+# closed; headless and CLI runs with no root, and other roots, never are (pre-review P1).
+$toolsBeside = [IO.Path]::Combine((Split-Path (Split-Path $rootA)), 'tools')
+$guiCommand = '"' + [IO.Path]::Combine($toolsBeside, 'temurin25-jre\bin\javaw.exe') + '"  -DuseCWDasROOT=true -jar "KoLmafia-29513.jar" '
+Assert-Owned (Test-KolDailyRootGui $guiCommand $rootA) 'Sacha''s GUI launch line is this root''s GUI'
+Assert-Owned (-not (Test-KolDailyRootGui ($guiCommand + '--CLI') $rootA)) 'A CLI run is never taken for the GUI'
+Assert-Owned (-not (Test-KolDailyRootGui ($guiCommand -replace '-DuseCWDasROOT=true', '-Djava.awt.headless=true -DuseCWDasROOT=true') $rootA)) 'A headless run is never taken for the GUI'
+Assert-Owned (-not (Test-KolDailyRootGui ($guiCommand -replace 'javaw\.exe', 'java.exe') $rootA)) 'A console java.exe is never taken for the GUI'
+Assert-Owned (-not (Test-KolDailyRootGui '"C:\Program Files\Eclipse Adoptium\jre-21\bin\javaw.exe" -DuseCWDasROOT=true -jar KoLmafia-29462.jar' $rootA)) 'A GUI run by another Java is not this root''s'
+Assert-Owned (-not (Test-KolDailyRootGui $foreignCommand $rootA)) 'A process naming another root is not this root''s GUI'
+$headlessTest = '"C:\Program Files\Eclipse Adoptium\jre-21\bin\java.exe" -Djava.awt.headless=true -DuseCWDasROOT=true -jar C:/elsewhere/test-runtime/KoLmafia-29462.jar --CLI'
+Assert-Owned ((Get-KolDailyProcessDisposition $headlessTest $rootA) -eq 'foreign') 'Another worktree''s headless test run is foreign'
+$labelled = Get-KolDailyProcessLabel 'javaw.exe' 42 ($guiCommand + ' "-Dsecret.token=hunter2"')
+Assert-Owned ($labelled -eq 'pid 42 javaw.exe KoLmafia-29513.jar' -and $labelled -notmatch 'hunter2') 'Process labels carry pid, name and jar only'
+$script:fakeProcesses=@([pscustomobject]@{ProcessId=9101;Name='java.exe';CommandLine=$foreignCommand},
+ [pscustomobject]@{ProcessId=9102;Name='javaw.exe';CommandLine=$guiCommand},
+ [pscustomobject]@{ProcessId=9103;Name='java.exe';CommandLine=$headlessTest})
+$script:lookedUp=@(); $script:stopped=@(); $script:logged=@()
+function Write-Log { param($msg,$level) $script:logged += $msg }
+Stop-Mafia
+Assert-Owned ($script:lookedUp.Count -eq 1 -and $script:lookedUp[0] -eq 9102) 'Stop-Mafia closes this root''s GUI and leaves other roots and test runs alone'
+Assert-Owned (-not ($script:logged -match 'useCWDasROOT|temurin')) 'Stop-Mafia never logs a command line'
+$NoLogin = $true; $script:lookedUp=@(); $refused=$false
+try { Stop-Mafia } catch { $refused=$true }
+Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'NoLogin refuses to start beside this root''s GUI and closes nothing'
+$NoLogin = $false
+function Write-Log { param($msg,$level) }
+
+# An absolute jar through a junction is this root's (C:\Users\sacha\Projects is D:\Projects).
+$junction = Join-Path $fixtureBase 'via'
+$null = New-Item -ItemType Junction -Path $junction -Target $fixtureBase
+try {
+ Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $junction 'a\KoLmafia-29462.jar') + '"') $rootA) -eq 'owned') 'A jar path through a junction identifies its canonical root'
+} finally { cmd /c rmdir "$junction" | Out-Null }
+
 # Exercise actual CLI argument construction against a fake launcher as well.
 $invokeAst=$runnerAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-MafiaCli'}, $true)
 Invoke-Expression $invokeAst.Extent.Text

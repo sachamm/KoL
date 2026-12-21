@@ -204,6 +204,15 @@ emit_cmd() {
 		'smmDailyAbortResumeTest 3')
 			printf 'ABORT_RESUME_3 order=[first lab abort abort after] tries=2 failed=true halt=[]\n'
 			;;
+		'smmDailyAbortResumeTest 11')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_11 order=[first lab] tries=1 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 12')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_12 order=[first lab lab] tries=2 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 13')
+			printf 'ABORT_RESUME_13 order=[first lab lab grind after] tries=2 failed=true halt=[]\n'
+			;;
 		'smmdaily decisions')
 			printf 'smmDaily decisions\nTask order (plan 1.4)\nDiet commands\nCrimbo settings\n'
 			;;

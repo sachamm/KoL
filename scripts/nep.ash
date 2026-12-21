@@ -405,7 +405,28 @@ void nepFightFreeLeftovers() {
 
 
 
+// The party's choice settings (1324 to 1328) as they were before the grind, so
+// its finally block puts back what Sacha had set instead of deleting it.
+string [int] nepSaveChoices() {
+	string [int] saved;
+	for n from 1324 to 1328 saved[n] = get_property("choiceAdventure" + n);
+	return saved;
+}
+// What each choice goes back to; "" means the setting is removed.
+string [int] nepChoicesToRestore(string [int] saved) {
+	string [int] back;
+	for n from 1324 to 1328 back[n] = saved contains n ? saved[n] : "";
+	return back;
+}
+void nepRestoreChoices(string [int] saved) {
+	foreach n, was in nepChoicesToRestore(saved) {
+		if (was == "") remove_property("choiceAdventure" + n);
+		else set_property("choiceAdventure" + n, was);
+	}
+}
+
 void grindNeverendingParty() {
+	string [int] nepChoicesBefore = nepSaveChoices();
 	boolean unused;
 	string tweakString;
 	boolean partyHard = "_partyHard".get_property().to_boolean();
@@ -465,11 +486,7 @@ void grindNeverendingParty() {
 
 	} finally {
 		set_property(kSpikolodonNextCombatKey, "false");
-		remove_property("choiceAdventure1324");
-		remove_property("choiceAdventure1325");
-		remove_property("choiceAdventure1326");
-		remove_property("choiceAdventure1327");
-		remove_property("choiceAdventure1328");
+		nepRestoreChoices(nepChoicesBefore);
 		// an abort above (a choice option the game did not offer) must not
 		// leave the character inside the party's choice for the rest of the day
 		nepLeaveOpenChoice();

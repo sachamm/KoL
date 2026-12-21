@@ -1,8 +1,10 @@
 ﻿<#
   Nightly KoLmafia run for Tquilla on this PC.
 
-  1. Runs Close-KolMafia.ps1 (any KoLmafia left open), then acquires exclusive
-     root/account ownership and closes only Mafia processes identified with this root.
+  1. Acquires exclusive root/account ownership, then closes this root's KoLmafia:
+     processes naming this root (through junctions) and this root's GUI
+     (javaw from the runtime tools beside it). It refuses to start beside one it
+     cannot place and never closes other roots' or headless test runs.
   2. Installs the newest KoLmafia jar from github.com/kolmafia/kolmafia releases.
   3. Runs `git update` (sachamm/KoL, KoLUtils and the other git installs) logged out,
      then `git sync` for KoL and KoLUtils so a checkout moved by hand is fully installed,
@@ -153,17 +155,25 @@ function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMin
 }
 
 function Stop-Mafia {
-  $procs = Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
-           Where-Object { $_.CommandLine -match 'KoLmafia' }
-  $unknown = @($procs | Where-Object { (Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot) -eq 'unknown' })
-  if ($unknown.Count) { throw 'An unidentifiable Mafia process is running. Close or identify it before this runner starts; no process was stopped.' }
+  # Runs only while both leases are held. It closes this root's KoLmafia (an
+  # explicit or absolute root, compared through junctions, or this root's GUI;
+  # see Test-KolDailyRootGui) and refuses to start beside one it cannot place.
+  # Logs name the pid and jar only, never a command line.
+  $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
+           Where-Object { $_.CommandLine -match 'KoLmafia' } | ForEach-Object {
+             $disp = Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot
+             if ($disp -eq 'unknown' -and (Test-KolDailyRootGui $_.CommandLine $MafiaRoot)) { $disp = 'owned-gui' }
+             [pscustomobject]@{ ProcessId = $_.ProcessId; Disposition = $disp; Label = (Get-KolDailyProcessLabel $_.Name $_.ProcessId $_.CommandLine) }
+           })
+  $unknown = @($procs | Where-Object Disposition -eq 'unknown')
+  if ($unknown.Count) { throw "An unidentifiable Mafia process is running ($(@($unknown.Label) -join '; ')). Close or identify it before this runner starts; no process was stopped." }
+  $mine = @($procs | Where-Object { $_.Disposition -in 'owned', 'owned-gui' })
   # The logged-out harness never closes a session: it refuses to start beside one.
-  if ($NoLogin -and @($procs | Where-Object { (Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot) -eq 'owned' }).Count) {
-    throw "KoLmafia is running on $MafiaRoot. -NoLogin never closes it; close it yourself or run the harness on another root."
+  if ($NoLogin -and $mine.Count) {
+    throw "KoLmafia is running on $MafiaRoot ($(@($mine.Label) -join '; ')). -NoLogin never closes it; close it yourself or run the harness on another root."
   }
-  foreach ($cp in $procs) {
-    if ((Get-KolDailyProcessDisposition $cp.CommandLine $MafiaRoot) -ne 'owned') { continue }
-    Write-Log "Closing KoLmafia (pid $($cp.ProcessId)): $($cp.CommandLine)"
+  foreach ($cp in $mine) {
+    Write-Log "Closing KoLmafia ($($cp.Label)$(if ($cp.Disposition -eq 'owned-gui') { ', this root''s GUI' }))."
     $p = Get-Process -Id $cp.ProcessId -ErrorAction SilentlyContinue
     if (-not $p) { continue }
     if ($p.MainWindowHandle -ne 0) { $p.CloseMainWindow() | Out-Null }
@@ -243,20 +253,6 @@ function Find-Problems([string] $text, [string] $phase) {
  }
 }
 
-# Close any KoLmafia left open before this run (reconciled from the installed copy,
-# 2026-12-20). Runs before the leases: once this runner holds runner.lock open,
-# Close-KolMafia.ps1 would see it and skip. Another active runner still holds the
-# lock, so it skips then. Child process, because it ends with exit 1 on failure.
-# Never under -NoLogin, which must not close anyone's session.
-if (-not $NoLogin) {
-  try {
-    $closeOut = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Close-KolMafia.ps1') -MafiaRoot $MafiaRoot
-    $closeCode = $LASTEXITCODE
-    foreach ($cl in @($closeOut)) { if ($cl) { Write-Log "Close-KolMafia: $cl" } }
-    if ($closeCode -ne 0) { Write-Log "Close-KolMafia.ps1 exited $closeCode; continuing (Stop-Mafia still checks)." 'WARN' }
-  } catch { Write-Log "Could not run Close-KolMafia.ps1: $_" 'WARN' }
-}
-
 # Obtain both leases before changing latest status or stopping any process.
 # Failed contenders write only their own log, never the owner's latest.json.
 $ownership = $null
@@ -281,14 +277,15 @@ try {
   Add-Content $logFile "----- preflight output -----`r`n$($pf.Text)`r`n----------------------------" -Encoding utf8
   if (Test-Path $pf.Err) { $pfErr = Get-Content $pf.Err -Raw; if ($pfErr) { Add-Content $logFile "----- preflight stderr -----`r`n$pfErr" -Encoding utf8; Write-Log "Preflight stderr: $(($pfErr -split "`r?`n" | Where-Object { $_ } | Select-Object -First 1))" 'WARN' } }
   $probeFound = Test-Path -LiteralPath $probePath -PathType Leaf
+  $probeDeleted = $false
   if ($probeFound) {
-    try { Remove-Item -LiteralPath $probePath -Force } catch { Write-Log "Could not delete the preflight probe $probePath : $_" 'WARN' }
+    try { Remove-Item -LiteralPath $probePath -Force; $probeDeleted = $true } catch { Write-Log "Could not delete the preflight probe $probePath : $_" 'WARN' }
   }
   $status.localDirectory = Get-KolDailyLocalDirectory $pf.Text
   $preflightProblem = Get-KolDailyPreflightProblem $pf $MafiaRoot $probeName $probeFound
   if ($preflightProblem) { $status.preflight = 'failed'; throw $preflightProblem }
   $status.preflight = 'passed'
-  Write-Log "Preflight passed: Local Directory $($status.localDirectory); data\$probeName created, read back and deleted."
+  Write-Log "Preflight passed: Local Directory $($status.localDirectory); data\$probeName created and read back; $(if ($probeDeleted) { 'deleted' } else { 'NOT deleted (see the warning)' })."
   Save-Status
 
   if ($SkipGitUpdate) { Write-Log 'Skipping git update.'; $status.gitUpdate = 'skipped' }

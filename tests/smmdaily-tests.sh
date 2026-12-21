@@ -572,6 +572,7 @@ done
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
 batch_add aborts abort_resume 'try; smmDailyAbortResumeTest 1' 'try; smmDailyAbortResumeTest 2' 'try; smmDailyAbortResumeTest 3'; record_test smmDailyAbortResumeTest
+batch_add aborts abort_resume_lab 'try; smmDailyAbortResumeTest 11' 'try; smmDailyAbortResumeTest 12' 'try; smmDailyAbortResumeTest 13'
 batch_add aborts redirect_normal 'try; smmRedirectMoodTest normal'; record_test smmRedirectMoodTest
 batch_add aborts redirect_abort 'try; smmRedirectMoodTest abort'
 
@@ -836,6 +837,14 @@ if case_done abort_resume && [ "$(grep -c 'ABORT_RESUME_FIXTURE_ABORT' "$cf")" -
 	&& grep -q 'ABORT_RESUME_3 order=\[first lab abort abort after\] tries=2 failed=true halt=\[\]' "$cf"; then
 	pass "an aborting worker runs after the labyrinth on a Crimbo day, is marked FAIL on the second resume, and the run continues"
 else fail "abort, resume and FAIL sequence"; show_case_tail abort_resume aborts 30; fi
+
+cf="$WORK_ROOT/cases/abort_resume_lab.txt"
+if case_done abort_resume_lab && [ "$(grep -c 'ABORT_RESUME_FIXTURE_ABORT' "$cf")" -ge 2 ] \
+	&& grep -q 'ABORT_RESUME_11 order=\[first lab\] tries=1 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_12 order=\[first lab lab\] tries=2 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_13 order=\[first lab lab grind after\] tries=2 failed=true halt=\[\]' "$cf"; then
+	pass "an aborting labyrinth holds its deferred grind until it is marked FAIL, then the grind runs in its place"
+else fail "labyrinth abort, resume and release sequence"; show_case_tail abort_resume_lab aborts 30; fi
 
 # --- 3. the plan prints logged out, start to finish --------------------------
 

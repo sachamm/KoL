@@ -263,10 +263,10 @@ Known limits of what is built:
 - Grind history migrates to version 3. Physical snapshots include inventory, closet, storage, shop, all equipment slots and inactive familiar equipment. Signed changes charge consumed owned inputs at opportunity value. Reusable returns are excluded unless an observed native drop establishes production. Session transactions distinguish purchase requests and acquisitions. Per-item evidence is written to `data/smm-grind-<player>-<date>-<grind>-<starting-turn>.txt`. The report separates native retained loot estimates from the complete signed inventory estimate. Neither is realized sales.
 - The close report compares actual case counts with the saved opening counts. It prints confirmed added copies and threshold crossings against cached competitor rankings, without claiming fresh ranks. Resource rows include an owner and used, blocked, deliberately retained, unspent or missed outcomes. A Party attempt without counter advancement is recorded as blocked.
 - A nightcap and successful garbo are insufficient for completion. Required nightcap children and `goodnight` must finish, and enabled failed tasks keep the result incomplete. Only the end of a successful closing report prints `SMM_DAILY_RESULT COMPLETE`. A run clears its previous completion marker first.
-- `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1`, `KolDailyLogin.ps1`, `KolDailyPreflight.ps1` and `Close-KolMafia.ps1` beside any copied runner (see "Crimbo 2026 reliability" below). Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
+- `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1`, `KolDailyLogin.ps1` and `KolDailyPreflight.ps1` beside any copied runner (see "Crimbo 2026 reliability" below). Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
 - Before login, the runner compiles `smmdaily.ash`, `fr.ash`, `diet.ash`, `smmPreAdventure.ash` and `smmConsult.ash` using the selected jar. FantasyRealm is called dynamically and is not compiled by verifying the main import graph alone. Five real verification-complete lines and a successful non-timeout process are required; incomplete compilation stops before account actions. `compileCheck` in the status JSON records the result.
 - While Mafia is stopped, the runner borrows four automatic-login flags: global/account breakfast and Git/SVN login updates. A journal in `runlogs/daily/login-settings.json` stores only their original presence and boolean rows, never other settings or credentials. Settings are replaced atomically, restored only after the owned child terminates, and recovered before a subsequent run after a crash. Unrelated settings written by Mafia are retained. Corrupt recovery evidence stops login. Automatic breakfast is deferred to `mp.bootstrap`, after `day.open` records cash, receipts and case counts; a run-only deferral marker overrides a stale `breakfastCompleted` value. Failed or unconfirmed breakfast stays unfinished. Explicit breakfast performs its full actions in the [installed Mafia build](https://github.com/kolmafia/kolmafia/blob/a40009d/src/main/java/net/sourceforge/kolmafia/textui/command/BreakfastCommand.java).
-- Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all seven runner files and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
+- Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all six runner files and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
 - Runner checks: `tests/kol-daily-diagnostics-tests.ps1`, `tests/kol-daily-ownership-tests.ps1`, `tests/kol-daily-evidence-tests.ps1` and `tests/kol-daily-login-tests.ps1`. These use fixtures and fake process APIs, without logging into an account.
 
 The added `smmDailyReviewTest` covers combat policies, signed item changes, transaction classification, price ceilings, child selection, incomplete days and collection budgets. Offline success does not establish live unattended completion or market liquidity.
@@ -1291,10 +1291,12 @@ and `dry` show "(after crimbo.labyrinth today)", and the journal records
 "Crimbo day order: now running ...". The labyrinth leaves the turns those tasks
 need: its budget keeps the larger of `garboLeaveTurns` and the deferred tasks'
 protected turns (`smmDLeaveTurnsNow`, hooks `smmDHookDeferredAfter` and
-`smmDHookProtectedTurns`). A labyrinth abort still ends the KoLmafia command;
-the runner's bounded resume then starts `smmdaily run` again, and the deferred
-tasks run after the labyrinth is closed as failed or done
-(`tests/ash/smmDailyAbortResumeTest.ash`).
+`smmDHookProtectedTurns`). Deferred tasks run right after the labyrinth's place
+in the order, whether it finished, stopped or failed. An abort still ends the
+KoLmafia command, and the runner's bounded resume starts `smmdaily run` again:
+a grind that aborts after the labyrinth, or the labyrinth itself, is marked
+failed after two starts and the day goes on; an aborting labyrinth holds its
+grinds until then (both in `tests/ash/smmDailyAbortResumeTest.ash`).
 
 **Heal shortfalls (#378 follow-up).** `forced.nc` is a critical task. When it
 stops because the pre-fight heal fell short, that no longer exhausts the day as
@@ -1304,7 +1306,8 @@ stops because the pre-fight heal fell short, that no longer exhausts the day as
 only when an electronics kit is held, and otherwise fights. Choice 1328 is never
 left open: the script leaves it with the lowest option offered after the
 adventure and in its `finally` (the 2026-12-19 run stopped on "Choice option
-1328/4 is not available").
+1328/4 is not available"). The party's choice settings (1324 to 1328) are
+restored to what they were before the grind instead of being deleted.
 
 **garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
 
@@ -1314,18 +1317,28 @@ kill-switch list (plan 1.7, PR-A2) show as "not built yet" until they land.
 
 **Runner under change control (1.11).** The installed runner in
 `runtime\kol\daily` had drifted from `tools/`. It had the 2026-12-20 D: path
-defaults and a `Close-KolMafia.ps1` step before the leases, but lacked the
-bounded resume chain (#269), `git sync` and the `smmConsult.ash` compile check.
-`tools/` now has both: D: defaults, `Close-KolMafia.ps1` (copied unchanged from
-the installed copy) and everything the installed copy lacked.
-`Register-KolCloseMafiaTask.ps1` stays in the installed folder only, and the
-scheduled tasks are unchanged. The evidence manifest now fingerprints all seven
-runner files. Installing the reconciled runner into `runtime\kol\daily` is
-Sacha's deliberate step.
+defaults and ran `Close-KolMafia.ps1` before the leases, but lacked the bounded
+resume chain (#269), `git sync` and the `smmConsult.ash` compile check. `tools/`
+now has the D: defaults and everything the installed copy lacked. It does not
+run `Close-KolMafia.ps1`: that closed every KoLmafia before taking the leases,
+whatever its root, and its logs show it force-stopping other worktrees'
+headless test runs (pre-review P1/P2). Instead, once both leases are held,
+`Stop-Mafia` closes this root's KoLmafia: a process naming this root, compared
+through junctions, or this root's GUI. Sacha's GUI starts as
+`javaw -DuseCWDasROOT=true -jar "KoLmafia-NNNNN.jar"`, which names no root (the
+runner refused to start beside it on 2026-11-28 and 11-29). It is recognised
+as a window `javaw` from the `runtime\tools` beside the root, with no `--CLI`
+and not headless (`Test-KolDailyRootGui`). Other roots and test runs are left
+alone, and a process the runner cannot place still stops the run. Logs name
+the pid and jar only, never a command line. The evidence manifest now
+fingerprints all six runner files. Installing the reconciled runner into
+`runtime\kol\daily` is Sacha's deliberate step. `Close-KolMafia.ps1` and
+`Register-KolCloseMafiaTask.ps1` stay in the installed folder, unused by the
+new runner, and the scheduled task is unchanged.
 
 `-NoLogin` is the logged-out harness. It runs the preflight, the write probe
 and the compile check, then stops. It never updates the jar or git, moves no
-stale scripts, never runs `Close-KolMafia.ps1`, refuses to start while a
+stale scripts, refuses to start while a
 KoLmafia it owns is running, never touches login settings and writes
 `runlogs\daily\nologin-latest.json`, never `latest.json`. Example, on a scratch
 copy:

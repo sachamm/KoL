@@ -6,18 +6,22 @@
 // 'smmdaily run' after an abort closes the interrupted task, and once it has
 // used smm.daily.maxAttempts it is marked FAIL and the run goes on.
 //
-// tests/smmdaily-tests.sh runs steps 1, 2 and 3 in one KoLmafia, as the
-// runner's resume commands do. The test preferences live in a data file
+// Steps 1-3: a deferred grind aborts after the labyrinth has run.
+// Steps 11-13: the labyrinth itself aborts twice; on the third run it is marked
+// FAIL and the grind deferred behind it runs in its place.
+//
+// tests/smmdaily-tests.sh runs each three-step scenario in one KoLmafia, as
+// the runner's resume commands do. The test preferences live in a data file
 // between steps, since each step is a new script invocation.
 
 import <smmDailyCore.ash>
 
-string kPropsFile = "smm-daily-test-abortresume-props.txt";
-
 void note(string id) { smmDSet("_test.order", smmDGet("_test.order") + (smmDGet("_test.order") == "" ? "" : " ") + id); }
 void stubFirst() { note("first"); }
 void stubLab() { note("lab"); }
+void stubLabAbort() { note("lab"); abort("ABORT_RESUME_FIXTURE_ABORT"); }
 void stubAbort() { note("abort"); abort("ABORT_RESUME_FIXTURE_ABORT"); }
+void stubGrind() { note("grind"); }
 void stubAfter() { note("after"); }
 
 string stubDeferredAfter(string id) {
@@ -35,26 +39,30 @@ void addStub(int phase, string id, string fn, boolean turns) {
 }
 
 void main(int step) {
+	boolean labAborts = step > 10;
+	string watched = labAborts ? "crimbo.labyrinth" : "t.abort";
+	string propsFile = "smm-daily-test-abortresume" + (labAborts ? "-lab" : "") + "-props.txt";
 	smmDTestMode = true;
-	smmDJournalOverride = "smm-daily-test-abortresume.txt";
+	smmDJournalOverride = "smm-daily-test-abortresume" + (labAborts ? "-lab" : "") + ".txt";
 	clear(smmDTestProps);
-	if (step == 1) {
+	if (step % 10 == 1) {
 		SmmDLine [int] empty;
 		map_to_file(empty, smmDJournalOverride);
 		map_to_file(empty, smmDJournalArchiveFile(smmDEpoch()));
 		smmDSet("smm.daily.runner", "true");
 		smmDSet("smm.daily.garboLeaveTurns", "-1");
-	} else file_to_map(kPropsFile, smmDTestProps);
+	} else file_to_map(propsFile, smmDTestProps);
 	addStub(0, "t.first", "stubFirst", false);
-	addStub(3, "t.abort", "stubAbort", true);
-	addStub(5, "crimbo.labyrinth", "stubLab", true);
+	if (labAborts) addStub(3, "t.grind", "stubGrind", true);
+	else addStub(3, "t.abort", "stubAbort", true);
+	addStub(5, "crimbo.labyrinth", labAborts ? "stubLabAbort" : "stubLab", true);
 	addStub(6, "t.after", "stubAfter", false);
 	smmDHookDeferredAfter = "stubDeferredAfter";
 	try {
 		smmDRun("");
 	} finally {
-		map_to_file(smmDTestProps, kPropsFile);
-		print("ABORT_RESUME_" + step + " order=[" + smmDGet("_test.order") + "] tries=" + smmDGet("_smm.daily.tries.t.abort")
-			+ " failed=" + (smmDGet("_smm.daily.failed.t.abort") == smmDEpoch()) + " halt=[" + smmDGet(kSmmDHaltKindKey) + "]");
+		map_to_file(smmDTestProps, propsFile);
+		print("ABORT_RESUME_" + step + " order=[" + smmDGet("_test.order") + "] tries=" + smmDGet("_smm.daily.tries." + watched)
+			+ " failed=" + (smmDGet("_smm.daily.failed." + watched) == smmDEpoch()) + " halt=[" + smmDGet(kSmmDHaltKindKey) + "]");
 	}
 }
