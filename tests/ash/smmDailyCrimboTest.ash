@@ -1146,6 +1146,12 @@ void main() {
 	check(!contains_text(smmDTDietRunFor("execute", false), "curve="), "the plain diet command carries no curve");
 	clear(smmDTestProps);
 
+	check(smmDCLRubiesPathOpenFrom(true, 10, true, false, false), "deferred retry on: rubies still to mine can buy the vapor later");
+	check(!smmDCLRubiesPathOpenFrom(true, 10, false, false, false), "crimboVaporDeferred off: rubies still to mine are not counted on");
+	check(smmDCLRubiesPathOpenFrom(true, 0, false, false, false), "rubies already held still buy the vapor with the switch off");
+	check(!smmDCLRubiesPathOpenFrom(false, 0, true, false, true) && !smmDCLRubiesPathOpenFrom(true, 0, true, true, false) && smmDCLRubiesPathOpenFrom(true, 0, true, true, true),
+		"no exchange, no path; vapor decided: only an open retry");
+
 	// Grid fallback (plan 1.7): only a grid failure of a curve plan is planned again
 	check(smmDTDietGridFallbackFrom("failed:grid_no_valid_candidate", "ash diet.ash execute curve=1:5000"), "a grid failure with a curve falls back");
 	check(!smmDTDietGridFallbackFrom("failed:grid_no_valid_candidate", "ash diet.ash execute"), "no curve: nothing to fall back from (no loop)");

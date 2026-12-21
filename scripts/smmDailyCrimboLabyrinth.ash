@@ -1430,6 +1430,13 @@ string smmDCDietValuationArgsFrom(boolean ad, boolean isF, boolean ct, int btv, 
 	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vo > 0.0 ? vo : 0.0, hpa, -1, 0.0, -1, -1, 0.0);
 }
 
+// Can the diet count on a vapor bought with rubies? Rubies still to be mined
+// reach it only through the deferred retry, so with crimboVaporDeferred off
+// (plan 1.7) only rubies already held count (pre-review).
+boolean smmDCLRubiesPathOpenFrom(boolean exchangeOk, int rubiesNeeded, boolean deferredOn, boolean vaporDone, boolean retryOpen) {
+	return exchangeOk && (rubiesNeeded <= 0 || deferredOn) && (!vaporDone || retryOpen);
+}
+
 string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int reservedOperating) {
 	if (!smmDSwitchOn("crimboGrid")) return ""; // kill switch, plan 1.7 (#391): single turn value
 	boolean isFinish = contains_text(part, "finish");
@@ -1474,9 +1481,11 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 			&& store != $coinmaster[none] && is_accessible(store) && smmDCShopSellsVapor()
 			&& smmDCVaporRubyRecipeOk(sell_cost(store, vapor), ruby);
 		float floorVal = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
-		boolean rubiesPathOpen = exchangeOk && (!vaporDone
-			|| (smmDCVaporDeferredEpochNow() == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen));
 		int rubiesNeeded = smmDCAdditionalRubiesNeededNow(ruby);
+		// rubies still to be mined reach the vapor only through the deferred retry: with
+		// crimboVaporDeferred off (plan 1.7) only rubies already held count (pre-review)
+		boolean rubiesPathOpen = smmDCLRubiesPathOpenFrom(exchangeOk, rubiesNeeded, smmDSwitchOn("crimboVaporDeferred"), vaporDone,
+			smmDCVaporDeferredEpochNow() == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen);
 		int rubyTurns = rubiesPathOpen
 			? smmDCLFirstReachableHotPileTurnsNeeded(smmDCLCachedPilesNow(), rubiesNeeded, floorVal, remCap, unboundedRetryOpen)
 			: -1;
