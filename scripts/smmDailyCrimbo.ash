@@ -1107,6 +1107,14 @@ string smmDCStoreReady() {
 	return "";
 }
 
+// #392 P(e) (a): the shop's stock of a gem before and after a store run, for
+// its own daily sales (smmDCSNoteGemShopFrom). Bookkeeping only.
+void smmDCNoteGemShop(item it, int before, int after) {
+	SmmDCSGemShop [int] m = smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey));
+	smmDCSNoteGemShopFrom(m, it.to_int(), gameday_to_int(), before, after);
+	smmDSet(kSmmDCSGemShopKey, smmDCSFormatGemShop(m));
+}
+
 // Copies to list today: spare ones in inventory, up to the day's cap, and
 // never so many that the shop holds more than a day's sales (unsold copies
 // carry over).
@@ -1172,6 +1180,7 @@ void smmDCStore() {
 		if (handSold contains name || !it.tradeable) continue;
 		if (inShop > 0 && !managedInShop) continue; // never mix with or reprice a manually parked shop listing (#370)
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
+		if (smmDCIsGem(name)) smmDCNoteGemShop(it, inShop, inShop);
 		int spareInv = smmDCIsGem(name) ? smmDCGemsForMarket(it) : min(item_amount(it), smmMuseumSpareCopies(it));
 		int list = smmDCListToday(spareInv, smmDCCap(it, storeMade contains name), smmDGet(listedKey).to_int(), inShop);
 		if (list <= 0 && !managedInShop) continue;
@@ -1198,6 +1207,7 @@ void smmDCStore() {
 		}
 		smmDCSetManagedShop(it, true);
 		smmDSet(listedKey, (smmDGet(listedKey).to_int() + list).to_string());
+		if (smmDCIsGem(name)) smmDCNoteGemShop(it, inShop, shop_amount(it));
 		smmDLog(task, "NOTE", "listed " + list + " " + name + " at " + price);
 	}
 	smmDSet(kSmmDCStoreKey, smmDEpoch());

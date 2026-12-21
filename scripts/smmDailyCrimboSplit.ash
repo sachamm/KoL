@@ -153,7 +153,9 @@ record SmmDCSplitState {
 };
 
 string smmDCSFormatSplit(string epoch, string phase, SmmDCSplit s, float x, float x5, int spentAtSolve) {
-	return epoch + "|" + phase + "|" + s.turns + "|" + s.k + "|" + round(s.outside) + "|" + round(x) + "|" + round(x5)
+	// O is stored rounded down: every selected action is worth >= O >= floor(O),
+	// so the executor's ">= floor" filter never drops one the solve selected.
+	return epoch + "|" + phase + "|" + s.turns + "|" + s.k + "|" + floor(s.outside) + "|" + round(x) + "|" + round(x5)
 		+ "|" + round(s.ticket) + "|" + round(s.extras) + "|" + max(0, spentAtSolve) + "|" + round(s.objective);
 }
 
@@ -190,6 +192,60 @@ float smmDCSGemHaircutFrom(int ownUnsold, int ownDailySales, float perDay, float
 	if (ownDailySales <= 0) return c;
 	float daysBeyond = max(0.0, ownUnsold.to_float() / ownDailySales - 1.0);
 	return min(c, max(0.0, perDay) * daysBeyond);
+}
+
+// Own daily sales of each gem, measured by crimbo.store from its own shop:
+// what was in the shop after one run less what is there before the next, per
+// game day between them. Persistent ("id:day:shopAfter:sales;..."; day is
+// gameday_to_int(), sales -1 until measured). A run that started with an
+// empty shop measures nothing and keeps the last estimate.
+string kSmmDCSGemShopKey = "smm.crimbo.gemShop";
+record SmmDCSGemShop {
+	int day;
+	int shopAfter;
+	int sales;
+};
+
+SmmDCSGemShop [int] smmDCSParseGemShopFrom(string raw) {
+	SmmDCSGemShop [int] m;
+	foreach i, entry in split_string(raw, ";") {
+		string [int] f = split_string(entry, ":");
+		if (count(f) != 4) continue;
+		boolean ok = true;
+		foreach j, x in f if (!is_integer(x) || length(x) >= 10) ok = false;
+		if (!ok || f[0].to_int() <= 0) continue;
+		m[f[0].to_int()] = new SmmDCSGemShop(f[1].to_int(), max(0, f[2].to_int()), max(-1, f[3].to_int()));
+	}
+	return m;
+}
+
+string smmDCSFormatGemShop(SmmDCSGemShop [int] m) {
+	buffer out;
+	foreach id, e in m {
+		if (length(out) > 0) out.append(";");
+		out.append(id + ":" + e.day + ":" + e.shopAfter + ":" + e.sales);
+	}
+	return out.to_string();
+}
+
+// A store run's view of one gem: the shop before it lists and after.
+void smmDCSNoteGemShopFrom(SmmDCSGemShop [int] m, int id, int today, int shopBefore, int shopAfter) {
+	if (id <= 0) return;
+	if (!(m contains id)) {
+		m[id] = new SmmDCSGemShop(today, max(0, shopAfter), -1);
+		return;
+	}
+	SmmDCSGemShop e = m[id];
+	if (today > e.day && e.shopAfter > 0)
+		e.sales = max(0, e.shopAfter - max(0, shopBefore)) / (today - e.day);
+	e.day = today;
+	e.shopAfter = max(0, shopAfter);
+}
+
+// Measured own sales a day; 0 when not yet measured (the haircut then takes
+// its cap for any unsold stock, smmDCSGemHaircutFrom).
+int smmDCSOwnSalesFrom(SmmDCSGemShop [int] m, int id) {
+	return (m contains id) ? max(0, m[id].sales) : 0;
 }
 
 // Part (a): the lowest known of Pricegun's daily average, the mall price and
@@ -234,10 +290,15 @@ float [int] smmDCSVeinValuesFrom(string [int] veinElems, float [string] ask, int
 }
 
 // Veins worth a turn, best first: value >= floor. A vein whose element is
-// unknown (the manual list) keeps its place at the end, as before.
-string [int] smmDCSRankVeinsFrom(string [int] veins, float [int] values, float floor) {
+// unknown keeps its place at the end when keepUnknown; the turn split leaves
+// it out (keepUnknown false), as its solve does, so it never takes a turn the
+// split gave a valued room.
+string [int] smmDCSRankVeinsFrom(string [int] veins, float [int] values, float floor, boolean keepUnknown) {
 	int [int] order;
-	foreach i in veins if (!(values contains i) || values[i] < 0.0 || values[i] >= floor) order[count(order)] = i;
+	foreach i in veins {
+		boolean unknown = !(values contains i) || values[i] < 0.0;
+		if (unknown ? keepUnknown : values[i] >= floor) order[count(order)] = i;
+	}
 	sort order by -((values contains value) && values[value] >= 0.0 ? values[value] : -1.0);
 	string [int] out;
 	foreach j, i in order out[count(out)] = veins[i];
@@ -247,9 +308,11 @@ string [int] smmDCSRankVeinsFrom(string [int] veins, float [int] values, float f
 // ---------------------------------------------------------------------------
 // The ranked labyrinth action values for the split: piles (the Giant Vein
 // once), veins, then each room place repeated for its remaining cap; best
-// first, at most maxTurns.
-float [int] smmDCSRankedFrom(float [int] pileValues, boolean [int] pileGiant, float [int] veinValues, float [int] roomValues, int [int] roomCaps, int maxTurns) {
+// first, at most maxTurns. Veins and rooms share the labyrinth's non-pile
+// budget (smmDCLOtherBudget): only the best otherCap of them count.
+float [int] smmDCSRankedFrom(float [int] pileValues, boolean [int] pileGiant, float [int] veinValues, float [int] roomValues, int [int] roomCaps, int maxTurns, int otherCap) {
 	float [int] all;
+	float [int] other;
 	boolean giant = false;
 	foreach i, v in pileValues {
 		if ((pileGiant contains i) && pileGiant[i]) {
@@ -258,11 +321,16 @@ float [int] smmDCSRankedFrom(float [int] pileValues, boolean [int] pileGiant, fl
 		}
 		all[count(all)] = v;
 	}
-	foreach i, v in veinValues if (v >= 0.0) all[count(all)] = v;
+	foreach i, v in veinValues if (v >= 0.0) other[count(other)] = v;
 	int lim = max(0, maxTurns);
 	foreach i, v in roomValues {
 		int c = min(lim, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
-		for (int j = 0; j < c; j++) all[count(all)] = v;
+		for (int j = 0; j < c; j++) other[count(other)] = v;
+	}
+	float [int] otherSorted = smmDCSSortedDesc(other);
+	foreach i, v in otherSorted {
+		if (i >= max(0, otherCap)) break;
+		all[count(all)] = v;
 	}
 	float [int] sorted = smmDCSSortedDesc(all);
 	float [int] out;
@@ -391,12 +459,22 @@ void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen, string pos, string e
 	if (yield > 0) seen[pos].yield = yield;
 }
 
-// At most keep entries, dropping single-day entries from earlier days first.
+// At most keep entries (today's excepted), dropping single-day entries from
+// earlier days first, then the rest from earlier days, oldest lastDay first.
 void smmDCSPruneUnknownSeenFrom(SmmDCSUnknownSeen [string] seen, string today, int keep) {
-	if (count(seen) <= max(0, keep)) return;
+	keep = max(0, keep);
+	if (count(seen) <= keep) return;
 	string [int] drop;
 	foreach pos, e in seen if (e.days <= 1 && e.lastDay != today) drop[count(drop)] = pos;
 	foreach i, pos in drop {
+		if (count(seen) <= keep) break;
+		remove seen[pos];
+	}
+	if (count(seen) <= keep) return;
+	string [int] older;
+	foreach pos, e in seen if (e.lastDay != today) older[count(older)] = pos;
+	sort older by seen[value].lastDay + "|" + value;
+	foreach i, pos in older {
 		if (count(seen) <= keep) break;
 		remove seen[pos];
 	}

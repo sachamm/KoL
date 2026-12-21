@@ -557,23 +557,49 @@ void smmDietParseStorePrices(string raw) {
 	}
 }
 
-// Copies of a store row bought at A Demonic Store: at most what is left of
-// its max; true when n are then in inventory. Nothing is bought from the mall.
-boolean smmDietStoreAcquire(item it, int n) {
-	int have = available_amount(it);
-	if (have >= n) return true;
-	if (!(smmDietStorePrice contains it) || get_property("smm.daily.buyFence") != "") return false;
+// The only rows the diet may buy at A Demonic Store: one currency, 10 of it
+// (the 10-gem consumables), never chicken vapor (its rubies are the vapor's).
+boolean smmDietStoreRowOkFrom(string name, int currencyKinds, int currencyQty) {
+	return name != "chicken vapor" && currencyKinds == 1 && currencyQty == 10;
+}
+
+// Buys qty more copies of a store row at A Demonic Store, checked again at the
+// counter: the row must pass smmDietStoreRowOkFrom, and it takes at most what
+// is left of its max (smmdaily's spare gems above every reserve) and the gems
+// in inventory. The number made. Nothing is bought from the mall.
+int smmDietStoreBuy(item it, int qty) {
+	if (qty <= 0 || !(smmDietStorePrice contains it) || get_property("smm.daily.buyFence") != "") return 0;
 	coinmaster store = "A Demonic Store".to_coinmaster();
-	int want = min(n - have, max(0, smmDietStoreMax[it]));
-	if (want <= 0 || store == $coinmaster[none] || !is_accessible(store) || !sells_item(store, it)) return false;
+	if (store == $coinmaster[none] || !is_accessible(store) || !sells_item(store, it)) return 0;
+	int [item] cost = sell_cost(store, it);
+	item gem = $item[none];
+	int per = 0;
+	foreach g, n in cost {
+		gem = g;
+		per = n;
+	}
+	if (!smmDietStoreRowOkFrom(it.to_string(), count(cost), per) || gem == $item[none]) {
+		print("Refused " + it + " at A Demonic Store: not a 10-gem store row the diet may buy.", "orange");
+		return 0;
+	}
+	int want = min(qty, min(max(0, smmDietStoreMax[it]), item_amount(gem) / per));
+	if (want <= 0) return 0;
 	int totalBefore = smmDietTotalOwnedCopies(it);
 	int before = item_amount(it);
-	boolean ok = buy(store, want, it);
+	buy(store, want, it);
 	int made = max(0, item_amount(it) - before);
 	smmDietStoreMax[it] = max(0, smmDietStoreMax[it] - made);
 	int gained = smmDietNewlyAcquiredCopies(totalBefore, smmDietTotalOwnedCopies(it));
 	if (gained > 0) smmDietCreditSpareSnapshot(it, gained);
 	print("Made " + made + " " + it + " at A Demonic Store from spare gems (" + smmDietStorePrice[it] + " Meat each at gem cost).", "blue");
+	return made;
+}
+
+// Copies of a store row so that n are in inventory; true when they are.
+boolean smmDietStoreAcquire(item it, int n) {
+	int have = available_amount(it);
+	if (have >= n) return true;
+	smmDietStoreBuy(it, n - have);
 	return available_amount(it) >= n;
 }
 
@@ -3900,7 +3926,13 @@ SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings,
 		if (reqQty <= 0) continue;
 		if (fenced) { res.error = "buy_fence_active:" + it.name; return res; }
 		if (smmDietStorePrice contains it) { // #390 3.1: A Demonic Store with spare gems, never the mall
-			if (!smmDietStoreAcquire(it, reqQty + smmDietS2Reserved(it))) { res.error = "store_acquire_failed:" + it.name; return res; }
+			// reqQty is the copies still to buy (beyond the spare ones), as for the mall
+			int invBefore = smmDietS2Inv(it);
+			int made = smmDietStoreBuy(it, reqQty);
+			if (made < reqQty || smmDietS2Inv(it) < invBefore + reqQty || smmDietS2Avail(it) < reqQty + smmDietS2Reserved(it)) {
+				res.error = "store_acquire_failed:" + it.name;
+				return res;
+			}
 			continue;
 		}
 		float avg = smmDietS2Avg(it);

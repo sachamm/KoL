@@ -943,7 +943,7 @@ float smmDCLGemAskNow(string elem, boolean cachedOnly) {
 	int inShop = shop_amount(gem);
 	float todayAsk = inShop > 0 ? shop_price(gem).to_float() : smmDCListPrice(market, 0).to_float();
 	int unsold = inShop + smmDCSpareGemsAboveReserve(gem);
-	int sales = smmDCSalesCap(market.lastDayVolume, false);
+	int sales = smmDCSOwnSalesFrom(smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey)), gem.to_int()); // own, as measured by crimbo.store
 	float haircut = smmDCSGemHaircutFrom(unsold, sales, max(0, smmDSettingInt("crimboGemHaircutPerDay")) / 100.0, kSmmDCSGemHaircutCap);
 	float v = smmDCSGemAskFrom(pgDay, mall, todayAsk, haircut);
 	if (!smmPricegunSkipMemo()) smmDCLGemAskCache[key] = v;
@@ -2712,7 +2712,8 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 					continue;
 				}
 				int meatBefore = my_meat();
-				int got = smmSpendGuardedBuy(1, potion, 0, "Crimbo potion test (" + elem + ")");
+				int allowance = max(0, smmDSettingInt("crimboResistBoostCap") - spent);
+				int got = smmSpendGuardedBuy(1, potion, allowance, "Crimbo potion test (" + elem + ")"); // never above what is left of the day's cap
 				smmDSet(kSmmDCLResistSpentKey, (spent + max(0, meatBefore - my_meat())).to_string());
 				if (got <= 0 || item_amount(potion) <= 0) {
 					smmDLog(task, "NOTE", "potion test (" + elem + "): could not buy " + potion);
@@ -2736,6 +2737,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		int collected = 0;
 		int bestHave = 0;
 		buffer haves;
+		boolean [string] revisited;
 		foreach j, pos in due {
 			if (revisits >= 3 || smmDCLActiveStepBudget(bounded, stopAt) <= 0) break;
 			if (have_effect($effect[Beaten Up]) > 0) { smmDCLStop("Beaten Up before a potion-test pile", true); return false; }
@@ -2750,6 +2752,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			bestHave = max(bestHave, have);
 			string out = smmDCLPickPileOutcome(pile, hpFloor);
 			revisits += 1;
+			revisited[pos] = true;
 			if (out == "collected") collected += 1;
 			haves.append((length(haves) > 0 ? " " : "") + pos + ":have=" + have + ":" + out);
 			if (current_round() != 0 || handling_choice()) { smmDCLStop("the potion-test pile at " + pos + " left a fight or choice open", true); return false; }
@@ -2760,7 +2763,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		if (verdict == "confirmed") smmDCLApplyPotionConfirm(elem);
 		else if (verdict == "negative") {
 			SmmDCSUnknownSeen [string] seen = smmDCLUnknownSeenNow();
-			foreach j, pos in due if ((seen contains pos) && seen[pos].status == "") seen[pos].status = "neg";
+			foreach pos in revisited if ((seen contains pos) && seen[pos].status == "") seen[pos].status = "neg"; // only piles the test revisited
 			smmDCLSaveUnknownSeen(seen);
 		}
 		smmDLog(task, "NOTE", "potion test (" + elem + ", " + potion + "): " + verdict + ", " + collected + " of " + revisits
@@ -2851,7 +2854,8 @@ float [int] smmDCLRankedValuesNow(int maxTurns) {
 	float [int] rv;
 	int [int] rc;
 	smmDCLRoomValuesNow(rv, rc, -1000000000.0);
-	return smmDCSRankedFrom(pv, pg, vv, rv, rc, maxTurns);
+	int otherCap = smmDCLOtherBudget(max(0, maxTurns), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
+	return smmDCSRankedFrom(pv, pg, vv, rv, rc, maxTurns, otherCap);
 }
 
 // garbo's extras count until garbo has run past its nobarf run today.
@@ -3042,12 +3046,18 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		SmmDCLPile [int] noPilesLeft;
 		float [int] veinVals = smmDCLVeinValuesNow(veins, noPilesLeft, false);
 		float veinFloor = smmDCLFloorNow();
-		string [int] ranked = smmDCSRankVeinsFrom(veins, veinVals, veinFloor);
+		string [int] ranked = smmDCSRankVeinsFrom(veins, veinVals, veinFloor, false);
 		smmDLog(task, "NOTE", "veins by value: " + count(ranked) + " of " + count(veins) + " at or above the floor " + round(veinFloor)
-			+ (count(ranked) > 0 ? " (best " + ranked[0] + ")" : ""));
+			+ " (unknown elements left out, as in the split)" + (count(ranked) > 0 ? " (best " + ranked[0] + ")" : ""));
 		veins = ranked;
 	}
 	string [int] left;
+	if (!usingLiveMap && smmDCLSplitOn() && smmDCLSplitStateNow().ok && count(veins) > 0) {
+		// the split values no manual vein (its element is unknown): keep them for a day without it
+		smmDLog(task, "NOTE", "turn split: " + count(veins) + " manual vein(s) in smm.daily.crimboVeins kept, not mined (no value to rank them by)");
+		foreach i, pos in veins left[count(left)] = pos;
+		clear(veins);
+	}
 	foreach i, pos in veins {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {

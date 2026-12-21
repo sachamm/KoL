@@ -51,7 +51,7 @@ void main() {
 	check(all3.k == 3, "ranked [50k,20k,6k] with garbo at 4.5k a turn: all three taken (k = " + all3.k + ")");
 	string [int] three;
 	three[0] = "1,1"; three[1] = "2,2"; three[2] = "3,3";
-	check(count(smmDCSRankVeinsFrom(three, v3, 4500)) == 3, "ranked [50k,20k,6k] at a floor O = 4.5k: all three taken");
+	check(count(smmDCSRankVeinsFrom(three, v3, 4500, false)) == 3, "ranked [50k,20k,6k] at a floor O = 4.5k: all three taken");
 	// at budget 2 with ticket 120k and extras 40k, X = 6k
 	check(near(smmDCSExtraValueFrom(v3, 2, 4500, 40000, 120000, 1), 6000),
 		"at budget 2 with ticket 120k and extras 40k, X = 6k (got " + smmDCSExtraValueFrom(v3, 2, 4500, 40000, 120000, 1) + ")");
@@ -94,6 +94,14 @@ void main() {
 	check(st.ok && st.phase == "labyrinth" && st.turns == 4 && st.k == 2 && near(st.outside, 6000) && near(st.x5, 4500) && st.spentAtSolve == 7,
 		"the day's split round-trips (" + raw + ")");
 	check(!smmDCSParseSplitFrom(raw, "20261222:1:1").ok, "yesterday's split is not today's");
+	// a fractional O: stored rounded down, so the marginal action still passes ">= floor"
+	float [int] frac;
+	frac[0] = 9000.4; frac[1] = 6000.8;
+	SmmDCSplit fracS = smmDCSTurnSplitFrom(frac, 2, 4500, 0, 0);
+	SmmDCSplitState fracSt = smmDCSParseSplitFrom(smmDCSFormatSplit("20261221:1:1", "labyrinth", fracS, 0, 0, 0), "20261221:1:1");
+	float fracFloor = smmDCSFloorFrom(true, fracSt.ok, fracSt.outside, "", 5175, 4500);
+	check(fracS.k == 2 && fracSt.ok && 6000.8 >= fracFloor && ceil(fracFloor) <= 6000.8,
+		"a fractional marginal value (6000.8) passes the stored floor (" + fracFloor + ")");
 	check(!smmDCSParseSplitFrom("20261221:1:1|labyrinth|4|9|1|1|1|1|1|1|1", "20261221:1:1").ok, "a split with k > T is refused");
 	check(!smmDCSParseSplitFrom("garbage", "20261221:1:1").ok && !smmDCSParseSplitFrom("", "20261221:1:1").ok, "a malformed split is refused");
 
@@ -102,6 +110,23 @@ void main() {
 	check(near(smmDCSGemHaircutFrom(20, 10, 0.10, 0.30) * 100, 10), "one day beyond: 10%");
 	check(near(smmDCSGemHaircutFrom(100, 10, 0.10, 0.30) * 100, 30), "capped at 30%");
 	check(near(smmDCSGemHaircutFrom(5, 0, 0.10, 0.30) * 100, 30), "unsold stock with no measured sales takes the cap");
+	// own sales, measured by crimbo.store from its own shop (not market volume)
+	SmmDCSGemShop [int] shop = smmDCSParseGemShopFrom("");
+	smmDCSNoteGemShopFrom(shop, 7, 100, 0, 10);
+	check(smmDCSOwnSalesFrom(shop, 7) == 0 && shop[7].sales == -1, "first sight: no sales measured, the haircut takes its cap");
+	smmDCSNoteGemShopFrom(shop, 7, 100, 10, 12);
+	check(shop[7].shopAfter == 12 && shop[7].sales == -1, "a second run the same day only moves the shop count");
+	smmDCSNoteGemShopFrom(shop, 7, 101, 5, 15);
+	check(smmDCSOwnSalesFrom(shop, 7) == 7, "a day later: 12 in the shop, 5 left -> 7 sold a day");
+	smmDCSNoteGemShopFrom(shop, 7, 103, 9, 9);
+	check(smmDCSOwnSalesFrom(shop, 7) == 3, "two days later: 6 sold over 2 days -> 3 a day");
+	smmDCSNoteGemShopFrom(shop, 8, 103, 0, 0);
+	smmDCSNoteGemShopFrom(shop, 8, 104, 0, 0);
+	check(shop[8].sales == -1, "an empty shop measures nothing");
+	SmmDCSGemShop [int] shopBack = smmDCSParseGemShopFrom(smmDCSFormatGemShop(shop) + ";junk;1:2:x:4");
+	check(count(shopBack) == 2 && shopBack[7].sales == 3 && shopBack[7].day == 103 && shopBack[8].sales == -1, "the gem shop record round-trips; junk is dropped");
+	check(near(smmDCSGemHaircutFrom(40, smmDCSOwnSalesFrom(shopBack, 99), 0.10, 0.30) * 100, 30),
+		"high market volume never stands in for own sales: unmeasured -> the cap");
 	check(near(smmDCSGemAskFrom(2500, 2221, 2400, 0), 2221), "part (a) is the lowest of Pricegun's day, the mall and today's ask");
 	check(near(smmDCSGemAskFrom(0, 2221, 0, 0.10), 1998.9), "unknown prices are skipped; the haircut comes off");
 	check(smmDCSGemAskFrom(0, 0, 0, 0) == 0, "nothing known: 0");
@@ -130,9 +155,11 @@ void main() {
 	check(vv[3] < 0, "a vein of unknown element is unranked");
 	string [int] veinPos;
 	veinPos[0] = "a"; veinPos[1] = "b"; veinPos[2] = "c"; veinPos[3] = "manual"; veinPos[4] = "e";
-	string [int] rankedVeins = smmDCSRankVeinsFrom(veinPos, vv, 4500);
+	string [int] rankedVeins = smmDCSRankVeinsFrom(veinPos, vv, 4500, true);
 	check(count(rankedVeins) == 4 && rankedVeins[0] == "b" && rankedVeins[1] == "c" && rankedVeins[2] == "e" && rankedVeins[3] == "manual",
 		"veins best first, only while >= O (the 1.5k sleaze vein is left), unknown element last");
+	string [int] splitVeins = smmDCSRankVeinsFrom(veinPos, vv, 4500, false);
+	check(count(splitVeins) == 3 && splitVeins[2] == "e", "under the split an unknown-element vein is left out, as in its solve (no turn taken from a valued room)");
 
 	// the ranked list for the split: one Giant Vein, room places for their caps, at most maxTurns
 	float [int] pv; boolean [int] pg;
@@ -141,10 +168,20 @@ void main() {
 	pv[2] = 12000; pg[2] = false;
 	float [int] rv; int [int] rc;
 	rv[0] = 5000; rc[0] = 3;
-	float [int] rankedAll = smmDCSRankedFrom(pv, pg, vv, rv, rc, 6);
+	float [int] rankedAll = smmDCSRankedFrom(pv, pg, vv, rv, rc, 6, 100);
 	check(count(rankedAll) == 6 && rankedAll[0] == 900000 && rankedAll[1] == 12000, "one Giant Vein a day, best first, at most maxTurns");
-	float [int] rankedAllBig = smmDCSRankedFrom(pv, pg, vv, rv, rc, 100);
+	float [int] rankedAllBig = smmDCSRankedFrom(pv, pg, vv, rv, rc, 100, 100);
 	check(count(rankedAllBig) == 2 + 4 + 3, "piles, ranked veins (unknown element left out) and 3 room fights");
+	// veins and rooms share the non-pile budget: 2 turns, 1 non-pile turn left,
+	// veins 10k and 9k and a pile 8k -> [10k, 8k], not both veins (O = 8k, not 9k)
+	float [int] mixP; boolean [int] mixG; float [int] mixV; float [int] mixR; int [int] mixC;
+	mixP[0] = 8000; mixG[0] = false;
+	mixV[0] = 10000; mixV[1] = 9000;
+	float [int] mixed = smmDCSRankedFrom(mixP, mixG, mixV, mixR, mixC, 2, 1);
+	SmmDCSplit mixS = smmDCSTurnSplitFrom(mixed, 2, 4500, 0, 0);
+	check(count(mixed) == 2 && mixed[0] == 10000 && mixed[1] == 8000 && mixS.k == 2 && near(mixS.outside, 8000),
+		"the non-pile cap: one vein and the pile, O = 8k (the executor can do both)");
+	check(count(smmDCSRankedFrom(mixP, mixG, mixV, rv, rc, 10, 0)) == 1, "no non-pile turns left: piles only");
 
 	// shadow-priced piles: the biggest pile of an element takes the Museum's copies
 	SmmDCLPile [int] piles;
@@ -191,6 +228,12 @@ void main() {
 	smmDCSNoteUnknownFrom(seen, "9,9", "cold", "2026-12-19", 60);
 	smmDCSPruneUnknownSeenFrom(seen, "2026-12-21", 2);
 	check(count(seen) == 2 && !(seen contains "9,9"), "pruning drops old single-day entries first");
+	SmmDCSUnknownSeen [string] many;
+	many["a"] = new SmmDCSUnknownSeen("cold", 3, "2026-12-10", 0, "");
+	many["b"] = new SmmDCSUnknownSeen("cold", 2, "2026-12-15", 0, "neg");
+	many["c"] = new SmmDCSUnknownSeen("cold", 2, "2026-12-21", 0, "");
+	smmDCSPruneUnknownSeenFrom(many, "2026-12-21", 2);
+	check(count(many) == 2 && !(many contains "a") && (many contains "c"), "then the oldest multi-day entries: the bound holds");
 
 	// --- 3.1 and 3.4 --------------------------------------------------------
 	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 35) == "10001:10000:3", "Lacryma at 10 emeralds x P(e): 3 copies from 35 spare gems");

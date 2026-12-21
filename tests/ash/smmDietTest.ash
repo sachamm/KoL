@@ -2093,6 +2093,15 @@ void main() {
 	check(smmDietFallbackMode("fancy dish", 1, 0, 0, 1000, false, "Cooking (fancy)", 0, 0, 0, false, 0) == "", "fancy cooking without free cooks is blocked before retrieve_item");
 	check(smmDietFallbackMode("paid craft", 1, 0, 0, 1000, false, "Cooking", 1, 0, 0, false, 0) == "", "paid-turn craft is blocked before retrieve_item");
 	check(smmDietFallbackMode("unmodeled fee", 1, 0, 0, 1000, false, "Meatsmithing", 0, 0, 0, false, 0) == "", "unsupported fee craft method is blocked before retrieve_item");
+	// #392 3.1: only 10-gem store rows, never chicken vapor, and a stated max is not a licence
+	check(smmDietStoreRowOkFrom("deviled ham", 1, 10) && !smmDietStoreRowOkFrom("chicken vapor", 1, 10)
+		&& !smmDietStoreRowOkFrom("familiar shackle", 1, 100) && !smmDietStoreRowOkFrom("torment jacks", 1, 1) && !smmDietStoreRowOkFrom("deviled ham", 2, 10),
+		"the diet buys only 10-gem store rows, never chicken vapor");
+	smmDietParseStorePrices("1:5000:3,x:1:1,2:0:4,3:9999999999:1");
+	check(count(smmDietStorePrice) == 1 && smmDietStorePrice[to_item(1)] == 5000 && smmDietStoreMax[to_item(1)] == 3, "storeprice parses id:price:max and drops junk");
+	check(smmDietStoreBuy(to_item(1), 1) == 0 && !smmDietStoreAcquire(to_item(1), 99), "no store (offline): nothing is bought, never from the mall");
+	smmDietParseStorePrices("");
+	check(count(smmDietStorePrice) == 0, "no storeprice: no store rows");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }
