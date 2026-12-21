@@ -155,7 +155,17 @@ boolean smmDCGrimoireDepositKeep(string name, boolean haveSkill, int owned) {
 
 // Exact names only: to_item/to_skill/to_effect/to_monster match fuzzily, and
 // Crimbo 2026 entities are newer than the pinned KoLmafia r29462 used by CI.
+//
+// Test-only stand-ins (#393, council plan 5.1 fallback): lower-case Crimbo
+// name -> an item r29462 knows, so the offline tests reach the store, shop
+// and vapor paths. Read only while smmDTestMode is on; a live run never
+// consults it, and an empty map changes nothing.
+item [string] smmDCItemTestOverride;
 item smmDCItem(string name) {
+	if (smmDTestMode && count(smmDCItemTestOverride) > 0) {
+		string key = name.to_lower_case();
+		if (smmDCItemTestOverride contains key) return smmDCItemTestOverride[key];
+	}
 	item it = name.to_item();
 	return it != $item[none] && it.name.to_lower_case() == name.to_lower_case() ? it : $item[none];
 }
