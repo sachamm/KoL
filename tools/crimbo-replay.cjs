@@ -58,7 +58,8 @@ function parseTurns(text, extraNames = []) {
         const key = f[0];
         const parts = key.split('|');
         if (parts.length < 3) continue;
-        const row = { key, epoch: parts[0], day: parts[0].slice(0, 8), turnsPlayed: Number(parts[1]) };
+        // epoch = date:ascensions:player id
+        const row = { key, epoch: parts[0], day: parts[0].slice(0, 8), player: parts[0].split(':')[2] || '', turnsPlayed: Number(parts[1]) };
         TURN_FIELDS.forEach((name, i) => { row[name] = f[i + 1] === undefined ? '' : f[i + 1]; });
         row.extra = f.slice(TURN_FIELDS.length + 1);
         extraNames.forEach((name, i) => { if (row.extra[i] !== undefined) row[name] = row.extra[i]; });
@@ -163,7 +164,18 @@ function distanceFor(row, map) {
 
 function round2(v) { return Math.round(v * 100) / 100; }
 
+// One player's rows: positions, the Giant Vein and the turn count are each
+// player's own, so a day mixing players is refused (pick one: --player).
+function playersOf(rows) {
+    return [...new Set(rows.map(r => r.player).filter(p => p !== undefined && p !== ''))].sort();
+}
+function onePlayer(rows) {
+    const players = playersOf(rows);
+    if (players.length > 1) throw new Error('turns from several players (' + players.join(', ') + '): pick one with --player');
+}
+
 function joinDays(rows, map) {
+    onePlayer(rows);
     const days = new Map();
     for (const row of rows) {
         if (!days.has(row.day)) {
@@ -240,24 +252,31 @@ function valueOf(row, prices, missing) {
 // Unknown and confirmed_spent rows offered nothing. The turn count comes from
 // the rows, not from the prices.
 function candidatesFor(dayRows, prices, map) {
+    onePlayer(dayRows);
     const missing = new Set();
     const taken = [];
-    const modelled = new Map();
+    const short = new Map();
     for (const row of dayRows) {
         const c = rowClass(row, map);
         if (c === 'pile' || c === 'giant' || c === 'vein') {
             taken.push({ pos: row.pos, kind: c, outcome: outcomeOf(row, map), element: gemElementOf(row), gems: gemsOf(row),
                 value: valueOf(row, prices, missing), taken: true });
         } else if (c === 'skip' && outcomeOf(row, map) === 'resistance_short') {
-            const elem = row.element;
-            const gems = pileGems(row.pos, distanceFor(row, map));
-            if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
-            modelled.set(row.pos, { pos: row.pos, kind: 'skip', outcome: 'resistance_short', element: elem, gems, value: gems * prices[elem], taken: false });
+            short.set(row.pos, row);
         }
     }
+    // A position collected later offers only what was collected; its earlier
+    // skip is neither a candidate nor a price it needs.
     const takenPos = new Set(taken.map(c => c.pos));
-    const cands = [...taken, ...[...modelled.values()].filter(c => !takenPos.has(c.pos))];
-    return { cands, turns: taken.length, missing: [...missing].sort() };
+    const modelled = [];
+    for (const [pos, row] of short) {
+        if (takenPos.has(pos)) continue;
+        const elem = row.element;
+        if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
+        const gems = pileGems(pos, distanceFor(row, map));
+        modelled.push({ pos, kind: 'skip', outcome: 'resistance_short', element: elem, gems, value: gems * prices[elem], taken: false });
+    }
+    return { cands: [...taken, ...modelled], turns: taken.length, missing: [...missing].sort() };
 }
 
 // Greedy: each of the day's realised labyrinth turns goes to the best
@@ -266,7 +285,8 @@ function candidatesFor(dayRows, prices, map) {
 // once a day. Realised = the taken rows at P(e) plus the Museum value.
 // A gem without a price makes the day unjudged (error), never a pass.
 function optimumFor(dayRows, prices, opts = {}) {
-    const floor = Math.max(0, Number(opts.floor) || 0);
+    const floor = opts.floor === undefined ? 0 : Number(opts.floor);
+    if (!Number.isFinite(floor) || floor < 0) throw new Error('floor must be a number >= 0, not ' + JSON.stringify(opts.floor));
     const museum = Number(opts.museumValue) || 0;
     const map = opts.map;
     const { cands, turns, missing } = candidatesFor(dayRows, prices, map);
@@ -301,12 +321,13 @@ function optimumFor(dayRows, prices, opts = {}) {
 // revisits: [{pos, collected}]}]; changed: positions whose map row the
 // update feed changed since (they come back).
 // Only the visits after a position's last definitive outcome (collected,
-// resistance_short, confirmed_spent) count. A position is confirmed_dead
-// when it stays unknown after a negative potion test for its element (at
-// least one revisit, have >= 51, nothing collected) that came on or after one
-// of those unknown visits, or is unknown on 3 separate days on each of which
-// its logged have was >= 51. A weaker test leaves it unknown; a positive test
-// on or after its first counted unknown visit makes it resistance_short.
+// resistance_short, confirmed_spent) count; a positive potion test for its
+// element (a revisit collected) is definitive too: the unknown visits up to
+// it were resistance_short, and only the later ones count. A position is
+// confirmed_dead when it stays unknown after a negative potion test for its
+// element (at least one revisit, have >= 51, nothing collected) that came on
+// or after one of those unknown visits, or is unknown on 3 separate days on
+// each of which its logged have was >= 51. A weaker test leaves it unknown.
 function confirmedDead(visits, tests = [], changed = []) {
     const back = new Set(changed);
     const byPos = new Map();
@@ -330,11 +351,12 @@ function confirmedDead(visits, tests = [], changed = []) {
         list.sort((a, b) => a.day.localeCompare(b.day));
         let lastDefinitive = -1;
         list.forEach((v, i) => { if (v.outcome !== 'unknown') lastDefinitive = i; });
-        const open = list.slice(lastDefinitive + 1);
+        let open = list.slice(lastDefinitive + 1);
         if (open.length === 0) continue;
         const elem = open[open.length - 1].element;
-        const firstOpen = open[0].day;
-        if ((positives.get(elem) || []).some(d => d >= firstOpen)) continue;
+        const lastPositive = (positives.get(elem) || []).filter(d => d >= open[0].day).sort().pop();
+        if (lastPositive !== undefined) open = open.filter(v => v.day > lastPositive);
+        if (open.length === 0) continue;
         if ((negatives.get(elem) || []).some(d => open.some(v => v.day <= d))) {
             dead.set(pos, 'negative potion test');
             continue;
@@ -379,11 +401,24 @@ function main(argv) {
     const a = args(argv);
     const cmd = a._[0];
     if (!cmd || !a.turns) {
-        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--prices FILE] [--floor N] [--day YYYYMMDD] [--json]\n');
+        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N] [--day YYYYMMDD] [--json]\n');
         return 2;
     }
     const fields = typeof a.fields === 'string' ? a.fields.split(',').map(x => x.trim()).filter(Boolean) : [];
-    const rows = parseTurns(fs.readFileSync(a.turns, 'utf8'), fields);
+    let rows = parseTurns(fs.readFileSync(a.turns, 'utf8'), fields);
+    if (a.player !== undefined) {
+        if (typeof a.player !== 'string') { process.stderr.write('--player needs a player id\n'); return 2; }
+        rows = rows.filter(r => r.player === a.player);
+    }
+    const players = playersOf(rows);
+    if (players.length > 1) {
+        process.stderr.write('turns from several players (' + players.join(', ') + '): pick one with --player\n');
+        return 2;
+    }
+    if (a.floor !== undefined && (typeof a.floor !== 'string' || !/^\d+(\.\d+)?$/.test(a.floor))) {
+        process.stderr.write('--floor needs a number >= 0 (no separators), not ' + JSON.stringify(a.floor) + '\n');
+        return 2;
+    }
     const map = a.map ? parseMap(fs.readFileSync(a.map, 'utf8')) : null;
     if (cmd === 'join') {
         const days = joinDays(rows, map);
@@ -411,7 +446,7 @@ function main(argv) {
 module.exports = {
     ELEMENTS, GEM_ELEMENT, GIANT_VEIN_GEMS, VEIN_GEMS_ASSUMED, VEIN_GEMS_OBSERVED, DEAD_HAVE,
     parseItems, parseTurns, parseMap, parsePrices, distanceOf, pileGems, gemsOf, gemElementOf, valueOf,
-    rowClass, outcomeOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
+    rowClass, outcomeOf, playersOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
 };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

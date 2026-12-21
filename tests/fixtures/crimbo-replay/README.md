@@ -1,7 +1,7 @@
 # Crimbo 2026 replay fixtures
 
 The council plan's 5.2 replay harness (#390, lane C #393) runs on these files.
-They were copied read-only out of Tquilla's runtime data folder on 2026-12-21
+They were copied read-only out of the player's runtime data folder on 2026-12-21
 and kept minimal.
 
 | File | What it is | Source and changes |
@@ -26,7 +26,7 @@ logs show:
 - `resistance_short`: the fingerprint text "(requires 51 stench resistance)".
   The request opened no choice and the outfit had 48.
 - `unknown`: a request that opened no choice and named no requirement
-  (`Tquilla_20261220.txt:43613-43615`).
+  (the 20 Dec session log, lines 43613-43615).
 
 There is no `confirmed_spent` page yet, because the already-looted text is not
 known (`smmDCLConfirmedSpentPage` returns false). Add one, and replace the

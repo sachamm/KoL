@@ -40,8 +40,10 @@ void main() {
 		if (elem == "") continue;
 		gemValues[elem] = smmDCLabyrinthRuleValue(resp, id, 0, 0);
 	}
+	// Full precision: the Node optimum reads these, and a rounded price can
+	// move a day across the 90% line.
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze]
-		out("pe|" + elem + "|" + fmt(gemValues[elem]));
+		out("pe|" + elem + "|" + to_string(gemValues[elem], "%.4f"));
 
 	// The day's realised labyrinth turns (piles collected, the Giant Vein, veins).
 	SmmDCLTurn [string] turns;
@@ -95,6 +97,21 @@ void main() {
 	// One page per pile outcome class through the classifier.
 	SmmReplayPage [string] pages;
 	file_to_map("smm-replay-pages.txt", pages);
+
+	// A fixture that did not load must not pass as a shorter golden (or be
+	// written over one in update mode).
+	string missing = "";
+	if (count(gemValues) < 6) missing += " pricegun";
+	if (dayTurns == 0) missing += " turns";
+	if (count(rows) == 0) missing += " map";
+	if (count(pages) < 3) missing += " pages";
+	if (missing != "") {
+		print("SMM_REPLAY_INCOMPLETE:" + missing);
+		clear(smmDCLMapCache);
+		smmDCLMapLoaded = false;
+		smmDTestMode = false;
+		return;
+	}
 	foreach name, pg2 in pages {
 		int got = 0;
 		foreach nm, qty in smmDCLAcquired(pg2.page) got += qty;

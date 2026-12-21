@@ -169,6 +169,12 @@ test('confirmed_dead: 127 zero-turn piles, a negative potion test, day 3 visits 
     assert.equal(day3.length - day3.filter(p => posSet.has(p.pos)).length, fx.expect.day3VisitsOfControl,
         'a weak test (have 40) leaves its positions unknown, never confirmed_dead');
     for (const p of fx.positions) assert.equal(dead.get(p.pos), 'negative potion test');
+    // The potion test decides, not the resistance: the controls at the same
+    // have 55 on both days, with no strong test of their element, stay visitable.
+    const strong = visits.map(x => (fx.control.some(c => c.pos === x.pos) ? { ...x, have: 55 } : x));
+    const dead55 = r.confirmedDead(strong, tests);
+    for (const p of fx.control) assert.equal(dead55.has(p.pos), false, p.pos + ' has no negative test of its element');
+    assert.equal(r.planVisits(fx.control, dead55).length, fx.control.length);
 });
 
 test('confirmed_dead: unknown on 3 days at have >= 51, positives and map changes', () => {
@@ -242,5 +248,68 @@ test('the CLI reads named telemetry columns and refuses missing prices', () => {
         assert.match(out, /^20261222\t1\t50000\t\d+\t/m);
         assert.equal(rcMissing, 2);
         assert.match(out, /ERR 20261222: no price for hot/);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('review round 2: full-precision P(e), one player, a positive test resets, a valid floor', () => {
+    // The golden carries P(e) unrounded: 8 rubies against a floor of 5,760 sit
+    // at 5,180, under 90% (5,184); a rounded 648 would have passed them.
+    assert.ok(!Number.isInteger(prices.hot), 'hot P(e) is not rounded: ' + prices.hot);
+    const eight = r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:8')], { hot: 647.5 }, { floor: 5760 });
+    assert.equal(eight.realised, 5180);
+    assert.equal(eight.pass, false);
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:8')], { hot: 648 }, { floor: 5760 }).pass, true);
+
+    // Two players on one date: refused, never one shared optimum.
+    const two = [row('d', 'vein', '1,-1', '', 'Hell ruby:4', { player: '1' }), row('d', 'vein', '1,-1', '', 'Hell ruby:4', { player: '2' })];
+    assert.throws(() => r.joinDays(two, null), /several players \(1, 2\)/);
+    assert.throws(() => r.optimumFor(two, { hot: 1 }, {}), /--player/);
+
+    // A positive test resets the evidence; later unknown visits count again.
+    const v = (day, have) => ({ day, pos: '1,1', element: 'hot', outcome: 'unknown', have });
+    const positive = [{ day: 'b', element: 'hot', have: 60, revisits: [{ pos: '2,2', collected: true }] }];
+    assert.equal(r.confirmedDead([v('a', 30), v('c', 55), v('d', 55), v('e', 55)], positive).get('1,1'), 'unknown on 3 days at have >= 51');
+    assert.equal(r.confirmedDead([v('a', 55), v('b', 55), v('c', 55), v('d', 55)], positive).size, 0, 'only c and d come after it');
+    const negE = [{ day: 'e', element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: false }] }];
+    assert.equal(r.confirmedDead([v('a', 30), v('c', 30)], [...positive, ...negE]).get('1,1'), 'negative potion test');
+
+    // A floor that is not a number is an error, never 0.
+    assert.throws(() => r.optimumFor([], {}, { floor: '5,175' }), /floor must be a number/);
+    assert.throws(() => r.optimumFor([], {}, { floor: -1 }), /floor must be a number/);
+
+    // A skip collected later needs no price for its own element.
+    const later = [row('d', 'skip', '5,-5', 'cold', '', { outcome: 'resistance_short' }), row('d', 'pile', '5,-5', 'cold', 'Hell ruby:50')];
+    assert.deepEqual(r.candidatesFor(later, { hot: 1 }, null).missing, []);
+});
+
+test('the CLI refuses mixed players unless one is picked, and a bad floor', () => {
+    const os = require('node:os');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
+    try {
+        const turnsFile = path.join(tmp, 'turns.txt');
+        fs.writeFileSync(turnsFile, [
+            '20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4',
+            '20261222:1:2|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4',
+        ].join('\n') + '\n');
+        const pricesFile = path.join(tmp, 'prices.txt');
+        fs.writeFileSync(pricesFile, 'hot\t1000\n');
+        const lines = [];
+        const write = process.stdout.write;
+        const err = process.stderr.write;
+        process.stdout.write = s => { lines.push(String(s)); return true; };
+        process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
+        const rc = {};
+        try {
+            rc.mixed = r.main(['join', '--turns', turnsFile]);
+            rc.picked = r.main(['optimum', '--turns', turnsFile, '--player', '2', '--prices', pricesFile, '--floor', '100']);
+            rc.comma = r.main(['optimum', '--turns', turnsFile, '--player', '2', '--prices', pricesFile, '--floor', '5,175']);
+            rc.bare = r.main(['optimum', '--turns', turnsFile, '--player', '2', '--prices', pricesFile, '--floor']);
+        } finally { process.stdout.write = write; process.stderr.write = err; }
+        const out = lines.join('');
+        assert.deepEqual(rc, { mixed: 2, picked: 0, comma: 2, bare: 2 });
+        assert.match(out, /ERR turns from several players \(1, 2\)/);
+        assert.match(out, /^20261222\t1\t4000\t4000\t1\ttrue\t/m, 'one player: one vein, one turn');
+        assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not "5,175"/);
+        assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not true/);
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
