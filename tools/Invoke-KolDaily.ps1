@@ -1,4 +1,4 @@
-﻿<#
+<#
   Nightly KoLmafia run for Tquilla on this PC.
 
   1. Acquires exclusive root/account ownership, then closes this root's KoLmafia:
@@ -423,7 +423,8 @@ try {
     $decision = Get-KolDailyRelaunchDecision -LoggedIn $attempt.LoggedIn -TimedOut $attempt.R.TimedOut -BoundaryEnded $attempt.Ended `
       -HaltKinds (Get-KolDailyHaltKinds $attempt.R.Text) -MinutesToRollover (Get-KolDailyMinutesToRollover ([datetime]::UtcNow)) `
       -BufferMinutes $RolloverBufferMinutes -AlreadyRelaunched $false -Mode $Mode -DayResult (Get-KolDailyDayResult $attempt.R.Text) `
-      -CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc -NowUtc ([datetime]::UtcNow)
+      -CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc -NowUtc ([datetime]::UtcNow) `
+      -FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text)
     if ($decision.Relaunch) {
       Write-Log "Relaunching KoLmafia once in a new process: $($decision.Reason)." 'WARN'
       $status.relaunch = $decision.Reason
@@ -449,10 +450,16 @@ try {
     $status.smmdailyLines = @(($r.Text -split "`r?`n") | Where-Object { $_ -match '^(smmDaily|DAILY-RUNNER)' } | Select-Object -Last 60)
     $status.dayResult = Get-KolDailyDayResult $r.Text
     $status.secondPass = $r.Text -match '(?m)^[\t >]*DAILY-RUNNER: second pass\s*$'
-    foreach ($pw in (Get-KolDailyPriceAuditWarnings $r.Text)) { Write-Log "Price audit warning (the day can still finish): $pw" 'WARN' }
+    # Every attempt's price audit warnings and login choice are kept (pre-review P3).
+    $attempts = @($(if ($status.relaunch -and -not [object]::ReferenceEquals($first, $attempt)) { $first }) + $attempt | Where-Object { $_ })
+    foreach ($a in $attempts) {
+      foreach ($pw in (Get-KolDailyPriceAuditWarnings $a.R.Text)) { Write-Log "Price audit warning (the day can still finish): $pw" 'WARN' }
+    }
     foreach ($io in (Get-KolDailyHaltIoDetails $r.Text $MafiaRoot)) { Write-Log $io 'ERROR' }
-    $loginChoice = [regex]::Match($r.Text, '(?m)^>?\s*DAILY-RUNNER: redirected to a choice page at login \(choice ([0-9]+)\)')
-    if ($loginChoice.Success) { $status.loginChoice = [int]$loginChoice.Groups[1].Value; Write-Log "Login was redirected to a choice page (choice $($status.loginChoice)); smmdaily leaves only the known ones (1328, 1646-1659, and the runner the locket's 1463)." 'WARN' }
+    foreach ($a in $attempts) {
+     $loginChoice = [regex]::Match($a.R.Text, '(?m)^>?\s*DAILY-RUNNER: redirected to a choice page at login \(choice ([0-9]+)\)')
+     if ($loginChoice.Success) { $status.loginChoice = [int]$loginChoice.Groups[1].Value; Write-Log "Login was redirected to a choice page (choice $($status.loginChoice)); smmdaily leaves only the known ones (1328, 1646-1659, and the runner the locket's 1463)." 'WARN' }
+    }
   }
 }
 catch {

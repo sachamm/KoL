@@ -47,9 +47,9 @@ Assert-Recovery (-not (Test-KolDailySupersededResult "SMM_DAILY_RESULT INCOMPLET
 
 # --- relaunch gate ------------------------------------------------------------------
 function Decide([bool] $LoggedIn = $true, [bool] $TimedOut = $false, [bool] $Ended = $true, [string[]] $Halts = @(), [double] $Minutes = 300, [bool] $Again = $false,
-                [string] $Mode = 'Run', [string] $Day = '', [bool] $Custom = $false, $Started = $null, $Now = $null) {
+                [string] $Mode = 'Run', [string] $Day = '', [bool] $Custom = $false, $Started = $null, $Now = $null, [bool] $Money = $false) {
  Get-KolDailyRelaunchDecision -LoggedIn $LoggedIn -TimedOut $TimedOut -BoundaryEnded $Ended -HaltKinds $Halts -MinutesToRollover $Minutes -BufferMinutes 10 `
-   -AlreadyRelaunched $Again -Mode $Mode -DayResult $Day -CustomCommands $Custom -StartedUtc $Started -NowUtc $Now
+   -AlreadyRelaunched $Again -Mode $Mode -DayResult $Day -CustomCommands $Custom -StartedUtc $Started -NowUtc $Now -FinancialHold $Money
 }
 Assert-Recovery (-not (Decide).Relaunch -and (Decide).Reason -eq '') 'A run that reached its end is not relaunched'
 Assert-Recovery (-not (Decide -TimedOut $true -Ended $true -Day 'COMPLETE').Relaunch) 'A completed run that hangs on its way out is never relaunched (pre-review P2)'
@@ -64,6 +64,11 @@ $crossed = Decide -Ended $false -Minutes 1400 -Started (Utc '2026-12-22T03:25:00
 Assert-Recovery (-not $crossed.Relaunch -and $crossed.Why -match 'rollover passed') 'A first attempt killed after rollover is not relaunched into the new day (pre-review P2)'
 Assert-Recovery ((Decide -Ended $false -Started (Utc '2026-12-21T20:00:00Z') -Now (Utc '2026-12-21T22:00:00Z') -Minutes 330).Relaunch) 'Within one game day the relaunch is allowed'
 Assert-Recovery (-not (Decide -Ended $false -Custom $true).Relaunch -and (Decide -Ended $false -Custom $true).Why -match 'AfterLoginCommands') 'Custom login commands are never replayed by a relaunch (pre-review P2)'
+Assert-Recovery (-not (Decide -LoggedIn $false -Ended $true).Relaunch) 'The END boundary wins over a missing login line (second pre-review P2)'
+Assert-Recovery (-not (Decide -Ended $false -Money $true).Relaunch -and (Decide -Ended $false -Money $true).Why -match 'financial') 'An open financial question blocks the relaunch as it blocks the second pass (second pre-review P2)'
+Assert-Recovery (Test-KolDailyFinancialHold "x`n> smmDaily: financial review required: price audit incomplete: 1 unknown averages, 0 unchecked items, and 1 quoted requests over the price cap") 'A financial review line is a hold'
+Assert-Recovery (Test-KolDailyFinancialHold 'smmDaily: spending warning (the day can still finish): recorded spending exceeds the shared cap by 5 Meat, including diet purchases') 'Spending over the shared cap is a hold'
+Assert-Recovery (-not (Test-KolDailyFinancialHold 'smmDaily: price audit warning (the day can still finish): price audit incomplete: 0 unknown averages, 1 unchecked items; no quoted request is over the price cap')) 'A price audit warning alone is not a hold'
 Assert-Recovery (-not (Decide -Ended $false -Again $true).Relaunch) 'Only one relaunch: a relaunch that hangs is not retried'
 foreach ($k in 'INVARIANT','HALT','IO','CRITICAL_EXHAUSTED','TASK_STOP') {
  Assert-Recovery (-not (Decide -Ended $false -Halts @($k)).Relaunch) "No relaunch after a deliberate $k stop (the login clears the halt kind)"
@@ -118,6 +123,8 @@ $other = [pscustomobject]@{ username = 'SomeoneElse'; started = '2026-12-21T22:1
 Assert-Recovery ((Get-KolDailyWatchdogVerdict @($failed, $other) $now 'Tquilla') -match 'no run since rollover') "Another account's complete day does not count (pre-review P2)"
 $legacy = [pscustomobject]@{ started = '2026-12-21T22:10:00.0000000Z'; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
 Assert-Recovery ((Get-KolDailyWatchdogVerdict @($legacy) $now 'Tquilla') -match 'has not run') 'A status with no account recorded is ignored'
+$future = [pscustomobject]@{ username = 'Tquilla'; started = '2026-12-22T01:00:00.0000000Z'; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
+Assert-Recovery ((Get-KolDailyWatchdogVerdict @($future) $now 'Tquilla') -match 'has not run') 'A status dated after now does not count (second pre-review P3)'
 $broken = [pscustomobject]@{ username = 'Tquilla'; started = 'not a date'; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
 Assert-Recovery ((Get-KolDailyWatchdogVerdict @($broken, $done) $now 'Tquilla') -eq '') 'A malformed date is skipped, not fatal (pre-review P3)'
 $statusDir = Join-Path $PSScriptRoot ('.runtime\recovery\' + [guid]::NewGuid().ToString('N'))
@@ -150,9 +157,11 @@ Assert-Recovery ($runner.Contains('$status.relaunchHungAtLogin = $true') -and ([
 Assert-Recovery ($runner.Contains("if (`$status.result -eq 'error' -and -not `$NoLogin) {") -and (& $at 'Send-KolDailyAlert') -gt (& $at '$status.result = if ($status.errors.Count)') -and (& $at 'Send-KolDailyAlert') -lt (& $at "Write-Log `"Daily runner finished")) 'result=error alerts before the status is saved'
 Assert-Recovery ((& $at 'if ($CatchUp -and -not $NoLogin -and -not (Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir)') -gt 0 -and (& $at 'if ($CatchUp -and') -lt (& $at 'New-Item -ItemType Directory -Force $logDir') -and (& $at 'if ($CatchUp -and') -lt (& $at 'Enter-KolDailyOwnership $MafiaRoot')) 'The catch-up run exits before any lease, status file or login once the day is complete'
 $watchdog = Get-Content (Join-Path $PSScriptRoot '..\tools\Invoke-KolDailyWatchdog.ps1') -Raw
+Assert-Recovery ($watchdog.Contains("catch { `$verdict = 'the runner''s status files could not be read' }") -and $watchdog.IndexOf('catch { $verdict') -lt $watchdog.IndexOf('Send-KolDailyAlert')) 'An unreadable log folder is itself an alert (second pre-review P2)'
+Assert-Recovery ($runner.Contains('-FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text)') -and $runner.Contains('foreach ($a in $attempts) {')) 'The relaunch reads the financial hold; every attempt''s warnings and login choice are kept'
 Assert-Recovery ($watchdog.Contains('Read-KolDailyStatuses $logDir') -and $watchdog.Contains('Send-KolDailyAlert') -and -not $watchdog.Contains('Invoke-MafiaCli') -and -not $watchdog.Contains('java')) 'The watchdog only reads status files and alerts'
 Assert-Recovery ($runner.Contains('set_property("_smm.daily.lastResult", "");') -and $runner.Contains('-CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc') -and $runner.Contains('-DayResult (Get-KolDailyDayResult $attempt.R.Text)')) 'The login clears the last close result; the relaunch gate gets the day result, custom commands and the start time'
 Assert-Recovery ($runner.Contains('(Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username)') -and $runner.Contains('username = $Username;')) 'Catch-up checks this account only, and each status records its account'
-Assert-Recovery ($runner.Contains('Get-KolDailyPriceAuditWarnings $r.Text') -and $runner.Contains('Test-KolDailySupersededResult $r.Text $i')) 'Price audit warnings and a superseded first-pass result are warnings'
+Assert-Recovery ($runner.Contains('Get-KolDailyPriceAuditWarnings $a.R.Text') -and $runner.Contains('Test-KolDailySupersededResult $r.Text $i')) 'Price audit warnings and a superseded first-pass result are warnings'
 
 Write-Output "PASS kol-daily-recovery: $script:recoveryChecks checks; fixtures only, no KoLmafia started"

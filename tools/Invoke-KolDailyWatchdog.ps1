@@ -17,8 +17,8 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'KolDailyRecovery.ps1')
 $logDir = Join-Path $MafiaRoot 'runlogs\daily'
-$statuses = Read-KolDailyStatuses $logDir
-$verdict = Get-KolDailyWatchdogVerdict $statuses ([datetime]::UtcNow) $Username
+try { $verdict = Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username }
+catch { $verdict = 'the runner''s status files could not be read' }
 if (-not $verdict) { Write-Output 'KoL daily watchdog: the day is complete.'; exit 0 }
 Write-Output "KoL daily watchdog: $verdict"
 # The verdict names no diagnostics, so it may also be pushed. A missing folder is created if it can be.

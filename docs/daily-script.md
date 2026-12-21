@@ -1450,7 +1450,8 @@ choice the daily run knows is safe to walk away from:
 
 It tries up to three times and never acts in a fight. `smmdaily run` uses it:
 
-- before its preflight;
+- before its preflight, and only when the run would otherwise be allowed to
+  start (unrestricted aftercore);
 - after each task, before the run stops with INVARIANT on "still in a fight or
   a choice";
 - in its `finally`, which prints "the run ends inside a fight or a choice it
@@ -1498,6 +1499,8 @@ diet.finish`, or overdrink by hand.
     or TASK_STOP). The login commands clear the halt kind, so a relaunch would
     run past such a stop;
   - no `-AfterLoginCommands` were given (they are not replayed);
+  - the close did not print a financial question (the same hold as the second
+    pass);
   - rollover did not pass while the first attempt ran.
 
   `smmdaily run` leaves the known choices itself (1.5). A relaunch that does not
@@ -1524,7 +1527,8 @@ diet.finish`, or overdrink by hand.
 status files of one account (`-Username`, default Tquilla; statuses written
 before the runner recorded its account are ignored). It alerts when no run
 since the last rollover (03:30 UTC) reported a complete day, including when
-the runner never started or never created its log folder. Exit 0 means
+the runner never started, never created its log folder or its status files
+cannot be read. A status dated after now does not count. Exit 0 means
 the day is complete; exit 1 means it alerted. Run it four hours before
 rollover, 23:30 UTC, from its own scheduled task. No task was created; Sacha
 registers it, for example:
@@ -1547,7 +1551,7 @@ The three paths merged with #385-387 were already on, so their default stays
 |---|---|
 | `crimboSpendDown` | No labyrinth spend-down, and so no curve. |
 | `crimboGrid` | The diet gets no Crimbo valuation args. |
-| `crimboVaporDeferred` | No deferral is recorded, and one recorded earlier the same day reads as none. |
+| `crimboVaporDeferred` | No deferral is recorded, and one recorded earlier the same day reads as none. The diet's valuation counts a ruby vapor only from rubies already held. |
 
 `grid_no_valid_candidate` no longer leaves the day without a diet. The diet run
 that failed (`diet`, `diet.pregarbo`, `diet.turngen` or `diet.finish`) plans

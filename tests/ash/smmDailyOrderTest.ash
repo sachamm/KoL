@@ -197,6 +197,16 @@ void testOpenChoice() {
 	smmDRun("");
 	same(order, "open free grind comp forced garbo lab final close", "a known choice open at the start is left before the run begins");
 	same(takenText(), "3", "by its leaving option, not by mining");
+	freshChoice(0, string [int] {});
+	smmDTestInEncounter = true;
+	smmDTestChoice = 1328;
+	clear(smmDTestChoiceOptions);
+	smmDTestChoiceOptions[2] = "speakers";
+	smmDTestPreflightProblem = "smmDaily is for unrestricted aftercore, out of Ronin";
+	smmDRun("");
+	same(takenText(), "", "a run the preflight refuses leaves even a known choice alone");
+	same(order, "", "and runs nothing");
+	smmDTestPreflightProblem = "";
 	smmDTestInEncounter = false;
 	openChoice = 0;
 

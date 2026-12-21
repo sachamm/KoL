@@ -72,11 +72,12 @@ function Test-KolDailySupersededResult {
 function Get-KolDailyRelaunchDecision {
  param([bool] $LoggedIn, [bool] $TimedOut, [bool] $BoundaryEnded, [string[]] $HaltKinds, [double] $MinutesToRollover,
        [int] $BufferMinutes, [bool] $AlreadyRelaunched, [string] $Mode = 'Run', [string] $DayResult = '',
-       [bool] $CustomCommands = $false, $StartedUtc = $null, $NowUtc = $null)
+       [bool] $CustomCommands = $false, $StartedUtc = $null, $NowUtc = $null, [bool] $FinancialHold = $false)
  # A run that reached its END boundary is over, even if KoLmafia then hung on
- # its way out (that is reported as a failed exit, never relaunched).
- $reason = if (-not $LoggedIn) { 'the login failed' }
-           elseif ($BoundaryEnded) { '' }
+ # its way out (that is reported as a failed exit, never relaunched); the END
+ # boundary wins over a missing login line.
+ $reason = if ($BoundaryEnded) { '' }
+           elseif (-not $LoggedIn) { 'the login failed' }
            elseif ($TimedOut) { 'KoLmafia was stopped after going silent or running too long' }
            else { 'KoLmafia exited before the end of the run' }
  $why = ''
@@ -86,11 +87,19 @@ function Get-KolDailyRelaunchDecision {
  elseif ($Mode -ne 'Run') { $why = 'not a Run' }
  elseif ($AlreadyRelaunched) { $why = 'already relaunched once' }
  elseif ($CustomCommands) { $why = 'custom -AfterLoginCommands are not replayed' }
+ elseif ($FinancialHold) { $why = 'a financial question is open (financial review or spending over the shared cap)' }
  elseif ($deliberate.Count) { $why = 'smmdaily stopped on purpose (' + ($deliberate -join ', ') + ')' }
  elseif ($null -ne $StartedUtc -and $null -ne $NowUtc -and (Get-KolDailyLastRolloverUtc ([datetime]$StartedUtc)) -ne (Get-KolDailyLastRolloverUtc ([datetime]$NowUtc))) { $why = 'rollover passed during the run; the next scheduled run takes the new day' }
  elseif ($MinutesToRollover -le ($BufferMinutes + 60)) { $why = "rollover is $MinutesToRollover minutes away (needs more than $($BufferMinutes + 60))" }
  [pscustomobject]@{ Relaunch = ($reason -and -not $why); Reason = $reason; Why = $why }
 }
+# The close report printed a financial question: "financial review required"
+# or spending over the shared cap. Neither the second pass nor a relaunch runs.
+function Test-KolDailyFinancialHold {
+ param([AllowEmptyString()][string] $Text)
+ return [regex]::IsMatch([string]$Text, '(?m)^[\t >]*smmDaily: (financial review required: |spending warning \(the day can still finish\): recorded spending exceeds the shared cap)')
+}
+
 # "price audit incomplete" with no request over the price cap is a warning
 # (smmdaily prints it on its own line); the runner lists it in warnings.
 function Get-KolDailyPriceAuditWarnings {
@@ -169,13 +178,14 @@ function ConvertTo-KolDailyUtc {
  if ([datetime]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { return $parsed.ToUniversalTime() }
  return $null
 }
+# A status dated after now (clock skew) does not count.
 # Only the account's own statuses count (two accounts can share a root);
 # statuses written before the runner recorded its account are ignored.
 function Get-KolDailyWatchdogVerdict {
  param([object[]] $Statuses, [datetime] $NowUtc, [string] $Username)
  $since = Get-KolDailyLastRolloverUtc $NowUtc
  $today = @($Statuses | Where-Object { $_ -and $_.started -and $_.username -and ([string]$_.username).ToLowerInvariant() -eq $Username.Trim().ToLowerInvariant() } |
-            Where-Object { $at = ConvertTo-KolDailyUtc $_.started; $null -ne $at -and $at -ge $since })
+            Where-Object { $at = ConvertTo-KolDailyUtc $_.started; $null -ne $at -and $at -ge $since -and $at -le $NowUtc.ToUniversalTime() })
  if (-not $today.Count) { return "the daily runner has not run for $Username since rollover ($($since.ToString('u')))" }
  if (@($today | Where-Object { $_.dayResult -eq 'COMPLETE' }).Count) { return '' }
  $last = $today | Sort-Object { ConvertTo-KolDailyUtc $_.started } | Select-Object -Last 1
@@ -189,7 +199,8 @@ function Read-KolDailyStatuses {
  param([string] $LogDir)
  $statuses = @()
  if (-not (Test-Path -LiteralPath $LogDir)) { return ,$statuses }
- foreach ($file in (Get-ChildItem -LiteralPath $LogDir -File | Where-Object { $_.Name -match '^daily-\d{8}-\d{6}-[0-9a-f]{8}\.json$' })) {
+ # An unreadable folder throws: the watchdog reports that as its own verdict.
+ foreach ($file in (Get-ChildItem -LiteralPath $LogDir -File -ErrorAction Stop | Where-Object { $_.Name -match '^daily-\d{8}-\d{6}-[0-9a-f]{8}\.json$' })) {
   try { $statuses += (Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json) } catch { }
  }
  return ,$statuses

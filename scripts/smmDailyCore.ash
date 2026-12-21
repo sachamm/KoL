@@ -739,6 +739,13 @@ string smmDPreflight() {
 	if (!can_interact() || my_path() != $path[none]) return "smmDaily is for unrestricted aftercore, out of Ronin";
 	return "";
 }
+// The preflight without the encounter check: a known choice is left only when
+// the run would otherwise be allowed to start (plan 1.5, pre-review).
+string smmDPreflightOutsideEncounter() {
+	if (smmDTestMode) return smmDTestPreflightProblem;
+	if (!can_interact() || my_path() != $path[none]) return "smmDaily is for unrestricted aftercore, out of Ronin";
+	return "";
+}
 
 // selector: "" for everything, a phase name, or a task id.
 boolean smmDSelected(SmmDTask t, string selector) {
@@ -1119,7 +1126,7 @@ void smmDRun(string selector) {
 		return;
 	}
 	// Plan 1.5: a known choice left open (by manual play or a crash) is walked away from first.
-	if (!smmDIsDryRun() && smmDInEncounter()) smmDLeaveKnownChoice("smmdaily");
+	if (!smmDIsDryRun() && smmDInEncounter() && smmDPreflightOutsideEncounter() == "") smmDLeaveKnownChoice("smmdaily");
 	string problem = smmDPreflight();
 	if (problem != "") {
 		if (!smmDIsDryRun()) smmDSetHaltKind("INVARIANT");
