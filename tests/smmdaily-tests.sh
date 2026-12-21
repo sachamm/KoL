@@ -871,7 +871,7 @@ if case_done crimbo_replay && grep -q "SMM_REPLAY_DONE" "$cf"; then
 	if [ "${SMM_REPLAY_UPDATE:-}" = 1 ]; then
 		cp "$replay_out" "$REPLAY_DIR/golden.txt" && echo "note: rewrote tests/fixtures/crimbo-replay/golden.txt"
 	fi
-	if [ -f "$REPLAY_DIR/golden.txt" ] && diff -u "$REPLAY_DIR/golden.txt" "$replay_out" > "$WORK_ROOT/crimbo-replay.diff"; then
+	if [ -f "$REPLAY_DIR/golden.txt" ] && diff -u <(tr -d '\r' < "$REPLAY_DIR/golden.txt") "$replay_out" > "$WORK_ROOT/crimbo-replay.diff"; then
 		pass "the Crimbo replay reproduces the golden ranking, floor, curves, diet args and page classes ($(grep -c . "$replay_out") lines)"
 	else
 		fail "the Crimbo replay differs from tests/fixtures/crimbo-replay/golden.txt"

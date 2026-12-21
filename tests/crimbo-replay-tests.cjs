@@ -107,6 +107,37 @@ test('Acceptance 4 on 20 Dec: taken rows only, no resistance_short telemetry yet
     assert.ok(o.ratio > 0 && o.ratio <= 1);
 });
 
+test('review fixes: thresholds on totals, prices, duplicates and mixed drops', () => {
+    // Acceptance 4 at 89.6% fails although its rounded ratio shows 0.90
+    const near = [row('d', 'vein', '1,-1', '', 'Hell ruby:896')];
+    const p = { hot: 1 };
+    const lean = r.optimumFor(near, p, { floor: 1000 });
+    assert.equal(lean.optimum, 1000);
+    assert.equal(lean.ratio, 0.9);
+    assert.equal(lean.pass, false, '896 of 1,000 is under 90%');
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:900')], p, { floor: 1000 }).pass, true, '900 of 1,000 passes');
+    // Acceptance 3's 10% is inclusive on the totals: 90 of a modelled 100 is within
+    assert.equal(r.pileGems('-870,0', 870), 100);
+    assert.equal(r.joinDays([row('d', 'pile', '-870,0', 'hot', 'Hell ruby:90')], null)[0].pileWithin10, true);
+    assert.equal(r.joinDays([row('d', 'pile', '-870,0', 'hot', 'Hell ruby:89')], null)[0].pileWithin10, false);
+    // a gem without a price leaves the day unjudged and keeps its turn
+    const missing = r.optimumFor([row('d', 'pile', '1,-1', 'hot', 'Hell ruby:50'), row('d', 'vein', '2,-2', '', 'Hell diamond:4')], { hot: 1000 }, { floor: 0 });
+    assert.equal(missing.turns, 2);
+    assert.equal(missing.pass, null);
+    assert.equal(missing.error, 'no price for physical');
+    // a resistance_short pile collected later that day offers only the collection
+    const twice = r.optimumFor([row('d', 'skip', '600,-1', 'hot', '', { outcome: 'resistance_short' }),
+        row('d', 'pile', '600,-1', 'hot', 'Hell ruby:70')], { hot: 1000 }, { floor: 0 });
+    assert.equal(twice.candidates, 1);
+    assert.equal(twice.optimum, 70000);
+    // a mixed drop is valued gem by gem, in any order
+    const prices = { hot: 1000, physical: 2000 };
+    const a = r.optimumFor([row('d', 'vein', '1,1', '', 'Hell ruby:1,Hell diamond:3')], prices, { floor: 0 });
+    const b = r.optimumFor([row('d', 'vein', '1,1', '', 'Hell diamond:3,Hell ruby:1')], prices, { floor: 0 });
+    assert.equal(a.realised, 7000);
+    assert.equal(b.realised, 7000);
+});
+
 test('plan 5.2: yield = 2 x requirement against the distance model', () => {
     const obs = JSON.parse(read('requirements.json')).observations;
     const rows = r.requirementCheck(obs);
@@ -150,8 +181,17 @@ test('confirmed_dead: unknown on 3 days at have >= 51, positives and map changes
     assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55)], [], ['1,1']).size, 0, 'a changed map row comes back');
     const positive = [{ day: 'b', element: 'hot', have: 60, revisits: [{ pos: '2,2', collected: true }] }];
     assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55)], positive).size, 0, 'a positive test makes them resistance_short');
-    const negLater = [{ day: 'b', element: 'hot', have: 60, revisits: [] }];
-    assert.equal(r.confirmedDead([v('c', 30)], negLater).size, 0, 'a test only covers positions unknown by its day');
+    const neg = day => [{ day, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: false }] }];
+    assert.equal(r.confirmedDead([v('c', 30)], neg('b')).size, 0, 'a test only covers positions unknown by its day');
+    assert.equal(r.confirmedDead([v('a', 30)], neg('b')).get('1,1'), 'negative potion test');
+    assert.equal(r.confirmedDead([v('a', 30)], [{ day: 'b', element: 'hot', have: 60, revisits: [] }]).size, 0, 'a test that revisited nothing proves nothing');
+    assert.equal(r.confirmedDead([v('a', 30)], [{ day: 'b', element: 'hot', have: 60 }]).size, 0, 'nor one with no revisit list');
+    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55, 'collected'), v('d', 55)]).size, 0, 'a collection resets the evidence');
+    assert.equal(r.confirmedDead([v('a', 30), v('b', 0, 'collected'), v('c', 30)], neg('a')).size, 0, 'an older negative test does not cover a later unknown');
+    assert.equal(r.confirmedDead([v('b', 30)], [...neg('a'), ...neg('c')]).get('1,1'), 'negative potion test', 'every negative test counts, not only the first');
+    const pos = day => [{ day, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: true }] }];
+    assert.equal(r.confirmedDead([v('b', 30)], [...neg('c'), ...pos('d')]).size, 0, 'a later positive test makes it resistance_short');
+    assert.equal(r.confirmedDead([v('b', 30)], [...pos('a'), ...neg('c')]).get('1,1'), 'negative potion test', 'a positive test before the unknown visits does not');
 });
 
 test('the CLI prints the join and the optimum', () => {
@@ -163,6 +203,44 @@ test('the CLI prints the join and the optimum', () => {
         assert.equal(r.main(['optimum', '--turns', path.join(DIR, 'smm-replay-turns.txt'), '--prices', path.join(DIR, 'golden.txt'), '--day', '20261220', '--floor', '5175']), 0);
     } finally { process.stdout.write = write; }
     const out = lines.join('');
-    assert.match(out, /^day\tturns\tpiles/m);
-    assert.match(out, /^20261220\t447\t/m);
+    assert.match(out, /^day\tturns\tpiles\tpileGems/m, 'the join header');
+    assert.match(out, /^20261220\t447\t284\t17022\t15329\t1\.11\tno\t127\t/m, 'the join row');
+    assert.match(out, /^day\tturns\trealised\toptimum\tratio\tpass/m, 'the optimum header');
+    assert.match(out, /^20261220\t447\t\d+\t\d+\t0\.\d+\t(true|false)\t\d+\t\d+$/m, 'the optimum row');
+});
+
+test('the CLI reads named telemetry columns and refuses missing prices', () => {
+    const os = require('node:os');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
+    try {
+        const turnsFile = path.join(tmp, 'turns.txt');
+        fs.writeFileSync(turnsFile, [
+            '20261222:1:1|1|600,-1\tskip\t600,-1\t\thot' + '\t'.repeat(13) + '\tresistance_short\t51',
+            '20261222:1:1|2|1,-1\tpile\t1,-1\t\thot\t\tHell ruby:50' + '\t'.repeat(11) + '\tcollected\t0',
+        ].join('\n') + '\n');
+        const rows = r.parseTurns(fs.readFileSync(turnsFile, 'utf8'), ['outcome', 'need']);
+        assert.equal(rows[0].outcome, 'resistance_short');
+        assert.equal(rows[0].need, '51');
+        const pricesFile = path.join(tmp, 'prices.txt');
+        fs.writeFileSync(pricesFile, 'hot\t1000\n');
+        const lines = [];
+        const write = process.stdout.write;
+        const err = process.stderr.write;
+        process.stdout.write = s => { lines.push(String(s)); return true; };
+        process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
+        let rcJoin; let rcOpt; let rcMissing;
+        try {
+            rcJoin = r.main(['join', '--turns', turnsFile, '--fields', 'outcome,need']);
+            rcOpt = r.main(['optimum', '--turns', turnsFile, '--fields', 'outcome,need', '--prices', pricesFile, '--floor', '0']);
+            fs.writeFileSync(pricesFile, 'cold\t1\n');
+            rcMissing = r.main(['optimum', '--turns', turnsFile, '--fields', 'outcome,need', '--prices', pricesFile]);
+        } finally { process.stdout.write = write; process.stderr.write = err; }
+        const out = lines.join('');
+        assert.equal(rcJoin, 0);
+        assert.match(out, /collected:1,resistance_short:1/, 'the join counts the named outcome column');
+        assert.equal(rcOpt, 0);
+        assert.match(out, /^20261222\t1\t50000\t\d+\t/m);
+        assert.equal(rcMissing, 2);
+        assert.match(out, /ERR 20261222: no price for hot/);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

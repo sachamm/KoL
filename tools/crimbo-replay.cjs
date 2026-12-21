@@ -12,9 +12,11 @@
 // 3-day fixture can be replayed before the ASH implementation lands.
 //
 // Offline only: it reads files and prints. Usage:
-//   node tools/crimbo-replay.cjs join    --turns FILE [--map FILE] [--json]
+//   node tools/crimbo-replay.cjs join    --turns FILE [--map FILE] [--fields a,b] [--json]
 //   node tools/crimbo-replay.cjs optimum --turns FILE --prices FILE [--floor N] [--day YYYYMMDD] [--json]
 // A price file is "element<TAB>value" lines (or the replay golden's "pe" lines).
+// --fields names the telemetry columns appended after realizedValue, in order
+// (for example outcome,need,have,task); the join reads "outcome" when named.
 
 const fs = require('fs');
 
@@ -46,8 +48,8 @@ function parseItems(text) {
 }
 
 // smm-crimbo26-turns.txt: "epoch|turnsPlayed|pos" TAB the SmmDCLTurn fields
-// in order; fields appended later (lane B telemetry) are kept by name when a
-// header names them, else in `extra`.
+// in order; fields appended later (lane B telemetry) are kept in `extra`, and
+// by name when extraNames (the CLI's --fields) names them.
 function parseTurns(text, extraNames = []) {
     const rows = [];
     for (const line of String(text).split(/\r?\n/)) {
@@ -197,8 +199,9 @@ function joinDays(rows, map) {
     }
     const out = [];
     for (const d of [...days.values()].sort((a, b) => a.day.localeCompare(b.day))) {
-        d.pileRatio = d.pileModel > 0 ? round2(d.pileGems / d.pileModel) : null;
-        d.pileWithin10 = d.pileRatio !== null && Math.abs(d.pileRatio - 1) <= 0.10;
+        d.pileRatio = d.pileModel > 0 ? round2(d.pileGems / d.pileModel) : null; // display only
+        // judged on the totals (integers), not the rounded ratio
+        d.pileWithin10 = d.pileModel > 0 && 10 * Math.abs(d.pileGems - d.pileModel) <= d.pileModel;
         d.veins.perVein = d.veins.count > 0 ? round2(d.veins.gems / d.veins.count) : null;
         d.staleUnder10 = d.skips < 10;
         out.push(d);
@@ -218,37 +221,56 @@ function requirementCheck(observations) {
 // ---------------------------------------------------------------------------
 // Acceptance 4: the replay-harness optimum
 
+// A row's gems at P(e), each gem at its own element's price. missing names
+// the elements without a price.
+function valueOf(row, prices, missing) {
+    let value = 0;
+    for (const [name, qty] of Object.entries(row.itemMap || {})) {
+        const elem = GEM_ELEMENT[name];
+        if (!elem) continue;
+        if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
+        value += qty * prices[elem];
+    }
+    return value;
+}
+
 // The candidates a day offered: collected piles, the Giant Vein and veins at
 // their realised yield, resistance_short piles at the modelled yield, each at
-// P(e). Unknown and confirmed_spent rows offered nothing.
+// P(e); one per position (a position later collected offers only that).
+// Unknown and confirmed_spent rows offered nothing. The turn count comes from
+// the rows, not from the prices.
 function candidatesFor(dayRows, prices, map) {
-    const out = [];
+    const missing = new Set();
+    const taken = [];
+    const modelled = new Map();
     for (const row of dayRows) {
         const c = rowClass(row, map);
-        const outcome = outcomeOf(row, map);
-        let gems = 0;
-        if (c === 'pile' || c === 'giant' || c === 'vein') gems = gemsOf(row);
-        else if (c === 'skip' && outcome === 'resistance_short') gems = pileGems(row.pos, distanceFor(row, map));
-        else continue;
-        const elem = c === 'skip' ? row.element : gemElementOf(row);
-        const price = prices[elem];
-        if (!(price >= 0)) continue;
-        out.push({ pos: row.pos, kind: c, outcome, element: elem, gems, value: gems * price, taken: c !== 'skip' });
+        if (c === 'pile' || c === 'giant' || c === 'vein') {
+            taken.push({ pos: row.pos, kind: c, outcome: outcomeOf(row, map), element: gemElementOf(row), gems: gemsOf(row),
+                value: valueOf(row, prices, missing), taken: true });
+        } else if (c === 'skip' && outcomeOf(row, map) === 'resistance_short') {
+            const elem = row.element;
+            const gems = pileGems(row.pos, distanceFor(row, map));
+            if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
+            modelled.set(row.pos, { pos: row.pos, kind: 'skip', outcome: 'resistance_short', element: elem, gems, value: gems * prices[elem], taken: false });
+        }
     }
-    return out;
+    const takenPos = new Set(taken.map(c => c.pos));
+    const cands = [...taken, ...[...modelled.values()].filter(c => !takenPos.has(c.pos))];
+    return { cands, turns: taken.length, missing: [...missing].sort() };
 }
 
 // Greedy: each of the day's realised labyrinth turns goes to the best
 // remaining candidate worth at least the floor O; a turn with no such
 // candidate is worth O outside the labyrinth (garbo). A Giant Vein counts
 // once a day. Realised = the taken rows at P(e) plus the Museum value.
+// A gem without a price makes the day unjudged (error), never a pass.
 function optimumFor(dayRows, prices, opts = {}) {
     const floor = Math.max(0, Number(opts.floor) || 0);
     const museum = Number(opts.museumValue) || 0;
     const map = opts.map;
-    const cands = candidatesFor(dayRows, prices, map);
+    const { cands, turns, missing } = candidatesFor(dayRows, prices, map);
     const taken = cands.filter(c => c.taken);
-    const turns = taken.length;
     const realised = taken.reduce((s, c) => s + c.value, 0) + museum;
     const ranked = cands.filter(c => c.value >= floor).sort((a, b) => b.value - a.value || a.pos.localeCompare(b.pos));
     let optimum = 0; let inLab = 0; let giant = false;
@@ -258,14 +280,17 @@ function optimumFor(dayRows, prices, opts = {}) {
         optimum += c.value; inLab += 1;
     }
     optimum += (turns - inLab) * floor;
-    const ratio = optimum > 0 ? round2(realised / optimum) : null;
+    const error = missing.length > 0 ? 'no price for ' + missing.join(', ') : '';
+    const judged = !error && optimum > 0;
     return {
         turns, candidates: cands.length, floor, realised: Math.round(realised), optimum: Math.round(optimum),
         optimumLabTurns: inLab,
         perTurnRealised: turns > 0 ? Math.round(realised / turns) : 0,
         perTurnOptimum: turns > 0 ? Math.round(optimum / turns) : 0,
-        ratio, pass: ratio === null ? null : ratio >= 0.9,
+        ratio: judged ? round2(realised / optimum) : null, // display only
+        pass: judged ? realised >= 0.9 * optimum : null,
         belowFloor: taken.filter(c => c.value < floor).length,
+        error,
     };
 }
 
@@ -275,11 +300,13 @@ function optimumFor(dayRows, prices, opts = {}) {
 // visits: [{day, pos, element, outcome, have}]; tests: [{day, element, have,
 // revisits: [{pos, collected}]}]; changed: positions whose map row the
 // update feed changed since (they come back).
-// A position is confirmed_dead when it stays unknown after a negative potion
-// test for its element (have >= 51 at the revisit, nothing collected), or is
-// unknown on 3 separate days on each of which its logged have was >= 51. A
-// weaker test leaves it unknown; a positive test makes the element's
-// persistent unknowns resistance_short.
+// Only the visits after a position's last definitive outcome (collected,
+// resistance_short, confirmed_spent) count. A position is confirmed_dead
+// when it stays unknown after a negative potion test for its element (at
+// least one revisit, have >= 51, nothing collected) that came on or after one
+// of those unknown visits, or is unknown on 3 separate days on each of which
+// its logged have was >= 51. A weaker test leaves it unknown; a positive test
+// on or after its first counted unknown visit makes it resistance_short.
 function confirmedDead(visits, tests = [], changed = []) {
     const back = new Set(changed);
     const byPos = new Map();
@@ -287,31 +314,36 @@ function confirmedDead(visits, tests = [], changed = []) {
         if (!byPos.has(v.pos)) byPos.set(v.pos, []);
         byPos.get(v.pos).push(v);
     }
-    const negative = new Map(); // element -> earliest negative test day
-    const positive = new Set();
+    const negatives = new Map(); // element -> negative test days
+    const positives = new Map(); // element -> positive test days
     for (const t of tests) {
-        const collected = (t.revisits || []).some(r => r.collected);
-        if (collected) positive.add(t.element);
-        else if (t.have >= DEAD_HAVE && (!negative.has(t.element) || t.day < negative.get(t.element))) negative.set(t.element, t.day);
+        const revisits = t.revisits || [];
+        if (revisits.length === 0) continue; // a test that revisited nothing proves nothing
+        const into = revisits.some(r => r.collected) ? positives : (t.have >= DEAD_HAVE ? negatives : null);
+        if (!into) continue;
+        if (!into.has(t.element)) into.set(t.element, []);
+        into.get(t.element).push(t.day);
     }
     const dead = new Map();
     for (const [pos, list] of byPos) {
         if (back.has(pos)) continue;
         list.sort((a, b) => a.day.localeCompare(b.day));
-        const last = list[list.length - 1];
-        if (last.outcome !== 'unknown') continue;
-        const elem = last.element;
-        if (positive.has(elem)) continue;
-        if (negative.has(elem) && list.some(v => v.outcome === 'unknown' && v.day <= negative.get(elem))) {
+        let lastDefinitive = -1;
+        list.forEach((v, i) => { if (v.outcome !== 'unknown') lastDefinitive = i; });
+        const open = list.slice(lastDefinitive + 1);
+        if (open.length === 0) continue;
+        const elem = open[open.length - 1].element;
+        const firstOpen = open[0].day;
+        if ((positives.get(elem) || []).some(d => d >= firstOpen)) continue;
+        if ((negatives.get(elem) || []).some(d => open.some(v => v.day <= d))) {
             dead.set(pos, 'negative potion test');
             continue;
         }
-        const strongDays = new Set(list.filter(v => v.outcome === 'unknown' && v.have >= DEAD_HAVE).map(v => v.day));
+        const strongDays = new Set(open.filter(v => v.have >= DEAD_HAVE).map(v => v.day));
         if (strongDays.size >= 3) dead.set(pos, 'unknown on 3 days at have >= 51');
     }
     return dead;
 }
-
 // The day's pile visits once confirmed_dead positions are excluded.
 function planVisits(positions, dead) {
     return positions.filter(p => !dead.has(typeof p === 'string' ? p : p.pos));
@@ -347,10 +379,11 @@ function main(argv) {
     const a = args(argv);
     const cmd = a._[0];
     if (!cmd || !a.turns) {
-        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--prices FILE] [--floor N] [--day YYYYMMDD] [--json]\n');
+        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--prices FILE] [--floor N] [--day YYYYMMDD] [--json]\n');
         return 2;
     }
-    const rows = parseTurns(fs.readFileSync(a.turns, 'utf8'));
+    const fields = typeof a.fields === 'string' ? a.fields.split(',').map(x => x.trim()).filter(Boolean) : [];
+    const rows = parseTurns(fs.readFileSync(a.turns, 'utf8'), fields);
     const map = a.map ? parseMap(fs.readFileSync(a.map, 'utf8')) : null;
     if (cmd === 'join') {
         const days = joinDays(rows, map);
@@ -362,6 +395,8 @@ function main(argv) {
         const prices = parsePrices(fs.readFileSync(a.prices, 'utf8'));
         const days = [...new Set(rows.map(r => r.day))].sort().filter(d => !a.day || d === a.day);
         const out = days.map(day => ({ day, ...optimumFor(rows.filter(r => r.day === day), prices, { floor: a.floor, map }) }));
+        const bad = out.filter(o => o.error);
+        if (bad.length > 0) { for (const o of bad) process.stderr.write(o.day + ': ' + o.error + '\n'); return 2; }
         if (a.json) process.stdout.write(JSON.stringify(out, null, 2) + '\n');
         else {
             process.stdout.write('day\tturns\trealised\toptimum\tratio\tpass\tperTurn\tbelowFloor\n');
@@ -375,7 +410,7 @@ function main(argv) {
 
 module.exports = {
     ELEMENTS, GEM_ELEMENT, GIANT_VEIN_GEMS, VEIN_GEMS_ASSUMED, VEIN_GEMS_OBSERVED, DEAD_HAVE,
-    parseItems, parseTurns, parseMap, parsePrices, distanceOf, pileGems, gemsOf, gemElementOf,
+    parseItems, parseTurns, parseMap, parsePrices, distanceOf, pileGems, gemsOf, gemElementOf, valueOf,
     rowClass, outcomeOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
 };
 
