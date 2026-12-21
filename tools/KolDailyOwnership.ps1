@@ -49,7 +49,12 @@ function Exit-KolDailyOwnership($Lease) {
   if ($Lease.Root) { $Lease.Root.Dispose() }
  }
 }
-function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRoot) {
+# A relative jar (Sacha's GUI starts as `javaw -DuseCWDasROOT=true -jar
+# "KoLmafia-NNNNN.jar"`) names no root on its command line, so its root is
+# its working directory: pass that as -WorkingDirectory. Without it such a
+# process is 'unknown' (the runner refused to start beside the GUI on
+# 2026-11-28 and 11-29) and the runner closes nothing.
+function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRoot, [string] $WorkingDirectory = '') {
  if ($CommandLine -notmatch '(?i)KoLmafia[^\s"/\\]*\.jar') { return 'unrelated' }
  $dailyTagPatterns = @('(?:^|\s)"-Dcodex\.kol\.root=([^"]+)"', '(?:^|\s)-Dcodex\.kol\.root="([^"]+)"', '(?:^|\s)-Dcodex\.kol\.root=([^\s"]+)')
  $dailyPath = $null
@@ -57,10 +62,14 @@ function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRo
  if (-not $dailyPath -and $CommandLine -match '(?:^|\s)-jar\s+(?:"([^"]+)"|([^\s"]+))') {
   $dailyJar = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
   if ([IO.Path]::IsPathRooted($dailyJar)) { $dailyPath = [IO.Path]::GetDirectoryName($dailyJar) }
+  elseif ($WorkingDirectory -and [IO.Path]::IsPathRooted($WorkingDirectory)) {
+   $dailyPath = [IO.Path]::GetDirectoryName([IO.Path]::Combine($WorkingDirectory, $dailyJar))
+  }
  }
  if (-not $dailyPath) { return 'unknown' }
  try {
   # Compared with every junction resolved: C:\Users\sacha\Projects is D:\Projects.
+  # Network paths are refused before any lookup (Resolve-KolDailyCanonicalPath).
   $dailyCandidate = (Resolve-KolDailyCanonicalPath $dailyPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
   $dailyExpected = (Resolve-KolDailyCanonicalPath $MafiaRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
   if ([StringComparer]::OrdinalIgnoreCase.Equals($dailyCandidate, $dailyExpected)) { return 'owned' }
@@ -68,22 +77,60 @@ function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRo
  } catch { return 'unknown' }
 }
 
-# Sacha's GUI starts as `javaw -DuseCWDasROOT=true -jar "KoLmafia-NNNNN.jar"`: a
-# relative jar names no root, so the classifier says 'unknown' (the runner refused
-# to start beside it on 2026-11-28 and 11-29). It is this root's GUI when it is a
-# window process (javaw, no --CLI, not headless) run by a Java under the runtime
-# tools folder beside this root. Headless or CLI processes with no root, such as
-# other worktrees' test runs, are never taken for it.
-function Test-KolDailyRootGui([string] $CommandLine, [string] $MafiaRoot) {
- if ((Get-KolDailyProcessDisposition $CommandLine $MafiaRoot) -ne 'unknown') { return $false }
- if ($CommandLine -match '(?i)(?:^|\s)--CLI(?:\s|$)|java\.awt\.headless=true|-Dcodex\.kol\.root') { return $false }
- if ($CommandLine -notmatch '^\s*(?:"([^"]+)"|(\S+))') { return $false }
- $guiExe = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
- if (-not [IO.Path]::IsPathRooted($guiExe) -or [IO.Path]::GetFileName($guiExe) -ine 'javaw.exe') { return $false }
- try {
-  $guiTools = [IO.Path]::Combine((Split-Path (Split-Path (Resolve-KolDailyCanonicalPath $MafiaRoot))), 'tools').TrimEnd('\') + '\'
-  return (Resolve-KolDailyCanonicalPath $guiExe).StartsWith($guiTools, [StringComparison]::OrdinalIgnoreCase)
- } catch { return $false }
+# Whether the root of a process can only come from its working directory.
+function Test-KolDailyNeedsWorkingDirectory([string] $CommandLine) {
+ if ($CommandLine -notmatch '(?i)KoLmafia[^\s"/\\]*\.jar' -or $CommandLine -match '-Dcodex\.kol\.root') { return $false }
+ if ($CommandLine -notmatch '(?:^|\s)-jar\s+(?:"([^"]+)"|([^\s"]+))') { return $false }
+ $needsJar = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+ -not [IO.Path]::IsPathRooted($needsJar)
+}
+
+# A process's current directory, read from its PEB (query and read rights only;
+# nothing is written). '' when it cannot be read: a different bitness, access
+# denied, or the process gone. The caller then treats the process as unknown.
+function Get-KolDailyProcessWorkingDirectory([int] $ProcessId) {
+ if (-not ('KolDailyProcessCwd' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class KolDailyProcessCwd {
+  [StructLayout(LayoutKind.Sequential)]
+  struct PBI { public IntPtr ExitStatus; public IntPtr PebBaseAddress; public IntPtr AffinityMask; public IntPtr BasePriority; public IntPtr UniqueProcessId; public IntPtr InheritedFromUniqueProcessId; }
+  [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int cls, ref PBI info, int size, out int len);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr read);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool IsWow64Process(IntPtr h, out bool wow);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  static byte[] Read(IntPtr h, IntPtr addr, int n) {
+    byte[] b = new byte[n]; IntPtr got;
+    if (!ReadProcessMemory(h, addr, b, (IntPtr)n, out got) || (long)got != n) return null;
+    return b;
+  }
+  public static string Get(int pid) {
+    if (IntPtr.Size != 8) return "";
+    IntPtr h = OpenProcess(0x0410, false, pid); // PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+    if (h == IntPtr.Zero) return "";
+    try {
+      bool wow; if (!IsWow64Process(h, out wow) || wow) return "";
+      PBI pbi = new PBI(); int len;
+      if (NtQueryInformationProcess(h, 0, ref pbi, Marshal.SizeOf(typeof(PBI)), out len) != 0) return "";
+      byte[] p = Read(h, pbi.PebBaseAddress + 0x20, 8); // PEB.ProcessParameters
+      if (p == null) return "";
+      IntPtr pp = (IntPtr)BitConverter.ToInt64(p, 0);
+      byte[] us = Read(h, pp + 0x38, 16); // CurrentDirectory.DosPath (UNICODE_STRING)
+      if (us == null) return "";
+      int n = BitConverter.ToUInt16(us, 0);
+      IntPtr buf = (IntPtr)BitConverter.ToInt64(us, 8);
+      if (n <= 0 || n > 65534) return "";
+      byte[] s = Read(h, buf, n);
+      return s == null ? "" : Encoding.Unicode.GetString(s);
+    } finally { CloseHandle(h); }
+  }
+}
+'@
+ }
+ try { [KolDailyProcessCwd]::Get($ProcessId) } catch { '' }
 }
 
 # What a log may say about a process: never its full command line.

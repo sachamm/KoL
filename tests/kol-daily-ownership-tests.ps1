@@ -56,6 +56,8 @@ function Get-Process {
 }
 function Stop-Process { param($Id,$Force,$ErrorAction) $script:stopped += $Id }
 function Write-Log { param($msg,$level) }
+$realProcessCwd = ${function:Get-KolDailyProcessWorkingDirectory}
+function Get-KolDailyProcessWorkingDirectory { param([int] $ProcessId) '' }
 Stop-Mafia
 Assert-Owned ($script:lookedUp.Count -eq 1 -and $script:lookedUp[0] -eq 9002) 'Actual Stop-Mafia touches only the owned fixture'
 Assert-Owned ($script:stopped.Count -eq 0) 'No force stop when the owned fixture exits cleanly'
@@ -65,28 +67,56 @@ $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'An unknown Mafia process prevents any stop or login'
 
-# This root's GUI (relative jar, javaw from the runtime tools beside the root) is
-# closed; headless and CLI runs with no root, and other roots, never are (pre-review P1).
-$toolsBeside = [IO.Path]::Combine((Split-Path (Split-Path $rootA)), 'tools')
-$guiCommand = '"' + [IO.Path]::Combine($toolsBeside, 'temurin25-jre\bin\javaw.exe') + '"  -DuseCWDasROOT=true -jar "KoLmafia-29513.jar" '
-Assert-Owned (Test-KolDailyRootGui $guiCommand $rootA) 'Sacha''s GUI launch line is this root''s GUI'
-Assert-Owned (-not (Test-KolDailyRootGui ($guiCommand + '--CLI') $rootA)) 'A CLI run is never taken for the GUI'
-Assert-Owned (-not (Test-KolDailyRootGui ($guiCommand -replace '-DuseCWDasROOT=true', '-Djava.awt.headless=true -DuseCWDasROOT=true') $rootA)) 'A headless run is never taken for the GUI'
-Assert-Owned (-not (Test-KolDailyRootGui ($guiCommand -replace 'javaw\.exe', 'java.exe') $rootA)) 'A console java.exe is never taken for the GUI'
-Assert-Owned (-not (Test-KolDailyRootGui '"C:\Program Files\Eclipse Adoptium\jre-21\bin\javaw.exe" -DuseCWDasROOT=true -jar KoLmafia-29462.jar' $rootA)) 'A GUI run by another Java is not this root''s'
-Assert-Owned (-not (Test-KolDailyRootGui $foreignCommand $rootA)) 'A process naming another root is not this root''s GUI'
+# A relative jar's root is its working directory (Sacha's GUI). The same launch
+# line in another folder is another root's and is never closed (pre-review P1).
+$guiCommand = '"C:\Projects\runtime\tools\temurin25-jre\bin\javaw.exe"  -DuseCWDasROOT=true -jar "KoLmafia-29513.jar" '
+Assert-Owned (Test-KolDailyNeedsWorkingDirectory $guiCommand) 'A relative jar needs its working directory'
+Assert-Owned (-not (Test-KolDailyNeedsWorkingDirectory $ownedCommand)) 'An explicit root needs no working directory'
+Assert-Owned ((Get-KolDailyProcessDisposition $guiCommand $rootA $rootA) -eq 'owned') 'A relative jar started in this root is this root''s'
+Assert-Owned ((Get-KolDailyProcessDisposition $guiCommand $rootA $rootB) -eq 'foreign') 'The same launch line started in another root is foreign'
+Assert-Owned ((Get-KolDailyProcessDisposition $guiCommand $rootA '') -eq 'unknown') 'An unreadable working directory leaves the process unknown'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar ' + (Split-Path $rootA -Leaf) + '\KoLmafia-1.jar') $rootA (Split-Path $rootA)) -eq 'owned') 'A relative jar path is resolved against the working directory'
 $headlessTest = '"C:\Program Files\Eclipse Adoptium\jre-21\bin\java.exe" -Djava.awt.headless=true -DuseCWDasROOT=true -jar C:/elsewhere/test-runtime/KoLmafia-29462.jar --CLI'
 Assert-Owned ((Get-KolDailyProcessDisposition $headlessTest $rootA) -eq 'foreign') 'Another worktree''s headless test run is foreign'
+# Network paths are refused before any lookup (pre-review P2).
+Assert-Owned (Test-KolDailyNetworkPath '\\server\share\mafia') 'A UNC path is a network path'
+Assert-Owned (Test-KolDailyNetworkPath '\\?\UNC\server\share') 'A long UNC path is a network path'
+Assert-Owned (Test-KolDailyNetworkPath 'UNC\server\share') 'A raw link target to a share is a network path'
+Assert-Owned (-not (Test-KolDailyNetworkPath $rootA)) 'A local fixture path is not a network path'
+Assert-Owned ((Get-KolDailyProcessDisposition 'java "-Dcodex.kol.root=\\server\share\mafia" -jar KoLmafia.jar' $rootA) -eq 'unknown') 'A root on a share is unknown, never looked up'
+Assert-Owned ((Get-KolDailyProcessDisposition $guiCommand $rootA '\\server\share\mafia\') -eq 'unknown') 'A working directory on a share is unknown, never looked up'
+$threw = $false; try { Resolve-KolDailyCanonicalPath '\\server\share\mafia' | Out-Null } catch { $threw = $true }
+Assert-Owned $threw 'The resolver refuses a network path'
 $labelled = Get-KolDailyProcessLabel 'javaw.exe' 42 ($guiCommand + ' "-Dsecret.token=hunter2"')
 Assert-Owned ($labelled -eq 'pid 42 javaw.exe KoLmafia-29513.jar' -and $labelled -notmatch 'hunter2') 'Process labels carry pid, name and jar only'
+
+# The working directory of a real process, read from its PEB.
+$cwdChild = Microsoft.PowerShell.Management\Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 20' -WorkingDirectory $rootA -WindowStyle Hidden -PassThru
+try {
+ $cwdRead = ''
+ for ($try = 0; $try -lt 20 -and -not $cwdRead; $try++) { Start-Sleep -Milliseconds 250; $cwdRead = & $realProcessCwd $cwdChild.Id }
+ Assert-Owned ((Test-KolDailySamePath $cwdRead $rootA)) "A real process's working directory is read ($cwdRead)"
+} finally { Microsoft.PowerShell.Management\Stop-Process -Id $cwdChild.Id -Force -ErrorAction SilentlyContinue }
+Assert-Owned ((& $realProcessCwd 2147483640) -eq '') 'A missing process gives no working directory'
+
+# Stop-Mafia against fake processes: this root's GUI is closed, the same GUI
+# line in another root and other roots' test runs are not.
 $script:fakeProcesses=@([pscustomobject]@{ProcessId=9101;Name='java.exe';CommandLine=$foreignCommand},
  [pscustomobject]@{ProcessId=9102;Name='javaw.exe';CommandLine=$guiCommand},
+ [pscustomobject]@{ProcessId=9104;Name='javaw.exe';CommandLine=$guiCommand},
  [pscustomobject]@{ProcessId=9103;Name='java.exe';CommandLine=$headlessTest})
+$script:fakeCwd=@{9102=$rootA; 9104=$rootB}
+function Get-KolDailyProcessWorkingDirectory { param([int] $ProcessId) if ($script:fakeCwd.ContainsKey($ProcessId)) { $script:fakeCwd[$ProcessId] } else { '' } }
 $script:lookedUp=@(); $script:stopped=@(); $script:logged=@()
 function Write-Log { param($msg,$level) $script:logged += $msg }
 Stop-Mafia
-Assert-Owned ($script:lookedUp.Count -eq 1 -and $script:lookedUp[0] -eq 9102) 'Stop-Mafia closes this root''s GUI and leaves other roots and test runs alone'
+Assert-Owned ($script:lookedUp.Count -eq 1 -and $script:lookedUp[0] -eq 9102) 'Stop-Mafia closes this root''s GUI only, not the same GUI in another root or other roots'' runs'
 Assert-Owned (-not ($script:logged -match 'useCWDasROOT|temurin')) 'Stop-Mafia never logs a command line'
+$script:fakeCwd=@{9102=$rootA}
+$script:lookedUp=@(); $refused=$false
+try { Stop-Mafia } catch { $refused=$true }
+Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'A GUI whose working directory cannot be read stops the run and closes nothing'
+$script:fakeCwd=@{9102=$rootA; 9104=$rootB}
 $NoLogin = $true; $script:lookedUp=@(); $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'NoLogin refuses to start beside this root''s GUI and closes nothing'
@@ -121,4 +151,4 @@ Assert-Owned ($script:launchArguments -contains ('"' + (Join-Path $spaceRoot 'Ko
 Assert-Owned ($script:launchStyle -eq 'Hidden') 'Background CLI launches without a visible console'
 Assert-Owned ($fixtureResult.ExitCode -eq 0 -and $fixtureResult.Text -match 'fixture CLI output') 'CLI output and successful exit are preserved'
 
-Write-Output "PASS kol-daily-ownership: $script:ownershipChecks checks; no real process APIs executed"
+Write-Output "PASS kol-daily-ownership: $script:ownershipChecks checks; only a test child process is started, read and stopped"

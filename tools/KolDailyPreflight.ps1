@@ -12,12 +12,26 @@
 # resolves its own root) while refusing the file, so the root comparison alone
 # would have passed: the write probe is the decisive check.
 
+# UNC paths (\\server\share, \\?\..., \\.\...) and mapped network drives. Paths
+# taken from other processes' command lines are checked before any lookup, so
+# classifying a process never contacts a share (pre-review P2).
+function Test-KolDailyNetworkPath([string] $Path) {
+ if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+ if ($Path -match '^[\\/]{2}' -or $Path -match '^(?i)UNC\\') { return $true }
+ if ($Path -match '^([A-Za-z]):') {
+  try { return ([IO.DriveInfo]::new($Matches[1])).DriveType -eq [IO.DriveType]::Network } catch { return $true }
+ }
+ return $false
+}
+
 # The path with every junction and symbolic link resolved, segment by segment.
 # A missing tail is kept as given; casing is the file system's for existing parts.
 function Resolve-KolDailyCanonicalPath {
  param([Parameter(Mandatory)][string] $Path)
+ if (Test-KolDailyNetworkPath $Path) { throw "Refusing network path $Path" }
  $full = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
  for ($guard = 0; $guard -lt 32; $guard++) {
+  if (Test-KolDailyNetworkPath $full) { throw "Refusing network path $full" }
   $root = [IO.Path]::GetPathRoot($full)
   $parts = @($full.Substring($root.Length).Split(@('\', '/'), [StringSplitOptions]::RemoveEmptyEntries))
   $current = $root.TrimEnd('\', '/')
@@ -32,9 +46,10 @@ function Resolve-KolDailyCanonicalPath {
    if ($item.LinkType -in 'Junction', 'SymbolicLink' -and @($item.Target).Count -gt 0) {
     $target = [string](@($item.Target)[0])
     if ($target.StartsWith('\??\')) { $target = $target.Substring(4) }
-    if (-not [IO.Path]::IsPathRooted($target)) { $target = Join-Path $current $target }
+    if (Test-KolDailyNetworkPath $target) { throw "Refusing network link target $target" }
+    if (-not [IO.Path]::IsPathRooted($target)) { $target = [IO.Path]::Combine($current, $target) }
     $rest = if ($i + 1 -lt $parts.Count) { $parts[($i + 1)..($parts.Count - 1)] -join '\' } else { '' }
-    $full = [IO.Path]::GetFullPath($(if ($rest) { Join-Path $target $rest } else { $target })).TrimEnd('\', '/')
+    $full = [IO.Path]::GetFullPath($(if ($rest) { [IO.Path]::Combine($target, $rest) } else { $target })).TrimEnd('\', '/')
     $relinked = $true
     break
    }
@@ -71,7 +86,7 @@ function New-KolDailyPreflightCommands([ValidatePattern('^smm-preflight-[a-f0-9]
 
 # '' when the root and the probe are good, else the named reason no login is authorized.
 function Get-KolDailyPreflightProblem {
- param($Result, [string] $CanonicalRoot, [string] $ProbeName, [bool] $ProbeFileFound)
+ param($Result, [string] $CanonicalRoot, [string] $ProbeName, [bool] $ProbeFileFound, [bool] $ProbeDeleted = $true)
  if ($null -eq $Result) { return 'SMM_DAILY_PREFLIGHT FAILED: no preflight output; no login is authorized.' }
  if ($Result.TimedOut -or $Result.ExitCode -ne 0) { return 'SMM_DAILY_PREFLIGHT FAILED: the logged-out preflight did not finish; no login is authorized.' }
  $text = [string]$Result.Text
@@ -90,6 +105,9 @@ function Get-KolDailyPreflightProblem {
  }
  if (-not $ProbeFileFound) {
   return "SMM_DAILY_PREFLIGHT PROBE_MISSING: KoLmafia reported writing data\$ProbeName but it is not in $CanonicalRoot\data; no login is authorized."
+ }
+ if (-not $ProbeDeleted) {
+  return "SMM_DAILY_PREFLIGHT CLEANUP_FAILED: data\$ProbeName was written and read back but could not be deleted from $CanonicalRoot\data; no login is authorized."
  }
  return ''
 }

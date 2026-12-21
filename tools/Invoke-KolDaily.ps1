@@ -2,9 +2,9 @@
   Nightly KoLmafia run for Tquilla on this PC.
 
   1. Acquires exclusive root/account ownership, then closes this root's KoLmafia:
-     processes naming this root (through junctions) and this root's GUI
-     (javaw from the runtime tools beside it). It refuses to start beside one it
-     cannot place and never closes other roots' or headless test runs.
+     a process whose root (explicit, its absolute jar's folder, or for a relative
+     jar its working directory) is this root through junctions. It refuses to
+     start beside one it cannot place and never closes other roots' processes.
   2. Installs the newest KoLmafia jar from github.com/kolmafia/kolmafia releases.
   3. Runs `git update` (sachamm/KoL, KoLUtils and the other git installs) logged out,
      then `git sync` for KoL and KoLUtils so a checkout moved by hand is fully installed,
@@ -155,25 +155,27 @@ function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMin
 }
 
 function Stop-Mafia {
-  # Runs only while both leases are held. It closes this root's KoLmafia (an
-  # explicit or absolute root, compared through junctions, or this root's GUI;
-  # see Test-KolDailyRootGui) and refuses to start beside one it cannot place.
-  # Logs name the pid and jar only, never a command line.
+  # Runs only while both leases are held. It closes this root's KoLmafia and
+  # refuses to start beside one it cannot place. A process's root is its
+  # explicit root argument, its absolute jar's folder, or, for a relative jar
+  # (Sacha's GUI), its working directory; all compared through junctions.
+  # Other roots and other worktrees' test runs are left alone. Logs name the
+  # pid and jar only, never a command line.
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
            Where-Object { $_.CommandLine -match 'KoLmafia' } | ForEach-Object {
-             $disp = Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot
-             if ($disp -eq 'unknown' -and (Test-KolDailyRootGui $_.CommandLine $MafiaRoot)) { $disp = 'owned-gui' }
-             [pscustomobject]@{ ProcessId = $_.ProcessId; Disposition = $disp; Label = (Get-KolDailyProcessLabel $_.Name $_.ProcessId $_.CommandLine) }
+             $cwd = if (Test-KolDailyNeedsWorkingDirectory $_.CommandLine) { Get-KolDailyProcessWorkingDirectory $_.ProcessId } else { '' }
+             [pscustomobject]@{ ProcessId = $_.ProcessId; Disposition = (Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot $cwd)
+                                Label = (Get-KolDailyProcessLabel $_.Name $_.ProcessId $_.CommandLine) }
            })
   $unknown = @($procs | Where-Object Disposition -eq 'unknown')
   if ($unknown.Count) { throw "An unidentifiable Mafia process is running ($(@($unknown.Label) -join '; ')). Close or identify it before this runner starts; no process was stopped." }
-  $mine = @($procs | Where-Object { $_.Disposition -in 'owned', 'owned-gui' })
+  $mine = @($procs | Where-Object Disposition -eq 'owned')
   # The logged-out harness never closes a session: it refuses to start beside one.
   if ($NoLogin -and $mine.Count) {
     throw "KoLmafia is running on $MafiaRoot ($(@($mine.Label) -join '; ')). -NoLogin never closes it; close it yourself or run the harness on another root."
   }
   foreach ($cp in $mine) {
-    Write-Log "Closing KoLmafia ($($cp.Label)$(if ($cp.Disposition -eq 'owned-gui') { ', this root''s GUI' }))."
+    Write-Log "Closing KoLmafia ($($cp.Label))."
     $p = Get-Process -Id $cp.ProcessId -ErrorAction SilentlyContinue
     if (-not $p) { continue }
     if ($p.MainWindowHandle -ne 0) { $p.CloseMainWindow() | Out-Null }
@@ -282,10 +284,10 @@ try {
     try { Remove-Item -LiteralPath $probePath -Force; $probeDeleted = $true } catch { Write-Log "Could not delete the preflight probe $probePath : $_" 'WARN' }
   }
   $status.localDirectory = Get-KolDailyLocalDirectory $pf.Text
-  $preflightProblem = Get-KolDailyPreflightProblem $pf $MafiaRoot $probeName $probeFound
+  $preflightProblem = Get-KolDailyPreflightProblem $pf $MafiaRoot $probeName $probeFound $probeDeleted
   if ($preflightProblem) { $status.preflight = 'failed'; throw $preflightProblem }
   $status.preflight = 'passed'
-  Write-Log "Preflight passed: Local Directory $($status.localDirectory); data\$probeName created and read back; $(if ($probeDeleted) { 'deleted' } else { 'NOT deleted (see the warning)' })."
+  Write-Log "Preflight passed: Local Directory $($status.localDirectory); data\$probeName created, read back and deleted."
   Save-Status
 
   if ($SkipGitUpdate) { Write-Log 'Skipping git update.'; $status.gitUpdate = 'skipped' }

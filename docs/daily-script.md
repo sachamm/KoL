@@ -1268,7 +1268,8 @@ reads it back and prints `SMM_DAILY_PREFLIGHT WRITE_OK`. The runner then checks
 that the file exists under the canonical root and deletes it. A timeout, a
 missing or different Local Directory (`ROOT_MISMATCH`), a refused write
 (`WRITE_FAILED`, quoting KoLmafia's reason), a different read-back
-(`READBACK_FAILED`) or a missing file (`PROBE_MISSING`) stops the run before
+(`READBACK_FAILED`), a missing file (`PROBE_MISSING`) or a probe it cannot
+delete (`CLEANUP_FAILED`) stops the run before
 login. `preflight`, `requestedRoot`, `canonicalRoot` and `localDirectory` are
 in the status JSON. The 2026-12-21 refusal was reproduced in a scratch root
 through a junction (`WRITE_FAILED`), and the new runner passed the same scratch
@@ -1323,13 +1324,17 @@ now has the D: defaults and everything the installed copy lacked. It does not
 run `Close-KolMafia.ps1`: that closed every KoLmafia before taking the leases,
 whatever its root, and its logs show it force-stopping other worktrees'
 headless test runs (pre-review P1/P2). Instead, once both leases are held,
-`Stop-Mafia` closes this root's KoLmafia: a process naming this root, compared
-through junctions, or this root's GUI. Sacha's GUI starts as
-`javaw -DuseCWDasROOT=true -jar "KoLmafia-NNNNN.jar"`, which names no root (the
-runner refused to start beside it on 2026-11-28 and 11-29). It is recognised
-as a window `javaw` from the `runtime\tools` beside the root, with no `--CLI`
-and not headless (`Test-KolDailyRootGui`). Other roots and test runs are left
-alone, and a process the runner cannot place still stops the run. Logs name
+`Stop-Mafia` closes this root's KoLmafia only. A process's root is its
+explicit root argument, its absolute jar's folder, or, for a relative jar, its
+working directory, all compared through junctions. Sacha's GUI starts as
+`javaw -DuseCWDasROOT=true -jar "KoLmafia-NNNNN.jar"`, which names no root on
+its command line (the runner refused to start beside it on 2026-11-28 and
+11-29); the runner reads its working directory from the process
+(`Get-KolDailyProcessWorkingDirectory`, query and read rights only). The same
+launch line in another folder, other roots and other worktrees' test runs are
+left alone. A process the runner cannot place, including one whose working
+directory cannot be read, still stops the run. Paths on network shares are
+refused before any lookup, and logs name
 the pid and jar only, never a command line. The evidence manifest now
 fingerprints all six runner files. Installing the reconciled runner into
 `runtime\kol\daily` is Sacha's deliberate step. `Close-KolMafia.ps1` and

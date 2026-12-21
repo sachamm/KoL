@@ -127,8 +127,11 @@ void smmDDecVapor() {
 void smmDDecSpendDown() {
 	smmDDecHead("Spend-down");
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
-	smmDDecLine("eligible " + smmDDecYes(smmDCLSpendDownEligible()) + "; stopAt " + stopAt
-		+ "; budget " + smmDCLSpendDownBudget(my_adventures(), stopAt, smmDCLCapNow(), smmDCLSpent()));
+	string stopped = smmDGet(kSmmDCLStopKey);
+	// After a labyrinth stop every budget reader returns 0, so the report does too.
+	string budget = stopped != "" ? "0 (the labyrinth stopped today: " + stopped + ")"
+		: smmDCLSpendDownBudget(my_adventures(), stopAt, smmDCLCapNow(), smmDCLSpent()).to_string();
+	smmDDecLine("eligible " + smmDDecYes(smmDCLSpendDownEligible()) + "; stopAt " + stopAt + "; budget " + budget);
 }
 
 void smmDDecStore() {

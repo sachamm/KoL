@@ -58,10 +58,11 @@ $cases = @(
  @{why='echo only'; r=(New-Result "$banner`r`n$echo"); found=$false; expect='SMM_DAILY_PREFLIGHT WRITE_FAILED'},
  @{why='other probe'; r=(New-Result "$banner`r`nSMM_DAILY_PREFLIGHT WRITE_OK smm-preflight-$('1' * 32).txt"); found=$true; expect='SMM_DAILY_PREFLIGHT WRITE_FAILED'},
  @{why='readback'; r=(New-Result "$banner`r`nSMM_DAILY_PREFLIGHT READBACK_FAILED $probe"); found=$true; expect='SMM_DAILY_PREFLIGHT READBACK_FAILED'},
- @{why='missing file'; r=(New-Result $ok); found=$false; expect='SMM_DAILY_PREFLIGHT PROBE_MISSING'}
+ @{why='missing file'; r=(New-Result $ok); found=$false; expect='SMM_DAILY_PREFLIGHT PROBE_MISSING'},
+ @{why='not deleted'; r=(New-Result $ok); found=$true; deleted=$false; expect='SMM_DAILY_PREFLIGHT CLEANUP_FAILED'}
 )
 foreach ($c in $cases) {
- $problem = Get-KolDailyPreflightProblem $c.r $root $probe $c.found
+ $problem = Get-KolDailyPreflightProblem $c.r $root $probe $c.found ($c.deleted -ne $false)
  if ($c.expect) { Assert-Preflight ($problem.StartsWith($c.expect) -and $problem.ToLowerInvariant().Contains('no login is authorized')) "Preflight case '$($c.why)' gives $($c.expect), got: $problem" }
  else { Assert-Preflight ($problem -eq '') "Preflight case '$($c.why)' passes, got: $problem" }
 }
@@ -107,6 +108,6 @@ Assert-Preflight ($runnerText.Contains('get_property("_smm.daily.haltKind") != "
 Assert-Preflight ($runnerText.Contains('Get-KolDailyHaltIoDetails $r.Text $MafiaRoot')) 'The runner reports HALT_IO with canonical paths'
 $stopMafia = [regex]::Match($runnerText, '(?s)function Stop-Mafia \{.*?\n\}').Value
 Assert-Preflight ($stopMafia -and -not $stopMafia.Contains('CommandLine)"') -and -not $stopMafia.Contains('$($cp.CommandLine)') -and $stopMafia.Contains('Get-KolDailyProcessLabel')) 'Stop-Mafia logs a pid and jar label, never a command line'
-Assert-Preflight ($stopMafia.Contains("Test-KolDailyRootGui `$_.CommandLine `$MafiaRoot")) 'Stop-Mafia recognises this root''s GUI'
+Assert-Preflight ($stopMafia.Contains('Get-KolDailyProcessWorkingDirectory $_.ProcessId') -and $stopMafia.Contains('Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot $cwd')) 'Stop-Mafia places a relative jar by its working directory'
 
 Write-Output "PASS kol-daily-preflight: $script:preflightChecks checks; fixtures only, no KoLmafia started"
