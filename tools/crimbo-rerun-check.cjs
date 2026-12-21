@@ -16,8 +16,8 @@
 // The labyrinth's own turns ("took ...", "mined ...") are not spending in this
 // sense: a second pass resumes the turns the first one left.
 // A later run is judged only when it is a true rerun: the run before it
-// ended, no turn was played between that END and this BEGIN, and no task
-// made or crafted anything in between. Several tasks run more than
+// ended, no turn was played between that END and this BEGIN, and (for
+// crimbo.store, which lists stock) no task made or crafted anything in between. Several tasks run more than
 // once a day by design (crimbo.store lists again after the labyrinth,
 // garbo.final or crimbo.shop.close bring new stock), and new stock is no
 // rerun. A judged rerun with no END is a finding of its own ("incomplete"):
@@ -58,10 +58,18 @@ function parseJournal(text) {
 }
 
 // Lines from several files (the live journal repeats its archive): one per
-// epoch and seq.
+// epoch and seq. Two different lines under one epoch and seq are an error:
+// neither may silently erase the other's evidence.
 function mergeJournals(texts) {
     const bySeq = new Map();
-    for (const text of texts) for (const line of parseJournal(text)) bySeq.set(line.epoch + '|' + line.seq, line);
+    for (const text of texts) {
+        for (const line of parseJournal(text)) {
+            const key = line.epoch + '|' + line.seq;
+            const had = bySeq.get(key);
+            if (had && JSON.stringify(had) !== JSON.stringify(line)) throw new Error('conflicting journal lines for ' + key);
+            bySeq.set(key, line);
+        }
+    }
     return [...bySeq.values()].sort((a, b) => a.epoch.localeCompare(b.epoch) || a.seq - b.seq);
 }
 
@@ -87,9 +95,11 @@ function crimboRuns(lines) {
     return runs;
 }
 
-// Stock a Crimbo task lists or crafts from: what another task made (garbo's
-// purchases are what garbo uses, not stock to sell).
+// Stock crimbo.store lists: what another task made or crafted (garbo's
+// purchases are what garbo uses, not stock to sell). Only the store lists
+// stock; the other tasks are judged whatever was made in between.
 const STOCK = /^(made|crafted) /;
+const STOCK_USERS = new Set(['crimbo.store']);
 
 // Each later run of a Crimbo task in its epoch: judged (a true rerun) or why not.
 function laterRuns(lines) {
@@ -110,7 +120,7 @@ function laterRuns(lines) {
         let why = '';
         if (!before.end) why = 'the run before it did not end';
         else if (run.begin.turns !== before.end.turns) why = (run.begin.turns - before.end.turns) + ' turns played since the run before it';
-        else {
+        else if (STOCK_USERS.has(run.task)) {
             const made = (stockSeqs.get(run.epoch) || []).find(l => l.seq > before.end.seq && l.seq < run.begin.seq);
             if (made) why = 'new stock since the run before it (' + made.task + ': ' + made.note.slice(0, 60) + ')';
         }

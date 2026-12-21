@@ -171,3 +171,26 @@ test('review: new stock at the same turn count, an incomplete rerun, a malformed
     ]);
     assert.throws(() => c.parseJournal('1\t' + E + '\t12:00:00\tcrimbo.store\tEND\t1\t2\tlots\t4\tnote'), /line 1 is not a journal line/);
 });
+
+test('review 2: an unrelated craft exempts only the store; conflicting journals are refused', () => {
+    seq = 0;
+    const lines = c.parseJournal([
+        line('crimbo.vapor', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.vapor', 'END', 10, 1000),
+        line('crimbo.shop.close', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.shop.close', 'NOTE', 10, 1000, 'made 1 snow devil for Museum from 100 spare Hell sapphire'),
+        line('crimbo.shop.close', 'END', 10, 1000),
+        line('crimbo.vapor', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.vapor', 'NOTE', 10, 900, 'used chicken vapor (mall): 5 adventures'),
+        line('crimbo.vapor', 'END', 10, 900),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(lines).map(f => [f.task, f.run, f.kind]), [['crimbo.vapor', 2, 'spend'], ['crimbo.vapor', 2, 'spend']]);
+
+    seq = 0;
+    const a = [line('crimbo.store', 'BEGIN', 10, 1000, 'on'), line('crimbo.store', 'NOTE', 10, 1000, 'listed 1 x at 1')].join('\n');
+    seq = 0;
+    const b = [line('crimbo.store', 'BEGIN', 10, 1000, 'on'), line('crimbo.store', 'END', 10, 1000)].join('\n');
+    assert.throws(() => c.mergeJournals([a, b]), /conflicting journal lines for 20261222:1:1\|2/);
+    assert.throws(() => c.mergeJournals([b, a]), /conflicting journal lines/);
+    assert.equal(c.mergeJournals([a, a]).length, 2, 'identical copies merge');
+});

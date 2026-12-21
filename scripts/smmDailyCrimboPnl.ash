@@ -113,9 +113,12 @@ int smmDCPnlInt(string digits) { return digits.replace_string(",", "").to_string
 // garbo's segments of one epoch in a session log, by task ("garbo", "garbo.final").
 // A segment counts only when its END (same epoch|task|id) is found; one cut
 // short (a new BEGIN, or the log's end, first) is left out whole and counted
-// as unfinished. What a "buy N X for P each" line bought is matched against
-// the next acquisitions of X and is spend, not gain; other acquisitions,
-// before or after, are gains.
+// as unfinished; any BEGIN, of any epoch, ends an open segment. What a
+// "buy N X for P each" line bought is matched against the next acquisitions
+// of X and is spend, not gain; other acquisitions, before or after, are
+// gains. A "use/eat/drink/chew N X" takes back what the segment gained of X
+// before it (an item acquired and consumed is no gain); it never charges
+// stock held before the segment (reusable IoTMs are "used" every day).
 SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 	SmmDCPnlGarbo [string] out;
 	if (sessionLog == "" || epoch == "") return out;
@@ -128,9 +131,12 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 		string line = raw.ends_with("\r") ? raw.substring(0, length(raw) - 1) : raw;
 		matcher mark = create_matcher("^\\s*>?\\s*smmDaily garbo (BEGIN|END) ([^|]+)\\|([^|]+)\\|(\\S+)", line);
 		if (mark.find()) {
+			if (mark.group(1) == "BEGIN" && task != "") {
+				out[task].unfinished += 1;
+				task = "";
+			}
 			if (mark.group(2) != epoch) continue;
 			if (mark.group(1) == "BEGIN") {
-				if (task != "") out[task].unfinished += 1;
 				task = mark.group(3);
 				segmentId = mark.group(4);
 				if (!(out contains task)) out[task] = new SmmDCPnlGarbo();
@@ -158,6 +164,17 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 			int qty = smmDCPnlInt(buy.group(1));
 			seg.spent += qty * smmDCPnlInt(buy.group(3));
 			bought[buy.group(2)] += qty;
+			continue;
+		}
+		matcher used = create_matcher("^(use|eat|drink|chew|overdrink) ([0-9,]+) (.+?)\\s*$", line);
+		if (used.find()) {
+			string name = used.group(3);
+			int back = min(smmDCPnlInt(used.group(2)), seg.items[name]);
+			if (back > 0) {
+				seg.items[name] -= back;
+				seg.itemCount -= back;
+				if (seg.items[name] == 0) remove seg.items[name];
+			}
 			continue;
 		}
 		int [string] got;

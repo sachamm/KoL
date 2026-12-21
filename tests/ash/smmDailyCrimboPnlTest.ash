@@ -74,6 +74,22 @@ void main() {
 	check(c.spent == 200 && c.itemCount == 2 && c.items["Spooky Putty sheet"] == 1 && c.items["bag of park garbage"] == 1 && !(c.items contains "lost item"),
 		"the unrelated drop next to a buy is a gain, the 2 bought are not, the third is: " + c.itemCount);
 	check(cuts["garbo.final"].segments == 0 && cuts["garbo.final"].rawMeat == 0 && cuts["garbo.final"].unfinished == 1, "a segment the log cuts off is unfinished");
+	// Consumed after it was acquired: no gain; a reusable item used from stock
+	// costs nothing; another epoch's BEGIN ends an open segment.
+	string usedLog = " > smmDaily garbo BEGIN 20261220:231:1|garbo|20\n"
+		+ "\n[3000] Barf Mountain\nEncounter: garbage tourist\nYou gain 4,000 Meat\nYou acquire fortune cookie (3)\n"
+		+ "\nuse 1 SongBoom&trade; BoomBox\nuse 2 fortune cookie\nYou acquire an item: lucky ticket\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|20\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo|21\n"
+		+ "\n[3001] Barf Mountain\nEncounter: garbage tourist\nYou gain 6,000 Meat\nYou acquire an item: stray gain\n"
+		+ " > smmDaily garbo BEGIN 20261221:231:1|garbo|22\n"
+		+ " > smmDaily garbo END 20261221:231:1|garbo|22\n"
+		+ " > smmDaily garbo END 20261220:231:1|garbo|21\n";
+	SmmDCPnlGarbo used = smmDCPnlGarboFrom(usedLog, epoch)["garbo"];
+	check(used.items["fortune cookie"] == 1 && used.items["lucky ticket"] == 1 && used.itemCount == 2 && !(used.items contains "SongBoom&trade; BoomBox"),
+		"3 cookies acquired, 2 eaten: 1 gained; the BoomBox is no loss: " + used.itemCount);
+	check(used.segments == 1 && used.rawMeat == 4000 && used.unfinished == 1 && !(used.items contains "stray gain"),
+		"another epoch's BEGIN ends the open segment: " + used.segments + "/" + used.rawMeat + "/" + used.unfinished);
 	string [int] cutLines = smmDCPnlLines(epoch, lab, pe, 5175.0, cuts, pe, 0, 0);
 	check(cutLines[3].contains_text("(2 unfinished segments left out)") && cutLines[4].contains_text("(1 unfinished segment left out)"), cutLines[3] + " / " + cutLines[4]);
 
