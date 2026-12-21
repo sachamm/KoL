@@ -1,0 +1,2 @@
+day	turns	piles	pileGems	pileModel	ratio	within10	skips	giantGems	veins	veinGems	perVein	outcomes
+20261220	447	284	17022	15329	1.11	no	127	600	162	646	3.99	collected:285,unknown:127

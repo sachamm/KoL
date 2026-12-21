@@ -25,6 +25,11 @@ mkdir -p "$MOCK_REPO/tests" "$MOCK_REPO/.github/workflows" "$MOCK_RT/ext" "$FAKE
 cp "$REPO/tests/smmdaily-tests.sh" "$MOCK_REPO/tests/smmdaily-tests.sh"
 cp -R "$REPO/ccs" "$REPO/data" "$REPO/scripts" "$MOCK_REPO/"
 cp -R "$REPO/tests/ash" "$MOCK_REPO/tests/"
+# The Crimbo replay (#393): its fixtures, golden and Node tests run for real.
+mkdir -p "$MOCK_REPO/tests/fixtures" "$MOCK_REPO/tools"
+cp -R "$REPO/tests/fixtures/crimbo-replay" "$MOCK_REPO/tests/fixtures/"
+cp "$REPO/tests/crimbo-replay-tests.cjs" "$MOCK_REPO/tests/"
+cp "$REPO/tools/crimbo-replay.cjs" "$MOCK_REPO/tools/"
 
 # Create a stub JAR and compute its real sha256 so the harness checksum check runs verbatim.
 printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29462.jar"
@@ -195,6 +200,11 @@ emit_cmd() {
 		'smmDailyHaltAbortTest')
 			printf 'halt-abort fixture\nHALT_ABORT_KIND HALT\nHALT_ABORT_SETTING []\n'
 			;;
+		'smmCrimboReplayTest')
+			# KoLmafia prints the golden lines back with "|" for tabs
+			grep -v '^#' "$FAKE_REPLAY_GOLDEN" | tr '\t' '|' | sed 's/^/REPLAY|/'
+			printf 'SMM_REPLAY_DONE\n'
+			;;
 		'smmRedirectMoodTest normal')
 			printf 'PASS smmRedirectMoodTest: 6 checks\n'
 			;;
@@ -231,7 +241,7 @@ EOF
 chmod +x "$FAKE_BIN/java"
 
 run_harness() {
-	PATH="$FAKE_BIN:$PATH" SMM_TEST_RUNTIME="$MOCK_RT" bash "$MOCK_REPO/tests/smmdaily-tests.sh" 2>&1
+	PATH="$FAKE_BIN:$PATH" SMM_TEST_RUNTIME="$MOCK_RT" FAKE_REPLAY_GOLDEN="$MOCK_REPO/tests/fixtures/crimbo-replay/golden.txt" bash "$MOCK_REPO/tests/smmdaily-tests.sh" 2>&1
 }
 
 # 1. Invalid SMM_TEST_JOBS values rejected with exit 2
