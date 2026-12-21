@@ -228,8 +228,9 @@ emit_cmd() {
 			printf 'ABORT_RESUME_13 order=[first lab lab grind after] tries=2 failed=true halt=[]\n'
 			;;
 		'smmdaily decisions')
-			printf 'smmDaily decisions\nprices: Pricegun context cacheonly\nTask order (plan 1.4)\nDiet commands\nCrimbo settings\n'
-			;;		'smmDailyDecisionsReadOnlyTest')
+			printf 'smmDaily decisions\nprices: Pricegun context cacheonly\nTask order (plan 1.4)\nDiet commands\nKill switches (plan 1.7): on only when smm.daily.<name> is exactly true\ncrimboGrid: on (default)\ncrimboTurnSplit: off (default)\nOther Crimbo settings\n'
+			;;
+		'smmDailyDecisionsReadOnlyTest')
 			mkdir -p data && : > data/zz_decisions_ro_marker.txt
 			printf 'PASS smmDailyDecisionsReadOnlyTest: 1 checks\n'
 			;;

@@ -158,16 +158,25 @@ SmmDPriceAudit smmDAuditPrices(SmmDPurchase [int] purchases, float [string] quot
 
 // Requests over the cap are a warning, not a stop (Sacha, 2026-12-04): the
 // day can still finish. Garbo's own requests are left out of it.
+boolean smmDPriceAuditIncomplete(SmmDPriceAudit audit) { return audit.unknownItems > 0 || audit.uncheckedItems > 0; }
+string smmDPriceAuditIncompleteText(SmmDPriceAudit audit) {
+ return "price audit incomplete: " + audit.unknownItems + " unknown averages, " + audit.uncheckedItems + " unchecked items";
+}
+
 string smmDPriceAuditWarning(SmmDPriceAudit audit) {
  if (audit.potentialExcess > 0) return "potential above-average purchase requests: " + audit.flaggedRequests + " (" + audit.potentialExcess + " Meat); inspect actual fills and quote timing";
+ // plan 1.6 (#391): an incomplete audit with no request over the price cap is a warning; the
+ // unquoted requests are listed above it
+ if (smmDPriceAuditIncomplete(audit)) return smmDPriceAuditIncompleteText(audit) + "; no quoted request is over the price cap";
  return "";
 }
 
 // What keeps the day open: missing evidence or prices it could not check.
 string smmDPriceAuditProblem(SmmDPriceAudit audit) {
  if (audit.evidenceProblem != "") return audit.evidenceProblem;
- if (audit.unknownItems > 0 || audit.uncheckedItems > 0)
-  return "price audit incomplete: " + audit.unknownItems + " unknown averages, " + audit.uncheckedItems + " unchecked items";
+ // incomplete AND a quoted request over the cap: the unquoted ones cannot be cleared (plan 1.6)
+ if (smmDPriceAuditIncomplete(audit) && audit.potentialExcess > 0)
+  return smmDPriceAuditIncompleteText(audit) + ", and " + audit.flaggedRequests + " quoted requests over the price cap";
  return "";
 }
 
@@ -227,7 +236,7 @@ SmmDPriceAudit smmDPriceCheck() {
  print("smmDaily: mall request audit: " + audit.requests + " requests, " + audit.requestMeat + " Meat; " + audit.quotedItems + "/" + audit.items
   + " items quoted, " + audit.unknownItems + " unknown, " + audit.uncheckedItems + " unchecked; potential excess " + audit.potentialExcess + " Meat"
   + (audit.garboFlagged > 0 ? "; garbo's own requests over the cap (reported, not held): " + audit.garboFlagged + ", " + audit.garboExcess + " Meat" : ""), issue == "" ? "blue" : "orange");
- print("SMM_DAILY_PRICE_AUDIT " + (issue != "" ? "UNVERIFIED" : audit.potentialExcess > 0 ? "OVER_CAP_WARNING" : "VERIFIED_REQUEST_CAPS"));
+ print("SMM_DAILY_PRICE_AUDIT " + (issue != "" ? "UNVERIFIED" : smmDPriceAuditIncomplete(audit) ? "INCOMPLETE_WARNING" : audit.potentialExcess > 0 ? "OVER_CAP_WARNING" : "VERIFIED_REQUEST_CAPS"));
  smmDLog("price.audit", "NOTE", "evidence " + evidenceFile + "; quoted " + audit.quotedItems + "/" + audit.items
   + "; potential excess " + audit.potentialExcess + (issue != "" ? "; " + issue : ""));
  return audit;

@@ -427,7 +427,7 @@ int smmDCDietBudgetCapNow() {
 // plans with the block's value per adventure (smmDailyHalloween.ash).
 // On active Crimbo-first days, attach Crimbo valuation args (D.1/D.2) and the
 // mandatory cumulative budget cap (D.3) across all four diet calls.
-string smmDTDietRun(string part) {
+string smmDTDietRunFor(string part, boolean crimboCurve) {
 	string args = part + smmDHDietArgs();
 	if (smmDCLActiveDietDay()) {
 		int hallowPerAdv = (isHalloween() && smmDHDayOn() && smmDHReady() == "")
@@ -437,12 +437,21 @@ string smmDTDietRun(string part) {
 		int avail = usePlanStop ? my_adventures()
 			: smmDTDietAvailTurnsFrom(my_adventures(), labPending, smmDTProtectedTurnsNow(), smmDTStopPoint(get_property("_smm.diet.stopAt")));
 		int reservedOp = smmDTYachtzeeReservedCost();
-		string valArgs = smmDCDietValuationArgs(part, avail, hallowPerAdv, reservedOp);
+		string valArgs = crimboCurve ? smmDCDietValuationArgs(part, avail, hallowPerAdv, reservedOp) : "";
 		args += valArgs;
 		if (usePlanStop && contains_text(valArgs, "curve=")) args += " useplanstop=1";
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
 	}
 	return smmDTDietCommand(args);
+}
+string smmDTDietRun(string part) { return smmDTDietRunFor(part, true); }
+
+// Plan 1.7 (#391): when the Crimbo curve's grid finds no valid candidate, the
+// diet plans again once with the single turn value and live prices instead of
+// leaving the day without a diet. The budget cap still applies.
+string kSmmDTGridNoCandidate = "failed:grid_no_valid_candidate";
+boolean smmDTDietGridFallbackFrom(string status, string command) {
+	return status == kSmmDTGridNoCandidate && contains_text(command, "curve=");
 }
 
 boolean smmDTOrgansFull() {
@@ -469,9 +478,18 @@ void smmDTDietRunEarly(string taskName, string part) {
 	string tok = smmDEpoch() + "|" + now_to_int() + "|" + taskName;
 	set_property("_smm.diet.runToken", tok); set_property("_smm.diet.runStatus", "failed:uninitialized");
 	smmPricegunFlush();
-	boolean unused = smmDCommand(smmDTDietRun(part));
+	string command = smmDTDietRun(part);
+	boolean unused = smmDCommand(command);
 	if (smmDTaskProblem != "" || smmDStopRun != "") return;
-	string prob = smmDTDietEarlyProblem(taskName, smmDTParseDietRunStatus(get_property("_smm.diet.runStatus"), tok));
+	string status = smmDTParseDietRunStatus(get_property("_smm.diet.runStatus"), tok);
+	if (smmDTDietGridFallbackFrom(status, command)) {
+		smmDLog(taskName, "NOTE", "the Crimbo diet grid found no valid candidate; planning again with the single turn value and live prices (plan 1.7)");
+		set_property("_smm.diet.runStatus", "failed:uninitialized");
+		unused = smmDCommand(smmDTDietRunFor(part, false));
+		if (smmDTaskProblem != "" || smmDStopRun != "") return;
+		status = smmDTParseDietRunStatus(get_property("_smm.diet.runStatus"), tok);
+	}
+	string prob = smmDTDietEarlyProblem(taskName, status);
 	if (prob != "") smmDTaskProblem = prob;
 }
 
@@ -1019,6 +1037,11 @@ int smmDTGarboLeaveFrom(int leave, boolean orderDay, boolean noBarf, int protect
 void smmDTGarbo() {
 	int extra = smmDCGarboExtraNow(smmDHGarboLeave());
 	boolean noBarf = smmDCLabyrinthDay(); // after smmDCGarboExtraNow, which loads today's map
+	if (!noBarf && smmDCLMapHoldNow()) {
+		// plan 1.3: never a full Barf day while the map can return
+		noBarf = true;
+		smmDLog("garbo", "NOTE", "the labyrinth map is down on a Crimbo event day: garbo runs nobarf and leaves the turns for the labyrinth's and garbo.final's map retries");
+	}
 	if (noBarf) smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth spends the turns that beat the turn value and garbo.final the rest");
 	int leave = smmDSettingInt("garboLeaveTurns") + extra;
 	int held = leave; // the protected turns are worked out only when they can matter
@@ -1114,6 +1137,8 @@ void smmDTGarboFinal() {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
+	if (smmDCLMapDownNow() && !smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey))
+		smmDLog("garbo.final", "NOTE", "the labyrinth map is still down: garbo spends to the stop point as usual (plan 1.3)");
 	if (smmDCLSpendDownEligible()) {
 		if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
@@ -1152,15 +1177,27 @@ void smmDTDietFinish() {
 		return;
 	}
 	int spendDowns = 0;
+	// once the Crimbo grid has found nothing, later passes plan with the single value
+	boolean plain = false;
 	while (true) {
 		string tok = smmDEpoch() + "|" + now_to_int() + "|" + spendDowns;
 		set_property("_smm.diet.finishToken", tok);
 		set_property("_smm.diet.finishStatus", "failed:uninitialized");
 		smmPricegunFlush();
-		boolean unused = smmDCommand(smmDTDietRun("finish pgtier=finish"));
+		string command = smmDTDietRunFor("finish pgtier=finish", !plain);
+		boolean unused = smmDCommand(command);
 		if (smmDTaskProblem != "") return;
 		if (smmDStopRun != "") return;
 		string status = smmDTParseFinishStatus(get_property("_smm.diet.finishStatus"), tok);
+		if (smmDTDietGridFallbackFrom(status, command)) {
+			smmDLog("diet.finish", "NOTE", "the Crimbo diet grid found no valid candidate; planning again with the single turn value and live prices (plan 1.7)");
+			plain = true;
+			set_property("_smm.diet.finishStatus", "failed:uninitialized");
+			unused = smmDCommand(smmDTDietRunFor("finish pgtier=finish", false));
+			if (smmDTaskProblem != "") return;
+			if (smmDStopRun != "") return;
+			status = smmDTParseFinishStatus(get_property("_smm.diet.finishStatus"), tok);
+		}
 		if (status == "ok") {
 			if (smmDTOverdrunk()) {
 				smmPricegunMarkFinishTerminal();
@@ -1773,6 +1810,8 @@ void smmDTReportSteps() {
  // Over the shared cap is a warning, not a stop (Sacha, 2026-12-05): later
  // buys can push a day that smmSpend already spent to the cap a little over.
  if (budget != "") print("smmDaily: spending warning (the day can still finish): " + budget, "orange");
+ // plan 1.6 (#391): the runner's second pass never reruns a day with a financial question open
+ set_property("_smm.daily.financialHold", (finance != "" || budget != "") ? smmDEpoch() : "");
  if (finance != "") {
   print("smmDaily: financial review required: " + finance, "orange");
   smmDTaskProblem = finance;

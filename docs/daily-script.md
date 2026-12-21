@@ -32,7 +32,7 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 | `smmdaily plan [phase\|task]` | Lists the tasks and where each stands. Changes nothing. |
 | `smmdaily dry [phase\|task]` | Walks the day and prints what would run. Changes nothing. |
 | `smmdaily run [phase\|task]` | Runs the day, or one phase (`preflight`, `breakfast`, `free`, `grinds`, `completion`, `garbo`, `nightcap`, `close`) or one task. |
-| `smmdaily status` | The plan, the spending ledger, the fence and the run lock. |
+| `smmdaily status` | The plan, the spending ledger, the fence, the run lock and an active liver-capacity lock with its recovery command. |
 | `smmdaily journal [n]` | Today's journal, or its last n lines. |
 | `smmdaily retry <task>` | Lets a failed or finished task run again. Counters and spending are kept. |
 | `smmdaily fence-status` | Reads persistent fence ownership and pending transfer counts without moving items. |
@@ -41,7 +41,7 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 | `smmdaily audit` | Books purchases, checks their prices, and lists daily resources with uses left, with the Meat the uses left are worth where a value is measured or priced: forced noncombats at one Shadow Rift force each (`smm.forcedNC.riftValue`), Cinch at a sixtieth of that, Hermit clovers and genie wishes at the average sale price of an 11-leaf clover and a pocket wish, free beach walks at 1,000 (the diet planner's figure). The rest say how many have no value yet. Before the nightcap that list still holds what the nightcap steps and `good_night` spend, so run it again after them. |
 | `smmdaily unfence` | Takes fenced items back out of the closet. |
 | `smmdaily settings` | Every `smm.daily.*` setting with its value and meaning. |
-| `smmdaily decisions` | Read-only: what today's run would decide and why: the task order (including the Crimbo day order), turn values, the labyrinth budget, gem piles, veins and rooms, diet curves and commands, chicken vapor, the spend-down, the gem store, garbo's arguments and the Crimbo settings. Changes nothing (the offline tests run it logged out). |
+| `smmdaily decisions` | Read-only: what today's run would decide and why: the task order (including the Crimbo day order), turn values, the labyrinth budget, gem piles, veins and rooms, diet curves and commands, chicken vapor, the spend-down, the gem store, garbo's arguments, the labyrinth map's state, the kill switches (plan 1.7) and the other Crimbo settings. Changes nothing (the offline tests run it logged out). |
 | `smmdaily reset` | Clears the run lock left by a crashed run. Nothing else is cleared. |
 
 A killed run can leave its active marker behind after rollover. The pre-adventure
@@ -221,6 +221,10 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboGarboTurns` | 75 | Adventures garbo keeps for its own work on a labyrinth day. |
 | `smm.daily.crimboFirst` | true | Crimbo-first day (Sacha, 2026-12-19, issue #379): when the labyrinth has turns worth spending, garbo runs `nobarf` (free fights and no-turn value only) and keeps no turns, the labyrinth's own cap (`crimboTurns`) is lifted, and `garbo.final` (without `nobarf`) spends whatever the labyrinth leaves. Rooms still stop under the larger of `crimboStopValue` and the turn value. `false` restores `crimboTurns` / `crimboGarboTurns`. |
 | `smm.daily.crimboTrialDefault` | true | `ask.crimbo`'s labyrinth answer when nobody answers. |
+| `smm.daily.crimboSpendDown` | true | Kill switch (plan 1.7): `diet.finish` and `garbo.final` spend late turns in the labyrinth before garbo. Off also drops the Crimbo curve, which assumes the labyrinth takes those turns. Merged with #385-387, so on by default. See "Crimbo 2026 reliability, PR-A2". |
+| `smm.daily.crimboGrid` | true | Kill switch: the diet values turns with the Crimbo curve grid. Off plans with the single turn value and live prices. Merged with #385-387, on by default. |
+| `smm.daily.crimboVaporDeferred` | true | Kill switch: a chicken vapor not worth buying early is retried once with rubies after the labyrinth. Off also closes a retry deferred earlier the same day. Merged with #385-387, on by default. |
+| `smm.daily.crimboResistBoost`, `crimboTurnSplit`, `crimboDietGems`, `crimboStorePricing`, `crimboArbitrage` | false | Kill switches for lane B and C paths (resistance buys, the turn split, gem-sourced diet items, automatic repricing, arbitrage). Each ships off and is switched on for its supervised day (plan 0.5). |
 | `smm.daily.crimboStopValue` | 5175 | A room must be worth this much a fight (modelled) or the day's labyrinth turns stop. |
 | `smm.daily.crimboHotMaxHp` | 10000 | Hot rooms only with at least this maximum HP. |
 | `smm.daily.crimboHotStartHp` | 3200 | A hot fight starts at full HP and at least this. |
@@ -263,11 +267,11 @@ Known limits of what is built:
 - Grind history migrates to version 3. Physical snapshots include inventory, closet, storage, shop, all equipment slots and inactive familiar equipment. Signed changes charge consumed owned inputs at opportunity value. Reusable returns are excluded unless an observed native drop establishes production. Session transactions distinguish purchase requests and acquisitions. Per-item evidence is written to `data/smm-grind-<player>-<date>-<grind>-<starting-turn>.txt`. The report separates native retained loot estimates from the complete signed inventory estimate. Neither is realized sales.
 - The close report compares actual case counts with the saved opening counts. It prints confirmed added copies and threshold crossings against cached competitor rankings, without claiming fresh ranks. Resource rows include an owner and used, blocked, deliberately retained, unspent or missed outcomes. A Party attempt without counter advancement is recorded as blocked.
 - A nightcap and successful garbo are insufficient for completion. Required nightcap children and `goodnight` must finish, and enabled failed tasks keep the result incomplete. Only the end of a successful closing report prints `SMM_DAILY_RESULT COMPLETE`. A run clears its previous completion marker first.
-- `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1`, `KolDailyLogin.ps1` and `KolDailyPreflight.ps1` beside any copied runner (see "Crimbo 2026 reliability" below). Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
+- `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1`, `KolDailyLogin.ps1`, `KolDailyPreflight.ps1` and `KolDailyRecovery.ps1` beside any copied runner (see "Crimbo 2026 reliability" below; `Invoke-KolDailyWatchdog.ps1` is the separate watchdog). Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
 - Before login, the runner compiles `smmdaily.ash`, `fr.ash`, `diet.ash`, `smmPreAdventure.ash` and `smmConsult.ash` using the selected jar. FantasyRealm is called dynamically and is not compiled by verifying the main import graph alone. Five real verification-complete lines and a successful non-timeout process are required; incomplete compilation stops before account actions. `compileCheck` in the status JSON records the result.
 - While Mafia is stopped, the runner borrows four automatic-login flags: global/account breakfast and Git/SVN login updates. A journal in `runlogs/daily/login-settings.json` stores only their original presence and boolean rows, never other settings or credentials. Settings are replaced atomically, restored only after the owned child terminates, and recovered before a subsequent run after a crash. Unrelated settings written by Mafia are retained. Corrupt recovery evidence stops login. The journal's root is compared with every junction resolved, so one written under `C:\Users\sacha\Projects` (a junction to `D:\Projects`) restores on the canonical D: root; a different or network root is still refused. Automatic breakfast is deferred to `mp.bootstrap`, after `day.open` records cash, receipts and case counts; a run-only deferral marker overrides a stale `breakfastCompleted` value. Failed or unconfirmed breakfast stays unfinished. Explicit breakfast performs its full actions in the [installed Mafia build](https://github.com/kolmafia/kolmafia/blob/a40009d/src/main/java/net/sourceforge/kolmafia/textui/command/BreakfastCommand.java).
-- Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all six runner files and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
-- Runner checks: `tests/kol-daily-diagnostics-tests.ps1`, `tests/kol-daily-ownership-tests.ps1`, `tests/kol-daily-evidence-tests.ps1`, `tests/kol-daily-login-tests.ps1` and `tests/kol-daily-preflight-tests.ps1`. These use fixtures and fake process APIs, without logging into an account.
+- Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all seven runner files and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
+- Runner checks: `tests/kol-daily-diagnostics-tests.ps1`, `tests/kol-daily-ownership-tests.ps1`, `tests/kol-daily-evidence-tests.ps1`, `tests/kol-daily-login-tests.ps1`, `tests/kol-daily-preflight-tests.ps1` and `tests/kol-daily-recovery-tests.ps1`. These use fixtures and fake process APIs, without logging into an account.
 
 The added `smmDailyReviewTest` covers combat policies, signed item changes, transaction classification, price ceilings, child selection, incomplete days and collection budgets. Offline success does not establish live unattended completion or market liquidity.
 
@@ -1332,16 +1336,16 @@ whose value still matches what it wrote, preserving external edits.
 **garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
 
 **`smmdaily decisions` (1.10).** Read-only report of what the run would decide
-and why; see Commands. The turn-value figures from lane B (#392) and the
-kill-switch list (plan 1.7, PR-A2) show as "not built yet" until they land.
-Pricegun prices and Museum rankings come from their local caches only (Pricegun
-context `cacheonly`, printed first, and `smmMuseumSetCacheOnly(true)`), so the
-report sends no Pricegun or Museum lookup request, spends none of either daily
-allowance, and writes neither preferences nor the ranking cache; an uncached
-Pricegun price or Museum ranking reads as unavailable (conservatively). The store and vapor sections
-read KoLmafia's cached mall price (`historical_price`). The valuation readers
-it shares with the tasks still call KoLmafia's `mall_price`, which searches the
-mall when its cache is stale, as a dry run does.
+and why; see Commands. The turn-value figures from lane B (#392) show as "not built yet" until they land; PR-A2 added the kill-switch list and
+the map state. Pricegun prices and Museum rankings come from their local caches
+only (Pricegun context `cacheonly`, printed first, and
+`smmMuseumSetCacheOnly(true)`), so the report sends no Pricegun or Museum lookup
+request, spends none of either daily allowance, and writes neither preferences
+nor the ranking cache; an uncached Pricegun price or Museum ranking reads as
+unavailable (conservatively). The store and vapor sections read KoLmafia's
+cached mall price (`historical_price`). The valuation readers it shares with the
+tasks still call KoLmafia's `mall_price`, which searches the mall when its cache
+is stale, as a dry run does.
 `tests/ash/smmDailyDecisionsReadOnlyTest.ash` runs the real command alone in
 its own logged-out KoLmafia: no preference may change, and
 `tests/smmdaily-tests.sh` lists every file written after the test's marker
@@ -1388,7 +1392,7 @@ working directory), whatever else would decide its root, and one whose root tag
 is not a full drive path.
 Paths on network shares are refused before any lookup, and logs name
 the pid and jar only, never a command line. The evidence manifest now
-fingerprints all six runner files. Installing the reconciled runner into
+fingerprints all runner files (seven since PR-A2). Installing the reconciled runner into
 `runtime\kol\daily` is Sacha's deliberate step. `Close-KolMafia.ps1` and
 `Register-KolCloseMafiaTask.ps1` stay in the installed folder, unused by the
 new runner, and the scheduled task is unchanged.
@@ -1412,3 +1416,161 @@ shortfall, journal retries), `tests/ash/smmDailyAbortResumeTest.ash`, plus new
 checks in `smmDailyCrimboTest`, `smmNepTest`, `smmDailyGateTest`, the
 `journal_fail` and `decisions` batches of `tests/smmdaily-tests.sh` and the
 diagnostics and evidence runner tests.
+
+## Crimbo 2026 reliability, PR-A2 (issue #391, plan #390 lane A)
+
+Plan items 1.3, 1.5, 1.6, 1.7, 1.9, 5.4a and 5.4d, with the 5.5 documentation.
+Built and tested offline only; nothing here has run against the account yet.
+
+**Map failure on an event day (1.3).** An event day is one where A Demonic
+Store is open; yesterday's map alone does not make one. On an event day the
+first map load before garbo (in `ask.crimbo`, or in garbo's leave when nothing
+was asked) tries `smmCrimboMap.js` three times. If the map stays down,
+`_smm.crimbo.mapDown` records the day. `ask.crimbo` still asks the labyrinth
+question; no answer takes `smm.daily.crimboTrialDefault`. garbo runs `nobarf`
+and leaves the turns. Then `crimbo.labyrinth` and `garbo.final` each try the map
+once more (`_smm.crimbo.mapLabRetry` and `_smm.crimbo.mapFinalRetry`). A
+labyrinth whose retry fails ends without a failure and leaves its turns. If the
+map is back at `garbo.final`, the labyrinth spend-down takes the turns.
+Otherwise garbo spends to the stop point as usual. On a day that is not an
+event day the map is tried once, as before. No map failure halts the run:
+`smmCrimboMap.js` records an error status and never calls `abort()`, and a
+script error in it makes the call return false (checked logged out).
+`smmdaily decisions` shows the map's state, the event day, the hold and both
+retries.
+
+**No open choice or fight at exit (1.5).** `smmDLeaveKnownChoice` leaves a
+choice the daily run knows is safe to walk away from:
+
+- 1328, the NEP party's last screen, by its lowest option;
+- the labyrinth's 1646 to 1659, by the lowest option whose text reads "leave",
+  "walk away", "go back", "back away", "never mind" or "cancel".
+
+It tries up to three times and never acts in a fight. `smmdaily run` uses it:
+
+- before its preflight;
+- after each task, before the run stops with INVARIANT on "still in a fight or
+  a choice";
+- in its `finally`, which prints "the run ends inside a fight or a choice it
+  cannot leave; resolve it by hand" when it cannot leave.
+
+The runner prints `DAILY-RUNNER: redirected to a choice page at login (choice
+N)` when the login lands on a choice. It records `loginChoice` in the status
+JSON with a warning. The locket's 1463 is still left by the runner itself.
+
+**Capacity lock (1.5).** `smmdaily status` shows an active
+`_smm.diet.capacityLock`. It also shows the worn gear that adds liver capacity
+and the recovery path: `smmdaily retry diet.finish`, then `smmdaily run
+diet.finish`, or overdrink by hand.
+
+**Second pass, relaunch and alerts (1.6).** All in
+`tools/KolDailyRecovery.ps1`; the gates are pure functions with fixtures in
+`tests/kol-daily-recovery-tests.ps1`.
+
+- *Second pass.* After the bounded resumes, the runner runs `smmdaily run` once
+  more in the same session when the first pass ended INCOMPLETE and all of these
+  hold:
+  - no halt kind is set;
+  - no resume is pending;
+  - `_smm.daily.financialHold` is empty. The close report sets it when
+    "financial review required" or "recorded spending exceeds the shared cap"
+    was printed.
+  - no fight or choice is open;
+  - this run has not had its second pass yet (`_smm.daily.secondPass` holds the
+    run ID).
+
+  If the second pass completes the day, the first pass's INCOMPLETE line is a
+  warning, not an error. The evidence file still records both results, so such
+  a day is not a live-review candidate. A second pass that aborts prints
+  `SMM_DAILY_COMMAND_FAILED: the second pass aborted`.
+- *Relaunch.* After an idle-timeout kill, a failed login or an exit without the
+  run's END boundary, the runner closes this root's KoLmafia and runs the whole
+  login and `smmdaily run` once more in a new process. It does so only if:
+  - rollover is more than `-RolloverBufferMinutes` (10, as
+    `smm.daily.rolloverBufferMin`) + 60 minutes away;
+  - smmdaily did not stop on purpose (INVARIANT, HALT, IO, CRITICAL_EXHAUSTED
+    or TASK_STOP). The login commands clear the halt kind, so a relaunch would
+    run past such a stop.
+
+  `smmdaily run` leaves the known choices itself (1.5). A relaunch that does not
+  get past login is an error and is not retried. The status JSON records
+  `relaunch`, `relaunchSkipped` and `relaunchHungAtLogin`. If the relaunch
+  completes the day, the first attempt's findings are warnings.
+- *Alerts.* On `result=error`, the runner writes `runlogs\daily\alert-latest.txt`,
+  shows a Windows toast when a desktop session can show one, and posts the
+  message to `KOL_DAILY_ALERT_URL` (an ntfy-style endpoint) only when that
+  environment variable is set. A scheduled task "run whether the user is logged
+  on or not" has no desktop, so set the URL for that case. The message names the
+  first three errors and the log, never a command line.
+- *Price audit.* "price audit incomplete" with no quoted request over the price
+  cap is now a warning (`SMM_DAILY_PRICE_AUDIT INCOMPLETE_WARNING`). The
+  unquoted requests are still listed in the report, and the warning goes to
+  `latest.json` warnings. An incomplete audit next to a quoted request over the
+  cap still keeps the day open, as does missing evidence.
+- *Status.* `dayResult` (COMPLETE or INCOMPLETE, the last one printed) and
+  `secondPass` are in the status JSON.
+
+**Watchdog (1.6).** `tools/Invoke-KolDailyWatchdog.ps1` reads only the dated
+status files. It alerts when no run since the last rollover (03:30 UTC)
+reported a complete day, including when the runner never started. Exit 0 means
+the day is complete; exit 1 means it alerted. Run it four hours before
+rollover, 23:30 UTC, from its own scheduled task. No task was created; Sacha
+registers it, for example:
+
+    $a = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File D:\Projects\runtime\kol\daily\Invoke-KolDailyWatchdog.ps1'
+    $t = New-ScheduledTaskTrigger -Daily -At ([datetime]::SpecifyKind([datetime]::Today.AddHours(23.5), 'Utc').ToLocalTime())
+    Register-ScheduledTask -TaskPath '\KoL\' -TaskName 'KoL daily watchdog' -Action $a -Trigger $t
+
+**Kill switches (1.7).** Every new acting Crimbo path is behind a setting
+`smm.daily.<switchName>`. A switch is on only when the setting is exactly
+`true` (`smmDSwitchOn` in `smmDailyCore.ash`), and `smmdaily decisions` prints
+every switch. New paths ship off: `crimboResistBoost`, `crimboTurnSplit`,
+`crimboDietGems`, `crimboStorePricing` and `crimboArbitrage`. Lanes B and C
+gate their paths with them.
+
+The three paths merged with #385-387 were already on, so their default stays
+`true`, and setting `false` turns them off:
+
+| Switch | Off means |
+|---|---|
+| `crimboSpendDown` | No labyrinth spend-down, and so no curve. |
+| `crimboGrid` | The diet gets no Crimbo valuation args. |
+| `crimboVaporDeferred` | No deferral is recorded, and one recorded earlier the same day reads as none. |
+
+`grid_no_valid_candidate` no longer leaves the day without a diet. The diet run
+that failed (`diet`, `diet.pregarbo`, `diet.turngen` or `diet.finish`) plans
+again once with the single turn value and live prices, still under the budget
+cap. In `diet.finish` the later spend-down passes stay on the single value too.
+
+**One deferred-vapor reader (5.4a).** The four copies of the "deferred rubies
+retry still open today" test in `smmDailyCrimboLabyrinth.ash` call
+`smmDCVaporDeferredPendingNow`. Every other read of the deferral goes through
+`smmDCVaporDeferredEpochNow`, which honors the kill switch. Both live in
+`smmDailyCrimbo.ash`, with eligibility tests.
+
+**Re-enabling the schedule (1.9).** Sacha's step, after 1.1 to 1.6 and one
+supervised day:
+
+- install the reconciled runner, with `KolDailyPreflight.ps1` and
+  `KolDailyRecovery.ps1`, into `runtime\kol\daily`;
+- re-enable `\KoL\KoL daily smmdaily` with wake-to-run and "run whether the user
+  is logged on or not". If that is not wanted, note the reason here; toasts
+  need a desktop session, so set `KOL_DAILY_ALERT_URL` instead.
+- keep the 21:00 trigger;
+- add a 09:00 trigger that runs the runner with `-CatchUp`. `-CatchUp` exits
+  before any lease, status file or login when a run since the last rollover
+  reported a complete day, so it does nothing on a day that is already done.
+
+Nothing here changes a scheduled task.
+
+**Tests (5.4d).** Fault injection covers:
+
+- 1.3: map loads that fail N times (`smmDCLTestMapFailures`, in
+  `smmDailyCrimboTest`);
+- 1.5: a task that leaves a choice open, known and unknown (`smmDailyOrderTest`);
+- 1.6 and the relaunch: the gate matrices and the watchdog over fixture status
+  files (`kol-daily-recovery-tests.ps1`).
+
+The kill switches and the grid fallback have checks in `smmDailyCrimboTest`.
+The price-audit warning has checks in `smmDailyGateTest`. The decisions batch
+checks the switch lines.

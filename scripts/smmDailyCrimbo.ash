@@ -51,6 +51,25 @@ string kSmmDCVaporKey = "_smm.daily.crimboVapor";
 string kSmmDCVaporAttemptKey = "_smm.daily.crimboVaporAttempt";   // epoch|source|pending|ok|no_tx|ambiguous
 string kSmmDCVaporDeferredKey = "_smm.daily.crimboVaporDeferred"; // epoch when deferred for post-labyrinth rubies retry
 string kSmmDCVaporRetryDoneKey = "_smm.daily.crimboVaporRetryAttempted"; // epoch when deferred retry was attempted
+
+// Plan 5.4a (#391): the one reader of the deferred-vapor record. With the
+// crimboVaporDeferred kill switch off (plan 1.7) a deferral recorded earlier
+// today reads as none, so every retry path closes with it.
+string smmDCVaporDeferredEpochFrom(boolean switchOn, string recorded) {
+	return switchOn ? recorded : "";
+}
+string smmDCVaporDeferredEpochNow() {
+	return smmDCVaporDeferredEpochFrom(smmDSwitchOn("crimboVaporDeferred"), smmDGet(kSmmDCVaporDeferredKey));
+}
+// A deferred rubies retry is open today: deferred this epoch, not yet tried,
+// and no chicken vapor used yet.
+boolean smmDCVaporDeferredPendingFrom(string deferredEpoch, string retryDoneEpoch, string epoch, boolean vaporUsed) {
+	return epoch != "" && deferredEpoch == epoch && retryDoneEpoch != epoch && !vaporUsed;
+}
+boolean smmDCVaporDeferredPendingNow(string epoch) {
+	return smmDCVaporDeferredPendingFrom(smmDCVaporDeferredEpochNow(), smmDGet(kSmmDCVaporRetryDoneKey), epoch,
+		get_property("_chickenVaporUsed") == "true");
+}
 string kSmmDCGrimoiresOkKey = "_smm.daily.crimboGrimoiresOk";
 string kSmmDCBuyGluttonyKey = "_smm.daily.crimboBuyGluttony";
 int kSmmDCGluttonyAmethysts = 1000;
@@ -432,7 +451,7 @@ void smmDCVaporWithReserve(int reservedOperating) {
 	if (way == "") {
 		smmDLog(task, "NOTE", "no chicken vapor today: owned " + costs["owned"].to_int() + ", 10 rubies " + costs["rubies"].to_int()
 			+ ", mall " + costs["mall"].to_int() + " (-1 is none), against " + worth + " for 5 adventures");
-		if (smmDCShouldDeferVapor(get_property("_chickenVaporUsed") == "true", ruby != $item[none]))
+		if (smmDSwitchOn("crimboVaporDeferred") && smmDCShouldDeferVapor(get_property("_chickenVaporUsed") == "true", ruby != $item[none]))
 			smmDSet(kSmmDCVaporDeferredKey, epoch);
 		smmDSet(kSmmDCVaporKey, epoch);
 		return;
@@ -456,7 +475,7 @@ void smmDCVaporWithReserve(int reservedOperating) {
 	// decided for today either way: a rerun must not buy another one
 	smmDSet(kSmmDCVaporKey, epoch);
 	if (source == "") {
-		if (get_property("_chickenVaporUsed") != "true" && !smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch))
+		if (smmDSwitchOn("crimboVaporDeferred") && get_property("_chickenVaporUsed") != "true" && !smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch))
 			smmDSet(kSmmDCVaporDeferredKey, epoch);
 		smmDLog(task, "NOTE", "no chicken vapor to use: every way confirmed no_tx");
 		return;
@@ -483,7 +502,7 @@ boolean smmDCVaporRetryDeferred(float next5TurnsVal) {
 	string mode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
 	boolean rolloverOk = smmDSecondsToRollover() >= smmDSettingInt("rolloverBufferMin") * 60;
 	int spareRubies = smmDCSpareGemsAboveReserve(ruby);
-	if (!smmDCVaporDeferredRetryAllowed(smmDGet(kSmmDCVaporDeferredKey), smmDGet(kSmmDCVaporRetryDoneKey),
+	if (!smmDCVaporDeferredRetryAllowed(smmDCVaporDeferredEpochNow(), smmDGet(kSmmDCVaporRetryDoneKey),
 			smmDGet(kSmmDCVaporAttemptKey), epoch, smmDSettingBool("crimboVapor"), mode,
 			smmDGet("_smm.daily.failed.crimbo.vapor") == epoch, my_inebriety() <= inebriety_limit(),
 			current_round() == 0 && !handling_choice(), rolloverOk, get_property("_chickenVaporUsed") == "true", spareRubies))
