@@ -324,7 +324,7 @@ test('the CLI refuses mixed players unless one is picked, and a bad floor', () =
         assert.match(out, /ERR turns from several players \(1, 2\)/);
         assert.match(out, /^20261222\t1\t4000\t4000\t1\ttrue\t/m, 'one player: one vein, one turn');
         assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not "5,175"/);
-        assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not true/);
+        assert.match(out, /ERR --floor needs a value/);
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
@@ -399,6 +399,58 @@ test('pre-review: a missed Giant Vein, the exact 90% line, --name=value, unknown
         assert.match(out, /^20261221\t1\t/m);
         assert.doesNotMatch(out, /^20261222\t1\t0\t/m, 'join --day leaves 22 Dec out');
         assert.match(out, /ERR --day needs YYYYMMDD/);
+    } finally {
+        process.stdout.write = write;
+        process.stderr.write = err;
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test('pre-review 2: chronological rows, the exact 90% line, --museum, duplicate keys, CLI file errors', () => {
+    // A map_to_file'd turns file is sorted as text: turn 100 before turn 99.
+    const turnRow = (n, kind, pos, el, items, extra = {}) => ({ ...row('d', kind, pos, el, items, extra), turnsPlayed: n });
+    const rows = [
+        turnRow(100, 'skip', '600,-1', 'hot', '', { outcome: 'confirmed_spent' }),
+        turnRow(99, 'skip', '600,-1', 'hot', '', { outcome: 'resistance_short' }),
+        turnRow(98, 'pile', '1,-1', 'hot', 'Hell ruby:50'),
+    ];
+    assert.equal(r.candidatesFor(rows, { hot: 1000 }, null).cands.length, 1, 'spent at 100, after the shortfall at 99');
+    assert.equal(r.candidatesFor([...rows].reverse(), { hot: 1000 }, null).cands.length, 1, 'in either file order');
+
+    // 3 gems at 1552.4999 against 5,175: 4657.4997 < 4657.5, so it fails.
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.4999 }, { floor: 5175 }).pass, false);
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.5 }, { floor: 5175 }).pass, true);
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.5001 }, { floor: 5175 }).pass, true);
+
+    assert.throws(() => r.parseTurns('20261222:1:1|1|1,-1\tvein\n20261222:1:1|1|1,-1\tvein\n'), /duplicate turns key/);
+
+    const os = require('node:os');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
+    const lines = [];
+    const write = process.stdout.write;
+    const err = process.stderr.write;
+    try {
+        const tf = path.join(tmp, 't.txt');
+        fs.writeFileSync(tf, '20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
+        const pf = path.join(tmp, 'p.txt');
+        fs.writeFileSync(pf, 'hot\t1000\n');
+        process.stdout.write = s => { lines.push(String(s)); return true; };
+        process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
+        const rc = [
+            r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '8000']),
+            r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '8000', '--museum', '4000', '--day', '20261222']),
+            r.main(['optimum', '--turns', tf, '--prices', path.join(tmp, 'none.txt')]),
+            r.main(['join', '--turns', tf, '--map', path.join(tmp, 'none.txt')]),
+            r.main(['join', '--turns', tf, '--fields']),
+        ];
+        process.stdout.write = write;
+        process.stderr.write = err;
+        assert.deepEqual(rc, [0, 0, 2, 2, 2]);
+        const out = lines.join('');
+        assert.match(out, /^20261222\t1\t4000\t8000\t0\.5\tfalse\t/m, 'without the Museum value: 50%');
+        assert.match(out, /^20261222\t1\t8000\t8000\t1\ttrue\t/m, 'with it: realised + Museum value passes');
+        assert.match(out, /ERR ENOENT/);
+        assert.match(out, /ERR --fields needs a value/);
     } finally {
         process.stdout.write = write;
         process.stderr.write = err;

@@ -56,6 +56,7 @@ function parseTurns(text, extraNames = []) {
         if (RESERVED.has(name) || TURN_FIELDS.includes(name)) throw new Error('--fields cannot name ' + name + ': the row already has it');
     }
     const rows = [];
+    const seen = new Set();
     for (const line of String(text).split(/\r?\n/)) {
         if (!line.trim()) continue;
         const f = line.split('\t');
@@ -63,6 +64,8 @@ function parseTurns(text, extraNames = []) {
         const parts = key.split('|');
         if (parts.length < 3) continue;
         // epoch = date:ascensions:player id
+        if (seen.has(key)) throw new Error('duplicate turns key ' + key);
+        seen.add(key);
         const row = { key, epoch: parts[0], day: parts[0].slice(0, 8), player: parts[0].split(':')[2] || '', turnsPlayed: Number(parts[1]) };
         TURN_FIELDS.forEach((name, i) => { row[name] = f[i + 1] === undefined ? '' : f[i + 1]; });
         row.extra = f.slice(TURN_FIELDS.length + 1);
@@ -188,8 +191,23 @@ function onePlayer(rows) {
     if (players.length > 1) throw new Error('turns from several players (' + players.join(', ') + '): pick one with --player');
 }
 
+// Rows in the order they happened: by date, then the turn counter (numeric,
+// so 99 comes before 100), the file's order breaking ties. A map_to_file'd
+// turns file is sorted by key as text, not by time.
+function chrono(rows) {
+    return rows.map((row, i) => ({ row, i })).sort((a, b) => {
+        const d = String(a.row.day || '').localeCompare(String(b.row.day || ''));
+        if (d !== 0) return d;
+        const ta = Number.isFinite(a.row.turnsPlayed) ? a.row.turnsPlayed : null;
+        const tb = Number.isFinite(b.row.turnsPlayed) ? b.row.turnsPlayed : null;
+        if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+        return a.i - b.i;
+    }).map(x => x.row);
+}
+
 function joinDays(rows, map) {
     onePlayer(rows);
+    rows = chrono(rows);
     const days = new Map();
     for (const row of rows) {
         if (!days.has(row.day)) {
@@ -251,13 +269,20 @@ function requirementCheck(observations) {
 
 // A row's gems at P(e), each gem at its own element's price. missing names
 // the elements without a price.
+// Values are kept in fixed point too (ten-thousandths of a Meat, the price
+// files' precision), so the 90% test is exact.
+const SCALE = 10000;
+function scaled(v) { return Math.round(v * SCALE); }
 function valueOf(row, prices, missing) {
+    return valueScaledOf(row, prices, missing) / SCALE;
+}
+function valueScaledOf(row, prices, missing) {
     let value = 0;
     for (const [name, qty] of Object.entries(row.itemMap || {})) {
         const elem = GEM_ELEMENT[name];
         if (!elem) continue;
         if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
-        value += qty * prices[elem];
+        value += qty * scaled(prices[elem]);
     }
     return value;
 }
@@ -272,11 +297,12 @@ function candidatesFor(dayRows, prices, map) {
     const missing = new Set();
     const taken = [];
     const short = new Map();
-    for (const row of dayRows) {
+    for (const row of chrono(dayRows)) {
         const c = rowClass(row, map);
         if (c === 'pile' || c === 'giant' || c === 'vein') {
+            const valueI = valueScaledOf(row, prices, missing);
             taken.push({ pos: row.pos, kind: c, outcome: outcomeOf(row, map), element: gemElementOf(row), gems: gemsOf(row),
-                value: valueOf(row, prices, missing), taken: true });
+                value: valueI / SCALE, valueI, taken: true });
         } else if (c === 'skip') {
             const o = outcomeOf(row, map);
             if (o === 'resistance_short') short.set(row.pos, row);
@@ -296,7 +322,8 @@ function candidatesFor(dayRows, prices, map) {
         const mapRow = map && map.get(pos);
         const giant = !!(mapRow && mapRow.poiKey === 'gembonanza');
         const gems = giant ? GIANT_VEIN_GEMS : pileGems(pos, distanceFor(row, map));
-        modelled.push({ pos, kind: giant ? 'giant' : 'skip', outcome: 'resistance_short', element: elem, gems, value: gems * prices[elem], taken: false });
+        const valueI = gems * scaled(prices[elem]);
+        modelled.push({ pos, kind: giant ? 'giant' : 'skip', outcome: 'resistance_short', element: elem, gems, value: valueI / SCALE, valueI, taken: false });
     }
     return { cands: [...taken, ...modelled], turns: taken.length, missing: [...missing].sort() };
 }
@@ -320,15 +347,18 @@ function optimumFor(dayRows, prices, opts = {}) {
     const map = opts.map;
     const { cands, turns, missing } = candidatesFor(dayRows, prices, map);
     const taken = cands.filter(c => c.taken);
-    const realised = taken.reduce((s, c) => s + c.value, 0) + museum;
-    const ranked = cands.filter(c => c.value >= floor).sort((a, b) => b.value - a.value || a.pos.localeCompare(b.pos));
-    let optimum = 0; let inLab = 0; let giant = false;
+    const floorI = scaled(floor);
+    const realisedI = taken.reduce((s, c) => s + c.valueI, 0) + scaled(museum);
+    const ranked = cands.filter(c => c.valueI >= floorI).sort((a, b) => b.valueI - a.valueI || a.pos.localeCompare(b.pos));
+    let optimumI = 0; let inLab = 0; let giant = false;
     for (const c of ranked) {
         if (inLab >= turns) break;
         if (c.kind === 'giant') { if (giant) continue; giant = true; }
-        optimum += c.value; inLab += 1;
+        optimumI += c.valueI; inLab += 1;
     }
-    optimum += (turns - inLab) * floor;
+    optimumI += (turns - inLab) * floorI;
+    const realised = realisedI / SCALE;
+    const optimum = optimumI / SCALE;
     const error = missing.length > 0 ? 'no price for ' + missing.join(', ') : '';
     const judged = !error && optimum > 0;
     return {
@@ -337,8 +367,8 @@ function optimumFor(dayRows, prices, opts = {}) {
         perTurnRealised: turns > 0 ? Math.round(realised / turns) : 0,
         perTurnOptimum: turns > 0 ? Math.round(optimum / turns) : 0,
         ratio: judged ? round2(realised / optimum) : null, // display only
-        // In thousandths of a Meat: float sums must not fail a day at exactly 90%.
-        pass: judged ? Math.round(realised * 1000) >= Math.round(0.9 * optimum * 1000) : null,
+        pass: judged ? 10 * realisedI >= 9 * optimumI : null, // exact, in fixed point
+        museum,
         belowFloor: taken.filter(c => c.value < floor).length,
         belowFloorByKind: taken.filter(c => c.value < floor).reduce((m, c) => { m[c.kind] = (m[c.kind] || 0) + 1; return m; }, {}),
         error,
@@ -381,7 +411,8 @@ function confirmedDead(visits, tests = [], changed = []) {
     const dead = new Map();
     for (const [pos, list] of byPos) {
         if (back.has(pos)) continue;
-        list.sort((a, b) => a.day.localeCompare(b.day));
+        // by day, then the turn counter when the visits carry one; stable otherwise
+        list.sort((a, b) => a.day.localeCompare(b.day) || ((Number.isFinite(a.turn) && Number.isFinite(b.turn)) ? a.turn - b.turn : 0));
         let lastDefinitive = -1;
         list.forEach((v, i) => { if (DEFINITIVE.has(v.outcome)) lastDefinitive = i; });
         let open = list.slice(lastDefinitive + 1).filter(v => v.outcome === 'unknown');
@@ -407,7 +438,8 @@ function planVisits(positions, dead) {
 // ---------------------------------------------------------------------------
 // CLI
 
-const OPTIONS = new Set(['turns', 'map', 'fields', 'player', 'prices', 'floor', 'day', 'json']);
+const OPTIONS = new Set(['turns', 'map', 'fields', 'player', 'prices', 'floor', 'museum', 'day', 'json']);
+const VALUED = ['turns', 'map', 'fields', 'player', 'prices', 'floor', 'museum', 'day'];
 // "--name value" or "--name=value"; an unknown option is an error, never
 // silently a different calculation.
 function args(argv) {
@@ -441,8 +473,11 @@ function main(argv) {
     try { a = args(argv); }
     catch (e) { process.stderr.write(e.message + '\n'); return 2; }
     const cmd = a._[0];
+    for (const name of VALUED) {
+        if (a[name] === true) { process.stderr.write('--' + name + ' needs a value\n'); return 2; }
+    }
     if (!cmd || !a.turns) {
-        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N] [--day YYYYMMDD] [--json]\n');
+        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N] [--museum N] [--day YYYYMMDD] [--json]\n');
         return 2;
     }
     const fields = typeof a.fields === 'string' ? a.fields.split(',').map(x => x.trim()).filter(Boolean) : [];
@@ -462,7 +497,13 @@ function main(argv) {
         process.stderr.write('--floor needs a number >= 0 (no separators), not ' + JSON.stringify(a.floor) + '\n');
         return 2;
     }
-    const map = a.map ? parseMap(fs.readFileSync(a.map, 'utf8')) : null;
+    if (a.museum !== undefined && !/^\d+(\.\d+)?$/.test(a.museum)) {
+        process.stderr.write('--museum needs a number >= 0 (no separators), not ' + JSON.stringify(a.museum) + '\n');
+        return 2;
+    }
+    let map = null;
+    try { map = a.map ? parseMap(fs.readFileSync(a.map, 'utf8')) : null; }
+    catch (e) { process.stderr.write(e.message + '\n'); return 2; }
     if (a.day !== undefined) {
         if (typeof a.day !== 'string' || !/^\d{8}$/.test(a.day)) { process.stderr.write('--day needs YYYYMMDD\n'); return 2; }
         rows = rows.filter(r => r.day === a.day);
@@ -474,9 +515,13 @@ function main(argv) {
     }
     if (cmd === 'optimum') {
         if (!a.prices) { process.stderr.write('optimum needs --prices\n'); return 2; }
-        const prices = parsePrices(fs.readFileSync(a.prices, 'utf8'));
+        let prices;
+        try { prices = parsePrices(fs.readFileSync(a.prices, 'utf8')); }
+        catch (e) { process.stderr.write(e.message + '\n'); return 2; }
         const days = [...new Set(rows.map(r => r.day))].sort();
-        const out = days.map(day => ({ day, ...optimumFor(rows.filter(r => r.day === day), prices, { floor: a.floor, map }) }));
+        // the Museum value realised that day (Acceptance 4: realised + Museum value)
+        if (a.museum !== undefined && days.length !== 1) { process.stderr.write('--museum is one day\'s value: pick the day with --day\n'); return 2; }
+        const out = days.map(day => ({ day, ...optimumFor(rows.filter(r => r.day === day), prices, { floor: a.floor, map, museumValue: a.museum }) }));
         const bad = out.filter(o => o.error);
         if (bad.length > 0) { for (const o of bad) process.stderr.write(o.day + ': ' + o.error + '\n'); return 2; }
         if (a.json) process.stdout.write(JSON.stringify(out, null, 2) + '\n');
