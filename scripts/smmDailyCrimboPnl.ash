@@ -55,28 +55,49 @@ record SmmDCPnlGarbo {
 boolean [string] kSmmDCPnlReturns = $strings[Spooky Putty sheet, Rain-Doh black box, 4-d camera, unfinished ice sculpture];
 
 // One segment's totals, added to its task only at its matching END.
-void smmDCPnlAddSegment(SmmDCPnlGarbo into, SmmDCPnlGarbo seg) {
+// epochBought tracks committed delivered purchases across all garbo tasks in
+// the epoch; taskOrder lists tasks with committed segments so cross-task
+// consumption (e.g. garbo.final consuming what garbo farmed) takes back the
+// originating task's gain transactionally when the consuming segment ends.
+void smmDCPnlAddSegment(SmmDCPnlGarbo [string] out, string task, string [int] taskOrder, int [string] epochBought, SmmDCPnlGarbo seg) {
+	SmmDCPnlGarbo into = out[task];
 	into.segments += 1;
 	into.rawMeat += seg.rawMeat;
 	into.turns += seg.turns;
 	into.barfTurns += seg.barfTurns;
 	into.barfMeat += seg.barfMeat;
 	into.spent += seg.spent;
-	foreach name, n in seg.boughtAdded into.boughtOnHand[name] += n;
+	foreach name, n in seg.boughtAdded epochBought[name] += n;
 	foreach name, n in seg.boughtUsed {
-		int drop = min(n, into.boughtOnHand[name]);
+		int drop = min(n, epochBought[name]);
 		if (drop <= 0) continue;
-		into.boughtOnHand[name] -= drop;
-		if (into.boughtOnHand[name] == 0) remove into.boughtOnHand[name];
+		epochBought[name] -= drop;
+		if (epochBought[name] == 0) remove epochBought[name];
 	}
 	// what this segment used beyond all delivered purchases and its own gains
-	// takes back earlier segments' farmed gains (never stock held before the run)
+	// takes back earlier segments' farmed gains (same task first, then earlier
+	// committed tasks of the epoch; never stock held before the run)
 	foreach name, n in seg.usedOver {
-		int back = min(n, into.items[name]);
-		if (back <= 0) continue;
-		into.items[name] -= back;
-		into.itemCount -= back;
-		if (into.items[name] == 0) remove into.items[name];
+		int rem = n;
+		int back = min(rem, into.items[name]);
+		if (back > 0) {
+			into.items[name] -= back;
+			into.itemCount -= back;
+			if (into.items[name] == 0) remove into.items[name];
+			rem -= back;
+		}
+		if (rem <= 0) continue;
+		foreach ti, otherTask in taskOrder {
+			if (rem <= 0) break;
+			if (otherTask == task) continue;
+			SmmDCPnlGarbo other = out[otherTask];
+			int oback = min(rem, other.items[name]);
+			if (oback <= 0) continue;
+			other.items[name] -= oback;
+			other.itemCount -= oback;
+			if (other.items[name] == 0) remove other.items[name];
+			rem -= oback;
+		}
 	}
 	foreach name, n in seg.items into.items[name] += n;
 	into.itemCount += seg.itemCount;
@@ -159,7 +180,9 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 	SmmDCPnlGarbo seg;
 	int [string] boughtQty;   // pending purchase quantity awaiting delivery
 	int [string] boughtPrice; // unit price of the pending purchase
-	int [string] availBought; // transactional copy of out[task].boughtOnHand + seg deliveries
+	int [string] epochBought; // committed delivered purchases across all garbo tasks in the epoch
+	int [string] availBought; // transactional working copy of epochBought + seg deliveries
+	string [int] taskOrder;   // insertion order of tasks in out
 	foreach i, raw in split_string(sessionLog, "\n") {
 		string line = raw.ends_with("\r") ? raw.substring(0, length(raw) - 1) : raw;
 		matcher mark = create_matcher("^\\s*>?\\s*smmDaily garbo (BEGIN|END) ([^|]+)\\|([^|]+)\\|(\\S+)", line);
@@ -178,13 +201,16 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 			if (mark.group(1) == "BEGIN") {
 				task = mark.group(3);
 				segmentId = mark.group(4);
-				if (!(out contains task)) out[task] = new SmmDCPnlGarbo();
+				if (!(out contains task)) {
+					out[task] = new SmmDCPnlGarbo();
+					taskOrder[count(taskOrder)] = task;
+				}
 				segment.set_length(0);
 				seg = new SmmDCPnlGarbo();
 				clear(boughtQty);
 				clear(boughtPrice);
 				clear(availBought);
-				foreach bName, bQty in out[task].boughtOnHand availBought[bName] = bQty;
+				foreach bName, bQty in epochBought availBought[bName] = bQty;
 				continue;
 			}
 			if (task != "") {
@@ -193,7 +219,7 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 				seg.turns = meat.totalEncounterTurns;
 				seg.barfTurns = meat.barfTurns;
 				seg.barfMeat = meat.barfRawMeat;
-				smmDCPnlAddSegment(out[task], seg);
+				smmDCPnlAddSegment(out, task, taskOrder, epochBought, seg);
 				task = "";
 			}
 			continue;

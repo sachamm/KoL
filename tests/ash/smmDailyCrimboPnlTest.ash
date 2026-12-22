@@ -201,6 +201,25 @@ void main() {
 	check(fb.spent == 100 && fb.items["how to avoid scams"] == 1 && fb.items["bag of park garbage"] == 1 && fb.itemCount == 2,
 		"unfulfilled buys charge only delivered units and do not swallow later drops: " + fb.spent + "/" + fb.items["how to avoid scams"] + "/" + fb.items["bag of park garbage"]);
 
+	// Pre-review 2: cross-task consumption (garbo -> garbo.final) offsets garbo's gain
+	// transactionally on END, while an unfinished consuming segment does not.
+	string crossTask = " > smmDaily garbo BEGIN 20261220:231:1|garbo|70\n"
+		+ "\n[7000] Barf Mountain\nEncounter: garbage tourist\nYou gain 500 Meat\nYou acquire fortune cookie (2)\n"
+		+ "\nbuy 1 how to avoid scams for 1,000 each from shop #1 on 20261220\nYou acquire an item: how to avoid scams\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|70\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo.final|71\n"
+		+ "\nuse 2 fortune cookie\n" // unfinished: must not erase garbo's cookies
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo.final|72\n"
+		+ "\n[7001] Barf Mountain\nEncounter: angry tourist\nYou gain 500 Meat\nYou acquire an item: how to avoid scams\n"
+		+ "\nuse 1 fortune cookie\nuse 1 how to avoid scams\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo.final|72\n";
+	SmmDCPnlGarbo [string] ct = smmDCPnlGarboFrom(crossTask, epoch);
+	check(ct["garbo"].items["fortune cookie"] == 1 && ct["garbo"].itemCount == 1
+		&& ct["garbo.final"].items["how to avoid scams"] == 1 && ct["garbo.final"].itemCount == 1
+		&& ct["garbo.final"].unfinished == 1,
+		"cross-task consumption offsets garbo's cookie and draws garbo's bought scam book transactionally: "
+		+ ct["garbo"].itemCount + "/" + ct["garbo.final"].itemCount + "/" + ct["garbo.final"].unfinished);
+
 	SmmDCLTurn [string] spacedLog;
 	spacedLog[epoch + "|200|-1,-2"] = turn("vein", "-1,-2", "", "Hell ruby:1, Hell diamond:2");
 	SmmDCPnlLab spacedLab = smmDCPnlLabFrom(spacedLog, epoch, pe, 5175.0);

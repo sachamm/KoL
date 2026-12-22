@@ -376,3 +376,33 @@ test('pre-review: orphaned Crimbo records and sequence gaps fail as incomplete e
         fs.rmSync(tmp, { recursive: true, force: true });
     }
 });
+
+test('pre-review 2: deferred vapor in a second labyrinth run and whitespace-padded action notes are caught', () => {
+    // A second crimbo.labyrinth run that consumes deferred vapor (unchanged Meat) must be flagged.
+    seq = 0;
+    const labRerun = c.parseJournal([
+        line('crimbo.vapor', 'BEGIN', 100, 1000, 'on'),
+        line('crimbo.vapor', 'END', 100, 1000),
+        line('crimbo.labyrinth', 'BEGIN', 100, 1000, 'on'),
+        line('crimbo.labyrinth', 'END', 150, 1000),
+        line('crimbo.labyrinth', 'BEGIN', 150, 1000, 'on'),
+        line('crimbo.vapor', 'NOTE', 150, 1000, 'deferred rubies retry used chicken vapor: +5 adventures'),
+        line('crimbo.labyrinth', 'END', 155, 1000),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(labRerun).map(f => [f.task, f.run, f.kind]), [['crimbo.labyrinth', 2, 'spend']]);
+
+    // Leading spaces or an extra tab before an action verb must still be classified.
+    seq = 0;
+    const padded = c.parseJournal([
+        line('crimbo.store', 'BEGIN', 100, 1000, 'on'),
+        line('crimbo.store', 'END', 100, 1000),
+        line('crimbo.store', 'BEGIN', 100, 1000, 'on'),
+        line('crimbo.store', 'NOTE', 100, 1000, '  listed 1 Hell ruby at 1000'),
+        line('crimbo.store', 'NOTE', 100, 1000, '\trepriced 2 Hell ruby in shop to 999'),
+        line('crimbo.store', 'END', 100, 1000),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(padded).map(f => [f.task, f.run, f.kind]), [
+        ['crimbo.store', 2, 'list'],
+        ['crimbo.store', 2, 'list'],
+    ]);
+});

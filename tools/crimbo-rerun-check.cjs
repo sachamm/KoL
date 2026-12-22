@@ -55,7 +55,7 @@ function parseJournal(text) {
         lines.push({
             seq: Number(f[0]), epoch: f[1], at: f[2], task: f[3], event: f[4],
             turns: Number(f[5]), adventures: Number(f[6]), meat: Number(f[7]), mp: Number(f[8]),
-            note: f.slice(9).join('\t'),
+            note: f.slice(9).join('\t').trim(),
         });
     }
     return lines;
@@ -93,7 +93,10 @@ function crimboRuns(lines) {
             open.set(key, run);
             continue;
         }
-        const run = open.get(key);
+        let run = open.get(key);
+        if (!run && line.task === 'crimbo.vapor' && line.event === 'NOTE' && /^deferred rubies retry /.test(line.note)) {
+            run = open.get(line.epoch + '|crimbo.labyrinth');
+        }
         if (!run) continue;
         if (line.event === 'END') { run.end = line; open.delete(key); continue; }
         run.notes.push(line);
