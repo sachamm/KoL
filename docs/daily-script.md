@@ -174,7 +174,7 @@ Its pure helpers, interrupted-attempt turn reconciliation, and opportunity-cost 
 
 **Feel Envy** (Emotion Chip, 3 a day: the monster drops every item it has) is cast by the consult script in fights the run's own scripts start (not garbo's), on a monster whose drops still left to chance are worth at least `smm.envy.minGain` (default two turns). Each drop counts its value times the chance it would not drop anyway; pickpocket-only, conditional and unknown-rate drops are left out.
 
-**garbo.** The `garbo` task refuses to start unless `valueOfAdventure` is between 3,500 and 10,000. It always passes an explicit negative turn count, and refuses `ascend`, `workshed=`, `quick` and a turn count in `smm.daily.garboArgs`. While garbo runs, the items in `smm.daily.fenceItems` sit in the closet. Two versioned files (`data/smm-daily-fence-<playerid>[-backup].txt`) record transfer intent before each request and confirm conserved inventory/closet changes afterwards; `smm.daily.fenced` is their compatibility cache. The finalizer attempts to return confirmed copies and restores temporary settings even if recovery fails. Missing copies stay recorded. A restart stops before workers if a transfer is pending or items remain fenced. Inspect `smmdaily fence-status`, then use `smmdaily unfence` to reconcile conserved counts; ambiguous changes require manual investigation. Neither file should be deleted to bypass a pending transfer. **The Dinsey ticket.** garbo's Barf Mountain turns need the day's ticket to Dinseylandfill. Like every purchase it is held when the mall's price is more than 10% above the average sale price (the general price cap since 2026-11-30); the daily work still runs, but the paid turns and the nightcap then wait (on 2026-11-27 the ticket stood at 153,000 against an average of 152,142). `smm.daily.accessTolerancePercent` (0 to 10, default 0) raises the ceiling further for this one item, in the buy, the forecast and the closing price audit alike. A ticket garbo buys is garbo's to use: the Museum reserve of an item is frozen at its size before the run's first guarded buy of it, so a bought copy is never held back as collection stock (on 2026-11-30 a 150,000 Meat ticket was). A ticket the Museum already keeps does not count as access. **Garbo's diet.** When a diet step finds no copy within the price cap, or the Museum guard holds the drink or food, garbo skips that step, records it in `_smm.daily.garboDietSkipped` and goes on with the rest of the diet and its turns. Before 2026-11-30 the refusal ended garbo with no turns run.
+**garbo.** The `garbo` task refuses to start unless `valueOfAdventure` is between 3,500 and 10,000. It always passes an explicit negative turn count, and refuses `ascend`, `workshed=`, `quick`, `nobarf` and a turn count in `smm.daily.garboArgs` (`nobarf` is added by smmdaily on a labyrinth day only; set by hand it would leave `garbo.final`'s turns unspent). While garbo runs, the items in `smm.daily.fenceItems` sit in the closet. Two versioned files (`data/smm-daily-fence-<playerid>[-backup].txt`) record transfer intent before each request and confirm conserved inventory/closet changes afterwards; `smm.daily.fenced` is their compatibility cache. The finalizer attempts to return confirmed copies and restores temporary settings even if recovery fails. Missing copies stay recorded. A restart stops before workers if a transfer is pending or items remain fenced. Inspect `smmdaily fence-status`, then use `smmdaily unfence` to reconcile conserved counts; ambiguous changes require manual investigation. Neither file should be deleted to bypass a pending transfer. **The Dinsey ticket.** garbo's Barf Mountain turns need the day's ticket to Dinseylandfill. Like every purchase it is held when the mall's price is more than 10% above the average sale price (the general price cap since 2026-11-30); the daily work still runs, but the paid turns and the nightcap then wait (on 2026-11-27 the ticket stood at 153,000 against an average of 152,142). `smm.daily.accessTolerancePercent` (0 to 10, default 0) raises the ceiling further for this one item, in the buy, the forecast and the closing price audit alike. A ticket garbo buys is garbo's to use: the Museum reserve of an item is frozen at its size before the run's first guarded buy of it, so a bought copy is never held back as collection stock (on 2026-11-30 a 150,000 Meat ticket was). A ticket the Museum already keeps does not count as access. **Garbo's diet.** When a diet step finds no copy within the price cap, or the Museum guard holds the drink or food, garbo skips that step, records it in `_smm.daily.garboDietSkipped` and goes on with the rest of the diet and its turns. Before 2026-11-30 the refusal ended garbo with no turns run.
 
 **Turns.** The overdrunk nightcap steps check the rollover buffer themselves: `goodnight.adv` waits for the next run, `goodnight` still runs but leaves the adventures over the cap unspent, and `diet.finish` does not start its garbo spend-down. A task that spends turns does not start when overdrunk, within `smm.daily.rolloverBufferMin` minutes of rollover, or with `smm.daily.garboLeaveTurns` adventures or fewer left. A grind also needs enough adventures to finish, on top of those held back: 30 for a fresh FantasyRealm, 35 for PirateRealm, 20 for the Spacegate, Gingerbread City, the bounty and fishing, 15 for the Daily Dungeon and the Drip, 11 for the ghost costume and the champagne bottle, 9 for beer lenses. Today's code stops with an error when the adventures run out halfway, so a grind that cannot finish is not started. The Museum grinds share a cap of `smm.daily.museumTurns` paid turns, and leave `smm.daily.garboReserveTurns` more for garbo while the garbo task is on. Both are checked before a grind starts, not during it.
 
@@ -1250,9 +1250,8 @@ values.
 
 ## Crimbo 2026 reliability (issue #391, plan #390 lane A, PR-A1)
 
-Plan items 1.1 and 1.11, the runner. Built and tested offline only; nothing
-here has run against the account yet. The runner already recognises the
-`SMM_DAILY_HALT_IO` line that smmdaily prints from 1.2 (the next PR) on.
+Plan items 1.1, 1.2, 1.4, 1.8 and 1.11. Built and tested offline only;
+nothing here has run against the account yet.
 
 **Runner preflight (1.1).** On 2026-12-21 the runner launched KoLmafia from
 `C:\Users\sacha\Projects\...`, a junction to `D:\Projects`. KoLmafia printed
@@ -1274,6 +1273,52 @@ login. `preflight`, `requestedRoot`, `canonicalRoot` and `localDirectory` are
 in the status JSON. The 2026-12-21 refusal was reproduced in a scratch root
 through a junction (`WRITE_FAILED`), and the new runner passed the same scratch
 root given by its junction path.
+
+**Journal writes (1.2).** A journal write that KoLmafia refuses is tried three
+times, a second apart ("could not write data/<file> (attempt N of 3); trying
+again."). If all three fail the run halts with the new `IO` halt kind, the
+highest rank, and prints `SMM_DAILY_HALT_IO file=data/<file>`. The runner
+reports that line with the canonical path and KoLmafia's Local Directory. Its
+bounded resume does not rerun an `IO` halt, and no emergency rollover dressup
+follows one. The labyrinth log write (`smmDCLWrite`) now checks `map_to_file`
+and stops the labyrinth softly when it fails.
+
+**Crimbo day order (1.4).** On a labyrinth day (`smm.daily.crimboFirst` true,
+`crimbo.labyrinth` pending, a labyrinth location known, `_smm.daily.crimboTrial`
+true, no `_smm.daily.crimboStop`), the turn-spending tasks of the `grinds` and
+`completion` phases run after `crimbo.labyrinth` instead of before it. `plan`
+and `dry` show "(after crimbo.labyrinth today)", and the journal records
+"Crimbo day order: now running ...". The labyrinth leaves the turns those tasks
+need: its budget keeps the larger of `garboLeaveTurns` and the deferred tasks'
+protected turns (`smmDLeaveTurnsNow`, hooks `smmDHookDeferredAfter` and
+`smmDHookProtectedTurns`): the Museum turns still committed, each other ready
+grind's need (fishing, for one), what is left of `completionTurns` when a
+completion fight is due, garbo's keep and `garboLeaveTurns`
+(`smmDTProtectedTurnsNow`, worked out once a turn, so a task that becomes ready
+or unavailable counts from the next turn). Without `crimboFirst` every task keeps its place:
+garbo then barfs before the labyrinth and keeps only `crimboGarboTurns`, which
+does not hold the moved tasks' turns. If the labyrinth loses its last target
+before garbo (`crimbo.freekills` refreshed the map, or its last room closed),
+garbo runs without `nobarf` but still leaves at least the moved tasks'
+protected turns (`smmDTGarboLeaveFrom`). Deferred tasks run right after the labyrinth's place
+in the order, whether it finished, stopped or failed. An abort still ends the
+KoLmafia command, and the runner's bounded resume starts `smmdaily run` again:
+a grind that aborts after the labyrinth, or the labyrinth itself, is marked
+failed after two starts and the day goes on; an aborting labyrinth holds its
+grinds until then (both in `tests/ash/smmDailyAbortResumeTest.ash`).
+
+**Heal shortfalls (#378 follow-up).** `forced.nc` is a critical task. When it
+stops because the pre-fight heal fell short, that no longer exhausts the day as
+`CRITICAL_EXHAUSTED`: the task is skipped for the day like a non-critical one.
+
+**nep basement (#381).** The NEP woots choice sends the party to the basement
+only when an electronics kit is held, and otherwise fights. Choice 1328 is never
+left open: the script leaves it with the lowest option offered after the
+adventure and in its `finally` (the 2026-12-19 run stopped on "Choice option
+1328/4 is not available"). The party's choice settings (1324 to 1328) are
+restored to what they were before the grind instead of being deleted.
+
+**garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
 
 **Runner under change control (1.11).** The installed runner in
 `runtime\kol\daily` had drifted from `tools/`. It had the 2026-12-20 D: path
@@ -1334,4 +1379,8 @@ from PATH under `-NoLogin` only.
 
 Tests: `tests/kol-daily-preflight-tests.ps1` (canonical path through a real
 junction, preflight classification, HALT_IO details, the runner's NoLogin
-structure), plus new checks in the diagnostics and evidence runner tests.
+structure), `tests/ash/smmDailyOrderTest.ash` (order, leave turns, heal
+shortfall, journal retries), `tests/ash/smmDailyAbortResumeTest.ash`, plus new
+checks in `smmDailyCrimboTest`, `smmNepTest`, `smmDailyGateTest`, the
+`journal_fail` batch of `tests/smmdaily-tests.sh` and the diagnostics and
+evidence runner tests.

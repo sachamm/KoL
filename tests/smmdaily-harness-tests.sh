@@ -164,7 +164,7 @@ emit_cmd() {
 			printf 'SMM_CRAFT_FIXTURE_FENCED true\nSMM_RETRIEVAL_FIXTURE_ABORT\nSMM_CRAFT_FIXTURE_RESTORED true\n'
 			;;
 		'smmDailyJournalFailureTest')
-			printf 'SMM_DAILY_HALT_INVARIANT\nsmmDaily: could not write the journal\n'
+			printf 'smmDaily: could not write data/smm-daily-0.txt (attempt 1 of 3); trying again.\nsmmDaily: could not write data/smm-daily-0.txt (attempt 2 of 3); trying again.\nsmmDaily: could not write the journal\nSMM_DAILY_HALT_IO file=data/smm-daily-0.txt\n'
 			;;
 		'smmDailyJournalGapTest')
 			printf 'smmDaily: journal gap requires reconciliation\n'
@@ -194,6 +194,24 @@ emit_cmd() {
 			;;
 		'smmDailyHaltAbortTest')
 			printf 'halt-abort fixture\nHALT_ABORT_KIND HALT\nHALT_ABORT_SETTING []\n'
+			;;
+		'smmDailyAbortResumeTest 1')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_1 order=[first lab abort] tries=1 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 2')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_2 order=[first lab abort abort] tries=2 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 3')
+			printf 'ABORT_RESUME_3 order=[first lab abort abort after] tries=2 failed=true halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 11')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_11 order=[first lab] tries=1 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 12')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_12 order=[first lab lab] tries=2 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 13')
+			printf 'ABORT_RESUME_13 order=[first lab lab grind after] tries=2 failed=true halt=[]\n'
 			;;
 		'smmRedirectMoodTest normal')
 			printf 'PASS smmRedirectMoodTest: 6 checks\n'

@@ -532,7 +532,7 @@ ASH_TESTS=(
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
-	smmDailyCrimboTest smmDailyCrimboOverrideTest
+	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyOrderTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -571,6 +571,8 @@ for scenario in "${FENCE_SCENARIOS[@]}"; do
 done
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
+batch_add aborts abort_resume 'try; smmDailyAbortResumeTest 1' 'try; smmDailyAbortResumeTest 2' 'try; smmDailyAbortResumeTest 3'; record_test smmDailyAbortResumeTest
+batch_add aborts abort_resume_lab 'try; smmDailyAbortResumeTest 11' 'try; smmDailyAbortResumeTest 12' 'try; smmDailyAbortResumeTest 13'
 batch_add aborts redirect_normal 'try; smmRedirectMoodTest normal'; record_test smmRedirectMoodTest
 batch_add aborts redirect_abort 'try; smmRedirectMoodTest abort'
 
@@ -767,8 +769,9 @@ if case_done cmdfile && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q '
 else fail "production command-file abort protocol did not preserve final reporting"; show_case_tail cmdfile cmdfile 16; fi
 
 cf="$WORK_ROOT/cases/journal_fail.txt"
-if case_done journal_fail && grep -q "could not write the journal" "$cf" && grep -q "SMM_DAILY_HALT_INVARIANT" "$cf" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" "$cf"; then
-	pass "journal failure stops before the task action"
+if case_done journal_fail && grep -q "could not write the journal" "$cf" && grep -q "SMM_DAILY_HALT_IO file=data/smm-daily-" "$cf" \
+	&& [ "$(grep -c 'attempt [12] of 3); trying again' "$cf")" -ge 2 ] && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" "$cf"; then
+	pass "journal failure retries three times, halts as SMM_DAILY_HALT_IO naming the file, and stops before the task action"
 else fail "journal failure did not prevent the task action"; show_case_tail journal_fail aborts 12; fi
 
 cf="$WORK_ROOT/cases/journal_gap.txt"
@@ -822,6 +825,25 @@ cf="$WORK_ROOT/cases/halt_abort.txt"
 if case_done halt_abort && grep -q 'halt-abort fixture' "$cf" && grep -q 'HALT_ABORT_KIND HALT' "$cf" && grep -q 'HALT_ABORT_SETTING \[\]' "$cf" && ! grep -q 'UNSAFE_TASK_EXECUTED' "$cf"; then
 	pass "an operator halt on an aborting task records HALT and is consumed"
 else fail "operator halt on an aborting task"; show_case_tail halt_abort aborts 12; fi
+
+# A task worker's abort() ends the run (KoLmafia propagates it, ASH has no
+# catch); on a Crimbo day the labyrinth has already run, and the runner's
+# bounded resume marks the task FAIL after maxAttempts and goes on (plan 1.4, #391).
+cf="$WORK_ROOT/cases/abort_resume.txt"
+if case_done abort_resume && [ "$(grep -c 'ABORT_RESUME_FIXTURE_ABORT' "$cf")" -ge 2 ] \
+	&& grep -q 'ABORT_RESUME_1 order=\[first lab abort\] tries=1 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_2 order=\[first lab abort abort\] tries=2 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_3 order=\[first lab abort abort after\] tries=2 failed=true halt=\[\]' "$cf"; then
+	pass "an aborting worker runs after the labyrinth on a Crimbo day, is marked FAIL on the second resume, and the run continues"
+else fail "abort, resume and FAIL sequence"; show_case_tail abort_resume aborts 30; fi
+
+cf="$WORK_ROOT/cases/abort_resume_lab.txt"
+if case_done abort_resume_lab && [ "$(grep -c 'ABORT_RESUME_FIXTURE_ABORT' "$cf")" -ge 2 ] \
+	&& grep -q 'ABORT_RESUME_11 order=\[first lab\] tries=1 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_12 order=\[first lab lab\] tries=2 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_13 order=\[first lab lab grind after\] tries=2 failed=true halt=\[\]' "$cf"; then
+	pass "an aborting labyrinth holds its deferred grind until it is marked FAIL, then the grind runs in its place"
+else fail "labyrinth abort, resume and release sequence"; show_case_tail abort_resume_lab aborts 30; fi
 
 # --- 3. the plan prints logged out, start to finish --------------------------
 

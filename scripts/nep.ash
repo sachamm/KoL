@@ -256,6 +256,32 @@ boolean nepItemQuestHasFreeTurn(string quest,int used,int limit) {
  return (quest!=kNEPSnack && quest!=kNEPBooze) || (used>=0 && limit>0 && used<limit);
 }
 
+// Amp up the party: Basement Urges (1328) offers option 4, "modify the living
+// room lights", only with an electronics kit in inventory (issue #381).
+boolean nepAmpUpUsesBasement(int kitsHeld) {
+	return kitsHeld > 0;
+}
+
+// The option to leave Basement Urges by when the planned one was not offered:
+// the lowest one the game does offer, -1 when none is.
+int nepBasementExitOption(boolean [int] offered) {
+	int pick = -1;
+	foreach option in offered if (option > 0 && (pick < 0 || option < pick)) pick = option;
+	return pick;
+}
+
+// Leaves Basement Urges by an offered option instead of leaving the character
+// inside it: on 2026-12-19 the run stopped there and the rest of the day was lost.
+void nepLeaveOpenChoice() {
+	if (!handling_choice() || last_choice() != 1328) return;
+	boolean [int] offered;
+	foreach option in available_choice_options() offered[option] = true;
+	int pick = nepBasementExitOption(offered);
+	if (pick < 0) return;
+	print("Neverending Party: leaving Basement Urges by option " + pick + " (the planned option was not offered)", "orange");
+	run_choice(pick);
+}
+
 
 
 void nepQuestAutomation() {
@@ -328,8 +354,16 @@ void nepQuestAutomation() {
 			neededNEPChoices = 0;
 			if (partyTurn >= 2) {
 				fullAcquire($item[electronics kit]);
-				set_property("choiceAdventure1324", "4"); // basement
-				set_property("choiceAdventure1328", "4"); // modify living room lights
+				// Basement Urges offers "modify the living room lights" only with
+				// the kit in inventory; without it option 4 is missing and the
+				// choice stays open (issue #381, 2026-12-19). Fight instead.
+				if (nepAmpUpUsesBasement(item_amount($item[electronics kit]))) {
+					set_property("choiceAdventure1324", "4"); // basement
+					set_property("choiceAdventure1328", "4"); // modify living room lights
+				} else {
+					print("Neverending Party: no electronics kit for the basement lights; fighting instead", "orange");
+					set_property("choiceAdventure1324", "5"); // fight
+				}
 			}
 			break;
 
@@ -371,7 +405,28 @@ void nepFightFreeLeftovers() {
 
 
 
+// The party's choice settings (1324 to 1328) as they were before the grind, so
+// its finally block puts back what Sacha had set instead of deleting it.
+string [int] nepSaveChoices() {
+	string [int] saved;
+	for n from 1324 to 1328 saved[n] = get_property("choiceAdventure" + n);
+	return saved;
+}
+// What each choice goes back to; "" means the setting is removed.
+string [int] nepChoicesToRestore(string [int] saved) {
+	string [int] back;
+	for n from 1324 to 1328 back[n] = saved contains n ? saved[n] : "";
+	return back;
+}
+void nepRestoreChoices(string [int] saved) {
+	foreach n, was in nepChoicesToRestore(saved) {
+		if (was == "") remove_property("choiceAdventure" + n);
+		else set_property("choiceAdventure" + n, was);
+	}
+}
+
 void grindNeverendingParty() {
+	string [int] nepChoicesBefore = nepSaveChoices();
 	boolean unused;
 	string tweakString;
 	boolean partyHard = "_partyHard".get_property().to_boolean();
@@ -408,6 +463,7 @@ void grindNeverendingParty() {
 
 // 			unused = adv1($location[The Neverending Party], to_int(get_property("_neverendingPartyFreeTurns")) < 10 ? 0 : 1, "");
 			redirectAdventure($location[The Neverending Party], 1);
+			nepLeaveOpenChoice();
 
 			partyTurn = "_neverendingPartyFreeTurns".get_property().to_int();
 			partyQuestStep = get_property("_questPartyFair");
@@ -430,10 +486,10 @@ void grindNeverendingParty() {
 
 	} finally {
 		set_property(kSpikolodonNextCombatKey, "false");
-		remove_property("choiceAdventure1324");
-		remove_property("choiceAdventure1325");
-		remove_property("choiceAdventure1326");
-		remove_property("choiceAdventure1327");
+		nepRestoreChoices(nepChoicesBefore);
+		// an abort above (a choice option the game did not offer) must not
+		// leave the character inside the party's choice for the rest of the day
+		nepLeaveOpenChoice();
 	}
 }
 
