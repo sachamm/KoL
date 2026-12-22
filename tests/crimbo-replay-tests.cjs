@@ -351,3 +351,57 @@ test('agent review: a spent shortfall leaves the offer, unsafe visits say nothin
     assert.equal(j.pileVisits, 1, 'the failed vein is no pile visit');
     assert.deepEqual(j.outcomes, { unknown: 1 });
 });
+
+test('pre-review: a missed Giant Vein, the exact 90% line, --name=value, unknown options, join --day', () => {
+    const gv = new Map([['465,-630', { poiKey: 'gembonanza', distance: 777.2 }]]);
+    const missed = row('d', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short' });
+    const c1 = r.candidatesFor([row('d', 'vein', '1,-1', '', 'Hell ruby:4'), missed], { hot: 10 }, gv).cands.find(c => !c.taken);
+    assert.deepEqual([c1.kind, c1.gems, c1.value], ['giant', 700, 7000]);
+    const withGiant = [row('d', 'pile', '465,-630', 'hot', 'Hell ruby:600'), row('d', 'vein', '1,-1', '', 'Hell ruby:4'),
+        { ...missed, pos: '9,-9' }];
+    const gv2 = new Map([...gv, ['9,-9', { poiKey: 'gembonanza', distance: 12.7 }]]);
+    const o = r.optimumFor(withGiant, { hot: 10 }, { floor: 0, map: gv2 });
+    assert.equal(o.optimum, 7000 + 40, 'one Giant Vein a day: the better (missed, 700 gems), then the vein; never both Giant Veins');
+
+    // 18 emeralds at 405.356 against a floor of 8,107.12: exactly 90%.
+    const exact = r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell emerald:18')], { stench: 405.356 }, { floor: 8107.12 });
+    assert.equal(exact.pass, true, 'exactly 90% passes');
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell emerald:18')], { stench: 405.355 }, { floor: 8107.12 }).pass, false, 'just under fails');
+
+    const day = r.optimumFor(turns, prices, { floor: 5175, map });
+    assert.deepEqual(day.belowFloorByKind, { pile: 24, vein: 115 }, 'README: 139 turns under the floor');
+
+    const os = require('node:os');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
+    const lines = [];
+    const write = process.stdout.write;
+    const err = process.stderr.write;
+    try {
+        const tf = path.join(tmp, 't.txt');
+        fs.writeFileSync(tf, '20261221:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
+        const pf = path.join(tmp, 'p.txt');
+        fs.writeFileSync(pf, 'hot\t1000\n');
+        process.stdout.write = s => { lines.push(String(s)); return true; };
+        process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
+        const rc = [
+            r.main(['optimum', '--turns', tf, '--prices', pf, '--floor=8000', '--day=20261222']),
+            r.main(['optimum', '--turns', tf, '--prices', pf, '--flor', '8000']),
+            r.main(['join', '--turns', tf, '--day', '20261221']),
+            r.main(['join', '--turns', tf, '--day', 'yesterday']),
+        ];
+        process.stdout.write = write;
+        process.stderr.write = err;
+        assert.deepEqual(rc, [0, 2, 0, 2]);
+        const out = lines.join('');
+        assert.match(out, /^20261222\t1\t4000\t8000\t0\.5\tfalse\t/m, '--floor=8000 is read: 4,000 against 8,000 fails');
+        assert.doesNotMatch(out, /^20261221\t1\t4000\t8000/m, '--day=20261222 leaves 21 Dec out');
+        assert.match(out, /ERR unknown option --flor/);
+        assert.match(out, /^20261221\t1\t/m);
+        assert.doesNotMatch(out, /^20261222\t1\t0\t/m, 'join --day leaves 22 Dec out');
+        assert.match(out, /ERR --day needs YYYYMMDD/);
+    } finally {
+        process.stdout.write = write;
+        process.stderr.write = err;
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});

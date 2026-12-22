@@ -6,7 +6,7 @@ and kept minimal.
 
 | File | What it is | Source and changes |
 | --- | --- | --- |
-| `smm-replay-turns.txt` | Every labyrinth turns row for 20 Dec (574 rows) | `smm-crimbo26-turns.txt`. The player id in the epoch is replaced by `1`. Room, familiar, item drop and HP are blanked because no check uses them, and trailing default fields are left out (`file_to_map` fills them in). |
+| `smm-replay-turns.txt` | Every labyrinth turns row for 20 Dec (574 rows) | `smm-crimbo26-turns.txt`. The ascension count and player id in the epoch are replaced by `1`, and the turn counter starts at 1 (rows that spent no turn still share it with the row before). Room, familiar, item drop and HP are blanked because no check uses them, and trailing default fields are left out (`file_to_map` fills them in). |
 | `smm-replay-map.txt` | The map rows for the 574 positions visited on 20 Dec | `smm-crimbo26-map-<id>.txt` as of 21 Dec 00:43. `spent` is reset to `false`, because each position was unspent when it was visited. Room names and letters are blanked: piles and veins do not use them. The trailing `false` fields are left out. |
 | `smm-replay-pricegun.txt` | Pricegun's answers for the six Hell gems | `smm-pricegun.txt` of 21 Dec (public market data). Each sale keeps only `unitPrice` and `quantity`, the fields the gem rule reads; the golden P(e) is unchanged. |
 | `smm-replay-pages.txt` | One page per pile outcome class | Reconstructed, not captured: see below. |
@@ -58,6 +58,6 @@ On the live files, read-only:
   piles at distance 582-624 each needed 51 resistance, which means a 102-gem
   yield. The model predicts 84-89 there.
 - Acceptance 4 on 20 Dec at these prices, with a floor of 5,175: the ratio is 0.96,
-  and 139 vein turns were under the floor. The prices are Pricegun's of 21 Dec,
+  and 139 turns were under the floor: 115 of the 162 veins and 24 piles. The prices are Pricegun's of 21 Dec,
   after the gem price fall, so they understate 20 Dec's values. The candidates
   have no resistance_short piles until lane B logs outcome classes.
