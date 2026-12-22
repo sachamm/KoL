@@ -189,9 +189,17 @@ function Get-KolDailyWatchdogVerdict {
  if (-not $today.Count) { return "the daily runner has not run for $Username since rollover ($($since.ToString('u')))" }
  if (@($today | Where-Object { $_.dayResult -eq 'COMPLETE' }).Count) { return '' }
  $last = $today | Sort-Object { ConvertTo-KolDailyUtc $_.started } | Select-Object -Last 1
- $state = if ($last.result -eq 'running' -and -not $last.finished) { 'still running or killed' } else { "result $($last.result)" }
- return "no run since rollover reported a complete day ($($today.Count) run(s); the last: $state, day result $(if ($last.dayResult) { $last.dayResult } else { 'none' }))"
+ # Only known values are echoed: a status file is not trusted text (#402).
+ $lastResult = if (@('ok', 'warning', 'error', 'running') -ccontains [string]$last.result) { [string]$last.result } else { 'unknown' }
+ $lastDay = if (@('COMPLETE', 'INCOMPLETE') -ccontains [string]$last.dayResult) { [string]$last.dayResult } else { 'none' }
+ $state = if ($lastResult -eq 'running' -and -not $last.finished) { 'still running or killed' } else { "result $lastResult" }
+ return "no run since rollover reported a complete day ($($today.Count) run(s); the last: $state, day result $lastDay)"
 }
+
+# What the watchdog pushes off this PC: one fixed line, never the account name
+# or anything read from a status file (#402). alert-latest.txt and the toast,
+# which stay on this PC, carry the verdict.
+function Get-KolDailyWatchdogPushMessage { 'KoL daily watchdog: the day is not confirmed complete since rollover; see alert-latest.txt on the PC.' }
 
 # The runner's dated status files (daily-<stamp>.json; not latest.json, the
 # -NoLogin harness's files or evidence files), read-only.

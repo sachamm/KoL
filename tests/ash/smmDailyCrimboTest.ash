@@ -1210,12 +1210,22 @@ void main() {
 		check(!smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey) && smmDCLTestMapCalls == 4, "and only once");
 		check(!smmDCLMapRetryOnce("crimbo.labyrinth", kSmmDCLMapLabRetryKey) && smmDCLTestMapCalls == 5, "crimbo.labyrinth has its own retry");
 		check(smmDCLDone(), "a labyrinth whose map retry failed is done for now (no failure): garbo.final spends the turns");
+		// Manual targets do not reopen the labyrinth while the map is down (#402).
+		smmDTestProps["smm.daily.crimboVeins"] = "10,10;12,14";
+		smmDTestProps["smm.daily.crimboRooms"] = "11,11|The Quiet Sacrifice Museum|physical";
+		check(smmDCLMapTargetCount() >= 3, "with the map down the configured manual targets count as targets");
+		smmDTTestSpendDownEligible = "true";
+		check(!smmDTGarboFinalSpendDownNow() && smmDCLTestMapCalls == 5, "garbo.final skips the spend-down while the map stays down, manual targets or not");
+		check(!smmDTGarboFinalSpendDownFrom(true, true) && smmDTGarboFinalSpendDownFrom(false, true) && !smmDTGarboFinalSpendDownFrom(false, false),
+			"spend-down needs the map up and the labyrinth eligible");
 		// the map comes back at the labyrinth's retry
 		smmDTestProps[kSmmDCLMapLabRetryKey] = "";
 		smmDCLTestMapFailures = 0;
 		check(smmDCLMapRetryOnce("crimbo.labyrinth", kSmmDCLMapLabRetryKey) && smmDCLTestMapCalls == 6 && !smmDCLMapDownNow(),
 			"a map that comes back ends the hold");
 		check(!smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey) && smmDCLTestMapCalls == 6, "no retry once the map is up");
+		check(smmDTGarboFinalSpendDownNow(), "once the map is back an eligible labyrinth spends down at garbo.final");
+		smmDTTestSpendDownEligible = "";
 
 		// an event day where the third try loads
 		clear(smmDTestProps);
@@ -1235,6 +1245,7 @@ void main() {
 		check(smmDCLTestMapCalls == 1 && smmDGet(kSmmDCLMapDownKey) == "" && !smmDCLMapDownNow(), "no event day: one try, nothing held");
 	} finally {
 		smmDCLTestMapFailures = -1;
+		smmDTTestSpendDownEligible = "";
 		smmDCLMapLoaded = mapTestLoaded;
 		smmDJournalOverride = mapTestJournal;
 		smmDTestEpoch = mapTestEpoch;

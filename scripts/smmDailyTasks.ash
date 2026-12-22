@@ -1093,13 +1093,31 @@ boolean smmDTGarboFinalDone() {
      smmDTGarboDone(),current_round()==0 && !handling_choice());
 }
 
+// garbo.final's labyrinth spend-down, after its one map retry (plan 1.3). While
+// the map is still down the labyrinth is not entered, even with manual
+// smm.daily.crimboVeins / crimboRooms targets: garbo spends to the stop point
+// (#402). smmDTTestSpendDownEligible ("true"/"false") stands in for the
+// labyrinth's own test in the logged-out tests, whose KoLmafia has no labyrinth.
+string smmDTTestSpendDownEligible = "";
+boolean smmDTGarboFinalSpendDownFrom(boolean mapStillDown, boolean eligible) {
+	return !mapStillDown && eligible;
+}
+boolean smmDTGarboFinalSpendDownNow() {
+	if (smmDCLMapDownNow()) smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey);
+	boolean down = smmDCLMapDownNow();
+	if (down) {
+		smmDLog("garbo.final", "NOTE", "the labyrinth map is still down: no labyrinth spend-down, garbo spends to the stop point as usual (plan 1.3)");
+		return false;
+	}
+	boolean eligible = smmDTestMode && smmDTTestSpendDownEligible != "" ? smmDTTestSpendDownEligible == "true" : smmDCLSpendDownEligible();
+	return smmDTGarboFinalSpendDownFrom(down, eligible);
+}
+
 void smmDTGarboFinal() {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
-	if (smmDCLMapDownNow() && !smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey))
-		smmDLog("garbo.final", "NOTE", "the labyrinth map is still down: garbo spends to the stop point as usual (plan 1.3)");
-	if (smmDCLSpendDownEligible()) {
+	if (smmDTGarboFinalSpendDownNow()) {
 		if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {

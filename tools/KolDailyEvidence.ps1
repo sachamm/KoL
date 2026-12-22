@@ -37,9 +37,14 @@ function New-KolDailyBoundaryCommand {
  'ash print("SMM_DAILY_BOUNDARY ' + $RunId + ' ' + $Boundary + ' " + today_to_string() + ":" + my_ascensions() + ":" + my_id() + " " + total_turns_played() + " " + my_adventures() + " " + my_meat() + " " + my_mp());'
 }
 
+# The issue for a first pass's INCOMPLETE that the in-session second pass
+# completed (plan 1.6): it still keeps the run from live review, but the runner
+# logs it as a warning, not an error (#402).
+function Get-KolDailySupersededEvidenceIssue { 'A first pass reported an incomplete result before the second pass completed the day' }
+
 function Get-KolDailyRunEvidence {
  param([string] $Text, [string] $RunId, $Before, $After, [string] $Mode, [bool] $RunnerSucceeded)
- $issues = @(); $starts = @(); $ends = @(); $complete = @(); $incomplete = @(); $index = 0
+ $issues = @(); $starts = @(); $ends = @(); $complete = @(); $incomplete = @(); $secondPass = @(); $index = 0
  foreach ($line in ($Text -split '\r?\n')) {
   $clean = ($line -replace '^\s*>\s*','').Trim()
   if ($clean -match ('^SMM_DAILY_BOUNDARY ' + [regex]::Escape($RunId) + ' (START|END) (\d{8}:\d+:\d+) (\d+) (\d+) (\d+) (\d+)$')) {
@@ -48,6 +53,7 @@ function Get-KolDailyRunEvidence {
   }
   if ($clean -eq 'SMM_DAILY_RESULT COMPLETE') { $complete += $index }
   if ($clean -match '^SMM_DAILY_RESULT INCOMPLETE(?:\s|:|$)') { $incomplete += $index }
+  if ($clean -eq 'DAILY-RUNNER: second pass') { $secondPass += $index }
   $index++
  }
  $stable = $null -ne $Before -and $null -ne $After -and $Before.digest -eq $After.digest
@@ -64,7 +70,13 @@ function Get-KolDailyRunEvidence {
   if ($end.turns -lt $start.turns) { $issues += 'Turn counter moved backwards' }
   if ($complete.Count -ne 1 -or $complete[0] -le $start.line -or $complete[0] -ge $end.line) { $issues += 'Expected one complete result inside the run boundaries' }
  }
- if ($incomplete.Count) { $issues += 'An incomplete result was reported' }
+ # Superseded: every INCOMPLETE came before the one second-pass marker, and the
+ # one COMPLETE after it.
+ $superseded = $incomplete.Count -gt 0 -and $secondPass.Count -eq 1 -and
+  @($incomplete | Where-Object { $_ -gt $secondPass[0] }).Count -eq 0 -and
+  $complete.Count -eq 1 -and $complete[0] -gt $secondPass[0]
+ if ($superseded) { $issues += (Get-KolDailySupersededEvidenceIssue) }
+ elseif ($incomplete.Count) { $issues += 'An incomplete result was reported' }
  [pscustomobject]@{schemaVersion=1;runId=$RunId;candidateForLiveReview=($issues.Count -eq 0);issues=$issues
   start=$start;end=$end;sourceStable=$stable;sourceBefore=$Before;sourceAfter=$After
   coverage='After login through the runner end boundary. Automatic breakfast is deferred to the recorded daily flow; other configured login hooks can precede this window. Manual intervention, resource reconciliation, realized earnings and Museum ranks require separate review.'}
