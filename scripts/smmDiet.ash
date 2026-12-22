@@ -537,28 +537,23 @@ SmmDietPrice [item] smmDietPriceCache;
 
 // #390 3.1 (crimboDietGems): store-makeable 10-gem consumables (never bought from mall).
 int [item] smmDietStorePrice; int [item] smmDietStoreMax; int [item] smmDietStoreKeep; boolean [item] smmDietStoreOnly;
-void smmDietParseStorePrices(string raw, boolean switchOn) {
-	clear(smmDietStorePrice); clear(smmDietStoreMax); clear(smmDietStoreKeep); clear(smmDietStoreOnly);
-	if (!switchOn) return;
-	foreach i, entry in split_string(raw, ",") {
-		string [int] f = split_string(entry, ":");
-		if (count(f) != 4) continue;
+void smmDietParseStorePrices(string r, boolean on) {
+	clear(smmDietStorePrice); clear(smmDietStoreMax); clear(smmDietStoreKeep); clear(smmDietStoreOnly); if (!on) return;
+	foreach i, en in split_string(r, ",") {
+		string [int] f = split_string(en, ":"); if (count(f) != 4) continue;
 		boolean ok = true; foreach j, x in f if (!is_integer(x) || length(x) >= 10) ok = false;
 		if (!ok || length(f[2]) >= 6) continue;
-		item it = to_item(f[0].to_int()); int price = f[1].to_int(); int most = f[2].to_int(); int keep = f[3].to_int();
-		if (it == $item[none] || price <= 0 || most <= 0 || keep < 0) continue;
-		smmDietStorePrice[it] = price; smmDietStoreMax[it] = most; smmDietStoreKeep[it] = keep; smmDietStoreOnly[it] = true;
+		item it = to_item(f[0].to_int()); int p = f[1].to_int(); int m = f[2].to_int(); int k = f[3].to_int();
+		if (it == $item[none] || p <= 0 || m <= 0 || k < 0) continue;
+		smmDietStorePrice[it] = p; smmDietStoreMax[it] = m; smmDietStoreKeep[it] = k; smmDietStoreOnly[it] = true;
 	}
 }
-void smmDietParseStorePrices(string raw) { smmDietParseStorePrices(raw, get_property("smm.daily.crimboDietGems") == "true"); }
-void smmDietParseStoreOnly(string raw, boolean switchOn) {
-	if (!switchOn) return;
-	foreach i, entry in split_string(raw, ",") {
-		if (!is_integer(entry) || length(entry) >= 10) continue;
-		item it = to_item(entry.to_int()); if (it != $item[none]) smmDietStoreOnly[it] = true;
-	}
+void smmDietParseStorePrices(string r) { smmDietParseStorePrices(r, get_property("smm.daily.crimboDietGems") == "true"); }
+void smmDietParseStoreOnly(string r, boolean on) {
+	if (!on) return;
+	foreach i, en in split_string(r, ",") if (is_integer(en) && length(en) < 10) { item it = to_item(en.to_int()); if (it != $item[none]) smmDietStoreOnly[it] = true; }
 }
-void smmDietParseStoreOnly(string raw) { smmDietParseStoreOnly(raw, get_property("smm.daily.crimboDietGems") == "true"); }
+void smmDietParseStoreOnly(string r) { smmDietParseStoreOnly(r, get_property("smm.daily.crimboDietGems") == "true"); }
 int smmDietStoreKeepFrom(int h, int sp, int res, int sup) { return max(max(0, sup), max(0, h) - max(0, min(max(0, h), max(0, sp)) - max(0, res))); }
 int smmDietStoreAffordableFrom(int h, int k, int p) { return p <= 0 ? 0 : max(0, h - max(0, k)) / p; }
 boolean smmDietStoreRowOkFrom(string nm, int k, int q) { return nm != "chicken vapor" && k == 1 && q == 10; }
@@ -585,28 +580,23 @@ item smmDietStoreShortGemFrom(int [item] qB, item [item] gB, int [item] pB, int 
 	return $item[none];
 }
 boolean smmDietStoreGroupAffordableFrom(int [item] qB, item [item] gB, int [item] pB, int [item] aB) { return smmDietStoreShortGemFrom(qB, gB, pB, aB) == $item[none]; }
-int smmDietStoreBuyRaw(item it, int qty, boolean exactOnly) {
-	if (qty <= 0 || !smmDietStoreUnfencedFrom(smmDietStorePrice contains it, get_property("smm.daily.buyFence") != "")) return 0;
+int smmDietStoreBuyRaw(item it, int q, boolean ex) {
+	if (q <= 0 || !smmDietStoreUnfencedFrom(smmDietStorePrice contains it, get_property("smm.daily.buyFence") != "")) return 0;
 	SmmDietStoreGem g = smmDietStoreGemInfoNow(it, true); if (!g.ok) return 0;
-	int want = smmDietStoreWantFrom(qty, smmDietStoreMax[it], g.avail / g.per, exactOnly); if (want <= 0) return 0;
-	int before = item_amount(it); buy(g.store, want, it);
-	int made = max(0, item_amount(it) - before);
-	smmDietStoreMax[it] = max(0, smmDietStoreMax[it] - made);
-	if (made > 0) print("Made " + made + " " + it + " at A Demonic Store from spare gems (" + smmDietStorePrice[it] + " Meat each at gem cost).", "blue");
-	return made;
+	int w = smmDietStoreWantFrom(q, smmDietStoreMax[it], g.avail / g.per, ex); if (w <= 0) return 0;
+	int b = item_amount(it); buy(g.store, w, it); int m = max(0, item_amount(it) - b);
+	smmDietStoreMax[it] = max(0, smmDietStoreMax[it] - m);
+	if (m > 0) print("Made " + m + " " + it + " at A Demonic Store (" + smmDietStorePrice[it] + " Meat at gem cost).", "blue");
+	return m;
 }
-int smmDietStoreBuyRaw(item it, int qty) { return smmDietStoreBuyRaw(it, qty, false); }
-int smmDietStoreBuy(item it, int qty) {
-	int preRes = smmDietReservedCopies(it); int totalBefore = smmDietTotalOwnedCopies(it);
-	int made = smmDietStoreBuyRaw(it, qty);
-	int gained = smmDietNewlyAcquiredCopies(totalBefore, smmDietTotalOwnedCopies(it));
-	if (gained > 0) { smmDietRecordMuseumPreReserve(it, preRes); smmDietCreditSpareSnapshot(it, gained); smmDietAdjustPersistedFreshCredit(it, gained); }
-	return made;
+int smmDietStoreBuyRaw(item it, int q) { return smmDietStoreBuyRaw(it, q, false); }
+int smmDietStoreBuy(item it, int q) {
+	int pR = smmDietReservedCopies(it); int tB = smmDietTotalOwnedCopies(it); int m = smmDietStoreBuyRaw(it, q);
+	int g = smmDietNewlyAcquiredCopies(tB, smmDietTotalOwnedCopies(it));
+	if (g > 0) { smmDietRecordMuseumPreReserve(it, pR); smmDietCreditSpareSnapshot(it, g); smmDietAdjustPersistedFreshCredit(it, g); }
+	return m;
 }
-boolean smmDietStoreAcquire(item it, int n) {
-	int have = available_amount(it); if (have >= n) return true;
-	smmDietStoreBuy(it, n - have); return available_amount(it) >= n;
-}
+boolean smmDietStoreAcquire(item it, int n) { if (available_amount(it) >= n) return true; smmDietStoreBuy(it, n - available_amount(it)); return available_amount(it) >= n; }
 
 // Meat cost of one of an item: mall (or NPC store if cheaper). Untradeable
 // items cost what a spare owned copy could otherwise be turned into (at least
@@ -3942,22 +3932,20 @@ void smmDietS2NoteSpend(string k, int paid) { if (paid <= 0) return; if (smmDiet
 int smmDietS2Buy(int qty, item it, int cap) { return !smmDietStage2TestMode ? buy(qty, it, cap) : call int smmDietStage2TestBuyFn(qty, it, cap); }
 int smmDietS2StoreBuy(item it, int qty) { return !smmDietStage2TestMode ? smmDietStoreBuyRaw(it, qty, true) : (smmDietStage2TestStoreBuyFn != "" ? call int smmDietStage2TestStoreBuyFn(it, qty) : 0); }
 
-boolean smmDietStage2AcquireStoreOne(item it, int reqQty, string epoch, SmmDietStage2Result res) {
-	int preRes = smmDietS2Reserved(it); if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it, preRes);
-	int beforeTotal = smmDietS2TotalOwned(it); int beforeInv = smmDietS2Inv(it);
-	int prevCredit = smmDietS2FreshCredit(epoch, it); int prevSpent = smmDietS2Prop("_smm.diet.spent").to_int();
-	int prevBought = smmDietS2Prop("_smm.diet.bought").to_int(); int meatBefore = smmDietS2MeatNow();
-	string pRec = epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty + "|" + prevCredit + "|" + meatBefore + "|" + prevSpent + "|" + prevBought + "|0";
-	smmDietS2SetProp(kSmmDietPendingBuyKey, pRec);
-	int made = smmDietS2StoreBuy(it, reqQty);
+boolean smmDietStage2AcquireStoreOne(item it, int q, string ep, SmmDietStage2Result res) {
+	int pR = smmDietS2Reserved(it); if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it, pR);
+	int bT = smmDietS2TotalOwned(it); int bI = smmDietS2Inv(it); int pC = smmDietS2FreshCredit(ep, it);
+	int pS = smmDietS2Prop("_smm.diet.spent").to_int(); int pB = smmDietS2Prop("_smm.diet.bought").to_int();
+	string pk = ep + "|" + it.to_int() + "|" + bT + "|" + q + "|" + pC + "|" + smmDietS2MeatNow() + "|" + pS + "|" + pB + "|0";
+	smmDietS2SetProp(kSmmDietPendingBuyKey, pk); int m = smmDietS2StoreBuy(it, q);
 	if (smmDietStage2TestMode && smmDietStage2TestInterrupted) { res.error = "interrupted:" + it.name; return false; }
-	int afterTotal = smmDietS2TotalOwned(it);
-	SmmDietPendingReconcile rec = smmDietReconcilePendingBuyState(pRec, epoch, afterTotal, smmDietS2MeatNow(), prevCredit, prevSpent, prevBought);
+	int aT = smmDietS2TotalOwned(it);
+	SmmDietPendingReconcile rec = smmDietReconcilePendingBuyState(pk, ep, aT, smmDietS2MeatNow(), pC, pS, pB);
 	if (rec.error != "") { res.error = rec.error + ":" + it.name; return false; }
-	int gained = smmDietNewlyAcquiredCopies(beforeTotal, afterTotal);
-	if (gained > 0) { smmDietCreditSpareSnapshot(it, gained); smmDietS2SetFreshCredit(epoch, it, rec.targetCredit); }
+	int g = smmDietNewlyAcquiredCopies(bT, aT);
+	if (g > 0) { smmDietCreditSpareSnapshot(it, g); smmDietS2SetFreshCredit(ep, it, rec.targetCredit); }
 	smmDietS2SetProp(kSmmDietPendingBuyKey, "");
-	if (made < reqQty || gained < reqQty || smmDietS2Inv(it) < beforeInv + reqQty || smmDietS2Avail(it) < reqQty + preRes) { res.error = "store_acquire_failed:" + it.name; return false; }
+	if (m < q || g < q || smmDietS2Inv(it) < bI + q || smmDietS2Avail(it) < q + pR) { res.error = "store_acquire_failed:" + it.name; return false; }
 	return true;
 }
 

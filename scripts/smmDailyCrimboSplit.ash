@@ -87,6 +87,7 @@ boolean smmDCSMapDownSkipGarboFrom(boolean sp, int rem, float voa, float ex, flo
 boolean smmDCSGarboDoneFrom(int a, int ps) { return a <= ps; }
 int smmDCSRemTurnsFrom(int ts, int ss, int sn, int b) { return max(0, max(0, ts) - max(0, sn - max(0, ss))) + max(0, b); }
 int smmDCSRemTurnsFrom(int ts, int ss, int sn) { return smmDCSRemTurnsFrom(ts, ss, sn, 0); }
+boolean smmDCSRefreshNeededFrom(int remT, int bonus, int stepBud, boolean vapPend) { return vapPend || (remT > 0 && (bonus > 0 || stepBud > 0)); }
 int smmDCSBudgetLeftFrom(int k, int ss, int sn) { return max(0, max(0, k) - max(0, sn - max(0, ss))); }
 boolean smmDCSFloorOverrideFrom(boolean sp, boolean ok, float o, string raw, int tv) {
 	if (!sp || !is_integer(raw) || length(raw) >= 10) return false;
