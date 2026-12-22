@@ -954,11 +954,22 @@ string smmDTGarboArgsWithNoBarf(string args, boolean noBarf) {
 	foreach i, word in args.to_lower_case().split_string("\\s+") if (word == "nobarf") return args;
 	return args + (args == "" ? "" : " ") + "nobarf";
 }
+// On a Crimbo day order the grinds and completion tasks wait behind the
+// labyrinth. If the labyrinth has lost its targets by garbo (crimbo.freekills
+// refreshed the map, or its last room closed), garbo runs without nobarf and
+// would spend the turns those tasks were moved with: it leaves at least what
+// they still need (smmDTProtectedTurnsNow) instead (#401).
+int smmDTGarboLeaveFrom(int leave, boolean orderDay, boolean noBarf, int protectedTurns) {
+	return orderDay && !noBarf ? max(max(0, leave), max(0, protectedTurns)) : max(0, leave);
+}
 void smmDTGarbo() {
 	int extra = smmDCGarboExtraNow(smmDHGarboLeave());
 	boolean noBarf = smmDCLabyrinthDay(); // after smmDCGarboExtraNow, which loads today's map
 	if (noBarf) smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth spends the turns that beat the turn value and garbo.final the rest");
-	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + extra, smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf)));
+	int leave = smmDSettingInt("garboLeaveTurns") + extra;
+	int held = smmDTGarboLeaveFrom(leave, smmDTCrimboOrderDay(), noBarf, smmDTProtectedTurnsNow());
+	if (held > leave) smmDLog("garbo", "NOTE", "Crimbo day order without a labyrinth target: garbo leaves " + held + " adventures for the moved grinds and completion tasks");
+	smmDTGarboRun("garbo", smmDTGarboCommand(held, smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf)));
 }
 
 // ---------------------------------------------------------------------------

@@ -1298,7 +1298,10 @@ completion fight is due, garbo's keep and `garboLeaveTurns`
 (`smmDTProtectedTurnsNow`, worked out once a turn, so a task that becomes ready
 or unavailable counts from the next turn). Without `crimboFirst` every task keeps its place:
 garbo then barfs before the labyrinth and keeps only `crimboGarboTurns`, which
-does not hold the moved tasks' turns. Deferred tasks run right after the labyrinth's place
+does not hold the moved tasks' turns. If the labyrinth loses its last target
+before garbo (`crimbo.freekills` refreshed the map, or its last room closed),
+garbo runs without `nobarf` but still leaves at least the moved tasks'
+protected turns (`smmDTGarboLeaveFrom`). Deferred tasks run right after the labyrinth's place
 in the order, whether it finished, stopped or failed. An abort still ends the
 KoLmafia command, and the runner's bounded resume starts `smmdaily run` again:
 a grind that aborts after the labyrinth, or the labyrinth itself, is marked

@@ -1061,6 +1061,11 @@ void main() {
 		check(!(moved contains id), id + " keeps its place on a Crimbo day");
 	check(smmDTCrimboOrderDayFrom(true, true, true, "true", ""), "crimboFirst, labyrinth pending, known, accepted and not stopped: Crimbo day order");
 	check(!smmDTCrimboOrderDayFrom(false, true, true, "true", ""), "no Crimbo order without crimboFirst: garbo does not keep the moved tasks' turns");
+	// The labyrinth lost its targets before garbo: garbo keeps the moved tasks' turns (#401).
+	check(smmDTGarboLeaveFrom(10, true, false, 75) == 75, "Crimbo order without nobarf: garbo leaves the moved tasks' protected turns");
+	check(smmDTGarboLeaveFrom(90, true, false, 75) == 90, "never less than garbo's own leave");
+	check(smmDTGarboLeaveFrom(10, true, true, 75) == 10, "with nobarf garbo keeps the turns anyway: its leave is unchanged");
+	check(smmDTGarboLeaveFrom(10, false, false, 75) == 10, "no Crimbo order: unchanged");
 	check(!smmDTCrimboOrderDayFrom(true, false, true, "true", ""), "no Crimbo order when the labyrinth task is off, done or failed");
 	check(!smmDTCrimboOrderDayFrom(true, true, false, "true", ""), "no Crimbo order when this KoLmafia has no labyrinth");
 	check(!smmDTCrimboOrderDayFrom(true, true, true, "false", ""), "no Crimbo order when Sacha said no labyrinth today");
