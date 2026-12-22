@@ -90,72 +90,46 @@ test('a Giant Vein is told apart by its map row or a yield above a pile', () => 
 test('Acceptance 4: greedy optimum over the available positions at the realised turn count', () => {
     const p = { hot: 1000, physical: 2000, sleaze: 100 };
     const day = [
-        row('d', 'pile', '10,10', 'hot', 'Hell ruby:50'),          // 50k taken
-        row('d', 'vein', '1,1', '', 'Hell amethyst:4'),            // 400, under O, taken
-        row('d', 'skip', '600,-1', 'physical', '', { outcome: 'resistance_short', poiType: 'trial' }), // 69 x 2k = 138k missed
-        row('d', 'skip', '5,5', 'hot', ''),                        // unknown: offered nothing
+        row('d', 'pile', '10,10', 'hot', 'Hell ruby:50'),
+        row('d', 'vein', '1,1', '', 'Hell amethyst:4'),
+        row('d', 'skip', '600,-1', 'physical', '', { outcome: 'resistance_short', poiType: 'trial' }),
+        row('d', 'skip', '5,5', 'hot', ''),
     ];
     const o = r.optimumFor(day, p, { floor: 4500 });
-    assert.equal(o.turns, 2);
-    assert.equal(o.candidates, 3);
-    assert.equal(o.realised, 50400);
-    assert.equal(o.optimum, 138000 + 50000, 'the two turns go to the resistance_short pile and the hot pile');
-    assert.equal(o.belowFloor, 1);
-    assert.equal(o.pass, false);
+    assert.deepEqual([o.turns, o.candidates, o.realised, o.optimum, o.belowFloor, o.pass], [2, 3, 50400, 188000, 1, false]);
     const lean = r.optimumFor(day.slice(0, 2), p, { floor: 4500 });
-    assert.equal(lean.optimum, 50000 + 4500, 'a turn with no candidate above O is worth O');
-    assert.equal(lean.ratio, 0.92);
-    assert.equal(lean.pass, true);
-    const museum = r.optimumFor(day, p, { floor: 4500, museumValue: 130000 });
-    assert.equal(museum.pass, true, 'Museum value counts in the realised side');
+    assert.deepEqual([lean.optimum, lean.ratio, lean.pass], [54500, 0.92, true]);
+    assert.equal(r.optimumFor(day, p, { floor: 4500, museumValue: 130000 }).pass, true);
     const giants = [row('d', 'pile', '1,2', 'hot', 'Hell ruby:700'), row('d', 'pile', '2,1', 'hot', 'Hell ruby:700')];
     const g2 = r.optimumFor(giants, p, { floor: 0 });
-    assert.equal(g2.optimumLabTurns, 1, 'a Giant Vein counts once a day');
-    assert.equal(g2.pass, null, 'multiple collected Giant Veins are unjudged');
+    assert.deepEqual([g2.optimumLabTurns, g2.pass], [1, null]);
     assert.match(g2.error, /multiple Giant Veins collected/);
 });
 
 test('Acceptance 4 on 20 Dec: taken rows only, no resistance_short telemetry yet', () => {
     const d20 = turns.filter(t => t.day === '20261220');
     const o = r.optimumFor(d20, prices, { floor: 5175, map });
-    assert.equal(o.turns, 447);
-    assert.equal(o.realised, 8613669);
-    assert.equal(o.optimum, 8934655);
-    assert.equal(o.optimumLabTurns, 308);
-    assert.equal(o.belowFloor, 139);
-    assert.equal(o.ratio, 0.96);
-    assert.equal(o.pass, true);
+    assert.deepEqual([o.turns, o.realised, o.optimum, o.optimumLabTurns, o.belowFloor, o.ratio, o.pass],
+        [447, 8613669, 8934655, 308, 139, 0.96, true]);
 });
 
 test('review fixes: thresholds on totals, prices, duplicates and mixed drops', () => {
-    // Acceptance 4 at 89.6% fails although its rounded ratio shows 0.90
     const near = [row('d', 'vein', '1,-1', '', 'Hell ruby:896')];
     const p = { hot: 1 };
     const lean = r.optimumFor(near, p, { floor: 1000 });
-    assert.equal(lean.optimum, 1000);
-    assert.equal(lean.ratio, 0.9);
-    assert.equal(lean.pass, false, '896 of 1,000 is under 90%');
-    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:900')], p, { floor: 1000 }).pass, true, '900 of 1,000 passes');
-    // Acceptance 3's 10% is inclusive on the totals: 90 of a modelled 100 is within
+    assert.deepEqual([lean.optimum, lean.ratio, lean.pass], [1000, 0.9, false]);
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:900')], p, { floor: 1000 }).pass, true);
     assert.equal(r.pileGems('-870,0', 870), 100);
     assert.equal(r.joinDays([row('d', 'pile', '-870,0', 'hot', 'Hell ruby:90')], null)[0].pileWithin10, true);
     assert.equal(r.joinDays([row('d', 'pile', '-870,0', 'hot', 'Hell ruby:89')], null)[0].pileWithin10, false);
-    // a gem without a price leaves the day unjudged and keeps its turn
     const missing = r.optimumFor([row('d', 'pile', '1,-1', 'hot', 'Hell ruby:50'), row('d', 'vein', '2,-2', '', 'Hell diamond:4')], { hot: 1000 }, { floor: 0 });
-    assert.equal(missing.turns, 2);
-    assert.equal(missing.pass, null);
-    assert.equal(missing.error, 'no price for physical');
-    // a resistance_short pile collected later that day offers only the collection
+    assert.deepEqual([missing.turns, missing.pass, missing.error], [2, null, 'no price for physical']);
     const twice = r.optimumFor([row('d', 'skip', '600,-1', 'hot', '', { outcome: 'resistance_short' }),
         row('d', 'pile', '600,-1', 'hot', 'Hell ruby:70')], { hot: 1000 }, { floor: 0 });
-    assert.equal(twice.candidates, 1);
-    assert.equal(twice.optimum, 70000);
-    // a mixed drop is valued gem by gem, in any order
-    const prices = { hot: 1000, physical: 2000 };
-    const a = r.optimumFor([row('d', 'vein', '1,1', '', 'Hell ruby:1,Hell diamond:3')], prices, { floor: 0 });
-    const b = r.optimumFor([row('d', 'vein', '1,1', '', 'Hell diamond:3,Hell ruby:1')], prices, { floor: 0 });
-    assert.equal(a.realised, 7000);
-    assert.equal(b.realised, 7000);
+    assert.deepEqual([twice.candidates, twice.optimum], [1, 70000]);
+    const pr = { hot: 1000, physical: 2000 };
+    assert.equal(r.optimumFor([row('d', 'vein', '1,1', '', 'Hell ruby:1,Hell diamond:3')], pr, { floor: 0 }).realised, 7000);
+    assert.equal(r.optimumFor([row('d', 'vein', '1,1', '', 'Hell diamond:3,Hell ruby:1')], pr, { floor: 0 }).realised, 7000);
 });
 
 test('plan 5.2: yield = 2 x requirement against the distance model', () => {
@@ -644,4 +618,13 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     assert.throws(() => r.joinDays([badPair], null), /conflicting kind\/outcome/);
     assert.throws(() => r.confirmedDead([badPair]), /conflicting kind\/outcome/);
     assert.equal(r.rowClass(row('20261220', 'pile', '498,377', 'stench', 'Hell emerald:150'), map), 'pile');
+
+    // Truncated turns line, pile title vs room element precedence, >4-decimal precision guard
+    assert.throws(() => r.parseTurns('20261220:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261220:1:1|2|-1,-2\n'), /malformed turns line/);
+    const roomVsPile = new Map([['498,377', { poiKey: 'trial', poiTitle: 'Pile of Stench Gems', element: 'sleaze', distance: 624.61 }]]);
+    const oTitle = r.optimumFor([row('20261220', 'vein', '1,-1', '', 'Hell ruby:1'),
+        row('20261220', 'skip', '498,377', '', '', { outcome: 'resistance_short' })],
+        { hot: 100, sleaze: 100, stench: 1000 }, { floor: 0, map: roomVsPile });
+    assert.deepEqual([oTitle.optimum, oTitle.pass], [90000, false]);
+    assert.throws(() => r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.49999 }, { floor: 5175 }), /exceeds 4 decimal places/);
 });

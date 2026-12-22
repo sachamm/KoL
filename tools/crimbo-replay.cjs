@@ -58,6 +58,7 @@ function parseItems(text) {
 // by name when extraNames (the CLI's --fields) names them.
 const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap']);
 const PILE_OUTCOMES = new Set(['collected', 'resistance_short', 'confirmed_spent', 'unsafe', 'unknown']);
+const TURN_KINDS = new Set(['fight', 'freekill', 'vein', 'pile', 'mound', 'tower', 'tub', 'sober', 'skip']);
 function parseTurns(text, extraNames = []) {
     const seenNames = new Set();
     for (const name of extraNames) {
@@ -72,7 +73,9 @@ function parseTurns(text, extraNames = []) {
         const f = line.split('\t');
         const key = f[0];
         const parts = key.split('|');
-        if (parts.length < 3 || !/^\d+$/.test(parts[1])) throw new Error('malformed turns line: ' + JSON.stringify(line.slice(0, 60)));
+        if (f.length < 2 || parts.length < 3 || !/^\d+$/.test(parts[1]) || !TURN_KINDS.has(f[1])) {
+            throw new Error('malformed turns line: ' + JSON.stringify(line.slice(0, 60)));
+        }
         // epoch = date:ascensions:player id
         if (seen.has(key)) throw new Error('duplicate turns key ' + key);
         seen.add(key);
@@ -372,7 +375,12 @@ function requirementCheck(observations, map = null) {
 // Values are kept in fixed point too (ten-thousandths of a Meat, the price
 // files' precision), so the 90% test is exact.
 const SCALE = 10000;
-function scaled(v) { return Math.round(v * SCALE); }
+function scaled(v) {
+    const s = v * SCALE;
+    const r = Math.round(s);
+    if (!Number.isFinite(s) || Math.abs(s - r) > 1e-6) throw new Error('value exceeds 4 decimal places: ' + v);
+    return r;
+}
 function valueOf(row, prices, missing) {
     return valueScaledOf(row, prices, missing) / SCALE;
 }
@@ -426,19 +434,22 @@ function candidatesFor(dayRows, prices, map) {
     for (const [pos, row] of short) {
         if (takenPos.has(pos)) continue;
         const mapRow = map && map.get(pos);
-        const elem = row.element || (mapRow && (mapRow.element || pileTitleElement(mapRow.poiTitle))) || '';
         const poiKind = poiKindOf(row, map);
         if (poiKind !== 'giant' && poiKind !== 'pile') {
             ambiguous.add(pos);
-            if (!elem) missingElement.add(pos);
-            else if (!(prices[elem] >= 0)) missing.add(elem);
+            const fallbackElem = row.element || (mapRow && (pileTitleElement(mapRow.poiTitle) || mapRow.element)) || '';
+            if (!fallbackElem) missingElement.add(pos);
+            else if (!(prices[fallbackElem] >= 0)) missing.add(fallbackElem);
             continue;
         }
+        const giant = poiKind === 'giant';
+        const mapElem = mapRow ? (giant ? mapRow.element : pileTitleElement(mapRow.poiTitle)) : '';
+        if (row.element && mapElem && row.element !== mapElem) { ambiguous.add(pos); continue; }
+        const elem = row.element || mapElem || '';
         if (!elem) { missingElement.add(pos); continue; }
         if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
         // A missed Giant Vein offers the Giant Vein's yield and counts against
         // the one-a-day limit like a collected one.
-        const giant = poiKind === 'giant';
         const gems = giant ? GIANT_VEIN_GEMS : pileGems(pos, distanceFor(row, map));
         const valueI = gems * scaled(prices[elem]);
         modelled.push({ pos, kind: giant ? 'giant' : 'skip', outcome: 'resistance_short', element: elem, gems, value: valueI / SCALE, valueI, taken: false });
@@ -698,7 +709,9 @@ function main(argv) {
         const days = [...new Set(rows.map(r => r.day))].sort();
         // the Museum value realised that day (Acceptance 4: realised + Museum value)
         if (a.museum !== undefined && days.length !== 1) { process.stderr.write('--museum is one day\'s value: pick the day with --day\n'); return 2; }
-        const out = days.map(day => ({ day, ...optimumFor(rows.filter(r => r.day === day), prices, { floor: a.floor, map, museumValue: a.museum }) }));
+        let out;
+        try { out = days.map(day => ({ day, ...optimumFor(rows.filter(r => r.day === day), prices, { floor: a.floor, map, museumValue: a.museum }) })); }
+        catch (e) { process.stderr.write(e.message + '\n'); return 2; }
         const bad = out.filter(o => o.error);
         if (bad.length > 0) { for (const o of bad) process.stderr.write(o.day + ': ' + o.error + '\n'); return 2; }
         if (a.json) process.stdout.write(JSON.stringify(out, null, 2) + '\n');
