@@ -134,6 +134,7 @@ int [int] smmDCSPotionProgressFrom(string status) {
 }
 boolean smmDCSGarboProfitableFrom(int remTurns, SmmDCSplit s) { return remTurns > 0 && smmDCSGarboValueFrom(remTurns, s.voa, s.extras, s.ticket) > 0.0; }
 boolean smmDCSGarboDoneFrom(int adventures, int protectedStop) { return adventures <= protectedStop; }
+int smmDCSRemTurnsFrom(int turnsAtSolve, int spentAtSolve, int spentNow) { return max(0, max(0, turnsAtSolve) - max(0, spentNow - max(0, spentAtSolve))); }
 int smmDCSBudgetLeftFrom(int k, int spentAtSolve, int spentNow) { return max(0, max(0, k) - max(0, spentNow - max(0, spentAtSolve))); }
 boolean smmDCSFloorOverrideFrom(boolean splitOn, boolean solved, float outside, string stopValueRaw, int effTurnValue) {
 	if (!splitOn || !is_integer(stopValueRaw) || length(stopValueRaw) >= 10) return false;
@@ -219,7 +220,7 @@ void smmDCSNoteGemShopFrom(SmmDCSGemShop [int] m, int id, int today, int shopBef
 		return;
 	}
 	SmmDCSGemShop e = m[id];
-	int elapsed = today > e.day ? today - e.day : (today < e.day && e.day >= 80 && today <= 15 ? today + 96 - e.day : 0);
+	int elapsed = today > e.day ? today - e.day : (today < e.day && e.day < 96 && today >= 0 ? today + 96 - e.day : 0);
 	if (elapsed > 0 && e.shopAfter > 0)
 		e.sales = max(0, e.shopAfter - max(0, shopBefore)) / elapsed;
 	e.day = today;

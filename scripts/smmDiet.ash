@@ -2657,7 +2657,8 @@ boolean smmDietResolveSharedStoreShortageFrom(int [string] units, DietItem [int]
 		needByGem[gem] = (needByGem contains gem ? needByGem[gem] : 0) + req * per;
 		int idx = count(rowKeys);
 		rowKeys[idx] = c; rowNeed[idx] = req; rowSpare[idx] = sp; rowGem[idx] = gem; rowPer[idx] = per;
-		rowScore[idx] = (e.advmin + e.advmax) / 2.0;
+		int orgSz = e.hasSize ? max(0, e.size[0]) + max(0, e.size[1]) + max(0, e.size[2]) : 0;
+		rowScore[idx] = ((e.advmin + e.advmax) / 2.0) / max(1, orgSz);
 	}
 	boolean adjusted = false;
 	foreach gem, totReq in needByGem {

@@ -1245,8 +1245,9 @@ boolean smmDCLSplitSwapNow() {
 	return id != "" && smmDGet(kSmmDCLSplitSwapKey) == id + "|1";
 }
 float smmDCLTargetFloorNow() {
-	boolean dinsey = get_property("stenchAirportAlways") == "true" || get_property("_stenchAirportToday") == "true";
-	return smmDCSTargetFloorFrom(smmDCLSplitOn(), dinsey, smmDCLFloorNow(), smmDCLDietFloorNow(), smmDGet("smm.daily.crimboStopValue"));
+	boolean paidOutside = !smmDCSHasNoBarfFrom(smmDSetting("garboArgs"))
+		&& (get_property("stenchAirportAlways") == "true" || get_property("_stenchAirportToday") == "true");
+	return smmDCSTargetFloorFrom(smmDCLSplitOn(), paidOutside, smmDCLFloorNow(), smmDCLDietFloorNow(), smmDGet("smm.daily.crimboStopValue"));
 }
 
 int smmDCLPileTurnsNow() {
@@ -1332,7 +1333,7 @@ int smmDCGarboLeave() {
 	}
 	smmDCLPreGarboMap("garbo");
 	smmDCLPool();
-	int stopFloor = smmDCLFloorIntNow();
+	int stopFloor = ceil(smmDCLTargetFloorNow());
 	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
 	float [int] values;
 	int [string] caps;
@@ -2993,7 +2994,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			if (triedBefore contains pos) continue; // revisited by an earlier run today
 			float gems = (dueRows contains pos) ? smmDCLPileGems(pos, dueRows[pos].distance) : 0.0;
 			float v = smmDCSGemBatchValueFrom(gems, remDueNeed, dueRepl, dueAsk);
-			if (smmDCLSplitOn() && v < splitFloor) continue;
+			if (smmDCLSplitOn() && (v <= 0.0 || v < splitFloor)) continue;
 			if (remDueNeed > 0) remDueNeed = max(0, remDueNeed - ceil(gems));
 			rawDue[count(rawDue)] = pos;
 			dueValue[pos] = v;
@@ -3518,6 +3519,16 @@ boolean smmDCLTryDeferredVaporOnExhaustion(string epoch, boolean bounded, boolea
 	return smmDCVaporRetryDeferred(fallback5);
 }
 
+int smmDCLResolveAfterPhase(string task, boolean bounded, int stopAt, int spentBefore) {
+	if (!smmDCLSplitOn() || smmDCLSpent() <= spentBefore) return stopAt;
+	SmmDCSplitState st = smmDCLSplitStateNow();
+	if (!st.ok || smmDCLActiveStepBudget(bounded, stopAt) <= 0) return stopAt;
+	int remT = smmDCSRemTurnsFrom(st.turns, st.spentAtSolve, smmDCLSpent());
+	if (remT <= 0) return stopAt;
+	SmmDCSplit ns = smmDCLSolveSplitNow(task, st.phase, remT);
+	return bounded ? max(stopAt, smmDCSLabyrinthStopFrom(my_adventures(), stopAt, ns.k)) : stopAt;
+}
+
 void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	string macro = smmDCLMacro();
 	if (!smmDCLMacroOk(macro)) {
@@ -3560,8 +3571,9 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		: smmDCLExecutablePiles();
 	if (smmDCLHasLiveMap()) smmDCLPileTurnsCache = smmDCLWorthPiles(piles, pileFloor);
 	boolean vaporRetried = false;
+	int spentBeforePiles = smmDCLSpent();
 	int pileTieLimit = smmDCLTieLimitNow();
-	int pileTies = smmDCLTiesUsedNow(); // kept across runs of the same solve
+	int pileTies = smmDCLTiesUsedNow();
 	foreach i, pile in piles {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
@@ -3649,8 +3661,8 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		}
 	}
 	if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); }
-	// #392 2.1: test the piles that stay unknown with a resistance potion (crimboResistBoost)
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost) && smmDCLHasLiveMap() && !smmDCLPotionTests(task, bounded, stopAt, hpFloor)) return;
+	stopAt = smmDCLResolveAfterPhase(task, bounded, stopAt, spentBeforePiles);
 	smmDCLPileTurnsCache = -1; // recount once: the map may have run out of Giant Veins early
 	// Restore pre-labyrinth familiar/equipment before veins/fights; stop safely on failure.
 	if (current_round() == 0 && !handling_choice() && !smmDCapacityLocked()) {
@@ -3691,6 +3703,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		foreach i, pos in veins left[count(left)] = pos;
 		clear(veins);
 	}
+	int spentBeforeVeins = smmDCLSpent();
 	foreach i, pos in veins {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
@@ -3722,6 +3735,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		}
 	}
 	if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+	stopAt = smmDCLResolveAfterPhase(task, bounded, stopAt, spentBeforeVeins);
 	// then rooms by modelled value (unified from live map cache or manual fallback,
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
 	smmDCLPool();
