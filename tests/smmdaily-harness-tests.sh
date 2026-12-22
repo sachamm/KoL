@@ -209,6 +209,9 @@ emit_cmd() {
 			fi
 			printf 'SMM_REPLAY_DONE\n'
 			;;
+		'smmDailyChoiceCleanupAbortTest')
+			printf 'CHOICE_CLEANUP_ACTIVE_DURING [20261221:0:0]\nchoice-cleanup fixture: leaving the choice aborted\nCHOICE_CLEANUP_RUNEND\nCHOICE_CLEANUP_ACTIVE []\nCHOICE_CLEANUP_EPOCH []\n'
+			;;
 		'smmDailyAbortResumeTest 1')
 			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_1 order=[first lab abort] tries=1 failed=false halt=[]\n'
 			;;
