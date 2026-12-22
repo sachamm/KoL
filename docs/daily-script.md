@@ -41,6 +41,7 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 | `smmdaily audit` | Books purchases, checks their prices, and lists daily resources with uses left, with the Meat the uses left are worth where a value is measured or priced: forced noncombats at one Shadow Rift force each (`smm.forcedNC.riftValue`), Cinch at a sixtieth of that, Hermit clovers and genie wishes at the average sale price of an 11-leaf clover and a pocket wish, free beach walks at 1,000 (the diet planner's figure). The rest say how many have no value yet. Before the nightcap that list still holds what the nightcap steps and `good_night` spend, so run it again after them. |
 | `smmdaily unfence` | Takes fenced items back out of the closet. |
 | `smmdaily settings` | Every `smm.daily.*` setting with its value and meaning. |
+| `smmdaily decisions` | Read-only: what today's run would decide and why: the task order (including the Crimbo day order), turn values, the labyrinth budget, gem piles, veins and rooms, diet curves and commands, chicken vapor, the spend-down, the gem store, garbo's arguments and the Crimbo settings. Changes nothing (the offline tests run it logged out). |
 | `smmdaily reset` | Clears the run lock left by a crashed run. Nothing else is cleared. |
 
 A killed run can leave its active marker behind after rollover. The pre-adventure
@@ -1250,7 +1251,7 @@ values.
 
 ## Crimbo 2026 reliability (issue #391, plan #390 lane A, PR-A1)
 
-Plan items 1.1, 1.2, 1.4, 1.8 and 1.11. Built and tested offline only;
+Plan items 1.1, 1.2, 1.4, 1.8, 1.10 and 1.11. Built and tested offline only;
 nothing here has run against the account yet.
 
 **Runner preflight (1.1).** On 2026-12-21 the runner launched KoLmafia from
@@ -1324,6 +1325,18 @@ restored to what they were before the grind instead of being deleted.
 
 **garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
 
+**`smmdaily decisions` (1.10).** Read-only report of what the run would decide
+and why; see Commands. The turn-value figures from lane B (#392) and the
+kill-switch list (plan 1.7, PR-A2) show as "not built yet" until they land.
+Prices come from the Pricegun cache only (context `cacheonly`, printed first),
+so the report sends no price request and spends none of the daily allowance;
+an uncached price reads as unavailable.
+`tests/ash/smmDailyDecisionsReadOnlyTest.ash` runs the real command alone in
+its own logged-out KoLmafia: no preference may change, and
+`tests/smmdaily-tests.sh` lists every file written after the test's marker
+(KoLmafia's own exit writes, `GLOBAL_prefs.txt`, `data/itemflags.txt` and the
+session log, aside).
+
 **Runner under change control (1.11).** The installed runner in
 `runtime\kol\daily` had drifted from `tools/`. It had the 2026-12-20 D: path
 defaults and ran `Close-KolMafia.ps1` before the leases, but lacked the bounded
@@ -1386,5 +1399,5 @@ junction, preflight classification, HALT_IO details, the runner's NoLogin
 structure), `tests/ash/smmDailyOrderTest.ash` (order, leave turns, heal
 shortfall, journal retries), `tests/ash/smmDailyAbortResumeTest.ash`, plus new
 checks in `smmDailyCrimboTest`, `smmNepTest`, `smmDailyGateTest`, the
-`journal_fail` batch of `tests/smmdaily-tests.sh` and the diagnostics and
-evidence runner tests.
+`journal_fail` and `decisions` batches of `tests/smmdaily-tests.sh` and the
+diagnostics and evidence runner tests.

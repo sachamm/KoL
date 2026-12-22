@@ -213,6 +213,12 @@ emit_cmd() {
 		'smmDailyAbortResumeTest 13')
 			printf 'ABORT_RESUME_13 order=[first lab lab grind after] tries=2 failed=true halt=[]\n'
 			;;
+		'smmdaily decisions')
+			printf 'smmDaily decisions\nprices: Pricegun context cacheonly\nTask order (plan 1.4)\nDiet commands\nCrimbo settings\n'
+			;;		'smmDailyDecisionsReadOnlyTest')
+			mkdir -p data && : > data/zz_decisions_ro_marker.txt
+			printf 'PASS smmDailyDecisionsReadOnlyTest: 1 checks\n'
+			;;
 		'smmRedirectMoodTest normal')
 			printf 'PASS smmRedirectMoodTest: 6 checks\n'
 			;;
