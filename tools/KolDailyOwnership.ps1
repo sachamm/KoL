@@ -102,7 +102,11 @@ function ConvertFrom-KolDailyCommandLine([string] $CommandLine) {
 # A java process the runner must look at: one that names KoLmafia, or one with
 # an @argument file token, which can hide it. Tokens are found as Windows
 # splits them (`""@daily.args` is `@daily.args`).
+# A command line Windows does not let the runner read (an elevated or another
+# user's process) could be a KoLmafia on this root: it is looked at too, and is
+# unknown (pre-review P2).
 function Test-KolDailyCandidateCommandLine([string] $CommandLine) {
+ if ([string]::IsNullOrWhiteSpace($CommandLine)) { return $true }
  if ([string]$CommandLine -match '(?i)KoLmafia') { return $true }
  if ([string]$CommandLine -notmatch '@') { return $false }
  try { $candidateParts = ConvertFrom-KolDailyCommandLine $CommandLine } catch { return $true }
@@ -165,22 +169,32 @@ function Test-KolDailySameRoot([string] $A, [string] $B) {
  $sameB = (Resolve-KolDailyCanonicalPath $B).TrimEnd([IO.Path]::DirectorySeparatorChar)
  [StringComparer]::OrdinalIgnoreCase.Equals($sameA, $sameB)
 }
+# A drive path (C:\...) or a UNC path. [IO.Path]::IsPathRooted is also true for
+# \Projects\... (the current drive) and D:folder (D:'s current directory), which
+# another process resolves against its own state: such a path is unknown.
+function Test-KolDailyFullyQualifiedPath([string] $Path) { $Path -match '^([A-Za-z]:[\\/]|[\\/]{2})' }
 function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRoot, [string] $WorkingDirectory = '') {
  if (-not (Test-KolDailyCandidateCommandLine $CommandLine)) { return 'unrelated' }
+ if ([string]::IsNullOrWhiteSpace($CommandLine)) { return 'unknown' }
  try { $launch = Get-KolDailyJavaLaunch $CommandLine } catch { return 'unknown' }
  if ($launch.Opaque) { return 'unknown' }
  if (-not $launch.Jar) { return $(if ($CommandLine -match '(?i)KoLmafia') { 'unknown' } else { 'unrelated' }) }
  $dailyJar = $launch.Jar
  if (-not (Test-KolDailyKolmafiaJar $dailyJar)) { return 'unrelated' }
+ # -Duser.dir sets the Java working directory, which useCWDasROOT and relative
+ # paths follow, apart from the process directory Windows reports (pre-review P1).
+ if ($null -ne (Get-KolDailyLaunchProperty $launch 'user.dir')) { return 'unknown' }
  $dailyTag = [string](Get-KolDailyLaunchProperty $launch 'codex.kol.root')
- $dailyCwd = if ($WorkingDirectory -and [IO.Path]::IsPathRooted($WorkingDirectory)) { $WorkingDirectory } else { '' }
+ $dailyCwd = if ($WorkingDirectory -and (Test-KolDailyFullyQualifiedPath $WorkingDirectory)) { $WorkingDirectory } else { '' }
  try {
   $dailyPath = ''
+  if ($dailyTag -and -not (Test-KolDailyFullyQualifiedPath $dailyTag)) { return 'unknown' }
   if ((Get-KolDailyLaunchProperty $launch 'useCWDasROOT') -ieq 'true') {
    if ($dailyCwd -and $dailyTag -and -not (Test-KolDailySameRoot $dailyCwd $dailyTag)) { return 'unknown' }
    $dailyPath = if ($dailyCwd) { $dailyCwd } else { $dailyTag }
   } elseif ($dailyTag) { $dailyPath = $dailyTag }
-  elseif ([IO.Path]::IsPathRooted($dailyJar)) { $dailyPath = [IO.Path]::GetDirectoryName($dailyJar) }
+  elseif (Test-KolDailyFullyQualifiedPath $dailyJar) { $dailyPath = [IO.Path]::GetDirectoryName($dailyJar) }
+  elseif ([IO.Path]::IsPathRooted($dailyJar)) { return 'unknown' }
   elseif ($dailyCwd) { $dailyPath = [IO.Path]::GetDirectoryName([IO.Path]::Combine($dailyCwd, $dailyJar)) }
   if (-not $dailyPath) { return 'unknown' }
   if (Test-KolDailySameRoot $dailyPath $MafiaRoot) { return 'owned' }
@@ -193,6 +207,7 @@ function Test-KolDailyNeedsWorkingDirectory([string] $CommandLine) {
  if (-not (Test-KolDailyCandidateCommandLine $CommandLine)) { return $false }
  try { $needsLaunch = Get-KolDailyJavaLaunch $CommandLine } catch { return $false }
  if ($needsLaunch.Opaque -or -not $needsLaunch.Jar -or -not (Test-KolDailyKolmafiaJar $needsLaunch.Jar)) { return $false }
+ if ($null -ne (Get-KolDailyLaunchProperty $needsLaunch 'user.dir')) { return $false }
  if ((Get-KolDailyLaunchProperty $needsLaunch 'useCWDasROOT') -ieq 'true') { return $true }
  -not (Get-KolDailyLaunchProperty $needsLaunch 'codex.kol.root') -and -not [IO.Path]::IsPathRooted($needsLaunch.Jar)
 }

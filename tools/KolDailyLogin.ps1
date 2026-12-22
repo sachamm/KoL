@@ -6,6 +6,8 @@
 # names the same root as the canonical D: path. Both are compared with every
 # junction resolved; a network path or an unresolvable root never matches.
 function Test-KolDailyJournalRoot([string] $Saved, [string] $Root) {
+ # Before any normalisation: GetFullPath can look a short name up on a share (pre-review P2).
+ if ((Test-KolDailyNetworkPath $Saved) -or (Test-KolDailyNetworkPath $Root)) { return $false }
  if ([StringComparer]::OrdinalIgnoreCase.Equals([IO.Path]::GetFullPath($Saved).TrimEnd('\','/'), $Root)) { return $true }
  try {
   $savedCanonical = (Resolve-KolDailyCanonicalPath $Saved).TrimEnd('\','/')

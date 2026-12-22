@@ -51,6 +51,10 @@ Assert-Refused { Restore-KolDailyLoginGuard $root } 'A journal naming a differen
 $moved.root = '\\server\share\mafia'
 [IO.File]::WriteAllText($journal, ($moved | ConvertTo-Json -Depth 5))
 Assert-Refused { Restore-KolDailyLoginGuard $root } 'A journal naming a network root is refused without a lookup'
+# The network check comes before GetFullPath (split-review P2): a share path that
+# GetFullPath would reject or look up is refused without reaching it.
+Assert-Login (-not (Test-KolDailyJournalRoot '\\server\share\MAFIA~1\a|b' $root)) 'A network journal root is refused before any normalisation'
+Assert-Login (-not (Test-KolDailyJournalRoot $root '\\server\share\mafia')) 'and so is a network current root'
 $moved.root = $root
 [IO.File]::WriteAllText($journal, ($moved | ConvertTo-Json -Depth 5))
 $null = Restore-KolDailyLoginGuard $root
