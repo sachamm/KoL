@@ -86,7 +86,58 @@ void testProtectedIntegrated() {
 			smmDTTestTurnsPlayed += 1;
 			check(!smmDTCrimboOrderDay() && smmDTDeferredAfter("fx.fishing") == "" && smmDLeaveTurnsNow() == 10,
 				"integrated: without crimboFirst no task moves and the labyrinth leaves garboLeaveTurns");
+			// Split review P2: a labyrinth stop after the move ends the order, but a
+			// task already moved and still pending keeps its turns, for the
+			// labyrinth's reserve and for garbo.
+			smmDSet("smm.daily.crimboFirst", "true");
+			smmDSet(kSmmDCLStopKey, "the labyrinth log could not be written");
+			smmDSet(kSmmDDeferredKey, "fx.fishing");
+			smmDTTestTurnsPlayed += 1;
+			check(!smmDTCrimboOrderDay() && smmDTProtectingDeferred() && smmDLeaveTurnsNow() == 35,
+				"integrated: a task already moved keeps its turns once the order has ended");
+			check(smmDTGarboLeaveFrom(10, smmDTProtectingDeferred(), false, smmDTProtectedTurnsNow()) == 35,
+				"integrated: and garbo without nobarf leaves them");
+			smmDSet(kSmmDDeferredKey, "fx.gone");
+			smmDTTestTurnsPlayed += 1;
+			check(!smmDTProtectingDeferred() && smmDLeaveTurnsNow() == 10, "integrated: a recorded id no task has protects nothing");
 		}
+	} finally {
+		clear(smmDTasks);
+		clear(smmDTaskIndex);
+		foreach k, v in savedTasks smmDTasks[k] = v;
+		foreach k, v in savedIndex smmDTaskIndex[k] = v;
+		smmDTProtectedCache = -1;
+		smmDTTestTurnsPlayed = -1;
+		smmDTTestAdventures = -1;
+		smmDTTestLabyrinthKnown = false;
+		clear(smmDTestProps);
+	}
+}
+
+// A ready grind with no declared need still needs one adventure above
+// garboLeaveTurns to pass the engine's turn gate, so the labyrinth must not
+// spend down to exactly garboLeaveTurns (split review P2).
+void testZeroNeedIntegrated() {
+	SmmDTask [int] savedTasks;
+	int [string] savedIndex;
+	foreach k, v in smmDTasks savedTasks[k] = v;
+	foreach k, v in smmDTaskIndex savedIndex[k] = v;
+	clear(smmDTasks);
+	clear(smmDTaskIndex);
+	try {
+		clear(smmDTestProps);
+		smmDTAdd(3, "fx.zero", "grind without a declared need", "fxReady", "", "fxNoop", "", "turns", "on", "on");
+		smmDTAdd(5, "garbo", "garbo", "fxReady", "", "fxNoop", "", "turns", "on", "on");
+		smmDTAdd(5, "crimbo.labyrinth", "labyrinth", "fxReady", "", "fxNoop", "", "turns", "on", "on");
+		smmDSet("smm.daily.crimboFirst", "true");
+		smmDSet("smm.daily.garboLeaveTurns", "10");
+		smmDSet(kSmmDCTrialKey, "true");
+		smmDTProtectedCache = -1;
+		smmDTTestTurnsPlayed = 0;
+		smmDTTestAdventures = 100;
+		smmDTTestLabyrinthKnown = true;
+		check(smmDTOtherDeferredTurnsNow() == 1 && smmDLeaveTurnsNow() == 11,
+			"integrated: a ready grind with no declared need keeps one adventure above garboLeaveTurns");
 	} finally {
 		clear(smmDTasks);
 		clear(smmDTaskIndex);
@@ -1072,6 +1123,7 @@ void main() {
 	check(!smmDTCrimboOrderDayFrom(true, true, true, "true", "every vein is mined"), "no Crimbo order once the labyrinth stopped for the day");
 	check(smmDHookDeferredAfter == "smmDTDeferredAfter" && smmDHookProtectedTurns == "smmDTDeferredProtectedTurns", "the task table installs the Crimbo order hooks");
 	testProtectedIntegrated();
+	testZeroNeedIntegrated();
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");
