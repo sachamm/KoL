@@ -2,8 +2,9 @@
 // decision the run would take now, printed without acting. It reads only the
 // ...From/...Now readers the tasks themselves use: no adventure, purchase,
 // listing, preference change or map refresh (the cached map is read as it is).
-// Pricegun runs cache-only (smmDDecisions); KoLmafia's mall_price, which the
-// shared valuation readers call, can still search the mall, as a dry run does.
+// Pricegun and Museum lookups run cache-only (smmDDecisions); KoLmafia's
+// mall_price, which the shared valuation readers call, can still search the
+// mall, as a dry run does.
 //
 // Lane B (#392) adds O, X, P(e) and the turn split; their sections say so
 // until then. See docs/daily-script.md, "smmdaily decisions".
@@ -112,6 +113,22 @@ void smmDDecDiet() {
 		+ "; capacity lock " + smmDDecOr(smmDGet(kSmmDCapacityLockKey), "none"));
 }
 
+// Cached-only vapor costs for smmdaily decisions: reads KoLmafia's cached mall
+// price (historical_price) instead of mall_price so neither the mall nor
+// data/mallprices.txt is touched, while smmMuseumCacheOnly keeps unseen Museum
+// rankings unknown (conservative: 0 spare copies).
+float [string] smmDDecVaporCosts(item vapor, item ruby) {
+	float average = smmSpendAveragePrice(vapor);
+	int cap = average > 0 ? smmPriceCap(average) : 0;
+	int live = historical_price(vapor);
+	boolean hasOwned = item_amount(vapor) > 0 && smmMuseumSpareCopies(vapor) > 0;
+	boolean hasRubies = ruby != $item[none] && smmDCSpareGemsAboveReserve(ruby) >= kSmmDCRubiesPerVapor;
+	float dcVal = smmDCRuleValueWithMall(smmDCMarket(vapor), false, live);
+	return smmDCVaporCostsFrom(hasOwned, hasOwned ? smmMuseumOwnedValue(vapor, 1) : 0.0,
+		hasRubies, hasRubies ? smmMuseumOwnedValue(ruby, kSmmDCRubiesPerVapor) : 0.0,
+		dcVal, live, cap);
+}
+
 void smmDDecVapor() {
 	smmDDecHead("Chicken vapor");
 	item vapor = smmDCItem("chicken vapor");
@@ -120,9 +137,11 @@ void smmDDecVapor() {
 	smmDDecLine("crimbo.vapor ready: " + smmDDecOr(smmDCVaporReady(), "yes") + "; used today " + smmDDecYes(smmDCVaporDone())
 		+ "; deferred " + smmDDecOr(smmDGet(kSmmDCVaporDeferredKey), "no") + "; retry done " + smmDDecOr(smmDGet(kSmmDCVaporRetryDoneKey), "no")
 		+ "; attempt " + smmDDecOr(smmDGet(kSmmDCVaporAttemptKey), "none"));
-	float [string] costs = smmDCVaporCosts(vapor, ruby);
+	float [string] costs = smmDDecVaporCosts(vapor, ruby);
+	string uncached = (smmMuseumEnabled() && ((is_displayable(vapor) && !smmMuseumGoal(vapor).known) || (is_displayable(ruby) && !smmMuseumGoal(ruby).known)))
+		? " (Museum rank uncached; treated conservatively)" : "";
 	smmDDecLine("costs (-1 = not available): owned " + costs["owned"].to_int() + ", 10 rubies " + costs["rubies"].to_int() + ", mall " + costs["mall"].to_int()
-		+ " against 5 x " + smmDCEffectiveTurnValue() + " = " + (5 * smmDCEffectiveTurnValue()));
+		+ " against 5 x " + smmDCEffectiveTurnValue() + " = " + (5 * smmDCEffectiveTurnValue()) + uncached);
 }
 
 void smmDDecSpendDown() {
@@ -144,12 +163,13 @@ void smmDDecStore() {
 		if (it == $item[none]) continue;
 		int inShop = shop_amount(it);
 		int spare = smmDCSpareGemsAboveReserve(it);
+		string uncached = (smmMuseumEnabled() && is_displayable(it) && !smmMuseumGoal(it).known) ? " (Museum rank uncached)" : "";
 		int listed = smmDGet("_smm.daily.crimboListed." + it.to_int()).to_int();
 		int list = smmDCListToday(spare, smmDCCap(it, false), listed, inShop);
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		int mall = historical_price(it); // KoLmafia's cached mall price: no mall search (split review P2)
 		string block = price > 0 ? smmDCPriceBlock(price, mall) : "no market price";
-		smmDDecLine(name + ": " + item_amount(it) + " held, " + spare + " spare, " + inShop + " in the shop, " + listed + " listed today"
+		smmDDecLine(name + ": " + item_amount(it) + " held, " + spare + " spare" + uncached + ", " + inShop + " in the shop, " + listed + " listed today"
 			+ " -> list " + list + " at " + (block == "" ? smmMarketAsk(price, mall).to_string() : "nothing (" + block + ")"));
 	}
 	smmDDecLine("store pricing against P(e) and arbitrage: not built yet (lane B, #392)");
@@ -173,15 +193,16 @@ void smmDDecSwitches() {
 		if (t.id.starts_with("crimbo.")) smmDDecLine("task " + t.id + " [" + smmDConfiguredMode(t) + "]");
 }
 
-// Read-only (#401): Pricegun prices come from today's cache only, so the report
-// sends no Pricegun request and spends none of the daily allowance; a Pricegun
-// price that is not cached reads as unavailable. The store section reads
-// KoLmafia's cached mall price (historical_price). The valuation readers shared
-// with the tasks still call KoLmafia's mall_price, which searches the mall when
-// its cache is stale, as a dry run does (split review P2).
+// Read-only (#401, #408): Pricegun prices and Museum rankings come from the
+// local caches only, so the report sends no Pricegun or Museum lookup request,
+// spends none of either daily allowance, and writes neither preferences nor the
+// ranking cache; uncached prices/rankings read as unavailable (conservatively).
+// The store section reads KoLmafia's cached mall price (historical_price). The
+// valuation readers shared with the tasks still call KoLmafia's mall_price,
+// which searches the mall when its cache is stale, as a dry run does (split review P2).
 void smmDDecisionsBody() {
 	print("smmDaily decisions " + smmDEpoch() + ": what the run would decide now; nothing is done", "blue");
-	smmDDecLine("prices: Pricegun context " + smmPricegunContext() + " (cached Pricegun prices only; an uncached one is unavailable."
+	smmDDecLine("prices: Pricegun context " + smmPricegunContext() + " (cached Pricegun prices and Museum rankings only; uncached ones are unavailable."
 		+ " KoLmafia's own mall prices may still be looked up, as in a dry run)");
 	smmDDecDay();
 	smmDDecOrder();
@@ -198,6 +219,10 @@ void smmDDecisionsBody() {
 }
 void smmDDecisions() {
 	string prevTier = smmPricegunSetContext("cacheonly");
+	boolean prevMuseum = smmMuseumSetCacheOnly(true);
 	try { smmDDecisionsBody(); }
-	finally { smmPricegunSetContext(prevTier); }
+	finally {
+		smmMuseumSetCacheOnly(prevMuseum);
+		smmPricegunSetContext(prevTier);
+	}
 }

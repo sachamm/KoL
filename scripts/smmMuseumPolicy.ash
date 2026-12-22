@@ -14,6 +14,13 @@ record SmmMuseumGoal {
 
 SmmMuseumGoal [item] smmMuseumGoals;
 int [item] smmMuseumKeeps;
+boolean smmMuseumCacheOnly = false;
+
+boolean smmMuseumSetCacheOnly(boolean on) {
+    boolean prev = smmMuseumCacheOnly;
+    smmMuseumCacheOnly = on;
+    return prev;
+}
 
 int smmMuseumDisplay(item it) { return display_amount(it); }
 
@@ -42,8 +49,12 @@ SmmMuseumGoal smmMuseumGoal(item it) {
     if (smmMuseumGoals contains it) return smmMuseumGoals[it];
     int [int,string] rankings=smmMuseumCachedCollection(it);
     // The stored ranking is used whatever its age ("dc refresh" renews the oldest).
-    // Only an item never looked up costs a request.
-    if (!isValidTop10List(rankings) && !smmMuseumStored(it)) rankings=smmMuseumLookup(it);
+    // Only an item never looked up costs a request; cache-only callers (smmdaily
+    // decisions) skip the lookup and treat unseen items conservatively as unknown.
+    if (!isValidTop10List(rankings) && !smmMuseumStored(it)) {
+        if (smmMuseumCacheOnly) return goal;
+        rankings=smmMuseumLookup(it);
+    }
     int buffer_size=get_property("smm.IR.museumBuffer")=="" ? 11 : max(1,get_property("smm.IR.museumBuffer").to_int());
     if (get_property("smm.IR.museumBuffer")=="" && get_property("smm.dcOvershootAmount")!="") buffer_size=max(1,get_property("smm.dcOvershootAmount").to_int());
     goal=smmMuseumBounds(rankings,my_name(),buffer_size);
@@ -132,7 +143,7 @@ int smmMuseumHeld(item it) {
     if (goal.known) {
         held=min(held,max(0,goal.first-smmMuseumDisplay(it)));
         // Write only a change: this runs inside the portfolio's candidate loop.
-        if (get_property("smm.IR.museumHold."+it.to_int()).to_int()!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
+        if (!smmMuseumCacheOnly && get_property("smm.IR.museumHold."+it.to_int()).to_int()!=held) set_property("smm.IR.museumHold."+it.to_int(),held);
     }
     return held;
 }

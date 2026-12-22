@@ -1,7 +1,11 @@
-// 'smmdaily decisions' is read-only (#401 P3). Every preference is snapshotted
-// before and after the real command; tests/smmdaily-tests.sh runs this alone
-// in its own KoLmafia and then lists every file written after the marker this
-// writes (data/zz_decisions_ro_marker.txt). Logged out: no game action.
+// 'smmdaily decisions' is read-only (#401 P3, #408 P2). Every preference is
+// snapshotted before and after the real command (plus an unseen-item Museum
+// cache-only check covering the store and vapor paths that r29462's missing
+// Crimbo items do not reach); tests/smmdaily-tests.sh runs this alone in its
+// own KoLmafia and lists every file written after the marker this writes
+// (data/zz_decisions_ro_marker.txt). Logged out: no game action.
+
+import <smmDailyDecisions.ash>
 
 string [string] smmRoSnapshot() {
 	string [string] snap;
@@ -17,6 +21,31 @@ void main() {
 	if (!map_to_file(marker, "zz_decisions_ro_marker.txt")) abort("could not write the marker file");
 	wait(1); // a later write has a later modification time than the marker
 	boolean ran = cli_execute("smmdaily decisions");
+	// Also exercise the Museum cache-only guard on real displayable items known
+	// to r29462 that have no stored Museum ranking: neither the store path nor
+	// the vapor-cost path may trigger smmMuseumLookup or mutate prefs/cache.
+	boolean museumOk = true;
+	string prevTier = smmPricegunSetContext("cacheonly");
+	boolean prevMuseum = smmMuseumSetCacheOnly(true);
+	try {
+		item uncachedA = $item[seal tooth];
+		item uncachedB = $item[helmet turtle];
+		remove smmMuseumGoals[uncachedA];
+		remove smmMuseumGoals[uncachedB];
+		SmmMuseumGoal g = smmMuseumGoal(uncachedA);
+		int spare = smmDCSpareGemsAboveReserve(uncachedA);
+		float [string] costs = smmDDecVaporCosts(uncachedA, uncachedB);
+		if (g.known || spare != 0 || (smmMuseumGoals contains uncachedA) || (smmMuseumGoals contains uncachedB)
+				|| costs["owned"] >= 0 || costs["rubies"] >= 0) {
+			museumOk = false;
+			print("MUSEUM CACHE-ONLY FAILED: known=" + g.known + " spare=" + spare
+				+ " cachedA=" + (smmMuseumGoals contains uncachedA) + " cachedB=" + (smmMuseumGoals contains uncachedB)
+				+ " owned=" + costs["owned"] + " rubies=" + costs["rubies"], "red");
+		}
+	} finally {
+		smmMuseumSetCacheOnly(prevMuseum);
+		smmPricegunSetContext(prevTier);
+	}
 	string [string] after = smmRoSnapshot();
 	int changed = 0;
 	foreach name, value in before {
@@ -24,6 +53,6 @@ void main() {
 		else if (after[name] != value) { changed += 1; print("CHANGED: " + name, "red"); }
 	}
 	foreach name in after if (!(before contains name)) { changed += 1; print("CHANGED: " + name + " was added", "red"); }
-	if (ran && changed == 0) print("PASS smmDailyDecisionsReadOnlyTest: " + count(before) + " preferences unchanged");
-	else print("FAILED smmDailyDecisionsReadOnlyTest: command " + (ran ? "ran" : "failed") + ", " + changed + " preferences changed", "red");
+	if (ran && museumOk && changed == 0) print("PASS smmDailyDecisionsReadOnlyTest: " + count(before) + " preferences unchanged");
+	else print("FAILED smmDailyDecisionsReadOnlyTest: command " + (ran ? "ran" : "failed") + ", museumOk=" + museumOk + ", " + changed + " preferences changed", "red");
 }

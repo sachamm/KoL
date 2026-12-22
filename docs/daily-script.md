@@ -1334,10 +1334,12 @@ whose value still matches what it wrote, preserving external edits.
 **`smmdaily decisions` (1.10).** Read-only report of what the run would decide
 and why; see Commands. The turn-value figures from lane B (#392) and the
 kill-switch list (plan 1.7, PR-A2) show as "not built yet" until they land.
-Pricegun prices come from its cache only (context `cacheonly`, printed first),
-so the report sends no Pricegun request and spends none of the daily
-allowance; an uncached Pricegun price reads as unavailable. The store section
-reads KoLmafia's cached mall price (`historical_price`). The valuation readers
+Pricegun prices and Museum rankings come from their local caches only (Pricegun
+context `cacheonly`, printed first, and `smmMuseumSetCacheOnly(true)`), so the
+report sends no Pricegun or Museum lookup request, spends none of either daily
+allowance, and writes neither preferences nor the ranking cache; an uncached
+Pricegun price or Museum ranking reads as unavailable (conservatively). The store and vapor sections
+read KoLmafia's cached mall price (`historical_price`). The valuation readers
 it shares with the tasks still call KoLmafia's `mall_price`, which searches the
 mall when its cache is stale, as a dry run does.
 `tests/ash/smmDailyDecisionsReadOnlyTest.ash` runs the real command alone in
