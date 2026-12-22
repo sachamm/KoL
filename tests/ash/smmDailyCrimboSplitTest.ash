@@ -5,9 +5,12 @@ int failures;
 void check(boolean ok, string why) { checks++; if (!ok) { failures++; print("FAIL: " + why); } }
 boolean near(float a, float b) { return a - b < 0.5 && b - a < 0.5; }
 boolean nearRate(float a, float b) { return a - b < 0.001 && b - a < 0.001; }
-
+float [int] gPV; boolean [int] gPG; float [int] gVV; float [int] gRV; int [int] gRC; float [int] gBI;
+void runJM(SmmDCLPile [int] p, string [int] v, float [string] a, int [string] n, float [string] r, SmmDCLRoomCand [int] rc, int [string] pr, int oc, float oref, boolean sw) {
+	clear(gPV); clear(gPG); clear(gVV); clear(gRV); clear(gRC); clear(gBI);
+	smmDCLJointMuseumAllocateFrom(p, v, a, n, r, rc, pr, true, 0.0, oc, gPV, gPG, gVV, gRV, gRC, gBI, oref, sw);
+}
 void main() {
-	// Turn split definitions
 	float [int] v4;
 	v4[0] = 50000; v4[1] = 6000; v4[2] = 4000; v4[3] = 3000;
 	SmmDCSplit noAccess = smmDCSTurnSplitFrom(v4, 4, 4500, 40000, 120000);
@@ -19,7 +22,7 @@ void main() {
 	check(access.k == 2, "access k=2");
 	check(near(access.outside, 6000), "access O=6k");
 	check(near(access.objective, 105000), "access obj=105k");
-	check(smmDCSTicketFrom(true, false, 120000) == 0 && smmDCSTicketFrom(false, false, 120000) == 120000, "ticket access");
+	check(smmDCSTicketFrom(true, false, 120000) == 0 && smmDCSTicketFrom(false, false, 120000) == 120000 && smmDCSTicketFrom(false, false, 0) > 100000000.0, "ticket access");
 	float [int] v4r;
 	v4r[0] = 3000; v4r[1] = 50000; v4r[2] = 4000; v4r[3] = 6000;
 	check(smmDCSTurnSplitFrom(v4r, 4, 4500, 40000, 0).k == 2, "unsorted split");
@@ -38,8 +41,6 @@ void main() {
 	check(!smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "labyrinth", spS, 0, 0, 0), "e"))
 		&& smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "final", spS, 0, 0, 0), "e"))
 		&& smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "finish", spS, 0, 0, 0), "e")), "labyrinth re-solves after final/finish");
-
-	// O and X
 	float [int] v3;
 	v3[0] = 50000; v3[1] = 20000; v3[2] = 6000;
 	SmmDCSplit all3 = smmDCSTurnSplitFrom(v3, 5, 4500, 0, 0);
@@ -51,24 +52,21 @@ void main() {
 	check(near(smmDCSExtraValueFrom(v4, 4, 4500, 40000, 0, 5), 4500), "X5 access=4.5k");
 	check(near(smmDCSExtraValueFrom(v3, 0, 4500, 0, 0, 5), (50000 + 20000 + 6000 + 2 * 4500) / 5.0), "X5 T=0");
 	check(smmDCSExtraValueFrom(v3, 2, 0, 0, 0, 0) >= 0, "X>=0 step0");
-
-	// T, extras, barf baseline
 	check(smmDCSTurnsFrom(120, 30, 10, true) == 80 && smmDCSTurnsFrom(20, 30, 10, true) == 0 && smmDCSTurnsFrom(120, 30, 10, false) == 0, "T sober");
 	check(smmDCSExtrasFrom(40000, true, true, 0, 0) == 40000, "extras after nobarf");
 	check(smmDCSExtrasFrom(40000, true, true, 0, 25) == 0, "extras 0 after paid garbo");
 	check(smmDCSExtrasFrom(40000, false, false, 0, 0) == 0, "extras 0 no garbo.final");
 	check(smmDCSExtrasFrom(40000, true, false, 0, 99) == 40000, "extras no base");
-	check(smmDTGarboHasNoBarf("nobarf") && smmDTGarboHasNoBarf("ascend NOBARF") && !smmDTGarboHasNoBarf("ascend"), "garboHasNoBarf");
+	check(smmDTGarboHasNoBarf("nobarf") && smmDTGarboHasNoBarf("ascend NOBARF") && !smmDTGarboHasNoBarf("ascend")
+		&& smmDCSOutsideVoaFrom(4500, false) == 0.0 && smmDCSOutsideVoaFrom(4500, true) == 4500.0, "nobarf outside voa=0");
+	check(smmDCSGarboStopFrom(10, 5) == 15 && smmDCSTurnsFrom(30, 10, 5, true) == 15
+		&& smmDTGarboFinalCommand("garbo", smmDCSGarboStopFrom(10, 5), "", true) == "garbo -15 nodiet", "garbo.final preserves protected stop");
 	string wb = smmDCSWorkerBaseBeforeBarfFrom("", "e:1:1", 0);
 	check(wb == "e:1:1|0" && smmDCSWorkerBaseBeforeBarfFrom(wb, "e:1:1", 50) == "e:1:1|0"
 		&& smmDCSWorkerBaseBeforeBarfFrom(wb, "e:2:1", 5) == "e:2:1|5", "workerBase before barf");
 	check(smmDCSExtrasFrom(40000, true, true, 0, 40) == 0 && smmDCSExtrasFrom(40000, true, true, 0, 0) == 40000, "crimboFirst=false paid garbo clears extras");
-
-	// 2.6 stop & budget
 	check(smmDCSLabyrinthStopFrom(100, 20, 30) == 70 && smmDCSLabyrinthStopFrom(100, 20, 80) == 20 && smmDCSLabyrinthStopFrom(100, 20, 500) == 20, "labStop");
 	check(smmDCSBudgetLeftFrom(30, 5, 5) == 30 && smmDCSBudgetLeftFrom(30, 5, 25) == 10 && smmDCSBudgetLeftFrom(30, 5, 50) == 0, "budgetLeft");
-
-	// 2.5 floor & crimboStopValue
 	check(smmDCSFloorFrom(false, true, 3000, "", 5175, 4500) == 5175, "floor off");
 	check(smmDCSFloorFrom(true, true, 3000, "", 5175, 4500) == 3000, "floor O");
 	check(smmDCSFloorFrom(true, false, 0, "", 5175, 4500) == 4500, "floor unsolved");
@@ -77,8 +75,6 @@ void main() {
 	check(smmDCSFloorFrom(true, true, 3000, "abc", 5175, 4500) == 3000, "floor non-int");
 	check(near(smmDCSTargetFloorFrom(true, false, 4500, 4500, ""), 0.01) && near(smmDCSTargetFloorFrom(true, false, 4500, 4500, "3000"), 3000)
 		&& near(smmDCSTargetFloorFrom(true, true, 6000, 4500, ""), 4500) && near(smmDCSTargetFloorFrom(false, false, 5175, 5175, ""), 5175), "targetFloor");
-
-	// Stored split
 	SmmDCSplit fmt = smmDCSTurnSplitFrom(v4, 4, 4500, 40000, 0);
 	string raw = smmDCSFormatSplit("20261221:1:1", "labyrinth", fmt, 4500, 4500, 7);
 	SmmDCSplitState st = smmDCSParseSplitFrom(raw, "20261221:1:1");
@@ -91,8 +87,6 @@ void main() {
 	check(fracS.k == 2 && fracSt.ok && 6000.8 >= fracFloor && ceil(fracFloor) <= 6000.8, "frac O");
 	check(!smmDCSParseSplitFrom("20261221:1:1|labyrinth|4|9|1|1|1|1|1|1|1", "20261221:1:1").ok, "k>T");
 	check(!smmDCSParseSplitFrom("garbage", "20261221:1:1").ok && !smmDCSParseSplitFrom("", "20261221:1:1").ok, "bad split");
-
-	// P(e) part (a)
 	check(smmDCSGemHaircutFrom(0, 10, 0.10, 0.30) == 0 && smmDCSGemHaircutFrom(10, 10, 0.10, 0.30) == 0, "hc 0");
 	check(near(smmDCSGemHaircutFrom(20, 10, 0.10, 0.30) * 100, 10), "hc 10%");
 	check(near(smmDCSGemHaircutFrom(100, 10, 0.10, 0.30) * 100, 30), "hc cap 30%");
@@ -115,13 +109,9 @@ void main() {
 	check(near(smmDCSGemAskFrom(2500, 2221, 2400, 0), 2221), "ask min");
 	check(near(smmDCSGemAskFrom(0, 2221, 0, 0.10), 1998.9), "ask haircut");
 	check(smmDCSGemAskFrom(0, 0, 0, 0) == 0, "ask 0");
-
-	// P(e) part (c)
 	check(smmDCSGemShadowPriceFrom(1500, 41, 2221) == 2221 && smmDCSGemShadowPriceFrom(1500, 0, 2221) == 1500, "shadow P(e)");
 	check(near(smmDCSGemBatchValueFrom(700, 41, 2221, 1500), 41 * 2221 + 659 * 1500.0), "batch giant");
 	check(near(smmDCSGemBatchValueFrom(4, 0, 2221, 1500), 6000) && near(smmDCSGemBatchValueFrom(4, 10, 1000, 1500), 6000), "batch no prem");
-
-	// 2.4 veins & ranking
 	string [int] veinElems;
 	veinElems[0] = "sleaze"; veinElems[1] = "physical"; veinElems[2] = "physical"; veinElems[3] = ""; veinElems[4] = "stench";
 	float [string] ask; ask["sleaze"] = 375; ask["physical"] = 2221; ask["stench"] = 1300;
@@ -137,7 +127,6 @@ void main() {
 	check(count(rankedVeins) == 4 && rankedVeins[0] == "b" && rankedVeins[1] == "c" && rankedVeins[2] == "e" && rankedVeins[3] == "manual", "rankVeins keepUnk");
 	string [int] splitVeins = smmDCSRankVeinsFrom(veinPos, vv, 4500, false);
 	check(count(splitVeins) == 3 && splitVeins[2] == "e", "rankVeins dropUnk");
-
 	float [int] pv; boolean [int] pg;
 	pv[0] = 900000; pg[0] = true; pv[1] = 800000; pg[1] = true; pv[2] = 12000; pg[2] = false;
 	float [int] rv; int [int] rc; rv[0] = 5000; rc[0] = 3;
@@ -161,7 +150,6 @@ void main() {
 	float [int] ovAt = smmDCSRankedAtLeastFrom(ov, smmDCSExplicitMinFrom("10000"));
 	check(count(ovAt) == 1 && near(smmDCSExtraValueFrom(ovAt, 1, 4500, 0, 0, 5), 4500), "explicitMin X5");
 	check(count(smmDCSRankedAtLeastFrom(ov, smmDCSExplicitMinFrom(""))) == 6 && smmDCSExplicitMinFrom("x") == 0, "explicitMin blank");
-
 	SmmDCLPile [int] piles;
 	piles[0] = new SmmDCLPile("10,10", "physical", 100.0, false, 0.0, 11.0);
 	piles[1] = new SmmDCLPile("50,50", "physical", 70.0, true, 0.0, 700.0);
@@ -172,12 +160,8 @@ void main() {
 	SmmDCLPile [int] shadow = smmDCLPilesAtShadowPriceFrom(piles, pAsk, pNeed, pRepl);
 	check(shadow[0].giant && near(shadow[0].value, 41 * 2221 + 659 * 1500.0), "shadow giant");
 	check(near(shadow[1].value, 11 * 1500.0) && near(shadow[2].value, 17 * 400.0), "shadow rest");
-
-	// 2.5 vapor X5
 	check(near(smmDCLVaporNext5From(true, true, 4500, 99999), 22500) && near(smmDCLVaporNext5From(false, true, 4500, 99999), 99999)
 		&& near(smmDCLVaporNext5From(true, false, 4500, 99999), 99999), "vaporNext5");
-
-	// 2.1 potion test
 	check(smmDCSResistPotion("sleaze") == "sinful perfume" && smmDCSResistPotion("stench") == "ultraconcentrated patchouli oil"
 		&& smmDCSResistPotion("spooky") == "twice-burned ashes" && smmDCSResistPotion("hot") == "ice cube from Hell"
 		&& smmDCSResistPotion("cold") == "charred bunting" && smmDCSResistPotion("physical") == "", "potions");
@@ -206,8 +190,6 @@ void main() {
 	many["c"] = new SmmDCSUnknownSeen("cold", 2, "2026-12-21", 0, "");
 	smmDCSPruneUnknownSeenFrom(many, "2026-12-21", 2);
 	check(count(many) == 2 && !(many contains "a") && (many contains "c"), "prune oldest");
-
-	// 3.1 & 3.4
 	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 35, 12) == "10001:10000:3:12", "storeEntry ok");
 	check(smmDCSDietStoreEntryFrom(10001, 10, 3500.0, 29997, 35, 0) == "", "storeEntry mall cheaper");
 	check(smmDCSDietStoreEntryFrom(10001, 10, 1000.0, 29997, 9, 0) == "", "storeEntry <10");
@@ -215,8 +197,6 @@ void main() {
 	check(smmDCSDietStoreEntryFrom(10001, 10, 0.0, 29997, 50, 0) == "", "storeEntry unpriced");
 	check(smmDCSGemsForMarketFrom(25, true, true, 10) == 15 && smmDCSGemsForMarketFrom(8, true, true, 10) == 0
 		&& smmDCSGemsForMarketFrom(25, true, false, 10) == 25 && smmDCSGemsForMarketFrom(25, false, true, 10) == 25, "vapor rubies hold");
-
-	// Review regressions
 	check(smmDCSDietStoreEntryFrom(10001, 5, 1000.0, 29997, 35, 0) == "", "only 10-gem");
 	float [int] tieRanked; tieRanked[0] = 50000; tieRanked[1] = 9000.4; tieRanked[2] = 9000;
 	check(smmDCSTiesFrom(tieRanked, 2, 9000.4) == 1 && smmDCSTiesFrom(tieRanked, 3, 9000) == 2, "tiesFrom");
@@ -240,7 +220,6 @@ void main() {
 	check(prog[0] == 2 && prog[1] == 1 && prog[2] == 47, "potionProg");
 	prog = smmDCSPotionProgressFrom("started");
 	check(prog[0] == 0 && prog[1] == 0 && prog[2] == 0, "potionProg bare");
-
 	float [string] hc; hc["hot"] = 0.3; hc["cold"] = 0.0; hc["sleaze"] = 0.125;
 	float qh = smmDCSGemHaircutFrom(10, 6, 0.10, 0.30);
 	hc["spooky"] = qh;
@@ -250,7 +229,6 @@ void main() {
 		&& hcBack["spooky"] == qh
 		&& smmDCSGemAskFrom(1500, 1500, 1500, qh) * 4.0 == smmDCSGemAskFrom(1500, 1500, 1500, hcBack["spooky"]) * 4.0, "haircuts exact");
 	check(count(smmDCSParseHaircutsFrom(hcRaw, "e:1:1|final|9")) == 0, "haircuts new solve");
-
 	float [int] pCands; pCands[0] = 10000; pCands[1] = 9500;
 	float [int] pOther; pOther[0] = 50000;
 	check(smmDCSPotionAdmitCountFrom(pCands, pOther, 3, 1, 9000, 1, 0) == 0, "admit room");
@@ -263,7 +241,6 @@ void main() {
 	check(smmDCSPotionShouldFinishFrom(1, 0, 0, 0), "finish exhausted");
 	check(!smmDCSPotionShouldFinishFrom(1, 0, 2, 0), "pause 0 budget");
 	check(!smmDCSPotionShouldFinishFrom(0, 0, 2, 0), "finish 0 rev");
-
 	SmmDCSUnknownSeen [string] baseSeen;
 	smmDCSNoteShortFrom(baseSeen, "4,5", "hot", "20261221", 80, 50, 40, 45);
 	check(smmDCSSeenShortNeedFrom(baseSeen["4,5"].status) == 50 && smmDCSSeenShortHasBaseFrom(baseSeen["4,5"].status)
@@ -285,82 +262,68 @@ void main() {
 	check(count(tried) == 2 && tried["3,4"].have == 51 && tried["3,4"].outcome == "unknown" && tried["5,6"].outcome == "collected", "potionTried");
 	int [int] triedP = smmDCSPotionProgressFromTried(tried);
 	check(triedP[0] == 2 && triedP[1] == 1 && triedP[2] == 51, "progressFromTried");
-
 	string [int] zpVeins; zpVeins[0] = "hot";
 	float [string] zpAsk; zpAsk["hot"] = 0.0; int [string] zpNeed; float [string] zpRepl;
 	float [int] zpVals = smmDCSVeinValuesFrom(zpVeins, zpAsk, zpNeed, zpRepl);
 	float [int] zpEmptyP; boolean [int] zpEmptyG; float [int] zpEmptyR; int [int] zpEmptyC;
 	float [int] zpRanked = smmDCSRankedFrom(zpEmptyP, zpEmptyG, zpVals, zpEmptyR, zpEmptyC, 5, 5);
 	check(zpVals[0] < 0.0 && count(zpRanked) == 0 && smmDCSTurnSplitFrom(zpRanked, 4, 4500, 40000, 120000).k == 0, "unpriced vein");
-
-	// Joint Museum allocation
 	SmmDCLPile [int] rmEmptyP; string [int] noVeinsRm; float [string] noAskRm; float [string] noReplRm;
 	int [string] rmInitNeed; rmInitNeed["hot"] = 4;
 	SmmDCLRoomCand [int] rCands;
 	rCands[0] = new SmmDCLRoomCand("hall", "cold", 6000.0, 1.0, 500.0, 500.0);
 	rCands[1] = new SmmDCLRoomCand("hall", "hot", 5000.0, 1.0, 1000.0, 3000.0);
 	int [string] rPlaceRem; rPlaceRem["hall"] = 5;
-	float [int] rAllocPV; boolean [int] rAllocPG; float [int] rAllocVV; float [int] rAllocVals; int [int] rAllocCaps;
-	smmDCLJointMuseumAllocateFrom(rmEmptyP, noVeinsRm, noAskRm, rmInitNeed, noReplRm, rCands, rPlaceRem, true, 0.0, -1, rAllocPV, rAllocPG, rAllocVV, rAllocVals, rAllocCaps);
-	check(count(rAllocVals) == 2 && near(rAllocVals[0], 7000.0) && rAllocCaps[0] == 4 && near(rAllocVals[1], 6000.0) && rAllocCaps[1] == 1, "joint room switch");
+	runJM(rmEmptyP, noVeinsRm, noAskRm, rmInitNeed, noReplRm, rCands, rPlaceRem, -1, 0.0, true);
+	check(count(gRV) == 2 && near(gRV[0], 7000.0) && gRC[0] == 4 && near(gRV[1], 6000.0) && gRC[1] == 1, "joint room switch");
 	SmmDCLRoomCand [int] rFracCands; rFracCands[0] = new SmmDCLRoomCand("hall", "hot", 4000.0, 3 * 0.49 / 3.0, 1000.0, 5000.0);
 	int [string] rFracRem; rFracRem["hall"] = 10; int [string] rFracNeed; rFracNeed["hot"] = 3;
-	float [int] rFracPV; boolean [int] rFracPG; float [int] rFracVV; float [int] rFracVals; int [int] rFracCaps;
-	smmDCLJointMuseumAllocateFrom(rmEmptyP, noVeinsRm, noAskRm, rFracNeed, noReplRm, rFracCands, rFracRem, true, 0.0, -1, rFracPV, rFracPG, rFracVV, rFracVals, rFracCaps);
-	check(count(rFracVals) == 3 && rFracCaps[0] == 6 && near(rFracVals[0], 4000.0 + 0.49 * 4000.0)
-		&& rFracCaps[1] == 1 && near(rFracVals[1], 4000.0 + (3.0 - 6 * 0.49) * 4000.0)
-		&& rFracCaps[2] == 3 && near(rFracVals[2], 4000.0), "joint frac 0.49");
-	SmmDCLPile [int] jmNoPiles; string [int] jmVeins; jmVeins[0] = "hot";
+	runJM(rmEmptyP, noVeinsRm, noAskRm, rFracNeed, noReplRm, rFracCands, rFracRem, -1, 0.0, true);
+	check(count(gRV) == 3 && gRC[0] == 6 && near(gRV[0], 4000.0 + 0.49 * 4000.0) && gRC[1] == 1 && near(gRV[1], 4000.0 + (3.0 - 6 * 0.49) * 4000.0) && gRC[2] == 3 && near(gRV[2], 4000.0), "joint frac 0.49");
+	string [int] jmVeins; jmVeins[0] = "hot";
 	float [string] jmAsk; jmAsk["hot"] = 700.0; int [string] jmNeed; jmNeed["hot"] = 4; float [string] jmRepl; jmRepl["hot"] = 1000.0;
 	SmmDCLRoomCand [int] jmRooms; jmRooms[0] = new SmmDCLRoomCand("hall", "hot", 4500.0, 0.49, 700.0, 1000.0);
 	int [string] jmPlaceRem; jmPlaceRem["hall"] = 1;
-	float [int] jmPV; boolean [int] jmPG; float [int] jmVV; float [int] jmRV; int [int] jmRC;
-	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, jmAsk, jmNeed, jmRepl, jmRooms, jmPlaceRem, true, 0.0, -1, jmPV, jmPG, jmVV, jmRV, jmRC);
-	float [int] jmRanked = smmDCSRankedFrom(jmPV, jmPG, jmVV, jmRV, jmRC, 2, 2);
-	check(count(jmRV) == 1 && near(jmRV[0], 4647.0) && count(jmVV) == 1 && near(jmVV[0], 2800.0 + 3.51 * 300.0)
-		&& smmDCSTurnSplitFrom(jmRanked, 1, 4600.0, 0.0, 0.0).k == 1, "joint room>vein");
+	runJM(rmEmptyP, jmVeins, jmAsk, jmNeed, jmRepl, jmRooms, jmPlaceRem, -1, 0.0, true);
+	check(count(gRV) == 1 && near(gRV[0], 4647.0) && count(gVV) == 1 && near(gVV[0], 2800.0 + 3.51 * 300.0)
+		&& smmDCSTurnSplitFrom(smmDCSRankedFrom(gPV, gPG, gVV, gRV, gRC, 2, 2), 1, 4600.0, 0.0, 0.0).k == 1, "joint room>vein");
 	SmmDCLPile [int] ocPiles; ocPiles[0] = new SmmDCLPile("3,3", "hot", 5, false, 0, 4);
-	float [int] ocPV; boolean [int] ocPG; float [int] ocVV; float [int] ocRV; int [int] ocRC;
-	smmDCLJointMuseumAllocateFrom(ocPiles, jmVeins, jmAsk, jmNeed, jmRepl, jmRooms, jmPlaceRem, true, 0.0, 0, ocPV, ocPG, ocVV, ocRV, ocRC);
-	check(count(ocPV) == 1 && near(ocPV[0], 4000.0) && count(ocRV) == 0 && ocVV[0] < 0.0
-		&& smmDCSTurnSplitFrom(smmDCSRankedFrom(ocPV, ocPG, ocVV, ocRV, ocRC, 2, 0), 1, 3900.0, 0.0, 0.0).k == 1, "joint otherCap=0");
+	runJM(ocPiles, jmVeins, jmAsk, jmNeed, jmRepl, jmRooms, jmPlaceRem, 0, 0.0, true);
+	check(count(gPV) == 1 && near(gPV[0], 4000.0) && count(gRV) == 0 && gVV[0] < 0.0
+		&& smmDCSTurnSplitFrom(smmDCSRankedFrom(gPV, gPG, gVV, gRV, gRC, 2, 0), 1, 3900.0, 0.0, 0.0).k == 1, "joint otherCap=0");
 	float [string] rtRepl; rtRepl["hot"] = 1150.0;
 	SmmDCLRoomCand [int] rtRooms; rtRooms[0] = new SmmDCLRoomCand("hall", "hot", 4500.0, 0.49, 700.0, 1150.0);
-	float [int] rtPV; boolean [int] rtPG; float [int] rtVV; float [int] rtRV; int [int] rtRC;
-	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, jmAsk, jmNeed, rtRepl, rtRooms, jmPlaceRem, true, 0.0, 1, rtPV, rtPG, rtVV, rtRV, rtRC);
-	check(count(rtRV) == 1 && near(rtRV[0], 4720.5) && rtVV[0] < 0.0, "joint otherCap=1");
-	// Shared place cap + competing vein
+	runJM(rmEmptyP, jmVeins, jmAsk, jmNeed, rtRepl, rtRooms, jmPlaceRem, 1, 0.0, true);
+	check(count(gRV) == 1 && near(gRV[0], 4720.5) && gVV[0] < 0.0, "joint otherCap=1");
 	float [string] spAsk; spAsk["hot"] = 1000.0; int [string] spNeed; spNeed["hot"] = 1; float [string] spRepl; spRepl["hot"] = 2000.0;
-	SmmDCLRoomCand [int] spRooms;
-	spRooms[0] = new SmmDCLRoomCand("hall", "hot", 4600.0, 0.49, 1000.0, 2000.0);
-	spRooms[1] = new SmmDCLRoomCand("hall", "cold", 4950.0, 0.0, 0.0, 0.0);
-	float [int] spPV; boolean [int] spPG; float [int] spVV; float [int] spRV; int [int] spRC; float [int] spByIdx;
-	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, spAsk, spNeed, spRepl, spRooms, jmPlaceRem, true, 0.0, 2, spPV, spPG, spVV, spRV, spRC, spByIdx, 4700.0, true);
-	float [int] spRSw = smmDCSRankedFrom(spPV, spPG, spVV, spRV, spRC, 6, 2);
-	float [int] nsPV; boolean [int] nsPG; float [int] nsVV; float [int] nsRV; int [int] nsRC; float [int] nsByIdx;
-	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, spAsk, spNeed, spRepl, spRooms, jmPlaceRem, true, 0.0, 2, nsPV, nsPG, nsVV, nsRV, nsRC, nsByIdx, 4700.0, false);
-	float [int] spRNo = smmDCSRankedFrom(nsPV, nsPG, nsVV, nsRV, nsRC, 6, 2);
+	SmmDCLRoomCand [int] spRooms; spRooms[0] = new SmmDCLRoomCand("hall", "hot", 4600.0, 0.49, 1000.0, 2000.0); spRooms[1] = new SmmDCLRoomCand("hall", "cold", 4950.0, 0.0, 0.0, 0.0);
+	runJM(rmEmptyP, jmVeins, spAsk, spNeed, spRepl, spRooms, jmPlaceRem, 2, 4700.0, true);
+	float spV0 = gVV[0]; int spRCn = count(gRV); float spR0 = gRV[0];
+	float [int] spRSw = smmDCSRankedFrom(gPV, gPG, gVV, gRV, gRC, 6, 2);
+	runJM(rmEmptyP, jmVeins, spAsk, spNeed, spRepl, spRooms, jmPlaceRem, 2, 4700.0, false);
+	float [int] spRNo = smmDCSRankedFrom(gPV, gPG, gVV, gRV, gRC, 6, 2);
 	SmmDCSplit spSplit = smmDCSBestSplitPairFrom(spRNo, spRSw, 2, 4700.0, 0.0, 0.0);
 	SmmDCSplit spSplit1 = smmDCSBestSplitPairFrom(spRNo, spRSw, 1, 4700.0, 350.0, 0.0);
-	check(near(spVV[0], 5000.0) && count(spRV) == 1 && near(spRV[0], 4950.0) && spSplit.k == 2 && near(spSplit.objective, 9950.0)
-		&& spSplit1.k == 1 && near(spSplit1.objective, 5090.0), "joint shared-place 2-turn 9950 & 1-turn 5090");
+	check(near(spV0, 5000.0) && spRCn == 1 && near(spR0, 4950.0) && spSplit.k == 2 && near(spSplit.objective, 9950.0) && spSplit1.k == 1 && near(spSplit1.objective, 5090.0), "joint swap 9950 & 1-turn 5090");
+	spRooms[2] = new SmmDCLRoomCand("vault", "cold", 4990.0, 0.0, 0.0, 0.0);
+	int [string] sp2Rem; sp2Rem["hall"] = 1; sp2Rem["vault"] = 1;
+	runJM(rmEmptyP, jmVeins, spAsk, spNeed, spRepl, spRooms, sp2Rem, 2, 4700.0, true);
+	float [int] s2R = smmDCSRankedFrom(gPV, gPG, gVV, gRV, gRC, 6, 2);
+	runJM(rmEmptyP, jmVeins, spAsk, spNeed, spRepl, spRooms, sp2Rem, 2, 4700.0, false);
+	SmmDCSplit sp2Best = smmDCSBestSplitPairFrom(smmDCSRankedFrom(gPV, gPG, gVV, gRV, gRC, 6, 2), s2R, 2, 4700.0, 0.0, 0.0);
+	check(sp2Best.k == 2 && near(sp2Best.objective, 10080.0) && near(gRV[0], 5090.0) && near(gRV[1], 4990.0), "joint ind-room 10080 noSwap");
 	SmmDCLPile [int] unpP; unpP[0] = new SmmDCLPile("7,7", "hot", 5, false, 0, 10);
 	float [string] zeroAsk; zeroAsk["hot"] = 0.0; int [string] zeroNeed; float [string] zeroRepl;
 	SmmDCLPile [int] unpShadow = smmDCLPilesAtShadowPriceFrom(unpP, zeroAsk, zeroNeed, zeroRepl);
-	float [int] unpPV; boolean [int] unpPG; float [int] unpVV; float [int] unpRV; int [int] unpRC;
-	SmmDCLRoomCand [int] noRCands; int [string] noPRem; string [int] noJVeins;
-	smmDCLJointMuseumAllocateFrom(unpP, noJVeins, zeroAsk, zeroNeed, zeroRepl, noRCands, noPRem, true, 0.0, -1, unpPV, unpPG, unpVV, unpRV, unpRC);
-	check(unpShadow[0].value < 0.0 && count(unpPV) == 0
-		&& smmDCSTurnSplitFrom(smmDCSRankedAtLeastFrom(smmDCSRankedFrom(unpPV, unpPG, unpVV, unpRV, unpRC, 5, 5), 0.0), 1, 4500.0, 40000.0, 120000.0).k == 0, "unpriced pile");
+	SmmDCLRoomCand [int] noRCands; int [string] noPRem;
+	runJM(unpP, noVeinsRm, zeroAsk, zeroNeed, zeroRepl, noRCands, noPRem, -1, 0.0, true);
+	check(unpShadow[0].value < 0.0 && count(gPV) == 0 && smmDCSTurnSplitFrom(smmDCSRankedAtLeastFrom(smmDCSRankedFrom(gPV, gPG, gVV, gRV, gRC, 5, 5), 0.0), 1, 4500.0, 40000.0, 120000.0).k == 0, "unpriced pile");
 	float [int] pt3Vals; pt3Vals[0] = 9000; pt3Vals[1] = 8000; pt3Vals[2] = 7000; float [int] ptNoOther;
 	int ptAdmit1 = smmDCSPotionAdmitCountFrom(pt3Vals, ptNoOther, 3, 1, 5000, -1, 0);
-	check(ptAdmit1 == 1 && !smmDCSPotionShouldFinishFrom(1, 0, count(pt3Vals) - ptAdmit1, 0)
-		&& smmDCSPotionShouldFinishFrom(1, 1, count(pt3Vals) - ptAdmit1, 0), "potion 1-turn resume");
-	SmmDCLPile [int] jpIn;
-	jpIn[0] = new SmmDCLPile("1,1", "hot", 5, false, 0, 4);
-	jpIn[1] = new SmmDCLPile("2,2", "cold", 5, false, 0, 9);
+	check(ptAdmit1 == 1 && !smmDCSPotionShouldFinishFrom(1, 0, count(pt3Vals) - ptAdmit1, 0) && smmDCSPotionShouldFinishFrom(1, 1, count(pt3Vals) - ptAdmit1, 0), "potion 1-turn resume");
+	SmmDCLPile [int] jpIn; jpIn[0] = new SmmDCLPile("1,1", "hot", 5, false, 0, 4); jpIn[1] = new SmmDCLPile("2,2", "cold", 5, false, 0, 9);
 	float [string] jpAsk; jpAsk["hot"] = 700.0; jpAsk["cold"] = 500.0;
-	SmmDCLPile [int] jpOut = smmDCLJointPilesFrom(jpIn, noJVeins, jpAsk, jmNeed, rtRepl, rtRooms, jmPlaceRem, true, 1);
+	SmmDCLPile [int] jpOut = smmDCLJointPilesFrom(jpIn, noVeinsRm, jpAsk, jmNeed, rtRepl, rtRooms, jmPlaceRem, true, 1, true);
 	check(count(jpOut) == 2 && jpOut[0].pos == "2,2" && near(jpOut[0].value, 4500.0)
 		&& jpOut[1].pos == "1,1" && near(jpOut[1].value, 4379.5), "joint runtime piles");
 	float [int] unsortTies; unsortTies[0] = 5000; unsortTies[1] = 20000; unsortTies[2] = 5000;
@@ -371,8 +334,6 @@ void main() {
 	reSeen["9,9"].status = "neg";
 	smmDCSNoteUnknownFrom(reSeen, "9,9", "hot", "20261221", 40);
 	check(reSeen["9,9"].element == "hot" && reSeen["9,9"].days == 1 && reSeen["9,9"].status == "", "reSeen elem change");
-
-	// Kill switches
 	check(smmDCSwitchOnFrom("true") && !smmDCSwitchOnFrom("") && !smmDCSwitchOnFrom("True") && !smmDCSwitchOnFrom("false"), "switchOn");
 	smmDTestMode = true;
 	clear(smmDTestProps);
@@ -389,7 +350,6 @@ void main() {
 	check(smmDCHoldVaporRubies(), "vapor rubies on");
 	clear(smmDTestProps);
 	smmDTestMode = false;
-
 	if (failures == 0) print("PASS smmDailyCrimboSplitTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboSplitTest: " + failures + " of " + checks);
 }

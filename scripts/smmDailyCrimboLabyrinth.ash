@@ -1006,6 +1006,7 @@ boolean smmDCLSwitch(string name) { return smmDCSwitchOnFrom(smmDGet("smm.daily.
 boolean smmDCLSplitOn() { return smmDCLSwitch(kSmmDCSwitchTurnSplit); }
 
 string kSmmDCLSplitKey = "_smm.daily.crimboSplit";
+string kSmmDCLSplitSwapKey = "_smm.daily.crimboSplitSwap";
 string kSmmDCLSplitWorkerBaseKey = "_smm.daily.crimboSplitWorkerBase";
 
 SmmDCSplitState smmDCLSplitStateNow() { return smmDCSParseSplitFrom(smmDGet(kSmmDCLSplitKey), smmDEpoch()); }
@@ -1235,8 +1236,13 @@ int smmDCLPileSpent() { return smmDGet(kSmmDCLPileSpentKey).to_int(); }
 // Cached for the run (a full map scan, smmDCLPileTurnsCache): -1 until
 // counted; reset when the map is refreshed, one less for each pile visited.
 float smmDCLOutsideRefNow() {
+	if (smmDCSHasNoBarfFrom(smmDSetting("garboArgs"))) return 0.0;
 	return (get_property("stenchAirportAlways") == "true" || get_property("_stenchAirportToday") == "true")
 		? smmDCEffectiveTurnValue().to_float() : 0.0;
+}
+boolean smmDCLSplitSwapNow() {
+	string id = smmDCLSplitIdNow();
+	return id != "" && smmDGet(kSmmDCLSplitSwapKey) == id + "|1";
 }
 float smmDCLTargetFloorNow() {
 	boolean dinsey = get_property("stenchAirportAlways") == "true" || get_property("_stenchAirportToday") == "true";
@@ -3298,9 +3304,9 @@ void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElem
 }
 SmmDCLPile [int] smmDCLJointPilesFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask,
 		int [string] elemNeedIn, float [string] repl, SmmDCLRoomCand [int] roomCands, int [string] placeRemIn,
-		boolean splitOn, int otherCap) {
+		boolean splitOn, int otherCap, boolean allowSwap) {
 	float [int] pv; boolean [int] pg; float [int] vv; float [int] rv; int [int] rc; float [int] byIdx;
-	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, elemNeedIn, repl, roomCands, placeRemIn, splitOn, -1000000000.0, otherCap, pv, pg, vv, rv, rc, byIdx, smmDCLOutsideRefNow(), true);
+	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, elemNeedIn, repl, roomCands, placeRemIn, splitOn, -1000000000.0, otherCap, pv, pg, vv, rv, rc, byIdx, smmDCLOutsideRefNow(), allowSwap);
 	SmmDCLPile [int] out;
 	foreach i, p in piles {
 		float v = (byIdx contains i) ? byIdx[i] : -1.0;
@@ -3375,7 +3381,7 @@ void smmDCLJointOtherNow(string [int] liveVeins, int otherCap, float stopFloor, 
 	SmmDCLRoomCand [int] rCands; int [string] placeRem;
 	smmDCLCollectJointInputsNow(splitOn, noPiles, liveVeins, veinElems, ask, need, repl, rCands, placeRem);
 	float [int] unusedPV; boolean [int] unusedPG; float [int] unusedByIdx;
-	smmDCLJointMuseumAllocateFrom(noPiles, veinElems, ask, need, repl, rCands, placeRem, splitOn, stopFloor, otherCap, unusedPV, unusedPG, veinValsOut, roomValsOut, roomCapsOut, unusedByIdx, smmDCLOutsideRefNow(), true);
+	smmDCLJointMuseumAllocateFrom(noPiles, veinElems, ask, need, repl, rCands, placeRem, splitOn, stopFloor, otherCap, unusedPV, unusedPG, veinValsOut, roomValsOut, roomCapsOut, unusedByIdx, smmDCLOutsideRefNow(), smmDCLSplitSwapNow());
 }
 
 void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFloor) {
@@ -3424,7 +3430,7 @@ SmmDCLPile [int] smmDCLJointPilesNow(int otherCap) {
 	string [int] veinElems; float [string] ask; int [string] need; float [string] repl;
 	SmmDCLRoomCand [int] rCands; int [string] placeRem;
 	smmDCLCollectJointInputsNow(true, piles, liveVeins, veinElems, ask, need, repl, rCands, placeRem);
-	return smmDCLJointPilesFrom(piles, veinElems, ask, need, repl, rCands, placeRem, true, otherCap);
+	return smmDCLJointPilesFrom(piles, veinElems, ask, need, repl, rCands, placeRem, true, otherCap, smmDCLSplitSwapNow());
 }
 
 float [int] smmDCLRankedValuesNow(int maxTurns, float outsideRef, boolean allowSwap) {
@@ -3457,14 +3463,15 @@ SmmDCSplit smmDCLSolveSplitNow(string task, string phase, int turns) {
 	int t = max(0, turns);
 	if (current_round() == 0 && !handling_choice()) smmDCLRefreshMap(false);
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
-	float voa = smmDCEffectiveTurnValue().to_float();
+	boolean paidGarbo = !smmDCSHasNoBarfFrom(smmDSetting("garboArgs"));
+	float voa = smmDCSOutsideVoaFrom(smmDCEffectiveTurnValue().to_float(), paidGarbo);
 	boolean always = get_property("stenchAirportAlways") == "true";
 	boolean today = get_property("_stenchAirportToday") == "true";
 	float ticket = smmDCSTicketFrom(always, today, (always || today) ? 0 : mall_price($item[one-day ticket to Dinseylandfill]));
 	float [int] rankedNoSwap;
 	float [int] rankedSwap;
 	float expMin = smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue"));
-	float outRef = ticket <= 0.0 ? voa : 0.0;
+	float outRef = (paidGarbo && ticket <= 0.0) ? voa : 0.0;
 	smmDCLSolvingSplit = true;
 	try {
 		rankedNoSwap = smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(t + kSmmDCVaporAdventures, outRef, false), expMin);
@@ -3472,7 +3479,7 @@ SmmDCSplit smmDCLSolveSplitNow(string task, string phase, int turns) {
 	} finally {
 		smmDCLSolvingSplit = false;
 	}
-	float extras = smmDCLSplitExtrasNow();
+	float extras = paidGarbo ? smmDCLSplitExtrasNow() : 0.0;
 	SmmDCSplit sNo = smmDCSTurnSplitFrom(rankedNoSwap, t, voa, extras, ticket);
 	SmmDCSplit sSw = smmDCSTurnSplitFrom(rankedSwap, t, voa, extras, ticket);
 	boolean useSwap = sSw.objective > sNo.objective + 0.0001;
@@ -3486,6 +3493,7 @@ SmmDCSplit smmDCLSolveSplitNow(string task, string phase, int turns) {
 			smmDSet(kSmmDCLSplitWorkerBaseKey, epoch + "|" + max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int()));
 	}
 	smmDSet(kSmmDCLSplitKey, smmDCSFormatSplit(epoch, phase, s, x, x5, smmDCLSpent(), smmDCSTiesFrom(ranked, s.k, s.outside)));
+	smmDSet(kSmmDCLSplitSwapKey, smmDCLSplitIdNow() + "|" + (useSwap ? "1" : "0"));
 	smmDCLPileTurnsCache = -1;
 	smmDCLHaircutPersist(); // under the new solve's id
 	smmDLog(task, "NOTE", "turn split (" + phase + "): T=" + s.turns + " k=" + s.k + " O=" + round(s.outside)

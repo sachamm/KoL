@@ -1031,10 +1031,7 @@ void smmDTGarboRun(string task, string command) {
 // burns the free fights and the day's no-turn value and leaves every turn,
 // the labyrinth spends what beats the turn value, and garbo.final (without
 // nobarf) spends the rest in Barf Mountain.
-boolean smmDTGarboHasNoBarf(string args) {
-	foreach i, word in args.to_lower_case().split_string("\\s+") if (word == "nobarf") return true;
-	return false;
-}
+boolean smmDTGarboHasNoBarf(string args) { return smmDCSHasNoBarfFrom(args); }
 string smmDTGarboArgsWithNoBarf(string args, boolean noBarf) {
 	if (!noBarf || smmDTGarboHasNoBarf(args)) return args;
 	return args + (args == "" ? "" : " ") + "nobarf";
@@ -1196,8 +1193,10 @@ void smmDTGarboFinal() {
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
 	boolean spendDownOk = smmDTGarboFinalSpendDownNow();
+	int garboStop = stopAt;
 	if (spendDownOk && smmDCLSplitOn()) {
 		int protect = smmDTCrimboSplitProtectNow(true);
+		garboStop = smmDCSGarboStopFrom(stopAt, protect);
 		SmmDCSplit split = smmDCLSolveSplitNow("garbo.final", "final", smmDTCrimboSplitTurnsNow(true));
 		int labStop = smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k);
 		boolean reached = split.k <= 0 || smmDCLSpendDown("garbo.final", labStop);
@@ -1206,9 +1205,8 @@ void smmDTGarboFinal() {
 			smmDLog("garbo.final", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 			return;
 		}
-		// the split left garbo none of its turns: the protected Museum turns stay
-		int remGarbo = max(0, my_adventures() - stopAt - max(0, protect));
-		if (my_adventures() <= stopAt || smmDCSGarboDoneFrom(my_adventures(), stopAt + max(0, protect))) {
+		int remGarbo = max(0, my_adventures() - garboStop);
+		if (my_adventures() <= stopAt || smmDCSGarboDoneFrom(my_adventures(), garboStop)) {
 			if (split.k >= split.turns && split.turns > 0)
 				smmDLog("garbo.final", "NOTE", "turn split gave all " + split.turns + " turns to the labyrinth; no garbo.final, extras of " + round(split.extras) + " given up");
 			return;
@@ -1230,7 +1228,7 @@ void smmDTGarboFinal() {
 	string finalArgs = smmDSetting("garboArgs");
 	if (!smmDTGarboHasNoBarf(finalArgs))
 		smmDSet(kSmmDCLSplitWorkerBaseKey, smmDCSWorkerBaseBeforeBarfFrom(smmDGet(kSmmDCLSplitWorkerBaseKey), smmDEpoch(), max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int())));
-	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(stopAt, finalArgs));
+	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(garboStop, finalArgs));
 }
 
 boolean smmDTOverdrunk() {
