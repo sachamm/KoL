@@ -72,7 +72,18 @@ Assert-Evidence ($notSuperseded.issues -contains 'An incomplete result was repor
 $noSecond = Get-KolDailyRunEvidence (@($start, $incompleteLine, $complete, $end) -join "`n") $id $before $before 'Run' $true
 Assert-Evidence ($noSecond.issues -contains 'An incomplete result was reported') 'Without a second pass an INCOMPLETE is the plain issue'
 $runnerSource = Get-Content (Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1') -Raw
-Assert-Evidence ($runnerSource.Contains("Write-Log `"Run evidence: `$issue`" `$(if (`$issue -eq (Get-KolDailySupersededEvidenceIssue)) { 'WARN' } else { 'ERROR' })")) 'The runner logs only the superseded issue as a warning'
+Assert-Evidence ($runnerSource.Contains("`$warnIssues = @((Get-KolDailySupersededEvidenceIssue), (Get-KolDailyRelaunchEvidenceIssue))") -and
+  $runnerSource.Contains("Write-Log `"Run evidence: `$issue`" `$(if (`$warnIssues -contains `$issue) { 'WARN' } else { 'ERROR' })")) 'The runner logs only the superseded and relaunch issues as warnings'
+# A relaunched day: the first attempt spent turns before it hung, and the
+# relaunch completed. The run keeps that attempt and is not a candidate (#402 pre-review).
+$hungFirst = @($start, '00:01:02 BEGIN garbo | turns 100', "SMM_DAILY_BOUNDARY $id START 20261126:5:123 999 1 1 1") -join "`n"
+$relaunched = Get-KolDailyRunEvidence $text $id $before $before 'Run' $true -EarlierAttemptTexts @($hungFirst)
+Assert-Evidence (-not $relaunched.candidateForLiveReview -and @($relaunched.issues).Count -eq 1 -and $relaunched.issues[0] -eq (Get-KolDailyRelaunchEvidenceIssue)) "A relaunched day is not a review candidate, under its own issue ($($relaunched.issues -join '; '))"
+Assert-Evidence (@($relaunched.earlierAttempts).Count -eq 1 -and $relaunched.earlierAttempts[0].start.turns -eq 100 -and $null -eq $relaunched.earlierAttempts[0].end) 'The earlier attempt is kept: its first START, and no END'
+Assert-Evidence ($relaunched.start.turns -eq 100 -and $relaunched.end.turns -eq 105) 'The final attempt is still judged by its own boundaries'
+$noBoundaryFirst = Get-KolDailyRunEvidence $text $id $before $before 'Run' $true -EarlierAttemptTexts @('Did not log in')
+Assert-Evidence (-not $noBoundaryFirst.candidateForLiveReview -and $null -eq $noBoundaryFirst.earlierAttempts[0].start) 'An earlier attempt with no boundary still disqualifies the run'
+Assert-Evidence ((Get-KolDailyRunEvidence $text $id $before $before 'Run' $true -EarlierAttemptTexts @()).candidateForLiveReview -and @($good.earlierAttempts).Count -eq 0) 'A day with one attempt is unaffected'
 Assert-Evidence (-not (Get-KolDailyRunEvidence $text $id $before $before 'Plan' $true).candidateForLiveReview) 'A plan never counts as a live executed run'
 Assert-Evidence (-not (Get-KolDailyRunEvidence $text $id $before $before 'Run' $false).candidateForLiveReview) 'Timeout, failed login, exit or diagnostics prevent review candidacy'
 $changed = [pscustomobject]@{digest='different'}

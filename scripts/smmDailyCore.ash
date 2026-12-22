@@ -707,6 +707,7 @@ int smmDSafeExitOption(int choice, string [int] options) {
 int smmDTestChoice;                   // tests only: the open choice
 string [int] smmDTestChoiceOptions;   // tests only: its options
 int [int] smmDTestChoiceTaken;        // tests only: options taken, in order
+boolean smmDTestLeaveAborts;          // tests only: leaving the choice aborts
 
 // Leaves an open known choice (up to three in a row, a labyrinth exit can open
 // another); true when no fight or choice is open afterwards.
@@ -714,6 +715,7 @@ boolean smmDLeaveKnownChoice(string where) {
 	for tries from 1 to 3 {
 		if (smmDTestMode) {
 			if (!smmDTestInEncounter) return true;
+			if (smmDTestLeaveAborts) abort("choice-cleanup fixture: leaving the choice aborted");
 			int opt = smmDSafeExitOption(smmDTestChoice, smmDTestChoiceOptions);
 			if (opt < 0) return false;
 			smmDTestChoiceTaken[count(smmDTestChoiceTaken)] = opt;
@@ -1181,10 +1183,18 @@ void smmDRun(string selector) {
 		}
 	} finally {
 		if (!dry) {
-			// Plan 1.5: an abort inside a known choice does not leave the account in it.
-			if (smmDInEncounter() && !smmDLeaveKnownChoice("smmdaily")) print("smmDaily: the run ends inside a fight or a choice it cannot leave; resolve it by hand.", "red");
-			if (smmDHookRunEnd != "") call void smmDHookRunEnd();
-			smmDSet("smm.daily.active", "");
+			// Plan 1.5: an abort inside a known choice does not leave the account in
+			// it. Leaving is a server request that can itself abort, so the run-end
+			// hook and the active marker are cleared in nested finally blocks.
+			try {
+				if (smmDInEncounter() && !smmDLeaveKnownChoice("smmdaily")) print("smmDaily: the run ends inside a fight or a choice it cannot leave; resolve it by hand.", "red");
+			} finally {
+				try {
+					if (smmDHookRunEnd != "") call void smmDHookRunEnd();
+				} finally {
+					smmDSet("smm.daily.active", "");
+				}
+			}
 		}
 		smmDRunEpoch = "";
 	}

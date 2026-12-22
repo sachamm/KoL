@@ -1133,25 +1133,31 @@ boolean smmDTGarboFinalDone() {
      smmDTGarboDone(),current_round()==0 && !handling_choice());
 }
 
-// garbo.final's labyrinth spend-down, after its one map retry (plan 1.3). While
-// the map is still down the labyrinth is not entered, even with manual
-// smm.daily.crimboVeins / crimboRooms targets: garbo spends to the stop point
-// (#402). smmDTTestSpendDownEligible ("true"/"false") stands in for the
-// labyrinth's own test in the logged-out tests, whose KoLmafia has no labyrinth.
+// The late labyrinth spend-down (garbo.final and diet.finish), after one map
+// retry a day shared by both callers (plan 1.3). While the map is still down
+// the labyrinth is not entered, even with manual smm.daily.crimboVeins /
+// crimboRooms targets: garbo spends to the stop point (#402).
+// smmDCLSpendDownEligible refuses a down map as well. smmDTTestSpendDownEligible
+// ("true"/"false") stands in for the labyrinth's own test in the logged-out
+// tests, whose KoLmafia has no labyrinth.
 string smmDTTestSpendDownEligible = "";
 boolean smmDTGarboFinalSpendDownFrom(boolean mapStillDown, boolean eligible) {
 	return !mapStillDown && eligible;
 }
-boolean smmDTGarboFinalSpendDownNow() {
-	if (smmDCLMapDownNow()) smmDCLMapRetryOnce("garbo.final", kSmmDCLMapFinalRetryKey);
+boolean [string] smmDTMapDownNoted; // callers that have logged the down map this run
+boolean smmDTLabSpendDownNow(string who) {
+	if (smmDCLMapDownNow()) smmDCLMapRetryOnce(who, kSmmDCLMapFinalRetryKey);
 	boolean down = smmDCLMapDownNow();
 	if (down) {
-		smmDLog("garbo.final", "NOTE", "the labyrinth map is still down: no labyrinth spend-down, garbo spends to the stop point as usual (plan 1.3)");
+		if (!(smmDTMapDownNoted contains who))
+			smmDLog(who, "NOTE", "the labyrinth map is still down: no labyrinth spend-down, garbo spends to the stop point as usual (plan 1.3)");
+		smmDTMapDownNoted[who] = true;
 		return false;
 	}
 	boolean eligible = smmDTestMode && smmDTTestSpendDownEligible != "" ? smmDTTestSpendDownEligible == "true" : smmDCLSpendDownEligible();
 	return smmDTGarboFinalSpendDownFrom(down, eligible);
 }
+boolean smmDTGarboFinalSpendDownNow() { return smmDTLabSpendDownNow("garbo.final"); }
 
 void smmDTGarboFinal() {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
@@ -1255,8 +1261,8 @@ void smmDTDietFinish() {
 				continue;
 			}
 		}
-		// Crimbo labyrinth spend-down (C.1) before garbo fallback
-		if (smmDCLSpendDownEligible()) {
+		// Crimbo labyrinth spend-down (C.1) before garbo fallback, never while the map is down (#402)
+		if (smmDTLabSpendDownNow("diet.finish")) {
 			boolean reached = smmDCLSpendDown("diet.finish", stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {

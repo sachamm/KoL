@@ -23,6 +23,9 @@ Assert-Recovery ((Get-KolDailyHaltKinds '').Count -eq 0) 'No output, no halt kin
 Assert-Recovery ((Get-KolDailyDayResult "SMM_DAILY_RESULT INCOMPLETE: x`n> SMM_DAILY_RESULT COMPLETE") -eq 'COMPLETE') 'The last day result counts'
 Assert-Recovery ((Get-KolDailyDayResult "SMM_DAILY_RESULT COMPLETE`nSMM_DAILY_RESULT INCOMPLETE: y") -eq 'INCOMPLETE') 'A later incomplete result wins'
 Assert-Recovery ((Get-KolDailyDayResult 'nothing') -eq '') 'No result line, no result'
+Assert-Recovery ((Get-KolDailyDayResult "SMM_DAILY_RESULT COMPLETE-ish`nSMM_DAILY_RESULT COMPLETE: no") -eq '') 'Only the exact COMPLETE line is a complete day (pre-review P3)'
+Assert-Recovery ((Get-KolDailyDayResult "SMM_DAILY_RESULT COMPLETE `r`nx") -eq 'COMPLETE' -and (Get-KolDailyDayResult "SMM_DAILY_RESULT INCOMPLETE") -eq 'INCOMPLETE') 'Trailing blanks, CRLF and a bare INCOMPLETE still parse'
+Assert-Recovery ((Get-KolDailyDayResult "SMM_DAILY_RESULT INCOMPLETEX") -eq '') 'INCOMPLETE must end its word'
 
 # --- second pass -----------------------------------------------------------------
 $runId = 'a' * 32
@@ -127,6 +130,10 @@ $future = [pscustomobject]@{ username = 'Tquilla'; started = '2026-12-22T01:00:0
 Assert-Recovery ((Get-KolDailyWatchdogVerdict @($future) $now 'Tquilla') -match 'has not run') 'A status dated after now does not count (second pre-review P3)'
 $broken = [pscustomobject]@{ username = 'Tquilla'; started = 'not a date'; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
 Assert-Recovery ((Get-KolDailyWatchdogVerdict @($broken, $done) $now 'Tquilla') -eq '') 'A malformed date is skipped, not fatal (pre-review P3)'
+$boolDay = [pscustomobject]@{ username = 'Tquilla'; started = $done.started; result = 'ok'; dayResult = $true; finished = 'x' }
+$lowerDay = [pscustomobject]@{ username = 'Tquilla'; started = $done.started; result = 'ok'; dayResult = 'complete'; finished = 'x' }
+$jsonDay = '{"username":"Tquilla","started":"2026-12-21T22:10:00.0000000Z","result":"ok","dayResult":true,"finished":"x"}' | ConvertFrom-Json
+Assert-Recovery ((Get-KolDailyWatchdogVerdict @($boolDay) $now 'Tquilla') -match 'no run since rollover' -and (Get-KolDailyWatchdogVerdict @($lowerDay) $now 'Tquilla') -match 'no run since rollover' -and (Get-KolDailyWatchdogVerdict @($jsonDay) $now 'Tquilla') -match 'no run since rollover') 'Only the exact string COMPLETE counts, not a JSON true or another case (pre-review P3)'
 $statusDir = Join-Path $PSScriptRoot ('.runtime\recovery\' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $statusDir | Out-Null
 try {
