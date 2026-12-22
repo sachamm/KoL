@@ -100,9 +100,14 @@ function ConvertFrom-KolDailyCommandLine([string] $CommandLine) {
 }
 
 # A java process the runner must look at: one that names KoLmafia, or one with
-# an @argument file token, which can hide it.
+# an @argument file token, which can hide it. Tokens are found as Windows
+# splits them (`""@daily.args` is `@daily.args`).
 function Test-KolDailyCandidateCommandLine([string] $CommandLine) {
- [string]$CommandLine -match '(?i)KoLmafia' -or [string]$CommandLine -match '(?:^|\s)"?@'
+ if ([string]$CommandLine -match '(?i)KoLmafia') { return $true }
+ if ([string]$CommandLine -notmatch '@') { return $false }
+ try { $candidateParts = ConvertFrom-KolDailyCommandLine $CommandLine } catch { return $true }
+ foreach ($candidatePart in $candidateParts) { if ($candidatePart.StartsWith('@')) { return $true } }
+ return $false
 }
 
 # A java launch: Jar is the -jar target ('' when the launch is not a readable
@@ -126,8 +131,13 @@ function Get-KolDailyJavaLaunch([string] $CommandLine) {
    }
    break
   }
-  # A class or module launch has no -jar target (`--module=` is the inline form).
-  if ($part -ceq '-m' -or $part -ceq '--module' -or $part.StartsWith('--module=') -or -not $part.StartsWith('-')) { break }
+  # A class or module launch has no -jar target (`--module=` is the inline form);
+  # a module operand can itself be an argument file (`-m @main.args`).
+  if ($part -ceq '-m' -or $part -ceq '--module') {
+   $launchOpaque = $k + 1 -lt $launchParts.Count -and $launchParts[$k + 1].StartsWith('@')
+   return [pscustomobject]@{ Jar = ''; Properties = $launchProps; Opaque = $launchOpaque }
+  }
+  if ($part.StartsWith('--module=') -or -not $part.StartsWith('-')) { break }
   if ($launchValueOptions -ccontains $part) {
    if ($k + 1 -lt $launchParts.Count -and $launchParts[$k + 1].StartsWith('@')) { return [pscustomobject]@{ Jar = ''; Properties = $launchProps; Opaque = $true } }
    $k++; continue

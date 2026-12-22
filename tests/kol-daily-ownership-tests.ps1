@@ -124,7 +124,13 @@ Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA
 Assert-Owned ((Get-KolDailyProcessDisposition 'java -jar tool.jar --mail @team' $rootA) -eq 'unrelated') 'An unrelated jar with an @ argument stays unrelated'
 $inlineModule = 'java --module=com.example.updater/Main -jar "' + (Join-Path $rootA 'KoLmafia.jar') + '"'
 Assert-Owned ((Get-KolDailyProcessDisposition $inlineModule $rootA $rootA) -eq 'unknown') 'An inline --module= launch is a module launch, never its arguments'' -jar'
-Assert-Owned ((Get-KolDailyProcessDisposition 'java --module=com.example.updater/Main --dir C:\tools' $rootA $rootA) -eq 'unrelated') 'A module launch that names no KoLmafia is unrelated'# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
+Assert-Owned ((Get-KolDailyProcessDisposition 'java --module=com.example.updater/Main --dir C:\tools' $rootA $rootA) -eq 'unrelated') 'A module launch that names no KoLmafia is unrelated'
+# A module operand that is an argument file, and an @ token behind an empty quoted prefix (fourth pre-review P2).
+foreach ($opaque in 'java --module-path C:\apps -m @main.args', 'java --module @main.args', 'java ""@daily.args') {
+ Assert-Owned ((Test-KolDailyCandidateCommandLine $opaque) -and (Get-KolDailyProcessDisposition $opaque $rootA $rootA) -eq 'unknown') "An argument file hidden in '$opaque' is unknown"
+}
+Assert-Owned (-not (Test-KolDailyCandidateCommandLine 'java -jar C:\tools\mailer.jar user@example.com')) 'An @ inside an argument is not an argument file'
+# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
 $spacedJar = 'javaw -DuseCWDasROOT=true -jar "KoLmafia-29546 (1).jar"'
 Assert-Owned ((Get-KolDailyProcessDisposition $spacedJar $rootA $rootA) -eq 'owned' -and (Get-KolDailyProcessDisposition $spacedJar $rootA $rootB) -eq 'foreign') 'A duplicate-download jar name is placed like any KoLmafia jar'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-29546 (1).jar') + '"') $rootA) -eq 'owned') 'An absolute jar name with spaces in this root is owned'
@@ -186,6 +192,13 @@ $script:lookedUp=@(); $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'So does a -cp @file launch of this root''s jar'
 $script:fakeProcesses = @($script:fakeProcesses | Where-Object { $_.ProcessId -ne 9109 })
+foreach ($opaque in 'java --module-path C:\apps -m @main.args', 'java ""@daily.args') {
+ $script:fakeProcesses += [pscustomobject]@{ProcessId=9110;Name='java.exe';CommandLine=$opaque}
+ $script:lookedUp=@(); $refused=$false
+ try { Stop-Mafia } catch { $refused=$true }
+ Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) "Stop-Mafia refuses to start beside '$opaque' and closes nothing"
+ $script:fakeProcesses = @($script:fakeProcesses | Where-Object { $_.ProcessId -ne 9110 })
+}
 function Write-Log { param($msg,$level) }
 
 # An absolute jar through a junction is this root's (C:\Users\sacha\Projects is D:\Projects).
