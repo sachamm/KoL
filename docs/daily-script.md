@@ -1527,7 +1527,7 @@ diet.finish`, or overdrink by hand.
   have spent turns or Meat before it was stopped, outside the final attempt's
   boundaries. The evidence file keeps each earlier attempt's boundaries under
   `earlierAttempts`, and its issue ("The day was relaunched: an earlier attempt
-  acted outside the final attempt's boundaries") is logged as a warning.
+  may have acted outside the final attempt's boundaries") is logged as a warning.
 - *Alerts.* On `result=error`, the runner writes `runlogs\daily\alert-latest.txt`,
   shows a Windows toast when a desktop session can show one, and posts to
   `KOL_DAILY_ALERT_URL` (an ntfy-style endpoint) only when that environment
