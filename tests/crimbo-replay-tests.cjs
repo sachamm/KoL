@@ -622,4 +622,14 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
         assert.match(lines.join(''), /ERR invalid price for cold/);
         assert.match(lines.join(''), /ERR unexpected argument -floor=5175/);
     });
+
+    // confirmedDead recovers element across visits/map, leaves blank/conflicting unresolved, rejects vein POI conflict
+    const blankLast = [
+        { day: 'a', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55 },
+        { day: 'b', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55 },
+        { day: 'c', pos: '1,1', element: '', outcome: 'unknown', have: 55 },
+    ];
+    assert.equal(r.confirmedDead(blankLast, [{ day: 'b', element: 'hot', have: 60, revisits: [{ pos: '2,2', collected: true }] }]).size, 0);
+    assert.equal(r.confirmedDead(blankLast.map(x => ({ ...x, element: '' }))).size, 0);
+    assert.throws(() => r.confirmedDead([row('a', 'skip', '1,1', 'hot', '', { outcome: 'unknown', poiType: 'vein', have: 55 })]), /conflicting POI metadata/);
 });

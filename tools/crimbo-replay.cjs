@@ -192,18 +192,11 @@ function poiKindOf(row, map) {
     return fromRow || fromMap;
 }
 
-// What a row was: giant | pile | skip | vein | other. A Giant Vein is known by
-// its map row, its recorded poiType, or (neither) a yield above a pile's cap.
 function rowClass(row, map) {
-    const mapRow = map && map.get(row.pos);
-    const rowPoi = parsePoiType(row.poiType);
     if (row.kind === 'vein') return 'vein';
     if (row.kind === 'skip') {
-        // smmDCLMine writes a failed vein visit as a skip with no element;
-        // explicit pile/Giant Vein evidence, pile outcomes or POI conflicts take precedence.
         const pk = poiKindOf(row, map);
-        const hasPileOutcome = PILE_OUTCOMES.has(row.outcome);
-        if (!poiConflict(row, map) && (pk === 'vein' || (!pk && !hasPileOutcome && !row.element))) return 'veinskip';
+        if (!poiConflict(row, map) && (pk === 'vein' || (!pk && !PILE_OUTCOMES.has(row.outcome) && !row.element))) return 'veinskip';
         return 'skip';
     }
     if (row.kind === 'pile') {
@@ -222,8 +215,6 @@ function outcomeConflict(row) {
     return false;
 }
 
-// The pile outcome class of a row: lane B's telemetry field when present,
-// else collected for a pile and unknown for a skip (the cause is not logged).
 function outcomeOf(row, map) {
     if (row.outcome) {
         if (!PILE_OUTCOMES.has(row.outcome)) throw new Error('invalid outcome ' + JSON.stringify(row.outcome));
@@ -549,10 +540,13 @@ function testAfterOrAtVisit(t, v) {
     const sv = seqOf(v); const st = seqOf(t);
     return sv === null || st === null || st >= sv;
 }
-function confirmedDead(visits, tests = [], changed = []) {
+function confirmedDead(visits, tests = [], changed = [], map = null) {
     onePlayer([...visits, ...tests]);
     checkTelemetry(visits);
-    for (const v of visits) if (outcomeConflict(v)) throw new Error('conflicting kind/outcome (' + v.kind + '/' + v.outcome + ') at ' + v.pos);
+    for (const v of visits) {
+        if (poiConflict(v, map)) throw new Error('conflicting POI metadata at ' + v.pos);
+        if (outcomeConflict(v)) throw new Error('conflicting kind/outcome (' + v.kind + '/' + v.outcome + ') at ' + v.pos);
+    }
     const back = new Set(changed);
     const byPos = new Map();
     for (const v of visits) {
@@ -578,9 +572,16 @@ function confirmedDead(visits, tests = [], changed = []) {
         const ordered = chrono(list);
         let lastDefinitive = -1;
         ordered.forEach((v, i) => { if (DEFINITIVE.has(outcomeOf(v))) lastDefinitive = i; });
-        let open = ordered.slice(lastDefinitive + 1).filter(v => outcomeOf(v) === 'unknown');
+        let open = ordered.slice(lastDefinitive + 1).filter(v => outcomeOf(v, map) === 'unknown');
         if (open.length === 0) continue;
-        const elem = open[open.length - 1].element;
+        const mapRow = map && map.get(pos);
+        const elems = new Set(open.map(v => v.element).filter(Boolean));
+        if (elems.size === 0 && mapRow) {
+            const me = mapRow.poiKey === 'gembonanza' ? mapRow.element : pileTitleElement(mapRow.poiTitle);
+            if (me) elems.add(me);
+        }
+        if (elems.size !== 1) continue;
+        const elem = [...elems][0];
         const posTests = (positives.get(elem) || []).filter(t => testAfterOrAtVisit(t, open[0]));
         for (const t of posTests) open = open.filter(v => visitAfterTest(v, t));
         if (open.length === 0) continue;
@@ -650,7 +651,7 @@ function main(argv) {
         if (a[name] === true) { process.stderr.write('--' + name + ' needs a value\n'); return 2; }
     }
     if (!cmd || !a.turns) {
-        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N] [--museum N] [--day YYYYMMDD] [--json]\n');
+        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N (default 0)] [--museum N] [--day YYYYMMDD] [--json]\n');
         return 2;
     }
     const fields = typeof a.fields === 'string' ? a.fields.split(',').map(x => x.trim()).filter(Boolean) : [];
