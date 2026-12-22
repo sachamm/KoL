@@ -6,6 +6,7 @@ script "smmdaily";
 //   smmdaily dry [phase|task]    walk the day without doing anything
 //   smmdaily run [phase|task]    run the day, or one phase or task of it
 //   smmdaily status              tasks, spending, MP, turns, fence
+//   smmdaily decisions           every Crimbo decision the run would take now, without acting
 //   smmdaily journal [n]         today's journal (the last n lines)
 //   smmdaily retry <task>        let a failed or finished task run again
 //   smmdaily book                book today's purchases as operating spend
@@ -15,6 +16,7 @@ script "smmdaily";
 //   smmdaily reset               clear the run lock left by a crashed run
 
 import <smmDailyTasks.ash>
+import <smmDailyDecisions.ash>
 import <smmPricegun.ash> // smmPricegunFlush
 
 void smmDailyHeader() {
@@ -64,6 +66,9 @@ void smmDailyCommand(string command) {
 		smmDFenceStatus();
 		if (smmDGet("smm.daily.active") != "") print("A run is marked active (" + smmDGet("smm.daily.active") + "). If none is running: smmdaily reset", "orange");
 		break;
+	case "decisions":
+		smmDDecisions();
+		break;
 	case "journal":
 		smmDPrintJournal(rest.to_int());
 		break;
@@ -108,7 +113,7 @@ void smmDailyCommand(string command) {
 		print("smmDaily: cleared the run lock. Finished tasks, daily counters and spending were kept.");
 		break;
 	default:
-		abort("Use smmdaily plan | dry | run [phase|task] | status | journal [n] | retry <task> | book | audit | income | fence-status | unfence | settings | reset");
+		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence | settings | reset");
 	}
 }
 

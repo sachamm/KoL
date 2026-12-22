@@ -32,6 +32,33 @@ $null = Restore-KolDailyLoginGuard $root
 Assert-Login ([IO.File]::ReadAllLines($globalPath) -ccontains 'getBreakfast=true') 'A subsequent run recovers an interrupted guard before taking its snapshot'
 Enter-KolDailyLoginGuard $root 'Fixture User'
 Assert-Login (Restore-KolDailyLoginGuard ($root + '/')) 'Equivalent root spelling does not block recovery'
+# A journal written under a junction (the old C: path) restores on the canonical root.
+$junctionBase = Join-Path (Split-Path $root) ('via-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Junction -Path $junctionBase -Target $root
+try {
+ Enter-KolDailyLoginGuard $junctionBase 'Fixture User'
+ Assert-Login (([IO.File]::ReadAllText($journal) | ConvertFrom-Json).root -like ($junctionBase + '*')) 'The fixture journal names the junction path'
+ Assert-Login (Restore-KolDailyLoginGuard $root) 'A journal saved through a junction restores on the canonical root'
+ Assert-Login ([IO.File]::ReadAllLines($globalPath) -ccontains 'getBreakfast=true') 'Junction recovery restores the original flags'
+} finally { cmd /c rmdir "$junctionBase" | Out-Null }
+$otherRoot = Join-Path (Split-Path $root) ('other-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force $otherRoot
+Enter-KolDailyLoginGuard $root 'Fixture User'
+$moved = [IO.File]::ReadAllText($journal) | ConvertFrom-Json
+$moved.root = $otherRoot
+[IO.File]::WriteAllText($journal, ($moved | ConvertTo-Json -Depth 5))
+Assert-Refused { Restore-KolDailyLoginGuard $root } 'A journal naming a different real root is still refused'
+$moved.root = '\\server\share\mafia'
+[IO.File]::WriteAllText($journal, ($moved | ConvertTo-Json -Depth 5))
+Assert-Refused { Restore-KolDailyLoginGuard $root } 'A journal naming a network root is refused without a lookup'
+# The network check comes before GetFullPath (split-review P2): a share path that
+# GetFullPath would reject or look up is refused without reaching it.
+Assert-Login (-not (Test-KolDailyJournalRoot '\\server\share\MAFIA~1\a|b' $root)) 'A network journal root is refused before any normalisation'
+Assert-Login (-not (Test-KolDailyJournalRoot $root '\\server\share\mafia')) 'and so is a network current root'
+$moved.root = $root
+[IO.File]::WriteAllText($journal, ($moved | ConvertTo-Json -Depth 5))
+$null = Restore-KolDailyLoginGuard $root
+Remove-Item -LiteralPath $otherRoot -Force
 
 [IO.File]::WriteAllLines($globalPath,@('other=keep'))
 Enter-KolDailyLoginGuard $root 'Fixture User'

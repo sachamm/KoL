@@ -1,0 +1,26 @@
+{
+ "note": "Plan 2.3 / 5.2 fixture (#393). positions: the 127 piles visited for 0 turns on 20 Dec, read from the skip rows of smm-replay-turns.txt (real coordinates and elements). control: 16 cold piles skipped on 19 Dec. Days are synthetic (tests/crimbo-replay-tests.cjs builds them): both sets are unknown on day1 and day2 (positions at have 55, controls at have 40); on day2 a potion test at have 60 finds nothing for each element of the 127 positions (negative), and the cold test reaches only have 40 (weak). Expected: day3 visits 0 of the 127 and all 16 controls.",
+ "positionsFrom": "smm-replay-turns.txt skip rows",
+ "control": [
+  "448,419 cold",
+  "449,419 cold",
+  "454,418 cold",
+  "456,420 cold",
+  "468,399 cold",
+  "468,413 cold",
+  "472,410 cold",
+  "473,402 cold",
+  "474,401 cold",
+  "479,408 cold",
+  "480,408 cold",
+  "482,405 cold",
+  "492,403 cold",
+  "505,395 cold",
+  "514,389 cold",
+  "521,391 cold"
+ ],
+ "expect": {
+  "day3VisitsOfPositions": 0,
+  "day3VisitsOfControl": 16
+ }
+}

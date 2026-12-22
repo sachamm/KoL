@@ -1,5 +1,20 @@
 # Borrow only automatic-login flags while Mafia is stopped and the caller
 # owns both leases. The recovery journal contains no credentials.
+. (Join-Path $PSScriptRoot 'KolDailyPreflight.ps1')
+
+# A journal saved under C:\Users\sacha\Projects (a junction to D:\Projects)
+# names the same root as the canonical D: path. Both are compared with every
+# junction resolved; a network path or an unresolvable root never matches.
+function Test-KolDailyJournalRoot([string] $Saved, [string] $Root) {
+ # Before any normalisation: GetFullPath can look a short name up on a share (pre-review P2).
+ if ((Test-KolDailyNetworkPath $Saved) -or (Test-KolDailyNetworkPath $Root)) { return $false }
+ if ([StringComparer]::OrdinalIgnoreCase.Equals([IO.Path]::GetFullPath($Saved).TrimEnd('\','/'), $Root)) { return $true }
+ try {
+  $savedCanonical = (Resolve-KolDailyCanonicalPath $Saved).TrimEnd('\','/')
+  $rootCanonical = (Resolve-KolDailyCanonicalPath $Root).TrimEnd('\','/')
+  return [StringComparer]::OrdinalIgnoreCase.Equals($savedCanonical, $rootCanonical)
+ } catch { return $false }
+}
 function Get-KolDailyLoginKeys([string] $Username) {
  $userKey = $Username.Trim().ToLowerInvariant().Replace('\','\\').Replace(' ','\ ').Replace('=','\=').Replace(':','\:')
  @('getBreakfast', ('getBreakfast.' + $userKey), 'gitUpdateOnLogin', 'svnUpdateOnLogin')
@@ -25,7 +40,7 @@ function Restore-KolDailyLoginGuard([string] $MafiaRoot) {
  $journal = Join-Path $root 'runlogs/daily/login-settings.json'
  if (-not [IO.File]::Exists($journal)) { return $false }
  $saved = [IO.File]::ReadAllText($journal) | ConvertFrom-Json -ErrorAction Stop
- if ($saved.schemaVersion -ne 1 -or [string]::IsNullOrWhiteSpace($saved.root) -or -not [StringComparer]::OrdinalIgnoreCase.Equals([IO.Path]::GetFullPath($saved.root).TrimEnd('\','/'), $root) -or [string]::IsNullOrWhiteSpace($saved.username) -or $saved.username -match '[\r\n\t]') {
+ if ($saved.schemaVersion -ne 1 -or [string]::IsNullOrWhiteSpace($saved.root) -or -not (Test-KolDailyJournalRoot $saved.root $root) -or [string]::IsNullOrWhiteSpace($saved.username) -or $saved.username -match '[\r\n\t]') {
   throw 'Login-settings recovery journal is invalid; no login is authorized.'
  }
  $keys = @(Get-KolDailyLoginKeys $saved.username)

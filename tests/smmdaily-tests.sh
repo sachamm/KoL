@@ -174,6 +174,8 @@ copy_files "$STAGE_DIR/scripts" \
 copy_files "$STAGE_DIR/relay" "$RUNTIME"/ext/Bastille/relay/*
 copy_files "$STAGE_DIR/relay" "$RUNTIME"/ext/Choice-Override/relay/*
 copy_files "$STAGE_DIR/data" "$RUNTIME"/ext/Bastille/data/*
+# The Crimbo replay fixtures (tests/fixtures/crimbo-replay, #393) as data files.
+copy_files "$STAGE_DIR/data" "$REPO"/tests/fixtures/crimbo-replay/smm-replay-*.txt
 for f in "$REPO"/data/*; do
 	[ -e "$f" ] || continue
 	rm -rf "$STAGE_DIR/data/$(basename "$f")"
@@ -521,7 +523,7 @@ ASH_TESTS=(
 	smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest
 	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest
 	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
-	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyBuyGuardTest
+	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest smmDailyBuyGuardTest
 	smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest
 	smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest
 	smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest
@@ -532,7 +534,7 @@ ASH_TESTS=(
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
-	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest
+	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyOrderTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -571,13 +573,19 @@ for scenario in "${FENCE_SCENARIOS[@]}"; do
 done
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
+batch_add aborts abort_resume 'try; smmDailyAbortResumeTest 1' 'try; smmDailyAbortResumeTest 2' 'try; smmDailyAbortResumeTest 3'; record_test smmDailyAbortResumeTest
+batch_add aborts abort_resume_lab 'try; smmDailyAbortResumeTest 11' 'try; smmDailyAbortResumeTest 12' 'try; smmDailyAbortResumeTest 13'
 batch_add aborts redirect_normal 'try; smmRedirectMoodTest normal'; record_test smmRedirectMoodTest
 batch_add aborts redirect_abort 'try; smmRedirectMoodTest abort'
 
 batch_add misc plain_adv 'try; call zz_smmPlainAdventure.ash'
 batch_add misc plan 'try; smmdaily plan'
+batch_add misc decisions 'try; smmdaily decisions'
+# Alone in its own KoLmafia, so every file written after its marker is its own.
+batch_add readonly decisions_ro 'try; smmDailyDecisionsReadOnlyTest'; record_test smmDailyDecisionsReadOnlyTest
 batch_add misc diet_verify 'try; verify diet.ash'
 batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
+batch_add misc crimbo_replay 'try; smmCrimboReplayTest'; record_test smmCrimboReplayTest
 
 # Launch verify first plus at most (MAX_JOBS - 1) sibling workers so compile
 # verification fails fast: under SMM_TEST_JOBS=1 no other worker launches before
@@ -587,7 +595,7 @@ POST_VERIFY_WORKERS=()
 for ((s = 0; s < TEST_SHARDS; s++)); do
 	POST_VERIFY_WORKERS+=("tests_$s")
 done
-POST_VERIFY_WORKERS+=(aborts misc tz cmdfile)
+POST_VERIFY_WORKERS+=(aborts misc tz cmdfile readonly)
 
 launch_post_worker() {
 	local w="$1"
@@ -767,8 +775,9 @@ if case_done cmdfile && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q '
 else fail "production command-file abort protocol did not preserve final reporting"; show_case_tail cmdfile cmdfile 16; fi
 
 cf="$WORK_ROOT/cases/journal_fail.txt"
-if case_done journal_fail && grep -q "could not write the journal" "$cf" && grep -q "SMM_DAILY_HALT_INVARIANT" "$cf" && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" "$cf"; then
-	pass "journal failure stops before the task action"
+if case_done journal_fail && grep -q "could not write the journal" "$cf" && grep -q "SMM_DAILY_HALT_IO file=data/smm-daily-" "$cf" \
+	&& [ "$(grep -c 'attempt [12] of 3); trying again' "$cf")" -ge 2 ] && ! grep -qE "UNSAFE_(TASK|HOOK)_EXECUTED" "$cf"; then
+	pass "journal failure retries three times, halts as SMM_DAILY_HALT_IO naming the file, and stops before the task action"
 else fail "journal failure did not prevent the task action"; show_case_tail journal_fail aborts 12; fi
 
 cf="$WORK_ROOT/cases/journal_gap.txt"
@@ -823,6 +832,25 @@ if case_done halt_abort && grep -q 'halt-abort fixture' "$cf" && grep -q 'HALT_A
 	pass "an operator halt on an aborting task records HALT and is consumed"
 else fail "operator halt on an aborting task"; show_case_tail halt_abort aborts 12; fi
 
+# A task worker's abort() ends the run (KoLmafia propagates it, ASH has no
+# catch); on a Crimbo day the labyrinth has already run, and the runner's
+# bounded resume marks the task FAIL after maxAttempts and goes on (plan 1.4, #391).
+cf="$WORK_ROOT/cases/abort_resume.txt"
+if case_done abort_resume && [ "$(grep -c 'ABORT_RESUME_FIXTURE_ABORT' "$cf")" -ge 2 ] \
+	&& grep -q 'ABORT_RESUME_1 order=\[first lab abort\] tries=1 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_2 order=\[first lab abort abort\] tries=2 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_3 order=\[first lab abort abort after\] tries=2 failed=true halt=\[\]' "$cf"; then
+	pass "an aborting worker runs after the labyrinth on a Crimbo day, is marked FAIL on the second resume, and the run continues"
+else fail "abort, resume and FAIL sequence"; show_case_tail abort_resume aborts 30; fi
+
+cf="$WORK_ROOT/cases/abort_resume_lab.txt"
+if case_done abort_resume_lab && [ "$(grep -c 'ABORT_RESUME_FIXTURE_ABORT' "$cf")" -ge 2 ] \
+	&& grep -q 'ABORT_RESUME_11 order=\[first lab\] tries=1 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_12 order=\[first lab lab\] tries=2 failed=false halt=\[\]' "$cf" \
+	&& grep -q 'ABORT_RESUME_13 order=\[first lab lab grind after\] tries=2 failed=true halt=\[\]' "$cf"; then
+	pass "an aborting labyrinth holds its deferred grind until it is marked FAIL, then the grind runs in its place"
+else fail "labyrinth abort, resume and release sequence"; show_case_tail abort_resume_lab aborts 30; fi
+
 # --- 3. the plan prints logged out, start to finish --------------------------
 
 cf="$WORK_ROOT/cases/redirect_normal.txt"
@@ -842,6 +870,29 @@ if case_done plan && grep -q "Phase 0: preflight" "$cf" && grep -q "close.report
 	pass "smmdaily plan lists the whole day"
 else fail "smmdaily plan did not list the whole day"; show_case_tail plan misc 20; fi
 
+cf="$WORK_ROOT/cases/decisions.txt"
+if case_done decisions && grep -q "smmDaily decisions" "$cf" && grep -q "Task order (plan 1.4)" "$cf" && grep -q "Diet commands" "$cf" \
+	&& grep -q "Crimbo settings" "$cf" && grep -q "prices: Pricegun context cacheonly" "$cf" \
+	&& ! grep -qiE "Unknown variable|Unknown function|Script parsing error|aborted" "$cf"; then
+	pass "smmdaily decisions prints every section logged out without acting, with cache-only prices"
+else fail "smmdaily decisions did not print every section"; show_case_tail decisions misc 25; fi
+
+# 'smmdaily decisions' writes nothing (#401 P3): its preferences are compared
+# in KoLmafia; here every file in its worker newer than the marker is listed.
+# KoLmafia itself rewrites GLOBAL_prefs.txt, data/itemflags.txt and the session
+# log at exit (a control run that only wrote the marker showed the same three).
+finish_worker readonly
+cf="$WORK_ROOT/cases/decisions_ro.txt"
+ro_dir="$WORK_ROOT/w_readonly"
+ro_written="(no marker)"
+if [ -f "$ro_dir/data/zz_decisions_ro_marker.txt" ]; then
+	ro_written="$(cd "$ro_dir" && find . -type f -newer data/zz_decisions_ro_marker.txt \
+		! -path './sessions/*' ! -path './settings/GLOBAL_prefs.txt' ! -path './data/itemflags.txt' ! -name 'zz_decisions_ro_*' | sort | tr '\n' ' ')"
+fi
+if case_done decisions_ro && grep -q "^PASS smmDailyDecisionsReadOnlyTest" "$cf" && [ -z "$ro_written" ]; then
+	pass "smmdaily decisions changes no preference and writes no file"
+else fail "smmdaily decisions is not read-only (files written: ${ro_written:-none})"; show_case_tail decisions_ro readonly 25; fi
+
 # --- the Crimbo 2026 session-log extractor (tools/crimbo26_extract.py) ------
 
 if command -v python3 >/dev/null; then
@@ -854,14 +905,74 @@ if command -v python3 >/dev/null; then
 	else fail "crimbo26_extract.py: $out"; fi
 else echo "skip: no python3 for crimbo26_extract.py"; fi
 
+# --- the Crimbo 2026 replay harness (#393, council plan 5.2) ------------------
+# smmCrimboReplayTest prints every labyrinth decision for the 20 Dec fixtures as
+# REPLAY lines; they must match the golden file. SMM_REPLAY_UPDATE=1 rewrites it
+# (review the diff: a changed line is a changed decision).
+
+REPLAY_DIR="$REPO/tests/fixtures/crimbo-replay"
+cf="$WORK_ROOT/cases/crimbo_replay.txt"
+replay_out="$WORK_ROOT/crimbo-replay.txt"
+if case_done crimbo_replay && grep -q "SMM_REPLAY_DONE" "$cf"; then
+	{ printf '# generated by tests/ash/smmCrimboReplayTest.ash; SMM_REPLAY_UPDATE=1 bash tests/smmdaily-tests.sh rewrites it\n'
+	  sed -nE 's/^[> ]*REPLAY[|]//p' "$cf" | tr -d '\r' | tr '|' '\t'; } > "$replay_out"
+	# Update mode rewrites the golden only when every section and expected count
+	# came out: a logging change that drops lines must fail, not shrink the golden.
+	replay_missing=""
+	for sec in pe day map floor piles pile pilevalue veins vein curve tomorrow gv2 diet dietfinish page; do
+		grep -q "^$sec	" "$replay_out" || replay_missing="$replay_missing $sec"
+	done
+	exp_piles="$(awk -F'\t' '$1=="piles"{print $2; exit}' "$replay_out")"
+	got_piles="$(grep -c '^pile	' "$replay_out" || true)"
+	[ -n "$exp_piles" ] && [ "$got_piles" = "$exp_piles" ] || replay_missing="$replay_missing pile-count($got_piles!=${exp_piles:-?})"
+	exp_veins="$(awk -F'\t' '$1=="veins"{print $2; exit}' "$replay_out")"
+	got_veins="$(grep -c '^vein	' "$replay_out" || true)"
+	[ -n "$exp_veins" ] && [ "$got_veins" = "$exp_veins" ] || replay_missing="$replay_missing vein-count($got_veins!=${exp_veins:-?})"
+	exp_map="$(awk -F'\t' '$1=="map"{print $2; exit}' "$replay_out")"
+	[ -n "$exp_map" ] && [ "$exp_map" -eq 574 ] && [ "$((got_piles + got_veins))" -eq "$exp_map" ] || replay_missing="$replay_missing map-coverage($((got_piles + got_veins))!=${exp_map:-?}/574)"
+	for elem in physical hot cold stench spooky sleaze; do
+		grep -q "^pe	$elem	" "$replay_out" || replay_missing="$replay_missing pe:$elem"
+	done
+	for cls in collected resistance_short unknown; do
+		grep -q "^page	$cls	" "$replay_out" || replay_missing="$replay_missing page:$cls"
+	done
+	if [ "${SMM_REPLAY_UPDATE:-}" = 1 ]; then
+		if [ -z "$replay_missing" ]; then cp "$replay_out" "$REPLAY_DIR/golden.txt" && echo "note: rewrote tests/fixtures/crimbo-replay/golden.txt"
+		else echo "note: golden.txt not rewritten: the replay is missing$replay_missing"; fi
+	fi
+	[ -z "$replay_missing" ] || fail "the Crimbo replay output is missing sections:$replay_missing"
+	if [ -f "$REPLAY_DIR/golden.txt" ] && diff -u <(tr -d '\r' < "$REPLAY_DIR/golden.txt") "$replay_out" > "$WORK_ROOT/crimbo-replay.diff"; then
+		pass "the Crimbo replay reproduces the golden ranking, floor, curves, diet args and page classes ($(grep -c . "$replay_out") lines)"
+	else
+		fail "the Crimbo replay differs from tests/fixtures/crimbo-replay/golden.txt"
+		head -40 "$WORK_ROOT/crimbo-replay.diff" 2>/dev/null
+	fi
+else fail "smmCrimboReplayTest did not finish"; show_case_tail crimbo_replay misc 15; fi
+
+if command -v node >/dev/null; then
+	if out="$(node --test "$REPO/tests/crimbo-replay-tests.cjs" 2>&1)"; then
+		pass "crimbo-replay.cjs: the realised/modelled join, optimum and confirmed_dead replay ($(grep -oE '^(# |ℹ )pass [0-9]+' <<<"$out" | grep -oE '[0-9]+') tests)"
+	else fail "crimbo-replay.cjs tests"; printf '%s\n' "$out" | grep -E 'not ok|Error|expected|actual' | head -20; fi
+else echo "skip: no node for crimbo-replay.cjs"; fi
+
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
 if grep -n "user_confirm\|user_prompt\|user_notify" $NEW | grep -v "smmCompletion.ash:[0-9]*:.*user_confirm(prompt, 60000, false)"; then fail "the engine must never ask a question"
 else pass "no user_prompt or user_notify, and only a user_confirm that times out to no, in the smmDaily files"; fi
+
+# The Crimbo P&L counts garbo's share from the session log; garbo's own
+# tally (garboResultsItems) counts its own way and is never read (#393, 5.3).
+if grep -v '^[[:space:]]*//' "$REPO/scripts/smmDailyCrimboPnl.ash" | grep -q 'garboResults'; then fail "smmDailyCrimboPnl.ash reads garbo's own results"
+else pass "the Crimbo P&L never reads garboResultsItems"; fi
+
+# Crimbo rerun idempotence against the journal (#393, plan 5.4c).
+if rerun_out="$(node --test "$REPO/tests/crimbo-rerun-tests.cjs" 2>&1)"; then
+	pass "crimbo-rerun-check.cjs: a true rerun spends, lists and crafts nothing ($(printf '%s\n' "$rerun_out" | grep -oE '^(# |ℹ )pass [0-9]+' | grep -oE '[0-9]+$') tests)"
+else fail "tests/crimbo-rerun-tests.cjs failed"; printf '%s\n' "$rerun_out" | tail -30; fi
 
 # Every active user_confirm call across scripts/ must go through smmConfirm or
 # smmCFaxAsk (#260), so headless runs are never held by a console prompt.

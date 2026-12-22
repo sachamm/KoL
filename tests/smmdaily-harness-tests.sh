@@ -25,6 +25,11 @@ mkdir -p "$MOCK_REPO/tests" "$MOCK_REPO/.github/workflows" "$MOCK_RT/ext" "$FAKE
 cp "$REPO/tests/smmdaily-tests.sh" "$MOCK_REPO/tests/smmdaily-tests.sh"
 cp -R "$REPO/ccs" "$REPO/data" "$REPO/scripts" "$MOCK_REPO/"
 cp -R "$REPO/tests/ash" "$MOCK_REPO/tests/"
+# The Crimbo replay (#393): its fixtures, golden and Node tests run for real.
+mkdir -p "$MOCK_REPO/tests/fixtures" "$MOCK_REPO/tools"
+cp -R "$REPO/tests/fixtures/crimbo-replay" "$MOCK_REPO/tests/fixtures/"
+cp "$REPO/tests/crimbo-replay-tests.cjs" "$MOCK_REPO/tests/"
+cp "$REPO/tools/crimbo-replay.cjs" "$MOCK_REPO/tools/"
 
 # Create a stub JAR and compute its real sha256 so the harness checksum check runs verbatim.
 printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29462.jar"
@@ -164,7 +169,7 @@ emit_cmd() {
 			printf 'SMM_CRAFT_FIXTURE_FENCED true\nSMM_RETRIEVAL_FIXTURE_ABORT\nSMM_CRAFT_FIXTURE_RESTORED true\n'
 			;;
 		'smmDailyJournalFailureTest')
-			printf 'SMM_DAILY_HALT_INVARIANT\nsmmDaily: could not write the journal\n'
+			printf 'smmDaily: could not write data/smm-daily-0.txt (attempt 1 of 3); trying again.\nsmmDaily: could not write data/smm-daily-0.txt (attempt 2 of 3); trying again.\nsmmDaily: could not write the journal\nSMM_DAILY_HALT_IO file=data/smm-daily-0.txt\n'
 			;;
 		'smmDailyJournalGapTest')
 			printf 'smmDaily: journal gap requires reconciliation\n'
@@ -194,6 +199,39 @@ emit_cmd() {
 			;;
 		'smmDailyHaltAbortTest')
 			printf 'halt-abort fixture\nHALT_ABORT_KIND HALT\nHALT_ABORT_SETTING []\n'
+			;;
+		'smmCrimboReplayTest')
+			# KoLmafia prints the golden lines back with "|" for tabs
+			if [ "$mode" = "partial_replay" ]; then
+				grep -v '^#' "$FAKE_REPLAY_GOLDEN" | grep -v '^pile	9,-53	' | tr '\t' '|' | sed 's/^/REPLAY|/'
+			else
+				grep -v '^#' "$FAKE_REPLAY_GOLDEN" | tr '\t' '|' | sed 's/^/REPLAY|/'
+			fi
+			printf 'SMM_REPLAY_DONE\n'
+			;;
+		'smmDailyAbortResumeTest 1')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_1 order=[first lab abort] tries=1 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 2')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_2 order=[first lab abort abort] tries=2 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 3')
+			printf 'ABORT_RESUME_3 order=[first lab abort abort after] tries=2 failed=true halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 11')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_11 order=[first lab] tries=1 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 12')
+			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_12 order=[first lab lab] tries=2 failed=false halt=[]\n'
+			;;
+		'smmDailyAbortResumeTest 13')
+			printf 'ABORT_RESUME_13 order=[first lab lab grind after] tries=2 failed=true halt=[]\n'
+			;;
+		'smmdaily decisions')
+			printf 'smmDaily decisions\nprices: Pricegun context cacheonly\nTask order (plan 1.4)\nDiet commands\nCrimbo settings\n'
+			;;		'smmDailyDecisionsReadOnlyTest')
+			mkdir -p data && : > data/zz_decisions_ro_marker.txt
+			printf 'PASS smmDailyDecisionsReadOnlyTest: 1 checks\n'
 			;;
 		'smmRedirectMoodTest normal')
 			printf 'PASS smmRedirectMoodTest: 6 checks\n'
@@ -231,7 +269,7 @@ EOF
 chmod +x "$FAKE_BIN/java"
 
 run_harness() {
-	PATH="$FAKE_BIN:$PATH" SMM_TEST_RUNTIME="$MOCK_RT" bash "$MOCK_REPO/tests/smmdaily-tests.sh" 2>&1
+	PATH="$FAKE_BIN:$PATH" SMM_TEST_RUNTIME="$MOCK_RT" FAKE_REPLAY_GOLDEN="$MOCK_REPO/tests/fixtures/crimbo-replay/golden.txt" bash "$MOCK_REPO/tests/smmdaily-tests.sh" 2>&1
 }
 
 # 1. Invalid SMM_TEST_JOBS values rejected with exit 2
@@ -356,6 +394,15 @@ if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$leftovers" -eq 0 ] \
 	&& [ "$(grep -c '^ok: ' "$TMP/conc2.out")" -ge 127 ]; then
 	pass "concurrent invocations sharing a populated SMM_TEST_RUNTIME both pass cleanly"
 else fail "concurrent invocations failed (rc1=$rc1 rc2=$rc2 leftovers=$leftovers)"; fi
+
+# 12. Partial replay output fails and refuses SMM_REPLAY_UPDATE=1 overwrite
+golden_before="$(cat "$MOCK_REPO/tests/fixtures/crimbo-replay/golden.txt")"
+out="$(FAKE_JAVA_MODE=partial_replay SMM_REPLAY_UPDATE=1 SMM_TEST_JOBS=4 run_harness)"
+rc=$?
+golden_after="$(cat "$MOCK_REPO/tests/fixtures/crimbo-replay/golden.txt")"
+if [ "$rc" -ne 0 ] && grep -q 'pile-count(411!=412)' <<<"$out" && [ "$golden_before" = "$golden_after" ]; then
+	pass "partial Crimbo replay output fails without overwriting golden.txt"
+else fail "partial Crimbo replay guard failed (rc=$rc)"; fi
 
 echo
 if [ "$failures" -eq 0 ]; then echo "PASS smmdaily-harness-tests"; else echo "FAILED smmdaily-harness-tests: $failures"; exit 1; fi
