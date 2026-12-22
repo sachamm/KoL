@@ -1419,203 +1419,94 @@ diagnostics and evidence runner tests.
 
 ## Crimbo 2026 reliability, PR-A2 (issue #391, plan #390 lane A)
 
-Plan items 1.3, 1.5, 1.6, 1.7, 1.9, 5.4a and 5.4d, with the 5.5 documentation.
-Built and tested offline only; nothing here has run against the account yet.
+Plan items 1.3, 1.5, 1.6, 1.7, 1.9, 5.4a and 5.4d, with 5.5 docs (tested offline only).
 
-**Map failure on an event day (1.3).** An event day is one where A Demonic
-Store is open; yesterday's map alone does not make one. On an event day the
-first map load before garbo (in `ask.crimbo`, or in garbo's leave when nothing
-was asked) tries `smmCrimboMap.js` three times. The attempt is marked only once
-the tries are over, so a run interrupted mid-fetch tries again. If the map
-stays down,
-`_smm.crimbo.mapDown` records the day. `ask.crimbo` still asks the labyrinth
-question; no answer takes `smm.daily.crimboTrialDefault`. garbo runs `nobarf`
-and leaves the turns. Then `crimbo.labyrinth` and `garbo.final` each try the map
-once more (`_smm.crimbo.mapLabRetry` and `_smm.crimbo.mapFinalRetry`). A
-labyrinth whose retry fails ends without a failure and leaves its turns. If the
-map is back at `garbo.final`, the labyrinth spend-down takes the turns.
-Otherwise garbo spends to the stop point as usual: while the map is down the
-spend-down never enters the labyrinth, even with manual `smm.daily.crimboVeins`
-or `crimboRooms` targets. This holds for `garbo.final` and for `diet.finish`'s
-later spend-downs (`smmDTLabSpendDownNow`, sharing `garbo.final`'s one retry),
-and `smmDCLSpendDownEligible` itself refuses a down map. On a day that is not an
-event day the map is tried once, as before. No map failure halts the run:
-`smmCrimboMap.js` records an error status and never calls `abort()`, and a
-script error in it makes the call return false (checked logged out).
-`smmdaily decisions` shows the map's state, the event day, the hold and both
-retries.
+**Map failure on an event day (1.3).** An event day has A Demonic Store open.
+Before garbo (`ask.crimbo` or garbo's leave), `smmCrimboMap.js` is tried up to
+three times (the attempt marker is set only after all tries finish). If still
+down, `_smm.crimbo.mapDown` records the day, `ask.crimbo` still asks (default
+`smm.daily.crimboTrialDefault`), and garbo runs `nobarf`. `crimbo.labyrinth`
+and `garbo.final` each retry once (`_smm.crimbo.mapLabRetry`,
+`_smm.crimbo.mapFinalRetry`). While the map is down, `crimbo.labyrinth` exits
+without failure and neither `garbo.final` nor `diet.finish` runs labyrinth
+spend-downs (`smmDTLabSpendDownNow`, `smmDCLSpendDownEligible`), even with
+manual `crimboVeins`/`crimboRooms`. Non-event days try once; map errors never
+abort. `smmdaily decisions` reports map state, event day, hold and retries.
 
-**No open choice or fight at exit (1.5).** `smmDLeaveKnownChoice` leaves a
-choice the daily run knows is safe to walk away from:
+**No open choice or fight at exit (1.5).** `smmDLeaveKnownChoice` leaves safe
+known choices (up to three tries, never in combat): 1328 (NEP) by lowest option;
+labyrinth 1646–1659 by lowest option matching an exact safe-exit label ("leave",
+"walk away", "go back", "back away", "never mind", "cancel", etc.). `smmdaily run`
+calls it before preflight (in unrestricted aftercore), after each task before
+INVARIANT stop, and in `finally` (with run-end hook and `smm.daily.active`
+cleanup in nested `finally` blocks so a choice-exit abort still clears the lock;
+`smmDailyChoiceCleanupAbortTest`). The runner logs `loginChoice` on login
+choice redirects and still walks away from locket choice 1463.
 
-- 1328, the NEP party's last screen, by its lowest option;
-- the labyrinth's 1646 to 1659, by the lowest option whose text reads "leave",
-  "walk away", "go back", "back away", "never mind" or "cancel".
+**Capacity lock (1.5).** `smmdaily status` shows active `_smm.diet.capacityLock`,
+worn liver-capacity gear, and recovery (`smmdaily retry diet.finish`, then
+`smmdaily run diet.finish`, or overdrink by hand).
 
-It tries up to three times and never acts in a fight. `smmdaily run` uses it:
+**Second pass, relaunch and alerts (1.6).** Implemented in `tools/KolDailyRecovery.ps1`
+with fixture suites in `tests/kol-daily-recovery-tests.ps1`.
 
-- before its preflight, and only when the run would otherwise be allowed to
-  start (unrestricted aftercore);
-- after each task, before the run stops with INVARIANT on "still in a fight or
-  a choice";
-- in its `finally`, which prints "the run ends inside a fight or a choice it
-  cannot leave; resolve it by hand" when it cannot leave. Leaving is a server
-  request that can abort, so the run-end hook and clearing `smm.daily.active`
-  sit in nested `finally` blocks after it (`smmDailyChoiceCleanupAbortTest`).
+- *Second pass.* Runs `smmdaily run` once more in-session when the first pass
+  ended INCOMPLETE (`_smm.daily.lastResult`, cleared on login) with no halt kind,
+  no pending resume, empty `_smm.daily.financialHold`, no open fight/choice, and
+  no prior second pass (`_smm.daily.secondPass`). A recovered first-pass
+  INCOMPLETE and its evidence issue are warnings (not live-review candidates).
+- *Relaunch.* After an idle/run timeout, failed login, or missing END boundary,
+  the runner stops this root's KoLmafia and relaunches once in a new process if
+  rollover is > `-RolloverBufferMinutes` + 60 min away in the same game day, no
+  explicit halt kind (`INVARIANT`, `HALT`, `IO`, `CRITICAL_EXHAUSTED`, `TASK_STOP`)
+  or financial hold was set, and no `-AfterLoginCommands` were passed. Never
+  relaunches after an END boundary or `COMPLETE`. A failed login on relaunch sets
+  `relaunchHungAtLogin` and is not retried. First-attempt findings are warnings on
+  recovery and errors otherwise; earlier attempts' boundaries stay in
+  `earlierAttempts` (disqualifying live review, logged as warning).
+- *Alerts.* On `result=error`, writes `runlogs\daily\alert-latest.txt`, shows a
+  Windows toast when available, and posts to `KOL_DAILY_ALERT_URL` when set
+  (sanitized to result, error count, and log filename only).
+- *Price audit.* Incomplete audits with no quoted cap breach emit
+  `SMM_DAILY_PRICE_AUDIT INCOMPLETE_WARNING` (warning, day can still complete).
+- *Status.* Records `dayResult`, `gameDate` (YYYYMMDD from matching START/END
+  boundary epochs), `secondPass`, `relaunch`, `relaunchSkipped`, `relaunchHungAtLogin`,
+  and `alert`.
 
-The runner prints `DAILY-RUNNER: redirected to a choice page at login (choice
-N)` when the login lands on a choice. It records `loginChoice` in the status
-JSON with a warning. The locket's 1463 is still left by the runner itself.
-
-**Capacity lock (1.5).** `smmdaily status` shows an active
-`_smm.diet.capacityLock`. It also shows the worn gear that adds liver capacity
-and the recovery path: `smmdaily retry diet.finish`, then `smmdaily run
-diet.finish`, or overdrink by hand.
-
-**Second pass, relaunch and alerts (1.6).** All in
-`tools/KolDailyRecovery.ps1`; the gates are pure functions with fixtures in
-`tests/kol-daily-recovery-tests.ps1`.
-
-- *Second pass.* After the bounded resumes, the runner runs `smmdaily run` once
-  more in the same session when the first pass's close report printed
-  INCOMPLETE and all of these hold. The close report records
-  `_smm.daily.lastResult`, and the login clears it, so a pass that failed before
-  its close never qualifies.
-  - no halt kind is set;
-  - no resume is pending;
-  - `_smm.daily.financialHold` is empty. The close report sets it when
-    "financial review required" or "recorded spending exceeds the shared cap"
-    was printed.
-  - no fight or choice is open;
-  - this run has not had its second pass yet (`_smm.daily.secondPass` holds the
-    run ID).
-
-  If the second pass completes the day, the first pass's INCOMPLETE line is a
-  warning, not an error. The evidence file still records both results, so such
-  a day is not a live-review candidate; its evidence issue ("A first pass
-  reported an incomplete result before the second pass completed the day") is
-  logged as a warning, every other evidence issue as an error. A second pass that aborts prints
-  `SMM_DAILY_COMMAND_FAILED: the second pass aborted`.
-- *Relaunch.* After an idle-timeout kill, a failed login or an exit without the
-  run's END boundary, the runner closes this root's KoLmafia and runs the whole
-  login and `smmdaily run` once more in a new process. A run that printed its
-  END boundary or a complete day is never relaunched, even if KoLmafia then
-  hung on its way out. It relaunches only if:
-  - rollover is more than `-RolloverBufferMinutes` (10, as
-    `smm.daily.rolloverBufferMin`) + 60 minutes away;
-  - smmdaily did not stop on purpose (INVARIANT, HALT, IO, CRITICAL_EXHAUSTED
-    or TASK_STOP). The login commands clear the halt kind, so a relaunch would
-    run past such a stop;
-  - no `-AfterLoginCommands` were given (they are not replayed);
-  - the close did not print a financial question (the same hold as the second
-    pass);
-  - rollover did not pass while the first attempt ran.
-
-  An attempt stopped by the overall `-RunTimeoutMinutes` limit (360) is
-  relaunched like an idle one, so a day can use up to two such windows. The
-  rollover gates above bound it: the relaunch starts only with more than
-  `-RolloverBufferMinutes` + 60 minutes left in the same game day.
-
-  `smmdaily run` leaves the known choices itself (1.5). A relaunch that does not
-  get past login is an error and is not retried. The status JSON records
-  `relaunch`, `relaunchSkipped` and `relaunchHungAtLogin`. If the relaunch
-  completes the day, the first attempt's findings are warnings, its idle-timeout
-  stop included: the daily run's KoLmafia stop is logged as a warning and kept
-  as a finding of its attempt, never as an error straight away
-  (`Invoke-DailyRun`, executed against a fake `Invoke-MafiaCli` in the tests).
-  A relaunched day is never a live-review candidate: the earlier attempt may
-  have spent turns or Meat before it was stopped, outside the final attempt's
-  boundaries. The evidence file keeps each earlier attempt's boundaries under
-  `earlierAttempts`, and its issue ("The day was relaunched: an earlier attempt
-  may have acted outside the final attempt's boundaries") is logged as a warning.
-- *Alerts.* On `result=error`, the runner writes `runlogs\daily\alert-latest.txt`,
-  shows a Windows toast when a desktop session can show one, and posts to
-  `KOL_DAILY_ALERT_URL` (an ntfy-style endpoint) only when that environment
-  variable is set. Each channel is tried on its own. A scheduled task "run
-  whether the user is logged on or not" has no desktop, so set the URL for that
-  case. The file and toast name the first three errors and the log. The push
-  carries only the result, the number of error lines and the log's file name,
-  never text KoLmafia printed.
-- *Price audit.* "price audit incomplete" with no quoted request over the price
-  cap is now a warning (`SMM_DAILY_PRICE_AUDIT INCOMPLETE_WARNING`). The
-  unquoted requests are still listed in the report, and the warning goes to
-  `latest.json` warnings. An incomplete audit next to a quoted request over the
-  cap still keeps the day open, as does missing evidence.
-- *Status.* `dayResult` (COMPLETE or INCOMPLETE, the last one printed) and
-  `secondPass` are in the status JSON.
-
-**Watchdog (1.6).** `tools/Invoke-KolDailyWatchdog.ps1` reads only the dated
-status files of one account (`-Username`, default Tquilla; statuses written
-before the runner recorded its account are ignored). It alerts when no run
-since the last rollover (03:30 UTC) reported a complete day, including when
-the runner never started, never created its log folder or its status files
-cannot be read. A status dated after now does not count. The verdict echoes
-only known result values. It goes to `alert-latest.txt` and the toast, which
-stay on this PC; the push sends one fixed line with no account name and
-nothing read from a status file. Exit 0 means
-the day is complete; exit 1 means it alerted. Run it four hours before
-rollover, 23:30 UTC, from its own scheduled task. No task was created; Sacha
-registers it, for example:
+**Watchdog (1.6).** `tools/Invoke-KolDailyWatchdog.ps1` reads dated status files
+for `-Username` (default Tquilla) and alerts (exit 1; exit 0 when complete) if no
+run for the current KoL game day (matching `gameDate` when present, else `started`
+since 03:30 UTC rollover, never future-dated) reported exact `COMPLETE`. The push
+sends one fixed line with no account name or status text. Sacha registers the
+23:30 UTC task, e.g.:
 
     $a = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File D:\Projects\runtime\kol\daily\Invoke-KolDailyWatchdog.ps1'
     $t = New-ScheduledTaskTrigger -Daily -At ([datetime]::SpecifyKind([datetime]::Today.AddHours(23.5), 'Utc').ToLocalTime())
     Register-ScheduledTask -TaskPath '\KoL\' -TaskName 'KoL daily watchdog' -Action $a -Trigger $t
 
-**Kill switches (1.7).** Every new acting Crimbo path is behind a setting
-`smm.daily.<switchName>`. A switch is on only when the setting is exactly
-`true` (`smmDSwitchOn` in `smmDailyCore.ash`), and `smmdaily decisions` prints
-every switch. New paths ship off: `crimboResistBoost`, `crimboTurnSplit`,
-`crimboDietGems`, `crimboStorePricing` and `crimboArbitrage`. Lanes B and C
-gate their paths with them.
+**Kill switches (1.7).** Acting Crimbo paths check `smmDSwitchOn` (`smm.daily.<switchName>`
+== `"true"`), printed by `smmdaily decisions`. New lane B/C paths ship `false`:
+`crimboResistBoost`, `crimboTurnSplit`, `crimboDietGems`, `crimboStorePricing`,
+`crimboArbitrage`. Previously merged paths (#385–#387) default `true`:
+`crimboSpendDown` (off drops labyrinth spend-down and curve), `crimboGrid` (off
+omits diet Crimbo valuation args), `crimboVaporDeferred` (off skips and ignores deferred ruby retry). On `grid_no_valid_candidate`, diet tasks retry once with
+plain single turn value + live prices under the budget cap.
 
-The three paths merged with #385-387 were already on, so their default stays
-`true`, and setting `false` turns them off:
+**One deferred-vapor reader (5.4a).** `smmDailyCrimboLabyrinth.ash` uses
+`smmDCVaporDeferredPendingNow`; other readers use `smmDCVaporDeferredEpochNow`
+(both in `smmDailyCrimbo.ash`).
 
-| Switch | Off means |
-|---|---|
-| `crimboSpendDown` | No labyrinth spend-down, and so no curve. |
-| `crimboGrid` | The diet gets no Crimbo valuation args. |
-| `crimboVaporDeferred` | No deferral is recorded, and one recorded earlier the same day reads as none. The diet's valuation counts a ruby vapor only from rubies already held. |
+**Re-enabling the schedule (1.9).** Sacha's manual step after 1.1–1.6 and one
+supervised day: install the reconciled runner (`KolDailyPreflight.ps1`,
+`KolDailyRecovery.ps1`) into `runtime\kol\daily`; re-enable `\KoL\KoL daily
+smmdaily` (21:00 trigger) with wake-to-run and "run whether the user is logged
+on or not" (toasts need a desktop session, so set `KOL_DAILY_ALERT_URL` for
+logged-off alerts); and add a separate 09:00 `-CatchUp` task (exits 0 before
+leases/login if today is complete). Nothing here changes a scheduled task.
 
-`grid_no_valid_candidate` no longer leaves the day without a diet. The diet run
-that failed (`diet`, `diet.pregarbo`, `diet.turngen` or `diet.finish`) plans
-again once with the single turn value and live prices, still under the budget
-cap. In `diet.finish` the later spend-down passes stay on the single value too.
-
-**One deferred-vapor reader (5.4a).** The four copies of the "deferred rubies
-retry still open today" test in `smmDailyCrimboLabyrinth.ash` call
-`smmDCVaporDeferredPendingNow`. Every other read of the deferral goes through
-`smmDCVaporDeferredEpochNow`, which honors the kill switch. Both live in
-`smmDailyCrimbo.ash`, with eligibility tests.
-
-**Re-enabling the schedule (1.9).** Sacha's step, after 1.1 to 1.6 and one
-supervised day:
-
-- install the reconciled runner, with `KolDailyPreflight.ps1` and
-  `KolDailyRecovery.ps1`, into `runtime\kol\daily`;
-- re-enable `\KoL\KoL daily smmdaily` with wake-to-run and "run whether the user
-  is logged on or not". If that is not wanted, note the reason here; toasts
-  need a desktop session, so set `KOL_DAILY_ALERT_URL` instead.
-- keep the 21:00 trigger;
-- add a separate 09:00 task (a trigger cannot pass its own arguments) that runs
-  the runner with `-CatchUp`. `-CatchUp` exits before any lease, status file or
-  login when a run of this account since the last rollover reported a complete
-  day, so it does nothing on a day that is already done.
-
-Nothing here changes a scheduled task.
-
-**Tests (5.4d).** Fault injection covers:
-
-- 1.3: map loads that fail N times (`smmDCLTestMapFailures`, in
-  `smmDailyCrimboTest`);
-- 1.5: a task that leaves a choice open, known and unknown (`smmDailyOrderTest`);
-- 1.6 and the relaunch: the gate matrices and the watchdog over fixture status
-  files (`kol-daily-recovery-tests.ps1`), plus two executed fixtures: the
-  runner's `Invoke-DailyRun` against a fake `Invoke-MafiaCli` (a first attempt
-  that hangs, then a relaunch that completes or does not), and the real
-  watchdog script in its own process posting to a local listener that stands
-  in for `KOL_DAILY_ALERT_URL`.
-
-The kill switches and the grid fallback have checks in `smmDailyCrimboTest`.
-The price-audit warning has checks in `smmDailyGateTest`. The decisions batch
-checks the switch lines.
+**Tests (5.4d).** Fault-injection coverage: map failures (`smmDCLTestMapFailures`
+in `smmDailyCrimboTest`), open choices (`smmDailyOrderTest`,
+`smmDailyChoiceCleanupAbortTest`), recovery/watchdog/relaunch/HTTP push
+(`kol-daily-recovery-tests.ps1`), kill switches and grid fallback
+(`smmDailyCrimboTest`), price-audit warning (`smmDailyGateTest`), and
+`smmdaily decisions` switches.

@@ -179,14 +179,36 @@ function ConvertTo-KolDailyUtc {
  if ([datetime]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { return $parsed.ToUniversalTime() }
  return $null
 }
+# Game date (YYYYMMDD) from matching valid START/END boundary epochs (#409 P2):
+# attributes completion to the KoL game day actually played rather than runner start time.
+# Requires both START and END to be valid logged-in boundaries on the same date;
+# any incomplete or mismatched boundary pair returns 'mismatch' so it never satisfies today.
+function Get-KolDailyGameDate {
+ param($Boundaries)
+ if (-not $Boundaries) { return $null }
+ $s = if ($Boundaries.start -and $Boundaries.start.epoch -match '^(\d{8}):\d+:[1-9]\d*$') { $Matches[1] } else { $null }
+ $e = if ($Boundaries.end -and $Boundaries.end.epoch -match '^(\d{8}):\d+:[1-9]\d*$') { $Matches[1] } else { $null }
+ if ($s -and $e) { if ($s -ceq $e) { return $s } else { return 'mismatch' } }
+ if ($Boundaries.start -or $Boundaries.end) { return 'mismatch' }
+ return $null
+}
 # A status dated after now (clock skew) does not count.
 # Only the account's own statuses count (two accounts can share a root);
 # statuses written before the runner recorded its account are ignored.
+# When gameDate is present, it takes precedence over started so a pre-rollover
+# launch that logs in after 03:30 UTC still satisfies today's watchdog/catch-up.
 function Get-KolDailyWatchdogVerdict {
  param([object[]] $Statuses, [datetime] $NowUtc, [string] $Username)
  $since = Get-KolDailyLastRolloverUtc $NowUtc
+ $todayDate = $since.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
+ $now = $NowUtc.ToUniversalTime()
  $today = @($Statuses | Where-Object { $_ -and $_.started -and $_.username -and ([string]$_.username).ToLowerInvariant() -eq $Username.Trim().ToLowerInvariant() } |
-            Where-Object { $at = ConvertTo-KolDailyUtc $_.started; $null -ne $at -and $at -ge $since -and $at -le $NowUtc.ToUniversalTime() })
+            Where-Object {
+             $at = ConvertTo-KolDailyUtc $_.started
+             if ($null -eq $at -or $at -gt $now) { return $false }
+             if ($null -ne $_.gameDate -and '' -ne [string]$_.gameDate) { return $_.gameDate -is [string] -and $_.gameDate -ceq $todayDate }
+             return $at -ge $since
+            })
  if (-not $today.Count) { return "the daily runner has not run for $Username since rollover ($($since.ToString('u')))" }
  # Only the exact string counts: a status file is untyped JSON (#402 pre-review).
  if (@($today | Where-Object { $_.dayResult -is [string] -and $_.dayResult -ceq 'COMPLETE' }).Count) { return '' }

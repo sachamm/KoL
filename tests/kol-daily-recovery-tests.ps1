@@ -134,6 +134,32 @@ $boolDay = [pscustomobject]@{ username = 'Tquilla'; started = $done.started; res
 $lowerDay = [pscustomobject]@{ username = 'Tquilla'; started = $done.started; result = 'ok'; dayResult = 'complete'; finished = 'x' }
 $jsonDay = '{"username":"Tquilla","started":"2026-12-21T22:10:00.0000000Z","result":"ok","dayResult":true,"finished":"x"}' | ConvertFrom-Json
 Assert-Recovery ((Get-KolDailyWatchdogVerdict @($boolDay) $now 'Tquilla') -match 'no run since rollover' -and (Get-KolDailyWatchdogVerdict @($lowerDay) $now 'Tquilla') -match 'no run since rollover' -and (Get-KolDailyWatchdogVerdict @($jsonDay) $now 'Tquilla') -match 'no run since rollover') 'Only the exact string COMPLETE counts, not a JSON true or another case (pre-review P3)'
+# Game-day attribution (#409 P2): pre-rollover start that logged in after 03:30 UTC satisfies today; yesterday's gameDate or ambiguous boundaries never do.
+. (Join-Path $PSScriptRoot '..\tools\KolDailyEvidence.ps1')
+$preRollNow = Utc '2026-12-22T23:30:00Z'
+$gdId = '11112222333344445555666677778888'
+$gdTextOk = ("SMM_DAILY_BOUNDARY $gdId START 20261222:5:123 10 5 1000 500", 'SMM_DAILY_RESULT COMPLETE', "SMM_DAILY_BOUNDARY $gdId END 20261222:5:123 20 0 2000 500") -join "`n"
+$gdFromText = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $gdTextOk $gdId)
+$preStartToday = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-22T03:25:00Z').ToString('o'); gameDate = $gdFromText; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
+$preStartYday  = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-22T03:25:00Z').ToString('o'); gameDate = '20261221'; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
+$postStartYday = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-22T03:32:00Z').ToString('o'); gameDate = '20261221'; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
+$endOnlyText = ('SMM_DAILY_RESULT COMPLETE', "SMM_DAILY_BOUNDARY $gdId END 20261222:5:123 20 0 2000 500") -join "`n"
+$badStartText = ("SMM_DAILY_BOUNDARY $gdId START bad 10 5 1000 500", "SMM_DAILY_BOUNDARY $gdId END 20261222:5:123 20 0 2000 500") -join "`n"
+$zeroStartText = ("SMM_DAILY_BOUNDARY $gdId START 20261222:5:0 10 5 1000 500", "SMM_DAILY_BOUNDARY $gdId END 20261222:5:123 20 0 2000 500") -join "`n"
+$crossText = ("SMM_DAILY_BOUNDARY $gdId START 20261221:5:123 10 5 1000 500", "SMM_DAILY_BOUNDARY $gdId END 20261222:5:123 20 0 2000 500") -join "`n"
+$zeroEndText = ("SMM_DAILY_BOUNDARY $gdId START 20261221:5:123 10 5 1000 500", "SMM_DAILY_BOUNDARY $gdId END 20261222:5:0 20 0 2000 500") -join "`n"
+$startOnlyText = ("SMM_DAILY_BOUNDARY $gdId START 20261221:5:123 10 5 1000 500", 'SMM_DAILY_RESULT COMPLETE') -join "`n"
+Assert-Recovery ($gdFromText -ceq '20261222' -and (Get-KolDailyWatchdogVerdict @($preStartToday) $preRollNow 'Tquilla') -eq '') 'Parsed matching boundaries attribute pre-rollover launch to today'
+Assert-Recovery ((Get-KolDailyWatchdogVerdict @($preStartYday) $preRollNow 'Tquilla') -match 'has not run') 'Pre-rollover start with yesterday''s gameDate does not satisfy today'
+Assert-Recovery ((Get-KolDailyWatchdogVerdict @($postStartYday) $preRollNow 'Tquilla') -match 'has not run') 'Post-rollover start with yesterday''s gameDate does not satisfy today'
+foreach ($badText in @($endOnlyText, $badStartText, $zeroStartText, $crossText, $zeroEndText, $startOnlyText)) {
+ $gd = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $badText $gdId)
+ $st = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-22T03:32:00Z').ToString('o'); gameDate = $gd; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
+ Assert-Recovery ($gd -ceq 'mismatch' -and (Get-KolDailyWatchdogVerdict @($st) $preRollNow 'Tquilla') -match 'has not run') "Ambiguous or incomplete boundary text yields mismatch ($gd)"
+}
+$badEndObj = [pscustomobject]@{ start = [pscustomobject]@{ epoch = '20261221:5:123' }; end = [pscustomobject]@{ epoch = 'bad' } }
+Assert-Recovery ((Get-KolDailyGameDate $badEndObj) -ceq 'mismatch') 'Malformed END epoch yields mismatch'
+Assert-Recovery ($null -eq (Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries 'no boundaries' $gdId))) 'Absent boundaries yield null (timestamp fallback)'
 $statusDir = Join-Path $PSScriptRoot ('.runtime\recovery\' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $statusDir | Out-Null
 try {
@@ -302,7 +328,7 @@ Assert-Recovery ($watchdog.Contains("catch { `$verdict = 'the runner''s status f
 Assert-Recovery ($runner.Contains('-FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text)') -and $runner.Contains('foreach ($a in $attempts) {')) 'The relaunch reads the financial hold; every attempt''s warnings and login choice are kept'
 Assert-Recovery ($watchdog.Contains('Read-KolDailyStatuses $logDir') -and $watchdog.Contains('Send-KolDailyAlert') -and -not $watchdog.Contains('Invoke-MafiaCli') -and -not $watchdog.Contains('java')) 'The watchdog only reads status files and alerts'
 Assert-Recovery ($runner.Contains('set_property("_smm.daily.lastResult", "");') -and $runner.Contains('-CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc') -and $runner.Contains('-DayResult (Get-KolDailyDayResult $attempt.R.Text)')) 'The login clears the last close result; the relaunch gate gets the day result, custom commands and the start time'
-Assert-Recovery ($runner.Contains('(Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username)') -and $runner.Contains('username = $Username;')) 'Catch-up checks this account only, and each status records its account'
+Assert-Recovery ($runner.Contains('(Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username)') -and $runner.Contains('username = $Username;') -and $runner.Contains('$status.gameDate = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $r.Text $runId)')) 'Catch-up checks this account only, and each status records its account and gameDate'
 Assert-Recovery ($runner.Contains('Get-KolDailyPriceAuditWarnings $a.R.Text') -and $runner.Contains('Test-KolDailySupersededResult $r.Text $i')) 'Price audit warnings and a superseded first-pass result are warnings'
 
 Write-Output "PASS kol-daily-recovery: $script:recoveryChecks checks; fixtures only, no KoLmafia started"

@@ -98,7 +98,7 @@ $status = [ordered]@{
   requestedRoot = $requestedRoot; canonicalRoot = $MafiaRoot; localDirectory = $null; preflight = $null; loginChoice = $null
   runId = $runId; evidenceFile = $evidenceFile; sourceDigest = $null; sourceStable = $null; candidateForLiveReview = $false
   customLoginCommands = ($AfterLoginCommands.Count -gt 0)
-  username = $Username; dayResult = $null; secondPass = $false; relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; alert = $null
+  username = $Username; gameDate = $null; dayResult = $null; secondPass = $false; relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; alert = $null
 }
 
 function Write-Log([string] $msg, [string] $level = 'INFO') {
@@ -471,6 +471,7 @@ try {
     $status.loggedIn = $attempt.LoggedIn
     $status.smmdailyLines = @(($r.Text -split "`r?`n") | Where-Object { $_ -match '^(smmDaily|DAILY-RUNNER)' } | Select-Object -Last 60)
     $status.dayResult = Get-KolDailyDayResult $r.Text
+    $status.gameDate = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $r.Text $runId)
     $status.secondPass = $r.Text -match '(?m)^[\t >]*DAILY-RUNNER: second pass\s*$'
     foreach ($a in $attempts) {
       foreach ($pw in (Get-KolDailyPriceAuditWarnings $a.R.Text)) { Write-Log "Price audit warning (the day can still finish): $pw" 'WARN' }
