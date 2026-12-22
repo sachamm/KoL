@@ -5,17 +5,9 @@ string kSmmDCSwitchResistBoost = "crimboResistBoost";
 string kSmmDCSwitchStorePricing = "crimboStorePricing";
 string kSmmDCSwitchArbitrage = "crimboArbitrage";
 boolean smmDCSwitchOnFrom(string raw) { return raw == "true"; }
-float smmDCSGarboValueFrom(int n, float voa, float extras, float ticket) {
-	if (n <= 0) return 0.0;
-	return n * max(0.0, voa) + max(0.0, extras) - max(0.0, ticket);
-}
+float smmDCSGarboValueFrom(int n, float voa, float extras, float ticket) { return n <= 0 ? 0.0 : n * max(0.0, voa) + max(0.0, extras) - max(0.0, ticket); }
 record SmmDCSplit { int turns; int k; float outside; float objective; float voa; float extras; float ticket; };
-float [int] smmDCSSortedDesc(float [int] values) {
-	float [int] out;
-	foreach i, v in values out[count(out)] = v;
-	sort out by -value;
-	return out;
-}
+float [int] smmDCSSortedDesc(float [int] values) { float [int] out; foreach i, v in values out[count(out)] = v; sort out by -value; return out; }
 SmmDCSplit smmDCSTurnSplitFrom(float [int] ranked, int turns, float voa, float extras, float ticket) {
 	float [int] v = smmDCSSortedDesc(ranked);
 	SmmDCSplit s;
@@ -32,36 +24,22 @@ SmmDCSplit smmDCSTurnSplitFrom(float [int] ranked, int turns, float voa, float e
 }
 float smmDCSExtraValueFrom(float [int] ranked, int turns, float voa, float extras, float ticket, int step) {
 	int st = max(1, step);
-	SmmDCSplit now = smmDCSTurnSplitFrom(ranked, turns, voa, extras, ticket);
-	SmmDCSplit more = smmDCSTurnSplitFrom(ranked, max(0, turns) + st, voa, extras, ticket);
-	return max(0.0, (more.objective - now.objective) / st);
+	return max(0.0, (smmDCSTurnSplitFrom(ranked, max(0, turns) + st, voa, extras, ticket).objective - smmDCSTurnSplitFrom(ranked, turns, voa, extras, ticket).objective) / st);
 }
 SmmDCSplit smmDCSBestSplitPairFrom(float [int] rNoSwap, float [int] rSwap, int turns, float voa, float extras, float ticket) {
-	SmmDCSplit a = smmDCSTurnSplitFrom(rNoSwap, turns, voa, extras, ticket);
-	SmmDCSplit b = smmDCSTurnSplitFrom(rSwap, turns, voa, extras, ticket);
+	SmmDCSplit a = smmDCSTurnSplitFrom(rNoSwap, turns, voa, extras, ticket); SmmDCSplit b = smmDCSTurnSplitFrom(rSwap, turns, voa, extras, ticket);
 	return b.objective > a.objective + 0.0001 ? b : a;
 }
 float smmDCSExtraValuePairFrom(float [int] rNoSwap, float [int] rSwap, int turns, float voa, float extras, float ticket, int step) {
 	int st = max(1, step);
-	SmmDCSplit now = smmDCSBestSplitPairFrom(rNoSwap, rSwap, turns, voa, extras, ticket);
-	SmmDCSplit more = smmDCSBestSplitPairFrom(rNoSwap, rSwap, max(0, turns) + st, voa, extras, ticket);
-	return max(0.0, (more.objective - now.objective) / st);
+	return max(0.0, (smmDCSBestSplitPairFrom(rNoSwap, rSwap, max(0, turns) + st, voa, extras, ticket).objective - smmDCSBestSplitPairFrom(rNoSwap, rSwap, turns, voa, extras, ticket).objective) / st);
 }
-boolean smmDCSHasNoBarfFrom(string args) {
-	foreach i, word in args.to_lower_case().split_string("\\s+") if (word == "nobarf") return true;
-	return false;
-}
+boolean smmDCSHasNoBarfFrom(string args) { foreach i, w in args.to_lower_case().split_string("\\s+") if (w == "nobarf") return true; return false; }
 float smmDCSOutsideVoaFrom(float voa, boolean paidGarbo) { return paidGarbo ? max(0.0, voa) : 0.0; }
 int smmDCSGarboStopFrom(int stopAt, int protectedTurns) { return max(0, stopAt) + max(0, protectedTurns); }
 int smmDCSTurnsFrom(int adventures, int stopAt, int protectedTurns, boolean sober) { return sober ? max(0, adventures - smmDCSGarboStopFrom(stopAt, protectedTurns)) : 0; }
-float smmDCSTicketFrom(boolean accessAlways, boolean accessToday, int ticketPrice) {
-	if (accessAlways || accessToday) return 0.0;
-	return ticketPrice > 0 ? ticketPrice.to_float() : 1000000000.0;
-}
-float smmDCSExtrasFrom(int configured, boolean garboFinalPending, boolean baseKnown, int workerTurnsBase, int workerTurnsNow) {
-	if (!garboFinalPending || (baseKnown && workerTurnsNow > workerTurnsBase)) return 0.0;
-	return max(0, configured).to_float();
-}
+float smmDCSTicketFrom(boolean accessAlways, boolean accessToday, int ticketPrice) { return (accessAlways || accessToday) ? 0.0 : (ticketPrice > 0 ? ticketPrice.to_float() : 1000000000.0); }
+float smmDCSExtrasFrom(int configured, boolean garboFinalPending, boolean baseKnown, int workerTurnsBase, int workerTurnsNow) { return (!garboFinalPending || (baseKnown && workerTurnsNow > workerTurnsBase)) ? 0.0 : max(0, configured).to_float(); }
 string smmDCSWorkerBaseBeforeBarfFrom(string raw, string epoch, int workerNow) {
 	if (epoch == "") return raw;
 	string [int] base = split_string(raw, "\\|");
@@ -74,16 +52,11 @@ int smmDCSTiesUsedFrom(string raw, string id) {
 	return is_integer(n) && length(n) < 7 ? max(0, n.to_int()) : 0;
 }
 string smmDCSFormatHaircutsFrom(string id, float [string] haircuts) {
-	buffer out;
-	foreach e, h in haircuts {
-		if (length(out) > 0) out.append(",");
-		out.append(e + ":" + round(max(0.0, min(1.0, h)) * 10000));
-	}
+	buffer out; foreach e, h in haircuts { if (length(out) > 0) out.append(","); out.append(e + ":" + round(max(0.0, min(1.0, h)) * 10000)); }
 	return id + "|" + out.to_string();
 }
 float [string] smmDCSParseHaircutsFrom(string raw, string id) {
-	float [string] out;
-	if (id == "" || !raw.starts_with(id + "|")) return out;
+	float [string] out; if (id == "" || !raw.starts_with(id + "|")) return out;
 	foreach i, entry in split_string(raw.substring(length(id) + 1), ",") {
 		string [int] f = split_string(entry, ":");
 		if (count(f) == 2 && f[0] != "" && is_integer(f[1]) && length(f[1]) < 7) out[f[0]] = max(0, min(10000, f[1].to_int())) / 10000.0;
@@ -92,39 +65,30 @@ float [string] smmDCSParseHaircutsFrom(string raw, string id) {
 }
 record SmmDCSPotionTry { int have; string outcome; };
 SmmDCSPotionTry [string] smmDCSPotionTriedFrom(string raw, string epoch, string elem) {
-	SmmDCSPotionTry [string] out;
-	if (epoch == "" || !raw.starts_with(epoch + "|")) return out;
+	SmmDCSPotionTry [string] out; if (epoch == "" || !raw.starts_with(epoch + "|")) return out;
 	foreach i, entry in split_string(raw.substring(length(epoch) + 1), "/") {
 		string [int] f = split_string(entry, "@");
-		if (count(f) != 4 || f[0] != elem || f[1] == "" || !is_integer(f[2]) || length(f[2]) >= 6) continue;
-		out[f[1]] = new SmmDCSPotionTry(f[2].to_int(), f[3]);
+		if (count(f) == 4 && f[0] == elem && f[1] != "" && is_integer(f[2]) && length(f[2]) < 6) out[f[1]] = new SmmDCSPotionTry(f[2].to_int(), f[3]);
 	}
 	return out;
 }
 string smmDCSPotionTriedAddFrom(string raw, string epoch, string elem, string pos, int have, string outcome) {
 	string body = (epoch != "" && raw.starts_with(epoch + "|")) ? raw.substring(length(epoch) + 1) : "";
-	string clean = replace_string(replace_string(outcome, "/", "_"), "@", "_");
-	return epoch + "|" + body + (body == "" ? "" : "/") + elem + "@" + pos + "@" + have + "@" + clean;
+	return epoch + "|" + body + (body == "" ? "" : "/") + elem + "@" + pos + "@" + have + "@" + replace_string(replace_string(outcome, "/", "_"), "@", "_");
 }
 int [int] smmDCSPotionProgressFromTried(SmmDCSPotionTry [string] tried) {
-	int [int] out;
-	out[0] = 0; out[1] = 0; out[2] = 0;
-	foreach pos, t in tried {
-		out[0] += 1;
-		if (t.outcome == "collected") out[1] += 1;
-		if (t.have > out[2]) out[2] = t.have;
-	}
+	int [int] out = {0: 0, 1: 0, 2: 0};
+	foreach pos, t in tried { out[0] += 1; if (t.outcome == "collected") out[1] += 1; if (t.have > out[2]) out[2] = t.have; }
 	return out;
 }
 int [int] smmDCSPotionProgressFrom(string status) {
-	int [int] out;
-	out[0] = 0; out[1] = 0; out[2] = 0;
-	string [int] f = split_string(status, ":");
+	int [int] out = {0: 0, 1: 0, 2: 0}; string [int] f = split_string(status, ":");
 	if (count(f) != 4 || f[0] != "started") return out;
 	for (int i = 1; i <= 3; i++) if (is_integer(f[i]) && length(f[i]) < 6) out[i - 1] = max(0, f[i].to_int());
 	return out;
 }
 boolean smmDCSGarboProfitableFrom(int remTurns, SmmDCSplit s) { return remTurns > 0 && smmDCSGarboValueFrom(remTurns, s.voa, s.extras, s.ticket) > 0.0; }
+boolean smmDCSMapDownSkipGarboFrom(boolean splitOn, int remTurns, float voa, float extras, float ticket) { return splitOn && remTurns > 0 && smmDCSGarboValueFrom(remTurns, voa, extras, ticket) <= 0.0; }
 boolean smmDCSGarboDoneFrom(int adventures, int protectedStop) { return adventures <= protectedStop; }
 int smmDCSRemTurnsFrom(int turnsAtSolve, int spentAtSolve, int spentNow, int bonusTurns) { return max(0, max(0, turnsAtSolve) - max(0, spentNow - max(0, spentAtSolve))) + max(0, bonusTurns); }
 int smmDCSRemTurnsFrom(int turnsAtSolve, int spentAtSolve, int spentNow) { return smmDCSRemTurnsFrom(turnsAtSolve, spentAtSolve, spentNow, 0); }
@@ -167,55 +131,39 @@ SmmDCSplitState smmDCSParseSplitFrom(string raw, string epoch) {
 	st.ok = st.phase != "" && st.turns >= 0 && st.k >= 0 && st.k <= st.turns;
 	return st;
 }
-float kSmmDCSGemHaircutCap = 0.30;
-float kSmmDCSVeinGems = 4.0;
+float kSmmDCSGemHaircutCap = 0.30; float kSmmDCSVeinGems = 4.0;
 float smmDCSGemHaircutFrom(int ownUnsold, int ownDailySales, float perDay, float cap) {
-	float c = max(0.0, min(1.0, cap));
-	if (ownUnsold <= 0) return 0.0;
+	float c = max(0.0, min(1.0, cap)); if (ownUnsold <= 0) return 0.0;
 	if (ownDailySales <= 0) return round(c * 10000) / 10000.0;
-	float daysBeyond = max(0.0, ownUnsold.to_float() / ownDailySales - 1.0);
-	return round(min(c, max(0.0, perDay) * daysBeyond) * 10000) / 10000.0;
+	return round(min(c, max(0.0, perDay) * max(0.0, ownUnsold.to_float() / ownDailySales - 1.0)) * 10000) / 10000.0;
 }
 string kSmmDCSGemShopKey = "smm.crimbo.gemShop";
 record SmmDCSGemShop { int day; int shopAfter; int sales; };
 SmmDCSGemShop [int] smmDCSParseGemShopFrom(string raw) {
 	SmmDCSGemShop [int] m;
 	foreach i, entry in split_string(raw, ";") {
-		string [int] f = split_string(entry, ":");
-		if (count(f) != 4) continue;
-		boolean ok = true;
-		foreach j, x in f if (!is_integer(x) || length(x) >= 10) ok = false;
-		if (!ok || f[0].to_int() <= 0) continue;
-		m[f[0].to_int()] = new SmmDCSGemShop(f[1].to_int(), max(0, f[2].to_int()), max(-1, f[3].to_int()));
+		string [int] f = split_string(entry, ":"); if (count(f) != 4) continue;
+		boolean ok = true; foreach j, x in f if (!is_integer(x) || length(x) >= 10) ok = false;
+		if (ok && f[0].to_int() > 0) m[f[0].to_int()] = new SmmDCSGemShop(f[1].to_int(), max(0, f[2].to_int()), max(-1, f[3].to_int()));
 	}
 	return m;
 }
 string smmDCSFormatGemShop(SmmDCSGemShop [int] m) {
-	buffer out;
-	foreach id, e in m {
-		if (length(out) > 0) out.append(";");
-		out.append(id + ":" + e.day + ":" + e.shopAfter + ":" + e.sales);
-	}
+	buffer out; foreach id, e in m { if (length(out) > 0) out.append(";"); out.append(id + ":" + e.day + ":" + e.shopAfter + ":" + e.sales); }
 	return out.to_string();
 }
 void smmDCSNoteGemShopFrom(SmmDCSGemShop [int] m, int id, int today, int shopBefore, int shopAfter) {
 	if (id <= 0) return;
-	if (!(m contains id)) {
-		m[id] = new SmmDCSGemShop(today, max(0, shopAfter), -1);
-		return;
-	}
+	if (!(m contains id)) { m[id] = new SmmDCSGemShop(today, max(0, shopAfter), -1); return; }
 	SmmDCSGemShop e = m[id];
 	int elapsed = today > e.day ? today - e.day : (today < e.day && e.day < 96 && today >= 0 ? today + 96 - e.day : 0);
-	if (elapsed > 0 && e.shopAfter > 0)
-		e.sales = max(0, e.shopAfter - max(0, shopBefore)) / elapsed;
-	e.day = today;
-	e.shopAfter = max(0, shopAfter);
+	if (elapsed > 0 && e.shopAfter > 0) e.sales = max(0, e.shopAfter - max(0, shopBefore)) / elapsed;
+	e.day = today; e.shopAfter = max(0, shopAfter);
 }
 int smmDCSOwnSalesFrom(SmmDCSGemShop [int] m, int id) { return (m contains id) ? max(0, m[id].sales) : 0; }
 float smmDCSGemAskFrom(float pricegunDay, int mallPrice, float todayAsk, float haircut) {
-	float low = 0.0;
-	float [int] candidates; candidates[0] = pricegunDay; candidates[1] = mallPrice.to_float(); candidates[2] = todayAsk;
-	foreach i, c in candidates if (c > 0.0 && (low <= 0.0 || c < low)) low = c;
+	float low = 0.0; float [int] cs = {0: pricegunDay, 1: mallPrice.to_float(), 2: todayAsk};
+	foreach i, c in cs if (c > 0.0 && (low <= 0.0 || c < low)) low = c;
 	return max(0.0, low) * (1.0 - max(0.0, min(1.0, haircut)));
 }
 float smmDCSGemShadowPriceFrom(float ask, int museumNeed, float replacement) { return museumNeed > 0 ? max(max(0.0, ask), replacement) : max(0.0, ask); }
@@ -224,13 +172,10 @@ float smmDCSGemBatchValueFrom(float gems, int museumNeed, float replacement, flo
 	return m * max(max(0.0, ask), replacement) + (g - m) * max(0.0, ask);
 }
 float [int] smmDCSVeinValuesFrom(string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement) {
-	float [int] out;
-	int [string] left;
-	foreach e, n in museumNeed left[e] = max(0, n);
+	float [int] out; int [string] left; foreach e, n in museumNeed left[e] = max(0, n);
 	foreach i, elem in veinElems {
 		if (elem == "" || !(ask contains elem)) { out[i] = -1.0; continue; }
-		int need = left contains elem ? left[elem] : 0;
-		float repl = replacement contains elem ? replacement[elem] : 0.0;
+		int need = left contains elem ? left[elem] : 0; float repl = replacement contains elem ? replacement[elem] : 0.0;
 		if (ask[elem] <= 0.0 && (need <= 0 || repl <= 0.0)) { out[i] = -1.0; continue; }
 		out[i] = smmDCSGemBatchValueFrom(kSmmDCSVeinGems, need, repl, ask[elem]);
 		left[elem] = max(0, need - kSmmDCSVeinGems.to_int());
@@ -239,14 +184,9 @@ float [int] smmDCSVeinValuesFrom(string [int] veinElems, float [string] ask, int
 }
 string [int] smmDCSRankVeinsFrom(string [int] veins, float [int] values, float floor, boolean keepUnknown) {
 	int [int] order;
-	foreach i in veins {
-		boolean unknown = !(values contains i) || values[i] < 0.0;
-		if (unknown ? keepUnknown : values[i] >= floor) order[count(order)] = i;
-	}
+	foreach i in veins if ((!(values contains i) || values[i] < 0.0) ? keepUnknown : values[i] >= floor) order[count(order)] = i;
 	sort order by -((values contains value) && values[value] >= 0.0 ? values[value] : -1.0);
-	string [int] out;
-	foreach j, i in order out[count(out)] = veins[i];
-	return out;
+	string [int] out; foreach j, i in order out[count(out)] = veins[i]; return out;
 }
 float [int] smmDCSRankedFrom(float [int] pileValues, boolean [int] pileGiant, float [int] veinValues, float [int] roomValues, int [int] roomCaps, int maxTurns, int otherCap) {
 	float [int] all; float [int] other; boolean giant = false;
@@ -280,38 +220,22 @@ float [int] smmDCSRankedAtLeastFrom(float [int] ranked, float minValue) {
 	return out;
 }
 int smmDCSVeinSlotsFrom(float [int] veinValues, float [int] roomValues, int [int] roomCaps, int otherCap, float threshold) {
-	int cap = max(0, otherCap);
-	int other = 0;
+	int cap = max(0, otherCap); int other = 0; int roomsAbove = 0;
 	foreach i, v in veinValues if (v >= 0.0) other += 1;
-	int roomsAbove = 0;
-	foreach i, v in roomValues {
-		int c = min(cap + 1, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
-		other += c;
-		if (v > threshold) roomsAbove += c;
-	}
-	if (other <= cap) return 1000000;
-	return max(0, cap - roomsAbove);
+	foreach i, v in roomValues { int c = min(cap + 1, (roomCaps contains i) ? max(0, roomCaps[i]) : 0); other += c; if (v > threshold) roomsAbove += c; }
+	return other <= cap ? 1000000 : max(0, cap - roomsAbove);
 }
 float smmDCSOtherThresholdFrom(float [int] veinValues, float [int] roomValues, int [int] roomCaps, int otherCap) {
-	int cap = max(0, otherCap);
-	float [int] other;
+	int cap = max(0, otherCap); float [int] other;
 	foreach i, v in veinValues if (v >= 0.0) other[count(other)] = v;
-	foreach i, v in roomValues {
-		int c = min(cap + 1, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
-		for (int j = 0; j < c; j++) other[count(other)] = v;
-	}
+	foreach i, v in roomValues { int c = min(cap + 1, (roomCaps contains i) ? max(0, roomCaps[i]) : 0); for (int j = 0; j < c; j++) other[count(other)] = v; }
 	if (count(other) <= cap) return 0.0;
-	if (cap == 0) return 1000000000.0;
-	float [int] sorted = smmDCSSortedDesc(other);
-	return sorted[cap - 1];
+	return cap == 0 ? 1000000000.0 : smmDCSSortedDesc(other)[cap - 1];
 }
 string smmDCSResistPotion(string elem) {
 	switch (elem.to_lower_case()) {
-	case "sleaze": return "sinful perfume";
-	case "stench": return "ultraconcentrated patchouli oil";
-	case "spooky": return "twice-burned ashes";
-	case "hot": return "ice cube from Hell";
-	case "cold": return "charred bunting";
+	case "sleaze": return "sinful perfume"; case "stench": return "ultraconcentrated patchouli oil";
+	case "spooky": return "twice-burned ashes"; case "hot": return "ice cube from Hell"; case "cold": return "charred bunting";
 	}
 	return "";
 }
@@ -324,15 +248,12 @@ string smmDCSPotionVerdictFrom(int revisits, int collected, int bestHave) {
 int smmDCSShortNeedFrom(float yield) { return min(kSmmDCSResistTarget, max(1, ceil(max(0.0, yield) / 2.0))); }
 boolean smmDCSPotionAffordableFrom(int price, int spentToday, int dailyCap) { return price > 0 && max(0, spentToday) + price <= max(0, dailyCap); }
 int smmDCSPotionAdmitCountFrom(float [int] candVals, float [int] otherVals, int maxRevisits, int budget, int tieFloor, int tieLimit, int tiesUsed) {
-	int lim = min(max(0, maxRevisits), max(0, budget));
-	if (lim <= 0 || count(candVals) == 0) return 0;
-	int admit = 0;
-	int tiesPlanned = 0;
+	int lim = min(max(0, maxRevisits), max(0, budget)); if (lim <= 0 || count(candVals) == 0) return 0;
+	int admit = 0; int tiesPlanned = 0;
 	foreach i, v in candVals {
 		if (admit >= lim) break;
-		int betterOrEqualOther = 0;
-		foreach j, ov in otherVals if (ov >= v) betterOrEqualOther += 1;
-		if (admit + 1 + betterOrEqualOther > budget) break;
+		int bo = 0; foreach j, ov in otherVals if (ov >= v) bo += 1;
+		if (admit + 1 + bo > budget) break;
 		boolean atTie = tieLimit >= 0 && v < tieFloor + 1.0;
 		if (atTie && tiesUsed + tiesPlanned >= tieLimit) break;
 		if (atTie) tiesPlanned += 1;
@@ -340,16 +261,12 @@ int smmDCSPotionAdmitCountFrom(float [int] candVals, float [int] otherVals, int 
 	}
 	return admit;
 }
-boolean smmDCSPotionShouldFinishFrom(int revisits, int collected, int remainingDue, int budgetLeft) {
-	return revisits > 0 && (revisits >= 3 || collected > 0 || remainingDue <= 0 || budgetLeft > 0);
-}
+boolean smmDCSPotionShouldFinishFrom(int revisits, int collected, int remainingDue, int budgetLeft) { return revisits > 0 && (revisits >= 3 || collected > 0 || remainingDue <= 0 || budgetLeft > 0); }
 string smmDCSDietStoreEntryFrom(int itemId, int gemCount, float gemPrice, int mallPrice, int spareGems, int keepGems) {
 	if (itemId <= 0 || gemCount != 10 || gemPrice <= 0.0) return "";
-	int copies = max(0, spareGems) / gemCount;
-	if (copies <= 0) return "";
+	int copies = max(0, spareGems) / gemCount; if (copies <= 0) return "";
 	int price = max(1, ceil(gemCount * gemPrice));
-	if (mallPrice > 0 && price >= mallPrice) return "";
-	return itemId + ":" + price + ":" + copies + ":" + max(0, keepGems);
+	return (mallPrice > 0 && price >= mallPrice) ? "" : (itemId + ":" + price + ":" + copies + ":" + max(0, keepGems));
 }
 int smmDCSGemsForMarketFrom(int spareAboveReserve, boolean isRuby, boolean holdVaporRubies, int rubiesPerVapor) {
 	int spare = max(0, spareAboveReserve);
@@ -360,17 +277,13 @@ SmmDCSUnknownSeen [string] smmDCSParseUnknownSeenFrom(string raw) {
 	SmmDCSUnknownSeen [string] out;
 	foreach i, entry in split_string(raw, "\\|") {
 		string [int] f = split_string(entry, ";");
-		if (count(f) < 5 || f[0] == "" || !is_integer(f[2]) || !is_integer(f[4])) continue;
-		out[f[0]] = new SmmDCSUnknownSeen(f[1], max(0, f[2].to_int()), f[3], max(0, f[4].to_int()), count(f) > 5 ? f[5] : "");
+		if (count(f) >= 5 && f[0] != "" && is_integer(f[2]) && is_integer(f[4]))
+			out[f[0]] = new SmmDCSUnknownSeen(f[1], max(0, f[2].to_int()), f[3], max(0, f[4].to_int()), count(f) > 5 ? f[5] : "");
 	}
 	return out;
 }
 string smmDCSFormatUnknownSeen(SmmDCSUnknownSeen [string] seen) {
-	buffer out;
-	foreach pos, e in seen {
-		if (length(out) > 0) out.append("|");
-		out.append(pos + ";" + e.element + ";" + e.days + ";" + e.lastDay + ";" + e.yield + ";" + e.status);
-	}
+	buffer out; foreach pos, e in seen { if (length(out) > 0) out.append("|"); out.append(pos + ";" + e.element + ";" + e.days + ";" + e.lastDay + ";" + e.yield + ";" + e.status); }
 	return out.to_string();
 }
 void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield) {
@@ -378,21 +291,18 @@ void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen, string pos, string e
 	if ((seen contains pos) && seen[pos].element != "" && seen[pos].element != elem) remove seen[pos];
 	if (!(seen contains pos)) { seen[pos] = new SmmDCSUnknownSeen(elem, 1, day, max(0, yield), ""); return; }
 	if (seen[pos].lastDay != day) { seen[pos].days += 1; seen[pos].lastDay = day; }
-	seen[pos].element = elem;
-	if (yield > 0) seen[pos].yield = yield;
+	seen[pos].element = elem; if (yield > 0) seen[pos].yield = yield;
 }
 string smmDCSFormatShortStatusFrom(int need, int haveAt, int capAt) { return "short:" + max(1, need) + ":" + max(0, haveAt) + ":" + max(0, capAt); }
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need) {
 	if (pos == "" || elem == "") return;
 	if (need <= 0) { remove seen[pos]; return; }
-	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield);
-	seen[pos].status = "short:" + need;
+	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield); seen[pos].status = "short:" + need;
 }
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need, int haveAt, int capAt) {
 	if (pos == "" || elem == "") return;
 	if (need <= 0) { remove seen[pos]; return; }
-	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield);
-	seen[pos].status = smmDCSFormatShortStatusFrom(need, haveAt, capAt);
+	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield); seen[pos].status = smmDCSFormatShortStatusFrom(need, haveAt, capAt);
 }
 void smmDCSPruneUnknownSeenFrom(SmmDCSUnknownSeen [string] seen, string today, int keep) {
 	keep = max(0, keep); if (count(seen) <= keep) return;

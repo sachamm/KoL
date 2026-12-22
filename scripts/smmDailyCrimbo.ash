@@ -240,15 +240,8 @@ int smmDCSpareGemsAboveReserve(item gem) {
 	return max(0, min(item_amount(gem), smmMuseumSpareCopies(gem)) - smmDCGemReserve());
 }
 
-// #390 3.4: spare gems crimbo.store may list and crimbo.shop may spend. With
-// smm.daily.crimboStorePricing on, tomorrow's 10 vapor rubies stay.
-boolean smmDCHoldVaporRubies() {
-	return smmDCSwitchOnFrom(smmDGet("smm.daily." + kSmmDCSwitchStorePricing)) && smmDSettingBool("crimboVapor");
-}
-int smmDCGemsForMarket(item gem) {
-	if (gem == $item[none]) return 0;
-	return smmDCSGemsForMarketFrom(smmDCSpareGemsAboveReserve(gem), gem.name == "Hell ruby", smmDCHoldVaporRubies(), kSmmDCRubiesPerVapor);
-}
+boolean smmDCHoldVaporRubies() { return smmDCSwitchOnFrom(smmDGet("smm.daily." + kSmmDCSwitchStorePricing)) && smmDSettingBool("crimboVapor"); }
+int smmDCGemsForMarket(item gem) { return gem == $item[none] ? 0 : smmDCSGemsForMarketFrom(smmDCSpareGemsAboveReserve(gem), gem.name == "Hell ruby", smmDCHoldVaporRubies(), kSmmDCRubiesPerVapor); }
 
 // Additional Hell rubies needed in inventory before smmDCSpareGemsAboveReserve(ruby)
 // reaches kSmmDCRubiesPerVapor, accounting for any deficit below the gem reserve
@@ -1126,8 +1119,6 @@ string smmDCStoreReady() {
 	return "";
 }
 
-// #392 P(e) (a): the shop's stock of a gem before and after a store run, for
-// its own daily sales (smmDCSNoteGemShopFrom). Bookkeeping only.
 void smmDCNoteGemShop(item it, int before, int after) {
 	SmmDCSGemShop [int] m = smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey));
 	smmDCSNoteGemShopFrom(m, it.to_int(), gameday_to_int(), before, after);

@@ -1334,6 +1334,8 @@ void smmDTDietFinish() {
 				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 				return;
 			}
+		} else if (smmDCLSplitOn() && my_adventures() > stopAt && !smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) {
+			skipFinishGarbo = true;
 		}
 		if (skipFinishGarbo) {
 			smmDLog("diet.finish", "NOTE", "turn split: " + max(0, my_adventures() - stopAt) + " leftover finish turns do not beat the ticket; skipping garbo fallback");
