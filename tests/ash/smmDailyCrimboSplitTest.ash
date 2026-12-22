@@ -287,6 +287,13 @@ void main() {
 	smmDCSNoteShortFrom(shortSeen, "3,4", "hot", "20261221", 40, 0);
 	check(!(shortSeen contains "3,4"), "no need read: the record is forgotten, as before");
 
+	check(smmDCSTiesUsedFrom("e|labyrinth|7|2", "e|labyrinth|7") == 2 && smmDCSTiesUsedFrom("e|final|9|2", "e|labyrinth|7") == 0 && smmDCSTiesUsedFrom("", "e|labyrinth|7") == 0,
+		"cutoff turns spent are kept across runs of the same solve, and start over with a new one");
+	int [int] prog = smmDCSPotionProgressFrom("started:2:1:47");
+	check(prog[0] == 2 && prog[1] == 1 && prog[2] == 47, "a resumed potion test keeps its revisits, collections and best resistance");
+	prog = smmDCSPotionProgressFrom("started");
+	check(prog[0] == 0 && prog[1] == 0 && prog[2] == 0, "an older bare started marker resumes from nothing");
+
 	// --- kill switches ------------------------------------------------------
 	check(smmDCSwitchOnFrom("true") && !smmDCSwitchOnFrom("") && !smmDCSwitchOnFrom("True") && !smmDCSwitchOnFrom("false"),
 		"a switch is on only when it is exactly true");

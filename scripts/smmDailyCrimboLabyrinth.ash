@@ -941,6 +941,9 @@ record SmmDCLGemMarketIn {
 	float listAsk;
 };
 SmmDCLGemMarketIn [string] smmDCLGemMarketCache;
+// Under the split, the haircut is frozen at each solve (cleared there), so a
+// pile mined during the run never reprices the veins the solve selected.
+float [string] smmDCLHaircutFrozen;
 float smmDCLGemAskNow(string elem, boolean cachedOnly) {
 	string key = elem.to_lower_case() + (cachedOnly ? "|cached" : "");
 	item gem = smmDCItem(smmDCLElementGem(elem));
@@ -957,9 +960,15 @@ float smmDCLGemAskNow(string elem, boolean cachedOnly) {
 	}
 	int inShop = shop_amount(gem);
 	float todayAsk = inShop > 0 ? shop_price(gem).to_float() : mi.listAsk;
-	int unsold = inShop + smmDCSpareGemsAboveReserve(gem);
-	int sales = smmDCSOwnSalesFrom(smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey)), gem.to_int()); // own, as measured by crimbo.store
-	float haircut = smmDCSGemHaircutFrom(unsold, sales, max(0, smmDSettingInt("crimboGemHaircutPerDay")) / 100.0, kSmmDCSGemHaircutCap);
+	boolean freeze = !cachedOnly && smmDCLSplitOn();
+	float haircut;
+	if (freeze && (smmDCLHaircutFrozen contains key)) haircut = smmDCLHaircutFrozen[key];
+	else {
+		int unsold = inShop + smmDCSpareGemsAboveReserve(gem);
+		int sales = smmDCSOwnSalesFrom(smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey)), gem.to_int()); // own, as measured by crimbo.store
+		haircut = smmDCSGemHaircutFrom(unsold, sales, max(0, smmDSettingInt("crimboGemHaircutPerDay")) / 100.0, kSmmDCSGemHaircutCap);
+		if (freeze) smmDCLHaircutFrozen[key] = haircut;
+	}
 	return smmDCSGemAskFrom(mi.pgDay, mi.mall, todayAsk, haircut);
 }
 
@@ -2645,6 +2654,7 @@ int smmDCLActiveOtherBudget(boolean bounded, int stopAt) {
 // ---------------------------------------------------------------------------
 // 2.1's potion test (#392, crimboResistBoost)
 
+string kSmmDCLTiesUsedKey = "_smm.daily.crimboSplitTies";    // epoch|phase|spentAtSolve|cutoff turns spent
 string kSmmDCLPotionTestKey = "_smm.daily.crimboPotionTest";   // epoch|elem:verdict,...
 string kSmmDCLResistSpentKey = "_smm.daily.crimboResistSpent"; // Meat spent on resistance boosts today
 
@@ -2740,21 +2750,31 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 	string epoch = smmDEpoch();
 	foreach elem in $strings[hot, cold, stench, spooky, sleaze] {
 		string status = smmDCLPotionTestStatusFor(elem);
-		if (status != "" && status != "started") continue;
+		boolean resumed = status.starts_with("started");
+		if (status != "" && !resumed) continue;
 		string [int] due = smmDCLPotionDuePositions(elem);
+		if (smmDCLSplitOn()) { // under the split a revisit takes a turn only when the pile is worth O
+			SmmDCLMapRow [string] dueRows = smmDCLMapRows();
+			float dueAsk = smmDCLGemAskNow(elem, false);
+			float dueFloor = smmDCLFloorNow();
+			string [int] worth;
+			foreach j, pos in due
+				if ((dueRows contains pos) && smmDCLPileGems(pos, dueRows[pos].distance) * dueAsk >= dueFloor) worth[count(worth)] = pos;
+			due = worth;
+		}
 		if (count(due) == 0) continue;
 		if (smmDCLActiveStepBudget(bounded, stopAt) <= 0) return true;
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return true;
 		item potion = smmDCItem(smmDCSResistPotion(elem));
 		if (potion == $item[none]) { smmDCLMarkPotionTest(elem, "nopotion"); continue; }
 		effect eff = effect_modifier(potion, "Effect");
-		if (status == "started" && (eff == $effect[none] || have_effect(eff) <= 0)) {
+		if (resumed && (eff == $effect[none] || have_effect(eff) <= 0)) {
 			// an earlier run today bought or used the potion and stopped: no second potion
 			smmDLog(task, "NOTE", "potion test (" + elem + "): an earlier run started it and its effect is gone; not repeated today");
 			smmDCLMarkPotionTest(elem, "interrupted");
 			continue;
 		}
-		if (status != "started") smmDCLMarkPotionTest(elem, "started"); // before the first irreversible step
+		if (!resumed) smmDCLMarkPotionTest(elem, "started:0:0:0"); // before the first irreversible step
 		if (eff == $effect[none] || have_effect(eff) <= 0) {
 			if (item_amount(potion) <= 0) {
 				int spent = max(0, smmDGet(kSmmDCLResistSpentKey).to_int());
@@ -2766,6 +2786,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 				}
 				int meatBefore = my_meat();
 				int allowance = max(0, smmDSettingInt("crimboResistBoostCap") - spent);
+				smmDSet(kSmmDCLResistSpentKey, (spent + allowance).to_string()); // reserved first: an interrupted buy never frees the cap
 				int got = smmSpendGuardedBuy(1, potion, allowance, "Crimbo potion test (" + elem + ")"); // never above what is left of the day's cap
 				smmDSet(kSmmDCLResistSpentKey, (spent + max(0, meatBefore - my_meat())).to_string());
 				if (got <= 0 || item_amount(potion) <= 0) {
@@ -2786,9 +2807,10 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		}
 		if (!smmDCLCheckNoRestSpent("potion test dress")) return false;
 		SmmDCLMapRow [string] rows = smmDCLMapRows();
-		int revisits = 0;
-		int collected = 0;
-		int bestHave = 0;
+		int [int] progress = smmDCSPotionProgressFrom(status); // a resumed test keeps its counts
+		int revisits = progress[0];
+		int collected = progress[1];
+		int bestHave = progress[2];
 		buffer haves;
 		boolean [string] testedAtTarget; // revisited at the target resistance and not collected
 		foreach j, pos in due {
@@ -2812,6 +2834,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			revisits += 1;
 			if (have >= kSmmDCSResistTarget && out != "collected") testedAtTarget[pos] = true;
 			if (out == "collected") collected += 1;
+			smmDCLMarkPotionTest(elem, "started:" + revisits + ":" + collected + ":" + bestHave);
 			haves.append((length(haves) > 0 ? " " : "") + pos + ":have=" + have + ":" + out);
 			if (current_round() != 0 || handling_choice()) { smmDCLStop("the potion-test pile at " + pos + " left a fight or choice open", true); return false; }
 			if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a potion-test pile left " + my_hp() + " HP", true); return false; }
@@ -2930,6 +2953,7 @@ float smmDCLSplitExtrasNow() {
 // labyrinth; its k caps the labyrinth's budget) or "final" (garbo.final).
 SmmDCSplit smmDCLSolveSplitNow(string task, string phase, int turns) {
 	string epoch = smmDEpoch();
+	clear(smmDCLHaircutFrozen); // this solve's own stock sets the haircut until the next one
 	int t = max(0, turns);
 	// the map and the persistent short deferrals first, as smmDCLRunCore does
 	if (current_round() == 0 && !handling_choice()) smmDCLRefreshMap(false);
@@ -3016,7 +3040,8 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	boolean vaporRetried = false;
 	SmmDCSplitState tieState = smmDCLSplitStateNow();
 	int pileTieLimit = (smmDCLSplitOn() && tieState.ok && !smmDCSFloorOverrideFrom(true, true, tieState.outside, smmDGet("smm.daily.crimboStopValue"), smmDCEffectiveTurnValue())) ? tieState.ties : -1;
-	int pileTies = 0;
+	string tieId = epoch + "|" + tieState.phase + "|" + tieState.spentAtSolve;
+	int pileTies = smmDCSTiesUsedFrom(smmDGet(kSmmDCLTiesUsedKey), tieId); // kept across runs of the same solve
 	foreach i, pile in piles {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
@@ -3024,10 +3049,8 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			return;
 		}
 		if (pile.value < pileFloor) break;
-		if (pileTieLimit >= 0 && pile.value < pileFloor + 1.0) { // a pile at the cutoff: only the split's tied turns
-			if (pileTies >= pileTieLimit) break;
-			pileTies += 1;
-		}
+		boolean atTie = pileTieLimit >= 0 && pile.value < pileFloor + 1.0; // a pile at the cutoff: only the split's tied turns
+		if (atTie && pileTies >= pileTieLimit) break;
 		int preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
 		if (preAttemptBudget <= 0) {
 			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
@@ -3077,6 +3100,10 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		int haveBeforePile = numeric_modifier(pile.element + " Resistance").to_int();
 		string outcome = smmDCLPickPileOutcome(pile, hpFloor);
 		int pileTurnsUsed = max(0, my_turncount() - turnsBeforePile);
+		if (atTie && pileTurnsUsed > 0) { // only a turn actually spent uses a tied turn
+			pileTies += 1;
+			smmDSet(kSmmDCLTiesUsedKey, tieId + "|" + pileTies);
+		}
 		if (!smmDCLCheckNoRestSpent("pile pickup")) return;
 		if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
 		if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }

@@ -117,6 +117,25 @@ int smmDCSLabyrinthStopFrom(int adventures, int stopAt, int k) {
 	return max(max(0, stopAt), adventures - max(0, k));
 }
 
+// The cutoff turns already spent under the same solve ("id|n"; id is
+// epoch|phase|spentAtSolve), 0 for another solve or none.
+int smmDCSTiesUsedFrom(string raw, string id) {
+	if (id == "" || !raw.starts_with(id + "|")) return 0;
+	string n = raw.substring(length(id) + 1);
+	return is_integer(n) && length(n) < 7 ? max(0, n.to_int()) : 0;
+}
+
+// The potion test's progress, kept for a resumed run: "started:r:c:b"
+// (revisits, collected, best resistance); {0,0,0} for none.
+int [int] smmDCSPotionProgressFrom(string status) {
+	int [int] out;
+	out[0] = 0; out[1] = 0; out[2] = 0;
+	string [int] f = split_string(status, ":");
+	if (count(f) != 4 || f[0] != "started") return out;
+	for (int i = 1; i <= 3; i++) if (is_integer(f[i]) && length(f[i]) < 6) out[i - 1] = max(0, f[i].to_int());
+	return out;
+}
+
 // garbo.final after the labyrinth's spend-down: done when the split gave the
 // labyrinth every turn and it reached its stop (protected turns included).
 boolean smmDCSGarboDoneFrom(boolean reached, int k, int turns, int adventures, int protectedStop) {

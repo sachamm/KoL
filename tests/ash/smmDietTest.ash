@@ -2104,6 +2104,9 @@ void main() {
 	check(count(smmDietStorePrice) == 0, "crimboDietGems off: storeprice is ignored, whoever passes it");
 	check(smmDietStoreAffordableFrom(35, 12, 10) == 2 && smmDietStoreAffordableFrom(25, 20, 10) == 0 && smmDietStoreAffordableFrom(5, 30, 10) == 0,
 		"the gems in hand above keep bound the copies (an inflated max or a changed inventory cannot spend reserves)");
+	check(smmDietStoreKeepFrom(35, 35, 0, 0) == 0 && smmDietStoreKeepFrom(35, 20, 0, 0) == 15 && smmDietStoreKeepFrom(35, 35, 10, 0) == 10
+		&& smmDietStoreKeepFrom(35, 20, 5, 30) == 30,
+		"the counter keeps the larger of the passed keep and what the Museum and the gem reserve protect now (an understated keep=0 spends nothing protected)");
 	smmDietParseStorePrices("1:5000:3:0", true);
 	check(smmDietStoreBuy(to_item(1), 1) == 0 && !smmDietStoreAcquire(to_item(1), 99), "no store (offline): nothing is bought, never from the mall");
 	smmDietParseStorePrices("");

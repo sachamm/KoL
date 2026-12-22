@@ -570,6 +570,12 @@ void smmDietParseStorePrices(string raw) {
 }
 
 // Copies the gems in hand allow, keeping keep of them.
+// The gems kept at the counter: the larger of what smmdaily passed and what
+// the Museum and smm.daily.crimboGemReserve protect now.
+int smmDietStoreKeepFrom(int gemsHeld, int museumSpare, int reserve, int suppliedKeep) {
+	int spareNow = max(0, min(max(0, gemsHeld), max(0, museumSpare)) - max(0, reserve));
+	return max(max(0, suppliedKeep), max(0, gemsHeld) - spareNow);
+}
 int smmDietStoreAffordableFrom(int gemsHeld, int keep, int per) {
 	return per <= 0 ? 0 : max(0, gemsHeld - max(0, keep)) / per;
 }
@@ -599,7 +605,8 @@ int smmDietStoreBuy(item it, int qty) {
 		print("Refused " + it + " at A Demonic Store: not a 10-gem store row the diet may buy.", "orange");
 		return 0;
 	}
-	int want = min(qty, min(max(0, smmDietStoreMax[it]), smmDietStoreAffordableFrom(item_amount(gem), smmDietStoreKeep[it], per)));
+	int keepNow = smmDietStoreKeepFrom(item_amount(gem), smmMuseumSpareCopies(gem), get_property("smm.daily.crimboGemReserve").to_int(), smmDietStoreKeep[it]);
+	int want = min(qty, min(max(0, smmDietStoreMax[it]), smmDietStoreAffordableFrom(item_amount(gem), keepNow, per)));
 	if (want <= 0) return 0;
 	int totalBefore = smmDietTotalOwnedCopies(it);
 	int before = item_amount(it);
