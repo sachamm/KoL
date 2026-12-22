@@ -116,7 +116,15 @@ Assert-Owned ((Get-KolDailyProcessDisposition 'java -DuseCWDasROOT=TRUE -jar KoL
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -DUSECWDASROOT=true -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA $rootB) -eq 'owned') 'The property name is case-sensitive, as in Java'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -cp lib -DuseCWDasROOT=true -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA $rootB) -eq 'foreign') 'An option''s separate value is skipped, the options after it still read'
 Assert-Owned ((Get-KolDailyProcessDisposition 'java @kolmafia.args -jar KoLmafia.jar' $rootA $rootA) -eq 'unknown') 'An argument file hides options: unknown'
-# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
+# Argument files and inline module launches (third pre-review P2).
+$cpArgFile = 'java -cp @options.txt -jar "' + (Join-Path $rootA 'KoLmafia.jar') + '"'
+Assert-Owned ((Get-KolDailyProcessDisposition $cpArgFile $rootA $rootB) -eq 'unknown' -and -not (Test-KolDailyNeedsWorkingDirectory $cpArgFile)) 'An argument file as an option operand is unknown'
+Assert-Owned ((Get-KolDailyProcessDisposition 'java @daily.args' $rootA $rootA) -eq 'unknown' -and (Test-KolDailyCandidateCommandLine 'java @daily.args')) 'A launch made only of an argument file is looked at and unknown'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia.jar') + '" @notes.txt') $rootA) -eq 'owned') 'An @ argument after the jar is the program''s'
+Assert-Owned ((Get-KolDailyProcessDisposition 'java -jar tool.jar --mail @team' $rootA) -eq 'unrelated') 'An unrelated jar with an @ argument stays unrelated'
+$inlineModule = 'java --module=com.example.updater/Main -jar "' + (Join-Path $rootA 'KoLmafia.jar') + '"'
+Assert-Owned ((Get-KolDailyProcessDisposition $inlineModule $rootA $rootA) -eq 'unknown') 'An inline --module= launch is a module launch, never its arguments'' -jar'
+Assert-Owned ((Get-KolDailyProcessDisposition 'java --module=com.example.updater/Main --dir C:\tools' $rootA $rootA) -eq 'unrelated') 'A module launch that names no KoLmafia is unrelated'# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
 $spacedJar = 'javaw -DuseCWDasROOT=true -jar "KoLmafia-29546 (1).jar"'
 Assert-Owned ((Get-KolDailyProcessDisposition $spacedJar $rootA $rootA) -eq 'owned' -and (Get-KolDailyProcessDisposition $spacedJar $rootA $rootB) -eq 'foreign') 'A duplicate-download jar name is placed like any KoLmafia jar'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-29546 (1).jar') + '"') $rootA) -eq 'owned') 'An absolute jar name with spaces in this root is owned'
@@ -149,7 +157,8 @@ $script:fakeProcesses=@([pscustomobject]@{ProcessId=9101;Name='java.exe';Command
  [pscustomobject]@{ProcessId=9104;Name='javaw.exe';CommandLine=$guiCommand},
  [pscustomobject]@{ProcessId=9103;Name='java.exe';CommandLine=$headlessTest},
  [pscustomobject]@{ProcessId=9105;Name='javaw.exe';CommandLine=$spacedJar},
- [pscustomobject]@{ProcessId=9106;Name='java.exe';CommandLine=$quotedFlag})
+ [pscustomobject]@{ProcessId=9106;Name='java.exe';CommandLine=$quotedFlag},
+ [pscustomobject]@{ProcessId=9107;Name='java.exe';CommandLine='java -jar C:\tools\other.jar'})
 $script:fakeCwd=@{9102=$rootA; 9104=$rootB; 9103=$rootB; 9105=$rootA; 9106=$rootB}
 function Get-KolDailyProcessWorkingDirectory { param([int] $ProcessId) if ($script:fakeCwd.ContainsKey($ProcessId)) { $script:fakeCwd[$ProcessId] } else { '' } }
 $script:lookedUp=@(); $script:stopped=@(); $script:logged=@()
@@ -166,6 +175,17 @@ $NoLogin = $true; $script:lookedUp=@(); $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'NoLogin refuses to start beside this root''s GUI and closes nothing'
 $NoLogin = $false
+# An argument-file launch, even one naming no KoLmafia, stops the run and closes nothing.
+$script:fakeProcesses += [pscustomobject]@{ProcessId=9108;Name='java.exe';CommandLine='java @daily.args'}
+$script:lookedUp=@(); $refused=$false; $script:refusal=''
+try { Stop-Mafia } catch { $refused=$true; $script:refusal = "$_" }
+Assert-Owned ($refused -and $script:lookedUp.Count -eq 0 -and $script:refusal -match 'pid 9108') "An argument-file launch stops the run before anything is closed ($($script:refusal))"
+$script:fakeProcesses = @($script:fakeProcesses | Where-Object { $_.ProcessId -ne 9108 })
+$script:fakeProcesses += [pscustomobject]@{ProcessId=9109;Name='java.exe';CommandLine=$cpArgFile}
+$script:lookedUp=@(); $refused=$false
+try { Stop-Mafia } catch { $refused=$true }
+Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'So does a -cp @file launch of this root''s jar'
+$script:fakeProcesses = @($script:fakeProcesses | Where-Object { $_.ProcessId -ne 9109 })
 function Write-Log { param($msg,$level) }
 
 # An absolute jar through a junction is this root's (C:\Users\sacha\Projects is D:\Projects).

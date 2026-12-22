@@ -53,6 +53,8 @@ void testProtectedIntegrated() {
 		smmDSet("smm.daily.garboLeaveTurns", "10");
 		smmDSet(kSmmDCTrialKey, "true");
 		smmDTProtectedCache = -1;
+		smmDTTestTurnsPlayed = 0;
+		smmDTTestAdventures = 100;
 		check(smmDTMuseumTurnsRemainingNow() == 9, "integrated: the ready Museum grind's need is committed");
 		check(smmDTOtherDeferredTurnsNow() == 20 + 70, "integrated: the fishing grind's need and the completion budget left are protected");
 		check(smmDTProtectedTurnsNow() == 9 + 90 + 0 + 10, "integrated: Museum, other moved tasks, no garbo keep with crimboFirst, garboLeaveTurns");
@@ -67,20 +69,21 @@ void testProtectedIntegrated() {
 			check(smmDLeaveTurnsNow() == 39, "integrated: a spent completion budget is no longer protected (cache follows completion turns)");
 			smmDSet("_smm.daily.museumTurnsUsed", "95");
 			check(smmDLeaveTurnsNow() == 5 + 20 + 10, "integrated: the Museum share is capped by museumTurns left");
-			// Readiness changes are picked up at the next turn, with no manual reset.
+			// Readiness changes are picked up once a turn is played or an
+			// adventure spent (each counter on its own), with no manual reset.
 			fxFishReady = false;
 			check(smmDLeaveTurnsNow() == 35, "integrated: within a turn the reserve is reused");
-			smmDTTestTurn += 1;
-			check(smmDLeaveTurnsNow() == 15, "integrated: a grind that stops being ready protects nothing from the next turn");
+			smmDTTestTurnsPlayed += 1;
+			check(smmDLeaveTurnsNow() == 15, "integrated: a grind that stops being ready protects nothing once a turn is played");
 			fxFishReady = true;
-			smmDTTestTurn += 1;
-			check(smmDLeaveTurnsNow() == 35, "integrated: a grind that becomes ready is protected from the next turn");
+			smmDTTestAdventures -= 1;
+			check(smmDLeaveTurnsNow() == 35, "integrated: a grind that becomes ready is protected once an adventure is spent");
 			smmDSet("smm.daily.task.fx.fishing", "off");
-			smmDTTestTurn += 1;
+			smmDTTestTurnsPlayed += 1;
 			check(smmDLeaveTurnsNow() == 15, "integrated: a grind switched off protects nothing");
 			smmDSet("smm.daily.task.fx.fishing", "");
 			smmDSet("smm.daily.crimboFirst", "false");
-			smmDTTestTurn += 1;
+			smmDTTestTurnsPlayed += 1;
 			check(!smmDTCrimboOrderDay() && smmDTDeferredAfter("fx.fishing") == "" && smmDLeaveTurnsNow() == 10,
 				"integrated: without crimboFirst no task moves and the labyrinth leaves garboLeaveTurns");
 		}
@@ -90,7 +93,8 @@ void testProtectedIntegrated() {
 		foreach k, v in savedTasks smmDTasks[k] = v;
 		foreach k, v in savedIndex smmDTaskIndex[k] = v;
 		smmDTProtectedCache = -1;
-		smmDTTestTurn = 0;
+		smmDTTestTurnsPlayed = -1;
+		smmDTTestAdventures = -1;
 		smmDTTestLabyrinthKnown = false;
 		clear(smmDTestProps);
 	}

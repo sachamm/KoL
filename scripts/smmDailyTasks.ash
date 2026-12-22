@@ -340,14 +340,16 @@ string smmDTDeferredAfter(string id) {
 // The protected turns read the moved tasks' ready tests. The labyrinth asks for
 // them several times a turn, so they are worked out once a turn: a task that
 // becomes ready or unavailable counts from the next turn (second pre-review P2).
-// smmDTTestTurn stands in for the turn counter in the logged-out tests.
+// The logged-out tests stand in for the turn and adventure counters (>= 0).
 int smmDTProtectedCache = -1;
 string smmDTProtectedCacheKey = "";
-int smmDTTestTurn = 0;
+int smmDTTestTurnsPlayed = -1;
+int smmDTTestAdventures = -1;
+int smmDTTurnsPlayedNow() { return smmDTestMode && smmDTTestTurnsPlayed >= 0 ? smmDTTestTurnsPlayed : total_turns_played(); }
+int smmDTAdventuresNow() { return smmDTestMode && smmDTTestAdventures >= 0 ? smmDTTestAdventures : my_adventures(); }
 int smmDTDeferredProtectedTurns() {
 	if (!smmDTCrimboOrderDay()) return 0;
-	string key = smmDMuseumTurnsUsed() + "|" + smmDGet(kSmmCTurnsKey).to_int() + "|" + total_turns_played() + "|" + my_adventures()
-		+ (smmDTestMode ? "|" + smmDTTestTurn : "");
+	string key = smmDMuseumTurnsUsed() + "|" + smmDGet(kSmmCTurnsKey).to_int() + "|" + smmDTTurnsPlayedNow() + "|" + smmDTAdventuresNow();
 	if (smmDTProtectedCache < 0 || smmDTProtectedCacheKey != key) {
 		smmDTProtectedCache = smmDTProtectedTurnsNow();
 		smmDTProtectedCacheKey = key;

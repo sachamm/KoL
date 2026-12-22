@@ -1346,7 +1346,10 @@ by the working directory, all compared through junctions. Only a process whose
 KoLmafia-29546.jar` is unrelated; `KoLmafia-29546 (1).jar` counts). The command
 line is split as Windows splits it and only the JVM options before the launch
 target are read, so `-DuseCWDasROOT="true"` counts and a `-D` after the jar does
-not; a launch it cannot read (an `@`argument file, a class launch) is unknown.
+not; a launch it cannot read is unknown. An `@`argument file anywhere before the
+launch target (an option's operand included) can hide a `-D` option or the jar,
+so any java process with one is unknown, even one that names no KoLmafia jar,
+and the runner refuses to start beside it; `--module=` is a module launch.
 Sacha's GUI starts as
 `javaw -DuseCWDasROOT=true -jar "KoLmafia-NNNNN.jar"`, which names no root on
 its command line (the runner refused to start beside it on 2026-11-28 and

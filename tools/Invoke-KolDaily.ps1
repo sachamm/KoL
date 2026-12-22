@@ -163,7 +163,7 @@ function Stop-Mafia {
   # Other roots and other worktrees' test runs are left alone. Logs name the
   # pid and jar only, never a command line.
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
-           Where-Object { $_.CommandLine -match 'KoLmafia' } | ForEach-Object {
+           Where-Object { Test-KolDailyCandidateCommandLine $_.CommandLine } | ForEach-Object {
              $cwd = if (Test-KolDailyNeedsWorkingDirectory $_.CommandLine) { Get-KolDailyProcessWorkingDirectory $_.ProcessId } else { '' }
              [pscustomobject]@{ ProcessId = $_.ProcessId; Disposition = (Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot $cwd)
                                 Label = (Get-KolDailyProcessLabel $_.Name $_.ProcessId $_.CommandLine) }

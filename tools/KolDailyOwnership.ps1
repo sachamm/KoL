@@ -62,8 +62,10 @@ function Exit-KolDailyOwnership($Lease) {
 # before the launch target count: a -D after the jar is the program's argument.
 # Only a -jar target named KoLmafia*.jar counts (`java -jar updater.jar
 # KoLmafia-29546.jar` is unrelated; `KoLmafia-29546 (1).jar` counts). A launch
-# this cannot read (an @argument file, a class or module launch) is unknown,
-# and an unknown process stops the run.
+# this cannot read is unknown, and an unknown process stops the run: an
+# @argument file anywhere before the target (it can hide -D options or the jar,
+# so such a java process is looked at even when it names no KoLmafia jar), or a
+# class or module launch that names KoLmafia.
 
 # Windows argument splitting, as the C runtime and the java launcher do it:
 # 2n backslashes before a quote give n and toggle quoting, 2n+1 give n and a
@@ -97,9 +99,16 @@ function ConvertFrom-KolDailyCommandLine([string] $CommandLine) {
  ,$splitArgs.ToArray()
 }
 
+# A java process the runner must look at: one that names KoLmafia, or one with
+# an @argument file token, which can hide it.
+function Test-KolDailyCandidateCommandLine([string] $CommandLine) {
+ [string]$CommandLine -match '(?i)KoLmafia' -or [string]$CommandLine -match '(?:^|\s)"?@'
+}
+
 # A java launch: Jar is the -jar target ('' when the launch is not a readable
-# -jar launch) and Properties the -D options before it (last one wins; names
-# are case-sensitive, as in Java).
+# -jar launch), Properties the -D options before it (last one wins; names are
+# case-sensitive, as in Java) and Opaque whether an @argument file before the
+# target hides part of it.
 function Get-KolDailyJavaLaunch([string] $CommandLine) {
  $launchParts = ConvertFrom-KolDailyCommandLine $CommandLine
  $launchProps = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
@@ -107,19 +116,28 @@ function Get-KolDailyJavaLaunch([string] $CommandLine) {
   '--add-reads', '--add-exports', '--add-opens', '--limit-modules', '--patch-module', '--enable-native-access', '--source')
  for ($k = 1; $k -lt $launchParts.Count; $k++) {
   $part = $launchParts[$k]
+  # The java launcher expands @files anywhere before the target, an option's
+  # operand included (`-cp @options.txt`).
+  if ($part.StartsWith('@')) { return [pscustomobject]@{ Jar = ''; Properties = $launchProps; Opaque = $true } }
   if ($part -ceq '-jar') {
-   if ($k + 1 -lt $launchParts.Count) { return [pscustomobject]@{ Jar = $launchParts[$k + 1]; Properties = $launchProps } }
+   if ($k + 1 -lt $launchParts.Count) {
+    $launchJar = $launchParts[$k + 1]
+    return [pscustomobject]@{ Jar = $launchJar; Properties = $launchProps; Opaque = $launchJar.StartsWith('@') }
+   }
    break
   }
-  # An argument file hides options; a class or module launch has no -jar target.
-  if ($part.StartsWith('@') -or $part -ceq '-m' -or $part -ceq '--module' -or -not $part.StartsWith('-')) { break }
-  if ($launchValueOptions -ccontains $part) { $k++; continue }
+  # A class or module launch has no -jar target (`--module=` is the inline form).
+  if ($part -ceq '-m' -or $part -ceq '--module' -or $part.StartsWith('--module=') -or -not $part.StartsWith('-')) { break }
+  if ($launchValueOptions -ccontains $part) {
+   if ($k + 1 -lt $launchParts.Count -and $launchParts[$k + 1].StartsWith('@')) { return [pscustomobject]@{ Jar = ''; Properties = $launchProps; Opaque = $true } }
+   $k++; continue
+  }
   if ($part.StartsWith('-D')) {
    $eq = $part.IndexOf('=')
    if ($eq -gt 2) { $launchProps[$part.Substring(2, $eq - 2)] = $part.Substring($eq + 1) } else { $launchProps[$part.Substring(2)] = '' }
   }
  }
- [pscustomobject]@{ Jar = ''; Properties = $launchProps }
+ [pscustomobject]@{ Jar = ''; Properties = $launchProps; Opaque = $false }
 }
 function Test-KolDailyKolmafiaJar([string] $Jar) {
  $jarParts = @($Jar -split '[\\/]' | Where-Object { $_ })
@@ -138,9 +156,10 @@ function Test-KolDailySameRoot([string] $A, [string] $B) {
  [StringComparer]::OrdinalIgnoreCase.Equals($sameA, $sameB)
 }
 function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRoot, [string] $WorkingDirectory = '') {
- if ($CommandLine -notmatch '(?i)KoLmafia') { return 'unrelated' }
+ if (-not (Test-KolDailyCandidateCommandLine $CommandLine)) { return 'unrelated' }
  try { $launch = Get-KolDailyJavaLaunch $CommandLine } catch { return 'unknown' }
- if (-not $launch.Jar) { return 'unknown' }
+ if ($launch.Opaque) { return 'unknown' }
+ if (-not $launch.Jar) { return $(if ($CommandLine -match '(?i)KoLmafia') { 'unknown' } else { 'unrelated' }) }
  $dailyJar = $launch.Jar
  if (-not (Test-KolDailyKolmafiaJar $dailyJar)) { return 'unrelated' }
  $dailyTag = [string](Get-KolDailyLaunchProperty $launch 'codex.kol.root')
@@ -161,9 +180,9 @@ function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRo
 
 # Whether the root of a process depends on its working directory.
 function Test-KolDailyNeedsWorkingDirectory([string] $CommandLine) {
- if ($CommandLine -notmatch '(?i)KoLmafia') { return $false }
+ if (-not (Test-KolDailyCandidateCommandLine $CommandLine)) { return $false }
  try { $needsLaunch = Get-KolDailyJavaLaunch $CommandLine } catch { return $false }
- if (-not $needsLaunch.Jar -or -not (Test-KolDailyKolmafiaJar $needsLaunch.Jar)) { return $false }
+ if ($needsLaunch.Opaque -or -not $needsLaunch.Jar -or -not (Test-KolDailyKolmafiaJar $needsLaunch.Jar)) { return $false }
  if ((Get-KolDailyLaunchProperty $needsLaunch 'useCWDasROOT') -ieq 'true') { return $true }
  -not (Get-KolDailyLaunchProperty $needsLaunch 'codex.kol.root') -and -not [IO.Path]::IsPathRooted($needsLaunch.Jar)
 }
