@@ -451,11 +451,15 @@ void smmDCLReadLog() {
 	file_to_map(kSmmDCLLogFile, smmDCLLog);
 	smmDCLLogRead = true;
 }
+void smmDCLStop(string why, boolean problem);
+// A turn row KoLmafia will not write stops the labyrinth softly for the day
+// (plan 1.2, #391): the run goes on, the turns go to garbo.final.
 void smmDCLWrite(string key, SmmDCLTurn turn) {
 	smmDCLLogRead = false;
 	smmDCLReadLog(); // another run may have written since
 	smmDCLLog[key] = turn;
-	map_to_file(smmDCLLog, kSmmDCLLogFile);
+	if (!map_to_file(smmDCLLog, kSmmDCLLogFile))
+		smmDCLStop("could not write data/" + kSmmDCLLogFile + " (KoLmafia refused the file)", false);
 }
 
 // Pooled fights and drops per place word (the 16 Dec prior plus the log), and
@@ -1060,7 +1064,8 @@ int smmDCLLeaveNow() {
 
 int smmDCLOtherBudgetNow();
 int smmDCLBudgetNow() {
-	return smmDCLBudget(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(), my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
+	if (smmDGet(kSmmDCLStopKey) != "") return 0; // stopped for today (a soft stop mid-loop ends the loop, #391)
+	return smmDCLBudget(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(), my_adventures(), smmDLeaveTurnsNow(), smmDGet(kSmmDCLLeaveSpentKey).to_int());
 }
 int smmDCLOtherBudgetNow() {
 	return smmDCLOtherBudget(smmDCLBudgetNow(), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
@@ -1072,8 +1077,9 @@ int smmDCLDeferredVaporUsableTurns(int leave, int cap, int spentToday, int adven
 }
 
 int smmDCLDeferredVaporUsableTurnsNow() {
+	if (smmDGet(kSmmDCLStopKey) != "") return 0;
 	return smmDCLDeferredVaporUsableTurns(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(),
-		my_adventures(), smmDSettingInt("garboLeaveTurns"), smmDGet(kSmmDCLLeaveSpentKey).to_int());
+		my_adventures(), smmDLeaveTurnsNow(), smmDGet(kSmmDCLLeaveSpentKey).to_int());
 }
 
 // Workstream C.1: Phase 6 spend-down eligibility & budget (independent of Phase 5).
@@ -2380,6 +2386,7 @@ boolean smmDCLDriftNow(string epoch) {
 }
 
 int smmDCLActiveStepBudget(boolean bounded, int stopAt) {
+	if (smmDGet(kSmmDCLStopKey) != "") return 0;
 	if (!bounded) return smmDCLBudgetNow();
 	return smmDCLSpendDownBudget(my_adventures(), stopAt, smmDCLCapNow(), smmDCLSpent());
 }
@@ -2549,6 +2556,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
 		if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }
 		if (outcome == "resistance_short") { shortHaveByKey[shortKey] = haveBeforePile; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
+		if (smmDGet(kSmmDCLStopKey) != "") return; // a soft stop (an unwritable log, plan 1.2): no Feel Peaceful retry (#401)
 		string defReason = (smmDCLDeferredMap() contains pile.pos) ? smmDCLDeferredMap()[pile.pos] : "";
 		if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), smmDCLDeferredNeed(defReason), haveBeforePile)) {
 			boolean castOk = smmDCLCastFeelPeaceful();

@@ -27,6 +27,13 @@ void main() {
 	check(nepDJSelector(2000, 7, 10) == "item", "2,000 owed with 3 left fits: stay on items");
 	check(nepDJSelector(10000, 0, 10) == "meat", "hard mode needs the cap every fight");
 	check(nepDJSelector(500, 10, 10) == "meat", "free fights gone: Meat finishes fastest");
+	// Amp up (#381): the basement lights only with the kit; an unoffered option is left by the lowest offered one.
+	check(nepAmpUpUsesBasement(1), "with an electronics kit the party goes to the basement");
+	check(!nepAmpUpUsesBasement(0), "without an electronics kit the party fights instead");
+	boolean [int] offered = {1: true, 3: true, 2: true};
+	check(nepBasementExitOption(offered) == 1, "Basement Urges is left by the lowest offered option");
+	boolean [int] none;
+	check(nepBasementExitOption(none) == -1, "no offered option leaves nothing to pick");
 	check(nepDJKeepGoing(4000, 9, 10), "a free fight is left: keep going");
 	check(nepDJKeepGoing(800, 10, 10), "one paid fight finishes the quest: keep going");
 	check(!nepDJKeepGoing(2500, 10, 10), "several paid fights to pay the DJ: stop");
@@ -51,6 +58,14 @@ void main() {
 	string slowMax = maxStringAppend(kNEPTrashSlow, nepTrashAdditionalMax(kNEPTrashSlow, "-equip June Cleaver"));
 	check(wantsToNotEquip(slowMax, $item[cursed magnifying glass]), "maximizerStringForDressup's wantsToNotEquip guard suppresses forced cursed magnifying glass in slow trash mode");
 	check(!wantsToNotEquip(maxStringAppend(kNEPTrashFast, nepTrashAdditionalMax(kNEPTrashFast, "-equip June Cleaver")), $item[cursed magnifying glass]), "fast trash mode does not exclude cursed magnifying glass");
+	// The grind's finally block restores Sacha's choice settings (#381 review).
+	// Logged out KoLmafia keeps no choiceAdventure settings, so the plan is checked.
+	string [int] before = {1328: "2"};
+	string [int] back = nepChoicesToRestore(before);
+	check(back[1328] == "2", "a choice Sacha had set (1328=2) is put back after the grind");
+	check(back[1324] == "" && back[1325] == "" && back[1326] == "" && back[1327] == "", "choices that were unset before the grind are removed again");
+	check(count(back) == 5, "all five party choices (1324 to 1328) are restored");
+	check(count(nepSaveChoices()) == 5, "all five party choices are saved before the grind");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }

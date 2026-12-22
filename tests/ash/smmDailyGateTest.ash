@@ -654,9 +654,12 @@ void testGarbo() {
 	remove smmDTestProps["smm.daily.garboNoDiet"];
 	smmDTestMode = noDietTestMode;
 	same(smmDTGarboArgsProblem(""), "", "no extra arguments is fine");
-	same(smmDTGarboArgsProblem("nobarf"), "", "a harmless argument is allowed");
+	same(smmDTGarboArgsProblem("nodiet"), "", "a harmless argument is allowed");
+	// plan 1.8 (#391): nobarf set by hand would also reach garbo.final
+	check(smmDTGarboArgsProblem("nobarf") != "", "nobarf is refused");
+	check(smmDTGarboArgsProblem("nodiet NoBarf") != "", "nobarf is refused in any case and position");
 	check(smmDTGarboArgsProblem("ascend") != "", "ascend is refused");
-	check(smmDTGarboArgsProblem("nobarf ASCEND") != "", "ascend is refused in any case and position");
+	check(smmDTGarboArgsProblem("nodiet ASCEND") != "", "ascend is refused in any case and position");
 	check(smmDTGarboArgsProblem("workshed=cmc") != "", "workshed= is refused");
 	check(smmDTGarboArgsProblem("quick") != "", "quick is refused");
 	check(smmDTGarboArgsProblem("100") != "", "a turn count is refused");
