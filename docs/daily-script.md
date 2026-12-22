@@ -1287,13 +1287,15 @@ and stops the labyrinth softly when it fails.
 **Crimbo day order (1.4).** On a labyrinth day (`smm.daily.crimboFirst` true,
 `crimbo.labyrinth` pending, a labyrinth location known, `_smm.daily.crimboTrial`
 true, no `_smm.daily.crimboStop`), the turn-spending tasks of the `grinds` and
-`completion` phases run after `crimbo.labyrinth` instead of before it. `plan`
+`completion` phases — except `fishing`, which stays ahead so yesterday's
+expiring Fishy turns are spent before the labyrinth's paid turns tick the
+effect down — run after `crimbo.labyrinth` instead of before it. `plan`
 and `dry` show "(after crimbo.labyrinth today)", and the journal records
 "Crimbo day order: now running ...". The labyrinth leaves the turns those tasks
 need: its budget keeps the larger of `garboLeaveTurns` and the deferred tasks'
 protected turns (`smmDLeaveTurnsNow`, hooks `smmDHookDeferredAfter` and
 `smmDHookProtectedTurns`): the Museum turns still committed, each other ready
-grind's need (fishing, for one), what is left of `completionTurns` when a
+deferred grind's need (champagne or dolphin, for one), what is left of `completionTurns` when a
 completion fight is due, garbo's keep and `garboLeaveTurns`
 (`smmDTProtectedTurnsNow`, worked out once a turn, so a task that becomes ready
 or unavailable counts from the next turn). Without `crimboFirst` every task keeps its place:

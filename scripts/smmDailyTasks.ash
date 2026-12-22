@@ -273,11 +273,12 @@ int smmDTProtectedTurnsFrom(int museumRem, int garboKeep, int leaveTurns) {
 	return smmDTProtectedTurnsFrom(museumRem, 0, garboKeep, leaveTurns);
 }
 
-boolean smmDTCrimboDeferrable(int phase, boolean spendsTurns);
+boolean smmDTCrimboDeferrable(string id, int phase, boolean spendsTurns);
 
 // Turns the other tasks moved behind the labyrinth still need (#401): each
-// pending, ready phase-3 grind outside the Museum count (fishing, champagne,
-// dolphin) its need, and the completion phase what is left of
+// pending, ready phase-3 grind outside the Museum count (champagne, dolphin,
+// etc.; fishing stays ahead of the labyrinth so yesterday's expiring Fishy is
+// not ticked away) its need, and the completion phase what is left of
 // smm.daily.completionTurns when one of its fights is pending and ready.
 int smmDTOtherDeferredTurnsFrom(int grindNeed, boolean completionDue, int completionCap, int completionUsed) {
 	return max(0, grindNeed) + (completionDue ? max(0, completionCap - max(0, completionUsed)) : 0);
@@ -287,7 +288,7 @@ int smmDTOtherDeferredTurnsNow() {
 	int grindNeed = 0;
 	boolean completionDue = false;
 	foreach i, t in smmDTasks {
-		if (t.museum || !smmDTCrimboDeferrable(t.phase, smmDSpendsTurns(t)) || !smmDTaskPending(t.id)) continue;
+		if (t.museum || !smmDTCrimboDeferrable(t.id, t.phase, smmDSpendsTurns(t)) || !smmDTaskPending(t.id)) continue;
 		if (t.ready_fn != "" && smmDCallString(t.ready_fn) != "") continue;
 		if (t.phase == 4) completionDue = true;
 		// A grind with no declared need still needs one adventure above
@@ -305,7 +306,9 @@ int smmDTProtectedTurnsNow() {
 // Crimbo-day order (plan 1.4, #391). On 2026-12-19 and 12-20 nep and the Daily
 // Dungeon aborted before the labyrinth, the day's income, and the run never
 // reached it. On a day the labyrinth will run, the turn-spending grinds and
-// completion tasks (phases 3 and 4) run after crimbo.labyrinth instead.
+// completion tasks (phases 3 and 4) run after crimbo.labyrinth instead, except
+// fishing, which stays ahead so yesterday's expiring Fishy turns are spent
+// before the labyrinth's paid turns tick the effect down (#406).
 // forced.nc, yachtzee.access, sword.seed and diet.pregarbo keep their places
 // before crimbo.freekills and garbo: they share free-kill preferences and
 // "before garbo" contracts. The labyrinth leaves smmDTProtectedTurnsNow() for
@@ -317,8 +320,8 @@ int smmDTProtectedTurnsNow() {
 // every task keeps its place.
 string kSmmDTCrimboAnchor = "crimbo.labyrinth";
 
-boolean smmDTCrimboDeferrable(int phase, boolean spendsTurns) {
-	return (phase == 3 || phase == 4) && spendsTurns;
+boolean smmDTCrimboDeferrable(string id, int phase, boolean spendsTurns) {
+	return (phase == 3 || phase == 4) && spendsTurns && id != "fishing";
 }
 
 boolean smmDTCrimboOrderDayFrom(boolean crimboFirst, boolean labPending, boolean labKnown, string trial, string stopWhy) {
@@ -336,7 +339,7 @@ boolean smmDTCrimboOrderDay() {
 string smmDTDeferredAfter(string id) {
 	if (!(smmDTaskIndex contains id)) return "";
 	SmmDTask t = smmDTasks[smmDTaskIndex[id]];
-	if (!smmDTCrimboDeferrable(t.phase, t.spends_turns)) return "";
+	if (!smmDTCrimboDeferrable(t.id, t.phase, t.spends_turns)) return "";
 	return smmDTCrimboOrderDay() ? kSmmDTCrimboAnchor : "";
 }
 
