@@ -388,6 +388,39 @@ void main() {
 		&& rFracCaps[1] == 1 && near(rFracVals[1], 4000.0 + (3.0 - 6 * 0.49) * 4000.0)
 		&& rFracCaps[2] == 3 && near(rFracVals[2], 4000.0),
 		"3-slot room (0.49 expected gems/fight) with 3 missing Museum gems gets 6 full premium fights, 1 partial, and 3 base fights");
+	// joint Museum allocation: unselected lower-value vein does not strip a higher-value room's premium
+	SmmDCLPile [int] jmNoPiles;
+	string [int] jmVeins; jmVeins[0] = "hot";
+	float [string] jmAsk; jmAsk["hot"] = 700.0;
+	int [string] jmNeed; jmNeed["hot"] = 4;
+	float [string] jmRepl; jmRepl["hot"] = 1000.0;
+	SmmDCLRoomCand [int] jmRooms;
+	jmRooms[0] = new SmmDCLRoomCand("hall", "hot", 4500.0, 0.49, 700.0, 1000.0);
+	int [string] jmPlaceRem; jmPlaceRem["hall"] = 1;
+	float [int] jmPV; boolean [int] jmPG; float [int] jmVV; float [int] jmRV; int [int] jmRC;
+	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, jmAsk, jmNeed, jmRepl, jmRooms, jmPlaceRem, true, 0.0, jmPV, jmPG, jmVV, jmRV, jmRC);
+	float [int] jmRanked = smmDCSRankedFrom(jmPV, jmPG, jmVV, jmRV, jmRC, 2, 2);
+	check(count(jmRV) == 1 && near(jmRV[0], 4647.0) && count(jmVV) == 1 && near(jmVV[0], 2800.0 + 3.51 * 300.0)
+		&& smmDCSTurnSplitFrom(jmRanked, 1, 4600.0, 0.0, 0.0).k == 1,
+		"joint Museum allocation keeps 4647 room premium ahead of 4000 vein so split selects k=1 at VOA 4600 without double-counting");
+	// unpriced pile is excluded (valued -1, not 0) so a 120k Dinsey ticket cannot select it
+	SmmDCLPile [int] unpP; unpP[0] = new SmmDCLPile("7,7", "hot", 5, false, 0, 10);
+	float [string] zeroAsk; zeroAsk["hot"] = 0.0;
+	int [string] zeroNeed; float [string] zeroRepl;
+	SmmDCLPile [int] unpShadow = smmDCLPilesAtShadowPriceFrom(unpP, zeroAsk, zeroNeed, zeroRepl);
+	float [int] unpPV; boolean [int] unpPG; float [int] unpVV; float [int] unpRV; int [int] unpRC;
+	SmmDCLRoomCand [int] noRCands; int [string] noPRem; string [int] noJVeins;
+	smmDCLJointMuseumAllocateFrom(unpP, noJVeins, zeroAsk, zeroNeed, zeroRepl, noRCands, noPRem, true, 0.0, unpPV, unpPG, unpVV, unpRV, unpRC);
+	check(unpShadow[0].value < 0.0 && count(unpPV) == 0
+		&& smmDCSTurnSplitFrom(smmDCSRankedAtLeastFrom(smmDCSRankedFrom(unpPV, unpPG, unpVV, unpRV, unpRC, 5, 5), 0.0), 1, 4500.0, 40000.0, 120000.0).k == 0,
+		"unpriced pile is excluded (-1) and never selected even with a 120k Dinsey ticket");
+	// potion test admission + completion: 3 due piles with 1 turn left and 1 miss leaves 2 untried due piles, so does not finalize early
+	float [int] pt3Vals; pt3Vals[0] = 9000; pt3Vals[1] = 8000; pt3Vals[2] = 7000;
+	float [int] ptNoOther;
+	int ptAdmit1 = smmDCSPotionAdmitCountFrom(pt3Vals, ptNoOther, 3, 1, 5000, -1, 0);
+	check(ptAdmit1 == 1 && !smmDCSPotionShouldFinishFrom(1, 0, count(pt3Vals) - ptAdmit1, 0)
+		&& smmDCSPotionShouldFinishFrom(1, 1, count(pt3Vals) - ptAdmit1, 0),
+		"with 3 due piles and 1 turn left, a single non-collecting revisit leaves 2 eligible piles and keeps the test open for a later run");
 	check(count(smmDCSPotionTriedFrom(triedRaw, "e:2:1", "cold")) == 0 && count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(triedRaw, "e:2:1", "cold", "1,1", 51, "x"), "e:2:1", "cold")) == 1,
 		"the revisits start over each day");
 	SmmDCSUnknownSeen [string] reSeen;

@@ -1005,7 +1005,7 @@ void smmDTGarboFinal() {
 			return;
 		}
 		if (reached && split.k < split.turns)
-			smmDLog("garbo.final", "NOTE", "turn split: garbo.final takes " + (my_adventures() - stopAt) + " turns (T - k = " + (split.turns - split.k) + ")");
+			smmDLog("garbo.final", "NOTE", "turn split: garbo.final takes " + max(0, my_adventures() - stopAt - max(0, protect)) + " turns (T - k = " + (split.turns - split.k) + ")");
 	} else if (smmDCLSpendDownEligible()) {
 		if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;

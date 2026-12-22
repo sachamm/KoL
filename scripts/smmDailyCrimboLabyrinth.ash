@@ -1021,6 +1021,10 @@ SmmDCLPile [int] smmDCLPilesAtShadowPriceFrom(SmmDCLPile [int] piles, float [str
 		float a = (ask contains p.element) ? ask[p.element] : 0.0;
 		int need = (left contains p.element) ? left[p.element] : 0;
 		float repl = (replacement contains p.element) ? replacement[p.element] : 0.0;
+		if (a <= 0.0 && (need <= 0 || repl <= 0.0)) {
+			out[count(out)] = new SmmDCLPile(p.pos, p.element, p.distance, p.giant, -1.0, p.gems);
+			continue;
+		}
 		float v = smmDCSGemBatchValueFrom(p.gems, need, repl, a);
 		boolean counts = !p.giant || !giantSeen; // one Giant Vein a day
 		if (p.giant) giantSeen = true;
@@ -3049,7 +3053,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			if (current_round() != 0 || handling_choice()) { smmDCLStop("the potion-test pile at " + pos + " left a fight or choice open", true); return false; }
 			if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a potion-test pile left " + my_hp() + " HP", true); return false; }
 		}
-		if (!smmDCSPotionShouldFinishFrom(revisits, collected, max(0, count(due) - triedNow), smmDCLActiveStepBudget(bounded, stopAt))) return true;
+		if (!smmDCSPotionShouldFinishFrom(revisits, collected, max(0, count(rawDue) - triedNow), smmDCLActiveStepBudget(bounded, stopAt))) return true;
 		smmDCLPotionFinish(task, elem, potion.to_string(), revisits, collected, bestHave, haves.to_string());
 	}
 	return true;
@@ -3159,18 +3163,118 @@ void smmDCLAllocateRoomFightsFrom(SmmDCLRoomCand [int] cands, int [string] place
 	}
 }
 
-// The best room fights worth at least stopFloor now, with the fights each
-// place's daily cap still allows (filled into roomVals/roomCaps), ranked by
-// marginal Museum-aware value before committing shared place caps or copies.
-void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFloor) {
+// Jointly allocates Museum replacement premiums across competing piles, veins,
+// and rooms in descending marginal-value order so unselected lower-value veins
+// or piles never strip a room's premium, without double-counting missing
+// copies. Unpriced piles and veins (ask <= 0 and no replacement need) are
+// excluded so a Dinsey ticket cannot make them beat garbo.
+void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask,
+		int [string] elemNeedIn, float [string] repl, SmmDCLRoomCand [int] roomCands, int [string] placeRemIn,
+		boolean splitOn, float stopFloor, float [int] pileValsOut, boolean [int] pileGiantOut,
+		float [int] veinValsOut, float [int] roomValsOut, int [int] roomCapsOut) {
+	SmmDCLRoomCand [int] all;
+	int [int] kind; // 0 = pile, 1 = vein, 2 = room
+	boolean [int] isGiant;
+	int [string] placeRem;
+	foreach i, p in piles {
+		float a = (ask contains p.element) ? ask[p.element] : 0.0;
+		int n0 = (elemNeedIn contains p.element) ? elemNeedIn[p.element] : 0;
+		float r = (repl contains p.element) ? repl[p.element] : 0.0;
+		if (splitOn) {
+			if (a <= 0.0 && (n0 <= 0 || r <= 0.0)) continue;
+		} else if (p.value <= 0.0) continue;
+		string key = p.giant ? "__giant__" : ("__pile__" + i);
+		placeRem[key] = 1;
+		int idx = count(all);
+		all[idx] = splitOn
+			? new SmmDCLRoomCand(key, p.element, p.gems * a, p.gems, a, r)
+			: new SmmDCLRoomCand(key, p.element, p.value, 0.0, 0.0, 0.0);
+		kind[idx] = 0;
+		isGiant[idx] = p.giant;
+	}
+	foreach i, e in veinElems {
+		if (e == "") continue;
+		float a = (ask contains e) ? ask[e] : 0.0;
+		int n0 = (elemNeedIn contains e) ? elemNeedIn[e] : 0;
+		float r = (repl contains e) ? repl[e] : 0.0;
+		if (a <= 0.0 && (n0 <= 0 || r <= 0.0)) continue;
+		string key = "__vein__" + i;
+		placeRem[key] = 1;
+		int idx = count(all);
+		all[idx] = new SmmDCLRoomCand(key, e, kSmmDCSVeinGems * a, kSmmDCSVeinGems, a, r);
+		kind[idx] = 1;
+	}
+	foreach i, c in roomCands {
+		if (!(placeRemIn contains c.place) || placeRemIn[c.place] <= 0) continue;
+		placeRem[c.place] = placeRemIn[c.place];
+		int idx = count(all);
+		all[idx] = c;
+		kind[idx] = 2;
+	}
+	float [string] remNeed;
+	foreach e, n in elemNeedIn if (n > 0) remNeed[e] = n.to_float();
+	while (true) {
+		int bestIdx = -1;
+		float bestVal = -1000000000000.0;
+		int bestTake = 0;
+		float bestGemUse = 0.0;
+		foreach i, c in all {
+			int rem = (placeRem contains c.place) ? placeRem[c.place] : 0;
+			if (rem <= 0) continue;
+			float need = (splitOn && (remNeed contains c.element)) ? remNeed[c.element] : 0.0;
+			float v = c.baseVal;
+			int take = rem;
+			float gemUse = 0.0;
+			if (splitOn && need > 0.0001 && c.gm > 0.0 && c.repl > c.ask) {
+				if (kind[i] < 2) {
+					float used = min(c.gm, need);
+					v = c.baseVal + used * (c.repl - c.ask);
+					take = 1;
+					gemUse = used;
+				} else {
+					int fullFights = floor(need / c.gm);
+					if (fullFights > 0) {
+						v = c.baseVal + c.gm * (c.repl - c.ask);
+						take = min(rem, fullFights);
+						gemUse = take * c.gm;
+					} else {
+						v = c.baseVal + min(c.gm, need) * (c.repl - c.ask);
+						take = 1;
+						gemUse = need;
+					}
+				}
+			}
+			if (v < stopFloor) continue;
+			if (bestIdx < 0 || v > bestVal + 0.0001) {
+				bestIdx = i;
+				bestVal = v;
+				bestTake = take;
+				bestGemUse = gemUse;
+			}
+		}
+		if (bestIdx < 0 || bestTake <= 0) break;
+		SmmDCLRoomCand chosen = all[bestIdx];
+		if (kind[bestIdx] == 0) {
+			int pi = count(pileValsOut);
+			pileValsOut[pi] = bestVal;
+			pileGiantOut[pi] = (isGiant contains bestIdx) && isGiant[bestIdx];
+		} else if (kind[bestIdx] == 1) {
+			veinValsOut[count(veinValsOut)] = bestVal;
+		} else {
+			int ri = count(roomValsOut);
+			roomValsOut[ri] = bestVal;
+			roomCapsOut[ri] = bestTake;
+		}
+		placeRem[chosen.place] = max(0, placeRem[chosen.place] - bestTake);
+		if (bestGemUse > 0.0 && (remNeed contains chosen.element))
+			remNeed[chosen.element] = max(0.0, remNeed[chosen.element] - bestGemUse);
+	}
+}
+
+void smmDCLRoomCandidatesNow(boolean splitOn, float [string] askCache, int [string] needCache, float [string] replCache,
+		SmmDCLRoomCand [int] cands, int [string] placeRem) {
 	smmDCLPool();
 	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
-	boolean splitOn = smmDCLSplitOn();
-	int [string] remNeed = smmDCLRoomMuseumNeedNow();
-	SmmDCLRoomCand [int] cands;
-	int [string] placeRem;
-	float [string] askCache;
-	float [string] replCache;
 	foreach i, room in rooms {
 		if (!smmDCLElementOk(room.element)) continue;
 		string place = smmDCLPlaceKey(smmDCLPlace(room.name));
@@ -3184,7 +3288,8 @@ void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFlo
 		if (splitOn) {
 			if (!(askCache contains room.element)) askCache[room.element] = smmDCLGemAskNow(room.element, false);
 			ask = askCache[room.element];
-			if ((remNeed contains room.element) && remNeed[room.element] > 0) {
+			if (!(needCache contains room.element)) needCache[room.element] = smmDCLMuseumNeedNow(room.element);
+			if (needCache[room.element] > 0) {
 				if (!(replCache contains room.element)) replCache[room.element] = smmDCLGemReplacementNow(room.element, false);
 				repl = replCache[room.element];
 			}
@@ -3193,6 +3298,20 @@ void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFlo
 		float expGems = max(0, smmDCLGemMonsters(room.name)) * 0.49 / 3.0; // same expected yield as smmDCLRoomValue()
 		cands[count(cands)] = new SmmDCLRoomCand(place, room.element, baseVal, expGems, ask, repl);
 	}
+}
+
+// The best room fights worth at least stopFloor now, with the fights each
+// place's daily cap still allows (filled into roomVals/roomCaps), ranked by
+// marginal Museum-aware value before committing shared place caps or copies.
+void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFloor) {
+	boolean splitOn = smmDCLSplitOn();
+	int [string] remNeed = smmDCLRoomMuseumNeedNow();
+	SmmDCLRoomCand [int] cands;
+	int [string] placeRem;
+	float [string] askCache;
+	int [string] needCache;
+	float [string] replCache;
+	smmDCLRoomCandidatesNow(splitOn, askCache, needCache, replCache, cands, placeRem);
 	smmDCLAllocateRoomFightsFrom(cands, placeRem, remNeed, splitOn, stopFloor, roomVals, roomCaps);
 }
 
@@ -3234,20 +3353,44 @@ float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, stri
 // Solving the turn split (#390 Definitions, 2.6)
 
 // The labyrinth's ranked action values now, at P(e), at most maxTurns: piles
-// and the Giant Vein, veins, and each room place for its remaining cap.
+// and the Giant Vein, veins, and each room place for its remaining cap, with
+// Museum replacement premiums allocated jointly in marginal-value order.
 float [int] smmDCLRankedValuesNow(int maxTurns) {
+	boolean splitOn = smmDCLSplitOn();
 	SmmDCLPile [int] piles = smmDCLExecutablePiles();
+	string [int] veinElems;
+	float [string] ask;
+	int [string] need;
+	float [string] repl;
+	if (splitOn) {
+		foreach i, p in piles {
+			if (p.element == "" || (ask contains p.element) || smmDCLElementGem(p.element) == "") continue;
+			ask[p.element] = smmDCLGemAskNow(p.element, false);
+			need[p.element] = smmDCLMuseumNeedNow(p.element);
+			repl[p.element] = need[p.element] > 0 ? smmDCLGemReplacementNow(p.element, false) : 0.0;
+		}
+	}
+	if (smmDCLHasLiveMap()) {
+		SmmDCLMapRow [string] rows = smmDCLMapRows();
+		string [int] liveVeins = smmDCLExecutableVeins();
+		foreach i, pos in liveVeins {
+			string e = (rows contains pos) ? rows[pos].element.to_lower_case() : "";
+			veinElems[i] = e;
+			if (e == "" || (ask contains e) || smmDCLElementGem(e) == "") continue;
+			ask[e] = splitOn ? smmDCLGemAskNow(e, false) : smmDCLGemValue(e);
+			need[e] = splitOn ? smmDCLMuseumNeedNow(e) : 0;
+			repl[e] = (splitOn && need[e] > 0) ? smmDCLGemReplacementNow(e, false) : 0.0;
+		}
+	}
+	SmmDCLRoomCand [int] rCands;
+	int [string] placeRem;
+	smmDCLRoomCandidatesNow(splitOn, ask, need, repl, rCands, placeRem);
 	float [int] pv;
 	boolean [int] pg;
-	foreach i, p in piles {
-		pv[i] = p.value;
-		pg[i] = p.giant;
-	}
 	float [int] vv;
-	if (smmDCLHasLiveMap()) vv = smmDCLVeinValuesNow(smmDCLExecutableVeins(), piles, false);
 	float [int] rv;
 	int [int] rc;
-	smmDCLRoomValuesNow(rv, rc, -1000000000.0);
+	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, need, repl, rCands, placeRem, splitOn, -1000000000.0, pv, pg, vv, rv, rc);
 	int otherCap = smmDCLOtherBudget(max(0, maxTurns), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 	return smmDCSRankedFrom(pv, pg, vv, rv, rc, maxTurns, otherCap);
 }
