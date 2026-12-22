@@ -172,8 +172,12 @@ void smmDDecSwitches() {
 		if (t.id.starts_with("crimbo.")) smmDDecLine("task " + t.id + " [" + smmDConfiguredMode(t) + "]");
 }
 
-void smmDDecisions() {
+// Read-only (#401): Pricegun prices come from today's cache only, so the report
+// sends no price request and spends none of the daily allowance; a price that
+// is not cached reads as unavailable.
+void smmDDecisionsBody() {
 	print("smmDaily decisions " + smmDEpoch() + ": what the run would decide now; nothing is done", "blue");
+	smmDDecLine("prices: Pricegun context " + smmPricegunContext() + " (cached prices only; an uncached price is unavailable)");
 	smmDDecDay();
 	smmDDecOrder();
 	smmDDecValues();
@@ -186,4 +190,9 @@ void smmDDecisions() {
 	smmDDecStore();
 	smmDDecGarbo();
 	smmDDecSwitches();
+}
+void smmDDecisions() {
+	string prevTier = smmPricegunSetContext("cacheonly");
+	try { smmDDecisionsBody(); }
+	finally { smmPricegunSetContext(prevTier); }
 }

@@ -2556,6 +2556,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
 		if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }
 		if (outcome == "resistance_short") { shortHaveByKey[shortKey] = haveBeforePile; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
+		if (smmDGet(kSmmDCLStopKey) != "") return; // a soft stop (an unwritable log, plan 1.2): no Feel Peaceful retry (#401)
 		string defReason = (smmDCLDeferredMap() contains pile.pos) ? smmDCLDeferredMap()[pile.pos] : "";
 		if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), smmDCLDeferredNeed(defReason), haveBeforePile)) {
 			boolean castOk = smmDCLCastFeelPeaceful();

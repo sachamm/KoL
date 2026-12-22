@@ -869,8 +869,9 @@ else fail "smmdaily plan did not list the whole day"; show_case_tail plan misc 2
 
 cf="$WORK_ROOT/cases/decisions.txt"
 if case_done decisions && grep -q "smmDaily decisions" "$cf" && grep -q "Task order (plan 1.4)" "$cf" && grep -q "Diet commands" "$cf" \
-	&& grep -q "Crimbo settings" "$cf" && ! grep -qiE "Unknown variable|Unknown function|Script parsing error|aborted" "$cf"; then
-	pass "smmdaily decisions prints every section logged out without acting"
+	&& grep -q "Crimbo settings" "$cf" && grep -q "prices: Pricegun context cacheonly" "$cf" \
+	&& ! grep -qiE "Unknown variable|Unknown function|Script parsing error|aborted" "$cf"; then
+	pass "smmdaily decisions prints every section logged out without acting, with cache-only prices"
 else fail "smmdaily decisions did not print every section"; show_case_tail decisions misc 25; fi
 
 # 'smmdaily decisions' writes nothing (#401 P3): its preferences are compared

@@ -1324,6 +1324,9 @@ restored to what they were before the grind instead of being deleted.
 **`smmdaily decisions` (1.10).** Read-only report of what the run would decide
 and why; see Commands. The turn-value figures from lane B (#392) and the
 kill-switch list (plan 1.7, PR-A2) show as "not built yet" until they land.
+Prices come from the Pricegun cache only (context `cacheonly`, printed first),
+so the report sends no price request and spends none of the daily allowance;
+an uncached price reads as unavailable.
 `tests/ash/smmDailyDecisionsReadOnlyTest.ash` runs the real command alone in
 its own logged-out KoLmafia: no preference may change, and
 `tests/smmdaily-tests.sh` lists every file written after the test's marker
