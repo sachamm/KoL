@@ -1,7 +1,26 @@
 {
- "note": "Plan 2.3 / 5.2 fixture (#393). positions: the 127 piles visited for 0 turns on 20 Dec (real coordinates and elements). control: 16 cold piles skipped on 19 Dec. Days are synthetic (tests/crimbo-replay-tests.cjs builds them): both sets are unknown on day1 and day2 (positions at have 55, controls at have 40); on day2 a potion test at have 60 finds nothing for each element of the 127 positions (negative), and the cold test reaches only have 40 (weak). Expected: day3 visits 0 of the 127 and all 16 controls.",
- "positions": [ "-388,-435 sleaze", "-392,-434 sleaze", "-397,-438 sleaze", "-414,-398 sleaze", "-415,-402 sleaze", "-417,-397 sleaze", "-417,-462 sleaze", "-418,-397 sleaze", "-418,-421 sleaze", "-422,-463 sleaze", "-425,-450 sleaze", "-430,-453 sleaze", "-431,-417 sleaze", "-432,-434 sleaze", "-432,-437 sleaze", "-433,-466 sleaze", "-434,-435 sleaze", "-435,-433 sleaze", "-438,-437 sleaze", "-439,-445 sleaze", "-441,-446 sleaze", "-442,-436 sleaze", "-442,-465 sleaze", "-446,-451 sleaze", "-451,-431 sleaze", "-453,-400 sleaze", "-454,-403 sleaze", "-460,-409 sleaze", "-463,-412 sleaze", "-464,-424 sleaze", "-466,-435 sleaze", "-470,-356 stench", "-470,-432 sleaze", "-476,-338 stench", "-476,-358 stench", "-483,-353 stench", "-485,-340 stench", "-488,-347 stench", "-489,-345 stench", "-490,-327 stench", "-490,-344 stench", "-491,-345 stench", "-506,-636 sleaze", "-509,-637 sleaze", "-511,-634 sleaze", "-512,-637 sleaze", "-513,-632 sleaze", "-518,-634 sleaze", "-520,-629 sleaze", "-521,-626 sleaze", "-523,-634 sleaze", "-530,-630 sleaze", "-542,-632 sleaze", "-547,-632 sleaze", "-566,-631 sleaze", "-572,-636 sleaze", "-583,-625 sleaze", "-591,-633 sleaze", "-601,-630 sleaze", "-613,-626 sleaze", "-613,-635 sleaze", "-621,-634 sleaze", "-623,-630 sleaze", "-623,-632 sleaze", "-624,-630 sleaze", "-627,-584 sleaze", "-627,-587 sleaze", "-628,-619 sleaze", "-629,-617 sleaze", "-629,-623 sleaze", "-629,-629 sleaze", "-630,-619 sleaze", "-631,-601 sleaze", "-632,-572 sleaze", "-632,-629 sleaze", "-633,-555 sleaze", "-633,-573 sleaze", "-633,-619 sleaze", "-634,-612 sleaze", "-637,-599 sleaze", "-637,-603 sleaze", "151,579 hot", "152,582 hot", "152,584 hot", "155,579 hot", "162,583 hot", "222,539 stench", "223,538 stench", "226,542 stench", "231,543 stench", "236,540 stench", "236,550 stench", "237,549 stench", "243,546 stench", "254,552 stench", "276,555 stench", "280,520 spooky", "283,525 spooky", "294,527 spooky", "298,531 spooky", "307,531 spooky", "308,530 spooky", "309,536 spooky", "317,540 spooky", "323,538 spooky", "335,530 spooky", "367,631 sleaze", "392,476 hot", "399,580 stench", "413,453 sleaze", "424,611 sleaze", "476,381 stench", "487,373 stench", "493,427 sleaze", "494,377 stench", "497,-498 sleaze", "498,377 stench", "500,379 stench", "501,-499 sleaze", "503,-498 sleaze", "503,-499 sleaze", "508,-484 sleaze", "509,-516 sleaze", "517,-496 sleaze", "551,486 sleaze", "551,487 sleaze", "552,482 sleaze" ],
- "control": [ "448,419 cold", "449,419 cold", "454,418 cold", "456,420 cold", "468,399 cold", "468,413 cold", "472,410 cold", "473,402 cold", "474,401 cold", "479,408 cold", "480,408 cold", "482,405 cold", "492,403 cold", "505,395 cold", "514,389 cold", "521,391 cold" ],
- "expect": { "day3VisitsOfPositions": 0, "day3VisitsOfControl": 16
+ "note": "Plan 2.3 / 5.2 fixture (#393). positions: the 127 piles visited for 0 turns on 20 Dec, read from the skip rows of smm-replay-turns.txt (real coordinates and elements). control: 16 cold piles skipped on 19 Dec. Days are synthetic (tests/crimbo-replay-tests.cjs builds them): both sets are unknown on day1 and day2 (positions at have 55, controls at have 40); on day2 a potion test at have 60 finds nothing for each element of the 127 positions (negative), and the cold test reaches only have 40 (weak). Expected: day3 visits 0 of the 127 and all 16 controls.",
+ "positionsFrom": "smm-replay-turns.txt skip rows",
+ "control": [
+  "448,419 cold",
+  "449,419 cold",
+  "454,418 cold",
+  "456,420 cold",
+  "468,399 cold",
+  "468,413 cold",
+  "472,410 cold",
+  "473,402 cold",
+  "474,401 cold",
+  "479,408 cold",
+  "480,408 cold",
+  "482,405 cold",
+  "492,403 cold",
+  "505,395 cold",
+  "514,389 cold",
+  "521,391 cold"
+ ],
+ "expect": {
+  "day3VisitsOfPositions": 0,
+  "day3VisitsOfControl": 16
  }
 }

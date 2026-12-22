@@ -77,12 +77,14 @@ function parseTurns(text, extraNames = []) {
     return rows;
 }
 
-// smm-crimbo26-map-<id>.txt: pos TAB the SmmDCLMapRow fields.
+// smm-crimbo26-map-<id>.txt: pos TAB the SmmDCLMapRow fields. Trailing
+// default fields may be left out (file_to_map fills them), as in the fixtures.
 function parseMap(text) {
     const map = new Map();
     for (const line of String(text).split(/\r?\n/)) {
         const f = line.split('\t');
-        if (f.length < 13) continue;
+        if (f.length < 9 || !f[0]) continue;
+        while (f.length < 13) f.push('');
         map.set(f[0], {
             pos: f[0], index: Number(f[1]), x: Number(f[2]), y: Number(f[3]), distance: Number(f[4]),
             element: f[5], letters: f[6], name: f[7], poiKey: f[8], poiTitle: f[9],
@@ -139,7 +141,12 @@ function gemElementOf(row) {
 function rowClass(row, map) {
     const mapRow = map && map.get(row.pos);
     if (row.kind === 'vein') return 'vein';
-    if (row.kind === 'skip') return 'skip';
+    if (row.kind === 'skip') {
+        // smmDCLMine writes a failed vein visit as a skip with no element; a
+        // pile skip always carries its pile's element.
+        if ((mapRow && mapRow.poiKey === 'vein') || !row.element) return 'veinskip';
+        return 'skip';
+    }
     if (row.kind === 'pile') {
         if ((mapRow && mapRow.poiKey === 'gembonanza') || gemsOf(row) > PILE_CAP) return 'giant';
         return 'pile';
@@ -187,7 +194,7 @@ function joinDays(rows, map) {
     for (const row of rows) {
         if (!days.has(row.day)) {
             days.set(row.day, {
-                day: row.day, turns: 0, pileVisits: 0, piles: 0, skips: 0, outcomes: {},
+                day: row.day, turns: 0, pileVisits: 0, piles: 0, skips: 0, veinSkips: 0, outcomes: {},
                 pileGems: 0, pileModel: 0, giant: { count: 0, gems: 0, model: 0 },
                 veins: { count: 0, gems: 0, modelAssumed: 0, modelObserved: 0 },
             });
@@ -212,6 +219,8 @@ function joinDays(rows, map) {
             d.veins.gems += gemsOf(row);
             d.veins.modelAssumed += VEIN_GEMS_ASSUMED;
             d.veins.modelObserved += VEIN_GEMS_OBSERVED;
+        } else if (c === 'veinskip') {
+            d.veinSkips += 1; // a stale vein: no pile outcome
         } else if (c === 'skip') {
             d.skips += 1;
         }
@@ -222,7 +231,7 @@ function joinDays(rows, map) {
         // judged on the totals (integers), not the rounded ratio
         d.pileWithin10 = d.pileModel > 0 && 10 * Math.abs(d.pileGems - d.pileModel) <= d.pileModel;
         d.veins.perVein = d.veins.count > 0 ? round2(d.veins.gems / d.veins.count) : null;
-        d.staleUnder10 = d.skips < 10;
+        d.staleUnder10 = d.skips + d.veinSkips < 10;
         out.push(d);
     }
     return out;
@@ -268,8 +277,10 @@ function candidatesFor(dayRows, prices, map) {
         if (c === 'pile' || c === 'giant' || c === 'vein') {
             taken.push({ pos: row.pos, kind: c, outcome: outcomeOf(row, map), element: gemElementOf(row), gems: gemsOf(row),
                 value: valueOf(row, prices, missing), taken: true });
-        } else if (c === 'skip' && outcomeOf(row, map) === 'resistance_short') {
-            short.set(row.pos, row);
+        } else if (c === 'skip') {
+            const o = outcomeOf(row, map);
+            if (o === 'resistance_short') short.set(row.pos, row);
+            else if (o === 'confirmed_spent') short.delete(row.pos); // exhausted since: no longer on offer
         }
     }
     // A position collected later offers only what was collected; its earlier
@@ -334,14 +345,16 @@ function optimumFor(dayRows, prices, opts = {}) {
 // visits: [{day, pos, element, outcome, have}]; tests: [{day, element, have,
 // revisits: [{pos, collected}]}]; changed: positions whose map row the
 // update feed changed since (they come back).
-// Only the visits after a position's last definitive outcome (collected,
-// resistance_short, confirmed_spent) count; a positive potion test for its
+// Only the unknown visits after a position's last definitive outcome
+// (collected, resistance_short, confirmed_spent) count; other outcomes
+// (unsafe: low HP, an unfinished fight) say nothing and neither reset nor add; a positive potion test for its
 // element (a revisit collected) is definitive too: the unknown visits up to
 // it were resistance_short, and only the later ones count. A position is
 // confirmed_dead when it stays unknown after a negative potion test for its
 // element (at least one revisit, have >= 51, nothing collected) that came on
 // or after one of those unknown visits, or is unknown on 3 separate days on
 // each of which its logged have was >= 51. A weaker test leaves it unknown.
+const DEFINITIVE = new Set(['collected', 'resistance_short', 'confirmed_spent']);
 function confirmedDead(visits, tests = [], changed = []) {
     const back = new Set(changed);
     const byPos = new Map();
@@ -364,8 +377,8 @@ function confirmedDead(visits, tests = [], changed = []) {
         if (back.has(pos)) continue;
         list.sort((a, b) => a.day.localeCompare(b.day));
         let lastDefinitive = -1;
-        list.forEach((v, i) => { if (v.outcome !== 'unknown') lastDefinitive = i; });
-        let open = list.slice(lastDefinitive + 1);
+        list.forEach((v, i) => { if (DEFINITIVE.has(v.outcome)) lastDefinitive = i; });
+        let open = list.slice(lastDefinitive + 1).filter(v => v.outcome === 'unknown');
         if (open.length === 0) continue;
         const elem = open[open.length - 1].element;
         const lastPositive = (positives.get(elem) || []).filter(d => d >= open[0].day).sort().pop();
@@ -402,11 +415,11 @@ function args(argv) {
 }
 
 function formatJoin(days) {
-    const lines = ['day\tturns\tpiles\tpileGems\tpileModel\tratio\twithin10\tskips\tgiantGems\tveins\tveinGems\tperVein\toutcomes'];
+    const lines = ['day\tturns\tpiles\tpileGems\tpileModel\tratio\twithin10\tskips\tgiantGems\tveins\tveinGems\tperVein\toutcomes\tveinSkips'];
     for (const d of days) {
         const outcomes = Object.keys(d.outcomes).sort().map(k => k + ':' + d.outcomes[k]).join(',');
         lines.push([d.day, d.turns, d.piles, d.pileGems, d.pileModel, d.pileRatio, d.pileWithin10 ? 'yes' : 'no',
-            d.skips, d.giant.gems, d.veins.count, d.veins.gems, d.veins.perVein, outcomes].join('\t'));
+            d.skips, d.giant.gems, d.veins.count, d.veins.gems, d.veins.perVein, outcomes, d.veinSkips].join('\t'));
     }
     return lines.join('\n');
 }

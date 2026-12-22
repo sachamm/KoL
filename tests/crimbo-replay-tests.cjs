@@ -151,7 +151,10 @@ test('plan 5.2: yield = 2 x requirement against the distance model', () => {
 test('confirmed_dead: 127 zero-turn piles, a negative potion test, day 3 visits none of them', () => {
     const raw = JSON.parse(read('confirmed-dead-3day.json'));
     const split = s => { const [pos, element] = s.split(' '); return { pos, element }; };
-    const fx = { positions: raw.positions.map(split), control: raw.control.map(split), expect: raw.expect };
+    // The 127 positions are the turns fixture's skip rows (one copy of the data).
+    assert.equal(raw.positionsFrom, 'smm-replay-turns.txt skip rows');
+    const positions = turns.filter(t => t.kind === 'skip').map(t => ({ pos: t.pos, element: t.element }));
+    const fx = { positions, control: raw.control.map(split), expect: raw.expect };
     assert.equal(fx.positions.length, 127);
     assert.equal(fx.control.length, 16);
     const visits = [];
@@ -323,4 +326,28 @@ test('the CLI refuses mixed players unless one is picked, and a bad floor', () =
         assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not "5,175"/);
         assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not true/);
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('agent review: a spent shortfall leaves the offer, unsafe visits say nothing, failed veins are no pile skips', () => {
+    const short = row('d', 'skip', '600,-1', 'hot', '', { outcome: 'resistance_short' });
+    const spent = row('d', 'skip', '600,-1', 'hot', '', { outcome: 'confirmed_spent' });
+    const took = row('d', 'pile', '1,-1', 'hot', 'Hell ruby:50');
+    const o = r.optimumFor([took, short, spent], { hot: 1000 }, { floor: 0 });
+    assert.equal(o.candidates, 1, 'the spent pile is no alternative');
+    assert.equal(o.pass, true);
+
+    const v = (day, outcome = 'unknown') => ({ day, pos: '1,1', element: 'hot', outcome, have: 55 });
+    assert.equal(r.confirmedDead([v('18'), v('19'), v('20', 'unsafe'), v('21')]).get('1,1'), 'unknown on 3 days at have >= 51');
+    assert.equal(r.confirmedDead([v('18'), v('19', 'unsafe'), v('20', 'unsafe')]).size, 0, 'unsafe days do not count');
+    assert.equal(r.confirmedDead([v('18'), v('19'), v('20', 'confirmed_spent'), v('21')]).size, 0, 'a definitive outcome still resets');
+
+    const failedVein = { day: 'd', kind: 'skip', pos: '-1,-2', element: '', itemMap: {}, distance: 0 };
+    assert.equal(r.rowClass(failedVein, null), 'veinskip');
+    const mapped = new Map([['5,5', { poiKey: 'vein', distance: 7.07 }]]);
+    assert.equal(r.rowClass({ ...failedVein, pos: '5,5', element: 'hot' }, mapped), 'veinskip');
+    const j = r.joinDays([failedVein, row('d', 'skip', '600,-1', 'hot', '')], null)[0];
+    assert.equal(j.skips, 1);
+    assert.equal(j.veinSkips, 1);
+    assert.equal(j.pileVisits, 1, 'the failed vein is no pile visit');
+    assert.deepEqual(j.outcomes, { unknown: 1 });
 });

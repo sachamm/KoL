@@ -72,11 +72,14 @@ void main() {
 	// Pile and Giant Vein ranking, as smmDCLExecutablePiles orders them.
 	SmmDCLPile [int] piles = smmDCLPilesFrom(rows, false, gemValues);
 	out("piles|" + count(piles) + "|worth|" + smmDCLWorthPiles(piles, floorValue));
+	// Each pile's value is its gems at P(e); the total pins the values.
+	float pileValue = 0.0;
 	foreach i, p in piles {
 		float gems = p.giant ? smmDCLGiantVeinGems() : smmDCLPileGems(p.pos, p.distance);
-		out("pile|" + (i + 1) + "|" + p.pos + "|" + p.element + "|" + (p.giant ? "giant" : "pile")
-			+ "|" + fmt(gems) + "|" + fmt(p.value));
+		out("pile|" + (i + 1) + "|" + p.pos + "|" + p.element + "|" + (p.giant ? "giant" : "pile") + "|" + fmt(gems));
+		pileValue += p.value;
 	}
+	out("pilevalue|" + fmt(pileValue));
 
 	// Veins in the order crimbo.labyrinth mines them today (map-key order, no
 	// value check: plan 2.4 changes this).

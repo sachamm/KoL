@@ -6,9 +6,9 @@ and kept minimal.
 
 | File | What it is | Source and changes |
 | --- | --- | --- |
-| `smm-replay-turns.txt` | Every labyrinth turns row for 20 Dec (574 rows) | `smm-crimbo26-turns.txt`. The player id in the epoch is replaced by `1`. Room, familiar, item drop and HP are blanked because no check uses them. |
-| `smm-replay-map.txt` | The map rows for the 574 positions visited on 20 Dec | `smm-crimbo26-map-<id>.txt` as of 21 Dec 00:43. `spent` is reset to `false`, because each position was unspent when it was visited. Room names and letters are blanked: piles and veins do not use them. |
-| `smm-replay-pricegun.txt` | Pricegun's answers for the six Hell gems | `smm-pricegun.txt` of 21 Dec (public market data). |
+| `smm-replay-turns.txt` | Every labyrinth turns row for 20 Dec (574 rows) | `smm-crimbo26-turns.txt`. The player id in the epoch is replaced by `1`. Room, familiar, item drop and HP are blanked because no check uses them, and trailing default fields are left out (`file_to_map` fills them in). |
+| `smm-replay-map.txt` | The map rows for the 574 positions visited on 20 Dec | `smm-crimbo26-map-<id>.txt` as of 21 Dec 00:43. `spent` is reset to `false`, because each position was unspent when it was visited. Room names and letters are blanked: piles and veins do not use them. The trailing `false` fields are left out. |
+| `smm-replay-pricegun.txt` | Pricegun's answers for the six Hell gems | `smm-pricegun.txt` of 21 Dec (public market data). Each sale keeps only `unitPrice` and `quantity`, the fields the gem rule reads; the golden P(e) is unchanged. |
 | `smm-replay-pages.txt` | One page per pile outcome class | Reconstructed, not captured: see below. |
 | `confirmed-dead-3day.json` | The plan 2.3 / 5.2 `confirmed_dead` fixture | The 127 zero-turn positions of 20 Dec and 16 cold controls of 19 Dec, with real coordinates and elements. The days and the potion tests are synthetic. |
 | `requirements.json` | Seven piles whose page named a requirement | The resistance_short fingerprints in the journals of 18-21 Dec. |
