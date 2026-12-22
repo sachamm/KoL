@@ -591,4 +591,17 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     const tDate = { day: '20261220', element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: true }] };
     assert.equal(r.confirmedDead(visits, [tTimed, tDate]).size, 0);
     assert.equal(r.confirmedDead(visits, [tDate, tTimed]).size, 0);
+
+    // Misordered --fields with blank mapped outcome and outcome value in another column is rejected
+    const blankMap = '20261220:1:1|1|465,-630\tskip\t465,-630\t\thot' + '\t'.repeat(14) + 'resistance_short\t\t51\n';
+    assert.throws(() => r.parseTurns(blankMap, ['task', 'outcome', 'need']), /ambiguous --fields mapping/);
+
+    // Explicit pile outcome contradicting vein metadata from either map or poiType independently
+    const veinMap = new Map([['465,-630', { poiKey: 'vein', distance: 777.2 }]]);
+    const shortNoPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short' });
+    assert.equal(r.optimumFor([taken, shortNoPoi], { hot: 1000 }, { floor: 0, map: veinMap }).pass, null);
+    assert.throws(() => r.joinDays([shortNoPoi], veinMap), /conflicting POI metadata/);
+    const shortVeinPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short', poiType: 'vein' });
+    assert.equal(r.optimumFor([taken, shortVeinPoi], { hot: 1000 }, { floor: 0 }).pass, null);
+    assert.throws(() => r.joinDays([shortVeinPoi], null), /conflicting POI metadata/);
 });

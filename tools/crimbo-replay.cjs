@@ -79,6 +79,13 @@ function parseTurns(text, extraNames = []) {
         if (row.outcome !== undefined && row.outcome !== '' && !PILE_OUTCOMES.has(row.outcome)) {
             throw new Error('invalid outcome ' + JSON.stringify(row.outcome) + ' at ' + key);
         }
+        if (extraNames.includes('outcome')) {
+            row.extra.forEach((v, i) => {
+                if (extraNames[i] !== 'outcome' && PILE_OUTCOMES.has(v)) {
+                    throw new Error('ambiguous --fields mapping: outcome ' + JSON.stringify(v) + ' in column ' + (extraNames[i] || (i + 1)) + ' at ' + key);
+                }
+            });
+        }
         row.hasUnmappedTelemetry = row.outcome === undefined && row.extra.some(v => v.trim() !== '');
         if (!row.pos) row.pos = parts.slice(2).join('|'); // the key carries the position too
         row.itemMap = parseItems(row.items);
@@ -162,7 +169,9 @@ function poiConflict(row, map) {
     const fromRow = parsePoiType(row.poiType);
     const mapRow = map && map.get(row.pos);
     const fromMap = mapRow ? parsePoiType(mapRow.poiKey) : '';
-    return !!(fromRow && fromMap && fromRow !== fromMap);
+    if (fromRow && fromMap && fromRow !== fromMap) return true;
+    if ((row.kind === 'pile' || (row.kind === 'skip' && PILE_OUTCOMES.has(row.outcome))) && (fromRow === 'vein' || fromMap === 'vein')) return true;
+    return false;
 }
 
 function poiKindOf(row, map) {
