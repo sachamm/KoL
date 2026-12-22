@@ -36,7 +36,7 @@ test('the Node pile model matches the ASH model on every ranked pile (parity)', 
     const piles = golden.filter(f => f[0] === 'pile');
     assert.ok(piles.length > 100, 'the golden ranks the day\'s piles');
     for (const f of piles) {
-        const [, , pos, , type, gems] = f;
+        const [, pos, , type, gems] = f;
         const expected = type === 'giant' ? r.GIANT_VEIN_GEMS : r.pileGems(pos, map.get(pos).distance);
         assert.equal(expected, Number(gems), pos);
     }

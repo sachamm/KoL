@@ -76,7 +76,7 @@ void main() {
 	float pileValue = 0.0;
 	foreach i, p in piles {
 		float gems = p.giant ? smmDCLGiantVeinGems() : smmDCLPileGems(p.pos, p.distance);
-		out("pile|" + (i + 1) + "|" + p.pos + "|" + p.element + "|" + (p.giant ? "giant" : "pile") + "|" + fmt(gems));
+		out("pile|" + p.pos + "|" + p.element + "|" + (p.giant ? "giant" : "pile") + "|" + fmt(gems));
 		pileValue += p.value;
 	}
 	out("pilevalue|" + fmt(pileValue));
@@ -85,7 +85,7 @@ void main() {
 	// value check: plan 2.4 changes this).
 	string [int] veins = smmDCLExecutableVeins();
 	out("veins|" + count(veins));
-	foreach i, pos in veins out("vein|" + (i + 1) + "|" + pos);
+	foreach i, pos in veins out("vein|" + pos); // in order: the line order is the rank
 
 	// The diet's curves and arguments for the day's cap and tomorrow.
 	string curve = smmDCLBuildCurveStringFrom(piles, floorValue, 0.25, dayTurns);

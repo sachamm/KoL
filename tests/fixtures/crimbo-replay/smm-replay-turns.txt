@@ -1,574 +1,574 @@
-20261220:1:1|1|550,-643	pile	550,-643		hot		Hell ruby:86
-20261220:1:1|2|568,-621	pile	568,-621		hot		Hell ruby:88
-20261220:1:1|3|569,-616	pile	569,-616		hot		Hell ruby:88
-20261220:1:1|4|548,-628	pile	548,-628		hot		Hell ruby:84
-20261220:1:1|5|569,-582	pile	569,-582		hot		Hell ruby:84
-20261220:1:1|6|465,-630	pile	465,-630		hot		Hell ruby:600
-20261220:1:1|7|378,647	pile	378,647		hot		Hell ruby:102
-20261220:1:1|8|446,467	pile	446,467		hot		Hell ruby:102
-20261220:1:1|9|151,579	skip	151,579		hot		
-20261220:1:1|9|152,582	skip	152,582		hot		
-20261220:1:1|9|152,584	skip	152,584		hot		
-20261220:1:1|9|155,579	skip	155,579		hot		
-20261220:1:1|9|162,583	skip	162,583		hot		
-20261220:1:1|9|392,476	skip	392,476		hot		
-20261220:1:1|9|431,471	pile	431,471		hot		Hell ruby:102
-20261220:1:1|10|-58,-634	pile	-58,-634		spooky		Hell hematite:66
-20261220:1:1|11|340,536	pile	340,536		spooky		Hell hematite:102
-20261220:1:1|12|343,534	pile	343,534		spooky		Hell hematite:102
-20261220:1:1|13|-82,-629	pile	-82,-629		spooky		Hell hematite:68
-20261220:1:1|14|-63,-630	pile	-63,-630		spooky		Hell hematite:66
-20261220:1:1|15|-86,-626	pile	-86,-626		spooky		Hell hematite:68
-20261220:1:1|15|317,540	skip	317,540		spooky		
-20261220:1:1|15|323,538	skip	323,538		spooky		
-20261220:1:1|15|335,530	skip	335,530		spooky		
-20261220:1:1|16|-39,-624	pile	-39,-624		spooky		Hell hematite:64
-20261220:1:1|17|309,536	skip	309,536		spooky		
-20261220:1:1|17|555,284	pile	555,284		spooky		Hell hematite:98
-20261220:1:1|18|298,531	skip	298,531		spooky		
-20261220:1:1|18|307,531	skip	307,531		spooky		
-20261220:1:1|18|308,530	skip	308,530		spooky		
-20261220:1:1|18|551,281	pile	551,281		spooky		Hell hematite:96
-20261220:1:1|19|528,301	pile	528,301		spooky		Hell hematite:98
-20261220:1:1|20|294,527	skip	294,527		spooky		
-20261220:1:1|20|541,275	pile	541,275		spooky		Hell hematite:96
-20261220:1:1|21|280,520	skip	280,520		spooky		
-20261220:1:1|21|283,525	skip	283,525		spooky		
-20261220:1:1|21|523,299	pile	523,299		spooky		Hell hematite:98
-20261220:1:1|22|-466,-234	pile	-466,-234		hot		Hell ruby:60
-20261220:1:1|23|-467,-229	pile	-467,-229		hot		Hell ruby:60
-20261220:1:1|24|-166,-549	pile	-166,-549		spooky		Hell hematite:62
-20261220:1:1|25|-166,-548	pile	-166,-548		spooky		Hell hematite:62
-20261220:1:1|26|-165,-547	pile	-165,-547		spooky		Hell hematite:62
-20261220:1:1|27|-165,-546	pile	-165,-546		spooky		Hell hematite:62
-20261220:1:1|28|-452,-247	pile	-452,-247		hot		Hell ruby:66
-20261220:1:1|29|-172,-542	pile	-172,-542		spooky		Hell hematite:60
-20261220:1:1|30|-464,-218	pile	-464,-218		hot		Hell ruby:58
-20261220:1:1|31|-450,-245	pile	-450,-245		hot		Hell ruby:66
-20261220:1:1|32|-448,-247	pile	-448,-247		hot		Hell ruby:66
-20261220:1:1|33|-450,-243	pile	-450,-243		hot		Hell ruby:66
-20261220:1:1|34|426,-368	pile	426,-368		spooky		Hell hematite:62
-20261220:1:1|35|428,-365	pile	428,-365		spooky		Hell hematite:62
-20261220:1:1|36|-462,-213	pile	-462,-213		hot		Hell ruby:58
-20261220:1:1|37|425,-365	pile	425,-365		spooky		Hell hematite:62
-20261220:1:1|38|-195,-524	pile	-195,-524		spooky		Hell hematite:58
-20261220:1:1|39|418,-360	pile	418,-360		spooky		Hell hematite:62
-20261220:1:1|40|-444,-226	pile	-444,-226		hot		Hell ruby:70
-20261220:1:1|41|-431,-234	pile	-431,-234		hot		Hell ruby:68
-20261220:1:1|42|-183,-508	pile	-183,-508		spooky		Hell hematite:58
-20261220:1:1|43|-430,-233	pile	-430,-233		hot		Hell ruby:68
-20261220:1:1|44|-444,-204	pile	-444,-204		hot		Hell ruby:58
-20261220:1:1|45|411,-348	pile	411,-348		spooky		Hell hematite:62
-20261220:1:1|46|-427,-228	pile	-427,-228		hot		Hell ruby:68
-20261220:1:1|47|403,-348	pile	403,-348		spooky		Hell hematite:64
-20261220:1:1|48|-418,-238	pile	-418,-238		hot		Hell ruby:68
-20261220:1:1|49|-417,-237	pile	-417,-237		hot		Hell ruby:70
-20261220:1:1|50|-173,-497	pile	-173,-497		spooky		Hell hematite:56
-20261220:1:1|51|-189,-489	pile	-189,-489		spooky		Hell hematite:58
-20261220:1:1|52|-169,-494	pile	-169,-494		spooky		Hell hematite:56
-20261220:1:1|53|-193,-483	pile	-193,-483		spooky		Hell hematite:58
-20261220:1:1|54|387,-346	pile	387,-346		spooky		Hell hematite:64
-20261220:1:1|55|-188,-482	pile	-188,-482		spooky		Hell hematite:58
-20261220:1:1|56|-186,-481	pile	-186,-481		spooky		Hell hematite:58
-20261220:1:1|57|-185,-481	pile	-185,-481		spooky		Hell hematite:58
-20261220:1:1|58|-155,-481	pile	-155,-481		spooky		Hell hematite:54
-20261220:1:1|59|-337,-329	pile	-337,-329		spooky		Hell hematite:58
-20261220:1:1|60|-338,-327	pile	-338,-327		spooky		Hell hematite:58
-20261220:1:1|61|-131,-441	pile	-131,-441		spooky		Hell hematite:50
-20261220:1:1|62|-132,-440	pile	-132,-440		spooky		Hell hematite:50
-20261220:1:1|63|-384,-111	pile	-384,-111		hot		Hell ruby:42
-20261220:1:1|64|-383,-109	pile	-383,-109		hot		Hell ruby:42
-20261220:1:1|65|-591,-633	skip	-591,-633		sleaze		
-20261220:1:1|65|-601,-630	skip	-601,-630		sleaze		
-20261220:1:1|65|-613,-626	skip	-613,-626		sleaze		
-20261220:1:1|65|-613,-635	skip	-613,-635		sleaze		
-20261220:1:1|65|-621,-634	skip	-621,-634		sleaze		
-20261220:1:1|65|-623,-630	skip	-623,-630		sleaze		
-20261220:1:1|65|-623,-632	skip	-623,-632		sleaze		
-20261220:1:1|65|-624,-630	skip	-624,-630		sleaze		
-20261220:1:1|65|-628,-619	skip	-628,-619		sleaze		
-20261220:1:1|65|-629,-617	skip	-629,-617		sleaze		
-20261220:1:1|65|-629,-623	skip	-629,-623		sleaze		
-20261220:1:1|65|-629,-629	skip	-629,-629		sleaze		
-20261220:1:1|65|-630,-619	skip	-630,-619		sleaze		
-20261220:1:1|65|-631,-601	skip	-631,-601		sleaze		
-20261220:1:1|65|-632,-629	skip	-632,-629		sleaze		
-20261220:1:1|65|-633,-619	skip	-633,-619		sleaze		
-20261220:1:1|65|-634,-612	skip	-634,-612		sleaze		
-20261220:1:1|65|-637,-599	skip	-637,-599		sleaze		
-20261220:1:1|65|-637,-603	skip	-637,-603		sleaze		
-20261220:1:1|65|399,580	skip	399,580		stench		
-20261220:1:1|65|410,-583	pile	410,-583		stench		Hell emerald:74
-20261220:1:1|66|-572,-636	skip	-572,-636		sleaze		
-20261220:1:1|66|-627,-584	skip	-627,-584		sleaze		
-20261220:1:1|66|-627,-587	skip	-627,-587		sleaze		
-20261220:1:1|66|521,391	pile	521,391		cold		Hell sapphire:102
-20261220:1:1|67|-583,-625	skip	-583,-625		sleaze		
-20261220:1:1|67|-632,-572	skip	-632,-572		sleaze		
-20261220:1:1|67|-633,-573	skip	-633,-573		sleaze		
-20261220:1:1|67|514,389	pile	514,389		cold		Hell sapphire:102
-20261220:1:1|68|-566,-631	skip	-566,-631		sleaze		
-20261220:1:1|68|505,395	pile	505,395		cold		Hell sapphire:102
-20261220:1:1|69|-633,-555	skip	-633,-555		sleaze		
-20261220:1:1|69|492,403	pile	492,403		cold		Hell sapphire:102
-20261220:1:1|70|-547,-632	skip	-547,-632		sleaze		
-20261220:1:1|70|486,404	pile	486,404		cold		Hell sapphire:102
-20261220:1:1|71|480,408	pile	480,408		cold		Hell sapphire:102
-20261220:1:1|72|482,405	pile	482,405		cold		Hell sapphire:102
-20261220:1:1|73|479,408	pile	479,408		cold		Hell sapphire:102
-20261220:1:1|74|479,407	pile	479,407		cold		Hell sapphire:102
-20261220:1:1|75|-542,-632	skip	-542,-632		sleaze		
-20261220:1:1|75|478,407	pile	478,407		cold		Hell sapphire:102
-20261220:1:1|75|500,379	skip	500,379		stench		
-20261220:1:1|76|-526,-340	pile	-526,-340		stench		Hell emerald:76
-20261220:1:1|77|472,410	pile	472,410		cold		Hell sapphire:102
-20261220:1:1|77|498,377	skip	498,377		stench		
-20261220:1:1|78|-635,-532	pile	-635,-532		sleaze		Hell amethyst:92
-20261220:1:1|79|468,413	pile	468,413		cold		Hell sapphire:102
-20261220:1:1|79|494,377	skip	494,377		stench		
-20261220:1:1|80|-340,-520	pile	-340,-520		cold		Hell sapphire:82
-20261220:1:1|81|460,417	pile	460,417		cold		Hell sapphire:102
-20261220:1:1|82|474,401	pile	474,401		cold		Hell sapphire:102
-20261220:1:1|83|592,-187	pile	592,-187		stench		Hell emerald:70
-20261220:1:1|84|-530,-630	skip	-530,-630		sleaze		
-20261220:1:1|84|473,402	pile	473,402		cold		Hell sapphire:102
-20261220:1:1|85|276,555	skip	276,555		stench		
-20261220:1:1|85|456,420	pile	456,420		cold		Hell sapphire:102
-20261220:1:1|86|-523,-634	skip	-523,-634		sleaze		
-20261220:1:1|86|-635,-522	pile	-635,-522		sleaze		Hell amethyst:90
-20261220:1:1|87|-325,-527	pile	-325,-527		cold		Hell sapphire:82
-20261220:1:1|88|-330,-522	pile	-330,-522		cold		Hell sapphire:84
-20261220:1:1|88|-518,-634	skip	-518,-634		sleaze		
-20261220:1:1|89|454,418	pile	454,418		cold		Hell sapphire:102
-20261220:1:1|90|-512,-637	skip	-512,-637		sleaze		
-20261220:1:1|90|-520,-629	skip	-520,-629		sleaze		
-20261220:1:1|90|-632,-519	pile	-632,-519		sleaze		Hell amethyst:90
-20261220:1:1|91|-335,-516	pile	-335,-516		cold		Hell sapphire:84
-20261220:1:1|92|-509,-637	skip	-509,-637		sleaze		
-20261220:1:1|92|468,399	pile	468,399		cold		Hell sapphire:102
-20261220:1:1|93|-511,-634	skip	-511,-634		sleaze		
-20261220:1:1|93|-513,-632	skip	-513,-632		sleaze		
-20261220:1:1|93|-521,-626	skip	-521,-626		sleaze		
-20261220:1:1|93|449,419	pile	449,419		cold		Hell sapphire:102
-20261220:1:1|93|487,373	skip	487,373		stench		
-20261220:1:1|94|448,419	pile	448,419		cold		Hell sapphire:102
-20261220:1:1|95|-337,-512	pile	-337,-512		cold		Hell sapphire:84
-20261220:1:1|96|-506,-636	skip	-506,-636		sleaze		
-20261220:1:1|96|-629,-515	pile	-629,-515		sleaze		Hell amethyst:90
-20261220:1:1|97|-334,-512	pile	-334,-512		cold		Hell sapphire:84
-20261220:1:1|98|254,552	skip	254,552		stench		
-20261220:1:1|98|450,413	pile	450,413		cold		Hell sapphire:102
-20261220:1:1|98|476,381	skip	476,381		stench		
-20261220:1:1|99|-336,-506	pile	-336,-506		cold		Hell sapphire:84
-20261220:1:1|100|-624,-509	pile	-624,-509		sleaze		Hell amethyst:90
-20261220:1:1|101|-628,-504	pile	-628,-504		sleaze		Hell amethyst:88
-20261220:1:1|102|-492,-637	pile	-492,-637		sleaze		Hell amethyst:92
-20261220:1:1|103|-497,-633	pile	-497,-633		sleaze		Hell amethyst:92
-20261220:1:1|104|-496,-632	pile	-496,-632		sleaze		Hell amethyst:92
-20261220:1:1|105|-623,-504	pile	-623,-504		sleaze		Hell amethyst:90
-20261220:1:1|106|-331,-505	pile	-331,-505		cold		Hell sapphire:84
-20261220:1:1|107|-240,-553	pile	-240,-553		cold		Hell sapphire:72
-20261220:1:1|108|-629,-493	pile	-629,-493		sleaze		Hell amethyst:88
-20261220:1:1|109|-486,-632	pile	-486,-632		sleaze		Hell amethyst:92
-20261220:1:1|109|-491,-345	skip	-491,-345		stench		
-20261220:1:1|110|-343,-492	pile	-343,-492		cold		Hell sapphire:96
-20261220:1:1|110|-488,-347	skip	-488,-347		stench		
-20261220:1:1|110|-489,-345	skip	-489,-345		stench		
-20261220:1:1|110|-490,-344	skip	-490,-344		stench		
-20261220:1:1|110|236,550	skip	236,550		stench		
-20261220:1:1|111|-483,-353	skip	-483,-353		stench		
-20261220:1:1|111|-483,-630	pile	-483,-630		sleaze		Hell amethyst:92
-20261220:1:1|111|237,549	skip	237,549		stench		
-20261220:1:1|111|243,546	skip	243,546		stench		
-20261220:1:1|112|-629,-481	pile	-629,-481		sleaze		Hell amethyst:88
-20261220:1:1|113|-321,-503	pile	-321,-503		cold		Hell sapphire:84
-20261220:1:1|113|-476,-358	skip	-476,-358		stench		
-20261220:1:1|114|-348,-481	pile	-348,-481		cold		Hell sapphire:96
-20261220:1:1|115|-355,-475	pile	-355,-475		cold		Hell sapphire:96
-20261220:1:1|115|-485,-340	skip	-485,-340		stench		
-20261220:1:1|116|231,543	skip	231,543		stench		
-20261220:1:1|116|79,-279	pile	79,-279		hot		Hell ruby:30
-20261220:1:1|117|-313,-500	pile	-313,-500		cold		Hell sapphire:86
-20261220:1:1|118|-464,-630	pile	-464,-630		sleaze		Hell amethyst:90
-20261220:1:1|118|-470,-356	skip	-470,-356		stench		
-20261220:1:1|119|-490,-327	skip	-490,-327		stench		
-20261220:1:1|119|236,540	skip	236,540		stench		
-20261220:1:1|119|559,187	pile	559,187		stench		Hell emerald:88
-20261220:1:1|120|-455,-634	pile	-455,-634		sleaze		Hell amethyst:90
-20261220:1:1|121|-311,-499	pile	-311,-499		cold		Hell sapphire:86
-20261220:1:1|122|226,542	skip	226,542		stench		
-20261220:1:1|122|561,176	pile	561,176		stench		Hell emerald:86
-20261220:1:1|123|562,164	pile	562,164		stench		Hell emerald:86
-20261220:1:1|124|-445,-634	pile	-445,-634		sleaze		Hell amethyst:88
-20261220:1:1|125|-476,-338	skip	-476,-338		stench		
-20261220:1:1|125|-487,-322	pile	-487,-322		stench		Hell emerald:90	84989
-20261220:1:1|126|222,539	skip	222,539		stench		
-20261220:1:1|126|223,538	skip	223,538		stench		
-20261220:1:1|126|551,192	pile	551,192		stench		Hell emerald:88
-20261220:1:1|127|-636,-436	pile	-636,-436		sleaze		Hell amethyst:84
-20261220:1:1|128|549,188	pile	549,188		stench		Hell emerald:88
-20261220:1:1|129|548,187	pile	548,187		stench		Hell emerald:88
-20261220:1:1|130|-416,-636	pile	-416,-636		sleaze		Hell amethyst:88
-20261220:1:1|131|-445,-357	pile	-445,-357		stench		Hell emerald:88
-20261220:1:1|132|-461,-324	pile	-461,-324		stench		Hell emerald:88
-20261220:1:1|133|-329,-457	pile	-329,-457		cold		Hell sapphire:92
-20261220:1:1|134|-330,-456	pile	-330,-456		cold		Hell sapphire:92
-20261220:1:1|135|-440,-350	pile	-440,-350		stench		Hell emerald:86
-20261220:1:1|136|-457,-327	pile	-457,-327		stench		Hell emerald:88
-20261220:1:1|136|424,611	skip	424,611		sleaze		
-20261220:1:1|137|-451,-332	pile	-451,-332		stench		Hell emerald:88
-20261220:1:1|138|-325,-456	pile	-325,-456		cold		Hell sapphire:92
-20261220:1:1|139|-450,-333	pile	-450,-333		stench		Hell emerald:88
-20261220:1:1|140|-325,-455	pile	-325,-455		cold		Hell sapphire:92
-20261220:1:1|141|-437,-348	pile	-437,-348		stench		Hell emerald:86
-20261220:1:1|142|-300,-471	pile	-300,-471		cold		Hell sapphire:88
-20261220:1:1|143|-444,-338	pile	-444,-338		stench		Hell emerald:86
-20261220:1:1|144|-302,-465	pile	-302,-465		cold		Hell sapphire:88
-20261220:1:1|144|551,486	skip	551,486		sleaze		
-20261220:1:1|144|551,487	skip	551,487		sleaze		
-20261220:1:1|144|552,482	skip	552,482		sleaze		
-20261220:1:1|145|-426,-351	pile	-426,-351		stench		Hell emerald:88
-20261220:1:1|146|-413,-602	pile	-413,-602		sleaze		Hell amethyst:86
-20261220:1:1|146|367,631	skip	367,631		sleaze		
-20261220:1:1|147|-320,-443	pile	-320,-443		cold		Hell sapphire:90
-20261220:1:1|147|509,-516	skip	509,-516		sleaze		
-20261220:1:1|148|-422,-587	pile	-422,-587		sleaze		Hell amethyst:88
-20261220:1:1|149|-422,-343	pile	-422,-343		stench		Hell emerald:86
-20261220:1:1|150|-420,-345	pile	-420,-345		stench		Hell emerald:86
-20261220:1:1|151|-428,-334	pile	-428,-334		stench		Hell emerald:86
-20261220:1:1|152|-320,-438	pile	-320,-438		cold		Hell sapphire:92
-20261220:1:1|153|-317,-439	pile	-317,-439		cold		Hell sapphire:92
-20261220:1:1|154|-307,-446	pile	-307,-446		cold		Hell sapphire:90
-20261220:1:1|154|517,-496	skip	517,-496		sleaze		
-20261220:1:1|155|-440,-313	pile	-440,-313		stench		Hell emerald:84
-20261220:1:1|156|-506,-497	pile	-506,-497		sleaze		Hell amethyst:88
-20261220:1:1|157|-423,-327	pile	-423,-327		stench		Hell emerald:86
-20261220:1:1|158|-497,-505	pile	-497,-505		sleaze		Hell amethyst:88
-20261220:1:1|158|503,-498	skip	503,-498		sleaze		
-20261220:1:1|158|503,-499	skip	503,-499		sleaze		
-20261220:1:1|159|-485,-515	pile	-485,-515		sleaze		Hell amethyst:90
-20261220:1:1|159|501,-499	skip	501,-499		sleaze		
-20261220:1:1|160|490,-509	pile	490,-509		sleaze		Hell amethyst:92
-20261220:1:1|161|-494,-505	pile	-494,-505		sleaze		Hell amethyst:88
-20261220:1:1|162|-419,-567	pile	-419,-567		sleaze		Hell amethyst:88
-20261220:1:1|162|497,-498	skip	497,-498		sleaze		
-20261220:1:1|162|508,-484	skip	508,-484		sleaze		
-20261220:1:1|163|-416,-326	pile	-416,-326		stench		Hell emerald:86
-20261220:1:1|164|484,-506	pile	484,-506		sleaze		Hell amethyst:92
-20261220:1:1|165|-494,-495	pile	-494,-495		sleaze		Hell amethyst:88
-20261220:1:1|166|-417,-561	pile	-417,-561		sleaze		Hell amethyst:90
-20261220:1:1|167|-484,-504	pile	-484,-504		sleaze		Hell amethyst:88
-20261220:1:1|168|480,-499	pile	480,-499		sleaze		Hell amethyst:92
-20261220:1:1|169|-421,-548	pile	-421,-548		sleaze		Hell amethyst:90
-20261220:1:1|170|482,-495	pile	482,-495		sleaze		Hell amethyst:90
-20261220:1:1|171|481,-495	pile	481,-495		sleaze		Hell amethyst:90
-20261220:1:1|172|-416,-550	pile	-416,-550		sleaze		Hell amethyst:90
-20261220:1:1|173|501,-473	pile	501,-473		sleaze		Hell amethyst:88
-20261220:1:1|174|501,-472	pile	501,-472		sleaze		Hell amethyst:88
-20261220:1:1|175|-486,-487	pile	-486,-487		sleaze		Hell amethyst:88
-20261220:1:1|176|-412,-551	pile	-412,-551		sleaze		Hell amethyst:90
-20261220:1:1|177|-478,-483	pile	-478,-483		sleaze		Hell amethyst:90
-20261220:1:1|178|-474,-481	pile	-474,-481		sleaze		Hell amethyst:90
-20261220:1:1|179|-479,-470	pile	-479,-470		sleaze		Hell amethyst:90
-20261220:1:1|180|-475,-468	pile	-475,-468		sleaze		Hell amethyst:90
-20261220:1:1|181|-463,-469	pile	-463,-469		sleaze		Hell amethyst:90
-20261220:1:1|182|-474,-456	pile	-474,-456		sleaze		Hell amethyst:92
-20261220:1:1|183|-462,-461	pile	-462,-461		sleaze		Hell amethyst:92
-20261220:1:1|183|493,427	skip	493,427		sleaze		
-20261220:1:1|184|-433,-466	skip	-433,-466		sleaze		
-20261220:1:1|184|-442,-465	skip	-442,-465		sleaze		
-20261220:1:1|184|-458,-456	pile	-458,-456		sleaze		Hell amethyst:92
-20261220:1:1|184|-466,-435	skip	-466,-435		sleaze		
-20261220:1:1|184|-470,-432	skip	-470,-432		sleaze		
-20261220:1:1|185|-422,-463	skip	-422,-463		sleaze		
-20261220:1:1|185|-430,-453	skip	-430,-453		sleaze		
-20261220:1:1|185|-439,-445	skip	-439,-445		sleaze		
-20261220:1:1|185|-441,-446	skip	-441,-446		sleaze		
-20261220:1:1|185|-446,-451	skip	-446,-451		sleaze		
-20261220:1:1|185|-464,-424	skip	-464,-424		sleaze		
-20261220:1:1|185|103,-627	pile	103,-627		sleaze		Hell amethyst:68
-20261220:1:1|186|-417,-462	skip	-417,-462		sleaze		
-20261220:1:1|186|-425,-450	skip	-425,-450		sleaze		
-20261220:1:1|186|-432,-434	skip	-432,-434		sleaze		
-20261220:1:1|186|-432,-437	skip	-432,-437		sleaze		
-20261220:1:1|186|-434,-435	skip	-434,-435		sleaze		
-20261220:1:1|186|-435,-433	skip	-435,-433		sleaze		
-20261220:1:1|186|-438,-437	skip	-438,-437		sleaze		
-20261220:1:1|186|-442,-436	skip	-442,-436		sleaze		
-20261220:1:1|186|-451,-431	skip	-451,-431		sleaze		
-20261220:1:1|186|-460,-409	skip	-460,-409		sleaze		
-20261220:1:1|186|-463,-412	skip	-463,-412		sleaze		
-20261220:1:1|186|101,-616	pile	101,-616		sleaze		Hell amethyst:68
-20261220:1:1|186|413,453	skip	413,453		sleaze		
-20261220:1:1|187|-388,-435	skip	-388,-435		sleaze		
-20261220:1:1|187|-392,-434	skip	-392,-434		sleaze		
-20261220:1:1|187|-397,-438	skip	-397,-438		sleaze		
-20261220:1:1|187|-414,-398	skip	-414,-398		sleaze		
-20261220:1:1|187|-415,-402	skip	-415,-402		sleaze		
-20261220:1:1|187|-417,-397	skip	-417,-397		sleaze		
-20261220:1:1|187|-418,-397	skip	-418,-397		sleaze		
-20261220:1:1|187|-418,-421	skip	-418,-421		sleaze		
-20261220:1:1|187|-431,-417	skip	-431,-417		sleaze		
-20261220:1:1|187|-453,-400	skip	-453,-400		sleaze		
-20261220:1:1|187|-454,-403	skip	-454,-403		sleaze		
-20261220:1:1|187|95,-601	pile	95,-601		sleaze		Hell amethyst:66
-20261220:1:1|188|-167,100	pile	-167,100		hot		Hell ruby:24
-20261220:1:1|189|-157,107	pile	-157,107		hot		Hell ruby:22
-20261220:1:1|190|-189,52	pile	-189,52		spooky		Hell hematite:26
-20261220:1:1|191|132,-263	pile	132,-263		cold		Hell sapphire:34
-20261220:1:1|192|121,-261	pile	121,-261		cold		Hell sapphire:34
-20261220:1:1|193|132,-252	pile	132,-252		cold		Hell sapphire:34
-20261220:1:1|194|-219,151	pile	-219,151		cold		Hell sapphire:30
-20261220:1:1|195|-69,83	pile	-69,83		hot		Hell ruby:16
-20261220:1:1|196|-70,82	pile	-70,82		hot		Hell ruby:16
-20261220:1:1|197|17,-105	pile	17,-105		hot		Hell ruby:14
-20261220:1:1|198|-68,79	pile	-68,79		hot		Hell ruby:16
-20261220:1:1|199|15,-103	pile	15,-103		hot		Hell ruby:14
-20261220:1:1|200|11,-95	pile	11,-95		hot		Hell ruby:12
-20261220:1:1|201|75,53	pile	75,53		hot		Hell ruby:24
-20261220:1:1|202|-25,87	pile	-25,87		hot		Hell ruby:14
-20261220:1:1|203|8,-90	pile	8,-90		hot		Hell ruby:12
-20261220:1:1|204|-50,74	pile	-50,74		hot		Hell ruby:14
-20261220:1:1|205|-59,67	pile	-59,67		hot		Hell ruby:14
-20261220:1:1|206|-36,81	pile	-36,81		hot		Hell ruby:14
-20261220:1:1|207|-22,85	pile	-22,85		hot		Hell ruby:14
-20261220:1:1|208|-24,84	pile	-24,84		hot		Hell ruby:14
-20261220:1:1|209|72,49	pile	72,49		hot		Hell ruby:24
-20261220:1:1|210|-43,75	pile	-43,75		hot		Hell ruby:14
-20261220:1:1|211|-74,43	pile	-74,43		hot		Hell ruby:12
-20261220:1:1|212|-40,75	pile	-40,75		hot		Hell ruby:14
-20261220:1:1|213|-18,83	pile	-18,83		hot		Hell ruby:14
-20261220:1:1|214|-61,58	pile	-61,58		hot		Hell ruby:14
-20261220:1:1|215|-69,47	pile	-69,47		hot		Hell ruby:12
-20261220:1:1|216|-19,80	pile	-19,80		hot		Hell ruby:14
-20261220:1:1|217|-71,40	pile	-71,40		hot		Hell ruby:12
-20261220:1:1|218|-34,74	pile	-34,74		hot		Hell ruby:14
-20261220:1:1|219|-24,77	pile	-24,77		hot		Hell ruby:14
-20261220:1:1|220|66,45	pile	66,45		hot		Hell ruby:22
-20261220:1:1|221|-63,49	pile	-63,49		hot		Hell ruby:12
-20261220:1:1|222|-16,75	pile	-16,75		hot		Hell ruby:14
-20261220:1:1|223|-15,74	pile	-15,74		hot		Hell ruby:14
-20261220:1:1|224|7,-74	pile	7,-74		hot		Hell ruby:12
-20261220:1:1|225|-40,58	pile	-40,58		hot		Hell ruby:12
-20261220:1:1|226|-20,67	pile	-20,67		hot		Hell ruby:12
-20261220:1:1|227|96,-161	pile	96,-161		sleaze		Hell amethyst:20
-20261220:1:1|228|10,-68	pile	10,-68		hot		Hell ruby:12
-20261220:1:1|229|-32,60	pile	-32,60		hot		Hell ruby:12
-20261220:1:1|230|-31,59	pile	-31,59		hot		Hell ruby:12
-20261220:1:1|231|130,-38	pile	130,-38		stench		Hell emerald:16
-20261220:1:1|232|-20,63	pile	-20,63		hot		Hell ruby:12
-20261220:1:1|233|-65,116	pile	-65,116		cold		Hell sapphire:18
-20261220:1:1|234|3,-65	pile	3,-65		hot		Hell ruby:10
-20261220:1:1|235|125,-42	pile	125,-42		stench		Hell emerald:14
-20261220:1:1|236|-25,59	pile	-25,59		hot		Hell ruby:12
-20261220:1:1|237|-21,59	pile	-21,59		hot		Hell ruby:12
-20261220:1:1|238|-41,47	pile	-41,47		hot		Hell ruby:14
-20261220:1:1|239|-41,46	pile	-41,46		hot		Hell ruby:14
-20261220:1:1|240|40,119	pile	40,119		stench		Hell emerald:32
-20261220:1:1|241|45,112	pile	45,112		stench		Hell emerald:30
-20261220:1:1|242|3,-59	pile	3,-59		hot		Hell ruby:10
-20261220:1:1|243|31,116	pile	31,116		stench		Hell emerald:32
-20261220:1:1|244|45,111	pile	45,111		stench		Hell emerald:30
-20261220:1:1|245|42,107	pile	42,107		stench		Hell emerald:30
-20261220:1:1|246|38,-49	pile	38,-49		spooky		Hell hematite:10
-20261220:1:1|247|106,-43	pile	106,-43		stench		Hell emerald:14
-20261220:1:1|248|37,108	pile	37,108		stench		Hell emerald:30
-20261220:1:1|249|83,-126	pile	83,-126		sleaze		Hell amethyst:18
-20261220:1:1|250|-145,36	pile	-145,36		sleaze		Hell amethyst:18
-20261220:1:1|251|37,106	pile	37,106		stench		Hell emerald:30
-20261220:1:1|252|84,-122	pile	84,-122		sleaze		Hell amethyst:18
-20261220:1:1|253|81,-123	pile	81,-123		sleaze		Hell amethyst:18
-20261220:1:1|254|9,-53	pile	9,-53		hot		Hell ruby:10
-20261220:1:1|255|101,-42	pile	101,-42		stench		Hell emerald:12
-20261220:1:1|256|99,-46	pile	99,-46		stench		Hell emerald:14
-20261220:1:1|257|-96,106	pile	-96,106		sleaze		Hell amethyst:18
-20261220:1:1|258|101,-37	pile	101,-37		stench		Hell emerald:12
-20261220:1:1|259|80,-118	pile	80,-118		sleaze		Hell amethyst:18
-20261220:1:1|260|-96,104	pile	-96,104		sleaze		Hell amethyst:18
-20261220:1:1|261|121,73	pile	121,73		sleaze		Hell amethyst:18
-20261220:1:1|262|100,-36	pile	100,-36		stench		Hell emerald:12
-20261220:1:1|263|120,73	pile	120,73		sleaze		Hell amethyst:18
-20261220:1:1|264|70,-120	pile	70,-120		sleaze		Hell amethyst:16
-20261220:1:1|265|39,-41	pile	39,-41		spooky		Hell hematite:10
-20261220:1:1|266|-88,107	pile	-88,107		sleaze		Hell amethyst:18
-20261220:1:1|267|116,75	pile	116,75		sleaze		Hell amethyst:18
-20261220:1:1|268|67,79	pile	67,79		cold		Hell sapphire:16
-20261220:1:1|269|128,49	pile	128,49		sleaze		Hell amethyst:16
-20261220:1:1|270|69,-118	pile	69,-118		sleaze		Hell amethyst:16
-20261220:1:1|271|-37,96	pile	-37,96		cold		Hell sapphire:16
-20261220:1:1|272|62,82	pile	62,82		cold		Hell sapphire:16
-20261220:1:1|273|-83,108	pile	-83,108		sleaze		Hell amethyst:18
-20261220:1:1|274|65,79	pile	65,79		cold		Hell sapphire:16
-20261220:1:1|275|-32,97	pile	-32,97		cold		Hell sapphire:16
-20261220:1:1|276|125,52	pile	125,52		sleaze		Hell amethyst:16
-20261220:1:1|277|126,44	pile	126,44		sleaze		Hell amethyst:16
-20261220:1:1|278|66,75	pile	66,75		cold		Hell sapphire:16
-20261220:1:1|279|114,67	pile	114,67		sleaze		Hell amethyst:18
-20261220:1:1|280|122,51	pile	122,51		sleaze		Hell amethyst:16
-20261220:1:1|281|62,78	pile	62,78		cold		Hell sapphire:16
-20261220:1:1|282|71,-111	pile	71,-111		sleaze		Hell amethyst:16
-20261220:1:1|283|-44,89	pile	-44,89		cold		Hell sapphire:16
-20261220:1:1|284|-91,95	pile	-91,95		sleaze		Hell amethyst:18
-20261220:1:1|285|57,81	pile	57,81		cold		Hell sapphire:16
-20261220:1:1|286|-1,-2	vein	-1,-2				Hell diamond:5
-20261220:1:1|287|-1,-228	vein	-1,-228				Hell diamond:5
-20261220:1:1|288|-1,-229	vein	-1,-229				Hell diamond:4
-20261220:1:1|289|-1,-3	vein	-1,-3				Hell diamond:5
-20261220:1:1|290|-1,-47	vein	-1,-47				Hell diamond:3
-20261220:1:1|291|-1,8	vein	-1,8				Hell diamond:3
-20261220:1:1|292|-10,-243	vein	-10,-243				Hell diamond:3
-20261220:1:1|293|-10,-34	vein	-10,-34				Hell diamond:4
-20261220:1:1|294|-10,-37	vein	-10,-37				Hell diamond:5
-20261220:1:1|295|-10,-38	vein	-10,-38				Hell diamond:3
-20261220:1:1|296|-10,-40	vein	-10,-40				Hell diamond:4
-20261220:1:1|297|-10,-42	vein	-10,-42				Hell diamond:5
-20261220:1:1|298|-10,-562	vein	-10,-562				Hell diamond:5
-20261220:1:1|299|-10,12	vein	-10,12				Hell diamond:3
-20261220:1:1|300|-10,17	vein	-10,17				Hell diamond:3
-20261220:1:1|301|-10,25	vein	-10,25				Hell diamond:5
-20261220:1:1|302|-10,28	vein	-10,28				Hell diamond:4
-20261220:1:1|303|-10,29	vein	-10,29				Hell diamond:3
-20261220:1:1|304|-10,37	vein	-10,37				Hell diamond:3
-20261220:1:1|305|-10,45	vein	-10,45				Hell diamond:4
-20261220:1:1|306|-10,48	vein	-10,48				Hell diamond:3
-20261220:1:1|307|-100,-203	vein	-100,-203				Hell diamond:4
-20261220:1:1|308|-100,-204	vein	-100,-204				Hell diamond:5
-20261220:1:1|309|-100,-239	vein	-100,-239				Hell diamond:4
-20261220:1:1|310|-100,-373	vein	-100,-373				Hell hematite:4
-20261220:1:1|311|-100,-378	vein	-100,-378				Hell hematite:4
-20261220:1:1|312|-100,10	vein	-100,10				Hell emerald:4
-20261220:1:1|313|-100,101	vein	-100,101				Hell amethyst:5
-20261220:1:1|314|-100,142	vein	-100,142				Hell emerald:3
-20261220:1:1|315|-100,186	vein	-100,186				Hell diamond:4
-20261220:1:1|316|-100,24	vein	-100,24				Hell diamond:5
-20261220:1:1|317|-100,27	vein	-100,27				Hell diamond:3
-20261220:1:1|318|-100,34	vein	-100,34				Hell diamond:3
-20261220:1:1|319|-100,84	vein	-100,84				Hell amethyst:3
-20261220:1:1|320|-100,96	vein	-100,96				Hell amethyst:4
-20261220:1:1|321|-101,-203	vein	-101,-203				Hell diamond:3
-20261220:1:1|322|-101,-238	vein	-101,-238				Hell diamond:5
-20261220:1:1|323|-101,-382	vein	-101,-382				Hell hematite:5
-20261220:1:1|324|-101,-384	vein	-101,-384				Hell hematite:3
-20261220:1:1|325|-101,-86	vein	-101,-86				Hell diamond:3
-20261220:1:1|326|-101,-87	vein	-101,-87				Hell diamond:5
-20261220:1:1|327|-101,109	vein	-101,109				Hell amethyst:3
-20261220:1:1|328|-101,138	vein	-101,138				Hell emerald:4
-20261220:1:1|329|-101,150	vein	-101,150				Hell emerald:5
-20261220:1:1|330|-101,185	vein	-101,185				Hell diamond:3
-20261220:1:1|331|-101,204	vein	-101,204				Hell emerald:5
-20261220:1:1|332|-101,205	vein	-101,205				Hell emerald:3
-20261220:1:1|333|-101,208	vein	-101,208				Hell emerald:3
-20261220:1:1|334|-101,218	vein	-101,218				Hell emerald:3
-20261220:1:1|335|-101,31	vein	-101,31				Hell diamond:5
-20261220:1:1|336|-101,38	vein	-101,38				Hell diamond:4
-20261220:1:1|337|-101,40	vein	-101,40				Hell diamond:3
-20261220:1:1|338|-101,97	vein	-101,97				Hell amethyst:5
-20261220:1:1|339|-102,-10	vein	-102,-10				Hell diamond:3
-20261220:1:1|340|-102,-12	vein	-102,-12				Hell diamond:5
-20261220:1:1|341|-102,-202	vein	-102,-202				Hell diamond:4
-20261220:1:1|342|-102,-203	vein	-102,-203				Hell diamond:5
-20261220:1:1|343|-102,-239	vein	-102,-239				Hell diamond:4
-20261220:1:1|344|-102,-373	vein	-102,-373				Hell hematite:4
-20261220:1:1|345|-102,-375	vein	-102,-375				Hell hematite:5
-20261220:1:1|346|-102,-377	vein	-102,-377				Hell hematite:3
-20261220:1:1|347|-102,-384	vein	-102,-384				Hell hematite:4
-20261220:1:1|348|-102,-624	vein	-102,-624				Hell hematite:3
-20261220:1:1|349|-102,-86	vein	-102,-86				Hell diamond:3
-20261220:1:1|350|-102,105	vein	-102,105				Hell amethyst:4
-20261220:1:1|351|-102,119	vein	-102,119				Hell amethyst:5
-20261220:1:1|352|-102,126	vein	-102,126				Hell amethyst:3
-20261220:1:1|353|-102,135	vein	-102,135				Hell emerald:5
-20261220:1:1|354|-102,142	vein	-102,142				Hell emerald:3
-20261220:1:1|355|-102,162	vein	-102,162				Hell diamond:3
-20261220:1:1|356|-102,171	vein	-102,171				Hell diamond:5
-20261220:1:1|357|-102,185	vein	-102,185				Hell diamond:5
-20261220:1:1|358|-102,186	vein	-102,186				Hell diamond:4
-20261220:1:1|359|-102,204	vein	-102,204				Hell emerald:5
-20261220:1:1|360|-102,210	vein	-102,210				Hell emerald:3
-20261220:1:1|361|-102,23	vein	-102,23				Hell diamond:4
-20261220:1:1|362|-102,28	vein	-102,28				Hell diamond:3
-20261220:1:1|363|-102,32	vein	-102,32				Hell diamond:3
-20261220:1:1|364|-102,38	vein	-102,38				Hell diamond:3
-20261220:1:1|365|-102,86	vein	-102,86				Hell amethyst:5
-20261220:1:1|366|-102,92	vein	-102,92				Hell amethyst:4
-20261220:1:1|367|-102,97	vein	-102,97				Hell amethyst:3
-20261220:1:1|368|-103,-242	vein	-103,-242				Hell diamond:4
-20261220:1:1|369|-103,-375	vein	-103,-375				Hell hematite:5
-20261220:1:1|370|-103,-376	vein	-103,-376				Hell hematite:3
-20261220:1:1|371|-103,-389	vein	-103,-389				Hell hematite:5
-20261220:1:1|372|-103,-393	vein	-103,-393				Hell hematite:5
-20261220:1:1|373|-103,-9	vein	-103,-9				Hell diamond:3
-20261220:1:1|374|-103,106	vein	-103,106				Hell amethyst:5
-20261220:1:1|375|-103,121	vein	-103,121				Hell amethyst:4
-20261220:1:1|376|-103,128	vein	-103,128				Hell amethyst:4
-20261220:1:1|377|-103,131	vein	-103,131				Hell amethyst:3
-20261220:1:1|378|-103,149	vein	-103,149				Hell emerald:4
-20261220:1:1|379|-103,154	vein	-103,154				Hell emerald:4
-20261220:1:1|380|-103,162	vein	-103,162				Hell diamond:5
-20261220:1:1|381|-103,179	vein	-103,179				Hell diamond:4
-20261220:1:1|382|-103,184	vein	-103,184				Hell diamond:5
-20261220:1:1|383|-103,186	vein	-103,186				Hell diamond:5
-20261220:1:1|384|-103,200	vein	-103,200				Hell emerald:4
-20261220:1:1|385|-103,204	vein	-103,204				Hell emerald:4
-20261220:1:1|386|-103,212	vein	-103,212				Hell emerald:4
-20261220:1:1|387|-103,216	vein	-103,216				Hell emerald:3
-20261220:1:1|388|-103,26	vein	-103,26				Hell diamond:4
-20261220:1:1|389|-103,27	vein	-103,27				Hell diamond:4
-20261220:1:1|390|-103,93	vein	-103,93				Hell amethyst:5
-20261220:1:1|391|-103,99	vein	-103,99				Hell amethyst:3
-20261220:1:1|392|-104,-203	vein	-104,-203				Hell diamond:5
-20261220:1:1|393|-104,-240	vein	-104,-240				Hell diamond:3
-20261220:1:1|394|-104,-372	vein	-104,-372				Hell hematite:3
-20261220:1:1|395|-104,-621	vein	-104,-621				Hell hematite:4
-20261220:1:1|396|-104,-87	vein	-104,-87				Hell diamond:4
-20261220:1:1|397|-104,-89	vein	-104,-89				Hell diamond:5
-20261220:1:1|398|-104,104	vein	-104,104				Hell amethyst:3
-20261220:1:1|399|-104,113	vein	-104,113				Hell amethyst:5
-20261220:1:1|400|-104,125	vein	-104,125				Hell amethyst:5
-20261220:1:1|401|-104,129	vein	-104,129				Hell amethyst:3
-20261220:1:1|402|-104,153	vein	-104,153				Hell emerald:5
-20261220:1:1|403|-104,165	vein	-104,165				Hell diamond:4
-20261220:1:1|404|-104,175	vein	-104,175				Hell diamond:3
-20261220:1:1|405|-104,176	vein	-104,176				Hell diamond:4
-20261220:1:1|406|-104,180	vein	-104,180				Hell diamond:3
-20261220:1:1|407|-104,194	vein	-104,194				Hell emerald:4
-20261220:1:1|408|-104,33	vein	-104,33				Hell diamond:5
-20261220:1:1|409|-104,99	vein	-104,99				Hell amethyst:3
-20261220:1:1|410|-105,-198	vein	-105,-198				Hell diamond:3
-20261220:1:1|411|-105,-233	vein	-105,-233				Hell diamond:3
-20261220:1:1|412|-105,-235	vein	-105,-235				Hell diamond:4
-20261220:1:1|413|-105,-381	vein	-105,-381				Hell hematite:4
-20261220:1:1|414|-105,-388	vein	-105,-388				Hell hematite:5
-20261220:1:1|415|-105,-392	vein	-105,-392				Hell hematite:3
-20261220:1:1|416|-105,-394	vein	-105,-394				Hell hematite:5
-20261220:1:1|417|-105,-610	vein	-105,-610				Hell hematite:5
-20261220:1:1|418|-105,-621	vein	-105,-621				Hell hematite:4
-20261220:1:1|419|-105,-97	vein	-105,-97				Hell diamond:5
-20261220:1:1|420|-105,100	vein	-105,100				Hell amethyst:5
-20261220:1:1|421|-105,104	vein	-105,104				Hell amethyst:4
-20261220:1:1|422|-105,130	vein	-105,130				Hell amethyst:4
-20261220:1:1|423|-105,133	vein	-105,133				Hell amethyst:4
-20261220:1:1|424|-105,142	vein	-105,142				Hell emerald:4
-20261220:1:1|425|-105,157	vein	-105,157				Hell emerald:4
-20261220:1:1|426|-105,166	vein	-105,166				Hell diamond:5
-20261220:1:1|427|-105,186	vein	-105,186				Hell diamond:3
-20261220:1:1|428|-105,202	vein	-105,202				Hell emerald:3
-20261220:1:1|429|-105,210	vein	-105,210				Hell emerald:3
-20261220:1:1|430|-105,212	vein	-105,212				Hell emerald:3
-20261220:1:1|431|-105,85	vein	-105,85				Hell amethyst:4
-20261220:1:1|432|-105,89	vein	-105,89				Hell amethyst:5
-20261220:1:1|433|-105,90	vein	-105,90				Hell amethyst:5
-20261220:1:1|434|-105,92	vein	-105,92				Hell amethyst:4
-20261220:1:1|435|-105,93	vein	-105,93				Hell amethyst:5
-20261220:1:1|436|-105,94	vein	-105,94				Hell amethyst:5
-20261220:1:1|437|-105,96	vein	-105,96				Hell amethyst:4
-20261220:1:1|438|-106,-200	vein	-106,-200				Hell diamond:3
-20261220:1:1|439|-106,-392	vein	-106,-392				Hell hematite:5
-20261220:1:1|440|-106,-617	vein	-106,-617				Hell hematite:4
-20261220:1:1|441|-106,-9	vein	-106,-9				Hell diamond:5
-20261220:1:1|442|-106,-97	vein	-106,-97				Hell diamond:5
-20261220:1:1|443|-106,100	vein	-106,100				Hell amethyst:5
-20261220:1:1|444|-106,103	vein	-106,103				Hell amethyst:3
-20261220:1:1|445|-106,104	vein	-106,104				Hell amethyst:4
-20261220:1:1|446|-106,124	vein	-106,124				Hell amethyst:3
-20261220:1:1|447|-106,126	vein	-106,126				Hell amethyst:4
+20261220:1:1|1|550,-643	pile			hot		Hell ruby:86
+20261220:1:1|2|568,-621	pile			hot		Hell ruby:88
+20261220:1:1|3|569,-616	pile			hot		Hell ruby:88
+20261220:1:1|4|548,-628	pile			hot		Hell ruby:84
+20261220:1:1|5|569,-582	pile			hot		Hell ruby:84
+20261220:1:1|6|465,-630	pile			hot		Hell ruby:600
+20261220:1:1|7|378,647	pile			hot		Hell ruby:102
+20261220:1:1|8|446,467	pile			hot		Hell ruby:102
+20261220:1:1|9|151,579	skip			hot		
+20261220:1:1|9|152,582	skip			hot		
+20261220:1:1|9|152,584	skip			hot		
+20261220:1:1|9|155,579	skip			hot		
+20261220:1:1|9|162,583	skip			hot		
+20261220:1:1|9|392,476	skip			hot		
+20261220:1:1|9|431,471	pile			hot		Hell ruby:102
+20261220:1:1|10|-58,-634	pile			spooky		Hell hematite:66
+20261220:1:1|11|340,536	pile			spooky		Hell hematite:102
+20261220:1:1|12|343,534	pile			spooky		Hell hematite:102
+20261220:1:1|13|-82,-629	pile			spooky		Hell hematite:68
+20261220:1:1|14|-63,-630	pile			spooky		Hell hematite:66
+20261220:1:1|15|-86,-626	pile			spooky		Hell hematite:68
+20261220:1:1|15|317,540	skip			spooky		
+20261220:1:1|15|323,538	skip			spooky		
+20261220:1:1|15|335,530	skip			spooky		
+20261220:1:1|16|-39,-624	pile			spooky		Hell hematite:64
+20261220:1:1|17|309,536	skip			spooky		
+20261220:1:1|17|555,284	pile			spooky		Hell hematite:98
+20261220:1:1|18|298,531	skip			spooky		
+20261220:1:1|18|307,531	skip			spooky		
+20261220:1:1|18|308,530	skip			spooky		
+20261220:1:1|18|551,281	pile			spooky		Hell hematite:96
+20261220:1:1|19|528,301	pile			spooky		Hell hematite:98
+20261220:1:1|20|294,527	skip			spooky		
+20261220:1:1|20|541,275	pile			spooky		Hell hematite:96
+20261220:1:1|21|280,520	skip			spooky		
+20261220:1:1|21|283,525	skip			spooky		
+20261220:1:1|21|523,299	pile			spooky		Hell hematite:98
+20261220:1:1|22|-466,-234	pile			hot		Hell ruby:60
+20261220:1:1|23|-467,-229	pile			hot		Hell ruby:60
+20261220:1:1|24|-166,-549	pile			spooky		Hell hematite:62
+20261220:1:1|25|-166,-548	pile			spooky		Hell hematite:62
+20261220:1:1|26|-165,-547	pile			spooky		Hell hematite:62
+20261220:1:1|27|-165,-546	pile			spooky		Hell hematite:62
+20261220:1:1|28|-452,-247	pile			hot		Hell ruby:66
+20261220:1:1|29|-172,-542	pile			spooky		Hell hematite:60
+20261220:1:1|30|-464,-218	pile			hot		Hell ruby:58
+20261220:1:1|31|-450,-245	pile			hot		Hell ruby:66
+20261220:1:1|32|-448,-247	pile			hot		Hell ruby:66
+20261220:1:1|33|-450,-243	pile			hot		Hell ruby:66
+20261220:1:1|34|426,-368	pile			spooky		Hell hematite:62
+20261220:1:1|35|428,-365	pile			spooky		Hell hematite:62
+20261220:1:1|36|-462,-213	pile			hot		Hell ruby:58
+20261220:1:1|37|425,-365	pile			spooky		Hell hematite:62
+20261220:1:1|38|-195,-524	pile			spooky		Hell hematite:58
+20261220:1:1|39|418,-360	pile			spooky		Hell hematite:62
+20261220:1:1|40|-444,-226	pile			hot		Hell ruby:70
+20261220:1:1|41|-431,-234	pile			hot		Hell ruby:68
+20261220:1:1|42|-183,-508	pile			spooky		Hell hematite:58
+20261220:1:1|43|-430,-233	pile			hot		Hell ruby:68
+20261220:1:1|44|-444,-204	pile			hot		Hell ruby:58
+20261220:1:1|45|411,-348	pile			spooky		Hell hematite:62
+20261220:1:1|46|-427,-228	pile			hot		Hell ruby:68
+20261220:1:1|47|403,-348	pile			spooky		Hell hematite:64
+20261220:1:1|48|-418,-238	pile			hot		Hell ruby:68
+20261220:1:1|49|-417,-237	pile			hot		Hell ruby:70
+20261220:1:1|50|-173,-497	pile			spooky		Hell hematite:56
+20261220:1:1|51|-189,-489	pile			spooky		Hell hematite:58
+20261220:1:1|52|-169,-494	pile			spooky		Hell hematite:56
+20261220:1:1|53|-193,-483	pile			spooky		Hell hematite:58
+20261220:1:1|54|387,-346	pile			spooky		Hell hematite:64
+20261220:1:1|55|-188,-482	pile			spooky		Hell hematite:58
+20261220:1:1|56|-186,-481	pile			spooky		Hell hematite:58
+20261220:1:1|57|-185,-481	pile			spooky		Hell hematite:58
+20261220:1:1|58|-155,-481	pile			spooky		Hell hematite:54
+20261220:1:1|59|-337,-329	pile			spooky		Hell hematite:58
+20261220:1:1|60|-338,-327	pile			spooky		Hell hematite:58
+20261220:1:1|61|-131,-441	pile			spooky		Hell hematite:50
+20261220:1:1|62|-132,-440	pile			spooky		Hell hematite:50
+20261220:1:1|63|-384,-111	pile			hot		Hell ruby:42
+20261220:1:1|64|-383,-109	pile			hot		Hell ruby:42
+20261220:1:1|65|-591,-633	skip			sleaze		
+20261220:1:1|65|-601,-630	skip			sleaze		
+20261220:1:1|65|-613,-626	skip			sleaze		
+20261220:1:1|65|-613,-635	skip			sleaze		
+20261220:1:1|65|-621,-634	skip			sleaze		
+20261220:1:1|65|-623,-630	skip			sleaze		
+20261220:1:1|65|-623,-632	skip			sleaze		
+20261220:1:1|65|-624,-630	skip			sleaze		
+20261220:1:1|65|-628,-619	skip			sleaze		
+20261220:1:1|65|-629,-617	skip			sleaze		
+20261220:1:1|65|-629,-623	skip			sleaze		
+20261220:1:1|65|-629,-629	skip			sleaze		
+20261220:1:1|65|-630,-619	skip			sleaze		
+20261220:1:1|65|-631,-601	skip			sleaze		
+20261220:1:1|65|-632,-629	skip			sleaze		
+20261220:1:1|65|-633,-619	skip			sleaze		
+20261220:1:1|65|-634,-612	skip			sleaze		
+20261220:1:1|65|-637,-599	skip			sleaze		
+20261220:1:1|65|-637,-603	skip			sleaze		
+20261220:1:1|65|399,580	skip			stench		
+20261220:1:1|65|410,-583	pile			stench		Hell emerald:74
+20261220:1:1|66|-572,-636	skip			sleaze		
+20261220:1:1|66|-627,-584	skip			sleaze		
+20261220:1:1|66|-627,-587	skip			sleaze		
+20261220:1:1|66|521,391	pile			cold		Hell sapphire:102
+20261220:1:1|67|-583,-625	skip			sleaze		
+20261220:1:1|67|-632,-572	skip			sleaze		
+20261220:1:1|67|-633,-573	skip			sleaze		
+20261220:1:1|67|514,389	pile			cold		Hell sapphire:102
+20261220:1:1|68|-566,-631	skip			sleaze		
+20261220:1:1|68|505,395	pile			cold		Hell sapphire:102
+20261220:1:1|69|-633,-555	skip			sleaze		
+20261220:1:1|69|492,403	pile			cold		Hell sapphire:102
+20261220:1:1|70|-547,-632	skip			sleaze		
+20261220:1:1|70|486,404	pile			cold		Hell sapphire:102
+20261220:1:1|71|480,408	pile			cold		Hell sapphire:102
+20261220:1:1|72|482,405	pile			cold		Hell sapphire:102
+20261220:1:1|73|479,408	pile			cold		Hell sapphire:102
+20261220:1:1|74|479,407	pile			cold		Hell sapphire:102
+20261220:1:1|75|-542,-632	skip			sleaze		
+20261220:1:1|75|478,407	pile			cold		Hell sapphire:102
+20261220:1:1|75|500,379	skip			stench		
+20261220:1:1|76|-526,-340	pile			stench		Hell emerald:76
+20261220:1:1|77|472,410	pile			cold		Hell sapphire:102
+20261220:1:1|77|498,377	skip			stench		
+20261220:1:1|78|-635,-532	pile			sleaze		Hell amethyst:92
+20261220:1:1|79|468,413	pile			cold		Hell sapphire:102
+20261220:1:1|79|494,377	skip			stench		
+20261220:1:1|80|-340,-520	pile			cold		Hell sapphire:82
+20261220:1:1|81|460,417	pile			cold		Hell sapphire:102
+20261220:1:1|82|474,401	pile			cold		Hell sapphire:102
+20261220:1:1|83|592,-187	pile			stench		Hell emerald:70
+20261220:1:1|84|-530,-630	skip			sleaze		
+20261220:1:1|84|473,402	pile			cold		Hell sapphire:102
+20261220:1:1|85|276,555	skip			stench		
+20261220:1:1|85|456,420	pile			cold		Hell sapphire:102
+20261220:1:1|86|-523,-634	skip			sleaze		
+20261220:1:1|86|-635,-522	pile			sleaze		Hell amethyst:90
+20261220:1:1|87|-325,-527	pile			cold		Hell sapphire:82
+20261220:1:1|88|-330,-522	pile			cold		Hell sapphire:84
+20261220:1:1|88|-518,-634	skip			sleaze		
+20261220:1:1|89|454,418	pile			cold		Hell sapphire:102
+20261220:1:1|90|-512,-637	skip			sleaze		
+20261220:1:1|90|-520,-629	skip			sleaze		
+20261220:1:1|90|-632,-519	pile			sleaze		Hell amethyst:90
+20261220:1:1|91|-335,-516	pile			cold		Hell sapphire:84
+20261220:1:1|92|-509,-637	skip			sleaze		
+20261220:1:1|92|468,399	pile			cold		Hell sapphire:102
+20261220:1:1|93|-511,-634	skip			sleaze		
+20261220:1:1|93|-513,-632	skip			sleaze		
+20261220:1:1|93|-521,-626	skip			sleaze		
+20261220:1:1|93|449,419	pile			cold		Hell sapphire:102
+20261220:1:1|93|487,373	skip			stench		
+20261220:1:1|94|448,419	pile			cold		Hell sapphire:102
+20261220:1:1|95|-337,-512	pile			cold		Hell sapphire:84
+20261220:1:1|96|-506,-636	skip			sleaze		
+20261220:1:1|96|-629,-515	pile			sleaze		Hell amethyst:90
+20261220:1:1|97|-334,-512	pile			cold		Hell sapphire:84
+20261220:1:1|98|254,552	skip			stench		
+20261220:1:1|98|450,413	pile			cold		Hell sapphire:102
+20261220:1:1|98|476,381	skip			stench		
+20261220:1:1|99|-336,-506	pile			cold		Hell sapphire:84
+20261220:1:1|100|-624,-509	pile			sleaze		Hell amethyst:90
+20261220:1:1|101|-628,-504	pile			sleaze		Hell amethyst:88
+20261220:1:1|102|-492,-637	pile			sleaze		Hell amethyst:92
+20261220:1:1|103|-497,-633	pile			sleaze		Hell amethyst:92
+20261220:1:1|104|-496,-632	pile			sleaze		Hell amethyst:92
+20261220:1:1|105|-623,-504	pile			sleaze		Hell amethyst:90
+20261220:1:1|106|-331,-505	pile			cold		Hell sapphire:84
+20261220:1:1|107|-240,-553	pile			cold		Hell sapphire:72
+20261220:1:1|108|-629,-493	pile			sleaze		Hell amethyst:88
+20261220:1:1|109|-486,-632	pile			sleaze		Hell amethyst:92
+20261220:1:1|109|-491,-345	skip			stench		
+20261220:1:1|110|-343,-492	pile			cold		Hell sapphire:96
+20261220:1:1|110|-488,-347	skip			stench		
+20261220:1:1|110|-489,-345	skip			stench		
+20261220:1:1|110|-490,-344	skip			stench		
+20261220:1:1|110|236,550	skip			stench		
+20261220:1:1|111|-483,-353	skip			stench		
+20261220:1:1|111|-483,-630	pile			sleaze		Hell amethyst:92
+20261220:1:1|111|237,549	skip			stench		
+20261220:1:1|111|243,546	skip			stench		
+20261220:1:1|112|-629,-481	pile			sleaze		Hell amethyst:88
+20261220:1:1|113|-321,-503	pile			cold		Hell sapphire:84
+20261220:1:1|113|-476,-358	skip			stench		
+20261220:1:1|114|-348,-481	pile			cold		Hell sapphire:96
+20261220:1:1|115|-355,-475	pile			cold		Hell sapphire:96
+20261220:1:1|115|-485,-340	skip			stench		
+20261220:1:1|116|231,543	skip			stench		
+20261220:1:1|116|79,-279	pile			hot		Hell ruby:30
+20261220:1:1|117|-313,-500	pile			cold		Hell sapphire:86
+20261220:1:1|118|-464,-630	pile			sleaze		Hell amethyst:90
+20261220:1:1|118|-470,-356	skip			stench		
+20261220:1:1|119|-490,-327	skip			stench		
+20261220:1:1|119|236,540	skip			stench		
+20261220:1:1|119|559,187	pile			stench		Hell emerald:88
+20261220:1:1|120|-455,-634	pile			sleaze		Hell amethyst:90
+20261220:1:1|121|-311,-499	pile			cold		Hell sapphire:86
+20261220:1:1|122|226,542	skip			stench		
+20261220:1:1|122|561,176	pile			stench		Hell emerald:86
+20261220:1:1|123|562,164	pile			stench		Hell emerald:86
+20261220:1:1|124|-445,-634	pile			sleaze		Hell amethyst:88
+20261220:1:1|125|-476,-338	skip			stench		
+20261220:1:1|125|-487,-322	pile			stench		Hell emerald:90	84989
+20261220:1:1|126|222,539	skip			stench		
+20261220:1:1|126|223,538	skip			stench		
+20261220:1:1|126|551,192	pile			stench		Hell emerald:88
+20261220:1:1|127|-636,-436	pile			sleaze		Hell amethyst:84
+20261220:1:1|128|549,188	pile			stench		Hell emerald:88
+20261220:1:1|129|548,187	pile			stench		Hell emerald:88
+20261220:1:1|130|-416,-636	pile			sleaze		Hell amethyst:88
+20261220:1:1|131|-445,-357	pile			stench		Hell emerald:88
+20261220:1:1|132|-461,-324	pile			stench		Hell emerald:88
+20261220:1:1|133|-329,-457	pile			cold		Hell sapphire:92
+20261220:1:1|134|-330,-456	pile			cold		Hell sapphire:92
+20261220:1:1|135|-440,-350	pile			stench		Hell emerald:86
+20261220:1:1|136|-457,-327	pile			stench		Hell emerald:88
+20261220:1:1|136|424,611	skip			sleaze		
+20261220:1:1|137|-451,-332	pile			stench		Hell emerald:88
+20261220:1:1|138|-325,-456	pile			cold		Hell sapphire:92
+20261220:1:1|139|-450,-333	pile			stench		Hell emerald:88
+20261220:1:1|140|-325,-455	pile			cold		Hell sapphire:92
+20261220:1:1|141|-437,-348	pile			stench		Hell emerald:86
+20261220:1:1|142|-300,-471	pile			cold		Hell sapphire:88
+20261220:1:1|143|-444,-338	pile			stench		Hell emerald:86
+20261220:1:1|144|-302,-465	pile			cold		Hell sapphire:88
+20261220:1:1|144|551,486	skip			sleaze		
+20261220:1:1|144|551,487	skip			sleaze		
+20261220:1:1|144|552,482	skip			sleaze		
+20261220:1:1|145|-426,-351	pile			stench		Hell emerald:88
+20261220:1:1|146|-413,-602	pile			sleaze		Hell amethyst:86
+20261220:1:1|146|367,631	skip			sleaze		
+20261220:1:1|147|-320,-443	pile			cold		Hell sapphire:90
+20261220:1:1|147|509,-516	skip			sleaze		
+20261220:1:1|148|-422,-587	pile			sleaze		Hell amethyst:88
+20261220:1:1|149|-422,-343	pile			stench		Hell emerald:86
+20261220:1:1|150|-420,-345	pile			stench		Hell emerald:86
+20261220:1:1|151|-428,-334	pile			stench		Hell emerald:86
+20261220:1:1|152|-320,-438	pile			cold		Hell sapphire:92
+20261220:1:1|153|-317,-439	pile			cold		Hell sapphire:92
+20261220:1:1|154|-307,-446	pile			cold		Hell sapphire:90
+20261220:1:1|154|517,-496	skip			sleaze		
+20261220:1:1|155|-440,-313	pile			stench		Hell emerald:84
+20261220:1:1|156|-506,-497	pile			sleaze		Hell amethyst:88
+20261220:1:1|157|-423,-327	pile			stench		Hell emerald:86
+20261220:1:1|158|-497,-505	pile			sleaze		Hell amethyst:88
+20261220:1:1|158|503,-498	skip			sleaze		
+20261220:1:1|158|503,-499	skip			sleaze		
+20261220:1:1|159|-485,-515	pile			sleaze		Hell amethyst:90
+20261220:1:1|159|501,-499	skip			sleaze		
+20261220:1:1|160|490,-509	pile			sleaze		Hell amethyst:92
+20261220:1:1|161|-494,-505	pile			sleaze		Hell amethyst:88
+20261220:1:1|162|-419,-567	pile			sleaze		Hell amethyst:88
+20261220:1:1|162|497,-498	skip			sleaze		
+20261220:1:1|162|508,-484	skip			sleaze		
+20261220:1:1|163|-416,-326	pile			stench		Hell emerald:86
+20261220:1:1|164|484,-506	pile			sleaze		Hell amethyst:92
+20261220:1:1|165|-494,-495	pile			sleaze		Hell amethyst:88
+20261220:1:1|166|-417,-561	pile			sleaze		Hell amethyst:90
+20261220:1:1|167|-484,-504	pile			sleaze		Hell amethyst:88
+20261220:1:1|168|480,-499	pile			sleaze		Hell amethyst:92
+20261220:1:1|169|-421,-548	pile			sleaze		Hell amethyst:90
+20261220:1:1|170|482,-495	pile			sleaze		Hell amethyst:90
+20261220:1:1|171|481,-495	pile			sleaze		Hell amethyst:90
+20261220:1:1|172|-416,-550	pile			sleaze		Hell amethyst:90
+20261220:1:1|173|501,-473	pile			sleaze		Hell amethyst:88
+20261220:1:1|174|501,-472	pile			sleaze		Hell amethyst:88
+20261220:1:1|175|-486,-487	pile			sleaze		Hell amethyst:88
+20261220:1:1|176|-412,-551	pile			sleaze		Hell amethyst:90
+20261220:1:1|177|-478,-483	pile			sleaze		Hell amethyst:90
+20261220:1:1|178|-474,-481	pile			sleaze		Hell amethyst:90
+20261220:1:1|179|-479,-470	pile			sleaze		Hell amethyst:90
+20261220:1:1|180|-475,-468	pile			sleaze		Hell amethyst:90
+20261220:1:1|181|-463,-469	pile			sleaze		Hell amethyst:90
+20261220:1:1|182|-474,-456	pile			sleaze		Hell amethyst:92
+20261220:1:1|183|-462,-461	pile			sleaze		Hell amethyst:92
+20261220:1:1|183|493,427	skip			sleaze		
+20261220:1:1|184|-433,-466	skip			sleaze		
+20261220:1:1|184|-442,-465	skip			sleaze		
+20261220:1:1|184|-458,-456	pile			sleaze		Hell amethyst:92
+20261220:1:1|184|-466,-435	skip			sleaze		
+20261220:1:1|184|-470,-432	skip			sleaze		
+20261220:1:1|185|-422,-463	skip			sleaze		
+20261220:1:1|185|-430,-453	skip			sleaze		
+20261220:1:1|185|-439,-445	skip			sleaze		
+20261220:1:1|185|-441,-446	skip			sleaze		
+20261220:1:1|185|-446,-451	skip			sleaze		
+20261220:1:1|185|-464,-424	skip			sleaze		
+20261220:1:1|185|103,-627	pile			sleaze		Hell amethyst:68
+20261220:1:1|186|-417,-462	skip			sleaze		
+20261220:1:1|186|-425,-450	skip			sleaze		
+20261220:1:1|186|-432,-434	skip			sleaze		
+20261220:1:1|186|-432,-437	skip			sleaze		
+20261220:1:1|186|-434,-435	skip			sleaze		
+20261220:1:1|186|-435,-433	skip			sleaze		
+20261220:1:1|186|-438,-437	skip			sleaze		
+20261220:1:1|186|-442,-436	skip			sleaze		
+20261220:1:1|186|-451,-431	skip			sleaze		
+20261220:1:1|186|-460,-409	skip			sleaze		
+20261220:1:1|186|-463,-412	skip			sleaze		
+20261220:1:1|186|101,-616	pile			sleaze		Hell amethyst:68
+20261220:1:1|186|413,453	skip			sleaze		
+20261220:1:1|187|-388,-435	skip			sleaze		
+20261220:1:1|187|-392,-434	skip			sleaze		
+20261220:1:1|187|-397,-438	skip			sleaze		
+20261220:1:1|187|-414,-398	skip			sleaze		
+20261220:1:1|187|-415,-402	skip			sleaze		
+20261220:1:1|187|-417,-397	skip			sleaze		
+20261220:1:1|187|-418,-397	skip			sleaze		
+20261220:1:1|187|-418,-421	skip			sleaze		
+20261220:1:1|187|-431,-417	skip			sleaze		
+20261220:1:1|187|-453,-400	skip			sleaze		
+20261220:1:1|187|-454,-403	skip			sleaze		
+20261220:1:1|187|95,-601	pile			sleaze		Hell amethyst:66
+20261220:1:1|188|-167,100	pile			hot		Hell ruby:24
+20261220:1:1|189|-157,107	pile			hot		Hell ruby:22
+20261220:1:1|190|-189,52	pile			spooky		Hell hematite:26
+20261220:1:1|191|132,-263	pile			cold		Hell sapphire:34
+20261220:1:1|192|121,-261	pile			cold		Hell sapphire:34
+20261220:1:1|193|132,-252	pile			cold		Hell sapphire:34
+20261220:1:1|194|-219,151	pile			cold		Hell sapphire:30
+20261220:1:1|195|-69,83	pile			hot		Hell ruby:16
+20261220:1:1|196|-70,82	pile			hot		Hell ruby:16
+20261220:1:1|197|17,-105	pile			hot		Hell ruby:14
+20261220:1:1|198|-68,79	pile			hot		Hell ruby:16
+20261220:1:1|199|15,-103	pile			hot		Hell ruby:14
+20261220:1:1|200|11,-95	pile			hot		Hell ruby:12
+20261220:1:1|201|75,53	pile			hot		Hell ruby:24
+20261220:1:1|202|-25,87	pile			hot		Hell ruby:14
+20261220:1:1|203|8,-90	pile			hot		Hell ruby:12
+20261220:1:1|204|-50,74	pile			hot		Hell ruby:14
+20261220:1:1|205|-59,67	pile			hot		Hell ruby:14
+20261220:1:1|206|-36,81	pile			hot		Hell ruby:14
+20261220:1:1|207|-22,85	pile			hot		Hell ruby:14
+20261220:1:1|208|-24,84	pile			hot		Hell ruby:14
+20261220:1:1|209|72,49	pile			hot		Hell ruby:24
+20261220:1:1|210|-43,75	pile			hot		Hell ruby:14
+20261220:1:1|211|-74,43	pile			hot		Hell ruby:12
+20261220:1:1|212|-40,75	pile			hot		Hell ruby:14
+20261220:1:1|213|-18,83	pile			hot		Hell ruby:14
+20261220:1:1|214|-61,58	pile			hot		Hell ruby:14
+20261220:1:1|215|-69,47	pile			hot		Hell ruby:12
+20261220:1:1|216|-19,80	pile			hot		Hell ruby:14
+20261220:1:1|217|-71,40	pile			hot		Hell ruby:12
+20261220:1:1|218|-34,74	pile			hot		Hell ruby:14
+20261220:1:1|219|-24,77	pile			hot		Hell ruby:14
+20261220:1:1|220|66,45	pile			hot		Hell ruby:22
+20261220:1:1|221|-63,49	pile			hot		Hell ruby:12
+20261220:1:1|222|-16,75	pile			hot		Hell ruby:14
+20261220:1:1|223|-15,74	pile			hot		Hell ruby:14
+20261220:1:1|224|7,-74	pile			hot		Hell ruby:12
+20261220:1:1|225|-40,58	pile			hot		Hell ruby:12
+20261220:1:1|226|-20,67	pile			hot		Hell ruby:12
+20261220:1:1|227|96,-161	pile			sleaze		Hell amethyst:20
+20261220:1:1|228|10,-68	pile			hot		Hell ruby:12
+20261220:1:1|229|-32,60	pile			hot		Hell ruby:12
+20261220:1:1|230|-31,59	pile			hot		Hell ruby:12
+20261220:1:1|231|130,-38	pile			stench		Hell emerald:16
+20261220:1:1|232|-20,63	pile			hot		Hell ruby:12
+20261220:1:1|233|-65,116	pile			cold		Hell sapphire:18
+20261220:1:1|234|3,-65	pile			hot		Hell ruby:10
+20261220:1:1|235|125,-42	pile			stench		Hell emerald:14
+20261220:1:1|236|-25,59	pile			hot		Hell ruby:12
+20261220:1:1|237|-21,59	pile			hot		Hell ruby:12
+20261220:1:1|238|-41,47	pile			hot		Hell ruby:14
+20261220:1:1|239|-41,46	pile			hot		Hell ruby:14
+20261220:1:1|240|40,119	pile			stench		Hell emerald:32
+20261220:1:1|241|45,112	pile			stench		Hell emerald:30
+20261220:1:1|242|3,-59	pile			hot		Hell ruby:10
+20261220:1:1|243|31,116	pile			stench		Hell emerald:32
+20261220:1:1|244|45,111	pile			stench		Hell emerald:30
+20261220:1:1|245|42,107	pile			stench		Hell emerald:30
+20261220:1:1|246|38,-49	pile			spooky		Hell hematite:10
+20261220:1:1|247|106,-43	pile			stench		Hell emerald:14
+20261220:1:1|248|37,108	pile			stench		Hell emerald:30
+20261220:1:1|249|83,-126	pile			sleaze		Hell amethyst:18
+20261220:1:1|250|-145,36	pile			sleaze		Hell amethyst:18
+20261220:1:1|251|37,106	pile			stench		Hell emerald:30
+20261220:1:1|252|84,-122	pile			sleaze		Hell amethyst:18
+20261220:1:1|253|81,-123	pile			sleaze		Hell amethyst:18
+20261220:1:1|254|9,-53	pile			hot		Hell ruby:10
+20261220:1:1|255|101,-42	pile			stench		Hell emerald:12
+20261220:1:1|256|99,-46	pile			stench		Hell emerald:14
+20261220:1:1|257|-96,106	pile			sleaze		Hell amethyst:18
+20261220:1:1|258|101,-37	pile			stench		Hell emerald:12
+20261220:1:1|259|80,-118	pile			sleaze		Hell amethyst:18
+20261220:1:1|260|-96,104	pile			sleaze		Hell amethyst:18
+20261220:1:1|261|121,73	pile			sleaze		Hell amethyst:18
+20261220:1:1|262|100,-36	pile			stench		Hell emerald:12
+20261220:1:1|263|120,73	pile			sleaze		Hell amethyst:18
+20261220:1:1|264|70,-120	pile			sleaze		Hell amethyst:16
+20261220:1:1|265|39,-41	pile			spooky		Hell hematite:10
+20261220:1:1|266|-88,107	pile			sleaze		Hell amethyst:18
+20261220:1:1|267|116,75	pile			sleaze		Hell amethyst:18
+20261220:1:1|268|67,79	pile			cold		Hell sapphire:16
+20261220:1:1|269|128,49	pile			sleaze		Hell amethyst:16
+20261220:1:1|270|69,-118	pile			sleaze		Hell amethyst:16
+20261220:1:1|271|-37,96	pile			cold		Hell sapphire:16
+20261220:1:1|272|62,82	pile			cold		Hell sapphire:16
+20261220:1:1|273|-83,108	pile			sleaze		Hell amethyst:18
+20261220:1:1|274|65,79	pile			cold		Hell sapphire:16
+20261220:1:1|275|-32,97	pile			cold		Hell sapphire:16
+20261220:1:1|276|125,52	pile			sleaze		Hell amethyst:16
+20261220:1:1|277|126,44	pile			sleaze		Hell amethyst:16
+20261220:1:1|278|66,75	pile			cold		Hell sapphire:16
+20261220:1:1|279|114,67	pile			sleaze		Hell amethyst:18
+20261220:1:1|280|122,51	pile			sleaze		Hell amethyst:16
+20261220:1:1|281|62,78	pile			cold		Hell sapphire:16
+20261220:1:1|282|71,-111	pile			sleaze		Hell amethyst:16
+20261220:1:1|283|-44,89	pile			cold		Hell sapphire:16
+20261220:1:1|284|-91,95	pile			sleaze		Hell amethyst:18
+20261220:1:1|285|57,81	pile			cold		Hell sapphire:16
+20261220:1:1|286|-1,-2	vein					Hell diamond:5
+20261220:1:1|287|-1,-228	vein					Hell diamond:5
+20261220:1:1|288|-1,-229	vein					Hell diamond:4
+20261220:1:1|289|-1,-3	vein					Hell diamond:5
+20261220:1:1|290|-1,-47	vein					Hell diamond:3
+20261220:1:1|291|-1,8	vein					Hell diamond:3
+20261220:1:1|292|-10,-243	vein					Hell diamond:3
+20261220:1:1|293|-10,-34	vein					Hell diamond:4
+20261220:1:1|294|-10,-37	vein					Hell diamond:5
+20261220:1:1|295|-10,-38	vein					Hell diamond:3
+20261220:1:1|296|-10,-40	vein					Hell diamond:4
+20261220:1:1|297|-10,-42	vein					Hell diamond:5
+20261220:1:1|298|-10,-562	vein					Hell diamond:5
+20261220:1:1|299|-10,12	vein					Hell diamond:3
+20261220:1:1|300|-10,17	vein					Hell diamond:3
+20261220:1:1|301|-10,25	vein					Hell diamond:5
+20261220:1:1|302|-10,28	vein					Hell diamond:4
+20261220:1:1|303|-10,29	vein					Hell diamond:3
+20261220:1:1|304|-10,37	vein					Hell diamond:3
+20261220:1:1|305|-10,45	vein					Hell diamond:4
+20261220:1:1|306|-10,48	vein					Hell diamond:3
+20261220:1:1|307|-100,-203	vein					Hell diamond:4
+20261220:1:1|308|-100,-204	vein					Hell diamond:5
+20261220:1:1|309|-100,-239	vein					Hell diamond:4
+20261220:1:1|310|-100,-373	vein					Hell hematite:4
+20261220:1:1|311|-100,-378	vein					Hell hematite:4
+20261220:1:1|312|-100,10	vein					Hell emerald:4
+20261220:1:1|313|-100,101	vein					Hell amethyst:5
+20261220:1:1|314|-100,142	vein					Hell emerald:3
+20261220:1:1|315|-100,186	vein					Hell diamond:4
+20261220:1:1|316|-100,24	vein					Hell diamond:5
+20261220:1:1|317|-100,27	vein					Hell diamond:3
+20261220:1:1|318|-100,34	vein					Hell diamond:3
+20261220:1:1|319|-100,84	vein					Hell amethyst:3
+20261220:1:1|320|-100,96	vein					Hell amethyst:4
+20261220:1:1|321|-101,-203	vein					Hell diamond:3
+20261220:1:1|322|-101,-238	vein					Hell diamond:5
+20261220:1:1|323|-101,-382	vein					Hell hematite:5
+20261220:1:1|324|-101,-384	vein					Hell hematite:3
+20261220:1:1|325|-101,-86	vein					Hell diamond:3
+20261220:1:1|326|-101,-87	vein					Hell diamond:5
+20261220:1:1|327|-101,109	vein					Hell amethyst:3
+20261220:1:1|328|-101,138	vein					Hell emerald:4
+20261220:1:1|329|-101,150	vein					Hell emerald:5
+20261220:1:1|330|-101,185	vein					Hell diamond:3
+20261220:1:1|331|-101,204	vein					Hell emerald:5
+20261220:1:1|332|-101,205	vein					Hell emerald:3
+20261220:1:1|333|-101,208	vein					Hell emerald:3
+20261220:1:1|334|-101,218	vein					Hell emerald:3
+20261220:1:1|335|-101,31	vein					Hell diamond:5
+20261220:1:1|336|-101,38	vein					Hell diamond:4
+20261220:1:1|337|-101,40	vein					Hell diamond:3
+20261220:1:1|338|-101,97	vein					Hell amethyst:5
+20261220:1:1|339|-102,-10	vein					Hell diamond:3
+20261220:1:1|340|-102,-12	vein					Hell diamond:5
+20261220:1:1|341|-102,-202	vein					Hell diamond:4
+20261220:1:1|342|-102,-203	vein					Hell diamond:5
+20261220:1:1|343|-102,-239	vein					Hell diamond:4
+20261220:1:1|344|-102,-373	vein					Hell hematite:4
+20261220:1:1|345|-102,-375	vein					Hell hematite:5
+20261220:1:1|346|-102,-377	vein					Hell hematite:3
+20261220:1:1|347|-102,-384	vein					Hell hematite:4
+20261220:1:1|348|-102,-624	vein					Hell hematite:3
+20261220:1:1|349|-102,-86	vein					Hell diamond:3
+20261220:1:1|350|-102,105	vein					Hell amethyst:4
+20261220:1:1|351|-102,119	vein					Hell amethyst:5
+20261220:1:1|352|-102,126	vein					Hell amethyst:3
+20261220:1:1|353|-102,135	vein					Hell emerald:5
+20261220:1:1|354|-102,142	vein					Hell emerald:3
+20261220:1:1|355|-102,162	vein					Hell diamond:3
+20261220:1:1|356|-102,171	vein					Hell diamond:5
+20261220:1:1|357|-102,185	vein					Hell diamond:5
+20261220:1:1|358|-102,186	vein					Hell diamond:4
+20261220:1:1|359|-102,204	vein					Hell emerald:5
+20261220:1:1|360|-102,210	vein					Hell emerald:3
+20261220:1:1|361|-102,23	vein					Hell diamond:4
+20261220:1:1|362|-102,28	vein					Hell diamond:3
+20261220:1:1|363|-102,32	vein					Hell diamond:3
+20261220:1:1|364|-102,38	vein					Hell diamond:3
+20261220:1:1|365|-102,86	vein					Hell amethyst:5
+20261220:1:1|366|-102,92	vein					Hell amethyst:4
+20261220:1:1|367|-102,97	vein					Hell amethyst:3
+20261220:1:1|368|-103,-242	vein					Hell diamond:4
+20261220:1:1|369|-103,-375	vein					Hell hematite:5
+20261220:1:1|370|-103,-376	vein					Hell hematite:3
+20261220:1:1|371|-103,-389	vein					Hell hematite:5
+20261220:1:1|372|-103,-393	vein					Hell hematite:5
+20261220:1:1|373|-103,-9	vein					Hell diamond:3
+20261220:1:1|374|-103,106	vein					Hell amethyst:5
+20261220:1:1|375|-103,121	vein					Hell amethyst:4
+20261220:1:1|376|-103,128	vein					Hell amethyst:4
+20261220:1:1|377|-103,131	vein					Hell amethyst:3
+20261220:1:1|378|-103,149	vein					Hell emerald:4
+20261220:1:1|379|-103,154	vein					Hell emerald:4
+20261220:1:1|380|-103,162	vein					Hell diamond:5
+20261220:1:1|381|-103,179	vein					Hell diamond:4
+20261220:1:1|382|-103,184	vein					Hell diamond:5
+20261220:1:1|383|-103,186	vein					Hell diamond:5
+20261220:1:1|384|-103,200	vein					Hell emerald:4
+20261220:1:1|385|-103,204	vein					Hell emerald:4
+20261220:1:1|386|-103,212	vein					Hell emerald:4
+20261220:1:1|387|-103,216	vein					Hell emerald:3
+20261220:1:1|388|-103,26	vein					Hell diamond:4
+20261220:1:1|389|-103,27	vein					Hell diamond:4
+20261220:1:1|390|-103,93	vein					Hell amethyst:5
+20261220:1:1|391|-103,99	vein					Hell amethyst:3
+20261220:1:1|392|-104,-203	vein					Hell diamond:5
+20261220:1:1|393|-104,-240	vein					Hell diamond:3
+20261220:1:1|394|-104,-372	vein					Hell hematite:3
+20261220:1:1|395|-104,-621	vein					Hell hematite:4
+20261220:1:1|396|-104,-87	vein					Hell diamond:4
+20261220:1:1|397|-104,-89	vein					Hell diamond:5
+20261220:1:1|398|-104,104	vein					Hell amethyst:3
+20261220:1:1|399|-104,113	vein					Hell amethyst:5
+20261220:1:1|400|-104,125	vein					Hell amethyst:5
+20261220:1:1|401|-104,129	vein					Hell amethyst:3
+20261220:1:1|402|-104,153	vein					Hell emerald:5
+20261220:1:1|403|-104,165	vein					Hell diamond:4
+20261220:1:1|404|-104,175	vein					Hell diamond:3
+20261220:1:1|405|-104,176	vein					Hell diamond:4
+20261220:1:1|406|-104,180	vein					Hell diamond:3
+20261220:1:1|407|-104,194	vein					Hell emerald:4
+20261220:1:1|408|-104,33	vein					Hell diamond:5
+20261220:1:1|409|-104,99	vein					Hell amethyst:3
+20261220:1:1|410|-105,-198	vein					Hell diamond:3
+20261220:1:1|411|-105,-233	vein					Hell diamond:3
+20261220:1:1|412|-105,-235	vein					Hell diamond:4
+20261220:1:1|413|-105,-381	vein					Hell hematite:4
+20261220:1:1|414|-105,-388	vein					Hell hematite:5
+20261220:1:1|415|-105,-392	vein					Hell hematite:3
+20261220:1:1|416|-105,-394	vein					Hell hematite:5
+20261220:1:1|417|-105,-610	vein					Hell hematite:5
+20261220:1:1|418|-105,-621	vein					Hell hematite:4
+20261220:1:1|419|-105,-97	vein					Hell diamond:5
+20261220:1:1|420|-105,100	vein					Hell amethyst:5
+20261220:1:1|421|-105,104	vein					Hell amethyst:4
+20261220:1:1|422|-105,130	vein					Hell amethyst:4
+20261220:1:1|423|-105,133	vein					Hell amethyst:4
+20261220:1:1|424|-105,142	vein					Hell emerald:4
+20261220:1:1|425|-105,157	vein					Hell emerald:4
+20261220:1:1|426|-105,166	vein					Hell diamond:5
+20261220:1:1|427|-105,186	vein					Hell diamond:3
+20261220:1:1|428|-105,202	vein					Hell emerald:3
+20261220:1:1|429|-105,210	vein					Hell emerald:3
+20261220:1:1|430|-105,212	vein					Hell emerald:3
+20261220:1:1|431|-105,85	vein					Hell amethyst:4
+20261220:1:1|432|-105,89	vein					Hell amethyst:5
+20261220:1:1|433|-105,90	vein					Hell amethyst:5
+20261220:1:1|434|-105,92	vein					Hell amethyst:4
+20261220:1:1|435|-105,93	vein					Hell amethyst:5
+20261220:1:1|436|-105,94	vein					Hell amethyst:5
+20261220:1:1|437|-105,96	vein					Hell amethyst:4
+20261220:1:1|438|-106,-200	vein					Hell diamond:3
+20261220:1:1|439|-106,-392	vein					Hell hematite:5
+20261220:1:1|440|-106,-617	vein					Hell hematite:4
+20261220:1:1|441|-106,-9	vein					Hell diamond:5
+20261220:1:1|442|-106,-97	vein					Hell diamond:5
+20261220:1:1|443|-106,100	vein					Hell amethyst:5
+20261220:1:1|444|-106,103	vein					Hell amethyst:3
+20261220:1:1|445|-106,104	vein					Hell amethyst:4
+20261220:1:1|446|-106,124	vein					Hell amethyst:3
+20261220:1:1|447|-106,126	vein					Hell amethyst:4

@@ -70,6 +70,7 @@ function parseTurns(text, extraNames = []) {
         TURN_FIELDS.forEach((name, i) => { row[name] = f[i + 1] === undefined ? '' : f[i + 1]; });
         row.extra = f.slice(TURN_FIELDS.length + 1);
         extraNames.forEach((name, i) => { if (row.extra[i] !== undefined) row[name] = row.extra[i]; });
+        if (!row.pos) row.pos = parts.slice(2).join('|'); // the key carries the position too
         row.itemMap = parseItems(row.items);
         row.meat = Number(row.meat) || 0;
         row.distance = Number(row.distance) || 0;
