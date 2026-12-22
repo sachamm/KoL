@@ -35,7 +35,7 @@ function day() {
         line('crimbo.store', 'NOTE', 1400, 5010000, 'did not list/reprice absent turkey at 122: 122 is under half the mall price'),
         line('crimbo.store', 'END', 1400, 5010000, 'turns 0, Meat +0'),
         line('crimbo.shop.close', 'BEGIN', 1400, 5010000, 'on'),
-        line('crimbo.shop.close', 'NOTE', 1400, 5010000, 'made 1 snow devil for Museum from 100 spare Hell sapphire'),
+        line('crimbo.shop.close', 'NOTE', 1400, 5010000, 'made 1 snow devil for arbitrage from 100 spare Hell sapphire'),
         line('crimbo.shop.close', 'END', 1400, 5010000, 'turns 0, Meat +0'),
         line('crimbo.shop.close', 'BEGIN', 1400, 5010000, 'on'),
         line('crimbo.shop.close', 'END', 1400, 5010000, 'turns 0, Meat +0'),
@@ -214,4 +214,21 @@ test('agent review: only the shop makes store stock; a NOTE without text and an 
     seq = 0;
     const good = [line('crimbo.store', 'BEGIN', 1, 1, 'on'), line('crimbo.store', 'END', 1, 1)].join('\n');
     assert.throws(() => c.mergeJournals([good, '\n']), /journal 2 has no journal lines/);
+});
+
+test('pre-review 2: a Museum craft is no store stock; an unknown event is an error', () => {
+    seq = 0;
+    const lines = c.parseJournal([
+        line('crimbo.store', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.store', 'END', 10, 1000),
+        line('crimbo.shop.close', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.shop.close', 'NOTE', 10, 1000, 'made 1 snow devil for Museum from 100 spare Hell sapphire'),
+        line('crimbo.shop.close', 'END', 10, 1000),
+        line('crimbo.store', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.store', 'NOTE', 10, 1000, 'repriced 4014 Hell hematite in shop to 2000'),
+        line('crimbo.store', 'END', 10, 1000),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(lines).map(f => [f.task, f.run, f.kind]), [['crimbo.store', 2, 'list']]);
+    seq = 0;
+    assert.throws(() => c.parseJournal(line('crimbo.store', 'NOTE ', 1, 1, 'listed 1 x at 1')), /not a journal line/);
 });

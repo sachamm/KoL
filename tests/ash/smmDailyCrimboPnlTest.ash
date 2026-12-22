@@ -67,7 +67,7 @@ void main() {
 	// Purchases are matched to their delivery; a segment counts only at its END.
 	string cut = " > smmDaily garbo BEGIN 20261220:231:1|garbo|10\n"
 		+ "\n[2000] Barf Mountain\nEncounter: garbage tourist\nYou gain 5,000 Meat\n"
-		+ "\nbuy 2 bag of park garbage for 100 each from shop #1 on 20261220\nYou acquire an item: Spooky Putty sheet\n"
+		+ "\nbuy 2 bag of park garbage for 100 each from shop #1 on 20261220\nYou acquire an item: tiny plastic sword\n"
 		+ "\nYou acquire bag of park garbage (3)\n"
 		+ "\n > smmDaily garbo END 20261220:231:1|garbo|10\n"
 		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo|11\n"                 // cut short by the next BEGIN
@@ -80,7 +80,7 @@ void main() {
 	SmmDCPnlGarbo [string] cuts = smmDCPnlGarboFrom(cut, epoch);
 	SmmDCPnlGarbo c = cuts["garbo"];
 	check(c.segments == 1 && c.rawMeat == 5000 && c.turns == 1 && c.unfinished == 2, "only the ended segment counts: " + c.segments + "/" + c.rawMeat + "/" + c.unfinished);
-	check(c.spent == 200 && c.itemCount == 2 && c.items["Spooky Putty sheet"] == 1 && c.items["bag of park garbage"] == 1 && !(c.items contains "lost item"),
+	check(c.spent == 200 && c.itemCount == 2 && c.items["tiny plastic sword"] == 1 && c.items["bag of park garbage"] == 1 && !(c.items contains "lost item"),
 		"the unrelated drop next to a buy is a gain, the 2 bought are not, the third is: " + c.itemCount);
 	check(cuts["garbo.final"].segments == 0 && cuts["garbo.final"].rawMeat == 0 && cuts["garbo.final"].unfinished == 1, "a segment the log cuts off is unfinished");
 	// Consumed after it was acquired: no gain; a reusable item used from stock
@@ -121,6 +121,18 @@ void main() {
 	check(strayLines[4].starts_with("diet.finish: raw Meat 3000 over 1 encounter turns"), "diet.finish's garbo is reported: " + strayLines[4]);
 	string garboLine = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, pe, 0, 0)[3];
 	check(garboLine.contains_text("other 1 turns, 1500 Meat"), "other encounter Meat: " + garboLine);
+	// A later segment's use takes back an earlier segment's gain; a copier's
+	// sheet coming back is no gain.
+	string twoSeg = " > smmDaily garbo BEGIN 20261220:231:1|garbo|50\n"
+		+ "\n[5000] Barf Mountain\nEncounter: garbage tourist\nYou gain 100 Meat\nYou acquire fortune cookie (3)\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|50\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo|51\n"
+		+ "\nuse 3 fortune cookie\nuse 2 Mayam Calendar\n"
+		+ "\n[5001] Barf Mountain\nEncounter: Spooky Putty monster\nYou gain 100 Meat\nYou acquire an item: Spooky Putty sheet\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|51\n";
+	SmmDCPnlGarbo two = smmDCPnlGarboFrom(twoSeg, epoch)["garbo"];
+	check(two.segments == 2 && two.itemCount == 0 && count(two.items) == 0,
+		"the cookies the second segment ate are no gain; the putty sheet is a return; the calendar is stock: " + two.itemCount);
 	SmmDLine [int] journal;
 	journal[1] = note("crimbo.shop.early", "crafted familiar shackle from 100 spare Hell diamonds");
 	journal[2] = note("crimbo.shop.close", "made 2 bottle of Lacryma Diaboli from 10 Hell emerald");

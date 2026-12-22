@@ -44,7 +44,12 @@ record SmmDCPnlGarbo {
 	int [string] items;   // acquired, purchases excluded
 	int itemCount;
 	int unfinished;       // segments with no END (interrupted): left out whole
+	int [string] usedOver; // a segment's uses beyond its own gains: they take back earlier segments' gains
 };
+
+// Reusable copiers whose sheet or box comes back after the copied fight:
+// getting one back is no gain.
+boolean [string] kSmmDCPnlReturns = $strings[Spooky Putty sheet, Rain-Doh black box, 4-d camera, unfinished ice sculpture];
 
 // One segment's totals, added to its task only at its matching END.
 void smmDCPnlAddSegment(SmmDCPnlGarbo into, SmmDCPnlGarbo seg) {
@@ -54,6 +59,15 @@ void smmDCPnlAddSegment(SmmDCPnlGarbo into, SmmDCPnlGarbo seg) {
 	into.barfTurns += seg.barfTurns;
 	into.barfMeat += seg.barfMeat;
 	into.spent += seg.spent;
+	// what this segment used beyond its own gains came from earlier
+	// segments' gains (or from stock held before, which is not charged)
+	foreach name, n in seg.usedOver {
+		int back = min(n, into.items[name]);
+		if (back <= 0) continue;
+		into.items[name] -= back;
+		into.itemCount -= back;
+		if (into.items[name] == 0) remove into.items[name];
+	}
 	foreach name, n in seg.items into.items[name] += n;
 	into.itemCount += seg.itemCount;
 }
@@ -179,12 +193,14 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 		matcher used = create_matcher("^(use|eat|drink|chew|overdrink) ([0-9,]+) (.+?)\\s*$", line);
 		if (used.find()) {
 			string name = used.group(3);
-			int back = min(smmDCPnlInt(used.group(2)), seg.items[name]);
+			int qty = smmDCPnlInt(used.group(2));
+			int back = min(qty, seg.items[name]);
 			if (back > 0) {
 				seg.items[name] -= back;
 				seg.itemCount -= back;
 				if (seg.items[name] == 0) remove seg.items[name];
 			}
+			if (qty > back) seg.usedOver[name] += qty - back;
 			continue;
 		}
 		int [string] got;
@@ -193,7 +209,7 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 			int delivered = min(n, bought[name]);
 			if (delivered > 0) bought[name] -= delivered;
 			int gain = n - delivered;
-			if (gain <= 0) continue;
+			if (gain <= 0 || (kSmmDCPnlReturns contains name)) continue;
 			seg.items[name] += gain;
 			seg.itemCount += gain;
 		}
@@ -293,7 +309,9 @@ void smmDCPnlReport(string sessionLog) {
 	boolean labDay = false;
 	foreach key in smmDCLLog if (key.starts_with(epoch + "|")) { labDay = true; break; }
 	SmmDCPnlGarbo [string] garbo = smmDCPnlGarboFrom(sessionLog, epoch);
-	if (!labDay && count(garbo) == 0) return;
+	int made = smmDCPnlMadeFrom(smmDJournal, epoch);
+	int listed = smmDCPnlCounter("_smm.daily.crimboListed.");
+	if (!labDay && count(garbo) == 0 && made == 0 && listed == 0) return; // a store-only day still reports
 	float [string] gemValues;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = smmDCLGemValueCachedOnly(elem);
 	float floorValue = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
@@ -307,7 +325,7 @@ void smmDCPnlReport(string sessionLog) {
 		if (value > 0) itemValues[name] = value.to_float(); // no price: reported as unvalued, never as 0
 	}
 	string [int] lines = smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues,
-		smmDCPnlMadeFrom(smmDJournal, epoch), smmDCPnlCounter("_smm.daily.crimboListed."));
+		made, listed);
 	print("smmDaily: Crimbo P&L (realised: the turns file, garbo's session-log segments, cached prices):", "blue");
 	foreach i, line in lines if (i > 0) print("&nbsp;&nbsp;" + line);
 	smmDLog("close.report", "NOTE", lines[1] + " | " + lines[2]);

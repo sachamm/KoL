@@ -36,6 +36,7 @@ const ACTIONS = [
 ];
 
 const INT = /^-?\d+$/;
+const EVENTS = new Set(['BEGIN', 'END', 'SKIP', 'DRY', 'DONE', 'FAIL', 'STOP', 'NOTE', 'GAP']); // SmmDLine.event
 // Throws on a line that is not a journal line: a malformed journal must not
 // pass the audit by being skipped.
 function parseJournal(text) {
@@ -45,7 +46,7 @@ function parseJournal(text) {
         n += 1;
         if (!raw.trim()) continue;
         const f = raw.split('\t');
-        const bad = f.length < 9 || !/^\d+$/.test(f[0]) || ![f[5], f[6], f[7], f[8]].every(v => INT.test(v)) || !f[1] || !f[3] || !f[4]
+        const bad = f.length < 9 || !/^\d+$/.test(f[0]) || ![f[5], f[6], f[7], f[8]].every(v => INT.test(v)) || !f[1] || !f[3] || !EVENTS.has(f[4])
             || (f[4] === 'NOTE' && !f.slice(9).join('\t').trim()); // a NOTE without its text has lost its evidence
         if (bad) {
             throw new Error('line ' + n + ' is not a journal line: ' + JSON.stringify(raw.slice(0, 80)));
@@ -105,6 +106,7 @@ function crimboRuns(lines) {
 // lists stock; the other tasks are judged whatever was made in between.
 const STOCK = /^(made|crafted) /;
 const STOCK_MAKERS = /^crimbo\.shop(\.|$)/;
+const MUSEUM_CRAFT = / for Museum /; // kept for the Display Case, never listed
 const STOCK_USERS = new Set(['crimbo.store']);
 
 // Each later run of a Crimbo task in its epoch: judged (a true rerun) or why not.
@@ -113,7 +115,7 @@ function laterRuns(lines) {
     const prev = new Map();
     const stockSeqs = new Map(); // epoch -> seqs of NOTEs that made or bought stock
     for (const l of lines) {
-        if (l.event !== 'NOTE' || !STOCK_MAKERS.test(l.task) || !STOCK.test(l.note)) continue;
+        if (l.event !== 'NOTE' || !STOCK_MAKERS.test(l.task) || !STOCK.test(l.note) || MUSEUM_CRAFT.test(l.note)) continue;
         if (!stockSeqs.has(l.epoch)) stockSeqs.set(l.epoch, []);
         stockSeqs.get(l.epoch).push(l);
     }
