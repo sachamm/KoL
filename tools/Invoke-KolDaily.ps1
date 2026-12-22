@@ -440,12 +440,17 @@ try {
         $relaunchOk = $true
         try { Stop-Mafia } catch { $relaunchOk = $false; Write-Log "No relaunch: $_" 'ERROR' }
         if ($relaunchOk) {
-          $attempt = Invoke-DailyAttempt 'relaunch'
-          # A relaunch that hangs or fails at login alerts and is not retried again.
-          if (-not $attempt.LoggedIn) { $status.relaunchHungAtLogin = $true; Write-Log 'The relaunch did not get past login; it is not retried again.' 'ERROR' }
-          $recovered = (Get-KolDailyDayResult $attempt.R.Text) -eq 'COMPLETE'
-          foreach ($f in $first.Findings) { Write-Log "First attempt: $f" $(if ($recovered) { 'WARN' } else { 'ERROR' }) }
-        } else { foreach ($f in $first.Findings) { $status.errors += $f } }
+          $relaunched = $null
+          try { $relaunched = Invoke-DailyAttempt 'relaunch' }
+          catch { Write-Log "Relaunch failed to start: $_" 'ERROR' }
+          if ($null -ne $relaunched) {
+            $attempt = $relaunched
+            # A relaunch that hangs or fails at login alerts and is not retried again.
+            if (-not $attempt.LoggedIn) { $status.relaunchHungAtLogin = $true; Write-Log 'The relaunch did not get past login; it is not retried again.' 'ERROR' }
+            $recovered = (Get-KolDailyDayResult $attempt.R.Text) -ceq 'COMPLETE'
+            foreach ($f in $first.Findings) { Write-Log "First attempt: $f" $(if ($recovered) { 'WARN' } else { 'ERROR' }) }
+          }
+        }
       } elseif ($decision.Reason) {
         $status.relaunchSkipped = $decision.Why
         Write-Log "No relaunch after '$($decision.Reason)': $($decision.Why)." 'WARN'
@@ -487,7 +492,7 @@ finally {
    catch { Write-Log "Could not restore automatic-login settings: $_" 'ERROR' }
   }
   $status.finished = (Get-Date).ToString('o')
-  if (-not $NoLogin -and $Mode -eq 'Run' -and $r.Text -notmatch '(?m)^>?\s*SMM_DAILY_RESULT COMPLETE\s*$') {
+  if (-not $NoLogin -and $Mode -eq 'Run' -and $r.Text -cnotmatch '(?m)^>?\s*SMM_DAILY_RESULT COMPLETE\s*$') {
     Write-Log 'smmdaily did not confirm a complete day; inspect the journal for failed, blocked or unfinished tasks.' 'ERROR'
   }
   if ($sourceBefore -and -not $NoLogin) {

@@ -59,6 +59,7 @@ $invalid = @(
  @{why='only echoed result';text=($start+"`nash print(`"SMM_DAILY_RESULT COMPLETE`" );`n"+$end)},
  @{why='complete outside boundaries';text=($complete+"`n"+$start+"`n"+$end)},
  @{why='duplicate result';text=($start+"`n"+$complete+"`n"+$complete+"`n"+$end)},
+ @{why='lowercase complete';text=($start+"`nSMM_DAILY_RESULT complete`n"+$end)},
  @{why='wrong run ID';text=($text.Replace($id,('f'*32)))}
 )
 foreach ($case in $invalid) { Assert-Evidence (-not (Get-KolDailyRunEvidence $case.text $id $before $before 'Run' $true).candidateForLiveReview) $case.why }

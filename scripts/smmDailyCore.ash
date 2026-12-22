@@ -671,7 +671,12 @@ boolean smmDCommandResult(string command, boolean ok) {
  if (!ok) smmDTaskProblem = "command failed: " + command;
  return ok;
 }
-boolean smmDCommand(string command) { return smmDCommandResult(command, cli_execute(command)); }
+string smmDTestCommandHook;   // tests only: boolean fn(string command)
+boolean smmDCommand(string command) {
+	if (smmDTestMode && smmDTestCommandHook != "")
+		return smmDCommandResult(command, call boolean smmDTestCommandHook(command));
+	return smmDCommandResult(command, cli_execute(command));
+}
 
 string smmDStopRun;           // a task sets this to end the run after itself
 string smmDHookBeforeTask;    // void fn(string id): set by the gate (MP floor)
@@ -690,15 +695,20 @@ boolean smmDInEncounter() {
 // Plan 1.5 (#391): never leave the account in a choice smmdaily knows how to
 // walk away from. 1328 is the Neverending Party's Basement Urges (#381), left by
 // the lowest option offered; 1646-1659 are the Crimbo 2026 labyrinth's points of
-// interest, left by the option that reads like leaving. Any other choice, and
-// every fight, still stops the run for Sacha.
+// interest, left only by an anchored allowlist of verified exit labels (never an
+// unanchored "leave" that could match "Leave an offering", #409 P2). Any other
+// choice, and every fight, still stops the run for Sacha.
 boolean smmDSafeExitChoice(int choice) { return choice == 1328 || (choice >= 1646 && choice <= 1659); }
+boolean smmDSafeExitLabel(string text) {
+	string clean = create_matcher("^\\s+|\\s+$", text).replace_all("");
+	return create_matcher("(?i)^(leave|leave it alone|leave them alone|leave the (vein|pile|gems|shrine|altar|room|area) alone|walk away|back away|back away slowly|go back|never ?mind|cancel)[.!]?$", clean).find();
+}
 int smmDSafeExitOption(int choice, string [int] options) {
 	if (!smmDSafeExitChoice(choice)) return -1;
 	int pick = -1;
 	foreach option, text in options {
 		if (option <= 0) continue;
-		boolean leaves = choice == 1328 || create_matcher("(?i)\\b(leave|walk away|go back|back away|never ?mind|cancel)\\b", text).find();
+		boolean leaves = choice == 1328 || smmDSafeExitLabel(text);
 		if (leaves && (pick < 0 || option < pick)) pick = option;
 	}
 	return pick;

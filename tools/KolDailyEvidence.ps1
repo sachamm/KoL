@@ -70,7 +70,7 @@ function Get-KolDailyRunEvidence {
    $point = [pscustomobject]@{line=$index;epoch=$Matches[2];turns=[long]$Matches[3];adventures=[long]$Matches[4];meat=[long]$Matches[5];mp=[long]$Matches[6]}
    if ($Matches[1] -eq 'START') { $starts += $point } else { $ends += $point }
   }
-  if ($clean -eq 'SMM_DAILY_RESULT COMPLETE') { $complete += $index }
+  if ($clean -ceq 'SMM_DAILY_RESULT COMPLETE') { $complete += $index }
   if ($clean -match '^SMM_DAILY_RESULT INCOMPLETE(?:\s|:|$)') { $incomplete += $index }
   if ($clean -eq 'DAILY-RUNNER: second pass') { $secondPass += $index }
   $index++

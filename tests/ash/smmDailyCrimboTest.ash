@@ -158,6 +158,42 @@ void testZeroNeedIntegrated() {
 	}
 }
 
+string [int] fxDietCmds;
+string [int] fxDietReplies;
+boolean fxDietFinishMode;
+boolean fxDietCommandHook(string command) {
+	int idx = count(fxDietCmds);
+	fxDietCmds[idx] = command;
+	string tok = smmDGet(fxDietFinishMode ? "_smm.diet.finishToken" : "_smm.diet.runToken");
+	smmDSet(fxDietFinishMode ? "_smm.diet.finishStatus" : "_smm.diet.runStatus", tok + "|" + ((fxDietReplies contains idx) ? fxDietReplies[idx] : "ok"));
+	return true;
+}
+void runDietFallbackCase(boolean finish, string secondReply, string wantProblem, string label) {
+	clear(fxDietCmds); clear(fxDietReplies);
+	fxDietFinishMode = finish;
+	fxDietReplies[0] = "failed:grid_no_valid_candidate"; fxDietReplies[1] = secondReply;
+	smmDTaskProblem = ""; smmDStopRun = "";
+	if (finish) smmDTDietFinish(); else smmDTDietRunEarly("diet", "execute fillBase");
+	check(count(fxDietCmds) == 2 && contains_text(fxDietCmds[0], "curve=") && contains_text(fxDietCmds[0], "budget=")
+		&& !contains_text(fxDietCmds[1], "curve=") && contains_text(fxDietCmds[1], "budget="),
+		label + ": one retry drops curve= and keeps budget= (n=" + count(fxDietCmds) + ")");
+	check(smmDTaskProblem == wantProblem, label + ": problem '" + smmDTaskProblem + "' == '" + wantProblem + "'");
+}
+void testDietGridFallbackExecuted() {
+	boolean savedTest = smmDTestMode; string savedHook = smmDTestCommandHook; boolean savedActive = smmDTTestActiveDietDay; string savedValArgs = smmDTTestDietValArgs;
+	try {
+		smmDTestMode = true; smmDTestCommandHook = "fxDietCommandHook";
+		smmDTTestActiveDietDay = true; smmDTTestDietValArgs = " curve=1:5000";
+		runDietFallbackCase(false, "ok", "", "early diet fallback ok");
+		runDietFallbackCase(false, "failed:over_budget", "diet failed (over_budget)", "early diet fallback failure");
+		runDietFallbackCase(true, "ok", smmDTOverdrunk() ? "" : "diet.finish reported ok without overdrinking", "diet.finish fallback ok");
+		runDietFallbackCase(true, "failed:over_budget", "diet.finish failed (over_budget)", "diet.finish fallback failure");
+	} finally {
+		smmDTestMode = savedTest; smmDTestCommandHook = savedHook; smmDTTestActiveDietDay = savedActive; smmDTTestDietValArgs = savedValArgs;
+		smmDTaskProblem = ""; smmDStopRun = "";
+	}
+}
+
 void main() {
 	// chicken vapor: 5 adventures at 4,500 are worth 22,500
 	float [string] costs;
@@ -1170,6 +1206,7 @@ void main() {
 	check(!smmDTDietGridFallbackFrom("failed:grid_no_valid_candidate", "ash diet.ash execute"), "no curve: nothing to fall back from (no loop)");
 	check(!smmDTDietGridFallbackFrom("failed:over_budget", "ash diet.ash execute curve=1:5000"), "another failure is not retried");
 	check(!smmDTDietGridFallbackFrom("ok", "ash diet.ash execute curve=1:5000"), "success is not retried");
+	testDietGridFallbackExecuted();
 
 	// One deferred-vapor reader (plan 5.4a): the four retry paths share it
 	check(smmDCVaporDeferredEpochFrom(true, "e1") == "e1" && smmDCVaporDeferredEpochFrom(false, "e1") == "",

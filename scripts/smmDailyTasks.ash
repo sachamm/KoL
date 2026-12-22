@@ -423,13 +423,17 @@ int smmDCDietBudgetCapNow() {
 	return smmDCDietBudgetCapNow(smmDTYachtzeeReservedCost());
 }
 
+// Tests only: allow offline grid-fallback execution when r29462 lacks the labyrinth.
+boolean smmDTTestActiveDietDay = false;
+string smmDTTestDietValArgs = "";
+
 // On Halloween, when a trick-or-treat block beats the turn value, the diet
 // plans with the block's value per adventure (smmDailyHalloween.ash).
 // On active Crimbo-first days, attach Crimbo valuation args (D.1/D.2) and the
 // mandatory cumulative budget cap (D.3) across all four diet calls.
 string smmDTDietRunFor(string part, boolean crimboCurve) {
 	string args = part + smmDHDietArgs();
-	if (smmDCLActiveDietDay()) {
+	if (smmDCLActiveDietDay() || (smmDTestMode && smmDTTestActiveDietDay)) {
 		int hallowPerAdv = (isHalloween() && smmDHDayOn() && smmDHReady() == "")
 			? smmDTDietHallowPerAdvFrom(true, "", smmDHBlockValue(), smmDCTurnValue()) : 0;
 		boolean labPending = smmDTaskPending("crimbo.labyrinth");
@@ -437,7 +441,9 @@ string smmDTDietRunFor(string part, boolean crimboCurve) {
 		int avail = usePlanStop ? my_adventures()
 			: smmDTDietAvailTurnsFrom(my_adventures(), labPending, smmDTProtectedTurnsNow(), smmDTStopPoint(get_property("_smm.diet.stopAt")));
 		int reservedOp = smmDTYachtzeeReservedCost();
-		string valArgs = crimboCurve ? smmDCDietValuationArgs(part, avail, hallowPerAdv, reservedOp) : "";
+		string valArgs = crimboCurve
+			? ((smmDTestMode && smmDTTestDietValArgs != "") ? smmDTTestDietValArgs : smmDCDietValuationArgs(part, avail, hallowPerAdv, reservedOp))
+			: "";
 		args += valArgs;
 		if (usePlanStop && contains_text(valArgs, "curve=")) args += " useplanstop=1";
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
@@ -476,18 +482,18 @@ string smmDTDietEarlyProblem(string taskName, string status) {
 }
 void smmDTDietRunEarly(string taskName, string part) {
 	string tok = smmDEpoch() + "|" + now_to_int() + "|" + taskName;
-	set_property("_smm.diet.runToken", tok); set_property("_smm.diet.runStatus", "failed:uninitialized");
+	smmDSet("_smm.diet.runToken", tok); smmDSet("_smm.diet.runStatus", "failed:uninitialized");
 	smmPricegunFlush();
 	string command = smmDTDietRun(part);
 	boolean unused = smmDCommand(command);
 	if (smmDTaskProblem != "" || smmDStopRun != "") return;
-	string status = smmDTParseDietRunStatus(get_property("_smm.diet.runStatus"), tok);
+	string status = smmDTParseDietRunStatus(smmDGet("_smm.diet.runStatus"), tok);
 	if (smmDTDietGridFallbackFrom(status, command)) {
 		smmDLog(taskName, "NOTE", "the Crimbo diet grid found no valid candidate; planning again with the single turn value and live prices (plan 1.7)");
-		set_property("_smm.diet.runStatus", "failed:uninitialized");
+		smmDSet("_smm.diet.runStatus", "failed:uninitialized");
 		unused = smmDCommand(smmDTDietRunFor(part, false));
 		if (smmDTaskProblem != "" || smmDStopRun != "") return;
-		status = smmDTParseDietRunStatus(get_property("_smm.diet.runStatus"), tok);
+		status = smmDTParseDietRunStatus(smmDGet("_smm.diet.runStatus"), tok);
 	}
 	string prob = smmDTDietEarlyProblem(taskName, status);
 	if (prob != "") smmDTaskProblem = prob;
@@ -1205,22 +1211,22 @@ void smmDTDietFinish() {
 	boolean plain = false;
 	while (true) {
 		string tok = smmDEpoch() + "|" + now_to_int() + "|" + spendDowns;
-		set_property("_smm.diet.finishToken", tok);
-		set_property("_smm.diet.finishStatus", "failed:uninitialized");
+		smmDSet("_smm.diet.finishToken", tok);
+		smmDSet("_smm.diet.finishStatus", "failed:uninitialized");
 		smmPricegunFlush();
 		string command = smmDTDietRunFor("finish pgtier=finish", !plain);
 		boolean unused = smmDCommand(command);
 		if (smmDTaskProblem != "") return;
 		if (smmDStopRun != "") return;
-		string status = smmDTParseFinishStatus(get_property("_smm.diet.finishStatus"), tok);
+		string status = smmDTParseFinishStatus(smmDGet("_smm.diet.finishStatus"), tok);
 		if (smmDTDietGridFallbackFrom(status, command)) {
 			smmDLog("diet.finish", "NOTE", "the Crimbo diet grid found no valid candidate; planning again with the single turn value and live prices (plan 1.7)");
 			plain = true;
-			set_property("_smm.diet.finishStatus", "failed:uninitialized");
+			smmDSet("_smm.diet.finishStatus", "failed:uninitialized");
 			unused = smmDCommand(smmDTDietRunFor("finish pgtier=finish", false));
 			if (smmDTaskProblem != "") return;
 			if (smmDStopRun != "") return;
-			status = smmDTParseFinishStatus(get_property("_smm.diet.finishStatus"), tok);
+			status = smmDTParseFinishStatus(smmDGet("_smm.diet.finishStatus"), tok);
 		}
 		if (status == "ok") {
 			if (smmDTOverdrunk()) {

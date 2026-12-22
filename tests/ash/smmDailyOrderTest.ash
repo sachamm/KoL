@@ -172,6 +172,12 @@ void testOpenChoice() {
 	check(smmDSafeExitChoice(1328) && smmDSafeExitChoice(1646) && smmDSafeExitChoice(1659), "1328 and 1646-1659 have safe exits");
 	check(!smmDSafeExitChoice(1645) && !smmDSafeExitChoice(1660) && !smmDSafeExitChoice(1463), "other choices have none");
 	check(smmDSafeExitOption(1652, string [int] {1: "Pick them Up", 2: "Walk away"}) == 2, "a labyrinth choice is left by its walk-away option");
+	check(smmDSafeExitOption(1652, string [int] {1: "Leave an offering", 2: "Walk away"}) == 2, "misleading lower-numbered 'Leave an offering' is skipped in favor of 'Walk away' (#409 P2)");
+	check(smmDSafeExitOption(1652, string [int] {1: "Leave the group and go alone", 2: "Walk away from the shrine and take the loot", 3: "Walk away"}) == 3, "compound action labels containing leave/walk away are skipped for the genuine exit");
+	check(smmDSafeExitOption(1647, string [int] {1: "Leave 100 Meat", 2: "Leave the vein alone"}) == 2, "'Leave the vein alone' is accepted while 'Leave 100 Meat' is rejected");
+	check(smmDSafeExitOption(1650, string [int] {1: "Leave an offering", 2: "Cancel the ritual"}) == -1, "action labels containing leave/cancel without a verified exit label have no safe exit");
+	foreach label in $strings[Leave, Leave., Leave it alone, Leave them alone, Leave the vein alone, Walk away, Back away, Back away slowly, Go back, Never mind, Nevermind, Cancel]
+		check(smmDSafeExitOption(1652, string [int] {1: label}) == 1, "verified exit label accepted: " + label);
 	check(smmDSafeExitOption(1650, string [int] {1: "Fight the thing"}) == -1, "a labyrinth choice with no leaving option has no safe exit");
 	check(smmDSafeExitOption(1328, string [int] {4: "lights", 2: "speakers", 3: "x"}) == 2, "Basement Urges is left by the lowest offered option");
 	check(smmDSafeExitOption(1234, string [int] {1: "Leave"}) == -1, "an unknown choice is never left, even by a Leave option");

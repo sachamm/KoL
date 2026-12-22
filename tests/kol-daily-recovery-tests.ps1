@@ -224,13 +224,15 @@ function Write-Log([string] $msg, [string] $level = 'INFO') {
  $script:logged += "[$level] $msg"
  if ($level -eq 'ERROR') { $script:status.errors += $msg } elseif ($level -eq 'WARN') { $script:status.warnings += $msg }
 }
-function Stop-Mafia { $script:stops++ }
+$script:stopThrows = $false
+function Stop-Mafia { $script:stops++; if ($script:stopThrows) { throw 'an unidentifiable Mafia process is running' } }
 $loginLine = 'DAILY-RUNNER: logged in as Tquilla, day 2026-12-21, rollover in 300 min'
 $startLine = "SMM_DAILY_BOUNDARY $runId START 20261221:5:123 100 10 5000 2000"
 $endLine = "SMM_DAILY_BOUNDARY $runId END 20261221:5:123 105 5 5500 1900"
 function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMinutes, [string] $timeoutLevel = 'ERROR') {
  $script:launches += "$name/$timeoutLevel"
  $outcome = $script:outcomes[$name]
+ if ($outcome -eq 'throw') { throw 'Start-Process failed: java executable unavailable' }
  if ($outcome -eq 'hang') {
   # As the real one: the stop is logged at the caller's level.
   Write-Log "KoLmafia CLI ($name) silent for 20 minutes; stopping it." $timeoutLevel
@@ -258,10 +260,26 @@ try {
  $run = @(Invoke-DailyRun) | Select-Object -Last 1
  Assert-Recovery (@($run.All).Count -eq 2 -and ($status.errors -join "`n") -match 'First attempt|silent for 20 minutes') 'An unrecovered relaunch keeps the first attempt''s findings as errors'
  # No relaunch: one attempt, kept once.
- $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0; $script:stopThrows = $false
  $script:outcomes = @{ run = 'complete' }
  $run = @(Invoke-DailyRun) | Select-Object -Last 1
  Assert-Recovery (@($run.All).Count -eq 1 -and $script:stops -eq 0 -and -not $status.relaunch) 'A completed day is one attempt, no relaunch'
+ # Relaunch fails to start (throws): first attempt and its boundaries/findings are retained (#409 P2).
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0; $script:stopThrows = $false
+ $script:outcomes = @{ run = 'hang'; relaunch = 'throw' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ foreach ($f in $run.Final.Findings) { $status.errors += $f }
+ Assert-Recovery (@($run.All).Count -eq 1 -and $run.Final.R.TimedOut -and $run.Final.R.Text.Contains($startLine)) 'A relaunch launch exception retains the first attempt and its boundaries'
+ Assert-Recovery (($status.errors -join "`n") -match 'Relaunch failed to start: Start-Process failed') 'The launch exception is recorded as an error'
+ Assert-Recovery ($status.errors.Count -eq (1 + @($run.Final.Findings).Count)) "First attempt findings are recorded once alongside the launch exception (got $($status.errors.Count))"
+ # Failed Stop-Mafia before relaunch: first attempt is retained and its findings are not duplicated (#409 P3).
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0; $script:stopThrows = $true
+ $script:outcomes = @{ run = 'hang'; relaunch = 'complete' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ foreach ($f in $run.Final.Findings) { $status.errors += $f }
+ $script:stopThrows = $false
+ Assert-Recovery (@($run.All).Count -eq 1 -and ($script:launches -join ',') -eq 'run/WARN') 'A failed Stop-Mafia prevents launching a second KoLmafia'
+ Assert-Recovery ($status.errors.Count -eq (1 + @($run.Final.Findings).Count)) "Failed Stop-Mafia does not duplicate the first attempt's findings (got $($status.errors.Count), expected $(1 + @($run.Final.Findings).Count))"
 } finally { Remove-Item -Recurse -Force $fxDir -ErrorAction SilentlyContinue }
 
 # --- the runner's wiring (structure only) -------------------------------------------------
