@@ -28,6 +28,12 @@ void main() {
 	string prevTier = smmPricegunSetContext("cacheonly");
 	boolean prevMuseum = smmMuseumSetCacheOnly(true);
 	boolean prevReadOnly = smmDSetReadOnly(true);
+	boolean prevSpendReadOnly = smmSpendSetReadOnly(true);
+	boolean savedOpTestMode = smmSpendOperatingTestMode;
+	int savedOpPlayer = smmSpendOperatingTestPlayer;
+	boolean savedOpHasLog = smmSpendOperatingTestHasLog;
+	string savedOpLog = smmSpendOperatingTestLog;
+	boolean savedOpVerified = smmSpendOperatingVerified;
 	try {
 		item uncachedA = $item[seal tooth];
 		item uncachedB = $item[helmet turtle];
@@ -43,16 +49,38 @@ void main() {
 				+ " cachedA=" + (smmMuseumGoals contains uncachedA) + " cachedB=" + (smmMuseumGoals contains uncachedB)
 				+ " owned=" + costs["owned"] + " rubies=" + costs["rubies"], "red");
 		}
+		// Exercise read-only spending budget preview with an unbooked purchase log (#408 P2)
+		clear(smmSpendOperatingTestProperties);
+		smmSpendOperatingTestMode = true;
+		smmSpendOperatingTestPlayer = 123;
+		smmSpendOperatingTestHasLog = true;
+		smmSpendOperatingTestLog = "buy 1 seal tooth for 500 each from 99 on 20261222\n";
+		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000";
+		smmSpendOperatingVerified = false;
+		int roBudget = smmSpendBudget();
+		if (roBudget < 0 || smmSpendOperatingVerified || (smmSpendOperatingTestProperties contains kSmmSpendOperatingKey)
+				|| (smmSpendOperatingTestProperties contains kSmmSpendGarboKey)) {
+			museumOk = false;
+			print("SPEND READONLY FAILED: budget=" + roBudget + " verified=" + smmSpendOperatingVerified, "red");
+		}
 		if (smmDDecStorePlan(5, 2, false, 1000, 1000) != "nothing (unmanaged shop listing)"
 				|| smmDDecStorePlan(5, 2, true, 1000, 1000) != "5 at 1000"
 				|| smmDDecStorePlan(5, 0, false, 1000, 1000) != "5 at 1000"
 				|| !smmDReadOnly
+				|| !smmSpendReadOnly
 				|| smmDailyGingerbreadShouldFetch("", smmDReadOnly, "20261222:1:123")
 				|| !smmDailyGingerbreadShouldFetch("", false, "20261222:1:123")) {
 			museumOk = false;
 			print("STORE PREVIEW / READONLY FAILED", "red");
 		}
 	} finally {
+		smmSpendOperatingTestMode = savedOpTestMode;
+		smmSpendOperatingTestPlayer = savedOpPlayer;
+		smmSpendOperatingTestHasLog = savedOpHasLog;
+		smmSpendOperatingTestLog = savedOpLog;
+		smmSpendOperatingVerified = savedOpVerified;
+		clear(smmSpendOperatingTestProperties);
+		smmSpendSetReadOnly(prevSpendReadOnly);
 		smmDSetReadOnly(prevReadOnly);
 		smmMuseumSetCacheOnly(prevMuseum);
 		smmPricegunSetContext(prevTier);

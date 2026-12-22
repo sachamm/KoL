@@ -189,6 +189,12 @@ void smmSpendSetOperatingProperty(string key, string value) {
 // across an incremental byte offset.
 int smmSpendOperatingMeat = -1;
 string smmSpendOperatingStart;
+boolean smmSpendReadOnly; // set by 'smmdaily decisions' so budget previews never mutate _smm.spend.* prefs
+boolean smmSpendSetReadOnly(boolean on) {
+ boolean prev = smmSpendReadOnly;
+ smmSpendReadOnly = on;
+ return prev;
+}
 void smmSpendRefreshOperating() {
  // Purchases change Meat, so unchanged Meat (and an unchanged day start)
  // means no new purchase lines to book. Store sales not yet withdrawn change
@@ -240,6 +246,28 @@ int smmSpendEffectiveOperating() {
 // Refresh immediately before every allowance decision, including the buying
 // inside good_night. Purchase requests conservatively overbook partial fills.
 int smmSpendBudget() {
+ if (smmSpendReadOnly) {
+  string start = smmSpendOperatingProperty(kSmmSpendStartKey);
+  int player = smmSpendOperatingTestMode ? smmSpendOperatingTestPlayer : my_id().to_int();
+  if (start == "" || player <= 0) return 0;
+  string [int] logs;
+  if (smmSpendOperatingTestMode) {
+   if (smmSpendOperatingTestHasLog) logs[0] = smmSpendOperatingTestLog;
+  } else logs = smmSpendSessionLogs();
+  if (count(logs) == 0) return 0;
+  SmmDPurchaseBooking booked = smmDBookPurchaseLog(
+   logs[0],
+   smmSpendLoggedSpentFrom(smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(), smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int()),
+   smmSpendOperatingProperty("_smm.diet.bought").to_int(),
+   smmSpendOperatingProperty(kSmmSpendGarboKey).to_int(),
+   smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int(),
+   smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int(),
+   false,
+   smmSpendOperatingProperty(kSmmSpendOpenGarboCommittedKey)
+  );
+  int effOp = max(0, booked.operating) + max(max(0, booked.openGarbo), max(0, booked.garboPending));
+  return min(smmSpendAllowance(smmSpendNet(), smmSpendSpent(), effOp, smmSpendDietPurchases(), smmSpendFraction()), my_meat());
+ }
  smmSpendRefreshOperating();
  if (!smmSpendOperatingVerified) return 0;
 	return min(smmSpendAllowance(smmSpendNet(), smmSpendSpent(), smmSpendEffectiveOperating(), smmSpendDietPurchases(), smmSpendFraction()), my_meat());

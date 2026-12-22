@@ -229,8 +229,10 @@ void smmDDecisions() {
 	string prevTier = smmPricegunSetContext("cacheonly");
 	boolean prevMuseum = smmMuseumSetCacheOnly(true);
 	boolean prevReadOnly = smmDSetReadOnly(true);
+	boolean prevSpendReadOnly = smmSpendSetReadOnly(true);
 	try { smmDDecisionsBody(); }
 	finally {
+		smmSpendSetReadOnly(prevSpendReadOnly);
 		smmDSetReadOnly(prevReadOnly);
 		smmMuseumSetCacheOnly(prevMuseum);
 		smmPricegunSetContext(prevTier);
