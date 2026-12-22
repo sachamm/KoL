@@ -651,6 +651,11 @@ void smmDCLNoteShortSeen(string pos, string elem, float yield, int need) {
 	smmDCSNoteShortFrom(seen, pos, elem, smmGameDate(), round(yield), need);
 	smmDCLSaveUnknownSeen(seen);
 }
+void smmDCLNoteShortSeen(string pos, string elem, float yield, int need, int haveAt, int capAt) {
+	SmmDCSUnknownSeen [string] seen = smmDCLUnknownSeenNow();
+	smmDCSNoteShortFrom(seen, pos, elem, smmGameDate(), round(yield), need, haveAt, capAt);
+	smmDCLSaveUnknownSeen(seen);
+}
 void smmDCLForgetUnknownSeen(string pos) {
 	SmmDCSUnknownSeen [string] seen = smmDCLUnknownSeenNow();
 	if (!(seen contains pos)) return;
@@ -1056,7 +1061,7 @@ float [int] smmDCLVeinValuesNow(string [int] veins, SmmDCLPile [int] piles, bool
 	// under the split, O may fall below the turn value (a pile can beat the
 	// Dinsey ticket): every pile worth taking brings its copies first, so a
 	// vein never counts the same Museum copy as a pile (cautious for veins)
-	float floor = smmDCLSplitOn() ? min(smmDCEffectiveTurnValue().to_float(), smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue"))) : smmDCEffectiveTurnValue();
+	float floor = smmDCLSplitOn() ? smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue")) : smmDCEffectiveTurnValue();
 	boolean giant = false;
 	foreach i, p in piles {
 		if (!(need contains p.element) || p.value < floor) continue;
@@ -2473,10 +2478,12 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 		if (!pile.giant) smmDCLForgetUnknownSeen(pile.pos);
 	} else if (outcome == "resistance_short") {
 		// Positively establishing resistance_short supersedes any exhausted unknown
-		// record; the known need is kept, so later days defer it (#392 2.1).
+		// record; the known need and resistance baseline are kept so later days
+		// defer it until resistance or capability can meet it (#392 2.1).
 		smmDCLClearUnknown(pile.pos);
-		if (!pile.giant) smmDCLNoteShortSeen(pile.pos, pile.element, pile.gems > 0 ? pile.gems : smmDCLPileGems(pile.pos, pile.distance), need);
-		smmDCLDeferPos(pile.pos, smmDCLFormatResDefer(pile.element, need, have.to_int(), smmDCLResCapabilityScore(pile.element)));
+		int capNow = smmDCLResCapabilityScore(pile.element);
+		if (!pile.giant) smmDCLNoteShortSeen(pile.pos, pile.element, pile.gems > 0 ? pile.gems : smmDCLPileGems(pile.pos, pile.distance), need, have.to_int(), capNow);
+		smmDCLDeferPos(pile.pos, smmDCLFormatResDefer(pile.element, need, have.to_int(), capNow));
 	} else {
 		smmDCLMarkUnknown(pile.pos, smmDCLMapRevNow(), 0);
 		if (!pile.giant && outcome == "unknown") smmDCLNoteUnknownSeen(pile.pos, pile.element, pile.gems > 0 ? pile.gems : smmDCLPileGems(pile.pos, pile.distance));
@@ -2738,41 +2745,111 @@ string [int] smmDCLPotionDuePositions(string elem) {
 	return out;
 }
 
+// True when the live map still has an unspent pile of elem at pos.
+boolean smmDCLRowMatchesPile(SmmDCLMapRow [string] rows, string pos, string elem) {
+	return elem != "" && (rows contains pos) && !rows[pos].spent && rows[pos].poiKey == "trial" && smmDCLPileElement(rows[pos].poiTitle) == elem;
+}
+
+// Deferral reason to restore for a persistent short record, or "" when the
+// character's resistance or capability already satisfies its requirement.
+string smmDCLShortRestoreReasonFrom(string elem, string status, int haveNow, int capNow) {
+	int need = smmDCSSeenShortNeedFrom(status);
+	if (need <= 0 || elem == "" || haveNow >= need) return "";
+	if (smmDCSSeenShortHasBaseFrom(status)) {
+		string reason = smmDCLFormatResDefer(elem, need, smmDCSSeenShortHaveFrom(status), smmDCSSeenShortCapFrom(status));
+		return smmDCLDeferredStillActive(reason, haveNow, capNow, 0, 0) ? reason : "";
+	}
+	return smmDCLFormatResDefer(elem, need, haveNow, capNow);
+}
+
 // Mark the element's remaining unknowns resistance_short (need = yield / 2,
-// at most 51) after a confirming test, and defer them for today.
+// at most 51) after a confirming test, and defer them for today. Validates
+// live rows first and discards stale entries.
 void smmDCLApplyPotionConfirm(string elem) {
+	if (!smmDCLHasLiveMap()) return;
+	SmmDCLMapRow [string] rows = smmDCLMapRows();
 	SmmDCSUnknownSeen [string] seen = smmDCLUnknownSeenNow();
 	string [string] batch;
+	string [int] stale;
 	int have = numeric_modifier(elem + " Resistance").to_int();
 	int cap = smmDCLResCapabilityScore(elem);
+	item pot = smmDCItem(smmDCSResistPotion(elem));
+	effect eff = pot == $item[none] ? $effect[none] : effect_modifier(pot, "Effect");
+	int potBonus = (eff != $effect[none] && have_effect(eff) > 0) ? 9 : 0;
+	int baseHave = max(0, have - potBonus);
+	int baseCap = max(0, cap - potBonus);
 	foreach pos, e in seen {
 		if (e.element != elem || e.status != "") continue;
+		if (!smmDCLRowMatchesPile(rows, pos, elem)) { stale[count(stale)] = pos; continue; }
 		int need = smmDCSShortNeedFrom(e.yield);
-		seen[pos].status = "short:" + need;
-		batch[pos] = smmDCLFormatResDefer(elem, need, have, cap);
+		seen[pos].status = smmDCSFormatShortStatusFrom(need, baseHave, baseCap);
+		if (baseHave < need) batch[pos] = smmDCLFormatResDefer(elem, need, baseHave, baseCap);
 	}
+	foreach i, pos in stale remove seen[pos];
 	smmDCLSaveUnknownSeen(seen);
 	smmDCLDeferBatch(batch);
 }
 
 // Positions a confirming test marked short stay deferred on later days until
 // the outfit's resistance can reach their need (smmDCLDeferredStillActive).
+// Stale coordinates whose live map row is gone, spent, or a different element
+// are discarded before applying deferrals.
 void smmDCLDeferSeenShortNow() {
+	if (!smmDCLHasLiveMap()) return;
+	SmmDCLMapRow [string] rows = smmDCLMapRows();
 	SmmDCSUnknownSeen [string] seen = smmDCLUnknownSeenNow();
 	string [string] deferred = smmDCLDeferredMap();
 	string [string] batch;
+	string [int] stale;
 	int [string] haves;
 	int [string] caps;
 	foreach pos, e in seen {
 		int need = smmDCSSeenShortNeedFrom(e.status);
-		if (need <= 0 || (deferred contains pos) || e.element == "") continue;
+		if (need <= 0 || e.element == "") continue;
+		if (!smmDCLRowMatchesPile(rows, pos, e.element)) { stale[count(stale)] = pos; continue; }
+		if (deferred contains pos) continue;
 		if (!(haves contains e.element)) {
 			haves[e.element] = numeric_modifier(e.element + " Resistance").to_int();
 			caps[e.element] = smmDCLResCapabilityScore(e.element);
 		}
-		batch[pos] = smmDCLFormatResDefer(e.element, need, haves[e.element], caps[e.element]);
+		string reason = smmDCLShortRestoreReasonFrom(e.element, e.status, haves[e.element], caps[e.element]);
+		if (reason != "") batch[pos] = reason;
+	}
+	if (count(stale) > 0) {
+		foreach i, pos in stale remove seen[pos];
+		smmDCLSaveUnknownSeen(seen);
 	}
 	smmDCLDeferBatch(batch);
+}
+
+void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFloor);
+
+// Remaining ranked non-pile action values (veins and rooms >= floor, capped at
+// otherBudget), used to ensure potion revisits never displace higher-value
+// actions selected by the split.
+float [int] smmDCLRemainingOtherValuesNow(boolean bounded, int stopAt, float floor) {
+	int otherCap = smmDCLActiveOtherBudget(bounded, stopAt);
+	float [int] out;
+	if (otherCap <= 0) return out;
+	float [int] all;
+	if (smmDCLHasLiveMap()) {
+		SmmDCLPile [int] noPilesLeft;
+		float [int] vv = smmDCLVeinValuesNow(smmDCLExecutableVeins(), noPilesLeft, false);
+		foreach i, v in vv if (v >= floor) all[count(all)] = v;
+	}
+	float [int] rv;
+	int [int] rc;
+	smmDCLRoomValuesNow(rv, rc, floor);
+	foreach i, v in rv {
+		int c = min(otherCap, (rc contains i) ? max(0, rc[i]) : 0);
+		for (int j = 0; j < c; j++) all[count(all)] = v;
+	}
+	float [int] sorted = smmDCSSortedDesc(all);
+	foreach i, v in sorted {
+		if (count(out) >= otherCap) break;
+		out[count(out)] = v;
+	}
+	return out;
 }
 
 // The day's verdict from the revisits so far (this run's and an earlier
@@ -2805,20 +2882,21 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		if (status != "" && !resumed) continue;
 		int [int] progress = smmDCSPotionProgressFrom(status); // a resumed test keeps its counts
 		SmmDCSPotionTry [string] triedBefore = smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey), epoch, elem);
-		string [int] due;
+		string [int] rawDue;
 		float [string] dueValue;
 		SmmDCLMapRow [string] dueRows = smmDCLMapRows();
 		float dueAsk = smmDCLGemAskNow(elem, false);
+		float splitFloor = smmDCLFloorNow();
 		foreach j, pos in smmDCLPotionDuePositions(elem) {
 			if (triedBefore contains pos) continue; // revisited by an earlier run today
 			float v = (dueRows contains pos) ? smmDCLPileGems(pos, dueRows[pos].distance) * dueAsk : 0.0;
-			if (smmDCLSplitOn() && v < smmDCLFloorNow()) continue; // under the split a revisit takes a turn only at a pile worth O
-			due[count(due)] = pos;
+			if (smmDCLSplitOn() && v < splitFloor) continue; // under the split a revisit takes a turn only at a pile worth O
+			rawDue[count(rawDue)] = pos;
 			dueValue[pos] = v;
 		}
 		item potion = smmDCItem(smmDCSResistPotion(elem));
 		effect eff = potion == $item[none] ? $effect[none] : effect_modifier(potion, "Effect");
-		if (resumed && (count(due) == 0 || progress[0] >= 3 || eff == $effect[none] || have_effect(eff) <= 0)) {
+		if (resumed && (count(rawDue) == 0 || progress[0] >= 3 || eff == $effect[none] || have_effect(eff) <= 0)) {
 			// an earlier run today started it: finish on its evidence, never a second potion
 			if (progress[0] > 0) smmDCLPotionFinish(task, elem, potion.to_string(), progress[0], progress[1], progress[2], "resumed");
 			else {
@@ -2827,13 +2905,41 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			}
 			continue;
 		}
-		if (count(due) == 0) continue;
-		if (smmDCLActiveStepBudget(bounded, stopAt) <= 0) return true;
+		if (count(rawDue) == 0) continue;
+		int stepBudget = smmDCLActiveStepBudget(bounded, stopAt);
+		if (stepBudget <= 0) {
+			if (resumed && progress[1] > 0) {
+				smmDCLPotionFinish(task, elem, potion.to_string(), progress[0], progress[1], progress[2], "resumed");
+				continue;
+			}
+			return true;
+		}
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return true;
+		int tieLimit = smmDCLTieLimitNow();
+		int tieFloor = smmDCLFloorIntNow();
+		string [int] due;
+		if (smmDCLSplitOn()) {
+			float [int] candVals;
+			foreach j, pos in rawDue candVals[j] = dueValue[pos];
+			float [int] otherVals = smmDCLRemainingOtherValuesNow(bounded, stopAt, splitFloor);
+			int admit = smmDCSPotionAdmitCountFrom(candVals, otherVals, max(0, 3 - progress[0]), stepBudget, tieFloor, tieLimit, smmDCLTiesUsedNow());
+			for (int j = 0; j < admit && j < count(rawDue); j++) due[count(due)] = rawDue[j];
+		} else {
+			int lim = max(0, 3 - progress[0]);
+			for (int j = 0; j < lim && j < count(rawDue); j++) due[count(due)] = rawDue[j];
+		}
+		if (count(due) == 0) {
+			if (resumed) {
+				if (progress[0] > 0) smmDCLPotionFinish(task, elem, potion.to_string(), progress[0], progress[1], progress[2], "resumed");
+				else smmDCLMarkPotionTest(elem, "interrupted");
+			}
+			continue;
+		}
 		if (potion == $item[none]) { smmDCLMarkPotionTest(elem, "nopotion"); continue; }
 		if (!resumed) smmDCLMarkPotionTest(elem, "started:0:0:0"); // before the first irreversible step
 		if (eff == $effect[none] || have_effect(eff) <= 0) {
-			if (item_amount(potion) <= 0) {
+			boolean hasSpare = item_amount(potion) > 0 && smmMuseumSpareCopies(potion) > 0;
+			if (!hasSpare) {
 				int spent = max(0, smmDGet(kSmmDCLResistSpentKey).to_int());
 				int price = mall_price(potion);
 				if (!smmDCSPotionAffordableFrom(price, spent, smmDSettingInt("crimboResistBoostCap"))) {
@@ -2867,9 +2973,8 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		int revisits = progress[0];
 		int collected = progress[1];
 		int bestHave = progress[2];
+		int triedNow = 0;
 		buffer haves;
-		int tieLimit = smmDCLTieLimitNow();
-		int tieFloor = smmDCLFloorIntNow();
 		foreach j, pos in due {
 			if (revisits >= 3 || smmDCLActiveStepBudget(bounded, stopAt) <= 0) break;
 			boolean atTie = tieLimit >= 0 && dueValue[pos] < tieFloor + 1.0; // the split's cutoff turns, as the pile loop counts them
@@ -2893,6 +2998,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			string out = smmDCLPickPileOutcome(pile, hpFloor);
 			if (atTie && my_turncount() > turnsBeforeRevisit) smmDCLNoteTieTurn();
 			revisits += 1;
+			triedNow += 1;
 			if (out == "collected") collected += 1;
 			smmDSet(kSmmDCLPotionTriedKey, smmDCSPotionTriedAddFrom(smmDGet(kSmmDCLPotionTriedKey), epoch, elem, pos, have, out));
 			smmDCLMarkPotionTest(elem, "started:" + revisits + ":" + collected + ":" + bestHave);
@@ -2900,8 +3006,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			if (current_round() != 0 || handling_choice()) { smmDCLStop("the potion-test pile at " + pos + " left a fight or choice open", true); return false; }
 			if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a potion-test pile left " + my_hp() + " HP", true); return false; }
 		}
-		if (revisits == 0) return true; // no budget left for a revisit: try again in a later run today
-		if (revisits < 3 && smmDCLActiveStepBudget(bounded, stopAt) <= 0) return true; // budget ran out mid-test: a later run resumes it
+		if (!smmDCSPotionShouldFinishFrom(revisits, collected, max(0, count(due) - triedNow), smmDCLActiveStepBudget(bounded, stopAt))) return true;
 		smmDCLPotionFinish(task, elem, potion.to_string(), revisits, collected, bestHave, haves.to_string());
 	}
 	return true;
@@ -3168,7 +3273,12 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			int haveAfterFp = numeric_modifier(pile.element + " Resistance").to_int();
 			if (smmDCLFeelPeacefulIncreased(castOk, haveBeforePile, haveAfterFp)) {
 				smmDCLClearDeferred(pile.pos); remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
+				int turnsBeforeRetry = my_turncount();
 				string retryOut = smmDCLPickPileOutcome(pile, hpFloor);
+				if (atTie && my_turncount() > turnsBeforeRetry) {
+					smmDCLNoteTieTurn();
+					pileTies = smmDCLTiesUsedNow();
+				}
 				if (!smmDCLCheckNoRestSpent("Feel Peaceful pile retry")) return;
 				if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
 				if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }

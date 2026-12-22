@@ -106,6 +106,17 @@ int [item] testS2UnitPrice;
 item testS2InterruptOn = $item[none];
 int [item] testS2BuyCalls;
 boolean testS2SkipPay; int testS2ExtraGain;
+int stage2SimStoreBuy(item it, int qty) {
+	testS2BuyCalls[it] += 1;
+	int canBuy = (testS2FillLimit contains it) ? min(qty, testS2FillLimit[it]) : qty;
+	if (canBuy <= 0) return 0;
+	int gain = canBuy + testS2ExtraGain;
+	smmDietStage2TestTotal[it] += gain; smmDietStage2TestInv[it] += gain; smmDietStage2TestAvail[it] += gain;
+	testCustomSpares[it.name] += gain;
+	if (it == testS2InterruptOn) { smmDietStage2TestInterrupted = true; testS2InterruptOn = $item[none]; }
+	return canBuy;
+}
+
 int stage2SimBuy(int qty, item it, int cap) {
 	testS2BuyCalls[it] += 1;
 	int unit = testS2UnitPrice contains it ? testS2UnitPrice[it] : cap;
@@ -2109,6 +2120,54 @@ void main() {
 		"the counter keeps the larger of the passed keep and what the Museum and the gem reserve protect now (an understated keep=0 spends nothing protected)");
 	smmDietParseStorePrices("1:5000:3:0", true);
 	check(smmDietStoreBuy(to_item(1), 1) == 0 && !smmDietStoreAcquire(to_item(1), 99), "no store (offline): nothing is bought, never from the mall");
+	// Terminal validation and Stage 2 fresh-credit persistence for store-funded diet rows
+	{
+		item stIt = $item[seal tooth];
+		string stEp = "20261221:1:1";
+		smmDietParseStorePrices(stIt.to_int() + ":5000:2:0", true);
+		clear(dietConsumables);
+		DietItem stDi = toy(stIt.name, 10, "food", 1, 0, 0, 5000);
+		smmDietAdd(stDi);
+		DietPlan stPlan = new DietPlan();
+		stPlan.rows[0] = toyRow(stIt.name); stPlan.rows[0].spec = dtoNewSpec(stDi); stPlan.parts[0, 3] = 2;
+		DietSettings stSet = new DietSettings();
+		smmDietStage2TestMode = true;
+		smmDietStage2TestStoreBuyFn = "stage2SimStoreBuy";
+		clear(smmDietStage2TestStoreAvail); clear(smmDietStage2TestProps); clear(smmDietStage2TestTotal);
+		clear(smmDietStage2TestInv); clear(smmDietStage2TestAvail); clear(smmDietStage2TestReserved);
+		clear(testCustomSpares); clear(testS2FillLimit); clear(testS2BuyCalls);
+		smmDietStage2TestStoreAvail[stIt] = 2;
+		smmDietStage2TestReserved[stIt] = 4; smmDietStage2TestTotal[stIt] = 4; smmDietStage2TestAvail[stIt] = 4;
+		smmDietStage2TestMeat = 0; smmDietMeatAtStart = 0; smmDietBudgetRoom = 0.0;
+		smmDietStage2TestSpLeft = 3; smmDietStage2TestSpAccess = true;
+		// Valid store-funded plan passes terminal validation even with 0 Meat, 0 budget, and no Pricegun average
+		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 0.0, true, "spareCustom", 0.0, 3, true) == "",
+			"store-funded diet row passes terminal validation on gem availability without Pricegun or Meat");
+		smmDietStage2TestStoreAvail[stIt] = 1;
+		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 0.0, true, "spareCustom", 0.0, 3, true) == "store_unavailable:" + stIt.name,
+			"store-funded diet row fails terminal validation when store gems cannot cover reqQty");
+		smmDietStage2TestStoreAvail[stIt] = 2;
+		// Stage 2 store purchase persists fresh credits and reconciles across interruption with 0 Meat spent
+		testS2FillLimit[stIt] = 2; testS2InterruptOn = stIt;
+		SmmDietStage2Result rStInt = smmDietStage2Preflight(stPlan, stSet, stEp, false, "spareCustom");
+		check(!rStInt.readyToConsume && rStInt.error == "interrupted:" + stIt.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "",
+			"interrupted Stage 2 store purchase keeps pendingBuy for reconciliation");
+		SmmDietPendingReconcile stRec = smmDietReconcilePendingBuyState(smmDietStage2TestProps[kSmmDietPendingBuyKey], stEp,
+			smmDietStage2TestTotal[stIt], smmDietStage2TestMeat, smmDietS2FreshCredit(stEp, stIt), 0, 0);
+		check(stRec.error == "" && stRec.targetCredit == 2 && stRec.targetSpent == 0 && stRec.targetBought == 0,
+			"interrupted Stage 2 store purchase reconciles fresh-copy credits with zero Meat spent");
+		// Clean Stage 2 store purchase credits fresh copies and clears pendingBuy
+		clear(smmDietStage2TestProps); clear(testCustomSpares); clear(testS2BuyCalls);
+		smmDietStage2TestTotal[stIt] = 4; smmDietStage2TestInv[stIt] = 0; smmDietStage2TestAvail[stIt] = 4;
+		testS2FillLimit[stIt] = 2; testS2InterruptOn = $item[none];
+		SmmDietStage2Result rStOk = smmDietStage2Preflight(stPlan, stSet, stEp, false, "spareCustom");
+		check(rStOk.readyToConsume && rStOk.error == "" && rStOk.recordedSpent == 0
+			&& smmDietStage2TestProps[kSmmDietPendingBuyKey] == "" && smmDietS2FreshCredit(stEp, stIt) == 2,
+			"Stage 2 store purchase persists fresh-copy credits and clears pendingBuy");
+		smmDietStage2TestStoreBuyFn = "";
+		clear(smmDietStage2TestStoreAvail);
+		smmDietStage2TestMode = false;
+	}
 	smmDietParseStorePrices("");
 	check(count(smmDietStorePrice) == 0, "no storeprice: no store rows");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");

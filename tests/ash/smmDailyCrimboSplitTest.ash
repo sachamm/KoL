@@ -8,6 +8,7 @@ int checks;
 int failures;
 void check(boolean ok, string why) { checks++; if (!ok) { failures++; print("FAIL: " + why); } }
 boolean near(float a, float b) { return a - b < 0.5 && b - a < 0.5; }
+boolean nearRate(float a, float b) { return a - b < 0.001 && b - a < 0.001; }
 
 void main() {
 	// --- Definitions: the turn split ---------------------------------------
@@ -296,9 +297,48 @@ void main() {
 	float [string] hc; hc["hot"] = 0.3; hc["cold"] = 0.0; hc["sleaze"] = 0.125;
 	string hcRaw = smmDCSFormatHaircutsFrom("e:1:1|labyrinth|4", hc);
 	float [string] hcBack = smmDCSParseHaircutsFrom(hcRaw, "e:1:1|labyrinth|4");
-	check(count(hcBack) == 3 && near(hcBack["hot"], 0.3) && near(hcBack["cold"], 0) && near(hcBack["sleaze"], 0.125),
-		"a resumed run of the same solve gets its frozen haircuts back");
+	check(count(hcBack) == 3 && nearRate(hcBack["hot"], 0.3) && nearRate(hcBack["cold"], 0.0) && nearRate(hcBack["sleaze"], 0.125),
+		"a resumed run of the same solve gets its frozen haircuts back (within 0.001)");
 	check(count(smmDCSParseHaircutsFrom(hcRaw, "e:1:1|final|9")) == 0, "a new solve does not reuse them");
+	// potion revisit admission: never displace a higher-value remaining room/vein or exceed cutoff ties
+	float [int] pCands; pCands[0] = 10000; pCands[1] = 9500;
+	float [int] pOther; pOther[0] = 50000;
+	check(smmDCSPotionAdmitCountFrom(pCands, pOther, 3, 1, 9000, 1, 0) == 0,
+		"10k potion revisit does not displace a 50k room with 1 turn left");
+	check(smmDCSPotionAdmitCountFrom(pCands, pOther, 3, 2, 9000, 1, 0) == 1,
+		"with 2 turns left, 1 revisit fits alongside the 50k room");
+	float [int] pTieCands; pTieCands[0] = 9000; pTieCands[1] = 9000;
+	float [int] pNoOther;
+	check(smmDCSPotionAdmitCountFrom(pTieCands, pNoOther, 3, 5, 9000, 1, 1) == 0,
+		"exhausted cutoff ties admit 0 cutoff revisits (no potion bought)");
+	check(smmDCSPotionAdmitCountFrom(pTieCands, pNoOther, 3, 5, 9000, 1, 0) == 1,
+		"one remaining cutoff tie admits at most one cutoff revisit");
+	// potion test completion: finish when confirmed or due positions exhausted even at 0 budget
+	check(smmDCSPotionShouldFinishFrom(1, 1, 2, 0), "confirmed revisit finishes immediately even at 0 budget");
+	check(smmDCSPotionShouldFinishFrom(1, 0, 0, 0), "exhausting the only due revisit finishes even at 0 budget");
+	check(!smmDCSPotionShouldFinishFrom(1, 0, 2, 0), "unconfirmed with due positions left and 0 budget pauses for resume");
+	check(!smmDCSPotionShouldFinishFrom(0, 0, 2, 0), "0 revisits does not finish");
+	// restored short deferrals: already-sufficient resistance and inter-day capability upgrades release the pile
+	SmmDCSUnknownSeen [string] baseSeen;
+	smmDCSNoteShortFrom(baseSeen, "4,5", "hot", "20261221", 80, 50, 40, 45);
+	check(smmDCSSeenShortNeedFrom(baseSeen["4,5"].status) == 50 && smmDCSSeenShortHasBaseFrom(baseSeen["4,5"].status)
+		&& smmDCSSeenShortHaveFrom(baseSeen["4,5"].status) == 40 && smmDCSSeenShortCapFrom(baseSeen["4,5"].status) == 45,
+		"short status preserves need and resistance baseline");
+	check(smmDCLShortRestoreReasonFrom("hot", baseSeen["4,5"].status, 51, 45) == "",
+		"already-sufficient resistance is not deferred when restoring a short record");
+	check(smmDCLShortRestoreReasonFrom("hot", baseSeen["4,5"].status, 40, 55) == "",
+		"an inter-day capability upgrade releases a restored short record");
+	check(smmDCLShortRestoreReasonFrom("hot", baseSeen["4,5"].status, 40, 45) == "res;hot;50;40;45",
+		"unchanged insufficient resistance restores the original baseline deferral");
+	check(smmDCLShortRestoreReasonFrom("hot", "short:50", 51, 51) == "",
+		"legacy short:50 record is not deferred when current resistance is already 51");
+	SmmDCLMapRow [string] liveCheckRows;
+	liveCheckRows["1,1"] = new SmmDCLMapRow(1, 1, 1, 10.0, "hot", "", "", "trial", "Pile of Hot Gems", false, false, false);
+	liveCheckRows["1,2"] = new SmmDCLMapRow(2, 1, 2, 10.0, "cold", "", "", "trial", "Pile of Cold Gems", false, false, false);
+	liveCheckRows["1,3"] = new SmmDCLMapRow(3, 1, 3, 10.0, "hot", "", "", "trial", "Pile of Hot Gems", true, false, false);
+	check(smmDCLRowMatchesPile(liveCheckRows, "1,1", "hot") && !smmDCLRowMatchesPile(liveCheckRows, "1,2", "hot")
+		&& !smmDCLRowMatchesPile(liveCheckRows, "1,3", "hot") && !smmDCLRowMatchesPile(liveCheckRows, "9,9", "hot"),
+		"live row validation accepts only an unspent pile of the recorded element");
 	string triedRaw = smmDCSPotionTriedAddFrom("", "e:1:1", "cold", "3,4", 51, "unknown");
 	triedRaw = smmDCSPotionTriedAddFrom(triedRaw, "e:1:1", "cold", "5,6", 51, "collected");
 	triedRaw = smmDCSPotionTriedAddFrom(triedRaw, "e:1:1", "hot", "7,8", 40, "resistance_short");

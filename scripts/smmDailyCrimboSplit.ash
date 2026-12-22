@@ -517,6 +517,37 @@ boolean smmDCSPotionAffordableFrom(int price, int spentToday, int dailyCap) {
 	return price > 0 && max(0, spentToday) + price <= max(0, dailyCap);
 }
 
+// How many descending candidate potion-revisit values fit in budget turns
+// without displacing any higher-or-equal remaining non-pile action (otherVals)
+// and within the split's remaining cutoff tie allowance (tieLimit - tiesUsed
+// for values < tieFloor + 1). Capped at maxRevisits (remaining of 3).
+int smmDCSPotionAdmitCountFrom(float [int] candVals, float [int] otherVals, int maxRevisits, int budget, int tieFloor, int tieLimit, int tiesUsed) {
+	int lim = min(max(0, maxRevisits), max(0, budget));
+	if (lim <= 0 || count(candVals) == 0) return 0;
+	int admit = 0;
+	int tiesPlanned = 0;
+	foreach i, v in candVals {
+		if (admit >= lim) break;
+		int betterOrEqualOther = 0;
+		foreach j, ov in otherVals if (ov >= v) betterOrEqualOther += 1;
+		if (admit + 1 + betterOrEqualOther > budget) break;
+		boolean atTie = tieLimit >= 0 && v < tieFloor + 1.0;
+		if (atTie && tiesUsed + tiesPlanned >= tieLimit) break;
+		if (atTie) tiesPlanned += 1;
+		admit += 1;
+	}
+	return admit;
+}
+
+// True when a potion test should record its verdict now rather than wait for a
+// later run today: at least one revisit occurred, and either 3 revisits are
+// done, confirmation is already established, no admitted due position remains,
+// or turn budget is still available.
+boolean smmDCSPotionShouldFinishFrom(int revisits, int collected, int remainingDue, int budgetLeft) {
+	if (revisits <= 0) return false;
+	return revisits >= 3 || collected > 0 || remainingDue <= 0 || budgetLeft > 0;
+}
+
 // ---------------------------------------------------------------------------
 // 3.1: A Demonic Store's 10-gem consumables at gem cost
 
@@ -597,9 +628,15 @@ void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen, string pos, string e
 	if (yield > 0) seen[pos].yield = yield;
 }
 
+// Format a persistent confirmed-short status, preserving the resistance
+// baseline (haveAt, capAt) when known so inter-day upgrades release the pile.
+string smmDCSFormatShortStatusFrom(int need, int haveAt, int capAt) {
+	return "short:" + min(max(1, need), kSmmDCSResistTarget) + ":" + max(0, haveAt) + ":" + max(0, capAt);
+}
+
 // A pile seen resistance_short with a known need: its record is kept, marked
-// short:<need> (so later days defer it as a confirmed-short position); no need
-// read: forgotten, as before.
+// short:<need> (or short:<need>:<haveAt>:<capAt> when the baseline is supplied)
+// so later days defer it as a confirmed-short position; no need read: forgotten.
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need) {
 	if (pos == "" || elem == "") return;
 	if (need <= 0) {
@@ -608,6 +645,15 @@ void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string ele
 	}
 	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield);
 	seen[pos].status = "short:" + min(need, 51);
+}
+void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need, int haveAt, int capAt) {
+	if (pos == "" || elem == "") return;
+	if (need <= 0) {
+		remove seen[pos];
+		return;
+	}
+	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield);
+	seen[pos].status = smmDCSFormatShortStatusFrom(need, haveAt, capAt);
 }
 
 // At most keep entries (today's excepted), dropping single-day entries from
@@ -631,9 +677,24 @@ void smmDCSPruneUnknownSeenFrom(SmmDCSUnknownSeen [string] seen, string today, i
 	}
 }
 
-// The need a confirming test records ("short:<need>"), 0 when none.
+// The need a confirming test records ("short:<need>" or
+// "short:<need>:<haveAt>:<capAt>"), 0 when none.
 int smmDCSSeenShortNeedFrom(string status) {
 	if (!status.starts_with("short:")) return 0;
-	string n = status.substring(6);
-	return is_integer(n) && length(n) < 9 ? max(0, n.to_int()) : 0;
+	string [int] f = split_string(status, ":");
+	return count(f) >= 2 && is_integer(f[1]) && length(f[1]) < 9 ? max(0, f[1].to_int()) : 0;
+}
+boolean smmDCSSeenShortHasBaseFrom(string status) {
+	if (!status.starts_with("short:")) return false;
+	string [int] f = split_string(status, ":");
+	return count(f) == 4 && is_integer(f[1]) && is_integer(f[2]) && is_integer(f[3])
+		&& length(f[1]) < 9 && length(f[2]) < 9 && length(f[3]) < 9;
+}
+int smmDCSSeenShortHaveFrom(string status) {
+	if (!smmDCSSeenShortHasBaseFrom(status)) return 0;
+	return max(0, split_string(status, ":")[2].to_int());
+}
+int smmDCSSeenShortCapFrom(string status) {
+	if (!smmDCSSeenShortHasBaseFrom(status)) return 0;
+	return max(0, split_string(status, ":")[3].to_int());
 }
