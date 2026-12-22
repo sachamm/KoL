@@ -1,574 +1,574 @@
--1,-2	1	-1	-2	2.24	physical			vein	A Gem Vein
--1,-228	2	-1	-228	228	physical			vein	A Gem Vein
--1,-229	3	-1	-229	229	physical			vein	A Gem Vein
--1,-3	4	-1	-3	3.16	physical			vein	A Gem Vein
--1,-47	5	-1	-47	47.01	physical			vein	A Gem Vein
--1,8	6	-1	8	8.06	physical			vein	A Gem Vein
--10,-243	7	-10	-243	243.21	physical			vein	A Gem Vein
--10,-34	8	-10	-34	35.44	physical			vein	A Gem Vein
--10,-37	9	-10	-37	38.33	physical			vein	A Gem Vein
--10,-38	10	-10	-38	39.29	physical			vein	A Gem Vein
--10,-40	11	-10	-40	41.23	physical			vein	A Gem Vein
--10,-42	12	-10	-42	43.17	physical			vein	A Gem Vein
--10,-562	13	-10	-562	562.09	physical			vein	A Gem Vein
--10,12	14	-10	12	15.62	physical			vein	A Gem Vein
--10,17	15	-10	17	19.72	physical			vein	A Gem Vein
--10,25	16	-10	25	26.93	physical			vein	A Gem Vein
--10,28	17	-10	28	29.73	physical			vein	A Gem Vein
--10,29	18	-10	29	30.68	physical			vein	A Gem Vein
--10,37	19	-10	37	38.33	physical			vein	A Gem Vein
--10,45	20	-10	45	46.1	physical			vein	A Gem Vein
--10,48	21	-10	48	49.03	physical			vein	A Gem Vein
--100,-203	22	-100	-203	226.29	physical			vein	A Gem Vein
--100,-204	23	-100	-204	227.19	physical			vein	A Gem Vein
--100,-239	24	-100	-239	259.08	physical			vein	A Gem Vein
--100,-373	25	-100	-373	386.17	spooky			vein	A Gem Vein
--100,-378	26	-100	-378	391	spooky			vein	A Gem Vein
--100,10	27	-100	10	100.5	stench			vein	A Gem Vein
--100,101	28	-100	101	142.13	sleaze			vein	A Gem Vein
--100,142	29	-100	142	173.68	stench			vein	A Gem Vein
--100,186	30	-100	186	211.18	physical			vein	A Gem Vein
--100,24	31	-100	24	102.84	physical			vein	A Gem Vein
--100,27	32	-100	27	103.58	physical			vein	A Gem Vein
--100,34	33	-100	34	105.62	physical			vein	A Gem Vein
--100,84	34	-100	84	130.6	sleaze			vein	A Gem Vein
--100,96	35	-100	96	138.62	sleaze			vein	A Gem Vein
--101,-203	36	-101	-203	226.74	physical			vein	A Gem Vein
--101,-238	37	-101	-238	258.54	physical			vein	A Gem Vein
--101,-382	38	-101	-382	395.13	spooky			vein	A Gem Vein
--101,-384	39	-101	-384	397.06	spooky			vein	A Gem Vein
--101,-86	40	-101	-86	132.65	physical			vein	A Gem Vein
--101,-87	41	-101	-87	133.3	physical			vein	A Gem Vein
--101,109	42	-101	109	148.6	sleaze			vein	A Gem Vein
--101,138	43	-101	138	171.01	stench			vein	A Gem Vein
--101,150	44	-101	150	180.83	stench			vein	A Gem Vein
--101,185	45	-101	185	210.77	physical			vein	A Gem Vein
--101,204	46	-101	204	227.63	stench			vein	A Gem Vein
--101,205	47	-101	205	228.53	stench			vein	A Gem Vein
--101,208	48	-101	208	231.22	stench			vein	A Gem Vein
--101,218	49	-101	218	240.26	stench			vein	A Gem Vein
--101,31	50	-101	31	105.65	physical			vein	A Gem Vein
--101,38	51	-101	38	107.91	physical			vein	A Gem Vein
--101,40	52	-101	40	108.63	physical			vein	A Gem Vein
--101,97	53	-101	97	140.04	sleaze			vein	A Gem Vein
--102,-10	54	-102	-10	102.49	physical			vein	A Gem Vein
--102,-12	55	-102	-12	102.7	physical			vein	A Gem Vein
--102,-202	56	-102	-202	226.29	physical			vein	A Gem Vein
--102,-203	57	-102	-203	227.18	physical			vein	A Gem Vein
--102,-239	58	-102	-239	259.86	physical			vein	A Gem Vein
--102,-373	59	-102	-373	386.69	spooky			vein	A Gem Vein
--102,-375	60	-102	-375	388.62	spooky			vein	A Gem Vein
--102,-377	61	-102	-377	390.55	spooky			vein	A Gem Vein
--102,-384	62	-102	-384	397.32	spooky			vein	A Gem Vein
--102,-624	63	-102	-624	632.28	spooky			vein	A Gem Vein
--102,-86	64	-102	-86	133.42	physical			vein	A Gem Vein
--102,105	65	-102	105	146.39	sleaze			vein	A Gem Vein
--102,119	66	-102	119	156.73	sleaze			vein	A Gem Vein
--102,126	67	-102	126	162.11	sleaze			vein	A Gem Vein
--102,135	68	-102	135	169.2	stench			vein	A Gem Vein
--102,142	69	-102	142	174.84	stench			vein	A Gem Vein
--102,162	70	-102	162	191.44	physical			vein	A Gem Vein
--102,171	71	-102	171	199.11	physical			vein	A Gem Vein
--102,185	72	-102	185	211.26	physical			vein	A Gem Vein
--102,186	73	-102	186	212.13	physical			vein	A Gem Vein
--102,204	74	-102	204	228.08	stench			vein	A Gem Vein
--102,210	75	-102	210	233.46	stench			vein	A Gem Vein
--102,23	76	-102	23	104.56	physical			vein	A Gem Vein
--102,28	77	-102	28	105.77	physical			vein	A Gem Vein
--102,32	78	-102	32	106.9	physical			vein	A Gem Vein
--102,38	79	-102	38	108.85	physical			vein	A Gem Vein
--102,86	80	-102	86	133.42	sleaze			vein	A Gem Vein
--102,92	81	-102	92	137.36	sleaze			vein	A Gem Vein
--102,97	82	-102	97	140.76	sleaze			vein	A Gem Vein
--103,-242	83	-103	-242	263.01	physical			vein	A Gem Vein
--103,-375	84	-103	-375	388.89	spooky			vein	A Gem Vein
--103,-376	85	-103	-376	389.85	spooky			vein	A Gem Vein
--103,-389	86	-103	-389	402.41	spooky			vein	A Gem Vein
--103,-393	87	-103	-393	406.27	spooky			vein	A Gem Vein
--103,-9	88	-103	-9	103.39	physical			vein	A Gem Vein
--103,106	89	-103	106	147.8	sleaze			vein	A Gem Vein
--103,121	90	-103	121	158.9	sleaze			vein	A Gem Vein
--103,128	91	-103	128	164.3	sleaze			vein	A Gem Vein
--103,131	92	-103	131	166.64	sleaze			vein	A Gem Vein
--103,149	93	-103	149	181.14	stench			vein	A Gem Vein
--103,154	94	-103	154	185.27	stench			vein	A Gem Vein
--103,162	95	-103	162	191.97	physical			vein	A Gem Vein
--103,179	96	-103	179	206.52	physical			vein	A Gem Vein
--103,184	97	-103	184	210.87	physical			vein	A Gem Vein
--103,186	98	-103	186	212.61	physical			vein	A Gem Vein
--103,200	99	-103	200	224.96	stench			vein	A Gem Vein
--103,204	100	-103	204	228.53	stench			vein	A Gem Vein
--103,212	101	-103	212	235.7	stench			vein	A Gem Vein
--103,216	102	-103	216	239.3	stench			vein	A Gem Vein
--103,26	103	-103	26	106.23	physical			vein	A Gem Vein
--103,27	104	-103	27	106.48	physical			vein	A Gem Vein
--103,93	105	-103	93	138.77	sleaze			vein	A Gem Vein
--103,99	106	-103	99	142.86	sleaze			vein	A Gem Vein
--104,-203	107	-104	-203	228.09	physical			vein	A Gem Vein
--104,-240	108	-104	-240	261.56	physical			vein	A Gem Vein
--104,-372	109	-104	-372	386.26	spooky			vein	A Gem Vein
--104,-621	110	-104	-621	629.65	spooky			vein	A Gem Vein
--104,-87	111	-104	-87	135.59	physical			vein	A Gem Vein
--104,-89	112	-104	-89	136.88	physical			vein	A Gem Vein
--104,104	113	-104	104	147.08	sleaze			vein	A Gem Vein
--104,113	114	-104	113	153.57	sleaze			vein	A Gem Vein
--104,125	115	-104	125	162.61	sleaze			vein	A Gem Vein
--104,129	116	-104	129	165.7	sleaze			vein	A Gem Vein
--104,153	117	-104	153	185	stench			vein	A Gem Vein
--104,165	118	-104	165	195.04	physical			vein	A Gem Vein
--104,175	119	-104	175	203.57	physical			vein	A Gem Vein
--104,176	120	-104	176	204.43	physical			vein	A Gem Vein
--104,180	121	-104	180	207.88	physical			vein	A Gem Vein
--104,194	122	-104	194	220.12	stench			vein	A Gem Vein
--104,33	123	-104	33	109.11	physical			vein	A Gem Vein
--104,99	124	-104	99	143.59	sleaze			vein	A Gem Vein
--105,-198	125	-105	-198	224.12	physical			vein	A Gem Vein
--105,-233	126	-105	-233	255.57	physical			vein	A Gem Vein
--105,-235	127	-105	-235	257.39	physical			vein	A Gem Vein
--105,-381	128	-105	-381	395.2	spooky			vein	A Gem Vein
--105,-388	129	-105	-388	401.96	spooky			vein	A Gem Vein
--105,-392	130	-105	-392	405.82	spooky			vein	A Gem Vein
--105,-394	131	-105	-394	407.75	spooky			vein	A Gem Vein
--105,-610	132	-105	-610	618.97	spooky			vein	A Gem Vein
--105,-621	133	-105	-621	629.81	spooky			vein	A Gem Vein
--105,-97	134	-105	-97	142.95	physical			vein	A Gem Vein
--105,100	135	-105	100	145	sleaze			vein	A Gem Vein
--105,104	136	-105	104	147.79	sleaze			vein	A Gem Vein
--105,130	137	-105	130	167.11	sleaze			vein	A Gem Vein
--105,133	138	-105	133	169.45	sleaze			vein	A Gem Vein
--105,142	139	-105	142	176.6	stench			vein	A Gem Vein
--105,157	140	-105	157	188.88	stench			vein	A Gem Vein
--105,166	141	-105	166	196.42	physical			vein	A Gem Vein
--105,186	142	-105	186	213.59	physical			vein	A Gem Vein
--105,202	143	-105	202	227.66	stench			vein	A Gem Vein
--105,210	144	-105	210	234.79	stench			vein	A Gem Vein
--105,212	145	-105	212	236.58	stench			vein	A Gem Vein
--105,85	146	-105	85	135.09	sleaze			vein	A Gem Vein
--105,89	147	-105	89	137.64	sleaze			vein	A Gem Vein
--105,90	148	-105	90	138.29	sleaze			vein	A Gem Vein
--105,92	149	-105	92	139.6	sleaze			vein	A Gem Vein
--105,93	150	-105	93	140.26	sleaze			vein	A Gem Vein
--105,94	151	-105	94	140.93	sleaze			vein	A Gem Vein
--105,96	152	-105	96	142.27	sleaze			vein	A Gem Vein
--106,-200	153	-106	-200	226.35	physical			vein	A Gem Vein
--106,-392	154	-106	-392	406.08	spooky			vein	A Gem Vein
--106,-617	155	-106	-617	626.04	spooky			vein	A Gem Vein
--106,-9	156	-106	-9	106.38	physical			vein	A Gem Vein
--106,-97	157	-106	-97	143.68	physical			vein	A Gem Vein
--106,100	158	-106	100	145.73	sleaze			vein	A Gem Vein
--106,103	159	-106	103	147.8	sleaze			vein	A Gem Vein
--106,104	160	-106	104	148.5	sleaze			vein	A Gem Vein
--106,124	161	-106	124	163.13	sleaze			vein	A Gem Vein
--106,126	162	-106	126	164.66	sleaze			vein	A Gem Vein
--131,-441	163	-131	-441	460.05	spooky			trial	A Pile of Spooky Gems
--132,-440	164	-132	-440	459.37	spooky			trial	A Pile of Spooky Gems
--145,36	165	-145	36	149.4	sleaze			trial	A Pile of Sleaze Gems
--15,74	166	-15	74	75.5	hot			trial	A Pile of Hot Gems
--155,-481	167	-155	-481	505.36	spooky			trial	A Pile of Spooky Gems
--157,107	168	-157	107	189.99	hot			trial	A Pile of Hot Gems
--16,75	169	-16	75	76.69	hot			trial	A Pile of Hot Gems
--165,-546	170	-165	-546	570.39	spooky			trial	A Pile of Spooky Gems
--165,-547	171	-165	-547	571.34	spooky			trial	A Pile of Spooky Gems
--166,-548	172	-166	-548	572.59	spooky			trial	A Pile of Spooky Gems
--166,-549	173	-166	-549	573.55	spooky			trial	A Pile of Spooky Gems
--167,100	174	-167	100	194.65	hot			trial	A Pile of Hot Gems
--169,-494	175	-169	-494	522.11	spooky			trial	A Pile of Spooky Gems
--172,-542	176	-172	-542	568.64	spooky			trial	A Pile of Spooky Gems
--173,-497	177	-173	-497	526.25	spooky			trial	A Pile of Spooky Gems
--18,83	178	-18	83	84.93	hot			trial	A Pile of Hot Gems
--183,-508	179	-183	-508	539.96	spooky			trial	A Pile of Spooky Gems
--185,-481	180	-185	-481	515.35	spooky			trial	A Pile of Spooky Gems
--186,-481	181	-186	-481	515.71	spooky			trial	A Pile of Spooky Gems
--188,-482	182	-188	-482	517.37	spooky			trial	A Pile of Spooky Gems
--189,-489	183	-189	-489	524.25	spooky			trial	A Pile of Spooky Gems
--189,52	184	-189	52	196.02	spooky			trial	A Pile of Spooky Gems
--19,80	185	-19	80	82.23	hot			trial	A Pile of Hot Gems
--193,-483	186	-193	-483	520.13	spooky			trial	A Pile of Spooky Gems
--195,-524	187	-195	-524	559.11	spooky			trial	A Pile of Spooky Gems
--20,63	188	-20	63	66.1	hot			trial	A Pile of Hot Gems
--20,67	189	-20	67	69.92	hot			trial	A Pile of Hot Gems
--21,59	190	-21	59	62.63	hot			trial	A Pile of Hot Gems
--219,151	191	-219	151	266.01	cold			trial	A Pile of Cold Gems
--22,85	192	-22	85	87.8	hot			trial	A Pile of Hot Gems
--24,77	193	-24	77	80.65	hot			trial	A Pile of Hot Gems
--24,84	194	-24	84	87.36	hot			trial	A Pile of Hot Gems
--240,-553	195	-240	-553	602.83	cold			trial	A Pile of Cold Gems
--25,59	196	-25	59	64.08	hot			trial	A Pile of Hot Gems
--25,87	197	-25	87	90.52	hot			trial	A Pile of Hot Gems
--300,-471	198	-300	-471	558.43	cold			trial	A Pile of Cold Gems
--302,-465	199	-302	-465	554.46	cold			trial	A Pile of Cold Gems
--307,-446	200	-307	-446	541.45	cold			trial	A Pile of Cold Gems
--31,59	201	-31	59	66.65	hot			trial	A Pile of Hot Gems
--311,-499	202	-311	-499	587.98	cold			trial	A Pile of Cold Gems
--313,-500	203	-313	-500	589.89	cold			trial	A Pile of Cold Gems
--317,-439	204	-317	-439	541.49	cold			trial	A Pile of Cold Gems
--32,60	205	-32	60	68	hot			trial	A Pile of Hot Gems
--32,97	206	-32	97	102.14	cold			trial	A Pile of Cold Gems
--320,-438	207	-320	-438	542.44	cold			trial	A Pile of Cold Gems
--320,-443	208	-320	-443	546.49	cold			trial	A Pile of Cold Gems
--321,-503	209	-321	-503	596.7	cold			trial	A Pile of Cold Gems
--325,-455	210	-325	-455	559.15	cold			trial	A Pile of Cold Gems
--325,-456	211	-325	-456	559.97	cold			trial	A Pile of Cold Gems
--325,-527	212	-325	-527	619.16	cold			trial	A Pile of Cold Gems
--329,-457	213	-329	-457	563.11	cold			trial	A Pile of Cold Gems
--330,-456	214	-330	-456	562.88	cold			trial	A Pile of Cold Gems
--330,-522	215	-330	-522	617.56	cold			trial	A Pile of Cold Gems
--331,-505	216	-331	-505	603.81	cold			trial	A Pile of Cold Gems
--334,-512	217	-334	-512	611.31	cold			trial	A Pile of Cold Gems
--335,-516	218	-335	-516	615.21	cold			trial	A Pile of Cold Gems
--336,-506	219	-336	-506	607.4	cold			trial	A Pile of Cold Gems
--337,-329	220	-337	-329	470.97	spooky			trial	A Pile of Spooky Gems
--337,-512	221	-337	-512	612.95	cold			trial	A Pile of Cold Gems
--338,-327	222	-338	-327	470.29	spooky			trial	A Pile of Spooky Gems
--34,74	223	-34	74	81.44	hot			trial	A Pile of Hot Gems
--340,-520	224	-340	-520	621.29	cold			trial	A Pile of Cold Gems
--343,-492	225	-343	-492	599.76	cold			trial	A Pile of Cold Gems
--348,-481	226	-348	-481	593.69	cold			trial	A Pile of Cold Gems
--355,-475	227	-355	-475	593	cold			trial	A Pile of Cold Gems
--36,81	228	-36	81	88.64	hot			trial	A Pile of Hot Gems
--37,96	229	-37	96	102.88	cold			trial	A Pile of Cold Gems
--383,-109	230	-383	-109	398.21	hot			trial	A Pile of Hot Gems
--384,-111	231	-384	-111	399.72	hot			trial	A Pile of Hot Gems
--388,-435	232	-388	-435	582.9	sleaze			trial	A Pile of Sleaze Gems
--39,-624	233	-39	-624	625.22	spooky			trial	A Pile of Spooky Gems
--392,-434	234	-392	-434	584.82	sleaze			trial	A Pile of Sleaze Gems
--397,-438	235	-397	-438	591.15	sleaze			trial	A Pile of Sleaze Gems
--40,58	236	-40	58	70.46	hot			trial	A Pile of Hot Gems
--40,75	237	-40	75	85	hot			trial	A Pile of Hot Gems
--41,46	238	-41	46	61.62	hot			trial	A Pile of Hot Gems
--41,47	239	-41	47	62.37	hot			trial	A Pile of Hot Gems
--412,-551	240	-412	-551	688	sleaze			trial	A Pile of Sleaze Gems
--413,-602	241	-413	-602	730.05	sleaze			trial	A Pile of Sleaze Gems
--414,-398	242	-414	-398	574.28	sleaze			trial	A Pile of Sleaze Gems
--415,-402	243	-415	-402	577.78	sleaze			trial	A Pile of Sleaze Gems
--416,-326	244	-416	-326	528.52	stench			trial	A Pile of Stench Gems
--416,-550	245	-416	-550	689.61	sleaze			trial	A Pile of Sleaze Gems
--416,-636	246	-416	-636	759.97	sleaze			trial	A Pile of Sleaze Gems
--417,-237	247	-417	-237	479.64	hot			trial	A Pile of Hot Gems
--417,-397	248	-417	-397	575.76	sleaze			trial	A Pile of Sleaze Gems
--417,-462	249	-417	-462	622.36	sleaze			trial	A Pile of Sleaze Gems
--417,-561	250	-417	-561	699.01	sleaze			trial	A Pile of Sleaze Gems
--418,-238	251	-418	-238	481.01	hot			trial	A Pile of Hot Gems
--418,-397	252	-418	-397	576.48	sleaze			trial	A Pile of Sleaze Gems
--418,-421	253	-418	-421	593.27	sleaze			trial	A Pile of Sleaze Gems
--419,-567	254	-419	-567	705.02	sleaze			trial	A Pile of Sleaze Gems
--420,-345	255	-420	-345	543.53	stench			trial	A Pile of Stench Gems
--421,-548	256	-421	-548	691.05	sleaze			trial	A Pile of Sleaze Gems
--422,-343	257	-422	-343	543.81	stench			trial	A Pile of Stench Gems
--422,-463	258	-422	-463	626.46	sleaze			trial	A Pile of Sleaze Gems
--422,-587	259	-422	-587	722.95	sleaze			trial	A Pile of Sleaze Gems
--423,-327	260	-423	-327	534.66	stench			trial	A Pile of Stench Gems
--425,-450	261	-425	-450	618.97	sleaze			trial	A Pile of Sleaze Gems
--426,-351	262	-426	-351	551.98	stench			trial	A Pile of Stench Gems
--427,-228	263	-427	-228	484.06	hot			trial	A Pile of Hot Gems
--428,-334	264	-428	-334	542.9	stench			trial	A Pile of Stench Gems
--43,75	265	-43	75	86.45	hot			trial	A Pile of Hot Gems
--430,-233	266	-430	-233	489.07	hot			trial	A Pile of Hot Gems
--430,-453	267	-430	-453	624.59	sleaze			trial	A Pile of Sleaze Gems
--431,-234	268	-431	-234	490.43	hot			trial	A Pile of Hot Gems
--431,-417	269	-431	-417	599.71	sleaze			trial	A Pile of Sleaze Gems
--432,-434	270	-432	-434	612.36	sleaze			trial	A Pile of Sleaze Gems
--432,-437	271	-432	-437	614.49	sleaze			trial	A Pile of Sleaze Gems
--433,-466	272	-433	-466	636.12	sleaze			trial	A Pile of Sleaze Gems
--434,-435	273	-434	-435	614.48	sleaze			trial	A Pile of Sleaze Gems
--435,-433	274	-435	-433	613.77	sleaze			trial	A Pile of Sleaze Gems
--437,-348	275	-437	-348	558.63	stench			trial	A Pile of Stench Gems
--438,-437	276	-438	-437	618.72	sleaze			trial	A Pile of Sleaze Gems
--439,-445	277	-439	-445	625.1	sleaze			trial	A Pile of Sleaze Gems
--44,89	278	-44	89	99.28	cold			trial	A Pile of Cold Gems
--440,-313	279	-440	-313	539.97	stench			trial	A Pile of Stench Gems
--440,-350	280	-440	-350	562.23	stench			trial	A Pile of Stench Gems
--441,-446	281	-441	-446	627.21	sleaze			trial	A Pile of Sleaze Gems
--442,-436	282	-442	-436	620.85	sleaze			trial	A Pile of Sleaze Gems
--442,-465	283	-442	-465	641.55	sleaze			trial	A Pile of Sleaze Gems
--444,-204	284	-444	-204	488.62	hot			trial	A Pile of Hot Gems
--444,-226	285	-444	-226	498.21	hot			trial	A Pile of Hot Gems
--444,-338	286	-444	-338	558.01	stench			trial	A Pile of Stench Gems
--445,-357	287	-445	-357	570.5	stench			trial	A Pile of Stench Gems
--445,-634	288	-445	-634	774.58	sleaze			trial	A Pile of Sleaze Gems
--446,-451	289	-446	-451	634.28	sleaze			trial	A Pile of Sleaze Gems
--448,-247	290	-448	-247	511.58	hot			trial	A Pile of Hot Gems
--450,-243	291	-450	-243	511.42	hot			trial	A Pile of Hot Gems
--450,-245	292	-450	-245	512.37	hot			trial	A Pile of Hot Gems
--450,-333	293	-450	-333	559.81	stench			trial	A Pile of Stench Gems
--451,-332	294	-451	-332	560.02	stench			trial	A Pile of Stench Gems
--451,-431	295	-451	-431	623.83	sleaze			trial	A Pile of Sleaze Gems
--452,-247	296	-452	-247	515.09	hot			trial	A Pile of Hot Gems
--453,-400	297	-453	-400	604.33	sleaze			trial	A Pile of Sleaze Gems
--454,-403	298	-454	-403	607.06	sleaze			trial	A Pile of Sleaze Gems
--455,-634	299	-455	-634	780.37	sleaze			trial	A Pile of Sleaze Gems
--457,-327	300	-457	-327	561.94	stench			trial	A Pile of Stench Gems
--458,-456	301	-458	-456	646.3	sleaze			trial	A Pile of Sleaze Gems
--460,-409	302	-460	-409	615.53	sleaze			trial	A Pile of Sleaze Gems
--461,-324	303	-461	-324	563.47	stench			trial	A Pile of Stench Gems
--462,-213	304	-462	-213	508.74	hot			trial	A Pile of Hot Gems
--462,-461	305	-462	-461	652.66	sleaze			trial	A Pile of Sleaze Gems
--463,-412	306	-463	-412	619.77	sleaze			trial	A Pile of Sleaze Gems
--463,-469	307	-463	-469	659.04	sleaze			trial	A Pile of Sleaze Gems
--464,-218	308	-464	-218	512.66	hot			trial	A Pile of Hot Gems
--464,-424	309	-464	-424	628.55	sleaze			trial	A Pile of Sleaze Gems
--464,-630	310	-464	-630	782.43	sleaze			trial	A Pile of Sleaze Gems
--466,-234	311	-466	-234	521.45	hot			trial	A Pile of Hot Gems
--466,-435	312	-466	-435	637.48	sleaze			trial	A Pile of Sleaze Gems
--467,-229	313	-467	-229	520.12	hot			trial	A Pile of Hot Gems
--470,-356	314	-470	-356	589.61	stench			trial	A Pile of Stench Gems
--470,-432	315	-470	-432	638.38	sleaze			trial	A Pile of Sleaze Gems
--474,-456	316	-474	-456	657.73	sleaze			trial	A Pile of Sleaze Gems
--474,-481	317	-474	-481	675.31	sleaze			trial	A Pile of Sleaze Gems
--475,-468	318	-475	-468	666.82	sleaze			trial	A Pile of Sleaze Gems
--476,-338	319	-476	-338	583.8	stench			trial	A Pile of Stench Gems
--476,-358	320	-476	-358	595.6	stench			trial	A Pile of Stench Gems
--478,-483	321	-478	-483	679.54	sleaze			trial	A Pile of Sleaze Gems
--479,-470	322	-479	-470	671.07	sleaze			trial	A Pile of Sleaze Gems
--483,-353	323	-483	-353	598.25	stench			trial	A Pile of Stench Gems
--483,-630	324	-483	-630	793.84	sleaze			trial	A Pile of Sleaze Gems
--484,-504	325	-484	-504	698.76	sleaze			trial	A Pile of Sleaze Gems
--485,-340	326	-485	-340	592.3	stench			trial	A Pile of Stench Gems
--485,-515	327	-485	-515	707.42	sleaze			trial	A Pile of Sleaze Gems
--486,-487	328	-486	-487	688.02	sleaze			trial	A Pile of Sleaze Gems
--486,-632	329	-486	-632	797.26	sleaze			trial	A Pile of Sleaze Gems
--487,-322	330	-487	-322	583.83	stench			trial	A Pile of Stench Gems
--488,-347	331	-488	-347	598.79	stench			trial	A Pile of Stench Gems
--489,-345	332	-489	-345	598.45	stench			trial	A Pile of Stench Gems
--490,-327	333	-490	-327	589.09	stench			trial	A Pile of Stench Gems
--490,-344	334	-490	-344	598.7	stench			trial	A Pile of Stench Gems
--491,-345	335	-491	-345	600.09	stench			trial	A Pile of Stench Gems
--492,-637	336	-492	-637	804.88	sleaze			trial	A Pile of Sleaze Gems
--494,-495	337	-494	-495	699.33	sleaze			trial	A Pile of Sleaze Gems
--494,-505	338	-494	-505	706.44	sleaze			trial	A Pile of Sleaze Gems
--496,-632	339	-496	-632	803.39	sleaze			trial	A Pile of Sleaze Gems
--497,-505	340	-497	-505	708.54	sleaze			trial	A Pile of Sleaze Gems
--497,-633	341	-497	-633	804.8	sleaze			trial	A Pile of Sleaze Gems
--50,74	342	-50	74	89.31	hot			trial	A Pile of Hot Gems
--506,-497	343	-506	-497	709.26	sleaze			trial	A Pile of Sleaze Gems
--506,-636	344	-506	-636	812.73	sleaze			trial	A Pile of Sleaze Gems
--509,-637	345	-509	-637	815.38	sleaze			trial	A Pile of Sleaze Gems
--511,-634	346	-511	-634	814.3	sleaze			trial	A Pile of Sleaze Gems
--512,-637	347	-512	-637	817.26	sleaze			trial	A Pile of Sleaze Gems
--513,-632	348	-513	-632	814	sleaze			trial	A Pile of Sleaze Gems
--518,-634	349	-518	-634	818.71	sleaze			trial	A Pile of Sleaze Gems
--520,-629	350	-520	-629	816.11	sleaze			trial	A Pile of Sleaze Gems
--521,-626	351	-521	-626	814.44	sleaze			trial	A Pile of Sleaze Gems
--523,-634	352	-523	-634	821.88	sleaze			trial	A Pile of Sleaze Gems
--526,-340	353	-526	-340	626.32	stench			trial	A Pile of Stench Gems
--530,-630	354	-530	-630	823.29	sleaze			trial	A Pile of Sleaze Gems
--542,-632	355	-542	-632	832.58	sleaze			trial	A Pile of Sleaze Gems
--547,-632	356	-547	-632	835.84	sleaze			trial	A Pile of Sleaze Gems
--566,-631	357	-566	-631	847.65	sleaze			trial	A Pile of Sleaze Gems
--572,-636	358	-572	-636	855.38	sleaze			trial	A Pile of Sleaze Gems
--58,-634	359	-58	-634	636.65	spooky			trial	A Pile of Spooky Gems
--583,-625	360	-583	-625	854.7	sleaze			trial	A Pile of Sleaze Gems
--59,67	361	-59	67	89.27	hot			trial	A Pile of Hot Gems
--591,-633	362	-591	-633	866.01	sleaze			trial	A Pile of Sleaze Gems
--601,-630	363	-601	-630	870.69	sleaze			trial	A Pile of Sleaze Gems
--61,58	364	-61	58	84.17	hot			trial	A Pile of Hot Gems
--613,-626	365	-613	-626	876.15	sleaze			trial	A Pile of Sleaze Gems
--613,-635	366	-613	-635	882.61	sleaze			trial	A Pile of Sleaze Gems
--621,-634	367	-621	-634	887.47	sleaze			trial	A Pile of Sleaze Gems
--623,-504	368	-623	-504	801.34	sleaze			trial	A Pile of Sleaze Gems
--623,-630	369	-623	-630	886.02	sleaze			trial	A Pile of Sleaze Gems
--623,-632	370	-623	-632	887.44	sleaze			trial	A Pile of Sleaze Gems
--624,-509	371	-624	-509	805.27	sleaze			trial	A Pile of Sleaze Gems
--624,-630	372	-624	-630	886.72	sleaze			trial	A Pile of Sleaze Gems
--627,-584	373	-627	-584	856.85	sleaze			trial	A Pile of Sleaze Gems
--627,-587	374	-627	-587	858.89	sleaze			trial	A Pile of Sleaze Gems
--628,-504	375	-628	-504	805.23	sleaze			trial	A Pile of Sleaze Gems
--628,-619	376	-628	-619	881.79	sleaze			trial	A Pile of Sleaze Gems
--629,-481	377	-629	-481	791.83	sleaze			trial	A Pile of Sleaze Gems
--629,-493	378	-629	-493	799.18	sleaze			trial	A Pile of Sleaze Gems
--629,-515	379	-629	-515	812.94	sleaze			trial	A Pile of Sleaze Gems
--629,-617	380	-629	-617	881.1	sleaze			trial	A Pile of Sleaze Gems
--629,-623	381	-629	-623	885.31	sleaze			trial	A Pile of Sleaze Gems
--629,-629	382	-629	-629	889.54	sleaze			trial	A Pile of Sleaze Gems
--63,-630	383	-63	-630	633.14	spooky			trial	A Pile of Spooky Gems
--63,49	384	-63	49	79.81	hot			trial	A Pile of Hot Gems
--630,-619	385	-630	-619	883.21	sleaze			trial	A Pile of Sleaze Gems
--631,-601	386	-631	-601	871.41	sleaze			trial	A Pile of Sleaze Gems
--632,-519	387	-632	-519	817.79	sleaze			trial	A Pile of Sleaze Gems
--632,-572	388	-632	-572	852.41	sleaze			trial	A Pile of Sleaze Gems
--632,-629	389	-632	-629	891.66	sleaze			trial	A Pile of Sleaze Gems
--633,-555	390	-633	-555	841.85	sleaze			trial	A Pile of Sleaze Gems
--633,-573	391	-633	-573	853.83	sleaze			trial	A Pile of Sleaze Gems
--633,-619	392	-633	-619	885.35	sleaze			trial	A Pile of Sleaze Gems
--634,-612	393	-634	-612	881.19	sleaze			trial	A Pile of Sleaze Gems
--635,-522	394	-635	-522	822.02	sleaze			trial	A Pile of Sleaze Gems
--635,-532	395	-635	-532	828.4	sleaze			trial	A Pile of Sleaze Gems
--636,-436	396	-636	-436	771.1	sleaze			trial	A Pile of Sleaze Gems
--637,-599	397	-637	-599	874.4	sleaze			trial	A Pile of Sleaze Gems
--637,-603	398	-637	-603	877.14	sleaze			trial	A Pile of Sleaze Gems
--65,116	399	-65	116	132.97	cold			trial	A Pile of Cold Gems
--68,79	400	-68	79	104.24	hot			trial	A Pile of Hot Gems
--69,47	401	-69	47	83.49	hot			trial	A Pile of Hot Gems
--69,83	402	-69	83	107.94	hot			trial	A Pile of Hot Gems
--70,82	403	-70	82	107.81	hot			trial	A Pile of Hot Gems
--71,40	404	-71	40	81.49	hot			trial	A Pile of Hot Gems
--74,43	405	-74	43	85.59	hot			trial	A Pile of Hot Gems
--82,-629	406	-82	-629	634.32	spooky			trial	A Pile of Spooky Gems
--83,108	407	-83	108	136.21	sleaze			trial	A Pile of Sleaze Gems
--86,-626	408	-86	-626	631.88	spooky			trial	A Pile of Spooky Gems
--88,107	409	-88	107	138.54	sleaze			trial	A Pile of Sleaze Gems
--91,95	410	-91	95	131.55	sleaze			trial	A Pile of Sleaze Gems
--96,104	411	-96	104	141.53	sleaze			trial	A Pile of Sleaze Gems
--96,106	412	-96	106	143.01	sleaze			trial	A Pile of Sleaze Gems
-10,-68	413	10	-68	68.73	hot			trial	A Pile of Hot Gems
-100,-36	414	100	-36	106.28	stench			trial	A Pile of Stench Gems
-101,-37	415	101	-37	107.56	stench			trial	A Pile of Stench Gems
-101,-42	416	101	-42	109.38	stench			trial	A Pile of Stench Gems
-101,-616	417	101	-616	624.23	sleaze			trial	A Pile of Sleaze Gems
-103,-627	418	103	-627	635.4	sleaze			trial	A Pile of Sleaze Gems
-106,-43	419	106	-43	114.39	stench			trial	A Pile of Stench Gems
-11,-95	420	11	-95	95.63	hot			trial	A Pile of Hot Gems
-114,67	421	114	67	132.23	sleaze			trial	A Pile of Sleaze Gems
-116,75	422	116	75	138.13	sleaze			trial	A Pile of Sleaze Gems
-120,73	423	120	73	140.46	sleaze			trial	A Pile of Sleaze Gems
-121,-261	424	121	-261	287.68	cold			trial	A Pile of Cold Gems
-121,73	425	121	73	141.32	sleaze			trial	A Pile of Sleaze Gems
-122,51	426	122	51	132.23	sleaze			trial	A Pile of Sleaze Gems
-125,-42	427	125	-42	131.87	stench			trial	A Pile of Stench Gems
-125,52	428	125	52	135.38	sleaze			trial	A Pile of Sleaze Gems
-126,44	429	126	44	133.46	sleaze			trial	A Pile of Sleaze Gems
-128,49	430	128	49	137.06	sleaze			trial	A Pile of Sleaze Gems
-130,-38	431	130	-38	135.44	stench			trial	A Pile of Stench Gems
-132,-252	432	132	-252	284.48	cold			trial	A Pile of Cold Gems
-132,-263	433	132	-263	294.27	cold			trial	A Pile of Cold Gems
-15,-103	434	15	-103	104.09	hot			trial	A Pile of Hot Gems
-151,579	435	151	579	598.37	hot			trial	A Pile of Hot Gems
-152,582	436	152	582	601.52	hot			trial	A Pile of Hot Gems
-152,584	437	152	584	603.46	hot			trial	A Pile of Hot Gems
-155,579	438	155	579	599.39	hot			trial	A Pile of Hot Gems
-162,583	439	162	583	605.09	hot			trial	A Pile of Hot Gems
-17,-105	440	17	-105	106.37	hot			trial	A Pile of Hot Gems
-222,539	441	222	539	582.93	stench			trial	A Pile of Stench Gems
-223,538	442	223	538	582.39	stench			trial	A Pile of Stench Gems
-226,542	443	226	542	587.23	stench			trial	A Pile of Stench Gems
-231,543	444	231	543	590.09	stench			trial	A Pile of Stench Gems
-236,540	445	236	540	589.32	stench			trial	A Pile of Stench Gems
-236,550	446	236	550	598.49	stench			trial	A Pile of Stench Gems
-237,549	447	237	549	597.97	stench			trial	A Pile of Stench Gems
-243,546	448	243	546	597.63	stench			trial	A Pile of Stench Gems
-254,552	449	254	552	607.63	stench			trial	A Pile of Stench Gems
-276,555	450	276	555	619.84	stench			trial	A Pile of Stench Gems
-280,520	451	280	520	590.59	spooky			trial	A Pile of Spooky Gems
-283,525	452	283	525	596.42	spooky			trial	A Pile of Spooky Gems
-294,527	453	294	527	603.46	spooky			trial	A Pile of Spooky Gems
-298,531	454	298	531	608.9	spooky			trial	A Pile of Spooky Gems
-3,-59	455	3	-59	59.08	hot			trial	A Pile of Hot Gems
-3,-65	456	3	-65	65.07	hot			trial	A Pile of Hot Gems
-307,531	457	307	531	613.36	spooky			trial	A Pile of Spooky Gems
-308,530	458	308	530	613	spooky			trial	A Pile of Spooky Gems
-309,536	459	309	536	618.69	spooky			trial	A Pile of Spooky Gems
-31,116	460	31	116	120.07	stench			trial	A Pile of Stench Gems
-317,540	461	317	540	626.17	spooky			trial	A Pile of Spooky Gems
-323,538	462	323	538	627.51	spooky			trial	A Pile of Spooky Gems
-335,530	463	335	530	627	spooky			trial	A Pile of Spooky Gems
-340,536	464	340	536	634.74	spooky			trial	A Pile of Spooky Gems
-343,534	465	343	534	634.67	spooky			trial	A Pile of Spooky Gems
-367,631	466	367	631	729.97	sleaze			trial	A Pile of Sleaze Gems
-37,106	467	37	106	112.27	stench			trial	A Pile of Stench Gems
-37,108	468	37	108	114.16	stench			trial	A Pile of Stench Gems
-378,647	469	378	647	749.33	hot			trial	A Pile of Hot Gems
-38,-49	470	38	-49	62.01	spooky			trial	A Pile of Spooky Gems
-387,-346	471	387	-346	519.12	spooky			trial	A Pile of Spooky Gems
-39,-41	472	39	-41	56.59	spooky			trial	A Pile of Spooky Gems
-392,476	473	392	476	616.64	hot			trial	A Pile of Hot Gems
-399,580	474	399	580	703.99	stench			trial	A Pile of Stench Gems
-40,119	475	40	119	125.54	stench			trial	A Pile of Stench Gems
-403,-348	476	403	-348	532.46	spooky			trial	A Pile of Spooky Gems
-410,-583	477	410	-583	712.73	stench			trial	A Pile of Stench Gems
-411,-348	478	411	-348	538.54	spooky			trial	A Pile of Spooky Gems
-413,453	479	413	453	613.01	sleaze			trial	A Pile of Sleaze Gems
-418,-360	480	418	-360	551.66	spooky			trial	A Pile of Spooky Gems
-42,107	481	42	107	114.95	stench			trial	A Pile of Stench Gems
-424,611	482	424	611	743.7	sleaze			trial	A Pile of Sleaze Gems
-425,-365	483	425	-365	560.22	spooky			trial	A Pile of Spooky Gems
-426,-368	484	426	-368	562.94	spooky			trial	A Pile of Spooky Gems
-428,-365	485	428	-365	562.5	spooky			trial	A Pile of Spooky Gems
-431,471	486	431	471	638.44	hot			trial	A Pile of Hot Gems
-446,467	487	446	467	645.76	hot			trial	A Pile of Hot Gems
-448,419	488	448	419	613.4	cold			trial	A Pile of Cold Gems
-449,419	489	449	419	614.14	cold			trial	A Pile of Cold Gems
-45,111	490	45	111	119.77	stench			trial	A Pile of Stench Gems
-45,112	491	45	112	120.7	stench			trial	A Pile of Stench Gems
-450,413	492	450	413	610.79	cold			trial	A Pile of Cold Gems
-454,418	493	454	418	617.12	cold			trial	A Pile of Cold Gems
-456,420	494	456	420	619.95	cold			trial	A Pile of Cold Gems
-460,417	495	460	417	620.88	cold			trial	A Pile of Cold Gems
-465,-630	496	465	-630	783.02	hot			gembonanza	A Giant Vein of Gems
-468,399	497	468	399	615	cold			trial	A Pile of Cold Gems
-468,413	498	468	413	624.17	cold			trial	A Pile of Cold Gems
-472,410	499	472	410	625.21	cold			trial	A Pile of Cold Gems
-473,402	500	473	402	620.75	cold			trial	A Pile of Cold Gems
-474,401	501	474	401	620.87	cold			trial	A Pile of Cold Gems
-476,381	502	476	381	609.7	stench			trial	A Pile of Stench Gems
-478,407	503	478	407	627.8	cold			trial	A Pile of Cold Gems
-479,407	504	479	407	628.56	cold			trial	A Pile of Cold Gems
-479,408	505	479	408	629.21	cold			trial	A Pile of Cold Gems
-480,-499	506	480	-499	692.39	sleaze			trial	A Pile of Sleaze Gems
-480,408	507	480	408	629.97	cold			trial	A Pile of Cold Gems
-481,-495	508	481	-495	690.21	sleaze			trial	A Pile of Sleaze Gems
-482,-495	509	482	-495	690.9	sleaze			trial	A Pile of Sleaze Gems
-482,405	510	482	405	629.56	cold			trial	A Pile of Cold Gems
-484,-506	511	484	-506	700.21	sleaze			trial	A Pile of Sleaze Gems
-486,404	512	486	404	631.99	cold			trial	A Pile of Cold Gems
-487,373	513	487	373	613.43	stench			trial	A Pile of Stench Gems
-490,-509	514	490	-509	706.53	sleaze			trial	A Pile of Sleaze Gems
-492,403	515	492	403	635.98	cold			trial	A Pile of Cold Gems
-493,427	516	493	427	652.21	sleaze			trial	A Pile of Sleaze Gems
-494,377	517	494	377	621.42	stench			trial	A Pile of Stench Gems
-497,-498	518	497	-498	703.57	sleaze			trial	A Pile of Sleaze Gems
-498,377	519	498	377	624.61	stench			trial	A Pile of Stench Gems
-500,379	520	500	379	627.41	stench			trial	A Pile of Stench Gems
-501,-472	521	501	-472	688.32	sleaze			trial	A Pile of Sleaze Gems
-501,-473	522	501	-473	689.01	sleaze			trial	A Pile of Sleaze Gems
-501,-499	523	501	-499	707.11	sleaze			trial	A Pile of Sleaze Gems
-503,-498	524	503	-498	707.82	sleaze			trial	A Pile of Sleaze Gems
-503,-499	525	503	-499	708.53	sleaze			trial	A Pile of Sleaze Gems
-505,395	526	505	395	641.13	cold			trial	A Pile of Cold Gems
-508,-484	527	508	-484	701.66	sleaze			trial	A Pile of Sleaze Gems
-509,-516	528	509	-516	724.8	sleaze			trial	A Pile of Sleaze Gems
-514,389	529	514	389	644.61	cold			trial	A Pile of Cold Gems
-517,-496	530	517	-496	716.45	sleaze			trial	A Pile of Sleaze Gems
-521,391	531	521	391	651.4	cold			trial	A Pile of Cold Gems
-523,299	532	523	299	602.44	spooky			trial	A Pile of Spooky Gems
-528,301	533	528	301	607.77	spooky			trial	A Pile of Spooky Gems
-541,275	534	541	275	606.88	spooky			trial	A Pile of Spooky Gems
-548,-628	535	548	-628	833.48	hot			trial	A Pile of Hot Gems
-548,187	536	548	187	579.03	stench			trial	A Pile of Stench Gems
-549,188	537	549	188	580.3	stench			trial	A Pile of Stench Gems
-550,-643	538	550	-643	846.14	hot			trial	A Pile of Hot Gems
-551,192	539	551	192	583.49	stench			trial	A Pile of Stench Gems
-551,281	540	551	281	618.52	spooky			trial	A Pile of Spooky Gems
-551,486	541	551	486	734.71	sleaze			trial	A Pile of Sleaze Gems
-551,487	542	551	487	735.37	sleaze			trial	A Pile of Sleaze Gems
-552,482	543	552	482	732.82	sleaze			trial	A Pile of Sleaze Gems
-555,284	544	555	284	623.44	spooky			trial	A Pile of Spooky Gems
-559,187	545	559	187	589.45	stench			trial	A Pile of Stench Gems
-561,176	546	561	176	587.96	stench			trial	A Pile of Stench Gems
-562,164	547	562	164	585.44	stench			trial	A Pile of Stench Gems
-568,-621	548	568	-621	841.58	hot			trial	A Pile of Hot Gems
-569,-582	549	569	-582	813.93	hot			trial	A Pile of Hot Gems
-569,-616	550	569	-616	838.58	hot			trial	A Pile of Hot Gems
-57,81	551	57	81	99.05	cold			trial	A Pile of Cold Gems
-592,-187	552	592	-187	620.83	stench			trial	A Pile of Stench Gems
-62,78	553	62	78	99.64	cold			trial	A Pile of Cold Gems
-62,82	554	62	82	102.8	cold			trial	A Pile of Cold Gems
-65,79	555	65	79	102.3	cold			trial	A Pile of Cold Gems
-66,45	556	66	45	79.88	hot			trial	A Pile of Hot Gems
-66,75	557	66	75	99.9	cold			trial	A Pile of Cold Gems
-67,79	558	67	79	103.59	cold			trial	A Pile of Cold Gems
-69,-118	559	69	-118	136.69	sleaze			trial	A Pile of Sleaze Gems
-7,-74	560	7	-74	74.33	hot			trial	A Pile of Hot Gems
-70,-120	561	70	-120	138.92	sleaze			trial	A Pile of Sleaze Gems
-71,-111	562	71	-111	131.76	sleaze			trial	A Pile of Sleaze Gems
-72,49	563	72	49	87.09	hot			trial	A Pile of Hot Gems
-75,53	564	75	53	91.84	hot			trial	A Pile of Hot Gems
-79,-279	565	79	-279	289.97	hot			trial	A Pile of Hot Gems
-8,-90	566	8	-90	90.35	hot			trial	A Pile of Hot Gems
-80,-118	567	80	-118	142.56	sleaze			trial	A Pile of Sleaze Gems
-81,-123	568	81	-123	147.28	sleaze			trial	A Pile of Sleaze Gems
-83,-126	569	83	-126	150.88	sleaze			trial	A Pile of Sleaze Gems
-84,-122	570	84	-122	148.12	sleaze			trial	A Pile of Sleaze Gems
-9,-53	571	9	-53	53.76	hot			trial	A Pile of Hot Gems
-95,-601	572	95	-601	608.46	sleaze			trial	A Pile of Sleaze Gems
-96,-161	573	96	-161	187.45	sleaze			trial	A Pile of Sleaze Gems
-99,-46	574	99	-46	109.17	stench			trial	A Pile of Stench Gems
+-1,-2				2.24				vein
+-1,-228				228				vein
+-1,-229				229				vein
+-1,-3				3.16				vein
+-1,-47				47.01				vein
+-1,8				8.06				vein
+-10,-243				243.21				vein
+-10,-34				35.44				vein
+-10,-37				38.33				vein
+-10,-38				39.29				vein
+-10,-40				41.23				vein
+-10,-42				43.17				vein
+-10,-562				562.09				vein
+-10,12				15.62				vein
+-10,17				19.72				vein
+-10,25				26.93				vein
+-10,28				29.73				vein
+-10,29				30.68				vein
+-10,37				38.33				vein
+-10,45				46.1				vein
+-10,48				49.03				vein
+-100,-203				226.29				vein
+-100,-204				227.19				vein
+-100,-239				259.08				vein
+-100,-373				386.17				vein
+-100,-378				391				vein
+-100,10				100.5				vein
+-100,101				142.13				vein
+-100,142				173.68				vein
+-100,186				211.18				vein
+-100,24				102.84				vein
+-100,27				103.58				vein
+-100,34				105.62				vein
+-100,84				130.6				vein
+-100,96				138.62				vein
+-101,-203				226.74				vein
+-101,-238				258.54				vein
+-101,-382				395.13				vein
+-101,-384				397.06				vein
+-101,-86				132.65				vein
+-101,-87				133.3				vein
+-101,109				148.6				vein
+-101,138				171.01				vein
+-101,150				180.83				vein
+-101,185				210.77				vein
+-101,204				227.63				vein
+-101,205				228.53				vein
+-101,208				231.22				vein
+-101,218				240.26				vein
+-101,31				105.65				vein
+-101,38				107.91				vein
+-101,40				108.63				vein
+-101,97				140.04				vein
+-102,-10				102.49				vein
+-102,-12				102.7				vein
+-102,-202				226.29				vein
+-102,-203				227.18				vein
+-102,-239				259.86				vein
+-102,-373				386.69				vein
+-102,-375				388.62				vein
+-102,-377				390.55				vein
+-102,-384				397.32				vein
+-102,-624				632.28				vein
+-102,-86				133.42				vein
+-102,105				146.39				vein
+-102,119				156.73				vein
+-102,126				162.11				vein
+-102,135				169.2				vein
+-102,142				174.84				vein
+-102,162				191.44				vein
+-102,171				199.11				vein
+-102,185				211.26				vein
+-102,186				212.13				vein
+-102,204				228.08				vein
+-102,210				233.46				vein
+-102,23				104.56				vein
+-102,28				105.77				vein
+-102,32				106.9				vein
+-102,38				108.85				vein
+-102,86				133.42				vein
+-102,92				137.36				vein
+-102,97				140.76				vein
+-103,-242				263.01				vein
+-103,-375				388.89				vein
+-103,-376				389.85				vein
+-103,-389				402.41				vein
+-103,-393				406.27				vein
+-103,-9				103.39				vein
+-103,106				147.8				vein
+-103,121				158.9				vein
+-103,128				164.3				vein
+-103,131				166.64				vein
+-103,149				181.14				vein
+-103,154				185.27				vein
+-103,162				191.97				vein
+-103,179				206.52				vein
+-103,184				210.87				vein
+-103,186				212.61				vein
+-103,200				224.96				vein
+-103,204				228.53				vein
+-103,212				235.7				vein
+-103,216				239.3				vein
+-103,26				106.23				vein
+-103,27				106.48				vein
+-103,93				138.77				vein
+-103,99				142.86				vein
+-104,-203				228.09				vein
+-104,-240				261.56				vein
+-104,-372				386.26				vein
+-104,-621				629.65				vein
+-104,-87				135.59				vein
+-104,-89				136.88				vein
+-104,104				147.08				vein
+-104,113				153.57				vein
+-104,125				162.61				vein
+-104,129				165.7				vein
+-104,153				185				vein
+-104,165				195.04				vein
+-104,175				203.57				vein
+-104,176				204.43				vein
+-104,180				207.88				vein
+-104,194				220.12				vein
+-104,33				109.11				vein
+-104,99				143.59				vein
+-105,-198				224.12				vein
+-105,-233				255.57				vein
+-105,-235				257.39				vein
+-105,-381				395.2				vein
+-105,-388				401.96				vein
+-105,-392				405.82				vein
+-105,-394				407.75				vein
+-105,-610				618.97				vein
+-105,-621				629.81				vein
+-105,-97				142.95				vein
+-105,100				145				vein
+-105,104				147.79				vein
+-105,130				167.11				vein
+-105,133				169.45				vein
+-105,142				176.6				vein
+-105,157				188.88				vein
+-105,166				196.42				vein
+-105,186				213.59				vein
+-105,202				227.66				vein
+-105,210				234.79				vein
+-105,212				236.58				vein
+-105,85				135.09				vein
+-105,89				137.64				vein
+-105,90				138.29				vein
+-105,92				139.6				vein
+-105,93				140.26				vein
+-105,94				140.93				vein
+-105,96				142.27				vein
+-106,-200				226.35				vein
+-106,-392				406.08				vein
+-106,-617				626.04				vein
+-106,-9				106.38				vein
+-106,-97				143.68				vein
+-106,100				145.73				vein
+-106,103				147.8				vein
+-106,104				148.5				vein
+-106,124				163.13				vein
+-106,126				164.66				vein
+-131,-441				460.05				trial	A Pile of Spooky Gems
+-132,-440				459.37				trial	A Pile of Spooky Gems
+-145,36				149.4				trial	A Pile of Sleaze Gems
+-15,74				75.5				trial	A Pile of Hot Gems
+-155,-481				505.36				trial	A Pile of Spooky Gems
+-157,107				189.99				trial	A Pile of Hot Gems
+-16,75				76.69				trial	A Pile of Hot Gems
+-165,-546				570.39				trial	A Pile of Spooky Gems
+-165,-547				571.34				trial	A Pile of Spooky Gems
+-166,-548				572.59				trial	A Pile of Spooky Gems
+-166,-549				573.55				trial	A Pile of Spooky Gems
+-167,100				194.65				trial	A Pile of Hot Gems
+-169,-494				522.11				trial	A Pile of Spooky Gems
+-172,-542				568.64				trial	A Pile of Spooky Gems
+-173,-497				526.25				trial	A Pile of Spooky Gems
+-18,83				84.93				trial	A Pile of Hot Gems
+-183,-508				539.96				trial	A Pile of Spooky Gems
+-185,-481				515.35				trial	A Pile of Spooky Gems
+-186,-481				515.71				trial	A Pile of Spooky Gems
+-188,-482				517.37				trial	A Pile of Spooky Gems
+-189,-489				524.25				trial	A Pile of Spooky Gems
+-189,52				196.02				trial	A Pile of Spooky Gems
+-19,80				82.23				trial	A Pile of Hot Gems
+-193,-483				520.13				trial	A Pile of Spooky Gems
+-195,-524				559.11				trial	A Pile of Spooky Gems
+-20,63				66.1				trial	A Pile of Hot Gems
+-20,67				69.92				trial	A Pile of Hot Gems
+-21,59				62.63				trial	A Pile of Hot Gems
+-219,151				266.01				trial	A Pile of Cold Gems
+-22,85				87.8				trial	A Pile of Hot Gems
+-24,77				80.65				trial	A Pile of Hot Gems
+-24,84				87.36				trial	A Pile of Hot Gems
+-240,-553				602.83				trial	A Pile of Cold Gems
+-25,59				64.08				trial	A Pile of Hot Gems
+-25,87				90.52				trial	A Pile of Hot Gems
+-300,-471				558.43				trial	A Pile of Cold Gems
+-302,-465				554.46				trial	A Pile of Cold Gems
+-307,-446				541.45				trial	A Pile of Cold Gems
+-31,59				66.65				trial	A Pile of Hot Gems
+-311,-499				587.98				trial	A Pile of Cold Gems
+-313,-500				589.89				trial	A Pile of Cold Gems
+-317,-439				541.49				trial	A Pile of Cold Gems
+-32,60				68				trial	A Pile of Hot Gems
+-32,97				102.14				trial	A Pile of Cold Gems
+-320,-438				542.44				trial	A Pile of Cold Gems
+-320,-443				546.49				trial	A Pile of Cold Gems
+-321,-503				596.7				trial	A Pile of Cold Gems
+-325,-455				559.15				trial	A Pile of Cold Gems
+-325,-456				559.97				trial	A Pile of Cold Gems
+-325,-527				619.16				trial	A Pile of Cold Gems
+-329,-457				563.11				trial	A Pile of Cold Gems
+-330,-456				562.88				trial	A Pile of Cold Gems
+-330,-522				617.56				trial	A Pile of Cold Gems
+-331,-505				603.81				trial	A Pile of Cold Gems
+-334,-512				611.31				trial	A Pile of Cold Gems
+-335,-516				615.21				trial	A Pile of Cold Gems
+-336,-506				607.4				trial	A Pile of Cold Gems
+-337,-329				470.97				trial	A Pile of Spooky Gems
+-337,-512				612.95				trial	A Pile of Cold Gems
+-338,-327				470.29				trial	A Pile of Spooky Gems
+-34,74				81.44				trial	A Pile of Hot Gems
+-340,-520				621.29				trial	A Pile of Cold Gems
+-343,-492				599.76				trial	A Pile of Cold Gems
+-348,-481				593.69				trial	A Pile of Cold Gems
+-355,-475				593				trial	A Pile of Cold Gems
+-36,81				88.64				trial	A Pile of Hot Gems
+-37,96				102.88				trial	A Pile of Cold Gems
+-383,-109				398.21				trial	A Pile of Hot Gems
+-384,-111				399.72				trial	A Pile of Hot Gems
+-388,-435				582.9				trial	A Pile of Sleaze Gems
+-39,-624				625.22				trial	A Pile of Spooky Gems
+-392,-434				584.82				trial	A Pile of Sleaze Gems
+-397,-438				591.15				trial	A Pile of Sleaze Gems
+-40,58				70.46				trial	A Pile of Hot Gems
+-40,75				85				trial	A Pile of Hot Gems
+-41,46				61.62				trial	A Pile of Hot Gems
+-41,47				62.37				trial	A Pile of Hot Gems
+-412,-551				688				trial	A Pile of Sleaze Gems
+-413,-602				730.05				trial	A Pile of Sleaze Gems
+-414,-398				574.28				trial	A Pile of Sleaze Gems
+-415,-402				577.78				trial	A Pile of Sleaze Gems
+-416,-326				528.52				trial	A Pile of Stench Gems
+-416,-550				689.61				trial	A Pile of Sleaze Gems
+-416,-636				759.97				trial	A Pile of Sleaze Gems
+-417,-237				479.64				trial	A Pile of Hot Gems
+-417,-397				575.76				trial	A Pile of Sleaze Gems
+-417,-462				622.36				trial	A Pile of Sleaze Gems
+-417,-561				699.01				trial	A Pile of Sleaze Gems
+-418,-238				481.01				trial	A Pile of Hot Gems
+-418,-397				576.48				trial	A Pile of Sleaze Gems
+-418,-421				593.27				trial	A Pile of Sleaze Gems
+-419,-567				705.02				trial	A Pile of Sleaze Gems
+-420,-345				543.53				trial	A Pile of Stench Gems
+-421,-548				691.05				trial	A Pile of Sleaze Gems
+-422,-343				543.81				trial	A Pile of Stench Gems
+-422,-463				626.46				trial	A Pile of Sleaze Gems
+-422,-587				722.95				trial	A Pile of Sleaze Gems
+-423,-327				534.66				trial	A Pile of Stench Gems
+-425,-450				618.97				trial	A Pile of Sleaze Gems
+-426,-351				551.98				trial	A Pile of Stench Gems
+-427,-228				484.06				trial	A Pile of Hot Gems
+-428,-334				542.9				trial	A Pile of Stench Gems
+-43,75				86.45				trial	A Pile of Hot Gems
+-430,-233				489.07				trial	A Pile of Hot Gems
+-430,-453				624.59				trial	A Pile of Sleaze Gems
+-431,-234				490.43				trial	A Pile of Hot Gems
+-431,-417				599.71				trial	A Pile of Sleaze Gems
+-432,-434				612.36				trial	A Pile of Sleaze Gems
+-432,-437				614.49				trial	A Pile of Sleaze Gems
+-433,-466				636.12				trial	A Pile of Sleaze Gems
+-434,-435				614.48				trial	A Pile of Sleaze Gems
+-435,-433				613.77				trial	A Pile of Sleaze Gems
+-437,-348				558.63				trial	A Pile of Stench Gems
+-438,-437				618.72				trial	A Pile of Sleaze Gems
+-439,-445				625.1				trial	A Pile of Sleaze Gems
+-44,89				99.28				trial	A Pile of Cold Gems
+-440,-313				539.97				trial	A Pile of Stench Gems
+-440,-350				562.23				trial	A Pile of Stench Gems
+-441,-446				627.21				trial	A Pile of Sleaze Gems
+-442,-436				620.85				trial	A Pile of Sleaze Gems
+-442,-465				641.55				trial	A Pile of Sleaze Gems
+-444,-204				488.62				trial	A Pile of Hot Gems
+-444,-226				498.21				trial	A Pile of Hot Gems
+-444,-338				558.01				trial	A Pile of Stench Gems
+-445,-357				570.5				trial	A Pile of Stench Gems
+-445,-634				774.58				trial	A Pile of Sleaze Gems
+-446,-451				634.28				trial	A Pile of Sleaze Gems
+-448,-247				511.58				trial	A Pile of Hot Gems
+-450,-243				511.42				trial	A Pile of Hot Gems
+-450,-245				512.37				trial	A Pile of Hot Gems
+-450,-333				559.81				trial	A Pile of Stench Gems
+-451,-332				560.02				trial	A Pile of Stench Gems
+-451,-431				623.83				trial	A Pile of Sleaze Gems
+-452,-247				515.09				trial	A Pile of Hot Gems
+-453,-400				604.33				trial	A Pile of Sleaze Gems
+-454,-403				607.06				trial	A Pile of Sleaze Gems
+-455,-634				780.37				trial	A Pile of Sleaze Gems
+-457,-327				561.94				trial	A Pile of Stench Gems
+-458,-456				646.3				trial	A Pile of Sleaze Gems
+-460,-409				615.53				trial	A Pile of Sleaze Gems
+-461,-324				563.47				trial	A Pile of Stench Gems
+-462,-213				508.74				trial	A Pile of Hot Gems
+-462,-461				652.66				trial	A Pile of Sleaze Gems
+-463,-412				619.77				trial	A Pile of Sleaze Gems
+-463,-469				659.04				trial	A Pile of Sleaze Gems
+-464,-218				512.66				trial	A Pile of Hot Gems
+-464,-424				628.55				trial	A Pile of Sleaze Gems
+-464,-630				782.43				trial	A Pile of Sleaze Gems
+-466,-234				521.45				trial	A Pile of Hot Gems
+-466,-435				637.48				trial	A Pile of Sleaze Gems
+-467,-229				520.12				trial	A Pile of Hot Gems
+-470,-356				589.61				trial	A Pile of Stench Gems
+-470,-432				638.38				trial	A Pile of Sleaze Gems
+-474,-456				657.73				trial	A Pile of Sleaze Gems
+-474,-481				675.31				trial	A Pile of Sleaze Gems
+-475,-468				666.82				trial	A Pile of Sleaze Gems
+-476,-338				583.8				trial	A Pile of Stench Gems
+-476,-358				595.6				trial	A Pile of Stench Gems
+-478,-483				679.54				trial	A Pile of Sleaze Gems
+-479,-470				671.07				trial	A Pile of Sleaze Gems
+-483,-353				598.25				trial	A Pile of Stench Gems
+-483,-630				793.84				trial	A Pile of Sleaze Gems
+-484,-504				698.76				trial	A Pile of Sleaze Gems
+-485,-340				592.3				trial	A Pile of Stench Gems
+-485,-515				707.42				trial	A Pile of Sleaze Gems
+-486,-487				688.02				trial	A Pile of Sleaze Gems
+-486,-632				797.26				trial	A Pile of Sleaze Gems
+-487,-322				583.83				trial	A Pile of Stench Gems
+-488,-347				598.79				trial	A Pile of Stench Gems
+-489,-345				598.45				trial	A Pile of Stench Gems
+-490,-327				589.09				trial	A Pile of Stench Gems
+-490,-344				598.7				trial	A Pile of Stench Gems
+-491,-345				600.09				trial	A Pile of Stench Gems
+-492,-637				804.88				trial	A Pile of Sleaze Gems
+-494,-495				699.33				trial	A Pile of Sleaze Gems
+-494,-505				706.44				trial	A Pile of Sleaze Gems
+-496,-632				803.39				trial	A Pile of Sleaze Gems
+-497,-505				708.54				trial	A Pile of Sleaze Gems
+-497,-633				804.8				trial	A Pile of Sleaze Gems
+-50,74				89.31				trial	A Pile of Hot Gems
+-506,-497				709.26				trial	A Pile of Sleaze Gems
+-506,-636				812.73				trial	A Pile of Sleaze Gems
+-509,-637				815.38				trial	A Pile of Sleaze Gems
+-511,-634				814.3				trial	A Pile of Sleaze Gems
+-512,-637				817.26				trial	A Pile of Sleaze Gems
+-513,-632				814				trial	A Pile of Sleaze Gems
+-518,-634				818.71				trial	A Pile of Sleaze Gems
+-520,-629				816.11				trial	A Pile of Sleaze Gems
+-521,-626				814.44				trial	A Pile of Sleaze Gems
+-523,-634				821.88				trial	A Pile of Sleaze Gems
+-526,-340				626.32				trial	A Pile of Stench Gems
+-530,-630				823.29				trial	A Pile of Sleaze Gems
+-542,-632				832.58				trial	A Pile of Sleaze Gems
+-547,-632				835.84				trial	A Pile of Sleaze Gems
+-566,-631				847.65				trial	A Pile of Sleaze Gems
+-572,-636				855.38				trial	A Pile of Sleaze Gems
+-58,-634				636.65				trial	A Pile of Spooky Gems
+-583,-625				854.7				trial	A Pile of Sleaze Gems
+-59,67				89.27				trial	A Pile of Hot Gems
+-591,-633				866.01				trial	A Pile of Sleaze Gems
+-601,-630				870.69				trial	A Pile of Sleaze Gems
+-61,58				84.17				trial	A Pile of Hot Gems
+-613,-626				876.15				trial	A Pile of Sleaze Gems
+-613,-635				882.61				trial	A Pile of Sleaze Gems
+-621,-634				887.47				trial	A Pile of Sleaze Gems
+-623,-504				801.34				trial	A Pile of Sleaze Gems
+-623,-630				886.02				trial	A Pile of Sleaze Gems
+-623,-632				887.44				trial	A Pile of Sleaze Gems
+-624,-509				805.27				trial	A Pile of Sleaze Gems
+-624,-630				886.72				trial	A Pile of Sleaze Gems
+-627,-584				856.85				trial	A Pile of Sleaze Gems
+-627,-587				858.89				trial	A Pile of Sleaze Gems
+-628,-504				805.23				trial	A Pile of Sleaze Gems
+-628,-619				881.79				trial	A Pile of Sleaze Gems
+-629,-481				791.83				trial	A Pile of Sleaze Gems
+-629,-493				799.18				trial	A Pile of Sleaze Gems
+-629,-515				812.94				trial	A Pile of Sleaze Gems
+-629,-617				881.1				trial	A Pile of Sleaze Gems
+-629,-623				885.31				trial	A Pile of Sleaze Gems
+-629,-629				889.54				trial	A Pile of Sleaze Gems
+-63,-630				633.14				trial	A Pile of Spooky Gems
+-63,49				79.81				trial	A Pile of Hot Gems
+-630,-619				883.21				trial	A Pile of Sleaze Gems
+-631,-601				871.41				trial	A Pile of Sleaze Gems
+-632,-519				817.79				trial	A Pile of Sleaze Gems
+-632,-572				852.41				trial	A Pile of Sleaze Gems
+-632,-629				891.66				trial	A Pile of Sleaze Gems
+-633,-555				841.85				trial	A Pile of Sleaze Gems
+-633,-573				853.83				trial	A Pile of Sleaze Gems
+-633,-619				885.35				trial	A Pile of Sleaze Gems
+-634,-612				881.19				trial	A Pile of Sleaze Gems
+-635,-522				822.02				trial	A Pile of Sleaze Gems
+-635,-532				828.4				trial	A Pile of Sleaze Gems
+-636,-436				771.1				trial	A Pile of Sleaze Gems
+-637,-599				874.4				trial	A Pile of Sleaze Gems
+-637,-603				877.14				trial	A Pile of Sleaze Gems
+-65,116				132.97				trial	A Pile of Cold Gems
+-68,79				104.24				trial	A Pile of Hot Gems
+-69,47				83.49				trial	A Pile of Hot Gems
+-69,83				107.94				trial	A Pile of Hot Gems
+-70,82				107.81				trial	A Pile of Hot Gems
+-71,40				81.49				trial	A Pile of Hot Gems
+-74,43				85.59				trial	A Pile of Hot Gems
+-82,-629				634.32				trial	A Pile of Spooky Gems
+-83,108				136.21				trial	A Pile of Sleaze Gems
+-86,-626				631.88				trial	A Pile of Spooky Gems
+-88,107				138.54				trial	A Pile of Sleaze Gems
+-91,95				131.55				trial	A Pile of Sleaze Gems
+-96,104				141.53				trial	A Pile of Sleaze Gems
+-96,106				143.01				trial	A Pile of Sleaze Gems
+10,-68				68.73				trial	A Pile of Hot Gems
+100,-36				106.28				trial	A Pile of Stench Gems
+101,-37				107.56				trial	A Pile of Stench Gems
+101,-42				109.38				trial	A Pile of Stench Gems
+101,-616				624.23				trial	A Pile of Sleaze Gems
+103,-627				635.4				trial	A Pile of Sleaze Gems
+106,-43				114.39				trial	A Pile of Stench Gems
+11,-95				95.63				trial	A Pile of Hot Gems
+114,67				132.23				trial	A Pile of Sleaze Gems
+116,75				138.13				trial	A Pile of Sleaze Gems
+120,73				140.46				trial	A Pile of Sleaze Gems
+121,-261				287.68				trial	A Pile of Cold Gems
+121,73				141.32				trial	A Pile of Sleaze Gems
+122,51				132.23				trial	A Pile of Sleaze Gems
+125,-42				131.87				trial	A Pile of Stench Gems
+125,52				135.38				trial	A Pile of Sleaze Gems
+126,44				133.46				trial	A Pile of Sleaze Gems
+128,49				137.06				trial	A Pile of Sleaze Gems
+130,-38				135.44				trial	A Pile of Stench Gems
+132,-252				284.48				trial	A Pile of Cold Gems
+132,-263				294.27				trial	A Pile of Cold Gems
+15,-103				104.09				trial	A Pile of Hot Gems
+151,579				598.37				trial	A Pile of Hot Gems
+152,582				601.52				trial	A Pile of Hot Gems
+152,584				603.46				trial	A Pile of Hot Gems
+155,579				599.39				trial	A Pile of Hot Gems
+162,583				605.09				trial	A Pile of Hot Gems
+17,-105				106.37				trial	A Pile of Hot Gems
+222,539				582.93				trial	A Pile of Stench Gems
+223,538				582.39				trial	A Pile of Stench Gems
+226,542				587.23				trial	A Pile of Stench Gems
+231,543				590.09				trial	A Pile of Stench Gems
+236,540				589.32				trial	A Pile of Stench Gems
+236,550				598.49				trial	A Pile of Stench Gems
+237,549				597.97				trial	A Pile of Stench Gems
+243,546				597.63				trial	A Pile of Stench Gems
+254,552				607.63				trial	A Pile of Stench Gems
+276,555				619.84				trial	A Pile of Stench Gems
+280,520				590.59				trial	A Pile of Spooky Gems
+283,525				596.42				trial	A Pile of Spooky Gems
+294,527				603.46				trial	A Pile of Spooky Gems
+298,531				608.9				trial	A Pile of Spooky Gems
+3,-59				59.08				trial	A Pile of Hot Gems
+3,-65				65.07				trial	A Pile of Hot Gems
+307,531				613.36				trial	A Pile of Spooky Gems
+308,530				613				trial	A Pile of Spooky Gems
+309,536				618.69				trial	A Pile of Spooky Gems
+31,116				120.07				trial	A Pile of Stench Gems
+317,540				626.17				trial	A Pile of Spooky Gems
+323,538				627.51				trial	A Pile of Spooky Gems
+335,530				627				trial	A Pile of Spooky Gems
+340,536				634.74				trial	A Pile of Spooky Gems
+343,534				634.67				trial	A Pile of Spooky Gems
+367,631				729.97				trial	A Pile of Sleaze Gems
+37,106				112.27				trial	A Pile of Stench Gems
+37,108				114.16				trial	A Pile of Stench Gems
+378,647				749.33				trial	A Pile of Hot Gems
+38,-49				62.01				trial	A Pile of Spooky Gems
+387,-346				519.12				trial	A Pile of Spooky Gems
+39,-41				56.59				trial	A Pile of Spooky Gems
+392,476				616.64				trial	A Pile of Hot Gems
+399,580				703.99				trial	A Pile of Stench Gems
+40,119				125.54				trial	A Pile of Stench Gems
+403,-348				532.46				trial	A Pile of Spooky Gems
+410,-583				712.73				trial	A Pile of Stench Gems
+411,-348				538.54				trial	A Pile of Spooky Gems
+413,453				613.01				trial	A Pile of Sleaze Gems
+418,-360				551.66				trial	A Pile of Spooky Gems
+42,107				114.95				trial	A Pile of Stench Gems
+424,611				743.7				trial	A Pile of Sleaze Gems
+425,-365				560.22				trial	A Pile of Spooky Gems
+426,-368				562.94				trial	A Pile of Spooky Gems
+428,-365				562.5				trial	A Pile of Spooky Gems
+431,471				638.44				trial	A Pile of Hot Gems
+446,467				645.76				trial	A Pile of Hot Gems
+448,419				613.4				trial	A Pile of Cold Gems
+449,419				614.14				trial	A Pile of Cold Gems
+45,111				119.77				trial	A Pile of Stench Gems
+45,112				120.7				trial	A Pile of Stench Gems
+450,413				610.79				trial	A Pile of Cold Gems
+454,418				617.12				trial	A Pile of Cold Gems
+456,420				619.95				trial	A Pile of Cold Gems
+460,417				620.88				trial	A Pile of Cold Gems
+465,-630				783.02	hot			gembonanza
+468,399				615				trial	A Pile of Cold Gems
+468,413				624.17				trial	A Pile of Cold Gems
+472,410				625.21				trial	A Pile of Cold Gems
+473,402				620.75				trial	A Pile of Cold Gems
+474,401				620.87				trial	A Pile of Cold Gems
+476,381				609.7				trial	A Pile of Stench Gems
+478,407				627.8				trial	A Pile of Cold Gems
+479,407				628.56				trial	A Pile of Cold Gems
+479,408				629.21				trial	A Pile of Cold Gems
+480,-499				692.39				trial	A Pile of Sleaze Gems
+480,408				629.97				trial	A Pile of Cold Gems
+481,-495				690.21				trial	A Pile of Sleaze Gems
+482,-495				690.9				trial	A Pile of Sleaze Gems
+482,405				629.56				trial	A Pile of Cold Gems
+484,-506				700.21				trial	A Pile of Sleaze Gems
+486,404				631.99				trial	A Pile of Cold Gems
+487,373				613.43				trial	A Pile of Stench Gems
+490,-509				706.53				trial	A Pile of Sleaze Gems
+492,403				635.98				trial	A Pile of Cold Gems
+493,427				652.21				trial	A Pile of Sleaze Gems
+494,377				621.42				trial	A Pile of Stench Gems
+497,-498				703.57				trial	A Pile of Sleaze Gems
+498,377				624.61				trial	A Pile of Stench Gems
+500,379				627.41				trial	A Pile of Stench Gems
+501,-472				688.32				trial	A Pile of Sleaze Gems
+501,-473				689.01				trial	A Pile of Sleaze Gems
+501,-499				707.11				trial	A Pile of Sleaze Gems
+503,-498				707.82				trial	A Pile of Sleaze Gems
+503,-499				708.53				trial	A Pile of Sleaze Gems
+505,395				641.13				trial	A Pile of Cold Gems
+508,-484				701.66				trial	A Pile of Sleaze Gems
+509,-516				724.8				trial	A Pile of Sleaze Gems
+514,389				644.61				trial	A Pile of Cold Gems
+517,-496				716.45				trial	A Pile of Sleaze Gems
+521,391				651.4				trial	A Pile of Cold Gems
+523,299				602.44				trial	A Pile of Spooky Gems
+528,301				607.77				trial	A Pile of Spooky Gems
+541,275				606.88				trial	A Pile of Spooky Gems
+548,-628				833.48				trial	A Pile of Hot Gems
+548,187				579.03				trial	A Pile of Stench Gems
+549,188				580.3				trial	A Pile of Stench Gems
+550,-643				846.14				trial	A Pile of Hot Gems
+551,192				583.49				trial	A Pile of Stench Gems
+551,281				618.52				trial	A Pile of Spooky Gems
+551,486				734.71				trial	A Pile of Sleaze Gems
+551,487				735.37				trial	A Pile of Sleaze Gems
+552,482				732.82				trial	A Pile of Sleaze Gems
+555,284				623.44				trial	A Pile of Spooky Gems
+559,187				589.45				trial	A Pile of Stench Gems
+561,176				587.96				trial	A Pile of Stench Gems
+562,164				585.44				trial	A Pile of Stench Gems
+568,-621				841.58				trial	A Pile of Hot Gems
+569,-582				813.93				trial	A Pile of Hot Gems
+569,-616				838.58				trial	A Pile of Hot Gems
+57,81				99.05				trial	A Pile of Cold Gems
+592,-187				620.83				trial	A Pile of Stench Gems
+62,78				99.64				trial	A Pile of Cold Gems
+62,82				102.8				trial	A Pile of Cold Gems
+65,79				102.3				trial	A Pile of Cold Gems
+66,45				79.88				trial	A Pile of Hot Gems
+66,75				99.9				trial	A Pile of Cold Gems
+67,79				103.59				trial	A Pile of Cold Gems
+69,-118				136.69				trial	A Pile of Sleaze Gems
+7,-74				74.33				trial	A Pile of Hot Gems
+70,-120				138.92				trial	A Pile of Sleaze Gems
+71,-111				131.76				trial	A Pile of Sleaze Gems
+72,49				87.09				trial	A Pile of Hot Gems
+75,53				91.84				trial	A Pile of Hot Gems
+79,-279				289.97				trial	A Pile of Hot Gems
+8,-90				90.35				trial	A Pile of Hot Gems
+80,-118				142.56				trial	A Pile of Sleaze Gems
+81,-123				147.28				trial	A Pile of Sleaze Gems
+83,-126				150.88				trial	A Pile of Sleaze Gems
+84,-122				148.12				trial	A Pile of Sleaze Gems
+9,-53				53.76				trial	A Pile of Hot Gems
+95,-601				608.46				trial	A Pile of Sleaze Gems
+96,-161				187.45				trial	A Pile of Sleaze Gems
+99,-46				109.17				trial	A Pile of Stench Gems

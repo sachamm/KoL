@@ -34,7 +34,8 @@ test('P(e) comes from the ASH replay golden for all six elements', () => {
 
 test('the Node pile model matches the ASH model on every ranked pile (parity)', () => {
     const piles = golden.filter(f => f[0] === 'pile');
-    assert.ok(piles.length > 100, 'the golden ranks the day\'s piles');
+    const declared = Number(golden.find(f => f[0] === 'piles')[1]);
+    assert.equal(piles.length, declared, 'golden covers every declared pile');
     for (const f of piles) {
         const [, pos, , type, gems] = f;
         const expected = type === 'giant' ? r.GIANT_VEIN_GEMS : r.pileGems(pos, map.get(pos).distance);
@@ -526,4 +527,45 @@ test('agent review 2: confirmedDead uses turnsPlayed chrono order; missed Giant 
         process.stderr.write = errW;
         fs.rmSync(tmp, { recursive: true, force: true });
     }
+});
+
+test('pre-review 3: vein POI conflicts, mixed-player confirmedDead, duplicate collections, historical reset, spaced items', () => {
+    const taken = row('20261220', 'pile', '550,-643', 'hot', 'Hell ruby:86');
+    const veinMap = new Map([['465,-630', { poiKey: 'vein', distance: 777.2 }]]);
+    const gvConflict = r.optimumFor([taken, row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short', poiType: 'gembonanza' })],
+        { hot: 1000 }, { floor: 0, map: veinMap });
+    assert.equal(gvConflict.pass, null);
+    assert.match(gvConflict.error, /465,-630/);
+    const revConflict = r.optimumFor([taken, row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short', poiType: 'vein' })],
+        { hot: 1000 }, { floor: 0, map });
+    assert.equal(revConflict.pass, null);
+    assert.match(revConflict.error, /465,-630/);
+
+    // confirmedDead rejects mixed players in visits or tests
+    const p1 = { day: '20261218', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, player: '1' };
+    const p2 = { day: '20261219', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, player: '2' };
+    assert.throws(() => r.confirmedDead([p1, p2]), /several players/);
+    assert.throws(() => r.confirmedDead([p1], [{ day: '20261219', element: 'hot', have: 60, player: '2', revisits: [{ pos: '1,1', collected: false }] }]), /several players/);
+
+    // Duplicate collections at distinct turn counters are rejected
+    const dup = r.optimumFor([
+        { ...row('d', 'pile', '1,-1', 'hot', 'Hell ruby:50'), turnsPlayed: 1 },
+        { ...row('d', 'pile', '1,-1', 'hot', 'Hell ruby:50'), turnsPlayed: 2 },
+    ], { hot: 1000 }, { floor: 0 });
+    assert.equal(dup.pass, null);
+    assert.match(dup.error, /duplicate collection at 1,-1/);
+
+    // Historical pile/skip rows without explicit outcome reset/count via outcomeOf
+    const hist = r.parseTurns([
+        '20261218:1:1|1|1,1\tskip\t1,1\t\thot' + '\t'.repeat(10) + '55',
+        '20261219:1:1|1|1,1\tskip\t1,1\t\thot' + '\t'.repeat(10) + '55',
+        '20261220:1:1|1|1,1\tpile\t1,1\t\thot\t\tHell ruby:50',
+        '20261221:1:1|1|1,1\tskip\t1,1\t\thot' + '\t'.repeat(10) + '55',
+    ].join('\n'));
+    assert.equal(r.confirmedDead(hist).size, 0, 'historical collection resets dead-pile evidence');
+    assert.equal(r.confirmedDead(hist.filter(x => x.kind === 'skip')).get('1,1'), 'unknown on 3 days at have >= 51');
+
+    // Whitespace after commas in mixed drops is trimmed
+    assert.deepEqual(r.parseItems('Hell ruby:1, Hell diamond:3'), { 'Hell ruby': 1, 'Hell diamond': 3 });
+    assert.equal(r.optimumFor([row('d', 'vein', '1,1', '', 'Hell ruby:1, Hell diamond:3')], { hot: 1000, physical: 2000 }, { floor: 0 }).realised, 7000);
 });

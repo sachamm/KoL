@@ -38,11 +38,13 @@ const TURN_FIELDS = ['kind', 'pos', 'room', 'element', 'monster', 'items', 'meat
 
 function parseItems(text) {
     const out = {};
-    for (const part of String(text || '').split(',')) {
+    for (const raw of String(text || '').split(',')) {
+        const part = raw.trim();
         const i = part.lastIndexOf(':');
         if (i <= 0) continue;
-        const qty = Number(part.slice(i + 1));
-        if (Number.isFinite(qty)) out[part.slice(0, i)] = (out[part.slice(0, i)] || 0) + qty;
+        const name = part.slice(0, i).trim();
+        const qty = Number(part.slice(i + 1).trim());
+        if (name && Number.isFinite(qty)) out[name] = (out[name] || 0) + qty;
     }
     return out;
 }
@@ -148,6 +150,13 @@ function parsePoiType(raw) {
     return '';
 }
 
+function poiConflict(row, map) {
+    const fromRow = parsePoiType(row.poiType);
+    const mapRow = map && map.get(row.pos);
+    const fromMap = mapRow ? parsePoiType(mapRow.poiKey) : '';
+    return !!(fromRow && fromMap && fromRow !== fromMap);
+}
+
 function poiKindOf(row, map) {
     const fromRow = parsePoiType(row.poiType);
     const mapRow = map && map.get(row.pos);
@@ -164,8 +173,9 @@ function rowClass(row, map) {
     if (row.kind === 'vein') return 'vein';
     if (row.kind === 'skip') {
         // smmDCLMine writes a failed vein visit as a skip with no element; a
-        // pile skip always carries its pile's element.
-        if ((mapRow && mapRow.poiKey === 'vein') || rowPoi === 'vein' || !row.element) return 'veinskip';
+        // pile skip always carries its pile's element. Never hide a POI conflict
+        // as a failed vein visit.
+        if (!poiConflict(row, map) && ((mapRow && mapRow.poiKey === 'vein') || rowPoi === 'vein' || !row.element)) return 'veinskip';
         return 'skip';
     }
     if (row.kind === 'pile') {
@@ -319,11 +329,17 @@ function valueScaledOf(row, prices, missing) {
 function candidatesFor(dayRows, prices, map) {
     onePlayer(dayRows);
     const missing = new Set();
+    const ambiguous = new Set();
+    const duplicatePos = new Set();
     const taken = [];
+    const takenPos = new Set();
     const short = new Map();
     for (const row of chrono(dayRows)) {
+        if (poiConflict(row, map)) { ambiguous.add(row.pos); continue; }
         const c = rowClass(row, map);
         if (c === 'pile' || c === 'giant' || c === 'vein') {
+            if (takenPos.has(row.pos)) { duplicatePos.add(row.pos); continue; }
+            takenPos.add(row.pos);
             const valueI = valueScaledOf(row, prices, missing);
             taken.push({ pos: row.pos, kind: c, outcome: outcomeOf(row, map), element: gemElementOf(row), gems: gemsOf(row),
                 value: valueI / SCALE, valueI, taken: true });
@@ -335,15 +351,13 @@ function candidatesFor(dayRows, prices, map) {
     }
     // A position collected later offers only what was collected; its earlier
     // skip is neither a candidate nor a price it needs.
-    const takenPos = new Set(taken.map(c => c.pos));
     const modelled = [];
-    const ambiguous = [];
     for (const [pos, row] of short) {
         if (takenPos.has(pos)) continue;
         const elem = row.element;
         const poiKind = poiKindOf(row, map);
         if (poiKind !== 'giant' && poiKind !== 'pile') {
-            ambiguous.push(pos);
+            ambiguous.add(pos);
             if (!(prices[elem] >= 0)) missing.add(elem);
             continue;
         }
@@ -355,7 +369,10 @@ function candidatesFor(dayRows, prices, map) {
         const valueI = gems * scaled(prices[elem]);
         modelled.push({ pos, kind: giant ? 'giant' : 'skip', outcome: 'resistance_short', element: elem, gems, value: valueI / SCALE, valueI, taken: false });
     }
-    return { cands: [...taken, ...modelled], turns: taken.length, missing: [...missing].sort(), ambiguous: ambiguous.sort() };
+    return {
+        cands: [...taken, ...modelled], turns: taken.length,
+        missing: [...missing].sort(), ambiguous: [...ambiguous].sort(), duplicates: [...duplicatePos].sort(),
+    };
 }
 
 // Greedy: each of the day's realised labyrinth turns goes to the best
@@ -375,7 +392,7 @@ function optimumFor(dayRows, prices, opts = {}) {
     const floor = floorOf(opts.floor);
     const museum = Number(opts.museumValue) || 0;
     const map = opts.map;
-    const { cands, turns, missing, ambiguous } = candidatesFor(dayRows, prices, map);
+    const { cands, turns, missing, ambiguous, duplicates } = candidatesFor(dayRows, prices, map);
     const taken = cands.filter(c => c.taken);
     const floorI = scaled(floor);
     const realisedI = taken.reduce((s, c) => s + c.valueI, 0) + scaled(museum);
@@ -392,6 +409,7 @@ function optimumFor(dayRows, prices, opts = {}) {
     const errors = [];
     if (missing.length > 0) errors.push('no price for ' + missing.join(', '));
     if (ambiguous.length > 0) errors.push('cannot tell pile from Giant Vein without --map or poiType at ' + ambiguous.join(', '));
+    if (duplicates.length > 0) errors.push('duplicate collection at ' + duplicates.join(', '));
     const error = errors.join('; ');
     const judged = !error && optimum > 0;
     return {
@@ -429,6 +447,7 @@ function haveOf(v) {
     return raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
 }
 function confirmedDead(visits, tests = [], changed = []) {
+    onePlayer([...visits, ...tests]);
     const back = new Set(changed);
     const byPos = new Map();
     for (const v of visits) {
@@ -451,8 +470,8 @@ function confirmedDead(visits, tests = [], changed = []) {
         // shared chronological order: by day, then turnsPlayed/turn, then file order
         const ordered = chrono(list);
         let lastDefinitive = -1;
-        ordered.forEach((v, i) => { if (DEFINITIVE.has(v.outcome)) lastDefinitive = i; });
-        let open = ordered.slice(lastDefinitive + 1).filter(v => v.outcome === 'unknown');
+        ordered.forEach((v, i) => { if (DEFINITIVE.has(outcomeOf(v))) lastDefinitive = i; });
+        let open = ordered.slice(lastDefinitive + 1).filter(v => outcomeOf(v) === 'unknown');
         if (open.length === 0) continue;
         const elem = open[open.length - 1].element;
         const lastPositive = (positives.get(elem) || []).filter(d => d >= open[0].day).sort().pop();
