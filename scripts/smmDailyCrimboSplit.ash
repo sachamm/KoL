@@ -1,7 +1,4 @@
-// Crimbo 2026 council plan v4 (#390), lane B (#392): pure turn split, O, X, P(e) (a)/(c).
-// No game reads, prefs, or files; live wrappers live in smmDailyCrimboLabyrinth.ash.
-
-// Kill switches (plan 1.7): smm.daily.<name>, on only when "true".
+// Pure turn split, O, X, P(e) (a)/(c) (#390/#392).
 string kSmmDCSwitchTurnSplit = "crimboTurnSplit";
 string kSmmDCSwitchDietGems = "crimboDietGems";
 string kSmmDCSwitchResistBoost = "crimboResistBoost";
@@ -10,7 +7,6 @@ string kSmmDCSwitchArbitrage = "crimboArbitrage";
 
 boolean smmDCSwitchOnFrom(string raw) { return raw == "true"; }
 
-// Turn split: maximize sum(v1..vk) + G(T - k), G(n) = n*VOA + extras - ticket (n>0).
 float smmDCSGarboValueFrom(int n, float voa, float extras, float ticket) {
 	if (n <= 0) return 0.0;
 	return n * max(0.0, voa) + max(0.0, extras) - max(0.0, ticket);
@@ -33,7 +29,6 @@ float [int] smmDCSSortedDesc(float [int] values) {
 	return out;
 }
 
-// Best k labyrinth actions plus garbo for T - k (ties keep smaller k).
 SmmDCSplit smmDCSTurnSplitFrom(float [int] ranked, int turns, float voa, float extras, float ticket) {
 	float [int] v = smmDCSSortedDesc(ranked);
 	SmmDCSplit s;
@@ -57,7 +52,6 @@ SmmDCSplit smmDCSTurnSplitFrom(float [int] ranked, int turns, float voa, float e
 	return s;
 }
 
-// X: objective gain per adventure when T increases by step (step=5 for vapor).
 float smmDCSExtraValueFrom(float [int] ranked, int turns, float voa, float extras, float ticket, int step) {
 	int st = max(1, step);
 	SmmDCSplit now = smmDCSTurnSplitFrom(ranked, turns, voa, extras, ticket);
@@ -74,14 +68,12 @@ float smmDCSTicketFrom(boolean accessAlways, boolean accessToday, int ticketPric
 	return (accessAlways || accessToday) ? 0.0 : max(0, ticketPrice).to_float();
 }
 
-// garbo extras count until paid garbo spends worker turns past baseline or garbo.final is done.
 float smmDCSExtrasFrom(int configured, boolean garboFinalPending, boolean baseKnown, int workerTurnsBase, int workerTurnsNow) {
 	if (!garboFinalPending) return 0.0;
 	if (baseKnown && workerTurnsNow > workerTurnsBase) return 0.0;
 	return max(0, configured).to_float();
 }
 
-// Record baseline before a non-nobarf garbo run so later splits know paid garbo ran.
 string smmDCSWorkerBaseBeforeBarfFrom(string raw, string epoch, int workerNow) {
 	if (epoch == "") return raw;
 	string [int] base = split_string(raw, "\\|");
@@ -93,14 +85,12 @@ int smmDCSLabyrinthStopFrom(int adventures, int stopAt, int k) {
 	return max(max(0, stopAt), adventures - max(0, k));
 }
 
-// Cutoff ties already spent under solve id ("id|n").
 int smmDCSTiesUsedFrom(string raw, string id) {
 	if (id == "" || !raw.starts_with(id + "|")) return 0;
 	string n = raw.substring(length(id) + 1);
 	return is_integer(n) && length(n) < 7 ? max(0, n.to_int()) : 0;
 }
 
-// Frozen haircuts per solve ("id|elem:h,...").
 string smmDCSFormatHaircutsFrom(string id, float [string] haircuts) {
 	buffer out;
 	foreach e, h in haircuts {
@@ -119,7 +109,6 @@ float [string] smmDCSParseHaircutsFrom(string raw, string id) {
 	return out;
 }
 
-// Potion test revisits today ("epoch|elem@pos@have@outcome/...").
 record SmmDCSPotionTry {
 	int have;
 	string outcome;
@@ -160,6 +149,10 @@ int [int] smmDCSPotionProgressFrom(string status) {
 	return out;
 }
 
+boolean smmDCSGarboProfitableFrom(int remTurns, SmmDCSplit s) {
+	return remTurns > 0 && smmDCSGarboValueFrom(remTurns, s.voa, s.extras, s.ticket) > 0.0;
+}
+
 boolean smmDCSGarboDoneFrom(int adventures, int protectedStop) {
 	return adventures <= protectedStop;
 }
@@ -168,7 +161,6 @@ int smmDCSBudgetLeftFrom(int k, int spentAtSolve, int spentNow) {
 	return max(0, max(0, k) - max(0, spentNow - max(0, spentAtSolve)));
 }
 
-// Stop/spend-down floor: O when split is on (explicit crimboStopValue above O overrides).
 boolean smmDCSFloorOverrideFrom(boolean splitOn, boolean solved, float outside, string stopValueRaw, int effTurnValue) {
 	if (!splitOn || !is_integer(stopValueRaw) || length(stopValueRaw) >= 10) return false;
 	float base = solved ? max(0.0, outside) : max(0, effTurnValue).to_float();
@@ -180,7 +172,6 @@ float smmDCSFloorFrom(boolean splitOn, boolean solved, float outside, string sto
 	return solved ? max(0.0, outside) : max(0, effTurnValue).to_float();
 }
 
-// Stored split: epoch|phase|T|k|O|X|X5|ticket|extras|spentAtSolve|objective[|ties].
 record SmmDCSplitState {
 	boolean ok;
 	string phase;
@@ -195,6 +186,10 @@ record SmmDCSplitState {
 	float objective;
 	int ties;
 };
+
+boolean smmDCSNeedsLabyrinthSolveFrom(SmmDCSplitState st) {
+	return !st.ok || st.phase != "labyrinth";
+}
 
 int smmDCSTiesFrom(float [int] ranked, int k, float outside) {
 	float [int] sorted = smmDCSSortedDesc(ranked);
@@ -233,11 +228,9 @@ SmmDCSplitState smmDCSParseSplitFrom(string raw, string epoch) {
 	return st;
 }
 
-// Gem shadow price P(e), parts (a) and (c).
 float kSmmDCSGemHaircutCap = 0.30;
 float kSmmDCSVeinGems = 4.0;
 
-// Haircut quantized to 1e-4 to match persisted format.
 float smmDCSGemHaircutFrom(int ownUnsold, int ownDailySales, float perDay, float cap) {
 	float c = max(0.0, min(1.0, cap));
 	if (ownUnsold <= 0) return 0.0;
@@ -246,7 +239,6 @@ float smmDCSGemHaircutFrom(int ownUnsold, int ownDailySales, float perDay, float
 	return round(min(c, max(0.0, perDay) * daysBeyond) * 10000) / 10000.0;
 }
 
-// Persistent gem shop sales record ("id:day:shopAfter:sales;...").
 string kSmmDCSGemShopKey = "smm.crimbo.gemShop";
 record SmmDCSGemShop {
 	int day;
@@ -314,7 +306,6 @@ float smmDCSGemBatchValueFrom(float gems, int museumNeed, float replacement, flo
 	return m * max(max(0.0, ask), replacement) + (g - m) * max(0.0, ask);
 }
 
-// Vein values at P(e), Museum copies first; -1.0 when unknown or unpriced.
 float [int] smmDCSVeinValuesFrom(string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement) {
 	float [int] out;
 	int [string] left;
@@ -342,7 +333,6 @@ string [int] smmDCSRankVeinsFrom(string [int] veins, float [int] values, float f
 	return out;
 }
 
-// Ranked labyrinth action values (one Giant Vein, non-pile capped by otherCap).
 float [int] smmDCSRankedFrom(float [int] pileValues, boolean [int] pileGiant, float [int] veinValues, float [int] roomValues, int [int] roomCaps, int maxTurns, int otherCap) {
 	float [int] all;
 	float [int] other;
@@ -385,7 +375,6 @@ float [int] smmDCSRankedAtLeastFrom(float [int] ranked, float minValue) {
 	return out;
 }
 
-// Vein slots / threshold when non-pile budget (otherCap) binds across veins and rooms.
 int smmDCSVeinSlotsFrom(float [int] veinValues, float [int] roomValues, int [int] roomCaps, int otherCap, float threshold) {
 	int cap = max(0, otherCap);
 	int other = 0;
@@ -537,7 +526,7 @@ void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen, string pos, string e
 }
 
 string smmDCSFormatShortStatusFrom(int need, int haveAt, int capAt) {
-	return "short:" + min(max(1, need), kSmmDCSResistTarget) + ":" + max(0, haveAt) + ":" + max(0, capAt);
+	return "short:" + max(1, need) + ":" + max(0, haveAt) + ":" + max(0, capAt);
 }
 
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need) {
@@ -547,7 +536,7 @@ void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string ele
 		return;
 	}
 	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield);
-	seen[pos].status = "short:" + min(need, 51);
+	seen[pos].status = "short:" + need;
 }
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need, int haveAt, int capAt) {
 	if (pos == "" || elem == "") return;

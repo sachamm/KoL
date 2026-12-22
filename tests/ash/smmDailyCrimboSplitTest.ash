@@ -34,7 +34,10 @@ void main() {
 	float [int] sparse; sparse[0] = 50000; sparse[1] = 3000; sparse[2] = 3000;
 	SmmDCSplit spS = smmDCSTurnSplitFrom(sparse, 10, 4500, 40000, 120000);
 	check(spS.k == 3 && near(spS.objective, 56000) && near(smmDCSExtraValueFrom(sparse, 10, 4500, 40000, 120000, 5), 0.0)
-		&& smmDCSGarboValueFrom(7, 4500, 40000, 120000) < 0.0, "count(ranked)<T with ticket>extras: k=3, X5=0, G(7)<0");
+		&& !smmDCSGarboProfitableFrom(7, spS) && smmDCSGarboProfitableFrom(20, spS), "count(ranked)<T with ticket>extras: k=3, X5=0, profitable guard");
+	check(!smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "labyrinth", spS, 0, 0, 0), "e"))
+		&& smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "final", spS, 0, 0, 0), "e"))
+		&& smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "finish", spS, 0, 0, 0), "e")), "labyrinth re-solves after final/finish");
 
 	// O and X
 	float [int] v3;
@@ -324,6 +327,15 @@ void main() {
 	float [int] rtPV; boolean [int] rtPG; float [int] rtVV; float [int] rtRV; int [int] rtRC;
 	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, jmAsk, jmNeed, rtRepl, rtRooms, jmPlaceRem, true, 0.0, 1, rtPV, rtPG, rtVV, rtRV, rtRC);
 	check(count(rtRV) == 1 && near(rtRV[0], 4720.5) && rtVV[0] < 0.0, "joint otherCap=1");
+	// Shared place cap + competing vein: cold room (4950) + hot vein (5000) = 9950 beats hot room (5090) + garbo (4700) = 9790
+	float [string] spAsk; spAsk["hot"] = 1000.0; int [string] spNeed; spNeed["hot"] = 1; float [string] spRepl; spRepl["hot"] = 2000.0;
+	SmmDCLRoomCand [int] spRooms;
+	spRooms[0] = new SmmDCLRoomCand("hall", "hot", 4600.0, 0.49, 1000.0, 2000.0);
+	spRooms[1] = new SmmDCLRoomCand("hall", "cold", 4950.0, 0.0, 0.0, 0.0);
+	float [int] spPV; boolean [int] spPG; float [int] spVV; float [int] spRV; int [int] spRC; float [int] spByIdx;
+	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, spAsk, spNeed, spRepl, spRooms, jmPlaceRem, true, 0.0, 2, spPV, spPG, spVV, spRV, spRC, spByIdx, 4700.0);
+	SmmDCSplit spSplit = smmDCSTurnSplitFrom(smmDCSRankedFrom(spPV, spPG, spVV, spRV, spRC, 2, 2), 2, 4700.0, 0.0, 0.0);
+	check(near(spVV[0], 5000.0) && count(spRV) == 1 && near(spRV[0], 4950.0) && spSplit.k == 2 && near(spSplit.objective, 9950.0), "joint shared-place swap 9950");
 	SmmDCLPile [int] unpP; unpP[0] = new SmmDCLPile("7,7", "hot", 5, false, 0, 10);
 	float [string] zeroAsk; zeroAsk["hot"] = 0.0; int [string] zeroNeed; float [string] zeroRepl;
 	SmmDCLPile [int] unpShadow = smmDCLPilesAtShadowPriceFrom(unpP, zeroAsk, zeroNeed, zeroRepl);

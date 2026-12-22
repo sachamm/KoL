@@ -1160,10 +1160,8 @@ int smmDTCrimboSplitTurnsNow(boolean final) {
 }
 
 void smmDTCrimboLabyrinth() {
-	if (smmDCLSplitOn()) {
-		SmmDCSplitState st = smmDCLSplitStateNow();
-		if (!st.ok) smmDCLSolveSplitNow("crimbo.labyrinth", "labyrinth", smmDTCrimboSplitTurnsNow(false));
-	}
+	if (smmDCLSplitOn() && smmDCSNeedsLabyrinthSolveFrom(smmDCLSplitStateNow()))
+		smmDCLSolveSplitNow("crimbo.labyrinth", "labyrinth", smmDTCrimboSplitTurnsNow(false));
 	smmDCLabyrinth();
 }
 
@@ -1215,7 +1213,7 @@ void smmDTGarboFinal() {
 				smmDLog("garbo.final", "NOTE", "turn split gave all " + split.turns + " turns to the labyrinth; no garbo.final, extras of " + round(split.extras) + " given up");
 			return;
 		}
-		if (smmDCSGarboValueFrom(remGarbo, split.voa, split.extras, split.ticket) <= 0.0) {
+		if (!smmDCSGarboProfitableFrom(remGarbo, split)) {
 			smmDLog("garbo.final", "NOTE", "turn split: " + remGarbo + " leftover turns do not beat the ticket; skipping garbo.final");
 			return;
 		}
@@ -1323,12 +1321,15 @@ void smmDTDietFinish() {
 			}
 		}
 		// Crimbo labyrinth spend-down (C.1) before garbo fallback, never while the map is down (#402)
+		boolean skipFinishGarbo = false;
 		if (smmDTLabSpendDownNow("diet.finish")) {
 			boolean reached;
 			if (smmDCLSplitOn()) {
 				SmmDCSplit split = smmDCLSolveSplitNow("diet.finish", "finish", smmDCSTurnsFrom(my_adventures(), stopAt, 0, my_inebriety() <= inebriety_limit()));
 				int labStop = smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k);
 				reached = split.k > 0 && smmDCLSpendDown("diet.finish", labStop) && my_adventures() <= stopAt;
+				if (!reached && my_adventures() > stopAt && !smmDCSGarboProfitableFrom(my_adventures() - stopAt, split))
+					skipFinishGarbo = true;
 			} else {
 				reached = smmDCLSpendDown("diet.finish", stopAt);
 			}
@@ -1342,6 +1343,10 @@ void smmDTDietFinish() {
 				return;
 			}
 		}
+		if (skipFinishGarbo) {
+			smmDLog("diet.finish", "NOTE", "turn split: " + max(0, my_adventures() - stopAt) + " leftover finish turns do not beat the ticket; skipping garbo fallback");
+			return;
+		}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();
 		if (garboWhy != "") {
@@ -1350,7 +1355,10 @@ void smmDTDietFinish() {
 		}
 		spendDowns += 1;
 		smmDLog("diet.finish", "NOTE", "finish's stop point is " + stopAt + " with " + my_adventures() + " adventures held: garbo down to it");
-		smmDTGarboRun("diet.finish", smmDTGarboFinalCommand(stopAt, smmDSetting("garboArgs")));
+		string finArgs = smmDSetting("garboArgs");
+		if (!smmDTGarboHasNoBarf(finArgs))
+			smmDSet(kSmmDCLSplitWorkerBaseKey, smmDCSWorkerBaseBeforeBarfFrom(smmDGet(kSmmDCLSplitWorkerBaseKey), smmDEpoch(), max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int())));
+		smmDTGarboRun("diet.finish", smmDTGarboFinalCommand(stopAt, finArgs));
 		if (smmDStopRun != "") return;
 	}
 }
