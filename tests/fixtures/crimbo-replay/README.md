@@ -56,7 +56,7 @@ On the live files, read-only:
 - Zero-turn pile visits were 79, 171 and 127. Acceptance 3 allows fewer than 10 a day.
 - "Yield = 2 x requirement" (`requirements.json`): the seven ++ quadrant stench
   piles at distance 582-624 each needed 51 resistance, which means a 102-gem
-  yield. The model predicts 84-89 there.
+  yield. The model predicts 84-90 there.
 - Acceptance 4 on 20 Dec at these prices, with a floor of 5,175: the ratio is 0.96,
   and 139 turns were under the floor: 115 of the 162 veins and 24 piles. The prices are Pricegun's of 21 Dec,
   after the gem price fall, so they understate 20 Dec's values. The candidates

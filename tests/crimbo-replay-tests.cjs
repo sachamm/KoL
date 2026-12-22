@@ -145,12 +145,12 @@ test('review fixes: thresholds on totals, prices, duplicates and mixed drops', (
 
 test('plan 5.2: yield = 2 x requirement against the distance model', () => {
     const obs = JSON.parse(read('requirements.json')).observations;
-    const rows = r.requirementCheck(obs);
+    const rows = r.requirementCheck(obs, map);
     assert.equal(rows.length, 7);
     for (const x of rows) assert.equal(x.twiceNeed, 102);
     // The model under-predicts these ++ quadrant stench piles: each needed 51
-    // resistance (a 102-gem yield) where it predicts 84-89 gems.
-    assert.deepEqual(rows.map(x => x.diff), [-13, -13, -15, -15, -16, -17, -18]);
+    // resistance (a 102-gem yield) where it predicts 84-90 gems (matching the map/ASH golden).
+    assert.deepEqual(rows.map(x => x.diff), [-12, -13, -14, -15, -16, -17, -18]);
 });
 
 test('confirmed_dead: 127 zero-turn piles, a negative potion test, day 3 visits none of them', () => {
@@ -568,4 +568,67 @@ test('pre-review 3: vein POI conflicts, mixed-player confirmedDead, duplicate co
     // Whitespace after commas in mixed drops is trimmed
     assert.deepEqual(r.parseItems('Hell ruby:1, Hell diamond:3'), { 'Hell ruby': 1, 'Hell diamond': 3 });
     assert.equal(r.optimumFor([row('d', 'vein', '1,1', '', 'Hell ruby:1, Hell diamond:3')], { hot: 1000, physical: 2000 }, { floor: 0 }).realised, 7000);
+});
+
+test('pre-review 4: unmapped telemetry, empty-element missed pile, same-day test turn order, join validation, stray args', () => {
+    // Empty element on a known missed Giant Vein recovers element from map, or fails unjudged without one
+    const taken = row('20261220', 'pile', '550,-643', 'hot', 'Hell ruby:86');
+    const emptyElGv = row('20261220', 'skip', '465,-630', '', '', { outcome: 'resistance_short', poiType: 'gembonanza' });
+    assert.equal(r.rowClass(emptyElGv, map), 'skip');
+    const rec = r.optimumFor([taken, emptyElGv], { hot: 1000 }, { floor: 0, map });
+    assert.equal(rec.optimum, 700000);
+    assert.equal(rec.pass, false);
+    const noEl = r.optimumFor([taken, emptyElGv], { hot: 1000 }, { floor: 0 });
+    assert.equal(noEl.pass, null);
+    assert.match(noEl.error, /no element for missed pile at 465,-630/);
+
+    // Same-day potion test ordering by turn counter: neg@10, short@11, unknown@12 must not mark dead;
+    // pos@10 then unknown@12 followed by 2 more days must reach confirmed_dead.
+    const sameNeg = [
+        { day: '20261220', pos: '1,1', element: 'hot', outcome: 'resistance_short', have: 55, turnsPlayed: 11 },
+        { day: '20261220', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 12 },
+    ];
+    assert.equal(r.confirmedDead(sameNeg, [{ day: '20261220', turn: 10, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: false }] }]).size, 0);
+    const samePos = [
+        { day: '20261220', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 12 },
+        { day: '20261221', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 10 },
+        { day: '20261222', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 10 },
+    ];
+    assert.equal(r.confirmedDead(samePos, [{ day: '20261220', turn: 10, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: true }] }]).get('1,1'), 'unknown on 3 days at have >= 51');
+
+    // joinDays rejects duplicate collections and POI conflicts
+    assert.throws(() => r.joinDays([
+        { ...row('20261220', 'pile', '1,-1', 'hot', 'Hell ruby:50'), turnsPlayed: 1 },
+        { ...row('20261220', 'pile', '1,-1', 'hot', 'Hell ruby:50'), turnsPlayed: 2 },
+    ], null), /duplicate collection at 1,-1/);
+    assert.throws(() => r.joinDays([row('20261220', 'pile', '465,-630', 'hot', 'Hell ruby:50', { poiType: 'trial' })], map), /conflicting POI metadata at 465,-630/);
+
+    // CLI rejects unmapped telemetry (omitted or misspelled --fields) and stray positional args (-floor)
+    const os = require('node:os');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
+    const errs = [];
+    const errW = process.stderr.write;
+    try {
+        const tf = path.join(tmp, 't.txt');
+        fs.writeFileSync(tf, [
+            '20261220:1:1|1|550,-643\tpile\t550,-643\t\thot\t\tHell ruby:86' + '\t'.repeat(12) + 'collected',
+            '20261220:1:1|2|465,-630\tskip\t465,-630\t\thot' + '\t'.repeat(9) + 'gembonanza' + '\t'.repeat(5) + 'resistance_short',
+        ].join('\n') + '\n');
+        const pf = path.join(tmp, 'p.txt');
+        fs.writeFileSync(pf, 'hot\t1000\n');
+        process.stderr.write = s => { errs.push(String(s)); return true; };
+        const rc = [
+            r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '0']),
+            r.main(['optimum', '--turns', tf, '--fields', 'outcom', '--prices', pf, '--floor', '0']),
+            r.main(['optimum', '--turns', tf, '--fields', 'outcome', '--prices', pf, '-floor', '8000']),
+        ];
+        process.stderr.write = errW;
+        assert.deepEqual(rc, [2, 2, 2]);
+        const msg = errs.join('');
+        assert.match(msg, /appended telemetry present without --fields naming outcome/);
+        assert.match(msg, /unexpected argument -floor/);
+    } finally {
+        process.stderr.write = errW;
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
 });

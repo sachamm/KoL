@@ -72,6 +72,7 @@ function parseTurns(text, extraNames = []) {
         TURN_FIELDS.forEach((name, i) => { row[name] = f[i + 1] === undefined ? '' : f[i + 1]; });
         row.extra = f.slice(TURN_FIELDS.length + 1);
         extraNames.forEach((name, i) => { if (row.extra[i] !== undefined) row[name] = row.extra[i]; });
+        row.hasUnmappedTelemetry = row.outcome === undefined && row.extra.some(v => v.trim() !== '');
         if (!row.pos) row.pos = parts.slice(2).join('|'); // the key carries the position too
         row.itemMap = parseItems(row.items);
         row.meat = Number(row.meat) || 0;
@@ -172,10 +173,10 @@ function rowClass(row, map) {
     const rowPoi = parsePoiType(row.poiType);
     if (row.kind === 'vein') return 'vein';
     if (row.kind === 'skip') {
-        // smmDCLMine writes a failed vein visit as a skip with no element; a
-        // pile skip always carries its pile's element. Never hide a POI conflict
-        // as a failed vein visit.
-        if (!poiConflict(row, map) && ((mapRow && mapRow.poiKey === 'vein') || rowPoi === 'vein' || !row.element)) return 'veinskip';
+        // smmDCLMine writes a failed vein visit as a skip with no element;
+        // explicit pile/Giant Vein evidence or POI conflicts take precedence.
+        const pk = poiKindOf(row, map);
+        if (!poiConflict(row, map) && (pk === 'vein' || (!pk && !row.element))) return 'veinskip';
         return 'skip';
     }
     if (row.kind === 'pile') {
@@ -243,7 +244,9 @@ function joinDays(rows, map) {
     onePlayer(rows);
     rows = chrono(rows);
     const days = new Map();
+    const takenByDay = new Set();
     for (const row of rows) {
+        if (poiConflict(row, map)) throw new Error('conflicting POI metadata at ' + row.pos + ' on ' + row.day);
         if (!days.has(row.day)) {
             days.set(row.day, {
                 day: row.day, turns: 0, pileVisits: 0, piles: 0, skips: 0, veinSkips: 0, outcomes: {},
@@ -253,6 +256,11 @@ function joinDays(rows, map) {
         }
         const d = days.get(row.day);
         const c = rowClass(row, map);
+        if (c === 'pile' || c === 'giant' || c === 'vein') {
+            const dk = row.day + '|' + row.pos;
+            if (takenByDay.has(dk)) throw new Error('duplicate collection at ' + row.pos + ' on ' + row.day);
+            takenByDay.add(dk);
+        }
         if (c === 'pile' || c === 'giant' || c === 'skip') {
             d.pileVisits += 1;
             const o = outcomeOf(row, map);
@@ -290,10 +298,13 @@ function joinDays(rows, map) {
 }
 
 // Plan 5.2: "yield = 2 x requirement" against the distance model. Each
-// observation is a pile whose page named its requirement.
-function requirementCheck(observations) {
+// observation is a pile whose page named its requirement. Uses map precision
+// (or exact coordinate distance) for the model, keeping journal distance for provenance.
+function requirementCheck(observations, map = null) {
     return observations.map(o => {
-        const model = pileGems(o.pos, o.distance > 0 ? o.distance : distanceOf(o.pos));
+        const mapRow = map && map.get(o.pos);
+        const dist = (mapRow && mapRow.distance > 0) ? mapRow.distance : (distanceOf(o.pos) || o.distance);
+        const model = pileGems(o.pos, dist);
         return { pos: o.pos, element: o.element, need: o.need, model, twiceNeed: 2 * o.need, diff: model - 2 * o.need };
     });
 }
@@ -329,12 +340,15 @@ function valueScaledOf(row, prices, missing) {
 function candidatesFor(dayRows, prices, map) {
     onePlayer(dayRows);
     const missing = new Set();
+    const missingElement = new Set();
     const ambiguous = new Set();
     const duplicatePos = new Set();
+    let unmappedTelemetry = false;
     const taken = [];
     const takenPos = new Set();
     const short = new Map();
     for (const row of chrono(dayRows)) {
+        if (row.hasUnmappedTelemetry) unmappedTelemetry = true;
         if (poiConflict(row, map)) { ambiguous.add(row.pos); continue; }
         const c = rowClass(row, map);
         if (c === 'pile' || c === 'giant' || c === 'vein') {
@@ -354,13 +368,16 @@ function candidatesFor(dayRows, prices, map) {
     const modelled = [];
     for (const [pos, row] of short) {
         if (takenPos.has(pos)) continue;
-        const elem = row.element;
+        const mapRow = map && map.get(pos);
+        const elem = row.element || (mapRow && mapRow.element) || '';
         const poiKind = poiKindOf(row, map);
         if (poiKind !== 'giant' && poiKind !== 'pile') {
             ambiguous.add(pos);
-            if (!(prices[elem] >= 0)) missing.add(elem);
+            if (!elem) missingElement.add(pos);
+            else if (!(prices[elem] >= 0)) missing.add(elem);
             continue;
         }
+        if (!elem) { missingElement.add(pos); continue; }
         if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
         // A missed Giant Vein offers the Giant Vein's yield and counts against
         // the one-a-day limit like a collected one.
@@ -371,7 +388,9 @@ function candidatesFor(dayRows, prices, map) {
     }
     return {
         cands: [...taken, ...modelled], turns: taken.length,
-        missing: [...missing].sort(), ambiguous: [...ambiguous].sort(), duplicates: [...duplicatePos].sort(),
+        missing: [...missing].sort(), missingElement: [...missingElement].sort(),
+        ambiguous: [...ambiguous].sort(), duplicates: [...duplicatePos].sort(),
+        unmappedTelemetry,
     };
 }
 
@@ -392,7 +411,7 @@ function optimumFor(dayRows, prices, opts = {}) {
     const floor = floorOf(opts.floor);
     const museum = Number(opts.museumValue) || 0;
     const map = opts.map;
-    const { cands, turns, missing, ambiguous, duplicates } = candidatesFor(dayRows, prices, map);
+    const { cands, turns, missing, missingElement, ambiguous, duplicates, unmappedTelemetry } = candidatesFor(dayRows, prices, map);
     const taken = cands.filter(c => c.taken);
     const floorI = scaled(floor);
     const realisedI = taken.reduce((s, c) => s + c.valueI, 0) + scaled(museum);
@@ -407,6 +426,8 @@ function optimumFor(dayRows, prices, opts = {}) {
     const realised = realisedI / SCALE;
     const optimum = optimumI / SCALE;
     const errors = [];
+    if (unmappedTelemetry) errors.push('appended telemetry present without --fields naming outcome');
+    if (missingElement.length > 0) errors.push('no element for missed pile at ' + missingElement.join(', '));
     if (missing.length > 0) errors.push('no price for ' + missing.join(', '));
     if (ambiguous.length > 0) errors.push('cannot tell pile from Giant Vein without --map or poiType at ' + ambiguous.join(', '));
     if (duplicates.length > 0) errors.push('duplicate collection at ' + duplicates.join(', '));
@@ -446,6 +467,24 @@ function haveOf(v) {
     const raw = v.have !== undefined && v.have !== '' ? v.have : v.elemRes;
     return raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
 }
+// Chronological comparison between a visit and a potion test. When both carry
+// a turn counter on the same day, compare turn counters; date-only records fall
+// back to treating a same-day test as occurring after same-day visits.
+function visitAfterTest(v, t) {
+    if (v.day !== t.day) return v.day > t.day;
+    const tv = turnOrderOf(v); const tt = turnOrderOf(t);
+    return tv !== null && tt !== null && tv > tt;
+}
+function visitAtOrBeforeTest(v, t) {
+    if (v.day !== t.day) return v.day < t.day;
+    const tv = turnOrderOf(v); const tt = turnOrderOf(t);
+    return tv === null || tt === null || tv <= tt;
+}
+function testAfterOrAtVisit(t, v) {
+    if (t.day !== v.day) return t.day > v.day;
+    const tv = turnOrderOf(v); const tt = turnOrderOf(t);
+    return tv === null || tt === null || tt >= tv;
+}
 function confirmedDead(visits, tests = [], changed = []) {
     onePlayer([...visits, ...tests]);
     const back = new Set(changed);
@@ -454,15 +493,15 @@ function confirmedDead(visits, tests = [], changed = []) {
         if (!byPos.has(v.pos)) byPos.set(v.pos, []);
         byPos.get(v.pos).push(v);
     }
-    const negatives = new Map(); // element -> negative test days
-    const positives = new Map(); // element -> positive test days
+    const negatives = new Map(); // element -> negative test events
+    const positives = new Map(); // element -> positive test events
     for (const t of tests) {
         const revisits = t.revisits || [];
         if (revisits.length === 0) continue; // a test that revisited nothing proves nothing
         const into = revisits.some(r => r.collected) ? positives : (t.have >= DEAD_HAVE ? negatives : null);
         if (!into) continue;
         if (!into.has(t.element)) into.set(t.element, []);
-        into.get(t.element).push(t.day);
+        into.get(t.element).push(t);
     }
     const dead = new Map();
     for (const [pos, list] of byPos) {
@@ -474,10 +513,11 @@ function confirmedDead(visits, tests = [], changed = []) {
         let open = ordered.slice(lastDefinitive + 1).filter(v => outcomeOf(v) === 'unknown');
         if (open.length === 0) continue;
         const elem = open[open.length - 1].element;
-        const lastPositive = (positives.get(elem) || []).filter(d => d >= open[0].day).sort().pop();
-        if (lastPositive !== undefined) open = open.filter(v => v.day > lastPositive);
+        const posTests = chrono((positives.get(elem) || []).filter(t => testAfterOrAtVisit(t, open[0])));
+        const lastPositive = posTests[posTests.length - 1];
+        if (lastPositive !== undefined) open = open.filter(v => visitAfterTest(v, lastPositive));
         if (open.length === 0) continue;
-        if ((negatives.get(elem) || []).some(d => open.some(v => v.day <= d))) {
+        if ((negatives.get(elem) || []).some(t => open.some(v => visitAtOrBeforeTest(v, t)))) {
             dead.set(pos, 'negative potion test');
             continue;
         }
@@ -529,6 +569,10 @@ function main(argv) {
     try { a = args(argv); }
     catch (e) { process.stderr.write(e.message + '\n'); return 2; }
     const cmd = a._[0];
+    if (a._.length > 1) {
+        process.stderr.write('unexpected argument ' + a._[1] + '\n');
+        return 2;
+    }
     for (const name of VALUED) {
         if (a[name] === true) { process.stderr.write('--' + name + ' needs a value\n'); return 2; }
     }
@@ -565,7 +609,9 @@ function main(argv) {
         rows = rows.filter(r => r.day === a.day);
     }
     if (cmd === 'join') {
-        const days = joinDays(rows, map);
+        let days;
+        try { days = joinDays(rows, map); }
+        catch (e) { process.stderr.write(e.message + '\n'); return 2; }
         process.stdout.write((a.json ? JSON.stringify(days, null, 2) : formatJoin(days)) + '\n');
         return 0;
     }
