@@ -27,7 +27,7 @@ record SmmDCPnlLab {
 	int skips;            // pile visits that spent no turn
 	int [string] gems;    // element -> gems gained
 	int pileGems;
-	int pileModel;        // smmDCLPileGems for the piles collected
+	float pileModel;      // smmDCLPileGems for the piles collected
 	int giantGems;
 	int veinGems;
 	float value;          // gems at the day's gem prices
@@ -44,7 +44,8 @@ record SmmDCPnlGarbo {
 	int [string] items;   // acquired, purchases excluded
 	int itemCount;
 	int unfinished;       // segments with no END (interrupted): left out whole
-	int [string] usedOver; // a segment's uses beyond its own gains: they take back earlier segments' gains
+	int [string] boughtOnHand; // delivered purchases still unconsumed across segments
+	int [string] usedOver; // a segment's uses beyond its own bought/gained: they take back earlier segments' bought/gains
 };
 
 // Reusable copiers whose sheet or box comes back after the copied fight:
@@ -59,18 +60,29 @@ void smmDCPnlAddSegment(SmmDCPnlGarbo into, SmmDCPnlGarbo seg) {
 	into.barfTurns += seg.barfTurns;
 	into.barfMeat += seg.barfMeat;
 	into.spent += seg.spent;
-	// what this segment used beyond its own gains came from earlier
-	// segments' gains (or from stock held before, which is not charged)
+	// what this segment used beyond its own bought/gains draws from earlier
+	// segments' delivered purchases first (already paid for in spent), then
+	// earlier farmed gains (never stock held before the run)
 	foreach name, n in seg.usedOver {
-		int back = min(n, into.items[name]);
+		int rem = n;
+		int fromBought = min(rem, into.boughtOnHand[name]);
+		if (fromBought > 0) {
+			into.boughtOnHand[name] -= fromBought;
+			if (into.boughtOnHand[name] == 0) remove into.boughtOnHand[name];
+			rem -= fromBought;
+		}
+		int back = min(rem, into.items[name]);
 		if (back <= 0) continue;
 		into.items[name] -= back;
 		into.itemCount -= back;
 		if (into.items[name] == 0) remove into.items[name];
 	}
+	foreach name, n in seg.boughtOnHand into.boughtOnHand[name] += n;
 	foreach name, n in seg.items into.items[name] += n;
 	into.itemCount += seg.itemCount;
 }
+
+string smmDCPnlTrim(string s) { return replace_all(create_matcher("^\\s+|\\s+$", s), ""); }
 
 // "x,y" -> distance from 0,0 to two decimals, as smmCrimboMap.js stores it.
 float smmDCPnlDistance(string pos) {
@@ -90,11 +102,12 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 		if (t.kind != "pile" && t.kind != "vein") continue;
 		int gems = 0;
 		float rowValue = 0.0;
-		foreach i, part in split_string(t.items, ",") {
+		foreach i, rawPart in split_string(t.items, ",") {
+			string part = smmDCPnlTrim(rawPart);
 			int colon = last_index_of(part, ":");
 			if (colon <= 0) continue;
-			string elem = smmDCLGemNameToElement(substring(part, 0, colon));
-			string qty = substring(part, colon + 1);
+			string elem = smmDCLGemNameToElement(smmDCPnlTrim(substring(part, 0, colon)));
+			string qty = smmDCPnlTrim(substring(part, colon + 1));
 			if (elem == "" || !qty.is_integer()) continue;
 			gems += qty.to_int();
 			lab.gems[elem] += qty.to_int();
@@ -108,7 +121,7 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 		lab.piles += 1;
 		lab.pileGems += gems;
 		float dist = t.distance > 0 ? t.distance : smmDCPnlDistance(t.pos);
-		lab.pileModel += smmDCLPileGems(t.pos, dist).to_int();
+		lab.pileModel += smmDCLPileGems(t.pos, dist);
 	}
 	return lab;
 }
@@ -194,20 +207,30 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 		if (used.find()) {
 			string name = used.group(3);
 			int qty = smmDCPnlInt(used.group(2));
+			int fromBought = min(qty, seg.boughtOnHand[name]);
+			if (fromBought > 0) {
+				seg.boughtOnHand[name] -= fromBought;
+				if (seg.boughtOnHand[name] == 0) remove seg.boughtOnHand[name];
+				qty -= fromBought;
+			}
 			int back = min(qty, seg.items[name]);
 			if (back > 0) {
 				seg.items[name] -= back;
 				seg.itemCount -= back;
 				if (seg.items[name] == 0) remove seg.items[name];
+				qty -= back;
 			}
-			if (qty > back) seg.usedOver[name] += qty - back;
+			if (qty > 0) seg.usedOver[name] += qty;
 			continue;
 		}
 		int [string] got;
 		if (!smmDCPnlAcquire(line, got)) continue;
 		foreach name, n in got {
 			int delivered = min(n, bought[name]);
-			if (delivered > 0) bought[name] -= delivered;
+			if (delivered > 0) {
+				bought[name] -= delivered;
+				seg.boughtOnHand[name] += delivered;
+			}
 			int gain = n - delivered;
 			if (gain <= 0 || (kSmmDCPnlReturns contains name)) continue;
 			seg.items[name] += gain;
@@ -247,8 +270,8 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 		+ lab.skips + " zero-turn pile visits; gems " + smmDCPnlGemsText(lab.gems) + "; value " + round(lab.value)
 		+ " at " + smmDCPnlPricesText(gemValues) + "; " + round(perTurn) + " a turn against the floor " + round(floorValue)
 		+ " (" + lab.belowFloor + " turns under it)";
-	string ratio = lab.pileModel > 0 ? to_string(round(100.0 * lab.pileGems / lab.pileModel)) + "%" : "n/a";
-	lines[count(lines)] = "realised against modelled: piles " + lab.pileGems + " of " + lab.pileModel + " gems (" + ratio + ")"
+	string ratio = lab.pileModel > 0.0 ? to_string(round(100.0 * lab.pileGems / lab.pileModel)) + "%" : "n/a";
+	lines[count(lines)] = "realised against modelled: piles " + lab.pileGems + " of " + round(lab.pileModel) + " gems (" + ratio + ")"
 		+ "; Giant Vein " + lab.giantGems + " (" + (lab.giants * round(smmDCLGiantVeinGems())) + " modelled)"
 		+ "; veins " + lab.veinGems + " (" + (lab.veins > 0 ? to_string(round(10.0 * lab.veinGems / lab.veins) / 10.0) : "0") + " a vein)";
 	// garbo and garbo.final first, then any other task that ran garbo
@@ -301,6 +324,13 @@ int smmDCPnlCounter(string prefix) {
 	return n;
 }
 
+// Print the Crimbo P&L only on days with Crimbo activity (labyrinth turns, an
+// active live map, or store/shop actions), never on ordinary post-event days
+// where only garbo ran.
+boolean smmDCPnlShouldReport(boolean labDay, boolean liveMap, int made, int listed) {
+	return labDay || liveMap || made > 0 || listed > 0;
+}
+
 void smmDCPnlReport(string sessionLog) {
 	string epoch = smmDEpoch();
 	smmDJournalLoad();
@@ -308,10 +338,10 @@ void smmDCPnlReport(string sessionLog) {
 	smmDCLReadLog();
 	boolean labDay = false;
 	foreach key in smmDCLLog if (key.starts_with(epoch + "|")) { labDay = true; break; }
-	SmmDCPnlGarbo [string] garbo = smmDCPnlGarboFrom(sessionLog, epoch);
 	int made = smmDCPnlMadeFrom(smmDJournal, epoch);
 	int listed = smmDCPnlCounter("_smm.daily.crimboListed.");
-	if (!labDay && count(garbo) == 0 && made == 0 && listed == 0) return; // a store-only day still reports
+	if (!smmDCPnlShouldReport(labDay, smmDCLHasLiveMap(), made, listed)) return;
+	SmmDCPnlGarbo [string] garbo = smmDCPnlGarboFrom(sessionLog, epoch);
 	float [string] gemValues;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = smmDCLGemValueCachedOnly(elem);
 	float floorValue = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();

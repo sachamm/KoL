@@ -232,3 +232,91 @@ test('pre-review 2: a Museum craft is no store stock; an unknown event is an err
     seq = 0;
     assert.throws(() => c.parseJournal(line('crimbo.store', 'NOTE ', 1, 1, 'listed 1 x at 1')), /not a journal line/);
 });
+
+test('agent review 2: RETRY checkpoints, Pass 2 after intervening turns, personal shackle craft, unknown CLI flags', () => {
+    // Pass 1 (early tasks -> garbo/labyrinth turns -> close tasks -> garbo.final turns)
+    // followed by Pass 2 reruns: intervening turns must not exempt non-store tasks,
+    // and RETRY checkpoints from smmdaily retry must parse cleanly.
+    seq = 0;
+    const pass1And2 = c.parseJournal([
+        line('diet', 'RETRY', 1000, 5000000, 'retry requested; engine-v1 0|false|false|0|'),
+        line('crimbo.grimoires', 'BEGIN', 1000, 5000000, 'on'),
+        line('crimbo.grimoires', 'END', 1000, 5000000),
+        line('crimbo.vapor', 'BEGIN', 1000, 5000000, 'on'),
+        line('crimbo.vapor', 'NOTE', 1000, 5000000, 'used chicken vapor (owned): 5 adventures'),
+        line('crimbo.vapor', 'END', 1000, 5000000),
+        line('crimbo.shop.early', 'BEGIN', 1000, 5000000, 'on'),
+        line('crimbo.shop.early', 'END', 1000, 5000000),
+        line('garbo', 'BEGIN', 1000, 5000000, 'on'),
+        line('garbo', 'END', 1050, 5200000),
+        line('crimbo.labyrinth', 'BEGIN', 1050, 5200000, 'on'),
+        line('crimbo.labyrinth', 'END', 1400, 5210000),
+        line('crimbo.shop.close', 'BEGIN', 1400, 5210000, 'on'),
+        line('crimbo.shop.close', 'NOTE', 1400, 5210000, 'made 1 snow devil for arbitrage from 100 spare Hell sapphire'),
+        line('crimbo.shop.close', 'END', 1400, 5210000),
+        line('crimbo.store', 'BEGIN', 1400, 5210000, 'on'),
+        line('crimbo.store', 'NOTE', 1400, 5210000, 'listed 1 snow devil at 50000'),
+        line('crimbo.store', 'END', 1400, 5210000),
+        line('garbo.final', 'BEGIN', 1400, 5210000, 'on'),
+        line('garbo.final', 'END', 1453, 5300000),
+        // Pass 2 at turn 1453: every once-a-day Crimbo task must still be audited
+        line('crimbo.grimoires', 'BEGIN', 1453, 5300000, 'on'),
+        line('crimbo.grimoires', 'NOTE', 1453, 5300000, 'read Grimoire of Wrath: learned Wrath Enthusiast'),
+        line('crimbo.grimoires', 'END', 1453, 5300000),
+        line('crimbo.vapor', 'BEGIN', 1453, 5300000, 'on'),
+        line('crimbo.vapor', 'NOTE', 1453, 5290000, 'used chicken vapor (mall): 5 adventures'),
+        line('crimbo.vapor', 'END', 1453, 5290000),
+        line('crimbo.shop.early', 'BEGIN', 1453, 5290000, 'on'),
+        line('crimbo.shop.early', 'NOTE', 1453, 5290000, 'crafted familiar shackle from 100 spare Hell diamonds'),
+        line('crimbo.shop.early', 'END', 1453, 5290000),
+        line('crimbo.shop.close', 'BEGIN', 1453, 5290000, 'on'),
+        line('crimbo.shop.close', 'NOTE', 1453, 5290000, 'made 2 bottle of Lacryma Diaboli from 10 Hell emerald'),
+        line('crimbo.shop.close', 'END', 1453, 5290000),
+        // crimbo.store after garbo.final's 53 turns is still unjudged; a third run at 1453 is judged
+        line('crimbo.store', 'BEGIN', 1453, 5290000, 'on'),
+        line('crimbo.store', 'NOTE', 1453, 5290000, 'listed 2 bottle of Lacryma Diaboli at 29997'),
+        line('crimbo.store', 'END', 1453, 5290000),
+        line('crimbo.store', 'BEGIN', 1453, 5290000, 'on'),
+        line('crimbo.store', 'END', 1453, 5290000),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(pass1And2).map(f => [f.task, f.run, f.kind]), [
+        ['crimbo.grimoires', 2, 'spend'],
+        ['crimbo.vapor', 2, 'spend'],
+        ['crimbo.vapor', 2, 'spend'],
+        ['crimbo.shop.early', 2, 'craft'],
+        ['crimbo.shop.close', 2, 'craft'],
+    ]);
+    const ep = c.rerunEpochs(pass1And2).get(E);
+    assert.deepEqual(ep.unjudged, ['crimbo.store run 2: 53 turns played since the run before it']);
+
+    // Personal familiar shackle craft in crimbo.shop.early does not exempt a subsequent crimbo.store rerun.
+    seq = 0;
+    const shackle = c.parseJournal([
+        line('crimbo.store', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.store', 'END', 10, 1000),
+        line('crimbo.shop.early', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.shop.early', 'NOTE', 10, 1000, 'crafted familiar shackle from 100 spare Hell diamonds'),
+        line('crimbo.shop.early', 'END', 10, 1000),
+        line('crimbo.store', 'BEGIN', 10, 1000, 'on'),
+        line('crimbo.store', 'NOTE', 10, 1000, 'listed 1 Hell ruby at 1000'),
+        line('crimbo.store', 'END', 10, 1000),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(shackle).map(f => [f.task, f.run, f.kind]), [['crimbo.store', 2, 'list']]);
+
+    // Unknown CLI flags exit with code 2.
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-rerun-'));
+    const errs = [];
+    const errW = process.stderr.write;
+    try {
+        const jf = path.join(tmp, 'j.txt');
+        fs.writeFileSync(jf, day().join('\n') + '\n');
+        process.stderr.write = s => { errs.push(String(s)); return true; };
+        const rc = c.main([jf, '--bogus']);
+        process.stderr.write = errW;
+        assert.equal(rc, 2);
+        assert.match(errs.join(''), /unknown option --bogus/);
+    } finally {
+        process.stderr.write = errW;
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});

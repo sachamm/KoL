@@ -38,7 +38,7 @@ void main() {
 	SmmDCPnlLab lab = smmDCPnlLabFrom(log, epoch, pe, 5175.0);
 	check(lab.turns == 5 && lab.piles == 2 && lab.giants == 1 && lab.veins == 2 && lab.skips == 1, "turns by kind, the other day left out: " + lab.turns + "/" + lab.piles + "/" + lab.giants + "/" + lab.veins + "/" + lab.skips);
 	check(lab.gems["hot"] == 702 && lab.gems["spooky"] == 66 && lab.gems["physical"] == 5 && lab.gems["sleaze"] == 3, "gems by element");
-	check(lab.pileGems == 168 && lab.pileModel == 92 + 73, "pile gems against the model: " + lab.pileGems + " / " + lab.pileModel);
+	check(lab.pileGems == 168 && round(lab.pileModel) == 92 + 73, "pile gems against the model: " + lab.pileGems + " / " + lab.pileModel);
 	check(lab.giantGems == 600 && lab.veinGems == 8, "the Giant Vein and veins apart");
 	float value = 702 * 648.0 + 66 * 538.0 + 5 * 1710.0 + 3 * 280.0;
 	check(lab.value - value < 0.5 && value - lab.value < 0.5, "value at the gem prices: " + lab.value);
@@ -152,6 +152,39 @@ void main() {
 	check(lines[3].starts_with("garbo: raw Meat 10500 over 2 encounter turns") && lines[3].contains_text("items 3 worth 3000 (2 unvalued); bought 119911; net -106411"), lines[3]);
 	check(lines[4].starts_with("garbo.final: raw Meat 8000"), lines[4]);
 	check(lines[5] == "store: made 4 items at A Demonic Store, listed 7 copies", lines[5]);
+
+	// Agent review 2: consuming a bought item must draw from boughtOnHand before farmed gains
+	// (within one segment and across segments), trimmed multi-item splits, and post-event report gating.
+	string buyUseSame = " > smmDaily garbo BEGIN 20261220:231:1|garbo|60\n"
+		+ "\n[6000] Barf Mountain\nEncounter: angry tourist\nYou gain 500 Meat\nYou acquire an item: how to avoid scams\n"
+		+ "\nbuy 2 how to avoid scams for 1,000 each from shop #1 on 20261220\nYou acquire how to avoid scams (2)\n"
+		+ "\nuse 2 how to avoid scams\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|60\n";
+	SmmDCPnlGarbo bu1 = smmDCPnlGarboFrom(buyUseSame, epoch)["garbo"];
+	check(bu1.spent == 2000 && bu1.items["how to avoid scams"] == 1 && bu1.itemCount == 1,
+		"within one segment: using 2 bought copies keeps the 1 farmed copy: " + bu1.spent + "/" + bu1.items["how to avoid scams"] + "/" + bu1.itemCount);
+
+	string buyUseAcross = " > smmDaily garbo BEGIN 20261220:231:1|garbo|61\n"
+		+ "\n[6001] Barf Mountain\nEncounter: angry tourist\nYou gain 500 Meat\nYou acquire how to avoid scams (2)\n"
+		+ "\nbuy 2 how to avoid scams for 1,000 each from shop #1 on 20261220\nYou acquire how to avoid scams (2)\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|61\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo|62\n"
+		+ "\nuse 3 how to avoid scams\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|62\n";
+	SmmDCPnlGarbo bu2 = smmDCPnlGarboFrom(buyUseAcross, epoch)["garbo"];
+	check(bu2.spent == 2000 && bu2.items["how to avoid scams"] == 1 && bu2.itemCount == 1,
+		"across segments: using 3 draws the 2 bought first, then 1 of the 2 farmed, leaving 1: " + bu2.spent + "/" + bu2.items["how to avoid scams"] + "/" + bu2.itemCount);
+
+	SmmDCLTurn [string] spacedLog;
+	spacedLog[epoch + "|200|-1,-2"] = turn("vein", "-1,-2", "", "Hell ruby:1, Hell diamond:2");
+	SmmDCPnlLab spacedLab = smmDCPnlLabFrom(spacedLog, epoch, pe, 5175.0);
+	check(spacedLab.veinGems == 3 && spacedLab.gems["hot"] == 1 && spacedLab.gems["physical"] == 2,
+		"spaces after commas in multi-item vein rows are trimmed: " + spacedLab.veinGems);
+
+	check(!smmDCPnlShouldReport(false, false, 0, 0), "ordinary post-event garbo day does not emit Crimbo P&L");
+	check(smmDCPnlShouldReport(true, false, 0, 0) && smmDCPnlShouldReport(false, true, 0, 0)
+		&& smmDCPnlShouldReport(false, false, 1, 0) && smmDCPnlShouldReport(false, false, 0, 1),
+		"labyrinth, live map, shop or store activity reports");
 
 	if (failures == 0) print("PASS smmDailyCrimboPnlTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboPnlTest: " + failures + " of " + checks);
