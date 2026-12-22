@@ -2,7 +2,8 @@
 // decision the run would take now, printed without acting. It reads only the
 // ...From/...Now readers the tasks themselves use: no adventure, purchase,
 // listing, preference change or map refresh (the cached map is read as it is).
-// Price readers may ask Pricegun or the mall for a quote, as a dry run does.
+// Pricegun runs cache-only (smmDDecisions); KoLmafia's mall_price, which the
+// shared valuation readers call, can still search the mall, as a dry run does.
 //
 // Lane B (#392) adds O, X, P(e) and the turn split; their sections say so
 // until then. See docs/daily-script.md, "smmdaily decisions".
@@ -146,7 +147,7 @@ void smmDDecStore() {
 		int listed = smmDGet("_smm.daily.crimboListed." + it.to_int()).to_int();
 		int list = smmDCListToday(spare, smmDCCap(it, false), listed, inShop);
 		int price = smmDCListPrice(smmDCMarket(it), 0);
-		int mall = mall_price(it);
+		int mall = historical_price(it); // KoLmafia's cached mall price: no mall search (split review P2)
 		string block = price > 0 ? smmDCPriceBlock(price, mall) : "no market price";
 		smmDDecLine(name + ": " + item_amount(it) + " held, " + spare + " spare, " + inShop + " in the shop, " + listed + " listed today"
 			+ " -> list " + list + " at " + (block == "" ? smmMarketAsk(price, mall).to_string() : "nothing (" + block + ")"));
@@ -173,11 +174,15 @@ void smmDDecSwitches() {
 }
 
 // Read-only (#401): Pricegun prices come from today's cache only, so the report
-// sends no price request and spends none of the daily allowance; a price that
-// is not cached reads as unavailable.
+// sends no Pricegun request and spends none of the daily allowance; a Pricegun
+// price that is not cached reads as unavailable. The store section reads
+// KoLmafia's cached mall price (historical_price). The valuation readers shared
+// with the tasks still call KoLmafia's mall_price, which searches the mall when
+// its cache is stale, as a dry run does (split review P2).
 void smmDDecisionsBody() {
 	print("smmDaily decisions " + smmDEpoch() + ": what the run would decide now; nothing is done", "blue");
-	smmDDecLine("prices: Pricegun context " + smmPricegunContext() + " (cached prices only; an uncached price is unavailable)");
+	smmDDecLine("prices: Pricegun context " + smmPricegunContext() + " (cached Pricegun prices only; an uncached one is unavailable."
+		+ " KoLmafia's own mall prices may still be looked up, as in a dry run)");
 	smmDDecDay();
 	smmDDecOrder();
 	smmDDecValues();
