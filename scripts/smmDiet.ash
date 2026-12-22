@@ -592,8 +592,9 @@ boolean smmDietStoreRowOkFrom(string name, int currencyKinds, int currencyQty) {
 	return name != "chicken vapor" && currencyKinds == 1 && currencyQty == 10;
 }
 
+boolean smmDietStoreUnfencedFrom(boolean inStorePrice, boolean fenced) { return inStorePrice && !fenced; }
 int smmDietStoreBuyableNow(item it) {
-	if (!(smmDietStorePrice contains it) || smmDietStoreMax[it] <= 0) return 0;
+	if (!smmDietStoreUnfencedFrom(smmDietStorePrice contains it, get_property("smm.daily.buyFence") != "") || smmDietStoreMax[it] <= 0) return 0;
 	coinmaster store = "A Demonic Store".to_coinmaster();
 	if (store == $coinmaster[none] || !is_accessible(store) || !sells_item(store, it)) return 0;
 	int [item] cost = sell_cost(store, it);
@@ -2352,7 +2353,7 @@ float smmDietPlanPurchaseCost(int [string] units, DietItem [int] consumables, st
 		} else if (smmDietCashPrice(e) > 0) {
 			cost += n * smmDietCashPrice(e);
 		} else if (!e.owned && e.price > 0) {
-			if (!(smmDietStorePrice contains to_item(e.name)))
+			if (!smmDietStoreUnfencedFrom(smmDietStorePrice contains to_item(e.name), get_property("smm.daily.buyFence") != ""))
 				cost += (n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn)) * e.price;
 		}
 	}
@@ -2841,7 +2842,7 @@ void smmDietRestrictToOwned(DietItem [int] consumables, string spareFn, string l
 			continue;
 		}
 		boolean cash = smmDietCashPrice(e) > 0;
-		if (!cash && (e.owned || !(e.price > 0) || (smmDietStorePrice contains to_item(e.name)))) continue;
+		if (!cash && (e.owned || !(e.price > 0) || smmDietStoreUnfencedFrom(smmDietStorePrice contains to_item(e.name), get_property("smm.daily.buyFence") != ""))) continue;
 		int spare = smmDietUsesOwnedSpares(e) ? smmDietSpareOf(spareFn, e.name) : 0;  // helpers are bought or left out
 		if (e.free >= 0) spare = e.free;  // sausages: made already, or covered by the grinder's Meat
 		if (spare > 0) {

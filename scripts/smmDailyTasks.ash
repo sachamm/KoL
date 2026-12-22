@@ -1150,9 +1150,7 @@ boolean smmDTGarboFinalDone() {
      smmDTGarboDone(),current_round()==0 && !handling_choice());
 }
 
-// #390 2.6: with crimboTurnSplit on, garbo.final re-solves the turn split
-// with what is left: the labyrinth spends k turns (down to adventures - k),
-// garbo the other T - k. With k = T no garbo runs and its extras are given up.
+// #390 2.6: crimboTurnSplit turn counts and labyrinth/garbo.final split wiring.
 int smmDTCrimboSplitProtectNow(boolean final) {
 	return final ? smmDTMuseumTurnsRemainingNow() : smmDTProtectedTurnsNow();
 }
@@ -1161,9 +1159,6 @@ int smmDTCrimboSplitTurnsNow(boolean final) {
 	return smmDCSTurnsFrom(my_adventures(), stopAt, smmDTCrimboSplitProtectNow(final), my_inebriety() <= inebriety_limit());
 }
 
-// crimbo.labyrinth: with crimboTurnSplit on, the split is solved once before
-// the labyrinth (T = sober turns above stopAt less the protected turns) and its
-// k caps the labyrinth's turns; a rerun keeps the day's split.
 void smmDTCrimboLabyrinth() {
 	if (smmDCLSplitOn()) {
 		SmmDCSplitState st = smmDCLSplitStateNow();
@@ -1214,13 +1209,18 @@ void smmDTGarboFinal() {
 			return;
 		}
 		// the split left garbo none of its turns: the protected Museum turns stay
+		int remGarbo = max(0, my_adventures() - stopAt - max(0, protect));
 		if (my_adventures() <= stopAt || smmDCSGarboDoneFrom(my_adventures(), stopAt + max(0, protect))) {
 			if (split.k >= split.turns && split.turns > 0)
 				smmDLog("garbo.final", "NOTE", "turn split gave all " + split.turns + " turns to the labyrinth; no garbo.final, extras of " + round(split.extras) + " given up");
 			return;
 		}
+		if (split.k >= split.turns && smmDCSGarboValueFrom(remGarbo, split.voa, split.extras, split.ticket) <= 0.0) {
+			smmDLog("garbo.final", "NOTE", "turn split gave all turns to the labyrinth and " + remGarbo + " leftover turns do not beat the ticket; skipping garbo.final");
+			return;
+		}
 		if (reached && split.k < split.turns)
-			smmDLog("garbo.final", "NOTE", "turn split: garbo.final takes " + max(0, my_adventures() - stopAt - max(0, protect)) + " turns (T - k = " + (split.turns - split.k) + ")");
+			smmDLog("garbo.final", "NOTE", "turn split: garbo.final takes " + remGarbo + " turns (T - k = " + (split.turns - split.k) + ")");
 	} else if (spendDownOk) {
 		if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
@@ -1321,7 +1321,14 @@ void smmDTDietFinish() {
 		}
 		// Crimbo labyrinth spend-down (C.1) before garbo fallback, never while the map is down (#402)
 		if (smmDTLabSpendDownNow("diet.finish")) {
-			boolean reached = smmDCLSpendDown("diet.finish", stopAt);
+			boolean reached;
+			if (smmDCLSplitOn()) {
+				SmmDCSplit split = smmDCLSolveSplitNow("diet.finish", "finish", smmDCSTurnsFrom(my_adventures(), stopAt, 0, my_inebriety() <= inebriety_limit()));
+				int labStop = smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k);
+				reached = split.k > 0 && smmDCLSpendDown("diet.finish", labStop) && my_adventures() <= stopAt;
+			} else {
+				reached = smmDCLSpendDown("diet.finish", stopAt);
+			}
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {
 				spendDowns += 1;

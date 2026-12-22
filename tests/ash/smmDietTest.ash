@@ -2146,6 +2146,7 @@ void main() {
 				if (ce.name == "toast") hasCashRow = true;
 			}
 			check(hasStoreRow && !hasCashRow, "store survives room=0");
+			check(smmDietStoreUnfencedFrom(true, false) && !smmDietStoreUnfencedFrom(true, true) && !smmDietStoreUnfencedFrom(false, false), "store blocked under buyFence");
 		}
 		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 0.0, true, "spareCustom", 0.0, 3, true) == "", "store terminal ok");
 		smmDietStage2TestStoreAvail[stIt] = 1;

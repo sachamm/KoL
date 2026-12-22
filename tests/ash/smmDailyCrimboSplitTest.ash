@@ -359,7 +359,7 @@ void main() {
 	check(smmDCLFloorNow() == max(5175, smmDCEffectiveTurnValue()), "floor switch off");
 	smmDTestProps["smm.daily." + kSmmDCSwitchTurnSplit] = "true";
 	smmDTestProps[kSmmDCLSplitKey] = smmDCSFormatSplit(smmDEpoch(), "labyrinth", smmDCSTurnSplitFrom(v4, 4, 4500, 40000, 0), 4500, 4500, 0);
-	check(smmDCLSplitOn() && smmDCLSplitStateNow().ok && near(smmDCLFloorNow(), 6000), "floor O live");
+	check(smmDCLSplitOn() && smmDCLSplitStateNow().ok && near(smmDCLFloorNow(), 6000) && near(smmDCLDietFloorNow(), smmDCEffectiveTurnValue().to_float()), "floor O live, diet floor unconstrained");
 	smmDTestProps["smm.daily." + kSmmDCSwitchStorePricing] = "true";
 	smmDTestProps["smm.daily.crimboVapor"] = "true";
 	check(smmDCHoldVaporRubies(), "vapor rubies on");

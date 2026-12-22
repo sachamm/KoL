@@ -1063,7 +1063,7 @@ float smmDCLGemAskNow(string elem, boolean cachedOnly, boolean useFrozen) {
 	}
 	if (freeze && (smmDCLHaircutFrozen contains key)) haircut = smmDCLHaircutFrozen[key];
 	else {
-		int unsold = inShop + smmDCSpareGemsAboveReserve(gem);
+		int unsold = inShop + smmDCGemsForMarket(gem);
 		int sales = smmDCSOwnSalesFrom(smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey)), gem.to_int()); // own, as measured by crimbo.store
 		haircut = smmDCSGemHaircutFrom(unsold, sales, max(0, smmDSettingInt("crimboGemHaircutPerDay")) / 100.0, kSmmDCSGemHaircutCap);
 		if (freeze) {
@@ -1125,6 +1125,11 @@ SmmDCLPile [int] smmDCLPilesAtShadowPriceNow(SmmDCLPile [int] piles, float [stri
 	return smmDCLPilesAtShadowPriceFrom(piles, ask, need, repl);
 }
 
+float smmDCLDietFloorNow() {
+	return smmDCSFloorFrom(smmDCLSplitOn(), false, 0.0, smmDGet("smm.daily.crimboStopValue"),
+		smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue());
+}
+
 // Vein values at P(e) after worthwhile piles take Museum copies.
 float [int] smmDCLVeinValuesNow(string [int] veins, SmmDCLPile [int] piles, boolean cachedOnly) {
 	SmmDCLMapRow [string] rows = smmDCLMapRows();
@@ -1140,7 +1145,7 @@ float [int] smmDCLVeinValuesNow(string [int] veins, SmmDCLPile [int] piles, bool
 		need[e] = smmDCLMuseumNeedNow(e);
 		repl[e] = need[e] > 0 ? smmDCLGemReplacementNow(e, cachedOnly) : 0.0;
 	}
-	float floor = smmDCLSplitOn() ? smmDCLFloorNow() : smmDCEffectiveTurnValue();
+	float floor = smmDCLSplitOn() ? (cachedOnly ? smmDCLDietFloorNow() : smmDCLFloorNow()) : smmDCEffectiveTurnValue();
 	boolean giant = false;
 	foreach i, p in piles {
 		if (!(need contains p.element) || p.value < floor) continue;
@@ -1512,7 +1517,7 @@ string smmDCLCurveForCap(int maxTurns) {
 		piles = smmDCLWithVeinTailFrom(piles, smmDCLTopPilesFrom(smmDCLVeinPilesNow(piles, true), veinCap));
 	}
 	if (count(piles) == 0) return "";
-	return smmDCLBuildCurveStringFrom(piles, smmDCLFloorNow(), 0.25, maxTurns);
+	return smmDCLBuildCurveStringFrom(piles, smmDCLDietFloorNow(), 0.25, maxTurns);
 }
 int smmDCLDietCurveCapFrom(boolean labPending, int runCapRem, int dailyCapRem) { return labPending ? runCapRem : dailyCapRem; }
 string smmDCLCurveNow() { return smmDCLCurveForCap(smmDCLRemainingRunCap()); }
@@ -1736,7 +1741,7 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 		boolean exchangeOk = !fenced && !dry && ruby != $item[none] && vapor != $item[none]
 			&& store != $coinmaster[none] && is_accessible(store) && smmDCShopSellsVapor()
 			&& smmDCVaporRubyRecipeOk(sell_cost(store, vapor), ruby);
-		float floorVal = smmDCLFloorNow();
+		float floorVal = smmDCLDietFloorNow();
 		int rubiesNeeded = smmDCAdditionalRubiesNeededNow(ruby);
 		// rubies still to be mined reach the vapor only through the deferred retry: with
 		// crimboVaporDeferred off (plan 1.7) only rubies already held count (pre-review)
@@ -1796,14 +1801,10 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp);
 }
 
-// #390 3.1 (crimboDietGems): " storeprice=id:price:max:keep,... storeonly=id,..."
-// for diet.ash. A Demonic Store's 10-gem consumables (not chicken vapor) are
-// always listed in storeonly so the diet never buys them from the mall even
-// when gems are short, the store is inaccessible, or the mall is cheaper; rows
-// currently affordable at the store also appear in storeprice at gemCount x P(e).
+// #390 3.1 (crimboDietGems): storeprice & storeonly args for diet.ash.
 string smmDCDietStoreArgsNow() {
 	coinmaster store = "A Demonic Store".to_coinmaster();
-	boolean storeOk = store != $coinmaster[none] && is_accessible(store);
+	boolean storeOk = get_property("smm.daily.buyFence") == "" && store != $coinmaster[none] && is_accessible(store);
 	buffer out;
 	buffer storeOnly;
 	foreach name, gemName in smmDCTenGemRows() {
@@ -3024,21 +3025,15 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return true;
 		int tieLimit = smmDCLTieLimitNow();
 		int tieFloor = smmDCLFloorIntNow();
-		string [int] due;
-		boolean admitTruncated = false;
+		float [int] otherVals;
+		int admit = min(max(0, 3 - progress[0]), count(rawDue));
 		if (smmDCLSplitOn()) {
 			float [int] candVals;
 			foreach j, pos in rawDue candVals[j] = dueValue[pos];
-			float [int] otherVals = smmDCLRemainingOtherValuesNow(bounded, stopAt, splitFloor);
-			int wantRevisits = min(max(0, 3 - progress[0]), count(rawDue));
-			int admit = smmDCSPotionAdmitCountFrom(candVals, otherVals, max(0, 3 - progress[0]), stepBudget, tieFloor, tieLimit, smmDCLTiesUsedNow());
-			admitTruncated = admit < wantRevisits;
-			for (int j = 0; j < admit && j < count(rawDue); j++) due[count(due)] = rawDue[j];
-		} else {
-			int lim = max(0, 3 - progress[0]);
-			for (int j = 0; j < lim && j < count(rawDue); j++) due[count(due)] = rawDue[j];
+			otherVals = smmDCLRemainingOtherValuesNow(bounded, stopAt, splitFloor);
+			admit = smmDCSPotionAdmitCountFrom(candVals, otherVals, max(0, 3 - progress[0]), stepBudget, tieFloor, tieLimit, smmDCLTiesUsedNow());
 		}
-		if (count(due) == 0) {
+		if (admit <= 0) {
 			if (resumed) {
 				if (progress[1] > 0) smmDCLPotionFinish(task, elem, potion.to_string(), progress[0], progress[1], progress[2], "resumed");
 				else if (eff != $effect[none] && have_effect(eff) > 0 && count(rawDue) > 0) continue; // keep open for garbo.final while effect & due piles remain
@@ -3056,9 +3051,9 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		if (my_maxhp() < hpFloor) {
 			int hpCap = smmDCLHpCapabilityScore();
 			string [string] hpBatch;
-			foreach j, pos in due hpBatch[pos] = smmDCLFormatHpDefer(hpFloor, my_maxhp(), hpCap);
+			for (int j = 0; j < admit && j < count(rawDue); j++) hpBatch[rawDue[j]] = smmDCLFormatHpDefer(hpFloor, my_maxhp(), hpCap);
 			smmDCLDeferBatch(hpBatch);
-			smmDLog(task, "NOTE", "potion test (" + elem + "): dressed max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor + "; deferred " + count(due) + " due piles");
+			smmDLog(task, "NOTE", "potion test (" + elem + "): dressed max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor + "; deferred " + admit + " due piles");
 			continue;
 		}
 		if (!resumed) smmDCLMarkPotionTest(elem, "started:0:0:0"); // before the first irreversible step
@@ -3094,12 +3089,20 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		int collected = progress[1];
 		int bestHave = progress[2];
 		int triedNow = 0;
-		boolean tieStopped = false;
+		boolean admitBlocked = false;
 		buffer haves;
-		foreach j, pos in due {
-			if (revisits >= 3 || smmDCLActiveStepBudget(bounded, stopAt) <= 0) break;
-			boolean atTie = tieLimit >= 0 && dueValue[pos] < tieFloor + 1.0; // the split's cutoff turns, as the pile loop counts them
-			if (atTie && smmDCLTiesUsedNow() >= tieLimit) { tieStopped = true; break; }
+		foreach j, pos in rawDue {
+			int stepNow = smmDCLActiveStepBudget(bounded, stopAt);
+			if (revisits >= 3 || stepNow <= 0) break;
+			if (smmDCLSplitOn()) {
+				float [int] oneCand; oneCand[0] = dueValue[pos];
+				if (smmDCSPotionAdmitCountFrom(oneCand, otherVals, 1, stepNow, tieFloor, tieLimit, smmDCLTiesUsedNow()) <= 0) {
+					admitBlocked = true;
+					break;
+				}
+			}
+			boolean atTie = tieLimit >= 0 && dueValue[pos] < tieFloor + 1.0;
+			if (atTie && smmDCLTiesUsedNow() >= tieLimit) { admitBlocked = true; break; }
 			smmDRequireEpoch(epoch);
 			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 				smmDCLStop("within rollover buffer", false);
@@ -3133,7 +3136,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			if (current_round() != 0 || handling_choice()) { smmDCLStop("the potion-test pile at " + pos + " left a fight or choice open", true); return false; }
 			if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a potion-test pile left " + my_hp() + " HP", true); return false; }
 		}
-		int effBudget = (admitTruncated || tieStopped) ? 0 : smmDCLActiveStepBudget(bounded, stopAt);
+		int effBudget = admitBlocked ? 0 : smmDCLActiveStepBudget(bounded, stopAt);
 		if (!smmDCSPotionShouldFinishFrom(revisits, collected, max(0, count(rawDue) - triedNow), effBudget)) continue;
 		smmDCLPotionFinish(task, elem, potion.to_string(), revisits, collected, bestHave, haves.to_string());
 	}
@@ -3149,10 +3152,7 @@ record SmmDCLRoomCand {
 	float repl;
 };
 
-// Jointly allocates Museum replacement premiums across competing piles, veins,
-// and rooms in descending marginal-value order while enforcing otherCap (<0:
-// unbounded) on non-pile actions (veins + rooms). veinValsOut and
-// pileValByIdxOut are indexed by input index (-1 when excluded/unpriced).
+// Joint Museum allocation across piles, veins, rooms within otherCap (<0 unbounded).
 void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask,
 		int [string] elemNeedIn, float [string] repl, SmmDCLRoomCand [int] roomCands, int [string] placeRemIn,
 		boolean splitOn, float stopFloor, int otherCap, float [int] pileValsOut, boolean [int] pileGiantOut,
@@ -3283,9 +3283,7 @@ void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElem
 	float [int] unusedByIdx;
 	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, elemNeedIn, repl, roomCands, placeRemIn, splitOn, stopFloor, -1, pileValsOut, pileGiantOut, veinValsOut, roomValsOut, roomCapsOut, unusedByIdx);
 }
-// Jointly valued executable piles for runtime execution under crimboTurnSplit:
-// Museum premiums are shared with competing veins and rooms within otherCap,
-// matching smmDCLRankedValuesNow() so piles never steal turns from better rooms.
+// Runtime pile values sharing Museum premiums with competing veins/rooms.
 SmmDCLPile [int] smmDCLJointPilesFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask,
 		int [string] elemNeedIn, float [string] repl, SmmDCLRoomCand [int] roomCands, int [string] placeRemIn,
 		boolean splitOn, int otherCap) {
@@ -3373,8 +3371,7 @@ void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFlo
 	smmDCLJointOtherNow(noVeins, -1, stopFloor, unusedVV, roomVals, roomCaps);
 }
 
-// #392 2.5: with the turn split solved today, 5 deferred-vapor adventures are
-// worth 5 x X5 (the split's objective gain for 5 more turns), not a fixed turn value.
+// #392 2.5: 5 deferred-vapor turns at 5*X5 when split is solved.
 float smmDCLVaporNext5From(boolean splitOn, boolean solved, float x5, float computed) {
 	return (splitOn && solved) ? kSmmDCVaporAdventures * max(0.0, x5) : computed;
 }
@@ -3407,8 +3404,7 @@ float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, stri
 		capRemaining, otherCapRemaining, stopFloor, fallbackTurnVal, shortDistByKey, smmDGet(kSmmDCLGiantKey) == "true");
 }
 
-// ---------------------------------------------------------------------------
-// Solving the turn split (#390 Definitions, 2.6)
+// Solving the turn split (#390 Definitions, 2.6).
 
 SmmDCLPile [int] smmDCLJointPilesNow(int otherCap) {
 	SmmDCLPile [int] piles = smmDCLExecutablePiles();
@@ -3421,8 +3417,7 @@ SmmDCLPile [int] smmDCLJointPilesNow(int otherCap) {
 	return smmDCLJointPilesFrom(piles, veinElems, ask, need, repl, rCands, placeRem, true, otherCap);
 }
 
-// Ranked action values at P(e) with joint Museum allocation; both crimbo.labyrinth
-// and smmDCLSpendDown enforce the remaining crimboTurns non-pile allowance.
+// Ranked P(e) action values with joint Museum allocation and non-pile cap.
 float [int] smmDCLRankedValuesNow(int maxTurns) {
 	boolean splitOn = smmDCLSplitOn();
 	SmmDCLPile [int] piles = smmDCLExecutablePiles();
@@ -3446,9 +3441,7 @@ float smmDCLSplitExtrasNow() {
 	return smmDCSExtrasFrom(smmDSettingInt("crimboGarboExtras"), smmDTaskPending("garbo.final"), known, known ? base[1].to_int() : 0, workerNow);
 }
 
-// Solves the split for T turns, stores it for the day and logs T, k, O, X,
-// the ticket and the assumed extras. phase: "labyrinth" (before the
-// labyrinth; its k caps the labyrinth's budget) or "final" (garbo.final).
+// Solve split for T turns, persist, and log (phase: "labyrinth", "final", or "finish").
 SmmDCSplit smmDCLSolveSplitNow(string task, string phase, int turns) {
 	string epoch = smmDEpoch();
 	clear(smmDCLHaircutFrozen); // this solve's own stock sets the haircut until the next one
