@@ -363,27 +363,23 @@ void main() {
 		"an unpriced vein (0 ask, no Museum need) is unranked and never mined even with a 120k Dinsey ticket");
 	// below-floor vein does not consume Museum need that a profitable room can use; rooms allocate by marginal Museum value
 	SmmDCLPile [int] rmEmptyP;
-	string [int] rmVE; rmVE[0] = "hot";
-	float [int] rmVV; rmVV[0] = 4000.0; // below explicit floor 10000
+	string [int] noVeinsRm; float [string] noAskRm; float [string] noReplRm;
 	int [string] rmInitNeed; rmInitNeed["hot"] = 4;
-	int [string] rmLeft = smmDCLRoomMuseumNeedFrom(rmEmptyP, rmVE, rmVV, rmInitNeed, 10000.0);
-	check(rmLeft["hot"] == 4, "below-floor vein does not deduct Museum copies from rooms");
 	SmmDCLRoomCand [int] rCands;
 	rCands[0] = new SmmDCLRoomCand("hall", "cold", 6000.0, 1.0, 500.0, 500.0);
-	rCands[1] = new SmmDCLRoomCand("hall", "hot", 5000.0, 1.0, 1000.0, 3000.0); // 7000 with Museum premium > 6000
+	rCands[1] = new SmmDCLRoomCand("hall", "hot", 5000.0, 1.0, 1000.0, 3000.0);
 	int [string] rPlaceRem; rPlaceRem["hall"] = 5;
-	float [int] rAllocVals; int [int] rAllocCaps;
-	smmDCLAllocateRoomFightsFrom(rCands, rPlaceRem, rmLeft, true, 0.0, rAllocVals, rAllocCaps);
+	float [int] rAllocPV; boolean [int] rAllocPG; float [int] rAllocVV; float [int] rAllocVals; int [int] rAllocCaps;
+	smmDCLJointMuseumAllocateFrom(rmEmptyP, noVeinsRm, noAskRm, rmInitNeed, noReplRm, rCands, rPlaceRem, true, 0.0, rAllocPV, rAllocPG, rAllocVV, rAllocVals, rAllocCaps);
 	check(count(rAllocVals) == 2 && near(rAllocVals[0], 7000.0) && rAllocCaps[0] == 4
 		&& near(rAllocVals[1], 6000.0) && rAllocCaps[1] == 1,
 		"room allocation picks lower-base room first while its Museum premium makes it best, then switches once filled");
-	// expected gems per fight (3 slots * 0.49 / 3.0 = 0.49) supports 6 full premium fights + 1 partial for 3 missing gems
 	SmmDCLRoomCand [int] rFracCands;
 	rFracCands[0] = new SmmDCLRoomCand("hall", "hot", 4000.0, 3 * 0.49 / 3.0, 1000.0, 5000.0);
 	int [string] rFracRem; rFracRem["hall"] = 10;
 	int [string] rFracNeed; rFracNeed["hot"] = 3;
-	float [int] rFracVals; int [int] rFracCaps;
-	smmDCLAllocateRoomFightsFrom(rFracCands, rFracRem, rFracNeed, true, 0.0, rFracVals, rFracCaps);
+	float [int] rFracPV; boolean [int] rFracPG; float [int] rFracVV; float [int] rFracVals; int [int] rFracCaps;
+	smmDCLJointMuseumAllocateFrom(rmEmptyP, noVeinsRm, noAskRm, rFracNeed, noReplRm, rFracCands, rFracRem, true, 0.0, rFracPV, rFracPG, rFracVV, rFracVals, rFracCaps);
 	check(count(rFracVals) == 3 && rFracCaps[0] == 6 && near(rFracVals[0], 4000.0 + 0.49 * 4000.0)
 		&& rFracCaps[1] == 1 && near(rFracVals[1], 4000.0 + (3.0 - 6 * 0.49) * 4000.0)
 		&& rFracCaps[2] == 3 && near(rFracVals[2], 4000.0),
