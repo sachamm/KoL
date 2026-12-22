@@ -3054,6 +3054,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			for (int j = 0; j < admit && j < count(rawDue); j++) hpBatch[rawDue[j]] = smmDCLFormatHpDefer(hpFloor, my_maxhp(), hpCap);
 			smmDCLDeferBatch(hpBatch);
 			smmDLog(task, "NOTE", "potion test (" + elem + "): dressed max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor + "; deferred " + admit + " due piles");
+			if (resumed && progress[1] > 0) smmDCLPotionFinish(task, elem, potion.to_string(), progress[0], progress[1], progress[2], "resumed");
 			continue;
 		}
 		if (!resumed) smmDCLMarkPotionTest(elem, "started:0:0:0"); // before the first irreversible step

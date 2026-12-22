@@ -31,6 +31,10 @@ void main() {
 	check(smmDCSGarboValueFrom(0, 4500, 40000, 120000) == 0, "G(0)=0");
 	check(near(smmDCSGarboValueFrom(2, 4500, 40000, 120000), -71000), "G(2)");
 	check(smmDCSTurnSplitFrom(v4, 2, 0, 0, 0).k == 2 && smmDCSTurnSplitFrom(v4, 9, 0, 0, 0).k == 4, "k<=min(T,n)");
+	float [int] sparse; sparse[0] = 50000; sparse[1] = 3000; sparse[2] = 3000;
+	SmmDCSplit spS = smmDCSTurnSplitFrom(sparse, 10, 4500, 40000, 120000);
+	check(spS.k == 3 && near(spS.objective, 56000) && near(smmDCSExtraValueFrom(sparse, 10, 4500, 40000, 120000, 5), 0.0)
+		&& smmDCSGarboValueFrom(7, 4500, 40000, 120000) < 0.0, "count(ranked)<T with ticket>extras: k=3, X5=0, G(7)<0");
 
 	// O and X
 	float [int] v3;

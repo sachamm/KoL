@@ -614,7 +614,7 @@ int smmDietStoreWantFrom(int qty, int maxCap, int affordable, boolean exactOnly)
 	if (exactOnly && want < qty) return 0;
 	return want;
 }
-boolean smmDietStoreGroupAffordableFrom(int [item] qtyByItem, item [item] gemByItem, int [item] perByItem, int [item] availByGem) {
+item smmDietStoreShortGemFrom(int [item] qtyByItem, item [item] gemByItem, int [item] perByItem, int [item] availByGem) {
 	int [item] needByGem;
 	foreach it, qty in qtyByItem {
 		if (qty <= 0 || !(gemByItem contains it)) continue;
@@ -624,9 +624,12 @@ boolean smmDietStoreGroupAffordableFrom(int [item] qtyByItem, item [item] gemByI
 	}
 	foreach gem, req in needByGem {
 		int avail = (availByGem contains gem) ? max(0, availByGem[gem]) : 0;
-		if (req > avail) return false;
+		if (req > avail) return gem;
 	}
-	return true;
+	return $item[none];
+}
+boolean smmDietStoreGroupAffordableFrom(int [item] qtyByItem, item [item] gemByItem, int [item] perByItem, int [item] availByGem) {
+	return smmDietStoreShortGemFrom(qtyByItem, gemByItem, perByItem, availByGem) == $item[none];
 }
 
 int smmDietStoreBuyRaw(item it, int qty, boolean exactOnly) {
@@ -2568,8 +2571,9 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 		if (live > smmPriceCap(avg)) return "over_cap:" + it.name;
 		totalCost += qty * live;
 	}
-	if (count(gemNeedQty) > 0 && !smmDietStoreGroupAffordableFrom(gemNeedQty, gemByIt, gemPerIt, gemAvail)) {
-		foreach gem, nm in gemFirstIt return "store_unavailable:" + nm;
+	if (count(gemNeedQty) > 0) {
+		item shortGem = smmDietStoreShortGemFrom(gemNeedQty, gemByIt, gemPerIt, gemAvail);
+		if (shortGem != $item[none]) return "store_unavailable:" + gemFirstIt[shortGem];
 	}
 	foreach it, qty in needNpc {
 		if (qty <= 0) continue;

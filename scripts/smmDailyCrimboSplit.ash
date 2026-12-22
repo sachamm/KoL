@@ -42,12 +42,12 @@ SmmDCSplit smmDCSTurnSplitFrom(float [int] ranked, int turns, float voa, float e
 	s.extras = max(0.0, extras);
 	s.ticket = max(0.0, ticket);
 	s.k = 0;
-	s.objective = smmDCSGarboValueFrom(s.turns, s.voa, s.extras, s.ticket);
+	s.objective = max(0.0, smmDCSGarboValueFrom(s.turns, s.voa, s.extras, s.ticket));
 	int maxK = min(s.turns, count(v));
 	float prefix = 0.0;
 	for (int k = 1; k <= maxK; k++) {
 		prefix += v[k - 1];
-		float obj = prefix + smmDCSGarboValueFrom(s.turns - k, s.voa, s.extras, s.ticket);
+		float obj = prefix + max(0.0, smmDCSGarboValueFrom(s.turns - k, s.voa, s.extras, s.ticket));
 		if (obj > s.objective + 0.0001) {
 			s.objective = obj;
 			s.k = k;
@@ -283,8 +283,9 @@ void smmDCSNoteGemShopFrom(SmmDCSGemShop [int] m, int id, int today, int shopBef
 		return;
 	}
 	SmmDCSGemShop e = m[id];
-	if (today > e.day && e.shopAfter > 0)
-		e.sales = max(0, e.shopAfter - max(0, shopBefore)) / (today - e.day);
+	int elapsed = today > e.day ? today - e.day : (today < e.day && e.day >= 80 && today <= 15 ? today + 96 - e.day : 0);
+	if (elapsed > 0 && e.shopAfter > 0)
+		e.sales = max(0, e.shopAfter - max(0, shopBefore)) / elapsed;
 	e.day = today;
 	e.shopAfter = max(0, shopAfter);
 }

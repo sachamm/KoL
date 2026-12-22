@@ -1215,8 +1215,8 @@ void smmDTGarboFinal() {
 				smmDLog("garbo.final", "NOTE", "turn split gave all " + split.turns + " turns to the labyrinth; no garbo.final, extras of " + round(split.extras) + " given up");
 			return;
 		}
-		if (split.k >= split.turns && smmDCSGarboValueFrom(remGarbo, split.voa, split.extras, split.ticket) <= 0.0) {
-			smmDLog("garbo.final", "NOTE", "turn split gave all turns to the labyrinth and " + remGarbo + " leftover turns do not beat the ticket; skipping garbo.final");
+		if (smmDCSGarboValueFrom(remGarbo, split.voa, split.extras, split.ticket) <= 0.0) {
+			smmDLog("garbo.final", "NOTE", "turn split: " + remGarbo + " leftover turns do not beat the ticket; skipping garbo.final");
 			return;
 		}
 		if (reached && split.k < split.turns)
@@ -1229,7 +1229,10 @@ void smmDTGarboFinal() {
 			return;
 		}
 	}
-	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(stopAt, smmDSetting("garboArgs")));
+	string finalArgs = smmDSetting("garboArgs");
+	if (!smmDTGarboHasNoBarf(finalArgs))
+		smmDSet(kSmmDCLSplitWorkerBaseKey, smmDCSWorkerBaseBeforeBarfFrom(smmDGet(kSmmDCLSplitWorkerBaseKey), smmDEpoch(), max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int())));
+	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(stopAt, finalArgs));
 }
 
 boolean smmDTOverdrunk() {
