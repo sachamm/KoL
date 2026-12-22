@@ -435,9 +435,16 @@ void main() {
 	check(ptAdmit1 == 1 && !smmDCSPotionShouldFinishFrom(1, 0, count(pt3Vals) - ptAdmit1, 0)
 		&& smmDCSPotionShouldFinishFrom(1, 1, count(pt3Vals) - ptAdmit1, 0),
 		"with 3 due piles and 1 turn left, a single non-collecting revisit leaves 2 eligible piles and keeps the test open for a later run");
-	// unbounded final/post-labyrinth vein cap does not drop veins after crimboTurns are exhausted
-	check(smmDCLCurveVeinCapFrom(true, 10, 5, 5, 0) == 0 && smmDCLCurveVeinCapFrom(false, 10, 5, 5, 0) == 10,
-		"post-labyrinth curve vein cap is unbounded by crimboTurns once crimbo.labyrinth is done");
+	// joint execution-time pile valuation shares Museum premiums with competing rooms:
+	// hot room (4720.5) claims 0.49 gem first, dropping hot 4-gem pile from 4600 to 4379.5 (< 4500 cutoff), so only the 4500 cold pile runs before the room
+	SmmDCLPile [int] jpIn;
+	jpIn[0] = new SmmDCLPile("1,1", "hot", 5, false, 0, 4);
+	jpIn[1] = new SmmDCLPile("2,2", "cold", 5, false, 0, 9);
+	float [string] jpAsk; jpAsk["hot"] = 700.0; jpAsk["cold"] = 500.0;
+	SmmDCLPile [int] jpOut = smmDCLJointPilesFrom(jpIn, noJVeins, jpAsk, jmNeed, rtRepl, rtRooms, jmPlaceRem, true, 1);
+	check(count(jpOut) == 2 && jpOut[0].pos == "2,2" && near(jpOut[0].value, 4500.0)
+		&& jpOut[1].pos == "1,1" && near(jpOut[1].value, 4379.5),
+		"joint runtime pile valuation drops 4-gem hot pile to 4379.5 behind 4720.5 room so the pile loop preserves the better room's turn");
 	// smmDCSTiesFrom handles unsorted ranked input cleanly
 	float [int] unsortTies; unsortTies[0] = 5000; unsortTies[1] = 20000; unsortTies[2] = 5000;
 	check(smmDCSTiesFrom(unsortTies, 2, 5000.0) == 1, "smmDCSTiesFrom sorts descending before counting cutoff-band turns");

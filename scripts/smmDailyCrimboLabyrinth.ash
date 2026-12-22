@@ -1435,14 +1435,11 @@ boolean smmDCLTomorrowValuationEligible() {
 	return smmDCLTomorrowValuationEligibleFrom(smmDSettingBool("crimboFirst"), smmDSettingBool("crimboContinuesTomorrow"),
 		mode, smmDGet(kSmmDCTrialKey) == "true", smmDCLLocation() != $location[none], smmDCLHasLiveMap());
 }
-int smmDCLCurveVeinCapFrom(boolean labPending, int maxTurns, int crimboTurns, int spent, int pileSpent) {
-	return labPending ? smmDCLOtherBudget(maxTurns, crimboTurns, spent, pileSpent) : max(0, maxTurns);
-}
 string smmDCLCurveForCap(int maxTurns) {
 	if (!smmDCLHasLiveMap() || !smmDCLSpendDownEligible() || maxTurns <= 0) return "";
 	SmmDCLPile [int] piles = smmDCLCachedPilesNow();
-	if (smmDCLSplitOn()) { // #392 2.5: the diet's tail includes the veins the non-pile budget allows (unbounded after crimbo.labyrinth finishes)
-		int veinCap = smmDCLCurveVeinCapFrom(smmDTaskPending("crimbo.labyrinth"), maxTurns, smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
+	if (smmDCLSplitOn()) { // #392 2.5: the diet's tail includes the veins the remaining non-pile budget allows (smmDCLSpendDown also enforces crimboTurns)
+		int veinCap = smmDCLOtherBudget(maxTurns, smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 		piles = smmDCLWithVeinTailFrom(piles, smmDCLTopPilesFrom(smmDCLVeinPilesNow(piles, true), veinCap));
 	}
 	if (count(piles) == 0) return "";
@@ -3183,13 +3180,15 @@ void smmDCLAllocateRoomFightsFrom(SmmDCLRoomCand [int] cands, int [string] place
 void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask,
 		int [string] elemNeedIn, float [string] repl, SmmDCLRoomCand [int] roomCands, int [string] placeRemIn,
 		boolean splitOn, float stopFloor, int otherCap, float [int] pileValsOut, boolean [int] pileGiantOut,
-		float [int] veinValsOut, float [int] roomValsOut, int [int] roomCapsOut) {
+		float [int] veinValsOut, float [int] roomValsOut, int [int] roomCapsOut, float [int] pileValByIdxOut) {
 	SmmDCLRoomCand [int] all;
 	int [int] kind; // 0 = pile, 1 = vein, 2 = room
 	boolean [int] isGiant;
+	int [int] pileIdx;
 	int [int] veinIdx;
 	int [string] placeRem;
 	foreach i, p in piles {
+		pileValByIdxOut[i] = -1.0;
 		float a = (ask contains p.element) ? ask[p.element] : 0.0;
 		int n0 = (elemNeedIn contains p.element) ? elemNeedIn[p.element] : 0;
 		float r = (repl contains p.element) ? repl[p.element] : 0.0;
@@ -3204,6 +3203,7 @@ void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElem
 			: new SmmDCLRoomCand(key, p.element, p.value, 0.0, 0.0, 0.0);
 		kind[idx] = 0;
 		isGiant[idx] = p.giant;
+		pileIdx[idx] = i;
 	}
 	foreach i, e in veinElems {
 		veinValsOut[i] = -1.0;
@@ -3278,6 +3278,7 @@ void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElem
 			int pi = count(pileValsOut);
 			pileValsOut[pi] = bestVal;
 			pileGiantOut[pi] = (isGiant contains bestIdx) && isGiant[bestIdx];
+			pileValByIdxOut[pileIdx[bestIdx]] = bestVal;
 		} else if (kind[bestIdx] == 1) {
 			veinValsOut[veinIdx[bestIdx]] = bestVal;
 			if (otherCap >= 0) remOther = max(0, remOther - bestTake);
@@ -3294,9 +3295,37 @@ void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElem
 }
 void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask,
 		int [string] elemNeedIn, float [string] repl, SmmDCLRoomCand [int] roomCands, int [string] placeRemIn,
+		boolean splitOn, float stopFloor, int otherCap, float [int] pileValsOut, boolean [int] pileGiantOut,
+		float [int] veinValsOut, float [int] roomValsOut, int [int] roomCapsOut) {
+	float [int] unusedByIdx;
+	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, elemNeedIn, repl, roomCands, placeRemIn, splitOn, stopFloor, otherCap, pileValsOut, pileGiantOut, veinValsOut, roomValsOut, roomCapsOut, unusedByIdx);
+}
+void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask,
+		int [string] elemNeedIn, float [string] repl, SmmDCLRoomCand [int] roomCands, int [string] placeRemIn,
 		boolean splitOn, float stopFloor, float [int] pileValsOut, boolean [int] pileGiantOut,
 		float [int] veinValsOut, float [int] roomValsOut, int [int] roomCapsOut) {
-	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, elemNeedIn, repl, roomCands, placeRemIn, splitOn, stopFloor, -1, pileValsOut, pileGiantOut, veinValsOut, roomValsOut, roomCapsOut);
+	float [int] unusedByIdx;
+	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, elemNeedIn, repl, roomCands, placeRemIn, splitOn, stopFloor, -1, pileValsOut, pileGiantOut, veinValsOut, roomValsOut, roomCapsOut, unusedByIdx);
+}
+// Jointly valued executable piles for runtime execution under crimboTurnSplit:
+// Museum premiums are shared with competing veins and rooms within otherCap,
+// matching smmDCLRankedValuesNow() so piles never steal turns from better rooms.
+SmmDCLPile [int] smmDCLJointPilesFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask,
+		int [string] elemNeedIn, float [string] repl, SmmDCLRoomCand [int] roomCands, int [string] placeRemIn,
+		boolean splitOn, int otherCap) {
+	float [int] pv; boolean [int] pg; float [int] vv; float [int] rv; int [int] rc; float [int] byIdx;
+	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, elemNeedIn, repl, roomCands, placeRemIn, splitOn, -1000000000.0, otherCap, pv, pg, vv, rv, rc, byIdx);
+	SmmDCLPile [int] out;
+	foreach i, p in piles {
+		float v = (byIdx contains i) ? byIdx[i] : -1.0;
+		if (p.giant && v < 0.0 && splitOn) {
+			float a = (ask contains p.element) ? ask[p.element] : 0.0;
+			if (a > 0.0) v = p.gems * a;
+		}
+		out[count(out)] = new SmmDCLPile(p.pos, p.element, p.distance, p.giant, v, p.gems);
+	}
+	sort out by -(value.value - value.distance / 1000.0);
+	return out;
 }
 
 void smmDCLRoomCandidatesNow(boolean splitOn, float [string] askCache, int [string] needCache, float [string] replCache,
@@ -3408,11 +3437,43 @@ float smmDCLDeferredVaporValueNow(SmmDCLPile [int] piles, int pileStartIdx, stri
 // ---------------------------------------------------------------------------
 // Solving the turn split (#390 Definitions, 2.6)
 
+SmmDCLPile [int] smmDCLJointPilesNow(int otherCap) {
+	SmmDCLPile [int] piles = smmDCLExecutablePiles();
+	if (!smmDCLSplitOn() || count(piles) == 0) return piles;
+	string [int] veinElems;
+	float [string] ask;
+	int [string] need;
+	float [string] repl;
+	foreach i, p in piles {
+		if (p.element == "" || (ask contains p.element) || smmDCLElementGem(p.element) == "") continue;
+		ask[p.element] = smmDCLGemAskNow(p.element, false);
+		need[p.element] = smmDCLMuseumNeedNow(p.element);
+		repl[p.element] = need[p.element] > 0 ? smmDCLGemReplacementNow(p.element, false) : 0.0;
+	}
+	if (smmDCLHasLiveMap()) {
+		SmmDCLMapRow [string] rows = smmDCLMapRows();
+		string [int] liveVeins = smmDCLExecutableVeins();
+		foreach i, pos in liveVeins {
+			string e = (rows contains pos) ? rows[pos].element.to_lower_case() : "";
+			veinElems[i] = e;
+			if (e == "" || (ask contains e) || smmDCLElementGem(e) == "") continue;
+			ask[e] = smmDCLGemAskNow(e, false);
+			need[e] = smmDCLMuseumNeedNow(e);
+			repl[e] = need[e] > 0 ? smmDCLGemReplacementNow(e, false) : 0.0;
+		}
+	}
+	SmmDCLRoomCand [int] rCands;
+	int [string] placeRem;
+	smmDCLRoomCandidatesNow(true, ask, need, repl, rCands, placeRem);
+	return smmDCLJointPilesFrom(piles, veinElems, ask, need, repl, rCands, placeRem, true, otherCap);
+}
+
 // The labyrinth's ranked action values now, at P(e), at most maxTurns: piles
 // and the Giant Vein, veins, and each room place for its remaining cap, with
 // Museum replacement premiums allocated jointly in marginal-value order.
-// bounded=false (garbo.final spend-down) does not cap non-pile actions by crimboTurns.
-float [int] smmDCLRankedValuesNow(int maxTurns, boolean bounded) {
+// Both crimbo.labyrinth and smmDCLSpendDown (garbo.final) enforce the day's
+// remaining crimboTurns non-pile allowance via smmDCLActiveOtherBudget().
+float [int] smmDCLRankedValuesNow(int maxTurns) {
 	boolean splitOn = smmDCLSplitOn();
 	SmmDCLPile [int] piles = smmDCLExecutablePiles();
 	string [int] veinElems;
@@ -3447,11 +3508,10 @@ float [int] smmDCLRankedValuesNow(int maxTurns, boolean bounded) {
 	float [int] vv;
 	float [int] rv;
 	int [int] rc;
-	int otherCap = bounded ? smmDCLOtherBudget(max(0, maxTurns), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent()) : max(0, maxTurns);
+	int otherCap = smmDCLOtherBudget(max(0, maxTurns), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 	smmDCLJointMuseumAllocateFrom(piles, veinElems, ask, need, repl, rCands, placeRem, splitOn, -1000000000.0, otherCap, pv, pg, vv, rv, rc);
 	return smmDCSRankedFrom(pv, pg, vv, rv, rc, maxTurns, otherCap);
 }
-float [int] smmDCLRankedValuesNow(int maxTurns) { return smmDCLRankedValuesNow(maxTurns, true); }
 
 // garbo's extras count until garbo has run past its nobarf run today.
 float smmDCLSplitExtrasNow() {
@@ -3474,11 +3534,10 @@ SmmDCSplit smmDCLSolveSplitNow(string task, string phase, int turns) {
 	if (current_round() == 0 && !handling_choice()) smmDCLRefreshMap(false);
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
 	// only actions the executor will take: >= 0 and >= an explicit crimboStopValue
-	// garbo.final ("final") spends down unbounded by crimboTurns
 	float [int] ranked;
 	smmDCLSolvingSplit = true;
 	try {
-		ranked = smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(t + kSmmDCVaporAdventures, phase != "final"),
+		ranked = smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(t + kSmmDCVaporAdventures),
 			smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue")));
 	} finally {
 		smmDCLSolvingSplit = false;
@@ -3558,7 +3617,9 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	smmDCLGiantMisses = 0;
 	SmmDCLUnknownEntry [string] unknownsBefore = smmDCLUnknownMap();
 	int curRev = smmDCLMapRevNow();
-	SmmDCLPile [int] piles = smmDCLExecutablePiles();
+	SmmDCLPile [int] piles = (smmDCLHasLiveMap() && smmDCLSplitOn())
+		? smmDCLJointPilesNow(smmDCLActiveOtherBudget(bounded, stopAt))
+		: smmDCLExecutablePiles();
 	if (smmDCLHasLiveMap()) smmDCLPileTurnsCache = smmDCLWorthPiles(piles, pileFloor);
 	boolean vaporRetried = false;
 	int pileTieLimit = smmDCLTieLimitNow();
