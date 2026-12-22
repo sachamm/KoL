@@ -35,8 +35,11 @@ function row(day, kind, pos, element, items, extra = {}) {
 test('the fixtures are 20 Dec, anonymised', () => {
     const days = [...new Set(turns.map(t => t.day))].sort();
     assert.deepEqual(days, ['20261220']);
-    for (const t of turns) assert.match(t.epoch, /^\d{8}:\d+:1$/, 'the player id is replaced by 1');
-    assert.equal(map.size, 574, 'one map row for every position visited on 20 Dec');
+    for (const t of turns) {
+        assert.match(t.epoch, /^\d{8}:\d+:1$/);
+        assert.deepEqual([t.room, t.monster, t.meat, t.familiar, t.itemDrop, t.hpBefore, t.hpAfter], ['', '', 0, '', '', '', '']);
+    }
+    assert.equal(map.size, 574);
 });
 
 test('P(e) comes from the ASH replay golden for all six elements', () => {
@@ -641,4 +644,12 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     assert.equal(r.optimumFor([p6k, row('d', 'freekill', '2,-2', 'hot', '')], { hot: 1000 }, { floor: 5175 }).pass, true);
     const badMapEl = [{ day: 'a', pos: '498,377', element: 'hot', outcome: 'unknown', have: 55 }];
     assert.equal(r.confirmedDead(badMapEl, [{ day: 'a', element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: false }] }], [], map).size, 0);
+
+    // distanceFor prefers map/coord precision over truncated turn distance; joinDays counts paid fights not freekills
+    const sap = row('20261220', 'pile', '1,-1', 'cold', 'Hell sapphire:68');
+    const truncStench = row('20261220', 'skip', '498,377', 'stench', '', { outcome: 'resistance_short', distance: 624 });
+    const oDist = r.optimumFor([sap, truncStench], prices, { floor: 0, map });
+    assert.equal(oDist.pass, false);
+    const jf = r.joinDays([p6k, row('d', 'fight', '2,-2', 'hot', ''), row('d', 'freekill', '3,-3', 'hot', '')], null)[0];
+    assert.deepEqual([jf.turns, jf.fights], [2, 1]);
 });

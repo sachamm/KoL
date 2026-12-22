@@ -227,9 +227,9 @@ function outcomeOf(row, map) {
 }
 
 function distanceFor(row, map) {
-    if (row.distance > 0) return row.distance;
     const mapRow = map && map.get(row.pos);
-    return mapRow && mapRow.distance > 0 ? mapRow.distance : distanceOf(row.pos);
+    if (mapRow && mapRow.distance > 0) return mapRow.distance;
+    return distanceOf(row.pos) || (row.distance > 0 ? row.distance : 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -297,7 +297,7 @@ function joinDays(rows, map) {
         if (outcomeConflict(row)) throw new Error('conflicting kind/outcome (' + row.kind + '/' + row.outcome + ') at ' + row.pos + ' on ' + row.day);
         if (!days.has(row.day)) {
             days.set(row.day, {
-                day: row.day, turns: 0, pileVisits: 0, piles: 0, skips: 0, veinSkips: 0, outcomes: {},
+                day: row.day, turns: 0, fights: 0, pileVisits: 0, piles: 0, skips: 0, veinSkips: 0, outcomes: {},
                 pileGems: 0, pileModel: 0, giant: { count: 0, gems: 0, model: 0 },
                 veins: { count: 0, gems: 0, modelAssumed: 0, modelObserved: 0 },
             });
@@ -331,6 +331,8 @@ function joinDays(rows, map) {
             d.veinSkips += 1; // a stale vein: no pile outcome
         } else if (c === 'skip') {
             d.skips += 1;
+        } else if (row.kind === 'fight') {
+            d.turns += 1; d.fights += 1;
         }
     }
     const out = [];
