@@ -262,10 +262,10 @@ Known limits of what is built:
 - Grind history migrates to version 3. Physical snapshots include inventory, closet, storage, shop, all equipment slots and inactive familiar equipment. Signed changes charge consumed owned inputs at opportunity value. Reusable returns are excluded unless an observed native drop establishes production. Session transactions distinguish purchase requests and acquisitions. Per-item evidence is written to `data/smm-grind-<player>-<date>-<grind>-<starting-turn>.txt`. The report separates native retained loot estimates from the complete signed inventory estimate. Neither is realized sales.
 - The close report compares actual case counts with the saved opening counts. It prints confirmed added copies and threshold crossings against cached competitor rankings, without claiming fresh ranks. Resource rows include an owner and used, blocked, deliberately retained, unspent or missed outcomes. A Party attempt without counter advancement is recorded as blocked.
 - A nightcap and successful garbo are insufficient for completion. Required nightcap children and `goodnight` must finish, and enabled failed tasks keep the result incomplete. Only the end of a successful closing report prints `SMM_DAILY_RESULT COMPLETE`. A run clears its previous completion marker first.
-- `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1` and `KolDailyLogin.ps1` beside any copied runner. Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
-- Before login, the runner compiles `smmdaily.ash`, `fr.ash`, `diet.ash` and `smmPreAdventure.ash` using the selected jar. FantasyRealm is called dynamically and is not compiled by verifying the main import graph alone. Four real verification-complete lines and a successful non-timeout process are required; incomplete compilation stops before account actions. `compileCheck` in the status JSON records the result.
-- While Mafia is stopped, the runner borrows four automatic-login flags: global/account breakfast and Git/SVN login updates. A journal in `runlogs/daily/login-settings.json` stores only their original presence and boolean rows, never other settings or credentials. Settings are replaced atomically, restored only after the owned child terminates, and recovered before a subsequent run after a crash. Unrelated settings written by Mafia are retained. Corrupt recovery evidence stops login. Automatic breakfast is deferred to `mp.bootstrap`, after `day.open` records cash, receipts and case counts; a run-only deferral marker overrides a stale `breakfastCompleted` value. Failed or unconfirmed breakfast stays unfinished. Explicit breakfast performs its full actions in the [installed Mafia build](https://github.com/kolmafia/kolmafia/blob/a40009d/src/main/java/net/sourceforge/kolmafia/textui/command/BreakfastCommand.java).
-- Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all five runner modules and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
+- `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1`, `KolDailyLogin.ps1` and `KolDailyPreflight.ps1` beside any copied runner (see "Crimbo 2026 reliability" below). Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
+- Before login, the runner compiles `smmdaily.ash`, `fr.ash`, `diet.ash`, `smmPreAdventure.ash` and `smmConsult.ash` using the selected jar. FantasyRealm is called dynamically and is not compiled by verifying the main import graph alone. Five real verification-complete lines and a successful non-timeout process are required; incomplete compilation stops before account actions. `compileCheck` in the status JSON records the result.
+- While Mafia is stopped, the runner borrows four automatic-login flags: global/account breakfast and Git/SVN login updates. A journal in `runlogs/daily/login-settings.json` stores only their original presence and boolean rows, never other settings or credentials. Settings are replaced atomically, restored only after the owned child terminates, and recovered before a subsequent run after a crash. Unrelated settings written by Mafia are retained. Corrupt recovery evidence stops login. The journal's root is compared with every junction resolved, so one written under `C:\Users\sacha\Projects` (a junction to `D:\Projects`) restores on the canonical D: root; a different or network root is still refused. Automatic breakfast is deferred to `mp.bootstrap`, after `day.open` records cash, receipts and case counts; a run-only deferral marker overrides a stale `breakfastCompleted` value. Failed or unconfirmed breakfast stays unfinished. Explicit breakfast performs its full actions in the [installed Mafia build](https://github.com/kolmafia/kolmafia/blob/a40009d/src/main/java/net/sourceforge/kolmafia/textui/command/BreakfastCommand.java).
+- Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all six runner files and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
 - Runner checks: `tests/kol-daily-diagnostics-tests.ps1`, `tests/kol-daily-ownership-tests.ps1`, `tests/kol-daily-evidence-tests.ps1` and `tests/kol-daily-login-tests.ps1`. These use fixtures and fake process APIs, without logging into an account.
 
 The added `smmDailyReviewTest` covers combat policies, signed item changes, transaction classification, price ceilings, child selection, incomplete days and collection budgets. Offline success does not establish live unattended completion or market liquidity.
@@ -1247,3 +1247,84 @@ measurements (realised sales volume and liquidation proceeds, buff/setup turn
 costs, carrier/replacement chain costs, forced-choice full-chain returns, and
 live garbo phase samples) remain required before updating modeled account
 values.
+
+## Crimbo 2026 reliability (issue #391, plan #390 lane A, PR-A1)
+
+Plan items 1.1 and 1.11, the runner. Built and tested offline only; nothing
+here has run against the account yet. The runner already recognises the
+`SMM_DAILY_HALT_IO` line that smmdaily prints from 1.2 (the next PR) on.
+
+**Runner preflight (1.1).** On 2026-12-21 the runner launched KoLmafia from
+`C:\Users\sacha\Projects\...`, a junction to `D:\Projects`. KoLmafia printed
+`Local Directory is D:\Projects\runtime\kol\mafia` (it resolves its own root)
+and then refused to create that day's journal as "not within KoLmafia's
+directories", because it compared the new file's plain path with the resolved
+root. The runner now resolves `-MafiaRoot` through every junction and symbolic
+link (`Resolve-KolDailyCanonicalPath` in `tools/KolDailyPreflight.ps1`) and
+launches KoLmafia from the result, with a warning when the two differ. After
+the jar update and before the git update, the compile check and any login, a
+logged-out KoLmafia writes `data\smm-preflight-<runId>.txt` with `map_to_file`,
+reads it back and prints `SMM_DAILY_PREFLIGHT WRITE_OK`. The runner then checks
+that the file exists under the canonical root and deletes it. A timeout, a
+missing or different Local Directory (`ROOT_MISMATCH`), a refused write
+(`WRITE_FAILED`, quoting KoLmafia's reason), a different read-back
+(`READBACK_FAILED`), a missing file (`PROBE_MISSING`) or a probe it cannot
+delete (`CLEANUP_FAILED`) stops the run before
+login. `preflight`, `requestedRoot`, `canonicalRoot` and `localDirectory` are
+in the status JSON. The 2026-12-21 refusal was reproduced in a scratch root
+through a junction (`WRITE_FAILED`), and the new runner passed the same scratch
+root given by its junction path.
+
+**Runner under change control (1.11).** The installed runner in
+`runtime\kol\daily` had drifted from `tools/`. It had the 2026-12-20 D: path
+defaults and ran `Close-KolMafia.ps1` before the leases, but lacked the bounded
+resume chain (#269), `git sync` and the `smmConsult.ash` compile check. `tools/`
+now has the D: defaults and everything the installed copy lacked. It does not
+run `Close-KolMafia.ps1`: that closed every KoLmafia before taking the leases,
+whatever its root, and its logs show it force-stopping other worktrees'
+headless test runs (pre-review P1/P2). Instead, once both leases are held,
+`Stop-Mafia` closes this root's KoLmafia only. With `-DuseCWDasROOT=true`,
+which KoLmafia honours over any jar path, a process's root is its working
+directory, even for an absolute jar shared with another worktree; the
+runner's `-Dcodex.kol.root` tag stands in only when that cannot be read,
+and a tag that disagrees with it leaves the process unknown. Without the
+flag the root is the tag, the absolute jar's folder, or a relative jar placed
+by the working directory, all compared through junctions. Only a process whose
+`-jar` target is itself a `KoLmafia*.jar` counts (`java -jar updater.jar
+KoLmafia-29546.jar` is unrelated; `KoLmafia-29546 (1).jar` counts). The command
+line is split as Windows splits it and only the JVM options before the launch
+target are read, so `-DuseCWDasROOT="true"` counts and a `-D` after the jar does
+not; a launch it cannot read is unknown. An `@`argument file anywhere before the
+launch target (an option's operand included) can hide a `-D` option or the jar,
+so any java process with one is unknown, even one that names no KoLmafia jar,
+and the runner refuses to start beside it; `--module=` is a module launch.
+Sacha's GUI starts as
+`javaw -DuseCWDasROOT=true -jar "KoLmafia-NNNNN.jar"`, which names no root on
+its command line (the runner refused to start beside it on 2026-11-28 and
+11-29); the runner reads its working directory from the process
+(`Get-KolDailyProcessWorkingDirectory`, query and read rights only). The same
+launch line in another folder, other roots and other worktrees' test runs are
+left alone. A process the runner cannot place, including one whose working
+directory cannot be read, still stops the run. Paths on network shares are
+refused before any lookup, and logs name
+the pid and jar only, never a command line. The evidence manifest now
+fingerprints all six runner files. Installing the reconciled runner into
+`runtime\kol\daily` is Sacha's deliberate step. `Close-KolMafia.ps1` and
+`Register-KolCloseMafiaTask.ps1` stay in the installed folder, unused by the
+new runner, and the scheduled task is unchanged.
+
+`-NoLogin` is the logged-out harness. It runs the preflight, the write probe
+and the compile check, then stops. It never updates the jar or git, moves no
+stale scripts, refuses to start while a
+KoLmafia it owns is running, never touches login settings and writes
+`runlogs\daily\nologin-latest.json`, never `latest.json`. Example, on a scratch
+copy:
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\Invoke-KolDaily.ps1 -NoLogin -MafiaRoot <scratch>\kol\mafia -BackupRoot <scratch>\kol\backups -AccountLockRoot <scratch>\kol\account-locks
+
+Java comes from `runtime\tools` beside the root (the jar needs Java 25), or
+from PATH under `-NoLogin` only.
+
+Tests: `tests/kol-daily-preflight-tests.ps1` (canonical path through a real
+junction, preflight classification, HALT_IO details, the runner's NoLogin
+structure), plus new checks in the diagnostics and evidence runner tests.
