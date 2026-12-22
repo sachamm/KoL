@@ -270,12 +270,14 @@ float kSmmDCSVeinGems = 4.0; // 162 veins on 2026-12-20 gave 3.8-4.1 gems each
 
 // The haircut on own unsold stock: perDay for each day of it beyond one day
 // of own sales, at most cap. With no sales to measure, unsold stock takes the cap.
+// Quantized to 4 decimal places (0.0001) to match smmDCSFormatHaircutsFrom so
+// values solved before persisting match resumed runs identically.
 float smmDCSGemHaircutFrom(int ownUnsold, int ownDailySales, float perDay, float cap) {
 	float c = max(0.0, min(1.0, cap));
 	if (ownUnsold <= 0) return 0.0;
-	if (ownDailySales <= 0) return c;
+	if (ownDailySales <= 0) return round(c * 10000) / 10000.0;
 	float daysBeyond = max(0.0, ownUnsold.to_float() / ownDailySales - 1.0);
-	return min(c, max(0.0, perDay) * daysBeyond);
+	return round(min(c, max(0.0, perDay) * daysBeyond) * 10000) / 10000.0;
 }
 
 // Own daily sales of each gem, measured by crimbo.store from its own shop:

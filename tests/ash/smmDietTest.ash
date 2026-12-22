@@ -2164,12 +2164,27 @@ void main() {
 		check(rStOk.readyToConsume && rStOk.error == "" && rStOk.recordedSpent == 0
 			&& smmDietStage2TestProps[kSmmDietPendingBuyKey] == "" && smmDietS2FreshCredit(stEp, stIt) == 2,
 			"Stage 2 store purchase persists fresh-copy credits and clears pendingBuy");
+		// Store-only item absent from storeprice (insufficient gems, store closed, or mall cheaper): never buys from mall
+		clear(testCustomSpares);
+		smmDietParseStorePrices("", true);
+		smmDietParseStoreOnly(stIt.to_int().to_string(), true);
+		clear(smmDietPriceCache);
+		SmmDietPrice soNoSpare = smmDietPriceOf(stIt, true);
+		check(!soNoSpare.ok, "store-only item unavailable at store with no spares is never priced for mall purchase");
+		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 100000.0, true, "spareCustom", 100000.0, 3, true) == "store_unavailable:" + stIt.name,
+			"store-only item absent from storeprice fails terminal validation instead of falling back to mall");
+		clear(smmDietStage2TestProps); clear(testCustomSpares); clear(testS2BuyCalls);
+		smmDietStage2TestMeat = 100000; smmDietMeatAtStart = 100000; smmDietBudgetRoom = 100000.0;
+		SmmDietStage2Result rSoBlock = smmDietStage2Preflight(stPlan, stSet, stEp, false, "spareCustom");
+		check(!rSoBlock.readyToConsume && rSoBlock.error == "store_unavailable:" + stIt.name && testS2BuyCalls[stIt] == 0,
+			"Stage 2 blocks mall acquisition for store-only item absent from storeprice");
+		check(!smmDietAcquire(stIt.name, 99, 10000.0), "smmDietAcquire never buys a store-only item from the mall");
 		smmDietStage2TestStoreBuyFn = "";
 		clear(smmDietStage2TestStoreAvail);
 		smmDietStage2TestMode = false;
 	}
 	smmDietParseStorePrices("");
-	check(count(smmDietStorePrice) == 0, "no storeprice: no store rows");
+	check(count(smmDietStorePrice) == 0 && count(smmDietStoreOnly) == 0, "no storeprice: no store rows");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

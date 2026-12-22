@@ -1174,15 +1174,24 @@ int smmDCLMapTargetCount() {
 	return count(smmDCLExecutableVeins()) + count(smmDCLExecutableRooms()) + smmDCLPileTurnsNow();
 }
 
-float smmDCLValueOf(SmmDCLRoom room) {
+float smmDCLValueOf(SmmDCLRoom room, float gemPriceOverride) {
 	string place = smmDCLPlaceKey(smmDCLPlace(room.name));
 	SmmDCLPlace [string] places = smmDCLPlaces();
 	float itemValue = places contains place ? smmDCLItemValue(smmDCItem(places[place].item)) : 0;
 	float pickaxe = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
+	float gemVal;
+	if (gemPriceOverride >= 0.0) gemVal = gemPriceOverride;
+	else if (smmDCLSplitOn()) {
+		float ask = smmDCLGemAskNow(room.element, false);
+		int need = smmDCLMuseumNeedNow(room.element);
+		float repl = need > 0 ? smmDCLGemReplacementNow(room.element, false) : 0.0;
+		gemVal = smmDCSGemShadowPriceFrom(ask, need, repl);
+	} else gemVal = smmDCLGemValue(room.element);
 	return smmDCLRoomValue(smmDCLRate(smmDCLDrops[place], smmDCLFights[place]), itemValue,
-		smmDCLGemMonsters(room.name), smmDCLSplitOn() ? smmDCLGemAskNow(room.element, false) : smmDCLGemValue(room.element), pickaxe,
+		smmDCLGemMonsters(room.name), gemVal, pickaxe,
 		room.element != "physical" ? smmDSettingInt("crimboHealCost") : 0);
 }
+float smmDCLValueOf(SmmDCLRoom room) { return smmDCLValueOf(room, -1.0); }
 
 int smmDCLRoomCapOf(SmmDCLRoom room) {
 	string place = smmDCLPlaceKey(smmDCLPlace(room.name));
@@ -1696,19 +1705,25 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 		vaporReadyOpp, hallowPerAdv, vaporRubyTurns, vaporRubyOpp, vaporRubyCapRem, vaporMallHeadroom, vaporMallOpp);
 }
 
-// #390 3.1 (crimboDietGems): " storeprice=id:price:max,..." for diet.ash. A
-// Demonic Store's 10-gem consumables (not chicken vapor) at gemCount x P(e),
-// at most what the spare gems (above every reserve) make, and only where the
-// store is cheaper than the mall; the diet then buys them only at the store.
+// #390 3.1 (crimboDietGems): " storeprice=id:price:max:keep,... storeonly=id,..."
+// for diet.ash. A Demonic Store's 10-gem consumables (not chicken vapor) are
+// always listed in storeonly so the diet never buys them from the mall even
+// when gems are short, the store is inaccessible, or the mall is cheaper; rows
+// currently affordable at the store also appear in storeprice at gemCount x P(e).
 string smmDCDietStoreArgsNow() {
 	coinmaster store = "A Demonic Store".to_coinmaster();
-	if (store == $coinmaster[none] || !is_accessible(store)) return "";
+	boolean storeOk = store != $coinmaster[none] && is_accessible(store);
 	buffer out;
+	buffer storeOnly;
 	foreach name, gemName in smmDCTenGemRows() {
 		if (name == "chicken vapor") continue;
 		item it = smmDCItem(name);
+		if (it == $item[none]) continue;
+		if (length(storeOnly) > 0) storeOnly.append(",");
+		storeOnly.append(it.to_int().to_string());
+		if (!storeOk) continue;
 		item gem = smmDCItem(gemName);
-		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
+		if (gem == $item[none] || !sells_item(store, it)) continue;
 		int [item] cost = sell_cost(store, it);
 		if (count(cost) != 1 || !(cost contains gem)) continue;
 		float price = smmDCLGemAskNow(smmDCLGemNameToElement(gemName), false);
@@ -1718,7 +1733,8 @@ string smmDCDietStoreArgsNow() {
 		if (length(out) > 0) out.append(",");
 		out.append(entry);
 	}
-	return length(out) > 0 ? " storeprice=" + out.to_string() : "";
+	return (length(out) > 0 ? " storeprice=" + out.to_string() : "")
+		+ (length(storeOnly) > 0 ? " storeonly=" + storeOnly.to_string() : "");
 }
 
 // ---------------------------------------------------------------------------
@@ -2886,11 +2902,15 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		float [string] dueValue;
 		SmmDCLMapRow [string] dueRows = smmDCLMapRows();
 		float dueAsk = smmDCLGemAskNow(elem, false);
+		int remDueNeed = smmDCLSplitOn() ? smmDCLMuseumNeedNow(elem) : 0;
+		float dueRepl = remDueNeed > 0 ? smmDCLGemReplacementNow(elem, false) : 0.0;
 		float splitFloor = smmDCLFloorNow();
 		foreach j, pos in smmDCLPotionDuePositions(elem) {
 			if (triedBefore contains pos) continue; // revisited by an earlier run today
-			float v = (dueRows contains pos) ? smmDCLPileGems(pos, dueRows[pos].distance) * dueAsk : 0.0;
+			float gems = (dueRows contains pos) ? smmDCLPileGems(pos, dueRows[pos].distance) : 0.0;
+			float v = smmDCSGemBatchValueFrom(gems, remDueNeed, dueRepl, dueAsk);
 			if (smmDCLSplitOn() && v < splitFloor) continue; // under the split a revisit takes a turn only at a pile worth O
+			if (remDueNeed > 0) remDueNeed = max(0, remDueNeed - ceil(gems));
 			rawDue[count(rawDue)] = pos;
 			dueValue[pos] = v;
 		}
@@ -3003,6 +3023,7 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			smmDSet(kSmmDCLPotionTriedKey, smmDCSPotionTriedAddFrom(smmDGet(kSmmDCLPotionTriedKey), epoch, elem, pos, have, out));
 			smmDCLMarkPotionTest(elem, "started:" + revisits + ":" + collected + ":" + bestHave);
 			haves.append((length(haves) > 0 ? " " : "") + pos + ":have=" + have + ":" + out);
+			if (!smmDCLCheckNoRestSpent("potion test pile")) return false;
 			if (current_round() != 0 || handling_choice()) { smmDCLStop("the potion-test pile at " + pos + " left a fight or choice open", true); return false; }
 			if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a potion-test pile left " + my_hp() + " HP", true); return false; }
 		}
@@ -3012,12 +3033,44 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 	return true;
 }
 
+// Remaining Museum gap per element after counting executable piles and veins,
+// so solve-time room values include any unfilled Museum premium without
+// double-counting copies that piles or veins already supply.
+int [string] smmDCLRoomMuseumNeedNow() {
+	int [string] rem;
+	if (!smmDCLSplitOn()) return rem;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
+		int need = smmDCLMuseumNeedNow(elem);
+		if (need > 0) rem[elem] = need;
+	}
+	if (count(rem) == 0 || !smmDCLHasLiveMap()) return rem;
+	float minFloor = smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue"));
+	boolean giant = false;
+	foreach i, p in smmDCLExecutablePiles() {
+		if (!(rem contains p.element) || p.value < minFloor) continue;
+		if (p.giant) {
+			if (giant) continue;
+			giant = true;
+		}
+		rem[p.element] = max(0, rem[p.element] - ceil(p.gems));
+	}
+	SmmDCLMapRow [string] rows = smmDCLMapRows();
+	foreach i, pos in smmDCLExecutableVeins() {
+		if (!(rows contains pos)) continue;
+		string e = rows[pos].element.to_lower_case();
+		if (rem contains e) rem[e] = max(0, rem[e] - kSmmDCSVeinGems.to_int());
+	}
+	return rem;
+}
+
 // The best room of each place word worth at least stopFloor now, with the
 // fights its daily cap still allows (filled into roomVals/roomCaps).
 void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFloor) {
 	smmDCLPool();
 	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
-	float [string] bestByPlace;
+	int [string] remNeed = smmDCLRoomMuseumNeedNow();
+	SmmDCLRoom [string] bestRoomByPlace;
+	float [string] bestBaseByPlace;
 	int [string] remByPlace;
 	foreach i, room in rooms {
 		if (!smmDCLElementOk(room.element)) continue;
@@ -3026,18 +3079,53 @@ void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFlo
 		if (room.element != "physical" && smmDCLNoHot) continue;
 		int rem = max(0, smmDCLRoomCapOf(room) - smmDGet("_smm.daily.crimboFights." + place).to_int());
 		if (rem <= 0) continue;
-		float v = smmDCLValueOf(room);
-		if (v < stopFloor) continue;
-		if (!(bestByPlace contains place) || v > bestByPlace[place]) {
-			bestByPlace[place] = v;
+		float baseVal = smmDCLSplitOn() ? smmDCLValueOf(room, smmDCLGemAskNow(room.element, false)) : smmDCLValueOf(room);
+		if (!(bestBaseByPlace contains place) || baseVal > bestBaseByPlace[place]) {
+			bestBaseByPlace[place] = baseVal;
+			bestRoomByPlace[place] = room;
 			remByPlace[place] = rem;
 		}
 	}
 	int rIdx = count(roomVals);
-	foreach place, bv in bestByPlace {
-		roomVals[rIdx] = bv;
-		roomCaps[rIdx] = remByPlace[place];
-		rIdx += 1;
+	foreach place, room in bestRoomByPlace {
+		int rem = remByPlace[place];
+		float baseVal = bestBaseByPlace[place];
+		int need = (remNeed contains room.element) ? remNeed[room.element] : 0;
+		float gm = smmDCLGemMonsters(room.name);
+		if (smmDCLSplitOn() && need > 0 && gm > 0.0) {
+			float ask = smmDCLGemAskNow(room.element, false);
+			float repl = smmDCLGemReplacementNow(room.element, false);
+			if (repl > ask) {
+				int premFights = min(rem, floor(need / gm));
+				if (premFights > 0) {
+					float premVal = smmDCLValueOf(room, repl);
+					if (premVal >= stopFloor) {
+						roomVals[rIdx] = premVal;
+						roomCaps[rIdx] = premFights;
+						rIdx += 1;
+					}
+					rem -= premFights;
+					need = max(0, need - floor(premFights * gm));
+				}
+				if (rem > 0 && need > 0) {
+					float partialGemPrice = smmDCSGemBatchValueFrom(gm, need, repl, ask) / gm;
+					float partialVal = smmDCLValueOf(room, partialGemPrice);
+					if (partialVal >= stopFloor) {
+						roomVals[rIdx] = partialVal;
+						roomCaps[rIdx] = 1;
+						rIdx += 1;
+					}
+					rem -= 1;
+					need = 0;
+				}
+				remNeed[room.element] = need;
+			}
+		}
+		if (rem > 0 && baseVal >= stopFloor) {
+			roomVals[rIdx] = baseVal;
+			roomCaps[rIdx] = rem;
+			rIdx += 1;
+		}
 	}
 }
 

@@ -544,10 +544,12 @@ SmmDietPrice [item] smmDietPriceCache;
 int [item] smmDietStorePrice;
 int [item] smmDietStoreMax;
 int [item] smmDietStoreKeep;
+boolean [item] smmDietStoreOnly; // #390 3.1: store-makeable consumables never bought from the mall
 void smmDietParseStorePrices(string raw, boolean switchOn) {
 	clear(smmDietStorePrice);
 	clear(smmDietStoreMax);
 	clear(smmDietStoreKeep);
+	clear(smmDietStoreOnly);
 	if (!switchOn) return;
 	foreach i, entry in split_string(raw, ",") {
 		string [int] f = split_string(entry, ":");
@@ -563,10 +565,22 @@ void smmDietParseStorePrices(string raw, boolean switchOn) {
 		smmDietStorePrice[it] = price;
 		smmDietStoreMax[it] = most;
 		smmDietStoreKeep[it] = keep;
+		smmDietStoreOnly[it] = true;
 	}
 }
 void smmDietParseStorePrices(string raw) {
 	smmDietParseStorePrices(raw, get_property("smm.daily.crimboDietGems") == "true");
+}
+void smmDietParseStoreOnly(string raw, boolean switchOn) {
+	if (!switchOn) return;
+	foreach i, entry in split_string(raw, ",") {
+		if (!is_integer(entry) || length(entry) >= 10) continue;
+		item it = to_item(entry.to_int());
+		if (it != $item[none]) smmDietStoreOnly[it] = true;
+	}
+}
+void smmDietParseStoreOnly(string raw) {
+	smmDietParseStoreOnly(raw, get_property("smm.daily.crimboDietGems") == "true");
 }
 
 // Copies the gems in hand allow, keeping keep of them.
@@ -666,6 +680,19 @@ SmmDietPrice smmDietPriceOf(item it, boolean fresh) {
 		SmmDietPrice sp = new SmmDietPrice();
 		sp.ok = true;
 		sp.price = smmDietStorePrice[it];
+		smmDietPriceCache[it] = sp;
+		return sp;
+	}
+	if (smmDietStoreOnly contains it) { // #390 3.1: store-makeable but currently unavailable at store -> owned spares only, never mall
+		SmmDietPrice sp = new SmmDietPrice();
+		int spare = smmDietSpareCopies(it);
+		if (spare > 0) {
+			int liquid = smmDietMuseumSpare contains it ? smmDietMuseumSpare[it].liquid : autosell_price(it);
+			sp.ok = true;
+			sp.price = max(1, liquid);
+			sp.limit = spare;
+			sp.owned = true;
+		}
 		smmDietPriceCache[it] = sp;
 		return sp;
 	}
@@ -2445,7 +2472,7 @@ boolean [item] smmDietUncachedFinishItemSet(DietPlan plan, string spareFn) {
 	int [item] fullNeed = smmDietTerminalNeedBuy(plan, kSmmDietLastPhase, spareFn);
 	int [item] earlyNeed = smmDietTerminalNeedBuy(plan, 2, spareFn);
 	boolean [item] uncached;
-	foreach it, qty in fullNeed if (!(smmDietStorePrice contains it) && qty - (earlyNeed contains it ? earlyNeed[it] : 0) > 0 && smmPricegunCachedResponse(it) == "") uncached[it] = true;
+	foreach it, qty in fullNeed if (!(smmDietStoreOnly contains it) && qty - (earlyNeed contains it ? earlyNeed[it] : 0) > 0 && smmPricegunCachedResponse(it) == "") uncached[it] = true;
 	return uncached;
 }
 
@@ -2503,8 +2530,8 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 	float totalCost = 0.0;
 	foreach it, qty in needBuy {
 		if (qty <= 0) continue;
-		if (smmDietStorePrice contains it) {
-			if (smmDietStoreBuyableCheck(it) < qty) return "store_unavailable:" + it.name;
+		if (smmDietStoreOnly contains it) {
+			if (!(smmDietStorePrice contains it) || smmDietStoreBuyableCheck(it) < qty) return "store_unavailable:" + it.name;
 			continue;
 		}
 		float avg = smmDietParseAverage(cacheOnly ? smmPricegunCachedResponse(it) : smmPricegunResponse(it), to_int(it));
@@ -3025,8 +3052,8 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 			changed = true;
 		}
 		int npc = npc_price(it);
-		if ((smmDietStorePrice contains it) || !is_tradeable(it) || live.owned || (npc > 0 && npc <= live.price)) {
-			if (!live.owned && !(smmDietStorePrice contains it) && smmDietSyncCandyPrice(e.name, live.price)) syncedSynthPriceIncreased = true;
+		if ((smmDietStoreOnly contains it) || !is_tradeable(it) || live.owned || (npc > 0 && npc <= live.price)) {
+			if (!live.owned && !(smmDietStoreOnly contains it) && smmDietSyncCandyPrice(e.name, live.price)) syncedSynthPriceIncreased = true;
 			continue;  // not a mall purchase
 		}
 		float average = smmDietAverageSalePrice(it);
@@ -3388,7 +3415,7 @@ boolean smmDietAcquire(string name, int n, float plannedOverride) {
 		if (gained > 0) smmDietCreditSpareSnapshot(it, gained);
 		return available_amount(it) >= n;
 	}
-	if (smmDietStorePrice contains it) return smmDietStoreAcquire(it, n); // #390 3.1: never the mall for a store row
+	if (smmDietStoreOnly contains it) return (smmDietStorePrice contains it) ? smmDietStoreAcquire(it, n) : false; // #390 3.1: never the mall for a store-makeable row
 	boolean fenced = smmDietPref("smm.daily.buyFence") != "";
 	int npc = npc_price(it);
 	if (!fenced && is_tradeable(it) && can_interact()) {
@@ -4015,7 +4042,8 @@ SmmDietStage2Result smmDietStage2Preflight(DietPlan plan, DietSettings settings,
 	foreach it, reqQty in needBuy {
 		if (reqQty <= 0) continue;
 		if (fenced) { res.error = "buy_fence_active:" + it.name; return res; }
-		if (smmDietStorePrice contains it) { // #390 3.1: A Demonic Store with spare gems, never the mall
+		if (smmDietStoreOnly contains it) { // #390 3.1: A Demonic Store with spare gems, never the mall
+			if (!(smmDietStorePrice contains it)) { res.error = "store_unavailable:" + it.name; return res; }
 			if (!smmDietStage2AcquireStoreOne(it, reqQty, epoch, res)) return res;
 			continue;
 		}
@@ -4540,7 +4568,7 @@ item [int] smmDietSelectShortlist(DietPlan vMaxPlan, int maxItems, string spareF
 	}
 	item [int] uncached;
 	foreach it, qty in needBuy {
-		if (qty <= 0 || (smmDietStorePrice contains it)) continue;
+		if (qty <= 0 || (smmDietStoreOnly contains it)) continue;
 		if (smmPricegunCachedResponse(it) != "") continue;
 		uncached[count(uncached)] = it;
 	}
@@ -4629,6 +4657,7 @@ void smmDietMainBody(string [string] opts) {
 	dietSemirareValue = mall_price($item[11-leaf clover]);
 	clear(smmDietPriceCache);
 	smmDietParseStorePrices((opts contains "storeprice") ? opts["storeprice"] : "");
+	smmDietParseStoreOnly((opts contains "storeonly") ? opts["storeonly"] : "");
 	smmDietLoadMuseumSpare(smmDietCandidates());
 
 	int budget = smmDietBudget(opts);

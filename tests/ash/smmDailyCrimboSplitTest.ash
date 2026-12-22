@@ -295,10 +295,14 @@ void main() {
 	check(prog[0] == 0 && prog[1] == 0 && prog[2] == 0, "an older bare started marker resumes from nothing");
 
 	float [string] hc; hc["hot"] = 0.3; hc["cold"] = 0.0; hc["sleaze"] = 0.125;
+	float qh = smmDCSGemHaircutFrom(10, 6, 0.10, 0.30);
+	hc["spooky"] = qh;
 	string hcRaw = smmDCSFormatHaircutsFrom("e:1:1|labyrinth|4", hc);
 	float [string] hcBack = smmDCSParseHaircutsFrom(hcRaw, "e:1:1|labyrinth|4");
-	check(count(hcBack) == 3 && nearRate(hcBack["hot"], 0.3) && nearRate(hcBack["cold"], 0.0) && nearRate(hcBack["sleaze"], 0.125),
-		"a resumed run of the same solve gets its frozen haircuts back (within 0.001)");
+	check(count(hcBack) == 4 && nearRate(hcBack["hot"], 0.3) && nearRate(hcBack["cold"], 0.0) && nearRate(hcBack["sleaze"], 0.125)
+		&& hcBack["spooky"] == qh
+		&& smmDCSGemAskFrom(1500, 1500, 1500, qh) * 4.0 == smmDCSGemAskFrom(1500, 1500, 1500, hcBack["spooky"]) * 4.0,
+		"a resumed run gets identical quantized haircuts back so selected veins stay above floor");
 	check(count(smmDCSParseHaircutsFrom(hcRaw, "e:1:1|final|9")) == 0, "a new solve does not reuse them");
 	// potion revisit admission: never displace a higher-value remaining room/vein or exceed cutoff ties
 	float [int] pCands; pCands[0] = 10000; pCands[1] = 9500;
