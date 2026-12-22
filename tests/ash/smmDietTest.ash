@@ -2104,23 +2104,17 @@ void main() {
 	check(smmDietFallbackMode("fancy dish", 1, 0, 0, 1000, false, "Cooking (fancy)", 0, 0, 0, false, 0) == "", "fancy cooking without free cooks is blocked before retrieve_item");
 	check(smmDietFallbackMode("paid craft", 1, 0, 0, 1000, false, "Cooking", 1, 0, 0, false, 0) == "", "paid-turn craft is blocked before retrieve_item");
 	check(smmDietFallbackMode("unmodeled fee", 1, 0, 0, 1000, false, "Meatsmithing", 0, 0, 0, false, 0) == "", "unsupported fee craft method is blocked before retrieve_item");
-	// #392 3.1: only 10-gem store rows, never chicken vapor, and a stated max is not a licence
+	// #392 3.1: 10-gem store rows
 	check(smmDietStoreRowOkFrom("deviled ham", 1, 10) && !smmDietStoreRowOkFrom("chicken vapor", 1, 10)
-		&& !smmDietStoreRowOkFrom("familiar shackle", 1, 100) && !smmDietStoreRowOkFrom("torment jacks", 1, 1) && !smmDietStoreRowOkFrom("deviled ham", 2, 10),
-		"the diet buys only 10-gem store rows, never chicken vapor");
+		&& !smmDietStoreRowOkFrom("familiar shackle", 1, 100) && !smmDietStoreRowOkFrom("torment jacks", 1, 1) && !smmDietStoreRowOkFrom("deviled ham", 2, 10), "storeRowOk");
 	smmDietParseStorePrices("1:5000:3:20,x:1:1:0,2:0:4:0,3:9999999999:1:0,4:5000:1,5:5000:1:-1", true);
-	check(count(smmDietStorePrice) == 1 && smmDietStorePrice[to_item(1)] == 5000 && smmDietStoreMax[to_item(1)] == 3 && smmDietStoreKeep[to_item(1)] == 20,
-		"storeprice parses id:price:max:keep and drops junk");
+	check(count(smmDietStorePrice) == 1 && smmDietStorePrice[to_item(1)] == 5000 && smmDietStoreMax[to_item(1)] == 3 && smmDietStoreKeep[to_item(1)] == 20, "storeprice parse");
 	smmDietParseStorePrices("1:5000:3:20", false);
-	check(count(smmDietStorePrice) == 0, "crimboDietGems off: storeprice is ignored, whoever passes it");
-	check(smmDietStoreAffordableFrom(35, 12, 10) == 2 && smmDietStoreAffordableFrom(25, 20, 10) == 0 && smmDietStoreAffordableFrom(5, 30, 10) == 0,
-		"the gems in hand above keep bound the copies (an inflated max or a changed inventory cannot spend reserves)");
-	check(smmDietStoreKeepFrom(35, 35, 0, 0) == 0 && smmDietStoreKeepFrom(35, 20, 0, 0) == 15 && smmDietStoreKeepFrom(35, 35, 10, 0) == 10
-		&& smmDietStoreKeepFrom(35, 20, 5, 30) == 30,
-		"the counter keeps the larger of the passed keep and what the Museum and the gem reserve protect now (an understated keep=0 spends nothing protected)");
+	check(count(smmDietStorePrice) == 0, "storeprice off");
+	check(smmDietStoreAffordableFrom(35, 12, 10) == 2 && smmDietStoreAffordableFrom(25, 20, 10) == 0 && smmDietStoreAffordableFrom(5, 30, 10) == 0, "storeAffordable");
+	check(smmDietStoreKeepFrom(35, 35, 0, 0) == 0 && smmDietStoreKeepFrom(35, 20, 0, 0) == 15 && smmDietStoreKeepFrom(35, 35, 10, 0) == 10 && smmDietStoreKeepFrom(35, 20, 5, 30) == 30, "storeKeep");
 	smmDietParseStorePrices("1:5000:3:0", true);
-	check(smmDietStoreBuy(to_item(1), 1) == 0 && !smmDietStoreAcquire(to_item(1), 99), "no store (offline): nothing is bought, never from the mall");
-	// Terminal validation and Stage 2 fresh-credit persistence for store-funded diet rows
+	check(smmDietStoreBuy(to_item(1), 1) == 0 && !smmDietStoreAcquire(to_item(1), 99), "store offline");
 	{
 		item stIt = $item[seal tooth];
 		string stEp = "20261221:1:1";
@@ -2140,79 +2134,70 @@ void main() {
 		smmDietStage2TestReserved[stIt] = 4; smmDietStage2TestTotal[stIt] = 4; smmDietStage2TestAvail[stIt] = 4;
 		smmDietStage2TestMeat = 0; smmDietMeatAtStart = 0; smmDietBudgetRoom = 0.0;
 		smmDietStage2TestSpLeft = 3; smmDietStage2TestSpAccess = true;
-		// Gem-funded store rows cost 0 cash and survive room=0 restriction while cash items are dropped
 		{
 			DietItem cashItem = toy("toast", 10, "food", 1, 0, 0, 5000);
 			smmDietAdd(cashItem);
 			int [string] mixU; mixU[stIt.name] = 2; mixU["toast"] = 1;
-			near(smmDietPlanPurchaseCost(mixU, dietConsumables, "spareNone"), 5000,
-				"gem-funded store row adds 0 cash purchase cost");
+			near(smmDietPlanPurchaseCost(mixU, dietConsumables, "spareNone"), 5000, "store 0 cash");
 			smmDietRestrictToOwned(dietConsumables, "spareNone");
 			boolean hasStoreRow = false; boolean hasCashRow = false;
 			foreach ci, ce in dietConsumables {
 				if (ce.name == stIt.name) hasStoreRow = true;
 				if (ce.name == "toast") hasCashRow = true;
 			}
-			check(hasStoreRow && !hasCashRow, "owned-only budget restriction keeps gem-funded store row and drops cash row");
+			check(hasStoreRow && !hasCashRow, "store survives room=0");
 		}
-		// Valid store-funded plan passes terminal validation even with 0 Meat, 0 budget, and no Pricegun average
-		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 0.0, true, "spareCustom", 0.0, 3, true) == "",
-			"store-funded diet row passes terminal validation on gem availability without Pricegun or Meat");
+		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 0.0, true, "spareCustom", 0.0, 3, true) == "", "store terminal ok");
 		smmDietStage2TestStoreAvail[stIt] = 1;
-		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 0.0, true, "spareCustom", 0.0, 3, true) == "store_unavailable:" + stIt.name,
-			"store-funded diet row fails terminal validation when store gems cannot cover reqQty");
+		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 0.0, true, "spareCustom", 0.0, 3, true) == "store_unavailable:" + stIt.name, "store terminal short");
 		smmDietStage2TestStoreAvail[stIt] = 2;
-		// Stage 2 store purchase persists fresh credits and reconciles across interruption with 0 Meat spent
 		testS2FillLimit[stIt] = 2; testS2InterruptOn = stIt;
 		SmmDietStage2Result rStInt = smmDietStage2Preflight(stPlan, stSet, stEp, false, "spareCustom");
-		check(!rStInt.readyToConsume && rStInt.error == "interrupted:" + stIt.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "",
-			"interrupted Stage 2 store purchase keeps pendingBuy for reconciliation");
+		check(!rStInt.readyToConsume && rStInt.error == "interrupted:" + stIt.name && smmDietStage2TestProps[kSmmDietPendingBuyKey] != "", "store stage2 int");
 		SmmDietPendingReconcile stRec = smmDietReconcilePendingBuyState(smmDietStage2TestProps[kSmmDietPendingBuyKey], stEp,
 			smmDietStage2TestTotal[stIt], smmDietStage2TestMeat, smmDietS2FreshCredit(stEp, stIt), 0, 0);
-		check(stRec.error == "" && stRec.targetCredit == 2 && stRec.targetSpent == 0 && stRec.targetBought == 0,
-			"interrupted Stage 2 store purchase reconciles fresh-copy credits with zero Meat spent");
-		// Clean Stage 2 store purchase credits fresh copies and clears pendingBuy
+		check(stRec.error == "" && stRec.targetCredit == 2 && stRec.targetSpent == 0 && stRec.targetBought == 0, "store stage2 rec");
 		clear(smmDietStage2TestProps); clear(testCustomSpares); clear(testS2BuyCalls);
 		smmDietStage2TestTotal[stIt] = 4; smmDietStage2TestInv[stIt] = 0; smmDietStage2TestAvail[stIt] = 4;
 		testS2FillLimit[stIt] = 2; testS2InterruptOn = $item[none];
 		SmmDietStage2Result rStOk = smmDietStage2Preflight(stPlan, stSet, stEp, false, "spareCustom");
 		check(rStOk.readyToConsume && rStOk.error == "" && rStOk.recordedSpent == 0
-			&& smmDietStage2TestProps[kSmmDietPendingBuyKey] == "" && smmDietS2FreshCredit(stEp, stIt) == 2,
-			"Stage 2 store purchase persists fresh-copy credits and clears pendingBuy");
-		// Store-only item absent from storeprice (insufficient gems, store closed, or mall cheaper): never buys from mall
+			&& smmDietStage2TestProps[kSmmDietPendingBuyKey] == "" && smmDietS2FreshCredit(stEp, stIt) == 2, "store stage2 ok");
 		clear(testCustomSpares);
 		smmDietParseStorePrices("", true);
 		smmDietParseStoreOnly(stIt.to_int().to_string(), true);
 		clear(smmDietPriceCache);
 		SmmDietPrice soNoSpare = smmDietPriceOf(stIt, true);
-		check(!soNoSpare.ok, "store-only item unavailable at store with no spares is never priced for mall purchase");
-		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 100000.0, true, "spareCustom", 100000.0, 3, true) == "store_unavailable:" + stIt.name,
-			"store-only item absent from storeprice fails terminal validation instead of falling back to mall");
+		check(!soNoSpare.ok, "storeOnly unpriced");
+		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 100000.0, true, "spareCustom", 100000.0, 3, true) == "store_unavailable:" + stIt.name, "storeOnly terminal");
 		clear(smmDietStage2TestProps); clear(testCustomSpares); clear(testS2BuyCalls);
 		smmDietStage2TestMeat = 100000; smmDietMeatAtStart = 100000; smmDietBudgetRoom = 100000.0;
 		SmmDietStage2Result rSoBlock = smmDietStage2Preflight(stPlan, stSet, stEp, false, "spareCustom");
-		check(!rSoBlock.readyToConsume && rSoBlock.error == "store_unavailable:" + stIt.name && testS2BuyCalls[stIt] == 0,
-			"Stage 2 blocks mall acquisition for store-only item absent from storeprice");
-		check(!smmDietAcquire(stIt.name, 99, 10000.0), "smmDietAcquire never buys a store-only item from the mall");
+		check(!rSoBlock.readyToConsume && rSoBlock.error == "store_unavailable:" + stIt.name && testS2BuyCalls[stIt] == 0, "storeOnly stage2");
+		check(!smmDietAcquire(stIt.name, 99, 10000.0), "storeOnly acquire");
 		smmDietStage2TestStoreBuyFn = "";
 		clear(smmDietStage2TestStoreAvail);
 		smmDietStage2TestMode = false;
 	}
-	// Shared gem currency aggregation & Stage 2 exact-only refusal
-	check(smmDietStoreWantFrom(3, 5, 2, false) == 2 && smmDietStoreWantFrom(3, 5, 2, true) == 0
-		&& smmDietStoreWantFrom(2, 5, 2, true) == 2,
-		"Stage 2 exact-only store buy refuses partial gem batches while non-Stage-2 allows partial buys");
+	check(smmDietStoreWantFrom(3, 5, 2, false) == 2 && smmDietStoreWantFrom(3, 5, 2, true) == 0 && smmDietStoreWantFrom(2, 5, 2, true) == 2, "storeWant exact");
 	int [item] grpQty; grpQty[$item[toast]] = 2; grpQty[$item[martini]] = 2;
 	item [item] grpGem; grpGem[$item[toast]] = $item[meat stack]; grpGem[$item[martini]] = $item[meat stack];
 	int [item] grpPer; grpPer[$item[toast]] = 10; grpPer[$item[martini]] = 10;
 	int [item] grpAvail; grpAvail[$item[meat stack]] = 30;
-	check(!smmDietStoreGroupAffordableFrom(grpQty, grpGem, grpPer, grpAvail),
-		"two 10-gem store rows sharing a currency fail terminal check when combined demand (40) exceeds spare gems (30)");
+	check(!smmDietStoreGroupAffordableFrom(grpQty, grpGem, grpPer, grpAvail), "storeGroup over");
 	grpAvail[$item[meat stack]] = 40;
-	check(smmDietStoreGroupAffordableFrom(grpQty, grpGem, grpPer, grpAvail),
-		"two 10-gem store rows sharing a currency pass when combined demand (40) fits spare gems (40)");
+	check(smmDietStoreGroupAffordableFrom(grpQty, grpGem, grpPer, grpAvail), "storeGroup ok");
+	{
+		DietItem [int] shC;
+		shC[0] = toy("toast", 12, "food", 1, 0, 0, 5000); shC[0].limit = 3;
+		shC[1] = toy("martini", 8, "booze", 0, 1, 0, 5000); shC[1].limit = 3;
+		int [string] shU; shU["toast"] = 2; shU["martini"] = 2;
+		grpAvail[$item[meat stack]] = 30;
+		check(smmDietResolveSharedStoreShortageFrom(shU, shC, "spareNone", grpGem, grpPer, grpAvail)
+			&& shC[0].limit == 2 && shC[1].limit == 1, "shared store cap");
+	}
 	smmDietParseStorePrices("");
-	check(count(smmDietStorePrice) == 0 && count(smmDietStoreOnly) == 0, "no storeprice: no store rows");
+	check(count(smmDietStorePrice) == 0 && count(smmDietStoreOnly) == 0, "storeprice empty");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }

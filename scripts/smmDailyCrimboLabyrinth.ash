@@ -1068,7 +1068,7 @@ float smmDCLGemAskNow(string elem, boolean cachedOnly, boolean useFrozen) {
 		haircut = smmDCSGemHaircutFrom(unsold, sales, max(0, smmDSettingInt("crimboGemHaircutPerDay")) / 100.0, kSmmDCSGemHaircutCap);
 		if (freeze) {
 			smmDCLHaircutFrozen[key] = haircut;
-			smmDCLHaircutPersist();
+			if (!smmDCLSolvingSplit) smmDCLHaircutPersist();
 		}
 	}
 	return smmDCSGemAskFrom(mi.pgDay, mi.mall, todayAsk, haircut);
@@ -1140,7 +1140,7 @@ float [int] smmDCLVeinValuesNow(string [int] veins, SmmDCLPile [int] piles, bool
 		need[e] = smmDCLMuseumNeedNow(e);
 		repl[e] = need[e] > 0 ? smmDCLGemReplacementNow(e, cachedOnly) : 0.0;
 	}
-	float floor = smmDCLSplitOn() ? smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue")) : smmDCEffectiveTurnValue();
+	float floor = smmDCLSplitOn() ? smmDCLFloorNow() : smmDCEffectiveTurnValue();
 	boolean giant = false;
 	foreach i, p in piles {
 		if (!(need contains p.element) || p.value < floor) continue;
@@ -3025,11 +3025,14 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		int tieLimit = smmDCLTieLimitNow();
 		int tieFloor = smmDCLFloorIntNow();
 		string [int] due;
+		boolean admitTruncated = false;
 		if (smmDCLSplitOn()) {
 			float [int] candVals;
 			foreach j, pos in rawDue candVals[j] = dueValue[pos];
 			float [int] otherVals = smmDCLRemainingOtherValuesNow(bounded, stopAt, splitFloor);
+			int wantRevisits = min(max(0, 3 - progress[0]), count(rawDue));
 			int admit = smmDCSPotionAdmitCountFrom(candVals, otherVals, max(0, 3 - progress[0]), stepBudget, tieFloor, tieLimit, smmDCLTiesUsedNow());
+			admitTruncated = admit < wantRevisits;
 			for (int j = 0; j < admit && j < count(rawDue); j++) due[count(due)] = rawDue[j];
 		} else {
 			int lim = max(0, 3 - progress[0]);
@@ -3091,11 +3094,12 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		int collected = progress[1];
 		int bestHave = progress[2];
 		int triedNow = 0;
+		boolean tieStopped = false;
 		buffer haves;
 		foreach j, pos in due {
 			if (revisits >= 3 || smmDCLActiveStepBudget(bounded, stopAt) <= 0) break;
 			boolean atTie = tieLimit >= 0 && dueValue[pos] < tieFloor + 1.0; // the split's cutoff turns, as the pile loop counts them
-			if (atTie && smmDCLTiesUsedNow() >= tieLimit) break;
+			if (atTie && smmDCLTiesUsedNow() >= tieLimit) { tieStopped = true; break; }
 			smmDRequireEpoch(epoch);
 			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 				smmDCLStop("within rollover buffer", false);
@@ -3129,7 +3133,8 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			if (current_round() != 0 || handling_choice()) { smmDCLStop("the potion-test pile at " + pos + " left a fight or choice open", true); return false; }
 			if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a potion-test pile left " + my_hp() + " HP", true); return false; }
 		}
-		if (!smmDCSPotionShouldFinishFrom(revisits, collected, max(0, count(rawDue) - triedNow), smmDCLActiveStepBudget(bounded, stopAt))) return true;
+		int effBudget = (admitTruncated || tieStopped) ? 0 : smmDCLActiveStepBudget(bounded, stopAt);
+		if (!smmDCSPotionShouldFinishFrom(revisits, collected, max(0, count(rawDue) - triedNow), effBudget)) continue;
 		smmDCLPotionFinish(task, elem, potion.to_string(), revisits, collected, bestHave, haves.to_string());
 	}
 	return true;
@@ -3475,6 +3480,7 @@ SmmDCSplit smmDCLSolveSplitNow(string task, string phase, int turns) {
 			smmDSet(kSmmDCLSplitWorkerBaseKey, epoch + "|" + max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int()));
 	}
 	smmDSet(kSmmDCLSplitKey, smmDCSFormatSplit(epoch, phase, s, x, x5, smmDCLSpent(), smmDCSTiesFrom(ranked, s.k, s.outside)));
+	smmDCLPileTurnsCache = -1;
 	smmDCLHaircutPersist(); // under the new solve's id
 	smmDLog(task, "NOTE", "turn split (" + phase + "): T=" + s.turns + " k=" + s.k + " O=" + round(s.outside)
 		+ " X=" + round(x) + " X5=" + round(x5) + " VOA=" + round(voa) + " ticket=" + round(ticket)
