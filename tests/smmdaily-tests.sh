@@ -523,7 +523,7 @@ ASH_TESTS=(
 	smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest
 	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest
 	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
-	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyBuyGuardTest
+	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest smmDailyBuyGuardTest
 	smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest
 	smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest
 	smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest
@@ -909,12 +909,22 @@ else echo "skip: no node for crimbo-replay.cjs"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
 if grep -n "user_confirm\|user_prompt\|user_notify" $NEW | grep -v "smmCompletion.ash:[0-9]*:.*user_confirm(prompt, 60000, false)"; then fail "the engine must never ask a question"
 else pass "no user_prompt or user_notify, and only a user_confirm that times out to no, in the smmDaily files"; fi
+
+# The Crimbo P&L counts garbo's share from the session log; garbo's own
+# tally (garboResultsItems) counts its own way and is never read (#393, 5.3).
+if grep -v '^[[:space:]]*//' "$REPO/scripts/smmDailyCrimboPnl.ash" | grep -q 'garboResults'; then fail "smmDailyCrimboPnl.ash reads garbo's own results"
+else pass "the Crimbo P&L never reads garboResultsItems"; fi
+
+# Crimbo rerun idempotence against the journal (#393, plan 5.4c).
+if rerun_out="$(node --test "$REPO/tests/crimbo-rerun-tests.cjs" 2>&1)"; then
+	pass "crimbo-rerun-check.cjs: a true rerun spends, lists and crafts nothing ($(printf '%s\n' "$rerun_out" | grep -oE '^(# |ℹ )pass [0-9]+' | grep -oE '[0-9]+$') tests)"
+else fail "tests/crimbo-rerun-tests.cjs failed"; printf '%s\n' "$rerun_out" | tail -30; fi
 
 # Every active user_confirm call across scripts/ must go through smmConfirm or
 # smmCFaxAsk (#260), so headless runs are never held by a console prompt.
