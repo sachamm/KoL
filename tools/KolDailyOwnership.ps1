@@ -188,13 +188,15 @@ function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRo
  $dailyCwd = if ($WorkingDirectory -and (Test-KolDailyFullyQualifiedPath $WorkingDirectory)) { $WorkingDirectory } else { '' }
  try {
   $dailyPath = ''
+  # Whatever decides the root below: a jar on a share is unknown before any path
+  # call can look it up, and so is a partly qualified one (split review P2).
+  if ((Test-KolDailyNetworkPath $dailyJar) -or ([IO.Path]::IsPathRooted($dailyJar) -and -not (Test-KolDailyFullyQualifiedPath $dailyJar))) { return 'unknown' }
   if ($dailyTag -and -not (Test-KolDailyFullyQualifiedPath $dailyTag)) { return 'unknown' }
   if ((Get-KolDailyLaunchProperty $launch 'useCWDasROOT') -ieq 'true') {
    if ($dailyCwd -and $dailyTag -and -not (Test-KolDailySameRoot $dailyCwd $dailyTag)) { return 'unknown' }
    $dailyPath = if ($dailyCwd) { $dailyCwd } else { $dailyTag }
   } elseif ($dailyTag) { $dailyPath = $dailyTag }
   elseif (Test-KolDailyFullyQualifiedPath $dailyJar) { $dailyPath = [IO.Path]::GetDirectoryName($dailyJar) }
-  elseif ([IO.Path]::IsPathRooted($dailyJar)) { return 'unknown' }
   elseif ($dailyCwd) { $dailyPath = [IO.Path]::GetDirectoryName([IO.Path]::Combine($dailyCwd, $dailyJar)) }
   if (-not $dailyPath) { return 'unknown' }
   if (Test-KolDailySameRoot $dailyPath $MafiaRoot) { return 'owned' }
