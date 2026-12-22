@@ -67,7 +67,13 @@ void main() {
 	float [int] subV; subV[0] = 3500.0; int [string] subC; subC[smmDCLPlaceKey("Hall")] = 3; int [string] subF;
 	ck(smmDCLUsefulRoomTurns(subR, subV, subC, subF, ceil(smmDCSTargetFloorFrom(true, false, 4500, 4500, ""))) == 3, "subRm");
 	clear(smmDTestProps); smmDTestMode = false;
-	ck(smmDCSRemTurnsFrom(2, 0, 1) == 1 && smmDCSRemTurnsFrom(2, 1, 3) == 0, "remT");
+	ck(smmDCSRemTurnsFrom(2, 0, 1) == 1 && smmDCSRemTurnsFrom(2, 1, 3) == 0 && smmDCSRemTurnsFrom(2, 0, 2, 5) == 5, "remT+vapor");
+	// Zero-turn failed pile re-solve & vapor +5 turn expansion
+	float [int] zfR; zfR[0] = 6000;
+	SmmDCSplit zfS = smmDCSTurnSplitFrom(zfR, smmDCSRemTurnsFrom(1, 0, 0), 4500, 0, 0);
+	ck(zfS.k == 1 && near(zfS.outside, 6000), "zero-turn fail lower alt");
+	SmmDCSplit vpS = smmDCSTurnSplitFrom(v3, smmDCSRemTurnsFrom(2, 0, 2, 5), 4500, 40000, 120000);
+	ck(vpS.k == 3 && near(vpS.outside, 6000), "vapor +5 reaches 3rd action");
 	SmmDCSplit fmt = smmDCSTurnSplitFrom(v4, 4, 4500, 40000, 0);
 	string raw = smmDCSFormatSplit("20261221:1:1", "labyrinth", fmt, 4500, 4500, 7);
 	SmmDCSplitState st = smmDCSParseSplitFrom(raw, "20261221:1:1");

@@ -19,21 +19,13 @@ float [int] smmDCSSortedDesc(float [int] values) {
 SmmDCSplit smmDCSTurnSplitFrom(float [int] ranked, int turns, float voa, float extras, float ticket) {
 	float [int] v = smmDCSSortedDesc(ranked);
 	SmmDCSplit s;
-	s.turns = max(0, turns);
-	s.voa = max(0.0, voa);
-	s.extras = max(0.0, extras);
-	s.ticket = max(0.0, ticket);
-	s.k = 0;
-	s.objective = max(0.0, smmDCSGarboValueFrom(s.turns, s.voa, s.extras, s.ticket));
-	int maxK = min(s.turns, count(v));
-	float prefix = 0.0;
+	s.turns = max(0, turns); s.voa = max(0.0, voa); s.extras = max(0.0, extras); s.ticket = max(0.0, ticket);
+	s.k = 0; s.objective = max(0.0, smmDCSGarboValueFrom(s.turns, s.voa, s.extras, s.ticket));
+	int maxK = min(s.turns, count(v)); float prefix = 0.0;
 	for (int k = 1; k <= maxK; k++) {
 		prefix += v[k - 1];
 		float obj = prefix + max(0.0, smmDCSGarboValueFrom(s.turns - k, s.voa, s.extras, s.ticket));
-		if (obj > s.objective + 0.0001) {
-			s.objective = obj;
-			s.k = k;
-		}
+		if (obj > s.objective + 0.0001) { s.objective = obj; s.k = k; }
 	}
 	s.outside = max(0.0, s.k > 0 ? v[s.k - 1] : s.voa);
 	return s;
@@ -134,7 +126,8 @@ int [int] smmDCSPotionProgressFrom(string status) {
 }
 boolean smmDCSGarboProfitableFrom(int remTurns, SmmDCSplit s) { return remTurns > 0 && smmDCSGarboValueFrom(remTurns, s.voa, s.extras, s.ticket) > 0.0; }
 boolean smmDCSGarboDoneFrom(int adventures, int protectedStop) { return adventures <= protectedStop; }
-int smmDCSRemTurnsFrom(int turnsAtSolve, int spentAtSolve, int spentNow) { return max(0, max(0, turnsAtSolve) - max(0, spentNow - max(0, spentAtSolve))); }
+int smmDCSRemTurnsFrom(int turnsAtSolve, int spentAtSolve, int spentNow, int bonusTurns) { return max(0, max(0, turnsAtSolve) - max(0, spentNow - max(0, spentAtSolve))) + max(0, bonusTurns); }
+int smmDCSRemTurnsFrom(int turnsAtSolve, int spentAtSolve, int spentNow) { return smmDCSRemTurnsFrom(turnsAtSolve, spentAtSolve, spentNow, 0); }
 int smmDCSBudgetLeftFrom(int k, int spentAtSolve, int spentNow) { return max(0, max(0, k) - max(0, spentNow - max(0, spentAtSolve))); }
 boolean smmDCSFloorOverrideFrom(boolean splitOn, boolean solved, float outside, string stopValueRaw, int effTurnValue) {
 	if (!splitOn || !is_integer(stopValueRaw) || length(stopValueRaw) >= 10) return false;
@@ -164,21 +157,13 @@ string smmDCSFormatSplit(string epoch, string phase, SmmDCSplit s, float x, floa
 	return smmDCSFormatSplit(epoch, phase, s, x, x5, spentAtSolve, -1);
 }
 SmmDCSplitState smmDCSParseSplitFrom(string raw, string epoch) {
-	SmmDCSplitState st;
-	string [int] p = split_string(raw, "\\|");
+	SmmDCSplitState st; string [int] p = split_string(raw, "\\|");
 	if (epoch == "" || (count(p) != 11 && count(p) != 12) || p[0] != epoch) return st;
 	for (int i = 2; i < count(p); i++) if (!is_integer(p[i]) || length(p[i]) >= 18) return st;
 	st.ties = count(p) == 12 ? max(0, p[11].to_int()) : -1;
-	st.phase = p[1];
-	st.turns = p[2].to_int();
-	st.k = p[3].to_int();
-	st.outside = p[4].to_float();
-	st.x = p[5].to_float();
-	st.x5 = p[6].to_float();
-	st.ticket = p[7].to_float();
-	st.extras = p[8].to_float();
-	st.spentAtSolve = p[9].to_int();
-	st.objective = p[10].to_float();
+	st.phase = p[1]; st.turns = p[2].to_int(); st.k = p[3].to_int(); st.outside = p[4].to_float();
+	st.x = p[5].to_float(); st.x5 = p[6].to_float(); st.ticket = p[7].to_float(); st.extras = p[8].to_float();
+	st.spentAtSolve = p[9].to_int(); st.objective = p[10].to_float();
 	st.ok = st.phase != "" && st.turns >= 0 && st.k >= 0 && st.k <= st.turns;
 	return st;
 }
@@ -264,14 +249,9 @@ string [int] smmDCSRankVeinsFrom(string [int] veins, float [int] values, float f
 	return out;
 }
 float [int] smmDCSRankedFrom(float [int] pileValues, boolean [int] pileGiant, float [int] veinValues, float [int] roomValues, int [int] roomCaps, int maxTurns, int otherCap) {
-	float [int] all;
-	float [int] other;
-	boolean giant = false;
+	float [int] all; float [int] other; boolean giant = false;
 	foreach i, v in pileValues {
-		if ((pileGiant contains i) && pileGiant[i]) {
-			if (giant) continue;
-			giant = true;
-		}
+		if ((pileGiant contains i) && pileGiant[i]) { if (giant) continue; giant = true; }
 		all[count(all)] = v;
 	}
 	foreach i, v in veinValues if (v >= 0.0) other[count(other)] = v;
@@ -280,17 +260,9 @@ float [int] smmDCSRankedFrom(float [int] pileValues, boolean [int] pileGiant, fl
 		int c = min(lim, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
 		for (int j = 0; j < c; j++) other[count(other)] = v;
 	}
-	float [int] otherSorted = smmDCSSortedDesc(other);
-	foreach i, v in otherSorted {
-		if (i >= max(0, otherCap)) break;
-		all[count(all)] = v;
-	}
-	float [int] sorted = smmDCSSortedDesc(all);
+	foreach i, v in smmDCSSortedDesc(other) { if (i >= max(0, otherCap)) break; all[count(all)] = v; }
 	float [int] out;
-	foreach i, v in sorted {
-		if (count(out) >= lim) break;
-		out[count(out)] = v;
-	}
+	foreach i, v in smmDCSSortedDesc(all) { if (count(out) >= lim) break; out[count(out)] = v; }
 	return out;
 }
 float smmDCSExplicitMinFrom(string stopValueRaw) {
@@ -418,30 +390,18 @@ void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string ele
 }
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need, int haveAt, int capAt) {
 	if (pos == "" || elem == "") return;
-	if (need <= 0) {
-		remove seen[pos];
-		return;
-	}
+	if (need <= 0) { remove seen[pos]; return; }
 	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield);
 	seen[pos].status = smmDCSFormatShortStatusFrom(need, haveAt, capAt);
 }
 void smmDCSPruneUnknownSeenFrom(SmmDCSUnknownSeen [string] seen, string today, int keep) {
-	keep = max(0, keep);
+	keep = max(0, keep); if (count(seen) <= keep) return;
+	string [int] drop; foreach pos, e in seen if (e.days <= 1 && e.lastDay != today) drop[count(drop)] = pos;
+	foreach i, pos in drop { if (count(seen) <= keep) break; remove seen[pos]; }
 	if (count(seen) <= keep) return;
-	string [int] drop;
-	foreach pos, e in seen if (e.days <= 1 && e.lastDay != today) drop[count(drop)] = pos;
-	foreach i, pos in drop {
-		if (count(seen) <= keep) break;
-		remove seen[pos];
-	}
-	if (count(seen) <= keep) return;
-	string [int] older;
-	foreach pos, e in seen if (e.lastDay != today) older[count(older)] = pos;
+	string [int] older; foreach pos, e in seen if (e.lastDay != today) older[count(older)] = pos;
 	sort older by seen[value].lastDay + "|" + value;
-	foreach i, pos in older {
-		if (count(seen) <= keep) break;
-		remove seen[pos];
-	}
+	foreach i, pos in older { if (count(seen) <= keep) break; remove seen[pos]; }
 }
 int smmDCSSeenShortNeedFrom(string status) {
 	if (!status.starts_with("short:")) return 0;
