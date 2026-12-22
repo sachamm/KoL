@@ -64,6 +64,7 @@ void smmDailyCommand(string command) {
 		smmDPrintTasks("");
 		smmSpendReport();
 		smmDFenceStatus();
+		smmDPrintCapacityLock();
 		if (smmDGet("smm.daily.active") != "") print("A run is marked active (" + smmDGet("smm.daily.active") + "). If none is running: smmdaily reset", "orange");
 		break;
 	case "decisions":

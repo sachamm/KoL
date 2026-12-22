@@ -154,6 +154,31 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("daycarePaidTurns", "0", "opt-in paid Daycare investment; maximum 3 smmdaily turns a day, default 0 retains the free first scavenge without assuming a profitable stat return")
 	&& smmDDeclare("halt", "", "set before a run: stop after this task, then clear this setting");
 
+// Kill switches (plan 1.7, #391): every new acting Crimbo path is behind a
+// boolean setting smm.daily.<switchName>, on only when it reads exactly
+// "true". A new path ships off; the supervised day of plan 0.5 switches it on.
+// The paths merged with #385-387 (spend-down, grid, deferred vapor) were
+// already on by default, so their declared default stays true: setting
+// "false" (or anything but "true") turns them off.
+string [int] kSmmDSwitches = {
+	1: "crimboSpendDown", 2: "crimboGrid", 3: "crimboVaporDeferred", 4: "crimboResistBoost",
+	5: "crimboTurnSplit", 6: "crimboDietGems", 7: "crimboStorePricing", 8: "crimboArbitrage"
+};
+boolean smmDSwitchSettings =
+	smmDDeclare("crimboSpendDown", "true", "kill switch (plan 1.7): diet.finish spends down in the Crimbo labyrinth before garbo; merged with #385-387, on by default")
+	&& smmDDeclare("crimboGrid", "true", "kill switch (plan 1.7): the diet values turns with the Crimbo curve grid; off plans with the single turn value. Merged with #385-387, on by default")
+	&& smmDDeclare("crimboVaporDeferred", "true", "kill switch (plan 1.7): a chicken vapor not worth buying early is retried once with rubies after the labyrinth; merged with #385-387, on by default")
+	&& smmDDeclare("crimboResistBoost", "false", "kill switch (plan 1.7, plan 2.2): buy resistance for hot labyrinth rooms; off until its supervised day")
+	&& smmDDeclare("crimboTurnSplit", "false", "kill switch (plan 1.7): split the day's turns between the labyrinth and garbo by marginal value; off until its supervised day")
+	&& smmDDeclare("crimboDietGems", "false", "kill switch (plan 1.7): source diet items with Hell gems; off until its supervised day")
+	&& smmDDeclare("crimboStorePricing", "false", "kill switch (plan 1.7): reprice listed Crimbo items automatically; off until its supervised day")
+	&& smmDDeclare("crimboArbitrage", "false", "kill switch (plan 1.7): buy Crimbo items to resell; off until its supervised day");
+
+// On only when the setting (or its declared default) is exactly "true".
+boolean smmDSwitchOn(string name) {
+	return smmDSetting(name) == "true";
+}
+
 boolean smmDForceDry; // the 'dry' command
 boolean smmDReadOnly; // set by 'decisions' so readiness probes never fetch or mutate prefs
 boolean smmDSetReadOnly(boolean on) {
@@ -646,7 +671,12 @@ boolean smmDCommandResult(string command, boolean ok) {
  if (!ok) smmDTaskProblem = "command failed: " + command;
  return ok;
 }
-boolean smmDCommand(string command) { return smmDCommandResult(command, cli_execute(command)); }
+string smmDTestCommandHook;   // tests only: boolean fn(string command)
+boolean smmDCommand(string command) {
+	if (smmDTestMode && smmDTestCommandHook != "")
+		return smmDCommandResult(command, call boolean smmDTestCommandHook(command));
+	return smmDCommandResult(command, cli_execute(command));
+}
 
 string smmDStopRun;           // a task sets this to end the run after itself
 string smmDHookBeforeTask;    // void fn(string id): set by the gate (MP floor)
@@ -662,9 +692,69 @@ boolean smmDInEncounter() {
 	return current_round() > 0 || handling_choice();
 }
 
+// Plan 1.5 (#391): never leave the account in a choice smmdaily knows how to
+// walk away from. 1328 is the Neverending Party's Basement Urges (#381), left by
+// the lowest option offered; 1646-1659 are the Crimbo 2026 labyrinth's points of
+// interest, left only by an anchored allowlist of verified exit labels (never an
+// unanchored "leave" that could match "Leave an offering", #409 P2). Any other
+// choice, and every fight, still stops the run for Sacha.
+boolean smmDSafeExitChoice(int choice) { return choice == 1328 || (choice >= 1646 && choice <= 1659); }
+boolean smmDSafeExitLabel(string text) {
+	string clean = create_matcher("^\\s+|\\s+$", text).replace_all("");
+	return create_matcher("(?i)^(leave|leave it alone|leave them alone|leave the (vein|pile|gems|shrine|altar|room|area) alone|walk away|back away|back away slowly|go back|never ?mind|cancel)[.!]?$", clean).find();
+}
+int smmDSafeExitOption(int choice, string [int] options) {
+	if (!smmDSafeExitChoice(choice)) return -1;
+	int pick = -1;
+	foreach option, text in options {
+		if (option <= 0) continue;
+		boolean leaves = choice == 1328 || smmDSafeExitLabel(text);
+		if (leaves && (pick < 0 || option < pick)) pick = option;
+	}
+	return pick;
+}
+
+int smmDTestChoice;                   // tests only: the open choice
+string [int] smmDTestChoiceOptions;   // tests only: its options
+int [int] smmDTestChoiceTaken;        // tests only: options taken, in order
+boolean smmDTestLeaveAborts;          // tests only: leaving the choice aborts
+
+// Leaves an open known choice (up to three in a row, a labyrinth exit can open
+// another); true when no fight or choice is open afterwards.
+boolean smmDLeaveKnownChoice(string where) {
+	for tries from 1 to 3 {
+		if (smmDTestMode) {
+			if (!smmDTestInEncounter) return true;
+			if (smmDTestLeaveAborts) abort("choice-cleanup fixture: leaving the choice aborted");
+			int opt = smmDSafeExitOption(smmDTestChoice, smmDTestChoiceOptions);
+			if (opt < 0) return false;
+			smmDTestChoiceTaken[count(smmDTestChoiceTaken)] = opt;
+			smmDTestInEncounter = false;
+			smmDLog(where, "NOTE", "left choice " + smmDTestChoice + " by option " + opt + " (plan 1.5)");
+			continue;
+		}
+		if (current_round() > 0) return false;
+		if (!handling_choice()) return true;
+		int choice = last_choice();
+		int opt = smmDSafeExitOption(choice, available_choice_options());
+		if (opt < 0) return false;
+		print("smmDaily: leaving choice " + choice + " by option " + opt + " so the account is not left inside it.", "orange");
+		string page = run_choice(opt);
+		smmDLog(where, "NOTE", "left choice " + choice + " by option " + opt + " (plan 1.5)");
+	}
+	return !smmDInEncounter();
+}
+
 string smmDPreflight() {
 	if (smmDTestMode) return smmDTestPreflightProblem;
 	if (current_round() > 0 || handling_choice()) return "finish the current fight or choice first";
+	if (!can_interact() || my_path() != $path[none]) return "smmDaily is for unrestricted aftercore, out of Ronin";
+	return "";
+}
+// The preflight without the encounter check: a known choice is left only when
+// the run would otherwise be allowed to start (plan 1.5, pre-review).
+string smmDPreflightOutsideEncounter() {
+	if (smmDTestMode) return smmDTestPreflightProblem;
 	if (!can_interact() || my_path() != $path[none]) return "smmDaily is for unrestricted aftercore, out of Ronin";
 	return "";
 }
@@ -743,6 +833,26 @@ string kSmmDCapacityLockKey = "_smm.diet.capacityLock";
 string kSmmDPGFinishReleasedKey = "_smm.pricegun.finishReleased";
 boolean smmDCapacityLockedFrom(string lockVal, string epoch, int drunk, int limit) { return epoch != "" && lockVal == epoch && drunk <= limit; }
 boolean smmDCapacityLocked() { return smmDCapacityLockedFrom(smmDGet(kSmmDCapacityLockKey), smmDEpoch(), my_inebriety(), inebriety_limit()); }
+// Plan 1.5: what `smmdaily status` says about the diet's liver-capacity lock.
+string [int] smmDCapacityLockLinesFrom(boolean locked, string lockVal, int drunk, int limit, string gear, string fam) {
+	string [int] out;
+	if (!locked) return out;
+	out[0] = "Diet capacity lock is active (" + kSmmDCapacityLockKey + " = " + lockVal + "; inebriety " + drunk + "/" + limit
+		+ "): the temporary liver-capacity gear stays on and only the diet and closing tasks run.";
+	out[1] = "Worn for capacity: " + (gear == "" ? "nothing that raises liver capacity" : gear) + "; familiar " + fam + ".";
+	out[2] = "To recover: smmdaily retry diet.finish, then smmdaily run diet.finish (it overdrinks and takes the gear off); "
+		+ "or overdrink by hand. The lock ends by itself once inebriety is over the limit.";
+	return out;
+}
+void smmDPrintCapacityLock() {
+	string gear = "";
+	foreach sl in $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3, familiar] {
+		item it = equipped_item(sl);
+		if (it != $item[none] && numeric_modifier(it, "Liver Capacity") > 0) gear += (gear == "" ? "" : ", ") + it;
+	}
+	foreach i, line in smmDCapacityLockLinesFrom(smmDCapacityLocked(), smmDGet(kSmmDCapacityLockKey), my_inebriety(), inebriety_limit(), gear, my_familiar().to_string())
+		print(line, i == 0 ? "orange" : "black");
+}
 boolean smmDCapacityLockAllowsTask(string taskId) {
 	return $strings[diet.finish, day.open, ask.fax, ask.crimbo, store.open, close.unfence, close.book, crimbo.shop.close, crimbo.store, close.store, close.spend, close.report] contains taskId;
 }
@@ -992,7 +1102,7 @@ boolean smmDRunStep(SmmDTask t, boolean dry, string epoch) {
 	if (!dry) smmDRestoreCombatScript();
 	smmDRunTask(t);
 	if (dry) return true;
-	if (smmDInEncounter()) {
+	if (smmDInEncounter() && !smmDLeaveKnownChoice(t.id)) {
 		smmDSetHaltKind("INVARIANT");
 		smmDLog(t.id, "STOP", "left in a fight or a choice");
 		print("smmDaily: stopped after " + t.id + ": still in a fight or a choice. Resolve it, then smmdaily run.", "red");
@@ -1027,6 +1137,8 @@ void smmDRun(string selector) {
 		print("smmDaily: no phase or task is called '" + selector + "'. Try smmdaily plan.", "red");
 		return;
 	}
+	// Plan 1.5: a known choice left open (by manual play or a crash) is walked away from first.
+	if (!smmDIsDryRun() && smmDInEncounter() && smmDPreflightOutsideEncounter() == "") smmDLeaveKnownChoice("smmdaily");
 	string problem = smmDPreflight();
 	if (problem != "") {
 		if (!smmDIsDryRun()) smmDSetHaltKind("INVARIANT");
@@ -1080,11 +1192,25 @@ void smmDRun(string selector) {
 			}
 		}
 	} finally {
-		if (!dry) {
-			if (smmDHookRunEnd != "") call void smmDHookRunEnd();
-			smmDSet("smm.daily.active", "");
+		try {
+			if (!dry) {
+				// Plan 1.5: an abort inside a known choice does not leave the account in
+				// it. Leaving is a server request that can itself abort, so the run-end
+				// hook, the active marker and the run epoch are cleared in nested
+				// finally blocks.
+				try {
+					if (smmDInEncounter() && !smmDLeaveKnownChoice("smmdaily")) print("smmDaily: the run ends inside a fight or a choice it cannot leave; resolve it by hand.", "red");
+				} finally {
+					try {
+						if (smmDHookRunEnd != "") call void smmDHookRunEnd();
+					} finally {
+						smmDSet("smm.daily.active", "");
+					}
+				}
+			}
+		} finally {
+			smmDRunEpoch = "";
 		}
-		smmDRunEpoch = "";
 	}
 }
 

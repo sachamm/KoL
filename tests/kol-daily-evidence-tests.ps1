@@ -12,11 +12,11 @@ Set-Content (Join-Path $root 'relay/relay.ash') 'fixture relay'
 Set-Content (Join-Path $root 'settings/passwords.txt') 'fixture only: never read'
 $jar = Join-Path $root 'KoLmafia-00000.jar'; Set-Content $jar 'fixture jar, never executed'
 foreach ($name in 'smm-prefs.txt','smm-target-sources.txt','smmFreeCraftingMethods.txt','unrestricted_use_map.txt','unrestricted_pull_map.txt','unrestricted_buy_map.txt') { Set-Content (Join-Path $root ('data/' + $name)) 'fixture policy' }
-foreach ($name in 'Invoke-KolDaily.ps1','KolDailyDiagnostics.ps1','KolDailyOwnership.ps1','KolDailyEvidence.ps1','KolDailyLogin.ps1','KolDailyPreflight.ps1') { Set-Content (Join-Path $runner $name) 'fixture runner' }
+foreach ($name in 'Invoke-KolDaily.ps1','KolDailyDiagnostics.ps1','KolDailyOwnership.ps1','KolDailyEvidence.ps1','KolDailyLogin.ps1','KolDailyPreflight.ps1','KolDailyRecovery.ps1') { Set-Content (Join-Path $runner $name) 'fixture runner' }
 $before = Get-KolDailySourceManifest $root $jar $runner
 $again = Get-KolDailySourceManifest $root $jar $runner
 Assert-Evidence ($before.digest -eq $again.digest) 'Capture time must not alter the content fingerprint'
-Assert-Evidence ($before.files.Count -eq 16) 'Manifest includes all selected source, policy, runner and jar files'
+Assert-Evidence ($before.files.Count -eq 17) 'Manifest includes all selected source, policy, runner and jar files'
 Set-Content (Join-Path $root 'settings/passwords.txt') 'changed ignored fixture'
 Assert-Evidence ((Get-KolDailySourceManifest $root $jar $runner).digest -eq $before.digest) 'Account settings stay outside the source manifest'
 foreach ($path in (Join-Path $root 'scripts/dependency.js'),(Join-Path $root 'data/smm-prefs.txt'),(Join-Path $runner 'Invoke-KolDaily.ps1'),(Join-Path $runner 'KolDailyLogin.ps1'),$jar) {
@@ -59,9 +59,32 @@ $invalid = @(
  @{why='only echoed result';text=($start+"`nash print(`"SMM_DAILY_RESULT COMPLETE`" );`n"+$end)},
  @{why='complete outside boundaries';text=($complete+"`n"+$start+"`n"+$end)},
  @{why='duplicate result';text=($start+"`n"+$complete+"`n"+$complete+"`n"+$end)},
+ @{why='lowercase complete';text=($start+"`nSMM_DAILY_RESULT complete`n"+$end)},
  @{why='wrong run ID';text=($text.Replace($id,('f'*32)))}
 )
 foreach ($case in $invalid) { Assert-Evidence (-not (Get-KolDailyRunEvidence $case.text $id $before $before 'Run' $true).candidateForLiveReview) $case.why }
+# A first pass's INCOMPLETE that the second pass completed keeps the run from
+# live review, under its own issue, which the runner logs as a warning (#402).
+$incompleteLine = 'SMM_DAILY_RESULT INCOMPLETE: 2 tasks unfinished'
+$superseded = Get-KolDailyRunEvidence (@($start, $incompleteLine, 'DAILY-RUNNER: second pass', $complete, $end) -join "`n") $id $before $before 'Run' $true
+Assert-Evidence (-not $superseded.candidateForLiveReview -and @($superseded.issues).Count -eq 1 -and $superseded.issues[0] -eq (Get-KolDailySupersededEvidenceIssue)) "A superseded first-pass INCOMPLETE is its own issue ($($superseded.issues -join '; '))"
+$notSuperseded = Get-KolDailyRunEvidence (@($start, 'DAILY-RUNNER: second pass', $incompleteLine, $complete, $end) -join "`n") $id $before $before 'Run' $true
+Assert-Evidence ($notSuperseded.issues -contains 'An incomplete result was reported') 'An INCOMPLETE after the second pass is the plain issue'
+$noSecond = Get-KolDailyRunEvidence (@($start, $incompleteLine, $complete, $end) -join "`n") $id $before $before 'Run' $true
+Assert-Evidence ($noSecond.issues -contains 'An incomplete result was reported') 'Without a second pass an INCOMPLETE is the plain issue'
+$runnerSource = Get-Content (Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1') -Raw
+Assert-Evidence ($runnerSource.Contains("`$warnIssues = @((Get-KolDailySupersededEvidenceIssue), (Get-KolDailyRelaunchEvidenceIssue))") -and
+  $runnerSource.Contains("Write-Log `"Run evidence: `$issue`" `$(if (`$warnIssues -contains `$issue) { 'WARN' } else { 'ERROR' })")) 'The runner logs only the superseded and relaunch issues as warnings'
+# A relaunched day: the first attempt spent turns before it hung, and the
+# relaunch completed. The run keeps that attempt and is not a candidate (#402 pre-review).
+$hungFirst = @($start, '00:01:02 BEGIN garbo | turns 100', "SMM_DAILY_BOUNDARY $id START 20261126:5:123 999 1 1 1") -join "`n"
+$relaunched = Get-KolDailyRunEvidence $text $id $before $before 'Run' $true -EarlierAttemptTexts @($hungFirst)
+Assert-Evidence (-not $relaunched.candidateForLiveReview -and @($relaunched.issues).Count -eq 1 -and $relaunched.issues[0] -eq (Get-KolDailyRelaunchEvidenceIssue)) "A relaunched day is not a review candidate, under its own issue ($($relaunched.issues -join '; '))"
+Assert-Evidence (@($relaunched.earlierAttempts).Count -eq 1 -and $relaunched.earlierAttempts[0].start.turns -eq 100 -and $null -eq $relaunched.earlierAttempts[0].end) 'The earlier attempt is kept: its first START, and no END'
+Assert-Evidence ($relaunched.start.turns -eq 100 -and $relaunched.end.turns -eq 105) 'The final attempt is still judged by its own boundaries'
+$noBoundaryFirst = Get-KolDailyRunEvidence $text $id $before $before 'Run' $true -EarlierAttemptTexts @('Did not log in')
+Assert-Evidence (-not $noBoundaryFirst.candidateForLiveReview -and $null -eq $noBoundaryFirst.earlierAttempts[0].start) 'An earlier attempt with no boundary still disqualifies the run'
+Assert-Evidence ((Get-KolDailyRunEvidence $text $id $before $before 'Run' $true -EarlierAttemptTexts @()).candidateForLiveReview -and @($good.earlierAttempts).Count -eq 0) 'A day with one attempt is unaffected'
 Assert-Evidence (-not (Get-KolDailyRunEvidence $text $id $before $before 'Plan' $true).candidateForLiveReview) 'A plan never counts as a live executed run'
 Assert-Evidence (-not (Get-KolDailyRunEvidence $text $id $before $before 'Run' $false).candidateForLiveReview) 'Timeout, failed login, exit or diagnostics prevent review candidacy'
 $changed = [pscustomobject]@{digest='different'}

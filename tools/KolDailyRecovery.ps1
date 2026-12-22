@@ -1,0 +1,241 @@
+# Second pass, relaunch and alerting for the daily runner (Crimbo 2026 plan 1.6,
+# issue #391). The gates are pure functions over the run's text and the clock,
+# so the Pester-style fixtures in tests/kol-daily-recovery-tests.ps1 cover them
+# without KoLmafia. Nothing here logs in or acts in the game.
+
+# KoL's rollover is 20:30 Arizona time (UTC-7, no daylight saving): 03:30 UTC.
+function Get-KolDailyLastRolloverUtc {
+ param([datetime] $NowUtc)
+ $now = $NowUtc.ToUniversalTime()
+ $today = [datetime]::SpecifyKind($now.Date.AddHours(3.5), [DateTimeKind]::Utc)
+ if ($now -ge $today) { return $today }
+ return $today.AddDays(-1)
+}
+function Get-KolDailyMinutesToRollover {
+ param([datetime] $NowUtc)
+ $next = (Get-KolDailyLastRolloverUtc $NowUtc).AddDays(1)
+ return [math]::Floor(($next - $NowUtc.ToUniversalTime()).TotalMinutes)
+}
+
+# The halt kinds a run printed (SMM_DAILY_HALT_<KIND>), in order.
+function Get-KolDailyHaltKinds {
+ param([AllowEmptyString()][string] $Text)
+ $kinds = @()
+ foreach ($m in [regex]::Matches([string]$Text, '(?m)^[\t >]*SMM_DAILY_HALT_([A-Z_]+)\s*$')) { $kinds += $m.Groups[1].Value }
+ return ,$kinds
+}
+
+# The last day result (COMPLETE, INCOMPLETE) a run printed, or ''. COMPLETE is
+# the exact line the evidence requires; INCOMPLETE may carry its reasons.
+function Get-KolDailyDayResult {
+ param([AllowEmptyString()][string] $Text)
+ $all = [regex]::Matches([string]$Text, '(?m)^[\t >]*SMM_DAILY_RESULT (COMPLETE(?=[\t ]*\r?$)|INCOMPLETE(?=[\t :\r]|$))')
+ if ($all.Count -eq 0) { return '' }
+ return $all[$all.Count - 1].Groups[1].Value
+}
+
+# In-session second pass: once per run, only when the first pass ended
+# INCOMPLETE (the close report records _smm.daily.lastResult; the login
+# clears it, so an early failure with no close never qualifies) with no halt kind (smmdaily sets one for every stop it makes),
+# no financial hold ("financial review required" or spending over the shared
+# cap) and nothing open. It runs after the resume attempts, so a task abort
+# that resumed is not run a third time.
+function New-KolDailySecondPassCommand {
+ param([ValidatePattern('^[a-f0-9]{32}$')][string] $RunId)
+ 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id()' +
+ ' && get_property("smm.daily.runner") == "true" && get_property("smm.daily.dryRun") != "true"' +
+ ' && get_property("_smm.daily.complete") == "" && get_property("_smm.daily.haltKind") == "" && get_property("_smm.daily.resumeNeeded") == ""' +
+ ' && get_property("_smm.daily.financialHold") == "" && get_property("_smm.daily.lastResult") == "INCOMPLETE"' +
+ ' && get_property("_smm.daily.secondPass") != "' + $RunId + '" && current_round() == 0 && !handling_choice()) {' +
+ ' set_property("_smm.daily.secondPass", "' + $RunId + '"); print("DAILY-RUNNER: second pass"); if (!cli_execute("smmdaily run")) abort("smmdaily second pass failed"); }'
+}
+
+# A first-pass INCOMPLETE result that a second pass then completed is history,
+# not the day's outcome: true for such a line's index.
+function Test-KolDailySupersededResult {
+ param([AllowEmptyString()][string] $Text, [int] $LineIndex)
+ $lines = [string]$Text -split '\r?\n'
+ $marker = -1
+ for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^[\t >]*DAILY-RUNNER: second pass\s*$') { $marker = $i; break } }
+ if ($marker -lt 0 -or $LineIndex -ge $marker) { return $false }
+ if ($lines[$LineIndex] -notmatch '^[\t >]*SMM_DAILY_RESULT INCOMPLETE\b') { return $false }
+ return (Get-KolDailyDayResult (($lines[$marker..($lines.Count - 1)]) -join "`n")) -eq 'COMPLETE'
+}
+
+# Relaunch once in a new process after an idle-timeout kill, a failed login or
+# an exit without the run's END boundary, when rollover is more than the
+# rollover buffer + 60 minutes away. Never after a stop smmdaily made on
+# purpose (INVARIANT, HALT, IO, CRITICAL_EXHAUSTED, TASK_STOP): the login
+# commands clear the halt kind, so a relaunch would run past it. Returns the
+# reason to relaunch, or '' with $Why naming why not. Never when the day is
+# already complete, when custom login commands would be replayed, or when
+# rollover passed while the first attempt ran.
+function Get-KolDailyRelaunchDecision {
+ param([bool] $LoggedIn, [bool] $TimedOut, [bool] $BoundaryEnded, [string[]] $HaltKinds, [double] $MinutesToRollover,
+       [int] $BufferMinutes, [bool] $AlreadyRelaunched, [string] $Mode = 'Run', [string] $DayResult = '',
+       [bool] $CustomCommands = $false, $StartedUtc = $null, $NowUtc = $null, [bool] $FinancialHold = $false)
+ # A run that reached its END boundary is over, even if KoLmafia then hung on
+ # its way out (that is reported as a failed exit, never relaunched); the END
+ # boundary wins over a missing login line.
+ $reason = if ($BoundaryEnded) { '' }
+           elseif (-not $LoggedIn) { 'the login failed' }
+           elseif ($TimedOut) { 'KoLmafia was stopped after going silent or running too long' }
+           else { 'KoLmafia exited before the end of the run' }
+ $why = ''
+ $deliberate = @($HaltKinds | Where-Object { $_ -and $_ -ne 'TASK_ABORT' } | Select-Object -Unique)
+ if (-not $reason) { $why = 'the run reached its end' }
+ elseif ($DayResult -eq 'COMPLETE') { $why = 'the day is already complete' }
+ elseif ($Mode -ne 'Run') { $why = 'not a Run' }
+ elseif ($AlreadyRelaunched) { $why = 'already relaunched once' }
+ elseif ($CustomCommands) { $why = 'custom -AfterLoginCommands are not replayed' }
+ elseif ($FinancialHold) { $why = 'a financial question is open (financial review or spending over the shared cap)' }
+ elseif ($deliberate.Count) { $why = 'smmdaily stopped on purpose (' + ($deliberate -join ', ') + ')' }
+ elseif ($null -ne $StartedUtc -and $null -ne $NowUtc -and (Get-KolDailyLastRolloverUtc ([datetime]$StartedUtc)) -ne (Get-KolDailyLastRolloverUtc ([datetime]$NowUtc))) { $why = 'rollover passed during the run; the next scheduled run takes the new day' }
+ elseif ($MinutesToRollover -le ($BufferMinutes + 60)) { $why = "rollover is $MinutesToRollover minutes away (needs more than $($BufferMinutes + 60))" }
+ [pscustomobject]@{ Relaunch = ($reason -and -not $why); Reason = $reason; Why = $why }
+}
+# The close report printed a financial question: "financial review required"
+# or spending over the shared cap. Neither the second pass nor a relaunch runs.
+function Test-KolDailyFinancialHold {
+ param([AllowEmptyString()][string] $Text)
+ return [regex]::IsMatch([string]$Text, '(?m)^[\t >]*smmDaily: (financial review required: |spending warning \(the day can still finish\): recorded spending exceeds the shared cap)')
+}
+
+# "price audit incomplete" with no request over the price cap is a warning
+# (smmdaily prints it on its own line); the runner lists it in warnings.
+function Get-KolDailyPriceAuditWarnings {
+ param([AllowEmptyString()][string] $Text)
+ $out = @()
+ foreach ($m in [regex]::Matches([string]$Text, '(?m)^[\t >]*smmDaily: price audit warning \(the day can still finish\): (.+?)\s*$')) { $out += $m.Groups[1].Value }
+ return ,$out
+}
+
+# The local alert text (alert file and toast): the first errors, shortened, and
+# the log. Errors can quote KoLmafia output, so this text never leaves the PC;
+# the push gets New-KolDailyPushMessage instead.
+function New-KolDailyAlertMessage {
+ param([string] $Result, [string[]] $Errors, [string] $LogFile)
+ $first = @($Errors | Where-Object { $_ } | Select-Object -First 3 | ForEach-Object { if ($_.Length -gt 200) { $_.Substring(0, 200) + '...' } else { $_ } })
+ $body = "KoL daily: $Result."
+ if ($first.Count) { $body += ' ' + ($first -join ' | ') }
+ if ($LogFile) { $body += " Log: $LogFile" }
+ return $body
+}
+
+# What leaves the PC: the result, how many error lines, and which file to read.
+# No diagnostic text, so nothing KoLmafia printed is sent.
+function New-KolDailyPushMessage {
+ param([string] $Result, [int] $ErrorCount, [string] $LogFile)
+ $body = "KoL daily: $Result ($ErrorCount error lines)."
+ if ($LogFile) { $body += ' Log: ' + [IO.Path]::GetFileName($LogFile) }
+ return $body
+}
+
+# Writes alert-latest.txt in the log folder (always), shows a Windows toast
+# when a desktop session can (best effort), and posts to KOL_DAILY_ALERT_URL
+# (an ntfy-style endpoint Sacha sets) only when that variable is set.
+function Send-KolDailyAlert {
+ param([string] $Title, [string] $Message, [string] $LogDir, [switch] $NoToast, [switch] $NoPush, [string] $PushMessage = '')
+ $sent = @()
+ # Each channel is tried on its own: a missing or unwritable folder does not stop the toast or the push.
+ try {
+  if (-not (Test-Path -LiteralPath $LogDir)) { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null }
+  Set-Content -LiteralPath (Join-Path $LogDir 'alert-latest.txt') -Value ('{0} {1}: {2}' -f (Get-Date).ToString('o'), $Title, $Message) -Encoding utf8
+  $sent += 'file'
+ } catch { }
+ if (-not $NoToast) {
+  try {
+   $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+   $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+   $texts = $xml.GetElementsByTagName('text')
+   $null = $texts.Item(0).AppendChild($xml.CreateTextNode($Title))
+   $null = $texts.Item(1).AppendChild($xml.CreateTextNode($Message))
+   $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+   [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+   $sent += 'toast'
+  } catch { }
+ }
+ $url = $env:KOL_DAILY_ALERT_URL
+ if (-not $NoPush -and $url) {
+  try {
+   Invoke-RestMethod -Uri $url -Method Post -Body $(if ($PushMessage) { $PushMessage } else { $Title }) -Headers @{ Title = $Title; 'User-Agent' = 'kol-daily-runner' } -TimeoutSec 30 | Out-Null
+   $sent += 'push'
+  } catch { }
+ }
+ return ,$sent
+}
+
+# Watchdog (plan 1.6), run at rollover-4h by its own scheduled task (Sacha
+# creates it; see docs/daily-script.md): has a run since the last rollover
+# reported SMM_DAILY_RESULT COMPLETE? Statuses are the dated
+# daily-<stamp>.json files (started, dayResult, result). Returns '' when the
+# day is complete, otherwise what to alert.
+# PowerShell 7 reads an ISO date in JSON as a DateTime; 5.1 as a string.
+function ConvertTo-KolDailyUtc {
+ param($Value)
+ if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+ $parsed = [datetime]::MinValue
+ # A malformed date is skipped (null), never an error that stops the watchdog.
+ if ([datetime]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { return $parsed.ToUniversalTime() }
+ return $null
+}
+# Game date (YYYYMMDD) from boundary epochs (#409 P2): attributes completion to the
+# KoL game day played rather than runner start time. Matching full START/END epochs
+# (date, ascension, player ID) or a valid logged-in START with no END (e.g. hung during
+# audit/status after COMPLETE) returns START's date; any mismatched/invalid/END-only
+# boundary pair returns 'mismatch' so it never satisfies today.
+function Get-KolDailyGameDate {
+ param($Boundaries)
+ if (-not $Boundaries) { return $null }
+ $s = if ($Boundaries.start -and $Boundaries.start.epoch -match '^(\d{8}):\d+:[1-9]\d*$') { $Matches[1] } else { $null }
+ $e = if ($Boundaries.end -and $Boundaries.end.epoch -match '^(\d{8}):\d+:[1-9]\d*$') { $Matches[1] } else { $null }
+ if ($s -and $e) { if ($Boundaries.start.epoch -ceq $Boundaries.end.epoch) { return $s } else { return 'mismatch' } }
+ if ($s -and -not $Boundaries.end) { return $s }
+ if ($Boundaries.start -or $Boundaries.end) { return 'mismatch' }
+ return $null
+}
+# A status dated after now (clock skew) does not count.
+# Only the account's own statuses count (two accounts can share a root);
+# statuses written before the runner recorded its account are ignored.
+# When gameDate is present, it takes precedence over started so a pre-rollover
+# launch that logs in after 03:30 UTC still satisfies today's watchdog/catch-up.
+function Get-KolDailyWatchdogVerdict {
+ param([object[]] $Statuses, [datetime] $NowUtc, [string] $Username)
+ $since = Get-KolDailyLastRolloverUtc $NowUtc
+ $todayDate = $since.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
+ $now = $NowUtc.ToUniversalTime()
+ $today = @($Statuses | Where-Object { $_ -and $_.started -and $_.username -and ([string]$_.username).ToLowerInvariant() -eq $Username.Trim().ToLowerInvariant() } |
+            Where-Object {
+             $at = ConvertTo-KolDailyUtc $_.started
+             if ($null -eq $at -or $at -gt $now) { return $false }
+             if ($null -ne $_.gameDate -and '' -ne [string]$_.gameDate) { return $_.gameDate -is [string] -and $_.gameDate -ceq $todayDate }
+             return $at -ge $since
+            })
+ if (-not $today.Count) { return "the daily runner has not run for $Username since rollover ($($since.ToString('u')))" }
+ # Only the exact string counts: a status file is untyped JSON (#402 pre-review).
+ if (@($today | Where-Object { $_.dayResult -is [string] -and $_.dayResult -ceq 'COMPLETE' }).Count) { return '' }
+ $last = $today | Sort-Object { ConvertTo-KolDailyUtc $_.started } | Select-Object -Last 1
+ # Only known values are echoed: a status file is not trusted text (#402).
+ $lastResult = if (@('ok', 'warning', 'error', 'running') -ccontains [string]$last.result) { [string]$last.result } else { 'unknown' }
+ $lastDay = if (@('COMPLETE', 'INCOMPLETE') -ccontains [string]$last.dayResult) { [string]$last.dayResult } else { 'none' }
+ $state = if ($lastResult -eq 'running' -and -not $last.finished) { 'still running or killed' } else { "result $lastResult" }
+ return "no run since rollover reported a complete day ($($today.Count) run(s); the last: $state, day result $lastDay)"
+}
+
+# What the watchdog pushes off this PC: one fixed line, never the account name
+# or anything read from a status file (#402). alert-latest.txt and the toast,
+# which stay on this PC, carry the verdict.
+function Get-KolDailyWatchdogPushMessage { 'KoL daily watchdog: the day is not confirmed complete since rollover; see alert-latest.txt on the PC.' }
+
+# The runner's dated status files (daily-<stamp>.json; not latest.json, the
+# -NoLogin harness's files or evidence files), read-only.
+function Read-KolDailyStatuses {
+ param([string] $LogDir)
+ $statuses = @()
+ if (-not (Test-Path -LiteralPath $LogDir)) { return ,$statuses }
+ # An unreadable folder throws: the watchdog reports that as its own verdict.
+ foreach ($file in (Get-ChildItem -LiteralPath $LogDir -File -ErrorAction Stop | Where-Object { $_.Name -match '^daily-\d{8}-\d{6}-[0-9a-f]{8}\.json$' })) {
+  try { $statuses += (Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json) } catch { }
+ }
+ return ,$statuses
+}
