@@ -21,6 +21,7 @@ try { $verdict = Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir) ([d
 catch { $verdict = 'the runner''s status files could not be read' }
 if (-not $verdict) { Write-Output 'KoL daily watchdog: the day is complete.'; exit 0 }
 Write-Output "KoL daily watchdog: $verdict"
-# The verdict names no diagnostics, so it may also be pushed. A missing folder is created if it can be.
-$null = Send-KolDailyAlert 'KoL daily watchdog' "KoL daily: $verdict." $logDir -NoToast:$NoToast -PushMessage "KoL daily watchdog: $verdict."
+# The verdict stays on this PC (alert-latest.txt, the toast); the push sends a
+# fixed line only. A missing folder is created if it can be.
+$null = Send-KolDailyAlert 'KoL daily watchdog' "KoL daily: $verdict." $logDir -NoToast:$NoToast -PushMessage (Get-KolDailyWatchdogPushMessage)
 exit 1

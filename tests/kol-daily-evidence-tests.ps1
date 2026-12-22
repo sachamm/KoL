@@ -62,6 +62,17 @@ $invalid = @(
  @{why='wrong run ID';text=($text.Replace($id,('f'*32)))}
 )
 foreach ($case in $invalid) { Assert-Evidence (-not (Get-KolDailyRunEvidence $case.text $id $before $before 'Run' $true).candidateForLiveReview) $case.why }
+# A first pass's INCOMPLETE that the second pass completed keeps the run from
+# live review, under its own issue, which the runner logs as a warning (#402).
+$incompleteLine = 'SMM_DAILY_RESULT INCOMPLETE: 2 tasks unfinished'
+$superseded = Get-KolDailyRunEvidence (@($start, $incompleteLine, 'DAILY-RUNNER: second pass', $complete, $end) -join "`n") $id $before $before 'Run' $true
+Assert-Evidence (-not $superseded.candidateForLiveReview -and @($superseded.issues).Count -eq 1 -and $superseded.issues[0] -eq (Get-KolDailySupersededEvidenceIssue)) "A superseded first-pass INCOMPLETE is its own issue ($($superseded.issues -join '; '))"
+$notSuperseded = Get-KolDailyRunEvidence (@($start, 'DAILY-RUNNER: second pass', $incompleteLine, $complete, $end) -join "`n") $id $before $before 'Run' $true
+Assert-Evidence ($notSuperseded.issues -contains 'An incomplete result was reported') 'An INCOMPLETE after the second pass is the plain issue'
+$noSecond = Get-KolDailyRunEvidence (@($start, $incompleteLine, $complete, $end) -join "`n") $id $before $before 'Run' $true
+Assert-Evidence ($noSecond.issues -contains 'An incomplete result was reported') 'Without a second pass an INCOMPLETE is the plain issue'
+$runnerSource = Get-Content (Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1') -Raw
+Assert-Evidence ($runnerSource.Contains("Write-Log `"Run evidence: `$issue`" `$(if (`$issue -eq (Get-KolDailySupersededEvidenceIssue)) { 'WARN' } else { 'ERROR' })")) 'The runner logs only the superseded issue as a warning'
 Assert-Evidence (-not (Get-KolDailyRunEvidence $text $id $before $before 'Plan' $true).candidateForLiveReview) 'A plan never counts as a live executed run'
 Assert-Evidence (-not (Get-KolDailyRunEvidence $text $id $before $before 'Run' $false).candidateForLiveReview) 'Timeout, failed login, exit or diagnostics prevent review candidacy'
 $changed = [pscustomobject]@{digest='different'}

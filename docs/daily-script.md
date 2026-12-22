@@ -1434,7 +1434,9 @@ and leaves the turns. Then `crimbo.labyrinth` and `garbo.final` each try the map
 once more (`_smm.crimbo.mapLabRetry` and `_smm.crimbo.mapFinalRetry`). A
 labyrinth whose retry fails ends without a failure and leaves its turns. If the
 map is back at `garbo.final`, the labyrinth spend-down takes the turns.
-Otherwise garbo spends to the stop point as usual. On a day that is not an
+Otherwise garbo spends to the stop point as usual: while the map is down the
+spend-down never enters the labyrinth, even with manual `smm.daily.crimboVeins`
+or `crimboRooms` targets (`smmDTGarboFinalSpendDownNow`). On a day that is not an
 event day the map is tried once, as before. No map failure halts the run:
 `smmCrimboMap.js` records an error status and never calls `abort()`, and a
 script error in it makes the call return false (checked logged out).
@@ -1486,7 +1488,9 @@ diet.finish`, or overdrink by hand.
 
   If the second pass completes the day, the first pass's INCOMPLETE line is a
   warning, not an error. The evidence file still records both results, so such
-  a day is not a live-review candidate. A second pass that aborts prints
+  a day is not a live-review candidate; its evidence issue ("A first pass
+  reported an incomplete result before the second pass completed the day") is
+  logged as a warning, every other evidence issue as an error. A second pass that aborts prints
   `SMM_DAILY_COMMAND_FAILED: the second pass aborted`.
 - *Relaunch.* After an idle-timeout kill, a failed login or an exit without the
   run's END boundary, the runner closes this root's KoLmafia and runs the whole
@@ -1506,7 +1510,10 @@ diet.finish`, or overdrink by hand.
   `smmdaily run` leaves the known choices itself (1.5). A relaunch that does not
   get past login is an error and is not retried. The status JSON records
   `relaunch`, `relaunchSkipped` and `relaunchHungAtLogin`. If the relaunch
-  completes the day, the first attempt's findings are warnings.
+  completes the day, the first attempt's findings are warnings, its idle-timeout
+  stop included: the daily run's KoLmafia stop is logged as a warning and kept
+  as a finding of its attempt, never as an error straight away
+  (`Invoke-DailyRun`, executed against a fake `Invoke-MafiaCli` in the tests).
 - *Alerts.* On `result=error`, the runner writes `runlogs\daily\alert-latest.txt`,
   shows a Windows toast when a desktop session can show one, and posts to
   `KOL_DAILY_ALERT_URL` (an ntfy-style endpoint) only when that environment
@@ -1528,7 +1535,10 @@ status files of one account (`-Username`, default Tquilla; statuses written
 before the runner recorded its account are ignored). It alerts when no run
 since the last rollover (03:30 UTC) reported a complete day, including when
 the runner never started, never created its log folder or its status files
-cannot be read. A status dated after now does not count. Exit 0 means
+cannot be read. A status dated after now does not count. The verdict echoes
+only known result values. It goes to `alert-latest.txt` and the toast, which
+stay on this PC; the push sends one fixed line with no account name and
+nothing read from a status file. Exit 0 means
 the day is complete; exit 1 means it alerted. Run it four hours before
 rollover, 23:30 UTC, from its own scheduled task. No task was created; Sacha
 registers it, for example:
@@ -1586,7 +1596,11 @@ Nothing here changes a scheduled task.
   `smmDailyCrimboTest`);
 - 1.5: a task that leaves a choice open, known and unknown (`smmDailyOrderTest`);
 - 1.6 and the relaunch: the gate matrices and the watchdog over fixture status
-  files (`kol-daily-recovery-tests.ps1`).
+  files (`kol-daily-recovery-tests.ps1`), plus two executed fixtures: the
+  runner's `Invoke-DailyRun` against a fake `Invoke-MafiaCli` (a first attempt
+  that hangs, then a relaunch that completes or does not), and the real
+  watchdog script in its own process posting to a local listener that stands
+  in for `KOL_DAILY_ALERT_URL`.
 
 The kill switches and the grid fallback have checks in `smmDailyCrimboTest`.
 The price-audit warning has checks in `smmDailyGateTest`. The decisions batch

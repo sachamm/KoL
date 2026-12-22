@@ -1,4 +1,4 @@
-<#
+﻿<#
   Nightly KoLmafia run for Tquilla on this PC.
 
   1. Acquires exclusive root/account ownership, then closes this root's KoLmafia:
@@ -135,7 +135,9 @@ function Get-NewestJar {
 
 # Runs KoLmafia in CLI mode with a command file (which skips the login prompt).
 # stdin is an empty file, so once the file is done (or aborts) the CLI reads EOF and exits.
-function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMinutes) {
+# $timeoutLevel: the daily run passes WARN and reports the stop as a finding of
+# its attempt, so a relaunch that completes the day does not end in error.
+function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMinutes, [string] $timeoutLevel = 'ERROR') {
   $cmdName = "zz_daily_$name.txt"
   $cmdPath = Join-Path $MafiaRoot "scripts\$cmdName"
   Set-Content -Path $cmdPath -Value (($commands + 'exit') -join "`r`n") -Encoding ascii
@@ -162,12 +164,12 @@ function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMin
     if (((Get-Date) - $lastChange).TotalMinutes -ge $IdleMinutes) { $timedOut = $true; $why = "silent for $IdleMinutes minutes (a command probably aborted and KoLmafia is waiting)"; break }
   }
   if ($timedOut) {
-    Write-Log "KoLmafia CLI ($name) $why; stopping it." 'ERROR'
+    Write-Log "KoLmafia CLI ($name) $why; stopping it." $timeoutLevel
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
     $p.WaitForExit(30000) | Out-Null
   }
   Remove-Item $cmdPath -ErrorAction SilentlyContinue
-  [pscustomobject]@{ ExitCode = $(if ($timedOut) { $null } else { $p.ExitCode }); TimedOut = $timedOut; Out = $out; Err = $err
+  [pscustomobject]@{ ExitCode = $(if ($timedOut) { $null } else { $p.ExitCode }); TimedOut = $timedOut; Why = $(if ($timedOut) { $why } else { '' }); Out = $out; Err = $err
                      Text = $(if (Test-Path $out) { Get-Content $out -Raw } else { '' }) }
 }
 
@@ -397,11 +399,12 @@ try {
     # One KoLmafia process: its output, and what it found, without writing them
     # into the status yet (a relaunch decides whether they stay errors).
     function Invoke-DailyAttempt([string] $name) {
-      $r = Invoke-MafiaCli $name $cmds $RunTimeoutMinutes
+      $r = Invoke-MafiaCli $name $cmds $RunTimeoutMinutes 'WARN'
       Add-Content $logFile "----- KoLmafia output ($name) -----`r`n$($r.Text)`r`n---------------------------" -Encoding utf8
       $findings = @()
       if (Test-Path $r.Err) { $errText = Get-Content $r.Err -Raw; if ($errText) { Add-Content $logFile "----- stderr ($name) -----`r`n$errText" -Encoding utf8
         foreach ($line in ($errText -split "\r?\n")) { if (Test-KolDailyProblemLine $line) { $findings += "[stderr] $($line.Trim())" } } } }
+      if ($r.TimedOut) { $findings += "KoLmafia CLI ($name) $($r.Why); it was stopped." }
       if ($r.TimedOut -or $r.ExitCode -ne 0) { $findings += 'KoLmafia did not exit successfully.' }
       $lines = [string]$r.Text -split "\r?\n"
       for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -416,32 +419,46 @@ try {
       [pscustomobject]@{ R = $r; Findings = $findings; LoggedIn = $loggedIn
                          Ended = ($r.Text -match ('(?m)^[\t >]*SMM_DAILY_BOUNDARY ' + $runId + ' END ')) }
     }
-    $attemptStartUtc = [datetime]::UtcNow
-    $attempt = Invoke-DailyAttempt 'run'
-    # Plan 1.6: relaunch once in a new process after an idle-timeout kill, a failed
-    # login or an exit without the END boundary, while rollover is far enough away.
-    $decision = Get-KolDailyRelaunchDecision -LoggedIn $attempt.LoggedIn -TimedOut $attempt.R.TimedOut -BoundaryEnded $attempt.Ended `
-      -HaltKinds (Get-KolDailyHaltKinds $attempt.R.Text) -MinutesToRollover (Get-KolDailyMinutesToRollover ([datetime]::UtcNow)) `
-      -BufferMinutes $RolloverBufferMinutes -AlreadyRelaunched $false -Mode $Mode -DayResult (Get-KolDailyDayResult $attempt.R.Text) `
-      -CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc -NowUtc ([datetime]::UtcNow) `
-      -FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text)
-    if ($decision.Relaunch) {
-      Write-Log "Relaunching KoLmafia once in a new process: $($decision.Reason)." 'WARN'
-      $status.relaunch = $decision.Reason
-      $first = $attempt
-      $relaunchOk = $true
-      try { Stop-Mafia } catch { $relaunchOk = $false; Write-Log "No relaunch: $_" 'ERROR' }
-      if ($relaunchOk) {
-        $attempt = Invoke-DailyAttempt 'relaunch'
-        # A relaunch that hangs or fails at login alerts and is not retried again.
-        if (-not $attempt.LoggedIn) { $status.relaunchHungAtLogin = $true; Write-Log 'The relaunch did not get past login; it is not retried again.' 'ERROR' }
-        $recovered = (Get-KolDailyDayResult $attempt.R.Text) -eq 'COMPLETE'
-        foreach ($f in $first.Findings) { Write-Log "First attempt: $f" $(if ($recovered) { 'WARN' } else { 'ERROR' }) }
-      } else { foreach ($f in $first.Findings) { $status.errors += $f } }
-    } elseif ($decision.Reason) {
-      $status.relaunchSkipped = $decision.Why
-      Write-Log "No relaunch after '$($decision.Reason)': $($decision.Why)." 'WARN'
+    # The first attempt and at most one relaunch. Final is the attempt the day is
+    # judged by; All keeps every attempt for its warnings and login choice. A
+    # recovered first attempt's findings are warnings, an unrecovered one's errors.
+    function Invoke-DailyRun {
+      $first = $null
+      $attemptStartUtc = [datetime]::UtcNow
+      $attempt = Invoke-DailyAttempt 'run'
+      # Plan 1.6: relaunch once in a new process after an idle-timeout kill, a failed
+      # login or an exit without the END boundary, while rollover is far enough away.
+      $decision = Get-KolDailyRelaunchDecision -LoggedIn $attempt.LoggedIn -TimedOut $attempt.R.TimedOut -BoundaryEnded $attempt.Ended `
+        -HaltKinds (Get-KolDailyHaltKinds $attempt.R.Text) -MinutesToRollover (Get-KolDailyMinutesToRollover ([datetime]::UtcNow)) `
+        -BufferMinutes $RolloverBufferMinutes -AlreadyRelaunched $false -Mode $Mode -DayResult (Get-KolDailyDayResult $attempt.R.Text) `
+        -CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc -NowUtc ([datetime]::UtcNow) `
+        -FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text)
+      if ($decision.Relaunch) {
+        Write-Log "Relaunching KoLmafia once in a new process: $($decision.Reason)." 'WARN'
+        $status.relaunch = $decision.Reason
+        $first = $attempt
+        $relaunchOk = $true
+        try { Stop-Mafia } catch { $relaunchOk = $false; Write-Log "No relaunch: $_" 'ERROR' }
+        if ($relaunchOk) {
+          $attempt = Invoke-DailyAttempt 'relaunch'
+          # A relaunch that hangs or fails at login alerts and is not retried again.
+          if (-not $attempt.LoggedIn) { $status.relaunchHungAtLogin = $true; Write-Log 'The relaunch did not get past login; it is not retried again.' 'ERROR' }
+          $recovered = (Get-KolDailyDayResult $attempt.R.Text) -eq 'COMPLETE'
+          foreach ($f in $first.Findings) { Write-Log "First attempt: $f" $(if ($recovered) { 'WARN' } else { 'ERROR' }) }
+        } else { foreach ($f in $first.Findings) { $status.errors += $f } }
+      } elseif ($decision.Reason) {
+        $status.relaunchSkipped = $decision.Why
+        Write-Log "No relaunch after '$($decision.Reason)': $($decision.Why)." 'WARN'
+      }
+      # Every attempt's price audit warnings and login choice are kept (pre-review P3).
+      $attempts = @()
+      if ($null -ne $first -and -not [object]::ReferenceEquals($first, $attempt)) { $attempts += $first }
+      $attempts += $attempt
+      [pscustomobject]@{ Final = $attempt; All = $attempts }
     }
+    $run = @(Invoke-DailyRun) | Select-Object -Last 1
+    $attempt = $run.Final
+    $attempts = @($run.All)
     $r = $attempt.R
     foreach ($f in $attempt.Findings) { $status.errors += $f }
     $status.mafiaExitCode = $r.ExitCode
@@ -450,8 +467,6 @@ try {
     $status.smmdailyLines = @(($r.Text -split "`r?`n") | Where-Object { $_ -match '^(smmDaily|DAILY-RUNNER)' } | Select-Object -Last 60)
     $status.dayResult = Get-KolDailyDayResult $r.Text
     $status.secondPass = $r.Text -match '(?m)^[\t >]*DAILY-RUNNER: second pass\s*$'
-    # Every attempt's price audit warnings and login choice are kept (pre-review P3).
-    $attempts = @($(if ($status.relaunch -and -not [object]::ReferenceEquals($first, $attempt)) { $first }) + $attempt | Where-Object { $_ })
     foreach ($a in $attempts) {
       foreach ($pw in (Get-KolDailyPriceAuditWarnings $a.R.Text)) { Write-Log "Price audit warning (the day can still finish): $pw" 'WARN' }
     }
@@ -482,7 +497,9 @@ finally {
    $status.sourceStable = $evidence.sourceStable
    if (-not $evidence.sourceStable) { Write-Log 'Installed source changed during the run or could not be verified.' 'ERROR' }
    if ($Mode -eq 'Run') {
-    foreach ($issue in $evidence.issues) { Write-Log "Run evidence: $issue" 'ERROR' }
+    # A first pass's INCOMPLETE that the second pass completed still keeps the run
+    # from live review, but it is not an error (#402).
+    foreach ($issue in $evidence.issues) { Write-Log "Run evidence: $issue" $(if ($issue -eq (Get-KolDailySupersededEvidenceIssue)) { 'WARN' } else { 'ERROR' }) }
    }
    $status.candidateForLiveReview = $evidence.candidateForLiveReview
    try { Write-KolDailyJson $evidenceFile $evidence }

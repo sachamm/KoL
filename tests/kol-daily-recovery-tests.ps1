@@ -141,6 +141,122 @@ try {
  Assert-Recovery ((Get-KolDailyWatchdogVerdict $read $now 'Tquilla') -eq '') 'The watchdog reads a complete day from the files'
 } finally { Remove-Item -Recurse -Force $statusDir -ErrorAction SilentlyContinue }
 
+# --- the watchdog's verdict and push (#402) ------------------------------------------------
+$evil = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-21T10:00:00Z').ToString('o'); result = "error`nhttps://evil.example/?Tquilla"; dayResult = 'INCOMPLETE<script>' }
+$v = Get-KolDailyWatchdogVerdict @($evil) (Utc '2026-12-21T22:00:00Z') 'Tquilla'
+Assert-Recovery ($v -match 'result unknown, day result none' -and $v -notmatch 'evil|script') "The verdict echoes only known values ($v)"
+$push = Get-KolDailyWatchdogPushMessage
+Assert-Recovery ($push -notmatch 'Tquilla' -and $push -match '^KoL daily watchdog: ') 'The watchdog push is one fixed line without the account name'
+# The real watchdog script, in its own process, against a local listener that
+# stands in for KOL_DAILY_ALERT_URL: the body it posts is the fixed line.
+$wdRoot = Join-Path $PSScriptRoot ('.runtime\recovery\wd-' + [guid]::NewGuid().ToString('N'))
+$wdLogs = Join-Path $wdRoot 'runlogs\daily'
+$null = New-Item -ItemType Directory -Force $wdLogs
+$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+$savedUrl = $env:KOL_DAILY_ALERT_URL
+$wdChild = $null
+try {
+ $nowIso = [datetime]::UtcNow.AddMinutes(-1).ToString('o')
+ $evilStatus = [ordered]@{ username = 'Tquilla'; started = $nowIso; result = "error`nhttps://evil.example/?Tquilla"; dayResult = 'INCOMPLETE<script>' }
+ [IO.File]::WriteAllText((Join-Path $wdLogs 'daily-20261221-100000-0123abcd.json'), ($evilStatus | ConvertTo-Json))
+ $listener.Start()
+ $env:KOL_DAILY_ALERT_URL = 'http://127.0.0.1:' + $listener.LocalEndpoint.Port + '/'
+ $shellExe = (Get-Process -Id $PID).Path
+ $wdChild = Microsoft.PowerShell.Management\Start-Process -FilePath $shellExe -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+  ('"' + (Join-Path $PSScriptRoot '..\tools\Invoke-KolDailyWatchdog.ps1') + '"'), '-MafiaRoot', ('"' + $wdRoot + '"'), '-Username', 'Tquilla', '-NoToast')
+ $deadline = [datetime]::UtcNow.AddSeconds(90)
+ while (-not $listener.Pending() -and [datetime]::UtcNow -lt $deadline -and -not $wdChild.HasExited) { Start-Sleep -Milliseconds 100 }
+ Assert-Recovery ($listener.Pending()) 'The watchdog posts to the alert URL'
+ $client = $listener.AcceptTcpClient()
+ try {
+  $stream = $client.GetStream(); $stream.ReadTimeout = 10000
+  $buffer = New-Object byte[] 65536; $got = New-Object IO.MemoryStream; $headerEnd = -1; $length = 0
+  while ($true) {
+   $n = $stream.Read($buffer, 0, $buffer.Length); if ($n -le 0) { break }
+   $got.Write($buffer, 0, $n)
+   $sofar = [Text.Encoding]::UTF8.GetString($got.ToArray())
+   if ($headerEnd -lt 0) {
+    $headerEnd = $sofar.IndexOf("`r`n`r`n")
+    if ($headerEnd -ge 0) {
+     if ($sofar -match '(?im)^Content-Length:\s*(\d+)') { $length = [int]$Matches[1] }
+     if ($sofar -match '(?im)^Expect:\s*100-continue') { $cont = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 100 Continue`r`n`r`n"); $stream.Write($cont, 0, $cont.Length) }
+    }
+   }
+   if ($headerEnd -ge 0 -and $got.Length -ge [Text.Encoding]::UTF8.GetByteCount($sofar.Substring(0, $headerEnd + 4)) + $length) { break }
+  }
+  $request = [Text.Encoding]::UTF8.GetString($got.ToArray())
+  $ok = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Length: 0`r`nConnection: close`r`n`r`n"); $stream.Write($ok, 0, $ok.Length)
+ } finally { $client.Close() }
+ $body = $request.Substring($request.IndexOf("`r`n`r`n") + 4)
+ Assert-Recovery ($body -eq (Get-KolDailyWatchdogPushMessage)) "The pushed body is the fixed line ($body)"
+ Assert-Recovery ($request -notmatch 'Tquilla|evil|script') 'Nothing from the account or the status file leaves the PC'
+ Assert-Recovery ($wdChild.WaitForExit(60000) -and $wdChild.ExitCode -eq 1) 'The watchdog exits 1 after alerting'
+ $alertFile = Get-Content (Join-Path $wdLogs 'alert-latest.txt') -Raw
+ Assert-Recovery ($alertFile -match 'result unknown' -and $alertFile -notmatch 'evil') 'The local alert file carries the sanitized verdict'
+} finally {
+ $listener.Stop()
+ $env:KOL_DAILY_ALERT_URL = $savedUrl
+ if ($wdChild -and -not $wdChild.HasExited) { Microsoft.PowerShell.Management\Stop-Process -Id $wdChild.Id -Force -ErrorAction SilentlyContinue }
+ Remove-Item -Recurse -Force $wdRoot -ErrorAction SilentlyContinue
+}
+
+# --- the runner's attempts, executed against a fake Invoke-MafiaCli (#402) ---------------
+$runAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1'), [ref]$null, [ref]$null)
+foreach ($fnName in 'Invoke-DailyAttempt', 'Invoke-DailyRun') {
+ $fnAst = $runAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+ Assert-Recovery ($null -ne $fnAst) "The runner defines $fnName"
+ Invoke-Expression $fnAst.Extent.Text
+}
+$runId = 'feedfacefeedfacefeedfacefeedface'
+$cmds = @('fixture'); $RunTimeoutMinutes = 1; $Username = 'Tquilla'; $Mode = 'Run'; $AfterLoginCommands = @(); $RolloverBufferMinutes = 10
+$fxDir = Join-Path $PSScriptRoot ('.runtime\recovery\run-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force $fxDir
+$logFile = Join-Path $fxDir 'runner.log'
+function Get-KolDailyMinutesToRollover { param($NowUtc) 300 }
+function Write-Log([string] $msg, [string] $level = 'INFO') {
+ $script:logged += "[$level] $msg"
+ if ($level -eq 'ERROR') { $script:status.errors += $msg } elseif ($level -eq 'WARN') { $script:status.warnings += $msg }
+}
+function Stop-Mafia { $script:stops++ }
+$loginLine = 'DAILY-RUNNER: logged in as Tquilla, day 2026-12-21, rollover in 300 min'
+$startLine = "SMM_DAILY_BOUNDARY $runId START 20261221:5:123 100 10 5000 2000"
+$endLine = "SMM_DAILY_BOUNDARY $runId END 20261221:5:123 105 5 5500 1900"
+function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMinutes, [string] $timeoutLevel = 'ERROR') {
+ $script:launches += "$name/$timeoutLevel"
+ $outcome = $script:outcomes[$name]
+ if ($outcome -eq 'hang') {
+  # As the real one: the stop is logged at the caller's level.
+  Write-Log "KoLmafia CLI ($name) silent for 20 minutes; stopping it." $timeoutLevel
+  return [pscustomobject]@{ ExitCode = $null; TimedOut = $true; Why = 'silent for 20 minutes'; Out = ''; Err = (Join-Path $fxDir 'none.err'); Text = ($loginLine, $startLine, 'smmDaily: garbo ...') -join "`n" }
+ }
+ if ($outcome -eq 'complete') {
+  return [pscustomobject]@{ ExitCode = 0; TimedOut = $false; Why = ''; Out = ''; Err = (Join-Path $fxDir 'none.err'); Text = ($loginLine, $startLine, 'SMM_DAILY_RESULT COMPLETE', $endLine, 'DAILY-RUNNER: finished; adventures 0') -join "`n" }
+ }
+ return [pscustomobject]@{ ExitCode = 0; TimedOut = $false; Why = ''; Out = ''; Err = (Join-Path $fxDir 'none.err'); Text = ($loginLine, $startLine, 'SMM_DAILY_RESULT INCOMPLETE: 1 task unfinished', $endLine, 'DAILY-RUNNER: finished; adventures 0') -join "`n" }
+}
+function New-FixtureStatus { @{ errors = @(); warnings = @(); relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; closedProcesses = 0 } }
+try {
+ # A first attempt that hangs, then a relaunch that completes the day.
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0
+ $script:outcomes = @{ run = 'hang'; relaunch = 'complete' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ Assert-Recovery (@($run.All).Count -eq 2 -and $run.All[0].R.TimedOut -and -not $run.All[1].R.TimedOut -and [object]::ReferenceEquals($run.Final, $run.All[1])) 'Both attempts are kept and the relaunch is final (the op_Addition error)'
+ Assert-Recovery (($script:launches -join ',') -eq 'run/WARN,relaunch/WARN' -and $script:stops -eq 1) 'One relaunch, after closing this root''s KoLmafia, with the timeout buffered'
+ Assert-Recovery ($status.relaunch -match 'stopped after going silent' -and $status.errors.Count -eq 0) "A recovered relaunch leaves no error ($($status.errors -join '; '))"
+ Assert-Recovery (@($script:logged | Where-Object { $_ -ceq '[WARN] First attempt: KoLmafia CLI (run) silent for 20 minutes; it was stopped.' }).Count -eq 1) 'The first attempt''s timeout is reported as a warning'
+ Assert-Recovery (@($run.Final.Findings).Count -eq 0) 'The completed relaunch has no findings of its own'
+ # The same hang with a relaunch that does not complete: the first attempt's findings are errors.
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0
+ $script:outcomes = @{ run = 'hang'; relaunch = 'incomplete' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ Assert-Recovery (@($run.All).Count -eq 2 -and ($status.errors -join "`n") -match 'First attempt|silent for 20 minutes') 'An unrecovered relaunch keeps the first attempt''s findings as errors'
+ # No relaunch: one attempt, kept once.
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0
+ $script:outcomes = @{ run = 'complete' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ Assert-Recovery (@($run.All).Count -eq 1 -and $script:stops -eq 0 -and -not $status.relaunch) 'A completed day is one attempt, no relaunch'
+} finally { Remove-Item -Recurse -Force $fxDir -ErrorAction SilentlyContinue }
+
 # --- the runner's wiring (structure only) -------------------------------------------------
 $runnerPath = Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1'
 $tokens = $null; $errors = $null
