@@ -2896,8 +2896,11 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		string status = smmDCLPotionTestStatusFor(elem);
 		boolean resumed = status.starts_with("started");
 		if (status != "" && !resumed) continue;
-		int [int] progress = smmDCSPotionProgressFrom(status); // a resumed test keeps its counts
+		int [int] statusProg = smmDCSPotionProgressFrom(status); // a resumed test keeps its counts
 		SmmDCSPotionTry [string] triedBefore = smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey), epoch, elem);
+		int [int] triedProg = smmDCSPotionProgressFromTried(triedBefore);
+		int [int] progress;
+		for (int pi = 0; pi < 3; pi++) progress[pi] = max(statusProg[pi], triedProg[pi]);
 		string [int] rawDue;
 		float [string] dueValue;
 		SmmDCLMapRow [string] dueRows = smmDCLMapRows();
@@ -3033,20 +3036,15 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 	return true;
 }
 
-// Remaining Museum gap per element after counting executable piles and veins,
-// so solve-time room values include any unfilled Museum premium without
-// double-counting copies that piles or veins already supply.
-int [string] smmDCLRoomMuseumNeedNow() {
+// Remaining Museum gap per element after counting eligible piles and veins
+// (>= minFloor and valued), so solve-time room values include any unfilled
+// Museum premium without double-counting copies that eligible actions supply.
+int [string] smmDCLRoomMuseumNeedFrom(SmmDCLPile [int] piles, string [int] veinElems, float [int] veinVals, int [string] initialNeed, float minFloor) {
 	int [string] rem;
-	if (!smmDCLSplitOn()) return rem;
-	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
-		int need = smmDCLMuseumNeedNow(elem);
-		if (need > 0) rem[elem] = need;
-	}
-	if (count(rem) == 0 || !smmDCLHasLiveMap()) return rem;
-	float minFloor = smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue"));
+	foreach elem, need in initialNeed if (need > 0) rem[elem] = need;
+	if (count(rem) == 0) return rem;
 	boolean giant = false;
-	foreach i, p in smmDCLExecutablePiles() {
+	foreach i, p in piles {
 		if (!(rem contains p.element) || p.value < minFloor) continue;
 		if (p.giant) {
 			if (giant) continue;
@@ -3054,24 +3052,107 @@ int [string] smmDCLRoomMuseumNeedNow() {
 		}
 		rem[p.element] = max(0, rem[p.element] - ceil(p.gems));
 	}
-	SmmDCLMapRow [string] rows = smmDCLMapRows();
-	foreach i, pos in smmDCLExecutableVeins() {
-		if (!(rows contains pos)) continue;
-		string e = rows[pos].element.to_lower_case();
-		if (rem contains e) rem[e] = max(0, rem[e] - kSmmDCSVeinGems.to_int());
+	foreach i, e in veinElems {
+		if (e == "" || !(rem contains e)) continue;
+		float v = (veinVals contains i) ? veinVals[i] : -1.0;
+		if (v < 0.0 || v < minFloor) continue;
+		rem[e] = max(0, rem[e] - kSmmDCSVeinGems.to_int());
 	}
 	return rem;
 }
 
-// The best room of each place word worth at least stopFloor now, with the
-// fights its daily cap still allows (filled into roomVals/roomCaps).
+int [string] smmDCLRoomMuseumNeedNow() {
+	int [string] initNeed;
+	if (!smmDCLSplitOn()) return initNeed;
+	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] {
+		int need = smmDCLMuseumNeedNow(elem);
+		if (need > 0) initNeed[elem] = need;
+	}
+	if (count(initNeed) == 0 || !smmDCLHasLiveMap()) return initNeed;
+	float minFloor = smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue"));
+	SmmDCLPile [int] piles = smmDCLExecutablePiles();
+	string [int] liveVeins = smmDCLExecutableVeins();
+	float [int] veinVals = smmDCLVeinValuesNow(liveVeins, piles, false);
+	SmmDCLMapRow [string] rows = smmDCLMapRows();
+	string [int] veinElems;
+	foreach i, pos in liveVeins veinElems[i] = (rows contains pos) ? rows[pos].element.to_lower_case() : "";
+	return smmDCLRoomMuseumNeedFrom(piles, veinElems, veinVals, initNeed, minFloor);
+}
+
+// Greedily allocates room fights by marginal value (including remaining Museum
+// replacement premiums) across shared place caps without double-counting
+// missing Museum copies.
+record SmmDCLRoomCand {
+	string place;
+	string element;
+	float baseVal;
+	float gm;
+	float ask;
+	float repl;
+};
+void smmDCLAllocateRoomFightsFrom(SmmDCLRoomCand [int] cands, int [string] placeRemIn, int [string] elemNeedIn,
+		boolean splitOn, float stopFloor, float [int] roomVals, int [int] roomCaps) {
+	int [string] placeRem;
+	foreach p, n in placeRemIn if (n > 0) placeRem[p] = n;
+	int [string] remNeed;
+	foreach e, n in elemNeedIn if (n > 0) remNeed[e] = n;
+	int rIdx = count(roomVals);
+	while (true) {
+		int bestIdx = -1;
+		float bestVal = -1000000000000.0;
+		int bestTake = 0;
+		int bestGemUse = 0;
+		foreach i, c in cands {
+			int rem = (placeRem contains c.place) ? placeRem[c.place] : 0;
+			if (rem <= 0) continue;
+			int need = (splitOn && (remNeed contains c.element)) ? remNeed[c.element] : 0;
+			float v = c.baseVal;
+			int take = rem;
+			int gemUse = 0;
+			if (splitOn && need > 0 && c.gm > 0.0 && c.repl > c.ask) {
+				int fullFights = floor(need / c.gm);
+				if (fullFights > 0) {
+					v = c.baseVal + c.gm * (c.repl - c.ask);
+					take = min(rem, fullFights);
+					gemUse = ceil(take * c.gm);
+				} else {
+					float extra = smmDCSGemBatchValueFrom(c.gm, need, c.repl, c.ask) - c.gm * c.ask;
+					v = c.baseVal + max(0.0, extra);
+					take = 1;
+					gemUse = need;
+				}
+			}
+			if (v < stopFloor) continue;
+			if (bestIdx < 0 || v > bestVal + 0.0001) {
+				bestIdx = i;
+				bestVal = v;
+				bestTake = take;
+				bestGemUse = gemUse;
+			}
+		}
+		if (bestIdx < 0 || bestTake <= 0) break;
+		SmmDCLRoomCand chosen = cands[bestIdx];
+		roomVals[rIdx] = bestVal;
+		roomCaps[rIdx] = bestTake;
+		rIdx += 1;
+		placeRem[chosen.place] = max(0, placeRem[chosen.place] - bestTake);
+		if (bestGemUse > 0 && (remNeed contains chosen.element))
+			remNeed[chosen.element] = max(0, remNeed[chosen.element] - bestGemUse);
+	}
+}
+
+// The best room fights worth at least stopFloor now, with the fights each
+// place's daily cap still allows (filled into roomVals/roomCaps), ranked by
+// marginal Museum-aware value before committing shared place caps or copies.
 void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFloor) {
 	smmDCLPool();
 	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
+	boolean splitOn = smmDCLSplitOn();
 	int [string] remNeed = smmDCLRoomMuseumNeedNow();
-	SmmDCLRoom [string] bestRoomByPlace;
-	float [string] bestBaseByPlace;
-	int [string] remByPlace;
+	SmmDCLRoomCand [int] cands;
+	int [string] placeRem;
+	float [string] askCache;
+	float [string] replCache;
 	foreach i, room in rooms {
 		if (!smmDCLElementOk(room.element)) continue;
 		string place = smmDCLPlaceKey(smmDCLPlace(room.name));
@@ -3079,54 +3160,21 @@ void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFlo
 		if (room.element != "physical" && smmDCLNoHot) continue;
 		int rem = max(0, smmDCLRoomCapOf(room) - smmDGet("_smm.daily.crimboFights." + place).to_int());
 		if (rem <= 0) continue;
-		float baseVal = smmDCLSplitOn() ? smmDCLValueOf(room, smmDCLGemAskNow(room.element, false)) : smmDCLValueOf(room);
-		if (!(bestBaseByPlace contains place) || baseVal > bestBaseByPlace[place]) {
-			bestBaseByPlace[place] = baseVal;
-			bestRoomByPlace[place] = room;
-			remByPlace[place] = rem;
-		}
-	}
-	int rIdx = count(roomVals);
-	foreach place, room in bestRoomByPlace {
-		int rem = remByPlace[place];
-		float baseVal = bestBaseByPlace[place];
-		int need = (remNeed contains room.element) ? remNeed[room.element] : 0;
-		float gm = smmDCLGemMonsters(room.name);
-		if (smmDCLSplitOn() && need > 0 && gm > 0.0) {
-			float ask = smmDCLGemAskNow(room.element, false);
-			float repl = smmDCLGemReplacementNow(room.element, false);
-			if (repl > ask) {
-				int premFights = min(rem, floor(need / gm));
-				if (premFights > 0) {
-					float premVal = smmDCLValueOf(room, repl);
-					if (premVal >= stopFloor) {
-						roomVals[rIdx] = premVal;
-						roomCaps[rIdx] = premFights;
-						rIdx += 1;
-					}
-					rem -= premFights;
-					need = max(0, need - floor(premFights * gm));
-				}
-				if (rem > 0 && need > 0) {
-					float partialGemPrice = smmDCSGemBatchValueFrom(gm, need, repl, ask) / gm;
-					float partialVal = smmDCLValueOf(room, partialGemPrice);
-					if (partialVal >= stopFloor) {
-						roomVals[rIdx] = partialVal;
-						roomCaps[rIdx] = 1;
-						rIdx += 1;
-					}
-					rem -= 1;
-					need = 0;
-				}
-				remNeed[room.element] = need;
+		placeRem[place] = rem;
+		float ask = 0.0;
+		float repl = 0.0;
+		if (splitOn) {
+			if (!(askCache contains room.element)) askCache[room.element] = smmDCLGemAskNow(room.element, false);
+			ask = askCache[room.element];
+			if ((remNeed contains room.element) && remNeed[room.element] > 0) {
+				if (!(replCache contains room.element)) replCache[room.element] = smmDCLGemReplacementNow(room.element, false);
+				repl = replCache[room.element];
 			}
 		}
-		if (rem > 0 && baseVal >= stopFloor) {
-			roomVals[rIdx] = baseVal;
-			roomCaps[rIdx] = rem;
-			rIdx += 1;
-		}
+		float baseVal = splitOn ? smmDCLValueOf(room, ask) : smmDCLValueOf(room);
+		cands[count(cands)] = new SmmDCLRoomCand(place, room.element, baseVal, smmDCLGemMonsters(room.name), ask, repl);
 	}
+	smmDCLAllocateRoomFightsFrom(cands, placeRem, remNeed, splitOn, stopFloor, roomVals, roomCaps);
 }
 
 // #392 2.5: with the turn split solved today, 5 deferred-vapor adventures are

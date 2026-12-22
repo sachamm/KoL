@@ -3961,7 +3961,7 @@ void smmDietS2SetFreshCredit(string ep, item it, int qty) {
 }
 void smmDietS2NoteSpend(string k, int paid) { if (paid <= 0) return; if (smmDietStage2TestMode) smmDietS2SetProp(k, to_string(smmDietS2Prop(k).to_int() + paid)); else smmDietNoteSpend(k, paid); }
 int smmDietS2Buy(int qty, item it, int cap) { return !smmDietStage2TestMode ? buy(qty, it, cap) : call int smmDietStage2TestBuyFn(qty, it, cap); }
-int smmDietS2StoreBuy(item it, int qty) { return (!smmDietStage2TestMode || smmDietStage2TestStoreBuyFn == "") ? smmDietStoreBuyRaw(it, qty) : call int smmDietStage2TestStoreBuyFn(it, qty); }
+int smmDietS2StoreBuy(item it, int qty) { return !smmDietStage2TestMode ? smmDietStoreBuyRaw(it, qty) : (smmDietStage2TestStoreBuyFn != "" ? call int smmDietStage2TestStoreBuyFn(it, qty) : 0); }
 
 boolean smmDietStage2AcquireStoreOne(item it, int reqQty, string epoch, SmmDietStage2Result res) {
 	int preRes = smmDietS2Reserved(it);

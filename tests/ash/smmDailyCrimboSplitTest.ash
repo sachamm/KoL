@@ -349,6 +349,34 @@ void main() {
 	SmmDCSPotionTry [string] tried = smmDCSPotionTriedFrom(triedRaw, "e:1:1", "cold");
 	check(count(tried) == 2 && tried["3,4"].have == 51 && tried["3,4"].outcome == "unknown" && tried["5,6"].outcome == "collected",
 		"a resumed potion test knows which positions it revisited, at what resistance, with what outcome");
+	int [int] triedP = smmDCSPotionProgressFromTried(tried);
+	check(triedP[0] == 2 && triedP[1] == 1 && triedP[2] == 51,
+		"potion progress derived from persisted per-position tries recovers revisits/collected/bestHave across interruption");
+	// unpriced vein (ask = 0, no Museum replacement) is unranked (-1) and never selected even with a 120k ticket
+	string [int] zpVeins; zpVeins[0] = "hot";
+	float [string] zpAsk; zpAsk["hot"] = 0.0;
+	int [string] zpNeed; float [string] zpRepl;
+	float [int] zpVals = smmDCSVeinValuesFrom(zpVeins, zpAsk, zpNeed, zpRepl);
+	float [int] zpEmptyP; boolean [int] zpEmptyG; float [int] zpEmptyR; int [int] zpEmptyC;
+	float [int] zpRanked = smmDCSRankedFrom(zpEmptyP, zpEmptyG, zpVals, zpEmptyR, zpEmptyC, 5, 5);
+	check(zpVals[0] < 0.0 && count(zpRanked) == 0 && smmDCSTurnSplitFrom(zpRanked, 4, 4500, 40000, 120000).k == 0,
+		"an unpriced vein (0 ask, no Museum need) is unranked and never mined even with a 120k Dinsey ticket");
+	// below-floor vein does not consume Museum need that a profitable room can use; rooms allocate by marginal Museum value
+	SmmDCLPile [int] rmEmptyP;
+	string [int] rmVE; rmVE[0] = "hot";
+	float [int] rmVV; rmVV[0] = 4000.0; // below explicit floor 10000
+	int [string] rmInitNeed; rmInitNeed["hot"] = 4;
+	int [string] rmLeft = smmDCLRoomMuseumNeedFrom(rmEmptyP, rmVE, rmVV, rmInitNeed, 10000.0);
+	check(rmLeft["hot"] == 4, "below-floor vein does not deduct Museum copies from rooms");
+	SmmDCLRoomCand [int] rCands;
+	rCands[0] = new SmmDCLRoomCand("hall", "cold", 6000.0, 1.0, 500.0, 500.0);
+	rCands[1] = new SmmDCLRoomCand("hall", "hot", 5000.0, 1.0, 1000.0, 3000.0); // 7000 with Museum premium > 6000
+	int [string] rPlaceRem; rPlaceRem["hall"] = 5;
+	float [int] rAllocVals; int [int] rAllocCaps;
+	smmDCLAllocateRoomFightsFrom(rCands, rPlaceRem, rmLeft, true, 0.0, rAllocVals, rAllocCaps);
+	check(count(rAllocVals) == 2 && near(rAllocVals[0], 7000.0) && rAllocCaps[0] == 4
+		&& near(rAllocVals[1], 6000.0) && rAllocCaps[1] == 1,
+		"room allocation picks lower-base room first while its Museum premium makes it best, then switches once filled");
 	check(count(smmDCSPotionTriedFrom(triedRaw, "e:2:1", "cold")) == 0 && count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(triedRaw, "e:2:1", "cold", "1,1", 51, "x"), "e:2:1", "cold")) == 1,
 		"the revisits start over each day");
 	SmmDCSUnknownSeen [string] reSeen;

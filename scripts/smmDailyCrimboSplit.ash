@@ -167,6 +167,20 @@ string smmDCSPotionTriedAddFrom(string raw, string epoch, string elem, string po
 	return epoch + "|" + body + (body == "" ? "" : "/") + elem + "@" + pos + "@" + have + "@" + clean;
 }
 
+// The potion test's progress derived from persisted per-position tries
+// (revisits, collected, best resistance), so an interruption between saving
+// crimboPotionTried and updating crimboPotionTest never loses evidence.
+int [int] smmDCSPotionProgressFromTried(SmmDCSPotionTry [string] tried) {
+	int [int] out;
+	out[0] = 0; out[1] = 0; out[2] = 0;
+	foreach pos, t in tried {
+		out[0] += 1;
+		if (t.outcome == "collected") out[1] += 1;
+		if (t.have > out[2]) out[2] = t.have;
+	}
+	return out;
+}
+
 // The potion test's progress, kept for a resumed run: "started:r:c:b"
 // (revisits, collected, best resistance); {0,0,0} for none.
 int [int] smmDCSPotionProgressFrom(string status) {
@@ -361,6 +375,7 @@ float smmDCSGemBatchValueFrom(float gems, int museumNeed, float replacement, flo
 
 // Vein values in vein order (all veins yield the same, so order does not move
 // the Museum share): kSmmDCSVeinGems at P(e), the Museum's copies first.
+// Returns -1.0 (unranked) when the element is unknown or has no usable price.
 float [int] smmDCSVeinValuesFrom(string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement) {
 	float [int] out;
 	int [string] left;
@@ -369,6 +384,7 @@ float [int] smmDCSVeinValuesFrom(string [int] veinElems, float [string] ask, int
 		if (elem == "" || !(ask contains elem)) { out[i] = -1.0; continue; } // unknown element: unranked
 		int need = left contains elem ? left[elem] : 0;
 		float repl = replacement contains elem ? replacement[elem] : 0.0;
+		if (ask[elem] <= 0.0 && (need <= 0 || repl <= 0.0)) { out[i] = -1.0; continue; } // unpriced element: unranked
 		out[i] = smmDCSGemBatchValueFrom(kSmmDCSVeinGems, need, repl, ask[elem]);
 		left[elem] = max(0, need - kSmmDCSVeinGems.to_int());
 	}
