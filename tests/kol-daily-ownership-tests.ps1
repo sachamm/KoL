@@ -102,6 +102,25 @@ Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-tools\helper.jar') + '"') $rootA) -eq 'unrelated') 'A KoLmafia-named folder does not make a jar KoLmafia'
 Assert-Owned (-not (Test-KolDailyNeedsWorkingDirectory 'java -DuseCWDasROOT=true -jar updater.jar KoLmafia-29546.jar')) 'An unrelated jar needs no working directory'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -cp "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '" net.sourceforge.kolmafia.KoLmafia') $rootA $rootA) -eq 'unknown') 'A KoLmafia jar run without -jar is unknown'
+# The command line is split as Windows splits it (second pre-review P1).
+$split = ConvertFrom-KolDailyCommandLine '"C:\Program Files\java.exe" -DuseCWDasROOT="true" a\\"b c" "d\"e" C:\path\ "x""y" "" end'
+Assert-Owned ($split.Count -eq 8 -and $split[0] -eq 'C:\Program Files\java.exe' -and $split[1] -eq '-DuseCWDasROOT=true' -and $split[2] -eq 'a\b c' -and $split[3] -eq 'd"e' -and $split[4] -eq 'C:\path\' -and $split[5] -eq 'x"y' -and $split[6] -eq '' -and $split[7] -eq 'end') "Windows argument splitting: quotes, backslashes, empty arguments ($($split -join '|'))"
+$quotedFlag = 'java -DuseCWDasROOT="true" -jar "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '"'
+Assert-Owned ((Get-KolDailyProcessDisposition $quotedFlag $rootA $rootB) -eq 'foreign') 'A quoted -DuseCWDasROOT="true" still places the session by its working directory'
+Assert-Owned ((Get-KolDailyProcessDisposition $quotedFlag $rootA '') -eq 'unknown' -and (Test-KolDailyNeedsWorkingDirectory $quotedFlag)) 'and needs that directory'
+$wholeQuoted = 'java "-DuseCWDasROOT=true" -jar "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '"'
+Assert-Owned ((Get-KolDailyProcessDisposition $wholeQuoted $rootA $rootB) -eq 'foreign') 'A fully quoted flag counts too'
+$flagAfterJar = 'java -jar "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '" -DuseCWDasROOT=true "-Dcodex.kol.root=' + $rootB + '"'
+Assert-Owned ((Get-KolDailyProcessDisposition $flagAfterJar $rootA $rootB) -eq 'owned' -and -not (Test-KolDailyNeedsWorkingDirectory $flagAfterJar)) 'A -D after the jar is the program''s argument, not a JVM property'
+Assert-Owned ((Get-KolDailyProcessDisposition 'java -DuseCWDasROOT=TRUE -jar KoLmafia.jar' $rootA $rootB) -eq 'foreign') 'The flag''s value ignores case, as Boolean.parseBoolean does'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -DUSECWDASROOT=true -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA $rootB) -eq 'owned') 'The property name is case-sensitive, as in Java'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -cp lib -DuseCWDasROOT=true -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA $rootB) -eq 'foreign') 'An option''s separate value is skipped, the options after it still read'
+Assert-Owned ((Get-KolDailyProcessDisposition 'java @kolmafia.args -jar KoLmafia.jar' $rootA $rootA) -eq 'unknown') 'An argument file hides options: unknown'
+# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
+$spacedJar = 'javaw -DuseCWDasROOT=true -jar "KoLmafia-29546 (1).jar"'
+Assert-Owned ((Get-KolDailyProcessDisposition $spacedJar $rootA $rootA) -eq 'owned' -and (Get-KolDailyProcessDisposition $spacedJar $rootA $rootB) -eq 'foreign') 'A duplicate-download jar name is placed like any KoLmafia jar'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-29546 (1).jar') + '"') $rootA) -eq 'owned') 'An absolute jar name with spaces in this root is owned'
+Assert-Owned ((Get-KolDailyProcessLabel 'javaw.exe' 7 $spacedJar) -eq 'pid 7 javaw.exe KoLmafia-29546 (1).jar') 'The label names a jar with spaces by its file name only'
 # Network paths are refused before any lookup (pre-review P2).
 Assert-Owned (Test-KolDailyNetworkPath '\\server\share\mafia') 'A UNC path is a network path'
 Assert-Owned (Test-KolDailyNetworkPath '\\?\UNC\server\share') 'A long UNC path is a network path'
@@ -128,19 +147,21 @@ Assert-Owned ((& $realProcessCwd 2147483640) -eq '') 'A missing process gives no
 $script:fakeProcesses=@([pscustomobject]@{ProcessId=9101;Name='java.exe';CommandLine=$foreignCommand},
  [pscustomobject]@{ProcessId=9102;Name='javaw.exe';CommandLine=$guiCommand},
  [pscustomobject]@{ProcessId=9104;Name='javaw.exe';CommandLine=$guiCommand},
- [pscustomobject]@{ProcessId=9103;Name='java.exe';CommandLine=$headlessTest})
-$script:fakeCwd=@{9102=$rootA; 9104=$rootB; 9103=$rootB}
+ [pscustomobject]@{ProcessId=9103;Name='java.exe';CommandLine=$headlessTest},
+ [pscustomobject]@{ProcessId=9105;Name='javaw.exe';CommandLine=$spacedJar},
+ [pscustomobject]@{ProcessId=9106;Name='java.exe';CommandLine=$quotedFlag})
+$script:fakeCwd=@{9102=$rootA; 9104=$rootB; 9103=$rootB; 9105=$rootA; 9106=$rootB}
 function Get-KolDailyProcessWorkingDirectory { param([int] $ProcessId) if ($script:fakeCwd.ContainsKey($ProcessId)) { $script:fakeCwd[$ProcessId] } else { '' } }
 $script:lookedUp=@(); $script:stopped=@(); $script:logged=@()
 function Write-Log { param($msg,$level) $script:logged += $msg }
 Stop-Mafia
-Assert-Owned ($script:lookedUp.Count -eq 1 -and $script:lookedUp[0] -eq 9102) 'Stop-Mafia closes this root''s GUI only, not the same GUI in another root or other roots'' runs'
+Assert-Owned (($script:lookedUp | Sort-Object) -join ',' -eq '9102,9105') "Stop-Mafia closes this root's GUI and its duplicate-download jar only, not the same GUI in another root, other roots' runs or another worktree's session on this root's jar ($($script:lookedUp -join ','))"
 Assert-Owned (-not ($script:logged -match 'useCWDasROOT|temurin')) 'Stop-Mafia never logs a command line'
-$script:fakeCwd=@{9102=$rootA; 9103=$rootB}
+$script:fakeCwd=@{9102=$rootA; 9103=$rootB; 9105=$rootA; 9106=$rootB}
 $script:lookedUp=@(); $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'A GUI whose working directory cannot be read stops the run and closes nothing'
-$script:fakeCwd=@{9102=$rootA; 9104=$rootB; 9103=$rootB}
+$script:fakeCwd=@{9102=$rootA; 9104=$rootB; 9103=$rootB; 9105=$rootA; 9106=$rootB}
 $NoLogin = $true; $script:lookedUp=@(); $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'NoLogin refuses to start beside this root''s GUI and closes nothing'

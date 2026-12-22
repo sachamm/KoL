@@ -58,26 +58,77 @@ function Exit-KolDailyOwnership($Lease) {
 # - Otherwise the tag, then an absolute jar's folder, then a relative jar placed
 #   by the working directory (Sacha's GUI: `javaw -DuseCWDasROOT=true -jar
 #   "KoLmafia-NNNNN.jar"`). Pass the working directory as -WorkingDirectory.
-# Only a process whose -jar target is itself a KoLmafia jar counts:
-# `java -jar updater.jar KoLmafia-29546.jar` is unrelated. A KoLmafia jar run
-# some other way (-cp) is unknown, and an unknown process stops the run.
-function Get-KolDailyJarArgument([string] $CommandLine) {
- if ($CommandLine -match '(?:^|\s)-jar\s+(?:"([^"]+)"|([^\s"]+))') { if ($Matches[1]) { return $Matches[1] } else { return $Matches[2] } }
- return ''
+# The command line is split as Windows splits it, and only the JVM options
+# before the launch target count: a -D after the jar is the program's argument.
+# Only a -jar target named KoLmafia*.jar counts (`java -jar updater.jar
+# KoLmafia-29546.jar` is unrelated; `KoLmafia-29546 (1).jar` counts). A launch
+# this cannot read (an @argument file, a class or module launch) is unknown,
+# and an unknown process stops the run.
+
+# Windows argument splitting, as the C runtime and the java launcher do it:
+# 2n backslashes before a quote give n and toggle quoting, 2n+1 give n and a
+# literal quote, other backslashes are literal, "" inside quotes is a quote.
+function ConvertFrom-KolDailyCommandLine([string] $CommandLine) {
+ $splitArgs = [Collections.Generic.List[string]]::new()
+ $splitCur = [Text.StringBuilder]::new(); $splitQuoted = $false; $splitHave = $false
+ $i = 0; $n = $CommandLine.Length
+ while ($i -lt $n) {
+  $c = $CommandLine[$i]
+  if ($c -eq [char]'\') {
+   $slashes = 0
+   while ($i -lt $n -and $CommandLine[$i] -eq [char]'\') { $slashes++; $i++ }
+   if ($i -lt $n -and $CommandLine[$i] -eq [char]'"') {
+    [void]$splitCur.Append([char]'\', [int][math]::Floor($slashes / 2))
+    if ($slashes % 2 -eq 1) { [void]$splitCur.Append([char]'"'); $i++ }
+   } else { [void]$splitCur.Append([char]'\', $slashes) }
+   $splitHave = $true; continue
+  }
+  if ($c -eq [char]'"') {
+   if ($splitQuoted -and $i + 1 -lt $n -and $CommandLine[$i + 1] -eq [char]'"') { [void]$splitCur.Append([char]'"'); $i += 2; continue }
+   $splitQuoted = -not $splitQuoted; $splitHave = $true; $i++; continue
+  }
+  if (-not $splitQuoted -and ($c -eq [char]' ' -or $c -eq [char]"`t")) {
+   if ($splitHave) { $splitArgs.Add($splitCur.ToString()); [void]$splitCur.Clear(); $splitHave = $false }
+   $i++; continue
+  }
+  [void]$splitCur.Append($c); $splitHave = $true; $i++
+ }
+ if ($splitHave) { $splitArgs.Add($splitCur.ToString()) }
+ ,$splitArgs.ToArray()
+}
+
+# A java launch: Jar is the -jar target ('' when the launch is not a readable
+# -jar launch) and Properties the -D options before it (last one wins; names
+# are case-sensitive, as in Java).
+function Get-KolDailyJavaLaunch([string] $CommandLine) {
+ $launchParts = ConvertFrom-KolDailyCommandLine $CommandLine
+ $launchProps = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+ $launchValueOptions = @('-cp', '-classpath', '--class-path', '-p', '--module-path', '--upgrade-module-path', '--add-modules',
+  '--add-reads', '--add-exports', '--add-opens', '--limit-modules', '--patch-module', '--enable-native-access', '--source')
+ for ($k = 1; $k -lt $launchParts.Count; $k++) {
+  $part = $launchParts[$k]
+  if ($part -ceq '-jar') {
+   if ($k + 1 -lt $launchParts.Count) { return [pscustomobject]@{ Jar = $launchParts[$k + 1]; Properties = $launchProps } }
+   break
+  }
+  # An argument file hides options; a class or module launch has no -jar target.
+  if ($part.StartsWith('@') -or $part -ceq '-m' -or $part -ceq '--module' -or -not $part.StartsWith('-')) { break }
+  if ($launchValueOptions -ccontains $part) { $k++; continue }
+  if ($part.StartsWith('-D')) {
+   $eq = $part.IndexOf('=')
+   if ($eq -gt 2) { $launchProps[$part.Substring(2, $eq - 2)] = $part.Substring($eq + 1) } else { $launchProps[$part.Substring(2)] = '' }
+  }
+ }
+ [pscustomobject]@{ Jar = ''; Properties = $launchProps }
 }
 function Test-KolDailyKolmafiaJar([string] $Jar) {
  $jarParts = @($Jar -split '[\\/]' | Where-Object { $_ })
- $jarParts.Count -gt 0 -and $jarParts[-1] -match '(?i)^KoLmafia[^\s"]*\.jar$'
+ $jarParts.Count -gt 0 -and $jarParts[-1] -match '(?i)^KoLmafia[^"]*\.jar$'
 }
-# Java keeps the last -D of a name; the name is case-sensitive, the value is not.
-function Test-KolDailyCwdRootFlag([string] $CommandLine) {
- $flagFound = [regex]::Matches($CommandLine, '(?:^|\s)"?-DuseCWDasROOT=([^\s"]*)"?(?=\s|$)')
- $flagFound.Count -gt 0 -and $flagFound[$flagFound.Count - 1].Groups[1].Value -ieq 'true'
-}
-function Get-KolDailyRootTag([string] $CommandLine) {
- $dailyTagPatterns = @('(?:^|\s)"-Dcodex\.kol\.root=([^"]+)"', '(?:^|\s)-Dcodex\.kol\.root="([^"]+)"', '(?:^|\s)-Dcodex\.kol\.root=([^\s"]+)')
- foreach ($dailyPattern in $dailyTagPatterns) { if ($CommandLine -match $dailyPattern) { return $Matches[1] } }
- return ''
+function Get-KolDailyLaunchProperty($Launch, [string] $Name) {
+ $propValue = $null
+ if ($Launch.Properties.TryGetValue($Name, [ref]$propValue)) { return $propValue }
+ return $null
 }
 # Compared with every junction resolved: C:\Users\sacha\Projects is D:\Projects.
 # Network paths are refused before any lookup (Resolve-KolDailyCanonicalPath throws).
@@ -87,15 +138,16 @@ function Test-KolDailySameRoot([string] $A, [string] $B) {
  [StringComparer]::OrdinalIgnoreCase.Equals($sameA, $sameB)
 }
 function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRoot, [string] $WorkingDirectory = '') {
- if ($CommandLine -notmatch '(?i)KoLmafia[^\s"/\\]*\.jar') { return 'unrelated' }
- $dailyJar = Get-KolDailyJarArgument $CommandLine
- if (-not $dailyJar) { return 'unknown' }
+ if ($CommandLine -notmatch '(?i)KoLmafia') { return 'unrelated' }
+ try { $launch = Get-KolDailyJavaLaunch $CommandLine } catch { return 'unknown' }
+ if (-not $launch.Jar) { return 'unknown' }
+ $dailyJar = $launch.Jar
  if (-not (Test-KolDailyKolmafiaJar $dailyJar)) { return 'unrelated' }
- $dailyTag = Get-KolDailyRootTag $CommandLine
+ $dailyTag = [string](Get-KolDailyLaunchProperty $launch 'codex.kol.root')
  $dailyCwd = if ($WorkingDirectory -and [IO.Path]::IsPathRooted($WorkingDirectory)) { $WorkingDirectory } else { '' }
  try {
   $dailyPath = ''
-  if (Test-KolDailyCwdRootFlag $CommandLine) {
+  if ((Get-KolDailyLaunchProperty $launch 'useCWDasROOT') -ieq 'true') {
    if ($dailyCwd -and $dailyTag -and -not (Test-KolDailySameRoot $dailyCwd $dailyTag)) { return 'unknown' }
    $dailyPath = if ($dailyCwd) { $dailyCwd } else { $dailyTag }
   } elseif ($dailyTag) { $dailyPath = $dailyTag }
@@ -109,13 +161,12 @@ function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRo
 
 # Whether the root of a process depends on its working directory.
 function Test-KolDailyNeedsWorkingDirectory([string] $CommandLine) {
- if ($CommandLine -notmatch '(?i)KoLmafia[^\s"/\\]*\.jar') { return $false }
- $needsJar = Get-KolDailyJarArgument $CommandLine
- if (-not $needsJar -or -not (Test-KolDailyKolmafiaJar $needsJar)) { return $false }
- if (Test-KolDailyCwdRootFlag $CommandLine) { return $true }
- -not (Get-KolDailyRootTag $CommandLine) -and -not [IO.Path]::IsPathRooted($needsJar)
+ if ($CommandLine -notmatch '(?i)KoLmafia') { return $false }
+ try { $needsLaunch = Get-KolDailyJavaLaunch $CommandLine } catch { return $false }
+ if (-not $needsLaunch.Jar -or -not (Test-KolDailyKolmafiaJar $needsLaunch.Jar)) { return $false }
+ if ((Get-KolDailyLaunchProperty $needsLaunch 'useCWDasROOT') -ieq 'true') { return $true }
+ -not (Get-KolDailyLaunchProperty $needsLaunch 'codex.kol.root') -and -not [IO.Path]::IsPathRooted($needsLaunch.Jar)
 }
-
 # A process's current directory, read from its PEB (query and read rights only;
 # nothing is written). '' when it cannot be read: a different bitness, access
 # denied, or the process gone. The caller then treats the process as unknown.
@@ -166,6 +217,8 @@ public static class KolDailyProcessCwd {
 
 # What a log may say about a process: never its full command line.
 function Get-KolDailyProcessLabel([string] $Name, [int] $ProcessId, [string] $CommandLine) {
- $labelJar = [regex]::Match([string]$CommandLine, '(?i)KoLmafia[^\s"/\\]*\.jar').Value
+ $labelJar = ''
+ try { $labelLaunch = Get-KolDailyJavaLaunch ([string]$CommandLine); if (Test-KolDailyKolmafiaJar $labelLaunch.Jar) { $labelJar = @($labelLaunch.Jar -split '[\\/]' | Where-Object { $_ })[-1] } } catch { }
+ if (-not $labelJar) { $labelJar = [regex]::Match([string]$CommandLine, '(?i)KoLmafia[^\s"/\\]*\.jar').Value }
  "pid $ProcessId $Name $(if ($labelJar) { $labelJar } else { 'no KoLmafia jar' })"
 }

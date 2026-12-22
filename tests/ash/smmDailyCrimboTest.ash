@@ -67,16 +67,20 @@ void testProtectedIntegrated() {
 			check(smmDLeaveTurnsNow() == 39, "integrated: a spent completion budget is no longer protected (cache follows completion turns)");
 			smmDSet("_smm.daily.museumTurnsUsed", "95");
 			check(smmDLeaveTurnsNow() == 5 + 20 + 10, "integrated: the Museum share is capped by museumTurns left");
+			// Readiness changes are picked up at the next turn, with no manual reset.
 			fxFishReady = false;
-			smmDTProtectedCache = -1;
-			check(smmDLeaveTurnsNow() == 15, "integrated: a grind that is not ready protects nothing");
+			check(smmDLeaveTurnsNow() == 35, "integrated: within a turn the reserve is reused");
+			smmDTTestTurn += 1;
+			check(smmDLeaveTurnsNow() == 15, "integrated: a grind that stops being ready protects nothing from the next turn");
 			fxFishReady = true;
+			smmDTTestTurn += 1;
+			check(smmDLeaveTurnsNow() == 35, "integrated: a grind that becomes ready is protected from the next turn");
 			smmDSet("smm.daily.task.fx.fishing", "off");
-			smmDTProtectedCache = -1;
+			smmDTTestTurn += 1;
 			check(smmDLeaveTurnsNow() == 15, "integrated: a grind switched off protects nothing");
 			smmDSet("smm.daily.task.fx.fishing", "");
 			smmDSet("smm.daily.crimboFirst", "false");
-			smmDTProtectedCache = -1;
+			smmDTTestTurn += 1;
 			check(!smmDTCrimboOrderDay() && smmDTDeferredAfter("fx.fishing") == "" && smmDLeaveTurnsNow() == 10,
 				"integrated: without crimboFirst no task moves and the labyrinth leaves garboLeaveTurns");
 		}
@@ -86,6 +90,7 @@ void testProtectedIntegrated() {
 		foreach k, v in savedTasks smmDTasks[k] = v;
 		foreach k, v in savedIndex smmDTaskIndex[k] = v;
 		smmDTProtectedCache = -1;
+		smmDTTestTurn = 0;
 		smmDTTestLabyrinthKnown = false;
 		clear(smmDTestProps);
 	}
