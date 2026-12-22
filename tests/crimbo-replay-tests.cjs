@@ -6,8 +6,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const r = require('../tools/crimbo-replay.cjs');
+
+function withCli(fn) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
+    const lines = [];
+    const write = process.stdout.write;
+    const err = process.stderr.write;
+    process.stdout.write = s => { lines.push(String(s)); return true; };
+    process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
+    try { return fn(tmp, lines); }
+    finally { process.stdout.write = write; process.stderr.write = err; fs.rmSync(tmp, { recursive: true, force: true }); }
+}
 
 const DIR = path.join(__dirname, 'fixtures', 'crimbo-replay');
 const read = name => fs.readFileSync(path.join(DIR, name), 'utf8');
@@ -223,41 +235,26 @@ test('the CLI prints the join and the optimum', () => {
     assert.match(out, /^20261220\t447\t\d+\t\d+\t0\.\d+\t(true|false)\t\d+\t\d+$/m, 'the optimum row');
 });
 
-test('the CLI reads named telemetry columns and refuses missing prices', () => {
-    const os = require('node:os');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
-    try {
-        const turnsFile = path.join(tmp, 'turns.txt');
-        fs.writeFileSync(turnsFile, [
-            '20261222:1:1|1|600,-1\tskip\t600,-1\t\thot' + '\t'.repeat(9) + 'trial' + '\t'.repeat(5) + 'resistance_short\t51',
-            '20261222:1:1|2|1,-1\tpile\t1,-1\t\thot\t\tHell ruby:50' + '\t'.repeat(11) + '\tcollected\t0',
-        ].join('\n') + '\n');
-        const rows = r.parseTurns(fs.readFileSync(turnsFile, 'utf8'), ['outcome', 'need']);
-        assert.equal(rows[0].outcome, 'resistance_short');
-        assert.equal(rows[0].need, '51');
-        const pricesFile = path.join(tmp, 'prices.txt');
-        fs.writeFileSync(pricesFile, 'hot\t1000\n');
-        const lines = [];
-        const write = process.stdout.write;
-        const err = process.stderr.write;
-        process.stdout.write = s => { lines.push(String(s)); return true; };
-        process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
-        let rcJoin; let rcOpt; let rcMissing;
-        try {
-            rcJoin = r.main(['join', '--turns', turnsFile, '--fields', 'outcome,need']);
-            rcOpt = r.main(['optimum', '--turns', turnsFile, '--fields', 'outcome,need', '--prices', pricesFile, '--floor', '0']);
-            fs.writeFileSync(pricesFile, 'cold\t1\n');
-            rcMissing = r.main(['optimum', '--turns', turnsFile, '--fields', 'outcome,need', '--prices', pricesFile]);
-        } finally { process.stdout.write = write; process.stderr.write = err; }
-        const out = lines.join('');
-        assert.equal(rcJoin, 0);
-        assert.match(out, /collected:1,resistance_short:1/, 'the join counts the named outcome column');
-        assert.equal(rcOpt, 0);
-        assert.match(out, /^20261222\t1\t50000\t\d+\t/m);
-        assert.equal(rcMissing, 2);
-        assert.match(out, /ERR 20261222: no price for hot/);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-});
+test('the CLI reads named telemetry columns and refuses missing prices', () => withCli((tmp, lines) => {
+    const tf = path.join(tmp, 'turns.txt');
+    fs.writeFileSync(tf, [
+        '20261222:1:1|1|600,-1\tskip\t600,-1\t\thot' + '\t'.repeat(9) + 'trial' + '\t'.repeat(5) + 'resistance_short\t51',
+        '20261222:1:1|2|1,-1\tpile\t1,-1\t\thot\t\tHell ruby:50' + '\t'.repeat(11) + '\tcollected\t0',
+    ].join('\n') + '\n');
+    const rows = r.parseTurns(fs.readFileSync(tf, 'utf8'), ['outcome', 'need']);
+    assert.equal(rows[0].outcome, 'resistance_short');
+    assert.equal(rows[0].need, '51');
+    const pf = path.join(tmp, 'prices.txt');
+    fs.writeFileSync(pf, 'hot\t1000\n');
+    assert.equal(r.main(['join', '--turns', tf, '--fields', 'outcome,need']), 0);
+    assert.equal(r.main(['optimum', '--turns', tf, '--fields', 'outcome,need', '--prices', pf, '--floor', '0']), 0);
+    fs.writeFileSync(pf, 'cold\t1\n');
+    assert.equal(r.main(['optimum', '--turns', tf, '--fields', 'outcome,need', '--prices', pf]), 2);
+    const out = lines.join('');
+    assert.match(out, /collected:1,resistance_short:1/, 'the join counts the named outcome column');
+    assert.match(out, /^20261222\t1\t50000\t\d+\t/m);
+    assert.match(out, /ERR 20261222: no price for hot/);
+}));
 
 test('review round 2: full-precision P(e), one player, a positive test resets, a valid floor', () => {
     // The golden carries P(e) unrounded: 8 rubies against a floor of 5,760 sit
@@ -301,37 +298,23 @@ test('review round 2: full-precision P(e), one player, a positive test resets, a
     assert.deepEqual(r.candidatesFor(later, { hot: 1 }, null).missing, []);
 });
 
-test('the CLI refuses mixed players unless one is picked, and a bad floor', () => {
-    const os = require('node:os');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
-    try {
-        const turnsFile = path.join(tmp, 'turns.txt');
-        fs.writeFileSync(turnsFile, [
-            '20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4',
-            '20261222:1:2|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4',
-        ].join('\n') + '\n');
-        const pricesFile = path.join(tmp, 'prices.txt');
-        fs.writeFileSync(pricesFile, 'hot\t1000\n');
-        const lines = [];
-        const write = process.stdout.write;
-        const err = process.stderr.write;
-        process.stdout.write = s => { lines.push(String(s)); return true; };
-        process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
-        const rc = {};
-        try {
-            rc.mixed = r.main(['join', '--turns', turnsFile]);
-            rc.picked = r.main(['optimum', '--turns', turnsFile, '--player', '2', '--prices', pricesFile, '--floor', '100']);
-            rc.comma = r.main(['optimum', '--turns', turnsFile, '--player', '2', '--prices', pricesFile, '--floor', '5,175']);
-            rc.bare = r.main(['optimum', '--turns', turnsFile, '--player', '2', '--prices', pricesFile, '--floor']);
-        } finally { process.stdout.write = write; process.stderr.write = err; }
-        const out = lines.join('');
-        assert.deepEqual(rc, { mixed: 2, picked: 0, comma: 2, bare: 2 });
-        assert.match(out, /ERR turns from several players \(1, 2\)/);
-        assert.match(out, /^20261222\t1\t4000\t4000\t1\ttrue\t/m, 'one player: one vein, one turn');
-        assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not "5,175"/);
-        assert.match(out, /ERR --floor needs a value/);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-});
+test('the CLI refuses mixed players unless one is picked, and a bad floor', () => withCli((tmp, lines) => {
+    const tf = path.join(tmp, 'turns.txt');
+    fs.writeFileSync(tf, '20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261222:1:2|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
+    const pf = path.join(tmp, 'prices.txt');
+    fs.writeFileSync(pf, 'hot\t1000\n');
+    assert.deepEqual([
+        r.main(['join', '--turns', tf]),
+        r.main(['optimum', '--turns', tf, '--player', '2', '--prices', pf, '--floor', '100']),
+        r.main(['optimum', '--turns', tf, '--player', '2', '--prices', pf, '--floor', '5,175']),
+        r.main(['optimum', '--turns', tf, '--player', '2', '--prices', pf, '--floor']),
+    ], [2, 0, 2, 2]);
+    const out = lines.join('');
+    assert.match(out, /ERR turns from several players \(1, 2\)/);
+    assert.match(out, /^20261222\t1\t4000\t4000\t1\ttrue\t/m, 'one player: one vein, one turn');
+    assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not "5,175"/);
+    assert.match(out, /ERR --floor needs a value/);
+}));
 
 test('agent review: a spent shortfall leaves the offer, unsafe visits say nothing, failed veins are no pile skips', () => {
     const short = row('d', 'skip', '600,-1', 'hot', '', { outcome: 'resistance_short' });
@@ -376,27 +359,17 @@ test('pre-review: a missed Giant Vein, the exact 90% line, --name=value, unknown
     const day = r.optimumFor(turns, prices, { floor: 5175, map });
     assert.deepEqual(day.belowFloorByKind, { pile: 24, vein: 115 }, 'README: 139 turns under the floor');
 
-    const os = require('node:os');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
-    const lines = [];
-    const write = process.stdout.write;
-    const err = process.stderr.write;
-    try {
+    withCli((tmp, lines) => {
         const tf = path.join(tmp, 't.txt');
         fs.writeFileSync(tf, '20261221:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
         const pf = path.join(tmp, 'p.txt');
         fs.writeFileSync(pf, 'hot\t1000\n');
-        process.stdout.write = s => { lines.push(String(s)); return true; };
-        process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
-        const rc = [
+        assert.deepEqual([
             r.main(['optimum', '--turns', tf, '--prices', pf, '--floor=8000', '--day=20261222']),
             r.main(['optimum', '--turns', tf, '--prices', pf, '--flor', '8000']),
             r.main(['join', '--turns', tf, '--day', '20261221']),
             r.main(['join', '--turns', tf, '--day', 'yesterday']),
-        ];
-        process.stdout.write = write;
-        process.stderr.write = err;
-        assert.deepEqual(rc, [0, 2, 0, 2]);
+        ], [0, 2, 0, 2]);
         const out = lines.join('');
         assert.match(out, /^20261222\t1\t4000\t8000\t0\.5\tfalse\t/m, '--floor=8000 is read: 4,000 against 8,000 fails');
         assert.doesNotMatch(out, /^20261221\t1\t4000\t8000/m, '--day=20261222 leaves 21 Dec out');
@@ -404,11 +377,7 @@ test('pre-review: a missed Giant Vein, the exact 90% line, --name=value, unknown
         assert.match(out, /^20261221\t1\t/m);
         assert.doesNotMatch(out, /^20261222\t1\t0\t/m, 'join --day leaves 22 Dec out');
         assert.match(out, /ERR --day needs YYYYMMDD/);
-    } finally {
-        process.stdout.write = write;
-        process.stderr.write = err;
-        fs.rmSync(tmp, { recursive: true, force: true });
-    }
+    });
 });
 
 test('pre-review 2: chronological rows, the exact 90% line, --museum, duplicate keys, CLI file errors', () => {
@@ -429,38 +398,24 @@ test('pre-review 2: chronological rows, the exact 90% line, --museum, duplicate 
 
     assert.throws(() => r.parseTurns('20261222:1:1|1|1,-1\tvein\n20261222:1:1|1|1,-1\tvein\n'), /duplicate turns key/);
 
-    const os = require('node:os');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
-    const lines = [];
-    const write = process.stdout.write;
-    const err = process.stderr.write;
-    try {
+    withCli((tmp, lines) => {
         const tf = path.join(tmp, 't.txt');
         fs.writeFileSync(tf, '20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
         const pf = path.join(tmp, 'p.txt');
         fs.writeFileSync(pf, 'hot\t1000\n');
-        process.stdout.write = s => { lines.push(String(s)); return true; };
-        process.stderr.write = s => { lines.push('ERR ' + String(s)); return true; };
-        const rc = [
+        assert.deepEqual([
             r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '8000']),
             r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '8000', '--museum', '4000', '--day', '20261222']),
             r.main(['optimum', '--turns', tf, '--prices', path.join(tmp, 'none.txt')]),
             r.main(['join', '--turns', tf, '--map', path.join(tmp, 'none.txt')]),
             r.main(['join', '--turns', tf, '--fields']),
-        ];
-        process.stdout.write = write;
-        process.stderr.write = err;
-        assert.deepEqual(rc, [0, 0, 2, 2, 2]);
+        ], [0, 0, 2, 2, 2]);
         const out = lines.join('');
         assert.match(out, /^20261222\t1\t4000\t8000\t0\.5\tfalse\t/m, 'without the Museum value: 50%');
         assert.match(out, /^20261222\t1\t8000\t8000\t1\ttrue\t/m, 'with it: realised + Museum value passes');
         assert.match(out, /ERR ENOENT/);
         assert.match(out, /ERR --fields needs a value/);
-    } finally {
-        process.stdout.write = write;
-        process.stderr.write = err;
-        fs.rmSync(tmp, { recursive: true, force: true });
-    }
+    });
 });
 
 test('agent review 2: confirmedDead uses turnsPlayed chrono order; missed Giant Vein uses poiType or requires map', () => {
@@ -505,12 +460,7 @@ test('agent review 2: confirmedDead uses turnsPlayed chrono order; missed Giant 
     assert.equal(conflict.pass, null);
     assert.match(conflict.error, /465,-630/);
 
-    // CLI exits 2 on ambiguous resistance_short without --map or poiType.
-    const os = require('node:os');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
-    const errs = [];
-    const errW = process.stderr.write;
-    try {
+    withCli((tmp, lines) => {
         const tf = path.join(tmp, 't.txt');
         fs.writeFileSync(tf, [
             '20261220:1:1|1|550,-643\tpile\t550,-643\t\thot\t\tHell ruby:86' + '\t'.repeat(12) + 'collected',
@@ -518,15 +468,9 @@ test('agent review 2: confirmedDead uses turnsPlayed chrono order; missed Giant 
         ].join('\n') + '\n');
         const pf = path.join(tmp, 'p.txt');
         fs.writeFileSync(pf, 'hot\t1000\n');
-        process.stderr.write = s => { errs.push(String(s)); return true; };
-        const rc = r.main(['optimum', '--turns', tf, '--fields', 'outcome', '--prices', pf, '--floor', '0']);
-        process.stderr.write = errW;
-        assert.equal(rc, 2);
-        assert.match(errs.join(''), /cannot tell pile from Giant Vein without --map or poiType at 465,-630/);
-    } finally {
-        process.stderr.write = errW;
-        fs.rmSync(tmp, { recursive: true, force: true });
-    }
+        assert.equal(r.main(['optimum', '--turns', tf, '--fields', 'outcome', '--prices', pf, '--floor', '0']), 2);
+        assert.match(lines.join(''), /cannot tell pile from Giant Vein without --map or poiType at 465,-630/);
+    });
 });
 
 test('pre-review 3: vein POI conflicts, mixed-player confirmedDead, duplicate collections, historical reset, spaced items', () => {
@@ -603,12 +547,7 @@ test('pre-review 4: unmapped telemetry, empty-element missed pile, same-day test
     ], null), /duplicate collection at 1,-1/);
     assert.throws(() => r.joinDays([row('20261220', 'pile', '465,-630', 'hot', 'Hell ruby:50', { poiType: 'trial' })], map), /conflicting POI metadata at 465,-630/);
 
-    // CLI rejects unmapped telemetry (omitted or misspelled --fields) and stray positional args (-floor)
-    const os = require('node:os');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
-    const errs = [];
-    const errW = process.stderr.write;
-    try {
+    withCli((tmp, lines) => {
         const tf = path.join(tmp, 't.txt');
         fs.writeFileSync(tf, [
             '20261220:1:1|1|550,-643\tpile\t550,-643\t\thot\t\tHell ruby:86' + '\t'.repeat(12) + 'collected',
@@ -616,19 +555,40 @@ test('pre-review 4: unmapped telemetry, empty-element missed pile, same-day test
         ].join('\n') + '\n');
         const pf = path.join(tmp, 'p.txt');
         fs.writeFileSync(pf, 'hot\t1000\n');
-        process.stderr.write = s => { errs.push(String(s)); return true; };
-        const rc = [
+        assert.deepEqual([
             r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '0']),
             r.main(['optimum', '--turns', tf, '--fields', 'outcom', '--prices', pf, '--floor', '0']),
             r.main(['optimum', '--turns', tf, '--fields', 'outcome', '--prices', pf, '-floor', '8000']),
-        ];
-        process.stderr.write = errW;
-        assert.deepEqual(rc, [2, 2, 2]);
-        const msg = errs.join('');
+        ], [2, 2, 2]);
+        const msg = lines.join('');
         assert.match(msg, /appended telemetry present without --fields naming outcome/);
         assert.match(msg, /unexpected argument -floor/);
-    } finally {
-        process.stderr.write = errW;
-        fs.rmSync(tmp, { recursive: true, force: true });
-    }
+    });
+});
+
+test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead telemetry guard, mixed test order', () => {
+    const taken = row('20261220', 'pile', '550,-643', 'hot', 'Hell ruby:86');
+    const bare = row('20261220', 'skip', '465,-630', '', '', { outcome: 'resistance_short' });
+    assert.equal(r.rowClass(bare, null), 'skip');
+    const ob = r.optimumFor([taken, bare], { hot: 1000 }, { floor: 0 });
+    assert.equal(ob.pass, null);
+    assert.match(ob.error, /no element for missed pile at 465,-630/);
+    assert.match(ob.error, /465,-630/);
+
+    const extLine = '20261220:1:1|1|465,-630\tskip\t465,-630\t\thot' + '\t'.repeat(14) + 'resistance_short\t51\n';
+    assert.throws(() => r.parseTurns(extLine, ['need', 'outcome']), /invalid outcome "51"/);
+    assert.throws(() => r.parseTurns(extLine, ['outcome', 'outcome']), /duplicate name outcome/);
+    const unmapped = r.parseTurns(extLine);
+    assert.throws(() => r.joinDays(unmapped, null), /appended telemetry present/);
+    assert.throws(() => r.confirmedDead(unmapped), /appended telemetry present/);
+
+    const visits = [
+        { day: '20261220', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 12 },
+        { day: '20261221', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 10 },
+        { day: '20261222', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 10 },
+    ];
+    const tTimed = { day: '20261220', turn: 10, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: true }] };
+    const tDate = { day: '20261220', element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: true }] };
+    assert.equal(r.confirmedDead(visits, [tTimed, tDate]).size, 0);
+    assert.equal(r.confirmedDead(visits, [tDate, tTimed]).size, 0);
 });

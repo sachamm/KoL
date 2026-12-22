@@ -53,9 +53,13 @@ function parseItems(text) {
 // in order; fields appended later (lane B telemetry) are kept in `extra`, and
 // by name when extraNames (the CLI's --fields) names them.
 const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap']);
+const PILE_OUTCOMES = new Set(['collected', 'resistance_short', 'confirmed_spent', 'unsafe', 'unknown']);
 function parseTurns(text, extraNames = []) {
+    const seenNames = new Set();
     for (const name of extraNames) {
         if (RESERVED.has(name) || TURN_FIELDS.includes(name)) throw new Error('--fields cannot name ' + name + ': the row already has it');
+        if (seenNames.has(name)) throw new Error('--fields has duplicate name ' + name);
+        seenNames.add(name);
     }
     const rows = [];
     const seen = new Set();
@@ -72,6 +76,9 @@ function parseTurns(text, extraNames = []) {
         TURN_FIELDS.forEach((name, i) => { row[name] = f[i + 1] === undefined ? '' : f[i + 1]; });
         row.extra = f.slice(TURN_FIELDS.length + 1);
         extraNames.forEach((name, i) => { if (row.extra[i] !== undefined) row[name] = row.extra[i]; });
+        if (row.outcome !== undefined && row.outcome !== '' && !PILE_OUTCOMES.has(row.outcome)) {
+            throw new Error('invalid outcome ' + JSON.stringify(row.outcome) + ' at ' + key);
+        }
         row.hasUnmappedTelemetry = row.outcome === undefined && row.extra.some(v => v.trim() !== '');
         if (!row.pos) row.pos = parts.slice(2).join('|'); // the key carries the position too
         row.itemMap = parseItems(row.items);
@@ -174,9 +181,10 @@ function rowClass(row, map) {
     if (row.kind === 'vein') return 'vein';
     if (row.kind === 'skip') {
         // smmDCLMine writes a failed vein visit as a skip with no element;
-        // explicit pile/Giant Vein evidence or POI conflicts take precedence.
+        // explicit pile/Giant Vein evidence, pile outcomes or POI conflicts take precedence.
         const pk = poiKindOf(row, map);
-        if (!poiConflict(row, map) && (pk === 'vein' || (!pk && !row.element))) return 'veinskip';
+        const hasPileOutcome = PILE_OUTCOMES.has(row.outcome);
+        if (!poiConflict(row, map) && (pk === 'vein' || (!pk && !hasPileOutcome && !row.element))) return 'veinskip';
         return 'skip';
     }
     if (row.kind === 'pile') {
@@ -189,7 +197,10 @@ function rowClass(row, map) {
 // The pile outcome class of a row: lane B's telemetry field when present,
 // else collected for a pile and unknown for a skip (the cause is not logged).
 function outcomeOf(row, map) {
-    if (row.outcome) return row.outcome;
+    if (row.outcome) {
+        if (!PILE_OUTCOMES.has(row.outcome)) throw new Error('invalid outcome ' + JSON.stringify(row.outcome));
+        return row.outcome;
+    }
     const c = rowClass(row, map);
     if (c === 'pile' || c === 'giant') return 'collected';
     if (c === 'skip') return 'unknown';
@@ -226,9 +237,13 @@ function turnOrderOf(row) {
     return null;
 }
 
+function checkTelemetry(rows) {
+    if (rows.some(r => r.hasUnmappedTelemetry)) throw new Error('appended telemetry present without --fields naming outcome');
+}
+
 // Rows in the order they happened: by date, then the turn counter (numeric,
-// so 99 comes before 100), the file's order breaking ties. A map_to_file'd
-// turns file is sorted by key as text, not by time.
+// so 99 comes before 100; date-only records sort after timed ones on the same
+// day), the file's order breaking ties.
 function chrono(rows) {
     return rows.map((row, i) => ({ row, i })).sort((a, b) => {
         const d = String(a.row.day || '').localeCompare(String(b.row.day || ''));
@@ -236,12 +251,15 @@ function chrono(rows) {
         const ta = turnOrderOf(a.row);
         const tb = turnOrderOf(b.row);
         if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+        if (ta === null && tb !== null) return 1;
+        if (ta !== null && tb === null) return -1;
         return a.i - b.i;
     }).map(x => x.row);
 }
 
 function joinDays(rows, map) {
     onePlayer(rows);
+    checkTelemetry(rows);
     rows = chrono(rows);
     const days = new Map();
     const takenByDay = new Set();
@@ -487,6 +505,7 @@ function testAfterOrAtVisit(t, v) {
 }
 function confirmedDead(visits, tests = [], changed = []) {
     onePlayer([...visits, ...tests]);
+    checkTelemetry(visits);
     const back = new Set(changed);
     const byPos = new Map();
     for (const v of visits) {
