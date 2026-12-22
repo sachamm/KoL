@@ -154,23 +154,31 @@ void smmDDecSpendDown() {
 	smmDDecLine("eligible " + smmDDecYes(smmDCLSpendDownEligible()) + "; stopAt " + stopAt + "; budget " + budget);
 }
 
+string smmDDecStorePlan(int list, int inShop, boolean managedInShop, int price, int mall) {
+	if (inShop > 0 && !managedInShop) return "nothing (unmanaged shop listing)";
+	string block = price > 0 ? smmDCPriceBlock(price, mall) : "no market price";
+	if (block != "") return "nothing (" + block + ")";
+	return list + " at " + smmMarketAsk(price, mall);
+}
+
 void smmDDecStore() {
 	smmDDecHead("Store (crimbo.store, gems only): what it would list now");
 	if (smmDCItem("Hell ruby") == $item[none]) { smmDDecLine("this KoLmafia does not know the Crimbo 2026 items"); return; }
 	smmDDecLine("crimbo.store ready: " + smmDDecOr(smmDCStoreReady(), "yes") + "; gem reserve " + smmDCGemReserve());
+	boolean [string] managedShop = smmDCManagedShopSet();
 	foreach name in $strings[Hell diamond, Hell ruby, Hell sapphire, Hell emerald, Hell hematite, Hell amethyst] {
 		item it = smmDCItem(name);
 		if (it == $item[none]) continue;
 		int inShop = shop_amount(it);
+		boolean managedInShop = inShop > 0 && (managedShop contains it.to_int().to_string());
 		int spare = smmDCSpareGemsAboveReserve(it);
 		string uncached = (smmMuseumEnabled() && is_displayable(it) && !smmMuseumGoal(it).known) ? " (Museum rank uncached)" : "";
 		int listed = smmDGet("_smm.daily.crimboListed." + it.to_int()).to_int();
 		int list = smmDCListToday(spare, smmDCCap(it, false), listed, inShop);
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		int mall = historical_price(it); // KoLmafia's cached mall price: no mall search (split review P2)
-		string block = price > 0 ? smmDCPriceBlock(price, mall) : "no market price";
 		smmDDecLine(name + ": " + item_amount(it) + " held, " + spare + " spare" + uncached + ", " + inShop + " in the shop, " + listed + " listed today"
-			+ " -> list " + list + " at " + (block == "" ? smmMarketAsk(price, mall).to_string() : "nothing (" + block + ")"));
+			+ " -> list " + smmDDecStorePlan(list, inShop, managedInShop, price, mall));
 	}
 	smmDDecLine("store pricing against P(e) and arbitrage: not built yet (lane B, #392)");
 }
@@ -220,8 +228,10 @@ void smmDDecisionsBody() {
 void smmDDecisions() {
 	string prevTier = smmPricegunSetContext("cacheonly");
 	boolean prevMuseum = smmMuseumSetCacheOnly(true);
+	boolean prevReadOnly = smmDSetReadOnly(true);
 	try { smmDDecisionsBody(); }
 	finally {
+		smmDSetReadOnly(prevReadOnly);
 		smmMuseumSetCacheOnly(prevMuseum);
 		smmPricegunSetContext(prevTier);
 	}

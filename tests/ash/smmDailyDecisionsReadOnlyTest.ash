@@ -27,6 +27,7 @@ void main() {
 	boolean museumOk = true;
 	string prevTier = smmPricegunSetContext("cacheonly");
 	boolean prevMuseum = smmMuseumSetCacheOnly(true);
+	boolean prevReadOnly = smmDSetReadOnly(true);
 	try {
 		item uncachedA = $item[seal tooth];
 		item uncachedB = $item[helmet turtle];
@@ -42,7 +43,17 @@ void main() {
 				+ " cachedA=" + (smmMuseumGoals contains uncachedA) + " cachedB=" + (smmMuseumGoals contains uncachedB)
 				+ " owned=" + costs["owned"] + " rubies=" + costs["rubies"], "red");
 		}
+		if (smmDDecStorePlan(5, 2, false, 1000, 1000) != "nothing (unmanaged shop listing)"
+				|| smmDDecStorePlan(5, 2, true, 1000, 1000) != "5 at 1000"
+				|| smmDDecStorePlan(5, 0, false, 1000, 1000) != "5 at 1000"
+				|| !smmDReadOnly
+				|| smmDailyGingerbreadShouldFetch("", smmDReadOnly, "20261222:1:123")
+				|| !smmDailyGingerbreadShouldFetch("", false, "20261222:1:123")) {
+			museumOk = false;
+			print("STORE PREVIEW / READONLY FAILED", "red");
+		}
 	} finally {
+		smmDSetReadOnly(prevReadOnly);
 		smmMuseumSetCacheOnly(prevMuseum);
 		smmPricegunSetContext(prevTier);
 	}
