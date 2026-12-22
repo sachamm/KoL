@@ -175,6 +175,32 @@ void main() {
 	check(bu2.spent == 2000 && bu2.items["how to avoid scams"] == 1 && bu2.itemCount == 1,
 		"across segments: using 3 draws the 2 bought first, then 1 of the 2 farmed, leaving 1: " + bu2.spent + "/" + bu2.items["how to avoid scams"] + "/" + bu2.itemCount);
 
+	// Pre-review: seg 1 buys 1, unfinished seg 2 uses 1 (discarded), seg 3 farms 1 and uses 1:
+	// seg 3 must draw from seg 1's bought copy so its farmed copy survives.
+	string buyThenFarmUse = " > smmDaily garbo BEGIN 20261220:231:1|garbo|63\n"
+		+ "\nbuy 1 how to avoid scams for 1,000 each from shop #1 on 20261220\nYou acquire an item: how to avoid scams\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|63\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo|64\n"
+		+ "\nuse 1 how to avoid scams\n" // unfinished: must not consume seg 1's bought copy
+		+ " > smmDaily garbo BEGIN 20261220:231:1|garbo|65\n"
+		+ "\n[6002] Barf Mountain\nEncounter: angry tourist\nYou gain 500 Meat\nYou acquire an item: how to avoid scams\n"
+		+ "\nuse 1 how to avoid scams\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|65\n";
+	SmmDCPnlGarbo bu3 = smmDCPnlGarboFrom(buyThenFarmUse, epoch)["garbo"];
+	check(bu3.spent == 1000 && bu3.items["how to avoid scams"] == 1 && bu3.itemCount == 1 && bu3.unfinished == 1,
+		"seg 3 draws from seg 1's bought copy before its own farmed copy; unfinished seg 2 is transactional: " + bu3.spent + "/" + bu3.items["how to avoid scams"] + "/" + bu3.unfinished);
+
+	// Pre-review: failed and partially fulfilled buys charge only delivered units and expire before subsequent drops.
+	string failedBuy = " > smmDaily garbo BEGIN 20261220:231:1|garbo|66\n"
+		+ "\nbuy 2 how to avoid scams for 1,000 each from shop #1 on 20261220\n" // failed: 0 delivered
+		+ "\n[6003] Barf Mountain\nEncounter: angry tourist\nYou gain 500 Meat\nYou acquire an item: how to avoid scams\n"
+		+ "\nbuy 3 bag of park garbage for 100 each from shop #1 on 20261220\nYou acquire an item: bag of park garbage\n" // partial: 1 of 3 delivered
+		+ "\n[6004] Barf Mountain\nEncounter: garbage tourist\nYou gain 500 Meat\nYou acquire an item: bag of park garbage\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|garbo|66\n";
+	SmmDCPnlGarbo fb = smmDCPnlGarboFrom(failedBuy, epoch)["garbo"];
+	check(fb.spent == 100 && fb.items["how to avoid scams"] == 1 && fb.items["bag of park garbage"] == 1 && fb.itemCount == 2,
+		"unfulfilled buys charge only delivered units and do not swallow later drops: " + fb.spent + "/" + fb.items["how to avoid scams"] + "/" + fb.items["bag of park garbage"]);
+
 	SmmDCLTurn [string] spacedLog;
 	spacedLog[epoch + "|200|-1,-2"] = turn("vein", "-1,-2", "", "Hell ruby:1, Hell diamond:2");
 	SmmDCPnlLab spacedLab = smmDCPnlLabFrom(spacedLog, epoch, pe, 5175.0);

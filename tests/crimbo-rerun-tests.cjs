@@ -320,3 +320,59 @@ test('agent review 2: RETRY checkpoints, Pass 2 after intervening turns, persona
         fs.rmSync(tmp, { recursive: true, force: true });
     }
 });
+
+test('pre-review: orphaned Crimbo records and sequence gaps fail as incomplete evidence', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-rerun-'));
+    const out = [];
+    const write = process.stdout.write;
+    const err = process.stderr.write;
+    try {
+        // Case 1: lost BEGIN for crimbo.store run 2, leaving orphaned NOTE listed + END
+        seq = 0;
+        const orphanFile = path.join(tmp, 'orphan.txt');
+        const l1 = line('crimbo.store', 'BEGIN', 100, 1000, 'on');
+        const l2 = line('crimbo.store', 'END', 100, 1000);
+        seq += 1; // dropped BEGIN at seq 3
+        const l4 = line('crimbo.store', 'NOTE', 100, 1000, 'listed 1 Hell ruby at 1000');
+        const l5 = line('crimbo.store', 'END', 100, 1000);
+        fs.writeFileSync(orphanFile, [l1, l2, l4, l5].join('\n') + '\n');
+
+        // Case 2: missing action line (seq gap) between a judged rerun's BEGIN and END
+        seq = 0;
+        const gapFile = path.join(tmp, 'gap.txt');
+        const g1 = line('crimbo.shop.close', 'BEGIN', 100, 1000, 'on');
+        const g2 = line('crimbo.shop.close', 'END', 100, 1000);
+        const g3 = line('crimbo.shop.close', 'BEGIN', 100, 1000, 'on');
+        seq += 1; // dropped NOTE at seq 4
+        const g5 = line('crimbo.shop.close', 'END', 100, 1000);
+        fs.writeFileSync(gapFile, [g1, g2, g3, g5].join('\n') + '\n');
+
+        // Case 3: legitimate deferred rubies retry NOTE logged inside crimbo.labyrinth is not orphaned
+        seq = 0;
+        const deferredFile = path.join(tmp, 'deferred.txt');
+        fs.writeFileSync(deferredFile, [
+            line('crimbo.vapor', 'BEGIN', 100, 1000, 'on'),
+            line('crimbo.vapor', 'END', 100, 1000),
+            line('crimbo.labyrinth', 'BEGIN', 100, 1000, 'on'),
+            line('crimbo.vapor', 'NOTE', 120, 1000, 'deferred rubies retry used chicken vapor: +5 adventures'),
+            line('crimbo.labyrinth', 'END', 150, 1000),
+        ].join('\n') + '\n');
+
+        process.stdout.write = s => { out.push(String(s)); return true; };
+        process.stderr.write = s => { out.push('ERR ' + String(s)); return true; };
+        const rc = [c.main([orphanFile]), c.main([gapFile]), c.main([deferredFile])];
+        process.stdout.write = write;
+        process.stderr.write = err;
+        assert.deepEqual(rc, [1, 1, 0]);
+        const text = out.join('');
+        assert.match(text, /missing journal seq 3 before seq 4/);
+        assert.match(text, /orphaned NOTE with no open BEGIN: listed 1 Hell ruby at 1000/);
+        assert.match(text, /orphaned END with no open BEGIN/);
+        assert.match(text, /missing journal seq 4 before seq 5/);
+        assert.doesNotMatch(text, /ok: the reruns spent, listed and crafted nothing/);
+    } finally {
+        process.stdout.write = write;
+        process.stderr.write = err;
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});

@@ -40,12 +40,14 @@ record SmmDCPnlGarbo {
 	int turns;            // encounter turns
 	int barfTurns;
 	int barfMeat;
-	int spent;            // Meat on "buy" lines inside the segment
+	int spent;            // Meat on confirmed "buy" deliveries inside the segment
 	int [string] items;   // acquired, purchases excluded
 	int itemCount;
 	int unfinished;       // segments with no END (interrupted): left out whole
 	int [string] boughtOnHand; // delivered purchases still unconsumed across segments
-	int [string] usedOver; // a segment's uses beyond its own bought/gained: they take back earlier segments' bought/gains
+	int [string] boughtAdded;  // segment-local delivered purchases (merged into boughtOnHand on END)
+	int [string] boughtUsed;   // segment-local uses satisfied by boughtOnHand (merged on END)
+	int [string] usedOver; // a segment's uses beyond boughtOnHand and its own gains: take back earlier gains
 };
 
 // Reusable copiers whose sheet or box comes back after the copied fight:
@@ -60,24 +62,22 @@ void smmDCPnlAddSegment(SmmDCPnlGarbo into, SmmDCPnlGarbo seg) {
 	into.barfTurns += seg.barfTurns;
 	into.barfMeat += seg.barfMeat;
 	into.spent += seg.spent;
-	// what this segment used beyond its own bought/gains draws from earlier
-	// segments' delivered purchases first (already paid for in spent), then
-	// earlier farmed gains (never stock held before the run)
+	foreach name, n in seg.boughtAdded into.boughtOnHand[name] += n;
+	foreach name, n in seg.boughtUsed {
+		int drop = min(n, into.boughtOnHand[name]);
+		if (drop <= 0) continue;
+		into.boughtOnHand[name] -= drop;
+		if (into.boughtOnHand[name] == 0) remove into.boughtOnHand[name];
+	}
+	// what this segment used beyond all delivered purchases and its own gains
+	// takes back earlier segments' farmed gains (never stock held before the run)
 	foreach name, n in seg.usedOver {
-		int rem = n;
-		int fromBought = min(rem, into.boughtOnHand[name]);
-		if (fromBought > 0) {
-			into.boughtOnHand[name] -= fromBought;
-			if (into.boughtOnHand[name] == 0) remove into.boughtOnHand[name];
-			rem -= fromBought;
-		}
-		int back = min(rem, into.items[name]);
+		int back = min(n, into.items[name]);
 		if (back <= 0) continue;
 		into.items[name] -= back;
 		into.itemCount -= back;
 		if (into.items[name] == 0) remove into.items[name];
 	}
-	foreach name, n in seg.boughtOnHand into.boughtOnHand[name] += n;
 	foreach name, n in seg.items into.items[name] += n;
 	into.itemCount += seg.itemCount;
 }
@@ -157,7 +157,9 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 	string segmentId = "";
 	buffer segment;
 	SmmDCPnlGarbo seg;
-	int [string] bought; // purchased, not yet delivered
+	int [string] boughtQty;   // pending purchase quantity awaiting delivery
+	int [string] boughtPrice; // unit price of the pending purchase
+	int [string] availBought; // transactional copy of out[task].boughtOnHand + seg deliveries
 	foreach i, raw in split_string(sessionLog, "\n") {
 		string line = raw.ends_with("\r") ? raw.substring(0, length(raw) - 1) : raw;
 		matcher mark = create_matcher("^\\s*>?\\s*smmDaily garbo (BEGIN|END) ([^|]+)\\|([^|]+)\\|(\\S+)", line);
@@ -179,7 +181,10 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 				if (!(out contains task)) out[task] = new SmmDCPnlGarbo();
 				segment.set_length(0);
 				seg = new SmmDCPnlGarbo();
-				clear(bought);
+				clear(boughtQty);
+				clear(boughtPrice);
+				clear(availBought);
+				foreach bName, bQty in out[task].boughtOnHand availBought[bName] = bQty;
 				continue;
 			}
 			if (task != "") {
@@ -196,21 +201,31 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 		if (task == "") continue;
 		segment.append(line);
 		segment.append("\n");
+		// A new encounter expires any unfulfilled purchase request before it, so a
+		// failed or partial buy never charges undelivered units or absorbs later drops.
+		if (create_matcher("^(\\[[0-9]+\\]|Encounter:)", line).find()) {
+			clear(boughtQty);
+			clear(boughtPrice);
+			continue;
+		}
 		matcher buy = create_matcher("^buy ([0-9,]+) (.+?) for ([0-9,]+) each", line);
 		if (buy.find()) {
-			int qty = smmDCPnlInt(buy.group(1));
-			seg.spent += qty * smmDCPnlInt(buy.group(3));
-			bought[buy.group(2)] += qty;
+			string bName = buy.group(2);
+			boughtQty[bName] = smmDCPnlInt(buy.group(1));
+			boughtPrice[bName] = smmDCPnlInt(buy.group(3));
 			continue;
 		}
 		matcher used = create_matcher("^(use|eat|drink|chew|overdrink) ([0-9,]+) (.+?)\\s*$", line);
 		if (used.find()) {
+			clear(boughtQty);
+			clear(boughtPrice);
 			string name = used.group(3);
 			int qty = smmDCPnlInt(used.group(2));
-			int fromBought = min(qty, seg.boughtOnHand[name]);
+			int fromBought = min(qty, availBought[name]);
 			if (fromBought > 0) {
-				seg.boughtOnHand[name] -= fromBought;
-				if (seg.boughtOnHand[name] == 0) remove seg.boughtOnHand[name];
+				availBought[name] -= fromBought;
+				if (availBought[name] == 0) remove availBought[name];
+				seg.boughtUsed[name] += fromBought;
 				qty -= fromBought;
 			}
 			int back = min(qty, seg.items[name]);
@@ -226,10 +241,13 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 		int [string] got;
 		if (!smmDCPnlAcquire(line, got)) continue;
 		foreach name, n in got {
-			int delivered = min(n, bought[name]);
+			int delivered = min(n, boughtQty[name]);
 			if (delivered > 0) {
-				bought[name] -= delivered;
-				seg.boughtOnHand[name] += delivered;
+				boughtQty[name] -= delivered;
+				seg.spent += delivered * boughtPrice[name];
+				availBought[name] += delivered;
+				seg.boughtAdded[name] += delivered;
+				if (boughtQty[name] == 0) { remove boughtQty[name]; remove boughtPrice[name]; }
 			}
 			int gain = n - delivered;
 			if (gain <= 0 || (kSmmDCPnlReturns contains name)) continue;

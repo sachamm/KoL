@@ -142,8 +142,66 @@ function laterRuns(lines) {
     return out;
 }
 
-function rerunFindings(lines) {
+// Missing journal evidence: sequence gaps, GAP records, or orphaned crimbo.*
+// NOTE/END lines without an open BEGIN (except crimbo.vapor's deferred rubies
+// retry logged during crimbo.labyrinth). These are reported as incomplete
+// evidence so missing lines can never produce a falsely clean audit.
+function evidenceFindings(lines) {
     const findings = [];
+    const open = new Map(); // epoch|task -> true
+    const lastSeq = new Map(); // epoch -> previous seq
+    for (const line of lines) {
+        const prev = lastSeq.get(line.epoch);
+        if (prev === undefined) {
+            if (line.seq > 1) {
+                findings.push({
+                    epoch: line.epoch, task: 'journal', run: 0, kind: 'incomplete', seq: 1,
+                    note: 'missing journal seq ' + (line.seq > 2 ? '1..' + (line.seq - 1) : '1') + ' before seq ' + line.seq,
+                });
+            }
+        } else if (line.seq > prev + 1) {
+            findings.push({
+                epoch: line.epoch, task: 'journal', run: 0, kind: 'incomplete', seq: prev + 1,
+                note: 'missing journal seq ' + (prev + 1) + (line.seq - 1 > prev + 1 ? '..' + (line.seq - 1) : '') + ' before seq ' + line.seq,
+            });
+        }
+        lastSeq.set(line.epoch, line.seq);
+        if (line.event === 'GAP') {
+            findings.push({
+                epoch: line.epoch, task: line.task, run: 0, kind: 'incomplete', seq: line.seq,
+                note: 'journal GAP: ' + (line.note || 'missing lines'),
+            });
+            continue;
+        }
+        if (!/^crimbo\./.test(line.task)) continue;
+        const key = line.epoch + '|' + line.task;
+        if (line.event === 'BEGIN') { open.set(key, true); continue; }
+        if (line.event === 'END') {
+            if (!open.has(key)) {
+                findings.push({
+                    epoch: line.epoch, task: line.task, run: 0, kind: 'incomplete', seq: line.seq,
+                    note: 'orphaned END with no open BEGIN' + (line.note ? ': ' + line.note : ''),
+                });
+            } else open.delete(key);
+            continue;
+        }
+        if (line.event === 'NOTE' && !open.has(key)) {
+            const deferredVapor = line.task === 'crimbo.vapor'
+                && /^deferred rubies retry /.test(line.note)
+                && open.has(line.epoch + '|crimbo.labyrinth');
+            if (!deferredVapor) {
+                findings.push({
+                    epoch: line.epoch, task: line.task, run: 0, kind: 'incomplete', seq: line.seq,
+                    note: 'orphaned NOTE with no open BEGIN: ' + line.note,
+                });
+            }
+        }
+    }
+    return findings;
+}
+
+function rerunFindings(lines) {
+    const findings = evidenceFindings(lines);
     for (const { run, why } of laterRuns(lines)) {
         if (why) continue;
         const n = run.n;
@@ -198,19 +256,21 @@ function main(argv) {
     const epochs = rerunEpochs(lines);
     if (json) process.stdout.write(JSON.stringify({ rerunEpochs: Object.fromEntries(epochs), findings }, null, 2) + '\n');
     else {
-        if (epochs.size === 0) process.stdout.write('no Crimbo task ran twice in one epoch\n');
+        if (epochs.size === 0 && findings.length === 0) process.stdout.write('no Crimbo task ran twice in one epoch\n');
         let judged = 0;
         for (const [epoch, e] of epochs) {
             judged += e.judged.length;
             process.stdout.write(epoch + ': ' + e.judged.length + ' rerun(s) judged' + (e.judged.length ? ' (' + e.judged.join(', ') + ')' : '') + '\n');
             for (const u of e.unjudged) process.stdout.write(epoch + ': not a rerun: ' + u + '\n');
         }
-        for (const f of findings) process.stdout.write([f.epoch, f.task, 'run ' + f.run, f.kind, f.seq, f.note].join('\t') + '\n');
+        for (const f of findings) {
+            process.stdout.write([f.epoch, f.task, f.run > 0 ? 'run ' + f.run : 'evidence', f.kind, f.seq, f.note].join('\t') + '\n');
+        }
         if (judged > 0 && findings.length === 0) process.stdout.write('ok: the reruns spent, listed and crafted nothing\n');
     }
     return findings.length > 0 ? 1 : 0;
 }
 
-module.exports = { ACTIONS, parseJournal, mergeJournals, crimboRuns, laterRuns, rerunFindings, rerunEpochs, main };
+module.exports = { ACTIONS, parseJournal, mergeJournals, crimboRuns, laterRuns, evidenceFindings, rerunFindings, rerunEpochs, main };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
