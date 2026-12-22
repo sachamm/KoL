@@ -174,6 +174,11 @@ function poiConflict(row, map) {
     return false;
 }
 
+function pileTitleElement(title) {
+    const m = /\bPile of (Hot|Cold|Stench|Spooky|Sleaze|Physical) Gems\b/i.exec(String(title || ''));
+    return m ? m[1].toLowerCase() : '';
+}
+
 function poiKindOf(row, map) {
     const fromRow = parsePoiType(row.poiType);
     const mapRow = map && map.get(row.pos);
@@ -396,7 +401,7 @@ function candidatesFor(dayRows, prices, map) {
     for (const [pos, row] of short) {
         if (takenPos.has(pos)) continue;
         const mapRow = map && map.get(pos);
-        const elem = row.element || (mapRow && mapRow.element) || '';
+        const elem = row.element || (mapRow && (mapRow.element || pileTitleElement(mapRow.poiTitle))) || '';
         const poiKind = poiKindOf(row, map);
         if (poiKind !== 'giant' && poiKind !== 'pile') {
             ambiguous.add(pos);
@@ -458,6 +463,8 @@ function optimumFor(dayRows, prices, opts = {}) {
     if (missing.length > 0) errors.push('no price for ' + missing.join(', '));
     if (ambiguous.length > 0) errors.push('cannot tell pile from Giant Vein without --map or poiType at ' + ambiguous.join(', '));
     if (duplicates.length > 0) errors.push('duplicate collection at ' + duplicates.join(', '));
+    const takenGiants = taken.filter(c => c.kind === 'giant').length;
+    if (takenGiants > 1) errors.push('multiple Giant Veins collected in one day (' + takenGiants + ')');
     const error = errors.join('; ');
     const judged = !error && optimum > 0;
     return {
@@ -615,6 +622,7 @@ function main(argv) {
     if (a.player !== undefined) {
         if (typeof a.player !== 'string') { process.stderr.write('--player needs a player id\n'); return 2; }
         rows = rows.filter(r => r.player === a.player);
+        if (rows.length === 0) { process.stderr.write('no turns for player ' + a.player + '\n'); return 2; }
     }
     const players = playersOf(rows);
     if (players.length > 1) {
@@ -635,6 +643,7 @@ function main(argv) {
     if (a.day !== undefined) {
         if (typeof a.day !== 'string' || !/^\d{8}$/.test(a.day)) { process.stderr.write('--day needs YYYYMMDD\n'); return 2; }
         rows = rows.filter(r => r.day === a.day);
+        if (rows.length === 0) { process.stderr.write('no turns for day ' + a.day + '\n'); return 2; }
     }
     if (cmd === 'join') {
         let days;

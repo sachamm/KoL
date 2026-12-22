@@ -109,7 +109,10 @@ test('Acceptance 4: greedy optimum over the available positions at the realised 
     const museum = r.optimumFor(day, p, { floor: 4500, museumValue: 130000 });
     assert.equal(museum.pass, true, 'Museum value counts in the realised side');
     const giants = [row('d', 'pile', '1,2', 'hot', 'Hell ruby:700'), row('d', 'pile', '2,1', 'hot', 'Hell ruby:700')];
-    assert.equal(r.optimumFor(giants, p, { floor: 0 }).optimumLabTurns, 1, 'a Giant Vein counts once a day');
+    const g2 = r.optimumFor(giants, p, { floor: 0 });
+    assert.equal(g2.optimumLabTurns, 1, 'a Giant Vein counts once a day');
+    assert.equal(g2.pass, null, 'multiple collected Giant Veins are unjudged');
+    assert.match(g2.error, /multiple Giant Veins collected/);
 });
 
 test('Acceptance 4 on 20 Dec: taken rows only, no resistance_short telemetry yet', () => {
@@ -604,4 +607,20 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     const shortVeinPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short', poiType: 'vein' });
     assert.equal(r.optimumFor([taken, shortVeinPoi], { hot: 1000 }, { floor: 0 }).pass, null);
     assert.throws(() => r.joinDays([shortVeinPoi], null), /conflicting POI metadata/);
+
+    // Missed ordinary pile with blank element recovers element from map poiTitle
+    const stenchPile = row('20261220', 'skip', '498,377', '', '', { outcome: 'resistance_short' });
+    const os = r.optimumFor([row('20261220', 'vein', '1,-1', '', 'Hell ruby:1'), stenchPile], { hot: 100, stench: 1000 }, { floor: 0, map });
+    assert.equal(os.optimum, 90000);
+    assert.equal(os.pass, false);
+
+    // Unmatched --day or --player returns exit 2
+    withCli((tmp, lines) => {
+        const tf = path.join(tmp, 't.txt');
+        fs.writeFileSync(tf, '20261220:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
+        assert.equal(r.main(['join', '--turns', tf, '--day', '20261299']), 2);
+        assert.equal(r.main(['join', '--turns', tf, '--player', '999']), 2);
+        assert.match(lines.join(''), /ERR no turns for day 20261299/);
+        assert.match(lines.join(''), /ERR no turns for player 999/);
+    });
 });
