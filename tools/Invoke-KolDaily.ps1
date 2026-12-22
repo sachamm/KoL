@@ -518,7 +518,7 @@ finally {
   # Plan 1.6: push/toast on result=error (alert-latest.txt always; a toast where a desktop
   # session can show one; a push only when KOL_DAILY_ALERT_URL is set).
   if ($status.result -eq 'error' -and -not $NoLogin) {
-   try { $status.alert = @(Send-KolDailyAlert 'KoL daily: error' (New-KolDailyAlertMessage $status.result $status.errors $logFile) $logDir -PushMessage (New-KolDailyPushMessage $status.result $status.errors.Count $logFile)) }
+   try { $status.alert = Send-KolDailyAlert 'KoL daily: error' (New-KolDailyAlertMessage $status.result $status.errors $logFile) $logDir -PushMessage (New-KolDailyPushMessage $status.result $status.errors.Count $logFile) }
    catch { $status.alert = @("failed: $_") }
   }
   Write-Log "Daily runner finished: $($status.result) ($($status.errors.Count) error lines, $($status.warnings.Count) warnings)."

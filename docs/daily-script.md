@@ -1469,9 +1469,9 @@ with fixture suites in `tests/kol-daily-recovery-tests.ps1`.
   (sanitized to result, error count, and log filename only).
 - *Price audit.* Incomplete audits with no quoted cap breach emit
   `SMM_DAILY_PRICE_AUDIT INCOMPLETE_WARNING` (warning, day can still complete).
-- *Status.* Records `dayResult`, `gameDate` (YYYYMMDD from matching START/END
-  boundary epochs), `secondPass`, `relaunch`, `relaunchSkipped`, `relaunchHungAtLogin`,
-  and `alert`.
+- *Status.* Records `dayResult`, `gameDate` (YYYYMMDD from matching full
+  START/END boundary epochs, or START when END is absent), `secondPass`,
+  `relaunch`, `relaunchSkipped`, `relaunchHungAtLogin`, and `alert`.
 
 **Watchdog (1.6).** `tools/Invoke-KolDailyWatchdog.ps1` reads dated status files
 for `-Username` (default Tquilla) and alerts (exit 1; exit 0 when complete) if no

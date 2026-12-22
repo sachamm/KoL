@@ -150,15 +150,23 @@ $crossText = ("SMM_DAILY_BOUNDARY $gdId START 20261221:5:123 10 5 1000 500", "SM
 $playerChangeText = ("SMM_DAILY_BOUNDARY $gdId START 20261222:5:123 10 5 1000 500", "SMM_DAILY_BOUNDARY $gdId END 20261222:5:456 20 0 2000 500") -join "`n"
 $ascChangeText = ("SMM_DAILY_BOUNDARY $gdId START 20261222:5:123 10 5 1000 500", "SMM_DAILY_BOUNDARY $gdId END 20261222:6:123 20 0 2000 500") -join "`n"
 $zeroEndText = ("SMM_DAILY_BOUNDARY $gdId START 20261221:5:123 10 5 1000 500", "SMM_DAILY_BOUNDARY $gdId END 20261222:5:0 20 0 2000 500") -join "`n"
-$startOnlyText = ("SMM_DAILY_BOUNDARY $gdId START 20261221:5:123 10 5 1000 500", 'SMM_DAILY_RESULT COMPLETE') -join "`n"
+$ydayStartOnlyText = ("SMM_DAILY_BOUNDARY $gdId START 20261221:5:123 10 5 1000 500", 'SMM_DAILY_RESULT COMPLETE') -join "`n"
+$todayStartOnlyText = ("SMM_DAILY_BOUNDARY $gdId START 20261222:5:123 10 5 1000 500", 'SMM_DAILY_RESULT COMPLETE') -join "`n"
 Assert-Recovery ($gdFromText -ceq '20261222' -and (Get-KolDailyWatchdogVerdict @($preStartToday) $preRollNow 'Tquilla') -eq '') 'Parsed matching boundaries attribute pre-rollover launch to today'
 Assert-Recovery ((Get-KolDailyWatchdogVerdict @($preStartYday) $preRollNow 'Tquilla') -match 'has not run') 'Pre-rollover start with yesterday''s gameDate does not satisfy today'
 Assert-Recovery ((Get-KolDailyWatchdogVerdict @($postStartYday) $preRollNow 'Tquilla') -match 'has not run') 'Post-rollover start with yesterday''s gameDate does not satisfy today'
-foreach ($badText in @($endOnlyText, $badStartText, $zeroStartText, $crossText, $playerChangeText, $ascChangeText, $zeroEndText, $startOnlyText)) {
+foreach ($badText in @($endOnlyText, $badStartText, $zeroStartText, $crossText, $playerChangeText, $ascChangeText, $zeroEndText)) {
  $gd = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $badText $gdId)
  $st = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-22T03:32:00Z').ToString('o'); gameDate = $gd; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
- Assert-Recovery ($gd -ceq 'mismatch' -and (Get-KolDailyWatchdogVerdict @($st) $preRollNow 'Tquilla') -match 'has not run') "Ambiguous or incomplete boundary text yields mismatch ($gd)"
+ Assert-Recovery ($gd -ceq 'mismatch' -and (Get-KolDailyWatchdogVerdict @($st) $preRollNow 'Tquilla') -match 'has not run') "Ambiguous boundary text yields mismatch ($gd)"
 }
+$gdYdayOnly = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $ydayStartOnlyText $gdId)
+$stYdayOnly = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-22T03:32:00Z').ToString('o'); gameDate = $gdYdayOnly; result = 'ok'; dayResult = 'COMPLETE'; finished = 'x' }
+Assert-Recovery ($gdYdayOnly -ceq '20261221' -and (Get-KolDailyWatchdogVerdict @($stYdayOnly) $preRollNow 'Tquilla') -match 'has not run') 'Yesterday START-only with post-rollover started does not satisfy today'
+$gdTodayOnly = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $todayStartOnlyText $gdId)
+$stTodayOnly = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-22T03:32:00Z').ToString('o'); gameDate = $gdTodayOnly; result = 'error'; dayResult = 'COMPLETE'; finished = 'x' }
+$evTodayOnly = Get-KolDailyRunEvidence $todayStartOnlyText $gdId ([pscustomobject]@{digest='a'}) ([pscustomobject]@{digest='a'}) 'Run' $true
+Assert-Recovery ($gdTodayOnly -ceq '20261222' -and (Get-KolDailyWatchdogVerdict @($stTodayOnly) $preRollNow 'Tquilla') -eq '' -and -not $evTodayOnly.candidateForLiveReview) 'Current-day START + COMPLETE with missing END satisfies watchdog/catch-up but stays ineligible for live review'
 $badEndObj = [pscustomobject]@{ start = [pscustomobject]@{ epoch = '20261221:5:123' }; end = [pscustomobject]@{ epoch = 'bad' } }
 Assert-Recovery ((Get-KolDailyGameDate $badEndObj) -ceq 'mismatch') 'Malformed END epoch yields mismatch'
 Assert-Recovery ($null -eq (Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries 'no boundaries' $gdId))) 'Absent boundaries yield null (timestamp fallback)'

@@ -179,16 +179,18 @@ function ConvertTo-KolDailyUtc {
  if ([datetime]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { return $parsed.ToUniversalTime() }
  return $null
 }
-# Game date (YYYYMMDD) from matching valid START/END boundary epochs (#409 P2):
-# attributes completion to the KoL game day actually played rather than runner start time.
-# Requires both START and END to be valid logged-in boundaries with identical full epochs
-# (same date, ascension and player ID); any incomplete or mismatched pair returns 'mismatch'.
+# Game date (YYYYMMDD) from boundary epochs (#409 P2): attributes completion to the
+# KoL game day played rather than runner start time. Matching full START/END epochs
+# (date, ascension, player ID) or a valid logged-in START with no END (e.g. hung during
+# audit/status after COMPLETE) returns START's date; any mismatched/invalid/END-only
+# boundary pair returns 'mismatch' so it never satisfies today.
 function Get-KolDailyGameDate {
  param($Boundaries)
  if (-not $Boundaries) { return $null }
  $s = if ($Boundaries.start -and $Boundaries.start.epoch -match '^(\d{8}):\d+:[1-9]\d*$') { $Matches[1] } else { $null }
  $e = if ($Boundaries.end -and $Boundaries.end.epoch -match '^(\d{8}):\d+:[1-9]\d*$') { $Matches[1] } else { $null }
  if ($s -and $e) { if ($Boundaries.start.epoch -ceq $Boundaries.end.epoch) { return $s } else { return 'mismatch' } }
+ if ($s -and -not $Boundaries.end) { return $s }
  if ($Boundaries.start -or $Boundaries.end) { return 'mismatch' }
  return $null
 }
