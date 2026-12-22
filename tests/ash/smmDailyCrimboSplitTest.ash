@@ -277,9 +277,8 @@ void main() {
 	check(near(tThr, 9000) && smmDCSVeinSlotsFrom(tVeins, tRooms, tCaps, 2, tThr) == 1,
 		"two 9k veins tied at the threshold take one turn: the 50k room keeps the other");
 	check(smmDCSVeinSlotsFrom(tVeins, tRooms, tCaps, 5, smmDCSOtherThresholdFrom(tVeins, tRooms, tCaps, 5)) == 1000000, "no limit while the budget is not binding");
-	check(smmDCSGarboDoneFrom(true, 7, 7, 13, 13) && !smmDCSGarboDoneFrom(true, 5, 7, 13, 13) && !smmDCSGarboDoneFrom(false, 7, 7, 13, 13)
-		&& !smmDCSGarboDoneFrom(true, 7, 7, 14, 13),
-		"garbo.final runs no garbo once the labyrinth took every turn down to the protected stop");
+	check(smmDCSGarboDoneFrom(13, 13) && smmDCSGarboDoneFrom(12, 13) && !smmDCSGarboDoneFrom(14, 13),
+		"garbo.final runs no garbo at or under the protected stop (every turn to the labyrinth, or T = 0)");
 	SmmDCSUnknownSeen [string] shortSeen;
 	smmDCSNoteShortFrom(shortSeen, "3,4", "hot", "20261221", 40, 30);
 	check((shortSeen contains "3,4") && shortSeen["3,4"].status == "short:30" && smmDCSSeenShortNeedFrom(shortSeen["3,4"].status) == 30,
@@ -293,6 +292,26 @@ void main() {
 	check(prog[0] == 2 && prog[1] == 1 && prog[2] == 47, "a resumed potion test keeps its revisits, collections and best resistance");
 	prog = smmDCSPotionProgressFrom("started");
 	check(prog[0] == 0 && prog[1] == 0 && prog[2] == 0, "an older bare started marker resumes from nothing");
+
+	float [string] hc; hc["hot"] = 0.3; hc["cold"] = 0.0; hc["sleaze"] = 0.125;
+	string hcRaw = smmDCSFormatHaircutsFrom("e:1:1|labyrinth|4", hc);
+	float [string] hcBack = smmDCSParseHaircutsFrom(hcRaw, "e:1:1|labyrinth|4");
+	check(count(hcBack) == 3 && near(hcBack["hot"], 0.3) && near(hcBack["cold"], 0) && near(hcBack["sleaze"], 0.125),
+		"a resumed run of the same solve gets its frozen haircuts back");
+	check(count(smmDCSParseHaircutsFrom(hcRaw, "e:1:1|final|9")) == 0, "a new solve does not reuse them");
+	string triedRaw = smmDCSPotionTriedAddFrom("", "e:1:1", "cold", "3,4", 51, "unknown");
+	triedRaw = smmDCSPotionTriedAddFrom(triedRaw, "e:1:1", "cold", "5,6", 51, "collected");
+	triedRaw = smmDCSPotionTriedAddFrom(triedRaw, "e:1:1", "hot", "7,8", 40, "resistance_short");
+	SmmDCSPotionTry [string] tried = smmDCSPotionTriedFrom(triedRaw, "e:1:1", "cold");
+	check(count(tried) == 2 && tried["3,4"].have == 51 && tried["3,4"].outcome == "unknown" && tried["5,6"].outcome == "collected",
+		"a resumed potion test knows which positions it revisited, at what resistance, with what outcome");
+	check(count(smmDCSPotionTriedFrom(triedRaw, "e:2:1", "cold")) == 0 && count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(triedRaw, "e:2:1", "cold", "1,1", 51, "x"), "e:2:1", "cold")) == 1,
+		"the revisits start over each day");
+	SmmDCSUnknownSeen [string] reSeen;
+	smmDCSNoteUnknownFrom(reSeen, "9,9", "cold", "20261220", 40);
+	reSeen["9,9"].status = "neg";
+	smmDCSNoteUnknownFrom(reSeen, "9,9", "hot", "20261221", 40);
+	check(reSeen["9,9"].element == "hot" && reSeen["9,9"].days == 1 && reSeen["9,9"].status == "", "another element at a coordinate starts its record over");
 
 	// --- kill switches ------------------------------------------------------
 	check(smmDCSwitchOnFrom("true") && !smmDCSwitchOnFrom("") && !smmDCSwitchOnFrom("True") && !smmDCSwitchOnFrom("false"),

@@ -125,6 +125,48 @@ int smmDCSTiesUsedFrom(string raw, string id) {
 	return is_integer(n) && length(n) < 7 ? max(0, n.to_int()) : 0;
 }
 
+// The split's frozen haircuts, kept for a resumed run of the same solve:
+// "id|elem:h,elem:h" (id is epoch|phase|spentAtSolve).
+string smmDCSFormatHaircutsFrom(string id, float [string] haircuts) {
+	buffer out;
+	foreach e, h in haircuts {
+		if (length(out) > 0) out.append(",");
+		out.append(e + ":" + round(max(0.0, min(1.0, h)) * 10000));
+	}
+	return id + "|" + out.to_string();
+}
+float [string] smmDCSParseHaircutsFrom(string raw, string id) {
+	float [string] out;
+	if (id == "" || !raw.starts_with(id + "|")) return out;
+	foreach i, entry in split_string(raw.substring(length(id) + 1), ",") {
+		string [int] f = split_string(entry, ":");
+		if (count(f) == 2 && f[0] != "" && is_integer(f[1]) && length(f[1]) < 7) out[f[0]] = max(0, min(10000, f[1].to_int())) / 10000.0;
+	}
+	return out;
+}
+
+// The potion test's revisits so far today, per position, for a resumed run:
+// "epoch|elem@pos@have@outcome/..." (positions hold commas, so "/" separates).
+record SmmDCSPotionTry {
+	int have;
+	string outcome;
+};
+SmmDCSPotionTry [string] smmDCSPotionTriedFrom(string raw, string epoch, string elem) {
+	SmmDCSPotionTry [string] out;
+	if (epoch == "" || !raw.starts_with(epoch + "|")) return out;
+	foreach i, entry in split_string(raw.substring(length(epoch) + 1), "/") {
+		string [int] f = split_string(entry, "@");
+		if (count(f) != 4 || f[0] != elem || f[1] == "" || !is_integer(f[2]) || length(f[2]) >= 6) continue;
+		out[f[1]] = new SmmDCSPotionTry(f[2].to_int(), f[3]);
+	}
+	return out;
+}
+string smmDCSPotionTriedAddFrom(string raw, string epoch, string elem, string pos, int have, string outcome) {
+	string body = (epoch != "" && raw.starts_with(epoch + "|")) ? raw.substring(length(epoch) + 1) : "";
+	string clean = replace_string(replace_string(outcome, "/", "_"), "@", "_");
+	return epoch + "|" + body + (body == "" ? "" : "/") + elem + "@" + pos + "@" + have + "@" + clean;
+}
+
 // The potion test's progress, kept for a resumed run: "started:r:c:b"
 // (revisits, collected, best resistance); {0,0,0} for none.
 int [int] smmDCSPotionProgressFrom(string status) {
@@ -136,10 +178,11 @@ int [int] smmDCSPotionProgressFrom(string status) {
 	return out;
 }
 
-// garbo.final after the labyrinth's spend-down: done when the split gave the
-// labyrinth every turn and it reached its stop (protected turns included).
-boolean smmDCSGarboDoneFrom(boolean reached, int k, int turns, int adventures, int protectedStop) {
-	return reached && turns > 0 && k >= turns && adventures <= protectedStop;
+// garbo.final after the labyrinth's spend-down: no garbo once the
+// adventures left are the protected Museum turns or fewer (the split gave
+// garbo none, T = 0 included).
+boolean smmDCSGarboDoneFrom(int adventures, int protectedStop) {
+	return adventures <= protectedStop;
 }
 
 // Labyrinth turns the split still allows after spentNow (spentAtSolve when it was solved).
@@ -536,6 +579,7 @@ string smmDCSFormatUnknownSeen(SmmDCSUnknownSeen [string] seen) {
 // short or negative stays so.
 void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield) {
 	if (pos == "" || elem == "") return;
+	if ((seen contains pos) && seen[pos].element != "" && seen[pos].element != elem) remove seen[pos]; // another pile there now
 	if (!(seen contains pos)) {
 		SmmDCSUnknownSeen e;
 		e.element = elem;

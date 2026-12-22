@@ -999,7 +999,7 @@ void smmDTGarboFinal() {
 			return;
 		}
 		// the split left garbo none of its turns: the protected Museum turns stay
-		if (my_adventures() <= stopAt || smmDCSGarboDoneFrom(reached, split.k, split.turns, my_adventures(), stopAt + max(0, protect))) {
+		if (my_adventures() <= stopAt || smmDCSGarboDoneFrom(my_adventures(), stopAt + max(0, protect))) {
 			if (split.k >= split.turns && split.turns > 0)
 				smmDLog("garbo.final", "NOTE", "turn split gave all " + split.turns + " turns to the labyrinth; no garbo.final, extras of " + round(split.extras) + " given up");
 			return;
