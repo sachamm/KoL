@@ -96,6 +96,9 @@ function parseTurns(text, extraNames = []) {
         row.hasUnmappedTelemetry = row.outcome === undefined && row.extra.some(v => v.trim() !== '');
         if (!row.pos) row.pos = parts.slice(2).join('|'); // the key carries the position too
         row.itemMap = parseItems(row.items);
+        if ((row.kind === 'pile' || row.kind === 'vein') && gemsOf(row) <= 0) {
+            throw new Error('incomplete collection row at ' + key);
+        }
         row.meat = Number(row.meat) || 0;
         row.distance = Number(row.distance) || 0;
         row.elemRes = row.elemRes === '' ? null : Number(row.elemRes);
@@ -376,9 +379,15 @@ function requirementCheck(observations, map = null) {
 // files' precision), so the 90% test is exact.
 const SCALE = 10000;
 function scaled(v) {
+    if (typeof v === 'string') {
+        const m = /^(\d+)(?:\.(\d{1,4}))?$/.exec(v.trim());
+        if (!m) throw new Error('value exceeds 4 decimal places: ' + v);
+        return Number(m[1]) * SCALE + Number((m[2] || '').padEnd(4, '0'));
+    }
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw new Error('invalid numeric value: ' + v);
     const s = v * SCALE;
     const r = Math.round(s);
-    if (!Number.isFinite(s) || Math.abs(s - r) > 1e-6) throw new Error('value exceeds 4 decimal places: ' + v);
+    if (Math.abs(s - r) > Math.max(1e-6, Math.abs(s) * 1e-12)) throw new Error('value exceeds 4 decimal places: ' + v);
     return r;
 }
 function valueOf(row, prices, missing) {
@@ -417,6 +426,7 @@ function candidatesFor(dayRows, prices, map) {
         if (poiConflict(row, map)) { ambiguous.add(row.pos); continue; }
         const c = rowClass(row, map);
         if (c === 'pile' || c === 'giant' || c === 'vein') {
+            if (gemsOf(row) <= 0) { badOutcome.add(row.pos); continue; }
             if (takenPos.has(row.pos)) { duplicatePos.add(row.pos); continue; }
             takenPos.add(row.pos);
             const valueI = valueScaledOf(row, prices, missing);
@@ -477,12 +487,12 @@ function floorOf(v) {
 }
 function optimumFor(dayRows, prices, opts = {}) {
     const floor = floorOf(opts.floor);
-    const museum = Number(opts.museumValue) || 0;
+    const museum = opts.museumValue === undefined ? 0 : floorOf(opts.museumValue);
     const map = opts.map;
     const { cands, turns, missing, missingElement, ambiguous, duplicates, badOutcome, unmappedTelemetry } = candidatesFor(dayRows, prices, map);
     const taken = cands.filter(c => c.taken);
-    const floorI = scaled(floor);
-    const realisedI = taken.reduce((s, c) => s + c.valueI, 0) + scaled(museum);
+    const floorI = scaled(opts.floor === undefined ? 0 : opts.floor);
+    const realisedI = taken.reduce((s, c) => s + c.valueI, 0) + scaled(opts.museumValue === undefined ? 0 : opts.museumValue);
     const ranked = cands.filter(c => c.valueI >= floorI).sort((a, b) => b.valueI - a.valueI || a.pos.localeCompare(b.pos));
     let optimumI = 0; let inLab = 0; let giant = false;
     for (const c of ranked) {
@@ -581,7 +591,9 @@ function confirmedDead(visits, tests = [], changed = []) {
     for (const t of tests) {
         const revisits = t.revisits || [];
         if (revisits.length === 0) continue; // a test that revisited nothing proves nothing
-        const into = revisits.some(r => r.collected) ? positives : (t.have >= DEAD_HAVE ? negatives : null);
+        const into = revisits.some(r => r.collected === true)
+            ? positives
+            : (t.have >= DEAD_HAVE && revisits.every(r => r.collected === false) ? negatives : null);
         if (!into) continue;
         if (!into.has(t.element)) into.set(t.element, []);
         into.get(t.element).push(t);

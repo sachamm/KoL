@@ -229,43 +229,28 @@ test('the CLI reads named telemetry columns and refuses missing prices', () => w
 }));
 
 test('review round 2: full-precision P(e), one player, a positive test resets, a valid floor', () => {
-    // The golden carries P(e) unrounded: 8 rubies against a floor of 5,760 sit
-    // at 5,180, under 90% (5,184); a rounded 648 would have passed them.
-    assert.ok(!Number.isInteger(prices.hot), 'hot P(e) is not rounded: ' + prices.hot);
+    assert.ok(!Number.isInteger(prices.hot));
     const eight = r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:8')], { hot: 647.5 }, { floor: 5760 });
-    assert.equal(eight.realised, 5180);
-    assert.equal(eight.pass, false);
+    assert.deepEqual([eight.realised, eight.pass], [5180, false]);
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:8')], { hot: 648 }, { floor: 5760 }).pass, true);
-
-    // Two players on one date: refused, never one shared optimum.
     const two = [row('d', 'vein', '1,-1', '', 'Hell ruby:4', { player: '1' }), row('d', 'vein', '1,-1', '', 'Hell ruby:4', { player: '2' })];
     assert.throws(() => r.joinDays(two, null), /several players \(1, 2\)/);
     assert.throws(() => r.optimumFor(two, { hot: 1 }, {}), /--player/);
-
-    // A positive test resets the evidence; later unknown visits count again.
     const v = (day, have) => ({ day, pos: '1,1', element: 'hot', outcome: 'unknown', have });
     const positive = [{ day: 'b', element: 'hot', have: 60, revisits: [{ pos: '2,2', collected: true }] }];
     assert.equal(r.confirmedDead([v('a', 30), v('c', 55), v('d', 55), v('e', 55)], positive).get('1,1'), 'unknown on 3 days at have >= 51');
-    assert.equal(r.confirmedDead([v('a', 55), v('b', 55), v('c', 55), v('d', 55)], positive).size, 0, 'only c and d come after it');
+    assert.equal(r.confirmedDead([v('a', 55), v('b', 55), v('c', 55), v('d', 55)], positive).size, 0);
     const negE = [{ day: 'e', element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: false }] }];
     assert.equal(r.confirmedDead([v('a', 30), v('c', 30)], [...positive, ...negE]).get('1,1'), 'negative potion test');
-
-    // A floor that is not a number is an error, never 0.
     assert.throws(() => r.optimumFor([], {}, { floor: '5,175' }), /floor must be a number/);
     assert.throws(() => r.optimumFor([], {}, { floor: -1 }), /floor must be a number/);
-    for (const bad of ['', ' ', null, false, true, NaN]) assert.throws(() => r.floorOf(bad), /floor must be a number/, JSON.stringify(bad));
-    assert.equal(r.floorOf(undefined), 0);
-    assert.equal(r.floorOf('5175.5'), 5175.5);
-
-    // Telemetry cannot rename a row's identity, and an epoch with no player
-    // is one more player, not none.
+    for (const bad of ['', ' ', null, false, true, NaN]) assert.throws(() => r.floorOf(bad), /floor must be a number/);
+    assert.deepEqual([r.floorOf(undefined), r.floorOf('5175.5')], [0, 5175.5]);
     assert.throws(() => r.parseTurns('', ['player']), /cannot name player/);
     assert.throws(() => r.parseTurns('', ['element']), /cannot name element/);
     const mixed = r.parseTurns('20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261222:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
     assert.deepEqual(r.playersOf(mixed), ['(none)', '1']);
     assert.throws(() => r.joinDays(mixed, null), /several players/);
-
-    // A skip collected later needs no price for its own element.
     const later = [row('d', 'skip', '5,-5', 'cold', '', { outcome: 'resistance_short' }), row('d', 'pile', '5,-5', 'cold', 'Hell ruby:50')];
     assert.deepEqual(r.candidatesFor(later, { hot: 1 }, null).missing, []);
 });
@@ -283,33 +268,27 @@ test('the CLI refuses mixed players unless one is picked, and a bad floor', () =
     ], [2, 0, 2, 2]);
     const out = lines.join('');
     assert.match(out, /ERR turns from several players \(1, 2\)/);
-    assert.match(out, /^20261222\t1\t4000\t4000\t1\ttrue\t/m, 'one player: one vein, one turn');
+    assert.match(out, /^20261222\t1\t4000\t4000\t1\ttrue\t/m);
     assert.match(out, /ERR --floor needs a number >= 0 \(no separators\), not "5,175"/);
     assert.match(out, /ERR --floor needs a value/);
 }));
 
-test('agent review: a spent shortfall leaves the offer, unsafe visits say nothing, failed veins are no pile skips', () => {
+test('agent review: spent shortfall, unsafe visits, failed veins', () => {
     const short = row('d', 'skip', '600,-1', 'hot', '', { outcome: 'resistance_short' });
     const spent = row('d', 'skip', '600,-1', 'hot', '', { outcome: 'confirmed_spent' });
     const took = row('d', 'pile', '1,-1', 'hot', 'Hell ruby:50');
     const o = r.optimumFor([took, short, spent], { hot: 1000 }, { floor: 0 });
-    assert.equal(o.candidates, 1, 'the spent pile is no alternative');
-    assert.equal(o.pass, true);
-
+    assert.deepEqual([o.candidates, o.pass], [1, true]);
     const v = (day, outcome = 'unknown') => ({ day, pos: '1,1', element: 'hot', outcome, have: 55 });
     assert.equal(r.confirmedDead([v('18'), v('19'), v('20', 'unsafe'), v('21')]).get('1,1'), 'unknown on 3 days at have >= 51');
-    assert.equal(r.confirmedDead([v('18'), v('19', 'unsafe'), v('20', 'unsafe')]).size, 0, 'unsafe days do not count');
-    assert.equal(r.confirmedDead([v('18'), v('19'), v('20', 'confirmed_spent'), v('21')]).size, 0, 'a definitive outcome still resets');
-
+    assert.equal(r.confirmedDead([v('18'), v('19', 'unsafe'), v('20', 'unsafe')]).size, 0);
+    assert.equal(r.confirmedDead([v('18'), v('19'), v('20', 'confirmed_spent'), v('21')]).size, 0);
     const failedVein = { day: 'd', kind: 'skip', pos: '-1,-2', element: '', itemMap: {}, distance: 0 };
     assert.equal(r.rowClass(failedVein, null), 'veinskip');
     const mapped = new Map([['5,5', { poiKey: 'vein', distance: 7.07 }]]);
     assert.equal(r.rowClass({ ...failedVein, pos: '5,5', element: 'hot' }, mapped), 'veinskip');
     const j = r.joinDays([failedVein, row('d', 'skip', '600,-1', 'hot', '')], null)[0];
-    assert.equal(j.skips, 1);
-    assert.equal(j.veinSkips, 1);
-    assert.equal(j.pileVisits, 1, 'the failed vein is no pile visit');
-    assert.deepEqual(j.outcomes, { unknown: 1 });
+    assert.deepEqual([j.skips, j.veinSkips, j.pileVisits, j.outcomes], [1, 1, 1, { unknown: 1 }]);
 });
 
 test('pre-review: a missed Giant Vein, the exact 90% line, --name=value, unknown options, join --day', () => {
@@ -368,7 +347,7 @@ test('pre-review 2: chronological rows, the exact 90% line, --museum, duplicate 
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.5 }, { floor: 5175 }).pass, true);
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.5001 }, { floor: 5175 }).pass, true);
 
-    assert.throws(() => r.parseTurns('20261222:1:1|1|1,-1\tvein\n20261222:1:1|1|1,-1\tvein\n'), /duplicate turns key/);
+    assert.throws(() => r.parseTurns('20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n'), /duplicate turns key/);
 
     withCli((tmp, lines) => {
         const tf = path.join(tmp, 't.txt');
@@ -627,4 +606,10 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
         { hot: 100, sleaze: 100, stench: 1000 }, { floor: 0, map: roomVsPile });
     assert.deepEqual([oTitle.optimum, oTitle.pass], [90000, false]);
     assert.throws(() => r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.49999 }, { floor: 5175 }), /exceeds 4 decimal places/);
+
+    // Truncated collection after kind, revisit missing boolean collected, large decimal museum amount
+    assert.throws(() => r.parseTurns('20261220:1:1|1|1,-1\tvein\n'), /incomplete collection row/);
+    assert.equal(r.optimumFor([row('d', 'pile', '1,-1', 'hot', 'Hell ruby:86'), row('d', 'vein', '2,-2', '', '')], { hot: 647.5 }, { floor: 5175 }).pass, null);
+    assert.equal(r.confirmedDead([vSame], [{ ...negSame, turn: 11, revisits: [{ pos: '9,9' }] }]).size, 0);
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:1')], { hot: 100 }, { floor: 0, museumValue: '1500000.11' }).realised, 1500100);
 });
