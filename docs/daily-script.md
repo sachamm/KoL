@@ -1295,7 +1295,8 @@ protected turns (`smmDLeaveTurnsNow`, hooks `smmDHookDeferredAfter` and
 `smmDHookProtectedTurns`): the Museum turns still committed, each other ready
 grind's need (fishing, for one), what is left of `completionTurns` when a
 completion fight is due, garbo's keep and `garboLeaveTurns`
-(`smmDTProtectedTurnsNow`). Without `crimboFirst` every task keeps its place:
+(`smmDTProtectedTurnsNow`, worked out once a turn, so a task that becomes ready
+or unavailable counts from the next turn). Without `crimboFirst` every task keeps its place:
 garbo then barfs before the labyrinth and keeps only `crimboGarboTurns`, which
 does not hold the moved tasks' turns. Deferred tasks run right after the labyrinth's place
 in the order, whether it finished, stopped or failed. An abort still ends the
@@ -1342,7 +1343,11 @@ and a tag that disagrees with it leaves the process unknown. Without the
 flag the root is the tag, the absolute jar's folder, or a relative jar placed
 by the working directory, all compared through junctions. Only a process whose
 `-jar` target is itself a `KoLmafia*.jar` counts (`java -jar updater.jar
-KoLmafia-29546.jar` is unrelated). Sacha's GUI starts as
+KoLmafia-29546.jar` is unrelated; `KoLmafia-29546 (1).jar` counts). The command
+line is split as Windows splits it and only the JVM options before the launch
+target are read, so `-DuseCWDasROOT="true"` counts and a `-D` after the jar does
+not; a launch it cannot read (an `@`argument file, a class launch) is unknown.
+Sacha's GUI starts as
 `javaw -DuseCWDasROOT=true -jar "KoLmafia-NNNNN.jar"`, which names no root on
 its command line (the runner refused to start beside it on 2026-11-28 and
 11-29); the runner reads its working directory from the process
