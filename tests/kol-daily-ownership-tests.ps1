@@ -131,6 +131,21 @@ foreach ($opaque in 'java --module-path C:\apps -m @main.args', 'java --module @
 }
 Assert-Owned (-not (Test-KolDailyCandidateCommandLine 'java -jar C:\tools\mailer.jar user@example.com')) 'An @ inside an argument is not an argument file'
 Assert-Owned (-not (Test-KolDailyCandidateCommandLine 'java -jar mailer.jar "notify @team"')) 'An @ after a space inside a quoted argument is not an argument file'
+# Split-review fixes: an unreadable command line, -Duser.dir, partly qualified paths.
+foreach ($unreadable in @('', $null, '   ')) {
+ Assert-Owned ((Test-KolDailyCandidateCommandLine $unreadable) -and (Get-KolDailyProcessDisposition $unreadable $rootA $rootA) -eq 'unknown') 'A java process whose command line cannot be read is looked at and unknown'
+}
+$userDir = 'javaw -Duser.dir=' + $rootB + ' -DuseCWDasROOT=true -jar "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '"'
+Assert-Owned ((Get-KolDailyProcessDisposition $userDir $rootA $rootA) -eq 'unknown' -and -not (Test-KolDailyNeedsWorkingDirectory $userDir)) 'An explicit -Duser.dir makes the Java working directory unknown, even when Windows reports this root'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -Duser.dir=' + $rootA + ' -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA) -eq 'unknown') 'so does -Duser.dir without useCWDasROOT'
+$rootRelative = 'java -jar "' + $rootA.Substring(2) + '\KoLmafia-1.jar"'
+$driveRelative = 'java -jar "' + $rootA.Substring(0, 2) + 'mafia\KoLmafia-1.jar"'
+foreach ($partial in $rootRelative, $driveRelative) {
+ Assert-Owned ((Get-KolDailyProcessDisposition $partial $rootA $rootA) -eq 'unknown') "A partly qualified jar path is unknown: $partial"
+}
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -Dcodex.kol.root=' + $rootA.Substring(2) + ' -jar KoLmafia-1.jar') $rootA $rootA) -eq 'unknown') 'A partly qualified root tag is unknown'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA) -eq 'owned') 'A fully qualified jar path still places the process'
+Assert-Owned ((Test-KolDailyFullyQualifiedPath 'C:\x') -and (Test-KolDailyFullyQualifiedPath 'd:/x') -and (Test-KolDailyFullyQualifiedPath '\\srv\s') -and -not (Test-KolDailyFullyQualifiedPath '\x') -and -not (Test-KolDailyFullyQualifiedPath 'D:x') -and -not (Test-KolDailyFullyQualifiedPath 'x')) 'Fully qualified means a drive path or a UNC path'
 Assert-Owned ((Get-KolDailyProcessDisposition 'java -m example/Main @team' $rootA $rootA) -eq 'unrelated') 'An @ argument after a module entry point is the program''s'# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
 $spacedJar = 'javaw -DuseCWDasROOT=true -jar "KoLmafia-29546 (1).jar"'
 Assert-Owned ((Get-KolDailyProcessDisposition $spacedJar $rootA $rootA) -eq 'owned' -and (Get-KolDailyProcessDisposition $spacedJar $rootA $rootB) -eq 'foreign') 'A duplicate-download jar name is placed like any KoLmafia jar'

@@ -62,6 +62,8 @@ $ProgressPreference = 'SilentlyContinue'
 
 . (Join-Path $PSScriptRoot 'KolDailyPreflight.ps1')
 if ([string]::IsNullOrWhiteSpace($AccountLockRoot)) { $AccountLockRoot = Join-Path (Split-Path $BackupRoot) 'account-locks' }
+# A network root is refused before GetFullPath, which can look a short name up on a share.
+if (Test-KolDailyNetworkPath $MafiaRoot) { throw "Refusing network path $MafiaRoot" }
 $requestedRoot = [IO.Path]::GetFullPath($MafiaRoot)
 $MafiaRoot = Resolve-KolDailyCanonicalPath $requestedRoot
 $Username = $Username.Trim()

@@ -1305,8 +1305,12 @@ its command line (the runner refused to start beside it on 2026-11-28 and
 (`Get-KolDailyProcessWorkingDirectory`, query and read rights only). The same
 launch line in another folder, other roots and other worktrees' test runs are
 left alone. A process the runner cannot place, including one whose working
-directory cannot be read, still stops the run. Paths on network shares are
-refused before any lookup, and logs name
+directory cannot be read, still stops the run. So does a java process whose
+command line Windows will not show (an elevated or another user's process), one
+started with `-Duser.dir` (the Java working directory then differs from the one
+Windows reports), and one whose jar or root tag is not a full drive or UNC path
+(`\Projects\...` and `D:folder` depend on that process's own drive state).
+Paths on network shares are refused before any lookup, and logs name
 the pid and jar only, never a command line. The evidence manifest now
 fingerprints all six runner files. Installing the reconciled runner into
 `runtime\kol\daily` is Sacha's deliberate step. `Close-KolMafia.ps1` and
