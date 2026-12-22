@@ -181,14 +181,14 @@ function ConvertTo-KolDailyUtc {
 }
 # Game date (YYYYMMDD) from matching valid START/END boundary epochs (#409 P2):
 # attributes completion to the KoL game day actually played rather than runner start time.
-# Requires both START and END to be valid logged-in boundaries on the same date;
-# any incomplete or mismatched boundary pair returns 'mismatch' so it never satisfies today.
+# Requires both START and END to be valid logged-in boundaries with identical full epochs
+# (same date, ascension and player ID); any incomplete or mismatched pair returns 'mismatch'.
 function Get-KolDailyGameDate {
  param($Boundaries)
  if (-not $Boundaries) { return $null }
  $s = if ($Boundaries.start -and $Boundaries.start.epoch -match '^(\d{8}):\d+:[1-9]\d*$') { $Matches[1] } else { $null }
  $e = if ($Boundaries.end -and $Boundaries.end.epoch -match '^(\d{8}):\d+:[1-9]\d*$') { $Matches[1] } else { $null }
- if ($s -and $e) { if ($s -ceq $e) { return $s } else { return 'mismatch' } }
+ if ($s -and $e) { if ($Boundaries.start.epoch -ceq $Boundaries.end.epoch) { return $s } else { return 'mismatch' } }
  if ($Boundaries.start -or $Boundaries.end) { return 'mismatch' }
  return $null
 }
