@@ -20,6 +20,10 @@ $diagnosticCases = @(
  @{Line='smmDaily: journal gap requires reconciliation from a backup before more tasks may run'; Error=$true}
  @{Line='smmDaily: pending fence transfer; inspect smmdaily fence-status'; Error=$true},
  @{Line='smmDaily: conflicting fence records require reconciliation; no closet move was authorized'; Error=$true}
+ @{Line='SMM_DAILY_HALT_IO file=data/smm-daily-tquilla.txt (KoLmafia''s data directory under the Local Directory it printed at startup)'; Error=$true},
+ @{Line='smmDaily: could not write data/smm-daily-tquilla.txt (attempt 1 of 3); trying again.'; Error=$false},
+ @{Line='SMM_DAILY_PREFLIGHT WRITE_FAILED smm-preflight-abc.txt'; Error=$true},
+ @{Line='SMM_DAILY_PREFLIGHT WRITE_OK smm-preflight-abc.txt'; Error=$false},
  @{Line='SMM_DAILY_PRICE_AUDIT UNVERIFIED'; Error=$true},
  @{Line='SMM_DAILY_PRICE_AUDIT POTENTIAL_OVERPAYMENT'; Error=$true},
  @{Line='SMM_DAILY_PRICE_AUDIT VERIFIED_REQUEST_CAPS'; Error=$false},

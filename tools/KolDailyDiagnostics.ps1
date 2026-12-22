@@ -29,7 +29,7 @@ function Test-KolDailyProblemLine {
   'Script parsing error', 'Unknown variable', 'Unknown function', 'ambiguous', 'matches more than one',
   'Nightly maintenance', 'timed out', 'Connection refused', 'could not be found',
   'cannot run now', 'finish the current fight or choice', 'SMM_DAILY_RESULT INCOMPLETE', 'smmDaily: stopped after ', 'SMM_DAILY_AUDIT SKIPPED', 'SMM_DAILY_COMMAND_FAILED', 'SMM_DAILY_ROLLOVER_DRESSUP_FAILED',
-  'SMM_DAILY_HALT_CRITICAL_EXHAUSTED', 'SMM_DAILY_HALT_HALT', 'SMM_DAILY_HALT_INVARIANT', 'SMM_DAILY_HALT_TASK_ABORT', 'SMM_DAILY_HALT_TASK_STOP',
+  'SMM_DAILY_HALT_CRITICAL_EXHAUSTED', 'SMM_DAILY_HALT_HALT', 'SMM_DAILY_HALT_INVARIANT', 'SMM_DAILY_HALT_TASK_ABORT', 'SMM_DAILY_HALT_TASK_STOP', 'SMM_DAILY_HALT_IO', 'SMM_DAILY_PREFLIGHT WRITE_FAILED', 'SMM_DAILY_PREFLIGHT READBACK_FAILED',
   'Could not match item(s) for use', 'no safe affordable overdrunk spell', 'combat preparation needs',
   'could not save opening Display Case', 'could not write the', 'journal gap requires reconciliation', 'fenced items remain unreconciled', 'garbo was not started', 'command failed:',
   'pending fence transfer', 'unreadable fence records', 'conflicting fence records', 'invalid legacy fence record', 'fenced items remain from an earlier run',
