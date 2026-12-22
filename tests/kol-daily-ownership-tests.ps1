@@ -130,7 +130,8 @@ foreach ($opaque in 'java --module-path C:\apps -m @main.args', 'java --module @
  Assert-Owned ((Test-KolDailyCandidateCommandLine $opaque) -and (Get-KolDailyProcessDisposition $opaque $rootA $rootA) -eq 'unknown') "An argument file hidden in '$opaque' is unknown"
 }
 Assert-Owned (-not (Test-KolDailyCandidateCommandLine 'java -jar C:\tools\mailer.jar user@example.com')) 'An @ inside an argument is not an argument file'
-# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
+Assert-Owned (-not (Test-KolDailyCandidateCommandLine 'java -jar mailer.jar "notify @team"')) 'An @ after a space inside a quoted argument is not an argument file'
+Assert-Owned ((Get-KolDailyProcessDisposition 'java -m example/Main @team' $rootA $rootA) -eq 'unrelated') 'An @ argument after a module entry point is the program''s'# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
 $spacedJar = 'javaw -DuseCWDasROOT=true -jar "KoLmafia-29546 (1).jar"'
 Assert-Owned ((Get-KolDailyProcessDisposition $spacedJar $rootA $rootA) -eq 'owned' -and (Get-KolDailyProcessDisposition $spacedJar $rootA $rootB) -eq 'foreign') 'A duplicate-download jar name is placed like any KoLmafia jar'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-29546 (1).jar') + '"') $rootA) -eq 'owned') 'An absolute jar name with spaces in this root is owned'
