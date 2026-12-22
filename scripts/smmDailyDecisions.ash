@@ -41,7 +41,7 @@ void smmDDecOrder() {
 		smmDDecLine("moved: " + smmDDecOr(moved, "none switched on"));
 	}
 	smmDDecLine("turns the labyrinth leaves: " + smmDLeaveTurnsNow() + " (garboLeaveTurns " + smmDSettingInt("garboLeaveTurns")
-		+ ", Museum turns still committed " + smmDTMuseumTurnsRemainingNow() + ", garbo keep " + smmDCGarboKeep() + ")");
+		+ ", Museum turns still committed " + smmDTMuseumTurnsRemainingNow() + ", other moved tasks " + smmDTOtherDeferredTurnsNow() + ", garbo keep " + smmDCGarboKeep() + ")");
 }
 
 void smmDDecValues() {

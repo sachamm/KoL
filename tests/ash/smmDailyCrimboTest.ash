@@ -22,6 +22,75 @@ void testGrimoireProbeRun() {
 	testGrimoireOtherTaskFencedInTask = smmDBuyFenceExternalFor("other.task");
 }
 
+// The labyrinth's reserve from the production calculation (#401 P3): a fixture
+// task table with stub ready tests, read through smmDTDeferredProtectedTurns,
+// the hook smmDLeaveTurnsNow calls on every labyrinth turn.
+boolean fxFishReady = true;
+string fxReady() { return ""; }
+string fxNotReady() { return "not today"; }
+string fxFishReadyFn() { return fxFishReady ? "" : "no Fishy"; }
+void fxNoop() {}
+void testProtectedIntegrated() {
+	SmmDTask [int] savedTasks;
+	int [string] savedIndex;
+	foreach k, v in smmDTasks savedTasks[k] = v;
+	foreach k, v in smmDTaskIndex savedIndex[k] = v;
+	clear(smmDTasks);
+	clear(smmDTaskIndex);
+	try {
+		clear(smmDTestProps);
+		smmDTAdd(3, "fx.museumA", "Museum grind", "fxReady", "", "fxNoop", "", "turns museum need=9", "on", "on");
+		smmDTAdd(3, "fx.museumB", "Museum grind not ready", "fxNotReady", "", "fxNoop", "", "turns museum need=20", "on", "on");
+		smmDTAdd(3, "fx.fishing", "non-Museum grind", "fxFishReadyFn", "", "fxNoop", "", "turns need=20", "on", "on");
+		smmDTAdd(3, "fx.bounty", "no turns", "fxReady", "", "fxNoop", "", "need=50", "on", "on");
+		smmDTAdd(4, "fx.completion", "completion fights", "fxReady", "", "fxNoop", "", "turns", "on", "on");
+		smmDTAdd(5, "garbo", "garbo", "fxReady", "", "fxNoop", "", "turns", "on", "on");
+		smmDTAdd(5, "crimbo.labyrinth", "labyrinth", "fxReady", "", "fxNoop", "", "turns", "on", "on");
+		smmDSet("smm.daily.crimboFirst", "true");
+		smmDSet("smm.daily.museumTurns", "100");
+		smmDSet("smm.daily.completionTurns", "100");
+		smmDSet(kSmmCTurnsKey, "30");
+		smmDSet("smm.daily.garboLeaveTurns", "10");
+		smmDSet(kSmmDCTrialKey, "true");
+		smmDTProtectedCache = -1;
+		check(smmDTMuseumTurnsRemainingNow() == 9, "integrated: the ready Museum grind's need is committed");
+		check(smmDTOtherDeferredTurnsNow() == 20 + 70, "integrated: the fishing grind's need and the completion budget left are protected");
+		check(smmDTProtectedTurnsNow() == 9 + 90 + 0 + 10, "integrated: Museum, other moved tasks, no garbo keep with crimboFirst, garboLeaveTurns");
+		smmDTTestLabyrinthKnown = false;
+		if (smmDCLLocation() == $location[none])
+			check(smmDTDeferredProtectedTurns() == 0 && smmDLeaveTurnsNow() == 10, "integrated: a KoLmafia without the labyrinth has no Crimbo order");
+		smmDTTestLabyrinthKnown = true;
+		{
+			check(smmDTCrimboOrderDay(), "integrated: the fixture day is a Crimbo order day");
+			check(smmDLeaveTurnsNow() == 109, "integrated: the labyrinth leaves the moved tasks' turns");
+			smmDSet(kSmmCTurnsKey, "100");
+			check(smmDLeaveTurnsNow() == 39, "integrated: a spent completion budget is no longer protected (cache follows completion turns)");
+			smmDSet("_smm.daily.museumTurnsUsed", "95");
+			check(smmDLeaveTurnsNow() == 5 + 20 + 10, "integrated: the Museum share is capped by museumTurns left");
+			fxFishReady = false;
+			smmDTProtectedCache = -1;
+			check(smmDLeaveTurnsNow() == 15, "integrated: a grind that is not ready protects nothing");
+			fxFishReady = true;
+			smmDSet("smm.daily.task.fx.fishing", "off");
+			smmDTProtectedCache = -1;
+			check(smmDLeaveTurnsNow() == 15, "integrated: a grind switched off protects nothing");
+			smmDSet("smm.daily.task.fx.fishing", "");
+			smmDSet("smm.daily.crimboFirst", "false");
+			smmDTProtectedCache = -1;
+			check(!smmDTCrimboOrderDay() && smmDTDeferredAfter("fx.fishing") == "" && smmDLeaveTurnsNow() == 10,
+				"integrated: without crimboFirst no task moves and the labyrinth leaves garboLeaveTurns");
+		}
+	} finally {
+		clear(smmDTasks);
+		clear(smmDTaskIndex);
+		foreach k, v in savedTasks smmDTasks[k] = v;
+		foreach k, v in savedIndex smmDTaskIndex[k] = v;
+		smmDTProtectedCache = -1;
+		smmDTTestLabyrinthKnown = false;
+		clear(smmDTestProps);
+	}
+}
+
 void main() {
 	// chicken vapor: 5 adventures at 4,500 are worth 22,500
 	float [string] costs;
@@ -953,6 +1022,10 @@ void main() {
 	check(smmDTProtectedTurnsFrom(0, 0, 10) == 10 && smmDTProtectedTurnsFrom(20, 0, 10) == 30
 		&& smmDTDietAvailTurnsFrom(10, true, smmDTProtectedTurnsFrom(0, 0, 10), 0) == 0,
 		"pending labyrinth reserve includes garboLeaveTurns");
+	check(smmDTProtectedTurnsFrom(9, 90, 0, 10) == 109 && smmDTProtectedTurnsFrom(9, -5, -1, 10) == 19,
+		"the reserve adds the other moved tasks' turns");
+	check(smmDTOtherDeferredTurnsFrom(20, true, 100, 30) == 90 && smmDTOtherDeferredTurnsFrom(20, false, 100, 30) == 20
+		&& smmDTOtherDeferredTurnsFrom(0, true, 100, 120) == 0, "other moved tasks: grind needs plus the completion budget left when due");
 	SmmDCLPile [int] gvOnly; gvOnly[0] = new SmmDCLPile("50,50", "hot", 70.0, true, 150000.0);
 	float [int] noDvV; float [int] noDvR; int [int] noDvC;
 	check(round(smmDCLDeferredVaporValueAll(gvOnly, 0, noDvV, 0, noDvR, noDvC, 5, 0, 5175.0, 4500.0, noShort, false)) == 150000 + 4 * 4500
@@ -977,12 +1050,14 @@ void main() {
 		check(moved contains id, id + " runs after the labyrinth on a Crimbo day");
 	foreach id in $strings[forced.nc, yachtzee.access, sword.seed, diet.pregarbo, crimbo.freekills, garbo, crimbo.labyrinth, bounty, workshed, completion.read, completion.seamaps, diet, route]
 		check(!(moved contains id), id + " keeps its place on a Crimbo day");
-	check(smmDTCrimboOrderDayFrom(true, true, "true", ""), "labyrinth pending, known, accepted and not stopped: Crimbo day order");
-	check(!smmDTCrimboOrderDayFrom(false, true, "true", ""), "no Crimbo order when the labyrinth task is off, done or failed");
-	check(!smmDTCrimboOrderDayFrom(true, false, "true", ""), "no Crimbo order when this KoLmafia has no labyrinth");
-	check(!smmDTCrimboOrderDayFrom(true, true, "false", ""), "no Crimbo order when Sacha said no labyrinth today");
-	check(!smmDTCrimboOrderDayFrom(true, true, "true", "every vein is mined"), "no Crimbo order once the labyrinth stopped for the day");
+	check(smmDTCrimboOrderDayFrom(true, true, true, "true", ""), "crimboFirst, labyrinth pending, known, accepted and not stopped: Crimbo day order");
+	check(!smmDTCrimboOrderDayFrom(false, true, true, "true", ""), "no Crimbo order without crimboFirst: garbo does not keep the moved tasks' turns");
+	check(!smmDTCrimboOrderDayFrom(true, false, true, "true", ""), "no Crimbo order when the labyrinth task is off, done or failed");
+	check(!smmDTCrimboOrderDayFrom(true, true, false, "true", ""), "no Crimbo order when this KoLmafia has no labyrinth");
+	check(!smmDTCrimboOrderDayFrom(true, true, true, "false", ""), "no Crimbo order when Sacha said no labyrinth today");
+	check(!smmDTCrimboOrderDayFrom(true, true, true, "true", "every vein is mined"), "no Crimbo order once the labyrinth stopped for the day");
 	check(smmDHookDeferredAfter == "smmDTDeferredAfter" && smmDHookProtectedTurns == "smmDTDeferredProtectedTurns", "the task table installs the Crimbo order hooks");
+	testProtectedIntegrated();
 	clear(smmDTestProps);
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTest: " + checks + " checks");

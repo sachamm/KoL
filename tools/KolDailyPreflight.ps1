@@ -33,7 +33,9 @@ function Resolve-KolDailyCanonicalPath {
  for ($guard = 0; $guard -lt 32; $guard++) {
   if (Test-KolDailyNetworkPath $full) { throw "Refusing network path $full" }
   $root = [IO.Path]::GetPathRoot($full)
-  $parts = @($full.Substring($root.Length).Split(@('\', '/'), [StringSplitOptions]::RemoveEmptyEntries))
+  # -split, not .Split(string[], options): PowerShell 7 binds that call to another
+  # overload and does not split at all (CI on #401).
+  $parts = @($full.Substring($root.Length) -split '[\\/]' | Where-Object { $_ })
   $current = $root.TrimEnd('\', '/')
   $relinked = $false
   for ($i = 0; $i -lt $parts.Count; $i++) {

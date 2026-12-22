@@ -265,7 +265,7 @@ Known limits of what is built:
 - A nightcap and successful garbo are insufficient for completion. Required nightcap children and `goodnight` must finish, and enabled failed tasks keep the result incomplete. Only the end of a successful closing report prints `SMM_DAILY_RESULT COMPLETE`. A run clears its previous completion marker first.
 - `tools/Invoke-KolDaily.ps1` is the versioned Windows runner. Install `KolDailyDiagnostics.ps1`, `KolDailyOwnership.ps1`, `KolDailyEvidence.ps1`, `KolDailyLogin.ps1` and `KolDailyPreflight.ps1` beside any copied runner (see "Crimbo 2026 reliability" below). Diagnostics ignore macro definitions but retain actual macro failures; a live run requires the explicit completion marker. The runner holds exclusive root/account leases before process handling, refuses an unknown Mafia process, and checks that the requested account actually logged in.
 - Before login, the runner compiles `smmdaily.ash`, `fr.ash`, `diet.ash`, `smmPreAdventure.ash` and `smmConsult.ash` using the selected jar. FantasyRealm is called dynamically and is not compiled by verifying the main import graph alone. Five real verification-complete lines and a successful non-timeout process are required; incomplete compilation stops before account actions. `compileCheck` in the status JSON records the result.
-- While Mafia is stopped, the runner borrows four automatic-login flags: global/account breakfast and Git/SVN login updates. A journal in `runlogs/daily/login-settings.json` stores only their original presence and boolean rows, never other settings or credentials. Settings are replaced atomically, restored only after the owned child terminates, and recovered before a subsequent run after a crash. Unrelated settings written by Mafia are retained. Corrupt recovery evidence stops login. Automatic breakfast is deferred to `mp.bootstrap`, after `day.open` records cash, receipts and case counts; a run-only deferral marker overrides a stale `breakfastCompleted` value. Failed or unconfirmed breakfast stays unfinished. Explicit breakfast performs its full actions in the [installed Mafia build](https://github.com/kolmafia/kolmafia/blob/a40009d/src/main/java/net/sourceforge/kolmafia/textui/command/BreakfastCommand.java).
+- While Mafia is stopped, the runner borrows four automatic-login flags: global/account breakfast and Git/SVN login updates. A journal in `runlogs/daily/login-settings.json` stores only their original presence and boolean rows, never other settings or credentials. Settings are replaced atomically, restored only after the owned child terminates, and recovered before a subsequent run after a crash. Unrelated settings written by Mafia are retained. Corrupt recovery evidence stops login. The journal's root is compared with every junction resolved, so one written under `C:\Users\sacha\Projects` (a junction to `D:\Projects`) restores on the canonical D: root; a different or network root is still refused. Automatic breakfast is deferred to `mp.bootstrap`, after `day.open` records cash, receipts and case counts; a run-only deferral marker overrides a stale `breakfastCompleted` value. Failed or unconfirmed breakfast stays unfinished. Explicit breakfast performs its full actions in the [installed Mafia build](https://github.com/kolmafia/kolmafia/blob/a40009d/src/main/java/net/sourceforge/kolmafia/textui/command/BreakfastCommand.java).
 - Each run has a unique ID, atomic dated status and an evidence JSON beside its log. Before login and after execution, the runner fingerprints installed ASH/JS scripts, relay code, six shipped policy tables, all six runner files and the jar. Settings, saved passwords, sessions and other account data are excluded from that manifest. Matching game date, ascension, player and turn counters bracket one completion marker. Source changes, missing or contradictory markers, nonzero exit and failed diagnostics invalidate the review candidate. The window begins after login; other configured login hooks, manual intervention, resource reconciliation, actual earnings and Museum ranks still need separate evidence. `-Mode Plan` disables automatic breakfast and updates but still logs in and can run other configured login hooks; use the existing session for read-only inspection.
 - Runner checks: `tests/kol-daily-diagnostics-tests.ps1`, `tests/kol-daily-ownership-tests.ps1`, `tests/kol-daily-evidence-tests.ps1` and `tests/kol-daily-login-tests.ps1`. These use fixtures and fake process APIs, without logging into an account.
 
@@ -1284,15 +1284,20 @@ bounded resume does not rerun an `IO` halt, and no emergency rollover dressup
 follows one. The labyrinth log write (`smmDCLWrite`) now checks `map_to_file`
 and stops the labyrinth softly when it fails.
 
-**Crimbo day order (1.4).** On a labyrinth day (`crimbo.labyrinth` pending, a
-labyrinth location known, `_smm.daily.crimboTrial` true, no
-`_smm.daily.crimboStop`), the turn-spending tasks of the `grinds` and
+**Crimbo day order (1.4).** On a labyrinth day (`smm.daily.crimboFirst` true,
+`crimbo.labyrinth` pending, a labyrinth location known, `_smm.daily.crimboTrial`
+true, no `_smm.daily.crimboStop`), the turn-spending tasks of the `grinds` and
 `completion` phases run after `crimbo.labyrinth` instead of before it. `plan`
 and `dry` show "(after crimbo.labyrinth today)", and the journal records
 "Crimbo day order: now running ...". The labyrinth leaves the turns those tasks
 need: its budget keeps the larger of `garboLeaveTurns` and the deferred tasks'
 protected turns (`smmDLeaveTurnsNow`, hooks `smmDHookDeferredAfter` and
-`smmDHookProtectedTurns`). Deferred tasks run right after the labyrinth's place
+`smmDHookProtectedTurns`): the Museum turns still committed, each other ready
+grind's need (fishing, for one), what is left of `completionTurns` when a
+completion fight is due, garbo's keep and `garboLeaveTurns`
+(`smmDTProtectedTurnsNow`). Without `crimboFirst` every task keeps its place:
+garbo then barfs before the labyrinth and keeps only `crimboGarboTurns`, which
+does not hold the moved tasks' turns. Deferred tasks run right after the labyrinth's place
 in the order, whether it finished, stopped or failed. An abort still ends the
 KoLmafia command, and the runner's bounded resume starts `smmdaily run` again:
 a grind that aborts after the labyrinth, or the labyrinth itself, is marked
@@ -1315,6 +1320,11 @@ restored to what they were before the grind instead of being deleted.
 **`smmdaily decisions` (1.10).** Read-only report of what the run would decide
 and why; see Commands. The turn-value figures from lane B (#392) and the
 kill-switch list (plan 1.7, PR-A2) show as "not built yet" until they land.
+`tests/ash/smmDailyDecisionsReadOnlyTest.ash` runs the real command alone in
+its own logged-out KoLmafia: no preference may change, and
+`tests/smmdaily-tests.sh` lists every file written after the test's marker
+(KoLmafia's own exit writes, `GLOBAL_prefs.txt`, `data/itemflags.txt` and the
+session log, aside).
 
 **Runner under change control (1.11).** The installed runner in
 `runtime\kol\daily` had drifted from `tools/`. It had the 2026-12-20 D: path
@@ -1324,9 +1334,15 @@ now has the D: defaults and everything the installed copy lacked. It does not
 run `Close-KolMafia.ps1`: that closed every KoLmafia before taking the leases,
 whatever its root, and its logs show it force-stopping other worktrees'
 headless test runs (pre-review P1/P2). Instead, once both leases are held,
-`Stop-Mafia` closes this root's KoLmafia only. A process's root is its
-explicit root argument, its absolute jar's folder, or, for a relative jar, its
-working directory, all compared through junctions. Sacha's GUI starts as
+`Stop-Mafia` closes this root's KoLmafia only. With `-DuseCWDasROOT=true`,
+which KoLmafia honours over any jar path, a process's root is its working
+directory, even for an absolute jar shared with another worktree; the
+runner's `-Dcodex.kol.root` tag stands in only when that cannot be read,
+and a tag that disagrees with it leaves the process unknown. Without the
+flag the root is the tag, the absolute jar's folder, or a relative jar placed
+by the working directory, all compared through junctions. Only a process whose
+`-jar` target is itself a `KoLmafia*.jar` counts (`java -jar updater.jar
+KoLmafia-29546.jar` is unrelated). Sacha's GUI starts as
 `javaw -DuseCWDasROOT=true -jar "KoLmafia-NNNNN.jar"`, which names no root on
 its command line (the runner refused to start beside it on 2026-11-28 and
 11-29); the runner reads its working directory from the process

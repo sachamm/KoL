@@ -265,12 +265,37 @@ int smmDTDietHallowPerAdvFrom(boolean halloweenOn, string readyWhy, float blockV
 	return (halloweenOn && readyWhy == "" && blockValue / 5.0 > turnValue) ? (blockValue / 5.0).to_int() : 0;
 }
 
+int smmDTProtectedTurnsFrom(int museumRem, int otherRem, int garboKeep, int leaveTurns) {
+	return max(0, museumRem) + max(0, otherRem) + max(0, garboKeep) + max(0, leaveTurns);
+}
 int smmDTProtectedTurnsFrom(int museumRem, int garboKeep, int leaveTurns) {
-	return max(0, museumRem) + max(0, garboKeep) + max(0, leaveTurns);
+	return smmDTProtectedTurnsFrom(museumRem, 0, garboKeep, leaveTurns);
+}
+
+boolean smmDTCrimboDeferrable(int phase, boolean spendsTurns);
+
+// Turns the other tasks moved behind the labyrinth still need (#401): each
+// pending, ready phase-3 grind outside the Museum count (fishing, champagne,
+// dolphin) its need, and the completion phase what is left of
+// smm.daily.completionTurns when one of its fights is pending and ready.
+int smmDTOtherDeferredTurnsFrom(int grindNeed, boolean completionDue, int completionCap, int completionUsed) {
+	return max(0, grindNeed) + (completionDue ? max(0, completionCap - max(0, completionUsed)) : 0);
+}
+
+int smmDTOtherDeferredTurnsNow() {
+	int grindNeed = 0;
+	boolean completionDue = false;
+	foreach i, t in smmDTasks {
+		if (t.museum || !smmDTCrimboDeferrable(t.phase, smmDSpendsTurns(t)) || !smmDTaskPending(t.id)) continue;
+		if (t.ready_fn != "" && smmDCallString(t.ready_fn) != "") continue;
+		if (t.phase == 4) completionDue = true;
+		else grindNeed += smmDTaskNeed(t);
+	}
+	return smmDTOtherDeferredTurnsFrom(grindNeed, completionDue, smmDSettingInt("completionTurns"), smmDGet(kSmmCTurnsKey).to_int());
 }
 
 int smmDTProtectedTurnsNow() {
-	return smmDTProtectedTurnsFrom(smmDTMuseumTurnsRemainingNow(), smmDCGarboKeep(), smmDSettingInt("garboLeaveTurns"));
+	return smmDTProtectedTurnsFrom(smmDTMuseumTurnsRemainingNow(), smmDTOtherDeferredTurnsNow(), smmDCGarboKeep(), smmDSettingInt("garboLeaveTurns"));
 }
 
 // ---------------------------------------------------------------------------
@@ -281,20 +306,27 @@ int smmDTProtectedTurnsNow() {
 // forced.nc, yachtzee.access, sword.seed and diet.pregarbo keep their places
 // before crimbo.freekills and garbo: they share free-kill preferences and
 // "before garbo" contracts. The labyrinth leaves smmDTProtectedTurnsNow() for
-// the tasks it moved (a W4.5 deferral of the Museum grinds is not recorded,
-// so the Museum turns are kept); whatever they leave goes to garbo.final.
+// the tasks it moved: the Museum turns still committed (a W4.5 deferral of the
+// Museum grinds is not recorded, so they are kept), the other grinds' needs and
+// the completion budget left; whatever they leave goes to garbo.final.
+// Only with crimboFirst (#401): otherwise garbo barfs before the labyrinth and
+// keeps only crimboGarboTurns, which does not hold the moved tasks' turns, so
+// every task keeps its place.
 string kSmmDTCrimboAnchor = "crimbo.labyrinth";
 
 boolean smmDTCrimboDeferrable(int phase, boolean spendsTurns) {
 	return (phase == 3 || phase == 4) && spendsTurns;
 }
 
-boolean smmDTCrimboOrderDayFrom(boolean labPending, boolean labKnown, string trial, string stopWhy) {
-	return labPending && labKnown && trial == "true" && stopWhy == "";
+boolean smmDTCrimboOrderDayFrom(boolean crimboFirst, boolean labPending, boolean labKnown, string trial, string stopWhy) {
+	return crimboFirst && labPending && labKnown && trial == "true" && stopWhy == "";
 }
 
+// Tests only: the CI jar (r29462) has no Endless Hell Labyrinth.
+boolean smmDTTestLabyrinthKnown = false;
 boolean smmDTCrimboOrderDay() {
-	return smmDTCrimboOrderDayFrom(smmDTaskPending(kSmmDTCrimboAnchor), smmDCLLocation() != $location[none],
+	boolean known = smmDCLLocation() != $location[none] || (smmDTestMode && smmDTTestLabyrinthKnown);
+	return smmDTCrimboOrderDayFrom(smmDSettingBool("crimboFirst"), smmDTaskPending(kSmmDTCrimboAnchor), known,
 		smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey));
 }
 
@@ -305,15 +337,17 @@ string smmDTDeferredAfter(string id) {
 	return smmDTCrimboOrderDay() ? kSmmDTCrimboAnchor : "";
 }
 
-// The protected turns read the Museum grinds' ready tests, so they are worked
-// out once per Museum-turn count rather than on every labyrinth turn.
+// The protected turns read the moved tasks' ready tests, so they are worked
+// out once per Museum- and completion-turn count rather than on every
+// labyrinth turn.
 int smmDTProtectedCache = -1;
-int smmDTProtectedCacheMuseum = -1;
+string smmDTProtectedCacheKey = "";
 int smmDTDeferredProtectedTurns() {
 	if (!smmDTCrimboOrderDay()) return 0;
-	if (smmDTProtectedCache < 0 || smmDTProtectedCacheMuseum != smmDMuseumTurnsUsed()) {
+	string key = smmDMuseumTurnsUsed() + "|" + smmDGet(kSmmCTurnsKey).to_int();
+	if (smmDTProtectedCache < 0 || smmDTProtectedCacheKey != key) {
 		smmDTProtectedCache = smmDTProtectedTurnsNow();
-		smmDTProtectedCacheMuseum = smmDMuseumTurnsUsed();
+		smmDTProtectedCacheKey = key;
 	}
 	return smmDTProtectedCache;
 }

@@ -579,6 +579,8 @@ batch_add aborts redirect_abort 'try; smmRedirectMoodTest abort'
 batch_add misc plain_adv 'try; call zz_smmPlainAdventure.ash'
 batch_add misc plan 'try; smmdaily plan'
 batch_add misc decisions 'try; smmdaily decisions'
+# Alone in its own KoLmafia, so every file written after its marker is its own.
+batch_add readonly decisions_ro 'try; smmDailyDecisionsReadOnlyTest'; record_test smmDailyDecisionsReadOnlyTest
 batch_add misc diet_verify 'try; verify diet.ash'
 batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
 
@@ -590,7 +592,7 @@ POST_VERIFY_WORKERS=()
 for ((s = 0; s < TEST_SHARDS; s++)); do
 	POST_VERIFY_WORKERS+=("tests_$s")
 done
-POST_VERIFY_WORKERS+=(aborts misc tz cmdfile)
+POST_VERIFY_WORKERS+=(aborts misc tz cmdfile readonly)
 
 launch_post_worker() {
 	local w="$1"
@@ -870,6 +872,22 @@ if case_done decisions && grep -q "smmDaily decisions" "$cf" && grep -q "Task or
 	&& grep -q "Crimbo settings" "$cf" && ! grep -qiE "Unknown variable|Unknown function|Script parsing error|aborted" "$cf"; then
 	pass "smmdaily decisions prints every section logged out without acting"
 else fail "smmdaily decisions did not print every section"; show_case_tail decisions misc 25; fi
+
+# 'smmdaily decisions' writes nothing (#401 P3): its preferences are compared
+# in KoLmafia; here every file in its worker newer than the marker is listed.
+# KoLmafia itself rewrites GLOBAL_prefs.txt, data/itemflags.txt and the session
+# log at exit (a control run that only wrote the marker showed the same three).
+finish_worker readonly
+cf="$WORK_ROOT/cases/decisions_ro.txt"
+ro_dir="$WORK_ROOT/w_readonly"
+ro_written="(no marker)"
+if [ -f "$ro_dir/data/zz_decisions_ro_marker.txt" ]; then
+	ro_written="$(cd "$ro_dir" && find . -type f -newer data/zz_decisions_ro_marker.txt \
+		! -path './sessions/*' ! -path './settings/GLOBAL_prefs.txt' ! -path './data/itemflags.txt' ! -name 'zz_decisions_ro_*' | sort | tr '\n' ' ')"
+fi
+if case_done decisions_ro && grep -q "^PASS smmDailyDecisionsReadOnlyTest" "$cf" && [ -z "$ro_written" ]; then
+	pass "smmdaily decisions changes no preference and writes no file"
+else fail "smmdaily decisions is not read-only (files written: ${ro_written:-none})"; show_case_tail decisions_ro readonly 25; fi
 
 # --- the Crimbo 2026 session-log extractor (tools/crimbo26_extract.py) ------
 

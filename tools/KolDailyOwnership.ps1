@@ -49,40 +49,71 @@ function Exit-KolDailyOwnership($Lease) {
   if ($Lease.Root) { $Lease.Root.Dispose() }
  }
 }
-# A relative jar (Sacha's GUI starts as `javaw -DuseCWDasROOT=true -jar
-# "KoLmafia-NNNNN.jar"`) names no root on its command line, so its root is
-# its working directory: pass that as -WorkingDirectory. Without it such a
-# process is 'unknown' (the runner refused to start beside the GUI on
-# 2026-11-28 and 11-29) and the runner closes nothing.
+# A process's root, in order:
+# - With -DuseCWDasROOT=true KoLmafia's root is its working directory, whatever
+#   jar it runs, so the working directory decides even for an absolute jar (a
+#   test run from another worktree can share this root's jar). The runner's own
+#   -Dcodex.kol.root tag stands in only when that directory cannot be read, and
+#   a tag that disagrees with a readable working directory leaves it unknown.
+# - Otherwise the tag, then an absolute jar's folder, then a relative jar placed
+#   by the working directory (Sacha's GUI: `javaw -DuseCWDasROOT=true -jar
+#   "KoLmafia-NNNNN.jar"`). Pass the working directory as -WorkingDirectory.
+# Only a process whose -jar target is itself a KoLmafia jar counts:
+# `java -jar updater.jar KoLmafia-29546.jar` is unrelated. A KoLmafia jar run
+# some other way (-cp) is unknown, and an unknown process stops the run.
+function Get-KolDailyJarArgument([string] $CommandLine) {
+ if ($CommandLine -match '(?:^|\s)-jar\s+(?:"([^"]+)"|([^\s"]+))') { if ($Matches[1]) { return $Matches[1] } else { return $Matches[2] } }
+ return ''
+}
+function Test-KolDailyKolmafiaJar([string] $Jar) {
+ $jarParts = @($Jar -split '[\\/]' | Where-Object { $_ })
+ $jarParts.Count -gt 0 -and $jarParts[-1] -match '(?i)^KoLmafia[^\s"]*\.jar$'
+}
+# Java keeps the last -D of a name; the name is case-sensitive, the value is not.
+function Test-KolDailyCwdRootFlag([string] $CommandLine) {
+ $flagFound = [regex]::Matches($CommandLine, '(?:^|\s)"?-DuseCWDasROOT=([^\s"]*)"?(?=\s|$)')
+ $flagFound.Count -gt 0 -and $flagFound[$flagFound.Count - 1].Groups[1].Value -ieq 'true'
+}
+function Get-KolDailyRootTag([string] $CommandLine) {
+ $dailyTagPatterns = @('(?:^|\s)"-Dcodex\.kol\.root=([^"]+)"', '(?:^|\s)-Dcodex\.kol\.root="([^"]+)"', '(?:^|\s)-Dcodex\.kol\.root=([^\s"]+)')
+ foreach ($dailyPattern in $dailyTagPatterns) { if ($CommandLine -match $dailyPattern) { return $Matches[1] } }
+ return ''
+}
+# Compared with every junction resolved: C:\Users\sacha\Projects is D:\Projects.
+# Network paths are refused before any lookup (Resolve-KolDailyCanonicalPath throws).
+function Test-KolDailySameRoot([string] $A, [string] $B) {
+ $sameA = (Resolve-KolDailyCanonicalPath $A).TrimEnd([IO.Path]::DirectorySeparatorChar)
+ $sameB = (Resolve-KolDailyCanonicalPath $B).TrimEnd([IO.Path]::DirectorySeparatorChar)
+ [StringComparer]::OrdinalIgnoreCase.Equals($sameA, $sameB)
+}
 function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRoot, [string] $WorkingDirectory = '') {
  if ($CommandLine -notmatch '(?i)KoLmafia[^\s"/\\]*\.jar') { return 'unrelated' }
- $dailyTagPatterns = @('(?:^|\s)"-Dcodex\.kol\.root=([^"]+)"', '(?:^|\s)-Dcodex\.kol\.root="([^"]+)"', '(?:^|\s)-Dcodex\.kol\.root=([^\s"]+)')
- $dailyPath = $null
- foreach ($dailyPattern in $dailyTagPatterns) { if ($CommandLine -match $dailyPattern) { $dailyPath=$Matches[1]; break } }
- if (-not $dailyPath -and $CommandLine -match '(?:^|\s)-jar\s+(?:"([^"]+)"|([^\s"]+))') {
-  $dailyJar = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
-  if ([IO.Path]::IsPathRooted($dailyJar)) { $dailyPath = [IO.Path]::GetDirectoryName($dailyJar) }
-  elseif ($WorkingDirectory -and [IO.Path]::IsPathRooted($WorkingDirectory)) {
-   $dailyPath = [IO.Path]::GetDirectoryName([IO.Path]::Combine($WorkingDirectory, $dailyJar))
-  }
- }
- if (-not $dailyPath) { return 'unknown' }
+ $dailyJar = Get-KolDailyJarArgument $CommandLine
+ if (-not $dailyJar) { return 'unknown' }
+ if (-not (Test-KolDailyKolmafiaJar $dailyJar)) { return 'unrelated' }
+ $dailyTag = Get-KolDailyRootTag $CommandLine
+ $dailyCwd = if ($WorkingDirectory -and [IO.Path]::IsPathRooted($WorkingDirectory)) { $WorkingDirectory } else { '' }
  try {
-  # Compared with every junction resolved: C:\Users\sacha\Projects is D:\Projects.
-  # Network paths are refused before any lookup (Resolve-KolDailyCanonicalPath).
-  $dailyCandidate = (Resolve-KolDailyCanonicalPath $dailyPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
-  $dailyExpected = (Resolve-KolDailyCanonicalPath $MafiaRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
-  if ([StringComparer]::OrdinalIgnoreCase.Equals($dailyCandidate, $dailyExpected)) { return 'owned' }
+  $dailyPath = ''
+  if (Test-KolDailyCwdRootFlag $CommandLine) {
+   if ($dailyCwd -and $dailyTag -and -not (Test-KolDailySameRoot $dailyCwd $dailyTag)) { return 'unknown' }
+   $dailyPath = if ($dailyCwd) { $dailyCwd } else { $dailyTag }
+  } elseif ($dailyTag) { $dailyPath = $dailyTag }
+  elseif ([IO.Path]::IsPathRooted($dailyJar)) { $dailyPath = [IO.Path]::GetDirectoryName($dailyJar) }
+  elseif ($dailyCwd) { $dailyPath = [IO.Path]::GetDirectoryName([IO.Path]::Combine($dailyCwd, $dailyJar)) }
+  if (-not $dailyPath) { return 'unknown' }
+  if (Test-KolDailySameRoot $dailyPath $MafiaRoot) { return 'owned' }
   return 'foreign'
  } catch { return 'unknown' }
 }
 
-# Whether the root of a process can only come from its working directory.
+# Whether the root of a process depends on its working directory.
 function Test-KolDailyNeedsWorkingDirectory([string] $CommandLine) {
- if ($CommandLine -notmatch '(?i)KoLmafia[^\s"/\\]*\.jar' -or $CommandLine -match '-Dcodex\.kol\.root') { return $false }
- if ($CommandLine -notmatch '(?:^|\s)-jar\s+(?:"([^"]+)"|([^\s"]+))') { return $false }
- $needsJar = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
- -not [IO.Path]::IsPathRooted($needsJar)
+ if ($CommandLine -notmatch '(?i)KoLmafia[^\s"/\\]*\.jar') { return $false }
+ $needsJar = Get-KolDailyJarArgument $CommandLine
+ if (-not $needsJar -or -not (Test-KolDailyKolmafiaJar $needsJar)) { return $false }
+ if (Test-KolDailyCwdRootFlag $CommandLine) { return $true }
+ -not (Get-KolDailyRootTag $CommandLine) -and -not [IO.Path]::IsPathRooted($needsJar)
 }
 
 # A process's current directory, read from its PEB (query and read rights only;

@@ -77,7 +77,31 @@ Assert-Owned ((Get-KolDailyProcessDisposition $guiCommand $rootA $rootB) -eq 'fo
 Assert-Owned ((Get-KolDailyProcessDisposition $guiCommand $rootA '') -eq 'unknown') 'An unreadable working directory leaves the process unknown'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar ' + (Split-Path $rootA -Leaf) + '\KoLmafia-1.jar') $rootA (Split-Path $rootA)) -eq 'owned') 'A relative jar path is resolved against the working directory'
 $headlessTest = '"C:\Program Files\Eclipse Adoptium\jre-21\bin\java.exe" -Djava.awt.headless=true -DuseCWDasROOT=true -jar C:/elsewhere/test-runtime/KoLmafia-29462.jar --CLI'
-Assert-Owned ((Get-KolDailyProcessDisposition $headlessTest $rootA) -eq 'foreign') 'Another worktree''s headless test run is foreign'
+Assert-Owned ((Get-KolDailyProcessDisposition $headlessTest $rootA $rootB) -eq 'foreign') 'Another worktree''s headless test run is foreign'
+Assert-Owned ((Get-KolDailyProcessDisposition $headlessTest $rootA '') -eq 'unknown') 'A -DuseCWDasROOT run whose working directory cannot be read is unknown'
+Assert-Owned (Test-KolDailyNeedsWorkingDirectory $headlessTest) 'With -DuseCWDasROOT even an absolute jar needs its working directory'
+# -DuseCWDasROOT=true: the working directory is the root, not the jar's folder
+# (#401 P1). Another worktree's session sharing this root's jar is foreign.
+$sharedJar = 'java -DuseCWDasROOT=true -jar "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '" --CLI'
+Assert-Owned ((Get-KolDailyProcessDisposition $sharedJar $rootA $rootB) -eq 'foreign') 'A session started elsewhere with this root''s jar is never owned'
+Assert-Owned ((Get-KolDailyProcessDisposition $sharedJar $rootA $rootA) -eq 'owned') 'The same jar started in this root is owned'
+Assert-Owned ((Get-KolDailyProcessDisposition $sharedJar $rootA '') -eq 'unknown') 'An unreadable working directory never falls back to the jar folder'
+$otherJar = 'java -DuseCWDasROOT=true -jar "' + (Join-Path $rootB 'KoLmafia-29546.jar') + '"'
+Assert-Owned ((Get-KolDailyProcessDisposition $otherJar $rootA $rootA) -eq 'owned') 'Another root''s jar started in this root is this root''s'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -DuseCWDasROOT=false -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA $rootB) -eq 'owned') 'Without the flag an absolute jar''s folder is the root'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -DuseCWDasROOT=true -DuseCWDasROOT=false -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA $rootB) -eq 'owned') 'The last -D of a name wins, as in Java'
+# The runner's own launch line: tag plus flag.
+$runnerLine = 'java -DuseCWDasROOT=true -Dcodex.kol.root="' + $rootA + '" --enable-native-access=ALL-UNNAMED -jar "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '" --CLI zz_daily_main.txt'
+Assert-Owned (Test-KolDailyNeedsWorkingDirectory $runnerLine) 'The runner''s own line is checked against its working directory'
+Assert-Owned ((Get-KolDailyProcessDisposition $runnerLine $rootA $rootA) -eq 'owned') 'A runner session in this root is owned'
+Assert-Owned ((Get-KolDailyProcessDisposition $runnerLine $rootA '') -eq 'owned') 'A runner session whose working directory cannot be read falls back to its tag'
+Assert-Owned ((Get-KolDailyProcessDisposition $runnerLine $rootA $rootB) -eq 'unknown') 'A tag that disagrees with the working directory is unknown'
+# Only the -jar target counts (#401 P2).
+Assert-Owned ((Get-KolDailyProcessDisposition 'java -jar updater.jar KoLmafia-29546.jar' $rootA $rootA) -eq 'unrelated') 'A KoLmafia jar passed as an argument to another jar is unrelated'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'updater.jar') + '" "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '"') $rootA) -eq 'unrelated') 'An absolute updater jar in this root is unrelated'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-tools\helper.jar') + '"') $rootA) -eq 'unrelated') 'A KoLmafia-named folder does not make a jar KoLmafia'
+Assert-Owned (-not (Test-KolDailyNeedsWorkingDirectory 'java -DuseCWDasROOT=true -jar updater.jar KoLmafia-29546.jar')) 'An unrelated jar needs no working directory'
+Assert-Owned ((Get-KolDailyProcessDisposition ('java -cp "' + (Join-Path $rootA 'KoLmafia-29546.jar') + '" net.sourceforge.kolmafia.KoLmafia') $rootA $rootA) -eq 'unknown') 'A KoLmafia jar run without -jar is unknown'
 # Network paths are refused before any lookup (pre-review P2).
 Assert-Owned (Test-KolDailyNetworkPath '\\server\share\mafia') 'A UNC path is a network path'
 Assert-Owned (Test-KolDailyNetworkPath '\\?\UNC\server\share') 'A long UNC path is a network path'
@@ -105,18 +129,18 @@ $script:fakeProcesses=@([pscustomobject]@{ProcessId=9101;Name='java.exe';Command
  [pscustomobject]@{ProcessId=9102;Name='javaw.exe';CommandLine=$guiCommand},
  [pscustomobject]@{ProcessId=9104;Name='javaw.exe';CommandLine=$guiCommand},
  [pscustomobject]@{ProcessId=9103;Name='java.exe';CommandLine=$headlessTest})
-$script:fakeCwd=@{9102=$rootA; 9104=$rootB}
+$script:fakeCwd=@{9102=$rootA; 9104=$rootB; 9103=$rootB}
 function Get-KolDailyProcessWorkingDirectory { param([int] $ProcessId) if ($script:fakeCwd.ContainsKey($ProcessId)) { $script:fakeCwd[$ProcessId] } else { '' } }
 $script:lookedUp=@(); $script:stopped=@(); $script:logged=@()
 function Write-Log { param($msg,$level) $script:logged += $msg }
 Stop-Mafia
 Assert-Owned ($script:lookedUp.Count -eq 1 -and $script:lookedUp[0] -eq 9102) 'Stop-Mafia closes this root''s GUI only, not the same GUI in another root or other roots'' runs'
 Assert-Owned (-not ($script:logged -match 'useCWDasROOT|temurin')) 'Stop-Mafia never logs a command line'
-$script:fakeCwd=@{9102=$rootA}
+$script:fakeCwd=@{9102=$rootA; 9103=$rootB}
 $script:lookedUp=@(); $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'A GUI whose working directory cannot be read stops the run and closes nothing'
-$script:fakeCwd=@{9102=$rootA; 9104=$rootB}
+$script:fakeCwd=@{9102=$rootA; 9104=$rootB; 9103=$rootB}
 $NoLogin = $true; $script:lookedUp=@(); $refused=$false
 try { Stop-Mafia } catch { $refused=$true }
 Assert-Owned ($refused -and $script:lookedUp.Count -eq 0) 'NoLogin refuses to start beside this root''s GUI and closes nothing'

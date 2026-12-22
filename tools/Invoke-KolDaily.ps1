@@ -156,9 +156,10 @@ function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMin
 
 function Stop-Mafia {
   # Runs only while both leases are held. It closes this root's KoLmafia and
-  # refuses to start beside one it cannot place. A process's root is its
-  # explicit root argument, its absolute jar's folder, or, for a relative jar
-  # (Sacha's GUI), its working directory; all compared through junctions.
+  # refuses to start beside one it cannot place. With -DuseCWDasROOT=true a
+  # process's root is its working directory, even for an absolute jar; without
+  # it, its root tag, absolute jar folder, or relative jar placed by its working
+  # directory (Get-KolDailyProcessDisposition). All compared through junctions.
   # Other roots and other worktrees' test runs are left alone. Logs name the
   # pid and jar only, never a command line.
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |

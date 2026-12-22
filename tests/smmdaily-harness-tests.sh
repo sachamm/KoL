@@ -215,6 +215,9 @@ emit_cmd() {
 			;;
 		'smmdaily decisions')
 			printf 'smmDaily decisions\nTask order (plan 1.4)\nDiet commands\nCrimbo settings\n'
+			;;		'smmDailyDecisionsReadOnlyTest')
+			mkdir -p data && : > data/zz_decisions_ro_marker.txt
+			printf 'PASS smmDailyDecisionsReadOnlyTest: 1 checks\n'
 			;;
 		'smmRedirectMoodTest normal')
 			printf 'PASS smmRedirectMoodTest: 6 checks\n'
