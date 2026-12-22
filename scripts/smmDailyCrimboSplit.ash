@@ -59,6 +59,18 @@ float smmDCSExtraValueFrom(float [int] ranked, int turns, float voa, float extra
 	return max(0.0, (more.objective - now.objective) / st);
 }
 
+SmmDCSplit smmDCSBestSplitPairFrom(float [int] rNoSwap, float [int] rSwap, int turns, float voa, float extras, float ticket) {
+	SmmDCSplit a = smmDCSTurnSplitFrom(rNoSwap, turns, voa, extras, ticket);
+	SmmDCSplit b = smmDCSTurnSplitFrom(rSwap, turns, voa, extras, ticket);
+	return b.objective > a.objective + 0.0001 ? b : a;
+}
+float smmDCSExtraValuePairFrom(float [int] rNoSwap, float [int] rSwap, int turns, float voa, float extras, float ticket, int step) {
+	int st = max(1, step);
+	SmmDCSplit now = smmDCSBestSplitPairFrom(rNoSwap, rSwap, turns, voa, extras, ticket);
+	SmmDCSplit more = smmDCSBestSplitPairFrom(rNoSwap, rSwap, max(0, turns) + st, voa, extras, ticket);
+	return max(0.0, (more.objective - now.objective) / st);
+}
+
 int smmDCSTurnsFrom(int adventures, int stopAt, int protectedTurns, boolean sober) {
 	if (!sober) return 0;
 	return max(0, adventures - max(0, stopAt) - max(0, protectedTurns));
@@ -149,17 +161,9 @@ int [int] smmDCSPotionProgressFrom(string status) {
 	return out;
 }
 
-boolean smmDCSGarboProfitableFrom(int remTurns, SmmDCSplit s) {
-	return remTurns > 0 && smmDCSGarboValueFrom(remTurns, s.voa, s.extras, s.ticket) > 0.0;
-}
-
-boolean smmDCSGarboDoneFrom(int adventures, int protectedStop) {
-	return adventures <= protectedStop;
-}
-
-int smmDCSBudgetLeftFrom(int k, int spentAtSolve, int spentNow) {
-	return max(0, max(0, k) - max(0, spentNow - max(0, spentAtSolve)));
-}
+boolean smmDCSGarboProfitableFrom(int remTurns, SmmDCSplit s) { return remTurns > 0 && smmDCSGarboValueFrom(remTurns, s.voa, s.extras, s.ticket) > 0.0; }
+boolean smmDCSGarboDoneFrom(int adventures, int protectedStop) { return adventures <= protectedStop; }
+int smmDCSBudgetLeftFrom(int k, int spentAtSolve, int spentNow) { return max(0, max(0, k) - max(0, spentNow - max(0, spentAtSolve))); }
 
 boolean smmDCSFloorOverrideFrom(boolean splitOn, boolean solved, float outside, string stopValueRaw, int effTurnValue) {
 	if (!splitOn || !is_integer(stopValueRaw) || length(stopValueRaw) >= 10) return false;
@@ -187,9 +191,7 @@ record SmmDCSplitState {
 	int ties;
 };
 
-boolean smmDCSNeedsLabyrinthSolveFrom(SmmDCSplitState st) {
-	return !st.ok || st.phase != "labyrinth";
-}
+boolean smmDCSNeedsLabyrinthSolveFrom(SmmDCSplitState st) { return !st.ok || st.phase != "labyrinth"; }
 
 int smmDCSTiesFrom(float [int] ranked, int k, float outside) {
 	float [int] sorted = smmDCSSortedDesc(ranked);
@@ -282,27 +284,16 @@ void smmDCSNoteGemShopFrom(SmmDCSGemShop [int] m, int id, int today, int shopBef
 	e.shopAfter = max(0, shopAfter);
 }
 
-int smmDCSOwnSalesFrom(SmmDCSGemShop [int] m, int id) {
-	return (m contains id) ? max(0, m[id].sales) : 0;
-}
-
+int smmDCSOwnSalesFrom(SmmDCSGemShop [int] m, int id) { return (m contains id) ? max(0, m[id].sales) : 0; }
 float smmDCSGemAskFrom(float pricegunDay, int mallPrice, float todayAsk, float haircut) {
 	float low = 0.0;
-	float [int] candidates;
-	candidates[0] = pricegunDay;
-	candidates[1] = mallPrice.to_float();
-	candidates[2] = todayAsk;
+	float [int] candidates; candidates[0] = pricegunDay; candidates[1] = mallPrice.to_float(); candidates[2] = todayAsk;
 	foreach i, c in candidates if (c > 0.0 && (low <= 0.0 || c < low)) low = c;
 	return max(0.0, low) * (1.0 - max(0.0, min(1.0, haircut)));
 }
-
-float smmDCSGemShadowPriceFrom(float ask, int museumNeed, float replacement) {
-	return museumNeed > 0 ? max(max(0.0, ask), replacement) : max(0.0, ask);
-}
-
+float smmDCSGemShadowPriceFrom(float ask, int museumNeed, float replacement) { return museumNeed > 0 ? max(max(0.0, ask), replacement) : max(0.0, ask); }
 float smmDCSGemBatchValueFrom(float gems, int museumNeed, float replacement, float ask) {
-	float g = max(0.0, gems);
-	float m = min(g, max(0, museumNeed).to_float());
+	float g = max(0.0, gems); float m = min(g, max(0, museumNeed).to_float());
 	return m * max(max(0.0, ask), replacement) + (g - m) * max(0.0, ask);
 }
 
@@ -368,6 +359,11 @@ float smmDCSExplicitMinFrom(string stopValueRaw) {
 	if (!is_integer(stopValueRaw) || length(stopValueRaw) >= 10) return 0.0;
 	return max(0, stopValueRaw.to_int()).to_float();
 }
+float smmDCSTargetFloorFrom(boolean splitOn, boolean hasDinseyAccess, float currentFloor, float dietFloor, string stopValueRaw) {
+	if (!splitOn) return currentFloor;
+	if (!hasDinseyAccess) return max(0.01, smmDCSExplicitMinFrom(stopValueRaw));
+	return min(currentFloor, dietFloor);
+}
 
 float [int] smmDCSRankedAtLeastFrom(float [int] ranked, float minValue) {
 	float [int] out;
@@ -414,24 +410,14 @@ string smmDCSResistPotion(string elem) {
 	return "";
 }
 
-boolean smmDCSPotionTestDueFrom(int unknownDays, int unknownRevisions) {
-	return unknownDays >= 2 || unknownRevisions >= 2;
-}
-
+boolean smmDCSPotionTestDueFrom(int unknownDays, int unknownRevisions) { return unknownDays >= 2 || unknownRevisions >= 2; }
 int kSmmDCSResistTarget = 51;
 string smmDCSPotionVerdictFrom(int revisits, int collected, int bestHave) {
 	if (collected > 0) return "confirmed";
-	if (revisits > 0 && bestHave >= kSmmDCSResistTarget) return "negative";
-	return "inconclusive";
+	return (revisits > 0 && bestHave >= kSmmDCSResistTarget) ? "negative" : "inconclusive";
 }
-
-int smmDCSShortNeedFrom(float yield) {
-	return min(kSmmDCSResistTarget, max(1, ceil(max(0.0, yield) / 2.0)));
-}
-
-boolean smmDCSPotionAffordableFrom(int price, int spentToday, int dailyCap) {
-	return price > 0 && max(0, spentToday) + price <= max(0, dailyCap);
-}
+int smmDCSShortNeedFrom(float yield) { return min(kSmmDCSResistTarget, max(1, ceil(max(0.0, yield) / 2.0))); }
+boolean smmDCSPotionAffordableFrom(int price, int spentToday, int dailyCap) { return price > 0 && max(0, spentToday) + price <= max(0, dailyCap); }
 
 int smmDCSPotionAdmitCountFrom(float [int] candVals, float [int] otherVals, int maxRevisits, int budget, int tieFloor, int tieLimit, int tiesUsed) {
 	int lim = min(max(0, maxRevisits), max(0, budget));
@@ -452,11 +438,8 @@ int smmDCSPotionAdmitCountFrom(float [int] candVals, float [int] otherVals, int 
 }
 
 boolean smmDCSPotionShouldFinishFrom(int revisits, int collected, int remainingDue, int budgetLeft) {
-	if (revisits <= 0) return false;
-	return revisits >= 3 || collected > 0 || remainingDue <= 0 || budgetLeft > 0;
+	return revisits > 0 && (revisits >= 3 || collected > 0 || remainingDue <= 0 || budgetLeft > 0);
 }
-
-// 3.1/3.4: 10-gem store entry ("id:price:max:keep") and vapor-ruby hold.
 string smmDCSDietStoreEntryFrom(int itemId, int gemCount, float gemPrice, int mallPrice, int spareGems, int keepGems) {
 	if (itemId <= 0 || gemCount != 10 || gemPrice <= 0.0) return "";
 	int copies = max(0, spareGems) / gemCount;
@@ -465,37 +448,20 @@ string smmDCSDietStoreEntryFrom(int itemId, int gemCount, float gemPrice, int ma
 	if (mallPrice > 0 && price >= mallPrice) return "";
 	return itemId + ":" + price + ":" + copies + ":" + max(0, keepGems);
 }
-
 int smmDCSGemsForMarketFrom(int spareAboveReserve, boolean isRuby, boolean holdVaporRubies, int rubiesPerVapor) {
 	int spare = max(0, spareAboveReserve);
 	return (isRuby && holdVaporRubies) ? max(0, spare - max(0, rubiesPerVapor)) : spare;
 }
-
-// Across-day unknown pile record ("pos;element;days;lastDay;yield;status|...").
-record SmmDCSUnknownSeen {
-	string element;
-	int days;
-	string lastDay;
-	int yield;
-	string status;
-};
-
+record SmmDCSUnknownSeen { string element; int days; string lastDay; int yield; string status; };
 SmmDCSUnknownSeen [string] smmDCSParseUnknownSeenFrom(string raw) {
 	SmmDCSUnknownSeen [string] out;
 	foreach i, entry in split_string(raw, "\\|") {
 		string [int] f = split_string(entry, ";");
 		if (count(f) < 5 || f[0] == "" || !is_integer(f[2]) || !is_integer(f[4])) continue;
-		SmmDCSUnknownSeen e;
-		e.element = f[1];
-		e.days = max(0, f[2].to_int());
-		e.lastDay = f[3];
-		e.yield = max(0, f[4].to_int());
-		e.status = count(f) > 5 ? f[5] : "";
-		out[f[0]] = e;
+		out[f[0]] = new SmmDCSUnknownSeen(f[1], max(0, f[2].to_int()), f[3], max(0, f[4].to_int()), count(f) > 5 ? f[5] : "");
 	}
 	return out;
 }
-
 string smmDCSFormatUnknownSeen(SmmDCSUnknownSeen [string] seen) {
 	buffer out;
 	foreach pos, e in seen {
@@ -504,37 +470,18 @@ string smmDCSFormatUnknownSeen(SmmDCSUnknownSeen [string] seen) {
 	}
 	return out.to_string();
 }
-
 void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield) {
 	if (pos == "" || elem == "") return;
 	if ((seen contains pos) && seen[pos].element != "" && seen[pos].element != elem) remove seen[pos];
-	if (!(seen contains pos)) {
-		SmmDCSUnknownSeen e;
-		e.element = elem;
-		e.days = 1;
-		e.lastDay = day;
-		e.yield = max(0, yield);
-		seen[pos] = e;
-		return;
-	}
-	if (seen[pos].lastDay != day) {
-		seen[pos].days += 1;
-		seen[pos].lastDay = day;
-	}
+	if (!(seen contains pos)) { seen[pos] = new SmmDCSUnknownSeen(elem, 1, day, max(0, yield), ""); return; }
+	if (seen[pos].lastDay != day) { seen[pos].days += 1; seen[pos].lastDay = day; }
 	seen[pos].element = elem;
 	if (yield > 0) seen[pos].yield = yield;
 }
-
-string smmDCSFormatShortStatusFrom(int need, int haveAt, int capAt) {
-	return "short:" + max(1, need) + ":" + max(0, haveAt) + ":" + max(0, capAt);
-}
-
+string smmDCSFormatShortStatusFrom(int need, int haveAt, int capAt) { return "short:" + max(1, need) + ":" + max(0, haveAt) + ":" + max(0, capAt); }
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need) {
 	if (pos == "" || elem == "") return;
-	if (need <= 0) {
-		remove seen[pos];
-		return;
-	}
+	if (need <= 0) { remove seen[pos]; return; }
 	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield);
 	seen[pos].status = "short:" + need;
 }

@@ -75,6 +75,8 @@ void main() {
 	check(smmDCSFloorFrom(true, true, 3000, "6000", 5175, 4500) == 6000 && smmDCSFloorOverrideFrom(true, true, 3000, "6000", 4500), "floor override");
 	check(smmDCSFloorFrom(true, true, 8000, "6000", 5175, 4500) == 8000 && !smmDCSFloorOverrideFrom(true, true, 8000, "6000", 4500), "floor below O");
 	check(smmDCSFloorFrom(true, true, 3000, "abc", 5175, 4500) == 3000, "floor non-int");
+	check(near(smmDCSTargetFloorFrom(true, false, 4500, 4500, ""), 0.01) && near(smmDCSTargetFloorFrom(true, false, 4500, 4500, "3000"), 3000)
+		&& near(smmDCSTargetFloorFrom(true, true, 6000, 4500, ""), 4500) && near(smmDCSTargetFloorFrom(false, false, 5175, 5175, ""), 5175), "targetFloor");
 
 	// Stored split
 	SmmDCSplit fmt = smmDCSTurnSplitFrom(v4, 4, 4500, 40000, 0);
@@ -299,12 +301,12 @@ void main() {
 	rCands[1] = new SmmDCLRoomCand("hall", "hot", 5000.0, 1.0, 1000.0, 3000.0);
 	int [string] rPlaceRem; rPlaceRem["hall"] = 5;
 	float [int] rAllocPV; boolean [int] rAllocPG; float [int] rAllocVV; float [int] rAllocVals; int [int] rAllocCaps;
-	smmDCLJointMuseumAllocateFrom(rmEmptyP, noVeinsRm, noAskRm, rmInitNeed, noReplRm, rCands, rPlaceRem, true, 0.0, rAllocPV, rAllocPG, rAllocVV, rAllocVals, rAllocCaps);
+	smmDCLJointMuseumAllocateFrom(rmEmptyP, noVeinsRm, noAskRm, rmInitNeed, noReplRm, rCands, rPlaceRem, true, 0.0, -1, rAllocPV, rAllocPG, rAllocVV, rAllocVals, rAllocCaps);
 	check(count(rAllocVals) == 2 && near(rAllocVals[0], 7000.0) && rAllocCaps[0] == 4 && near(rAllocVals[1], 6000.0) && rAllocCaps[1] == 1, "joint room switch");
 	SmmDCLRoomCand [int] rFracCands; rFracCands[0] = new SmmDCLRoomCand("hall", "hot", 4000.0, 3 * 0.49 / 3.0, 1000.0, 5000.0);
 	int [string] rFracRem; rFracRem["hall"] = 10; int [string] rFracNeed; rFracNeed["hot"] = 3;
 	float [int] rFracPV; boolean [int] rFracPG; float [int] rFracVV; float [int] rFracVals; int [int] rFracCaps;
-	smmDCLJointMuseumAllocateFrom(rmEmptyP, noVeinsRm, noAskRm, rFracNeed, noReplRm, rFracCands, rFracRem, true, 0.0, rFracPV, rFracPG, rFracVV, rFracVals, rFracCaps);
+	smmDCLJointMuseumAllocateFrom(rmEmptyP, noVeinsRm, noAskRm, rFracNeed, noReplRm, rFracCands, rFracRem, true, 0.0, -1, rFracPV, rFracPG, rFracVV, rFracVals, rFracCaps);
 	check(count(rFracVals) == 3 && rFracCaps[0] == 6 && near(rFracVals[0], 4000.0 + 0.49 * 4000.0)
 		&& rFracCaps[1] == 1 && near(rFracVals[1], 4000.0 + (3.0 - 6 * 0.49) * 4000.0)
 		&& rFracCaps[2] == 3 && near(rFracVals[2], 4000.0), "joint frac 0.49");
@@ -313,7 +315,7 @@ void main() {
 	SmmDCLRoomCand [int] jmRooms; jmRooms[0] = new SmmDCLRoomCand("hall", "hot", 4500.0, 0.49, 700.0, 1000.0);
 	int [string] jmPlaceRem; jmPlaceRem["hall"] = 1;
 	float [int] jmPV; boolean [int] jmPG; float [int] jmVV; float [int] jmRV; int [int] jmRC;
-	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, jmAsk, jmNeed, jmRepl, jmRooms, jmPlaceRem, true, 0.0, jmPV, jmPG, jmVV, jmRV, jmRC);
+	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, jmAsk, jmNeed, jmRepl, jmRooms, jmPlaceRem, true, 0.0, -1, jmPV, jmPG, jmVV, jmRV, jmRC);
 	float [int] jmRanked = smmDCSRankedFrom(jmPV, jmPG, jmVV, jmRV, jmRC, 2, 2);
 	check(count(jmRV) == 1 && near(jmRV[0], 4647.0) && count(jmVV) == 1 && near(jmVV[0], 2800.0 + 3.51 * 300.0)
 		&& smmDCSTurnSplitFrom(jmRanked, 1, 4600.0, 0.0, 0.0).k == 1, "joint room>vein");
@@ -327,21 +329,27 @@ void main() {
 	float [int] rtPV; boolean [int] rtPG; float [int] rtVV; float [int] rtRV; int [int] rtRC;
 	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, jmAsk, jmNeed, rtRepl, rtRooms, jmPlaceRem, true, 0.0, 1, rtPV, rtPG, rtVV, rtRV, rtRC);
 	check(count(rtRV) == 1 && near(rtRV[0], 4720.5) && rtVV[0] < 0.0, "joint otherCap=1");
-	// Shared place cap + competing vein: cold room (4950) + hot vein (5000) = 9950 beats hot room (5090) + garbo (4700) = 9790
+	// Shared place cap + competing vein
 	float [string] spAsk; spAsk["hot"] = 1000.0; int [string] spNeed; spNeed["hot"] = 1; float [string] spRepl; spRepl["hot"] = 2000.0;
 	SmmDCLRoomCand [int] spRooms;
 	spRooms[0] = new SmmDCLRoomCand("hall", "hot", 4600.0, 0.49, 1000.0, 2000.0);
 	spRooms[1] = new SmmDCLRoomCand("hall", "cold", 4950.0, 0.0, 0.0, 0.0);
 	float [int] spPV; boolean [int] spPG; float [int] spVV; float [int] spRV; int [int] spRC; float [int] spByIdx;
-	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, spAsk, spNeed, spRepl, spRooms, jmPlaceRem, true, 0.0, 2, spPV, spPG, spVV, spRV, spRC, spByIdx, 4700.0);
-	SmmDCSplit spSplit = smmDCSTurnSplitFrom(smmDCSRankedFrom(spPV, spPG, spVV, spRV, spRC, 2, 2), 2, 4700.0, 0.0, 0.0);
-	check(near(spVV[0], 5000.0) && count(spRV) == 1 && near(spRV[0], 4950.0) && spSplit.k == 2 && near(spSplit.objective, 9950.0), "joint shared-place swap 9950");
+	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, spAsk, spNeed, spRepl, spRooms, jmPlaceRem, true, 0.0, 2, spPV, spPG, spVV, spRV, spRC, spByIdx, 4700.0, true);
+	float [int] spRSw = smmDCSRankedFrom(spPV, spPG, spVV, spRV, spRC, 6, 2);
+	float [int] nsPV; boolean [int] nsPG; float [int] nsVV; float [int] nsRV; int [int] nsRC; float [int] nsByIdx;
+	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, spAsk, spNeed, spRepl, spRooms, jmPlaceRem, true, 0.0, 2, nsPV, nsPG, nsVV, nsRV, nsRC, nsByIdx, 4700.0, false);
+	float [int] spRNo = smmDCSRankedFrom(nsPV, nsPG, nsVV, nsRV, nsRC, 6, 2);
+	SmmDCSplit spSplit = smmDCSBestSplitPairFrom(spRNo, spRSw, 2, 4700.0, 0.0, 0.0);
+	SmmDCSplit spSplit1 = smmDCSBestSplitPairFrom(spRNo, spRSw, 1, 4700.0, 350.0, 0.0);
+	check(near(spVV[0], 5000.0) && count(spRV) == 1 && near(spRV[0], 4950.0) && spSplit.k == 2 && near(spSplit.objective, 9950.0)
+		&& spSplit1.k == 1 && near(spSplit1.objective, 5090.0), "joint shared-place 2-turn 9950 & 1-turn 5090");
 	SmmDCLPile [int] unpP; unpP[0] = new SmmDCLPile("7,7", "hot", 5, false, 0, 10);
 	float [string] zeroAsk; zeroAsk["hot"] = 0.0; int [string] zeroNeed; float [string] zeroRepl;
 	SmmDCLPile [int] unpShadow = smmDCLPilesAtShadowPriceFrom(unpP, zeroAsk, zeroNeed, zeroRepl);
 	float [int] unpPV; boolean [int] unpPG; float [int] unpVV; float [int] unpRV; int [int] unpRC;
 	SmmDCLRoomCand [int] noRCands; int [string] noPRem; string [int] noJVeins;
-	smmDCLJointMuseumAllocateFrom(unpP, noJVeins, zeroAsk, zeroNeed, zeroRepl, noRCands, noPRem, true, 0.0, unpPV, unpPG, unpVV, unpRV, unpRC);
+	smmDCLJointMuseumAllocateFrom(unpP, noJVeins, zeroAsk, zeroNeed, zeroRepl, noRCands, noPRem, true, 0.0, -1, unpPV, unpPG, unpVV, unpRV, unpRC);
 	check(unpShadow[0].value < 0.0 && count(unpPV) == 0
 		&& smmDCSTurnSplitFrom(smmDCSRankedAtLeastFrom(smmDCSRankedFrom(unpPV, unpPG, unpVV, unpRV, unpRC, 5, 5), 0.0), 1, 4500.0, 40000.0, 120000.0).k == 0, "unpriced pile");
 	float [int] pt3Vals; pt3Vals[0] = 9000; pt3Vals[1] = 8000; pt3Vals[2] = 7000; float [int] ptNoOther;
