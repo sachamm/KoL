@@ -103,14 +103,18 @@ function Save-Status {
 
 function Get-JavaExe {
   # runtime\tools beside runtime\kol\mafia; java on PATH for a -NoLogin harness root elsewhere.
-  $tools = Join-Path (Split-Path (Split-Path $MafiaRoot)) 'tools'
-  foreach ($j in (Join-Path $tools 'temurin25-jre\jdk-25.0.5.1+2-jre'), (Join-Path $tools 'temurin21-jre\jdk-21.0.13.1+2-jre')) {
-    $exe = Join-Path $j 'bin\java.exe'
-    if (Test-Path $exe) { return $exe }
+  $parent = Split-Path $MafiaRoot
+  $grandparent = if ($parent) { Split-Path $parent } else { '' }
+  $tools = if ($grandparent) { Join-Path $grandparent 'tools' } else { '' }
+  if ($tools) {
+    foreach ($j in (Join-Path $tools 'temurin25-jre\jdk-25.0.5.1+2-jre'), (Join-Path $tools 'temurin21-jre\jdk-21.0.13.1+2-jre')) {
+      $exe = Join-Path $j 'bin\java.exe'
+      if (Test-Path $exe) { return $exe }
+    }
   }
   $onPath = Get-Command java -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($NoLogin -and $onPath) { return $onPath.Source }
-  throw "No portable Java found under $tools."
+  throw $(if ($tools) { "No portable Java found under $tools." } else { "No portable Java found beside $MafiaRoot." })
 }
 function Get-NewestJar {
   Get-ChildItem $MafiaRoot -Filter 'KoLmafia-*.jar' |

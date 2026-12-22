@@ -17,11 +17,24 @@
 # classifying a process never contacts a share (pre-review P2).
 function Test-KolDailyNetworkPath([string] $Path) {
  if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
- if ($Path -match '^[\\/]{2}' -or $Path -match '^(?i)UNC\\') { return $true }
- if ($Path -match '^([A-Za-z]):') {
+ $trimmed = $Path.TrimStart()
+ if ($trimmed -match '^[\\/]{2}' -or $trimmed -match '^(?i)UNC\\') { return $true }
+ if ($trimmed -match '^([A-Za-z]):') {
   try { return ([IO.DriveInfo]::new($Matches[1])).DriveType -eq [IO.DriveType]::Network } catch { return $true }
  }
  return $false
+}
+
+# Resolve a symlink/junction target relative to its link's parent ($Current) and
+# volume root ($Root): a relative target at a drive root ('D:') combines against
+# 'D:\', and a root-relative target ('\Projects\...') stays on $Root's drive.
+function Resolve-KolDailyLinkTarget([string] $Root, [string] $Current, [string] $Target) {
+ if ($Target -match '^[\\/](?![\\/])') { return $Root.TrimEnd('\', '/') + $Target }
+ if (-not [IO.Path]::IsPathRooted($Target)) {
+  $base = if ($Current -match '^[A-Za-z]:$') { $Current + '\' } else { $Current }
+  return [IO.Path]::Combine($base, $Target)
+ }
+ return $Target
 }
 
 # The path with every junction and symbolic link resolved, segment by segment.
@@ -49,7 +62,7 @@ function Resolve-KolDailyCanonicalPath {
     $target = [string](@($item.Target)[0])
     if ($target.StartsWith('\??\')) { $target = $target.Substring(4) }
     if (Test-KolDailyNetworkPath $target) { throw "Refusing network link target $target" }
-    if (-not [IO.Path]::IsPathRooted($target)) { $target = [IO.Path]::Combine($current, $target) }
+    $target = Resolve-KolDailyLinkTarget $root $current $target
     $rest = if ($i + 1 -lt $parts.Count) { $parts[($i + 1)..($parts.Count - 1)] -join '\' } else { '' }
     $full = [IO.Path]::GetFullPath($(if ($rest) { [IO.Path]::Combine($target, $rest) } else { $target })).TrimEnd('\', '/')
     $relinked = $true

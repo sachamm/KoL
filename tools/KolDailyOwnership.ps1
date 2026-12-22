@@ -154,7 +154,7 @@ function Get-KolDailyJavaLaunch([string] $CommandLine) {
  [pscustomobject]@{ Jar = ''; Properties = $launchProps; Opaque = $false }
 }
 function Test-KolDailyKolmafiaJar([string] $Jar) {
- $jarParts = @($Jar -split '[\\/]' | Where-Object { $_ })
+ $jarParts = @(($Jar -replace '^[A-Za-z]:', '') -split '[\\/]' | Where-Object { $_ })
  $jarParts.Count -gt 0 -and $jarParts[-1] -match '(?i)^KoLmafia[^"]*\.jar$'
 }
 function Get-KolDailyLaunchProperty($Launch, [string] $Name) {
@@ -173,6 +173,10 @@ function Test-KolDailySameRoot([string] $A, [string] $B) {
 # \Projects\... (the current drive) and D:folder (D:'s current directory), which
 # another process resolves against its own state: such a path is unknown.
 function Test-KolDailyFullyQualifiedPath([string] $Path) { $Path -match '^([A-Za-z]:[\\/]|[\\/]{2})' }
+function Test-KolDailyPartlyQualifiedPath([string] $Path) {
+ $trimmed = ([string]$Path).TrimStart()
+ ($trimmed -match '^[A-Za-z]:(?![\\/])') -or ($trimmed -match '^[\\/](?![\\/])') -or ([IO.Path]::IsPathRooted($trimmed) -and -not (Test-KolDailyFullyQualifiedPath $trimmed))
+}
 function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRoot, [string] $WorkingDirectory = '') {
  if (-not (Test-KolDailyCandidateCommandLine $CommandLine)) { return 'unrelated' }
  if ([string]::IsNullOrWhiteSpace($CommandLine)) { return 'unknown' }
@@ -190,7 +194,7 @@ function Get-KolDailyProcessDisposition([string] $CommandLine, [string] $MafiaRo
   $dailyPath = ''
   # Whatever decides the root below: a jar on a share is unknown before any path
   # call can look it up, and so is a partly qualified one (split review P2).
-  if ((Test-KolDailyNetworkPath $dailyJar) -or ([IO.Path]::IsPathRooted($dailyJar) -and -not (Test-KolDailyFullyQualifiedPath $dailyJar))) { return 'unknown' }
+  if ((Test-KolDailyNetworkPath $dailyJar) -or (Test-KolDailyPartlyQualifiedPath $dailyJar)) { return 'unknown' }
   if ($dailyTag -and -not (Test-KolDailyFullyQualifiedPath $dailyTag)) { return 'unknown' }
   if ((Get-KolDailyLaunchProperty $launch 'useCWDasROOT') -ieq 'true') {
    if ($dailyCwd -and $dailyTag -and -not (Test-KolDailySameRoot $dailyCwd $dailyTag)) { return 'unknown' }
@@ -264,7 +268,7 @@ public static class KolDailyProcessCwd {
 # What a log may say about a process: never its full command line.
 function Get-KolDailyProcessLabel([string] $Name, [int] $ProcessId, [string] $CommandLine) {
  $labelJar = ''
- try { $labelLaunch = Get-KolDailyJavaLaunch ([string]$CommandLine); if (Test-KolDailyKolmafiaJar $labelLaunch.Jar) { $labelJar = @($labelLaunch.Jar -split '[\\/]' | Where-Object { $_ })[-1] } } catch { }
+ try { $labelLaunch = Get-KolDailyJavaLaunch ([string]$CommandLine); if (Test-KolDailyKolmafiaJar $labelLaunch.Jar) { $labelJar = @(($labelLaunch.Jar -replace '^[A-Za-z]:', '') -split '[\\/]' | Where-Object { $_ })[-1] } } catch { }
  if (-not $labelJar) { $labelJar = [regex]::Match([string]$CommandLine, '(?i)KoLmafia[^\s"/\\]*\.jar').Value }
  "pid $ProcessId $Name $(if ($labelJar) { $labelJar } else { 'no KoLmafia jar' })"
 }

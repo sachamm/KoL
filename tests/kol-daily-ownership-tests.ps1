@@ -140,27 +140,31 @@ Assert-Owned ((Get-KolDailyProcessDisposition $userDir $rootA $rootA) -eq 'unkno
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -Duser.dir=' + $rootA + ' -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA) -eq 'unknown') 'so does -Duser.dir without useCWDasROOT'
 $rootRelative = 'java -jar "' + $rootA.Substring(2) + '\KoLmafia-1.jar"'
 $driveRelative = 'java -jar "' + $rootA.Substring(0, 2) + 'mafia\KoLmafia-1.jar"'
-foreach ($partial in $rootRelative, $driveRelative) {
+$driveBare = 'java -jar "' + $rootA.Substring(0, 2) + 'KoLmafia-1.jar"'
+foreach ($partial in $rootRelative, $driveRelative, $driveBare) {
  Assert-Owned ((Get-KolDailyProcessDisposition $partial $rootA $rootA) -eq 'unknown') "A partly qualified jar path is unknown: $partial"
 }
+Assert-Owned ((Get-KolDailyProcessLabel 'java.exe' 9 $driveBare) -eq 'pid 9 java.exe KoLmafia-1.jar') 'A drive-relative bare jar is still labelled by its file name only'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -Dcodex.kol.root=' + $rootA.Substring(2) + ' -jar KoLmafia-1.jar') $rootA $rootA) -eq 'unknown') 'A partly qualified root tag is unknown'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA) -eq 'owned') 'A fully qualified jar path still places the process'
-# Whatever decides the root, a partly qualified or network jar is unknown (second split review P2).
+# Whatever decides the root, a partly qualified or network jar is unknown (second split review P2, #405 P2).
 foreach ($decider in ('-Dcodex.kol.root=' + $rootA), '-DuseCWDasROOT=true') {
- foreach ($jarPath in ($rootA.Substring(2) + '\KoLmafia-1.jar'), ($rootA.Substring(0, 2) + 'mafia\KoLmafia-1.jar'), '\\server\share\MAFIA~1\KoLmafia-1.jar') {
+ foreach ($jarPath in ($rootA.Substring(2) + '\KoLmafia-1.jar'), ($rootA.Substring(0, 2) + 'mafia\KoLmafia-1.jar'), ($rootA.Substring(0, 2) + 'KoLmafia-1.jar'), '\\server\share\MAFIA~1\KoLmafia-1.jar') {
   $line = 'java ' + $decider + ' -jar "' + $jarPath + '"'
   Assert-Owned ((Get-KolDailyProcessDisposition $line $rootA $rootA) -eq 'unknown') "A jar at $jarPath is unknown even with $decider"
  }
 }
 Assert-Owned ((Get-KolDailyProcessDisposition 'java -jar \\server\share\MAFIA~1\KoLmafia-1.jar' $rootA $rootA) -eq 'unknown') 'A jar on a share is unknown before any path call'
 Assert-Owned ((Test-KolDailyFullyQualifiedPath 'C:\x') -and (Test-KolDailyFullyQualifiedPath 'd:/x') -and (Test-KolDailyFullyQualifiedPath '\\srv\s') -and -not (Test-KolDailyFullyQualifiedPath '\x') -and -not (Test-KolDailyFullyQualifiedPath 'D:x') -and -not (Test-KolDailyFullyQualifiedPath 'x')) 'Fully qualified means a drive path or a UNC path'
-Assert-Owned ((Get-KolDailyProcessDisposition 'java -m example/Main @team' $rootA $rootA) -eq 'unrelated') 'An @ argument after a module entry point is the program''s'# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
+Assert-Owned ((Get-KolDailyProcessDisposition 'java -m example/Main @team' $rootA $rootA) -eq 'unrelated') 'An @ argument after a module entry point is the program''s'
+# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
 $spacedJar = 'javaw -DuseCWDasROOT=true -jar "KoLmafia-29546 (1).jar"'
 Assert-Owned ((Get-KolDailyProcessDisposition $spacedJar $rootA $rootA) -eq 'owned' -and (Get-KolDailyProcessDisposition $spacedJar $rootA $rootB) -eq 'foreign') 'A duplicate-download jar name is placed like any KoLmafia jar'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-29546 (1).jar') + '"') $rootA) -eq 'owned') 'An absolute jar name with spaces in this root is owned'
 Assert-Owned ((Get-KolDailyProcessLabel 'javaw.exe' 7 $spacedJar) -eq 'pid 7 javaw.exe KoLmafia-29546 (1).jar') 'The label names a jar with spaces by its file name only'
-# Network paths are refused before any lookup (pre-review P2).
+# Network paths are refused before any lookup (pre-review P2, #405 P3).
 Assert-Owned (Test-KolDailyNetworkPath '\\server\share\mafia') 'A UNC path is a network path'
+Assert-Owned (Test-KolDailyNetworkPath ' \\server\share\mafia') 'Leading whitespace does not bypass the network path guard'
 Assert-Owned (Test-KolDailyNetworkPath '\\?\UNC\server\share') 'A long UNC path is a network path'
 Assert-Owned (Test-KolDailyNetworkPath 'UNC\server\share') 'A raw link target to a share is a network path'
 Assert-Owned (-not (Test-KolDailyNetworkPath $rootA)) 'A local fixture path is not a network path'
@@ -168,6 +172,8 @@ Assert-Owned ((Get-KolDailyProcessDisposition 'java "-Dcodex.kol.root=\\server\s
 Assert-Owned ((Get-KolDailyProcessDisposition $guiCommand $rootA '\\server\share\mafia\') -eq 'unknown') 'A working directory on a share is unknown, never looked up'
 $threw = $false; try { Resolve-KolDailyCanonicalPath '\\server\share\mafia' | Out-Null } catch { $threw = $true }
 Assert-Owned $threw 'The resolver refuses a network path'
+$threw = $false; try { Resolve-KolDailyCanonicalPath ' \\server\share\mafia' | Out-Null } catch { $threw = $true }
+Assert-Owned $threw 'The resolver refuses a network path with leading whitespace'
 $labelled = Get-KolDailyProcessLabel 'javaw.exe' 42 ($guiCommand + ' "-Dsecret.token=hunter2"')
 Assert-Owned ($labelled -eq 'pid 42 javaw.exe KoLmafia-29513.jar' -and $labelled -notmatch 'hunter2') 'Process labels carry pid, name and jar only'
 

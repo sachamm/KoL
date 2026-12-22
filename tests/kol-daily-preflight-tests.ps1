@@ -28,6 +28,10 @@ try {
 }
 Assert-Preflight (Test-KolDailySamePath 'D:\Projects\runtime\kol\mafia\' 'd:\projects\runtime\kol\mafia') 'Path comparison ignores case and a trailing separator'
 Assert-Preflight (-not (Test-KolDailySamePath '' 'D:\x')) 'An empty path never matches'
+Assert-Preflight ((Resolve-KolDailyLinkTarget 'D:\' 'D:' 'Projects\runtime\kol\mafia') -eq 'D:\Projects\runtime\kol\mafia') 'A relative link target at a drive root resolves against D:\, not D: (#405 P3)'
+Assert-Preflight ((Resolve-KolDailyLinkTarget 'D:\' 'D:\a' '\Projects\runtime\kol\mafia') -eq 'D:\Projects\runtime\kol\mafia') 'A root-relative link target stays on the link''s drive (#405 P3)'
+Assert-Preflight ((Resolve-KolDailyLinkTarget 'D:\' 'D:\a' '..\b\mafia') -eq 'D:\a\..\b\mafia') 'A nested relative link target combines against its parent directory'
+Assert-Preflight (Test-KolDailyNetworkPath ' \\server\share\mafia') 'Leading whitespace does not bypass Test-KolDailyNetworkPath (#405 P3)'
 
 # --- Local Directory and probe commands -----------------------------------------
 $root = 'D:\Projects\runtime\kol\mafia'
@@ -109,5 +113,19 @@ Assert-Preflight ($runnerText.Contains('Get-KolDailyHaltIoDetails $r.Text $Mafia
 $stopMafia = [regex]::Match($runnerText, '(?s)function Stop-Mafia \{.*?\n\}').Value
 Assert-Preflight ($stopMafia -and -not $stopMafia.Contains('CommandLine)"') -and -not $stopMafia.Contains('$($cp.CommandLine)') -and $stopMafia.Contains('Get-KolDailyProcessLabel')) 'Stop-Mafia logs a pid and jar label, never a command line'
 Assert-Preflight ($stopMafia.Contains('Get-KolDailyProcessWorkingDirectory $_.ProcessId') -and $stopMafia.Contains('Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot $cwd')) 'Stop-Mafia places a relative jar by its working directory'
+
+# --- Get-JavaExe on a depth-1 root (#405 P2) ------------------------------------------
+$runnerAst = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $runnerPath), [ref]$tokens, [ref]$errors)
+$javaAst = $runnerAst.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-JavaExe' }, $true)
+Assert-Preflight ($null -ne $javaAst) 'The runner defines Get-JavaExe'
+Invoke-Expression $javaAst.Extent.Text
+function Get-Command { param($Name, $CommandType, $ErrorAction) [pscustomobject]@{ Source = 'C:\fake\java.exe' } }
+$MafiaRoot = 'D:\scratch-mafia'; $NoLogin = $true
+Assert-Preflight ((Get-JavaExe) -eq 'C:\fake\java.exe') 'A depth-1 -MafiaRoot under a drive root falls through to PATH in -NoLogin'
+$MafiaRoot = 'D:\'; $NoLogin = $true
+Assert-Preflight ((Get-JavaExe) -eq 'C:\fake\java.exe') 'A drive-root -MafiaRoot also falls through to PATH in -NoLogin'
+$MafiaRoot = 'D:\scratch-mafia'; $NoLogin = $false
+$javaErr = ''; try { Get-JavaExe | Out-Null } catch { $javaErr = $_.Exception.Message }
+Assert-Preflight ($javaErr -match 'No portable Java found beside D:\\scratch-mafia') "Without -NoLogin a depth-1 root fails with a clear Java error, not Split-Path/Join-Path ($javaErr)"
 
 Write-Output "PASS kol-daily-preflight: $script:preflightChecks checks; fixtures only, no KoLmafia started"
