@@ -145,6 +145,14 @@ foreach ($partial in $rootRelative, $driveRelative) {
 }
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -Dcodex.kol.root=' + $rootA.Substring(2) + ' -jar KoLmafia-1.jar') $rootA $rootA) -eq 'unknown') 'A partly qualified root tag is unknown'
 Assert-Owned ((Get-KolDailyProcessDisposition ('java -jar "' + (Join-Path $rootA 'KoLmafia-1.jar') + '"') $rootA) -eq 'owned') 'A fully qualified jar path still places the process'
+# Whatever decides the root, a partly qualified or network jar is unknown (second split review P2).
+foreach ($decider in ('-Dcodex.kol.root=' + $rootA), '-DuseCWDasROOT=true') {
+ foreach ($jarPath in ($rootA.Substring(2) + '\KoLmafia-1.jar'), ($rootA.Substring(0, 2) + 'mafia\KoLmafia-1.jar'), '\\server\share\MAFIA~1\KoLmafia-1.jar') {
+  $line = 'java ' + $decider + ' -jar "' + $jarPath + '"'
+  Assert-Owned ((Get-KolDailyProcessDisposition $line $rootA $rootA) -eq 'unknown') "A jar at $jarPath is unknown even with $decider"
+ }
+}
+Assert-Owned ((Get-KolDailyProcessDisposition 'java -jar \\server\share\MAFIA~1\KoLmafia-1.jar' $rootA $rootA) -eq 'unknown') 'A jar on a share is unknown before any path call'
 Assert-Owned ((Test-KolDailyFullyQualifiedPath 'C:\x') -and (Test-KolDailyFullyQualifiedPath 'd:/x') -and (Test-KolDailyFullyQualifiedPath '\\srv\s') -and -not (Test-KolDailyFullyQualifiedPath '\x') -and -not (Test-KolDailyFullyQualifiedPath 'D:x') -and -not (Test-KolDailyFullyQualifiedPath 'x')) 'Fully qualified means a drive path or a UNC path'
 Assert-Owned ((Get-KolDailyProcessDisposition 'java -m example/Main @team' $rootA $rootA) -eq 'unrelated') 'An @ argument after a module entry point is the program''s'# A jar name with spaces (a duplicate download) is still KoLmafia (second pre-review P2).
 $spacedJar = 'javaw -DuseCWDasROOT=true -jar "KoLmafia-29546 (1).jar"'

@@ -1309,7 +1309,8 @@ left alone. A process the runner cannot place, including one whose working
 directory cannot be read, still stops the run. So does a java process whose
 command line Windows will not show (an elevated or another user's process), one
 started with `-Duser.dir` (the Java working directory then differs from the one
-Windows reports), and one whose jar or root tag is not a full drive or UNC path
+Windows reports), one whose jar is on a share or whose jar or root tag is not a
+full drive or UNC path, whatever else would decide its root
 (`\Projects\...` and `D:folder` depend on that process's own drive state).
 Paths on network shares are refused before any lookup, and logs name
 the pid and jar only, never a command line. The evidence manifest now
