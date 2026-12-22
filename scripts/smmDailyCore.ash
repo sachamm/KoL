@@ -1176,21 +1176,25 @@ void smmDRun(string selector) {
 			}
 		}
 	} finally {
-		if (!dry) {
-			// Plan 1.5: an abort inside a known choice does not leave the account in
-			// it. Leaving is a server request that can itself abort, so the run-end
-			// hook and the active marker are cleared in nested finally blocks.
-			try {
-				if (smmDInEncounter() && !smmDLeaveKnownChoice("smmdaily")) print("smmDaily: the run ends inside a fight or a choice it cannot leave; resolve it by hand.", "red");
-			} finally {
+		try {
+			if (!dry) {
+				// Plan 1.5: an abort inside a known choice does not leave the account in
+				// it. Leaving is a server request that can itself abort, so the run-end
+				// hook, the active marker and the run epoch are cleared in nested
+				// finally blocks.
 				try {
-					if (smmDHookRunEnd != "") call void smmDHookRunEnd();
+					if (smmDInEncounter() && !smmDLeaveKnownChoice("smmdaily")) print("smmDaily: the run ends inside a fight or a choice it cannot leave; resolve it by hand.", "red");
 				} finally {
-					smmDSet("smm.daily.active", "");
+					try {
+						if (smmDHookRunEnd != "") call void smmDHookRunEnd();
+					} finally {
+						smmDSet("smm.daily.active", "");
+					}
 				}
 			}
+		} finally {
+			smmDRunEpoch = "";
 		}
-		smmDRunEpoch = "";
 	}
 }
 

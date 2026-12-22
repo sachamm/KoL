@@ -45,7 +45,7 @@ function Get-KolDailySupersededEvidenceIssue { 'A first pass reported an incompl
 # The issue for a relaunched day (plan 1.6): the earlier attempt may have spent
 # turns or Meat before it was stopped, outside the final attempt's boundaries,
 # so the run is never a live-review candidate. Logged as a warning (#402).
-function Get-KolDailyRelaunchEvidenceIssue { 'The day was relaunched: an earlier attempt acted outside the final attempt''s boundaries' }
+function Get-KolDailyRelaunchEvidenceIssue { 'The day was relaunched: an earlier attempt may have acted outside the final attempt''s boundaries' }
 
 # The first START and last END boundary points of this run in one attempt's output.
 function Get-KolDailyAttemptBoundaries {

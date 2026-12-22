@@ -833,7 +833,7 @@ else fail "operator halt on an aborting task"; show_case_tail halt_abort aborts 
 # A task that aborts inside a known choice, where leaving the choice aborts too,
 # still runs the run-end hook and clears the active marker (plan 1.5, #391).
 cf="$WORK_ROOT/cases/choice_cleanup.txt"
-if case_done choice_cleanup && grep -q 'choice-cleanup fixture: leaving the choice aborted' "$cf" && grep -q 'CHOICE_CLEANUP_ACTIVE_DURING \[[^]]' "$cf" && grep -q 'CHOICE_CLEANUP_RUNEND' "$cf" && grep -q 'CHOICE_CLEANUP_ACTIVE \[\]' "$cf"; then
+if case_done choice_cleanup && grep -q 'choice-cleanup fixture: leaving the choice aborted' "$cf" && grep -q 'CHOICE_CLEANUP_ACTIVE_DURING \[[^]]' "$cf" && grep -q 'CHOICE_CLEANUP_RUNEND' "$cf" && grep -q 'CHOICE_CLEANUP_ACTIVE \[\]' "$cf" && grep -q 'CHOICE_CLEANUP_EPOCH \[\]' "$cf"; then
 	pass "an abort while leaving a choice during cleanup still runs the run-end hook and clears the active marker"
 else fail "choice cleanup abort skipped run-end cleanup"; show_case_tail choice_cleanup aborts 16; fi
 

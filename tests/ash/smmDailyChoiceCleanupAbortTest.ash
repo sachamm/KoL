@@ -21,6 +21,7 @@ void main() {
  smmDJournalLoaded = true;
  smmDJournalWrite();
  smmDSet("smm.daily.profile", "legacy");
+ smmDSet("smm.daily.runner", "true");
  SmmDTask t = smmDNewTask("t.choiceabort", 0, "aborts inside a choice");
  t.do_fn = "stubChoiceAbort";
  t.mode_legacy = "on";
@@ -31,5 +32,6 @@ void main() {
   smmDRun("");
  } finally {
   print("CHOICE_CLEANUP_ACTIVE [" + smmDGet("smm.daily.active") + "]");
+  print("CHOICE_CLEANUP_EPOCH [" + smmDRunEpoch + "]");
  }
 }
