@@ -79,7 +79,7 @@ test('Acceptance 4: greedy optimum over the available positions at the realised 
     const day = [
         row('d', 'pile', '10,10', 'hot', 'Hell ruby:50'),          // 50k taken
         row('d', 'vein', '1,1', '', 'Hell amethyst:4'),            // 400, under O, taken
-        row('d', 'skip', '600,-1', 'physical', '', { outcome: 'resistance_short' }), // 69 x 2k = 138k missed
+        row('d', 'skip', '600,-1', 'physical', '', { outcome: 'resistance_short', poiType: 'trial' }), // 69 x 2k = 138k missed
         row('d', 'skip', '5,5', 'hot', ''),                        // unknown: offered nothing
     ];
     const o = r.optimumFor(day, p, { floor: 4500 });
@@ -103,8 +103,12 @@ test('Acceptance 4 on 20 Dec: taken rows only, no resistance_short telemetry yet
     const d20 = turns.filter(t => t.day === '20261220');
     const o = r.optimumFor(d20, prices, { floor: 5175, map });
     assert.equal(o.turns, 447);
-    assert.ok(o.belowFloor > 0, 'some veins were mined under the floor');
-    assert.ok(o.ratio > 0 && o.ratio <= 1);
+    assert.equal(o.realised, 8613669);
+    assert.equal(o.optimum, 8934655);
+    assert.equal(o.optimumLabTurns, 308);
+    assert.equal(o.belowFloor, 139);
+    assert.equal(o.ratio, 0.96);
+    assert.equal(o.pass, true);
 });
 
 test('review fixes: thresholds on totals, prices, duplicates and mixed drops', () => {
@@ -224,7 +228,7 @@ test('the CLI reads named telemetry columns and refuses missing prices', () => {
     try {
         const turnsFile = path.join(tmp, 'turns.txt');
         fs.writeFileSync(turnsFile, [
-            '20261222:1:1|1|600,-1\tskip\t600,-1\t\thot' + '\t'.repeat(13) + '\tresistance_short\t51',
+            '20261222:1:1|1|600,-1\tskip\t600,-1\t\thot' + '\t'.repeat(9) + 'trial' + '\t'.repeat(5) + 'resistance_short\t51',
             '20261222:1:1|2|1,-1\tpile\t1,-1\t\thot\t\tHell ruby:50' + '\t'.repeat(11) + '\tcollected\t0',
         ].join('\n') + '\n');
         const rows = r.parseTurns(fs.readFileSync(turnsFile, 'utf8'), ['outcome', 'need']);
@@ -454,6 +458,72 @@ test('pre-review 2: chronological rows, the exact 90% line, --museum, duplicate 
     } finally {
         process.stdout.write = write;
         process.stderr.write = err;
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test('agent review 2: confirmedDead uses turnsPlayed chrono order; missed Giant Vein uses poiType or requires map', () => {
+    // Parsed rows sorted lexically: turn 100 (resistance_short) appears before turn 99 (unknown).
+    // Chronologically 99 precedes 100, so 100 resets evidence and 2 later unknown days do not reach 3.
+    const mkLine = (day, turn, elemRes, outcome) =>
+        `${day}:1:1|${turn}|1,1\tskip\t1,1\t\thot` + '\t'.repeat(10) + `${elemRes}` + '\t'.repeat(4) + outcome;
+    const lexReset = r.parseTurns([
+        mkLine('20261218', 100, 55, 'resistance_short'),
+        mkLine('20261218', 99, 55, 'unknown'),
+        mkLine('20261219', 10, 55, 'unknown'),
+        mkLine('20261220', 10, 55, 'unknown'),
+    ].join('\n'), ['outcome']);
+    assert.equal(r.confirmedDead(lexReset).size, 0, 'turn 100 resistance_short resets earlier turn 99 unknown');
+
+    // Reversed outcomes (still lexically 100 before 99): 99 resistance_short precedes 100 unknown,
+    // so 18, 19 and 20 Dec give 3 distinct unknown days at have >= 51 -> confirmed_dead.
+    const lexDead = r.parseTurns([
+        mkLine('20261218', 100, 55, 'unknown'),
+        mkLine('20261218', 99, 55, 'resistance_short'),
+        mkLine('20261219', 10, 55, 'unknown'),
+        mkLine('20261220', 10, 55, 'unknown'),
+    ].join('\n'), ['outcome']);
+    assert.equal(r.confirmedDead(lexDead).get('1,1'), 'unknown on 3 days at have >= 51');
+
+    // Missed Giant Vein at 465,-630 without --map: poiType identifies it as 700 gems (fails Acceptance 4);
+    // without either --map or poiType, the ambiguity is rejected instead of valuing it at 90 gems.
+    const taken = row('20261220', 'pile', '550,-643', 'hot', 'Hell ruby:86');
+    const gvWithPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short', poiType: 'gembonanza' });
+    const oPoi = r.optimumFor([taken, gvWithPoi], { hot: 1000 }, { floor: 0 });
+    assert.equal(oPoi.realised, 86000);
+    assert.equal(oPoi.optimum, 700000);
+    assert.equal(oPoi.pass, false, 'poiType=gembonanza values missed Giant Vein at 700 gems without --map');
+
+    const gvNoPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short' });
+    const oAmb = r.optimumFor([taken, gvNoPoi], { hot: 1000 }, { floor: 0 });
+    assert.equal(oAmb.pass, null, 'missing map and poiType must not silently pass as a 90-gem pile');
+    assert.match(oAmb.error, /cannot tell pile from Giant Vein without --map or poiType at 465,-630/);
+
+    // Conflicting poiType and map is also rejected as ambiguous.
+    const conflict = r.optimumFor([taken, { ...gvNoPoi, poiType: 'trial' }], { hot: 1000 }, { floor: 0, map });
+    assert.equal(conflict.pass, null);
+    assert.match(conflict.error, /465,-630/);
+
+    // CLI exits 2 on ambiguous resistance_short without --map or poiType.
+    const os = require('node:os');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'crimbo-replay-'));
+    const errs = [];
+    const errW = process.stderr.write;
+    try {
+        const tf = path.join(tmp, 't.txt');
+        fs.writeFileSync(tf, [
+            '20261220:1:1|1|550,-643\tpile\t550,-643\t\thot\t\tHell ruby:86' + '\t'.repeat(12) + 'collected',
+            '20261220:1:1|2|465,-630\tskip\t465,-630\t\thot' + '\t'.repeat(14) + 'resistance_short',
+        ].join('\n') + '\n');
+        const pf = path.join(tmp, 'p.txt');
+        fs.writeFileSync(pf, 'hot\t1000\n');
+        process.stderr.write = s => { errs.push(String(s)); return true; };
+        const rc = r.main(['optimum', '--turns', tf, '--fields', 'outcome', '--prices', pf, '--floor', '0']);
+        process.stderr.write = errW;
+        assert.equal(rc, 2);
+        assert.match(errs.join(''), /cannot tell pile from Giant Vein without --map or poiType at 465,-630/);
+    } finally {
+        process.stderr.write = errW;
         fs.rmSync(tmp, { recursive: true, force: true });
     }
 });

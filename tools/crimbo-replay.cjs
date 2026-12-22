@@ -140,19 +140,36 @@ function gemElementOf(row) {
     return row.element || '';
 }
 
+function parsePoiType(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (s === 'gembonanza' || s === 'giant' || s === 'giant_vein' || s === 'giant vein') return 'giant';
+    if (s === 'trial' || s === 'pile' || s === 'gem_pile' || s === 'gem pile') return 'pile';
+    if (s === 'vein') return 'vein';
+    return '';
+}
+
+function poiKindOf(row, map) {
+    const fromRow = parsePoiType(row.poiType);
+    const mapRow = map && map.get(row.pos);
+    const fromMap = mapRow ? parsePoiType(mapRow.poiKey) : '';
+    if (fromRow && fromMap && fromRow !== fromMap) return '';
+    return fromRow || fromMap;
+}
+
 // What a row was: giant | pile | skip | vein | other. A Giant Vein is known by
-// its map row, or (no map) by a yield above a pile's cap.
+// its map row, its recorded poiType, or (neither) a yield above a pile's cap.
 function rowClass(row, map) {
     const mapRow = map && map.get(row.pos);
+    const rowPoi = parsePoiType(row.poiType);
     if (row.kind === 'vein') return 'vein';
     if (row.kind === 'skip') {
         // smmDCLMine writes a failed vein visit as a skip with no element; a
         // pile skip always carries its pile's element.
-        if ((mapRow && mapRow.poiKey === 'vein') || !row.element) return 'veinskip';
+        if ((mapRow && mapRow.poiKey === 'vein') || rowPoi === 'vein' || !row.element) return 'veinskip';
         return 'skip';
     }
     if (row.kind === 'pile') {
-        if ((mapRow && mapRow.poiKey === 'gembonanza') || gemsOf(row) > PILE_CAP) return 'giant';
+        if ((mapRow && mapRow.poiKey === 'gembonanza') || rowPoi === 'giant' || gemsOf(row) > PILE_CAP) return 'giant';
         return 'pile';
     }
     return 'other';
@@ -192,6 +209,12 @@ function onePlayer(rows) {
     if (players.length > 1) throw new Error('turns from several players (' + players.join(', ') + '): pick one with --player');
 }
 
+function turnOrderOf(row) {
+    if (Number.isFinite(row.turnsPlayed)) return row.turnsPlayed;
+    if (Number.isFinite(row.turn)) return row.turn;
+    return null;
+}
+
 // Rows in the order they happened: by date, then the turn counter (numeric,
 // so 99 comes before 100), the file's order breaking ties. A map_to_file'd
 // turns file is sorted by key as text, not by time.
@@ -199,8 +222,8 @@ function chrono(rows) {
     return rows.map((row, i) => ({ row, i })).sort((a, b) => {
         const d = String(a.row.day || '').localeCompare(String(b.row.day || ''));
         if (d !== 0) return d;
-        const ta = Number.isFinite(a.row.turnsPlayed) ? a.row.turnsPlayed : null;
-        const tb = Number.isFinite(b.row.turnsPlayed) ? b.row.turnsPlayed : null;
+        const ta = turnOrderOf(a.row);
+        const tb = turnOrderOf(b.row);
         if (ta !== null && tb !== null && ta !== tb) return ta - tb;
         return a.i - b.i;
     }).map(x => x.row);
@@ -314,19 +337,25 @@ function candidatesFor(dayRows, prices, map) {
     // skip is neither a candidate nor a price it needs.
     const takenPos = new Set(taken.map(c => c.pos));
     const modelled = [];
+    const ambiguous = [];
     for (const [pos, row] of short) {
         if (takenPos.has(pos)) continue;
         const elem = row.element;
+        const poiKind = poiKindOf(row, map);
+        if (poiKind !== 'giant' && poiKind !== 'pile') {
+            ambiguous.push(pos);
+            if (!(prices[elem] >= 0)) missing.add(elem);
+            continue;
+        }
         if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
         // A missed Giant Vein offers the Giant Vein's yield and counts against
         // the one-a-day limit like a collected one.
-        const mapRow = map && map.get(pos);
-        const giant = !!(mapRow && mapRow.poiKey === 'gembonanza');
+        const giant = poiKind === 'giant';
         const gems = giant ? GIANT_VEIN_GEMS : pileGems(pos, distanceFor(row, map));
         const valueI = gems * scaled(prices[elem]);
         modelled.push({ pos, kind: giant ? 'giant' : 'skip', outcome: 'resistance_short', element: elem, gems, value: valueI / SCALE, valueI, taken: false });
     }
-    return { cands: [...taken, ...modelled], turns: taken.length, missing: [...missing].sort() };
+    return { cands: [...taken, ...modelled], turns: taken.length, missing: [...missing].sort(), ambiguous: ambiguous.sort() };
 }
 
 // Greedy: each of the day's realised labyrinth turns goes to the best
@@ -346,7 +375,7 @@ function optimumFor(dayRows, prices, opts = {}) {
     const floor = floorOf(opts.floor);
     const museum = Number(opts.museumValue) || 0;
     const map = opts.map;
-    const { cands, turns, missing } = candidatesFor(dayRows, prices, map);
+    const { cands, turns, missing, ambiguous } = candidatesFor(dayRows, prices, map);
     const taken = cands.filter(c => c.taken);
     const floorI = scaled(floor);
     const realisedI = taken.reduce((s, c) => s + c.valueI, 0) + scaled(museum);
@@ -360,7 +389,10 @@ function optimumFor(dayRows, prices, opts = {}) {
     optimumI += (turns - inLab) * floorI;
     const realised = realisedI / SCALE;
     const optimum = optimumI / SCALE;
-    const error = missing.length > 0 ? 'no price for ' + missing.join(', ') : '';
+    const errors = [];
+    if (missing.length > 0) errors.push('no price for ' + missing.join(', '));
+    if (ambiguous.length > 0) errors.push('cannot tell pile from Giant Vein without --map or poiType at ' + ambiguous.join(', '));
+    const error = errors.join('; ');
     const judged = !error && optimum > 0;
     return {
         turns, candidates: cands.length, floor, realised: Math.round(realised), optimum: Math.round(optimum),
@@ -392,6 +424,10 @@ function optimumFor(dayRows, prices, opts = {}) {
 // or after one of those unknown visits, or is unknown on 3 separate days on
 // each of which its logged have was >= 51. A weaker test leaves it unknown.
 const DEFINITIVE = new Set(['collected', 'resistance_short', 'confirmed_spent']);
+function haveOf(v) {
+    const raw = v.have !== undefined && v.have !== '' ? v.have : v.elemRes;
+    return raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
+}
 function confirmedDead(visits, tests = [], changed = []) {
     const back = new Set(changed);
     const byPos = new Map();
@@ -412,11 +448,11 @@ function confirmedDead(visits, tests = [], changed = []) {
     const dead = new Map();
     for (const [pos, list] of byPos) {
         if (back.has(pos)) continue;
-        // by day, then the turn counter when the visits carry one; stable otherwise
-        list.sort((a, b) => a.day.localeCompare(b.day) || ((Number.isFinite(a.turn) && Number.isFinite(b.turn)) ? a.turn - b.turn : 0));
+        // shared chronological order: by day, then turnsPlayed/turn, then file order
+        const ordered = chrono(list);
         let lastDefinitive = -1;
-        list.forEach((v, i) => { if (DEFINITIVE.has(v.outcome)) lastDefinitive = i; });
-        let open = list.slice(lastDefinitive + 1).filter(v => v.outcome === 'unknown');
+        ordered.forEach((v, i) => { if (DEFINITIVE.has(v.outcome)) lastDefinitive = i; });
+        let open = ordered.slice(lastDefinitive + 1).filter(v => v.outcome === 'unknown');
         if (open.length === 0) continue;
         const elem = open[open.length - 1].element;
         const lastPositive = (positives.get(elem) || []).filter(d => d >= open[0].day).sort().pop();
@@ -426,7 +462,7 @@ function confirmedDead(visits, tests = [], changed = []) {
             dead.set(pos, 'negative potion test');
             continue;
         }
-        const strongDays = new Set(open.filter(v => v.have >= DEAD_HAVE).map(v => v.day));
+        const strongDays = new Set(open.filter(v => haveOf(v) >= DEAD_HAVE).map(v => v.day));
         if (strongDays.size >= 3) dead.set(pos, 'unknown on 3 days at have >= 51');
     }
     return dead;
