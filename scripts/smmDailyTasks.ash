@@ -967,7 +967,8 @@ void smmDTGarbo() {
 	boolean noBarf = smmDCLabyrinthDay(); // after smmDCGarboExtraNow, which loads today's map
 	if (noBarf) smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth spends the turns that beat the turn value and garbo.final the rest");
 	int leave = smmDSettingInt("garboLeaveTurns") + extra;
-	int held = smmDTGarboLeaveFrom(leave, smmDTCrimboOrderDay(), noBarf, smmDTProtectedTurnsNow());
+	int held = leave; // the protected turns are worked out only when they can matter
+	if (!noBarf && smmDTCrimboOrderDay()) held = smmDTGarboLeaveFrom(leave, true, false, smmDTProtectedTurnsNow());
 	if (held > leave) smmDLog("garbo", "NOTE", "Crimbo day order without a labyrinth target: garbo leaves " + held + " adventures for the moved grinds and completion tasks");
 	smmDTGarboRun("garbo", smmDTGarboCommand(held, smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf)));
 }
