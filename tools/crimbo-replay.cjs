@@ -1,22 +1,8 @@
 #!/usr/bin/env node
 'use strict';
-// Crimbo 2026 replay join (#393, council plan 5.2, 5.3 and Acceptance 3/4).
-//
-// Reads the labyrinth turns file (smm-crimbo26-turns.txt), optionally the map
-// cache (smm-crimbo26-map-<id>.txt) and a gem price table, and reports per day:
-//   - realised against modelled gems (piles; the Giant Vein and veins apart),
-//   - zero-turn stale visits and pile outcome counts,
-//   - the Acceptance 4 optimum: the greedy O/P(e) ranking over the positions
-//     actually available that day, at the day's realised labyrinth turn count.
-// It also holds the reference rule for `confirmed_dead` (plan 2.3) so the
-// 3-day fixture can be replayed before the ASH implementation lands.
-//
-// Offline only: it reads files and prints. Usage:
-//   node tools/crimbo-replay.cjs join    --turns FILE [--map FILE] [--fields a,b] [--json]
-//   node tools/crimbo-replay.cjs optimum --turns FILE --prices FILE [--floor N] [--day YYYYMMDD] [--json]
-// A price file is "element<TAB>value" lines (or the replay golden's "pe" lines).
-// --fields names the telemetry columns appended after realizedValue, in order
-// (for example outcome,need,have,task); the join reads "outcome" when named.
+// Crimbo 2026 replay join (#393, plan 5.2/5.3, Acceptance 3/4), offline only.
+//   node tools/crimbo-replay.cjs join    --turns FILE [--map FILE] [--fields a,b] [--player ID] [--day YYYYMMDD] [--json]
+//   node tools/crimbo-replay.cjs optimum --turns FILE --prices FILE [--map FILE] [--fields a,b] [--floor N] [--museum N] [--day YYYYMMDD] [--json]
 
 const fs = require('fs');
 
@@ -94,7 +80,12 @@ function parseTurns(text, extraNames = []) {
             });
         }
         row.hasUnmappedTelemetry = row.outcome === undefined && row.extra.some(v => v.trim() !== '');
-        if (!row.pos) row.pos = parts.slice(2).join('|'); // the key carries the position too
+        const keyPos = parts.slice(2).join('|');
+        if (row.pos && row.pos !== keyPos) throw new Error('conflicting pos ' + JSON.stringify(row.pos) + ' vs key ' + JSON.stringify(keyPos));
+        row.pos = keyPos;
+        if ((row.kind === 'pile' || row.kind === 'vein' || row.kind === 'skip') && !posXY(row.pos)) {
+            throw new Error('invalid coordinates ' + JSON.stringify(row.pos) + ' at ' + key);
+        }
         row.itemMap = parseItems(row.items);
         if ((row.kind === 'pile' || row.kind === 'vein') && gemsOf(row) <= 0) {
             throw new Error('incomplete collection row at ' + key);
@@ -295,6 +286,8 @@ function chrono(rows) {
         const sa = seqOf(a.row);
         const sb = seqOf(b.row);
         if (sa !== null && sb !== null && sa !== sb) return sa - sb;
+        if (sa === null && sb !== null) return 1;
+        if (sa !== null && sb === null) return -1;
         return a.i - b.i;
     }).map(x => x.row);
 }
@@ -608,9 +601,8 @@ function confirmedDead(visits, tests = [], changed = []) {
         let open = ordered.slice(lastDefinitive + 1).filter(v => outcomeOf(v) === 'unknown');
         if (open.length === 0) continue;
         const elem = open[open.length - 1].element;
-        const posTests = chrono((positives.get(elem) || []).filter(t => testAfterOrAtVisit(t, open[0])));
-        const lastPositive = posTests[posTests.length - 1];
-        if (lastPositive !== undefined) open = open.filter(v => visitAfterTest(v, lastPositive));
+        const posTests = (positives.get(elem) || []).filter(t => testAfterOrAtVisit(t, open[0]));
+        for (const t of posTests) open = open.filter(v => visitAfterTest(v, t));
         if (open.length === 0) continue;
         if ((negatives.get(elem) || []).some(t => open.some(v => visitCoveredByNegTest(v, t)))) {
             dead.set(pos, 'negative potion test');

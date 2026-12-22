@@ -316,24 +316,19 @@ test('pre-review: missed Giant Vein, exact 90%, --name=value, unknown options, j
     });
 });
 
-test('pre-review 2: chronological rows, the exact 90% line, --museum, duplicate keys, CLI file errors', () => {
-    // A map_to_file'd turns file is sorted as text: turn 100 before turn 99.
+test('pre-review 2: chrono rows, exact 90%, --museum, dup keys, CLI file errors', () => {
     const turnRow = (n, kind, pos, el, items, extra = {}) => ({ ...row('d', kind, pos, el, items, extra), turnsPlayed: n });
     const rows = [
         turnRow(100, 'skip', '600,-1', 'hot', '', { outcome: 'confirmed_spent' }),
         turnRow(99, 'skip', '600,-1', 'hot', '', { outcome: 'resistance_short' }),
         turnRow(98, 'pile', '1,-1', 'hot', 'Hell ruby:50'),
     ];
-    assert.equal(r.candidatesFor(rows, { hot: 1000 }, null).cands.length, 1, 'spent at 100, after the shortfall at 99');
-    assert.equal(r.candidatesFor([...rows].reverse(), { hot: 1000 }, null).cands.length, 1, 'in either file order');
-
-    // 3 gems at 1552.4999 against 5,175: 4657.4997 < 4657.5, so it fails.
+    assert.equal(r.candidatesFor(rows, { hot: 1000 }, null).cands.length, 1);
+    assert.equal(r.candidatesFor([...rows].reverse(), { hot: 1000 }, null).cands.length, 1);
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.4999 }, { floor: 5175 }).pass, false);
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.5 }, { floor: 5175 }).pass, true);
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell diamond:3')], { physical: 1552.5001 }, { floor: 5175 }).pass, true);
-
     assert.throws(() => r.parseTurns('20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n'), /duplicate turns key/);
-
     withCli((tmp, lines) => {
         const tf = path.join(tmp, 't.txt');
         fs.writeFileSync(tf, '20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
@@ -347,8 +342,8 @@ test('pre-review 2: chronological rows, the exact 90% line, --museum, duplicate 
             r.main(['join', '--turns', tf, '--fields']),
         ], [0, 0, 2, 2, 2]);
         const out = lines.join('');
-        assert.match(out, /^20261222\t1\t4000\t8000\t0\.5\tfalse\t/m, 'without the Museum value: 50%');
-        assert.match(out, /^20261222\t1\t8000\t8000\t1\ttrue\t/m, 'with it: realised + Museum value passes');
+        assert.match(out, /^20261222\t1\t4000\t8000\t0\.5\tfalse\t/m);
+        assert.match(out, /^20261222\t1\t8000\t8000\t1\ttrue\t/m);
         assert.match(out, /ERR ENOENT/);
         assert.match(out, /ERR --fields needs a value/);
     });
@@ -606,4 +601,11 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     assert.throws(() => r.parseTurns('bad-epoch|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n'), /malformed turns line/);
     assert.equal(r.confirmedDead([{ ...vSame, seq: 2 }], [{ ...negSame, seq: 2 }]).size, 0);
     assert.equal(r.confirmedDead([{ ...vSame, seq: 2 }], [{ ...negSame, seq: 2, revisits: [{ pos: '2,2', collected: false }] }]).get('2,2'), 'negative potion test');
+
+    // Conflicting/invalid pos in turns; mixed-seq same-turn positive tests are order-independent
+    assert.throws(() => r.parseTurns('20261220:1:1|1|600,-1\tskip\t1,1\t\thot\n'), /conflicting pos/);
+    assert.throws(() => r.parseTurns('20261220:1:1|1|bad\tskip\tbad\t\thot\n'), /invalid coordinates/);
+    const pSeq0 = { ...posSame, seq: '0' };
+    assert.equal(r.confirmedDead(seqRows, [pSeq0, posSame]).size, 0);
+    assert.equal(r.confirmedDead(seqRows, [posSame, pSeq0]).size, 0);
 });
