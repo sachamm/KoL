@@ -2183,6 +2183,19 @@ void main() {
 		clear(smmDietStage2TestStoreAvail);
 		smmDietStage2TestMode = false;
 	}
+	// Shared gem currency aggregation & Stage 2 exact-only refusal
+	check(smmDietStoreWantFrom(3, 5, 2, false) == 2 && smmDietStoreWantFrom(3, 5, 2, true) == 0
+		&& smmDietStoreWantFrom(2, 5, 2, true) == 2,
+		"Stage 2 exact-only store buy refuses partial gem batches while non-Stage-2 allows partial buys");
+	int [item] grpQty; grpQty[$item[toast]] = 2; grpQty[$item[martini]] = 2;
+	item [item] grpGem; grpGem[$item[toast]] = $item[meat stack]; grpGem[$item[martini]] = $item[meat stack];
+	int [item] grpPer; grpPer[$item[toast]] = 10; grpPer[$item[martini]] = 10;
+	int [item] grpAvail; grpAvail[$item[meat stack]] = 30;
+	check(!smmDietStoreGroupAffordableFrom(grpQty, grpGem, grpPer, grpAvail),
+		"two 10-gem store rows sharing a currency fail terminal check when combined demand (40) exceeds spare gems (30)");
+	grpAvail[$item[meat stack]] = 40;
+	check(smmDietStoreGroupAffordableFrom(grpQty, grpGem, grpPer, grpAvail),
+		"two 10-gem store rows sharing a currency pass when combined demand (40) fits spare gems (40)");
 	smmDietParseStorePrices("");
 	check(count(smmDietStorePrice) == 0 && count(smmDietStoreOnly) == 0, "no storeprice: no store rows");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");

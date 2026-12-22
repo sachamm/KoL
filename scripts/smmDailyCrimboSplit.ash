@@ -239,9 +239,10 @@ record SmmDCSplitState {
 // floor(O) + 1: the executor lets cutoff-level piles take only that many turns,
 // so a run of piles tied with O never takes the turn of a better action.
 int smmDCSTiesFrom(float [int] ranked, int k, float outside) {
+	float [int] sorted = smmDCSSortedDesc(ranked);
 	float top = floor(outside) + 1.0;
 	int n = 0;
-	foreach i, v in ranked if (i < k && v < top) n += 1;
+	foreach i, v in sorted if (i < k && v < top) n += 1;
 	return n;
 }
 

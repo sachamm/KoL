@@ -403,6 +403,20 @@ void main() {
 	check(count(jmRV) == 1 && near(jmRV[0], 4647.0) && count(jmVV) == 1 && near(jmVV[0], 2800.0 + 3.51 * 300.0)
 		&& smmDCSTurnSplitFrom(jmRanked, 1, 4600.0, 0.0, 0.0).k == 1,
 		"joint Museum allocation keeps 4647 room premium ahead of 4000 vein so split selects k=1 at VOA 4600 without double-counting");
+	// otherCap=0 excludes rooms/veins BEFORE allocating Museum premiums so an executable 4-gem pile keeps full 4000 value
+	SmmDCLPile [int] ocPiles; ocPiles[0] = new SmmDCLPile("3,3", "hot", 5, false, 0, 4);
+	float [int] ocPV; boolean [int] ocPG; float [int] ocVV; float [int] ocRV; int [int] ocRC;
+	smmDCLJointMuseumAllocateFrom(ocPiles, jmVeins, jmAsk, jmNeed, jmRepl, jmRooms, jmPlaceRem, true, 0.0, 0, ocPV, ocPG, ocVV, ocRV, ocRC);
+	check(count(ocPV) == 1 && near(ocPV[0], 4000.0) && count(ocRV) == 0 && ocVV[0] < 0.0
+		&& smmDCSTurnSplitFrom(smmDCSRankedFrom(ocPV, ocPG, ocVV, ocRV, ocRC, 2, 0), 1, 3900.0, 0.0, 0.0).k == 1,
+		"otherCap=0 prevents unavailable rooms/veins from consuming Museum premiums ahead of an executable 4k pile");
+	// runtime vein/room comparison with otherCap=1: room (4720.5) beats vein (4379.5 -> excluded), so 0 veins are mined
+	float [string] rtRepl; rtRepl["hot"] = 1150.0;
+	SmmDCLRoomCand [int] rtRooms; rtRooms[0] = new SmmDCLRoomCand("hall", "hot", 4500.0, 0.49, 700.0, 1150.0);
+	float [int] rtPV; boolean [int] rtPG; float [int] rtVV; float [int] rtRV; int [int] rtRC;
+	smmDCLJointMuseumAllocateFrom(jmNoPiles, jmVeins, jmAsk, jmNeed, rtRepl, rtRooms, jmPlaceRem, true, 0.0, 1, rtPV, rtPG, rtVV, rtRV, rtRC);
+	check(count(rtRV) == 1 && near(rtRV[0], 4720.5) && rtVV[0] < 0.0,
+		"with otherCap=1, joint execution-time allocation picks 4720.5 room over 4600 vein and excludes the inferior vein");
 	// unpriced pile is excluded (valued -1, not 0) so a 120k Dinsey ticket cannot select it
 	SmmDCLPile [int] unpP; unpP[0] = new SmmDCLPile("7,7", "hot", 5, false, 0, 10);
 	float [string] zeroAsk; zeroAsk["hot"] = 0.0;
@@ -421,6 +435,12 @@ void main() {
 	check(ptAdmit1 == 1 && !smmDCSPotionShouldFinishFrom(1, 0, count(pt3Vals) - ptAdmit1, 0)
 		&& smmDCSPotionShouldFinishFrom(1, 1, count(pt3Vals) - ptAdmit1, 0),
 		"with 3 due piles and 1 turn left, a single non-collecting revisit leaves 2 eligible piles and keeps the test open for a later run");
+	// unbounded final/post-labyrinth vein cap does not drop veins after crimboTurns are exhausted
+	check(smmDCLCurveVeinCapFrom(true, 10, 5, 5, 0) == 0 && smmDCLCurveVeinCapFrom(false, 10, 5, 5, 0) == 10,
+		"post-labyrinth curve vein cap is unbounded by crimboTurns once crimbo.labyrinth is done");
+	// smmDCSTiesFrom handles unsorted ranked input cleanly
+	float [int] unsortTies; unsortTies[0] = 5000; unsortTies[1] = 20000; unsortTies[2] = 5000;
+	check(smmDCSTiesFrom(unsortTies, 2, 5000.0) == 1, "smmDCSTiesFrom sorts descending before counting cutoff-band turns");
 	check(count(smmDCSPotionTriedFrom(triedRaw, "e:2:1", "cold")) == 0 && count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(triedRaw, "e:2:1", "cold", "1,1", 51, "x"), "e:2:1", "cold")) == 1,
 		"the revisits start over each day");
 	SmmDCSUnknownSeen [string] reSeen;

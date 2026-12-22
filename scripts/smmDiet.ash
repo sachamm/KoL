@@ -618,9 +618,34 @@ int smmDietStoreBuyableNow(item it) {
 	return min(max(0, smmDietStoreMax[it]), smmDietStoreAffordableFrom(item_amount(gem), keepNow, per));
 }
 
+// How many copies to buy at the store: when exactOnly is true (Stage 2),
+// refuse partial batches so gems are never spent before an abort.
+int smmDietStoreWantFrom(int qty, int maxCap, int affordable, boolean exactOnly) {
+	int want = min(max(0, qty), min(max(0, maxCap), max(0, affordable)));
+	if (exactOnly && want < qty) return 0;
+	return want;
+}
+// Whether aggregated gem demand across multiple store-only rows sharing a
+// currency fits within available spare gems per currency.
+boolean smmDietStoreGroupAffordableFrom(int [item] qtyByItem, item [item] gemByItem, int [item] perByItem, int [item] availByGem) {
+	int [item] needByGem;
+	foreach it, qty in qtyByItem {
+		if (qty <= 0 || !(gemByItem contains it)) continue;
+		item gem = gemByItem[it];
+		int per = (perByItem contains it) ? max(0, perByItem[it]) : 0;
+		needByGem[gem] = (needByGem contains gem ? needByGem[gem] : 0) + qty * per;
+	}
+	foreach gem, req in needByGem {
+		int avail = (availByGem contains gem) ? max(0, availByGem[gem]) : 0;
+		if (req > avail) return false;
+	}
+	return true;
+}
+
 // Raw coinmaster purchase (updates smmDietStoreMax, leaves reserve/fresh-credit
-// bookkeeping to callers).
-int smmDietStoreBuyRaw(item it, int qty) {
+// bookkeeping to callers). When exactOnly is true (Stage 2), refuses partial
+// buys if fewer than qty copies are affordable.
+int smmDietStoreBuyRaw(item it, int qty, boolean exactOnly) {
 	if (qty <= 0 || !(smmDietStorePrice contains it) || get_property("smm.daily.buyFence") != "") return 0;
 	coinmaster store = "A Demonic Store".to_coinmaster();
 	if (store == $coinmaster[none] || !is_accessible(store) || !sells_item(store, it)) return 0;
@@ -636,7 +661,7 @@ int smmDietStoreBuyRaw(item it, int qty) {
 		return 0;
 	}
 	int keepNow = smmDietStoreKeepFrom(item_amount(gem), smmMuseumSpareCopies(gem), get_property("smm.daily.crimboGemReserve").to_int(), smmDietStoreKeep[it]);
-	int want = min(qty, min(max(0, smmDietStoreMax[it]), smmDietStoreAffordableFrom(item_amount(gem), keepNow, per)));
+	int want = smmDietStoreWantFrom(qty, smmDietStoreMax[it], smmDietStoreAffordableFrom(item_amount(gem), keepNow, per), exactOnly);
 	if (want <= 0) return 0;
 	int before = item_amount(it);
 	buy(store, want, it);
@@ -645,6 +670,7 @@ int smmDietStoreBuyRaw(item it, int qty) {
 	print("Made " + made + " " + it + " at A Demonic Store from spare gems (" + smmDietStorePrice[it] + " Meat each at gem cost).", "blue");
 	return made;
 }
+int smmDietStoreBuyRaw(item it, int qty) { return smmDietStoreBuyRaw(it, qty, false); }
 
 // Buys qty more copies of a store row at A Demonic Store, checked again at the
 // counter: the row must pass smmDietStoreRowOkFrom, and it takes at most what
@@ -2528,10 +2554,30 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 	int [item] needBuy = smmDietTerminalNeedBuy(plan, lastPhase, spareFn);
 	int [item] needNpc = smmDietTerminalNeedNpc(plan, lastPhase, spareFn);
 	float totalCost = 0.0;
+	int [item] gemNeedQty;
+	item [item] gemByIt;
+	int [item] gemPerIt;
+	int [item] gemAvail;
+	string [item] gemFirstIt;
+	coinmaster dStore = "A Demonic Store".to_coinmaster();
 	foreach it, qty in needBuy {
 		if (qty <= 0) continue;
 		if (smmDietStoreOnly contains it) {
 			if (!(smmDietStorePrice contains it) || smmDietStoreBuyableCheck(it) < qty) return "store_unavailable:" + it.name;
+			if (!smmDietStage2TestMode && dStore != $coinmaster[none] && sells_item(dStore, it)) {
+				int [item] sc = sell_cost(dStore, it);
+				item gem = $item[none]; int per = 0;
+				foreach g, n in sc { gem = g; per = n; }
+				if (smmDietStoreRowOkFrom(it.to_string(), count(sc), per) && gem != $item[none]) {
+					int keepNow = smmDietStoreKeepFrom(item_amount(gem), smmMuseumSpareCopies(gem), get_property("smm.daily.crimboGemReserve").to_int(), smmDietStoreKeep[it]);
+					int avail = max(0, item_amount(gem) - keepNow);
+					gemNeedQty[it] = qty;
+					gemByIt[it] = gem;
+					gemPerIt[it] = per;
+					gemAvail[gem] = (gemAvail contains gem) ? min(gemAvail[gem], avail) : avail;
+					if (!(gemFirstIt contains gem)) gemFirstIt[gem] = it.name;
+				}
+			}
 			continue;
 		}
 		float avg = smmDietParseAverage(cacheOnly ? smmPricegunCachedResponse(it) : smmPricegunResponse(it), to_int(it));
@@ -2540,6 +2586,9 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 		if (live <= 0) return "no_mall_price:" + it.name;
 		if (live > smmPriceCap(avg)) return "over_cap:" + it.name;
 		totalCost += qty * live;
+	}
+	if (count(gemNeedQty) > 0 && !smmDietStoreGroupAffordableFrom(gemNeedQty, gemByIt, gemPerIt, gemAvail)) {
+		foreach gem, nm in gemFirstIt return "store_unavailable:" + nm;
 	}
 	foreach it, qty in needNpc {
 		if (qty <= 0) continue;
@@ -3961,7 +4010,7 @@ void smmDietS2SetFreshCredit(string ep, item it, int qty) {
 }
 void smmDietS2NoteSpend(string k, int paid) { if (paid <= 0) return; if (smmDietStage2TestMode) smmDietS2SetProp(k, to_string(smmDietS2Prop(k).to_int() + paid)); else smmDietNoteSpend(k, paid); }
 int smmDietS2Buy(int qty, item it, int cap) { return !smmDietStage2TestMode ? buy(qty, it, cap) : call int smmDietStage2TestBuyFn(qty, it, cap); }
-int smmDietS2StoreBuy(item it, int qty) { return !smmDietStage2TestMode ? smmDietStoreBuyRaw(it, qty) : (smmDietStage2TestStoreBuyFn != "" ? call int smmDietStage2TestStoreBuyFn(it, qty) : 0); }
+int smmDietS2StoreBuy(item it, int qty) { return !smmDietStage2TestMode ? smmDietStoreBuyRaw(it, qty, true) : (smmDietStage2TestStoreBuyFn != "" ? call int smmDietStage2TestStoreBuyFn(it, qty) : 0); }
 
 boolean smmDietStage2AcquireStoreOne(item it, int reqQty, string epoch, SmmDietStage2Result res) {
 	int preRes = smmDietS2Reserved(it);
