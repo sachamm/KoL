@@ -399,6 +399,7 @@ function candidatesFor(dayRows, prices, map) {
     const ambiguous = new Set();
     const duplicatePos = new Set();
     const badOutcome = new Set();
+    let paidFights = 0;
     let unmappedTelemetry = false;
     const taken = [];
     const takenPos = new Set();
@@ -407,6 +408,7 @@ function candidatesFor(dayRows, prices, map) {
         if (row.hasUnmappedTelemetry) unmappedTelemetry = true;
         if (outcomeConflict(row)) { badOutcome.add(row.pos); continue; }
         if (poiConflict(row, map)) { ambiguous.add(row.pos); continue; }
+        if (row.kind === 'fight') { paidFights += 1; continue; }
         const c = rowClass(row, map);
         if (c === 'pile' || c === 'giant' || c === 'vein') {
             if (gemsOf(row) <= 0) { badOutcome.add(row.pos); continue; }
@@ -448,10 +450,10 @@ function candidatesFor(dayRows, prices, map) {
         modelled.push({ pos, kind: giant ? 'giant' : 'skip', outcome: 'resistance_short', element: elem, gems, value: valueI / SCALE, valueI, taken: false });
     }
     return {
-        cands: [...taken, ...modelled], turns: taken.length,
+        cands: [...taken, ...modelled], turns: taken.length + paidFights,
         missing: [...missing].sort(), missingElement: [...missingElement].sort(),
         ambiguous: [...ambiguous].sort(), duplicates: [...duplicatePos].sort(),
-        badOutcome: [...badOutcome].sort(), unmappedTelemetry,
+        badOutcome: [...badOutcome].sort(), paidFights, unmappedTelemetry,
     };
 }
 
@@ -466,7 +468,7 @@ function optimumFor(dayRows, prices, opts = {}) {
     const floor = floorOf(opts.floor);
     const museum = opts.museumValue === undefined ? 0 : floorOf(opts.museumValue);
     const map = opts.map;
-    const { cands, turns, missing, missingElement, ambiguous, duplicates, badOutcome, unmappedTelemetry } = candidatesFor(dayRows, prices, map);
+    const { cands, turns, missing, missingElement, ambiguous, duplicates, badOutcome, paidFights, unmappedTelemetry } = candidatesFor(dayRows, prices, map);
     const taken = cands.filter(c => c.taken);
     const floorI = scaled(opts.floor === undefined ? 0 : opts.floor);
     const realisedI = taken.reduce((s, c) => s + c.valueI, 0) + scaled(opts.museumValue === undefined ? 0 : opts.museumValue);
@@ -482,6 +484,7 @@ function optimumFor(dayRows, prices, opts = {}) {
     const optimum = optimumI / SCALE;
     const errors = [];
     if (unmappedTelemetry) errors.push('appended telemetry present without --fields naming outcome');
+    if (paidFights > 0) errors.push('paid fight rows are not modelled (' + paidFights + ' turns)');
     if (badOutcome.length > 0) errors.push('conflicting kind/outcome at ' + badOutcome.join(', '));
     if (missingElement.length > 0) errors.push('no element for missed pile at ' + missingElement.join(', '));
     if (missing.length > 0) errors.push('no price for ' + missing.join(', '));
@@ -576,10 +579,8 @@ function confirmedDead(visits, tests = [], changed = [], map = null) {
         if (open.length === 0) continue;
         const mapRow = map && map.get(pos);
         const elems = new Set(open.map(v => v.element).filter(Boolean));
-        if (elems.size === 0 && mapRow) {
-            const me = mapRow.poiKey === 'gembonanza' ? mapRow.element : pileTitleElement(mapRow.poiTitle);
-            if (me) elems.add(me);
-        }
+        const mapElem = mapRow ? (mapRow.poiKey === 'gembonanza' ? mapRow.element : pileTitleElement(mapRow.poiTitle)) : '';
+        if (mapElem) elems.add(mapElem);
         if (elems.size !== 1) continue;
         const elem = [...elems][0];
         const posTests = (positives.get(elem) || []).filter(t => testAfterOrAtVisit(t, open[0]));

@@ -632,4 +632,13 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     assert.equal(r.confirmedDead(blankLast, [{ day: 'b', element: 'hot', have: 60, revisits: [{ pos: '2,2', collected: true }] }]).size, 0);
     assert.equal(r.confirmedDead(blankLast.map(x => ({ ...x, element: '' }))).size, 0);
     assert.throws(() => r.confirmedDead([row('a', 'skip', '1,1', 'hot', '', { outcome: 'unknown', poiType: 'vein', have: 55 })]), /conflicting POI metadata/);
+
+    // Paid fight makes optimum unjudged while freekill does not; map-vs-visit element conflict stays unresolved
+    const p6k = row('d', 'pile', '1,-1', 'hot', 'Hell ruby:6');
+    const oFight = r.optimumFor([p6k, row('d', 'fight', '2,-2', 'hot', '')], { hot: 1000 }, { floor: 5175 });
+    assert.deepEqual([oFight.turns, oFight.pass], [2, null]);
+    assert.match(oFight.error, /paid fight/);
+    assert.equal(r.optimumFor([p6k, row('d', 'freekill', '2,-2', 'hot', '')], { hot: 1000 }, { floor: 5175 }).pass, true);
+    const badMapEl = [{ day: 'a', pos: '498,377', element: 'hot', outcome: 'unknown', have: 55 }];
+    assert.equal(r.confirmedDead(badMapEl, [{ day: 'a', element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: false }] }], [], map).size, 0);
 });

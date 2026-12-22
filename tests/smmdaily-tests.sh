@@ -880,6 +880,8 @@ if case_done crimbo_replay && grep -q "SMM_REPLAY_DONE" "$cf"; then
 	exp_veins="$(awk -F'\t' '$1=="veins"{print $2; exit}' "$replay_out")"
 	got_veins="$(grep -c '^vein	' "$replay_out" || true)"
 	[ -n "$exp_veins" ] && [ "$got_veins" = "$exp_veins" ] || replay_missing="$replay_missing vein-count($got_veins!=${exp_veins:-?})"
+	exp_map="$(awk -F'\t' '$1=="map"{print $2; exit}' "$replay_out")"
+	[ -n "$exp_map" ] && [ "$exp_map" -eq 574 ] && [ "$((got_piles + got_veins))" -eq "$exp_map" ] || replay_missing="$replay_missing map-coverage($((got_piles + got_veins))!=${exp_map:-?}/574)"
 	for elem in physical hot cold stench spooky sleaze; do
 		grep -q "^pe	$elem	" "$replay_out" || replay_missing="$replay_missing pe:$elem"
 	done
