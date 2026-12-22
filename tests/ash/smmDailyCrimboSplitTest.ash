@@ -377,6 +377,17 @@ void main() {
 	check(count(rAllocVals) == 2 && near(rAllocVals[0], 7000.0) && rAllocCaps[0] == 4
 		&& near(rAllocVals[1], 6000.0) && rAllocCaps[1] == 1,
 		"room allocation picks lower-base room first while its Museum premium makes it best, then switches once filled");
+	// expected gems per fight (3 slots * 0.49 / 3.0 = 0.49) supports 6 full premium fights + 1 partial for 3 missing gems
+	SmmDCLRoomCand [int] rFracCands;
+	rFracCands[0] = new SmmDCLRoomCand("hall", "hot", 4000.0, 3 * 0.49 / 3.0, 1000.0, 5000.0);
+	int [string] rFracRem; rFracRem["hall"] = 10;
+	int [string] rFracNeed; rFracNeed["hot"] = 3;
+	float [int] rFracVals; int [int] rFracCaps;
+	smmDCLAllocateRoomFightsFrom(rFracCands, rFracRem, rFracNeed, true, 0.0, rFracVals, rFracCaps);
+	check(count(rFracVals) == 3 && rFracCaps[0] == 6 && near(rFracVals[0], 4000.0 + 0.49 * 4000.0)
+		&& rFracCaps[1] == 1 && near(rFracVals[1], 4000.0 + (3.0 - 6 * 0.49) * 4000.0)
+		&& rFracCaps[2] == 3 && near(rFracVals[2], 4000.0),
+		"3-slot room (0.49 expected gems/fight) with 3 missing Museum gems gets 6 full premium fights, 1 partial, and 3 base fights");
 	check(count(smmDCSPotionTriedFrom(triedRaw, "e:2:1", "cold")) == 0 && count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(triedRaw, "e:2:1", "cold", "1,1", 51, "x"), "e:2:1", "cold")) == 1,
 		"the revisits start over each day");
 	SmmDCSUnknownSeen [string] reSeen;

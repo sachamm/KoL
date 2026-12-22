@@ -2748,10 +2748,16 @@ string [int] smmDCLPotionDuePositions(string elem) {
 	SmmDCLUnknownEntry [string] today = smmDCLUnknownMap();
 	SmmDCLMapRow [string] rows = smmDCLMapRows();
 	boolean [string] invalid = smmDCLInvalidSet();
+	string [string] deferred = smmDCLDeferredMap();
+	int hpCap = -1;
 	int [string] yields;
 	foreach pos, e in seen {
 		if (e.element != elem || e.status != "" || (invalid contains pos) || !(rows contains pos)) continue;
 		if (rows[pos].spent || rows[pos].poiKey != "trial" || smmDCLPileElement(rows[pos].poiTitle) != elem) continue;
+		if ((deferred contains pos) && deferred[pos].starts_with("hp;")) {
+			if (hpCap < 0) hpCap = smmDCLHpCapabilityScore();
+			if (smmDCLDeferredStillActive(deferred[pos], 0, 0, hpCap)) continue;
+		}
 		int revisions = (today contains pos) ? 1 + max(0, today[pos].retryCount) : 0;
 		if (!smmDCSPotionTestDueFrom(e.days, revisions)) continue;
 		out[count(out)] = pos;
@@ -2959,6 +2965,19 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 			continue;
 		}
 		if (potion == $item[none]) { smmDCLMarkPotionTest(elem, "nopotion"); continue; }
+		if (!smmDCLDress("pile", elem)) {
+			if (!smmDCLCheckNoRestSpent("potion test dress")) return false;
+			smmDLog(task, "NOTE", "potion test (" + elem + "): the resistance maximize failed; testing anyway");
+		}
+		if (!smmDCLCheckNoRestSpent("potion test dress")) return false;
+		if (my_maxhp() < hpFloor) {
+			int hpCap = smmDCLHpCapabilityScore();
+			string [string] hpBatch;
+			foreach j, pos in due hpBatch[pos] = smmDCLFormatHpDefer(hpFloor, my_maxhp(), hpCap);
+			smmDCLDeferBatch(hpBatch);
+			smmDLog(task, "NOTE", "potion test (" + elem + "): dressed max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor + "; deferred " + count(due) + " due piles");
+			continue;
+		}
 		if (!resumed) smmDCLMarkPotionTest(elem, "started:0:0:0"); // before the first irreversible step
 		if (eff == $effect[none] || have_effect(eff) <= 0) {
 			boolean hasSpare = item_amount(potion) > 0 && smmMuseumSpareCopies(potion) > 0;
@@ -2987,11 +3006,6 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 				continue;
 			}
 		}
-		if (!smmDCLDress("pile", elem)) {
-			if (!smmDCLCheckNoRestSpent("potion test dress")) return false;
-			smmDLog(task, "NOTE", "potion test (" + elem + "): the resistance maximize failed; testing anyway");
-		}
-		if (!smmDCLCheckNoRestSpent("potion test dress")) return false;
 		SmmDCLMapRow [string] rows = smmDCLMapRows();
 		int revisits = progress[0];
 		int collected = progress[1];
@@ -3008,6 +3022,11 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 				return false;
 			}
 			if (have_effect($effect[Beaten Up]) > 0) { smmDCLStop("Beaten Up before a potion-test pile", true); return false; }
+			if (my_maxhp() < hpFloor) {
+				smmDCLDeferPos(pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLHpCapabilityScore()));
+				smmDLog(task, "NOTE", "deferred " + pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
+				continue;
+			}
 			if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
 				smmDCLStop("HP recovery before a potion-test pile failed (" + my_hp() + " HP)", true);
 				return false;
@@ -3094,30 +3113,29 @@ void smmDCLAllocateRoomFightsFrom(SmmDCLRoomCand [int] cands, int [string] place
 		boolean splitOn, float stopFloor, float [int] roomVals, int [int] roomCaps) {
 	int [string] placeRem;
 	foreach p, n in placeRemIn if (n > 0) placeRem[p] = n;
-	int [string] remNeed;
-	foreach e, n in elemNeedIn if (n > 0) remNeed[e] = n;
+	float [string] remNeed;
+	foreach e, n in elemNeedIn if (n > 0) remNeed[e] = n.to_float();
 	int rIdx = count(roomVals);
 	while (true) {
 		int bestIdx = -1;
 		float bestVal = -1000000000000.0;
 		int bestTake = 0;
-		int bestGemUse = 0;
+		float bestGemUse = 0.0;
 		foreach i, c in cands {
 			int rem = (placeRem contains c.place) ? placeRem[c.place] : 0;
 			if (rem <= 0) continue;
-			int need = (splitOn && (remNeed contains c.element)) ? remNeed[c.element] : 0;
+			float need = (splitOn && (remNeed contains c.element)) ? remNeed[c.element] : 0.0;
 			float v = c.baseVal;
 			int take = rem;
-			int gemUse = 0;
-			if (splitOn && need > 0 && c.gm > 0.0 && c.repl > c.ask) {
+			float gemUse = 0.0;
+			if (splitOn && need > 0.0001 && c.gm > 0.0 && c.repl > c.ask) {
 				int fullFights = floor(need / c.gm);
 				if (fullFights > 0) {
 					v = c.baseVal + c.gm * (c.repl - c.ask);
 					take = min(rem, fullFights);
-					gemUse = ceil(take * c.gm);
+					gemUse = take * c.gm;
 				} else {
-					float extra = smmDCSGemBatchValueFrom(c.gm, need, c.repl, c.ask) - c.gm * c.ask;
-					v = c.baseVal + max(0.0, extra);
+					v = c.baseVal + min(c.gm, need) * (c.repl - c.ask);
 					take = 1;
 					gemUse = need;
 				}
@@ -3136,8 +3154,8 @@ void smmDCLAllocateRoomFightsFrom(SmmDCLRoomCand [int] cands, int [string] place
 		roomCaps[rIdx] = bestTake;
 		rIdx += 1;
 		placeRem[chosen.place] = max(0, placeRem[chosen.place] - bestTake);
-		if (bestGemUse > 0 && (remNeed contains chosen.element))
-			remNeed[chosen.element] = max(0, remNeed[chosen.element] - bestGemUse);
+		if (bestGemUse > 0.0 && (remNeed contains chosen.element))
+			remNeed[chosen.element] = max(0.0, remNeed[chosen.element] - bestGemUse);
 	}
 }
 
@@ -3172,7 +3190,8 @@ void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFlo
 			}
 		}
 		float baseVal = splitOn ? smmDCLValueOf(room, ask) : smmDCLValueOf(room);
-		cands[count(cands)] = new SmmDCLRoomCand(place, room.element, baseVal, smmDCLGemMonsters(room.name), ask, repl);
+		float expGems = max(0, smmDCLGemMonsters(room.name)) * 0.49 / 3.0; // same expected yield as smmDCLRoomValue()
+		cands[count(cands)] = new SmmDCLRoomCand(place, room.element, baseVal, expGems, ask, repl);
 	}
 	smmDCLAllocateRoomFightsFrom(cands, placeRem, remNeed, splitOn, stopFloor, roomVals, roomCaps);
 }
