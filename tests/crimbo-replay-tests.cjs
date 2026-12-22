@@ -608,4 +608,18 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     const pSeq0 = { ...posSame, seq: '0' };
     assert.equal(r.confirmedDead(seqRows, [pSeq0, posSame]).size, 0);
     assert.equal(r.confirmedDead(seqRows, [posSame, pSeq0]).size, 0);
+
+    // Blank price field rejected; --json does not swallow following positional args
+    assert.throws(() => r.parsePrices('cold\t\t20261220\n'), /invalid price for cold/);
+    withCli((tmp, lines) => {
+        const tf = path.join(tmp, 't.txt');
+        fs.writeFileSync(tf, '20261220:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
+        const pf = path.join(tmp, 'p.txt');
+        fs.writeFileSync(pf, 'hot\t1000\ncold\t\t20261220\n');
+        assert.equal(r.main(['optimum', '--turns', tf, '--prices', pf]), 2);
+        fs.writeFileSync(pf, 'hot\t1000\n');
+        assert.equal(r.main(['optimum', '--turns', tf, '--prices', pf, '--json', '-floor=5175']), 2);
+        assert.match(lines.join(''), /ERR invalid price for cold/);
+        assert.match(lines.join(''), /ERR unexpected argument -floor=5175/);
+    });
 });

@@ -122,7 +122,10 @@ function parsePrices(text) {
     for (const line of String(text).replace(/^\uFEFF/, '').split(/\r?\n/)) {
         const f = line.trim().split('\t');
         const [elem, value] = f[0] === 'pe' ? [f[1], f[2]] : [f[0], f[1]];
-        if (ELEMENTS.includes(elem) && Number.isFinite(Number(value))) prices[elem] = Number(value);
+        if (!ELEMENTS.includes(elem)) continue;
+        const raw = value === undefined ? '' : value.trim();
+        if (!/^\d+(\.\d{1,4})?$/.test(raw)) throw new Error('invalid price for ' + elem + ': ' + JSON.stringify(value));
+        prices[elem] = Number(raw);
     }
     return prices;
 }
@@ -397,11 +400,7 @@ function valueScaledOf(row, prices, missing) {
     return value;
 }
 
-// The candidates a day offered: collected piles, the Giant Vein and veins at
-// their realised yield, resistance_short piles at the modelled yield, each at
-// P(e); one per position (a position later collected offers only that).
-// Unknown and confirmed_spent rows offered nothing. The turn count comes from
-// the rows, not from the prices.
+// Candidates offered: collected rows + uncollected resistance_short piles/Giant Vein.
 function candidatesFor(dayRows, prices, map) {
     onePlayer(dayRows);
     const missing = new Set();
@@ -465,13 +464,7 @@ function candidatesFor(dayRows, prices, map) {
     };
 }
 
-// Greedy: each of the day's realised labyrinth turns goes to the best
-// remaining candidate worth at least the floor O; a turn with no such
-// candidate is worth O outside the labyrinth (garbo). A Giant Vein counts
-// once a day. Realised = the taken rows at P(e) plus the Museum value.
-// A gem without a price makes the day unjudged (error), never a pass.
-// The floor O: omitted is 0; otherwise a number >= 0 or its plain decimal
-// string. Blank, null, booleans and "5,175" are errors, never 0.
+// Greedy optimum over the day's labyrinth turns; unused turns earn floor O.
 function floorOf(v) {
     if (v === undefined) return 0;
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
@@ -521,21 +514,8 @@ function optimumFor(dayRows, prices, opts = {}) {
     };
 }
 
-// ---------------------------------------------------------------------------
-// confirmed_dead (plan 2.3) - the reference rule for the replay fixture
-//
-// visits: [{day, pos, element, outcome, have}]; tests: [{day, element, have,
-// revisits: [{pos, collected}]}]; changed: positions whose map row the
-// update feed changed since (they come back).
-// Only the unknown visits after a position's last definitive outcome
-// (collected, resistance_short, confirmed_spent) count; other outcomes
-// (unsafe: low HP, an unfinished fight) say nothing and neither reset nor add; a positive potion test for its
-// element (a revisit collected) is definitive too: the unknown visits up to
-// it were resistance_short, and only the later ones count. A position is
-// confirmed_dead when it stays unknown after a negative potion test for its
-// element (at least one revisit, have >= 51, nothing collected) that came on
-// or after one of those unknown visits, or is unknown on 3 separate days on
-// each of which its logged have was >= 51. A weaker test leaves it unknown.
+// confirmed_dead (plan 2.3): unknown after last definitive outcome/positive test,
+// covered by a negative potion test (have >= 51) or unknown on 3 days at have >= 51.
 const DEFINITIVE = new Set(['collected', 'resistance_short', 'confirmed_spent']);
 function haveOf(v) {
     const raw = v.have !== undefined && v.have !== '' ? v.have : v.elemRes;
@@ -623,6 +603,7 @@ function planVisits(positions, dead) {
 
 const OPTIONS = new Set(['turns', 'map', 'fields', 'player', 'prices', 'floor', 'museum', 'day', 'json']);
 const VALUED = ['turns', 'map', 'fields', 'player', 'prices', 'floor', 'museum', 'day'];
+const VALUED_SET = new Set(VALUED);
 // "--name value" or "--name=value"; an unknown option is an error, never
 // silently a different calculation.
 function args(argv) {
@@ -632,6 +613,11 @@ function args(argv) {
             const eq = argv[i].indexOf('=');
             const name = eq > 0 ? argv[i].slice(2, eq) : argv[i].slice(2);
             if (!OPTIONS.has(name)) throw new Error('unknown option --' + name);
+            if (!VALUED_SET.has(name)) {
+                if (eq > 0) throw new Error('--' + name + ' takes no value');
+                out[name] = true;
+                continue;
+            }
             if (eq > 0) { out[name] = argv[i].slice(eq + 1); continue; }
             const next = argv[i + 1];
             if (next === undefined || next.startsWith('--')) out[name] = true;
