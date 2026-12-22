@@ -137,20 +137,16 @@ test('plan 5.2: yield = 2 x requirement against the distance model', () => {
     const rows = r.requirementCheck(obs, map);
     assert.equal(rows.length, 7);
     for (const x of rows) assert.equal(x.twiceNeed, 102);
-    // The model under-predicts these ++ quadrant stench piles: each needed 51
-    // resistance (a 102-gem yield) where it predicts 84-90 gems (matching the map/ASH golden).
     assert.deepEqual(rows.map(x => x.diff), [-12, -13, -14, -15, -16, -17, -18]);
 });
 
-test('confirmed_dead: 127 zero-turn piles, a negative potion test, day 3 visits none of them', () => {
+test('confirmed_dead: 127 zero-turn piles, negative potion test, day 3 visits none', () => {
     const raw = JSON.parse(read('confirmed-dead-3day.json'));
     const split = s => { const [pos, element] = s.split(' '); return { pos, element }; };
-    // The 127 positions are the turns fixture's skip rows (one copy of the data).
     assert.equal(raw.positionsFrom, 'smm-replay-turns.txt skip rows');
     const positions = turns.filter(t => t.kind === 'skip').map(t => ({ pos: t.pos, element: t.element }));
     const fx = { positions, control: raw.control.map(split), expect: raw.expect };
-    assert.equal(fx.positions.length, 127);
-    assert.equal(fx.control.length, 16);
+    assert.deepEqual([fx.positions.length, fx.control.length], [127, 16]);
     const visits = [];
     for (const day of ['day1', 'day2']) {
         for (const p of fx.positions) visits.push({ day, ...p, outcome: 'unknown', have: 55 });
@@ -163,14 +159,11 @@ test('confirmed_dead: 127 zero-turn piles, a negative potion test, day 3 visits 
     const day3 = r.planVisits([...fx.positions, ...fx.control], dead);
     const posSet = new Set(fx.positions.map(p => p.pos));
     assert.equal(day3.filter(p => posSet.has(p.pos)).length, fx.expect.day3VisitsOfPositions);
-    assert.equal(day3.length - day3.filter(p => posSet.has(p.pos)).length, fx.expect.day3VisitsOfControl,
-        'a weak test (have 40) leaves its positions unknown, never confirmed_dead');
+    assert.equal(day3.length - day3.filter(p => posSet.has(p.pos)).length, fx.expect.day3VisitsOfControl);
     for (const p of fx.positions) assert.equal(dead.get(p.pos), 'negative potion test');
-    // The potion test decides, not the resistance: the controls at the same
-    // have 55 on both days, with no strong test of their element, stay visitable.
     const strong = visits.map(x => (fx.control.some(c => c.pos === x.pos) ? { ...x, have: 55 } : x));
     const dead55 = r.confirmedDead(strong, tests);
-    for (const p of fx.control) assert.equal(dead55.has(p.pos), false, p.pos + ' has no negative test of its element');
+    for (const p of fx.control) assert.equal(dead55.has(p.pos), false);
     assert.equal(r.planVisits(fx.control, dead55).length, fx.control.length);
 });
 
@@ -291,25 +284,17 @@ test('agent review: spent shortfall, unsafe visits, failed veins', () => {
     assert.deepEqual([j.skips, j.veinSkips, j.pileVisits, j.outcomes], [1, 1, 1, { unknown: 1 }]);
 });
 
-test('pre-review: a missed Giant Vein, the exact 90% line, --name=value, unknown options, join --day', () => {
+test('pre-review: missed Giant Vein, exact 90%, --name=value, unknown options, join --day', () => {
     const gv = new Map([['465,-630', { poiKey: 'gembonanza', distance: 777.2 }]]);
     const missed = row('d', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short' });
     const c1 = r.candidatesFor([row('d', 'vein', '1,-1', '', 'Hell ruby:4'), missed], { hot: 10 }, gv).cands.find(c => !c.taken);
     assert.deepEqual([c1.kind, c1.gems, c1.value], ['giant', 700, 7000]);
-    const withGiant = [row('d', 'pile', '465,-630', 'hot', 'Hell ruby:600'), row('d', 'vein', '1,-1', '', 'Hell ruby:4'),
-        { ...missed, pos: '9,-9' }];
+    const withGiant = [row('d', 'pile', '465,-630', 'hot', 'Hell ruby:600'), row('d', 'vein', '1,-1', '', 'Hell ruby:4'), { ...missed, pos: '9,-9' }];
     const gv2 = new Map([...gv, ['9,-9', { poiKey: 'gembonanza', distance: 12.7 }]]);
-    const o = r.optimumFor(withGiant, { hot: 10 }, { floor: 0, map: gv2 });
-    assert.equal(o.optimum, 7000 + 40, 'one Giant Vein a day: the better (missed, 700 gems), then the vein; never both Giant Veins');
-
-    // 18 emeralds at 405.356 against a floor of 8,107.12: exactly 90%.
-    const exact = r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell emerald:18')], { stench: 405.356 }, { floor: 8107.12 });
-    assert.equal(exact.pass, true, 'exactly 90% passes');
-    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell emerald:18')], { stench: 405.355 }, { floor: 8107.12 }).pass, false, 'just under fails');
-
-    const day = r.optimumFor(turns, prices, { floor: 5175, map });
-    assert.deepEqual(day.belowFloorByKind, { pile: 24, vein: 115 }, 'README: 139 turns under the floor');
-
+    assert.equal(r.optimumFor(withGiant, { hot: 10 }, { floor: 0, map: gv2 }).optimum, 7040);
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell emerald:18')], { stench: 405.356 }, { floor: 8107.12 }).pass, true);
+    assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell emerald:18')], { stench: 405.355 }, { floor: 8107.12 }).pass, false);
+    assert.deepEqual(r.optimumFor(turns, prices, { floor: 5175, map }).belowFloorByKind, { pile: 24, vein: 115 });
     withCli((tmp, lines) => {
         const tf = path.join(tmp, 't.txt');
         fs.writeFileSync(tf, '20261221:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n20261222:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
@@ -322,11 +307,11 @@ test('pre-review: a missed Giant Vein, the exact 90% line, --name=value, unknown
             r.main(['join', '--turns', tf, '--day', 'yesterday']),
         ], [0, 2, 0, 2]);
         const out = lines.join('');
-        assert.match(out, /^20261222\t1\t4000\t8000\t0\.5\tfalse\t/m, '--floor=8000 is read: 4,000 against 8,000 fails');
-        assert.doesNotMatch(out, /^20261221\t1\t4000\t8000/m, '--day=20261222 leaves 21 Dec out');
+        assert.match(out, /^20261222\t1\t4000\t8000\t0\.5\tfalse\t/m);
+        assert.doesNotMatch(out, /^20261221\t1\t4000\t8000/m);
         assert.match(out, /ERR unknown option --flor/);
         assert.match(out, /^20261221\t1\t/m);
-        assert.doesNotMatch(out, /^20261222\t1\t0\t/m, 'join --day leaves 22 Dec out');
+        assert.doesNotMatch(out, /^20261222\t1\t0\t/m);
         assert.match(out, /ERR --day needs YYYYMMDD/);
     });
 });
@@ -612,4 +597,13 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     assert.equal(r.optimumFor([row('d', 'pile', '1,-1', 'hot', 'Hell ruby:86'), row('d', 'vein', '2,-2', '', '')], { hot: 647.5 }, { floor: 5175 }).pass, null);
     assert.equal(r.confirmedDead([vSame], [{ ...negSame, turn: 11, revisits: [{ pos: '9,9' }] }]).size, 0);
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell ruby:1')], { hot: 100 }, { floor: 0, museumValue: '1500000.11' }).realised, 1500100);
+
+    // UTF-8 BOM stripped in turns/map/prices; bad epoch rejected; equal-seq tie falls back to revisits
+    const bomRows = r.parseTurns('\uFEFF20261220:1:1|1|465,-630\tskip\t465,-630\t\thot' + '\t'.repeat(14) + 'resistance_short\n', ['outcome']);
+    assert.equal(bomRows[0].day, '20261220');
+    assert.equal(r.parseMap('\uFEFF465,-630\t\t\t\t777.2\thot\t\t\tgembonanza\n').get('465,-630').poiKey, 'gembonanza');
+    assert.equal(r.parsePrices('\uFEFFhot\t1000\n').hot, 1000);
+    assert.throws(() => r.parseTurns('bad-epoch|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n'), /malformed turns line/);
+    assert.equal(r.confirmedDead([{ ...vSame, seq: 2 }], [{ ...negSame, seq: 2 }]).size, 0);
+    assert.equal(r.confirmedDead([{ ...vSame, seq: 2 }], [{ ...negSame, seq: 2, revisits: [{ pos: '2,2', collected: false }] }]).get('2,2'), 'negative potion test');
 });

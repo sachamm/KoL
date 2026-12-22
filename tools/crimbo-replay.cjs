@@ -68,12 +68,12 @@ function parseTurns(text, extraNames = []) {
     }
     const rows = [];
     const seen = new Set();
-    for (const line of String(text).split(/\r?\n/)) {
+    for (const line of String(text).replace(/^\uFEFF/, '').split(/\r?\n/)) {
         if (!line.trim()) continue;
         const f = line.split('\t');
         const key = f[0];
         const parts = key.split('|');
-        if (f.length < 2 || parts.length < 3 || !/^\d+$/.test(parts[1]) || !TURN_KINDS.has(f[1])) {
+        if (f.length < 2 || parts.length < 3 || !/^\d{8}(:|$)/.test(parts[0]) || !/^\d+$/.test(parts[1]) || !TURN_KINDS.has(f[1])) {
             throw new Error('malformed turns line: ' + JSON.stringify(line.slice(0, 60)));
         }
         // epoch = date:ascensions:player id
@@ -112,7 +112,7 @@ function parseTurns(text, extraNames = []) {
 // default fields may be left out (file_to_map fills them), as in the fixtures.
 function parseMap(text) {
     const map = new Map();
-    for (const line of String(text).split(/\r?\n/)) {
+    for (const line of String(text).replace(/^\uFEFF/, '').split(/\r?\n/)) {
         const f = line.split('\t');
         if (f.length < 9 || !f[0]) continue;
         while (f.length < 13) f.push('');
@@ -128,7 +128,7 @@ function parseMap(text) {
 // "element<TAB>value" lines, or replay golden lines "pe<TAB>element<TAB>value".
 function parsePrices(text) {
     const prices = {};
-    for (const line of String(text).split(/\r?\n/)) {
+    for (const line of String(text).replace(/^\uFEFF/, '').split(/\r?\n/)) {
         const f = line.trim().split('\t');
         const [elem, value] = f[0] === 'pe' ? [f[1], f[2]] : [f[0], f[1]];
         if (ELEMENTS.includes(elem) && Number.isFinite(Number(value))) prices[elem] = Number(value);
@@ -565,7 +565,7 @@ function visitCoveredByNegTest(v, t) {
     if (tv === null || tt === null) return true; // date-only fallback
     if (tv !== tt) return tv < tt;
     const sv = seqOf(v); const st = seqOf(t);
-    if (sv !== null && st !== null) return sv <= st;
+    if (sv !== null && st !== null && sv !== st) return sv < st;
     return (t.revisits || []).some(r => r.pos === v.pos);
 }
 function testAfterOrAtVisit(t, v) {
