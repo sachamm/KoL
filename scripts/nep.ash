@@ -187,8 +187,114 @@ void nepDressup(boolean partyHard) {
 }
 
 
+// Tracks NEP's own changes to choiceAdventure1324..1328 in smm.nep.savedChoices
+// as "n=orig>written|..." (persistent across rollover like the choices themselves).
+// Only choices NEP wrote — and whose current value still matches what NEP wrote —
+// are restored, so external edits are preserved (#381, #406 P2).
+string kNEPSavedChoicesKey = "smm.nep.savedChoices";
+
+record NepChoiceBackup {
+	boolean valid;
+	string [int] orig;
+	string [int] written;
+};
+
+NepChoiceBackup nepParseChoiceBackup(string encoded) {
+	NepChoiceBackup b;
+	b.valid = true;
+	if (encoded == "") return b;
+	if (starts_with(encoded, "|") || ends_with(encoded, "|")) { b.valid = false; return b; }
+	foreach _, part in split_string(encoded, "\\|") {
+		int eq = index_of(part, "=");
+		int gt = eq > 0 ? index_of(part, ">", eq + 1) : -1;
+		if (eq <= 0 || gt <= eq) { b.valid = false; return b; }
+		string nStr = substring(part, 0, eq);
+		if (!is_integer(nStr)) { b.valid = false; return b; }
+		int n = nStr.to_int();
+		string orig = substring(part, eq + 1, gt);
+		string wr = substring(part, gt + 1);
+		if (n < 1324 || n > 1328 || (b.orig contains n) || wr == ""
+				|| contains_text(orig, "=") || contains_text(orig, ">") || contains_text(orig, "|")
+				|| contains_text(wr, "=") || contains_text(wr, ">") || contains_text(wr, "|")) {
+			b.valid = false;
+			return b;
+		}
+		b.orig[n] = orig;
+		b.written[n] = wr;
+	}
+	return b;
+}
+
+string nepEncodeChoiceBackup(NepChoiceBackup b) {
+	string out = "";
+	for n from 1324 to 1328 {
+		if (!(b.orig contains n)) continue;
+		out += (out == "" ? "" : "|") + n + "=" + b.orig[n] + ">" + b.written[n];
+	}
+	return out;
+}
+
+boolean nepChoiceValueSafe(string v) {
+	return !contains_text(v, "|") && !contains_text(v, "=") && !contains_text(v, ">");
+}
+
+boolean nepCanWriteChoice(string existing, string curr, string val) {
+	return val != "" && nepChoiceValueSafe(curr) && nepChoiceValueSafe(val) && nepParseChoiceBackup(existing).valid;
+}
+
+string nepRecordChoiceWrite(string existing, int n, string curr, string val) {
+	if (!nepCanWriteChoice(existing, curr, val)) return existing;
+	NepChoiceBackup b = nepParseChoiceBackup(existing);
+	if (!(b.orig contains n) || curr != b.written[n]) b.orig[n] = curr;
+	b.written[n] = val;
+	return nepEncodeChoiceBackup(b);
+}
+
+string [int] nepPlanChoiceRestore(NepChoiceBackup b, string [int] current) {
+	string [int] plan;
+	if (!b.valid) return plan;
+	foreach n, orig in b.orig {
+		string curr = current contains n ? current[n] : "";
+		if (curr == b.written[n]) plan[n] = orig;
+	}
+	return plan;
+}
+
+string [int] nepSaveChoices() {
+	string [int] saved;
+	for n from 1324 to 1328 saved[n] = get_property("choiceAdventure" + n);
+	return saved;
+}
+
+void nepSetChoice(int n, string val) {
+	string existing = get_property(kNEPSavedChoicesKey);
+	string curr = get_property("choiceAdventure" + n);
+	if (!nepCanWriteChoice(existing, curr, val))
+		abort("Neverending Party: refusing to change choiceAdventure" + n + " because " + kNEPSavedChoicesKey + " or current value is invalid");
+	string next = nepRecordChoiceWrite(existing, n, curr, val);
+	if (next != existing) set_property(kNEPSavedChoicesKey, next);
+	set_property("choiceAdventure" + n, val);
+}
+
+void nepRestoreSavedChoices() {
+	string encoded = get_property(kNEPSavedChoicesKey);
+	if (encoded == "") return;
+	NepChoiceBackup b = nepParseChoiceBackup(encoded);
+	if (!b.valid) {
+		print("Neverending Party: ignoring malformed " + kNEPSavedChoicesKey + " backup (" + encoded + "); leaving choice settings alone", "orange");
+		return;
+	}
+	foreach n, was in nepPlanChoiceRestore(b, nepSaveChoices()) {
+		if (was == "") remove_property("choiceAdventure" + n);
+		else set_property("choiceAdventure" + n, was);
+	}
+	remove_property(kNEPSavedChoicesKey);
+}
+
+
 void nepPrep(boolean partyHard) {
 	nepGetQuest(partyHard);
+
 	string partyQuest = "_questPartyFairQuest".get_property();
 
 	// do this first for the Hatter buff; normal trash wants less +item, not more
@@ -203,38 +309,38 @@ void nepPrep(boolean partyHard) {
 		case kNEPClearGuests:
 // 			set_property("choiceAdventure1324", "4"); // basement
 // 			set_property("choiceAdventure1328", "3"); // intimidating chainsaw
-			set_property("choiceAdventure1324", "5"); // fight
+			nepSetChoice(1324, "5"); // fight
 			break;
 
 		case kNEPCleanUp:
 			if (partyHard && last_choice() != 1326) {
 				fullAcquire($item[gas can]);
-				set_property("choiceAdventure1324", "2"); // kitchen
-				set_property("choiceAdventure1326", "5"); // Burn some trash
+				nepSetChoice(1324, "2"); // kitchen
+				nepSetChoice(1326, "5"); // Burn some trash
 			} else {
-				set_property("choiceAdventure1324", "5"); // fight
+				nepSetChoice(1324, "5"); // fight
 			}
 			break;
 
 		case kNEPSnack:
-			set_property("choiceAdventure1324", "2"); // kitchen
-			set_property("choiceAdventure1326", "3"); // talk to geraldine
+			nepSetChoice(1324, "2"); // kitchen
+			nepSetChoice(1326, "3"); // talk to geraldine
 			break;
 
 		case kNEPBooze:
-			set_property("choiceAdventure1324", "3"); // back yard
-			set_property("choiceAdventure1327", "3"); // talk to gerald
+			nepSetChoice(1324, "3"); // back yard
+			nepSetChoice(1327, "3"); // talk to gerald
 			break;
 
 		case kNEPAmpUp:
 			fullAcquire($item[very small red dress]);
-			set_property("choiceAdventure1324", "1"); // upstairs
-			set_property("choiceAdventure1325", "5"); // toss red dress on the lamp
+			nepSetChoice(1324, "1"); // upstairs
+			nepSetChoice(1325, "5"); // toss red dress on the lamp
 			break;
 
 		case kNEPPayTheDJ:
-			set_property("choiceAdventure1324", "1"); // upstairs
-			set_property("choiceAdventure1325", "4"); // crack the safe
+			nepSetChoice(1324, "1"); // upstairs
+			nepSetChoice(1325, "4"); // crack the safe
 			break;
 
 		default:
@@ -254,6 +360,32 @@ boolean nepDelayTurnIn(int freeTurnsUsed, int freeTurns) {
 
 boolean nepItemQuestHasFreeTurn(string quest,int used,int limit) {
  return (quest!=kNEPSnack && quest!=kNEPBooze) || (used>=0 && limit>0 && used<limit);
+}
+
+// Amp up the party: Basement Urges (1328) offers option 4, "modify the living
+// room lights", only with an electronics kit in inventory (issue #381).
+boolean nepAmpUpUsesBasement(int kitsHeld) {
+	return kitsHeld > 0;
+}
+
+// The option to leave Basement Urges by when the planned one was not offered:
+// the lowest one the game does offer, -1 when none is.
+int nepBasementExitOption(boolean [int] offered) {
+	int pick = -1;
+	foreach option in offered if (option > 0 && (pick < 0 || option < pick)) pick = option;
+	return pick;
+}
+
+// Leaves Basement Urges by an offered option instead of leaving the character
+// inside it: on 2026-12-19 the run stopped there and the rest of the day was lost.
+void nepLeaveOpenChoice() {
+	if (!handling_choice() || last_choice() != 1328) return;
+	boolean [int] offered;
+	foreach option in available_choice_options() offered[option] = true;
+	int pick = nepBasementExitOption(offered);
+	if (pick < 0) return;
+	print("Neverending Party: leaving Basement Urges by option " + pick + " (the planned option was not offered)", "orange");
+	run_choice(pick);
 }
 
 
@@ -312,15 +444,15 @@ void nepQuestAutomation() {
 				print("acquiring " + amountNeeded + " " + itemNeeded + "@ " + mall_price(itemNeeded) + " for the Neverending Party");
 				assert(fullAcquire(itemNeeded, amountNeeded) >= amountNeeded, "could not acquire " + amountNeeded + " of " + itemNeeded);
 
-				set_property("choiceAdventure1326", "4"); // return the food to Geraldine
-				set_property("choiceAdventure1327", "4"); // return the booze to Gerald
+				nepSetChoice(1326, "4"); // return the food to Geraldine
+				nepSetChoice(1327, "4"); // return the booze to Gerald
 
 				// Handing the items over ends the party for the day, free turns
 				// and all. Fight at the noncombat until the last free encounter.
 				if (nepDelayTurnIn(partyTurn, 10))
-					set_property("choiceAdventure1324", "5"); // fight
+					nepSetChoice(1324, "5"); // fight
 				else
-					set_property("choiceAdventure1324", partyQuest == kNEPSnack ? "2" : "3"); // kitchen or back yard
+					nepSetChoice(1324, partyQuest == kNEPSnack ? "2" : "3"); // kitchen or back yard
 			}
 			break;
 
@@ -328,15 +460,23 @@ void nepQuestAutomation() {
 			neededNEPChoices = 0;
 			if (partyTurn >= 2) {
 				fullAcquire($item[electronics kit]);
-				set_property("choiceAdventure1324", "4"); // basement
-				set_property("choiceAdventure1328", "4"); // modify living room lights
+				// Basement Urges offers "modify the living room lights" only with
+				// the kit in inventory; without it option 4 is missing and the
+				// choice stays open (issue #381, 2026-12-19). Fight instead.
+				if (nepAmpUpUsesBasement(item_amount($item[electronics kit]))) {
+					nepSetChoice(1324, "4"); // basement
+					nepSetChoice(1328, "4"); // modify living room lights
+				} else {
+					print("Neverending Party: no electronics kit for the basement lights; fighting instead", "orange");
+					nepSetChoice(1324, "5"); // fight
+				}
 			}
 			break;
 
 		case kNEPPayTheDJ:
 			neededNEPChoices = 0;
 			if (partyTurn >= 1) {
-				set_property("choiceAdventure1324", "5"); // fight
+				nepSetChoice(1324, "5"); // fight
 			}
 			break;
 
@@ -408,6 +548,7 @@ void grindNeverendingParty() {
 
 // 			unused = adv1($location[The Neverending Party], to_int(get_property("_neverendingPartyFreeTurns")) < 10 ? 0 : 1, "");
 			redirectAdventure($location[The Neverending Party], 1);
+			nepLeaveOpenChoice();
 
 			partyTurn = "_neverendingPartyFreeTurns".get_property().to_int();
 			partyQuestStep = get_property("_questPartyFair");
@@ -430,10 +571,10 @@ void grindNeverendingParty() {
 
 	} finally {
 		set_property(kSpikolodonNextCombatKey, "false");
-		remove_property("choiceAdventure1324");
-		remove_property("choiceAdventure1325");
-		remove_property("choiceAdventure1326");
-		remove_property("choiceAdventure1327");
+		nepRestoreSavedChoices();
+		// an abort above (a choice option the game did not offer) must not
+		// leave the character inside the party's choice for the rest of the day
+		nepLeaveOpenChoice();
 	}
 }
 
@@ -462,9 +603,15 @@ void main(string arguments) {
 	// ALREADY DONE
 	string partyQuest = "_questPartyFair".get_property();
 	if (get_property("_questPartyFair") == "finished") {
-		if (count(argv) == 1 && argv[0] == "party" && "_neverendingPartyFreeTurns".get_property().to_int() < 10) {
-			nepDressup("_partyHard".get_property().to_boolean());
-			nepFightFreeLeftovers();
+		if (count(argv) == 1 && argv[0] == "party") {
+			try {
+				if ("_neverendingPartyFreeTurns".get_property().to_int() < 10) {
+					nepDressup("_partyHard".get_property().to_boolean());
+					nepFightFreeLeftovers();
+				}
+			} finally {
+				nepRestoreSavedChoices();
+			}
 		}
 		print("Neverending Party is over! Exiting...", "green");
 		return;
@@ -495,7 +642,11 @@ void main(string arguments) {
 	if (count(argv) == 1 && argv[0] == "party") {
 		cli_execute("prefref party");
 
-		nepPrep("_partyHard".get_property().to_boolean()); // defaults to false if we haven't gotten the quest
-		grindNeverendingParty();
+		try {
+			nepPrep("_partyHard".get_property().to_boolean()); // defaults to false if we haven't gotten the quest
+			grindNeverendingParty();
+		} finally {
+			nepRestoreSavedChoices();
+		}
 	}
 }

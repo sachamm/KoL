@@ -236,6 +236,20 @@ int smmDTMuseumTurnsRemainingFrom(int cap, int used, boolean anyPending, int dem
 	return hasOpenDemand ? rem : min(rem, max(0, demand));
 }
 
+// Adventures to keep above garboLeaveTurns so deferred Museum grinds pass
+// smmDEngineBlock's admission gate while Museum budget remains (#406 P2): once
+// prior Museum tasks spend at most rem - 1 turns, one more task can still be
+// admitted and needs up to maxNeed turns above garboLeaveTurns.
+int smmDTMuseumProtectedTurnsFrom(int cap, int used, boolean anyPending, int demand, int maxNeed, boolean hasOpenDemand) {
+	int rem = max(0, cap - max(0, used));
+	if (!anyPending || rem <= 0) return 0;
+	if (maxNeed > 0) {
+		int last = rem - 1 + maxNeed;
+		return hasOpenDemand ? max(rem, last) : min(max(0, demand), last);
+	}
+	return hasOpenDemand ? rem : min(rem, max(0, demand));
+}
+
 int smmDTMuseumTurnsRemainingNow() {
 	int rem = max(0, smmDSettingInt("museumTurns") - smmDMuseumTurnsUsed());
 	if (rem <= 0) return 0;
@@ -254,6 +268,28 @@ int smmDTMuseumTurnsRemainingNow() {
 	return smmDTMuseumTurnsRemainingFrom(smmDSettingInt("museumTurns"), smmDMuseumTurnsUsed(), anyPending, demand, hasOpen);
 }
 
+int smmDTMuseumProtectedTurnsNow() {
+	int cap = smmDSettingInt("museumTurns");
+	int used = smmDMuseumTurnsUsed();
+	if (cap - max(0, used) <= 0) return 0;
+	boolean anyPending = false;
+	boolean hasOpen = false;
+	int demand = 0;
+	int maxNeed = 0;
+	foreach i, t in smmDTasks {
+		string mode = smmDConfiguredMode(t);
+		if (!t.museum || !smmDTaskPending(t.id) || (mode != "on" && mode != "legacy")) continue;
+		if (t.ready_fn != "" && smmDCallString(t.ready_fn) != "") continue;
+		anyPending = true;
+		int need = smmDTaskNeed(t);
+		if (need > 0) {
+			demand += need;
+			if (need > maxNeed) maxNeed = need;
+		} else hasOpen = true;
+	}
+	return smmDTMuseumProtectedTurnsFrom(cap, used, anyPending, demand, maxNeed, hasOpen);
+}
+
 int smmDTDietAvailTurnsFrom(int adventures, boolean labPending, int protectedTurns, int stopAt) {
 	return adventures - (labPending ? max(0, protectedTurns) : max(0, stopAt));
 }
@@ -266,12 +302,112 @@ int smmDTDietHallowPerAdvFrom(boolean halloweenOn, string readyWhy, float blockV
 	return (halloweenOn && readyWhy == "" && blockValue / 5.0 > turnValue) ? (blockValue / 5.0).to_int() : 0;
 }
 
+int smmDTProtectedTurnsFrom(int museumRem, int otherRem, int garboKeep, int leaveTurns) {
+	return max(0, museumRem) + max(0, otherRem) + max(0, garboKeep) + max(0, leaveTurns);
+}
 int smmDTProtectedTurnsFrom(int museumRem, int garboKeep, int leaveTurns) {
-	return max(0, museumRem) + max(0, garboKeep) + max(0, leaveTurns);
+	return smmDTProtectedTurnsFrom(museumRem, 0, garboKeep, leaveTurns);
+}
+
+boolean smmDTCrimboDeferrable(string id, int phase, boolean spendsTurns);
+
+// Turns the other tasks moved behind the labyrinth still need (#401): each
+// pending, ready phase-3 grind outside the Museum count (champagne, dolphin,
+// etc.; fishing stays ahead of the labyrinth so yesterday's expiring Fishy is
+// not ticked away) its need, and the completion phase what is left of
+// smm.daily.completionTurns when one of its fights is pending and ready.
+int smmDTOtherDeferredTurnsFrom(int grindNeed, boolean completionDue, int completionCap, int completionUsed) {
+	return max(0, grindNeed) + (completionDue ? max(0, completionCap - max(0, completionUsed)) : 0);
+}
+
+int smmDTOtherDeferredTurnsNow() {
+	int grindNeed = 0;
+	boolean completionDue = false;
+	foreach i, t in smmDTasks {
+		if (t.museum || !smmDTCrimboDeferrable(t.id, t.phase, smmDSpendsTurns(t)) || !smmDTaskPending(t.id)) continue;
+		if (t.ready_fn != "" && smmDCallString(t.ready_fn) != "") continue;
+		if (t.phase == 4) completionDue = true;
+		// A grind with no declared need still needs one adventure above
+		// garboLeaveTurns to pass the engine's turn gate (split review P2).
+		else grindNeed += max(1, smmDTaskNeed(t));
+	}
+	return smmDTOtherDeferredTurnsFrom(grindNeed, completionDue, smmDSettingInt("completionTurns"), smmDGet(kSmmCTurnsKey).to_int());
 }
 
 int smmDTProtectedTurnsNow() {
-	return smmDTProtectedTurnsFrom(smmDTMuseumTurnsRemainingNow(), smmDCGarboKeep(), smmDSettingInt("garboLeaveTurns"));
+	return smmDTProtectedTurnsFrom(smmDTMuseumProtectedTurnsNow(), smmDTOtherDeferredTurnsNow(), smmDCGarboKeep(), smmDSettingInt("garboLeaveTurns"));
+}
+
+// ---------------------------------------------------------------------------
+// Crimbo-day order (plan 1.4, #391). On 2026-12-19 and 12-20 nep and the Daily
+// Dungeon aborted before the labyrinth, the day's income, and the run never
+// reached it. On a day the labyrinth will run, the turn-spending grinds and
+// completion tasks (phases 3 and 4) run after crimbo.labyrinth instead, except
+// fishing, which stays ahead so yesterday's expiring Fishy turns are spent
+// before the labyrinth's paid turns tick the effect down (#406).
+// forced.nc, yachtzee.access, sword.seed and diet.pregarbo keep their places
+// before crimbo.freekills and garbo: they share free-kill preferences and
+// "before garbo" contracts. The labyrinth leaves smmDTProtectedTurnsNow() for
+// the tasks it moved: the Museum turns still committed (a W4.5 deferral of the
+// Museum grinds is not recorded, so they are kept), the other grinds' needs and
+// the completion budget left; whatever they leave goes to garbo.final.
+// Only with crimboFirst (#401): otherwise garbo barfs before the labyrinth and
+// keeps only crimboGarboTurns, which does not hold the moved tasks' turns, so
+// every task keeps its place.
+string kSmmDTCrimboAnchor = "crimbo.labyrinth";
+
+boolean smmDTCrimboDeferrable(string id, int phase, boolean spendsTurns) {
+	return (phase == 3 || phase == 4) && spendsTurns && id != "fishing";
+}
+
+boolean smmDTCrimboOrderDayFrom(boolean crimboFirst, boolean labPending, boolean labKnown, string trial, string stopWhy) {
+	return crimboFirst && labPending && labKnown && trial == "true" && stopWhy == "";
+}
+
+// Tests only: the CI jar (r29462) has no Endless Hell Labyrinth.
+boolean smmDTTestLabyrinthKnown = false;
+boolean smmDTCrimboOrderDay() {
+	boolean known = smmDCLLocation() != $location[none] || (smmDTestMode && smmDTTestLabyrinthKnown);
+	return smmDTCrimboOrderDayFrom(smmDSettingBool("crimboFirst"), smmDTaskPending(kSmmDTCrimboAnchor), known,
+		smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey));
+}
+
+string smmDTDeferredAfter(string id) {
+	if (!(smmDTaskIndex contains id)) return "";
+	SmmDTask t = smmDTasks[smmDTaskIndex[id]];
+	if (!smmDTCrimboDeferrable(t.id, t.phase, t.spends_turns)) return "";
+	return smmDTCrimboOrderDay() ? kSmmDTCrimboAnchor : "";
+}
+
+// Whether a task a run already moved behind the labyrinth today is still pending
+// (kSmmDDeferredKey). A labyrinth stop set after the move (a failed log write, a
+// lost map) ends the Crimbo order, but the moved tasks still run after the
+// labyrinth's place, after garbo: their turns stay protected (split review P2).
+boolean smmDTDeferredPendingNow() {
+	foreach i, id in split_string(smmDGet(kSmmDDeferredKey), ",")
+		if (id != "" && (smmDTaskIndex contains id) && smmDTaskPending(id)) return true;
+	return false;
+}
+boolean smmDTProtectingDeferred() { return smmDTCrimboOrderDay() || smmDTDeferredPendingNow(); }
+
+// The protected turns read the moved tasks' ready tests. The labyrinth asks for
+// them several times a turn, so they are worked out once a turn: a task that
+// becomes ready or unavailable counts from the next turn (second pre-review P2).
+// The logged-out tests stand in for the turn and adventure counters (>= 0).
+int smmDTProtectedCache = -1;
+string smmDTProtectedCacheKey = "";
+int smmDTTestTurnsPlayed = -1;
+int smmDTTestAdventures = -1;
+int smmDTTurnsPlayedNow() { return smmDTestMode && smmDTTestTurnsPlayed >= 0 ? smmDTTestTurnsPlayed : total_turns_played(); }
+int smmDTAdventuresNow() { return smmDTestMode && smmDTTestAdventures >= 0 ? smmDTTestAdventures : my_adventures(); }
+int smmDTDeferredProtectedTurns() {
+	if (!smmDTProtectingDeferred()) return 0;
+	string key = smmDMuseumTurnsUsed() + "|" + smmDGet(kSmmCTurnsKey).to_int() + "|" + smmDTTurnsPlayedNow() + "|" + smmDTAdventuresNow();
+	if (smmDTProtectedCache < 0 || smmDTProtectedCacheKey != key) {
+		smmDTProtectedCache = smmDTProtectedTurnsNow();
+		smmDTProtectedCacheKey = key;
+	}
+	return smmDTProtectedCache;
 }
 
 // Mandatory cumulative daily diet budget cap on active Crimbo-first days (D.3).
@@ -665,6 +801,9 @@ string smmDTGarboArgsProblem(string args) {
 		if (word == "ascend") return "'ascend' spends every ember and coin";
 		if (word.starts_with("workshed")) return "'workshed=' drains TakerSpace";
 		if (word == "quick") return "'quick' skips garbo's setup";
+		// smmdaily adds nobarf itself on a labyrinth day; set by hand it would
+		// also reach garbo.final and leave the day's turns unspent (plan 1.8)
+		if (word == "nobarf") return "'nobarf' is added by smmdaily on a Crimbo labyrinth day only; set here it would leave garbo.final's turns unspent";
 		if (create_matcher("^-?[0-9]+$", word).find()) return "the turn count is set by smm.daily.garboLeaveTurns";
 		if (word.starts_with("turns=")) return "the turn count is set by smm.daily.garboLeaveTurns";
 	}
@@ -868,11 +1007,24 @@ string smmDTGarboArgsWithNoBarf(string args, boolean noBarf) {
 	foreach i, word in args.to_lower_case().split_string("\\s+") if (word == "nobarf") return args;
 	return args + (args == "" ? "" : " ") + "nobarf";
 }
+// On a Crimbo day order the grinds and completion tasks wait behind the
+// labyrinth. If the labyrinth has lost its targets by garbo (crimbo.freekills
+// refreshed the map, or its last room closed), garbo runs without nobarf and
+// would spend the turns those tasks were moved with: it leaves at least what
+// they still need (smmDTProtectedTurnsNow) instead (#401). So it does once a
+// labyrinth stop has ended the order with moved tasks still pending (split review P2).
+int smmDTGarboLeaveFrom(int leave, boolean orderDay, boolean noBarf, int protectedTurns) {
+	return orderDay && !noBarf ? max(max(0, leave), max(0, protectedTurns)) : max(0, leave);
+}
 void smmDTGarbo() {
 	int extra = smmDCGarboExtraNow(smmDHGarboLeave());
 	boolean noBarf = smmDCLabyrinthDay(); // after smmDCGarboExtraNow, which loads today's map
 	if (noBarf) smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth spends the turns that beat the turn value and garbo.final the rest");
-	smmDTGarboRun("garbo", smmDTGarboCommand(smmDSettingInt("garboLeaveTurns") + extra, smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf)));
+	int leave = smmDSettingInt("garboLeaveTurns") + extra;
+	int held = leave; // the protected turns are worked out only when they can matter
+	if (!noBarf && smmDTProtectingDeferred()) held = smmDTGarboLeaveFrom(leave, true, false, smmDTProtectedTurnsNow());
+	if (held > leave) smmDLog("garbo", "NOTE", "Crimbo day order without a labyrinth target: garbo leaves " + held + " adventures for the moved grinds and completion tasks");
+	smmDTGarboRun("garbo", smmDTGarboCommand(held, smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1776,6 +1928,8 @@ boolean smmDTRegisterAll() {
 	smmDHookRunStart = "smmDTRunStart";
 	smmDHookRunEnd = "smmDLRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";
+	smmDHookDeferredAfter = "smmDTDeferredAfter";
+	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";
 	return true;
 }
 boolean smmDTRegistered = smmDTRegisterAll();

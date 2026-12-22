@@ -27,6 +27,13 @@ void main() {
 	check(nepDJSelector(2000, 7, 10) == "item", "2,000 owed with 3 left fits: stay on items");
 	check(nepDJSelector(10000, 0, 10) == "meat", "hard mode needs the cap every fight");
 	check(nepDJSelector(500, 10, 10) == "meat", "free fights gone: Meat finishes fastest");
+	// Amp up (#381): the basement lights only with the kit; an unoffered option is left by the lowest offered one.
+	check(nepAmpUpUsesBasement(1), "with an electronics kit the party goes to the basement");
+	check(!nepAmpUpUsesBasement(0), "without an electronics kit the party fights instead");
+	boolean [int] offered = {1: true, 3: true, 2: true};
+	check(nepBasementExitOption(offered) == 1, "Basement Urges is left by the lowest offered option");
+	boolean [int] none;
+	check(nepBasementExitOption(none) == -1, "no offered option leaves nothing to pick");
 	check(nepDJKeepGoing(4000, 9, 10), "a free fight is left: keep going");
 	check(nepDJKeepGoing(800, 10, 10), "one paid fight finishes the quest: keep going");
 	check(!nepDJKeepGoing(2500, 10, 10), "several paid fights to pay the DJ: stop");
@@ -51,6 +58,43 @@ void main() {
 	string slowMax = maxStringAppend(kNEPTrashSlow, nepTrashAdditionalMax(kNEPTrashSlow, "-equip June Cleaver"));
 	check(wantsToNotEquip(slowMax, $item[cursed magnifying glass]), "maximizerStringForDressup's wantsToNotEquip guard suppresses forced cursed magnifying glass in slow trash mode");
 	check(!wantsToNotEquip(maxStringAppend(kNEPTrashFast, nepTrashAdditionalMax(kNEPTrashFast, "-equip June Cleaver")), $item[cursed magnifying glass]), "fast trash mode does not exclude cursed magnifying glass");
+	// NEP tracks its own writes to choiceAdventure1324..1328 (orig>written) in
+	// smm.nep.savedChoices (#381, #406 P2): restores pre-prep originals, keeps
+	// later external edits, leaves untouched choices alone, and rejects malformed
+	// backups without deleting preferences.
+	check(!starts_with(kNEPSavedChoicesKey, "_"),
+		"saved-choices backup persists across rollover like choiceAdventure1324..1328");
+	// 1) nepPrep sets 1324=""->"1", then nepQuestAutomation changes 1324="1"->"4" and 1328="2"->"4"
+	string b = nepRecordChoiceWrite("", 1324, "", "1");
+	b = nepRecordChoiceWrite(b, 1324, "1", "4");
+	b = nepRecordChoiceWrite(b, 1328, "2", "4");
+	string [int] cur = {1324: "4", 1328: "4"};
+	string [int] plan = nepPlanChoiceRestore(nepParseChoiceBackup(b), cur);
+	check(count(plan) == 2 && plan[1324] == "" && plan[1328] == "2",
+		"pre-prep originals are restored (unset removed, 1328=2 restored) and untouched choices skipped");
+	// 2) External edit after nepPrep: user changed 1328 to "3", so restore preserves "3"
+	string [int] edited = {1324: "4", 1328: "3"};
+	string [int] planEdited = nepPlanChoiceRestore(nepParseChoiceBackup(b), edited);
+	check(count(planEdited) == 1 && planEdited[1324] == "" && !(planEdited contains 1328),
+		"an external preference edit after nepPrep is preserved on restore");
+	// 3) Next nepPrep after external edit records the user's new value ("3") as the original
+	string b2 = nepRecordChoiceWrite(b, 1328, "3", "4");
+	string [int] plan2 = nepPlanChoiceRestore(nepParseChoiceBackup(b2), cur);
+	check(plan2[1328] == "3", "re-prepping after an external edit preserves the newer user value");
+	// 4) Malformed, truncated, or duplicate backups fail closed and block live choice writes
+	check(!nepParseChoiceBackup("1324=1|1325=5").valid
+		&& !nepParseChoiceBackup("1324=2>").valid
+		&& !nepParseChoiceBackup("1324=1>2|1324=2>3").valid
+		&& !nepParseChoiceBackup("9999=1>2").valid
+		&& !nepParseChoiceBackup("1324=1>2|").valid
+		&& !nepCanWriteChoice("1324=1|1325=5", "2", "4")
+		&& !nepCanWriteChoice("", "2|3", "4")
+		&& !nepCanWriteChoice("", "2", "")
+		&& nepCanWriteChoice(b, "4", "5")
+		&& count(nepPlanChoiceRestore(nepParseChoiceBackup("1324=1|1325=5"), cur)) == 0
+		&& nepRecordChoiceWrite("1324=1|1325=5", 1324, "1", "5") == "1324=1|1325=5",
+		"malformed or truncated backups are refused without mutating preferences");
+	check(count(nepSaveChoices()) == 5, "all five party choices are readable");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }
