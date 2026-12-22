@@ -561,6 +561,17 @@ int smmDCallInt(string fn) { return call int fn(); }
 string smmDHookDeferredAfter;
 string smmDHookProtectedTurns;
 
+// The tasks a run moved behind their anchor today, comma-separated. A stop that
+// ends the Crimbo order after they were passed over does not bring them back to
+// their places, so the task files keep protecting their turns while any of them
+// is still pending (split review P2).
+string kSmmDDeferredKey = "_smm.daily.deferredTasks";
+void smmDRecordDeferred(string id) {
+	string list = smmDGet(kSmmDDeferredKey);
+	foreach i, seen in split_string(list, ",") if (seen == id) return;
+	smmDSet(kSmmDDeferredKey, list == "" ? id : list + "," + id);
+}
+
 // Adventures a turn spender before garbo.final leaves unspent: garboLeaveTurns,
 // raised to what the tasks moved behind the labyrinth need.
 int smmDLeaveTurnsNow() {
@@ -1048,6 +1059,7 @@ void smmDRun(string selector) {
 				int at = count(deferred);
 				deferred[at] = i;
 				deferredAnchor[at] = anchor;
+				if (!dry) smmDRecordDeferred(t.id);
 				print("smmDaily: " + t.id + " runs after " + anchor + " today (Crimbo day order).", "gray");
 				continue;
 			}

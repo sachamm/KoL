@@ -72,6 +72,9 @@ void testOrder() {
 	int notes = 0;
 	foreach seq, line in smmDJournal if (line.task == "crimbo.labyrinth" && line.event == "NOTE" && line.note.contains_text("grind, t.comp")) notes += 1;
 	check(notes == 1, "the journal records once which tasks run after the labyrinth");
+	check(smmDGet(kSmmDDeferredKey) == "t.grind,t.comp", "the moved tasks are recorded for the day: got " + smmDGet(kSmmDDeferredKey));
+	smmDRecordDeferred("t.grind");
+	check(smmDGet(kSmmDDeferredKey) == "t.grind,t.comp", "a task is recorded once");
 
 	fresh();
 	crimboDay = true;
@@ -95,6 +98,7 @@ void testOrder() {
 	smmDForceDry = true;
 	smmDRun("");
 	same(order, "", "a dry run acts on nothing");
+	check(smmDGet(kSmmDDeferredKey) == "", "a dry run records no move");
 	smmDForceDry = false;
 }
 
