@@ -9,6 +9,15 @@ float ev(float [int] v, int t, float voa, float ex, float tk, int s) { return sm
 float [int] rk(float [int] p, boolean [int] g, float [int] v, float [int] r, int [int] c, int m, int o) { return smmDCSRankedFrom(p, g, v, r, c, m, o); }
 SmmDCLRoomCand rc(string p, string e, float b, float gm, float a, float r) { return new SmmDCLRoomCand(p, e, b, gm, a, r); }
 SmmDCLPile pl(string p, string e, float d, boolean g, float v, float gm) { return new SmmDCLPile(p, e, d, g, v, gm); }
+float hcF(int u, int s) { return smmDCSGemHaircutFrom(u, s, 0.10, 0.30); }
+float flF(boolean sp, boolean ok, float o, string r) { return smmDCSFloorFrom(sp, ok, o, r, 5175, 4500); }
+string dse(int id, int gc, float gp, int mp, int sp, int kp) { return smmDCSDietStoreEntryFrom(id, gc, gp, mp, sp, kp); }
+int pac(float [int] c, float [int] o, int mr, int b, int tf, int tl, int tu) { return smmDCSPotionAdmitCountFrom(c, o, mr, b, tf, tl, tu); }
+SmmDCSplitState ps(string r, string e) { return smmDCSParseSplitFrom(r, e); }
+string fs(string e, string p, SmmDCSplit s, float x, float x5, int sp) { return smmDCSFormatSplit(e, p, s, x, x5, sp); }
+void ngs(SmmDCSGemShop [int] m, int id, int d, int b, int a) { smmDCSNoteGemShopFrom(m, id, d, b, a); }
+void nuk(SmmDCSUnknownSeen [string] m, string p, string e, string d, int y) { smmDCSNoteUnknownFrom(m, p, e, d, y); }
+string srr(string e, string st, int h, int c) { return smmDCLShortRestoreReasonFrom(e, st, h, c); }
 float [int] gPV; boolean [int] gPG; float [int] gVV; float [int] gRV; int [int] gRC; float [int] gBI;
 void runJM(SmmDCLPile [int] p, string [int] v, float [string] a, int [string] n, float [string] r, SmmDCLRoomCand [int] rcs, int [string] pr, int oc, float oref, boolean sw) {
 	clear(gPV); clear(gPG); clear(gVV); clear(gRV); clear(gRC); clear(gBI);
@@ -34,9 +43,9 @@ void main() {
 	SmmDCSplit spS = ts(sp, 10, 4500, 40000, 120000);
 	ck(spS.k == 3 && near(spS.objective, 56000) && near(ev(sp, 10, 4500, 40000, 120000, 5), 0.0)
 		&& !smmDCSGarboProfitableFrom(7, spS) && smmDCSGarboProfitableFrom(20, spS), "sp");
-	ck(!smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "labyrinth", spS, 0, 0, 0), "e"))
-		&& smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "final", spS, 0, 0, 0), "e"))
-		&& smmDCSNeedsLabyrinthSolveFrom(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "finish", spS, 0, 0, 0), "e")), "ph");
+	ck(!smmDCSNeedsLabyrinthSolveFrom(ps(fs("e", "labyrinth", spS, 0, 0, 0), "e"))
+		&& smmDCSNeedsLabyrinthSolveFrom(ps(fs("e", "final", spS, 0, 0, 0), "e"))
+		&& smmDCSNeedsLabyrinthSolveFrom(ps(fs("e", "finish", spS, 0, 0, 0), "e")), "ph");
 	float [int] v3 = {0: 50000, 1: 20000, 2: 6000};
 	string [int] three = {0: "1,1", 1: "2,2", 2: "3,3"};
 	ck(ts(v3, 5, 4500, 0, 0).k == 3 && count(smmDCSRankVeinsFrom(three, v3, 4500, false)) == 3, "v3");
@@ -54,10 +63,9 @@ void main() {
 	ck(wb == "e:1:1|0" && smmDCSWorkerBaseBeforeBarfFrom(wb, "e:1:1", 50) == "e:1:1|0" && smmDCSWorkerBaseBeforeBarfFrom(wb, "e:2:1", 5) == "e:2:1|5", "wb");
 	ck(smmDCSLabyrinthStopFrom(100, 20, 30) == 70 && smmDCSLabyrinthStopFrom(100, 20, 80) == 20 && smmDCSLabyrinthStopFrom(100, 20, 500) == 20, "ls");
 	ck(smmDCSBudgetLeftFrom(30, 5, 5) == 30 && smmDCSBudgetLeftFrom(30, 5, 25) == 10 && smmDCSBudgetLeftFrom(30, 5, 50) == 0, "bd");
-	ck(smmDCSFloorFrom(false, true, 3000, "", 5175, 4500) == 5175 && smmDCSFloorFrom(true, true, 3000, "", 5175, 4500) == 3000
-		&& smmDCSFloorFrom(true, false, 0, "", 5175, 4500) == 4500 && smmDCSFloorFrom(true, true, 3000, "6000", 5175, 4500) == 6000
-		&& smmDCSFloorOverrideFrom(true, true, 3000, "6000", 4500) && smmDCSFloorFrom(true, true, 8000, "6000", 5175, 4500) == 8000
-		&& !smmDCSFloorOverrideFrom(true, true, 8000, "6000", 4500) && smmDCSFloorFrom(true, true, 3000, "abc", 5175, 4500) == 3000, "fl");
+	ck(flF(false, true, 3000, "") == 5175 && flF(true, true, 3000, "") == 3000 && flF(true, false, 0, "") == 4500
+		&& flF(true, true, 3000, "6000") == 6000 && smmDCSFloorOverrideFrom(true, true, 3000, "6000", 4500)
+		&& flF(true, true, 8000, "6000") == 8000 && !smmDCSFloorOverrideFrom(true, true, 8000, "6000", 4500) && flF(true, true, 3000, "abc") == 3000, "fl");
 	ck(near(smmDCSTargetFloorFrom(true, false, 4500, 4500, ""), 0.01) && near(smmDCSTargetFloorFrom(true, false, 4500, 4500, "3000"), 3000)
 		&& near(smmDCSTargetFloorFrom(true, true, 6000, 4500, ""), 4500) && near(smmDCSTargetFloorFrom(false, false, 5175, 5175, ""), 5175), "tfl");
 	smmDTestMode = true; clear(smmDTestProps);
@@ -76,26 +84,24 @@ void main() {
 	SmmDCSplit zb0 = ts(v3, 0, 4500, 40000, 120000);
 	SmmDCSplit zb5 = ts(v3, smmDCSRemTurnsFrom(0, 0, 0, 5), 4500, 40000, 120000);
 	ck(zb0.k == 0 && near(smmDCLVaporNext5From(true, true, ev(v3, 0, 4500, 40000, 120000, 5), 0), 76000) && zb5.k == 3 && count(smmDCSRankVeinsFrom(three, v3, zb5.outside, false)) == 3, "zbV");
-	string raw = smmDCSFormatSplit("20261221:1:1", "labyrinth", ts(v4, 4, 4500, 40000, 0), 4500, 4500, 7);
-	SmmDCSplitState st = smmDCSParseSplitFrom(raw, "20261221:1:1");
-	ck(st.ok && st.phase == "labyrinth" && st.turns == 4 && st.k == 2 && near(st.outside, 6000) && near(st.x5, 4500) && st.spentAtSolve == 7 && !smmDCSParseSplitFrom(raw, "20261222:1:1").ok, "rt");
+	string raw = fs("20261221:1:1", "labyrinth", ts(v4, 4, 4500, 40000, 0), 4500, 4500, 7);
+	SmmDCSplitState st = ps(raw, "20261221:1:1");
+	ck(st.ok && st.phase == "labyrinth" && st.turns == 4 && st.k == 2 && near(st.outside, 6000) && near(st.x5, 4500) && st.spentAtSolve == 7 && !ps(raw, "20261222:1:1").ok, "rt");
 	float [int] frac = {0: 9000.4, 1: 6000.8};
 	SmmDCSplit fracS = ts(frac, 2, 4500, 0, 0);
-	SmmDCSplitState fracSt = smmDCSParseSplitFrom(smmDCSFormatSplit("20261221:1:1", "labyrinth", fracS, 0, 0, 0), "20261221:1:1");
-	float fracFl = smmDCSFloorFrom(true, fracSt.ok, fracSt.outside, "", 5175, 4500);
+	SmmDCSplitState fracSt = ps(fs("20261221:1:1", "labyrinth", fracS, 0, 0, 0), "20261221:1:1");
+	float fracFl = flF(true, fracSt.ok, fracSt.outside, "");
 	ck(fracS.k == 2 && fracSt.ok && 6000.8 >= fracFl && ceil(fracFl) <= 6000.8, "frac");
-	ck(!smmDCSParseSplitFrom("20261221:1:1|labyrinth|4|9|1|1|1|1|1|1|1", "20261221:1:1").ok && !smmDCSParseSplitFrom("garbage", "20261221:1:1").ok && !smmDCSParseSplitFrom("", "20261221:1:1").ok, "bad");
-	ck(smmDCSGemHaircutFrom(0, 10, 0.10, 0.30) == 0 && smmDCSGemHaircutFrom(10, 10, 0.10, 0.30) == 0
-		&& near(smmDCSGemHaircutFrom(20, 10, 0.10, 0.30) * 100, 10) && near(smmDCSGemHaircutFrom(100, 10, 0.10, 0.30) * 100, 30)
-		&& near(smmDCSGemHaircutFrom(5, 0, 0.10, 0.30) * 100, 30), "hc");
+	ck(!ps("20261221:1:1|labyrinth|4|9|1|1|1|1|1|1|1", "20261221:1:1").ok && !ps("garbage", "20261221:1:1").ok && !ps("", "20261221:1:1").ok, "bad");
+	ck(hcF(0, 10) == 0 && hcF(10, 10) == 0 && near(hcF(20, 10) * 100, 10) && near(hcF(100, 10) * 100, 30) && near(hcF(5, 0) * 100, 30), "hc");
 	SmmDCSGemShop [int] shop = smmDCSParseGemShopFrom("");
-	smmDCSNoteGemShopFrom(shop, 7, 100, 0, 10); ck(smmDCSOwnSalesFrom(shop, 7) == 0 && shop[7].sales == -1, "sh1");
-	smmDCSNoteGemShopFrom(shop, 7, 100, 10, 12); ck(shop[7].shopAfter == 12 && shop[7].sales == -1, "sh2");
-	smmDCSNoteGemShopFrom(shop, 7, 101, 5, 15); ck(smmDCSOwnSalesFrom(shop, 7) == 7, "sh3");
-	smmDCSNoteGemShopFrom(shop, 7, 103, 9, 9); ck(smmDCSOwnSalesFrom(shop, 7) == 3, "sh4");
-	smmDCSNoteGemShopFrom(shop, 8, 103, 0, 0); smmDCSNoteGemShopFrom(shop, 8, 104, 0, 0); ck(shop[8].sales == -1, "sh5");
+	ngs(shop, 7, 100, 0, 10); ck(smmDCSOwnSalesFrom(shop, 7) == 0 && shop[7].sales == -1, "sh1");
+	ngs(shop, 7, 100, 10, 12); ck(shop[7].shopAfter == 12 && shop[7].sales == -1, "sh2");
+	ngs(shop, 7, 101, 5, 15); ck(smmDCSOwnSalesFrom(shop, 7) == 7, "sh3");
+	ngs(shop, 7, 103, 9, 9); ck(smmDCSOwnSalesFrom(shop, 7) == 3, "sh4");
+	ngs(shop, 8, 103, 0, 0); ngs(shop, 8, 104, 0, 0); ck(shop[8].sales == -1, "sh5");
 	SmmDCSGemShop [int] shopBack = smmDCSParseGemShopFrom(smmDCSFormatGemShop(shop) + ";junk;1:2:x:4");
-	ck(count(shopBack) == 2 && shopBack[7].sales == 3 && shopBack[7].day == 103 && shopBack[8].sales == -1 && near(smmDCSGemHaircutFrom(40, smmDCSOwnSalesFrom(shopBack, 99), 0.10, 0.30) * 100, 30), "shRT");
+	ck(count(shopBack) == 2 && shopBack[7].sales == 3 && shopBack[7].day == 103 && shopBack[8].sales == -1 && near(hcF(40, smmDCSOwnSalesFrom(shopBack, 99)) * 100, 30), "shRT");
 	ck(near(smmDCSGemAskFrom(2500, 2221, 2400, 0), 2221) && near(smmDCSGemAskFrom(0, 2221, 0, 0.10), 1998.9) && smmDCSGemAskFrom(0, 0, 0, 0) == 0, "ask");
 	ck(smmDCSGemShadowPriceFrom(1500, 41, 2221) == 2221 && smmDCSGemShadowPriceFrom(1500, 0, 2221) == 1500, "shP");
 	ck(near(smmDCSGemBatchValueFrom(700, 41, 2221, 1500), 41 * 2221 + 659 * 1500.0) && near(smmDCSGemBatchValueFrom(4, 0, 2221, 1500), 6000) && near(smmDCSGemBatchValueFrom(4, 10, 1000, 1500), 6000), "bGV");
@@ -134,22 +140,22 @@ void main() {
 	ck(smmDCSShortNeedFrom(102) == 51 && smmDCSShortNeedFrom(40) == 20 && smmDCSShortNeedFrom(0) == 1, "sn");
 	ck(smmDCSPotionAffordableFrom(30000, 60000, 100000) && !smmDCSPotionAffordableFrom(50000, 60000, 100000) && !smmDCSPotionAffordableFrom(0, 0, 100000), "pa");
 	SmmDCSUnknownSeen [string] seen;
-	smmDCSNoteUnknownFrom(seen, "5,6", "hot", "2026-12-20", 80); smmDCSNoteUnknownFrom(seen, "5,6", "hot", "2026-12-20", 80); ck(seen["5,6"].days == 1, "u1");
-	smmDCSNoteUnknownFrom(seen, "5,6", "hot", "2026-12-21", 82); ck(seen["5,6"].days == 2 && seen["5,6"].yield == 82, "u2");
-	seen["5,6"].status = "short:41"; smmDCSNoteUnknownFrom(seen, "7,8", "cold", "2026-12-21", 60);
+	nuk(seen, "5,6", "hot", "2026-12-20", 80); nuk(seen, "5,6", "hot", "2026-12-20", 80); ck(seen["5,6"].days == 1, "u1");
+	nuk(seen, "5,6", "hot", "2026-12-21", 82); ck(seen["5,6"].days == 2 && seen["5,6"].yield == 82, "u2");
+	seen["5,6"].status = "short:41"; nuk(seen, "7,8", "cold", "2026-12-21", 60);
 	SmmDCSUnknownSeen [string] back = smmDCSParseUnknownSeenFrom(smmDCSFormatUnknownSeen(seen));
 	ck(count(back) == 2 && back["5,6"].status == "short:41" && smmDCSSeenShortNeedFrom(back["5,6"].status) == 41 && back["7,8"].element == "cold", "uRT");
-	smmDCSNoteUnknownFrom(seen, "9,9", "cold", "2026-12-19", 60); smmDCSPruneUnknownSeenFrom(seen, "2026-12-21", 2); ck(count(seen) == 2 && !(seen contains "9,9"), "pr1");
+	nuk(seen, "9,9", "cold", "2026-12-19", 60); smmDCSPruneUnknownSeenFrom(seen, "2026-12-21", 2); ck(count(seen) == 2 && !(seen contains "9,9"), "pr1");
 	SmmDCSUnknownSeen [string] many = {"a": new SmmDCSUnknownSeen("cold", 3, "2026-12-10", 0, ""), "b": new SmmDCSUnknownSeen("cold", 2, "2026-12-15", 0, "neg"), "c": new SmmDCSUnknownSeen("cold", 2, "2026-12-21", 0, "")};
 	smmDCSPruneUnknownSeenFrom(many, "2026-12-21", 2); ck(count(many) == 2 && !(many contains "a") && (many contains "c"), "pr2");
-	ck(smmDCSDietStoreEntryFrom(10001, 10, 1000, 29997, 35, 12) == "10001:10000:3:12" && smmDCSDietStoreEntryFrom(10001, 10, 3500, 29997, 35, 0) == ""
-		&& smmDCSDietStoreEntryFrom(10001, 10, 1000, 29997, 9, 0) == "" && smmDCSDietStoreEntryFrom(10001, 10, 1000, 0, 10, -3) == "10001:10000:1:0"
-		&& smmDCSDietStoreEntryFrom(10001, 10, 0, 29997, 50, 0) == "" && smmDCSDietStoreEntryFrom(10001, 5, 1000, 29997, 35, 0) == "", "se");
+	ck(dse(10001, 10, 1000, 29997, 35, 12) == "10001:10000:3:12" && dse(10001, 10, 3500, 29997, 35, 0) == ""
+		&& dse(10001, 10, 1000, 29997, 9, 0) == "" && dse(10001, 10, 1000, 0, 10, -3) == "10001:10000:1:0"
+		&& dse(10001, 10, 0, 29997, 50, 0) == "" && dse(10001, 5, 1000, 29997, 35, 0) == "", "se");
 	ck(smmDCSGemsForMarketFrom(25, true, true, 10) == 15 && smmDCSGemsForMarketFrom(8, true, true, 10) == 0 && smmDCSGemsForMarketFrom(25, true, false, 10) == 25 && smmDCSGemsForMarketFrom(25, false, true, 10) == 25, "vr");
 	float [int] tRk = {0: 50000, 1: 9000.4, 2: 9000};
 	ck(smmDCSTiesFrom(tRk, 2, 9000.4) == 1 && smmDCSTiesFrom(tRk, 3, 9000) == 2, "tf");
 	SmmDCSplit tieS = ts(tRk, 2, 4500, 0, 0);
-	ck(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "labyrinth", tieS, 0, 0, 0, 1), "e").ties == 1 && smmDCSParseSplitFrom(smmDCSFormatSplit("e", "labyrinth", tieS, 0, 0, 0), "e").ties == -1, "t1");
+	ck(ps(smmDCSFormatSplit("e", "labyrinth", tieS, 0, 0, 0, 1), "e").ties == 1 && ps(fs("e", "labyrinth", tieS, 0, 0, 0), "e").ties == -1, "t1");
 	float [int] tV = {0: 9000, 1: 9000}; float [int] tR = {0: 50000}; int [int] tC = {0: 1};
 	float tThr = smmDCSOtherThresholdFrom(tV, tR, tC, 2);
 	ck(near(tThr, 9000) && smmDCSVeinSlotsFrom(tV, tR, tC, 2, tThr) == 1 && smmDCSVeinSlotsFrom(tV, tR, tC, 5, smmDCSOtherThresholdFrom(tV, tR, tC, 5)) == 1000000, "vs");
@@ -167,13 +173,11 @@ void main() {
 	ck(count(hcB) == 4 && nearRate(hcB["hot"], 0.3) && nearRate(hcB["cold"], 0.0) && nearRate(hcB["sleaze"], 0.125)
 		&& hcB["spooky"] == qh && smmDCSGemAskFrom(1500, 1500, 1500, qh) == smmDCSGemAskFrom(1500, 1500, 1500, hcB["spooky"]) && count(smmDCSParseHaircutsFrom(hcRaw, "e:1:1|final|9")) == 0, "hcRT");
 	float [int] pC = {0: 10000, 1: 9500}; float [int] pO = {0: 50000}; float [int] pT = {0: 9000, 1: 9000}; float [int] pNoO;
-	ck(smmDCSPotionAdmitCountFrom(pC, pO, 3, 1, 9000, 1, 0) == 0 && smmDCSPotionAdmitCountFrom(pC, pO, 3, 2, 9000, 1, 0) == 1
-		&& smmDCSPotionAdmitCountFrom(pT, pNoO, 3, 5, 9000, 1, 1) == 0 && smmDCSPotionAdmitCountFrom(pT, pNoO, 3, 5, 9000, 1, 0) == 1, "ad");
+	ck(pac(pC, pO, 3, 1, 9000, 1, 0) == 0 && pac(pC, pO, 3, 2, 9000, 1, 0) == 1 && pac(pT, pNoO, 3, 5, 9000, 1, 1) == 0 && pac(pT, pNoO, 3, 5, 9000, 1, 0) == 1, "ad");
 	ck(smmDCSPotionShouldFinishFrom(1, 1, 2, 0) && smmDCSPotionShouldFinishFrom(1, 0, 0, 0) && !smmDCSPotionShouldFinishFrom(1, 0, 2, 0) && !smmDCSPotionShouldFinishFrom(0, 0, 2, 0), "sf");
 	SmmDCSUnknownSeen [string] bS; smmDCSNoteShortFrom(bS, "4,5", "hot", "20261221", 80, 50, 40, 45);
 	ck(smmDCSSeenShortNeedFrom(bS["4,5"].status) == 50 && smmDCSSeenShortHasBaseFrom(bS["4,5"].status) && smmDCSSeenShortHaveFrom(bS["4,5"].status) == 40 && smmDCSSeenShortCapFrom(bS["4,5"].status) == 45, "sb");
-	ck(smmDCLShortRestoreReasonFrom("hot", bS["4,5"].status, 51, 45) == "" && smmDCLShortRestoreReasonFrom("hot", bS["4,5"].status, 40, 55) == ""
-		&& smmDCLShortRestoreReasonFrom("hot", bS["4,5"].status, 40, 45) == "res;hot;50;40;45" && smmDCLShortRestoreReasonFrom("hot", "short:50", 51, 51) == "", "sr");
+	ck(srr("hot", bS["4,5"].status, 51, 45) == "" && srr("hot", bS["4,5"].status, 40, 55) == "" && srr("hot", bS["4,5"].status, 40, 45) == "res;hot;50;40;45" && srr("hot", "short:50", 51, 51) == "", "sr");
 	SmmDCLMapRow [string] lcR = {"1,1": new SmmDCLMapRow(1, 1, 1, 10, "hot", "", "", "trial", "Pile of Hot Gems", false, false, false),
 		"1,2": new SmmDCLMapRow(2, 1, 2, 10, "cold", "", "", "trial", "Pile of Cold Gems", false, false, false),
 		"1,3": new SmmDCLMapRow(3, 1, 3, 10, "hot", "", "", "trial", "Pile of Hot Gems", true, false, false)};
@@ -229,16 +233,21 @@ void main() {
 	float [string] jpA = {"hot": 700, "cold": 500};
 	SmmDCLPile [int] jpOut = smmDCLJointPilesFrom(jpIn, noV, jpA, nH4, rtR, rtRm, h1, true, 1, true);
 	ck(count(jpOut) == 2 && jpOut[0].pos == "2,2" && near(jpOut[0].value, 4500) && jpOut[1].pos == "1,1" && near(jpOut[1].value, 4379.5), "jp");
+	SmmDCLPile [int] jpPot = {0: pl("p,1", "hot", 5, false, 0, 20), 1: pl("o,1", "hot", 5, false, 0, 15)}; int [string] nH10 = {"hot": 10};
+	SmmDCLPile [int] jpPO = smmDCLJointPilesFrom(jpPot, noV, sA, nH10, sR, noRC, noPR, true, -1, true);
+	ck(count(jpPO) == 2 && jpPO[0].pos == "p,1" && near(jpPO[0].value, 30000) && jpPO[1].pos == "o,1" && near(jpPO[1].value, 15000), "jpPot");
+	float [int] pf0 = {0: 20000, 1: 6000}; float [int] pf1 = {0: 6000};
+	ck(near(ts(pf0, 1, 4500, 0, 0).outside, 20000) && ts(pf1, smmDCSRemTurnsFrom(1, 0, 0), 4500, 0, 0).k == 1 && near(ts(pf1, smmDCSRemTurnsFrom(1, 0, 0), 4500, 0, 0).outside, 6000), "potFailOrd");
 	float [int] uT = {0: 5000, 1: 20000, 2: 5000};
 	ck(smmDCSTiesFrom(uT, 2, 5000) == 1 && count(smmDCSPotionTriedFrom(trR, "e:2:1", "cold")) == 0 && count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(trR, "e:2:1", "cold", "1,1", 51, "x"), "e:2:1", "cold")) == 1, "ut");
-	SmmDCSUnknownSeen [string] reS; smmDCSNoteUnknownFrom(reS, "9,9", "cold", "20261220", 40); reS["9,9"].status = "neg"; smmDCSNoteUnknownFrom(reS, "9,9", "hot", "20261221", 40);
+	SmmDCSUnknownSeen [string] reS; nuk(reS, "9,9", "cold", "20261220", 40); reS["9,9"].status = "neg"; nuk(reS, "9,9", "hot", "20261221", 40);
 	ck(reS["9,9"].element == "hot" && reS["9,9"].days == 1 && reS["9,9"].status == "", "reS");
 	ck(smmDCSwitchOnFrom("true") && !smmDCSwitchOnFrom("") && !smmDCSwitchOnFrom("True") && !smmDCSwitchOnFrom("false"), "sw");
 	smmDTestMode = true; clear(smmDTestProps);
 	ck(!smmDCLSplitOn() && !smmDCLSwitch(kSmmDCSwitchDietGems) && !smmDCLSwitch(kSmmDCSwitchResistBoost) && !smmDCLSwitch(kSmmDCSwitchStorePricing) && !smmDCLSwitch(kSmmDCSwitchArbitrage) && !smmDCHoldVaporRubies(), "sw0");
 	smmDTestProps["smm.daily.crimboStopValue"] = ""; ck(smmDCLFloorNow() == max(5175, smmDCEffectiveTurnValue()), "flSw0");
 	smmDTestProps["smm.daily." + kSmmDCSwitchTurnSplit] = "true";
-	smmDTestProps[kSmmDCLSplitKey] = smmDCSFormatSplit(smmDEpoch(), "labyrinth", ts(v4, 4, 4500, 40000, 0), 4500, 4500, 0);
+	smmDTestProps[kSmmDCLSplitKey] = fs(smmDEpoch(), "labyrinth", ts(v4, 4, 4500, 40000, 0), 4500, 4500, 0);
 	ck(smmDCLSplitOn() && smmDCLSplitStateNow().ok && near(smmDCLFloorNow(), 6000) && near(smmDCLDietFloorNow(), smmDCEffectiveTurnValue().to_float()), "flLive");
 	smmDTestProps["smm.daily." + kSmmDCSwitchStorePricing] = "true"; smmDTestProps["smm.daily.crimboVapor"] = "true"; ck(smmDCHoldVaporRubies(), "vr1");
 	smmDTestProps["smm.daily." + kSmmDCSwitchResistBoost] = "true"; smmDCLMapLoaded = true; clear(smmDCLMapCache);

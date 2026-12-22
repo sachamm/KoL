@@ -1318,13 +1318,9 @@ void smmDTDietFinish() {
 			boolean reached;
 			if (smmDCLSplitOn()) {
 				SmmDCSplit split = smmDCLSolveSplitNow("diet.finish", "finish", smmDCSTurnsFrom(my_adventures(), stopAt, 0, my_inebriety() <= inebriety_limit()));
-				int labStop = smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k);
-				reached = split.k > 0 && smmDCLSpendDown("diet.finish", labStop) && my_adventures() <= stopAt;
-				if (!reached && my_adventures() > stopAt && !smmDCSGarboProfitableFrom(my_adventures() - stopAt, split))
-					skipFinishGarbo = true;
-			} else {
-				reached = smmDCLSpendDown("diet.finish", stopAt);
-			}
+				reached = split.k > 0 && smmDCLSpendDown("diet.finish", smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k)) && my_adventures() <= stopAt;
+				if (!reached && my_adventures() > stopAt && !smmDCSGarboProfitableFrom(my_adventures() - stopAt, split)) skipFinishGarbo = true;
+			} else reached = smmDCLSpendDown("diet.finish", stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {
 				spendDowns += 1;
@@ -1334,13 +1330,8 @@ void smmDTDietFinish() {
 				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 				return;
 			}
-		} else if (smmDCLSplitOn() && my_adventures() > stopAt && !smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) {
-			skipFinishGarbo = true;
-		}
-		if (skipFinishGarbo) {
-			smmDLog("diet.finish", "NOTE", "turn split: " + max(0, my_adventures() - stopAt) + " leftover finish turns do not beat the ticket; skipping garbo fallback");
-			return;
-		}
+		} else if (smmDCLSplitOn() && my_adventures() > stopAt && !smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) skipFinishGarbo = true;
+		if (skipFinishGarbo) { smmDLog("diet.finish", "NOTE", "turn split: " + max(0, my_adventures() - stopAt) + " turns do not beat ticket; skipping garbo fallback"); return; }
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();
 		if (garboWhy != "") {

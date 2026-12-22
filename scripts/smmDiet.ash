@@ -3957,32 +3957,21 @@ int smmDietS2Buy(int qty, item it, int cap) { return !smmDietStage2TestMode ? bu
 int smmDietS2StoreBuy(item it, int qty) { return !smmDietStage2TestMode ? smmDietStoreBuyRaw(it, qty, true) : (smmDietStage2TestStoreBuyFn != "" ? call int smmDietStage2TestStoreBuyFn(it, qty) : 0); }
 
 boolean smmDietStage2AcquireStoreOne(item it, int reqQty, string epoch, SmmDietStage2Result res) {
-	int preRes = smmDietS2Reserved(it);
-	if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it, preRes);
-	int beforeTotal = smmDietS2TotalOwned(it);
-	int beforeInv = smmDietS2Inv(it);
-	int prevCredit = smmDietS2FreshCredit(epoch, it);
-	int prevSpent = smmDietS2Prop("_smm.diet.spent").to_int();
-	int prevBought = smmDietS2Prop("_smm.diet.bought").to_int();
-	int meatBefore = smmDietS2MeatNow();
+	int preRes = smmDietS2Reserved(it); if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it, preRes);
+	int beforeTotal = smmDietS2TotalOwned(it); int beforeInv = smmDietS2Inv(it);
+	int prevCredit = smmDietS2FreshCredit(epoch, it); int prevSpent = smmDietS2Prop("_smm.diet.spent").to_int();
+	int prevBought = smmDietS2Prop("_smm.diet.bought").to_int(); int meatBefore = smmDietS2MeatNow();
 	string pRec = epoch + "|" + it.to_int() + "|" + beforeTotal + "|" + reqQty + "|" + prevCredit + "|" + meatBefore + "|" + prevSpent + "|" + prevBought + "|0";
 	smmDietS2SetProp(kSmmDietPendingBuyKey, pRec);
 	int made = smmDietS2StoreBuy(it, reqQty);
 	if (smmDietStage2TestMode && smmDietStage2TestInterrupted) { res.error = "interrupted:" + it.name; return false; }
 	int afterTotal = smmDietS2TotalOwned(it);
-	int afterMeat = smmDietS2MeatNow();
-	SmmDietPendingReconcile rec = smmDietReconcilePendingBuyState(pRec, epoch, afterTotal, afterMeat, prevCredit, prevSpent, prevBought);
+	SmmDietPendingReconcile rec = smmDietReconcilePendingBuyState(pRec, epoch, afterTotal, smmDietS2MeatNow(), prevCredit, prevSpent, prevBought);
 	if (rec.error != "") { res.error = rec.error + ":" + it.name; return false; }
 	int gained = smmDietNewlyAcquiredCopies(beforeTotal, afterTotal);
-	if (gained > 0) {
-		smmDietCreditSpareSnapshot(it, gained);
-		smmDietS2SetFreshCredit(epoch, it, rec.targetCredit);
-	}
+	if (gained > 0) { smmDietCreditSpareSnapshot(it, gained); smmDietS2SetFreshCredit(epoch, it, rec.targetCredit); }
 	smmDietS2SetProp(kSmmDietPendingBuyKey, "");
-	if (made < reqQty || gained < reqQty || smmDietS2Inv(it) < beforeInv + reqQty || smmDietS2Avail(it) < reqQty + preRes) {
-		res.error = "store_acquire_failed:" + it.name;
-		return false;
-	}
+	if (made < reqQty || gained < reqQty || smmDietS2Inv(it) < beforeInv + reqQty || smmDietS2Avail(it) < reqQty + preRes) { res.error = "store_acquire_failed:" + it.name; return false; }
 	return true;
 }
 
