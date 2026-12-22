@@ -203,24 +203,24 @@ test('confirmed_dead: 127 zero-turn piles, a negative potion test, day 3 visits 
 test('confirmed_dead: unknown on 3 days at have >= 51, positives and map changes', () => {
     const v = (day, have, outcome = 'unknown', pos = '1,1') => ({ day, pos, element: 'hot', outcome, have });
     assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55)]).get('1,1'), 'unknown on 3 days at have >= 51');
-    assert.equal(r.confirmedDead([v('a', 51), v('b', 60)]).size, 0, 'two days are not enough');
-    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 50)]).size, 0, 'a day under 51 does not count');
-    assert.equal(r.confirmedDead([v('a', 51), v('a', 52), v('b', 60)]).size, 0, 'separate days');
-    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55), v('d', 55, 'collected')]).size, 0, 'collected since');
-    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55)], [], ['1,1']).size, 0, 'a changed map row comes back');
+    assert.equal(r.confirmedDead([v('a', 51), v('b', 60)]).size, 0);
+    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 50)]).size, 0);
+    assert.equal(r.confirmedDead([v('a', 51), v('a', 52), v('b', 60)]).size, 0);
+    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55), v('d', 55, 'collected')]).size, 0);
+    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55)], [], ['1,1']).size, 0);
     const positive = [{ day: 'b', element: 'hot', have: 60, revisits: [{ pos: '2,2', collected: true }] }];
-    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55)], positive).size, 0, 'a positive test makes them resistance_short');
+    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55)], positive).size, 0);
     const neg = day => [{ day, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: false }] }];
-    assert.equal(r.confirmedDead([v('c', 30)], neg('b')).size, 0, 'a test only covers positions unknown by its day');
+    assert.equal(r.confirmedDead([v('c', 30)], neg('b')).size, 0);
     assert.equal(r.confirmedDead([v('a', 30)], neg('b')).get('1,1'), 'negative potion test');
-    assert.equal(r.confirmedDead([v('a', 30)], [{ day: 'b', element: 'hot', have: 60, revisits: [] }]).size, 0, 'a test that revisited nothing proves nothing');
-    assert.equal(r.confirmedDead([v('a', 30)], [{ day: 'b', element: 'hot', have: 60 }]).size, 0, 'nor one with no revisit list');
-    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55, 'collected'), v('d', 55)]).size, 0, 'a collection resets the evidence');
-    assert.equal(r.confirmedDead([v('a', 30), v('b', 0, 'collected'), v('c', 30)], neg('a')).size, 0, 'an older negative test does not cover a later unknown');
-    assert.equal(r.confirmedDead([v('b', 30)], [...neg('a'), ...neg('c')]).get('1,1'), 'negative potion test', 'every negative test counts, not only the first');
+    assert.equal(r.confirmedDead([v('a', 30)], [{ day: 'b', element: 'hot', have: 60, revisits: [] }]).size, 0);
+    assert.equal(r.confirmedDead([v('a', 30)], [{ day: 'b', element: 'hot', have: 60 }]).size, 0);
+    assert.equal(r.confirmedDead([v('a', 51), v('b', 60), v('c', 55, 'collected'), v('d', 55)]).size, 0);
+    assert.equal(r.confirmedDead([v('a', 30), v('b', 0, 'collected'), v('c', 30)], neg('a')).size, 0);
+    assert.equal(r.confirmedDead([v('b', 30)], [...neg('a'), ...neg('c')]).get('1,1'), 'negative potion test');
     const pos = day => [{ day, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: true }] }];
-    assert.equal(r.confirmedDead([v('b', 30)], [...neg('c'), ...pos('d')]).size, 0, 'a later positive test makes it resistance_short');
-    assert.equal(r.confirmedDead([v('b', 30)], [...pos('a'), ...neg('c')]).get('1,1'), 'negative potion test', 'a positive test before the unknown visits does not');
+    assert.equal(r.confirmedDead([v('b', 30)], [...neg('c'), ...pos('d')]).size, 0);
+    assert.equal(r.confirmedDead([v('b', 30)], [...pos('a'), ...neg('c')]).get('1,1'), 'negative potion test');
 });
 
 test('the CLI prints the join and the optimum', () => withCli((_tmp, lines) => {
@@ -625,4 +625,23 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     const veinOnPile = row('20261220', 'vein', '498,377', '', 'Hell emerald:4');
     assert.equal(r.optimumFor([veinOnPile], { stench: 1000 }, { floor: 0, map }).pass, null);
     assert.throws(() => r.joinDays([veinOnPile], map), /conflicting POI metadata/);
+
+    // Parsed string seq ordering for both negative and positive same-turn tests
+    const seqRows = r.parseTurns([
+        '20261220:1:1|10|2,2\tskip\t2,2\t\thot' + '\t'.repeat(10) + '55' + '\t'.repeat(4) + 'unknown\t1',
+        '20261221:1:1|10|2,2\tskip\t2,2\t\thot' + '\t'.repeat(10) + '55' + '\t'.repeat(4) + 'unknown\t1',
+        '20261222:1:1|10|2,2\tskip\t2,2\t\thot' + '\t'.repeat(10) + '55' + '\t'.repeat(4) + 'unknown\t1',
+    ].join('\n'), ['outcome', 'seq']);
+    assert.equal(r.confirmedDead([seqRows[0]], [{ ...negSame, seq: '2' }]).get('2,2'), 'negative potion test');
+    assert.equal(r.confirmedDead([seqRows[0]], [{ ...negSame, seq: '0' }]).size, 0);
+    const posSame = { day: '20261220', turn: 10, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: true }] };
+    assert.equal(r.confirmedDead(seqRows, [{ ...posSame, seq: '0' }]).get('2,2'), 'unknown on 3 days at have >= 51');
+    assert.equal(r.confirmedDead(seqRows, [{ ...posSame, seq: '2' }]).size, 0);
+
+    // Contradictory kind/outcome rejected by joinDays, optimumFor and confirmedDead; explicit pile keeps pile class
+    const badPair = row('20261220', 'pile', '550,-643', 'hot', 'Hell ruby:86', { outcome: 'resistance_short' });
+    assert.equal(r.optimumFor([badPair], { hot: 1000 }, { floor: 0 }).pass, null);
+    assert.throws(() => r.joinDays([badPair], null), /conflicting kind\/outcome/);
+    assert.throws(() => r.confirmedDead([badPair]), /conflicting kind\/outcome/);
+    assert.equal(r.rowClass(row('20261220', 'pile', '498,377', 'stench', 'Hell emerald:150'), map), 'pile');
 });

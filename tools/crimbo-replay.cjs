@@ -207,10 +207,19 @@ function rowClass(row, map) {
         return 'skip';
     }
     if (row.kind === 'pile') {
-        if ((mapRow && mapRow.poiKey === 'gembonanza') || rowPoi === 'giant' || gemsOf(row) > PILE_CAP) return 'giant';
-        return 'pile';
+        const pk = poiKindOf(row, map);
+        if (pk === 'giant') return 'giant';
+        if (pk === 'pile') return 'pile';
+        return gemsOf(row) > PILE_CAP ? 'giant' : 'pile';
     }
     return 'other';
+}
+
+function outcomeConflict(row) {
+    if (!row.outcome) return false;
+    if (row.kind === 'pile' || row.kind === 'vein') return row.outcome !== 'collected';
+    if (row.kind === 'skip') return row.outcome === 'collected';
+    return false;
 }
 
 // The pile outcome class of a row: lane B's telemetry field when present,
@@ -256,13 +265,18 @@ function turnOrderOf(row) {
     return null;
 }
 
+function seqOf(row) {
+    if (row.seq === undefined || row.seq === null || row.seq === '') return null;
+    const n = Number(row.seq);
+    return Number.isFinite(n) ? n : null;
+}
+
 function checkTelemetry(rows) {
     if (rows.some(r => r.hasUnmappedTelemetry)) throw new Error('appended telemetry present without --fields naming outcome');
 }
 
-// Rows in the order they happened: by date, then the turn counter (numeric,
-// so 99 comes before 100; date-only records sort after timed ones on the same
-// day), the file's order breaking ties.
+// Rows in the order they happened: by date, then numeric turn (date-only
+// records sort after timed ones on the same day), then seq, then file order.
 function chrono(rows) {
     return rows.map((row, i) => ({ row, i })).sort((a, b) => {
         const d = String(a.row.day || '').localeCompare(String(b.row.day || ''));
@@ -272,6 +286,9 @@ function chrono(rows) {
         if (ta !== null && tb !== null && ta !== tb) return ta - tb;
         if (ta === null && tb !== null) return 1;
         if (ta !== null && tb === null) return -1;
+        const sa = seqOf(a.row);
+        const sb = seqOf(b.row);
+        if (sa !== null && sb !== null && sa !== sb) return sa - sb;
         return a.i - b.i;
     }).map(x => x.row);
 }
@@ -284,6 +301,7 @@ function joinDays(rows, map) {
     const takenByDay = new Set();
     for (const row of rows) {
         if (poiConflict(row, map)) throw new Error('conflicting POI metadata at ' + row.pos + ' on ' + row.day);
+        if (outcomeConflict(row)) throw new Error('conflicting kind/outcome (' + row.kind + '/' + row.outcome + ') at ' + row.pos + ' on ' + row.day);
         if (!days.has(row.day)) {
             days.set(row.day, {
                 day: row.day, turns: 0, pileVisits: 0, piles: 0, skips: 0, veinSkips: 0, outcomes: {},
@@ -380,12 +398,14 @@ function candidatesFor(dayRows, prices, map) {
     const missingElement = new Set();
     const ambiguous = new Set();
     const duplicatePos = new Set();
+    const badOutcome = new Set();
     let unmappedTelemetry = false;
     const taken = [];
     const takenPos = new Set();
     const short = new Map();
     for (const row of chrono(dayRows)) {
         if (row.hasUnmappedTelemetry) unmappedTelemetry = true;
+        if (outcomeConflict(row)) { badOutcome.add(row.pos); continue; }
         if (poiConflict(row, map)) { ambiguous.add(row.pos); continue; }
         const c = rowClass(row, map);
         if (c === 'pile' || c === 'giant' || c === 'vein') {
@@ -427,7 +447,7 @@ function candidatesFor(dayRows, prices, map) {
         cands: [...taken, ...modelled], turns: taken.length,
         missing: [...missing].sort(), missingElement: [...missingElement].sort(),
         ambiguous: [...ambiguous].sort(), duplicates: [...duplicatePos].sort(),
-        unmappedTelemetry,
+        badOutcome: [...badOutcome].sort(), unmappedTelemetry,
     };
 }
 
@@ -448,7 +468,7 @@ function optimumFor(dayRows, prices, opts = {}) {
     const floor = floorOf(opts.floor);
     const museum = Number(opts.museumValue) || 0;
     const map = opts.map;
-    const { cands, turns, missing, missingElement, ambiguous, duplicates, unmappedTelemetry } = candidatesFor(dayRows, prices, map);
+    const { cands, turns, missing, missingElement, ambiguous, duplicates, badOutcome, unmappedTelemetry } = candidatesFor(dayRows, prices, map);
     const taken = cands.filter(c => c.taken);
     const floorI = scaled(floor);
     const realisedI = taken.reduce((s, c) => s + c.valueI, 0) + scaled(museum);
@@ -464,6 +484,7 @@ function optimumFor(dayRows, prices, opts = {}) {
     const optimum = optimumI / SCALE;
     const errors = [];
     if (unmappedTelemetry) errors.push('appended telemetry present without --fields naming outcome');
+    if (badOutcome.length > 0) errors.push('conflicting kind/outcome at ' + badOutcome.join(', '));
     if (missingElement.length > 0) errors.push('no element for missed pile at ' + missingElement.join(', '));
     if (missing.length > 0) errors.push('no price for ' + missing.join(', '));
     if (ambiguous.length > 0) errors.push('cannot tell pile from Giant Vein without --map or poiType at ' + ambiguous.join(', '));
@@ -512,24 +533,32 @@ function haveOf(v) {
 function visitAfterTest(v, t) {
     if (v.day !== t.day) return v.day > t.day;
     const tv = turnOrderOf(v); const tt = turnOrderOf(t);
-    return tv !== null && tt !== null && tv > tt;
+    if (tv === null || tt === null) return false;
+    if (tv !== tt) return tv > tt;
+    const sv = seqOf(v); const st = seqOf(t);
+    return sv !== null && st !== null && sv > st;
 }
 function visitCoveredByNegTest(v, t) {
     if (v.day !== t.day) return v.day < t.day;
     const tv = turnOrderOf(v); const tt = turnOrderOf(t);
     if (tv === null || tt === null) return true; // date-only fallback
     if (tv !== tt) return tv < tt;
-    if (Number.isFinite(v.seq) && Number.isFinite(t.seq)) return v.seq <= t.seq;
+    const sv = seqOf(v); const st = seqOf(t);
+    if (sv !== null && st !== null) return sv <= st;
     return (t.revisits || []).some(r => r.pos === v.pos);
 }
 function testAfterOrAtVisit(t, v) {
     if (t.day !== v.day) return t.day > v.day;
     const tv = turnOrderOf(v); const tt = turnOrderOf(t);
-    return tv === null || tt === null || tt >= tv;
+    if (tv === null || tt === null) return true;
+    if (tt !== tv) return tt > tv;
+    const sv = seqOf(v); const st = seqOf(t);
+    return sv === null || st === null || st >= sv;
 }
 function confirmedDead(visits, tests = [], changed = []) {
     onePlayer([...visits, ...tests]);
     checkTelemetry(visits);
+    for (const v of visits) if (outcomeConflict(v)) throw new Error('conflicting kind/outcome (' + v.kind + '/' + v.outcome + ') at ' + v.pos);
     const back = new Set(changed);
     const byPos = new Map();
     for (const v of visits) {
