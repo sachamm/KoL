@@ -965,10 +965,12 @@ boolean smmDTGarboFinalDone() {
 // #390 2.6: with crimboTurnSplit on, garbo.final re-solves the turn split
 // with what is left: the labyrinth spends k turns (down to adventures - k),
 // garbo the other T - k. With k = T no garbo runs and its extras are given up.
+int smmDTCrimboSplitProtectNow(boolean final) {
+	return final ? smmDTMuseumTurnsRemainingNow() : smmDTProtectedTurnsNow();
+}
 int smmDTCrimboSplitTurnsNow(boolean final) {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
-	int protect = final ? smmDTMuseumTurnsRemainingNow() : smmDTProtectedTurnsNow();
-	return smmDCSTurnsFrom(my_adventures(), stopAt, protect, my_inebriety() <= inebriety_limit());
+	return smmDCSTurnsFrom(my_adventures(), stopAt, smmDTCrimboSplitProtectNow(final), my_inebriety() <= inebriety_limit());
 }
 
 // crimbo.labyrinth: with crimboTurnSplit on, the split is solved once before
@@ -987,6 +989,7 @@ void smmDTGarboFinal() {
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
 	if (smmDCLSpendDownEligible() && smmDCLSplitOn()) {
+		int protect = smmDTCrimboSplitProtectNow(true);
 		SmmDCSplit split = smmDCLSolveSplitNow("garbo.final", "final", smmDTCrimboSplitTurnsNow(true));
 		int labStop = smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k);
 		boolean reached = split.k <= 0 || smmDCLSpendDown("garbo.final", labStop);
@@ -995,7 +998,8 @@ void smmDTGarboFinal() {
 			smmDLog("garbo.final", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 			return;
 		}
-		if (my_adventures() <= stopAt) {
+		// the split left garbo none of its turns: the protected Museum turns stay
+		if (my_adventures() <= stopAt || smmDCSGarboDoneFrom(reached, split.k, split.turns, my_adventures(), stopAt + max(0, protect))) {
 			if (split.k >= split.turns && split.turns > 0)
 				smmDLog("garbo.final", "NOTE", "turn split gave all " + split.turns + " turns to the labyrinth; no garbo.final, extras of " + round(split.extras) + " given up");
 			return;

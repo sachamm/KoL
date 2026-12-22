@@ -646,6 +646,11 @@ void smmDCLNoteUnknownSeen(string pos, string elem, float yield) {
 	smmDCSNoteUnknownFrom(seen, pos, elem, smmGameDate(), round(yield));
 	smmDCLSaveUnknownSeen(seen);
 }
+void smmDCLNoteShortSeen(string pos, string elem, float yield, int need) {
+	SmmDCSUnknownSeen [string] seen = smmDCLUnknownSeenNow();
+	smmDCSNoteShortFrom(seen, pos, elem, smmGameDate(), round(yield), need);
+	smmDCLSaveUnknownSeen(seen);
+}
 void smmDCLForgetUnknownSeen(string pos) {
 	SmmDCSUnknownSeen [string] seen = smmDCLUnknownSeenNow();
 	if (!(seen contains pos)) return;
@@ -1022,7 +1027,10 @@ float [int] smmDCLVeinValuesNow(string [int] veins, SmmDCLPile [int] piles, bool
 		need[e] = smmDCLMuseumNeedNow(e);
 		repl[e] = need[e] > 0 ? smmDCLGemReplacementNow(e, cachedOnly) : 0.0;
 	}
-	float floor = smmDCEffectiveTurnValue();
+	// under the split, O may fall below the turn value (a pile can beat the
+	// Dinsey ticket): every pile worth taking brings its copies first, so a
+	// vein never counts the same Museum copy as a pile (cautious for veins)
+	float floor = smmDCLSplitOn() ? min(smmDCEffectiveTurnValue().to_float(), smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue"))) : smmDCEffectiveTurnValue();
 	boolean giant = false;
 	foreach i, p in piles {
 		if (!(need contains p.element) || p.value < floor) continue;
@@ -2438,9 +2446,10 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 		smmDCLInvalidatePos(pile.pos);
 		if (!pile.giant) smmDCLForgetUnknownSeen(pile.pos);
 	} else if (outcome == "resistance_short") {
-		// Positively establishing resistance_short supersedes any exhausted unknown record.
+		// Positively establishing resistance_short supersedes any exhausted unknown
+		// record; the known need is kept, so later days defer it (#392 2.1).
 		smmDCLClearUnknown(pile.pos);
-		if (!pile.giant) smmDCLForgetUnknownSeen(pile.pos);
+		if (!pile.giant) smmDCLNoteShortSeen(pile.pos, pile.element, pile.gems > 0 ? pile.gems : smmDCLPileGems(pile.pos, pile.distance), need);
 		smmDCLDeferPos(pile.pos, smmDCLFormatResDefer(pile.element, need, have.to_int(), smmDCLResCapabilityScore(pile.element)));
 	} else {
 		smmDCLMarkUnknown(pile.pos, smmDCLMapRevNow(), 0);
@@ -2644,14 +2653,24 @@ string smmDCLPotionTestsDone() {
 	string prefix = smmDEpoch() + "|";
 	return raw.starts_with(prefix) ? raw.substring(length(prefix)) : "";
 }
-boolean smmDCLPotionTestDoneFor(string elem) {
+string smmDCLPotionTestStatusFor(string elem) {
 	foreach i, entry in split_string(smmDCLPotionTestsDone(), ",")
-		if (entry.starts_with(elem + ":")) return true;
-	return false;
+		if (entry.starts_with(elem + ":")) return entry.substring(length(elem) + 1);
+	return "";
 }
+boolean smmDCLPotionTestDoneFor(string elem) { return smmDCLPotionTestStatusFor(elem) != ""; }
+// Records (or replaces) the element's status for today: "started" before the
+// first irreversible step (buying or using the potion), then the verdict.
 void smmDCLMarkPotionTest(string elem, string verdict) {
-	string done = smmDCLPotionTestsDone();
-	smmDSet(kSmmDCLPotionTestKey, smmDEpoch() + "|" + done + (done == "" ? "" : ",") + elem + ":" + verdict);
+	buffer out;
+	foreach i, entry in split_string(smmDCLPotionTestsDone(), ",") {
+		if (entry == "" || entry.starts_with(elem + ":")) continue;
+		if (length(out) > 0) out.append(",");
+		out.append(entry);
+	}
+	if (length(out) > 0) out.append(",");
+	out.append(elem + ":" + verdict);
+	smmDSet(kSmmDCLPotionTestKey, smmDEpoch() + "|" + out.to_string());
 }
 
 // Unknown positions of elem due for the test, biggest yield first: unknown on
@@ -2720,7 +2739,8 @@ void smmDCLDeferSeenShortNow() {
 boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor) {
 	string epoch = smmDEpoch();
 	foreach elem in $strings[hot, cold, stench, spooky, sleaze] {
-		if (smmDCLPotionTestDoneFor(elem)) continue;
+		string status = smmDCLPotionTestStatusFor(elem);
+		if (status != "" && status != "started") continue;
 		string [int] due = smmDCLPotionDuePositions(elem);
 		if (count(due) == 0) continue;
 		if (smmDCLActiveStepBudget(bounded, stopAt) <= 0) return true;
@@ -2728,6 +2748,13 @@ boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor)
 		item potion = smmDCItem(smmDCSResistPotion(elem));
 		if (potion == $item[none]) { smmDCLMarkPotionTest(elem, "nopotion"); continue; }
 		effect eff = effect_modifier(potion, "Effect");
+		if (status == "started" && (eff == $effect[none] || have_effect(eff) <= 0)) {
+			// an earlier run today bought or used the potion and stopped: no second potion
+			smmDLog(task, "NOTE", "potion test (" + elem + "): an earlier run started it and its effect is gone; not repeated today");
+			smmDCLMarkPotionTest(elem, "interrupted");
+			continue;
+		}
+		if (status != "started") smmDCLMarkPotionTest(elem, "started"); // before the first irreversible step
 		if (eff == $effect[none] || have_effect(eff) <= 0) {
 			if (item_amount(potion) <= 0) {
 				int spent = max(0, smmDGet(kSmmDCLResistSpentKey).to_int());
@@ -2923,7 +2950,7 @@ SmmDCSplit smmDCLSolveSplitNow(string task, string phase, int turns) {
 		if (count(base) != 2 || base[0] != epoch)
 			smmDSet(kSmmDCLSplitWorkerBaseKey, epoch + "|" + max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int()));
 	}
-	smmDSet(kSmmDCLSplitKey, smmDCSFormatSplit(epoch, phase, s, x, x5, smmDCLSpent()));
+	smmDSet(kSmmDCLSplitKey, smmDCSFormatSplit(epoch, phase, s, x, x5, smmDCLSpent(), smmDCSTiesFrom(ranked, s.k, s.outside)));
 	smmDLog(task, "NOTE", "turn split (" + phase + "): T=" + s.turns + " k=" + s.k + " O=" + round(s.outside)
 		+ " X=" + round(x) + " X5=" + round(x5) + " VOA=" + round(voa) + " ticket=" + round(ticket)
 		+ " extras(assumed)=" + round(extras) + " objective=" + round(s.objective) + " ranked=" + count(ranked)
@@ -2987,6 +3014,9 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	SmmDCLPile [int] piles = smmDCLExecutablePiles();
 	if (smmDCLHasLiveMap()) smmDCLPileTurnsCache = smmDCLWorthPiles(piles, pileFloor);
 	boolean vaporRetried = false;
+	SmmDCSplitState tieState = smmDCLSplitStateNow();
+	int pileTieLimit = (smmDCLSplitOn() && tieState.ok && !smmDCSFloorOverrideFrom(true, true, tieState.outside, smmDGet("smm.daily.crimboStopValue"), smmDCEffectiveTurnValue())) ? tieState.ties : -1;
+	int pileTies = 0;
 	foreach i, pile in piles {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
@@ -2994,6 +3024,10 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			return;
 		}
 		if (pile.value < pileFloor) break;
+		if (pileTieLimit >= 0 && pile.value < pileFloor + 1.0) { // a pile at the cutoff: only the split's tied turns
+			if (pileTies >= pileTieLimit) break;
+			pileTies += 1;
+		}
 		int preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
 		if (preAttemptBudget <= 0) {
 			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
@@ -3084,9 +3118,16 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		float [int] roomVals;
 		int [int] roomCaps;
 		smmDCLRoomValuesNow(roomVals, roomCaps, -1000000000.0);
-		float otherThreshold = smmDCSOtherThresholdFrom(veinVals, roomVals, roomCaps, smmDCLActiveOtherBudget(bounded, stopAt));
+		int otherBudget = smmDCLActiveOtherBudget(bounded, stopAt);
+		float otherThreshold = smmDCSOtherThresholdFrom(veinVals, roomVals, roomCaps, otherBudget);
 		float veinFloor = max(smmDCLFloorNow(), otherThreshold); // a vein never takes the turn of a better room
 		string [int] ranked = smmDCSRankVeinsFrom(veins, veinVals, veinFloor, false);
+		int veinSlots = smmDCSVeinSlotsFrom(veinVals, roomVals, roomCaps, otherBudget, otherThreshold);
+		if (count(ranked) > veinSlots) { // ties at the threshold: the better rooms keep their turns
+			string [int] kept;
+			foreach r, pos in ranked if (r < veinSlots) kept[count(kept)] = pos;
+			ranked = kept;
+		}
 		smmDLog(task, "NOTE", "veins by value: " + count(ranked) + " of " + count(veins) + " at or above the floor " + round(veinFloor)
 			+ " (unknown elements left out, as in the split)" + (count(ranked) > 0 ? " (best " + ranked[0] + ")" : ""));
 		veins = ranked;

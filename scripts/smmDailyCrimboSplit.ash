@@ -117,6 +117,12 @@ int smmDCSLabyrinthStopFrom(int adventures, int stopAt, int k) {
 	return max(max(0, stopAt), adventures - max(0, k));
 }
 
+// garbo.final after the labyrinth's spend-down: done when the split gave the
+// labyrinth every turn and it reached its stop (protected turns included).
+boolean smmDCSGarboDoneFrom(boolean reached, int k, int turns, int adventures, int protectedStop) {
+	return reached && turns > 0 && k >= turns && adventures <= protectedStop;
+}
+
 // Labyrinth turns the split still allows after spentNow (spentAtSolve when it was solved).
 int smmDCSBudgetLeftFrom(int k, int spentAtSolve, int spentNow) {
 	return max(0, max(0, k) - max(0, spentNow - max(0, spentAtSolve)));
@@ -150,20 +156,36 @@ record SmmDCSplitState {
 	float extras;
 	int spentAtSolve;
 	float objective;
+	int ties; // selected actions at the cutoff (worth < floor(O) + 1); -1 unknown
 };
 
-string smmDCSFormatSplit(string epoch, string phase, SmmDCSplit s, float x, float x5, int spentAtSolve) {
+// How many of the k selected actions sit at the cutoff, worth less than
+// floor(O) + 1: the executor lets cutoff-level piles take only that many turns,
+// so a run of piles tied with O never takes the turn of a better action.
+int smmDCSTiesFrom(float [int] ranked, int k, float outside) {
+	float top = floor(outside) + 1.0;
+	int n = 0;
+	foreach i, v in ranked if (i < k && v < top) n += 1;
+	return n;
+}
+
+string smmDCSFormatSplit(string epoch, string phase, SmmDCSplit s, float x, float x5, int spentAtSolve, int ties) {
 	// O is stored rounded down: every selected action is worth >= O >= floor(O),
 	// so the executor's ">= floor" filter never drops one the solve selected.
 	return epoch + "|" + phase + "|" + s.turns + "|" + s.k + "|" + floor(s.outside) + "|" + round(x) + "|" + round(x5)
-		+ "|" + round(s.ticket) + "|" + round(s.extras) + "|" + max(0, spentAtSolve) + "|" + round(s.objective);
+		+ "|" + round(s.ticket) + "|" + round(s.extras) + "|" + max(0, spentAtSolve) + "|" + round(s.objective)
+		+ (ties >= 0 ? "|" + ties : "");
+}
+string smmDCSFormatSplit(string epoch, string phase, SmmDCSplit s, float x, float x5, int spentAtSolve) {
+	return smmDCSFormatSplit(epoch, phase, s, x, x5, spentAtSolve, -1);
 }
 
 SmmDCSplitState smmDCSParseSplitFrom(string raw, string epoch) {
 	SmmDCSplitState st;
 	string [int] p = split_string(raw, "\\|");
-	if (epoch == "" || count(p) != 11 || p[0] != epoch) return st;
-	for (int i = 2; i <= 10; i++) if (!is_integer(p[i]) || length(p[i]) >= 18) return st;
+	if (epoch == "" || (count(p) != 11 && count(p) != 12) || p[0] != epoch) return st;
+	for (int i = 2; i < count(p); i++) if (!is_integer(p[i]) || length(p[i]) >= 18) return st;
+	st.ties = count(p) == 12 ? max(0, p[11].to_int()) : -1;
 	st.phase = p[1];
 	st.turns = p[2].to_int();
 	st.k = p[3].to_int();
@@ -361,6 +383,23 @@ float [int] smmDCSRankedAtLeastFrom(float [int] ranked, float minValue) {
 // it is among the best otherCap of them: this returns the otherCap-th best
 // value (0 when the budget is not binding), so a cheaper vein never takes the
 // turn of a better room.
+// With the non-pile budget binding, the vein turns left once every room turn
+// worth more than the threshold has its turn (ties at the threshold may take
+// only these, so a tied vein never displaces a better room); 1000000 when
+// the budget is not binding.
+int smmDCSVeinSlotsFrom(float [int] veinValues, float [int] roomValues, int [int] roomCaps, int otherCap, float threshold) {
+	int cap = max(0, otherCap);
+	int other = 0;
+	foreach i, v in veinValues if (v >= 0.0) other += 1;
+	int roomsAbove = 0;
+	foreach i, v in roomValues {
+		int c = min(cap + 1, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
+		other += c;
+		if (v > threshold) roomsAbove += c;
+	}
+	if (other <= cap) return 1000000;
+	return max(0, cap - roomsAbove);
+}
 float smmDCSOtherThresholdFrom(float [int] veinValues, float [int] roomValues, int [int] roomCaps, int otherCap) {
 	int cap = max(0, otherCap);
 	float [int] other;
@@ -424,7 +463,7 @@ boolean smmDCSPotionAffordableFrom(int price, int spentToday, int dailyCap) {
 // gemCount, keep = the gems held back now (the reserves and the Museum's),
 // which the diet checks again at the store.
 string smmDCSDietStoreEntryFrom(int itemId, int gemCount, float gemPrice, int mallPrice, int spareGems, int keepGems) {
-	if (itemId <= 0 || gemCount <= 0 || gemPrice <= 0.0) return "";
+	if (itemId <= 0 || gemCount != 10 || gemPrice <= 0.0) return ""; // the purchaser buys 10-gem rows only
 	int copies = max(0, spareGems) / gemCount;
 	if (copies <= 0) return "";
 	int price = max(1, ceil(gemCount * gemPrice));
@@ -493,6 +532,19 @@ void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen, string pos, string e
 	}
 	seen[pos].element = elem;
 	if (yield > 0) seen[pos].yield = yield;
+}
+
+// A pile seen resistance_short with a known need: its record is kept, marked
+// short:<need> (so later days defer it as a confirmed-short position); no need
+// read: forgotten, as before.
+void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] seen, string pos, string elem, string day, int yield, int need) {
+	if (pos == "" || elem == "") return;
+	if (need <= 0) {
+		remove seen[pos];
+		return;
+	}
+	smmDCSNoteUnknownFrom(seen, pos, elem, day, yield);
+	seen[pos].status = "short:" + min(need, 51);
 }
 
 // At most keep entries (today's excepted), dropping single-day entries from

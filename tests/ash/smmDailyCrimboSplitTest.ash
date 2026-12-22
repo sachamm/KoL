@@ -261,6 +261,32 @@ void main() {
 		&& smmDCSGemsForMarketFrom(25, true, false, 10) == 25 && smmDCSGemsForMarketFrom(25, false, true, 10) == 25,
 		"tomorrow's 10 vapor rubies are never listed or spent; other gems are not held");
 
+	// --- #395 automated review ----------------------------------------------
+	check(smmDCSDietStoreEntryFrom(10001, 5, 1000.0, 29997, 35, 0) == "", "only 10-gem recipes are planned (the purchaser buys no other)");
+	float [int] tieRanked; tieRanked[0] = 50000; tieRanked[1] = 9000.4; tieRanked[2] = 9000;
+	check(smmDCSTiesFrom(tieRanked, 2, 9000.4) == 1 && smmDCSTiesFrom(tieRanked, 3, 9000) == 2,
+		"the split counts its selected actions at the cutoff");
+	SmmDCSplit tieS = smmDCSTurnSplitFrom(tieRanked, 2, 4500, 0, 0);
+	SmmDCSplitState tieSt = smmDCSParseSplitFrom(smmDCSFormatSplit("e", "labyrinth", tieS, 0, 0, 0, 1), "e");
+	check(tieSt.ok && tieSt.ties == 1, "the stored split keeps its cutoff ties");
+	check(smmDCSParseSplitFrom(smmDCSFormatSplit("e", "labyrinth", tieS, 0, 0, 0), "e").ties == -1, "a split stored without ties limits none");
+	float [int] tVeins; tVeins[0] = 9000; tVeins[1] = 9000;
+	float [int] tRooms; tRooms[0] = 50000;
+	int [int] tCaps; tCaps[0] = 1;
+	float tThr = smmDCSOtherThresholdFrom(tVeins, tRooms, tCaps, 2);
+	check(near(tThr, 9000) && smmDCSVeinSlotsFrom(tVeins, tRooms, tCaps, 2, tThr) == 1,
+		"two 9k veins tied at the threshold take one turn: the 50k room keeps the other");
+	check(smmDCSVeinSlotsFrom(tVeins, tRooms, tCaps, 5, smmDCSOtherThresholdFrom(tVeins, tRooms, tCaps, 5)) == 1000000, "no limit while the budget is not binding");
+	check(smmDCSGarboDoneFrom(true, 7, 7, 13, 13) && !smmDCSGarboDoneFrom(true, 5, 7, 13, 13) && !smmDCSGarboDoneFrom(false, 7, 7, 13, 13)
+		&& !smmDCSGarboDoneFrom(true, 7, 7, 14, 13),
+		"garbo.final runs no garbo once the labyrinth took every turn down to the protected stop");
+	SmmDCSUnknownSeen [string] shortSeen;
+	smmDCSNoteShortFrom(shortSeen, "3,4", "hot", "20261221", 40, 30);
+	check((shortSeen contains "3,4") && shortSeen["3,4"].status == "short:30" && smmDCSSeenShortNeedFrom(shortSeen["3,4"].status) == 30,
+		"a pile seen resistance_short keeps its need for later days");
+	smmDCSNoteShortFrom(shortSeen, "3,4", "hot", "20261221", 40, 0);
+	check(!(shortSeen contains "3,4"), "no need read: the record is forgotten, as before");
+
 	// --- kill switches ------------------------------------------------------
 	check(smmDCSwitchOnFrom("true") && !smmDCSwitchOnFrom("") && !smmDCSwitchOnFrom("True") && !smmDCSwitchOnFrom("false"),
 		"a switch is on only when it is exactly true");
