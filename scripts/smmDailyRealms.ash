@@ -76,16 +76,20 @@ int smmDailyGingerbreadLeader(string page) {
     return to_int(row.group(2));
 }
 
+boolean smmDailyGingerbreadShouldFetch(string cached, boolean readOnly, string active) {
+    return cached == "" && !readOnly && active != "";
+}
+
 string smmDNGingerbreadReady() {
     if (my_id()<1) return "no active character for Gingerbread City";
     if (effectiveGingerbreadCityTurns()>=20) return "Gingerbread item route is already complete";
     // The leaderboard page cannot be read during a fight or choice, and its
     // assert crashed `smmdaily status` with a fight open (2026-12-05).
     if (current_round()>0 || handling_choice()) return "a fight or choice is open";
-    // The leaderboard is read once a day and only by a run: `plan` and
-    // `status` change nothing and send nothing to the server.
+    // The leaderboard is read once a day and only by a run: `plan`, `status`
+    // and `decisions` change nothing and send nothing to the server (#408 P2).
     string cached=smmDGet("_smm.daily.gbcLeader");
-    if (cached=="" && smmDGet("smm.daily.active")=="") return smmDLControls("gingerbread");
+    if (cached=="" && !smmDailyGingerbreadShouldFetch(cached, smmDReadOnly, smmDGet("smm.daily.active"))) return smmDLControls("gingerbread");
     int leader=cached!="" ? cached.to_int() : smmDailyGingerbreadLeader(visit_url("place.php?whichplace=gingerbreadcity&action=gc_leaderboard",false));
     if (leader>=0 && cached=="") smmDSet("_smm.daily.gbcLeader",leader.to_string());
     if (leader<0) return "the Gingerbread leaderboard could not be read (a fight or choice may be open)";

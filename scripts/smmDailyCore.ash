@@ -155,6 +155,12 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("halt", "", "set before a run: stop after this task, then clear this setting");
 
 boolean smmDForceDry; // the 'dry' command
+boolean smmDReadOnly; // set by 'decisions' so readiness probes never fetch or mutate prefs
+boolean smmDSetReadOnly(boolean on) {
+	boolean prev = smmDReadOnly;
+	smmDReadOnly = on;
+	return prev;
+}
 
 boolean smmDIsDryRun() {
 	return smmDForceDry || smmDSettingBool("dryRun") || !smmDSettingBool("runner");
