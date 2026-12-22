@@ -2140,6 +2140,21 @@ void main() {
 		smmDietStage2TestReserved[stIt] = 4; smmDietStage2TestTotal[stIt] = 4; smmDietStage2TestAvail[stIt] = 4;
 		smmDietStage2TestMeat = 0; smmDietMeatAtStart = 0; smmDietBudgetRoom = 0.0;
 		smmDietStage2TestSpLeft = 3; smmDietStage2TestSpAccess = true;
+		// Gem-funded store rows cost 0 cash and survive room=0 restriction while cash items are dropped
+		{
+			DietItem cashItem = toy("toast", 10, "food", 1, 0, 0, 5000);
+			smmDietAdd(cashItem);
+			int [string] mixU; mixU[stIt.name] = 2; mixU["toast"] = 1;
+			near(smmDietPlanPurchaseCost(mixU, dietConsumables, "spareNone"), 5000,
+				"gem-funded store row adds 0 cash purchase cost");
+			smmDietRestrictToOwned(dietConsumables, "spareNone");
+			boolean hasStoreRow = false; boolean hasCashRow = false;
+			foreach ci, ce in dietConsumables {
+				if (ce.name == stIt.name) hasStoreRow = true;
+				if (ce.name == "toast") hasCashRow = true;
+			}
+			check(hasStoreRow && !hasCashRow, "owned-only budget restriction keeps gem-funded store row and drops cash row");
+		}
 		// Valid store-funded plan passes terminal validation even with 0 Meat, 0 budget, and no Pricegun average
 		check(smmDietVerifyPlanTerminal(stPlan, stSet, kSmmDietLastPhase, 0.0, true, "spareCustom", 0.0, 3, true) == "",
 			"store-funded diet row passes terminal validation on gem availability without Pricegun or Meat");

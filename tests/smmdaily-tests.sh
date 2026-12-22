@@ -573,6 +573,7 @@ for scenario in "${FENCE_SCENARIOS[@]}"; do
 done
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
+batch_add aborts choice_cleanup 'try; smmDailyChoiceCleanupAbortTest'; record_test smmDailyChoiceCleanupAbortTest
 batch_add aborts abort_resume 'try; smmDailyAbortResumeTest 1' 'try; smmDailyAbortResumeTest 2' 'try; smmDailyAbortResumeTest 3'; record_test smmDailyAbortResumeTest
 batch_add aborts abort_resume_lab 'try; smmDailyAbortResumeTest 11' 'try; smmDailyAbortResumeTest 12' 'try; smmDailyAbortResumeTest 13'
 batch_add aborts redirect_normal 'try; smmRedirectMoodTest normal'; record_test smmRedirectMoodTest
@@ -832,6 +833,13 @@ if case_done halt_abort && grep -q 'halt-abort fixture' "$cf" && grep -q 'HALT_A
 	pass "an operator halt on an aborting task records HALT and is consumed"
 else fail "operator halt on an aborting task"; show_case_tail halt_abort aborts 12; fi
 
+# A task that aborts inside a known choice, where leaving the choice aborts too,
+# still runs the run-end hook and clears the active marker (plan 1.5, #391).
+cf="$WORK_ROOT/cases/choice_cleanup.txt"
+if case_done choice_cleanup && grep -q 'choice-cleanup fixture: leaving the choice aborted' "$cf" && grep -q 'CHOICE_CLEANUP_ACTIVE_DURING \[[^]]' "$cf" && grep -q 'CHOICE_CLEANUP_RUNEND' "$cf" && grep -q 'CHOICE_CLEANUP_ACTIVE \[\]' "$cf" && grep -q 'CHOICE_CLEANUP_EPOCH \[\]' "$cf"; then
+	pass "an abort while leaving a choice during cleanup still runs the run-end hook and clears the active marker"
+else fail "choice cleanup abort skipped run-end cleanup"; show_case_tail choice_cleanup aborts 16; fi
+
 # A task worker's abort() ends the run (KoLmafia propagates it, ASH has no
 # catch); on a Crimbo day the labyrinth has already run, and the runner's
 # bounded resume marks the task FAIL after maxAttempts and goes on (plan 1.4, #391).
@@ -872,8 +880,8 @@ else fail "smmdaily plan did not list the whole day"; show_case_tail plan misc 2
 
 cf="$WORK_ROOT/cases/decisions.txt"
 if case_done decisions && grep -q "smmDaily decisions" "$cf" && grep -q "Task order (plan 1.4)" "$cf" && grep -q "Diet commands" "$cf" \
-	&& grep -q "Crimbo settings" "$cf" && grep -q "prices: Pricegun context cacheonly" "$cf" \
-	&& ! grep -qiE "Unknown variable|Unknown function|Script parsing error|aborted" "$cf"; then
+	&& grep -q "Crimbo settings" "$cf" && grep -q "Kill switches (plan 1.7)" "$cf" && grep -q "crimboTurnSplit: off (default)" "$cf" && grep -q "crimboGrid: on (default)" "$cf" \
+	&& grep -q "prices: Pricegun context cacheonly" "$cf" && ! grep -qiE "Unknown variable|Unknown function|Script parsing error|aborted" "$cf"; then
 	pass "smmdaily decisions prints every section logged out without acting, with cache-only prices"
 else fail "smmdaily decisions did not print every section"; show_case_tail decisions misc 25; fi
 

@@ -2373,7 +2373,8 @@ float smmDietPlanPurchaseCost(int [string] units, DietItem [int] consumables, st
 		} else if (smmDietCashPrice(e) > 0) {
 			cost += n * smmDietCashPrice(e);
 		} else if (!e.owned && e.price > 0) {
-			cost += (n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn)) * e.price;
+			if (!(smmDietStorePrice contains to_item(e.name)))
+				cost += (n - smmDietTakeSpare(e.name, n, sparesLeft, sparesLoaded, spareFn)) * e.price;
 		}
 	}
 	return cost;
@@ -2796,7 +2797,7 @@ void smmDietRestrictToOwned(DietItem [int] consumables, string spareFn, string l
 			continue;
 		}
 		boolean cash = smmDietCashPrice(e) > 0;
-		if (!cash && (e.owned || !(e.price > 0))) continue;
+		if (!cash && (e.owned || !(e.price > 0) || (smmDietStorePrice contains to_item(e.name)))) continue;
 		int spare = smmDietUsesOwnedSpares(e) ? smmDietSpareOf(spareFn, e.name) : 0;  // helpers are bought or left out
 		if (e.free >= 0) spare = e.free;  // sausages: made already, or covered by the grinder's Meat
 		if (spare > 0) {

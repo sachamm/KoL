@@ -813,6 +813,91 @@ boolean smmDCLHasLiveMap() {
 	return smmDCLMapLoaded || (smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok");
 }
 
+// Map failure on an event day (plan 1.3, #391). An event day is one where A
+// Demonic Store is open; yesterday's map alone does not make one. There the
+// map is tried 3 times before garbo; if it stays down, garbo still runs
+// nobarf and leaves the turns, and crimbo.labyrinth and garbo.final each try
+// it once more. Still down at garbo.final, garbo spends to stopAt as usual.
+// No map failure halts the run (smmCrimboMap.js records an error status and
+// never calls abort()).
+string kSmmDCLMapDownKey = "_smm.crimbo.mapDown";           // epoch: the map stayed down after the pre-garbo tries
+string kSmmDCLMapLabRetryKey = "_smm.crimbo.mapLabRetry";   // epoch: crimbo.labyrinth has tried the map once more
+string kSmmDCLMapFinalRetryKey = "_smm.crimbo.mapFinalRetry"; // epoch: garbo.final has tried the map once more
+int smmDCLTestMapFailures = -1; // test seam: -1 off; otherwise tries that fail before the map loads
+int smmDCLTestMapCalls;
+
+int smmDCLMapTriesFrom(boolean eventDay) { return eventDay ? 3 : 1; }
+
+boolean smmDCLEventDayNow() {
+	if (smmDTestMode) return smmDGet("_smm.test.crimboEventDay") == "true";
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	return store != $coinmaster[none] && is_accessible(store);
+}
+
+boolean smmDCLRefreshMapOnce() {
+	if (smmDTestMode && smmDCLTestMapFailures >= 0) {
+		smmDCLTestMapCalls += 1;
+		if (smmDCLTestMapFailures > 0) {
+			smmDCLTestMapFailures -= 1;
+			return false;
+		}
+		smmDCLMapLoaded = true;
+		return true;
+	}
+	return smmDCLRefreshMap(false);
+}
+
+// Up to `tries` map loads; true once today's map is live.
+boolean smmDCLRefreshMapTries(string who, int tries) {
+	for n from 1 to tries {
+		if (smmDCLRefreshMapOnce()) return true;
+		smmDLog(who, "NOTE", "the labyrinth map did not load (try " + n + " of " + tries + "; status: " + smmDGet("_smm.crimbo.mapStatus") + ")");
+	}
+	return false;
+}
+
+// The map is down today after the pre-garbo tries and has not come back.
+boolean smmDCLMapDownFrom(string downEpoch, string epoch, boolean live) {
+	return epoch != "" && downEpoch == epoch && !live;
+}
+boolean smmDCLMapDownNow() {
+	return smmDCLMapDownFrom(smmDGet(kSmmDCLMapDownKey), smmDEpoch(), smmDCLHasLiveMap());
+}
+
+// The first map load of the day, before garbo (ask.crimbo, or garbo itself).
+void smmDCLPreGarboMap(string who) {
+	string epoch = smmDEpoch();
+	if (smmDGet("_smm.crimbo.mapAttemptEpoch") == epoch) return;
+	boolean eventDay = smmDCLEventDayNow();
+	boolean loaded = smmDCLRefreshMapTries(who, smmDCLMapTriesFrom(eventDay));
+	// marked only once the tries are over (pre-review): a run interrupted mid-fetch tries again
+	if (!loaded && eventDay) smmDSet(kSmmDCLMapDownKey, epoch);
+	smmDSet("_smm.crimbo.mapAttemptEpoch", epoch);
+	if (loaded || !eventDay) return;
+	smmDLog(who, "NOTE", "Crimbo event day but the labyrinth map is down after " + smmDCLMapTriesFrom(true)
+		+ " tries: garbo runs nobarf and leaves the turns; crimbo.labyrinth and garbo.final try the map again");
+}
+
+// Once more, at most once a day per caller (key), while the map is down.
+boolean smmDCLMapRetryOnce(string who, string key) {
+	string epoch = smmDEpoch();
+	if (!smmDCLMapDownNow() || smmDGet(key) == epoch) return false;
+	smmDSet(key, epoch);
+	boolean back = smmDCLRefreshMapTries(who, 1);
+	smmDLog(who, "NOTE", back ? "the labyrinth map is back" : "the labyrinth map is still down");
+	return back;
+}
+
+// garbo holds Barf Mountain for the labyrinth while the map is down on an event
+// day and the labyrinth would otherwise run today.
+boolean smmDCLMapHoldFrom(boolean first, boolean known, boolean pending, string trial, string stop, boolean mapDown) {
+	return first && known && pending && trial == "true" && stop == "" && mapDown;
+}
+boolean smmDCLMapHoldNow() {
+	return smmDCLMapHoldFrom(smmDSettingBool("crimboFirst"), smmDCLLocation() != $location[none], smmDTaskPending("crimbo.labyrinth"),
+		smmDGet(kSmmDCTrialKey), smmDGet(kSmmDCLStopKey), smmDCLMapDownNow());
+}
+
 // Unified executable target lists shared by reservation, readiness, and execution (#370).
 // When the live map is valid today, it is strictly authoritative even when it has
 // zero open rooms or every cached room was invalidated; manual prefs are used only
@@ -919,20 +1004,15 @@ SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried,
 	return smmDCLPilesFrom(rows, giantTried, gemValues, noInvalid, noDeferred, noUnknowns, 0);
 }
 
-// ---------------------------------------------------------------------------
-// The turn split, O, X and P(e) live (#390 Definitions; pure parts in
-// smmDailyCrimboSplit.ash). Each reader below is consulted only while its
-// kill switch is on.
-
+// Live turn split, O, X, P(e) wrappers (pure logic in smmDailyCrimboSplit.ash).
 boolean smmDCLSwitch(string name) { return smmDCSwitchOnFrom(smmDGet("smm.daily." + name)); }
 boolean smmDCLSplitOn() { return smmDCLSwitch(kSmmDCSwitchTurnSplit); }
 
-string kSmmDCLSplitKey = "_smm.daily.crimboSplit";           // the day's solved split (smmDCSFormatSplit)
-string kSmmDCLSplitWorkerBaseKey = "_smm.daily.crimboSplitWorkerBase"; // epoch|garbo worker turns after the nobarf run
+string kSmmDCLSplitKey = "_smm.daily.crimboSplit";
+string kSmmDCLSplitWorkerBaseKey = "_smm.daily.crimboSplitWorkerBase";
 
 SmmDCSplitState smmDCLSplitStateNow() { return smmDCSParseSplitFrom(smmDGet(kSmmDCLSplitKey), smmDEpoch()); }
 
-// The stop and spend-down floor (O with the switch on; see smmDCSFloorFrom).
 float smmDCLFloorNow() {
 	SmmDCSplitState st = smmDCLSplitStateNow();
 	return smmDCSFloorFrom(smmDCLSplitOn(), st.ok, st.outside, smmDGet("smm.daily.crimboStopValue"),
@@ -940,21 +1020,16 @@ float smmDCLFloorNow() {
 }
 int smmDCLFloorIntNow() { return ceil(smmDCLFloorNow()); }
 
-// P(e) part (a) (cachedOnly: no Pricegun fetch and the historical mall price,
-// for the diet's curve). The market's numbers are fetched once a run; own
-// stock, and so the haircut, is read again on every call (piles mined
-// between two solves count).
+// P(e) part (a); market data cached once, haircuts frozen per solve under split.
 record SmmDCLGemMarketIn {
 	float pgDay;
 	int mall;
 	float listAsk;
 };
 SmmDCLGemMarketIn [string] smmDCLGemMarketCache;
-// Under the split, the haircut is frozen at each solve (cleared there), so a
-// pile mined during the run never reprices the veins the solve selected.
 float [string] smmDCLHaircutFrozen;
 boolean smmDCLHaircutLoaded = false;
-string kSmmDCLHaircutKey = "_smm.daily.crimboSplitHaircut"; // the solve's haircuts, for a resumed run
+string kSmmDCLHaircutKey = "_smm.daily.crimboSplitHaircut";
 string smmDCLSplitIdNow() {
 	SmmDCSplitState st = smmDCLSplitStateNow();
 	return st.ok ? smmDEpoch() + "|" + st.phase + "|" + st.spentAtSolve : "";
@@ -1000,7 +1075,7 @@ float smmDCLGemAskNow(string elem, boolean cachedOnly, boolean useFrozen) {
 }
 float smmDCLGemAskNow(string elem, boolean cachedOnly) { return smmDCLGemAskNow(elem, cachedOnly, true); }
 
-// P(e) part (c): the copies the Museum still misses and what one costs to replace.
+// P(e) part (c) Museum gap and replacement cost.
 int smmDCLMuseumNeedNow(string elem) {
 	item gem = smmDCItem(smmDCLElementGem(elem));
 	return gem == $item[none] ? 0 : max(0, smmDCMuseumGap(gem));
@@ -1012,8 +1087,7 @@ float smmDCLGemReplacementNow(string elem, boolean cachedOnly) {
 	return p > 0 ? p.to_float() : smmDCLGemAskNow(elem, cachedOnly);
 }
 
-// Piles at P(e): part (a) per gem, and within each element the biggest piles
-// (the Giant Vein first) take the Museum's missing copies at replacement cost.
+// Piles at P(e), biggest first taking Museum copies.
 SmmDCLPile [int] smmDCLPilesAtShadowPriceFrom(SmmDCLPile [int] piles, float [string] ask, int [string] museumNeed, float [string] replacement) {
 	int [int] order;
 	foreach i in piles order[count(order)] = i;
@@ -1051,9 +1125,7 @@ SmmDCLPile [int] smmDCLPilesAtShadowPriceNow(SmmDCLPile [int] piles, float [stri
 	return smmDCLPilesAtShadowPriceFrom(piles, ask, need, repl);
 }
 
-// #392 2.4: vein values at P(e) (kSmmDCSVeinGems each), in vein order. The
-// Museum's missing copies count only after the piles above the effective turn
-// value, which will bring them first; -1 for a vein of unknown element.
+// Vein values at P(e) after worthwhile piles take Museum copies.
 float [int] smmDCLVeinValuesNow(string [int] veins, SmmDCLPile [int] piles, boolean cachedOnly) {
 	SmmDCLMapRow [string] rows = smmDCLMapRows();
 	string [int] elems;
@@ -1068,9 +1140,6 @@ float [int] smmDCLVeinValuesNow(string [int] veins, SmmDCLPile [int] piles, bool
 		need[e] = smmDCLMuseumNeedNow(e);
 		repl[e] = need[e] > 0 ? smmDCLGemReplacementNow(e, cachedOnly) : 0.0;
 	}
-	// under the split, O may fall below the turn value (a pile can beat the
-	// Dinsey ticket): every pile worth taking brings its copies first, so a
-	// vein never counts the same Museum copy as a pile (cautious for veins)
 	float floor = smmDCLSplitOn() ? smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue")) : smmDCEffectiveTurnValue();
 	boolean giant = false;
 	foreach i, p in piles {
@@ -1184,19 +1253,20 @@ int smmDCLMapTargetCount() {
 	return count(smmDCLExecutableVeins()) + count(smmDCLExecutableRooms()) + smmDCLPileTurnsNow();
 }
 
+float smmDCLRoomGemValueNow(string elem) {
+	if (!smmDCLSplitOn()) return smmDCLGemValue(elem);
+	float ask = smmDCLGemAskNow(elem, false);
+	int need = smmDCLMuseumNeedNow(elem);
+	float repl = need > 0 ? smmDCLGemReplacementNow(elem, false) : 0.0;
+	return smmDCSGemShadowPriceFrom(ask, need, repl);
+}
+
 float smmDCLValueOf(SmmDCLRoom room, float gemPriceOverride) {
 	string place = smmDCLPlaceKey(smmDCLPlace(room.name));
 	SmmDCLPlace [string] places = smmDCLPlaces();
 	float itemValue = places contains place ? smmDCLItemValue(smmDCItem(places[place].item)) : 0;
 	float pickaxe = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
-	float gemVal;
-	if (gemPriceOverride >= 0.0) gemVal = gemPriceOverride;
-	else if (smmDCLSplitOn()) {
-		float ask = smmDCLGemAskNow(room.element, false);
-		int need = smmDCLMuseumNeedNow(room.element);
-		float repl = need > 0 ? smmDCLGemReplacementNow(room.element, false) : 0.0;
-		gemVal = smmDCSGemShadowPriceFrom(ask, need, repl);
-	} else gemVal = smmDCLGemValue(room.element);
+	float gemVal = gemPriceOverride >= 0.0 ? gemPriceOverride : smmDCLRoomGemValueNow(room.element);
 	return smmDCLRoomValue(smmDCLRate(smmDCLDrops[place], smmDCLFights[place]), itemValue,
 		smmDCLGemMonsters(room.name), gemVal, pickaxe,
 		room.element != "physical" ? smmDSettingInt("crimboHealCost") : 0);
@@ -1250,10 +1320,7 @@ int smmDCGarboLeave() {
 		smmDSet(kSmmDCLLeaveKey, "");
 		return 0;
 	}
-	if (smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch()) {
-		smmDSet("_smm.crimbo.mapAttemptEpoch", smmDEpoch());
-		smmDCLRefreshMap(false);
-	}
+	smmDCLPreGarboMap("garbo");
 	smmDCLPool();
 	int stopFloor = smmDCLFloorIntNow();
 	SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
@@ -1354,6 +1421,8 @@ int smmDCLSpendDownBudget(int advNow, int stopAt, int capNow, int spentNow) {
 }
 
 boolean smmDCLSpendDownEligible() {
+	if (!smmDSwitchOn("crimboSpendDown")) return false; // kill switch, plan 1.7 (#391)
+	if (smmDCLMapDownNow()) return false; // plan 1.3: manual targets do not open a down map (#402)
 	string mode = (smmDTaskIndex contains "crimbo.labyrinth") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.labyrinth"]]) : "off";
 	string epoch = smmDEpoch();
 	boolean hasTargets = smmDCLMapTargetCount() > 0;
@@ -1617,7 +1686,15 @@ string smmDCDietValuationArgsFrom(boolean ad, boolean isF, boolean ct, int btv, 
 	return smmDCDietValuationArgsFrom(ad, isF, ct, btv, c, "", "", av, vo > 0.0 ? vo : 0.0, hpa, -1, 0.0, -1, -1, 0.0);
 }
 
+// Can the diet count on a vapor bought with rubies? Rubies still to be mined
+// reach it only through the deferred retry, so with crimboVaporDeferred off
+// (plan 1.7) only rubies already held count (pre-review).
+boolean smmDCLRubiesPathOpenFrom(boolean exchangeOk, int rubiesNeeded, boolean deferredOn, boolean vaporDone, boolean retryOpen) {
+	return exchangeOk && (rubiesNeeded <= 0 || deferredOn) && (!vaporDone || retryOpen);
+}
+
 string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int reservedOperating) {
+	if (!smmDSwitchOn("crimboGrid")) return ""; // kill switch, plan 1.7 (#391): single turn value
 	boolean isFinish = contains_text(part, "finish");
 	boolean cont = smmDSettingBool("crimboContinuesTomorrow");
 	if (isFinish) {
@@ -1648,7 +1725,7 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 		&& smmDGet("_smm.daily.failed.crimbo.vapor") != epoch
 		&& get_property("_chickenVaporUsed") != "true"
 		&& !smmDCVaporAttemptBlocked(smmDGet(kSmmDCVaporAttemptKey), epoch)
-		&& (!vaporDone || (smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen));
+		&& (!vaporDone || (smmDCVaporDeferredEpochNow() == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen));
 	if (vaporPreEligible) {
 		item vapor = smmDCItem("chicken vapor");
 		item ruby = smmDCItem("Hell ruby");
@@ -1660,9 +1737,11 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 			&& store != $coinmaster[none] && is_accessible(store) && smmDCShopSellsVapor()
 			&& smmDCVaporRubyRecipeOk(sell_cost(store, vapor), ruby);
 		float floorVal = smmDCLFloorNow();
-		boolean rubiesPathOpen = exchangeOk && (!vaporDone
-			|| (smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen));
 		int rubiesNeeded = smmDCAdditionalRubiesNeededNow(ruby);
+		// rubies still to be mined reach the vapor only through the deferred retry: with
+		// crimboVaporDeferred off (plan 1.7) only rubies already held count (pre-review)
+		boolean rubiesPathOpen = smmDCLRubiesPathOpenFrom(exchangeOk, rubiesNeeded, smmDSwitchOn("crimboVaporDeferred"), vaporDone,
+			smmDCVaporDeferredEpochNow() == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch && unboundedRetryOpen);
 		int rubyTurns = rubiesPathOpen
 			? smmDCLFirstReachableHotPileTurnsNeeded(smmDCLCachedPilesNow(), rubiesNeeded, floorVal, remCap, unboundedRetryOpen)
 			: -1;
@@ -1693,7 +1772,7 @@ string smmDCDietValuationArgs(string part, int availTurns, int hallowPerAdv, int
 		if (smmDCVaporCanStillAcquire(smmDSettingBool("crimboVapor"), vMode,
 				smmDGet("_smm.daily.failed.crimbo.vapor") == epoch, get_property("_chickenVaporUsed") == "true",
 				smmDGet(kSmmDCVaporAttemptKey), smmDGet(kSmmDCVaporKey),
-				smmDGet(kSmmDCVaporDeferredKey), smmDGet(kSmmDCVaporRetryDoneKey),
+				smmDCVaporDeferredEpochNow(), smmDGet(kSmmDCVaporRetryDoneKey),
 				epoch, ownedExec, execRubyTurns >= 0, mallHeadroom >= 0, unboundedRetryOpen)) {
 			float ownedOpp = ownedExec ? ownedCost : 0.0;
 			float mallOpp = mallHeadroom >= 0 ? vMallPrice.to_float() : 0.0;
@@ -1757,7 +1836,7 @@ string smmDCDietStoreArgsNow() {
 // before deciding whether to prompt (#370).
 boolean smmDCLWanted() {
 	if (!smmDTaskPending("crimbo.labyrinth") || smmDCLLocation() == $location[none]) return false;
-	if (smmDCLMapTargetCount() > 0) return true;
+	if (smmDCLMapTargetCount() > 0 || smmDCLMapDownNow()) return true;
 	return smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch();
 }
 
@@ -1824,11 +1903,8 @@ void smmDCAsk() {
 		smmDLog("ask.crimbo", "NOTE", "craft+read Grimoire of Gluttony (1,000 amethysts): " + (yes ? "yes" : "no"));
 	}
 	if (smmDCAskTrial()) {
-		if (smmDGet("_smm.crimbo.mapAttemptEpoch") != smmDEpoch()) {
-			smmDSet("_smm.crimbo.mapAttemptEpoch", smmDEpoch());
-			smmDCLRefreshMap(false);
-		}
-		if (smmDCLMapTargetCount() > 0) {
+		smmDCLPreGarboMap("ask.crimbo");
+		if (smmDCLMapTargetCount() > 0 || smmDCLMapDownNow()) { // map down on an event day: still ask (plan 1.3)
 			boolean fallback = smmDSettingBool("crimboTrialDefault");
 			boolean yes = smmConfirm("smmDaily: spend up to " + smmDCLCapNow() + " adventures in the Endless Hell Labyrinth today (gem piles first, then veins, then rooms while they beat Barf)? No answer in a minute is "
 				+ (fallback ? "yes" : "no") + ".", fallback);
@@ -2193,7 +2269,7 @@ int smmDCLDeferredVaporBootstrapBudgetNow(int budgetNow, int coords) {
 	if (vapor == $item[none] || ruby == $item[none]) return 0;
 	string mode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
 	boolean rolloverOk = smmDSecondsToRollover() >= smmDSettingInt("rolloverBufferMin") * 60;
-	boolean allowed = smmDCVaporDeferredRetryAllowed(smmDGet(kSmmDCVaporDeferredKey), smmDGet(kSmmDCVaporRetryDoneKey),
+	boolean allowed = smmDCVaporDeferredRetryAllowed(smmDCVaporDeferredEpochNow(), smmDGet(kSmmDCVaporRetryDoneKey),
 		smmDGet(kSmmDCVaporAttemptKey), epoch, smmDSettingBool("crimboVapor"), mode,
 		smmDGet("_smm.daily.failed.crimbo.vapor") == epoch, my_inebriety() <= inebriety_limit(),
 		current_round() == 0 && !handling_choice(), rolloverOk, get_property("_chickenVaporUsed") == "true",
@@ -2202,6 +2278,8 @@ int smmDCLDeferredVaporBootstrapBudgetNow(int budgetNow, int coords) {
 }
 
 string smmDCLReady() {
+	// plan 1.3: while the map is down, the labyrinth runs once to try it again
+	if (smmDCLMapHoldNow() && smmDGet(kSmmDCLMapLabRetryKey) != smmDEpoch()) return "";
 	int coords = smmDCLMapTargetCount();
 	int bud = smmDCLBudgetNow();
 	int eff = max(bud, smmDCLDeferredVaporBootstrapBudgetNow(bud, coords));
@@ -2210,6 +2288,8 @@ string smmDCLReady() {
 }
 
 boolean smmDCLDone() {
+	// plan 1.3: the map is still down after crimbo.labyrinth tried it again; garbo.final tries once more
+	if (smmDCLMapDownNow() && smmDGet(kSmmDCLMapLabRetryKey) == smmDEpoch()) return true;
 	// before garbo has run, a low adventure count is not "done": the diet and
 	// garbo come first and set the real leave
 	if (smmDGet(kSmmDCLStopKey) != "") return true;
@@ -2588,6 +2668,12 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	}
 	int before = my_turncount();
 	int meat = my_meat();
+	// Snapshot expected value and room gem price before combat so expectedEV and
+	// realizedValue share the same P(e) / legacy basis for the 20-fight drift breaker (#370, #395).
+	float healCost = room.element != "physical" ? smmDSettingInt("crimboHealCost").to_float() : 0.0;
+	float preRoomGemVal = smmDCLRoomGemValueNow(room.element);
+	float expectedTotal = smmDCLValueOf(room, preRoomGemVal);
+	float pickaxeTerm = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
 	SmmDCLTurn turn = smmDCLNewTurn("fight", room.pos, room.name, room.element);
 	string trailBefore = get_property("lastAdventureTrail");
 	string page = visit_url("crimbo26.php?action=adventure&pos=" + room.pos, false);
@@ -2605,17 +2691,14 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	turn.items = smmDCLAcquiredText(acquired);
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
-	// Record non-jackpot expected & realized value on the same gross (pre-heal)
-	// cost basis for the 20-fight drift breaker (#370).
-	float healCost = room.element != "physical" ? smmDSettingInt("crimboHealCost").to_float() : 0.0;
-	float expectedTotal = smmDCLValueOf(room);
-	float pickaxeTerm = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
 	turn.expectedEV = max(0.0, expectedTotal - pickaxeTerm + healCost);
 	float realized = max(0, turn.meat).to_float();
 	foreach itemName, qty in acquired {
 		if (itemName == "Crimbonium pickaxe") continue;
 		string gemElem = smmDCLGemNameToElement(itemName);
-		realized += qty * (gemElem != "" ? smmDCLGemValue(gemElem) : smmDCLItemValue(smmDCItem(itemName)));
+		float gemVal = gemElem == "" ? 0.0
+			: (gemElem == room.element ? preRoomGemVal : smmDCLRoomGemValueNow(gemElem));
+		realized += qty * (gemElem != "" ? gemVal : smmDCLItemValue(smmDCItem(itemName)));
 	}
 	turn.realizedValue = realized;
 	string trail = get_property("lastAdventureTrail");
@@ -2751,9 +2834,7 @@ void smmDCLMarkPotionTest(string elem, string verdict) {
 	smmDSet(kSmmDCLPotionTestKey, smmDEpoch() + "|" + out.to_string());
 }
 
-// Unknown positions of elem due for the test, biggest yield first: unknown on
-// 2 days (smm.crimbo.unknownSeen) or on 2 map revisions today, still an
-// unspent pile of that element on today's map.
+// Due unknown positions of elem (2 days or 2 map revisions), biggest yield first.
 string [int] smmDCLPotionDuePositions(string elem) {
 	string [int] out;
 	if (!smmDCLHasLiveMap()) return out;
@@ -2780,13 +2861,10 @@ string [int] smmDCLPotionDuePositions(string elem) {
 	return out;
 }
 
-// True when the live map still has an unspent pile of elem at pos.
 boolean smmDCLRowMatchesPile(SmmDCLMapRow [string] rows, string pos, string elem) {
 	return elem != "" && (rows contains pos) && !rows[pos].spent && rows[pos].poiKey == "trial" && smmDCLPileElement(rows[pos].poiTitle) == elem;
 }
 
-// Deferral reason to restore for a persistent short record, or "" when the
-// character's resistance or capability already satisfies its requirement.
 string smmDCLShortRestoreReasonFrom(string elem, string status, int haveNow, int capNow) {
 	int need = smmDCSSeenShortNeedFrom(status);
 	if (need <= 0 || elem == "" || haveNow >= need) return "";
@@ -2797,9 +2875,7 @@ string smmDCLShortRestoreReasonFrom(string elem, string status, int haveNow, int
 	return smmDCLFormatResDefer(elem, need, haveNow, capNow);
 }
 
-// Mark the element's remaining unknowns resistance_short (need = yield / 2,
-// at most 51) after a confirming test, and defer them for today. Validates
-// live rows first and discards stale entries.
+// Mark remaining unknowns short:<need> after a confirming test and defer them.
 void smmDCLApplyPotionConfirm(string elem, int bestHave) {
 	if (!smmDCLHasLiveMap()) return;
 	SmmDCLMapRow [string] rows = smmDCLMapRows();
@@ -2827,10 +2903,7 @@ void smmDCLApplyPotionConfirm(string elem, int bestHave) {
 }
 void smmDCLApplyPotionConfirm(string elem) { smmDCLApplyPotionConfirm(elem, 0); }
 
-// Positions a confirming test marked short stay deferred on later days until
-// the outfit's resistance can reach their need (smmDCLDeferredStillActive).
-// Stale coordinates whose live map row is gone, spent, or a different element
-// are discarded before applying deferrals.
+// Re-defer persistent confirmed-short positions until resistance meets need.
 void smmDCLDeferSeenShortNow() {
 	if (!smmDCLHasLiveMap()) return;
 	SmmDCLMapRow [string] rows = smmDCLMapRows();
@@ -2861,9 +2934,7 @@ void smmDCLDeferSeenShortNow() {
 
 void smmDCLJointOtherNow(string [int] liveVeins, int otherCap, float stopFloor, float [int] veinValsOut, float [int] roomValsOut, int [int] roomCapsOut);
 
-// Remaining ranked non-pile action values (veins and rooms >= floor, capped at
-// otherBudget), using joint Museum premium allocation so potion revisits never
-// displace higher-value actions selected by the split.
+// Remaining ranked non-pile action values (>= floor, capped at otherBudget).
 float [int] smmDCLRemainingOtherValuesNow(boolean bounded, int stopAt, float floor) {
 	int otherCap = smmDCLActiveOtherBudget(bounded, stopAt);
 	float [int] out;
@@ -2888,9 +2959,7 @@ float [int] smmDCLRemainingOtherValuesNow(boolean bounded, int stopAt, float flo
 	return out;
 }
 
-// The day's verdict from the revisits so far (this run's and an earlier
-// one's): confirmed applies the short marks, negative marks "neg" only at the
-// piles revisited at the target resistance and not collected.
+// Record potion test verdict (confirmed -> short marks; negative -> neg).
 string smmDCLPotionFinish(string task, string elem, string potionName, int revisits, int collected, int bestHave, string detail) {
 	string epoch = smmDEpoch();
 	string verdict = smmDCSPotionVerdictFrom(revisits, collected, bestHave);
@@ -2907,9 +2976,7 @@ string smmDCLPotionFinish(string task, string elem, string potionName, int revis
 	return verdict;
 }
 
-// One test per element a day: a +9 potion (bought within crimboResistBoostCap
-// when none is owned), then up to 3 due piles revisited with have logged.
-// False when the run must stop (a fight or choice left open, Beaten Up, HP).
+// One +9 potion test per element/day; up to 3 due piles revisited.
 boolean smmDCLPotionTests(string task, boolean bounded, int stopAt, int hpFloor) {
 	string epoch = smmDEpoch();
 	foreach elem in $strings[hot, cold, stench, spooky, sleaze] {
@@ -3425,8 +3492,7 @@ boolean smmDCLDeferredVaporExhaustionAllowed(boolean vaporRetried, boolean bound
 // Deferred vapor retry on normal target-exhaustion exits at fallback turn value.
 boolean smmDCLTryDeferredVaporOnExhaustion(string epoch, boolean bounded, boolean vaporRetried) {
 	if (!smmDCLDeferredVaporExhaustionAllowed(vaporRetried, bounded, smmDCLDeferredVaporUsableTurnsNow())
-			|| smmDGet(kSmmDCVaporDeferredKey) != epoch || smmDGet(kSmmDCVaporRetryDoneKey) == epoch
-			|| get_property("_chickenVaporUsed") == "true") return false;
+			|| !smmDCVaporDeferredPendingNow(epoch)) return false;
 	float fallback5 = smmDCLVaporNext5Now(smmDCLDeferredVaporFallbackValue(smmDCEffectiveTurnValue().to_float()));
 	if (fallback5 <= 0.0) return false;
 	return smmDCVaporRetryDeferred(fallback5);
@@ -3489,8 +3555,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (preAttemptBudget <= 0) {
 			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
 			if (!vaporRetried && !bounded && usableLabTurns > 0
-					&& smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch
-					&& get_property("_chickenVaporUsed") != "true") {
+					&& smmDCVaporDeferredPendingNow(epoch)) {
 				vaporRetried = true;
 				int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
 				float next5Val = smmDCLDeferredVaporValueNow(piles, i, smmDCLExecutableVeins(), 0,
@@ -3618,8 +3683,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
 			int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
 			if (!vaporRetried && !bounded && usableLabTurns > 0 && otherCapRem > 0
-					&& smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch
-					&& get_property("_chickenVaporUsed") != "true") {
+					&& smmDCVaporDeferredPendingNow(epoch)) {
 				vaporRetried = true;
 				SmmDCLPile [int] noPiles;
 				float next5Val = smmDCLDeferredVaporValueNow(noPiles, 0, veins, i,
@@ -3647,8 +3711,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
 			int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
 			if (vaporRetried || bounded || usableLabTurns <= 0 || otherCapRem <= 0
-					|| smmDGet(kSmmDCVaporDeferredKey) != epoch || smmDGet(kSmmDCVaporRetryDoneKey) == epoch
-					|| get_property("_chickenVaporUsed") == "true") break;
+					|| !smmDCVaporDeferredPendingNow(epoch)) break;
 			smmDRequireEpoch(epoch);
 			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 				smmDCLStop("within rollover buffer", false);
@@ -3699,7 +3762,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	}
 	if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }
 	// Zero-budget bootstrap where deferred vapor proved unprofitable: mark attempted so smmDCLDone terminates.
-	if (!bounded && smmDCLBudgetNow() <= 0 && smmDGet(kSmmDCVaporDeferredKey) == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch)
+	if (!bounded && smmDCLBudgetNow() <= 0 && smmDCVaporDeferredEpochNow() == epoch && smmDGet(kSmmDCVaporRetryDoneKey) != epoch)
 		smmDSet(kSmmDCVaporRetryDoneKey, epoch);
 	smmDLog(task, "NOTE", "labyrinth turns today: " + smmDCLSpent());
 	} finally {
@@ -3721,6 +3784,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 }
 
 void smmDCLabyrinth() {
+	if (smmDCLMapDownNow() && !smmDCLMapRetryOnce("crimbo.labyrinth", kSmmDCLMapLabRetryKey)) return; // plan 1.3
 	smmDCLRunCore("crimbo.labyrinth", false, 0);
 }
 

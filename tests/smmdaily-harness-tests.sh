@@ -209,6 +209,9 @@ emit_cmd() {
 			fi
 			printf 'SMM_REPLAY_DONE\n'
 			;;
+		'smmDailyChoiceCleanupAbortTest')
+			printf 'CHOICE_CLEANUP_ACTIVE_DURING [20261221:0:0]\nchoice-cleanup fixture: leaving the choice aborted\nCHOICE_CLEANUP_RUNEND\nCHOICE_CLEANUP_ACTIVE []\nCHOICE_CLEANUP_EPOCH []\n'
+			;;
 		'smmDailyAbortResumeTest 1')
 			printf 'ABORT_RESUME_FIXTURE_ABORT\nABORT_RESUME_1 order=[first lab abort] tries=1 failed=false halt=[]\n'
 			;;
@@ -228,8 +231,9 @@ emit_cmd() {
 			printf 'ABORT_RESUME_13 order=[first lab lab grind after] tries=2 failed=true halt=[]\n'
 			;;
 		'smmdaily decisions')
-			printf 'smmDaily decisions\nprices: Pricegun context cacheonly\nTask order (plan 1.4)\nDiet commands\nCrimbo settings\n'
-			;;		'smmDailyDecisionsReadOnlyTest')
+			printf 'smmDaily decisions\nprices: Pricegun context cacheonly\nTask order (plan 1.4)\nDiet commands\nKill switches (plan 1.7): on only when smm.daily.<name> is exactly true\ncrimboGrid: on (default)\ncrimboTurnSplit: off (default)\nOther Crimbo settings\n'
+			;;
+		'smmDailyDecisionsReadOnlyTest')
 			mkdir -p data && : > data/zz_decisions_ro_marker.txt
 			printf 'PASS smmDailyDecisionsReadOnlyTest: 1 checks\n'
 			;;

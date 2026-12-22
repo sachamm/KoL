@@ -502,13 +502,20 @@ void testPriceAuditCoverage() {
  quotes["drum machine"] = 0;
  audit = smmDAuditPrices(purchases, quotes);
  check(audit.unknownItems == 1 && audit.uncheckedItems == 0 && audit.quotedMeat == 110, "unknown averages are not silently counted as verified prices");
- check(smmDPriceAuditProblem(audit).contains_text("incomplete"), "unknown prices cannot yield a verified close");
+ check(smmDPriceAuditProblem(audit) == "" && smmDPriceAuditWarning(audit).contains_text("incomplete"),
+  "unknown prices with no quoted request over the cap: a warning that names the gap, not a stop (plan 1.6)");
+ quotes["seal tooth"] = 60;
+ audit = smmDAuditPrices(purchases, quotes);
+ check(smmDPriceAuditProblem(audit).contains_text("incomplete") && smmDPriceAuditProblem(audit).contains_text("over the price cap"),
+  "unknown prices beside a quoted request over the cap still keep the day open");
+ quotes["seal tooth"] = 100;
  remove quotes["drum machine"];
  audit = smmDAuditPrices(purchases, quotes);
  check(audit.unknownItems == 0 && audit.uncheckedItems == 1, "quota-limited items remain explicitly unchecked");
  clear(quotes);
  audit = smmDAuditPrices(purchases, quotes);
- check(audit.uncheckedItems == 2 && smmDPriceAuditProblem(audit) != "", "zero quote coverage does not claim success");
+ check(audit.uncheckedItems == 2 && smmDPriceAuditProblem(audit) == "" && smmDPriceAuditWarning(audit).contains_text("2 unchecked items"),
+  "zero quote coverage does not claim success: it is reported as an incomplete audit (a warning)");
  audit = smmDAuditPrices(smmDParsePurchases("buy 1 oversized sparkler for 900 each from Clan Underground Fireworks Shop\n"), quotes);
  check(audit.items == 0 && smmDPriceAuditProblem(audit) == "", "no mall requests require no mall price quotes");
  string garboLog = "buy 1 drum machine for 1000 each from shop #3 on 20261126\n"
