@@ -223,20 +223,15 @@ test('confirmed_dead: unknown on 3 days at have >= 51, positives and map changes
     assert.equal(r.confirmedDead([v('b', 30)], [...pos('a'), ...neg('c')]).get('1,1'), 'negative potion test', 'a positive test before the unknown visits does not');
 });
 
-test('the CLI prints the join and the optimum', () => {
-    const lines = [];
-    const write = process.stdout.write;
-    process.stdout.write = s => { lines.push(String(s)); return true; };
-    try {
-        assert.equal(r.main(['join', '--turns', path.join(DIR, 'smm-replay-turns.txt'), '--map', path.join(DIR, 'smm-replay-map.txt')]), 0);
-        assert.equal(r.main(['optimum', '--turns', path.join(DIR, 'smm-replay-turns.txt'), '--prices', path.join(DIR, 'golden.txt'), '--day', '20261220', '--floor', '5175']), 0);
-    } finally { process.stdout.write = write; }
+test('the CLI prints the join and the optimum', () => withCli((_tmp, lines) => {
+    assert.equal(r.main(['join', '--turns', path.join(DIR, 'smm-replay-turns.txt'), '--map', path.join(DIR, 'smm-replay-map.txt')]), 0);
+    assert.equal(r.main(['optimum', '--turns', path.join(DIR, 'smm-replay-turns.txt'), '--prices', path.join(DIR, 'golden.txt'), '--day', '20261220', '--floor', '5175']), 0);
     const out = lines.join('');
-    assert.match(out, /^day\tturns\tpiles\tpileGems/m, 'the join header');
-    assert.match(out, /^20261220\t447\t284\t17022\t15329\t1\.11\tno\t127\t/m, 'the join row');
-    assert.match(out, /^day\tturns\trealised\toptimum\tratio\tpass/m, 'the optimum header');
-    assert.match(out, /^20261220\t447\t\d+\t\d+\t0\.\d+\t(true|false)\t\d+\t\d+$/m, 'the optimum row');
-});
+    assert.match(out, /^day\tturns\tpiles\tpileGems/m);
+    assert.match(out, /^20261220\t447\t284\t17022\t15329\t1\.11\tno\t127\t/m);
+    assert.match(out, /^day\tturns\trealised\toptimum\tratio\tpass/m);
+    assert.match(out, /^20261220\t447\t\d+\t\d+\t0\.\d+\t(true|false)\t\d+\t\d+$/m);
+}));
 
 test('the CLI reads named telemetry columns and refuses missing prices', () => withCli((tmp, lines) => {
     const tf = path.join(tmp, 'turns.txt');
@@ -421,9 +416,7 @@ test('pre-review 2: chronological rows, the exact 90% line, --museum, duplicate 
     });
 });
 
-test('agent review 2: confirmedDead uses turnsPlayed chrono order; missed Giant Vein uses poiType or requires map', () => {
-    // Parsed rows sorted lexically: turn 100 (resistance_short) appears before turn 99 (unknown).
-    // Chronologically 99 precedes 100, so 100 resets evidence and 2 later unknown days do not reach 3.
+test('agent review 2: confirmedDead chrono order; missed Giant Vein poiType or map', () => {
     const mkLine = (day, turn, elemRes, outcome) =>
         `${day}:1:1|${turn}|1,1\tskip\t1,1\t\thot` + '\t'.repeat(10) + `${elemRes}` + '\t'.repeat(4) + outcome;
     const lexReset = r.parseTurns([
@@ -432,10 +425,8 @@ test('agent review 2: confirmedDead uses turnsPlayed chrono order; missed Giant 
         mkLine('20261219', 10, 55, 'unknown'),
         mkLine('20261220', 10, 55, 'unknown'),
     ].join('\n'), ['outcome']);
-    assert.equal(r.confirmedDead(lexReset).size, 0, 'turn 100 resistance_short resets earlier turn 99 unknown');
+    assert.equal(r.confirmedDead(lexReset).size, 0);
 
-    // Reversed outcomes (still lexically 100 before 99): 99 resistance_short precedes 100 unknown,
-    // so 18, 19 and 20 Dec give 3 distinct unknown days at have >= 51 -> confirmed_dead.
     const lexDead = r.parseTurns([
         mkLine('20261218', 100, 55, 'unknown'),
         mkLine('20261218', 99, 55, 'resistance_short'),
@@ -444,21 +435,16 @@ test('agent review 2: confirmedDead uses turnsPlayed chrono order; missed Giant 
     ].join('\n'), ['outcome']);
     assert.equal(r.confirmedDead(lexDead).get('1,1'), 'unknown on 3 days at have >= 51');
 
-    // Missed Giant Vein at 465,-630 without --map: poiType identifies it as 700 gems (fails Acceptance 4);
-    // without either --map or poiType, the ambiguity is rejected instead of valuing it at 90 gems.
     const taken = row('20261220', 'pile', '550,-643', 'hot', 'Hell ruby:86');
     const gvWithPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short', poiType: 'gembonanza' });
     const oPoi = r.optimumFor([taken, gvWithPoi], { hot: 1000 }, { floor: 0 });
-    assert.equal(oPoi.realised, 86000);
-    assert.equal(oPoi.optimum, 700000);
-    assert.equal(oPoi.pass, false, 'poiType=gembonanza values missed Giant Vein at 700 gems without --map');
+    assert.deepEqual([oPoi.realised, oPoi.optimum, oPoi.pass], [86000, 700000, false]);
 
     const gvNoPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short' });
     const oAmb = r.optimumFor([taken, gvNoPoi], { hot: 1000 }, { floor: 0 });
-    assert.equal(oAmb.pass, null, 'missing map and poiType must not silently pass as a 90-gem pile');
+    assert.equal(oAmb.pass, null);
     assert.match(oAmb.error, /cannot tell pile from Giant Vein without --map or poiType at 465,-630/);
 
-    // Conflicting poiType and map is also rejected as ambiguous.
     const conflict = r.optimumFor([taken, { ...gvNoPoi, poiType: 'trial' }], { hot: 1000 }, { floor: 0, map });
     assert.equal(conflict.pass, null);
     assert.match(conflict.error, /465,-630/);
@@ -488,13 +474,11 @@ test('pre-review 3: vein POI conflicts, mixed-player confirmedDead, duplicate co
     assert.equal(revConflict.pass, null);
     assert.match(revConflict.error, /465,-630/);
 
-    // confirmedDead rejects mixed players in visits or tests
     const p1 = { day: '20261218', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, player: '1' };
     const p2 = { day: '20261219', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, player: '2' };
     assert.throws(() => r.confirmedDead([p1, p2]), /several players/);
     assert.throws(() => r.confirmedDead([p1], [{ day: '20261219', element: 'hot', have: 60, player: '2', revisits: [{ pos: '1,1', collected: false }] }]), /several players/);
 
-    // Duplicate collections at distinct turn counters are rejected
     const dup = r.optimumFor([
         { ...row('d', 'pile', '1,-1', 'hot', 'Hell ruby:50'), turnsPlayed: 1 },
         { ...row('d', 'pile', '1,-1', 'hot', 'Hell ruby:50'), turnsPlayed: 2 },
@@ -502,35 +486,29 @@ test('pre-review 3: vein POI conflicts, mixed-player confirmedDead, duplicate co
     assert.equal(dup.pass, null);
     assert.match(dup.error, /duplicate collection at 1,-1/);
 
-    // Historical pile/skip rows without explicit outcome reset/count via outcomeOf
     const hist = r.parseTurns([
         '20261218:1:1|1|1,1\tskip\t1,1\t\thot' + '\t'.repeat(10) + '55',
         '20261219:1:1|1|1,1\tskip\t1,1\t\thot' + '\t'.repeat(10) + '55',
         '20261220:1:1|1|1,1\tpile\t1,1\t\thot\t\tHell ruby:50',
         '20261221:1:1|1|1,1\tskip\t1,1\t\thot' + '\t'.repeat(10) + '55',
     ].join('\n'));
-    assert.equal(r.confirmedDead(hist).size, 0, 'historical collection resets dead-pile evidence');
+    assert.equal(r.confirmedDead(hist).size, 0);
     assert.equal(r.confirmedDead(hist.filter(x => x.kind === 'skip')).get('1,1'), 'unknown on 3 days at have >= 51');
 
-    // Whitespace after commas in mixed drops is trimmed
     assert.deepEqual(r.parseItems('Hell ruby:1, Hell diamond:3'), { 'Hell ruby': 1, 'Hell diamond': 3 });
     assert.equal(r.optimumFor([row('d', 'vein', '1,1', '', 'Hell ruby:1, Hell diamond:3')], { hot: 1000, physical: 2000 }, { floor: 0 }).realised, 7000);
 });
 
-test('pre-review 4: unmapped telemetry, empty-element missed pile, same-day test turn order, join validation, stray args', () => {
-    // Empty element on a known missed Giant Vein recovers element from map, or fails unjudged without one
+test('pre-review 4: unmapped telemetry, empty-element pile, test turn order, join validation, stray args', () => {
     const taken = row('20261220', 'pile', '550,-643', 'hot', 'Hell ruby:86');
     const emptyElGv = row('20261220', 'skip', '465,-630', '', '', { outcome: 'resistance_short', poiType: 'gembonanza' });
     assert.equal(r.rowClass(emptyElGv, map), 'skip');
     const rec = r.optimumFor([taken, emptyElGv], { hot: 1000 }, { floor: 0, map });
-    assert.equal(rec.optimum, 700000);
-    assert.equal(rec.pass, false);
+    assert.deepEqual([rec.optimum, rec.pass], [700000, false]);
     const noEl = r.optimumFor([taken, emptyElGv], { hot: 1000 }, { floor: 0 });
     assert.equal(noEl.pass, null);
     assert.match(noEl.error, /no element for missed pile at 465,-630/);
 
-    // Same-day potion test ordering by turn counter: neg@10, short@11, unknown@12 must not mark dead;
-    // pos@10 then unknown@12 followed by 2 more days must reach confirmed_dead.
     const sameNeg = [
         { day: '20261220', pos: '1,1', element: 'hot', outcome: 'resistance_short', have: 55, turnsPlayed: 11 },
         { day: '20261220', pos: '1,1', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 12 },
@@ -543,7 +521,6 @@ test('pre-review 4: unmapped telemetry, empty-element missed pile, same-day test
     ];
     assert.equal(r.confirmedDead(samePos, [{ day: '20261220', turn: 10, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: true }] }]).get('1,1'), 'unknown on 3 days at have >= 51');
 
-    // joinDays rejects duplicate collections and POI conflicts
     assert.throws(() => r.joinDays([
         { ...row('20261220', 'pile', '1,-1', 'hot', 'Hell ruby:50'), turnsPlayed: 1 },
         { ...row('20261220', 'pile', '1,-1', 'hot', 'Hell ruby:50'), turnsPlayed: 2 },
@@ -614,13 +591,38 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     assert.equal(os.optimum, 90000);
     assert.equal(os.pass, false);
 
-    // Unmatched --day or --player returns exit 2
     withCli((tmp, lines) => {
         const tf = path.join(tmp, 't.txt');
         fs.writeFileSync(tf, '20261220:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
-        assert.equal(r.main(['join', '--turns', tf, '--day', '20261299']), 2);
-        assert.equal(r.main(['join', '--turns', tf, '--player', '999']), 2);
-        assert.match(lines.join(''), /ERR no turns for day 20261299/);
-        assert.match(lines.join(''), /ERR no turns for player 999/);
+        const empty = path.join(tmp, 'empty.txt');
+        fs.writeFileSync(empty, '\n');
+        const bad = path.join(tmp, 'bad.txt');
+        fs.writeFileSync(bad, 'not a turns line\n');
+        assert.deepEqual([
+            r.main(['join', '--turns', tf, '--day', '20261299']),
+            r.main(['join', '--turns', tf, '--player', '999']),
+            r.main(['join', '--turns', empty]),
+            r.main(['join', '--turns', bad]),
+        ], [2, 2, 2, 2]);
+        const msg = lines.join('');
+        assert.match(msg, /ERR no turns for day 20261299/);
+        assert.match(msg, /ERR no turns for player 999/);
+        assert.match(msg, /ERR turns file has no rows/);
+        assert.match(msg, /ERR malformed turns line/);
     });
+
+    // Same-turn negative potion test tie: conservative unless seq-ordered or explicitly retested
+    const vSame = { day: '20261220', pos: '2,2', element: 'hot', outcome: 'unknown', have: 55, turnsPlayed: 10 };
+    const negSame = { day: '20261220', turn: 10, element: 'hot', have: 60, revisits: [{ pos: '9,9', collected: false }] };
+    assert.equal(r.confirmedDead([vSame], [negSame]).size, 0);
+    assert.equal(r.confirmedDead([vSame], [{ ...negSame, revisits: [{ pos: '2,2', collected: false }] }]).get('2,2'), 'negative potion test');
+    assert.equal(r.confirmedDead([{ ...vSame, seq: 1 }], [{ ...negSame, seq: 2 }]).get('2,2'), 'negative potion test');
+    assert.equal(r.confirmedDead([{ ...vSame, seq: 3 }], [{ ...negSame, seq: 2 }]).size, 0);
+
+    // Malformed gem entry rejected; symmetric vein-vs-pile POI conflict rejected
+    assert.throws(() => r.parseItems('Hell diamond'), /malformed item entry/);
+    assert.throws(() => r.parseTurns('20261220:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell diamond\n'), /malformed item entry/);
+    const veinOnPile = row('20261220', 'vein', '498,377', '', 'Hell emerald:4');
+    assert.equal(r.optimumFor([veinOnPile], { stench: 1000 }, { floor: 0, map }).pass, null);
+    assert.throws(() => r.joinDays([veinOnPile], map), /conflicting POI metadata/);
 });

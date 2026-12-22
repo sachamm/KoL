@@ -40,11 +40,15 @@ function parseItems(text) {
     const out = {};
     for (const raw of String(text || '').split(',')) {
         const part = raw.trim();
+        if (!part) continue;
         const i = part.lastIndexOf(':');
-        if (i <= 0) continue;
-        const name = part.slice(0, i).trim();
-        const qty = Number(part.slice(i + 1).trim());
-        if (name && Number.isFinite(qty)) out[name] = (out[name] || 0) + qty;
+        const name = i > 0 ? part.slice(0, i).trim() : '';
+        const qtyStr = i > 0 ? part.slice(i + 1).trim() : '';
+        const qty = /^\d+$/.test(qtyStr) ? Number(qtyStr) : NaN;
+        if (!name || !Number.isFinite(qty) || qty <= 0) {
+            throw new Error('malformed item entry ' + JSON.stringify(part));
+        }
+        out[name] = (out[name] || 0) + qty;
     }
     return out;
 }
@@ -68,7 +72,7 @@ function parseTurns(text, extraNames = []) {
         const f = line.split('\t');
         const key = f[0];
         const parts = key.split('|');
-        if (parts.length < 3) continue;
+        if (parts.length < 3 || !/^\d+$/.test(parts[1])) throw new Error('malformed turns line: ' + JSON.stringify(line.slice(0, 60)));
         // epoch = date:ascensions:player id
         if (seen.has(key)) throw new Error('duplicate turns key ' + key);
         seen.add(key);
@@ -171,6 +175,7 @@ function poiConflict(row, map) {
     const fromMap = mapRow ? parsePoiType(mapRow.poiKey) : '';
     if (fromRow && fromMap && fromRow !== fromMap) return true;
     if ((row.kind === 'pile' || (row.kind === 'skip' && PILE_OUTCOMES.has(row.outcome))) && (fromRow === 'vein' || fromMap === 'vein')) return true;
+    if (row.kind === 'vein' && (fromRow === 'pile' || fromRow === 'giant' || fromMap === 'pile' || fromMap === 'giant')) return true;
     return false;
 }
 
@@ -509,10 +514,13 @@ function visitAfterTest(v, t) {
     const tv = turnOrderOf(v); const tt = turnOrderOf(t);
     return tv !== null && tt !== null && tv > tt;
 }
-function visitAtOrBeforeTest(v, t) {
+function visitCoveredByNegTest(v, t) {
     if (v.day !== t.day) return v.day < t.day;
     const tv = turnOrderOf(v); const tt = turnOrderOf(t);
-    return tv === null || tt === null || tv <= tt;
+    if (tv === null || tt === null) return true; // date-only fallback
+    if (tv !== tt) return tv < tt;
+    if (Number.isFinite(v.seq) && Number.isFinite(t.seq)) return v.seq <= t.seq;
+    return (t.revisits || []).some(r => r.pos === v.pos);
 }
 function testAfterOrAtVisit(t, v) {
     if (t.day !== v.day) return t.day > v.day;
@@ -552,7 +560,7 @@ function confirmedDead(visits, tests = [], changed = []) {
         const lastPositive = posTests[posTests.length - 1];
         if (lastPositive !== undefined) open = open.filter(v => visitAfterTest(v, lastPositive));
         if (open.length === 0) continue;
-        if ((negatives.get(elem) || []).some(t => open.some(v => visitAtOrBeforeTest(v, t)))) {
+        if ((negatives.get(elem) || []).some(t => open.some(v => visitCoveredByNegTest(v, t)))) {
             dead.set(pos, 'negative potion test');
             continue;
         }
@@ -619,6 +627,7 @@ function main(argv) {
     let rows;
     try { rows = parseTurns(fs.readFileSync(a.turns, 'utf8'), fields); }
     catch (e) { process.stderr.write(e.message + '\n'); return 2; }
+    if (rows.length === 0) { process.stderr.write('turns file has no rows\n'); return 2; }
     if (a.player !== undefined) {
         if (typeof a.player !== 'string') { process.stderr.write('--player needs a player id\n'); return 2; }
         rows = rows.filter(r => r.player === a.player);
