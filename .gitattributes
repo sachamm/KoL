@@ -2,3 +2,4 @@
 # byte for byte: keep them LF on every machine.
 *.sh text eol=lf
 data/*.txt text eol=lf
+tests/fixtures/crimbo-replay/*.txt text eol=lf

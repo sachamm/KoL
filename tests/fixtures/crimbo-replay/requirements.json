@@ -1,0 +1,12 @@
+{
+ "note": "Plan 5.2 'yield = 2 x requirement': the seven stench piles whose page named a requirement (journal of 18-21 Dec, resistance_short fingerprints: text \"(requires 51 stench resistance)\", have 48). distance is the journal's whole-number distance.",
+ "observations": [
+  {"pos": "498,377", "element": "stench", "need": 51, "have": 48, "distance": 624},
+  {"pos": "276,555", "element": "stench", "need": 51, "have": 48, "distance": 619},
+  {"pos": "476,381", "element": "stench", "need": 51, "have": 48, "distance": 609},
+  {"pos": "254,552", "element": "stench", "need": 51, "have": 48, "distance": 607},
+  {"pos": "243,546", "element": "stench", "need": 51, "have": 48, "distance": 597},
+  {"pos": "236,540", "element": "stench", "need": 51, "have": 48, "distance": 589},
+  {"pos": "223,538", "element": "stench", "need": 51, "have": 48, "distance": 582}
+ ]
+}

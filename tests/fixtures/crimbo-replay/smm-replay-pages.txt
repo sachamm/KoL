@@ -1,0 +1,3 @@
+collected	true	1652	 1=Pick them Up (1) 2=Leave	60	<b>A Pile of Sleaze Gems</b><center>You acquire Hell amethyst (90)</center>
+resistance_short	false	0		48	<b>A Pile of Stench Gems</b><p>You.re going to need some stench protection to pick them up. (requires 51 stench resistance)</p>
+unknown	false	0		60	<b>The Endless Hell Labyrinth</b>

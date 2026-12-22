@@ -25,6 +25,11 @@ mkdir -p "$MOCK_REPO/tests" "$MOCK_REPO/.github/workflows" "$MOCK_RT/ext" "$FAKE
 cp "$REPO/tests/smmdaily-tests.sh" "$MOCK_REPO/tests/smmdaily-tests.sh"
 cp -R "$REPO/ccs" "$REPO/data" "$REPO/scripts" "$MOCK_REPO/"
 cp -R "$REPO/tests/ash" "$MOCK_REPO/tests/"
+# The Crimbo replay (#393): its fixtures, golden and Node tests run for real.
+mkdir -p "$MOCK_REPO/tests/fixtures" "$MOCK_REPO/tools"
+cp -R "$REPO/tests/fixtures/crimbo-replay" "$MOCK_REPO/tests/fixtures/"
+cp "$REPO/tests/crimbo-replay-tests.cjs" "$MOCK_REPO/tests/"
+cp "$REPO/tools/crimbo-replay.cjs" "$MOCK_REPO/tools/"
 
 # Create a stub JAR and compute its real sha256 so the harness checksum check runs verbatim.
 printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29462.jar"
@@ -195,6 +200,15 @@ emit_cmd() {
 		'smmDailyHaltAbortTest')
 			printf 'halt-abort fixture\nHALT_ABORT_KIND HALT\nHALT_ABORT_SETTING []\n'
 			;;
+		'smmCrimboReplayTest')
+			# KoLmafia prints the golden lines back with "|" for tabs
+			if [ "$mode" = "partial_replay" ]; then
+				grep -v '^#' "$FAKE_REPLAY_GOLDEN" | grep -v '^pile	9,-53	' | tr '\t' '|' | sed 's/^/REPLAY|/'
+			else
+				grep -v '^#' "$FAKE_REPLAY_GOLDEN" | tr '\t' '|' | sed 's/^/REPLAY|/'
+			fi
+			printf 'SMM_REPLAY_DONE\n'
+			;;
 		'smmRedirectMoodTest normal')
 			printf 'PASS smmRedirectMoodTest: 6 checks\n'
 			;;
@@ -231,7 +245,7 @@ EOF
 chmod +x "$FAKE_BIN/java"
 
 run_harness() {
-	PATH="$FAKE_BIN:$PATH" SMM_TEST_RUNTIME="$MOCK_RT" bash "$MOCK_REPO/tests/smmdaily-tests.sh" 2>&1
+	PATH="$FAKE_BIN:$PATH" SMM_TEST_RUNTIME="$MOCK_RT" FAKE_REPLAY_GOLDEN="$MOCK_REPO/tests/fixtures/crimbo-replay/golden.txt" bash "$MOCK_REPO/tests/smmdaily-tests.sh" 2>&1
 }
 
 # 1. Invalid SMM_TEST_JOBS values rejected with exit 2
@@ -356,6 +370,15 @@ if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$leftovers" -eq 0 ] \
 	&& [ "$(grep -c '^ok: ' "$TMP/conc2.out")" -ge 127 ]; then
 	pass "concurrent invocations sharing a populated SMM_TEST_RUNTIME both pass cleanly"
 else fail "concurrent invocations failed (rc1=$rc1 rc2=$rc2 leftovers=$leftovers)"; fi
+
+# 12. Partial replay output fails and refuses SMM_REPLAY_UPDATE=1 overwrite
+golden_before="$(cat "$MOCK_REPO/tests/fixtures/crimbo-replay/golden.txt")"
+out="$(FAKE_JAVA_MODE=partial_replay SMM_REPLAY_UPDATE=1 SMM_TEST_JOBS=4 run_harness)"
+rc=$?
+golden_after="$(cat "$MOCK_REPO/tests/fixtures/crimbo-replay/golden.txt")"
+if [ "$rc" -ne 0 ] && grep -q 'pile-count(411!=412)' <<<"$out" && [ "$golden_before" = "$golden_after" ]; then
+	pass "partial Crimbo replay output fails without overwriting golden.txt"
+else fail "partial Crimbo replay guard failed (rc=$rc)"; fi
 
 echo
 if [ "$failures" -eq 0 ]; then echo "PASS smmdaily-harness-tests"; else echo "FAILED smmdaily-harness-tests: $failures"; exit 1; fi
