@@ -139,7 +139,7 @@ test('the CLI exits 1 on findings, 0 when clean, 2 on usage', () => {
         assert.match(text, /ok: the reruns spent, listed and crafted nothing/);
         assert.match(text, /20261222:1:1\tcrimbo\.store\trun 5\tlist\t\d+\tlisted 1 x at 1/);
         assert.match(text, /ERR line 1 is not a journal line/);
-        assert.match(text, /ERR no journal lines in/);
+        assert.match(text, /ERR journal 1 has no journal lines/);
         assert.match(text, /ERR usage:/);
     } finally {
         process.stdout.write = write;
@@ -193,4 +193,25 @@ test('review 2: an unrelated craft exempts only the store; conflicting journals 
     assert.throws(() => c.mergeJournals([a, b]), /conflicting journal lines for 20261222:1:1\|2/);
     assert.throws(() => c.mergeJournals([b, a]), /conflicting journal lines/);
     assert.equal(c.mergeJournals([a, a]).length, 2, 'identical copies merge');
+});
+
+test('agent review: only the shop makes store stock; a NOTE without text and an empty file are errors', () => {
+    const base = day();
+    seq = base.length;
+    const lines = c.parseJournal([
+        ...base,
+        line('crimbo.store', 'BEGIN', 1400, 5010000, 'on'),
+        line('crimbo.store', 'END', 1400, 5010000),
+        line('diet', 'NOTE', 1400, 5010000, 'made 1 fortune cookie'),
+        line('crimbo.store', 'BEGIN', 1400, 5010000, 'on'),
+        line('crimbo.store', 'NOTE', 1400, 5010000, 'listed 1 Hell ruby at 1150'),
+        line('crimbo.store', 'END', 1400, 5009900),
+    ].join('\n'));
+    assert.deepEqual(c.rerunFindings(lines).filter(f => f.task === 'crimbo.store').map(f => [f.run, f.kind]), [[5, 'list'], [5, 'spend']]);
+
+    seq = 0;
+    assert.throws(() => c.parseJournal(line('crimbo.store', 'NOTE', 1, 1, '')), /not a journal line/);
+    seq = 0;
+    const good = [line('crimbo.store', 'BEGIN', 1, 1, 'on'), line('crimbo.store', 'END', 1, 1)].join('\n');
+    assert.throws(() => c.mergeJournals([good, '\n']), /journal 2 has no journal lines/);
 });

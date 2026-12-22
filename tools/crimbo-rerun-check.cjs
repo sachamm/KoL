@@ -45,7 +45,9 @@ function parseJournal(text) {
         n += 1;
         if (!raw.trim()) continue;
         const f = raw.split('\t');
-        if (f.length < 9 || !/^\d+$/.test(f[0]) || ![f[5], f[6], f[7], f[8]].every(v => INT.test(v)) || !f[1] || !f[3] || !f[4]) {
+        const bad = f.length < 9 || !/^\d+$/.test(f[0]) || ![f[5], f[6], f[7], f[8]].every(v => INT.test(v)) || !f[1] || !f[3] || !f[4]
+            || (f[4] === 'NOTE' && !f.slice(9).join('\t').trim()); // a NOTE without its text has lost its evidence
+        if (bad) {
             throw new Error('line ' + n + ' is not a journal line: ' + JSON.stringify(raw.slice(0, 80)));
         }
         lines.push({
@@ -62,14 +64,16 @@ function parseJournal(text) {
 // neither may silently erase the other's evidence.
 function mergeJournals(texts) {
     const bySeq = new Map();
-    for (const text of texts) {
-        for (const line of parseJournal(text)) {
+    texts.forEach((text, i) => {
+        const parsed = parseJournal(text);
+        if (parsed.length === 0) throw new Error('journal ' + (i + 1) + ' has no journal lines');
+        for (const line of parsed) {
             const key = line.epoch + '|' + line.seq;
             const had = bySeq.get(key);
             if (had && JSON.stringify(had) !== JSON.stringify(line)) throw new Error('conflicting journal lines for ' + key);
             bySeq.set(key, line);
         }
-    }
+    });
     return [...bySeq.values()].sort((a, b) => a.epoch.localeCompare(b.epoch) || a.seq - b.seq);
 }
 
@@ -95,10 +99,12 @@ function crimboRuns(lines) {
     return runs;
 }
 
-// Stock crimbo.store lists: what another task made or crafted (garbo's
-// purchases are what garbo uses, not stock to sell). Only the store lists
-// stock; the other tasks are judged whatever was made in between.
+// Stock crimbo.store lists: what the shop tasks (crimbo.shop.early,
+// crimbo.shop, crimbo.shop.close) made or crafted. Other tasks' crafts (a
+// diet fortune cookie, a grimoire) are not stock it sells. Only the store
+// lists stock; the other tasks are judged whatever was made in between.
 const STOCK = /^(made|crafted) /;
+const STOCK_MAKERS = /^crimbo\.shop(\.|$)/;
 const STOCK_USERS = new Set(['crimbo.store']);
 
 // Each later run of a Crimbo task in its epoch: judged (a true rerun) or why not.
@@ -107,7 +113,7 @@ function laterRuns(lines) {
     const prev = new Map();
     const stockSeqs = new Map(); // epoch -> seqs of NOTEs that made or bought stock
     for (const l of lines) {
-        if (l.event !== 'NOTE' || !STOCK.test(l.note)) continue;
+        if (l.event !== 'NOTE' || !STOCK_MAKERS.test(l.task) || !STOCK.test(l.note)) continue;
         if (!stockSeqs.has(l.epoch)) stockSeqs.set(l.epoch, []);
         stockSeqs.get(l.epoch).push(l);
     }
@@ -173,7 +179,6 @@ function main(argv) {
     try {
         const texts = files.map(f => fs.readFileSync(f, 'utf8'));
         lines = mergeJournals(texts);
-        if (lines.length === 0) throw new Error('no journal lines in ' + files.join(', '));
     } catch (e) { process.stderr.write(String(e.message) + '\n'); return 2; }
     const findings = rerunFindings(lines);
     const epochs = rerunEpochs(lines);

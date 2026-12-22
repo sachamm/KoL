@@ -99,21 +99,25 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 	return lab;
 }
 
-// "You acquire an item: X" or "You acquire X (n)" -> name and count.
-boolean smmDCPnlAcquire(string line, int [string] items) {
-	matcher one = create_matcher("^You acquire an item: (.+?)\\s*$", line);
-	if (one.find()) { items[one.group(1)] += 1; return true; }
-	matcher many = create_matcher("^You acquire (.+?) \\(([0-9,]+)\\)\\s*$", line);
-	if (many.find()) { items[many.group(1)] += many.group(2).replace_string(",", "").to_string().to_int(); return true; }
-	return false;
-}
-
 int smmDCPnlInt(string digits) { return digits.replace_string(",", "").to_string().to_int(); }
+
+// "You acquire an item: X", "You acquire an item: X (n)" or "You acquire
+// X (n)" -> name and count.
+boolean smmDCPnlAcquire(string line, int [string] items) {
+	if (line.starts_with("You acquire an effect") || line.starts_with("You acquire the effect")) return false;
+	matcher m = create_matcher("^You acquire (an item: )?(.+?)(?: \\(([0-9,]+)\\))?\\s*$", line);
+	if (!m.find()) return false;
+	boolean counted = m.group(3) != "";
+	if (!counted && m.group(1) == "") return false; // "You acquire X" with no count is not an item line
+	items[m.group(2)] += counted ? smmDCPnlInt(m.group(3)) : 1;
+	return true;
+}
 
 // garbo's segments of one epoch in a session log, by task ("garbo", "garbo.final").
 // A segment counts only when its END (same epoch|task|id) is found; one cut
 // short (a new BEGIN, or the log's end, first) is left out whole and counted
-// as unfinished; any BEGIN, of any epoch, ends an open segment. What a
+// as unfinished; any BEGIN, or any END but its own, of any epoch, ends an
+// open segment. What a
 // "buy N X for P each" line bought is matched against the next acquisitions
 // of X and is spend, not gain; other acquisitions, before or after, are
 // gains. A "use/eat/drink/chew N X" takes back what the segment gained of X
@@ -135,6 +139,12 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 				out[task].unfinished += 1;
 				task = "";
 			}
+			// Another segment's END (any epoch) while this one is open: neither is trusted.
+			if (mark.group(1) == "END" && task != "" && (mark.group(2) != epoch || mark.group(3) != task || mark.group(4) != segmentId)) {
+				out[task].unfinished += 1;
+				task = "";
+				continue;
+			}
 			if (mark.group(2) != epoch) continue;
 			if (mark.group(1) == "BEGIN") {
 				task = mark.group(3);
@@ -145,7 +155,7 @@ SmmDCPnlGarbo [string] smmDCPnlGarboFrom(string sessionLog, string epoch) {
 				clear(bought);
 				continue;
 			}
-			if (task != "" && mark.group(3) == task && mark.group(4) == segmentId) {
+			if (task != "") {
 				SmmRawMeatSummary meat = smmDailyMetricsParseRawMeat(segment.to_string());
 				seg.rawMeat = meat.totalRawMeat;
 				seg.turns = meat.totalEncounterTurns;
@@ -225,8 +235,12 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 	lines[count(lines)] = "realised against modelled: piles " + lab.pileGems + " of " + lab.pileModel + " gems (" + ratio + ")"
 		+ "; Giant Vein " + lab.giantGems + " (" + (lab.giants * round(smmDCLGiantVeinGems())) + " modelled)"
 		+ "; veins " + lab.veinGems + " (" + (lab.veins > 0 ? to_string(round(10.0 * lab.veinGems / lab.veins) / 10.0) : "0") + " a vein)";
-	foreach task in $strings[garbo, garbo.final] {
-		if (!(garbo contains task)) continue;
+	// garbo and garbo.final first, then any other task that ran garbo
+	// (diet.finish's spend-down).
+	string [int] tasks;
+	foreach task in $strings[garbo, garbo.final] if (garbo contains task) tasks[count(tasks)] = task;
+	foreach task in garbo if (task != "garbo" && task != "garbo.final") tasks[count(tasks)] = task;
+	foreach ti, task in tasks {
 		SmmDCPnlGarbo g = garbo[task];
 		float itemsValue = 0.0;
 		int unvalued = 0;
@@ -235,7 +249,7 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 			else unvalued += n;
 		}
 		lines[count(lines)] = task + ": raw Meat " + g.rawMeat + " over " + g.turns + " encounter turns (Barf " + g.barfTurns
-			+ " turns, " + g.barfMeat + " Meat; other " + (g.turns - g.barfTurns) + " turns); items " + g.itemCount
+			+ " turns, " + g.barfMeat + " Meat; other " + (g.turns - g.barfTurns) + " turns, " + (g.rawMeat - g.barfMeat) + " Meat); items " + g.itemCount
 			+ " worth " + round(itemsValue) + (unvalued > 0 ? " (" + unvalued + " unvalued)" : "") + "; bought " + g.spent
 			+ "; net " + round(g.rawMeat + itemsValue - g.spent)
 			+ (g.unfinished > 0 ? " (" + g.unfinished + " unfinished segment" + (g.unfinished == 1 ? "" : "s") + " left out)" : "");
@@ -248,6 +262,20 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 // The report (close.report), read-only: cached prices, the turns file, the
 // session log and today's counters.
 
+// What the shop tasks made today, from their journal NOTEs: "made N X ..."
+// and "crafted X ..." (the 100-gem crafts and the familiar shackle do not
+// update the made counter).
+int smmDCPnlMadeFrom(SmmDLine [int] journal, string epoch) {
+	int n = 0;
+	foreach seq, line in journal {
+		if (line.epoch != epoch || line.event != "NOTE" || !line.task.starts_with("crimbo.shop")) continue;
+		matcher made = create_matcher("^made ([0-9,]+) ", line.note);
+		if (made.find()) n += smmDCPnlInt(made.group(1));
+		else if (line.note.starts_with("crafted ")) n += 1;
+	}
+	return n;
+}
+
 int smmDCPnlCounter(string prefix) {
 	int n = 0;
 	foreach i, name in smmDCItemNames() {
@@ -259,6 +287,7 @@ int smmDCPnlCounter(string prefix) {
 
 void smmDCPnlReport(string sessionLog) {
 	string epoch = smmDEpoch();
+	smmDJournalLoad();
 	smmDCLLogRead = false;
 	smmDCLReadLog();
 	boolean labDay = false;
@@ -278,7 +307,7 @@ void smmDCPnlReport(string sessionLog) {
 		if (value > 0) itemValues[name] = value.to_float(); // no price: reported as unvalued, never as 0
 	}
 	string [int] lines = smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues,
-		smmDCPnlCounter("_smm.daily.crimboMade."), smmDCPnlCounter("_smm.daily.crimboListed."));
+		smmDCPnlMadeFrom(smmDJournal, epoch), smmDCPnlCounter("_smm.daily.crimboListed."));
 	print("smmDaily: Crimbo P&L (realised: the turns file, garbo's session-log segments, cached prices):", "blue");
 	foreach i, line in lines if (i > 0) print("&nbsp;&nbsp;" + line);
 	smmDLog("close.report", "NOTE", lines[1] + " | " + lines[2]);

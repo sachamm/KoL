@@ -13,6 +13,15 @@ SmmDCLTurn turn(string kind, string pos, string elem, string items) {
 	return t;
 }
 
+SmmDLine note(string task, string text) {
+	SmmDLine l;
+	l.epoch = "20261220:231:1";
+	l.task = task;
+	l.event = "NOTE";
+	l.note = text;
+	return l;
+}
+
 void main() {
 	string epoch = "20261220:231:1";
 	SmmDCLTurn [string] log;
@@ -92,6 +101,36 @@ void main() {
 		"another epoch's BEGIN ends the open segment: " + used.segments + "/" + used.rawMeat + "/" + used.unfinished);
 	string [int] cutLines = smmDCPnlLines(epoch, lab, pe, 5175.0, cuts, pe, 0, 0);
 	check(cutLines[3].contains_text("(2 unfinished segments left out)") && cutLines[4].contains_text("(1 unfinished segment left out)"), cutLines[3] + " / " + cutLines[4]);
+
+	// Agent review: a counted "an item:" line, a stray END, other Meat,
+	// diet.finish's garbo, and crafts the made counter misses.
+	int [string] leaf;
+	check(smmDCPnlAcquire("You acquire an item: inflammable leaf (2)", leaf) && leaf["inflammable leaf"] == 2, "a count on an 'an item:' line");
+	check(!smmDCPnlAcquire("You acquire an effect: Fishy (10)", leaf) && !smmDCPnlAcquire("You acquire 5 adventures", leaf) && count(leaf) == 1, "effects and plain text are no items");
+	string stray = " > smmDaily garbo BEGIN 20261220:231:1|garbo|30\n"
+		+ " > smmDaily garbo END 20261220:231:1|garbo|31\n"
+		+ "\n[4000] Barf Mountain\nEncounter: garbage tourist\nYou gain 9,999 Meat\nYou acquire an item: unrelated gain\n"
+		+ " > smmDaily garbo END 20261220:231:1|garbo|30\n"
+		+ " > smmDaily garbo BEGIN 20261220:231:1|diet.finish|40\n"
+		+ "\n[4001] Barf Mountain\nEncounter: garbage tourist\nYou gain 3,000 Meat\n"
+		+ "\n > smmDaily garbo END 20261220:231:1|diet.finish|40\n";
+	SmmDCPnlGarbo [string] strays = smmDCPnlGarboFrom(stray, epoch);
+	check(strays["garbo"].unfinished == 1 && strays["garbo"].segments == 0 && strays["garbo"].rawMeat == 0 && strays["garbo"].itemCount == 0,
+		"a stray END ends the open segment; what follows is no one's");
+	string [int] strayLines = smmDCPnlLines(epoch, lab, pe, 5175.0, strays, pe, 0, 0);
+	check(strayLines[4].starts_with("diet.finish: raw Meat 3000 over 1 encounter turns"), "diet.finish's garbo is reported: " + strayLines[4]);
+	string garboLine = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, pe, 0, 0)[3];
+	check(garboLine.contains_text("other 1 turns, 1500 Meat"), "other encounter Meat: " + garboLine);
+	SmmDLine [int] journal;
+	journal[1] = note("crimbo.shop.early", "crafted familiar shackle from 100 spare Hell diamonds");
+	journal[2] = note("crimbo.shop.close", "made 2 bottle of Lacryma Diaboli from 10 Hell emerald");
+	journal[3] = note("crimbo.shop.close", "made 1 snow devil for Museum from 100 spare Hell sapphire");
+	journal[4] = note("crimbo.grimoires", "crafted Grimoire of Gluttony copy #1 for 1,000 spare Hell amethysts");
+	journal[5] = note("crimbo.store", "listed 2 bottle of Lacryma Diaboli at 29997");
+	SmmDLine other = note("crimbo.shop.close", "made 5 x from 10 y");
+	other.epoch = "20261219:231:1";
+	journal[6] = other;
+	check(smmDCPnlMadeFrom(journal, epoch) == 4, "the shop's crafts from the journal, 100-gem ones and the shackle included: " + smmDCPnlMadeFrom(journal, epoch));
 
 	float [string] itemValues = { "FunFunds&trade;": 3000.0 };
 	string [int] lines = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, itemValues, 4, 7);
