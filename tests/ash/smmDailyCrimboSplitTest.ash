@@ -238,6 +238,14 @@ void main() {
 	ck(count(jpPO) == 2 && jpPO[0].pos == "p,1" && near(jpPO[0].value, 30000) && jpPO[1].pos == "o,1" && near(jpPO[1].value, 15000), "jpPot");
 	float [int] pf0 = {0: 20000, 1: 6000}; float [int] pf1 = {0: 6000};
 	ck(near(ts(pf0, 1, 4500, 0, 0).outside, 20000) && ts(pf1, smmDCSRemTurnsFrom(1, 0, 0), 4500, 0, 0).k == 1 && near(ts(pf1, smmDCSRemTurnsFrom(1, 0, 0), 4500, 0, 0).outside, 6000), "potFailOrd");
+	float [int] mpP = {0: 20000}; boolean [int] mpG = {0: false}; float [int] mpV = {0: 5000, 1: 5000, 2: 5000, 3: 5000, 4: 5000};
+	float [int] mpRk = rk(mpP, mpG, mpV, mR, mC, 5, 5);
+	SmmDCSplit mpS = ts(mpRk, smmDCSRemTurnsFrom(0, 0, 0, 5), 4500, 0, 0);
+	ck(mpS.k == 5 && near(mpS.objective, 40000) && near(mpS.outside, 5000) && near(mpRk[0], 20000), "mixVap");
+	ck(!smmDCSPotionPileEligibleFrom(0, 5175) && !smmDCSPotionPileEligibleFrom(4000, 5175) && smmDCSPotionPileEligibleFrom(5175, 5175), "potLegFl");
+	string [int] pEl = {0: "hot", 1: "cold"}; float [string] pGn = {"hot": 15000, "cold": 80000}; int [string] pCs = {"hot": 60000, "cold": 60000};
+	string [int] pOrd1 = smmDCSPotionOrderFrom(pEl, pGn, pCs, 100000); string [int] pOrd2 = smmDCSPotionOrderFrom(pEl, pGn, pCs, 120000);
+	ck(count(pOrd1) == 1 && pOrd1[0] == "cold" && count(pOrd2) == 2 && pOrd2[0] == "cold" && pOrd2[1] == "hot", "potCap");
 	float [int] uT = {0: 5000, 1: 20000, 2: 5000};
 	ck(smmDCSTiesFrom(uT, 2, 5000) == 1 && count(smmDCSPotionTriedFrom(trR, "e:2:1", "cold")) == 0 && count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(trR, "e:2:1", "cold", "1,1", 51, "x"), "e:2:1", "cold")) == 1, "ut");
 	SmmDCSUnknownSeen [string] reS; nuk(reS, "9,9", "cold", "20261220", 40); reS["9,9"].status = "neg"; nuk(reS, "9,9", "hot", "20261221", 40);

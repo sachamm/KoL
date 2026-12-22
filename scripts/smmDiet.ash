@@ -559,44 +559,32 @@ void smmDietParseStoreOnly(string raw, boolean switchOn) {
 	}
 }
 void smmDietParseStoreOnly(string raw) { smmDietParseStoreOnly(raw, get_property("smm.daily.crimboDietGems") == "true"); }
-int smmDietStoreKeepFrom(int gemsHeld, int museumSpare, int reserve, int suppliedKeep) {
-	int spareNow = max(0, min(max(0, gemsHeld), max(0, museumSpare)) - max(0, reserve));
-	return max(max(0, suppliedKeep), max(0, gemsHeld) - spareNow);
-}
-int smmDietStoreAffordableFrom(int gemsHeld, int keep, int per) { return per <= 0 ? 0 : max(0, gemsHeld - max(0, keep)) / per; }
-boolean smmDietStoreRowOkFrom(string name, int currencyKinds, int currencyQty) { return name != "chicken vapor" && currencyKinds == 1 && currencyQty == 10; }
+int smmDietStoreKeepFrom(int h, int sp, int res, int sup) { return max(max(0, sup), max(0, h) - max(0, min(max(0, h), max(0, sp)) - max(0, res))); }
+int smmDietStoreAffordableFrom(int h, int k, int p) { return p <= 0 ? 0 : max(0, h - max(0, k)) / p; }
+boolean smmDietStoreRowOkFrom(string nm, int k, int q) { return nm != "chicken vapor" && k == 1 && q == 10; }
 record SmmDietStoreGem { boolean ok; coinmaster store; item gem; int per; int avail; };
-SmmDietStoreGem smmDietStoreGemInfoNow(item it, boolean checkAccess) {
-	SmmDietStoreGem info; coinmaster store = "A Demonic Store".to_coinmaster();
-	if (store == $coinmaster[none] || (checkAccess && !is_accessible(store)) || !sells_item(store, it)) return info;
-	int [item] sc = sell_cost(store, it); item gem = $item[none]; int per = 0; foreach g, n in sc { gem = g; per = n; }
-	if (!smmDietStoreRowOkFrom(it.to_string(), count(sc), per) || gem == $item[none]) return info;
-	int keepNow = smmDietStoreKeepFrom(item_amount(gem), smmMuseumSpareCopies(gem), get_property("smm.daily.crimboGemReserve").to_int(), smmDietStoreKeep[it]);
-	return new SmmDietStoreGem(true, store, gem, per, max(0, item_amount(gem) - keepNow));
+SmmDietStoreGem smmDietStoreGemInfoNow(item it, boolean ckA) {
+	SmmDietStoreGem info; coinmaster st = "A Demonic Store".to_coinmaster();
+	if (st == $coinmaster[none] || (ckA && !is_accessible(st)) || !sells_item(st, it)) return info;
+	int [item] sc = sell_cost(st, it); item g = $item[none]; int per = 0; foreach gm, n in sc { g = gm; per = n; }
+	if (!smmDietStoreRowOkFrom(it.to_string(), count(sc), per) || g == $item[none]) return info;
+	int kN = smmDietStoreKeepFrom(item_amount(g), smmMuseumSpareCopies(g), get_property("smm.daily.crimboGemReserve").to_int(), smmDietStoreKeep[it]);
+	return new SmmDietStoreGem(true, st, g, per, max(0, item_amount(g) - kN));
 }
-boolean smmDietStoreUnfencedFrom(boolean inStorePrice, boolean fenced) { return inStorePrice && !fenced; }
+boolean smmDietStoreUnfencedFrom(boolean inP, boolean f) { return inP && !f; }
 int smmDietStoreBuyableNow(item it) {
 	if (!smmDietStoreUnfencedFrom(smmDietStorePrice contains it, get_property("smm.daily.buyFence") != "") || smmDietStoreMax[it] <= 0) return 0;
 	SmmDietStoreGem g = smmDietStoreGemInfoNow(it, true);
 	return g.ok ? min(max(0, smmDietStoreMax[it]), g.avail / g.per) : 0;
 }
-int smmDietStoreWantFrom(int qty, int maxCap, int affordable, boolean exactOnly) {
-	int want = min(max(0, qty), min(max(0, maxCap), max(0, affordable)));
-	return (exactOnly && want < qty) ? 0 : want;
-}
-item smmDietStoreShortGemFrom(int [item] qtyByItem, item [item] gemByItem, int [item] perByItem, int [item] availByGem) {
-	int [item] needByGem;
-	foreach it, qty in qtyByItem {
-		if (qty <= 0 || !(gemByItem contains it)) continue;
-		item gem = gemByItem[it];
-		needByGem[gem] = (needByGem contains gem ? needByGem[gem] : 0) + qty * ((perByItem contains it) ? max(0, perByItem[it]) : 0);
-	}
-	foreach gem, req in needByGem if (req > ((availByGem contains gem) ? max(0, availByGem[gem]) : 0)) return gem;
+int smmDietStoreWantFrom(int q, int mC, int af, boolean ex) { int w = min(max(0, q), min(max(0, mC), max(0, af))); return (ex && w < q) ? 0 : w; }
+item smmDietStoreShortGemFrom(int [item] qB, item [item] gB, int [item] pB, int [item] aB) {
+	int [item] nB;
+	foreach it, q in qB if (q > 0 && (gB contains it)) { item g = gB[it]; nB[g] = (nB contains g ? nB[g] : 0) + q * ((pB contains it) ? max(0, pB[it]) : 0); }
+	foreach g, req in nB if (req > ((aB contains g) ? max(0, aB[g]) : 0)) return g;
 	return $item[none];
 }
-boolean smmDietStoreGroupAffordableFrom(int [item] qtyByItem, item [item] gemByItem, int [item] perByItem, int [item] availByGem) {
-	return smmDietStoreShortGemFrom(qtyByItem, gemByItem, perByItem, availByGem) == $item[none];
-}
+boolean smmDietStoreGroupAffordableFrom(int [item] qB, item [item] gB, int [item] pB, int [item] aB) { return smmDietStoreShortGemFrom(qB, gB, pB, aB) == $item[none]; }
 int smmDietStoreBuyRaw(item it, int qty, boolean exactOnly) {
 	if (qty <= 0 || !smmDietStoreUnfencedFrom(smmDietStorePrice contains it, get_property("smm.daily.buyFence") != "")) return 0;
 	SmmDietStoreGem g = smmDietStoreGemInfoNow(it, true); if (!g.ok) return 0;
@@ -2553,33 +2541,31 @@ boolean smmDietOwnedPairBetter(int curCasts, float curPrice, int candCasts, floa
 	return smmDietAbs(candNet - curNet) <= kDietEpsilon && candPrice + kDietEpsilon < curPrice;
 }
 
-boolean smmDietResolveSharedStoreShortageFrom(int [string] units, DietItem [int] consumables, string spareFn,
-		item [item] gemByItem, int [item] perByItem, int [item] availByGem) {
-	int [item] needByGem; int [int] rowKeys; int [int] rowNeed; int [int] rowSpare; item [int] rowGem; int [int] rowPer; float [int] rowScore;
-	foreach c, e in consumables {
+boolean smmDietResolveSharedStoreShortageFrom(int [string] units, DietItem [int] cons, string spFn, item [item] gB, int [item] pB, int [item] aB) {
+	int [item] nB; int [int] rK; int [int] rN; int [int] rS; item [int] rG; int [int] rP; float [int] rSc;
+	foreach c, e in cons {
 		int n = units[e.name]; if (n <= 0) continue;
-		item it = to_item(e.name); if (!(gemByItem contains it)) continue;
-		int per = (perByItem contains it) ? max(0, perByItem[it]) : 0; if (per <= 0) continue;
-		int sp = smmDietUsesOwnedSpares(e) ? max(0, smmDietSpareOf(spareFn, e.name)) : 0;
+		item it = to_item(e.name); if (!(gB contains it)) continue;
+		int per = (pB contains it) ? max(0, pB[it]) : 0; if (per <= 0) continue;
+		int sp = smmDietUsesOwnedSpares(e) ? max(0, smmDietSpareOf(spFn, e.name)) : 0;
 		int req = max(0, n - sp); if (req <= 0) continue;
-		item gem = gemByItem[it]; needByGem[gem] = (needByGem contains gem ? needByGem[gem] : 0) + req * per;
-		int idx = count(rowKeys); rowKeys[idx] = c; rowNeed[idx] = req; rowSpare[idx] = sp; rowGem[idx] = gem; rowPer[idx] = per;
-		int orgSz = e.hasSize ? max(0, e.size[0]) + max(0, e.size[1]) + max(0, e.size[2]) : 0;
-		rowScore[idx] = ((e.advmin + e.advmax) / 2.0) / max(1, orgSz);
+		item g = gB[it]; nB[g] = (nB contains g ? nB[g] : 0) + req * per;
+		int i = count(rK); rK[i] = c; rN[i] = req; rS[i] = sp; rG[i] = g; rP[i] = per;
+		rSc[i] = ((e.advmin + e.advmax) / 2.0) / max(1, e.hasSize ? max(0, e.size[0]) + max(0, e.size[1]) + max(0, e.size[2]) : 0);
 	}
-	boolean adjusted = false;
-	foreach gem, totReq in needByGem {
-		int avail = (availByGem contains gem) ? max(0, availByGem[gem]) : 0; if (totReq <= avail) continue;
-		int [int] order; foreach idx, g in rowGem if (g == gem) order[count(order)] = idx;
-		sort order by -rowScore[value]; int left = avail;
-		foreach _, idx in order {
-			int keepStore = min(rowNeed[idx], left / rowPer[idx]); left = max(0, left - keepStore * rowPer[idx]);
-			int newLim = rowSpare[idx] + keepStore; int k = rowKeys[idx];
-			if (newLim <= 0) { remove consumables[k]; adjusted = true; }
-			else if (consumables[k].limit == 0 || newLim < consumables[k].limit) { consumables[k].limit = newLim; adjusted = true; }
+	boolean adj = false;
+	foreach g, tot in nB {
+		int av = (aB contains g) ? max(0, aB[g]) : 0; if (tot <= av) continue;
+		int [int] ord; foreach i, rg in rG if (rg == g) ord[count(ord)] = i;
+		sort ord by -rSc[value]; int left = av;
+		foreach _, i in ord {
+			int ks = min(rN[i], left / rP[i]); left = max(0, left - ks * rP[i]);
+			int nl = rS[i] + ks; int k = rK[i];
+			if (nl <= 0) { remove cons[k]; adj = true; }
+			else if (cons[k].limit == 0 || nl < cons[k].limit) { cons[k].limit = nl; adj = true; }
 		}
 	}
-	return adjusted;
+	return adj;
 }
 boolean smmDietResolveSharedStoreShortage(int [string] units, DietItem [int] consumables, string spareFn) {
 	if (count(smmDietStorePrice) == 0) return false;
