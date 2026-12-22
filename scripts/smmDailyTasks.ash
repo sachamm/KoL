@@ -236,6 +236,20 @@ int smmDTMuseumTurnsRemainingFrom(int cap, int used, boolean anyPending, int dem
 	return hasOpenDemand ? rem : min(rem, max(0, demand));
 }
 
+// Adventures to keep above garboLeaveTurns so deferred Museum grinds pass
+// smmDEngineBlock's admission gate while Museum budget remains (#406 P2): once
+// prior Museum tasks spend at most rem - 1 turns, one more task can still be
+// admitted and needs up to maxNeed turns above garboLeaveTurns.
+int smmDTMuseumProtectedTurnsFrom(int cap, int used, boolean anyPending, int demand, int maxNeed, boolean hasOpenDemand) {
+	int rem = max(0, cap - max(0, used));
+	if (!anyPending || rem <= 0) return 0;
+	if (maxNeed > 0) {
+		int last = rem - 1 + maxNeed;
+		return hasOpenDemand ? max(rem, last) : min(max(0, demand), last);
+	}
+	return hasOpenDemand ? rem : min(rem, max(0, demand));
+}
+
 int smmDTMuseumTurnsRemainingNow() {
 	int rem = max(0, smmDSettingInt("museumTurns") - smmDMuseumTurnsUsed());
 	if (rem <= 0) return 0;
@@ -252,6 +266,28 @@ int smmDTMuseumTurnsRemainingNow() {
 		else hasOpen = true;
 	}
 	return smmDTMuseumTurnsRemainingFrom(smmDSettingInt("museumTurns"), smmDMuseumTurnsUsed(), anyPending, demand, hasOpen);
+}
+
+int smmDTMuseumProtectedTurnsNow() {
+	int cap = smmDSettingInt("museumTurns");
+	int used = smmDMuseumTurnsUsed();
+	if (cap - max(0, used) <= 0) return 0;
+	boolean anyPending = false;
+	boolean hasOpen = false;
+	int demand = 0;
+	int maxNeed = 0;
+	foreach i, t in smmDTasks {
+		string mode = smmDConfiguredMode(t);
+		if (!t.museum || !smmDTaskPending(t.id) || (mode != "on" && mode != "legacy")) continue;
+		if (t.ready_fn != "" && smmDCallString(t.ready_fn) != "") continue;
+		anyPending = true;
+		int need = smmDTaskNeed(t);
+		if (need > 0) {
+			demand += need;
+			if (need > maxNeed) maxNeed = need;
+		} else hasOpen = true;
+	}
+	return smmDTMuseumProtectedTurnsFrom(cap, used, anyPending, demand, maxNeed, hasOpen);
 }
 
 int smmDTDietAvailTurnsFrom(int adventures, boolean labPending, int protectedTurns, int stopAt) {
@@ -299,7 +335,7 @@ int smmDTOtherDeferredTurnsNow() {
 }
 
 int smmDTProtectedTurnsNow() {
-	return smmDTProtectedTurnsFrom(smmDTMuseumTurnsRemainingNow(), smmDTOtherDeferredTurnsNow(), smmDCGarboKeep(), smmDSettingInt("garboLeaveTurns"));
+	return smmDTProtectedTurnsFrom(smmDTMuseumProtectedTurnsNow(), smmDTOtherDeferredTurnsNow(), smmDCGarboKeep(), smmDSettingInt("garboLeaveTurns"));
 }
 
 // ---------------------------------------------------------------------------

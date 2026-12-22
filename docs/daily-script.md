@@ -1294,7 +1294,9 @@ and `dry` show "(after crimbo.labyrinth today)", and the journal records
 "Crimbo day order: now running ...". The labyrinth leaves the turns those tasks
 need: its budget keeps the larger of `garboLeaveTurns` and the deferred tasks'
 protected turns (`smmDLeaveTurnsNow`, hooks `smmDHookDeferredAfter` and
-`smmDHookProtectedTurns`): the Museum turns still committed, each other ready
+`smmDHookProtectedTurns`): the Museum turns needed to admit ready Museum grinds
+while `museumTurns` remains (up to `rem - 1 + maxNeed`, so a grind whose need
+exceeds the remaining cap still passes the turn gate), each other ready
 deferred grind's need (champagne or dolphin, for one), what is left of `completionTurns` when a
 completion fight is due, garbo's keep and `garboLeaveTurns`
 (`smmDTProtectedTurnsNow`, worked out once a turn, so a task that becomes ready
@@ -1322,8 +1324,9 @@ stops because the pre-fight heal fell short, that no longer exhausts the day as
 only when an electronics kit is held, and otherwise fights. Choice 1328 is never
 left open: the script leaves it with the lowest option offered after the
 adventure and in its `finally` (the 2026-12-19 run stopped on "Choice option
-1328/4 is not available"). The party's choice settings (1324 to 1328) are
-restored to what they were before the grind instead of being deleted.
+1328/4 is not available"). NEP tracks its own writes to choice settings (1324 to 1328) in
+`smm.nep.savedChoices` (persistent across rollover) and restores only those
+whose value still matches what it wrote, preserving external edits.
 
 **garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
 

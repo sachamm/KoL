@@ -70,19 +70,24 @@ void testProtectedIntegrated() {
 			smmDSet(kSmmCTurnsKey, "100");
 			check(smmDLeaveTurnsNow() == 39, "integrated: a spent completion budget is no longer protected (cache follows completion turns)");
 			smmDSet("_smm.daily.museumTurnsUsed", "95");
-			check(smmDLeaveTurnsNow() == 5 + 20 + 10, "integrated: the Museum share is capped by museumTurns left");
+			check(smmDTMuseumTurnsRemainingNow() == 5 && smmDTMuseumProtectedTurnsNow() == 9 && smmDLeaveTurnsNow() == 9 + 20 + 10,
+				"integrated: a ready Museum grind still keeps its full admission need while Museum budget remains (#406 P2)");
 			// Readiness changes are picked up once a turn is played or an
 			// adventure spent (each counter on its own), with no manual reset.
 			fxFishReady = false;
-			check(smmDLeaveTurnsNow() == 35, "integrated: within a turn the reserve is reused");
+			check(smmDLeaveTurnsNow() == 39, "integrated: within a turn the reserve is reused");
 			smmDTTestTurnsPlayed += 1;
-			check(smmDLeaveTurnsNow() == 15, "integrated: a grind that stops being ready protects nothing once a turn is played");
+			check(smmDLeaveTurnsNow() == 19, "integrated: a grind that stops being ready protects nothing once a turn is played");
 			fxFishReady = true;
 			smmDTTestAdventures -= 1;
-			check(smmDLeaveTurnsNow() == 35, "integrated: a grind that becomes ready is protected once an adventure is spent");
+			check(smmDLeaveTurnsNow() == 39, "integrated: a grind that becomes ready is protected once an adventure is spent");
+			smmDSet("_smm.daily.museumTurnsUsed", "100");
+			check(smmDTMuseumProtectedTurnsNow() == 0 && smmDLeaveTurnsNow() == 20 + 10,
+				"integrated: once museumTurns is exhausted, Museum grinds protect nothing");
+			smmDSet("_smm.daily.museumTurnsUsed", "95");
 			smmDSet("smm.daily.task.fx.grind", "off");
 			smmDTTestTurnsPlayed += 1;
-			check(smmDLeaveTurnsNow() == 15, "integrated: a grind switched off protects nothing");
+			check(smmDLeaveTurnsNow() == 19, "integrated: a grind switched off protects nothing");
 			smmDSet("smm.daily.task.fx.grind", "");
 			smmDSet("smm.daily.crimboFirst", "false");
 			smmDTTestTurnsPlayed += 1;
@@ -95,9 +100,9 @@ void testProtectedIntegrated() {
 			smmDSet(kSmmDCLStopKey, "the labyrinth log could not be written");
 			smmDSet(kSmmDDeferredKey, "fx.grind");
 			smmDTTestTurnsPlayed += 1;
-			check(!smmDTCrimboOrderDay() && smmDTProtectingDeferred() && smmDLeaveTurnsNow() == 35,
+			check(!smmDTCrimboOrderDay() && smmDTProtectingDeferred() && smmDLeaveTurnsNow() == 39,
 				"integrated: a task already moved keeps its turns once the order has ended");
-			check(smmDTGarboLeaveFrom(10, smmDTProtectingDeferred(), false, smmDTProtectedTurnsNow()) == 35,
+			check(smmDTGarboLeaveFrom(10, smmDTProtectingDeferred(), false, smmDTProtectedTurnsNow()) == 39,
 				"integrated: and garbo without nobarf leaves them");
 			smmDSet(kSmmDDeferredKey, "fx.gone");
 			smmDTTestTurnsPlayed += 1;
@@ -712,6 +717,12 @@ void main() {
 		&& smmDTMuseumTurnsRemainingFrom(100, 90, true, 24, false) == 10
 		&& smmDTMuseumTurnsRemainingFrom(100, 15, true, 24, true) == 85
 		&& smmDTMuseumTurnsRemainingFrom(100, 100, true, 24, true) == 0
+		&& smmDTMuseumProtectedTurnsFrom(100, 90, true, 15, 15, false) == 15
+		&& smmDTMuseumProtectedTurnsFrom(100, 90, true, 24, 15, false) == 24
+		&& smmDTMuseumProtectedTurnsFrom(100, 90, true, 40, 15, false) == 24
+		&& smmDTMuseumProtectedTurnsFrom(100, 90, true, 15, 15, true) == 24
+		&& smmDTMuseumProtectedTurnsFrom(100, 90, true, 0, 0, true) == 10
+		&& smmDTMuseumProtectedTurnsFrom(100, 100, true, 15, 15, false) == 0
 		&& smmDTDietAvailTurnsFrom(50, true, 30, 10) == 20
 		&& smmDTDietAvailTurnsFrom(50, false, 30, 10) == 40
 		&& smmDTDietAvailTurnsFrom(20, false, 0, 35) == -15, "Museum reserve & stopAt availTurns");

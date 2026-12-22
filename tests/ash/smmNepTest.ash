@@ -58,14 +58,43 @@ void main() {
 	string slowMax = maxStringAppend(kNEPTrashSlow, nepTrashAdditionalMax(kNEPTrashSlow, "-equip June Cleaver"));
 	check(wantsToNotEquip(slowMax, $item[cursed magnifying glass]), "maximizerStringForDressup's wantsToNotEquip guard suppresses forced cursed magnifying glass in slow trash mode");
 	check(!wantsToNotEquip(maxStringAppend(kNEPTrashFast, nepTrashAdditionalMax(kNEPTrashFast, "-equip June Cleaver")), $item[cursed magnifying glass]), "fast trash mode does not exclude cursed magnifying glass");
-	// The grind's finally block restores Sacha's choice settings (#381 review).
-	// Logged out KoLmafia keeps no choiceAdventure settings, so the plan is checked.
-	string [int] before = {1328: "2"};
-	string [int] back = nepChoicesToRestore(before);
-	check(back[1328] == "2", "a choice Sacha had set (1328=2) is put back after the grind");
-	check(back[1324] == "" && back[1325] == "" && back[1326] == "" && back[1327] == "", "choices that were unset before the grind are removed again");
-	check(count(back) == 5, "all five party choices (1324 to 1328) are restored");
-	check(count(nepSaveChoices()) == 5, "all five party choices are saved before the grind");
+	// NEP tracks its own writes to choiceAdventure1324..1328 (orig>written) in
+	// smm.nep.savedChoices (#381, #406 P2): restores pre-prep originals, keeps
+	// later external edits, leaves untouched choices alone, and rejects malformed
+	// backups without deleting preferences.
+	check(!starts_with(kNEPSavedChoicesKey, "_"),
+		"saved-choices backup persists across rollover like choiceAdventure1324..1328");
+	// 1) nepPrep sets 1324=""->"1", then nepQuestAutomation changes 1324="1"->"4" and 1328="2"->"4"
+	string b = nepRecordChoiceWrite("", 1324, "", "1");
+	b = nepRecordChoiceWrite(b, 1324, "1", "4");
+	b = nepRecordChoiceWrite(b, 1328, "2", "4");
+	string [int] cur = {1324: "4", 1328: "4"};
+	string [int] plan = nepPlanChoiceRestore(nepParseChoiceBackup(b), cur);
+	check(count(plan) == 2 && plan[1324] == "" && plan[1328] == "2",
+		"pre-prep originals are restored (unset removed, 1328=2 restored) and untouched choices skipped");
+	// 2) External edit after nepPrep: user changed 1328 to "3", so restore preserves "3"
+	string [int] edited = {1324: "4", 1328: "3"};
+	string [int] planEdited = nepPlanChoiceRestore(nepParseChoiceBackup(b), edited);
+	check(count(planEdited) == 1 && planEdited[1324] == "" && !(planEdited contains 1328),
+		"an external preference edit after nepPrep is preserved on restore");
+	// 3) Next nepPrep after external edit records the user's new value ("3") as the original
+	string b2 = nepRecordChoiceWrite(b, 1328, "3", "4");
+	string [int] plan2 = nepPlanChoiceRestore(nepParseChoiceBackup(b2), cur);
+	check(plan2[1328] == "3", "re-prepping after an external edit preserves the newer user value");
+	// 4) Malformed, truncated, or duplicate backups fail closed and block live choice writes
+	check(!nepParseChoiceBackup("1324=1|1325=5").valid
+		&& !nepParseChoiceBackup("1324=2>").valid
+		&& !nepParseChoiceBackup("1324=1>2|1324=2>3").valid
+		&& !nepParseChoiceBackup("9999=1>2").valid
+		&& !nepParseChoiceBackup("1324=1>2|").valid
+		&& !nepCanWriteChoice("1324=1|1325=5", "2", "4")
+		&& !nepCanWriteChoice("", "2|3", "4")
+		&& !nepCanWriteChoice("", "2", "")
+		&& nepCanWriteChoice(b, "4", "5")
+		&& count(nepPlanChoiceRestore(nepParseChoiceBackup("1324=1|1325=5"), cur)) == 0
+		&& nepRecordChoiceWrite("1324=1|1325=5", 1324, "1", "5") == "1324=1|1325=5",
+		"malformed or truncated backups are refused without mutating preferences");
+	check(count(nepSaveChoices()) == 5, "all five party choices are readable");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }
