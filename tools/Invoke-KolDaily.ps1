@@ -489,13 +489,16 @@ finally {
   if ($sourceBefore -and -not $NoLogin) {
    try { $sourceAfter = Get-KolDailySourceManifest $MafiaRoot (Join-Path $MafiaRoot (Get-NewestJar).Name) $PSScriptRoot }
    catch { Write-Log "Could not capture final source manifest: $_" 'ERROR' }
-   $evidence = Get-KolDailyRunEvidence $r.Text $runId $sourceBefore $sourceAfter $Mode ($status.errors.Count -eq 0 -and $status.loggedIn -and -not $status.timedOut -and $r.ExitCode -eq 0)
+   # A relaunched day keeps its earlier attempts in the evidence (#402 pre-review).
+   $earlierTexts = @(); if (@($attempts).Count -gt 1) { $earlierTexts = @($attempts[0..(@($attempts).Count - 2)] | ForEach-Object { [string]$_.R.Text }) }
+   $evidence = Get-KolDailyRunEvidence $r.Text $runId $sourceBefore $sourceAfter $Mode ($status.errors.Count -eq 0 -and $status.loggedIn -and -not $status.timedOut -and $r.ExitCode -eq 0) -EarlierAttemptTexts $earlierTexts
    $status.sourceStable = $evidence.sourceStable
    if (-not $evidence.sourceStable) { Write-Log 'Installed source changed during the run or could not be verified.' 'ERROR' }
    if ($Mode -eq 'Run') {
-    # A first pass's INCOMPLETE that the second pass completed still keeps the run
-    # from live review, but it is not an error (#402).
-    foreach ($issue in $evidence.issues) { Write-Log "Run evidence: $issue" $(if ($issue -eq (Get-KolDailySupersededEvidenceIssue)) { 'WARN' } else { 'ERROR' }) }
+    # A first pass's INCOMPLETE that the second pass completed, and a relaunched
+    # day, still keep the run from live review, but neither is an error (#402).
+    $warnIssues = @((Get-KolDailySupersededEvidenceIssue), (Get-KolDailyRelaunchEvidenceIssue))
+    foreach ($issue in $evidence.issues) { Write-Log "Run evidence: $issue" $(if ($warnIssues -contains $issue) { 'WARN' } else { 'ERROR' }) }
    }
    $status.candidateForLiveReview = $evidence.candidateForLiveReview
    try { Write-KolDailyJson $evidenceFile $evidence }

@@ -42,8 +42,27 @@ function New-KolDailyBoundaryCommand {
 # logs it as a warning, not an error (#402).
 function Get-KolDailySupersededEvidenceIssue { 'A first pass reported an incomplete result before the second pass completed the day' }
 
+# The issue for a relaunched day (plan 1.6): the earlier attempt may have spent
+# turns or Meat before it was stopped, outside the final attempt's boundaries,
+# so the run is never a live-review candidate. Logged as a warning (#402).
+function Get-KolDailyRelaunchEvidenceIssue { 'The day was relaunched: an earlier attempt acted outside the final attempt''s boundaries' }
+
+# The first START and last END boundary points of this run in one attempt's output.
+function Get-KolDailyAttemptBoundaries {
+ param([string] $Text, [string] $RunId)
+ $start = $null; $end = $null
+ foreach ($line in ($Text -split '\r?\n')) {
+  $clean = ($line -replace '^\s*>\s*','').Trim()
+  if ($clean -match ('^SMM_DAILY_BOUNDARY ' + [regex]::Escape($RunId) + ' (START|END) (\d{8}:\d+:\d+) (\d+) (\d+) (\d+) (\d+)$')) {
+   $point = [pscustomobject]@{epoch=$Matches[2];turns=[long]$Matches[3];adventures=[long]$Matches[4];meat=[long]$Matches[5];mp=[long]$Matches[6]}
+   if ($Matches[1] -eq 'START') { if ($null -eq $start) { $start = $point } } else { $end = $point }
+  }
+ }
+ [pscustomobject]@{start=$start;end=$end}
+}
+
 function Get-KolDailyRunEvidence {
- param([string] $Text, [string] $RunId, $Before, $After, [string] $Mode, [bool] $RunnerSucceeded)
+ param([string] $Text, [string] $RunId, $Before, $After, [string] $Mode, [bool] $RunnerSucceeded, [string[]] $EarlierAttemptTexts = @())
  $issues = @(); $starts = @(); $ends = @(); $complete = @(); $incomplete = @(); $secondPass = @(); $index = 0
  foreach ($line in ($Text -split '\r?\n')) {
   $clean = ($line -replace '^\s*>\s*','').Trim()
@@ -77,7 +96,10 @@ function Get-KolDailyRunEvidence {
   $complete.Count -eq 1 -and $complete[0] -gt $secondPass[0]
  if ($superseded) { $issues += (Get-KolDailySupersededEvidenceIssue) }
  elseif ($incomplete.Count) { $issues += 'An incomplete result was reported' }
- [pscustomobject]@{schemaVersion=1;runId=$RunId;candidateForLiveReview=($issues.Count -eq 0);issues=$issues
+ # Every earlier attempt of a relaunched day is kept, and disqualifies the run.
+ $earlier = @(@($EarlierAttemptTexts) | Where-Object { $null -ne $_ } | ForEach-Object { Get-KolDailyAttemptBoundaries ([string]$_) $RunId })
+ if ($earlier.Count) { $issues += (Get-KolDailyRelaunchEvidenceIssue) }
+ [pscustomobject]@{schemaVersion=1;runId=$RunId;candidateForLiveReview=($issues.Count -eq 0);issues=$issues;earlierAttempts=$earlier
   start=$start;end=$end;sourceStable=$stable;sourceBefore=$Before;sourceAfter=$After
   coverage='After login through the runner end boundary. Automatic breakfast is deferred to the recorded daily flow; other configured login hooks can precede this window. Manual intervention, resource reconciliation, realized earnings and Museum ranks require separate review.'}
 }

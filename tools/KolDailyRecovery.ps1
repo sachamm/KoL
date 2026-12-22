@@ -25,10 +25,11 @@ function Get-KolDailyHaltKinds {
  return ,$kinds
 }
 
-# The last day result (COMPLETE, INCOMPLETE) a run printed, or ''.
+# The last day result (COMPLETE, INCOMPLETE) a run printed, or ''. COMPLETE is
+# the exact line the evidence requires; INCOMPLETE may carry its reasons.
 function Get-KolDailyDayResult {
  param([AllowEmptyString()][string] $Text)
- $all = [regex]::Matches([string]$Text, '(?m)^[\t >]*SMM_DAILY_RESULT (COMPLETE|INCOMPLETE)\b')
+ $all = [regex]::Matches([string]$Text, '(?m)^[\t >]*SMM_DAILY_RESULT (COMPLETE(?=[\t ]*\r?$)|INCOMPLETE(?=[\t :\r]|$))')
  if ($all.Count -eq 0) { return '' }
  return $all[$all.Count - 1].Groups[1].Value
 }
@@ -187,7 +188,8 @@ function Get-KolDailyWatchdogVerdict {
  $today = @($Statuses | Where-Object { $_ -and $_.started -and $_.username -and ([string]$_.username).ToLowerInvariant() -eq $Username.Trim().ToLowerInvariant() } |
             Where-Object { $at = ConvertTo-KolDailyUtc $_.started; $null -ne $at -and $at -ge $since -and $at -le $NowUtc.ToUniversalTime() })
  if (-not $today.Count) { return "the daily runner has not run for $Username since rollover ($($since.ToString('u')))" }
- if (@($today | Where-Object { $_.dayResult -eq 'COMPLETE' }).Count) { return '' }
+ # Only the exact string counts: a status file is untyped JSON (#402 pre-review).
+ if (@($today | Where-Object { $_.dayResult -is [string] -and $_.dayResult -ceq 'COMPLETE' }).Count) { return '' }
  $last = $today | Sort-Object { ConvertTo-KolDailyUtc $_.started } | Select-Object -Last 1
  # Only known values are echoed: a status file is not trusted text (#402).
  $lastResult = if (@('ok', 'warning', 'error', 'running') -ccontains [string]$last.result) { [string]$last.result } else { 'unknown' }

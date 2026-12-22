@@ -1427,7 +1427,9 @@ labyrinth whose retry fails ends without a failure and leaves its turns. If the
 map is back at `garbo.final`, the labyrinth spend-down takes the turns.
 Otherwise garbo spends to the stop point as usual: while the map is down the
 spend-down never enters the labyrinth, even with manual `smm.daily.crimboVeins`
-or `crimboRooms` targets (`smmDTGarboFinalSpendDownNow`). On a day that is not an
+or `crimboRooms` targets. This holds for `garbo.final` and for `diet.finish`'s
+later spend-downs (`smmDTLabSpendDownNow`, sharing `garbo.final`'s one retry),
+and `smmDCLSpendDownEligible` itself refuses a down map. On a day that is not an
 event day the map is tried once, as before. No map failure halts the run:
 `smmCrimboMap.js` records an error status and never calls `abort()`, and a
 script error in it makes the call return false (checked logged out).
@@ -1448,7 +1450,9 @@ It tries up to three times and never acts in a fight. `smmdaily run` uses it:
 - after each task, before the run stops with INVARIANT on "still in a fight or
   a choice";
 - in its `finally`, which prints "the run ends inside a fight or a choice it
-  cannot leave; resolve it by hand" when it cannot leave.
+  cannot leave; resolve it by hand" when it cannot leave. Leaving is a server
+  request that can abort, so the run-end hook and clearing `smm.daily.active`
+  sit in nested `finally` blocks after it (`smmDailyChoiceCleanupAbortTest`).
 
 The runner prints `DAILY-RUNNER: redirected to a choice page at login (choice
 N)` when the login lands on a choice. It records `loginChoice` in the status
@@ -1498,6 +1502,11 @@ diet.finish`, or overdrink by hand.
     pass);
   - rollover did not pass while the first attempt ran.
 
+  An attempt stopped by the overall `-RunTimeoutMinutes` limit (360) is
+  relaunched like an idle one, so a day can use up to two such windows. The
+  rollover gates above bound it: the relaunch starts only with more than
+  `-RolloverBufferMinutes` + 60 minutes left in the same game day.
+
   `smmdaily run` leaves the known choices itself (1.5). A relaunch that does not
   get past login is an error and is not retried. The status JSON records
   `relaunch`, `relaunchSkipped` and `relaunchHungAtLogin`. If the relaunch
@@ -1505,6 +1514,11 @@ diet.finish`, or overdrink by hand.
   stop included: the daily run's KoLmafia stop is logged as a warning and kept
   as a finding of its attempt, never as an error straight away
   (`Invoke-DailyRun`, executed against a fake `Invoke-MafiaCli` in the tests).
+  A relaunched day is never a live-review candidate: the earlier attempt may
+  have spent turns or Meat before it was stopped, outside the final attempt's
+  boundaries. The evidence file keeps each earlier attempt's boundaries under
+  `earlierAttempts`, and its issue ("The day was relaunched: an earlier attempt
+  acted outside the final attempt's boundaries") is logged as a warning.
 - *Alerts.* On `result=error`, the runner writes `runlogs\daily\alert-latest.txt`,
   shows a Windows toast when a desktop session can show one, and posts to
   `KOL_DAILY_ALERT_URL` (an ntfy-style endpoint) only when that environment

@@ -571,6 +571,7 @@ for scenario in "${FENCE_SCENARIOS[@]}"; do
 done
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
+batch_add aborts choice_cleanup 'try; smmDailyChoiceCleanupAbortTest'; record_test smmDailyChoiceCleanupAbortTest
 batch_add aborts abort_resume 'try; smmDailyAbortResumeTest 1' 'try; smmDailyAbortResumeTest 2' 'try; smmDailyAbortResumeTest 3'; record_test smmDailyAbortResumeTest
 batch_add aborts abort_resume_lab 'try; smmDailyAbortResumeTest 11' 'try; smmDailyAbortResumeTest 12' 'try; smmDailyAbortResumeTest 13'
 batch_add aborts redirect_normal 'try; smmRedirectMoodTest normal'; record_test smmRedirectMoodTest
@@ -828,6 +829,13 @@ cf="$WORK_ROOT/cases/halt_abort.txt"
 if case_done halt_abort && grep -q 'halt-abort fixture' "$cf" && grep -q 'HALT_ABORT_KIND HALT' "$cf" && grep -q 'HALT_ABORT_SETTING \[\]' "$cf" && ! grep -q 'UNSAFE_TASK_EXECUTED' "$cf"; then
 	pass "an operator halt on an aborting task records HALT and is consumed"
 else fail "operator halt on an aborting task"; show_case_tail halt_abort aborts 12; fi
+
+# A task that aborts inside a known choice, where leaving the choice aborts too,
+# still runs the run-end hook and clears the active marker (plan 1.5, #391).
+cf="$WORK_ROOT/cases/choice_cleanup.txt"
+if case_done choice_cleanup && grep -q 'choice-cleanup fixture: leaving the choice aborted' "$cf" && grep -q 'CHOICE_CLEANUP_ACTIVE_DURING \[[^]]' "$cf" && grep -q 'CHOICE_CLEANUP_RUNEND' "$cf" && grep -q 'CHOICE_CLEANUP_ACTIVE \[\]' "$cf"; then
+	pass "an abort while leaving a choice during cleanup still runs the run-end hook and clears the active marker"
+else fail "choice cleanup abort skipped run-end cleanup"; show_case_tail choice_cleanup aborts 16; fi
 
 # A task worker's abort() ends the run (KoLmafia propagates it, ASH has no
 # catch); on a Crimbo day the labyrinth has already run, and the runner's

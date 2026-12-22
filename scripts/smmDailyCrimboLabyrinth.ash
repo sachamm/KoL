@@ -1177,6 +1177,7 @@ int smmDCLSpendDownBudget(int advNow, int stopAt, int capNow, int spentNow) {
 
 boolean smmDCLSpendDownEligible() {
 	if (!smmDSwitchOn("crimboSpendDown")) return false; // kill switch, plan 1.7 (#391)
+	if (smmDCLMapDownNow()) return false; // plan 1.3: manual targets do not open a down map (#402)
 	string mode = (smmDTaskIndex contains "crimbo.labyrinth") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.labyrinth"]]) : "off";
 	string epoch = smmDEpoch();
 	boolean hasTargets = smmDCLMapTargetCount() > 0;
