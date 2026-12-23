@@ -213,6 +213,7 @@ void main() {
 	check(!smmConsultSpellUseful($monster[Spooky hobo],$skill[Saucegeyser]) && smmConsultSpellUseful($monster[Spooky hobo],$skill[Weapon of the Pastalord]),"a spooky hobo gets no sauce spell");
 	check(!smmConsultSpellUseful($monster[Normal hobo],$skill[Saucegeyser]) && smmConsultSpellUseful($monster[fluffy bunny],$skill[Saucestorm]),"normal hobos keep their overkill guard; ordinary monsters can take any spell");
 	check(smmConsultCheapestSpell($monster[drippy bat],1,$skill[none]).skillToUse==$skill[none],"a drippy monster gets no finishing spell");
+	check(smmConsultNeedsRefresh("You hit it for 12 damage.") && !smmConsultNeedsRefresh("<script>var monsterstats = {\"hp\":\"30\",\"def\":\"5\",\"off\":\"6\"};</script>"),"a loop page without monster stats is refreshed before the finisher is chosen");
 	if (failures==0) print("PASS smmConsultEconomyTest: "+checks+" checks");
 	else print("FAILED smmConsultEconomyTest: "+failures+" of "+checks);
 }

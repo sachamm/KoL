@@ -1963,6 +1963,11 @@ string smmConsultLoopStop(string page) {
 	return "";
 }
 
+// True when a fight page reports no monster HP of its own.
+boolean smmConsultNeedsRefresh(string page) {
+	return smmConsultPageMonsterHP(page) < 0;
+}
+
 // The spell the finisher may not choose: only one the first loop actually cast.
 skill smmConsultFinishExcluded(ActionRecord firstAttack, boolean triedFirst) {
 	return triedFirst ? firstAttack.skillToUse : $skill[none];
@@ -2074,6 +2079,10 @@ boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 		if (!inCombat() || in_multi_fight())
 			return !macroAborted(resultPage);
 		missed = smmConsultLoopStop(resultPage) == "missed";
+		// The finisher is chosen for the HP left now. A page without monster
+		// stats would leave the HP from before the loop, so look at the fight
+		// again (no action, no turn) before planning against it.
+		if (smmConsultNeedsRefresh(resultPage)) resultPage = resyncMonsterStats();
 		monsterHP = real_monster_hp(resultPage);
 	}
 
