@@ -42,6 +42,7 @@ import <smmSpend.ash>
 import <smmCompletion.ash>
 import <smmDailyCrimbo.ash>
 import <smmDailyCrimboSplit.ash>
+import <smmDailyCrimboPiles.ash>
 
 boolean smmDCLSplitSettings =
 	smmDDeclare(kSmmDCSwitchTurnSplit, "false", "kill switch: turn split (k, O, X, P(e), veins)")
@@ -762,9 +763,44 @@ void smmDCLInvalidatePos(string pos) {
 	smmDCLPileTurnsCache = -1;
 }
 
+// Piles and veins this character has used up, from its own turns (#411). Each
+// pays once per character, but on 22 Dec the map feed named none of them and
+// the run spent 2,792 of its 3,509 failed visits on them. Used: collected or
+// mined on any day, or a listed pile that gave nothing on two visits with
+// enough resistance (collected outside smmdaily).
+boolean [string] smmDCLUsedFrom(SmmDCLTurn [string] log, string playerId) {
+	boolean [string] used;
+	int [string] empty;
+	foreach key, turn in log {
+		string [int] epoch = split_string(split_string(key, "\\|")[0], ":"); // day:ascension:player
+		if (count(epoch) != 3 || epoch[2] != playerId || turn.pos == "") continue;
+		if (turn.kind == "pile" || turn.kind == "vein") used[turn.pos] = true;
+		else if (turn.kind == "skip" && (turn.outcome == "" || turn.outcome == "unknown")) {
+			int need = smmDCPNeed(turn.pos);
+			if (need <= 0 || turn.elemRes < need) continue;
+			empty[turn.pos] += 1;
+			if (empty[turn.pos] >= 2) used[turn.pos] = true;
+		}
+	}
+	return used;
+}
+// Marks used positions spent; returns how many the map still showed as open.
+int smmDCLMarkUsed(SmmDCLMapRow [string] rows, boolean [string] used) {
+	int n = 0;
+	foreach pos in used {
+		if (!(rows contains pos) || rows[pos].poiKey == "" || rows[pos].spent) continue;
+		rows[pos].spent = true;
+		n += 1;
+	}
+	return n;
+}
+
 void smmDCLApplyInvalidations() {
 	foreach pos in smmDCLInvalidSet()
 		if (smmDCLMapCache contains pos) remove smmDCLMapCache[pos];
+	smmDCLReadLog();
+	int n = smmDCLMarkUsed(smmDCLMapCache, smmDCLUsedFrom(smmDCLLog, my_id()));
+	if (n > 0) print("smmDaily: the labyrinth map shows " + n + " piles and veins as open that this character has already used; leaving them out", "blue");
 }
 
 boolean smmDCLRefreshMap(boolean full) {
@@ -777,6 +813,7 @@ boolean smmDCLRefreshMap(boolean full) {
 	clear(smmDCLMapCache);
 	smmDCLPileTurnsCache = -1;
 	if (smmDGet("_smm.crimbo.mapEpoch") != epoch || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
+	smmDCPRefresh();
 	file_to_map(smmDCLMapFile(), smmDCLMapCache);
 	smmDCLApplyInvalidations();
 	smmDCLMapLoaded = true;
@@ -944,7 +981,8 @@ string smmDCLPileElement(string title) {
 	return m.find() ? m.group(1).to_lower_case() : "";
 }
 
-// Empirical quadrant-calibrated pile yield (Workstream B.5):
+// Pile yield: twice the resistance the shared list names (#411). For a pile it
+// does not have, the quadrant-calibrated estimate (Workstream B.5):
 // ++ quadrant (x > 0 && y > 0): min(102, round(0.137*d + 4)); others: min(102, round(0.115*d)).
 boolean smmDCLIsPlusPlusQuad(string pos) {
 	string [int] parts = split_string(pos, ",");
@@ -953,6 +991,8 @@ boolean smmDCLIsPlusPlusQuad(string pos) {
 }
 
 float smmDCLPileGems(string pos, float distance) {
+	int listed = smmDCPNeed(pos);
+	if (listed > 0) return 2.0 * listed; // exact (#411)
 	float d = max(0.0, distance);
 	float raw = smmDCLIsPlusPlusQuad(pos) ? (0.137 * d + 4.0) : (0.115 * d);
 	return min(102.0, round(raw).to_float());
@@ -2329,11 +2369,21 @@ boolean smmDCLRenewResBuffs(string elem) {
 	return true;
 }
 
-boolean smmDCLCastFeelPeaceful() {
+boolean smmDCLFeelPeacefulReady() {
 	skill fp = "Feel Peaceful".to_skill();
 	if (fp == $skill[none] || !have_skill(fp)) return false;
 	effect ef = to_effect(fp);
-	if ((ef != $effect[none] && have_effect(ef) > 0) || get_property("_feelPeacefulUsed").to_int() >= 3) return false;
+	return !(ef != $effect[none] && have_effect(ef) > 0) && get_property("_feelPeacefulUsed").to_int() < 3;
+}
+// Whether a pile's listed need rules out visiting it now. A shortfall of 1 or 2
+// is still visited while Feel Peaceful can make it up (smmDCLCanRetryWithFeelPeaceful).
+boolean smmDCLListedShort(int listNeed, int have, boolean peacefulReady) {
+	return listNeed > 0 && have < listNeed && !(peacefulReady && listNeed - have <= 2);
+}
+boolean smmDCLCastFeelPeaceful() {
+	if (!smmDCLFeelPeacefulReady()) return false;
+	skill fp = "Feel Peaceful".to_skill();
+	effect ef = to_effect(fp);
 	boolean ok = smmRPUseSkill(1, fp);
 	if (!smmDCLCheckNoRestSpent("Feel Peaceful")) return false;
 	return ok && (ef == $effect[none] || have_effect(ef) > 0);
@@ -2518,7 +2568,8 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	string optsText = optsBuf.to_string();
 	// Unconditional parse of resistance need regardless of opened state.
 	int need = smmDCLPileNeed(first);
-	int estNeed = pile.giant ? 0 : smmDCLPileRequiredRes(pile.distance, need);
+	int listNeed = pile.giant ? 0 : smmDCPNeed(pile.pos);
+	int estNeed = pile.giant ? 0 : smmDCLPileRequiredRes(pile.distance, need > 0 ? need : listNeed);
 	float have = numeric_modifier(pile.element + " Resistance");
 	turn.elemRes = have.to_int();
 	if (opened && !(need > 0 && have < need)) {
@@ -2543,7 +2594,8 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	if (isShort) {
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
 		smmDLog("crimbo.labyrinth", "NOTE", "the " + (pile.giant ? "Giant Vein" : pile.element + " pile") + " at " + pile.pos + " needs " + need + " " + pile.element + " resistance, the outfit has " + have.to_int());
-		if (!(smmDCLPileShort contains shortKey) || pile.distance < smmDCLPileShort[shortKey]) smmDCLPileShort[shortKey] = pile.distance;
+		// distance says nothing about a listed pile's need, so only unlisted ones set the cutoff
+		if (listNeed <= 0 && (!(smmDCLPileShort contains shortKey) || pile.distance < smmDCLPileShort[shortKey])) smmDCLPileShort[shortKey] = pile.distance;
 	}
 	// once a day: tried once it collected or opened without shortfall or spent a turn;
 	// three stale coordinates in a run also end the day's tries.
@@ -3682,7 +3734,8 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue; // once a day
 		triedPiles[pile.pos] = true;
 		string shortKey = (pile.giant ? "giant:" : "") + pile.element;
-		if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
+		int listNeed = pile.giant ? 0 : smmDCPNeed(pile.pos);
+		if (listNeed <= 0 && (smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
 			int refHave = (shortHaveByKey contains shortKey) ? shortHaveByKey[shortKey] : numeric_modifier(pile.element + " Resistance").to_int();
 			if (!(shortCapByKey contains shortKey)) shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element);
 			batchDeferred[pile.pos] = smmDCLFormatShortDefer(pile.element, refHave, shortCapByKey[shortKey]);
@@ -3696,6 +3749,13 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			smmDLog(task, "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway");
 		}
 		if (!smmDCLCheckNoRestSpent("pile dress")) return;
+		int dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
+		if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) { // #411: no visit, the page would only say no
+			batchDeferred[pile.pos] = smmDCLFormatResDefer(pile.element, listNeed, dressedRes, smmDCLResCapabilityScore(pile.element));
+			pileChanged = true;
+			if (smmDCLSplitOn()) break;
+			continue;
+		}
 		if (have_effect($effect[Beaten Up]) > 0) {
 			smmDCLStop("Beaten Up before a gem pile", true);
 			return;
