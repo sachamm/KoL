@@ -524,6 +524,7 @@ for entry in "${VERIFY_ENTRIES[@]}"; do
 done
 
 ASH_TESTS=(
+	smmMuseumPolicyTest smmDailyBuyGuardBridgeTest smmDailyGarboWiringTest
 	smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest
 	smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest
 	smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest

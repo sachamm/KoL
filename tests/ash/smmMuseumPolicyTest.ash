@@ -1,0 +1,142 @@
+// The Museum protection arithmetic (#466): first-place and top-ten targets from
+// synthetic rankings, and the kept, missing and surplus copies that decide what
+// the diet, the Crimbo store and the route may spend. Logged out; the Display
+// Case and held counts come from smmMuseumTestMode, never from the game.
+import <smmMuseumPolicy.ash>
+int checks;
+int failures;
+void check(boolean ok, string why) { checks += 1; if (!ok) { failures += 1; print("FAIL: " + why); } }
+void same(float got, float want, string why) { check(got - want < 0.001 && want - got < 0.001, why + ": got " + got + ", expected " + want); }
+void goalIs(SmmMuseumGoal g, int first, int minimum, int tenth, string why) {
+ check(g.known && g.first == first && g.first_minimum == minimum && g.tenth == tenth,
+  why + ": got known=" + g.known + " first=" + g.first + " min=" + g.first_minimum + " tenth=" + g.tenth
+  + ", expected " + first + "/" + minimum + "/" + tenth);
+}
+
+void main() {
+ // ---- smmMuseumBounds: pure, from the ranking list alone
+ int [int, string] full; // eleven others, player absent
+ full[1, "Alpha"] = 500; full[2, "Bravo"] = 400; full[3, "Charlie"] = 300; full[4, "Delta"] = 250;
+ full[5, "Echo"] = 200; full[6, "Foxtrot"] = 150; full[7, "Golf"] = 100; full[8, "Hotel"] = 80;
+ full[9, "India"] = 60; full[10, "Juliet"] = 40; full[11, "Kilo"] = 20;
+ goalIs(smmMuseumBounds(full, "Tquilla", 11), 511, 501, 41, "player absent: first beats the strongest by the buffer, tenth beats the tenth-strongest by one");
+ goalIs(smmMuseumBounds(full, "Tquilla", 1), 501, 501, 41, "a buffer of one makes first exactly the strongest plus one");
+ goalIs(smmMuseumBounds(full, "Tquilla", 0), 501, 501, 41, "a buffer below one still needs one more than the strongest");
+ goalIs(smmMuseumBounds(full, "Tquilla", -5), 501, 501, 41, "a negative buffer is treated as one");
+
+ int [int, string] mine; // player first, ten others
+ mine[1, "TQUILLA"] = 900; mine[2, "Bravo"] = 400; mine[3, "Charlie"] = 300; mine[4, "Delta"] = 250;
+ mine[5, "Echo"] = 200; mine[6, "Foxtrot"] = 150; mine[7, "Golf"] = 100; mine[8, "Hotel"] = 80;
+ mine[9, "India"] = 60; mine[10, "Juliet"] = 40; mine[11, "Kilo"] = 20;
+ goalIs(smmMuseumBounds(mine, "tquilla", 11), 411, 401, 21, "our own entry (any case) is not a rival: targets come from the others");
+
+ int [int, string] few; // fewer than ten others
+ few[1, "Alpha"] = 30; few[2, "Bravo"] = 20; few[3, "Charlie"] = 10;
+ goalIs(smmMuseumBounds(few, "Tquilla", 11), 41, 31, 1, "with fewer than ten others one copy reaches the top ten");
+
+ int [int, string] tied;
+ tied[1, "Alpha"] = 50; tied[1, "Bravo"] = 50; tied[3, "Charlie"] = 10;
+ goalIs(smmMuseumBounds(tied, "Tquilla", 11), 61, 51, 1, "a tie at the top counts its amount once");
+
+ int [int, string] onlyMe;
+ onlyMe[1, "Tquilla"] = 7;
+ goalIs(smmMuseumBounds(onlyMe, "Tquilla", 11), 11, 1, 1, "alone on the list: the buffer alone is the first-place target");
+
+ int [int, string] empty;
+ check(!smmMuseumBounds(empty, "Tquilla", 11).known, "no ranking: the goal is unknown, not zero");
+ int [int, string] gap;
+ gap[1, "Alpha"] = 50; gap[3, "Bravo"] = 10;
+ check(!smmMuseumBounds(gap, "Tquilla", 11).known, "a malformed ranking (rank gap) is unknown");
+
+ // KoLUtils computes the same first-place target for the reserve guards.
+ int margin = smmMuseumFirstMargin();
+ check(smmMuseumFirstTarget(full) == smmMuseumBounds(full, my_name(), margin).first,
+  "smmMuseumFirstTarget (museumSafe* guards) and smmMuseumBounds agree on first place");
+ check(smmMuseumFirstTarget(empty) == -1, "KoLUtils reports no ranking as -1");
+ check(smmMuseumScarceTarget(11, 10) == 17, "scarce items keep first place plus 50% (1.5 x 11)");
+ check(smmMuseumScarceTarget(100, 10) == 100, "the scarce target is never below the buffered first-place target");
+ check(smmMuseumScarceTarget(-1, 10) == -1, "no target stays no target for scarce items");
+
+ // ---- smmMuseumRankValue: explicit weight, then c*/2, then the turn value
+ same(smmMuseumRankValue("500", "3000", 4500), 500, "an explicit rank value wins");
+ same(smmMuseumRankValue("-5", "3000", 4500), 0, "a negative explicit rank value is zero");
+ same(smmMuseumRankValue("", "3000", 4500), 1500, "a recorded place price gives half a point per milestone");
+ same(smmMuseumRankValue("", "0", 4500), 4500, "a zero place price falls back to the turn value");
+ same(smmMuseumRankValue("", "abc", 4500), 4500, "a malformed place price falls back to the turn value");
+ same(smmMuseumRankValue("", "", -10), 0, "a negative turn value is zero");
+
+ // ---- the stock-dependent functions, on fixed counts
+ smmMuseumTestMode = true;
+ item it = $item[seal tooth];
+ check(is_displayable(it), "fixture item is displayable");
+ SmmMuseumGoal goal; goal.known = true; goal.first = 20; goal.first_minimum = 15; goal.tenth = 5; goal.keep = 20;
+ smmMuseumGoals[it] = goal;
+ smmMuseumKeeps[it] = 2; // operating reserve, never counted as collection stock
+
+ smmMuseumTestDisplay[it] = 3; smmMuseumTestHeld[it] = 6;
+ check(smmMuseumStock(it) == 4, "stock is held copies less the operating reserve");
+ check(smmMuseumMissing(it, goal) == 13, "missing = first - displayed - stock (20 - 3 - 4)");
+ smmMuseumTestHeld[it] = 1;
+ check(smmMuseumStock(it) == 0 && smmMuseumMissing(it, goal) == 17, "held copies under the reserve are not stock");
+ smmMuseumTestDisplay[it] = 25;
+ check(smmMuseumMissing(it, goal) == 0, "above first place nothing is missing");
+ SmmMuseumGoal unknown;
+ check(smmMuseumMissing(it, unknown) == 0, "an unknown goal reports nothing missing (the caller keeps every copy)");
+
+ // smmMuseumMoney: copies the case still needs are worth at least their replacement
+ smmMuseumTestDisplay[it] = 3; smmMuseumTestHeld[it] = 6; // missing 13
+ same(smmMuseumMoney(it, 5, 10, 100), 500, "all five gains fill the case: replacement value");
+ same(smmMuseumMoney(it, 15, 10, 100), 13 * 100 + 2 * 10, "beyond the gap, gains are worth their sale");
+ same(smmMuseumMoney(it, 5, 10, 0), 50, "no replacement price: sale value");
+ same(smmMuseumMoney(it, 0, 10, 100), 0, "no quantity, no value");
+
+ // smmMuseumInput: spending copies costs their replacement unless they are surplus
+ smmMuseumTestDisplay[it] = 18; smmMuseumTestHeld[it] = 12; // stock 10, total 28, surplus 8 over max(first, keep)=20
+ same(smmMuseumInput(it, 5, 10, 100), 50, "surplus copies cost only their sale value");
+ same(smmMuseumInput(it, 8, 10, 100), 80, "exactly the surplus still costs only sale value");
+ same(smmMuseumInput(it, 10, 10, 100), 8 * 10 + 2 * 100, "the ninth and tenth copies cut into the case: replacement value");
+ same(smmMuseumInput(it, 10, 10, 0), 1000000000.0, "a needed copy with no replacement price is priceless");
+ goal.keep = 25; smmMuseumGoals[it] = goal; // a scarce item keeps more than first place
+ same(smmMuseumInput(it, 5, 10, 100), 3 * 10 + 2 * 100, "the scarce keep, not first place, bounds the surplus");
+ goal.keep = 20; smmMuseumGoals[it] = goal;
+ smmMuseumTestDisplay[it] = 3; smmMuseumTestHeld[it] = 6;
+ same(smmMuseumInput(it, 1, 10, 100), 100, "below first place every copy costs its replacement");
+ smmMuseumGoals[it] = unknown;
+ same(smmMuseumInput(it, 3, 10, 100), 300, "an unknown goal has no surplus");
+ smmMuseumGoals[it] = goal;
+
+ // smmMuseumProgress: Meat for rank progress toward the next milestone
+ string savedRankValue = get_property("smm.IR.museumRankValue");
+ set_property("smm.IR.museumRankValue", "30000"); // pinned, so the ambient profile cannot change rv
+ float rv = smmMuseumRankValue();
+ check(rv > 0, "a rank is worth some Meat, so the progress checks below are not 0 == 0");
+ smmMuseumTestDisplay[it] = 2; smmMuseumTestHeld[it] = 2; // stock 0, total 2, below the top ten (5)
+ same(smmMuseumProgress(it, 1), rv / 3, "one of the three copies to the top ten");
+ same(smmMuseumProgress(it, 10), rv, "progress past the milestone is capped at one milestone");
+ smmMuseumTestDisplay[it] = 8; // total 8: next milestone is first-place minimum (15)
+ same(smmMuseumProgress(it, 1), rv / 7, "one of the seven copies to first place");
+ smmMuseumTestDisplay[it] = 15;
+ same(smmMuseumProgress(it, 1), 0, "at first place minimum there is no more rank progress");
+ same(smmMuseumProgress(it, 0), 0, "no quantity, no progress");
+ smmMuseumGoals[it] = unknown;
+ smmMuseumTestDisplay[it] = 2;
+ same(smmMuseumProgress(it, 1), 0, "an unknown goal prices no progress");
+ set_property("smm.IR.museumRankValue", savedRankValue);
+ smmMuseumGoals[it] = goal;
+
+ // smmMuseumMilestone: the next target from the Display Case count
+ smmMuseumTestDisplay[it] = 2; check(smmMuseumMilestone(it) == 5, "below the top ten the milestone is the tenth place");
+ smmMuseumTestDisplay[it] = 8; check(smmMuseumMilestone(it) == 15, "in the top ten the milestone is first place");
+ smmMuseumTestDisplay[it] = 16; check(smmMuseumMilestone(it) == 20, "at first place the milestone is the buffered target");
+
+ // smmMuseumSpareCopies: no ranking, no spare copies
+ item unranked = $item[helmet turtle];
+ smmMuseumGoals[unranked] = unknown;
+ check(smmMuseumSpareCopies(unranked) == 0, "an item with no ranking has no spare copies");
+
+ smmMuseumTestMode = false;
+ clear(smmMuseumTestDisplay); clear(smmMuseumTestHeld);
+ remove smmMuseumGoals[it]; remove smmMuseumGoals[unranked]; remove smmMuseumKeeps[it];
+ if (failures == 0) print("PASS smmMuseumPolicyTest: " + checks + " checks");
+ else print("FAILED smmMuseumPolicyTest: " + failures + " of " + checks + " checks", "red");
+}
