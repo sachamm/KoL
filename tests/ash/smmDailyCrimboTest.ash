@@ -541,6 +541,35 @@ void main() {
 	check(smmDTaskProblem == "crimbo.freekills: open fight", "smmDCLFkStop(problem=true) sets smmDTaskProblem so smmDaily halts before garbo");
 	smmDTaskProblem = "";
 	smmDSet(kSmmDCLFkStopKey, "");
+	// #429: a problem stop during the spend-down inside garbo.final or diet.finish is
+	// the labyrinth's, not the critical host's, unless a fight or choice is open
+	check(smmDCLStopChargesTaskFrom(true, false, false) && smmDCLStopChargesTaskFrom(true, false, true)
+		&& !smmDCLStopChargesTaskFrom(true, true, false) && smmDCLStopChargesTaskFrom(true, true, true)
+		&& !smmDCLStopChargesTaskFrom(false, false, true) && !smmDCLStopChargesTaskFrom(false, true, true),
+		"a problem stop is charged to the running task in crimbo.labyrinth, and inside a host only with an encounter open");
+	string savedLabStop = smmDGet(kSmmDCLStopKey); string savedHost = smmDCLHostTask;
+	smmDTaskProblem = ""; smmDSet(kSmmDCLStopKey, ""); smmDCLHostTask = "garbo.final";
+	smmDCLStop("lost the fight", true);
+	check(smmDTaskProblem == "" && smmDGet(kSmmDCLStopKey) == "lost the fight", "hosted problem stop: the stop key ends the labyrinth for today and garbo.final has no problem (got '" + smmDTaskProblem + "')");
+	smmDCLHostTask = "diet.finish"; smmDTaskProblem = "diet.finish failed (over_budget)";
+	smmDCLStop("HP under the floor", true);
+	check(smmDTaskProblem == "diet.finish failed (over_budget)", "hosted problem stop leaves the host's own problem in place");
+	smmDCLHostTask = ""; smmDTaskProblem = ""; smmDSet(kSmmDCLStopKey, "");
+	smmDCLStop("lost the fight", true);
+	check(smmDTaskProblem == "crimbo.labyrinth: lost the fight" && smmDGet(kSmmDCLStopKey) == "lost the fight", "crimbo.labyrinth's own problem stop still marks the task");
+	smmDTaskProblem = "";
+	smmDCLStop("within rollover buffer", false);
+	check(smmDTaskProblem == "", "a plain stop is never a problem");
+	smmDTaskProblem = ""; smmDSet(kSmmDCLStopKey, savedLabStop); smmDCLHostTask = savedHost;
+	string stopSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	int labAt = index_of(stopSrc, "void smmDCLabyrinth() {"); int sdAt = index_of(stopSrc, "boolean smmDCLSpendDown(string task, int stopAt) {"); int sdEnd = index_of(stopSrc, "boolean smmDCLSpendDown(string task, int stopAt, int baseStop) {", sdAt);
+	check(labAt > 0 && sdAt > labAt && sdEnd > sdAt && contains_text(substring(stopSrc, sdAt, sdEnd), "smmDCLHostTask = task;")
+		&& contains_text(substring(stopSrc, sdAt, sdEnd), "try { smmDCLRunCore(task, true, floorStop); } finally { smmDCLHostTask = prevHost; }")
+		&& !contains_text(substring(stopSrc, labAt, sdAt), "smmDCLHostTask")
+		&& !contains_text(substring(stopSrc, sdEnd), "smmDCLRunCore(") && contains_text(substring(stopSrc, sdEnd), "try { return smmDCLSpendDown(task, stopAt); }"),
+		"only the spend-down names a host, and restores it however the run ends");
+	check(contains_text(stopSrc, "boolean encounterOpen = current_round() != 0 || handling_choice() || in_multi_fight() || choice_follows_fight();"),
+		"a chained fight or a choice still to come is an open encounter for the host");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	smmDCLInvalidatePos("55,0");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);

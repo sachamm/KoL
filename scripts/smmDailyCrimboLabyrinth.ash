@@ -2979,12 +2979,29 @@ boolean smmDCLDone() {
 	return garboRan && eff <= 0;
 }
 
+// The host task while the labyrinth runs as a spend-down inside garbo.final or
+// diet.finish; "" in crimbo.labyrinth itself (#429).
+string smmDCLHostTask;
+// Whether a problem stop is charged to the running task (smmDTaskProblem). In
+// crimbo.labyrinth: always. Inside a host: only with a fight or choice open,
+// which garbo must not start on top of. Otherwise the stop key has already
+// ended the labyrinth for today and the critical host goes on to garbo (#429).
+boolean smmDCLStopChargesTaskFrom(boolean problem, boolean hosted, boolean encounterOpen) {
+	return problem && (!hosted || encounterOpen);
+}
 // A soft stop: no abort(), so the close.* tasks run; the turns left fall to
 // garbo.final. problem=true marks the task failed for the report.
 void smmDCLStop(string why, boolean problem) {
 	smmDSet(kSmmDCLStopKey, why);
 	smmDLog("crimbo.labyrinth", problem ? "FAIL" : "NOTE", "labyrinth stopped for today: " + why);
-	if (problem && smmDTaskProblem == "") smmDTaskProblem = "crimbo.labyrinth: " + why;
+	if (!problem) return;
+	// a chained fight or a choice still to come counts as open too
+	boolean encounterOpen = current_round() != 0 || handling_choice() || in_multi_fight() || choice_follows_fight();
+	if (!smmDCLStopChargesTaskFrom(problem, smmDCLHostTask != "", encounterOpen)) {
+		smmDLog(smmDCLHostTask, "NOTE", "labyrinth spend-down stopped (" + why + "): charged to crimbo.labyrinth, " + smmDCLHostTask + " carries on");
+		return;
+	}
+	if (smmDTaskProblem == "") smmDTaskProblem = "crimbo.labyrinth: " + why;
 }
 
 string smmDCLMacro() {
@@ -4895,7 +4912,8 @@ boolean smmDCLSpendDown(string task, int stopAt) {
 	int floorStop = max(0, stopAt);
 	if (my_adventures() <= floorStop) return true;
 	if (smmDCLSpendDownBudget(my_adventures(), floorStop, smmDCLCapNow(), smmDCLSpent()) <= 0) return false;
-	smmDCLRunCore(task, true, floorStop);
+	string prevHost = smmDCLHostTask; smmDCLHostTask = task; // #429: a problem stop in here is the labyrinth's, not the host's
+	try { smmDCLRunCore(task, true, floorStop); } finally { smmDCLHostTask = prevHost; }
 	return my_adventures() <= floorStop;
 }
 boolean smmDCLSpendDown(string task, int stopAt, int baseStop) {
