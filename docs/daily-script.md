@@ -1528,6 +1528,33 @@ with fixture suites in `tests/kol-daily-recovery-tests.ps1`.
   `relaunchHungAtLogin` and is not retried. First-attempt findings are warnings on
   recovery and errors otherwise; earlier attempts' boundaries stay in
   `earlierAttempts` (disqualifying live review, logged as warning).
+- *One run limit (#421).* `-RunTimeoutMinutes` (default 360) is counted once,
+  on a monotonic clock, from the runner's start: the jar update, the preflight,
+  the git update, the compile check, the first attempt and the relaunch all
+  share it. Each attempt gets what is left (at least one minute), and there is
+  no relaunch with 30 minutes or less left. Before #421 a relaunch after a
+  360-minute first attempt got a fresh 360 minutes, and Task Scheduler's 7-hour
+  limit would have ended the runner without its closing work (login settings
+  restored, status written, alert sent).
+- *Login inside a choice or fight (#388).* On 2026-12-20 KoLmafia logged in
+  inside choice 1328, printed `charsheet.php: redirected to a choice page.` and
+  ran none of the command file. A session that opened (`Initializing session
+  for ...`) and stays silent before `DAILY-RUNNER: logged in as` is stopped
+  after `-LoginIdleMinutes` (default 5), not the 20-minute `-IdleMinutes`. The
+  finding names the choice or fight and KoLmafia's redirect line, not a
+  rejected password, and that attempt is not relaunched (a new process opens in
+  the same choice). A login that failed for any other reason still relaunches
+  once, and its finding also names a choice or fight as a possible cause.
+- *Smaller reliability fixes (#422).* Status files are written by
+  `Write-KolDailyJson`, which retries a replace that another process blocks
+  (a reader holding `latest.json` open) for about two seconds; `Save-Status`
+  writes the dated status and `latest.json` separately and logs a failure as a
+  warning, so a held file never ends the run before login or skips the closing
+  work. The new jar's `--CLI --Version` check runs with captured output and a
+  120-second limit (`Invoke-KolDailyBoundedProcess`): a warning on stderr is
+  not a failure, and a jar that hangs is discarded instead of holding the
+  leases. The idle and run limits use stopwatches, so a daylight-saving change
+  is not read as an hour of silence.
 - *Alerts.* On `result=error`, writes `runlogs\daily\alert-latest.txt`, shows a
   Windows toast when available, and posts to `KOL_DAILY_ALERT_URL` when set
   (sanitized to result, error count, and log filename only).
@@ -1555,11 +1582,7 @@ for `-Username` (default Tquilla) and alerts (exit 1; exit 0 when complete) if n
 run for the current KoL game day (matching `gameDate` when present, else `started`
 since 03:30 UTC rollover, never future-dated) reported exact `COMPLETE`. The push
 sends one fixed line with no account name or status text. Sacha registers the
-23:30 UTC task, e.g.:
-
-    $a = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File D:\Projects\runtime\kol\daily\Invoke-KolDailyWatchdog.ps1'
-    $t = New-ScheduledTaskTrigger -Daily -At ([datetime]::SpecifyKind([datetime]::Today.AddHours(23.5), 'Utc').ToLocalTime())
-    Register-ScheduledTask -TaskPath '\KoL\' -TaskName 'KoL daily watchdog' -Action $a -Trigger $t
+23:30 UTC task (see the commands under step 1.9).
 
 **Kill switches (1.7).** Acting Crimbo paths check `smmDSwitchOn` (`smm.daily.<switchName>`
 == `"true"`), printed by `smmdaily decisions`. New lane B/C paths ship `false`:
@@ -1581,6 +1604,42 @@ on or not" (toasts need a desktop session, so set `KOL_DAILY_ALERT_URL` for
 logged-off alerts); and add a separate 09:00 `-CatchUp` task (exits 0 before
 leases/login if today is complete; after login it leaves a day an operator halt
 stopped). Nothing here changes a scheduled task.
+
+Each of the three tasks needs its own settings (#423). The defaults of
+`Register-ScheduledTask` are no wake-to-run, no start-when-available and an
+interactive-logon principal: a PC asleep or logged off at the trigger time
+skips the run and never makes it up, so a night where nothing ran would raise
+no alert. The main and catch-up tasks need an execution time limit above
+`-RunTimeoutMinutes` with room for the closing work: keep the main task's
+7 hours (`PT7H`) for the default 360 minutes, and raise both if
+`-RunTimeoutMinutes` is raised. For example, in an elevated PowerShell (S4U
+runs logged off without storing a password; it has internet access but no
+credentials for network shares, which the runner refuses anyway, and no desktop,
+so a logged-off task alerts through `alert-latest.txt` and the push only, never a
+toast; wake-to-run also needs "Allow wake timers" enabled in the power plan):
+
+    $daily = 'D:\Projects\runtime\kol\daily'
+    $me = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Limited
+    $long = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 7)
+    $short = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
+    # Watchdog, 23:30 UTC every day: the trailing Z keeps it on UTC through daylight saving.
+    $t = New-ScheduledTaskTrigger -Daily -At '15:30'
+    $t.StartBoundary = '2026-12-24T23:30:00Z'
+    $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$daily\Invoke-KolDailyWatchdog.ps1`""
+    Register-ScheduledTask -TaskPath '\KoL\' -TaskName 'KoL daily watchdog' -Action $a -Trigger $t -Principal $me -Settings $short
+    # Catch-up, 09:00 local time every day.
+    $t = New-ScheduledTaskTrigger -Daily -At '09:00'
+    $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$daily\Invoke-KolDaily.ps1`" -CatchUp"
+    Register-ScheduledTask -TaskPath '\KoL\' -TaskName 'KoL daily catch-up' -Action $a -Trigger $t -Principal $me -Settings $long
+    # The existing main task keeps its action and 21:00 trigger; this gives it the same principal and settings.
+    Set-ScheduledTask -TaskPath '\KoL\' -TaskName 'KoL daily smmdaily' -Principal $me -Settings $long
+
+Set `KOL_DAILY_ALERT_URL` as a user environment variable
+(`[Environment]::SetEnvironmentVariable('KOL_DAILY_ALERT_URL', '<url>', 'User')`)
+and confirm after the first logged-off night that its push arrived (not
+tested here). Check each task with `Get-ScheduledTask -TaskPath
+'\KoL\' | Select-Object TaskName, @{n='Logon';e={$_.Principal.LogonType}},
+@{n='Wake';e={$_.Settings.WakeToRun}}, @{n='Limit';e={$_.Settings.ExecutionTimeLimit}}`.
 
 **Tests (5.4d).** Fault-injection coverage: map failures (`smmDCLTestMapFailures`
 in `smmDailyCrimboTest`), open choices (`smmDailyOrderTest`,
