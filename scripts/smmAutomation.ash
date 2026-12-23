@@ -2950,7 +2950,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		smmTryBuffCommand("fortune buff hagnk"); // +50%
 	if (!to_boolean(get_property("_daycareSpa")))
 		smmTryBuffCommand("daycare mysticality"); // +25%
-	if (to_int(get_property("_poolGames")) < 3)
+	if (vipLoungeAvailable() && to_int(get_property("_poolGames")) < 3)
 		smmTryBuffCommand("pool 3"); // +10%
 	briefcase_if_needed($effect[Items Are Forever], turnsToBuffFor);
 	if (!to_boolean(get_property("_favoriteBirdVisited")))

@@ -188,8 +188,11 @@ void main() {
 	expect("a house call with no recorded item falls back",smmDoctorBagRedirect($item[none],0,1,$location[Noob Cave]).to_string(),"none");
 	expect("a failed optional buff command reports false",smmTryBuffCommand("equip zzzznotanitem").to_string(),"false");
 	// Logged out, "hatter 28" fails; uncaptured, that aborted buffForItemDrop and this test with it.
-	buffForItemDrop(1, $location[Noob Cave], false);
-	expect("buffForItemDrop survives failing optional buff commands","returned","returned");
+	// The check is that the call returns at all. Never run it logged in: it spends real buffs.
+	if (my_name() == "") {
+		buffForItemDrop(1, $location[Noob Cave], false);
+		expect("buffForItemDrop survives failing optional buff commands","returned","returned");
+	}
 	if (failed == 0)
 		print("PASS smmDressupTest: " + checks + " checks");
 	else

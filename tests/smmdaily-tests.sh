@@ -589,7 +589,7 @@ batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0
 batch_add misc crimbo_replay 'try; smmCrimboReplayTest'; record_test smmCrimboReplayTest
 # The recompile alias (settings/GLOBAL_aliases.txt, #447), defined and run as the gCLI would.
 RECOMPILE_ALIAS="$(awk -F'\t' '$1=="recompile"{print $2}' "$REPO/settings/GLOBAL_aliases.txt" | tr -d '\r')"
-batch_add misc alias_recompile "alias recompile => $RECOMPILE_ALIAS" 'try; recompile' 'ash print("SMM_NAMESPACE [" + get_property("commandLineNamespace") + "]")'
+batch_add misc alias_recompile 'set commandLineNamespace = SMM_SENTINEL' "alias recompile => $RECOMPILE_ALIAS" 'try; recompile' 'ash print("SMM_NAMESPACE [" + get_property("commandLineNamespace") + "]")'
 
 # Launch verify first plus at most (MAX_JOBS - 1) sibling workers so compile
 # verification fails fast: under SMM_TEST_JOBS=1 no other worker launches before
