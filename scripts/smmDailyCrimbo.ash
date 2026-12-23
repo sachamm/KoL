@@ -1403,6 +1403,7 @@ void smmDCStore() {
 			if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		}
 		if (handSold contains name || !it.tradeable) continue;
+		if (name == "Crimbonium pickaxe" && smmPXLadderOwnsListing(smmDSetting("crimboPickaxeResale"), smmDGet(kSmmPXLotsKey))) continue; // the pickaxe ladder lists pickaxes (plan v5 3.1, #473)
 		if (inShop > 0 && !managedInShop) continue; // never mix with or reprice a manually parked shop listing (#370)
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
 		if (smmDCIsGem(name)) smmDCNoteGemShop(it, inShop, inShop);

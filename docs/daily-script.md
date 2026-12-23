@@ -1619,6 +1619,10 @@ it) runs while `smm.daily.crimboPickaxeResale` is `report` or `act`:
    one pickaxe arrived and the next F is the last + 100,000.
 5. Lists what it bought at the ask.
 
+While the ladder is on (report or act) or holds stock, `crimbo.store` lists no
+pickaxe: a shop has one price for an item, so a drop listed at the store's price
+would reprice the ladder's whole lot. Drops wait in inventory meanwhile.
+
 `report` reads the same pages and logs the same decisions (with the coupons it
 would use) but sends no purchase request, buys or uses no coupon, lists and
 reprices nothing and writes no ledger; `smmdaily decisions` prints its last line.

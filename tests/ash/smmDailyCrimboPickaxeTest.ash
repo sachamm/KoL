@@ -295,6 +295,14 @@ void main() {
 	s = smmDCPSalesFrom(entries, "261227230000:1");
 	check(s.units == 3 && s.meat == 5699997, "sales after the marker are counted, other items and the marked one left out: " + s.units + "/" + s.meat);
 	check(smmDCPSeenFrom(s, "261227230000:1") == "261228060000:1", "the marker moves to the newest sale");
+	string [int] none;
+	check(smmDCPSeenFrom(smmDCPSalesFrom(none, ""), "") == "", "an empty or failed shop log read moves no marker, so a later good read is not counted as all new");
+	string [int] rubies = {0: "10: 12/28/26 05:00:00 Buyer Three bought 10 (Hell ruby) for 6,000 Meat."};
+	check(smmDCPSeenFrom(smmDCPSalesFrom(rubies, ""), "") == "0:0", "a log with sales but no pickaxe sale starts counting from now");
+
+	// crimbo.store leaves pickaxes to the ladder while it is on or holds stock
+	check(!smmPXLadderOwnsListing("off", "") && smmPXLadderOwnsListing("report", "") && smmPXLadderOwnsListing("Act", "") && smmPXLadderOwnsListing("off", "20261227:1000000"),
+		"crimbo.store lists no pickaxe (one shop price for the item) while the ladder is on or holds stock");
 
 	// --- the ledger --------------------------------------------------------------------
 	int [int] costs = smmPXLogCosts(dec17Log());
@@ -464,6 +472,22 @@ void main() {
 		fxRung = 2;
 		r = smmDCPLadder("act");
 		check(r.rung == 2 && r.bought == 6 && fxNoted("rung j 2") && fxNoted("the two differ"), "the first read logs j and carries on from that rung: " + r.rung + "/" + r.bought);
+
+		// report checks the Meat reserve too (read only)
+		fxNewDay("report");
+		fxMeat = 3000000;
+		r = smmDCPLadder("report");
+		check(r.bought == 2 && fxMeat == 3000000 && r.ended.contains_text("Meat reserve"), "report stops where act would at the Meat reserve: " + r.bought + " " + r.ended);
+
+		// a listing that could not take every unlisted pickaxe keeps the rest on record
+		fxNewDay("act");
+		smmDTestProps[kSmmDCPUnlistedKey] = "3";
+		smmDTestProps[kSmmPXHeldKey] = "3";
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000|20261227:1000000|20261227:1000000";
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "1";
+		fxHave = 2;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && r.listed == 2 && smmDGet(kSmmDCPUnlistedKey) == "1" && fxInShop == 2, "two of three listed, one still on record as unlisted: " + r.listed + "/" + smmDGet(kSmmDCPUnlistedKey));
 
 		// the Meat reserve: never under it
 		fxNewDay("act");

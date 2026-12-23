@@ -251,6 +251,7 @@ record SmmDCPSales {
 	int newestStamp; // the newest pickaxe sale in the shop log
 	int atNewest;    // how many sale lines carry that stamp
 	int lastUnit;    // Meat one pickaxe sold for in the newest sale, 0 when the log has none
+	boolean read;    // the log had at least one sale of anything (an empty or failed read moves no marker)
 };
 
 // Pickaxe sales in the shop log that are newer than the last look ("stamp:
@@ -267,6 +268,7 @@ SmmDCPSales smmDCPSalesFrom(string [int] entries, string seen) {
 	foreach i, entry in entries {
 		SmmIncomeSale sale = smmIncomeSaleFrom(entry);
 		if (!sale.valid) continue;
+		sales.read = true;
 		string [int] fields = sale.key.split_string("\\|");
 		if (count(fields) != 4 || fields[2] != wanted) continue;
 		if (sale.stamp > sales.newestStamp) {
@@ -287,7 +289,7 @@ SmmDCPSales smmDCPSalesFrom(string [int] entries, string seen) {
 }
 
 string smmDCPSeenFrom(SmmDCPSales sales, string seen) {
-	if (sales.newestStamp <= 0) return seen == "" ? "0:0" : seen;
+	if (sales.newestStamp <= 0) return (seen == "" && sales.read) ? "0:0" : seen;
 	return sales.newestStamp + ":" + sales.atNewest;
 }
 
@@ -515,7 +517,9 @@ SmmDCPRun smmDCPLadder(string mode) {
 	}
 	if (run.ended == "") {
 		int floatCap = max(0, smmDSettingInt("crimboPickaxeFloat"));
-		int reserve = act ? smmDCPIoInt("meatreserve") : 0;
+		int reserve = smmDCPIoInt("meatreserve");
+		int reportMeat = act ? 0 : smmDCPIoInt("meat"); // report: Meat on hand less what it would have spent
+		int reportSpent = 0;
 		boolean blackDay = smmDCPIo("blackday") == "true";
 		int couponPrice = (blackDay || smmDGet(kSmmDCPCouponsOffKey) != "") ? 0 : smmDCPIoInt("couponprice");
 		// report only: the discount the purchase after a coupon's would see
@@ -530,8 +534,9 @@ SmmDCPRun smmDCPLadder(string mode) {
 			int expected = smmDCPPriceAt(page.full, page.villa - kSmmDCPCouponVilla);
 			if (smmDCPCouponOk(blackDay, smmDGet(kSmmDCPCouponsOffKey) != "", couponPrice, page.full, page.villa, carried, run.reference)
 					&& smmDCPFloatOk(floatCap, outlayToday + couponLimit, carriedCost, expected)
-					&& (!act || smmDCPIoInt("meat") - couponLimit - expected >= reserve)) {
+					&& (act ? smmDCPIoInt("meat") : reportMeat - reportSpent) - couponLimit - expected >= reserve) {
 				if (!act) {
+					reportSpent += couponPrice;
 					run.coupons += 1;
 					blackDay = true;
 					page.villa -= kSmmDCPCouponVilla;
@@ -588,7 +593,12 @@ SmmDCPRun smmDCPLadder(string mode) {
 				run.ended = "the float: " + outlayToday + " spent today + " + carriedCost + " unsold from earlier days + " + page.price + " > " + floatCap;
 				break;
 			}
+			if (!act && reportMeat - reportSpent - page.price < reserve) {
+				run.ended = "Meat on hand (" + (reportMeat - reportSpent) + ") less the price (" + page.price + ") would go under the Meat reserve (" + reserve + ")";
+				break;
+			}
 			if (!act) {
+				reportSpent += page.price;
 				run.bought += 1;
 				run.outlay += page.price;
 				outlayToday += page.price;
@@ -645,13 +655,14 @@ SmmDCPRun smmDCPLadder(string mode) {
 
 	// 6. List what the ladder bought (and what an earlier run could not list).
 	if (act) {
-		int toList = min(smmDCPIoInt("have"), min(held, max(0, smmDGet(kSmmDCPUnlistedKey).to_int())));
+		int unlisted = max(0, smmDGet(kSmmDCPUnlistedKey).to_int());
+		int toList = min(smmDCPIoInt("have"), min(held, unlisted));
 		if (toList > 0 && run.ask > 0) {
 			smmDCPIo("unmanage");
 			if (smmDCPIo("list", toList + ":" + run.ask) == "true") {
 				run.listed = toList;
 				smmDSet(kSmmPXHeldKey, (held - toList).to_string());
-				smmDSet(kSmmDCPUnlistedKey, "");
+				smmDSet(kSmmDCPUnlistedKey, unlisted - toList > 0 ? (unlisted - toList).to_string() : "");
 			} else smmDCPAlert("could not list " + toList + " pickaxes at " + run.ask + ": they are in inventory");
 		} else if (toList > 0) smmDCPAlert(toList + " pickaxes bought by the ladder are not listed: there is no ask without a mall price");
 	}

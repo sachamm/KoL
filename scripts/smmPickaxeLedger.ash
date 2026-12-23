@@ -16,6 +16,15 @@ string kSmmPXHeldKey = "smm.crimbo.pickaxeHeld";        // kept across days: how
 string kSmmPXCarriedSoldKey = "_smm.crimbo.pickaxeCarriedSold"; // cleared at rollover: cost of pickaxes bought on an earlier day that left the stock today
 int kSmmPXAssumedCost = 1000000; // a pickaxe found in stock with no record: Uncle P's first price before discounts
 
+// While the ladder is on (report or act) or holds stock, crimbo.store lists no
+// pickaxe: a shop has one price for an item, so a drop listed at the store's own
+// price would reprice the ladder's whole lot, and come back to the ladder as a
+// pickaxe with no record. Drops then wait in inventory (pre-review, #473).
+boolean smmPXLadderOwnsListing(string mode, string lots) {
+	string m = mode.to_lower_case();
+	return m == "report" || m == "act" || lots != "";
+}
+
 record SmmPXLot {
 	int day;  // yyyyMMdd; 0 when the cost is assumed
 	int cost;
