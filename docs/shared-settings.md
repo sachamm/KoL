@@ -10,6 +10,8 @@ Tquilla plays on more than one machine. The settings that should match everywher
 | Combat scripts | every hand-written `ccs/*.ccs` (unrestricted, default, hardcore, normal, badmoon, dark_gyffte, glover, greygoo, plumber, smm-iotm-route) | KoLmafia's git install copies them to `ccs/` |
 | Moods and aliases | `settings/tquilla_moods.txt`, `settings/GLOBAL_aliases.txt` | Copied by hand into KoLmafia's `settings/` folder while KoLmafia is closed (KoLmafia's git install skips `settings/`) |
 
+The `recompile` alias runs `gcc` (`scripts/gcc.ash`), which empties `commandLineNamespace` and loads `smmUnrestricted.ash` and `smmEcon.ash` again. An alias cannot do this with `set commandLineNamespace = …; using …`, because `set` takes the rest of its line as the value and the namespace then holds that text instead of a script name. After changing `GLOBAL_aliases.txt`, copy it into KoLmafia's `settings/` folder by hand as the table says.
+
 Generated CCS files stay out: `garbo.ccs` (garbo writes it), `grimoire_macro.ccs` (libram) and `autoscend_null.ccs` (autoscend). Combat macros made on the KoL site are stored by the game, so every machine already shares them.
 
 `kingLiberatedScript` calls `smmKingLiberated.ash` after applying shared

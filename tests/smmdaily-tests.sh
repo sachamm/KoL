@@ -534,7 +534,7 @@ ASH_TESTS=(
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
-	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyOrderTest
+	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyOrderTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -587,6 +587,9 @@ batch_add readonly decisions_ro 'try; smmDailyDecisionsReadOnlyTest'; record_tes
 batch_add misc diet_verify 'try; verify diet.ash'
 batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
 batch_add misc crimbo_replay 'try; smmCrimboReplayTest'; record_test smmCrimboReplayTest
+# The recompile alias (settings/GLOBAL_aliases.txt, #447), defined and run as the gCLI would.
+RECOMPILE_ALIAS="$(awk -F'\t' '$1=="recompile"{print $2}' "$REPO/settings/GLOBAL_aliases.txt" | tr -d '\r')"
+batch_add misc alias_recompile 'set commandLineNamespace = SMM_SENTINEL' "alias recompile => $RECOMPILE_ALIAS" 'try; recompile' 'ash print("SMM_NAMESPACE [" + get_property("commandLineNamespace") + "]")'
 
 # Launch verify first plus at most (MAX_JOBS - 1) sibling workers so compile
 # verification fails fast: under SMM_TEST_JOBS=1 no other worker launches before
@@ -653,6 +656,18 @@ if case_done plain_adv && grep -q "^PASS known item hook" "$plain_cf"; then pass
 else fail "item hook lost its fight context"; show_case_tail plain_adv misc 12; fi
 if case_done plain_adv && grep -q "^PASS native adventure hook" "$plain_cf"; then pass "plain native adventures prepare outside smmdaily"
 else fail "native adventure hook skipped preparation"; show_case_tail plain_adv misc 12; fi
+
+# "set" takes the rest of its line as the value, so an alias that chains
+# "using" after it stores that text as the namespace instead of loading a script.
+alias_ns="$(sed -n 's/^.*SMM_NAMESPACE \[\(.*\)\].*$/\1/p' "$WORK_ROOT/cases/alias_recompile.txt" 2>/dev/null | tail -1)"
+alias_ok=1
+{ case_done alias_recompile && [ -n "$RECOMPILE_ALIAS" ] && [ -n "$alias_ns" ]; } || alias_ok=0
+IFS=',' read -ra alias_parts <<<"$alias_ns"
+for part in "${alias_parts[@]+"${alias_parts[@]}"}"; do
+	{ [ -n "$part" ] && [ -f "$REPO/scripts/$part" ]; } || alias_ok=0
+done
+if [ "$alias_ok" -eq 1 ]; then pass "the recompile alias reloads a namespace of scripts that exist ($alias_ns)"
+else fail "the recompile alias left the namespace '$alias_ns'"; show_case_tail alias_recompile misc 12; fi
 
 # A setup or post-combat call to a legacy top-up bypasses encounter-specific HP.
 if grep -nE '\b(healIfRequired|healAndRemoveDebuffs|healToMax)(WithMPRestore)?\(' "$REPO"/scripts/*.ash; then

@@ -148,7 +148,7 @@ void main() {
 	string [int] lines = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, itemValues, 4, 7);
 	check(lines[0] == "Crimbo P&L " + epoch, "a header");
 	check(lines[1].contains_text("5 turns (2 piles, 1 Giant Vein, 2 veins), 1 zero-turn pile visits") && lines[1].contains_text("against the floor 5175 (1 turns under it)"), lines[1]);
-	check(lines[2].contains_text("piles 168 of 165 gems (102%)") && lines[2].contains_text("Giant Vein 600 (700 modelled)") && lines[2].contains_text("veins 8 (4.0 a vein)"), lines[2]);
+	check(lines[2].contains_text("piles 168 of 165 gems (102%)") && lines[2].contains_text("Giant Vein 600 (620 modelled)") && lines[2].contains_text("veins 8 (4.0 a vein)"), lines[2]);
 	check(lines[3].starts_with("garbo: raw Meat 10500 over 2 encounter turns") && lines[3].contains_text("items 3 worth 3000 (2 unvalued); bought 119911; net -106411"), lines[3]);
 	check(lines[4].starts_with("garbo.final: raw Meat 8000"), lines[4]);
 	check(lines[5] == "store: made 4 items at A Demonic Store, listed 7 copies", lines[5]);

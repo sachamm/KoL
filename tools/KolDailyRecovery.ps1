@@ -222,6 +222,34 @@ function Get-KolDailyWatchdogVerdict {
  return "no run since rollover reported a complete day ($($today.Count) run(s); the last: $state, day result $lastDay)"
 }
 
+# Catch-up and an operator's halt (#414). `smm.daily.halt = <task>` stops the day
+# on purpose and clears itself. The dated status records the halt kinds every
+# attempt of the run printed, in order, each once (haltKinds), for the operator.
+function Get-KolDailyStatusHaltKinds {
+ param([string[]] $Texts)
+ $kinds = @()
+ foreach ($text in @($Texts)) {
+  foreach ($kind in (Get-KolDailyHaltKinds ([string]$text))) { if ($kinds -cnotcontains $kind) { $kinds += $kind } }
+ }
+ return ,$kinds
+}
+# The catch-up's hold is decided in the session, not from status files: an
+# operator halt leaves `_smm.daily.haltKind` = HALT until the next `smmdaily run`
+# (which a manual resume in the GUI is, and which writes no runner status) or
+# rollover. A catch-up that finds it neither clears it nor starts smmdaily; the
+# resume attempts, the second pass and the rollover dress-up already skip on HALT.
+function New-KolDailyCatchUpResetCommand {
+ 'ash if (get_property("_smm.daily.haltKind") == "HALT") print("DAILY-RUNNER: catch-up held by an operator halt (smm.daily.halt)");' +
+ ' else { set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", ""); set_property("_smm.daily.lastResult", ""); }'
+}
+function New-KolDailyCatchUpRunCommand {
+ 'try; ash if (get_property("_smm.daily.haltKind") != "HALT" && !cli_execute("smmdaily run")) abort("smmdaily run failed");'
+}
+function Test-KolDailyCatchUpHeld {
+ param([AllowEmptyString()][string] $Text)
+ return [regex]::IsMatch([string]$Text, '(?m)^[\t >]*DAILY-RUNNER: catch-up held by an operator halt \(smm\.daily\.halt\)\s*$')
+}
+
 # What the watchdog pushes off this PC: one fixed line, never the account name
 # or anything read from a status file (#402). alert-latest.txt and the toast,
 # which stay on this PC, carry the verdict.

@@ -638,6 +638,30 @@ void testGarbo() {
 	check(smmDTGarboCompletion("fixture completion", ""), "normal worker completion without a paid hold is usable");
 	check(!smmDTGarboCompletion("fixture completion", "ticket above ceiling"), "partial native completion cannot release the nightcap gate");
 	check(!smmDTGarboCompletion("", "ticket above ceiling"), "an interrupted partial worker remains held after restart");
+	// #415: a second garbo run (garbo.final, diet.finish) that ends unfinished
+	// leaves _garboCompleted blank with the garbo task already marked done.
+	check(smmDTGarboRanTodayFrom("", "", "day1", "day1"), "the engine's record of today's garbo task releases the tasks after garbo once a later garbo run has blanked _garboCompleted");
+	check(smmDTGarboRanTodayFrom("fixture completion", "", "", "day1"), "native completion alone still counts (garbo run by hand, or the task off)");
+	check(!smmDTGarboRanTodayFrom("", "", "", "day1") && !smmDTGarboRanTodayFrom("", "", "day0", "day1") && !smmDTGarboRanTodayFrom("", "", "", ""),
+		"no completion and no record for this day (none, yesterday's, or no epoch) keeps the tasks after garbo waiting");
+	check(!smmDTGarboRanTodayFrom("", "ticket above ceiling", "day1", "day1") && !smmDTGarboRanTodayFrom("fixture completion", "ticket above ceiling", "day1", "day1"),
+		"a paid-farming hold still blocks the tasks after garbo, with or without the engine's record");
+	boolean ranTestMode = smmDTestMode;
+	smmDTestMode = true;
+	foreach key in $strings[_garboCompleted, _smm.daily.garboPaidHold, _smm.daily.done.garbo] remove smmDTestProps[key];
+	check(smmDTAfterGarboReady() != "" && smmDTSoberAfterGarboReady() != "" && smmDTSpendReady() != "", "before garbo the nightcap chain and the spending step wait");
+	smmDTestProps["_smm.daily.done.garbo"] = smmDEpoch();
+	same(smmDTAfterGarboReady(), "", "nightcap.before, diet.turngen and diet.finish are ready again after an unfinished second garbo run");
+	same(smmDTSoberAfterGarboReady(), "", "and so is garbo.final's own after-garbo test, so the next run starts it again");
+	same(smmDTSpendReady(), "", "and the spending step");
+	check(!smmDTGarboDone() && !smmDTGarboFinalDone(), "the garbo task's own done test and garbo.final's still need native completion: an unfinished run is not recorded as finished");
+	smmDTestProps["_smm.daily.garboPaidHold"] = "ticket above ceiling";
+	check(smmDTAfterGarboReady() != "" && smmDTSpendReady() != "", "a paid hold keeps them waiting whatever the engine recorded");
+	remove smmDTestProps["_smm.daily.garboPaidHold"];
+	smmDTestProps["_smm.daily.done.garbo"] = "another day";
+	check(smmDTAfterGarboReady() != "", "another day's record does not count");
+	remove smmDTestProps["_smm.daily.done.garbo"];
+	smmDTestMode = ranTestMode;
 	same(smmDTGarboScript(false), "garbo", "plain garbo unless smm.daily.garboGuarded is true");
 	same(smmDTGarboScript(true), "smmDailyGarbo", "the guarded worker only on request");
 	check(smmDSettingBool("garboNoDiet"), "D2 single diet owner: smm.daily.garboNoDiet defaults to true");
@@ -734,14 +758,25 @@ void testGrindValue() {
 }
 
 void testGrindSkip() {
-	// runs, return per turn, minDays, earlyDays, turn value, Museum item still short
-	same(dailyGrindSkipReason(0, -1, 5, 2, 4500, false), "", "a grind with no history runs");
-	same(dailyGrindSkipReason(1, 100, 5, 2, 4500, false), "", "one day is not enough to drop a grind");
-	check(dailyGrindSkipReason(2, 2000, 5, 2, 4500, false) != "", "after 2 days a grind under half the turn value is dropped");
-	same(dailyGrindSkipReason(2, 3000, 5, 2, 4500, false), "", "after 2 days a grind over half the turn value still runs");
-	check(dailyGrindSkipReason(5, 3000, 5, 2, 4500, false) != "", "after 5 days a grind under the turn value is dropped");
-	same(dailyGrindSkipReason(5, 4500, 5, 2, 4500, false), "", "a grind at the turn value runs");
-	same(dailyGrindSkipReason(9, 100, 5, 2, 4500, true), "", "a grind whose Museum item is still short runs");
+	// runs, has logged turns, return per turn, minDays, earlyDays, turn value, Museum item still short
+	same(dailyGrindSkipReason(0, false, 0, 5, 2, 4500, false), "", "a grind with no history runs");
+	same(dailyGrindSkipReason(9, false, -200, 5, 2, 4500, false), "", "runs without logged turns are no history, whatever the return reads");
+	same(dailyGrindSkipReason(1, true, 100, 5, 2, 4500, false), "", "one day is not enough to drop a grind");
+	check(dailyGrindSkipReason(2, true, 2000, 5, 2, 4500, false) != "", "after 2 days a grind under half the turn value is dropped");
+	same(dailyGrindSkipReason(2, true, 3000, 5, 2, 4500, false), "", "after 2 days a grind over half the turn value still runs");
+	check(dailyGrindSkipReason(5, true, 3000, 5, 2, 4500, false) != "", "after 5 days a grind under the turn value is dropped");
+	same(dailyGrindSkipReason(5, true, 4500, 5, 2, 4500, false), "", "a grind at the turn value runs");
+	same(dailyGrindSkipReason(9, true, 100, 5, 2, 4500, true), "", "a grind whose Museum item is still short runs");
+	// #439: a losing grind is history, not "no history"
+	check(dailyGrindReturnPerTurnFrom(-9000, 45) == -200, "a history that lost Meat has a negative return per turn");
+	check(dailyGrindReturnPerTurnFrom(-45, 45) == -1, "a return of -1 Meat per turn is a value, not a sentinel");
+	check(dailyGrindReturnPerTurnFrom(-9000, 0) == 0 && dailyGrindReturnPerTurnFrom(500, -3) == 0, "no logged turns gives no return per turn");
+	check(dailyGrindSkipReason(5, true, dailyGrindReturnPerTurnFrom(-9000, 45), 5, 2, 4500, false) != "", "after 5 days a grind losing 200 Meat per turn is dropped");
+	check(dailyGrindSkipReason(2, true, -200, 5, 2, 4500, false) != "", "after 2 days a losing grind is dropped early");
+	check(dailyGrindSkipReason(5, true, -1, 5, 2, 4500, false) != "", "a grind losing 1 Meat per turn is dropped, not read as no history");
+	same(dailyGrindSkipReason(1, true, -200, 5, 2, 4500, false), "", "one losing day is not enough to drop a grind");
+	same(dailyGrindSkipReason(9, true, -200, 5, 2, 4500, true), "", "a losing grind whose Museum item is still short runs");
+	check(dailyGrindSkipReason(5, true, -9999732, 5, 2, 4500, false) != "", "a very large loss per turn is dropped");
 }
 
 void testFeelEnvy() {

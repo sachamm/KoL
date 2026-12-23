@@ -291,10 +291,10 @@ test('pre-review: missed Giant Vein, exact 90%, --name=value, unknown options, j
     const gv = new Map([['465,-630', { poiKey: 'gembonanza', distance: 777.2 }]]);
     const missed = row('d', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short' });
     const c1 = r.candidatesFor([row('d', 'vein', '1,-1', '', 'Hell ruby:4'), missed], { hot: 10 }, gv).cands.find(c => !c.taken);
-    assert.deepEqual([c1.kind, c1.gems, c1.value], ['giant', 700, 7000]);
+    assert.deepEqual([c1.kind, c1.gems, c1.value], ['giant', 620, 6200]);
     const withGiant = [row('d', 'pile', '465,-630', 'hot', 'Hell ruby:600'), row('d', 'vein', '1,-1', '', 'Hell ruby:4'), { ...missed, pos: '9,-9' }];
     const gv2 = new Map([...gv, ['9,-9', { poiKey: 'gembonanza', distance: 12.7 }]]);
-    assert.equal(r.optimumFor(withGiant, { hot: 10 }, { floor: 0, map: gv2 }).optimum, 7040);
+    assert.equal(r.optimumFor(withGiant, { hot: 10 }, { floor: 0, map: gv2 }).optimum, 6240);
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell emerald:18')], { stench: 405.356 }, { floor: 8107.12 }).pass, true);
     assert.equal(r.optimumFor([row('d', 'vein', '1,-1', '', 'Hell emerald:18')], { stench: 405.355 }, { floor: 8107.12 }).pass, false);
     assert.deepEqual(r.optimumFor(turns, prices, { floor: 5175, map }).belowFloorByKind, { pile: 24, vein: 115 });
@@ -374,7 +374,7 @@ test('agent review 2: confirmedDead chrono order; missed Giant Vein poiType or m
     const taken = row('20261220', 'pile', '550,-643', 'hot', 'Hell ruby:86');
     const gvWithPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short', poiType: 'gembonanza' });
     const oPoi = r.optimumFor([taken, gvWithPoi], { hot: 1000 }, { floor: 0 });
-    assert.deepEqual([oPoi.realised, oPoi.optimum, oPoi.pass], [86000, 700000, false]);
+    assert.deepEqual([oPoi.realised, oPoi.optimum, oPoi.pass], [86000, 620000, false]);
 
     const gvNoPoi = row('20261220', 'skip', '465,-630', 'hot', '', { outcome: 'resistance_short' });
     const oAmb = r.optimumFor([taken, gvNoPoi], { hot: 1000 }, { floor: 0 });
@@ -440,7 +440,7 @@ test('pre-review 4: unmapped telemetry, empty-element pile, test turn order, joi
     const emptyElGv = row('20261220', 'skip', '465,-630', '', '', { outcome: 'resistance_short', poiType: 'gembonanza' });
     assert.equal(r.rowClass(emptyElGv, map), 'skip');
     const rec = r.optimumFor([taken, emptyElGv], { hot: 1000 }, { floor: 0, map });
-    assert.deepEqual([rec.optimum, rec.pass], [700000, false]);
+    assert.deepEqual([rec.optimum, rec.pass], [620000, false]);
     const noEl = r.optimumFor([taken, emptyElGv], { hot: 1000 }, { floor: 0 });
     assert.equal(noEl.pass, null);
     assert.match(noEl.error, /no element for missed pile at 465,-630/);
