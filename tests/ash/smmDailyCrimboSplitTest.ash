@@ -10,12 +10,26 @@ float e4(float [int] v,int t,float ex,float tk,int s){return ev(v,t,4500,ex,tk,s
 float [int] rk(float [int] p,boolean [int] g,float [int] v,float [int] r,int [int] c,int m,int o){return smmDCSRankedFrom(p,g,v,r,c,m,o);}
 SmmDCLRoomCand rc(string p,string e,float b,float gm,float a,float r){return new SmmDCLRoomCand(p,e,b,gm,a,r);}
 SmmDCLPile pl(string p,string e,float d,boolean g,float v,float gm){return new SmmDCLPile(p,e,d,g,v,gm);}
-SmmDCLMapRow mr(int id,int x,int y,string e,boolean sp){return new SmmDCLMapRow(id,x,y,10,e,"","","trial","Pile of "+e+" Gems",sp,false,false);}
+SmmDCLMapRow mr(int id,int x,int y,string e,boolean sp,float d){return new SmmDCLMapRow(id,x,y,d,e,"","","trial","Pile of "+e+" Gems",sp,false,false);}
+SmmDCLMapRow mr(int id,int x,int y,string e,boolean sp){return mr(id,x,y,e,sp,10);}
+void mkU(string p,string e,int y){smmDCLMarkUnknown(p,0,1);smmDCLNoteUnknownSeen(p,e,y);}
+void clrT(){clear(smmDCLMapCache);clear(smmDCLGemValues);clear(smmDTestProps);clear(smmDCLTestMuseumNeed);clear(smmDCLTestGemRepl);}
 float hcF(int u,int s){return smmDCSGemHaircutFrom(u,s,0.10,0.30);}
 float flF(boolean sp,boolean ok,float o,string r){return smmDCSFloorFrom(sp,ok,o,r,5175,4500);}
 SmmDCSplitState ps(string r,string e){return smmDCSParseSplitFrom(r,e);}
 string fs(string e,string p,SmmDCSplit s,float x,float x5,int sp){return smmDCSFormatSplit(e,p,s,x,x5,sp);}
 void spP(string k,string v){smmDTestProps["smm.daily."+k]=v;}
+void spT(string k,string v){smmDTestProps[k]=v;}
+void mp(string p,int id,int x,int y,string e,float d){smmDCLMapCache[p]=mr(id,x,y,e,false,d);}
+int adC(float [int] c,float [int] o,float [int] p,int m,int b,int f,int l,int u){return smmDCSPotionAdmitCountFrom(c,o,p,m,b,f,l,u);}
+int adC(float [int] c,float [int] o,int m,int b,int f,int l,int u){return smmDCSPotionAdmitCountFrom(c,o,m,b,f,l,u);}
+int pkR(SmmDCLRoomCand [int] c,int [string] r,int [string] n,int o,float f,float rf,boolean sw){return smmDCLPickRoomFrom(c,r,n,o,f,rf,sw);}
+string [int] pOr(string [int] e,float [string] g,int [string] c,int l){return smmDCSPotionOrderFrom(e,g,c,l);}
+boolean pElg(float v,float f){return smmDCSPotionPileEligibleFrom(v,f);}
+int rmT(int a,int b,int c,int d){return smmDCSRemTurnsFrom(a,b,c,d);}
+int rmT(int a,int b,int c){return smmDCSRemTurnsFrom(a,b,c);}
+float oDl(float a,float b){return smmDCSObjDeltaFrom(a,b);}
+int npN(int a,boolean b){return smmDCSNoProgressNextFrom(a,b);}
 float [int] gPV;boolean [int] gPG;float [int] gVV;float [int] gRV;int [int] gRC;float [int] gBI;
 void runJM(SmmDCLPile [int] p,string [int] v,float [string] a,int [string] n,float [string] r,SmmDCLRoomCand [int] rcs,int [string] pr,int oc,float oref,boolean sw){
 clear(gPV);clear(gPG);clear(gVV);clear(gRV);clear(gRC);clear(gBI);
@@ -166,11 +180,13 @@ runJM(eP,jV,sA,sN,sR,sRm,hv1,2,4700,false);SmmDCSplit s2B=smmDCSBestSplitPairFro
 ck(s2B.k==2&&nr(s2B.objective,10080)&&nr(gRV[0],5090)&&nr(gRV[1],4990),"jm7");
 SmmDCLRoomCand [int] msR={0:rc(kL,kH,4600,0.49,1000,2000),1:rc(kL,kC,4950,0,0,0),2:rc("vault",kH,4500,0.49,1000,2000)};
 int [string] msRem={kL:2,"vault":1};runJM(eP,eS,sA,sN,sR,msR,msRem,3,4700,true);
-SmmDCSplit msS=ts(rk(gPV,gPG,gVV,gRV,gRC,3,3),3,4700,0,0);ck(msS.k==3&&nr(msS.objective,15030),"jmMS");
+SmmDCSplit msS=ts(rk(gPV,gPG,gVV,gRV,gRC,3,3),3,4700,0,0);
+int [string] msR2={kL:2,"vault":0};int [string] msR1={kL:1,"vault":0};
+ck(msS.k==3&&nr(msS.objective,15030)&&pkR(msR,msRem,sN,3,4700,4700,true)==2&&pkR(msR,msR2,sN,2,4700,4700,true)==0&&pkR(msR,msR1,eIS,1,4700,4700,true)==1&&pkR(msR,msR2,eIS,2,4700,4700,true)==1&&pkR(msR,msRem,sN,3,4700,4700,false)==0&&pkR(msR,msRem,sN,1,4700,4700,true)==0,"jmMS");
 SmmDCLPile [int] unpP={0:pl("7,7",kH,5,false,0,10)};runJM(unpP,eS,zpA,eIS,eFS,eRC,eIS,-1,0,true);
 ck(smmDCLPilesAtShadowPriceFrom(unpP,zpA,eIS,eFS)[0].value<0&&count(gPV)==0&&t4(smmDCSRankedAtLeastFrom(rk(gPV,gPG,gVV,gRV,gRC,5,5),0),1,40000,120000).k==0,"unpP");
 float [int] pt3={0:9000,1:8000,2:7000};
-ck(smmDCSPotionAdmitCountFrom(pt3,eF,3,1,5000,-1,0)==1&&!smmDCSPotionShouldFinishFrom(1,0,2,0)&&smmDCSPotionShouldFinishFrom(1,1,2,0),"pt1");
+ck(adC(pt3,eF,3,1,5000,-1,0)==1&&!smmDCSPotionShouldFinishFrom(1,0,2,0)&&smmDCSPotionShouldFinishFrom(1,1,2,0),"pt1");
 SmmDCLPile [int] jpIn={0:pl("1,1",kH,5,false,0,4),1:pl("2,2",kC,5,false,0,9)};float [string] jpA={kH:700,kC:500};
 SmmDCLPile [int] jpOut=smmDCLJointPilesFrom(jpIn,eS,jpA,nH4,rtR,rtRm,h1,true,1,true);
 ck(count(jpOut)==2&&jpOut[0].pos=="2,2"&&nr(jpOut[0].value,4500)&&jpOut[1].pos=="1,1"&&nr(jpOut[1].value,4379.5),"jp");
@@ -178,33 +194,33 @@ SmmDCLPile [int] jpPot={0:pl("p,1",kH,5,false,0,20),1:pl("o,1",kH,5,false,0,15)}
 SmmDCLPile [int] jpPO=smmDCLJointPilesFrom(jpPot,eS,sA,nH10,sR,eRC,eIS,true,-1,true);
 ck(count(jpPO)==2&&jpPO[0].pos=="p,1"&&nr(jpPO[0].value,30000)&&jpPO[1].pos=="o,1"&&nr(jpPO[1].value,15000),"jpPot");
 float [int] pf0={0:20000,1:6000};float [int] pf1={0:6000};
-ck(nr(t4(pf0,1,0,0).outside,20000)&&t4(pf1,smmDCSRemTurnsFrom(1,0,0),0,0).k==1&&nr(t4(pf1,smmDCSRemTurnsFrom(1,0,0),0,0).outside,6000),"pfo");
+ck(nr(t4(pf0,1,0,0).outside,20000)&&t4(pf1,rmT(1,0,0),0,0).k==1&&nr(t4(pf1,rmT(1,0,0),0,0).outside,6000),"pfo");
 float [int] mpP={0:20000};float [int] mpV={0:5000,1:5000,2:5000,3:5000,4:5000};float [int] mpRk=rk(mpP,mG,mpV,eF,eI,5,5);
-SmmDCSplit mpS=t4(mpRk,smmDCSRemTurnsFrom(0,0,0,5),0,0);
+SmmDCSplit mpS=t4(mpRk,rmT(0,0,0,5),0,0);
 ck(mpS.k==5&&nr(mpS.objective,40000)&&nr(mpS.outside,5000)&&nr(mpRk[0],20000),"mixVap");
-ck(!smmDCSPotionPileEligibleFrom(0,5175)&&!smmDCSPotionPileEligibleFrom(4000,5175)&&smmDCSPotionPileEligibleFrom(5175,5175),"plf");
+ck(!pElg(0,5175)&&!pElg(4000,5175)&&pElg(5175,5175),"plf");
 string [int] pEl={0:kH,1:kC};float [string] pGn={kH:15000,kC:80000};int [string] pCs={kH:60000,kC:60000};
-string [int] pO1=smmDCSPotionOrderFrom(pEl,pGn,pCs,100000);string [int] pO2=smmDCSPotionOrderFrom(pEl,pGn,pCs,120000);
+string [int] pO1=pOr(pEl,pGn,pCs,100000);string [int] pO2=pOr(pEl,pGn,pCs,120000);
 ck(count(pO1)==1&&pO1[0]==kC&&count(pO2)==2&&pO2[0]==kC&&pO2[1]==kH,"potCap");
 float [int] pg2={0:20,1:20};float hGn=smmDCSPotionElemGainFrom(pg2,3,true,500,10,2000,0);float [string] pGn2={kH:hGn,kC:40000};
-ck(nr(hGn,35000)&&smmDCSPotionOrderFrom(pEl,pGn2,pCs,100000)[0]==kC,"pnd");
-float [int] vpP={0:6000,1:6000,2:6000,3:6000,4:6000};SmmDCSplit vpE=t4(vpP,smmDCSRemTurnsFrom(1,0,1,5),0,0);
-float [int] rmD={0:5150,1:5150};SmmDCSplit rmR=t4(rmD,smmDCSRemTurnsFrom(3,0,1),0,0);
-float [int] rvW={0:5500,1:5000};SmmDCSplit rvS=t4(rvW,smmDCSRemTurnsFrom(2,0,1),0,0);
+ck(nr(hGn,35000)&&pOr(pEl,pGn2,pCs,100000)[0]==kC,"pnd");
+float [int] vpP={0:6000,1:6000,2:6000,3:6000,4:6000};SmmDCSplit vpE=t4(vpP,rmT(1,0,1,5),0,0);
+float [int] rmD={0:5150,1:5150};SmmDCSplit rmR=t4(rmD,rmT(3,0,1),0,0);
+float [int] rvW={0:5500,1:5000};SmmDCSplit rvS=t4(rvW,rmT(2,0,1),0,0);
 ck(vpE.k==5&&nr(vpE.outside,6000)&&rmR.k==2&&nr(rmR.outside,5150)&&rvS.k==1&&nr(rvS.outside,5500),"vrv");
 SmmDCLPile [int] potRmP={0:pl("5,6",kH,5,false,0,4)};SmmDCLRoomCand [int] potRmC={0:rc(kL,kH,7000,2,1000,3000)};
 int [string] nH2={kH:2};float [string] r3k={kH:3000};runJM(potRmP,eS,sA,nH2,r3k,potRmC,h1,2,4500,true);
-ck(nr(gRV[0],11000)&&nr(gBI[0],4000)&&!smmDCSPotionPileEligibleFrom(gBI[0],5000),"pjr");
+ck(nr(gRV[0],11000)&&nr(gBI[0],4000)&&!pElg(gBI[0],5000),"pjr");
 float [int] ffP={0:4000,1:4000,2:4000,3:4000,4:4000};float ffPost=e4(ffP,0,0,0,5);ffP[5]=11000;
 ck(smmDCSRefreshNeededFrom(0,0,0,true)&&!smmDCSRefreshNeededFrom(0,0,0,false)&&ffPost<e4(ffP,0,0,0,5),"ffX5");
 SmmDCLPile [int] pr2={0:pl("5,7",kH,5,false,0,6)};float [string] prA={kH:500};float [string] prR={kH:2000};
 runJM(pr2,eS,prA,nH4,prR,eRC,eIS,2,4500,true);float p2V=gBI[0];
 pr2[1]=pl("5,6",kH,5,false,0,10);runJM(pr2,eS,prA,nH4,prR,eRC,eIS,2,4500,true);
-ck(nr(p2V,9000)&&smmDCSPotionPileEligibleFrom(p2V,6000)&&nr(gBI[0],3000)&&!smmDCSPotionPileEligibleFrom(gBI[0],6000),"pRev2");
-int np=0;for (int fi=0;fi<45;fi++) np=smmDCSNoProgressNextFrom(np,true);
-int npB=np;for (int fi=0;fi<10;fi++) npB=smmDCSNoProgressNextFrom(npB,false);ck(np==0&&npB==10,"np45");
+ck(nr(p2V,9000)&&pElg(p2V,6000)&&nr(gBI[0],3000)&&!pElg(gBI[0],6000),"pRev2");
+int np=0;for (int fi=0;fi<45;fi++) np=npN(np,true);
+int npB=np;for (int fi=0;fi<10;fi++) npB=npN(npB,false);ck(np==0&&npB==10,"np45");
 float [int] eqP={0:9000};float [int] hiP={0:9500};
-ck(smmDCSPotionAdmitCountFrom(eqP,eF,eqP,3,1,9000,1,0)==1&&smmDCSPotionAdmitCountFrom(eqP,eF,eqP,3,2,9000,1,1)==0&&smmDCSPotionAdmitCountFrom(eqP,eF,hiP,3,1,5000,-1,0)==0&&smmDCSPotionAdmitCountFrom(eqP,eqP,eF,3,1,5000,-1,0)==0,"pTie");
+ck(adC(eqP,eF,eqP,3,1,9000,1,0)==1&&adC(eqP,eF,eqP,3,2,9000,1,1)==0&&adC(eqP,eF,hiP,3,1,5000,-1,0)==0&&adC(eqP,eqP,eF,3,1,5000,-1,0)==0,"pTie");
 string [int] fvP={0:"1,1",1:"2,2"};boolean [string] fvEx={"1,1":true};string [int] fvR=smmDCSFilterExcludedFrom(fvP,fvEx);float [int] fvV={0:9000};
 ck(count(fvR)==1&&fvR[0]=="2,2"&&count(smmDCSRankVeinsFrom(fvR,fvV,9000,false))==1&&smmDCSRankVeinsFrom(fvR,fvV,9000,false)[0]=="2,2","vFail");
 string [int] vdE={0:kH,1:kH};int [string] vd5={kH:5};float [int] vd0=smmDCSVeinValuesFrom(vdE,sA,vd5,sR);
@@ -212,19 +228,19 @@ float [int] vdHi=smmDCSVeinValuesFrom(jV,sA,eIS,sR);float [int] vdLo=smmDCSVeinV
 ck(nr(vd0[0],8000)&&nr(vd0[1],5000)&&t4(vdHi,1,0,0).k==0&&ts(vdLo,1,5500,0,0).k==1,"vDefR");
 ck(smmDCSRefreshNeededFrom(14,0,14,false)&&smmDCSLabyrinthStopFrom(19,5,6)==13&&smmDCSLabyrinthStopFrom(19,5,20)==5,"bndExp");
 float [int] mH3={0:4000,1:4000,2:4000};float [int] mC1={0:10000};float bTk=t4(eF,100,40000,120000).objective;
-float [string] mG1={kH:smmDCSObjDeltaFrom(bTk,t4(mH3,100,40000,120000).objective),kC:smmDCSObjDeltaFrom(bTk,t4(mC1,100,40000,120000).objective)};
-string [int] mO1=smmDCSPotionOrderFrom(pEl,mG1,pCs,60000);
+float [string] mG1={kH:oDl(bTk,t4(mH3,100,40000,120000).objective),kC:oDl(bTk,t4(mC1,100,40000,120000).objective)};
+string [int] mO1=pOr(pEl,mG1,pCs,60000);
 SmmDCLPile [int] oHP={0:pl("1,1",kH,5,false,0,10)};float [string] oHA={kH:400,kC:1000};float [string] oHR={kH:2000};
 runJM(oHP,eS,oHA,nH10,oHR,eRC,eIS,2,0,true);float bJ=ts(rk(gPV,gPG,gVV,gRV,gRC,2,2),2,0,0,0).objective;
 oHP[1]=pl("2,2",kH,5,false,0,20);runJM(oHP,eS,oHA,nH10,oHR,eRC,eIS,2,0,true);float hJ=ts(rk(gPV,gPG,gVV,gRV,gRC,2,2),2,0,0,0).objective;
 oHP[1]=pl("3,3",kC,5,false,0,19);runJM(oHP,eS,oHA,nH10,oHR,eRC,eIS,2,0,true);float cJ=ts(rk(gPV,gPG,gVV,gRV,gRC,2,2),2,0,0,0).objective;
-float [string] mG2={kH:smmDCSObjDeltaFrom(bJ,hJ),kC:smmDCSObjDeltaFrom(bJ,cJ)};string [int] mO2=smmDCSPotionOrderFrom(pEl,mG2,pCs,60000);
+float [string] mG2={kH:oDl(bJ,hJ),kC:oDl(bJ,cJ)};string [int] mO2=pOr(pEl,mG2,pCs,60000);
 ck(count(mO1)==1&&mO1[0]==kC&&nr(mG1[kH],0)&&nr(mG1[kC],5500)&&count(mO2)==1&&mO2[0]==kC&&nr(mG2[kH],8000)&&nr(mG2[kC],19000),"potObj");
-int p7=0;for(int fi=0;fi<7;fi++) p7=smmDCSNoProgressNextFrom(p7,true);
+int p7=0;for(int fi=0;fi<7;fi++) p7=npN(p7,true);
 float [int] el2={0:10000,1:10000};float [int] ph2={0:6000,1:6000};
 ck(p7==0&&nr(t4(el2,2,0,0).outside,10000)&&t4(ph2,2,0,0).k==2&&nr(t4(ph2,2,0,0).outside,6000),"p7NoH");
 float [int] hP3={0:10000,1:10000,2:10000};SmmDCSplit hS1=t4(mC1,1,0,0);SmmDCSplit hS6=t4(hP3,6,0,0);
-ck(nr(hS1.outside,10000)&&nr(smmDCSObjDeltaFrom(t4(eF,1,0,0).objective,hS1.objective),5500)&&smmDCSPotionAdmitCountFrom(mC1,eF,eF,3,1,10000,1,0)==1&&nr(smmDCSHorizonExtraFrom(hS1.objective,hS6.objective,5),6700),"potHor");
+ck(nr(hS1.outside,10000)&&nr(oDl(t4(eF,1,0,0).objective,hS1.objective),5500)&&adC(mC1,eF,eF,3,1,10000,1,0)==1&&nr(smmDCSHorizonExtraFrom(hS1.objective,hS6.objective,5),6700),"potHor");
 float [int] uT={0:5000,1:20000,2:5000};
 ck(smmDCSTiesFrom(uT,2,5000)==1&&count(smmDCSPotionTriedFrom(trR,"e:2:1",kC))==0&&count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(trR,"e:2:1",kC,"1,1",51,"x"),"e:2:1",kC))==1,"ut");
 SmmDCSUnknownSeen [string] reS;smmDCSNoteUnknownFrom(reS,"9,9",kC,"20261220",40);reS["9,9"].status="neg";smmDCSNoteUnknownFrom(reS,"9,9",kH,"20261221",40);
@@ -233,38 +249,44 @@ ck(smmDCSwitchOnFrom("true")&&!smmDCSwitchOnFrom("")&&!smmDCSwitchOnFrom("True")
 smmDTestMode=true;clear(smmDTestProps);
 ck(!smmDCLSplitOn()&&!smmDCLSwitch(kSmmDCSwitchDietGems)&&!smmDCLSwitch(kSmmDCSwitchResistBoost)&&!smmDCLSwitch(kSmmDCSwitchStorePricing)&&!smmDCLSwitch(kSmmDCSwitchArbitrage)&&!smmDCHoldVaporRubies(),"sw0");
 spP("crimboStopValue","");ck(smmDCLFloorNow()==max(5175,smmDCEffectiveTurnValue()),"flSw0");
-spP(kSmmDCSwitchTurnSplit,"true");smmDTestProps[kSmmDCLSplitKey]=fs(smmDEpoch(),kLb,t4(v4,4,40000,0),4500,4500,0);
+spP(kSmmDCSwitchTurnSplit,"true");spT(kSmmDCLSplitKey,fs(smmDEpoch(),kLb,t4(v4,4,40000,0),4500,4500,0));
 ck(smmDCLSplitOn()&&smmDCLSplitStateNow().ok&&nr(smmDCLFloorNow(),6000)&&nr(smmDCLDietFloorNow(),smmDCEffectiveTurnValue().to_float()),"flLive");
 spP(kSmmDCSwitchStorePricing,"true");spP("crimboVapor","true");ck(smmDCHoldVaporRubies(),"vr1");
 spP(kSmmDCSwitchTurnSplit,"false");spP(kSmmDCSwitchResistBoost,"true");smmDCLMapLoaded=true;clear(smmDCLMapCache);
-smmDCLMapCache["5,6"]=mr(1,5,6,kH,false);smmDCLGemValues[kH]=5000.0;smmDCLTestPotionItem=to_item(2595);
-smmDCLMarkUnknown("5,6",0,1);smmDCLNoteUnknownSeen("5,6",kH,10);smmDCLPileTurnsCache=-1;
+mp("5,6",1,5,6,kH,10);smmDCLGemValues[kH]=5000.0;smmDCLTestPotionItem=to_item(2595);mkU("5,6",kH,10);smmDCLPileTurnsCache=-1;
 SmmDCLPile [int] potB=smmDCLExecutablePiles();SmmDCLPile [int] potW=smmDCLWithPotionDuePilesNow(potB,true);
 ck(count(potB)==0&&count(potW)==1&&potW[0].pos=="5,6"&&smmDCLMapTargetCount()>=1,"potRet");
-spP(kSmmDCSwitchTurnSplit,"true");smmDCLMapCache["5,6"].spent=true;smmDCLMapCache["5,7"]=mr(2,5,7,kH,false);smmDCLMapCache["6,6"]=mr(3,6,6,kC,false);
-smmDCLGemValues[kC]=5000.0;smmDCLMarkUnknown("5,7",0,1);smmDCLNoteUnknownSeen("5,7",kH,10);smmDCLMarkUnknown("6,6",0,1);smmDCLNoteUnknownSeen("6,6",kC,10);
+spP(kSmmDCSwitchTurnSplit,"true");smmDCLMapCache["5,6"].spent=true;mp("5,7",2,5,7,kH,10);mp("6,6",3,6,6,kC,10);
+smmDCLGemValues[kC]=5000.0;mkU("5,7",kH,10);mkU("6,6",kC,10);
 float [string] jvB;float [int] joV;float [int] jpV;string [int] jdP={0:"5,6",1:"5,7"};smmDCLJointPotionAdmitNow(kH,jdP,true,0,100.0,jvB,joV,jpV);
 ck(!(jvB contains "5,6")&&(jvB contains "5,7")&&jvB["5,7"]>0&&count(jpV)==1&&count(joV)==0&&!smmDCLCanRetryOtherVaporNow(smmDEpoch()),"pAdL");
-SmmDCLPile [int] rU;float [int] s1V={0:jvB["5,7"]};smmDTestProps[kSmmDCLSplitKey]=smmDCSFormatSplit(smmDEpoch(),kLb,t4(s1V,1,0,0),0,0,0,1);
+SmmDCLPile [int] rU;float [int] s1V={0:jvB["5,7"]};spT(kSmmDCLSplitKey,smmDCSFormatSplit(smmDEpoch(),kLb,t4(s1V,1,0,0),0,0,0,1));
 string [int] rOrd=smmDCLRankedPotionElemsLiveNow(rU,1,eP);
-ck(count(rOrd)>=1&&rOrd[0]==kH&&smmDCSPotionAdmitCountFrom(s1V,joV,jpV,3,1,smmDCLFloorIntNow(),smmDCLTieLimitNow(),0)==1,"pAdS");
-clear(smmDCLMapCache);clear(smmDCLGemValues);clear(smmDTestProps);spP(kSmmDCSwitchTurnSplit,"true");spP(kSmmDCSwitchResistBoost,"true");
-spP("crimboFirst","false");spP("crimboResistBoostCap","60000");spP("garboArgs","nobarf");spP("crimboTurns","10");smmDTestProps[kSmmDCLTurnsKey]="10";smmDTestProps[kSmmDCLPileSpentKey]="0";
-smmDCLMapCache["-1,1"]=mr(4,-1,1,kH,false);smmDCLMapCache["-1,1"].distance=87;smmDCLMapCache["-2,1"]=mr(5,-2,1,kH,false);smmDCLMapCache["-2,1"].distance=174;smmDCLMapCache["-3,1"]=mr(6,-3,1,kC,false);smmDCLMapCache["-3,1"].distance=165;
+ck(count(rOrd)>=1&&rOrd[0]==kH&&adC(s1V,joV,jpV,3,1,smmDCLFloorIntNow(),smmDCLTieLimitNow(),0)==1,"pAdS");
+clrT();spP(kSmmDCSwitchTurnSplit,"true");spP(kSmmDCSwitchResistBoost,"true");
+spP("crimboFirst","false");spP("crimboResistBoostCap","60000");spP("garboArgs","nobarf");spP("crimboTurns","10");spT(kSmmDCLTurnsKey,"10");spT(kSmmDCLPileSpentKey,"0");
+mp("-1,1",4,-1,1,kH,87);mp("-2,1",5,-2,1,kH,174);mp("-3,1",6,-3,1,kC,165);
 smmDCLGemValues[kH]=400;smmDCLGemValues[kC]=1000;smmDCLTestMuseumNeed[kH]=10;smmDCLTestMuseumNeed[kC]=0;smmDCLTestGemRepl[kH]=2000;smmDCLTestPotionPrice=50000;
-smmDCLMarkUnknown("-2,1",0,1);smmDCLNoteUnknownSeen("-2,1",kH,20);smmDCLMarkUnknown("-3,1",0,1);smmDCLNoteUnknownSeen("-3,1",kC,19);
+mkU("-2,1",kH,20);mkU("-3,1",kC,19);
 float [int] poR;boolean [int] poW;SmmDCLOutside poO=smmDCLOutsideNow();smmDCLSolvingSplit=true;SmmDCSplit poS=smmDCLHorizonSplitNow(2,poO,0,0,poR,poW);smmDCLSolvingSplit=false;
-smmDTestProps[kSmmDCLSplitKey]=smmDCSFormatSplit(smmDEpoch(),kLb,poS,0,0,10,smmDCSTiesFrom(poR,poS.k,poS.outside));smmDCLPileTurnsCache=-1;
+spT(kSmmDCLSplitKey,smmDCSFormatSplit(smmDEpoch(),kLb,poS,0,0,10,smmDCSTiesFrom(poR,poS.k,poS.outside)));smmDCLPileTurnsCache=-1;
 SmmDCLPile [int] poA;SmmDCLPile [int] poP=smmDCLJointPilesNow(0,2,poA);string [int] poE=smmDCLRankedPotionElemsLiveNow(rU,2,poP);
 clear(jvB);clear(joV);clear(jpV);string [int] poC={0:"-3,1"};smmDCLJointPotionAdmitNow(kC,poC,false,0,smmDCLFloorNow(),jvB,joV,jpV);float [int] poCV={0:jvB["-3,1"]};
-ck(poS.k==2&&nr(poS.outside,19000)&&smmDCLPileTurnsNow()==2&&smmDCLCapNow()==12&&count(poP)==1&&nr(poP[0].value,20000)&&smmDCLWorthPiles(poA,smmDCLFloorIntNow())==2&&count(poE)==1&&poE[0]==kC&&smmDCSPotionAdmitCountFrom(poCV,joV,jpV,3,smmDCLCapNow() - smmDCLSpent(),smmDCLFloorIntNow(),smmDCLTieLimitNow(),0)==1,"pObjI1");
-smmDCLMapCache["-1,1"].spent=true;smmDCLTestMuseumNeed[kH]=0;smmDTestProps[kSmmDCLTurnsKey]="11";smmDTestProps[kSmmDCLPileSpentKey]="1";
+ck(poS.k==2&&nr(poS.outside,19000)&&smmDCLPileTurnsNow()==2&&smmDCLCapNow()==12&&count(poP)==1&&nr(poP[0].value,20000)&&smmDCLWorthPiles(poA,smmDCLFloorIntNow())==2&&count(poE)==1&&poE[0]==kC&&adC(poCV,joV,jpV,3,smmDCLCapNow() - smmDCLSpent(),smmDCLFloorIntNow(),smmDCLTieLimitNow(),0)==1,"pObjI1");
+smmDCLMapCache["-1,1"].spent=true;smmDCLTestMuseumNeed[kH]=0;spT(kSmmDCLTurnsKey,"11");spT(kSmmDCLPileSpentKey,"1");
 smmDCLSolvingSplit=true;SmmDCSplit poS2=smmDCLHorizonSplitNow(1,poO,0,0,poR,poW);smmDCLSolvingSplit=false;
-smmDTestProps[kSmmDCLSplitKey]=smmDCSFormatSplit(smmDEpoch(),kLb,poS2,0,0,11,smmDCSTiesFrom(poR,poS2.k,poS2.outside));smmDCLPileTurnsCache=-1;
+spT(kSmmDCLSplitKey,smmDCSFormatSplit(smmDEpoch(),kLb,poS2,0,0,11,smmDCSTiesFrom(poR,poS2.k,poS2.outside)));smmDCLPileTurnsCache=-1;
 SmmDCLPile [int] poP2=smmDCLJointPilesNow(0,1,poA);clear(jvB);clear(joV);clear(jpV);smmDCLJointPotionAdmitNow(kC,poC,false,0,smmDCLFloorNow(),jvB,joV,jpV);poCV[0]=jvB["-3,1"];
-ck(poS2.k==1&&nr(poS2.outside,19000)&&smmDCLPileTurnsNow()==1&&count(poP2)==0&&smmDCLWorthPiles(poA,smmDCLFloorIntNow())==1&&count(joV)==0&&smmDCSPotionAdmitCountFrom(poCV,joV,jpV,3,smmDCLCapNow() - smmDCLSpent(),smmDCLFloorIntNow(),smmDCLTieLimitNow(),0)==1,"pObjI2");
-smmDCLTestPotionItem=$item[none];smmDCLTestPotionPrice=0;clear(smmDCLTestMuseumNeed);clear(smmDCLTestGemRepl);clear(smmDCLGemValues);clear(smmDCLMapCache);smmDCLMapLoaded=false;smmDCLPileTurnsCache=-1;
-clear(smmDTestProps);smmDTestMode=false;
+ck(poS2.k==1&&nr(poS2.outside,19000)&&smmDCLPileTurnsNow()==1&&count(poP2)==0&&smmDCLWorthPiles(poA,smmDCLFloorIntNow())==1&&count(joV)==0&&adC(poCV,joV,jpV,3,smmDCLCapNow() - smmDCLSpent(),smmDCLFloorIntNow(),smmDCLTieLimitNow(),0)==1,"pObjI2");
+clrT();spP(kSmmDCSwitchTurnSplit,"true");spP(kSmmDCSwitchResistBoost,"true");spP("crimboResistBoostCap","60000");smmDCLTestPotionPrice=0;
+mp("-4,1",7,-4,1,kH,87);mp("-5,1",8,-5,1,kH,87);mp("-6,1",9,-6,1,kC,87);mp("-7,1",10,-7,1,kC,87);
+smmDCLGemValues[kH]=300;smmDCLGemValues[kC]=300;smmDCLTestMuseumNeed[kH]=0;smmDCLTestMuseumNeed[kC]=0;
+mkU("-4,1",kH,10);mkU("-5,1",kH,10);mkU("-6,1",kC,10);mkU("-7,1",kC,10);
+SmmDCLOutside cbO=new SmmDCLOutside(true,4500,120000,40000);smmDCLSolvingSplit=true;
+SmmDCLPile [int] cbD;string [int] cbE=smmDCLRankedPotionElemsNow(false,cbD,20,eP,cbO,0,0,true,true);
+SmmDCSplit cbS=smmDCLHorizonSplitNow(20,cbO,0,0,poR,poW);smmDCLSolvingSplit=false;
+ck(count(cbE)==2&&count(cbD)==4&&cbS.k==4&&nr(cbS.outside,3000)&&nr(cbS.objective,12000)&&!smmDCLSplitDayNow(),"potComb");
+smmDCLTestPotionItem=$item[none];smmDCLTestPotionPrice=-1;clrT();smmDCLMapLoaded=false;smmDCLPileTurnsCache=-1;smmDTestMode=false;
 if (failures==0) print("PASS smmDailyCrimboSplitTest: "+checks+" checks");
 else print("FAILED smmDailyCrimboSplitTest: "+failures+" of "+checks);
 }

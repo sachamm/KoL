@@ -45,14 +45,14 @@ import <smmDailyCrimboSplit.ash>
 
 // #390/#392 lane B: turn split, O, X, P(e), kill switches.
 boolean smmDCLSplitSettings =
-	smmDDeclare(kSmmDCSwitchTurnSplit, "false", "kill switch (#390 2.4-2.6): the turn split chooses the labyrinth's turns (k) and garbo.final's (T - k); O replaces crimboStopValue as the stop and spend-down floor, X replaces the turn value for deferred vapor, gems are valued at P(e) and veins are mined by value")
-	&& smmDDeclare(kSmmDCSwitchDietGems, "false", "kill switch (#390 3.1): the diet buys A Demonic Store's 10-gem consumables with spare gems at 10 x P(e) instead of from the mall")
-	&& smmDDeclare(kSmmDCSwitchResistBoost, "false", "kill switch (#390 2.1/2.2): buy and use a +9 resistance potion to test piles that stay unknown, within crimboResistBoostCap a day")
-	&& smmDDeclare(kSmmDCSwitchStorePricing, "false", "kill switch (#390 3.2/3.4): crimbo.store and crimbo.shop keep tomorrow's 10 vapor rubies (and, with PR-B2, the new pricing)")
+	smmDDeclare(kSmmDCSwitchTurnSplit, "false", "kill switch (#390 2.4-2.6): value-based labyrinth/garbo turn split (k, O, X, P(e), veins by value)")
+	&& smmDDeclare(kSmmDCSwitchDietGems, "false", "kill switch (#390 3.1): diet makes 10-gem store consumables from spare gems at 10*P(e)")
+	&& smmDDeclare(kSmmDCSwitchResistBoost, "false", "kill switch (#390 2.1/2.2): +9 resistance potion tests on persistent unknown piles")
+	&& smmDDeclare(kSmmDCSwitchStorePricing, "false", "kill switch (#390 3.2/3.4): hold tomorrow's 10 vapor rubies (and PR-B2 store pricing)")
 	&& smmDDeclare(kSmmDCSwitchArbitrage, "false", "kill switch (#390 3.3, PR-B2): gem-row arbitrage at P(e)")
-	&& smmDDeclare("crimboGarboExtras", "40000", "the turn split's garbo extras (Assert your Authority, Bullseye, Lucky adventures, fishing), in Meat, until garbo has run past its nobarf run today")
-	&& smmDDeclare("crimboGemHaircutPerDay", "10", "P(e) part (a): percent taken off a gem's ask for each day of own unsold stock beyond one day of own sales (at most 30)")
-	&& smmDDeclare("crimboResistBoostCap", "100000", "most Meat a day the resistance boosts (2.1's potion test) may spend");
+	&& smmDDeclare("crimboGarboExtras", "40000", "garbo no-turn value (Meat) in the turn split before barf")
+	&& smmDDeclare("crimboGemHaircutPerDay", "10", "P(e) (a): % ask haircut per excess stock day (max 30)")
+	&& smmDDeclare("crimboResistBoostCap", "100000", "daily Meat cap for resistance potion tests");
 
 boolean smmDCLSettings =
 	smmDDeclare("crimboRooms", "", "Crimbo 2026 labyrinth rooms fallback: X,Y|The Word Word Place|element, ';' between rooms (fallback when live map cache is absent)")
@@ -640,8 +640,7 @@ string kSmmDCLUnknownSeenKey = "smm.crimbo.unknownSeen";
 SmmDCSUnknownSeen [string] smmDCLUnknownSeenNow() { return smmDCSParseUnknownSeenFrom(smmDGet(kSmmDCLUnknownSeenKey)); }
 void smmDCLSaveUnknownSeen(SmmDCSUnknownSeen [string] seen) { smmDCSPruneUnknownSeenFrom(seen, smmGameDate(), 400); smmDSet(kSmmDCLUnknownSeenKey, smmDCSFormatUnknownSeen(seen)); }
 void smmDCLNoteUnknownSeen(string pos, string elem, float yield) { SmmDCSUnknownSeen [string] s = smmDCLUnknownSeenNow(); smmDCSNoteUnknownFrom(s, pos, elem, smmGameDate(), round(yield)); smmDCLSaveUnknownSeen(s); }
-void smmDCLNoteShortSeen(string pos, string elem, float yield, int need) { SmmDCSUnknownSeen [string] s = smmDCLUnknownSeenNow(); smmDCSNoteShortFrom(s, pos, elem, smmGameDate(), round(yield), need); smmDCLSaveUnknownSeen(s); }
-void smmDCLNoteShortSeen(string pos, string elem, float yield, int need, int haveAt, int capAt) { SmmDCSUnknownSeen [string] s = smmDCLUnknownSeenNow(); smmDCSNoteShortFrom(s, pos, elem, smmGameDate(), round(yield), need, haveAt, capAt); smmDCLSaveUnknownSeen(s); }
+void smmDCLNoteShortSeen(string p,string e,float y,int nd,int hv,int cp){SmmDCSUnknownSeen [string] s=smmDCLUnknownSeenNow();smmDCSNoteShortFrom(s,p,e,smmGameDate(),round(y),nd,hv,cp);smmDCLSaveUnknownSeen(s);}
 void smmDCLForgetUnknownSeen(string pos) { SmmDCSUnknownSeen [string] s = smmDCLUnknownSeenNow(); if (s contains pos) { remove s[pos]; smmDCLSaveUnknownSeen(s); } }
 
 int smmDCLEffectResistance(string elem) {
@@ -1017,7 +1016,7 @@ if (frz){smmDCLHaircutFrozen[k]=hc;if (!smmDCLSolvingSplit) smmDCLHaircutPersist
 return smmDCSGemAskFrom(mi.pgDay,mi.mall,ask,hc);
 }
 float smmDCLGemAskNow(string e,boolean cO){return smmDCLGemAskNow(e,cO,true);}
-int [string] smmDCLTestMuseumNeed;float [string] smmDCLTestGemRepl;int smmDCLTestPotionPrice;
+int [string] smmDCLTestMuseumNeed;float [string] smmDCLTestGemRepl;int smmDCLTestPotionPrice=-1;
 int smmDCLMuseumNeedNow(string e){if (smmDTestMode&&(smmDCLTestMuseumNeed contains e)) return max(0,smmDCLTestMuseumNeed[e]);item g=smmDCItem(smmDCLElementGem(e));return g==$item[none] ? 0 : max(0,smmDCMuseumGap(g));}
 float smmDCLGemReplacementNow(string e,boolean cO){
 if (smmDTestMode&&(smmDCLTestGemRepl contains e)) return smmDCLTestGemRepl[e];
@@ -1112,6 +1111,7 @@ int smmDCLOtherBudget(int budget, int crimboTurns, int spentToday, int pileSpent
 int smmDCLPileSpent() { return smmDGet(kSmmDCLPileSpentKey).to_int(); }
 // Cached for the run (a full map scan, smmDCLPileTurnsCache): -1 until
 // counted; reset when the map is refreshed, one less for each pile visited.
+boolean smmDCLSplitDayNow(){return smmDCLMapDownNow()||smmDCLSplitStateNow().ok||(smmDCLLocation()!=$location[none]&&smmDGet(kSmmDCTrialKey)=="true");}
 boolean smmDCLOutsideAccessNow(){return !smmDCSHasNoBarfFrom(smmDSetting("garboArgs"))&&(get_property("stenchAirportAlways")=="true"||get_property("_stenchAirportToday")=="true");}
 float smmDCLOutsideRefNow(){return smmDCLOutsideAccessNow() ? smmDCEffectiveTurnValue().to_float() : 0.0;}
 boolean smmDCLSplitSwapNow(){string id=smmDCLSplitIdNow();return id!=""&&smmDGet(kSmmDCLSplitSwapKey)==id+"|1";}
@@ -2701,7 +2701,7 @@ string st=smmDCLPotionTestStatusFor(el);boolean res=st.starts_with("started");if
 item pot=smmDCLResistPotionItemNow(el);effect eff=pot==$item[none]?$effect[none]:effect_modifier(pot,"Effect");
 if (pot==$item[none]||eff==$effect[none]||(res&&have_effect(eff)<=0)) continue;
 int pr=0;
-if (!res&&have_effect(eff)<=0&&!(item_amount(pot)>0&&smmMuseumSpareCopies(pot)>0)){
+if (!res&&have_effect(eff)<=0&&!(item_amount(pot)>0&&smmMuseumSpareCopies(pot)>0)&&!(smmDTestMode&&smmDCLTestPotionPrice==0)){
 pr=(smmDTestMode&&smmDCLTestPotionItem!=$item[none])?(smmDCLTestPotionPrice>0?smmDCLTestPotionPrice:1000):(cO?historical_price(pot):mall_price(pot));
 if ((!cO||pr>0)&&!smmDCSPotionAffordableFrom(pr,spt,cap)) continue;if (pr<0) pr=0;
 }
@@ -2715,15 +2715,32 @@ float g=smmDCLPileGems(pos,rs[pos].distance);float v=sp?smmDCSGemBatchValueFrom(
 if (!smmDCSPotionPileEligibleFrom(v,fl)) continue;
 byE[el,n]=new SmmDCLPile(pos,el,rs[pos].distance,false,v,g);tot+=v;n+=1;if (sp) remN=max(0,remN - ceil(g));if (n>=rem) break;
 }
-if (n<=0) continue;float mg=tot;
-if (uObj){
-SmmDCLPile [int] wE;boolean [string] sn;foreach i,p in bP {wE[count(wE)]=p;sn[p.pos]=true;}
-foreach i,p in byE[el] if (!(sn contains p.pos)){wE[count(wE)]=p;sn[p.pos]=true;}
-mg=smmDCSObjDeltaFrom(bObj,smmDCLSplitObjNow(wE,capT,oC,o,oR,eM,aSw));
+if (n<=0) continue;
+if (uObj||tot>0.0001){cds[count(cds)]=el;gn[el]=tot;cs[el]=pr;}
 }
-if (mg>0.0001){cds[count(cds)]=el;gn[el]=mg;cs[el]=pr;}
+string [int] ord;
+if (!uObj) ord=smmDCSPotionOrderFrom(cds,gn,cs,max(0,cap - spt));
+else if (count(cds)>0){
+SmmDCLPile [int] curP;foreach i,p in bP curP[count(curP)]=p;
+float curO=bObj;int remC=max(0,cap - spt);boolean [int] used;int m=count(cds);int masks=1;int bit=1;for (int q=0;q<m;q++) masks*=2;
+while (true){
+int bm=0;float bsc=0.0;int bco=0;int bsz=99;float bnO=curO;
+for (int mk=1;mk<masks;mk++){
+int subC=0;int subZ=0;boolean okM=true;bit=1;
+for (int q=0;q<m;q++){if ((mk/bit)%2==1){if (used contains q){okM=false;break;} subC+=cs[cds[q]];subZ+=1;} bit*=2;}
+if (!okM||subZ==0||subC>remC) continue;
+SmmDCLPile [int] wE;boolean [string] sn;foreach i,p in curP {wE[count(wE)]=p;sn[p.pos]=true;}
+bit=1;for (int q=0;q<m;q++){if ((mk/bit)%2==1) foreach i,p in byE[cds[q]] if (!(sn contains p.pos)){wE[count(wE)]=p;sn[p.pos]=true;} bit*=2;}
+float sO=smmDCLSplitObjNow(wE,capT,oC,o,oR,eM,aSw);float dlt=smmDCSObjDeltaFrom(curO,sO);if (dlt<=0.0001) continue;
+float sc=dlt - subC;
+if (bm==0||sc>bsc+0.0001||(sc>=bsc - 0.0001&&subZ<bsz)){bm=mk;bsc=sc;bco=subC;bsz=subZ;bnO=sO;}
 }
-string [int] ord=smmDCSPotionOrderFrom(cds,gn,cs,max(0,cap - spt));
+if (bm==0) break;
+boolean [string] sn2;foreach i,p in curP sn2[p.pos]=true;
+bit=1;for (int q=0;q<m;q++){if ((bm/bit)%2==1){used[q]=true;ord[count(ord)]=cds[q];foreach i,p in byE[cds[q]] if (!(sn2 contains p.pos)){curP[count(curP)]=p;sn2[p.pos]=true;}} bit*=2;}
+curO=bnO;remC-=bco;
+}
+}
 foreach _,e in ord if (byE contains e) foreach _,p in byE[e] pOut[count(pOut)]=p;
 return ord;
 }
@@ -2740,73 +2757,65 @@ foreach i,p in due if (!(sn contains p.pos)){out[count(out)]=p;sn[p.pos]=true;}
 return out;
 }
 SmmDCLPile [int] smmDCLWithPotionDuePilesNow(SmmDCLPile [int] bP,boolean cO){return smmDCLWithPotionDuePilesNow(bP,cO,0);}
-string smmDCLShortRestoreReasonFrom(string elem,string status,int haveNow,int capNow) {
-	int need=smmDCSSeenShortNeedFrom(status);if (need<=0||elem==""||haveNow>=need) return "";
-	if (smmDCSSeenShortHasBaseFrom(status)) {
-		string r=smmDCLFormatResDefer(elem,need,smmDCSSeenShortHaveFrom(status),smmDCSSeenShortCapFrom(status));
-		return smmDCLDeferredStillActive(r,haveNow,capNow,0,0) ? r : "";
-	}
-	return smmDCLFormatResDefer(elem,need,haveNow,capNow);
+string smmDCLShortRestoreReasonFrom(string el,string st,int hN,int cN){
+int nd=smmDCSSeenShortNeedFrom(st);if (nd<=0||el==""||hN>=nd) return "";
+if (smmDCSSeenShortHasBaseFrom(st)){string r=smmDCLFormatResDefer(el,nd,smmDCSSeenShortHaveFrom(st),smmDCSSeenShortCapFrom(st));return smmDCLDeferredStillActive(r,hN,cN,0,0)?r:"";}
+return smmDCLFormatResDefer(el,nd,hN,cN);
 }
-void smmDCLApplyPotionConfirm(string el,int bHv) {
-	if (!smmDCLHasLiveMap()) return;
-	SmmDCLMapRow [string] rs=smmDCLMapRows();SmmDCSUnknownSeen [string] sn=smmDCLUnknownSeenNow();string [string] bt;string [int] sl;
-	int hv=numeric_modifier(el+" Resistance").to_int();int cp=smmDCLResCapabilityScore(el);
-	item pot=smmDCLResistPotionItemNow(el);effect eff=pot==$item[none] ? $effect[none] : effect_modifier(pot,"Effect");
-	int pb=(eff!=$effect[none]&&have_effect(eff)>0) ? 9 : 0;
-	int bH=max(0,hv - pb);if (bHv>0) bH=max(bH,max(0,bHv - 9));int bC=max(0,cp - pb);
-	foreach pos,e in sn {
-		if (e.element!=el||e.status!="") continue;
-		if (!smmDCLRowMatchesPile(rs,pos,el)) { sl[count(sl)]=pos;continue;}
-		int nd=smmDCSShortNeedFrom(e.yield);sn[pos].status=smmDCSFormatShortStatusFrom(nd,bH,bC);
-		if (bH<nd) bt[pos]=smmDCLFormatResDefer(el,nd,bH,bC);
-	}
-	foreach i,pos in sl remove sn[pos];smmDCLSaveUnknownSeen(sn);smmDCLDeferBatch(bt);
+void smmDCLApplyPotionConfirm(string el,int bHv){
+if (!smmDCLHasLiveMap()) return;
+SmmDCLMapRow [string] rs=smmDCLMapRows();SmmDCSUnknownSeen [string] sn=smmDCLUnknownSeenNow();string [string] bt;string [int] sl;
+int hv=numeric_modifier(el+" Resistance").to_int();int cp=smmDCLResCapabilityScore(el);
+item pot=smmDCLResistPotionItemNow(el);effect eff=pot==$item[none]?$effect[none]:effect_modifier(pot,"Effect");
+int pb=(eff!=$effect[none]&&have_effect(eff)>0)?9:0;int bH=max(0,hv - pb);if (bHv>0) bH=max(bH,max(0,bHv - 9));int bC=max(0,cp - pb);
+foreach pos,e in sn {
+if (e.element!=el||e.status!="") continue;
+if (!smmDCLRowMatchesPile(rs,pos,el)){sl[count(sl)]=pos;continue;}
+int nd=smmDCSShortNeedFrom(e.yield);sn[pos].status=smmDCSFormatShortStatusFrom(nd,bH,bC);if (bH<nd) bt[pos]=smmDCLFormatResDefer(el,nd,bH,bC);
 }
-void smmDCLApplyPotionConfirm(string el) { smmDCLApplyPotionConfirm(el,0);}
-void smmDCLDeferSeenShortNow() {
-	if (!smmDCLHasLiveMap()) return;
-	SmmDCLMapRow [string] rs=smmDCLMapRows();SmmDCSUnknownSeen [string] sn=smmDCLUnknownSeenNow();
-	string [string] df=smmDCLDeferredMap();string [string] bt;string [int] sl;int [string] hvs;int [string] cps;
-	foreach pos,e in sn {
-		int nd=smmDCSSeenShortNeedFrom(e.status);if (nd<=0||e.element=="") continue;
-		if (!smmDCLRowMatchesPile(rs,pos,e.element)) { sl[count(sl)]=pos;continue;}
-		if (df contains pos) continue;
-		if (!(hvs contains e.element)) { hvs[e.element]=numeric_modifier(e.element+" Resistance").to_int();cps[e.element]=smmDCLResCapabilityScore(e.element);}
-		string r=smmDCLShortRestoreReasonFrom(e.element,e.status,hvs[e.element],cps[e.element]);if (r!="") bt[pos]=r;
-	}
-	if (count(sl)>0) { foreach i,pos in sl remove sn[pos];smmDCLSaveUnknownSeen(sn);}
-	smmDCLDeferBatch(bt);
+foreach i,pos in sl remove sn[pos];smmDCLSaveUnknownSeen(sn);smmDCLDeferBatch(bt);
+}
+void smmDCLDeferSeenShortNow(){
+if (!smmDCLHasLiveMap()) return;
+SmmDCLMapRow [string] rs=smmDCLMapRows();SmmDCSUnknownSeen [string] sn=smmDCLUnknownSeenNow();
+string [string] df=smmDCLDeferredMap();string [string] bt;string [int] sl;int [string] hvs;int [string] cps;
+foreach pos,e in sn {
+int nd=smmDCSSeenShortNeedFrom(e.status);if (nd<=0||e.element=="") continue;
+if (!smmDCLRowMatchesPile(rs,pos,e.element)){sl[count(sl)]=pos;continue;}
+if (df contains pos) continue;
+if (!(hvs contains e.element)){hvs[e.element]=numeric_modifier(e.element+" Resistance").to_int();cps[e.element]=smmDCLResCapabilityScore(e.element);}
+string r=smmDCLShortRestoreReasonFrom(e.element,e.status,hvs[e.element],cps[e.element]);if (r!="") bt[pos]=r;
+}
+if (count(sl)>0){foreach i,pos in sl remove sn[pos];smmDCLSaveUnknownSeen(sn);}
+smmDCLDeferBatch(bt);
 }
 void smmDCLJointPotionAdmitNow(string el,string [int] dP,boolean bnd,int sAt,float fl,float [string] vBP,float [int] oV,float [int] pOV);
-
-string smmDCLPotionFinish(string task,string el,string pN,int rev,int col,int bH,string dt) {
-	string vd=smmDCSPotionVerdictFrom(rev,col,bH);
-	if (vd=="confirmed") smmDCLApplyPotionConfirm(el,bH);
-	else if (vd=="negative") {
-		SmmDCSUnknownSeen [string] sn=smmDCLUnknownSeenNow();
-		foreach pos,t in smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),smmDEpoch(),el)
-			if (t.have>=kSmmDCSResistTarget&&t.outcome!="collected"&&(sn contains pos)&&sn[pos].status=="") sn[pos].status="neg";
-		smmDCLSaveUnknownSeen(sn);
-	}
-	smmDLog(task,"NOTE","potion test ("+el+", "+pN+"): "+vd+", "+col+"/"+rev+" collected, best res "+bH+(dt!="" ? " ("+dt+")" : ""));
-	smmDCLMarkPotionTest(el,vd);return vd;
+string smmDCLPotionFinish(string task,string el,string pN,int rev,int col,int bH,string dt){
+string vd=smmDCSPotionVerdictFrom(rev,col,bH);
+if (vd=="confirmed") smmDCLApplyPotionConfirm(el,bH);
+else if (vd=="negative"){
+SmmDCSUnknownSeen [string] sn=smmDCLUnknownSeenNow();
+foreach pos,t in smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),smmDEpoch(),el)
+if (t.have>=kSmmDCSResistTarget&&t.outcome!="collected"&&(sn contains pos)&&sn[pos].status=="") sn[pos].status="neg";
+smmDCLSaveUnknownSeen(sn);
 }
-
-boolean smmDCLPotionTests(string task,boolean bnd,int sAt,int hpF) {
-	string ep=smmDEpoch();boolean spOn=smmDCLSplitOn();
-	SmmDCLPile [int] uD;string [int] ord=spOn ? smmDCLRankedPotionElemsLiveNow(uD,max(1,smmDCLActiveStepBudget(bnd,sAt)),smmDCLExecutablePiles()) : smmDCLRankedPotionElemsNow(false,uD);
-	boolean [string] inO;foreach i,e in ord inO[e]=true;
-	foreach el in $strings[hot,cold,stench,spooky,sleaze] if (!(inO contains el)&&smmDCLPotionTestStatusFor(el).starts_with("started")) ord[count(ord)]=el;
-	foreach _,el in ord {
-		string st=smmDCLPotionTestStatusFor(el);boolean res=st.starts_with("started");if (st!=""&&!res) continue;
-		int [int] sP=smmDCSPotionProgressFrom(st);SmmDCSPotionTry [string] tb=smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),ep,el);
-		int [int] tP=smmDCSPotionProgressFromTried(tb);int [int] prg;for (int pi=0;pi<3;pi++) prg[pi]=max(sP[pi],tP[pi]);
-		string [int] rD;float [string] dV;float [int] oV;float [int] pV;
-		SmmDCLMapRow [string] dR=smmDCLMapRows();float dA=spOn ? smmDCLGemAskNow(el,false) : smmDCLGemValue(el);float sFl=smmDCLFloorNow();
-		string [int] cP;foreach j,pos in smmDCLPotionDuePositions(el) if (!(tb contains pos)) cP[count(cP)]=pos;
-		if (spOn&&count(cP)>0) smmDCLJointPotionAdmitNow(el,cP,bnd,sAt,sFl,dV,oV,pV);
-		foreach j,pos in cP {
+smmDLog(task,"NOTE","potion test ("+el+", "+pN+"): "+vd+", "+col+"/"+rev+" collected, best res "+bH+(dt!=""?" ("+dt+")":""));
+smmDCLMarkPotionTest(el,vd);return vd;
+}
+boolean smmDCLPotionTests(string task,boolean bnd,int sAt,int hpF){
+string ep=smmDEpoch();boolean spOn=smmDCLSplitOn();
+SmmDCLPile [int] uD;string [int] ord=spOn?smmDCLRankedPotionElemsLiveNow(uD,max(1,smmDCLActiveStepBudget(bnd,sAt)),smmDCLExecutablePiles()):smmDCLRankedPotionElemsNow(false,uD);
+boolean [string] inO;foreach i,e in ord inO[e]=true;
+foreach el in $strings[hot,cold,stench,spooky,sleaze] if (!(inO contains el)&&smmDCLPotionTestStatusFor(el).starts_with("started")) ord[count(ord)]=el;
+foreach _,el in ord {
+string st=smmDCLPotionTestStatusFor(el);boolean res=st.starts_with("started");if (st!=""&&!res) continue;
+int [int] sP=smmDCSPotionProgressFrom(st);SmmDCSPotionTry [string] tb=smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),ep,el);
+int [int] tP=smmDCSPotionProgressFromTried(tb);int [int] prg;for (int pi=0;pi<3;pi++) prg[pi]=max(sP[pi],tP[pi]);
+string [int] rD;float [string] dV;float [int] oV;float [int] pV;
+SmmDCLMapRow [string] dR=smmDCLMapRows();float dA=spOn?smmDCLGemAskNow(el,false):smmDCLGemValue(el);float sFl=smmDCLFloorNow();
+string [int] cP;foreach j,pos in smmDCLPotionDuePositions(el) if (!(tb contains pos)) cP[count(cP)]=pos;
+if (spOn&&count(cP)>0) smmDCLJointPotionAdmitNow(el,cP,bnd,sAt,sFl,dV,oV,pV);
+foreach j,pos in cP {
 float v=spOn?((dV contains pos)?dV[pos]:-1.0):((dR contains pos)?smmDCLPileGems(pos,dR[pos].distance):0.0)*dA;
 if (smmDCSPotionPileEligibleFrom(v,sFl)){rD[count(rD)]=pos;dV[pos]=v;}
 }
@@ -2884,8 +2893,10 @@ return true;
 }
 
 record SmmDCLRoomCand{string place;string element;float baseVal;float gm;float ask;float repl;};
+int [int] smmDCLJointRoomSeq;float [int] smmDCLJointRoomVal;
 void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] ps,string [int] vE,float [string] ask,int [string] nIn,float [string] rpl,SmmDCLRoomCand [int] rC,int [string] pRI,boolean sp,float sFl,int oC,float [int] pVO,boolean [int] pGO,float [int] vVO,float [int] rVO,int [int] rCO,float [int] pBI,float oRf,boolean aSw){
-SmmDCLRoomCand [int] all;int [int] kd;boolean [int] isG;int [int] pI;int [int] vI;int [string] pRm;
+clear(smmDCLJointRoomSeq);clear(smmDCLJointRoomVal);
+SmmDCLRoomCand [int] all;int [int] kd;boolean [int] isG;int [int] pI;int [int] vI;int [int] rmI;int [string] pRm;
 foreach i,p in ps {
 pBI[i]=-1.0;float a=(ask contains p.element)?ask[p.element]:0.0;int n0=(nIn contains p.element)?nIn[p.element]:0;float r=(rpl contains p.element)?rpl[p.element]:0.0;
 if (sp){if (a<=0.0&&(n0<=0||r<=0.0)) continue;} else if (p.value<=0.0) continue;
@@ -2897,7 +2908,7 @@ vVO[i]=-1.0;if (e=="") continue;float a=(ask contains e)?ask[e]:0.0;int n0=(nIn 
 if (a<=0.0&&(n0<=0||r<=0.0)) continue;string k="__vein__"+i;pRm[k]=1;int ix=count(all);
 all[ix]=new SmmDCLRoomCand(k,e,kSmmDCSVeinGems*a,kSmmDCSVeinGems,a,r);kd[ix]=1;vI[ix]=i;
 }
-foreach i,c in rC if ((pRI contains c.place)&&pRI[c.place]>0){pRm[c.place]=pRI[c.place];int ix=count(all);all[ix]=c;kd[ix]=2;}
+foreach i,c in rC if ((pRI contains c.place)&&pRI[c.place]>0){pRm[c.place]=pRI[c.place];int ix=count(all);all[ix]=c;kd[ix]=2;rmI[ix]=i;}
 float [string] rN;foreach e,n in nIn if (n>0) rN[e]=n.to_float();int rO=oC;
 while (true){
 int bI=-1;float bV=-1000000000000.0;int bT=0;float bU=0.0;
@@ -2905,113 +2916,111 @@ foreach i,c in all {
 int rm=(pRm contains c.place)?pRm[c.place]:0;if (rm<=0) continue;
 if (kd[i]>=1&&oC>=0){if (rO<=0) continue;rm=min(rm,rO);}
 float nd=(sp&&(rN contains c.element))?rN[c.element]:0.0;float v=c.baseVal;int tk=rm;float gu=0.0;
-			if (sp&&nd>0.0001&&c.gm>0.0&&c.repl>c.ask) {
-				if (kd[i]<2) { float u=min(c.gm,nd);v=c.baseVal+u*(c.repl - c.ask);tk=1;gu=u;}
-				else { int ff=floor(nd / c.gm);if (ff>0) { v=c.baseVal+c.gm*(c.repl - c.ask);tk=min(rm,ff);gu=tk*c.gm;} else { v=c.baseVal+min(c.gm,nd)*(c.repl - c.ask);tk=1;gu=nd;} }
-			}
-			if (v>=sFl&&(bI<0||v>bV+0.0001)) { bI=i;bV=v;bT=tk;bU=gu;}
-		}
-		if (bI<0||bT<=0) break;
-		if (aSw&&sp&&kd[bI]==2&&bU>0.0001) {
-			SmmDCLRoomCand bc=all[bI];float altB=bc.baseVal;
-			foreach k,ck in all if (kd[k]==2&&ck.place==bc.place&&ck.baseVal>altB) altB=ck.baseVal;
-			if (altB>bc.baseVal+0.0001) {
-				float eN=(rN contains bc.element) ? rN[bc.element] : 0.0;float sU=min(bc.gm,eN);float rV=max(0.0,oRf);
-				int swI=-1;float swV=0.0;float swU=0.0;float swP=bV;
-				foreach j,cj in all {
-					if (j==bI||cj.element!=bc.element||cj.gm<=0.0||cj.repl<=cj.ask||(kd[j]==2&&cj.place==bc.place)) continue;
-					int jR=(pRm contains cj.place) ? pRm[cj.place] : 0;if (jR<=0||(kd[j]>=1&&oC>=0&&rO<2)) continue;
-					float uF=min(cj.gm,eN);float vj=cj.baseVal+uF*(cj.repl - cj.ask);
-					float vjA=cj.baseVal+min(cj.gm,max(0.0,eN - sU))*(cj.repl - cj.ask);float pr=vj+altB;
-					if (vj>=sFl&&pr>bV+max(vjA,rV)+0.0001&&(swI<0||pr>swP+0.0001)) { swI=j;swV=vj;swU=uF;swP=pr;}
-				}
-				if (swI>=0) { bI=swI;bV=swV;bT=1;bU=swU;} else if (bT>1) { bT=1;bU=sU;}
-			}
-		}
-		SmmDCLRoomCand ch=all[bI];
-		if (kd[bI]==0) { int po=count(pVO);pVO[po]=bV;pGO[po]=(isG contains bI)&&isG[bI];pBI[pI[bI]]=bV;}
-		else if (kd[bI]==1) { vVO[vI[bI]]=bV;if (oC>=0) rO=max(0,rO - bT);}
-		else { int ri=count(rVO);if (ri>0&&rVO[ri - 1] - bV<0.0001&&bV - rVO[ri - 1]<0.0001) rCO[ri - 1]+=bT;else { rVO[ri]=bV;rCO[ri]=bT;} if (oC>=0) rO=max(0,rO - bT);}
-		pRm[ch.place]=max(0,pRm[ch.place] - bT);
-		if (bU>0.0&&(rN contains ch.element)) rN[ch.element]=max(0.0,rN[ch.element] - bU);
-	}
+if (sp&&nd>0.0001&&c.gm>0.0&&c.repl>c.ask){
+if (kd[i]<2){float u=min(c.gm,nd);v=c.baseVal+u*(c.repl - c.ask);tk=1;gu=u;}
+else{int ff=floor(nd/c.gm);if (ff>0){v=c.baseVal+c.gm*(c.repl - c.ask);tk=min(rm,ff);gu=tk*c.gm;} else{v=c.baseVal+min(c.gm,nd)*(c.repl - c.ask);tk=1;gu=nd;}}
 }
-void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] ps,string [int] vE,float [string] a,int [string] n,float [string] r,SmmDCLRoomCand [int] rC,int [string] pR,boolean sp,float sF,int oC,float [int] pV,boolean [int] pG,float [int] vV,float [int] rV,int [int] rcp) {
-	float [int] u;smmDCLJointMuseumAllocateFrom(ps,vE,a,n,r,rC,pR,sp,sF,oC,pV,pG,vV,rV,rcp,u,max(0.0,sF),true);
+if (v>=sFl&&(bI<0||v>bV+0.0001)){bI=i;bV=v;bT=tk;bU=gu;}
 }
-SmmDCLPile [int] smmDCLJointPilesFrom(SmmDCLPile [int] ps,string [int] vE,float [string] a,int [string] n,float [string] r,SmmDCLRoomCand [int] rC,int [string] pR,boolean sp,int oC,boolean aSw) {
-	float [int] pv;boolean [int] pg;float [int] vv;float [int] rv;int [int] rcp;float [int] bI;
-	smmDCLJointMuseumAllocateFrom(ps,vE,a,n,r,rC,pR,sp,-1000000000.0,oC,pv,pg,vv,rv,rcp,bI,smmDCLOutsideRefNow(),aSw);
-	SmmDCLPile [int] out;
-	foreach i,p in ps {
-		float v=(bI contains i) ? bI[i] : -1.0;
-		if (p.giant&&v<0.0&&sp) { float av=(a contains p.element) ? a[p.element] : 0.0;if (av>0.0) v=p.gems*av;}
-		out[count(out)]=new SmmDCLPile(p.pos,p.element,p.distance,p.giant,v,p.gems);
-	}
-	sort out by -(value.value - value.distance / 1000.0);return out;
+if (bI<0||bT<=0) break;
+if (aSw&&sp&&kd[bI]==2&&bU>0.0001){
+SmmDCLRoomCand bc=all[bI];float altB=bc.baseVal;
+foreach k,ck in all if (kd[k]==2&&ck.place==bc.place&&ck.baseVal>altB) altB=ck.baseVal;
+if (altB>bc.baseVal+0.0001){
+float eN=(rN contains bc.element)?rN[bc.element]:0.0;float sU=min(bc.gm,eN);float rV=max(0.0,oRf);
+int swI=-1;float swV=0.0;float swU=0.0;float swP=bV;
+foreach j,cj in all {
+if (j==bI||cj.element!=bc.element||cj.gm<=0.0||cj.repl<=cj.ask||(kd[j]==2&&cj.place==bc.place)) continue;
+int jR=(pRm contains cj.place)?pRm[cj.place]:0;if (jR<=0||(kd[j]>=1&&oC>=0&&rO<2)) continue;
+float uF=min(cj.gm,eN);float vj=cj.baseVal+uF*(cj.repl - cj.ask);
+float vjA=cj.baseVal+min(cj.gm,max(0.0,eN - sU))*(cj.repl - cj.ask);float pr=vj+altB;
+if (vj>=sFl&&pr>bV+max(vjA,rV)+0.0001&&(swI<0||pr>swP+0.0001)){swI=j;swV=vj;swU=uF;swP=pr;}
 }
-void smmDCLRoomCandidatesNow(boolean sp,float [string] aC,int [string] nC,float [string] rC,SmmDCLRoomCand [int] cs,int [string] pR) {
-	smmDCLPool();
-	foreach i,rm in smmDCLExecutableRooms() {
-		if (!smmDCLElementOk(rm.element)) continue;
-		string pl=smmDCLPlaceKey(smmDCLPlace(rm.name));if (pl==""||(rm.element!="physical"&&smmDCLNoHot)) continue;
-		int rem=max(0,smmDCLRoomCapOf(rm) - smmDGet("_smm.daily.crimboFights."+pl).to_int());if (rem<=0) continue;
-		pR[pl]=rem;float a=0.0;float r=0.0;
-		if (sp) {
-			if (!(aC contains rm.element)) aC[rm.element]=smmDCLGemAskNow(rm.element,false);
-			a=aC[rm.element];if (!(nC contains rm.element)) nC[rm.element]=smmDCLMuseumNeedNow(rm.element);
-			if (nC[rm.element]>0) { if (!(rC contains rm.element)) rC[rm.element]=smmDCLGemReplacementNow(rm.element,false);r=rC[rm.element];}
-		}
-		cs[count(cs)]=new SmmDCLRoomCand(pl,rm.element,sp ? smmDCLValueOf(rm,a) : smmDCLValueOf(rm),max(0,smmDCLGemMonsters(rm.name))*0.49 / 3.0,a,r);
-	}
+if (swI>=0){bI=swI;bV=swV;bT=1;bU=swU;} else if (bT>1){bT=1;bU=sU;}
 }
-void smmDCLCollectJointInputsNow(boolean sp,SmmDCLPile [int] ps,string [int] lV,string [int] vE,float [string] a,int [string] n,float [string] r,SmmDCLRoomCand [int] rC,int [string] pR) {
-	if (sp) foreach i,p in ps if (p.element!=""&&!(a contains p.element)&&smmDCLElementGem(p.element)!="") {
-		a[p.element]=smmDCLGemAskNow(p.element,false);n[p.element]=smmDCLMuseumNeedNow(p.element);
-		r[p.element]=n[p.element]>0 ? smmDCLGemReplacementNow(p.element,false) : 0.0;
-	}
-	if (smmDCLHasLiveMap()&&count(lV)>0) {
-		SmmDCLMapRow [string] rs=smmDCLMapRows();
-		foreach i,pos in lV {
-			string e=(rs contains pos) ? rs[pos].element.to_lower_case() : "";vE[i]=e;
-			if (e==""||(a contains e)||smmDCLElementGem(e)=="") continue;
-			a[e]=sp ? smmDCLGemAskNow(e,false) : smmDCLGemValue(e);n[e]=sp ? smmDCLMuseumNeedNow(e) : 0;
-			r[e]=(sp&&n[e]>0) ? smmDCLGemReplacementNow(e,false) : 0.0;
-		}
-	}
-	smmDCLRoomCandidatesNow(sp,a,n,r,rC,pR);
 }
-boolean smmDCLHasPilesNow() { return count(smmDCLWithPotionDuePilesNow(smmDCLExecutablePiles(),true))>0;}
-boolean smmDCLHasPilesOrVeinsNow(boolean [string] fV) { return smmDCLHasPilesNow()||count(smmDCSFilterExcludedFrom(smmDCLExecutableVeins(),fV))>0;}
-void smmDCLJointOtherNow(string [int] lV,int oC,float sF,float [int] vVO,float [int] rVO,int [int] rCO) {
-	boolean sp=smmDCLSplitOn();SmmDCLPile [int] noP;
-	string [int] vE;float [string] a;int [string] n;float [string] r;SmmDCLRoomCand [int] rC;int [string] pR;
-	smmDCLCollectJointInputsNow(sp,noP,lV,vE,a,n,r,rC,pR);
-	float [int] uP;boolean [int] uG;float [int] uB;
-	smmDCLJointMuseumAllocateFrom(noP,vE,a,n,r,rC,pR,sp,sF,oC,uP,uG,vVO,rVO,rCO,uB,smmDCLOutsideRefNow(),smmDCLSplitSwapNow());
+SmmDCLRoomCand ch=all[bI];
+if (kd[bI]==0){int po=count(pVO);pVO[po]=bV;pGO[po]=(isG contains bI)&&isG[bI];pBI[pI[bI]]=bV;}
+else if (kd[bI]==1){vVO[vI[bI]]=bV;if (oC>=0) rO=max(0,rO - bT);}
+else{int ri=count(rVO);if (ri>0&&rVO[ri - 1] - bV<0.0001&&bV - rVO[ri - 1]<0.0001) rCO[ri - 1]+=bT;else{rVO[ri]=bV;rCO[ri]=bT;} int sq=count(smmDCLJointRoomSeq);smmDCLJointRoomSeq[sq]=rmI[bI];smmDCLJointRoomVal[sq]=bV;if (oC>=0) rO=max(0,rO - bT);}
+pRm[ch.place]=max(0,pRm[ch.place] - bT);if (bU>0.0&&(rN contains ch.element)) rN[ch.element]=max(0.0,rN[ch.element] - bU);
 }
-void smmDCLJointPotionAdmitNow(string el,string [int] dP,boolean bnd,int sAt,float fl,float [string] vBP,float [int] oV,float [int] pOV) {
-	int oC=smmDCLActiveOtherBudget(bnd,sAt);
-	SmmDCLMapRow [string] rows=smmDCLMapRows();boolean [string] inv=smmDCLInvalidSet();
-	SmmDCSPotionTry [string] trd=smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),smmDEpoch(),el);
-	boolean [string] isD;
-	foreach j,pos in dP if (!(inv contains pos)&&!(trd contains pos)&&smmDCLRowMatchesPile(rows,pos,el)) isD[pos]=true;
-	SmmDCLPile [int] bP=smmDCLExecutablePiles();boolean [string] isB;boolean [string] sn;SmmDCLPile [int] pA;
-	foreach i,p in bP { isB[p.pos]=true;pA[count(pA)]=p;sn[p.pos]=true;}
-	SmmDCLPile [int] dAll;smmDCLRankedPotionElemsLiveNow(dAll,max(1,smmDCLActiveStepBudget(bnd,sAt)),bP);
-	foreach i,p in dAll if (!(sn contains p.pos)&&(p.element!=el||(isD contains p.pos))) { pA[count(pA)]=p;sn[p.pos]=true;}
-	foreach j,pos in dP if ((isD contains pos)&&!(sn contains pos)) { pA[count(pA)]=new SmmDCLPile(pos,el,rows[pos].distance,false,0.0,smmDCLPileGems(pos,rows[pos].distance));sn[pos]=true;}
-	string [int] lV;if (smmDCLHasLiveMap()) lV=smmDCLExecutableVeins();
-	string [int] vE;float [string] a;int [string] n;float [string] r;SmmDCLRoomCand [int] rC;int [string] pR;
-	smmDCLCollectJointInputsNow(true,pA,lV,vE,a,n,r,rC,pR);
-	float [int] pv;boolean [int] pg;float [int] vv;float [int] rv;int [int] rcp;float [int] byI;
-	smmDCLJointMuseumAllocateFrom(pA,vE,a,n,r,rC,pR,true,-1000000000.0,oC,pv,pg,vv,rv,rcp,byI,smmDCLOutsideRefNow(),smmDCLSplitSwapNow());
-	float [int] oth;float [int] all;
-	foreach i,p in pA { float v=(byI contains i) ? byI[i] : -1.0;if (isD contains p.pos) vBP[p.pos]=v;else if (v>=fl) { if (isB contains p.pos) all[count(all)]=v;else pOV[count(pOV)]=v;} }
-	foreach i,v in vv if (v>=fl) oth[count(oth)]=v;
-	foreach i,v in rv if (v>=fl) { int c=min(oC,(rcp contains i) ? max(0,rcp[i]) : 0);for (int j=0;j<c;j++) oth[count(oth)]=v;}
-	foreach i,v in smmDCSSortedDesc(oth) { if (i>=max(0,oC)) break;all[count(all)]=v;}
-	foreach i,v in smmDCSSortedDesc(all) oV[count(oV)]=v;
+}
+void smmDCLJointMuseumAllocateFrom(SmmDCLPile [int] ps,string [int] vE,float [string] a,int [string] n,float [string] r,SmmDCLRoomCand [int] rC,int [string] pR,boolean sp,float sF,int oC,float [int] pV,boolean [int] pG,float [int] vV,float [int] rV,int [int] rcp){float [int] u;smmDCLJointMuseumAllocateFrom(ps,vE,a,n,r,rC,pR,sp,sF,oC,pV,pG,vV,rV,rcp,u,max(0.0,sF),true);}
+int smmDCLPickRoomFrom(SmmDCLRoomCand [int] rC,int [string] pR,int [string] nIn,int oC,float sF,float oRf,boolean aSw){
+SmmDCLPile [int] noP;string [int] noV;float [string] noA;float [string] noR;float [int] pv;boolean [int] pg;float [int] vv;float [int] rv;int [int] rcp;float [int] uB;
+smmDCLJointMuseumAllocateFrom(noP,noV,noA,nIn,noR,rC,pR,true,sF,oC,pv,pg,vv,rv,rcp,uB,oRf,aSw);
+if (count(smmDCLJointRoomSeq)==0) return -1;
+int f=smmDCLJointRoomSeq[0];if (!aSw) return f;
+SmmDCLRoomCand fc=rC[f];boolean hasAlt=false;int altS=-1;
+foreach k,ci in smmDCLJointRoomSeq {
+SmmDCLRoomCand ck=rC[ci];
+if (ck.place==fc.place&&ck.baseVal>fc.baseVal+0.0001) hasAlt=true;
+if (altS<0&&ck.place!=fc.place&&ck.element==fc.element&&ck.gm>0.0&&ck.repl>ck.ask) altS=ci;
+}
+return (hasAlt&&altS>=0)?altS:f;
+}
+void smmDCLRoomCandidatesFrom(SmmDCLRoom [int] rms,boolean sp,float [string] aC,int [string] nC,float [string] rC,SmmDCLRoomCand [int] cs,int [string] pR,int [int] cToR){
+foreach i,rm in rms {
+if (!smmDCLElementOk(rm.element)) continue;
+string pl=smmDCLPlaceKey(smmDCLPlace(rm.name));if (pl==""||(rm.element!="physical"&&smmDCLNoHot)) continue;
+int rem=max(0,smmDCLRoomCapOf(rm) - smmDGet("_smm.daily.crimboFights."+pl).to_int());if (rem<=0) continue;
+pR[pl]=rem;float a=0.0;float r=0.0;
+if (sp){if (!(aC contains rm.element)) aC[rm.element]=smmDCLGemAskNow(rm.element,false);a=aC[rm.element];if (!(nC contains rm.element)) nC[rm.element]=smmDCLMuseumNeedNow(rm.element);if (nC[rm.element]>0){if (!(rC contains rm.element)) rC[rm.element]=smmDCLGemReplacementNow(rm.element,false);r=rC[rm.element];}}
+int ci=count(cs);cToR[ci]=i;cs[ci]=new SmmDCLRoomCand(pl,rm.element,sp?smmDCLValueOf(rm,a):smmDCLValueOf(rm),max(0,smmDCLGemMonsters(rm.name))*0.49/3.0,a,r);
+}
+}
+int smmDCLPickRoomNow(SmmDCLRoom [int] rms,float [int] vals,int oC,float sF){
+if (!smmDCLSplitOn()||oC<=0) return smmDCLPick(rms,vals);
+float [string] aC;int [string] nC;float [string] rC0;SmmDCLRoomCand [int] cs;int [string] pR;int [int] cToR;
+smmDCLRoomCandidatesFrom(rms,true,aC,nC,rC0,cs,pR,cToR);
+int pk=smmDCLPickRoomFrom(cs,pR,nC,oC,sF,smmDCLOutsideRefNow(),smmDCLSplitSwapNow());
+if (pk<0) return smmDCLPick(rms,vals);
+foreach k,ci in smmDCLJointRoomSeq if (ci==pk){vals[cToR[pk]]=smmDCLJointRoomVal[k];break;}
+return cToR[pk];
+}
+SmmDCLPile [int] smmDCLJointPilesFrom(SmmDCLPile [int] ps,string [int] vE,float [string] a,int [string] n,float [string] r,SmmDCLRoomCand [int] rC,int [string] pR,boolean sp,int oC,boolean aSw){
+float [int] pv;boolean [int] pg;float [int] vv;float [int] rv;int [int] rcp;float [int] bI;
+smmDCLJointMuseumAllocateFrom(ps,vE,a,n,r,rC,pR,sp,-1000000000.0,oC,pv,pg,vv,rv,rcp,bI,smmDCLOutsideRefNow(),aSw);
+SmmDCLPile [int] out;
+foreach i,p in ps {float v=(bI contains i)?bI[i]:-1.0;if (p.giant&&v<0.0&&sp){float av=(a contains p.element)?a[p.element]:0.0;if (av>0.0) v=p.gems*av;} out[count(out)]=new SmmDCLPile(p.pos,p.element,p.distance,p.giant,v,p.gems);}
+sort out by -(value.value - value.distance/1000.0);return out;
+}
+void smmDCLRoomCandidatesNow(boolean sp,float [string] aC,int [string] nC,float [string] rC,SmmDCLRoomCand [int] cs,int [string] pR){smmDCLPool();int [int] u;smmDCLRoomCandidatesFrom(smmDCLExecutableRooms(),sp,aC,nC,rC,cs,pR,u);}
+void smmDCLCollectJointInputsNow(boolean sp,SmmDCLPile [int] ps,string [int] lV,string [int] vE,float [string] a,int [string] n,float [string] r,SmmDCLRoomCand [int] rC,int [string] pR){
+if (sp) foreach i,p in ps if (p.element!=""&&!(a contains p.element)&&smmDCLElementGem(p.element)!=""){a[p.element]=smmDCLGemAskNow(p.element,false);n[p.element]=smmDCLMuseumNeedNow(p.element);r[p.element]=n[p.element]>0?smmDCLGemReplacementNow(p.element,false):0.0;}
+if (smmDCLHasLiveMap()&&count(lV)>0){
+SmmDCLMapRow [string] rs=smmDCLMapRows();
+foreach i,pos in lV {string e=(rs contains pos)?rs[pos].element.to_lower_case():"";vE[i]=e;if (e==""||(a contains e)||smmDCLElementGem(e)=="") continue;a[e]=sp?smmDCLGemAskNow(e,false):smmDCLGemValue(e);n[e]=sp?smmDCLMuseumNeedNow(e):0;r[e]=(sp&&n[e]>0)?smmDCLGemReplacementNow(e,false):0.0;}
+}
+smmDCLRoomCandidatesNow(sp,a,n,r,rC,pR);
+}
+boolean smmDCLHasPilesNow(){return count(smmDCLWithPotionDuePilesNow(smmDCLExecutablePiles(),true))>0;}
+boolean smmDCLHasPilesOrVeinsNow(boolean [string] fV){return smmDCLHasPilesNow()||count(smmDCSFilterExcludedFrom(smmDCLExecutableVeins(),fV))>0;}
+void smmDCLJointOtherNow(string [int] lV,int oC,float sF,float [int] vVO,float [int] rVO,int [int] rCO){
+boolean sp=smmDCLSplitOn();SmmDCLPile [int] noP;string [int] vE;float [string] a;int [string] n;float [string] r;SmmDCLRoomCand [int] rC;int [string] pR;
+smmDCLCollectJointInputsNow(sp,noP,lV,vE,a,n,r,rC,pR);
+float [int] uP;boolean [int] uG;float [int] uB;smmDCLJointMuseumAllocateFrom(noP,vE,a,n,r,rC,pR,sp,sF,oC,uP,uG,vVO,rVO,rCO,uB,smmDCLOutsideRefNow(),smmDCLSplitSwapNow());
+}
+void smmDCLJointPotionAdmitNow(string el,string [int] dP,boolean bnd,int sAt,float fl,float [string] vBP,float [int] oV,float [int] pOV){
+int oC=smmDCLActiveOtherBudget(bnd,sAt);SmmDCLMapRow [string] rows=smmDCLMapRows();boolean [string] inv=smmDCLInvalidSet();
+SmmDCSPotionTry [string] trd=smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),smmDEpoch(),el);boolean [string] isD;
+foreach j,pos in dP if (!(inv contains pos)&&!(trd contains pos)&&smmDCLRowMatchesPile(rows,pos,el)) isD[pos]=true;
+SmmDCLPile [int] bP=smmDCLExecutablePiles();boolean [string] isB;boolean [string] sn;SmmDCLPile [int] pA;
+foreach i,p in bP {isB[p.pos]=true;pA[count(pA)]=p;sn[p.pos]=true;}
+SmmDCLPile [int] dAll;smmDCLRankedPotionElemsLiveNow(dAll,max(1,smmDCLActiveStepBudget(bnd,sAt)),bP);
+foreach i,p in dAll if (!(sn contains p.pos)&&(p.element!=el||(isD contains p.pos))){pA[count(pA)]=p;sn[p.pos]=true;}
+foreach j,pos in dP if ((isD contains pos)&&!(sn contains pos)){pA[count(pA)]=new SmmDCLPile(pos,el,rows[pos].distance,false,0.0,smmDCLPileGems(pos,rows[pos].distance));sn[pos]=true;}
+string [int] lV;if (smmDCLHasLiveMap()) lV=smmDCLExecutableVeins();
+string [int] vE;float [string] a;int [string] n;float [string] r;SmmDCLRoomCand [int] rC;int [string] pR;smmDCLCollectJointInputsNow(true,pA,lV,vE,a,n,r,rC,pR);
+float [int] pv;boolean [int] pg;float [int] vv;float [int] rv;int [int] rcp;float [int] byI;
+smmDCLJointMuseumAllocateFrom(pA,vE,a,n,r,rC,pR,true,-1000000000.0,oC,pv,pg,vv,rv,rcp,byI,smmDCLOutsideRefNow(),smmDCLSplitSwapNow());
+float [int] oth;float [int] all;
+foreach i,p in pA {float v=(byI contains i)?byI[i]:-1.0;if (isD contains p.pos) vBP[p.pos]=v;else if (v>=fl){if (isB contains p.pos) all[count(all)]=v;else pOV[count(pOV)]=v;}}
+foreach i,v in vv if (v>=fl) oth[count(oth)]=v;
+foreach i,v in rv if (v>=fl){int c=min(oC,(rcp contains i)?max(0,rcp[i]):0);for (int j=0;j<c;j++) oth[count(oth)]=v;}
+foreach i,v in smmDCSSortedDesc(oth){if (i>=max(0,oC)) break;all[count(all)]=v;}
+foreach i,v in smmDCSSortedDesc(all) oV[count(oV)]=v;
 }
 void smmDCLRoomValuesNow(float [int] roomVals,int [int] roomCaps,float stopFloor) {
 	string [int] noVeins;float [int] unusedVV;
@@ -3077,7 +3086,6 @@ boolean [string] sn;foreach i,p in ps sn[p.pos]=true;foreach i,p in dP if (!(sn 
 }
 return smmDCLRankPilesNow(ps,mT,oC,oRef,aSw);
 }
-float [int] smmDCLRankedValuesNow(int mT){SmmDCLOutside o=smmDCLOutsideNow();return smmDCLRankedValuesNow(mT,o,(o.paid&&o.ticket<=0.0)?o.voa:0.0,smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue")),true);}
 SmmDCSplit smmDCLHorizonSplitNow(int hT,SmmDCLOutside o,float oR,float eM,float [int] rkO,boolean [int] swO){
 float [int] r0=smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(hT,o,oR,eM,false),eM);float [int] r1=smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(hT,o,oR,eM,true),eM);
 SmmDCSplit s0=smmDCSTurnSplitFrom(r0,hT,o.voa,o.extras,o.ticket);SmmDCSplit s1=smmDCSTurnSplitFrom(r1,hT,o.voa,o.extras,o.ticket);
@@ -3103,7 +3111,9 @@ smmDLog(task,"NOTE","turn split ("+ph+"): T="+s.turns+" k="+s.k+" O="+round(s.ou
 if (smmDCSFloorOverrideFrom(true,true,s.outside,smmDGet("smm.daily.crimboStopValue"),round(o.voa))) smmDLog(task,"NOTE","crimboStopValue "+smmDGet("smm.daily.crimboStopValue")+" overrides O "+round(s.outside));
 return s;
 }
-boolean smmDCLDeferredVaporExhaustionAllowed(boolean vR,boolean bnd,int uT){return !vR&&!bnd&&uT>0;}
+boolean smmDCLDeferredVaporExhaustionAllowed(boolean vaporRetried, boolean bounded, int usableLabTurns) {
+	return !vaporRetried && !bounded && usableLabTurns > 0;
+}
 int smmDCLTryVaporStepNow(string ep,SmmDCLPile [int] ps,int pI,string [int] vs,int vI,float fl,boolean nO){
 int uT=smmDCLDeferredVaporUsableTurnsNow();int oCR=min(uT,max(0,smmDCTurns() - max(0,smmDCLSpent() - smmDCLPileSpent())));
 if (uT<=0||(nO&&oCR<=0)||!smmDCVaporDeferredPendingNow(ep)) return 0;
@@ -3300,12 +3310,9 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0);
 		if (smmDCLSplitOn() && smmDCLActiveStepBudget(bounded, stopAt) > 0) { pileNoProg = 0; continue; }
 	}
-	if (smmDCLSplitOn() && !vaporRetried && !bounded && smmDCLActiveStepBudget(bounded, stopAt) <= 0
-			&& (count(piles) > 0 || count(allPiles) > 0 || count(smmDCLWithPotionDuePilesNow(piles, true)) > 0)
-			&& smmDSecondsToRollover() >= smmDSettingInt("rolloverBufferMin") * 60) {
-		int vr = smmDCLTryVaporStepNow(epoch, piles, 0, smmDCLExecutableVeins(), 0, pileFloor.to_float(), false);
-		if (vr > 0) vaporRetried = true;
-		if (vr == 2) { stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, kSmmDCVaporAdventures); pileNoProg = 0; continue; }
+	if (smmDCLSplitOn()&&!vaporRetried&&!bounded&&smmDCLActiveStepBudget(bounded,stopAt)<=0&&(count(piles)>0||count(allPiles)>0||count(smmDCLWithPotionDuePilesNow(piles,true))>0)&&smmDSecondsToRollover()>=smmDSettingInt("rolloverBufferMin")*60){
+		int vr=smmDCLTryVaporStepNow(epoch,piles,0,smmDCLExecutableVeins(),0,pileFloor.to_float(),false);if (vr>0) vaporRetried=true;
+		if (vr==2){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,kSmmDCVaporAdventures);pileNoProg=0;continue;}
 	}
 	break;
 	}
@@ -3323,45 +3330,22 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	int veinNoProg = 0;
 	while (veinNoProg < 64) {
 	string [int] veins = smmDCLExecutableVeins();
-	if (count(failedVeins) > 0) veins = smmDCSFilterExcludedFrom(veins, failedVeins);
-	if (!vaporRetried && !bounded && count(veins) > 0 && smmDCLActiveOtherBudget(bounded, stopAt) <= 0 && current_round() == 0 && !handling_choice()) {
-		smmDRequireEpoch(epoch);
-		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
-			if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(veins));
-			smmDCLStop("within rollover buffer", false);
-			return;
-		}
-		SmmDCLPile [int] noP; int vr = smmDCLTryVaporStepNow(epoch, noP, 0, veins, 0, pileFloor.to_float(), true);
-		if (vr > 0) vaporRetried = true;
-		if (vr == 2) {
-			stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, kSmmDCVaporAdventures); pileFloor = smmDCLFloorIntNow();
-			if (smmDCLSplitOn() && smmDCLHasPilesNow()) { restartFromPiles = true; break; }
-		}
+	if (count(failedVeins)>0) veins=smmDCSFilterExcludedFrom(veins,failedVeins);
+	if (!vaporRetried&&!bounded&&count(veins)>0&&smmDCLActiveOtherBudget(bounded,stopAt)<=0&&current_round()==0&&!handling_choice()){
+		smmDRequireEpoch(epoch);if (smmDSecondsToRollover()<smmDSettingInt("rolloverBufferMin")*60){if (!usingLiveMap) smmDSet("smm.daily.crimboVeins",smmDCLFormatVeins(veins));smmDCLStop("within rollover buffer",false);return;}
+		SmmDCLPile [int] noP;int vr=smmDCLTryVaporStepNow(epoch,noP,0,veins,0,pileFloor.to_float(),true);if (vr>0) vaporRetried=true;
+		if (vr==2){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,kSmmDCVaporAdventures);pileFloor=smmDCLFloorIntNow();if (smmDCLSplitOn()&&smmDCLHasPilesNow()){restartFromPiles=true;break;}}
 	}
-	if (usingLiveMap && smmDCLSplitOn()) {
-		int otherBudget = smmDCLActiveOtherBudget(bounded, stopAt);
-		float [int] veinVals; float [int] roomVals; int [int] roomCaps;
-		smmDCLJointOtherNow(veins, otherBudget, -1000000000.0, veinVals, roomVals, roomCaps);
-		float otherThreshold = smmDCSOtherThresholdFrom(veinVals, roomVals, roomCaps, otherBudget);
-		float veinFloor = max(smmDCLFloorNow(), otherThreshold);
-		string [int] ranked = smmDCSRankVeinsFrom(veins, veinVals, veinFloor, false);
-		int veinSlots = smmDCSVeinSlotsFrom(veinVals, roomVals, roomCaps, otherBudget, otherThreshold);
-		if (count(ranked) > veinSlots) {
-			string [int] kept; foreach r, pos in ranked if (r < veinSlots) kept[count(kept)] = pos;
-			ranked = kept;
-		}
-		smmDLog(task, "NOTE", "veins by value: " + count(ranked) + "/" + count(veins) + " >= " + round(veinFloor) + (count(ranked) > 0 ? " (best " + ranked[0] + ")" : ""));
-		veins = ranked;
+	if (usingLiveMap&&smmDCLSplitOn()){
+		int oB=smmDCLActiveOtherBudget(bounded,stopAt);float [int] vV;float [int] rV;int [int] rC;smmDCLJointOtherNow(veins,oB,-1000000000.0,vV,rV,rC);
+		float oT=smmDCSOtherThresholdFrom(vV,rV,rC,oB);float vF=max(smmDCLFloorNow(),oT);string [int] rk=smmDCSRankVeinsFrom(veins,vV,vF,false);
+		int vS=smmDCSVeinSlotsFrom(vV,rV,rC,oB,oT);if (count(rk)>vS){string [int] kp;foreach r,pos in rk if (r<vS) kp[count(kp)]=pos;rk=kp;}
+		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+")":""));veins=rk;
 	}
 	string [int] left;
-	if (!usingLiveMap && smmDCLSplitOn() && smmDCLSplitStateNow().ok && count(veins) > 0) {
-		smmDLog(task, "NOTE", "turn split: " + count(veins) + " manual vein(s) kept (unranked)");
-		foreach i, pos in veins left[count(left)] = pos;
-		clear(veins);
-	}
-	int spentBeforeVeins = smmDCLSpent();
-	boolean vaporGrewVeins = false; boolean veinZeroFail = false; boolean veinRerank = false;
-	SmmDCLMapRow [string] veinRows; if (usingLiveMap && smmDCLSplitOn()) veinRows = smmDCLMapRows();
+	if (!usingLiveMap&&smmDCLSplitOn()&&smmDCLSplitStateNow().ok&&count(veins)>0){smmDLog(task,"NOTE","turn split: "+count(veins)+" manual vein(s) kept (unranked)");foreach i,pos in veins left[count(left)]=pos;clear(veins);}
+	int spentBeforeVeins=smmDCLSpent();boolean vaporGrewVeins=false;boolean veinZeroFail=false;boolean veinRerank=false;
+	SmmDCLMapRow [string] veinRows;if (usingLiveMap&&smmDCLSplitOn()) veinRows=smmDCLMapRows();
 	foreach i, pos in veins {
 		smmDRequireEpoch(epoch);
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
@@ -3401,22 +3385,20 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			smmDCLStop("leaving the vein at " + pos + " left a fight or choice open", true);
 			return;
 		}
-		if (!minedOk && my_turncount() == t0V && usingLiveMap && smmDCLSplitOn()) { veinZeroFail = true; break; }
-		if (minedOk && vNeed0 > 0) { veinRerank = true; break; }
+		if (!minedOk&&my_turncount()==t0V&&usingLiveMap&&smmDCLSplitOn()){veinZeroFail=true;break;}
+		if (minedOk&&vNeed0>0){veinRerank=true;break;}
 	}
-	if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
+	if (!usingLiveMap) smmDSet("smm.daily.crimboVeins",smmDCLFormatVeins(left));
 	if (restartFromPiles) break;
-	if (smmDCLSpent() > spentBeforeVeins || veinZeroFail) { stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0); pileFloor = smmDCLFloorIntNow(); }
-	if (veinZeroFail || veinRerank) {
-		if (smmDCLActiveStepBudget(bounded, stopAt) > 0 && smmDCLHasPilesNow()) { restartFromPiles = true; break; }
-		if (smmDCLActiveOtherBudget(bounded, stopAt) > 0) { veinNoProg = smmDCSNoProgressNextFrom(veinNoProg, smmDCLSpent() > spentBeforeVeins); continue; }
+	if (smmDCLSpent()>spentBeforeVeins||veinZeroFail){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,0);pileFloor=smmDCLFloorIntNow();}
+	if (veinZeroFail||veinRerank){
+		if (smmDCLActiveStepBudget(bounded,stopAt)>0&&smmDCLHasPilesNow()){restartFromPiles=true;break;}
+		if (smmDCLActiveOtherBudget(bounded,stopAt)>0){veinNoProg=smmDCSNoProgressNextFrom(veinNoProg,smmDCLSpent()>spentBeforeVeins);continue;}
 	}
-	if (vaporGrewVeins || (usingLiveMap && !vaporRetried && !bounded && smmDCLActiveOtherBudget(bounded, stopAt) <= 0 && count(smmDCSFilterExcludedFrom(smmDCLExecutableVeins(), failedVeins)) > 0 && smmDCLCanRetryOtherVaporNow(epoch))) {
-		veinNoProg = smmDCSNoProgressNextFrom(veinNoProg, smmDCLSpent() > spentBeforeVeins); continue;
-	}
+	if (vaporGrewVeins||(usingLiveMap&&!vaporRetried&&!bounded&&smmDCLActiveOtherBudget(bounded,stopAt)<=0&&count(smmDCSFilterExcludedFrom(smmDCLExecutableVeins(),failedVeins))>0&&smmDCLCanRetryOtherVaporNow(epoch))){veinNoProg=smmDCSNoProgressNextFrom(veinNoProg,smmDCLSpent()>spentBeforeVeins);continue;}
 	break;
 	}
-	if (restartFromPiles) { noProg = smmDCSNoProgressNextFrom(noProg, smmDCLSpent() > spentPass || my_turncount() > turnsPass); continue; }
+	if (restartFromPiles){noProg=smmDCSNoProgressNextFrom(noProg,smmDCLSpent()>spentPass||my_turncount()>turnsPass);continue;}
 	// then rooms by modelled value (unified from live map cache or manual fallback,
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
 	smmDCLPool();
@@ -3464,7 +3446,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		}
 		float [int] values;
 		foreach i, room in rooms values[i] = smmDCLValueOf(room);
-		int pick = smmDCLPick(rooms, values);
+		int pick = smmDCLPickRoomNow(rooms, values, smmDCLActiveOtherBudget(bounded, stopAt), stopFloor.to_float());
 		if (pick < 0) {
 			if (!vaporRetried && !bounded) { vaporRetried = true; if (smmDCLVaporExhaustRestart(epoch, bounded, stopAt)) { restartFromPiles = true; break; } }
 			if (!bounded) smmDCLStop("no room left under its daily cap that this character can fight in", false);
@@ -3475,18 +3457,16 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			if (!bounded) smmDCLStop("the best room (" + rooms[pick].name + ") is worth " + values[pick].to_int() + " a fight, under " + stopFloor, false);
 			return;
 		}
-		float valBeforeFight = values[pick]; int needBeforeFight = smmDCLSplitOn() ? smmDCLMuseumNeedNow(rooms[pick].element) : 0;
-		boolean noHot0 = smmDCLNoHot; int inv0 = smmDCLSplitOn() ? count(smmDCLInvalidSet()) : 0;
+		float v0=values[pick];int n0=smmDCLSplitOn()?smmDCLMuseumNeedNow(rooms[pick].element):0;boolean nh0=smmDCLNoHot;int iv0=smmDCLSplitOn()?count(smmDCLInvalidSet()):0;
 		if (!smmDCLFight(rooms[pick], macro)) return;
 		smmDCLPool();
-		float valAfterFight = smmDCLSplitOn() ? smmDCLValueOf(rooms[pick]) : valBeforeFight;
-		if (smmDCLSplitOn() && (smmDCLNoHot != noHot0 || count(smmDCLInvalidSet()) != inv0 || smmDCLMuseumNeedNow(rooms[pick].element) < needBeforeFight || valAfterFight < valBeforeFight - 0.5 || valAfterFight > valBeforeFight + 0.5)) {
-			stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0);
-			stopFloor = smmDCLFloorIntNow();
-			if (smmDCLActiveStepBudget(bounded, stopAt) > 0 && smmDCLHasPilesOrVeinsNow(failedVeins)) { restartFromPiles = true; break; }
+		float v1=smmDCLSplitOn()?smmDCLValueOf(rooms[pick]):v0;
+		if (smmDCLSplitOn()&&(smmDCLNoHot!=nh0||count(smmDCLInvalidSet())!=iv0||smmDCLMuseumNeedNow(rooms[pick].element)<n0||v1<v0 - 0.5||v1>v0+0.5)){
+			stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,0);stopFloor=smmDCLFloorIntNow();
+			if (smmDCLActiveStepBudget(bounded,stopAt)>0&&smmDCLHasPilesOrVeinsNow(failedVeins)){restartFromPiles=true;break;}
 		}
 	}
-	if (restartFromPiles) { noProg = smmDCSNoProgressNextFrom(noProg, smmDCLSpent() > spentPass || my_turncount() > turnsPass); continue; }
+	if (restartFromPiles){noProg=smmDCSNoProgressNextFrom(noProg,smmDCLSpent()>spentPass||my_turncount()>turnsPass);continue;}
 	break;
 	}
 	if (!vaporRetried && !bounded) { smmDCLTryDeferredVaporOnExhaustion(epoch, bounded, vaporRetried); vaporRetried = true; }

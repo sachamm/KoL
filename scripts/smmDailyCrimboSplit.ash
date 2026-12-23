@@ -21,7 +21,6 @@ SmmDCSplit smmDCSBestSplitPairFrom(float [int] r0,float [int] r1,int t,float v,f
 SmmDCSplit a=smmDCSTurnSplitFrom(r0,t,v,ex,tk);SmmDCSplit b=smmDCSTurnSplitFrom(r1,t,v,ex,tk);
 return b.objective>a.objective+0.0001?b:a;
 }
-float smmDCSExtraValuePairFrom(float [int] r0,float [int] r1,int t,float v,float ex,float tk,int st){int s=max(1,st);return max(0.0,(smmDCSBestSplitPairFrom(r0,r1,max(0,t)+s,v,ex,tk).objective - smmDCSBestSplitPairFrom(r0,r1,t,v,ex,tk).objective)/s);}
 float smmDCSHorizonExtraFrom(float ob,float op,int st){return max(0.0,(op - ob)/max(1,st));}
 boolean smmDCSHasNoBarfFrom(string a){foreach i,w in a.to_lower_case().split_string("\\s+") if (w=="nobarf") return true;return false;}
 float smmDCSOutsideVoaFrom(float voa,boolean p){return p?max(0.0,voa):0.0;}

@@ -2435,19 +2435,12 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 	int [item] needBuy = smmDietTerminalNeedBuy(plan, lastPhase, spareFn);
 	int [item] needNpc = smmDietTerminalNeedNpc(plan, lastPhase, spareFn);
 	float totalCost = 0.0;
-	int [item] gemNeedQty; item [item] gemByIt; int [item] gemPerIt; int [item] gemAvail; string [item] gemFirstIt;
+	int [item] gQ;item [item] gB;int [item] gP;int [item] gA;string [item] gF;
 	foreach it, qty in needBuy {
 		if (qty <= 0) continue;
-		if (smmDietStoreOnly contains it) {
-			if (!(smmDietStorePrice contains it) || smmDietStoreBuyableCheck(it) < qty) return "store_unavailable:" + it.name;
-			if (!smmDietStage2TestMode) {
-				SmmDietStoreGem sg = smmDietStoreGemInfoNow(it, false);
-				if (sg.ok) {
-					gemNeedQty[it] = qty; gemByIt[it] = sg.gem; gemPerIt[it] = sg.per;
-					gemAvail[sg.gem] = (gemAvail contains sg.gem) ? min(gemAvail[sg.gem], sg.avail) : sg.avail;
-					if (!(gemFirstIt contains sg.gem)) gemFirstIt[sg.gem] = it.name;
-				}
-			}
+		if (smmDietStoreOnly contains it){
+			if (!(smmDietStorePrice contains it)||smmDietStoreBuyableCheck(it)<qty) return "store_unavailable:"+it.name;
+			if (!smmDietStage2TestMode){SmmDietStoreGem sg=smmDietStoreGemInfoNow(it,false);if (sg.ok){gQ[it]=qty;gB[it]=sg.gem;gP[it]=sg.per;gA[sg.gem]=(gA contains sg.gem)?min(gA[sg.gem],sg.avail):sg.avail;if (!(gF contains sg.gem)) gF[sg.gem]=it.name;}}
 			continue;
 		}
 		float avg = smmDietParseAverage(cacheOnly ? smmPricegunCachedResponse(it) : smmPricegunResponse(it), to_int(it));
@@ -2457,10 +2450,7 @@ string smmDietVerifyPlanTerminal(DietPlan plan, DietSettings settings, int lastP
 		if (live > smmPriceCap(avg)) return "over_cap:" + it.name;
 		totalCost += qty * live;
 	}
-	if (count(gemNeedQty) > 0) {
-		item shortGem = smmDietStoreShortGemFrom(gemNeedQty, gemByIt, gemPerIt, gemAvail);
-		if (shortGem != $item[none]) return "store_unavailable:" + gemFirstIt[shortGem];
-	}
+	if (count(gQ)>0){item sg0=smmDietStoreShortGemFrom(gQ,gB,gP,gA);if (sg0!=$item[none]) return "store_unavailable:"+gF[sg0];}
 	foreach it, qty in needNpc {
 		if (qty <= 0) continue;
 		int npc = smmDietNpcPriceNow(it);
@@ -2524,31 +2514,27 @@ boolean smmDietOwnedPairBetter(int curCasts, float curPrice, int candCasts, floa
 	return smmDietAbs(candNet - curNet) <= kDietEpsilon && candPrice + kDietEpsilon < curPrice;
 }
 
-boolean smmDietResolveSharedStoreShortageFrom(int [string] un, DietItem [int] cs, string sF, item [item] gB, int [item] pB, int [item] aB) {
-	int [item] nB; int [int] rK; int [int] rN; int [int] rS; item [int] rG; int [int] rP; float [int] rSc;
-	foreach c, e in cs {
-		int n = un[e.name]; if (n <= 0) continue; item it = to_item(e.name); if (!(gB contains it)) continue;
-		int pr = (pB contains it) ? max(0, pB[it]) : 0; if (pr <= 0) continue;
-		int sp = smmDietUsesOwnedSpares(e) ? max(0, smmDietSpareOf(sF, e.name)) : 0; int rq = max(0, n - sp); if (rq <= 0) continue;
-		item g = gB[it]; nB[g] = (nB contains g ? nB[g] : 0) + rq * pr;
-		int i = count(rK); rK[i] = c; rN[i] = rq; rS[i] = sp; rG[i] = g; rP[i] = pr;
-		rSc[i] = ((e.advmin + e.advmax) / 2.0) / max(1, e.hasSize ? max(0, e.size[0]) + max(0, e.size[1]) + max(0, e.size[2]) : 0);
-	}
-	boolean adj = false;
-	foreach g, tot in nB {
-		int av = (aB contains g) ? max(0, aB[g]) : 0; if (tot <= av) continue;
-		int [int] ord; foreach i, rg in rG if (rg == g) ord[count(ord)] = i; sort ord by -rSc[value]; int lf = av;
-		foreach _, i in ord {
-			int ks = min(rN[i], lf / rP[i]); lf = max(0, lf - ks * rP[i]); int nl = rS[i] + ks; int k = rK[i];
-			if (nl <= 0) { remove cs[k]; adj = true; } else if (cs[k].limit == 0 || nl < cs[k].limit) { cs[k].limit = nl; adj = true; }
-		}
-	}
-	return adj;
+boolean smmDietResolveSharedStoreShortageFrom(int [string] un,DietItem [int] cs,string sF,item [item] gB,int [item] pB,int [item] aB){
+int [item] nB;int [int] rK;int [int] rN;int [int] rS;item [int] rG;int [int] rP;float [int] rSc;
+foreach c,e in cs {
+int n=un[e.name];if (n<=0) continue;item it=to_item(e.name);if (!(gB contains it)) continue;
+int pr=(pB contains it)?max(0,pB[it]):0;if (pr<=0) continue;
+int sp=smmDietUsesOwnedSpares(e)?max(0,smmDietSpareOf(sF,e.name)):0;int rq=max(0,n - sp);if (rq<=0) continue;
+item g=gB[it];nB[g]=(nB contains g?nB[g]:0)+rq*pr;int i=count(rK);rK[i]=c;rN[i]=rq;rS[i]=sp;rG[i]=g;rP[i]=pr;
+rSc[i]=((e.advmin+e.advmax)/2.0)/max(1,e.hasSize?max(0,e.size[0])+max(0,e.size[1])+max(0,e.size[2]):0);
 }
-boolean smmDietResolveSharedStoreShortage(int [string] un, DietItem [int] cs, string sF) {
-	if (count(smmDietStorePrice) == 0) return false; item [item] gB; int [item] pB; int [item] aB;
-	foreach it, pr in smmDietStorePrice { SmmDietStoreGem sg = smmDietStoreGemInfoNow(it, true); if (!sg.ok) continue; gB[it] = sg.gem; pB[it] = sg.per; aB[sg.gem] = (aB contains sg.gem) ? min(aB[sg.gem], sg.avail) : sg.avail; }
-	return count(gB) > 0 && smmDietResolveSharedStoreShortageFrom(un, cs, sF, gB, pB, aB);
+boolean adj=false;
+foreach g,tot in nB {
+int av=(aB contains g)?max(0,aB[g]):0;if (tot<=av) continue;
+int [int] ord;foreach i,rg in rG if (rg==g) ord[count(ord)]=i;sort ord by -rSc[value];int lf=av;
+foreach _,i in ord {int ks=min(rN[i],lf/rP[i]);lf=max(0,lf - ks*rP[i]);int nl=rS[i]+ks;int k=rK[i];if (nl<=0){remove cs[k];adj=true;} else if (cs[k].limit==0||nl<cs[k].limit){cs[k].limit=nl;adj=true;}}
+}
+return adj;
+}
+boolean smmDietResolveSharedStoreShortage(int [string] un,DietItem [int] cs,string sF){
+if (count(smmDietStorePrice)==0) return false;item [item] gB;int [item] pB;int [item] aB;
+foreach it,pr in smmDietStorePrice {SmmDietStoreGem sg=smmDietStoreGemInfoNow(it,true);if (!sg.ok) continue;gB[it]=sg.gem;pB[it]=sg.per;aB[sg.gem]=(aB contains sg.gem)?min(aB[sg.gem],sg.avail):sg.avail;}
+return count(gB)>0&&smmDietResolveSharedStoreShortageFrom(un,cs,sF,gB,pB,aB);
 }
 
 // Enforce shared owned-only inventory across direct consumption and synthesis,
@@ -3913,20 +3899,20 @@ void smmDietS2SetFreshCredit(string ep, item it, int qty) {
 }
 void smmDietS2NoteSpend(string k, int paid) { if (paid <= 0) return; if (smmDietStage2TestMode) smmDietS2SetProp(k, to_string(smmDietS2Prop(k).to_int() + paid)); else smmDietNoteSpend(k, paid); }
 int smmDietS2Buy(int qty, item it, int cap) { return !smmDietStage2TestMode ? buy(qty, it, cap) : call int smmDietStage2TestBuyFn(qty, it, cap); }
-int smmDietS2StoreBuy(item it, int qty) { return !smmDietStage2TestMode ? smmDietStoreBuyRaw(it, qty, true) : (smmDietStage2TestStoreBuyFn != "" ? call int smmDietStage2TestStoreBuyFn(it, qty) : 0); }
-boolean smmDietStage2AcquireStoreOne(item it, int q, string ep, SmmDietStage2Result res) {
-	int pR = smmDietS2Reserved(it); if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it, pR);
-	int bT = smmDietS2TotalOwned(it); int bI = smmDietS2Inv(it); int pC = smmDietS2FreshCredit(ep, it);
-	int pS = smmDietS2Prop("_smm.diet.spent").to_int(); int pB = smmDietS2Prop("_smm.diet.bought").to_int();
-	string pk = ep + "|" + it.to_int() + "|" + bT + "|" + q + "|" + pC + "|" + smmDietS2MeatNow() + "|" + pS + "|" + pB + "|0";
-	smmDietS2SetProp(kSmmDietPendingBuyKey, pk); int m = smmDietS2StoreBuy(it, q);
-	if (smmDietStage2TestMode && smmDietStage2TestInterrupted) { res.error = "interrupted:" + it.name; return false; }
-	int aT = smmDietS2TotalOwned(it); SmmDietPendingReconcile rec = smmDietReconcilePendingBuyState(pk, ep, aT, smmDietS2MeatNow(), pC, pS, pB);
-	if (rec.error != "") { res.error = rec.error + ":" + it.name; return false; }
-	int g = smmDietNewlyAcquiredCopies(bT, aT); if (g > 0) { smmDietCreditSpareSnapshot(it, g); smmDietS2SetFreshCredit(ep, it, rec.targetCredit); }
-	smmDietS2SetProp(kSmmDietPendingBuyKey, "");
-	if (m < q || g < q || smmDietS2Inv(it) < bI + q || smmDietS2Avail(it) < q + pR) { res.error = "store_acquire_failed:" + it.name; return false; }
-	return true;
+int smmDietS2StoreBuy(item it,int q){return !smmDietStage2TestMode?smmDietStoreBuyRaw(it,q,true):(smmDietStage2TestStoreBuyFn!=""?call int smmDietStage2TestStoreBuyFn(it,q):0);}
+boolean smmDietStage2AcquireStoreOne(item it,int q,string ep,SmmDietStage2Result res){
+int pR=smmDietS2Reserved(it);if (!smmDietStage2TestMode) smmDietRecordMuseumPreReserve(it,pR);
+int bT=smmDietS2TotalOwned(it);int bI=smmDietS2Inv(it);int pC=smmDietS2FreshCredit(ep,it);
+int pS=smmDietS2Prop("_smm.diet.spent").to_int();int pB=smmDietS2Prop("_smm.diet.bought").to_int();
+string pk=ep+"|"+it.to_int()+"|"+bT+"|"+q+"|"+pC+"|"+smmDietS2MeatNow()+"|"+pS+"|"+pB+"|0";
+smmDietS2SetProp(kSmmDietPendingBuyKey,pk);int m=smmDietS2StoreBuy(it,q);
+if (smmDietStage2TestMode&&smmDietStage2TestInterrupted){res.error="interrupted:"+it.name;return false;}
+int aT=smmDietS2TotalOwned(it);SmmDietPendingReconcile rec=smmDietReconcilePendingBuyState(pk,ep,aT,smmDietS2MeatNow(),pC,pS,pB);
+if (rec.error!=""){res.error=rec.error+":"+it.name;return false;}
+int g=smmDietNewlyAcquiredCopies(bT,aT);if (g>0){smmDietCreditSpareSnapshot(it,g);smmDietS2SetFreshCredit(ep,it,rec.targetCredit);}
+smmDietS2SetProp(kSmmDietPendingBuyKey,"");
+if (m<q||g<q||smmDietS2Inv(it)<bI+q||smmDietS2Avail(it)<q+pR){res.error="store_acquire_failed:"+it.name;return false;}
+return true;
 }
 
 boolean smmDietStage2AcquireOne(item it, int reqQty, int cap, string epoch, SmmDietStage2Result res) {
