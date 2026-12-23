@@ -199,7 +199,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.garboLeaveTurns` | 10 | Adventures garbo leaves, and the fewest a turn-spending task may start with. |
 | `smm.daily.garboReserveTurns` | 30 | Adventures the Museum grinds leave for garbo, on top of the line above. |
 | `smm.daily.garboArgs` | | Extra arguments for garbo. |
-| `smm.daily.fenceItems` | drum machine\|Special Seasoning\|inflammable leaf\|Cincho de Mayo | Items closeted (taken off first, if worn) while garbo runs. |
+| `smm.daily.fenceItems` | inflammable leaf\|drum machine | Items closeted (taken off first, if worn) while garbo runs. Cincho de Mayo is added while Fiesta Exits remain. Special Seasoning is added when `smm.daily.garboNoDiet` is `false`, because garbo then eats and the game uses one with each food; with the default `nodiet`, `diet.ash` closets it itself before eating food it did not plan seasoning for. |
 | `smm.daily.garboAutoConfirm` | true | Sacha approved garbo's documented defaults for unattended runs on 2026-12-03. The wrapper sets `garbo_autoUserConfirm` for garbo and restores its previous value afterwards. `false` retains interactive prompts. |
 | `smm.daily.garboValueItems` | | Items, separated by `\|`, whose liquid value is written to garbo's price overrides (`data/garbo_item_values.json`) before each garbo run: 0.9 x the average sale price, cut in proportion once the copies held exceed 180 days of what the market takes (20% of the daily volume). Empty writes `{}`, so garbo uses its own prices. garbo warns that overrides can change its diet and adventuring, so the list starts empty. |
 | `smm.daily.mpFloor` | 2000 | MP restored to after breakfast. |
