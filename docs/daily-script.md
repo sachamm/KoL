@@ -1446,6 +1446,11 @@ without failure and neither `garbo.final` nor `diet.finish` runs labyrinth
 spend-downs (`smmDTLabSpendDownNow`, `smmDCLSpendDownEligible`), even with
 manual `crimboVeins`/`crimboRooms`. Non-event days try once; map errors never
 abort. `smmdaily decisions` reports map state, event day, hold and retries.
+After the first load, a refresh that fails on the data itself (a sequence that
+went backwards, a bad payload, the page cap) is followed by one whole-map fetch
+in the same call. If that fetch fails for a passing reason the last good map
+stays in use and the next refresh tries again; if it fails on the data too, the
+map is down until a later refresh loads (#430).
 
 **No open choice or fight at exit (1.5).** `smmDLeaveKnownChoice` leaves safe
 known choices (up to three tries, never in combat): 1328 (NEP) by lowest option;
