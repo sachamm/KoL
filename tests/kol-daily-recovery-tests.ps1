@@ -50,9 +50,11 @@ Assert-Recovery (-not (Test-KolDailySupersededResult "SMM_DAILY_RESULT INCOMPLET
 
 # --- relaunch gate ------------------------------------------------------------------
 function Decide([bool] $LoggedIn = $true, [bool] $TimedOut = $false, [bool] $Ended = $true, [string[]] $Halts = @(), [double] $Minutes = 300, [bool] $Again = $false,
-                [string] $Mode = 'Run', [string] $Day = '', [bool] $Custom = $false, $Started = $null, $Now = $null, [bool] $Money = $false) {
+                [string] $Mode = 'Run', [string] $Day = '', [bool] $Custom = $false, $Started = $null, $Now = $null, [bool] $Money = $false,
+                [double] $Budget = 300, [bool] $Encounter = $false) {
  Get-KolDailyRelaunchDecision -LoggedIn $LoggedIn -TimedOut $TimedOut -BoundaryEnded $Ended -HaltKinds $Halts -MinutesToRollover $Minutes -BufferMinutes 10 `
-   -AlreadyRelaunched $Again -Mode $Mode -DayResult $Day -CustomCommands $Custom -StartedUtc $Started -NowUtc $Now -FinancialHold $Money
+   -AlreadyRelaunched $Again -Mode $Mode -DayResult $Day -CustomCommands $Custom -StartedUtc $Started -NowUtc $Now -FinancialHold $Money `
+   -BudgetMinutesLeft $Budget -LoginEncounter $Encounter
 }
 Assert-Recovery (-not (Decide).Relaunch -and (Decide).Reason -eq '') 'A run that reached its end is not relaunched'
 Assert-Recovery (-not (Decide -TimedOut $true -Ended $true -Day 'COMPLETE').Relaunch) 'A completed run that hangs on its way out is never relaunched (pre-review P2)'
@@ -78,6 +80,54 @@ foreach ($k in 'INVARIANT','HALT','IO','CRITICAL_EXHAUSTED','TASK_STOP') {
 }
 Assert-Recovery ((Decide -Ended $false -Halts @('TASK_ABORT')).Relaunch) 'A task abort alone may relaunch (the resume chain handles those in-session too)'
 Assert-Recovery (-not (Decide -Ended $false -Mode 'Plan').Relaunch) 'A plan run is never relaunched'
+# One time limit for the first attempt and the relaunch (#421): the scheduled task ends at 7 hours.
+$spent = Decide -TimedOut $true -Ended $false -Budget 0
+Assert-Recovery (-not $spent.Relaunch -and $spent.Why -eq "0 minutes of the run's time limit are left (needs more than 30)") "A first attempt that used the whole run limit is not relaunched ($($spent.Why))"
+Assert-Recovery (-not (Decide -Ended $false -Budget 30).Relaunch -and (Decide -Ended $false -Budget 29.5).Why -match '^29 minutes of the run''s time limit') 'A relaunch needs more than 30 minutes of the run limit'
+Assert-Recovery ((Decide -Ended $false -Budget 31).Relaunch -and -not (Decide -Ended $false -Budget -5).Relaunch -and -not (Decide -Ended $false -Budget ([double]::NaN)).Relaunch) 'Just over 30 minutes relaunches; a negative or unreadable budget does not'
+Assert-Recovery ((Get-KolDailyRelaunchDecision -LoggedIn $true -TimedOut $false -BoundaryEnded $false -HaltKinds @() -MinutesToRollover 300 -BufferMinutes 10 -AlreadyRelaunched $false).Relaunch) 'A caller that passes no budget keeps the old gate'
+Assert-Recovery ((Get-KolDailyRunMinutesLeft 360 100.5) -eq 259.5 -and (Get-KolDailyRunMinutesLeft 360 360) -eq 0 -and (Get-KolDailyRunMinutesLeft 360 400) -eq 0) 'The run limit left is counted from the runner''s start and never negative'
+# A session that opened in a choice or fight at login (#388).
+$inChoice = Decide -LoggedIn $false -TimedOut $true -Ended $false -Encounter $true
+Assert-Recovery (-not $inChoice.Relaunch -and $inChoice.Reason -match 'login' -and $inChoice.Why -match 'choice or fight at login') 'A login that stopped in a choice or fight is not relaunched into the same place'
+Assert-Recovery ((Decide -LoggedIn $false -TimedOut $true -Ended $false).Relaunch) 'Any other login that hung still relaunches once'
+
+# --- what a login that never reached the runner's commands shows (#388) --------------------
+# The 2026-12-20 run's output: KoLmafia logged in inside choice 1328 and ran none of the command file.
+$choiceLogin = ('KoLmafia r29539', 'Local Directory is D:\Projects\runtime\kol\mafia', '', 'Sending login request...', 'Initializing session for Tquilla...',
+ 'Updating character status, inventory, closet, storage...', 'Refreshing session data...', 'Synchronizing moon data...', 'Retrieving character data...',
+ 'charsheet.php: redirected to a choice page.', 'choice 1: Use the workout equipment (gain mus stats)', 'choice 3: Grab the chainsaw (acquire intimidating chainsaw)',
+ 'Using data override: data/mallprices.txt', '8653 prices updated from https://kolmafia.us/scripts/updateprices.php?action=getmap') -join "`r`n"
+$stall = Get-KolDailyLoginStall $choiceLogin
+Assert-Recovery ($stall.SessionOpened -and $stall.Encounter -ceq 'choice' -and $stall.Line -ceq 'charsheet.php: redirected to a choice page.') 'A login inside a choice is recognised from KoLmafia''s own lines'
+$fightStall = Get-KolDailyLoginStall ($choiceLogin -replace 'redirected to a choice page', 'redirected to a fight page')
+Assert-Recovery ($fightStall.SessionOpened -and $fightStall.Encounter -ceq 'fight') 'So is a login inside a fight'
+$loggedInText = $choiceLogin + "`r`nDAILY-RUNNER: logged in as Tquilla, day 20261220, rollover in 600 min`r`nDAILY-RUNNER: redirected to a choice page at login (choice 1328)"
+$notStalled = Get-KolDailyLoginStall $loggedInText
+Assert-Recovery (-not $notStalled.SessionOpened -and $notStalled.Encounter -eq '') 'A session that reached the runner''s logged-in line is not stalled, whatever it was redirected to'
+$refused = Get-KolDailyLoginStall "KoLmafia r29539`nSending login request...`nLogin failed`nmain.php: redirected to a choice page."
+Assert-Recovery (-not $refused.SessionOpened -and $refused.Encounter -eq '' -and -not (Get-KolDailyLoginStall '').SessionOpened) 'No session, no stall and no encounter'
+$longLine = Get-KolDailyLoginStall ("Initializing session for Tquilla...`n" + ('x' * 300) + ' redirected to a choice page.')
+Assert-Recovery ($longLine.Encounter -ceq 'choice' -and $longLine.Line.Length -eq 203 -and $longLine.Line.EndsWith('...')) 'A long redirect line is shortened'
+$f = Get-KolDailyLoginFailureFinding 'Tquilla' $choiceLogin
+Assert-Recovery ($f -match '^KoLmafia logged in as Tquilla but the session opened in a choice \("charsheet\.php: redirected to a choice page\."\)' -and $f -match 'Finish or leave the choice by hand' -and $f -notmatch 'password') "A login inside a choice is reported as that, not as a rejected password ($f)"
+$f = Get-KolDailyLoginFailureFinding 'Tquilla' "Initializing session for Tquilla...`nDAILY-RUNNER: wrong or missing account"
+Assert-Recovery ($f -match '^KoLmafia opened a session for Tquilla but did not reach the runner''s logged-in line' -and $f -match 'choice or fight') "A session that opened and stopped names what can stop it ($f)"
+$f = Get-KolDailyLoginFailureFinding 'Tquilla' "Sending login request...`nLogin failed"
+Assert-Recovery ($f -ceq 'Did not log in as Tquilla (saved password missing or rejected, the server was down, or the session opened in a choice or fight).') "A login that never opened a session still names the choice or fight (council note on #388: $f)"
+
+# --- when a running KoLmafia is stopped (#421, #422, #388) -----------------------------------
+Assert-Recovery ((Get-KolDailyCliStopReason 100 5 360 20) -eq '' -and (Get-KolDailyCliStopReason 360 19.9 360 20) -eq '') 'Inside both limits KoLmafia keeps running'
+Assert-Recovery ((Get-KolDailyCliStopReason 360.1 0 360 20) -ceq 'still running after 360 minutes') 'Past the run limit it is stopped'
+Assert-Recovery ((Get-KolDailyCliStopReason 100 20 360 20) -ceq 'silent for 20 minutes (a command probably aborted and KoLmafia is waiting)') 'Silent for the idle limit it is stopped'
+# Spring forward: 30 seconds of real silence is 30 seconds, whatever the wall clock says.
+Assert-Recovery ((Get-KolDailyCliStopReason 100 0.5 360 20) -eq '') 'A quiet half minute is never an hour of silence: the minutes come from a stopwatch'
+$loginWhy = Get-KolDailyCliStopReason 6 5 360 20 5 $choiceLogin
+Assert-Recovery ($loginWhy -ceq "silent for 5 minutes after the session opened, before the runner's logged-in line (the command file stopped at login)") "A session silent before the logged-in line is stopped at the login limit ($loginWhy)"
+Assert-Recovery ((Get-KolDailyCliStopReason 6 4.9 360 20 5 $choiceLogin) -eq '') 'Not before the login limit'
+Assert-Recovery ((Get-KolDailyCliStopReason 6 5 360 20 5 $loggedInText) -eq '' -and (Get-KolDailyCliStopReason 6 5 360 20 5 'Sending login request...') -eq '' -and (Get-KolDailyCliStopReason 6 5 360 20 5 '') -eq '') 'Only a session that opened and has not reached the logged-in line'
+Assert-Recovery ((Get-KolDailyCliStopReason 6 5 360 20 0 $choiceLogin) -eq '' -and (Get-KolDailyCliStopReason 6 5 360 20) -eq '') 'Without a login limit (preflight, git, verify) only the idle and run limits apply'
+Assert-Recovery ((Get-KolDailyCliStopReason 25 20 360 20 5 $choiceLogin) -match '^silent for 20 minutes') 'The idle limit still applies to a stalled login'
 # --- classifier and warnings --------------------------------------------------------
 foreach ($quiet in 'SMM_DAILY_PRICE_AUDIT INCOMPLETE_WARNING', 'DAILY-RUNNER: second pass', 'smmDaily: price audit warning (the day can still finish): price audit incomplete: 0 unknown averages, 2 unchecked items; no quoted request is over the price cap') {
  Assert-Recovery (-not (Test-KolDailyProblemLine $quiet)) "Not an error line: $quiet"
@@ -278,15 +328,96 @@ try {
  Remove-Item -Recurse -Force $wdRoot -ErrorAction SilentlyContinue
 }
 
-# --- the runner's attempts, executed against a fake Invoke-MafiaCli (#402) ---------------
 $runAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1'), [ref]$null, [ref]$null)
+
+# --- the real Invoke-MafiaCli loop against a process that never exits (#422, #388) ---------
+$cliFn = $runAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-MafiaCli' }, $true)
+Assert-Recovery ($null -ne $cliFn -and $cliFn.Extent.Text -notmatch 'Get-Date' -and ([regex]::Matches($cliFn.Extent.Text, [regex]::Escape('[Diagnostics.Stopwatch]::StartNew()'))).Count -eq 2) 'Invoke-MafiaCli measures its run and idle limits with stopwatches, never the wall clock'
+$cliDir = Join-Path $PSScriptRoot ('.runtime\recovery\cli-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force (Join-Path $cliDir 'logs'), (Join-Path $cliDir 'scripts')
+try {
+ # A child scope: the fake launcher and Stop-Process exist only here.
+ & {
+  Invoke-Expression $cliFn.Extent.Text
+  $MafiaRoot = $cliDir; $logDir = Join-Path $cliDir 'logs'; $stamp = 'fixture'
+  function Get-NewestJar { [pscustomobject]@{ Name = 'KoLmafia-1.jar' } }
+  function Get-JavaExe { 'fixture-java.exe' }
+  function Write-Log([string] $msg, [string] $level = 'INFO') { $script:cliLogged += "[$level] $msg" }
+  function Stop-Process { param($Id, [switch] $Force, $ErrorAction) $script:cliStopped += $Id }
+  function Start-Process {
+   param($FilePath, $WorkingDirectory, $WindowStyle, [switch] $PassThru, $ArgumentList, $RedirectStandardInput, $RedirectStandardOutput, $RedirectStandardError)
+   [IO.File]::WriteAllText($RedirectStandardOutput, $script:cliOutput); [IO.File]::WriteAllText($RedirectStandardError, '')
+   $fixtureProcess = [pscustomobject]@{ Handle = 0; Id = 4242; ExitCode = 0 }
+   # Never exits by itself: every poll takes 60 ms. Once stopped it has exited.
+   $fixtureProcess | Add-Member ScriptMethod WaitForExit { param($milliseconds) if ($script:cliStopped.Count) { return $true }; $script:cliPolls++; Start-Sleep -Milliseconds 60; return $false }
+   return $fixtureProcess
+  }
+  $reset = { param([string] $output) $script:cliLogged = @(); $script:cliStopped = @(); $script:cliPolls = 0; $script:cliOutput = $output }
+  # Silent past the idle limit (0.002 minutes is 120 ms).
+  & $reset 'fixture output'; $IdleMinutes = 0.002
+  $stopped = Invoke-MafiaCli 'idle' @('fixture command') 1
+  Assert-Recovery ($stopped.TimedOut -and $null -eq $stopped.ExitCode -and $stopped.Why -match '^silent for 0\.002 minutes \(a command probably aborted' -and $stopped.Text -ceq 'fixture output') "A silent KoLmafia is stopped at the idle limit ($($stopped.Why))"
+  Assert-Recovery ($script:cliPolls -ge 2 -and ($script:cliStopped -join ',') -eq '4242' -and @($script:cliLogged | Where-Object { $_ -match '^\[ERROR\] KoLmafia CLI \(idle\) silent for 0\.002 minutes' }).Count -eq 1) 'It polls until the limit, then stops the process and logs why'
+  # A session that opened in a choice and ran nothing: stopped at the login limit, long before the idle limit.
+  & $reset $choiceLogin; $IdleMinutes = 5
+  $stopped = Invoke-MafiaCli 'run' @('fixture command') 1 'WARN' 0.002
+  Assert-Recovery ($stopped.TimedOut -and $stopped.Why -match '^silent for 0\.002 minutes after the session opened, before the runner''s logged-in line' -and @($script:cliLogged | Where-Object { $_ -match '^\[WARN\] KoLmafia CLI \(run\) silent for 0\.002 minutes after the session opened' }).Count -eq 1) "A login that ran none of the command file is stopped at the login limit ($($stopped.Why))"
+  # Logged in and quiet (a long task): the login limit no longer applies, only the idle limit.
+  & $reset $loggedInText; $IdleMinutes = 0.01
+  $stopped = Invoke-MafiaCli 'run' @('fixture command') 1 'WARN' 0.002
+  Assert-Recovery ($stopped.TimedOut -and $stopped.Why -match '^silent for 0\.01 minutes \(a command probably aborted' -and $script:cliPolls -ge 6) "Once the logged-in line shows, quiet output is judged by the idle limit only ($($stopped.Why) after $($script:cliPolls) polls)"
+  # Past the run limit.
+  & $reset 'fixture output'; $IdleMinutes = 5
+  $stopped = Invoke-MafiaCli 'limit' @('fixture command') 0
+  Assert-Recovery ($stopped.TimedOut -and $stopped.Why -ceq 'still running after 0 minutes' -and $script:cliPolls -eq 1) "A KoLmafia past its run limit is stopped ($($stopped.Why))"
+ }
+} finally { Remove-Item -Recurse -Force $cliDir -ErrorAction SilentlyContinue }
+
+# --- Save-Status never ends the run (#422) ---------------------------------------------------
+$saveFn = $runAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Save-Status' }, $true)
+Assert-Recovery ($null -ne $saveFn) 'The runner defines Save-Status'
+$saveDir = Join-Path $PSScriptRoot ('.runtime\recovery\save-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force $saveDir
+try {
+ & {
+  Invoke-Expression $saveFn.Extent.Text
+  $logDir = $saveDir; $stamp = 'fixture'; $statusFile = Join-Path $saveDir 'latest.json'; $dated = Join-Path $saveDir 'daily-fixture.json'
+  $script:saveLogged = @()
+  function Write-Log([string] $msg, [string] $level = 'INFO') { $script:saveLogged += "[$level] $msg" }
+  $readN = { param($path) (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).n }
+  $script:status = [ordered]@{ result = 'running'; n = 1 }
+  Save-Status
+  Assert-Recovery ((& $readN $dated) -eq 1 -and (& $readN $statusFile) -eq 1 -and $script:saveLogged.Count -eq 0) 'Save-Status writes the dated status and latest.json'
+  # Another process reads latest.json and holds it open without delete sharing.
+  $script:status.n = 2
+  $held = [IO.File]::Open($statusFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  try { Save-Status } finally { $held.Dispose() }
+  Assert-Recovery ((& $readN $dated) -eq 2 -and (& $readN $statusFile) -eq 1) 'A held latest.json does not stop the dated status from being written'
+  Assert-Recovery ($script:saveLogged.Count -eq 1 -and $script:saveLogged[0] -match '^\[WARN\] Could not write the status file .+latest\.json : ') "The failed write is a warning, not an exception ($($script:saveLogged -join '; '))"
+  Assert-Recovery (@(Get-ChildItem -LiteralPath $saveDir -Filter '*.tmp').Count -eq 0) 'No temporary file is left behind'
+  $script:status.n = 3
+  Save-Status
+  Assert-Recovery ((& $readN $statusFile) -eq 3 -and $script:saveLogged.Count -eq 1) 'The next write succeeds once the file is free'
+  # Even a log that cannot be written does not turn a status write into the end of the run.
+  function Write-Log { throw 'the log is held too' }
+  $script:status.n = 4
+  $held = [IO.File]::Open($dated, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  try { Save-Status } finally { $held.Dispose() }
+  Assert-Recovery ((& $readN $dated) -eq 3 -and (& $readN $statusFile) -eq 4) 'Each file is written on its own, and nothing is thrown when the log fails too'
+ }
+} finally { Remove-Item -Recurse -Force $saveDir -ErrorAction SilentlyContinue }
+
+# --- the runner's attempts, executed against a fake Invoke-MafiaCli (#402) ---------------
 foreach ($fnName in 'Invoke-DailyAttempt', 'Invoke-DailyRun') {
  $fnAst = $runAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
  Assert-Recovery ($null -ne $fnAst) "The runner defines $fnName"
  Invoke-Expression $fnAst.Extent.Text
 }
 $runId = 'feedfacefeedfacefeedfacefeedface'
-$cmds = @('fixture'); $RunTimeoutMinutes = 1; $Username = 'Tquilla'; $Mode = 'Run'; $AfterLoginCommands = @(); $RolloverBufferMinutes = 10
+$cmds = @('fixture'); $RunTimeoutMinutes = 360; $LoginIdleMinutes = 5; $Username = 'Tquilla'; $Mode = 'Run'; $AfterLoginCommands = @(); $RolloverBufferMinutes = 10
+# The run limit left (#421): the fixture's clock. An attempt that hangs uses up $script:burn minutes of it.
+$script:minutesLeft = 300; $script:burn = 0; $script:timeouts = @(); $script:loginIdles = @()
+function Get-RunMinutesLeft { $script:minutesLeft }
 $fxDir = Join-Path $PSScriptRoot ('.runtime\recovery\run-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Force $fxDir
 $logFile = Join-Path $fxDir 'runner.log'
@@ -300,11 +431,19 @@ function Stop-Mafia { $script:stops++; if ($script:stopThrows) { throw 'an unide
 $loginLine = 'DAILY-RUNNER: logged in as Tquilla, day 2026-12-21, rollover in 300 min'
 $startLine = "SMM_DAILY_BOUNDARY $runId START 20261221:5:123 100 10 5000 2000"
 $endLine = "SMM_DAILY_BOUNDARY $runId END 20261221:5:123 105 5 5500 1900"
-function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMinutes, [string] $timeoutLevel = 'ERROR') {
+function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMinutes, [string] $timeoutLevel = 'ERROR', [double] $loginIdleMinutes = 0) {
  $script:launches += "$name/$timeoutLevel"
+ $script:timeouts += $timeoutMinutes; $script:loginIdles += $loginIdleMinutes
  $outcome = $script:outcomes[$name]
  if ($outcome -eq 'throw') { throw 'Start-Process failed: java executable unavailable' }
+ if ($outcome -eq 'loginchoice') {
+  # 2026-12-20 (#388): the session opened in a choice and KoLmafia ran none of the command file.
+  $why = "silent for $loginIdleMinutes minutes after the session opened, before the runner's logged-in line (the command file stopped at login)"
+  Write-Log "KoLmafia CLI ($name) $why; stopping it." $timeoutLevel
+  return [pscustomobject]@{ ExitCode = $null; TimedOut = $true; Why = $why; Out = ''; Err = (Join-Path $fxDir 'none.err'); Text = $choiceLogin }
+ }
  if ($outcome -eq 'hang') {
+  $script:minutesLeft = [math]::Max(0, $script:minutesLeft - $script:burn)
   # As the real one: the stop is logged at the caller's level.
   Write-Log "KoLmafia CLI ($name) silent for 20 minutes; stopping it." $timeoutLevel
   return [pscustomobject]@{ ExitCode = $null; TimedOut = $true; Why = 'silent for 20 minutes'; Out = ''; Err = (Join-Path $fxDir 'none.err'); Text = ($loginLine, $startLine, 'smmDaily: garbo ...') -join "`n" }
@@ -356,6 +495,40 @@ try {
  Assert-Recovery (@($run.All).Count -eq 1 -and ($script:launches -join ',') -eq 'run/WARN') 'A failed Stop-Mafia prevents launching a second KoLmafia'
  Assert-Recovery ($status.errors.Count -eq (1 + @($run.Final.Findings).Count)) "Failed Stop-Mafia does not duplicate the first attempt's findings (got $($status.errors.Count), expected $(1 + @($run.Final.Findings).Count))"
 
+ # One run limit for both attempts (#421). The first attempt hangs 250 minutes into a 360-minute
+ # limit: the relaunch gets the 110 minutes left, not a fresh 360.
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0; $script:stopThrows = $false
+ $script:minutesLeft = 360; $script:burn = 250; $script:timeouts = @(); $script:loginIdles = @()
+ $script:outcomes = @{ run = 'hang'; relaunch = 'complete' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ Assert-Recovery (($script:launches -join ',') -eq 'run/WARN,relaunch/WARN' -and ($script:timeouts -join ',') -eq '360,110') "The relaunch runs on what is left of the one run limit (timeouts $($script:timeouts -join ','))"
+ Assert-Recovery (($script:loginIdles -join ',') -eq '5,5') 'Both attempts get the login limit'
+ # The first attempt hangs 340 minutes in: 20 minutes are left, so there is no relaunch to outlast the task.
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0
+ $script:minutesLeft = 360; $script:burn = 340; $script:timeouts = @()
+ $script:outcomes = @{ run = 'hang'; relaunch = 'complete' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ Assert-Recovery (@($run.All).Count -eq 1 -and ($script:launches -join ',') -eq 'run/WARN' -and $script:stops -eq 0 -and -not $status.relaunch) 'With 20 minutes of the run limit left there is no relaunch'
+ Assert-Recovery ($status.relaunchSkipped -eq "20 minutes of the run's time limit are left (needs more than 30)" -and @($script:logged | Where-Object { $_ -match "^\[WARN\] No relaunch after 'KoLmafia was stopped after going silent or running too long': 20 minutes of the run's time limit" }).Count -eq 1) "The skipped relaunch says why ($($status.relaunchSkipped))"
+ # A fraction of a minute left still gives the attempt a whole one-minute limit, never zero or a negative one.
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0
+ $script:minutesLeft = 0.2; $script:burn = 0; $script:timeouts = @()
+ $script:outcomes = @{ run = 'complete' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ $script:minutesLeft = 300.7; $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ Assert-Recovery (($script:timeouts -join ',') -eq '1,300') "An attempt's limit is the whole minutes left, at least one ($($script:timeouts -join ','))"
+ # A login inside a choice (#388): reported as that, and not relaunched into the same choice.
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0
+ $script:minutesLeft = 300; $script:burn = 0; $script:timeouts = @()
+ $script:outcomes = @{ run = 'loginchoice'; relaunch = 'complete' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ Assert-Recovery (@($run.All).Count -eq 1 -and ($script:launches -join ',') -eq 'run/WARN' -and $script:stops -eq 0 -and -not $status.relaunch -and -not $status.relaunchHungAtLogin) 'A login that stopped in a choice is one attempt: no relaunch into the same choice'
+ Assert-Recovery ($status.relaunchSkipped -match 'choice or fight at login' -and -not $run.Final.LoggedIn) "The skipped relaunch names the choice ($($status.relaunchSkipped))"
+ $choiceFindings = @($run.Final.Findings) -join "`n"
+ Assert-Recovery ($choiceFindings -match 'KoLmafia logged in as Tquilla but the session opened in a choice \("charsheet\.php: redirected to a choice page\."\)' -and $choiceFindings -notmatch 'password') "The finding names the choice, not the password ($choiceFindings)"
+ Assert-Recovery ($choiceFindings -match 'KoLmafia CLI \(run\) silent for 5 minutes after the session opened') 'And how long the runner waited'
+ $script:minutesLeft = 300; $script:burn = 0
+
  # Two invocations (#414). First, the evening run that smm.daily.halt stops: one attempt,
  # no relaunch, and the halt kind goes into its dated status the way the runner writes it.
  $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0; $script:stopThrows = $false
@@ -406,6 +579,12 @@ $null = [Management.Automation.Language.Parser]::ParseFile($runnerPath, [ref]$to
 Assert-Recovery ($errors.Count -eq 0) 'The runner parses'
 $runner = Get-Content $runnerPath -Raw
 $at = { param([string] $s) $runner.IndexOf($s) }
+Assert-Recovery ((& $at '$runnerClock = [Diagnostics.Stopwatch]::StartNew()') -gt 0 -and (& $at '$runnerClock = [Diagnostics.Stopwatch]::StartNew()') -lt (& $at 'Enter-KolDailyOwnership $MafiaRoot') -and $runner.Contains('function Get-RunMinutesLeft { Get-KolDailyRunMinutesLeft $RunTimeoutMinutes $script:runnerClock.Elapsed.TotalMinutes }')) 'The run limit is counted from the runner''s start on a monotonic clock (#421)'
+Assert-Recovery ($runner.Contains("`$r = Invoke-MafiaCli `$name `$cmds ([int][math]::Max(1, [math]::Floor((Get-RunMinutesLeft)))) 'WARN' `$LoginIdleMinutes") -and -not $runner.Contains('Invoke-MafiaCli $name $cmds $RunTimeoutMinutes')) 'Every attempt runs on what is left of the one run limit, with the login limit (#421, #388)'
+Assert-Recovery ($runner.Contains('-BudgetMinutesLeft (Get-RunMinutesLeft) -LoginEncounter ([bool](Get-KolDailyLoginStall $attempt.R.Text).Encounter)')) 'The relaunch gate reads the run limit left and a login that stopped in a choice or fight'
+Assert-Recovery ($runner.Contains('if (-not $loggedIn) { $findings += (Get-KolDailyLoginFailureFinding $Username $r.Text) }') -and -not $runner.Contains('saved password missing or rejected, or the server was down')) 'A failed login is described by what KoLmafia printed (#388)'
+Assert-Recovery ($runner.Contains('$why = Get-KolDailyCliStopReason $running.Elapsed.TotalMinutes $quiet.Elapsed.TotalMinutes $timeoutMinutes $IdleMinutes') -and $runner.Contains('if ($len -ne $lastLen) { $lastLen = $len; $quiet.Restart() }')) 'KoLmafia is stopped by the shared, tested rule'
+Assert-Recovery ([regex]::IsMatch($runner, '(?m)^  \[int\] \$RunTimeoutMinutes = 360,\r?$') -and [regex]::IsMatch($runner, '(?m)^  \[int\] \$LoginIdleMinutes = 5,\r?$')) 'The defaults: a 360-minute run limit (below the task''s 7 hours) and a 5-minute login limit'
 Assert-Recovery ((& $at "KolDailyRecovery.ps1") -gt 0) 'The runner loads the recovery module'
 Assert-Recovery ((& $at 'New-KolDailySecondPassCommand $runId') -gt (& $at '$resumeCommands + ') -and (& $at 'New-KolDailySecondPassCommand $runId') -lt (& $at '$rolloverDressupCommands + @(')) 'The second pass runs after the resume attempts and before the rollover dressup'
 Assert-Recovery ((& $at 'SMM_DAILY_COMMAND_FAILED: the second pass aborted') -gt (& $at 'New-KolDailySecondPassCommand $runId')) 'A second pass that aborts is reported'

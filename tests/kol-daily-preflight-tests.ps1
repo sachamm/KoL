@@ -114,6 +114,30 @@ $stopMafia = [regex]::Match($runnerText, '(?s)function Stop-Mafia \{.*?\n\}').Va
 Assert-Preflight ($stopMafia -and -not $stopMafia.Contains('CommandLine)"') -and -not $stopMafia.Contains('$($cp.CommandLine)') -and $stopMafia.Contains('Get-KolDailyProcessLabel')) 'Stop-Mafia logs a pid and jar label, never a command line'
 Assert-Preflight ($stopMafia.Contains('Get-KolDailyProcessWorkingDirectory $_.ProcessId') -and $stopMafia.Contains('Get-KolDailyProcessDisposition $_.CommandLine $MafiaRoot $cwd')) 'Stop-Mafia places a relative jar by its working directory'
 
+# --- a program run to its end or to a time limit: the new jar's version check (#422) -----
+$boundDir = Join-Path $PSScriptRoot ('.runtime\preflight\bounded-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $boundDir | Out-Null
+try {
+ $shellExe = (Get-Process -Id $PID).Path
+ $shellArgs = { param([string] $command) @('-NoProfile', '-NonInteractive', '-Command', ('"' + $command + '"')) }
+ # As a jar that reports its version while its JRE warns on stderr.
+ $ran = Invoke-KolDailyBoundedProcess $shellExe (& $shellArgs "[Console]::Error.WriteLine('WARNING: a terminally deprecated method was called'); [Console]::Out.WriteLine('KoLmafia r29600'); exit 0") 120 $boundDir
+ Assert-Preflight (-not $ran.TimedOut -and $ran.ExitCode -eq 0 -and $ran.Out -match '(?m)^KoLmafia r29600\s*$' -and $ran.Err -match 'WARNING: a terminally deprecated method was called') "A warning on stderr is captured, not an error; the version is read from stdout (out '$($ran.Out)', err '$($ran.Err)')"
+ $failed = Invoke-KolDailyBoundedProcess $shellExe (& $shellArgs "if ([Console]::In.ReadLine() -eq `$null) { [Console]::Out.WriteLine('stdin at end-of-file') }; exit 3") 120 $boundDir
+ Assert-Preflight (-not $failed.TimedOut -and $failed.ExitCode -eq 3 -and $failed.Out -match 'stdin at end-of-file') "The exit code is reported and stdin is at end-of-file (exit $($failed.ExitCode), out '$($failed.Out)')"
+ # As a jar that hangs at --Version: stopped at the limit instead of holding the runner.
+ # Found again afterwards by a marker in its command line, whether or not it had started printing.
+ $marker = 'kol-bounded-' + [guid]::NewGuid().ToString('N')
+ $waited = [Diagnostics.Stopwatch]::StartNew()
+ $hung = Invoke-KolDailyBoundedProcess $shellExe (& $shellArgs "Start-Sleep -Seconds 600; '$marker'") 10 $boundDir
+ Assert-Preflight ($hung.TimedOut -and $null -eq $hung.ExitCode -and $waited.Elapsed.TotalSeconds -ge 9 -and $waited.Elapsed.TotalSeconds -lt 120) "A program still running at the limit times out ($([int]$waited.Elapsed.TotalSeconds) s)"
+ $left = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" | Where-Object { [string]$_.CommandLine -like "*$marker*" })
+ Assert-Preflight ($left.Count -eq 0) "And is stopped ($($left.Count) left running)"
+ Assert-Preflight (@(Get-ChildItem -LiteralPath $boundDir).Count -eq 0) 'Its capture files are removed every time'
+} finally { Remove-Item -Recurse -Force $boundDir -ErrorAction SilentlyContinue }
+Assert-Preflight ($runnerText.Contains("`$check = Invoke-KolDailyBoundedProcess (Get-JavaExe) @('-jar', ('`"' + `$tmp + '`"'), '--CLI', '--Version') 120 `$dlDir") -and -not $runnerText.Contains('--Version 2>&1')) 'The new jar''s version check runs with a time limit and captured output, not `& java ... 2>&1`'
+Assert-Preflight ($runnerText.Contains('if ($check.TimedOut) { Remove-Item $tmp; throw') -and $runnerText.Contains('if ($checkText -notmatch "r$newRev") { Remove-Item $tmp; throw')) 'A jar that hangs or does not report its revision is discarded and the old jar kept'
+
 # --- Get-JavaExe on a depth-1 root (#405 P2) ------------------------------------------
 $runnerAst = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $runnerPath), [ref]$tokens, [ref]$errors)
 $javaAst = $runnerAst.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-JavaExe' }, $true)
