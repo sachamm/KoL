@@ -1423,7 +1423,7 @@ void smmDCStore() {
 			int ask = smmDCSStoreAskFrom(gm.lastDay > 0 ? gm.lastDay : gm.overall, mallPrice, inShop, ownSales, price);
 			float pe = smmDCGemAskANow(it);
 			if (!smmDCSStoreListOkFrom(ask, pe)) {
-				smmDLog(task, "NOTE", "kept " + name + " for its sink: ask " + ask + " under P(e) " + round(pe));
+				smmDLog(task, "NOTE", "kept " + name + " unlisted: ask " + ask + " under P(e) " + round(pe));
 				continue;
 			}
 			if (ask != price) smmDLog(task, "NOTE", name + " ask " + ask + " (3.2: own shop " + inShop + ", own sales " + ownSales + "/day, mall " + mallPrice + ")");
