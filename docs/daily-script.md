@@ -1347,6 +1347,30 @@ adventure and in its `finally` (the 2026-12-19 run stopped on "Choice option
 `smm.nep.savedChoices` (persistent across rollover) and restores only those
 whose value still matches what it wrote, preserving external edits.
 
+**nep hand-in purchase (#454).** The snack and booze items are bought only when
+the hand-in is the next encounter: the last free encounter, with KoLmafia's
+`encountersUntilNEPChoice` at 0 (`nepHandInNow`). Before, they were bought as
+soon as the item was known, and on a normal day the hand-in never came (the
+noncombat is the eighth encounter). A refused or short buy now fights at the
+noncombat instead of aborting with free fights unused (`nepHandInReady`).
+
+**nep item options, megawoots and the declined quest (#455).** The dress
+(1325/5) and the gas can (1326/5) are set only with the item held, like the kit.
+`nepLeaveOpenChoice` and `smmDLeaveKnownChoice` now leave all of 1324 to 1328 by
+the lowest option offered; 1324 is left through a room, never by option 5 (a
+fight). The normal-mode megawoots quest is paced to the free fights: the
+cosmetic football goes on until one football fight has been measured
+(`_smm.nep.wootsLastGain`), then comes off while football fights from the next
+one on would still reach 100 by the last free fight (`nepWootsHold`). The kit is
+sent for only when the fights would fall short and its 20 megawoots close the
+gap, and is bought only when the noncombat is next (`nepWootsWantsBoost`). After
+the free fights at most one paid fight runs, and only when the measured gain
+finishes the quest (`nepWootsMayDispatch`). Hard mode keeps its old flow.
+`nepGetQuest` asks for the quest on at most two visits and not at all once it
+was declined (`_questPartyFair` is `""`). The pacing has offline tests only; the
+megawoots a fight adds are read from the quest log, and a live woots day still
+has to confirm it (#158).
+
 **garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
 
 **`smmdaily decisions` (1.10).** Read-only report of what the run would decide
@@ -1448,7 +1472,7 @@ manual `crimboVeins`/`crimboRooms`. Non-event days try once; map errors never
 abort. `smmdaily decisions` reports map state, event day, hold and retries.
 
 **No open choice or fight at exit (1.5).** `smmDLeaveKnownChoice` leaves safe
-known choices (up to three tries, never in combat): 1328 (NEP) by lowest option;
+known choices (up to three tries, never in combat): 1324–1328 (NEP) by lowest option, never 1324/5;
 labyrinth 1646–1659 by lowest option matching an exact safe-exit label ("leave",
 "walk away", "go back", "back away", "never mind", "cancel", etc.). `smmdaily run`
 calls it before preflight (in unrestricted aftercore), after each task before
