@@ -408,7 +408,9 @@ try {
  $cuChild = $null
  try {
   $cuUtc = [datetime]::UtcNow
-  $cuStatus = [ordered]@{ started = $cuUtc.AddMinutes(-1).ToString('o'); finished = $cuUtc.ToString('o'); mode = 'Run'; result = 'error'; loggedIn = $true; username = 'Tquilla'
+  # Never before the last rollover, or a run in its first minute would count for yesterday (pre-review P3).
+  $cuStarted = (Get-KolDailyLastRolloverUtc $cuUtc).AddSeconds(1); if ($cuUtc.AddMinutes(-1) -gt $cuStarted) { $cuStarted = $cuUtc.AddMinutes(-1) }
+  $cuStatus = [ordered]@{ started = $cuStarted.ToString('o'); finished = $cuUtc.ToString('o'); mode = 'Run'; result = 'error'; loggedIn = $true; username = 'Tquilla'
    gameDate = (Get-KolDailyLastRolloverUtc $cuUtc).ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture); dayResult = (Get-KolDailyDayResult $run.Final.R.Text); haltKinds = $haltKinds }
   $cuStatusFile = Join-Path $cuLogs 'daily-20261221-210000-0123abcd.json'
   $shellExe = (Get-Process -Id $PID).Path

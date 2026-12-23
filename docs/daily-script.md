@@ -1495,7 +1495,8 @@ with fixture suites in `tests/kol-daily-recovery-tests.ps1`.
   the session, a catch-up that still finds `_smm.daily.haltKind` = `HALT` (a
   halt reached by hand in the GUI, or one no status file recorded) prints
   `DAILY-RUNNER: catch-up held by an operator halt (smm.daily.halt)`, clears
-  nothing, does not start `smmdaily`, and ends as an error naming the halt. To
+  nothing, does not start `smmdaily`, and ends as an error naming the halt, so
+  it raises the usual `result=error` alert. To
   continue the day, run `smmdaily run` by hand or the runner without `-CatchUp`.
   Only `HALT` holds a catch-up; a halt that a higher-ranked stop of the same
   run (`INVARIANT`, `IO`) outranked is not printed, so it is not held.
