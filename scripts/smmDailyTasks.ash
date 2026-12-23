@@ -15,6 +15,7 @@ import <smmDailyHalloween.ash>
 import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
 import <smmDailyCrimboPnl.ash>
+import <smmDailyCrimboPickaxe.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
@@ -1864,6 +1865,11 @@ SmmDailyMetricsRow smmDTBuildMetricsRow(
 	return row;
 }
 
+// plan 1.6 (#391): the day's financial hold, the epoch while a price or budget question is open.
+string smmDTFinancialHoldFrom(string finance, string budget, string epoch) {
+	return (finance != "" || budget != "") ? epoch : "";
+}
+
 void smmDTReportSteps() {
 	string open = smmDTDayEndProblem();
  if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
@@ -1891,7 +1897,7 @@ void smmDTReportSteps() {
  // buys can push a day that smmSpend already spent to the cap a little over.
  if (budget != "") print("smmDaily: spending warning (the day can still finish): " + budget, "orange");
  // plan 1.6 (#391): the runner's second pass never reruns a day with a financial question open
- set_property("_smm.daily.financialHold", (finance != "" || budget != "") ? smmDEpoch() : "");
+ set_property("_smm.daily.financialHold", smmDTFinancialHoldFrom(finance, budget, smmDEpoch()));
  if (finance != "") {
   print("smmDaily: financial review required: " + finance, "orange");
   smmDTaskProblem = finance;
@@ -1917,6 +1923,7 @@ void smmDTReportSteps() {
 	// Crimbo 2026's close-of-day P&L (#393): read-only, silent on a day with no
 	// labyrinth turns and no garbo segments.
 	smmDCPnlReport(todaysLog);
+	smmDCPPnlReport(); // the pickaxe ladder's own lines (plan v5 5.3, #473)
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
  // plan 1.6: the runner's second pass needs this session's close to have reported INCOMPLETE
@@ -2018,6 +2025,11 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "yachtzee.access", "open Spring Break Beach (owned spare or price-capped ticket) when Yachtzee beats Shadow Rift", "smmDTYachtzeeAccessReady", "smmDTYachtzeeAccessDone", "smmDTYachtzeeAccess", "", "", "off", "on");
 	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
+	// plan v5 3.1 (#473): the ladder buys before garbo and the labyrinth, so its listings sell all day and
+	// a long labyrinth or a cut day cannot skip it; between sword.seed and diet.pregarbo so no existing
+	// order contract moves. Its buys are on their own ledger (smmPickaxeLedger.ash): the day's buying
+	// budget is the same with or without it, and smm.daily.meatReserve keeps Meat for the diet and garbo.
+	smmDTAdd(5, "crimbo.pickaxe", "Crimbo 2026: the pickaxe ladder at Uncle P's Antiques (smm.daily.crimboPickaxeResale: off, report or act): unsold pickaxes to the ask, then one purchase at a time while the price shown is at most 0.87 x the market, within smm.daily.crimboPickaxeFloat", "smmDCPReady", "", "smmDCPRun", "", "repeat", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "crimbo.freekills", "Crimbo 2026: strictly 0-turn free kills (26-monster A-Z locket sweep first, then post-locket only if EV > garbo baseline)", "smmDCFreeKillsReady", "smmDCFreeKillsDone", "smmDCFreeKills", "", "nobuy", "off", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");

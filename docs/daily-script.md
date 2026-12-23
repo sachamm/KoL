@@ -87,6 +87,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `completion.locket` | Fights monsters the combat lover's locket lacks, with what is left of `smm.daily.completionTurns`, in the reachable zone most likely to hold one | on | on |
 | | `completion.fax` | For a monster the locket lacks that no reachable zone has: asks (a dialog, then clan chat) to change the clan fax to it; `goodnight.adv.fax` fights it. Runs in phase 6, just before `goodnight.adv.fax` | on | on |
 | garbo | `forced.nc` | `grindRufusAndTheShadowRiftsForFree`: spikolodon spikes, McHugeLarge Avalanches and Fiesta Exits (resting for Cinch) at the Shadow Rift, before garbo can spend the rests and Cinch | legacy | on |
+| | `crimbo.pickaxe` | Crimbo 2026: the pickaxe ladder at Uncle P's Antiques (`smm.daily.crimboPickaxeResale`: off, report or act). See **Crimbo 2026 pickaxe ladder** below | off | on |
 | | `diet.pregarbo` | `call diet.ash turngen fillBase sweat yes`: casts ready `Sweat Out Some Booze`, fills any remaining base organ space and consumes available phase 2 turngen (chocolates, tofu, sausages, Ancestral Recall) before garbo runs (see [diet.md](diet.md#garbo-diet-comparison-and-coordination-240)) | on | on |
 | | `garbo` | Fence, `garbo -N`, unfence | on | on |
 | | `crimbo.labyrinth` | Crimbo 2026: spends the adventures garbo left for it (up to `smm.daily.crimboTurns`, 50) in the Endless Hell Labyrinth: the veins in `smm.daily.crimboVeins`, then the rooms in `smm.daily.crimboRooms` worth at least `smm.daily.crimboStopValue` a fight. Stops softly | off | on |
@@ -114,7 +115,7 @@ The `close` tasks run on every `smmdaily run`, and come after `good_night`, so t
 - `ask.crimbo` (phase 0): both questions at the start, through `smmConfirm` (a minute, then the default; headless takes it at once). Each question is asked once a day on its own (a rerun after the coordinates are set still asks about turns). Its answers are `_smm.daily.crimboTrial` and `_smm.daily.crimboGrimoiresOk` (the name of the one book a yes allows, or false).
 - **Values** (`smmDCRuleValue`): during the event an item is worth 0.7 x the lower of Pricegun's last-day average (its all-history average without a daily bucket) and the median of its last 20 sales; the pickaxe 0.9 x the last day. A day's sales of one item are capped at a quarter of the market's last day (at least 1), store-made items at 3.
 - `crimbo.shop`: for each 1-gem row (torment jacks, smoldering fireball, ice-cold bath bomb, can of Stinky String, cursed top, slimy hand) it makes the Museum gap plus the day's cap, one at a time, while the item is worth more than its gem: a spare gem from inventory, else one mall gem at the price cap when that copy would come out spare (`smmSpendGuardedBuy`, so the fence and half-net allowance hold). Then chicken vapor to sell from spare rubies while 10 rubies are worth less than a vapor. It runs only while the store is open (`is_accessible`), skips a row the store does not sell today (`sells_item`), and never spends an owned gem that has no price.
-- `crimbo.store` (runs on every run, like the other close tasks): for every Crimbo item, `smmMuseumDeposit` up to the target, then spare copies listed (`put_shop`) within the day's cap, counting copies still unsold in the shop, at the lower of the last-day average and the median, never under the valuation of the day the item was first listed (`smm.daily.crimboListFloor.<id>`, saved only after that first listing succeeds; an item with no price yet is not listed). A price, or a first listing's floor, under half KoLmafia's `mall_price` is refused and logged, and nothing is listed while no mall price is known: a burst of mall-minimum sales on Pricegun once produced 100 Meat asks (issue #362). The ask is then raised to at least 90% of `mall_price`, rounded up (`smmMarketAsk`, issue #364; Sacha 2026-12-18: nothing sells more than 10% below market): this holds for everything the scripts list, here and in `smmSpend` NPC resale and surplus listings. The pickaxe, the Grimoire, jigsaw pieces, Helletite jewellery and shards are never listed by the script.
+- `crimbo.store` (runs on every run, like the other close tasks): for every Crimbo item, `smmMuseumDeposit` up to the target, then spare copies listed (`put_shop`) within the day's cap, counting copies still unsold in the shop, at the lower of the last-day average and the median, never under the valuation of the day the item was first listed (`smm.daily.crimboListFloor.<id>`, saved only after that first listing succeeds; an item with no price yet is not listed). A price, or a first listing's floor, under half KoLmafia's `mall_price` is refused and logged, and nothing is listed while no mall price is known: a burst of mall-minimum sales on Pricegun once produced 100 Meat asks (issue #362). The ask is then raised to at least 90% of `mall_price`, rounded up (`smmMarketAsk`, issue #364; Sacha 2026-12-18: nothing sells more than 10% below market): this holds for everything the scripts list, here and in `smmSpend` NPC resale and surplus listings. The Grimoire, jigsaw pieces, Helletite jewellery and shards are never listed by the script.
 - `crimbo.labyrinth` (phase 5, right after garbo): garbo leaves `smmDCGarboLeave()` more adventures (`garbo -N`): up to `crimboTurns` (50) less what was spent today, keeping `crimboGarboTurns` (75) for garbo, and none unless `ask.crimbo` said yes, there are coordinates and the day has not stopped. The rooms come from `smm.daily.crimboRooms` (`X,Y|The Word Word Place|physical or hot`, read off the map; the map pages are compressed and nobody has saved one) and veins from `smm.daily.crimboVeins` (`X,Y`). Veins are mined first (choice 1647 "Mine the Vein", found by its text) and dropped from the list; a fight or choice still open after leaving one stops the task. On a Halloween the labyrinth and Halloween shares together never leave garbo fewer than the larger of `halloweenGarboTurns` and `crimboGarboTurns` (`smmDCGarboExtra`). A point of interest that `action=leave` does not close is left through its own leave option. With no garbo run today the labyrinth may use up to `crimboTurns`; with veins but no rooms garbo leaves one turn a vein. The turns garbo left shrink as they are spent (`_smm.daily.crimboLeaveSpent`), so spare adventures beyond them stay garbo's. Then, each fight, the room with the highest modelled value under its daily cap: rate x room item + 0.49/3 x gem value per T/Q/U word + the pooled pickaxe term ((finds + 1) / (fights + 425) x 2.6M) - the hot heal cost. Room items and the 16 Dec prior are in `data/smm-crimbo26-rooms.txt`; the daily cap is (Museum gap + sales cap) / rate, fixed at the room's first use that day (`_smm.daily.crimboRoomCap.<place>`). Only physical and hot rooms; hot ones only with max HP >= `crimboHotMaxHp` (10,000) and full HP. Healing is `smmSpendRestoreOwnedHP`, which now also takes rests out of the recovery lists and checks `timesRested`. The macro (`crimboMacro`, default Sing Along then Saucegeyser, or attack without it; no in-fight heal, since Cannelloni Cocoon is a noncombat skill) may not use items or abort, on any line. A failed heal stops the task. Before each fight the outfit is `item drop` (hot rooms add `1000 hot resistance 3 max`; a failed maximize is retried before the next fight), the mood runs with buying and rests out of recovery (`smmSpendRunOwnedOnly`), and MP is topped up from owned restorers for Sing Along and five Saucegeysers. A room whose `lastAdventureTrail` no longer matches is dropped. Every stop is soft: it sets `_smm.daily.crimboStop` and returns (a fight left open, a lost fight, HP under `crimboHpFloor` or a failed heal also mark the task failed; the stop line and an empty list only log a note), and the turns left fall to `garbo.final`. When the stop happens during the spend-down inside `garbo.final` or `diet.finish`, the problem is logged against `crimbo.labyrinth` and the host carries on to garbo; only a fight or choice still open stops the host (#429). Every turn is written to `smm-crimbo26-turns.txt` in KoLmafia's data folder, keyed by day, turn and position.
 - **Crimbo first** (issue #379, Sacha 2026-12-19: "use the labyrinth and then have garbo run in crimbo to burn our free fights"): with `smm.daily.crimboFirst` (default true) and turns for the labyrinth today, `garbo` runs `nobarf` and leaves every turn, `crimbo.labyrinth` takes every pile, vein and room turn that beats the turn value (`crimboTurns` and `crimboGarboTurns` are not used), and `garbo.final` spends the rest in Barf Mountain before the nightcap. On 2026-12-19 this ran by hand: 422 labyrinth turns, all gem piles, garbo's free fights about 6.2M.
 - **Gem piles first** (issue #374, Sacha 2026-12-17/18: optimize the day for Crimbo when the event is on). From the live map (`smmCrimboMap.js`, which also counts POIs this character already used, `acchidden`, as spent), `crimbo.labyrinth` first takes A Pile of <Element> Gems (choice 1652 "Pick them Up") and the day's Giant Vein of Gems ("Take a Bunch", no resistance needed; one take a day, `_smm.daily.crimboGiantVein`; order, value and the 150-miss allowance under `crimboGiantNewest` below), worth-most first, in `1000 <element> resistance` gear, while each beats the turn value. A pile is worth twice the resistance the shared pile list names (below), x the element's gem value (`smmDCLPilesFrom`); a pile not on the list is estimated at min(102, 0.115 x distance from 0,0) gems, a little more in the ++ quadrant. The day's cap is `crimboTurns` plus the turns already spent on piles (`_smm.daily.crimboPileSpent`) plus one for each pile still worth a turn (`smmDCLCap`), so garbo leaves those turns too and keeps `crimboGarboTurns`; piles other players take first shrink it. Veins and rooms follow as before and never spend more than `crimboTurns` of their own (`smmDCLOtherBudget`). Before each pile HP is topped up from owned restorers to twice `crimboHpFloor`; a failed heal, Beaten Up or HP under the floor afterwards stops the task.
@@ -242,6 +243,9 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboStorePricing` | false | Kill switch: until the event ends (`crimboEventEnd` or `smm.crimbo.storeClosed`), holds tomorrow's 10 vapor rubies (with `crimboVapor`) and approved sink reserves; lists gems at `max(min(trailing, mall - 1), 90% mall)` when shop stock exceeds 1 day of own sales or trailing > mall, only when ask >= P(e) (3.2); logs reserves daily (3.5). |
 | `smm.daily.crimboArbitrage` | false | Kill switch: `crimbo.shop` buys 1-, 10-, and 100-gem rows only when realisable ask clears batch P(e) by 15% after mall fee (with Museum copy exception), capped at 1/4 of 7-day daily volume (0 under 4/day; 1/day max for 1k+ rows) and persisted across reruns (3.3). |
 | `smm.daily.crimboApprovedSinks` | (empty) | Approved gem sinks (`gem:item:gemCost:reserveTarget:completion\|resale`, `\|`-separated; empty until Sacha records approval in W4). Enables P(e) part (b) ordered segments (deadline fill uses trailing 7-day log daily yield average, falling back to today's collected + live map potential on Day 1), unified pile+vein sequence planning (`_smm.daily.crimboSplitPlan`), and reserve holds until event end. |
+| `smm.daily.crimboPickaxeResale` | off | `crimbo.pickaxe`: `off`, `report` (reads Uncle P's page and the mall and logs what it would buy and list; no purchase request, coupon or listing) or `act`. |
+| `smm.daily.crimboPickaxeFloat` | 14000000 | Most Meat the ladder ties up: today's outlay (pickaxes and coupons) plus unsold pickaxes at cost (decision D1). |
+| `smm.daily.crimboPickaxeClosingNotice` | false | Set true once the game posts Crimbo's closing notice: the ladder then buys only on a day that starts with no unsold pickaxe. |
 | `smm.daily.crimboEventEnd` | 20270109 | First day (yyyyMMdd) event counts as over (estimated from past Crimbos); releases vapor rubies and approved sink reserves. Also triggered when `crimbo.store` reads a complete, error-free empty shop page (`smm.crimbo.storeClosed`). Malformed dates end nothing and are logged. |
 | `smm.daily.crimboSandwormEv` | 0 | Garbo sandworm EV per free kill for 2.7 baseline (0 keeps `crimboGarboFkBaseline`). |
 | `smm.daily.crimboGarboExtras` | 40000 | Daily garbo no-turn value in split before barf. |
@@ -344,6 +348,8 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyCrimbo.ash` | Crimbo 2026: `crimbo.vapor`, `crimbo.grimoires`, `crimbo.shop`, `crimbo.store` and the market rules. |
 | `scripts/smmDailyCrimboLabyrinth.ash` | Crimbo 2026: `ask.crimbo`, `crimbo.labyrinth` and garbo's leave for it. |
 | `scripts/smmDailyCrimboPiles.ash` | Crimbo 2026: the shared gem pile list, read once a game day and kept in `data/`. |
+| `scripts/smmDailyCrimboPickaxe.ash` | Crimbo 2026: `crimbo.pickaxe`, the pickaxe ladder at Uncle P's Antiques (plan v5 3.1, #473). |
+| `scripts/smmPickaxeLedger.ash` | The ladder's own ledger: its purchases kept out of operating spend and its stock added back to the day's net. |
 | `scripts/smmDailyCrimboPnl.ash` | Crimbo 2026: the close-of-day P&L. It covers the labyrinth's realised gems against the pile model and the floor, garbo's raw Meat and item gains from its session-log segments, and what the store made and listed. |
 | `data/smm-crimbo26-rooms.txt` | Labyrinth place word -> room item, with the 16 Dec fights and drops. |
 | `tools/crimbo26_extract.py` | Labyrinth turns and rates from session logs. |
@@ -1570,3 +1576,64 @@ in `smmDailyCrimboTest`), open choices (`smmDailyOrderTest`,
 (`kol-daily-recovery-tests.ps1`), kill switches and grid fallback
 (`smmDailyCrimboTest`), price-audit warning (`smmDailyGateTest`), and
 `smmdaily decisions` switches.
+
+## Crimbo 2026 pickaxe ladder (issue #473, plan v5 3.1, decision D1)
+
+Uncle P's Antiques sells the Crimbonium pickaxe for 1,000,000 Meat plus 100,000
+for each one bought that game day, before store discounts; the mall pays more.
+`crimbo.pickaxe` (phase 5, between `sword.seed` and `diet.pregarbo`: before garbo
+and the labyrinth, so its listings sell all day and a long labyrinth cannot skip
+it) runs while `smm.daily.crimboPickaxeResale` is `report` or `act`:
+
+1. Counts pickaxe sales in the shop log since its last look and brings its ledger
+   (`smm.crimbo.pickaxeLots`, unsold pickaxes at cost, first in first out) in line
+   with the shop and inventory. A pickaxe in the shop with no record is taken at an
+   assumed 1,000,000; purchases at Uncle P's in today's session log that it did not
+   make are added at the cost "You spent" shows.
+2. Reads the mall price straight after an exact `searchmall` and logs it with the
+   price cached before it, Pricegun's day average and the last realised sale. The ask
+   is max(mall - 1, yesterday's day average) while the mean daily change of the
+   day average over three days is above -5%, otherwise mall - 1. Unsold pickaxes in
+   the shop are repriced to the ask first (a lot already there is left alone), and
+   taken out of `crimbo.store`'s managed set so the two never fight over the price.
+3. Buys nothing on the last game day by `smm.daily.crimboEventEnd`, after a stop
+   today, without a mall price and day average, or after the closing notice
+   (`smm.daily.crimboPickaxeClosingNotice`) while any pickaxe from an earlier day is
+   unsold.
+4. Otherwise reads `shop.php?whichshop=unclep` before every purchase. d = 1 - Villa
+   / 100,000,000 from the 'Villa' document price; F = price shown / (1 - d) must be
+   1,000,000 + 100,000 x j, logged as the rung. Anything it does not recognise stops
+   the ladder for the day with one `SMM_DAILY_ALERT crimbo.pickaxe` line.
+   A post-holiday sale coupon is bought (between `smmDaily pickaxe BEGIN/END`
+   markers) and used when Black Day is not active, it costs under 50,000 and under
+   F / 10, and the price expected with it passes the buy test; if the 'Villa' price
+   then did not fall by 10,000,000, no more coupons that day. One pickaxe is bought
+   by `shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761` (never
+   KoLmafia's `buy`) while the price shown <= 0.87 x the lowest of the mall price,
+   the day average and the last realised sale, with the rung looked up as many
+   steps higher as there are unsold pickaxes from earlier days, while today's outlay
+   plus unsold stock at cost plus the price stays within `crimboPickaxeFloat`, and
+   while Meat stays above the larger of `smm.daily.meatReserve` and
+   `smm.spend.meatReserve`. After each purchase the ladder
+   stops for the day, with an alert, unless Meat fell by exactly the price shown,
+   one pickaxe arrived and the next F is the last + 100,000.
+5. Lists what it bought at the ask.
+
+`report` reads the same pages and logs the same decisions (with the coupons it
+would use) but sends no purchase request, buys or uses no coupon, lists and
+reprices nothing and writes no ledger; `smmdaily decisions` prints its last line.
+The plan asks for one report-only night before `act` (5.4).
+
+**Its own ledger.** KoLmafia logs an Uncle P purchase at the price it expected,
+with a wrong quantity (17 Dec: eight pickaxes that cost 9,720,000 were logged as
+23,400,000). Purchases at Uncle P's and the ladder's coupons are therefore left
+out of operating spend (`smmDBookPurchaseLog`), the cost of pickaxes bought today
+and still held or listed is added back to the day's net (`smmSpendNet`), and the
+cost of an earlier day's pickaxe sold today is taken off it (only the margin is
+income). The day's buying budget is the same with or without the ladder, the
+close's shared-cap test ignores it, and it sets no financial hold
+(`smmDailyCrimboPickaxeTest` replays the eight Dec 17 lines).
+
+**P&L.** The close prints the ladder's buys, coupons, the sales seen at the day's
+ladder runs with their realised margin, and the position against the float.
+

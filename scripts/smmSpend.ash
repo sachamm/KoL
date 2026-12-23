@@ -16,6 +16,7 @@ import <smmDailyReceipts.ash>
 import <smmNpcResale.ash>
 import <smmPortfolio.ash>
 import <smmPurchaseLog.ash>
+import <smmPickaxeLedger.ash>
 
 
 string kSmmSpendStartKey = "_smm.spend.startMeat";   // cleared at rollover
@@ -119,10 +120,14 @@ int smmSpendSpent() { return get_property(kSmmSpendSpentKey).to_int(); }
 int smmSpendLoggedSpentFrom(int spent, int adjustment) { return max(0, spent + adjustment); }
 int smmSpendLoggedSpent() { return smmSpendLoggedSpentFrom(smmSpendSpent(), get_property(kSmmSpendLogAdjustmentKey).to_int()); }
 
-// Meat netted today by everything except this script's own purchases.
+// Meat netted today by everything except this script's own purchases. A
+// Crimbonium pickaxe bought at Uncle P's to sell again is stock, not spending
+// (plan v5 3.1, #473): smmSpendPickaxeAdjust() below puts the net right.
+int smmSpendPickaxeAdjust();
+int smmSpendNetFrom(int liquid, int spent, int start, int pickaxeAdjust) { return liquid + spent - start + pickaxeAdjust; }
 int smmSpendNet() {
 	if (!smmSpendStarted()) return 0;
-	return smmSpendLiquidMeat() + smmSpendSpent() - get_property(kSmmSpendStartKey).to_int();
+	return smmSpendNetFrom(smmSpendLiquidMeat(), smmSpendSpent(), get_property(kSmmSpendStartKey).to_int(), smmSpendPickaxeAdjust());
 }
 
 // Meat that every other non-garbo purchase of the day cost: the old daily code,
@@ -195,6 +200,24 @@ boolean smmSpendSetReadOnly(boolean on) {
  smmSpendReadOnly = on;
  return prev;
 }
+// The pickaxe ladder's part of the day's net (smmPickaxeLedger.ash): plus the
+// cost of pickaxes bought at Uncle P's today and still held or listed, less
+// the cost of earlier days' pickaxes sold today. The session log is not read
+// here: whoever reads it for the purchase booking hands it over, so a purchase
+// made by hand counts from the next booking on (until then the net is lower,
+// which is the safe side).
+int [int] smmSpendPickaxeLogCosts;
+void smmSpendPickaxeSeeLog(string log) { smmSpendPickaxeLogCosts = smmPXLogCosts(log); }
+int smmSpendPickaxeAdjust() {
+ if (smmSpendOperatingTestMode) return 0;
+ string lots = get_property(kSmmPXLotsKey);
+ int carriedSold = max(0, get_property(kSmmPXCarriedSoldKey).to_int());
+ if (lots == "" && count(smmSpendPickaxeLogCosts) == 0) return -carriedSold;
+ item pickaxe = "Crimbonium pickaxe".to_item();
+ if (pickaxe == $item[none] || pickaxe.name != "Crimbonium pickaxe") return -carriedSold;
+ return smmPXNetAdjustFrom(lots, get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts, shop_amount(pickaxe), item_amount(pickaxe),
+  get_property(kSmmPXHeldKey).to_int(), smmGameDate().to_int(), carriedSold);
+}
 void smmSpendRefreshOperating() {
  // Purchases change Meat, so unchanged Meat (and an unchanged day start)
  // means no new purchase lines to book. Store sales not yet withdrawn change
@@ -213,6 +236,7 @@ void smmSpendRefreshOperating() {
  } else logs = smmSpendSessionLogs();
  if (count(logs) == 0) return;
  smmSpendOperatingVerified = true;
+ smmSpendPickaxeSeeLog(logs[0]);
  SmmDPurchaseBooking booked = smmDBookPurchaseLog(
   logs[0],
   smmSpendLoggedSpentFrom(smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(), smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int()),
@@ -255,6 +279,7 @@ int smmSpendBudget() {
    if (smmSpendOperatingTestHasLog) logs[0] = smmSpendOperatingTestLog;
   } else logs = smmSpendSessionLogs();
   if (count(logs) == 0) return 0;
+  smmSpendPickaxeSeeLog(logs[0]);
   SmmDPurchaseBooking booked = smmDBookPurchaseLog(
    logs[0],
    smmSpendLoggedSpentFrom(smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(), smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int()),
@@ -1049,8 +1074,8 @@ int [int] smmSpendPortfolioOrder(int [int] rotated, float [int] stake, int ranke
 }
 
 // Canonical Crimbo 2026 item list owned exclusively by crimbo.store for surplus
-// listing (daily sales caps, shop-stock limits, gem reserves, pickaxe 2M floor,
-// and hand-sold exclusions). Shared with smmDailyCrimbo.ash (#370).
+// listing (daily sales caps, shop-stock limits, gem reserves and hand-sold
+// exclusions). Shared with smmDailyCrimbo.ash (#370).
 string [int] smmSpendCrimboItemNames() {
 	string [int] names;
 	foreach i, name in split_string("Crimbonium pickaxe,Hell diamond,Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,"
