@@ -451,3 +451,10 @@ test('a file with nothing the tool reads is missing evidence, not a measured zer
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test('a file named like an Object.prototype key is a file, and a null option is refused', () => {
+	const parsed = parseCliArgs(['toString', 'constructor']);
+	assert.deepEqual(parsed.files, ['toString', 'constructor']);
+	const { validateOptions } = require('../tools/measure-completion-cost.cjs');
+	assert.throws(() => validateOptions({ spendFraction: null }), /--spend-fraction/);
+});

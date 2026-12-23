@@ -380,7 +380,7 @@ function computeOpportunityCost({
 function validateOptions(options = {}) {
 	const check = (key, flag, ok, rule) => {
 		const value = options[key];
-		if (value === undefined || value === null) return;
+		if (value === undefined) return;
 		if (typeof value !== 'number' || !Number.isFinite(value) || !ok(value)) {
 			throw new Error(`${flag} must be ${rule} (got ${String(value)})`);
 		}
@@ -608,7 +608,7 @@ function parseCliArgs(argv) {
 		const arg = argv[i];
 		if (arg === '--json') options.json = true;
 		else if (arg === '-h' || arg === '--help') options.help = true;
-		else if (NUMERIC_FLAGS[arg] !== undefined || arg === '--date') {
+		else if (Object.hasOwn(NUMERIC_FLAGS, arg) || arg === '--date') {
 			if (i + 1 >= argv.length) throw new Error(`${arg} requires a value`);
 			const raw = argv[++i];
 			if (arg === '--date') options.date = raw;
