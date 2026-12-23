@@ -426,7 +426,7 @@ void smmIRGeneratePhotoBuff() {
     if (command=="") return;
     SmmIRWork work; work.kind="more.photo.buff"; work.parameters=command; work.counter="_photoBoothEffects";
     work.why="Free Photo Booth effect for the current context: "+smmIRPhotoEffect(command)+". Explicit +/-combat moods choose a matching rate buff; otherwise missing MP chooses regeneration. No sale or Meat-income value is claimed, and active/opposing effects are not overwritten.";
-    work.expect="Exactly 50 more turns of "+smmIRPhotoEffect(command)+", one native effect charge, and unchanged turns, adventures, Meat and MP.";
+    work.expect="At least 50 more turns of "+smmIRPhotoEffect(command)+", one native effect charge, and unchanged turns, adventures and Meat.";
     smmIRAdd("2024-10.photo.effect","Photo Booth: "+smmIRPhotoEffect(command),work,0,0,"photo.effects",1);
     smmIRUtility("2024-10.photo.effect");
 }
@@ -504,6 +504,14 @@ void smmIRMoreGenerate() {
     smmIRGenerateZirconia(); smmIRGenerateDuffel(); smmIRGenerateTaker(); smmIRGenerateEmbers(); smmIRGenerateKiwi(); smmIRGenerateLeaves(); smmIRGeneratePhotoBooth(); smmIRGenerateCatalogue(); smmIRGenerateShopGear();
 }
 
+// A claim is one native charge and a fresh 50-turn grant. KoLmafia's own turn
+// count can trail the game's: an effect it had counted off may still hold a
+// turn, so the total read back after the claim can exceed 50. MP is no cost of
+// the claim and is not part of the receipt.
+boolean smmIRPhotoBuffConfirmed(int duration_before, int duration_after, int used_before, int used_after) {
+    return duration_after>=duration_before+50 && used_after==used_before+1;
+}
+
 boolean smmIRMoreDispatch(SmmIRWork work) {
     if (work.kind=="more.photo.buff") {
         effect buff=smmIRPhotoEffect(work.parameters);
@@ -511,15 +519,15 @@ boolean smmIRMoreDispatch(SmmIRWork work) {
             || current_round()>0 || handling_choice() || !smmIRHasPhotoBooth() || work.parameters!=smmIRPhotoWanted()
             || smmRPSpendable("photo.effects",smmIROwner,smmIRPools(),smmRPReservations())<1) return false;
         int duration=have_effect(buff); int used=get_property(work.counter).to_int();
-        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat(); int mp=my_mp();
+        int turns=total_turns_played(); int adventures=my_adventures(); int meat=my_meat();
         boolean claimed;
         try { claimed=cli_execute("photobooth effect "+work.parameters); }
         finally {
             if (handling_choice() && last_choice()==1534) run_choice(6);
             if (handling_choice() && last_choice()==1533) run_choice(6);
         }
-        return claimed && have_effect(buff)==duration+50 && get_property(work.counter).to_int()==used+1
-            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && my_mp()==mp && !handling_choice() && current_round()==0;
+        return claimed && smmIRPhotoBuffConfirmed(duration,have_effect(buff),used,get_property(work.counter).to_int())
+            && total_turns_played()==turns && my_adventures()==adventures && my_meat()==meat && !handling_choice() && current_round()==0;
     }
     if (work.kind=="more.leaves.fight") {
         if (!smmIRLeafFightReady(work)) return false;

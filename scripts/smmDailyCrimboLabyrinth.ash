@@ -1,9 +1,11 @@
 // smmDaily in the Endless Hell Labyrinth (Crimbo 2026): the council plan's
 // P1 and P2 (docs/daily-script.md, "Crimbo 2026").
 //
-// The labyrinth is a JavaScript map (crimbo26.php). Its map pages are
-// compressed and nobody has saved one, so the rooms come from coordinates
-// Sacha sets after looking at the map:
+// The labyrinth is a JavaScript map (crimbo26.php). smmCrimboMap.js reads it
+// (piles, veins, the Giant Vein and rooms, with the ones this character has
+// used marked spent). When that live map is valid today it alone decides the
+// targets (smmDCLExecutableVeins / smmDCLExecutableRooms, #370). Only without
+// one are the coordinates Sacha sets by hand used, as a fallback:
 //   smm.daily.crimboRooms = X,Y|The Quiet Sacrifice Museum|physical;X,Y|...
 //   smm.daily.crimboVeins = X,Y;X,Y
 // A fight is crimbo26.php?action=adventure&pos=X,Y; a gem vein is
@@ -19,12 +21,15 @@
 // fights; physical rooms did no damage, hot rooms ~3,200 HP a fight (biggest
 // hit 1,568). Rooms are a bet on the pickaxe, so:
 //
-// - ask.crimbo asks at the start (default yes) whether to spend up to
-//   smm.daily.crimboTurns (50) turns here today; garbo leaves them (garbo -N)
-//   and crimbo.labyrinth, right after garbo, spends them: veins first, then
-//   rooms by modelled value. A stop, or turns not spent, fall to garbo.final.
+// - ask.crimbo asks at the start (default yes) whether to spend labyrinth
+//   turns today; garbo leaves them (garbo -N) and crimbo.labyrinth, right
+//   after garbo, spends them: gem piles and the Giant Vein first, then veins,
+//   then rooms by modelled value. Veins and rooms take at most
+//   smm.daily.crimboTurns (50) a day, a cap lifted on a Crimbo-first day
+//   (smm.daily.crimboFirst). A stop, or turns not spent, fall to garbo.final.
 // - Room value per fight = rate x item value + gems from T/Q/U monsters +
-//   pickaxe term (pooled: (finds + 1) / (fights + 425) x 2.6M) - heal cost.
+//   pickaxe term (pooled: (finds + 1) / (fights + kSmmDCLPickaxePriorFights,
+//   2000) x 2.6M) - heal cost.
 //   Under smm.daily.crimboStopValue (5,175) the day's labyrinth turns stop.
 // - Only physical and hot rooms; hot ones only with max HP >= crimboHotMaxHp
 //   and full HP. Healing never rests (smmSpendRestoreOwnedHP); free rests are
