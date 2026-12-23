@@ -95,6 +95,72 @@ void main() {
 		&& nepRecordChoiceWrite("1324=1|1325=5", 1324, "1", "5") == "1324=1|1325=5",
 		"malformed or truncated backups are refused without mutating preferences");
 	check(count(nepSaveChoices()) == 5, "all five party choices are readable");
+	// #454: the snack and booze items are bought only when the hand-in is the
+	// next encounter, and a short buy fights instead of aborting.
+	check(nepNoncombatDue("0"), "a counter at 0 means the noncombat is next");
+	check(!nepNoncombatDue("4") && !nepNoncombatDue("7"), "2026-12-08 booze day: 4 encounters to the next noncombat at 10 used, so no hand-in is due");
+	check(!nepNoncombatDue("") && !nepNoncombatDue("soon"), "an unreadable counter is not due");
+	check(!nepHandInNow(7, 10, true), "the noncombat at the eighth encounter: fight, and buy nothing");
+	check(!nepHandInNow(9, 10, false), "last free encounter but a fight is next: buy nothing");
+	check(nepHandInNow(9, 10, true), "the noncombat on the last free encounter: hand in");
+	check(nepHandInReady(true, 10, 10) && nepHandInReady(true, 10, 14), "all the items held: hand in");
+	check(!nepHandInReady(true, 10, 9) && !nepHandInReady(true, 20, 10), "a refused or short buy fights instead of handing in");
+	check(!nepHandInReady(true, 0, 0), "an unread item fights instead of handing in");
+	check(!nepHandInReady(false, 10, 10), "items already held are not handed in early");
+	// #455: item-gated options need their item, and every party choice has an exit.
+	check(nepItemOptionOffered(1) && !nepItemOptionOffered(0), "the dress and the gas can options are set only with the item held");
+	check(nepChoiceExitOption(1325, offered) == 1 && nepChoiceExitOption(1326, offered) == 1
+		&& nepChoiceExitOption(1327, offered) == 1 && nepChoiceExitOption(1328, offered) == 1,
+		"each room is left by the lowest offered option");
+	boolean [int] bedroom = {2: true, 4: true, 5: true};
+	check(nepChoiceExitOption(1325, bedroom) == 2, "the bedroom without option 1 is left by option 2");
+	boolean [int] pause = {1: true, 2: true, 3: true, 4: true, 5: true};
+	check(nepChoiceExitOption(1324, pause) == 1, "the room choice is left through a room");
+	boolean [int] fightOnly = {5: true};
+	check(nepChoiceExitOption(1324, fightOnly) == -1, "the room choice is never left by starting a fight");
+	check(nepChoiceExitOption(1325, fightOnly) == 5, "option 5 of a room is not a fight");
+	check(nepChoiceExitOption(1322, pause) == -1 && nepChoiceExitOption(1323, pause) == -1 && nepChoiceExitOption(1329, pause) == -1,
+		"the quest offer, All Done and other choices are not party exits");
+	check(nepChoiceExitOption(1326, none) == -1, "no offered option leaves nothing to pick");
+	// #455: megawoots pacing. The football goes on until a football fight has been measured.
+	check(!nepWootsHold(10, 0, 10, 0), "a fresh quest wears the football to measure it");
+	check(nepWootsHold(22, 1, 10, 12), "22 megawoots, 9 fights left at 12: 8 football fights still reach 100, hold the football");
+	check(!nepWootsHold(22, 3, 10, 12), "22 megawoots, 7 fights left at 12: 6 football fights fall short, football on");
+	check(nepWootsHold(94, 7, 10, 12), "2026-12-19 case: 94 megawoots with 3 fights left, hold the football");
+	check(!nepWootsHold(94, 9, 10, 12), "last free fight: football on");
+	check(!nepWootsHold(100, 5, 10, 12), "the party is at 100: nothing to hold");
+	// football first, then held: 12 a fight with the football and 0 without ends on fight 10
+	int w = 10;
+	int rate = 0;
+	int reached = 0;
+	for fight from 1 to 10 {
+		boolean hold = nepWootsHold(w, fight - 1, 10, rate);
+		if (!hold) { w += 12; rate = 12; }
+		if (w >= 100 && reached == 0) reached = fight;
+	}
+	check(reached == 10, "paced at 12 megawoots a football fight, the party reaches 100 on the tenth free fight, not the eighth (got " + reached + ")");
+	check(!nepWootsWantsBoost(94, 7, 10, 12), "2026-12-19 case: the kit is not sent for with the fights already enough");
+	check(!nepWootsWantsBoost(10, 0, 10, 0), "no kit before a football fight has been measured");
+	check(nepWootsWantsBoost(70, 7, 10, 8), "30 short with 3 fights left at 8: the kit plus two fights closes it");
+	check(!nepWootsWantsBoost(40, 7, 10, 8), "60 short with 3 fights left at 8: the kit would be spent on a quest that cannot finish");
+	check(!nepWootsWantsBoost(100, 7, 10, 8) && !nepWootsWantsBoost(70, 10, 10, 8), "no kit at 100 or after the free fights");
+	check(nepWootsFootballGain(true, false, 22, 34) == 12, "a football fight's megawoots are its rate");
+	check(nepWootsFootballGain(false, false, 22, 28) == 0, "a fight without the football does not set the rate");
+	check(nepWootsFootballGain(true, true, 22, 54) == 0, "the kit's 20 is not a fight's rate");
+	check(nepWootsFootballGain(true, false, 100, 0) == 0, "the count cleared by All Done is not a rate");
+	check(nepWootsMayDispatch(true, "step1", 40, 9, 10, 12), "a free fight is left: dispatch");
+	check(!nepWootsMayDispatch(true, "step1", 40, 10, 10, 12), "free fights gone and 60 megawoots short: no paid fight");
+	check(!nepWootsMayDispatch(true, "step1", 94, 10, 10, 0), "free fights gone and no measured rate: no paid fight");
+	check(nepWootsMayDispatch(true, "step1", 94, 10, 10, 12), "one paid fight finishes the quest: dispatch it");
+	check(nepWootsMayDispatch(true, "step2", 100, 10, 10, 12), "the party is at 100: the All Done visit still runs");
+	check(nepWootsMayDispatch(false, "step1", 40, 10, 10, 12), "hard mode and other quests keep their own rules");
+	// #455: a declined quest is never asked for again.
+	check(nepMayAskForQuest("", "unstarted", 0), "a fresh day asks for the quest");
+	check(nepMayAskForQuest("", "unstarted", 1), "a wandering monster on the first visit: ask once more");
+	check(!nepMayAskForQuest("", "unstarted", 2), "two visits without an offer: stop asking");
+	check(!nepMayAskForQuest("", "", 0), "a declined quest (KoLmafia stores \"\") spends no encounter asking");
+	check(!nepMayAskForQuest("", "finished", 0), "a finished quest is not asked for");
+	check(!nepMayAskForQuest("woots", "step1", 0), "a quest in hand is not asked for");
 	if (failures == 0) print("PASS smmNepTest: " + checks + " checks");
 	else print("FAILED smmNepTest: " + failures + " of " + checks);
 }

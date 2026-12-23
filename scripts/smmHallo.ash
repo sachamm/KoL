@@ -124,6 +124,13 @@ void verifyArguments(string arguments) {
 }
 
 
+// The Backup outfit is restored only when this run saved it, and never from
+// inside a fight, where equipment cannot be changed (#458).
+boolean smmHalloRestoresBackup(boolean backupSaved, boolean inFight) {
+	return backupSaved && !inFight;
+}
+
+
 void main(string arguments) {
 	print("smmHallo args: " + arguments, "green");
 	string normalizedArgs = arguments.to_lower_case();
@@ -153,6 +160,8 @@ void main(string arguments) {
 	string advstring;
 	boolean outfitted = false;
 	boolean blocked = false;
+	boolean backupSaved = false;
+	familiar backupFamiliar = my_familiar();
 	int[string] totalcandies;
 	boolean[string] is_candy;
 
@@ -165,10 +174,25 @@ void main(string arguments) {
 		visit_url("choice.php?whichchoice=804&pwd=" + my_hash() + "&option=2");
 	}
 
+	// Puts back the gear and the familiar from before the trick-or-treating.
+	// The flag was only ever set by the "trick"/"treat"/"newblock" outfits,
+	// which are commented out below, so the Backup outfit was saved and never
+	// worn again (#458).
+	void restore_backup() {
+		if (!backupSaved) return;
+		if (!smmHalloRestoresBackup(backupSaved, current_round() > 0)) {
+			print("smmHallo: in a fight, so the Backup outfit was not put back on; run \"outfit Backup\" after it", "orange");
+			return;
+		}
+		backupSaved = false;
+		if (my_familiar() != backupFamiliar)
+			use_familiar(backupFamiliar);
+		outfit("Backup");
+	}
+
 	void stahp(string msg) {
 		trick_exit();
-		if (outfitted || blocked)
-			outfit("Backup");
+		restore_backup();
 		if (msg != "")
 			abort(msg);
 	}
@@ -245,7 +269,8 @@ void main(string arguments) {
 	if (numblocks > maxblox)
 		numblocks = maxblox;
 
-	cli_execute("outfit save Backup");
+	backupFamiliar = my_familiar();
+	backupSaved = cli_execute("outfit save Backup");
 
 // 	if (count(outfit_pieces("trick")) > 0 && count(outfit_pieces("treat")) > 0) {
 // 		if (outfit("trick") && outfit("treat"))

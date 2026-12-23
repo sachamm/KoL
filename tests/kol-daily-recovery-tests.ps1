@@ -184,6 +184,41 @@ try {
  Assert-Recovery ((Get-KolDailyWatchdogVerdict $read $now 'Tquilla') -eq '') 'The watchdog reads a complete day from the files'
 } finally { Remove-Item -Recurse -Force $statusDir -ErrorAction SilentlyContinue }
 
+# --- catch-up and an operator halt (#414) --------------------------------------------------
+# Sacha's times: the 21:00 run is 05:00 UTC, the 09:00 catch-up 17:00 UTC of the same game day.
+$cuNow = Utc '2026-12-22T17:00:00Z'
+$mixedKinds = Get-KolDailyStatusHaltKinds @("a`nSMM_DAILY_HALT_TASK_ABORT`nb", "> SMM_DAILY_HALT_HALT`nSMM_DAILY_HALT_TASK_ABORT")
+Assert-Recovery ($mixedKinds.Count -eq 2 -and $mixedKinds[0] -ceq 'TASK_ABORT' -and $mixedKinds[1] -ceq 'HALT') 'The status records every attempt''s halt kinds, in order, each once'
+Assert-Recovery ((Get-KolDailyStatusHaltKinds @()).Count -eq 0 -and (Get-KolDailyStatusHaltKinds @('', 'nothing')).Count -eq 0) 'No halt printed, no halt kinds'
+# A halted status does not stop the catch-up before login (Codex P2 on #480): a manual
+# `smmdaily run` in the GUI writes no runner status, so only the session can say whether
+# the halt still holds. The pre-login check is the complete-day check alone.
+$haltedStatus = [pscustomobject]@{ username = 'Tquilla'; started = '2026-12-22T05:00:00.0000000Z'; gameDate = '20261222'; mode = 'Run'; loggedIn = $true; result = 'error'; dayResult = 'INCOMPLETE'; haltKinds = @('HALT'); finished = 'x' }
+Assert-Recovery ((Get-KolDailyWatchdogVerdict @($haltedStatus) $cuNow 'Tquilla') -match 'no run since rollover reported a complete day') 'A day an operator halt stopped is not complete: the catch-up logs in and asks the session'
+Assert-Recovery ($null -eq (Get-Command Get-KolDailyOperatorHaltHold -ErrorAction SilentlyContinue) -and $null -eq (Get-Command Get-KolDailyCatchUpSkipReason -ErrorAction SilentlyContinue)) 'No status-file hold exists that a manual resume could not release'
+# What the runner writes survives the status file, in either PowerShell.
+$haltDir = Join-Path $PSScriptRoot ('.runtime\recovery\halt-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $haltDir | Out-Null
+try {
+ foreach ($written in @(@('HALT'), @('TASK_ABORT', 'HALT'), @())) {
+  $record = [ordered]@{ started = '2026-12-22T05:00:00.0000000Z'; mode = 'Run'; result = 'error'; loggedIn = $true; username = 'Tquilla'; gameDate = '20261222'; dayResult = 'INCOMPLETE'; haltKinds = (Get-KolDailyStatusHaltKinds @(($written | ForEach-Object { "SMM_DAILY_HALT_$_" }) -join "`n")) }
+  Write-KolDailyJson (Join-Path $haltDir 'daily-20261221-210000-0123abcd.json') $record
+  $readBack = Read-KolDailyStatuses $haltDir
+  Assert-Recovery ($readBack.Count -eq 1 -and (@($readBack[0].haltKinds) -join ',') -ceq ($written -join ',')) "haltKinds [$($written -join ',')] survive the status file"
+
+ }
+} finally { Remove-Item -Recurse -Force $haltDir -ErrorAction SilentlyContinue }
+# In the session: a catch-up neither clears a HALT nor starts smmdaily while it is set.
+$cuReset = New-KolDailyCatchUpResetCommand
+$cuRun = New-KolDailyCatchUpRunCommand
+Assert-Recovery ($cuReset.StartsWith('ash if (get_property("_smm.daily.haltKind") == "HALT") print("DAILY-RUNNER: catch-up held by an operator halt (smm.daily.halt)"); else { ') -and $cuReset.EndsWith(' }')) 'A catch-up reports a HALT left in the session and clears nothing'
+foreach ($cleared in '_smm.daily.resumeNeeded', '_smm.daily.haltKind', '_smm.daily.lastResult') {
+ Assert-Recovery ($cuReset.IndexOf('set_property("' + $cleared + '", "");') -gt $cuReset.IndexOf('else {')) "Without a HALT the catch-up clears $cleared as every run does"
+}
+Assert-Recovery ($cuRun -ceq 'try; ash if (get_property("_smm.daily.haltKind") != "HALT" && !cli_execute("smmdaily run")) abort("smmdaily run failed");') 'A catch-up starts smmdaily only without a HALT; a failed run still aborts into the else branch'
+Assert-Recovery (Test-KolDailyCatchUpHeld "x`n> DAILY-RUNNER: catch-up held by an operator halt (smm.daily.halt)`r`ny") 'The held line is recognised in the output'
+Assert-Recovery (-not (Test-KolDailyCatchUpHeld ('> ' + $cuReset)) -and -not (Test-KolDailyCatchUpHeld 'DAILY-RUNNER: logged in as Tquilla') -and -not (Test-KolDailyCatchUpHeld '')) 'An echoed command or any other line is not the held line'
+
 # --- the watchdog's verdict and push (#402) ------------------------------------------------
 $evil = [pscustomobject]@{ username = 'Tquilla'; started = (Utc '2026-12-21T10:00:00Z').ToString('o'); result = "error`nhttps://evil.example/?Tquilla"; dayResult = 'INCOMPLETE<script>' }
 $v = Get-KolDailyWatchdogVerdict @($evil) (Utc '2026-12-21T22:00:00Z') 'Tquilla'
@@ -274,6 +309,10 @@ function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMin
   Write-Log "KoLmafia CLI ($name) silent for 20 minutes; stopping it." $timeoutLevel
   return [pscustomobject]@{ ExitCode = $null; TimedOut = $true; Why = 'silent for 20 minutes'; Out = ''; Err = (Join-Path $fxDir 'none.err'); Text = ($loginLine, $startLine, 'smmDaily: garbo ...') -join "`n" }
  }
+ if ($outcome -eq 'halt') {
+  # smm.daily.halt = garbo: smmdaily stops after the task, the command file runs to its end.
+  return [pscustomobject]@{ ExitCode = 0; TimedOut = $false; Why = ''; Out = ''; Err = (Join-Path $fxDir 'none.err'); Text = ($loginLine, $startLine, 'SMM_DAILY_HALT_HALT', 'smmDaily: stopped after garbo (smm.daily.halt).', 'SMM_DAILY_RESULT INCOMPLETE: unfinished end-of-day task goodnight', $endLine, 'DAILY-RUNNER: finished; adventures 150') -join "`n" }
+ }
  if ($outcome -eq 'complete') {
   return [pscustomobject]@{ ExitCode = 0; TimedOut = $false; Why = ''; Out = ''; Err = (Join-Path $fxDir 'none.err'); Text = ($loginLine, $startLine, 'SMM_DAILY_RESULT COMPLETE', $endLine, 'DAILY-RUNNER: finished; adventures 0') -join "`n" }
  }
@@ -316,6 +355,48 @@ try {
  $script:stopThrows = $false
  Assert-Recovery (@($run.All).Count -eq 1 -and ($script:launches -join ',') -eq 'run/WARN') 'A failed Stop-Mafia prevents launching a second KoLmafia'
  Assert-Recovery ($status.errors.Count -eq (1 + @($run.Final.Findings).Count)) "Failed Stop-Mafia does not duplicate the first attempt's findings (got $($status.errors.Count), expected $(1 + @($run.Final.Findings).Count))"
+
+ # Two invocations (#414). First, the evening run that smm.daily.halt stops: one attempt,
+ # no relaunch, and the halt kind goes into its dated status the way the runner writes it.
+ $script:status = New-FixtureStatus; $status = $script:status; $script:logged = @(); $script:launches = @(); $script:stops = 0; $script:stopThrows = $false
+ $script:outcomes = @{ run = 'halt' }
+ $run = @(Invoke-DailyRun) | Select-Object -Last 1
+ Assert-Recovery (@($run.All).Count -eq 1 -and ($script:launches -join ',') -eq 'run/WARN' -and -not $status.relaunch) 'A run an operator halt stopped is one attempt, never relaunched'
+ $haltKinds = Get-KolDailyStatusHaltKinds @(@($run.All) | ForEach-Object { [string]$_.R.Text })
+ Assert-Recovery ($haltKinds.Count -eq 1 -and $haltKinds[0] -ceq 'HALT' -and (Get-KolDailyDayResult $run.Final.R.Text) -ceq 'INCOMPLETE') 'The halted run records HALT and an incomplete day'
+ # Then the real runner with -CatchUp, in its own process, on a root that holds only a
+ # complete day's status: it exits 0 before any lease, status file or login. A halted day
+ # goes on to login, where the session holds it (New-KolDailyCatchUpResetCommand).
+ $cuRoot = Join-Path $PSScriptRoot ('.runtime\recovery\catchup-' + [guid]::NewGuid().ToString('N'))
+ $cuLogs = Join-Path $cuRoot 'mafia\runlogs\daily'
+ $null = New-Item -ItemType Directory -Force $cuLogs
+ $cuChild = $null
+ try {
+  $cuUtc = [datetime]::UtcNow
+  # Never before the last rollover, or a run in its first minute would count for yesterday (pre-review P3).
+  $cuStarted = (Get-KolDailyLastRolloverUtc $cuUtc).AddSeconds(1); if ($cuUtc.AddMinutes(-1) -gt $cuStarted) { $cuStarted = $cuUtc.AddMinutes(-1) }
+  $cuStatus = [ordered]@{ started = $cuStarted.ToString('o'); finished = $cuUtc.ToString('o'); mode = 'Run'; result = 'error'; loggedIn = $true; username = 'Tquilla'
+   gameDate = (Get-KolDailyLastRolloverUtc $cuUtc).ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture); dayResult = (Get-KolDailyDayResult $run.Final.R.Text); haltKinds = $haltKinds }
+  $cuStatusFile = Join-Path $cuLogs 'daily-20261221-210000-0123abcd.json'
+  $shellExe = (Get-Process -Id $PID).Path
+  $cuArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1') + '"'), '-CatchUp', '-SkipJarUpdate', '-SkipGitUpdate',
+   '-MafiaRoot', ('"' + (Join-Path $cuRoot 'mafia') + '"'), '-BackupRoot', ('"' + (Join-Path $cuRoot 'backups') + '"'), '-AccountLockRoot', ('"' + (Join-Path $cuRoot 'account-locks') + '"'), '-Username', 'Tquilla')
+  foreach ($case in @(@{ Name = 'complete'; Kinds = @(); Day = 'COMPLETE'; Expect = 'KoL daily catch-up: a run since the last rollover completed the day; nothing to do\.' })) {
+   $cuStatus.haltKinds = $case.Kinds; $cuStatus.dayResult = $case.Day
+   Write-KolDailyJson $cuStatusFile $cuStatus
+   $cuOut = Join-Path $cuRoot ($case.Name + '.out.txt')
+   $cuChild = Microsoft.PowerShell.Management\Start-Process -FilePath $shellExe -PassThru -WindowStyle Hidden -ArgumentList $cuArgs -RedirectStandardOutput $cuOut -RedirectStandardError (Join-Path $cuRoot ($case.Name + '.err.txt'))
+   $null = $cuChild.Handle
+   Assert-Recovery ($cuChild.WaitForExit(120000) -and $cuChild.ExitCode -eq 0) "The catch-up after a $($case.Name) day exits 0 ($(if ($cuChild.HasExited) { $cuChild.ExitCode } else { 'still running' }))"
+   $said = [string](Get-Content -LiteralPath $cuOut -Raw)
+   Assert-Recovery ($said -match $case.Expect) "The catch-up after a $($case.Name) day says why it does nothing ($said)"
+   $left = @(Get-ChildItem -LiteralPath $cuRoot -Recurse -File | Where-Object { $_.FullName -notlike '*.out.txt' -and $_.FullName -notlike '*.err.txt' } | ForEach-Object { $_.Name })
+   Assert-Recovery ($left.Count -eq 1 -and $left[0] -eq 'daily-20261221-210000-0123abcd.json' -and -not (Test-Path (Join-Path $cuRoot 'account-locks'))) "The catch-up after a $($case.Name) day takes no lease and writes no status or log ($($left -join ', '))"
+  }
+ } finally {
+  if ($cuChild -and -not $cuChild.HasExited) { Microsoft.PowerShell.Management\Stop-Process -Id $cuChild.Id -Force -ErrorAction SilentlyContinue }
+  Remove-Item -Recurse -Force $cuRoot -ErrorAction SilentlyContinue
+ }
 } finally { Remove-Item -Recurse -Force $fxDir -ErrorAction SilentlyContinue }
 
 # --- the runner's wiring (structure only) -------------------------------------------------
@@ -333,6 +414,9 @@ Assert-Recovery ((& $at 'try { Stop-Mafia } catch') -gt (& $at 'if ($decision.Re
 Assert-Recovery ($runner.Contains('$status.relaunchHungAtLogin = $true') -and ([regex]::Matches($runner, "Invoke-DailyAttempt '")).Count -eq 2) 'One relaunch at most; one that does not get past login is reported and not retried'
 Assert-Recovery ($runner.Contains("if (`$status.result -eq 'error' -and -not `$NoLogin) {") -and (& $at 'Send-KolDailyAlert') -gt (& $at '$status.result = if ($status.errors.Count)') -and (& $at 'Send-KolDailyAlert') -lt (& $at "Write-Log `"Daily runner finished")) 'result=error alerts before the status is saved'
 Assert-Recovery ((& $at 'if ($CatchUp -and -not $NoLogin -and -not (Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir)') -gt 0 -and (& $at 'if ($CatchUp -and') -lt (& $at 'New-Item -ItemType Directory -Force $logDir') -and (& $at 'if ($CatchUp -and') -lt (& $at 'Enter-KolDailyOwnership $MafiaRoot')) 'The catch-up run exits before any lease, status file or login once the day is complete'
+Assert-Recovery ($runner.Contains("elseif (`$CatchUp) { New-KolDailyCatchUpRunCommand } else { 'try; smmdaily run' }") -and $runner.Contains('$resetLastStop = if ($CatchUp) { New-KolDailyCatchUpResetCommand } else {') -and $runner.Contains("`$(if (`$Mode -eq 'Run') { `$resetLastStop }),")) 'Only a catch-up keeps a HALT left in the session; every other run clears the last stop and runs (#414)'
+Assert-Recovery ((& $at '$status.haltKinds = Get-KolDailyStatusHaltKinds @($attempts | ForEach-Object { [string]$_.R.Text })') -gt (& $at '$attempts = @($run.All)') -and (& $at '$status.haltKinds = Get-KolDailyStatusHaltKinds') -lt (& $at '$status.mafiaExitCode = $r.ExitCode') -and $runner.Contains('haltKinds = @();') -and -not $runner.Contains('@(Get-KolDailyStatusHaltKinds')) 'Each status records its halt kinds, as one flat list, before anything else is read from the run (#414)'
+Assert-Recovery ($runner.Contains('if (Test-KolDailyCatchUpHeld $r.Text) { $findings +=') -and $runner.Contains("if ((Test-KolDailyCatchUpHeld `$r.Text) -and `$status.haltKinds -cnotcontains 'HALT') { `$status.haltKinds += 'HALT' }")) 'A catch-up held in the session is a finding and is recorded as an operator halt (#414)'
 $watchdog = Get-Content (Join-Path $PSScriptRoot '..\tools\Invoke-KolDailyWatchdog.ps1') -Raw
 Assert-Recovery ($watchdog.Contains("catch { `$verdict = 'the runner''s status files could not be read' }") -and $watchdog.IndexOf('catch { $verdict') -lt $watchdog.IndexOf('Send-KolDailyAlert')) 'An unreadable log folder is itself an alert (second pre-review P2)'
 Assert-Recovery ($runner.Contains('-FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text)') -and $runner.Contains('foreach ($a in $attempts) {')) 'The relaunch reads the financial hold; every attempt''s warnings and login choice are kept'

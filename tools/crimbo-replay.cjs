@@ -2,7 +2,8 @@
 'use strict';
 // Crimbo 2026 replay join (#393, plan 5.2/5.3, Acceptance 3/4), offline only.
 //   node tools/crimbo-replay.cjs join    --turns FILE [--map FILE] [--fields a,b] [--player ID] [--day YYYYMMDD] [--json]
-//   node tools/crimbo-replay.cjs optimum --turns FILE --prices FILE [--map FILE] [--fields a,b] [--floor N] [--museum N] [--day YYYYMMDD] [--json]
+//   node tools/crimbo-replay.cjs optimum --turns FILE --prices FILE --floor N [--map FILE] [--fields a,b] [--museum N] [--day YYYYMMDD] [--json]
+// A turns file with telemetry columns (22 Dec 2026 on) needs --fields need,yieldHalf,outcome.
 
 const fs = require('fs');
 
@@ -12,8 +13,8 @@ const GEM_ELEMENT = {
     'Hell emerald': 'stench', 'Hell hematite': 'spooky', 'Hell amethyst': 'sleaze',
 };
 const PILE_CAP = 102;
-const GIANT_VEIN_GEMS = 700;     // smmDCLGiantVeinGems
-const VEIN_GEMS_ASSUMED = 3.0;   // smmDailyCrimboLabyrinth.ash vein value today
+const GIANT_VEIN_GEMS = 620;     // smmDCLGiantVeinGems (plan v5 2.1: the mean of the takes on record)
+const VEIN_GEMS_ASSUMED = 4.0;   // kSmmDCSVeinGems: what the run values a vein at when the row names no yieldHalf
 const VEIN_GEMS_OBSERVED = 4.0;  // plan 2.4
 const DEAD_HAVE = 51;            // plan 2.1/2.3: a test counts only at >= 51 resistance
 const TURN_FIELDS = ['kind', 'pos', 'room', 'element', 'monster', 'items', 'meat', 'familiar', 'itemDrop',
@@ -42,9 +43,10 @@ function parseItems(text) {
 // smm-crimbo26-turns.txt: "epoch|turnsPlayed|pos" TAB the SmmDCLTurn fields
 // in order; fields appended later (lane B telemetry) are kept in `extra`, and
 // by name when extraNames (the CLI's --fields) names them.
-const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap']);
+const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap', 'visit']);
 const PILE_OUTCOMES = new Set(['collected', 'resistance_short', 'confirmed_spent', 'unsafe', 'unknown']);
-const TURN_KINDS = new Set(['fight', 'freekill', 'vein', 'pile', 'mound', 'tower', 'tub', 'sober', 'skip']);
+// 'dead' is the confirmed_dead marker smmDCLDeadTransition writes (key ending "|dead"): no visit, no turn.
+const TURN_KINDS = new Set(['fight', 'freekill', 'vein', 'pile', 'mound', 'tower', 'tub', 'sober', 'skip', 'dead']);
 function parseTurns(text, extraNames = []) {
     const seenNames = new Set();
     for (const name of extraNames) {
@@ -69,8 +71,11 @@ function parseTurns(text, extraNames = []) {
         TURN_FIELDS.forEach((name, i) => { row[name] = f[i + 1] === undefined ? '' : f[i + 1]; });
         row.extra = f.slice(TURN_FIELDS.length + 1);
         extraNames.forEach((name, i) => { if (row.extra[i] !== undefined) row[name] = row.extra[i]; });
-        if (row.outcome !== undefined && row.outcome !== '' && !PILE_OUTCOMES.has(row.outcome)) {
+        if (row.outcome !== undefined && row.outcome !== '' && !PILE_OUTCOMES.has(row.outcome) && !(row.kind === 'dead' && row.outcome === 'dead')) {
             throw new Error('invalid outcome ' + JSON.stringify(row.outcome) + ' at ' + key);
+        }
+        if (row.kind === 'dead' && row.outcome !== undefined && row.outcome !== '' && row.outcome !== 'dead') {
+            throw new Error('a dead marker carries outcome ' + JSON.stringify(row.outcome) + ' at ' + key);
         }
         if (extraNames.includes('outcome')) {
             row.extra.forEach((v, i) => {
@@ -80,13 +85,24 @@ function parseTurns(text, extraNames = []) {
             });
         }
         row.hasUnmappedTelemetry = row.outcome === undefined && row.extra.some(v => v.trim() !== '');
-        const keyPos = parts.slice(2).join('|');
+        // The key's position may carry a suffix: "|N" (N >= 2) for a second or
+        // later visit keyed in the same turn (smmDCLFreeKeyFrom: a shortfall and
+        // its boosted retry), "|dead" on a confirmed_dead marker.
+        let keyPos = parts.slice(2).join('|');
+        row.visit = 1;
+        const suffix = /^(.*)\|(dead|[2-9]|[1-9]\d+)$/.exec(keyPos);
+        if (suffix) {
+            if ((suffix[2] === 'dead') !== (row.kind === 'dead')) throw new Error('key suffix ' + JSON.stringify('|' + suffix[2]) + ' on a ' + row.kind + ' row at ' + key);
+            if (suffix[2] !== 'dead') row.visit = Number(suffix[2]);
+            keyPos = suffix[1];
+        }
         if (row.pos && row.pos !== keyPos) throw new Error('conflicting pos ' + JSON.stringify(row.pos) + ' vs key ' + JSON.stringify(keyPos));
         row.pos = keyPos;
-        if ((row.kind === 'pile' || row.kind === 'vein' || row.kind === 'skip') && !posXY(row.pos)) {
+        if ((row.kind === 'pile' || row.kind === 'vein' || row.kind === 'skip' || row.kind === 'dead') && !posXY(row.pos)) {
             throw new Error('invalid coordinates ' + JSON.stringify(row.pos) + ' at ' + key);
         }
-        row.itemMap = parseItems(row.items);
+        // a dead marker's items column is its reason in words, not items
+        row.itemMap = row.kind === 'dead' ? {} : parseItems(row.items);
         if ((row.kind === 'pile' || row.kind === 'vein') && gemsOf(row) <= 0) {
             throw new Error('incomplete collection row at ' + key);
         }
@@ -169,12 +185,20 @@ function parsePoiType(raw) {
     return '';
 }
 
+// A vein with nothing to mine is written as a skip with poiType vein and
+// outcome unknown (smmDCLMine): a vein skip, whatever the outcome column says
+// about piles. Only the row's own poiType counts; a pile outcome that is
+// definite (collected, resistance_short, confirmed_spent, unsafe) still conflicts.
+function failedVein(row) {
+    return row.kind === 'skip' && parsePoiType(row.poiType) === 'vein' && (!row.outcome || row.outcome === 'unknown');
+}
+
 function poiConflict(row, map) {
     const fromRow = parsePoiType(row.poiType);
     const mapRow = map && map.get(row.pos);
     const fromMap = mapRow ? parsePoiType(mapRow.poiKey) : '';
     if (fromRow && fromMap && fromRow !== fromMap) return true;
-    if ((row.kind === 'pile' || (row.kind === 'skip' && PILE_OUTCOMES.has(row.outcome))) && (fromRow === 'vein' || fromMap === 'vein')) return true;
+    if ((row.kind === 'pile' || (row.kind === 'skip' && PILE_OUTCOMES.has(row.outcome))) && !failedVein(row) && (fromRow === 'vein' || fromMap === 'vein')) return true;
     if (row.kind === 'vein' && (fromRow === 'pile' || fromRow === 'giant' || fromMap === 'pile' || fromMap === 'giant')) return true;
     return false;
 }
@@ -232,6 +256,26 @@ function distanceFor(row, map) {
     return distanceOf(row.pos) || (row.distance > 0 ? row.distance : 0);
 }
 
+// A telemetry column as a number; NaN when the row does not have it.
+function numField(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+    return typeof v === 'string' && /^\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : NaN;
+}
+// The gems the run modelled for a pile: 2 x the row's yieldHalf when it has
+// one (the run ranks a pile on the shared list by 2 x its listed resistance,
+// #411, and writes half of what it modelled), else the distance model, which
+// is all the run had before the telemetry columns.
+function modelledFromRow(row) { return numField(row.yieldHalf) > 0; }
+function pileModelFor(row, map) {
+    return modelledFromRow(row) ? 2 * numField(row.yieldHalf) : pileGems(row.pos, distanceFor(row, map));
+}
+// The gems a pile left for want of resistance would have paid: exactly twice
+// the resistance its page asked for, when the row names it.
+function pileOfferFor(row, map) {
+    const need = numField(row.need);
+    return need > 0 ? 2 * need : pileModelFor(row, map);
+}
+
 // ---------------------------------------------------------------------------
 // The join: realised against modelled gems per day (plan 5.2; Acceptance 3)
 
@@ -282,6 +326,11 @@ function chrono(rows) {
         if (sa !== null && sb !== null && sa !== sb) return sa - sb;
         if (sa === null && sb !== null) return 1;
         if (sa !== null && sb === null) return -1;
+        // one position keyed twice in a turn: base, |2, |3, ... (the file sorts |10 before |2).
+        // Ordered on (day, turn, seq, visit, file order) so the comparator stays transitive.
+        const va = a.row.visit > 0 ? a.row.visit : 1;
+        const vb = b.row.visit > 0 ? b.row.visit : 1;
+        if (va !== vb) return va - vb;
         return a.i - b.i;
     }).map(x => x.row);
 }
@@ -297,8 +346,8 @@ function joinDays(rows, map) {
         if (outcomeConflict(row)) throw new Error('conflicting kind/outcome (' + row.kind + '/' + row.outcome + ') at ' + row.pos + ' on ' + row.day);
         if (!days.has(row.day)) {
             days.set(row.day, {
-                day: row.day, turns: 0, fights: 0, pileVisits: 0, piles: 0, skips: 0, veinSkips: 0, outcomes: {},
-                pileGems: 0, pileModel: 0, giant: { count: 0, gems: 0, model: 0 },
+                day: row.day, turns: 0, fights: 0, pileVisits: 0, piles: 0, skips: 0, veinSkips: 0, dead: 0, outcomes: {},
+                pileGems: 0, pileModel: 0, pileModelFromRow: 0, giant: { count: 0, gems: 0, model: 0 },
                 veins: { count: 0, gems: 0, modelAssumed: 0, modelObserved: 0 },
             });
         }
@@ -317,7 +366,8 @@ function joinDays(rows, map) {
         if (c === 'pile') {
             d.turns += 1; d.piles += 1;
             d.pileGems += gemsOf(row);
-            d.pileModel += pileGems(row.pos, distanceFor(row, map));
+            d.pileModel += pileModelFor(row, map);
+            if (modelledFromRow(row)) d.pileModelFromRow += 1; // the rest: the distance model
         } else if (c === 'giant') {
             d.turns += 1; d.giant.count += 1;
             d.giant.gems += gemsOf(row);
@@ -325,7 +375,7 @@ function joinDays(rows, map) {
         } else if (c === 'vein') {
             d.turns += 1; d.veins.count += 1;
             d.veins.gems += gemsOf(row);
-            d.veins.modelAssumed += VEIN_GEMS_ASSUMED;
+            d.veins.modelAssumed += modelledFromRow(row) ? 2 * numField(row.yieldHalf) : VEIN_GEMS_ASSUMED;
             d.veins.modelObserved += VEIN_GEMS_OBSERVED;
         } else if (c === 'veinskip') {
             d.veinSkips += 1; // a stale vein: no pile outcome
@@ -333,6 +383,8 @@ function joinDays(rows, map) {
             d.skips += 1;
         } else if (row.kind === 'fight') {
             d.turns += 1; d.fights += 1;
+        } else if (row.kind === 'dead') {
+            d.dead += 1; // a marker: no visit, no turn
         }
     }
     const out = [];
@@ -447,7 +499,7 @@ function candidatesFor(dayRows, prices, map) {
         if (!(prices[elem] >= 0)) { missing.add(elem); continue; }
         // A missed Giant Vein offers the Giant Vein's yield and counts against
         // the one-a-day limit like a collected one.
-        const gems = giant ? GIANT_VEIN_GEMS : pileGems(pos, distanceFor(row, map));
+        const gems = giant ? GIANT_VEIN_GEMS : pileOfferFor(row, map);
         const valueI = gems * scaled(prices[elem]);
         modelled.push({ pos, kind: giant ? 'giant' : 'skip', outcome: 'resistance_short', element: elem, gems, value: valueI / SCALE, valueI, taken: false });
     }
@@ -552,6 +604,8 @@ function confirmedDead(visits, tests = [], changed = [], map = null) {
         if (poiConflict(v, map)) throw new Error('conflicting POI metadata at ' + v.pos);
         if (outcomeConflict(v)) throw new Error('conflicting kind/outcome (' + v.kind + '/' + v.outcome + ') at ' + v.pos);
     }
+    // a vein with nothing to mine and a dead marker are not pile visits (checked above first)
+    visits = visits.filter(v => !failedVein(v) && v.kind !== 'dead');
     const back = new Set(changed);
     const byPos = new Map();
     for (const v of visits) {
@@ -654,7 +708,7 @@ function main(argv) {
         if (a[name] === true) { process.stderr.write('--' + name + ' needs a value\n'); return 2; }
     }
     if (!cmd || !a.turns) {
-        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N (default 0)] [--museum N] [--day YYYYMMDD] [--json]\n');
+        process.stderr.write('usage: crimbo-replay.cjs join|optimum --turns FILE [--map FILE] [--fields a,b] [--player ID] [--prices FILE] [--floor N (optimum needs it)] [--museum N] [--day YYYYMMDD] [--json]\n');
         return 2;
     }
     const fields = typeof a.fields === 'string' ? a.fields.split(',').map(x => x.trim()).filter(Boolean) : [];
@@ -683,6 +737,8 @@ function main(argv) {
     let map = null;
     try { map = a.map ? parseMap(fs.readFileSync(a.map, 'utf8')) : null; }
     catch (e) { process.stderr.write(e.message + '\n'); return 2; }
+    // an empty or wrong file would otherwise run as "no map" and prove nothing
+    if (map && map.size === 0) { process.stderr.write('--map ' + a.map + ' has no map rows\n'); return 2; }
     if (a.day !== undefined) {
         if (typeof a.day !== 'string' || !/^\d{8}$/.test(a.day)) { process.stderr.write('--day needs YYYYMMDD\n'); return 2; }
         rows = rows.filter(r => r.day === a.day);
@@ -697,6 +753,8 @@ function main(argv) {
     }
     if (cmd === 'optimum') {
         if (!a.prices) { process.stderr.write('optimum needs --prices\n'); return 2; }
+        // at floor 0 every taken turn counts as worth taking, so the ratio is 1 by construction
+        if (a.floor === undefined) { process.stderr.write('optimum needs --floor (the day\'s floor; --floor 0 asks for no floor)\n'); return 2; }
         let prices;
         try { prices = parsePrices(fs.readFileSync(a.prices, 'utf8')); }
         catch (e) { process.stderr.write(e.message + '\n'); return 2; }
@@ -722,7 +780,7 @@ function main(argv) {
 module.exports = {
     ELEMENTS, GEM_ELEMENT, GIANT_VEIN_GEMS, VEIN_GEMS_ASSUMED, VEIN_GEMS_OBSERVED, DEAD_HAVE,
     parseItems, parseTurns, parseMap, parsePrices, distanceOf, pileGems, gemsOf, gemElementOf, valueOf,
-    rowClass, outcomeOf, playersOf, floorOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
+    rowClass, outcomeOf, poiConflict, pileModelFor, pileOfferFor, chrono, playersOf, floorOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
 };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

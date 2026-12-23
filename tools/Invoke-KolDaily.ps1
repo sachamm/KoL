@@ -53,7 +53,8 @@ param(
   [switch] $SkipGitUpdate,
   [switch] $NoLogin,
   # Plan 1.9: the 09:00 catch-up run. It does nothing (no lease, no status, no login) once
-  # a run since the last rollover reported a complete day.
+  # a run since the last rollover reported a complete day. An operator halt
+  # (smm.daily.halt) is held after login, from the session (#414).
   [switch] $CatchUp,
   # Plan 1.6: a relaunch needs rollover more than this + 60 minutes away (smm.daily.rolloverBufferMin).
   [int] $RolloverBufferMinutes = 10,
@@ -98,7 +99,7 @@ $status = [ordered]@{
   requestedRoot = $requestedRoot; canonicalRoot = $MafiaRoot; localDirectory = $null; preflight = $null; loginChoice = $null
   runId = $runId; evidenceFile = $evidenceFile; sourceDigest = $null; sourceStable = $null; candidateForLiveReview = $false
   customLoginCommands = ($AfterLoginCommands.Count -gt 0)
-  username = $Username; gameDate = $null; dayResult = $null; secondPass = $false; relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; alert = $null
+  username = $Username; gameDate = $null; dayResult = $null; haltKinds = @(); secondPass = $false; relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; alert = $null
 }
 
 function Write-Log([string] $msg, [string] $level = 'INFO') {
@@ -347,7 +348,10 @@ try {
     # then borrow only login flags; explicit breakfast runs after day.open.
     Enter-KolDailyLoginGuard $MafiaRoot $Username
 
-    $smm = if ($Mode -eq 'Run') { 'try; smmdaily run' } else { 'smmdaily plan' }
+    # A catch-up that finds an operator halt still set in the session leaves it set and
+    # does not start smmdaily (#414); every other run clears the last stop and runs.
+    $smm = if ($Mode -ne 'Run') { 'smmdaily plan' } elseif ($CatchUp) { New-KolDailyCatchUpRunCommand } else { 'try; smmdaily run' }
+    $resetLastStop = if ($CatchUp) { New-KolDailyCatchUpResetCommand } else { 'ash set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", ""); set_property("_smm.daily.lastResult", "");' }
     $onCommandFailed = 'else; ash if (true) { set_property("_smm.daily.resumeNeeded", "true"); print("SMM_DAILY_COMMAND_FAILED"); }'
     $resumeAttempt = 'try; ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id() && get_property("_smm.daily.complete") == "" && ((get_property("_smm.daily.resumeNeeded") == "true" && get_property("_smm.daily.haltKind") == "") || get_property("_smm.daily.haltKind") == "TASK_ABORT") && current_round() == 0 && !handling_choice()) { set_property("_smm.daily.resumeNeeded", ""); if (!cli_execute("smmdaily run")) abort("smmdaily resume failed"); }'
     $resumeCommands = if ($Mode -eq 'Run') {
@@ -373,7 +377,7 @@ try {
       "login $Username",
       ('ash if (my_name().to_lower_case() != "' + $Username.ToLowerInvariant() + '") abort("DAILY-RUNNER: wrong or missing account");'),
       $(if ($Mode -eq 'Run') { 'set _smm.daily.breakfastDeferred = true' }),
-      $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", ""); set_property("_smm.daily.lastResult", "");' }),
+      $(if ($Mode -eq 'Run') { $resetLastStop }),
       $(if ($Mode -eq 'Run') { 'ash set_property("_smm.daily.runnerAuditEpoch", today_to_string() + ":" + my_ascensions() + ":" + my_id());' }),
       (New-KolDailyBoundaryCommand $runId 'START'),
       'ash print("DAILY-RUNNER: logged in as " + my_name() + ", day " + today_to_string() + ", rollover in " + (rollover() - now_to_int() / 1000) / 60 + " min");'
@@ -416,6 +420,7 @@ try {
       $loggedIn = $r.Text -match 'DAILY-RUNNER: logged in as'
       if (-not $loggedIn) { $findings += "Did not log in as $Username (saved password missing or rejected, or the server was down)." }
       elseif ($r.Text -notmatch 'DAILY-RUNNER: finished') { $findings += 'The run stopped before its last step (smmdaily aborted or KoLmafia exited early).' }
+      if (Test-KolDailyCatchUpHeld $r.Text) { $findings += 'The catch-up found an operator halt (smm.daily.halt) still set in the session and did not start smmdaily. Run without -CatchUp, or smmdaily run by hand, to continue the day.' }
       [pscustomobject]@{ R = $r; Findings = $findings; LoggedIn = $loggedIn
                          Ended = ($r.Text -match ('(?m)^[\t >]*SMM_DAILY_BOUNDARY ' + $runId + ' END ')) }
     }
@@ -465,6 +470,9 @@ try {
     $attempt = $run.Final
     $attempts = @($run.All)
     $r = $attempt.R
+    # Recorded first: every attempt's halt kinds, so the operator can see a deliberate stop (#414).
+    $status.haltKinds = Get-KolDailyStatusHaltKinds @($attempts | ForEach-Object { [string]$_.R.Text })
+    if ((Test-KolDailyCatchUpHeld $r.Text) -and $status.haltKinds -cnotcontains 'HALT') { $status.haltKinds += 'HALT' }
     foreach ($f in $attempt.Findings) { $status.errors += $f }
     $status.mafiaExitCode = $r.ExitCode
     $status.timedOut = $r.TimedOut

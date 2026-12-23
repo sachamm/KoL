@@ -12,7 +12,7 @@ function Test-KolDailyProblemLine {
  param([AllowEmptyString()][string] $Line)
  $dailyLine = ($Line -replace '^\s*>\s*', '').Trim()
  if (-not $dailyLine) { return $false }
- if ($dailyLine -match '^(Preference |executing script:|Macro:|commandBufferGCLI|ash if \(my_name|(?:try;\s*)?ash if \(my_id\(\)\.to_int\(\) > 0 && get_property\("_smm\.daily\.runnerAuditEpoch"\))') { return $false }
+ if ($dailyLine -match '^(Preference |executing script:|Macro:|commandBufferGCLI|ash if \(my_name|(?:try;\s*)?ash if \(my_id\(\)\.to_int\(\) > 0 && get_property\("_smm\.daily\.runnerAuditEpoch"\)|(?:try;\s*)?ash if \(get_property\("_smm\.daily\.haltKind"\) (?:==|!=) "HALT")') { return $false }
  if ($dailyLine -match '^redirectAdventure: base location: .+, turns to adventure: [0-9]+, script: ') { return $false }
  if ($dailyLine -match '^[A-Za-z][A-Za-z0-9_.]*: failed adventuring\b') { return $true }
  # These are setting echoes and rendered journal history, not fresh failures.
