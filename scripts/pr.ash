@@ -679,8 +679,9 @@ void grindPirateRealm(PRStatusRecord status, boolean goLong) {
 				break;
 		}
 
-		if (smmPRVoyageEnded(last_choice()))
-			set_property("_smm.PirateRealmDone", "true");
+		// Red Roger's defeat marks the voyage done in grindPirateRealmIsland
+		if (smmPRVoyageEnded(last_choice()) || gkPirateRealmDoneKey.get_property().to_boolean())
+			set_property(gkPirateRealmDoneKey, "true");
 		else
 			abort("something went wrong, we're expecting to have done the last choice at this point");
 

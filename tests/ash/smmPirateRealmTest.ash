@@ -27,7 +27,7 @@ void main() {
 		islands+=1;
 		check(smmPRIslandTier(place.to_string())>0,"every PirateRealm island KoLmafia knows has a tier: "+place);
 	}
-	check(islands>=17,"KoLmafia lists the PirateRealm islands in their own zone ("+islands+")");
+	check(islands==17,"KoLmafia lists the 17 PirateRealm islands smmPRIslandTier names, so every listed name is a real island ("+islands+")");
 	check(smmPRIslandTier("Skull Island")==1 && smmPRIslandTier("Crab Island")==1,"first islands");
 	check(smmPRIslandTier("Trash Island")==2 && smmPRIslandTier("Prison Island")==2,"second islands");
 	check(smmPRIslandTier("Red Roger's Fortress")==3 && smmPRIslandTier("Tiki Island")==3,"third islands");
