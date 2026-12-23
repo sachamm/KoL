@@ -7,7 +7,11 @@
  * never logs in or modifies files.
  *
  * Usage:
- *   node tools/measure-completion-cost.cjs [--json] [--cap 100] [--turn-value 4500] [--spend-fraction 0.5] <file...>
+ *   node tools/measure-completion-cost.cjs [--json] [--cap 100] [--turn-value 4500] [--spend-fraction 0.5] [--date YYYYMMDD] <file...>
+ *
+ * Exit codes: 0 report printed; 1 usage; 2 an option is not a usable number, a
+ * file cannot be read, or a file holds no journal row, completion line or
+ * session-log turn (so "0 completion turns" would only mean missing evidence).
  */
 
 const fs = require('node:fs');
@@ -49,10 +53,12 @@ function parseBarfSessionLog(text) {
 	const turns = [];
 	const marginalRaw = [];
 	let current = null;
+	let turnHeaders = 0;
 
 	for (const line of lines) {
 		const header = /^\[(\d+)\]\s+(.+?)\s*$/.exec(line);
 		if (header) {
+			turnHeaders += 1;
 			if (current) turns.push(current);
 			current = header[2] === 'Barf Mountain'
 				? { turn: Number(header[1]), meat: 0 }
@@ -86,6 +92,8 @@ function parseBarfSessionLog(text) {
 		meatPerTurn: paidTurns > 0 ? Math.round(totalMeat / paidTurns) : null,
 		last100MeatPerTurn: tailSet.size > 0 ? Math.round(tailMeat / tailSet.size) : null,
 		garboMarginalRaw: marginalRaw,
+		// Every "[turn] location" header, Barf Mountain or not: proof the text is a session log.
+		turnHeaders,
 	};
 }
 
@@ -109,6 +117,7 @@ function parseCompletionLog(text) {
 	let maxPhaseTurns = 0;
 	const legacyRuns = [];
 	const seenTaskPayloads = new Set();
+	let completionLines = 0;
 
 	for (const line of lines) {
 		// Skip lines replayed by smmDPrintJournal() inside session logs
@@ -118,6 +127,7 @@ function parseCompletionLog(text) {
 		const taskIdx = line.indexOf('SMM_COMPLETION_TASK ');
 		if (taskIdx >= 0) {
 			const payload = line.slice(taskIdx + 'SMM_COMPLETION_TASK '.length).trim();
+			completionLines += 1;
 			if (seenTaskPayloads.has(payload)) continue;
 			seenTaskPayloads.add(payload);
 			const kv = parseKeyValues(payload);
@@ -147,6 +157,7 @@ function parseCompletionLog(text) {
 		const sumIdx = line.indexOf('SMM_COMPLETION_SUMMARY ');
 		if (sumIdx >= 0) {
 			const kv = parseKeyValues(line.slice(sumIdx + 'SMM_COMPLETION_SUMMARY '.length));
+			completionLines += 1;
 			summary = {
 				leprecondo: Number(kv.leprecondo) || 0,
 				heartstone: Number(kv.heartstone) || 0,
@@ -173,6 +184,7 @@ function parseCompletionLog(text) {
 		const rec = /reconciled (\d+) uncharged completion turns from interrupted (completion\.\w+)/.exec(line);
 		if (rec) {
 			const added = Number(rec[1]) || 0;
+			completionLines += 1;
 			reconciledTurns += added;
 			if (COMPLETION_TURN_TASKS.has(rec[2])) {
 				tasks[rec[2]].turns += added;
@@ -182,6 +194,7 @@ function parseCompletionLog(text) {
 
 		const legacy = /smmDaily:\s+(completion\.(?:leprecondo|heartstone|locket))\s+spent\s+(\d+)\s+turns\s+\((\d+)\s+of\s+(\d+)\s+completion turns today/.exec(line);
 		if (legacy) {
+			completionLines += 1;
 			legacyRuns.push({
 				task: legacy[1],
 				runTurns: Number(legacy[2]) || 0,
@@ -222,6 +235,8 @@ function parseCompletionLog(text) {
 		recordedTurnValue,
 		recordedSpendFraction,
 		usedStructuredOutput: structuredTaskCount > 0 || summary !== null,
+		// Structured, summary, reconciliation and legacy lines seen, repeats included.
+		completionLines,
 	};
 }
 
@@ -358,10 +373,32 @@ function computeOpportunityCost({
 	};
 }
 
+/**
+ * Refuse an option that is not a usable number. Number('abc') is NaN, which
+ * `??` keeps, so it would otherwise reach the report as "NaN-TURN CAP".
+ */
+function validateOptions(options = {}) {
+	const check = (key, flag, ok, rule) => {
+		const value = options[key];
+		if (value === undefined) return;
+		if (typeof value !== 'number' || !Number.isFinite(value) || !ok(value)) {
+			throw new Error(`${flag} must be ${rule} (got ${String(value)})`);
+		}
+	};
+	check('cap', '--cap', (v) => Number.isInteger(v) && v > 0, 'a positive whole number of turns');
+	check('turnValue', '--turn-value', (v) => v >= 0, 'a non-negative number of Meat');
+	check('spendFraction', '--spend-fraction', (v) => v >= 0, 'a non-negative number');
+	return options;
+}
+
 function analyzeText(name, text, options = {}) {
+	validateOptions(options);
 	const journal = parseCompletionJournal(text);
 	const log = journal.isJournal && journal.noteSummary ? journal.noteSummary : parseCompletionLog(text);
-	const barf = journal.isJournal ? { paidTurns: 0, totalMeat: 0, meatPerTurn: null, last100MeatPerTurn: null, garboMarginalRaw: [] } : parseBarfSessionLog(text);
+	const barf = journal.isJournal ? { paidTurns: 0, totalMeat: 0, meatPerTurn: null, last100MeatPerTurn: null, garboMarginalRaw: [], turnHeaders: 0 } : parseBarfSessionLog(text);
+	// Zero completion turns is a measurement only when the text is one of the
+	// things this tool reads; an empty, truncated or wrong file is not evidence.
+	const recognized = journal.isJournal || log.completionLines > 0 || barf.turnHeaders > 0;
 
 	const turnValue = options.turnValue ?? log.recordedTurnValue ?? DEFAULT_TURN_VALUE;
 	const spendFraction = options.spendFraction !== undefined
@@ -393,7 +430,8 @@ function analyzeText(name, text, options = {}) {
 	return {
 		file: name,
 		dateKey: extractDateKey(name, journal.epochDate),
-		kind: journal.isJournal ? 'journal' : 'session-log',
+		kind: journal.isJournal ? 'journal' : (recognized ? 'session-log' : 'unrecognized'),
+		recognized,
 		completionTurns: turns,
 		freeFightsExcluded: log.totalFreeFights,
 		interruptedAttempts: journal.interruptedAttempts,
@@ -415,6 +453,7 @@ function analyzeText(name, text, options = {}) {
 }
 
 function analyzeFiles(filePaths, options = {}) {
+	validateOptions(options);
 	const entries = filePaths.map((p) => {
 		const content = fs.readFileSync(p, 'utf8');
 		return analyzeText(path.basename(p), content, options);
@@ -491,6 +530,7 @@ function analyzeFiles(filePaths, options = {}) {
 	const dateMismatchWarning = unpairedCompletionDays > 0 && barfWithoutCompletionDays > 0
 		? 'completion turns and Barf turns landed in different day groups (game-day journal vs local-date session log?); unpaired completion days were priced at the 4,592 baseline — pass --date YYYYMMDD to pair them explicitly'
 		: null;
+	const unrecognizedFiles = entries.filter((e) => !e.recognized).map((e) => e.file);
 	const barfMpaSource = totalBarfTurns === 0
 		? 'documented-baseline-4592'
 		: (unpairedCompletionDays > 0 ? 'mixed-measured-and-baseline-4592' : 'measured-session-logs');
@@ -513,7 +553,10 @@ function analyzeFiles(filePaths, options = {}) {
 			fullCapObserved,
 			anyCapExceeded: daySummaries.some((d) => d.cost.capExceeded),
 			cost: aggregateCost,
-			wideningGate: fullCapObserved
+			unrecognizedFiles,
+			wideningGate: unrecognizedFiles.length > 0
+				? `evidence missing: ${unrecognizedFiles.length} of ${entries.length} file(s) held nothing this tool reads, so the totals above are not a measurement`
+				: fullCapObserved
 				? 'full cap observed in analyzed logs; review garbo opportunity cost and spending-cap impact before changing smm.daily.completionTurns'
 				: `full ${cap}-turn cap not yet observed (max ${maxDailyCompletionTurns} turns in analyzed logs); measure a full ${cap}-turn day against garbo before widening the sweep`,
 		},
@@ -549,9 +592,14 @@ function formatReport(result) {
 		`spend cap impact -${agg.cost.capSpendCapImpactConfigured.toLocaleString('en-US')} Meat`
 	);
 	if (agg.dateMismatchWarning) lines.push(`WARNING: ${agg.dateMismatchWarning}`);
+	for (const name of agg.unrecognizedFiles || []) {
+		lines.push(`WARNING: ${name} has no journal row, completion line or session-log turn; its 0 completion turns are missing evidence, not a measurement`);
+	}
 	lines.push(`GATE: ${agg.wideningGate}`);
 	return lines.join('\n');
 }
+
+const NUMERIC_FLAGS = { '--cap': 'cap', '--turn-value': 'turnValue', '--spend-fraction': 'spendFraction' };
 
 function parseCliArgs(argv) {
 	const options = { json: false };
@@ -559,24 +607,56 @@ function parseCliArgs(argv) {
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
 		if (arg === '--json') options.json = true;
-		else if (arg === '--cap' && i + 1 < argv.length) options.cap = Number(argv[++i]);
-		else if (arg === '--turn-value' && i + 1 < argv.length) options.turnValue = Number(argv[++i]);
-		else if (arg === '--spend-fraction' && i + 1 < argv.length) options.spendFraction = Number(argv[++i]);
-		else if (arg === '--date' && i + 1 < argv.length) options.date = argv[++i];
 		else if (arg === '-h' || arg === '--help') options.help = true;
+		else if (Object.hasOwn(NUMERIC_FLAGS, arg) || arg === '--date') {
+			if (i + 1 >= argv.length) throw new Error(`${arg} requires a value`);
+			const raw = argv[++i];
+			if (arg === '--date') options.date = raw;
+			// Number('') is 0: an empty value is a missing one, not a zero.
+			else options[NUMERIC_FLAGS[arg]] = raw.trim() === '' ? NaN : Number(raw);
+		} else if (arg.startsWith('--')) throw new Error(`Unknown option: ${arg}`);
 		else files.push(arg);
 	}
+	validateOptions(options);
 	return { options, files };
 }
 
-if (require.main === module) {
-	const { options, files } = parseCliArgs(process.argv.slice(2));
-	if (options.help || files.length === 0) {
-		console.error('Usage: node tools/measure-completion-cost.cjs [--json] [--cap 100] [--turn-value 4500] [--spend-fraction 0.5] [--date YYYYMMDD] <file...>');
-		process.exit(options.help ? 0 : 1);
+const USAGE = 'Usage: node tools/measure-completion-cost.cjs [--json] [--cap 100] [--turn-value 4500] [--spend-fraction 0.5] [--date YYYYMMDD] <file...>';
+
+/** Returns { exitCode, stdout, stderr }; the caller prints and exits. */
+function runCli(argv) {
+	let parsed;
+	try {
+		parsed = parseCliArgs(argv);
+	} catch (err) {
+		return { exitCode: 2, stdout: '', stderr: `Error: ${err.message}\n${USAGE}` };
 	}
-	const result = analyzeFiles(files, options);
-	console.log(options.json ? JSON.stringify(result, null, 2) : formatReport(result));
+	const { options, files } = parsed;
+	if (options.help) return { exitCode: 0, stdout: '', stderr: USAGE };
+	if (files.length === 0) return { exitCode: 1, stdout: '', stderr: USAGE };
+	let result;
+	try {
+		result = analyzeFiles(files, options);
+	} catch (err) {
+		return { exitCode: 2, stdout: '', stderr: `Error: ${err.message}` };
+	}
+	const stdout = options.json ? JSON.stringify(result, null, 2) : formatReport(result);
+	const missing = result.aggregate.unrecognizedFiles;
+	if (missing.length > 0) {
+		return {
+			exitCode: 2,
+			stdout,
+			stderr: `Error: no journal row, completion line or session-log turn in: ${missing.join(', ')}`,
+		};
+	}
+	return { exitCode: 0, stdout, stderr: '' };
+}
+
+if (require.main === module) {
+	const { exitCode, stdout, stderr } = runCli(process.argv.slice(2));
+	if (stdout) console.log(stdout);
+	if (stderr) console.error(stderr);
+	process.exitCode = exitCode;
 }
 
 module.exports = {
@@ -592,4 +672,6 @@ module.exports = {
 	analyzeFiles,
 	formatReport,
 	parseCliArgs,
+	validateOptions,
+	runCli,
 };

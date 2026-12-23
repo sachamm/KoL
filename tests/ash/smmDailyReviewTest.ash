@@ -323,6 +323,213 @@ void testBurnLoopGuards() {
  check(contains_text(prBody, "\"orange\"") && contains_text(prBody, "break;"), "runPRSeasChoice() must break with an orange warning when gold does not decrease");
 }
 
+// Letters and digits of an item name, so that an entity, the character it
+// stands for and a quotation mark all compare alike.
+string smmTestItemNameKey(string name) {
+ string plain = replace_all(create_matcher("&[a-z]+;", name.to_lower_case()), "");
+ return replace_all(create_matcher("[^a-z0-9]", plain), "");
+}
+
+// True when the name written after a row's [id] is that item's name. KoLmafia
+// reads the id alone, so a wrong id loads as another item without complaint.
+// A name KoLmafia qualifies ("Asdon Martin keyfob (on ring)") may be written bare.
+boolean smmTestMapNameMatches(string written, item it) {
+ string want = smmTestItemNameKey(it.name);
+ string have = smmTestItemNameKey(written);
+ if (have == "" || have == want) return have != "";
+ int qualifier = index_of(it.name, " (");
+ return qualifier > 0 && have == smmTestItemNameKey(substring(it.name, 0, qualifier));
+}
+
+// A map file's rows as file_to_map reads them (#443): each data row has the
+// field count its reader declares, an [id] key whose id and name agree,
+// whole-number values, no stray whitespace and no repeated key. "" when the
+// text is sound.
+string smmTestMapProblems(string label, string text, int fields) {
+ buffer problems;
+ boolean [string] seen;
+ int rows = 0;
+ string normalized = replace_string(replace_string(text, "\r\n", "\n"), "\r", "\n");
+ foreach idx, line in split_string(normalized, "\n") {
+  if (line == "" || line.starts_with("#")) continue;
+  rows += 1;
+  string where = label + ":" + (idx + 1) + " ";
+  if (create_matcher("[ \t]$", line).find()) { append(problems, where + "ends in whitespace; "); continue; }
+  string [int] cols = split_string(line, "\t");
+  if (count(cols) != fields) { append(problems, where + "has " + count(cols) + " fields, not " + fields + "; "); continue; }
+  boolean padded = false;
+  foreach i, col in cols if (create_matcher("^\\s|\\s$", col).find()) padded = true;
+  if (padded) { append(problems, where + "has a field that starts or ends with a space; "); continue; }
+  matcher key = create_matcher("^\\[(\\d+)\\](.*)$", cols[0]);
+  if (!key.find() || key.group(1).to_int().to_item() == $item[none]) { append(problems, where + "does not name an item; "); continue; }
+  item keyed = key.group(1).to_int().to_item();
+  if (!smmTestMapNameMatches(key.group(2), keyed)) append(problems, where + "is named " + key.group(2) + " but item " + key.group(1) + " is " + keyed.name + "; ");
+  if (seen contains key.group(1)) append(problems, where + "repeats item " + key.group(1) + "; ");
+  seen[key.group(1)] = true;
+  for i from 1 to fields - 1
+   if (!create_matcher("^\\d+$", cols[i]).find()) append(problems, where + "field " + (i + 1) + " is not a whole number; ");
+ }
+ if (rows == 0) append(problems, label + " has no rows; ");
+ return problems.to_string();
+}
+
+void testUnrestrictedMapFiles() {
+ string sound = "#item\tprice\tquantity\n[2328]drum machine\t3400\t10\n\n# a comment\n[9728]Swedish massage fish\t20\t500\n";
+ check(smmTestMapProblems("fixture", sound, 3) == "", "a sound three-field map has no problems");
+ check(smmTestMapProblems("fixture", replace_string(sound, "\n", "\r"), 3) == "", "old Mac line endings read the same");
+ check(contains_text(smmTestMapProblems("fixture", "[9728]Swedish massage fish\t20 500\n", 3), "fixture:1 has 2 fields"), "a space for the second tab is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[4622]Game Grid ticket\t500\t100\t#note\n", 3), "has 4 fields"), "a fourth field is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[9268]sugar raygun  2\n", 2), "has 1 fields"), "a row with no tab is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[2678]spectre scepter\t\t1\n", 2), "has 3 fields"), "a doubled tab is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[2328]drum machine\t0\n[2328]drum machine\t0\n", 2), "fixture:2 repeats item 2328"), "a repeated item is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[2328]drum machine\tmany\n", 2), "not a whole number"), "a value that is not a number is caught");
+ check(contains_text(smmTestMapProblems("fixture", "drum machine\t1\n", 2), "does not name an item"), "a key without an item id is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[2328]drum machine\t1\t\n", 2), "ends in whitespace"), "a trailing tab is caught");
+ check(contains_text(smmTestMapProblems("fixture", "# only a comment\n", 2), "has no rows"), "an empty map is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[968]tiny plastic hermit\t2000\t10\n", 3), "is named tiny plastic hermit but item 968 is tiny plastic accordion thief"), "a name under another item's id is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[9296]stench jelly\t500\t100\n", 3), "but item 9296 is"), "an id one off from its name is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[2328]\t1\n", 2), "is named"), "a key with no name is caught");
+ check(contains_text(smmTestMapProblems("fixture", "[588]soft green echo eyedrop antidote \t0\n", 2), "starts or ends with a space"), "a space before a tab is caught");
+ check(smmTestMapProblems("fixture", "[9508]Asdon Martin keyfob\t1\n[9919]SongBoom BoomBox\t1\n", 2) == "", "a qualified name may be written bare, and a trademark sign is not part of the comparison");
+ check(smmTestMapNameMatches("\"DRINK ME\" potion", to_item(4508)) && !smmTestMapNameMatches("Asdon Martin", to_item(9508)), "quotation marks compare with their entity; a shortened name does not match");
+ // item, worth, keep (smmSpendPositiveReturn and buyMallSpecials); item, amount for the other two
+ string buyProblems = smmTestMapProblems("data/unrestricted_buy_map.txt", file_to_buffer("data/unrestricted_buy_map.txt").to_string(), 3);
+ check(buyProblems == "", "data/unrestricted_buy_map.txt rows: " + buyProblems);
+ string pullProblems = smmTestMapProblems("data/unrestricted_pull_map.txt", file_to_buffer("data/unrestricted_pull_map.txt").to_string(), 2);
+ check(pullProblems == "", "data/unrestricted_pull_map.txt rows: " + pullProblems);
+ string useProblems = smmTestMapProblems("data/unrestricted_use_map.txt", file_to_buffer("data/unrestricted_use_map.txt").to_string(), 2);
+ check(useProblems == "", "data/unrestricted_use_map.txt rows: " + useProblems);
+ int [item, int] buyMap;
+ check(file_to_map("unrestricted_buy_map.txt", buyMap), "the buy map loads");
+ check(buyMap[$item[Swedish massage fish], 20] == 500, "Swedish massage fish loads with its worth of 20 and its keep count of 500");
+ check(buyMap[$item[Game Grid ticket], 500] == 100, "Game Grid ticket loads without its trailing note");
+ check(buyMap[$item[stench jelly], 500] == 100 && !(buyMap contains $item[space planula]), "the stench jelly row loads as stench jelly");
+ int figurines = 0;
+ foreach it in $items[tiny plastic accordion thief, tiny plastic bitchin' meatcar, tiny plastic disco bandit, tiny plastic hermit, tiny plastic pastamancer, tiny plastic sauceror, tiny plastic seal clubber, tiny plastic turtle tamer]
+  if (buyMap[it, 2000] == 10) figurines += 1;
+ check(figurines == 8, "each of the eight tiny plastic figurine rows loads as its own item");
+ int [item] pullMap;
+ check(file_to_map("unrestricted_pull_map.txt", pullMap), "the pull map loads");
+ check(pullMap[$item[sugar raygun]] == 2 && pullMap[$item[spectre scepter]] == 1 && pullMap[$item[Zombo's empty eye]] == 1 && pullMap[to_item(9919)] == 1,
+  "the repaired pull rows load with their amounts");
+}
+
+// Regressions for the 2026-12-23 review of smmUnrestricted (#440 to #442).
+void testUnrestrictedGuards() {
+ string unrSrc = file_to_buffer("scripts/smmUnrestricted.ash").to_string();
+
+ // #440: a zap destroys the figurine, so reserved copies are never the pick
+ item [] figurines = { $item[tiny plastic turtle tamer], $item[tiny plastic seal clubber], $item[tiny plastic disco bandit] };
+ int [item] held;
+ int [item] spare;
+ held[$item[tiny plastic turtle tamer]] = 5; spare[$item[tiny plastic turtle tamer]] = 1;
+ held[$item[tiny plastic seal clubber]] = 9; spare[$item[tiny plastic seal clubber]] = 0;
+ held[$item[tiny plastic disco bandit]] = 2; spare[$item[tiny plastic disco bandit]] = 2;
+ check(smmZapChoice(figurines, held, spare) == $item[tiny plastic turtle tamer], "the zap skips the most-held figurine when the Display Case needs every copy");
+ spare[$item[tiny plastic seal clubber]] = 3;
+ check(smmZapChoice(figurines, held, spare) == $item[tiny plastic seal clubber], "the zap takes the most-held figurine once it has a spare copy");
+ held[$item[tiny plastic turtle tamer]] = 9;
+ check(smmZapChoice(figurines, held, spare) == $item[tiny plastic turtle tamer], "the first listed figurine wins a tie");
+ spare[$item[tiny plastic turtle tamer]] = 0; spare[$item[tiny plastic seal clubber]] = -2; spare[$item[tiny plastic disco bandit]] = 0;
+ check(smmZapChoice(figurines, held, spare) == $item[none], "no figurine is picked while every copy is reserved");
+ string zapBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "item defaultZap(boolean zapMoreThanOncePerDay)"));
+ int zapGuard = index_of(zapBody, "if (!smmMuseumMaySpend(zapItem, 1))");
+ check(zapGuard >= 0 && zapGuard < index_of(zapBody, "cli_execute(\"zap \""), "defaultZap() must pass the Museum guard before it zaps");
+ check(contains_text(zapBody, "smmZapChoice(") && contains_text(zapBody, "smmMuseumReservedCopies("), "defaultZap() must choose among copies outside the reserve");
+
+ // #440: the free-kill burners start the drum machine fight by URL
+ string readyBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "boolean smmFightItemSpendReady(item source)"));
+ check(contains_text(readyBody, "smmConsumptionReady(1, source, true)") && contains_text(readyBody, "item_amount(source) > 0"),
+  "smmFightItemSpendReady() must make museumSafeUse's checks and leave a copy in inventory");
+ foreach signature in $strings[void burnInstaKill(), void burnInstaKills()] {
+  string body = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, signature));
+  int ready = index_of(body, "if (!smmFightItemSpendReady($item[drum machine]))");
+  int rawUse = index_of(body, "whichitem=2328");
+  check(ready >= 0 && rawUse > ready, signature + " must pass the Museum guard before its raw drum machine request");
+  check(!contains_text(body, "fullAcquire($item[drum machine])"), signature + " must not settle for a held drum machine");
+ }
+ check(count(split_string(unrSrc, "whichitem=2328")) == 3, "the two guarded burners hold the only raw drum machine requests");
+
+ // #441: loops that stop when a pass changes nothing
+ check(smmDaycareAccessible(true, false) && smmDaycareAccessible(false, true) && !smmDaycareAccessible(false, false), "the daycare is reachable with either pass and with neither is skipped");
+ int recruits = 0;
+ int recruitPasses = 0;
+ while (recruits < 2) {
+  recruitPasses += 1;
+  int after = recruits; // the recruit is paid for and not counted
+  if (!smmLoopMadeProgress(recruits, after, true)) break;
+  recruits = after;
+ }
+ check(recruitPasses == 1, "an uncounted daycare recruit stops the loop after one pass");
+ recruits = 0; recruitPasses = 0;
+ while (recruits < 2) {
+  recruitPasses += 1;
+  int after = recruits + 1;
+  if (!smmLoopMadeProgress(recruits, after, true)) break;
+  recruits = after;
+ }
+ check(recruitPasses == 2 && recruits == 2, "counted daycare recruits run to the daily two");
+ int combats = 4;
+ int combatPasses = 0;
+ while (combats > 0) {
+  combatPasses += 1;
+  int after = combatPasses <= 2 ? combats - 1 : combats; // the third carrier starts no fight
+  if (!smmLoopMadeProgress(combats, after, false)) break;
+  combats = after;
+ }
+ check(combatPasses == 3 && combats == 2, "a free-combat carrier that starts no fight stops the loop instead of being chosen again");
+ foreach signature in $strings[void burnFreeDaycare(), void burnFreeCombats(), void grindSeals(item sealFigurine)] {
+  string body = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, signature));
+  check(body != "", signature + " should be readable from scripts/smmUnrestricted.ash");
+  check(contains_text(body, "smmLoopMadeProgress(") && contains_text(body, "\"orange\"") && contains_text(body, "break;"), signature + " must break with an orange warning when a pass makes no progress");
+ }
+ string daycareBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void burnFreeDaycare()"));
+ int daycareGate = index_of(daycareBody, "smmDaycareAccessible(");
+ check(daycareGate >= 0 && daycareGate < index_of(daycareBody, "burnScavengeDaycare(") && daycareGate < index_of(daycareBody, "daycareRecruit("), "burnFreeDaycare() must check the daycare is open before any request");
+
+ // #441: the Oasis loop keeps the caller's adventure reserve
+ check(smmScarabPassAllowed(11, 10, 1, 5) && !smmScarabPassAllowed(10, 10, 1, 5), "an Oasis pass may spend down to the reserve and not into it");
+ check(!smmScarabPassAllowed(11, 10, 2, 5) && smmScarabPassAllowed(12, 10, 2, 5), "a pass that renews Ultrahydrated first needs two adventures above the reserve");
+ check(!smmScarabPassAllowed(200, 10, 1, 0) && !smmScarabPassAllowed(200, 10, 1, -1), "no pass starts once the pass budget is used");
+ check(smmScarabPassAllowed(1, 0, 1, 3) && !smmScarabPassAllowed(0, 0, 1, 3) && !smmScarabPassAllowed(1, 0, 2, 3), "with no reserve a pass still needs the adventures it spends");
+ check(smmScarabPassAllowed(11, 10, 0, 5) && !smmScarabPassAllowed(10, 10, 0, 5) && smmScarabPassAllowed(1, -5, 1, 1), "a pass counts as at least one adventure and a negative reserve as none");
+ check(smmScarabMaxPasses(0) == 10 && smmScarabMaxPasses(5) == 20 && smmScarabMaxPasses(-3) == 10, "the Oasis pass budget follows the fights wanted");
+ int oasisAdventures = 15;
+ int oasisPasses = smmScarabMaxPasses(0);
+ int oasisSpent = 0;
+ while (true) { // count met, Ultrahydrated and two banishes still up: the old condition stays true
+  if (!smmScarabPassAllowed(oasisAdventures, 10, 1, oasisPasses)) break;
+  oasisPasses -= 1; oasisAdventures -= 1; oasisSpent += 1;
+ }
+ check(oasisAdventures == 10 && oasisSpent == 5, "a loop whose condition stays true stops at the 10-adventure reserve");
+ int stalledPasses = smmScarabMaxPasses(4);
+ int stalledRuns = 0;
+ while (true) { // free fights against the wrong monster: no adventure spent, no target won
+  if (!smmScarabPassAllowed(200, 10, 1, stalledPasses)) break;
+  stalledPasses -= 1; stalledRuns += 1;
+ }
+ check(stalledRuns == 18, "passes that win no target fight end at the pass budget");
+ string scarabBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, boolean doBlur, int adventureReserve)"));
+ int scarabEntry = index_of(scarabBody, "smmScarabPassAllowed(");
+ int scarabLoop = index_of(scarabBody, "while (numberToGet > 0");
+ check(scarabEntry >= 0 && scarabEntry < index_of(scarabBody, "getUltrahydrated()"), "getScarabBeatles() must check the reserve before it spends a turn on Ultrahydrated");
+ check(scarabLoop > 0 && index_of(scarabBody, "smmScarabPassAllowed(", scarabLoop) > scarabLoop && contains_text(scarabBody, "passesLeft -= 1;"), "getScarabBeatles() must check the reserve and count the pass inside its loop");
+ string grindScarabBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void grindScarabBeatles(int maxPerTurnCost, boolean doBlur, int banishesToSave)"));
+ check(contains_text(grindScarabBody, "doBlur, kScarabAdventureReserve)") && kScarabAdventureReserve == 10, "grindScarabBeatles() must hand its 10-adventure reserve to getScarabBeatles()");
+
+ // #442: a missed costume warns; the Far Future result is read from inventory
+ string totBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void grindTotCostume(item costume)"));
+ check(totBody != "" && !contains_text(totBody, "assert(available_amount(costume)"), "grindTotCostume() must not abort the day over a missed costume");
+ check(contains_text(totBody, "if (available_amount(costume) <= 0)") && contains_text(totBody, "\"red\""), "grindTotCostume() must warn in red when the costume did not drop");
+ check(smmItemArrived(0, 1) && smmItemArrived(4, 5), "one more copy in inventory is an arrival");
+ check(!smmItemArrived(3, 3) && !smmItemArrived(3, 2) && !smmItemArrived(0, 0), "an unchanged or smaller inventory is not an arrival");
+ string setupBody = smmTestStripLineComments(smmTestExtractFunctionBody(unrSrc, "void setupItems()"));
+ check(setupBody != "" && !contains_text(setupBody, "my_session_items($item[Tea, Earl Grey, Hot])"), "setupItems() must not judge the Far Future tea by the net session tally");
+ int teaBefore = index_of(setupBody, "int teaBefore = item_amount($item[Tea, Earl Grey, Hot]);");
+ int teaCommand = index_of(setupBody, "cli_execute(\"FarFuture food\")");
+ check(teaBefore >= 0 && teaCommand > teaBefore && index_of(setupBody, "smmItemArrived(teaBefore, item_amount($item[Tea, Earl Grey, Hot]))") > teaCommand, "setupItems() must compare the tea in inventory before and after the Far Future");
+}
+
 void testDailyMetricsRowWiring() {
  smmDTestMode = true;
  clear(smmDTestProps);
@@ -492,7 +699,7 @@ void testDailyMetricsRowWiring() {
 }
 
 void main() {
- testCombatPolicy(); testReceipts(); testPrices(); testMarginalLiquidity(); testCompletion(); testCollectionBudget(); testResourceOutcomes(); testBurnLoopGuards(); testDailyMetricsRowWiring();
+ testCombatPolicy(); testReceipts(); testPrices(); testMarginalLiquidity(); testCompletion(); testCollectionBudget(); testResourceOutcomes(); testBurnLoopGuards(); testUnrestrictedGuards(); testUnrestrictedMapFiles(); testDailyMetricsRowWiring();
  if (failures == 0) print("PASS smmDailyReviewTest: " + checks + " checks");
  else print("FAILED smmDailyReviewTest: " + failures + " of " + checks + " checks", "red");
 }

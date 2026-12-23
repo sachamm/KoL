@@ -7,9 +7,9 @@ Meat is purchasing power for this objective. An action can be productive by gene
 ## Implemented in the shared daily route
 
 - Use `dc.ash`'s existing validated Museum ranking cache and lookup helpers. Compare against other collectors, excluding our own entry so an existing lead does not ratchet its own target upward. Prefer strictly exceeding the strongest other collection, with the existing overshoot setting as a buffer; separately track the strict top-ten entry threshold.
-- Count Display Case copies separately from eligible owned stock. Owned stock can fund a placement, but it is not reported as an achieved Museum rank until a transfer is confirmed. Keep worn equipment and shop listings out of committed case stock. Respect existing `saveAmount` operating-stock rules, with `smm.IR.keepItem.<item ID>` as an explicit override.
+- Count Display Case copies separately from eligible owned stock. Owned stock can fund a placement, but it is not reported as an achieved Museum rank until a transfer is confirmed. Keep worn equipment and shop listings out of committed case stock. Respect existing `saveAmount` operating-stock rules, with `smm.IR.keepItem.<item ID>` as an explicit override. The route and `dc.ash` share this rule (`smmMuseumKeep`).
 - Value a retained tradeable copy at avoided acquisition cost, capped at the remaining target. Value surplus at realizable sale proceeds. Never add both for the same copy. If a needed copy is consumed in a recipe or drink, charge replacement cost; a batch can contain both needed and surplus inputs.
-- Score progress toward the next rank milestone as separate non-cash utility, using `smm.IR.museumRankValue`. Without it, a milestone is worth half a point at the Museum's Meat price c\* (`smm.museum.placePrice`): the spending portfolio records it as twice the cost of the last whole gap it bought outright (`smmMuseumRankValue`, 2026-12-03). Until a gap has been bought, the default is the existing value of a turn. Unavailable ranking data receives no invented direct-collection credit or rank claim.
+- Score progress toward the next rank milestone as separate non-cash utility, using `smm.IR.museumRankValue`. Without it, a milestone is worth half a point at the Museum's Meat price c\* (`smm.museum.placePrice`): the spending portfolio records it as twice the cost of the dearest whole gap it bought outright that day (`smmMuseumRankValue`, 2026-12-03). Until a gap has been bought, the default is the existing value of a turn. Unavailable ranking data receives no invented direct-collection credit or rank claim.
 - Compare placement with profitable crafting/transformation in the same resource solve. New outputs are earmarked first, not immediately deposited ahead of their possible conversions. Placement uses the same physical-item capacity as crafting; selected placement quantities are transferred in batches and must produce the expected increase in the actual case count. When KoLmafia's count falls short after a transfer the game accepted (it books an item whose name holds a comma under the wrong item), the case and the inventory are re-read from the game, and the deposit is confirmed only if the case holds the copies and the inventory no longer does. The route never removes case copies.
 - Keep unrated route outputs reserved. The common `stockItem` helpers preserve these holds and stock needed for the acceptable top-ten threshold. They do not make hidden Museum requests during store heartbeats. Unknown rankings block automatic stocking of that item until a usable snapshot or explicit per-item liquidation policy exists.
 - Keep a Gross Prophet chrysalis as a collectible hatchling in Museum mode. A learned familiar cannot be displayed. Other one-time learning, tattoo use, consumable use and item destruction require accounting for the collectible copy's opportunity cost.
@@ -45,11 +45,12 @@ Museum policy is enabled by default. Relevant settings:
 - `smm.IR.museumDeposit=false`: hold acquired copies without automatic placement.
 - `smm.IR.museumBuffer`: override the existing `smm.dcOvershootAmount` (default 11).
 - `smm.IR.museumRankValue`: utility of completing a rank milestone, separate from Meat proceeds. Unset: half of `smm.museum.placePrice`, or a turn's value.
-- `smm.museum.placePrice` (written by `smmSpend`): c\*, Meat per Museum point, from the last whole gap the spending portfolio bought; `smm.museum.placePriceItem` names that item.
+- `smm.museum.placePrice` (written by `smmSpend`): c\*, Meat per Museum point, from the dearest whole gap the spending portfolio bought that day; `smm.museum.placePriceItem` names that item. It is written once at the end of a portfolio pass, and a cheaper gap bought later the same day does not lower it. The next day's first whole gap replaces it.
+- `smm.museum.placePriceEstimate` (written by `smmSpend`): fallback c\* for the completion and metrics reports when no whole gap has been bought. A pass that buys no whole gap stores twice the quoted cost of the cheapest verified whole gap its allowance could not cover. The route's rank value does not read it.
 - `smm.IR.museumCopyValue.<item ID>`: explicit replacement/opportunity value when market acquisition is unavailable; it is not a claim of resale value.
 - `smm.IR.museumSell.<item ID>=true`: explicit liquidation override for that item's automatic store stocking, to fund other collection goals.
 - `smm.dcAllowRemoval=true`: let `dc top10` (and the store stocking that calls it) take copies out of the case again. By default copies in the case stay there, so the stocker no longer undoes the route's deposits toward #1.
-- `smm.IR.keepItem.<item ID>`: operating copies to retain rather than placing or consuming them; zero can override an equipment/hatchling category reserve.
+- `smm.IR.keepItem.<item ID>`: operating copies to retain rather than placing or consuming them; zero can override an equipment/hatchling category reserve. The route's Museum step and `dc` (`dc top10`, `addall`, `rankup` and the store stocking that calls them) both hold these copies back. A run reserve is never lowered by it.
 
 The existing paid-turn and cumulative collection-loss budgets still apply. Do not invent historical/current Museum quantities when the source is unavailable. Goal completion requires observed case counts and a usable ranking snapshot, and competitive thresholds can change later.
 
@@ -142,8 +143,10 @@ ungrounded overrides:
   `--budget`, `impliedHalfPointMilestoneValue` reports `c* / 2` for a 0.5-point milestone.
 
 ```text
-node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> (--days <n> | --from <YYYY-MM-DD> --to <YYYY-MM-DD>) --market <market.tsv> --gaps <gaps.tsv> [--budget <meat>] [--json]
+node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> [--no-sales-in-window] (--days <n> | --from <YYYY-MM-DD> --to <YYYY-MM-DD>) --market <market.tsv> --gaps <gaps.tsv> [--budget <meat>] [--json]
 ```
+
+An empty `--sales` file is unreliable evidence, because a failed or truncated export is empty too; pass `--no-sales-in-window` when nothing sold in the window. The command exits 2, after printing the report, when a requested section is INCOMPLETE.
 
 **Remaining live and policy gates (#169):** calibrating Tquilla's actual
 `smm.dailyGrind.marketShare`, `smm.dailyGrind.liquidationDays`, and any explicit

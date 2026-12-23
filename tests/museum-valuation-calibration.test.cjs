@@ -192,8 +192,9 @@ test('calibrateLiquidation rejects missing sales, unreliable sales, missing --da
   assert.equal(emptyArraySales.reliable, true);
   assert.equal(cal.calibrateLiquidation(emptyArraySales, market, { observedDays: 7 }).valid, true);
 
-  // All-unstocked market with empty sales
-  const emptySales = cal.parseSalesText('');
+  // All-unstocked market with declared-empty sales
+  const emptySales = cal.parseSalesText('', { noSales: true });
+  assert.equal(emptySales.reliable, true);
   const unstockedMarket = cal.parseMarketSnapshot(
     JSON.stringify([{ item: 'a', volume14: 100, activeDays: 5, maxDayShare: 0.2, quotedPrice: 100, existingStock: 0 }])
   );
@@ -475,4 +476,110 @@ test('parseMarketSnapshot flags duplicate items even when the earlier row failed
     market.rejectedRows.map((r) => r.reason),
     ['invalid_price', 'duplicate_item']
   );
+});
+
+// #465: a zero-byte or failed export used to count as reliable evidence of zero
+// sales, giving a calibration with a 0% realised share; the CLI also exited 0
+// on an INCOMPLETE report.
+test('an empty sales file is unreliable unless the caller declares the window had no sales', () => {
+  const market = cal.parseMarketSnapshot(
+    JSON.stringify([{ item: 'a', volume14: 100, activeDays: 5, maxDayShare: 0.2, quotedPrice: 100, existingStock: 10 }])
+  );
+
+  for (const text of ['', '   \n\t\n', undefined, null]) {
+    const empty = cal.parseSalesText(text);
+    assert.equal(empty.format, 'empty');
+    assert.equal(empty.reliable, false);
+    assert.match(empty.reliabilityReason, /sales file is empty/);
+    const liq = cal.calibrateLiquidation(empty, market, { observedDays: 7 });
+    assert.equal(liq.valid, false);
+    assert.match(liq.reason, /cannot attribute turnover/);
+    assert.equal(liq.summary, null);
+  }
+
+  // Only the literal `true` declares it; a window filter alone does not.
+  assert.equal(cal.parseSalesText('', { from: '2026-12-01', to: '2026-12-07' }).reliable, false);
+  assert.equal(cal.parseSalesText('', { noSales: 'true' }).reliable, false);
+
+  const declared = cal.parseSalesText('', { noSales: true });
+  assert.equal(declared.reliable, true);
+  assert.equal(declared.reliabilityReason, null);
+  const liq = cal.calibrateLiquidation(declared, market, { observedDays: 7 });
+  assert.equal(liq.valid, true);
+  assert.equal(liq.summary.zeroTurnoverItems, 1);
+  assert.equal(liq.summary.volumeWeightedShare, 0);
+
+  // Evidence that says "no sales" in its own format needs no flag.
+  assert.equal(cal.parseSalesText('[]').reliable, true);
+  const sealed = cal.parseSalesText('meta:shopReliable\ttrue\nmeta:shopUnknown\t0\nmeta:shopRows\t0\nzz:seal\tcomplete-v1\n');
+  assert.equal(sealed.format, 'smm-income-opening');
+  assert.equal(sealed.reliable, true);
+});
+
+test('the CLI exits 2 on an INCOMPLETE report and 0 only when every requested section calibrated', () => {
+  const { spawnSync } = require('node:child_process');
+  const cli = path.join(__dirname, '..', 'tools', 'calibrate-museum-valuation.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kol-mv-cal-'));
+  try {
+    const emptySales = path.join(dir, 'empty-shop.txt');
+    const salesFile = path.join(dir, 'shop.txt');
+    const marketFile = path.join(dir, 'market.json');
+    const gapsFile = path.join(dir, 'gaps.tsv');
+    const noGapsFile = path.join(dir, 'no-gaps.tsv');
+    fs.writeFileSync(emptySales, '');
+    fs.writeFileSync(salesFile, '12/01/26 09:00:00 Alice bought 30 (seal tooth) for 27,000 Meat.\n');
+    fs.writeFileSync(
+      marketFile,
+      JSON.stringify([
+        { item: 'seal tooth', volume14: 1400, activeDays: 14, maxDayShare: 0.1, quotedPrice: 1000, autosell: 5, existingStock: 10 },
+      ])
+    );
+    fs.writeFileSync(gapsFile, ['item\tquantity\tunitPrice\tpoints\trankAgeDays', 'seal tooth\t10\t1000\t0.5\t1'].join('\n'));
+    fs.writeFileSync(noGapsFile, 'item\tquantity\tunitPrice\tpoints\trankAgeDays\n');
+
+    // The failure scenario: a zero-byte export.
+    const empty = cal.runCli(['--sales', emptySales, '--days', '7', '--market', marketFile, '--json']);
+    assert.equal(empty.exitCode, 2);
+    const emptyReport = JSON.parse(empty.output);
+    assert.equal(emptyReport.sales.reliable, false);
+    assert.equal(emptyReport.liquidation.valid, false);
+    assert.equal(emptyReport.liquidation.summary, null);
+    const emptyText = cal.runCli(['--sales', emptySales, '--days', '7', '--market', marketFile]);
+    assert.equal(emptyText.exitCode, 2);
+    assert.match(emptyText.output, /Status: INCOMPLETE \(sales evidence is unreliable or incomplete \(sales file is empty/);
+    assert.doesNotMatch(emptyText.output, /realised share/);
+
+    // --sales alone still says why it is unreliable.
+    const salesOnly = cal.runCli(['--sales', emptySales]);
+    assert.equal(salesOnly.exitCode, 2);
+    assert.match(salesOnly.output, /Sales evidence: UNRELIABLE \(sales file is empty/);
+
+    // Declared, the same file calibrates as zero turnover.
+    const declared = cal.runCli(['--sales', emptySales, '--no-sales-in-window', '--days', '7', '--market', marketFile, '--json']);
+    assert.equal(declared.exitCode, 0);
+    assert.equal(JSON.parse(declared.output).liquidation.valid, true);
+    assert.equal(JSON.parse(declared.output).liquidation.summary.zeroTurnoverItems, 1);
+
+    // The flag contradicts a file that has sales, and means nothing without --sales.
+    assert.throws(() => cal.runCli(['--sales', salesFile, '--no-sales-in-window', '--days', '7', '--market', marketFile]), /--no-sales-in-window applies only to an empty --sales file/);
+    assert.throws(() => cal.runCli(['--gaps', gapsFile, '--no-sales-in-window']), /--no-sales-in-window/);
+
+    // Other INCOMPLETE reasons exit 2 as well: no window, no sales file, no gaps.
+    assert.equal(cal.runCli(['--sales', salesFile, '--market', marketFile]).exitCode, 2);
+    assert.equal(cal.runCli(['--market', marketFile, '--days', '7']).exitCode, 2);
+    assert.equal(cal.runCli(['--gaps', noGapsFile]).exitCode, 2);
+    assert.equal(cal.runCli(['--sales', salesFile, '--days', '7', '--market', marketFile, '--gaps', noGapsFile]).exitCode, 2);
+    assert.equal(cal.runCli(['--sales', salesFile, '--days', '7', '--market', marketFile, '--gaps', gapsFile]).exitCode, 0);
+    assert.equal(cal.runCli(['--gaps', gapsFile]).exitCode, 0);
+
+    // End to end through the real process: stdout carries the report, the status the verdict.
+    const proc = spawnSync(process.execPath, [cli, '--sales', emptySales, '--days', '7', '--market', marketFile], { encoding: 'utf8' });
+    assert.equal(proc.status, 2);
+    assert.match(proc.stdout, /Status: INCOMPLETE/);
+    const okProc = spawnSync(process.execPath, [cli, '--sales', salesFile, '--days', '7', '--market', marketFile], { encoding: 'utf8' });
+    assert.equal(okProc.status, 0);
+    assert.match(okProc.stdout, /Volume-weighted realised share/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

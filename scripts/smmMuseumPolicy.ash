@@ -22,7 +22,13 @@ boolean smmMuseumSetCacheOnly(boolean on) {
     return prev;
 }
 
-int smmMuseumDisplay(item it) { return display_amount(it); }
+// Offline tests only (tests/ash/smmMuseumPolicyTest.ash): fixed Display Case and
+// held counts in place of the game's. Never set by a production caller.
+boolean smmMuseumTestMode = false;
+int [item] smmMuseumTestDisplay;
+int [item] smmMuseumTestHeld; // inventory + closet + storage
+
+int smmMuseumDisplay(item it) { return smmMuseumTestMode ? smmMuseumTestDisplay[it] : display_amount(it); }
 
 boolean smmMuseumEnabled() { return get_property("smm.IR.museum")!="false"; }
 
@@ -81,17 +87,24 @@ float smmMuseumRankValue() {
     return smmMuseumRankValue(get_property("smm.IR.museumRankValue"), get_property("smm.museum.placePrice"), kTurnValue);
 }
 
+// Operating copies kept out of the Display Case: an explicit
+// smm.IR.keepItem.<id> replaces the default keep (saveAmount), and a run
+// reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14).
+int smmMuseumKeepFrom(string explicit, int runReserve, int defaultKeep) {
+    return max(max(0,runReserve),explicit!="" ? explicit.to_int() : defaultKeep);
+}
+
 int smmMuseumKeep(item it) {
     string explicit=get_property("smm.IR.keepItem."+it.to_int());
-    // A run reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14).
-    if (explicit!="") return max(smmRunReserve(it),explicit.to_int());
-    if (!(smmMuseumKeeps contains it)) smmMuseumKeeps[it]=max(smmRunReserve(it),saveAmount(it));
+    if (explicit!="") return smmMuseumKeepFrom(explicit,smmRunReserve(it),0);
+    if (!(smmMuseumKeeps contains it)) smmMuseumKeeps[it]=smmMuseumKeepFrom("",smmRunReserve(it),saveAmount(it));
     return smmMuseumKeeps[it];
 }
 
 int smmMuseumStock(item it) {
     // Keep worn gear and shop listings out of committed Display Case stock.
-    return max(0,item_amount(it)+closet_amount(it)+storage_amount(it)-smmMuseumKeep(it));
+    int held=smmMuseumTestMode ? smmMuseumTestHeld[it] : item_amount(it)+closet_amount(it)+storage_amount(it);
+    return max(0,held-smmMuseumKeep(it));
 }
 
 int smmMuseumMissing(item it, SmmMuseumGoal goal) {

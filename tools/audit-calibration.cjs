@@ -16,6 +16,8 @@ function isFiniteNonNegative(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_BOUND;
 }
 
+// Signed: for the sensitivity terms only. A modeled or observed audit value is
+// never negative; scripts/smmAuditCalibration.ash (smmAuditCalibrate) rejects one.
 function isFiniteBounded(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= -MAX_BOUND && value <= MAX_BOUND;
 }
@@ -95,7 +97,7 @@ function evaluateEntry(entry, options) {
     };
   }
 
-  if (!isFiniteBounded(entry.modeled)) {
+  if (!isFiniteNonNegative(entry.modeled)) {
     return {
       source,
       comparable: false,
@@ -104,7 +106,7 @@ function evaluateEntry(entry, options) {
       relativeDelta: null,
       ratio: null,
       drifted: false,
-      reason: 'modeled value is missing, non-finite, or outside supported bounds',
+      reason: 'modeled value is missing, non-finite, negative, or outside supported bounds',
     };
   }
 
@@ -121,7 +123,7 @@ function evaluateEntry(entry, options) {
     };
   }
 
-  if (!isFiniteBounded(entry.observed)) {
+  if (!isFiniteNonNegative(entry.observed)) {
     return {
       source,
       comparable: false,
@@ -130,7 +132,7 @@ function evaluateEntry(entry, options) {
       relativeDelta: null,
       ratio: null,
       drifted: false,
-      reason: 'observed value is non-finite or outside supported bounds',
+      reason: 'observed value is non-finite, negative, or outside supported bounds',
     };
   }
 

@@ -83,8 +83,15 @@ boolean [item] smmDFenceEffectiveItems(string configuredItems, int fiestaExitsLe
 	return smmDFenceEffectiveItems(parsed, fiestaExitsLeft);
 }
 
+// #436: the default list dropped Special Seasoning because garbo runs with
+// nodiet. With smm.daily.garboNoDiet=false garbo eats again, and the game uses
+// one Special Seasoning with each food, so it is fenced for that run again.
+boolean smmDFenceNeedsSeasoning(boolean garboNoDiet) { return !garboNoDiet; }
+
 boolean [item] smmDFenceEffectiveItems(int fiestaExitsLeft) {
-	return smmDFenceEffectiveItems(smmDSetting("fenceItems"), fiestaExitsLeft);
+	boolean [item] items = smmDFenceEffectiveItems(smmDSetting("fenceItems"), fiestaExitsLeft);
+	if (smmDFenceNeedsSeasoning(smmDSettingBool("garboNoDiet"))) items[$item[Special Seasoning]] = true;
+	return items;
 }
 
 boolean [item] smmDFenceItems() {
@@ -316,7 +323,7 @@ void smmDFence(boolean [item] items) {
 }
 
 void smmDFenceFor(int fiestaExitsLeft) {
- smmDFence(smmDFenceEffectiveItems(smmDSetting("fenceItems"), fiestaExitsLeft));
+ smmDFence(smmDFenceEffectiveItems(fiestaExitsLeft));
 }
 
 void smmDFence() {
@@ -336,13 +343,51 @@ void smmDUnfence() {
  int [item] fenced = smmDParseFenced(smmDFenceCurrent.fenced);
  foreach it, amount in fenced {
   int take = min(amount, smmDFenceCloset(it));
-  if (take <= 0) { print("smmDaily: fenced items remain unreconciled: closet is missing " + amount + " " + it, "red"); continue; }
+  if (take <= 0) { print("smmDaily: fenced items remain unreconciled: closet is missing " + amount + " " + it + " (smmdaily unfence accept-missing writes them off)", "red"); continue; }
   smmDFenceIntent(-1, it, take);
   boolean ok = smmDFenceMove(-1, it, take);
   int confirmed = smmDFenceSettle();
   if (!ok || confirmed < amount) print("smmDaily: fenced items remain unreconciled for " + it + "; missing copies stay recorded", "red");
   if (confirmed > 0) print("smmDaily: took " + confirmed + " " + it + " back out of the closet.", "blue");
  }
+}
+
+// Operator way out when fenced copies left the closet some other way (#427):
+// "smmdaily unfence accept-missing" first returns every copy the closet still
+// holds, exactly as unfence does, then writes off what the record still claims
+// for an item whose closet is empty, and clears those entries. The shortfall is
+// printed and kept in smm.daily.fenceWrittenOff. An item whose closet still
+// holds copies (a failed take) stays recorded, and a pending transfer must
+// settle first, so nothing ambiguous is written off.
+string kSmmDFenceWrittenOffKey = "smm.daily.fenceWrittenOff"; // "itemId:count|..." accumulated
+
+int [item] smmDFenceWriteOffs(int [item] fenced, int [item] closet) {
+ int [item] gone;
+ foreach it, amount in fenced if (amount > 0 && closet[it] <= 0) gone[it] = amount;
+ return gone;
+}
+
+void smmDFenceAcceptMissing() {
+ smmDUnfence();
+ if (smmDFenceCurrent.direction != 0) smmDFenceAbort("smmDaily: pending fence transfer; inspect smmdaily fence-status before accepting missing copies");
+ int [item] fenced = smmDParseFenced(smmDFenceCurrent.fenced);
+ int [item] closet;
+ foreach it in fenced closet[it] = smmDFenceCloset(it);
+ int [item] gone = smmDFenceWriteOffs(fenced, closet);
+ if (count(gone) == 0) {
+  if (count(fenced) > 0) print("smmDaily: the closet still holds fenced copies; nothing was written off (" + smmDFenceCurrent.fenced + ")", "red");
+  return;
+ }
+ int [item] writtenOff = smmDParseFenced(smmDGet(kSmmDFenceWrittenOffKey));
+ foreach it, amount in gone {
+  print("smmDaily: accepted " + amount + " missing fenced " + it + "; the record no longer claims them.", "orange");
+  writtenOff[it] += amount;
+  remove fenced[it];
+ }
+ SmmDFenceState cleared = smmDFenceCopy(smmDFenceCurrent);
+ cleared.fenced = smmDFencedToString(fenced);
+ smmDFenceSave(cleared);
+ smmDSet(kSmmDFenceWrittenOffKey, smmDFencedToString(writtenOff));
 }
 
 // Startup auto-unfence for a cleanly settled fence (direction == 0). Ambiguous
@@ -359,7 +404,7 @@ boolean smmDFenceAutoRecover(int round, boolean inChoice) {
  print("smmDaily: cleanly settled fence remains from an earlier run (" + smmDFenceCurrent.fenced + "); auto-unfencing.", "orange");
  smmDUnfence();
  if (smmDFenceCurrent.direction != 0 || smmDFenceCurrent.fenced != "")
-  smmDFenceAbort("smmDaily: auto-unfence left fenced items unreconciled (" + smmDFenceCurrent.fenced + "); inspect smmdaily fence-status before continuing");
+  smmDFenceAbort("smmDaily: auto-unfence left fenced items unreconciled (" + smmDFenceCurrent.fenced + "); inspect smmdaily fence-status, then smmdaily unfence accept-missing if those copies are gone");
  return true;
 }
 

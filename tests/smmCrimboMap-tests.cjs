@@ -424,11 +424,75 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
         assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
         assert.equal(props['_smm.crimbo.mapRev'], '3');
 
-        // Non-transient data-integrity failure (sequence regression) must NOT preserve ok status or advance rev
-        fakeKolmafia.visitUrl = () => JSON.stringify({ seq: 0, more: false, rooms: [] });
+        // #430: a non-transient incremental failure (sequence regression) is followed by one
+        // full fetch in the same call. The saved state has seq 50; the feed now answers seq 5.
+        const fullPage = 'var LIVE = {"towers":{},"protos":{}};\nvar WORDS = ' + JSON.stringify(SAMPLE_WORDS) + ';';
+        let urls = [];
+        let writes = [];
+        fakeKolmafia.bufferToFile = (content, filePath) => { writes.push(String(filePath)); return true; };
+        // updates answer seq 5 until the page is asked for (the full fetch), then `full`
+        const regressedFeed = (page, full) => {
+            let pageSeen = false;
+            return (url) => {
+                urls.push(url);
+                if (url === 'crimbo26.php') { pageSeen = true; return page; }
+                return pageSeen ? full : JSON.stringify({ seq: 5, more: false, rooms: [] });
+            };
+        };
+
+        // (a) the full fetch loads: the map is live again, on the feed's new sequence
+        fakeKolmafia.visitUrl = regressedFeed(fullPage, JSON.stringify({ seq: 5, more: false, rooms: [[idxOld, 1, roomCode(0, 0, 0), 0, '', 0, '']] }));
         map.main('incremental 20261218:10:1234');
-        assert.match(props['_smm.crimbo.mapStatus'], /^error: sequence regressed/);
-        assert.equal(props['_smm.crimbo.mapRev'], '3');
+        assert.match(urls[0], /^crimbo26\.php\?action=updates&since=\d+&mine=1$/);
+        assert.deepEqual(urls.slice(1), ['crimbo26.php', 'crimbo26.php?action=updates&since=0&mine=1']);
+        assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
+        assert.equal(props['_smm.crimbo.mapRev'], '4');
+        assert.equal(props['_smm.crimbo.mapSeq'], '5');
+        assert.equal(props['_smm.crimbo.mapLastError'], '');
+        assert.deepEqual(writes, ['smm-crimbo26-map-1234.txt', 'smm-crimbo26-state-1234.json']);
+
+        // (b) the full fetch fails for a passing reason: the last good file stays live, nothing is
+        // written, and the next call tries the same recovery again
+        urls = []; writes = [];
+        fakeKolmafia.visitUrl = regressedFeed('<html>maintenance</html>', '');
+        map.main('incremental 20261218:10:1234');
+        assert.equal(urls.length, 2);
+        assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
+        assert.equal(props['_smm.crimbo.mapEpoch'], '20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapRev'], '4');
+        assert.deepEqual(writes, []);
+        assert.match(props['_smm.crimbo.mapLastError'], /did not expose LIVE\/WORDS.*full fetch after the incremental refresh failed: sequence regressed/);
+
+        // (c) the full fetch fails on the data too: no map, as before, and the rev does not advance
+        urls = []; writes = [];
+        fakeKolmafia.visitUrl = regressedFeed(fullPage, JSON.stringify({ seq: 5, more: false }));
+        map.main('incremental 20261218:10:1234');
+        assert.equal(urls.length, 3);
+        assert.match(props['_smm.crimbo.mapStatus'], /^error: updates payload missing rooms\/seq at since=0 \(full fetch after the incremental refresh failed: sequence regressed/);
+        assert.equal(props['_smm.crimbo.mapRev'], '4');
+        assert.deepEqual(writes, []);
+
+        // (d) the stuck day of #430: status is an error, the epoch is still today's, and every
+        // call asks for `incremental`. The next call recovers.
+        urls = []; writes = [];
+        fakeKolmafia.visitUrl = regressedFeed(fullPage, JSON.stringify({ seq: 6, more: false, rooms: [] }));
+        map.main('incremental 20261218:10:1234');
+        assert.equal(props['_smm.crimbo.mapStatus'], 'ok');
+        assert.equal(props['_smm.crimbo.mapRev'], '5');
+        assert.equal(props['_smm.crimbo.mapSeq'], '6');
+
+        // (e) a saved state that cannot be used is already a full fetch: no second one
+        urls = []; writes = [];
+        const usableState = fakeKolmafia.fileToBuffer;
+        fakeKolmafia.fileToBuffer = () => JSON.stringify({ mine: true, epoch: '20261217:10:1234', words: SAMPLE_WORDS, rows: {}, seq: 50 });
+        fakeKolmafia.visitUrl = regressedFeed(fullPage, JSON.stringify({ seq: 5, more: false }));
+        map.main('incremental 20261218:10:1234');
+        assert.deepEqual(urls, ['crimbo26.php', 'crimbo26.php?action=updates&since=0&mine=1']);
+        assert.match(props['_smm.crimbo.mapStatus'], /^error: updates payload missing rooms\/seq at since=0$/);
+        fakeKolmafia.fileToBuffer = usableState;
+        assert.equal(map.savedStateUsable(JSON.parse(usableState()), '20261218:10:1234'), true);
+        assert.equal(map.savedStateUsable(JSON.parse(usableState()), '20261219:10:1234'), false);
+        assert.equal(map.savedStateUsable(null, ''), false);
     } finally {
         Module._load = origLoad;
     }
