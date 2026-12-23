@@ -45,8 +45,10 @@ DCOwnedStock dcReadStock(item it) {
  return new DCOwnedStock(item_amount(it),closet_amount(it),storage_amount(it),display_amount(it),can_interact(),have_display());
 }
 int dcLooseOwned(DCOwnedStock stock) { return max(0,stock.inventory)+max(0,stock.closet)+(stock.storageAllowed ? max(0,stock.storage) : 0); }
-// A run reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14).
-int dcSaveAmount(item it) { return dcTransferTestMode ? dcTestReserved : max(saveAmount(it), smmRunReserve(it)); }
+// A run reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14),
+// and smm.IR.keepItem.<id> replaces the default operating keep (#428): the same
+// rule as the route's Museum step (smmMuseumKeep).
+int dcSaveAmount(item it) { return dcTransferTestMode ? dcTestReserved : smmMuseumKeep(it); }
 boolean dcMoveOwned(string operation,int quantity,item it) {
  if (quantity<1 || it==$item[none]) return false;
  if (dcTransferTestMode) {

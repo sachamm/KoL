@@ -78,6 +78,23 @@ void main() {
  check(smmPortfolioSurplus(20,2,3,10,18,1,false)==0,"unknown rank cannot authorize liquidation");
  check(smmPortfolioSurplus(20,2,19,100,18,25,true)==0,"earmarked holdings remain protected");
  check(smmPortfolioSurplus(20,2,3,100,18,25,true)==15,"surplus is bounded by available inventory");
+ // #425: buy-map stock is not listed as surplus and bought back the next run.
+ check(smmSpendBuyMapKeep($item[hacked gibson])==100 && smmSpendBuyMapKeep($item[drum machine])==200 && smmSpendBuyMapKeep($item[seal tooth])==0 && smmSpendBuyMapKeep($item[none])==0,
+  "the buy map's keep quantity is known for the items Pass 1 buys and zero for the rest");
+ check(smmSpendBuyMapRowBuys(true,true,1000,100) && !smmSpendBuyMapRowBuys(false,true,1000,100) && !smmSpendBuyMapRowBuys(true,false,1000,100)
+  && !smmSpendBuyMapRowBuys(true,true,0,100) && !smmSpendBuyMapRowBuys(true,true,1000,0), "only a tradeable item with a worth and a quantity is a buy-map row");
+ check(smmSpendBuyMapWanted(100,5,0)==95 && smmSpendBuyMapWanted(100,120,0)==0, "Pass 1 buys the shortfall against copies on hand");
+ check(smmSpendBuyMapWanted(100,5,95)==0 && smmSpendBuyMapWanted(100,5,300)==0 && smmSpendBuyMapWanted(100,5,40)==55 && smmSpendBuyMapWanted(100,-3,-4)==100,
+  "copies listed in our own shop count as held, so a listed copy is not bought again");
+ check(smmSpendSaleKeepFrom(1,100)==100 && smmSpendSaleKeepFrom(26,10)==26 && smmSpendSaleKeepFrom(-1,-1)==0, "the surplus listing keeps the larger of the operating keep and the buy-map quantity");
+ check(smmSpendSaleKeep($item[hacked gibson])>=100 && smmSpendSaleKeep($item[seal tooth])==smmMuseumKeep($item[seal tooth]), "a buy-map item keeps its buy-map quantity out of the surplus listing; other items keep their operating keep");
+ check(smmPortfolioSurplus(100,1,0,300,99,300,true)==99 && smmPortfolioSurplus(100,smmSpendSaleKeepFrom(1,100),0,300,99,300,true)==0,
+  "at first place the 100 copies Pass 1 keeps are not listed (the operating keep alone listed 99)");
+ check(smmPortfolioSurplus(140,smmSpendSaleKeepFrom(1,100),0,300,smmSpendSaleStockFrom(139,1,100),300,true)==40, "copies above the buy-map quantity are still surplus");
+ check(smmSpendSaleStockFrom(139,1,100)==40 && smmSpendSaleStockFrom(139,26,10)==139 && smmSpendSaleStockFrom(50,1,100)==0, "buy-map copies above the operating keep leave the Museum stock");
+ check(smmPortfolioSurplus(140,100,0,250,smmSpendSaleStockFrom(139,1,100),300,true)==0,
+  "short of first place, copies held for the buy map do not also count toward the Display Case (owned 390 < first 300 + keep 100)");
+ check(smmPortfolioSurplus(160,100,0,250,smmSpendSaleStockFrom(159,1,100),300,true)==10, "only copies beyond both first place and the buy-map keep are listed");
  // Mall price-summary pre-check (whole-gap partial-fill guard, KoLmafia r29462 `searchmall` format)
  string mallOut = "Searching for \"seal tooth\"...\n"
   + "Search results:\n"

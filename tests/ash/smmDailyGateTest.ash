@@ -832,6 +832,13 @@ void testRankRetry() {
 	check(smmSpendToday() == now_to_int() / 86400000, "logged out (no rollover time) the UTC day number stands in for the KoL day");
 	check(smmSpendPlacePrice(true, 0, 5000) == 10000, "a whole gap bought outright records c* as twice its cost");
 	check(smmSpendPlacePrice(true, 2, 5000) == 0 && smmSpendPlacePrice(false, 0, 5000) == 0 && smmSpendPlacePrice(true, 0, 0) == 0, "a partial buy, a sale-priced buy or nothing spent records no c*");
+	// #426: the record is the day's dearest whole gap, written once a pass.
+	check(smmSpendPlacePriceRecord(0, 600000) == 600000 && smmSpendPlacePriceRecord(300, 600000) == 600000, "the first whole gap of the day, or a dearer one, becomes c*");
+	check(smmSpendPlacePriceRecord(600000, 300) == 0 && smmSpendPlacePriceRecord(600000, 600000) == 0 && smmSpendPlacePriceRecord(600000, 0) == 0 && smmSpendPlacePriceRecord(-5, 0) == 0,
+		"a cheaper gap bought later the same day, or a pass that bought none, leaves c* as it is");
+	check(smmSpendPlaceEstimate(0, 40000) == 80000 && smmSpendPlaceEstimate(80000, 100000) == 80000 && smmSpendPlaceEstimate(80000, 75) == 150,
+		"the fallback c* is twice the cheapest verified whole gap the allowance could not cover");
+	check(smmSpendPlaceEstimate(80000, 0) == 80000 && smmSpendPlaceEstimate(0, 0) == 0 && smmSpendPlaceEstimate(-1, -40) == 0, "a gap with no quoted cost adds no estimate");
 	check(smmDTasks[smmDTaskIndex["nightcap.before"]].spends_turns, "nightcap.before goes through the engine's turn gate");
 }
 

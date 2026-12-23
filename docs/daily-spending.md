@@ -23,7 +23,7 @@ This observation window begins after login, so it cannot reconstruct overnight i
 
 `smmSpendRun()` runs at the end of `dailyGrind()` and again at the start of `good_night()`. It can run any number of times: each run spends only what the budget still allows.
 
-1. **Positive return.** Reads `data/unrestricted_buy_map.txt` (item, what one copy is worth, how many to keep on hand). It buys an item when the mall price is under that worth, never paying more than the average sale price plus 10%, best return per Meat first. When Pricegun has no verified average, it skips the purchase.
+1. **Positive return.** Reads `data/unrestricted_buy_map.txt` (item, what one copy is worth, how many to keep on hand). It buys an item when the mall price is under that worth, never paying more than the average sale price plus 10%, best return per Meat first. When Pricegun has no verified average, it skips the purchase. It buys only the shortfall against copies on hand, and copies listed in our own shop count as held, so it never buys an item it is selling.
 2. **NPC resale.** Screens the installed KoLmafia NPC catalog for supported, accessible Meat shops. Compares pants-only batches with batches using one sleaze jelly, ranks profitable offers by projected profit per Meat committed, and recalculates quantity against the remaining daily budget immediately before buying. See the details below.
 3. **Display Case items on sale.** Considers tradeable items that have a stored Museum ranking and are short of first place, items short of the top ten first. The average sale price is trusted only when at least `smm.spend.minSales` copies sold in Pricegun's history. Each candidate is probed by buying one copy at no more than 80% of its average: the mall fills that from its cheapest listing, so a sale of only a few copies is found, which the quoted mall price (the fifth-cheapest listing) would hide. Items whose probe filled are then bought biggest discount first, to the top ten for every item before any is bought toward first place, and the copies go into the Display Case.
 
@@ -174,7 +174,9 @@ and the common average-price ceiling. Quote discovery rotates across stored
 Museum items using `smm.spend.portfolioCursor` and `smm.spend.maxLookups`.
 
 Only inventory beyond the buffered first-place target, operating stock and
-earmarked holds may be listed. Unknown rankings cannot authorize a listing.
+earmarked holds may be listed. For an item in the buy map the listing also
+leaves the buy map's keep quantity in inventory: a listed copy would be bought
+back by the next positive-return pass. Unknown rankings cannot authorize a listing.
 Listings never increase the allowance: proceeds enter the cash ledger only
 when a sale actually occurs. Existing lower shop prices and per-buyer limits
 are retained. This is a deterministic bounded allocation, not a claim of a

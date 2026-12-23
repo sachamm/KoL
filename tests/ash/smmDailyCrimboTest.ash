@@ -571,6 +571,55 @@ void main() {
 		"only the spend-down names a host, and restores it however the run ends");
 	check(contains_text(stopSrc, "boolean encounterOpen = current_round() != 0 || handling_choice() || in_multi_fight() || choice_follows_fight();"),
 		"a chained fight or a choice still to come is an open encounter for the host");
+	// #432: the unified (turn split + sinks) pile loop keeps the #411 listed-pile guards
+	int uniAt = index_of(stopSrc, "\tif (unifiedMode) {"); int uniEnd = index_of(stopSrc, "\n\t} else {", uniAt); int defEnd = index_of(stopSrc, "} // !unifiedMode", uniEnd);
+	string uniSrc = uniAt > 0 && uniEnd > uniAt ? substring(stopSrc, uniAt, uniEnd) : "";
+	string defSrc = defEnd > uniEnd && uniEnd > 0 ? substring(stopSrc, uniEnd, defEnd) : "";
+	string [int] listGuards;
+	listGuards[0] = "int listNeed = pile.giant ? 0 : smmDCPNeed(pile.pos);";
+	listGuards[1] = "if (listNeed <= 0 && (smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {";
+	listGuards[2] = "if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {";
+	listGuards[3] = "batchDeferred[pile.pos] = smmDCLFormatResDefer(pile.element, listNeed, dressedRes, smmDCLResCapabilityScore(pile.element));";
+	foreach gi, guard in listGuards
+		check(contains_text(uniSrc, guard) && contains_text(defSrc, guard), "both pile loops: " + guard);
+	check(index_of(uniSrc, "int dressedRes = ") > index_of(uniSrc, "smmDCLCheckNoRestSpent(\"pile dress\")") && index_of(uniSrc, "smmDCLListedShort(") < index_of(uniSrc, "smmDCLPickPileOutcome("),
+		"the unified loop reads the dressed resistance after dressing and defers before any visit");
+	// #432: no dead Yachtzee deferral read is left in the free-kill loop
+	check(!contains_text(stopSrc, "yachtzeeDefer"), "no read of the never-written _smm.daily.yachtzeeDefer");
+	// #432: checkpoint outfit first, then the familiar; a failure marks the task, never the run
+	int finAt = index_of(stopSrc, "boolean outfitOk = outfit(\"checkpoint\");"); int famAt = index_of(stopSrc, "boolean restoreOk = smmDCLRestoreFamiliar(prevFam, prevFamEq) && outfitOk;", finAt);
+	int finEnd = index_of(stopSrc, "skipped checkpoint/familiar restore", famAt);
+	check(finAt > 0 && famAt > finAt && finEnd > famAt && !contains_text(substring(stopSrc, finAt, finEnd), "smmDStopRun")
+		&& contains_text(substring(stopSrc, finAt, finEnd), "if (smmDCLStopChargesTaskFrom(true, smmDCLHostTask != \"\", false)) {"),
+		"checkpoint restore: outfit first, judged after, never stops the run, charges only an unhosted task");
+	// #432: the drift breaker needs two disjoint 20-fight windows short, not one
+	check(smmDCLDriftTwoWindowsTripped(5900.0, 10000.0, 5900.0, 10000.0) && !smmDCLDriftTwoWindowsTripped(6000.0, 10000.0, 1000.0, 10000.0)
+		&& !smmDCLDriftTwoWindowsTripped(1000.0, 10000.0, 6000.0, 10000.0) && !smmDCLDriftTwoWindowsTripped(1000.0, 0.0, 1000.0, 10000.0),
+		"drift breaker trips only when both of the last two disjoint 20-fight windows fall under 60%");
+	// smmDCLDriftNow on a seeded log: older window = turns 1-20, newer = 21-40 (sorted numerically)
+	SmmDCLTurn [string] savedLog; foreach k, t in smmDCLLog savedLog[k] = t;
+	boolean savedLogRead = smmDCLLogRead;
+	smmDCLLogRead = true;
+	boolean [int] driftCase; // case -> result
+	foreach dc in $ints[0, 1, 2, 3] {
+		clear(smmDCLLog);
+		int n = dc == 3 ? 39 : 40;
+		for i from 1 to n {
+			SmmDCLTurn f = new SmmDCLTurn(); f.kind = "fight"; f.expectedEV = 10000.0;
+			boolean older = i <= 20;
+			boolean shortNow = dc == 2 || dc == 3 || (dc == 0 && older) || (dc == 1 && !older);
+			f.realizedValue = shortNow ? 1000.0 : 10000.0;
+			smmDCLLog["D432|" + i + "|1,1"] = f;
+		}
+		SmmDCLTurn otherDay = new SmmDCLTurn(); otherDay.kind = "fight"; otherDay.expectedEV = 10000.0; otherDay.realizedValue = 0.0;
+		smmDCLLog["D431|5|1,1"] = otherDay; // another epoch never counts
+		driftCase[dc] = smmDCLDriftNow("D432");
+	}
+	clear(smmDCLLog); foreach k, t in savedLog smmDCLLog[k] = t; smmDCLLogRead = savedLogRead;
+	check(!driftCase[0] && !driftCase[1] && driftCase[2] && !driftCase[3],
+		"smmDCLDriftNow: only the older or only the newer window short does not trip, both do, 39 fights never: " + driftCase[0] + "/" + driftCase[1] + "/" + driftCase[2] + "/" + driftCase[3]);
+	check(contains_text(stopSrc, "if (count(keys) < 40) return false;") && contains_text(stopSrc, "return smmDCLDriftTwoWindowsTripped(sumReal[0], sumExp[0], sumReal[1], sumExp[1]);"),
+		"smmDCLDriftNow reads the last 40 fights as two windows");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	smmDCLInvalidatePos("55,0");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
