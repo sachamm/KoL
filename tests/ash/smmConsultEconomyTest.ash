@@ -209,6 +209,10 @@ void main() {
 	check(smmConsultDropRepeatedAborts(cmds)=="abort missed 2;abort hppercentbelow 20;skill Saucestorm;abort missed 2;","abort lines left by removed throws are not repeated before the next action");
 	check(smmConsultWithoutItems("abort pastround 25;use seal tooth;use 2, 2;skill Sing Along;")=="abort pastround 25;skill Sing Along;","the fallback drops every command the guard's own parser sees using an item");
 	check(smmConsultMuseumSafe("use seal tooth;skill Sing Along;","use blue rocket;")=="use seal tooth;skill Sing Along;","a caller script the guard refuses on its own gets our macro unchanged, so the guard stops the fight as before");
+	check(!smmConsultSpellUseful($monster[drippy tree],$skill[Saucestorm]) && !smmConsultSpellUseful($monster[drippy reveler],$skill[Weapon of the Pastalord]),"the finisher never casts at a drippy monster, which takes only weapon attacks");
+	check(!smmConsultSpellUseful($monster[Spooky hobo],$skill[Saucegeyser]) && smmConsultSpellUseful($monster[Spooky hobo],$skill[Weapon of the Pastalord]),"a spooky hobo gets no sauce spell");
+	check(!smmConsultSpellUseful($monster[Normal hobo],$skill[Saucegeyser]) && smmConsultSpellUseful($monster[fluffy bunny],$skill[Saucestorm]),"normal hobos keep their overkill guard; ordinary monsters can take any spell");
+	check(smmConsultCheapestSpell($monster[drippy bat],1,$skill[none]).skillToUse==$skill[none],"a drippy monster gets no finishing spell");
 	if (failures==0) print("PASS smmConsultEconomyTest: "+checks+" checks");
 	else print("FAILED smmConsultEconomyTest: "+failures+" of "+checks);
 }

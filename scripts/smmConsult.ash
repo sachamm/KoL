@@ -1051,10 +1051,20 @@ boolean smmConsultSpellBudget(skill sk,int rounds) {
 // The cheapest of the modeled damage spells that can finish the fight within
 // the rounds, HP, unreserved MP and daily resources left: an empty action when
 // none can. "excluded" is a spell that has already failed to finish it.
+// The monster-specific limits defaultAttack applies, which the damage model
+// does not know: Normal hobos are kept from overkill, drippy monsters take only
+// weapon attacks, and spooky hobos take no elemental (sauce) damage.
+boolean smmConsultSpellUseful(monster foe, skill sk) {
+	if (foe==$monster[Normal hobo]) return false;
+	if (foe==$monster[drippy tree] || foe==$monster[drippy bat] || foe==$monster[drippy reveler]) return false;
+	if (foe==$monster[Spooky hobo] && (sk==$skill[Saucestorm] || sk==$skill[Saucegeyser])) return false;
+	return true;
+}
+
 ActionRecord smmConsultCheapestSpell(monster foe, int monsterHP, skill excluded) {
 	ActionRecord alternative; int cheapest=2000000000;
-	if (foe!=$monster[Normal hobo]) foreach sk in $skills[Saucestorm,Saucegeyser,Weapon of the Pastalord] {
-		if (!have_skill(sk) || sk==excluded) continue;
+	foreach sk in $skills[Saucestorm,Saucegeyser,Weapon of the Pastalord] {
+		if (!have_skill(sk) || sk==excluded || !smmConsultSpellUseful(foe,sk)) continue;
 		ActionRecord option; option.skillToUse=sk;
 		int needed=expectedRoundsToKill(foe,monsterHP,option);
 		if (!smmConsultSpellBudget(sk,needed) || !willKillBeforeTimeout(foe,monsterHP,option) || !willKillBeforeDying(foe,monsterHP,option)) continue;
