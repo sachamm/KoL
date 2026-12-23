@@ -136,6 +136,7 @@ int kSmmDCSResistTarget=51;
 string smmDCSPotionVerdictFrom(int rev,int col,int bH){return col>0?"confirmed":((rev>0&&bH>=kSmmDCSResistTarget)?"negative":"inconclusive");}
 int smmDCSShortNeedFrom(float y){return min(kSmmDCSResistTarget,max(1,ceil(max(0.0,y)/2.0)));}
 boolean smmDCSPotionAffordableFrom(int p,int sp,int cap){return p>0&&max(0,sp)+p<=max(0,cap);}
+int smmDCSPotionBuyCapFrom(boolean spOn,int appP,int curP,int spt,int cap){int rem=max(0,max(0,cap) - max(0,spt));return (curP<=0||curP>rem)?0:(!spOn?min(rem,curP):((appP>0&&curP<=appP)?min(rem,appP):0));}
 int smmDCSPotionRevisitCapFrom(int capT,int done,int effT){int r=min(max(0,capT),max(0,3 - max(0,done)));return effT>0?min(r,effT):r;}
 boolean smmDCSPotionPileEligibleFrom(float v,float fl){return v>0.0&&v>=fl;}
 float smmDCSPotionElemGainFrom(float [int] gs,int rem,boolean sp,float ask,int need,float repl,float fl){

@@ -242,6 +242,11 @@ int smmDCSpareGemsAboveReserve(item gem) {
 
 boolean smmDCHoldVaporRubies() { return smmDCSwitchOnFrom(smmDGet("smm.daily." + kSmmDCSwitchStorePricing)) && smmDSettingBool("crimboVapor"); }
 int smmDCGemsForMarket(item gem) { return gem == $item[none] ? 0 : smmDCSGemsForMarketFrom(smmDCSpareGemsAboveReserve(gem), gem.name == "Hell ruby", smmDCHoldVaporRubies(), kSmmDCRubiesPerVapor); }
+void smmDCNoteGemShop(item it, int before, int after) {
+	SmmDCSGemShop [int] m = smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey));
+	smmDCSNoteGemShopFrom(m, it.to_int(), gameday_to_int(), before, after);
+	smmDSet(kSmmDCSGemShopKey, smmDCSFormatGemShop(m));
+}
 
 // Additional Hell rubies needed in inventory before smmDCSpareGemsAboveReserve(ruby)
 // reaches kSmmDCRubiesPerVapor, accounting for any deficit below the gem reserve
@@ -1117,12 +1122,6 @@ string smmDCStoreReady() {
 	if (!smmDSettingBool("crimboStore")) return "smm.daily.crimboStore is false";
 	if (smmDCItem("Hell ruby") == $item[none]) return "this KoLmafia does not know the Crimbo 2026 items (update it)";
 	return "";
-}
-
-void smmDCNoteGemShop(item it, int before, int after) {
-	SmmDCSGemShop [int] m = smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey));
-	smmDCSNoteGemShopFrom(m, it.to_int(), gameday_to_int(), before, after);
-	smmDSet(kSmmDCSGemShopKey, smmDCSFormatGemShop(m));
 }
 
 // Copies to list today: spare ones in inventory, up to the day's cap, and

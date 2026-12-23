@@ -2302,6 +2302,28 @@ string smmDietVerifyOwnedSpares(DietPlan plan, DietSettings settings, int lastPh
 boolean smmDietStage2TestMode; int [item] smmDietStage2TestNpc; int [item] smmDietStage2TestStoreAvail;
 int smmDietNpcPriceNow(item it) { return (smmDietStage2TestMode && (smmDietStage2TestNpc contains it)) ? smmDietStage2TestNpc[it] : npc_price(it); }
 int smmDietStoreBuyableCheck(item it) { return (smmDietStage2TestMode && (smmDietStage2TestStoreAvail contains it)) ? min(max(0, smmDietStoreMax[it]), max(0, smmDietStage2TestStoreAvail[it])) : smmDietStoreBuyableNow(it); }
+boolean smmDietResolveSharedStoreShortageFrom(int [string] un,DietItem [int] cs,string sF,item [item] gB,int [item] pB,int [item] aB){
+int [item] nB;int [int] rK;int [int] rN;int [int] rS;item [int] rG;int [int] rP;float [int] rSc;
+foreach c,e in cs {
+int n=un[e.name];if (n<=0) continue;item it=to_item(e.name);if (!(gB contains it)) continue;
+int pr=(pB contains it)?max(0,pB[it]):0;if (pr<=0) continue;
+int sp=smmDietUsesOwnedSpares(e)?max(0,smmDietSpareOf(sF,e.name)):0;int rq=max(0,n - sp);if (rq<=0) continue;
+item g=gB[it];nB[g]=(nB contains g?nB[g]:0)+rq*pr;int i=count(rK);rK[i]=c;rN[i]=rq;rS[i]=sp;rG[i]=g;rP[i]=pr;
+rSc[i]=((e.advmin+e.advmax)/2.0)/max(1,e.hasSize?max(0,e.size[0])+max(0,e.size[1])+max(0,e.size[2]):0);
+}
+boolean adj=false;
+foreach g,tot in nB {
+int av=(aB contains g)?max(0,aB[g]):0;if (tot<=av) continue;
+int [int] ord;foreach i,rg in rG if (rg==g) ord[count(ord)]=i;sort ord by -rSc[value];int lf=av;
+foreach _,i in ord {int ks=min(rN[i],lf/rP[i]);lf=max(0,lf - ks*rP[i]);int nl=rS[i]+ks;int k=rK[i];if (nl<=0){remove cs[k];adj=true;} else if (cs[k].limit==0||nl<cs[k].limit){cs[k].limit=nl;adj=true;}}
+}
+return adj;
+}
+boolean smmDietResolveSharedStoreShortage(int [string] un,DietItem [int] cs,string sF){
+if (count(smmDietStorePrice)==0) return false;item [item] gB;int [item] pB;int [item] aB;
+foreach it,pr in smmDietStorePrice {SmmDietStoreGem sg=smmDietStoreGemInfoNow(it,true);if (!sg.ok) continue;gB[it]=sg.gem;pB[it]=sg.per;aB[sg.gem]=(aB contains sg.gem)?min(aB[sg.gem],sg.avail):sg.avail;}
+return count(gB)>0&&smmDietResolveSharedStoreShortageFrom(un,cs,sF,gB,pB,aB);
+}
 boolean smmDietIsDirectCashHelper(string name) { return name == "Mayoflex" || name == "Mayodiol"; }
 
 int [item] smmDietTerminalNeeds(DietPlan plan, int lastPhase, string spareFn, boolean npcMode) {
@@ -2512,29 +2534,6 @@ boolean smmDietOwnedPairBetter(int curCasts, float curPrice, int candCasts, floa
 	float candNet = min(target, candCasts) * (valuePerCast - candPrice);
 	if (candNet > curNet + kDietEpsilon) return true;
 	return smmDietAbs(candNet - curNet) <= kDietEpsilon && candPrice + kDietEpsilon < curPrice;
-}
-
-boolean smmDietResolveSharedStoreShortageFrom(int [string] un,DietItem [int] cs,string sF,item [item] gB,int [item] pB,int [item] aB){
-int [item] nB;int [int] rK;int [int] rN;int [int] rS;item [int] rG;int [int] rP;float [int] rSc;
-foreach c,e in cs {
-int n=un[e.name];if (n<=0) continue;item it=to_item(e.name);if (!(gB contains it)) continue;
-int pr=(pB contains it)?max(0,pB[it]):0;if (pr<=0) continue;
-int sp=smmDietUsesOwnedSpares(e)?max(0,smmDietSpareOf(sF,e.name)):0;int rq=max(0,n - sp);if (rq<=0) continue;
-item g=gB[it];nB[g]=(nB contains g?nB[g]:0)+rq*pr;int i=count(rK);rK[i]=c;rN[i]=rq;rS[i]=sp;rG[i]=g;rP[i]=pr;
-rSc[i]=((e.advmin+e.advmax)/2.0)/max(1,e.hasSize?max(0,e.size[0])+max(0,e.size[1])+max(0,e.size[2]):0);
-}
-boolean adj=false;
-foreach g,tot in nB {
-int av=(aB contains g)?max(0,aB[g]):0;if (tot<=av) continue;
-int [int] ord;foreach i,rg in rG if (rg==g) ord[count(ord)]=i;sort ord by -rSc[value];int lf=av;
-foreach _,i in ord {int ks=min(rN[i],lf/rP[i]);lf=max(0,lf - ks*rP[i]);int nl=rS[i]+ks;int k=rK[i];if (nl<=0){remove cs[k];adj=true;} else if (cs[k].limit==0||nl<cs[k].limit){cs[k].limit=nl;adj=true;}}
-}
-return adj;
-}
-boolean smmDietResolveSharedStoreShortage(int [string] un,DietItem [int] cs,string sF){
-if (count(smmDietStorePrice)==0) return false;item [item] gB;int [item] pB;int [item] aB;
-foreach it,pr in smmDietStorePrice {SmmDietStoreGem sg=smmDietStoreGemInfoNow(it,true);if (!sg.ok) continue;gB[it]=sg.gem;pB[it]=sg.per;aB[sg.gem]=(aB contains sg.gem)?min(aB[sg.gem],sg.avail):sg.avail;}
-return count(gB)>0&&smmDietResolveSharedStoreShortageFrom(un,cs,sF,gB,pB,aB);
 }
 
 // Enforce shared owned-only inventory across direct consumption and synthesis,
