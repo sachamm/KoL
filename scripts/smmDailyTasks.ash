@@ -1032,6 +1032,7 @@ void smmDTGarboRun(string task, string command) {
 // the labyrinth spends what beats the turn value, and garbo.final (without
 // nobarf) spends the rest in Barf Mountain.
 boolean smmDTGarboHasNoBarf(string args) { return smmDCSHasNoBarfFrom(args); }
+void smmDTNoteBarfWorkerBase(string args) { if (!smmDTGarboHasNoBarf(args)) smmDSet(kSmmDCLSplitWorkerBaseKey, smmDCSWorkerBaseBeforeBarfFrom(smmDGet(kSmmDCLSplitWorkerBaseKey), smmDEpoch(), max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int()))); }
 string smmDTGarboArgsWithNoBarf(string args, boolean noBarf) {
 	if (!noBarf || smmDTGarboHasNoBarf(args)) return args;
 	return args + (args == "" ? "" : " ") + "nobarf";
@@ -1059,8 +1060,7 @@ void smmDTGarbo() {
 	if (!noBarf && smmDTProtectingDeferred()) held = smmDTGarboLeaveFrom(leave, true, false, smmDTProtectedTurnsNow());
 	if (held > leave) smmDLog("garbo", "NOTE", "Crimbo day order without a labyrinth target: garbo leaves " + held + " adventures for the moved grinds and completion tasks");
 	string garboArgs = smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf);
-	if (!smmDTGarboHasNoBarf(garboArgs))
-		smmDSet(kSmmDCLSplitWorkerBaseKey, smmDCSWorkerBaseBeforeBarfFrom(smmDGet(kSmmDCLSplitWorkerBaseKey), smmDEpoch(), max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int())));
+	smmDTNoteBarfWorkerBase(garboArgs);
 	smmDTGarboRun("garbo", smmDTGarboCommand(held, garboArgs));
 }
 
@@ -1219,9 +1219,7 @@ void smmDTGarboFinal() {
 			return;
 		}
 	}
-	string finalArgs = smmDSetting("garboArgs");
-	if (!smmDTGarboHasNoBarf(finalArgs))
-		smmDSet(kSmmDCLSplitWorkerBaseKey, smmDCSWorkerBaseBeforeBarfFrom(smmDGet(kSmmDCLSplitWorkerBaseKey), smmDEpoch(), max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int())));
+	string finalArgs = smmDSetting("garboArgs"); smmDTNoteBarfWorkerBase(finalArgs);
 	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(garboStop, finalArgs));
 }
 
@@ -1340,9 +1338,7 @@ void smmDTDietFinish() {
 		}
 		spendDowns += 1;
 		smmDLog("diet.finish", "NOTE", "finish's stop point is " + stopAt + " with " + my_adventures() + " adventures held: garbo down to it");
-		string finArgs = smmDSetting("garboArgs");
-		if (!smmDTGarboHasNoBarf(finArgs))
-			smmDSet(kSmmDCLSplitWorkerBaseKey, smmDCSWorkerBaseBeforeBarfFrom(smmDGet(kSmmDCLSplitWorkerBaseKey), smmDEpoch(), max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int())));
+		string finArgs = smmDSetting("garboArgs"); smmDTNoteBarfWorkerBase(finArgs);
 		smmDTGarboRun("diet.finish", smmDTGarboFinalCommand(stopAt, finArgs));
 		if (smmDStopRun != "") return;
 	}

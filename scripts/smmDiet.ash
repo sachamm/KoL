@@ -536,60 +536,60 @@ record SmmDietPrice {
 SmmDietPrice [item] smmDietPriceCache;
 
 // #390 3.1 (crimboDietGems): store-makeable 10-gem consumables (never bought from mall).
-int [item] smmDietStorePrice; int [item] smmDietStoreMax; int [item] smmDietStoreKeep; boolean [item] smmDietStoreOnly;
-void smmDietParseStorePrices(string r, boolean on) {
-	clear(smmDietStorePrice); clear(smmDietStoreMax); clear(smmDietStoreKeep); clear(smmDietStoreOnly); if (!on) return;
-	foreach i, en in split_string(r, ",") {
-		string [int] f = split_string(en, ":"); if (count(f) != 4) continue;
-		boolean ok = true; foreach j, x in f if (!is_integer(x) || length(x) >= 10) ok = false; if (!ok || length(f[2]) >= 6) continue;
-		item it = to_item(f[0].to_int()); int p = f[1].to_int(); int m = f[2].to_int(); int k = f[3].to_int();
-		if (it != $item[none] && p > 0 && m > 0 && k >= 0) { smmDietStorePrice[it] = p; smmDietStoreMax[it] = m; smmDietStoreKeep[it] = k; smmDietStoreOnly[it] = true; }
-	}
+int [item] smmDietStorePrice;int [item] smmDietStoreMax;int [item] smmDietStoreKeep;boolean [item] smmDietStoreOnly;
+void smmDietParseStorePrices(string r,boolean on){
+clear(smmDietStorePrice);clear(smmDietStoreMax);clear(smmDietStoreKeep);clear(smmDietStoreOnly);if (!on) return;
+foreach i,en in split_string(r,","){
+string [int] f=split_string(en,":");if (count(f)!=4) continue;
+boolean ok=true;foreach j,x in f if (!is_integer(x)||length(x)>=10) ok=false;if (!ok||length(f[2])>=6) continue;
+item it=to_item(f[0].to_int());int p=f[1].to_int();int m=f[2].to_int();int k=f[3].to_int();
+if (it!=$item[none]&&p>0&&m>0&&k>=0){smmDietStorePrice[it]=p;smmDietStoreMax[it]=m;smmDietStoreKeep[it]=k;smmDietStoreOnly[it]=true;}
 }
-void smmDietParseStorePrices(string r) { smmDietParseStorePrices(r, get_property("smm.daily.crimboDietGems") == "true"); }
-void smmDietParseStoreOnly(string r, boolean on) { if (!on) return; foreach i, en in split_string(r, ",") if (is_integer(en) && length(en) < 10) { item it = to_item(en.to_int()); if (it != $item[none]) smmDietStoreOnly[it] = true; } }
-void smmDietParseStoreOnly(string r) { smmDietParseStoreOnly(r, get_property("smm.daily.crimboDietGems") == "true"); }
-int smmDietStoreKeepFrom(int h, int sp, int res, int sup) { return max(max(0, sup), max(0, h) - max(0, min(max(0, h), max(0, sp)) - max(0, res))); }
-int smmDietStoreAffordableFrom(int h, int k, int p) { return p <= 0 ? 0 : max(0, h - max(0, k)) / p; }
-boolean smmDietStoreRowOkFrom(string nm, int k, int q) { return nm != "chicken vapor" && k == 1 && q == 10; }
-record SmmDietStoreGem { boolean ok; coinmaster store; item gem; int per; int avail; };
-SmmDietStoreGem smmDietStoreGemInfoNow(item it, boolean ckA) {
-	SmmDietStoreGem info; coinmaster st = "A Demonic Store".to_coinmaster();
-	if (st == $coinmaster[none] || (ckA && !is_accessible(st)) || !sells_item(st, it)) return info;
-	int [item] sc = sell_cost(st, it); item g = $item[none]; int per = 0; foreach gm, n in sc { g = gm; per = n; }
-	if (!smmDietStoreRowOkFrom(it.to_string(), count(sc), per) || g == $item[none]) return info;
-	int kN = smmDietStoreKeepFrom(item_amount(g), smmMuseumSpareCopies(g), get_property("smm.daily.crimboGemReserve").to_int(), smmDietStoreKeep[it]);
-	return new SmmDietStoreGem(true, st, g, per, max(0, item_amount(g) - kN));
 }
-boolean smmDietStoreUnfencedFrom(boolean inP, boolean f) { return inP && !f; }
-int smmDietStoreBuyableNow(item it) {
-	if (!smmDietStoreUnfencedFrom(smmDietStorePrice contains it, get_property("smm.daily.buyFence") != "") || smmDietStoreMax[it] <= 0) return 0;
-	SmmDietStoreGem g = smmDietStoreGemInfoNow(it, true); return g.ok ? min(max(0, smmDietStoreMax[it]), g.avail / g.per) : 0;
+void smmDietParseStorePrices(string r){smmDietParseStorePrices(r,get_property("smm.daily.crimboDietGems")=="true");}
+void smmDietParseStoreOnly(string r,boolean on){if (!on) return;foreach i,en in split_string(r,",") if (is_integer(en)&&length(en)<10){item it=to_item(en.to_int());if (it!=$item[none]) smmDietStoreOnly[it]=true;}}
+void smmDietParseStoreOnly(string r){smmDietParseStoreOnly(r,get_property("smm.daily.crimboDietGems")=="true");}
+int smmDietStoreKeepFrom(int h,int sp,int res,int sup){return max(max(0,sup),max(0,h) - max(0,min(max(0,h),max(0,sp)) - max(0,res)));}
+int smmDietStoreAffordableFrom(int h,int k,int p){return p<=0 ? 0 : max(0,h - max(0,k))/p;}
+boolean smmDietStoreRowOkFrom(string nm,int k,int q){return nm!="chicken vapor"&&k==1&&q==10;}
+record SmmDietStoreGem{boolean ok;coinmaster store;item gem;int per;int avail;};
+SmmDietStoreGem smmDietStoreGemInfoNow(item it,boolean ckA){
+SmmDietStoreGem info;coinmaster st="A Demonic Store".to_coinmaster();
+if (st==$coinmaster[none]||(ckA&&!is_accessible(st))||!sells_item(st,it)) return info;
+int [item] sc=sell_cost(st,it);item g=$item[none];int per=0;foreach gm,n in sc {g=gm;per=n;}
+if (!smmDietStoreRowOkFrom(it.to_string(),count(sc),per)||g==$item[none]) return info;
+int kN=smmDietStoreKeepFrom(item_amount(g),smmMuseumSpareCopies(g),get_property("smm.daily.crimboGemReserve").to_int(),smmDietStoreKeep[it]);
+return new SmmDietStoreGem(true,st,g,per,max(0,item_amount(g) - kN));
 }
-int smmDietStoreWantFrom(int q, int mC, int af, boolean ex) { int w = min(max(0, q), min(max(0, mC), max(0, af))); return (ex && w < q) ? 0 : w; }
-item smmDietStoreShortGemFrom(int [item] qB, item [item] gB, int [item] pB, int [item] aB) {
-	int [item] nB;
-	foreach it, q in qB if (q > 0 && (gB contains it)) { item g = gB[it]; nB[g] = (nB contains g ? nB[g] : 0) + q * ((pB contains it) ? max(0, pB[it]) : 0); }
-	foreach g, req in nB if (req > ((aB contains g) ? max(0, aB[g]) : 0)) return g;
-	return $item[none];
+boolean smmDietStoreUnfencedFrom(boolean inP,boolean f){return inP&&!f;}
+int smmDietStoreBuyableNow(item it){
+if (!smmDietStoreUnfencedFrom(smmDietStorePrice contains it,get_property("smm.daily.buyFence")!="")||smmDietStoreMax[it]<=0) return 0;
+SmmDietStoreGem g=smmDietStoreGemInfoNow(it,true);return g.ok ? min(max(0,smmDietStoreMax[it]),g.avail/g.per) : 0;
 }
-boolean smmDietStoreGroupAffordableFrom(int [item] qB, item [item] gB, int [item] pB, int [item] aB) { return smmDietStoreShortGemFrom(qB, gB, pB, aB) == $item[none]; }
-int smmDietStoreBuyRaw(item it, int q, boolean ex) {
-	if (q <= 0 || !smmDietStoreUnfencedFrom(smmDietStorePrice contains it, get_property("smm.daily.buyFence") != "")) return 0;
-	SmmDietStoreGem g = smmDietStoreGemInfoNow(it, true); if (!g.ok) return 0;
-	int w = smmDietStoreWantFrom(q, smmDietStoreMax[it], g.avail / g.per, ex); if (w <= 0) return 0;
-	int b = item_amount(it); buy(g.store, w, it); int m = max(0, item_amount(it) - b); smmDietStoreMax[it] = max(0, smmDietStoreMax[it] - m);
-	if (m > 0) print("Made " + m + " " + it + " at A Demonic Store (" + smmDietStorePrice[it] + " Meat at gem cost).", "blue");
-	return m;
+int smmDietStoreWantFrom(int q,int mC,int af,boolean ex){int w=min(max(0,q),min(max(0,mC),max(0,af)));return (ex&&w<q) ? 0 : w;}
+item smmDietStoreShortGemFrom(int [item] qB,item [item] gB,int [item] pB,int [item] aB){
+int [item] nB;
+foreach it,q in qB if (q>0&&(gB contains it)){item g=gB[it];nB[g]=(nB contains g ? nB[g] : 0)+q*((pB contains it) ? max(0,pB[it]) : 0);}
+foreach g,req in nB if (req>((aB contains g) ? max(0,aB[g]) : 0)) return g;
+return $item[none];
 }
-int smmDietStoreBuyRaw(item it, int q) { return smmDietStoreBuyRaw(it, q, false); }
-int smmDietStoreBuy(item it, int q) {
-	int pR = smmDietReservedCopies(it); int tB = smmDietTotalOwnedCopies(it); int m = smmDietStoreBuyRaw(it, q);
-	int g = smmDietNewlyAcquiredCopies(tB, smmDietTotalOwnedCopies(it));
-	if (g > 0) { smmDietRecordMuseumPreReserve(it, pR); smmDietCreditSpareSnapshot(it, g); smmDietAdjustPersistedFreshCredit(it, g); }
-	return m;
+boolean smmDietStoreGroupAffordableFrom(int [item] qB,item [item] gB,int [item] pB,int [item] aB){return smmDietStoreShortGemFrom(qB,gB,pB,aB)==$item[none];}
+int smmDietStoreBuyRaw(item it,int q,boolean ex){
+if (q<=0||!smmDietStoreUnfencedFrom(smmDietStorePrice contains it,get_property("smm.daily.buyFence")!="")) return 0;
+SmmDietStoreGem g=smmDietStoreGemInfoNow(it,true);if (!g.ok) return 0;
+int w=smmDietStoreWantFrom(q,smmDietStoreMax[it],g.avail/g.per,ex);if (w<=0) return 0;
+int b=item_amount(it);buy(g.store,w,it);int m=max(0,item_amount(it) - b);smmDietStoreMax[it]=max(0,smmDietStoreMax[it] - m);
+if (m>0) print("Made "+m+" "+it+" at A Demonic Store ("+smmDietStorePrice[it]+" Meat at gem cost).","blue");
+return m;
 }
-boolean smmDietStoreAcquire(item it, int n) { if (available_amount(it) >= n) return true; smmDietStoreBuy(it, n - available_amount(it)); return available_amount(it) >= n; }
+int smmDietStoreBuyRaw(item it,int q){return smmDietStoreBuyRaw(it,q,false);}
+int smmDietStoreBuy(item it,int q){
+int pR=smmDietReservedCopies(it);int tB=smmDietTotalOwnedCopies(it);int m=smmDietStoreBuyRaw(it,q);
+int g=smmDietNewlyAcquiredCopies(tB,smmDietTotalOwnedCopies(it));
+if (g>0){smmDietRecordMuseumPreReserve(it,pR);smmDietCreditSpareSnapshot(it,g);smmDietAdjustPersistedFreshCredit(it,g);}
+return m;
+}
+boolean smmDietStoreAcquire(item it,int n){if (available_amount(it)>=n) return true;smmDietStoreBuy(it,n - available_amount(it));return available_amount(it)>=n;}
 
 // Meat cost of one of an item: mall (or NPC store if cheaper). Untradeable
 // items cost what a spare owned copy could otherwise be turned into (at least
