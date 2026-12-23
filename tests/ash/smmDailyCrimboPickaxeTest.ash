@@ -355,12 +355,27 @@ void main() {
 
 		// off: nothing at all
 		fxNewDay("off");
-		check(smmDCPReady() != "" && smmDCPMode() == "off", "off by default: the task is not ready");
+		check(smmDCPReady().contains_text("is off") && smmDCPMode() == "off", "off by default: the task is not ready");
+
+		// off with stock still on the ledger: its books are kept until it sells, nothing else
+		fxNewDay("off");
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1500000";
+		smmDTestProps[kSmmDCPSaleSeenKey] = "0:0";
+		fxInShop = 0; // it sold
+		check(!smmDCPReady().contains_text("is off"), "off with stock on the ledger: the task runs to keep the books");
+		SmmDCPRun r = smmDCPLadder("off");
+		check(smmDGet(kSmmPXLotsKey) == "" && smmDGet(kSmmPXCarriedSoldKey) == "1500000" && !fxCalled("shop") && !fxCalled("mallsearch") && !fxCalled("buy") && !fxCalled("reprice") && !fxCalled("list"),
+			"off: the sale is recorded once and nothing is read, bought, repriced or listed: " + smmDGet(kSmmPXLotsKey) + "/" + smmDGet(kSmmPXCarriedSoldKey));
+		check(smmPXNetAdjustFrom(smmDGet(kSmmPXLotsKey), "", smmPXParseCosts(""), 0, 0, 0, 20261228, smmDGet(kSmmPXCarriedSoldKey).to_int()) == -1500000
+			&& smmPXNetAdjustFrom(smmDGet(kSmmPXLotsKey), "", smmPXParseCosts(""), 0, 0, 0, 20261229, 0) == 0, "the cost comes off the sale day's net once, and off no later day's");
+		clear(smmDTestProps);
+		smmDTestProps["smm.daily.crimboPickaxeResale"] = "off";
+		check(smmDCPReady().contains_text("is off"), "off with an empty ledger: the task does not run");
 
 		// report: decides and logs, sends no purchase request, uses no coupon, lists nothing
 		fxNewDay("report");
 		fxCouponPrice = 20000;
-		SmmDCPRun r = smmDCPLadder("report");
+		r = smmDCPLadder("report");
 		check(r.bought == 11 && r.coupons == 11 && r.rung == 0, "report with coupons: would buy 11 (the plan's '11 buys'): " + r.bought + "/" + r.coupons + " " + r.ended);
 		check(!fxCalled("buy") && !fxCalled("couponbuy") && !fxCalled("couponuse") && !fxCalled("list") && !fxCalled("reprice") && !fxCalled("logmark") && !fxCalled("unmanage"),
 			"report makes no purchase request, buys or uses no coupon, lists and reprices nothing");
@@ -439,6 +454,13 @@ void main() {
 		check(fxCalled("reprice 1899999") && fxCalls[0] != "buy", "unsold pickaxes are repriced to the ask first");
 		check(r.bought == 5 && r.outlay == 5400000, "today's buys = the rungs the test allows (8) less the unsold (3): " + r.bought + " " + r.ended);
 		check(smmDGet(kSmmDCPCarriedKey) == "3", "the unsold count at the day's first run is kept for the day");
+		// a lot at the price the search found (our own may be that unit) is not undercut by 1 each run
+		fxNewDay("act");
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
+		fxInShop = 1;
+		fxShopPrice = 1900000;
+		r = smmDCPLadder("act");
+		check(!fxCalled("reprice"), "a lot at the searched mall price is left alone");
 		// and a lot already at the ask is left as it is
 		fxNewDay("act");
 		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";

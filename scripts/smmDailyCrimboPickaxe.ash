@@ -402,7 +402,9 @@ void smmDCPStop(string why) {
 string smmDCPMode() { return smmDCPModeFrom(smmDSetting("crimboPickaxeResale")); }
 
 string smmDCPReady() {
-	if (smmDCPMode() == "off") return "smm.daily.crimboPickaxeResale is off (report or act switches the pickaxe ladder on)";
+	// off with stock still on the ledger: the books are kept (sales, stock) until it is sold, so
+	// smmSpendNet never takes the same sold pickaxe off the net twice (pre-review, #473)
+	if (smmDCPMode() == "off" && smmDGet(kSmmPXLotsKey) == "") return "smm.daily.crimboPickaxeResale is off (report or act switches the pickaxe ladder on)";
 	if (smmDCPPickaxe() == $item[none]) return "this KoLmafia does not know the Crimbonium pickaxe (update it)";
 	return "";
 }
@@ -455,7 +457,9 @@ SmmDCPRun smmDCPLadder(string mode) {
 		smmDCPNote("since the last look: " + sales.units + " sold for " + sales.meat + " Meat (shop log); " + book.gone + " left the stock, cost " + book.goneCost
 			+ (book.goneAssumed > 0 ? " (" + book.goneAssumed + " at an assumed cost)" : "")
 			+ (sales.units != book.gone ? "; the two counts differ, so the margin is not exact" : "; realised margin " + (sales.meat - book.goneCost)));
-	if (act) {
+	// The books are kept in act, and in any mode while the ledger holds stock: a sale it
+	// does not record would be taken off the day's net again at every later look.
+	if (act || smmDGet(kSmmPXLotsKey) != "") {
 		smmDSet(kSmmPXLotsKey, smmPXFormatLots(book.lots));
 		smmDSet(kSmmPXHeldKey, book.held.to_string());
 		smmDSet(kSmmPXBoughtKey, smmPXFormatCosts(boughtToday));
@@ -470,6 +474,12 @@ SmmDCPRun smmDCPLadder(string mode) {
 	else if (act) smmDSet(kSmmDCPCarriedKey, carried.to_string());
 	int carriedCost = smmPXCostBefore(book.lots, today);
 	int outlayToday = smmPXSum(boughtToday) + smmDCPField(smmDGet(kSmmDCPCouponsKey), 1);
+	if (mode == "off") {
+		run.ended = "off: the ledger's books kept only (" + count(book.lots) + " unsold); nothing read, bought, repriced or listed";
+		smmDSet(kSmmDCPReportKey, smmDCPRunLine(run));
+		smmDCPNote(run.ended);
+		return run;
+	}
 
 	// 2. The market: the mall price straight after an exact search made now,
 	// Pricegun's day averages and the last realised sale.
@@ -487,7 +497,8 @@ SmmDCPRun smmDCPLadder(string mode) {
 	// 3. Unsold pickaxes go to the ask first; a lot already there is left alone.
 	if (run.ask > 0 && inShop > 0) {
 		int shopPrice = smmDCPIoInt("shopprice");
-		if (shopPrice == run.ask) smmDCPNote(inShop + " pickaxes in the shop are already at the ask (" + run.ask + ")");
+		// a lot at the ask, or at the price the search found (our own lot may be that unit), stays
+		if (shopPrice == run.ask || shopPrice == mall) smmDCPNote(inShop + " pickaxes in the shop are already at the ask (" + run.ask + ")");
 		else if (!act) smmDCPNote("would reprice " + inShop + " pickaxes in the shop from " + shopPrice + " to " + run.ask);
 		else {
 			smmDCPIo("unmanage"); // crimbo.store leaves a lot it does not manage alone, so the two never fight over the price
@@ -674,7 +685,7 @@ SmmDCPRun smmDCPLadder(string mode) {
 
 void smmDCPRun() {
 	string mode = smmDCPMode();
-	if (mode == "off") return;
+	if (mode == "off" && smmDGet(kSmmPXLotsKey) == "") return;
 	SmmDCPRun run = smmDCPLadder(mode);
 	print("smmDaily: " + smmDCPRunLine(run), "blue");
 }

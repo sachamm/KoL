@@ -1627,6 +1627,9 @@ would reprice the ladder's whole lot. Drops wait in inventory meanwhile.
 would use) but sends no purchase request, buys or uses no coupon, lists and
 reprices nothing and writes no ledger; `smmdaily decisions` prints its last line.
 The plan asks for one report-only night before `act` (5.4).
+With the ledger still holding pickaxes, every mode keeps its books (sales seen,
+stock reconciled and saved) until they sell; `off` then does only that, so a sale
+is taken off the day's net once and the ledger empties.
 
 **Its own ledger.** KoLmafia logs an Uncle P purchase at the price it expected,
 with a wrong quantity (17 Dec: eight pickaxes that cost 9,720,000 were logged as
