@@ -164,6 +164,15 @@ string smmDDecStorePlan(int list, int inShop, boolean managedInShop, int price, 
 	return list + " at " + smmMarketAsk(price, mall);
 }
 
+// Plan v5 3.3 (#472): under the gem ask the store's price comes from a mall
+// search, and decisions makes none: it prints the store step's last ask today
+// (time|ask|line, written by smmDCGemAsksNow) with its time.
+string smmDDecGemAskPlan(int list, string last) {
+	string [int] f = split_string(last, "\\|");
+	if (count(f) < 3) return "not known: crimbo.store has made no mall search today, and decisions makes none";
+	return (f[1].to_int() > 0 ? list + " at " + f[1] : "nothing") + " (crimbo.store's last ask, at " + f[0] + "; no search made now). Last line: " + f[2];
+}
+
 void smmDDecStore() {
 	smmDDecHead("Store (crimbo.store, gems only): what it would list now");
 	if (smmDCItem("Hell ruby") == $item[none]) { smmDDecLine("this KoLmafia does not know the Crimbo 2026 items"); return; }
@@ -178,6 +187,11 @@ void smmDDecStore() {
 		string uncached = (smmMuseumEnabled() && is_displayable(it) && !smmMuseumGoal(it).known) ? " (Museum rank uncached)" : "";
 		int listed = smmDGet("_smm.daily.crimboListed." + it.to_int()).to_int();
 		int list = smmDCListToday(spare, smmDCCap(it, false), listed, inShop);
+		if (smmDCGemAskMallOn()) {
+			smmDDecLine(name + ": " + item_amount(it) + " held, " + spare + " spare" + uncached + ", " + inShop + " in the shop, " + listed + " listed today"
+				+ " -> list " + smmDDecGemAskPlan(list, smmDGet(kSmmDCGemAskKey + it.to_int())));
+			continue;
+		}
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		int mall = historical_price(it); // KoLmafia's cached mall price: no mall search (split review P2)
 		smmDDecLine(name + ": " + item_amount(it) + " held, " + spare + " spare" + uncached + ", " + inShop + " in the shop, " + listed + " listed today"
