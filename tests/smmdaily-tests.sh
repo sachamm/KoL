@@ -534,7 +534,7 @@ ASH_TESTS=(
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
-	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyOrderTest
+	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyOrderTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -965,7 +965,7 @@ else echo "skip: no node for crimbo-replay.cjs"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
