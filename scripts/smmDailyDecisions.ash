@@ -170,7 +170,7 @@ string smmDDecStorePlan(int list, int inShop, boolean managedInShop, int price, 
 string smmDDecGemAskPlan(int list, string last) {
 	string [int] f = split_string(last, "\\|");
 	if (count(f) < 3) return "not known: crimbo.store has made no mall search today, and decisions makes none";
-	return (f[1].to_int() > 0 ? list + " at " + f[1] : "nothing") + " (crimbo.store's last ask, at " + f[0] + "; no search made now). Last line: " + f[2];
+	return (f[1].to_int() > 0 && list > 0 ? list + " at " + f[1] : "nothing") + " (crimbo.store's last ask, at " + f[0] + "; no search made now). Last line: " + f[2];
 }
 
 void smmDDecStore() {

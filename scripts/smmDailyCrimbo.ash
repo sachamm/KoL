@@ -1561,7 +1561,7 @@ SmmDCGemAsk smmDCGemAskSearchNow(item gem) {
 	a.lot = inShop;
 	a.cachedBefore = cachedBefore;
 	a.cachedAge = cachedAge;
-	a.fifthAfter = historical_price(gem); // no request: what the search just recorded
+	a.fifthAfter = parked ? 0 : historical_price(gem); // no request: what the search just recorded (none for a parked lot)
 	return a;
 }
 

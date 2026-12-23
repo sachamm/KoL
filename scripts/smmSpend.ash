@@ -1061,7 +1061,7 @@ int smmSpendMallDepthPriceFrom(SmmMallListing [int] tiers, int depth, int ownPri
 // a game request that always goes out and replaces KoLmafia's cached price.
 // "" when logged out or the name cannot be quoted.
 string smmSpendSearchMallOutput(item it) {
-	if (it == $item[none] || my_id() < 1) return "";
+	if (it == $item[none] || my_id().to_int() < 1) return "";
 	if (it.name.contains_text("\"") || to_lower_case(it.name).contains_text("with limit")) return "";
 	return cli_execute_output("searchmall \"" + it.name + "\" with limit " + kSmmSpendMallSearchLimit);
 }

@@ -187,6 +187,7 @@ void main() {
 	string decided = smmDDecGemAskPlan(120, "21:14:03|1473|" + line);
 	check(decided.starts_with("120 at 1473 (crimbo.store's last ask, at 21:14:03") && decided.contains_text(line), "decisions: the last ask and its time: " + decided);
 	check(smmDDecGemAskPlan(120, "21:14:03|0|" + bareLine).starts_with("nothing (crimbo.store's last ask, at 21:14:03"), "decisions: a gem with no ask lists nothing");
+	check(smmDDecGemAskPlan(0, "21:14:03|1473|" + line).starts_with("nothing (crimbo.store's last ask, at 21:14:03"), "decisions: nothing to list reads nothing, not 0 at the ask");
 
 	// --- 3.2: the conversion cap -----------------------------------------------
 	check(smmDCSalesCap(56, true) == 14 && smmDCSalesCap(228, true) == 57 && smmDCSalesCap(6, true) == 1 && smmDCSalesCap(0, true) == 1,
