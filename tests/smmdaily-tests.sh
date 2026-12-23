@@ -1030,7 +1030,8 @@ if command -v node >/dev/null; then
 	if out="$(node --test "$REPO/tests/crimbo-replay-tests.cjs" 2>&1)"; then
 		pass "crimbo-replay.cjs: the realised/modelled join, optimum and confirmed_dead replay ($(grep -oE '^(# |ℹ )pass [0-9]+' <<<"$out" | grep -oE '[0-9]+') tests)"
 	else fail "crimbo-replay.cjs tests"; printf '%s\n' "$out" | grep -E 'not ok|Error|expected|actual' | head -20; fi
-else echo "skip: no node for crimbo-replay.cjs"; fi
+elif [ -n "${GITHUB_ACTIONS:-}" ]; then fail "CI has no node for crimbo-replay.cjs"
+else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI runs it)"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
