@@ -79,7 +79,9 @@ boolean smmDCLSettings =
 	&& smmDDeclare("crimboGarboFkBaseline", "4592", "minimum Crimbo fight EV to divert a post-locket free kill from garbo")
 	&& smmDDeclare("crimboFirst", "true", "on a labyrinth day the labyrinth takes every turn that beats the turn value, garbo runs nobarf (free fights only) and keeps none; garbo.final spends what is left. false = crimboTurns / crimboGarboTurns")
 	&& smmDDeclare("crimboVeinFloor", "true", "plan v5 2.2 (#471): with crimboTurnSplit off, veins are mined worth-most first (4 gems at the gem's ask) and only at or above the turn value; false = every vein in map order, no value test")
-	&& smmDDeclare("crimboGiantNewest", "true", "plan v5 2.1 (#471): the Giant Vein is valued at 620 gems and tried farthest first, past up to 150 empty coordinates, until a take or the page says today's bonanza is used; false = 700 gems, nearest first, three tries");
+	&& smmDDeclare("crimboGiantNewest", "true", "plan v5 2.1 (#471): the Giant Vein is valued at 620 gems and tried newest first (first-seen today, then yesterday) and farthest first, past up to 150 empty coordinates, each remembered, until a take or the page says today's bonanza is used; false = 700 gems, nearest first, three tries")
+	&& smmDDeclare("crimboZeroTurnCap", "50", "plan v5 1.13 (#471): this many zero-turn pile and vein visits in a row, or three times as many in a run, end pile and vein visiting for the run; an unknown position is not retried the same day. 0 = no ceiling, the old retry")
+	&& smmDDeclare("crimboVeinTool", "true", "plan v5 2.3 (#471): before each vein, wield the first owned Mer-kin digpick, 7-Foot Dwarven mattock, cyber-mattock or dwarvish war mattock and closet any infernal chisel; false = mine as dressed");
 
 // Sacha, 2026-12-19: "that is the default during crimbo: use the labyrinth and
 // then have garbo run in crimbo to burn our free fights and such" (issue #379).
@@ -604,6 +606,134 @@ boolean smmDCLGiantTriedFrom(boolean newRule, boolean took, boolean openedNotSho
 }
 boolean smmDCLGiantDoneFrom(boolean newRule, boolean tried, int misses) { return tried || misses >= smmDCLGiantMissLimitFrom(newRule); }
 
+// Plan v5 2.1 (#471): each Giant Vein's first-seen game day ("yyyyMMdd"), its
+// map row's signature and whether a visit found it empty, by position, in
+// data/smm-crimbo26-giant-seen.txt. A row whose signature changes, or that the
+// feed marks spent, is forgotten and stamped again when it next appears.
+record SmmDCLGiantSeen { string day; string sig; boolean missed; };
+string kSmmDCLGiantSeenFile = "smm-crimbo26-giant-seen.txt";
+SmmDCLGiantSeen [string] smmDCLGiantSeenMap;
+boolean smmDCLGiantSeenLoaded;
+int smmDCLDayNumber(string day) { return length(day) == 8 && day.is_integer() ? round(date_to_timestamp("yyyyMMdd", day) / 86400000.0) : -1; }
+string smmDCLDayBefore(string day) { return smmDCLDayNumber(day) < 0 ? "" : timestamp_to_date(date_to_timestamp("yyyyMMdd", day) - 43200000, "yyyyMMdd"); }
+int smmDCLDayAgeFrom(string stamp, string today) { int t = smmDCLDayNumber(today); int s = smmDCLDayNumber(stamp); return t < 0 || s < 0 ? -1 : t - s; }
+SmmDCLGiantSeen [string] smmDCLGiantSeenNow() {
+	if (!smmDCLGiantSeenLoaded && !smmDTestMode) file_to_map(kSmmDCLGiantSeenFile, smmDCLGiantSeenMap);
+	smmDCLGiantSeenLoaded = true;
+	return smmDCLGiantSeenMap;
+}
+void smmDCLSaveGiantSeen() { if (!smmDTestMode && !smmDReadOnly) map_to_file(smmDCLGiantSeenMap, kSmmDCLGiantSeenFile); }
+// Order within an element: stamped today +4, yesterday +2, then farthest first
+// (distance / 1000 stays under 1); a pile sorts nearest first.
+float smmDCLGiantOrderKeyFrom(string stamp, string today, float distance) {
+	int age = smmDCLDayAgeFrom(stamp, today);
+	return (age == 0 ? 4.0 : (age == 1 ? 2.0 : 0.0)) + distance / 1000.0;
+}
+float smmDCLGiantOrderKey(string pos, float distance) {
+	SmmDCLGiantSeen [string] seen = smmDCLGiantSeenNow();
+	return smmDCLGiantOrderKeyFrom((seen contains pos) ? seen[pos].day : "", smmGameDate(), distance);
+}
+// Seen file upkeep from one map load; true when it changed.
+boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] rows, string day) {
+	boolean changed = false;
+	foreach pos, row in rows {
+		boolean giant = row.poiKey == "gembonanza";
+		if (!giant || row.spent) { if (seen contains pos) { remove seen[pos]; changed = true; } continue; }
+		string sig = smmDCSRowSigFrom(row.poiKey, row.poiTitle, row.element);
+		if ((seen contains pos) && seen[pos].sig == sig) continue;
+		seen[pos] = new SmmDCLGiantSeen(day, sig, false);
+		changed = true;
+	}
+	return changed;
+}
+// Seeding (no file yet): every Giant Vein in the map file already on disk, as seen the day before.
+int smmDCLSeedGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] rows, string today) {
+	if (count(seen) > 0) return 0;
+	smmDCLUpdateGiantSeenFrom(seen, rows, smmDCLDayBefore(today));
+	return count(seen);
+}
+// Marks spent the Giant Veins a visit found empty (the persistent used list),
+// and with spentshared trusted those it lists; returns how many.
+int smmDCLGiantExcludeFrom(SmmDCLMapRow [string] rows, SmmDCLGiantSeen [string] seen, boolean [string] shared, boolean sharedTrusted) {
+	int n = 0;
+	foreach pos, row in rows {
+		if (row.poiKey != "gembonanza" || row.spent) continue;
+		if (((seen contains pos) && seen[pos].missed) || (sharedTrusted && (shared contains pos))) { rows[pos].spent = true; n += 1; }
+	}
+	return n;
+}
+boolean [string] smmDCLSpentShared;
+boolean smmDCLSpentSharedLoaded;
+boolean [string] smmDCLSpentSharedNow() {
+	if (!smmDCLSpentSharedLoaded && !smmDTestMode) { clear(smmDCLSpentShared); file_to_map("smm-crimbo26-spentshared-" + my_id() + ".txt", smmDCLSpentShared); }
+	smmDCLSpentSharedLoaded = true;
+	return smmDCLSpentShared;
+}
+string kSmmDCLSharedTrustKey = "smm.crimbo.spentsharedTrusted";
+// spentshared is trusted once one night's misses were all in it and its take was not.
+boolean smmDCLSharedTrustFrom(int missIn, int missOut, boolean takeIn) { return missIn > 0 && missOut == 0 && !takeIn; }
+int smmDCLGiantMissIn; int smmDCLGiantMissOut;
+
+// Plan v5 1.13 (#471): the ceiling on zero-turn pile and vein visits. Giant
+// Vein tries are counted under 2.1, not here.
+int smmDCLZeroConsec; int smmDCLZeroRun;
+boolean smmDCLZeroCapTripFrom(int cap, int consec, int run) { return cap > 0 && (consec >= cap || run >= 3 * cap); }
+// After a pile or vein visit; true when the ceiling tripped (the labyrinth then stops for today).
+boolean smmDCLNoteVisitTurns(boolean spentTurn) {
+	int cap = smmDSettingInt("crimboZeroTurnCap");
+	if (cap <= 0) return false;
+	if (spentTurn) { smmDCLZeroConsec = 0; return false; }
+	smmDCLZeroConsec += 1; smmDCLZeroRun += 1;
+	if (!smmDCLZeroCapTripFrom(cap, smmDCLZeroConsec, smmDCLZeroRun)) return false;
+	smmDCLStop("zero-turn ceiling: " + smmDCLZeroConsec + " zero-turn pile and vein visits in a row, " + smmDCLZeroRun
+		+ " this run (crimboZeroTurnCap " + cap + "); the map feed may have changed, the turns left go to garbo.final", true);
+	return true;
+}
+
+// Plan v5 2.3 (#471): the vein tool, first owned and equippable of these, from
+// inventory (never the Display Case) or already wielded.
+string [int] kSmmDCLVeinTools = { 0: "Mer-kin digpick", 1: "7-Foot Dwarven mattock", 2: "cyber-mattock", 3: "dwarvish war mattock" };
+item smmDCLVeinToolFrom(boolean [item] usable) {
+	foreach i, name in kSmmDCLVeinTools { item it = name.to_item(); if (it != $item[none] && (usable contains it)) return it; }
+	return $item[none];
+}
+item smmDCLVeinToolNow() {
+	boolean [item] usable;
+	foreach i, name in kSmmDCLVeinTools {
+		item it = name.to_item();
+		if (it != $item[none] && (item_amount(it) > 0 || equipped_item($slot[weapon]) == it) && can_equip(it)) usable[it] = true;
+	}
+	return smmDCLVeinToolFrom(usable);
+}
+// Before every vein: any infernal chisel held goes to the closet (a vein would
+// use it up for +3 gems; it sells for far more), then the tool is wielded. The
+// run's checkpoint outfit is put back when the labyrinth ends.
+string smmDCLVeinPrep() {
+	if (!smmDSettingBool("crimboVeinTool")) return "";
+	item chisel = "infernal chisel".to_item();
+	if (chisel != $item[none] && item_amount(chisel) > 0) {
+		int n = item_amount(chisel);
+		if (put_closet(n, chisel)) smmDLog("crimbo.labyrinth", "NOTE", "closeted " + n + " infernal chisel(s) before a vein");
+		else smmDLog("crimbo.labyrinth", "NOTE", "could not closet the infernal chisel before a vein");
+	}
+	item tool = smmDCLVeinToolNow();
+	if (tool == $item[none]) return "";
+	if (equipped_item($slot[weapon]) != tool && !equip($slot[weapon], tool)) { smmDLog("crimbo.labyrinth", "NOTE", "could not wield the " + tool + " for veins"); return ""; }
+	return tool.to_string();
+}
+
+// Plan v5 2.6 (#471): guard towers standing (upstream's availableTowers): a
+// guardtower room on the map (unlocked), its tower not fallen, not in
+// towersused and not spent. Read-only; Sacha fights by hand.
+string [int] smmDCLStandingTowersFrom(SmmDCLMapRow [string] rows) {
+	string [int] out;
+	foreach pos, row in rows
+		if (row.poiKey == "guardtower" && !row.spent && !row.towerOpen && !row.towerUsed)
+			out[count(out)] = (row.poiTitle != "" ? row.poiTitle : row.name) + " at " + pos;
+	sort out by value;
+	return out;
+}
+
 // ---------------------------------------------------------------------------
 // Live map cache (scripts/smmCrimboMap.js -> data/smm-crimbo26-map-<id>.txt)
 // Offline tests set smmDTestMode = true so live visitUrl is never invoked.
@@ -750,7 +880,9 @@ boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int 
 	return true;
 }
 boolean smmDCLDeferredStillActive(string reason, int curRes, int curEffRes, int curEffHp) { return smmDCLDeferredStillActive(reason, curRes, curEffRes, curEffHp, smmDSettingInt("crimboHpFloor")); }
-boolean smmDCLUnknownRetryEligible(SmmDCLUnknownEntry e, int curRev) { return e.retryCount == 0 && curRev > e.failedRev; }
+// Plan v5 1.13 (#471): with the zero-turn ceiling on, an unknown position is
+// not retried the same game day (the unknown list is kept per game day).
+boolean smmDCLUnknownRetryEligible(SmmDCLUnknownEntry e, int curRev) { return smmDSettingInt("crimboZeroTurnCap") <= 0 && e.retryCount == 0 && curRev > e.failedRev; }
 
 boolean smmDCLPosExcluded(string pos, boolean [string] invalid, string [string] deferred, SmmDCLUnknownEntry [string] unknowns, int curRev, int [string] capCache) {
 	if (pos == "" || (invalid contains pos)) return true;
@@ -828,12 +960,47 @@ int smmDCLMarkUsed(SmmDCLMapRow [string] rows, boolean [string] used) {
 	return n;
 }
 
+// Plan v5 1.14 (#471): the share of this character's own used positions on the
+// map that the feed itself marks spent, in percent (-1 under 20 positions).
+// The first night's share is kept as the baseline; a share more than 10
+// points under it means the feed changed again (22 Dec: about 0%).
+string kSmmDCLFeedShareBaseKey = "smm.crimbo.feedShareBaseline";
+int smmDCLFeedSharePctFrom(int inMap, int stillOpen) { return inMap < 20 ? -1 : round(100.0 * max(0, inMap - stillOpen) / inMap); }
+boolean smmDCLFeedShareLowFrom(int pct, string baseline) { return pct >= 0 && baseline.is_integer() && pct < baseline.to_int() - 10; }
+void smmDCLFeedShareCheck(int inMap, int stillOpen) {
+	int pct = smmDCLFeedSharePctFrom(inMap, stillOpen);
+	if (pct < 0 || smmDReadOnly) return;
+	string base = smmDGet(kSmmDCLFeedShareBaseKey);
+	if (!base.is_integer()) { smmDSet(kSmmDCLFeedShareBaseKey, pct.to_string()); return; }
+	if (!smmDCLFeedShareLowFrom(pct, base) || smmDGet("_smm.crimbo.feedShareLogged") == smmDEpoch()) return;
+	smmDSet("_smm.crimbo.feedShareLogged", smmDEpoch());
+	string msg = "feed watch: the map feed marks " + pct + "% of this character's " + inMap + " used positions on the map as spent, under the first night's " + base + "% less 10 points; the feed may have changed";
+	smmDLog("crimbo.labyrinth", "NOTE", msg);
+	print("smmDaily: " + msg, "red");
+}
+// Plan v5 1.14: the map reader's feed-watch messages, once a day each.
+void smmDCLFeedWatchLog() {
+	string w = smmDGet("_smm.crimbo.feedWatch");
+	if (w == "" || smmDReadOnly || smmDGet("_smm.crimbo.feedWatchLogged") == smmDEpoch() + "|" + w) return;
+	smmDSet("_smm.crimbo.feedWatchLogged", smmDEpoch() + "|" + w);
+	smmDLog("crimbo.labyrinth", "NOTE", "feed watch: " + w);
+}
+
 void smmDCLApplyInvalidations() {
 	foreach pos in smmDCLInvalidSet()
 		if (smmDCLMapCache contains pos) remove smmDCLMapCache[pos];
+	if (smmDCLGiantNewOn()) { // plan v5 2.1 (#471): stamp new Giant Veins, leave out those found empty
+		if (smmDCLUpdateGiantSeenFrom(smmDCLGiantSeenNow(), smmDCLMapCache, smmGameDate())) smmDCLSaveGiantSeen();
+		int gx = smmDCLGiantExcludeFrom(smmDCLMapCache, smmDCLGiantSeenNow(), smmDCLSpentSharedNow(), smmDGet(kSmmDCLSharedTrustKey) != "");
+		if (gx > 0) print("smmDaily: leaving out " + gx + " Giant Veins found empty before" + (smmDGet(kSmmDCLSharedTrustKey) != "" ? " or in the feed's spentshared" : ""), "blue");
+	}
 	smmDCLReadLog();
-	int n = smmDCLMarkUsed(smmDCLMapCache, smmDCLUsedFrom(smmDCLLog, my_id()));
+	boolean [string] used = smmDCLUsedFrom(smmDCLLog, my_id());
+	int inMap = 0;
+	foreach pos in used if ((smmDCLMapCache contains pos) && smmDCLMapCache[pos].poiKey != "") inMap += 1;
+	int n = smmDCLMarkUsed(smmDCLMapCache, used);
 	if (n > 0) print("smmDaily: the labyrinth map shows " + n + " piles and veins as open that this character has already used; leaving them out", "blue");
+	smmDCLFeedShareCheck(inMap, n);
 }
 
 boolean smmDCLRefreshMap(boolean full) {
@@ -841,11 +1008,19 @@ boolean smmDCLRefreshMap(boolean full) {
 	if (my_id().to_int() <= 0 || current_round() > 0 || handling_choice()) return false;
 	string epoch = smmDEpoch();
 	boolean needFull = full || smmDGet("_smm.crimbo.mapEpoch") != epoch;
+	if (smmDCLGiantNewOn() && count(smmDCLGiantSeenNow()) == 0) { // plan v5 2.1: seed before the first fetch
+		SmmDCLMapRow [string] onDisk;
+		file_to_map(smmDCLMapFile(), onDisk);
+		int seeded = smmDCLSeedGiantSeenFrom(smmDCLGiantSeenNow(), onDisk, smmGameDate());
+		if (seeded > 0) { smmDCLSaveGiantSeen(); print("smmDaily: seeded " + kSmmDCLGiantSeenFile + " with " + seeded + " Giant Veins from the map on disk, as seen yesterday", "blue"); }
+	}
 	cli_execute("call smmCrimboMap.js " + (needFull ? "full " : "incremental ") + epoch);
 	smmDCLMapLoaded = false;
 	clear(smmDCLMapCache);
 	smmDCLPileTurnsCache = -1;
+	smmDCLSpentSharedLoaded = false;
 	if (smmDGet("_smm.crimbo.mapEpoch") != epoch || smmDGet("_smm.crimbo.mapStatus") != "ok") return false;
+	smmDCLFeedWatchLog();
 	smmDCPRefresh();
 	file_to_map(smmDCLMapFile(), smmDCLMapCache);
 	smmDCLApplyInvalidations();
@@ -867,6 +1042,22 @@ boolean smmDCLHasLiveMap() {
 	if (smmDTestMode) return smmDCLMapLoaded;
 	if (!smmDCLMapLoaded) smmDCLMapRows();
 	return smmDCLMapLoaded || (smmDGet("_smm.crimbo.mapEpoch") == smmDEpoch() && smmDGet("_smm.crimbo.mapStatus") == "ok");
+}
+
+// Plan v5 2.6 (#471): "guard tower standing: <title> at X,Y" in the journal and
+// in red, at the first map load (ask.crimbo or garbo) and at the end of
+// crimbo.labyrinth; the list is kept in _smm.crimbo.guardTowers. Read-only.
+void smmDCLReportTowers(string who) {
+	if (!smmDCLHasLiveMap()) return;
+	string [int] towers = smmDCLStandingTowersFrom(smmDCLMapRows());
+	buffer b;
+	foreach i, t in towers {
+		if (length(b) > 0) b.append("|");
+		b.append(t);
+		smmDLog(who, "NOTE", "guard tower standing: " + t);
+		print("smmDaily: guard tower standing: " + t + " (one fight a player; fight it by hand)", "red");
+	}
+	if (!smmDReadOnly) smmDSet("_smm.crimbo.guardTowers", b.to_string());
 }
 
 // Map failure on an event day (plan 1.3, #391). An event day is one where A
@@ -929,6 +1120,7 @@ void smmDCLPreGarboMap(string who) {
 	// marked only once the tries are over (pre-review): a run interrupted mid-fetch tries again
 	if (!loaded && eventDay) smmDSet(kSmmDCLMapDownKey, epoch);
 	smmDSet("_smm.crimbo.mapAttemptEpoch", epoch);
+	if (loaded) smmDCLReportTowers(who); // plan v5 2.6
 	if (loaded || !eventDay) return;
 	smmDLog(who, "NOTE", "Crimbo event day but the labyrinth map is down after " + smmDCLMapTriesFrom(true)
 		+ " tries: garbo runs nobarf and leaves the turns; crimbo.labyrinth and garbo.final try the map again");
@@ -1052,11 +1244,12 @@ SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried,
 		float value = smmDCLPileValue(gems, gemValues[elem], 0, 0);
 		piles[count(piles)] = new SmmDCLPile(pos, elem, row.distance, giant, value, gems);
 	}
-	// equal value: a pile nearer first (less resistance); a Giant Vein farthest
-	// first, where fewer looters have been (plan v5 2.1). Value is 620 x the gem's
-	// price, so the dearest element's Giant Veins come first.
+	// equal value: a pile nearer first (less resistance); a Giant Vein newest
+	// first (first seen today, then yesterday), then farthest first, where fewer
+	// looters have been (plan v5 2.1). Value is 620 x the gem's price, so the
+	// dearest element's Giant Veins come first.
 	boolean giantFar = smmDCLGiantNewOn();
-	sort piles by -(value.value + (value.giant && giantFar ? 1.0 : -1.0) * value.distance / 1000.0);
+	sort piles by -(value.value + (value.giant && giantFar ? smmDCLGiantOrderKey(value.pos, value.distance) : -value.distance / 1000.0));
 	return piles;
 }
 
@@ -1070,8 +1263,13 @@ SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried,
 boolean smmDCLSwitch(string n){return smmDCSwitchOnFrom(smmDGet("smm.daily."+n));}
 boolean smmDCLSplitOn(){return smmDCLSwitch(kSmmDCSwitchTurnSplit);}
 string kSmmDCLUnknownSeenKey="smm.crimbo.unknownSeen";
-SmmDCSUnknownSeen [string] smmDCLUnknownSeenNow(){return smmDCSParseUnknownSeenFrom(smmDGet(kSmmDCLUnknownSeenKey));}
-void smmDCLSaveUnknownSeen(SmmDCSUnknownSeen [string] s){smmDCSPruneUnknownSeenFrom(s,smmGameDate(),400);smmDSet(kSmmDCLUnknownSeenKey,smmDCSFormatUnknownSeen(s));}
+// Plan v5 1.13 (#471): while a run holds it (crimboZeroTurnCap > 0) the list is
+// kept in memory and written once, when the run ends (smmDCLUnknownSeenFlush).
+boolean smmDCLSeenHeld;boolean smmDCLSeenDirty;SmmDCSUnknownSeen [string] smmDCLSeenBuf;
+SmmDCSUnknownSeen [string] smmDCLUnknownSeenNow(){return smmDCLSeenHeld?smmDCLSeenBuf:smmDCSParseUnknownSeenFrom(smmDGet(kSmmDCLUnknownSeenKey));}
+void smmDCLSaveUnknownSeen(SmmDCSUnknownSeen [string] s){if (smmDCLSeenHeld){smmDCLSeenBuf=s;smmDCLSeenDirty=true;return;}smmDCSPruneUnknownSeenFrom(s,smmGameDate(),400);smmDSet(kSmmDCLUnknownSeenKey,smmDCSFormatUnknownSeen(s));}
+void smmDCLUnknownSeenHold(){if (smmDCLSeenHeld||smmDSettingInt("crimboZeroTurnCap")<=0) return;smmDCLSeenBuf=smmDCSParseUnknownSeenFrom(smmDGet(kSmmDCLUnknownSeenKey));smmDCLSeenDirty=false;smmDCLSeenHeld=true;}
+void smmDCLUnknownSeenFlush(){if (!smmDCLSeenHeld) return;smmDCLSeenHeld=false;if (smmDCLSeenDirty) smmDCLSaveUnknownSeen(smmDCLSeenBuf);smmDCLSeenDirty=false;}
 // #392 2.3: the one place a position becomes confirmed_dead; its turns-file row is written once.
 void smmDCLDeadTransition(SmmDCSUnknownSeen [string] seen, string pos, int have) {
 	if (!(seen contains pos) || seen[pos].status == "dead" || !smmDCSConfirmedDeadFrom(seen[pos])) return;
@@ -1096,7 +1294,7 @@ boolean [string] smmDCLRunVisited;
 boolean [string] smmDCLRunUnknown;
 int smmDCLRunPileVisits;
 int smmDCLRunVisitsAtRefresh;
-void smmDCLRunReset() { clear(smmDCLRunVisited); clear(smmDCLRunUnknown); smmDCLRunPileVisits = 0; smmDCLRunVisitsAtRefresh = 0; }
+void smmDCLRunReset() { clear(smmDCLRunVisited); clear(smmDCLRunUnknown); smmDCLRunPileVisits = 0; smmDCLRunVisitsAtRefresh = 0; smmDCLZeroConsec = 0; smmDCLZeroRun = 0; smmDCLGiantMissIn = 0; smmDCLGiantMissOut = 0; }
 // #392 2.1: daily resistance ceiling per element ("epoch|elem:have,...").
 string kSmmDCLResCeilingKey = "_smm.daily.crimboResCeiling";
 int [string] smmDCLResCeilings() {
@@ -3188,6 +3386,7 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("vein", pos, "", "");
+	string tool = smmDCLVeinPrep(); // plan v5 2.3: the vein tool wielded, any infernal chisel closeted
 	visit_url("crimbo26.php?action=poi&pos=" + pos, false);
 	boolean mined = false;
 	string page = "";
@@ -3217,7 +3416,8 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	if (!mined) turn.kind = "skip";
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pos, turn);
 	if (smmDCLMapCache contains pos) smmDCLMapCache[pos].spent = true;
-	smmDLog("crimbo.labyrinth", "NOTE", (mined ? "mined the vein at " : "no vein to mine at ") + pos + (mined ? ": " + turn.items : ""));
+	smmDLog("crimbo.labyrinth", "NOTE", (mined ? "mined the vein at " : "no vein to mine at ") + pos + (mined ? ": " + turn.items : "") + (mined && tool != "" ? " (with the " + tool + ")" : ""));
+	smmDCLNoteVisitTurns(my_turncount() > before); // plan v5 1.13
 	return mined;
 }
 boolean smmDCLMine(string pos) { return smmDCLMine(pos, -1.0); }
@@ -3327,10 +3527,30 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	if (giantNew && !bonanzaUsed) bonanzaUsed = smmDCLBonanzaUsedPage(page);
 	boolean tried = smmDCLGiantTriedFrom(giantNew, looted || outcome == "collected", opened && !isShort, my_turncount() > before, bonanzaUsed);
 	if (pile.giant && !isShort && !tried) smmDCLGiantMisses += 1;
+	// plan v5 2.1 (#471): first-seen age and spentshared for the log; a miss is
+	// remembered in the seen file; one night of misses all in spentshared and the
+	// take out of it makes spentshared trusted.
+	string giantNote = "";
+	if (giantNew && !isShort) {
+		SmmDCLGiantSeen [string] gs = smmDCLGiantSeenNow();
+		int age = (gs contains pile.pos) ? smmDCLDayAgeFrom(gs[pile.pos].day, smmGameDate()) : -1;
+		boolean inShared = smmDCLSpentSharedNow() contains pile.pos;
+		giantNote = "element " + pile.element + ", distance " + pile.distance.to_int() + ", first seen " + (age < 0 ? "unknown" : age + " day(s) ago") + ", in spentshared: " + (inShared ? "yes" : "no");
+		if (!tried) {
+			if (inShared) smmDCLGiantMissIn += 1; else smmDCLGiantMissOut += 1;
+			string sig = (smmDCLMapCache contains pile.pos) ? smmDCSRowSigFrom(smmDCLMapCache[pile.pos].poiKey, smmDCLMapCache[pile.pos].poiTitle, smmDCLMapCache[pile.pos].element) : "";
+			if (!(gs contains pile.pos)) gs[pile.pos] = new SmmDCLGiantSeen(smmGameDate(), sig, true);
+			else gs[pile.pos].missed = true;
+			smmDCLSaveGiantSeen();
+		} else if ((looted || outcome == "collected") && smmDGet(kSmmDCLSharedTrustKey) == "" && smmDCLSharedTrustFrom(smmDCLGiantMissIn, smmDCLGiantMissOut, inShared)) {
+			smmDSet(kSmmDCLSharedTrustKey, smmGameDate());
+			smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: tonight's " + smmDCLGiantMissIn + " misses were all in spentshared and the take was not; its Giant Veins are left out from now on");
+		}
+	}
 	if (pile.giant && !isShort && smmDCLGiantDoneFrom(giantNew, tried, smmDCLGiantMisses)) {
 		smmDSet(kSmmDCLGiantKey, "true");
 		if (!tried) smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: " + smmDCLGiantMisses + " empty coordinates and no take; no more tries today");
-		else if (!looted && outcome != "collected") smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: no take at " + pile.pos + " (" + (bonanzaUsed ? "today's bonanza is already used" : "the visit spent a turn or opened a choice") + "); no more tries today");
+		else if (!looted && outcome != "collected") smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: no take at " + pile.pos + " (" + (bonanzaUsed ? "today's bonanza is already used" : (giantNew ? "the visit spent a turn" : "the visit spent a turn or opened a choice")) + "); no more tries today");
 	}
 	turn.room = ""; // #392 5.3: no place for a point of interest
 	turn.items = smmDCLAcquiredText(got);
@@ -3366,11 +3586,14 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	}
 	if (looted || outcome == "collected") {
 		smmDLog("crimbo.labyrinth", "NOTE", "took the " + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
-			+ " at " + pile.pos + " (distance " + pile.distance.to_int() + "): " + turn.items);
+			+ " at " + pile.pos + " (distance " + pile.distance.to_int() + "): " + turn.items
+			+ (giantNote != "" ? " (" + acquiredCount + " gems; " + giantNote + ")" : ""));
 	} else {
 		smmDLog("crimbo.labyrinth", "NOTE", "pile outcome=" + outcome + " at " + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
-			+ " " + pile.pos + " (" + smmDCLPileFingerprint(first, opened, choiceId, optsText, need, have, pile.distance, estNeed) + ")");
+			+ " " + pile.pos + " (" + smmDCLPileFingerprint(first, opened, choiceId, optsText, need, have, pile.distance, estNeed) + ")"
+			+ (giantNote != "" ? " (" + giantNote + ")" : ""));
 	}
+	if (!pile.giant) smmDCLNoteVisitTurns(my_turncount() > before); // plan v5 1.13
 	return outcome;
 }
 
@@ -3825,6 +4048,7 @@ rev+=1;tN+=1;if (out=="collected") col+=1;
 smmDSet(kSmmDCLPotionTriedKey,smmDCSPotionTriedAddFrom(smmDGet(kSmmDCLPotionTriedKey),ep,el,pos,hv,out));
 smmDCLMarkPotionTest(el,"started:"+rev+":"+col+":"+bH);hvs.append((length(hvs)>0?" ":"")+pos+":have="+hv+":"+out);
 if (!smmDCLCheckNoRestSpent("potion test pile")) return false;
+if (smmDGet(kSmmDCLStopKey)!="") return false; // plan v5 1.13: the zero-turn ceiling
 if (current_round()!=0||handling_choice()){smmDCLStop("potion-test pile at "+pos+" left fight/choice open",true);return false;}
 if (have_effect($effect[Beaten Up])>0||my_hp()<hpF){smmDCLStop("potion-test pile left "+my_hp()+" HP",true);return false;}
 if (smmDCLPileRefreshAfterFrom(spOn,out,pN0,spOn?smmDCLMuseumNeedNow(el):0)){sAt=smmDCLRefreshSplitNow(task,bnd,sAt,0);sFl=smmDCLFloorNow();tF=smmDCLFloorIntNow();tL=smmDCLTieLimitNow();refd=true;}
@@ -4005,6 +4229,7 @@ string smmDCLRetryPile(string task, string epoch, string pos, string elem, float
 	int turnsBefore = my_turncount();
 	string out = smmDCLPickPileOutcome(new SmmDCLPile(pos, elem, dist, false, value, smmDCLPileGems(pos, dist)), hpFloor);
 	if (atTie && my_turncount() > turnsBefore) smmDCLNoteTieTurn();
+	if (smmDGet(kSmmDCLStopKey) != "") return "stop"; // plan v5 1.13: the zero-turn ceiling
 	if (current_round() != 0 || handling_choice()) { smmDCLStop("the boosted pile at " + pos + " left a fight or choice open", true); return "stop"; }
 	if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a boosted pile left " + my_hp() + " HP", true); return "stop"; }
 	return out;
@@ -4474,6 +4699,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	smmDCLRefreshMap(false);
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
 	smmDCLRunReset(); // #392 2.3: this run's visits and unknowns
+	smmDCLUnknownSeenHold(); // plan v5 1.13: written once, when the run ends
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
 	// gem piles and the Giant Vein first, worth-most first, while each beats a
 	// turn (#374); the live map only
@@ -4540,6 +4766,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 				if (!mined) failedVeins[act.pos] = true;
 				if (atTie && my_turncount() > turnsBeforeVein) { smmDCLNoteTieTurn(); pileTies = smmDCLTiesUsedNow(); }
 				if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the vein at " + act.pos + " left a fight or choice open", true); return; }
+				if (smmDGet(kSmmDCLStopKey) != "") return; // plan v5 1.13: the zero-turn ceiling
 				if (!mined) {
 					if (actionRounds < 20) { if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); } stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0); rebuildActions = true; break; }
 					taintedElem[act.element] = true;
@@ -4810,7 +5037,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		string [int] vEl=smmDCLVeinElemsFrom(veins);float [string] vAsk;
 		foreach vi,e in vEl if (e!=""&&!(vAsk contains e)) vAsk[e]=smmDCLGemRawAskNow(e);
 		float vF=smmDCEffectiveTurnValue().to_float();string [int] rk=smmDCLVeinsByValueFrom(veins,vEl,vAsk,vF,veinRankedVal);
-		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+" at "+round(veinRankedVal[rk[0]])+")":""));veinFloorHeld=count(rk)<count(veins);veins=rk;
+		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+" at "+round(veinRankedVal[rk[0]])+")":""));veinFloorHeld=false;foreach vp,vv in veinRankedVal if (vv<vF) veinFloorHeld=true;veins=rk; // held: a priced vein under the floor (an unpriced one is only left out)
 	}
 	string [int] left;
 	if (!usingLiveMap&&smmDCLSplitOn()&&smmDCLSplitStateNow().ok&&count(veins)>0){smmDLog(task,"NOTE","turn split: "+count(veins)+" manual vein(s) kept (unranked)");foreach i,pos in veins left[count(left)]=pos;clear(veins);}
@@ -4853,6 +5080,11 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			foreach j, rest in veins if (j > i) left[count(left)] = rest;
 			if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 			smmDCLStop("leaving the vein at " + pos + " left a fight or choice open", true);
+			return;
+		}
+		if (smmDGet(kSmmDCLStopKey) != "") { // plan v5 1.13: the zero-turn ceiling
+			foreach j, rest in veins if (j > i) left[count(left)] = rest;
+			if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 			return;
 		}
 		if (!minedOk&&my_turncount()==t0V&&usingLiveMap&&smmDCLSplitOn()){veinZeroFail=true;break;}
@@ -4956,6 +5188,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	smmDLog(task, "NOTE", "labyrinth turns today: " + smmDCLSpent());
 	} finally {
 		if (count(batchDeferred) > 0) smmDCLDeferBatch(batchDeferred);
+		smmDCLUnknownSeenFlush();
 		smmDCLOutfitDone = "";
 		if (current_round() == 0 && !handling_choice() && !smmDCapacityLocked()) {
 			// #432: the checkpoint outfit goes on first, so the labyrinth's gear cannot
@@ -4979,6 +5212,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 void smmDCLabyrinth() {
 	if (smmDCLMapDownNow() && !smmDCLMapRetryOnce("crimbo.labyrinth", kSmmDCLMapLabRetryKey)) return; // plan 1.3
 	smmDCLRunCore("crimbo.labyrinth", false, 0);
+	smmDCLReportTowers("crimbo.labyrinth"); // plan v5 2.6
 }
 
 // Phase 6 spend-down (Workstream C.1): spend turns above stopAt before garbo.
