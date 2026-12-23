@@ -448,7 +448,7 @@ string smmDTDietRunFor(string part, boolean crimboCurve) {
 		if (usePlanStop && contains_text(valArgs, "curve=")) args += " useplanstop=1";
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
 	}
-	if (smmDCLSwitch(kSmmDCSwitchDietGems)){string sa=smmDCDietStoreArgsNow();if (sa!="") smmDLog("diet","NOTE","A Demonic Store rows at gem cost for the diet:"+sa);args+=sa;}
+	if (smmDCLSwitch(kSmmDCSwitchDietGems)){string sa=smmDCDietStoreArgsNow();if (sa!="") smmDLog("diet","NOTE","diet store rows:"+sa);args+=sa;}
 	return smmDTDietCommand(args);
 }
 string smmDTDietRun(string part) { return smmDTDietRunFor(part, true); }
@@ -1171,7 +1171,8 @@ boolean smmDTGarboFinalSpendDownNow() { return smmDTLabSpendDownNow("garbo.final
 
 int smmDTCrimboSplitProtectNow(boolean f){return f?smmDTMuseumTurnsRemainingNow():smmDTProtectedTurnsNow();}
 int smmDTCrimboSplitTurnsNow(boolean f){return smmDCSTurnsFrom(my_adventures(),smmDTStopPoint(get_property("_smm.diet.stopAt")),smmDTCrimboSplitProtectNow(f),my_inebriety()<=inebriety_limit());}
-void smmDTCrimboLabyrinth(){if (smmDCLSplitOn()&&smmDCSNeedsLabyrinthSolveFrom(smmDCLSplitStateNow())) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
+void smmDTCrimboLabyrinthSolveNow(int t){if (smmDCLSplitOn()) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",t);}
+void smmDTCrimboLabyrinth(){smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
 void smmDTGarboFinal() {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
@@ -1184,7 +1185,7 @@ void smmDTGarboFinal() {
 		if (smmDStopRun!=""||smmDTaskProblem!="") return;
 		if (smmDSecondsToRollover()<smmDSettingInt("rolloverBufferMin")*60){smmDLog("garbo.final","NOTE","rollover buffer; skipping garbo fallback");return;}
 		int remG=max(0,my_adventures() - garboStop);
-		if (my_adventures()<=stopAt||smmDCSGarboDoneFrom(my_adventures(),garboStop)){if (sp.k>=sp.turns&&sp.turns>0) smmDLog("garbo.final","NOTE","split gave all "+sp.turns+" turns to labyrinth (extras "+round(sp.extras)+" forgone)");return;}
+		if (my_adventures()<=stopAt||smmDCSGarboDoneFrom(my_adventures(),garboStop)){if (sp.k>=sp.turns&&sp.turns>0) smmDLog("garbo.final","NOTE","split: all "+sp.turns+" turns to labyrinth (extras "+round(sp.extras)+")");return;}
 		if (!smmDCSGarboProfitableFrom(remG,sp)){smmDLog("garbo.final","NOTE","split: "+remG+" turns < ticket; skipping garbo.final");return;}
 		if (ok&&sp.k<sp.turns) smmDLog("garbo.final","NOTE","split: garbo.final takes "+remG+" turns");
 	} else if (spOn&&smmDCLSplitDayNow()){

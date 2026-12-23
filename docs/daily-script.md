@@ -231,14 +231,14 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboHpFloor` | 1600 | HP under this after a fight stops the day's labyrinth turns. |
 | `smm.daily.crimboHealCost` | 1000 | Meat a hot fight costs in healing, in the room value. |
 | `smm.daily.crimboMacro` | (empty) | The labyrinth combat macro; empty is the default. A macro with an item or an abort line is refused. |
-| `smm.daily.crimboTurnSplit` | false | Kill switch (#390/#392): value-based labyrinth/garbo split (`k`, `O`, `X`, `X5`, `P(e)`, veins by value; higher `crimboStopValue` overrides; `garbo.final` protects Museum turns and skips unprofitable tickets). Deferred vapor uses 4 gems/vein. |
+| `smm.daily.crimboTurnSplit` | false | Kill switch (#390/#392): labyrinth/garbo turn split (`k`, `O`, `X`, `X5`, `P(e)`, veins by value; higher `crimboStopValue` overrides; `garbo.final` protects Museum turns and skips unprofitable tickets). Deferred vapor uses 4 gems/vein. |
 | `smm.daily.crimboDietGems` | false | Kill switch: `diet` makes 10-gem store consumables (not chicken vapor) from spare gems at gem cost, never mall. |
-| `smm.daily.crimboResistBoost` | false | Kill switch: once/day per element, buys one resistance potion within `crimboResistBoostCap` for persistent unknown piles (<=3 revisits) and defers `resistance_short` piles. |
+| `smm.daily.crimboResistBoost` | false | Kill switch: once/day/element, buys one resist potion within `crimboResistBoostCap` for persistent unknown piles (<=3 revisits) and defers `resistance_short`. |
 | `smm.daily.crimboStorePricing` | false | Kill switch: with `crimboVapor`, holds tomorrow's 10 vapor rubies from shop/market. |
 | `smm.daily.crimboArbitrage` | false | Kill switch for PR-B2. |
-| `smm.daily.crimboGarboExtras` | 40000 | Daily garbo no-turn value in the split until barf starts. |
-| `smm.daily.crimboGemHaircutPerDay` | 10 | Percent gem ask haircut per excess stock day (max 30%, `smm.crimbo.gemShop`). |
-| `smm.daily.crimboResistBoostCap` | 100000 | Daily Meat cap for resistance potion tests. |
+| `smm.daily.crimboGarboExtras` | 40000 | Daily garbo no-turn value in split before barf. |
+| `smm.daily.crimboGemHaircutPerDay` | 10 | Percent gem ask haircut/excess day (max 30%, `smm.crimbo.gemShop`). |
+| `smm.daily.crimboResistBoostCap` | 100000 | Daily Meat cap for resist potion tests. |
 | `smm.daily.halloweenBlocks` | 1000 | On Halloween, the most trick-or-treat blocks (5 adventures each) the `halloween` task does; 1,000 means no cap. 0 turns trick-or-treating off (the Halloween diet value and spend-downs too). A small cap throttles only that task: the diet still plans at the block value and the spend-downs and leftover pass still use blocks, so to stop Halloween use 0. |
 | `smm.daily.halloweenGarboTurns` | 75 | On Halloween, adventures garbo keeps for its copy-target fights, Lucky embezzlers and other non-Barf turns; the rest go to blocks. |
 | `smm.daily.halloweenLeftover` | true | On Halloween, `halloween.leftover` spends every adventure left after the fixed overdrunk fights on blocks. |

@@ -44,14 +44,14 @@ import <smmDailyCrimbo.ash>
 import <smmDailyCrimboSplit.ash>
 
 boolean smmDCLSplitSettings =
-	smmDDeclare(kSmmDCSwitchTurnSplit, "false", "kill switch: labyrinth/garbo turn split (k, O, X, P(e), veins)")
-	&& smmDDeclare(kSmmDCSwitchDietGems, "false", "kill switch: diet makes 10-gem store items from spare gems")
-	&& smmDDeclare(kSmmDCSwitchResistBoost, "false", "kill switch: +9 resist potion tests on persistent unknown piles")
-	&& smmDDeclare(kSmmDCSwitchStorePricing, "false", "kill switch: hold tomorrow's 10 vapor rubies (PR-B2 store pricing)")
-	&& smmDDeclare(kSmmDCSwitchArbitrage, "false", "kill switch (PR-B2): gem-row arbitrage at P(e)")
-	&& smmDDeclare("crimboGarboExtras", "40000", "garbo no-turn value in turn split before barf")
-	&& smmDDeclare("crimboGemHaircutPerDay", "10", "% ask haircut per excess stock day (max 30)")
-	&& smmDDeclare("crimboResistBoostCap", "100000", "daily Meat cap for resist potion tests");
+	smmDDeclare(kSmmDCSwitchTurnSplit, "false", "kill switch: turn split (k, O, X, P(e), veins)")
+	&& smmDDeclare(kSmmDCSwitchDietGems, "false", "kill switch: diet 10-gem store items")
+	&& smmDDeclare(kSmmDCSwitchResistBoost, "false", "kill switch: +9 resist potion tests")
+	&& smmDDeclare(kSmmDCSwitchStorePricing, "false", "kill switch: hold 10 vapor rubies")
+	&& smmDDeclare(kSmmDCSwitchArbitrage, "false", "kill switch: gem-row arbitrage")
+	&& smmDDeclare("crimboGarboExtras", "40000", "garbo extras in turn split")
+	&& smmDDeclare("crimboGemHaircutPerDay", "10", "% ask haircut/day (max 30)")
+	&& smmDDeclare("crimboResistBoostCap", "100000", "daily Meat cap for potion tests");
 
 boolean smmDCLSettings =
 	smmDDeclare("crimboRooms", "", "Crimbo 2026 labyrinth rooms fallback: X,Y|The Word Word Place|element, ';' between rooms (fallback when live map cache is absent)")
@@ -1264,7 +1264,6 @@ int smmDCLOtherBudgetNow();
 int smmDCLBudgetNow() {
 	if (smmDGet(kSmmDCLStopKey) != "") return 0; // stopped for today (a soft stop mid-loop ends the loop, #391)
 	int budget = smmDCLBudget(smmDCLLeaveNow(), smmDCLCapNow(), smmDCLSpent(), my_adventures(), smmDLeaveTurnsNow(), smmDGet(kSmmDCLLeaveSpentKey).to_int());
-	// #392 2.6: the turn split solved before the labyrinth gives it k turns; the rest are garbo.final's
 	if (!smmDCLSplitOn()) return budget;
 	SmmDCSplitState st = smmDCLSplitStateNow();
 	if (!st.ok || st.phase != "labyrinth") return budget;
@@ -2676,9 +2675,16 @@ float smmDCLSplitObjNow(SmmDCLPile [int] ps,int mT,int oC,SmmDCLOutside o,float 
 int smmDCLPotCost;int [string] smmDCLPotApp;
 int smmDCLPotEffTurnsNow(string el){item p=smmDCLResistPotionItemNow(el);effect ef=p==$item[none]?$effect[none]:effect_modifier(p,"Effect");return (smmDTestMode&&(smmDCLTEff contains el))?smmDCLTEff[el]:(ef==$effect[none]?0:have_effect(ef));}
 boolean smmDCLHasActivePotNow(){foreach el in $strings[hot,cold,stench,spooky,sleaze]{string st=smmDCLPotionTestStatusFor(el);if ((st==""||st.starts_with("started"))&&smmDCLPotEffTurnsNow(el)>0) return true;} return false;}
+void smmDCLAddPotionPiles(SmmDCLPile [int] dst,boolean [string] sn,string [int] els,SmmDCLPile [string,int] byE,int [string] effM,int capT){
+SmmDCLPile [int] ap;float [int] av;int [int] ad;
+foreach _,e in els if ((effM contains e)&&effM[e]>0&&(byE contains e)) foreach _,p in byE[e]{int ix=count(ap);ap[ix]=p;av[ix]=p.value;ad[ix]=effM[e];}
+boolean [int] kp=smmDCSPotionActiveSchedFrom(av,ad,capT);
+foreach i,p in ap if ((kp contains i)&&!(sn contains p.pos)){dst[count(dst)]=p;sn[p.pos]=true;}
+foreach _,e in els if (!((effM contains e)&&effM[e]>0)&&(byE contains e)) foreach _,p in byE[e] if (!(sn contains p.pos)){dst[count(dst)]=p;sn[p.pos]=true;}
+}
 string [int] smmDCLRankedPotionElemsNow(boolean cO,SmmDCLPile [int] pOut,int mT,SmmDCLPile [int] bP,SmmDCLOutside o,float oR,float eM,boolean aSw,boolean uObj){
 smmDCLPotCost=0;clear(smmDCLPotApp);
-string [int] cds;float [string] gn;int [string] cs;string ep=smmDEpoch();SmmDCLMapRow [string] rs=smmDCLMapRows();
+string [int] cds;float [string] gn;int [string] cs;int [string] effM;string ep=smmDEpoch();SmmDCLMapRow [string] rs=smmDCLMapRows();
 int spt=max(0,smmDGet(kSmmDCLResistSpentKey).to_int());int cap=smmDSettingInt("crimboResistBoostCap");boolean sp=smmDCLSplitOn();
 int capT=max(0,mT);if (capT<=0) return cds;
 float fl=sp?(smmDCLSolvingSplit?eM:(cO?smmDCLTargetFloorNow():smmDCLFloorNow())):smmDCLFloorNow();
@@ -2705,7 +2711,7 @@ if (!smmDCSPotionPileEligibleFrom(v,fl)) continue;
 byE[el,n]=new SmmDCLPile(pos,el,rs[pos].distance,false,v,g);tot+=v;n+=1;if (sp) remN=max(0,remN - ceil(g));if (n>=rem) break;
 }
 if (n<=0) continue;
-if (uObj||tot>0.0001){cds[count(cds)]=el;gn[el]=tot;cs[el]=pr;}
+if (uObj||tot>0.0001){cds[count(cds)]=el;gn[el]=tot;cs[el]=pr;effM[el]=effT;}
 }
 string [int] ord;
 if (!uObj) ord=smmDCSPotionOrderFrom(cds,gn,cs,max(0,cap - spt));
@@ -2713,10 +2719,10 @@ else if (count(cds)>0){
 int remC=max(0,cap - spt);int m=count(cds);int masks=1;int bit=1;for (int q=0;q<m;q++) masks*=2;
 int bm=0;float bsc=0.0;int bco=0;int bsz=99;
 for (int mk=1;mk<masks;mk++){
-int subC=0;int subZ=0;bit=1;for (int q=0;q<m;q++){if ((mk/bit)%2==1){subC+=cs[cds[q]];subZ+=1;} bit*=2;}
+string [int] subE;int subC=0;int subZ=0;bit=1;for (int q=0;q<m;q++){if ((mk/bit)%2==1){subE[subZ]=cds[q];subC+=cs[cds[q]];subZ+=1;} bit*=2;}
 if (subZ==0||subC>remC) continue;
 SmmDCLPile [int] wE;boolean [string] sn;foreach i,p in bP {wE[count(wE)]=p;sn[p.pos]=true;}
-bit=1;for (int q=0;q<m;q++){if ((mk/bit)%2==1) foreach i,p in byE[cds[q]] if (!(sn contains p.pos)){wE[count(wE)]=p;sn[p.pos]=true;} bit*=2;}
+smmDCLAddPotionPiles(wE,sn,subE,byE,effM,capT);
 float dlt=smmDCSObjDeltaFrom(bObj,smmDCLSplitObjNow(wE,capT,oC,o,oR,eM,aSw));if (dlt<=0.0001) continue;
 float sc=dlt - subC;if (sc>bsc+0.0001||(bm>0&&sc>=bsc - 0.0001&&subZ<bsz)){bm=mk;bsc=sc;bco=subC;bsz=subZ;}
 }
@@ -2724,7 +2730,8 @@ smmDCLPotCost=bco;
 bit=1;for (int q=0;q<m;q++){if ((bm/bit)%2==1) ord[count(ord)]=cds[q];bit*=2;}
 sort ord by -(gn[value] - cs[value]);
 }
-foreach _,e in ord{if (cs contains e) smmDCLPotApp[e]=cs[e];if (byE contains e) foreach _,p in byE[e] pOut[count(pOut)]=p;}
+boolean [string] snO;smmDCLAddPotionPiles(pOut,snO,ord,byE,effM,capT);
+foreach _,e in ord if (cs contains e) smmDCLPotApp[e]=cs[e];
 return ord;
 }
 string [int] smmDCLRankedPotionElemsNow(boolean cO,SmmDCLPile [int] pOut){SmmDCLPile [int] noP;SmmDCLOutside noO;return smmDCLRankedPotionElemsNow(cO,pOut,3,noP,noO,0.0,0.0,false,false);}
@@ -2793,19 +2800,20 @@ boolean smmDCLPotionTests(string task,boolean bnd,int sAt,int hpF,boolean actOnl
 string ep=smmDEpoch();boolean spOn=smmDCLSplitOn();
 SmmDCLPile [int] uD;string [int] ord=spOn?smmDCLRankedPotionElemsLiveNow(uD,max(1,smmDCLActiveStepBudget(bnd,sAt)),smmDCLExecutablePiles()):smmDCLRankedPotionElemsNow(false,uD);
 boolean [string] inO;foreach i,e in ord inO[e]=true;
+boolean [string] inD;foreach _,p in uD inD[p.pos]=true;
 foreach el in $strings[hot,cold,stench,spooky,sleaze] if (!(inO contains el)&&smmDCLPotionTestStatusFor(el).starts_with("started")) ord[count(ord)]=el;
 if (actOnly) sort ord by smmDCLPotEffTurnsNow(value);
 foreach _,el in ord {
 string st=smmDCLPotionTestStatusFor(el);boolean res=st.starts_with("started");if (st!=""&&!res) continue;
 item pot=smmDCLResistPotionItemNow(el);effect eff=pot==$item[none]?$effect[none]:effect_modifier(pot,"Effect");
-if (actOnly&&(eff==$effect[none]||have_effect(eff)<=0)) continue;
+if (actOnly&&(eff==$effect[none]||smmDCLPotEffTurnsNow(el)<=0||(spOn&&!(inO contains el)))) continue;
 if (spOn&&!res&&!smmDCLPotElemSelectedNow(el,bnd,sAt)) continue;
 int appP=(smmDCLPotApp contains el)?smmDCLPotApp[el]:0;
 int [int] sP=smmDCSPotionProgressFrom(st);SmmDCSPotionTry [string] tb=smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),ep,el);
 int [int] tP=smmDCSPotionProgressFromTried(tb);int [int] prg;for (int pi=0;pi<3;pi++) prg[pi]=max(sP[pi],tP[pi]);
 string [int] rD;float [string] dV;float [int] oV;float [int] pV;
 SmmDCLMapRow [string] dR=smmDCLMapRows();float dA=spOn?smmDCLGemAskNow(el,false):smmDCLGemValue(el);float sFl=smmDCLFloorNow();
-string [int] cP;foreach j,pos in smmDCLPotionDuePositions(el) if (!(tb contains pos)) cP[count(cP)]=pos;
+string [int] cP;int skp=0;foreach j,pos in smmDCLPotionDuePositions(el) if (!(tb contains pos)){if (actOnly&&spOn&&!(inD contains pos)) skp+=1;else cP[count(cP)]=pos;}
 if (spOn&&count(cP)>0) smmDCLJointPotionAdmitNow(el,cP,bnd,sAt,sFl,dV,oV,pV);
 foreach j,pos in cP {
 float v=spOn?((dV contains pos)?dV[pos]:-1.0):((dR contains pos)?smmDCLPileGems(pos,dR[pos].distance):0.0)*dA;
@@ -2883,8 +2891,8 @@ if (current_round()!=0||handling_choice()){smmDCLStop("potion-test pile at "+pos
 if (have_effect($effect[Beaten Up])>0||my_hp()<hpF){smmDCLStop("potion-test pile left "+my_hp()+" HP",true);return false;}
 if (smmDCLPileRefreshAfterFrom(spOn,out,pN0,spOn?smmDCLMuseumNeedNow(el):0)){sAt=smmDCLRefreshSplitNow(task,bnd,sAt,0);sFl=smmDCLFloorNow();tF=smmDCLFloorIntNow();tL=smmDCLTieLimitNow();refd=true;}
 }
-int efB=(eff==$effect[none]||have_effect(eff)<=0)?1:(aBl?0:smmDCLActiveStepBudget(bnd,sAt));
-if (smmDCSPotionShouldFinishFrom(rev,col,max(0,count(rD) - tN),efB)) smmDCLPotionFinish(task,el,pot.to_string(),rev,col,bH,hvs.to_string());
+int efB=(eff==$effect[none]||smmDCLPotEffTurnsNow(el)<=0)?1:((aBl||skp>0)?0:smmDCLActiveStepBudget(bnd,sAt));
+if (smmDCSPotionShouldFinishFrom(rev,col,max(0,count(rD) - tN)+skp,efB)) smmDCLPotionFinish(task,el,pot.to_string(),rev,col,bH,hvs.to_string());
 if (spOn&&refd) break;
 }
 return true;

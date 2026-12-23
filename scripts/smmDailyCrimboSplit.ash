@@ -58,7 +58,13 @@ int smmDCSBudgetLeftFrom(int k,int ss,int sn){return max(0,max(0,k) - max(0,sn -
 boolean smmDCSFloorOverrideFrom(boolean sp,boolean ok,float o,string raw,int tv){return sp&&is_integer(raw)&&length(raw)<10&&raw.to_int()>(ok?max(0.0,o):max(0,tv).to_float());}
 float smmDCSFloorFrom(boolean sp,boolean ok,float o,string raw,int sv,int tv){return !sp?max(sv,tv).to_float():(smmDCSFloorOverrideFrom(sp,ok,o,raw,tv)?raw.to_int().to_float():(ok?max(0.0,o):max(0,tv).to_float()));}
 record SmmDCSplitState{boolean ok;string phase;int turns;int k;float outside;float x;float x5;float ticket;float extras;int spentAtSolve;float objective;int ties;};
-boolean smmDCSNeedsLabyrinthSolveFrom(SmmDCSplitState st){return !st.ok||st.phase!="labyrinth";}
+boolean [int] smmDCSPotionActiveSchedFrom(float [int] vs,int [int] ds,int lim){
+int [int] ord;foreach i in vs if ((ds contains i)&&ds[i]>0) ord[count(ord)]=i;
+sort ord by -(vs[value] - ds[value]/1000000.0);
+boolean [int] us;boolean [int] kp;int cp=max(0,lim);
+foreach _,i in ord for (int s=min(cp,ds[i]);s>=1;s-=1) if (!(us contains s)){us[s]=true;kp[i]=true;break;}
+return kp;
+}
 int smmDCSTiesFrom(float [int] r,int k,float o){float top=floor(o)+1.0;int n=0;foreach i,v in smmDCSSortedDesc(r) if (i<k&&v<top) n+=1;return n;}
 string smmDCSFormatSplit(string ep,string ph,SmmDCSplit s,float x,float x5,int sp,int ties){return ep+"|"+ph+"|"+s.turns+"|"+s.k+"|"+floor(s.outside)+"|"+round(x)+"|"+round(x5)+"|"+round(s.ticket)+"|"+round(s.extras)+"|"+max(0,sp)+"|"+round(s.objective)+(ties>=0?"|"+ties:"");}
 string smmDCSFormatSplit(string ep,string ph,SmmDCSplit s,float x,float x5,int sp){return smmDCSFormatSplit(ep,ph,s,x,x5,sp,-1);}
