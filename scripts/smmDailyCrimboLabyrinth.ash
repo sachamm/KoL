@@ -616,7 +616,7 @@ SmmDCLGiantSeen [string] smmDCLGiantSeenMap;
 boolean smmDCLGiantSeenLoaded;
 int smmDCLDayNumber(string day) { return length(day) == 8 && day.is_integer() ? round(date_to_timestamp("yyyyMMdd", day) / 86400000.0) : -1; }
 string smmDCLDayBefore(string day) { return smmDCLDayNumber(day) < 0 ? "" : timestamp_to_date(date_to_timestamp("yyyyMMdd", day) - 43200000, "yyyyMMdd"); }
-int smmDCLDayAgeFrom(string stamp, string today) { int t = smmDCLDayNumber(today); int s = smmDCLDayNumber(stamp); return t < 0 || s < 0 ? -1 : t - s; }
+int smmDCLDayAgeFrom(string stamp, string today) { return smmDCLDayNumber(today) < 0 || smmDCLDayNumber(stamp) < 0 ? -1 : round((date_to_timestamp("yyyyMMdd", today) - date_to_timestamp("yyyyMMdd", stamp)) / 86400000.0); }
 SmmDCLGiantSeen [string] smmDCLGiantSeenNow() {
 	if (!smmDCLGiantSeenLoaded && !smmDTestMode) file_to_map(kSmmDCLGiantSeenFile, smmDCLGiantSeenMap);
 	smmDCLGiantSeenLoaded = true;
@@ -969,7 +969,9 @@ int smmDCLFeedSharePctFrom(int inMap, int stillOpen) { return inMap < 20 ? -1 : 
 boolean smmDCLFeedShareLowFrom(int pct, string baseline) { return pct >= 0 && baseline.is_integer() && pct < baseline.to_int() - 10; }
 void smmDCLFeedShareCheck(int inMap, int stillOpen) {
 	int pct = smmDCLFeedSharePctFrom(inMap, stillOpen);
-	if (pct < 0 || smmDReadOnly) return;
+	// the day's first load only: a whole-map fetch (an incremental update may leave spent out)
+	if (pct < 0 || smmDReadOnly || smmDGet("_smm.crimbo.feedShareChecked") == smmDEpoch()) return;
+	smmDSet("_smm.crimbo.feedShareChecked", smmDEpoch());
 	string base = smmDGet(kSmmDCLFeedShareBaseKey);
 	if (!base.is_integer()) { smmDSet(kSmmDCLFeedShareBaseKey, pct.to_string()); return; }
 	if (!smmDCLFeedShareLowFrom(pct, base) || smmDGet("_smm.crimbo.feedShareLogged") == smmDEpoch()) return;
@@ -3386,7 +3388,9 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("vein", pos, "", "");
+	item weapon0 = equipped_item($slot[weapon]);
 	string tool = smmDCLVeinPrep(); // plan v5 2.3: the vein tool wielded, any infernal chisel closeted
+	if (equipped_item($slot[weapon]) != weapon0) smmDCLOutfitDone = ""; // the next pile or fight dresses again
 	visit_url("crimbo26.php?action=poi&pos=" + pos, false);
 	boolean mined = false;
 	string page = "";

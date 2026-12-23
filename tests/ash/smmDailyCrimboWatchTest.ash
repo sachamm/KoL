@@ -116,6 +116,9 @@ void main() {
 	smmDCLFeedShareCheck(100, 4);
 	check(smmDGet(kSmmDCLFeedShareBaseKey) == "96" && smmDGet("_smm.crimbo.feedShareLogged") == "", "the first night records the baseline and does not alert");
 	smmDCLFeedShareCheck(100, 100);
+	check(smmDGet("_smm.crimbo.feedShareLogged") == "", "only the day's first map load (the whole-map fetch) is checked");
+	remove smmDTestProps["_smm.crimbo.feedShareChecked"]; // the next game day
+	smmDCLFeedShareCheck(100, 100);
 	check(smmDGet("_smm.crimbo.feedShareLogged") == smmDEpoch(), "a feed that marks none of them spent alerts (22 Dec)");
 
 	// --- 2.3: the vein tool
