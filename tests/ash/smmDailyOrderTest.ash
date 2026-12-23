@@ -170,6 +170,8 @@ void freshChoice(int choice, string [int] options) {
 // Plan 1.5 (#391): known choices are walked away from; others still stop.
 void testOpenChoice() {
 	check(smmDSafeExitChoice(1328) && smmDSafeExitChoice(1646) && smmDSafeExitChoice(1659), "1328 and 1646-1659 have safe exits");
+	check(smmDSafeExitChoice(1324) && smmDSafeExitChoice(1325) && smmDSafeExitChoice(1326) && smmDSafeExitChoice(1327), "the party's room choice and the other three rooms have safe exits (#455)");
+	check(!smmDSafeExitChoice(1322) && !smmDSafeExitChoice(1323) && !smmDSafeExitChoice(1329), "the party's quest offer and All Done are not left");
 	check(!smmDSafeExitChoice(1645) && !smmDSafeExitChoice(1660) && !smmDSafeExitChoice(1463), "other choices have none");
 	check(smmDSafeExitOption(1652, string [int] {1: "Pick them Up", 2: "Walk away"}) == 2, "a labyrinth choice is left by its walk-away option");
 	check(smmDSafeExitOption(1652, string [int] {1: "Leave an offering", 2: "Walk away"}) == 2, "misleading lower-numbered 'Leave an offering' is skipped in favor of 'Walk away' (#409 P2)");
@@ -180,6 +182,9 @@ void testOpenChoice() {
 		check(smmDSafeExitOption(1652, string [int] {1: label}) == 1, "verified exit label accepted: " + label);
 	check(smmDSafeExitOption(1650, string [int] {1: "Fight the thing"}) == -1, "a labyrinth choice with no leaving option has no safe exit");
 	check(smmDSafeExitOption(1328, string [int] {4: "lights", 2: "speakers", 3: "x"}) == 2, "Basement Urges is left by the lowest offered option");
+	check(smmDSafeExitOption(1325, string [int] {5: "lamp", 2: "read", 1: "nap"}) == 1, "the bedroom is left by the lowest offered option (#455)");
+	check(smmDSafeExitOption(1324, string [int] {5: "Pick a fight", 3: "back yard", 2: "kitchen"}) == 2, "the party's room choice is left through a room");
+	check(smmDSafeExitOption(1324, string [int] {5: "Pick a fight"}) == -1, "and never by starting a fight");
 	check(smmDSafeExitOption(1234, string [int] {1: "Leave"}) == -1, "an unknown choice is never left, even by a Leave option");
 
 	freshChoice(1652, string [int] {1: "Pick them Up", 2: "Walk away"});

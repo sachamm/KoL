@@ -186,15 +186,23 @@ emit_cmd() {
 			;;
 		'smmDailyFenceFailureTest '*)
 			local sc="${line#smmDailyFenceFailureTest }"
-			local moves=0
+			local moves=0 halt=" INVARIANT"
+			if [ "$sc" = "d1a" ]; then
+				printf 'PASS smmDailyFenceFailureTest d1a: 1 checks\n'
+				return 0
+			fi
 			case "$sc" in
 				write|garbo) printf 'could not write the fence record\n' ;;
 				pending) printf 'pending fence transfer\n' ;;
 				ambiguous) printf 'ambiguous pending fence transfer\n'; moves=1 ;;
 				corrupt) printf 'unreadable fence records\n' ;;
 				conflict) printf 'conflicting fence records\n' ;;
+				recover-pending) printf 'smmDaily: pending fence transfer; inspect smmdaily fence-status, then smmdaily unfence\n' ;;
+				recover-combat|recover-choice) printf 'smmDaily: cannot auto-unfence during an active fight or choice; resolve the encounter first\n' ;;
+				recover-missing) printf 'smmDaily: auto-unfence left fenced items unreconciled (2328:7)\n'; moves=1 ;;
+				effective-unknown) printf 'smmDaily: smm.daily.fenceItems names an unknown item: not a real kol item name\n'; halt="" ;;
 			esac
-			printf 'FENCE_TEST_MOVES %d\nFENCE_TEST_HALT INVARIANT\n' "$moves"
+			printf 'FENCE_TEST_MOVES %d\nFENCE_TEST_HALT%s\n' "$moves" "$halt"
 			[ "$sc" = "garbo" ] && printf 'FENCE_TEST_RESTORED true fixture-original\n'
 			;;
 		'smmDailyHaltAbortTest')

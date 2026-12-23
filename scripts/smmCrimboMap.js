@@ -190,12 +190,9 @@ function updatesUrl(since) {
     return 'crimbo26.php?action=updates&since=' + since + '&mine=1';
 }
 
-function fetchMap(visitFn, options) {
-    var opts = options || {};
-    var maxPages = opts.maxPages > 0 ? opts.maxPages : DEFAULT_MAX_PAGES;
-    var expectedEpoch = opts.epoch ? String(opts.epoch) : '';
-    var saved = opts.savedState || null;
-    var savedValid = Boolean(
+// Whether fetchMap continues from this saved state; otherwise it fetches the whole map.
+function savedStateUsable(saved, expectedEpoch) {
+    return Boolean(
         isPlainObject(saved) &&
         isPlainObject(saved.words) &&
         Object.keys(saved.words).length > 0 &&
@@ -204,6 +201,14 @@ function fetchMap(visitFn, options) {
         saved.mine === true && // a state fetched without mine=1 lacks this character's used positions (#411)
         (!expectedEpoch || saved.epoch === expectedEpoch)
     );
+}
+
+function fetchMap(visitFn, options) {
+    var opts = options || {};
+    var maxPages = opts.maxPages > 0 ? opts.maxPages : DEFAULT_MAX_PAGES;
+    var expectedEpoch = opts.epoch ? String(opts.epoch) : '';
+    var saved = opts.savedState || null;
+    var savedValid = savedStateUsable(saved, expectedEpoch);
     var state = {
         mine: true,
         epoch: expectedEpoch || (savedValid && saved.epoch ? String(saved.epoch) : ''),
@@ -341,11 +346,23 @@ function main(argString) {
     var hasSameDayCache = arg === 'incremental'
         && k.getProperty('_smm.crimbo.mapEpoch') === epoch
         && k.getProperty('_smm.crimbo.mapStatus') === 'ok';
-    var result = fetchMap(function (url) { return k.visitUrl(url, false); }, {
+    var visit = function (url) { return k.visitUrl(url, false); };
+    var result = fetchMap(visit, {
         maxPages: DEFAULT_MAX_PAGES,
         epoch: epoch,
         savedState: savedState
     });
+    // #430: a saved state the feed no longer agrees with (a regressed or stuck
+    // sequence, a bad payload, the page cap) fails the same way on every later
+    // incremental call, so the labyrinth had no map for the rest of the day.
+    // Fetch the whole map once instead. If that fails for a passing reason the
+    // last good file stays in use below, and the next call tries again.
+    if (!result.ok && !result.transient && savedStateUsable(savedState, epoch)) {
+        var incrementalError = result.error;
+        k.print('smmCrimboMap: incremental refresh failed (' + incrementalError + '); fetching the whole map again', 'orange');
+        result = fetchMap(visit, { maxPages: DEFAULT_MAX_PAGES, epoch: epoch, savedState: null });
+        if (!result.ok) result.error += ' (full fetch after the incremental refresh failed: ' + incrementalError + ')';
+    }
     if (!result.ok) {
         k.setProperty('_smm.crimbo.mapLastError', result.error);
         if (hasSameDayCache && result.transient) {
@@ -396,6 +413,7 @@ if (typeof module !== 'undefined' && module.exports) {
         isLocked: isLocked,
         decodeRoom: decodeRoom,
         applyUpdates: applyUpdates,
+        savedStateUsable: savedStateUsable,
         fetchMap: fetchMap,
         formatTsv: formatTsv,
         main: main

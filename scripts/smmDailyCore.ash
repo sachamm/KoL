@@ -693,12 +693,16 @@ boolean smmDInEncounter() {
 }
 
 // Plan 1.5 (#391): never leave the account in a choice smmdaily knows how to
-// walk away from. 1328 is the Neverending Party's Basement Urges (#381), left by
-// the lowest option offered; 1646-1659 are the Crimbo 2026 labyrinth's points of
-// interest, left only by an anchored allowlist of verified exit labels (never an
-// unanchored "leave" that could match "Leave an offering", #409 P2). Any other
-// choice, and every fight, still stops the run for Sacha.
-boolean smmDSafeExitChoice(int choice) { return choice == 1328 || (choice >= 1646 && choice <= 1659); }
+// walk away from. 1324-1328 are the Neverending Party's noncombat and its four
+// rooms (#381, #455), left by the lowest option offered: in a room that is a
+// heal, stats or a buff, and 1324 opens a room that is left in turn, never by
+// its option 5, which starts a fight. 1646-1659 are the Crimbo 2026
+// labyrinth's points of interest, left only by an anchored allowlist of
+// verified exit labels (never an unanchored "leave" that could match "Leave an
+// offering", #409 P2). Any other choice, and every fight, still stops the run
+// for Sacha.
+boolean smmDPartyChoice(int choice) { return choice >= 1324 && choice <= 1328; }
+boolean smmDSafeExitChoice(int choice) { return smmDPartyChoice(choice) || (choice >= 1646 && choice <= 1659); }
 boolean smmDSafeExitLabel(string text) {
 	string clean = create_matcher("^\\s+|\\s+$", text).replace_all("");
 	return create_matcher("(?i)^(leave|leave it alone|leave them alone|leave the (vein|pile|gems|shrine|altar|room|area) alone|walk away|back away|back away slowly|go back|never ?mind|cancel)[.!]?$", clean).find();
@@ -708,7 +712,7 @@ int smmDSafeExitOption(int choice, string [int] options) {
 	int pick = -1;
 	foreach option, text in options {
 		if (option <= 0) continue;
-		boolean leaves = choice == 1328 || smmDSafeExitLabel(text);
+		boolean leaves = smmDPartyChoice(choice) ? !(choice == 1324 && option == 5) : smmDSafeExitLabel(text);
 		if (leaves && (pick < 0 || option < pick)) pick = option;
 	}
 	return pick;

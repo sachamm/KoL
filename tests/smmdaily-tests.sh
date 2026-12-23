@@ -147,6 +147,9 @@ mkdir -p "$STAGE_DIR/scripts" "$STAGE_DIR/data" "$STAGE_DIR/relay" \
 	|| { echo "Could not initialize work directory '$WORK_ROOT'."; exit 2; }
 SCHEDULED_TESTS_FILE="$WORK_ROOT/scheduled-tests.txt"
 : > "$SCHEDULED_TESTS_FILE"
+# Every "<test> <mode>" command a batch runs, for the mode check below (#460).
+SCHEDULED_MODES_FILE="$WORK_ROOT/scheduled-modes.txt"
+: > "$SCHEDULED_MODES_FILE"
 
 # Copies, not links: a JavaScript test that loads an ASH file through a link
 # fails with "Module not found" on Linux. Staging afresh into $STAGE_DIR avoids
@@ -236,6 +239,11 @@ batch_add() { # batch_add <worker> <case_id> <gCLI command>...
 		done
 		printf 'ash print("@@@SMM_END_%s_%s@@@");\n' "$RUN_ID" "$case_id"
 	} >> "$WORK_ROOT/batches/$worker.in"
+	for cmd in "$@"; do
+		case "$cmd" in
+			'try; '*Test' '*) printf '%s\n' "${cmd#try; }" >> "$SCHEDULED_MODES_FILE" ;;
+		esac
+	done
 }
 
 prepare_worker_dir() {
@@ -516,12 +524,13 @@ for entry in "${VERIFY_ENTRIES[@]}"; do
 done
 
 ASH_TESTS=(
+	smmMuseumPolicyTest smmDailyBuyGuardBridgeTest smmDailyGarboWiringTest
 	smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest
 	smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest
-	smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
+	smmIotmPeridotTest smmIotmRouteGuardsTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
 	smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest
 	smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest
-	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest
+	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmHalloTest
 	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
 	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest smmDailyBuyGuardTest
 	smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest
@@ -534,7 +543,7 @@ ASH_TESTS=(
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
-	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyOrderTest
+	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyOrderTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -567,10 +576,12 @@ for scenario in "${FORCES_SCENARIOS[@]}"; do
 	batch_add aborts "forces_$scenario" "try; smmDailyForcesFailureTest $scenario"
 done
 record_test smmDailyForcesFailureTest
-FENCE_SCENARIOS=(write garbo pending ambiguous corrupt conflict)
+FENCE_SCENARIOS=(write garbo pending ambiguous corrupt conflict recover-pending recover-combat recover-choice recover-missing effective-unknown)
 for scenario in "${FENCE_SCENARIOS[@]}"; do
 	batch_add aborts "fence_$scenario" "try; smmDailyFenceFailureTest $scenario"
 done
+# The D1a fence checks do not abort: they print a PASS verdict like any other test.
+batch_add aborts fence_d1a 'try; smmDailyFenceFailureTest d1a'
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
 batch_add aborts choice_cleanup 'try; smmDailyChoiceCleanupAbortTest'; record_test smmDailyChoiceCleanupAbortTest
@@ -587,6 +598,9 @@ batch_add readonly decisions_ro 'try; smmDailyDecisionsReadOnlyTest'; record_tes
 batch_add misc diet_verify 'try; verify diet.ash'
 batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
 batch_add misc crimbo_replay 'try; smmCrimboReplayTest'; record_test smmCrimboReplayTest
+# The recompile alias (settings/GLOBAL_aliases.txt, #447), defined and run as the gCLI would.
+RECOMPILE_ALIAS="$(awk -F'\t' '$1=="recompile"{print $2}' "$REPO/settings/GLOBAL_aliases.txt" | tr -d '\r')"
+batch_add misc alias_recompile 'set commandLineNamespace = SMM_SENTINEL' "alias recompile => $RECOMPILE_ALIAS" 'try; recompile' 'ash print("SMM_NAMESPACE [" + get_property("commandLineNamespace") + "]")'
 
 # Launch verify first plus at most (MAX_JOBS - 1) sibling workers so compile
 # verification fails fast: under SMM_TEST_JOBS=1 no other worker launches before
@@ -653,6 +667,18 @@ if case_done plain_adv && grep -q "^PASS known item hook" "$plain_cf"; then pass
 else fail "item hook lost its fight context"; show_case_tail plain_adv misc 12; fi
 if case_done plain_adv && grep -q "^PASS native adventure hook" "$plain_cf"; then pass "plain native adventures prepare outside smmdaily"
 else fail "native adventure hook skipped preparation"; show_case_tail plain_adv misc 12; fi
+
+# "set" takes the rest of its line as the value, so an alias that chains
+# "using" after it stores that text as the namespace instead of loading a script.
+alias_ns="$(sed -n 's/^.*SMM_NAMESPACE \[\(.*\)\].*$/\1/p' "$WORK_ROOT/cases/alias_recompile.txt" 2>/dev/null | tail -1)"
+alias_ok=1
+{ case_done alias_recompile && [ -n "$RECOMPILE_ALIAS" ] && [ -n "$alias_ns" ]; } || alias_ok=0
+IFS=',' read -ra alias_parts <<<"$alias_ns"
+for part in "${alias_parts[@]+"${alias_parts[@]}"}"; do
+	{ [ -n "$part" ] && [ -f "$REPO/scripts/$part" ]; } || alias_ok=0
+done
+if [ "$alias_ok" -eq 1 ]; then pass "the recompile alias reloads a namespace of scripts that exist ($alias_ns)"
+else fail "the recompile alias left the namespace '$alias_ns'"; show_case_tail alias_recompile misc 12; fi
 
 # A setup or post-combat call to a legacy top-up bypasses encounter-specific HP.
 if grep -nE '\b(healIfRequired|healAndRemoveDebuffs|healToMax)(WithMPRestore)?\(' "$REPO"/scripts/*.ash; then
@@ -751,6 +777,29 @@ unrun="$(comm -23 <(printf '%s\n' "${candidate_tests[@]+"${candidate_tests[@]}"}
 if [ -z "$unrun" ]; then pass "every test file in tests/ash runs here or is listed as optional"
 else fail "test files that never run: $unrun"; fi
 
+# A test whose main takes a mode runs only the modes scheduled above, so a file
+# that runs can still hold modes that never do (#460). Every mode a file
+# compares its argument with must be scheduled, or listed here with its reason.
+optional_modes="|smmDailyGarboAbortTest native|smmDailyRolloverTest goodnight|" # needs a login / the start scenario runs the same checks
+unrun_modes=""
+mode_files=0
+for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
+	[ -f "$f" ] || continue
+	grep -qE '^(void main\((string|int) [A-Za-z_]+\)|exports\.main = function \([A-Za-z_]+\))' "$f" || continue
+	mode_files=$((mode_files + 1))
+	base="${f##*/}"
+	name="${base%.*}"
+	while IFS= read -r m; do
+		[ -n "$m" ] || continue
+		grep -qxF "$name $m" "$SCHEDULED_MODES_FILE" && continue
+		case "$optional_modes" in *"|$name $m|"*) continue ;; esac
+		unrun_modes="$unrun_modes $name:$m"
+	done < <(grep -oE '\b(mode|arg|scenario)[[:space:]]*===?[[:space:]]*"[^"]+"' "$f" | sed -E 's/^[^"]*"([^"]+)"$/\1/' | sort -u)
+done
+if [ "$mode_files" -eq 0 ]; then fail "the mode check found no test that takes a mode; it no longer recognises their main"
+elif [ -z "$unrun_modes" ]; then pass "every mode of the $mode_files tests that take one runs here or is listed as optional"
+else fail "test modes that never run:$unrun_modes"; fi
+
 # The expected abort proves intent must reach disk before a task can act.
 finish_worker aborts
 finish_worker cmdfile
@@ -812,19 +861,39 @@ done
 for scenario in "${FENCE_SCENARIOS[@]}"; do
 	cid="fence_$scenario"
 	cf="$WORK_ROOT/cases/$cid.txt"
+	halt="FENCE_TEST_HALT INVARIANT"
 	case "$scenario" in
 		write|garbo) expected="could not write the fence record"; moves=0 ;;
 		pending) expected="pending fence transfer"; moves=0 ;;
 		ambiguous) expected="ambiguous pending fence transfer"; moves=1 ;;
 		corrupt) expected="unreadable fence records"; moves=0 ;;
 		conflict) expected="conflicting fence records"; moves=0 ;;
+		# The startup auto-unfence refuses a pending transfer, an open fight or
+		# choice, and a closet short of the recorded copies (after one return move).
+		recover-pending) expected="pending fence transfer; inspect smmdaily fence-status"; moves=0 ;;
+		recover-combat|recover-choice) expected="cannot auto-unfence during an active fight or choice"; moves=0 ;;
+		recover-missing) expected="auto-unfence left fenced items unreconciled"; moves=1 ;;
+		# An unknown name in smm.daily.fenceItems aborts before any move. That
+		# abort is a plain one, so no halt kind is asked of it.
+		effective-unknown) expected="smm.daily.fenceItems names an unknown item: not a real kol item name"; moves=0; halt="FENCE_TEST_HALT" ;;
 	esac
-	if case_done "$cid" && grep -q "$expected" "$cf" && grep -q "FENCE_TEST_MOVES $moves" "$cf" && grep -q "FENCE_TEST_HALT INVARIANT" "$cf" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' "$cf"; then
+	if case_done "$cid" && grep -qF "$expected" "$cf" && grep -q "FENCE_TEST_MOVES $moves" "$cf" && grep -q "$halt" "$cf" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' "$cf"; then
 		if [ "$scenario" != garbo ] || grep -q 'FENCE_TEST_RESTORED true fixture-original' "$cf"; then
 			pass "fence $scenario fails closed with correct cleanup"
 		else fail "garbo settings not restored on fence abort"; fi
 	else fail "fence $scenario did not stop safely"; show_case_tail "$cid" aborts 12; fi
 done
+
+# The D1a hardening checks: the effective item list, the saved garbo
+# preferences, the startup auto-unfence and the exposure warning (#315, #460).
+cf="$WORK_ROOT/cases/fence_d1a.txt"
+if case_done fence_d1a && extract_pass_verdict "$cf" "smmDailyFenceFailureTest d1a"; then
+	pass "$PASS_VERDICT"
+else
+	fail "smmDailyFenceFailureTest d1a"
+	[ -f "$cf" ] && grep "FAIL\|Expected\|undefined\|aborted" "$cf" | head -40
+	show_case_tail fence_d1a aborts 12
+fi
 
 # An operator halt on a task that aborts outright is recorded as HALT, so the
 # runner's bounded resume leaves the account stopped (#269).

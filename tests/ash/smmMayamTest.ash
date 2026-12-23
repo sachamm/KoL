@@ -23,6 +23,12 @@ void main() {
  check(smmMayamPick(rows,"changed","",true,$familiar[Robortender],1100,7)=="" && smmMayamPick(rows,"fixture","",true,$familiar[Mini Kiwi],1100,7)=="","changed context or XP destination cannot reuse the comparison");
  remove rows["baseline"];
  check(smmMayamPick(rows,"fixture","",true,$familiar[Robortender],1100,7)=="","missing baseline evidence preserves the established policy");
+ check(smmMayamMpConfirmed(plan,100,1100) && smmMayamMpConfirmed(plan,100,100) && !smmMayamMpConfirmed(plan,100,99),"the documented plan's vessel may restore MP, and never explains a loss");
+ check(smmMayamMpConfirmed("vessel yam cheese explosion",100,600) && smmMayamMpConfirmed("fur meat wall yam",100,100),"the vessel is found on the first ring of any combination");
+ check(!smmMayamMpConfirmed("fur meat wall yam",100,600) && !smmMayamMpConfirmed("yam lightning yam clock;fur meat wall yam",100,99),"without the vessel MP must be unchanged");
+ check(smmMayamXpConfirmed(0,100,100) && smmMayamXpConfirmed(0,150,100) && !smmMayamXpConfirmed(0,99,100),"fur must show its familiar experience below the cap");
+ check(smmMayamXpConfirmed(400,400,100) && smmMayamXpConfirmed(350,400,100) && !smmMayamXpConfirmed(350,399,100),"a familiar at or near the 400-experience cap cannot show the whole gain");
+ check(smmMayamXpConfirmed(250,250,0) && !smmMayamXpConfirmed(250,249,0),"a plan without fur expects no experience change");
  check(!smmMayamOptimize(true),"logged-out Mayam planning cannot open the calendar or spend symbols");
  if (failures==0) print("PASS smmMayamTest: "+checks+" checks"); else print("FAILED smmMayamTest: "+failures+" of "+checks);
 }
