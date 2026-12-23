@@ -81,10 +81,16 @@ float smmMuseumRankValue() {
     return smmMuseumRankValue(get_property("smm.IR.museumRankValue"), get_property("smm.museum.placePrice"), kTurnValue);
 }
 
+// Operating copies kept out of the Display Case: an explicit
+// smm.IR.keepItem.<id> replaces the default keep (saveAmount), and a run
+// reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14).
+int smmMuseumKeepFrom(string explicit, int runReserve, int defaultKeep) {
+    return max(max(0,runReserve),explicit!="" ? explicit.to_int() : defaultKeep);
+}
+
 int smmMuseumKeep(item it) {
     string explicit=get_property("smm.IR.keepItem."+it.to_int());
-    // A run reserve (data/smm-run-reserve.txt) is never displayed (Sacha, 2026-12-14).
-    if (explicit!="") return max(smmRunReserve(it),explicit.to_int());
+    if (explicit!="") return smmMuseumKeepFrom(explicit,smmRunReserve(it),0);
     if (!(smmMuseumKeeps contains it)) smmMuseumKeeps[it]=max(smmRunReserve(it),saveAmount(it));
     return smmMuseumKeeps[it];
 }
