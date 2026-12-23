@@ -16,6 +16,14 @@ SmmDCLMapRow row(string pos, float distance, string poiKey, string title) {
 	return new SmmDCLMapRow(1, 0, 0, distance, "hot", "abc", "The Abc", poiKey, title, false, false, false);
 }
 
+// A point-of-interest row with the fields smmDCLNewTurn, smmDCLMine and the pile visit set.
+SmmDCLTurn poi(string kind, string pos, string elem, string items, float distance, string poiType, int elemRes, float ev, int need, float yieldHalf, string outcome) {
+	SmmDCLTurn t;
+	t.kind = kind; t.pos = pos; t.element = elem; t.items = items; t.familiar = "none"; t.hpBefore = 1000; t.hpAfter = 1000;
+	t.distance = distance; t.poiType = poiType; t.elemRes = elemRes; t.expectedEV = ev; t.need = need; t.yieldHalf = yieldHalf; t.outcome = outcome;
+	return t;
+}
+
 void main() {
 	smmDTestMode = true;
 	clear(smmDTestProps);
@@ -68,6 +76,32 @@ void main() {
 	rows["10,0"] = row("10,0", 10.0, "", "");
 	check(smmDCLMarkUsed(rows, used) == 2 && rows["800,0"].spent && rows["20,0"].spent && !rows["10,0"].spent && !rows["100,0"].spent, "used points of interest are marked spent; a plain room is not");
 	check(smmDCLMarkUsed(rows, used) == 0 && count(smmDCLPilesFrom(rows, true, gemValues)) == 2, "marked once, and gone from the piles");
+
+	// #431: tests/fixtures/crimbo-replay/smm-replay-writer-turns.txt is the turns file as the
+	// labyrinth writes it today (the row shapes of smmDCLMine, the pile visit and its retry key,
+	// and smmDCLDeadTransition). tools/crimbo-replay.cjs is tested on it, so it has to stay
+	// exactly what map_to_file makes of these SmmDCLTurn rows.
+	string we = "20261222:1:1|";
+	SmmDCLTurn [string] writer;
+	writer[we + "100|70,80"] = poi("skip", "70,80", "cold", "", 106.3, "pile", 52, 9500.0, 0, 9.5, "unknown");
+	writer[we + "101|55,-30"] = poi("pile", "55,-30", "stench", "Hell emerald:60", 62.65, "pile", 40, 30000.0, 30, 30.0, "collected");
+	string retryBase = we + "102|50,60";
+	writer[smmDCLFreeKeyFrom(writer, retryBase)] = poi("skip", "50,60", "hot", "", 78.1, "pile", 48, 138720.0, 51, 51.0, "resistance_short");
+	writer[smmDCLFreeKeyFrom(writer, retryBase)] = poi("pile", "50,60", "hot", "Hell ruby:102", 78.1, "pile", 51, 138720.0, 51, 51.0, "collected");
+	writer[we + "103|30,40"] = poi("skip", "30,40", "physical", "", 50.0, "vein", 0, 6280.0, 0, kSmmDCSVeinGems / 2.0, "unknown");
+	writer[we + "104|31,41"] = poi("vein", "31,41", "physical", "Hell diamond:4", 51.4, "vein", 0, 6280.0, 0, kSmmDCSVeinGems / 2.0, "collected");
+	SmmDCLTurn deadRow;
+	deadRow.kind = "dead"; deadRow.pos = "70,80"; deadRow.element = "cold"; deadRow.elemRes = 52; deadRow.outcome = "dead"; deadRow.items = "3 days unknown at 51+ resistance";
+	writer[we + "104|70,80|dead"] = deadRow;
+	// 350 = half the 700-gem Giant Vein prior when the fixture was written; a literal so a later prior change (#471) keeps this a format check
+	writer[we + "105|-400,300"] = poi("pile", "-400,300", "physical", "Hell diamond:700", 500.0, "giant", 0, 1099000.0, 0, 350.0, "collected");
+	writer[we + "106|600,-320"] = poi("pile", "600,-320", "sleaze", "Hell amethyst:86", 680.0, "pile", 45, 43000.0, 43, 43.0, "collected");
+	check((writer contains (retryBase + "|2")) && smmDCLFreeKeyFrom(writer, retryBase) == retryBase + "|3", "a second visit keyed in one turn gets |2, the next |3");
+	check(map_to_file(writer, "smm-replay-writer-check.txt"), "the writer rows can be written");
+	string writerMade = file_to_buffer("smm-replay-writer-check.txt").to_string().replace_string("\r", "");
+	string writerKept = file_to_buffer("smm-replay-writer-turns.txt").to_string().replace_string("\r", "");
+	check(writerKept != "" && writerMade == writerKept, "smm-replay-writer-turns.txt is what map_to_file makes of today's row shapes (regenerate it from data/smm-replay-writer-check.txt)");
+	if (writerMade != writerKept) foreach i, wl in split_string(writerMade, "\n") print("WRITER " + wl.replace_string("\t", "<TAB>"));
 
 	clear(smmDCPList);
 	smmDCPLoaded = false;

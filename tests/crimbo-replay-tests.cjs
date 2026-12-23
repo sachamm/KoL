@@ -217,7 +217,7 @@ test('the CLI reads named telemetry columns and refuses missing prices', () => w
     assert.equal(r.main(['join', '--turns', tf, '--fields', 'outcome,need']), 0);
     assert.equal(r.main(['optimum', '--turns', tf, '--fields', 'outcome,need', '--prices', pf, '--floor', '0']), 0);
     fs.writeFileSync(pf, 'cold\t1\n');
-    assert.equal(r.main(['optimum', '--turns', tf, '--fields', 'outcome,need', '--prices', pf]), 2);
+    assert.equal(r.main(['optimum', '--turns', tf, '--fields', 'outcome,need', '--prices', pf, '--floor', '0']), 2);
     const out = lines.join('');
     assert.match(out, /collected:1,resistance_short:1/, 'the join counts the named outcome column');
     assert.match(out, /^20261222\t1\t50000\t\d+\t/m);
@@ -340,7 +340,7 @@ test('pre-review 2: chrono rows, exact 90%, --museum, dup keys, CLI file errors'
         assert.deepEqual([
             r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '8000']),
             r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '8000', '--museum', '4000', '--day', '20261222']),
-            r.main(['optimum', '--turns', tf, '--prices', path.join(tmp, 'none.txt')]),
+            r.main(['optimum', '--turns', tf, '--prices', path.join(tmp, 'none.txt'), '--floor', '8000']),
             r.main(['join', '--turns', tf, '--map', path.join(tmp, 'none.txt')]),
             r.main(['join', '--turns', tf, '--fields']),
         ], [0, 0, 2, 2, 2]);
@@ -619,7 +619,7 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
         fs.writeFileSync(tf, '20261220:1:1|1|1,-1\tvein\t1,-1\t\t\t\tHell ruby:4\n');
         const pf = path.join(tmp, 'p.txt');
         fs.writeFileSync(pf, 'hot\t1000\ncold\t\t20261220\n');
-        assert.equal(r.main(['optimum', '--turns', tf, '--prices', pf]), 2);
+        assert.equal(r.main(['optimum', '--turns', tf, '--prices', pf, '--floor', '0']), 2);
         fs.writeFileSync(pf, 'hot\t1000\n');
         assert.equal(r.main(['optimum', '--turns', tf, '--prices', pf, '--json', '-floor=5175']), 2);
         assert.match(lines.join(''), /ERR invalid price for cold/);
@@ -634,7 +634,9 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     ];
     assert.equal(r.confirmedDead(blankLast, [{ day: 'b', element: 'hot', have: 60, revisits: [{ pos: '2,2', collected: true }] }]).size, 0);
     assert.equal(r.confirmedDead(blankLast.map(x => ({ ...x, element: '' }))).size, 0);
-    assert.throws(() => r.confirmedDead([row('a', 'skip', '1,1', 'hot', '', { outcome: 'unknown', poiType: 'vein', have: 55 })]), /conflicting POI metadata/);
+    // a vein with nothing to mine (skip, poiType vein, outcome unknown: what smmDCLMine writes) is no pile visit (#431)
+    assert.equal(r.confirmedDead(['a', 'b', 'c'].map(d => row(d, 'skip', '1,1', 'hot', '', { outcome: 'unknown', poiType: 'vein', have: 55 }))).size, 0);
+    assert.throws(() => r.confirmedDead([row('a', 'skip', '1,1', 'hot', '', { outcome: 'resistance_short', poiType: 'vein', have: 55 })]), /conflicting POI metadata/);
 
     // Paid fight makes optimum unjudged while freekill does not; map-vs-visit element conflict stays unresolved
     const p6k = row('d', 'pile', '1,-1', 'hot', 'Hell ruby:6');
@@ -652,4 +654,133 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
     assert.equal(oDist.pass, false);
     const jf = r.joinDays([p6k, row('d', 'fight', '2,-2', 'hot', ''), row('d', 'freekill', '3,-3', 'hot', '')], null)[0];
     assert.deepEqual([jf.turns, jf.fights], [2, 1]);
+});
+
+// ---------------------------------------------------------------------------
+// #431 and #433: the rows the labyrinth writes since 22 Dec 2026.
+// smm-replay-writer-turns.txt is map_to_file output of SmmDCLTurn rows in the
+// writers' shapes; tests/ash/smmDailyCrimboPilesTest.ash rebuilds it from the
+// record and compares, so the columns here are the run's real columns.
+
+const WRITER_FIELDS = ['need', 'yieldHalf', 'outcome'];
+const writerText = read('smm-replay-writer-turns.txt');
+const writerFile = path.join(DIR, 'smm-replay-writer-turns.txt');
+
+test('#431: a failed vein, a second visit in one turn and a dead marker replay', () => withCli((tmp, lines) => {
+    for (const line of writerText.split(/\r?\n/).filter(Boolean)) assert.equal(line.split('\t').length, 21, 'the key and the 20 SmmDCLTurn fields');
+    const rows = r.parseTurns(writerText, WRITER_FIELDS);
+    const byKey = new Map(rows.map(x => [x.key, x]));
+    const retry = byKey.get('20261222:1:1|102|50,60|2');
+    assert.deepEqual([retry.kind, retry.pos, retry.visit, retry.outcome], ['pile', '50,60', 2, 'collected']);
+    assert.equal(byKey.get('20261222:1:1|102|50,60').visit, 1);
+    const dead = byKey.get('20261222:1:1|104|70,80|dead');
+    assert.deepEqual([dead.kind, dead.pos, dead.outcome, dead.itemMap, dead.items], ['dead', '70,80', 'dead', {}, '3 days unknown at 51+ resistance']);
+    const noVein = byKey.get('20261222:1:1|103|30,40');
+    assert.deepEqual([noVein.kind, noVein.poiType, noVein.outcome, r.rowClass(noVein, null), r.poiConflict(noVein, null)], ['skip', 'vein', 'unknown', 'veinskip', false]);
+
+    const [d] = r.joinDays(rows, null);
+    assert.deepEqual([d.day, d.turns, d.piles, d.skips, d.veinSkips, d.dead, d.pileVisits, d.giant.gems, d.veins.count, d.veins.gems],
+        ['20261222', 5, 3, 2, 1, 1, 6, 700, 1, 4]);
+    assert.deepEqual(d.outcomes, { unknown: 1, collected: 4, resistance_short: 1 });
+
+    assert.equal(r.main(['join', '--turns', writerFile, '--fields', WRITER_FIELDS.join(',')]), 0);
+    const pf = path.join(tmp, 'p.txt');
+    fs.writeFileSync(pf, 'physical\t1570\nhot\t1360\ncold\t500\nstench\t500\nspooky\t500\nsleaze\t500\n');
+    assert.equal(r.main(['optimum', '--turns', writerFile, '--fields', WRITER_FIELDS.join(','), '--prices', pf, '--floor', '5175']), 0);
+    // without --fields the telemetry columns are refused, never guessed
+    assert.equal(r.main(['join', '--turns', writerFile]), 2);
+    const out = lines.join('');
+    assert.match(out, /^20261222\t5\t3\t248\t248\t1\tyes\t2\t700\t1\t4\t4\tcollected:4,resistance_short:1,unknown:1\t1$/m);
+    assert.match(out, /ERR appended telemetry present without --fields naming outcome/);
+}));
+
+test('#431: key suffixes and vein skips fail closed', () => {
+    const line = (key, kind, pos, poiType, outcome, items = '') =>
+        [key, kind, pos, '', 'hot', '', items, '0', 'none', '0', '1', '1', '1.0', poiType, '55', '', '0.0', '0.0', '0', '1.0', outcome].join('\t') + '\n';
+    const parse = text => r.parseTurns(text, WRITER_FIELDS);
+    // a suffix belongs to its row kind, starts at 2, and never hides a different position
+    assert.throws(() => parse(line('20261222:1:1|5|1,1|dead', 'skip', '1,1', 'pile', 'unknown')), /key suffix "\|dead" on a skip row/);
+    assert.throws(() => parse(line('20261222:1:1|5|1,1|2', 'dead', '1,1', '', 'dead')), /key suffix "\|2" on a dead row/);
+    assert.throws(() => parse(line('20261222:1:1|5|1,1|1', 'skip', '1,1', 'pile', 'unknown')), /conflicting pos "1,1" vs key "1,1\|1"/);
+    assert.throws(() => parse(line('20261222:1:1|5|1,1|2', 'skip', '2,2', 'pile', 'unknown')), /conflicting pos "2,2" vs key "1,1"/);
+    assert.throws(() => parse(line('20261222:1:1|5|1,1', 'skip', '1,1', 'pile', 'dead')), /invalid outcome "dead"/);
+    assert.equal(parse(line('20261222:1:1|5|1,1', 'dead', '1,1', '', 'dead', 'negative potion test'))[0].pos, '1,1');
+    assert.throws(() => parse(line('20261222:1:1|5|1,1', 'dead', '1,1', '', 'collected')), /a dead marker carries outcome "collected"/);
+    assert.equal(parse(line('20261222:1:1|5|1,1', 'dead', '1,1', '', ''))[0].kind, 'dead');
+    // only the row's own poiType with no definite pile outcome makes a vein skip
+    const veinMap = r.parseMap('1,1\t1\t1\t1\t1.41\thot\tabc\tThe Abc\tvein\tA Gem Vein\n');
+    const pileMap = r.parseMap('1,1\t1\t1\t1\t1.41\thot\tabc\tThe Abc\ttrial\tA Pile of Hot Gems\n');
+    const skip = (poiType, outcome) => row('20261222', 'skip', '1,1', 'hot', '', { poiType, outcome });
+    assert.equal(r.joinDays([skip('vein', 'unknown')], veinMap)[0].veinSkips, 1);
+    assert.equal(r.joinDays([skip('vein', '')], null)[0].veinSkips, 1);
+    assert.throws(() => r.joinDays([skip('vein', 'unknown')], pileMap), /conflicting POI metadata/);
+    assert.throws(() => r.joinDays([skip('vein', 'resistance_short')], null), /conflicting POI metadata/);
+    assert.throws(() => r.joinDays([skip('', 'unknown')], veinMap), /conflicting POI metadata/);
+    // ten visits of one position in a turn: the file sorts |10 before |2, the replay does not
+    const many = parse(line('20261222:1:1|5|1,1|10', 'skip', '1,1', 'pile', 'resistance_short') + line('20261222:1:1|5|1,1|2', 'skip', '1,1', 'pile', 'confirmed_spent'));
+    assert.deepEqual(r.candidatesFor(many, { hot: 1000 }, null).cands.map(c => [c.pos, c.outcome]), [['1,1', 'resistance_short']]);
+    // a dead marker is not one of the three days of unknowns
+    const days = ['a', 'b'].map(d => row(d, 'skip', '1,1', 'hot', '', { outcome: 'unknown', poiType: 'pile', have: 55 }));
+    assert.equal(r.confirmedDead([...days, row('c', 'dead', '1,1', 'hot', '', { outcome: 'dead', have: 55 })]).size, 0);
+});
+
+test('#433: piles are judged by what the run modelled, not by distance alone', () => {
+    const rows = r.parseTurns(writerText, WRITER_FIELDS);
+    const listed = rows.find(x => x.pos === '55,-30');
+    // a listed pile 62.65 from the middle: the distance model says 7 gems, the list said 2 x 30
+    assert.equal(r.pileGems(listed.pos, r.distanceOf(listed.pos)), 7);
+    assert.deepEqual([r.gemsOf(listed), r.pileModelFor(listed, null)], [60, 60]);
+    const [d] = r.joinDays(rows, null);
+    assert.deepEqual([d.pileGems, d.pileModel, d.pileModelFromRow, d.pileWithin10], [248, 248, 3, true]);
+    // rows from before the telemetry columns keep the distance model the run had then
+    const old = row('20261220', 'pile', '880,0', 'hot', 'Hell ruby:101');
+    assert.deepEqual([r.pileModelFor(old, null), r.joinDays([old], null)[0].pileModelFromRow], [101, 0]);
+    assert.equal(r.pileModelFor({ ...old, yieldHalf: '' }, null), 101);
+    assert.equal(r.pileModelFor({ ...old, yieldHalf: '0.0' }, null), 101);
+    // veins: kSmmDCSVeinGems is 4, and a row's own yieldHalf wins
+    assert.equal(r.VEIN_GEMS_ASSUMED, 4);
+    assert.equal(d.veins.modelAssumed, 4);
+    assert.equal(r.joinDays([row('20261220', 'vein', '1,-1', 'hot', 'Hell ruby:4')], null)[0].veins.modelAssumed, 4);
+    assert.equal(r.joinDays([row('20261222', 'vein', '1,-1', 'hot', 'Hell ruby:4', { yieldHalf: '2.5' })], null)[0].veins.modelAssumed, 5);
+    // a pile left for want of resistance was worth exactly twice what its page asked for
+    const short = row('20261222', 'skip', '600,-1', 'hot', '', { outcome: 'resistance_short', poiType: 'pile', need: '51', yieldHalf: '34.5' });
+    assert.deepEqual([r.pileOfferFor(short, null), r.pileOfferFor({ ...short, need: '0' }, null), r.pileOfferFor({ ...short, need: '0', yieldHalf: '' }, null)], [102, 69, 69]);
+    assert.equal(r.candidatesFor([short], { hot: 1000 }, null).cands[0].gems, 102);
+});
+
+test('#433: the CLI refuses inputs that prove nothing', () => withCli((tmp, lines) => {
+    const fields = ['--fields', WRITER_FIELDS.join(',')];
+    const empty = path.join(tmp, 'empty.txt');
+    fs.writeFileSync(empty, '');
+    const json = path.join(tmp, 'map.json');
+    fs.writeFileSync(json, JSON.stringify({ rows: { 1: [1, 2, 3] } }));
+    const goodMap = path.join(tmp, 'map.txt');
+    fs.writeFileSync(goodMap, '55,-30\t1\t55\t-30\t62.65\tstench\tabc\tThe Abc\ttrial\tA Pile of Stench Gems\n');
+    const pf = path.join(tmp, 'p.txt');
+    fs.writeFileSync(pf, 'physical\t1570\nhot\t1360\ncold\t500\nstench\t500\nspooky\t500\nsleaze\t500\n');
+    assert.deepEqual([
+        r.main(['join', '--turns', writerFile, ...fields, '--map', empty]),
+        r.main(['join', '--turns', writerFile, ...fields, '--map', json]),
+        r.main(['join', '--turns', writerFile, ...fields, '--map', goodMap]),
+        r.main(['optimum', '--turns', writerFile, ...fields, '--prices', pf, '--map', empty, '--floor', '5175']),
+        r.main(['optimum', '--turns', writerFile, ...fields, '--prices', pf]),
+        r.main(['optimum', '--turns', writerFile, ...fields, '--prices', pf, '--floor', '0']),
+    ], [2, 2, 0, 2, 2, 0]);
+    const out = lines.join('');
+    assert.equal(out.split('has no map rows').length - 1, 3);
+    assert.match(out, /ERR optimum needs --floor/);
+}));
+
+test('#431 pre-review: same-turn visits sort transitively; confirmedDead checks rows before dropping vein skips', () => {
+    // pos 1,1 keyed |10 and |2 in one turn with another position between them
+    const t = (pos, visit) => row('20261222', 'skip', pos, 'hot', '', { turnsPlayed: 5, visit, outcome: 'resistance_short' });
+    const order = r.chrono([t('1,1', 10), t('2,2', 1), t('1,1', 2)]).map(x => x.pos + '|' + x.visit);
+    assert.ok(order.indexOf('1,1|2') < order.indexOf('1,1|10'), order.join(' '));
+    assert.deepEqual(r.chrono([t('1,1', 10), t('2,2', 1), t('1,1', 2)]).map(x => x.visit), [1, 2, 10]);
+    // a vein skip at a position the map calls a pile fails closed, as joinDays does
+    const veinSkipOnPile = row('20261220', 'skip', '498,377', '', '', { outcome: 'unknown', poiType: 'vein', have: 55 });
+    assert.throws(() => r.joinDays([veinSkipOnPile], map), /conflicting POI metadata/);
+    assert.throws(() => r.confirmedDead([veinSkipOnPile], [], [], map), /conflicting POI metadata/);
+    // --fields cannot name visit, which the key suffix fills
+    assert.throws(() => r.parseTurns('', ['visit']), /--fields cannot name visit/);
 });
