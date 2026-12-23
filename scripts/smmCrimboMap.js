@@ -169,7 +169,7 @@ function applyUpdates(state, updates) {
         for (var h = 0; h < updates.acchidden.length; h++) state.spent[String(updates.acchidden[h])] = true;
     }
     if (Array.isArray(updates.spent)) {
-        // #392 2.3: positions the feed newly reports spent (others' visits), for the capped mid-run refresh
+        // #392 2.3: positions the feed newly reports spent, for the capped mid-run refresh
         for (var s = 0; s < updates.spent.length; s++) {
             var spentKey = String(updates.spent[s]);
             if (!state.spent[spentKey]) state.newSpent = (state.newSpent || 0) + 1;
@@ -183,6 +183,13 @@ function applyUpdates(state, updates) {
     return true;
 }
 
+// mine=1 asks for this character's own used positions in `spent`. Since
+// 22 Dec 2026 the feed leaves them out without it, and every used pile looked
+// open (#411; loathers/crimbo a3d4fff made the same change).
+function updatesUrl(since) {
+    return 'crimbo26.php?action=updates&since=' + since + '&mine=1';
+}
+
 function fetchMap(visitFn, options) {
     var opts = options || {};
     var maxPages = opts.maxPages > 0 ? opts.maxPages : DEFAULT_MAX_PAGES;
@@ -194,9 +201,11 @@ function fetchMap(visitFn, options) {
         Object.keys(saved.words).length > 0 &&
         isPlainObject(saved.rows) &&
         parseStrictNonNegInt(saved.seq) >= 0 &&
+        saved.mine === true && // a state fetched without mine=1 lacks this character's used positions (#411)
         (!expectedEpoch || saved.epoch === expectedEpoch)
     );
     var state = {
+        mine: true,
         epoch: expectedEpoch || (savedValid && saved.epoch ? String(saved.epoch) : ''),
         words: (savedValid && saved.words) || opts.words || null,
         protos: savedValid && isPlainObject(saved.protos) ? JSON.parse(JSON.stringify(saved.protos)) : (isPlainObject(opts.protos) ? JSON.parse(JSON.stringify(opts.protos)) : {}),
@@ -240,7 +249,7 @@ function fetchMap(visitFn, options) {
         pages += 1;
         var raw = '';
         try {
-            raw = String(visitFn('crimbo26.php?action=updates&since=' + since) || '');
+            raw = String(visitFn(updatesUrl(since)) || '');
         } catch (e) {
             return { ok: false, transient: true, error: 'updates request failed at since=' + since + ': ' + e.message, seq: state.seq, rooms: [], state: null };
         }
@@ -374,7 +383,7 @@ function main(argString) {
     k.setProperty('_smm.crimbo.mapStatus', 'ok');
     k.setProperty('_smm.crimbo.mapLastError', '');
     k.setProperty('_smm.crimbo.mapNewSpent', String(newSpent));
-    k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms (seq ' + result.seq + ', rev ' + (prevRev + 1) + ', ' + result.pages + ' page(s))', 'blue');
+    k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms, ' + Object.keys(result.state.spent).length + ' used positions (seq ' + result.seq + ', rev ' + (prevRev + 1) + ', ' + result.pages + ' page(s))', 'blue');
 }
 
 if (typeof module !== 'undefined' && module.exports) {
