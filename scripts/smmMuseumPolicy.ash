@@ -91,7 +91,7 @@ int smmMuseumKeepFrom(string explicit, int runReserve, int defaultKeep) {
 int smmMuseumKeep(item it) {
     string explicit=get_property("smm.IR.keepItem."+it.to_int());
     if (explicit!="") return smmMuseumKeepFrom(explicit,smmRunReserve(it),0);
-    if (!(smmMuseumKeeps contains it)) smmMuseumKeeps[it]=max(smmRunReserve(it),saveAmount(it));
+    if (!(smmMuseumKeeps contains it)) smmMuseumKeeps[it]=smmMuseumKeepFrom("",smmRunReserve(it),saveAmount(it));
     return smmMuseumKeeps[it];
 }
 

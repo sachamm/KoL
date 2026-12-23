@@ -90,7 +90,11 @@ void main() {
  check(smmSpendSaleKeep($item[hacked gibson])>=100 && smmSpendSaleKeep($item[seal tooth])==smmMuseumKeep($item[seal tooth]), "a buy-map item keeps its buy-map quantity out of the surplus listing; other items keep their operating keep");
  check(smmPortfolioSurplus(100,1,0,300,99,300,true)==99 && smmPortfolioSurplus(100,smmSpendSaleKeepFrom(1,100),0,300,99,300,true)==0,
   "at first place the 100 copies Pass 1 keeps are not listed (the operating keep alone listed 99)");
- check(smmPortfolioSurplus(140,smmSpendSaleKeepFrom(1,100),0,300,139,300,true)==40, "copies above the buy-map quantity are still surplus");
+ check(smmPortfolioSurplus(140,smmSpendSaleKeepFrom(1,100),0,300,smmSpendSaleStockFrom(139,1,100),300,true)==40, "copies above the buy-map quantity are still surplus");
+ check(smmSpendSaleStockFrom(139,1,100)==40 && smmSpendSaleStockFrom(139,26,10)==139 && smmSpendSaleStockFrom(50,1,100)==0, "buy-map copies above the operating keep leave the Museum stock");
+ check(smmPortfolioSurplus(140,100,0,250,smmSpendSaleStockFrom(139,1,100),300,true)==0,
+  "short of first place, copies held for the buy map do not also count toward the Display Case (owned 390 < first 300 + keep 100)");
+ check(smmPortfolioSurplus(160,100,0,250,smmSpendSaleStockFrom(159,1,100),300,true)==10, "only copies beyond both first place and the buy-map keep are listed");
  // Mall price-summary pre-check (whole-gap partial-fill guard, KoLmafia r29462 `searchmall` format)
  string mallOut = "Searching for \"seal tooth\"...\n"
   + "Search results:\n"

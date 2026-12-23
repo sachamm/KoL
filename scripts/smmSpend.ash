@@ -563,6 +563,21 @@ int smmSpendBuyMapWanted(int keep, int onHand, int inShop) {
 int smmSpendSaleKeepFrom(int museumKeep, int buyMapKeep) { return max(max(0, museumKeep), max(0, buyMapKeep)); }
 int smmSpendSaleKeep(item it) { return smmSpendSaleKeepFrom(smmMuseumKeep(it), smmSpendBuyMapKeep(it)); }
 
+// Museum stock left once the sale keep is set aside: the copies the buy map
+// keeps above the operating keep cannot also count toward the Display Case
+// target, or they would be counted twice and the surplus listed early.
+int smmSpendSaleStockFrom(int museumStock, int museumKeep, int saleKeep) {
+	return max(0, museumStock - max(0, saleKeep - max(0, museumKeep)));
+}
+
+// Copies the portfolio may list: beyond first place, the sale keep and holds.
+int smmSpendSurplus(item it, int first, boolean known) {
+	int museumKeep = smmMuseumKeep(it);
+	int saleKeep = smmSpendSaleKeepFrom(museumKeep, smmSpendBuyMapKeep(it));
+	return smmPortfolioSurplus(item_amount(it), saleKeep, smmMuseumHeld(it), display_amount(it),
+		smmSpendSaleStockFrom(smmMuseumStock(it), museumKeep, saleKeep), first, known);
+}
+
 // Pass 1: positive return. The buy map lists items with what one copy is worth
 // to us and how many to keep on hand. A copy priced under that worth returns
 // more than it costs. Best return per Meat first.
@@ -1154,7 +1169,7 @@ void smmSpendPortfolio() {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
-  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmPortfolioSurplus(item_amount(it),smmSpendSaleKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
   int missing=smmMuseumMissing(it,goal);
   if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
   ids[count(ids)]=it.to_int();
@@ -1184,7 +1199,7 @@ void smmSpendPortfolio() {
   SmmMuseumGoal goal=smmMuseumGoal(it);
   SmmPortfolioOffer offer;
   offer.it=it;
-  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmPortfolioSurplus(item_amount(it),smmSpendSaleKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
   if (surplus>0) {
    offer.sell=true; offer.quantity=surplus;
    offer.limit=max(autosell_price(it)+1,min(price,floor(average)));
@@ -1216,7 +1231,7 @@ void smmSpendPortfolio() {
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
-   int quantity=smmSpendCrimboSellBlocked(it) ? 0 : min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmSpendSaleKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
+   int quantity=smmSpendCrimboSellBlocked(it) ? 0 : min(choice.quantity,smmSpendSurplus(it,goal.first,goal.known));
    if (quantity<=0) continue;
    boolean listed=false;
    int ask=smmMarketAsk(choice.limit,mall_price(it)); // never more than 10% under the market (#364)
