@@ -892,11 +892,11 @@ void smmSpendDeposit(item it) {
 // Museum gaps that are not on sale (smmSpendPortfolio, smm.spend.rankPass).
 // What the collection budget still allows after the first two passes goes to
 // whole gaps: to the top ten for every item before any toward first place,
-// the cheapest verified quote first within the bounded lookup pool. Historical
+// the smallest quoted ceiling cost first within the bounded lookup pool. Historical
 // prices only seed discovery order, never purchase order or affordability.
 // Each copy is paid at most smmPriceCap(average), the average sale price plus
 // 10% (the general cap since 2026-11-30); a sale gap is paid at most the
-// average less smm.spend.minDiscount. Only gaps whose full ceiling cost fits
+// lower of the quote and the average less smm.spend.minDiscount. Only gaps whose full ceiling cost fits
 // are attempted; limited listings can still cause partial fills, which do not
 // establish a place.
 // On 2026-11-24 nine such gaps (about 2.5M Meat for nine #1 places) were
