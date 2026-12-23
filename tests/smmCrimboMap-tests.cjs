@@ -50,6 +50,26 @@ test('decodeCoord decodes origin and signed coordinates with Euclidean distance'
     assert.equal(map.decodeCoord([]), null);
 });
 
+test('updates ask for this character\'s own used positions, and a state saved without them is refetched (#411)', () => {
+    const idx = gridIndex(3, 4);
+    const page = 'var LIVE = {"towers":{},"protos":{"7":{"k":"trial"}}};\nvar WORDS = ' + JSON.stringify(SAMPLE_WORDS) + ';';
+    const urls = [];
+    const visit = (url) => {
+        urls.push(url);
+        if (url === 'crimbo26.php') return page;
+        return JSON.stringify({
+            seq: 9, more: false,
+            rooms: [[idx, 2, roomCode(0, 0, 0), 7, 'A Pile of Hot Gems', 0, '']],
+            spent: url.endsWith('&mine=1') ? [idx] : []
+        });
+    };
+    const old = { epoch: 'e', words: SAMPLE_WORDS, protos: {}, towers: {}, rows: {}, spent: {}, towersUsed: {}, seq: 1000 };
+    const res = map.fetchMap(visit, { epoch: 'e', savedState: old });
+    assert.deepEqual(urls, ['crimbo26.php', 'crimbo26.php?action=updates&since=0&mine=1']);
+    assert.equal(res.rooms[0].spent, true);
+    assert.equal(res.state.mine, true);
+});
+
 test('isLocked resolves multi-hop open/closed tower chains and fails closed on cycles', () => {
     const towers = {
         '10': [0, 1],
@@ -85,7 +105,7 @@ test('fetchMap parses LIVE/WORDS, paginates updates, decodes all elements/POIs, 
 
     const pages = {
         'crimbo26.php': html,
-        'crimbo26.php?action=updates&since=0': JSON.stringify({
+        'crimbo26.php?action=updates&since=0&mine=1': JSON.stringify({
             seq: 5,
             more: true,
             rooms: [
@@ -94,7 +114,7 @@ test('fetchMap parses LIVE/WORDS, paginates updates, decodes all elements/POIs, 
             ],
             spent: [idxVein]
         }),
-        'crimbo26.php?action=updates&since=5': JSON.stringify({
+        'crimbo26.php?action=updates&since=5&mine=1': JSON.stringify({
             seq: 12,
             more: false,
             rooms: [
@@ -176,7 +196,7 @@ test('fetchMap fails closed on pagination cap, non-advancing seq, empty payload,
         return JSON.stringify({ seq: 120, more: false, rooms: [[idx2, 1, roomCode(1, 1, 1), 0, '', 0, '']] });
     }, { epoch: '20261218:10:1234', savedState: first.state });
     assert.equal(second.ok, true);
-    assert.deepEqual(seenUrls, ['crimbo26.php?action=updates&since=50']);
+    assert.deepEqual(seenUrls, ['crimbo26.php?action=updates&since=50&mine=1']);
     assert.equal(second.rooms.length, 2);
 
     // epoch change forces a full crimbo26.php refresh instead of reusing stale savedState
@@ -187,7 +207,7 @@ test('fetchMap fails closed on pagination cap, non-advancing seq, empty payload,
         return JSON.stringify({ seq: 130, more: false, rooms: [[idx2, 1, roomCode(1, 1, 1), 0, '', 0, '']] });
     }, { epoch: '20261219:10:1234', savedState: first.state });
     assert.equal(nextDay.ok, true);
-    assert.deepEqual(nextDayUrls, ['crimbo26.php', 'crimbo26.php?action=updates&since=0']);
+    assert.deepEqual(nextDayUrls, ['crimbo26.php', 'crimbo26.php?action=updates&since=0&mine=1']);
 });
 
 test('fetchMap fails softly on maintenance HTML or malformed JSON', () => {
@@ -251,7 +271,7 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     // Sequence regression with more=false fails closed instead of accepting stale state
     const regressed = map.fetchMap(() => JSON.stringify({ seq: 0, more: false, rooms: [] }), {
         epoch: '20261218:10:1234',
-        savedState: { epoch: '20261218:10:1234', words: SAMPLE_WORDS, protos: {}, towers: {}, rows: {}, spent: {}, towersUsed: {}, seq: 1000 }
+        savedState: { mine: true, epoch: '20261218:10:1234', words: SAMPLE_WORDS, protos: {}, towers: {}, rows: {}, spent: {}, towersUsed: {}, seq: 1000 }
     });
     assert.equal(regressed.ok, false);
     assert.match(regressed.error, /sequence regressed/);
@@ -259,21 +279,21 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     const overlapUrls = [];
     const overlap = map.fetchMap((url) => {
         overlapUrls.push(url);
-        if (url.endsWith('since=50')) return JSON.stringify({ seq: 80, more: true, rooms: [] });
+        if (url.endsWith('since=50&mine=1')) return JSON.stringify({ seq: 80, more: true, rooms: [] });
         return JSON.stringify({ seq: 110, more: false, rooms: [] });
     }, {
         epoch: '20261218:10:1234',
-        savedState: { epoch: '20261218:10:1234', words: SAMPLE_WORDS, protos: {}, towers: {}, rows: {}, spent: {}, towersUsed: {}, seq: 100 }
+        savedState: { mine: true, epoch: '20261218:10:1234', words: SAMPLE_WORDS, protos: {}, towers: {}, rows: {}, spent: {}, towersUsed: {}, seq: 100 }
     });
     assert.equal(overlap.ok, true);
     assert.equal(overlap.seq, 110);
-    assert.deepEqual(overlapUrls, ['crimbo26.php?action=updates&since=50', 'crimbo26.php?action=updates&since=80']);
+    assert.deepEqual(overlapUrls, ['crimbo26.php?action=updates&since=50&mine=1', 'crimbo26.php?action=updates&since=80&mine=1']);
     // Truncated/malformed replacement row in incremental update fails closed instead of retaining stale room
     const idxOld = gridIndex(1, 0);
     const badReplace = map.fetchMap(() => JSON.stringify({ seq: 120, more: false, rooms: [[idxOld, 1]] }), {
         epoch: '20261218:10:1234',
         savedState: {
-            epoch: '20261218:10:1234',
+            mine: true, epoch: '20261218:10:1234',
             words: SAMPLE_WORDS,
             protos: {},
             towers: {},
@@ -288,7 +308,7 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     const badTowers = map.fetchMap(() => JSON.stringify({ seq: 120, more: false, rooms: [], towers: [[0, 1]] }), {
         epoch: '20261218:10:1234',
         savedState: {
-            epoch: '20261218:10:1234',
+            mine: true, epoch: '20261218:10:1234',
             words: SAMPLE_WORDS,
             protos: {},
             towers: { '1': [0, 1] },
@@ -303,7 +323,7 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     const phpEmpty = map.fetchMap(() => JSON.stringify({ seq: 120, more: false, rooms: [], towers: [], protos: [] }), {
         epoch: '20261218:10:1234',
         savedState: {
-            epoch: '20261218:10:1234',
+            mine: true, epoch: '20261218:10:1234',
             words: SAMPLE_WORDS,
             protos: { '1': { k: 'vein' } },
             towers: { '1': [0, 1] },
@@ -325,10 +345,10 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
         return JSON.stringify({ seq: 150, more: false, rooms: [[idxOld, 1, roomCode(0, 0, 0), 0, '', 0, '']] });
     }, {
         epoch: '20261218:10:1234',
-        savedState: { epoch: '20261218:10:1234', words: SAMPLE_WORDS, rows: null, seq: 100 }
+        savedState: { mine: true, epoch: '20261218:10:1234', words: SAMPLE_WORDS, rows: null, seq: 100 }
     });
     assert.equal(partialRes.ok, true);
-    assert.deepEqual(partialUrls, ['crimbo26.php', 'crimbo26.php?action=updates&since=0']);
+    assert.deepEqual(partialUrls, ['crimbo26.php', 'crimbo26.php?action=updates&since=0&mine=1']);
 
     const Module = require('module');
     const origLoad = Module._load;
@@ -344,7 +364,7 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
         getProperty: (k) => props[k] || '',
         setProperty: (k, v) => { props[k] = String(v); },
         fileToBuffer: () => JSON.stringify({
-            epoch: '20261218:10:1234',
+            mine: true, epoch: '20261218:10:1234',
             words: SAMPLE_WORDS,
             protos: {},
             towers: {},
