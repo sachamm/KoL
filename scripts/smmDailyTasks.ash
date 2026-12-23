@@ -981,8 +981,12 @@ void smmDTGarboRun(string task, string command) {
 			int fiestaLeft = smmDLYachtzeeDeferForcedNc(smmDLYachtzeePlanNow().active, smmDTYachtzeeAccessDone())
 				? 0
 				: smmDTFiestaExitsLeftNow();
-			smmDTWarnFenceExposure(smmDFenceEffectiveItems(fiestaLeft));
-			smmDFenceFor(fiestaLeft);
+			boolean [item] fenceNow = smmDFenceEffectiveItems(fiestaLeft);
+			// #390 2.7 (crimboTurnSplit): PYEC and the Bag o' Tricks wait out the nobarf garbo for garbo.final
+			if (smmDCSNobarfFenceFrom(command, smmDCLSplitOn()))
+				foreach it in $items[Platinum Yendorian Express Card, Bag o' Tricks] if (item_amount(it) > 0) fenceNow[it] = true;
+			smmDTWarnFenceExposure(fenceNow);
+			smmDFence(fenceNow);
 		}
 		smmDLog(task, "NOTE", command + "; fenced " + get_property(kSmmDFencedKey));
 		string segment = smmDEpoch() + "|" + task + "|" + now_to_int();

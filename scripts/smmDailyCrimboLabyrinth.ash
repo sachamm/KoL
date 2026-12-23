@@ -51,7 +51,10 @@ boolean smmDCLSplitSettings =
 	&& smmDDeclare(kSmmDCSwitchArbitrage, "false", "kill switch: gem-row arbitrage")
 	&& smmDDeclare("crimboGarboExtras", "40000", "garbo extras in turn split")
 	&& smmDDeclare("crimboGemHaircutPerDay", "10", "% ask haircut/day (max 30)")
-	&& smmDDeclare("crimboResistBoostCap", "100000", "daily Meat cap for potion tests");
+	&& smmDDeclare("crimboResistBoostCap", "100000", "daily Meat cap for potion tests")
+	&& smmDDeclare("crimboApprovedSinks", "", "#390 W4/P(e) (b): Sacha-approved gem sinks, gem:item:gemCost:reserveTarget:completion|resale, '|' between them; empty until a recorded yes")
+	&& smmDDeclare("crimboEventEnd", "20270109", "#390 3.5: first day event is treated as over (default 20270109, estimated from past Crimbos); releases approved reserves")
+	&& smmDDeclare("crimboSandwormEv", "0", "#390 2.7: garbo sandworm EV in Meat when known (0 keeps crimboGarboFkBaseline)");
 
 boolean smmDCLSettings =
 	smmDDeclare("crimboRooms", "", "Crimbo 2026 labyrinth rooms fallback: X,Y|The Word Word Place|element, ';' between rooms (fallback when live map cache is absent)")
@@ -1067,6 +1070,20 @@ SmmDCLGemMarketIn [string] smmDCLGemMarketCache;float [string] smmDCLHaircutFroz
 string kSmmDCLHaircutKey="_smm.daily.crimboSplitHaircut";
 string smmDCLSplitIdNow(){SmmDCSplitState st=smmDCLSplitStateNow();return st.ok ? smmDEpoch()+"|"+st.phase+"|"+st.spentAtSolve : "";}
 void smmDCLHaircutPersist(){string id=smmDCLSplitIdNow();if (id!="") smmDSet(kSmmDCLHaircutKey,smmDCSFormatHaircutsFrom(id,smmDCLHaircutFrozen));}
+string kSmmDCLPlanKey = "_smm.daily.crimboSplitPlan";
+float smmDCLPlanLambdaNow() {
+	if (!smmDCLSplitOn()) return kSmmDCSPlanCautious;
+	return smmDCSParsePlanFrom(smmDGet(kSmmDCLPlanKey), smmDCLSplitIdNow());
+}
+int smmDCLPlanCapNow() {
+	if (!smmDCLSplitOn()) return 0;
+	return smmDCSParsePlanCapFrom(smmDGet(kSmmDCLPlanKey), smmDCLSplitIdNow());
+}
+int smmDCLPlanBudgetNow() {
+	SmmDCSplitState st = smmDCLSplitStateNow();
+	if (!smmDCLSplitOn() || !st.ok) return -1;
+	return max(0, st.k - max(0, smmDGet(kSmmDCLTurnsKey).to_int() - st.spentAtSolve));
+}
 boolean smmDCLSolvingSplit;
 float smmDCLGemAskNow(string el,boolean cO,boolean uF){
 if (smmDTestMode&&(smmDCLGemValues contains el)) return smmDCLGemValues[el];
@@ -1097,6 +1114,371 @@ if (smmDTestMode&&(smmDCLTRepl contains e)) return smmDCLTRepl[e];
 item g=smmDCItem(smmDCLElementGem(e));if (g==$item[none]) return 0.0;
 int p=cO?historical_price(g):mall_price(g);return p>0?p.to_float():smmDCLGemAskNow(e,cO);
 }
+int kSmmDCLVeinCode = 1000000;
+record SmmDCLSeqItem { int code; string elem; float gems; boolean pile; float tie; };
+void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFloor);
+
+void smmDCLJointRawFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] raw, int [string, int] chain, int [int] rank, int [int] dup) {
+	int bestGiantCode = -1; float bestGiantVal = -1.0; float bestGiantDist = 1000000000.0;
+	foreach i, p in piles {
+		if (!p.giant) continue;
+		float a = (ask contains p.element) ? ask[p.element] : 0.0;
+		int need = (museumNeed contains p.element) ? max(0, museumNeed[p.element]) : 0;
+		float repl = (replacement contains p.element) ? replacement[p.element] : 0.0;
+		float gv = smmDCSGemBatchSegFrom(max(0.0, p.gems), need, repl, smmDCSSegCapOf(segCap, p.element), smmDCSSegValOf(segVal, p.element), a);
+		float d = max(0.0, p.distance);
+		if (bestGiantCode < 0 || gv > bestGiantVal + 0.0001 || (gv >= bestGiantVal - 0.0001 && d < bestGiantDist)) {
+			bestGiantCode = i; bestGiantVal = gv; bestGiantDist = d;
+		}
+	}
+	SmmDCLSeqItem [int] items;
+	foreach i, p in piles items[count(items)] = new SmmDCLSeqItem(i, p.element, max(0.0, min(100000.0, p.gems)), true, max(0.0, min(1000000.0, p.distance)));
+	foreach i, e in veinElems {
+		if (e == "" || !(ask contains e)) { raw[kSmmDCLVeinCode + i] = -1.0; continue; }
+		items[count(items)] = new SmmDCLSeqItem(kSmmDCLVeinCode + i, e, kSmmDCSVeinGems, false, i);
+	}
+	sort items by -(value.gems * 100000000.0 + (value.pile && value.code == bestGiantCode ? 75000000.0 : (value.pile ? 50000000.0 : 0.0)) - value.tie);
+	int [string] left; int [string, int] capLeft;
+	foreach e, n in museumNeed left[e] = max(0, n);
+	foreach e, k, c in segCap capLeft[e, k] = max(0, c);
+	foreach k, it in items {
+		rank[it.code] = k;
+		boolean giant = it.pile && piles[it.code].giant;
+		if (giant && bestGiantCode >= 0 && it.code != bestGiantCode) {
+			float a = (ask contains it.elem) ? ask[it.elem] : 0.0;
+			int need0 = (museumNeed contains it.elem) ? max(0, museumNeed[it.elem]) : 0;
+			float repl0 = (replacement contains it.elem) ? replacement[it.elem] : 0.0;
+			raw[it.code] = smmDCSGemBatchSegFrom(it.gems, need0, repl0, smmDCSSegCapOf(segCap, it.elem), smmDCSSegValOf(segVal, it.elem), a);
+			dup[it.code] = bestGiantCode;
+			continue;
+		}
+		float a = (ask contains it.elem) ? ask[it.elem] : 0.0;
+		int need = (left contains it.elem) ? left[it.elem] : 0;
+		float repl = (replacement contains it.elem) ? replacement[it.elem] : 0.0;
+		raw[it.code] = smmDCSGemBatchSegFrom(it.gems, need, repl, smmDCSSegCapOf(capLeft, it.elem), smmDCSSegValOf(segVal, it.elem), a);
+		int g = ceil(it.gems);
+		left[it.elem] = max(0, need - g);
+		smmDCSSegTakeFrom(capLeft, it.elem, max(0, g - need));
+		chain[it.elem, count(chain[it.elem])] = it.code;
+	}
+}
+void smmDCLJointValuesFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float lambda, int maxPerElem, float [int] vals, boolean [int] sel, int [int] rank, int [int] dup) {
+	int [string, int] chain;
+	smmDCLJointRawFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, vals, chain, rank, dup);
+	foreach e in chain {
+		int [int] idx; foreach k, code in chain[e] idx[k] = code;
+		int c = smmDCSPlanSubsetFrom(vals, idx, lambda, maxPerElem);
+		for (int k = 0; k < c; k++) sel[idx[k]] = true;
+	}
+	foreach d, g in dup vals[d] = vals[d] < 0.0 ? 0.0 : min(vals[d], vals[g]);
+}
+void smmDCLJointValuesFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float lambda, float [int] vals, boolean [int] sel, int [int] rank, int [int] dup) {
+	smmDCLJointValuesFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, lambda, 0, vals, sel, rank, dup);
+}
+void smmDCLJointValuesFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float lambda, float [int] vals, boolean [int] sel) {
+	int [int] rank; int [int] dup;
+	smmDCLJointValuesFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, lambda, 0, vals, sel, rank, dup);
+}
+string smmDCLVeinMaskSigFrom(string [int] veins) {
+	buffer b;
+	foreach i, e in veins if (e != "") { if (length(b) > 0) b.append(","); b.append(i + ":" + e); }
+	return b.to_string();
+}
+void smmDCLJointValuesRuntimeFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, float lambda, int maxPerElem, int budget, int otherCap, float minFloor,
+		float tieFloor, int tieRem, float [int] vals, boolean [int] sel, int [int] rank, int [int] dup, string [int] usedVeins) {
+	string [int] activeVeins;
+	foreach i, e in veinElems activeVeins[i] = (otherCap == 0) ? "" : e;
+	float curLambda = lambda; int curCap = maxPerElem;
+	float [int] lastVeinVal; boolean [string] seenMask; boolean anyDropped = false;
+	for (int pass = 0; pass < 10; pass++) {
+		clear(vals); clear(sel); clear(rank); clear(dup);
+		smmDCLJointValuesFrom(piles, activeVeins, ask, museumNeed, replacement, segCap, segVal, curLambda, curCap, vals, sel, rank, dup);
+		if (otherCap > 0) {
+			if (!smmDCSPlanCautiousFrom(curLambda) && count(sel) == 0 && anyDropped) {
+				curLambda = kSmmDCSPlanCautious; curCap = 0; anyDropped = false; clear(seenMask); clear(activeVeins);
+				foreach i, e in veinElems activeVeins[i] = e;
+				continue;
+			}
+			float [int] vv; int [int] vIdx;
+			foreach i, e in activeVeins {
+				int code = kSmmDCLVeinCode + i;
+				if (e != "" && (vals contains code) && vals[code] >= 0.0) { vv[i] = vals[code]; lastVeinVal[i] = vals[code]; vIdx[count(vIdx)] = i; }
+			}
+			if (anyDropped) {
+				float curThr = count(vIdx) > 0 ? smmDCSOtherThresholdFrom(vv, roomVals, roomCaps, otherCap) : 0.0;
+				string [int] candVeins; foreach i, e in activeVeins candVeins[i] = e;
+				boolean restored = false;
+				foreach i, origE in veinElems {
+					if (origE == "" || activeVeins[i] != "") continue;
+					if ((lastVeinVal contains i) && lastVeinVal[i] > curThr + 0.000001) { candVeins[i] = origE; restored = true; }
+				}
+				if (restored) {
+					string rsig = smmDCLVeinMaskSigFrom(candVeins);
+					if (!(seenMask contains rsig)) { seenMask[rsig] = true; foreach i, e in candVeins activeVeins[i] = e; continue; }
+				}
+			}
+			if (count(vIdx) > 0) {
+				float thr = smmDCSOtherThresholdFrom(vv, roomVals, roomCaps, otherCap);
+				int slots = smmDCSVeinSlotsFrom(vv, roomVals, roomCaps, otherCap, thr);
+				sort vIdx by (rank contains (kSmmDCLVeinCode + value)) ? rank[kSmmDCLVeinCode + value] : 1000000000;
+				sort vIdx by -vv[value];
+				boolean [int] keepVein; int kept = 0;
+				foreach j, vi in vIdx { if (vv[vi] < thr || kept >= slots) break; keepVein[vi] = true; kept += 1; }
+				boolean dropped = false;
+				foreach j, vi in vIdx if (!(keepVein contains vi)) { activeVeins[vi] = ""; dropped = true; anyDropped = true; }
+				if (dropped) { seenMask[smmDCLVeinMaskSigFrom(activeVeins)] = true; continue; }
+			}
+		}
+		if (count(sel) > 0 && !smmDCSPlanCautiousFrom(curLambda)) {
+			boolean planOk = (budget < 0 || count(sel) <= budget);
+			float minSel = 1000000000000000000.0;
+			if (planOk) foreach code in sel { if (!(vals contains code) || vals[code] < minFloor) { planOk = false; break; } minSel = min(minSel, vals[code]); }
+			if (planOk && otherCap >= 0) {
+				float minSelVein = 1000000000000000000.0; boolean hasSelVein = false;
+				foreach i, e in activeVeins {
+					int code = kSmmDCLVeinCode + i;
+					if (e != "" && (sel contains code) && (vals contains code) && vals[code] >= 0.0) { hasSelVein = true; minSelVein = min(minSelVein, vals[code]); }
+				}
+				if (hasSelVein) {
+					int atOrAbove = 0;
+					foreach i, e in activeVeins { int code = kSmmDCLVeinCode + i; if (e != "" && (vals contains code) && vals[code] >= minSelVein - 0.000001) atOrAbove += 1; }
+					foreach i, rv in roomVals if (rv >= minSelVein - 0.000001) atOrAbove += min(otherCap + 1, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
+					if (atOrAbove > otherCap) planOk = false;
+				}
+			}
+			if (planOk && (budget >= 0 || tieRem >= 0)) {
+				float [int] comb; boolean giant = false;
+				foreach i, p in piles {
+					if (p.giant) { if (giant || (dup contains i)) continue; giant = true; }
+					float pv = (vals contains i) ? vals[i] : p.value;
+					if (pv >= minFloor) comb[count(comb)] = pv;
+				}
+				float [int] otherAll;
+				foreach i, e in activeVeins { int code = kSmmDCLVeinCode + i; if (e != "" && (vals contains code) && vals[code] >= minFloor) otherAll[count(otherAll)] = vals[code]; }
+				int capBound = otherCap >= 0 ? otherCap : max(1, max(budget, tieRem) + count(sel) + 1);
+				foreach i, rv in roomVals if (rv >= minFloor) {
+					int rc = min(capBound, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
+					for (int k = 0; k < rc; k++) otherAll[count(otherAll)] = rv;
+				}
+				if (otherCap != 0) {
+					sort otherAll by -value;
+					foreach i, ov in otherAll { if (otherCap >= 0 && i >= otherCap) break; comb[count(comb)] = ov; }
+				}
+				if (budget >= 0) {
+					int atOrAboveMin = 0; foreach i, cv in comb if (cv >= minSel - 0.000001) atOrAboveMin += 1;
+					if (atOrAboveMin > budget) planOk = false;
+				}
+				if (planOk && tieRem >= 0 && minSel < tieFloor + 1.0) {
+					int nBand = 0; float bandLo = max(minFloor, minSel) - 0.000001;
+					foreach i, cv in comb if (cv >= bandLo && cv < tieFloor + 1.0) nBand += 1;
+					if (nBand > tieRem) planOk = false;
+				}
+			}
+			if (!planOk) {
+				curLambda = kSmmDCSPlanCautious; curCap = 0; anyDropped = false; clear(seenMask); clear(activeVeins);
+				foreach i, e in veinElems activeVeins[i] = (otherCap == 0) ? "" : e;
+				continue;
+			}
+		}
+		break;
+	}
+	clear(usedVeins); foreach i, e in activeVeins usedVeins[i] = e;
+}
+void smmDCLJointValuesRuntimeFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, float lambda, int budget, int otherCap, float minFloor,
+		float tieFloor, int tieRem, float [int] vals, boolean [int] sel, int [int] rank, int [int] dup, string [int] usedVeins) {
+	smmDCLJointValuesRuntimeFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, lambda, 0, budget, otherCap, minFloor, tieFloor, tieRem, vals, sel, rank, dup, usedVeins);
+}
+void smmDCLJointValuesRuntimeFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, float lambda, int budget, int otherCap, float minFloor,
+		float [int] vals, boolean [int] sel, int [int] rank, int [int] dup) {
+	string [int] usedVeins;
+	smmDCLJointValuesRuntimeFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, lambda, 0, budget, otherCap, minFloor, floor(minFloor), -1, vals, sel, rank, dup, usedVeins);
+}
+void smmDCLJointValuesBudgetFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float lambda, int budget, float [int] vals, boolean [int] sel, int [int] rank, int [int] dup) {
+	float [int] noRooms; int [int] noCaps; string [int] usedVeins;
+	smmDCLJointValuesRuntimeFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, noRooms, noCaps, lambda, 0, budget, -1, 0.0, 0.0, -1, vals, sel, rank, dup, usedVeins);
+}
+record SmmDCLAction { boolean isVein; SmmDCLPile pile; string pos; string element; float value; int rank; boolean planned; };
+SmmDCLAction [int] smmDCLUnifiedActionsFrom(SmmDCLPile [int] piles, string [int] veins, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, float lambda, int maxPerElem, int budget, int otherCap, float minFloor,
+		float tieFloor, int tieRem) {
+	float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeins;
+	smmDCLJointValuesRuntimeFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, lambda, maxPerElem, budget, otherCap, minFloor, tieFloor, tieRem, vals, sel, rank, dup, usedVeins);
+	SmmDCLAction [int] actions; boolean [string] dupPos;
+	foreach i, p in piles {
+		float v = (vals contains i) ? vals[i] : p.value;
+		int rk = (rank contains i) ? rank[i] : 1000000000;
+		actions[count(actions)] = new SmmDCLAction(false, new SmmDCLPile(p.pos, p.element, p.distance, p.giant, v, p.gems), p.pos, p.element, v, rk, sel contains i);
+		if (dup contains i) dupPos[p.pos] = true;
+	}
+	foreach i, pos in veins {
+		int code = kSmmDCLVeinCode + i;
+		if (!(vals contains code) || vals[code] < 0.0) continue;
+		int rk = (rank contains code) ? rank[code] : 1000000000;
+		string el = (veinElems contains i) ? veinElems[i] : "";
+		actions[count(actions)] = new SmmDCLAction(true, new SmmDCLPile(), pos, el, vals[code], rk, sel contains code);
+	}
+	sort actions by value.rank;
+	sort actions by -value.value;
+	if (budget < 0) return actions;
+	float [int] roomSlots; int roomBound = otherCap >= 0 ? min(budget, otherCap) : budget;
+	if (roomBound > 0) {
+		foreach i, rv in roomVals if (rv >= minFloor) {
+			int rc = min(roomBound, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
+			for (int k = 0; k < rc; k++) roomSlots[count(roomSlots)] = rv;
+		}
+		sort roomSlots by -value;
+	}
+	SmmDCLAction [int] kept; int remBudget = budget; int remOther = otherCap >= 0 ? otherCap : budget; int rIdx = 0;
+	foreach ai, act in actions {
+		if (!act.isVein && act.pile.giant && (dupPos contains act.pos)) { kept[count(kept)] = act; continue; }
+		while (rIdx < count(roomSlots) && remBudget > 0 && remOther > 0 && roomSlots[rIdx] > act.value + 0.000001) { remBudget -= 1; remOther -= 1; rIdx += 1; }
+		if (remBudget <= 0) break;
+		if (act.isVein) { if (remOther <= 0) continue; remOther -= 1; }
+		kept[count(kept)] = act; remBudget -= 1;
+	}
+	return kept;
+}
+SmmDCLAction [int] smmDCLUnifiedActionsFrom(SmmDCLPile [int] piles, string [int] veins, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, float lambda, int budget, int otherCap, float minFloor, float tieFloor, int tieRem) {
+	return smmDCLUnifiedActionsFrom(piles, veins, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, lambda, 0, budget, otherCap, minFloor, tieFloor, tieRem);
+}
+SmmDCLAction [int] smmDCLUnifiedActionsFrom(SmmDCLPile [int] piles, string [int] veins, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, float lambda, int budget, int otherCap, float minFloor) {
+	return smmDCLUnifiedActionsFrom(piles, veins, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, lambda, 0, budget, otherCap, minFloor, floor(minFloor), -1);
+}
+void smmDCLJointSlopesCapFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, int maxPrefix, float [int] slopesOut, int [int] capsOut) {
+	float [int] raw; int [string, int] chain; int [int] rank; int [int] dup;
+	smmDCLJointRawFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, raw, chain, rank, dup);
+	foreach e in chain { int [int] idx; foreach k, code in chain[e] idx[k] = code; smmDCSPlanSlopesCapFrom(raw, idx, maxPrefix, slopesOut, capsOut); }
+}
+void smmDCLJointSlopesFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] out) {
+	int [int] unusedCaps; smmDCLJointSlopesCapFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, 0, out, unusedCaps);
+}
+SmmDCLPile [int] smmDCLPilesAtShadowPricePlanFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float lambda, int budget) {
+	float [int] vals; boolean [int] sel; int [int] rank; int [int] dup;
+	smmDCLJointValuesBudgetFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, lambda, budget, vals, sel, rank, dup);
+	int [int] byRank; foreach i in piles byRank[count(byRank)] = i;
+	sort byRank by (rank contains value) ? rank[value] : 1000000000;
+	SmmDCLPile [int] out;
+	foreach r, i in byRank { SmmDCLPile p = piles[i]; out[count(out)] = new SmmDCLPile(p.pos, p.element, p.distance, p.giant, vals[i], p.gems); }
+	sort out by -value.value + index / 1000000.0;
+	return out;
+}
+SmmDCLPile [int] smmDCLPilesAtShadowPricePlanFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float lambda) {
+	return smmDCLPilesAtShadowPricePlanFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, lambda, -1);
+}
+SmmDCLPile [int] smmDCLPilesAtShadowPriceSegFrom(SmmDCLPile [int] piles, float [string] ask, int [string] museumNeed, float [string] replacement, int [string, int] segCap, float [string, int] segVal) {
+	string [int] none; return smmDCLPilesAtShadowPricePlanFrom(piles, none, ask, museumNeed, replacement, segCap, segVal, kSmmDCSPlanCautious);
+}
+record SmmDCLRankEntry { float v; boolean sel; };
+boolean smmDCLPlanRankedFrom(SmmDCLPile [int] piles, float [int] vals, boolean [int] sel, int [int] dup, string [int] veinElems,
+		float [int] roomVals, int [int] roomCaps, int maxTurns, int otherCap, float minValue,
+		int turns, float voa, float extras, float ticket, float [int] rankedOut) {
+	clear(rankedOut); int lim = max(0, maxTurns);
+	SmmDCLRankEntry [int] all; SmmDCLRankEntry [int] other; boolean giant = false;
+	foreach i, p in piles {
+		if (p.giant) { if (giant || (dup contains i)) continue; giant = true; }
+		all[count(all)] = new SmmDCLRankEntry((vals contains i) ? vals[i] : p.value, sel contains i);
+	}
+	float minSelVein = 1000000000000000000.0;
+	foreach i, e in veinElems {
+		int code = kSmmDCLVeinCode + i; float v = (vals contains code) ? vals[code] : -1.0;
+		if (v < 0.0) continue;
+		boolean s = sel contains code; if (s) minSelVein = min(minSelVein, v);
+		other[count(other)] = new SmmDCLRankEntry(v, s);
+	}
+	foreach i, v in roomVals {
+		int c = min(lim, (roomCaps contains i) ? max(0, roomCaps[i]) : 0);
+		for (int j = 0; j < c; j++) other[count(other)] = new SmmDCLRankEntry(v, false);
+	}
+	int atOrAbove = 0; foreach i, x in other if (x.v >= minSelVein) atOrAbove += 1;
+	boolean ok = atOrAbove <= max(0, otherCap);
+	SmmDCLRankEntry [int] otherSorted; foreach i, x in other otherSorted[count(otherSorted)] = x;
+	sort otherSorted by -value.v;
+	foreach i, x in otherSorted { if (i >= max(0, otherCap)) break; all[count(all)] = x; }
+	sort all by -value.v;
+	int selIn = 0; int lastSel = -1; float minSel = 1000000000000000000.0;
+	foreach i, x in all {
+		if (i >= lim) break;
+		if (x.v < minValue) continue;
+		rankedOut[count(rankedOut)] = x.v;
+		if (x.sel) { selIn += 1; lastSel = count(rankedOut) - 1; minSel = min(minSel, x.v); }
+	}
+	if (selIn < count(sel)) return false;
+	if (count(sel) == 0) return ok;
+	SmmDCSplit s = smmDCSTurnSplitFrom(rankedOut, turns, voa, extras, ticket);
+	if (lastSel >= s.k) return false;
+	float band = floor(s.outside);
+	if (minSel >= band + 1.0) return ok;
+	int nBand = 0; foreach i, v in rankedOut if (v >= band) nBand += 1;
+	return ok && nBand <= s.k;
+}
+float smmDCLPlanBestCapFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, int maxTurns, int otherCap,
+		float minValue, int turns, float voa, float extras, float ticket, float [int] rankedOut, int [int] capOut) {
+	string [int] activeVeins; foreach i, e in veinElems activeVeins[i] = (otherCap <= 0) ? "" : e;
+	boolean [string] seenMask; boolean [string] seenCand; float [int] cands; int [int] candCaps;
+	cands[0] = kSmmDCSPlanCautious; candCaps[0] = 0; seenMask[smmDCLVeinMaskSigFrom(activeVeins)] = true;
+	float [int] initSlopes; int [int] initCaps;
+	smmDCLJointSlopesCapFrom(piles, activeVeins, ask, museumNeed, replacement, segCap, segVal, max(0, turns), initSlopes, initCaps);
+	foreach i, s0 in initSlopes { int k = count(cands); cands[k] = s0; candCaps[k] = initCaps[i]; }
+	float bestL = kSmmDCSPlanCautious; int bestCap = 0; float bestObj = 0.0; boolean have = false; clear(rankedOut);
+	int ci = 0;
+	while (ci < count(cands)) {
+		float l = smmDCSPlanRoundFrom(cands[ci]); int pCap = smmDCSPlanCautiousFrom(l) ? 0 : candCaps[ci]; ci += 1;
+		string lk = (smmDCSPlanCautiousFrom(l) ? "cautious" : round(l * 1000.0).to_string()) + "|" + pCap;
+		if (seenCand contains lk) continue;
+		seenCand[lk] = true;
+		float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeins;
+		smmDCLJointValuesRuntimeFrom(piles, activeVeins, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, l, pCap, -1, max(0, otherCap), minValue, floor(minValue), -1, vals, sel, rank, dup, usedVeins);
+		string msig = smmDCLVeinMaskSigFrom(usedVeins);
+		if (!(seenMask contains msig)) {
+			seenMask[msig] = true; float [int] extraSlopes; int [int] extraCaps;
+			smmDCLJointSlopesCapFrom(piles, usedVeins, ask, museumNeed, replacement, segCap, segVal, max(0, turns), extraSlopes, extraCaps);
+			foreach ei, es in extraSlopes { int k = count(cands); cands[k] = es; candCaps[k] = extraCaps[ei]; }
+		}
+		if (!smmDCSPlanCautiousFrom(l) && count(sel) == 0) continue;
+		float [int] ranked;
+		if (!smmDCLPlanRankedFrom(piles, vals, sel, dup, usedVeins, roomVals, roomCaps, maxTurns, otherCap, minValue, turns, voa, extras, ticket, ranked)) continue;
+		SmmDCSplit s = smmDCSTurnSplitFrom(ranked, turns, voa, extras, ticket);
+		if (!have || s.objective > bestObj + 0.0001 || (s.objective >= bestObj - 0.0001 && l > bestL)) {
+			have = true; bestObj = s.objective; bestL = l; bestCap = pCap;
+			clear(rankedOut); foreach i, v in ranked rankedOut[i] = v;
+		}
+	}
+	capOut[0] = bestCap; return bestL;
+}
+float smmDCLPlanBestFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, int maxTurns, int otherCap,
+		float minValue, int turns, float voa, float extras, float ticket, float [int] rankedOut) {
+	int [int] capOut;
+	return smmDCLPlanBestCapFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, maxTurns, otherCap, minValue, turns, voa, extras, ticket, rankedOut, capOut);
+}
+float smmDCLPlanExtraFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
+		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, int maxTurns, int otherCap,
+		float minValue, int turns, float voa, float extras, float ticket, int step) {
+	int st = max(1, step); int t = max(0, turns); float [int] r0; float [int] r1;
+	smmDCLPlanBestFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, maxTurns, otherCap, minValue, t, voa, extras, ticket, r0);
+	smmDCLPlanBestFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, maxTurns, otherCap, minValue, t + st, voa, extras, ticket, r1);
+	return max(0.0, (smmDCSTurnSplitFrom(r1, t + st, voa, extras, ticket).objective - smmDCSTurnSplitFrom(r0, t, voa, extras, ticket).objective) / st);
+}
+SmmDCLPile [int] smmDCLPilesAtShadowPriceFrom(SmmDCLPile [int] piles, float [string] ask, int [string] museumNeed, float [string] replacement, int [string] sinkCap, float [string] sinkVal) {
+	int [string, int] c; float [string, int] v;
+	foreach e, n in sinkCap c[e, 0] = n; foreach e, x in sinkVal v[e, 0] = x;
+	return smmDCLPilesAtShadowPriceSegFrom(piles, ask, museumNeed, replacement, c, v);
+}
 SmmDCLPile [int] smmDCLPilesAtShadowPriceFrom(SmmDCLPile [int] ps,float [string] ask,int [string] mN,float [string] rp){
 int [int] ord;foreach i in ps ord[count(ord)]=i;sort ord by -ps[value].gems;
 int [string] lf;foreach e,n in mN lf[e]=max(0,n);SmmDCLPile [int] o;boolean gS=false;
@@ -1109,12 +1491,75 @@ o[count(o)]=new SmmDCLPile(p.pos,p.element,p.distance,p.giant,smmDCSGemBatchValu
 }
 sort o by -(value.value - value.distance/1000.0);return o;
 }
+float smmDCLGemYieldTodayFrom(SmmDCLTurn [string] log, string today, string gemName) {
+	float n = 0.0; string prefix = gemName + ":";
+	foreach key, t in log {
+		if (length(key) < 8 || key.substring(0, 8) != today || !t.items.contains_text(prefix)) continue;
+		foreach i, part in split_string(t.items, ",")
+			if (part.starts_with(prefix) && is_integer(part.substring(length(prefix)))) n += part.substring(length(prefix)).to_int();
+	}
+	return n;
+}
+void smmDCLSinkMapsNow(float [string] ask, int [string, int] segCap, float [string, int] segVal, boolean cachedOnly) {
+	if (cachedOnly || smmDSetting("crimboApprovedSinks") == "") return;
+	smmDCLReadLog();
+	foreach elem in ask {
+		string gemName = smmDCLElementGem(elem); int [int] c; float [int] v;
+		smmDCSinkSegsForNow(smmDCItem(gemName), smmDCLGemYieldTodayFrom(smmDCLLog, smmGameDate(), gemName), smmDCLMuseumNeedNow(elem), c, v);
+		foreach i, n in c { segCap[elem, i] = n; segVal[elem, i] = (v contains i) ? v[i] : 0.0; }
+	}
+}
+void smmDCLGemInputsNow(boolean [string] elems, float [string] ask, int [string] need, float [string] repl,
+		int [string, int] segCap, float [string, int] segVal, boolean cachedOnly) {
+	foreach e in elems { ask[e] = smmDCLGemAskNow(e, cachedOnly); need[e] = smmDCLMuseumNeedNow(e); if (need[e] > 0) repl[e] = smmDCLGemReplacementNow(e, cachedOnly); }
+	smmDCLSinkMapsNow(ask, segCap, segVal, cachedOnly);
+}
+string [int] smmDCLVeinElemsFrom(string [int] veins) {
+	SmmDCLMapRow [string] rows = smmDCLMapRows(); string [int] elems;
+	foreach i, pos in veins { string e = (rows contains pos) ? rows[pos].element.to_lower_case() : ""; elems[i] = (e != "" && smmDCLElementGem(e) != "") ? e : ""; }
+	return elems;
+}
+int smmDCLOtherCapSafeNow() {
+	int rem = max(0, smmDCTurns() - max(0, smmDGet(kSmmDCLTurnsKey).to_int() - smmDGet(kSmmDCLPileSpentKey).to_int()));
+	int pb = smmDCLPlanBudgetNow();
+	return pb >= 0 ? min(pb, rem) : rem;
+}
+SmmDCLPile [int] smmDCLPilesAtShadowPriceNow(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, boolean cachedOnly) {
+	int [string] need; float [string] repl;
+	foreach elem in ask { need[elem] = smmDCLMuseumNeedNow(elem); if (need[elem] > 0) repl[elem] = smmDCLGemReplacementNow(elem, cachedOnly); }
+	int [string, int] segCap; float [string, int] segVal; smmDCLSinkMapsNow(ask, segCap, segVal, cachedOnly);
+	float [int] rv; int [int] rc; int otherCap = cachedOnly ? smmDCTurns() : smmDCLOtherCapSafeNow();
+	if (!cachedOnly) smmDCLRoomValuesNow(rv, rc, -1000000000.0);
+	float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeinsP;
+	smmDCLJointValuesRuntimeFrom(piles, veinElems, ask, need, repl, segCap, segVal, rv, rc, smmDCLPlanLambdaNow(), smmDCLPlanCapNow(), smmDCLPlanBudgetNow(), otherCap, smmDCLFloorNow(), floor(smmDCLFloorNow()), -1, vals, sel, rank, dup, usedVeinsP);
+	int [int] byRank; foreach i in piles byRank[count(byRank)] = i;
+	sort byRank by (rank contains value) ? rank[value] : 1000000000;
+	SmmDCLPile [int] out;
+	foreach r, i in byRank { SmmDCLPile p = piles[i]; out[count(out)] = new SmmDCLPile(p.pos, p.element, p.distance, p.giant, vals[i], p.gems); }
+	sort out by -value.value + index / 1000000.0;
+	return out;
+}
 SmmDCLPile [int] smmDCLPilesAtShadowPriceNow(SmmDCLPile [int] ps,float [string] ask,boolean cO){
 int [string] nd;float [string] rp;foreach e in ask {nd[e]=smmDCLMuseumNeedNow(e);if (nd[e]>0) rp[e]=smmDCLGemReplacementNow(e,cO);}
+if (!cO && smmDSetting("crimboApprovedSinks") != "") {
+	int [string, int] segCap; float [string, int] segVal; smmDCLSinkMapsNow(ask, segCap, segVal, cO);
+	string [int] none; return smmDCLPilesAtShadowPricePlanFrom(ps, none, ask, nd, rp, segCap, segVal, kSmmDCSPlanCautious);
+}
 return smmDCLPilesAtShadowPriceFrom(ps,ask,nd,rp);
 }
 float smmDCLDietFloorNow(){return smmDCSFloorFrom(smmDCLSplitOn(),false,0.0,smmDGet("smm.daily.crimboStopValue"),smmDSettingInt("crimboStopValue"),smmDCEffectiveTurnValue());}
 float [int] smmDCLVeinValuesNow(string [int] vs,SmmDCLPile [int] ps,boolean cO){
+if (!cO && smmDSetting("crimboApprovedSinks") != "") {
+	string [int] elems = smmDCLVeinElemsFrom(vs); boolean [string] want;
+	foreach i, e in elems if (e != "") want[e] = true;
+	float [string] ask; int [string] need; float [string] repl; int [string, int] segCap; float [string, int] segVal;
+	smmDCLGemInputsNow(want, ask, need, repl, segCap, segVal, cO);
+	float [int] rv; int [int] rc; smmDCLRoomValuesNow(rv, rc, -1000000000.0);
+	float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeinsV;
+	smmDCLJointValuesRuntimeFrom(ps, elems, ask, need, repl, segCap, segVal, rv, rc, smmDCLPlanLambdaNow(), smmDCLPlanCapNow(), smmDCLPlanBudgetNow(), smmDCLOtherCapSafeNow(), smmDCLFloorNow(), floor(smmDCLFloorNow()), -1, vals, sel, rank, dup, usedVeinsV);
+	float [int] out; foreach i in vs out[i] = (vals contains (kSmmDCLVeinCode + i)) ? vals[kSmmDCLVeinCode + i] : -1.0;
+	return out;
+}
 SmmDCLMapRow [string] rs=smmDCLMapRows();string [int] els;float [string] a;int [string] nd;float [string] rp;
 foreach i,pos in vs {
 string e=(rs contains pos) ? rs[pos].element.to_lower_case() : "";els[i]=e;
@@ -1153,7 +1598,7 @@ boolean [string] smmDCLPrSkipNow(SmmDCLMapRow [string] rows) {
 	return skip;
 }
 
-SmmDCLPile [int] smmDCLExecutablePiles() {
+SmmDCLPile [int] smmDCLRawExecutablePiles(float [string] gemValues) {
 	SmmDCLPile [int] none;
 	if (!smmDCLHasLiveMap()) return none;
 	boolean [string] invalid = smmDCLInvalidSet();
@@ -1169,11 +1614,39 @@ SmmDCLPile [int] smmDCLExecutablePiles() {
 	}
 	if (!any) return none;
 	boolean atShadow = smmDCLSplitOn();
-	float [string] gemValues;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = atShadow ? smmDCLGemAskNow(elem, false) : smmDCLGemValue(elem);
 	SmmDCLPile [int] piles = smmDCLPilesFrom(smmDCLMapRows(), giantTried, gemValues, invalid, deferred, unknowns, curRev);
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) piles = smmDCLPrFilterFrom(piles, smmDCLPrSkipNow(smmDCLMapRows()), smmDCLResCeilings());
-	return atShadow ? smmDCLPilesAtShadowPriceNow(piles, gemValues, false) : piles;
+	return piles;
+}
+SmmDCLPile [int] smmDCLExecutablePiles() {
+	float [string] gemValues;
+	SmmDCLPile [int] piles = smmDCLRawExecutablePiles(gemValues);
+	if (count(piles) == 0 || !smmDCLSplitOn()) return piles;
+	return smmDSetting("crimboApprovedSinks") != "" ? smmDCLPilesAtShadowPriceNow(piles, smmDCLVeinElemsFrom(smmDCLExecutableVeins()), gemValues, false) : smmDCLPilesAtShadowPriceNow(piles, gemValues, false);
+}
+int smmDCLTieLimitNow();
+int smmDCLTiesUsedNow();
+SmmDCLAction [int] smmDCLUnifiedActionsNow(boolean bounded, int stopAt, float stopFloor) {
+	SmmDCLAction [int] empty;
+	if (!smmDCLHasLiveMap()) return empty;
+	float [string] unusedGemValues;
+	SmmDCLPile [int] piles = smmDCLRawExecutablePiles(unusedGemValues);
+	string [int] liveVeins = smmDCLExecutableVeins();
+	string [int] veinElems = smmDCLVeinElemsFrom(liveVeins);
+	boolean [string] want;
+	foreach i, p in piles if (smmDCLElementGem(p.element) != "") want[p.element] = true;
+	foreach i, e in veinElems if (e != "") want[e] = true;
+	float [string] ask; int [string] need; float [string] repl; int [string, int] segCap; float [string, int] segVal;
+	smmDCLGemInputsNow(want, ask, need, repl, segCap, segVal, false);
+	float [int] rv; int [int] rc; smmDCLRoomValuesNow(rv, rc, -1000000000.0);
+	int stepCap = bounded ? max(0, my_adventures() - max(0, stopAt)) : max(0, my_adventures() - smmDSettingInt("garboLeaveTurns"));
+	int pb = smmDCLPlanBudgetNow();
+	int budget = pb >= 0 ? min(pb, stepCap) : stepCap;
+	int otherCap = min(stepCap, smmDCLOtherCapSafeNow());
+	int tieLimit = smmDCLTieLimitNow();
+	int tieRem = tieLimit >= 0 ? max(0, tieLimit - smmDCLTiesUsedNow()) : -1;
+	return smmDCLUnifiedActionsFrom(piles, liveVeins, veinElems, ask, need, repl, segCap, segVal, rv, rc, smmDCLPlanLambdaNow(), smmDCLPlanCapNow(), budget, otherCap, stopFloor, floor(stopFloor), tieRem);
 }
 
 // Piles worth an adventure at today's turn value. A Giant Vein counts once.
@@ -2003,7 +2476,19 @@ void smmDCFreeKills() {
 		return;
 	}
 	boolean yachtzeeDefer = smmDGet("_smm.daily.yachtzeeDefer") == epoch;
-	float garboBase = max(smmDSettingInt("crimboGarboFkBaseline").to_float(), smmDCEffectiveTurnValue().to_float());
+	if (smmDGet("_smm.daily.crimboLocketMissing") != epoch) { // #390 2.7: logged daily until 0
+		smmDSet("_smm.daily.crimboLocketMissing", epoch);
+		smmDLog(task, "NOTE", "locket: " + length(missing) + " labyrinth monsters still missing (one letter each)" + (missing != "" ? " (" + missing + ")" : ""));
+	}
+	int fkBaseline = smmDSettingInt("crimboGarboFkBaseline");
+	if (smmDCLSplitOn()) { // #390 2.7: garbo sandworm EV less drum machine if it moved >20%
+		int drum = mall_price($item[drum machine]);
+		int fromEv = smmDCSFkBaselineFrom(fkBaseline, smmDSettingInt("crimboSandwormEv").to_float(), drum, 0.20);
+		smmDLog(task, "NOTE", "free-kill baseline " + fromEv + " (setting " + fkBaseline + ", sandworm EV " + smmDSettingInt("crimboSandwormEv")
+			+ (smmDSettingInt("crimboSandwormEv") <= 0 ? " not exposed by garbo" : "") + ", drum machine " + drum + ")");
+		fkBaseline = fromEv;
+	}
+	float garboBase = max(fkBaseline.to_float(), smmDCEffectiveTurnValue().to_float());
 	smmDCLPool();
 	int prevAA = get_auto_attack();
 	familiar prevFam = my_familiar();
@@ -3139,6 +3624,10 @@ string [int] vE;float [string] a;int [string] n;float [string] r;SmmDCLRoomCand 
 smmDCLJointMuseumAllocateFrom(ps,vE,a,n,r,rC,pR,sp,sF,oC,pv,pg,vv,rv,rcp,bI,oRf,aSw);
 }
 void smmDCLJointOtherNow(string [int] lV,int oC,float sF,float [int] vVO,float [int] rVO,int [int] rCO){SmmDCLPile [int] noP;float [int] uP;boolean [int] uG;float [int] uB;smmDCLJointRunNow(smmDCLSplitOn(),noP,lV,oC,sF,smmDCLOutsideRefNow(),smmDCLSplitSwapNow(),uP,uG,vVO,rVO,rCO,uB);}
+void smmDCLRoomValuesNow(float [int] roomVals, int [int] roomCaps, float stopFloor) {
+	string [int] noV; float [int] uV;
+	smmDCLJointOtherNow(noV, -1, stopFloor, uV, roomVals, roomCaps);
+}
 float [int] smmDCLRemainingOtherValuesNow(boolean bounded, int stopAt, float floor) {
 	int otherCap = smmDCLActiveOtherBudget(bounded, stopAt);
 	float [int] out;
@@ -3528,22 +4017,53 @@ SmmDCSplit s1=smmDCSTurnSplitFrom(r1,hT,o.voa,o.extras,o.ticket);s1.objective-=c
 boolean u=s1.objective>s0.objective+0.0001;swO[0]=u;clear(rkO);if (u) foreach i,v in r1 rkO[i]=v;else foreach i,v in r0 rkO[i]=v;
 return u ? s1 : s0;
 }
+float smmDCLPlanSolveNow(int maxTurns, int turns, float voa, float extras, float ticket, float minValue, float [int] rankedOut, float [int] extraOut) {
+	float [string] unusedGemValues;
+	SmmDCLPile [int] piles = smmDCLRawExecutablePiles(unusedGemValues);
+	string [int] veins;
+	if (smmDCLHasLiveMap()) veins = smmDCLExecutableVeins();
+	string [int] elems = smmDCLVeinElemsFrom(veins);
+	boolean [string] want;
+	foreach i, e in elems if (e != "") want[e] = true;
+	foreach i, p in piles if (smmDCLElementGem(p.element) != "") want[p.element] = true;
+	float [string] ask; int [string] need; float [string] repl; int [string, int] segCap; float [string, int] segVal;
+	smmDCLGemInputsNow(want, ask, need, repl, segCap, segVal, false);
+	float [int] rv; int [int] rc; smmDCLRoomValuesNow(rv, rc, -1000000000.0);
+	int otherCap = smmDCLOtherBudget(max(0, maxTurns), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
+	foreach s in $ints[1, 5] {
+		int step = s == 5 ? kSmmDCVaporAdventures : s;
+		extraOut[step] = smmDCLPlanExtraFrom(piles, elems, ask, need, repl, segCap, segVal, rv, rc, maxTurns, otherCap, minValue, turns, voa, extras, ticket, step);
+	}
+	int [int] capOut;
+	float bestL = smmDCLPlanBestCapFrom(piles, elems, ask, need, repl, segCap, segVal, rv, rc, maxTurns, otherCap, minValue, turns, voa, extras, ticket, rankedOut, capOut);
+	extraOut[0] = capOut[0].to_float();
+	return bestL;
+}
 SmmDCSplit smmDCLSolveSplitNow(string task,string ph,int turns){
 string ep=smmDEpoch();clear(smmDCLHaircutFrozen);smmDCLHaircutLoaded=true;int t=max(0,turns);
 if (current_round()==0&&!handling_choice()) smmDCLRefreshMap(false);
 if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
 SmmDCLOutside o=smmDCLOutsideNow();float eM=smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue"));float oR=(o.paid&&o.ticket<=0.0)?o.voa:0.0;
 SmmDCSplit s;float [int] rk;boolean [int] sw;float [int] uR;boolean uS=false;float x=0.0;float x5=0.0;
+float lambda = kSmmDCSPlanCautious; int planCap = 0;
 smmDCLSolvingSplit=true;
 try {
-s=smmDCLHorizonSplitNow(t,o,oR,eM,rk,sw);uS=sw[0];
-x=smmDCSHorizonExtraFrom(s.objective,smmDCLHorizonSplitNow(t+1,o,oR,eM,uR,sw).objective,1);
-x5=smmDCSHorizonExtraFrom(s.objective,smmDCLHorizonSplitNow(t+kSmmDCVaporAdventures,o,oR,eM,uR,sw).objective,kSmmDCVaporAdventures);
+if (smmDSetting("crimboApprovedSinks") != "") {
+	float [int] extraOut;
+	lambda = smmDCLPlanSolveNow(t + kSmmDCVaporAdventures, t, o.voa, o.extras, o.ticket, eM, rk, extraOut);
+	s = smmDCSTurnSplitFrom(rk, t, o.voa, o.extras, o.ticket);
+	x = extraOut[1]; x5 = extraOut[kSmmDCVaporAdventures]; planCap = round(extraOut[0]);
+} else {
+	s=smmDCLHorizonSplitNow(t,o,oR,eM,rk,sw);uS=sw[0];
+	x=smmDCSHorizonExtraFrom(s.objective,smmDCLHorizonSplitNow(t+1,o,oR,eM,uR,sw).objective,1);
+	x5=smmDCSHorizonExtraFrom(s.objective,smmDCLHorizonSplitNow(t+kSmmDCVaporAdventures,o,oR,eM,uR,sw).objective,kSmmDCVaporAdventures);
+}
 } finally { smmDCLSolvingSplit=false; }
 if (ph=="labyrinth"){string [int] b=split_string(smmDGet(kSmmDCLSplitWorkerBaseKey),"\\|");if (count(b)!=2||b[0]!=ep) smmDSet(kSmmDCLSplitWorkerBaseKey,ep+"|"+max(0,smmDGet("_smm.daily.garboWorkerTurns").to_int()));}
 smmDSet(kSmmDCLSplitKey,smmDCSFormatSplit(ep,ph,s,x,x5,smmDCLSpent(),smmDCSTiesFrom(rk,s.k,s.outside)));
 smmDSet(kSmmDCLSplitSwapKey,smmDCLSplitIdNow()+"|"+(uS?"1":"0"));smmDCLPileTurnsCache=-1;smmDCLHaircutPersist();
-smmDLog(task,"NOTE","turn split ("+ph+"): T="+s.turns+" k="+s.k+" O="+round(s.outside)+" X="+round(x)+" X5="+round(x5)+" VOA="+round(o.voa)+" ticket="+round(o.ticket)+" extras="+round(o.extras)+" obj="+round(s.objective)+" n="+count(rk)+(s.k>0&&count(rk)>0?" top="+round(rk[0]):""));
+smmDSet(kSmmDCLPlanKey,smmDCSFormatPlanFrom(smmDCLSplitIdNow(),lambda,planCap));
+smmDLog(task,"NOTE","turn split ("+ph+"): T="+s.turns+" k="+s.k+" O="+round(s.outside)+" plan="+(smmDCSPlanCautiousFrom(lambda)?"cautious":to_string(round(lambda)))+" X="+round(x)+" X5="+round(x5)+" VOA="+round(o.voa)+" ticket="+round(o.ticket)+" extras="+round(o.extras)+" obj="+round(s.objective)+" n="+count(rk)+(s.k>0&&count(rk)>0?" top="+round(rk[0]):""));
 if (smmDCSFloorOverrideFrom(true,true,s.outside,smmDGet("smm.daily.crimboStopValue"),round(o.voa))) smmDLog(task,"NOTE","crimboStopValue "+smmDGet("smm.daily.crimboStopValue")+" overrides O "+round(s.outside));
 return s;
 }
@@ -3629,12 +4149,146 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	smmDCLGiantMisses = 0;
 	SmmDCLUnknownEntry [string] unknownsBefore = smmDCLUnknownMap();
 	int curRev = smmDCLMapRevNow();
+	boolean usingLiveMap = smmDCLHasLiveMap();
+	boolean hasSinks = smmDSetting("crimboApprovedSinks") != "";
+	boolean unifiedMode = usingLiveMap && smmDCLSplitOn() && hasSinks;
 	boolean vaporRetried = false;
-	boolean capRefresh = smmDCLSwitch(kSmmDCSwitchResistBoost) && smmDCLHasLiveMap();
+	boolean capRefresh = smmDCLSwitch(kSmmDCSwitchResistBoost) && usingLiveMap;
 	int pileRounds = 0;
 	boolean [string] triedPiles;boolean [string] failedVeins;int noProg=0;
 	while (noProg<10){
 	int spentPass=smmDCLSpent();int turnsPass=my_turncount();boolean restartFromPiles=false;int pileNoProg=0;
+	if (unifiedMode) {
+		boolean rebuildActions = true;
+		int actionRounds = 0;
+		while (rebuildActions) {
+		rebuildActions = false;
+		actionRounds += 1;
+		if (actionRounds >= 20) capRefresh = false;
+		int [int] sBx={0:stopAt},npB={0:pileNoProg};int pSt=smmDCLPotStepNow(task,bounded,sBx,hpFloor,true,npB);stopAt=sBx[0];pileNoProg=npB[0];if (pSt<0) return;if (pSt>0){rebuildActions=true;continue;}
+		float uFloor = smmDCLFloorNow(); float tieTop = floor(uFloor) + 1.0;
+		int pileTieLimit = smmDCLTieLimitNow(); int pileTies = smmDCLTiesUsedNow();
+		boolean [string] taintedElem;
+		SmmDCLAction [int] actions = smmDCLUnifiedActionsNow(bounded, stopAt, uFloor);
+		SmmDCLPile [int] worthCheck;
+		foreach ai, act in actions if (!act.isVein) worthCheck[count(worthCheck)] = act.pile;
+		smmDCLPileTurnsCache = smmDCLWorthPiles(worthCheck, uFloor);
+		foreach ai, act in actions {
+			smmDRequireEpoch(epoch);
+			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return; }
+			if (act.value < uFloor) break;
+			if (taintedElem contains act.element) continue;
+			boolean atTie = pileTieLimit >= 0 && act.value < tieTop;
+			if (atTie && pileTies >= pileTieLimit) break;
+			if (act.isVein) {
+				if (failedVeins contains act.pos) continue;
+				if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0 && current_round() == 0 && !handling_choice()) {
+					int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
+					int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
+					if (!vaporRetried && !bounded && usableLabTurns > 0 && otherCapRem > 0 && smmDCVaporDeferredPendingNow(epoch)) {
+						vaporRetried = true; SmmDCLPile [int] noPiles; string [int] noVeins;
+						float next5Val = smmDCLDeferredVaporValueNow(noPiles, 0, noVeins, 0, usableLabTurns, otherCapRem, uFloor, smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
+						if (next5Val > 0.0 && smmDCVaporRetryDeferred(next5Val)) { stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, kSmmDCVaporAdventures); rebuildActions = true; break; }
+					}
+				}
+				if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0 || current_round() != 0 || handling_choice()) {
+					if (actionRounds < 20) { if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); } rebuildActions = true; break; }
+					taintedElem[act.element] = true; continue;
+				}
+				int turnsBeforeVein = my_turncount();
+				boolean mined = smmDCLMine(act.pos, act.value);
+				smmDCLInvalidatePos(act.pos);
+				if (!mined) failedVeins[act.pos] = true;
+				if (atTie && my_turncount() > turnsBeforeVein) { smmDCLNoteTieTurn(); pileTies = smmDCLTiesUsedNow(); }
+				if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the vein at " + act.pos + " left a fight or choice open", true); return; }
+				if (!mined) {
+					if (actionRounds < 20) { if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); } stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0); rebuildActions = true; break; }
+					taintedElem[act.element] = true;
+				}
+				continue;
+			}
+			SmmDCLPile pile = act.pile;
+			if (triedPiles contains pile.pos) continue;
+			if (capRefresh && smmDCSRefreshDueFrom(smmDCLRunPileVisits, smmDCLRunVisitsAtRefresh, 50) && current_round() == 0 && !handling_choice()) {
+				smmDCLRunVisitsAtRefresh = smmDCLRunPileVisits;
+				if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); }
+				boolean refreshed = smmDCLRefreshMap(false);
+				int newSpent = max(0, smmDGet("_smm.crimbo.mapNewSpent").to_int());
+				smmDLog(task, "NOTE", "map refresh after " + smmDCLRunPileVisits + " pile visits: " + (refreshed ? newSpent + " newly spent" : "failed")
+					+ (refreshed && newSpent > 0 ? "; rebuilding the action list without this run's " + count(smmDCLRunVisited) + " visits" : ""));
+				if (refreshed && newSpent > 0) { stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0); rebuildActions = true; break; }
+			}
+			int preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
+			if (preAttemptBudget <= 0) {
+				int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
+				if (!vaporRetried && !bounded && usableLabTurns > 0 && smmDCVaporDeferredPendingNow(epoch)) {
+					vaporRetried = true;
+					int otherCapRem = min(usableLabTurns, max(0, smmDCTurns() - max(0, smmDCLSpent() - smmDCLPileSpent())));
+					float next5Val = smmDCLDeferredVaporValueNow(worthCheck, 0, smmDCLExecutableVeins(), 0, usableLabTurns, otherCapRem, uFloor, smmDCEffectiveTurnValue().to_float(), smmDCLPileShort);
+					if (next5Val > 0.0 && smmDCVaporRetryDeferred(next5Val)) { stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, kSmmDCVaporAdventures); rebuildActions = true; break; }
+				}
+				if (preAttemptBudget <= 0) break;
+			}
+			if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue;
+			triedPiles[pile.pos] = true;
+			string shortKey = (pile.giant ? "giant:" : "") + pile.element;
+			if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
+				int refHave = (shortHaveByKey contains shortKey) ? shortHaveByKey[shortKey] : numeric_modifier(pile.element + " Resistance").to_int();
+				if (!(shortCapByKey contains shortKey)) shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element);
+				batchDeferred[pile.pos] = smmDCLFormatShortDefer(pile.element, refHave, shortCapByKey[shortKey]);
+				if (actionRounds < 20) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0); rebuildActions = true; break; }
+				taintedElem[act.element] = true; continue;
+			}
+			if (!pile.giant && !smmDCLDress("pile", pile.element)) { if (!smmDCLCheckNoRestSpent("pile dress")) return; smmDLog(task, "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway"); }
+			if (!smmDCLCheckNoRestSpent("pile dress")) return;
+			if (have_effect($effect[Beaten Up]) > 0) { smmDCLStop("Beaten Up before a gem pile", true); return; }
+			if (my_maxhp() < hpFloor) {
+				smmDCLDeferPos(pile.pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLHpCapabilityScore()));
+				smmDLog(task, "NOTE", "deferred " + pile.pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
+				if (actionRounds < 20) { if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); } stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0); rebuildActions = true; break; }
+				taintedElem[act.element] = true; continue;
+			}
+			if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) { smmDCLStop("HP recovery before a gem pile failed (" + my_hp() + " HP)", true); return; }
+			if (!smmDCLCheckNoRestSpent("pile HP restore")) return;
+			if ((unknownsBefore contains pile.pos) && smmDCLShouldConsumeUnknownRetry(true, unknownsBefore[pile.pos], curRev, true)) smmDCLMarkUnknownRetried(pile.pos);
+			int turnsBeforePile = my_turncount(); int haveBeforePile = numeric_modifier(pile.element + " Resistance").to_int();
+			string outcome = smmDCLPickPileOutcome(pile, hpFloor);
+			int pileTurnsUsed = max(0, my_turncount() - turnsBeforePile);
+			if (atTie && pileTurnsUsed > 0) { smmDCLNoteTieTurn(); pileTies = smmDCLTiesUsedNow(); }
+			if (!smmDCLCheckNoRestSpent("pile pickup")) return;
+			if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
+			if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }
+			if (outcome == "resistance_short") { shortHaveByKey[shortKey] = haveBeforePile; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
+			if (smmDGet(kSmmDCLStopKey) != "") return;
+			boolean collectedNow = outcome == "collected";
+			string defReason = (smmDCLDeferredMap() contains pile.pos) ? smmDCLDeferredMap()[pile.pos] : "";
+			if (smmDCLCanRetryWithFeelPeaceful(outcome, pile.giant, preAttemptBudget - pileTurnsUsed, my_adventures(), smmDCLDeferredNeed(defReason), haveBeforePile)) {
+				boolean castOk = smmDCLCastFeelPeaceful();
+				if (!smmDCLCheckNoRestSpent("Feel Peaceful")) return;
+				int haveAfterFp = numeric_modifier(pile.element + " Resistance").to_int();
+				if (smmDCLFeelPeacefulIncreased(castOk, haveBeforePile, haveAfterFp)) {
+					smmDCLClearDeferred(pile.pos); remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
+					int turnsBeforeRetry = my_turncount();
+					string retryOut = smmDCLPickPileOutcome(pile, hpFloor);
+					if (atTie && my_turncount() > turnsBeforeRetry) { smmDCLNoteTieTurn(); pileTies = smmDCLTiesUsedNow(); }
+					if (!smmDCLCheckNoRestSpent("Feel Peaceful pile retry")) return;
+					if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
+					if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }
+					if (retryOut == "resistance_short") { shortHaveByKey[shortKey] = haveAfterFp; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
+					if (retryOut == "collected") collectedNow = true;
+				}
+			}
+			if (!collectedNow) {
+				if (actionRounds < 20) { if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); } stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0); rebuildActions = true; break; }
+				taintedElem[act.element] = true;
+			}
+		}
+		if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); }
+		if (!rebuildActions) {
+			sBx[0]=stopAt;npB[0]=pileNoProg;pSt=smmDCLPotStepNow(task,bounded,sBx,hpFloor,false,npB);stopAt=sBx[0];pileNoProg=npB[0];if (pSt<0) return;if (pSt>0){rebuildActions=true;continue;}
+		}
+		}
+	} else {
 	while (pileNoProg<10){
 	int [int] sBx={0:stopAt},npB={0:pileNoProg};int pSt=smmDCLPotStepNow(task,bounded,sBx,hpFloor,true,npB);stopAt=sBx[0];pileNoProg=npB[0];if (pSt<0) return;if (pSt>0) continue;
 	int pileTried0=count(triedPiles);int pileSpent0=smmDCLSpent();pileFloor=smmDCLFloorIntNow();
@@ -3762,8 +4416,9 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	}
 	break;
 	}
+	} // !unifiedMode
 	// #392 2.2: a potion for deferred resistance_short piles it repays, then those piles again
-	if (smmDCLSwitch(kSmmDCSwitchResistBoost) && smmDCLHasLiveMap()) {
+	if (smmDCLSwitch(kSmmDCSwitchResistBoost) && usingLiveMap) {
 		int boostSpent0 = smmDCLSpent();
 		if (!smmDCLResistBoosts(task, bounded, stopAt, hpFloor)) return;
 		if (smmDCLSplitOn() && smmDCLSpent() > boostSpent0) stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0);
@@ -3778,7 +4433,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	}
 	// then veins (unified from live map cache or manual fallback); preserve
 	// manual smm.daily.crimboVeins whenever the live map is authoritative (#370).
-	boolean usingLiveMap = smmDCLHasLiveMap();
+	if (!unifiedMode) {
 	int veinNoProg = 0;
 	while (veinNoProg < 64) {
 	string [int] veins = smmDCLExecutableVeins();
@@ -3852,6 +4507,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	if (vaporGrewVeins||(usingLiveMap&&!vaporRetried&&!bounded&&smmDCLActiveOtherBudget(bounded,stopAt)<=0&&count(smmDCSFilterExcludedFrom(smmDCLExecutableVeins(),failedVeins))>0&&smmDCLCanRetryOtherVaporNow(epoch))){veinNoProg=smmDCSNoProgressNextFrom(veinNoProg,smmDCLSpent()>spentBeforeVeins);continue;}
 	break;
 	}
+	} // !unifiedMode
 	if (restartFromPiles){noProg=smmDCSNoProgressNextFrom(noProg,smmDCLSpent()>spentPass||my_turncount()>turnsPass);continue;}
 	// then rooms by modelled value (unified from live map cache or manual fallback,
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
