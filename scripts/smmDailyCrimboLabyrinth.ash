@@ -1192,69 +1192,85 @@ string smmDCLVeinMaskSigFrom(string [int] veins) {
 }
 void smmDCLReconcileRoomsFrom(SmmDCLPile [int] piles, string [int] veinElems, float [int] vals, int [int] dup,
 		int [string] museumNeed, SmmDCLRoomCand [int] roomCands, int [string] placeRem, int recBudget, int otherCap,
-		float minFloor, float [int] roomValsOut, int [int] roomCapsOut) {
+		float minFloor, float actionFloor, float [int] roomValsOut, int [int] roomCapsOut) {
 	clear(roomValsOut); clear(roomCapsOut);
 	if (otherCap == 0 || count(roomCands) == 0) return;
-	float [string] rN; foreach e, n in museumNeed if (n > 0) rN[e] = n.to_float();
-	int [string] pRm; foreach pl, rm in placeRem if (rm > 0) pRm[pl] = rm;
-	boolean [int] usedP; boolean [int] usedV; boolean giantUsed = false;
-	int remB = recBudget >= 0 ? recBudget : 1000000;
-	int remO = otherCap >= 0 ? otherCap : 1000000;
-	while (remO > 0) {
-		int bKind = -1; int bIdx = -1; float bVal = -1000000000000.0; int bTk = 0; float bUse = 0.0;
-		if (remB > 0) {
-			foreach i, p in piles {
-				if (usedP contains i) continue;
-				if (p.giant && (giantUsed || (dup contains i))) continue;
-				float pv = (vals contains i) ? vals[i] : p.value;
-				if (pv >= minFloor && (bKind < 0 || pv > bVal + 0.0001)) { bKind = 0; bIdx = i; bVal = pv; bTk = 1; bUse = max(0.0, p.gems); }
+	boolean [int] prevP; boolean [int] prevV;
+	for (int rep = 0; rep < 4; rep++) {
+		clear(roomValsOut); clear(roomCapsOut);
+		float [string] rN; foreach e, n in museumNeed if (n > 0) rN[e] = n.to_float();
+		foreach pi in prevP { string el = piles[pi].element; if (rN contains el) rN[el] = max(0.0, rN[el] - max(0.0, piles[pi].gems)); }
+		foreach vi in prevV { string el = veinElems[vi]; if (rN contains el) rN[el] = max(0.0, rN[el] - kSmmDCSVeinGems); }
+		int [string] pRm; foreach pl, rm in placeRem if (rm > 0) pRm[pl] = rm;
+		boolean [int] usedP; boolean [int] usedV; boolean giantUsed = false;
+		int remB = recBudget >= 0 ? recBudget : 1000000;
+		int remO = otherCap >= 0 ? otherCap : 1000000;
+		while (remO > 0) {
+			int bKind = -1; int bIdx = -1; float bVal = -1000000000000.0; int bTk = 0; float bUse = 0.0;
+			if (remB > 0) {
+				foreach i, p in piles {
+					if (usedP contains i) continue;
+					if (p.giant && (giantUsed || (dup contains i))) continue;
+					float pv = (vals contains i) ? vals[i] : p.value;
+					if (pv >= actionFloor && (bKind < 0 || pv > bVal + 0.0001)) { bKind = 0; bIdx = i; bVal = pv; bTk = 1; bUse = max(0.0, p.gems); }
+				}
+				foreach i, e in veinElems {
+					if (e == "" || (usedV contains i)) continue;
+					int code = kSmmDCLVeinCode + i;
+					if (!(vals contains code) || vals[code] < 0.0) continue;
+					float vv = vals[code];
+					if (vv >= actionFloor && (bKind < 0 || vv > bVal + 0.0001)) { bKind = 1; bIdx = i; bVal = vv; bTk = 1; bUse = kSmmDCSVeinGems; }
+				}
 			}
-			foreach i, e in veinElems {
-				if (e == "" || (usedV contains i)) continue;
-				int code = kSmmDCLVeinCode + i;
-				if (!(vals contains code) || vals[code] < 0.0) continue;
-				float vv = vals[code];
-				if (vv >= minFloor && (bKind < 0 || vv > bVal + 0.0001)) { bKind = 1; bIdx = i; bVal = vv; bTk = 1; bUse = kSmmDCSVeinGems; }
+			foreach i, c in roomCands {
+				int rm = (pRm contains c.place) ? pRm[c.place] : 0;
+				if (rm <= 0) continue;
+				int capHere = min(rm, remO);
+				float nd = (rN contains c.element) ? rN[c.element] : 0.0;
+				float v = c.baseVal; int tk = capHere; float gu = 0.0;
+				if (nd > 0.0001 && c.gm > 0.0 && c.repl > c.ask) {
+					int ff = floor(nd / c.gm);
+					if (ff > 0) { v = c.baseVal + c.gm * (c.repl - c.ask); tk = min(capHere, ff); gu = tk * c.gm; }
+					else { v = c.baseVal + min(c.gm, nd) * (c.repl - c.ask); tk = 1; gu = nd; }
+				}
+				if (v >= minFloor && (bKind < 0 || v > bVal + 0.0001)) { bKind = 2; bIdx = i; bVal = v; bTk = tk; bUse = gu; }
+			}
+			if (bKind < 0 || bTk <= 0) break;
+			if (bKind == 0) {
+				usedP[bIdx] = true; if (piles[bIdx].giant) giantUsed = true;
+				remB -= 1;
+				string el = piles[bIdx].element;
+				if (!(prevP contains bIdx) && bUse > 0.0 && (rN contains el)) rN[el] = max(0.0, rN[el] - bUse);
+			} else if (bKind == 1) {
+				usedV[bIdx] = true; remB -= 1; remO -= 1;
+				string el = veinElems[bIdx];
+				if (!(prevV contains bIdx) && bUse > 0.0 && (rN contains el)) rN[el] = max(0.0, rN[el] - bUse);
+			} else {
+				SmmDCLRoomCand ch = roomCands[bIdx];
+				int ri = count(roomValsOut);
+				if (ri > 0 && roomValsOut[ri - 1] - bVal < 0.0001 && bVal - roomValsOut[ri - 1] < 0.0001) roomCapsOut[ri - 1] += bTk;
+				else { roomValsOut[ri] = bVal; roomCapsOut[ri] = bTk; }
+				pRm[ch.place] = max(0, pRm[ch.place] - bTk);
+				remO = max(0, remO - bTk);
+				remB = max(0, remB - bTk);
+				if (bUse > 0.0 && (rN contains ch.element)) rN[ch.element] = max(0.0, rN[ch.element] - bUse);
 			}
 		}
-		foreach i, c in roomCands {
-			int rm = (pRm contains c.place) ? pRm[c.place] : 0;
-			if (rm <= 0) continue;
-			int capHere = min(rm, remO);
-			float nd = (rN contains c.element) ? rN[c.element] : 0.0;
-			float v = c.baseVal; int tk = capHere; float gu = 0.0;
-			if (nd > 0.0001 && c.gm > 0.0 && c.repl > c.ask) {
-				int ff = floor(nd / c.gm);
-				if (ff > 0) { v = c.baseVal + c.gm * (c.repl - c.ask); tk = min(capHere, ff); gu = tk * c.gm; }
-				else { v = c.baseVal + min(c.gm, nd) * (c.repl - c.ask); tk = 1; gu = nd; }
-			}
-			if (v >= minFloor && (bKind < 0 || v > bVal + 0.0001)) { bKind = 2; bIdx = i; bVal = v; bTk = tk; bUse = gu; }
+		boolean grew = false;
+		foreach pi in usedP {
+			string el = piles[pi].element;
+			if (!(prevP contains pi) && (museumNeed contains el) && museumNeed[el] > 0) { prevP[pi] = true; grew = true; }
 		}
-		if (bKind < 0 || bTk <= 0) break;
-		if (bKind == 0) {
-			usedP[bIdx] = true; if (piles[bIdx].giant) giantUsed = true;
-			remB -= 1;
-			string el = piles[bIdx].element;
-			if (bUse > 0.0 && (rN contains el)) rN[el] = max(0.0, rN[el] - bUse);
-		} else if (bKind == 1) {
-			usedV[bIdx] = true; remB -= 1; remO -= 1;
-			string el = veinElems[bIdx];
-			if (bUse > 0.0 && (rN contains el)) rN[el] = max(0.0, rN[el] - bUse);
-		} else {
-			SmmDCLRoomCand ch = roomCands[bIdx];
-			int ri = count(roomValsOut);
-			if (ri > 0 && roomValsOut[ri - 1] - bVal < 0.0001 && bVal - roomValsOut[ri - 1] < 0.0001) roomCapsOut[ri - 1] += bTk;
-			else { roomValsOut[ri] = bVal; roomCapsOut[ri] = bTk; }
-			pRm[ch.place] = max(0, pRm[ch.place] - bTk);
-			remO = max(0, remO - bTk);
-			remB = max(0, remB - bTk);
-			if (bUse > 0.0 && (rN contains ch.element)) rN[ch.element] = max(0.0, rN[ch.element] - bUse);
+		foreach vi in usedV {
+			string el = veinElems[vi];
+			if (!(prevV contains vi) && (museumNeed contains el) && museumNeed[el] > 0) { prevV[vi] = true; grew = true; }
 		}
+		if (!grew) break;
 	}
 }
 void smmDCLJointValuesRuntimeRoomsFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
 		int [string, int] segCap, float [string, int] segVal, float [int] staticRoomVals, int [int] staticRoomCaps, SmmDCLRoomCand [int] roomCands, int [string] placeRem,
-		float lambda, int maxPerElem, int budget, int recBudget, int otherCap, float minFloor, float tieFloor, int tieRem,
+		float lambda, int maxPerElem, int budget, int recBudget, int otherCap, float minFloor, float actionFloor, float tieFloor, int tieRem,
 		float [int] vals, boolean [int] sel, int [int] rank, int [int] dup, string [int] usedVeins, float [int] roomValsOut, int [int] roomCapsOut) {
 	string [int] activeVeins;
 	foreach i, e in veinElems activeVeins[i] = (otherCap == 0) ? "" : e;
@@ -1265,7 +1281,7 @@ void smmDCLJointValuesRuntimeRoomsFrom(SmmDCLPile [int] piles, string [int] vein
 		clear(vals); clear(sel); clear(rank); clear(dup);
 		smmDCLJointValuesFrom(piles, activeVeins, ask, museumNeed, replacement, segCap, segVal, curLambda, curCap, vals, sel, rank, dup);
 		if (count(roomCands) > 0) {
-			smmDCLReconcileRoomsFrom(piles, activeVeins, vals, dup, museumNeed, roomCands, placeRem, recBudget >= 0 ? recBudget : budget, otherCap, minFloor, curRV, curRC);
+			smmDCLReconcileRoomsFrom(piles, activeVeins, vals, dup, museumNeed, roomCands, placeRem, recBudget >= 0 ? recBudget : budget, otherCap, minFloor, actionFloor, curRV, curRC);
 		} else {
 			clear(curRV); clear(curRC);
 			foreach i, rv in staticRoomVals curRV[i] = rv;
@@ -1369,7 +1385,7 @@ void smmDCLJointValuesRuntimeFrom(SmmDCLPile [int] piles, string [int] veinElems
 		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, float lambda, int maxPerElem, int budget, int otherCap, float minFloor,
 		float tieFloor, int tieRem, float [int] vals, boolean [int] sel, int [int] rank, int [int] dup, string [int] usedVeins) {
 	SmmDCLRoomCand [int] noRC; int [string] noPR; float [int] uRV; int [int] uRC;
-	smmDCLJointValuesRuntimeRoomsFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, noRC, noPR, lambda, maxPerElem, budget, budget, otherCap, minFloor, tieFloor, tieRem, vals, sel, rank, dup, usedVeins, uRV, uRC);
+	smmDCLJointValuesRuntimeRoomsFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, roomVals, roomCaps, noRC, noPR, lambda, maxPerElem, budget, budget, otherCap, minFloor, minFloor, tieFloor, tieRem, vals, sel, rank, dup, usedVeins, uRV, uRC);
 }
 void smmDCLJointValuesRuntimeFrom(SmmDCLPile [int] piles, string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement,
 		int [string, int] segCap, float [string, int] segVal, float [int] roomVals, int [int] roomCaps, float lambda, int budget, int otherCap, float minFloor,
@@ -1392,7 +1408,7 @@ SmmDCLAction [int] smmDCLUnifiedActionsRoomsFrom(SmmDCLPile [int] piles, string 
 		int [string, int] segCap, float [string, int] segVal, float [int] staticRoomVals, int [int] staticRoomCaps, SmmDCLRoomCand [int] roomCands, int [string] placeRem,
 		float lambda, int maxPerElem, int budget, int otherCap, float minFloor, float tieFloor, int tieRem) {
 	float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeins; float [int] outRV; int [int] outRC;
-	smmDCLJointValuesRuntimeRoomsFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, staticRoomVals, staticRoomCaps, roomCands, placeRem, lambda, maxPerElem, budget, budget, otherCap, minFloor, tieFloor, tieRem, vals, sel, rank, dup, usedVeins, outRV, outRC);
+	smmDCLJointValuesRuntimeRoomsFrom(piles, veinElems, ask, museumNeed, replacement, segCap, segVal, staticRoomVals, staticRoomCaps, roomCands, placeRem, lambda, maxPerElem, budget, budget, otherCap, minFloor, minFloor, tieFloor, tieRem, vals, sel, rank, dup, usedVeins, outRV, outRC);
 	SmmDCLAction [int] actions; boolean [string] dupPos;
 	foreach i, p in piles {
 		float v = (vals contains i) ? vals[i] : p.value;
@@ -1530,7 +1546,8 @@ float smmDCLPlanBestCapRoomsFrom(SmmDCLPile [int] piles, string [int] veinElems,
 		if (seenCand contains lk) continue;
 		seenCand[lk] = true;
 		float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeins; float [int] outRV; int [int] outRC;
-		smmDCLJointValuesRuntimeRoomsFrom(piles, activeVeins, ask, museumNeed, replacement, segCap, segVal, staticRoomVals, staticRoomCaps, roomCands, placeRem, l, pCap, -1, max(0, turns), max(0, otherCap), minValue, floor(minValue), -1, vals, sel, rank, dup, usedVeins, outRV, outRC);
+		float actionFloor = max(minValue, ticket <= 0.0 ? voa : 0.0);
+		smmDCLJointValuesRuntimeRoomsFrom(piles, activeVeins, ask, museumNeed, replacement, segCap, segVal, staticRoomVals, staticRoomCaps, roomCands, placeRem, l, pCap, -1, max(0, turns), max(0, otherCap), minValue, actionFloor, floor(minValue), -1, vals, sel, rank, dup, usedVeins, outRV, outRC);
 		string msig = smmDCLVeinMaskSigFrom(usedVeins);
 		if (!(seenMask contains msig)) {
 			seenMask[msig] = true; float [int] extraSlopes; int [int] extraCaps;
@@ -1687,7 +1704,7 @@ SmmDCLPile [int] smmDCLPilesAtShadowPriceNow(SmmDCLPile [int] piles, string [int
 	if (!cachedOnly) smmDCLRoomCandidatesNow(smmDCLSplitOn(), ask, need, repl, rC, pR);
 	float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeinsP; float [int] uRV; int [int] uRC;
 	int pb = smmDCLPlanBudgetNow();
-	smmDCLJointValuesRuntimeRoomsFrom(piles, veinElems, ask, need, repl, segCap, segVal, noRV, noRC, rC, pR, smmDCLPlanLambdaNow(), smmDCLPlanCapNow(), pb, pb, otherCap, smmDCLFloorNow(), floor(smmDCLFloorNow()), -1, vals, sel, rank, dup, usedVeinsP, uRV, uRC);
+	smmDCLJointValuesRuntimeRoomsFrom(piles, veinElems, ask, need, repl, segCap, segVal, noRV, noRC, rC, pR, smmDCLPlanLambdaNow(), smmDCLPlanCapNow(), pb, pb, otherCap, smmDCLFloorNow(), smmDCLFloorNow(), floor(smmDCLFloorNow()), -1, vals, sel, rank, dup, usedVeinsP, uRV, uRC);
 	int [int] byRank; foreach i in piles byRank[count(byRank)] = i;
 	sort byRank by (rank contains value) ? rank[value] : 1000000000;
 	SmmDCLPile [int] out;
@@ -1714,7 +1731,7 @@ if (!cO && smmDSetting("crimboApprovedSinks") != "") {
 	smmDCLRoomCandidatesNow(smmDCLSplitOn(), ask, need, repl, rC, pR);
 	float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeinsV; float [int] uRV; int [int] uRC;
 	int pbV = smmDCLPlanBudgetNow();
-	smmDCLJointValuesRuntimeRoomsFrom(ps, elems, ask, need, repl, segCap, segVal, noRV, noRC, rC, pR, smmDCLPlanLambdaNow(), smmDCLPlanCapNow(), pbV, pbV, vOtherCap, smmDCLFloorNow(), floor(smmDCLFloorNow()), -1, vals, sel, rank, dup, usedVeinsV, uRV, uRC);
+	smmDCLJointValuesRuntimeRoomsFrom(ps, elems, ask, need, repl, segCap, segVal, noRV, noRC, rC, pR, smmDCLPlanLambdaNow(), smmDCLPlanCapNow(), pbV, pbV, vOtherCap, smmDCLFloorNow(), smmDCLFloorNow(), floor(smmDCLFloorNow()), -1, vals, sel, rank, dup, usedVeinsV, uRV, uRC);
 	float [int] out; foreach i in vs out[i] = (vals contains (kSmmDCLVeinCode + i)) ? vals[kSmmDCLVeinCode + i] : -1.0;
 	return out;
 }

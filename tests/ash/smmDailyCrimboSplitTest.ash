@@ -523,6 +523,15 @@ ck(s0.k==1&&nr(x50*5,7000)&&rfOk&&smmDCSRefreshNeededFrom(r14,0,0,true)&&s2.k==0
 	float [int] revRk2; int [int] revCap2;
 	float revL2 = smmDCLPlanBestCapRoomsFrom(revP2, jmV, revAsk, revNeed, revRepl, revSegC, revSegV, jmNoRV, jmNoRC, revRC, jmPR, 3, 3, 0.0, 3, 3000.0, 0.0, 0.0, revRk2, revCap2);
 	check(near(revL2, 12400.0) && count(revRk2) == 3 && near(revRk2[0], 12400.0) && near(revRk2[1], 12400.0) && near(revRk2[2], 6000.0), "sink premium reverses preliminary room-vs-pile ranking and strips room Museum premium");
+	SmmDCLPile [int] hiRmP = {0:pl("1,1","hot",5,false,0,1)}; float [string] hiRmAsk = {"hot":1000.0}, hiRmRepl = {"hot":5000.0}; int [string] hiRmNeed = {"hot":2}, hiRmPR = {"plA":2};
+	SmmDCLRoomCand [int] hiRmRC = {0:new SmmDCLRoomCand("plA","hot",9000.0,1.0,1000.0,5000.0)};
+	float [int] hiRmRk3, hiRmRk2, hiRmRkV; int [int] hiRmCap;
+	smmDCLPlanBestCapRoomsFrom(hiRmP, jmV, hiRmAsk, hiRmNeed, hiRmRepl, jmSegC, jmSegV, jmNoRV, jmNoRC, hiRmRC, hiRmPR, 3, 3, 0.0, 3, 3000.0, 0.0, 0.0, hiRmRk3, hiRmCap);
+	smmDCLPlanBestCapRoomsFrom(hiRmP, jmV, hiRmAsk, hiRmNeed, hiRmRepl, jmSegC, jmSegV, jmNoRV, jmNoRC, hiRmRC, hiRmPR, 2, 2, 0.0, 2, 3000.0, 0.0, 0.0, hiRmRk2, hiRmCap);
+	smmDCLPlanBestCapRoomsFrom(hiRmP, jmV, hiRmAsk, hiRmNeed, hiRmRepl, jmSegC, jmSegV, jmNoRV, jmNoRC, hiRmRC, hiRmPR, 3, 3, 0.0, 3, 8000.0, 0.0, 0.0, hiRmRkV, hiRmCap);
+	check(count(hiRmRk3) == 3 && near(hiRmRk3[0], 13000.0) && near(hiRmRk3[1], 9000.0) && near(hiRmRk3[2], 5000.0)
+		&& count(hiRmRk2) == 2 && near(hiRmRk2[0], 13000.0) && near(hiRmRk2[1], 13000.0)
+		&& near(hiRmRkV[0], 13000.0) && near(hiRmRkV[1], 13000.0), "higher-value room only gets residual Museum gap after selected lower-value pile");
 	clear(smmDTestProps); clrT(); smmDCLMapLoaded = true; clear(smmDCLMapCache);
 	mU("10,10", "hot", 200, 10);
 	spP("crimboTurnSplit", "true"); spP("crimboResistBoost", "true"); spP("crimboResistBoostCap", "10000");
