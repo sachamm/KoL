@@ -2995,7 +2995,9 @@ void smmDCLStop(string why, boolean problem) {
 	smmDSet(kSmmDCLStopKey, why);
 	smmDLog("crimbo.labyrinth", problem ? "FAIL" : "NOTE", "labyrinth stopped for today: " + why);
 	if (!problem) return;
-	if (!smmDCLStopChargesTaskFrom(problem, smmDCLHostTask != "", current_round() != 0 || handling_choice())) {
+	// a chained fight or a choice still to come counts as open too
+	boolean encounterOpen = current_round() != 0 || handling_choice() || in_multi_fight() || choice_follows_fight();
+	if (!smmDCLStopChargesTaskFrom(problem, smmDCLHostTask != "", encounterOpen)) {
 		smmDLog(smmDCLHostTask, "NOTE", "labyrinth spend-down stopped (" + why + "): charged to crimbo.labyrinth, " + smmDCLHostTask + " carries on");
 		return;
 	}

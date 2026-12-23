@@ -562,11 +562,14 @@ void main() {
 	check(smmDTaskProblem == "", "a plain stop is never a problem");
 	smmDTaskProblem = ""; smmDSet(kSmmDCLStopKey, savedLabStop); smmDCLHostTask = savedHost;
 	string stopSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
-	int sdAt = index_of(stopSrc, "boolean smmDCLSpendDown(string task, int stopAt) {"); int sdEnd = index_of(stopSrc, "boolean smmDCLSpendDown(string task, int stopAt, int baseStop) {", sdAt);
-	check(sdAt > 0 && sdEnd > sdAt && contains_text(substring(stopSrc, sdAt, sdEnd), "smmDCLHostTask = task;")
+	int labAt = index_of(stopSrc, "void smmDCLabyrinth() {"); int sdAt = index_of(stopSrc, "boolean smmDCLSpendDown(string task, int stopAt) {"); int sdEnd = index_of(stopSrc, "boolean smmDCLSpendDown(string task, int stopAt, int baseStop) {", sdAt);
+	check(labAt > 0 && sdAt > labAt && sdEnd > sdAt && contains_text(substring(stopSrc, sdAt, sdEnd), "smmDCLHostTask = task;")
 		&& contains_text(substring(stopSrc, sdAt, sdEnd), "try { smmDCLRunCore(task, true, floorStop); } finally { smmDCLHostTask = prevHost; }")
-		&& !contains_text(substring(stopSrc, index_of(stopSrc, "void smmDCLabyrinth() {"), sdAt), "smmDCLHostTask"),
+		&& !contains_text(substring(stopSrc, labAt, sdAt), "smmDCLHostTask")
+		&& !contains_text(substring(stopSrc, sdEnd), "smmDCLRunCore(") && contains_text(substring(stopSrc, sdEnd), "try { return smmDCLSpendDown(task, stopAt); }"),
 		"only the spend-down names a host, and restores it however the run ends");
+	check(contains_text(stopSrc, "boolean encounterOpen = current_round() != 0 || handling_choice() || in_multi_fight() || choice_follows_fight();"),
+		"a chained fight or a choice still to come is an open encounter for the host");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	smmDCLInvalidatePos("55,0");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
