@@ -107,6 +107,7 @@ void main() {
 
  // smmMuseumProgress: Meat for rank progress toward the next milestone
  float rv = smmMuseumRankValue();
+ check(rv > 0, "a rank is worth some Meat, so the progress checks below are not 0 == 0");
  smmMuseumTestDisplay[it] = 2; smmMuseumTestHeld[it] = 2; // stock 0, total 2, below the top ten (5)
  same(smmMuseumProgress(it, 1), rv / 3, "one of the three copies to the top ten");
  same(smmMuseumProgress(it, 10), rv, "progress past the milestone is capped at one milestone");

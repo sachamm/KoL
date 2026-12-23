@@ -48,15 +48,18 @@ void main() {
  smmGuardTestBudget = 1000;
  check(smmGuardBuy(0, it, 100) == 0 && smmGuardTestBuyCalls == 4, "a zero quantity sends no buy");
 
- // A partial fill returns what was bought; a no-fill is remembered for that ceiling.
- smmGuardTestFill = 3;
- got = smmGuardBuy(10, it, 100);
- check(got == 3 && smmGuardTestBuyCalls == 5, "a partial fill returns the copies actually bought");
- check(!(smmGuardDeniedBuys contains it), "a partial fill clears the item's denial memory");
+ // A no-fill is remembered for that ceiling; a later partial fill returns what
+ // was bought and clears that memory.
+ check(!(smmGuardDeniedBuys contains it), "no denial is recorded before a no-fill");
  smmGuardTestFill = 0;
  got = smmGuardBuy(10, it, 100);
- check(got == 0 && smmGuardDeniedBuys[it] == 100, "a no-fill records the denied ceiling");
+ check(got == 0 && smmGuardTestBuyCalls == 5 && smmGuardDeniedBuys[it] == 100, "a no-fill records the denied ceiling");
  check(!smmGuardMayTryBuy(it, 100) && smmGuardMayTryBuy(it, 101), "the same ceiling is not retried; a higher one may be");
+ smmGuardTestFill = 3;
+ got = smmGuardBuy(10, it, 105);
+ buyIs(got, 6, 9, 105, "a partial fill is sent (1,000 Meat of allowance asks for 9 at 105)");
+ check(got == 3, "a partial fill returns the copies actually bought");
+ check(!(smmGuardDeniedBuys contains it) && smmGuardMayTryBuy(it, 100), "a partial fill clears the item's denial memory");
 
  // The Dinsey ticket's ceiling takes the access tolerance on the average.
  item ticket = $item[one-day ticket to Dinseylandfill];

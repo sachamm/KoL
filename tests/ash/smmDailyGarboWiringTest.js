@@ -70,8 +70,9 @@ exports.main = function () {
   // Every policy hook, and only these, each to its guard.
   sameKeys(policy, ["ready", "buy", "craft", "craftPurchase", "consume", "consumptionQuantity", "afterUse", "held"], "policy hooks");
   const it = { name: "seal tooth" };
+  let mark = calls.length;
   policy.ready();
-  check(same(last("smmGuardReady"), ["smmGuardReady"]), "ready -> smmGuardReady");
+  check(calls.length === mark + 1 && same(calls[mark], ["smmGuardReady"]), "ready -> smmGuardReady");
   check(policy.buy(3, it, 120) === "ret:smmGuardBuy" && same(last("smmGuardBuy"), ["smmGuardBuy", 3, it, 120]), "buy -> smmGuardBuy(quantity, item, limit), result returned");
   check(policy.craft(2, it) === "ret:smmGuardCraft" && same(last("smmGuardCraft"), ["smmGuardCraft", 2, it]), "craft -> smmGuardCraft");
   check(policy.craftPurchase(1, it, 900) === "ret:smmGuardCraftPurchase" && same(last("smmGuardCraftPurchase"), ["smmGuardCraftPurchase", 1, it, 900]), "craftPurchase -> smmGuardCraftPurchase");
@@ -83,7 +84,9 @@ exports.main = function () {
   policy.consume(1, it, false);
   check(same(last("smmGuardConsume"), ["smmGuardConsume", 1, it, false, -1]), "consume: a negative autoBuyPriceLimit forbids replacement buys");
   props.autoBuyPriceLimit = "abc";
+  mark = calls.length;
   throws(function () { policy.consume(1, it, false); }, "consume: a malformed autoBuyPriceLimit throws instead of buying");
+  check(calls.length === mark, "and never reaches smmGuardConsume");
   props.autoBuyPriceLimit = "20000";
   check(policy.consumptionQuantity(5, it, true) === "ret:smmGuardConsumptionQuantity" && same(last("smmGuardConsumptionQuantity"), ["smmGuardConsumptionQuantity", 5, it, true]), "consumptionQuantity -> smmGuardConsumptionQuantity");
   policy.afterUse(it, false);
@@ -116,8 +119,9 @@ exports.main = function () {
   // runWorker: the worker, garbo's arguments, the kolmafia module and the run hooks.
   check(ran && ran.worker === workerToken && ran.args === "-10 nobarf" && ran.native === fakeKm, "runWorker gets the worker, the arguments and kolmafia");
   sameKeys(ran.policy, ["ready", "barfHold"], "run hooks");
+  mark = calls.length;
   ran.policy.ready();
-  check(same(last("smmGuardReady"), ["smmGuardReady"]), "run ready -> smmGuardReady");
+  check(calls.length === mark + 1 && same(calls[mark], ["smmGuardReady"]), "run ready -> smmGuardReady");
   check(ran.policy.barfHold() === "ret:smmGuardBarfHold", "barfHold -> smmGuardBarfHold");
 
   // A worker abort still ends the worker (the Pricegun answers are kept).
@@ -125,5 +129,5 @@ exports.main = function () {
   throws(function () { main(""); }, "a worker abort propagates");
   check(calls.length > 0 && calls[calls.length - 1][0] === "smmGuardEndWorker", "smmGuardEndWorker runs after a worker abort");
 
-  km.print((failures ? "FAILED" : "PASS") + " smmDailyGarboWiringTest: " + checks + " checks");
+  km.print((failures ? "FAILED" : "PASS") + " smmDailyGarboWiringTest: " + (failures ? failures + " of " : "") + checks + " checks");
 };
