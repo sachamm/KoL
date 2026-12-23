@@ -12,7 +12,7 @@ const GEM_ELEMENT = {
     'Hell emerald': 'stench', 'Hell hematite': 'spooky', 'Hell amethyst': 'sleaze',
 };
 const PILE_CAP = 102;
-const GIANT_VEIN_GEMS = 700;     // smmDCLGiantVeinGems
+const GIANT_VEIN_GEMS = 620;     // smmDCLGiantVeinGems (plan v5 2.1: the mean of the takes on record)
 const VEIN_GEMS_ASSUMED = 3.0;   // smmDailyCrimboLabyrinth.ash vein value today
 const VEIN_GEMS_OBSERVED = 4.0;  // plan 2.4
 const DEAD_HAVE = 51;            // plan 2.1/2.3: a test counts only at >= 51 resistance
