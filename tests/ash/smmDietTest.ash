@@ -2106,40 +2106,36 @@ void main() {
 	check(smmDietStoreAffordableFrom(35,12,10)==2&&smmDietStoreAffordableFrom(25,20,10)==0&&smmDietStoreAffordableFrom(5,30,10)==0&&smmDietStoreKeepFrom(35,35,0,0)==0&&smmDietStoreKeepFrom(35,20,0,0)==15&&smmDietStoreKeepFrom(35,35,10,0)==10&&smmDietStoreKeepFrom(35,20,5,30)==30,"sak");
 	smmDietParseStorePrices("1:5000:3:0",true);check(smmDietStoreBuy(to_item(1),1)==0&&!smmDietStoreAcquire(to_item(1),99),"soff");
 	{
-		item sI=$item[seal tooth];string sE="20261221:1:1";smmDietParseStorePrices(sI.to_int()+":5000:2:0",true);clear(dietConsumables);
-		DietItem sD=toy(sI.name,10,"food",1,0,0,5000);smmDietAdd(sD);DietPlan sP=new DietPlan();sP.rows[0]=toyRow(sI.name);sP.rows[0].spec=dtoNewSpec(sD);sP.parts[0,3]=2;
-		DietSettings sS=new DietSettings();smmDietStage2TestMode=true;smmDietStage2TestStoreBuyFn="stage2SimStoreBuy";
-		clrS2Store();clear(smmDietStage2TestStoreAvail);clear(smmDietStage2TestTotal);clear(smmDietStage2TestInv);clear(smmDietStage2TestAvail);clear(smmDietStage2TestReserved);clear(testS2FillLimit);
-		smmDietStage2TestStoreAvail[sI]=2;smmDietStage2TestReserved[sI]=4;s2Set(sI,4,4,4);
-		smmDietStage2TestMeat=0;smmDietMeatAtStart=0;smmDietBudgetRoom=0.0;smmDietStage2TestSpLeft=3;smmDietStage2TestSpAccess=true;
-		{
-			smmDietAdd(toy("toast",10,"food",1,0,0,5000));int [string] mU={sI.name:2,"toast":1};near(smmDietPlanPurchaseCost(mU,dietConsumables,"spareNone"),5000,"s0c");
-			smmDietRestrictToOwned(dietConsumables,"spareNone");boolean hS=false;boolean hC=false;foreach ci,ce in dietConsumables{if(ce.name==sI.name)hS=true;if(ce.name=="toast")hC=true;}
-			check(hS&&!hC&&smmDietStoreUnfencedFrom(true,false)&&!smmDietStoreUnfencedFrom(true,true)&&!smmDietStoreUnfencedFrom(false,false),"srm");
-		}
-		check(vptS2(sP,sS,0)=="","stOk");smmDietStage2TestStoreAvail[sI]=1;check(vptS2(sP,sS,0)=="store_unavailable:"+sI.name,"stSh");
-		smmDietStage2TestStoreAvail[sI]=2;testS2FillLimit[sI]=2;testS2InterruptOn=sI;
-		SmmDietStage2Result rI=smmDietStage2Preflight(sP,sS,sE,false,"spareCustom");
-		SmmDietPendingReconcile rC=smmDietReconcilePendingBuyState(smmDietStage2TestProps[kSmmDietPendingBuyKey],sE,smmDietStage2TestTotal[sI],smmDietStage2TestMeat,smmDietS2FreshCredit(sE,sI),0,0);
-		check(!rI.readyToConsume&&rI.error=="interrupted:"+sI.name&&rC.error==""&&rC.targetCredit==2&&rC.targetSpent==0&&rC.targetBought==0,"s2ir");
-		clrS2Store();s2Set(sI,4,0,4);testS2FillLimit[sI]=2;testS2InterruptOn=$item[none];
-		SmmDietStage2Result rO=smmDietStage2Preflight(sP,sS,sE,false,"spareCustom");
-		check(rO.readyToConsume&&rO.error==""&&rO.recordedSpent==0&&smmDietStage2TestProps[kSmmDietPendingBuyKey]==""&&smmDietS2FreshCredit(sE,sI)==2,"s2ok");
-		clear(testCustomSpares);smmDietParseStorePrices("",true);smmDietParseStoreOnly(sI.to_int().to_string(),true);clear(smmDietPriceCache);
-		check(!smmDietPriceOf(sI,true).ok&&vptS2(sP,sS,100000)=="store_unavailable:"+sI.name,"soT");
-		clrS2Store();smmDietStage2TestMeat=100000;smmDietMeatAtStart=100000;smmDietBudgetRoom=100000.0;
-		SmmDietStage2Result rB=smmDietStage2Preflight(sP,sS,sE,false,"spareCustom");
-		check(!rB.readyToConsume&&rB.error=="store_unavailable:"+sI.name&&testS2BuyCalls[sI]==0&&!smmDietAcquire(sI.name,99,10000),"soS2");
-		smmDietStage2TestStoreBuyFn="";clear(smmDietStage2TestStoreAvail);smmDietStage2TestMode=false;
+	item sI=$item[seal tooth];string sE="20261221:1:1",sC="spareCustom",sU="store_unavailable:"+sI.name;smmDietParseStorePrices(sI.to_int()+":5000:2:0",true);clear(dietConsumables);
+	DietItem sD=toy(sI.name,10,"food",1,0,0,5000);smmDietAdd(sD);DietPlan sP=new DietPlan();sP.rows[0]=toyRow(sI.name);sP.rows[0].spec=dtoNewSpec(sD);sP.parts[0,3]=2;
+	DietSettings sS=new DietSettings();smmDietStage2TestMode=true;smmDietStage2TestStoreBuyFn="stage2SimStoreBuy";
+	clrS2Store();clear(smmDietStage2TestStoreAvail);clear(smmDietStage2TestTotal);clear(smmDietStage2TestInv);clear(smmDietStage2TestAvail);clear(smmDietStage2TestReserved);clear(testS2FillLimit);
+	smmDietStage2TestStoreAvail[sI]=2;smmDietStage2TestReserved[sI]=4;s2Set(sI,4,4,4);
+	smmDietStage2TestMeat=0;smmDietMeatAtStart=0;smmDietBudgetRoom=0.0;smmDietStage2TestSpLeft=3;smmDietStage2TestSpAccess=true;
+	smmDietAdd(toy("toast",10,"food",1,0,0,5000));int [string] mU={sI.name:2,"toast":1};near(smmDietPlanPurchaseCost(mU,dietConsumables,"spareNone"),5000,"s0c");
+	smmDietRestrictToOwned(dietConsumables,"spareNone");boolean hS=false,hC=false;foreach ci,ce in dietConsumables{if(ce.name==sI.name)hS=true;if(ce.name=="toast")hC=true;}
+	check(hS&&!hC&&smmDietStoreUnfencedFrom(true,false)&&!smmDietStoreUnfencedFrom(true,true)&&!smmDietStoreUnfencedFrom(false,false),"srm");
+	check(vptS2(sP,sS,0)=="","stOk");smmDietStage2TestStoreAvail[sI]=1;check(vptS2(sP,sS,0)==sU,"stSh");
+	smmDietStage2TestStoreAvail[sI]=2;testS2FillLimit[sI]=2;testS2InterruptOn=sI;
+	SmmDietStage2Result rI=smmDietStage2Preflight(sP,sS,sE,false,sC);
+	SmmDietPendingReconcile rC=smmDietReconcilePendingBuyState(smmDietStage2TestProps[kSmmDietPendingBuyKey],sE,smmDietStage2TestTotal[sI],smmDietStage2TestMeat,smmDietS2FreshCredit(sE,sI),0,0);
+	check(!rI.readyToConsume&&rI.error=="interrupted:"+sI.name&&rC.error==""&&rC.targetCredit==2&&rC.targetSpent==0&&rC.targetBought==0,"s2ir");
+	clrS2Store();s2Set(sI,4,0,4);testS2FillLimit[sI]=2;testS2InterruptOn=$item[none];
+	SmmDietStage2Result rO=smmDietStage2Preflight(sP,sS,sE,false,sC);
+	check(rO.readyToConsume&&rO.error==""&&rO.recordedSpent==0&&smmDietStage2TestProps[kSmmDietPendingBuyKey]==""&&smmDietS2FreshCredit(sE,sI)==2,"s2ok");
+	clear(testCustomSpares);smmDietParseStorePrices("",true);smmDietParseStoreOnly(sI.to_int().to_string(),true);clear(smmDietPriceCache);
+	check(!smmDietPriceOf(sI,true).ok&&vptS2(sP,sS,100000)==sU,"soT");
+	clrS2Store();smmDietStage2TestMeat=100000;smmDietMeatAtStart=100000;smmDietBudgetRoom=100000.0;
+	SmmDietStage2Result rB=smmDietStage2Preflight(sP,sS,sE,false,sC);
+	check(!rB.readyToConsume&&rB.error==sU&&testS2BuyCalls[sI]==0&&!smmDietAcquire(sI.name,99,10000),"soS2");
+	smmDietStage2TestStoreBuyFn="";clear(smmDietStage2TestStoreAvail);smmDietStage2TestMode=false;
 	}
 	check(smmDietStoreWantFrom(3,5,2,false)==2&&smmDietStoreWantFrom(3,5,2,true)==0&&smmDietStoreWantFrom(2,5,2,true)==2,"sw");
-	int [item] gQ={$item[toast]:2,$item[martini]:2};item [item] gG={$item[toast]:$item[meat stack],$item[martini]:$item[meat stack]};
-	int [item] gP={$item[toast]:10,$item[martini]:10};int [item] gA={$item[meat stack]:30};
-	check(!smmDietStoreGroupAffordableFrom(gQ,gG,gP,gA),"sg0");gA[$item[meat stack]]=40;check(smmDietStoreGroupAffordableFrom(gQ,gG,gP,gA),"sg1");
-	{
-		DietItem [int] shC={0:toy("toast",12,"food",1,0,0,5000),1:toy("martini",8,"booze",0,1,0,5000)};shC[0].limit=3;shC[1].limit=3;
-		int [string] shU={"toast":2,"martini":2};gA[$item[meat stack]]=30;check(smmDietResolveSharedStoreShortageFrom(shU,shC,"spareNone",gG,gP,gA)&&shC[0].limit==2&&shC[1].limit==1,"ssc");
-	}
+	item gM=$item[meat stack],gT=$item[toast],gR=$item[martini];
+	int [item] gQ={gT:2,gR:2},gP={gT:10,gR:10},gA={gM:30};item [item] gG={gT:gM,gR:gM};
+	check(!smmDietStoreGroupAffordableFrom(gQ,gG,gP,gA),"sg0");gA[gM]=40;check(smmDietStoreGroupAffordableFrom(gQ,gG,gP,gA),"sg1");
+	DietItem [int] shC={0:toy("toast",12,"food",1,0,0,5000),1:toy("martini",8,"booze",0,1,0,5000)};shC[0].limit=3;shC[1].limit=3;
+	int [string] shU={"toast":2,"martini":2};gA[gM]=30;check(smmDietResolveSharedStoreShortageFrom(shU,shC,"spareNone",gG,gP,gA)&&shC[0].limit==2&&shC[1].limit==1,"ssc");
 	smmDietParseStorePrices("");check(count(smmDietStorePrice)==0&&count(smmDietStoreOnly)==0,"spe");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");

@@ -2686,7 +2686,9 @@ return new SmmDCLOutside(pd,smmDCSOutsideVoaFrom(smmDCEffectiveTurnValue().to_fl
 }
 boolean smmDCLOutsideGarboProfitableNow(int rem){if (rem<=0) return false;SmmDCLOutside o=smmDCLOutsideNow();return !smmDCSMapDownSkipGarboFrom(true,rem,o.voa,o.extras,o.ticket);}
 float smmDCLSplitObjNow(SmmDCLPile [int] ps,int mT,int oC,SmmDCLOutside o,float oRf,float eM,boolean aSw);
+int smmDCLPotCost;
 string [int] smmDCLRankedPotionElemsNow(boolean cO,SmmDCLPile [int] pOut,int mT,SmmDCLPile [int] bP,SmmDCLOutside o,float oR,float eM,boolean aSw,boolean uObj){
+smmDCLPotCost=0;
 string [int] cds;float [string] gn;int [string] cs;string ep=smmDEpoch();SmmDCLMapRow [string] rs=smmDCLMapRows();
 int spt=max(0,smmDGet(kSmmDCLResistSpentKey).to_int());int cap=smmDSettingInt("crimboResistBoostCap");boolean sp=smmDCLSplitOn();
 int capT=max(0,mT);if (capT<=0) return cds;
@@ -2719,15 +2721,16 @@ string [int] ord;
 if (!uObj) ord=smmDCSPotionOrderFrom(cds,gn,cs,max(0,cap - spt));
 else if (count(cds)>0){
 int remC=max(0,cap - spt);int m=count(cds);int masks=1;int bit=1;for (int q=0;q<m;q++) masks*=2;
-int bm=0;float bsc=0.0;int bsz=99;
+int bm=0;float bsc=0.0;int bco=0;int bsz=99;
 for (int mk=1;mk<masks;mk++){
 int subC=0;int subZ=0;bit=1;for (int q=0;q<m;q++){if ((mk/bit)%2==1){subC+=cs[cds[q]];subZ+=1;} bit*=2;}
 if (subZ==0||subC>remC) continue;
 SmmDCLPile [int] wE;boolean [string] sn;foreach i,p in bP {wE[count(wE)]=p;sn[p.pos]=true;}
 bit=1;for (int q=0;q<m;q++){if ((mk/bit)%2==1) foreach i,p in byE[cds[q]] if (!(sn contains p.pos)){wE[count(wE)]=p;sn[p.pos]=true;} bit*=2;}
 float dlt=smmDCSObjDeltaFrom(bObj,smmDCLSplitObjNow(wE,capT,oC,o,oR,eM,aSw));if (dlt<=0.0001) continue;
-float sc=dlt - subC;if (bm==0||sc>bsc+0.0001||(sc>=bsc - 0.0001&&subZ<bsz)){bm=mk;bsc=sc;bsz=subZ;}
+float sc=dlt - subC;if (sc>bsc+0.0001||(bm>0&&sc>=bsc - 0.0001&&subZ<bsz)){bm=mk;bsc=sc;bco=subC;bsz=subZ;}
 }
+smmDCLPotCost=bco;
 bit=1;for (int q=0;q<m;q++){if ((bm/bit)%2==1) ord[count(ord)]=cds[q];bit*=2;}
 sort ord by -(gn[value] - cs[value]);
 }
@@ -2780,6 +2783,8 @@ if (count(sl)>0){foreach i,pos in sl remove sn[pos];smmDCLSaveUnknownSeen(sn);}
 smmDCLDeferBatch(bt);
 }
 void smmDCLJointPotionAdmitNow(string el,string [int] dP,boolean bnd,int sAt,float fl,float [string] vBP,float [int] oV,float [int] pOV);
+int smmDCLRefreshSplitNow(string task,boolean bnd,int sAt,int bT);
+boolean smmDCLPileFailRefreshFrom(boolean spOn,string out){return spOn&&out!="collected";}
 string smmDCLPotionFinish(string task,string el,string pN,int rev,int col,int bH,string dt){
 string vd=smmDCSPotionVerdictFrom(rev,col,bH);
 if (vd=="confirmed") smmDCLApplyPotionConfirm(el,bH);
@@ -2838,6 +2843,7 @@ int hc=smmDCLHpCapabilityScore();string [string] hb;
 for (int j=0;j<adm&&j<count(rD);j++) hb[rD[j]]=smmDCLFormatHpDefer(hpF,my_maxhp(),hc);
 smmDCLDeferBatch(hb);smmDLog(task,"NOTE","potion test ("+el+"): max HP "+my_maxhp()+" < "+hpF+"; deferred "+adm);
 if (res&&prg[1]>0) smmDCLPotionFinish(task,el,pot.to_string(),prg[0],prg[1],prg[2],"resumed");
+if (spOn) sAt=smmDCLRefreshSplitNow(task,bnd,sAt,0);
 continue;
 }
 if (!res) smmDCLMarkPotionTest(el,"started:0:0:0");
@@ -2852,18 +2858,18 @@ if (got<=0||item_amount(pot)<=0){smmDLog(task,"NOTE","potion test ("+el+"): coul
 }
 if (!use(1,pot)||eff==$effect[none]||have_effect(eff)<=0){smmDLog(task,"NOTE","potion test ("+el+"): could not activate "+pot);smmDCLMarkPotionTest(el,"nouse");continue;}
 }
-SmmDCLMapRow [string] rows=smmDCLMapRows();int rev=prg[0];int col=prg[1];int bH=prg[2];int tN=0;boolean aBl=false;buffer hvs;
+SmmDCLMapRow [string] rows=smmDCLMapRows();int rev=prg[0];int col=prg[1];int bH=prg[2];int tN=0;boolean aBl=false;boolean needAd=false;buffer hvs;
 foreach j,pos in rD {
 if (eff==$effect[none]||have_effect(eff)<=0) break;
 int sN=smmDCLActiveStepBudget(bnd,sAt);if (rev>=3||sN<=0) break;
-if (spOn&&tN>0){string [int] rmD;foreach k,rp in rD if (k>=j) rmD[count(rmD)]=rp;clear(dV);clear(oV);clear(pV);smmDCLJointPotionAdmitNow(el,rmD,bnd,sAt,sFl,dV,oV,pV);}
+if (spOn&&(tN>0||needAd)){needAd=false;string [int] rmD;foreach k,rp in rD if (k>=j) rmD[count(rmD)]=rp;clear(dV);clear(oV);clear(pV);smmDCLJointPotionAdmitNow(el,rmD,bnd,sAt,sFl,dV,oV,pV);}
 float pv1=(dV contains pos)?dV[pos]:-1.0;if (!smmDCSPotionPileEligibleFrom(pv1,sFl)) continue;
 if (spOn){float [int] oC={0:pv1};if (smmDCSPotionAdmitCountFrom(oC,oV,pV,1,sN,tF,tL,smmDCLTiesUsedNow())<=0){aBl=true;break;}}
 boolean atT=tL>=0&&pv1<tF+1.0;if (atT&&smmDCLTiesUsedNow()>=tL){aBl=true;break;}
 smmDRequireEpoch(ep);
 if (smmDSecondsToRollover()<smmDSettingInt("rolloverBufferMin")*60){smmDCLStop("within rollover buffer",false);return false;}
 if (have_effect($effect[Beaten Up])>0){smmDCLStop("Beaten Up before a potion-test pile",true);return false;}
-if (my_maxhp()<hpF){smmDCLDeferPos(pos,smmDCLFormatHpDefer(hpF,my_maxhp(),smmDCLHpCapabilityScore()));continue;}
+if (my_maxhp()<hpF){smmDCLDeferPos(pos,smmDCLFormatHpDefer(hpF,my_maxhp(),smmDCLHpCapabilityScore()));if (spOn){sAt=smmDCLRefreshSplitNow(task,bnd,sAt,0);sFl=smmDCLFloorNow();tF=smmDCLFloorIntNow();tL=smmDCLTieLimitNow();needAd=true;} continue;}
 if (my_hp()<min(my_maxhp(),hpF*2)&&!smmSpendRestoreOwnedHP(min(my_maxhp(),hpF*2))){smmDCLStop("HP recovery before potion-test pile failed",true);return false;}
 if (!smmDCLCheckNoRestSpent("potion test HP restore")) return false;
 float dst=(rows contains pos)?rows[pos].distance:0.0;int hv=numeric_modifier(el+" Resistance").to_int();bH=max(bH,hv);int t0=my_turncount();
@@ -2875,6 +2881,7 @@ smmDCLMarkPotionTest(el,"started:"+rev+":"+col+":"+bH);hvs.append((length(hvs)>0
 if (!smmDCLCheckNoRestSpent("potion test pile")) return false;
 if (current_round()!=0||handling_choice()){smmDCLStop("potion-test pile at "+pos+" left fight/choice open",true);return false;}
 if (have_effect($effect[Beaten Up])>0||my_hp()<hpF){smmDCLStop("potion-test pile left "+my_hp()+" HP",true);return false;}
+if (smmDCLPileFailRefreshFrom(spOn,out)){sAt=smmDCLRefreshSplitNow(task,bnd,sAt,0);sFl=smmDCLFloorNow();tF=smmDCLFloorIntNow();tL=smmDCLTieLimitNow();}
 }
 int efB=(eff==$effect[none]||have_effect(eff)<=0)?1:(aBl?0:smmDCLActiveStepBudget(bnd,sAt));
 if (smmDCSPotionShouldFinishFrom(rev,col,max(0,count(rD) - tN),efB)) smmDCLPotionFinish(task,el,pot.to_string(),rev,col,bH,hvs.to_string());
@@ -3040,6 +3047,7 @@ float smmDCLSplitObjNow(SmmDCLPile [int] ps,int mT,int oC,SmmDCLOutside o,float 
 return smmDCSTurnSplitFrom(smmDCSRankedAtLeastFrom(smmDCLRankPilesNow(ps,mT,oC,oRf,aSw),eM),mT,o.voa,o.extras,o.ticket).objective;
 }
 float [int] smmDCLRankedValuesNow(int mT,SmmDCLOutside o,float oRef,float eM,boolean aSw){
+smmDCLPotCost=0;
 SmmDCLPile [int] ps=smmDCLExecutablePiles();int oC=smmDCLOtherBudget(max(0,mT),smmDCTurns(),smmDCLSpent(),smmDCLPileSpent());
 if (smmDCLSwitch(kSmmDCSwitchResistBoost)&&smmDCLHasLiveMap()&&mT>0){
 SmmDCLPile [int] dP;smmDCLRankedPotionElemsNow(false,dP,mT,ps,o,oRef,eM,aSw,true);
@@ -3048,8 +3056,10 @@ boolean [string] sn;foreach i,p in ps sn[p.pos]=true;foreach i,p in dP if (!(sn 
 return smmDCLRankPilesNow(ps,mT,oC,oRef,aSw);
 }
 SmmDCSplit smmDCLHorizonSplitNow(int hT,SmmDCLOutside o,float oR,float eM,float [int] rkO,boolean [int] swO){
-float [int] r0=smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(hT,o,oR,eM,false),eM);float [int] r1=smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(hT,o,oR,eM,true),eM);
-SmmDCSplit s0=smmDCSTurnSplitFrom(r0,hT,o.voa,o.extras,o.ticket);SmmDCSplit s1=smmDCSTurnSplitFrom(r1,hT,o.voa,o.extras,o.ticket);
+float [int] r0=smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(hT,o,oR,eM,false),eM);int c0=smmDCLPotCost;
+float [int] r1=smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(hT,o,oR,eM,true),eM);int c1=smmDCLPotCost;
+SmmDCSplit s0=smmDCSTurnSplitFrom(r0,hT,o.voa,o.extras,o.ticket);s0.objective-=c0;
+SmmDCSplit s1=smmDCSTurnSplitFrom(r1,hT,o.voa,o.extras,o.ticket);s1.objective-=c1;
 boolean u=s1.objective>s0.objective+0.0001;swO[0]=u;clear(rkO);if (u) foreach i,v in r1 rkO[i]=v;else foreach i,v in r0 rkO[i]=v;
 return u ? s1 : s0;
 }
@@ -3191,6 +3201,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			if (!(shortCapByKey contains shortKey)) shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element);
 			batchDeferred[pile.pos] = smmDCLFormatShortDefer(pile.element, refHave, shortCapByKey[shortKey]);
 			pileChanged = true;
+			if (smmDCLSplitOn()) break;
 			continue;
 		}
 		// a Giant Vein asks for no resistance ("Take a Bunch", 2026-12-18)
@@ -3207,6 +3218,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			smmDCLDeferPos(pile.pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLHpCapabilityScore()));
 			smmDLog(task, "NOTE", "deferred " + pile.pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
 			pileChanged = true;
+			if (smmDCLSplitOn()) break;
 			continue;
 		}
 		if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
@@ -3218,6 +3230,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		int turnsBeforePile = my_turncount();
 		int haveBeforePile = numeric_modifier(pile.element + " Resistance").to_int();
 		string outcome = smmDCLPickPileOutcome(pile, hpFloor);
+		string finOut = outcome;
 		pileChanged = true;
 		int pileTurnsUsed = max(0, my_turncount() - turnsBeforePile);
 		if (atTie && pileTurnsUsed > 0) { // only a turn actually spent uses a tied turn
@@ -3238,6 +3251,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 				smmDCLClearDeferred(pile.pos); remove smmDCLPileShort[shortKey]; remove shortHaveByKey[shortKey]; remove shortCapByKey[shortKey];
 				int turnsBeforeRetry = my_turncount();
 				string retryOut = smmDCLPickPileOutcome(pile, hpFloor);
+				finOut = retryOut;
 				if (atTie && my_turncount() > turnsBeforeRetry) {
 					smmDCLNoteTieTurn();
 					pileTies = smmDCLTiesUsedNow();
@@ -3248,6 +3262,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 				if (retryOut == "resistance_short") { shortHaveByKey[shortKey] = haveAfterFp; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
 			}
 		}
+		if (smmDCLPileFailRefreshFrom(smmDCLSplitOn(), finOut)) break;
 	}
 	if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); }
 	if (vaporRestart){pileNoProg=0;continue;}
