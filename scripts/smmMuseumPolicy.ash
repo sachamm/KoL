@@ -180,10 +180,30 @@ int smmMuseumMilestone(item it) {
     return current<goal.tenth ? goal.tenth : current<goal.first_minimum ? goal.first_minimum : goal.first;
 }
 
+// Re-read the Display Case and the inventory from the game. KoLmafia books a
+// deposit from the item names in the response, and gets an item whose name
+// holds a comma wrong ("Notes from the Elfpocalypse, Chapter II" was booked as
+// Chapter I): its own counts then disagree with a deposit the game accepted.
+void smmMuseumRecount() {
+    visit_url("managecollectionshelves.php");
+    boolean refreshed=cli_execute("refresh inventory");
+}
+
+// A deposit is confirmed when the case holds at least the deposited copies
+// more and the inventory at least as many fewer.
+boolean smmMuseumDepositConfirmed(int quantity, int case_before, int case_after, int stock_before, int stock_after) {
+    return quantity>0 && case_after>=case_before+quantity && stock_after<=stock_before-quantity;
+}
+
 boolean smmMuseumDeposit(item it, int quantity) {
     if (quantity<1 || quantity>smmMuseumDepositAmount(it)) return false;
-    int previous=smmMuseumDisplay(it);
-    if (!smmMuseumPut(quantity,it) || smmMuseumDisplay(it)<previous+quantity) return false;
+    int previous=smmMuseumDisplay(it); int stock=item_amount(it);
+    if (!smmMuseumPut(quantity,it)) return false;
+    if (smmMuseumDisplay(it)<previous+quantity) {
+        // Judge a short readback on the game's counts, not KoLmafia's booking.
+        smmMuseumRecount();
+        if (!smmMuseumDepositConfirmed(quantity,previous,smmMuseumDisplay(it),stock,item_amount(it))) return false;
+    }
     set_property("smm.IR.museumHold."+it.to_int(),max(0,get_property("smm.IR.museumHold."+it.to_int()).to_int()-quantity));
     set_property("smm.IR.lastMuseumDeposit",get_property("smm.IR.lastMuseumDeposit")+it.to_int()+":"+quantity+";");
     print("Museum: added "+quantity+" "+it+"; case now "+smmMuseumDisplay(it),"blue");
