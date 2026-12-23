@@ -5,6 +5,9 @@
 # and concurrent invocations.
 
 set -uo pipefail
+# The mock harness must use only the stub dependencies built below, even inside CI,
+# whose job environment points SMM_KOLUTILS at the real KoLUtils clone.
+unset SMM_KOLUTILS SMM_REPLAY_UPDATE SMM_TEST_JOBS
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)" || { echo "Could not create temporary directory."; exit 2; }
