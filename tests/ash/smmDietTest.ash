@@ -106,14 +106,10 @@ int [item] testS2UnitPrice;
 item testS2InterruptOn = $item[none];
 int [item] testS2BuyCalls;
 boolean testS2SkipPay; int testS2ExtraGain;
-int stage2SimStoreBuy(item it, int qty) {
-	testS2BuyCalls[it] += 1; int n = (testS2FillLimit contains it) ? min(qty, testS2FillLimit[it]) : qty; if (n <= 0) return 0;
-	int g = n + testS2ExtraGain; smmDietStage2TestTotal[it] += g; smmDietStage2TestInv[it] += g; smmDietStage2TestAvail[it] += g; testCustomSpares[it.name] += g;
-	if (it == testS2InterruptOn) { smmDietStage2TestInterrupted = true; testS2InterruptOn = $item[none]; }
-	return n;
-}
-void clrS2Store() { clear(smmDietStage2TestProps); clear(testCustomSpares); clear(testS2BuyCalls); }
-string vptS2(DietPlan p, DietSettings s, int m) { return smmDietVerifyPlanTerminal(p, s, kSmmDietLastPhase, m, true, "spareCustom", m, 3, true); }
+int stage2SimStoreBuy(item it,int q){testS2BuyCalls[it]+=1;int n=(testS2FillLimit contains it)?min(q,testS2FillLimit[it]):q;if (n<=0) return 0;int g=n+testS2ExtraGain;smmDietStage2TestTotal[it]+=g;smmDietStage2TestInv[it]+=g;smmDietStage2TestAvail[it]+=g;testCustomSpares[it.name]+=g;if (it==testS2InterruptOn){smmDietStage2TestInterrupted=true;testS2InterruptOn=$item[none];} return n;}
+void clrS2Store(){clear(smmDietStage2TestProps);clear(testCustomSpares);clear(testS2BuyCalls);}
+void s2Set(item it,int t,int iv,int av){smmDietStage2TestTotal[it]=t;smmDietStage2TestInv[it]=iv;smmDietStage2TestAvail[it]=av;}
+string vptS2(DietPlan p,DietSettings s,int m){return smmDietVerifyPlanTerminal(p,s,kSmmDietLastPhase,m,true,"spareCustom",m,3,true);}
 
 int stage2SimBuy(int qty, item it, int cap) {
 	testS2BuyCalls[it] += 1;
@@ -2114,7 +2110,7 @@ void main() {
 		DietItem sD=toy(sI.name,10,"food",1,0,0,5000);smmDietAdd(sD);DietPlan sP=new DietPlan();sP.rows[0]=toyRow(sI.name);sP.rows[0].spec=dtoNewSpec(sD);sP.parts[0,3]=2;
 		DietSettings sS=new DietSettings();smmDietStage2TestMode=true;smmDietStage2TestStoreBuyFn="stage2SimStoreBuy";
 		clrS2Store();clear(smmDietStage2TestStoreAvail);clear(smmDietStage2TestTotal);clear(smmDietStage2TestInv);clear(smmDietStage2TestAvail);clear(smmDietStage2TestReserved);clear(testS2FillLimit);
-		smmDietStage2TestStoreAvail[sI]=2;smmDietStage2TestReserved[sI]=4;smmDietStage2TestTotal[sI]=4;smmDietStage2TestAvail[sI]=4;
+		smmDietStage2TestStoreAvail[sI]=2;smmDietStage2TestReserved[sI]=4;s2Set(sI,4,4,4);
 		smmDietStage2TestMeat=0;smmDietMeatAtStart=0;smmDietBudgetRoom=0.0;smmDietStage2TestSpLeft=3;smmDietStage2TestSpAccess=true;
 		{
 			smmDietAdd(toy("toast",10,"food",1,0,0,5000));int [string] mU={sI.name:2,"toast":1};near(smmDietPlanPurchaseCost(mU,dietConsumables,"spareNone"),5000,"s0c");
@@ -2126,7 +2122,7 @@ void main() {
 		SmmDietStage2Result rI=smmDietStage2Preflight(sP,sS,sE,false,"spareCustom");
 		SmmDietPendingReconcile rC=smmDietReconcilePendingBuyState(smmDietStage2TestProps[kSmmDietPendingBuyKey],sE,smmDietStage2TestTotal[sI],smmDietStage2TestMeat,smmDietS2FreshCredit(sE,sI),0,0);
 		check(!rI.readyToConsume&&rI.error=="interrupted:"+sI.name&&rC.error==""&&rC.targetCredit==2&&rC.targetSpent==0&&rC.targetBought==0,"s2ir");
-		clrS2Store();smmDietStage2TestTotal[sI]=4;smmDietStage2TestInv[sI]=0;smmDietStage2TestAvail[sI]=4;testS2FillLimit[sI]=2;testS2InterruptOn=$item[none];
+		clrS2Store();s2Set(sI,4,0,4);testS2FillLimit[sI]=2;testS2InterruptOn=$item[none];
 		SmmDietStage2Result rO=smmDietStage2Preflight(sP,sS,sE,false,"spareCustom");
 		check(rO.readyToConsume&&rO.error==""&&rO.recordedSpent==0&&smmDietStage2TestProps[kSmmDietPendingBuyKey]==""&&smmDietS2FreshCredit(sE,sI)==2,"s2ok");
 		clear(testCustomSpares);smmDietParseStorePrices("",true);smmDietParseStoreOnly(sI.to_int().to_string(),true);clear(smmDietPriceCache);

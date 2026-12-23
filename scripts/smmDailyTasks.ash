@@ -448,11 +448,7 @@ string smmDTDietRunFor(string part, boolean crimboCurve) {
 		if (usePlanStop && contains_text(valArgs, "curve=")) args += " useplanstop=1";
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
 	}
-	if (smmDCLSwitch(kSmmDCSwitchDietGems)) { // #390 3.1: store consumables at gem cost
-		string storeArgs = smmDCDietStoreArgsNow();
-		if (storeArgs != "") smmDLog("diet", "NOTE", "A Demonic Store rows at gem cost for the diet:" + storeArgs);
-		args += storeArgs;
-	}
+	if (smmDCLSwitch(kSmmDCSwitchDietGems)){string sa=smmDCDietStoreArgsNow();if (sa!="") smmDLog("diet","NOTE","A Demonic Store rows at gem cost for the diet:"+sa);args+=sa;}
 	return smmDTDietCommand(args);
 }
 string smmDTDietRun(string part) { return smmDTDietRunFor(part, true); }
@@ -1147,20 +1143,9 @@ boolean smmDTGarboFinalDone() {
      smmDTGarboDone(),current_round()==0 && !handling_choice());
 }
 
-// #390 2.6: crimboTurnSplit turn counts and labyrinth/garbo.final split wiring.
-int smmDTCrimboSplitProtectNow(boolean final) {
-	return final ? smmDTMuseumTurnsRemainingNow() : smmDTProtectedTurnsNow();
-}
-int smmDTCrimboSplitTurnsNow(boolean final) {
-	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
-	return smmDCSTurnsFrom(my_adventures(), stopAt, smmDTCrimboSplitProtectNow(final), my_inebriety() <= inebriety_limit());
-}
-
-void smmDTCrimboLabyrinth() {
-	if (smmDCLSplitOn() && smmDCSNeedsLabyrinthSolveFrom(smmDCLSplitStateNow()))
-		smmDCLSolveSplitNow("crimbo.labyrinth", "labyrinth", smmDTCrimboSplitTurnsNow(false));
-	smmDCLabyrinth();
-}
+int smmDTCrimboSplitProtectNow(boolean f){return f?smmDTMuseumTurnsRemainingNow():smmDTProtectedTurnsNow();}
+int smmDTCrimboSplitTurnsNow(boolean f){return smmDCSTurnsFrom(my_adventures(),smmDTStopPoint(get_property("_smm.diet.stopAt")),smmDTCrimboSplitProtectNow(f),my_inebriety()<=inebriety_limit());}
+void smmDTCrimboLabyrinth(){if (smmDCLSplitOn()&&smmDCSNeedsLabyrinthSolveFrom(smmDCLSplitStateNow())) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
 
 // The late labyrinth spend-down (garbo.final and diet.finish), after one map
 // retry a day shared by both callers (plan 1.3). While the map is still down
@@ -1306,14 +1291,11 @@ void smmDTDietFinish() {
 			}
 		}
 		// Crimbo labyrinth spend-down (C.1) before garbo fallback, never while the map is down (#402)
-		boolean skipFinishGarbo = false;
+		boolean skipFinishGarbo=false;
 		if (smmDTLabSpendDownNow("diet.finish")) {
 			boolean reached;
-			if (smmDCLSplitOn()) {
-				SmmDCSplit split = smmDCLSolveSplitNow("diet.finish", "finish", smmDCSTurnsFrom(my_adventures(), stopAt, 0, my_inebriety() <= inebriety_limit()));
-				reached = split.k > 0 && smmDCLSpendDown("diet.finish", smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k), stopAt) && my_adventures() <= stopAt;
-				if (!reached && my_adventures() > stopAt && !smmDCSGarboProfitableFrom(my_adventures() - stopAt, split)) skipFinishGarbo = true;
-			} else reached = smmDCLSpendDown("diet.finish", stopAt);
+			if (smmDCLSplitOn()){SmmDCSplit sp=smmDCLSolveSplitNow("diet.finish","finish",smmDCSTurnsFrom(my_adventures(),stopAt,0,my_inebriety()<=inebriety_limit()));reached=sp.k>0&&smmDCLSpendDown("diet.finish",smmDCSLabyrinthStopFrom(my_adventures(),stopAt,sp.k),stopAt)&&my_adventures()<=stopAt;if (!reached&&my_adventures()>stopAt&&!smmDCSGarboProfitableFrom(my_adventures() - stopAt,sp)) skipFinishGarbo=true;}
+			else reached=smmDCLSpendDown("diet.finish",stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {
 				spendDowns += 1;
@@ -1323,8 +1305,8 @@ void smmDTDietFinish() {
 				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 				return;
 			}
-		} else if (smmDCLSplitOn() && smmDCLSplitDayNow() && my_adventures() > stopAt && !smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) skipFinishGarbo = true;
-		if (skipFinishGarbo) { smmDLog("diet.finish", "NOTE", "turn split: " + max(0, my_adventures() - stopAt) + " turns do not beat ticket; skipping garbo fallback"); return; }
+		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()&&my_adventures()>stopAt&&!smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) skipFinishGarbo=true;
+		if (skipFinishGarbo){smmDLog("diet.finish","NOTE","turn split: "+max(0,my_adventures() - stopAt)+" turns do not beat ticket; skipping garbo fallback");return;}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();
 		if (garboWhy != "") {
