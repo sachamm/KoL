@@ -1197,7 +1197,7 @@ void smmDTGarboFinal() {
 	int garboStop = splitOn ? smmDCSGarboStopFrom(stopAt, smmDTCrimboSplitProtectNow(true)) : stopAt;
 	if (spendDownOk && splitOn) {
 		SmmDCSplit split = smmDCLSolveSplitNow("garbo.final", "final", smmDTCrimboSplitTurnsNow(true));
-		boolean reached = split.k <= 0 || smmDCLSpendDown("garbo.final", smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k));
+		boolean reached = split.k <= 0 || smmDCLSpendDown("garbo.final", smmDCSLabyrinthStopFrom(my_adventures(), garboStop, split.k), garboStop);
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDLog("garbo.final", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback"); return; }
 		int remGarbo = max(0, my_adventures() - garboStop);
@@ -1318,7 +1318,7 @@ void smmDTDietFinish() {
 			boolean reached;
 			if (smmDCLSplitOn()) {
 				SmmDCSplit split = smmDCLSolveSplitNow("diet.finish", "finish", smmDCSTurnsFrom(my_adventures(), stopAt, 0, my_inebriety() <= inebriety_limit()));
-				reached = split.k > 0 && smmDCLSpendDown("diet.finish", smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k)) && my_adventures() <= stopAt;
+				reached = split.k > 0 && smmDCLSpendDown("diet.finish", smmDCSLabyrinthStopFrom(my_adventures(), stopAt, split.k), stopAt) && my_adventures() <= stopAt;
 				if (!reached && my_adventures() > stopAt && !smmDCSGarboProfitableFrom(my_adventures() - stopAt, split)) skipFinishGarbo = true;
 			} else reached = smmDCLSpendDown("diet.finish", stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
