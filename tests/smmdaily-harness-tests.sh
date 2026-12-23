@@ -32,9 +32,9 @@ cp "$REPO/tests/crimbo-replay-tests.cjs" "$MOCK_REPO/tests/"
 cp "$REPO/tools/crimbo-replay.cjs" "$MOCK_REPO/tools/"
 
 # Create a stub JAR and compute its real sha256 so the harness checksum check runs verbatim.
-printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29462.jar"
-if command -v sha256sum >/dev/null 2>&1; then JAR_SHA="$(sha256sum < "$MOCK_RT/KoLmafia-29462.jar" | cut -d' ' -f1)"
-else JAR_SHA="$(shasum -a 256 < "$MOCK_RT/KoLmafia-29462.jar" | cut -d' ' -f1)"; fi
+printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29555.jar"
+if command -v sha256sum >/dev/null 2>&1; then JAR_SHA="$(sha256sum < "$MOCK_RT/KoLmafia-29555.jar" | cut -d' ' -f1)"
+else JAR_SHA="$(shasum -a 256 < "$MOCK_RT/KoLmafia-29555.jar" | cut -d' ' -f1)"; fi
 
 # Create minimal pinned local git repos for the 4 external dependencies.
 init_stub_repo() {
@@ -62,7 +62,7 @@ SHA_BA="$(git -C "$MOCK_RT/ext/Bastille" rev-parse HEAD)"
 SHA_CO="$(init_stub_repo Choice-Override relay/choice.ash)"
 
 cat > "$MOCK_REPO/.github/workflows/ci.yml" <<EOF
-          echo "$JAR_SHA  \$SMM_TEST_RUNTIME/KoLmafia-29462.jar" | sha256sum --check
+          echo "$JAR_SHA  \$SMM_TEST_RUNTIME/KoLmafia-29555.jar" | sha256sum --check
           git -C "\$RUNNER_TEMP/kol-offline/ext/KoLUtils" checkout --quiet --detach $SHA_KU
           git -C "\$RUNNER_TEMP/kol-offline/ext/Voting-Booth" checkout --quiet --detach $SHA_VB
           git -C "\$RUNNER_TEMP/kol-offline/ext/Bastille" checkout --quiet --detach $SHA_BA
