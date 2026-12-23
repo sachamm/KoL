@@ -22,14 +22,11 @@ MOCK_RT="$TMP/runtime"
 FAKE_BIN="$TMP/bin"
 mkdir -p "$MOCK_REPO/tests" "$MOCK_REPO/.github/workflows" "$MOCK_RT/ext" "$FAKE_BIN"
 
-cp -R "$REPO/ccs" "$REPO/data" "$REPO/scripts" "$REPO/tools" "$MOCK_REPO/"
-# All of tests/ (the harness reads its fixtures, Node suites and tools directly), but not a
-# local tests/.runtime, which holds a real KoLmafia jar and runtime.
-for entry in "$REPO"/tests/* "$REPO"/tests/.[!.]*; do
-	[ -e "$entry" ] || continue
-	[ "$(basename "$entry")" = ".runtime" ] && continue
-	cp -R "$entry" "$MOCK_REPO/tests/"
-done
+# Every tracked file, as the harness may read any of them (scripts, data, settings,
+# tests, tools). A local tests/.runtime is untracked and never copied; ci.yml is
+# replaced below with the fake pins.
+git -C "$REPO" ls-files -z | (cd "$REPO" && tar --null -T - -cf -) | (cd "$MOCK_REPO" && tar -xf -) \
+	|| { echo "Could not copy the repository into the mock checkout."; exit 2; }
 
 # Create a stub JAR and compute its real sha256 so the harness checksum check runs verbatim.
 printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29462.jar"
@@ -125,6 +122,14 @@ emit_cmd() {
 	local line="$1"
 	line="${line#try; }"
 	case "$line" in
+		# The recompile alias case (#447): the real alias reloads smmdaily's scripts as the
+		# command-line namespace; the fake records a namespace of one script that exists.
+		'set commandLineNamespace = '*) namespace="${line#set commandLineNamespace = }" ;;
+		'alias recompile => '*) ;;
+		recompile) namespace="smmdaily.ash" ;;
+		'ash print("SMM_NAMESPACE [" + get_property("commandLineNamespace") + "]")')
+			printf 'SMM_NAMESPACE [%s]\n' "$namespace"
+			;;
 		'ash print("SMM_TZ " + now_to_string("Z"))')
 			if [ "$tz" = "Pacific/Chatham" ]; then printf 'SMM_TZ +1345\n'; else printf 'SMM_TZ +0000\n'; fi
 			;;
@@ -268,6 +273,7 @@ if [ -n "$cli_file" ]; then
 fi
 
 first=1
+namespace=""
 while IFS= read -r line; do
 	if [ "$first" -eq 1 ]; then first=0; continue; fi
 	emit_cmd "$line"
@@ -320,6 +326,7 @@ if [ "$rc" -eq 0 ] \
 	pass "per-run staging preserves shared runtime files, handles dangling links, and accepts SMM_TEST_JOBS=04"
 else
 	fail "per-run staging / SMM_TEST_JOBS=04 check failed (rc=$rc)"
+	grep -E '^FAIL' <<<"$out" | head -20
 	tail -15 <<<"$out"
 fi
 
