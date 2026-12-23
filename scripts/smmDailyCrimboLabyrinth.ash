@@ -1140,7 +1140,9 @@ void smmDCLJointRawFrom(SmmDCLPile [int] piles, string [int] veinElems, float [s
 		if (e == "" || !(ask contains e)) { raw[kSmmDCLVeinCode + i] = -1.0; continue; }
 		items[count(items)] = new SmmDCLSeqItem(kSmmDCLVeinCode + i, e, kSmmDCSVeinGems, false, i);
 	}
-	sort items by -(value.gems * 100000000.0 + (value.pile && value.code == bestGiantCode ? 75000000.0 : (value.pile ? 50000000.0 : 0.0)) - value.tie);
+	sort items by value.tie;
+	sort items by -(value.pile && value.code == bestGiantCode ? 2 : (value.pile ? 1 : 0));
+	sort items by -value.gems;
 	int [string] left; int [string, int] capLeft;
 	foreach e, n in museumNeed left[e] = max(0, n);
 	foreach e, k, c in segCap capLeft[e, k] = max(0, c);

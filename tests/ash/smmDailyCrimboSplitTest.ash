@@ -551,6 +551,11 @@ ck(s0.k==1&&nr(x50*5,7000)&&rfOk&&smmDCSRefreshNeededFrom(r14,0,0,true)&&s2.k==0
 	check(potS.k == 1 && count(potRk) == 1 && near(potRk[0], smmDCLPileGems("10,10", 200.0) * 1000.0) && near(potS.objective, smmDCLPileGems("10,10", 200.0) * 1000.0 + 5000.0 - 2000.0)
 		&& (potAdmitV contains "10,10") && near(potAdmitV["10,10"], smmDCLPileGems("10,10", 200.0) * 1000.0)
 		&& (spVals contains 0) && near(spVals[0], 20000.0) && smmDCSPotionPileEligibleFrom(spVals[0], 10000.0), "sink-aware turn plan and potion admission include sink-valued potion piles");
+	SmmDCLPile [int] fracP = {0:pl("1,1","hot",5,false,0,3.6)}; string [int] fracVE = {0:"hot"}; float [string] fracAsk = {"hot":1000.0};
+	float [int] fracVals; boolean [int] fracSel; int [int] fracRk, fracDup;
+	smmDCLJointValuesFrom(fracP, fracVE, fracAsk, noNeed, noRepl, noSegC, noSegV, kSmmDCSPlanCautious, fracVals, fracSel, fracRk, fracDup);
+	check(fracRk[kSmmDCLVeinCode] < fracRk[0] && near(fracVals[kSmmDCLVeinCode], 4000.0) && near(fracVals[0], 3600.0), "4-gem vein beats 3.6-gem pile in lexicographic order");
+	check(smmDCSMakeWantFrom(3, 1, 2, 0, 0) == 1 && smmDCSMakeWantFrom(3, 1, 3, 1, 0) == 0 && smmDCSMakeWantFrom(4, 3, 2, 1, 0) == 2 && smmDCSMakeWantFrom(4, 3, 0, 0, 0) == 3, "Museum copies do not consume sales allowance on resume");
 smmDCLTPItem=$item[none];clrT();smmDCLMapLoaded=false;smmDCLPileTurnsCache=-1;smmDTestMode=false;
 if (failures==0) print("PASS smmDailyCrimboSplitTest: "+checks+" checks");
 else print("FAILED smmDailyCrimboSplitTest: "+failures+" of "+checks);

@@ -1048,7 +1048,9 @@ int smmDCMuseumGap(item it) {
 int smmDCMakeWant(item it, string madeKey, int gemCount) {
 	string targetKey = "_smm.daily.crimboMakeTarget." + it.to_int();
 	string salesKey = "_smm.daily.crimboMakeSales." + it.to_int();
+	string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
 	int madeToday = max(0, smmDGet(madeKey).to_int());
+	int madeSales = min(madeToday, max(0, smmDGet(madeSalesKey).to_int()));
 	// the sales share is the cap less spare copies already waiting (in the shop or inventory)
 	int waiting = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
 	// under crimboArbitrage the share is capped at 3.3's daily volume / 4 (fixed with the day's target)
@@ -1062,12 +1064,12 @@ int smmDCMakeWant(item it, string madeKey, int gemCount) {
 	}
 	// crimboArbitrage off: the day's fixed target less those made, as before PR-B2
 	if (!smmDCArbitrageOn()) return smmDCMakeToday(smmDGet(targetKey).to_int(), 0, madeToday);
-	// on: waiting includes unsold copies already made today, so separate pre-existing
-	// stock (waiting - madeToday) before smmDCSMakeWantFrom subtracts madeToday once
-	int preWaiting = max(0, waiting - madeToday);
+	// on: waiting includes unsold sale copies already made today (not Museum copies),
+	// so separate pre-existing stock (waiting - madeSales) before subtracting madeSales once
+	int preWaiting = max(0, waiting - madeSales);
 	int salesCapNow = canList ? max(0, base - preWaiting) : 0;
 	int allowance = min(max(0, smmDGet(salesKey).to_int()), salesCapNow);
-	return smmDCSMakeWantFrom(smmDGet(targetKey).to_int(), allowance, madeToday, smmDCMuseumGap(it));
+	return smmDCSMakeWantFrom(smmDGet(targetKey).to_int(), allowance, madeToday, madeSales, smmDCMuseumGap(it));
 }
 
 string kSmmDCShopEarlyKey = "_smm.daily.crimboShopEarly";
@@ -1205,11 +1207,13 @@ void smmDCShop() {
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue; // not on sale today
 		string madeKey = "_smm.daily.crimboMade." + it.to_int();
+		string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
 		float worth = smmDCValue(it);
 		int want = smmDCMakeWant(it, madeKey, 1);
 		int made = 0;
 		while (made < want) {
-			if (smmDCArbitrageOn() && smmDCMuseumGap(it) <= 0 && !smmDCArbitrageAtShadowOk(it, gem, 1)) break; // 3.3 at P(e)
+			boolean forSale = smmDCMuseumGap(it) <= 0;
+			if (smmDCArbitrageOn() && forSale && !smmDCArbitrageAtShadowOk(it, gem, 1)) break; // 3.3 at P(e)
 			if (!smmDCSpareGem(gem, worth, name + " at A Demonic Store")) break;
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) {
@@ -1218,6 +1222,7 @@ void smmDCShop() {
 			}
 			made += 1;
 			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
+			if (forSale) smmDSet(madeSalesKey, (smmDGet(madeSalesKey).to_int() + 1).to_string());
 		}
 		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " (worth " + worth.to_int() + " each) from " + gemName);
 	}
@@ -1228,6 +1233,7 @@ void smmDCShop() {
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
 		string madeKey = "_smm.daily.crimboMade." + it.to_int();
+		string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
 		int want = smmDCMakeWant(it, madeKey, 10);
 		int made = 0;
 		while (made < want && smmDCGemsForMarket(gem) >= 10
@@ -1235,10 +1241,12 @@ void smmDCShop() {
 					|| (smmDCListPrice(smmDCMarket(it), 0) > 0
 						&& (smmDCArbitrageOn() ? smmDCArbitrageAtShadowOk(it, gem, 10)
 							: smmDCArbitrageOk(smmDCValue(it), mall_price(it), 10, smmDCValue(gem), mall_price(gem)))))) {
+			boolean forSale = smmDCMuseumGap(it) <= 0;
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) break;
 			made += 1;
 			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
+			if (forSale) smmDSet(madeSalesKey, (smmDGet(madeSalesKey).to_int() + 1).to_string());
 		}
 		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " from 10 " + gemName);
 	}

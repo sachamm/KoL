@@ -368,9 +368,12 @@ boolean smmDCSStorePageEmptyFrom(string page, string storeName, string shopId) {
 		if (low.contains_text(bad)) return false;
 	return !low.contains_text("whichrow");
 }
+int smmDCSMakeWantFrom(int target, int salesAllowance, int made, int madeSales, int gapNow) {
+	int s = max(0, salesAllowance); int t = max(0, target); int m = max(0, made); int ms = min(m, max(0, madeSales));
+	return max(0, min(t - m, max(0, gapNow) + max(0, s - ms)));
+}
 int smmDCSMakeWantFrom(int target, int salesAllowance, int made, int gapNow) {
-	int s = max(0, salesAllowance); int t = max(0, target); int m = max(0, made);
-	return max(0, min(t - m, max(0, gapNow) + max(0, s - m)));
+	return smmDCSMakeWantFrom(target, salesAllowance, made, made, gapNow);
 }
 int smmDCSDayNumberFrom(string d) {
 	if (length(d) != 8 || !is_integer(d)) return 0;
