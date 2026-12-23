@@ -675,7 +675,7 @@ SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
         smmIRRestoreSettings();
         set_property("smm.IR.combatSkill",""); set_property("smm.IR.activeEpoch","");
     }
-    smmIRRecoverStaleGear();
+    if (execute) smmIRRecoverStaleGear(); // plan calls stay read-only
     if (get_property("smm.IR.activeEpoch")!="") abort("IoTM route is already active, or was interrupted. Use iotmroute reset after resolving the encounter.");
     if (get_property("smm.IR.pendingGear")!="") abort("An interrupted IoTM outfit is waiting to be restored. Resolve the encounter and use iotmroute reset.");
     smmIRNoPaidTurns=free_only;
