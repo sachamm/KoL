@@ -595,6 +595,28 @@ void main() {
 	check(smmDCLDriftTwoWindowsTripped(5900.0, 10000.0, 5900.0, 10000.0) && !smmDCLDriftTwoWindowsTripped(6000.0, 10000.0, 1000.0, 10000.0)
 		&& !smmDCLDriftTwoWindowsTripped(1000.0, 10000.0, 6000.0, 10000.0) && !smmDCLDriftTwoWindowsTripped(1000.0, 0.0, 1000.0, 10000.0),
 		"drift breaker trips only when both of the last two disjoint 20-fight windows fall under 60%");
+	// smmDCLDriftNow on a seeded log: older window = turns 1-20, newer = 21-40 (sorted numerically)
+	SmmDCLTurn [string] savedLog; foreach k, t in smmDCLLog savedLog[k] = t;
+	boolean savedLogRead = smmDCLLogRead;
+	smmDCLLogRead = true;
+	boolean [int] driftCase; // case -> result
+	foreach dc in $ints[0, 1, 2, 3] {
+		clear(smmDCLLog);
+		int n = dc == 3 ? 39 : 40;
+		for i from 1 to n {
+			SmmDCLTurn f = new SmmDCLTurn(); f.kind = "fight"; f.expectedEV = 10000.0;
+			boolean older = i <= 20;
+			boolean shortNow = dc == 2 || dc == 3 || (dc == 0 && older) || (dc == 1 && !older);
+			f.realizedValue = shortNow ? 1000.0 : 10000.0;
+			smmDCLLog["D432|" + i + "|1,1"] = f;
+		}
+		SmmDCLTurn otherDay = new SmmDCLTurn(); otherDay.kind = "fight"; otherDay.expectedEV = 10000.0; otherDay.realizedValue = 0.0;
+		smmDCLLog["D431|5|1,1"] = otherDay; // another epoch never counts
+		driftCase[dc] = smmDCLDriftNow("D432");
+	}
+	clear(smmDCLLog); foreach k, t in savedLog smmDCLLog[k] = t; smmDCLLogRead = savedLogRead;
+	check(!driftCase[0] && !driftCase[1] && driftCase[2] && !driftCase[3],
+		"smmDCLDriftNow: only the older or only the newer window short does not trip, both do, 39 fights never: " + driftCase[0] + "/" + driftCase[1] + "/" + driftCase[2] + "/" + driftCase[3]);
 	check(contains_text(stopSrc, "if (count(keys) < 40) return false;") && contains_text(stopSrc, "return smmDCLDriftTwoWindowsTripped(sumReal[0], sumExp[0], sumReal[1], sumExp[1]);"),
 		"smmDCLDriftNow reads the last 40 fights as two windows");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);

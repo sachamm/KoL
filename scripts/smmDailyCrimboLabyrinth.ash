@@ -329,7 +329,8 @@ boolean smmDCLYieldDriftTripped(int fights, float sumRealized, float sumExpected
 // #432: one 20-fight window under 60% happens by chance (room items drop at
 // 10-30%: at 20%, 2 or fewer drops in 20 fights is about one window in five),
 // so the breaker trips only when two consecutive, disjoint windows both fall
-// short (about one in 25 at that rate).
+// short (about one in 25 per check at that rate; checked before each fight,
+// so a long room day still sees more than that).
 boolean smmDCLDriftTwoWindowsTripped(float olderRealized, float olderExpected, float newerRealized, float newerExpected) {
 	return smmDCLYieldDriftTripped(20, olderRealized, olderExpected) && smmDCLYieldDriftTripped(20, newerRealized, newerExpected);
 }
@@ -4908,7 +4909,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 				smmDLog(task, "FAIL", msg);
 				if (smmDCLStopChargesTaskFrom(true, smmDCLHostTask != "", false)) {
 					if (smmDTaskProblem == "") smmDTaskProblem = msg;
-				} else smmDLog(task, "NOTE", "checkpoint restore after the spend-down failed: " + task + " carries on and dresses itself");
+				} else smmDLog(task, "NOTE", "checkpoint restore after the spend-down failed: charged to crimbo.labyrinth, " + smmDCLHostTask + " carries on (garbo dresses itself)");
 			}
 		} else {
 			smmDLog(task, "NOTE", "skipped checkpoint/familiar restore (combat/choice open or capacity lock active)");
