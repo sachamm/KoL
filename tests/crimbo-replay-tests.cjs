@@ -768,3 +768,17 @@ test('#433: the CLI refuses inputs that prove nothing', () => withCli((tmp, line
     assert.equal(out.split('has no map rows').length - 1, 3);
     assert.match(out, /ERR optimum needs --floor/);
 }));
+
+test('#431 pre-review: same-turn visits sort transitively; confirmedDead checks rows before dropping vein skips', () => {
+    // pos 1,1 keyed |10 and |2 in one turn with another position between them
+    const t = (pos, visit) => row('20261222', 'skip', pos, 'hot', '', { turnsPlayed: 5, visit, outcome: 'resistance_short' });
+    const order = r.chrono([t('1,1', 10), t('2,2', 1), t('1,1', 2)]).map(x => x.pos + '|' + x.visit);
+    assert.ok(order.indexOf('1,1|2') < order.indexOf('1,1|10'), order.join(' '));
+    assert.deepEqual(r.chrono([t('1,1', 10), t('2,2', 1), t('1,1', 2)]).map(x => x.visit), [1, 2, 10]);
+    // a vein skip at a position the map calls a pile fails closed, as joinDays does
+    const veinSkipOnPile = row('20261220', 'skip', '498,377', '', '', { outcome: 'unknown', poiType: 'vein', have: 55 });
+    assert.throws(() => r.joinDays([veinSkipOnPile], map), /conflicting POI metadata/);
+    assert.throws(() => r.confirmedDead([veinSkipOnPile], [], [], map), /conflicting POI metadata/);
+    // --fields cannot name visit, which the key suffix fills
+    assert.throws(() => r.parseTurns('', ['visit']), /--fields cannot name visit/);
+});

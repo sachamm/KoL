@@ -43,7 +43,7 @@ function parseItems(text) {
 // smm-crimbo26-turns.txt: "epoch|turnsPlayed|pos" TAB the SmmDCLTurn fields
 // in order; fields appended later (lane B telemetry) are kept in `extra`, and
 // by name when extraNames (the CLI's --fields) names them.
-const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap']);
+const RESERVED = new Set(['key', 'epoch', 'day', 'player', 'turnsPlayed', 'extra', 'itemMap', 'visit']);
 const PILE_OUTCOMES = new Set(['collected', 'resistance_short', 'confirmed_spent', 'unsafe', 'unknown']);
 // 'dead' is the confirmed_dead marker smmDCLDeadTransition writes (key ending "|dead"): no visit, no turn.
 const TURN_KINDS = new Set(['fight', 'freekill', 'vein', 'pile', 'mound', 'tower', 'tub', 'sober', 'skip', 'dead']);
@@ -323,8 +323,11 @@ function chrono(rows) {
         if (sa !== null && sb !== null && sa !== sb) return sa - sb;
         if (sa === null && sb !== null) return 1;
         if (sa !== null && sb === null) return -1;
-        // one position keyed twice in a turn: base, |2, |3, ... (the file sorts |10 before |2)
-        if (a.row.pos === b.row.pos && a.row.visit > 0 && b.row.visit > 0 && a.row.visit !== b.row.visit) return a.row.visit - b.row.visit;
+        // one position keyed twice in a turn: base, |2, |3, ... (the file sorts |10 before |2).
+        // Ordered on (day, turn, seq, visit, file order) so the comparator stays transitive.
+        const va = a.row.visit > 0 ? a.row.visit : 1;
+        const vb = b.row.visit > 0 ? b.row.visit : 1;
+        if (va !== vb) return va - vb;
         return a.i - b.i;
     }).map(x => x.row);
 }
@@ -594,12 +597,12 @@ function testAfterOrAtVisit(t, v) {
 function confirmedDead(visits, tests = [], changed = [], map = null) {
     onePlayer([...visits, ...tests]);
     checkTelemetry(visits);
-    // a vein with nothing to mine and a dead marker are not pile visits
-    visits = visits.filter(v => !failedVein(v) && v.kind !== 'dead');
     for (const v of visits) {
         if (poiConflict(v, map)) throw new Error('conflicting POI metadata at ' + v.pos);
         if (outcomeConflict(v)) throw new Error('conflicting kind/outcome (' + v.kind + '/' + v.outcome + ') at ' + v.pos);
     }
+    // a vein with nothing to mine and a dead marker are not pile visits (checked above first)
+    visits = visits.filter(v => !failedVein(v) && v.kind !== 'dead');
     const back = new Set(changed);
     const byPos = new Map();
     for (const v of visits) {
@@ -774,7 +777,7 @@ function main(argv) {
 module.exports = {
     ELEMENTS, GEM_ELEMENT, GIANT_VEIN_GEMS, VEIN_GEMS_ASSUMED, VEIN_GEMS_OBSERVED, DEAD_HAVE,
     parseItems, parseTurns, parseMap, parsePrices, distanceOf, pileGems, gemsOf, gemElementOf, valueOf,
-    rowClass, outcomeOf, poiConflict, pileModelFor, pileOfferFor, playersOf, floorOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
+    rowClass, outcomeOf, poiConflict, pileModelFor, pileOfferFor, chrono, playersOf, floorOf, joinDays, formatJoin, requirementCheck, candidatesFor, optimumFor, confirmedDead, planVisits, main,
 };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

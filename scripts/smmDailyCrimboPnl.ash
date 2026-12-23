@@ -135,6 +135,8 @@ int smmDCPnlItemCount(string items, string name) {
 	return n;
 }
 
+string kSmmDCPnlPickaxe = "Crimbonium pickaxe";
+
 SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string] gemValues, float floorValue) {
 	SmmDCPnlLab lab;
 	string prefix = epoch + "|";
@@ -154,7 +156,7 @@ SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string
 			lab.fightMeat += max(0, t.meat);
 			lab.fightValue += t.realizedValue;
 			lab.fightModel += t.expectedEV;
-			lab.pickaxes += smmDCPnlItemCount(t.items, "Crimbonium pickaxe");
+			lab.pickaxes += smmDCPnlItemCount(t.items, kSmmDCPnlPickaxe);
 			continue;
 		}
 		if (t.kind != "pile" && t.kind != "vein") continue;
@@ -345,7 +347,6 @@ string smmDCPnlPricesText(float [string] gemValues) {
 // garbo's items are priced at the market. The report shows garbo's items on the
 // gems' basis as well, so the two sides can be compared (#433).
 float kSmmDCPnlSaleBasis = 0.7;
-string kSmmDCPnlPickaxe = "Crimbonium pickaxe";
 
 // Whether the day has a rooms line (it sits after the two labyrinth lines).
 boolean smmDCPnlHasRooms(SmmDCPnlLab lab) { return lab.fights > 0 || lab.freeKills > 0; }
@@ -360,7 +361,7 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 	boolean pickaxeValued = itemValues contains kSmmDCPnlPickaxe;
 	float pickaxeValue = pickaxeValued ? lab.pickaxes * itemValues[kSmmDCPnlPickaxe] : 0.0;
 	// every labyrinth turn's value: pile and vein gems, and what the room fights gave
-	float perTurn = lab.turns > 0 ? (lab.value + (lab.fights > 0 ? lab.fightValue + pickaxeValue : 0.0)) / lab.turns : 0.0;
+	float perTurn = lab.turns > 0 ? (lab.value + lab.fightValue + pickaxeValue) / lab.turns : 0.0; // room value is 0 on a day without room rows
 	lines[count(lines)] = "labyrinth: " + lab.turns + " turns (" + lab.piles + " piles, " + lab.giants + " Giant Vein, " + lab.veins + " veins"
 		+ (lab.fights > 0 ? ", " + lab.fights + " room fights" : "") + "), "
 		+ lab.skips + " zero-turn pile visits" + (lab.veinSkips > 0 ? ", " + lab.veinSkips + " veins with nothing to mine" : "")

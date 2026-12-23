@@ -265,6 +265,15 @@ void main() {
 		&& roomLines[1].contains_text("; " + round(roomPerTurn) + " a turn against the floor 5175 (1 pile and vein turns under it)"), roomLines[1]);
 	check(roomLines[3] == "rooms: 2 fights and 1 free kills; Meat and items worth 9748 (Meat 1200) against 13800 modelled; 3 Crimbonium pickaxes worth 5700000", roomLines[3]);
 	check(count(roomLines) == 5 && roomLines[4].starts_with("store: "), "the rooms line sits after the two labyrinth lines");
+	// a day with free kills but no paid room fights still counts their value per turn
+	SmmDCLTurn [string] fkOnlyLog;
+	foreach key, t in log fkOnlyLog[key] = t;
+	fkOnlyLog[epoch + "|106|11,-12"] = freeKill;
+	SmmDCPnlLab fkOnlyLab = smmDCPnlLabFrom(fkOnlyLog, epoch, pe, 5175.0);
+	string [int] fkOnlyLines = smmDCPnlLines(epoch, fkOnlyLab, pe, 5175.0, noGarbo, roomValues, 0, 0);
+	float fkPerTurn = (lab.value + 648.0 + 2 * 1900000.0) / 5;
+	check(fkOnlyLab.fights == 0 && fkOnlyLab.freeKills == 1 && fkOnlyLab.turns == 5 && smmDCPnlHasRooms(fkOnlyLab)
+		&& fkOnlyLines[1].contains_text("; " + round(fkPerTurn) + " a turn against the floor"), "free kills alone: " + fkOnlyLines[1]);
 	float [string] noValues;
 	check(smmDCPnlLines(epoch, roomLab, pe, 5175.0, noGarbo, noValues, 0, 0)[3].ends_with("; 3 Crimbonium pickaxes (unvalued)"), "a pickaxe without a price is reported as unvalued, never as 0");
 	check(count(smmDCPnlLines(epoch, lab, pe, 5175.0, noGarbo, noValues, 0, 0)) == 4 && !smmDCPnlHasRooms(lab) && smmDCPnlHasRooms(roomLab), "no rooms line on a day without room fights");
