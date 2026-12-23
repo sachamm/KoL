@@ -53,8 +53,8 @@ param(
   [switch] $SkipGitUpdate,
   [switch] $NoLogin,
   # Plan 1.9: the 09:00 catch-up run. It does nothing (no lease, no status, no login) once
-  # a run since the last rollover reported a complete day, or while an operator halt
-  # (smm.daily.halt) holds the game day (#414).
+  # a run since the last rollover reported a complete day. An operator halt
+  # (smm.daily.halt) is held after login, from the session (#414).
   [switch] $CatchUp,
   # Plan 1.6: a relaunch needs rollover more than this + 60 minutes away (smm.daily.rolloverBufferMin).
   [int] $RolloverBufferMinutes = 10,
@@ -79,12 +79,9 @@ if ($NoLogin) { $SkipJarUpdate = $true; $SkipGitUpdate = $true }
 
 $stamp   = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logDir  = Join-Path $MafiaRoot 'runlogs\daily'
-if ($CatchUp -and -not $NoLogin) {
-  $catchUpSkip = Get-KolDailyCatchUpSkipReason (Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username
-  if ($catchUpSkip) {
-    Write-Output "KoL daily catch-up: $catchUpSkip; nothing to do."
-    exit 0
-  }
+if ($CatchUp -and -not $NoLogin -and -not (Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username)) {
+  Write-Output 'KoL daily catch-up: a run since the last rollover completed the day; nothing to do.'
+  exit 0
 }
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $stamp = $stamp + '-' + $runId.Substring(0,8) + $(if ($NoLogin) { '-nologin' } else { '' })
@@ -473,7 +470,7 @@ try {
     $attempt = $run.Final
     $attempts = @($run.All)
     $r = $attempt.R
-    # Recorded first: a later catch-up reads an operator halt from every attempt's halt kinds (#414).
+    # Recorded first: every attempt's halt kinds, so the operator can see a deliberate stop (#414).
     $status.haltKinds = Get-KolDailyStatusHaltKinds @($attempts | ForEach-Object { [string]$_.R.Text })
     if ((Test-KolDailyCatchUpHeld $r.Text) -and $status.haltKinds -cnotcontains 'HALT') { $status.haltKinds += 'HALT' }
     foreach ($f in $attempt.Findings) { $status.errors += $f }

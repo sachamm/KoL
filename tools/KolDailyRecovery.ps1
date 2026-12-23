@@ -223,8 +223,8 @@ function Get-KolDailyWatchdogVerdict {
 }
 
 # Catch-up and an operator's halt (#414). `smm.daily.halt = <task>` stops the day
-# on purpose and clears itself, so the dated status must carry the stop: the
-# halt kinds every attempt of the run printed, in order, each once (haltKinds).
+# on purpose and clears itself. The dated status records the halt kinds every
+# attempt of the run printed, in order, each once (haltKinds), for the operator.
 function Get-KolDailyStatusHaltKinds {
  param([string[]] $Texts)
  $kinds = @()
@@ -233,47 +233,11 @@ function Get-KolDailyStatusHaltKinds {
  }
  return ,$kinds
 }
-# '' or why the catch-up must leave the day alone: this account's latest run of
-# the current game day that an operator halt stopped, unless a later run of the
-# day that was started to run it (mode Run, logged in) ended without one. A run
-# counts for the day by its gameDate or by starting since rollover, whichever
-# says so: a halt is attributed generously, never dropped. A status file is
-# untyped JSON, so only exact strings and a real true count.
-function Get-KolDailyOperatorHaltHold {
- param([object[]] $Statuses, [datetime] $NowUtc, [string] $Username)
- $since = Get-KolDailyLastRolloverUtc $NowUtc
- $todayDate = $since.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
- $now = $NowUtc.ToUniversalTime()
- $user = $Username.Trim().ToLowerInvariant()
- $today = @()
- foreach ($s in @($Statuses)) {
-  if (-not $s -or -not $s.started -or -not $s.username -or ([string]$s.username).ToLowerInvariant() -ne $user) { continue }
-  $at = ConvertTo-KolDailyUtc $s.started
-  if ($null -eq $at -or $at -gt $now) { continue }
-  if (-not (($s.gameDate -is [string] -and $s.gameDate -ceq $todayDate) -or $at -ge $since)) { continue }
-  $today += [pscustomobject]@{
-   At = $at
-   Halt = (@(@($s.haltKinds) | Where-Object { $_ -is [string] -and $_ -ceq 'HALT' }).Count -gt 0)
-   TookTheDayOn = ($s.mode -is [string] -and $s.mode -ceq 'Run' -and $s.loggedIn -is [bool] -and $s.loggedIn)
-  }
- }
- $halted = @($today | Where-Object { $_.Halt } | Sort-Object At | Select-Object -Last 1)
- if (-not $halted.Count) { return '' }
- if (@($today | Where-Object { -not $_.Halt -and $_.TookTheDayOn -and $_.At -gt $halted[0].At }).Count) { return '' }
- return "an operator halt (smm.daily.halt) stopped the run started $($halted[0].At.ToString('u')) and no later run took the day on"
-}
-# Why a -CatchUp run does nothing, or '': the day is complete, or an operator
-# halt holds it. Checked before any lease, status file or login.
-function Get-KolDailyCatchUpSkipReason {
- param([object[]] $Statuses, [datetime] $NowUtc, [string] $Username)
- if (-not (Get-KolDailyWatchdogVerdict $Statuses $NowUtc $Username)) { return 'a run since the last rollover completed the day' }
- return (Get-KolDailyOperatorHaltHold $Statuses $NowUtc $Username)
-}
-# The same hold inside the session, for a halt no status file recorded (reached
-# by hand in the GUI, or by a runner that died before it wrote its status).
-# `_smm.daily.haltKind` stays HALT until the next `smmdaily run` or rollover, so
-# a catch-up that finds it neither clears it nor starts smmdaily; the resume
-# attempts, the second pass and the rollover dress-up already skip on HALT.
+# The catch-up's hold is decided in the session, not from status files: an
+# operator halt leaves `_smm.daily.haltKind` = HALT until the next `smmdaily run`
+# (which a manual resume in the GUI is, and which writes no runner status) or
+# rollover. A catch-up that finds it neither clears it nor starts smmdaily; the
+# resume attempts, the second pass and the rollover dress-up already skip on HALT.
 function New-KolDailyCatchUpResetCommand {
  'ash if (get_property("_smm.daily.haltKind") == "HALT") print("DAILY-RUNNER: catch-up held by an operator halt (smm.daily.halt)");' +
  ' else { set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", ""); set_property("_smm.daily.lastResult", ""); }'

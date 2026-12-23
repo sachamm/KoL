@@ -187,51 +187,16 @@ try {
 # --- catch-up and an operator halt (#414) --------------------------------------------------
 # Sacha's times: the 21:00 run is 05:00 UTC, the 09:00 catch-up 17:00 UTC of the same game day.
 $cuNow = Utc '2026-12-22T17:00:00Z'
-function HaltStatus([string] $Started, $Halts = @('HALT'), [string] $User = 'Tquilla', $GameDate = '20261222', $Mode = 'Run', $LoggedIn = $true, $Day = 'INCOMPLETE') {
- [pscustomobject]@{ username = $User; started = $Started; gameDate = $GameDate; mode = $Mode; loggedIn = $LoggedIn; result = 'error'; dayResult = $Day; haltKinds = $Halts; finished = 'x' }
-}
 $mixedKinds = Get-KolDailyStatusHaltKinds @("a`nSMM_DAILY_HALT_TASK_ABORT`nb", "> SMM_DAILY_HALT_HALT`nSMM_DAILY_HALT_TASK_ABORT")
 Assert-Recovery ($mixedKinds.Count -eq 2 -and $mixedKinds[0] -ceq 'TASK_ABORT' -and $mixedKinds[1] -ceq 'HALT') 'The status records every attempt''s halt kinds, in order, each once'
 Assert-Recovery ((Get-KolDailyStatusHaltKinds @()).Count -eq 0 -and (Get-KolDailyStatusHaltKinds @('', 'nothing')).Count -eq 0) 'No halt printed, no halt kinds'
-$evening = HaltStatus '2026-12-22T05:00:00.0000000Z'
-$hold = Get-KolDailyCatchUpSkipReason @($evening) $cuNow 'Tquilla'
-Assert-Recovery ($hold -match 'operator halt \(smm\.daily\.halt\) stopped the run started 2026-12-22 05:00:00Z') "The morning catch-up leaves a day an operator halt stopped ($hold)"
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T05:00:00.0000000Z' @())) $cuNow 'Tquilla') -eq '') 'An unfinished day with no operator halt is still caught up'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @() $cuNow 'Tquilla') -eq '') 'A day nothing ran on is still caught up'
-foreach ($other in 'TASK_ABORT', 'TASK_STOP', 'INVARIANT', 'IO', 'CRITICAL_EXHAUSTED') {
- Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T05:00:00.0000000Z' @($other))) $cuNow 'Tquilla') -eq '') "Only an operator halt holds the catch-up, not $other"
-}
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T05:00:00.0000000Z' @('TASK_ABORT', 'HALT'))) $cuNow 'Tquilla') -match 'operator halt') 'An operator halt among other kinds holds'
-$doneLater = HaltStatus '2026-12-22T07:00:00.0000000Z' @() -Day 'COMPLETE'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($evening, $doneLater) $cuNow 'Tquilla') -eq 'a run since the last rollover completed the day') 'A complete day is reported as complete'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-21T05:00:00.0000000Z' -GameDate '20261221')) $cuNow 'Tquilla') -eq '') "Yesterday's operator halt does not hold today"
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T03:25:00.0000000Z')) $cuNow 'Tquilla') -match 'operator halt') 'A run started before rollover that played today holds by its gameDate'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T03:25:00.0000000Z' -GameDate '20261221')) $cuNow 'Tquilla') -eq '') 'A run that started and played before rollover does not'
-foreach ($gd in 'mismatch', $null, '') {
- Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T05:00:00.0000000Z' -GameDate $gd)) $cuNow 'Tquilla') -match 'operator halt') "A halt since rollover holds whatever its gameDate ('$gd'): attributed generously"
-}
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T05:00:00.0000000Z' -User 'SomeoneElse')) $cuNow 'Tquilla') -eq '') "Another account's halt does not hold this one"
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T05:00:00.0000000Z' -User 'TQUILLA')) $cuNow ' tquilla ') -match 'operator halt') 'The account name ignores case'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T18:00:00.0000000Z')) $cuNow 'Tquilla') -eq '') 'A status dated after now does not count'
-# A later run that was started to run the day (not a catch-up: those exit first) releases the hold.
-$manual = HaltStatus '2026-12-22T07:00:00.0000000Z' @()
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($evening, $manual) $cuNow 'Tquilla') -eq '') 'A later logged-in run without a halt takes the day on: the catch-up may finish it'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($manual, (HaltStatus '2026-12-22T08:00:00.0000000Z')) $cuNow 'Tquilla') -match '08:00:00Z') 'A run before the halt does not release it'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($evening, (HaltStatus '2026-12-22T07:00:00.0000000Z')) $cuNow 'Tquilla') -match '07:00:00Z') 'A later run that an operator halt stopped again holds'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($evening, (HaltStatus '2026-12-22T07:00:00.0000000Z' @() -Mode 'Plan')) $cuNow 'Tquilla') -match 'operator halt') 'A later plan does not release it'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($evening, (HaltStatus '2026-12-22T07:00:00.0000000Z' @() -LoggedIn $false)) $cuNow 'Tquilla') -match 'operator halt') 'A later run that never logged in does not release it'
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($evening, (HaltStatus '2026-12-22T07:00:00.0000000Z' @() -User 'SomeoneElse')) $cuNow 'Tquilla') -match 'operator halt') "Another account's later run does not release it"
-# A status file is untyped JSON: only the exact string HALT holds, only a real true releases.
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T05:00:00.0000000Z' 'HALT')) $cuNow 'Tquilla') -match 'operator halt') 'A single halt kind written as a bare string still holds'
-foreach ($notHalt in $true, 'halt', 'HALTED', 4, $null) {
- Assert-Recovery ((Get-KolDailyCatchUpSkipReason @((HaltStatus '2026-12-22T05:00:00.0000000Z' $notHalt)) $cuNow 'Tquilla') -eq '') "Only the exact string HALT is an operator halt, not '$notHalt'"
-}
-foreach ($notTrue in 'true', 1, $null) {
- Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($evening, (HaltStatus '2026-12-22T07:00:00.0000000Z' @() -LoggedIn $notTrue)) $cuNow 'Tquilla') -match 'operator halt') "Only a real true loggedIn releases the hold, not '$notTrue'"
-}
-$legacyHalt = '{"username":"Tquilla","started":"2026-12-22T05:00:00.0000000Z","result":"error","dayResult":"INCOMPLETE"}' | ConvertFrom-Json
-Assert-Recovery ((Get-KolDailyCatchUpSkipReason @($legacyHalt) $cuNow 'Tquilla') -eq '') 'A status written before haltKinds existed is caught up as before'
-# What the runner writes is what the catch-up reads, in either PowerShell.
+# A halted status does not stop the catch-up before login (Codex P2 on #480): a manual
+# `smmdaily run` in the GUI writes no runner status, so only the session can say whether
+# the halt still holds. The pre-login check is the complete-day check alone.
+$haltedStatus = [pscustomobject]@{ username = 'Tquilla'; started = '2026-12-22T05:00:00.0000000Z'; gameDate = '20261222'; mode = 'Run'; loggedIn = $true; result = 'error'; dayResult = 'INCOMPLETE'; haltKinds = @('HALT'); finished = 'x' }
+Assert-Recovery ((Get-KolDailyWatchdogVerdict @($haltedStatus) $cuNow 'Tquilla') -match 'no run since rollover reported a complete day') 'A day an operator halt stopped is not complete: the catch-up logs in and asks the session'
+Assert-Recovery ($null -eq (Get-Command Get-KolDailyOperatorHaltHold -ErrorAction SilentlyContinue) -and $null -eq (Get-Command Get-KolDailyCatchUpSkipReason -ErrorAction SilentlyContinue)) 'No status-file hold exists that a manual resume could not release'
+# What the runner writes survives the status file, in either PowerShell.
 $haltDir = Join-Path $PSScriptRoot ('.runtime\recovery\halt-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $haltDir | Out-Null
 try {
@@ -240,7 +205,7 @@ try {
   Write-KolDailyJson (Join-Path $haltDir 'daily-20261221-210000-0123abcd.json') $record
   $readBack = Read-KolDailyStatuses $haltDir
   Assert-Recovery ($readBack.Count -eq 1 -and (@($readBack[0].haltKinds) -join ',') -ceq ($written -join ',')) "haltKinds [$($written -join ',')] survive the status file"
-  Assert-Recovery (((Get-KolDailyCatchUpSkipReason $readBack $cuNow 'Tquilla') -match 'operator halt') -eq ($written -ccontains 'HALT')) "The catch-up reads [$($written -join ',')] back from the file"
+
  }
 } finally { Remove-Item -Recurse -Force $haltDir -ErrorAction SilentlyContinue }
 # In the session: a catch-up neither clears a HALT nor starts smmdaily while it is set.
@@ -399,9 +364,9 @@ try {
  Assert-Recovery (@($run.All).Count -eq 1 -and ($script:launches -join ',') -eq 'run/WARN' -and -not $status.relaunch) 'A run an operator halt stopped is one attempt, never relaunched'
  $haltKinds = Get-KolDailyStatusHaltKinds @(@($run.All) | ForEach-Object { [string]$_.R.Text })
  Assert-Recovery ($haltKinds.Count -eq 1 -and $haltKinds[0] -ceq 'HALT' -and (Get-KolDailyDayResult $run.Final.R.Text) -ceq 'INCOMPLETE') 'The halted run records HALT and an incomplete day'
- # Then the real runner with -CatchUp, in its own process, on a root that holds only that
- # status. It must exit 0 before any lease, status file or login. (Were the gate broken, it
- # would stop at this empty root: no jar, no Java, no saved login.)
+ # Then the real runner with -CatchUp, in its own process, on a root that holds only a
+ # complete day's status: it exits 0 before any lease, status file or login. A halted day
+ # goes on to login, where the session holds it (New-KolDailyCatchUpResetCommand).
  $cuRoot = Join-Path $PSScriptRoot ('.runtime\recovery\catchup-' + [guid]::NewGuid().ToString('N'))
  $cuLogs = Join-Path $cuRoot 'mafia\runlogs\daily'
  $null = New-Item -ItemType Directory -Force $cuLogs
@@ -416,8 +381,7 @@ try {
   $shellExe = (Get-Process -Id $PID).Path
   $cuArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot '..\tools\Invoke-KolDaily.ps1') + '"'), '-CatchUp', '-SkipJarUpdate', '-SkipGitUpdate',
    '-MafiaRoot', ('"' + (Join-Path $cuRoot 'mafia') + '"'), '-BackupRoot', ('"' + (Join-Path $cuRoot 'backups') + '"'), '-AccountLockRoot', ('"' + (Join-Path $cuRoot 'account-locks') + '"'), '-Username', 'Tquilla')
-  foreach ($case in @(@{ Name = 'halt'; Kinds = $haltKinds; Day = 'INCOMPLETE'; Expect = 'KoL daily catch-up: an operator halt \(smm\.daily\.halt\) stopped the run started .+ and no later run took the day on; nothing to do\.' },
-                      @{ Name = 'complete'; Kinds = @(); Day = 'COMPLETE'; Expect = 'KoL daily catch-up: a run since the last rollover completed the day; nothing to do\.' })) {
+  foreach ($case in @(@{ Name = 'complete'; Kinds = @(); Day = 'COMPLETE'; Expect = 'KoL daily catch-up: a run since the last rollover completed the day; nothing to do\.' })) {
    $cuStatus.haltKinds = $case.Kinds; $cuStatus.dayResult = $case.Day
    Write-KolDailyJson $cuStatusFile $cuStatus
    $cuOut = Join-Path $cuRoot ($case.Name + '.out.txt')
@@ -449,7 +413,7 @@ Assert-Recovery ($runner.Contains('Get-KolDailyRelaunchDecision -LoggedIn $attem
 Assert-Recovery ((& $at 'try { Stop-Mafia } catch') -gt (& $at 'if ($decision.Relaunch) {') -and (& $at "Invoke-DailyAttempt 'relaunch'") -gt (& $at 'try { Stop-Mafia } catch')) 'A relaunch closes this root''s KoLmafia first, then starts a new process'
 Assert-Recovery ($runner.Contains('$status.relaunchHungAtLogin = $true') -and ([regex]::Matches($runner, "Invoke-DailyAttempt '")).Count -eq 2) 'One relaunch at most; one that does not get past login is reported and not retried'
 Assert-Recovery ($runner.Contains("if (`$status.result -eq 'error' -and -not `$NoLogin) {") -and (& $at 'Send-KolDailyAlert') -gt (& $at '$status.result = if ($status.errors.Count)') -and (& $at 'Send-KolDailyAlert') -lt (& $at "Write-Log `"Daily runner finished")) 'result=error alerts before the status is saved'
-Assert-Recovery ((& $at 'if ($CatchUp -and -not $NoLogin) {') -gt 0 -and (& $at '$catchUpSkip = Get-KolDailyCatchUpSkipReason (Read-KolDailyStatuses $logDir)') -gt (& $at 'if ($CatchUp -and') -and (& $at 'if ($catchUpSkip) {') -lt (& $at 'New-Item -ItemType Directory -Force $logDir') -and (& $at 'if ($catchUpSkip) {') -lt (& $at 'Enter-KolDailyOwnership $MafiaRoot')) 'The catch-up run exits before any lease, status file or login once the day is complete or an operator halt holds it'
+Assert-Recovery ((& $at 'if ($CatchUp -and -not $NoLogin -and -not (Get-KolDailyWatchdogVerdict (Read-KolDailyStatuses $logDir)') -gt 0 -and (& $at 'if ($CatchUp -and') -lt (& $at 'New-Item -ItemType Directory -Force $logDir') -and (& $at 'if ($CatchUp -and') -lt (& $at 'Enter-KolDailyOwnership $MafiaRoot')) 'The catch-up run exits before any lease, status file or login once the day is complete'
 Assert-Recovery ($runner.Contains("elseif (`$CatchUp) { New-KolDailyCatchUpRunCommand } else { 'try; smmdaily run' }") -and $runner.Contains('$resetLastStop = if ($CatchUp) { New-KolDailyCatchUpResetCommand } else {') -and $runner.Contains("`$(if (`$Mode -eq 'Run') { `$resetLastStop }),")) 'Only a catch-up keeps a HALT left in the session; every other run clears the last stop and runs (#414)'
 Assert-Recovery ((& $at '$status.haltKinds = Get-KolDailyStatusHaltKinds @($attempts | ForEach-Object { [string]$_.R.Text })') -gt (& $at '$attempts = @($run.All)') -and (& $at '$status.haltKinds = Get-KolDailyStatusHaltKinds') -lt (& $at '$status.mafiaExitCode = $r.ExitCode') -and $runner.Contains('haltKinds = @();') -and -not $runner.Contains('@(Get-KolDailyStatusHaltKinds')) 'Each status records its halt kinds, as one flat list, before anything else is read from the run (#414)'
 Assert-Recovery ($runner.Contains('if (Test-KolDailyCatchUpHeld $r.Text) { $findings +=') -and $runner.Contains("if ((Test-KolDailyCatchUpHeld `$r.Text) -and `$status.haltKinds -cnotcontains 'HALT') { `$status.haltKinds += 'HALT' }")) 'A catch-up held in the session is a finding and is recorded as an operator halt (#414)'
@@ -458,7 +422,7 @@ Assert-Recovery ($watchdog.Contains("catch { `$verdict = 'the runner''s status f
 Assert-Recovery ($runner.Contains('-FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text)') -and $runner.Contains('foreach ($a in $attempts) {')) 'The relaunch reads the financial hold; every attempt''s warnings and login choice are kept'
 Assert-Recovery ($watchdog.Contains('Read-KolDailyStatuses $logDir') -and $watchdog.Contains('Send-KolDailyAlert') -and -not $watchdog.Contains('Invoke-MafiaCli') -and -not $watchdog.Contains('java')) 'The watchdog only reads status files and alerts'
 Assert-Recovery ($runner.Contains('set_property("_smm.daily.lastResult", "");') -and $runner.Contains('-CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc') -and $runner.Contains('-DayResult (Get-KolDailyDayResult $attempt.R.Text)')) 'The login clears the last close result; the relaunch gate gets the day result, custom commands and the start time'
-Assert-Recovery ($runner.Contains('Get-KolDailyCatchUpSkipReason (Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username') -and $runner.Contains('username = $Username;') -and $runner.Contains('$status.gameDate = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $r.Text $runId)')) 'Catch-up checks this account only, and each status records its account and gameDate'
+Assert-Recovery ($runner.Contains('(Read-KolDailyStatuses $logDir) ([datetime]::UtcNow) $Username)') -and $runner.Contains('username = $Username;') -and $runner.Contains('$status.gameDate = Get-KolDailyGameDate (Get-KolDailyAttemptBoundaries $r.Text $runId)')) 'Catch-up checks this account only, and each status records its account and gameDate'
 Assert-Recovery ($runner.Contains('Get-KolDailyPriceAuditWarnings $a.R.Text') -and $runner.Contains('Test-KolDailySupersededResult $r.Text $i')) 'Price audit warnings and a superseded first-pass result are warnings'
 
 Write-Output "PASS kol-daily-recovery: $script:recoveryChecks checks; fixtures only, no KoLmafia started"
