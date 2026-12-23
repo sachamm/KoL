@@ -52,14 +52,16 @@ jobs:
                   { owner, repo, state: 'closed', labels: name, per_page: 100 });
                 for (const issue of found) if (!issue.pull_request) closed.set(issue.number, issue);
               }
+              let swept = 0;
               for (const issue of closed.values()) {
                 const names = labelNames(issue);
                 if (issue.state !== 'closed' || names.includes('coordination')) continue;
                 const stale = closedRemovals.filter(label => names.includes(label));
                 await removeLabels(issue.number, stale);
+                swept++;
                 core.info(`#${issue.number} is closed: removed ${stale.join(', ')}.`);
               }
-              core.info(`Swept ${closed.size} closed issue(s) that carried a status label.`);
+              core.info(`Swept ${swept} closed issue(s) that carried a status label.`);
               return;
             }
 
@@ -84,11 +86,13 @@ jobs:
               // The event list can lag behind the event that started this run, so count that one too.
               const selected = context.payload.action === 'labeled' ? context.payload.label?.name : null;
               if (present.includes(selected)) {
-                added.push({ id: 0, created_at: context.payload.issue?.updated_at, label: { name: selected } });
+                added.push({ id: Number.MAX_SAFE_INTEGER, created_at: context.payload.issue?.updated_at, label: { name: selected } });
               }
               added.sort((a, b) => (new Date(a.created_at) - new Date(b.created_at)) || (a.id - b.id));
               desired = added.length ? added[added.length - 1].label.name : present[0];
             }
 
-            await removeLabels(issue.number, present.filter(label => label !== desired));
+            // status:done means closed; an open issue never keeps it.
+            await removeLabels(issue.number, [...present.filter(label => label !== desired),
+              ...(names.includes('status:done') ? ['status:done'] : [])]);
             if (!names.includes(desired)) await github.rest.issues.addLabels({ ...params, labels: [desired] });

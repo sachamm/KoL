@@ -92,6 +92,17 @@ test('an opened issue without a status gets status:backlog, and a reopened one r
   assert.deepEqual(issues[1].labels, ['task', 'status:backlog']);
   await runIssueEvent(issues, 2, 'reopened');
   assert.deepEqual(issues[2].labels, ['status:backlog']);
+  // A reopened issue that the sweep has not reached yet also drops status:done.
+  const done = { 3: { state: 'open', labels: ['bug', 'status:done'] } };
+  await runIssueEvent(done, 3, 'reopened');
+  assert.deepEqual(done[3].labels, ['bug', 'status:backlog']);
+});
+
+test('a same-second tie goes to the label of the event that started the run', async () => {
+  const issues = { 11: { state: 'open', labels: ['status:in-progress', 'status:review'], events: [
+    { label: 'status:in-progress', at: '2026-12-23T10:00:05Z' }] } };
+  await runIssueEvent(issues, 11, 'labeled', { label: 'status:review', updatedAt: '2026-12-23T10:00:05Z' });
+  assert.deepEqual(issues[11].labels, ['status:review']);
 });
 
 test('a new status label replaces the old one', async () => {
@@ -164,6 +175,7 @@ test('the sweep strips status labels from closed issues only', async () => {
     assert.deepEqual(issues[462].labels, ['status:done', 'status:blocked']);
     assert.equal(calls.filter(call => call.startsWith('add')).length, 0);
     assert.match(logs.join('\n'), /#219 is closed: removed status:review\./);
+    assert.match(logs.join('\n'), /Swept 3 closed issue\(s\)/, 'the coordination issue is not counted');
   }
   // A label that is already gone (removed between the listing and the call) is not an error.
   const raced = { 219: { state: 'closed', labels: ['status:review'] } };
