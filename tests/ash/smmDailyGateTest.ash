@@ -638,6 +638,30 @@ void testGarbo() {
 	check(smmDTGarboCompletion("fixture completion", ""), "normal worker completion without a paid hold is usable");
 	check(!smmDTGarboCompletion("fixture completion", "ticket above ceiling"), "partial native completion cannot release the nightcap gate");
 	check(!smmDTGarboCompletion("", "ticket above ceiling"), "an interrupted partial worker remains held after restart");
+	// #415: a second garbo run (garbo.final, diet.finish) that ends unfinished
+	// leaves _garboCompleted blank with the garbo task already marked done.
+	check(smmDTGarboRanTodayFrom("", "", "day1", "day1"), "the engine's record of today's garbo task releases the tasks after garbo once a later garbo run has blanked _garboCompleted");
+	check(smmDTGarboRanTodayFrom("fixture completion", "", "", "day1"), "native completion alone still counts (garbo run by hand, or the task off)");
+	check(!smmDTGarboRanTodayFrom("", "", "", "day1") && !smmDTGarboRanTodayFrom("", "", "day0", "day1") && !smmDTGarboRanTodayFrom("", "", "", ""),
+		"no completion and no record for this day (none, yesterday's, or no epoch) keeps the tasks after garbo waiting");
+	check(!smmDTGarboRanTodayFrom("", "ticket above ceiling", "day1", "day1") && !smmDTGarboRanTodayFrom("fixture completion", "ticket above ceiling", "day1", "day1"),
+		"a paid-farming hold still blocks the tasks after garbo, with or without the engine's record");
+	boolean ranTestMode = smmDTestMode;
+	smmDTestMode = true;
+	foreach key in $strings[_garboCompleted, _smm.daily.garboPaidHold, _smm.daily.done.garbo] remove smmDTestProps[key];
+	check(smmDTAfterGarboReady() != "" && smmDTSoberAfterGarboReady() != "" && smmDTSpendReady() != "", "before garbo the nightcap chain and the spending step wait");
+	smmDTestProps["_smm.daily.done.garbo"] = smmDEpoch();
+	same(smmDTAfterGarboReady(), "", "nightcap.before, diet.turngen and diet.finish are ready again after an unfinished second garbo run");
+	same(smmDTSoberAfterGarboReady(), "", "and so is garbo.final's own after-garbo test, so the next run starts it again");
+	same(smmDTSpendReady(), "", "and the spending step");
+	check(!smmDTGarboDone() && !smmDTGarboFinalDone(), "the garbo task's own done test and garbo.final's still need native completion: an unfinished run is not recorded as finished");
+	smmDTestProps["_smm.daily.garboPaidHold"] = "ticket above ceiling";
+	check(smmDTAfterGarboReady() != "" && smmDTSpendReady() != "", "a paid hold keeps them waiting whatever the engine recorded");
+	remove smmDTestProps["_smm.daily.garboPaidHold"];
+	smmDTestProps["_smm.daily.done.garbo"] = "another day";
+	check(smmDTAfterGarboReady() != "", "another day's record does not count");
+	remove smmDTestProps["_smm.daily.done.garbo"];
+	smmDTestMode = ranTestMode;
 	same(smmDTGarboScript(false), "garbo", "plain garbo unless smm.daily.garboGuarded is true");
 	same(smmDTGarboScript(true), "smmDailyGarbo", "the guarded worker only on request");
 	check(smmDSettingBool("garboNoDiet"), "D2 single diet owner: smm.daily.garboNoDiet defaults to true");
