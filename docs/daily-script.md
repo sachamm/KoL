@@ -1572,7 +1572,9 @@ no alert. The main and catch-up tasks need an execution time limit above
 7 hours (`PT7H`) for the default 360 minutes, and raise both if
 `-RunTimeoutMinutes` is raised. For example, in an elevated PowerShell (S4U
 runs logged off without storing a password; it has internet access but no
-credentials for network shares, which the runner refuses anyway):
+credentials for network shares, which the runner refuses anyway, and no desktop,
+so a logged-off task alerts through `alert-latest.txt` and the push only, never a
+toast; wake-to-run also needs "Allow wake timers" enabled in the power plan):
 
     $daily = 'D:\Projects\runtime\kol\daily'
     $me = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Limited

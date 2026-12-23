@@ -260,7 +260,7 @@ function Update-Jar {
   # PowerShell 5.1 and a jar that hangs cannot hold the runner and its leases (#422).
   $check = Invoke-KolDailyBoundedProcess (Get-JavaExe) @('-jar', ('"' + $tmp + '"'), '--CLI', '--Version') 120 $dlDir
   $checkText = (($check.Out, $check.Err) | Where-Object { $_ }) -join "`n"
-  if ($check.TimedOut) { Remove-Item $tmp; throw "New jar did not report its version within 120 seconds: $checkText" }
+  if ($check.TimedOut) { Remove-Item $tmp -ErrorAction SilentlyContinue; throw "New jar did not report its version within 120 seconds: $checkText" }
   if ($checkText -notmatch "r$newRev") { Remove-Item $tmp; throw "New jar did not report r$newRev : $checkText" }
 
   $dest = Join-Path $MafiaRoot $asset.name

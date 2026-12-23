@@ -136,7 +136,7 @@ try {
  Assert-Preflight (@(Get-ChildItem -LiteralPath $boundDir).Count -eq 0) 'Its capture files are removed every time'
 } finally { Remove-Item -Recurse -Force $boundDir -ErrorAction SilentlyContinue }
 Assert-Preflight ($runnerText.Contains("`$check = Invoke-KolDailyBoundedProcess (Get-JavaExe) @('-jar', ('`"' + `$tmp + '`"'), '--CLI', '--Version') 120 `$dlDir") -and -not $runnerText.Contains('--Version 2>&1')) 'The new jar''s version check runs with a time limit and captured output, not `& java ... 2>&1`'
-Assert-Preflight ($runnerText.Contains('if ($check.TimedOut) { Remove-Item $tmp; throw') -and $runnerText.Contains('if ($checkText -notmatch "r$newRev") { Remove-Item $tmp; throw')) 'A jar that hangs or does not report its revision is discarded and the old jar kept'
+Assert-Preflight ($runnerText.Contains('if ($check.TimedOut) { Remove-Item $tmp -ErrorAction SilentlyContinue; throw') -and $runnerText.Contains('if ($checkText -notmatch "r$newRev") { Remove-Item $tmp; throw')) 'A jar that hangs or does not report its revision is discarded and the old jar kept'
 
 # --- Get-JavaExe on a depth-1 root (#405 P2) ------------------------------------------
 $runnerAst = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $runnerPath), [ref]$tokens, [ref]$errors)
