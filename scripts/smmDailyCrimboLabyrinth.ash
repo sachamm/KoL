@@ -2801,9 +2801,9 @@ string smmDCLPotionFinish(string task, string el, string pN, int rev, int col, i
 float [int] smmDCLRankPilesNow(SmmDCLPile [int] ps, int mT, int oC, float oRf, boolean aSw);
 boolean smmDCLPotionTests(string task, boolean bnd, int sAt, int hpF) {
 	string ep = smmDEpoch(); boolean spOn = smmDCLSplitOn();
-	SmmDCLPile [int] uD; int sB0 = smmDCLActiveStepBudget(bnd, sAt);
-	float [int] bRk; if (spOn && sB0 > 0) bRk = smmDCLRankPilesNow(smmDCLExecutablePiles(), sB0, smmDCLActiveOtherBudget(bnd, sAt), smmDCLOutsideRefNow(), smmDCLSplitSwapNow());
-	string [int] ord = spOn ? smmDCLRankedPotionElemsNow(false, uD, max(1, sB0), smmDCLFloorNow(), bRk) : smmDCLRankedPotionElemsNow(false, uD);
+	SmmDCLPile [int] uD; int sB0 = smmDCLActiveStepBudget(bnd, sAt); float oRf = smmDCLOutsideRefNow();
+	float [int] bRk; if (spOn && sB0 > 0) bRk = smmDCLRankPilesNow(smmDCLExecutablePiles(), sB0, smmDCLActiveOtherBudget(bnd, sAt), oRf, smmDCLSplitSwapNow());
+	string [int] ord = spOn ? smmDCLRankedPotionElemsNow(false, uD, max(1, sB0), oRf, bRk) : smmDCLRankedPotionElemsNow(false, uD);
 	boolean [string] inO; foreach i, e in ord inO[e] = true;
 	foreach el in $strings[hot, cold, stench, spooky, sleaze] if (!(inO contains el) && smmDCLPotionTestStatusFor(el).starts_with("started")) ord[count(ord)] = el;
 	foreach _, el in ord {
@@ -3019,8 +3019,8 @@ void smmDCLJointPotionAdmitNow(string el, string [int] dP, boolean bnd, int sAt,
 	foreach j, pos in dP if (!(inv contains pos) && !(trd contains pos) && smmDCLRowMatchesPile(rows, pos, el)) isD[pos] = true;
 	SmmDCLPile [int] bP = smmDCLExecutablePiles(); boolean [string] isB; boolean [string] sn; SmmDCLPile [int] pA;
 	foreach i, p in bP { isB[p.pos] = true; pA[count(pA)] = p; sn[p.pos] = true; }
-	int pT = max(1, smmDCLActiveStepBudget(bnd, sAt));
-	SmmDCLPile [int] dAll; smmDCLRankedPotionElemsNow(false, dAll, pT, 0.0, smmDCLRankPilesNow(bP, pT, oC, smmDCLOutsideRefNow(), smmDCLSplitSwapNow()));
+	int pT = max(1, smmDCLActiveStepBudget(bnd, sAt)); float oRf = smmDCLOutsideRefNow();
+	SmmDCLPile [int] dAll; smmDCLRankedPotionElemsNow(false, dAll, pT, oRf, smmDCLRankPilesNow(bP, pT, oC, oRf, smmDCLSplitSwapNow()));
 	foreach i, p in dAll if (!(sn contains p.pos) && (p.element != el || (isD contains p.pos))) { pA[count(pA)] = p; sn[p.pos] = true; }
 	foreach j, pos in dP if ((isD contains pos) && !(sn contains pos)) { pA[count(pA)] = new SmmDCLPile(pos, el, rows[pos].distance, false, 0.0, smmDCLPileGems(pos, rows[pos].distance)); sn[pos] = true; }
 	string [int] lV; if (smmDCLHasLiveMap()) lV = smmDCLExecutableVeins();
@@ -3083,18 +3083,15 @@ float [int] smmDCLRankPilesNow(SmmDCLPile [int] ps, int mT, int oC, float oRf, b
 	smmDCLJointMuseumAllocateFrom(ps, vE, a, n, r, rC, pR, sp, -1000000000.0, oC, pv, pg, vv, rv, rcp, uB, oRf, aSw);
 	return smmDCSRankedFrom(pv, pg, vv, rv, rcp, mT, oC);
 }
-float [int] smmDCLRankedValuesNow(int mT, float oRef, boolean aSw, int potMT) {
-	SmmDCLPile [int] ps = smmDCLExecutablePiles();
-	int oC = smmDCLOtherBudget(max(0, mT), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
+float [int] smmDCLRankedValuesNow(int mT, float oRef, boolean aSw) {
+	SmmDCLPile [int] ps = smmDCLExecutablePiles(); int oC = smmDCLOtherBudget(max(0, mT), smmDCTurns(), smmDCLSpent(), smmDCLPileSpent());
 	float [int] bRk = smmDCLRankPilesNow(ps, mT, oC, oRef, aSw);
-	if (!smmDCLSwitch(kSmmDCSwitchResistBoost) || !smmDCLHasLiveMap() || potMT <= 0) return bRk;
-	SmmDCLPile [int] dP; smmDCLRankedPotionElemsNow(false, dP, potMT, oRef, smmDCLRankPilesNow(ps, potMT, smmDCLOtherBudget(potMT, smmDCTurns(), smmDCLSpent(), smmDCLPileSpent()), oRef, aSw));
-	if (count(dP) == 0) return bRk;
-	boolean [string] sn; foreach i, p in ps sn[p.pos] = true;
-	foreach i, p in dP if (!(sn contains p.pos)) { ps[count(ps)] = p; sn[p.pos] = true; }
+	if (!smmDCLSwitch(kSmmDCSwitchResistBoost) || !smmDCLHasLiveMap() || mT <= 0) return bRk;
+	SmmDCLPile [int] dP; smmDCLRankedPotionElemsNow(false, dP, mT, oRef, bRk); if (count(dP) == 0) return bRk;
+	boolean [string] sn; foreach i, p in ps sn[p.pos] = true; foreach i, p in dP if (!(sn contains p.pos)) { ps[count(ps)] = p; sn[p.pos] = true; }
 	return smmDCLRankPilesNow(ps, mT, oC, oRef, aSw);
 }
-float [int] smmDCLRankedValuesNow(int mT) { return smmDCLRankedValuesNow(mT, 0.0, true, mT); }
+float [int] smmDCLRankedValuesNow(int mT) { return smmDCLRankedValuesNow(mT, 0.0, true); }
 float smmDCLSplitExtrasNow() {
 	string ep = smmDEpoch(); string [int] b = split_string(smmDGet(kSmmDCLSplitWorkerBaseKey), "\\|"); boolean kn = count(b) == 2 && b[0] == ep && is_integer(b[1]);
 	return smmDCSExtrasFrom(smmDSettingInt("crimboGarboExtras"), smmDTaskPending("garbo.final"), kn, kn ? b[1].to_int() : 0, max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int()));
@@ -3105,18 +3102,24 @@ SmmDCLOutside smmDCLOutsideNow() {
 	return new SmmDCLOutside(pd, smmDCSOutsideVoaFrom(smmDCEffectiveTurnValue().to_float(), pd), smmDCSTicketFrom(ac, false, ac ? 0 : mall_price($item[one-day ticket to Dinseylandfill])), pd ? smmDCLSplitExtrasNow() : 0.0);
 }
 boolean smmDCLOutsideGarboProfitableNow(int rem) { if (rem <= 0) return false; SmmDCLOutside o = smmDCLOutsideNow(); return !smmDCSMapDownSkipGarboFrom(true, rem, o.voa, o.extras, o.ticket); }
+SmmDCSplit smmDCLHorizonSplitNow(int hT, SmmDCLOutside o, float oR, float eM, float [int] rkO, boolean [int] swO) {
+	float [int] r0 = smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(hT, oR, false), eM); float [int] r1 = smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(hT, oR, true), eM);
+	SmmDCSplit s0 = smmDCSTurnSplitFrom(r0, hT, o.voa, o.extras, o.ticket); SmmDCSplit s1 = smmDCSTurnSplitFrom(r1, hT, o.voa, o.extras, o.ticket);
+	boolean u = s1.objective > s0.objective + 0.0001; swO[0] = u; clear(rkO); if (u) foreach i, v in r1 rkO[i] = v; else foreach i, v in r0 rkO[i] = v;
+	return u ? s1 : s0;
+}
 SmmDCSplit smmDCLSolveSplitNow(string task, string ph, int turns) {
 	string ep = smmDEpoch(); clear(smmDCLHaircutFrozen); smmDCLHaircutLoaded = true; int t = max(0, turns);
 	if (current_round() == 0 && !handling_choice()) smmDCLRefreshMap(false);
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
-	SmmDCLOutside o = smmDCLOutsideNow(); float [int] rNo; float [int] rSw;
-	float eM = smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue")); float oR = (o.paid && o.ticket <= 0.0) ? o.voa : 0.0;
-	smmDCLSolvingSplit = true; int pMT = t > 0 ? t : kSmmDCVaporAdventures;
-	try { rNo = smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(t + kSmmDCVaporAdventures, oR, false, pMT), eM); rSw = smmDCSRankedAtLeastFrom(smmDCLRankedValuesNow(t + kSmmDCVaporAdventures, oR, true, pMT), eM); }
-	finally { smmDCLSolvingSplit = false; }
-	SmmDCSplit sNo = smmDCSTurnSplitFrom(rNo, t, o.voa, o.extras, o.ticket); SmmDCSplit sSw = smmDCSTurnSplitFrom(rSw, t, o.voa, o.extras, o.ticket);
-	boolean uS = sSw.objective > sNo.objective + 0.0001; SmmDCSplit s = uS ? sSw : sNo; float [int] rk = uS ? rSw : rNo;
-	float x = smmDCSExtraValuePairFrom(rNo, rSw, t, o.voa, o.extras, o.ticket, 1); float x5 = smmDCSExtraValuePairFrom(rNo, rSw, t, o.voa, o.extras, o.ticket, kSmmDCVaporAdventures);
+	SmmDCLOutside o = smmDCLOutsideNow(); float eM = smmDCSExplicitMinFrom(smmDGet("smm.daily.crimboStopValue")); float oR = (o.paid && o.ticket <= 0.0) ? o.voa : 0.0;
+	SmmDCSplit s; float [int] rk; boolean [int] sw; float [int] uR; boolean uS = false; float x = 0.0; float x5 = 0.0;
+	smmDCLSolvingSplit = true;
+	try {
+		s = smmDCLHorizonSplitNow(t, o, oR, eM, rk, sw); uS = sw[0];
+		x = smmDCSHorizonExtraFrom(s.objective, smmDCLHorizonSplitNow(t + 1, o, oR, eM, uR, sw).objective, 1);
+		x5 = smmDCSHorizonExtraFrom(s.objective, smmDCLHorizonSplitNow(t + kSmmDCVaporAdventures, o, oR, eM, uR, sw).objective, kSmmDCVaporAdventures);
+	} finally { smmDCLSolvingSplit = false; }
 	if (ph == "labyrinth") { string [int] b = split_string(smmDGet(kSmmDCLSplitWorkerBaseKey), "\\|"); if (count(b) != 2 || b[0] != ep) smmDSet(kSmmDCLSplitWorkerBaseKey, ep + "|" + max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int())); }
 	smmDSet(kSmmDCLSplitKey, smmDCSFormatSplit(ep, ph, s, x, x5, smmDCLSpent(), smmDCSTiesFrom(rk, s.k, s.outside)));
 	smmDSet(kSmmDCLSplitSwapKey, smmDCLSplitIdNow() + "|" + (uS ? "1" : "0")); smmDCLPileTurnsCache = -1; smmDCLHaircutPersist();

@@ -70,8 +70,9 @@ smmDCSNoteGemShopFrom(shM,7,100,10,12);ck(shM[7].shopAfter==12&&shM[7].sales==-1
 smmDCSNoteGemShopFrom(shM,7,101,5,15);ck(smmDCSOwnSalesFrom(shM,7)==7,"sh3");
 smmDCSNoteGemShopFrom(shM,7,103,9,9);ck(smmDCSOwnSalesFrom(shM,7)==3,"sh4");
 smmDCSNoteGemShopFrom(shM,8,103,0,0);smmDCSNoteGemShopFrom(shM,8,104,0,0);ck(shM[8].sales==-1,"sh5");
+smmDCSNoteGemShopFrom(shM,9,95,0,12);smmDCSNoteGemShopFrom(shM,9,0,4,10);ck(smmDCSOwnSalesFrom(shM,9)==8,"shW");
 SmmDCSGemShop [int] shB=smmDCSParseGemShopFrom(smmDCSFormatGemShop(shM)+";junk;1:2:x:4");
-ck(count(shB)==2&&shB[7].sales==3&&shB[7].day==103&&shB[8].sales==-1&&nr(hcF(40,smmDCSOwnSalesFrom(shB,99))*100,30),"shRT");
+ck(count(shB)==3&&shB[7].sales==3&&shB[7].day==103&&shB[8].sales==-1&&shB[9].sales==8&&nr(hcF(40,smmDCSOwnSalesFrom(shB,99))*100,30),"shRT");
 ck(nr(smmDCSGemAskFrom(2500,2221,2400,0),2221)&&nr(smmDCSGemAskFrom(0,2221,0,0.10),1998.9)&&smmDCSGemAskFrom(0,0,0,0)==0,"ask");
 ck(smmDCSGemShadowPriceFrom(1500,41,2221)==2221&&smmDCSGemShadowPriceFrom(1500,0,2221)==1500,"shP");
 ck(nr(smmDCSGemBatchValueFrom(700,41,2221,1500),41*2221+659*1500.0)&&nr(smmDCSGemBatchValueFrom(4,0,2221,1500),6000)&&nr(smmDCSGemBatchValueFrom(4,10,1000,1500),6000),"bGV");
@@ -215,6 +216,8 @@ float [string] mG1={kH:smmDCSPotionMarginalGainFrom(mH3,eF,1,4500),kC:smmDCSPoti
 float [string] mG2={kH:smmDCSPotionMarginalGainFrom(mH6,mB2,3,0),kC:smmDCSPotionMarginalGainFrom(mC1,mB2,3,0)};
 string [int] mO1=smmDCSPotionOrderFrom(pEl,mG1,pCs,60000);string [int] mO2=smmDCSPotionOrderFrom(pEl,mG2,pCs,60000);
 ck(count(mO1)==1&&mO1[0]==kC&&count(mO2)==1&&mO2[0]==kC&&smmDCSPotionMarginalGainFrom(mH3,eF,1,0)==4000,"potMgn");
+float [int] hP3={0:10000,1:10000,2:10000};SmmDCSplit hS1=t4(mC1,1,0,0);SmmDCSplit hS6=t4(hP3,6,0,0);
+ck(nr(hS1.outside,10000)&&smmDCSPotionMarginalGainFrom(mC1,eF,1,4500)==5500&&smmDCSPotionAdmitCountFrom(mC1,eF,eF,3,1,10000,1,0)==1&&nr(smmDCSHorizonExtraFrom(hS1.objective,hS6.objective,5),6700),"potHor");
 float [int] uT={0:5000,1:20000,2:5000};
 ck(smmDCSTiesFrom(uT,2,5000)==1&&count(smmDCSPotionTriedFrom(trR,"e:2:1",kC))==0&&count(smmDCSPotionTriedFrom(smmDCSPotionTriedAddFrom(trR,"e:2:1",kC,"1,1",51,"x"),"e:2:1",kC))==1,"ut");
 SmmDCSUnknownSeen [string] reS;smmDCSNoteUnknownFrom(reS,"9,9",kC,"20261220",40);reS["9,9"].status="neg";smmDCSNoteUnknownFrom(reS,"9,9",kH,"20261221",40);
@@ -235,6 +238,9 @@ spP(kSmmDCSwitchTurnSplit,"true");smmDCLMapCache["5,6"].spent=true;smmDCLMapCach
 smmDCLGemValues[kC]=5000.0;smmDCLMarkUnknown("5,7",0,1);smmDCLNoteUnknownSeen("5,7",kH,10);smmDCLMarkUnknown("6,6",0,1);smmDCLNoteUnknownSeen("6,6",kC,10);
 float [string] jvB;float [int] joV;float [int] jpV;string [int] jdP={0:"5,6",1:"5,7"};smmDCLJointPotionAdmitNow(kH,jdP,true,0,100.0,jvB,joV,jpV);
 ck(!(jvB contains "5,6")&&(jvB contains "5,7")&&jvB["5,7"]>0&&count(jpV)==1&&count(joV)==0&&!smmDCLCanRetryOtherVaporNow(smmDEpoch()),"pAdL");
+SmmDCLPile [int] rU;float [int] s1V={0:jvB["5,7"]};smmDTestProps[kSmmDCLSplitKey]=smmDCSFormatSplit(smmDEpoch(),kLb,t4(s1V,1,0,0),0,0,0,1);
+string [int] rOrd=smmDCLRankedPotionElemsNow(false,rU,1,smmDCLOutsideRefNow(),eF);
+ck(count(rOrd)>=1&&rOrd[0]==kH&&smmDCSPotionAdmitCountFrom(s1V,joV,jpV,3,1,smmDCLFloorIntNow(),smmDCLTieLimitNow(),0)==1,"pAdS");
 smmDCLTestPotionItem=$item[none];clear(smmDCLGemValues);clear(smmDCLMapCache);smmDCLMapLoaded=false;smmDCLPileTurnsCache=-1;
 clear(smmDTestProps);smmDTestMode=false;
 if (failures==0) print("PASS smmDailyCrimboSplitTest: "+checks+" checks");
