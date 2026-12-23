@@ -705,6 +705,8 @@ test('#431: key suffixes and vein skips fail closed', () => {
     assert.throws(() => parse(line('20261222:1:1|5|1,1|2', 'skip', '2,2', 'pile', 'unknown')), /conflicting pos "2,2" vs key "1,1"/);
     assert.throws(() => parse(line('20261222:1:1|5|1,1', 'skip', '1,1', 'pile', 'dead')), /invalid outcome "dead"/);
     assert.equal(parse(line('20261222:1:1|5|1,1', 'dead', '1,1', '', 'dead', 'negative potion test'))[0].pos, '1,1');
+    assert.throws(() => parse(line('20261222:1:1|5|1,1', 'dead', '1,1', '', 'collected')), /a dead marker carries outcome "collected"/);
+    assert.equal(parse(line('20261222:1:1|5|1,1', 'dead', '1,1', '', ''))[0].kind, 'dead');
     // only the row's own poiType with no definite pile outcome makes a vein skip
     const veinMap = r.parseMap('1,1\t1\t1\t1\t1.41\thot\tabc\tThe Abc\tvein\tA Gem Vein\n');
     const pileMap = r.parseMap('1,1\t1\t1\t1\t1.41\thot\tabc\tThe Abc\ttrial\tA Pile of Hot Gems\n');

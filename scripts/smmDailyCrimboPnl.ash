@@ -361,7 +361,9 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 	boolean pickaxeValued = itemValues contains kSmmDCPnlPickaxe;
 	float pickaxeValue = pickaxeValued ? lab.pickaxes * itemValues[kSmmDCPnlPickaxe] : 0.0;
 	// every labyrinth turn's value: pile and vein gems, and what the room fights gave
-	float perTurn = lab.turns > 0 ? (lab.value + lab.fightValue + pickaxeValue) / lab.turns : 0.0; // room value is 0 on a day without room rows
+	// per turn on the gems' 0.7 x basis where a sale value is given (#433 pre-review)
+	float pickaxeTurnValue = itemSaleValues contains kSmmDCPnlPickaxe ? lab.pickaxes * itemSaleValues[kSmmDCPnlPickaxe] : pickaxeValue;
+	float perTurn = lab.turns > 0 ? (lab.value + lab.fightValue + pickaxeTurnValue) / lab.turns : 0.0; // room value is 0 on a day without room rows
 	lines[count(lines)] = "labyrinth: " + lab.turns + " turns (" + lab.piles + " piles, " + lab.giants + " Giant Vein, " + lab.veins + " veins"
 		+ (lab.fights > 0 ? ", " + lab.fights + " room fights" : "") + "), "
 		+ lab.skips + " zero-turn pile visits" + (lab.veinSkips > 0 ? ", " + lab.veinSkips + " veins with nothing to mine" : "")

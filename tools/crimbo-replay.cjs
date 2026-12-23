@@ -74,6 +74,9 @@ function parseTurns(text, extraNames = []) {
         if (row.outcome !== undefined && row.outcome !== '' && !PILE_OUTCOMES.has(row.outcome) && !(row.kind === 'dead' && row.outcome === 'dead')) {
             throw new Error('invalid outcome ' + JSON.stringify(row.outcome) + ' at ' + key);
         }
+        if (row.kind === 'dead' && row.outcome !== undefined && row.outcome !== '' && row.outcome !== 'dead') {
+            throw new Error('a dead marker carries outcome ' + JSON.stringify(row.outcome) + ' at ' + key);
+        }
         if (extraNames.includes('outcome')) {
             row.extra.forEach((v, i) => {
                 if (extraNames[i] !== 'outcome' && PILE_OUTCOMES.has(v)) {

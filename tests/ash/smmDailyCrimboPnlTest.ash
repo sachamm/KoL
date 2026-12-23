@@ -274,6 +274,11 @@ void main() {
 	float fkPerTurn = (lab.value + 648.0 + 2 * 1900000.0) / 5;
 	check(fkOnlyLab.fights == 0 && fkOnlyLab.freeKills == 1 && fkOnlyLab.turns == 5 && smmDCPnlHasRooms(fkOnlyLab)
 		&& fkOnlyLines[1].contains_text("; " + round(fkPerTurn) + " a turn against the floor"), "free kills alone: " + fkOnlyLines[1]);
+	// the per-turn figure prices pickaxes on the gems' 0.7 x basis when a sale value is given; the rooms line keeps the market worth
+	float [string] roomSaleValues = { "Crimbonium pickaxe": 1330000.0 };
+	string [int] saleRoomLines = smmDCPnlLines(epoch, roomLab, pe, 5175.0, noGarbo, roomValues, roomSaleValues, 0, 0);
+	check(saleRoomLines[1].contains_text("; " + round((lab.value + 9748.0 + 3 * 1330000.0) / 7) + " a turn against the floor") && saleRoomLines[3] == roomLines[3],
+		"per turn on the sale basis: " + saleRoomLines[1]);
 	float [string] noValues;
 	check(smmDCPnlLines(epoch, roomLab, pe, 5175.0, noGarbo, noValues, 0, 0)[3].ends_with("; 3 Crimbonium pickaxes (unvalued)"), "a pickaxe without a price is reported as unvalued, never as 0");
 	check(count(smmDCPnlLines(epoch, lab, pe, 5175.0, noGarbo, noValues, 0, 0)) == 4 && !smmDCPnlHasRooms(lab) && smmDCPnlHasRooms(roomLab), "no rooms line on a day without room fights");
