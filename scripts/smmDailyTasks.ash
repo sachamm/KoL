@@ -886,6 +886,24 @@ boolean smmDTGarboDone() {
 	return smmDTGarboCompletion(get_property("_garboCompleted"), get_property("_smm.daily.garboPaidHold"));
 }
 
+// What the tasks after garbo wait for: the garbo task has finished today. The
+// live preference alone cannot say so. garbo.final and diet.finish start garbo
+// a second time, garbo blanks _garboCompleted as it starts, and a run that then
+// ends unfinished leaves it blank with the garbo task already marked done, so
+// nothing set it again and the nightcap chain skipped for the rest of the day
+// (#415). The engine's own record of the garbo task for this day counts as
+// well. A paid-farming hold blocks either way. smmDTGarboDone stays the garbo
+// task's own done test and garbo.final's: a garbo run that ended unfinished is
+// never recorded as a finished one.
+boolean smmDTGarboRanTodayFrom(string completed, string paidHold, string doneMarker, string epoch) {
+	if (paidHold != "") return false;
+	return completed != "" || (epoch != "" && doneMarker == epoch);
+}
+
+boolean smmDTGarboRanToday() {
+	return smmDTGarboRanTodayFrom(smmDGet("_garboCompleted"), smmDGet("_smm.daily.garboPaidHold"), smmDGet("_smm.daily.done.garbo"), smmDEpoch());
+}
+
 void smmDTRunStart() {
  smmDLRunStart();
  string completed = get_property("_garboCompleted");
@@ -1070,7 +1088,7 @@ void smmDTGarbo() {
 // diet's stop point, the nightcap drink, the overdrunk turns, good_night.
 
 string smmDTAfterGarboReady() {
-	return smmDTGarboDone() ? "" : "garbo has not finished today (run it, or set smm.daily.task.garbo = on)";
+	return smmDTGarboRanToday() ? "" : "garbo has not finished today (run it, or set smm.daily.task.garbo = on)";
 }
 
 // The halloween task spends the turns garbo left, so it waits for garbo too,
@@ -1098,7 +1116,7 @@ string smmDTSpendReadyFrom(boolean garboDone, string garboMode, string override)
 }
 
 string smmDTSpendReady() {
-	return smmDTSpendReadyFrom(smmDTGarboDone(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
+	return smmDTSpendReadyFrom(smmDTGarboRanToday(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
 }
 
 string smmDTSoberAfterGarboReady() {
@@ -1632,7 +1650,7 @@ string smmDTDayEndProblem() {
  if (get_property(kSmmDFencedKey) != "") return "fenced items remain unreconciled";
  string taskProblem = smmDCompletionProblem();
  if (taskProblem != "") return taskProblem;
-	if (!smmDTGarboDone()) return "garbo has not finished today";
+	if (!smmDTGarboRanToday()) return "garbo has not finished today";
 	if (!smmDTOverdrunk()) return "the nightcap is not in: spend down to the diet's stop point (_smm.diet.stopAt = " + get_property("_smm.diet.stopAt") + "), then smmdaily run nightcap";
 	return "";
 }
