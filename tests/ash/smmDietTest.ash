@@ -1574,7 +1574,7 @@ void testNightcapPreflightAndMuseumCredits() {
 	smmDietStage2TestMeat = 100000; smmDietMeatAtStart = 100000; smmDietBudgetRoom = 50000.0;
 	testS2UnitPrice[itA] = 10000; testS2FillLimit[itA] = 2; testS2UnitPrice[itB] = 10000; testS2FillLimit[itB] = 1; testS2UnitPrice[itNpc] = 40; testS2FillLimit[itNpc] = 1;
 	SmmDietStage2Result rPart = smmDietStage2Preflight(s2Plan, termSettings, ep, false, "spareCustom");
-	check(!rPart.readyToConsume && rPart.error == "preflight_acquire_failed:" + itB.name && rPart.recordedSpent == 30000
+	check(!rPart.readyToConsume && rPart.error == "preflight_acquire_failed:" + itB.name && rPart.shortItem == itB && rPart.recordedSpent == 30000
 		&& smmDietStage2TestProps[kSmmDietPendingBuyKey] == "" && smmDietS2FreshCredit(ep, itA) == 2 && smmDietS2FreshCredit(ep, itB) == 1 && testS2BuyCalls[itNpc] == 0,
 		"Stage 2 partial fill blocks consumption, persists partial credits, clears pendingBuy, skips NPC");
 	testS2FillLimit[itB] = 1; testS2InterruptOn = itB; smmDietMeatAtStart = smmDietStage2TestMeat; smmDietBudgetRoom = 20000.0;
@@ -2048,6 +2048,170 @@ void testNightcapPreflightAndMuseumCredits() {
 		"restoring candSpecs preserves B0 row.spec");
 }
 
+// --- code review council fixes, 2026-12-23 (#434 to #438) -----------------
+
+int councilSpec(DietItem it, int f, int d, int s, float adv) {
+	int id = dtoNewSpec(it);
+	dtoSpecs[id].hasSize = true; dtoSpecs[id].size = dtoSize(f, d, s); dtoSpecs[id].adv = adv;
+	return id;
+}
+
+DietRow councilRow(string name, int spec, float turns, float value) {
+	DietRow r = toyRow(name); r.spec = spec; r.turns = turns; r.value = value;
+	return r;
+}
+
+void testCouncilFixes() {
+	// #434: a planned purchase the live lookup cannot price leaves the plan
+	check(smmDietLostPriceRule(false, false, 3000, false, true, true, 0) == "drop", "#434 no seller, nothing spare: dropped, not kept at a stale price");
+	check(smmDietLostPriceRule(false, false, 0, false, true, true, 0) == "keep" && smmDietLostPriceRule(false, false, 1000, true, true, false, 0) == "keep",
+		"#434 skill-made rows and the Mayo Clinic's rows were never market-priced: kept");
+	check(smmDietLostPriceRule(true, true, 3000, false, true, true, 2) == "owned", "#434 no seller but 2 spares: only those are used");
+	check(smmDietLostPriceRule(true, true, 3000, false, true, false, 2) == "drop", "#434 a helper with no seller is left out (helpers are bought or left out)");
+	check(smmDietLostPriceRule(true, false, 3000, false, true, true, 0) == "" && smmDietLostPriceRule(true, true, 3000, false, false, true, 2) == "",
+		"#434 a live market price, or an untradeable owned-only item: the normal price rule");
+	string refreshBody = dietExtractFunctionBody(dietStripLineComments(file_to_buffer("scripts/smmDiet.ash").to_string()), "boolean smmDietRefreshPlanPrices(DietPlan plan)");
+	check(contains_text(refreshBody, "smmDietLostPriceRule(") && !contains_text(refreshBody, "if (!live.ok) continue;"),
+		"#434 the price refresh no longer skips an entry whose lookup failed");
+
+	// #435: a short fill at finish is recorded, and the plan is made again without buying it
+	boolean prevS2 = smmDietStage2TestMode; smmDietStage2TestMode = true;
+	clear(smmDietStage2TestProps); clear(smmDietShort); clear(smmDietPriceCache);
+	string ep = "20261223:1:1"; item wine = $item[Knob Goblin seltzer]; item cookie = $item[fortune cookie];
+	check(smmDietNoteShort(wine, ep) && !smmDietNoteShort(wine, ep) && (smmDietShort contains wine), "#435 a short item is recorded once; a rerun makes progress only on a new one");
+	clear(smmDietShort); smmDietLoadShort(ep);
+	check((smmDietShort contains wine) && count(smmDietShort) == 1, "#435 the short list survives into the next run of the day");
+	clear(smmDietShort); smmDietLoadShort("20261224:1:1");
+	check(count(smmDietShort) == 0, "#435 the short list is for one game day");
+	check(smmDietShouldReplanShort(true, 0) && smmDietShouldReplanShort(true, kSmmDietShortReplans - 1)
+		&& !smmDietShouldReplanShort(true, kSmmDietShortReplans) && !smmDietShouldReplanShort(false, 0), "#435 a bounded number of new plans, only after a new short item");
+	if (npc_price(cookie) > 0) {
+		clear(smmDietPriceCache); boolean okBefore = smmDietPriceOf(cookie, false).ok;
+		smmDietShort[cookie] = true; clear(smmDietPriceCache);
+		check(okBefore && !smmDietPriceOf(cookie, false).ok, "#435 a short item has no store price for the rest of the day (only spare copies)");
+	}
+	smmDietParseStorePrices(to_int(wine) + ":5000:3:0", true); smmDietShort[wine] = true; clear(smmDietPriceCache);
+	SmmDietPrice storeShort = smmDietPriceOf(wine, false);
+	check(!storeShort.ok || storeShort.owned, "#435 a store-made item that came up short is not planned as buyable again");
+	smmDietParseStorePrices("", false);
+	clear(smmDietShort); clear(smmDietPriceCache); clear(smmDietStage2TestProps); smmDietStage2TestMode = prevS2;
+	string execAll = dietStripLineComments(file_to_buffer("scripts/smmDiet.ash").to_string());
+	string execBody = dietExtractFunctionBody(execAll, "void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase)");
+	string mainFn = dietExtractFunctionBody(execAll, "void smmDietMain(string args)");
+	check(contains_text(execBody, "smmDietNoteShort(stage2.shortItem") && contains_text(mainFn, "smmDietShouldReplanShort("),
+		"#435 the finish records the short item and the command plans again");
+
+	// #436: Special Seasoning the plan did not buy for a food is closeted first
+	check(smmDietSeasoningToFence(true, false, 7) == 7 && smmDietSeasoningToFence(true, true, 7) == 0 && smmDietSeasoningToFence(false, false, 7) == 0,
+		"#436 every copy is closeted before a food the plan has no seasoning for, none for booze or a seasoned food");
+	boolean prevSeason = smmDietSeasoningTestMode; smmDietSeasoningTestMode = true;
+	smmDietSeasoningTestInv = 7; smmDietSeasoningTestCloset = 2; smmDietSeasoningTestStuck = false; smmDietSeasoningFenced = 0;
+	check(smmDietFenceSeasoning(true, false) == "" && smmDietSeasoningTestInv == 0 && smmDietSeasoningTestCloset == 9 && smmDietSeasoningFenced == 7, "#436 7 copies closeted before eating");
+	check(smmDietFenceSeasoning(true, false) == "" && smmDietSeasoningFenced == 7, "#436 a second food closets nothing more");
+	smmDietRestoreSeasoning();
+	check(smmDietSeasoningTestInv == 7 && smmDietSeasoningTestCloset == 2 && smmDietSeasoningFenced == 0, "#436 only the copies this run closeted come back");
+	smmDietSeasoningTestStuck = true;
+	string stuck = smmDietFenceSeasoning(true, false);
+	check(stuck != "" && smmDietSkippable(stuck, false) && !smmDietSkippable(stuck, true), "#436 a closet failure skips that food instead of eating reserved copies");
+	smmDietSeasoningTestMode = prevSeason; smmDietSeasoningTestStuck = false; smmDietSeasoningFenced = 0;
+	check(contains_text(execBody, "smmDietRestoreSeasoning();"), "#436 smmDietExecute restores closeted seasoning in its finally");
+	smmDietSeasoningTestMode = true; smmDietSeasoningTestInv = 3; smmDietSeasoningTestCloset = 0; smmDietSeasoningFenced = 0;
+	smmDietFenceSeasoning(true, false); smmDietRestoreSeasoning();
+	check(smmDietSeasoningTestInv == 3 && smmDietSeasoningFenced == 0, "#436 a seasoned food gets the closeted copies back before acquiring one");
+	smmDietSeasoningTestMode = prevSeason; smmDietSeasoningFenced = 0;
+
+	// #437: sausages only from spare casings, valued; crafts only from spare inputs
+	check(smmDietSausagesToMake(23, 0, 10, 4) == 4 && smmDietSausagesToMake(23, 20, 10, 10) == 3 && smmDietSausagesToMake(23, 0, 10, 0) == 0,
+		"#437 sausages are ground only from spare casings");
+	near(smmDietSausagePrice(666, 3, 1000, 3), 1222, "#437 a sausage's price includes its casing's sale value");
+	near(smmDietSausagePrice(666, 3, 0, 3), 222, "#437 casings worth nothing: the grinder's Meat only");
+	near(smmDietSausageCasingShare(3, 1000, 4), 750, "#437 casing value spread over all planned sausages");
+	DietItem saus = smmDietNewItem("magical sausage"); saus.price = 1222; float prevCasing = smmDietSausageCasingValue;
+	smmDietSausageCasingValue = 1000; near(smmDietCashPrice(saus), 222, "#437 the casing value is not Meat paid");
+	smmDietSausageCasingValue = 1222; near(smmDietCashPrice(saus), 0, "#437 a sausage costing only its casing pays no Meat");
+	smmDietSausageCasingValue = prevCasing;
+	int [item] ings; ings[$item[seal tooth]] = 1; ings[$item[fortune cookie]] = 2;
+	clear(testCustomSpares); testCustomSpares["seal tooth"] = 3; testCustomSpares["fortune cookie"] = 6;
+	check(smmDietCraftInputsSpare(ings, 3, "spareCustom") && !smmDietCraftInputsSpare(ings, 4, "spareCustom"), "#437 a craft needs every ingredient in spare copies");
+	testCustomSpares["fortune cookie"] = 5;
+	check(!smmDietCraftInputsSpare(ings, 3, "spareCustom"), "#437 one ingredient short of spare copies refuses the craft");
+	int [item] noIngs;
+	check(!smmDietCraftInputsSpare(noIngs, 1, "spareCustom"), "#437 no known recipe: no owned craft");
+	clear(testCustomSpares);
+	float [item] vals; vals[$item[seal tooth]] = 100; vals[$item[fortune cookie]] = 50;
+	near(smmDietCraftInputsValue(ings, 2, vals), 400, "#437 inputs valued at what they could be sold for");
+	check(smmDietFallbackGuard("owned-craft", false, 0, 1000, 1) == "" && smmDietFallbackGuard("owned-craft", true, 1000, 1000, 1) == "owned-craft"
+		&& smmDietFallbackGuard("owned-craft", true, 1400, 1000, 1) == "", "#437 owned craft refused when an input is reserved or worth more than the planned buy");
+	check(smmDietFallbackGuard("sausage", false, 0, 0, 1) == "" && smmDietFallbackGuard("sausage", true, 0, 0, 1) == "sausage"
+		&& smmDietFallbackGuard("npc", false, 0, 0, 1) == "npc" && smmDietFallbackGuard("mayo", false, 0, 0, 1) == "mayo", "#437 grinding needs spare casings; store fallbacks unchanged");
+	string acquireBody = dietExtractFunctionBody(execAll, "boolean smmDietAcquire(string name, int n, float plannedOverride)");
+	check(contains_text(acquireBody, "smmDietFallbackGuardNow(mode, name, missing)"), "#437 smmDietAcquire checks the fallback's inputs before retrieving");
+
+	// #438.1: a helper that only adds adventures cannot cost its food or drink
+	check(smmDietHelperOptional("munchies pill") && smmDietHelperOptional("Special Seasoning") && !smmDietHelperOptional("Mayodiol") && !smmDietHelperOptional("dieting pill"),
+		"#438 only capacity-changing helpers are required");
+	string consumeBody = dietExtractFunctionBody(execAll, "string smmDietConsumeUnit(SmmDietStep step, string [int] log)");
+	check(contains_text(consumeBody, "smmDietHelperOptional(n.itemName)"), "#438 an unobtainable optional helper warns and goes on");
+	check(index_of(consumeBody, "smmDietRestoreSeasoning()") > 0 && index_of(consumeBody, "smmDietRestoreSeasoning()") < index_of(consumeBody, "smmDietAcquire(n.itemName, 1)"), "#436 the seasoning helper is restored before it is acquired");
+	// #438.2: Lucky! does not stack
+	check(smmDietLuckyWanted(false, 0, false) == 1 && smmDietLuckyWanted(false, 0, true) == 0 && smmDietLuckyWanted(true, 3, false) == 3
+		&& smmDietLuckyWanted(true, 3, true) == 0 && smmDietLuckyWanted(true, -2, false) == 0, "#438 one Lucky Lindy by default, none while Lucky! is active");
+
+	// #438.3: Three Sheets' +10 held against the cap when no turn follows finish
+	clear(dietConsumables);
+	DietItem sheets = toy("Three Sheets to the Wind", 6, "booze", 0, 3, 0, 14000); sheets.bonusadv = 10; sheets.limit = 1; smmDietAdd(sheets);
+	dietSemirareValue = 30000;
+	DietSettings sSink = toySettings(4500); sSink.organs = dtoSize(0, 3, 0); sSink.base = dtoSize(0, 3, 0); sSink.overdrinkCandidates = false; sSink.ode = false;
+	sSink.rolloverGain = 40; sSink.overdrunkTurns = 0; sSink.hasSink = true; sSink.sinkName = "overdrunk adventures"; sSink.sinkValue = 3000;
+	DietPlan pFin = smmDietPlanDay(sSink, true);
+	check(count(pFin.rows) == 1 && pFin.effectHeld == 10 && pFin.stopAt == 200 - 40 - 6 - 10,
+		"#438 finish with a sink but no later turn: the effect's +10 lowers the stop point (" + pFin.stopAt + ", held " + pFin.effectHeld + ")");
+	check(smmDietRolloverEffectUncounted(pFin, sSink), "#438 the surviving effect is recognised");
+	sSink.overdrunkTurns = 5;
+	DietPlan pFinOver = smmDietPlanDay(sSink, true);
+	check(pFinOver.effectHeld == 0 && !smmDietRolloverEffectUncounted(pFinOver, sSink), "#438 overdrunk turns end the effect: nothing held");
+	sSink.overdrunkTurns = 0; sSink.rolloverGain = 190;
+	DietPlan pFinCap = smmDietPlanDay(sSink, true);
+	check(count(pFinCap.rows) == 0 && !(sSink.excluded contains "Three Sheets to the Wind"), "#438 no room for the +10 under the cap: Three Sheets is not planned");
+	DietPlan pEarly = smmDietPlanDay(sSink, false);
+	check(pEarly.effectHeld == 0, "#438 drunk early in the day, the effect is spent before finish");
+	check(smmDietCanHoldRolloverEffect(false, 10) && !smmDietCanHoldRolloverEffect(false, 9) && !smmDietCanHoldRolloverEffect(true, 50), "#438 the +10 is held only where it fits");
+
+	// #438.4: the overdrink must exceed the liver the plan leaves free
+	check(smmDietOverdrinkTooSmall(2, 3) && smmDietOverdrinkTooSmall(3, 3) && !smmDietOverdrinkTooSmall(4, 3) && !smmDietOverdrinkTooSmall(1, 0) && !smmDietOverdrinkTooSmall(1, -1),
+		"#438 an overdrink no larger than the free liver only fills it");
+	clear(dietConsumables);
+	DietItem fill = toy("plain drink", 6, "booze", 0, 3, 0, 1000); DietItem small = toy("small cap", 20, "booze", 0, 2, 0, 1000); DietItem big = toy("big cap", 10, "booze", 0, 4, 0, 1000);
+	smmDietAdd(fill); smmDietAdd(small); smmDietAdd(big);
+	DietResult res = new DietResult();
+	res.rows[0] = councilRow("plain drink", councilSpec(fill, 0, 3, 0, 6), 6, 26000);
+	res.overdrinks[0] = councilRow("small cap", councilSpec(small, 0, 2, 0, 20), 20, 89000);
+	res.overdrinks[1] = councilRow("big cap", councilSpec(big, 0, 4, 0, 10), 10, 44000);
+	DietSettings sLiver = toySettings(4500); sLiver.organs = dtoSize(0, 6, 0); sLiver.base = dtoSize(0, 6, 0);
+	DietPlan pLiver = smmDietLatePlan(res, sLiver, true, true, 0);
+	check(pLiver.hasOverdrink && pLiver.overdrink.name == "big cap" && smmDietLiverLeft(pLiver, sLiver) == 3,
+		"#438 with 3 liver left the 2-drunk drink cannot overdrink: the 4-drunk one is picked (" + pLiver.overdrink.name + ")");
+	sLiver.organs = dtoSize(0, 3, 0); sLiver.base = dtoSize(0, 3, 0);
+	DietPlan pFull = smmDietLatePlan(res, sLiver, true, true, 0);
+	check(pFull.hasOverdrink && pFull.overdrink.name == "small cap", "#438 a full liver: the best overdrink is still picked");
+
+	// #438.5: Museum states clear themselves instead of blocking the day
+	string pBad = ep + "|" + to_int($item[seal tooth]) + "|5|2|1|100000|40000|30000|7000";
+	SmmDietPendingReconcile fb = smmDietPendingBuyFallback(pBad, ep, 92000, 3, 40000, 30000);
+	check(fb.itemId == to_int($item[seal tooth]) && fb.targetCredit == 1 && fb.targetSpent == 48000 && fb.targetBought == 38000,
+		"#438 a contradictory pending buy clears: no new credit, Meat lost charged to the budget");
+	SmmDietPendingReconcile fbCap = smmDietPendingBuyFallback(pBad, ep, 10000, 1, 40000, 30000);
+	check(fbCap.targetSpent == 54000 && fbCap.targetCredit == 1, "#438 the charge never passes the purchase's own ceiling (2 x 7000)");
+	SmmDietPendingReconcile fbJunk = smmDietPendingBuyFallback(ep + "|" + to_int($item[seal tooth]) + "|x", ep, 10000, 4, 40000, 30000);
+	check(fbJunk.itemId == to_int($item[seal tooth]) && fbJunk.targetCredit == 0 && fbJunk.targetSpent == 40000, "#438 a damaged record drops its credit and charges nothing");
+	check(smmDietPendingBuyFallback(pBad, "20261224:1:1", 10000, 4, 1, 2).itemId == 0, "#438 another day's record is ignored");
+	check(smmDietLoweredFreshCredit(3, 6, true, 5) == 1 && smmDietLoweredFreshCredit(3, 4, true, 5) == 0 && smmDietLoweredFreshCredit(3, 9, true, 5) == 3
+		&& smmDietLoweredFreshCredit(3, 9, false, 0) == 0, "#438 a fresh credit falls to the copies still owned above the reserve, never rises");
+	string reconBody = dietExtractFunctionBody(execAll, "string smmDietReconcilePersistedMuseumState()");
+	check(!contains_text(reconBody, "museum_credit_mismatch") && contains_text(reconBody, "smmDietPendingBuyFallback("), "#438 reconciliation no longer blocks the day");
+	clear(dietConsumables);
+}
+
 void main() {
  check(smmYetiAffordable(800,400,"adventures") && !smmYetiAffordable(799,400,"adventures"),"Yeti retains the full twenty-pound base XP reserve");
  check(smmYetiAffordable(625,400,"effect") && !smmYetiAffordable(700,500,"effect"),"larger explicit Yeti XP reserves constrain each menu action");
@@ -2079,6 +2243,7 @@ void main() {
 	testPocketWish();
 	testSynthesisGreedAndTurngen();
 	testNightcapPreflightAndMuseumCredits();
+	testCouncilFixes();
 	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
 	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
 	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");

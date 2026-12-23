@@ -914,14 +914,16 @@ void smmSpendDeposit(item it) {
 }
 
 
-// Pass 3: Museum places at no more than the average sale price. What the
-// budget still allows after the first two passes goes to the cheapest whole
-// gaps: to the top ten for every item before any toward first place, the
-// cheapest verified quote first within the bounded lookup pool. Historical
-// prices only seed discovery order, never purchase order or affordability.
-// Rule 3 holds: nothing is paid above the average sale
-// price. Only gaps whose full ceiling cost fits are attempted; limited
-// listings can still cause partial fills, which do not establish a place.
+// Museum gaps that are not on sale (smmSpendPortfolio, smm.spend.rankPass).
+// What the collection budget still allows after the first two passes goes to
+// whole gaps: to the top ten for every item before any toward first place,
+// the smallest quoted ceiling cost first within the bounded lookup pool.
+// Historical prices only seed discovery order, never purchase order or
+// affordability. Each copy is paid at most smmPriceCap(average), the average
+// sale price plus 10% (the general cap since 2026-11-30). Only gaps whose full
+// ceiling cost fits are attempted; limited listings can still cause partial
+// fills, which do not establish a place. (For context: a sale gap is paid at
+// most the lower of the quote and the average less smm.spend.minDiscount.)
 // On 2026-11-24 nine such gaps (about 2.5M Meat for nine #1 places) were
 // bought by hand after the day was over.
 boolean smmSpendRankPassOn() { return get_property("smm.spend.rankPass") != "false"; }
