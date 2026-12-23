@@ -3,7 +3,8 @@
 // Built only from what the day realised:
 // - the labyrinth from its turns file (smm-crimbo26-turns.txt): turns, gems
 //   by element, their value at the gem price, realised against modelled pile
-//   gems, value per labyrinth turn against the floor;
+//   gems, value per labyrinth turn against the floor; room fights with their
+//   Meat, items and pickaxes (#433);
 // - garbo's share from the session log between smmDaily's "garbo BEGIN/END"
 //   markers: raw Meat from encounters (smmDailyMetricsParseRawMeat), the items
 //   acquired (session item deltas; purchases apart) and the Meat it spent.
@@ -20,12 +21,19 @@ import <smmDailyMetrics.ash>
 import <smmDailyCrimboLabyrinth.ash>
 
 record SmmDCPnlLab {
-	int turns;            // labyrinth turns realised: piles, Giant Veins, veins
+	int turns;            // labyrinth turns realised: piles, Giant Veins, veins, room fights
 	int piles;
 	int giants;
 	int veins;
 	int skips;            // pile visits that spent no turn
-	int [string] gems;    // element -> gems gained
+	int veinSkips;        // veins with nothing to mine (no turn; not a pile visit)
+	int fights;           // room fights, a turn each
+	int freeKills;        // free-kill rows, no turn
+	int fightMeat;        // Meat gained in them (part of fightValue)
+	float fightValue;     // their Meat and items as the run valued them (realizedValue; pickaxes apart)
+	float fightModel;     // what the run expected of them (expectedEV, the same basis)
+	int pickaxes;         // Crimbonium pickaxes they dropped
+	int [string] gems;    // element -> gems gained from piles and veins
 	int pileGems;
 	float pileModel;      // smmDCLPileGems for the piles collected
 	int giantGems;
@@ -114,12 +122,41 @@ float smmDCPnlDistance(string pos) {
 	return round(square_root(x * x + y * y) * 100.0) / 100.0;
 }
 
+// How many of one item an items column ("name:count,name:count") holds.
+int smmDCPnlItemCount(string items, string name) {
+	int n = 0;
+	foreach i, rawPart in split_string(items, ",") {
+		string part = smmDCPnlTrim(rawPart);
+		int colon = last_index_of(part, ":");
+		if (colon <= 0 || smmDCPnlTrim(substring(part, 0, colon)) != name) continue;
+		string qty = smmDCPnlTrim(substring(part, colon + 1));
+		if (qty.is_integer()) n += qty.to_int();
+	}
+	return n;
+}
+
 SmmDCPnlLab smmDCPnlLabFrom(SmmDCLTurn [string] log, string epoch, float [string] gemValues, float floorValue) {
 	SmmDCPnlLab lab;
 	string prefix = epoch + "|";
 	foreach key, t in log {
 		if (!key.starts_with(prefix)) continue;
-		if (t.kind == "skip") { lab.skips += 1; continue; }
+		if (t.kind == "skip") {
+			// a vein with nothing to mine is written as a skip too; it is no pile visit (#433)
+			if (t.poiType == "vein") lab.veinSkips += 1;
+			else lab.skips += 1;
+			continue;
+		}
+		if (t.kind == "fight" || t.kind == "freekill") {
+			// room fights (#433): the run's own figures for the fight, so both
+			// sides of "realised against modelled" are on one basis
+			if (t.kind == "fight") { lab.turns += 1; lab.fights += 1; }
+			else lab.freeKills += 1;
+			lab.fightMeat += max(0, t.meat);
+			lab.fightValue += t.realizedValue;
+			lab.fightModel += t.expectedEV;
+			lab.pickaxes += smmDCPnlItemCount(t.items, "Crimbonium pickaxe");
+			continue;
+		}
 		if (t.kind != "pile" && t.kind != "vein") continue;
 		int gems = 0;
 		float rowValue = 0.0;
@@ -304,20 +341,41 @@ string smmDCPnlPricesText(float [string] gemValues) {
 	return out.to_string();
 }
 
-// The report's lines; itemValues prices garbo's items (missing = unvalued).
+// The labyrinth values a gem at 0.7 x its market price (smmDCLabyrinthRuleValue);
+// garbo's items are priced at the market. The report shows garbo's items on the
+// gems' basis as well, so the two sides can be compared (#433).
+float kSmmDCPnlSaleBasis = 0.7;
+string kSmmDCPnlPickaxe = "Crimbonium pickaxe";
+
+// Whether the day has a rooms line (it sits after the two labyrinth lines).
+boolean smmDCPnlHasRooms(SmmDCPnlLab lab) { return lab.fights > 0 || lab.freeKills > 0; }
+
+// The report's lines; itemValues prices garbo's items and the pickaxe
+// (missing = unvalued). itemSaleValues is the same items on the gems' basis;
+// empty leaves that figure out.
 string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValues, float floorValue,
-		SmmDCPnlGarbo [string] garbo, float [string] itemValues, int made, int listed) {
+		SmmDCPnlGarbo [string] garbo, float [string] itemValues, float [string] itemSaleValues, int made, int listed) {
 	string [int] lines;
 	lines[count(lines)] = "Crimbo P&L " + epoch;
-	float perTurn = lab.turns > 0 ? lab.value / lab.turns : 0.0;
-	lines[count(lines)] = "labyrinth: " + lab.turns + " turns (" + lab.piles + " piles, " + lab.giants + " Giant Vein, " + lab.veins + " veins), "
-		+ lab.skips + " zero-turn pile visits; gems " + smmDCPnlGemsText(lab.gems) + "; value " + round(lab.value)
+	boolean pickaxeValued = itemValues contains kSmmDCPnlPickaxe;
+	float pickaxeValue = pickaxeValued ? lab.pickaxes * itemValues[kSmmDCPnlPickaxe] : 0.0;
+	// every labyrinth turn's value: pile and vein gems, and what the room fights gave
+	float perTurn = lab.turns > 0 ? (lab.value + (lab.fights > 0 ? lab.fightValue + pickaxeValue : 0.0)) / lab.turns : 0.0;
+	lines[count(lines)] = "labyrinth: " + lab.turns + " turns (" + lab.piles + " piles, " + lab.giants + " Giant Vein, " + lab.veins + " veins"
+		+ (lab.fights > 0 ? ", " + lab.fights + " room fights" : "") + "), "
+		+ lab.skips + " zero-turn pile visits" + (lab.veinSkips > 0 ? ", " + lab.veinSkips + " veins with nothing to mine" : "")
+		+ "; gems " + smmDCPnlGemsText(lab.gems) + "; value " + round(lab.value)
 		+ " at " + smmDCPnlPricesText(gemValues) + "; " + round(perTurn) + " a turn against the floor " + round(floorValue)
-		+ " (" + lab.belowFloor + " turns under it)";
+		+ " (" + lab.belowFloor + (lab.fights > 0 ? " pile and vein" : "") + " turns under it)";
 	string ratio = lab.pileModel > 0.0 ? to_string(round(100.0 * lab.pileGems / lab.pileModel)) + "%" : "n/a";
 	lines[count(lines)] = "realised against modelled: piles " + lab.pileGems + " of " + round(lab.pileModel) + " gems (" + ratio + ")"
 		+ "; Giant Vein " + lab.giantGems + " (" + (lab.giants * round(smmDCLGiantVeinGems())) + " modelled)"
 		+ "; veins " + lab.veinGems + " (" + (lab.veins > 0 ? to_string(round(10.0 * lab.veinGems / lab.veins) / 10.0) : "0") + " a vein)";
+	if (smmDCPnlHasRooms(lab))
+		lines[count(lines)] = "rooms: " + lab.fights + " fights" + (lab.freeKills > 0 ? " and " + lab.freeKills + " free kills" : "")
+			+ "; Meat and items worth " + round(lab.fightValue) + " (Meat " + lab.fightMeat + ") against " + round(lab.fightModel) + " modelled"
+			+ "; " + lab.pickaxes + " " + kSmmDCPnlPickaxe + (lab.pickaxes == 1 ? "" : "s")
+			+ (lab.pickaxes > 0 ? (pickaxeValued ? " worth " + round(pickaxeValue) : " (unvalued)") : "");
 	// garbo and garbo.final first, then any other task that ran garbo
 	// (diet.finish's spend-down).
 	string [int] tasks;
@@ -331,14 +389,33 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 			if (itemValues contains name) itemsValue += n * itemValues[name];
 			else unvalued += n;
 		}
+		// the same items on the labyrinth gems' basis (an item with no figure there keeps its own)
+		float itemsSale = 0.0;
+		foreach name, n in g.items {
+			if (itemSaleValues contains name) itemsSale += n * itemSaleValues[name];
+			else if (itemValues contains name) itemsSale += n * itemValues[name];
+		}
+		boolean showSale = count(itemSaleValues) > 0 && g.itemCount > unvalued;
 		lines[count(lines)] = task + ": raw Meat " + g.rawMeat + " over " + g.turns + " encounter turns (Barf " + g.barfTurns
 			+ " turns, " + g.barfMeat + " Meat; other " + (g.turns - g.barfTurns) + " turns, " + (g.rawMeat - g.barfMeat) + " Meat); items " + g.itemCount
 			+ " worth " + round(itemsValue) + (unvalued > 0 ? " (" + unvalued + " unvalued)" : "") + "; bought " + g.spent
 			+ "; net " + round(g.rawMeat + itemsValue - g.spent)
+			+ (showSale ? " (items " + round(itemsSale) + " and net " + round(g.rawMeat + itemsSale - g.spent) + " on the gems' " + kSmmDCPnlSaleBasis + " x basis)" : "")
 			+ (g.unfinished > 0 ? " (" + g.unfinished + " unfinished segment" + (g.unfinished == 1 ? "" : "s") + " left out)" : "");
 	}
 	lines[count(lines)] = "store: made " + made + " items at A Demonic Store, listed " + listed + " copies";
 	return lines;
+}
+string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValues, float floorValue,
+		SmmDCPnlGarbo [string] garbo, float [string] itemValues, int made, int listed) {
+	float [string] noSaleValues;
+	return smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues, noSaleValues, made, listed);
+}
+
+// An item's value from cached prices only: the market price, never under
+// autosell; 0 when it has neither. saleBasis scales the market price.
+float smmDCPnlCachedValue(int market, int autosell, float saleBasis) {
+	return max(saleBasis * max(0, market), max(0, autosell).to_float());
 }
 
 // ---------------------------------------------------------------------------
@@ -391,16 +468,22 @@ void smmDCPnlReport(string sessionLog) {
 	float floorValue = max(smmDSettingInt("crimboStopValue"), smmDCEffectiveTurnValue()).to_float();
 	SmmDCPnlLab lab = smmDCPnlLabFrom(smmDCLLog, epoch, gemValues, floorValue);
 	float [string] itemValues;
-	foreach task, g in garbo foreach name in g.items {
-		if (itemValues contains name) continue;
-		item it = name.to_item();
+	float [string] itemSaleValues;
+	boolean [string] names;
+	foreach task, g in garbo foreach name in g.items names[name] = true;
+	if (lab.pickaxes > 0) names[kSmmDCPnlPickaxe] = true; // dropped in a room fight
+	foreach name in names {
+		item it = name == kSmmDCPnlPickaxe ? smmDCItem(name) : name.to_item();
 		if (it == $item[none] || it.name.to_lower_case() != name.to_lower_case()) continue;
-		int value = max(it.tradeable ? historical_price(it) : 0, autosell_price(it));
-		if (value > 0) itemValues[name] = value.to_float(); // no price: reported as unvalued, never as 0
+		int market = it.tradeable ? historical_price(it) : 0;
+		float value = smmDCPnlCachedValue(market, autosell_price(it), 1.0);
+		if (value <= 0.0) continue; // no price: reported as unvalued, never as 0
+		itemValues[name] = value;
+		itemSaleValues[name] = smmDCPnlCachedValue(market, autosell_price(it), kSmmDCPnlSaleBasis);
 	}
-	string [int] lines = smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues,
+	string [int] lines = smmDCPnlLines(epoch, lab, gemValues, floorValue, garbo, itemValues, itemSaleValues,
 		made, listed);
 	print("smmDaily: Crimbo P&L (realised: the turns file, garbo's session-log segments, cached prices):", "blue");
 	foreach i, line in lines if (i > 0) print("&nbsp;&nbsp;" + line);
-	smmDLog("close.report", "NOTE", lines[1] + " | " + lines[2]);
+	smmDLog("close.report", "NOTE", lines[1] + " | " + lines[2] + (smmDCPnlHasRooms(lab) ? " | " + lines[3] : ""));
 }
