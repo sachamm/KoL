@@ -14,12 +14,6 @@ by this clarification.
   later version. That file-specific declaration is preserved; the complete
   [CC BY-SA 4.0 text](LICENSES/CC-BY-SA-4.0.txt) is included here. Do not describe
   the whole repository as uniformly CC BY without this exception.
-- `scripts/smmDietOptimizer.ash` is an ASH port of tehtmi's
-  [lethe.xyz calculator](https://www.lethe.xyz/kol/diets.php), which also credits
-  Eleron/houeland. It replaces `scripts/diet.js` (removed 2026-11-25), which
-  carried the same code in JavaScript. The credit stays in the file and in
-  [docs/diet.md](docs/diet.md). The rest of the diet (`smmDiet.ash`, `diet.ash`)
-  is the repository's own.
 
 Sacha Mallais (TQuilla) is identified as the repository author. Existing file
 credits remain in place. This document does not assign other contributors'
@@ -34,6 +28,15 @@ copyrights or resolve conflicting historical grants.
 `scripts/endGameSummary.js` (an empty stub that loaded jQuery from a remote
 URL) was removed on 2026-12-10, so its starter-repository credit no longer
 applies.
+
+## Ported code
+
+`scripts/smmDietOptimizer.ash` is an ASH port of tehtmi's
+[lethe.xyz calculator](https://www.lethe.xyz/kol/diets.php), which also credits
+Eleron/houeland. It replaces `scripts/diet.js` (removed 2026-11-25), which
+carried the same code in JavaScript. The credit stays in the file and in
+[docs/diet.md](docs/diet.md). The rest of the diet (`smmDiet.ash`, `diet.ash`)
+is the repository's own.
 
 ## Separately installed dependencies
 
