@@ -22,14 +22,14 @@ MOCK_RT="$TMP/runtime"
 FAKE_BIN="$TMP/bin"
 mkdir -p "$MOCK_REPO/tests" "$MOCK_REPO/.github/workflows" "$MOCK_RT/ext" "$FAKE_BIN"
 
-cp "$REPO/tests/smmdaily-tests.sh" "$MOCK_REPO/tests/smmdaily-tests.sh"
-cp -R "$REPO/ccs" "$REPO/data" "$REPO/scripts" "$MOCK_REPO/"
-cp -R "$REPO/tests/ash" "$MOCK_REPO/tests/"
-# The Crimbo replay (#393): its fixtures, golden and Node tests run for real.
-mkdir -p "$MOCK_REPO/tests/fixtures" "$MOCK_REPO/tools"
-cp -R "$REPO/tests/fixtures/crimbo-replay" "$MOCK_REPO/tests/fixtures/"
-cp "$REPO/tests/crimbo-replay-tests.cjs" "$MOCK_REPO/tests/"
-cp "$REPO/tools/crimbo-replay.cjs" "$MOCK_REPO/tools/"
+cp -R "$REPO/ccs" "$REPO/data" "$REPO/scripts" "$REPO/tools" "$MOCK_REPO/"
+# All of tests/ (the harness reads its fixtures, Node suites and tools directly), but not a
+# local tests/.runtime, which holds a real KoLmafia jar and runtime.
+for entry in "$REPO"/tests/* "$REPO"/tests/.[!.]*; do
+	[ -e "$entry" ] || continue
+	[ "$(basename "$entry")" = ".runtime" ] && continue
+	cp -R "$entry" "$MOCK_REPO/tests/"
+done
 
 # Create a stub JAR and compute its real sha256 so the harness checksum check runs verbatim.
 printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29462.jar"
