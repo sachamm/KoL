@@ -448,6 +448,7 @@ string smmDTDietRunFor(string part, boolean crimboCurve) {
 		if (usePlanStop && contains_text(valArgs, "curve=")) args += " useplanstop=1";
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
 	}
+	if (smmDCLSwitch(kSmmDCSwitchDietGems)){string sa=smmDCDietStoreArgsNow();if (sa!="") smmDLog("diet","NOTE","diet store rows:"+sa);args+=sa;}
 	return smmDTDietCommand(args);
 }
 string smmDTDietRun(string part) { return smmDTDietRunFor(part, true); }
@@ -1026,9 +1027,10 @@ void smmDTGarboRun(string task, string command) {
 // burns the free fights and the day's no-turn value and leaves every turn,
 // the labyrinth spends what beats the turn value, and garbo.final (without
 // nobarf) spends the rest in Barf Mountain.
+boolean smmDTGarboHasNoBarf(string args) { return smmDCSHasNoBarfFrom(args); }
+void smmDTNoteBarfWorkerBase(string args) { if (!smmDTGarboHasNoBarf(args)) smmDSet(kSmmDCLSplitWorkerBaseKey, smmDCSWorkerBaseBeforeBarfFrom(smmDGet(kSmmDCLSplitWorkerBaseKey), smmDEpoch(), max(0, smmDGet("_smm.daily.garboWorkerTurns").to_int()))); }
 string smmDTGarboArgsWithNoBarf(string args, boolean noBarf) {
-	if (!noBarf) return args;
-	foreach i, word in args.to_lower_case().split_string("\\s+") if (word == "nobarf") return args;
+	if (!noBarf || smmDTGarboHasNoBarf(args)) return args;
 	return args + (args == "" ? "" : " ") + "nobarf";
 }
 // On a Crimbo day order the grinds and completion tasks wait behind the
@@ -1053,7 +1055,9 @@ void smmDTGarbo() {
 	int held = leave; // the protected turns are worked out only when they can matter
 	if (!noBarf && smmDTProtectingDeferred()) held = smmDTGarboLeaveFrom(leave, true, false, smmDTProtectedTurnsNow());
 	if (held > leave) smmDLog("garbo", "NOTE", "Crimbo day order without a labyrinth target: garbo leaves " + held + " adventures for the moved grinds and completion tasks");
-	smmDTGarboRun("garbo", smmDTGarboCommand(held, smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf)));
+	string garboArgs = smmDTGarboArgsWithNoBarf(smmDSetting("garboArgs"), noBarf);
+	smmDTNoteBarfWorkerBase(garboArgs);
+	smmDTGarboRun("garbo", smmDTGarboCommand(held, garboArgs));
 }
 
 // ---------------------------------------------------------------------------
@@ -1165,11 +1169,29 @@ boolean smmDTLabSpendDownNow(string who) {
 }
 boolean smmDTGarboFinalSpendDownNow() { return smmDTLabSpendDownNow("garbo.final"); }
 
+int smmDTCrimboSplitProtectNow(boolean f){return f?smmDTMuseumTurnsRemainingNow():smmDTProtectedTurnsNow();}
+int smmDTCrimboSplitTurnsNow(boolean f){return smmDCSTurnsFrom(my_adventures(),smmDTStopPoint(get_property("_smm.diet.stopAt")),smmDTCrimboSplitProtectNow(f),my_inebriety()<=inebriety_limit());}
+void smmDTCrimboLabyrinthSolveNow(int t){if (smmDCLSplitOn()) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",t);}
+void smmDTCrimboLabyrinth(){smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
 void smmDTGarboFinal() {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
-	if (smmDTGarboFinalSpendDownNow()) {
+	boolean sdOk=smmDTGarboFinalSpendDownNow();boolean spOn=smmDCLSplitOn();
+	int garboStop=(spOn&&(sdOk||smmDCLSplitDayNow()))?smmDCSGarboStopFrom(stopAt,smmDTCrimboSplitProtectNow(true)):stopAt;
+	if (sdOk&&spOn){
+		SmmDCSplit sp=smmDCLSolveSplitNow("garbo.final","final",smmDTCrimboSplitTurnsNow(true));
+		boolean ok=sp.k<=0||smmDCLSpendDown("garbo.final",smmDCSLabyrinthStopFrom(my_adventures(),garboStop,sp.k),garboStop);
+		if (smmDStopRun!=""||smmDTaskProblem!="") return;
+		if (smmDSecondsToRollover()<smmDSettingInt("rolloverBufferMin")*60){smmDLog("garbo.final","NOTE","rollover buffer; skipping garbo fallback");return;}
+		int remG=max(0,my_adventures() - garboStop);
+		if (my_adventures()<=stopAt||smmDCSGarboDoneFrom(my_adventures(),garboStop)){if (sp.k>=sp.turns&&sp.turns>0) smmDLog("garbo.final","NOTE","split: all "+sp.turns+" turns to labyrinth (extras "+round(sp.extras)+")");return;}
+		if (!smmDCSGarboProfitableFrom(remG,sp)){smmDLog("garbo.final","NOTE","split: "+remG+" turns < ticket; skipping garbo.final");return;}
+		if (ok&&sp.k<sp.turns) smmDLog("garbo.final","NOTE","split: garbo.final takes "+remG+" turns");
+	} else if (spOn&&smmDCLSplitDayNow()){
+		int remG=max(0,my_adventures() - garboStop);if (my_adventures()<=stopAt||smmDCSGarboDoneFrom(my_adventures(),garboStop)) return;
+		if (!smmDCLOutsideGarboProfitableNow(remG)){smmDLog("garbo.final","NOTE","split: "+remG+" turns < ticket (map down); skipping garbo.final");return;}
+	} else if (sdOk){
 		if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
@@ -1177,7 +1199,8 @@ void smmDTGarboFinal() {
 			return;
 		}
 	}
-	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(stopAt, smmDSetting("garboArgs")));
+	string finalArgs = smmDSetting("garboArgs"); smmDTNoteBarfWorkerBase(finalArgs);
+	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(garboStop, finalArgs));
 }
 
 boolean smmDTOverdrunk() {
@@ -1268,8 +1291,11 @@ void smmDTDietFinish() {
 			}
 		}
 		// Crimbo labyrinth spend-down (C.1) before garbo fallback, never while the map is down (#402)
+		boolean skipFinishGarbo=false;
 		if (smmDTLabSpendDownNow("diet.finish")) {
-			boolean reached = smmDCLSpendDown("diet.finish", stopAt);
+			boolean reached;
+			if (smmDCLSplitOn()){SmmDCSplit sp=smmDCLSolveSplitNow("diet.finish","finish",smmDCSTurnsFrom(my_adventures(),stopAt,0,my_inebriety()<=inebriety_limit()));reached=sp.k>0&&smmDCLSpendDown("diet.finish",smmDCSLabyrinthStopFrom(my_adventures(),stopAt,sp.k),stopAt)&&my_adventures()<=stopAt;if (!reached&&my_adventures()>stopAt&&!smmDCSGarboProfitableFrom(my_adventures() - stopAt,sp)) skipFinishGarbo=true;}
+			else reached=smmDCLSpendDown("diet.finish",stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {
 				spendDowns += 1;
@@ -1279,7 +1305,8 @@ void smmDTDietFinish() {
 				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 				return;
 			}
-		}
+		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()&&my_adventures()>stopAt&&!smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) skipFinishGarbo=true;
+		if (skipFinishGarbo){smmDLog("diet.finish","NOTE","split: "+max(0,my_adventures() - stopAt)+" turns < ticket; skipping garbo fallback");return;}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();
 		if (garboWhy != "") {
@@ -1288,7 +1315,8 @@ void smmDTDietFinish() {
 		}
 		spendDowns += 1;
 		smmDLog("diet.finish", "NOTE", "finish's stop point is " + stopAt + " with " + my_adventures() + " adventures held: garbo down to it");
-		smmDTGarboRun("diet.finish", smmDTGarboFinalCommand(stopAt, smmDSetting("garboArgs")));
+		string finArgs = smmDSetting("garboArgs"); smmDTNoteBarfWorkerBase(finArgs);
+		smmDTGarboRun("diet.finish", smmDTGarboFinalCommand(stopAt, finArgs));
 		if (smmDStopRun != "") return;
 	}
 }
@@ -1971,7 +1999,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "crimbo.freekills", "Crimbo 2026: strictly 0-turn free kills (26-monster A-Z locket sweep first, then post-locket only if EV > garbo baseline)", "smmDCFreeKillsReady", "smmDCFreeKillsDone", "smmDCFreeKills", "", "nobuy", "off", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
-	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue; stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDCLabyrinth", "", "turns", "off", "on");
+	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue (O with smm.daily.crimboTurnSplit); stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDTCrimboLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");

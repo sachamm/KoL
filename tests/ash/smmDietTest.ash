@@ -106,6 +106,13 @@ int [item] testS2UnitPrice;
 item testS2InterruptOn = $item[none];
 int [item] testS2BuyCalls;
 boolean testS2SkipPay; int testS2ExtraGain;
+string spS2(string r,boolean on){smmDietParseStorePrices(r,on);return "";}
+SmmDietStage2Result pS2(DietPlan p,DietSettings s,string e){return smmDietStage2Preflight(p,s,e,false,"spareCustom");}
+int stage2SimStoreBuy(item it,int q){testS2BuyCalls[it]+=1;int n=(testS2FillLimit contains it)?min(q,testS2FillLimit[it]):q;if (n<=0) return 0;int g=n+testS2ExtraGain;smmDietStage2TestTotal[it]+=g;smmDietStage2TestInv[it]+=g;smmDietStage2TestAvail[it]+=g;testCustomSpares[it.name]+=g;if (it==testS2InterruptOn){smmDietStage2TestInterrupted=true;testS2InterruptOn=$item[none];} return n;}
+void clrS2Store(){clear(smmDietStage2TestProps);clear(testCustomSpares);clear(testS2BuyCalls);}
+void s2Set(item it,int t,int iv,int av){smmDietStage2TestTotal[it]=t;smmDietStage2TestInv[it]=iv;smmDietStage2TestAvail[it]=av;}
+string vptS2(DietPlan p,DietSettings s,int m){return smmDietVerifyPlanTerminal(p,s,kSmmDietLastPhase,m,true,"spareCustom",m,3,true);}
+
 int stage2SimBuy(int qty, item it, int cap) {
 	testS2BuyCalls[it] += 1;
 	int unit = testS2UnitPrice contains it ? testS2UnitPrice[it] : cap;
@@ -2093,6 +2100,44 @@ void main() {
 	check(smmDietFallbackMode("fancy dish", 1, 0, 0, 1000, false, "Cooking (fancy)", 0, 0, 0, false, 0) == "", "fancy cooking without free cooks is blocked before retrieve_item");
 	check(smmDietFallbackMode("paid craft", 1, 0, 0, 1000, false, "Cooking", 1, 0, 0, false, 0) == "", "paid-turn craft is blocked before retrieve_item");
 	check(smmDietFallbackMode("unmodeled fee", 1, 0, 0, 1000, false, "Meatsmithing", 0, 0, 0, false, 0) == "", "unsupported fee craft method is blocked before retrieve_item");
+	// #392 3.1
+	check(smmDietStoreRowOkFrom("deviled ham",1,10)&&!smmDietStoreRowOkFrom("chicken vapor",1,10)&&!smmDietStoreRowOkFrom("familiar shackle",1,100)&&!smmDietStoreRowOkFrom("torment jacks",1,1)&&!smmDietStoreRowOkFrom("deviled ham",2,10),"sro");
+	spS2("1:5000:3:20,x:1:1:0,2:0:4:0,3:9999999999:1:0,4:5000:1,5:5000:1:-1",true);
+	check(count(smmDietStorePrice)==1&&smmDietStorePrice[to_item(1)]==5000&&smmDietStoreMax[to_item(1)]==3&&smmDietStoreKeep[to_item(1)]==20,"sp");
+	spS2("1:5000:3:20",false);check(count(smmDietStorePrice)==0,"sp0");
+	check(smmDietStoreAffordableFrom(35,12,10)==2&&smmDietStoreAffordableFrom(25,20,10)==0&&smmDietStoreAffordableFrom(5,30,10)==0&&smmDietStoreKeepFrom(35,35,0,0)==0&&smmDietStoreKeepFrom(35,20,0,0)==15&&smmDietStoreKeepFrom(35,35,10,0)==10&&smmDietStoreKeepFrom(35,20,5,30)==30,"sak");
+	spS2("1:5000:3:0",true);check(smmDietStoreBuy(to_item(1),1)==0&&!smmDietStoreAcquire(to_item(1),99),"soff");
+	{
+	item sI=$item[seal tooth];string sE="20261221:1:1",sU="store_unavailable:"+sI.name;spS2(sI.to_int()+":5000:2:0",true);clear(dietConsumables);
+	DietItem sD=toy(sI.name,10,"food",1,0,0,5000);smmDietAdd(sD);DietPlan sP=new DietPlan();sP.rows[0]=toyRow(sI.name);sP.rows[0].spec=dtoNewSpec(sD);sP.parts[0,3]=2;
+	DietSettings sS=new DietSettings();smmDietStage2TestMode=true;smmDietStage2TestStoreBuyFn="stage2SimStoreBuy";
+	clrS2Store();clear(smmDietStage2TestStoreAvail);clear(smmDietStage2TestTotal);clear(smmDietStage2TestInv);clear(smmDietStage2TestAvail);clear(smmDietStage2TestReserved);clear(testS2FillLimit);
+	smmDietStage2TestStoreAvail[sI]=2;smmDietStage2TestReserved[sI]=4;s2Set(sI,4,4,4);
+	smmDietStage2TestMeat=0;smmDietMeatAtStart=0;smmDietBudgetRoom=0.0;smmDietStage2TestSpLeft=3;smmDietStage2TestSpAccess=true;
+	smmDietAdd(toy("toast",10,"food",1,0,0,5000));int [string] mU={sI.name:2,"toast":1};near(smmDietPlanPurchaseCost(mU,dietConsumables,"spareNone"),5000,"s0c");
+	smmDietRestrictToOwned(dietConsumables,"spareNone");boolean hS=false,hC=false;foreach ci,ce in dietConsumables{if(ce.name==sI.name)hS=true;if(ce.name=="toast")hC=true;}
+	check(hS&&!hC&&smmDietStoreUnfencedFrom(true,false)&&!smmDietStoreUnfencedFrom(true,true)&&!smmDietStoreUnfencedFrom(false,false)&&vptS2(sP,sS,0)=="","srm");
+	smmDietStage2TestStoreAvail[sI]=1;check(vptS2(sP,sS,0)==sU,"stSh");
+	smmDietStage2TestStoreAvail[sI]=2;testS2FillLimit[sI]=2;testS2InterruptOn=sI;
+	SmmDietStage2Result rI=pS2(sP,sS,sE);
+	SmmDietPendingReconcile rC=smmDietReconcilePendingBuyState(smmDietStage2TestProps[kSmmDietPendingBuyKey],sE,smmDietStage2TestTotal[sI],smmDietStage2TestMeat,smmDietS2FreshCredit(sE,sI),0,0);
+	check(!rI.readyToConsume&&rI.error=="interrupted:"+sI.name&&rC.error==""&&rC.targetCredit==2&&rC.targetSpent==0&&rC.targetBought==0,"s2ir");
+	clrS2Store();s2Set(sI,4,0,4);testS2FillLimit[sI]=2;testS2InterruptOn=$item[none];
+	SmmDietStage2Result rO=pS2(sP,sS,sE);
+	check(rO.readyToConsume&&rO.error==""&&rO.recordedSpent==0&&smmDietStage2TestProps[kSmmDietPendingBuyKey]==""&&smmDietS2FreshCredit(sE,sI)==2,"s2ok");
+	clear(testCustomSpares);spS2("",true);smmDietParseStoreOnly(sI.to_int().to_string(),true);clear(smmDietPriceCache);
+	check(!smmDietPriceOf(sI,true).ok&&vptS2(sP,sS,100000)==sU,"soT");
+	clrS2Store();smmDietStage2TestMeat=100000;smmDietMeatAtStart=100000;smmDietBudgetRoom=100000.0;
+	SmmDietStage2Result rB=pS2(sP,sS,sE);
+	check(!rB.readyToConsume&&rB.error==sU&&testS2BuyCalls[sI]==0&&!smmDietAcquire(sI.name,99,10000),"soS2");
+	smmDietStage2TestStoreBuyFn="";clear(smmDietStage2TestStoreAvail);smmDietStage2TestMode=false;
+	}
+	item gM=$item[meat stack],gT=$item[toast],gR=$item[martini];int [item] gQ={gT:2,gR:2},gP={gT:10,gR:10},gA={gM:30};item [item] gG={gT:gM,gR:gM};
+	boolean sg0=!smmDietStoreGroupAffordableFrom(gQ,gG,gP,gA);gA[gM]=40;boolean sg1=smmDietStoreGroupAffordableFrom(gQ,gG,gP,gA);
+	DietItem [int] shC={0:toy("toast",12,"food",1,0,0,5000),1:toy("martini",8,"booze",0,1,0,5000)};shC[0].limit=3;shC[1].limit=3;
+	int [string] shU={"toast":2,"martini":2};gA[gM]=30;boolean ssc=smmDietResolveSharedStoreShortageFrom(shU,shC,"spareNone",gG,gP,gA)&&shC[0].limit==2&&shC[1].limit==1;
+	smmDietParseStorePrices("");
+	check(smmDietStoreWantFrom(3,5,2,false)==2&&smmDietStoreWantFrom(3,5,2,true)==0&&smmDietStoreWantFrom(2,5,2,true)==2&&sg0&&sg1&&ssc&&count(smmDietStorePrice)==0&&count(smmDietStoreOnly)==0,"sw");
 	if (failures == 0) print("PASS smmDietTest: " + checks + " checks");
 	else print("FAILED smmDietTest: " + failures + " of " + checks + " checks", "red");
 }
