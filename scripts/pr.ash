@@ -42,6 +42,53 @@ boolean prVerifyStats() {
 }
 
 
+// _lastPirateRealmIsland holds the label of the island option taken at choices
+// 1352 to 1354 (KoLmafia r29462, ChoiceControl). That label is the name of the
+// island's location in KoLmafia's adventures.txt, which KoLmafia's own
+// can_adventure compares it with, so the temple is "The Temple" and never
+// "Temple Island" (#457). 1, 2 or 3 for a first, second or third island; 0 for
+// no island or a name not in that list.
+int smmPRIslandTier(string island) {
+	switch (island) {
+		case "Battle Island":
+		case "Crab Island":
+		case "Glass Island":
+		case "Dessert Island":
+		case "Key Key":
+		case "Skull Island":
+			return 1;
+		case "Isla Gublar":
+		case "Cemetery Island":
+		case "Jungle Island":
+		case "Trash Island":
+		case "Prison Island":
+			return 2;
+		case "Signal Island":
+		case "Tiki Island":
+		case "Storm Island":
+		case "Red Roger's Fortress":
+		case "Jack's Hideout":
+		case "The Temple":
+			return 3;
+	}
+	return 0;
+}
+
+// What the island's fights are dressed for: "item", "meat" or "" for neither.
+string smmPRIslandGoal(string island) {
+	switch (island) {
+		case "Battle Island":
+		case "Dessert Island":
+		case "Signal Island":
+		case "Storm Island":
+		case "The Temple":
+			return "item";
+		case "Trash Island":
+			return "meat";
+	}
+	return "";
+}
+
 // finagle things so that all buffed stats are below 101
 // PR party hat gives more fun points; Red Roger's red left hand gives +100% item in PR;
 // Red Roger's red right hand gives +50 dmg in PR (island-only???);
@@ -95,20 +142,10 @@ void prDressup(boolean isSea, int numAdventures) {
 			string lastIsland = get_property("_lastPirateRealmIsland");
 			maxString = hp_mod + " hp, -ml, equip PirateRealm eyepatch, equip PirateRealm party hat, equip Red Roger's red left hand, equip Red Roger's red left foot, -equip pantogram pants, -equip Everfull Dart Holster, -equip Kramco Sausage-o-Matic&trade;, "
 				+ mys_mod + " mys, " + mus_mod + " mus, " + mox_mod + " mox";
-			switch (lastIsland) {
-				case "Battle Island":
-				case "Dessert Island":
-				case "Signal Island":
-				case "Storm Island":
-				case "Temple Island":
-					selector = "20 item";
-					famSelector = "item";
-					break;
-
-				case "Trash Island":
-					selector = "20 meat";
-					famSelector = "meat";
-					break;
+			string goal = smmPRIslandGoal(lastIsland);
+			if (goal != "") {
+				selector = "20 " + goal;
+				famSelector = goal;
 			}
 		}
 		automate_dressup(isSea ? $location[Sailing the PirateRealm Seas] : $location[PirateRealm Island], selector, famSelector, maxString);
@@ -334,25 +371,49 @@ PRStatusRecord getPirateRealmStatus() {
 	return result;
 }
 
-buffer runPRIslandChoice(string[3] islandPriority) {
-	assert(handling_choice(), "runPRIslandChoice: we're not handling a choice!");
+// The option to take at an island choice (1352 to 1354), 0 when none of the
+// three wanted islands is offered. Only an offered option is ever returned.
+int smmPRIslandChoice(string [int] options, string[3] islandPriority) {
 	int choiceNumber = 0;
-	foreach i, name in available_choice_options(false) {
+	foreach i, name in options {
+		if (i < 1) continue;
+
 		// the preferred choice, only available sometimes
-		if (name.contains_text(islandPriority[0])) {
-			choiceNumber = i;
-			break;
-		}
+		if (islandPriority[0] != "" && name.contains_text(islandPriority[0]))
+			return i;
 
 		// second choice, only available sometimes
 		if (islandPriority[1] != "" && name.contains_text(islandPriority[1]))
 			choiceNumber = i;
 
 		// the default choice, always available
-		if (choiceNumber == 0 && name.contains_text(islandPriority[2]))
+		if (choiceNumber == 0 && islandPriority[2] != "" && name.contains_text(islandPriority[2]))
 			choiceNumber = i;
 	}
+	return choiceNumber;
+}
 
+// The island choices offer "Decide Later" (KoLmafia r29462 skips that label
+// when it stores the island): the way out when no wanted island is offered.
+int smmPRDecideLaterChoice(string [int] options) {
+	foreach i, name in options
+		if (i > 0 && name.to_lower_case().contains_text("decide later")) return i;
+	return 0;
+}
+
+buffer runPRIslandChoice(string[3] islandPriority) {
+	assert(handling_choice(), "runPRIslandChoice: we're not handling a choice!");
+	string [int] options = available_choice_options(false);
+	int choiceNumber = smmPRIslandChoice(options, islandPriority);
+	if (choiceNumber == 0) {
+		// Sending option 0 chose nothing and the next assert aborted inside the
+		// choice (#457). Put the decision off when the game offers that, and stop.
+		string offered;
+		foreach i, name in options offered += (offered == "" ? "" : ", ") + i + ": " + name;
+		int later = smmPRDecideLaterChoice(options);
+		if (later > 0) run_choice(later);
+		abort("runPRIslandChoice: none of the wanted islands (" + islandPriority[0] + ", " + islandPriority[1] + ", " + islandPriority[2] + ") is offered: " + offered);
+	}
 	return run_choice(choiceNumber);
 }
 
@@ -571,6 +632,22 @@ boolean grindSeaAndIsland(boolean onSeas, boolean islandNeeded) {
 }
 
 
+// How many sea-and-island legs are left, counting the one in progress.
+// islandDone says the last island is known to be finished. A third island is
+// the last leg. An island not in smmPRIslandTier gets one leg, which finishes
+// the island in progress: aborting on it lost the voyage on every restart (#457).
+int smmPRLegsLeft(string lastIsland, boolean islandDone) {
+	if (lastIsland == "") return 3;
+	int tier = smmPRIslandTier(lastIsland);
+	if (tier == 0 || tier == 3) return 1;
+	return 3 - tier + (islandDone ? 0 : 1);
+}
+
+// The choices that end a voyage, one for each third island.
+boolean smmPRVoyageEnded(int lastChoice) {
+	return lastChoice == 1378 || lastChoice == 1379 || lastChoice == 1384 || lastChoice == 1381 || lastChoice == 1382 || lastChoice == 1380;
+}
+
 // goLong = get a slow ship to do as many turns as possible in PR
 void grindPirateRealm(PRStatusRecord status, boolean goLong) {
 	setNoMood(); // we might need to remove buffs
@@ -585,25 +662,24 @@ void grindPirateRealm(PRStatusRecord status, boolean goLong) {
 
 	try {
     	string lastIsland = "_lastPirateRealmIsland".get_property();
-		if (lastIsland == "Red Roger's Fortress" || lastIsland == "Temple Island" || lastIsland == "Signal Island"
-			|| (lastIsland == "Cemetery Island" && have_item($item[Red Roger's map]))
-			|| (lastIsland == "Trash Island" && false)) { // can't sniff this condition :(
-			grindSeaAndIsland(true, true);
-		} else if (lastIsland == "Cemetery Island" || lastIsland == "Trash Island"
+		// what shows the last island is finished; Trash Island leaves nothing to check
+		boolean islandDone = (lastIsland == "Cemetery Island" && have_item($item[Red Roger's map]))
 			|| (lastIsland == "Skull Island" && have_item($item[tomb-opener]))
 			|| (lastIsland == "Dessert Island" && my_session_items($item[cocoa of youth]) >= 1)
-			|| (lastIsland == "Battle Island" && status.guns >= gkPRStartingGuns + 3)) {
-			grindSeaAndIsland(true, true);
-			grindSeaAndIsland(true, true);
-		} else if (lastIsland == "" || lastIsland == "Skull Island" || lastIsland == "Dessert Island" || lastIsland == "Battle Island") {
-			grindSeaAndIsland(true, true);
-			grindSeaAndIsland(true, true);
-			grindSeaAndIsland(true, true);
-		} else
-			abort("grindPirateRealm: inconsistent state, not sure how to proceed");
+			|| (lastIsland == "Battle Island" && status.guns >= gkPRStartingGuns + 3);
+		if (lastIsland != "" && smmPRIslandTier(lastIsland) == 0)
+			print("grindPirateRealm: \"" + lastIsland + "\" is not an island this script knows; finishing the island in progress", "orange");
 
-		int lastChoice = last_choice();
-		if (lastChoice == 1378 || lastChoice == 1379 || lastChoice == 1384 || lastChoice == 1381 || lastChoice == 1382 || lastChoice == 1380)
+		int legs = smmPRLegsLeft(lastIsland, islandDone);
+		for leg from 1 to legs {
+			grindSeaAndIsland(true, true);
+			// the voyage can end before the legs counted: an island that was
+			// already finished cannot always be told from one in progress
+			if (gkPirateRealmDoneKey.get_property().to_boolean() || smmPRVoyageEnded(last_choice()))
+				break;
+		}
+
+		if (smmPRVoyageEnded(last_choice()))
 			set_property("_smm.PirateRealmDone", "true");
 		else
 			abort("something went wrong, we're expecting to have done the last choice at this point");
