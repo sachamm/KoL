@@ -197,6 +197,18 @@ void main() {
 	check(smmConsultMuseumSafe("skill Sing Along;","use seal tooth;")=="skill Sing Along;","the caller's own script is never edited");
 	check(!smmConsultItemActionAllowed(new ActionRecord(false,false,$skill[none],$item[seal tooth])),"a repeated seal tooth that is not in hand is not chosen");
 	check(!smmConsultItemActionAllowed(new ActionRecord(false,false,$skill[none],$item[Arr, M80],$item[Arr, M80])),"a repeated Arr, M80 pair needs two copies the guard allows");
+	// pre-review fixes
+	ActionRecord storm=new ActionRecord(false,false,$skill[Saucestorm]);
+	check(smmConsultFinishExcluded(storm,false)==$skill[none],"a spell the first loop never cast is not excluded from the finisher");
+	check(smmConsultFinishExcluded(storm,true)==$skill[Saucestorm],"a spell that already failed to finish is excluded");
+	check(smmConsultSoftStop("missed",true) && smmConsultSoftStop("",false),"a miss abort or a loop out of repeats is finished another way");
+	check(!smmConsultSoftStop("",true) && !smmConsultSoftStop("stop",true),"any other abort still stops for a person");
+	check(smmConsultLoopStop("macro aborted (\"missed 3\")")=="missed","the miss abort is matched whatever its case");
+	string [int] cmds={"abort missed 2","use seal tooth","abort missed 2","abort hppercentbelow 20","abort missed 2","skill Saucestorm","abort missed 2"};
+	remove cmds[1];
+	check(smmConsultDropRepeatedAborts(cmds)=="abort missed 2;abort hppercentbelow 20;skill Saucestorm;abort missed 2;","abort lines left by removed throws are not repeated before the next action");
+	check(smmConsultWithoutItems("abort pastround 25;use seal tooth;use 2, 2;skill Sing Along;")=="abort pastround 25;skill Sing Along;","the fallback drops every command the guard's own parser sees using an item");
+	check(smmConsultMuseumSafe("use seal tooth;skill Sing Along;","use blue rocket;")=="use seal tooth;skill Sing Along;","a caller script the guard refuses on its own gets our macro unchanged, so the guard stops the fight as before");
 	if (failures==0) print("PASS smmConsultEconomyTest: "+checks+" checks");
 	else print("FAILED smmConsultEconomyTest: "+failures+" of "+checks);
 }

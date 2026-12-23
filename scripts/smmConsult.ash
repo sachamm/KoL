@@ -576,6 +576,23 @@ item [int] smmConsultCommandItems(string command) {
  return items;
 }
 
+// Removing a throw leaves its abort lines behind. An abort line already
+// checked since the last other command adds nothing but an instruction toward
+// KoL's limit for instructions without an action, so it is left out.
+string smmConsultDropRepeatedAborts(string [int] commands) {
+ boolean [string] since;
+ string macro;
+ foreach i, command in commands {
+  string key = to_lower_case(replace_all(create_matcher("^\\s+|\\s+$", command), ""));
+  if (key.starts_with("abort ")) {
+   if (since contains key) continue;
+   since[key] = true;
+  } else if (key != "") clear(since);
+  macro += command + ";";
+ }
+ return macro;
+}
+
 // Drops item uses from the consult's own macro text until no item is used more
 // often than "allowed" says. The earliest uses are kept. A funkslinging pair
 // that loses one item throws the other alone; a command that loses every item
@@ -583,16 +600,27 @@ item [int] smmConsultCommandItems(string command) {
 string smmConsultTrimItemUses(string own, int [item] allowed) {
  int [item] kept;
  boolean changed;
- string trimmed;
+ string [int] commands;
  foreach i, command in own.split_string(";") {
   item [int] items = smmConsultCommandItems(command);
   item [int] keep;
   foreach j, it in items if (kept[it] < allowed[it]) { kept[it] += 1; keep[count(keep)] = it; }
-  if (count(keep) == count(items)) { trimmed += command + ";"; continue; }
+  if (count(keep) == count(items)) { commands[count(commands)] = command; continue; }
   changed = true;
-  if (count(keep) == 1) trimmed += "use " + keep[0].to_int() + ";";
+  if (count(keep) == 1) commands[count(commands)] = "use " + keep[0].to_int();
  }
- return changed ? trimmed : own;
+ return changed ? smmConsultDropRepeatedAborts(commands) : own;
+}
+
+// Every command the guard's parser reads as an item use, or cannot read, left out.
+string smmConsultWithoutItems(string own) {
+ string [int] commands;
+ own = replace_all(create_matcher("\\r\\n|\\r|\\n", own), ";");
+ foreach i, command in own.split_string(";") {
+  SmmMuseumMacroUse use = smmMuseumMacroUses(command);
+  if (use.valid && count(use.uses) == 0) commands[count(commands)] = command;
+ }
+ return smmConsultDropRepeatedAborts(commands);
 }
 
 // The consult's own macro text with every item use the guard would refuse
@@ -608,11 +636,13 @@ string smmConsultMuseumSafe(string own, string context) {
  foreach it, quantity in all.uses
   allowed[it] = max(0, smmConsultMuseumAllowedUses(it, quantity, all.repeats) - theirs.uses[it]);
  string trimmed = smmConsultTrimItemUses(own, allowed);
- // Should the item-by-item reading above ever differ from the guard's, give up every item of ours.
- if (!smmConsultMuseumAllows(trimmed + context) && smmConsultMuseumAllows(context)) {
-  int [item] nothing;
-  trimmed = smmConsultTrimItemUses(own, nothing);
- }
+ // Should the reading above ever differ from the guard's, give up every
+ // command of ours that the guard's own parser sees using an item.
+ if (!smmConsultMuseumAllows(trimmed + context) && smmConsultMuseumAllows(context))
+  trimmed = smmConsultWithoutItems(own);
+ // Still refused: hand over the macro as it was, so the guard stops the fight
+ // as it always did instead of a half-edited macro running.
+ if (!smmConsultMuseumAllows(trimmed + context)) return own;
  if (trimmed != own) print("Museum guard: left out the optional item uses it would refuse. Was: '" + own + "'", "orange");
  return trimmed;
 }
@@ -1916,11 +1946,16 @@ int smmConsultAttackRounds(int roundsLeft) {
 //   "stop"   anything else: an HP or MP line, the round cap, a macro error
 // The last test is KoLmafia's own (FightRequest.containsMacroError).
 string smmConsultLoopStop(string page) {
-	if (create_matcher("Macro Aborted\\s*\\(\\s*(?:\"|&quot;)(?:abort\\s+)?missed\\s+[0-9]+\\s*(?:\"|&quot;)\\s*\\)", page).find())
+	if (create_matcher("(?i)Macro Aborted\\s*\\(\\s*(?:\"|&quot;)(?:abort\\s+)?missed\\s+[0-9]+\\s*(?:\"|&quot;)\\s*\\)", page).find())
 		return "missed";
 	foreach text in $strings[Macro Abort, Macro abort, macro abort, Could not match item(s) for use, Invalid Macro, Invalid macro]
 		if (page.contains_text(text)) return "stop";
 	return "";
+}
+
+// The spell the finisher may not choose: only one the first loop actually cast.
+skill smmConsultFinishExcluded(ActionRecord firstAttack, boolean triedFirst) {
+	return triedFirst ? firstAttack.skillToUse : $skill[none];
 }
 
 // What to do when the first kill loop stopped with the fight still open:
@@ -1931,6 +1966,12 @@ string smmConsultFinishPlan(int roundsLeft, boolean spellFits, boolean missed) {
 	if (roundsLeft < 1) return "abort";
 	if (spellFits) return "spell";
 	return missed ? "abort" : "continue";
+}
+
+// A stop the caller may finish another way: a miss abort, or a loop that ran
+// out of repeats with no abort of any kind on the page.
+boolean smmConsultSoftStop(string stop, boolean aborted) {
+	return stop == "missed" || (stop == "" && !aborted);
 }
 
 // Runs a kill macro and returns its page. The fight must be over afterwards.
@@ -1947,7 +1988,7 @@ string attackHelper(monster foe, int hpBeforeScript, string scriptString, boolea
 	boolean didAbortMacro = macroAborted(resultPage);
 	boolean fightOpen = inCombat() && !in_multi_fight();
 	string stop = smmConsultLoopStop(resultPage);
-	if (softStops && fightOpen && stop != "stop") {
+	if (softStops && fightOpen && smmConsultSoftStop(stop, didAbortMacro)) {
 		print("attackHelper: the fight is still open, " + (stop == "missed" ? "the action missed too often" : "the loop used up its repeats") + ", current round: " + current_round(), "orange");
 		return resultPage;
 	}
@@ -1965,10 +2006,11 @@ string attackHelper(monster foe, int hpBeforeScript, string scriptString) {
 // Finish with the cheapest modeled spell that fits the rounds, HP, MP and daily
 // resources left. Failing that, an action that was landing gets the rounds held
 // back, and one that keeps missing stops for a person as it always did (#444).
-boolean smmConsultFinish(monster foe, int monsterHP, ActionRecord firstAttack, boolean missed) {
+// triedFirst: the first loop really ran firstAttack, so a spell it used has failed.
+boolean smmConsultFinish(monster foe, int monsterHP, ActionRecord firstAttack, boolean missed, boolean triedFirst) {
 	int roundsLeft = maxRounds(foe) - current_round();
 	ActionRecord spell;
-	if (roundsLeft > 0) spell = smmConsultCheapestSpell(foe, monsterHP, firstAttack.skillToUse);
+	if (roundsLeft > 0) spell = smmConsultCheapestSpell(foe, monsterHP, smmConsultFinishExcluded(firstAttack, triedFirst));
 	string plan = smmConsultFinishPlan(roundsLeft, spell.skillToUse != $skill[none], missed);
 	if (plan == "abort")
 		abort("stopping automation, in combat: " + inCombat() + ", rounds left: " + roundsLeft + ", '" + macroForAction(firstAttack) + "' " + (missed ? "keeps missing" : "did not finish the fight") + " and no affordable spell can");
@@ -2025,7 +2067,7 @@ boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 		monsterHP = real_monster_hp(resultPage);
 	}
 
-	return smmConsultFinish(foe, monsterHP, theAttack, missed);
+	return smmConsultFinish(foe, monsterHP, theAttack, missed, attackRounds > 0);
 }
 
 
