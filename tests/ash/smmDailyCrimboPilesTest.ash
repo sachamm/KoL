@@ -93,7 +93,8 @@ void main() {
 	SmmDCLTurn deadRow;
 	deadRow.kind = "dead"; deadRow.pos = "70,80"; deadRow.element = "cold"; deadRow.elemRes = 52; deadRow.outcome = "dead"; deadRow.items = "3 days unknown at 51+ resistance";
 	writer[we + "104|70,80|dead"] = deadRow;
-	writer[we + "105|-400,300"] = poi("pile", "-400,300", "physical", "Hell diamond:700", 500.0, "giant", 0, 1099000.0, 0, smmDCLGiantVeinGems() / 2.0, "collected");
+	// 350 = half the 700-gem Giant Vein prior when the fixture was written; a literal so a later prior change (#471) keeps this a format check
+	writer[we + "105|-400,300"] = poi("pile", "-400,300", "physical", "Hell diamond:700", 500.0, "giant", 0, 1099000.0, 0, 350.0, "collected");
 	writer[we + "106|600,-320"] = poi("pile", "600,-320", "sleaze", "Hell amethyst:86", 680.0, "pile", 45, 43000.0, 43, 43.0, "collected");
 	check((writer contains (retryBase + "|2")) && smmDCLFreeKeyFrom(writer, retryBase) == retryBase + "|3", "a second visit keyed in one turn gets |2, the next |3");
 	check(map_to_file(writer, "smm-replay-writer-check.txt"), "the writer rows can be written");
