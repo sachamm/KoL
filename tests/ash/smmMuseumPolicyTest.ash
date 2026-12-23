@@ -106,6 +106,8 @@ void main() {
  smmMuseumGoals[it] = goal;
 
  // smmMuseumProgress: Meat for rank progress toward the next milestone
+ string savedRankValue = get_property("smm.IR.museumRankValue");
+ set_property("smm.IR.museumRankValue", "30000"); // pinned, so the ambient profile cannot change rv
  float rv = smmMuseumRankValue();
  check(rv > 0, "a rank is worth some Meat, so the progress checks below are not 0 == 0");
  smmMuseumTestDisplay[it] = 2; smmMuseumTestHeld[it] = 2; // stock 0, total 2, below the top ten (5)
@@ -119,6 +121,7 @@ void main() {
  smmMuseumGoals[it] = unknown;
  smmMuseumTestDisplay[it] = 2;
  same(smmMuseumProgress(it, 1), 0, "an unknown goal prices no progress");
+ set_property("smm.IR.museumRankValue", savedRankValue);
  smmMuseumGoals[it] = goal;
 
  // smmMuseumMilestone: the next target from the Display Case count

@@ -75,7 +75,9 @@ void main() {
  check(smmGuardConsume(0, it, false, 100), "a zero quantity consumes freely");
  check(smmGuardConsume(1, $item[none], false, 100), "no item consumes freely");
  check(smmGuardConsume(1, $item[Guzzlr tablet], true, 100), "a use that keeps the item consumes freely");
+ smmMuseumTestMode = true; smmMuseumTestDisplay[it] = 0; smmMuseumTestHeld[it] = 0;
  check(smmGuardConsume(3, it, false, 100), "no owned copies means no Museum reserve to protect");
+ smmMuseumTestMode = false;
  check(smmGuardTestBuyCalls == calls, "none of those sends a buy");
  check(smmGuardConsumptionQuantity(5, $item[Guzzlr tablet], true) == 1 && smmGuardConsumptionQuantity(5, $item[fortune cookie], true) == 5,
   "a reusable use counts once, an ordinary use counts each copy");
