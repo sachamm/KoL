@@ -72,7 +72,9 @@ boolean smmDCLSettings =
 	&& smmDDeclare("crimboFreeKills", "true", "spend eligible post-forced.nc free kills in crimbo.freekills (locket sweep first, then post-locket only when EV > garbo baseline)")
 	&& smmDDeclare("crimboElementalRooms", "physical|hot", "labyrinth room elements whose combat damage has been measured safe (| separated)")
 	&& smmDDeclare("crimboGarboFkBaseline", "4592", "minimum Crimbo fight EV to divert a post-locket free kill from garbo")
-	&& smmDDeclare("crimboFirst", "true", "on a labyrinth day the labyrinth takes every turn that beats the turn value, garbo runs nobarf (free fights only) and keeps none; garbo.final spends what is left. false = crimboTurns / crimboGarboTurns");
+	&& smmDDeclare("crimboFirst", "true", "on a labyrinth day the labyrinth takes every turn that beats the turn value, garbo runs nobarf (free fights only) and keeps none; garbo.final spends what is left. false = crimboTurns / crimboGarboTurns")
+	&& smmDDeclare("crimboVeinFloor", "true", "plan v5 2.2 (#471): with crimboTurnSplit off, veins are mined worth-most first (4 gems at the gem's ask) and only at or above the turn value; false = every vein in map order, no value test")
+	&& smmDDeclare("crimboGiantNewest", "true", "plan v5 2.1 (#471): the Giant Vein is valued at 620 gems and tried farthest first, past up to 150 empty coordinates, until a take or the page says today's bonanza is used; false = 700 gems, nearest first, three tries");
 
 // Sacha, 2026-12-19: "that is the default during crimbo: use the labyrinth and
 // then have garbo run in crimbo to burn our free fights and such" (issue #379).
@@ -580,8 +582,22 @@ string smmDCLGemNameToElement(string itemName) {
 	return "";
 }
 
-// Constant Giant Vein prior (700 gems; Dec 18 Physical skip was option regex, fixed in 07ef5f1).
-float smmDCLGiantVeinGems() { return 700.0; }
+// Giant Vein prior (plan v5 2.1, #471): 620 gems, the mean of the nine takes on
+// record (a vein pays 1,000 to its first looter, then 900 ... 100). The flat
+// 700 before it is kept behind crimboGiantNewest = false.
+boolean smmDCLGiantNewOn() { return smmDSettingBool("crimboGiantNewest"); }
+float smmDCLGiantVeinGemsFrom(boolean newRule) { return newRule ? 620.0 : 700.0; }
+float smmDCLGiantVeinGems() { return smmDCLGiantVeinGemsFrom(smmDCLGiantNewOn()); }
+// The day's Giant Vein tries end on a take, on a turn spent, or (new rule) on
+// the page saying today's bonanza is used. An emptied vein opens no choice and
+// costs no turn: up to 150 of those are passed over, where three ended the
+// day's tries before (22 Dec: three empty coordinates and no take).
+boolean smmDCLBonanzaUsedPage(string page) { return create_matcher("(?i)already experienced a bonanza", page).find(); }
+int smmDCLGiantMissLimitFrom(boolean newRule) { return newRule ? 150 : 3; }
+boolean smmDCLGiantTriedFrom(boolean newRule, boolean took, boolean openedNotShort, boolean turnSpent, boolean bonanzaUsed) {
+	return took || turnSpent || (newRule ? bonanzaUsed : openedNotShort);
+}
+boolean smmDCLGiantDoneFrom(boolean newRule, boolean tried, int misses) { return tried || misses >= smmDCLGiantMissLimitFrom(newRule); }
 
 // ---------------------------------------------------------------------------
 // Live map cache (scripts/smmCrimboMap.js -> data/smm-crimbo26-map-<id>.txt)
@@ -1031,7 +1047,11 @@ SmmDCLPile [int] smmDCLPilesFrom(SmmDCLMapRow [string] rows, boolean giantTried,
 		float value = smmDCLPileValue(gems, gemValues[elem], 0, 0);
 		piles[count(piles)] = new SmmDCLPile(pos, elem, row.distance, giant, value, gems);
 	}
-	sort piles by -(value.value - value.distance / 1000.0); // equal value: nearer first (less resistance)
+	// equal value: a pile nearer first (less resistance); a Giant Vein farthest
+	// first, where fewer looters have been (plan v5 2.1). Value is 620 x the gem's
+	// price, so the dearest element's Giant Veins come first.
+	boolean giantFar = smmDCLGiantNewOn();
+	sort piles by -(value.value + (value.giant && giantFar ? 1.0 : -1.0) * value.distance / 1000.0);
 	return piles;
 }
 
@@ -1134,7 +1154,7 @@ int smmDCLPlanBudgetNow() {
 	return max(0, st.k - max(0, smmDGet(kSmmDCLTurnsKey).to_int() - st.spentAtSolve));
 }
 boolean smmDCLSolvingSplit;
-float smmDCLGemAskNow(string el,boolean cO,boolean uF){
+float smmDCLGemAskNow(string el,boolean cO,boolean uF,boolean nH){
 if (smmDTestMode&&(smmDCLGemValues contains el)) return smmDCLGemValues[el];
 string k=el.to_lower_case()+(cO ? "|cached" : "");item g=smmDCItem(smmDCLElementGem(el));if (g==$item[none]||!g.tradeable) return 0.0;
 SmmDCLGemMarketIn mi;
@@ -1146,6 +1166,7 @@ mi=new SmmDCLGemMarketIn(m.lastDay>0 ? m.lastDay : m.overall,cO ? historical_pri
 if (!smmPricegunSkipMemo()) smmDCLGemMarketCache[k]=mi;
 }
 int inS=shop_amount(g);float ask=inS>0 ? shop_price(g).to_float() : mi.listAsk;
+if (nH) return smmDCSGemAskFrom(mi.pgDay,mi.mall,ask,0.0);
 boolean frz=!cO&&uF&&smmDCLSplitOn()&&(smmDCLSolvingSplit||smmDCLSplitStateNow().ok);float hc;
 if (frz&&!smmDCLHaircutLoaded){smmDCLHaircutLoaded=true;foreach e,h in smmDCSParseHaircutsFrom(smmDGet(kSmmDCLHaircutKey),smmDCLSplitIdNow()) smmDCLHaircutFrozen[e]=h;}
 if (frz&&(smmDCLHaircutFrozen contains k)) hc=smmDCLHaircutFrozen[k];
@@ -1155,7 +1176,19 @@ if (frz){smmDCLHaircutFrozen[k]=hc;if (!smmDCLSolvingSplit) smmDCLHaircutPersist
 }
 return smmDCSGemAskFrom(mi.pgDay,mi.mall,ask,hc);
 }
+float smmDCLGemAskNow(string e,boolean cO,boolean uF){return smmDCLGemAskNow(e,cO,uF,false);}
 float smmDCLGemAskNow(string e,boolean cO){return smmDCLGemAskNow(e,cO,true);}
+// Plan v5 Definitions, P(e) (a) (#471): the raw ask, the lowest of the day average, the mall price and
+// the own lot's ask, with no own-stock haircut (this character is 0.2-1.8% of each gem's volume).
+float smmDCLGemRawAskNow(string e){return smmDCLGemAskNow(e,false,false,true);}
+// Plan v5 2.2 (#471): with the turn split off, veins worth-most first and only at or above the floor.
+// A vein is worth kSmmDCSVeinGems x its gem's ask; vals gets each priced vein's value by position. A
+// vein with no element or no price is left out, as with the split on.
+string [int] smmDCLVeinsByValueFrom(string [int] veins,string [int] elems,float [string] ask,float floor,float [string] vals){
+float [int] vV;
+foreach i,pos in veins {string e=(elems contains i)?elems[i]:"";if (e==""||!(ask contains e)||ask[e]<=0.0) continue;vV[i]=smmDCLVeinValue(kSmmDCSVeinGems,ask[e]);vals[pos]=vV[i];}
+return smmDCSRankVeinsFrom(veins,vV,floor,false);
+}
 int [string] smmDCLTMNeed;float [string] smmDCLTRepl;int [string] smmDCLTPPrice;int [string] smmDCLTEff;
 int smmDCLMuseumNeedNow(string e){if (smmDTestMode&&(smmDCLTMNeed contains e)) return max(0,smmDCLTMNeed[e]);item g=smmDCItem(smmDCLElementGem(e));return g==$item[none]?0:max(0,smmDCMuseumGap(g));}
 float smmDCLGemReplacementNow(string e,boolean cO){
@@ -3255,7 +3288,9 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	int estNeed = pile.giant ? 0 : smmDCLPileRequiredRes(pile.distance, need > 0 ? need : listNeed);
 	float have = numeric_modifier(pile.element + " Resistance");
 	turn.elemRes = have.to_int();
-	if (opened && !(need > 0 && have < need)) {
+	boolean giantNew = pile.giant && smmDCLGiantNewOn();
+	boolean bonanzaUsed = giantNew && smmDCLBonanzaUsedPage(first); // today's take is used: nothing to click
+	if (opened && !(need > 0 && have < need) && !bonanzaUsed) {
 		if (pile.giant) smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein options:" + optsText);
 		foreach option, text in available_choice_options() {
 			if (!create_matcher(pile.giant ? "(?i)\\b(take a bunch|mine)\\b" : "(?i)\\bpick them up\\b", text).find()) continue;
@@ -3280,11 +3315,18 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 		// distance says nothing about a listed pile's need, so only unlisted ones set the cutoff
 		if (listNeed <= 0 && (!(smmDCLPileShort contains shortKey) || pile.distance < smmDCLPileShort[shortKey])) smmDCLPileShort[shortKey] = pile.distance;
 	}
-	// once a day: tried once it collected or opened without shortfall or spent a turn;
-	// three stale coordinates in a run also end the day's tries.
-	boolean tried = looted || outcome == "collected" || (opened && !isShort) || my_turncount() > before;
+	// once a day (plan v5 2.1, #471): tried once it collected, spent a turn, or the
+	// page says today's bonanza is used; 150 empty coordinates in a run also end
+	// the day's tries. crimboGiantNewest = false: any opened choice counts as
+	// tried, and three empty coordinates end the tries.
+	if (giantNew && !bonanzaUsed) bonanzaUsed = smmDCLBonanzaUsedPage(page);
+	boolean tried = smmDCLGiantTriedFrom(giantNew, looted || outcome == "collected", opened && !isShort, my_turncount() > before, bonanzaUsed);
 	if (pile.giant && !isShort && !tried) smmDCLGiantMisses += 1;
-	if (pile.giant && !isShort && (tried || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
+	if (pile.giant && !isShort && smmDCLGiantDoneFrom(giantNew, tried, smmDCLGiantMisses)) {
+		smmDSet(kSmmDCLGiantKey, "true");
+		if (!tried) smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: " + smmDCLGiantMisses + " empty coordinates and no take; no more tries today");
+		else if (!looted && outcome != "collected") smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: no take at " + pile.pos + " (" + (bonanzaUsed ? "today's bonanza is already used" : "the visit spent a turn or opened a choice") + "); no more tries today");
+	}
 	turn.room = ""; // #392 5.3: no place for a point of interest
 	turn.items = smmDCLAcquiredText(got);
 	turn.meat = my_meat() - meat;
@@ -4445,6 +4487,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	boolean capRefresh = smmDCLSwitch(kSmmDCSwitchResistBoost) && usingLiveMap;
 	int pileRounds = 0;
 	boolean [string] triedPiles;boolean [string] failedVeins;int noProg=0;
+	boolean veinFloorHeld=false; // plan v5 2.2: the value floor kept veins unmined in the last vein pass
 	while (noProg<10){
 	int spentPass=smmDCLSpent();int turnsPass=my_turncount();boolean restartFromPiles=false;int pileNoProg=0;
 	if (unifiedMode) {
@@ -4757,7 +4800,12 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		foreach vi, vpos in veins if (vV contains vi) veinRankedVal[vpos] = vV[vi];
 		float oT=smmDCSOtherThresholdFrom(vV,rV,rC,oB);float vF=max(smmDCLFloorNow(),oT);string [int] rk=smmDCSRankVeinsFrom(veins,vV,vF,false);
 		int vS=smmDCSVeinSlotsFrom(vV,rV,rC,oB,oT);if (count(rk)>vS){string [int] kp;foreach r,pos in rk if (r<vS) kp[count(kp)]=pos;rk=kp;}
-		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+")":""));veins=rk;
+		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+")":""));veins=rk;veinFloorHeld=false;
+	} else if (usingLiveMap&&smmDSettingBool("crimboVeinFloor")){ // plan v5 2.2 (#471): the split off still mines by value, at or above the turn value
+		string [int] vEl=smmDCLVeinElemsFrom(veins);float [string] vAsk;
+		foreach vi,e in vEl if (e!=""&&!(vAsk contains e)) vAsk[e]=smmDCLGemRawAskNow(e);
+		float vF=smmDCEffectiveTurnValue().to_float();string [int] rk=smmDCLVeinsByValueFrom(veins,vEl,vAsk,vF,veinRankedVal);
+		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+" at "+round(veinRankedVal[rk[0]])+")":""));veinFloorHeld=count(rk)<count(veins);veins=rk;
 	}
 	string [int] left;
 	if (!usingLiveMap&&smmDCLSplitOn()&&smmDCLSplitStateNow().ok&&count(veins)>0){smmDLog(task,"NOTE","turn split: "+count(veins)+" manual vein(s) kept (unranked)");foreach i,pos in veins left[count(left)]=pos;clear(veins);}
@@ -4817,6 +4865,12 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	}
 	} // !unifiedMode
 	if (restartFromPiles){noProg=smmDCSNoProgressNextFrom(noProg,smmDCLSpent()>spentPass||my_turncount()>turnsPass);continue;}
+	// Plan v5 2.2 (#471): turns the vein floor kept from veins go to garbo.final. They do not start room
+	// fights, which before the floor ran only once every vein was mined (rooms in the tail are plan 2.5).
+	if (veinFloorHeld && smmDCLActiveOtherBudget(bounded, stopAt) > 0) {
+		if (!bounded) smmDCLStop("no vein is left at or above the turn value; the turns left go to garbo.final", false);
+		return;
+	}
 	// then rooms by modelled value (unified from live map cache or manual fallback,
 	// with V_turn = smmDCEffectiveTurnValue, epoch/rollover checks, and 20-fight drift breaker)
 	smmDCLPool();

@@ -797,11 +797,13 @@ int dailyGrindEarlyDays() {
 	return explicit == "" ? 2 : max(1, explicit.to_int());
 }
 
-// Why a grind with this history is skipped, "" when it runs. perTurn is -1
-// with no history; museumShort is true while an untradeable item it brought
-// in recently is still short in the Display Case.
-string dailyGrindSkipReason(int runs, int perTurn, int minDays, int earlyDays, int turnValue, boolean museumShort) {
-	if (museumShort || perTurn < 0) return "";
+// Why a grind with this history is skipped, "" when it runs. hasHistory is
+// false while no turns are logged, and perTurn then means nothing. A losing
+// grind has a negative perTurn and is compared like any other (#439).
+// museumShort is true while an untradeable item it brought in recently is
+// still short in the Display Case.
+string dailyGrindSkipReason(int runs, boolean hasHistory, int perTurn, int minDays, int earlyDays, int turnValue, boolean museumShort) {
+	if (museumShort || !hasHistory) return "";
 	if (runs >= minDays && perTurn < turnValue)
 		return "it has returned " + perTurn + " Meat per turn over " + runs + " days against a turn value of " + turnValue;
 	if (runs >= earlyDays && perTurn * 2 < turnValue)
@@ -809,11 +811,21 @@ string dailyGrindSkipReason(int runs, int perTurn, int minDays, int earlyDays, i
 	return "";
 }
 
-// Logged return per turn over the grind's history, -1 when there is none.
+// Return per turn from a history's totals, 0 when no turns are logged. A
+// history that lost Meat gives a negative return, so no value is a sentinel.
+int dailyGrindReturnPerTurnFrom(int histValue, int histTurns) {
+	return histTurns > 0 ? histValue / histTurns : 0;
+}
+
+// True once the grind has logged turns to judge it by.
+boolean dailyGrindHasHistory(string name) {
+	return get_property("smm.grind.histTurns." + name).to_int() > 0;
+}
+
+// Logged return per turn over the grind's history, negative for a grind that
+// lost Meat. dailyGrindHasHistory says whether there is any history.
 int dailyGrindReturnPerTurn(string name) {
-	int turns = get_property("smm.grind.histTurns." + name).to_int();
-	if (turns <= 0) return -1;
-	return get_property("smm.grind.histValue." + name).to_int() / turns;
+	return dailyGrindReturnPerTurnFrom(get_property("smm.grind.histValue." + name).to_int(), get_property("smm.grind.histTurns." + name).to_int());
 }
 
 // Compatibility name for the report: only a current named and funded target
@@ -904,7 +916,7 @@ boolean dailyGrindMayRun(string name) {
 	if (preset != "true" && honestHistory && runs >= min(dailyGrindEarlyDays(), dailyGrindMinDays())) {
 		int perTurn = dailyGrindReturnPerTurn(name);
 		// the Museum check reads the Display Case, so it comes last
-		string why = dailyGrindSkipReason(runs, perTurn, dailyGrindMinDays(), dailyGrindEarlyDays(), kTurnValue, false);
+		string why = dailyGrindSkipReason(runs, dailyGrindHasHistory(name), perTurn, dailyGrindMinDays(), dailyGrindEarlyDays(), kTurnValue, false);
 		if (why != "" && !dailyGrindCollectionFunded(name)) {
 			print("dailyGrind: skipping " + name + ", " + why + " (smm.dailyGrind." + name + "=true runs it anyway)", "orange");
 			return false;
@@ -1144,13 +1156,13 @@ void printDailyGrindLedger() {
 	foreach name in kDailyGrindNames {
 		int turns = get_property("_smm.grind.turns." + name).to_int();
 		int perTurn = dailyGrindReturnPerTurn(name);
-		if (turns <= 0 && perTurn < 0) continue;
+		if (turns <= 0 && !dailyGrindHasHistory(name)) continue;
 		int meat = get_property("_smm.grind.meat." + name).to_int();
 		int items = get_property("_smm.grind.items." + name).to_int();
 		int liquid = get_property("_smm.grind.liquid." + name).to_int();
 		print(name + ": today " + turns + " turns, Meat " + meat + ", signed inventory estimate " + items + ", native retained loot estimate " + get_property("_smm.grind.native." + name)
 			+ ", marginal liquidation estimate " + liquid + (turns > 0 ? " (" + ((meat + liquid) / turns) + " selection value per turn)" : "")
-			+ "; over " + get_property("smm.grind.histRuns." + name).to_int() + " logged days " + perTurn + " selection value per turn"
+			+ "; over " + get_property("smm.grind.histRuns." + name).to_int() + " logged days " + (dailyGrindHasHistory(name) ? perTurn + " selection value per turn" : "no logged turns")
 			+ (dailyGrindMuseumRecent(name) ? ", named collection target funded" : ""));
 	}
 	print("total paid turns: " + get_property(kGrindTurnsTotalKey).to_int());
@@ -2950,7 +2962,10 @@ void grindTotCostume(item costume) {
 		tries--;
 	}
 
-	assert(available_amount(costume) > 0, "didn't get tot costume!");
+	// The callers warn and carry on with the rest of the day (#442): three
+	// tries lost to wandering monsters must not stop the tasks after this one.
+	if (available_amount(costume) <= 0)
+		print("grindTotCostume: didn't get " + costume + " in 3 tries, continuing", "red");
 }
 
 
@@ -3383,9 +3398,18 @@ void burn_kgb(string buff_to_get) {
 
 
 
+// The Boxing Daycare is reachable with the permanent pass or today's day pass.
+boolean smmDaycareAccessible(boolean ownsDaycare, boolean dayPassToday) {
+	return ownsDaycare || dayPassToday;
+}
+
 // where "free" = no turns
 void burnFreeDaycare() {
 	print("burnFreeDaycare", "green");
+	if (!smmDaycareAccessible(get_property("daycareOpen").to_boolean(), get_property("_daycareToday").to_boolean())) {
+		print("burnFreeDaycare: the Boxing Daycare is not open; skipping.", "blue");
+		return;
+	}
 
 	burnScavengeDaycare(0); // spend 0 turns scavenging
 
@@ -3393,7 +3417,13 @@ void burnFreeDaycare() {
 	print("recruiting toddlers, we have " + get_property("daycareToddlers") + " toddlers before recruiting", "blue");
 	while (toddlerRecruits < 2) {
 		daycareRecruit();
-		toddlerRecruits = to_int(get_property("_daycareRecruits"));
+		int recruitsAfter = to_int(get_property("_daycareRecruits"));
+		// an uncounted recruit would be paid for again at the next price
+		if (!smmLoopMadeProgress(toddlerRecruits, recruitsAfter, true)) {
+			print("burnFreeDaycare: _daycareRecruits did not increase (" + recruitsAfter + "/2 recruits); stopping.", "orange");
+			break;
+		}
+		toddlerRecruits = recruitsAfter;
 	}
 	print(get_property("daycareToddlers") + " toddlers after recruiting", "blue");
 }
@@ -3543,20 +3573,44 @@ int [item] smmZapGains(int [item] before, int [item] after, item zapped) {
 	return gains;
 }
 
+// The candidate to zap: the one with the most copies among those with a copy
+// outside the Display Case reserve; the first listed wins a tie. $item[none]
+// when every held copy is reserved (#440).
+item smmZapChoice(item [] candidates, int [item] available, int [item] spare) {
+	item best = $item[none];
+	foreach idx, it in candidates
+		if (it != $item[none] && spare[it] > 0 && (best == $item[none] || available[it] > available[best])) best = it;
+	return best;
+}
+
 item defaultZap(boolean zapMoreThanOncePerDay) {
 	if (!zapMoreThanOncePerDay && to_int(get_property("_zapCount")) > 0) {
 		print("skipping zap, already zapped", "blue");
 		return $item[none];
 	}
 
-	item zapItem = mostOfItemAvailable(item [] {
+	item [] zapCandidates = {
 		$item[tiny plastic turtle tamer],
 		$item[tiny plastic seal clubber],
 		$item[tiny plastic disco bandit],
 		$item[tiny plastic accordion thief],
 		$item[tiny plastic pastamancer],
 		$item[tiny plastic sauceror],
-	});
+	};
+	// A zap destroys the figurine, so it is a spend like any other.
+	int [item] zapAvailable;
+	int [item] zapSpare;
+	foreach idx, it in zapCandidates {
+		zapAvailable[it] = available_amount(it);
+		zapSpare[it] = smmMuseumOwnedCopies(it) - smmMuseumReservedCopies(it);
+	}
+	item zapItem = smmZapChoice(zapCandidates, zapAvailable, zapSpare);
+	// Nothing spare: a fresh copy of the most-held figurine is bought, or no zap.
+	if (zapItem == $item[none]) zapItem = mostOfItemAvailable(zapCandidates);
+	if (!smmMuseumMaySpend(zapItem, 1)) {
+		print("defaultZap: every tiny plastic figurine is kept for the Display Case and none could be bought; not zapping.", "orange");
+		return $item[none];
+	}
 
 	smmAcquisitionRetrieve(1,zapItem);
 	checkIfRunningOut(zapItem, 50);
@@ -3592,6 +3646,11 @@ void burnCandyCaneSwordCane() {
 
 
 
+// True when an action left more copies in inventory than it started with.
+boolean smmItemArrived(int inventoryBefore, int inventoryAfter) {
+	return inventoryAfter > inventoryBefore;
+}
+
 // all the setup for items
 void setupItems() {
 	print("setupItems", "green");
@@ -3605,8 +3664,11 @@ void setupItems() {
 	// time-spinner
 	if (!to_boolean(get_property("_timeSpinnerReplicatorUsed"))) {
 		equip($slot[weapon], $item[none]); // ensure we aren't wearing anything that would mess with FarFuture
+		// Session item totals are net changes: a tea eaten or put in the Display
+		// Case earlier makes them zero or negative after a good replication (#442).
+		int teaBefore = item_amount($item[Tea, Earl Grey, Hot]);
 		cli_execute("FarFuture food");
-		assert(my_session_items($item[Tea, Earl Grey, Hot]) > 0, "didn't get far future item!");
+		assert(smmItemArrived(teaBefore, item_amount($item[Tea, Earl Grey, Hot])), "didn't get far future item!");
 	}
 
 	if (!have_item($item[pantogram pants])) {
@@ -4237,8 +4299,15 @@ void grindSeals(item sealFigurine) {
 	int candlesToBuy = FigurineToCandlesMap[sealFigurine] * infernalSealFights();
 	fullAcquire($item[seal-blubber candle], candlesToBuy);
 
-	while (infernalSealFights() > 0 && sealFigurine != $item[none]) {
+	int sealFightsLeft = infernalSealFights();
+	while (sealFightsLeft > 0 && sealFigurine != $item[none]) {
 		grindSeal(sealFigurine);
+		int sealFightsAfter = infernalSealFights();
+		if (!smmLoopMadeProgress(sealFightsLeft, sealFightsAfter, false)) {
+			print("grindSeals: " + sealFigurine + " did not use up a seal summon (" + sealFightsAfter + " left); stopping.", "orange");
+			break;
+		}
+		sealFightsLeft = sealFightsAfter;
 	}
 }
 
@@ -4660,6 +4729,16 @@ void burnCombatLoversLocket() {
 
 
 
+// A copy of a fight item that may be spent, in inventory, for a caller that
+// starts the fight by URL and runs its own macro. museumSafeUse makes these
+// checks before use(); a raw inv_use request makes none, and fullAcquire is
+// satisfied by a held copy the Display Case still needs (#440). When every
+// held copy of a tradeable item is reserved, a fresh one is bought.
+boolean smmFightItemSpendReady(item source) {
+	if (!smmConsumptionReady(1, source, true)) return false;
+	return fullAcquire(source) >= 1 && item_amount(source) > 0;
+}
+
 // burn free turns granted from items/skills
 // can be used overdrunk if we're able to get into a combat while overdrunk (such as with drum machines)
 void burnInstaKill() {
@@ -4678,7 +4757,10 @@ void burnInstaKill() {
 		assert(equipped_amount(instaKillSkill.theItem) > 0, "burnInstaKill: couldn't equip " + instaKillSkill.theItem + " for " + instaKillSkill.theSkill + ", not using a drum machine");
 	}
 
-	fullAcquire($item[drum machine]);
+	if (!smmFightItemSpendReady($item[drum machine])) {
+		print("burnInstaKill: no drum machine outside the Display Case reserve; not starting a fight.", "orange");
+		return;
+	}
 	preAdventureChecks();
 	logEquipment(true);
 	smmDPrepareMonster($monster[giant sandworm]);
@@ -4733,7 +4815,10 @@ void burnInstaKills() {
 		int killsBefore = instaKillsAvailable();
 		skill skillBefore = instaKillSkill.theSkill;
 		int usesBefore = instaKillSkill.usesAvailable;
-		fullAcquire($item[drum machine]);
+		if (!smmFightItemSpendReady($item[drum machine])) {
+			print("burnInstaKills: no drum machine outside the Display Case reserve; stopping with " + killsBefore + " free kills unspent.", "orange");
+			break;
+		}
 		preAdventureChecks();
 		logEquipment(true);
 		smmDPrepareMonster($monster[giant sandworm]);
@@ -4760,9 +4845,18 @@ void burnInstaKills() {
 void burnFreeCombats() {
 	print("burnFreeCombats", "green");
 
-	while (freeCombatsAvailable() > 0) {
+	// chooseFreeCombat always returns the first carrier, so a carrier that starts
+	// no fight and names no reason would be chosen again for ever (#441)
+	int combatsLeft = freeCombatsAvailable();
+	while (combatsLeft > 0) {
 		AdventureRecord ar = chooseFreeCombat();
 		assert(anyAdventure(ar), "burnFreeCombats: unavailable carrier: " + smmAdventureUnavailableReason);
+		int combatsAfter = freeCombatsAvailable();
+		if (!smmLoopMadeProgress(combatsLeft, combatsAfter, false)) {
+			print("burnFreeCombats: " + toString(ar) + " did not use up a free combat (" + combatsAfter + " still listed); stopping.", "orange");
+			break;
+		}
+		combatsLeft = combatsAfter;
 	}
 
 // 	grindGlitchSeasonReward();
@@ -6758,10 +6852,32 @@ string smmScarabAdventure(monster [] targets,int maxPerTurnCost,string scriptToU
 	}
 }
 
-void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, boolean doBlur) {
+// Adventures grindScarabBeatles leaves unspent.
+int kScarabAdventureReserve = 10;
+
+// Oasis passes one getScarabBeatles call may make: the target fights wanted,
+// as many again for other encounters, and a few to set up banishes.
+int smmScarabMaxPasses(int numberToGet) {
+	return max(0, numberToGet) * 2 + 10;
+}
+
+// Whether another Oasis pass may start. passCost is the adventures it can
+// spend (2 when Ultrahydrated has to be renewed first); the pass must leave
+// the caller's reserve whole. The loop's own condition can stay true after
+// its count is met, so it does not bound the adventures spent (#441).
+boolean smmScarabPassAllowed(int adventures, int reserve, int passCost, int passesLeft) {
+	return passesLeft > 0 && adventures - max(1, passCost) >= max(0, reserve);
+}
+
+void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, boolean doBlur, int adventureReserve) {
 	int kBuffTurns = ceil(numberToGet * 1);
 	int perAdventureCost = perAdventureCost($location[The Oasis]);
-	print("getScarabBeatles, " + numberToGet + " to get, maxPerTurnCost: " + maxPerTurnCost + ", do blur: " + doBlur, "green");
+	print("getScarabBeatles, " + numberToGet + " to get, maxPerTurnCost: " + maxPerTurnCost + ", do blur: " + doBlur + ", adventure reserve: " + adventureReserve, "green");
+	int passesLeft = smmScarabMaxPasses(numberToGet);
+	if (!smmScarabPassAllowed(my_adventures(), adventureReserve, have_effect($effect[Ultrahydrated]) == 0 ? 2 : 1, passesLeft)) {
+		print("getScarabBeatles: " + my_adventures() + " adventures against a reserve of " + adventureReserve + "; not starting.", "orange");
+		return;
+	}
 
 	// get Ultrahydrated first to save a turn of our buffs
 	if (have_effect($effect[Ultrahydrated]) == 0)
@@ -6796,6 +6912,11 @@ void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, 
 
 // 	while (numberToGet > 0 && beatleValue > kTurnValue) {
 	while (numberToGet > 0 || (have_effect($effect[Ultrahydrated]) > 0 && banishesInEffect($location[The Oasis]) >= 2)) {
+		if (!smmScarabPassAllowed(my_adventures(), adventureReserve, have_effect($effect[Ultrahydrated]) == 0 ? 2 : 1, passesLeft)) {
+			print("getScarabBeatles: stopping with " + numberToGet + " still to get (" + my_adventures() + " adventures, reserve " + adventureReserve + ", passes left " + passesLeft + ").", "orange");
+			break;
+		}
+		passesLeft -= 1;
 		skill skillToUse = $skill[none];
 		PrioritySkillRecord yellowRay = chooseYellowRaySkill();
 		string scriptToUse = "";
@@ -6856,6 +6977,10 @@ void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, 
 		print("WARNING: beatle value (" + beatleValue + ") is less than turn value (" + kTurnValue + ")", "red");
 }
 
+void getScarabBeatles(int numberToGet, int maxPerTurnCost, boolean doYellowRay, boolean doBlur) {
+	getScarabBeatles(numberToGet, maxPerTurnCost, doYellowRay, doBlur, 0);
+}
+
 // attempts to grind while saving banishesToSave banishes
 void grindScarabBeatles(int maxPerTurnCost, boolean doBlur, int banishesToSave) {
 	print("grindScarabBeatles, banishesToSave: " + banishesToSave, "green");
@@ -6864,8 +6989,8 @@ void grindScarabBeatles(int maxPerTurnCost, boolean doBlur, int banishesToSave) 
 	// stops when banishes run out, when we're down to the last 10 adventures, or when a pass doesn't use any banishes
 	int banishesAvailable = max(0, banishesAvailable(maxPerTurnCost) - banishesToSave);
 	int tries = 5;
-	while (banishesAvailable > 0 && my_adventures() > 10 && tries > 0) {
-		getScarabBeatles(min(banishesAvailable * 10, my_adventures() - 10), maxPerTurnCost, false, doBlur); // false = don't yellow ray
+	while (banishesAvailable > 0 && my_adventures() > kScarabAdventureReserve && tries > 0) {
+		getScarabBeatles(min(banishesAvailable * 10, my_adventures() - kScarabAdventureReserve), maxPerTurnCost, false, doBlur, kScarabAdventureReserve); // false = don't yellow ray
 		int banishesLeft = max(0, banishesAvailable(maxPerTurnCost) - banishesToSave);
 		if (banishesLeft >= banishesAvailable) {
 			print("grindScarabBeatles: no banishes used in the last pass, stopping", "orange");

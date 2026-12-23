@@ -430,7 +430,7 @@ void main() {
 	// gem piles and the Giant Vein (#374)
 	check(smmDCLPileElement("A Pile of Hot Gems") == "hot" && smmDCLPileElement("A Pile of Sleaze Gems") == "sleaze" && smmDCLPileElement("A Gem Vein") == "", "pile element from its title");
 	check(smmDCLPileGems(880) == 101.0 && smmDCLPileGems("500,500", 707.1) == 101.0 && smmDCLPileGems("500,-500", 707.1) == 81.0 && smmDCLPileGems(2000) == 102.0 && smmDCLPileGems(-5) == 0.0, "pile gems: quadrant-calibrated rounded yield, at most 102");
-	check(smmDCLGiantVeinGems() == 700.0, "Giant Vein constant prior is 700 gems");
+	check(smmDCLGiantVeinGems() == 620.0, "Giant Vein prior is 620 gems (plan v5 2.1)");
 	SmmDCLMapRow [string] pileRows;
 	pileRows["800,0"] = new SmmDCLMapRow(6, 800, 0, 800.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
 	pileRows["100,0"] = new SmmDCLMapRow(7, 100, 0, 100.0, "cold", "abc", "The Abc", "trial", "A Pile of Cold Gems", false, false, false);

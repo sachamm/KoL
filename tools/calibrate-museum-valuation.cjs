@@ -19,6 +19,7 @@
  * Usage:
  *   node tools/calibrate-museum-valuation.cjs \
  *     [--sales <shop-log-or-income-opening-or-json>] \
+ *     [--no-sales-in-window] \
  *     [--days <explicit-observed-days>] \
  *     [--from <YYYY-MM-DD> --to <YYYY-MM-DD>] \
  *     [--market <market-snapshot.json-or-tsv>] \
@@ -266,7 +267,10 @@ function aggregateSalesRecords(records, windowFilter = null) {
  * - Raw shop log: each line is one receipt.
  *
  * Optional `options`: `{ from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }` filters dated
- * receipts inclusively to that window.
+ * receipts inclusively to that window. `{ noSales: true }` (the CLI's
+ * `--no-sales-in-window`) states that an empty text means nothing sold; without
+ * it an empty text is unreliable, because a zero-byte or failed export looks the
+ * same. A sealed smm-income-opening file or a JSON `[]` with no sales needs no flag.
  */
 function parseSalesText(text, options = {}) {
   let windowFilter = null;
@@ -284,10 +288,13 @@ function parseSalesText(text, options = {}) {
 
   const trimmed = String(text || '').trim();
   if (!trimmed) {
+    const declaredEmpty = options.noSales === true;
     return {
       format: 'empty',
-      reliable: true,
-      reliabilityReason: null,
+      reliable: declaredEmpty,
+      reliabilityReason: declaredEmpty
+        ? null
+        : 'sales file is empty, which a failed or truncated export also produces; pass --no-sales-in-window if nothing sold in the window',
       parsedRows: 0,
       unparsedRows: 0,
       windowFilter,
@@ -1029,6 +1036,11 @@ function formatReport(report) {
   lines.push('=== Museum Valuation & Liquidation Calibration (Offline, Read-Only) ===');
   lines.push('');
 
+  if (report.sales && report.sales.reliable === false && !report.liquidation) {
+    lines.push(`Sales evidence: UNRELIABLE (${report.sales.reliabilityReason})`);
+    lines.push('');
+  }
+
   if (report.liquidation) {
     const liq = report.liquidation;
     lines.push('1. Realised-Sales Liquidation Calibration');
@@ -1114,6 +1126,10 @@ function parseNumericOption(raw, flagName, rules = {}) {
   return num;
 }
 
+// Exit codes: 0 every requested section calibrated; 1 usage or a bad argument;
+// 2 the report printed but a requested section is INCOMPLETE.
+const CLI_EXIT_INCOMPLETE = 2;
+
 const CLI_VALUE_FLAGS = new Set([
   'sales',
   'days',
@@ -1134,6 +1150,8 @@ function parseCliArgs(argv) {
     const token = argv[i];
     if (token === '--json') {
       args.json = true;
+    } else if (token === '--no-sales-in-window') {
+      args.noSales = true;
     } else if (token === '--help' || token === '-h') {
       args.help = true;
     } else if (token.startsWith('--')) {
@@ -1159,7 +1177,7 @@ function runCli(argv) {
     return {
       exitCode: args.help ? 0 : 1,
       output:
-        'Usage: node tools/calibrate-museum-valuation.cjs [--sales <file>] [--days <n>] [--from <YYYY-MM-DD> --to <YYYY-MM-DD>] [--market <file>] [--gaps <file>] [--budget <meat>] [--horizon <days>] [--share <0..0.25>] [--max-rank-age <days>] [--min-sales <n>] [--json]',
+        'Usage: node tools/calibrate-museum-valuation.cjs [--sales <file>] [--no-sales-in-window] [--days <n>] [--from <YYYY-MM-DD> --to <YYYY-MM-DD>] [--market <file>] [--gaps <file>] [--budget <meat>] [--horizon <days>] [--share <0..0.25>] [--max-rank-age <days>] [--min-sales <n>] [--json]',
     };
   }
 
@@ -1195,7 +1213,10 @@ function runCli(argv) {
   };
 
   if (args.sales) {
-    report.sales = parseSalesText(fs.readFileSync(args.sales, 'utf8'), windowFilter || {});
+    report.sales = parseSalesText(fs.readFileSync(args.sales, 'utf8'), { ...(windowFilter || {}), noSales: args.noSales === true });
+  }
+  if (args.noSales && (!report.sales || report.sales.format !== 'empty')) {
+    throw new Error('Option --no-sales-in-window applies only to an empty --sales file');
   }
 
   if (args.market) {
@@ -1218,8 +1239,15 @@ function runCli(argv) {
     });
   }
 
+  // A report that could not calibrate what was asked of it must not look like
+  // a success to a caller that checks only the exit status.
+  const incomplete =
+    (report.liquidation !== null && !report.liquidation.valid) ||
+    (report.placePrice !== null && !report.placePrice.known) ||
+    (report.sales !== null && report.sales.reliable === false);
+
   return {
-    exitCode: 0,
+    exitCode: incomplete ? CLI_EXIT_INCOMPLETE : 0,
     output: args.json ? JSON.stringify(report, null, 2) : formatReport(report),
   };
 }

@@ -142,8 +142,10 @@ ungrounded overrides:
   `--budget`, `impliedHalfPointMilestoneValue` reports `c* / 2` for a 0.5-point milestone.
 
 ```text
-node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> (--days <n> | --from <YYYY-MM-DD> --to <YYYY-MM-DD>) --market <market.tsv> --gaps <gaps.tsv> [--budget <meat>] [--json]
+node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> [--no-sales-in-window] (--days <n> | --from <YYYY-MM-DD> --to <YYYY-MM-DD>) --market <market.tsv> --gaps <gaps.tsv> [--budget <meat>] [--json]
 ```
+
+An empty `--sales` file is unreliable evidence, because a failed or truncated export is empty too; pass `--no-sales-in-window` when nothing sold in the window. The command exits 2, after printing the report, when a requested section is INCOMPLETE.
 
 **Remaining live and policy gates (#169):** calibrating Tquilla's actual
 `smm.dailyGrind.marketShare`, `smm.dailyGrind.liquidationDays`, and any explicit
