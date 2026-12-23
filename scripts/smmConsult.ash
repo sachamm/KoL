@@ -534,6 +534,113 @@ item [int] smmConsultDebuffItems(item [int] candidates) {
  return smmConsultDebuffItems(candidates, physical, spare);
 }
 
+// The executor (KoLUtils executeScript) passes every macro through
+// smmMuseumGuardMacro and aborts with the fight open when it refuses. Asking
+// that same function here, and never a second copy of its rules, keeps the two
+// from disagreeing about an item (#445).
+boolean smmConsultMuseumAllows(string macro) {
+ return !smmMuseumGuardMacro(macro).starts_with("abort Museum:");
+}
+
+// How many of "wanted" uses of one item the guard accepts in a single macro,
+// with or without a loop elsewhere in it.
+int smmConsultMuseumAllowedUses(item it, int wanted, boolean repeats) {
+ if (wanted < 1) return 0;
+ for quantity from wanted downto 1 {
+  string probe = repeats ? "goto probe;" : "";
+  for i from 1 to quantity probe += "use " + it.to_int() + ";";
+  if (smmConsultMuseumAllows(probe)) return quantity;
+ }
+ return 0;
+}
+
+// The items one macro command throws, in order: none for a command that is not
+// an item use, or that this parser and the guard's do not read the same way.
+item [int] smmConsultCommandItems(string command) {
+ item [int] items;
+ matcher useItem = create_matcher("(?i)^\\s*(?:use|item)\\b(.*?)\\s*$", command);
+ if (!useItem.find()) return items;
+ string body = replace_all(create_matcher("^\\s+|\\s+$", useItem.group(1)), "");
+ boolean pair = create_matcher("^[0-9]+\\s*,\\s*[0-9]+$", body).find();
+ item direct;
+ if (!pair && body != "") direct = to_item(body);
+ if (direct != $item[none]) items[0] = direct;
+ else foreach i, part in body.split_string(",")
+  items[count(items)] = to_item(replace_all(create_matcher("^\\s+|\\s+$", part), ""));
+ SmmMuseumMacroUse guard = smmMuseumMacroUses(command);
+ int [item] mine;
+ foreach i, it in items mine[it] += 1;
+ boolean same = guard.valid && count(mine) == count(guard.uses);
+ foreach it, quantity in mine if (it == $item[none] || guard.uses[it] != quantity) same = false;
+ if (!same) clear(items);
+ return items;
+}
+
+// Drops item uses from the consult's own macro text until no item is used more
+// often than "allowed" says. The earliest uses are kept. A funkslinging pair
+// that loses one item throws the other alone; a command that loses every item
+// is removed. Everything else is returned untouched.
+string smmConsultTrimItemUses(string own, int [item] allowed) {
+ int [item] kept;
+ boolean changed;
+ string trimmed;
+ foreach i, command in own.split_string(";") {
+  item [int] items = smmConsultCommandItems(command);
+  item [int] keep;
+  foreach j, it in items if (kept[it] < allowed[it]) { kept[it] += 1; keep[count(keep)] = it; }
+  if (count(keep) == count(items)) { trimmed += command + ";"; continue; }
+  changed = true;
+  if (count(keep) == 1) trimmed += "use " + keep[0].to_int() + ";";
+ }
+ return changed ? trimmed : own;
+}
+
+// The consult's own macro text with every item use the guard would refuse
+// taken out. "context" runs in the same macro but is the caller's and is left
+// alone: a custom script the guard refuses still stops the fight, as before.
+// Not for a loop whose only action is an item (see smmConsultItemActionAllowed).
+string smmConsultMuseumSafe(string own, string context) {
+ if (smmConsultMuseumAllows(own + context)) return own;
+ SmmMuseumMacroUse all = smmMuseumMacroUses(own + context);
+ if (!all.valid) return own;
+ SmmMuseumMacroUse theirs = smmMuseumMacroUses(context);
+ int [item] allowed;
+ foreach it, quantity in all.uses
+  allowed[it] = max(0, smmConsultMuseumAllowedUses(it, quantity, all.repeats) - theirs.uses[it]);
+ string trimmed = smmConsultTrimItemUses(own, allowed);
+ // Should the item-by-item reading above ever differ from the guard's, give up every item of ours.
+ if (!smmConsultMuseumAllows(trimmed + context) && smmConsultMuseumAllows(context)) {
+  int [item] nothing;
+  trimmed = smmConsultTrimItemUses(own, nothing);
+ }
+ if (trimmed != own) print("Museum guard: left out the optional item uses it would refuse. Was: '" + own + "'", "orange");
+ return trimmed;
+}
+
+// An item thrown as the repeated kill action: in hand, and accepted by the
+// guard inside a loop.
+boolean smmConsultItemActionAllowed(ActionRecord action) {
+ if (action.itemToUse == $item[none]) return false;
+ int second = action.item2ToUse == $item[none] ? 0 : 1;
+ if (action.item2ToUse == action.itemToUse) { if (item_amount(action.itemToUse) < 2) return false; }
+ else if (item_amount(action.itemToUse) < 1 || (second > 0 && item_amount(action.item2ToUse) < 1)) return false;
+ return smmConsultMuseumAllows("goto probe;" + macroForAction(action));
+}
+
+// A bounded run of double throws with the abort lines before each one. It has
+// no loop, so the guard counts its uses instead of demanding that no copy at
+// all is held back.
+int smmConsultThrowTimes(int most, int physical, int allowedUses) {
+ return max(0, min(most, min(physical / 2, allowedUses / 2)));
+}
+
+string smmConsultThrowMacro(string aborts, item it, int times) {
+ string macro;
+ if (times < 1) return macro; // ASH counts "from 1 to 0" down: two passes, not none
+ for i from 1 to times macro += aborts + "use " + it + ", " + it + ";";
+ return macro;
+}
+
 // Zombo's empty eye weakens a monster only on its first use in 50 adventures.
 // On that use KoLmafia starts a 50-turn "Zombo's Empty Eye" counter
 // (FightRequest -> TurnCounter.startCounting), which it saves across
@@ -911,6 +1018,22 @@ boolean smmConsultSpellBudget(skill sk,int rounds) {
  return smmConsultSpellBudget(sk,rounds,available,smmRPOwner(),smmRPLiveResources(),smmRPReservations());
 }
 
+// The cheapest of the modeled damage spells that can finish the fight within
+// the rounds, HP, unreserved MP and daily resources left: an empty action when
+// none can. "excluded" is a spell that has already failed to finish it.
+ActionRecord smmConsultCheapestSpell(monster foe, int monsterHP, skill excluded) {
+	ActionRecord alternative; int cheapest=2000000000;
+	if (foe!=$monster[Normal hobo]) foreach sk in $skills[Saucestorm,Saucegeyser,Weapon of the Pastalord] {
+		if (!have_skill(sk) || sk==excluded) continue;
+		ActionRecord option; option.skillToUse=sk;
+		int needed=expectedRoundsToKill(foe,monsterHP,option);
+		if (!smmConsultSpellBudget(sk,needed) || !willKillBeforeTimeout(foe,monsterHP,option) || !willKillBeforeDying(foe,monsterHP,option)) continue;
+		int total=needed*mp_cost(sk);
+		if (total<cheapest) { cheapest=total; alternative=option; }
+	}
+	return alternative;
+}
+
 ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 	ActionRecord theAction;
 	// Weapon attacks are unreliable while overdrunk. Pick an affordable spell
@@ -998,6 +1121,13 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 		theAction.attack = true;
 	}
 
+	// A seal tooth or Arr, M80 thrown every round is optional. Refused by the
+	// executor's Museum guard, it would stop the fight on its first round (#445).
+	if (theAction.itemToUse != $item[none] && !smmConsultItemActionAllowed(theAction)) {
+		print("defaultAttack: " + theAction.itemToUse + " is not in hand or is held for the Museum; attacking instead", "orange");
+		theAction = new ActionRecord(true);
+	}
+
 	if (theAction.skillToUse!=$skill[none]) {
 		if (theAction.skillToUse!=$skill[Free-for-all] && foe!=$monster[Normal hobo]
 			&& have_skill($skill[Summon Cauldron of Bats]) && numeric_modifier("Spell Damage")>=0 && numeric_modifier("Spell Damage Percent")>=0) {
@@ -1013,15 +1143,7 @@ ActionRecord defaultAttack(monster foe, int monsterHP) { // #defaultAction
 			// Keep enough resources for every predicted cast, then compare safe
 			// alternatives. The per-cast macro gate still protects the boundary
 			// if actual damage differs from the forecast.
-			ActionRecord alternative; int cheapest=2000000000;
-			if (foe!=$monster[Normal hobo]) foreach sk in $skills[Saucestorm,Saucegeyser,Weapon of the Pastalord] {
-				if (!have_skill(sk)) continue;
-				ActionRecord option; option.skillToUse=sk;
-				int needed=expectedRoundsToKill(foe,monsterHP,option);
-				if (!smmConsultSpellBudget(sk,needed) || !willKillBeforeTimeout(foe,monsterHP,option) || !willKillBeforeDying(foe,monsterHP,option)) continue;
-				int total=needed*mp_cost(sk);
-				if (total<cheapest) { cheapest=total; alternative=option; }
-			}
+			ActionRecord alternative=smmConsultCheapestSpell(foe,monsterHP,$skill[none]);
 			if (alternative.skillToUse==$skill[none]) abort("No safe repeated-cast kill fits unreserved MP and daily resources; recover or change the outfit before retrying.");
 			theAction=alternative;
 		}
@@ -1130,13 +1252,14 @@ string isMonsterFromLocationScript(location aLocation) {
 
 
 
-// return aborts script
-string setupAborts(monster foe) {
+// return aborts script. missedLine false leaves out "abort missed N": the
+// fallback spell loop runs after that line has already fired (#444).
+string setupAborts(monster foe, boolean missedLine) {
 	string rval;
 
 	AbortRecord ar = defaultAborts(foe);
 
-	if (ar.missed > 0)
+	if (missedLine && ar.missed > 0)
 		rval += "abort missed " + ar.missed + ";";
 	if (ar.pastround > 0)
 		rval += "abort pastround " + ar.pastround + ";";
@@ -1153,13 +1276,21 @@ string setupAborts(monster foe) {
 	return rval;
 }
 
+string setupAborts(monster foe) {
+	return setupAborts(foe, true);
+}
+
 
 
 // A goto resumes at its mark, so safety checks belong inside the loop, before
 // every action. Keep the repeat limit outside the checks so an exhausted loop
 // still exits without attempting another combat action.
+string smmConsultLoopMacro(monster foe, string label, int rounds, string action, boolean missedLine) {
+	return "mark " + label + ";if !times " + rounds + ";" + setupAborts(foe, missedLine) + action + ";goto " + label + ";endif;";
+}
+
 string smmConsultLoopMacro(monster foe, string label, int rounds, string action) {
-	return "mark " + label + ";if !times " + rounds + ";" + setupAborts(foe) + action + ";goto " + label + ";endif;";
+	return smmConsultLoopMacro(foe, label, rounds, action, true);
 }
 
 
@@ -1592,9 +1723,9 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 		}
 		if (tempItem != $item[none]) {
 			checkIfRunningOut(tempItem, 500);
-			int times = min(11, item_amount(tempItem) / 2);
-			if (times > 0)
-				scriptString += smmConsultLoopMacro(foe, "IaB", times, "use " + tempItem + ", " + tempItem);
+			// Optional throws: only as many as the executor's Museum guard accepts (#445).
+			int times = smmConsultThrowTimes(11, item_amount(tempItem), smmConsultMuseumAllowedUses(tempItem, min(22, item_amount(tempItem)), false));
+			scriptString += smmConsultThrowMacro(setupAborts(foe), tempItem, times);
 		}
 	}
 
@@ -1771,187 +1902,94 @@ int parseDamagePerAction(string combatResult, int hpBeforeStart) {
 
 
 
-// given an attack we already did and the damage we did with it, return the next attack to do
-ActionRecord chooseActionRecord(monster foe, int monsterHP, ActionRecord attackDone, int damageDone) {
-	if (attackDone.isEmptyAction())
-		return defaultAttack(foe, monsterHP);
+// Rounds held back from the first kill loop so a spell can still finish the
+// fight when the default action does not (#444).
+int kConsultFinishRounds = 5;
 
-	int expectedRounds = expectedRoundsToKill(foe,monsterHP,damageDone);
-	print("expecting " + expectedRounds + " rds", "blue");
-
-	// FEEL SUPERIOR
-	if (hippy_stone_broken() && monsterHP < monster_hp(foe) * 0.2 && monsterHP > 5 && get_property("_feelSuperiorUsed").to_int() < 3)
-		return new ActionRecord(false, false, $skill[Feel Superior]);
-
-	// DOING ENOUGH DAMAGE?
-	boolean notDoingEnoughDamage = false;
-	if (expectedRounds>max(0,maxRounds(foe)-current_round())) {
-		print("we're not doing enough damage!", "orange");
-		notDoingEnoughDamage = true;
-	}
-
-	// TAKING TOO MUCH DAMAGE?
-	boolean takingTooMuchDamage = false;
-	if (!smmConsultSurvives(my_hp(),expectedRounds,safeExpectedDamageTaken())) {
-		print("we're taking too much damage!", "orange");
-		takingTooMuchDamage = true;
-	}
-
-	// ESCALATE? if we're taking too much damage, or we're not doing enough damage and we're near our max rounds (within 5), escalate
-	if (takingTooMuchDamage
-		|| (notDoingEnoughDamage && attackDone.itemToUse != $item[none]) // if we're using items, we have no hope of increasing dmg down the line
-		|| ((notDoingEnoughDamage || !wantToStasis()) && (maxRounds(foe) - current_round()) < 5)) {
-		print("not enough damage (" + damageDone + "), and/or taking too much damage (" + safeExpectedDamageTaken() + ") expected rounds: " + expectedRounds + ", recommending escalation", "orange");
-
-		ActionRecord [int] escalationProfile = { // attack, pickpocket, skillToUse, itemToUse, item2Touse
-			new ActionRecord(true), // attack
-			new ActionRecord(false, false, $skill[Saucestorm]),
-			new ActionRecord(false, false, $skill[Saucegeyser]),
-			new ActionRecord(false, false, $skill[Weapon of the Pastalord]),
-		};
-
-		ActionRecord returnAction;
-		int currentEscalation = -1;
-		for i from 0 to count(escalationProfile) - 1 {
-			if (attackDone.isSameAction(escalationProfile[i]))
-				currentEscalation = i;
-		}
-		int escalateBy = 1; // coming in, we know we have to escalate once
-// 		repeat {
-			currentEscalation += escalateBy;
-			currentEscalation = min(currentEscalation, count(escalationProfile) - 1);
-			returnAction = escalationProfile[currentEscalation];
-			print("escalating to " + returnAction.toString());
-// 		} until (currentEscalation >= count(escalationProfile) - 1 || willKillBeforeDying(foe, returnAction)); // willKillBeforeDying isn't always right, instead of trying to calc dmg, test one attack and use the result as dmg done
-
-		if (!willKillBeforeDying(foe, monsterHP, returnAction))
-			print("we aren't doing enough damage with the same action: '" + macroForAction(returnAction) + "' (and/or we don't have the mp to cast that many times)", "red");
-		return returnAction;
-	}
-
-	if (!willKillBeforeDying(foe, monsterHP, attackDone))
-		print("we aren't doing enough damage with the same attack " + macroForAction(attackDone) + " (and/or we don't have the mp to cast that many times)", "red");
-	return attackDone; // return the last attack by default
+int smmConsultAttackRounds(int roundsLeft) {
+	return max(0, roundsLeft - kConsultFinishRounds);
 }
 
-
-
-int parseDamage(monster foe, int hpBeforeScript, string resultSoFar) {
-	// PARSE the HTML directly
-	int damageDone = parseDamagePerAction(resultSoFar, hpBeforeScript);
-
-	// THE RESULT PAGE'S OWN STATS, when KoL sent them (no fallback figure)
-	if (damageDone <= 0) {
-		int hpNow = smmConsultPageMonsterHP(resultSoFar);
-		if (hpNow >= 0 && hpNow < hpBeforeScript) damageDone = hpBeforeScript - hpNow;
-	}
-
-	// RESYNC
-	if (damageDone <= 0) { // that didn't work either, try resync'ing the page
-		string pageString = resyncMonsterStats();
-		damageDone = hpBeforeScript - real_monster_hp(pageString);
-	}
-
-	assert(damageDone > 0, "we should have done damage:\n" + resultSoFar);
-	print("damage done: " + damageDone, "blue");
-
-	return damageDone;
+// Why a kill loop's macro came back:
+//   ""       nothing stopped it: the fight ended, or the loop used up its repeats
+//   "missed" its "abort missed N" line fired: KoL says Macro Aborted ("missed 8")
+//   "stop"   anything else: an HP or MP line, the round cap, a macro error
+// The last test is KoLmafia's own (FightRequest.containsMacroError).
+string smmConsultLoopStop(string page) {
+	if (create_matcher("Macro Aborted\\s*\\(\\s*(?:\"|&quot;)(?:abort\\s+)?missed\\s+[0-9]+\\s*(?:\"|&quot;)\\s*\\)", page).find())
+		return "missed";
+	foreach text in $strings[Macro Abort, Macro abort, macro abort, Could not match item(s) for use, Invalid Macro, Invalid macro]
+		if (page.contains_text(text)) return "stop";
+	return "";
 }
 
+// What to do when the first kill loop stopped with the fight still open:
+//   "spell"    a modeled spell fits the rounds, HP and MP left: finish with it
+//   "continue" none does, but the action was landing: give it the rounds held back
+//   "abort"    no rounds left, or the action keeps missing and no spell fits
+string smmConsultFinishPlan(int roundsLeft, boolean spellFits, boolean missed) {
+	if (roundsLeft < 1) return "abort";
+	if (spellFits) return "spell";
+	return missed ? "abort" : "continue";
+}
 
-string attackHelper(monster foe, int hpBeforeScript, string scriptString) {
+// Runs a kill macro and returns its page. The fight must be over afterwards.
+// With softStops, a fight left open because the loop used up its repeats or hit
+// "abort missed N" is returned to the caller instead, to finish another way.
+// Every other stop (an HP or MP abort line, the round cap, a macro error) still
+// aborts with the fight open for a person to look at.
+string attackHelper(monster foe, int hpBeforeScript, string scriptString, boolean softStops) {
 	print("attackHelper current round: " + current_round(), "blue");
 	logMonsterCombatStats();
 
 	string resultPage = executeScript(scriptString);
 
 	boolean didAbortMacro = macroAborted(resultPage);
-	if ((inCombat() && !in_multi_fight()) || didAbortMacro)
+	boolean fightOpen = inCombat() && !in_multi_fight();
+	string stop = smmConsultLoopStop(resultPage);
+	if (softStops && fightOpen && stop != "stop") {
+		print("attackHelper: the fight is still open, " + (stop == "missed" ? "the action missed too often" : "the loop used up its repeats") + ", current round: " + current_round(), "orange");
+		return resultPage;
+	}
+	if (fightOpen || didAbortMacro)
 		abort("stopping automation, in combat: " + inCombat() + ", aborted: " + didAbortMacro);
 
 	return resultPage;
 }
 
-
-ActionRecord reconMonsterDefenses(monster foe, int monHPBeforeScript, ActionRecord lastAttack, int damageDone) {
-	int roundsRemaining = maxRounds(foe) - current_round();
-	ActionRecord theAttack = chooseActionRecord(foe, monHPBeforeScript, lastAttack, damageDone);
-
-	while (inCombat() && roundsRemaining > 0) {
-		print("recon script current round: " + current_round(), "blue");
-		string scriptString = setupAborts(foe) + macroForAction(theAttack);
-		string resultPage = attackHelper(foe, monHPBeforeScript, scriptString);
-		gAccumulatedResponse += resultPage;
-		if (!inCombat()) return theAttack; // won: nothing left to measure
-		damageDone = parseDamage(foe, monHPBeforeScript, resultPage);
-		monHPBeforeScript -= damageDone;
-		// parseDamage asserts damage > 0 (an abort otherwise), so this divides safely
-		int expectedRounds = ceil(monHPBeforeScript / to_float(damageDone));
-
-		if (doingEnoughDamage(foe, monHPBeforeScript, damageDone)) {
-			if (expectedRounds * mp_cost(theAttack.skillToUse) > my_mp()) {
-				// escalation will only make mp problems worse
-				print("will run out of mp before killing, aborting consult", "red");
-				return theAttack;
-			} else // everything looks good
-				break;
-		}
-
-		else { // ESCALATE
-			lastAttack = theAttack;
-			theAttack = chooseActionRecord(foe, monHPBeforeScript, lastAttack, damageDone);
-		}
-
-		roundsRemaining = maxRounds(foe) - current_round();
-	}
-
-	return theAttack;
+string attackHelper(monster foe, int hpBeforeScript, string scriptString) {
+	return attackHelper(foe, hpBeforeScript, scriptString, false);
 }
 
-boolean reconAndKill(monster foe, int monHPBeforeScript, ActionRecord lastAttack, int damageDone) {
-	// ATTACK ONCE repeatedly, escalating skills until we get something that does enough damage
-	ActionRecord theAttack = reconMonsterDefenses(foe, monHPBeforeScript, lastAttack, damageDone);
+// The first kill loop left the fight open for a reason attackHelper lets pass.
+// Finish with the cheapest modeled spell that fits the rounds, HP, MP and daily
+// resources left. Failing that, an action that was landing gets the rounds held
+// back, and one that keeps missing stops for a person as it always did (#444).
+boolean smmConsultFinish(monster foe, int monsterHP, ActionRecord firstAttack, boolean missed) {
+	int roundsLeft = maxRounds(foe) - current_round();
+	ActionRecord spell;
+	if (roundsLeft > 0) spell = smmConsultCheapestSpell(foe, monsterHP, firstAttack.skillToUse);
+	string plan = smmConsultFinishPlan(roundsLeft, spell.skillToUse != $skill[none], missed);
+	if (plan == "abort")
+		abort("stopping automation, in combat: " + inCombat() + ", rounds left: " + roundsLeft + ", '" + macroForAction(firstAttack) + "' " + (missed ? "keeps missing" : "did not finish the fight") + " and no affordable spell can");
 
-	// SPAM THE CHOSEN ACTION
-	int maxRounds = maxRounds(foe) - current_round(); // was: ceil((maxRounds(foe) - current_round()) / 2.0);
-	string scriptString = smmConsultLoopMacro(foe, "RAK", maxRounds, macroForAction(theAttack));
-	string resultPage = attackHelper(foe, monHPBeforeScript, scriptString);
+	ActionRecord finisher = plan == "spell" ? spell : firstAttack;
+	print("smmConsultFinish: " + (plan == "spell" ? "escalating to '" : "continuing '") + macroForAction(finisher) + "' for up to " + roundsLeft + " rounds, monster HP: " + monsterHP, "orange");
+
+	// A spell does not miss, and "abort missed N" may already have fired.
+	string scriptString = smmConsultLoopMacro(foe, plan == "spell" ? "ESC" : "BS", roundsLeft, macroForAction(finisher), plan != "spell");
+	string resultPage = attackHelper(foe, monsterHP, scriptString);
 	gAccumulatedResponse += resultPage;
-	boolean didAbortMacro = macroAborted(resultPage);
 
 	print("exiting main loop, current round: " + current_round(), "red");
-	return (!inCombat() || in_multi_fight()) && !didAbortMacro;
+	return true; // attackHelper aborts unless the fight is over
 }
 
 
-// Escalation strategy:
-// 1. execute everything we have up until this point
-// 2. attack once, parsing the damage we've done
-// 3. if the attack didn't do enough damage to kill in time, escalate the skill (see chooseActionRecord) and try again
-// 4. use the optimal skill to construct a script to kill the monster and execute
-boolean escalationStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
-	print("escalationStrategy, monHPBeforeScript: " + monHPBeforeScript, "green");
-	string scriptString = scriptSoFar;
-
-	// FIRST, EXECUTE THE GIVEN SCRIPT, which is presumably a debuff or otherwise non-damaging script
-	logMonsterCombatStats();
-
-	string resultSoFar = executeScript(scriptString); // empty script is fine
-	gAccumulatedResponse += resultSoFar;
-
-	boolean didAbortMacro = macroAborted(resultSoFar);
-	if (!inCombat() || didAbortMacro) {
-		print("doMainLoop: stopping automation at the first execution. in combat? " + inCombat() + ", aborted? " + didAbortMacro, "orange");
-		return !didAbortMacro;
-	}
-
-	return reconAndKill(foe, real_monster_hp(resultSoFar), new ActionRecord(), 0);
-}
-
-
-// Basic strategy: execute everything we have up until this point with the
-// default action a number times equal to the numbers of turns remaining minus 5.
-// If the monster isn't dead at that point, execute the basic strategy
+// Basic strategy: execute everything we have up until this point, then the
+// default action a number of times equal to the rounds remaining minus 5
+// (kConsultFinishRounds). If the monster isn't dead at that point, or the action
+// keeps missing, smmConsultFinish ends the fight another way.
 boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 	print("basicStrategy, monHPBeforeScript: " + monHPBeforeScript, "green");
 	string scriptString = scriptSoFar;
@@ -1968,27 +2006,26 @@ boolean basicStrategy(monster foe, int monHPBeforeScript, string scriptSoFar) {
 		return !didAbortMacro;
 	}
 
-	// figure out how many rounds we have left and bash the default action that many times (less 5 for emergencies)
+	// figure out how many rounds we have left and bash the default action that many times (less 5 to finish another way)
 	logMonsterCombatStats();
-	int maxRounds = maxRounds(foe) - current_round(); // leave 5 rounds for the basic strat
 	ActionRecord theAttack = defaultAttack(foe, monHPBeforeScript);
-	scriptString = smmConsultLoopMacro(foe, "BS", maxRounds, macroForAction(theAttack));
+	int attackRounds = smmConsultAttackRounds(maxRounds(foe) - current_round());
+	int monsterHP = real_monster_hp(resultSoFar); // the preamble's page, else the last HP seen
+	boolean missed = false;
 
-	string resultPage = attackHelper(foe, monHPBeforeScript, scriptString);
-	gAccumulatedResponse += resultPage;
-	didAbortMacro = macroAborted(resultPage);
+	if (attackRounds > 0) {
+		scriptString = smmConsultLoopMacro(foe, "BS", attackRounds, macroForAction(theAttack));
+		string resultPage = attackHelper(foe, monHPBeforeScript, scriptString, true);
+		gAccumulatedResponse += resultPage;
 
-	// combat's over: a won fight has no damage left to measure
-	if (!inCombat())
-		return !didAbortMacro;
-	int damageDone = parseDamage(foe, monHPBeforeScript, resultPage); // > 0, or it aborts
+		// combat's over, or the next fight of a chain has begun: nothing left to finish
+		if (!inCombat() || in_multi_fight())
+			return !macroAborted(resultPage);
+		missed = smmConsultLoopStop(resultPage) == "missed";
+		monsterHP = real_monster_hp(resultPage);
+	}
 
-	// we're still in combat: the result page's stats when KoL sent them, else
-	// the HP before less the damage parseDamage measured (no extra request)
-	int hpNow = smmConsultPageMonsterHP(resultPage);
-	if (hpNow < 0 || hpNow >= monHPBeforeScript) hpNow = max(1, monHPBeforeScript - damageDone);
-	_gRealMonsterHP = hpNow;
-	return reconAndKill(foe, hpNow, theAttack, damageDone);
+	return smmConsultFinish(foe, monsterHP, theAttack, missed);
 }
 
 
@@ -2069,7 +2106,9 @@ string customScriptWithDefaultKillHelperBottom(string scriptString, int initroun
 	boolean wantsThesis = smmConsultWantsThesis(foe);
 	boolean mayBullseye = smmConsultMayBullseye(foe, customScript, wantsThesis,
 		smmConsultIsFreeFight(foe), smmHStealMacro(foe) != "");
-	scriptString += smmConsultClosingMacro(customScript, wantsThesis, mayBullseye);
+	// Everything so far is ours and optional; the caller's script is not ours to edit.
+	string closing = smmConsultClosingMacro(customScript, wantsThesis, mayBullseye);
+	scriptString = smmConsultMuseumSafe(scriptString, closing) + closing;
 
 	return doMainLoop(foe, monsterHP, scriptString, false);
 }

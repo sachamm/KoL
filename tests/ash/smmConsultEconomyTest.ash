@@ -160,6 +160,43 @@ void main() {
 	check(smmConsultIsFreeFight($monster[God Lobster],$location[Noob Cave],$monster[none],3,10,10,3,5,5),"God Lobster is excluded");
 	check(smmConsultIsFreeFight($monster[%monster%],$location[Noob Cave],$monster[none],3,10,10,3,5,5),"glitch season reward fight is excluded");
 	check(smmConsultIsFreeFight($monster[piranha plant],$location[Your Mushroom Garden],$monster[none],3,10,10,3,5,5),"piranha plant is excluded");
+	// #444: a fight the first loop does not finish is finished, not abandoned
+	check(smmConsultAttackRounds(24)==19 && smmConsultAttackRounds(5)==0 && smmConsultAttackRounds(-3)==0,"the first kill loop holds five rounds back for a finisher");
+	check(smmConsultLoopStop("<p>Macro Aborted (\"missed 8\")<div>")=="missed","the 2026-12-20 Daily Dungeon stop is recognised as a miss abort");
+	check(smmConsultLoopStop("Macro Aborted (&quot;abort missed 5&quot;)")=="missed","an entity-quoted miss abort is still a miss abort");
+	check(smmConsultLoopStop("Macro Aborted (\"hppercentbelow 20\")")=="stop","an HP abort line still stops the fight for a person");
+	check(smmConsultLoopStop("Macro Aborted (\"abort pastround 25\")")=="stop","the round cap still stops the fight");
+	check(smmConsultLoopStop("Macro Aborted (\"mppercentbelow 50&&mpbelow 26\")")=="stop","an MP abort line still stops the fight");
+	check(smmConsultLoopStop("Macro Aborted:  69 instructions (nice.) executed without any actions being taken.")=="stop","a runaway macro still stops the fight");
+	check(smmConsultLoopStop("Could not match item(s) for use")=="stop","a missing item is KoLmafia's macro error too");
+	check(smmConsultLoopStop("You hit it for 12 damage.")=="","a loop that used up its repeats is no abort");
+	check(smmConsultFinishPlan(5,true,true)=="spell" && smmConsultFinishPlan(5,true,false)=="spell","an affordable spell finishes a missing or slow fight");
+	check(smmConsultFinishPlan(5,false,false)=="continue","an action that was landing keeps the rounds held back when no spell fits");
+	check(smmConsultFinishPlan(5,false,true)=="abort","an action that keeps missing with no spell still stops for a person");
+	check(smmConsultFinishPlan(0,true,false)=="abort","no rounds left means no finisher");
+	string noMiss=setupAborts(loopFoe,false);
+	check(!noMiss.contains_text("abort missed") && noMiss.contains_text("abort pastround ") && noMiss.contains_text("abort hppercentbelow "),"the spell loop drops only the miss line, which has already fired");
+	check(smmConsultLoopMacro(loopFoe,"ESC",4,"skill Saucestorm;",false)=="mark ESC;if !times 4;"+noMiss+"skill Saucestorm;;goto ESC;endif;","the finisher loop checks every remaining abort line before each cast");
+	// #445: an item the executor's Museum guard would refuse never reaches it
+	check(smmConsultThrowMacro("abort missed 2;",$item[New Age hurting crystal],0)=="","no allowed throws emit no throws");
+	check(smmConsultThrowMacro("A;",$item[New Age hurting crystal],2)=="A;use New Age hurting crystal, New Age hurting crystal;A;use New Age hurting crystal, New Age hurting crystal;","each bounded throw checks the abort lines first");
+	check(smmConsultThrowTimes(11,40,22)==11 && smmConsultThrowTimes(11,40,3)==1 && smmConsultThrowTimes(11,40,1)==0 && smmConsultThrowTimes(11,3,22)==1,"throws stay within the cap, the copies in hand and the guard's allowance");
+	check(smmConsultMuseumAllowedUses($item[seal tooth],0,false)==0,"no wanted uses asks nothing");
+	item [int] cmd=smmConsultCommandItems("use "+$item[seal tooth].to_int()+", "+$item[blue rocket].to_int());
+	check(count(cmd)==2 && cmd[0]==$item[seal tooth] && cmd[1]==$item[blue rocket],"a numeric funkslinging pair reads as both items");
+	check(count(smmConsultCommandItems("use Arr, M80"))==1,"a comma inside an item name is one item, as the guard reads it");
+	check(count(smmConsultCommandItems("skill Saucestorm"))==0,"a skill uses no item");
+	int [item] allow; allow[$item[seal tooth]]=1;
+	check(smmConsultTrimItemUses("use "+$item[seal tooth].to_int()+", "+$item[blue rocket].to_int()+";skill Saucestorm;",allow)=="use "+$item[seal tooth].to_int()+";skill Saucestorm;","a pair that loses one item throws the other alone and keeps the rest");
+	check(smmConsultTrimItemUses("use seal tooth;use seal tooth;",allow)=="use seal tooth;","only the allowed number of uses is kept, in their own words");
+	check(smmConsultTrimItemUses("skill Saucestorm;",allow)=="skill Saucestorm;","a macro with no items is returned unchanged");
+	// Logged out nothing is owned, so the guard refuses every item.
+	check(!smmConsultMuseumAllows("use seal tooth;") && smmConsultMuseumAllows("skill Saucestorm;"),"the consult asks the executor's own guard");
+	string safe=smmConsultMuseumSafe("abort pastround 25;use seal tooth;use rock band flyers, beehive;skill Sing Along;","skill Feel Nostalgic;");
+	check(safe=="abort pastround 25;skill Sing Along;","refused optional throws are left out and everything else kept");
+	check(smmConsultMuseumSafe("skill Sing Along;","use seal tooth;")=="skill Sing Along;","the caller's own script is never edited");
+	check(!smmConsultItemActionAllowed(new ActionRecord(false,false,$skill[none],$item[seal tooth])),"a repeated seal tooth that is not in hand is not chosen");
+	check(!smmConsultItemActionAllowed(new ActionRecord(false,false,$skill[none],$item[Arr, M80],$item[Arr, M80])),"a repeated Arr, M80 pair needs two copies the guard allows");
 	if (failures==0) print("PASS smmConsultEconomyTest: "+checks+" checks");
 	else print("FAILED smmConsultEconomyTest: "+failures+" of "+checks);
 }
