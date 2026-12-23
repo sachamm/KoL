@@ -1,3 +1,5 @@
 .DS_Store
 tests/.runtime/
 settings/*_prefs.*
+docs/data/game-state/
+data/smm-game-state-*.json

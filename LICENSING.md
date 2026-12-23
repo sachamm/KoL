@@ -23,12 +23,20 @@ copyrights or resolve conflicting historical grants.
 
 | File                        | Existing source credit                                                                                   | Status                                                                                                                                    |
 | --------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/smmDietOptimizer.ash` | An ASH port of tehtmi's [lethe.xyz calculator](https://www.lethe.xyz/kol/diets.php), which also credits Eleron/houeland. It replaces `scripts/diet.js` (removed 2026-11-25), which carried the same code in JavaScript. | Public adaptation and redistribution permission has not been established, and the repository's default license cannot supply it. Sacha's decision (2026-12-01): the repository stays private and the port stays, credited; ask tehtmi before ever publishing it. The rest of the diet (`smmDiet.ash`, `diet.ash`) is the repository's own. |
 | `scripts/smmHallo.ash`      | `tricktreat.ash` by guyy                                                                                 | Applicable source version and reuse terms still need confirmation.                                                                        |
 
 `scripts/endGameSummary.js` (an empty stub that loaded jQuery from a remote
 URL) was removed on 2026-12-10, so its starter-repository credit no longer
 applies.
+
+## Ported code
+
+`scripts/smmDietOptimizer.ash` is an ASH port of tehtmi's
+[lethe.xyz calculator](https://www.lethe.xyz/kol/diets.php), which also credits
+Eleron/houeland. It replaces `scripts/diet.js` (removed 2026-11-25), which
+carried the same code in JavaScript. The credit stays in the file and in
+[docs/diet.md](docs/diet.md). The rest of the diet (`smmDiet.ash`, `diet.ash`)
+is the repository's own.
 
 ## Separately installed dependencies
 
