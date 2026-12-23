@@ -2086,10 +2086,14 @@ void testCouncilFixes() {
 	check(smmDietShouldReplanShort(true, 0) && smmDietShouldReplanShort(true, kSmmDietShortReplans - 1)
 		&& !smmDietShouldReplanShort(true, kSmmDietShortReplans) && !smmDietShouldReplanShort(false, 0), "#435 a bounded number of new plans, only after a new short item");
 	if (npc_price(cookie) > 0) {
-		clear(smmDietPriceCache); boolean okBefore = smmDietPriceOf(cookie, true).ok;
+		clear(smmDietPriceCache); boolean okBefore = smmDietPriceOf(cookie, false).ok;
 		smmDietShort[cookie] = true; clear(smmDietPriceCache);
-		check(okBefore && !smmDietPriceOf(cookie, true).ok, "#435 a short item has no store price for the rest of the day (only spare copies)");
+		check(okBefore && !smmDietPriceOf(cookie, false).ok, "#435 a short item has no store price for the rest of the day (only spare copies)");
 	}
+	smmDietParseStorePrices(to_int(wine) + ":5000:3:0", true); smmDietShort[wine] = true; clear(smmDietPriceCache);
+	SmmDietPrice storeShort = smmDietPriceOf(wine, false);
+	check(!storeShort.ok || storeShort.owned, "#435 a store-made item that came up short is not planned as buyable again");
+	smmDietParseStorePrices("", false);
 	clear(smmDietShort); clear(smmDietPriceCache); clear(smmDietStage2TestProps); smmDietStage2TestMode = prevS2;
 	string execAll = dietStripLineComments(file_to_buffer("scripts/smmDiet.ash").to_string());
 	string execBody = dietExtractFunctionBody(execAll, "void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase)");
@@ -2111,6 +2115,10 @@ void testCouncilFixes() {
 	check(stuck != "" && smmDietSkippable(stuck, false) && !smmDietSkippable(stuck, true), "#436 a closet failure skips that food instead of eating reserved copies");
 	smmDietSeasoningTestMode = prevSeason; smmDietSeasoningTestStuck = false; smmDietSeasoningFenced = 0;
 	check(contains_text(execBody, "smmDietRestoreSeasoning();"), "#436 smmDietExecute restores closeted seasoning in its finally");
+	smmDietSeasoningTestMode = true; smmDietSeasoningTestInv = 3; smmDietSeasoningTestCloset = 0; smmDietSeasoningFenced = 0;
+	smmDietFenceSeasoning(true, false); smmDietRestoreSeasoning();
+	check(smmDietSeasoningTestInv == 3 && smmDietSeasoningFenced == 0, "#436 a seasoned food gets the closeted copies back before acquiring one");
+	smmDietSeasoningTestMode = prevSeason; smmDietSeasoningFenced = 0;
 
 	// #437: sausages only from spare casings, valued; crafts only from spare inputs
 	check(smmDietSausagesToMake(23, 0, 10, 4) == 4 && smmDietSausagesToMake(23, 20, 10, 10) == 3 && smmDietSausagesToMake(23, 0, 10, 0) == 0,
@@ -2144,6 +2152,7 @@ void testCouncilFixes() {
 		"#438 only capacity-changing helpers are required");
 	string consumeBody = dietExtractFunctionBody(execAll, "string smmDietConsumeUnit(SmmDietStep step, string [int] log)");
 	check(contains_text(consumeBody, "smmDietHelperOptional(n.itemName)"), "#438 an unobtainable optional helper warns and goes on");
+	check(index_of(consumeBody, "smmDietRestoreSeasoning()") > 0 && index_of(consumeBody, "smmDietRestoreSeasoning()") < index_of(consumeBody, "smmDietAcquire(n.itemName, 1)"), "#436 the seasoning helper is restored before it is acquired");
 	// #438.2: Lucky! does not stack
 	check(smmDietLuckyWanted(false, 0, false) == 1 && smmDietLuckyWanted(false, 0, true) == 0 && smmDietLuckyWanted(true, 3, false) == 3
 		&& smmDietLuckyWanted(true, 3, true) == 0 && smmDietLuckyWanted(true, -2, false) == 0, "#438 one Lucky Lindy by default, none while Lucky! is active");

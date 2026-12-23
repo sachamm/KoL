@@ -644,7 +644,7 @@ boolean smmDietStoreAcquire(item it,int n){if (available_amount(it)>=n) return t
 // 1 meat) and are capped at the number of spare copies.
 SmmDietPrice smmDietPriceOf(item it, boolean fresh) {
 	if (!fresh && (smmDietPriceCache contains it) && smmDietPriceCache[it].ok) return smmDietPriceCache[it];
-	if (smmDietStorePrice contains it) { SmmDietPrice sp = new SmmDietPrice(); sp.ok = true; sp.price = smmDietStorePrice[it]; smmDietPriceCache[it] = sp; return sp; }
+	if ((smmDietStorePrice contains it) && !(smmDietShort contains it)) { SmmDietPrice sp = new SmmDietPrice(); sp.ok = true; sp.price = smmDietStorePrice[it]; smmDietPriceCache[it] = sp; return sp; }
 	if (smmDietStoreOnly contains it) {
 		SmmDietPrice sp = new SmmDietPrice(); int spare = smmDietSpareCopies(it);
 		if (spare > 0) { sp.ok = true; sp.price = max(1, smmDietMuseumSpare contains it ? smmDietMuseumSpare[it].liquid : autosell_price(it)); sp.limit = spare; sp.owned = true; }
@@ -3888,6 +3888,9 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			}
 		} else if (n.type == "item" && n.exclude) {
 			item helperItem = to_item(n.itemName);
+			// #436: copies closeted for an earlier unseasoned food come back first,
+			// so a seasoned food uses one of them instead of buying another
+			if (helperItem == $item[Special Seasoning]) smmDietRestoreSeasoning();
 			if (!smmDietAcquire(n.itemName, 1)) {
 				// #438: a helper that only adds adventures is not worth losing the
 				// food or drink (and the organ space) it was planned with.
