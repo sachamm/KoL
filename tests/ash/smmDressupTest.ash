@@ -175,6 +175,21 @@ void main() {
 	expect("direct free vote dressup excludes mafia thumb ring", wantsToNotEquip(directFreeVote, $item[mafia thumb ring]).to_string(), "true");
 	expect("direct free vote dressup excludes Everfull Dart Holster", wantsToNotEquip(directFreeVote, $item[Everfull Dart Holster]).to_string(), "true");
 	expect("direct paid vote dressup (_voteFreeFights == 3) keeps maxString unchanged", smmFreeVoteExcludeGear("equip \"i voted!\" sticker", 3), "equip \"i voted!\" sticker");
+	// Optional steps must not stop the day (#446).
+	expect("a due vote monster with a sticker is dressed for",smmVoteMonsterDue(12,1,false,1).to_string(),"true");
+	expect("no sticker (no vote today) means no vote-monster outfit",smmVoteMonsterDue(12,1,false,0).to_string(),"false");
+	expect("a vote monster already fought this turn is not due",smmVoteMonsterDue(12,12,false,1).to_string(),"false");
+	expect("an off-cycle turn has no vote monster",smmVoteMonsterDue(13,1,false,1).to_string(),"false");
+	expect("ronin still has no vote-monster outfit",smmVoteMonsterDue(12,1,true,1).to_string(),"false");
+	expect("logged out, the unowned sticker is never demanded",voteMonsterNext().to_string(),"false");
+	expect("a house call with its item in hand redirects to its zone",smmDoctorBagRedirect($item[seal tooth],1,1,$location[Noob Cave]).to_string(),"Noob Cave");
+	expect("a house call without its item falls back",smmDoctorBagRedirect($item[seal tooth],0,1,$location[Noob Cave]).to_string(),"none");
+	expect("a house call with no recorded zone falls back",smmDoctorBagRedirect($item[seal tooth],1,1,$location[none]).to_string(),"none");
+	expect("a house call with no recorded item falls back",smmDoctorBagRedirect($item[none],0,1,$location[Noob Cave]).to_string(),"none");
+	expect("a failed optional buff command reports false",smmTryBuffCommand("equip zzzznotanitem").to_string(),"false");
+	// Logged out, "hatter 28" fails; uncaptured, that aborted buffForItemDrop and this test with it.
+	buffForItemDrop(1, $location[Noob Cave], false);
+	expect("buffForItemDrop survives failing optional buff commands","returned","returned");
 	if (failed == 0)
 		print("PASS smmDressupTest: " + checks + " checks");
 	else

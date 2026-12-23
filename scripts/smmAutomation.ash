@@ -611,8 +611,16 @@ string smmVoteRedirectMaxString(string baseMaxString, int voteFreeFights) {
 	return smmFreeVoteExcludeGear(rval, voteFreeFights);
 }
 
+// The sticker is only handed out by voting, so a day without a vote has no
+// vote monster to dress for. Demanding an unowned sticker made the maximizer
+// fail and dressup abort on every rerun until the turn count moved (#446).
+boolean smmVoteMonsterDue(int turnsPlayed, int lastVoteMonsterTurn, boolean ronin, int stickers) {
+	return turnsPlayed % 11 == 1 && lastVoteMonsterTurn != turnsPlayed && !ronin && stickers > 0;
+}
+
 boolean voteMonsterNext() {
-	return (total_turns_played() % 11 == 1 && to_int(get_property("lastVoteMonsterTurn")) != total_turns_played() && !inRonin());
+	return smmVoteMonsterDue(total_turns_played(), to_int(get_property("lastVoteMonsterTurn")), inRonin(),
+		available_amount($item[&quot;I Voted!&quot; sticker]));
 }
 
 
@@ -1613,6 +1621,13 @@ location smmRedirectFallback() {
 	return smmRedirectFallback(preferred,accessible);
 }
 
+// The Lil' Doctor bag house call as a redirect target: its zone when the item
+// is in hand, else none so the caller falls back to an ordinary zone.
+location smmDoctorBagRedirect(item questItem, int held, int needed, location questLocation) {
+	if (questItem == $item[none] || questLocation == $location[none] || needed < 1 || held < needed) return $location[none];
+	return questLocation;
+}
+
 location redirectionDelayLocation() { // #locationfordelay #redirect delay location #redirectdelaylocation
 	location rval;
 	string reason;
@@ -1735,24 +1750,33 @@ location redirectionDelayLocation() { // #locationfordelay #redirect delay locat
 			reason = "quzzlr bronze quest";
 			rval = guzLoc;
 		} else {
+			// An optional delivery: warn once a day and let the fallback below
+			// choose the zone, as the gold and platinum branch does (#446).
 			if (!get_property("_smm.GuzzlrLocationLockedWarningDone").to_boolean()) {
 				set_property("_smm.GuzzlrLocationLockedWarningDone", "true");
-				abort(guzLoc + " is not yet unlocked");
+				print(guzLoc + " is not yet unlocked, skipping the bronze Guzzlr quest", "red");
 			}
+			reason = "Guzzlr bronze quest zone locked";
 		}
 
 
 	// LIL' DOCTOR™ BAG
 	} else if (questStage("questDoctorBag") >= 0) {
 		item docQuestItem = get_property("doctorBagQuestItem").to_item();
+		location docQuestLocation = get_property("doctorBagQuestLocation").to_location();
 		int docQuestNumber = 1; // every Lil' Doctor bag house call asks for one item
-		int acquired = fullAcquire(docQuestItem, docQuestNumber);
+		if (docQuestItem != $item[none] && docQuestLocation != $location[none])
+			fullAcquire(docQuestItem, docQuestNumber);
 
-		reason = "Lil' Doctor bag quest";
-		rval = get_property("doctorBagQuestLocation").to_location();
-
-		assert(item_amount(docQuestItem) >= docQuestNumber, "couldn't get " + docQuestNumber + "X " + docQuestItem + " for a Lil' Doctor bag quest, only got " + docQuestNumber);
-		assert(rval != $location[none], "didn't get Lil' Doctor bag quest location");
+		// An optional house call: without its item or its zone, the fallback
+		// below chooses the zone instead of stopping the day (#446).
+		rval = smmDoctorBagRedirect(docQuestItem, item_amount(docQuestItem), docQuestNumber, docQuestLocation);
+		if (rval != $location[none])
+			reason = "Lil' Doctor bag quest";
+		else {
+			print("Lil' Doctor bag quest skipped: have " + item_amount(docQuestItem) + " of " + docQuestNumber + " " + docQuestItem + " for " + docQuestLocation, "red");
+			reason = "Lil' Doctor bag quest item or zone unavailable";
+		}
 
 
 	// No outstanding delay objective: choose a safe ordinary-combat carrier.
@@ -2908,14 +2932,26 @@ boolean smmTrySkillBuff(skill buff) {
 	return smmTrySkillBuff(buff, 1);
 }
 
+// Run an optional buff command. Capturing the result keeps a failed command
+// from aborting the caller; the failure is printed instead.
+boolean smmTryBuffCommand(string command) {
+	boolean done = cli_execute(command);
+	if (!done) print("optional buff command failed: '" + command + "'; continuing", "orange");
+	return done;
+}
+
 void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSynthesis) {
 	print("buffForItemDrop: " + turnsToBuffFor + ", use sweet Synthesis: " + useSweetSynthesis, "green");
 	if (turnsToBuffFor <= 0) return;
 
-	boolean unused;
-	if (vipLoungeAvailable() && !to_boolean(get_property("_clanFortuneBuffUsed"))) cli_execute("fortune buff hagnk"); // +50%
-	if (!to_boolean(get_property("_daycareSpa"))) cli_execute("daycare mysticality"); // +25%
-	if (to_int(get_property("_poolGames")) < 3) cli_execute("pool 3"); // +10%
+	// Every buff here is optional: a clan without the furniture, a missing hat
+	// or a stale daily preference must not stop the day (#446).
+	if (vipLoungeAvailable() && !to_boolean(get_property("_clanFortuneBuffUsed")))
+		smmTryBuffCommand("fortune buff hagnk"); // +50%
+	if (!to_boolean(get_property("_daycareSpa")))
+		smmTryBuffCommand("daycare mysticality"); // +25%
+	if (to_int(get_property("_poolGames")) < 3)
+		smmTryBuffCommand("pool 3"); // +10%
 	briefcase_if_needed($effect[Items Are Forever], turnsToBuffFor);
 	if (!to_boolean(get_property("_favoriteBirdVisited")))
 		smmTrySkillBuff($skill[Visit your Favorite Bird]);
@@ -2923,7 +2959,7 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if (birdCastsAvailable > 0)
 		smmTrySkillBuff($skill[Seek Out a Bird], smmBuffReachableDuration(turnsToBuffFor, have_effect($effect[Blessing of the Bird]), birdCastsAvailable, 10));
 	if (have_skill($skill[incredible self-esteem]))
-		cli_execute("cast incredible self-esteem");
+		smmTryBuffCommand("cast incredible self-esteem");
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 5)
 		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),5-get_property("_monkeyPawWishesUsed").to_int(),30));
@@ -2945,7 +2981,8 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 		print("buffForItemDrop: could not cast Aug. 7th: Lighthouse Day!; continuing", "orange");
 
 	// these ones have a cost associated
-	if (!to_boolean(get_property("_madTeaParty"))) cli_execute("hatter 28"); // +20%
+	if (!to_boolean(get_property("_madTeaParty")))
+		smmTryBuffCommand("hatter 28"); // +20%
 	if (isAsdonWorkshed())
 		safeFueledAsdonMartin($effect[Driving Observantly], turnsToBuffFor);
 
