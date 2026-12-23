@@ -542,7 +542,15 @@ ck(s0.k==1&&nr(x50*5,7000)&&rfOk&&smmDCSRefreshNeededFrom(r14,0,0,true)&&s2.k==0
 	smmDCLSolvingSplit = true;
 	SmmDCSplit potS = smmDCLPlanHorizonNow(2, potOut, 0.0, 0.0, potRk, potCapO, potLamO);
 	smmDCLSolvingSplit = false;
-	check(potS.k == 1 && count(potRk) == 1 && near(potRk[0], smmDCLPileGems("10,10", 200.0) * 1000.0) && near(potS.objective, smmDCLPileGems("10,10", 200.0) * 1000.0 + 5000.0 - 2000.0), "sink-aware turn plan includes potion-enabled piles and deducts potion cost");
+	string [int] potDuePos = {0:"10,10"}; float [string] potAdmitV; float [int] potAdmitO, potAdmitP;
+	smmDCLJointPotionAdmitNow("hot", potDuePos, false, 0, 5000.0, potAdmitV, potAdmitO, potAdmitP);
+	SmmDCLPile [int] sinkPotP = {0:pl("10,10","hot",100,false,0,10)}; float [string] sinkPotAsk = {"hot":500.0};
+	int [string, int] sinkPotC; float [string, int] sinkPotV; sinkPotC["hot", 0] = 20; sinkPotV["hot", 0] = 2000.0;
+	float [int] spVals, spOutRV; boolean [int] spSel; int [int] spRk, spDup, spOutRC; string [int] spUsedV; SmmDCLRoomCand [int] spNoRC; int [string] spNoPR;
+	smmDCLJointValuesRuntimeRoomsFrom(sinkPotP, jmV, sinkPotAsk, noNeed, noRepl, sinkPotC, sinkPotV, jmNoRV, jmNoRC, spNoRC, spNoPR, kSmmDCSPlanCautious, 0, 1, 1, 1, 10000.0, 10000.0, 10000.0, -1, spVals, spSel, spRk, spDup, spUsedV, spOutRV, spOutRC);
+	check(potS.k == 1 && count(potRk) == 1 && near(potRk[0], smmDCLPileGems("10,10", 200.0) * 1000.0) && near(potS.objective, smmDCLPileGems("10,10", 200.0) * 1000.0 + 5000.0 - 2000.0)
+		&& (potAdmitV contains "10,10") && near(potAdmitV["10,10"], smmDCLPileGems("10,10", 200.0) * 1000.0)
+		&& (spVals contains 0) && near(spVals[0], 20000.0) && smmDCSPotionPileEligibleFrom(spVals[0], 10000.0), "sink-aware turn plan and potion admission include sink-valued potion piles");
 smmDCLTPItem=$item[none];clrT();smmDCLMapLoaded=false;smmDCLPileTurnsCache=-1;smmDTestMode=false;
 if (failures==0) print("PASS smmDailyCrimboSplitTest: "+checks+" checks");
 else print("FAILED smmDailyCrimboSplitTest: "+failures+" of "+checks);

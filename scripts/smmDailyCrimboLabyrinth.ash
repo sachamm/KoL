@@ -4102,7 +4102,26 @@ if (!elSel) return;
 foreach i,p in dAll if (!(sn contains p.pos)&&(p.element!=el||(isD contains p.pos))){pA[count(pA)]=p;sn[p.pos]=true;}
 foreach j,pos in dP if ((isD contains pos)&&!(sn contains pos)){pA[count(pA)]=new SmmDCLPile(pos,el,rows[pos].distance,false,0.0,smmDCLPileGems(pos,rows[pos].distance));sn[pos]=true;}
 string [int] lV;if (smmDCLHasLiveMap()) lV=smmDCLExecutableVeins();float [int] pv;boolean [int] pg;float [int] vv;float [int] rv;int [int] rcp;float [int] byI;
-smmDCLJointRunNow(true,pA,lV,oC,-1000000000.0,smmDCLOutsideRefNow(),smmDCLSplitSwapNow(),pv,pg,vv,rv,rcp,byI);
+if (smmDSetting("crimboApprovedSinks") != "") {
+	string [int] vE = smmDCLVeinElemsFrom(lV); boolean [string] want;
+	foreach i, p in pA if (smmDCLElementGem(p.element) != "") want[p.element] = true;
+	foreach i, e in vE if (e != "") want[e] = true;
+	float [string] ask; int [string] need; float [string] repl; int [string, int] segCap; float [string, int] segVal;
+	smmDCLGemInputsNow(want, ask, need, repl, segCap, segVal, false);
+	float [int] noRV; int [int] noRC; SmmDCLRoomCand [int] rC; int [string] pR;
+	smmDCLRoomCandidatesNow(true, ask, need, repl, rC, pR);
+	int sB = max(1, smmDCLActiveStepBudget(bnd, sAt));
+	int pb = smmDCLPlanBudgetNow();
+	int budget = pb >= 0 ? min(pb, sB) : sB;
+	int tieLimit = smmDCLTieLimitNow();
+	int tieRem = tieLimit >= 0 ? max(0, tieLimit - smmDCLTiesUsedNow()) : -1;
+	float [int] vals; boolean [int] sel; int [int] rank; int [int] dup; string [int] usedVeins;
+	smmDCLJointValuesRuntimeRoomsFrom(pA, vE, ask, need, repl, segCap, segVal, noRV, noRC, rC, pR, smmDCLPlanLambdaNow(), smmDCLPlanCapNow(), budget, budget, oC, fl, fl, floor(fl), tieRem, vals, sel, rank, dup, usedVeins, rv, rcp);
+	foreach i, p in pA byI[i] = (vals contains i) ? vals[i] : -1.0;
+	foreach i, e in usedVeins if (e != "" && (vals contains (kSmmDCLVeinCode + i))) vv[i] = vals[kSmmDCLVeinCode + i];
+} else {
+	smmDCLJointRunNow(true,pA,lV,oC,-1000000000.0,smmDCLOutsideRefNow(),smmDCLSplitSwapNow(),pv,pg,vv,rv,rcp,byI);
+}
 float [int] oth;float [int] all;foreach i,p in pA {float v=(byI contains i)?byI[i]:-1.0;if (isD contains p.pos) vBP[p.pos]=v;else if (v>=fl){if (isB contains p.pos) all[count(all)]=v;else pOV[count(pOV)]=v;}}
 foreach i,v in vv if (v>=fl) oth[count(oth)]=v;foreach i,v in rv if (v>=fl){int c=min(oC,(rcp contains i)?max(0,rcp[i]):0);for (int j=0;j<c;j++) oth[count(oth)]=v;}
 foreach i,v in smmDCSSortedDesc(oth){if (i>=max(0,oC)) break;all[count(all)]=v;} foreach i,v in smmDCSSortedDesc(all) oV[count(oV)]=v;
