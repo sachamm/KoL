@@ -146,6 +146,42 @@ void main() {
  check(smmDStopRun != "" && smmDGet("_smm.daily.error.close.unfence") != "", "missing stock stops the close worker before any collection-spending task");
  check(smmDFenceTestMoves == 0, "missing stock cannot manufacture a return request");
 
+ // #427: copies gone from the closet can be written off by the operator.
+ int [item] wf; int [item] wc; wf[it] = 3; wf[$item[seal tooth]] = 2; wc[it] = 0; wc[$item[seal tooth]] = 1;
+ int [item] gone = smmDFenceWriteOffs(wf, wc);
+ check(count(gone) == 1 && gone[it] == 3, "only an item whose closet is empty is written off");
+ freshFence();
+ smmDFenceTestInventory[it] = 10;
+ smmDFence();
+ smmDFenceTestCloset[it] = 4; // six fenced copies left the closet by hand
+ smmDUnfence();
+ check(smmDParseFenced(smmDFenceCurrent.fenced)[it] == 6, "plain unfence keeps the missing copies recorded");
+ smmDFenceAcceptMissing();
+ check(smmDFenceCurrent.fenced == "" && smmDFenceCurrent.direction == 0 && smmDFenceTestInventory[it] == 4, "accept-missing clears the record after the closet is empty");
+ check(smmDParseFenced(smmDGet(kSmmDFenceWrittenOffKey))[it] == 6, "the written-off shortfall is kept");
+ forgetFenceCache();
+ smmDFenceLoad();
+ check(smmDFenceCurrent.fenced == "", "the cleared record is persistent, not only the preference cache");
+ check(!smmDFenceAutoRecover(0, false), "the next run starts without a fence abort");
+ freshFence();
+ smmDFenceTestInventory[it] = 10;
+ smmDFence();
+ smmDFenceTestCloset[it] = 3; // seven gone in one step
+ smmDFenceAcceptMissing();
+ check(smmDFenceCurrent.fenced == "" && smmDFenceTestInventory[it] == 3 && smmDParseFenced(smmDGet(kSmmDFenceWrittenOffKey))[it] == 7, "accept-missing returns what the closet holds, then writes off only the rest");
+ freshFence();
+ smmDFenceTestInventory[it] = 10;
+ smmDFence();
+ smmDFenceAcceptMissing();
+ check(smmDFenceCurrent.fenced == "" && smmDFenceTestInventory[it] == 10 && smmDGet(kSmmDFenceWrittenOffKey) == "", "with nothing missing accept-missing is a plain unfence and writes nothing off");
+ freshFence();
+ smmDFenceTestInventory[it] = 10;
+ smmDFence();
+ smmDFenceTestFill = 0; // the closet keeps its copies: the take fails
+ smmDFenceAcceptMissing();
+ smmDFenceTestFill = -1;
+ check(smmDParseFenced(smmDFenceCurrent.fenced)[it] == 10 && smmDGet(kSmmDFenceWrittenOffKey) == "", "copies still in the closet are never written off");
+
  freshFence();
  if (failures == 0) print("PASS smmDailyFenceTest: " + checks + " checks");
  else print("FAILED smmDailyFenceTest: " + failures + " of " + checks + " checks", "red");
