@@ -28,6 +28,10 @@ void main() {
  work.kind="more.photo.buff"; work.parameters="space"; work.counter="_photoBoothEffects";
  check(!smmIRMoreDispatch(work),"an unavailable effect claim refuses before any native command");
  check(smmIREnabler("more.photo.buff"),"changed effects force the route to rebuild its forecasts");
+ check(smmIRPhotoBuffConfirmed(0,50,1,2),"a fresh 50-turn grant with one charge spent confirms the claim");
+ check(smmIRPhotoBuffConfirmed(0,51,1,2),"a turn the game still held after KoLmafia counted the effect off does not fail a granted claim");
+ check(!smmIRPhotoBuffConfirmed(0,49,1,2) && !smmIRPhotoBuffConfirmed(0,0,1,2),"fewer than 50 new turns is not a confirmed grant");
+ check(!smmIRPhotoBuffConfirmed(0,50,1,1) && !smmIRPhotoBuffConfirmed(0,50,1,3),"exactly one native charge must be spent");
  if (failures==0) print("PASS smmIotmPhotoTest: "+checks+" checks");
  else print("FAILED smmIotmPhotoTest: "+failures+" of "+checks);
 }

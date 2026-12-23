@@ -844,8 +844,27 @@ string smmIRAutoExpect(SmmIRWork work) {
     return "The action's state change is verified after it runs; the route stops on a mismatch.";
 }
 
+// Beaten Up counts as a worker's defeat only when it grew during that worker:
+// a defeat adds turns, so turns left over from before the action never do.
+boolean smmIRNewDefeat(int before, int after) { return after>before; }
+
+// Workers that can start a fight name their monster or zone, or carry paid
+// turns. A spade item dig only reads the zone it was last in.
+boolean smmIRMayFight(SmmIRWork work) {
+    return work.foe!=$monster[none] || work.allowed_turns>0 || (work.zone!=$location[none] && work.kind!="spade");
+}
+
+// Beaten Up left over from before the route must not stop its free actions,
+// and must not send the character into a fight either: several fight receipts
+// require its absence. Such candidates wait for a pass after it is gone.
+boolean smmIRFightDeferred(SmmIRWork work, int beaten) { return beaten>0 && smmIRMayFight(work); }
+
 void smmIRAdd(string id, string description, SmmIRWork work, float benefits, float costs, string resource, int units) {
     if (smmIRBlocked[id]) return;
+    if (smmIRFightDeferred(work,have_effect($effect[Beaten Up]))) {
+        smmIRNote("Beaten Up was already there before this pass: actions that can fight wait until it is gone, and the others run.");
+        return;
+    }
     // Reminiscing supplies a monster, not a free combat. Apply the same
     // one-adventure budget and opportunity cost to ordinary fights, Sword
     // seeds and Maiden carriers. Record actual usage after execution, even
