@@ -350,3 +350,104 @@ test('analyzeFiles parses realistic logprint session log and warns/pairs across 
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+// #465: `--cap abc` used to print "FULL NaN-TURN CAP PROJECTION" and exit 0,
+// and an empty or wrong file read as a measured "0 completion turns".
+test('numeric options that are not usable numbers are refused, by the CLI with exit 2', () => {
+	const { spawnSync } = require('node:child_process');
+	const { validateOptions, runCli } = require('../tools/measure-completion-cost.cjs');
+	const cli = path.join(__dirname, '..', 'tools', 'measure-completion-cost.cjs');
+
+	assert.throws(() => parseCliArgs(['--cap', 'abc', 'x.txt']), /--cap must be a positive whole number/);
+	assert.throws(() => parseCliArgs(['--cap', '0', 'x.txt']), /--cap/);
+	assert.throws(() => parseCliArgs(['--cap', '12.5', 'x.txt']), /--cap/);
+	assert.throws(() => parseCliArgs(['--cap', '', 'x.txt']), /--cap/);
+	assert.throws(() => parseCliArgs(['--turn-value', 'xyz', 'x.txt']), /--turn-value/);
+	assert.throws(() => parseCliArgs(['--turn-value', '-1', 'x.txt']), /--turn-value/);
+	assert.throws(() => parseCliArgs(['--spend-fraction', 'half', 'x.txt']), /--spend-fraction/);
+	assert.throws(() => parseCliArgs(['--spend-fraction', 'Infinity', 'x.txt']), /--spend-fraction/);
+	assert.throws(() => parseCliArgs(['x.txt', '--cap']), /--cap requires a value/);
+	assert.throws(() => parseCliArgs(['--turn-valeu', '4500', 'x.txt']), /Unknown option: --turn-valeu/);
+	assert.throws(() => analyzeFiles([], { cap: NaN }), /--cap/);
+	assert.throws(() => analyzeText('x.txt', '', { turnValue: NaN }), /--turn-value/);
+	assert.throws(() => validateOptions({ cap: '100' }), /--cap/);
+
+	const ok = parseCliArgs(['--cap', '50', '--turn-value', '0', '--spend-fraction', '0.25', 'x.txt']);
+	assert.deepEqual(ok.options, { json: false, cap: 50, turnValue: 0, spendFraction: 0.25 });
+	assert.deepEqual(ok.files, ['x.txt']);
+
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kol-completion-cost-'));
+	try {
+		const emptyPath = path.join(dir, 'empty.txt');
+		fs.writeFileSync(emptyPath, '', 'utf8');
+		const bad = spawnSync(process.execPath, [cli, '--cap', 'abc', '--turn-value', 'xyz', emptyPath], { encoding: 'utf8' });
+		assert.equal(bad.status, 2);
+		assert.equal(bad.stdout, '');
+		assert.match(bad.stderr, /--cap must be a positive whole number/);
+		assert.doesNotMatch(bad.stdout + bad.stderr, /NaN-TURN/);
+
+		assert.equal(runCli(['--cap', 'abc', emptyPath]).exitCode, 2);
+		assert.equal(runCli([]).exitCode, 1);
+		assert.equal(runCli(['--help']).exitCode, 0);
+		const missing = runCli([path.join(dir, 'no-such-log.txt')]);
+		assert.equal(missing.exitCode, 2);
+		assert.equal(missing.stdout, '');
+		assert.match(missing.stderr, /ENOENT/);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test('a file with nothing the tool reads is missing evidence, not a measured zero', () => {
+	const { spawnSync } = require('node:child_process');
+	const { runCli } = require('../tools/measure-completion-cost.cjs');
+	const cli = path.join(__dirname, '..', 'tools', 'measure-completion-cost.cjs');
+
+	// Each kind of input the tool reads is recognised, with or without completion turns.
+	assert.equal(analyzeText('empty.txt', '').recognized, false);
+	assert.equal(analyzeText('empty.txt', '').kind, 'unrecognized');
+	assert.equal(analyzeText('notes.txt', 'Tquilla logged in\nsome other text\n').recognized, false);
+	assert.equal(analyzeText('Tquilla_20261211.txt', '[500] Barf Mountain\nYou gain 4,700 Meat\n').recognized, true);
+	assert.equal(analyzeText('Tquilla_20261211.txt', '[12] The Haunted Pantry\n').recognized, true, 'a session log with no Barf turn is still a session log');
+	assert.equal(analyzeText('console.txt', 'SMM_COMPLETION_SUMMARY leprecondo=0 heartstone=0 locket=0 total=0 cap=100').recognized, true);
+	assert.equal(analyzeText('console.txt', 'smmDaily: completion.locket spent 3 turns (3 of 100 completion turns today)').recognized, true);
+	const journalRow = ['1', '20261211:0:0', '0', 'completion.locket', 'BEGIN', '100', '0', '0', '0', ''].join('\t');
+	const journal = analyzeText('smm-daily-1.txt', journalRow);
+	assert.equal(journal.kind, 'journal');
+	assert.equal(journal.recognized, true);
+
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kol-completion-cost-'));
+	try {
+		const emptyPath = path.join(dir, 'Tquilla_20261212.txt');
+		const sessionPath = path.join(dir, 'Tquilla_20261211.txt');
+		fs.writeFileSync(emptyPath, '\n', 'utf8');
+		fs.writeFileSync(sessionPath, [
+			'SMM_COMPLETION_SUMMARY leprecondo=6 heartstone=8 locket=5 total=19 cap=100 freeFights=2 turnValue=4500 forgoneMeat=85500 spendCapImpact=42750',
+			'[500] Barf Mountain',
+			'You gain 4,700 Meat',
+		].join('\n'), 'utf8');
+
+		const good = analyzeFiles([sessionPath]);
+		assert.deepEqual(good.aggregate.unrecognizedFiles, []);
+		assert.doesNotMatch(formatReport(good), /missing evidence/);
+		assert.equal(runCli([sessionPath]).exitCode, 0);
+
+		// One unreadable-as-evidence file among good ones still fails the run.
+		const mixed = analyzeFiles([sessionPath, emptyPath]);
+		assert.deepEqual(mixed.aggregate.unrecognizedFiles, ['Tquilla_20261212.txt']);
+		assert.match(mixed.aggregate.wideningGate, /^evidence missing: 1 of 2 file/);
+		assert.match(formatReport(mixed), /WARNING: Tquilla_20261212\.txt has no journal row, completion line or session-log turn/);
+
+		const res = spawnSync(process.execPath, [cli, emptyPath], { encoding: 'utf8' });
+		assert.equal(res.status, 2);
+		assert.match(res.stderr, /no journal row, completion line or session-log turn in: Tquilla_20261212\.txt/);
+		assert.match(res.stdout, /GATE: evidence missing/);
+		assert.doesNotMatch(res.stdout, /not yet observed/);
+
+		const json = spawnSync(process.execPath, [cli, '--json', sessionPath, emptyPath], { encoding: 'utf8' });
+		assert.equal(json.status, 2);
+		assert.deepEqual(JSON.parse(json.stdout).aggregate.unrecognizedFiles, ['Tquilla_20261212.txt']);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});

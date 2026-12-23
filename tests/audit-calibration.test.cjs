@@ -244,6 +244,37 @@ test('computes sensitivity sweeps, detects sign flips, and keeps bounded/unvalue
   assert.equal(report.sensitivity[3].known, false);
 });
 
+// scripts/smmAuditCalibration.ash (smmAuditCalibrate) marks a negative modeled
+// or observed value out-of-bounds; the offline tool must agree (#465).
+test('rejects negative modeled and observed values as out-of-bounds, as the ASH code does', () => {
+  const fresh = { samples: 5, measuredAt: NOW - 60, evidence: 'fixture-log' };
+  const report = cal.calibrateReport({
+    entries: [
+      { source: 'pool.negmodel', modeled: -1000, observed: 1000, ...fresh },
+      { source: 'pool.negobs', modeled: 1000, observed: -1000, ...fresh },
+      { source: 'pool.negboth', modeled: -1000, observed: -1000, ...fresh },
+      { source: 'pool.zero', modeled: 0, observed: 0, ...fresh },
+    ],
+  }, { nowSeconds: NOW, maxAgeDays: 30, minSamples: 3 });
+
+  const bySource = Object.fromEntries(report.entries.map(e => [e.source, e]));
+  for (const source of ['pool.negmodel', 'pool.negobs', 'pool.negboth']) {
+    assert.equal(bySource[source].status, 'out-of-bounds', source);
+    assert.equal(bySource[source].comparable, false, source);
+    assert.match(bySource[source].reason, /negative/, source);
+  }
+  assert.equal(bySource['pool.zero'].status, 'calibrated');
+  assert.equal(report.counts.comparable, 1);
+  assert.equal(report.counts.calibrated, 1);
+  assert.equal(report.counts.driftWarnings, 0);
+  assert.equal(report.counts.invalidOrOutOfBounds, 3);
+
+  // The sensitivity terms stay signed: a cost is a negative adventure delta.
+  const sens = cal.evaluateSensitivity({ id: 'paid.action', directMeat: 9000, adventureDelta: -1 }, [4500], [15000]);
+  assert.equal(sens.known, true);
+  assert.equal(sens.minNet, 4500);
+});
+
 test('CLI runs read-only on a fixture file and emits valid JSON and text output', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kol-audit-cal-'));
   const fixturePath = path.join(dir, 'calibration.json');
