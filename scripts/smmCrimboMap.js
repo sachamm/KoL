@@ -162,12 +162,19 @@ function applyUpdates(state, updates) {
         var tkeys = Object.keys(updates.towers);
         for (var t = 0; t < tkeys.length; t++) state.towers[tkeys[t]] = updates.towers[tkeys[t]];
     }
-    if (Array.isArray(updates.spent)) {
-        for (var s = 0; s < updates.spent.length; s++) state.spent[String(updates.spent[s])] = true;
-    }
-    // POIs this character already used (acchidden) are spent for it (#374)
+    // POIs this character already used (acchidden) are spent for it (#374);
+    // process before updates.spent so positions appearing in both arrays in
+    // the same update are not counted as others' newly spent positions.
     if (Array.isArray(updates.acchidden)) {
         for (var h = 0; h < updates.acchidden.length; h++) state.spent[String(updates.acchidden[h])] = true;
+    }
+    if (Array.isArray(updates.spent)) {
+        // #392 2.3: positions the feed newly reports spent (others' visits), for the capped mid-run refresh
+        for (var s = 0; s < updates.spent.length; s++) {
+            var spentKey = String(updates.spent[s]);
+            if (!state.spent[spentKey]) state.newSpent = (state.newSpent || 0) + 1;
+            state.spent[spentKey] = true;
+        }
     }
     if (Array.isArray(updates.towersused)) {
         for (var u = 0; u < updates.towersused.length; u++) state.towersUsed[String(updates.towersused[u])] = true;
@@ -348,6 +355,8 @@ function main(argString) {
         k.print('smmCrimboMap: could not write ' + path, 'orange');
         return;
     }
+    var newSpent = result.state && result.state.newSpent ? Number(result.state.newSpent) : 0;
+    if (result.state) delete result.state.newSpent;
     var stateOk = k.bufferToFile(JSON.stringify(result.state), statePath);
     if (!stateOk) {
         k.setProperty('_smm.crimbo.mapLastError', 'could not write ' + statePath);
@@ -364,6 +373,7 @@ function main(argString) {
     k.setProperty('_smm.crimbo.mapSeq', String(result.seq));
     k.setProperty('_smm.crimbo.mapStatus', 'ok');
     k.setProperty('_smm.crimbo.mapLastError', '');
+    k.setProperty('_smm.crimbo.mapNewSpent', String(newSpent));
     k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms (seq ' + result.seq + ', rev ' + (prevRev + 1) + ', ' + result.pages + ' page(s))', 'blue');
 }
 

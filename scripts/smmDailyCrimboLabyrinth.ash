@@ -454,6 +454,9 @@ record SmmDCLTurn {
 	string freeKillSource;
 	float expectedEV;
 	float realizedValue;
+	int need;         // #392 5.3: the resistance the page asked for (0: none named)
+	float yieldHalf;  // modelled gems / 2 (the distance model's requirement)
+	string outcome;   // collected | resistance_short | confirmed_spent | unsafe | unknown | dead
 };
 SmmDCLTurn [string] smmDCLLog;
 boolean smmDCLLogRead;
@@ -463,6 +466,21 @@ void smmDCLReadLog() {
 	smmDCLLogRead = true;
 }
 void smmDCLStop(string why, boolean problem);
+// A log key not yet used: base, else base|2, base|3, ... (two zero-turn
+// visits of one position, a shortfall and its boosted retry, both kept).
+string smmDCLFreeKeyFrom(SmmDCLTurn [string] log, string base) {
+	if (!(log contains base)) return base;
+	int n = 2;
+	while (log contains (base + "|" + n)) n += 1;
+	return base + "|" + n;
+}
+void smmDCLWriteFree(string base, SmmDCLTurn turn) {
+	smmDCLLogRead = false;
+	smmDCLReadLog(); // another run may have written since
+	smmDCLLog[smmDCLFreeKeyFrom(smmDCLLog, base)] = turn;
+	if (!map_to_file(smmDCLLog, kSmmDCLLogFile))
+		smmDCLStop("could not write data/" + kSmmDCLLogFile + " (KoLmafia refused the file)", false);
+}
 // A turn row KoLmafia will not write stops the labyrinth softly for the day
 // (plan 1.2, #391): the run goes on, the turns go to garbo.final.
 void smmDCLWrite(string key, SmmDCLTurn turn) {
@@ -977,9 +995,67 @@ boolean smmDCLSplitOn(){return smmDCLSwitch(kSmmDCSwitchTurnSplit);}
 string kSmmDCLUnknownSeenKey="smm.crimbo.unknownSeen";
 SmmDCSUnknownSeen [string] smmDCLUnknownSeenNow(){return smmDCSParseUnknownSeenFrom(smmDGet(kSmmDCLUnknownSeenKey));}
 void smmDCLSaveUnknownSeen(SmmDCSUnknownSeen [string] s){smmDCSPruneUnknownSeenFrom(s,smmGameDate(),400);smmDSet(kSmmDCLUnknownSeenKey,smmDCSFormatUnknownSeen(s));}
-void smmDCLNoteUnknownSeen(string p,string e,float y){SmmDCSUnknownSeen [string] s=smmDCLUnknownSeenNow();smmDCSNoteUnknownFrom(s,p,e,smmGameDate(),round(y));smmDCLSaveUnknownSeen(s);}
+// #392 2.3: the one place a position becomes confirmed_dead; its turns-file row is written once.
+void smmDCLDeadTransition(SmmDCSUnknownSeen [string] seen, string pos, int have) {
+	if (!(seen contains pos) || seen[pos].status == "dead" || !smmDCSConfirmedDeadFrom(seen[pos])) return;
+	string why = seen[pos].status == "neg" ? "negative potion test" : seen[pos].daysAt51 + " days unknown at 51+ resistance";
+	seen[pos].status = "dead";
+	SmmDCLTurn row;
+	row.kind = "dead"; row.pos = pos; row.element = seen[pos].element; row.elemRes = have; row.outcome = "dead"; row.items = why;
+	if (!smmDTestMode) smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pos + "|dead", row);
+	smmDLog("crimbo.labyrinth", "NOTE", "confirmed_dead " + seen[pos].element + " pile at " + pos + " (" + why + "): excluded on later days while its map row is unchanged");
+}
+void smmDCLNoteUnknownSeen(string pos, string elem, float yield, int have, string rowSig) {
+	SmmDCSUnknownSeen [string] seen = smmDCLUnknownSeenNow();
+	smmDCSNoteUnknownFrom(seen, pos, elem, smmGameDate(), round(yield), have, rowSig);
+	smmDCLDeadTransition(seen, pos, have);
+	smmDCLSaveUnknownSeen(seen);
+}
+void smmDCLNoteUnknownSeen(string p,string e,float y){smmDCLNoteUnknownSeen(p,e,y,0,"");}
 void smmDCLNoteShortSeen(string p,string e,float y,int nd,int hv,int cp){SmmDCSUnknownSeen [string] s=smmDCLUnknownSeenNow();smmDCSNoteShortFrom(s,p,e,smmGameDate(),round(y),nd,hv,cp);smmDCLSaveUnknownSeen(s);}
 void smmDCLForgetUnknownSeen(string p){SmmDCSUnknownSeen [string] s=smmDCLUnknownSeenNow();if (s contains p){remove s[p];smmDCLSaveUnknownSeen(s);}}
+// #392 2.3 (crimboResistBoost): this run's pile visits and unknowns, never retried in the same run.
+boolean [string] smmDCLRunVisited;
+boolean [string] smmDCLRunUnknown;
+int smmDCLRunPileVisits;
+int smmDCLRunVisitsAtRefresh;
+void smmDCLRunReset() { clear(smmDCLRunVisited); clear(smmDCLRunUnknown); smmDCLRunPileVisits = 0; smmDCLRunVisitsAtRefresh = 0; }
+// #392 2.1: daily resistance ceiling per element ("epoch|elem:have,...").
+string kSmmDCLResCeilingKey = "_smm.daily.crimboResCeiling";
+int [string] smmDCLResCeilings() {
+	int [string] out;
+	string raw = smmDGet(kSmmDCLResCeilingKey); string prefix = smmDEpoch() + "|";
+	if (!raw.starts_with(prefix)) return out;
+	foreach i, entry in split_string(raw.substring(length(prefix)), ",") {
+		string [int] f = split_string(entry, ":");
+		if (count(f) == 2 && f[0] != "" && is_integer(f[1]) && length(f[1]) < 6) out[f[0]] = max(0, f[1].to_int());
+	}
+	return out;
+}
+void smmDCLSetResCeiling(string elem, int have) {
+	int [string] m = smmDCLResCeilings(); m[elem] = have;
+	buffer out; foreach e, h in m { if (length(out) > 0) out.append(","); out.append(e + ":" + h); }
+	smmDSet(kSmmDCLResCeilingKey, smmDEpoch() + "|" + out.to_string());
+}
+string smmDCLRedactPage(string page, string sessionHash) {
+	string out = page;
+	if (length(sessionHash) >= 8) out = replace_string(out, sessionHash, "REDACTED").to_string();
+	return replace_all(create_matcher("(?i)(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", out), "REDACTED");
+}
+string smmDCLRedactPage(string page) { return smmDCLRedactPage(page, smmDTestMode ? "" : my_hash()); }
+string kSmmDCLPageCapturesKey = "_smm.daily.crimboPageCaptures";
+void smmDCLCapturePage(string pos, string outcome, string page) {
+	string raw = smmDGet(kSmmDCLPageCapturesKey); string prefix = smmDEpoch() + "|";
+	int n = raw.starts_with(prefix) && is_integer(raw.substring(length(prefix))) ? raw.substring(length(prefix)).to_int() : 0;
+	if (!smmDCSCaptureDueFrom(outcome, n, 20)) return;
+	n += 1; smmDSet(kSmmDCLPageCapturesKey, prefix + n);
+	if (smmDTestMode) return;
+	buffer b;
+	b.append("smmdaily " + smmDEpoch() + " pile " + pos + " outcome=" + outcome + " (password hashes redacted)\n");
+	b.append(smmDCLRedactPage(page));
+	string file = "smm-crimbo26-page-" + smmGameDate() + "-" + (smmDTestMode ? "0" : my_id()) + "-" + n + ".txt";
+	if (!buffer_to_file(b, file)) smmDLog("crimbo.labyrinth", "NOTE", "could not keep the page of " + pos + " in " + file);
+}
 string kSmmDCLSplitKey="_smm.daily.crimboSplit";
 string kSmmDCLSplitSwapKey="_smm.daily.crimboSplitSwap";
 string kSmmDCLSplitWorkerBaseKey="_smm.daily.crimboSplitWorkerBase";
@@ -1056,6 +1132,27 @@ foreach i,pos in lV if ((vl contains i)&&vl[i]>0.0) vs[count(vs)]=new SmmDCLPile
 sort vs by -value.value;foreach i,v in vs{if (i>=vC) break;o[count(o)]=v;} sort o by -value.value;return o;
 }
 
+SmmDCLPile [int] smmDCLPrFilterFrom(SmmDCLPile [int] piles, boolean [string] skip, int [string] ceilings) {
+	SmmDCLPile [int] out;
+	foreach i, p in piles {
+		if (skip contains p.pos) continue;
+		if (!p.giant && (ceilings contains p.element) && smmDCSCeilingSkipFrom(p.gems, ceilings[p.element])) continue;
+		out[count(out)] = p;
+	}
+	return out;
+}
+boolean [string] smmDCLPrSkipNow(SmmDCLMapRow [string] rows) {
+	boolean [string] skip;
+	foreach pos in smmDCLRunVisited skip[pos] = true;
+	foreach pos in smmDCLRunUnknown skip[pos] = true;
+	string today = smmGameDate();
+	foreach pos, e in smmDCLUnknownSeenNow() {
+		string sigNow = (rows contains pos) ? smmDCSRowSigFrom(rows[pos].poiKey, rows[pos].poiTitle, rows[pos].element) : "";
+		if (smmDCSDeadExcludedFrom(e, sigNow, today)) skip[pos] = true;
+	}
+	return skip;
+}
+
 SmmDCLPile [int] smmDCLExecutablePiles() {
 	SmmDCLPile [int] none;
 	if (!smmDCLHasLiveMap()) return none;
@@ -1075,6 +1172,7 @@ SmmDCLPile [int] smmDCLExecutablePiles() {
 	float [string] gemValues;
 	foreach elem in $strings[physical, hot, cold, stench, spooky, sleaze] gemValues[elem] = atShadow ? smmDCLGemAskNow(elem, false) : smmDCLGemValue(elem);
 	SmmDCLPile [int] piles = smmDCLPilesFrom(smmDCLMapRows(), giantTried, gemValues, invalid, deferred, unknowns, curRev);
+	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) piles = smmDCLPrFilterFrom(piles, smmDCLPrSkipNow(smmDCLMapRows()), smmDCLResCeilings());
 	return atShadow ? smmDCLPilesAtShadowPriceNow(piles, gemValues, false) : piles;
 }
 
@@ -1356,6 +1454,33 @@ int smmDCLFirstReachableHotPileTurns(SmmDCLPile [int] p, int sr, float sf, int r
 }
 boolean smmDCLHasReachableRubies(SmmDCLPile [int] p, int sr, float sf, int rc) { return smmDCLFirstReachableHotPileTurns(p, sr, sf, rc, true) >= 0; }
 
+float smmDCLStaleRateFrom(SmmDCLTurn [string] log, string today) {
+	boolean [string] dates;
+	foreach key, t in log if (length(key) >= 8 && key.substring(0, 8) <= today) dates[key.substring(0, 8)] = true;
+	string [int] recent;
+	foreach d in dates recent[count(recent)] = d;
+	sort recent by -to_int(value);
+	boolean [string] keep;
+	foreach i, d in recent if (i < 2) keep[d] = true;
+	int visits = 0; int stale = 0;
+	foreach key, t in log {
+		if (length(key) < 8 || !(keep contains key.substring(0, 8))) continue;
+		if (t.kind != "pile" && t.kind != "vein" && t.kind != "skip") continue;
+		if (t.kind == "skip" && (t.outcome == "resistance_short" || t.outcome == "unsafe")) continue;
+		visits += 1;
+		if (t.kind == "skip") stale += 1;
+	}
+	return smmDCSStaleRateFrom(stale, visits, 20, 0.25);
+}
+float smmDCLStaleRateCache = -1.0;
+float smmDCLStaleRateNow() {
+	if (!smmDCLSplitOn()) return 0.25;
+	if (smmDCLStaleRateCache >= 0.0) return smmDCLStaleRateCache;
+	smmDCLReadLog();
+	smmDCLStaleRateCache = smmDCLStaleRateFrom(smmDCLLog, smmGameDate());
+	return smmDCLStaleRateCache;
+}
+
 SmmDCLPile [int] smmDCLCachedPilesForDay(boolean giantUsed) {
 	SmmDCLPile [int] none; if (!smmDCLHasLiveMap()) return none;
 	boolean atShadow = smmDCLSplitOn();
@@ -1366,6 +1491,7 @@ SmmDCLPile [int] smmDCLCachedPilesForDay(boolean giantUsed) {
 	}
 	if (count(gemValues) == 0) return none;
 	SmmDCLPile [int] piles = smmDCLPilesFrom(smmDCLMapRows(), giantUsed, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow());
+	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) piles = smmDCLPrFilterFrom(piles, smmDCLPrSkipNow(smmDCLMapRows()), smmDCLResCeilings());
 	return atShadow ? smmDCLPilesAtShadowPriceNow(piles, gemValues, true) : piles;
 }
 SmmDCLPile [int] smmDCLCachedPilesNow() { return smmDCLCachedPilesForDay(smmDGet(kSmmDCLGiantKey) == "true"); }
@@ -1384,7 +1510,7 @@ string smmDCLCurveForCap(int maxTurns) {
 	SmmDCLPile [int] piles = smmDCLCachedPilesNow();
 	if (smmDCLSplitOn()) piles = smmDCLCurveWithVeinsNow(piles, smmDCLOtherBudget(maxTurns, smmDCTurns(), smmDCLSpent(), smmDCLPileSpent()));
 	if (count(piles) == 0) return "";
-	return smmDCLBuildCurveStringFrom(piles, smmDCLDietFloorNow(), 0.25, maxTurns);
+	return smmDCLBuildCurveStringFrom(piles, smmDCLDietFloorNow(), smmDCLStaleRateNow(), maxTurns);
 }
 int smmDCLDietCurveCapFrom(boolean labPending, int runCapRem, int dailyCapRem) { return labPending ? runCapRem : dailyCapRem; }
 string smmDCLCurveNow() { return smmDCLCurveForCap(smmDCLRemainingRunCap()); }
@@ -1392,7 +1518,7 @@ string smmDCLSpendDownCurveNow() { return smmDCLCurveForCap(max(0, smmDCLCapNow(
 string smmDCLTomorrowCurveFrom(SmmDCLPile [int] piles, float stopFloor, int crimboTurns) {
 	if (count(piles) == 0) return "";
 	int tomorrowCap = smmDCLCap(crimboTurns, 0, smmDCLWorthPiles(piles, stopFloor));
-	return tomorrowCap <= 0 ? "" : smmDCLBuildCurveStringFrom(piles, stopFloor, 0.25, tomorrowCap);
+	return tomorrowCap <= 0 ? "" : smmDCLBuildCurveStringFrom(piles, stopFloor, smmDCLStaleRateNow(), tomorrowCap);
 }
 string smmDCLTomorrowCurveNow() {
 	if (!smmDCLTomorrowValuationEligible()) return "";
@@ -2287,7 +2413,7 @@ void smmDCLLeave() {
 	}
 }
 
-boolean smmDCLMine(string pos) {
+boolean smmDCLMine(string pos, float rankedValue) {
 	int before = my_turncount();
 	int meat = my_meat();
 	SmmDCLTurn turn = smmDCLNewTurn("vein", pos, "", "");
@@ -2304,16 +2430,26 @@ boolean smmDCLMine(string pos) {
 	}
 	smmDCLLeave();
 	smmDCLCount(before);
-	turn.room = get_property("lastAdventureTrail");
+	turn.room = ""; // #392 5.3: no place for a point of interest
 	turn.items = smmDCLAcquiredText(smmDCLAcquired(page));
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
+	turn.poiType = "vein";
+	turn.yieldHalf = kSmmDCSVeinGems / 2.0;
+	turn.outcome = mined ? "collected" : "unknown";
+	if (smmDCLMapCache contains pos) {
+		turn.distance = smmDCLMapCache[pos].distance;
+		turn.element = smmDCLMapCache[pos].element;
+		float gv = turn.element != "" ? smmDCLGemValue(turn.element) : 0.0;
+		turn.expectedEV = rankedValue >= 0.0 ? rankedValue : (gv > 0.0 ? smmDCLVeinValue(kSmmDCSVeinGems, gv) : 0.0);
+	}
 	if (!mined) turn.kind = "skip";
 	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pos, turn);
 	if (smmDCLMapCache contains pos) smmDCLMapCache[pos].spent = true;
 	smmDLog("crimbo.labyrinth", "NOTE", (mined ? "mined the vein at " : "no vein to mine at ") + pos + (mined ? ": " + turn.items : ""));
 	return mined;
 }
+boolean smmDCLMine(string pos) { return smmDCLMine(pos, -1.0); }
 
 int smmDCLGiantMisses; // Giant Vein coordinates with nothing there, this run
 float [string] smmDCLPileShort; // element -> nearest distance this run's outfit fell short at
@@ -2414,12 +2550,22 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	boolean tried = looted || outcome == "collected" || (opened && !isShort) || my_turncount() > before;
 	if (pile.giant && !isShort && !tried) smmDCLGiantMisses += 1;
 	if (pile.giant && !isShort && (tried || smmDCLGiantMisses >= 3)) smmDSet(kSmmDCLGiantKey, "true");
-	turn.room = get_property("lastAdventureTrail");
+	turn.room = ""; // #392 5.3: no place for a point of interest
 	turn.items = smmDCLAcquiredText(got);
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
+	turn.distance = pile.distance;
+	turn.poiType = pile.giant ? "giant" : "pile";
+	turn.expectedEV = pile.value;
+	turn.need = need;
+	turn.yieldHalf = (pile.gems > 0 ? pile.gems : smmDCLPileGems(pile.pos, pile.distance)) / 2.0;
+	turn.outcome = looted ? "collected" : outcome;
 	if (!looted && outcome != "collected") turn.kind = "skip";
-	smmDCLWrite(smmDEpoch() + "|" + my_turncount() + "|" + pile.pos, turn);
+	smmDCLWriteFree(smmDEpoch() + "|" + my_turncount() + "|" + pile.pos, turn);
+	smmDCLRunVisited[pile.pos] = true;
+	smmDCLRunPileVisits += 1;
+	if (!looted && outcome == "unknown") smmDCLRunUnknown[pile.pos] = true;
+	if (!looted) smmDCLCapturePage(pile.pos, outcome, first + "\n<!-- after choice -->\n" + page);
 	if (looted || outcome == "collected" || outcome == "confirmed_spent") {
 		if (smmDCLMapCache contains pile.pos) smmDCLMapCache[pile.pos].spent = true;
 		smmDCLInvalidatePos(pile.pos);
@@ -2431,7 +2577,10 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 		smmDCLDeferPos(pile.pos, smmDCLFormatResDefer(pile.element, need, have.to_int(), capNow));
 	} else {
 		smmDCLMarkUnknown(pile.pos, smmDCLMapRevNow(), 0);
-		if (!pile.giant && outcome == "unknown") smmDCLNoteUnknownSeen(pile.pos, pile.element, pile.gems > 0 ? pile.gems : smmDCLPileGems(pile.pos, pile.distance));
+		if (!pile.giant && outcome == "unknown") {
+			string sig = (smmDCLMapCache contains pile.pos) ? smmDCSRowSigFrom(smmDCLMapCache[pile.pos].poiKey, smmDCLMapCache[pile.pos].poiTitle, smmDCLMapCache[pile.pos].element) : "";
+			smmDCLNoteUnknownSeen(pile.pos, pile.element, pile.gems > 0 ? pile.gems : smmDCLPileGems(pile.pos, pile.distance), have.to_int(), sig);
+		}
 	}
 	if (looted || outcome == "collected") {
 		smmDLog("crimbo.labyrinth", "NOTE", "took the " + (pile.giant ? "Giant Vein" : pile.element + " gem pile")
@@ -2789,7 +2938,7 @@ if (vd=="confirmed") smmDCLApplyPotionConfirm(el,bH);
 else if (vd=="negative"){
 SmmDCSUnknownSeen [string] sn=smmDCLUnknownSeenNow();
 foreach pos,t in smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),smmDEpoch(),el)
-if (t.have>=kSmmDCSResistTarget&&t.outcome!="collected"&&(sn contains pos)&&sn[pos].status=="") sn[pos].status="neg";
+if (t.have>=kSmmDCSResistTarget&&t.outcome!="collected"&&(sn contains pos)&&sn[pos].status==""){sn[pos].status="neg";smmDCLDeadTransition(sn,pos,t.have);}
 smmDCLSaveUnknownSeen(sn);
 }
 smmDLog(task,"NOTE","potion test ("+el+", "+pN+"): "+vd+", "+col+"/"+rev+" collected, best res "+bH+(dt!=""?" ("+dt+")":""));
@@ -2881,7 +3030,7 @@ if (my_maxhp()<hpF){smmDCLDeferPos(pos,smmDCLFormatHpDefer(hpF,my_maxhp(),smmDCL
 if (my_hp()<min(my_maxhp(),hpF*2)&&!smmSpendRestoreOwnedHP(min(my_maxhp(),hpF*2))){smmDCLStop("HP recovery before potion-test pile failed",true);return false;}
 if (!smmDCLCheckNoRestSpent("potion test HP restore")) return false;
 float dst=(rows contains pos)?rows[pos].distance:0.0;int hv=numeric_modifier(el+" Resistance").to_int();bH=max(bH,hv);int t0=my_turncount();int pN0=spOn?smmDCLMuseumNeedNow(el):0;
-string out=smmDCLPickPileOutcome(new SmmDCLPile(pos,el,dst,false,0.0,smmDCLPileGems(pos,dst)),hpF);
+string out=smmDCLPickPileOutcome(new SmmDCLPile(pos,el,dst,false,pv1,smmDCLPileGems(pos,dst)),hpF);
 if (atT&&my_turncount()>t0) smmDCLNoteTieTurn();
 rev+=1;tN+=1;if (out=="collected") col+=1;
 smmDSet(kSmmDCLPotionTriedKey,smmDCSPotionTriedAddFrom(smmDGet(kSmmDCLPotionTriedKey),ep,el,pos,hv,out));
@@ -2892,7 +3041,10 @@ if (have_effect($effect[Beaten Up])>0||my_hp()<hpF){smmDCLStop("potion-test pile
 if (smmDCLPileRefreshAfterFrom(spOn,out,pN0,spOn?smmDCLMuseumNeedNow(el):0)){sAt=smmDCLRefreshSplitNow(task,bnd,sAt,0);sFl=smmDCLFloorNow();tF=smmDCLFloorIntNow();tL=smmDCLTieLimitNow();refd=true;}
 }
 int efB=(eff==$effect[none]||smmDCLPotEffTurnsNow(el)<=0)?1:((aBl||skp>0)?0:smmDCLActiveStepBudget(bnd,sAt));
-if (smmDCSPotionShouldFinishFrom(rev,col,max(0,count(rD) - tN)+skp,efB)) smmDCLPotionFinish(task,el,pot.to_string(),rev,col,bH,hvs.to_string());
+if (smmDCSPotionShouldFinishFrom(rev,col,max(0,count(rD) - tN)+skp,efB)){
+if (rev>0&&bH<kSmmDCSResistTarget&&!(smmDCLResCeilings() contains el)){smmDCLSetResCeiling(el,bH);smmDLog(task,"NOTE","resistance ceiling ("+el+"): "+bH+" with "+pot+" and the outfit; "+el+" piles needing more are skipped today");}
+smmDCLPotionFinish(task,el,pot.to_string(),rev,col,bH,hvs.to_string());
+}
 if (spOn&&refd) break;
 }
 return true;
@@ -2987,6 +3139,288 @@ string [int] vE;float [string] a;int [string] n;float [string] r;SmmDCLRoomCand 
 smmDCLJointMuseumAllocateFrom(ps,vE,a,n,r,rC,pR,sp,sF,oC,pv,pg,vv,rv,rcp,bI,oRf,aSw);
 }
 void smmDCLJointOtherNow(string [int] lV,int oC,float sF,float [int] vVO,float [int] rVO,int [int] rCO){SmmDCLPile [int] noP;float [int] uP;boolean [int] uG;float [int] uB;smmDCLJointRunNow(smmDCLSplitOn(),noP,lV,oC,sF,smmDCLOutsideRefNow(),smmDCLSplitSwapNow(),uP,uG,vVO,rVO,rCO,uB);}
+float [int] smmDCLRemainingOtherValuesNow(boolean bounded, int stopAt, float floor) {
+	int otherCap = smmDCLActiveOtherBudget(bounded, stopAt);
+	float [int] out;
+	if (otherCap <= 0) return out;
+	string [int] lV;
+	if (smmDCLHasLiveMap()) lV = smmDCLExecutableVeins();
+	float [int] vv; float [int] rv; int [int] rc;
+	smmDCLJointOtherNow(lV, otherCap, floor, vv, rv, rc);
+	float [int] all;
+	foreach i, v in vv if (v >= floor) all[count(all)] = v;
+	foreach i, v in rv if (v >= floor) {
+		int c = min(otherCap, (rc contains i) ? max(0, rc[i]) : 0);
+		for (int j = 0; j < c; j++) all[count(all)] = v;
+	}
+	foreach i, v in smmDCSSortedDesc(all) {
+		if (i >= otherCap) break;
+		out[count(out)] = v;
+	}
+	return out;
+}
+// #392 2.2 resistance boost (crimboResistBoost).
+string kSmmDCLBoostKey = "_smm.daily.crimboBoost";
+string smmDCLBoostStatusFor(string elem) {
+	string raw = smmDGet(kSmmDCLBoostKey); string prefix = smmDEpoch() + "|";
+	if (!raw.starts_with(prefix)) return "";
+	string out = "";
+	foreach i, entry in split_string(raw.substring(length(prefix)), ",")
+		if (entry.starts_with(elem + ":")) out = entry.substring(length(elem) + 1);
+	return out;
+}
+boolean smmDCLBoostDoneFor(string elem) { return smmDCLBoostStatusFor(elem) != ""; }
+void smmDCLMarkBoost(string elem, string state) {
+	string raw = smmDGet(kSmmDCLBoostKey); string prefix = smmDEpoch() + "|";
+	buffer body;
+	if (raw.starts_with(prefix))
+		foreach i, entry in split_string(raw.substring(length(prefix)), ",") {
+			if (entry == "" || entry.starts_with(elem + ":")) continue;
+			if (length(body) > 0) body.append(",");
+			body.append(entry);
+		}
+	if (length(body) > 0) body.append(",");
+	body.append(elem + ":" + state);
+	smmDSet(kSmmDCLBoostKey, prefix + body.to_string());
+}
+int smmDCLDeferHaveAtFrom(string reason) {
+	string [int] p = split_string(reason, ";");
+	if (count(p) >= 4 && p[0] == "res" && is_integer(p[3])) return p[3].to_int();
+	if (count(p) >= 3 && p[0] == "short" && is_integer(p[2])) return p[2].to_int();
+	return -1;
+}
+string smmDCLRetryPile(string task, string epoch, string pos, string elem, float value, boolean bounded, int stopAt, int hpFloor) {
+	if (smmDCLActiveStepBudget(bounded, stopAt) <= 0) return "budget";
+	int tieLimit = smmDCLTieLimitNow();
+	boolean atTie = tieLimit >= 0 && value < smmDCLFloorIntNow() + 1.0;
+	if (atTie && smmDCLTiesUsedNow() >= tieLimit) return "budget";
+	smmDRequireEpoch(epoch);
+	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return "stop"; }
+	if (have_effect($effect[Beaten Up]) > 0) { smmDCLStop("Beaten Up before a boosted pile", true); return "stop"; }
+	if (my_maxhp() < hpFloor) {
+		smmDCLDeferPos(pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLHpCapabilityScore()));
+		smmDLog(task, "NOTE", "deferred " + pos + ": max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor);
+		return "hp_deferred";
+	}
+	if (my_hp() < min(my_maxhp(), hpFloor * 2) && !smmSpendRestoreOwnedHP(min(my_maxhp(), hpFloor * 2))) {
+		smmDCLStop("HP recovery before a boosted pile failed (" + my_hp() + " HP)", true);
+		return "stop";
+	}
+	if (!smmDCLCheckNoRestSpent("boosted pile HP restore")) return "stop";
+	SmmDCLMapRow [string] rows = smmDCLMapRows();
+	float dist = (rows contains pos) ? rows[pos].distance : 0.0;
+	smmDCLClearDeferred(pos);
+	int turnsBefore = my_turncount();
+	string out = smmDCLPickPileOutcome(new SmmDCLPile(pos, elem, dist, false, value, smmDCLPileGems(pos, dist)), hpFloor);
+	if (atTie && my_turncount() > turnsBefore) smmDCLNoteTieTurn();
+	if (current_round() != 0 || handling_choice()) { smmDCLStop("the boosted pile at " + pos + " left a fight or choice open", true); return "stop"; }
+	if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a boosted pile left " + my_hp() + " HP", true); return "stop"; }
+	return out;
+}
+record SmmDCLBoostCand { string pos; float value; int need; };
+SmmDCLBoostCand [int] smmDCLBoostCandidatesNow(string elem, float floor) {
+	SmmDCLBoostCand [int] out;
+	SmmDCLMapRow [string] rows = smmDCLMapRows();
+	boolean [string] invalid = smmDCLInvalidSet();
+	boolean atShadow = smmDCLSplitOn();
+	float [string] ask;
+	ask[elem] = atShadow ? smmDCLGemAskNow(elem, false) : smmDCLGemValue(elem);
+	SmmDCLPile [int] piles; string [string] reasons;
+	foreach pos, reason in smmDCLDeferredMap() {
+		string [int] p = split_string(reason, ";");
+		if (count(p) < 3 || (p[0] != "res" && p[0] != "short") || p[1] != elem || (invalid contains pos) || !(rows contains pos)) continue;
+		if (smmDCLRunUnknown contains pos) continue;
+		if (rows[pos].spent || rows[pos].poiKey != "trial" || smmDCLPileElement(rows[pos].poiTitle) != elem) continue;
+		float gems = smmDCLPileGems(pos, rows[pos].distance);
+		piles[count(piles)] = new SmmDCLPile(pos, elem, rows[pos].distance, false, gems * ask[elem], gems);
+		reasons[pos] = reason;
+	}
+	if (atShadow) piles = smmDCLPilesAtShadowPriceNow(piles, ask, false);
+	int [string] ceilings = smmDCLResCeilings();
+	foreach i, pile in piles {
+		if (pile.value < floor) continue;
+		int need = smmDCLDeferredNeed(reasons[pile.pos]);
+		if (need <= 0) {
+			int haveAt = smmDCLDeferHaveAtFrom(reasons[pile.pos]);
+			need = max(smmDCSShortNeedFrom(pile.gems), haveAt >= 0 ? haveAt + 1 : 1);
+		}
+		if ((ceilings contains elem) && need > ceilings[elem]) continue;
+		out[count(out)] = new SmmDCLBoostCand(pile.pos, pile.value, need);
+	}
+	sort out by -value.value;
+	return out;
+}
+boolean smmDCLBoostStepOk(string epoch, boolean bounded, int stopAt) {
+	if (smmDEpoch() != epoch) return false;
+	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return false;
+	return smmDCLActiveStepBudget(bounded, stopAt) > 0;
+}
+boolean smmDCLResistBoosts(string task, boolean bounded, int stopAt, int hpFloor) {
+	string epoch = smmDEpoch();
+	float floor = smmDCLFloorNow();
+	foreach elem in $strings[hot, cold, stench, spooky, sleaze] {
+		smmDRequireEpoch(epoch);
+		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+		string prior = smmDCLBoostStatusFor(elem);
+		item potion = smmDCItem(smmDCSResistPotion(elem));
+		if (smmDCSBoostBuyingFrom(prior)) {
+			int haveP = potion != $item[none] ? item_amount(potion) : 0;
+			string resolved = smmDCSBoostResolveBuyingFrom(prior, haveP);
+			smmDCLMarkBoost(elem, resolved);
+			if (smmDCSBoostBoughtFrom(resolved)) smmDLog(task, "NOTE", "resistance boost (" + elem + "): reconciled interrupted purchase of " + potion + "; reusing acquired copy");
+			else smmDLog(task, "NOTE", "resistance boost (" + elem + "): interrupted purchase of " + potion + " left no new copy; not buying a second");
+			prior = resolved;
+		}
+		boolean alreadyBought = smmDCSBoostBoughtFrom(prior);
+		boolean uncertain = smmDCSBoostUncertainFrom(prior);
+		boolean resumeRetries = smmDCSBoostResumeFrom(prior) || uncertain;
+		if (prior != "" && !resumeRetries && !alreadyBought) continue;
+		int turnsLeft = smmDCLActiveStepBudget(bounded, stopAt);
+		if (turnsLeft <= 0) return true;
+		if (potion == $item[none]) continue;
+		effect eff = effect_modifier(potion, "Effect");
+		if (eff == $effect[none]) continue;
+		if (resumeRetries && have_effect(eff) <= 0) {
+			if (uncertain) smmDLog(task, "NOTE", "resistance boost (" + elem + "): an earlier run stopped around using " + potion + " and the effect is not on; no second purchase today");
+			smmDCLMarkBoost(elem, prior + "-done");
+			continue;
+		}
+		if (uncertain) { smmDCLMarkBoost(elem, "used"); prior = "used"; }
+		SmmDCLBoostCand [int] cands = smmDCLBoostCandidatesNow(elem, floor);
+		if (count(cands) == 0) continue;
+		if (!smmDCLDress("pile", elem)) {
+			if (!smmDCLCheckNoRestSpent("boost dress")) return false;
+			smmDLog(task, "NOTE", "resistance boost (" + elem + "): the resistance maximize failed; no boost or retries");
+			if (!alreadyBought && !resumeRetries) smmDCLMarkBoost(elem, "nodress");
+			continue;
+		}
+		if (!smmDCLCheckNoRestSpent("boost dress")) return false;
+		if (my_maxhp() < hpFloor) {
+			smmDLog(task, "NOTE", "resistance boost (" + elem + "): dressed max HP " + my_maxhp() + " under crimboHpFloor " + hpFloor + "; no boost or retries");
+			if (!alreadyBought && !resumeRetries) smmDCLMarkBoost(elem, "lowhp");
+			continue;
+		}
+		int haveNow = numeric_modifier(elem + " Resistance").to_int();
+		boolean active = have_effect(eff) > 0;
+		int retried = 0; int collected = 0;
+		float [int] otherVals;
+		if (smmDCLSplitOn()) otherVals = smmDCLRemainingOtherValuesNow(bounded, stopAt, floor);
+		int tieLimit = smmDCLTieLimitNow(); int tieFloor = smmDCLFloorIntNow();
+		foreach i, c in cands {
+			int remTurns = smmDCLActiveStepBudget(bounded, stopAt);
+			if (remTurns <= 0) break;
+			if (!smmDCLRenewResBuffs(elem)) return false;
+			if (c.need > numeric_modifier(elem + " Resistance").to_int()) continue;
+			if (smmDCLSplitOn() && !smmDCSBoostRetryAdmitFrom(c.value, otherVals, remTurns, tieFloor, tieLimit, smmDCLTiesUsedNow())) break;
+			string out = smmDCLRetryPile(task, epoch, c.pos, elem, c.value, bounded, stopAt, hpFloor);
+			if (out == "stop") return false;
+			if (out == "budget") break;
+			if (out == "hp_deferred") continue;
+			retried += 1;
+			if (out == "collected") collected += 1;
+		}
+		smmDRequireEpoch(epoch);
+		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+		if (!smmDCLRenewResBuffs(elem)) return false;
+		cands = smmDCLBoostCandidatesNow(elem, floor);
+		turnsLeft = smmDCLActiveStepBudget(bounded, stopAt);
+		haveNow = numeric_modifier(elem + " Resistance").to_int();
+		active = have_effect(eff) > 0;
+		if (smmDCLSplitOn()) otherVals = smmDCLRemainingOtherValuesNow(bounded, stopAt, floor);
+		string state = smmDCSBoostStateFrom(resumeRetries, prior, active, turnsLeft);
+		if (resumeRetries && !active) smmDCLMarkBoost(elem, state);
+		if (state == "" && !alreadyBought) smmDLog(task, "NOTE", "resistance boost (" + elem + "): no turn left for the boost decision; left for a later run");
+		if (!resumeRetries && !active && turnsLeft > 0) {
+			int boost = numeric_modifier(eff, elem + " Resistance").to_int();
+			int duration = numeric_modifier(potion, "Effect Duration").to_int();
+			if (boost <= 0) boost = 9;
+			if (duration <= 0) duration = 50;
+			float [int] candVals;
+			foreach i, c in cands if (smmDCSBoostUnlocksFrom(haveNow, boost, c.need)) candVals[count(candVals)] = c.value;
+			int usable = min(duration, turnsLeft);
+			int admitCount = smmDCLSplitOn() ? smmDCSPotionAdmitCountFrom(candVals, otherVals, usable, turnsLeft, tieFloor, tieLimit, smmDCLTiesUsedNow()) : min(usable, count(candVals));
+			float [int] vals;
+			for (int vi = 0; vi < admitCount && vi < count(candVals); vi++) vals[vi] = candVals[vi];
+			float unlockValue = smmDCSBoostUnlockValueFrom(vals, usable);
+			float incremental = smmDCLSplitOn() ? smmDCSBoostIncrementalAgainstFrom(vals, otherVals, usable, turnsLeft, floor) : smmDCSBoostIncrementalFrom(vals, usable, floor);
+			int price = mall_price(potion);
+			if (alreadyBought) {
+				if (count(vals) == 0) state = "";
+				else if (!smmDCSBoostBoughtConsumableFrom(prior, item_amount(potion), smmMuseumSpareCopies(potion))) {
+					smmDLog(task, "NOTE", "resistance boost (" + elem + "): previously bought " + potion + " is no longer spare above baseline; not consuming protected copy or buying a second");
+					state = "bought-gone";
+				} else {
+					smmDRequireEpoch(epoch);
+					if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+					if (!smmDCLBoostStepOk(epoch, bounded, stopAt)) state = "";
+					else {
+						smmDCLMarkBoost(elem, "using");
+						if (use(1, potion)) { state = "used"; smmDLog(task, "NOTE", "resistance boost (" + elem + "): used previously bought " + potion + " at " + haveNow + " resistance for " + count(vals) + " deferred piles worth " + round(unlockValue)); }
+						else { smmDLog(task, "NOTE", "resistance boost (" + elem + "): could not use " + potion); state = "nouse"; }
+					}
+				}
+			} else if (count(vals) > 0 && smmDCSBoostWorthFrom(vals, usable, price, 1.2) && incremental > price) {
+				boolean ready = item_amount(potion) > 0 && smmMuseumSpareCopies(potion) > 0;
+				if (!ready) {
+					int spent = max(0, smmDGet(kSmmDCLResistSpentKey).to_int());
+					int cap = smmDSettingInt("crimboResistBoostCap");
+					int maxPrice = smmDCSBoostPriceCapFrom(unlockValue, incremental, 1.2, max(0, cap - spent));
+					smmDRequireEpoch(epoch);
+					if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+					if (!smmDCLBoostStepOk(epoch, bounded, stopAt)) { smmDLog(task, "NOTE", "resistance boost (" + elem + "): no turns left before the purchase; not bought, left for a later run"); state = ""; }
+					else if (!smmDCSPotionAffordableFrom(price, spent, cap) || maxPrice < price) { smmDLog(task, "NOTE", "resistance boost (" + elem + "): " + potion + " at " + price + " does not fit the day's resistance budget"); state = "budget"; }
+					else {
+						int haveBefore = item_amount(potion);
+						smmDCLMarkBoost(elem, smmDCSBoostBuyingStateFrom(haveBefore));
+						int meatBefore = my_meat();
+						smmDSet(kSmmDCLResistSpentKey, (spent + maxPrice).to_string());
+						int got = smmSpendGuardedBuy(1, potion, maxPrice, "Crimbo resistance boost (" + elem + ")");
+						smmDSet(kSmmDCLResistSpentKey, (spent + max(0, meatBefore - my_meat())).to_string());
+						ready = (got > 0 || item_amount(potion) > haveBefore) && item_amount(potion) > 0;
+						if (ready) smmDCLMarkBoost(elem, smmDCSBoostBoughtStateFrom(haveBefore));
+						else { smmDLog(task, "NOTE", "resistance boost (" + elem + "): could not buy " + potion + " at up to " + maxPrice); state = "nobuy"; }
+					}
+				}
+				if (ready) {
+					smmDRequireEpoch(epoch);
+					if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+				}
+				if (ready && !smmDCLBoostStepOk(epoch, bounded, stopAt)) { smmDLog(task, "NOTE", "resistance boost (" + elem + "): no turns left; " + potion + " kept, not used, left for a later run"); state = ""; }
+				else if (ready) {
+					smmDCLMarkBoost(elem, "using");
+					if (use(1, potion)) { state = "used"; smmDLog(task, "NOTE", "resistance boost (" + elem + "): used " + potion + " (" + price + ") at " + haveNow + " resistance for " + count(vals) + " deferred piles worth " + round(unlockValue) + " over " + usable + " turns"); }
+					else { smmDLog(task, "NOTE", "resistance boost (" + elem + "): could not use " + potion); state = "nouse"; }
+				}
+			} else if (count(vals) > 0) {
+				smmDLog(task, "NOTE", "resistance boost (" + elem + "): " + count(vals) + " deferred piles, " + round(unlockValue) + " over the " + usable + " turns usable (" + round(incremental) + " over displaced turns), do not repay 1.2 x " + potion + " at " + price + " or more than they add");
+				state = "notworth";
+			}
+		}
+		if (!resumeRetries && state != "") smmDCLMarkBoost(elem, state);
+		int skipped = 0;
+		if (state == "used" || state == "active") {
+			if (smmDCLSplitOn()) otherVals = smmDCLRemainingOtherValuesNow(bounded, stopAt, floor);
+			boolean budgetBlocked = false;
+			foreach i, c in cands {
+				if (budgetBlocked) { skipped += 1; continue; }
+				int remTurns = smmDCLActiveStepBudget(bounded, stopAt);
+				if (remTurns <= 0) { budgetBlocked = true; skipped += 1; continue; }
+				if (!smmDCLRenewResBuffs(elem)) return false;
+				if (c.need > numeric_modifier(elem + " Resistance").to_int()) { skipped += 1; continue; }
+				if (smmDCLSplitOn() && !smmDCSBoostRetryAdmitFrom(c.value, otherVals, remTurns, tieFloor, tieLimit, smmDCLTiesUsedNow())) { budgetBlocked = true; skipped += 1; continue; }
+				string out = smmDCLRetryPile(task, epoch, c.pos, elem, c.value, bounded, stopAt, hpFloor);
+				if (out == "stop") return false;
+				if (out == "budget") { budgetBlocked = true; skipped += 1; continue; }
+				if (out == "hp_deferred") { skipped += 1; continue; }
+				retried += 1;
+				if (out == "collected") collected += 1;
+			}
+			if (have_effect(eff) <= 0) { state = state + "-done"; smmDCLMarkBoost(elem, state); }
+		} else skipped = count(cands);
+		smmDLog(task, "NOTE", "resistance boost (" + elem + ", " + (state == "" ? (alreadyBought ? "bought" : "pending") : state) + "): " + elem + " resistance " + numeric_modifier(elem + " Resistance").to_int() + "; " + collected + " of " + retried + " retried piles collected, " + skipped + " still out of reach");
+	}
+	return true;
+}
 void smmDCLJointPotionAdmitNow(string el,string [int] dP,boolean bnd,int sAt,float fl,float [string] vBP,float [int] oV,float [int] pOV){
 int oC=smmDCLActiveOtherBudget(bnd,sAt);SmmDCLMapRow [string] rows=smmDCLMapRows();boolean [string] inv=smmDCLInvalidSet();
 SmmDCSPotionTry [string] trd=smmDCSPotionTriedFrom(smmDGet(kSmmDCLPotionTriedKey),smmDEpoch(),el);boolean [string] isD;
@@ -3183,6 +3617,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	string epoch = smmDEpoch();
 	smmDCLRefreshMap(false);
 	smmDSet("_smm.daily.crimboRested", get_property("timesRested"));
+	smmDCLRunReset(); // #392 2.3: this run's visits and unknowns
 	if (smmDCLSwitch(kSmmDCSwitchResistBoost)) smmDCLDeferSeenShortNow();
 	// gem piles and the Giant Vein first, worth-most first, while each beats a
 	// turn (#374); the live map only
@@ -3195,6 +3630,8 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	SmmDCLUnknownEntry [string] unknownsBefore = smmDCLUnknownMap();
 	int curRev = smmDCLMapRevNow();
 	boolean vaporRetried = false;
+	boolean capRefresh = smmDCLSwitch(kSmmDCSwitchResistBoost) && smmDCLHasLiveMap();
+	int pileRounds = 0;
 	boolean [string] triedPiles;boolean [string] failedVeins;int noProg=0;
 	while (noProg<10){
 	int spentPass=smmDCLSpent();int turnsPass=my_turncount();boolean restartFromPiles=false;int pileNoProg=0;
@@ -3204,7 +3641,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	SmmDCLPile [int] allPiles;SmmDCLPile [int] piles;
 	if (smmDCLHasLiveMap()&&smmDCLSplitOn()){piles=smmDCLJointPilesNow(smmDCLActiveOtherBudget(bounded,stopAt),max(1,smmDCLActiveStepBudget(bounded,stopAt)),allPiles);smmDCLPileTurnsCache=smmDCLWorthPiles(allPiles,pileFloor);}
 	else{piles=smmDCLExecutablePiles();if (smmDCLHasLiveMap()) smmDCLPileTurnsCache=smmDCLWorthPiles(smmDCLWithPotionDuePilesNow(piles,true),pileFloor);}
-	int pileTieLimit=smmDCLTieLimitNow();int pileTies=smmDCLTiesUsedNow();boolean pileChanged=false;boolean vaporRestart=false;
+	int pileTieLimit=smmDCLTieLimitNow();int pileTies=smmDCLTiesUsedNow();boolean pileChanged=false;boolean vaporRestart=false;boolean rebuildPiles=false;
 	foreach i, pile in piles {
 		if (triedPiles contains pile.pos) continue;
 		smmDRequireEpoch(epoch);
@@ -3215,6 +3652,15 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (pile.value < pileFloor) break;
 		boolean atTie = pileTieLimit >= 0 && pile.value < pileFloor + 1.0;
 		if (atTie && pileTies >= pileTieLimit) break;
+		if (capRefresh && smmDCSRefreshDueFrom(smmDCLRunPileVisits, smmDCLRunVisitsAtRefresh, 50) && current_round() == 0 && !handling_choice()) {
+			smmDCLRunVisitsAtRefresh = smmDCLRunPileVisits;
+			if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); }
+			boolean refreshed = smmDCLRefreshMap(false);
+			int newSpent = max(0, smmDGet("_smm.crimbo.mapNewSpent").to_int());
+			smmDLog(task, "NOTE", "map refresh after " + smmDCLRunPileVisits + " pile visits: " + (refreshed ? newSpent + " newly spent" : "failed")
+				+ (refreshed && newSpent > 0 ? "; rebuilding the pile list without this run's " + count(smmDCLRunVisited) + " visits" : ""));
+			if (refreshed && newSpent > 0) { pileRounds += 1; if (pileRounds >= 20) capRefresh = false; rebuildPiles = true; break; }
+		}
 		int preAttemptBudget = smmDCLActiveStepBudget(bounded, stopAt);
 		if (preAttemptBudget <= 0) {
 			int usableLabTurns = smmDCLDeferredVaporUsableTurnsNow();
@@ -3307,6 +3753,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	}
 	if (count(batchDeferred) > 0) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); }
 	if (vaporRestart){pileNoProg=0;continue;}
+	if (rebuildPiles){if (smmDCLSplitOn()) stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,0);pileNoProg=smmDCSNoProgressNextFrom(pileNoProg,smmDCLSpent()>pileSpent0||count(triedPiles)>pileTried0);continue;}
 	if (smmDCLSplitOn()&&pileChanged){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,0);if (smmDCLActiveStepBudget(bounded,stopAt)>0){pileNoProg=smmDCSNoProgressNextFrom(pileNoProg,smmDCLSpent()>pileSpent0||count(triedPiles)>pileTried0);continue;}}
 	sBx[0]=stopAt;npB[0]=pileNoProg;pSt=smmDCLPotStepNow(task,bounded,sBx,hpFloor,false,npB);stopAt=sBx[0];pileNoProg=npB[0];if (pSt<0) return;if (pSt>0) continue;
 	if (smmDCLSplitOn()&&!vaporRetried&&!bounded&&smmDCLActiveStepBudget(bounded,stopAt)<=0&&(count(piles)>0||count(allPiles)>0||count(smmDCLWithPotionDuePilesNow(piles,true))>0)&&smmDSecondsToRollover()>=smmDSettingInt("rolloverBufferMin")*60){
@@ -3314,6 +3761,12 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (vr==2){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,kSmmDCVaporAdventures);pileNoProg=0;continue;}
 	}
 	break;
+	}
+	// #392 2.2: a potion for deferred resistance_short piles it repays, then those piles again
+	if (smmDCLSwitch(kSmmDCSwitchResistBoost) && smmDCLHasLiveMap()) {
+		int boostSpent0 = smmDCLSpent();
+		if (!smmDCLResistBoosts(task, bounded, stopAt, hpFloor)) return;
+		if (smmDCLSplitOn() && smmDCLSpent() > boostSpent0) stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0);
 	}
 	smmDCLPileTurnsCache = -1; // recount once: the map may have run out of Giant Veins early
 	// Restore pre-labyrinth familiar/equipment before veins/fights; stop safely on failure.
@@ -3335,8 +3788,10 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		SmmDCLPile [int] noP;int vr=smmDCLTryVaporStepNow(epoch,noP,0,veins,0,pileFloor.to_float(),true);if (vr>0) vaporRetried=true;
 		if (vr==2){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,kSmmDCVaporAdventures);pileFloor=smmDCLFloorIntNow();if (smmDCLSplitOn()&&smmDCLHasPilesNow()){restartFromPiles=true;break;}}
 	}
+	float [string] veinRankedVal;
 	if (usingLiveMap&&smmDCLSplitOn()){
 		int oB=smmDCLActiveOtherBudget(bounded,stopAt);float [int] vV;float [int] rV;int [int] rC;smmDCLJointOtherNow(veins,oB,-1000000000.0,vV,rV,rC);
+		foreach vi, vpos in veins if (vV contains vi) veinRankedVal[vpos] = vV[vi];
 		float oT=smmDCSOtherThresholdFrom(vV,rV,rC,oB);float vF=max(smmDCLFloorNow(),oT);string [int] rk=smmDCSRankVeinsFrom(veins,vV,vF,false);
 		int vS=smmDCSVeinSlotsFrom(vV,rV,rC,oB,oT);if (count(rk)>vS){string [int] kp;foreach r,pos in rk if (r<vS) kp[count(kp)]=pos;rk=kp;}
 		smmDLog(task,"NOTE","veins by value: "+count(rk)+"/"+count(veins)+" >= "+round(vF)+(count(rk)>0?" (best "+rk[0]+")":""));veins=rk;
@@ -3375,7 +3830,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		}
 		if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0 || current_round() != 0 || handling_choice()) { left[count(left)] = pos; continue; }
 		int vNeed0 = (usingLiveMap && smmDCLSplitOn() && (veinRows contains pos)) ? smmDCLMuseumNeedNow(veinRows[pos].element) : 0;
-		int t0V = my_turncount(); boolean minedOk = smmDCLMine(pos);
+		int t0V = my_turncount(); boolean minedOk = smmDCLMine(pos, (veinRankedVal contains pos) ? veinRankedVal[pos] : -1.0);
 		if (usingLiveMap) smmDCLInvalidatePos(pos);
 		if (!minedOk) failedVeins[pos] = true;
 		if (current_round() != 0 || handling_choice()) {

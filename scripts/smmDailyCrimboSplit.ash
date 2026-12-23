@@ -45,6 +45,12 @@ return o;
 }
 string smmDCSPotionTriedAddFrom(string r,string ep,string el,string p,int h,string o){string b=(ep!=""&&r.starts_with(ep+"|"))?r.substring(length(ep)+1):"";return ep+"|"+b+(b==""?"":"/")+el+"@"+p+"@"+h+"@"+replace_string(replace_string(o,"/","_"),"@","_");}
 int [int] smmDCSPotionProgressFromTried(SmmDCSPotionTry [string] tr){int [int] o={0:0,1:0,2:0};foreach p,t in tr{o[0]+=1;if (t.outcome=="collected") o[1]+=1;if (t.have>o[2]) o[2]=t.have;}return o;}
+boolean smmDCSBoostResumeFrom(string prior){return prior=="used"||prior=="active";}
+string smmDCSBoostStateFrom(boolean resumeRetries,string prior,boolean active,int turnsLeft){
+if (resumeRetries) return active?prior:(prior+"-done");
+if (active) return "active";
+return turnsLeft>0?"noboost":"";
+}
 int [int] smmDCSPotionProgressFrom(string st){int [int] o={0:0,1:0,2:0};string [int] f=split_string(st,":");if (count(f)!=4||f[0]!="started") return o;for (int i=1;i<=3;i++) if (is_integer(f[i])&&length(f[i])<6) o[i - 1]=max(0,f[i].to_int());return o;}
 boolean smmDCSGarboProfitableFrom(int rem,SmmDCSplit s){return rem>0&&smmDCSGarboValueFrom(rem,s.voa,s.extras,s.ticket)>0.0;}
 boolean smmDCSMapDownSkipGarboFrom(boolean sp,int rem,float voa,float ex,float tk){return sp&&rem>0&&smmDCSGarboValueFrom(rem,voa,ex,tk)<=0.0;}
@@ -176,28 +182,86 @@ if (id<=0||gc!=10||gp<=0.0) return "";int cp=max(0,sp)/gc;if (cp<=0) return "";
 int pr=max(1,ceil(gc*gp));return (mp>0&&pr>=mp)?"":(id+":"+pr+":"+cp+":"+max(0,kp));
 }
 int smmDCSGemsForMarketFrom(int sp,boolean rub,boolean hold,int per){int s=max(0,sp);return (rub&&hold)?max(0,s - max(0,per)):s;}
-record SmmDCSUnknownSeen{string element;int days;string lastDay;int yield;string status;};
+record SmmDCSUnknownSeen{string element;int days;string lastDay;int yield;string status;int daysAt51;string lastDay51;string rowSig;};
 SmmDCSUnknownSeen [string] smmDCSParseUnknownSeenFrom(string r){
 SmmDCSUnknownSeen [string] o;
-foreach i,en in split_string(r,"\\|"){string [int] f=split_string(en,";");if (count(f)>=5&&f[0]!=""&&is_integer(f[2])&&is_integer(f[4])) o[f[0]]=new SmmDCSUnknownSeen(f[1],max(0,f[2].to_int()),f[3],max(0,f[4].to_int()),count(f)>5?f[5]:"");}
+foreach i,en in split_string(r,"\\|"){string [int] f=split_string(en,";");if (count(f)>=5&&f[0]!=""&&is_integer(f[2])&&is_integer(f[4])) o[f[0]]=new SmmDCSUnknownSeen(f[1],max(0,f[2].to_int()),f[3],max(0,f[4].to_int()),count(f)>5?f[5]:"",count(f)>6&&is_integer(f[6])&&length(f[6])<6?max(0,f[6].to_int()):0,count(f)>7?f[7]:"",count(f)>8?f[8]:"");}
 return o;
 }
-string smmDCSFormatUnknownSeen(SmmDCSUnknownSeen [string] s){buffer o;foreach p,e in s{if (length(o)>0) o.append("|");o.append(p+";"+e.element+";"+e.days+";"+e.lastDay+";"+e.yield+";"+e.status);}return o.to_string();}
+string smmDCSFormatUnknownSeen(SmmDCSUnknownSeen [string] s){buffer o;foreach p,e in s{if (length(o)>0) o.append("|");o.append(p+";"+e.element+";"+e.days+";"+e.lastDay+";"+e.yield+";"+e.status+";"+e.daysAt51+";"+e.lastDay51+";"+e.rowSig);}return o.to_string();}
 void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] s,string p,string e,string d,int y){
 if (p==""||e=="") return;if ((s contains p)&&s[p].element!=""&&s[p].element!=e) remove s[p];
-if (!(s contains p)){s[p]=new SmmDCSUnknownSeen(e,1,d,max(0,y),"");return;}
+if (!(s contains p)){s[p]=new SmmDCSUnknownSeen(e,1,d,max(0,y),"",0,"","");return;}
 if (s[p].lastDay!=d){s[p].days+=1;s[p].lastDay=d;}s[p].element=e;if (y>0) s[p].yield=y;
 }
 string smmDCSFormatShortStatusFrom(int n,int h,int c){return "short:"+max(1,n)+":"+max(0,h)+":"+max(0,c);}
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] s,string p,string e,string d,int y,int n){if (p==""||e=="") return;if (n<=0){remove s[p];return;}smmDCSNoteUnknownFrom(s,p,e,d,y);s[p].status="short:"+n;}
 void smmDCSNoteShortFrom(SmmDCSUnknownSeen [string] s,string p,string e,string d,int y,int n,int h,int c){if (p==""||e=="") return;if (n<=0){remove s[p];return;}smmDCSNoteUnknownFrom(s,p,e,d,y);s[p].status=smmDCSFormatShortStatusFrom(n,h,c);}
-void smmDCSPruneUnknownSeenFrom(SmmDCSUnknownSeen [string] s,string td,int kp){
-kp=max(0,kp);if (count(s)<=kp) return;
-string [int] dr;foreach p,e in s if (e.days<=1&&e.lastDay!=td) dr[count(dr)]=p;
-foreach i,p in dr{if (count(s)<=kp) break;remove s[p];}
-if (count(s)<=kp) return;
-string [int] ol;foreach p,e in s if (e.lastDay!=td) ol[count(ol)]=p;
-sort ol by s[value].lastDay+"|"+value;foreach i,p in ol{if (count(s)<=kp) break;remove s[p];}
+string smmDCSRowSigFrom(string poiKey,string poiTitle,string elem){
+string sig=poiKey+"/"+poiTitle+"/"+elem;
+sig=replace_all(create_matcher("[;|\t\r\n]",sig),"_");
+return length(sig)>60?substring(sig,0,60):sig;
+}
+void smmDCSNoteUnknownFrom(SmmDCSUnknownSeen [string] seen,string pos,string elem,string day,int yield,int have,string rowSig){
+if (pos==""||elem=="") return;
+if ((seen contains pos)&&rowSig!=""&&((seen[pos].rowSig!=""&&seen[pos].rowSig!=rowSig)||(seen[pos].rowSig==""&&(seen[pos].status=="neg"||seen[pos].status=="dead")))) remove seen[pos];
+smmDCSNoteUnknownFrom(seen,pos,elem,day,yield);
+if (rowSig!="") seen[pos].rowSig=rowSig;
+if (have>=kSmmDCSResistTarget&&seen[pos].lastDay51!=day){seen[pos].daysAt51+=1;seen[pos].lastDay51=day;}
+}
+boolean smmDCSConfirmedDeadFrom(SmmDCSUnknownSeen e){return e.status=="neg"||e.status=="dead"||e.daysAt51>=3;}
+boolean smmDCSDeadExcludedFrom(SmmDCSUnknownSeen e,string rowSigNow,string today){
+if (!smmDCSConfirmedDeadFrom(e)||e.lastDay==today) return false;
+return e.rowSig!=""&&rowSigNow!=""&&e.rowSig==rowSigNow;
+}
+boolean smmDCSCeilingSkipFrom(float gems,int ceiling){return ceiling>0&&ceiling<kSmmDCSResistTarget&&smmDCSShortNeedFrom(gems)>ceiling;}
+float smmDCSBoostUnlockValueFrom(float [int] unlockedValues,int duration){
+float [int] sorted=smmDCSSortedDesc(unlockedValues);float sum=0.0;
+foreach i,v in sorted{if (i>=max(0,duration)) break;if (v>0.0) sum+=v;}
+return sum;
+}
+boolean smmDCSBoostUnlocksFrom(int haveAtDefer,int boost,int need){return need>0&&boost>0&&haveAtDefer<need&&haveAtDefer+boost>=need;}
+int smmDCSBoostMaxPriceFrom(float unlockValue,float ratio){return (unlockValue<=0.0||ratio<=0.0)?0:max(0,ceil(unlockValue/ratio) - 1);}
+float smmDCSBoostIncrementalFrom(float [int] unlockedValues,int duration,float turnValue){
+float [int] sorted=smmDCSSortedDesc(unlockedValues);float sum=0.0;
+foreach i,v in sorted{if (i>=max(0,duration)) break;if (v>turnValue) sum+=v - max(0.0,turnValue);}
+return sum;
+}
+float smmDCSBoostIncrementalAgainstFrom(float [int] unlockedValues,float [int] otherVals,int usableTurns,int turnsLeft,float outsideFloor){
+int lim=min(max(0,usableTurns),max(0,turnsLeft));if (lim<=0||count(unlockedValues)==0) return 0.0;
+float [int] uSorted=smmDCSSortedDesc(unlockedValues),oSorted=smmDCSSortedDesc(otherVals),base;float fl=max(0.0,outsideFloor);
+for (int t=0;t<turnsLeft;t++) base[t]=(t<count(oSorted)&&oSorted[t]>fl)?oSorted[t]:fl;
+float sum=0.0;int k=min(lim,count(uSorted));
+for (int j=0;j<k;j++){float displaced=base[turnsLeft - 1 - j];if (uSorted[j]>displaced) sum+=uSorted[j] - displaced;}
+return sum;
+}
+int smmDCSBoostPriceCapFrom(float unlockValue,float incremental,float ratio,int capLeft){
+int byIncr=incremental>0.0?max(0,ceil(incremental) - 1):0;
+return max(0,min(min(smmDCSBoostMaxPriceFrom(unlockValue,ratio),byIncr),capLeft));
+}
+boolean smmDCSBoostRetryAdmitFrom(float val,float [int] otherVals,int budget,int tieFloor,int tieLimit,int tiesUsed){
+float [int] one={0:val};return smmDCSPotionAdmitCountFrom(one,otherVals,1,budget,tieFloor,tieLimit,tiesUsed)>0;
+}
+string smmDCSBoostBuyingStateFrom(int haveBefore){return "buying:"+max(0,haveBefore);}
+boolean smmDCSBoostBuyingFrom(string prior){if (!prior.starts_with("buying:")) return false;string n=prior.substring(7);return is_integer(n)&&length(n)<7&&n.to_int()>=0;}
+int smmDCSBoostBuyingHaveFrom(string prior){return smmDCSBoostBuyingFrom(prior)?prior.substring(7).to_int():-1;}
+string smmDCSBoostBoughtStateFrom(int haveBefore){return "bought:"+max(0,haveBefore);}
+boolean smmDCSBoostBoughtFrom(string prior){if (prior=="bought") return true;if (!prior.starts_with("bought:")) return false;string n=prior.substring(7);return is_integer(n)&&length(n)<7&&n.to_int()>=0;}
+int smmDCSBoostBoughtBaseFrom(string prior){if (prior=="bought") return 0;return smmDCSBoostBoughtFrom(prior)?prior.substring(7).to_int():-1;}
+string smmDCSBoostResolveBuyingFrom(string prior,int haveNow){if (!smmDCSBoostBuyingFrom(prior)) return prior;int base=smmDCSBoostBuyingHaveFrom(prior);return haveNow>base?smmDCSBoostBoughtStateFrom(base):"nobuy";}
+boolean smmDCSBoostBoughtConsumableFrom(string prior,int haveNow,int spareCopies){if (!smmDCSBoostBoughtFrom(prior)||haveNow<=0) return false;return spareCopies>0||haveNow>smmDCSBoostBoughtBaseFrom(prior);}
+boolean smmDCSBoostUncertainFrom(string prior){return prior=="using";}
+boolean smmDCSBoostWorthFrom(float [int] unlockedValues,int duration,float cost,float ratio){return cost>0.0&&smmDCSBoostUnlockValueFrom(unlockedValues,duration)>ratio*cost;}
+boolean smmDCSRefreshDueFrom(int pileVisits,int visitsAtLastRefresh,int every){return every>0&&pileVisits - visitsAtLastRefresh>=every;}
+float smmDCSStaleRateFrom(int stale,int visits,int minVisits,float fallback){return visits<max(1,minVisits)?fallback:min(0.9,max(0.0,stale.to_float()/visits));}
+boolean smmDCSCaptureDueFrom(string outcome,int capturedToday,int limit){return outcome!="collected"&&capturedToday<limit;}
+void smmDCSPruneUnknownSeenFrom(SmmDCSUnknownSeen [string] seen,string today,int keep){
+keep=max(0,keep);boolean [string] dead;
+foreach pos,e in seen if (smmDCSConfirmedDeadFrom(e)&&e.rowSig!="") dead[pos]=true;
+int ordinary=count(seen) - count(dead);
+if (ordinary>keep){string [int] drop;foreach pos,e in seen if (!(dead contains pos)&&e.days<=1&&e.lastDay!=today) drop[count(drop)]=pos;foreach i,pos in drop{if (ordinary<=keep) break;remove seen[pos];ordinary-=1;}}
+if (ordinary>keep){string [int] older;foreach pos,e in seen if (!(dead contains pos)&&e.lastDay!=today) older[count(older)]=pos;sort older by seen[value].lastDay+"|"+value;foreach i,pos in older{if (ordinary<=keep) break;remove seen[pos];ordinary-=1;}}
+if (count(dead)>keep){string [int] oldDead;foreach pos in dead oldDead[count(oldDead)]=pos;sort oldDead by seen[value].lastDay+"|"+value;int n=count(dead);foreach i,pos in oldDead{if (n<=keep) break;remove seen[pos];n-=1;}}
 }
 int smmDCSSeenShortNeedFrom(string st){if (!st.starts_with("short:")) return 0;string [int] f=split_string(st,":");return count(f)>=2&&is_integer(f[1])&&length(f[1])<9?max(0,f[1].to_int()):0;}
 boolean smmDCSSeenShortHasBaseFrom(string st){

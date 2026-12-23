@@ -211,8 +211,14 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     assert.deepEqual(state.towers, { '1': { open: true }, '2': { open: false } });
     assert.deepEqual(state.spent, { '10': true, '20': true });
     assert.deepEqual(state.towersUsed, { '1': true, '2': true });
+    assert.equal(state.newSpent, 1, "#392 2.3: one position newly reported spent");
+    assert.equal(map.applyUpdates(state, { seq: 20, rooms: [], spent: [10, 20] }), true);
+    assert.equal(state.newSpent, 1, "positions already spent (the update overlap) are not new");
     assert.equal(map.applyUpdates(state, { seq: 21, rooms: [], acchidden: [30] }), true);
-    assert.deepEqual(state.spent, { '10': true, '20': true, '30': true }, 'POIs this character used (acchidden) are spent (#374)');
+    assert.equal(state.newSpent, 1, "our own used POIs (acchidden) are not others' newly spent positions");
+    assert.equal(map.applyUpdates(state, { seq: 21, rooms: [], spent: [40, 41], acchidden: [40] }), true);
+    assert.equal(state.newSpent, 2, "a position in both spent and acchidden in the same update is not counted as newly spent");
+    assert.deepEqual(state.spent, { '10': true, '20': true, '30': true, '40': true, '41': true }, 'POIs this character used (acchidden) are spent (#374)');
     assert.equal(map.applyUpdates(state, { seq: 22, rooms: [], acchidden: 'x' }), false);
     assert.equal(map.applyUpdates(state, { seq: null, rooms: [] }), false);
     assert.equal(map.applyUpdates(state, { seq: '', rooms: [] }), false);
