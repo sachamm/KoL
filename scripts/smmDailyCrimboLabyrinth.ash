@@ -2527,10 +2527,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	}
 	int before = my_turncount();
 	int meat = my_meat();
-	float healCost = room.element != "physical" ? smmDSettingInt("crimboHealCost").to_float() : 0.0;
 	float preRoomGemVal = smmDCLRoomGemValueNow(room.element);
-	float expectedTotal = smmDCLValueOf(room, preRoomGemVal);
-	float pickaxeTerm = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
 	SmmDCLTurn turn = smmDCLNewTurn("fight", room.pos, room.name, room.element);
 	string trailBefore = get_property("lastAdventureTrail");
 	string page = visit_url("crimbo26.php?action=adventure&pos=" + room.pos, false);
@@ -2548,14 +2545,17 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	turn.items = smmDCLAcquiredText(acquired);
 	turn.meat = my_meat() - meat;
 	turn.hpAfter = my_hp();
+	// Record non-jackpot expected & realized value on the same gross (pre-heal)
+	// cost basis for the 20-fight drift breaker (#370).
+	float healCost = room.element != "physical" ? smmDSettingInt("crimboHealCost").to_float() : 0.0;
+	float expectedTotal = smmDCLValueOf(room, preRoomGemVal);
+	float pickaxeTerm = smmDCLPickaxeTerm(smmDCLPickaxes, smmDCLAllFights, smmDCValue(smmDCItem("Crimbonium pickaxe")));
 	turn.expectedEV = max(0.0, expectedTotal - pickaxeTerm + healCost);
 	float realized = max(0, turn.meat).to_float();
 	foreach itemName, qty in acquired {
 		if (itemName == "Crimbonium pickaxe") continue;
 		string gemElem = smmDCLGemNameToElement(itemName);
-		float gemVal = gemElem == "" ? 0.0
-			: (gemElem == room.element ? preRoomGemVal : smmDCLRoomGemValueNow(gemElem));
-		realized += qty * (gemElem != "" ? gemVal : smmDCLItemValue(smmDCItem(itemName)));
+		realized += qty * (gemElem != "" ? (gemElem == room.element ? preRoomGemVal : smmDCLRoomGemValueNow(gemElem)) : smmDCLItemValue(smmDCItem(itemName)));
 	}
 	turn.realizedValue = realized;
 	string trail = get_property("lastAdventureTrail");
