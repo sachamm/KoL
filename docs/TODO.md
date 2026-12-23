@@ -74,8 +74,8 @@ preserve the login hooks. Scenario-specific acceptance still requires the real
 resource, encounter and receipt; an exhausted or overdrunk refusal is not a
 successful encounter test.
 
-The diet optimizer licence was settled on December 1: the repository stays
-private; ask tehtmi before publishing. [LICENSING.md](../LICENSING.md)
+The diet optimizer port stays, credited to tehtmi. The repository is public
+(Sacha, December 23). [LICENSING.md](../LICENSING.md)
 
 ## 3. Completionism
 
