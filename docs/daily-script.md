@@ -1484,8 +1484,21 @@ with fixture suites in `tests/kol-daily-recovery-tests.ps1`.
 - *Price audit.* Incomplete audits with no quoted cap breach emit
   `SMM_DAILY_PRICE_AUDIT INCOMPLETE_WARNING` (warning, day can still complete).
 - *Status.* Records `dayResult`, `gameDate` (YYYYMMDD from matching full
-  START/END boundary epochs, or START when END is absent), `secondPass`,
+  START/END boundary epochs, or START when END is absent), `haltKinds` (every
+  attempt's `SMM_DAILY_HALT_<KIND>`, in order, each once), `secondPass`,
   `relaunch`, `relaunchSkipped`, `relaunchHungAtLogin`, and `alert`.
+- *Catch-up and an operator halt (#414).* `smm.daily.halt` stops the day on
+  purpose and clears itself, so a `-CatchUp` run leaves that game day alone:
+  it exits 0 before any lease, status file or login while the account's latest
+  halted run of the day (`haltKinds` holds `HALT`; counted by `gameDate` or by
+  starting since rollover) has no later logged-in `Run` without a halt. Inside
+  the session, a catch-up that still finds `_smm.daily.haltKind` = `HALT` (a
+  halt reached by hand in the GUI, or one no status file recorded) prints
+  `DAILY-RUNNER: catch-up held by an operator halt (smm.daily.halt)`, clears
+  nothing, does not start `smmdaily`, and ends as an error naming the halt. To
+  continue the day, run `smmdaily run` by hand or the runner without `-CatchUp`.
+  Only `HALT` holds a catch-up; a halt that a higher-ranked stop of the same
+  run (`INVARIANT`, `IO`) outranked is not printed, so it is not held.
 
 **Watchdog (1.6).** `tools/Invoke-KolDailyWatchdog.ps1` reads dated status files
 for `-Username` (default Tquilla) and alerts (exit 1; exit 0 when complete) if no
@@ -1516,7 +1529,8 @@ supervised day: install the reconciled runner (`KolDailyPreflight.ps1`,
 smmdaily` (21:00 trigger) with wake-to-run and "run whether the user is logged
 on or not" (toasts need a desktop session, so set `KOL_DAILY_ALERT_URL` for
 logged-off alerts); and add a separate 09:00 `-CatchUp` task (exits 0 before
-leases/login if today is complete). Nothing here changes a scheduled task.
+leases/login if today is complete or an operator halt holds it). Nothing here
+changes a scheduled task.
 
 **Tests (5.4d).** Fault-injection coverage: map failures (`smmDCLTestMapFailures`
 in `smmDailyCrimboTest`), open choices (`smmDailyOrderTest`,
