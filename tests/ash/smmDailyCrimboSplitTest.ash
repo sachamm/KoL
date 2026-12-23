@@ -2,7 +2,10 @@
 import <smmDailyTasks.ash>
 int checks,failures;
 void ck(boolean ok,string w){checks++;if (!ok){failures++;print("FAIL: "+w);}}
+void check(boolean ok,string w){ck(ok,w);}
 boolean nr(float a,float b){return a - b<0.5&&b - a<0.5;}
+boolean near(float a,float b){return nr(a,b);}
+boolean nearRate(float a,float b){return a - b<0.0005&&b - a<0.0005;}
 SmmDCSplit ts(float [int] v,int t,float voa,float ex,float tk){return smmDCSTurnSplitFrom(v,t,voa,ex,tk);}
 SmmDCSplit t4(float [int] v,int t,float ex,float tk){return ts(v,t,4500,ex,tk);}
 float e4(float [int] v,int t,float ex,float tk,int s){return smmDCSExtraValueFrom(v,t,4500,ex,tk,s);}
@@ -96,7 +99,7 @@ ck(rPt("sleaze")=="sinful perfume"&&rPt("stench")=="ultraconcentrated patchouli 
 SmmDCSUnknownSeen [string] uSn,bk,mny;nU(uSn,"5,6",kH,"2026-12-20",80);nU(uSn,"5,6",kH,"2026-12-20",80);boolean u1=uSn["5,6"].days==1;
 nU(uSn,"5,6",kH,kD,82);boolean u2=uSn["5,6"].days==2&&uSn["5,6"].yield==82;uSn["5,6"].status="short:41";nU(uSn,"7,8",kC,kD,60);
 bk=smmDCSParseUnknownSeenFrom(smmDCSFormatUnknownSeen(uSn));nU(uSn,"9,9",kC,"2026-12-19",60);smmDCSPruneUnknownSeenFrom(uSn,kD,2);
-mny["a"]=new SmmDCSUnknownSeen(kC,3,"2026-12-10",0,"");mny["b"]=new SmmDCSUnknownSeen(kC,2,"2026-12-15",0,"neg");mny["c"]=new SmmDCSUnknownSeen(kC,2,kD,0,"");smmDCSPruneUnknownSeenFrom(mny,kD,2);
+mny["a"]=new SmmDCSUnknownSeen(kC,3,"2026-12-10",0,"",0,"","");mny["b"]=new SmmDCSUnknownSeen(kC,2,"2026-12-15",0,"neg",0,"","");mny["c"]=new SmmDCSUnknownSeen(kC,2,kD,0,"",0,"","");smmDCSPruneUnknownSeenFrom(mny,kD,2);
 ck(u1&&u2&&count(bk)==2&&bk["5,6"].status=="short:41"&&smmDCSSeenShortNeedFrom(bk["5,6"].status)==41&&bk["7,8"].element==kC&&count(uSn)==2&&!(uSn contains "9,9")&&count(mny)==2&&!(mny contains "a")&&(mny contains "c")&&dSE(10001,10,1000,29997,35,12)=="10001:10000:3:12"&&dSE(10001,10,3500,29997,35,0)==""&&dSE(10001,10,1000,29997,9,0)==""&&dSE(10001,10,1000,0,10,-3)=="10001:10000:1:0"&&dSE(10001,10,0,29997,50,0)==""&&dSE(10001,5,1000,29997,35,0)==""&&smmDCSGemsForMarketFrom(25,true,true,10)==15&&smmDCSGemsForMarketFrom(8,true,true,10)==0&&smmDCSGemsForMarketFrom(25,true,false,10)==25&&smmDCSGemsForMarketFrom(25,false,true,10)==25,"uR");
 float [int] tRk={0:c5,1:9000.4,2:c9},tV={0:c9,1:c9},tR={0:c5};int [int] tC={0:1};float tThr=oTh(tV,tR,tC,2);s0=t4(tRk,2,0,0);
 clear(uSn);smmDCSNoteShortFrom(uSn,"3,4",kH,"20261221",40,30);boolean n1=(uSn contains "3,4")&&uSn["3,4"].status=="short:30"&&smmDCSSeenShortNeedFrom(uSn["3,4"].status)==30;smmDCSNoteShortFrom(uSn,"3,4",kH,"20261221",40,0);
@@ -220,6 +223,106 @@ boolean rfOk=smmDCLRoomRefreshAfterFightFrom(false,false,false,c3,c3,true,true)&
 spT("_smm.daily.crimboFights."+hPk,"1");spT(kSmmDCLTurnsKey,"1");int r14=rmT(15,0,1,0);
 s2=hs(r14,cbO);s3=hs(r14+5,cbO);setS(s2,smmDCSHorizonExtraFrom(s2.objective,s3.objective,5),1,-1);
 ck(s0.k==1&&nr(x50*5,7000)&&rfOk&&smmDCSRefreshNeededFrom(r14,0,0,true)&&s2.k==0&&nr(smmDCLVaporNext5Now(99999),5500),"fXL");
+	// --- PR-C: 2.1 to 2.3 and 5.3 ------------------------------------------
+	SmmDCSUnknownSeen [string] old6 = smmDCSParseUnknownSeenFrom("1,1;cold;2;20261220;60;neg");
+	check(count(old6) == 1 && old6["1,1"].status == "neg" && old6["1,1"].daysAt51 == 0 && old6["1,1"].rowSig == "", "6-field unknown-seen reads");
+	SmmDCSUnknownSeen [string] dd;
+	string sigA = smmDCSRowSigFrom("trial", "cold;gems|x", "cold");
+	check(!sigA.contains_text(";") && !sigA.contains_text("|"), "rowSig has no field separators");
+	smmDCSNoteUnknownFrom(dd, "5,5", "cold", "20261219", 60, 55, sigA);
+	smmDCSNoteUnknownFrom(dd, "5,5", "cold", "20261219", 60, 58, sigA);
+	check(dd["5,5"].daysAt51 == 1, "day at 51+ counts once");
+	smmDCSNoteUnknownFrom(dd, "5,5", "cold", "20261220", 60, 40, sigA);
+	check(dd["5,5"].daysAt51 == 1 && dd["5,5"].days == 2 && !smmDCSConfirmedDeadFrom(dd["5,5"]), "day under 51 is not evidence");
+	smmDCSNoteUnknownFrom(dd, "5,5", "cold", "20261221", 60, 51, sigA);
+	check(dd["5,5"].daysAt51 == 2 && !smmDCSConfirmedDeadFrom(dd["5,5"]), "two days at 51+ not yet dead");
+	smmDCSNoteUnknownFrom(dd, "5,5", "cold", "20261222", 60, 60, sigA);
+	check(smmDCSConfirmedDeadFrom(dd["5,5"]), "3 days at 51+: confirmed_dead");
+	SmmDCSUnknownSeen [string] ddBack = smmDCSParseUnknownSeenFrom(smmDCSFormatUnknownSeen(dd));
+	check(ddBack["5,5"].daysAt51 == 3 && ddBack["5,5"].lastDay51 == "20261222" && ddBack["5,5"].rowSig == sigA, "2.3 evidence round-trips");
+	check(!smmDCSDeadExcludedFrom(dd["5,5"], sigA, "20261222") && smmDCSDeadExcludedFrom(dd["5,5"], sigA, "20261223"), "confirmed_dead excluded on later days");
+	check(!smmDCSDeadExcludedFrom(dd["5,5"], smmDCSRowSigFrom("trial", "new pile", "cold"), "20261223"), "until feed changes row");
+	SmmDCSUnknownSeen legacyNeg = smmDCSParseUnknownSeenFrom("6,6;cold;2;20261219;60;neg")["6,6"];
+	check(smmDCSConfirmedDeadFrom(legacyNeg) && !smmDCSDeadExcludedFrom(legacyNeg, smmDCSRowSigFrom("trial", "hot gems", "hot"), "20261223") && !smmDCSDeadExcludedFrom(legacyNeg, "", "20261223"), "legacy neg without row blocks nothing");
+	SmmDCSUnknownSeen [string] legacyMap = smmDCSParseUnknownSeenFrom("6,6;cold;2;20261219;60;neg");
+	smmDCSNoteUnknownFrom(legacyMap, "6,6", "cold", "20261223", 60, 40, sigA);
+	check(legacyMap["6,6"].status == "" && legacyMap["6,6"].days == 1 && legacyMap["6,6"].rowSig == sigA && !smmDCSConfirmedDeadFrom(legacyMap["6,6"]) && !smmDCSDeadExcludedFrom(legacyMap["6,6"], sigA, "20261224"), "legacy verdict meeting signed row starts over");
+	smmDCSNoteUnknownFrom(dd, "5,5", "cold", "20261223", 60, 60, smmDCSRowSigFrom("trial", "new pile", "cold"));
+	check(dd["5,5"].daysAt51 == 1 && dd["5,5"].days == 1 && !smmDCSConfirmedDeadFrom(dd["5,5"]), "changed row starts over");
+	SmmDCSUnknownSeen negE = new SmmDCSUnknownSeen("cold", 1, "20261221", 60, "neg", 0, "", "");
+	check(smmDCSConfirmedDeadFrom(negE), "neg potion test: confirmed_dead");
+	check(smmDCSCeilingSkipFrom(80, 30) && !smmDCSCeilingSkipFrom(50, 30) && !smmDCSCeilingSkipFrom(200, 0) && !smmDCSCeilingSkipFrom(200, 51), "ceiling skip");
+	check(smmDCSBoostUnlocksFrom(42, 9, 51) && !smmDCSBoostUnlocksFrom(41, 9, 51) && !smmDCSBoostUnlocksFrom(51, 9, 51) && !smmDCSBoostUnlocksFrom(30, 9, 0), "boost unlocks");
+	float [int] unl = {0:30000, 1:20000, 2:10000};
+	check(near(smmDCSBoostUnlockValueFrom(unl, 2), 50000) && smmDCSBoostWorthFrom(unl, 50, 40000, 1.2) && !smmDCSBoostWorthFrom(unl, 50, 50000, 1.2) && !smmDCSBoostWorthFrom(unl, 50, 0, 1.2), "boost worth");
+	float [int] one = {0:10500};
+	float incr = smmDCSBoostIncrementalFrom(one, 1, 10000);
+	check(smmDCSBoostWorthFrom(one, 1, 8000, 1.2) && near(incr, 500) && smmDCSBoostPriceCapFrom(10500, incr, 1.2, 100000) == 499, "incremental cap");
+	check(near(smmDCSBoostIncrementalFrom(unl, 2, 15000), 20000) && smmDCSBoostPriceCapFrom(50000, 20000, 1.2, 100000) == 19999 && smmDCSBoostPriceCapFrom(50000, 20000, 1.2, 5000) == 5000 && smmDCSBoostPriceCapFrom(50000, 0, 1.2, 5000) == 0, "cap min");
+	check(smmDCSBoostStateFrom(false, "", false, 0) == "" && smmDCSBoostStateFrom(false, "", false, 3) == "noboost" && smmDCSBoostStateFrom(false, "", true, 0) == "active" && smmDCSBoostStateFrom(true, "used", true, 0) == "used" && smmDCSBoostStateFrom(true, "used", false, 0) == "used-done" && smmDCSBoostStateFrom(true, "active", false, 3) == "active-done", "boost state");
+	check(smmDCSBoostUncertainFrom("using") && !smmDCSBoostUncertainFrom("used") && !smmDCSBoostResumeFrom("using-done") && !smmDCSBoostUncertainFrom("using-done"), "using resumable");
+	check(!smmDCSRefreshDueFrom(49, 0, 50) && smmDCSRefreshDueFrom(50, 0, 50) && !smmDCSRefreshDueFrom(80, 50, 50) && smmDCSRefreshDueFrom(100, 50, 50), "refresh cap 50");
+	check(near(smmDCSStaleRateFrom(3, 10, 20, 0.25), 0.25) && near(smmDCSStaleRateFrom(10, 40, 20, 0.25), 0.25) && near(smmDCSStaleRateFrom(4, 40, 20, 0.25), 0.10) && near(smmDCSStaleRateFrom(40, 40, 20, 0.25), 0.9), "stale rate");
+	check(smmDCSCaptureDueFrom("unknown", 19, 20) && !smmDCSCaptureDueFrom("unknown", 20, 20) && !smmDCSCaptureDueFrom("collected", 0, 20), "capture due");
+	SmmDCLPile [int] rp = {0:pl("1,1","cold",10,false,9000,30), 1:pl("2,2","cold",11,false,8000,30), 2:pl("3,3","cold",12,false,7000,30), 3:pl("4,4","cold",13,false,6000,30), 4:pl("5,5","hot",14,false,5000,120)};
+	boolean [string] stale3 = {"1,1":true, "2,2":true, "3,3":true}; int [string] noCeil;
+	SmmDCLPile [int] rebuilt = smmDCLPrFilterFrom(rp, stale3, noCeil);
+	check(count(rebuilt) == 2 && rebuilt[0].pos == "4,4" && rebuilt[1].pos == "5,5", "refresh skips stale3");
+	int [string] ceilM = {"hot":40};
+	check(count(smmDCLPrFilterFrom(rp, stale3, ceilM)) == 1, "ceiling filters hot");
+	clear(smmDTestProps); smmDCLRunReset();
+	smmDCLRunVisited["7,7"] = true; smmDCLRunUnknown["8,8"] = true;
+	SmmDCSUnknownSeen [string] deadSeen; string sig99 = smmDCSRowSigFrom("trial", "cold gems", "cold");
+	deadSeen["9,9"] = new SmmDCSUnknownSeen("cold", 3, "20000101", 60, "dead", 3, "20000101", sig99);
+	deadSeen["9,8"] = new SmmDCSUnknownSeen("cold", 3, "20000101", 60, "dead", 3, "20000101", sig99);
+	smmDTestProps[kSmmDCLUnknownSeenKey] = smmDCSFormatUnknownSeen(deadSeen);
+	SmmDCLMapRow [string] liveRows = {"9,9":new SmmDCLMapRow(1,9,9,10.0,"cold","","","trial","cold gems",false,false,false), "9,8":new SmmDCLMapRow(2,9,8,10.0,"hot","","","trial","hot gems",false,false,false)};
+	boolean [string] skipNow = smmDCLPrSkipNow(liveRows);
+	check((skipNow contains "7,7") && (skipNow contains "8,8") && (skipNow contains "9,9") && count(skipNow) == 3, "prSkipNow");
+	SmmDCSUnknownSeen [string] negSeen; negSeen["4,4"] = new SmmDCSUnknownSeen("cold", 1, smmGameDate(), 60, "neg", 0, "", sig99);
+	smmDCLDeadTransition(negSeen, "4,4", 55); check(negSeen["4,4"].status == "dead", "dead transition once");
+	smmDCLDeadTransition(negSeen, "4,4", 55); check(negSeen["4,4"].status == "dead", "dead transition idempotent");
+	smmDCLRunReset(); check(count(smmDCLRunVisited) == 0 && smmDCLRunPileVisits == 0, "run reset");
+	smmDTestProps[kSmmDCLResCeilingKey] = smmDEpoch() + "|cold:33,hot:x"; smmDCLSetResCeiling("hot", 40);
+	int [string] ceilNow = smmDCLResCeilings(); check(ceilNow["cold"] == 33 && ceilNow["hot"] == 40 && count(ceilNow) == 2, "ceilings round-trip");
+	smmDCLCapturePage("1,1", "unknown", "<html/>"); smmDCLCapturePage("1,2", "collected", "<html/>");
+	check(smmDTestProps[kSmmDCLPageCapturesKey] == smmDEpoch() + "|1", "page capture count");
+	smmDCLMarkBoost("cold", "used"); check(smmDCLBoostDoneFor("cold") && !smmDCLBoostDoneFor("hot"), "boost per element");
+	smmDCLMarkBoost("hot", "used"); check(smmDCLBoostStatusFor("hot") == "used" && smmDCSBoostResumeFrom(smmDCLBoostStatusFor("hot")), "boost resume");
+	smmDCLMarkBoost("hot", "used-done");
+	check(smmDCLBoostStatusFor("hot") == "used-done" && !smmDCSBoostResumeFrom("used-done") && smmDCLBoostStatusFor("cold") == "used", "boost done");
+	check(!smmDCSBoostResumeFrom("notworth") && !smmDCSBoostResumeFrom("budget") && !smmDCSBoostResumeFrom(""), "no other resumes");
+	string hx = "0123456789abcdef0123456789abcdef";
+	string kept = smmDCLRedactPage("<a href='choice.php?pwd=" + hx + "&x=1'>x</a> var pwdhash = \"" + hx + "\"; {\"pwdhash\":\"" + hx.to_upper_case() + "\"} <input type=hidden name=\"pwd\" value = \"" + hx + "\">", "");
+	check(!kept.to_lower_case().contains_text("0123456789abcdef") && kept.contains_text("pwd=REDACTED") && smmDCLRedactPage("hash a1b2c3d4e5 kept", "a1b2c3d4e5") == "hash REDACTED kept", "redaction");
+	check(smmDCSBoostMaxPriceFrom(12000, 1.2) == 9999 && smmDCSBoostMaxPriceFrom(0, 1.2) == 0 && smmDCLDeferHaveAtFrom("res;cold;51;42;60") == 42 && smmDCLDeferHaveAtFrom("short;hot;30;50") == 30 && smmDCLDeferHaveAtFrom("hp;1;2;3") == -1, "max price & defer haveAt");
+	SmmDCLTurn [string] tlog;
+	for (int i = 0; i < 30; i++) { SmmDCLTurn t; t.kind = i < 6 ? "skip" : "pile"; t.outcome = i == 0 ? "resistance_short" : ""; tlog["20261221:1:1|" + i + "|p" + i] = t; }
+	SmmDCLTurn oldT; oldT.kind = "skip"; for (int i = 0; i < 30; i++) tlog["20261218:1:1|" + i + "|q" + i] = oldT;
+	SmmDCLTurn fightT; fightT.kind = "fight"; tlog["20261220:1:1|1|f"] = fightT;
+	check(nearRate(smmDCLStaleRateFrom(tlog, "20261221"), 5.0 / 29.0), "stale rate from turns log");
+	SmmDCSUnknownSeen [string] prMap; prMap["0,0"] = new SmmDCSUnknownSeen("cold", 3, "20261201", 60, "dead", 3, "20261201", "trial/x/cold");
+	for (int i = 1; i <= 401; i++) prMap["1," + i] = new SmmDCSUnknownSeen("cold", 2, "20261210", 60, "", 0, "", "");
+	smmDCSPruneUnknownSeenFrom(prMap, "20261221", 400); check((prMap contains "0,0") && count(prMap) == 401, "signed dead survives ordinary prune");
+	SmmDCSUnknownSeen [string] pdMap; for (int i = 1; i <= 3; i++) pdMap["2," + i] = new SmmDCSUnknownSeen("cold", 3, "2026120" + i, 60, "dead", 3, "", "sig");
+	smmDCSPruneUnknownSeenFrom(pdMap, "20261221", 2); check(count(pdMap) == 2 && !(pdMap contains "2,1"), "dead prune bound");
+	SmmDCLTurn [string] klog; SmmDCLTurn kt;
+	check(smmDCLFreeKeyFrom(klog, "e|5|1,1") == "e|5|1,1", "plain key");
+	klog["e|5|1,1"] = kt; klog["e|5|1,1|2"] = kt;
+	check(smmDCLFreeKeyFrom(klog, "e|5|1,1") == "e|5|1,1|3" && smmDCLLogTurn("e|5|1,1|3") == 5, "free key + log turn");
+	check(smmDCSBoostBoughtFrom("bought") && !smmDCSBoostBoughtFrom("using") && !smmDCSBoostBoughtFrom("used"), "bought resume state");
+	float [int] bPiles = {0:15000, 1:15000}, bRooms = {0:20000, 1:10000}, bHiRooms = {0:20000, 1:18000}, bMidRooms = {0:20000, 1:14000}, bOne = {0:15000};
+	int bAdmit = smmDCSPotionAdmitCountFrom(bPiles, bRooms, 2, 2, 10000, -1, 0);
+	float [int] bAdmitted; for (int bi = 0; bi < bAdmit; bi++) bAdmitted[bi] = bPiles[bi];
+	check(bAdmit == 1 && near(smmDCSBoostIncrementalAgainstFrom(bAdmitted, bRooms, 2, 2, 10000), 5000), "boost displacement 5k");
+	check(smmDCSPotionAdmitCountFrom(bPiles, bHiRooms, 2, 2, 10000, -1, 0) == 0 && near(smmDCSBoostIncrementalAgainstFrom(bOne, bMidRooms, 2, 2, 10000), 1000), "boost displacement 0 and 1k");
+	float [int] noOther;
+	check(smmDCSBoostRetryAdmitFrom(12000, noOther, 1, 5000, -1, 0) && smmDCSBoostRetryAdmitFrom(11000, noOther, 1, 5000, -1, 0) && !smmDCSBoostRetryAdmitFrom(14000, noOther, 0, 5000, -1, 0), "zero-turn miss recomputes retry admission");
+	check(smmDCSBoostRetryAdmitFrom(15000, noOther, 1, 5000, -1, 0) && smmDCSBoostRetryAdmitFrom(14000, noOther, 1, 5000, -1, 0), "boosted retries recompute admission");
+	string buyPend = smmDCSBoostBuyingStateFrom(1); string bought1 = smmDCSBoostResolveBuyingFrom(buyPend, 2);
+	check(buyPend == "buying:1" && smmDCSBoostBuyingFrom(buyPend) && smmDCSBoostBuyingHaveFrom(buyPend) == 1 && !smmDCSBoostBuyingFrom("bought") && !smmDCSBoostBuyingFrom("buying:abc") && bought1 == "bought:1" && smmDCSBoostBoughtFrom(bought1) && smmDCSBoostBoughtBaseFrom(bought1) == 1 && smmDCSBoostBoughtConsumableFrom(bought1, 2, 0) && !smmDCSBoostBoughtConsumableFrom(bought1, 1, 0) && smmDCSBoostBoughtConsumableFrom(bought1, 1, 1) && smmDCSBoostResolveBuyingFrom(buyPend, 1) == "nobuy", "buying:<base> -> bought:<base> protection");
+	int resExpired = 49, resRenewed = 51;
+	check(51 > resExpired && 51 <= resRenewed && !smmDCSBoostUnlocksFrom(42, 9, 42) && smmDCSBoostUnlocksFrom(42, 9, 51), "renew res buffs before reachability");
 smmDCLTPItem=$item[none];clrT();smmDCLMapLoaded=false;smmDCLPileTurnsCache=-1;smmDTestMode=false;
 if (failures==0) print("PASS smmDailyCrimboSplitTest: "+checks+" checks");
 else print("FAILED smmDailyCrimboSplitTest: "+failures+" of "+checks);
