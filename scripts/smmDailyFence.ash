@@ -83,8 +83,15 @@ boolean [item] smmDFenceEffectiveItems(string configuredItems, int fiestaExitsLe
 	return smmDFenceEffectiveItems(parsed, fiestaExitsLeft);
 }
 
+// #436: the default list dropped Special Seasoning because garbo runs with
+// nodiet. With smm.daily.garboNoDiet=false garbo eats again, and the game uses
+// one Special Seasoning with each food, so it is fenced for that run again.
+boolean smmDFenceNeedsSeasoning(boolean garboNoDiet) { return !garboNoDiet; }
+
 boolean [item] smmDFenceEffectiveItems(int fiestaExitsLeft) {
-	return smmDFenceEffectiveItems(smmDSetting("fenceItems"), fiestaExitsLeft);
+	boolean [item] items = smmDFenceEffectiveItems(smmDSetting("fenceItems"), fiestaExitsLeft);
+	if (smmDFenceNeedsSeasoning(smmDSettingBool("garboNoDiet"))) items[$item[Special Seasoning]] = true;
+	return items;
 }
 
 boolean [item] smmDFenceItems() {
@@ -316,7 +323,7 @@ void smmDFence(boolean [item] items) {
 }
 
 void smmDFenceFor(int fiestaExitsLeft) {
- smmDFence(smmDFenceEffectiveItems(smmDSetting("fenceItems"), fiestaExitsLeft));
+ smmDFence(smmDFenceEffectiveItems(fiestaExitsLeft));
 }
 
 void smmDFence() {

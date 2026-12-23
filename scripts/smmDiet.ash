@@ -54,7 +54,8 @@
 //   sinkvalue=N    meat per adventure spent overdrunk past the cap (default:
 //                  the best of smmUtils' overdrunkSinks; 0: none, trim instead)
 //   organs=F,D,S   override remaining fullness,drunkenness,spleen (no gear counted)
-//   lucky=N        Lucky! adventures wanted from Lucky Lindy (default 3)
+//   lucky=N        Lucky! adventures wanted from Lucky Lindy (default 1: Lucky!
+//                  does not stack; none while Lucky! is already active)
 //   pvp=N          meat per PvP fight (default 0)
 //   itemdrop=N     meat one adventure with +1% Item Drop is worth, for the
 //                  effects consumables give (default: smm.ItemDropValue, else
@@ -412,6 +413,37 @@ string smmDietReconcilePendingBuyFrom(string pendingRaw, string epoch, int actua
 	return "";
 }
 
+// #438: a pending purchase record that contradicts the account (Meat moved for
+// another reason before the restart, or the record is damaged) used to block
+// every later diet run of the day. It is now settled the safe way round: the
+// interrupted purchase earns no fresh credit, so whatever it bought stays
+// Museum stock, and the budget is charged what the Meat balance lost, at most
+// the purchase's own ceiling. itemId 0: nothing in the record could be used.
+SmmDietPendingReconcile smmDietPendingBuyFallback(string pendingRaw, string epoch, int actualMeat, int curCredit, int curSpent, int curBought) {
+	SmmDietPendingReconcile res; res.targetCredit = curCredit; res.targetSpent = curSpent; res.targetBought = curBought;
+	if (pendingRaw == "" || epoch == "" || !pendingRaw.starts_with(epoch + "|")) return res;
+	string [int] p = split_string(pendingRaw.substring(length(epoch) + 1), "\\|");
+	if (count(p) < 1 || !p[0].is_integer() || p[0].to_int() <= 0) return res;
+	res.itemId = p[0].to_int(); res.targetCredit = 0;
+	if (count(p) != 8) return res;
+	for (int i = 1; i < 8; i++) if (!p[i].is_integer() || p[i].to_int() < 0) return res;
+	int reqQty = p[2].to_int(); int prevCredit = p[3].to_int(); int beforeMeat = p[4].to_int(); int prevSpent = p[5].to_int(); int prevBought = p[6].to_int(); int unitCap = p[7].to_int();
+	res.targetCredit = max(0, min(curCredit, prevCredit));
+	int ceiling = (unitCap > 0 && reqQty > 2000000000 / unitCap) ? 2000000000 : reqQty * unitCap;
+	int charge = max(0, min(beforeMeat - actualMeat, ceiling));
+	res.targetSpent = max(curSpent, prevSpent + charge); res.targetBought = max(curBought, prevBought + charge);
+	return res;
+}
+
+// #438: a fresh credit the copies still owned no longer cover (some went into
+// the Display Case between runs) is lowered to what they do cover, instead of
+// blocking the diet for the rest of the day. Never raised; no record of the
+// reserve before the purchase means no credit.
+int smmDietLoweredFreshCredit(int persistedCredit, int actualOwned, boolean hasPreReserve, int preReserve) {
+	if (persistedCredit <= 0 || !hasPreReserve || preReserve < 0) return 0;
+	return max(0, min(persistedCredit, actualOwned - preReserve));
+}
+
 string smmDietReconcilePersistedMuseumState() {
 	smmDietMuseumCreditError = ""; string epoch = smmDietEpochNow();
 	int [int] credits = smmDietParseEpochIntMap(smmDietPref(kSmmDietFreshCreditsKey), epoch);
@@ -422,7 +454,10 @@ string smmDietReconcilePersistedMuseumState() {
 		item pit = to_item(itemId);
 		int curSpent = smmDietPrefInt("_smm.diet.spent"); int curBought = smmDietPrefInt("_smm.diet.bought");
 		SmmDietPendingReconcile r = smmDietReconcilePendingBuyState(pendingRaw, epoch, pit != $item[none] ? smmDietTotalOwnedCopies(pit) : -1, my_meat(), credits contains itemId ? credits[itemId] : 0, curSpent, curBought);
-		if (r.error != "") { smmDietMuseumCreditError = r.error; return r.error; }
+		if (r.error != "") {
+			r = smmDietPendingBuyFallback(pendingRaw, epoch, my_meat(), credits contains itemId ? credits[itemId] : 0, curSpent, curBought);
+			print("Diet: an interrupted purchase record did not match the account (" + pendingRaw + "); it is cleared with no fresh Museum credit for that purchase.", "orange");
+		}
 		if (r.itemId > 0) { if (r.targetCredit > 0) credits[r.itemId] = r.targetCredit; else remove credits[r.itemId]; }
 		set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(epoch, credits));
 		if (r.targetSpent > curSpent) set_property("_smm.diet.spent", to_string(r.targetSpent));
@@ -430,14 +465,22 @@ string smmDietReconcilePersistedMuseumState() {
 		set_property(kSmmDietPendingBuyKey, "");
 	}
 	int [int] preRes = smmDietParseEpochIntMap(smmDietPref(kSmmDietMuseumPreReserveKey), epoch);
-	foreach itemId, credit in credits {
+	boolean lowerAny = false;
+	int [int] creditIds;
+	foreach itemId in credits creditIds[count(creditIds)] = itemId;
+	foreach ci, itemId in creditIds {
+		int credit = credits[itemId];
 		if (credit <= 0) continue;
 		item it = to_item(itemId);
 		if (it == $item[none] || !is_displayable(it)) continue;
 		if (!(preRes contains itemId) || smmDietReconciledFreshCredit(credit, smmDietTotalOwnedCopies(it), preRes[itemId]) < 0) {
-			smmDietMuseumCreditError = "museum_credit_mismatch"; return smmDietMuseumCreditError;
+			int lowered = smmDietLoweredFreshCredit(credit, smmDietTotalOwnedCopies(it), preRes contains itemId, (preRes contains itemId) ? preRes[itemId] : 0);
+			print("Diet: the fresh Museum credit for " + it.name + " (" + credit + ") no longer matches the copies owned; lowered to " + lowered + ".", "orange");
+			if (lowered > 0) credits[itemId] = lowered; else remove credits[itemId];
+			lowerAny = true;
 		}
 	}
+	if (lowerAny) set_property(kSmmDietFreshCreditsKey, smmDietFormatEpochIntMap(epoch, credits));
 	return "";
 }
 
@@ -535,6 +578,11 @@ record SmmDietPrice {
 
 SmmDietPrice [item] smmDietPriceCache;
 
+// Items a finish could not buy in full today (#435): _smm.diet.shortItems. The
+// market cannot supply the plan, so for the rest of the day they have no mall
+// or store price and only spare owned copies (what was bought counts) are used.
+boolean [item] smmDietShort;
+
 // #390 3.1 (crimboDietGems): store-makeable 10-gem consumables (never bought from mall).
 int [item] smmDietStorePrice;int [item] smmDietStoreMax;int [item] smmDietStoreKeep;boolean [item] smmDietStoreOnly;
 void smmDietParseStorePrices(string r,boolean on){
@@ -603,11 +651,12 @@ SmmDietPrice smmDietPriceOf(item it, boolean fresh) {
 		smmDietPriceCache[it] = sp; return sp;
 	}
 	float p = 0;
-	if (is_tradeable(it)) {
+	boolean isShort = smmDietShort contains it;
+	if (is_tradeable(it) && !isShort) {
 		p = fresh ? mall_price(it) : historical_price(it);
 		if (p <= 0 && !fresh) p = 0;
 	}
-	int npc = npc_price(it);
+	int npc = isShort ? 0 : npc_price(it);
 	if (npc > 0 && (p <= 0 || npc < p)) p = npc;
 	SmmDietPrice result = new SmmDietPrice();
 	if (p > 0) {
@@ -699,6 +748,26 @@ int smmDietFreeSausages(int n, int made, int units) {
 	return free;
 }
 
+// Sausages to grind: never from a casing the Museum still needs (#437).
+int smmDietSausagesToMake(int left, int owned, int casings, int spareCasings) {
+	return max(0, min(left - owned, min(casings, spareCasings)));
+}
+
+// What a spare casing could otherwise be sold for, per sausage ground. It is in
+// the sausage's planned price but is not Meat paid (smmDietCashPrice leaves it out).
+float smmDietSausageCasingValue;
+
+// The planned price of one sausage: the grinder's Meat and the casings' value,
+// averaged over all n sausages (owned ones cost nothing).
+float smmDietSausagePrice(int makeCost, int make, float casingValue, int n) {
+	return n <= 0 ? 1.0 : max(1.0, round((makeCost + make * max(0.0, casingValue)) / n));
+}
+
+// The share of that price that is casing value, not Meat.
+float smmDietSausageCasingShare(int make, float casingValue, int n) {
+	return n <= 0 ? 0.0 : make * max(0.0, casingValue) / n;
+}
+
 DietItem smmDietNewItem(string name) {
 	DietItem e = new DietItem();
 	e.name = name;
@@ -708,6 +777,7 @@ DietItem smmDietNewItem(string name) {
 
 boolean smmDietSausageEntry(DietItem e) {
 	item it = $item[magical sausage];
+	smmDietSausageCasingValue = 0.0;
 	int left = smmRPAllowedUses(max(0,23 - smmDietPrefInt("_sausagesEaten")),smmRPItemCosts($item[magical sausage]));
 	if (left <= 0) return false;
 	int owned = min(left, smmDietSpareCopies(it));
@@ -715,7 +785,8 @@ boolean smmDietSausageEntry(DietItem e) {
 	int makeCost = 0;
 	int free = 0;
 	if (available_amount($item[Kramco Sausage-o-Matic&trade;]) > 0 || available_amount($item[replica Kramco Sausage-o-Matic&trade;]) > 0) {
-		make = min(left - owned, available_amount($item[magical sausage casing]));
+		item casing = $item[magical sausage casing];
+		make = smmDietSausagesToMake(left, owned, available_amount(casing), smmDietSpareCopies(casing));
 		makeCost = smmDietSausageCost(make, smmDietPrefInt("_sausagesMade"), smmDietPrefInt("sausageGrinderUnits"));
 		free = smmDietFreeSausages(make, smmDietPrefInt("_sausagesMade"), smmDietPrefInt("sausageGrinderUnits"));
 	}
@@ -728,7 +799,9 @@ boolean smmDietSausageEntry(DietItem e) {
 	e.hasSize = true;
 	e.size = dtoSize(0, 0, 0);
 	e.limit = n;
-	e.price = max(1, round(to_float(makeCost) / n));
+	float casingValue = (make > 0 && (smmDietMuseumSpare contains $item[magical sausage casing])) ? max(0, smmDietMuseumSpare[$item[magical sausage casing]].liquid) : 0.0;
+	e.price = smmDietSausagePrice(makeCost, make, casingValue, n);
+	smmDietSausageCasingValue = smmDietSausageCasingShare(make, casingValue, n);
 	e.owned = true;
 	e.eat = true;
 	e.free = owned + free;  // the ones that cost no Meat
@@ -1091,6 +1164,7 @@ boolean [item] smmDietCandidates() {
 	foreach i, x in smmDietExtenders() list[to_item(x.name)] = true;
 	foreach i, x in smmDietSimple() list[to_item(x.name)] = true;
 	list[$item[magical sausage]] = true;
+	list[$item[magical sausage casing]] = true;  // ground into sausages: only spare ones (#437)
 	remove list[$item[none]];
 	return list;
 }
@@ -1449,6 +1523,15 @@ void smmDietApplyFillBase(DietSettings s) {
 	s.excluded["Three Sheets to the Wind"] = true;
 }
 
+// Lucky! effects the plan may count on (#438). Lucky! does not stack, and the
+// diet drinks its Lucky Lindys one after another with no adventure between, so
+// only the first is worth a clover: 1 unless lucky=N says otherwise, and none
+// while Lucky! is already active (as for the clovermint).
+int smmDietLuckyWanted(boolean hasOption, int option, boolean luckyActive) {
+	if (luckyActive) return 0;
+	return hasOption ? max(0, option) : 1;
+}
+
 DietSettings smmDietBuildSettings(string [string] opts) {
 	DietSettings s = new DietSettings();
 	float advValue = smmDietNumber(opts["value"]);
@@ -1508,7 +1591,7 @@ DietSettings smmDietBuildSettings(string [string] opts) {
 	if (smmDietPrefBool("_spaghettiBreakfastEaten") || my_fullness() > 0) excluded["spaghetti breakfast"] = true;
 	if (smmDietPrefBool("_coldOne") && available_amount($item[Cold One]) == 0) excluded["Cold One"] = true;
 
-	int lucky = opts contains "lucky" ? smmDietInt(opts["lucky"]) : 3;
+	int lucky = smmDietLuckyWanted(opts contains "lucky", opts contains "lucky" ? smmDietInt(opts["lucky"]) : 0, have_effect($effect[Lucky!]) > 0);
 
 	s.pvpValue = smmDietNumber(opts["pvp"]);
 	s.classid = smmDietClassId();
@@ -1583,6 +1666,7 @@ record DietPlan {
 	boolean trimmed;
 	float base;
 	int held;
+	int effectHeld;          // adventures a surviving rollover effect adds, held against the cap (#438)
 };
 
 DietSpec smmDietRowSpec(DietRow row) { return dtoSpecs[row.spec]; }
@@ -1843,7 +1927,7 @@ record SmmDietKnap {
 // clean an organ are always kept (others rely on the space they free). Ties
 // go to more adventures, to end the day closer to the cap. With unlimited
 // room nothing is dropped and the overdrink worth most is picked.
-void smmDietChooseLate(DietPlan plan, DietSettings settings) {
+void smmDietChooseLate(DietPlan plan, DietSettings settings, boolean [int] refused) {
 	clear(plan.dropped);
 	plan.hasOverdrink = false;
 	float eps = kDietEpsilon;
@@ -1876,6 +1960,7 @@ void smmDietChooseLate(DietPlan plan, DietSettings settings) {
 		int lim = smmDietRowSpec(od).item.limit;
 		if (lim != 0 && used[od.name] >= lim) continue;
 		if (od.value <= eps) continue;
+		if (refused contains od.spec) continue;  // too small to overdrink (smmDietLatePlan)
 		drinks[count(drinks)] = od;
 	}
 
@@ -1967,20 +2052,57 @@ void smmDietChooseLate(DietPlan plan, DietSettings settings) {
 	if (!unlimited) smmDietDropIdleExtenders(plan, settings);
 }
 
+void smmDietChooseLate(DietPlan plan, DietSettings settings) {
+	boolean [int] none;
+	smmDietChooseLate(plan, settings, none);
+}
+
+// Liver the plan leaves free before the overdrink: what is left of the day's
+// space once every unit of phases 1-3 the plan keeps is in.
+int smmDietLiverLeft(DietPlan plan, DietSettings settings) {
+	int used = 0;
+	foreach i, r in plan.rows {
+		if (r.isNightcap) continue;
+		int n = 0;
+		for (int ph = 1; ph < kSmmDietLastPhase; ph++) n += plan.parts[i, ph];  // phase 4 is the overdrink itself
+		used += smmDietUnitSize(r)[1] * n;
+	}
+	return settings.organs[1] - used;
+}
+
+// An overdrink must take you past the liver limit (#438). One no larger than
+// the liver left only fills it: the finish would then end "not overdrunk" with
+// the organ gear still on. Trimming can leave such space by dropping drinks.
+boolean smmDietOverdrinkTooSmall(int drinkSize, int liverLeft) {
+	return drinkSize <= max(0, liverLeft);
+}
+
+int kSmmDietOverdrinkTries = 8;  // re-picks after an overdrink turned out too small
+
 // Phases split and nightcap chosen for room adventures at finish
 // (unlimited: nothing trimmed). plan.late: the adventures finish adds.
 DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finish, boolean unlimited, float room) {
-	DietPlan plan = new DietPlan();
-	foreach i, r in result.rows plan.rows[i] = r;
-	foreach i, r in result.overdrinks plan.overdrinks[i] = r;
-	plan.parts = smmDietSplitPhases(plan.rows, settings);
-	plan.adv = smmDietPhaseAdventures(plan.rows, plan.parts);
-	plan.roomUnlimited = unlimited;
-	plan.room = room;
-	plan.roll = finish ? 1 : 3;
-	plan.value = 0;
-	foreach i, r in plan.rows plan.value += r.value;
-	smmDietChooseLate(plan, settings);
+	DietPlan plan;
+	boolean [int] refused;  // overdrink specs too small for the liver a pick left (#438)
+	for (int tries = 0; ; tries++) {
+		plan = new DietPlan();
+		foreach i, r in result.rows plan.rows[i] = r;
+		foreach i, r in result.overdrinks plan.overdrinks[i] = r;
+		plan.parts = smmDietSplitPhases(plan.rows, settings);
+		plan.adv = smmDietPhaseAdventures(plan.rows, plan.parts);
+		plan.roomUnlimited = unlimited;
+		plan.room = room;
+		plan.roll = finish ? 1 : 3;
+		plan.value = 0;
+		foreach i, r in plan.rows plan.value += r.value;
+		smmDietChooseLate(plan, settings, refused);
+		if (!plan.hasOverdrink) break;
+		int liverLeft = smmDietLiverLeft(plan, settings);
+		if (!smmDietOverdrinkTooSmall(smmDietRowSpec(plan.overdrink).size[1], liverLeft)) break;
+		if (tries >= kSmmDietOverdrinkTries) break;  // keep the pick: the finish reports not_overdrunk as before
+		// Pick again without the drinks this much free liver rules out.
+		foreach i, od in result.overdrinks if (smmDietOverdrinkTooSmall(smmDietRowSpec(od).size[1], liverLeft)) refused[od.spec] = true;
+	}
 	plan.late = smmDietAdvFrom(plan.adv, plan.roll);
 	// how far above the average (the plan's figure) finish's adventures can roll
 	plan.spread = 0;
@@ -1998,7 +2120,7 @@ DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finis
 // the stop point is below 0 -- the nightcap alone passes the cap even with no
 // adventures held -- it is 0 and smmDietChooseLate trims the nightcap to what
 // fits. No plan loses an adventure at rollover.
-DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
+DietPlan smmDietPlanDayCore(DietSettings settings, boolean finish) {
 	float [int] savedBonus;
 	boolean [string] addedExclusions;
 	if (!smmDietAllowRolloverEffectBonus(settings)) {
@@ -2035,6 +2157,42 @@ DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
 		foreach c, b in savedBonus dietConsumables[c].bonusadv = b;
 		foreach name in addedExclusions remove settings.excluded[name];
 	}
+	return plan;
+}
+
+// #438: Three Sheets to the Wind drunk at finish keeps its 1-turn effect (+10
+// adventures at rollover) unless a turn is spent afterwards. With an overdrunk
+// sink the plan assumed one would be, but a plan with no overdrunk turns and
+// nothing past the cap spends none: the +10 then arrives uncounted. True for
+// such a plan (a credited bonus is already in plan.late).
+boolean smmDietRolloverEffectUncounted(DietPlan plan, DietSettings settings) {
+	if (settings.overdrunkTurns != 0 || plan.overflow > 0) return false;  // a turn after finish ends the effect
+	if (smmDietAllowRolloverEffectBonus(settings)) return false;          // credited and counted
+	foreach r, row in plan.rows
+		if (row.name == $item[Three Sheets to the Wind].name && smmDietUnits(plan, r, plan.roll) > 0) return true;
+	return false;
+}
+
+// The uncounted +10 fits when that many more adventures can be spent before finish.
+boolean smmDietCanHoldRolloverEffect(boolean trimmed, int stopAt) {
+	return !trimmed && stopAt >= kSmmDietThreeSheetsBonus;
+}
+
+DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
+	DietPlan plan = smmDietPlanDayCore(settings, finish);
+	if (!smmDietRolloverEffectUncounted(plan, settings)) return plan;
+	if (smmDietCanHoldRolloverEffect(plan.trimmed, plan.stopAt)) {
+		// hold the +10 against the cap: stop that much lower
+		plan.stopAt -= kSmmDietThreeSheetsBonus;
+		plan.effectHeld = kSmmDietThreeSheetsBonus;
+		return plan;
+	}
+	// No room for it under the cap: plan the day without the drink.
+	string name = $item[Three Sheets to the Wind].name;
+	if (settings.excluded[name]) return plan;
+	settings.excluded[name] = true;
+	try { plan = smmDietPlanDayCore(settings, finish); }
+	finally { remove settings.excluded[name]; }
 	return plan;
 }
 
@@ -2101,7 +2259,10 @@ void smmDietEmitRunStatus(string status) {
 // price is the grinder's cost averaged over the day's sausages).
 float smmDietCashPrice(DietItem e) {
 	if (e.speakeasy > 0) return e.speakeasy;
-	if (e.name == "magical sausage") return e.price > 1 ? e.price : 0;
+	if (e.name == "magical sausage") {
+		float cash = e.price - max(0.0, smmDietSausageCasingValue);  // the grinder's Meat only (#437)
+		return cash > 1 ? cash : 0;
+	}
 	return 0;
 }
 
@@ -2790,6 +2951,21 @@ SmmDietSynthPair smmDietBetterLiveSynthPair(item curA, item curB, int curCap, fl
 	return new SmmDietSynthPair();
 }
 
+// What the refresh does with a planned purchase whose live price lookup found
+// no seller (#434). The plan priced it from an earlier (historical) price, so
+// leaving it in would fail the final check on this run and on every rerun.
+//   ""      the lookup found a market or store price: the normal price rule
+//   "keep"  never priced from a market (Cold One and spaghetti breakfast from
+//           their skills, the Mayo Clinic's rows)
+//   "owned" no seller, but spare copies are owned: use only those
+//   "drop"  no seller and nothing spare (helpers are bought or left out)
+// marketItem: tradeable and not a store-made row. spare: live.limit.
+string smmDietLostPriceRule(boolean liveOk, boolean liveOwned, float plannedPrice, boolean directCash, boolean marketItem, boolean usesSpares, int spare) {
+	if (!liveOk) return (plannedPrice <= 0 || directCash) ? "keep" : "drop";
+	if (!liveOwned || !marketItem) return "";
+	return (usesSpares && spare > 0) ? "owned" : "drop";
+}
+
 // Re-checks the live mall price of everything the plan buys and applies the
 // average-sale-price rule to it. True when anything changed, so that the day
 // must be planned again.
@@ -2977,7 +3153,23 @@ boolean smmDietRefreshPlanPrices(DietPlan plan) {
 		}
 		item it = to_item(e.name);
 		SmmDietPrice live = smmDietPriceOf(it, true);
-		if (!live.ok) continue;
+		string lost = smmDietLostPriceRule(live.ok, live.owned, e.price, smmDietIsDirectCashHelper(e.name),
+			is_tradeable(it) && !(smmDietStoreOnly contains it), smmDietUsesOwnedSpares(e), live.limit);
+		if (lost == "keep") continue;
+		if (lost == "drop") {
+			print("Not planning " + e.name + ": it was priced at " + smmDietFmt(e.price) + " from an earlier price, and nothing sells it now.", "orange");
+			remove dietConsumables[c];
+			changed = true;
+			continue;
+		}
+		if (lost == "owned") {
+			print("Not buying " + e.name + ": nothing sells it now; only the " + live.limit + " spare owned are used.", "orange");
+			e.limit = e.limit != 0 ? min(e.limit, live.limit) : live.limit;
+			e.price = max(e.price, live.price);  // an unlisted item is not cheaper than it was planned at
+			e.owned = true;
+			changed = true;
+			continue;
+		}
 		if (smmDietAbs(live.price - e.price) > 0.02 * e.price) {
 			print("Price of " + e.name + ": " + smmDietFmt(e.price) + " -> " + smmDietFmt(live.price), "gray");
 			e.price = live.price;
@@ -3169,6 +3361,8 @@ void smmDietPrintStopPoint(DietPlan plan, DietSettings settings, boolean finish)
 	else
 		print("Stop point: stop adventuring with " + plan.stopAt + " adventures left, then " + (finish ? "finish" : "run: call diet.ash finish")
 			+ "; good_night_adv then spends " + over + " of them overdrunk." + at, "blue");
+	if (plan.effectHeld > 0)
+		print("The stop point is " + plan.effectHeld + " lower than that sum: no turn is spent after finish, so Three Sheets to the Wind adds " + plan.effectHeld + " at rollover.", "gray");
 }
 
 // Flag Sweat Out Some Booze: what this run will cast, or why it isn't counted.
@@ -3299,7 +3493,8 @@ float smmDietPlannedPrice(string name) {
 
 // Meat that fetching missing more copies outside the mall will cost, where it
 // can be known: a store's price, the sausage grinder's, the Mayo Clinic's.
-// Anything else there is made from what is owned, which costs nothing.
+// Anything else there is made from what is owned and costs no Meat; its inputs
+// are checked against the Museum and valued by smmDietFallbackGuard.
 float smmDietFallbackCost(string name, int missing, int npc) {
 	if (npc > 0) return npc * missing;
 	if (name == "magical sausage") return smmDietSausageCost(missing, smmDietPrefInt("_sausagesMade"), smmDietPrefInt("sausageGrinderUnits"));
@@ -3316,6 +3511,54 @@ string smmDietFallbackMode(string name, int missing, int npc, float cost, float 
 	if (name == "magical sausage") return "sausage";
 	if (name == "Mayoflex" || name == "Mayodiol") return "mayo";
 	return smmDailyOwnedCraftMethod(craftMethod, missing, paidTurns, cooks, mixes, knoll, stills) ? "owned-craft" : "";
+}
+
+// #437: the non-mall fallbacks use up owned inputs, and those are Museum stock
+// like anything else (docs/collection-objective.md: crafting checks every
+// ingredient). A craft goes ahead only when every direct ingredient is already
+// owned in spare copies, so the native retrieval never has to reach into a
+// deeper recipe nobody checked; grinding only from spare casings.
+int smmDietInputSpare(string name) {
+	item it = to_item(name);
+	return it == $item[none] ? 0 : max(0, min(available_amount(it), smmMuseumSpareCopies(it)));
+}
+
+boolean smmDietCraftInputsSpare(int [item] ingredients, int missing, string spareFn) {
+	if (missing < 1 || count(ingredients) == 0) return false;
+	foreach ing, amount in ingredients {
+		if (amount < 1 || missing > 1000000 / amount) return false;
+		if (smmDietSpareOf(spareFn, ing.name) < amount * missing) return false;
+	}
+	return true;
+}
+
+// What the spare inputs could otherwise be sold for ("value" is per copy).
+float smmDietCraftInputsValue(int [item] ingredients, int missing, float [item] value) {
+	float total = 0;
+	foreach ing, amount in ingredients total += amount * missing * max(0.0, value[ing]);
+	return total;
+}
+
+// The fallback mode after the Museum check: "" (refuse) when an input is not
+// spare, or when the spare inputs are worth more than the plan was going to
+// pay for the missing copies (planned <= 0: no planned price to hold it to).
+string smmDietFallbackGuard(string mode, boolean inputsSpare, float inputsValue, float planned, int missing) {
+	if (mode != "owned-craft" && mode != "sausage") return mode;
+	if (!inputsSpare) return "";
+	if (mode == "owned-craft" && planned > 0 && inputsValue > planned * kSmmDietPriceSlack * missing) return "";
+	return mode;
+}
+
+string smmDietFallbackGuardNow(string mode, string name, int missing) {
+	if (mode == "sausage") return smmDietFallbackGuard(mode, smmDietInputSpare($item[magical sausage casing].name) >= missing, 0.0, 0.0, missing);
+	if (mode != "owned-craft") return mode;
+	int [item] ingredients = get_ingredients(to_item(name));
+	boolean spare = smmDietCraftInputsSpare(ingredients, missing, "smmDietInputSpare");
+	float [item] value;
+	if (spare) foreach ing in ingredients value[ing] = smmItemLiquidValue(ing);
+	string guarded = smmDietFallbackGuard(mode, spare, smmDietCraftInputsValue(ingredients, missing, value), smmDietPlannedPrice(name), missing);
+	if (guarded == "") print("Not making " + name + " from owned ingredients: " + (spare ? "they are worth more than buying it was planned to cost." : "the Museum still needs one of them, or it is not owned."), "orange");
+	return guarded;
 }
 
 // KoLmafia models the Mayo Clinic as a Meat-currency coinmaster
@@ -3373,6 +3616,7 @@ boolean smmDietAcquire(string name, int n, float plannedOverride) {
 	int missing = n - available_amount(it);
 	string mode = smmDietFallbackMode(name, missing, npc, smmDietFallbackCost(name, missing, npc), smmDietBudgetLeftNow(), fenced,
 		craft_type(it), creatable_turns(it, missing, false), free_cooks(), free_mixes(), knoll_available(), stills_available());
+	mode = smmDietFallbackGuardNow(mode, name, missing);
 	if (mode != "") {
 		// Fence every automatic purchase source not explicitly modeled by mode.
 		string [string] saved;
@@ -3561,6 +3805,52 @@ boolean smmDietHelperChangesCapacity(string helper) {
 	return helper == "Mayodiol" || helper == "dieting pill";
 }
 
+// A helper the plan can do without: one that only adds adventures. Without
+// it the food or drink is still consumed, with a warning (#438). A helper that
+// changes the organ space the item takes stops the unit as before.
+boolean smmDietHelperOptional(string helper) { return !smmDietHelperChangesCapacity(helper); }
+
+// Special Seasoning (#436): the game uses one from inventory with every food
+// eaten, whether or not the plan asked for it. When the plan did not buy one
+// for this food, every copy in inventory goes to the closet first, so no copy
+// kept for the Museum is eaten and no adventure the stop point did not count is
+// added. smmDietExecute puts them back afterwards.
+int smmDietSeasoningFenced;  // copies this run moved to the closet
+boolean smmDietSeasoningTestMode; int smmDietSeasoningTestInv; int smmDietSeasoningTestCloset; boolean smmDietSeasoningTestStuck;
+int smmDietSeasoningInv() { return smmDietSeasoningTestMode ? smmDietSeasoningTestInv : item_amount($item[Special Seasoning]); }
+int smmDietSeasoningCloset() { return smmDietSeasoningTestMode ? smmDietSeasoningTestCloset : closet_amount($item[Special Seasoning]); }
+boolean smmDietSeasoningMove(int n, boolean toCloset) {
+	if (smmDietSeasoningTestMode) {
+		if (smmDietSeasoningTestStuck) return false;
+		smmDietSeasoningTestInv += toCloset ? -n : n; smmDietSeasoningTestCloset += toCloset ? n : -n;
+		return true;
+	}
+	return toCloset ? put_closet(n, $item[Special Seasoning]) : take_closet(n, $item[Special Seasoning]);
+}
+
+// How many copies to closet before a unit is consumed: all of them when it is
+// eaten and the plan has no seasoning for it, none otherwise.
+int smmDietSeasoningToFence(boolean eaten, boolean seasoningPlanned, int inInventory) {
+	return (eaten && !seasoningPlanned) ? max(0, inInventory) : 0;
+}
+
+// "" when no unplanned copy is left in inventory; else why the food is not
+// eaten (smmDietSkippable: that food is skipped and the rest of the diet goes on).
+string smmDietFenceSeasoning(boolean eaten, boolean seasoningPlanned) {
+	int n = smmDietSeasoningToFence(eaten, seasoningPlanned, smmDietSeasoningInv());
+	if (n <= 0) return "";
+	int before = smmDietSeasoningInv();
+	boolean moved = smmDietSeasoningMove(n, true);
+	smmDietSeasoningFenced += max(0, before - smmDietSeasoningInv());
+	return smmDietSeasoningInv() > 0 ? "cannot closet Special Seasoning the plan does not use" : "";
+}
+
+void smmDietRestoreSeasoning() {
+	int n = min(smmDietSeasoningFenced, smmDietSeasoningCloset());
+	smmDietSeasoningFenced = 0;
+	if (n > 0) { boolean back = smmDietSeasoningMove(n, false); }
+}
+
 int smmDietSynthUnreserved(int availableNow, int origReserved) { return max(0, availableNow - max(0, origReserved)); }
 boolean smmDietSynthCandyReady(int invCount, int unreservedCount, int need) { return need > 0 && invCount >= need && unreservedCount >= need; }
 int smmDietSynthPullAmount(int invCount, int unreservedCount, int need) { return (need <= 0 || unreservedCount < need || invCount >= need) ? 0 : need - invCount; }
@@ -3586,6 +3876,7 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 	DietSpec spec = smmDietRowSpec(row);
 	string name = row.name;
 	item [int] deferredHelpers;
+	boolean seasoningPlanned = false;
 	foreach i, n in row.notes {
 		if (n.type == "effect") {
 			if (!smmDietEnsureEffect(n.effect)) log[count(log)] = "warning: no " + n.effect + " for " + name + " (fewer adventures)";
@@ -3597,7 +3888,14 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 			}
 		} else if (n.type == "item" && n.exclude) {
 			item helperItem = to_item(n.itemName);
-			if (!smmDietAcquire(n.itemName, 1)) return "cannot get " + n.itemName;
+			if (!smmDietAcquire(n.itemName, 1)) {
+				// #438: a helper that only adds adventures is not worth losing the
+				// food or drink (and the organ space) it was planned with.
+				if (!smmDietHelperOptional(n.itemName)) return "cannot get " + n.itemName;
+				log[count(log)] = "warning: cannot get helper " + n.itemName + "; consuming " + name + " without it (fewer adventures)";
+				continue;
+			}
+			if (helperItem == $item[Special Seasoning]) seasoningPlanned = true;
 			if (smmDietUseBefore contains n.itemName) {
 				// A helper that only adds adventures can fail without harm: warn and
 				// still consume the item. One that changes organ capacity (Mayodiol
@@ -3679,6 +3977,8 @@ string smmDietConsumeUnit(SmmDietStep step, string [int] log) {
 		if (!prepared && have_effect($effect[Looking Cool])<50 && my_adventures()>=25) prepared=smmYetiPrepare("effect");
 	}
 	if (!smmDietResourcesReady(row)) return "organ capacity changed during Yeti preparation for "+name;
+	string seasoningErr = smmDietFenceSeasoning(!row.isNightcap && (type == "food" || spec.item.eat), seasoningPlanned);
+	if (seasoningErr != "") return seasoningErr;
 	boolean ok;
 	if (row.isNightcap) ok = overdrink(1, it);
 	else if (type == "food") ok = eatsilent(1, it);
@@ -3774,7 +4074,7 @@ void smmDietSortSteps(SmmDietStep [int] steps) {
 // finish stopped before the nightcap, and the overdrunk turns and good_night
 // were skipped with it. Only the nightcap itself still stops the run.
 boolean smmDietSkippable(string err, boolean nightcap) {
-	return !nightcap && err.starts_with("cannot get ");
+	return !nightcap && (err.starts_with("cannot get ") || err.starts_with("cannot closet "));
 }
 int smmDietSkipped;
 
@@ -3872,7 +4172,7 @@ boolean smmDietShouldKeepCapacityGear(boolean wore, boolean lockActive, boolean 
 	return (wore || lockActive) && !actuallyOverdrunk;
 }
 
-record SmmDietStage2Result { string error; int recordedSpent; boolean readyToConsume; };
+record SmmDietStage2Result { string error; int recordedSpent; boolean readyToConsume; item shortItem; };
 string smmDietStage2TestBuyFn; string smmDietStage2TestStoreBuyFn; int smmDietStage2TestMeat;
 int [item] smmDietStage2TestTotal; int [item] smmDietStage2TestInv; int [item] smmDietStage2TestAvail;
 int [item] smmDietStage2TestReserved; float [item] smmDietStage2TestAvg; int [item] smmDietStage2TestMall;
@@ -3945,9 +4245,42 @@ boolean smmDietStage2AcquireOne(item it, int reqQty, int cap, string epoch, SmmD
 	smmDietS2SetProp(kSmmDietPendingBuyKey, "");
 	if (bought < reqQty || gained < reqQty || smmDietS2Inv(it) < beforeInv + reqQty || smmDietS2Avail(it) < reqQty + preRes) {
 		res.error = "preflight_acquire_failed:" + it.name;
+		res.shortItem = it;  // #435: the caller plans again without it
 		return false;
 	}
 	return true;
+}
+
+// #435: a finish that could not buy an item in full fails closed (nothing is
+// consumed), records the item in _smm.diet.shortItems and plans again. The new
+// plan uses only the copies of it that are owned, so one short mall listing no
+// longer fails every rerun with the nightcap undrunk.
+string kSmmDietShortKey = "_smm.diet.shortItems";
+int kSmmDietShortReplans = 3;    // most new plans one finish makes after short buys
+boolean smmDietReplanShort;      // set by smmDietExecute: plan again, an item was newly recorded short
+
+void smmDietLoadShort(string epoch) {
+	clear(smmDietShort);
+	foreach id, on in smmDietParseEpochIntMap(smmDietS2Prop(kSmmDietShortKey), epoch) {
+		item it = to_item(id);
+		if (on > 0 && it != $item[none]) smmDietShort[it] = true;
+	}
+}
+
+// True when the item is newly recorded, so that a rerun always makes progress.
+boolean smmDietNoteShort(item it, string epoch) {
+	if (it == $item[none] || epoch == "") return false;
+	int [int] m = smmDietParseEpochIntMap(smmDietS2Prop(kSmmDietShortKey), epoch);
+	boolean added = !(m contains it.to_int()) || m[it.to_int()] <= 0;
+	m[it.to_int()] = 1;
+	smmDietS2SetProp(kSmmDietShortKey, smmDietFormatEpochIntMap(epoch, m));
+	smmDietShort[it] = true;
+	remove smmDietPriceCache[it];
+	return added;
+}
+
+boolean smmDietShouldReplanShort(boolean newlyShort, int replansDone) {
+	return newlyShort && replansDone < kSmmDietShortReplans;
 }
 
 // Stage 2 atomic acquisition preflight for finish: verify owned spares and
@@ -4086,10 +4419,15 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 	familiar fam = my_familiar();
 	boolean checkpoint = cli_execute("checkpoint");
 	smmDietSkipped = 0;
+	smmDietSeasoningFenced = 0;
 	try {
 		if (finish) {
 			smmDietStage2Preflight(plan, settings, smmDietEpochNow(), smmDietPref("smm.daily.buyFence") != "", "smmDietSpareLive", stage2);
 			if (!stage2.readyToConsume) error = stage2.error != "" ? stage2.error : "preflight_failed";
+			if (!stage2.readyToConsume && stage2.shortItem != $item[none] && smmDietNoteShort(stage2.shortItem, smmDietEpochNow())) {
+				smmDietReplanShort = true;
+				log[count(log)] = "warning: could not buy every " + stage2.shortItem.name + " the plan needs; nothing was consumed, and the day is planned again without buying it";
+			}
 		}
 		if (error == "") {
 			if (sweatCasts > 0) smmDietCastSweatOutBooze(sweatCasts, log);
@@ -4116,6 +4454,7 @@ void smmDietExecute(DietPlan plan, DietSettings settings, int lastPhase) {
 			actuallyOverdrunk = my_inebriety() > inebriety_limit();
 		}
 	} finally {
+		smmDietRestoreSeasoning();  // #436: copies closeted while food without seasoning was eaten
 		smmDietNoteSpend("_smm.diet.spent", max(0, (startMeat - my_meat()) - stage2.recordedSpent));  // against the day's diet budget
 		actuallyOverdrunk = my_inebriety() > inebriety_limit();
 		boolean lockActive = get_property(kSmmDietCapacityLockKey) == smmDietEpochNow();
@@ -4577,6 +4916,7 @@ void smmDietMainBody(string [string] opts) {
 	boolean overdrunkNow = my_inebriety() > inebriety_limit();
 	dietSemirareValue = mall_price($item[11-leaf clover]);
 	clear(smmDietPriceCache);
+	smmDietLoadShort(smmDietEpochNow());
 	smmDietParseStorePrices((opts contains "storeprice") ? opts["storeprice"] : "");
 	smmDietParseStoreOnly((opts contains "storeonly") ? opts["storeonly"] : "");
 	smmDietLoadMuseumSpare(smmDietCandidates());
@@ -4813,7 +5153,16 @@ void smmDietMain(string args) {
 	string [string] opts = smmDietParseArgs(args);
 	string tier = (opts contains "pgtier") ? opts["pgtier"] : (smmDietOpt(opts, "finish") ? "finish" : "normal");
 	string prevTier = smmPricegunSetContext(tier);
-	try { smmDietMainBody(opts); }
+	try {
+		// #435: after a short buy at finish, plan again (the item is now in
+		// _smm.diet.shortItems). Each pass is a whole new run of the command.
+		for (int replans = 0; ; replans++) {
+			smmDietReplanShort = false;
+			smmDietMainBody(opts);
+			if (!smmDietShouldReplanShort(smmDietReplanShort, replans)) break;
+			print("Planning the finish again without the item that could not be bought.", "blue");
+		}
+	}
 	finally {
 		smmPricegunSetContext(prevTier);
 		smmPricegunFlush();

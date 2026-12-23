@@ -594,6 +594,14 @@ void testFence() {
 	check(count(withoutCincho) == 2 && !withoutCincho[$item[Cincho de Mayo]], "D1a omits Cincho de Mayo once Fiesta Exits are done");
 	boolean savedTestMode = smmDTestMode;
 	smmDTestMode = true;
+	// #436: with garbo's own diet on, Special Seasoning is fenced again
+	check(!smmDFenceNeedsSeasoning(true) && smmDFenceNeedsSeasoning(false), "Special Seasoning needs the fence only when garbo eats");
+	smmDTestProps["smm.daily.garboNoDiet"] = "false";
+	boolean [item] garboEats = smmDFenceEffectiveItems(0);
+	check(count(garboEats) == 3 && garboEats[$item[Special Seasoning]], "garboNoDiet=false adds Special Seasoning to the effective fence");
+	smmDTestProps["smm.daily.garboNoDiet"] = "true";
+	check(!smmDFenceEffectiveItems(0)[$item[Special Seasoning]], "garboNoDiet=true leaves Special Seasoning out of the effective fence");
+	remove smmDTestProps["smm.daily.garboNoDiet"];
 	smmDTestProps["_cinchUsed"] = "0";
 	smmDTestProps["_cinchoRests"] = "0";
 	smmDTestProps["timesRested"] = "0";
