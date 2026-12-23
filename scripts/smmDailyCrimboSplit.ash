@@ -270,3 +270,278 @@ return count(f)==4&&is_integer(f[1])&&is_integer(f[2])&&is_integer(f[3])&&length
 }
 int smmDCSSeenShortHaveFrom(string st){return smmDCSSeenShortHasBaseFrom(st)?max(0,split_string(st,":")[2].to_int()):0;}
 int smmDCSSeenShortCapFrom(string st){return smmDCSSeenShortHasBaseFrom(st)?max(0,split_string(st,":")[3].to_int()):0;}
+
+// ---------------------------------------------------------------------------
+// PR-B2 (#392): P(e) part (b), store pricing, arbitrage, reserves, end of
+// event and the free-kill baseline
+
+record SmmDCSSink { string gem; string item; int gemCost; int reserveTarget; boolean completion; };
+SmmDCSSink [int] smmDCSParseSinksFrom(string raw) {
+	SmmDCSSink [int] out;
+	foreach i, entry in split_string(raw, "\\|") {
+		string [int] f = split_string(entry, ":");
+		if (count(f) != 5 || f[0] == "" || f[1] == "" || !is_integer(f[2]) || !is_integer(f[3])) continue;
+		if (length(f[2]) >= 7 || length(f[3]) >= 8 || (f[4] != "completion" && f[4] != "resale")) continue;
+		int cost = f[2].to_int(); int target = f[3].to_int();
+		if (cost <= 0 || target <= 0) continue;
+		out[count(out)] = new SmmDCSSink(f[0], f[1], cost, target, f[4] == "completion");
+	}
+	return out;
+}
+float smmDCSSinkGemValueFrom(float itemValue, int gemCost) { return gemCost <= 0 || itemValue <= 0.0 ? 0.0 : itemValue * 0.95 / gemCost; }
+boolean smmDCSSinkEligibleFrom(boolean completion, float volumePerDay) { return completion || volumePerDay >= 1.0; }
+int smmDCSSinkSegAddFrom(int [int] segCap, float [int] segVal, int outstanding, int eligibleCap, float value) {
+	int o = max(0, outstanding); int e = min(max(0, eligibleCap), o);
+	if (e > 0) { int n = count(segCap); segCap[n] = e; segVal[n] = value; }
+	if (o > e) { int n = count(segCap); segCap[n] = o - e; segVal[n] = 0.0; }
+	return o;
+}
+int smmDCSSinkCapacityFrom(int reserveTarget, int heldForIt, int gemCost, int copies) {
+	int held = max(0, heldForIt);
+	return max(0, min(reserveTarget - held, max(0, gemCost) * max(0, copies) - held));
+}
+float kSmmDCSSinkDayDiscount = 0.01;
+float smmDCSSinkFactorFrom(int capacity, float yieldPerDay, int daysToDeadline, float dayDiscount) {
+	if (capacity <= 0 || yieldPerDay <= 0.0) return 0.0;
+	int days = ceil(capacity / yieldPerDay);
+	if (days > daysToDeadline) return 0.0;
+	float f = 1.0;
+	for (int d = 0; d < days; d++) f *= (1.0 - max(0.0, dayDiscount));
+	return f;
+}
+float smmDCSGemBatchSegFrom(float gems, int museumNeed, float replacement, int [int] segCap, float [int] segVal, float ask) {
+	float g = max(0.0, gems); float museum = min(g, max(0, museumNeed).to_float());
+	float left = g - museum; float total = museum * max(replacement, ask);
+	for (int i = 0; i < count(segCap); i++) {
+		if (!(segCap contains i) || left <= 0.0) break;
+		float take = min(left, max(0, segCap[i]).to_float());
+		total += take * max((segVal contains i) ? segVal[i] : 0.0, ask);
+		left -= take;
+	}
+	return total + left * ask;
+}
+float smmDCSGemBatchValueFrom(float gems, int museumNeed, float replacement, int sinkCapacity, float sinkValue, float ask) {
+	int [int] c = {0: sinkCapacity}; float [int] v = {0: sinkValue};
+	return smmDCSGemBatchSegFrom(gems, museumNeed, replacement, c, v, ask);
+}
+void smmDCSSegTakeFrom(int [string, int] segCap, string elem, int n) {
+	int left = max(0, n); int segs = (segCap contains elem) ? count(segCap[elem]) : 0;
+	for (int i = 0; i < segs && left > 0; i++) {
+		if (!(segCap[elem] contains i)) break;
+		int take = min(left, max(0, segCap[elem][i]));
+		segCap[elem][i] = max(0, segCap[elem][i]) - take;
+		left -= take;
+	}
+}
+int [int] smmDCSSegCapOf(int [string, int] segCap, string elem) { int [int] out; if (segCap contains elem) foreach i, c in segCap[elem] out[i] = c; return out; }
+float [int] smmDCSSegValOf(float [string, int] segVal, string elem) { float [int] out; if (segVal contains elem) foreach i, v in segVal[elem] out[i] = v; return out; }
+int smmDCSResaleCopiesFrom(float weekDailyVolume, int days, int gemCost) {
+	int d = max(1, days); int copies = floor(max(0.0, weekDailyVolume) * d / 4.0);
+	return gemCost >= 1000 ? min(copies, d) : copies;
+}
+int smmDCSStoreAskFrom(float trailing, int mallPrice, int ownShop, int ownSales, int defaultAsk) {
+	if (mallPrice <= 0) return defaultAsk;
+	if (ownShop > max(0, ownSales) || trailing > mallPrice) {
+		int t = trailing > 0.0 ? floor(trailing) : mallPrice;
+		return max(min(t, mallPrice - 1), (mallPrice * 9 + 9) / 10);
+	}
+	return defaultAsk;
+}
+boolean smmDCSStoreListOkFrom(int ask, float shadowPrice) { return ask > 0 && ask >= shadowPrice; }
+float kSmmDCSMallFee = 0.0;
+boolean smmDCSArbitrageOkFrom(float itemAsk, int gemCount, float gemShadowPrice, float fee, float margin) {
+	return itemAsk > 0.0 && gemCount > 0 && gemShadowPrice > 0.0 && itemAsk * (1.0 - max(0.0, fee)) >= gemCount * gemShadowPrice * (1.0 + max(0.0, margin));
+}
+int smmDCSArbitrageCapFrom(int dailyVolume, int gemCount) { int cap = max(0, dailyVolume) / 4; return gemCount >= 1000 ? min(cap, 1) : cap; }
+int smmDCSArbitrageSalesFrom(int baseSales, int dailyVolume, int gemCount, boolean arbitrageOn) {
+	int base = max(0, baseSales); return arbitrageOn ? min(base, smmDCSArbitrageCapFrom(dailyVolume, gemCount)) : base;
+}
+boolean smmDCSStorePageEmptyFrom(string page, string storeName, string shopId) {
+	if (page == "" || shopId == "" || !page.contains_text("</html>") || !page.contains_text(storeName)) return false;
+	string ws = "(?:\"whichshop\"|'whichshop'|whichshop(?=[\\s/>]))";
+	string sid = "(?:\"" + shopId + "\"|'" + shopId + "'|" + shopId + "(?=[\\s/>]))";
+	boolean form = create_matcher("(?i)<input\\b[^>]*\\sname=" + ws + "[^>]*\\svalue=" + sid, page).find()
+		|| create_matcher("(?i)<input\\b[^>]*\\svalue=" + sid + "[^>]*\\sname=" + ws, page).find();
+	if (!form) return false;
+	string low = page.to_lower_case();
+	foreach bad in $strings[you can't, you don't, not available, isn't open, is closed, error, try again]
+		if (low.contains_text(bad)) return false;
+	return !low.contains_text("whichrow");
+}
+int smmDCSMakeWantFrom(int target, int salesAllowance, int made, int madeSales, int gapNow) {
+	int s = max(0, salesAllowance); int t = max(0, target); int m = max(0, made); int ms = min(m, max(0, madeSales));
+	return max(0, min(t - m, max(0, gapNow) + max(0, s - ms)));
+}
+int smmDCSMakeWantFrom(int target, int salesAllowance, int made, int gapNow) {
+	return smmDCSMakeWantFrom(target, salesAllowance, made, made, gapNow);
+}
+int smmDCSDayNumberFrom(string d) {
+	if (length(d) != 8 || !is_integer(d)) return 0;
+	int y = d.substring(0, 4).to_int(); int m = d.substring(4, 6).to_int(); int dd = d.substring(6, 8).to_int();
+	if (y < 1 || m < 1 || m > 12 || dd < 1) return 0;
+	boolean leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+	int [int] mdays = { 1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31 };
+	if (dd > mdays[m] + ((m == 2 && leap) ? 1 : 0)) return 0;
+	if (m <= 2) y -= 1;
+	int era = y / 400; int yoe = y - era * 400; int mp = (m + 9) % 12;
+	int doy = (153 * mp + 2) / 5 + dd - 1; int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return era * 146097 + doe;
+}
+int smmDCSDaysBetweenFrom(string a, string b) {
+	return (smmDCSDayNumberFrom(a) == 0 || smmDCSDayNumberFrom(b) == 0) ? 0 : (smmDCSDayNumberFrom(b) - smmDCSDayNumberFrom(a));
+}
+boolean smmDCSValidDateFrom(string d) { return smmDCSDayNumberFrom(d) > 0; }
+boolean smmDCSEventEndedFrom(string today, string closingDate, boolean storeGone) {
+	if (storeGone) return true;
+	if (!smmDCSValidDateFrom(closingDate) || !smmDCSValidDateFrom(today)) return false;
+	return smmDCSDayNumberFrom(today) >= smmDCSDayNumberFrom(closingDate);
+}
+int smmDCSSinkReserveFrom(int heldGems, int approvedTarget, boolean eventEnded) {
+	return eventEnded ? 0 : min(max(0, heldGems), max(0, approvedTarget));
+}
+int [int] smmDCSSinkHeldFrom(int spare, int alreadyHeld, int [int] targets) {
+	int [int] out; int left = max(0, spare - max(0, alreadyHeld));
+	foreach i, t in targets { out[i] = min(left, max(0, t)); left -= out[i]; }
+	return out;
+}
+float smmDCSWeekDailyVolumeFrom(int [string] volumeByDay, string today) {
+	int anchor = smmDCSDayNumberFrom(today) - 1;
+	if (anchor < 0) { anchor = 0; foreach d in volumeByDay anchor = max(anchor, smmDCSDayNumberFrom(d)); }
+	if (anchor <= 0) return 0.0;
+	int sum = 0;
+	foreach d, v in volumeByDay { int n = smmDCSDayNumberFrom(d); if (n > 0 && anchor - n >= 0 && anchor - n <= 6) sum += max(0, v); }
+	return sum / 7.0;
+}
+float smmDCSSpendValueFrom(int spare, int alreadyHeld, int [int] targets, int [int] usableCaps, float [int] sinkVals, int n, float ask) {
+	if (n <= 0) return 0.0;
+	int [int] before = smmDCSSinkHeldFrom(spare, alreadyHeld, targets);
+	int [int] after = smmDCSSinkHeldFrom(max(0, spare - n), alreadyHeld, targets);
+	float total = 0.0; int lost = 0;
+	foreach i, b in before {
+		int cap = (usableCaps contains i) ? max(0, usableCaps[i]) : max(0, targets[i]);
+		int l = min(n - lost, max(0, min(b, cap) - min(after[i], cap)));
+		float v = sinkVals contains i ? sinkVals[i] : 0.0;
+		total += l * max(v, ask); lost += l;
+	}
+	return (total + (n - lost) * ask) / n;
+}
+float smmDCSSpendValueFrom(int spare, int alreadyHeld, int [int] targets, float [int] sinkVals, int n, float ask) {
+	return smmDCSSpendValueFrom(spare, alreadyHeld, targets, targets, sinkVals, n, ask);
+}
+int smmDCSFkBaselineFrom(int current, float sandwormEv, int drumPrice, float tolerance) {
+	if (sandwormEv <= 0.0 || current <= 0) return current;
+	float cand = max(0.0, sandwormEv - max(0, drumPrice));
+	float diff = cand - current; if (diff < 0.0) diff = -diff;
+	return diff > tolerance * current ? round(cand) : current;
+}
+boolean smmDCSNobarfFenceFrom(string garboCommand, boolean switchOn) {
+	return switchOn && create_matcher("(?i)\\bnobarf\\b", garboCommand).find();
+}
+float kSmmDCSPlanCautious = 1000000000000000.0;
+boolean smmDCSPlanCautiousFrom(float lambda) { return lambda >= kSmmDCSPlanCautious * 0.5; }
+int smmDCSPoolFrom(float [int] vals, int [int] idx, int c, float [int] bSum, int [int] bLen) {
+	int nb = 0;
+	for (int k = 0; k < c; k++) {
+		bSum[nb] = vals[idx[k]]; bLen[nb] = 1; nb += 1;
+		while (nb >= 2 && bSum[nb - 1] / bLen[nb - 1] > bSum[nb - 2] / bLen[nb - 2] + 0.000001) {
+			bSum[nb - 2] += bSum[nb - 1]; bLen[nb - 2] += bLen[nb - 1]; nb -= 1;
+		}
+	}
+	return nb;
+}
+int smmDCSPlanSubsetFrom(float [int] vals, int [int] idx, float lambda, int maxPerElem) {
+	int n = count(idx); boolean hasRise = false;
+	for (int k = 1; k < n; k++) if (vals[idx[k]] > vals[idx[k - 1]] + 0.000001) { hasRise = true; break; }
+	int lim = (maxPerElem > 0 && hasRise) ? min(n, maxPerElem) : n;
+	int c = 0;
+	if (!smmDCSPlanCautiousFrom(lambda)) {
+		float run = 0.0; float best = 0.0;
+		for (int k = 0; k < lim; k++) {
+			run += vals[idx[k]] - lambda;
+			if (run >= best - 0.001) { best = max(best, run); c = k + 1; }
+		}
+	}
+	float [int] bSum; int [int] bLen;
+	int nb = smmDCSPoolFrom(vals, idx, c, bSum, bLen);
+	int pos = 0; float prev = 0.0;
+	for (int b = 0; b < nb; b++) {
+		float avg = bSum[b] / bLen[b];
+		for (int j = 0; j < bLen[b]; j++) { vals[idx[pos]] = avg; pos += 1; }
+		prev = avg;
+	}
+	if (lim < n && c == lim && nb > 0) prev = max(0.0, prev - 0.01);
+	float slack = 0.0; boolean first = c == 0;
+	for (int k = c; k < n; k++) {
+		float raw = vals[idx[k]];
+		float v = first ? raw : min(prev, raw + slack);
+		slack += raw - v; vals[idx[k]] = v; prev = v; first = false;
+	}
+	return c;
+}
+int smmDCSPlanSubsetFrom(float [int] vals, int [int] idx, float lambda) { return smmDCSPlanSubsetFrom(vals, idx, lambda, 0); }
+void smmDCSSafeSubsetFrom(float [int] vals, int [int] idx) { smmDCSPlanSubsetFrom(vals, idx, kSmmDCSPlanCautious); }
+float [int] smmDCSPlanSeqFrom(float [int] vals, float lambda) {
+	float [int] out; int [int] idx;
+	foreach i, v in vals { out[i] = v; idx[count(idx)] = i; }
+	smmDCSPlanSubsetFrom(out, idx, lambda); return out;
+}
+float [int] smmDCSSafeSeqFrom(float [int] vals) { return smmDCSPlanSeqFrom(vals, kSmmDCSPlanCautious); }
+void smmDCSPlanSlopesCapFrom(float [int] vals, int [int] idx, int maxPrefix, float [int] slopesOut, int [int] capsOut) {
+	float [int] bSum; int [int] bLen; int n = count(idx);
+	int nb = smmDCSPoolFrom(vals, idx, n, bSum, bLen); int start = 0;
+	for (int b = 0; b < nb; b++) {
+		if (bLen[b] >= 2) {
+			int k = count(slopesOut); slopesOut[k] = bSum[b] / bLen[b]; capsOut[k] = 0;
+			int limP = min(start + bLen[b] - 1, min(max(0, maxPrefix), start + 20));
+			for (int p = max(2, start + 2); p <= limP; p++) {
+				float [int] pSum; int [int] pLen;
+				int pnb = smmDCSPoolFrom(vals, idx, p, pSum, pLen);
+				if (pnb > 0 && pLen[pnb - 1] >= 2) { int pk = count(slopesOut); slopesOut[pk] = pSum[pnb - 1] / pLen[pnb - 1]; capsOut[pk] = p; }
+			}
+		}
+		start += bLen[b];
+	}
+}
+void smmDCSPlanSlopesFrom(float [int] vals, int [int] idx, float [int] out) { int [int] unusedCaps; smmDCSPlanSlopesCapFrom(vals, idx, 0, out, unusedCaps); }
+float smmDCSPlanRoundFrom(float lambda) { return smmDCSPlanCautiousFrom(lambda) ? kSmmDCSPlanCautious : floor(max(0.0, lambda) * 1000.0 + 0.000001) / 1000.0; }
+string smmDCSFormatPlanFrom(string id, float lambda, int maxPerElem) {
+	if (smmDCSPlanCautiousFrom(lambda)) return id + "|cautious";
+	string base = id + "|" + round(max(0.0, lambda) * 1000.0);
+	return maxPerElem > 0 ? (base + "|" + maxPerElem) : base;
+}
+string smmDCSFormatPlanFrom(string id, float lambda) { return smmDCSFormatPlanFrom(id, lambda, 0); }
+float smmDCSParsePlanFrom(string raw, string id) {
+	if (id == "" || !raw.starts_with(id + "|")) return kSmmDCSPlanCautious;
+	string [int] parts = split_string(raw.substring(length(id) + 1), "\\|");
+	string v = count(parts) > 0 ? parts[0] : "";
+	return (!is_integer(v) || length(v) >= 16 || v.to_int() < 0) ? kSmmDCSPlanCautious : (v.to_int() / 1000.0);
+}
+int smmDCSParsePlanCapFrom(string raw, string id) {
+	if (id == "" || !raw.starts_with(id + "|")) return 0;
+	string [int] parts = split_string(raw.substring(length(id) + 1), "\\|");
+	return (count(parts) < 2 || !is_integer(parts[1]) || length(parts[1]) >= 7) ? 0 : max(0, parts[1].to_int());
+}
+float [int] smmDCSVeinValuesSegFrom(string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement, int [string, int] segCap, float [string, int] segVal) {
+	float [int] out; int [string] left; int [string, int] capLeft;
+	foreach e, n in museumNeed left[e] = max(0, n);
+	foreach e, i, c in segCap capLeft[e, i] = max(0, c);
+	foreach i, elem in veinElems {
+		if (elem == "" || !(ask contains elem)) { out[i] = -1.0; continue; }
+		int need = left contains elem ? left[elem] : 0; float repl = replacement contains elem ? replacement[elem] : 0.0;
+		out[i] = smmDCSGemBatchSegFrom(kSmmDCSVeinGems, need, repl, smmDCSSegCapOf(capLeft, elem), smmDCSSegValOf(segVal, elem), ask[elem]);
+		int g = kSmmDCSVeinGems.to_int(); int fromMuseum = min(need, g);
+		left[elem] = max(0, need - g); smmDCSSegTakeFrom(capLeft, elem, g - fromMuseum);
+	}
+	boolean [string] elems;
+	foreach i, elem in veinElems if (out[i] >= 0.0) elems[elem] = true;
+	foreach e in elems {
+		int [int] idx; foreach i, elem in veinElems if (elem == e && out[i] >= 0.0) idx[count(idx)] = i;
+		smmDCSSafeSubsetFrom(out, idx);
+	}
+	return out;
+}
+float [int] smmDCSVeinValuesFrom(string [int] veinElems, float [string] ask, int [string] museumNeed, float [string] replacement, int [string] sinkCap, float [string] sinkVal) {
+	int [string, int] c; float [string, int] v;
+	foreach e, n in sinkCap c[e, 0] = n; foreach e, x in sinkVal v[e, 0] = x;
+	return smmDCSVeinValuesSegFrom(veinElems, ask, museumNeed, replacement, c, v);
+}

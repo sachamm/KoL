@@ -240,8 +240,59 @@ int smmDCSpareGemsAboveReserve(item gem) {
 	return max(0, min(item_amount(gem), smmMuseumSpareCopies(gem)) - smmDCGemReserve());
 }
 
-boolean smmDCHoldVaporRubies() { return smmDCSwitchOnFrom(smmDGet("smm.daily." + kSmmDCSwitchStorePricing)) && smmDSettingBool("crimboVapor"); }
-int smmDCGemsForMarket(item gem) { return gem == $item[none] ? 0 : smmDCSGemsForMarketFrom(smmDCSpareGemsAboveReserve(gem), gem.name == "Hell ruby", smmDCHoldVaporRubies(), kSmmDCRubiesPerVapor); }
+// #390 3.5: the event is over from crimboEventEnd or once the store's rows
+// were seen gone (smm.crimbo.storeClosed, set by ask.crimbo).
+string kSmmDCStoreClosedKey = "smm.crimbo.storeClosed";
+boolean smmDCEventEndWarned;
+boolean smmDCEventEnded() {
+	string end = smmDSetting("crimboEventEnd");
+	if (end != "" && !smmDCSValidDateFrom(end) && !smmDCEventEndWarned) {
+		smmDCEventEndWarned = true;
+		smmDLog("crimbo.store", "NOTE", "smm.daily.crimboEventEnd is not a yyyyMMdd date (" + end + "); the reserves stay held until it is fixed or the store closes");
+	}
+	return smmDCSEventEndedFrom(smmGameDate(), end, smmDGet(kSmmDCStoreClosedKey) != "");
+}
+boolean smmDCArbitrageOn() { return smmDCSwitchOnFrom(smmDGet("smm.daily." + kSmmDCSwitchArbitrage)); }
+boolean smmDCStorePricingOn() { return smmDCSwitchOnFrom(smmDGet("smm.daily." + kSmmDCSwitchStorePricing)); }
+
+// #390 W4: the approved sinks for a gem (none until Sacha records a yes).
+SmmDCSSink [int] smmDCApprovedSinksFor(item gem) {
+	SmmDCSSink [int] out;
+	if (gem == $item[none]) return out;
+	foreach i, s in smmDCSParseSinksFrom(smmDSetting("crimboApprovedSinks"))
+		if (s.gem.to_lower_case() == gem.name.to_lower_case()) out[count(out)] = s;
+	return out;
+}
+// #390 3.4: spare gems crimbo.store may list and crimbo.shop may spend. With
+// smm.daily.crimboStorePricing on, tomorrow's 10 vapor rubies and the
+// approved sinks' reserves stay (until the event ends).
+boolean smmDCHoldVaporRubies() {
+	return smmDCStorePricingOn() && smmDSettingBool("crimboVapor") && !smmDCEventEnded();
+}
+// The spare rubies held for tomorrow's vapor (allocated before any sink).
+int smmDCVaporHoldNow(item gem) {
+	if (gem == $item[none] || gem.name != "Hell ruby" || !smmDCHoldVaporRubies()) return 0;
+	return min(max(0, smmDCSpareGemsAboveReserve(gem)), kSmmDCRubiesPerVapor);
+}
+// The spare gems each approved sink of the gem holds, in listed order, after
+// the vapor's rubies, so no copy counts twice.
+int [int] smmDCSinkHeldNow(item gem, SmmDCSSink [int] sinks) {
+	int [int] targets;
+	foreach i, s in sinks targets[i] = s.reserveTarget;
+	return smmDCSSinkHeldFrom(smmDCSpareGemsAboveReserve(gem), smmDCVaporHoldNow(gem), targets);
+}
+// #390 3.4: gems held for the approved sinks (released at the event's end).
+int smmDCSinkReserveNow(item gem) {
+	if (!smmDCStorePricingOn() || smmDCEventEnded()) return 0;
+	int held = 0;
+	foreach i, n in smmDCSinkHeldNow(gem, smmDCApprovedSinksFor(gem)) held += n;
+	return held;
+}
+int smmDCGemsForMarket(item gem) {
+	if (gem == $item[none]) return 0;
+	int base = smmDCSGemsForMarketFrom(smmDCSpareGemsAboveReserve(gem), gem.name == "Hell ruby", smmDCHoldVaporRubies(), kSmmDCRubiesPerVapor);
+	return max(0, base - smmDCSinkReserveNow(gem));
+}
 void smmDCNoteGemShop(item it, int before, int after) {
 	SmmDCSGemShop [int] m = smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey));
 	smmDCSNoteGemShopFrom(m, it.to_int(), gameday_to_int(), before, after);
@@ -731,6 +782,7 @@ void smmDCReadGrimoires() {
 record SmmDCMarket {
 	float lastDay;      // the newest daily bucket's average price, 0 when none
 	int lastDayVolume;  // copies sold in that bucket
+	float weekDailyVolume; // average copies a day over the 7 newest days (#390 P(e) (b))
 	float median;       // median unit price of the last 20 sales, 0 when none
 	float overall;      // Pricegun's time-weighted value, 0 when none
 };
@@ -742,19 +794,25 @@ float smmDCMedian(float [int] prices) {
 	return n % 2 == 1 ? prices[n / 2] : (prices[n / 2 - 1] + prices[n / 2]) / 2.0;
 }
 
-SmmDCMarket smmDCParseMarket(string text, int id) {
+SmmDCMarket smmDCParseMarket(string text, int id, string today) {
 	SmmDCMarket market;
 	market.overall = smmPricegunParseAverage(text, id);
 	matcher history = create_matcher("\"history\"\\s*:\\s*\\[([^\\]]*)\\]", text);
 	if (history.find()) {
 		matcher day = create_matcher("\"date\"\\s*:\\s*\"([^\"]+)\"[^{}]*?\"volume\"\\s*:\\s*([0-9]+)[^{}]*?\"price\"\\s*:\\s*\\{\\s*\"__decimal__\"\\s*:\\s*\"([0-9.]+)\"", history.group(1));
 		string newest = "";
+		int [string] byDay;
 		while (day.find()) {
+			string rawDate = day.group(1);
+			string d = "";
+			if (length(rawDate) >= 10) d = rawDate.substring(0, 4) + rawDate.substring(5, 7) + rawDate.substring(8, 10);
+			if (d != "") byDay[d] += day.group(2).to_int();
 			if (day.group(1) <= newest) continue;
 			newest = day.group(1);
 			market.lastDayVolume = day.group(2).to_int();
 			market.lastDay = day.group(3).to_float();
 		}
+		market.weekDailyVolume = smmDCSWeekDailyVolumeFrom(byDay, today);
 	}
 	matcher sales = create_matcher("\"sales\"\\s*:\\s*\\[([^\\]]*)\\]", text);
 	if (sales.find()) {
@@ -764,6 +822,9 @@ SmmDCMarket smmDCParseMarket(string text, int id) {
 		market.median = smmDCMedian(prices);
 	}
 	return market;
+}
+SmmDCMarket smmDCParseMarket(string text, int id) {
+	return smmDCParseMarket(text, id, smmGameDate());
 }
 
 // The plan's valuation rule with stale-market guard: if live mall_price is
@@ -984,18 +1045,114 @@ int smmDCMuseumGap(item it) {
 // The day's target (Museum gap + sales cap) is fixed at the first run, so a
 // rerun after an interruption does not count the copies already made twice
 // (once as a smaller gap, once as made today).
-int smmDCMakeWant(item it, string madeKey) {
+int smmDCMakeWant(item it, string madeKey, int gemCount) {
 	string targetKey = "_smm.daily.crimboMakeTarget." + it.to_int();
+	string salesKey = "_smm.daily.crimboMakeSales." + it.to_int();
+	string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
+	int madeToday = max(0, smmDGet(madeKey).to_int());
+	int madeSales = min(madeToday, max(0, smmDGet(madeSalesKey).to_int()));
 	// the sales share is the cap less spare copies already waiting (in the shop or inventory)
 	int waiting = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
+	// under crimboArbitrage the share is capped at 3.3's daily volume / 4 (fixed with the day's target)
+	int base = smmDCSArbitrageSalesFrom(smmDCCap(it, true), smmDCMarket(it).weekDailyVolume.to_int(), gemCount, smmDCArbitrageOn());
 	// with no Museum ranking yet nothing is spare to list, so make only the Museum's copies
-	int sales = !smmMuseumEnabled() || !is_displayable(it) || smmMuseumGoal(it).known ? max(0, smmDCCap(it, true) - waiting) : 0;
-	if (smmDGet(targetKey) == "") smmDSet(targetKey, (max(0, smmDCMuseumGap(it)) + sales + smmDGet(madeKey).to_int()).to_string());
-	return smmDCMakeToday(smmDGet(targetKey).to_int(), 0, smmDGet(madeKey).to_int());
+	boolean canList = !smmMuseumEnabled() || !is_displayable(it) || smmMuseumGoal(it).known;
+	int sales = canList ? max(0, base - waiting) : 0;
+	if (smmDGet(targetKey) == "") {
+		smmDSet(salesKey, sales.to_string());
+		smmDSet(targetKey, (max(0, smmDCMuseumGap(it)) + sales + madeToday).to_string());
+	}
+	// crimboArbitrage off: the day's fixed target less those made, as before PR-B2
+	if (!smmDCArbitrageOn()) return smmDCMakeToday(smmDGet(targetKey).to_int(), 0, madeToday);
+	// on: waiting includes unsold sale copies already made today (not Museum copies),
+	// so separate pre-existing stock (waiting - madeSales) before subtracting madeSales once
+	int preWaiting = max(0, waiting - madeSales);
+	int salesCapNow = canList ? max(0, base - preWaiting) : 0;
+	int allowance = min(max(0, smmDGet(salesKey).to_int()), salesCapNow);
+	return smmDCSMakeWantFrom(smmDGet(targetKey).to_int(), allowance, madeToday, madeSales, smmDCMuseumGap(it));
 }
 
 string kSmmDCShopEarlyKey = "_smm.daily.crimboShopEarly";
 string kSmmDCShopKey = "_smm.daily.crimboShop";
+
+// #390 P(e) part (a) for a gem now, as crimbo.store and crimbo.shop see it:
+// the lowest of Pricegun's daily average, the mall price and today's ask,
+// less the own-stock haircut.
+float smmDCGemAskANow(item gem) {
+	if (gem == $item[none] || !gem.tradeable) return 0.0;
+	SmmDCMarket m = smmDCMarket(gem);
+	int inShop = shop_amount(gem);
+	int sales = smmDCSOwnSalesFrom(smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey)), gem.to_int());
+	float haircut = smmDCSGemHaircutFrom(inShop + smmDCSpareGemsAboveReserve(gem), sales,
+		max(0, smmDSettingInt("crimboGemHaircutPerDay")) / 100.0, kSmmDCSGemHaircutCap);
+	return smmDCSGemAskFrom(m.lastDay > 0 ? m.lastDay : m.overall, mall_price(gem),
+		inShop > 0 ? shop_price(gem).to_float() : smmDCListPrice(m, 0).to_float(), haircut);
+}
+
+// #390 P(e) part (b) for a gem now, as ordered capacity segments new gems
+// fill (segCap/segVal 0, 1, ...): first the rubies tomorrow's vapor still
+// lacks (value 0: at the ask), then each approved sink's whole outstanding
+// reserve in listed order, as held gems are allocated: the part its copies
+// can use at its value, the rest (and an ineligible sink's) at 0.
+// A sink counts only if today's yield fills it, and everything ahead of it,
+// before the deadline. None approved, or the event over: no segment.
+void smmDCSinkSegsForNow(item gem, float yieldPerDay, int museumAhead, int [int] segCap, float [int] segVal) {
+	if (gem == $item[none] || smmDSetting("crimboApprovedSinks") == "" || smmDCEventEnded()) return;
+	int daysLeft = max(0, smmDCSDaysBetweenFrom(smmGameDate(), smmDSetting("crimboEventEnd")));
+	int ahead = max(0, museumAhead); // the Museum's missing copies fill first
+	if (gem.name == "Hell ruby" && smmDCHoldVaporRubies()) {
+		int outstanding = max(0, kSmmDCRubiesPerVapor - smmDCVaporHoldNow(gem));
+		if (outstanding > 0) {
+			segCap[count(segCap)] = outstanding;
+			segVal[count(segVal)] = 0.0;
+			ahead += outstanding;
+		}
+	}
+	SmmDCSSink [int] sinks = smmDCApprovedSinksFor(gem);
+	int [int] heldBy = smmDCSinkHeldNow(gem, sinks);
+	foreach i, s in sinks {
+		item it = smmDCItem(s.item);
+		float weekVol = it == $item[none] ? 0.0 : smmDCMarket(it).weekDailyVolume;
+		int copies = it == $item[none] ? 0 : (s.completion ? max(0, 1 - available_amount(it) - display_amount(it)) : smmDCSResaleCopiesFrom(weekVol, daysLeft, s.gemCost));
+		int outstanding = max(0, s.reserveTarget - heldBy[i]);
+		if (outstanding <= 0) continue;
+		int cap = smmDCSSinkCapacityFrom(s.reserveTarget, heldBy[i], s.gemCost, copies);
+		float v = 0.0;
+		if (cap > 0 && it != $item[none] && smmDCSSinkEligibleFrom(s.completion, weekVol))
+			v = smmDCSSinkGemValueFrom(smmDCValue(it), s.gemCost) * smmDCSSinkFactorFrom(ahead + cap, yieldPerDay, daysLeft, kSmmDCSSinkDayDiscount);
+		ahead += smmDCSSinkSegAddFrom(segCap, segVal, outstanding, cap, v); // the whole reserve fills ahead of later sinks
+	}
+}
+
+// #390 3.3: an item made from gemCount gems pays at P(e) with the 15% margin
+// (its realisable ask: the list price at no less than 90% of the market). P(e)
+// of the batch: the gems the approved sinks would lose, at their value, then (a).
+float smmDCGemSpendValueNow(item gem, int gemCount) {
+	if (gemCount <= 0) return 0.0;
+	float ask = smmDCGemAskANow(gem);
+	if (smmDSetting("crimboApprovedSinks") == "" || smmDCEventEnded()) return ask;
+	SmmDCSSink [int] sinks = smmDCApprovedSinksFor(gem);
+	int daysLeft = max(0, smmDCSDaysBetweenFrom(smmGameDate(), smmDSetting("crimboEventEnd")));
+	int [int] targets;
+	int [int] usableCaps;
+	float [int] vals;
+	foreach i, s in sinks {
+		targets[i] = s.reserveTarget;
+		item it = smmDCItem(s.item);
+		float weekVol = it == $item[none] ? 0.0 : smmDCMarket(it).weekDailyVolume;
+		int copies = it == $item[none] ? 0 : (s.completion ? max(0, 1 - available_amount(it) - display_amount(it)) : smmDCSResaleCopiesFrom(weekVol, daysLeft, s.gemCost));
+		usableCaps[i] = min(s.reserveTarget, max(0, s.gemCost) * max(0, copies));
+		boolean live = it != $item[none] && copies > 0 && smmDCSSinkEligibleFrom(s.completion, weekVol);
+		vals[i] = live ? smmDCSSinkGemValueFrom(smmDCValue(it), s.gemCost) : 0.0;
+	}
+	return smmDCSSpendValueFrom(smmDCSpareGemsAboveReserve(gem), smmDCVaporHoldNow(gem), targets, usableCaps, vals, gemCount, ask);
+}
+boolean smmDCArbitrageAtShadowOk(item it, item gem, int gemCount) {
+	int itemMall = mall_price(it);
+	if (itemMall <= 0) return false;
+	int itemAsk = min(itemMall, smmMarketAsk(smmDCListPrice(smmDCMarket(it), 0), itemMall));
+	return smmDCSArbitrageOkFrom(itemAsk.to_float(), gemCount, smmDCGemSpendValueNow(gem, gemCount), kSmmDCSMallFee, 0.15);
+}
 
 string smmDCShopReady() {
 	if (!smmDSettingBool("crimboShop")) return "smm.daily.crimboShop is false";
@@ -1050,10 +1207,13 @@ void smmDCShop() {
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue; // not on sale today
 		string madeKey = "_smm.daily.crimboMade." + it.to_int();
+		string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
 		float worth = smmDCValue(it);
-		int want = smmDCMakeWant(it, madeKey);
+		int want = smmDCMakeWant(it, madeKey, 1);
 		int made = 0;
 		while (made < want) {
+			boolean forSale = smmDCMuseumGap(it) <= 0;
+			if (smmDCArbitrageOn() && forSale && !smmDCArbitrageAtShadowOk(it, gem, 1)) break; // 3.3 at P(e)
 			if (!smmDCSpareGem(gem, worth, name + " at A Demonic Store")) break;
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) {
@@ -1062,6 +1222,7 @@ void smmDCShop() {
 			}
 			made += 1;
 			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
+			if (forSale) smmDSet(madeSalesKey, (smmDGet(madeSalesKey).to_int() + 1).to_string());
 		}
 		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " (worth " + worth.to_int() + " each) from " + gemName);
 	}
@@ -1072,16 +1233,20 @@ void smmDCShop() {
 		item gem = smmDCItem(gemName);
 		if (it == $item[none] || gem == $item[none] || !sells_item(store, it)) continue;
 		string madeKey = "_smm.daily.crimboMade." + it.to_int();
-		int want = smmDCMakeWant(it, madeKey);
+		string madeSalesKey = "_smm.daily.crimboMadeSales." + it.to_int();
+		int want = smmDCMakeWant(it, madeKey, 10);
 		int made = 0;
 		while (made < want && smmDCGemsForMarket(gem) >= 10
 				&& (smmDCMuseumGap(it) > 0 && smmDCCraftBeatsMall(10, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it))
 					|| (smmDCListPrice(smmDCMarket(it), 0) > 0
-						&& smmDCArbitrageOk(smmDCValue(it), mall_price(it), 10, smmDCValue(gem), mall_price(gem))))) {
+						&& (smmDCArbitrageOn() ? smmDCArbitrageAtShadowOk(it, gem, 10)
+							: smmDCArbitrageOk(smmDCValue(it), mall_price(it), 10, smmDCValue(gem), mall_price(gem)))))) {
+			boolean forSale = smmDCMuseumGap(it) <= 0;
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) break;
 			made += 1;
 			smmDSet(madeKey, (smmDGet(madeKey).to_int() + 1).to_string());
+			if (forSale) smmDSet(madeSalesKey, (smmDGet(madeSalesKey).to_int() + 1).to_string());
 		}
 		if (made > 0) smmDLog(task, "NOTE", "made " + made + " " + name + " from 10 " + gemName);
 	}
@@ -1101,13 +1266,19 @@ void smmDCShop() {
 			if (buy(store, 1, it) && item_amount(it) > before)
 				smmDLog(task, "NOTE", "made 1 " + name + " for Museum from 100 spare " + gemName);
 		}
+		string madeArbKey = "_smm.daily.crimboMadeArb." + it.to_int();
+		int madeArb = max(0, smmDGet(madeArbKey).to_int());
+		int arbCap = smmDCArbitrageOn() ? smmDCSArbitrageCapFrom(smmDCMarket(it).weekDailyVolume.to_int(), 100) : 1;
 		int unsold = shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it)));
-		if (unsold < 1 && smmDCGemsForMarket(gem) >= 100
+		if (unsold < 1 && (!smmDCArbitrageOn() || madeArb < arbCap) && smmDCGemsForMarket(gem) >= 100
 				&& smmDCListPrice(smmDCMarket(it), 0) > 0
-				&& smmDCArbitrageOk(smmDCValue(it), itemMall, 100, gemVal, mall_price(gem))) {
+				&& (smmDCArbitrageOn() ? smmDCArbitrageAtShadowOk(it, gem, 100)
+					: smmDCArbitrageOk(smmDCValue(it), itemMall, 100, gemVal, mall_price(gem)))) {
 			int before = item_amount(it);
-			if (buy(store, 1, it) && item_amount(it) > before)
+			if (buy(store, 1, it) && item_amount(it) > before) {
+				smmDSet(madeArbKey, (madeArb + 1).to_string());
 				smmDLog(task, "NOTE", "made 1 " + name + " for arbitrage from 100 spare " + gemName);
+			}
 		}
 	}
 	smmDSet(kSmmDCShopKey, smmDEpoch());
@@ -1160,8 +1331,58 @@ void smmDCSetManagedShop(item it, boolean managed) {
 	smmDSet("smm.daily.crimboManagedShop", out.to_string());
 }
 
+// #390 3.5: the first day A Demonic Store is open but sells none of the
+// Crimbo items, the event is over (smm.crimbo.storeClosed). Bookkeeping.
+void smmDCNoteStoreClosedNow() {
+	if (smmDGet(kSmmDCStoreClosedKey) != "") return;
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	if (store == $coinmaster[none] || !is_accessible(store)) return;
+	boolean [string] names;
+	foreach i, name in smmDCItemNames() names[name] = true;
+	foreach name in smmDCOneGemRows() names[name] = true;
+	foreach name in smmDCTenGemRows() names[name] = true;
+	foreach name in smmDCHundredGemRows() names[name] = true;
+	// KoLmafia's catalogue of the store is static data, so it is not evidence
+	// either way: the store's live page decides
+	int known = 0;
+	foreach name in names if (smmDCItem(name) != $item[none]) known += 1;
+	// positive evidence only: every gem row known to this KoLmafia, and none sold
+	foreach name in smmDCOneGemRows() if (smmDCItem(name) == $item[none]) return;
+	foreach name in smmDCTenGemRows() if (smmDCItem(name) == $item[none]) return;
+	foreach name in smmDCHundredGemRows() if (smmDCItem(name) == $item[none]) return;
+	if (known == 0 || smmDCItem("Hell ruby") == $item[none]) return;
+	// and the store's own page read, listing no row: missing coinmaster data proves nothing
+	if (!smmDCSStorePageEmptyFrom(visit_url("shop.php?whichshop=crimbo26"), "A Demonic Store", "crimbo26")) {
+		return; // the store still lists rows (or its page proves nothing)
+	}
+	smmDSet(kSmmDCStoreClosedKey, smmGameDate());
+	smmDLog("crimbo.store", "NOTE", "store closed: A Demonic Store sells none of the Crimbo items; the event is treated as over (3.5)");
+}
+// #390 3.5: each day, the gems held in reserve and their value at (a).
+void smmDCReserveReportNow() {
+	if (!smmDCStorePricingOn() || smmDGet("_smm.daily.crimboReserveReport") == smmDEpoch()) return;
+	smmDSet("_smm.daily.crimboReserveReport", smmDEpoch());
+	buffer out;
+	float total = 0.0;
+	foreach name in $strings[Hell ruby, Hell sapphire, Hell emerald, Hell hematite, Hell amethyst, Hell diamond] {
+		item gem = smmDCItem(name);
+		if (gem == $item[none]) continue;
+		int held = smmDCVaporHoldNow(gem) + smmDCSinkReserveNow(gem);
+		if (held <= 0) continue;
+		float v = held * smmDCGemAskANow(gem);
+		total += v;
+		if (length(out) > 0) out.append(", ");
+		out.append(gem.name + " " + held + " (" + round(v) + ")");
+	}
+	smmDLog("crimbo.store", "NOTE", "gem reserves: " + (length(out) > 0 ? out.to_string() : "none") + "; worth " + round(total) + " at (a)"
+		+ (smmDCEventEnded() ? "; the event is over, so approved reserves are released (conversion to approved items is not automated)"
+			: "; reserves are released on " + smmDSetting("crimboEventEnd")));
+}
+
 void smmDCStore() {
 	string task = "crimbo.store";
+	smmDCNoteStoreClosedNow();
+	smmDCReserveReportNow();
 	boolean sellPickaxe = smmDSettingBool("crimboSellPickaxe");
 	boolean [string] handSold = smmDCHandSold(sellPickaxe);
 	boolean [string] storeMade;
@@ -1204,6 +1425,18 @@ void smmDCStore() {
 			continue;
 		}
 		price = smmMarketAsk(price, mallPrice); // never more than 10% under the market (#364)
+		if (smmDCIsGem(name) && smmDCStorePricingOn()) { // #390 3.2: stock above the 3.4 reserves only, at P(e) or better
+			SmmDCMarket gm = smmDCMarket(it);
+			int ownSales = smmDCSOwnSalesFrom(smmDCSParseGemShopFrom(smmDGet(kSmmDCSGemShopKey)), it.to_int());
+			int ask = smmDCSStoreAskFrom(gm.lastDay > 0 ? gm.lastDay : gm.overall, mallPrice, inShop, ownSales, price);
+			float pe = smmDCGemAskANow(it);
+			if (!smmDCSStoreListOkFrom(ask, pe)) {
+				smmDLog(task, "NOTE", "kept " + name + " unlisted: ask " + ask + " under P(e) " + round(pe));
+				continue;
+			}
+			if (ask != price) smmDLog(task, "NOTE", name + " ask " + ask + " (3.2: own shop " + inShop + ", own sales " + ownSales + "/day, mall " + mallPrice + ")");
+			price = ask;
+		}
 		if (name == "Crimbonium pickaxe") price = max(2000000, price);
 		if (managedInShop && shop_price(it) != price) {
 			if (reprice_shop(price, it)) smmDLog(task, "NOTE", "repriced " + inShop + " " + name + " in shop to " + price);
