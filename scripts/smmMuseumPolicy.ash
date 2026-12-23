@@ -22,7 +22,13 @@ boolean smmMuseumSetCacheOnly(boolean on) {
     return prev;
 }
 
-int smmMuseumDisplay(item it) { return display_amount(it); }
+// Offline tests only (tests/ash/smmMuseumPolicyTest.ash): fixed Display Case and
+// held counts in place of the game's. Never set by a production caller.
+boolean smmMuseumTestMode = false;
+int [item] smmMuseumTestDisplay;
+int [item] smmMuseumTestHeld; // inventory + closet + storage
+
+int smmMuseumDisplay(item it) { return smmMuseumTestMode ? smmMuseumTestDisplay[it] : display_amount(it); }
 
 boolean smmMuseumEnabled() { return get_property("smm.IR.museum")!="false"; }
 
@@ -97,7 +103,8 @@ int smmMuseumKeep(item it) {
 
 int smmMuseumStock(item it) {
     // Keep worn gear and shop listings out of committed Display Case stock.
-    return max(0,item_amount(it)+closet_amount(it)+storage_amount(it)-smmMuseumKeep(it));
+    int held=smmMuseumTestMode ? smmMuseumTestHeld[it] : item_amount(it)+closet_amount(it)+storage_amount(it);
+    return max(0,held-smmMuseumKeep(it));
 }
 
 int smmMuseumMissing(item it, SmmMuseumGoal goal) {
