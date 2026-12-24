@@ -258,7 +258,9 @@ void main() {
  check(!forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && !forcedNcCarrierUnavailable && forcedNcFailure != "", "Beaten Up after a declined carrier blocks free-carrier reselection");
 
  // --- Paid forced-NC carrier valuation and turns.paid gating (#276) ---------
- check(forcedNcPaidTurnsPerForce("") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("2") == 2 && forcedNcPaidTurnsPerForce("25") == 20, "paid turns per force defaults to 3 and clamps to [1, 20]");
+ check(forcedNcPaidTurnsPerForce("") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("2") == 2 && forcedNcPaidTurnsPerForce("25") == 20, "paid turns per force defaults to kForcedNcPaidTurns and clamps to [1, 20]");
+ check(kForcedNcPaidTurns == 1, "a paid force costs only the carrier fight by default (the forced boss and lodestone are free)");
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, kForcedNcPaidTurns, 4500.0, "", "", "", 1800000000, 30) == 10500.0, "default unmeasured paid force nets the Rift value less one 4500 turn");
  check(forcedNcPaidTurnsPerForce("0") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("-2") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("3a") == kForcedNcPaidTurns, "invalid paid turns per force falls back to default");
  check(forcedNcSignedNumber("1500") && forcedNcSignedNumber(" -1500.5 ") && forcedNcSignedNumber("0") && !forcedNcSignedNumber("15k") && !forcedNcSignedNumber("-1000000001"), "signed numeric parser accepts bounded signed decimals only");
 
