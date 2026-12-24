@@ -150,7 +150,7 @@ The 10,000 floor is a risk charge: a lost train day costs 190,000 to 250,000 wit
 | Two days in 14 are lost | Stop all visits |
 | Another option is *forecast* above the train set from measured parts | Try it as keeper for one day, then decide |
 | Ascension is planned within the loaded days | Stop loading; let the effect run out |
-| An untradeable Display Case target can be made by a visit | Value the visit by the keep line in section 6.2 |
+| An untradeable Display Case target can be made by a visit | Value the visit by the 700,000 rule in section 6.2 |
 | A new workshed item, or a rule change to one of these | Redo section 3 for that option |
 
 A return caught by the stage 3 backstop is not a lost day, but the train fights it missed are charged to the visit at 245 Meat each.
@@ -217,34 +217,32 @@ The pet rock, one garment and the four Cenobite pieces come to about 55,000. No 
 |---|---|
 | 133 Breathitin | The case holds 182, past the stored leader's 171, so all are surplus. About 5.5 million over two to five weeks at our usual share of sales |
 | 48 Extrovermectin | The case is #6 with 97; #1 would take over 1,100 more. Sell: about 390,000 after a 10% discount |
-| 2 anti-freeze creams (150,000 each) | None in the case, no rank on file. Look it up. Place them if they reach the top ten or pass the keep line; otherwise sell |
 | 12 Medical-Grade Wine, 4 star pops | Placing them should lift both from outside the top ten to about #6 |
-| 59 tofu pops, 1 anti-creep cream | Place them: both shorten gaps that pass the keep line |
-| 47 anti-pain creams, 4 Homebodyl, 1 anti-burn cream | Put them through the keep line; otherwise sell |
+| 59 tofu pops, 1 anti-creep cream | Place them: both shorten gaps that pass the rule below |
+| 2 anti-freeze creams (150,000 each) | None in the case, no rank on file. Place them if they reach the top ten; otherwise use the rule below |
+| 47 anti-pain creams, 4 Homebodyl, 1 anti-burn cream | Use the rule below |
 
-**A rank lookup can also start buying.** The nightly spending step may buy toward first place for an item once its rank is on file. So make the lookups below by hand on the Museum site, or wait until [#579](https://github.com/sachamm/KoL/issues/579) adds a do-not-buy list. Never look up the boxed Choir through the scripts. Extrovermectin and Special Reserve Wine, sold here and far from #1 (10.4 and 3.3 million), belong on that list so they are not bought back.
+The scripts hold back an operating reserve of one or more copies of each item (`smmMuseumKeep`), so place single copies by hand or set `smm.IR.keepItem.<id>` to 0 for them.
 
-The scripts' operating reserve (`smmMuseumKeep`) holds back one copy of most items and three of equipment, so single copies would not be placed. For the goods meant for the case here, set `smm.IR.keepItem.<id>` to 0 or place them by hand.
+**What to do with a visit's products**
 
-**What to keep from new visits: the keep line.** Place a copy when all the copies still missing for sole #1 cost less than 700,000 Meat together, not counting the 11 extra copies the scripts buy as a margin. Otherwise protect the top-ten count, as `smmMuseumSaleQuantity` does, and sell the rest.
+1. If everything still missing for sole #1 would cost less than 700,000 Meat, place the copies and have the rest of the gap bought too. Copies between two ranks earn nothing by themselves, and visits alone would take over 150 days to add 61 anchor bombs.
+2. Otherwise protect the top-ten count, as `smmMuseumSaleQuantity` does, and sell the rest.
 
-- *Why a fixed line:* the scripts' own milestone value (`smmMuseumRankValue`, half the dearest gap bought that day) went from 2,050 on 12-14 to 1.79 million on 12-23, so it would reverse the answer from day to day. 700,000 is a working figure between them. Sacha chose on 12-24 to leave the general milestone setting (`smm.IR.museumRankValue`) unset ([#169](https://github.com/sachamm/KoL/issues/169)), so this line applies to workshed goods only and gives way to that setting if it is ever set.
-- *No flip-flop:* once an item passes the line, keep it until its gap costs 20% more than the line.
-- *Finish what is kept:* copies between two ranks earn nothing, and visits alone would take over 150 days to add 61 anchor bombs. So a gap that passes the line is also bought down, by the spending step or by hand. If it will not be bought, sell the visit's copies instead.
-- *Kept today:* anchor bombs (61 short, 661,000), star pop (about 520,000), tofu pop (300,000), anti-goosebump cream (194,000), anti-creep cream (67,000).
-- *Sold today:* Extrovermectin, Special Reserve Wine, prescription candy (917,000), anti-burn cream (1.1 million).
+- *Today, placed:* anchor bomb (61 short, 661,000), star pop, tofu pop, anti-goosebump cream and anti-creep cream. *Sold:* Extrovermectin, Special Reserve Wine, prescription candy and anti-burn cream.
+- *Why a fixed 700,000:* the scripts' own milestone value (half the dearest gap bought that day) went from 2,050 on 12-14 to 1.79 million on 12-23, so it would change the answer daily. An item that has passed the line stays in until its gap costs 20% more. If Sacha ever sets `smm.IR.museumRankValue` (left unset on 12-24, [#169](https://github.com/sachamm/KoL/issues/169)), that replaces the line.
 
-**Untradeable.** The three Finery pieces come only from garments, and none is in the case or has a rank on file. Look up the ranks first, since untradeable gaps have first claim, then claim the tattoo, then place the pieces. If one of each misses the top ten, apply the keep line at 12,500 a garment. `smmTargets.ash` classes them as bought with the package, which hides them, so `data/smm-target-sources.txt` needs a line for them. (Black sunglasses are the other lasting untradeable product; see 6.4.)
+**Buying belongs to the spending step, not to the workshed.** Three points matter here:
 
-**Cheap gaps to buy, not to make on visits**
+- *A rank on file can start buying.* The step may buy toward first place, plus a margin of 11 copies, for any ranked item. So look up new ranks by hand on the Museum site, or wait for the do-not-buy list in [#579](https://github.com/sachamm/KoL/issues/579). Never look up the boxed Choir through the scripts.
+- *That list should hold* Extrovermectin and Special Reserve Wine, which are sold here and far from #1, and the Choir's foods and drinks until their prices settle.
+- *Thinly traded gaps are skipped* by the step (fewer than five recent sales) and need buying by hand. The round 5 Museum [paper](workshed-council/round-5-museum.md) lists them.
 
-- *By the spending step*, which already has their ranks: tamale, profane parrot, silky pirate drawers, pirrrate's currrse, golden pet rock (17 short, 330,000 to 520,000) and the kept gaps above.
-- *By hand, at the usual price cap*, because the step skips items with fewer than five recent sales: jolly roger tattoo kit (10,300, for the case only: the tattoo itself is done), bone broth, harpoon and cutlass. Three cutlasses were held on 12-05 and may already be enough for the top ten.
-- *Anti-creep cream:* three by hand, about 50,000 for sole #1 with the stored one. The step would buy 13, for 218,000.
+**Untradeable.** The three Finery pieces come only from garments, and none is in the case or has a rank on file. Look up the ranks first, since untradeable gaps have first claim, then claim the tattoo, then place the pieces. If one of each misses the top ten, apply the 700,000 rule at 12,500 a garment. `smmTargets.ash` classes them as bought with the package, which hides them, so `data/smm-target-sources.txt` needs a line for them.
 
-**Choir products.** Sixteen are tradeable and two have been looked up, with 7 and 11 holders. One of each costs about 116,000 at the latest sales. Look up the ranks now, buy one wherever a single copy makes the top ten, and go for #1 where the keep line allows it: on the early December lists that took 2 Manhabbadon or 5 Sheolive bread. Buy these by hand to the count wanted. Those two already have ranks on file, so the spending step may buy 12 or 15 of them at any time; put them on #579's list until the prices settle.
+The pizza cube is untradeable, unscheduled and idle. If one copy makes the top ten, Sacha may prefer it in the Display Case; the scripts would not take it out again.
 
-**The pizza cube itself.** It is untradeable and not scheduled, so its copy sits idle. Look up its Museum rank with the other lookups. If one copy makes the top ten, Sacha may prefer it in the Display Case; the scripts would not take it out again.
+**Choir products.** Sixteen are tradeable, and one of each costs about 116,000 at the latest sales. After the lookups, buy one by hand wherever a single copy makes the top ten.
 
 The train set's ores and candies are checked against the case before they are autosold.
 
@@ -333,6 +331,6 @@ To be filed when the council approves:
 2. **Crimbo mining-day cabinet test:** one-off script or keyboard session, by 2026-12-30, with Sacha's agreement.
 3. **Visit scheduler:** one safe return for all callers, evening install, walk-away choices, finishing interrupted visits, failure reporting, visit setting, stop rule and visit ledger. First, with Sacha's agreement, one TakerSpace visit by hand on an evening that does not clash with issue 2: it shows whether an install works after the nightcap and whether a late install delivers, and earns about 22,000.
 4. **Asdon load:** size, Barf-day forecast, train booze then a named fuel with a price cap, allowance check, a place between `goodnight` and `close.spend` so the day's buying does not take its allowance, a loader that stops softly instead of aborting, fuel and drive in batches with the gauge read between them (no tank limit is documented), payment check.
-5. **Cabinet and TakerSpace visits:** read and record all five offers, then try the wine tie, creams and staged Breathitin; craft in both halves; apply the keep line; settle the untested rules, including the overnight wait. If the wine or a cream works, try installing 20 turns earlier for one more consult (about 26 train fights).
+5. **Cabinet and TakerSpace visits:** read and record all five offers, then try the wine tie, creams and staged Breathitin; craft in both halves; apply the 700,000 rule; settle the untested rules, including the overnight wait. If the wine or a cream works, try installing 20 turns earlier for one more consult (about 26 train fights).
 6. **Workshed completion steps that need no box:** the Pretentious Artist quest first, then the pet rock, Finery pieces, tattoo and register line, Cenobite outfit (one approval of about 55,000 for these), the vibrating demon by fax (monsters that cannot be wished for first), the six wishes if Sacha agrees, audit corrections.
 7. **Choir decision:** the four options in 6.4, for Sacha, after looking up the sunglasses rate.

@@ -108,3 +108,5 @@ Also changed by the author after round 4, from work merged the same day: sale pa
 | 7 | The do-not-buy rule is too wide (Museum) | Two cabinet items and two Choir items only (6.2) |
 | 8 | The Asdon load should come before the day's buying (KoLmafia) | Follow-up 4 |
 | 9 | Star pop, Extrovermectin's price basis, zap days (efficiency, IoTM) | Corrected (6.1, 6.2) |
+
+After round 5 the author also shortened section 6.2. Item-by-item buying belongs to the spending step, so the plan now keeps the rules and points to the round 5 Museum paper for the list. No rule was dropped.
