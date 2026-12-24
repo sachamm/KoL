@@ -138,10 +138,10 @@ void checkGoodNightRollover() {
  gnCheck(dlRedressPos > dlNeedsRedressPos, "smmDLGoodNight() should call smmGoodNightDressRollover() after checking smmDLGoodNightNeedsRedress()");
 
  // #417: a failed last rollover dress-up is a task problem, never a finished goodnight.
- string dressedBefore = get_property(kSmmGoodNightDressedKey);
- gnCheck(smmGoodNightRecordDress(true) && get_property(kSmmGoodNightDressedKey) == "true", "a successful rollover dressup should be recorded as true");
- gnCheck(!smmGoodNightRecordDress(false) && get_property(kSmmGoodNightDressedKey) == "false", "a failed rollover dressup should be recorded as false, replacing an earlier success");
- set_property(kSmmGoodNightDressedKey, dressedBefore);
+ // Logged out, KoLmafia ignores property writes, so the recording is checked in the source.
+ gnCheck(smmGoodNightRecordDress(true) && !smmGoodNightRecordDress(false), "recording a rollover dressup should return its result");
+ string recordBody = gnStripLineComments(gnExtractFunctionBody(src, "boolean smmGoodNightRecordDress(boolean dressed)"));
+ gnCheck(contains_text(recordBody, "set_property(kSmmGoodNightDressedKey, dressed.to_string());"), "every rollover dressup result should be written to " + kSmmGoodNightDressedKey + ", replacing an earlier one");
  gnCheck(smmDLGoodNightDressProblem("true") == "", "a recorded successful last dressup is no problem");
  gnCheck(smmDLGoodNightDressProblem("false") != "", "a recorded failed last dressup is a goodnight problem");
  gnCheck(smmDLGoodNightDressProblem("") != "", "no recorded dressup at all is a goodnight problem too");
