@@ -226,7 +226,11 @@ void smmSpendPickaxeClose() {
  if (smmSpendOperatingTestMode || smmSpendReadOnly) return;
  item pickaxe = "Crimbonium pickaxe".to_item();
  if (pickaxe == $item[none] || pickaxe.name != "Crimbonium pickaxe") return;
- SmmPXClose close = smmPXCloseFrom(get_property("smm.daily.crimboPickaxeResale"), get_property(kSmmPXLotsKey), get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts,
+ string mode = get_property("smm.daily.crimboPickaxeResale");
+ if (mode.to_lower_case() != "act" && get_property(kSmmPXLotsKey) == "") return;
+ // KoLmafia loads the shop once a session and does not see sales to other players
+ if (!refresh_shop()) { print("Spending: the shop did not refresh; the pickaxe ledger is left for its next look.", "orange"); return; }
+ SmmPXClose close = smmPXCloseFrom(mode, get_property(kSmmPXLotsKey), get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts,
   shop_amount(pickaxe), item_amount(pickaxe), get_property(kSmmPXHeldKey).to_int(), smmGameDate().to_int(), get_property(kSmmPXCarriedSoldKey).to_int());
  if (!close.write) return;
  set_property(kSmmPXLotsKey, close.lots);

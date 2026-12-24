@@ -1667,7 +1667,9 @@ for each one bought that game day, before store discounts; the mall pays more.
 and the labyrinth, so its listings sell all day and a long labyrinth cannot skip
 it) runs while `smm.daily.crimboPickaxeResale` is `report` or `act`:
 
-1. Counts pickaxe sales in the shop log since its last look and brings its ledger
+1. Refreshes the shop (`refresh_shop()`: KoLmafia loads it once a session and does
+   not see sales to other players; with no fresh read the run stops there and
+   leaves its books). Counts pickaxe sales in the shop log since its last look and brings its ledger
    (`smm.crimbo.pickaxeLots`, unsold pickaxes at cost, first in first out) in line
    with the shop and inventory. A pickaxe in the shop with no record is taken at an
    assumed 1,000,000; purchases at Uncle P's in today's session log that it did not
@@ -1723,7 +1725,7 @@ with a wrong quantity (17 Dec: eight pickaxes that cost 9,720,000 were logged as
 out of operating spend (`smmDBookPurchaseLog`), the cost of pickaxes bought today
 and still held or listed is added back to the day's net (`smmSpendNet`), and the
 cost of an earlier day's pickaxe sold today is taken off it (only the margin is
-income). `close.spend` saves the reconciled stock (in `act`, or while the ledger
+income). `close.spend` refreshes the shop and saves the reconciled stock (in `act`, or while the ledger
 holds pickaxes) before it records the Meat the next day opens from, so a pickaxe
 whose sale is already in that Meat is not charged to the next day as well. The
 P&L's sales still come from the ladder's runs, so a sale seen only by the close

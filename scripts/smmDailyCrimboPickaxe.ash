@@ -267,6 +267,15 @@ SmmDCPSales smmDCPSalesFrom(string [int] entries, string seen) {
 	int seenStamp = counting ? group(mark, 1).to_int() : 0;
 	int seenAt = counting ? group(mark, 2).to_int() : 0;
 	string wanted = url_encode("Crimbonium pickaxe");
+	// the log is newest first, so the sales at the marker's stamp already counted are the
+	// last seenAt of them; any before those came in the same second after the look (pre-review, #473)
+	int totalAtSeen = 0;
+	if (counting) foreach i, entry in entries {
+		SmmIncomeSale sale = smmIncomeSaleFrom(entry);
+		if (!sale.valid || sale.stamp != seenStamp) continue;
+		string [int] fields = sale.key.split_string("\\|");
+		if (count(fields) == 4 && fields[2] == wanted) totalAtSeen += 1;
+	}
 	int atSeen = 0;
 	foreach i, entry in entries {
 		SmmIncomeSale sale = smmIncomeSaleFrom(entry);
@@ -283,7 +292,7 @@ SmmDCPSales smmDCPSalesFrom(string [int] entries, string seen) {
 		if (!counting || sale.stamp < seenStamp) continue;
 		if (sale.stamp == seenStamp) {
 			atSeen += 1;
-			if (atSeen <= seenAt) continue;
+			if (atSeen > totalAtSeen - seenAt) continue;
 		}
 		sales.units += sale.quantity;
 		sales.meat += sale.meat;
@@ -333,6 +342,7 @@ string smmDCPIo(string op, string arg) {
 	switch (op) {
 		case "today": return smmGameDate();
 		case "shop": return visit_url(kSmmDCPShopUrl);
+		case "refreshshop": return refresh_shop().to_string();
 		case "buy": return visit_url(kSmmDCPBuyUrl + my_hash());
 		case "meat": return my_meat().to_string();
 		case "have": return item_amount(pickaxe).to_string();
@@ -441,6 +451,15 @@ SmmDCPRun smmDCPLadder(string mode) {
 	boolean act = mode == "act";
 	int today = smmDCPIo("today").to_int();
 
+	// KoLmafia loads the shop once a session and does not see sales to other players, so the
+	// stock is read fresh first; with no fresh read the books are not touched (pre-review, #473)
+	if (smmDCPIo("refreshshop") != "true") {
+		run.ended = "the shop did not refresh: the books were left as they were and nothing was read, bought or listed";
+		smmDSet(kSmmDCPReportKey, smmDCPRunLine(run));
+		smmDCPNote(run.ended);
+		return run;
+	}
+
 	// 1. Sales since the last look, and the ledger brought in line with the stock.
 	string [int] entries = split_string(smmDCPIo("shoplog"), "\n");
 	string seen = smmDGet(kSmmDCPSaleSeenKey);
@@ -465,6 +484,9 @@ SmmDCPRun smmDCPLadder(string mode) {
 	if (act || smmDGet(kSmmPXLotsKey) != "") {
 		smmDSet(kSmmPXLotsKey, smmPXFormatLots(book.lots));
 		smmDSet(kSmmPXHeldKey, book.held.to_string());
+		// the ladder lists only its own: never more than the held pickaxes it did not import (pre-review, #473)
+		int unlistedNow = min(max(0, smmDGet(kSmmDCPUnlistedKey).to_int()), max(0, book.held - book.imported));
+		smmDSet(kSmmDCPUnlistedKey, unlistedNow > 0 ? unlistedNow.to_string() : "");
 		smmDSet(kSmmPXBoughtKey, smmPXFormatCosts(boughtToday));
 		if (book.goneCarriedCost > 0) smmDSet(kSmmPXCarriedSoldKey, (smmDGet(kSmmPXCarriedSoldKey).to_int() + book.goneCarriedCost).to_string());
 		smmDSet(kSmmDCPSoldKey, soldNow);

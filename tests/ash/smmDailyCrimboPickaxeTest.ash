@@ -97,6 +97,7 @@ int fxBuys;
 boolean fxBrokenPage;
 boolean fxInertCoupon; // a coupon that is used but takes nothing off
 boolean fxForceDisabled; // the Buy button disabled whatever the Meat on hand
+boolean fxRefreshFails;  // refresh_shop() fails
 string fxSessionLog;
 string fxShopLog;
 string [int] fxCalls;
@@ -108,6 +109,7 @@ string fxIo(string op, string arg) {
 	fxCalls[count(fxCalls)] = op + (arg != "" ? " " + arg : "");
 	switch (op) {
 		case "today": return fxToday.to_string();
+		case "refreshshop": return (!fxRefreshFails).to_string();
 		case "shop": {
 			if (fxBrokenPage) return "<html>The shop is closed.</html>";
 			string html = unclepPage(fxPriceNow(), fxVillaNow());
@@ -195,6 +197,7 @@ void fxNewDay(string mode) {
 	fxBrokenPage = false;
 	fxInertCoupon = false;
 	fxForceDisabled = false;
+	fxRefreshFails = false;
 	fxSessionLog = "";
 	fxShopLog = "";
 }
@@ -303,6 +306,13 @@ void main() {
 	s = smmDCPSalesFrom(entries, "261227230000:1");
 	check(s.units == 3 && s.meat == 5699997, "sales after the marker are counted, other items and the marked one left out: " + s.units + "/" + s.meat);
 	check(smmDCPSeenFrom(s, "261227230000:1") == "261228060000:1", "the marker moves to the newest sale");
+	// a sale in the same second as the marked one, after the look: the new one is counted, not the marked one (pre-review, #473)
+	string [int] sameSecond = {
+		0: "13: 12/28/26 07:00:00 Buyer Six bought 2 (Crimbonium pickaxe) for 3,800,000 Meat.",
+		1: "12: 12/28/26 07:00:00 Buyer Five bought 1 (Crimbonium pickaxe) for 1,899,999 Meat."
+	};
+	s = smmDCPSalesFrom(sameSecond, "261228070000:1");
+	check(s.units == 2 && s.meat == 3800000 && smmDCPSeenFrom(s, "261228070000:1") == "261228070000:2", "the log is newest first: the marked sale is the older of two in one second: " + s.units + "/" + s.meat);
 	string [int] none;
 	check(smmDCPSeenFrom(smmDCPSalesFrom(none, ""), "") == "", "an empty or failed shop log read moves no marker, so a later good read is not counted as all new");
 	string [int] rubies = {0: "10: 12/28/26 05:00:00 Buyer Three bought 10 (Hell ruby) for 6,000 Meat."};
@@ -568,7 +578,24 @@ void main() {
 		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "1";
 		fxHave = 2;
 		r = smmDCPLadder("act");
-		check(r.bought == 0 && r.listed == 2 && smmDGet(kSmmDCPUnlistedKey) == "1" && fxInShop == 2, "two of three listed, one still on record as unlisted: " + r.listed + "/" + smmDGet(kSmmDCPUnlistedKey));
+		check(r.bought == 0 && r.listed == 2 && smmDGet(kSmmDCPUnlistedKey) == "" && fxInShop == 2, "two in inventory of three on record: the third left the stock, so both are listed and none stays on record as unlisted: " + r.listed + "/" + smmDGet(kSmmDCPUnlistedKey));
+		// a stale unlisted count never lists a pickaxe bought by hand (pre-review, #473)
+		fxNewDay("act");
+		smmDTestProps[kSmmDCPUnlistedKey] = "2";
+		smmDTestProps[kSmmPXHeldKey] = "0";
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "1";
+		fxSessionLog = "buy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent 900,000 Meat\nYou acquire an item: Crimbonium pickaxe\n";
+		fxHave = 1;
+		r = smmDCPLadder("act");
+		check(r.listed == 0 && !fxCalled("list") && fxHave == 1 && smmDGet(kSmmDCPUnlistedKey) == "" && smmDGet(kSmmPXHeldKey) == "1", "the hand-bought pickaxe stays in inventory: " + r.listed + "/" + smmDGet(kSmmDCPUnlistedKey));
+		// no fresh shop read: the books are left alone and nothing is bought (pre-review, #473)
+		fxNewDay("act");
+		fxRefreshFails = true;
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
+		fxInShop = 0;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("shop") && !fxCalled("shoplog") && smmDGet(kSmmPXLotsKey) == "20261227:1000000" && smmDGet(kSmmPXCarriedSoldKey) == "" && r.ended.contains_text("did not refresh"),
+			"a failed shop refresh leaves the books and buys nothing: " + r.ended);
 
 		// the Meat reserve: never under it
 		fxNewDay("act");
