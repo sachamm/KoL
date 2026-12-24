@@ -40,7 +40,7 @@ of TODO.md. The combined economic suite passes 25 offline checks in r29462.
 - **The nine cheap #1 purchases were reported completed on November 24.** Refresh and defend their ranks rather than repeating the old purchase quantities.
 - **MP needs recovery before spending.** The negative `burnMP` argument was a reserve, not 17,797 MP spent. Breakfast summons, disabled recovery and mood ordering caused the stall; excessive buff extension was a separate waste. Reserve campsite rests for useful Cinch recovery.
 - **Banishes need a complete, per-source model.** Uses, active slots, duration, scope and turn cost matter. Monodent lightning has one active banish, not eleven simultaneous all-day banishes.
-- **Snojo and CyberRealm need access/readiness checks.** They are not twenty confirmed unused fights. Garbo already supports them when available; CyberRealm also needs its relevant skill and combat setup.
+- **Snojo and CyberRealm need access/readiness checks.** They are not twenty confirmed unused fights. Garbo already supports them when available; CyberRealm also needs its relevant skill and combat setup. The December 13–23 evidence settles both: Snojo is not owned, and CyberRealm is open but its free fights wait on OVERCLOCK(10). See [Unlock availability](#unlock-availability-december-1323-2026).
 
 ## Value and spending rules
 
@@ -638,6 +638,27 @@ Measured on 2026-11-29 from the session logs of six farming days with `tools/mea
 - **What a turn costs is not measured.** The Meat comes with buffs and potions garbo pays for; the logs do not split that by turn.
 
 So a turn is worth somewhere between 3,800 and 4,950 Meat, and 4,500 sits in the middle of it. The setting stays at 4,500 and is no longer provisional. Measure again when the farming setup changes: `python3 tools/measure_turn_value.py <session logs>`.
+
+## Unlock availability, December 13–23, 2026
+
+The December 2 snapshot recorded what KoLmafia had observed. It did not prove every unlock (#174). The table below combines three read-only sources: the archived session logs (`sessions/Tquilla_202612DD.txt`), the daily journals (`data/smm-daily-2771003-202612DD-231-2771003.txt`) and KoLmafia's preferences as of the end of December 23. No turns were spent and no setting was changed to collect it. Every adapter re-checks access when it runs, so the table records what the checks found. It is not a new gate.
+
+| Adapter or zone | Access | Evidence, December 13–23 |
+|---|---|---|
+| Barf Mountain (garbo) | One-day Dinseylandfill ticket. There is no charter. | `stenchAirportAlways=false`, `_stenchAirportToday=true`. Barf Mountain turns appear on 8 of the 10 days from December 14 (8 to 539 a day). |
+| Spring Break Beach (`yachtzee.access`) | One-day ticket. There is no charter. | `sleazeAirportAlways=false`. The tickets bought on December 22 and 23 produced no Yachtzee, so the plan is now off on Crimbo labyrinth days (see [daily-script.md](daily-script.md)). On December 17–21 the task skipped because the ticket price was above its cap. |
+| Other elemental airports | Not owned | `spooky`, `hot` and `coldAirportAlways` are all false, and no adapter buys their day passes. |
+| CyberRealm (`cyber.free`) | Zone open (`crAlways=true`) | Skipped on every day with "OVERCLOCK(10) is not learned" (31 journal rows), or "requires sober aftercore" after the nightcap. The free fights wait on learning that skill, not on access. |
+| Snojo | Not owned | `snojoAvailable=false`. The free-fight pool report leaves it out. |
+| The Drip (`drip`, `drip.prep`) | Not tested | Held back every day by `smm.dailyGrind.drip`, a control setting. `drippyJuice=0`. |
+| FantasyRealm, PirateRealm, Neverending Party | Permanent | `frAlways`, `prAlways` and `neverendingPartyAlways` are all true. The tasks finished on most days, and their encounters are in every session log. |
+| Tunnel of L.O.V.E., Boxing Daycare, Speakeasy, voting booth, Getaway Campsite | Permanent | 10 L.O.V.E. encounters and 5 Daycare encounters on each day from December 14. Speakeasy fights on 10 of the 11 days. `voteAlways`, `ownsSpeakeasy`, `daycareOpen` and `getawayCampsiteUnlocked` are all true. |
+| Gingerbread City | Permanent, with its retail district and sewers | `gingerbreadCityAvailable=true`. Civic Center turns on 9 of the 10 days from December 14. The task's skips are leaderboard policy, not access. |
+| Shadow Rifts | Open | 45 to 57 Rift encounters a day on 9 of the 10 days from December 14. Ingress is at the 8-Bit Realm. |
+| Sea zones | All five maps bought | The Marinara Trench was visited on December 13 and 23. `completion.seamaps` reports that all five maps are bought. |
+| Spacegate | Permanent | `spacegateAlways=true`, and the daily vaccine was taken. No Spacegate adventures were run in this window. |
+| Chateau, telegraph office, Horsery | Not owned | `chateauAvailable`, `telegraphOfficeAvailable` and `horseryAvailable` are all false. |
+| Leprecondo zones (`completion.leprecondo`) | Checked per zone with `can_adventure` | It searched on 8 of the 11 days. On the others it skipped with "no missing piece's zone can be searched now". The unreachable pieces are #165. |
 
 ## What still needs current evidence
 

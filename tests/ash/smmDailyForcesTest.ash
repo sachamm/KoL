@@ -344,6 +344,19 @@ void main() {
  check(smmDTaskIndex["yachtzee.access"] < smmDTaskIndex["forced.nc"] && smmDTaskIndex["forced.nc"] < smmDTaskIndex["garbo"]
   && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_plan == "on" && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_legacy == "off", "yachtzee.access precedes forced.nc and garbo");
  check(smmDLYachtzeeDeferForcedNc(true, true) && !smmDLYachtzeeDeferForcedNc(true, false) && !smmDLYachtzeeDeferForcedNc(false, true), "forced.nc defers only when beach open");
+ // #174: a Crimbo labyrinth day (garbo nobarf) bought tickets on Dec 22-23 for a Yachtzee garbo never ran.
+ SmmDLYachtzeePlan yLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), true);
+ check(!yLab.active && yLab.reason.contains_text("labyrinth day") && !smmDLYachtzeeDeferForcedNc(yLab.active, true)
+  && smmDTYachtzeeReservedCostFrom(false, "", 0, yLab.active, yLab.needTicket, yLab.ticketCost) == 0, "labyrinth day: no ticket, no reserve, forced.nc not deferred");
+ SmmDLYachtzeePlan yNoLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), false);
+ check(yNoLab.active && yNoLab.netGain == 210000.0, "ordinary day keeps the Yachtzee plan");
+ SmmDLYachtzeePlan yOffLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000), true);
+ check(!yOffLab.active && yOffLab.reason == "smm.daily.yachtzee is false", "labyrinth gate keeps an inactive plan's own reason");
+ check(smmDLYachtzeeLabyrinthFn == "smmDTYachtzeeLabyrinthDay", "smmDailyTasks.ash names the labyrinth-day test");
+ smmDTTestYachtzeeLabyrinthDay = true;
+ boolean labNow = smmDLYachtzeeLabyrinthDayNow();
+ smmDTTestYachtzeeLabyrinthDay = false;
+ check(labNow && smmDLYachtzeeLabyrinthDayNow() == smmDLabyrinthDayMarked(), "labyrinth-day hook reads the labyrinth's test, or the day's mark");
 
  check(smmDLYachtzeeTicketBuyCap(200000, 300000, 7, 45000, 15000) == 209999, "buy cap clamps strictly below projected gain");
  check(smmDLYachtzeeTicketBuyCap(200000, 300000, 14, 45000, 15000) == 220000, "Pricegun cap governs when gain higher");
