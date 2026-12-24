@@ -110,9 +110,10 @@ SmmDCTStats smmDCTParseStats(string text) {
 // numbers (HP, attack, defence, expected damage) than the weakest of the
 // labyrinth's monsters, which the run fights every day with the same macro;
 // and the character's maximum HP must take kSmmDCTHitsToSurvive of its hits.
-// Readiness at fight time (outfit, full HP, MP for the macro) is checked again
-// just before the fight.
-string smmDCTWinBlockFrom(string title, SmmDCTStats guard, SmmDCTStats ref, int maxHp) {
+// The last two move with gear and buffs, so they count only with gear = true:
+// in the fight outfit, after the prep. Before it (and in report mode and
+// smmdaily decisions) the rest of the rule decides.
+string smmDCTWinBlockFrom(string title, SmmDCTStats guard, SmmDCTStats ref, int maxHp, boolean gear) {
 	if (guard.name == "") return "no guard monster is recorded for the tower title '" + title + "' (smm.daily.crimboTowerMonsters)";
 	if (!guard.known) return "the guard monster '" + guard.name + "' is unknown to KoLmafia";
 	if (guard.hp <= 0 || guard.atk <= 0) return "KoLmafia has no HP or attack for " + guard.name;
@@ -124,6 +125,7 @@ string smmDCTWinBlockFrom(string title, SmmDCTStats guard, SmmDCTStats ref, int 
 	if (guard.atk > ref.atk) return guard.name + " attacks harder than the labyrinth's monsters (" + guard.atk + " against " + ref.atk + ")";
 	if (guard.def > ref.def) return guard.name + " defends better than the labyrinth's monsters (" + guard.def + " against " + ref.def + ")";
 	if (guard.init > ref.init) return guard.name + " acts sooner than the labyrinth's monsters (initiative " + guard.init + " against " + ref.init + ")";
+	if (!gear) return "";
 	if (guard.dmg > ref.dmg) return guard.name + " hits harder than the labyrinth's monsters (" + guard.dmg + " against " + ref.dmg + " a hit)";
 	if (guard.dmg > 0 && maxHp < kSmmDCTHitsToSurvive * guard.dmg)
 		return "maximum HP " + maxHp + " does not take " + kSmmDCTHitsToSurvive + " of " + guard.name + "'s hits (" + guard.dmg + " each)";
@@ -258,6 +260,9 @@ string smmDCTPrep(string elem) {
 	if (!smmDCLMacroOk(macro)) return "smm.daily.crimboMacro uses an item or has an abort line";
 	if (current_round() != 0 || handling_choice()) return "a fight or choice is already open";
 	if (my_inebriety() > inebriety_limit()) return "overdrunk: the nightcap is in";
+	if (have_effect($effect[Beaten Up]) > 0 && have_skill($skill[Tongue of the Walrus]) && my_mp() >= mp_cost($skill[Tongue of the Walrus]))
+		use_skill(1, $skill[Tongue of the Walrus]);
+	if (have_effect($effect[Beaten Up]) > 0) return "Beaten Up, and owned MP cannot cure it";
 	if (smmDCapacityLocked()) return "the liver-capacity lock is active";
 	string rested = get_property("timesRested");
 	smmDCLOutfitDone = "";
@@ -381,12 +386,12 @@ string smmDCTFightReady() {
 }
 
 // The verdict for one standing tower, from the game's numbers now.
-string smmDCTVerdict(SmmDCTTower t, int maxHp) {
+string smmDCTVerdict(SmmDCTTower t, int maxHp, boolean gear) {
 	string name = smmDCTGuardNameFrom(smmDSetting("crimboTowerMonsters"), t.title);
 	SmmDCTStats guard;
 	if (name != "") guard = smmDCTParseStats(smmDCTIo("guard", name));
 	if (name != "" && guard.name == "") guard.name = name; // unknown to KoLmafia: keep the name for the message
-	return smmDCTWinBlockFrom(t.title, guard, smmDCTParseStats(smmDCTIo("ref")), maxHp);
+	return smmDCTWinBlockFrom(t.title, guard, smmDCTParseStats(smmDCTIo("ref")), maxHp, gear);
 }
 
 // One fight. Returns the outcome word; the result is recorded and journaled.
@@ -394,7 +399,7 @@ string smmDCTFightOne(string task, SmmDCTTower t) {
 	string where = t.title + " at " + t.pos;
 	smmDSet(kSmmDCTTriedKey, smmDCTListAdd(smmDGet(kSmmDCTTriedKey), t.pos)); // never twice a day, whatever happens next
 	string why = smmDCTIo("prep", t.element);
-	if (why == "") why = smmDCTVerdict(t, smmDCTIo("maxhp").to_int()); // again in the fight outfit: max HP and expected damage move with gear
+	if (why == "") why = smmDCTVerdict(t, smmDCTIo("maxhp").to_int(), true); // the whole rule, in the fight outfit: max HP and expected damage move with gear
 	if (why != "") {
 		smmDCTAlert(task, "guard tower standing, not fought: " + where + ": " + why);
 		return "notready";
@@ -450,33 +455,37 @@ void smmDCTFightRun() {
 	SmmDCTTower [int] towers = smmDCTStandingFrom(smmDCLMapRows());
 	boolean act = mode == "act";
 	boolean checkpointed = false;
+	string stopWhy = ""; // set once a fight is lost or left open: later towers are only alerted
 	try {
 		foreach i, t in towers {
 			string where = t.title + " at " + t.pos;
 			if (smmDCTListHas(smmDGet(kSmmDCTTriedKey), t.pos)) { parts[count(parts)] = where + ": tried already today"; continue; }
-			string block = smmDCTVerdict(t, smmDCTIo("maxhp").to_int());
-			if (block == "" && smmDCTIo("adventures").to_int() < 1) block = "no adventure left";
+			string block = stopWhy != "" ? stopWhy : smmDCTVerdict(t, smmDCTIo("maxhp").to_int(), false);
+			boolean noAdventure = smmDCTIo("adventures").to_int() < 1;
+			if (block == "" && act && noAdventure) block = "no adventure left";
 			if (block != "") {
 				parts[count(parts)] = where + ": not fought: " + block;
 				smmDCTAlert(task, "guard tower standing, not fought: " + where + ": " + block);
 				continue;
 			}
 			if (!act) {
-				parts[count(parts)] = where + ": would fight (report mode)";
-				smmDCTAlert(task, "guard tower standing, not fought (report mode, would fight): " + where + "; fight it by hand or set smm.daily.crimboTowerFight = act");
+				string caveat = "max HP and expected damage are checked in the fight outfit" + (noAdventure ? "; no adventure left now" : "");
+				parts[count(parts)] = where + ": would fight (report mode; " + caveat + ")";
+				smmDCTAlert(task, "guard tower standing, not fought (report mode, would fight; " + caveat + "): " + where + "; fight it by hand or set smm.daily.crimboTowerFight = act");
 				continue;
 			}
 			if (!checkpointed) {
 				if (smmDCTIo("checkpoint") != "true") {
-					parts[count(parts)] = where + ": not fought: the outfit checkpoint could not be saved";
-					smmDCTAlert(task, "guard tower standing, not fought: " + where + ": the outfit checkpoint could not be saved");
-					break;
+					stopWhy = "the outfit checkpoint could not be saved";
+					parts[count(parts)] = where + ": not fought: " + stopWhy;
+					smmDCTAlert(task, "guard tower standing, not fought: " + where + ": " + stopWhy);
+					continue;
 				}
 				checkpointed = true;
 			}
 			string outcome = smmDCTFightOne(task, t);
 			parts[count(parts)] = where + ": " + outcome;
-			if (outcome == "lost" || outcome == "open") break; // a loss or an open fight ends the step for today; other towers still get their alert next run
+			if (outcome == "lost" || outcome == "open") stopWhy = "a tower fight was " + (outcome == "lost" ? "lost" : "left open") + " earlier in this run"; // no more fights today; the rest are alerted
 		}
 	} finally {
 		if (checkpointed && smmDCTIo("restore") != "true") smmDCTNote(task, "the checkpoint outfit or familiar could not be put back (garbo dresses itself)");
@@ -569,8 +578,8 @@ string [int] smmDCTDecisionLines() {
 			SmmDCTTower [int] towers = smmDCTStandingFrom(smmDCLMapRows());
 			if (count(towers) == 0) lines[count(lines)] = "no guard tower standing on today's map";
 			foreach i, t in towers {
-				string block = smmDCTListHas(smmDGet(kSmmDCTTriedKey), t.pos) ? "tried already today" : smmDCTVerdict(t, smmDCTIo("maxhp").to_int());
-				lines[count(lines)] = t.title + " at " + t.pos + ": " + (block == "" ? (mode == "act" ? "would fight" : "would fight with act (report: alert only)") : "would not fight: " + block);
+				string block = smmDCTListHas(smmDGet(kSmmDCTTriedKey), t.pos) ? "tried already today" : smmDCTVerdict(t, smmDCTIo("maxhp").to_int(), false);
+				lines[count(lines)] = t.title + " at " + t.pos + ": " + (block == "" ? (mode == "act" ? "would fight" : "would fight with act (report: alert only)") + " if max HP and expected damage also pass in the fight outfit" : "would not fight: " + block);
 			}
 		}
 	}

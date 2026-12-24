@@ -2115,12 +2115,13 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue (O with smm.daily.crimboTurnSplit); stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDTCrimboLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
-	// plan v5 2.6 / D5 (#515): right after the labyrinth (and the tasks the Crimbo day order moves behind it; halloween only runs on 31 Oct), so a lost
-	// fight or Beaten Up cannot cost the labyrinth its turns; garbo.final and the nightcap follow and recover on their own.
-	smmDTAdd(5, "crimbo.tower", "Crimbo 2026: a guard tower standing on the live map is fought once with the labyrinth's macro when the winnability rule passes, else the alert 'guard tower standing, not fought' (smm.daily.crimboTowerFight: off, report or act); a failure is soft", "smmDTCrimboTowerReady", "", "smmDCTFightRun", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
+	// plan v5 2.6 / D5 (#515): after diet.turngen has made the day's late turns and before garbo.final spends them, so a
+	// tower fight finds an adventure, a lost fight or Beaten Up cannot cost the labyrinth its turns, and garbo.final and
+	// the nightcap recover on their own afterwards. Never overdrunk (the nightcap drink is in diet.finish, after it).
+	smmDTAdd(6, "crimbo.tower", "Crimbo 2026: a guard tower standing on the live map is fought once with the labyrinth's macro when the winnability rule passes, else the alert 'guard tower standing, not fought' (smm.daily.crimboTowerFight: off, report or act); a failure is soft", "smmDTCrimboTowerReady", "", "smmDCTFightRun", "", "turns", "off", "on");
 	smmDTAdd(6, "garbo.final", "fence, garbo down to the diet's stop point, unfence", "smmDTGarboFinalReady", "smmDTGarboFinalDone", "smmDTGarboFinal", "", "turns", "on", "on");
 	smmDTAdd(6, "diet.finish", "diet.ash: the rest of the diet and the nightcap drink", "smmDTSoberAfterGarboReady", "smmDTOverdrunk", "smmDTDietFinish", "", "", "on", "on");
 	smmDTAdd(6, "goodnight.adv", "good_night_adv: the overdrunk turns", "smmDTOverdrunkTurnsReady", "", "smmDNGoodNightAdv", "smmDLGoodNightAdv", "", "legacy", "on");

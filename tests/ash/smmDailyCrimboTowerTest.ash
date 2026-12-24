@@ -116,26 +116,28 @@ void main() {
 
 	SmmDCTStats guard = stats("1-Horned Demon", 900, 800, 800, -10000, 300, "Scale: 0");
 	SmmDCTStats ref = stats("the labyrinth's monsters", 900, 800, 800, 10000, 300, "");
-	check(smmDCTWinBlockFrom("One More Tower", guard, ref, 12000) == "", "winnable: no stronger than the labyrinth's monsters, and 10 hits fit in max HP");
+	check(smmDCTWinBlockFrom("One More Tower", guard, ref, 12000, true) == "", "winnable: no stronger than the labyrinth's monsters, and 10 hits fit in max HP");
 	SmmDCTStats none;
-	check(smmDCTWinBlockFrom("Twoer", none, ref, 12000).contains_text("no guard monster is recorded"), "an unlisted title is not fought: " + smmDCTWinBlockFrom("Twoer", none, ref, 12000));
+	check(smmDCTWinBlockFrom("Twoer", none, ref, 12000, true).contains_text("no guard monster is recorded"), "an unlisted title is not fought: " + smmDCTWinBlockFrom("Twoer", none, ref, 12000, true));
 	SmmDCTStats unknown;
 	unknown.name = "2-Horned Demon";
-	check(smmDCTWinBlockFrom("Twoer", unknown, ref, 12000).contains_text("unknown to KoLmafia"), "a guard KoLmafia does not know is not fought");
-	check(smmDCTWinBlockFrom("T", stats("x", 0, 800, 800, 0, 0, ""), ref, 12000).contains_text("no HP or attack"), "a guard with no stats is not fought");
-	check(smmDCTWinBlockFrom("T", stats("x", 1900, 800, 800, 0, 300, ""), ref, 12000).contains_text("more HP"), "not winnable: more HP than the labyrinth's monsters");
-	check(smmDCTWinBlockFrom("T", stats("x", 900, 801, 800, 0, 300, ""), ref, 12000).contains_text("attacks harder"), "not winnable: a higher attack");
-	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 900, 0, 300, ""), ref, 12000).contains_text("defends better"), "not winnable: a higher defence");
-	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 400, ""), ref, 12000).contains_text("hits harder"), "not winnable: a harder hit");
-	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 300, "BOSS NOCOPY"), ref, 12000).contains_text("boss"), "not winnable: a boss");
-	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 300, "Phys: 50"), ref, 12000).contains_text("resists"), "not winnable: physical resistance");
-	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 300, "Elem: 25"), ref, 12000).contains_text("resists"), "not winnable: elemental resistance");
-	check(smmDCTWinBlockFrom("T", guard, ref, 2999).contains_text("does not take 10"), "not winnable: max HP under 10 of its hits");
-	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 10001, 300, ""), ref, 12000).contains_text("acts sooner"), "not winnable: a higher initiative than any labyrinth monster");
+	check(smmDCTWinBlockFrom("Twoer", unknown, ref, 12000, true).contains_text("unknown to KoLmafia"), "a guard KoLmafia does not know is not fought");
+	check(smmDCTWinBlockFrom("T", stats("x", 0, 800, 800, 0, 0, ""), ref, 12000, true).contains_text("no HP or attack"), "a guard with no stats is not fought");
+	check(smmDCTWinBlockFrom("T", stats("x", 1900, 800, 800, 0, 300, ""), ref, 12000, true).contains_text("more HP"), "not winnable: more HP than the labyrinth's monsters");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 801, 800, 0, 300, ""), ref, 12000, true).contains_text("attacks harder"), "not winnable: a higher attack");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 900, 0, 300, ""), ref, 12000, true).contains_text("defends better"), "not winnable: a higher defence");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 400, ""), ref, 12000, true).contains_text("hits harder"), "not winnable: a harder hit");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 300, "BOSS NOCOPY"), ref, 12000, true).contains_text("boss"), "not winnable: a boss");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 300, "Phys: 50"), ref, 12000, true).contains_text("resists"), "not winnable: physical resistance");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 300, "Elem: 25"), ref, 12000, true).contains_text("resists"), "not winnable: elemental resistance");
+	check(smmDCTWinBlockFrom("T", guard, ref, 2999, true).contains_text("does not take 10"), "not winnable: max HP under 10 of its hits");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 10001, 300, ""), ref, 12000, true).contains_text("acts sooner"), "not winnable: a higher initiative than any labyrinth monster");
 	SmmDCTStats harmlessRef = stats("r", 900, 800, 800, 10000, 0, "");
-	check(smmDCTWinBlockFrom("T", guard, harmlessRef, 12000).contains_text("hits harder"), "a guard that hits when the labyrinth's monsters do not is not fought");
+	check(smmDCTWinBlockFrom("T", guard, harmlessRef, 12000, true).contains_text("hits harder"), "a guard that hits when the labyrinth's monsters do not is not fought");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 400, ""), ref, 2999, false) == "", "before the fight outfit is on, damage and max HP do not decide (they are checked after the prep)");
+	check(smmDCTWinBlockFrom("T", stats("x", 1900, 800, 800, 0, 300, ""), ref, 12000, false).contains_text("more HP"), "the gear-free part still decides before the prep");
 	SmmDCTStats noRef;
-	check(smmDCTWinBlockFrom("T", guard, noRef, 12000).contains_text("no labyrinth monster"), "no reference, no fight");
+	check(smmDCTWinBlockFrom("T", guard, noRef, 12000, true).contains_text("no labyrinth monster"), "no reference, no fight");
 
 	SmmDCTStats [int] mons;
 	mons[0] = stats("a", 900, 800, 700, 100, 300, "");
@@ -186,8 +188,8 @@ void main() {
 		check(smmDCTFightReady() == "", "report is on by default");
 		smmDCTFightRun();
 		check(!fxCalled("fight") && !fxCalled("prep") && !fxCalled("checkpoint"), "report: no fight, no prep, no outfit change");
-		check(fxNoted("ALERT: guard tower standing, not fought (report mode, would fight): One More Tower at -300,120"), "report: the alert names the tower and the intent");
-		check(smmDGet(kSmmDCTReportKey).contains_text("would fight (report mode)") && smmDGet(kSmmDCTTriedKey) == "", "report: the journal line, and nothing marked as tried: " + smmDGet(kSmmDCTReportKey));
+		check(fxNoted("ALERT: guard tower standing, not fought (report mode, would fight; max HP and expected damage are checked in the fight outfit): One More Tower at -300,120"), "report: the alert names the tower and the intent");
+		check(smmDGet(kSmmDCTReportKey).contains_text("would fight (report mode;") && smmDGet(kSmmDCTTriedKey) == "", "report: the journal line, and nothing marked as tried: " + smmDGet(kSmmDCTReportKey));
 		string [int] dl = smmDCTDecisionLines();
 		boolean saw = false;
 		foreach i, l in dl if (l.contains_text("One More Tower at -300,120: would fight with act")) saw = true;
@@ -220,6 +222,8 @@ void main() {
 		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
 		smmDCTFightRun();
 		check(fxCalled("checkpoint") && fxCalled("prep:physical") && fxCalled("fight:-300,120") && fxCalled("restore"), "act: checkpoint, prep for the room's element, fight, restore");
+		check(smmDTasks[smmDTaskIndex["crimbo.tower"]].phase == 6 && smmDTaskIndex["crimbo.tower"] == smmDTaskIndex["diet.turngen"] + 1 && smmDTaskIndex["garbo.final"] == smmDTaskIndex["crimbo.tower"] + 1 && smmDTasks[smmDTaskIndex["crimbo.tower"]].spends_turns, "crimbo.tower runs after diet.turngen made the late turns, before garbo.final");
+		check(smmDTaskIndex["crimbo.towerbuy"] == smmDTaskIndex["close.store"] + 1 && smmDTaskIndex["close.spend"] == smmDTaskIndex["crimbo.towerbuy"] + 1, "crimbo.towerbuy runs between close.store and close.spend");
 		check(smmDGet(kSmmDCTFightsKey) == "20261224:-300,120:1-Horned Demon:won:demonhorn cap=1" && smmDGet(kSmmDCTTriedKey) == "-300,120", "act: the result and the drop are recorded: " + smmDGet(kSmmDCTFightsKey));
 		check(fxNoted("guard tower One More Tower at -300,120: won against 1-Horned Demon; drops: demonhorn cap=1") || fxNoted("drops: demonhorn cap:1"), "act: the journal line");
 		clear(fxCalls);
@@ -253,7 +257,7 @@ void main() {
 		smmDCLMapCache["-1,5"] = towerRow("One More Tower", "physical");
 		fxFight = "lost|1-Horned Demon|";
 		smmDCTFightRun();
-		check(fxCalled("fight:-1,5") && !fxCalled("fight:-300,120"), "after a loss no other tower is fought that day");
+		check(fxCalled("fight:-1,5") && !fxCalled("fight:-300,120") && fxNoted("not fought: One More Tower at -300,120: a tower fight was lost earlier in this run"), "after a loss no other tower is fought that day, and the rest are still alerted");
 
 		// a fight left open is the one hard stop
 		fxReset();
@@ -283,6 +287,10 @@ void main() {
 		fxAdventures = 0;
 		smmDCTFightRun();
 		check(!fxCalled("fight") && fxNoted("no adventure left"), "no adventure left: not fought, alert");
+		fxReset();
+		fxAdventures = 0;
+		smmDCTFightRun();
+		check(smmDGet(kSmmDCTReportKey).contains_text("would fight (report mode;") && smmDGet(kSmmDCTReportKey).contains_text("no adventure left now"), "report: no adventure does not hide the verdict: " + smmDGet(kSmmDCTReportKey));
 		fxReset();
 		fxMap = "false";
 		smmDCTFightRun();
