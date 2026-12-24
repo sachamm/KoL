@@ -5928,7 +5928,7 @@ int burnOverdrunkExcessFrom(int excess, OverdrunkSink [int] sinks, int burnMax, 
 			print(sink.name + " failed or was skipped, trying the next way", "orange");
 		toBurn -= max(0, before - burnOverdrunkAdventures());
 	}
-	int left = max(0, toBurn) + timeCut;
+	int left = max(0, toBurn + timeCut);
 	if (left > 0) {
 		if (toBurn > 0 && timeCut > 0) gOverdrunkLapseWhy = timeCut + " past the turns that fit before the cutoff, " + toBurn + " that no sink with a positive value took";
 		else if (timeCut > 0) gOverdrunkLapseWhy = "the time to the cutoff leaves room for only " + burnMax + " turns";

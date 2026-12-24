@@ -2283,6 +2283,17 @@ void testAlwaysNightcap() {
 	check(c4[1].value == 0, "#542 the corrected value never goes below 0");
 	string [string] wo; wo["wineslot"] = "700";
 	check(smmDietWineglassSlotCost(wo, 4500) == 700, "#542 wineslot=N sets the slot cost");
+	// (smm.WineglassSlotValue cannot be set logged out: user preferences need a character)
+	boolean savedOffTest = smmDietOffhandsTest;
+	try {
+		string [string] noOpt;
+		smmDietOffhandsTest = true; clear(smmDietTestOffhands); smmDietTestOffhands[$item[Half a Purse]] = true; smmDietSlotCostCache = -1;
+		float [string] defRates = smmDietEffectRates(noOpt, 4500);
+		int fromOwned = smmDietSlotCostFrom(smmDietTestOffhands, defRates);
+		check(smmDietWineglassSlotCost(noOpt, 4500) == fromOwned && smmDietSlotCostCache == fromOwned, "#542 no option or preference: the owned off-hands at a 4,500 turn's rates, cached (" + fromOwned + ")");
+	} finally {
+		smmDietOffhandsTest = savedOffTest; clear(smmDietTestOffhands); smmDietSlotCostCache = -1;
+	}
 	// the slot cost from owned off-hands: the best one's valued modifiers less the wineglass's own
 	float [string] rates; rates["Item Drop"] = 10.0; rates["Meat Drop"] = 5.0; rates["Familiar Weight"] = 20.0;
 	boolean [item] offs; offs[$item[carnivorous potted plant]] = true; offs[$item[latte lovers member's mug]] = true;

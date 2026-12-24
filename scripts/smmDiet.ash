@@ -1966,6 +1966,7 @@ void smmDietOverdrunkSink(string [string] opts, DietSettings s) {
 	}
 	if (opts contains "sinkvalue") {
 		int v = smmDietInt(opts["sinkvalue"]);
+		s.sinkSlotCost = 0;  // your own figure: no slot correction shown
 		if (v > 0) {
 			if (!s.hasSink) s.sinkName = "overdrunk adventures";
 			s.hasSink = true;
@@ -3578,10 +3579,14 @@ void smmDietPrintStopPoint(DietPlan plan, DietSettings settings, boolean finish)
 			+ " spent overdrunk" + (settings.hasSink ? " on " + settings.sinkName : " (no sink: it lapses)") + "." + at, "blue");
 		return;
 	}
-	if (plan.trimmed && plan.overflow > 0)
+	int sunk = max(0, plan.overflow - plan.lapse);
+	string lapseNote = plan.lapse > 0 ? " " + plan.lapse + " of them lapse: no sink takes them (the nightcap is drunk anyway, #542)." : "";
+	if (plan.trimmed && plan.overflow > 0 && settings.hasSink && sunk > 0)
 		print("Stop point: 0 adventures -- the whole nightcap passes " + kSmmDietCap + " even with none held, so spend them all; about "
-			+ plan.overflow + " adventures past it go to " + settings.sinkName + " overdrunk (" + smmDietFmt(settings.sinkValue)
-			+ " meat each; good_night_adv)." + at, "blue");
+			+ sunk + " adventures past it go to " + settings.sinkName + " overdrunk (" + smmDietFmt(settings.sinkValue)
+			+ " meat each; good_night_adv)." + lapseNote + at, "blue");
+	else if (plan.trimmed && plan.overflow > 0)
+		print("Stop point: 0 adventures -- the whole nightcap passes " + kSmmDietCap + " even with none held, so spend them all." + lapseNote + at, "blue");
 	else if (plan.trimmed)
 		print("Stop point: 0 adventures -- the whole nightcap passes " + kSmmDietCap + " even with none held, so spend them all and finish with what fits (above)"
 			+ (settings.hasSink ? "; spending more on " + settings.sinkName + " overdrunk (" + smmDietFmt(settings.sinkValue) + " meat each) isn't worth the rest."
@@ -5082,7 +5087,7 @@ float smmDietPlanTotalTurns(DietPlan plan, int lastPhase) {
 float smmDietPlanTodayTurns(DietPlan plan) { int rs = plan.roll > 0 ? plan.roll : 3; return rs <= 1 ? 0.0 : smmDietPlanTotalTurns(plan, rs - 1); }
 float smmDietPlanOverflowTurns(DietPlan plan, float lateTurns) { return plan.overflow <= 0 ? 0.0 : min(max(0.0, lateTurns), to_float(plan.overflow)); }
 // the overflow less what lapses (#542): only those turns earn the sink's value
-float smmDietPlanSinkTurns(DietPlan plan, DietSettings settings, float lateTurns) { return settings.hasSink ? max(0.0, smmDietPlanOverflowTurns(plan, lateTurns) - max(0, plan.lapse)) : 0.0; }
+float smmDietPlanSinkTurns(DietPlan plan, DietSettings settings, float lateTurns) { return settings.hasSink ? min(smmDietPlanOverflowTurns(plan, lateTurns), to_float(max(0, plan.overflow - max(0, plan.lapse)))) : 0.0; }
 float smmDietPlanSinkBenefit(float sinkTurns, DietSettings settings) { return (settings.hasSink && sinkTurns > 0.0) ? sinkTurns * max(0.0, settings.sinkValue) : 0.0; }
 float smmDietPlanTotalCost(DietPlan plan, int lastPhase) {
 	float total = 0.0;
