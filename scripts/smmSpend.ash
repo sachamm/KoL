@@ -1248,8 +1248,18 @@ boolean smmSpendCrimboSellBlockedFrom(string itemName) {
 	}
 	return smmSpendCrimboManagedCache contains itemName.to_lower_case();
 }
+// Crimbo 2026 plan v5 3.4 (#525): spare tiny plastics are held, not sold (last
+// year's rose from 1.5M at the close to 5M by June). This year's begin at item
+// 12458 (tiny plastic Demon Torturer, then Damned Soul and the advent
+// doors still to come, whose names this KoLmafia may not know yet), so the hold
+// is every "tiny plastic" item from that number on. The class figurines and
+// older Crimbos' plastics (all below it) are not held by this rule.
+int kSmmSpendCrimboFirstTinyPlastic = 12458;
+boolean smmSpendCrimboTinyPlasticFrom(string itemName, int id) {
+	return id >= kSmmSpendCrimboFirstTinyPlastic && itemName.to_lower_case().index_of("tiny plastic ") == 0;
+}
 boolean smmSpendCrimboSellBlocked(item it) {
-	return smmSpendCrimboSellBlockedFrom(it.name);
+	return smmSpendCrimboSellBlockedFrom(it.name) || smmSpendCrimboTinyPlasticFrom(it.name, it.to_int());
 }
 
 // One quote pool and one cash allocation for both collection purchases and

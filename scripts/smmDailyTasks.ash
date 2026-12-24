@@ -16,6 +16,7 @@ import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
 import <smmDailyCrimboPnl.ash>
 import <smmDailyCrimboPickaxe.ash>
+import <smmDailyCrimboTammy.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
@@ -456,6 +457,7 @@ int smmDCDietBudgetCapNow() {
 // Tests only: allow offline grid-fallback execution on a KoLmafia that lacks the labyrinth.
 boolean smmDTTestActiveDietDay = false;
 string smmDTTestDietValArgs = "";
+string smmDTTestTailXArg = "";
 
 // On Halloween, when a trick-or-treat block beats the turn value, the diet
 // plans with the block's value per adventure (smmDailyHalloween.ash).
@@ -477,6 +479,7 @@ string smmDTDietRunFor(string part, boolean crimboCurve) {
 		args += valArgs;
 		if (usePlanStop && contains_text(valArgs, "curve=")) args += " useplanstop=1";
 		args += " budget=" + smmDCDietBudgetCapNow(reservedOp);
+		args += (smmDTestMode && smmDTTestTailXArg != "") ? smmDTTestTailXArg : smmDCDietTailXArgNow();  // plan 2.7: the spice melange rule
 	}
 	if (smmDCLSwitch(kSmmDCSwitchDietGems)){string sa=smmDCDietStoreArgsNow();if (sa!="") smmDLog("diet","NOTE","diet store rows:"+sa);args+=sa;}
 	return smmDTDietCommand(args);
@@ -1311,6 +1314,18 @@ string smmDTDietFinishSpendDownBlocked(boolean capacityLocked) {
 	return capacityLocked ? "diet.finish requested spend-down while temporary liver-capacity gear / Stooper lock is active; overdrink or clear lock by hand before spending turns" : "";
 }
 
+// Plan v5 2.7 (#516): after last call the finish may still drink the
+// nightcap. From the two places below, and only there, the finish is asked
+// again with the word lastcall and overdrunk=0: diet.ash then drinks the
+// nightcap whenever the adventures held plus the projected rollover gain are
+// at most 198 (two of its adventures survive the cap), and otherwise refuses
+// with need_spend_down, which leaves the day as before. Off-setting:
+// smm.daily.crimboLastCallNightcap = false (plan 1.15).
+boolean smmDTLastCallSettings =
+	smmDDeclare("crimboLastCallNightcap", "true", "plan v5 2.7 (#516): when rollover is too close for diet.finish to spend down to its stop point, or garbo would not pay for those turns, the finish still drinks the nightcap if the adventures held plus rollover's gain are at most 198; false = the day ends without it, as before");
+boolean smmDTLastCallNightcapOn() { return smmDSettingBool("crimboLastCallNightcap"); }
+string smmDTFinishPart(boolean lastCall) { return "finish pgtier=finish" + (lastCall ? " lastcall overdrunk=0" : ""); }
+
 // diet.ash finish plans again with the drunkenness Sweat Out Some Booze frees,
 // which turngen leaves out, so its stop point can be lower than the one
 // garbo.final stopped at (sweat also builds while garbo runs). It then
@@ -1325,12 +1340,13 @@ void smmDTDietFinish() {
 	int spendDowns = 0;
 	// once the Crimbo grid has found nothing, later passes plan with the single value
 	boolean plain = false;
+	boolean lastCall = false;  // plan 2.7: asked once more after last call
 	while (true) {
 		string tok = smmDEpoch() + "|" + now_to_int() + "|" + spendDowns;
 		smmDSet("_smm.diet.finishToken", tok);
 		smmDSet("_smm.diet.finishStatus", "failed:uninitialized");
 		smmPricegunFlush();
-		string command = smmDTDietRunFor("finish pgtier=finish", !plain);
+		string command = smmDTDietRunFor(smmDTFinishPart(lastCall), !plain);
 		boolean unused = smmDCommand(command);
 		if (smmDTaskProblem != "") return;
 		if (smmDStopRun != "") return;
@@ -1339,7 +1355,7 @@ void smmDTDietFinish() {
 			smmDLog("diet.finish", "NOTE", "the Crimbo diet grid found no valid candidate; planning again with the single turn value and live prices (plan 1.7)");
 			plain = true;
 			smmDSet("_smm.diet.finishStatus", "failed:uninitialized");
-			unused = smmDCommand(smmDTDietRunFor("finish pgtier=finish", false));
+			unused = smmDCommand(smmDTDietRunFor(smmDTFinishPart(lastCall), false));
 			if (smmDTaskProblem != "") return;
 			if (smmDStopRun != "") return;
 			status = smmDTParseFinishStatus(smmDGet("_smm.diet.finishStatus"), tok);
@@ -1358,18 +1374,27 @@ void smmDTDietFinish() {
 			return;
 		}
 		// status == "need_spend_down"
+		if (lastCall) {
+			smmDLog("diet.finish", "NOTE", "last call: " + smmDTAdventuresNow() + " adventures held and rollover's gain pass 198, so no nightcap: left for the next run");
+			return;
+		}
 		string lockErr = smmDTDietFinishSpendDownBlocked(smmDCapacityLocked());
 		if (lockErr != "") {
 			smmDTaskProblem = lockErr;
 			return;
 		}
-		int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
-		if (my_adventures() <= stopAt || spendDowns >= 2) {
-			smmDTaskProblem = "diet.finish requested spend-down that did not settle (adv " + my_adventures() + ", stopAt " + stopAt + ")";
+		int stopAt = smmDTStopPoint(smmDGet("_smm.diet.stopAt"));
+		if (smmDTAdventuresNow() <= stopAt || spendDowns >= 2) {
+			smmDTaskProblem = "diet.finish requested spend-down that did not settle (adv " + smmDTAdventuresNow() + ", stopAt " + stopAt + ")";
 			return;
 		}
 		// the engine's turn gate, which garbo.final passed and this task does not go through
 		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+			if (smmDTLastCallNightcapOn()) {
+				smmDLog("diet.finish", "NOTE", "finish wants garbo down to " + stopAt + ", but rollover is too close: last call, the nightcap with " + smmDTAdventuresNow() + " adventures held if they leave room for it (plan 2.7)");
+				lastCall = true;
+				continue;
+			}
 			smmDLog("diet.finish", "NOTE", "finish wants garbo down to " + stopAt + ", but rollover is too close: left for the next run");
 			return;
 		}
@@ -1398,8 +1423,12 @@ void smmDTDietFinish() {
 				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 				return;
 			}
-		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()&&my_adventures()>stopAt&&!smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) skipFinishGarbo=true;
-		if (skipFinishGarbo){smmDLog("diet.finish","NOTE","split: "+max(0,my_adventures() - stopAt)+" turns < ticket; skipping garbo fallback");return;}
+		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()&&smmDTAdventuresNow()>stopAt&&!smmDCLOutsideGarboProfitableNow(smmDTAdventuresNow() - stopAt)) skipFinishGarbo=true;
+		if (skipFinishGarbo){
+			// plan 2.7: garbo is not worth its ticket for these turns, so the nightcap is drunk with them unspent when they leave room for it
+			if (smmDTLastCallNightcapOn()){smmDLog("diet.finish","NOTE","split: "+max(0,smmDTAdventuresNow() - stopAt)+" turns < ticket; no garbo, the nightcap with them unspent if they leave room for it (plan 2.7)");lastCall=true;continue;}
+			smmDLog("diet.finish","NOTE","split: "+max(0,smmDTAdventuresNow() - stopAt)+" turns < ticket; skipping garbo fallback");return;
+		}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();
 		if (garboWhy != "") {
@@ -2059,6 +2088,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(2, "deeds", "daily deeds that cost no adventures", "", "smmDTDeedsDone", "smmDTDeeds", "smmDLDeeds", "", "legacy", "on");
 	smmDTAdd(2, "crimbo.vapor", "one chicken vapor a day (+5 adventures) from a spare copy, 10 spare Hell rubies at A Demonic Store or the mall, when it costs less than 5 effective turns", "smmDCVaporReady", "smmDCVaporDone", "smmDTDCVapor", "", "", "off", "on");
 	smmDTAdd(2, "crimbo.shop.early", "Crimbo 2026: early utility gear from owned spare gems only (familiar shackle once verified safe)", "smmDCShopReady", "smmDCShopEarlyDone", "smmDCShopEarly", "", "nobuy", "off", "on");
+	smmDTAdd(2, "crimbo.tammy", "Crimbo 2026 (plan v5 3.4): visit Tammy on Crimbo Island once a day (free: no turns, no Meat, no fight); never Abuela's chrysalis; a lost shard, a fight or a choice stops later visits", "smmDCTReady", "smmDCTDone", "smmDCTRun", "", "nobuy", "off", "on");
 	// 3 grinds. need=N (or need=<function>) is how many adventures the grind
 	// takes to finish, from dailyGrind's own notes and the turns each took on
 	// 2026-11-23. A grind is
