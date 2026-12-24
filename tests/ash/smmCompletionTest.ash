@@ -671,6 +671,9 @@ void main() {
 	string [int] moved;
 	moved[1] = "Wear the gnome"; moved[4] = "Wear the hare"; moved[6] = "Wear the wolf"; moved[7] = "Walk away";
 	check(smmCMaskOption(829, moved) == 0 && smmCMaskLeave(829, moved) == 7, "options in another order: the mask is kept");
+	moved[6] = "Something new";
+	check(smmCMaskLeave(829, moved) == 7, "an option that says it leaves comes before KoLmafia's number");
+	moved[6] = "Wear the wolf";
 	remove moved[4]; remove moved[7];
 	check(smmCMaskOption(829, moved) == 0 && smmCMaskLeave(829, moved) == 0, "no sure way out: nothing is chosen");
 	string [int] unnamed;
@@ -690,7 +693,7 @@ void main() {
 	check(smmCMaskBlock(villageLacks, false).contains_text("not recognised"), "a page once not recognised uses no more masks");
 	smmDSet(kSmmCMaskPageKey, "");
 	smmDSet(kSmmCMaskTriedKey, "true");
-	check(smmCMaskBlock(villageLacks, true) == "one was tried today", "one try a day");
+	check(smmCMaskBlock(villageLacks, true) == "one was tried today" && smmCMaskBlock(villageLacks, false) != "one was tried today", "one try a day, which says nothing about the days after");
 	smmDSet(kSmmCMaskTriedKey, "");
 	check(!smmCMaskOpen(allIn) && smmCMaskBlock(villageLacks, true).contains_text("aftercore"), "logged out nothing is opened");
 

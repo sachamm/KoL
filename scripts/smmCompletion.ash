@@ -922,7 +922,7 @@ string smmCMaskBlock(boolean [monster] missing, boolean today) {
 	int used = smmDGet(kSmmCMasksUsedKey).to_int();
 	if (used >= kSmmCMaskLifetime) return "the sweep has used " + used + " masks, its limit for good (" + kSmmCMasksUsedKey + ")";
 	if (smmDGet(kSmmCMaskPageKey) != "") return "the mask's page was not recognised (" + kSmmCMaskPageKey + ": " + smmDGet(kSmmCMaskPageKey) + ")";
-	if (smmDGet(kSmmCMaskTriedKey) != "") return "one was tried today";
+	if (today && smmDGet(kSmmCMaskTriedKey) != "") return "one was tried today";
 	if (my_id().to_int() < 1 || !can_interact() || my_class().to_int() < 1 || my_class().to_int() > 6) return "it needs aftercore and one of the six standard classes";
 	string skip = smmCZoneSkip(place, true, !today);
 	if (skip != "") return skip;
@@ -967,9 +967,10 @@ boolean smmCMaskOpen(boolean [monster] missing) {
 	boolean reserved = smmMuseumReservedCopies(mask, false) > 0; // the stored ranking only: a lookup would let smmSpend buy masks
 	int price = mall_price(mask);
 	if (item_amount(mask) < 1) {
-		boolean took = closet_amount(mask) > 0 ? take_closet(1, mask) : take_storage(1, mask);
+		boolean closeted = closet_amount(mask) > 0;
+		boolean took = closeted ? take_closet(1, mask) : take_storage(1, mask);
 		if (!took || item_amount(mask) < 1) {
-			smmCMaskSay("could not take a grimstone mask out of " + (closet_amount(mask) > 0 ? "the closet" : "storage") + "; nothing was used.", "orange");
+			smmCMaskSay("could not take a grimstone mask out of " + (closeted ? "the closet" : "storage") + "; nothing was used.", "orange");
 			return false;
 		}
 	}
@@ -2053,6 +2054,7 @@ void smmCSweep(string mode) {
 			stepChargeBudget = chargeBudget;
 			stepTurnValue = turnValue;
 			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, stepStartBudget, stepChargeBudget, stepTurnValue));
+			int choiceWas = last_choice(); // reading the locket above left its own number here
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
 			// The Peridot did not offer the pick and walked off: no fight, no turn.
@@ -2088,7 +2090,7 @@ void smmCSweep(string mode) {
 					set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
 				}
 			}
-			if (mode == "locket" && place.to_string() == kSmmCMaskZone && spent == 0 && last_choice() == kSmmCPortalChoice) {
+			if (mode == "locket" && place.to_string() == kSmmCMaskZone && spent == 0 && last_choice() == kSmmCPortalChoice && choiceWas != kSmmCPortalChoice) {
 				// Not known until it happens: the portal may bar the way every six turns.
 				// Its way back is a redirect KoLmafia does not follow, so look at a page
 				// to end the choice; if it is not over, the check below stops the run.

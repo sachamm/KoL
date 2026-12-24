@@ -138,13 +138,14 @@ int smmCMaskOption(int choice, string [int] options) {
 // The way out that keeps the mask, 0 when none is sure. Unlike smmCSafeExit it
 // never settles for an option that merely names no cost: that could be a tale.
 int smmCMaskLeave(int choice, string [int] options) {
-	int leave = 0;
+	int leave = 0; // says it leaves
+	int none = 0;  // KoLmafia's number for taking none
 	foreach n, text in options {
 		if (create_matcher(kSmmCMaskTales, text).find() || create_matcher(kSmmCMaskGnomeWords, text).find()) continue;
-		if (choice == kSmmCMaskChoice && n == kSmmCMaskNone) return n;
 		if (create_matcher(kSmmCExitWords, text).find() && !create_matcher(kSmmCCostWords, text).find()) leave = n;
+		if (choice == kSmmCMaskChoice && n == kSmmCMaskNone) none = n;
 	}
-	return leave;
+	return leave > 0 ? leave : none;
 }
 
 // Why a new mask would cost a tale, from what KoLmafia tracks. "" when not.
