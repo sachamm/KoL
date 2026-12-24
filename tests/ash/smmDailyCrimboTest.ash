@@ -548,7 +548,7 @@ void main() {
 	// the tasks
 	check(smmDTasks[smmDTaskIndex["ask.crimbo"]].phase == 0, "ask.crimbo asks at the start");
 	check(smmDTaskIndex["crimbo.shop.early"] == smmDTaskIndex["crimbo.vapor"] + 1, "crimbo.shop.early after crimbo.vapor");
-	check(smmDTaskIndex["crimbo.freekills"] == smmDTaskIndex["diet.pregarbo"] + 1 && smmDTaskIndex["garbo"] == smmDTaskIndex["crimbo.freekills"] + 1, "crimbo.freekills after diet.pregarbo, before garbo");
+	check(smmDTaskIndex["crimbo.freekills"] == smmDTaskIndex["diet.pregarbo"] + 1 && smmDTaskIndex["completion.fax"] == smmDTaskIndex["crimbo.freekills"] + 1 && smmDTaskIndex["garbo"] == smmDTaskIndex["completion.fax"] + 1, "crimbo.freekills after diet.pregarbo, then completion.fax (#166), then garbo");
 	check(smmDTaskIndex["crimbo.labyrinth"] == smmDTaskIndex["garbo"] + 1 && smmDTaskIndex["halloween"] == smmDTaskIndex["crimbo.labyrinth"] + 1, "crimbo.labyrinth right after garbo, before halloween");
 	check(smmDSpendsTurns(smmDTasks[smmDTaskIndex["crimbo.labyrinth"]]), "and it spends turns");
 	check(smmDTaskIndex["crimbo.store"] == smmDTaskIndex["crimbo.shop.close"] + 1 && smmDTaskIndex["crimbo.close"] == smmDTaskIndex["crimbo.store"] + 1 && smmDTaskIndex["close.store"] == smmDTaskIndex["crimbo.close"] + 1, "crimbo.shop.close -> crimbo.store -> crimbo.close (#527) -> close.store");
