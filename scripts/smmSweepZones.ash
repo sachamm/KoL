@@ -24,7 +24,10 @@ string [string] kSmmCCheckedZones = {
 	"Globe Theatre Main Stage": "",
 	"Historically-Accurate Hamlet": "",
 	"Spring Bros. Solenoids": "leave",
-	"Boltsmann Bearings": "leave"
+	"Boltsmann Bearings": "leave",
+	// Rumpelstiltskin's zone, opened by a grimstone mask (below). All combat.
+	// 844 option 3: back to the map, should the portal to the parents come up.
+	"Ye Olde Medievale Villagee": "844:3"
 };
 
 string kSmmCSweepZoneKey = "_smm.completion.sweepZone";        // the zone the locket sweep is in now; "" outside it
@@ -100,6 +103,72 @@ boolean smmCChoiceAnswered(string setting, string [int] options) {
 }
 
 // ---------------------------------------------------------------------------
+// Grimstone mask (#166). Used, it asks which tale to enter (choice 829); the
+// gnome's tale, Rumpelstiltskin, opens the Villagee for 30 turns, over as many
+// days as they take. A new mask replaces the tale in progress and destroys its
+// crafting materials. All from KoLmafia's source (GrimstoneManager,
+// RumpleManager, KoLAdventure); no archived log shows a mask in use.
+
+string kSmmCMaskZone = "Ye Olde Medievale Villagee";
+int kSmmCMaskChoice = 829;       // We All Wear Masks
+int kSmmCMaskGnome = 4;          // the option for Rumpelstiltskin
+int kSmmCMaskNone = 6;           // take none: the mask is kept
+int kSmmCMaskTurns = 30;         // turns a tale lasts
+int kSmmCPortalChoice = 844;     // The Portal to Horrible Parents
+// Most masks the sweep ever uses. Five missing monsters take about ten turns
+// of the 30, so one is enough; the second is for a tale lost on the way (another
+// mask used by hand, an ascension).
+int kSmmCMaskLifetime = 2;
+
+string kSmmCMaskTales = "(?i)(stepmother|cinderella|wolf|\\bwitch|\\bhare\\b|rabbit|candy)";
+string kSmmCMaskGnomeWords = "(?i)(gnome|rumpel|rumple)";
+
+// The option that opens Rumpelstiltskin's tale, 0 when the page is not the one
+// KoLmafia describes: number 829 with options 4 and 6, where 4 names no other
+// tale and nothing but 4 names the gnome.
+int smmCMaskOption(int choice, string [int] options) {
+	if (choice != kSmmCMaskChoice || !(options contains kSmmCMaskGnome) || !(options contains kSmmCMaskNone)) return 0;
+	foreach n, text in options
+		if (n != kSmmCMaskGnome && create_matcher(kSmmCMaskGnomeWords, text).find()) return 0;
+	string gnome = options[kSmmCMaskGnome];
+	if (create_matcher(kSmmCMaskTales, gnome).find() || create_matcher(kSmmCExitWords, gnome).find()) return 0;
+	return kSmmCMaskGnome;
+}
+
+// The way out that keeps the mask, 0 when none is sure. Unlike smmCSafeExit it
+// never settles for an option that merely names no cost: that could be a tale.
+int smmCMaskLeave(int choice, string [int] options) {
+	int leave = 0;
+	foreach n, text in options {
+		if (create_matcher(kSmmCMaskTales, text).find() || create_matcher(kSmmCMaskGnomeWords, text).find()) continue;
+		if (choice == kSmmCMaskChoice && n == kSmmCMaskNone) return n;
+		if (create_matcher(kSmmCExitWords, text).find() && !create_matcher(kSmmCCostWords, text).find()) leave = n;
+	}
+	return leave;
+}
+
+// Why a new mask would cost a tale, from what KoLmafia tracks. "" when not.
+// tale = grimstoneMaskPath, used = that tale's turns, materials = straw,
+// leather, clay and what is made of them.
+string smmCMaskPathBlock(string tale, int used, int materials) {
+	if (tale != "" && used < kSmmCMaskTurns)
+		return "the " + tale + " tale is still in progress (" + used + " of " + kSmmCMaskTurns + " turns) and a new mask would replace it";
+	if (materials > 0) return "a new mask would destroy the " + materials + " crafting materials held from Rumpelstiltskin's workshop";
+	return "";
+}
+
+// The same from the game's own map of the woods, for a tale KoLmafia did not
+// see being opened. The gnome's zone stays on the map when its tale is over.
+string smmCMaskWoodsBlock(string page, string tale) {
+	if (!page.contains_text("The Distant Woods") || !page.contains_text("whichplace=woods")) return "the map of the Distant Woods could not be read";
+	if (create_matcher("(?i)(ioty2014_(?!rumple)|snarfblat=373\\b|skidrow\\.gif|i911\\.gif)", page).find())
+		return "the Distant Woods show another Grimstone tale in progress";
+	if (tale != "gnome" && create_matcher("(?i)(ioty2014_rumple|rumplehome\\.gif)", page).find())
+		return "Rumpelstiltskin's zone is on the map, but KoLmafia does not know how many turns it has left";
+	return "";
+}
+
+// ---------------------------------------------------------------------------
 // Peridot of Peril: once a day in each zone, worn, it offers that zone's
 // monsters to pick from (choice 1557). Option 2 walks off without a turn.
 
@@ -161,7 +230,7 @@ boolean [item] smmCTurnAccessories(boolean peridot, boolean fledges, boolean hea
 
 // 3 = the zone is gone for good, 2 = closed (a path, a quest or paid access),
 // 1 = within reach: open now, a checked zone that opens again by itself, or
-// opened by a grimstone mask (about 2,000 Meat).
+// opened by a grimstone mask.
 int smmCZoneHardness(string name, string zone, string parent, boolean open) {
 	foreach group in $strings[Removed, PastEvents] if (zone == group || parent == group) return 3;
 	if (open || smmCCheckedZone(name) || zone == "Rumpelstiltskin's Home For Children") return 1;
