@@ -1170,6 +1170,23 @@ SmmMallListing [int] smmSpendParseMallTiers(string output) {
 	return tiers;
 }
 
+// The tiers players' shops offer. KoLmafia puts an NPC store's own offer in the
+// same search as PurchaseRequest.MAX_QUANTITY (2^24 - 1) copies, whatever its
+// price, and adds players' copies at that price to the row: that many come off
+// it, and only a rest above 0 stays (#576).
+SmmMallListing [int] smmSpendPlayerTiers(SmmMallListing [int] tiers) {
+	SmmMallListing [int] players;
+	foreach _, tier in tiers {
+		int quantity = tier.quantity >= kSmmSpendNpcMaxQuantity ? tier.quantity - kSmmSpendNpcMaxQuantity : tier.quantity;
+		if (quantity < 1) continue;
+		SmmMallListing player;
+		player.price = tier.price;
+		player.quantity = quantity;
+		players[count(players)] = player;
+	}
+	return players;
+}
+
 // The mall price at a depth: the lowest price tier at which the cumulative
 // quantity reaches `depth`, 0 when the tiers returned never reach it (the
 // search gave no price). `searchmall` counts the character's own shop and does

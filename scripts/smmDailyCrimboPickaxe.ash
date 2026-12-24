@@ -350,10 +350,9 @@ string smmDCPIo(string op, string arg) {
 		case "shopprice": return shop_price(pickaxe).to_string();
 		case "mallcached": return historical_price(pickaxe).to_string();
 		case "mallsearch":
-			// KoLmafia's mall_price() alone is a cache with no age limit: an
-			// exact-name search made now replaces it, and the read comes after.
-			cli_execute_output("searchmall \"" + pickaxe.name + "\" with limit " + kSmmSpendMallSearchLimit);
-			return mall_price(pickaxe).to_string();
+			// The exact-name search's own output, never mall_price(): that is a cache with
+			// no age limit, and it takes Uncle P's own offer for a mall price (#576).
+			return smmSpendSearchMallOutput(pickaxe);
 		case "pricegun": return smmPricegunResponse(pickaxe);
 		case "dayaverage": return round(smmDCMarket(pickaxe).lastDay).to_string();
 		case "shoplog": {
@@ -508,15 +507,15 @@ SmmDCPRun smmDCPLadder(string mode) {
 		return run;
 	}
 
-	// 2. The market: the mall price straight after an exact search made now,
+	// 2. The market: the players' mall price in an exact search made now,
 	// Pricegun's day averages and the last realised sale.
 	int cached = smmDCPIoInt("mallcached");
-	int mall = smmDCPIoInt("mallsearch");
+	int mall = smmDCPickaxeMallSeen(smmDCPIo("mallsearch"));
 	int dayAverage = smmDCPIoInt("dayaverage");
 	SmmDCPTrend trend = smmDCPTrendFrom(smmDCPIo("pricegun"), today);
 	run.reference = smmDCPReference(mall, dayAverage, lastSale);
 	run.ask = smmDCPAsk(mall, trend.yesterday, trend.steady);
-	smmDCPNote("mall price searched " + mall + " (cached before the search: " + cached + "), Pricegun day average " + dayAverage
+	smmDCPNote("mall price searched " + mall + " (Uncle P's own offer left out; KoLmafia's cached price before the search, which may be that offer: " + cached + "), Pricegun day average " + dayAverage
 		+ ", last realised sale " + lastSale + ", yesterday's average " + trend.yesterday
 		+ (trend.known ? ", mean daily change over three days " + (round(trend.meanChange * 1000.0) / 10.0) + "%" : ", fewer than four day averages")
 		+ " -> ask " + run.ask + (trend.steady ? " (steady: max of mall - 1 and yesterday's average)" : " (mall - 1)"));

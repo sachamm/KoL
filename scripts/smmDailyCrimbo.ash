@@ -1096,6 +1096,37 @@ float smmDCLabyrinthRuleValue(string pgResponse, int id, int autosell, int liveM
 
 SmmDCMarket [item] smmDCMarkets;
 float [item] smmDCValues;
+
+// The Crimbonium pickaxe's mall price (#576). Uncle P's Antiques sells it too,
+// and KoLmafia's mall search counts that NPC offer: mall_price() and
+// historical_price() then give Uncle P's price (950,000 on 24 Dec 2026, with
+// players from 1,600,000). So it is read from the search's own tiers with the
+// NPC offer left out, at the depth mall_price() uses: the fifth-cheapest unit.
+// 0 when the players' tiers do not reach it.
+int kSmmDCPickaxeDepth = 5;
+string kSmmDCPickaxeMallKey = "_smm.crimbo.pickaxeMall"; // cleared at rollover: the last price searched today
+int smmDCPickaxeMallFrom(string searchOutput) {
+	return smmSpendMallDepthPriceFrom(smmSpendPlayerTiers(smmSpendParseMallTiers(searchOutput)), kSmmDCPickaxeDepth, 0, 0);
+}
+// The price in a search made now, kept for the day's other readers.
+int smmDCPickaxeMallSeen(string searchOutput) {
+	int price = smmDCPickaxeMallFrom(searchOutput);
+	if (price > 0) smmDSet(kSmmDCPickaxeMallKey, price.to_string());
+	return price;
+}
+// Today's price without a new search when one is known; at most one search a run.
+boolean smmDCPickaxeMallTried;
+int smmDCPickaxeMall() {
+	int seen = smmDGet(kSmmDCPickaxeMallKey).to_int();
+	if (seen > 0 || smmDCPickaxeMallTried) return seen;
+	smmDCPickaxeMallTried = true;
+	return smmDCPickaxeMallSeen(smmSpendSearchMallOutput(smmDCItem("Crimbonium pickaxe")));
+}
+// mall_price() for a Crimbo item, the pickaxe's NPC offer left out.
+int smmDCMallPrice(item it) {
+	return it.name == "Crimbonium pickaxe" ? smmDCPickaxeMall() : mall_price(it);
+}
+
 SmmDCMarket smmDCMarket(item it) {
 	if (smmDCMarkets contains it) return smmDCMarkets[it];
 	SmmDCMarket m = smmDCParseMarket(smmPricegunResponse(it), it.to_int());
@@ -1107,7 +1138,7 @@ float smmDCValue(item it) {
 	if (smmDCValues contains it) return smmDCValues[it];
 	SmmDCMarket m = smmDCMarket(it);
 	boolean skipMemo = smmPricegunSkipMemo();
-	float v = smmDCRuleValueWithMall(m, it.name == "Crimbonium pickaxe", mall_price(it));
+	float v = smmDCRuleValueWithMall(m, it.name == "Crimbonium pickaxe", smmDCMallPrice(it));
 	if (!skipMemo) smmDCValues[it] = v;
 	return v;
 }
@@ -1777,7 +1808,7 @@ void smmDCStoreAs(string task) {
 		// Rolling market ask (no permanent Day-2 crimboListFloor that strands drops unsold, #370).
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		if (price <= 0) continue;
-		int mallPrice = mall_price(it);
+		int mallPrice = smmDCMallPrice(it);
 		string block = smmDCPriceBlock(price, mallPrice);
 		if (block != "") {
 			smmDLog(task, "NOTE", "did not list/reprice " + name + " at " + price + ": " + block);
