@@ -259,9 +259,21 @@ boolean smmDCDecemberSaleBlockedNow(string name) { return smmDCCDecemberSaleBloc
 int smmDCCloseKeepFrom(string name, boolean finalOn, string buyMode, int vaporStock) {
 	return (name == "chicken vapor" && finalOn && buyMode != "off") ? max(0, vaporStock) : 0;
 }
+boolean smmDCCHaveFamiliarFrom(item hatchling) {
+	if (hatchling == $item[none]) return false;
+	foreach f in $familiars[]
+		if (f.hatchling == hatchling && have_familiar(f)) return true;
+	return false;
+}
+// The vapor stock from the final day, and D3's tattoo and sinners (3.6).
 int smmDCCloseKeepNow(string name) {
+	string buyMode = smmDCCModeFrom(smmDSetting("crimboCloseBuy"));
+	if (name == "Hellish tattoo" || (smmDCCSinnersFrom() contains name)) {
+		item it = smmDCItem(name);
+		return smmDCCD3KeepFrom(name, buyMode, name != "Hellish tattoo" && smmDCCHaveFamiliarFrom(it));
+	}
 	if (name != "chicken vapor") return 0;
-	return smmDCCloseKeepFrom(name, smmDCCPhaseNow().finalOn, smmDCCModeFrom(smmDSetting("crimboCloseBuy")), smmDSettingInt("crimboCloseVaporStock"));
+	return smmDCCloseKeepFrom(name, smmDCCPhaseNow().finalOn, buyMode, smmDSettingInt("crimboCloseVaporStock"));
 }
 
 int smmDCGemReserve() { return smmDCReservesReleased() ? 0 : max(0, smmDSettingInt("crimboGemReserve")); }

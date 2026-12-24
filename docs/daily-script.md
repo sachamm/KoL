@@ -1822,13 +1822,17 @@ code.
   bought in the mall, the cheaper way first. The gems are topped up before any
   row is made from them. Mall copies go through `smmSpendGuardedBuy` (fence,
   shared price cap and allowance) and within `crimboCloseTopUpMeat` a game day.
-  `report` refreshes the rankings and logs the same lines with "would".
+  `report` refreshes the rankings and logs the same lines with "would". The
+  once-a-day mark is kept with its kind (preview, report or act), so switching
+  to `act` after a preview or report the same game day still tops up before
+  anything is listed.
 - From the close's first day, every run: every other spare Crimbo copy in
   inventory is listed with no daily cap, gems at the ask `crimbo.store` searched
   that run (none when it had none), other items at the store's rolling ask. A
   lot listed by hand (or a gem lot parked at 1,000,000 or more) is never added
   to; items `crimbo.store` never lists (grimoires, jigsaw pieces, Helletite, the
-  ladder's pickaxes) are left out; so is the D3 vapor stock. Converting gems into
+  ladder's pickaxes) are left out; so are the D3 vapor stock, one Hellish tattoo
+  and one of each sinner whose familiar the account lacks. Converting gems into
   store items stays with `crimbo.shop.close` under its own tests.
 - After the final day: one alert (`ALERT crimbo close`) naming every spare copy
   still held unlisted, so "nothing unconverted after Jan 3" is checked daily.
@@ -1839,7 +1843,10 @@ oblivion-haunted, lard-bound), the Hellish tattoo, each sin grimoire whose skill
 is not known and of which no copy is held, and `crimboCloseVaporStock` (365)
 chicken vapor beyond the Museum's copies, is never made from gems.
 `smm.daily.crimboCloseBuy` is `off`, `report` (the default) or `act`. Once a
-game day the task logs each row still wanted with its mall price and verdict.
+game day for each mode (a switch to `act` the same day runs the rows again,
+and so does a later run once a no-buy fence or dry run has cleared) the task
+logs each row still wanted with its mall price and verdict. A row counts copies
+in inventory, the closet, Hagnk's and the store.
 `act` buys a row only from the final day on and only at or under its ceiling
 (`crimboCloseSinnerMax`, `crimboCloseTattooMax`, `crimboCloseGrimoireMax`,
 `crimboCloseVaporMax`, all 0 by default: 0 never buys). A row over its ceiling
@@ -1849,9 +1856,15 @@ the ceiling, of no more copies than the Meat above the larger of
 `smm.daily.meatReserve` and `smm.spend.meatReserve` pays at that ceiling, and
 refused under the no-buy fence or a spending dry run. A sinner is
 not used (hatched) by the script, and the run cannot see a tattoo already
-unlocked, so its line says so: check it before setting a ceiling. Nothing is held
-for these rows (3.5): from the final day `crimboGemReserve` and the approved
-sinks' reserves are released, and only the vapor stock is kept out of the store.
+unlocked, so its line says so: check it before setting a ceiling. The first game
+day a tattoo is held or bought is kept in `smm.crimbo.closeTattooSeen`, and the
+tattoo is never bought again (clear it to buy another). The vapor row buys
+nothing on a day the Museum goal is not known, since the copies held beyond it
+are not known either. While the close list is not `off`, `crimbo.store` and the
+close keep one tattoo and one of each sinner the account lacks out of the store,
+so a copy held is not bought and one bought is never relisted. Nothing is held
+from gems for these rows (3.5): from the final day `crimboGemReserve` and the
+approved sinks' reserves are released.
 
 **The pickaxe ladder** reads the same notice: `crimboPickaxeClosingNotice` or a
 notice in force.

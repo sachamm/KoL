@@ -130,6 +130,14 @@ void main() {
 		&& smmDCCNoticeFrom("<p>The Big Mountains fade into the mists at rollover.</p>", true) != ""
 		&& smmDCCNoticeFrom("<p>It will fade into the mists at rollover.</p>", false) != "",
 		"a notice on main.php must name Crimbo or the island; the island's own page need not");
+	check(smmDCCNoticeFrom("<p>The Halloween fog will fade into the mists tonight. Crimbo Island will fade into the mists at rollover.</p>", true).starts_with("Crimbo Island"),
+		"an unrelated match first does not hide a later Crimbo notice");
+	check(smmDCCTopUpKindFrom("act", false) == "preview" && smmDCCTopUpKindFrom("report", true) == "report" && smmDCCTopUpKindFrom("act", true) == "act",
+		"the top-up is kept once a day a kind: a preview or report does not stop act the same day");
+	check(smmDCCD3KeepFrom("Hellish tattoo", "report", false) == 1 && smmDCCD3KeepFrom("lard-bound sinner", "act", false) == 1
+		&& smmDCCD3KeepFrom("lard-bound sinner", "act", true) == 0 && smmDCCD3KeepFrom("Hellish tattoo", "off", false) == 0
+		&& smmDCCD3KeepFrom("Hell ruby", "act", false) == 0,
+		"D3 keeps one tattoo and one sinner whose familiar is lacking out of every store run (a bought copy is never relisted)");
 	check(smmDCCloseKeepFrom("chicken vapor", true, "report", 365) == 365 && smmDCCloseKeepFrom("chicken vapor", true, "off", 365) == 0
 		&& smmDCCloseKeepFrom("chicken vapor", false, "act", 365) == 0 && smmDCCloseKeepFrom("Hell ruby", true, "act", 365) == 0,
 		"the vapor stock is kept from the final day while the close list is not off");
@@ -155,6 +163,10 @@ void main() {
 		check(smmDCCloseKeepNow("chicken vapor") == 365, "the final day: crimbo.store keeps the D3 vapor stock (default 365)");
 		smmDTestProps["smm.daily.crimboCloseBuy"] = "off";
 		check(smmDCCloseKeepNow("chicken vapor") == 0, "the close list off keeps no vapor");
+		check(smmDCCloseKeepNow("Hellish tattoo") == 0 && smmDCCloseKeepNow("lard-bound sinner") == 0, "the close list off keeps no tattoo or sinner");
+		remove smmDTestProps["smm.daily.crimboCloseBuy"];
+		check(smmDCCloseKeepNow("Hellish tattoo") == 1 && smmDCCloseKeepNow("lard-bound sinner") == 1 && smmDCCloseKeepNow("Hell ruby") == 0,
+			"crimbo.store and the close keep one tattoo and one sinner the account lacks");
 		remove smmDTestProps["smm.daily.crimboCloseBuy"];
 
 		// crimbo.notice: no notice, then the island's page carries one
@@ -221,6 +233,17 @@ void main() {
 		int linesBefore = count(smmDJournal);
 		smmDCCBuyList("crimbo.close", smmDCCPhaseNow());
 		check(count(smmDJournal) == linesBefore, "a rerun the same day logs and buys nothing more");
+		check(smmDGet(kSmmDCCBuyDoneKey) == smmDEpoch() + "|report", "the rows are kept done for the mode: " + smmDGet(kSmmDCCBuyDoneKey));
+		smmDTestProps["smm.daily.crimboCloseBuy"] = "act";
+		smmDCCBuyList("crimbo.close", smmDCCPhaseNow());
+		check(count(smmDJournal) > linesBefore && hasLine("crimbo.close", "D3 close list (act)") && smmDGet(kSmmDCCBuyDoneKey) == smmDEpoch() + "|act",
+			"a switch to act the same day runs the rows again");
+		remove smmDTestProps["smm.daily.crimboCloseBuy"];
+		smmDTestProps[kSmmDCCTattooSeenKey] = "20270102";
+		boolean tattooWanted = false;
+		foreach i, row in smmDCCBuyRowsNow(smmDCCPhaseNow(), "report", true) if (row.name == "Hellish tattoo" && row.want > 0) tattooWanted = true;
+		check(!tattooWanted, "a tattoo once held or bought is never bought again");
+		remove smmDTestProps[kSmmDCCTattooSeenKey];
 		check(smmDCCUnconvertedNow() == "", "logged out nothing is held, so nothing is unconverted");
 
 		// smmdaily decisions: stored state only, no property written

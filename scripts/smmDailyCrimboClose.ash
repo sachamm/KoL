@@ -36,9 +36,10 @@ boolean smmDCCSettings =
 	&& smmDDeclare("crimboCloseVaporMax", "0", "D3: the most one chicken vapor for the own-use stock may cost in the mall; 0 never buys");
 
 string kSmmDCCNoticeDoneKey = "_smm.daily.crimboNotice";        // epoch of today's check
-string kSmmDCCTopUpDoneKey = "_smm.daily.crimboCloseTopUp";     // epoch of today's top-up (or preview)
+string kSmmDCCTopUpDoneKey = "_smm.daily.crimboCloseTopUp";     // epoch|kind of today's top-up (kind: preview, report or act)
 string kSmmDCCSpentKey = "_smm.daily.crimboCloseSpent";         // Meat the top-up spent today
-string kSmmDCCBuyDoneKey = "_smm.daily.crimboCloseBuy";         // epoch of today's D3 rows
+string kSmmDCCBuyDoneKey = "_smm.daily.crimboCloseBuy";         // epoch|mode of today's D3 rows, once none was fenced
+string kSmmDCCTattooSeenKey = "smm.crimbo.closeTattooSeen";     // game day a Hellish tattoo was first held or bought: never bought again
 string kSmmDCCReportKey = "_smm.daily.crimboCloseReport";       // the last run's summary, for smmdaily decisions
 
 string smmDCCMode() { return smmDCCModeFrom(smmDSetting("crimboClose")); }
@@ -71,7 +72,8 @@ boolean smmDCCNoticeDone() { return smmDGet(kSmmDCCNoticeDoneKey) == smmDEpoch()
 // The phase line, with a reminder of crimboEventEnd once a notice is in force.
 string smmDCCPhaseLineNow() {
 	SmmDCCPhase p = smmDCCPhaseNow();
-	string line = smmDCCPhaseLineFrom(p, smmDCCTodayNow(), smmDCCNoticeTextFrom(smmDGet(kSmmDCCNoticeKey)));
+	string text = smmDCSValidDateFrom(smmDSetting("crimboClosingNotice")) ? "" : smmDCCNoticeTextFrom(smmDGet(kSmmDCCNoticeKey)); // a date set by hand has no page text
+	string line = smmDCCPhaseLineFrom(p, smmDCCTodayNow(), text);
 	if (p.notice && smmDGet("smm.daily.crimboEventEnd") == "")
 		line += "; smm.daily.crimboEventEnd is still its estimate (" + smmDSetting("crimboEventEnd") + "): set it to the first game day the island is gone once the notice names it";
 	return line;
@@ -287,13 +289,13 @@ string smmDCCUnconvertedNow() {
 // D3: the close list, bought
 
 int smmDCCHeld(item it) {
-	return it == $item[none] ? 0 : item_amount(it) + closet_amount(it) + storage_amount(it);
+	return it == $item[none] ? 0 : item_amount(it) + closet_amount(it) + storage_amount(it) + shop_amount(it);
 }
-boolean smmDCCHaveFamiliarFrom(item hatchling) {
-	if (hatchling == $item[none]) return false;
-	foreach f in $familiars[]
-		if (f.hatchling == hatchling && have_familiar(f)) return true;
-	return false;
+// The tattoo is bought at most once: the run cannot see it unlocked, so the
+// first game day one is held or bought is kept (smm.crimbo.closeTattooSeen).
+void smmDCCNoteTattooNow() {
+	item tattoo = smmDCItem("Hellish tattoo");
+	if (tattoo != $item[none] && smmDGet(kSmmDCCTattooSeenKey) == "" && smmDCCHeld(tattoo) > 0) smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
 }
 
 // Each row with what is still wanted; prices from the mall (cachedOnly: from
@@ -304,7 +306,7 @@ SmmDCCBuyRow [int] smmDCCBuyRowsNow(SmmDCCPhase p, string mode, boolean cachedOn
 		item it = smmDCItem(name);
 		if (it == $item[none]) continue;
 		boolean tattoo = name == "Hellish tattoo";
-		int want = (smmDCCHeld(it) > 0 || (!tattoo && smmDCCHaveFamiliarFrom(it))) ? 0 : 1;
+		int want = (smmDCCHeld(it) > 0 || (tattoo ? smmDGet(kSmmDCCTattooSeenKey) != "" : smmDCCHaveFamiliarFrom(it))) ? 0 : 1;
 		rows[count(rows)] = smmDCCBuyRowFrom(name, tattoo ? "crimboCloseTattooMax" : "crimboCloseSinnerMax", want,
 			cachedOnly ? historical_price(it) : mall_price(it), smmDSettingInt(tattoo ? "crimboCloseTattooMax" : "crimboCloseSinnerMax"), mode, p);
 	}
@@ -319,11 +321,17 @@ SmmDCCBuyRow [int] smmDCCBuyRowsNow(SmmDCCPhase p, string mode, boolean cachedOn
 	item vapor = smmDCItem("chicken vapor");
 	if (vapor != $item[none]) {
 		boolean prevCache = smmMuseumSetCacheOnly(cachedOnly || smmMuseumCacheOnly); // cachedOnly: no Museum request either
-		int spare = (smmMuseumEnabled() && is_displayable(vapor) && !smmMuseumGoal(vapor).known) ? 0 : smmMuseumSpareCopies(vapor);
+		boolean unknown = smmMuseumEnabled() && is_displayable(vapor) && !smmMuseumGoal(vapor).known;
+		int spare = unknown ? 0 : smmMuseumSpareCopies(vapor);
 		smmMuseumSetCacheOnly(prevCache);
 		int want = max(0, smmDSettingInt("crimboCloseVaporStock") - spare);
-		rows[count(rows)] = smmDCCBuyRowFrom("chicken vapor", "crimboCloseVaporMax", want, cachedOnly ? historical_price(vapor) : mall_price(vapor),
+		SmmDCCBuyRow r = smmDCCBuyRowFrom("chicken vapor", "crimboCloseVaporMax", want, cachedOnly ? historical_price(vapor) : mall_price(vapor),
 			smmDSettingInt("crimboCloseVaporMax"), mode, p);
+		if (unknown && want > 0) { // the copies above the Museum's are not known, so none is bought on a guess
+			r.buy = 0;
+			r.verdict = "the Museum goal is not known today, so the stock held is not known: nothing bought";
+		}
+		rows[count(rows)] = r;
 	}
 	return rows;
 }
@@ -334,9 +342,10 @@ int smmDCCBuyWantedNow() {
 }
 
 void smmDCCBuyList(string task, SmmDCCPhase p) {
-	if (smmDGet(kSmmDCCBuyDoneKey) == smmDEpoch()) return; // once a day: a rerun buys nothing twice
-	smmDSet(kSmmDCCBuyDoneKey, smmDEpoch());
 	string mode = smmDCCBuyMode();
+	string done = smmDEpoch() + "|" + mode;
+	if (smmDGet(kSmmDCCBuyDoneKey) == done) return; // once a day a mode: a switch to act the same day still buys
+	boolean fencedAny = false;
 	int total = 0;
 	foreach i, r in smmDCCBuyRowsNow(p, mode, false) {
 		string line = smmDCCBuyLineFrom(r) + (r.name == "Hellish tattoo" && r.want > 0 ? " (the run cannot see a tattoo already unlocked: check it before setting a ceiling)" : "");
@@ -345,7 +354,8 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 			smmDLog(task, "NOTE", line);
 			continue;
 		}
-		if (get_property("smm.daily.buyFence") != "" || smmSpendDryRun()) {
+		if (smmDGet("smm.daily.buyFence") != "" || smmSpendDryRun()) {
+			fencedAny = true; // a later run the same day, once the fence clears, buys it
 			smmDLog(task, "NOTE", line + ": not bought (no-buy fence or spending dry run)");
 			continue;
 		}
@@ -357,11 +367,13 @@ void smmDCCBuyList(string task, SmmDCCPhase p) {
 			continue;
 		}
 		int got = buy(quantity, it, r.ceiling);
+		if (got > 0 && r.name == "Hellish tattoo") smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
 		total += max(0, meat - my_meat());
 		smmDLog(task, "NOTE", line + ": bought " + got + " for " + max(0, meat - my_meat()) + (r.name.contains_text("sinner") && got > 0 ? " (use it by hand to get the familiar)" : ""));
 		if (got < quantity) smmDTaskProblem = "D3 close list: bought " + got + " of " + quantity + " " + r.name;
 	}
 	smmDLog(task, "NOTE", "D3 close list (" + mode + "): " + (mode == "act" ? "spent " : "would spend ") + total + " today");
+	if (!fencedAny) smmDSet(kSmmDCCBuyDoneKey, done);
 }
 
 // ---------------------------------------------------------------------------
@@ -382,11 +394,14 @@ void smmDCCRun() {
 	boolean act = mode == "act" && p.closeOn;
 	int listed = 0;
 	string unconverted = "";
-	if (mode != "off" && !ended && smmDGet(kSmmDCCTopUpDoneKey) != smmDEpoch()) {
+	// once a day a kind: a preview or report earlier the same day does not stop act
+	string topUpDone = smmDEpoch() + "|" + smmDCCTopUpKindFrom(mode, p.closeOn);
+	smmDCCNoteTattooNow();
+	if (mode != "off" && !ended && smmDGet(kSmmDCCTopUpDoneKey) != topUpDone) {
 		if (!p.closeOn) smmDLog(task, "NOTE", "preview (the close starts on game day " + p.start + "; nothing is refreshed, made, bought, deposited or listed before it), from the stored rankings:");
 		else smmDCCRefreshRankings(task);
 		smmDCCTopUpAll(task, act); // re-planned from the case and inventory, so a rerun after an abort tops up only what is still missing
-		smmDSet(kSmmDCCTopUpDoneKey, smmDEpoch());
+		smmDSet(kSmmDCCTopUpDoneKey, topUpDone);
 	}
 	if (mode != "off" && p.closeOn) listed = smmDCCListAll(task, mode == "act");
 	if (mode != "off" && p.afterFinal) {

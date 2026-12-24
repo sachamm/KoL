@@ -34,11 +34,17 @@ string smmDCCPageTextFrom(string page) {
 	return replace_all(create_matcher("\\s+", text), " ");
 }
 
+// A notice from a page that is not the island's own (main.php's announcements)
+// counts only when its sentence names Crimbo or the island.
+boolean smmDCCNoticeAboutCrimboFrom(string sentence) {
+	return create_matcher("(?i)\\b(?:crimbo|island|mountains?|hell|labyrinth|demonic)\\b", sentence).find();
+}
 // The sentence of a page that announces the island's end, "" when none does.
 // Matches "fade(s/d) (away) into the mist(s)", a "closing" or "final"
 // rollover, or the island or Crimbo that "will close / vanish / disappear /
-// fade / sink" at a rollover.
-string smmDCCNoticeFrom(string page) {
+// fade / sink" at a rollover. needCrimbo (a page that is not the island's):
+// every match is tried until one names Crimbo or the island.
+string smmDCCNoticeFrom(string page, boolean needCrimbo) {
 	if (page == "") return "";
 	string text = smmDCCPageTextFrom(page);
 	string [int] patterns;
@@ -47,22 +53,14 @@ string smmDCCNoticeFrom(string page) {
 	patterns[2] = "(?i)[^.!?]{0,200}?\\b(?:island|crimbo)\\b[^.!?]{0,120}?\\b(?:will|shall)\\s+(?:close|vanish|disappear|fade|sink)\\b[^.!?]{0,120}?\\brollover\\b[^.!?]{0,120}[.!?]?";
 	foreach i, pattern in patterns {
 		matcher m = create_matcher(pattern, text);
-		if (m.find()) return replace_all(create_matcher("^\\s+|\\s+$", m.group(0)), "");
+		while (m.find()) {
+			string found = replace_all(create_matcher("^\\s+|\\s+$", m.group(0)), "");
+			if (!needCrimbo || smmDCCNoticeAboutCrimboFrom(found)) return found;
+		}
 	}
 	return "";
 }
-
-// A notice from a page that is not the island's own (main.php's announcements)
-// counts only when its sentence names Crimbo, the island or the event's places,
-// so another event's ending never starts the close.
-boolean smmDCCNoticeAboutCrimboFrom(string sentence) {
-	return create_matcher("(?i)\\b(?:crimbo|island|mountains?|hell|labyrinth|demonic)\\b", sentence).find();
-}
-// The notice a page carries, "" when none; needCrimbo for a page that is not the island's.
-string smmDCCNoticeFrom(string page, boolean needCrimbo) {
-	string found = smmDCCNoticeFrom(page);
-	return (needCrimbo && !smmDCCNoticeAboutCrimboFrom(found)) ? "" : found;
-}
+string smmDCCNoticeFrom(string page) { return smmDCCNoticeFrom(page, false); }
 
 // The notice's game day: smm.daily.crimboClosingNotice when it is a date,
 // else the date kept with the first notice seen; "" when there is neither.
@@ -216,6 +214,27 @@ string smmDCCUnconvertedFrom(int [string] heldUnlisted) {
 string smmDCCModeFrom(string setting) {
 	string mode = setting.to_lower_case();
 	return (mode == "off" || mode == "act") ? mode : "report"; // anything unknown only reports
+}
+
+// The kind of a crimbo.close top-up run, kept with the day so a preview or a
+// report earlier the same day does not stop act: preview before the close,
+// then report or act.
+string smmDCCTopUpKindFrom(string mode, boolean closeOn) {
+	if (!closeOn) return "preview";
+	return mode == "act" ? "act" : "report";
+}
+
+// D3's five sinners (the hatchlings of the "... Soul" familiars).
+boolean [string] smmDCCSinnersFrom() {
+	return $strings[flame-broiled sinner, flash-frozen sinner, bile-drowned sinner, oblivion-haunted sinner, lard-bound sinner];
+}
+// Copies of a D3 row no store run lists while the close list is not off:
+// one Hellish tattoo, and one sinner whose familiar the account lacks. A copy
+// held is a copy not bought, and one bought is never listed again.
+int smmDCCD3KeepFrom(string name, string buyMode, boolean haveFamiliar) {
+	if (buyMode == "off") return 0;
+	if (name == "Hellish tattoo") return 1;
+	return ((smmDCCSinnersFrom() contains name) && !haveFamiliar) ? 1 : 0;
 }
 
 record SmmDCCBuyRow {
