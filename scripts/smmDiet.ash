@@ -5006,7 +5006,9 @@ DietSettings smmDietInitSettings(string [string] opts, boolean overdrunkNow) {
 // the finish plans with no overdrunk turns and no sink, and in place of its
 // usual exits (the stop point and the rollover loss) it drinks the nightcap
 // whenever the adventures held plus what rollover adds leave at least two of
-// the nightcap's adventures under the cap: held + gain <= 198. The gain is the
+// the finish's adventures under the cap: held + gain <= 198. Those two count
+// with any leftover fill the finish consumes before the overdrink; the rest of
+// the nightcap may pass the cap and is not trimmed (plan v5 2.7 accepts that). The gain is the
 // projected one smmDietProjectedRolloverLoss uses. A plain finish is unchanged.
 int kSmmDietLastCallRoom = 2;
 boolean smmDietLastCallOk(int held, int rolloverGain) {

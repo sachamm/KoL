@@ -97,7 +97,8 @@ before casing):
   them. The finish then plans with no overdrunk turns and no sink. In place of
   its usual refusals it drinks the nightcap whenever the adventures held plus
   the projected rollover gain are at most 198 (`smmDietLastCallOk`), so at least
-  two of the nightcap's adventures survive the cap; otherwise it answers
+  two of the finish's adventures (any leftover fill first, then the nightcap)
+  survive the cap, and the rest may pass it untrimmed; otherwise it answers
   `need_spend_down`. The gain is the projected one `smmDietProjectedRolloverLoss`
   uses, not a fixed 164. The finish grid counts no spend-down and no rollover
   loss after last call, and the last-call finish does not write

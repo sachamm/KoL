@@ -203,6 +203,7 @@ int runLastCallCase(string firstReply, string secondReply, boolean switchOn, int
 	smmDSet("smm.daily.rolloverBufferMin", "10");
 	smmDTestSecondsToRollover = secondsLeft;
 	smmDTTestAdventures = 30;
+	smmDSet("_smm.diet.stopAt", "10"); // held above the stop point, whatever the live session holds
 	smmDTaskProblem = ""; smmDStopRun = "";
 	smmDTDietFinish();
 	return count(fxDietCmds);

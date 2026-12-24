@@ -1312,7 +1312,7 @@ void smmDTDietFinish() {
 			smmDTaskProblem = lockErr;
 			return;
 		}
-		int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
+		int stopAt = smmDTStopPoint(smmDGet("_smm.diet.stopAt"));
 		if (smmDTAdventuresNow() <= stopAt || spendDowns >= 2) {
 			smmDTaskProblem = "diet.finish requested spend-down that did not settle (adv " + smmDTAdventuresNow() + ", stopAt " + stopAt + ")";
 			return;

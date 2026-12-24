@@ -1769,7 +1769,10 @@ overdrunk turns and no sink. In place of its usual refusals (adventures above th
 stop point, adventures lost at rollover) it drinks the nightcap whenever the
 adventures held plus the projected rollover gain (`adventureGainAtRollover`, as
 `smmDietProjectedRolloverLoss` counts it, 148-166 seen Dec 18-22) are at most
-198, so at least two of the nightcap's adventures survive the cap. Above that it
+198, so at least two of the finish's adventures survive the cap. Those are counted
+with whatever else the finish consumes (organ space Sweat Out Some Booze freed is
+filled first); the plan accepts that the rest of the nightcap may pass the cap and
+is not trimmed to fit. Above that it
 answers `need_spend_down`, and the day ends without the nightcap as before, with
 no problem. A failed last-call finish is a problem like any finish failure. The
 last-call finish does not write `_smm.diet.stopAt`. A plain `diet.ash finish` is
