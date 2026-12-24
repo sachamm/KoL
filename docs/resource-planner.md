@@ -192,10 +192,10 @@ turns in rewards banishing a monster:
   the turn value.
 
 What the banishers are worth instead, as free escapes for garbo, is in
-[resource-ledger.md](resource-ledger.md#banishes-and-escapes). Until
+[resource-ledger.md](resource-ledger.md#what-the-banishers-were-worth-in-december-2026). Until
 [#607](https://github.com/sachamm/KoL/issues/607) is fixed, `banish-plan`
-accepts `NOBANISH` targets and both commands accept Shadow Rift monsters, so
-do not act on a plan for either.
+accepts `NOBANISH` targets, and both it and `banish-timeline` accept Shadow
+Rift monsters, so do not act on a plan for either.
 
 Reopen the valuation question when a local banish grind is switched back on;
 a permanent multi-monster zone takes over ten paid turns a day; garbo's
