@@ -148,12 +148,12 @@ node tools/calibrate-museum-valuation.cjs --sales <shop-log-or-opening> [--no-sa
 
 An empty `--sales` file is unreliable evidence, because a failed or truncated export is empty too; pass `--no-sales-in-window` when nothing sold in the window. The command exits 2, after printing the report, when a requested section is INCOMPLETE.
 
-**Remaining live and policy gates (#169):** calibrating Tquilla's actual
-`smm.dailyGrind.marketShare`, `smm.dailyGrind.liquidationDays`, and any explicit
-`smm.IR.museumRankValue` still requires multi-day live realised shop-log receipts
-paired with contemporaneous Pricegun market snapshots and fresh Museum gap quotes,
-followed by Sacha's policy decision on whether to update defaults or set an
-explicit rank weight.
+**Policy decision (#169, Sacha, 2026-12-24):** `smm.dailyGrind.marketShare` is
+0.15 in `data/smm-prefs.txt`. Over December 10–23 the 75th percentile of the
+realised share was 0.159, and the stocked high-volume items sold above that at
+about market price. `smm.dailyGrind.liquidationDays` stays at its default of 7:
+no script records daily shop stock, so it can't be calibrated.
+`smm.IR.museumRankValue` stays unset, so the self-updating `c*` / 2 applies.
 
 ### Display Case transfer previews and receipts
 
