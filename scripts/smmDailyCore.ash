@@ -146,6 +146,8 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("mpLow", "400", "no task starts under this much MP while a free restore is left")
 	&& smmDDeclare("healRounds", "5", "rounds of the worst expected hit of a zone's monsters to heal for before a fight, on top of the combat script's HP abort line")
 	&& smmDDeclare("rolloverBufferMin", "10", "no turn-spending task starts this close to rollover")
+	&& smmDDeclare("crimboLastCallMin", "25", "plan v5 1.12(a) last call: on a labyrinth day the sober cutoff, in minutes before rollover, in place of rolloverBufferMin (never shorter) at every site that reads it; garbo.final and diet.finish run garbo for a turn count that ends by it, under garbo_rolloverBuffer = this - 5. 0 = rolloverBufferMin and garbo -<stop point> as before")
+	&& smmDDeclare("crimboGarboMinTurns", "40", "plan v5 1.12(f) ticket guard: without Dinsey access no garbo call without nobarf (garbo.final, diet.finish's garbo, the overdrunk burn's garbo sink) is launched for fewer turns unless the turn split priced the ticket; garbo.final and diet.finish still run when the call reaches the stop point and the spend-down cannot take the turns. 0 = no guard")
 	&& smmDDeclare("garboFence", "true", "true closets smm.daily.fenceItems (plus Cincho de Mayo while Fiesta Exits remain) while garbo runs (D1a); false leaves garbo every item")
 	&& smmDDeclare("fenceItems", "inflammable leaf|drum machine", "base items closeted while garbo runs, separated by | (D1a drops Special Seasoning under garbo nodiet; Cincho de Mayo is added dynamically while Fiesta Exits remain)")
 	&& smmDDeclare("garboValueItems", "", "items whose liquid value (0.9 x average sale price, cut by how long the surplus takes to sell) is written to garbo's price overrides, data/garbo_item_values.json, before garbo runs; separated by |. Empty writes an empty file, so garbo uses its own prices")
@@ -465,11 +467,30 @@ boolean smmDIsCriticalTask(SmmDTask t) {
 // of them spends the day: goodnight is ready only once the character is
 // already overdrunk (smmDTOverdrunkReady), so it never drinks the nightcap.
 // A failing teardown task blocks only itself and never stops the others.
-boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.book, close.report];
+// Plan v5 1.12(c) (#523): the rollover outfit (close.outfit), crimbo.shop.close
+// and crimbo.store join them, so a cut day still dresses for rollover, makes its
+// gem rows and lists its gems (2026-12-22 skipped all three).
+boolean [string] kSmmDTeardownTaskIds = $strings[goodnight, close.unfence, close.outfit, close.book, crimbo.shop.close, crimbo.store, close.report];
 boolean smmDTeardownOnly; // set for the rest of a run once a critical task is exhausted
+// Plan v5 1.12(e) (#523): on a labyrinth day the exhaustion of a critical task
+// before the labyrinth (or of garbo.final) keeps crimbo.labyrinth and the
+// finish (every nightcap and close task) as well as the teardown tasks.
+boolean smmDFinishOnly;
+// boolean fn(string id, boolean exhausted), set by the task files: whether a
+// failure of the task (exhausted: its last attempt) lets the run go on to the
+// finish instead of stopping it or skipping to teardown.
+string smmDHookFinishGoesOn;
+boolean smmDFinishGoesOn(string id, boolean exhausted) {
+	return smmDHookFinishGoesOn != "" && call boolean smmDHookFinishGoesOn(id, exhausted);
+}
 
 boolean smmDIsTeardownTask(SmmDTask t) {
 	return kSmmDTeardownTaskIds contains t.id;
+}
+boolean smmDIsFinishTask(SmmDTask t) { return t.id == "crimbo.labyrinth" || t.phase >= 6; }
+// The task may run in a run that has skipped to teardown (or to the finish).
+boolean smmDRunsAfterExhaustion(SmmDTask t) {
+	return smmDIsTeardownTask(t) || (smmDFinishOnly && smmDIsFinishTask(t));
 }
 
 int smmDTaskMaxAttempts(SmmDTask t) {
@@ -583,6 +604,25 @@ int smmDSecondsToRollover() {
 	return at - (now_to_int() / 1000);
 }
 
+// Plan v5 1.12(a), last call (#523). A labyrinth day is marked once garbo runs
+// nobarf for the labyrinth, the labyrinth task starts, or a critical task's
+// exhaustion keeps the labyrinth and the finish (1.12 e). From then on the
+// sober cutoff is smm.daily.crimboLastCallMin (25) minutes before rollover in
+// place of rolloverBufferMin, never shorter, at every site: they all read
+// smmDRolloverBufferMinNow. crimboLastCallMin = 0 restores rolloverBufferMin.
+string kSmmDLabyrinthDayKey = "_smm.daily.labyrinthDay";
+boolean smmDLabyrinthDayMarked() { string e = smmDEpoch(); return e != "" && smmDGet(kSmmDLabyrinthDayKey) == e; }
+void smmDMarkLabyrinthDay() { if (!smmDReadOnly && !smmDLabyrinthDayMarked()) smmDSet(kSmmDLabyrinthDayKey, smmDEpoch()); }
+int smmDRolloverBufferMinFrom(int bufferMin, int lastCallMin, boolean labyrinthDay) {
+	return labyrinthDay && lastCallMin > 0 ? max(max(0, bufferMin), lastCallMin) : bufferMin;
+}
+boolean smmDLastCallOn() { return smmDSettingInt("crimboLastCallMin") > 0 && smmDLabyrinthDayMarked(); }
+int smmDRolloverBufferMinNow() {
+	return smmDRolloverBufferMinFrom(smmDSettingInt("rolloverBufferMin"), smmDSettingInt("crimboLastCallMin"), smmDLabyrinthDayMarked());
+}
+// Seconds left before the cutoff (last call on a labyrinth day); negative once inside it.
+int smmDSecondsToCutoff() { return smmDSecondsToRollover() - smmDRolloverBufferMinNow() * 60; }
+
 // Whether the implementation this task is set to run spends turns.
 boolean smmDSpendsTurns(SmmDTask t) {
 	if (!t.spends_turns) return false;
@@ -635,7 +675,7 @@ int smmDAdventuresNeeded(SmmDTask t) {
 string smmDEngineBlock(SmmDTask t) {
 	if (!smmDSpendsTurns(t)) return "";
 	if (my_inebriety() > inebriety_limit()) return "overdrunk";
-	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return "too close to rollover";
+	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return "too close to rollover";
 	if (t.phase < kSmmDPhaseGarbo && my_adventures() <= smmDSettingInt("garboLeaveTurns"))
 		return "only " + my_adventures() + " adventures left (" + smmDSettingInt("garboLeaveTurns") + " are held back)";
 	if (t.phase < kSmmDPhaseGarbo && my_adventures() < smmDAdventuresNeeded(t))
@@ -863,6 +903,12 @@ void smmDCriticalExhausted(SmmDTask t, string why) {
 	if (!smmDIsFenceProblem(smmDStopRun)) smmDStopRun = "";
 	if (!smmDTeardownOnly) {
 		smmDTeardownOnly = true;
+		smmDFinishOnly = smmDFinishGoesOn(t.id, true);
+		if (smmDFinishOnly) {
+			smmDLog(t.id, "STOP", why + "; labyrinth day: skipping to crimbo.labyrinth, the finish and teardown (plan v5 1.12 e)");
+			print("smmDaily: " + why + "; on a labyrinth day the labyrinth, the nightcap and the closing tasks still run (smmdaily retry " + t.id + " to try again).", "red");
+			return;
+		}
 		smmDLog(t.id, "STOP", why + "; skipping to teardown");
 		print("smmDaily: " + why + "; skipping to rollover preparation and the closing tasks (smmdaily retry " + t.id + " to try again).", "red");
 	}
@@ -892,8 +938,9 @@ void smmDPrintCapacityLock() {
 	foreach i, line in smmDCapacityLockLinesFrom(smmDCapacityLocked(), smmDGet(kSmmDCapacityLockKey), my_inebriety(), inebriety_limit(), gear, my_familiar().to_string())
 		print(line, i == 0 ? "orange" : "black");
 }
+// close.outfit too (plan v5 1.12 c): a day cut before the nightcap still dresses for rollover.
 boolean smmDCapacityLockAllowsTask(string taskId) {
-	return $strings[diet.finish, day.open, ask.fax, ask.crimbo, crimbo.notice, store.open, close.unfence, close.book, crimbo.shop.close, crimbo.store, crimbo.close, close.store, close.spend, close.report] contains taskId;
+	return $strings[diet.finish, day.open, ask.fax, ask.crimbo, crimbo.notice, store.open, close.unfence, close.outfit, close.book, crimbo.shop.close, crimbo.store, crimbo.close, close.store, close.spend, close.report] contains taskId;
 }
 void smmDReleaseFinishReserveIfReal(string taskId, string taskEpoch) {
 	if (!smmDIsDryRun() && taskId == "diet.finish" && taskEpoch != "") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);
@@ -1036,7 +1083,11 @@ void smmDRunTask(SmmDTask t) {
 				exhausted = !fenceProblem;
 			} else if (!fenceProblem && !smmDTeardownOnly && !smmDIsTeardownTask(t)) {
 				smmDSetHaltKind("TASK_ABORT");
-				if (smmDStopRun == "") smmDStopRun = outcomeProblem + "; this task remains unfinished";
+				if (smmDFinishGoesOn(t.id, false)) {
+					// plan v5 1.12(c): on a labyrinth day the finish still runs; TASK_ABORT lets the runner's resume try the task again
+					if (!smmDIsFenceProblem(smmDStopRun)) smmDStopRun = "";
+					note += "; labyrinth day: the run goes on to the finish";
+				} else if (smmDStopRun == "") smmDStopRun = outcomeProblem + "; this task remains unfinished";
 			}
 		} else {
 			if (nextTries >= smmDSettingInt("maxAttempts")) markFailed = true;
@@ -1126,7 +1177,7 @@ string smmDDeferAnchor(int at, SmmDTask t, string selector) {
 
 // One task of the run and the checks after it. false ends the run.
 boolean smmDRunStep(SmmDTask t, boolean dry, string epoch) {
-	if (!dry && smmDTeardownOnly && !smmDIsTeardownTask(t)) {
+	if (!dry && smmDTeardownOnly && !smmDRunsAfterExhaustion(t)) {
 		print("smmDaily: " + t.id + ": skipped, a critical task is exhausted for today.", "orange");
 		if (smmDSetting("halt") == t.id) {
 			// Consume the operator halt here, or it would fire on a later day.
@@ -1192,6 +1243,7 @@ void smmDRun(string selector) {
 	smmDRunEpoch = epoch;
 	smmDStopRun = "";
 	smmDTeardownOnly = false;
+	smmDFinishOnly = false;
 	try {
 	if (!dry) {
 		smmDSetHaltKind("");

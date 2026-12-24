@@ -67,6 +67,7 @@ void sinkFixture(boolean fenceOn, boolean guarded) {
  smmDSet("smm.daily.garboFence", fenceOn ? "true" : "false");
  smmDSet("smm.daily.garboGuarded", guarded ? "true" : "false");
  smmDSet("autoSatisfyWithCloset", "true");
+ smmDSet("_stenchAirportToday", "true"); // Dinsey access: the ticket guard (plan v5 1.12 f, smmDailySafeFinishTest) lets the sink run
  smmDFenceTestInventory[$item[drum machine]] = 10;
  smmDFenceTestCloset[$item[drum machine]] = 4;
  smmDTestCommandHook = "sinkHook";

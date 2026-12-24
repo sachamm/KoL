@@ -11,7 +11,33 @@ void smmDFenceAbort(string message) {
 string kSmmDFencedKey = "smm.daily.fenced"; // "itemId:count|itemId:count"
 string kSmmDGarboPrefsKey = "smm.daily.garboFencePrefs"; // "v1|<0|1>|<closet>|<confirm>|end"
 
+// Plan v5 1.12(a) (#523): garbo.final's and diet.finish's last-call garbo runs
+// with garbo_rolloverBuffer raised to crimboLastCallMin - 5. The original is
+// saved here first ("v1|<original>|<temporary>|end") and put back by
+// smmDGarboPrefsRestore after the call, or by the next run's start after a
+// crash, unless the value was changed by hand in between.
+string kSmmDGarboRolloverKey = "smm.daily.garboRolloverSaved";
+void smmDGarboRolloverRestore() {
+	string saved = smmDGet(kSmmDGarboRolloverKey);
+	if (saved == "") return;
+	string [int] fields = saved.split_string("\\|");
+	if (count(fields) == 4 && fields[0] == "v1" && fields[3] == "end") {
+		if (smmDGet("garbo_rolloverBuffer") == fields[2]) smmDSet("garbo_rolloverBuffer", url_decode(fields[1]));
+	} else print("smmDaily: ignoring unreadable " + kSmmDGarboRolloverKey + " record: " + saved, "orange");
+	smmDSet(kSmmDGarboRolloverKey, "");
+}
+// Raises garbo's own rollover stop to minutes (never lowers it) until the next restore.
+void smmDGarboRolloverSet(int minutes) {
+	smmDGarboRolloverRestore();
+	string before = smmDGet("garbo_rolloverBuffer");
+	int current = is_integer(before) && length(before) < 9 ? before.to_int() : 5; // garbo's default is 5
+	if (minutes <= current) return;
+	smmDSet(kSmmDGarboRolloverKey, "v1|" + url_encode(before) + "|" + minutes + "|end");
+	smmDSet("garbo_rolloverBuffer", minutes.to_string());
+}
+
 void smmDGarboPrefsRestore() {
+	smmDGarboRolloverRestore();
 	string saved = smmDGet(kSmmDGarboPrefsKey);
 	if (saved == "") return;
 	string [int] fields = saved.split_string("\\|");

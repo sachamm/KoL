@@ -604,7 +604,7 @@ boolean smmDCVaporRetryDeferred(float next5TurnsVal) {
 	item ruby = smmDCItem("Hell ruby");
 	if (vapor == $item[none] || ruby == $item[none]) return false;
 	string mode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
-	boolean rolloverOk = smmDSecondsToRollover() >= smmDSettingInt("rolloverBufferMin") * 60;
+	boolean rolloverOk = smmDSecondsToRollover() >= smmDRolloverBufferMinNow() * 60;
 	int spareRubies = smmDCSpareGemsAboveReserve(ruby);
 	if (!smmDCVaporDeferredRetryAllowed(smmDCVaporDeferredEpochNow(), smmDGet(kSmmDCVaporRetryDoneKey),
 			smmDGet(kSmmDCVaporAttemptKey), epoch, smmDSettingBool("crimboVapor"), mode,
