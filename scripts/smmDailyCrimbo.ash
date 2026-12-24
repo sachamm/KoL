@@ -1730,6 +1730,7 @@ void smmDCStore() {
 	SmmDCGemAsk [item] gemAsks;
 	if (gemAskOn) gemAsks = smmDCGemAsksNow(task); // plan v5 3.3: one new mall search a gem, before anything is priced
 	foreach i, name in smmDCItemNames() {
+		if (smmSpendHeldKeepFrom(name)) continue; // D5 (#515): held for inventory, never cased, listed or repriced
 		item it = smmDCItem(name);
 		if (it == $item[none]) continue;
 		int inShop = shop_amount(it);
