@@ -1670,7 +1670,8 @@ void smmDCompletionLeprecondo() { smmCSweep("leprecondo"); }
 // It sits in phase 5, just before garbo (#166). Garbo fetches its own copy
 // target from a faxbot every day ("Discard Fax", then "Faxbot copytarget":
 // it sends back any photocopy held first), so in phase 6, after garbo, the
-// fax was always used (Dec 12-23, 2026), and a photocopy merely held before
+// fax was already used (garbo took it on 11 of the 12 days Dec 12-23, 2026,
+// see docs/daily-script.md), and a photocopy merely held before
 // garbo would be sent back. Fought here, _photocopyUsed is set and garbo
 // leaves the fax alone.
 
