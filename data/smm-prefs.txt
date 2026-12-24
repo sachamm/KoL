@@ -111,8 +111,10 @@ smm.diet.synthesisGreedTarget	450
 smm.diet.synthesisGreedMax	15
 # Reserve Prismatic Beret busks for garbo's targeted Meat/FamWt buffs.
 smm.IR.reserveBeretForGarbo	true
-# Route forced noncombats to garbo's Yachtzee when Spring Break Beach + Fishy beat Shadow Rift.
-smm.daily.yachtzee	true
+# Sacha's choice, 2026-12-24 (#177): off. Every forced noncombat goes to the Shadow Rift, not garbo's Yachtzee.
+# While it is off the next two do nothing. The 45,000 was never measured, and garbo itself counts
+# a Yachtzee as at most 20,000 Meat: measure one before turning this back on.
+smm.daily.yachtzee	false
 smm.daily.yachtzeeValue	45000
 smm.daily.yachtzeeTicketCap	300000
 # Collect TakerSpace daily delivery, then swap workshed to model train set for Barf Meat Mine.
