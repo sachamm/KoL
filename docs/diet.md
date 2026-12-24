@@ -120,12 +120,14 @@ v5 2.7's last-call rule and #537. The whole rule, with smmdaily's side, is in
 [daily-script.md](daily-script.md#always-nightcap-and-the-wineglass-burn-issue-542).
 
 - **The wineglass sink, net of its slot** (`smmDietOverdrunkSink`,
-  `smmDietCorrectSinks`). KoLUtils' `overdrunkSinks()` values it at a whole
-  farming turn (garbo's `valueOfAdventure`) unless `smm.WineglassTurnValue` is
-  set. The diet takes off the slot cost: option `wineslot=N`, else
+  `smmDietCorrectSinks`). KoLUtils' `overdrunkSinks()` values it at a farming
+  turn (garbo's `valueOfAdventure`) less its own estimate of the off-hand
+  (sachamm/KoLUtils#109; a whole farming turn before that) unless
+  `smm.WineglassTurnValue` is set. The diet replaces that figure rather than
+  subtracting from it (#569), with a farming turn less its slot cost: option `wineslot=N`, else
   `smm.WineglassSlotValue`, else the best owned off-hand's valued modifiers less
   the wineglass's own (`smmDietWineglassSlotCost`). `smm.WineglassTurnValue`, when
-  set, is taken as it is. KoLUtils is not changed here.
+  set, is your own net figure and is taken as it is.
 - **Always an overdrink** (`alwaysNightcap`). In the late knapsack the overdrink
   may pass what the sink takes; those adventures lapse (`plan.lapse`) and are
   worth nothing, so the drink worth most net of that is chosen. The finish no
@@ -151,7 +153,7 @@ slot cost changes the drink chosen.
 The December 2 game-day journal confirms phase 1 buying and consuming a live
 plan: 288 adventures gained for 89,073 Meat, with zero turns spent. The later
 manual diet purchases and overdrunk state do not establish an unattended
-four-phase sequence. That acceptance check remains in TODO.md.
+four-phase sequence. That acceptance check was closed as completed in [#162](https://github.com/sachamm/KoL/issues/162).
 
 On a machine whose `scripts/` folder still has an old `diet.js` next to `diet.ash`, type `call diet.ash`. A bare `diet` is ambiguous there. smmdaily always uses `call diet.ash`.
 

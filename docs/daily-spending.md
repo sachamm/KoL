@@ -61,8 +61,8 @@ it when on.
 The December 2 turn-free snapshot still found the full 6,954-Bowl batch from
 December 1 in the shop. It therefore supplies no evidence that this batch's
 projected 69,540-Meat margin has been realised. Keep stock and projected profit
-separate from sales; the turnover and capital-allocation check remains in
-TODO.md. No new resale batch was purchased by this pass.
+separate from sales; the turnover check was settled in [#159](https://github.com/sachamm/KoL/issues/159):
+only 11 of 6,954 bowls sold in a week, so Sacha turned the pass off on 2026-12-09. No new resale batch was purchased by this pass.
 
 The December 5 follow-up refreshed the shop again: all 6,954 Bowls of Scorpions
 remain listed at 460 Meat. All 2,823 returned shop-log rows parsed, with no

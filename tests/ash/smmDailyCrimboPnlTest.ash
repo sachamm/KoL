@@ -197,16 +197,27 @@ void main() {
 	check(bu3.spent == 1000 && bu3.items["how to avoid scams"] == 1 && bu3.itemCount == 1 && bu3.unfinished == 1,
 		"seg 3 draws from seg 1's bought copy before its own farmed copy; unfinished seg 2 is transactional: " + bu3.spent + "/" + bu3.items["how to avoid scams"] + "/" + bu3.unfinished);
 
-	// Pre-review: failed and partially fulfilled buys charge only delivered units and expire before subsequent drops.
-	string failedBuy = " > smmDaily garbo BEGIN 20261220:231:1|garbo|66\n"
-		+ "\nbuy 2 how to avoid scams for 1,000 each from shop #1 on 20261220\n" // failed: 0 delivered
-		+ "\n[6003] Barf Mountain\nEncounter: angry tourist\nYou gain 500 Meat\nYou acquire an item: how to avoid scams\n"
-		+ "\nbuy 3 bag of park garbage for 100 each from shop #1 on 20261220\nYou acquire an item: bag of park garbage\n" // partial: 1 of 3 delivered
-		+ "\n[6004] Barf Mountain\nEncounter: garbage tourist\nYou gain 500 Meat\nYou acquire an item: bag of park garbage\n"
-		+ "\n > smmDaily garbo END 20261220:231:1|garbo|66\n";
-	SmmDCPnlGarbo fb = smmDCPnlGarboFrom(failedBuy, epoch)["garbo"];
-	check(fb.spent == 100 && fb.items["how to avoid scams"] == 1 && fb.items["bag of park garbage"] == 1 && fb.itemCount == 2,
-		"unfulfilled buys charge only delivered units and do not swallow later drops: " + fb.spent + "/" + fb.items["how to avoid scams"] + "/" + fb.items["bag of park garbage"]);
+	// #393: KoLmafia writes "buy N X for P each from ..." only for what a mall
+	// purchase acquired, and no "You acquire" follows it (23 Dec: 868 buys, none
+	// followed by one; garbo's 9 came to 126,420 Meat the report showed as
+	// "bought 0"). A buy line is spend in full at once; an echo after it covers
+	// at most its own copies, and an encounter ends the echo, so later drops are gains.
+	string realBuys = " > smmDaily garbo BEGIN 20261223:231:1|garbo|66\n"
+		+ "\n[683] The Neverending Party\nEncounter: party girl\nYou acquire an item: pulled blue taffy\n\n"
+		+ "> Trying to acquire 5 pulled blue taffy; max price 9000.\n"
+		+ "buy 5 pulled blue taffy for 1590 each from shop #2705901 on 20261223\n"
+		+ "Preference _concoctionDatabaseRefreshes changed from 445 to 446\n"
+		+ "use 5 pulled blue taffy\n"
+		+ "buy 29 drum machine for 3250 each from shop #1733788 on 20261223\n"
+		+ "Preference autoBuyPriceLimit changed from 9008 to 20000\n"
+		+ "\n[684] Apriling Band Quad Tom\nEncounter: giant sandworm\nYou gain 100 Meat\nYou acquire an item: drum machine\n"
+		+ "\nbuy 1 bag of park garbage for 100 each from shop #1 on 20261223\nbuy 2 bag of park garbage for 100 each from shop #2 on 20261223\nYou acquire bag of park garbage (4)\n"
+		+ "\n > smmDaily garbo END 20261223:231:1|garbo|66\n";
+	SmmDCPnlGarbo fb = smmDCPnlGarboFrom(realBuys, "20261223:231:1")["garbo"];
+	check(fb.spent == 5 * 1590 + 29 * 3250 + 300, "buy lines with no delivery line are spend in full: " + fb.spent);
+	check(fb.items["pulled blue taffy"] == 1, "using the 5 bought taffies draws on the purchase and keeps the farmed one: " + fb.items["pulled blue taffy"]);
+	check(fb.items["drum machine"] == 1 && fb.items["bag of park garbage"] == 1 && fb.itemCount == 3,
+		"a drop after the next encounter is a gain; an echo covers only the bought copies (a buy split over two shops included): " + fb.items["drum machine"] + "/" + fb.items["bag of park garbage"] + "/" + fb.itemCount);
 
 	// Pre-review 2: cross-task consumption (garbo -> garbo.final) offsets garbo's gain
 	// transactionally on END, while an unfinished consuming segment does not.

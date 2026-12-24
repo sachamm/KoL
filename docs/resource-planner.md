@@ -40,16 +40,19 @@ its modeled stomach/liver/spleen costs before preparation and again after
 acquisition. Shotglass units retain their zero liver cost; any other owner's
 liver hold disables a nightcap. Diet sweat, summon, Recall and Ode casts use
 the shared skill reservation gate. The shared consumption helpers and
-`use_skill_if_needed` also enforce applicable holds. Other direct native
-combat/setup and legacy calls still need explicit models; importing the
-planner does not intercept them globally. Direct ASH casts in the automation,
+`use_skill_if_needed` also enforce applicable holds. Importing the planner
+does not intercept other direct native calls globally. The repository calls
+that still bypass the gates (three direct Crimbo casts, one raw combat
+submission and unaudited item uses) are tracked in
+[#556](https://github.com/sachamm/KoL/issues/556). Direct ASH casts in the automation,
 consult, daily setup, FantasyRealm and unrestricted helpers now use the shared
 reservation wrapper, preserving native return types. PvP and legacy spleen
 consumption use the guarded helpers. The shared macro executor checks complete
 explicit setup costs and inserts a server-side MP floor before each cast,
 including repeats; held daily-charge loops need a bounded worker and refuse.
 Unknown macro skill expressions and conditional costs are conservative under
-holds. Third-party native calls and macro submissions still require integration.
+holds. Garbo and other third-party scripts deliberately run unguarded (Sacha,
+2026-12-01), so their native calls and macro submissions are not integrated.
 Shared skill selectors also honor explicit MP holds, even for skills without
 a mapped daily-charge pool. Zero-MP alternatives remain available; absent an
 active reservation, the prior selector eligibility behavior is retained.
@@ -150,13 +153,13 @@ try {
 
 `smmRPPlanIsCurrent(plan, actions, resources, reservations, context)` detects changed budgets, reservations, owner, valuations and action settings. Rebuild state before calling it. This is a local freshness check; it cannot detect unseen server changes. Avoid concurrent workers sharing the same account, or serialize their snapshot/action/observation sections.
 
-The reservation gate covers mapped skills chosen through the shared selectors. Direct `use_skill()` calls that bypass `smmCast`, hand-written combat macros, passive Sword loot, item uses, shop purchases and third-party scripts must call the planner APIs themselves. They cannot be intercepted by importing this library. Installing the engine therefore does not yet automate every monthly item or replace every legacy routine's fixed preferences.
+The reservation gate covers mapped skills chosen through the shared selectors. Direct `use_skill()` calls that bypass `smmCast`, hand-written combat macros, passive Sword loot, item uses, shop purchases and third-party scripts must call the planner APIs themselves. They cannot be intercepted by importing this library. Installing the engine therefore does not yet automate every monthly item or replace every legacy routine's fixed preferences. Remaining repository bypasses are tracked in [#556](https://github.com/sachamm/KoL/issues/556).
 
 ## Validation
 
-Run `zsh fixes/resource-planner/run-tests.sh` from the KoL Automation workspace. It uses the installed KoLmafia JAR in an isolated runtime and test preferences, never your game session. Checks cover global allocation versus a greedy trap, shared resource capacity, owner reservations, negative marginal value, collection limits/budgets, unknown state, incompatible choices, search cutoff, stale plans, actual-observation commits, caller-data immutability and legacy-selector integration. Thirty independently enumerated allocation cases compare the optimizer against a brute-force reference. Registry checks resolve every source and property against Mafia.
+The planner's own checks run in KoLUtils: `tests/run-tests.ps1 -MafiaJar <KoLmafia jar>` runs `smmUtilsMechanicsTest` logged-out (CI also runs it in the Pacific/Auckland and Asia/Kathmandu time zones). This repository's `tests/smmdaily-tests.sh` runs the `resources.ash` command fixtures, including `tests/ash/smmFundedPlanTest.ash`. Both use a throwaway KoLmafia runtime and test preferences, never your game session. Checks cover global allocation versus a greedy trap, shared resource capacity, owner reservations, negative marginal value, collection limits/budgets, unknown state, incompatible choices, search cutoff, stale plans, actual-observation commits, caller-data immutability and legacy-selector integration. Thirty independently enumerated allocation cases compare the optimizer against a brute-force reference. Registry checks resolve every source and property against Mafia.
 
-No live game actions are needed for these tests. Live resource state, prices, encounter-specific outcomes and per-item worker implementations still require their own checks.
+No live game actions are needed for these tests. Live resource state, prices, encounter-specific outcomes and per-item worker implementations still require their own checks. See [#155](https://github.com/sachamm/KoL/issues/155) for worker acceptance and [the session-log check](#forecast-amounts-checked-against-session-logs) for the MP preparation forecasts.
 
 ## Native banish boundaries (December 4)
 
@@ -168,7 +171,8 @@ another owner. This permission is reusable and requires an explicit release;
 it is not a fictional consumable charge or a claim to one particular FIFO
 entry. Native post-cast durations and individual monster/phylum records drive
 expiry. These boundaries do not choose the optimal future replacement date
-or establish encounter-specific value for a banish.
+or establish encounter-specific value for a banish. That work is tracked in
+[#557](https://github.com/sachamm/KoL/issues/557).
 
 ## Repeated combat forecasts (December 4)
 
@@ -187,7 +191,7 @@ including full-sequence holds, physical MP, large horizons and absent records.
 Existing survival calculations deliberately credit no unproven end-of-fight
 healing, so the historical HP-versus-healing notes no longer describe an open
 implementation requirement. Wider forecasts and encounter-specific banish
-values remain in the shared backlog.
+values are tracked in [#557](https://github.com/sachamm/KoL/issues/557).
 
 ## Banish horizon commands (December 4)
 
@@ -205,8 +209,9 @@ charges repeat for every projected cast; source overwrite permission is held
 once. The bounded solver assigns competing sources jointly, respecting target
 choice conflicts and other owners' reservations. Only currently castable,
 equipped, mapped monster sources participate; no assumed future refills or
-recharge are created. Phylum overlap and arbitrary temporal FIFO replacement
-remain outside this concurrent-block model. Optimality claims apply only to
+recharge are created. Phylum overlap and temporal FIFO replacement are outside
+this concurrent-block model. They are done in the timed FIFO and phylum
+solver below. Optimality claims apply only to
 that supplied model and the existing search limit. Actual casts still require
 a worker's eligibility, horizon and value recheck. The CLI compiles on current
 Mafia; the 238-check utility fixture passes current and pinned runtimes.
@@ -285,7 +290,8 @@ missing, under-sampled or drifted entries, and runs parameter sensitivity sweeps
 without mutating preferences or fabricating live values. The utility fixture
 passes 260 checks, including joint alternatives, owner holds, incomplete
 valuations, bounded search and immutable physical capacity. Live measurement
-calibration remains in TODO.md (section 7).
+calibration is tracked in [#170](https://github.com/sachamm/KoL/issues/170) and
+the measurement issues [#175](https://github.com/sachamm/KoL/issues/175)–[#179](https://github.com/sachamm/KoL/issues/179).
 
 ## Preparation before allocation (December 4)
 
@@ -302,7 +308,9 @@ reservations are not changed.
 `resources setup-plan <actions> <setup-prices> <owner> <compatible-free-fights>`
 provides read-only native adapters for already-equipped bat-wing rests,
 normal-mode fratboy nuns visits, and physically owned Oscus soda, eternal car
-battery, License to Chill and Platinum Yendorian Express Card. Price rows are `pool`, `opportunity`, `known`, including explicit zero when justified.
+battery, License to Chill and Platinum Yendorian Express Card. Since December 24
+it also covers an equipped latte's Gulp Latte, inventory-owned magical sausages,
+free rests and Sip Some Sweat (see [the December 24 adapters](#further-native-mp-adapters-december-24)). Price rows are `pool`, `opportunity`, `known`, including explicit zero when justified.
 The adapter reads actual remaining uses, caps 1000 MP per rest/visit and the
 guaranteed 200 MP per soda at native maximum MP, and updates a supplied route
 MP constraint without borrowing another
@@ -311,10 +319,15 @@ conversion. Planned preparations must be executed and observed, then replanned,
 before future capacity can be reserved or spent. Existing fingerprint checks
 prevent reserving an inner plan against the earlier physical state.
 
-This staged model is deliberately an economic block. Paid/cash preparations,
-collection-loss financing, arbitrary future refills and additional native
-sources require their own complete cost/eligibility adapters. The generic API
-accepts at most 18 explicit choices and refuses 19. The historical 268-check
+This staged model is deliberately an economic block. The adapters it once
+lacked are done:
+- **Paid/cash preparations and collection-loss financing:** the funded
+  supplied-state forecast below.
+- **Further native MP sources:** the December 24 adapters, which closed
+  [KoLUtils#25](https://github.com/sachamm/KoLUtils/issues/25).
+
+Arbitrary future refills stay excluded by design. The generic API accepts at
+most `kSmmRPPrepChoiceLimit` (72) explicit choices and refuses 73. The historical 268-check
 utility fixture covered an
 enabled profitable cast, unchanged physical capacity, held charges, displaced
 value, output caps, unknown forecasts and the combined search bound.
@@ -376,8 +389,8 @@ zero-fullness diet allocation. Native casts during a cooperative daily run are
 prepared individually against current MP and reservations before dispatch.
 
 Native MP sources use separate stages, allowing a priced combination such as
-one nuns visit plus soda to beat two bat rests. All six native sources need at
-most eighteen choices, within the eighteen-choice model bound. Every source
+one nuns visit plus soda to beat two bat rests. All ten native sources together
+need at most 72 choices, exactly the `kSmmRPPrepChoiceLimit` model bound. Every source
 needs an explicit known opportunity price (including a justified zero); normal-mode access and
 finished soda/battery inventory are required. Oscus soda forecasts its guaranteed
 200 MP and the eternal car battery 45 MP, rather than their 250/50 averages.
@@ -386,8 +399,8 @@ are 200–300 and 45–55. Feasibility must survive the lowest roll; actual gain
 are observed before replanning. An owned License to Chill forecasts a full
 restore to the current MP cap, with its own explicit `mp.chill` opportunity
 price and daily charge. A restore above one million MP promises only that
-conservative model limit; its other rewards are not credited here. The current
-eighteen alternatives retain the same total node bound.
+conservative model limit; its other rewards are not credited here. All
+alternatives share the same total node bound.
 `mp.nuns`, `mp.oscus`, `mp.chill` and
 `mp.battery` expose daily charges to holds, and the free-MP worker checks those
 holds before selecting or dispatching them. Bat-wing equipment restores in
@@ -411,11 +424,56 @@ borrowing stock, zapping, or mutating inventory/counters/holds. The cooperative
 item-use gate shares that pool: another owner's hold excludes the charge while
 its owner retains access. The existing bedtime card-use policy remains unchanged.
 Observe actual preparation before replanning; this forecast is not an executor
-or live acceptance evidence, and [remaining planner coverage](https://github.com/sachamm/KoLUtils/issues/25)
-and [purchase-boundary coverage](https://github.com/sachamm/KoL/issues/168) stay open.
+or live acceptance evidence. [Remaining planner coverage](https://github.com/sachamm/KoLUtils/issues/25)
+closed on 2026-12-24 with the adapters below. [Purchase-boundary coverage](https://github.com/sachamm/KoL/issues/168) stays open.
+
+## Further native MP adapters (December 24)
+
+Four more read-only `setup-plan` stages were merged into KoLUtils on
+2026-12-24. Each needs an explicit known nonnegative opportunity price, and
+honors other owners' holds on its pool. Each credits only a guaranteed amount,
+capped at native maximum MP, the supplied route MP and the one-million-MP gain
+bound. None acquires, crafts, equips or executes anything.
+
+| Stage (order) | Pool and price row | Guaranteed MP | Choices | Integration |
+| --- | --- | --- | --- | --- |
+| `magical-sausage.N` (6) | `food.sausage` (shared 23/day allowance) | 999 each (KoLmafia `restores.txt`, zero fullness). Inventory stock only, bounded by the sausages needed to reach max MP. Not credited on paths whose diet rules bar it. | up to 23 | [KoLUtils#110](https://github.com/sachamm/KoLUtils/pull/110) at `992a34f` |
+| `gulp-latte` (7) | new `mp.latte` (`_latteDrinkUsed`, 1/day) | Half of max MP, rounded down (`[MP/2]`). Needs the mug equipped; refills, HP and mug swaps are not modeled. It's a combat skill, so the price must cover having a fight available. | 1 | [KoLUtils#107](https://github.com/sachamm/KoLUtils/pull/107) at `0eec05e` |
+| `free-rest.N` (8) | `rest.free` (shared with the Cinch refill guard) | No more than the dwelling's own Base Resting MP, KoLmafia's resting total and 100 (the least a Getaway tent rest gives; 125 before [KoLUtils#114](https://github.com/sachamm/KoLUtils/pull/114), merged at `d9f96dc`). Variable bonuses, beds and percent boosts are never credited; a dwelling without base MP grants nothing. Bat-wing rests keep their own stage. | up to 10 | [KoLUtils#108](https://github.com/sachamm/KoLUtils/pull/108) at `f901570` |
+| `sip-sweat.N` (9) | `sweat.points`, priced per sweat point | 50 per cast, charging 5 sweat. KoLmafia records neither number, so the amount follows the KoL wiki (Data:Sip Some Sweat), as Sacha approved on [KoLUtils#106](https://github.com/sachamm/KoLUtils/issues/106). | up to 20 | [KoLUtils#111](https://github.com/sachamm/KoLUtils/pull/111) at `7e9f34f` |
 
 `rest.free` tracks the native free-rest allowance left after `timesRested`.
 Cincho refills preserve that pool's holds and refill enough points above other
 owners' `cinch.points` reservations. Each rest must confirm free-rest and Cinch
 progress with no cash/turn/adventure loss or epoch change before another request.
 This execution guard does not forecast a free-rest-to-Cinch conversion rate.
+
+### Forecast amounts checked against session logs
+
+On 2026-12-24 all ten native MP amounts were compared with the MP gains and
+charge counters in existing session logs, 2022-04-01 to 2026-12-23
+([#558](https://github.com/sachamm/KoL/issues/558)). This was read-only: nothing
+was cast, used or rested for the check. "Clean" means the log shows current and
+maximum MP with nothing that changes either before the restore.
+
+| Source | Forecast | Logged result | Status |
+| --- | --- | --- | --- |
+| Bat-wing rest | 1000 | 385 of 385 gained 1000; `_batWingsRestUsed` +1 | Confirmed |
+| Fratboy nuns | 1000 | 3,192 of 3,230 visits gained 1000, including all 5 clean ones; `nunsVisits` +1. The other 38 gained less or nothing. A visit near maximum MP would do that, but the logs don't show maximum MP for each. | Confirmed |
+| Oscus's neverending soda | 200 | 463 uses gained 200–300; `oscusSodaUsed` set | Confirmed as the minimum |
+| Eternal car battery | 45 | 1,246 uses gained 45–55; `_eternalCarBatteryUsed` set | Confirmed as the minimum |
+| License to Chill | Full restore | 26 of 26 clean uses filled to exactly maximum MP; `_licenseToChillUsed` set | Confirmed |
+| Express Card | Full restore | The one clean use (2024-06-14) filled to exactly maximum MP: 9,538 of 24,371, then +14,833; `expressCardUsed` set | Confirmed, one clean sample |
+| Gulp Latte | Half of maximum MP, rounded down | 8 of the 9 uses with a maximum MP reading gained exactly half, rounded up. The ninth had an older reading and gained more than half. `_latteDrinkUsed` set | Confirmed; at most 1 MP low |
+| Magical sausage | 999 | All 27,592 logged single sausages with a gain gave 999, and batches of 5, 22 and 23 gave 999 each; `_sausagesEaten` +1 each | Confirmed |
+| Free rest, dwelling | Dwelling's base MP | Every rest in a named dwelling gained its base (big rock 5, Newbiesport tent 10, Frobozz house 40) or exactly double; `timesRested` +1 | Confirmed as the minimum |
+| Free rest, Getaway tent | At most 125 | 9,358 rests from 2025 on gained 100–150, mean 124.9; `timesRested` +1 | Corrected to 100 |
+| Sip Some Sweat | 50 for 5 sweat | All 1,695 single casts gained 50; `sweat` fell by 5 in all 1,688 that logged it | Confirmed |
+
+Limits:
+- The tent correction changes no current forecast, because no dwelling's base
+  resting MP is above 100.
+- Chateau rests are unchecked: the account has no Chateau, and KoLmafia's value
+  for one is 125 MP.
+- The logs prove amounts and charges. They don't exercise `setup-plan` itself on
+  the logged-in account, which has only run logged out.

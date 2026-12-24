@@ -145,10 +145,18 @@ function laterRuns(lines) {
     return out;
 }
 
-// Missing journal evidence: sequence gaps, GAP records, or orphaned crimbo.*
-// NOTE/END lines without an open BEGIN (except crimbo.vapor's deferred rubies
-// retry logged during crimbo.labyrinth). These are reported as incomplete
-// evidence so missing lines can never produce a falsely clean audit.
+// Missing journal evidence: sequence gaps, GAP records, orphaned crimbo.* END
+// lines, and orphaned crimbo.* action NOTEs (made, listed, used, bought ...)
+// without an open BEGIN (except crimbo.vapor's deferred rubies retry logged
+// during crimbo.labyrinth). These are reported as incomplete evidence so
+// missing lines can never produce a falsely clean audit. Other orphaned NOTEs
+// are not: the labyrinth logs its progress under crimbo.labyrinth from inside
+// other tasks (ask.crimbo's "shared pile list", garbo.final's vein pass
+// "took ..."/"mined ...", the "Crimbo day order" right after its END: 10, 1,531
+// and 181 such lines on 21-23 Dec), and a turn taken is not spending.
+function isAction(note) {
+    return ACTIONS.some(([, re]) => re.test(note));
+}
 function evidenceFindings(lines) {
     const findings = [];
     const open = new Map(); // epoch|task -> true
@@ -188,7 +196,7 @@ function evidenceFindings(lines) {
             } else open.delete(key);
             continue;
         }
-        if (line.event === 'NOTE' && !open.has(key)) {
+        if (line.event === 'NOTE' && !open.has(key) && isAction(line.note)) {
             const deferredVapor = line.task === 'crimbo.vapor'
                 && /^deferred rubies retry /.test(line.note)
                 && open.has(line.epoch + '|crimbo.labyrinth');
