@@ -5,7 +5,23 @@ string kSmmDCSwitchResistBoost="crimboResistBoost";
 string kSmmDCSwitchStorePricing="crimboStorePricing";
 string kSmmDCSwitchArbitrage="crimboArbitrage";
 boolean smmDCSwitchOnFrom(string raw){return raw=="true";}
-float smmDCSGarboValueFrom(int n,float v,float ex,float tk){return n<=0?0.0:n*max(0.0,v)+max(0.0,ex) - max(0.0,tk);}
+// Plan v5 Definitions and 2.4 (#526): garbo's value for n turns after a nobarf morning,
+//   G(n) = n x VOA + e(n) + b x min(r n, 100 - bones dropped today - bones planned for room fights) - ticket, G(0) = 0,
+// with e(n) rising linearly from 0 to the extras at n >= 10. The eight-argument form is the definition. The
+// four-argument form is what the split calls: it applies smmDCSGarboNow, which the labyrinth sets each time it
+// reads garbo's terms (smmDCLOutsideNow: crimboBoneValue, the stored bone rate and _knuckleboneDrops). Unset, as it
+// is by default and in the pure tests, it gives the pre-P6 value: flat extras and no bone term.
+int kSmmDCSExtrasRampTurns=10;
+int kSmmDCSBoneDailyCap=100;
+record SmmDCSGarboModel{boolean on;float bone;float rate;int room;int ramp;};
+SmmDCSGarboModel smmDCSGarboNow;
+float smmDCSExtrasAtFrom(int n,float ex,int ramp){float e=max(0.0,ex);return n<=0?0.0:((ramp<=0||n>=ramp)?e:e*n/ramp);}
+int smmDCSBoneRoomFrom(int dropped,int planned){return max(0,kSmmDCSBoneDailyCap - max(0,dropped) - max(0,planned));}
+float smmDCSBoneTermFrom(int n,float b,float r,int room){return n<=0?0.0:max(0.0,b)*min(max(0.0,r)*n,max(0,room).to_float());}
+float smmDCSGarboValueFrom(int n,float v,float ex,float tk,float b,float r,int room,int ramp){return n<=0?0.0:n*max(0.0,v)+smmDCSExtrasAtFrom(n,ex,ramp)+smmDCSBoneTermFrom(n,b,r,room) - max(0.0,tk);}
+SmmDCSGarboModel smmDCSGarboModelFrom(float b,float r,int dropped,int planned){return new SmmDCSGarboModel(true,max(0.0,b),max(0.0,r),smmDCSBoneRoomFrom(dropped,planned),kSmmDCSExtrasRampTurns);}
+float smmDCSGarboValueFrom(int n,float v,float ex,float tk){SmmDCSGarboModel m=smmDCSGarboNow;return m.on?smmDCSGarboValueFrom(n,v,ex,tk,m.bone,m.rate,m.room,m.ramp):smmDCSGarboValueFrom(n,v,ex,tk,0.0,0.0,0,0);}
+float smmDCSBoneTermNow(int n){SmmDCSGarboModel m=smmDCSGarboNow;return m.on?smmDCSBoneTermFrom(n,m.bone,m.rate,m.room):0.0;}
 record SmmDCSplit{int turns;int k;float outside;float objective;float voa;float extras;float ticket;};
 float [int] smmDCSSortedDesc(float [int] vs){float [int] o;foreach i,v in vs o[count(o)]=v;sort o by -value;return o;}
 SmmDCSplit smmDCSTurnSplitFrom(float [int] r,int t,float voa,float ex,float tk){
@@ -23,6 +39,28 @@ return b.objective>a.objective+0.0001?b:a;
 }
 float smmDCSHorizonExtraFrom(float ob,float op,int st){return max(0.0,(op - ob)/max(1,st));}
 boolean smmDCSHasNoBarfFrom(string a){foreach i,w in a.to_lower_case().split_string("\\s+") if (w=="nobarf") return true;return false;}
+// G(n)'s r (#526): bones a Barf turn on the last garbo.final of 30 turns or more, with the familiar out when garbo
+// returned. Stored as day|turns|bones|familiar; r is 0 (no bone term) until one is stored.
+int kSmmDCSBoneRateMinTurns=30;
+record SmmDCSGarboBones{boolean ok;string day;int turns;int bones;string familiar;};
+SmmDCSGarboBones smmDCSParseGarboBonesFrom(string raw){
+SmmDCSGarboBones g;string [int] f=split_string(raw,"\\|");
+if (count(f)!=4||f[0]==""||!is_integer(f[1])||!is_integer(f[2])||length(f[1])>=7||length(f[2])>=7) return g;
+g.day=f[0];g.turns=f[1].to_int();g.bones=f[2].to_int();g.familiar=f[3];g.ok=g.turns>=kSmmDCSBoneRateMinTurns&&g.bones>=0;return g;
+}
+string smmDCSFormatGarboBones(string day,int turns,int bones,string fam){return day+"|"+max(0,turns)+"|"+max(0,bones)+"|"+replace_string(fam,"|","/");}
+float smmDCSBoneRateFrom(SmmDCSGarboBones g){return (g.ok&&g.turns>0)?g.bones.to_float()/g.turns:0.0;}
+boolean smmDCSBoneRateDueFrom(string task,string command,int turns){return task=="garbo.final"&&!smmDCSHasNoBarfFrom(command)&&turns>=kSmmDCSBoneRateMinTurns;}
+// The split line's 2.4 fields (#526): supply (piles left on the shared list), tail (T beyond them), b, r with the
+// garbo.final it came from, the bone term for garbo's T - k turns against the day's room, and the familiar (last,
+// as its name has spaces). T, k, O, X and the ticket are already on the line.
+string smmDCSSplitBoneLogFrom(int supply,SmmDCSplit s,SmmDCSGarboModel m,SmmDCSGarboBones g){
+int n=max(0,s.turns - s.k);
+return " supply="+max(0,supply)+" tail="+max(0,s.turns - max(0,supply))+" b="+(m.on?round(m.bone):0)+" r="+to_string(m.on?m.rate:0.0,"%.2f")
++(g.ok?" (garbo.final "+g.day+": "+g.bones+" bones in "+g.turns+" turns)":" (no garbo.final of "+kSmmDCSBoneRateMinTurns+"+ turns stored)")
++" garbo="+n+" bones="+round(m.on?smmDCSBoneTermFrom(n,m.bone,m.rate,m.room):0.0)+" room="+(m.on?m.room:0)
++" familiar="+(g.ok&&g.familiar!=""?g.familiar:"unknown");
+}
 float smmDCSOutsideVoaFrom(float voa,boolean p){return p?max(0.0,voa):0.0;}
 int smmDCSGarboStopFrom(int s,int p){return max(0,s)+max(0,p);}
 int smmDCSTurnsFrom(int a,int s,int p,boolean ok){return ok?max(0,a - smmDCSGarboStopFrom(s,p)):0;}

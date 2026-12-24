@@ -55,7 +55,8 @@ boolean smmDCLSplitSettings =
 	&& smmDDeclare(kSmmDCSwitchResistBoost, "false", "kill switch: +9 resist potion tests")
 	&& smmDDeclare(kSmmDCSwitchStorePricing, "false", "kill switch: hold 10 vapor rubies")
 	&& smmDDeclare(kSmmDCSwitchArbitrage, "false", "kill switch: gem-row arbitrage")
-	&& smmDDeclare("crimboGarboExtras", "40000", "garbo extras in turn split")
+	&& smmDDeclare("crimboGarboExtras", "50000", "plan v5 Definitions (#526): e(n) in the split's G(n), the Meat a garbo call without nobarf earns beyond n x VOA once it has 10 turns (linear below 10); 50,000 refitted from the P&L")
+	&& smmDDeclare("crimboBoneValue", "3000", "plan v5 D4 (#526): b in the split's G(n), the Meat a knucklebone from garbo's Barf turns is worth (Sacha's figure, 3,000 decided 2026-12-23)")
 	&& smmDDeclare("crimboGemHaircutPerDay", "10", "% ask haircut/day (max 30)")
 	&& smmDDeclare("crimboResistBoostCap", "100000", "daily Meat cap for potion tests")
 	&& smmDDeclare("crimboApprovedSinks", "", "#390 W4/P(e) (b): Sacha-approved gem sinks, gem:item:gemCost:reserveTarget:completion|resale, '|' between them; empty until a recorded yes")
@@ -2177,6 +2178,18 @@ SmmDCLPile [int] smmDCLExecutablePiles() {
 	if (count(piles) == 0 || !smmDCLSplitOn()) return piles;
 	return smmDSetting("crimboApprovedSinks") != "" ? smmDCLPilesAtShadowPriceNow(piles, smmDCLVeinElemsFrom(smmDCLExecutableVeins()), gemValues, false) : smmDCLPilesAtShadowPriceNow(piles, gemValues, false);
 }
+// The split line's pile supply (plan v5 Definitions, #526): gem piles the map still offers today, the shared list
+// less used, spent and excluded positions, as smmDCLRawExecutablePiles counts them; the Giant Vein is not a pile.
+int smmDCLPileSupplyNow() {
+	if (!smmDCLHasLiveMap()) return 0;
+	boolean [string] invalid = smmDCLInvalidSet(); string [string] deferred = smmDCLDeferredMap();
+	SmmDCLUnknownEntry [string] unknowns = smmDCLUnknownMap(); int curRev = smmDCLMapRevNow(); int [string] capCache; int n = 0;
+	foreach pos, row in smmDCLMapRows() {
+		if (row.spent || row.poiKey != "trial" || smmDCLPileElement(row.poiTitle) == "" || !smmDCLPosOk(pos)) continue;
+		if (!smmDCLPosExcluded(pos, invalid, deferred, unknowns, curRev, capCache)) n += 1;
+	}
+	return n;
+}
 int smmDCLTieLimitNow();
 int smmDCLTiesUsedNow();
 SmmDCLAction [int] smmDCLUnifiedActionsNow(boolean bounded, int stopAt, float stopFloor) {
@@ -3917,11 +3930,26 @@ float smmDCLSplitExtrasNow(){
 string ep=smmDEpoch();string [int] b=split_string(smmDGet(kSmmDCLSplitWorkerBaseKey),"\\|");boolean kn=count(b)==2&&b[0]==ep&&is_integer(b[1]);
 return smmDCSExtrasFrom(smmDSettingInt("crimboGarboExtras"),smmDTaskPending("garbo.final"),kn,kn?b[1].to_int():0,max(0,smmDGet("_smm.daily.garboWorkerTurns").to_int()));
 }
+// G(n)'s bone term (plan v5 Definitions, 2.4, #526): b = crimboBoneValue, r from the last garbo.final of 30 turns
+// or more (smmDCLNoteGarboBonesNow), the day's room = 100 - _knuckleboneDrops - bones planned for room fights
+// (none: plan 2.5's rooms are not built).
+string kSmmDCLGarboBonesKey="smm.crimbo.garboBones";
+SmmDCSGarboBones smmDCLGarboBonesNow(){return smmDCSParseGarboBonesFrom(smmDGet(kSmmDCLGarboBonesKey));}
+SmmDCSGarboModel smmDCLGarboModelNow(){return smmDCSGarboModelFrom(max(0,smmDSettingInt("crimboBoneValue")).to_float(),smmDCSBoneRateFrom(smmDCLGarboBonesNow()),max(0,smmDGet("_knuckleboneDrops").to_int()),0);}
+void smmDCLNoteGarboBonesNow(string task,string command,int turns,int bonesBefore){
+if (!smmDCSBoneRateDueFrom(task,command,turns)) return;
+int after=max(0,smmDGet("_knuckleboneDrops").to_int());int bones=max(0,after - max(0,bonesBefore));
+string fam=my_familiar()==$familiar[none]?"none":my_familiar().to_string();
+smmDSet(kSmmDCLGarboBonesKey,smmDCSFormatGarboBones(split_string(smmDEpoch(),":")[0],turns,bones,fam));
+smmDLog(task,"NOTE","garbo bones: "+bones+" in "+turns+" turns (r="+to_string(bones.to_float()/turns,"%.2f")+"), familiar "+fam
++(after>=kSmmDCSBoneDailyCap?"; the day's 100 were reached, so r is a lower bound":"")+" (plan v5 2.4: the split's r from here on)");
+}
 record SmmDCLOutside{boolean paid;float voa;float ticket;float extras;};
 boolean smmDCLHasTOut;SmmDCLOutside smmDCLTOut;
 SmmDCLOutside smmDCLOutsideNow(){
 if (smmDTestMode&&smmDCLHasTOut) return smmDCLTOut;
 boolean pd=!smmDCSHasNoBarfFrom(smmDSetting("garboArgs"));boolean ac=get_property("stenchAirportAlways")=="true"||get_property("_stenchAirportToday")=="true";
+if (pd) smmDCSGarboNow=smmDCLGarboModelNow();else smmDCSGarboNow=smmDCSGarboModelFrom(0.0,0.0,0,0);
 return new SmmDCLOutside(pd,smmDCSOutsideVoaFrom(smmDCEffectiveTurnValue().to_float(),pd),smmDCSTicketFrom(ac,false,ac?0:mall_price($item[one-day ticket to Dinseylandfill])),pd?smmDCLSplitExtrasNow():0.0);
 }
 boolean smmDCLOutsideGarboProfitableNow(int rem){if (rem<=0) return false;SmmDCLOutside o=smmDCLOutsideNow();return !smmDCSMapDownSkipGarboFrom(true,rem,o.voa,o.extras,o.ticket);}
@@ -4722,7 +4750,7 @@ if (ph=="labyrinth"){string [int] b=split_string(smmDGet(kSmmDCLSplitWorkerBaseK
 smmDSet(kSmmDCLSplitKey,smmDCSFormatSplit(ep,ph,s,x,x5,smmDCLSpent(),smmDCSTiesFrom(rk,s.k,s.outside)));
 smmDSet(kSmmDCLSplitSwapKey,smmDCLSplitIdNow()+"|"+(uS?"1":"0"));smmDCLPileTurnsCache=-1;smmDCLHaircutPersist();
 smmDSet(kSmmDCLPlanKey,smmDCSFormatPlanFrom(smmDCLSplitIdNow(),lambda,planCap));
-smmDLog(task,"NOTE","turn split ("+ph+"): T="+s.turns+" k="+s.k+" O="+round(s.outside)+" plan="+(smmDCSPlanCautiousFrom(lambda)?"cautious":to_string(round(lambda)))+" X="+round(x)+" X5="+round(x5)+" VOA="+round(o.voa)+" ticket="+round(o.ticket)+" extras="+round(o.extras)+" obj="+round(s.objective)+" n="+count(rk)+(s.k>0&&count(rk)>0?" top="+round(rk[0]):""));
+smmDLog(task,"NOTE","turn split ("+ph+"): T="+s.turns+" k="+s.k+" O="+round(s.outside)+" plan="+(smmDCSPlanCautiousFrom(lambda)?"cautious":to_string(round(lambda)))+" X="+round(x)+" X5="+round(x5)+" VOA="+round(o.voa)+" ticket="+round(o.ticket)+" extras="+round(o.extras)+" obj="+round(s.objective)+" n="+count(rk)+(s.k>0&&count(rk)>0?" top="+round(rk[0]):"")+smmDCSSplitBoneLogFrom(smmDCLPileSupplyNow(),s,smmDCSGarboNow,smmDCLGarboBonesNow()));
 if (smmDCSFloorOverrideFrom(true,true,s.outside,smmDGet("smm.daily.crimboStopValue"),round(o.voa))) smmDLog(task,"NOTE","crimboStopValue "+smmDGet("smm.daily.crimboStopValue")+" overrides O "+round(s.outside));
 return s;
 }

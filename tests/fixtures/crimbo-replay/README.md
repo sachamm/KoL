@@ -21,6 +21,7 @@ After the page classes the golden pins lane B's pure functions on the same day:
 - `veinvalues`: the 162 veins at 4 gems x P(e). The map sample has no vein elements, so each vein takes the element of the gem it gave in the turns rows.
 - `ranked`, `split*`: `smmDCSRankedFrom` over piles and veins at the day's 447 turns, then the split (k, O, objective, X, X5, ties, the floor and the stored state string) with and without Dinsey access, with extras 0, at 50 turns, and the plan's Definitions cases (T = 4 -> k = 4, k = 2 with access; X = 6k at budget 2).
 - `turns`, `extras`, `ticket`: `smmDCSTurnsFrom`, the garbo and labyrinth stops, `smmDCSExtrasFrom` and `smmDCSTicketFrom` over a few inputs.
+- `gn`, `p6r*`, `interim` (plan v5 2.4, #526): the Definitions' G(n) at b = 3,000, extras 50,000 and a 149,000 ticket with 30 bones dropped, for r 0.60, 0.09 and 0; the day's split and the Definitions case under it, with and without Dinsey access; and the split's k against the interim's (2.2 with 1.12(f)). The lines above them keep the pre-P6 G (no bone term, flat extras).
 
 On 20 Dec at these prices every one of the 447 ranked values beats the turn value, so the split gives all 447 turns to the labyrinth (O 5,828); with Dinsey access it keeps one turn for garbo.
 

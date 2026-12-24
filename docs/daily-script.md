@@ -263,7 +263,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboHpFloor` | 1600 | HP under this after a fight stops the day's labyrinth turns. |
 | `smm.daily.crimboHealCost` | 1000 | Meat a hot fight costs in healing, in the room value. |
 | `smm.daily.crimboMacro` | (empty) | The labyrinth combat macro; empty is the default. A macro with an item or an abort line is refused. |
-| `smm.daily.crimboTurnSplit` | false | Kill switch (#390/#392): labyrinth/garbo turn split (`k`, `O`, `X`, `X5`, `P(e)`, veins by value; higher `crimboStopValue` overrides; `garbo.final` protects Museum turns and skips unprofitable tickets). Diet curve stale discount uses observed 2-day rate (fallback 0.25 under 20 visits). With approved sinks (`crimboApprovedSinks`), P(e) includes part (b) and live piles/veins execute in unified sequence order. Free-kill baseline follows `crimboSandwormEv` less drum machine when >20% different (2.7), and PYEC/Bag o' Tricks are fenced for `garbo nobarf`. Deferred vapor uses 4 gems/vein. |
+| `smm.daily.crimboTurnSplit` | false | Kill switch (#390/#392): labyrinth/garbo turn split (`k`, `O`, `X`, `X5`, `P(e)`, veins by value; higher `crimboStopValue` overrides; `garbo.final` protects Museum turns and skips unprofitable tickets). Diet curve stale discount uses observed 2-day rate (fallback 0.25 under 20 visits). With approved sinks (`crimboApprovedSinks`), P(e) includes part (b) and live piles/veins execute in unified sequence order. Free-kill baseline follows `crimboSandwormEv` less drum machine when >20% different (2.7), and PYEC/Bag o' Tricks are fenced for `garbo nobarf`. Deferred vapor uses 4 gems/vein. Garbo's side is plan v5's G(n) with the bone term (#526); turn it on only after the check in "Crimbo 2026 turn split: G(n) and the bone term". |
 | `smm.daily.crimboDietGems` | false | Kill switch: `diet` makes 10-gem store consumables (not chicken vapor) from spare gems at gem cost, never mall. |
 | `smm.daily.crimboResistBoost` | false | Kill switch: once/day/element, buys one resist potion within `crimboResistBoostCap` for persistent unknown piles (<=3 revisits) and defers `resistance_short`; logs element ceiling under 51; retries reachable deferred piles then buys a +9 boost when unlocked piles beat 1.2x price and add more than price over displaced turns (reconciling interrupted buys/uses via `buying`/`bought`/`using`); caps map refresh to 1 per 50 pile visits and excludes `confirmed_dead` positions while unchanged. |
 | `smm.daily.crimboStorePricing` | false | Kill switch: until the event ends (`crimboEventEnd` or `smm.crimbo.storeClosed`), holds tomorrow's 10 vapor rubies (with `crimboVapor`) and approved sink reserves; lists gems at `max(min(trailing, mall - 1), 90% mall)` when shop stock exceeds 1 day of own sales or trailing > mall, only when ask >= P(e) (3.2); logs reserves daily (3.5). |
@@ -274,7 +274,8 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboPickaxeClosingNotice` | false | Set true once the game posts Crimbo's closing notice: the ladder then buys only on a day that starts with no unsold pickaxe. |
 | `smm.daily.crimboEventEnd` | 20270109 | First day (yyyyMMdd) event counts as over (estimated from past Crimbos); releases vapor rubies and approved sink reserves. Also triggered when `crimbo.store` reads a complete, error-free empty shop page (`smm.crimbo.storeClosed`). Malformed dates end nothing and are logged. |
 | `smm.daily.crimboSandwormEv` | 0 | Garbo sandworm EV per free kill for 2.7 baseline (0 keeps `crimboGarboFkBaseline`). |
-| `smm.daily.crimboGarboExtras` | 40000 | Daily garbo no-turn value in split before barf. |
+| `smm.daily.crimboGarboExtras` | 50000 | e(n) in the split's G(n) (plan v5 Definitions, #526): what a garbo call without `nobarf` earns beyond n x VOA, all of it from 10 turns, a tenth a turn below; 50,000 refitted from the P&L (was 40,000). 0 once garbo's Barf call has started today. |
+| `smm.daily.crimboBoneValue` | 3000 | b in the split's G(n) (decision D4, 2026-12-23, #526): Meat a knucklebone from garbo's Barf turns is worth. |
 | `smm.daily.crimboGemHaircutPerDay` | 10 | Percent gem ask haircut/excess day (max 30%, `smm.crimbo.gemShop`). Own daily sales are the shop stock after the last `crimbo.store` run minus the stock before the next day's run, divided by the days between them. Copies sold between two runs on the same day are kept as `accrued` (a fifth field, written only while above 0; an old 4-field entry reads as 0) and added to the next day's count (#404). |
 | `smm.daily.crimboResistBoostCap` | 100000 | Daily Meat cap for resist potion tests. |
 | `smm.daily.halloweenBlocks` | 1000 | On Halloween, the most trick-or-treat blocks (5 adventures each) the `halloween` task does; 1,000 means no cap. 0 turns trick-or-treating off (the Halloween diet value and spend-downs too). A small cap throttles only that task: the diet still plans at the block value and the spend-downs and leftover pass still use blocks, so to stop Halloween use 0. |
@@ -377,7 +378,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyCrimboPiles.ash` | Crimbo 2026: the shared gem pile list, read once a game day and kept in `data/`. |
 | `scripts/smmDailyCrimboPickaxe.ash` | Crimbo 2026: `crimbo.pickaxe`, the pickaxe ladder at Uncle P's Antiques (plan v5 3.1, #473). |
 | `scripts/smmPickaxeLedger.ash` | The ladder's own ledger: its purchases kept out of operating spend and its stock added back to the day's net. |
-| `scripts/smmDailyCrimboPnl.ash` | Crimbo 2026: the close-of-day P&L. It covers the labyrinth's realised gems against the pile model and the floor, its room fights (turns, Meat, items and pickaxes, realised against modelled, #433), garbo's raw Meat and item gains from its session-log segments (the items also on the gems' 0.7 x basis), and what the store made and listed. Since #393's lane B follow-up the floor is O when the turn split is on, and it adds P(e) at the close (the Museum need and the approved sinks' remaining capacity, the day's gems at full P(e)), garbo.final's and diet.finish's turn split against their spend-down, Barf and other garbo turns (garbo's value against n x VOA + the assumed extras), and the Hell gems sold since the income report's opening shop book. |
+| `scripts/smmDailyCrimboPnl.ash` | Crimbo 2026: the close-of-day P&L. It covers the labyrinth's realised gems against the pile model and the floor, its room fights (turns, Meat, items and pickaxes, realised against modelled, #433), garbo's raw Meat and item gains from its session-log segments (the items also on the gems' 0.7 x basis), and what the store made and listed. Since #393's lane B follow-up the floor is O when the turn split is on, and it adds P(e) at the close (the Museum need and the approved sinks' remaining capacity, the day's gems at full P(e)), garbo.final's and diet.finish's turn split against their spend-down, Barf and other garbo turns (garbo's value against n x VOA + e(n), with the bone term the split assumed shown beside it, #526), and the Hell gems sold since the income report's opening shop book. |
 | `data/smm-crimbo26-rooms.txt` | Labyrinth place word -> room item, with the 16 Dec fights and drops. |
 | `tools/crimbo26_extract.py` | Labyrinth turns and rates from session logs. |
 | `scripts/smmCompletion.ash` | The completionism phase: the checklist and the Leprecondo, Heartstone and locket sweeps. |
@@ -1752,3 +1753,119 @@ close's shared-cap test ignores it, and it sets no financial hold
 **P&L.** The close prints the ladder's buys, coupons, the sales seen at the day's
 ladder runs with their realised margin, and the position against the float.
 
+## Crimbo 2026 turn split: G(n) and the bone term (issue #526, plan v5 2.4)
+
+`crimboTurnSplit` still ships **off**. P6 corrects garbo's side of the split and
+adds the fields Sacha needs to check it before he turns it on.
+
+**G(n).** Garbo's value for n turns after a `nobarf` morning (plan v5
+Definitions), in `smmDCSGarboValueFrom` (`smmDailyCrimboSplit.ash`):
+
+    G(n) = n x VOA + e(n) + b x min(r x n, 100 - bones dropped today - bones planned for room fights) - ticket,  G(0) = 0
+
+- VOA is the turn value (4,500). e(n) rises linearly from 0 to
+  `crimboGarboExtras` (50,000) at n >= 10, and is 0 once garbo's Barf call has
+  started today (`smmDCSExtrasFrom`, as before).
+- b = `crimboBoneValue` (3,000, decision D4).
+- r = bones a Barf turn on the last `garbo.final` of 30 turns or more. After
+  every `garbo.final` without `nobarf` that spent at least 30 turns,
+  `smmDTGarboRunFor` stores `day|turns|bones|familiar` in
+  `smm.crimbo.garboBones`: the rise in `_knuckleboneDrops` over the call, the
+  turns it played, and the familiar out when garbo returned. It logs
+  `garbo bones: N in T turns (r=...), familiar ...`, adding "r is a lower bound"
+  when the day's 100 were reached. Until one is stored, r is 0 and there is no
+  bone term. Plan figures: 0.60 on Dec 22 (Skeleton of Crimbo Past), 0.09 on
+  Dec 19 (Sword of S Words).
+- The day's room is 100 less `_knuckleboneDrops` when the split is solved.
+  Bones planned for room fights are 0: 2.5's rooms are not built.
+- The ticket is 0 with Dinsey access, else the day's mall price of a one-day
+  ticket, as before.
+
+The split reads these terms through `smmDCLOutsideNow`, which sets them each
+time (`smmDCSGarboNow`; with `garboArgs` holding `nobarf`, no bone term). The
+pure four-argument `smmDCSGarboValueFrom` keeps the pre-P6 value (flat extras, no
+bones) while nothing has set them, so lane B's existing tests and golden lines
+still read as they did.
+
+**The split line.** Each `turn split (<phase>): ...` NOTE keeps T, k, O, plan, X,
+X5, VOA, ticket, extras, obj, n and top, and now ends with:
+
+    supply=150 tail=297 b=3000 r=0.60 (garbo.final 20261222: 24 bones in 40 turns) garbo=10 bones=18000 room=70 familiar=Skeleton of Crimbo Past
+
+- supply: gem piles the map still offers today (shared list less used, spent and
+  excluded positions).
+- tail: T beyond them.
+- garbo: T - k.
+- bones: the bone term for those turns.
+- room: what is left under the day's 100.
+
+The close's P&L line for `garbo.final` and `diet.finish` compares garbo's net
+with n x VOA + e(n) and shows the bone term the split assumed. Knucklebones are
+not sold, so the bone term is left out of that comparison.
+
+**Split against the interim.** `smmDailyCrimboSplitTest` and the replay's
+`gn`, `p6r*` and `interim` lines pin plan 2.4's claim at b = 3,000 without
+Dinsey access (149,000 ticket). With 2.2 (veins at or above VOA, none kept for
+garbo) and 1.12(f) (no garbo call under 40 turns) live, the split chooses the
+same turns as the interim whenever the tail fills the day and its last value is
+above garbo's best average. That average is about 5,700 a turn with the Skeleton
+(r 0.60, the 100 bones reached at 167 turns), under 4,800 at r 0.09 and under 4,500 with no bones. Examples:
+150 piles and 6,100 veins, 7,400 diamond veins, 80 piles and 5,800 ruby veins,
+and the 20 Dec day (447 turns, O 5,828), each for r 0.60, 0.09 and 0. The split
+and the interim part in two cases:
+
+- The best vein is under that average. At 5,000 the split gives garbo about 167
+  turns with the Skeleton, while the interim keeps mining.
+- Veins run out before T. garbo then runs anyway, and its 6,300-a-turn Skeleton
+  turns take the last 6,100 veins' place.
+
+With Dinsey access the extras' first ten turns (about 9,500 a turn) also go to
+garbo. G(n) is above 0 from 16 turns at a 149,000 ticket with the Skeleton, and
+from 23 with no bones (1.12(f)'s from-P5 rule).
+
+**Plan 2.4's swap.** Read `veins by value: n/m >= floor (best ... at V)` from the
+vein pass's journal line on the mornings of Dec 26 and 27. If V is under 5,400,
+P6 moves ahead of P5. The swap is decided by noon on Dec 27. This build is merged
+ahead of either date, so the swap only changes the night the switch may go on
+(installed by Dec 28 18:00). The switch still waits for D4 (decided: 3,000) and
+the checked P&L day below.
+
+**Before turning it on (Sacha; plan 2.4 and Acceptance 4).** Check one P&L day
+against an independent recomputation:
+
+1. Pick a game day whose run ended `close.report END` with a P&L block, and on
+   which `garbo.final` spent 30 turns or more in Barf. Keep that day's journal,
+   `data/smm-crimbo26-turns.txt`, the map file and the session log.
+2. Labyrinth: run
+   `node tools/crimbo-replay.cjs join --turns data/smm-crimbo26-turns.txt --fields need,yieldHalf,outcome --map <map file> --day <yyyyMMdd>`.
+   Its realised gems by element and turns spent must match the P&L's labyrinth
+   lines within 2%. Value the gems at the P&L's own prices.
+3. garbo: in the session log, between each `smmDaily garbo BEGIN` and
+   `smmDaily garbo END` marker pair, add the Meat gained and the items gained
+   (at the P&L's sale values), less what garbo bought (the `garbo bought N Meat`
+   journal NOTE). Compare the result with each garbo line of the P&L, within 2%.
+   For `garbo.final`, the net must also be within 25% of n x VOA + e(n) on the
+   P&L's split line.
+4. Store: the journal's `crimbo.store` made and listed lines against the P&L
+   store line.
+5. r: the `garbo bones:` NOTE, `smm.crimbo.garboBones`, and the knucklebones
+   counted in that `garbo.final` segment of the session log must agree.
+6. Day total within 2% (Acceptance 4). If it is not, keep the switch off and
+   file an issue with the three files.
+
+Then set `smm.daily.crimboTurnSplit = true` by 18:00 on the calendar day before
+the game day (an install like any other, recorded in #152). On that first night,
+check that the `turn split (labyrinth)` line shows supply, tail, r, the familiar
+and the bone term. Setting it back to `false` restores the interim (2.2 with
+1.12(f)). To change b, set `smm.daily.crimboBoneValue`.
+
+**2.5 rooms: not built.** On Dec 28, read the best vein from the same journal
+line. Rooms are built only if either:
+
+- the best vein is under 6,000 a turn (a diamond under about 1,430); or
+- Q7's ten by-hand fights with the Skeleton out dropped a bone, and D4's b puts a
+  room more than 1,000 a turn above the best vein.
+
+If neither holds, rooms are dropped for the event. If one holds, a follow-up
+issue is opened that day for 2.5: a report-only night on Dec 30, and acting from
+Dec 31.

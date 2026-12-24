@@ -402,6 +402,21 @@ void main() {
 	fgT.spent = 123000;
 	string spTLine = smmDCPnlSplitLine("garbo.final", spT, true, fgT, itemValues, fgSale);
 	check(spTLine.contains_text("ticket 120000; 1 re-solve)") && spTLine.contains_text("; garbo's net -20900 against 20 x VOA + extras - ticket = 10000, so extras realised 9100;"), spTLine);
+	// #526: a split line with 2.4's fields shows the bone term it assumed; under 10 garbo turns e(n) is a share of the extras
+	SmmDLine [int] bj;
+	bj[1] = jl("garbo.final", "BEGIN", 1000, "");
+	bj[2] = jl("garbo.final", "NOTE", 1000, "turn split (final): T=30 k=24 O=6100 plan=cautious X=4500 X5=4500 VOA=4500 ticket=149000 extras=50000 obj=200000 n=50 top=60000"
+		+ " supply=0 tail=30 b=3000 r=0.60 (garbo.final 20261222: 24 bones in 40 turns) garbo=6 bones=10800 room=70 familiar=Skeleton of Crimbo Past");
+	bj[3] = jl("garbo.final", "END", 1006, "");
+	SmmDCPnlSplit bsp = smmDCPnlSplitFrom(bj, epoch, "garbo.final");
+	SmmDCPnlGarbo bg;
+	bg.turns = 6;
+	bg.barfTurns = 6;
+	bg.rawMeat = 30000;
+	string bLine = smmDCPnlSplitLine("garbo.final", bsp, true, bg, itemValues, noValues);
+	check(bsp.bones == 10800 && bsp.rate == "0.60" && sp.bones == -1
+		&& bLine.contains_text("ticket 149000, bone term 10800 at r 0.60)")
+		&& bLine.contains_text("garbo's net 30000 against 6 x VOA + e(6) 30000 - ticket = -92000, so extras realised 152000"), bLine);
 	SmmDCPnlSplit none = smmDCPnlSplitFrom(sj, epoch, "diet.finish");
 	check(!none.solved && none.taskTurns == 0 && none.labTurns == 0 && none.outcome == "", "a task with no split NOTEs has none");
 	SmmDLine [int] allLab;
