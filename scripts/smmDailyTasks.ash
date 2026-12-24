@@ -163,6 +163,8 @@ void smmDTBreakfast() {
  if (ok && smmDGet("breakfastCompleted") == "true") smmDSet("_smm.daily.breakfastDeferred", "false");
  else {
   smmDTaskProblem = problemBefore; // not smmDCommand's "command failed": a shortfall
+  // stays unconfirmed even when the command failed after setting breakfastCompleted
+  smmDSet("_smm.daily.breakfastDeferred", "true");
   print("smmDaily: " + kSmmDTBreakfastShort, "orange");
  }
 }

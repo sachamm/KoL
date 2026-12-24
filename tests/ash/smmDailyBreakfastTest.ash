@@ -29,6 +29,14 @@ void main() {
  check(casts == 1 && smmDTaskProblem == "" && smmDGet("_smm.daily.breakfastDeferred") == "true", "incomplete summons cannot clear deferral after a true command result, and are a shortfall (#419)");
  result = true; completed = true; smmDTaskProblem = ""; smmDTBreakfast();
  check(casts == 2 && smmDTaskProblem == "" && smmDGet("_smm.daily.breakfastDeferred") == "false", "explicit retry can confirm and settle breakfast");
+ // a failed command that still set breakfastCompleted, with no deferral before it (pre-review P2)
+ fresh(); result = false; completed = true; smmDSet("breakfastCompleted", "false"); smmDTBreakfast();
+ check(casts == 1 && smmDTaskProblem == "" && smmDGet("_smm.daily.breakfastDeferred") == "true" && !smmDTBreakfastConfirmed(),
+  "a false command result stays unconfirmed even when breakfastCompleted was set");
+ smmDSet(kSmmDTBootstrapRanKey, smmDEpoch());
+ check(!smmDTBootstrapDone(), "so mp.bootstrap stays open after it ran");
+ result = true; smmDTBreakfast();
+ check(casts == 2 && smmDTBreakfastConfirmed() && smmDTBootstrapDone(), "and a later confirmed breakfast settles it");
  fresh(); smmDTaskProblem = "an earlier problem"; result = false; smmDSet("breakfastCompleted", "false"); smmDTBreakfast();
  check(smmDTaskProblem == "an earlier problem", "an unconfirmed breakfast neither adds a problem nor hides an earlier one");
 
