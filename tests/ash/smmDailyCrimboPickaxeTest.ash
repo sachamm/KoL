@@ -96,6 +96,7 @@ int fxOverchargeAt;
 int fxBuys;
 boolean fxBrokenPage;
 boolean fxInertCoupon; // a coupon that is used but takes nothing off
+boolean fxForceDisabled; // the Buy button disabled whatever the Meat on hand
 string fxSessionLog;
 string fxShopLog;
 string [int] fxCalls;
@@ -107,7 +108,13 @@ string fxIo(string op, string arg) {
 	fxCalls[count(fxCalls)] = op + (arg != "" ? " " + arg : "");
 	switch (op) {
 		case "today": return fxToday.to_string();
-		case "shop": return fxBrokenPage ? "<html>The shop is closed.</html>" : unclepPage(fxPriceNow(), fxVillaNow());
+		case "shop": {
+			if (fxBrokenPage) return "<html>The shop is closed.</html>";
+			string html = unclepPage(fxPriceNow(), fxVillaNow());
+			// the game greys the Buy button of a row the Meat on hand cannot pay for
+			if (fxForceDisabled || fxMeat < fxPriceNow()) html = html.replace_string("type=button rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761", "type=button disabled rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761");
+			return html;
+		}
 		case "buy": {
 			fxBuys += 1;
 			int price = fxPriceNow() + (fxBuys == fxOverchargeAt ? fxOvercharge : 0);
@@ -187,6 +194,7 @@ void fxNewDay(string mode) {
 	fxBuys = 0;
 	fxBrokenPage = false;
 	fxInertCoupon = false;
+	fxForceDisabled = false;
 	fxSessionLog = "";
 	fxShopLog = "";
 }
@@ -221,7 +229,7 @@ void main() {
 	string otherRow = unclepPageWith(unclepRow(12415, 202606721, "hellpick.gif", "Crimbonium pickaxe", "900,000", 17610), "90,000,000");
 	check(!smmDCPParsePage(otherRow).ok && smmDCPParsePage(otherRow).problem.contains_text("1761"), "a pickaxe row that is not row 1761 is not recognised: " + smmDCPParsePage(otherRow).problem);
 	string disabled = unclepPage(900000, 90000000).replace_string("type=button rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761", "type=button disabled rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761");
-	check(!smmDCPParsePage(disabled).ok, "a disabled Buy button is not recognised");
+	check(smmDCPParsePage(disabled).ok && smmDCPParsePage(disabled).buyDisabled && !smmDCPParsePage(unclepPage(900000, 90000000)).buyDisabled, "a disabled Buy button is recorded, not a parse problem (the game greys a row the Meat on hand cannot pay for)");
 	string noVilla = unclepPage(900000, 90000000).replace_string("'Villa' document", "'Vila' document");
 	check(!smmDCPParsePage(noVilla).ok && smmDCPParsePage(noVilla).problem.contains_text("Villa"), "no 'Villa' document row is not recognised");
 	check(!smmDCPParsePage(unclepPage(900000, 0)).ok && !smmDCPParsePage(unclepPage(900000, 110000000)).ok, "a 'Villa' price of 0 or over 100,000,000 is not recognised");
@@ -504,6 +512,14 @@ void main() {
 		fxShopPrice = 1900000;
 		r = smmDCPLadder("act");
 		check(!fxCalled("reprice"), "a lot at the searched mall price is left alone");
+		// but an ask above the mall price (steady, yesterday's average higher) still reprices it (pre-review, #473)
+		fxNewDay("act");
+		fxPricegun = pricegunJson("2026-12-24=1950000.0,2026-12-25=1950000.0,2026-12-26=1950000.0,2026-12-27=1950000.0");
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
+		fxInShop = 1;
+		fxShopPrice = 1900000;
+		r = smmDCPLadder("act");
+		check(r.ask == 1950000 && fxCalled("reprice 1950000"), "a lot at the mall price goes up to an ask above it: " + r.ask);
 		// and a lot already at the ask is left as it is
 		fxNewDay("act");
 		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
@@ -559,6 +575,23 @@ void main() {
 		fxMeat = 3000000;
 		r = smmDCPLadder("act");
 		check(r.bought == 2 && fxMeat >= fxReserve && r.ended.contains_text("Meat reserve"), "the ladder keeps the Meat reserve: " + r.bought + " " + r.ended);
+
+		// a Buy button greyed because the Meat on hand cannot pay is no stop (pre-review, #473)
+		fxNewDay("act");
+		fxMeat = 3000000;
+		fxReserve = 0;
+		r = smmDCPLadder("act");
+		check(r.bought == 3 && fxMeat == 30000 && r.ended.contains_text("Meat reserve") && smmDGet(kSmmDCPStopKey) == "" && !fxNoted("ALERT"),
+			"the page after the last affordable purchase greys the next rung: the run ends there with no stop or alert: " + r.bought + " " + r.ended + " " + smmDGet(kSmmDCPStopKey));
+		fxNewDay("act");
+		fxMeat = 500000;
+		fxReserve = 0;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && r.rung == 0 && smmDGet(kSmmDCPStopKey) == "" && !fxNoted("ALERT"), "a first read greyed for want of Meat buys nothing and does not stop the day: " + r.ended);
+		fxNewDay("act");
+		fxForceDisabled = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("buy") && smmDGet(kSmmDCPStopKey).contains_text("disabled") && fxNoted("ALERT"), "a Buy button disabled with the Meat to pay stops the day with an alert: " + smmDGet(kSmmDCPStopKey));
 
 		// a falling market: the ask is mall - 1 and the buy test uses the realised sale
 		fxNewDay("act");

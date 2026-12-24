@@ -65,6 +65,7 @@ record SmmDCPPage {
 	int villa;      // the 'Villa' document price shown
 	int full;       // the pickaxe price before discounts
 	int rung;       // pickaxes already bought today by the page's own count
+	boolean buyDisabled; // the Buy button is disabled (the game greys a row the Meat on hand cannot pay for)
 };
 
 int smmDCPCount(string text, string part) {
@@ -125,7 +126,9 @@ SmmDCPPage smmDCPParsePage(string html) {
 		page.problem = "the pickaxe row is not row 1761 of shop unclep with a Buy button";
 		return page;
 	}
-	if (row.to_lower_case().contains_text("disabled")) { page.problem = "the pickaxe row's Buy button is disabled"; return page; }
+	// a disabled Buy button is recorded, not a problem: the run buys nothing past it, and stops
+	// for the day only when the Meat on hand would pay the price shown (pre-review, #473)
+	page.buyDisabled = row.to_lower_case().contains_text("disabled");
 	page.price = smmDCPRowPrice(row, "Crimbonium pickaxe");
 	if (page.price <= 0) { page.problem = "no pickaxe price in its row"; return page; }
 	string villaRow = smmDCPRowOf(html, "'Villa' document");
@@ -498,7 +501,9 @@ SmmDCPRun smmDCPLadder(string mode) {
 	if (run.ask > 0 && inShop > 0) {
 		int shopPrice = smmDCPIoInt("shopprice");
 		// a lot at the ask, or at the price the search found (our own lot may be that unit), stays
-		if (shopPrice == run.ask || shopPrice == mall) smmDCPNote(inShop + " pickaxes in the shop are already at the ask (" + run.ask + ")");
+		// only when the ask would undercut it by 1: an ask above the mall price still reprices (pre-review, #473)
+		if (shopPrice == run.ask) smmDCPNote(inShop + " pickaxes in the shop are already at the ask (" + run.ask + ")");
+		else if (run.ask == mall - 1 && shopPrice == mall) smmDCPNote(inShop + " pickaxes in the shop are at the mall price searched (" + mall + "), which may be their own: left there");
 		else if (!act) smmDCPNote("would reprice " + inShop + " pickaxes in the shop from " + shopPrice + " to " + run.ask);
 		else {
 			smmDCPIo("unmanage"); // crimbo.store leaves a lot it does not manage alone, so the two never fight over the price
@@ -624,6 +629,11 @@ SmmDCPRun smmDCPLadder(string mode) {
 			int meat = smmDCPIoInt("meat");
 			if (meat - page.price < reserve) {
 				run.ended = "Meat on hand (" + meat + ") less the price (" + page.price + ") would go under the Meat reserve (" + reserve + ")";
+				break;
+			}
+			if (page.buyDisabled) {
+				smmDCPStop("the Buy button is disabled with " + meat + " Meat on hand for a price of " + page.price);
+				run.ended = "the Buy button is disabled";
 				break;
 			}
 			int have = smmDCPIoInt("have");

@@ -1674,7 +1674,9 @@ it) runs while `smm.daily.crimboPickaxeResale` is `report` or `act`:
    price cached before it, Pricegun's day average and the last realised sale. The ask
    is max(mall - 1, yesterday's day average) while the mean daily change of the
    day average over three days is above -5%, otherwise mall - 1. Unsold pickaxes in
-   the shop are repriced to the ask first (a lot already there is left alone), and
+   the shop are repriced to the ask first (a lot already there is left alone, and so
+   is a lot at the mall price searched when the ask is mall - 1: it may be the
+   ladder's own), and
    taken out of `crimbo.store`'s managed set so the two never fight over the price.
 3. Buys nothing on the last game day by `smm.daily.crimboEventEnd`, after a stop
    today, without a mall price and day average, or after the closing notice
@@ -1683,7 +1685,9 @@ it) runs while `smm.daily.crimboPickaxeResale` is `report` or `act`:
 4. Otherwise reads `shop.php?whichshop=unclep` before every purchase. d = 1 - Villa
    / 100,000,000 from the 'Villa' document price; F = price shown / (1 - d) must be
    1,000,000 + 100,000 x j, logged as the rung. Anything it does not recognise stops
-   the ladder for the day with one `SMM_DAILY_ALERT crimbo.pickaxe` line.
+   the ladder for the day with one `SMM_DAILY_ALERT crimbo.pickaxe` line. A Buy
+   button the game greys because the Meat on hand cannot pay ends the run without
+   a stop; one greyed while the Meat would pay stops the day.
    A post-holiday sale coupon is bought (between `smmDaily pickaxe BEGIN/END`
    markers) and used when Black Day is not active, it costs under 50,000 and under
    F / 10, and the price expected with it passes the buy test; if the 'Villa' price
