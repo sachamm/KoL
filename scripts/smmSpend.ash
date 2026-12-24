@@ -1131,6 +1131,59 @@ SmmMallSupply smmSpendCheckMallSupply(item it, int wanted, int maxPrice) {
 	return smmSpendParseMallSupply(it, wanted, maxPrice, out, kSmmSpendMallSearchLimit);
 }
 
+// Plan v5 3.3 (#472): the same summary lines as price tiers, cheapest first.
+SmmMallListing [int] smmSpendParseMallTiers(string output) {
+	SmmMallListing [int] tiers;
+	foreach _, rawLine in split_string(output, "\\r?\\n") {
+		matcher m = create_matcher("^([0-9,]+)\\s+@\\s+([0-9,]+)\\s+[Mm]eat$", replace_all(create_matcher("^\\s+|\\s+$", rawLine), ""));
+		if (!find(m)) continue;
+		SmmMallListing tier;
+		tier.quantity = to_int(to_string(replace_string(group(m, 1), ",", "")));
+		tier.price = to_int(to_string(replace_string(group(m, 2), ",", "")));
+		if (tier.quantity >= 1 && tier.price >= 1) tiers[count(tiers)] = tier;
+	}
+	sort tiers by value.price;
+	return tiers;
+}
+
+// The mall price at a depth: the lowest price tier at which the cumulative
+// quantity reaches `depth`, 0 when the tiers returned never reach it (the
+// search gave no price). `searchmall` counts the character's own shop and does
+// not name stores, so the own lot (ownQty copies at ownPrice) is taken out of
+// the tier at its own price first: never more than that tier holds, no other
+// tier is touched and no tier counts below 0.
+int smmSpendMallDepthPriceFrom(SmmMallListing [int] tiers, int depth, int ownPrice, int ownQty) {
+	if (depth < 1) return 0;
+	int reached = 0;
+	int ownLeft = max(0, ownQty);
+	foreach _, tier in tiers {
+		int others = tier.quantity;
+		if (tier.price == ownPrice) {
+			int own = min(others, ownLeft);
+			others -= own;
+			ownLeft -= own;
+		}
+		reached += others;
+		if (reached >= depth) return tier.price;
+	}
+	return 0;
+}
+
+// One live exact-match `searchmall`, sent as smmSpendCheckMallSupply sends it:
+// a game request that always goes out and replaces KoLmafia's cached price.
+// "" when logged out or the name cannot be quoted.
+string smmSpendSearchMallOutput(item it) {
+	if (it == $item[none] || my_id().to_int() < 1) return "";
+	if (it.name.contains_text("\"") || to_lower_case(it.name).contains_text("with limit")) return "";
+	return cli_execute_output("searchmall \"" + it.name + "\" with limit " + kSmmSpendMallSearchLimit);
+}
+
+// The search and the tier read in one call (one game request), for callers
+// that need only the price at one depth.
+int smmSpendMallDepthPrice(item it, int depth, int ownPrice, int ownQty) {
+	return smmSpendMallDepthPriceFrom(smmSpendParseMallTiers(smmSpendSearchMallOutput(it)), depth, ownPrice, ownQty);
+}
+
 boolean smmSpendWholeGapBlocked(SmmMallSupply supply, int wanted) {
 	return supply.known && supply.complete && supply.available < max(0, wanted);
 }

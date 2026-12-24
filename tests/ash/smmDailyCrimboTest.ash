@@ -303,7 +303,7 @@ void main() {
 	float [int] empty;
 	check(smmDCMedian(odd) == 3 && smmDCMedian(even) == 2.5 && smmDCMedian(empty) == 0, "medians");
 	check(smmDCSalesCap(68, false) == 17 && smmDCSalesCap(48, false) == 12 && smmDCSalesCap(1, false) == 1 && smmDCSalesCap(0, false) == 1, "a quarter of the last day, at least 1");
-	check(smmDCSalesCap(56, true) == 3 && smmDCSalesCap(6, true) == 1, "store-made items at most 3");
+	check(smmDCSalesCap(56, true) == 14 && smmDCSalesCap(6, true) == 1, "store-made items: a quarter too, no longer at most 3 (plan v5 3.2)");
 	check(smmDCMakeToday(2, 3, 0) == 5 && smmDCMakeToday(0, 3, 2) == 1 && smmDCMakeToday(0, 1, 4) == 0, "store items to make: Museum gap plus the cap, less what was made");
 	check(smmDCListToday(10, 4, 1, 0) == 3 && smmDCListToday(2, 4, 0, 0) == 2 && smmDCListToday(5, 4, 9, 0) == 0, "listing: spare copies up to the day's cap");
 	check(smmDCListToday(10, 4, 0, 3) == 1 && smmDCListToday(10, 4, 0, 6) == 0, "unsold shop stock counts against the cap");

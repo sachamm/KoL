@@ -85,6 +85,13 @@ nGS(shM,7,100,0,10);boolean g1=oS(shM,7)==0&&shM[7].sales==-1;nGS(shM,7,100,10,1
 nGS(shM,7,101,5,15);boolean g3=oS(shM,7)==7;nGS(shM,7,103,9,9);nGS(shM,8,103,0,0);nGS(shM,8,104,0,0);nGS(shM,9,95,0,12);nGS(shM,9,0,4,10);
 SmmDCSGemShop [int] shB=smmDCSParseGemShopFrom(smmDCSFormatGemShop(shM)+";junk;1:2:x:4");
 ck(g1&&g2&&g3&&oS(shM,7)==3&&shM[8].sales==-1&&oS(shM,9)==8&&count(shB)==3&&shB[7].sales==3&&shB[7].day==103&&shB[8].sales==-1&&shB[9].sales==8&&nr(hcF(40,oS(shB,99))*100,30)&&nr(smmDCSGemAskFrom(2500,2221,2400,0),2221)&&nr(smmDCSGemAskFrom(0,2221,0,0.10),1998.9)&&smmDCSGemAskFrom(0,0,0,0)==0&&smmDCSGemShadowPriceFrom(1500,41,2221)==2221&&smmDCSGemShadowPriceFrom(1500,0,2221)==1500&&nr(smmDCSGemBatchValueFrom(700,41,2221,1500),41*2221+659*1500.0)&&nr(smmDCSGemBatchValueFrom(4,0,2221,1500),c8)&&nr(smmDCSGemBatchValueFrom(4,10,1000,1500),c8),"sR2");
+// #404: sales between two store runs on one day count toward the next day's measurement.
+SmmDCSGemShop [int] shS=smmDCSParseGemShopFrom("");nGS(shS,7,100,0,20);nGS(shS,7,100,14,20);boolean a1=shS[7].accrued==6&&shS[7].sales==-1&&shS[7].shopAfter==20;
+string shSF=smmDCSFormatGemShop(shS);SmmDCSGemShop [int] shSR=smmDCSParseGemShopFrom(shSF);nGS(shSR,7,101,12,20);boolean a2=shSF=="7:100:20:-1:6"&&oS(shSR,7)==14&&shSR[7].accrued==0&&smmDCSFormatGemShop(shSR)=="7:101:20:14";
+nGS(shSR,7,101,20,20);nGS(shSR,7,101,20,25);nGS(shSR,7,101,21,25);nGS(shSR,7,103,15,15);boolean a3=shSR[7].accrued==0&&oS(shSR,7)==7;
+nGS(shSR,7,103,10,10);nGS(shSR,7,103,0,0);nGS(shSR,7,104,0,0);nGS(shSR,8,50,0,6);nGS(shSR,8,50,1,4);nGS(shSR,8,52,0,0);boolean a4=oS(shSR,7)==15&&shSR[7].accrued==0&&oS(shSR,8)==4;
+SmmDCSGemShop [int] shO=smmDCSParseGemShopFrom("7:100:20:3;8:100:5:-1:2;9:100:5:1:2:3;10:100:5:1:-4");nGS(shO,7,101,15,15);nGS(shO,8,101,5,5);
+ck(shM[7].accrued==0&&shM[8].accrued==0&&shM[9].accrued==0&&a1&&a2&&a3&&a4&&count(shO)==3&&shO[7].sales==5&&shO[7].accrued==0&&shO[8].sales==2&&shO[10].accrued==0&&shO[10].sales==1,"sR3 same-day gem-shop accrual (#404)");
 string [int] vEl={0:"sleaze",1:kP,2:kP,3:"",4:"stench"},vp={0:"a",1:"b",2:"c",3:"manual",4:"e"};float [string] ask={"sleaze":375,kP:2221,"stench":1300},rpl={kP:2500};int [string] nd={kP:6};
 float [int] vv=smmDCSVeinValuesFrom(vEl,ask,nd,rpl);string [int] rvK=rV(vp,vv,c4,true),rvD=rV(vp,vv,c4,false);
 boolean [int] pg={0:true,1:true,2:false},mG={0:false};int [int] rcp={0:3},thC={0:3};
