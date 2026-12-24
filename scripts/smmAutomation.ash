@@ -2229,7 +2229,7 @@ string runTurn(string pageString, string scriptString) {
         assert(inCombat(), "not in combat");
 
 		print("executing script: " + scriptString, "green");
-		rval += run_combat(scriptString); // we want to run combat this way so that any relevant CCS will override the default kill script in smmConsult
+		rval += smmGateRunCombat(scriptString); // we want to run combat this way so that any relevant CCS will override the default kill script in smmConsult
         // rval += customScriptWithDefaultKill(1, last_monster(), pageString, scriptString); DO NOT DO THIS
 
         if (inCombat()) {
@@ -2896,7 +2896,7 @@ void buffForMeatDrop(int turnsToBuffFor, int maxSynthesisCostPerTurn) {
 	smmUseOwnedDailyItem($item[lodestone], "_lodestoneUsed".get_property().to_boolean());
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 4) // save the Monkey Point for olfacting
-		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], turnsToBuffFor);
+		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmGateBuffTurns("monkey.wishes", turnsToBuffFor, have_effect($effect[Frosty]), 30));
 
 	// Aug 7
 	if (!"_aug7Cast".get_property().to_boolean() && have_skill($skill[Aug. 7th: Lighthouse Day!]) && !smmRPUseSkill(1, $skill[Aug. 7th: Lighthouse Day!]))
@@ -2967,6 +2967,13 @@ boolean smmTryBuffCommand(string command) {
 	return done;
 }
 
+// Its counterpart for a skill, inside the planner holds.
+boolean smmTryBuffCast(skill buff) {
+	boolean done = smmCast(1, buff);
+	if (!done) print("optional buff cast failed: " + buff + "; continuing", "orange");
+	return done;
+}
+
 void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSynthesis) {
 	print("buffForItemDrop: " + turnsToBuffFor + ", use sweet Synthesis: " + useSweetSynthesis, "green");
 	if (turnsToBuffFor <= 0) return;
@@ -2986,10 +2993,10 @@ void buffForItemDrop(int turnsToBuffFor, location aLocation, boolean useSweetSyn
 	if (birdCastsAvailable > 0)
 		smmTrySkillBuff($skill[Seek Out a Bird], smmBuffReachableDuration(turnsToBuffFor, have_effect($effect[Blessing of the Bird]), birdCastsAvailable, 10));
 	if (have_skill($skill[incredible self-esteem]))
-		smmTryBuffCommand("cast incredible self-esteem");
+		smmTryBuffCast($skill[incredible self-esteem]);
 
 	if ("_monkeyPawWishesUsed".get_property().to_int() < 5)
-		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),5-get_property("_monkeyPawWishesUsed").to_int(),30));
+		cli_execute_if_needed("monkeypaw effect Frosty", $effect[Frosty], smmBuffReachableDuration(turnsToBuffFor,have_effect($effect[Frosty]),smmGateUses("monkey.wishes",5-get_property("_monkeyPawWishesUsed").to_int()),30));
 
 	smmUseOwnedDailyItem($item[portable steam unit], "_portableSteamUnitUsed".get_property().to_boolean());
 
@@ -3082,6 +3089,9 @@ void sneakNextTurn(int maxCost) {
 	assert(canSneak(), "sneakNextTurn: no more sneaks available");
 
 	PriorityRecord sneakSkill = chooseSneakSkill(maxCost);
+
+	// KoLUtils ranks sneaks by what is left, not by who holds it
+	assert(smmGateCommand(sneakSkill.cliExecuteString), "sneakNextTurn: '" + sneakSkill.cliExecuteString + "' would spend something held for other work (resources status)");
 
 	if (sneakSkill.maximizeString != "")
 		maximize(sneakSkill.maximizeString, false);

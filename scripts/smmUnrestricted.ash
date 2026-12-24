@@ -1318,6 +1318,11 @@ int grindBackupCameraFightHelper(int times, monster cameraMonster, string aPage)
 	return completed;
 }
 
+// Backup camera copies left that no other owner holds in the planner (#556).
+int smmBackupCopiesFree() {
+	return smmGateUses("camera.copies", backupCameraUsesAvailable());
+}
+
 // backs up to the last monster, adventuring at aLocation
 // will kill the target "times" times, which may not exactly correspond to number of backups used
 // as other copiers might be used
@@ -1327,13 +1332,17 @@ int grindBackupCameraFightHelper(int times, monster cameraMonster, string aPage)
 int grindBackupCamera(location aLocation, int times, monster stopMonster, boolean followDelay) {
 	if (times<1) return 0;
 	assert(equipped_amount($item[backup camera]) >= 1, "grindBackupCamera: no backup camera equipped");
+	if (backupCameraUsesAvailable() > 0 && smmBackupCopiesFree() < 1) {
+		print("grindBackupCamera: the camera copies left are held for other work (resources status)", "orange");
+		return 0;
+	}
     assert(backupCameraUsesAvailable() > 0, "grindBackupCamerasWithDressup: no backup cameras available");
 
 	boolean hadGoals = haveGoals();
 	location advLocation = aLocation;
 	monster cameraMonster = last_monster();
 	assert(cameraMonster!=$monster[none] && cameraMonster.copyable && !cameraMonster.boss,"Backup camera needs a valid copyable target");
-	int copiesToMake = min(times, backupCameraUsesAvailable() + pocketProfessorLecturesAvailable());
+	int copiesToMake = min(times, smmBackupCopiesFree() + pocketProfessorLecturesAvailable());
 	int kStartingCopies = copiesToMake;
 	int stalled;
 	print("grindBackupCamera: " + cameraMonster + " at "
@@ -1343,7 +1352,7 @@ int grindBackupCamera(location aLocation, int times, monster stopMonster, boolea
 	try {
 		saveAndSetProperty(kCheckForLastSausageGoblinKey, "false");
 
-		while ((!hadGoals || haveGoals()) && copiesToMake > 0 && last_monster() == cameraMonster && backupCameraUsesAvailable() > 0) {
+		while ((!hadGoals || haveGoals()) && copiesToMake > 0 && last_monster() == cameraMonster && smmBackupCopiesFree() > 0) {
 			int beforeCopies=copiesToMake; int beforeTurns=total_turns_played();
 			string aPage;
 
@@ -1411,7 +1420,7 @@ int grindBackupCamera(location aLocation,int times,monster stopMonster) {
 // dresses appropriately and then calls grindBackupCamera
 void grindBackupCameraWithDressup(location aLocation, int times, monster stopMonster,boolean followDelay) {
 	if (times<1) return;
-	int copiesToMakeAvailable = min(times, backupCameraUsesAvailable() + pocketProfessorLecturesAvailable());
+	int copiesToMakeAvailable = min(times, smmBackupCopiesFree() + pocketProfessorLecturesAvailable());
 	monster cameraMonster = last_monster();
 
 	boolean hadGoals = haveGoals();
@@ -1423,7 +1432,7 @@ void grindBackupCameraWithDressup(location aLocation, int times, monster stopMon
 		if (completed<1) break;
 		times=max(0,times-completed);
 		if (followDelay && redirectionDelayLocation()!=aLocation) break;
-		copiesToMakeAvailable = min(times, backupCameraUsesAvailable() + pocketProfessorLecturesAvailable());
+		copiesToMakeAvailable = min(times, smmBackupCopiesFree() + pocketProfessorLecturesAvailable());
 	}
 }
 
@@ -1432,7 +1441,7 @@ void grindBackupCameraWithDressup(location aLocation,int times,monster stopMonst
 }
 
 void grindNextBackupCameraWithDressup() {
-	int copiesToMake = backupCameraUsesAvailable() + pocketProfessorLecturesAvailable(); // the max possible copies we can make
+	int copiesToMake = smmBackupCopiesFree() + pocketProfessorLecturesAvailable(); // the max possible copies we can make
 	monster stopMonster;
 
     setDefaultKoLState();
@@ -1459,7 +1468,7 @@ void grindNextBackupCameraWithDressup() {
 
 // expends all backup camera uses
 void grindBackupCamerasWithDressup() {
-    while (backupCameraUsesAvailable() > 0) {
+    while (smmBackupCopiesFree() > 0) {
 		string before=get_property("_backUpUses"); string lectures=get_property("_pocketProfessorLectures"); int turns=total_turns_played(); int wins=smmBackupFightWins;
         grindNextBackupCameraWithDressup();
 		if (get_property("_backUpUses")==before && get_property("_pocketProfessorLectures")==lectures && total_turns_played()==turns && smmBackupFightWins==wins) {
@@ -2135,7 +2144,7 @@ void grindGuzzlr(string tweakOutfit) {
 
 	// if last monster is a sausage goblin, grind the backup camera at this location
 	if (last_monster() == $monster[sausage goblin]) {
-		while (haveGoals() && backupCameraUsesAvailable() > 0) {
+		while (haveGoals() && smmBackupCopiesFree() > 0) {
 			grindBackupCamera(locationToGoTo, 25, $monster[none]);
 			selector = "0.1 item";
 			familiarSelector = "default";
@@ -3024,7 +3033,7 @@ void buyMallSpecials() {
 
 
 void timespinner_prank(string playerName) {
-	if (to_int(get_property("_timeSpinnerMinutesUsed")) >= 10) return;
+	if (to_int(get_property("_timeSpinnerMinutesUsed")) >= 10 || !smmGateMay("time.minutes", "a Time-Spinner prank")) return;
 	cli_execute("timespinner prank " + playerName + " msg=Tequila!");
 }
 
@@ -3127,6 +3136,7 @@ void burnTimeSpinnerWayBackInTime() {
 	int fights = timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed")));
 	for i from 1 to fights {
 			if (timeSpinnerWayBackFightsLeft(to_int(get_property("_timeSpinnerMinutesUsed"))) <= 0) break;
+			if (!smmGateMay("time.minutes", 1, "a Way Back in Time fight")) break; // 1 minute; a recent-fight replay is the one that costs 3
 			smmDRequestDebuffCleanup();
 			if (!timeSpinnerFightReady($monster[Krakrox the Barbarian])) break;
 			visit_url("/inv_use.php?which=3&pwd&whichitem=9104&ajax=1", true, false);
@@ -3301,6 +3311,11 @@ void burnGenieWishes(item goalItem, string wish) {
 
 	print("burnGenieWishes, wishes to make: " + genieWishesPossible + ", wish: '" + wish + "', stopping on goal item: " + goalItem, "green");
 	if (genieWishesPossible == 0) return;
+	genieWishesPossible = smmGateUses("genie.wishes", genieWishesPossible);
+	if (genieWishesPossible == 0) {
+		print("burnGenieWishes: the wishes left are held for other work (resources status)", "orange");
+		return;
+	}
 
 	int startingGoalAmount = 0;
 	if (willCombat) {
@@ -3652,7 +3667,7 @@ void setupItems() {
 	burnFreeCombs(1); // save 1 for +fam
 
 	// time-spinner
-	if (!to_boolean(get_property("_timeSpinnerReplicatorUsed"))) {
+	if (!to_boolean(get_property("_timeSpinnerReplicatorUsed")) && smmGateMay("time.minutes", 2, "the FarFuture replicator")) {
 		equip($slot[weapon], $item[none]); // ensure we aren't wearing anything that would mess with FarFuture
 		// Session item totals are net changes: a tea eaten or put in the Display
 		// Case earlier makes them zero or negative after a good replication (#442).
@@ -4286,12 +4301,26 @@ int idealAdvToOverdrink() {
 // AUTOMATION -- GRINDING -- CLASS
 // -------------------------------------
 
+// Casts a seal fight is given MP for when another owner holds some
+int kSealFightCasts = 5;
+
 void grindSeal(item sealFigurine) {
 	print("grindSeal: " + sealFigurine, "green");
 	smmDRequestDebuffCleanup();
 	smmDPrepareMonster($monster[none]);
+	// a figurine no shop sells is stock like any other: not from the Museum reserve
+	if (npc_price(sealFigurine) <= 0 && !smmConsumptionReady(1, sealFigurine, true)) {
+		print("grindSeal: no " + sealFigurine + " outside the reserve; not starting the fight", "orange");
+		return;
+	}
+	string macro = "skill Lunging Thrust-Smack;"; // repeated until the fight ends
+	string held = smmGateFightProblem(macro, kSealFightCasts * mp_cost($skill[Lunging Thrust-Smack]));
+	if (held != "") {
+		print("grindSeal: " + held + "; not starting the fight", "orange");
+		return;
+	}
 	visit_url("/inv_use.php?checked=1&pwd&whichitem=" + to_int(sealFigurine), true, false);
-	run_combat("skill Lunging Thrust-Smack;");
+	smmGateRunCombat(macro);
 }
 
 // #iseals #grind infernal seals #grindInfernalSeals
@@ -4455,7 +4484,7 @@ void burnPrismaticBeret() {
 
 void burnNuns() {
 	print("burnNuns", "green");
-	int do_it = 3 - to_int(get_property("nunsVisits"));
+	int do_it = smmGateUses("mp.nuns", 3 - to_int(get_property("nunsVisits")));
 	if (get_property("sidequestNunsCompleted") != "fratboy") return; // no MP from the nuns
 	maximize("mp", false);
 	while (do_it > 0) {
@@ -4470,7 +4499,7 @@ void burnNuns() {
 
 void burnFreeRests() {
 	print("burnFreeRests", "green");
-	int do_it = total_free_rests() - to_int(get_property("timesRested"));
+	int do_it = smmGateUses("rest.free", total_free_rests() - to_int(get_property("timesRested")));
 	burnMP();
 	while (do_it > 0) {
 		do_it--;
@@ -4486,10 +4515,10 @@ void burnFreeMP() {
 	maximize("mp", false);
 
 	boolean eternalCarBatteryUsed = to_boolean(get_property("_eternalCarBatteryUsed"));
-	int nunsVisitsAvailable = 3 - to_int(get_property("nunsVisits"));
+	int nunsVisitsAvailable = smmGateUses("mp.nuns", 3 - to_int(get_property("nunsVisits")));
 	// The nuns give MP only to the side that finished their sidequest as frat boys.
 	if (get_property("sidequestNunsCompleted") != "fratboy") nunsVisitsAvailable = 0;
-	int campRestsAvailable = total_free_rests() - to_int(get_property("timesRested"));
+	int campRestsAvailable = smmGateUses("rest.free", total_free_rests() - to_int(get_property("timesRested")));
 
 	int tries = 3;
 	while ((nunsVisitsAvailable > 0 || campRestsAvailable > 0 || !eternalCarBatteryUsed) && tries > 0) {
@@ -4843,8 +4872,14 @@ void burnInstaKills() {
 		preAdventureChecks();
 		logEquipment(true);
 		smmDPrepareMonster($monster[giant sandworm]);
+		string macro = "pickpocket; pickpocket; skill " + instaKillSkill.theSkill;
+		string held = smmGateFightProblem(macro, 0);
+		if (held != "") {
+			print("burnInstaKills: " + held + "; stopping with " + killsBefore + " free kills unspent.", "orange");
+			break;
+		}
 		visit_url("/inv_use.php?pwd&which=3&whichitem=2328", true, false);
-		run_combat("pickpocket; pickpocket; skill " + instaKillSkill.theSkill);
+		smmGateRunCombat(macro);
 		postAdventure();
 		instaKillSkill = chooseInstaKillSkill();
 		int killsAfter = instaKillsAvailable();
@@ -4888,13 +4923,17 @@ void burnFreeCombats() {
 
 	// seal clubber fights
 	if (my_class() == $class[seal clubber]) {
-		while (infernalSealFights() > 0) {
+		int sealsLeft = infernalSealFights();
+		while (sealsLeft > 0) {
 			if (available_amount($item[figurine of a sleek seal]) >= infernalSealFights())
 				grindSeals($item[figurine of a sleek seal]);
 			else {
 				fullAcquire($item[figurine of an ancient seal], infernalSealFights());
 				grindSeals($item[figurine of an ancient seal]);
 			}
+			int sealsAfter = infernalSealFights();
+			if (!smmLoopMadeProgress(sealsLeft, sealsAfter, false)) break; // grindSeals said why
+			sealsLeft = sealsAfter;
 		}
 	}
 }
@@ -4933,7 +4972,7 @@ void burnFreeUseItems() {
 	boolean unused;
 
 	int genieBefore = get_property("_genieWishesUsed").to_int();
-	while (genieBefore < 3) {
+	while (genieBefore < 3 && smmGateMay("genie.wishes", "a pony")) {
 		burnGenieWishes($item[none], "pony");
 		int genieAfter = get_property("_genieWishesUsed").to_int();
 		if (!smmLoopMadeProgress(genieBefore, genieAfter, true)) {
@@ -4944,7 +4983,7 @@ void burnFreeUseItems() {
 	}
 
 	int pawBefore = "_monkeyPawWishesUsed".get_property().to_int();
-	while (pawBefore < 5) {
+	while (pawBefore < 5 && smmGateMay("monkey.wishes", "Frosty")) {
 		cli_execute("monkeypaw effect Frosty");
 // 		if (gnomads_available())
 // 			cli_execute("monkeypaw item clockwork key");
@@ -7944,7 +7983,8 @@ void prepForSlimeTube(int turnsToSpend, boolean wantEngulfed, boolean burnSpleen
  		setCurrentMood("ml, +combat");
 
 	if (burnSpleen && my_spleen_use() < spleen_limit())
-		cli_execute_if_needed("synthesize Synthesis: Strong", $effect[Synthesis: Strong], turnsToSpend);
+		cli_execute_if_needed("synthesize Synthesis: Strong", $effect[Synthesis: Strong],
+			smmGateBuffTurns("organ.spleen", turnsToSpend, have_effect($effect[Synthesis: Strong]), 30));
 
 	if (isAsdonWorkshed())
 		safeFueledAsdonMartin($effect[Driving Recklessly], turnsToSpend);
@@ -8524,7 +8564,8 @@ void good_night() {
 	burnFreeCrafting();
 	burnFreeTurnGen();
 
-	unused = cli_execute("latte refill cajun carrot guarna"); // meat, item, adv
+	if (smmGateMay("latte.refills", "the day's last latte"))
+		unused = cli_execute("latte refill cajun carrot guarna"); // meat, item, adv
 	unused = smmGoodNightDressRollover();
 
 	print("burn sausages!!!!!!!!!!!!!!!", "red");
@@ -8550,11 +8591,11 @@ void good_night() {
 void setupCrafting() {
 	if (!get_property("hasRange").to_boolean()) {
 		fullAcquire($item[Dramatic&trade; range], 1, 950);
-		use(1, $item[Dramatic&trade; range]);
+		if (!museumSafeUse(1, $item[Dramatic&trade; range])) print("setupCrafting: the range was not installed", "orange");
 	}
 	if (!get_property("hasCocktailKit").to_boolean()) {
 		fullAcquire($item[Queue Du Coq cocktailcrafting kit], 1, 950);
-		use(1, $item[Queue Du Coq cocktailcrafting kit]);
+		if (!museumSafeUse(1, $item[Queue Du Coq cocktailcrafting kit])) print("setupCrafting: the cocktail kit was not installed", "orange");
 	}
 }
 
@@ -8661,9 +8702,9 @@ void outOfRonin() {
 		print("outOfRonin: Old Man scuba tank purchase URL held by fence or daily allowance", "orange");
 
 	checkIfRunningOut($item[saltwaterbed], 50);
-	if (have_item($item[saltwaterbed]))
-		use(1, $item[saltwaterbed]);
-	else
+	if (have_item($item[saltwaterbed])) {
+		if (!museumSafeUse(1, $item[saltwaterbed])) print("outOfRonin: the saltwaterbed was not used", "orange");
+	} else
 		print("no saltwaterbed!", "red");
 
     // FAMILIARS

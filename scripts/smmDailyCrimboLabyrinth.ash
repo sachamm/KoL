@@ -3262,6 +3262,13 @@ string smmDCLFreeKillMacro(string source) {
 	return "if hasskill " + ref + ";skill " + ref + ";endif;";
 }
 
+// True when the planner holds what this free kill spends for another owner (#556).
+boolean smmDCLFreeKillHeld(string source, string macro) {
+	string why = smmGateFightProblem(macro, 0);
+	if (why != "") smmDLog("crimbo.freekills", "NOTE", "skipping " + source + ": " + why);
+	return why != "";
+}
+
 boolean smmDCLIsCrimboMonster(monster m) {
 	if (m == $monster[none]) return false;
 	location lab = smmDCLLocation();
@@ -3358,8 +3365,9 @@ void smmDCFreeKills() {
 				break;
 			}
 			if (have_effect($effect[Beaten Up]) > 0) {
+				boolean cast; // the effect check below decides
 				if (have_skill($skill[Tongue of the Walrus]) && my_mp() >= mp_cost($skill[Tongue of the Walrus]))
-					use_skill(1, $skill[Tongue of the Walrus]);
+					cast = smmCast(1, $skill[Tongue of the Walrus]);
 				if (have_effect($effect[Beaten Up]) > 0) {
 					smmDCLFkStop("Beaten Up could not be cured with owned MP", true);
 					break;
@@ -3422,7 +3430,7 @@ void smmDCFreeKills() {
 				break;
 			}
 			string macro = smmDCLFreeKillMacro(fk);
-			if (!smmDCLFreeKillMacroOk(macro)) {
+			if (!smmDCLFreeKillMacroOk(macro) || smmDCLFreeKillHeld(fk, macro)) {
 				skippedFk[fk] = true;
 				continue;
 			}
@@ -3460,7 +3468,7 @@ void smmDCFreeKills() {
 				break;
 			}
 			// Recheck free-kill readiness AFTER HP recovery (e.g., Cocoon MP spend) (#370).
-			if (!smmDCLFreeKillReadyNow(fk)) {
+			if (!smmDCLFreeKillReadyNow(fk) || smmDCLFreeKillHeld(fk, macro)) {
 				skippedFk[fk] = true;
 				continue;
 			}
@@ -3492,7 +3500,7 @@ void smmDCFreeKills() {
 				smmDCLFkStop("unexpected non-Crimbo monster (" + last_monster() + ") at " + pickPos + "; stopping without spending a paid turn", true);
 				break;
 			}
-			if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(macro);
+			if (!(current_round() == 0 && smmDCLWon(page))) page += smmGateRunCombat(macro);
 			string trail = get_property("lastAdventureTrail");
 			boolean moved = trail != trailBefore && smmDCLPlace(trail) != "";
 			if (moved && trail.to_lower_case() != pickRow.name.to_lower_case()) {
@@ -3635,13 +3643,18 @@ string smmDCLMacro() {
 	return macro;
 }
 
-// MP for the default macro: Sing Along and five Saucegeysers (0 without the skills).
-int smmDCLMpWanted() {
+// MP the default macro casts: Sing Along and five Saucegeysers (0 without the skills).
+int smmDCLMacroMp() {
 	int mp = 0;
 	skill sing = "Sing Along".to_skill();
 	if (sing != $skill[none] && have_skill(sing)) mp += mp_cost(sing);
 	if (have_skill($skill[Saucegeyser])) mp += 5 * mp_cost($skill[Saucegeyser]);
 	return mp;
+}
+// MP to have before a fight: the macro's, on top of what the planner holds for others (#556).
+int smmDCLMpWanted() {
+	int mp = smmDCLMacroMp();
+	return mp > 0 ? mp + burnMPHeldForOthers() : 0;
 }
 
 string smmDCLOutfitDone;
@@ -4014,7 +4027,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 		smmDSet("_smm.crimbo.noElementalEpoch", smmDEpoch());
 		return true;
 	}
-	if (!smmSpendRunOwnedOnly("mood execute")) { // no buying, no rests
+	if (!smmSpendMood()) { // no buying, no rests
 		smmDCLStop("the mood used a free rest", true);
 		return false;
 	}
@@ -4058,6 +4071,11 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 			smmDLog(task, "NOTE", "MP " + my_mp() + " of " + mpWanted + " wanted for the default macro's spells (a custom macro is in use)");
 		}
 	}
+	string held = smmGateFightProblem(macro, smmDSetting("crimboMacro") == "" ? smmDCLMacroMp() : 0);
+	if (held != "") {
+		smmDCLStop(held, false);
+		return false;
+	}
 	int before = my_turncount();
 	int meat = my_meat();
 	float preRoomGemVal = smmDCLRoomGemValueNow(room.element);
@@ -4072,7 +4090,7 @@ boolean smmDCLFight(SmmDCLRoom room, string macro) {
 	}
 	turn.monster = last_monster().to_string();
 	// an auto-attack can win the fight on the first page; then there is no combat to run
-	if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(macro); // keeps round-0 drops
+	if (!(current_round() == 0 && smmDCLWon(page))) page += smmGateRunCombat(macro); // keeps round-0 drops
 	smmDCLCount(before);
 	int [string] acquired = smmDCLAcquired(page);
 	turn.items = smmDCLAcquiredText(acquired);

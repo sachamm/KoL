@@ -202,6 +202,95 @@ done
 } > "$STAGE_DIR/scripts/smmRedirectCastUnderTest.ash" \
 	|| { echo "Could not generate smmRedirectCastUnderTest.ash."; exit 2; }
 
+# The production call sites that spend a planner pool or cast in a raw macro
+# (#556), renamed gt_* so they sit beside the real ones, with every game action
+# answered by tests/ash/smmPlannerGateFake.ash (smmPlannerGateTest). User
+# preferences do not exist logged out, so the KoLUtils functions that read the
+# reservations are renamed the same way and read the fixture's.
+gate_swap() { # gate_swap <name>=<replacement>...: rename calls in stdin
+	local args=() pair
+	for pair in "$@"; do args+=(-e "s/(^|[^A-Za-z0-9_])${pair%%=*}\\(/\\1${pair#*=}(/g"); done
+	sed -E "${args[@]}"
+}
+gate_fn() { sed -n "/^$2(/,/^}/p" "$1"; } # gate_fn <file> "<type> <name>"
+# What follows a fight reads real game state, so the call site ends there.
+gate_end() { sed "/smmGateRunCombat(/a\\
+$1"; }
+GATE_RENAMED=()
+for fn in smmRPReservations smmRPOwner smmRPAllowedUses smmRPMayConsume smmRPAllowedSkillUses smmRPUseSkill smmCast burnMPHeldForOthers \
+	smmGateUses smmGateMay smmGateBuffTurns smmGateCommand smmGateMood smmGateMacro smmGateFightProblem smmGateRunCombat \
+	smmSpendMood smmSpendNPCQuote smmSpendNPCBuy startFight runTurn smmTryBuffCast sneakNextTurn smmBackupCopiesFree grindBackupCamera \
+	timespinner_prank burnTimeSpinnerWayBackInTime burnGenieWishes grindSeal burnNuns burnFreeRests burnFreeMP burnInstaKills \
+	prepForSlimeTube setupCrafting burnFreeUseItems smmDCLFreeKillHeld smmDCLMpWanted smmDCLFight smmDGTPrep; do
+	GATE_RENAMED+=("$fn=gt_$fn")
+done
+{ printf 'import <smmPlannerGateFake.ash>\n'
+  {
+    planner="$KOLUTILS/scripts/smmResourcePlanner.ash"
+    for fn in 'SmmRPReservation \[int\] smmRPReservations' 'string smmRPOwner' 'int smmRPAllowedUses' 'boolean smmRPMayConsume' \
+      'int smmRPAllowedSkillUses' 'boolean smmRPUseSkill'; do gate_fn "$planner" "$fn"; done
+    gate_fn "$KOLUTILS/scripts/smmUtils.ash" 'boolean smmCast' | sed '/^boolean smmCast(skill/,$d'
+    gate_fn "$KOLUTILS/scripts/smmUtils.ash" 'int burnMPHeldForOthers'
+    sed '/^import /d' "$REPO/scripts/smmPlannerGate.ash"
+    gate_fn "$REPO/scripts/smmSpend.ash" 'boolean smmSpendMood'
+    gate_fn "$REPO/scripts/smmSpend.ash" 'SmmSpendNPCJelly smmSpendNPCQuote'
+    gate_fn "$REPO/scripts/smmSpend.ash" 'boolean smmSpendNPCBuy'
+    gate_fn "$REPO/scripts/smmConsult.ash" 'string startFight' | sed 's/^\([[:space:]]*\)exit;/\1return "thrown";/'
+    gate_fn "$REPO/scripts/smmAutomation.ash" 'string runTurn' | gate_end 'return "";'
+    for fn in 'boolean smmTryBuffCast' 'void sneakNextTurn'; do gate_fn "$REPO/scripts/smmAutomation.ash" "$fn"; done
+    printf 'void gt_meatWish(int turnsToBuffFor) {\n'
+    grep -A1 '_monkeyPawWishesUsed".get_property().to_int() < 4' "$REPO/scripts/smmAutomation.ash"
+    printf '}\nvoid gt_itemWish(int turnsToBuffFor) {\n'
+    grep -A1 '_monkeyPawWishesUsed".get_property().to_int() < 5' "$REPO/scripts/smmAutomation.ash"
+    printf '}\nvoid gt_houseMood() {\n'
+    sed -n '/^	void post_combat_junk()/,/^	}/p' "$REPO/scripts/smmHallo.ash" | sed '1d;$d'
+    printf '}\n'
+    unrestricted="$REPO/scripts/smmUnrestricted.ash"
+    for fn in 'int smmBackupCopiesFree' 'void timespinner_prank' 'void burnTimeSpinnerWayBackInTime' \
+      'void burnGenieWishes' 'void grindSeal' 'void burnNuns' 'void burnFreeRests' 'void burnFreeMP' 'void burnInstaKills' \
+      'void prepForSlimeTube' 'void setupCrafting'; do
+      gate_fn "$unrestricted" "$fn" | gate_end 'return;'
+    done
+    gate_fn "$unrestricted" 'int grindBackupCamera' | sed '/assert(backupCameraUsesAvailable/a\
+return 1;'
+    gate_fn "$unrestricted" 'void burnFreeUseItems' | sed '/_defectiveTokenUsed/,$d'
+    printf '}\nvoid gt_farFuture() {\n'
+    sed -n '/^	\/\/ time-spinner$/,/^	}$/p' "$unrestricted"
+    printf '}\nvoid gt_lastLatte() {\n	boolean unused;\n'
+    grep -A1 'smmGateMay("latte.refills"' "$unrestricted"
+    printf '}\nvoid gt_waterbed() {\n'
+    grep -A2 'if (have_item($item\[saltwaterbed\])) {' "$unrestricted" | sed '$s/ else$//'
+    printf '}\nvoid gt_freeKillCure() {\n	while (true) {\n'
+    gate_fn "$REPO/scripts/smmDailyCrimboLabyrinth.ash" 'void smmDCFreeKills' | sed -n '/^			if (have_effect($effect\[Beaten Up\]) > 0) {/,/^			}$/p'
+    printf '		return;\n	}\n}\n'
+    for fn in 'boolean smmDCLFreeKillHeld' 'int smmDCLMpWanted' 'boolean smmDCLFight'; do
+      gate_fn "$REPO/scripts/smmDailyCrimboLabyrinth.ash" "$fn" | gate_end 'return true;'
+    done
+    gate_fn "$REPO/scripts/smmDailyCrimboTower.ash" 'string smmDGTPrep'
+    printf 'string gt_towerCure() {\n'
+    sed -n '/^		case "cure": {/,/^		}$/p' "$REPO/scripts/smmDailyCrimboTower.ash" | sed '1d;$d'
+    printf '}\n'
+  } | sed 's/kSmmGateRefusal/gt_kSmmGateRefusal/g; s/kSealFightCasts/5/g' | gate_swap "${GATE_RENAMED[@]}" \
+    | gate_swap run_combat=gateCombat visit_url=gateVisit cli_execute=gateCli cli_execute_if_needed=gateCliIfNeeded \
+      smmSpendRunOwnedOnly=gateCli moodExecute=gateMood museumSafeUse=gateUse throw_item=gateThrow get_property=gateProperty \
+      have_effect=gateEffect have_skill=gateHaveSkill have_item=gateTrue item_amount=gateOne equipped_amount=gateOne \
+      my_hp=gateFull my_maxhp=gateFull my_adventures=gateFull total_free_rests=gateRests spleen_limit=gateFull \
+      inRonin=gateFalse inCombat=gateTrue handling_choice=gateFalse choice_follows_fight=gateFalse current_round=gateZero \
+      fullAcquire=gateNothing maximize=gateTrue burnMP=gateNothing smmRestoreMP=gateNothing setDefaultMood=gateNothing \
+      buffIfNeededWithUneffect=gateNothing clearAutomateDressup=gateNothing dressup=gateDress automate_dressup=gateDress \
+      smmDRequestDebuffCleanup=gateNothing smmDPrepareMonster=gateNothing timeSpinnerFightReady=gateTrue run_choice=gateNothing \
+      npc_price=gatePrice mall_price=gatePrice smmSpendAveragePrice=gateAverage smmNRPlan=gatePlan \
+      equip=gateEquip smmItemArrived=gateArrived canSneak=gateTrue chooseSneakSkill=gateSneakChoice \
+      smmConsultMuseumAllows=gateTrue setupAborts=gateLoop chooseInstaKillSkill=gateKill instaKillsAvailable=gateRests \
+      smmFightItemSpendReady=gateTrue smmConsumptionReady=gateReady smmRPLiveResources=gateResources preAdventureChecks=gateNothing logEquipment=gateNothing max_mcd=gateNothing \
+      setCurrentMood=gateNothing isAsdonWorkshed=gateFalse smmDCLDress=gateTrue smmDCLHpSafe=gateHp smmDCLStop=gateStop \
+      smmDCLFkStop=gateStop smmRestoreOwnedMP=gateNothing smmSpendRestoreOwnedHP=gateTrue smmDCapacityLocked=gateFalse \
+      smmDCLRoomGemValueNow=gateGem smmMuseumSpareCopies=gateOne smmMuseumOwnedValue=gateWorth smmSpendNPCSpleenValue=gateZero \
+      shop_amount=gateNone smmSpendNPCHeld=gateNone smmSpendBudget=gateFull abort=gateAbort assert=gateAssert \
+    | sed 's/my_mp()/gateMp/g; s/my_maxmp()/6000/g'
+} > "$STAGE_DIR/scripts/smmPlannerGateUnderTest.ash" \
+	|| { echo "Could not generate smmPlannerGateUnderTest.ash."; exit 2; }
+
 # Exercise the configured hook's production main with a native destination and
 # no daily run or wrapper context. Stub the game actions while logged out.
 {
@@ -549,7 +638,7 @@ ASH_TESTS=(
 	smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest
 	smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest
 	smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmSpendPortfolioTest smmDailyBreakfastTest
-	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmRedirectCastTest smmDietTest
+	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmRedirectCastTest smmPlannerGateTest smmDietTest
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
@@ -1101,6 +1190,13 @@ if [ -n "$unexpected_confirm" ] || [ "$confirm_total" -ne 2 ] || [ "$confirm_in_
 else
 	pass "all active user_confirm calls in scripts/ go through smmConfirm or smmCFaxAsk"
 fi
+
+# Casts and combat macros go through the planner's holds (#556): smmCast,
+# executeScript or smmGateRunCombat. A bare use_skill or run_combat("...") would
+# spend what another owner reserved. run_combat() with no text runs the CCS.
+if grep -nE '(^|[^A-Za-z0-9_])(use_skill|run_combat)\([^)]' "$REPO"/scripts/*.ash | grep -vE ':[0-9]+:[[:space:]]*//|/smmPlannerGate\.ash:[0-9]+:	return run_combat\(guarded\);'; then
+	fail "a script casts or submits a combat macro past the resource planner"
+else pass "no script casts or submits a combat macro past the resource planner"; fi
 
 # Free rests refill Cinch on the Cincho de Mayo (60 Cinch forces a noncombat),
 # so the new code must never spend one, least of all for MP.

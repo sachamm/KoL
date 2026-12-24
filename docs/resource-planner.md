@@ -42,9 +42,15 @@ liver hold disables a nightcap. Diet sweat, summon, Recall and Ode casts use
 the shared skill reservation gate. The shared consumption helpers and
 `use_skill_if_needed` also enforce applicable holds. Importing the planner
 does not intercept other direct native calls globally. The repository calls
-that still bypass the gates (three direct Crimbo casts, one raw combat
-submission and unaudited item uses) are tracked in
-[#556](https://github.com/sachamm/KoL/issues/556). Direct ASH casts in the automation,
+that bypassed the gates were audited and converted in
+[#556](https://github.com/sachamm/KoL/issues/556), which also records the item
+uses left alone and why. `scripts/smmPlannerGate.ash` holds the checks KoLUtils
+has no call for: combat macros sent with `run_combat`, and daily pools spent by
+gCLI commands or page visits (wishes, nuns, free rests, Time-Spinner minutes,
+latte refills, camera copies). Fights are checked before they start, so a hold
+rarely leaves one open. While anything is reserved, the mood before a Crimbo
+fight and in `smmHallo` is the bounded `moodExecute`, not KoLmafia's own.
+Direct ASH casts in the automation,
 consult, daily setup, FantasyRealm and unrestricted helpers now use the shared
 reservation wrapper, preserving native return types. PvP and legacy spleen
 consumption use the guarded helpers. The shared macro executor checks complete
@@ -153,7 +159,7 @@ try {
 
 `smmRPPlanIsCurrent(plan, actions, resources, reservations, context)` detects changed budgets, reservations, owner, valuations and action settings. Rebuild state before calling it. This is a local freshness check; it cannot detect unseen server changes. Avoid concurrent workers sharing the same account, or serialize their snapshot/action/observation sections.
 
-The reservation gate covers mapped skills chosen through the shared selectors. Direct `use_skill()` calls that bypass `smmCast`, hand-written combat macros, passive Sword loot, item uses, shop purchases and third-party scripts must call the planner APIs themselves. They cannot be intercepted by importing this library. Installing the engine therefore does not yet automate every monthly item or replace every legacy routine's fixed preferences. Remaining repository bypasses are tracked in [#556](https://github.com/sachamm/KoL/issues/556).
+The reservation gate covers mapped skills chosen through the shared selectors. Direct `use_skill()` calls that bypass `smmCast`, hand-written combat macros, passive Sword loot, item uses, shop purchases and third-party scripts must call the planner APIs themselves. They cannot be intercepted by importing this library. Installing the engine therefore does not yet automate every monthly item or replace every legacy routine's fixed preferences. This repository's own calls go through `smmCast`, the guarded item helpers, `executeScript` or `smmPlannerGate.ash` ([#556](https://github.com/sachamm/KoL/issues/556)); the offline suite fails on a bare `use_skill` or `run_combat` with macro text. Three gaps inside KoLUtils (latte refills before a banish, the backup camera skill in macros, and the sneak chooser) are tracked in [KoLUtils#115](https://github.com/sachamm/KoLUtils/issues/115).
 
 ## Validation
 
