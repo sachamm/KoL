@@ -659,6 +659,11 @@ string [int] smmDCPnlLines(string epoch, SmmDCPnlLab lab, float [string] gemValu
 	return lines;
 }
 
+// The pickaxe's cached mall price can be Uncle P's own (#576), so it is the
+// players' price last searched today; 0 (unvalued) when none was.
+int smmDCPnlMarketFrom(string name, int cachedMall, int pickaxeMall) {
+	return max(0, name == kSmmDCPnlPickaxe ? pickaxeMall : cachedMall);
+}
 // An item's value from cached prices only: the market price, never under
 // autosell; 0 when it has neither. saleBasis scales the market price.
 float smmDCPnlCachedValue(int market, int autosell, float saleBasis) {
@@ -723,7 +728,7 @@ void smmDCPnlReport(string sessionLog) {
 	foreach name in names {
 		item it = name == kSmmDCPnlPickaxe ? smmDCItem(name) : name.to_item();
 		if (it == $item[none] || it.name.to_lower_case() != name.to_lower_case()) continue;
-		int market = it.tradeable ? historical_price(it) : 0;
+		int market = it.tradeable ? smmDCPnlMarketFrom(name, historical_price(it), smmDGet(kSmmDCPickaxeMallKey).to_int()) : 0;
 		float value = smmDCPnlCachedValue(market, autosell_price(it), 1.0);
 		if (value <= 0.0) continue; // no price: reported as unvalued, never as 0
 		itemValues[name] = value;
