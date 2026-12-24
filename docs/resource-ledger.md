@@ -8,7 +8,7 @@ This began as a [ledger artifact](https://claude.ai/artifact/Xjw56BRhKZwbubhQu9W
 
 Read this with [aftercore goals](aftercore-goals.md), [collection policy](collection-objective.md), [target register](target-register.md), [daily spending](daily-spending.md), [diet](diet.md), [IoTM route](iotm-route.md), [resource planner](resource-planner.md) and [daily script plan](daily-script-plan.md). The plan and council papers explain corrections to the original ledger; plans and code coverage are not proof that a live day completed.
 
-The one-at-a-time correspondent (Eudora) slot has its own [usage plan](slot-plans/correspondence.md).
+The one-at-a-time correspondent (Eudora) slot has its own [usage plan](slot-plans/correspondence.md), and so does the [workshed](slot-plans/workshed.md).
 
 ## Economic reports checked December 3
 
