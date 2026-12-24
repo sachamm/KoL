@@ -41,10 +41,9 @@ boolean smmDCSettings =
 	&& smmDDeclare("crimboStore", "true", "Crimbo 2026: put Crimbo items in the Display Case up to the Museum target and list spare copies in the store within the daily sales caps")
 	&& smmDDeclare("crimboGemReserve", "0", "spare copies of each Hell gem kept in reserve for future high-tier Demonic Store unlocks (e.g. 1,000-gem rows)")
 	&& smmDDeclare("crimboFamiliarShackleSafe", "false", "set true only after verifying familiar shackle's blue-text downside does not impair combat familiars")
-	&& smmDDeclare("crimboSellPickaxe", "true", "auto-list spare Crimbonium pickaxe drops above the Museum target when mall_price >= 2,000,000")
+	&& smmDDeclare("crimboSellPickaxe", "true", "auto-list spare Crimbonium pickaxe drops above the Museum target at the rolling market ask (no 2,000,000 floor since plan v5 3.1)")
 	&& smmDDeclare("crimboEarlyLiquidity", "true", "during Days 1-5, raise the daily sales cap on non-store-made drops to at least 5 spare copies/day")
 	&& smmDDeclare("crimboManagedShop", "", "item IDs whose shop listings were created by crimbo.store and may be repriced automatically (| separated)")
-	&& smmDDeclare("crimboOvenMax", "0", "maximum Accursed Oven bakes per day (0 = off by default; speculative resale baking excluded until separately probed)")
 	&& smmDDeclare("crimboContinuesTomorrow", "false", "opt-in: value diet.finish rollover turns with the Crimbo curve instead of ordinary smm.TurnValue")
 	&& smmDDeclare("crimboMuseumAllowanceFloor", "0", "optional extra shared spending allowance floor reserved for Museum purchases ahead of Crimbo diet/operating buys (default 0)");
 
@@ -174,10 +173,10 @@ boolean smmDCGrimoireDepositKeep(string name, boolean haveSkill, int owned) {
 // The game reads
 
 // Exact names only: to_item/to_skill/to_effect/to_monster match fuzzily, and
-// Crimbo 2026 entities are newer than the pinned KoLmafia r29462 used by CI.
+// Crimbo 2026 entities are newer than KoLmafias before r29555 (CI's pin).
 //
 // Test-only stand-ins (#393, council plan 5.1 fallback): lower-case Crimbo
-// name -> an item r29462 knows, so the offline tests reach the store, shop
+// name -> an older item or $item[none], so the offline tests reach the store, shop
 // and vapor paths. Read only while smmDTestMode is on; a live run never
 // consults it, and an empty map changes nothing.
 item [string] smmDCItemTestOverride;
@@ -776,13 +775,16 @@ void smmDCReadGrimoires() {
 // 0.7 x the lower of Pricegun's last-day average (its all-history average
 // when it has no daily bucket) and the median of its last 20 sales. The
 // pickaxe is liquid and steady: 0.9 x its last-day average. A day's sales of
-// one item are capped at a quarter of the market's last day (at least 1);
-// items made at A Demonic Store at 3 more.
+// one item are capped at a quarter of the market's mean day over its three
+// newest whole days (at least 1; plan v5 3.2 lifted the limit of 3 on items
+// made at A Demonic Store). The callers take own unsold stock off the cap.
 
 record SmmDCMarket {
 	float lastDay;      // the newest daily bucket's average price, 0 when none
 	int lastDayVolume;  // copies sold in that bucket
 	float weekDailyVolume; // average copies a day over the 7 newest days (#390 P(e) (b))
+	float threeDayVolume; // mean copies a day over the 3 newest whole days the item has existed (plan v5 3.2)
+	boolean wholeDay;     // a whole-day bucket exists, so threeDayVolume is read even at 0 (#495)
 	float median;       // median unit price of the last 20 sales, 0 when none
 	float overall;      // Pricegun's time-weighted value, 0 when none
 };
@@ -792,6 +794,37 @@ float smmDCMedian(float [int] prices) {
 	if (n == 0) return 0;
 	sort prices by value;
 	return n % 2 == 1 ? prices[n / 2] : (prices[n / 2 - 1] + prices[n / 2]) / 2.0;
+}
+
+// Plan v5 3.2 (#472): the mean copies a day over the three days ending at the
+// newest whole day before `today` (yyyyMMdd; the newest bucket when it is not
+// a date), counting only the days since the item's first daily bucket. A day
+// without a bucket inside that span sold 0. 0 when there is no whole day yet.
+// The day number of that newest whole day, 0 when there is none.
+int smmDCNewestWholeDayFrom(int [string] volumeByDay, string today) {
+	int todayN = smmDCSDayNumberFrom(today);
+	int anchor = 0;
+	foreach d in volumeByDay {
+		int n = smmDCSDayNumberFrom(d);
+		if (n > 0 && (todayN <= 0 || n < todayN)) anchor = max(anchor, n);
+	}
+	return anchor;
+}
+float smmDCThreeDayVolumeFrom(int [string] volumeByDay, string today) {
+	int anchor = smmDCNewestWholeDayFrom(volumeByDay, today);
+	if (anchor <= 0) return 0.0;
+	int first = 0;
+	foreach d in volumeByDay {
+		int n = smmDCSDayNumberFrom(d);
+		if (n > 0 && (first == 0 || n < first)) first = n;
+	}
+	int days = min(3, anchor - first + 1);
+	int sum = 0;
+	foreach d, v in volumeByDay {
+		int n = smmDCSDayNumberFrom(d);
+		if (n > 0 && n <= anchor && anchor - n < days) sum += max(0, v);
+	}
+	return sum / days.to_float();
 }
 
 SmmDCMarket smmDCParseMarket(string text, int id, string today) {
@@ -813,6 +846,8 @@ SmmDCMarket smmDCParseMarket(string text, int id, string today) {
 			market.lastDay = day.group(3).to_float();
 		}
 		market.weekDailyVolume = smmDCSWeekDailyVolumeFrom(byDay, today);
+		market.threeDayVolume = smmDCThreeDayVolumeFrom(byDay, today);
+		market.wholeDay = smmDCNewestWholeDayFrom(byDay, today) > 0;
 	}
 	matcher sales = create_matcher("\"sales\"\\s*:\\s*\\[([^\\]]*)\\]", text);
 	if (sales.find()) {
@@ -856,7 +891,19 @@ int smmDCListPrice(SmmDCMarket market, int floor) {
 int smmDCSalesCap(int lastDayVolume, boolean storeMade, boolean earlyLiquidity) {
 	int cap = max(1, lastDayVolume / 4);
 	if (earlyLiquidity && !storeMade) cap = max(5, cap);
-	return storeMade ? min(3, cap) : cap;
+	return cap; // plan v5 3.2: no limit of 3 on store-made rows; each still passes smmDCArbitrageOk
+}
+// The sale copies of a store-made row the limit of 3 allowed before plan v5
+// 3.2: that limit less the unsold stock not made today. A 1-gem row's copies
+// beyond them must pass the 10-gem rows' test (smmDCShop).
+int smmDCOldSalesShareFrom(int cap, int waiting, int madeSales) {
+	return max(0, min(3, max(0, cap)) - max(0, max(0, waiting) - max(0, madeSales)));
+}
+// The volume the cap reads: the 3-day mean whenever a whole day exists (a
+// mean of 0 is a real answer, not missing history), or the newest bucket
+// alone when the item has no whole day yet (as before plan v5 3.2).
+int smmDCCapVolumeFrom(float threeDayVolume, int lastDayVolume, boolean wholeDay) {
+	return wholeDay ? max(0, threeDayVolume.to_int()) : max(0, lastDayVolume);
 }
 int smmDCSalesCap(int lastDayVolume, boolean storeMade) {
 	return smmDCSalesCap(lastDayVolume, storeMade, false);
@@ -912,11 +959,6 @@ boolean smmDCArbitrageOk(float itemRuleValue, int itemMallPrice, int gemCount, f
 boolean smmDCCraftBeatsMall(int gemCount, float gemValue, int itemMallPrice) {
 	if (gemCount <= 0 || gemValue <= 0 || itemMallPrice <= 0) return false;
 	return gemCount * gemValue <= itemMallPrice;
-}
-
-// Auto-sell spare Crimbonium pickaxes above Museum target when mall >= 2M.
-boolean smmDCPickaxeListOk(boolean sellPickaxe, int mallPrice) {
-	return sellPickaxe && mallPrice >= 2000000;
 }
 
 // Copies of a store item to make today: the Museum still needs `gap`, and the
@@ -1026,7 +1068,8 @@ float smmDCValue(item it) {
 }
 int smmDCCap(item it, boolean storeMade) {
 	boolean early = smmDSettingBool("crimboEarlyLiquidity") && smmDCEarlyLiquidityDateOk(smmGameDate());
-	return smmDCSalesCap(smmDCMarket(it).lastDayVolume, storeMade, early);
+	SmmDCMarket m = smmDCMarket(it);
+	return smmDCSalesCap(smmDCCapVolumeFrom(m.threeDayVolume, m.lastDayVolume, m.wholeDay), storeMade, early);
 }
 
 // Copies the Museum still needs held (case plus inventory short of the
@@ -1211,9 +1254,14 @@ void smmDCShop() {
 		float worth = smmDCValue(it);
 		int want = smmDCMakeWant(it, madeKey, 1);
 		int made = 0;
+		int oldShare = smmDCOldSalesShareFrom(smmDCCap(it, true), shop_amount(it) + max(0, min(item_amount(it), smmMuseumSpareCopies(it))),
+			smmDGet(madeSalesKey).to_int());
 		while (made < want) {
 			boolean forSale = smmDCMuseumGap(it) <= 0;
 			if (smmDCArbitrageOn() && forSale && !smmDCArbitrageAtShadowOk(it, gem, 1)) break; // 3.3 at P(e)
+			// plan v5 3.2: a sale copy beyond the old limit of 3 uses a spare gem (none is bought) and passes the 10-gem rows' margin test
+			if (forSale && smmDGet(madeSalesKey).to_int() >= oldShare && (smmDCGemsForMarket(gem) <= 0
+					|| !smmDCArbitrageOk(worth, mall_price(it), 1, smmDCValue(gem), mall_price(gem)))) break;
 			if (!smmDCSpareGem(gem, worth, name + " at A Demonic Store")) break;
 			int before = item_amount(it);
 			if (!buy(store, 1, it) || item_amount(it) <= before) {
@@ -1379,6 +1427,197 @@ void smmDCReserveReportNow() {
 			: "; reserves are released on " + smmDSetting("crimboEventEnd")));
 }
 
+// ---------------------------------------------------------------------------
+// Plan v5 3.3 (#472): the gem ask from a mall search made at that store run.
+// With smm.daily.crimboGemAskMall on, crimbo.store asks mall - 1 for the six
+// Hell gems and reprices any lot of them to it. "Mall" is the lowest price
+// tier of a fresh `searchmall` at which the cumulative quantity reaches the
+// gem's depth, the own lot taken out; ASH mall_price() (a cached fifth-unit
+// price) is never the ask. Off restores the ask of before (smmDCListPrice
+// raised to 90% of KoLmafia's mall price) and the skip of lots the run did
+// not make.
+
+boolean smmDCGemAskSettings =
+	smmDDeclare("crimboGemAskMall", "true", "plan v5 3.3: crimbo.store asks mall - 1 for the six Hell gems, the mall price read from a new searchmall at every store run (the 2,000-unit tier; 200 for the diamond), and reprices any gem lot priced under 1,000,000 to it; false restores the old ask and leaves lots the run did not make");
+
+int kSmmDCGemParkedPrice = 1000000; // a gem lot at this price or more is parked on purpose and left
+string kSmmDCGemAskKey = "_smm.daily.crimboGemAsk."; // + item id: time|ask|the line of crimbo.store's last search today
+
+boolean smmDCGemAskMallOn() { return smmDSettingBool("crimboGemAskMall"); }
+// What one ordinary buyer clears: 2,000 for the five pile gems, 200 for the diamond.
+int smmDCGemAskDepth(item gem) {
+	return (gem != $item[none] && gem == smmDCItem("Hell diamond")) ? 200 : 2000;
+}
+// What `searchmall` counts of the own lot: its stock, or its per-buyer limit
+// when that is smaller.
+int smmDCGemOwnQtyFrom(int shopAmount, int shopLimit) {
+	return shopLimit > 0 ? min(max(0, shopAmount), shopLimit) : max(0, shopAmount);
+}
+
+record SmmDCGemAsk {
+	int ask;          // the price to list and reprice at; 0: nothing is listed or repriced
+	string block;     // why nothing, "" when there is an ask
+	boolean parked;   // the lot is priced at 1,000,000 or more: left, and not in the alert
+	int searched;     // the mall price read (the depth tier, own lot out); 0: the search gave none
+	int depth;
+	int tier200;      // the 200-unit and 2,000-unit tiers, both logged for all six gems
+	int tier2000;
+	float dayAverage; // Pricegun's last-day average (its all-history average without a daily bucket)
+	int ownPrice;     // the own lot as the search counts it
+	int ownQty;
+	int lot;          // the rest is filled by the live read, for the journal line
+	int cachedBefore; // historical_price before the search
+	float cachedAge;  // historical_age before the search, in days
+	int fifthAfter;   // historical_price after the search: the fifth-cheapest unit
+};
+
+// The ask as a pure function of the day average, the search's output, the
+// depth and the own lot. Nothing is listed or repriced for a parked lot, when
+// the tiers do not reach the depth, without a day average, or when mall - 1
+// is under half the day average.
+SmmDCGemAsk smmDCGemAskFrom(float dayAverage, string searchOutput, int depth, int ownPrice, int ownQty) {
+	SmmDCGemAsk a;
+	a.depth = depth;
+	a.dayAverage = max(0.0, dayAverage);
+	a.ownPrice = ownPrice;
+	a.ownQty = max(0, ownQty);
+	if (a.ownQty > 0 && ownPrice >= kSmmDCGemParkedPrice) {
+		a.parked = true;
+		a.block = "parked";
+		return a;
+	}
+	SmmMallListing [int] tiers = smmSpendParseMallTiers(searchOutput);
+	a.tier200 = smmSpendMallDepthPriceFrom(tiers, 200, ownPrice, a.ownQty);
+	a.tier2000 = smmSpendMallDepthPriceFrom(tiers, 2000, ownPrice, a.ownQty);
+	a.searched = smmSpendMallDepthPriceFrom(tiers, depth, ownPrice, a.ownQty);
+	if (a.searched <= 0) {
+		int returned = 0;
+		foreach i, tier in tiers returned += tier.quantity;
+		a.block = "no price from the search (" + returned + " units returned, own lot included; the depth is " + depth + ")";
+	}
+	else if (a.dayAverage <= 0) a.block = "no day average";
+	else if ((a.searched - 1) * 2 < a.dayAverage) a.block = "mall - 1 (" + (a.searched - 1) + ") is under half the day average of " + round(a.dayAverage);
+	else a.ask = a.searched - 1;
+	return a;
+}
+
+// The ask of before 3.3, which smm.daily.crimboGemAskMall = false restores:
+// the lower of the day average and the last-20 median, raised to 90% of
+// KoLmafia's mall price; 0 when smmDCPriceBlock refuses it. (crimbo.store's
+// loop makes these same three calls for every item that is not a gem under
+// the gem ask.)
+int smmDCRollingAskFrom(SmmDCMarket market, int mallPrice) {
+	int price = smmDCListPrice(market, 0);
+	return (price <= 0 || smmDCPriceBlock(price, mallPrice) != "") ? 0 : smmMarketAsk(price, mallPrice);
+}
+// A gem's store ask from every input, the setting included.
+int smmDCGemStoreAskFrom(boolean askMall, SmmDCMarket market, int cachedMallPrice, string searchOutput, int depth, int ownPrice, int ownQty) {
+	if (!askMall) return smmDCRollingAskFrom(market, cachedMallPrice);
+	return smmDCGemAskFrom(market.lastDay > 0 ? market.lastDay : market.overall, searchOutput, depth, ownPrice, ownQty).ask;
+}
+
+// Whether crimbo.store works on the item's shop lot: one it listed itself
+// (#370), or, under the gem ask, any lot of a gem (a parked lot gets no ask).
+boolean smmDCStoreOwnLotFrom(boolean managedInShop, boolean gemAsk, int inShop) {
+	return managedInShop || (gemAsk && inShop > 0);
+}
+// A gem lot is repriced when it is not at the ask; a lot already there is left.
+boolean smmDCGemRepriceFrom(int ask, int inShop, int shopPrice) {
+	return ask > 0 && inShop > 0 && shopPrice != ask;
+}
+
+string smmDCGemAskNum(int v) { return v > 0 ? v.to_string() : "none"; }
+// The one journal line a gem a store run.
+string smmDCGemAskLineFrom(string name, SmmDCGemAsk a) {
+	buffer out;
+	out.append("gem ask " + name + ": ask " + smmDCGemAskNum(a.ask) + ", searched " + smmDCGemAskNum(a.searched) + " (depth " + a.depth + ")");
+	out.append(", 200-unit tier " + smmDCGemAskNum(a.tier200) + ", 2000-unit tier " + smmDCGemAskNum(a.tier2000));
+	out.append(", cached " + smmDCGemAskNum(a.cachedBefore) + (a.cachedBefore > 0 ? " (" + (round(a.cachedAge * 100.0) / 100.0) + " days old)" : ""));
+	out.append(", fifth unit after " + smmDCGemAskNum(a.fifthAfter) + ", day average " + (a.dayAverage > 0 ? round(a.dayAverage).to_string() : "none"));
+	out.append(", lot " + a.lot + (a.lot > 0 ? " at " + a.ownPrice : "") + (a.lot > a.ownQty ? " (" + a.ownQty + " a buyer)" : ""));
+	if (a.parked) out.append("; parked: priced at " + kSmmDCGemParkedPrice + " or more, so the lot is left and no search was made");
+	else if (a.block != "") out.append("; nothing listed or repriced: " + a.block);
+	return out.to_string();
+}
+// The store run's one alert, naming every gem it listed and repriced nothing
+// for (a parked lot is not one); "" when there is none.
+string smmDCGemAskAlertFrom(string [int] blocked) {
+	if (count(blocked) == 0) return "";
+	buffer out;
+	foreach i, gem in blocked out.append((length(out) > 0 ? "; " : "") + gem);
+	return "ALERT gem ask: nothing listed or repriced for " + out.to_string();
+}
+
+// One gem's ask now, from ONE new mall search (a game request; none for a
+// parked lot). Reads KoLmafia's copy of the shop, so the caller calls
+// refresh_shop() once before its first gem. The labyrinth's P(e) (a) reads
+// the same function (#471).
+SmmDCGemAsk smmDCGemAskSearchNow(item gem) {
+	SmmDCMarket m = smmDCMarket(gem);
+	int inShop = shop_amount(gem);
+	int ownPrice = inShop > 0 ? shop_price(gem) : 0;
+	int ownQty = smmDCGemOwnQtyFrom(inShop, inShop > 0 ? shop_limit(gem) : 0);
+	int cachedBefore = historical_price(gem); // mall_price() would itself search with an empty cache
+	float cachedAge = historical_age(gem);
+	boolean parked = inShop > 0 && ownPrice >= kSmmDCGemParkedPrice;
+	SmmDCGemAsk a = smmDCGemAskFrom(m.lastDay > 0 ? m.lastDay : m.overall, parked ? "" : smmSpendSearchMallOutput(gem),
+		smmDCGemAskDepth(gem), ownPrice, ownQty);
+	a.lot = inShop;
+	a.cachedBefore = cachedBefore;
+	a.cachedAge = cachedAge;
+	a.fifthAfter = parked ? 0 : historical_price(gem); // no request: what the search just recorded (none for a parked lot)
+	return a;
+}
+
+// The store run's read of all six gems: refresh_shop() once (KoLmafia loads
+// the shop once a session and does not see sales to other players), then one
+// search a gem, one journal line a gem and at most one alert.
+SmmDCGemAsk [item] smmDCGemAsksNow(string task) {
+	SmmDCGemAsk [item] asks;
+	if (my_id().to_int() < 1) return asks; // logged out: no shop and no search
+	if (!refresh_shop()) smmDLog(task, "NOTE", "gem ask: the shop did not refresh; own-lot sizes may be old (the own lot is never counted for more than its tier holds)");
+	string [int] blocked;
+	foreach name in $strings[Hell ruby, Hell sapphire, Hell emerald, Hell hematite, Hell amethyst, Hell diamond] {
+		item gem = smmDCItem(name);
+		if (gem == $item[none] || !gem.tradeable) continue;
+		SmmDCGemAsk a = smmDCGemAskSearchNow(gem);
+		asks[gem] = a;
+		string text = smmDCGemAskLineFrom(name, a);
+		SmmDLine line = smmDLog(task, "NOTE", text);
+		smmDSet(kSmmDCGemAskKey + gem.to_int(), line.at + "|" + a.ask + "|" + text);
+		if (a.block != "" && !a.parked) blocked[count(blocked)] = name + " (" + a.block + ")";
+	}
+	string alert = smmDCGemAskAlertFrom(blocked);
+	if (alert != "") {
+		smmDLog(task, "NOTE", alert);
+		print("smmDaily " + alert, "red");
+	}
+	return asks;
+}
+
+// crimbo.store for one gem under the gem ask: the lot (the run's own or one
+// made by hand) is repriced to the ask, and the night's spare gems are added
+// at it. An ask of 0 (parked, or named in the alert) leaves everything.
+void smmDCStoreGemNow(string task, item it, string name, int ask, int inShop) {
+	smmDCNoteGemShop(it, inShop, inShop);
+	if (ask <= 0) return;
+	string listedKey = "_smm.daily.crimboListed." + it.to_int();
+	int list = smmDCListToday(smmDCGemsForMarket(it), smmDCCap(it, false), smmDGet(listedKey).to_int(), inShop);
+	if (smmDCGemRepriceFrom(ask, inShop, shop_price(it))) {
+		if (reprice_shop(ask, it)) smmDLog(task, "NOTE", "repriced " + inShop + " " + name + " in shop to " + ask);
+		else smmDLog(task, "NOTE", "could not reprice " + name + " in shop to " + ask);
+	}
+	if (list <= 0) return;
+	if (!put_shop(ask, 0, list, it)) {
+		smmDLog(task, "NOTE", "could not list " + list + " " + name + " at " + ask);
+		return;
+	}
+	smmDCSetManagedShop(it, true);
+	smmDSet(listedKey, (smmDGet(listedKey).to_int() + list).to_string());
+	smmDCNoteGemShop(it, inShop, shop_amount(it));
+	smmDLog(task, "NOTE", "listed " + list + " " + name + " at " + ask);
+}
+
 void smmDCStore() {
 	string task = "crimbo.store";
 	smmDCNoteStoreClosedNow();
@@ -1390,13 +1629,17 @@ void smmDCStore() {
 	foreach row in smmDCOneGemRows() storeMade[row] = true;
 	foreach row in smmDCTenGemRows() storeMade[row] = true;
 	foreach row in smmDCHundredGemRows() storeMade[row] = true;
+	boolean gemAskOn = smmDCGemAskMallOn();
+	SmmDCGemAsk [item] gemAsks;
+	if (gemAskOn) gemAsks = smmDCGemAsksNow(task); // plan v5 3.3: one new mall search a gem, before anything is priced
 	foreach i, name in smmDCItemNames() {
 		item it = smmDCItem(name);
 		if (it == $item[none]) continue;
 		int inShop = shop_amount(it);
 		boolean managedInShop = inShop > 0 && (smmDCManagedShopSet() contains it.to_int().to_string());
 		if (inShop <= 0 && (smmDCManagedShopSet() contains it.to_int().to_string())) smmDCSetManagedShop(it, false);
-		if (item_amount(it) == 0 && !managedInShop) continue;
+		boolean gemAsk = gemAskOn && smmDCIsGem(name);
+		if (item_amount(it) == 0 && !smmDCStoreOwnLotFrom(managedInShop, gemAsk, inShop)) continue;
 		if (item_amount(it) > 0) {
 			// Cap unread Grimoire deposit so copy #1 always stays in inventory (#370).
 			int maxDep = item_amount(it);
@@ -1408,6 +1651,11 @@ void smmDCStore() {
 			if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		}
 		if (handSold contains name || !it.tradeable) continue;
+		if (name == "Crimbonium pickaxe" && smmPXLadderOwnsListing(smmDSetting("crimboPickaxeResale"), smmDGet(kSmmPXLotsKey))) continue; // the pickaxe ladder lists pickaxes (plan v5 3.1, #473)
+		if (gemAsk) { // plan v5 3.3: the ask searched at this store run, for a hand-made lot too
+			smmDCStoreGemNow(task, it, name, gemAsks[it].ask, inShop);
+			continue;
+		}
 		if (inShop > 0 && !managedInShop) continue; // never mix with or reprice a manually parked shop listing (#370)
 		string listedKey = "_smm.daily.crimboListed." + it.to_int();
 		if (smmDCIsGem(name)) smmDCNoteGemShop(it, inShop, inShop);
@@ -1418,7 +1666,6 @@ void smmDCStore() {
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		if (price <= 0) continue;
 		int mallPrice = mall_price(it);
-		if (name == "Crimbonium pickaxe" && !smmDCPickaxeListOk(sellPickaxe, mallPrice)) continue;
 		string block = smmDCPriceBlock(price, mallPrice);
 		if (block != "") {
 			smmDLog(task, "NOTE", "did not list/reprice " + name + " at " + price + ": " + block);
@@ -1437,7 +1684,6 @@ void smmDCStore() {
 			if (ask != price) smmDLog(task, "NOTE", name + " ask " + ask + " (3.2: own shop " + inShop + ", own sales " + ownSales + "/day, mall " + mallPrice + ")");
 			price = ask;
 		}
-		if (name == "Crimbonium pickaxe") price = max(2000000, price);
 		if (managedInShop && shop_price(it) != price) {
 			if (reprice_shop(price, it)) smmDLog(task, "NOTE", "repriced " + inShop + " " + name + " in shop to " + price);
 			else smmDLog(task, "NOTE", "could not reprice " + name + " in shop to " + price);

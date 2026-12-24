@@ -11,7 +11,7 @@
 #   SMM_KOLUTILS       an existing KoLUtils checkout to use instead of cloning
 #   SMM_TEST_JOBS      max parallel KoLmafia workers (default: auto, capped at 8)
 #
-# Needs java 21+, git, curl and unzip.
+# Needs java 25+ (KoLmafia r29555 refuses to start on older), git, curl and unzip.
 
 set -uo pipefail
 
@@ -20,7 +20,7 @@ RUNTIME="${SMM_TEST_RUNTIME:-$REPO/tests/.runtime}"
 mkdir -p "$RUNTIME" || { echo "Could not create runtime directory '$RUNTIME'."; exit 2; }
 RUNTIME="$(cd "$RUNTIME" && pwd)" || { echo "Could not resolve runtime directory '$RUNTIME'."; exit 2; }
 [ -n "$RUNTIME" ] || { echo "Could not resolve runtime directory."; exit 2; }
-REVISION=29462
+REVISION=29555
 JAR="$RUNTIME/KoLmafia-$REVISION.jar"
 failures=0
 
@@ -147,6 +147,9 @@ mkdir -p "$STAGE_DIR/scripts" "$STAGE_DIR/data" "$STAGE_DIR/relay" \
 	|| { echo "Could not initialize work directory '$WORK_ROOT'."; exit 2; }
 SCHEDULED_TESTS_FILE="$WORK_ROOT/scheduled-tests.txt"
 : > "$SCHEDULED_TESTS_FILE"
+# Every "<test> <mode>" command a batch runs, for the mode check below (#460).
+SCHEDULED_MODES_FILE="$WORK_ROOT/scheduled-modes.txt"
+: > "$SCHEDULED_MODES_FILE"
 
 # Copies, not links: a JavaScript test that loads an ASH file through a link
 # fails with "Module not found" on Linux. Staging afresh into $STAGE_DIR avoids
@@ -236,6 +239,11 @@ batch_add() { # batch_add <worker> <case_id> <gCLI command>...
 		done
 		printf 'ash print("@@@SMM_END_%s_%s@@@");\n' "$RUN_ID" "$case_id"
 	} >> "$WORK_ROOT/batches/$worker.in"
+	for cmd in "$@"; do
+		case "$cmd" in
+			'try; '*Test' '*) printf '%s\n' "${cmd#try; }" >> "$SCHEDULED_MODES_FILE" ;;
+		esac
+	done
 }
 
 prepare_worker_dir() {
@@ -516,14 +524,16 @@ for entry in "${VERIFY_ENTRIES[@]}"; do
 done
 
 ASH_TESTS=(
+	smmMuseumPolicyTest smmDailyBuyGuardBridgeTest smmDailyGarboWiringTest
 	smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest
 	smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest
-	smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
+	smmIotmPeridotTest smmIotmRouteGuardsTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
 	smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest
 	smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest
-	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest
+	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmHalloTest
 	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
 	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest smmDailyBuyGuardTest
+	smmDailyCrimboGemAskTest
 	smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest
 	smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest
 	smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest
@@ -533,8 +543,9 @@ ASH_TESTS=(
 	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
-	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
-	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyOrderTest
+	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
+	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyOrderTest
+	smmDailyCrimboPickaxeTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -567,10 +578,12 @@ for scenario in "${FORCES_SCENARIOS[@]}"; do
 	batch_add aborts "forces_$scenario" "try; smmDailyForcesFailureTest $scenario"
 done
 record_test smmDailyForcesFailureTest
-FENCE_SCENARIOS=(write garbo pending ambiguous corrupt conflict)
+FENCE_SCENARIOS=(write garbo pending ambiguous corrupt conflict recover-pending recover-combat recover-choice recover-missing effective-unknown)
 for scenario in "${FENCE_SCENARIOS[@]}"; do
 	batch_add aborts "fence_$scenario" "try; smmDailyFenceFailureTest $scenario"
 done
+# The D1a fence checks do not abort: they print a PASS verdict like any other test.
+batch_add aborts fence_d1a 'try; smmDailyFenceFailureTest d1a'
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
 batch_add aborts choice_cleanup 'try; smmDailyChoiceCleanupAbortTest'; record_test smmDailyChoiceCleanupAbortTest
@@ -587,6 +600,9 @@ batch_add readonly decisions_ro 'try; smmDailyDecisionsReadOnlyTest'; record_tes
 batch_add misc diet_verify 'try; verify diet.ash'
 batch_add misc diet_plan 'try; call diet.ash rollover=40 overdrunk=0 sinkvalue=0 noRefresh'
 batch_add misc crimbo_replay 'try; smmCrimboReplayTest'; record_test smmCrimboReplayTest
+# The recompile alias (settings/GLOBAL_aliases.txt, #447), defined and run as the gCLI would.
+RECOMPILE_ALIAS="$(awk -F'\t' '$1=="recompile"{print $2}' "$REPO/settings/GLOBAL_aliases.txt" | tr -d '\r')"
+batch_add misc alias_recompile 'set commandLineNamespace = SMM_SENTINEL' "alias recompile => $RECOMPILE_ALIAS" 'try; recompile' 'ash print("SMM_NAMESPACE [" + get_property("commandLineNamespace") + "]")'
 
 # Launch verify first plus at most (MAX_JOBS - 1) sibling workers so compile
 # verification fails fast: under SMM_TEST_JOBS=1 no other worker launches before
@@ -654,6 +670,18 @@ else fail "item hook lost its fight context"; show_case_tail plain_adv misc 12; 
 if case_done plain_adv && grep -q "^PASS native adventure hook" "$plain_cf"; then pass "plain native adventures prepare outside smmdaily"
 else fail "native adventure hook skipped preparation"; show_case_tail plain_adv misc 12; fi
 
+# "set" takes the rest of its line as the value, so an alias that chains
+# "using" after it stores that text as the namespace instead of loading a script.
+alias_ns="$(sed -n 's/^.*SMM_NAMESPACE \[\(.*\)\].*$/\1/p' "$WORK_ROOT/cases/alias_recompile.txt" 2>/dev/null | tail -1)"
+alias_ok=1
+{ case_done alias_recompile && [ -n "$RECOMPILE_ALIAS" ] && [ -n "$alias_ns" ]; } || alias_ok=0
+IFS=',' read -ra alias_parts <<<"$alias_ns"
+for part in "${alias_parts[@]+"${alias_parts[@]}"}"; do
+	{ [ -n "$part" ] && [ -f "$REPO/scripts/$part" ]; } || alias_ok=0
+done
+if [ "$alias_ok" -eq 1 ]; then pass "the recompile alias reloads a namespace of scripts that exist ($alias_ns)"
+else fail "the recompile alias left the namespace '$alias_ns'"; show_case_tail alias_recompile misc 12; fi
+
 # A setup or post-combat call to a legacy top-up bypasses encounter-specific HP.
 if grep -nE '\b(healIfRequired|healAndRemoveDebuffs|healToMax)(WithMPRestore)?\(' "$REPO"/scripts/*.ash; then
  fail "a run script requests a legacy HP top-up"
@@ -668,7 +696,7 @@ else pass "run scripts use encounter-specific HP targets"; fi
 # by hand (user_props) and older script-owned names (script_props).
 user_props="dressupGlobalTweakString freecandy_treatOutfit"
 script_props="gingerPhotoTaken gotSugarRaygun _fantasyRealmDone _floundryFishingSpots" # gbc.ash, fr.ash and smmUtils.ash keep these
-newer_props="_chickenVaporUsed" # KoLmafia's, newer than the pinned jar (Crimbo 2026, PR #4039)
+newer_props="" # KoLmafia's, newer than the pinned jar (none: r29555 has _chickenVaporUsed)
 prop_sources=("$REPO"/scripts/*.ash "$REPO"/scripts/*.js "$KOLUTILS"/scripts/*.ash)
 prop_names() { # prop_names <regex>: the quoted name in each match
 	grep -hv '^[[:space:]]*//' "${prop_sources[@]}" | grep -oE "$1" | sed -E 's/^[^"]*"([^"]+)".*$/\1/' | sort -u
@@ -751,6 +779,29 @@ unrun="$(comm -23 <(printf '%s\n' "${candidate_tests[@]+"${candidate_tests[@]}"}
 if [ -z "$unrun" ]; then pass "every test file in tests/ash runs here or is listed as optional"
 else fail "test files that never run: $unrun"; fi
 
+# A test whose main takes a mode runs only the modes scheduled above, so a file
+# that runs can still hold modes that never do (#460). Every mode a file
+# compares its argument with must be scheduled, or listed here with its reason.
+optional_modes="|smmDailyGarboAbortTest native|smmDailyRolloverTest goodnight|" # needs a login / the start scenario runs the same checks
+unrun_modes=""
+mode_files=0
+for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
+	[ -f "$f" ] || continue
+	grep -qE '^(void main\((string|int) [A-Za-z_]+\)|exports\.main = function \([A-Za-z_]+\))' "$f" || continue
+	mode_files=$((mode_files + 1))
+	base="${f##*/}"
+	name="${base%.*}"
+	while IFS= read -r m; do
+		[ -n "$m" ] || continue
+		grep -qxF "$name $m" "$SCHEDULED_MODES_FILE" && continue
+		case "$optional_modes" in *"|$name $m|"*) continue ;; esac
+		unrun_modes="$unrun_modes $name:$m"
+	done < <(grep -oE '\b(mode|arg|scenario)[[:space:]]*===?[[:space:]]*"[^"]+"' "$f" | sed -E 's/^[^"]*"([^"]+)"$/\1/' | sort -u)
+done
+if [ "$mode_files" -eq 0 ]; then fail "the mode check found no test that takes a mode; it no longer recognises their main"
+elif [ -z "$unrun_modes" ]; then pass "every mode of the $mode_files tests that take one runs here or is listed as optional"
+else fail "test modes that never run:$unrun_modes"; fi
+
 # The expected abort proves intent must reach disk before a task can act.
 finish_worker aborts
 finish_worker cmdfile
@@ -812,19 +863,39 @@ done
 for scenario in "${FENCE_SCENARIOS[@]}"; do
 	cid="fence_$scenario"
 	cf="$WORK_ROOT/cases/$cid.txt"
+	halt="FENCE_TEST_HALT INVARIANT"
 	case "$scenario" in
 		write|garbo) expected="could not write the fence record"; moves=0 ;;
 		pending) expected="pending fence transfer"; moves=0 ;;
 		ambiguous) expected="ambiguous pending fence transfer"; moves=1 ;;
 		corrupt) expected="unreadable fence records"; moves=0 ;;
 		conflict) expected="conflicting fence records"; moves=0 ;;
+		# The startup auto-unfence refuses a pending transfer, an open fight or
+		# choice, and a closet short of the recorded copies (after one return move).
+		recover-pending) expected="pending fence transfer; inspect smmdaily fence-status"; moves=0 ;;
+		recover-combat|recover-choice) expected="cannot auto-unfence during an active fight or choice"; moves=0 ;;
+		recover-missing) expected="auto-unfence left fenced items unreconciled"; moves=1 ;;
+		# An unknown name in smm.daily.fenceItems aborts before any move. That
+		# abort is a plain one, so no halt kind is asked of it.
+		effective-unknown) expected="smm.daily.fenceItems names an unknown item: not a real kol item name"; moves=0; halt="FENCE_TEST_HALT" ;;
 	esac
-	if case_done "$cid" && grep -q "$expected" "$cf" && grep -q "FENCE_TEST_MOVES $moves" "$cf" && grep -q "FENCE_TEST_HALT INVARIANT" "$cf" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' "$cf"; then
+	if case_done "$cid" && grep -qF "$expected" "$cf" && grep -q "FENCE_TEST_MOVES $moves" "$cf" && grep -q "$halt" "$cf" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' "$cf"; then
 		if [ "$scenario" != garbo ] || grep -q 'FENCE_TEST_RESTORED true fixture-original' "$cf"; then
 			pass "fence $scenario fails closed with correct cleanup"
 		else fail "garbo settings not restored on fence abort"; fi
 	else fail "fence $scenario did not stop safely"; show_case_tail "$cid" aborts 12; fi
 done
+
+# The D1a hardening checks: the effective item list, the saved garbo
+# preferences, the startup auto-unfence and the exposure warning (#315, #460).
+cf="$WORK_ROOT/cases/fence_d1a.txt"
+if case_done fence_d1a && extract_pass_verdict "$cf" "smmDailyFenceFailureTest d1a"; then
+	pass "$PASS_VERDICT"
+else
+	fail "smmDailyFenceFailureTest d1a"
+	[ -f "$cf" ] && grep "FAIL\|Expected\|undefined\|aborted" "$cf" | head -40
+	show_case_tail fence_d1a aborts 12
+fi
 
 # An operator halt on a task that aborts outright is recorded as HALT, so the
 # runner's bounded resume leaves the account stopped (#269).
@@ -903,7 +974,8 @@ else fail "smmdaily decisions is not read-only (files written: ${ro_written:-non
 
 # --- the Crimbo 2026 session-log extractor (tools/crimbo26_extract.py) ------
 
-if command -v python3 >/dev/null; then
+# A python3 that is on PATH but does not run (Windows' Store alias) is no python3.
+if python3 -I -c '' >/dev/null 2>&1; then
 	out="$(python3 -I "$REPO/tools/crimbo26_extract.py" "$REPO/tests/fixtures/crimbo26-session-sample.txt" --summary --rooms "$REPO/data/smm-crimbo26-rooms.txt" 2>&1)"
 	rows="$(python3 -I "$REPO/tools/crimbo26_extract.py" "$REPO/tests/fixtures/crimbo26-session-sample.txt" 2>&1)"
 	if grep -qx $'Edifice\t3\t1\t0.200' <<<"$out" && grep -qx $'fights\t3\tveins\t1\tpickaxes\t1' <<<"$out" \
@@ -911,7 +983,7 @@ if command -v python3 >/dev/null; then
 		&& grep -q $'\tmound\t269,-332\t' <<<"$rows" && ! grep -q 'Barf Mountain\|lucky gold ring\|777' <<<"$rows"; then
 		pass "crimbo26_extract.py reads labyrinth fights, veins and pickaxes from a session log"
 	else fail "crimbo26_extract.py: $out"; fi
-else echo "skip: no python3 for crimbo26_extract.py"; fi
+else echo "skip: no working python3 here, so tools/crimbo26_extract.py was not tested (CI runs it)"; fi
 
 # --- the Crimbo 2026 replay harness (#393, council plan 5.2) ------------------
 # smmCrimboReplayTest prints every labyrinth decision for the 20 Dec fixtures as
@@ -961,11 +1033,12 @@ if command -v node >/dev/null; then
 	if out="$(node --test "$REPO/tests/crimbo-replay-tests.cjs" 2>&1)"; then
 		pass "crimbo-replay.cjs: the realised/modelled join, optimum and confirmed_dead replay ($(grep -oE '^(# |ℹ )pass [0-9]+' <<<"$out" | grep -oE '[0-9]+') tests)"
 	else fail "crimbo-replay.cjs tests"; printf '%s\n' "$out" | grep -E 'not ok|Error|expected|actual' | head -20; fi
-else echo "skip: no node for crimbo-replay.cjs"; fi
+elif [ -n "${GITHUB_ACTIONS:-}" ]; then fail "CI has no node for crimbo-replay.cjs"
+else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI runs it)"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.

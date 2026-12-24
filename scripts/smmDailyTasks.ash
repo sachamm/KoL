@@ -15,6 +15,7 @@ import <smmDailyHalloween.ash>
 import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
 import <smmDailyCrimboPnl.ash>
+import <smmDailyCrimboPickaxe.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
@@ -364,7 +365,7 @@ boolean smmDTCrimboOrderDayFrom(boolean crimboFirst, boolean labPending, boolean
 	return crimboFirst && labPending && labKnown && trial == "true" && stopWhy == "";
 }
 
-// Tests only: the CI jar (r29462) has no Endless Hell Labyrinth.
+// Tests only: stands in for a KoLmafia without the Endless Hell Labyrinth (CI's jar before r29555).
 boolean smmDTTestLabyrinthKnown = false;
 boolean smmDTCrimboOrderDay() {
 	boolean known = smmDCLLocation() != $location[none] || (smmDTestMode && smmDTTestLabyrinthKnown);
@@ -423,7 +424,7 @@ int smmDCDietBudgetCapNow() {
 	return smmDCDietBudgetCapNow(smmDTYachtzeeReservedCost());
 }
 
-// Tests only: allow offline grid-fallback execution when r29462 lacks the labyrinth.
+// Tests only: allow offline grid-fallback execution on a KoLmafia that lacks the labyrinth.
 boolean smmDTTestActiveDietDay = false;
 string smmDTTestDietValArgs = "";
 
@@ -888,6 +889,24 @@ boolean smmDTGarboDone() {
 	return smmDTGarboCompletion(get_property("_garboCompleted"), get_property("_smm.daily.garboPaidHold"));
 }
 
+// What the tasks after garbo wait for: the garbo task has finished today. The
+// live preference alone cannot say so. garbo.final and diet.finish start garbo
+// a second time, garbo blanks _garboCompleted as it starts, and a run that then
+// ends unfinished leaves it blank with the garbo task already marked done, so
+// nothing set it again and the nightcap chain skipped for the rest of the day
+// (#415). The engine's own record of the garbo task for this day counts as
+// well. A paid-farming hold blocks either way. smmDTGarboDone stays the garbo
+// task's own done test and garbo.final's: a garbo run that ended unfinished is
+// never recorded as a finished one.
+boolean smmDTGarboRanTodayFrom(string completed, string paidHold, string doneMarker, string epoch) {
+	if (paidHold != "") return false;
+	return completed != "" || (epoch != "" && doneMarker == epoch);
+}
+
+boolean smmDTGarboRanToday() {
+	return smmDTGarboRanTodayFrom(smmDGet("_garboCompleted"), smmDGet("_smm.daily.garboPaidHold"), smmDGet("_smm.daily.done.garbo"), smmDEpoch());
+}
+
 void smmDTRunStart() {
  smmDLRunStart();
  string completed = get_property("_garboCompleted");
@@ -1105,7 +1124,7 @@ void smmDTGarbo() {
 // diet's stop point, the nightcap drink, the overdrunk turns, good_night.
 
 string smmDTAfterGarboReady() {
-	return smmDTGarboDone() ? "" : "garbo has not finished today (run it, or set smm.daily.task.garbo = on)";
+	return smmDTGarboRanToday() ? "" : "garbo has not finished today (run it, or set smm.daily.task.garbo = on)";
 }
 
 // The halloween task spends the turns garbo left, so it waits for garbo too,
@@ -1133,7 +1152,7 @@ string smmDTSpendReadyFrom(boolean garboDone, string garboMode, string override)
 }
 
 string smmDTSpendReady() {
-	return smmDTSpendReadyFrom(smmDTGarboDone(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
+	return smmDTSpendReadyFrom(smmDTGarboRanToday(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
 }
 
 string smmDTSoberAfterGarboReady() {
@@ -1667,7 +1686,7 @@ string smmDTDayEndProblem() {
  if (get_property(kSmmDFencedKey) != "") return "fenced items remain unreconciled";
  string taskProblem = smmDCompletionProblem();
  if (taskProblem != "") return taskProblem;
-	if (!smmDTGarboDone()) return "garbo has not finished today";
+	if (!smmDTGarboRanToday()) return "garbo has not finished today";
 	if (!smmDTOverdrunk()) return "the nightcap is not in: spend down to the diet's stop point (_smm.diet.stopAt = " + get_property("_smm.diet.stopAt") + "), then smmdaily run nightcap";
 	return "";
 }
@@ -1881,6 +1900,11 @@ SmmDailyMetricsRow smmDTBuildMetricsRow(
 	return row;
 }
 
+// plan 1.6 (#391): the day's financial hold, the epoch while a price or budget question is open.
+string smmDTFinancialHoldFrom(string finance, string budget, string epoch) {
+	return (finance != "" || budget != "") ? epoch : "";
+}
+
 void smmDTReportSteps() {
 	string open = smmDTDayEndProblem();
  if (open != "") print("smmDaily: the day is not finished: " + open + ".", "orange");
@@ -1908,7 +1932,7 @@ void smmDTReportSteps() {
  // buys can push a day that smmSpend already spent to the cap a little over.
  if (budget != "") print("smmDaily: spending warning (the day can still finish): " + budget, "orange");
  // plan 1.6 (#391): the runner's second pass never reruns a day with a financial question open
- set_property("_smm.daily.financialHold", (finance != "" || budget != "") ? smmDEpoch() : "");
+ set_property("_smm.daily.financialHold", smmDTFinancialHoldFrom(finance, budget, smmDEpoch()));
  if (finance != "") {
   print("smmDaily: financial review required: " + finance, "orange");
   smmDTaskProblem = finance;
@@ -1934,6 +1958,7 @@ void smmDTReportSteps() {
 	// Crimbo 2026's close-of-day P&L (#393): read-only, silent on a day with no
 	// labyrinth turns and no garbo segments.
 	smmDCPnlReport(todaysLog);
+	smmDCPPnlReport(); // the pickaxe ladder's own lines (plan v5 5.3, #473)
 	timeToRollover();
  set_property("_smm.daily.complete", open == "" ? smmDEpoch() : "");
  // plan 1.6: the runner's second pass needs this session's close to have reported INCOMPLETE
@@ -2035,6 +2060,11 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "yachtzee.access", "open Spring Break Beach (owned spare or price-capped ticket) when Yachtzee beats Shadow Rift", "smmDTYachtzeeAccessReady", "smmDTYachtzeeAccessDone", "smmDTYachtzeeAccess", "", "", "off", "on");
 	smmDTAdd(5, "forced.nc", "spikes, Avalanches and Fiesta Exits at the Shadow Rift, before garbo (a paid Rift fight when no free fight is left)", "smmDTForcedReady", "", "smmDNForcedNoncombats", "smmDLForcedNoncombats", "turns", "legacy", "on");
 	smmDTAdd(5, "sword.seed", "seed Sword of S Words target via locket (1 paid turn, exempt from museumTurns, after forced.nc)", "smmDTSwordSeedReady", "", "smmDTSwordSeed", "", "turns need=1", "off", "on");
+	// plan v5 3.1 (#473): the ladder buys before garbo and the labyrinth, so its listings sell all day and
+	// a long labyrinth or a cut day cannot skip it; between sword.seed and diet.pregarbo so no existing
+	// order contract moves. Its buys are on their own ledger (smmPickaxeLedger.ash): the day's buying
+	// budget is the same with or without it, and smm.daily.meatReserve keeps Meat for the diet and garbo.
+	smmDTAdd(5, "crimbo.pickaxe", "Crimbo 2026: the pickaxe ladder at Uncle P's Antiques (smm.daily.crimboPickaxeResale: off, report or act): unsold pickaxes to the ask, then one purchase at a time while the price shown is at most 0.87 x the market, within smm.daily.crimboPickaxeFloat", "smmDCPReady", "", "smmDCPRun", "", "repeat", "off", "on");
 	smmDTAdd(5, "diet.pregarbo", "diet.ash: fill remaining base organs, ready sweat and phase 2 turngen before garbo", "smmDTDietPreGarboReady", "", "smmDTDietPreGarbo", "", "", "on", "on");
 	smmDTAdd(5, "crimbo.freekills", "Crimbo 2026: strictly 0-turn free kills (26-monster A-Z locket sweep first, then post-locket only if EV > garbo baseline)", "smmDCFreeKillsReady", "smmDCFreeKillsDone", "smmDCFreeKills", "", "nobuy", "off", "on");
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");

@@ -94,7 +94,9 @@ void smmDailyCommand(string command) {
 		break;
 	}
 	case "unfence":
-		smmDUnfence();
+		if (rest == "accept-missing") smmDFenceAcceptMissing();
+		else if (rest != "") abort("Use smmdaily unfence [accept-missing]");
+		else smmDUnfence();
 		break;
 	case "fence-status":
 		smmDFenceStatus();
@@ -115,7 +117,7 @@ void smmDailyCommand(string command) {
 		print("smmDaily: cleared the run lock, lifted any no-buy fence a stopped run left and cleared its collection-grind marker. Finished tasks, daily counters and spending were kept.");
 		break;
 	default:
-		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence | settings | reset");
+		abort("Use smmdaily plan | dry | run [phase|task] | status | decisions | journal [n] | retry <task> | book | audit | income | fence-status | unfence [accept-missing] | settings | reset");
 	}
 }
 

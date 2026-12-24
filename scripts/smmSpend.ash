@@ -16,6 +16,7 @@ import <smmDailyReceipts.ash>
 import <smmNpcResale.ash>
 import <smmPortfolio.ash>
 import <smmPurchaseLog.ash>
+import <smmPickaxeLedger.ash>
 
 
 string kSmmSpendStartKey = "_smm.spend.startMeat";   // cleared at rollover
@@ -107,8 +108,12 @@ void smmSpendDayStart() {
 	set_property(kSmmSpendStartKey, lastClose != "" ? lastClose.to_int() : smmSpendLiquidMeat());
 }
 
-// Record the Meat held now as the point the next day opens from.
+// Record the Meat held now as the point the next day opens from. The pickaxe
+// ladder's ledger is brought in line with the stock first, so a pickaxe whose
+// sale is already in that Meat is not charged to the next day too (#473).
+void smmSpendPickaxeClose();
 void smmSpendDayClose() {
+	smmSpendPickaxeClose();
 	set_property(kSmmSpendCloseKey, smmSpendLiquidMeat());
 }
 
@@ -119,10 +124,14 @@ int smmSpendSpent() { return get_property(kSmmSpendSpentKey).to_int(); }
 int smmSpendLoggedSpentFrom(int spent, int adjustment) { return max(0, spent + adjustment); }
 int smmSpendLoggedSpent() { return smmSpendLoggedSpentFrom(smmSpendSpent(), get_property(kSmmSpendLogAdjustmentKey).to_int()); }
 
-// Meat netted today by everything except this script's own purchases.
+// Meat netted today by everything except this script's own purchases. A
+// Crimbonium pickaxe bought at Uncle P's to sell again is stock, not spending
+// (plan v5 3.1, #473): smmSpendPickaxeAdjust() below puts the net right.
+int smmSpendPickaxeAdjust();
+int smmSpendNetFrom(int liquid, int spent, int start, int pickaxeAdjust) { return liquid + spent - start + pickaxeAdjust; }
 int smmSpendNet() {
 	if (!smmSpendStarted()) return 0;
-	return smmSpendLiquidMeat() + smmSpendSpent() - get_property(kSmmSpendStartKey).to_int();
+	return smmSpendNetFrom(smmSpendLiquidMeat(), smmSpendSpent(), get_property(kSmmSpendStartKey).to_int(), smmSpendPickaxeAdjust());
 }
 
 // Meat that every other non-garbo purchase of the day cost: the old daily code,
@@ -195,6 +204,40 @@ boolean smmSpendSetReadOnly(boolean on) {
  smmSpendReadOnly = on;
  return prev;
 }
+// The pickaxe ladder's part of the day's net (smmPickaxeLedger.ash): plus the
+// cost of pickaxes bought at Uncle P's today and still held or listed, less
+// the cost of earlier days' pickaxes sold today. The session log is not read
+// here: whoever reads it for the purchase booking hands it over, so a purchase
+// made by hand counts from the next booking on (until then the net is lower,
+// which is the safe side).
+int [int] smmSpendPickaxeLogCosts;
+void smmSpendPickaxeSeeLog(string log) { smmSpendPickaxeLogCosts = smmPXLogCosts(log); }
+int smmSpendPickaxeAdjust() {
+ if (smmSpendOperatingTestMode) return 0;
+ string lots = get_property(kSmmPXLotsKey);
+ int carriedSold = max(0, get_property(kSmmPXCarriedSoldKey).to_int());
+ if (lots == "" && count(smmSpendPickaxeLogCosts) == 0) return -carriedSold;
+ item pickaxe = "Crimbonium pickaxe".to_item();
+ if (pickaxe == $item[none] || pickaxe.name != "Crimbonium pickaxe") return -carriedSold;
+ return smmPXNetAdjustFrom(lots, get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts, shop_amount(pickaxe), item_amount(pickaxe),
+  get_property(kSmmPXHeldKey).to_int(), smmGameDate().to_int(), carriedSold);
+}
+void smmSpendPickaxeClose() {
+ if (smmSpendOperatingTestMode || smmSpendReadOnly) return;
+ item pickaxe = "Crimbonium pickaxe".to_item();
+ if (pickaxe == $item[none] || pickaxe.name != "Crimbonium pickaxe") return;
+ string mode = get_property("smm.daily.crimboPickaxeResale");
+ if (mode.to_lower_case() != "act" && get_property(kSmmPXLotsKey) == "") return;
+ // KoLmafia loads the shop once a session and does not see sales to other players
+ if (!refresh_shop()) { print("Spending: the shop did not refresh; the pickaxe ledger is left for its next look.", "orange"); return; }
+ SmmPXClose close = smmPXCloseFrom(mode, get_property(kSmmPXLotsKey), get_property(kSmmPXBoughtKey), smmSpendPickaxeLogCosts,
+  shop_amount(pickaxe), item_amount(pickaxe), get_property(kSmmPXHeldKey).to_int(), smmGameDate().to_int(), get_property(kSmmPXCarriedSoldKey).to_int());
+ if (!close.write) return;
+ set_property(kSmmPXLotsKey, close.lots);
+ set_property(kSmmPXHeldKey, close.held.to_string());
+ set_property(kSmmPXBoughtKey, close.bought);
+ set_property(kSmmPXCarriedSoldKey, close.carriedSold > 0 ? close.carriedSold.to_string() : "");
+}
 void smmSpendRefreshOperating() {
  // Purchases change Meat, so unchanged Meat (and an unchanged day start)
  // means no new purchase lines to book. Store sales not yet withdrawn change
@@ -213,6 +256,7 @@ void smmSpendRefreshOperating() {
  } else logs = smmSpendSessionLogs();
  if (count(logs) == 0) return;
  smmSpendOperatingVerified = true;
+ smmSpendPickaxeSeeLog(logs[0]);
  SmmDPurchaseBooking booked = smmDBookPurchaseLog(
   logs[0],
   smmSpendLoggedSpentFrom(smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(), smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int()),
@@ -255,6 +299,7 @@ int smmSpendBudget() {
    if (smmSpendOperatingTestHasLog) logs[0] = smmSpendOperatingTestLog;
   } else logs = smmSpendSessionLogs();
   if (count(logs) == 0) return 0;
+  smmSpendPickaxeSeeLog(logs[0]);
   SmmDPurchaseBooking booked = smmDBookPurchaseLog(
    logs[0],
    smmSpendLoggedSpentFrom(smmSpendOperatingProperty(kSmmSpendSpentKey).to_int(), smmSpendOperatingProperty(kSmmSpendLogAdjustmentKey).to_int()),
@@ -523,21 +568,72 @@ boolean smmSpendAttachDailyAdapters() {
 }
 boolean smmSpendDailyAdaptersAttached = smmSpendAttachDailyAdapters();
 
+// The buy map (item, worth of one copy, copies to keep on hand), read once.
+int [item, int] smmSpendBuyMapRows;
+int [item] smmSpendBuyMapKeeps;
+boolean smmSpendBuyMapLoaded;
+boolean smmSpendBuyMapRead;
+
+// A row Pass 1 can act on.
+boolean smmSpendBuyMapRowBuys(boolean known, boolean tradeable, int worth, int keep) {
+	return known && tradeable && worth > 0 && keep > 0;
+}
+
+boolean smmSpendBuyMapLoad() {
+	if (smmSpendBuyMapLoaded) return smmSpendBuyMapRead;
+	smmSpendBuyMapLoaded = true;
+	smmSpendBuyMapRead = file_to_map(kSmmSpendBuyMapFile, smmSpendBuyMapRows);
+	if (!smmSpendBuyMapRead) print("Spending: could not read " + kSmmSpendBuyMapFile, "orange");
+	foreach it, worth, keep in smmSpendBuyMapRows
+		if (smmSpendBuyMapRowBuys(it != $item[none], it.tradeable, worth, keep))
+			smmSpendBuyMapKeeps[it] = max(smmSpendBuyMapKeeps[it], keep);
+	return smmSpendBuyMapRead;
+}
+
+// Copies of an item Pass 1 keeps on hand; 0 for an item it does not buy.
+int smmSpendBuyMapKeep(item it) {
+	smmSpendBuyMapLoad();
+	return (smmSpendBuyMapKeeps contains it) ? smmSpendBuyMapKeeps[it] : 0;
+}
+
+// Copies Pass 1 still wants. Copies in our own shop count as held: buying an
+// item while we are selling it only moves Meat in a circle (#425).
+int smmSpendBuyMapWanted(int keep, int onHand, int inShop) {
+	return max(0, keep - max(0, onHand) - max(0, inShop));
+}
+
+// Inventory copies the surplus listing leaves alone: the operating keep, or the
+// buy map's keep quantity when that is larger. A listed copy that Pass 1 buys
+// back next run spends the positive-return allowance on nothing (#425).
+int smmSpendSaleKeepFrom(int museumKeep, int buyMapKeep) { return max(max(0, museumKeep), max(0, buyMapKeep)); }
+int smmSpendSaleKeep(item it) { return smmSpendSaleKeepFrom(smmMuseumKeep(it), smmSpendBuyMapKeep(it)); }
+
+// Museum stock left once the sale keep is set aside: the copies the buy map
+// keeps above the operating keep cannot also count toward the Display Case
+// target, or they would be counted twice and the surplus listed early.
+int smmSpendSaleStockFrom(int museumStock, int museumKeep, int saleKeep) {
+	return max(0, museumStock - max(0, saleKeep - max(0, museumKeep)));
+}
+
+// Copies the portfolio may list: beyond first place, the sale keep and holds.
+int smmSpendSurplus(item it, int first, boolean known) {
+	int museumKeep = smmMuseumKeep(it);
+	int saleKeep = smmSpendSaleKeepFrom(museumKeep, smmSpendBuyMapKeep(it));
+	return smmPortfolioSurplus(item_amount(it), saleKeep, smmMuseumHeld(it), display_amount(it),
+		smmSpendSaleStockFrom(smmMuseumStock(it), museumKeep, saleKeep), first, known);
+}
+
 // Pass 1: positive return. The buy map lists items with what one copy is worth
 // to us and how many to keep on hand. A copy priced under that worth returns
 // more than it costs. Best return per Meat first.
 void smmSpendPositiveReturn() {
-	int [item, int] buy_map;
-	if (!file_to_map(kSmmSpendBuyMapFile, buy_map)) {
-		print("Spending: could not read " + kSmmSpendBuyMapFile, "orange");
-		return;
-	}
+	if (!smmSpendBuyMapLoad()) return;
 
 	SmmSpendOffer [int] offers;
 	int lookups = 0;
-	foreach it, worth, keep in buy_map {
-		if (it == $item[none] || !it.tradeable || worth <= 0) continue;
-		int wanted = keep - available_amount(it);
+	foreach it, worth, keep in smmSpendBuyMapRows {
+		if (!smmSpendBuyMapRowBuys(it != $item[none], it.tradeable, worth, keep)) continue;
+		int wanted = smmSpendBuyMapWanted(keep, available_amount(it), shop_amount(it));
 		if (wanted < 1) continue;
 		// a fresh stored price well above the item's worth needs no request
 		if (historical_price(it) > worth && historical_age(it) < 2.0) continue;
@@ -838,14 +934,16 @@ void smmSpendDeposit(item it) {
 }
 
 
-// Pass 3: Museum places at no more than the average sale price. What the
-// budget still allows after the first two passes goes to the cheapest whole
-// gaps: to the top ten for every item before any toward first place, the
-// cheapest verified quote first within the bounded lookup pool. Historical
-// prices only seed discovery order, never purchase order or affordability.
-// Rule 3 holds: nothing is paid above the average sale
-// price. Only gaps whose full ceiling cost fits are attempted; limited
-// listings can still cause partial fills, which do not establish a place.
+// Museum gaps that are not on sale (smmSpendPortfolio, smm.spend.rankPass).
+// What the collection budget still allows after the first two passes goes to
+// whole gaps: to the top ten for every item before any toward first place,
+// the smallest quoted ceiling cost first within the bounded lookup pool.
+// Historical prices only seed discovery order, never purchase order or
+// affordability. Each copy is paid at most smmPriceCap(average), the average
+// sale price plus 10% (the general cap since 2026-11-30). Only gaps whose full
+// ceiling cost fits are attempted; limited listings can still cause partial
+// fills, which do not establish a place. (For context: a sale gap is paid at
+// most the lower of the quote and the average less smm.spend.minDiscount.)
 // On 2026-11-24 nine such gaps (about 2.5M Meat for nine #1 places) were
 // bought by hand after the day was over.
 boolean smmSpendRankPassOn() { return get_property("smm.spend.rankPass") != "false"; }
@@ -915,6 +1013,24 @@ void smmSpendSettleMiss(int [int] misses, item it, boolean done) {
 // it again). 0 when the purchase was partial or not a whole gap.
 int smmSpendPlacePrice(boolean whole, int stillMissing, int spent) {
  return whole && stillMissing <= 0 && spent > 0 ? 2 * spent : 0;
+}
+
+// The recorded c* is the dearest whole gap bought today (#426,
+// maximize-daily-goals-plan.md step 3): a cheaper gap bought later in the pass,
+// or by a later run the same day, never lowers it. Returns the price to
+// record, or 0 to leave the record as it is.
+string kSmmSpendPlacePriceDayKey = "_smm.museum.placePriceDay";
+int smmSpendPlacePriceRecord(int dayMax, int passMax) {
+ return passMax > max(0, dayMax) ? passMax : 0;
+}
+
+// Fallback c* for a pass that bought no whole gap: twice the quoted cost of the
+// cheapest verified whole gap the allowance could not cover. Folds one gap's
+// cost into the best estimate so far (0 = none yet).
+int smmSpendPlaceEstimate(int best, int gapCost) {
+ if (gapCost <= 0) return max(0, best);
+ int price = 2 * gapCost;
+ return best <= 0 || price < best ? price : best;
 }
 
 // A day number for the KoL day: the next rollover's timestamp is the same all
@@ -1019,6 +1135,59 @@ SmmMallSupply smmSpendCheckMallSupply(item it, int wanted, int maxPrice) {
 	return smmSpendParseMallSupply(it, wanted, maxPrice, out, kSmmSpendMallSearchLimit);
 }
 
+// Plan v5 3.3 (#472): the same summary lines as price tiers, cheapest first.
+SmmMallListing [int] smmSpendParseMallTiers(string output) {
+	SmmMallListing [int] tiers;
+	foreach _, rawLine in split_string(output, "\\r?\\n") {
+		matcher m = create_matcher("^([0-9,]+)\\s+@\\s+([0-9,]+)\\s+[Mm]eat$", replace_all(create_matcher("^\\s+|\\s+$", rawLine), ""));
+		if (!find(m)) continue;
+		SmmMallListing tier;
+		tier.quantity = to_int(to_string(replace_string(group(m, 1), ",", "")));
+		tier.price = to_int(to_string(replace_string(group(m, 2), ",", "")));
+		if (tier.quantity >= 1 && tier.price >= 1) tiers[count(tiers)] = tier;
+	}
+	sort tiers by value.price;
+	return tiers;
+}
+
+// The mall price at a depth: the lowest price tier at which the cumulative
+// quantity reaches `depth`, 0 when the tiers returned never reach it (the
+// search gave no price). `searchmall` counts the character's own shop and does
+// not name stores, so the own lot (ownQty copies at ownPrice) is taken out of
+// the tier at its own price first: never more than that tier holds, no other
+// tier is touched and no tier counts below 0.
+int smmSpendMallDepthPriceFrom(SmmMallListing [int] tiers, int depth, int ownPrice, int ownQty) {
+	if (depth < 1) return 0;
+	int reached = 0;
+	int ownLeft = max(0, ownQty);
+	foreach _, tier in tiers {
+		int others = tier.quantity;
+		if (tier.price == ownPrice) {
+			int own = min(others, ownLeft);
+			others -= own;
+			ownLeft -= own;
+		}
+		reached += others;
+		if (reached >= depth) return tier.price;
+	}
+	return 0;
+}
+
+// One live exact-match `searchmall`, sent as smmSpendCheckMallSupply sends it:
+// a game request that always goes out and replaces KoLmafia's cached price.
+// "" when logged out or the name cannot be quoted.
+string smmSpendSearchMallOutput(item it) {
+	if (it == $item[none] || my_id().to_int() < 1) return "";
+	if (it.name.contains_text("\"") || to_lower_case(it.name).contains_text("with limit")) return "";
+	return cli_execute_output("searchmall \"" + it.name + "\" with limit " + kSmmSpendMallSearchLimit);
+}
+
+// The search and the tier read in one call (one game request), for callers
+// that need only the price at one depth.
+int smmSpendMallDepthPrice(item it, int depth, int ownPrice, int ownQty) {
+	return smmSpendMallDepthPriceFrom(smmSpendParseMallTiers(smmSpendSearchMallOutput(it)), depth, ownPrice, ownQty);
+}
+
 boolean smmSpendWholeGapBlocked(SmmMallSupply supply, int wanted) {
 	return supply.known && supply.complete && supply.available < max(0, wanted);
 }
@@ -1049,8 +1218,8 @@ int [int] smmSpendPortfolioOrder(int [int] rotated, float [int] stake, int ranke
 }
 
 // Canonical Crimbo 2026 item list owned exclusively by crimbo.store for surplus
-// listing (daily sales caps, shop-stock limits, gem reserves, pickaxe 2M floor,
-// and hand-sold exclusions). Shared with smmDailyCrimbo.ash (#370).
+// listing (daily sales caps, shop-stock limits, gem reserves and hand-sold
+// exclusions). Shared with smmDailyCrimbo.ash (#370).
 string [int] smmSpendCrimboItemNames() {
 	string [int] names;
 	foreach i, name in split_string("Crimbonium pickaxe,Hell diamond,Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,"
@@ -1100,7 +1269,7 @@ void smmSpendPortfolio() {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
-  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
   int missing=smmMuseumMissing(it,goal);
   if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
   ids[count(ids)]=it.to_int();
@@ -1109,6 +1278,7 @@ void smmSpendPortfolio() {
    stake[it.to_int()]=surplus>0 ? estimate*surplus : -estimate*max(1,missing);
  }
  SmmPortfolioOffer [int] offers;
+ int [item] gapCost; // quoted cost of each verified whole gap, for the fallback c*
  int lookups;
  int ranked=min(smmSpendMaxLookups()/2,count(stake));
  foreach i, id in smmSpendPortfolioOrder(smmSpendRotate(ids,"smm.spend.portfolioCursor"),stake,ranked) {
@@ -1129,7 +1299,7 @@ void smmSpendPortfolio() {
   SmmMuseumGoal goal=smmMuseumGoal(it);
   SmmPortfolioOffer offer;
   offer.it=it;
-  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,true);
+  int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
   if (surplus>0) {
    offer.sell=true; offer.quantity=surplus;
    offer.limit=max(autosell_price(it)+1,min(price,floor(average)));
@@ -1146,16 +1316,22 @@ void smmSpendPortfolio() {
    // silently fill higher listings at a smaller discount than was ranked.
    offer.limit=sale ? min(price,floor(average*(1.0-smmSpendMinDiscount()))) : smmPriceCap(average);
    if (price>offer.limit) continue;
+   if (offer.whole) gapCost[it]=offer.quantity*price;
   }
   offers[count(offers)]=offer;
  }
  SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,smmSpendCollectionBudget());
  print("Spending: portfolio selected "+count(plan)+" actions from "+count(offers)+" verified quotes; listings contribute no spending allowance.","blue");
+ // A whole gap the plan left out is one the allowance could not cover.
+ boolean [item] planned; int placeEstimate;
+ foreach i, choice in plan planned[choice.it]=true;
+ foreach it, cost in gapCost if (!(planned contains it)) placeEstimate=smmSpendPlaceEstimate(placeEstimate,cost);
+ int passPlacePrice; item passPlaceItem;
  try { foreach i, choice in plan {
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
-   int quantity=smmSpendCrimboSellBlocked(it) ? 0 : min(choice.quantity,smmPortfolioSurplus(item_amount(it),smmMuseumKeep(it),smmMuseumHeld(it),display_amount(it),smmMuseumStock(it),goal.first,goal.known));
+   int quantity=smmSpendCrimboSellBlocked(it) ? 0 : min(choice.quantity,smmSpendSurplus(it,goal.first,goal.known));
    if (quantity<=0) continue;
    boolean listed=false;
    int ask=smmMarketAsk(choice.limit,mall_price(it)); // never more than 10% under the market (#364)
@@ -1187,13 +1363,20 @@ void smmSpendPortfolio() {
   if (spent<=0) continue;
   smmSpendDeposit(it);
   int placePrice=smmSpendPlacePrice(choice.whole,choice.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,smmMuseumGoal(it)),spent);
-  if (placePrice>0 && !smmSpendDryRun()) {
-   set_property("smm.museum.placePrice",placePrice.to_string());
-   set_property("smm.museum.placePriceItem",it.to_int().to_string());
-  }
+  if (placePrice>passPlacePrice) { passPlacePrice=placePrice; passPlaceItem=it; }
  } }
- // Saved even when an action aborts: what went through is no miss.
- finally { if (!smmSpendDryRun()) set_property(kSmmSpendPortfolioMissKey,smmSpendRankMissString(misses,today,retryDays)); }
+ // Saved even when an action aborts: what went through is no miss, and a gap
+ // that was bought still prices the Museum.
+ finally { if (!smmSpendDryRun()) {
+  set_property(kSmmSpendPortfolioMissKey,smmSpendRankMissString(misses,today,retryDays));
+  int dearest=smmSpendPlacePriceRecord(get_property(kSmmSpendPlacePriceDayKey).to_int(),passPlacePrice);
+  if (dearest>0) {
+   set_property("smm.museum.placePrice",dearest.to_string());
+   set_property("smm.museum.placePriceItem",passPlaceItem.to_int().to_string());
+   set_property(kSmmSpendPlacePriceDayKey,dearest.to_string());
+  } else if (passPlacePrice<=0 && placeEstimate>0)
+   set_property("smm.museum.placePriceEstimate",placeEstimate.to_string());
+ } }
 }
 
 // The whole step. Can run any number of times a day: each run spends only what

@@ -24,7 +24,18 @@ void smmGuardBuyObserved(item it, int bought, int limit) {
  else if (bought == 0 && limit > 0) smmGuardDeniedBuys[it] = max(smmGuardDeniedBuys[it], limit);
 }
 boolean smmGuardLogSeen;
+// Offline tests only (tests/ash/smmDailyBuyGuardBridgeTest.ash), as
+// smmSpendTestMode is for spending: skip the logged-in run checks, take the
+// allowance from smmGuardTestBudget and record buys instead of sending them.
+// Never set by a production caller.
+boolean smmGuardTestMode = false;
+int smmGuardTestBudget;
+int smmGuardTestFill;
+int smmGuardTestBuyCalls;
+int smmGuardTestLastQuantity;
+int smmGuardTestLastLimit;
 void smmGuardReady() {
+ if (smmGuardTestMode) return;
  if (smmGuardEpoch == "") smmGuardEpoch = smmDEpoch();
  smmDRequireEpoch(smmGuardEpoch);
  smmDRequireActiveDay();
@@ -53,6 +64,16 @@ void smmGuardBeginWorker() {
 // fetched are saved for the day.
 void smmGuardEndWorker() { smmPricegunFlush(); }
 
+int smmGuardBudget() { return smmGuardTestMode ? smmGuardTestBudget : smmSpendBudget(); }
+
+int smmGuardNativeBuy(int quantity, item it, int limit) {
+ if (!smmGuardTestMode) return buy(quantity, it, limit);
+ smmGuardTestBuyCalls += 1;
+ smmGuardTestLastQuantity = quantity;
+ smmGuardTestLastLimit = limit;
+ return min(quantity, max(0, smmGuardTestFill));
+}
+
 int smmGuardReserve(item it, int reserved) {
  return smmGuardReserveBeforeBuy contains it ? min(reserved, smmGuardReserveBeforeBuy[it]) : reserved;
 }
@@ -76,9 +97,15 @@ boolean smmGuardCraft(int quantity, item product) {
 int smmGuardBuy(int quantity, item it, int requested) {
  smmGuardReady();
  float average = smmDCeilingAverage(it, smmSpendAveragePrice(it));
- SmmGuardOffer offer = smmGuardOfferFor(quantity, requested, average, smmSpendBudget());
+ SmmGuardOffer offer = smmGuardOfferFor(quantity, requested, average, smmGuardBudget());
  if (offer.quantity <= 0) {
   print("smmDaily: direct garbo buy held for " + it + "; no verified price or shared allowance", "orange");
+  return 0;
+ }
+ // The mall filled none at this ceiling or a higher one earlier in this worker:
+ // asking again sends the same request for the same answer (#497).
+ if (!smmGuardMayTryBuy(it, offer.limit)) {
+  print("smmDaily: direct garbo buy held for " + it + "; no fill at " + smmGuardDeniedBuys[it] + " Meat earlier in this worker", "orange");
   return 0;
  }
  // No Museum lookup here: without a stored ranking every owned copy counts as reserved.
@@ -86,7 +113,7 @@ int smmGuardBuy(int quantity, item it, int requested) {
  smmGuardReady(); // quote, ledger and Museum lookups may have made requests
  int pending = smmSpendGarboPending();
  int cash = my_meat();
- int bought = buy(offer.quantity, it, offer.limit);
+ int bought = smmGuardNativeBuy(offer.quantity, it, offer.limit);
  smmDRequireEpoch(smmGuardEpoch);
  smmGuardBuyObserved(it, bought, offer.limit);
  // Charge observed cash provisionally while the guarded garbo segment is open:

@@ -11,6 +11,7 @@ Plan 5.2 replay harness (#390, lane C #393); copied read-only from runtime data 
 | `confirmed-dead-3day.json` | Plan 2.3/5.2 fixture (127 skips + 16 cold controls) | Real coordinates/elements; synthetic days and potion tests. |
 | `requirements.json` | 7 ++ stench piles naming resistance requirements | From 18-21 Dec `resistance_short` fingerprints (journal integer distance kept for provenance). |
 | `golden.txt`, `join-golden.txt` | Expected ASH replay and Node join output | Generated via `SMM_REPLAY_UPDATE=1 bash tests/smmdaily-tests.sh`. |
+| `smm-replay-writer-turns.txt` | 9 synthetic rows in the shapes the labyrinth writes since 22 Dec (21 columns): a listed pile, a shortfall and its retry keyed `|2` in the same turn, a vein with nothing to mine, a mined vein, a `dead` marker, a Giant Vein | `map_to_file` output of `SmmDCLTurn` rows; `tests/ash/smmDailyCrimboPilesTest.ash` rebuilds the rows and fails when the file differs (#431). Coordinates, values and the player are made up. |
 
 ## Pages
 
@@ -18,10 +19,14 @@ No raw pile pages are captured yet: `collected`, `resistance_short` (`requires 5
 
 ## Running by hand
 
-    node tools/crimbo-replay.cjs join --turns <data>/smm-crimbo26-turns.txt --map <data>/smm-crimbo26-map-<id>.txt
-    node tools/crimbo-replay.cjs optimum --turns <data>/smm-crimbo26-turns.txt --prices tests/fixtures/crimbo-replay/golden.txt --floor 5175
+    node tools/crimbo-replay.cjs join --turns <data>/smm-crimbo26-turns.txt --fields need,yieldHalf,outcome --map <data>/smm-crimbo26-map-<id>.txt
+    node tools/crimbo-replay.cjs optimum --turns <data>/smm-crimbo26-turns.txt --fields need,yieldHalf,outcome --prices tests/fixtures/crimbo-replay/golden.txt --floor 5175
 
-Note: `--floor` defaults to `0` when omitted; pass `--floor` explicitly for Acceptance 4 calculations.
+`--fields need,yieldHalf,outcome` names the three telemetry columns the turns file has had since 22 Dec (the file is rewritten to 21 columns the first time `main` writes it); without it the tool refuses such a file. A file from before then has no such columns and takes no `--fields`.
+
+`optimum` needs `--floor`: at floor 0 every turn taken counts as worth taking, so the ratio is 1 whatever the day did. `--map` must name a map file with rows; an empty or wrong file is an error, not "no map".
+
+Piles are judged by what the run modelled for them: twice the row's `yieldHalf` when the row has it (for a pile on the shared list that is twice the listed resistance, #411), else the distance model. `pileModelFromRow` in `--json` says how many piles used the row's figure.
 
 ## Fixture findings (21 Dec)
 

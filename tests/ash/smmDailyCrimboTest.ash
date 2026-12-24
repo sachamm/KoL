@@ -242,14 +242,15 @@ void main() {
 		&& smmDCGrimoireMaxDeposit("Grimoire of Wrath", true, 2) == 2
 		&& smmDCGrimoireMaxDeposit("old infernal key", false, 2) == 2, "unread grimoire deposit capped at owned-1 even with multiple copies");
 
-	// exact names only: the pinned pre-Crimbo KoLmafia knows none of these, and
-	// a fuzzy match must not stand in for them
-	check(smmDCItem("chicken vapor") == $item[none] && smmDCItem("Hell ruby") == $item[none], "Crimbo 2026 items are unknown to the pinned KoLmafia");
+	// exact names only: the pinned KoLmafia (r29555) knows all of these, and
+	// a fuzzy match ("Hell rub" finds Hell ruby) must not stand in for them
+	check(smmDCItem("chicken vapor").name == "chicken vapor" && smmDCItem("Hell ruby").name == "Hell ruby"
+		&& smmDCItem("chicken vap") == $item[none] && smmDCItem("Hell rub") == $item[none], "Crimbo 2026 items resolve on the pinned KoLmafia, by exact name only");
 	foreach name, skillName in books
-		check(smmDCItem(name) == $item[none] && smmDCSkill(skillName) == $skill[none], name + " and " + skillName + " match nothing older");
+		check(smmDCItem(name).name == name && smmDCSkill(skillName).name == skillName, name + " and " + skillName + " resolve to themselves");
 	check(smmDCItem("seal-clubbing club") == $item[seal-clubbing club], "a known name still resolves");
 	check(smmDCItem("seal-clubbing") == $item[none], "a partial name does not");
-	check(smmDCVaporReady() != "" && smmDCGrimoiresReady() != "", "offline both tasks say why they wait");
+	check(smmDCVaporReady() == "" && smmDCGrimoiresReady() != "", "offline the known vapor is ready and the grimoires, none held, say why they wait");
 
 	// the tasks: grimoires before diet (phase 1), vapor + shop.early in phase 2, freekills in phase 5
 	SmmDTask vapor = smmDTasks[smmDTaskIndex["crimbo.vapor"]];
@@ -303,7 +304,7 @@ void main() {
 	float [int] empty;
 	check(smmDCMedian(odd) == 3 && smmDCMedian(even) == 2.5 && smmDCMedian(empty) == 0, "medians");
 	check(smmDCSalesCap(68, false) == 17 && smmDCSalesCap(48, false) == 12 && smmDCSalesCap(1, false) == 1 && smmDCSalesCap(0, false) == 1, "a quarter of the last day, at least 1");
-	check(smmDCSalesCap(56, true) == 3 && smmDCSalesCap(6, true) == 1, "store-made items at most 3");
+	check(smmDCSalesCap(56, true) == 14 && smmDCSalesCap(6, true) == 1, "store-made items: a quarter too, no longer at most 3 (plan v5 3.2)");
 	check(smmDCMakeToday(2, 3, 0) == 5 && smmDCMakeToday(0, 3, 2) == 1 && smmDCMakeToday(0, 1, 4) == 0, "store items to make: Museum gap plus the cap, less what was made");
 	check(smmDCListToday(10, 4, 1, 0) == 3 && smmDCListToday(2, 4, 0, 0) == 2 && smmDCListToday(5, 4, 9, 0) == 0, "listing: spare copies up to the day's cap");
 	check(smmDCListToday(10, 4, 0, 3) == 1 && smmDCListToday(10, 4, 0, 6) == 0, "unsold shop stock counts against the cap");
@@ -313,7 +314,8 @@ void main() {
 	check((handSold contains "Crimbonium pickaxe") && (handSold contains "shard of Helletite") && (handSold contains "Grimoire of Gluttony") && (handSold contains "Grimoire of Wrath (used)") && !(handSold contains "old infernal key"), "all 7 grimoires/(used), shards, and opt-out pickaxes are hand-sold");
 	boolean [string] handSoldSellPick = smmDCHandSold(true);
 	check(!(handSoldSellPick contains "Crimbonium pickaxe") && (handSoldSellPick contains "Grimoire of Wrath"), "crimboSellPickaxe allows auto-listing spare pickaxes while keeping grimoires hand-sold");
-	check(smmDCPickaxeListOk(true, 2000000) && !smmDCPickaxeListOk(true, 1999999) && !smmDCPickaxeListOk(false, 3000000), "pickaxe auto-list requires >= 2M mall price");
+	// plan v5 3.1 (#473): the 2,000,000 list floor is gone; crimboSellPickaxe alone decides (handSold above)
+	check(!(smmDCHandSold(true) contains "Crimbonium pickaxe") && (smmDCHandSold(false) contains "Crimbonium pickaxe"), "pickaxe auto-list follows crimboSellPickaxe with no mall-price floor");
 	check(smmDCRuleValueWithMall(m, false, 20000).to_int() == 14000 && smmDCRuleValueWithMall(nothing, false, 999999999) == 0 && smmDCRuleValueWithMall(nothing, true, 999999999) == 0, "stale-market guard caps downward only and never invents a price without Pricegun data");
 	check(smmDCSalesCap(2, false, true) == 5 && smmDCSalesCap(4, false, true) == 5 && smmDCSalesCap(19, false, true) == 5 && smmDCSalesCap(24, false, true) == 6 && smmDCSalesCap(2, true, true) == 1 && smmDCSalesCap(2, false, false) == 1, "early liquidity cap is monotonic (at least 5/day on drops, capped at 3 on store-made)");
 	check(smmDCArbitrageOk(500000, 500000, 100, 2000, 2000) && !smmDCArbitrageOk(220000, 220000, 100, 2000, 2000)
@@ -395,7 +397,7 @@ void main() {
 	check(got["Crimbonium pickaxe"] == 1 && got["Hell diamond"] == 3 && got["inflammable leaf"] == 2, "acquired items: " + smmDCLAcquiredText(got));
 	got = smmDCLAcquired("You acquire an effect: <b>Hot Hands</b> (5)<br>You acquire an intrinsic: <b>Thing</b><br>You acquire <b>3 seal teeth</b><br>You acquire <b>4 Hell gizmos</b></td>");
 	check(count(got) == 2 && got["seal tooth"] == 3 && got["Hell gizmos"] == 4, "effects are not items; KoL's plurals count: " + smmDCLAcquiredText(got));
-	check(smmDCLLocation() == $location[none], "the pinned KoLmafia has no labyrinth location");
+	check(smmDCLLocation().to_string() == "Endless Hell Labyrinth", "the pinned KoLmafia knows the labyrinth location");
 	check(smmDCLReady() != "" && smmDCGarboLeave() == 0, "offline: no labyrinth turns, garbo leaves nothing extra");
 	check(smmDGet(kSmmDCLLeaveKey) == "" && !smmDCLDone(), "no coordinates: no reservation saved and the labyrinth stays pending for a rerun");
 	smmDTestMode = true;
@@ -430,7 +432,7 @@ void main() {
 	// gem piles and the Giant Vein (#374)
 	check(smmDCLPileElement("A Pile of Hot Gems") == "hot" && smmDCLPileElement("A Pile of Sleaze Gems") == "sleaze" && smmDCLPileElement("A Gem Vein") == "", "pile element from its title");
 	check(smmDCLPileGems(880) == 101.0 && smmDCLPileGems("500,500", 707.1) == 101.0 && smmDCLPileGems("500,-500", 707.1) == 81.0 && smmDCLPileGems(2000) == 102.0 && smmDCLPileGems(-5) == 0.0, "pile gems: quadrant-calibrated rounded yield, at most 102");
-	check(smmDCLGiantVeinGems() == 700.0, "Giant Vein constant prior is 700 gems");
+	check(smmDCLGiantVeinGems() == 620.0, "Giant Vein prior is 620 gems (plan v5 2.1)");
 	SmmDCLMapRow [string] pileRows;
 	pileRows["800,0"] = new SmmDCLMapRow(6, 800, 0, 800.0, "hot", "abc", "The Abc", "trial", "A Pile of Hot Gems", false, false, false);
 	pileRows["100,0"] = new SmmDCLMapRow(7, 100, 0, 100.0, "cold", "abc", "The Abc", "trial", "A Pile of Cold Gems", false, false, false);
@@ -503,7 +505,11 @@ void main() {
 	smmDSet(kSmmDCLLeaveKey, "3");
 	check(smmDCLLeaveNow() == smmDCLCapNow(), "crimboFirst: the labyrinth is not capped to garbo's pre-run snapshot");
 	smmDSet(kSmmDCLLeaveKey, "");
-	check(smmDCAskReady() != "", "offline: nothing to ask");
+	check(smmDCAskReady() == "" && smmDCAskTrial() && !smmDCAskGrimoire() && !smmDCAskBuyGluttony(), "offline, the labyrinth known: only its turns are left to ask about");
+	smmDTestMode = true; // logged out, only test properties can be set
+	clear(smmDTestProps);
+	smmDSet(kSmmDCTrialKey, "false");
+	check(!smmDCAskTrial() && smmDCAskReady() != "", "offline, that answered: nothing to ask");
 	// completion.fax honors crimbo.freekills task mode and map status, and high crimboStopValue does not inflate smmDCEffectiveTurnValue
 	smmDTestMode = true;
 	clear(smmDTestProps);
@@ -541,6 +547,84 @@ void main() {
 	check(smmDTaskProblem == "crimbo.freekills: open fight", "smmDCLFkStop(problem=true) sets smmDTaskProblem so smmDaily halts before garbo");
 	smmDTaskProblem = "";
 	smmDSet(kSmmDCLFkStopKey, "");
+	// #429: a problem stop during the spend-down inside garbo.final or diet.finish is
+	// the labyrinth's, not the critical host's, unless a fight or choice is open
+	check(smmDCLStopChargesTaskFrom(true, false, false) && smmDCLStopChargesTaskFrom(true, false, true)
+		&& !smmDCLStopChargesTaskFrom(true, true, false) && smmDCLStopChargesTaskFrom(true, true, true)
+		&& !smmDCLStopChargesTaskFrom(false, false, true) && !smmDCLStopChargesTaskFrom(false, true, true),
+		"a problem stop is charged to the running task in crimbo.labyrinth, and inside a host only with an encounter open");
+	string savedLabStop = smmDGet(kSmmDCLStopKey); string savedHost = smmDCLHostTask;
+	smmDTaskProblem = ""; smmDSet(kSmmDCLStopKey, ""); smmDCLHostTask = "garbo.final";
+	smmDCLStop("lost the fight", true);
+	check(smmDTaskProblem == "" && smmDGet(kSmmDCLStopKey) == "lost the fight", "hosted problem stop: the stop key ends the labyrinth for today and garbo.final has no problem (got '" + smmDTaskProblem + "')");
+	smmDCLHostTask = "diet.finish"; smmDTaskProblem = "diet.finish failed (over_budget)";
+	smmDCLStop("HP under the floor", true);
+	check(smmDTaskProblem == "diet.finish failed (over_budget)", "hosted problem stop leaves the host's own problem in place");
+	smmDCLHostTask = ""; smmDTaskProblem = ""; smmDSet(kSmmDCLStopKey, "");
+	smmDCLStop("lost the fight", true);
+	check(smmDTaskProblem == "crimbo.labyrinth: lost the fight" && smmDGet(kSmmDCLStopKey) == "lost the fight", "crimbo.labyrinth's own problem stop still marks the task");
+	smmDTaskProblem = "";
+	smmDCLStop("within rollover buffer", false);
+	check(smmDTaskProblem == "", "a plain stop is never a problem");
+	smmDTaskProblem = ""; smmDSet(kSmmDCLStopKey, savedLabStop); smmDCLHostTask = savedHost;
+	string stopSrc = file_to_buffer("scripts/smmDailyCrimboLabyrinth.ash").to_string();
+	int labAt = index_of(stopSrc, "void smmDCLabyrinth() {"); int sdAt = index_of(stopSrc, "boolean smmDCLSpendDown(string task, int stopAt) {"); int sdEnd = index_of(stopSrc, "boolean smmDCLSpendDown(string task, int stopAt, int baseStop) {", sdAt);
+	check(labAt > 0 && sdAt > labAt && sdEnd > sdAt && contains_text(substring(stopSrc, sdAt, sdEnd), "smmDCLHostTask = task;")
+		&& contains_text(substring(stopSrc, sdAt, sdEnd), "try { smmDCLRunCore(task, true, floorStop); } finally { smmDCLHostTask = prevHost; }")
+		&& !contains_text(substring(stopSrc, labAt, sdAt), "smmDCLHostTask")
+		&& !contains_text(substring(stopSrc, sdEnd), "smmDCLRunCore(") && contains_text(substring(stopSrc, sdEnd), "try { return smmDCLSpendDown(task, stopAt); }"),
+		"only the spend-down names a host, and restores it however the run ends");
+	check(contains_text(stopSrc, "boolean encounterOpen = current_round() != 0 || handling_choice() || in_multi_fight() || choice_follows_fight();"),
+		"a chained fight or a choice still to come is an open encounter for the host");
+	// #432: the unified (turn split + sinks) pile loop keeps the #411 listed-pile guards
+	int uniAt = index_of(stopSrc, "\tif (unifiedMode) {"); int uniEnd = index_of(stopSrc, "\n\t} else {", uniAt); int defEnd = index_of(stopSrc, "} // !unifiedMode", uniEnd);
+	string uniSrc = uniAt > 0 && uniEnd > uniAt ? substring(stopSrc, uniAt, uniEnd) : "";
+	string defSrc = defEnd > uniEnd && uniEnd > 0 ? substring(stopSrc, uniEnd, defEnd) : "";
+	string [int] listGuards;
+	listGuards[0] = "int listNeed = pile.giant ? 0 : smmDCPNeed(pile.pos);";
+	listGuards[1] = "if (listNeed <= 0 && (smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {";
+	listGuards[2] = "if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) {";
+	listGuards[3] = "batchDeferred[pile.pos] = smmDCLFormatResDefer(pile.element, listNeed, dressedRes, smmDCLResCapabilityScore(pile.element));";
+	foreach gi, guard in listGuards
+		check(contains_text(uniSrc, guard) && contains_text(defSrc, guard), "both pile loops: " + guard);
+	check(index_of(uniSrc, "int dressedRes = ") > index_of(uniSrc, "smmDCLCheckNoRestSpent(\"pile dress\")") && index_of(uniSrc, "smmDCLListedShort(") < index_of(uniSrc, "smmDCLPickPileOutcome("),
+		"the unified loop reads the dressed resistance after dressing and defers before any visit");
+	// #432: no dead Yachtzee deferral read is left in the free-kill loop
+	check(!contains_text(stopSrc, "yachtzeeDefer"), "no read of the never-written _smm.daily.yachtzeeDefer");
+	// #432: checkpoint outfit first, then the familiar; a failure marks the task, never the run
+	int finAt = index_of(stopSrc, "boolean outfitOk = outfit(\"checkpoint\");"); int famAt = index_of(stopSrc, "boolean restoreOk = smmDCLRestoreFamiliar(prevFam, prevFamEq) && outfitOk;", finAt);
+	int finEnd = index_of(stopSrc, "skipped checkpoint/familiar restore", famAt);
+	check(finAt > 0 && famAt > finAt && finEnd > famAt && !contains_text(substring(stopSrc, finAt, finEnd), "smmDStopRun")
+		&& contains_text(substring(stopSrc, finAt, finEnd), "if (smmDCLStopChargesTaskFrom(true, smmDCLHostTask != \"\", false)) {"),
+		"checkpoint restore: outfit first, judged after, never stops the run, charges only an unhosted task");
+	// #432: the drift breaker needs two disjoint 20-fight windows short, not one
+	check(smmDCLDriftTwoWindowsTripped(5900.0, 10000.0, 5900.0, 10000.0) && !smmDCLDriftTwoWindowsTripped(6000.0, 10000.0, 1000.0, 10000.0)
+		&& !smmDCLDriftTwoWindowsTripped(1000.0, 10000.0, 6000.0, 10000.0) && !smmDCLDriftTwoWindowsTripped(1000.0, 0.0, 1000.0, 10000.0),
+		"drift breaker trips only when both of the last two disjoint 20-fight windows fall under 60%");
+	// smmDCLDriftNow on a seeded log: older window = turns 1-20, newer = 21-40 (sorted numerically)
+	SmmDCLTurn [string] savedLog; foreach k, t in smmDCLLog savedLog[k] = t;
+	boolean savedLogRead = smmDCLLogRead;
+	smmDCLLogRead = true;
+	boolean [int] driftCase; // case -> result
+	foreach dc in $ints[0, 1, 2, 3] {
+		clear(smmDCLLog);
+		int n = dc == 3 ? 39 : 40;
+		for i from 1 to n {
+			SmmDCLTurn f = new SmmDCLTurn(); f.kind = "fight"; f.expectedEV = 10000.0;
+			boolean older = i <= 20;
+			boolean shortNow = dc == 2 || dc == 3 || (dc == 0 && older) || (dc == 1 && !older);
+			f.realizedValue = shortNow ? 1000.0 : 10000.0;
+			smmDCLLog["D432|" + i + "|1,1"] = f;
+		}
+		SmmDCLTurn otherDay = new SmmDCLTurn(); otherDay.kind = "fight"; otherDay.expectedEV = 10000.0; otherDay.realizedValue = 0.0;
+		smmDCLLog["D431|5|1,1"] = otherDay; // another epoch never counts
+		driftCase[dc] = smmDCLDriftNow("D432");
+	}
+	clear(smmDCLLog); foreach k, t in savedLog smmDCLLog[k] = t; smmDCLLogRead = savedLogRead;
+	check(!driftCase[0] && !driftCase[1] && driftCase[2] && !driftCase[3],
+		"smmDCLDriftNow: only the older or only the newer window short does not trip, both do, 39 fights never: " + driftCase[0] + "/" + driftCase[1] + "/" + driftCase[2] + "/" + driftCase[3]);
+	check(contains_text(stopSrc, "if (count(keys) < 40) return false;") && contains_text(stopSrc, "return smmDCLDriftTwoWindowsTripped(sumReal[0], sumExp[0], sumReal[1], sumExp[1]);"),
+		"smmDCLDriftNow reads the last 40 fights as two windows");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
 	smmDCLInvalidatePos("55,0");
 	smmDCLMapCache["55,0"] = new SmmDCLMapRow(5, 55, 0, 55.0, "physical", "qsm", "The Quiet Sacrifice Museum", "", "", false, false, false);
@@ -595,9 +679,12 @@ void main() {
 	smmDCLDeferPos("800,0", "43"); smmDCLMarkUnknown("810,0", 1, 0);
 	check(count(smmDCLPilesFrom(smmDCLMapCache, true, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow())) == 0
 		&& smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 1), "deferred & same-rev unknown excluded");
-	smmDSet(kSmmDCLMapRevKey, "2"); check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "mapRev advance unlocks 1 retry");
+	smmDSet(kSmmDCLMapRevKey, "2"); check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "plan v5 1.13: no same-day retry of an unknown position");
+	smmDTestProps["smm.daily.crimboZeroTurnCap"] = "0"; // the old retry rule below
+	check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "mapRev advance unlocks 1 retry");
 	smmDCLMarkUnknownRetried("810,0"); smmDSet(kSmmDCLMapRevKey, "3");
 	check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 3), "after 1 retry unknown stays excluded");
+	remove smmDTestProps["smm.daily.crimboZeroTurnCap"];
 	smmDCLGemValues["hot"] = 1500.0; smmDCLPileTurnsCache = -1; smmDSet("_smm.daily.done.garbo", smmDEpoch());
 	check(smmDCLMapTargetCount() == 0 && smmDCLDone(), "post-garbo deferred/unknown-only terminates cleanly");
 
@@ -656,7 +743,10 @@ void main() {
 		&& !smmDCLFeelPeacefulIncreased(true, 41, 41) && !smmDCLFeelPeacefulIncreased(false, 41, 43)
 		&& contains_text(labSrc, "preAttemptBudget - pileTurnsUsed") && contains_text(labSrc, "smmDCLItemValue("), "Feel Peaceful turn-delta gating & labyrinth item valuation");
 	SmmDCLUnknownEntry unkReady = new SmmDCLUnknownEntry(1, 0);
+	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "plan v5 1.13: no unknown retry the same day");
+	smmDTestProps["smm.daily.crimboZeroTurnCap"] = "0";
 	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "unknown retry gating");
+	remove smmDTestProps["smm.daily.crimboZeroTurnCap"];
 
 	check(smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 422, 500), "Phase 6 eligible");
 	check(!smmDCLSpendDownEligibleFrom("off", false, true, "", true, false, true, true, 422, 500)
@@ -944,8 +1034,11 @@ void main() {
 		check(smmDCLActiveDietDay(), "soft-stopped day keeps active diet budget guard");
 	smmDSet(kSmmDCLStopKey, "");
 	clear(smmDCLGemValues);
-	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
-	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");
+	// #500: meatReserve is declared (default 0, so the vapor, labyrinth and diet caps are unchanged);
+	// crimboOvenMax had no reader and is no longer declared. Then the Grimoire of Gluttony gate.
+	check(smmDSettings contains "meatReserve" && smmDSettings["meatReserve"].fallback == "0", "smm.daily.meatReserve is declared with default 0");
+	check(contains_text(smmDSettings["meatReserve"].about, "smm.spend.meatReserve"), "smm.daily.meatReserve's meaning tells it apart from smm.spend.meatReserve");
+	check(!(smmDSettings contains "crimboOvenMax"), "smm.daily.crimboOvenMax is not declared (no task reads it)");
 	check(smmDCGluttonyBuyEligible(true, false, 0, 1000, 775.0, 1000000), "Gluttony buy eligible when skill unknown, 0 held, >= 1,000 spare amethysts, and 1000*val <= mall");
 	check(!smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, 0) && !smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, -1), "Gluttony buy refuses when mall quote is unavailable (<= 0)");
 	check(!smmDCGluttonyBuyEligible(false, false, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when KoLmafia does not know item/skill");

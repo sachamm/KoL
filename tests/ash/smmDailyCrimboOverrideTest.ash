@@ -1,7 +1,8 @@
-// The smmDCItem test override (#393, council plan 5.1 fallback): CI's
-// KoLmafia r29462 predates Crimbo 2026, so the store, shop and vapor paths
-// stop at "this KoLmafia does not know ...". With stand-in items they run
-// logged out to their end and, owning nothing, act on nothing.
+// The smmDCItem test override (#393, council plan 5.1 fallback): on a
+// KoLmafia that predates Crimbo 2026 (CI's r29462, until #470) the store, shop
+// and vapor paths stop at "this KoLmafia does not know ...". With stand-in
+// items they run logged out to their end and, owning nothing, act on nothing.
+// CI's r29555 knows the items; a $item[none] stand-in hides them again.
 import <smmDailyTasks.ash>
 int checks;
 int failures;
@@ -17,8 +18,8 @@ void main() {
 	string epoch = "20261221:231:1";
 	smmDTestEpoch = epoch;
 
-	// What this KoLmafia resolves on its own (none on r29462; real items on a
-	// jar that knows Crimbo 2026), so the checks hold on either.
+	// What this KoLmafia resolves on its own: the real items on CI's r29555
+	// (none on a jar older than Crimbo 2026).
 	item nativeRuby = smmDCItem("Hell ruby");
 	item nativeVapor = smmDCItem("chicken vapor");
 
@@ -32,8 +33,12 @@ void main() {
 	smmDTestMode = true;
 	clear(smmDTestProps);
 	check(smmDCItem("Hell ruby") == nativeRuby && smmDCItem("chicken vapor") == nativeVapor, "an empty override changes nothing in test mode");
-	if (nativeRuby == $item[none])
-		check(smmDCStoreReady() != "" && smmDCVaporReady() != "", "without stand-ins the store and vapor tasks wait for a newer KoLmafia");
+	// A $item[none] stand-in hides an item this KoLmafia knows.
+	smmDCItemTestOverride["hell ruby"] = $item[none];
+	smmDCItemTestOverride["chicken vapor"] = $item[none];
+	check(smmDCItem("Hell ruby") == $item[none] && smmDCStoreReady() != "" && smmDCVaporReady() != "" && smmDCShopReady().contains_text("A Demonic Store"),
+		"with the items unknown the store, shop and vapor tasks wait for a newer KoLmafia");
+	clear(smmDCItemTestOverride);
 
 	smmDCItemTestOverride["hell diamond"] = $item[twinkly wad];
 	smmDCItemTestOverride["hell ruby"] = $item[hot wad];
@@ -54,9 +59,9 @@ void main() {
 	check(countPrefixed("_smm.daily.crimboListed.") == 0 && smmDGet("smm.daily.crimboManagedShop") == "", "crimbo.store lists and manages nothing it does not own");
 
 	// crimbo.shop: runs every row to its daily mark and makes nothing.
-	// Logged out (and on r29462) A Demonic Store is not a coinmaster, so the
-	// readiness check still names it; the rows themselves are reached.
-	check(smmDCShopReady().contains_text("A Demonic Store"), "crimbo.shop still needs the coinmaster: " + smmDCShopReady());
+	// r29555 knows A Demonic Store and, logged out, calls it accessible (only
+	// a removed zone is not), so the task is ready and every row is reached.
+	check(smmDCShopReady() == "", "crimbo.shop is ready with stand-ins: " + smmDCShopReady());
 	smmDCShopEarly();
 	smmDCShop();
 	check(smmDGet(kSmmDCShopEarlyKey) == epoch && smmDGet(kSmmDCShopKey) == epoch, "crimbo.shop.early and crimbo.shop.close run to their daily marks");

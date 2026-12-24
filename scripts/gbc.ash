@@ -46,14 +46,26 @@ void gbcPrep(location grindLocation) {
 
 
 
+// The day's supplies are one restraining order and 13 cigarettes, new copies
+// whatever the stock. They are bought once a day: bought on every start, a
+// retried or rerun "gbc items" bought 14 more each time (#456). The day is
+// claimed before the buy, so a refused or failed buy is not tried again today.
+string kGbcSuppliesKey = "_smm.gbc.suppliesBought";
+boolean smmGbcSuppliesDue(string boughtToday) {
+	return !boughtToday.to_boolean();
+}
+
 // morningLoc and eveningLoc are more relevant for the choices than what locations are actually adventured at
 void grindGingerbread(boolean takeShortcut, location noonLoc, int noonChoice, location midnightLoc, int midnightChoice) {
 
 	int turnsUsed = effectiveGingerbreadCityTurns();
 	print("grindGingerbread, turns used: " + turnsUsed + ", take shortcut: " + takeShortcut + ", noon loc: " + noonLoc + " choice: " + noonChoice + ", midnight loc: " + midnightLoc + " choice: " + midnightChoice, "green");
 
-	newAcquire($item[gingerbread restraining order], 1, kTurnValue);
-	newAcquire($item[gingerbread cigarette], 13, kTurnValue);
+	if (smmGbcSuppliesDue(get_property(kGbcSuppliesKey))) {
+		set_property(kGbcSuppliesKey, "true");
+		newAcquire($item[gingerbread restraining order], 1, kTurnValue);
+		newAcquire($item[gingerbread cigarette], 13, kTurnValue);
+	}
 
 	// SHORTCUT
 	while (turnsUsed == 0 && takeShortcut) {

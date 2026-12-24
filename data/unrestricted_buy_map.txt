@@ -114,7 +114,7 @@
 [9292]cold jelly	500	100
 [9293]spooky jelly	500	100
 [9294]sleaze jelly	500	100
-[9296]stench jelly	500	100
+[9295]stench jelly	500	100
 
 #chocolates item	price	quantity
 [4462]chocolate seal-clubbing club	1000	500
@@ -166,7 +166,6 @@
 [424]ointment of the occult	120	50
 [425]oil of expertise	150	50
 [426]potion of temporary gr8ness	200	50
-[418]Ferrigno's Elixir of Power	200	50
 [418]Ferrigno's Elixir of Power	200	50
 [794]oil of slipperiness	150	50
 [926]Hawking's Elixir of Brilliance	200	50
@@ -248,7 +247,8 @@
 [3735]fat wallet	150	1000
 
 # tokens item	price	quantity
-[4622]Game Grid ticket	500	100	#for use with coffee pixie stick
+# Game Grid tickets are for use with the coffee pixie stick
+[4622]Game Grid ticket	500	100
 [10293]stick of firewood	100	20
 
 # misc item	price	quantity
@@ -272,13 +272,13 @@
 [142]anticheese	100	100
 [405]sunken chest	100	100
 [968]tiny plastic accordion thief	2000	10
-[968]tiny plastic bitchin' meatcar	2000	10
-[968]tiny plastic disco bandit	2000	10
-[968]tiny plastic hermit	2000	10
-[968]tiny plastic pastamancer	2000	10
-[968]tiny plastic sauceror	2000	10
-[968]tiny plastic seal clubber	2000	10
-[968]tiny plastic turtle tamer	2000	10
+[989]tiny plastic bitchin' meatcar	2000	10
+[967]tiny plastic disco bandit	2000	10
+[990]tiny plastic hermit	2000	10
+[965]tiny plastic pastamancer	2000	10
+[966]tiny plastic sauceror	2000	10
+[963]tiny plastic seal clubber	2000	10
+[964]tiny plastic turtle tamer	2000	10
 [2419]bottle of rhinoceros hormones	1000	100
 [2420]teeny-tiny magic scroll	1000	100
 [2421]bottle of pirate juice	1000	100
@@ -321,7 +321,7 @@
 [9310]glob of melted wax	1000	11
 [9516]metal meteoroid	500	5
 [9727]heart-shaped candy whetstone	20	200
-[9728]Swedish massage fish	20 500
+[9728]Swedish massage fish	20	500
 [9729]Third Base	20	200
 [9730]Bustle Hustler	20	200
 [9731]Fabiotion	20	300

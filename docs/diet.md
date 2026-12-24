@@ -12,7 +12,7 @@ It replaced `scripts/diet.js` on 2026-11-25. The commands, options, preferences 
 
 ## Credit
 
-The optimizer is an ASH port of the diet calculator by **tehtmi** at [lethe.xyz/kol/diets.php](https://www.lethe.xyz/kol/diets.php), which in turn credits **Eleron** and **houeland** for earlier work. `diet.js` carried the same code in JavaScript from 2023. Local changes are marked `smm:` in the file. [LICENSING.md](../LICENSING.md) records that permission to redistribute it was never established; Sacha decided on 2026-12-01 to keep the repository private and the port as is, and to ask tehtmi before publishing it.
+The optimizer is an ASH port of the diet calculator by **tehtmi** at [lethe.xyz/kol/diets.php](https://www.lethe.xyz/kol/diets.php), which in turn credits **Eleron** and **houeland** for earlier work. `diet.js` carried the same code in JavaScript from 2023. Local changes are marked `smm:` in the file. [LICENSING.md](../LICENSING.md) records the same credit.
 
 ## Changes from diet.js
 
@@ -41,6 +41,36 @@ warning instead of stopping the run; only the nightcap still stops it. On
 2026-12-06 one Sacramento wine could not be bought, the finish stopped before
 the nightcap, and smmdaily then skipped the overdrunk turns and good_night
 (`smmDietSkippable`, #162).
+
+At finish the atomic preflight buys everything before anything is consumed
+(#382), so a short mall fill used to fail the whole finish instead. Since #435
+an item the finish could not buy in full is recorded in `_smm.diet.shortItems`
+for the rest of the game day; nothing is consumed, and the finish plans again
+(at most three times) with that item limited to the copies owned, including
+the ones just bought. A short nightcap is replaced by the next best overdrink
+the same way.
+
+Code review council fixes (2026-12-23):
+
+- #434: a planned purchase whose live price lookup finds no seller is dropped
+  from the plan (or limited to spare owned copies), so a stale historical price
+  no longer fails the final check on every rerun.
+- #436: the game uses one Special Seasoning with every food eaten. When the
+  plan has not bought one for a food, the diet closets the copies in inventory
+  first and puts them back when it finishes; a closet failure skips that food.
+  smmdaily fences Special Seasoning for garbo again when
+  `smm.daily.garboNoDiet` is `false`.
+- #437: sausages are ground only from spare magical sausage casings, and each
+  casing's sale value is part of the sausage's planned price (not Meat paid).
+  The owned-craft fallback runs only when every direct ingredient is owned in
+  spare copies and those are not worth more than the planned purchase.
+- #438: a helper that only adds adventures and cannot be got no longer costs
+  its food or drink; Lucky Lindy counts one Lucky! by default (none while
+  Lucky! is active); Three Sheets to the Wind's +10 is held against the cap
+  when no turn follows the finish, even with an overdrunk sink; the overdrink
+  must be larger than the liver the plan leaves free; and a pending-purchase
+  record or fresh Museum credit that no longer matches the account is cleared
+  or lowered (never raised) instead of blocking every later run that day.
 
 ## Checks
 

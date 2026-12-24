@@ -13,6 +13,8 @@ var UPDATE_OVERLAP = 50;
 var DEFAULT_MAX_PAGES = 200;
 var MAX_LOCK_HOPS = 100;
 var ELEMENTS = ['', 'physical', 'hot', 'cold', 'stench', 'spooky', 'sleaze'];
+// Plan v5 1.14 (#471): the keys the updates feed sent as of 23 Dec 2026.
+var KNOWN_FEED_KEYS = ['rooms', 'protos', 'towers', 'spent', 'towersused', 'seq', 'more', 'acchidden', 'spentshared', 'i', 'k', 'n'];
 
 function extractPageVar(page, name) {
     if (typeof page !== 'string' || !page) return null;
@@ -179,8 +181,44 @@ function applyUpdates(state, updates) {
     if (Array.isArray(updates.towersused)) {
         for (var u = 0; u < updates.towersused.length; u++) state.towersUsed[String(updates.towersused[u])] = true;
     }
+    // Plan v5 2.1 (#471): the feed's spentshared, recorded so each Giant Vein
+    // miss and take can be logged as in it or not.
+    if (Array.isArray(updates.spentshared)) {
+        if (!isPlainObject(state.spentShared)) state.spentShared = {};
+        for (var q = 0; q < updates.spentshared.length; q++) state.spentShared[String(updates.spentshared[q])] = true;
+    }
+    // Plan v5 1.14 (#471): a key the feed has not sent before, and whether it sent `spent`.
+    var ukeys = Object.keys(updates);
+    for (var w = 0; w < ukeys.length; w++) {
+        if (KNOWN_FEED_KEYS.indexOf(ukeys[w]) >= 0) continue;
+        if (!Array.isArray(state.newKeys)) state.newKeys = [];
+        if (state.newKeys.indexOf(ukeys[w]) < 0) state.newKeys.push(ukeys[w]);
+    }
+    if (Array.isArray(updates.spent)) state.sawSpent = true;
     if (nextSeq > state.seq) state.seq = nextSeq;
     return true;
+}
+
+// Plan v5 1.14 (#471): feed-watch messages for one fetch. A new key, or a
+// whole-map fetch whose pages never carried `spent` (an incremental update may
+// leave it out), would have caught the 22 Dec feed change on the first page.
+function feedWatchMessages(state, fullFetch) {
+    var out = [];
+    if (state && Array.isArray(state.newKeys) && state.newKeys.length) out.push('new feed key(s): ' + state.newKeys.join(', '));
+    if (state && fullFetch && !state.sawSpent) out.push('the whole-map fetch had no spent list');
+    return out;
+}
+
+// "x,y" positions the feed lists in spentshared, as a KoLmafia map file.
+function formatSpentShared(state) {
+    var lines = [];
+    var keys = state && isPlainObject(state.spentShared) ? Object.keys(state.spentShared) : [];
+    for (var i = 0; i < keys.length; i++) {
+        var coord = decodeCoord(keys[i]);
+        if (coord) lines.push(coord.pos + '\ttrue');
+    }
+    lines.sort();
+    return lines.join('\n') + (lines.length ? '\n' : '');
 }
 
 // mine=1 asks for this character's own used positions in `spent`. Since
@@ -190,12 +228,9 @@ function updatesUrl(since) {
     return 'crimbo26.php?action=updates&since=' + since + '&mine=1';
 }
 
-function fetchMap(visitFn, options) {
-    var opts = options || {};
-    var maxPages = opts.maxPages > 0 ? opts.maxPages : DEFAULT_MAX_PAGES;
-    var expectedEpoch = opts.epoch ? String(opts.epoch) : '';
-    var saved = opts.savedState || null;
-    var savedValid = Boolean(
+// Whether fetchMap continues from this saved state; otherwise it fetches the whole map.
+function savedStateUsable(saved, expectedEpoch) {
+    return Boolean(
         isPlainObject(saved) &&
         isPlainObject(saved.words) &&
         Object.keys(saved.words).length > 0 &&
@@ -204,6 +239,14 @@ function fetchMap(visitFn, options) {
         saved.mine === true && // a state fetched without mine=1 lacks this character's used positions (#411)
         (!expectedEpoch || saved.epoch === expectedEpoch)
     );
+}
+
+function fetchMap(visitFn, options) {
+    var opts = options || {};
+    var maxPages = opts.maxPages > 0 ? opts.maxPages : DEFAULT_MAX_PAGES;
+    var expectedEpoch = opts.epoch ? String(opts.epoch) : '';
+    var saved = opts.savedState || null;
+    var savedValid = savedStateUsable(saved, expectedEpoch);
     var state = {
         mine: true,
         epoch: expectedEpoch || (savedValid && saved.epoch ? String(saved.epoch) : ''),
@@ -213,6 +256,7 @@ function fetchMap(visitFn, options) {
         rows: savedValid && isPlainObject(saved.rows) ? JSON.parse(JSON.stringify(saved.rows)) : (isPlainObject(opts.rows) ? JSON.parse(JSON.stringify(opts.rows)) : {}),
         spent: savedValid && isPlainObject(saved.spent) ? JSON.parse(JSON.stringify(saved.spent)) : (isPlainObject(opts.spent) ? JSON.parse(JSON.stringify(opts.spent)) : {}),
         towersUsed: savedValid && isPlainObject(saved.towersUsed) ? JSON.parse(JSON.stringify(saved.towersUsed)) : (isPlainObject(opts.towersUsed) ? JSON.parse(JSON.stringify(opts.towersUsed)) : {}),
+        spentShared: savedValid && isPlainObject(saved.spentShared) ? JSON.parse(JSON.stringify(saved.spentShared)) : {},
         seq: savedValid && isFinite(Number(saved.seq)) ? Number(saved.seq) : (opts.since > 0 ? Number(opts.since) : 0)
     };
     var since = state.words && state.seq > 0 ? Math.max(0, state.seq - UPDATE_OVERLAP) : 0;
@@ -239,6 +283,7 @@ function fetchMap(visitFn, options) {
     }
 
     var startSeq = state.seq;
+    var fullFetch = since === 0; // plan v5 1.14: only a whole-map fetch must carry `spent`
     var prevSeq = since;
     var finalSeq = 0;
     var pages = 0;
@@ -290,6 +335,7 @@ function fetchMap(visitFn, options) {
         error: '',
         truncated: false,
         pages: pages,
+        fullFetch: fullFetch,
         seq: state.seq,
         rooms: decoded,
         state: state
@@ -341,11 +387,23 @@ function main(argString) {
     var hasSameDayCache = arg === 'incremental'
         && k.getProperty('_smm.crimbo.mapEpoch') === epoch
         && k.getProperty('_smm.crimbo.mapStatus') === 'ok';
-    var result = fetchMap(function (url) { return k.visitUrl(url, false); }, {
+    var visit = function (url) { return k.visitUrl(url, false); };
+    var result = fetchMap(visit, {
         maxPages: DEFAULT_MAX_PAGES,
         epoch: epoch,
         savedState: savedState
     });
+    // #430: a saved state the feed no longer agrees with (a regressed or stuck
+    // sequence, a bad payload, the page cap) fails the same way on every later
+    // incremental call, so the labyrinth had no map for the rest of the day.
+    // Fetch the whole map once instead. If that fails for a passing reason the
+    // last good file stays in use below, and the next call tries again.
+    if (!result.ok && !result.transient && savedStateUsable(savedState, epoch)) {
+        var incrementalError = result.error;
+        k.print('smmCrimboMap: incremental refresh failed (' + incrementalError + '); fetching the whole map again', 'orange');
+        result = fetchMap(visit, { maxPages: DEFAULT_MAX_PAGES, epoch: epoch, savedState: null });
+        if (!result.ok) result.error += ' (full fetch after the incremental refresh failed: ' + incrementalError + ')';
+    }
     if (!result.ok) {
         k.setProperty('_smm.crimbo.mapLastError', result.error);
         if (hasSameDayCache && result.transient) {
@@ -365,7 +423,14 @@ function main(argString) {
         return;
     }
     var newSpent = result.state && result.state.newSpent ? Number(result.state.newSpent) : 0;
-    if (result.state) delete result.state.newSpent;
+    var watch = feedWatchMessages(result.state, result.fullFetch);
+    if (result.state) {
+        delete result.state.newSpent;
+        delete result.state.newKeys;
+        delete result.state.sawSpent;
+    }
+    // plan v5 2.1: spentshared beside the map (a failed write only loses the log field)
+    k.bufferToFile(formatSpentShared(result.state), 'smm-crimbo26-spentshared-' + k.myId() + '.txt');
     var stateOk = k.bufferToFile(JSON.stringify(result.state), statePath);
     if (!stateOk) {
         k.setProperty('_smm.crimbo.mapLastError', 'could not write ' + statePath);
@@ -383,6 +448,8 @@ function main(argString) {
     k.setProperty('_smm.crimbo.mapStatus', 'ok');
     k.setProperty('_smm.crimbo.mapLastError', '');
     k.setProperty('_smm.crimbo.mapNewSpent', String(newSpent));
+    k.setProperty('_smm.crimbo.feedWatch', watch.join('; '));
+    if (watch.length) k.print('smmCrimboMap: feed watch: ' + watch.join('; '), 'red');
     k.print('smmCrimboMap: cached ' + result.rooms.length + ' open rooms, ' + Object.keys(result.state.spent).length + ' used positions (seq ' + result.seq + ', rev ' + (prevRev + 1) + ', ' + result.pages + ' page(s))', 'blue');
 }
 
@@ -396,6 +463,10 @@ if (typeof module !== 'undefined' && module.exports) {
         isLocked: isLocked,
         decodeRoom: decodeRoom,
         applyUpdates: applyUpdates,
+        feedWatchMessages: feedWatchMessages,
+        formatSpentShared: formatSpentShared,
+        KNOWN_FEED_KEYS: KNOWN_FEED_KEYS,
+        savedStateUsable: savedStateUsable,
         fetchMap: fetchMap,
         formatTsv: formatTsv,
         main: main

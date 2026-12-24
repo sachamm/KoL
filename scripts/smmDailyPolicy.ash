@@ -240,3 +240,39 @@ int smmDailyLiquidValue(int quantity, int existingStock, int capacity, int saleP
  int liquid = min(q, max(0, capacity - max(0, existingStock)));
  return floor(min(1000000000.0, q * max(0.0, autosell) + liquid * max(0.0, salePrice - max(0, autosell))));
 }
+
+// The game grinds sausages only with the grinder in inventory or worn by the
+// character. KoLmafia counts a grinder a familiar holds as owned but does not
+// take it back before grinding (#506: garbo left it on the Left-Hand Man).
+// Returns the familiar to take it from, or none when that is not needed.
+familiar smmDailyGrinderHolder(boolean atHand, item [familiar] held, item grinder) {
+	if (atHand || grinder == $item[none]) return $familiar[none];
+	foreach fam, it in held if (it == grinder) return fam;
+	return $familiar[none];
+}
+
+boolean smmDailyGrinderAtHand(item grinder) {
+	if (item_amount(grinder) > 0) return true;
+	foreach sl in $slots[] if (sl != $slot[familiar] && equipped_item(sl) == grinder) return true;
+	return false;
+}
+
+// Make a sausage grinder usable, taking it off a familiar if one holds it.
+// garbo puts it back on its familiar itself the next time it wants it there.
+boolean smmDailyReadyGrinder() {
+	boolean [item] grinders = $items[Kramco Sausage-o-Matic&trade;, replica Kramco Sausage-o-Matic&trade;];
+	foreach grinder in grinders if (smmDailyGrinderAtHand(grinder)) return true;
+	foreach grinder in grinders {
+		item [familiar] held;
+		foreach fam, it in all_familiar_equipped_equipment() held[fam] = it;
+		// The familiar that is out may be missing from that list.
+		if (my_familiar() != $familiar[none]) held[my_familiar()] = equipped_item($slot[familiar]);
+		familiar holder = smmDailyGrinderHolder(false, held, grinder);
+		if (holder == $familiar[none]) continue;
+		print("Taking the " + grinder + " off " + holder + " to make sausages.", "blue");
+		boolean took = holder == my_familiar() ? equip($slot[familiar], $item[none]) : equip(holder, $item[none]);
+		if (smmDailyGrinderAtHand(grinder)) return true;
+		print("Could not take the " + grinder + " off " + holder + ".", "orange");
+	}
+	return false;
+}

@@ -5,6 +5,9 @@
 # and concurrent invocations.
 
 set -uo pipefail
+# The mock harness must use only the stub dependencies built below, even inside CI,
+# whose job environment points SMM_KOLUTILS at the real KoLUtils clone.
+unset SMM_KOLUTILS SMM_REPLAY_UPDATE SMM_TEST_JOBS
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)" || { echo "Could not create temporary directory."; exit 2; }
@@ -22,19 +25,16 @@ MOCK_RT="$TMP/runtime"
 FAKE_BIN="$TMP/bin"
 mkdir -p "$MOCK_REPO/tests" "$MOCK_REPO/.github/workflows" "$MOCK_RT/ext" "$FAKE_BIN"
 
-cp "$REPO/tests/smmdaily-tests.sh" "$MOCK_REPO/tests/smmdaily-tests.sh"
-cp -R "$REPO/ccs" "$REPO/data" "$REPO/scripts" "$MOCK_REPO/"
-cp -R "$REPO/tests/ash" "$MOCK_REPO/tests/"
-# The Crimbo replay (#393): its fixtures, golden and Node tests run for real.
-mkdir -p "$MOCK_REPO/tests/fixtures" "$MOCK_REPO/tools"
-cp -R "$REPO/tests/fixtures/crimbo-replay" "$MOCK_REPO/tests/fixtures/"
-cp "$REPO/tests/crimbo-replay-tests.cjs" "$MOCK_REPO/tests/"
-cp "$REPO/tools/crimbo-replay.cjs" "$MOCK_REPO/tools/"
+# Every tracked file, as the harness may read any of them (scripts, data, settings,
+# tests, tools). A local tests/.runtime is untracked and never copied; ci.yml is
+# replaced below with the fake pins.
+git -C "$REPO" ls-files -z | (cd "$REPO" && tar --null -T - -cf -) | (cd "$MOCK_REPO" && tar -xf -) \
+	|| { echo "Could not copy the repository into the mock checkout."; exit 2; }
 
 # Create a stub JAR and compute its real sha256 so the harness checksum check runs verbatim.
-printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29462.jar"
-if command -v sha256sum >/dev/null 2>&1; then JAR_SHA="$(sha256sum < "$MOCK_RT/KoLmafia-29462.jar" | cut -d' ' -f1)"
-else JAR_SHA="$(shasum -a 256 < "$MOCK_RT/KoLmafia-29462.jar" | cut -d' ' -f1)"; fi
+printf 'stub-kolmafia-jar\n' > "$MOCK_RT/KoLmafia-29555.jar"
+if command -v sha256sum >/dev/null 2>&1; then JAR_SHA="$(sha256sum < "$MOCK_RT/KoLmafia-29555.jar" | cut -d' ' -f1)"
+else JAR_SHA="$(shasum -a 256 < "$MOCK_RT/KoLmafia-29555.jar" | cut -d' ' -f1)"; fi
 
 # Create minimal pinned local git repos for the 4 external dependencies.
 init_stub_repo() {
@@ -62,7 +62,7 @@ SHA_BA="$(git -C "$MOCK_RT/ext/Bastille" rev-parse HEAD)"
 SHA_CO="$(init_stub_repo Choice-Override relay/choice.ash)"
 
 cat > "$MOCK_REPO/.github/workflows/ci.yml" <<EOF
-          echo "$JAR_SHA  \$SMM_TEST_RUNTIME/KoLmafia-29462.jar" | sha256sum --check
+          echo "$JAR_SHA  \$SMM_TEST_RUNTIME/KoLmafia-29555.jar" | sha256sum --check
           git -C "\$RUNNER_TEMP/kol-offline/ext/KoLUtils" checkout --quiet --detach $SHA_KU
           git -C "\$RUNNER_TEMP/kol-offline/ext/Voting-Booth" checkout --quiet --detach $SHA_VB
           git -C "\$RUNNER_TEMP/kol-offline/ext/Bastille" checkout --quiet --detach $SHA_BA
@@ -125,6 +125,14 @@ emit_cmd() {
 	local line="$1"
 	line="${line#try; }"
 	case "$line" in
+		# The recompile alias case (#447): the real alias reloads smmdaily's scripts as the
+		# command-line namespace; the fake records a namespace of one script that exists.
+		'set commandLineNamespace = '*) namespace="${line#set commandLineNamespace = }" ;;
+		'alias recompile => '*) ;;
+		recompile) namespace="smmdaily.ash" ;;
+		'ash print("SMM_NAMESPACE [" + get_property("commandLineNamespace") + "]")')
+			printf 'SMM_NAMESPACE [%s]\n' "$namespace"
+			;;
 		'ash print("SMM_TZ " + now_to_string("Z"))')
 			if [ "$tz" = "Pacific/Chatham" ]; then printf 'SMM_TZ +1345\n'; else printf 'SMM_TZ +0000\n'; fi
 			;;
@@ -186,15 +194,23 @@ emit_cmd() {
 			;;
 		'smmDailyFenceFailureTest '*)
 			local sc="${line#smmDailyFenceFailureTest }"
-			local moves=0
+			local moves=0 halt=" INVARIANT"
+			if [ "$sc" = "d1a" ]; then
+				printf 'PASS smmDailyFenceFailureTest d1a: 1 checks\n'
+				return 0
+			fi
 			case "$sc" in
 				write|garbo) printf 'could not write the fence record\n' ;;
 				pending) printf 'pending fence transfer\n' ;;
 				ambiguous) printf 'ambiguous pending fence transfer\n'; moves=1 ;;
 				corrupt) printf 'unreadable fence records\n' ;;
 				conflict) printf 'conflicting fence records\n' ;;
+				recover-pending) printf 'smmDaily: pending fence transfer; inspect smmdaily fence-status, then smmdaily unfence\n' ;;
+				recover-combat|recover-choice) printf 'smmDaily: cannot auto-unfence during an active fight or choice; resolve the encounter first\n' ;;
+				recover-missing) printf 'smmDaily: auto-unfence left fenced items unreconciled (2328:7)\n'; moves=1 ;;
+				effective-unknown) printf 'smmDaily: smm.daily.fenceItems names an unknown item: not a real kol item name\n'; halt="" ;;
 			esac
-			printf 'FENCE_TEST_MOVES %d\nFENCE_TEST_HALT INVARIANT\n' "$moves"
+			printf 'FENCE_TEST_MOVES %d\nFENCE_TEST_HALT%s\n' "$moves" "$halt"
 			[ "$sc" = "garbo" ] && printf 'FENCE_TEST_RESTORED true fixture-original\n'
 			;;
 		'smmDailyHaltAbortTest')
@@ -260,6 +276,7 @@ if [ -n "$cli_file" ]; then
 fi
 
 first=1
+namespace=""
 while IFS= read -r line; do
 	if [ "$first" -eq 1 ]; then first=0; continue; fi
 	emit_cmd "$line"
@@ -312,6 +329,7 @@ if [ "$rc" -eq 0 ] \
 	pass "per-run staging preserves shared runtime files, handles dangling links, and accepts SMM_TEST_JOBS=04"
 else
 	fail "per-run staging / SMM_TEST_JOBS=04 check failed (rc=$rc)"
+	grep -E '^FAIL' <<<"$out" | head -20
 	tail -15 <<<"$out"
 fi
 

@@ -148,7 +148,7 @@ void main() {
 	string [int] lines = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, itemValues, 4, 7);
 	check(lines[0] == "Crimbo P&L " + epoch, "a header");
 	check(lines[1].contains_text("5 turns (2 piles, 1 Giant Vein, 2 veins), 1 zero-turn pile visits") && lines[1].contains_text("against the floor 5175 (1 turns under it)"), lines[1]);
-	check(lines[2].contains_text("piles 168 of 165 gems (102%)") && lines[2].contains_text("Giant Vein 600 (700 modelled)") && lines[2].contains_text("veins 8 (4.0 a vein)"), lines[2]);
+	check(lines[2].contains_text("piles 168 of 165 gems (102%)") && lines[2].contains_text("Giant Vein 600 (620 modelled)") && lines[2].contains_text("veins 8 (4.0 a vein)"), lines[2]);
 	check(lines[3].starts_with("garbo: raw Meat 10500 over 2 encounter turns") && lines[3].contains_text("items 3 worth 3000 (2 unvalued); bought 119911; net -106411"), lines[3]);
 	check(lines[4].starts_with("garbo.final: raw Meat 8000"), lines[4]);
 	check(lines[5] == "store: made 4 items at A Demonic Store, listed 7 copies", lines[5]);
@@ -225,6 +225,72 @@ void main() {
 	SmmDCPnlLab spacedLab = smmDCPnlLabFrom(spacedLog, epoch, pe, 5175.0);
 	check(spacedLab.veinGems == 3 && spacedLab.gems["hot"] == 1 && spacedLab.gems["physical"] == 2,
 		"spaces after commas in multi-item vein rows are trimmed: " + spacedLab.veinGems);
+
+	// #433: room fights are on the labyrinth side (turns, Meat, items, pickaxes), and a
+	// vein with nothing to mine is not a zero-turn pile visit
+	SmmDCLTurn [string] roomLog;
+	foreach key, t in log roomLog[key] = t;
+	SmmDCLTurn fight1 = turn("fight", "10,-12", "physical", "Hell diamond:1,quiet healer's scrubs:1");
+	fight1.meat = 1200; fight1.expectedEV = 5400.0; fight1.realizedValue = 9100.0;
+	roomLog[epoch + "|105|10,-12"] = fight1;
+	SmmDCLTurn fight2 = turn("fight", "10,-12", "physical", "Crimbonium pickaxe:1");
+	fight2.meat = -50; fight2.expectedEV = 5400.0; fight2.realizedValue = 0.0;
+	roomLog[epoch + "|106|10,-12"] = fight2;
+	SmmDCLTurn freeKill = turn("freekill", "10,-12", "physical", "Crimbonium pickaxe:2, Hell ruby:1");
+	freeKill.expectedEV = 3000.0; freeKill.realizedValue = 648.0;
+	roomLog[epoch + "|106|11,-12"] = freeKill;
+	SmmDCLTurn noVein = turn("skip", "30,40", "physical", "");
+	noVein.poiType = "vein"; noVein.outcome = "unknown";
+	roomLog[epoch + "|107|30,40"] = noVein;
+	SmmDCLTurn shortPile = turn("skip", "50,60", "hot", "");
+	shortPile.poiType = "pile"; shortPile.outcome = "resistance_short";
+	roomLog[epoch + "|107|50,60"] = shortPile;
+	SmmDCLTurn dead = turn("dead", "70,80", "cold", "3 days unknown at 51+ resistance");
+	roomLog[epoch + "|107|70,80|dead"] = dead;
+	SmmDCPnlLab roomLab = smmDCPnlLabFrom(roomLog, epoch, pe, 5175.0);
+	check(roomLab.turns == 7 && roomLab.fights == 2 && roomLab.freeKills == 1 && roomLab.piles == 2 && roomLab.veins == 2,
+		"room fights are labyrinth turns, a free kill is not: " + roomLab.turns + "/" + roomLab.fights + "/" + roomLab.freeKills);
+	check(roomLab.skips == 2 && roomLab.veinSkips == 1, "a vein with nothing to mine is counted apart from zero-turn pile visits, a dead marker not at all: " + roomLab.skips + "/" + roomLab.veinSkips);
+	check(roomLab.fightMeat == 1200 && roomLab.fightValue == 9748.0 && roomLab.fightModel == 13800.0 && roomLab.pickaxes == 3,
+		"the fights' Meat, realised and modelled value and pickaxes: " + roomLab.fightMeat + "/" + roomLab.fightValue + "/" + roomLab.fightModel + "/" + roomLab.pickaxes);
+	check(roomLab.value == lab.value && roomLab.gems["physical"] == lab.gems["physical"] && roomLab.belowFloor == lab.belowFloor && roomLab.pileGems == lab.pileGems,
+		"pile and vein figures are unchanged by the fight rows");
+	check(smmDCPnlItemCount("Hell ruby:1, Crimbonium pickaxe:2,Crimbonium pickaxe:1", "Crimbonium pickaxe") == 3 && smmDCPnlItemCount("", "Crimbonium pickaxe") == 0
+		&& smmDCPnlItemCount("Crimbonium pickaxe handle:4", "Crimbonium pickaxe") == 0, "an item's count in an items column, by exact name");
+	SmmDCPnlGarbo [string] noGarbo;
+	float [string] roomValues = { "Crimbonium pickaxe": 1900000.0 };
+	string [int] roomLines = smmDCPnlLines(epoch, roomLab, pe, 5175.0, noGarbo, roomValues, 0, 0);
+	float roomPerTurn = (lab.value + 9748.0 + 3 * 1900000.0) / 7;
+	check(roomLines[1].contains_text("7 turns (2 piles, 1 Giant Vein, 2 veins, 2 room fights), 2 zero-turn pile visits, 1 veins with nothing to mine;")
+		&& roomLines[1].contains_text("; " + round(roomPerTurn) + " a turn against the floor 5175 (1 pile and vein turns under it)"), roomLines[1]);
+	check(roomLines[3] == "rooms: 2 fights and 1 free kills; Meat and items worth 9748 (Meat 1200) against 13800 modelled; 3 Crimbonium pickaxes worth 5700000", roomLines[3]);
+	check(count(roomLines) == 5 && roomLines[4].starts_with("store: "), "the rooms line sits after the two labyrinth lines");
+	// a day with free kills but no paid room fights still counts their value per turn
+	SmmDCLTurn [string] fkOnlyLog;
+	foreach key, t in log fkOnlyLog[key] = t;
+	fkOnlyLog[epoch + "|106|11,-12"] = freeKill;
+	SmmDCPnlLab fkOnlyLab = smmDCPnlLabFrom(fkOnlyLog, epoch, pe, 5175.0);
+	string [int] fkOnlyLines = smmDCPnlLines(epoch, fkOnlyLab, pe, 5175.0, noGarbo, roomValues, 0, 0);
+	float fkPerTurn = (lab.value + 648.0 + 2 * 1900000.0) / 5;
+	check(fkOnlyLab.fights == 0 && fkOnlyLab.freeKills == 1 && fkOnlyLab.turns == 5 && smmDCPnlHasRooms(fkOnlyLab)
+		&& fkOnlyLines[1].contains_text("; " + round(fkPerTurn) + " a turn against the floor"), "free kills alone: " + fkOnlyLines[1]);
+	// the per-turn figure prices pickaxes on the gems' 0.7 x basis when a sale value is given; the rooms line keeps the market worth
+	float [string] roomSaleValues = { "Crimbonium pickaxe": 1330000.0 };
+	string [int] saleRoomLines = smmDCPnlLines(epoch, roomLab, pe, 5175.0, noGarbo, roomValues, roomSaleValues, 0, 0);
+	check(saleRoomLines[1].contains_text("; " + round((lab.value + 9748.0 + 3 * 1330000.0) / 7) + " a turn against the floor") && saleRoomLines[3] == roomLines[3],
+		"per turn on the sale basis: " + saleRoomLines[1]);
+	float [string] noValues;
+	check(smmDCPnlLines(epoch, roomLab, pe, 5175.0, noGarbo, noValues, 0, 0)[3].ends_with("; 3 Crimbonium pickaxes (unvalued)"), "a pickaxe without a price is reported as unvalued, never as 0");
+	check(count(smmDCPnlLines(epoch, lab, pe, 5175.0, noGarbo, noValues, 0, 0)) == 4 && !smmDCPnlHasRooms(lab) && smmDCPnlHasRooms(roomLab), "no rooms line on a day without room fights");
+
+	// #433: garbo's items also on the gems' 0.7 x basis, never under autosell
+	check(smmDCPnlCachedValue(1000, 100, 1.0) == 1000.0 && smmDCPnlCachedValue(1000, 100, kSmmDCPnlSaleBasis) == 700.0
+		&& smmDCPnlCachedValue(100, 90, kSmmDCPnlSaleBasis) == 90.0 && smmDCPnlCachedValue(0, 0, 1.0) == 0.0 && smmDCPnlCachedValue(-1, 5, 1.0) == 5.0,
+		"an item's cached value on either basis");
+	float [string] saleValues = { "FunFunds&trade;": 2100.0 };
+	string saleLine = smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, itemValues, saleValues, 4, 7)[3];
+	check(saleLine.contains_text("items 3 worth 3000 (2 unvalued); bought 119911; net -106411 (items 2100 and net -107311 on the gems' 0.7 x basis)"), saleLine);
+	check(lines[3] == smmDCPnlLines(epoch, lab, pe, 5175.0, garbo, itemValues, noValues, 4, 7)[3] && !lines[3].contains_text("basis"), "without sale-basis values the garbo line is as before");
 
 	check(!smmDCPnlShouldReport(false, false, 0, 0), "ordinary post-event garbo day does not emit Crimbo P&L");
 	check(smmDCPnlShouldReport(true, false, 0, 0) && smmDCPnlShouldReport(false, true, 0, 0)
