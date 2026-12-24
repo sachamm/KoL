@@ -65,6 +65,7 @@ string [int] smmDCCNoticeUrls() {
 string smmDCCNoticeReady() {
 	if (smmDCItem("Hell ruby") == $item[none]) return "this KoLmafia does not know the Crimbo 2026 items (update it)";
 	if (smmDGet(kSmmDCStoreClosedKey) != "") return "Crimbo is over: A Demonic Store sold nothing on " + smmDGet(kSmmDCStoreClosedKey);
+	if (smmDCEventEnded()) return "Crimbo is over (smm.daily.crimboEventEnd)";
 	return "";
 }
 boolean smmDCCNoticeDone() { return smmDGet(kSmmDCCNoticeDoneKey) == smmDEpoch(); }
@@ -183,6 +184,7 @@ int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
 	int spent = 0;
 	string problem = "";
 	if (!smmDCCDeposit(it, u.deposit)) problem += "; the deposit of " + u.deposit + " was not confirmed";
+	int beforeAcquire = item_amount(it); // every copy made or bought goes in; the keep already held stays
 	if (u.make > 0) {
 		int before = item_amount(it);
 		if (!buy(store, u.make, it) || item_amount(it) < before + u.make) problem += "; A Demonic Store made " + (item_amount(it) - before) + " of " + u.make;
@@ -193,8 +195,7 @@ int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
 		spent = max(0, meat - my_meat());
 		if (got < u.buy) problem += "; bought " + got + " of " + u.buy;
 	}
-	int more = min(max(0, item_amount(it) - smmMuseumKeep(it) - (name == "Hell ruby" && smmDCHoldVaporRubies() ? kSmmDCRubiesPerVapor : 0)),
-		max(0, target - display_amount(it)));
+	int more = min(max(0, item_amount(it) - beforeAcquire), max(0, target - display_amount(it)));
 	if (more > 0 && !smmDCCDeposit(it, more)) problem += "; the deposit of " + more + " made or bought was not confirmed";
 	smmDLog(task, "NOTE", line + ", spent " + spent + "; case now " + display_amount(it) + problem);
 	if (problem != "") smmDTaskProblem = "Crimbo close top-up of " + name + problem;
@@ -401,10 +402,10 @@ void smmDCCRun() {
 		if (!p.closeOn) smmDLog(task, "NOTE", "preview (the close starts on game day " + p.start + "; nothing is refreshed, made, bought, deposited or listed before it), from the stored rankings:");
 		else smmDCCRefreshRankings(task);
 		smmDCCTopUpAll(task, act); // re-planned from the case and inventory, so a rerun after an abort tops up only what is still missing
-		smmDSet(kSmmDCCTopUpDoneKey, topUpDone);
+		if (!act || (smmDGet("smm.daily.buyFence") == "" && !smmSpendDryRun())) smmDSet(kSmmDCCTopUpDoneKey, topUpDone); // fenced: a later run buys what was refused
 	}
-	if (mode != "off" && p.closeOn) listed = smmDCCListAll(task, mode == "act");
-	if (mode != "off" && p.afterFinal) {
+	if (mode != "off" && !ended && p.closeOn) listed = smmDCCListAll(task, mode == "act"); // after the event only D3 rows remain
+	if (mode != "off" && !ended && p.afterFinal) {
 		unconverted = smmDCCUnconvertedNow();
 		if (unconverted != "") {
 			string alert = "ALERT crimbo close: still held unlisted after the final day (" + p.finalDay + "): " + unconverted;

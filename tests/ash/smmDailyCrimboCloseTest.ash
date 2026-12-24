@@ -140,7 +140,7 @@ void main() {
 		"D3 keeps one tattoo and one sinner whose familiar is lacking out of every store run (a bought copy is never relisted)");
 	check(smmDCCloseKeepFrom("chicken vapor", true, "report", 365) == 365 && smmDCCloseKeepFrom("chicken vapor", true, "off", 365) == 0
 		&& smmDCCloseKeepFrom("chicken vapor", false, "act", 365) == 0 && smmDCCloseKeepFrom("Hell ruby", true, "act", 365) == 0,
-		"the vapor stock is kept from the final day while the close list is not off");
+		"the vapor stock is kept from the close's first day while the close list is not off");
 
 	// --- the run's readers, with test properties ---------------------------
 	smmDTestMode = true;
@@ -155,7 +155,9 @@ void main() {
 		check(!smmDCDecemberSaleBlockedNow("bloodsicle"), "Dec 30: bloodsicle is still made for sale");
 		smmDTestProps["smm.daily.crimboGemReserve"] = "50";
 		check(smmDCGemReserve() == 50 && !smmDCReservesReleased(), "before the final day the gem reserve holds");
-		check(smmDCCloseKeepNow("chicken vapor") == 0, "before the final day no vapor is kept from the store");
+		check(smmDCCloseKeepNow("chicken vapor") == 0, "before the close no vapor is kept from the store");
+		newDay("20270102:231:1");
+		check(smmDCCloseKeepNow("chicken vapor") == 365 && !smmDCCPhaseNow().finalOn, "Jan 2 (the close, not yet the final day): the vapor stock is kept, so Jan 3 never buys back what Jan 2 sold");
 
 		newDay("20270103:231:1");
 		check(smmDCDecemberSaleBlockedNow("bloodsicle") && smmDCReservesReleased() && smmDCGemReserve() == 0,

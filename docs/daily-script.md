@@ -284,7 +284,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboCloseTopUpMeat` | 10000000 | The most Meat the top-up spends a game day in the mall; each copy is also within the shared price cap and allowance (`smmSpendGuardedBuy`). |
 | `smm.daily.crimboCloseBuy` | report | D3, the account's close list (each sinner, the Hellish tattoo, the grimoires not yet read, the chicken vapor stock): `off`, `report` (rule 5.4) or `act`, which buys a row from the final day on at or under its ceiling. |
 | `smm.daily.crimboCloseSinnerMax`, `crimboCloseTattooMax`, `crimboCloseGrimoireMax`, `crimboCloseVaporMax` | 0 | D3 ceilings: the most one copy of the row may cost in the mall. 0 never buys, whatever `crimboCloseBuy` says. |
-| `smm.daily.crimboCloseVaporStock` | 365 | D3: chicken vapor kept for own use beyond the Museum's copies (E: 5 adventures a day after the event). From the final day `crimbo.store` and `crimbo.close` list no vapor below it, while `crimboCloseBuy` is not off. |
+| `smm.daily.crimboCloseVaporStock` | 365 | D3: chicken vapor kept for own use beyond the Museum's copies (E: 5 adventures a day after the event). From the close's first day `crimbo.store` and `crimbo.close` list no vapor below it, while `crimboCloseBuy` is not off. |
 | `smm.daily.crimboEventEnd` | 20270109 | First day (yyyyMMdd) event counts as over (estimated from past Crimbos); releases vapor rubies and approved sink reserves. Also triggered when `crimbo.store` reads a complete, error-free empty shop page (`smm.crimbo.storeClosed`). Malformed dates end nothing and are logged. |
 | `smm.daily.crimboSandwormEv` | 0 | Garbo sandworm EV per free kill for 2.7 baseline (0 keeps `crimboGarboFkBaseline`). |
 | `smm.daily.crimboGarboExtras` | 40000 | Daily garbo no-turn value in split before barf. |
@@ -1799,7 +1799,7 @@ the notice or the fallback in force. With no notice:
 | Jan 4 on | As Jan 3, plus an alert naming any spare copy still held unlisted. |
 
 A notice before Jan 2 moves the close's start and the final day to the notice's
-day; a notice later moves nothing. The run goes on daily until the island is
+day; a notice on Jan 2 makes Jan 2 the final day too; a notice later moves nothing. The run goes on daily until the island is
 gone: the top-up repeats every day until the event ends (`crimboEventEnd` or the
 store seen closed), so the last game day is covered without knowing it in
 advance. Once a notice is in force and `crimboEventEnd` is still its estimate,
@@ -1836,6 +1836,11 @@ code.
   store items stays with `crimbo.shop.close` under its own tests.
 - After the final day: one alert (`ALERT crimbo close`) naming every spare copy
   still held unlisted, so "nothing unconverted after Jan 3" is checked daily.
+  Once the event has ended (`crimboEventEnd` or the store seen closed) the task
+  only runs the D3 rows still wanted: no top-up, listing or alert.
+- `act` under the no-buy fence or a spending dry run does not mark the top-up
+  done, so a later run the same day buys what was refused. Every copy made or
+  bought for the top-up goes into the case; the keep already held stays.
 
 **D3: the close list is bought** (Sacha, 2026-12-23: "buy it"). The account's own
 list, one of each sinner (flame-broiled, flash-frozen, bile-drowned,
