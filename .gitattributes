@@ -3,9 +3,3 @@
 *.sh text eol=lf
 data/*.txt text eol=lf
 tests/fixtures/crimbo-replay/*.txt text eol=lf
-
-# The recorded game-state capture is tool output and is being removed (#474).
-# Its deletion is far too large for a text diff, so Git and GitHub show it as
-# binary and the automated review leaves it out. Remove this rule once the
-# capture is gone.
-docs/data/game-state/** -diff linguist-generated

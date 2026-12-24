@@ -143,6 +143,44 @@ void main() {
 	check(smmDCLGemRawAskNow("physical") == 1425.0, "the raw ask takes no own-stock haircut");
 	remove smmDCLGemValues["physical"];
 
+	// --- Definitions, P(e) (a): the searched ask, with today's rule as fallback
+	string ep = smmDEpoch();
+	float [string] pe = smmDCLPeAsksFrom(ep + "|physical=1500,hot=0,cold=x,bogus=9", ep);
+	check(count(pe) == 2 && pe["physical"] == 1500.0 && pe["hot"] == 0.0, "the day's asks parse; a bad number or an unknown element is dropped");
+	check(count(smmDCLPeAsksFrom("1999-01-01:0:0|physical=1500", ep)) == 0 && count(smmDCLPeAsksFrom("", ep)) == 0, "another game day's asks, or none, are no searched ask");
+	check(smmDCLPeFormatFrom(ep, pe) == ep + "|physical=1500,hot=0" && smmDCLPeAsksFrom(smmDCLPeFormatFrom(ep, pe), ep)["physical"] == 1500.0, "the asks round-trip");
+	float [string] noSearch;
+	check(smmDCLPeAskFrom(true, pe, "physical", 1425.0) == 1500.0, "a searched ask is (a)");
+	check(smmDCLPeAskFrom(true, noSearch, "physical", 1425.0) == 1425.0, "no searched price: today's value, not 0");
+	check(smmDCLPeAskFrom(true, pe, "hot", 1360.0) == 1360.0, "a search 3.3 would list nothing from (ask 0): today's value, not 0");
+	check(smmDCLPeAskFrom(false, pe, "physical", 1425.0) == 1425.0, "crimboGemAskMall = false: today's rule");
+	check(smmDCLPeSourceFrom(true, pe, "physical", "") == "searched" && smmDCLPeSourceFrom(true, noSearch, "physical", "").contains_text("no search this game day")
+		&& smmDCLPeSourceFrom(true, pe, "hot", "no day average").contains_text("3.3 would list nothing: no day average")
+		&& smmDCLPeSourceFrom(false, pe, "physical", "").contains_text("crimboGemAskMall is false"), "the journal says where each (a) came from");
+	smmDCLGemValues["physical"] = 1425.0; // today's rule, offline
+	smmDCLGemValues["hot"] = 1360.0;
+	check(smmDCLGemRawAskNow("physical") == 1425.0, "before the labyrinth's search the floor reads today's rule");
+	smmDTestProps["_smm.daily.crimboPeAsk"] = ep + "|physical=1500,hot=0";
+	check(smmDCLGemRawAskNow("physical") == 1500.0 && smmDCLGemRawAskNow("hot") == 1360.0, "after it the floor reads the searched ask; a gem with none keeps today's");
+	smmDTestProps["smm.daily.crimboGemAskMall"] = "false";
+	check(smmDCLGemRawAskNow("physical") == 1425.0, "crimboGemAskMall = false: the searched ask is not read");
+	remove smmDTestProps["smm.daily.crimboGemAskMall"];
+	smmDCLPeSearchNow("crimbo.labyrinth");
+	check(smmDTestProps["_smm.daily.crimboPeAsk"] == ep + "|physical=1500,hot=0", "offline nothing is searched and the day's asks are left");
+	remove smmDTestProps["_smm.daily.crimboPeAsk"];
+	remove smmDCLGemValues["physical"];
+	remove smmDCLGemValues["hot"];
+	// The Giant Vein at 620 x P(e): giantValues prices Giant Veins, gemValues the piles.
+	float [string] giantPe = { "physical": 1500.0 };
+	string [string] noDeferred;
+	SmmDCLUnknownEntry [string] noUnknowns;
+	SmmDCLPile [int] peP = smmDCLPilesFrom(rows, false, gemValues, giantPe, none, noDeferred, noUnknowns, 0);
+	float hotGiant = 0.0; float physGiant = 0.0; float physPile = 0.0;
+	foreach i, p in peP { if (p.pos == "-640,600") physGiant = p.value; if (p.pos == "600,650") hotGiant = p.value; if (p.pos == "0,-100") physPile = p.value; }
+	check(physGiant == 620.0 * 1500.0 && hotGiant == 620.0 * 1360.0, "a Giant Vein is 620 x P(e) where there is one, else 620 x the gem value");
+	SmmDCLPile [int] plain = smmDCLPilesFrom(rows, false, gemValues);
+	check(plain[9].pos == "0,-100" && physPile == plain[9].value && physPile > 0.0, "a gem pile is still priced at the gem value");
+
 	smmDCPLoaded = false;
 	smmDTestMode = false;
 	if (failures == 0) print("PASS smmDailyCrimboTailTest: " + checks + " checks");
