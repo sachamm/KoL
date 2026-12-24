@@ -157,7 +157,9 @@ void smmDTBreakfast() {
 // Run reserves: buy every item the run uses up to what one run uses, before
 // any task uses them (Sacha, 2026-12-14; data/smm-run-reserve.txt).
 // Reserve stock is operating spend for the run itself, so it does not wait
-// for the day's spending allowance. The no-buy fence and hard item caps apply.
+// for the day's spending allowance. The no-buy fence applies, and each mall
+// copy costs at most 2x the mall price, 2x the average sale price and any item
+// cap (smmRunReserveCap, #424).
 void smmDTReserveStock() {
 	boolean fenced = get_property("smm.daily.buyFence") != "";
 	if (fenced) print("reserve.stock: no-buy fence active; closeted copies are taken out, nothing is bought (run smmdaily reset if a crash left it)", "orange");
@@ -177,14 +179,17 @@ void smmDTReserveStock() {
 		// Pay only the fixed price at NPC stores.
 		boolean npc = npc_price(it) > 0;
 		int price = npc ? npc_price(it) : mall_price(it);
-		int cap = npc ? price : smmRunReserveCap(price, smmRunReserveItemCap(it));
 		if (price <= 0) {
 			print("reserve.stock: " + it + " is " + short + " short; no current mall price", "orange");
 			continue;
 		}
+		// Mall rows: twice the mall price, twice the average sale price and the item cap (#424).
+		float average = npc ? 0.0 : smmSpendAveragePrice(it);
+		int itemCap = smmRunReserveItemCap(it);
+		int cap = npc ? price : smmRunReserveCap(price, average, itemCap);
 		if (cap < price) {
 			print("reserve.stock: " + it + " is " + short + " short; mall price " + price + " is above its cap " + cap
-				+ " (2x price or lower item cap)", "orange");
+				+ " (" + smmRunReserveCapWhy(price, average, itemCap) + ")", "orange");
 			continue;
 		}
 		int got = buy(short, it, cap);
@@ -1977,7 +1982,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "ask.crimbo", "Crimbo 2026: ask now whether to spend labyrinth turns today (no answer in a minute is yes) and whether to read a spare Grimoire of Wrath (no answer is no)", "smmDCAskReady", "smmDCAskDone", "smmDCAsk", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
-	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
+	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price, 2x the average sale price and any item cap", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
 	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "", "smmDTBootstrap", "", "nobuy", "on", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
 	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "smmDNDripPrepDone", "smmDNDripPrep", "smmDLDripPrep", "", "legacy", "on");

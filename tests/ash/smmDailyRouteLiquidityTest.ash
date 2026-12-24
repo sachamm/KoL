@@ -122,11 +122,33 @@ void main() {
  check(smmRunReserveInInventory(10,0,true,10) && !smmRunReserveInInventory(0,10,true,10) && !smmRunReserveInInventory(3,2,false,10) && smmRunReserveInInventory(3,0,false,10),
   "reserves count as stocked only in inventory; closeted copies are taken out first");
  check(smmRunReserveShortfall(1,10)==9 && smmRunReserveShortfall(12,10)==0, "reserve stock buys only the shortfall");
- check(smmRunReserveCap(500,smmRunReserveItemCap($item[gas can]))==1000
-  && smmRunReserveCap(499,smmRunReserveItemCap($item[shard of double-ice]))==998,
-  "Dec 14 reserve quotes use twice the mall price despite historical limits of 467 and 481");
- check(smmRunReserveCap(1001,1000)==1000 && smmRunReserveCap(0,1000)==0 && smmRunReserveCap(-1,0)==0,
-  "reserve purchases respect hard caps and require a positive current quote");
+ // #335: the Dec 14 quotes (500 and 499) were 7% and 4% over their average-plus-10% limits
+ // of 467 and 481 (averages about 425 and 438); reserve.stock still buys them.
+ check(smmRunReserveCap(500,425.0,smmRunReserveItemCap($item[gas can]))==850
+  && smmRunReserveCap(499,438.0,smmRunReserveItemCap($item[shard of double-ice]))==876,
+  "Dec 14 reserve quotes still buy: the cap is twice the average, not the average plus 10%");
+ check(smmRunReserveCap(500,425.0,0)>=500 && smmRunReserveCap(499,438.0,1000)>=499,
+  "the #335 cases are at or under their reserve caps, so reserve.stock buys them");
+ // #424: a spiked mall price no longer raises the cap with it
+ check(smmRunReserveCap(50000,500.0,0)==1000 && smmRunReserveCap(50000,500.0,0)<50000,
+  "a spiked mall price (50,000 against an average of 500) is refused: the cap stays at twice the average");
+ check(smmRunReserveCap(600,250.0,0)==500 && smmRunReserveCap(600,250.0,0)<600,
+  "a mall price above twice the average sale price is refused");
+ check(smmRunReserveCap(400,1000.0,0)==800, "twice a below-average mall price still caps the buy");
+ check(smmRunReserveCap(900,600.0,1000)==1000 && smmRunReserveCap(1001,600.0,1000)==1000,
+  "the item cap stays the lowest limit when it is under both doubled prices");
+ // #424: no Pricegun average
+ check(smmRunReserveCap(500,0.0,0)==0, "with no Pricegun average and no item cap the row is not bought");
+ check(smmRunReserveCap(499,0.0,1000)==998 && smmRunReserveCap(1000,0.0,1000)==1000,
+  "with no Pricegun average a row with an item cap buys when the mall price is at or under it");
+ check(smmRunReserveCap(1001,0.0,1000)==1000 && smmRunReserveCap(1001,0.0,1000)<1001,
+  "with no Pricegun average a mall price above the item cap is refused");
+ check(smmRunReserveCap(0,500.0,1000)==0 && smmRunReserveCap(-1,500.0,0)==0 && smmRunReserveCap(0,0.0,1000)==0,
+  "reserve purchases require a positive current quote");
+ check(smmRunReserveCapWhy(500,0.0,0).contains_text("no Pricegun average and no item cap")
+  && smmRunReserveCapWhy(1001,0.0,1000).contains_text("item cap 1000")
+  && smmRunReserveCapWhy(50000,500.0,0).contains_text("2x average 1000"),
+  "a refused reserve row says which limit refused it");
  check(smmRunReserveFromCloset(0,9,10)==9 && smmRunReserveFromCloset(4,9,10)==6 && smmRunReserveFromCloset(12,3,10)==0,
   "closeted copies fill the reserve before anything is bought");
  check(smmRunReserveItemCap($item[shard of double-ice])==1000, "the shard of double-ice keeps its 1,000 Meat cap");
