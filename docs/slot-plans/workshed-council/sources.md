@@ -231,6 +231,7 @@ Many items sit at the 100-Meat mall floor. Homebodyl, star pop, harpoon, groggle
 - **Mayo Clinic:** `scripts/smmDiet.ash` and `smmDietOptimizer.ash` know the Mayo Clinic, which is not owned. No code in this repository knows the cabinet, pizza cube or Choir. KoLUtils knows two worksheds (`scripts/smmUtils.ash`): `preAdventureChecks()` fills the Asdon to 150 fuel (line 11353), and `postAdventure()` takes a ready cabinet consult by highest `mall_price` (lines 9023 and 11461). The second hook ran 99 to 130 times a day on five sampled December days (council round 11).
 - **Turn value:** `docs/resource-ledger.md`, "Measured turn value": 4,592 Meat per Barf turn and 237–371 Barf turns a day (2026-11-23 to 28, with the TakerSpace installed).
 - **Metrics:** `scripts/smmDailyMetrics.ash` records `barfRawMeatPerTurn`, `barfTurns`, `turnsGarbo` and `turnsTotal` per day, with no workshed column.
+
 ## Account evidence (derived figures only)
 
 Derived from KoLmafia session logs, preferences and the 2026-12-05 state capture in the local KoLmafia folder. The raw files stay out of the repository ([game-state.md](../../game-state.md)).

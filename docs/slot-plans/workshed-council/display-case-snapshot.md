@@ -16,6 +16,8 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 | cottage cheese | 469,000 | first place fails |
 | boxed wine | nothing to buy | 12,649 of 13,441 held, 443,000 at autosell value; tenth place 12,648 on 12-24 |
 | gin | nothing to buy | 19,670 of 34,361 held, 688,000 at autosell value; at most 20,000 by the rule; tenth place 19,669 on 12-24 |
+| Medical-Grade Wine | nothing to buy | 5 of the 12 held, about 23,000 at sale value, after the block; first place (993,000) fails |
+| anti-freeze cream | nothing to buy | the 2 held tie for #8, about 270,000 at sale value, after the block; first place (3.6 million) fails |
 
 **Passes for sole #1**
 
@@ -43,7 +45,7 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 
 **Fails at both milestones, or already holds the top ten and fails for #1**
 
-Breathitin is already #1. Extrovermectin (10.4 million), Special Reserve Wine (6.3 million), prescription candy (917,000), Medical-Grade Wine (993,000), the three single-stat wines (4.4 to 11.7 million), Homebodyl (1.05 million), Fleshazole (1.96 million), anti-freeze (3.6 million), anti-burn (1.16 million), anti-odor (7.3 million) and anti-pain (1.94 million) creams, luxury garments (1.23 million), Polka Pop (59 million; the top ten costs about 1.8 million counting the 791 held), rolls and toast. Whiskey (1.05 million at autosell value for the top ten; tenth place 30,051 on 12-24), vodka and tequila (neither held in sufficient number) and rum (#4 already) also fail; the plan uses them as fuel or sells them.
+Breathitin is already #1. Medical-Grade Wine (993,000) and anti-freeze cream (3.6 million) fail only for #1: see their top-ten rows above. The rest: Extrovermectin (10.4 million), Special Reserve Wine (6.3 million), prescription candy (917,000), the three single-stat wines (4.4 to 11.7 million), Homebodyl (1.05 million), Fleshazole (1.96 million), anti-burn (1.16 million), anti-odor (7.3 million) and anti-pain (1.94 million) creams, luxury garments (1.23 million), Polka Pop (59 million; the top ten costs about 1.8 million counting the 791 held), rolls and toast. Whiskey (1.05 million at autosell value for the top ten; tenth place 30,051 on 12-24), vodka and tequila (neither held in sufficient number) and rum (#4 already) also fail; the plan uses them as fuel or sells them.
 
 ## Train candies
 
@@ -104,4 +106,4 @@ For the block in section 6.2 of the plan, and then for [#579](https://github.com
 - *Train ores, food and booze:* velcro ore, cardboard ore, toast and rum (both at once), whiskey, vodka, tequila, and gin and boxed wine as soon as their top-ten numbers are placed.
 - *Train candies:* all 39 without a stored rank except cotton candy skoshe, plug, cone and pillow, candy brain and Bit O' Ectoplasm. The missing copies for a top ten that passes are bought by hand.
 
-Left to the step on purpose, because they have a stored rank and the plan only adds stored copies or does not touch them: chrome, linoleum, asbestos, bubblewrap and teflon ore, cottage cheese, and the 18 ranked train candies.
+Left to the step on purpose, because they have a stored rank and the plan only adds stored copies or does not touch them: chrome, linoleum, asbestos, bubblewrap and teflon ore, cottage cheese, hot buttered roll, and the 18 ranked train candies.
