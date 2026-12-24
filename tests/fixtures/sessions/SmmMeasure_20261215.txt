@@ -1,0 +1,6 @@
+[300] Barf Mountain
+Encounter: Time is a Mobius Strip
+Took choice 1562/3: Go back and take a 20-year-long nap
+choice.php?whichchoice=1562&option=3&pwd
+You acquire an effect: Older than You Look (30)
+
