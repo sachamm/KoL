@@ -1352,11 +1352,11 @@ void smmDTDietFinish() {
 				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 				return;
 			}
-		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()&&my_adventures()>stopAt&&!smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) skipFinishGarbo=true;
+		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()&&smmDTAdventuresNow()>stopAt&&!smmDCLOutsideGarboProfitableNow(smmDTAdventuresNow() - stopAt)) skipFinishGarbo=true;
 		if (skipFinishGarbo){
 			// plan 2.7: garbo is not worth its ticket for these turns, so the nightcap is drunk with them unspent when they leave room for it
-			if (smmDTLastCallNightcapOn()){smmDLog("diet.finish","NOTE","split: "+max(0,my_adventures() - stopAt)+" turns < ticket; no garbo, the nightcap with them unspent if they leave room for it (plan 2.7)");lastCall=true;continue;}
-			smmDLog("diet.finish","NOTE","split: "+max(0,my_adventures() - stopAt)+" turns < ticket; skipping garbo fallback");return;
+			if (smmDTLastCallNightcapOn()){smmDLog("diet.finish","NOTE","split: "+max(0,smmDTAdventuresNow() - stopAt)+" turns < ticket; no garbo, the nightcap with them unspent if they leave room for it (plan 2.7)");lastCall=true;continue;}
+			smmDLog("diet.finish","NOTE","split: "+max(0,smmDTAdventuresNow() - stopAt)+" turns < ticket; skipping garbo fallback");return;
 		}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();

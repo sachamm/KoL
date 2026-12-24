@@ -2318,7 +2318,7 @@ DietPlan smmDietPlanDay(DietSettings settings, boolean finish) {
 	float adv = smmDietPlanSum(plan, true) - smmDietPlanSum(without, true);
 	boolean ok = smmDietMelangeBuyOk(cost, adv, smmDietTailX);
 	string note = (ok ? "Buying" : "Not buying") + " a spice melange: " + smmDietFmt(cost) + " Meat for " + smmDietFmt(adv)
-		+ " more adventures against 0.85 x X (" + smmDietFmt(smmDietTailX) + ")" + (smmDietTailX > kSmmDietMelangeXFloor ? "" : ", and X is not above " + smmDietFmt(kSmmDietMelangeXFloor)) + ".";
+		+ " more adventures against 0.85 x X (" + smmDietFmt(kSmmDietMelangeXShare * smmDietTailX) + " at X=" + smmDietFmt(smmDietTailX) + ")" + (smmDietTailX > kSmmDietMelangeXFloor ? "" : ", and X is not above " + smmDietFmt(kSmmDietMelangeXFloor)) + ".";
 	if (note != smmDietMelangeNoted) print(note, ok ? "blue" : "orange");
 	smmDietMelangeNoted = note;
 	return ok ? plan : without;

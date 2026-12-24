@@ -1751,7 +1751,8 @@ close. Milk of magnesium is bought at up to 2,000 Meat a copy whatever its
 average sale price says. These apply every day, with no setting.
 
 **Spice melange.** On a Crimbo diet day every diet call carries `tailx=N`. X is
-the best vein's value a turn from the last vein pass (`veins by value: ...`),
+the best priced vein's value a turn from the last vein pass (`veins by value: ...`),
+taken before the floor and slot cuts (0 when no vein pays, so a stale X is overwritten),
 kept with the time it was read in `smm.crimbo.tailX` (`seconds|X`). The diet runs
 before the day's gem price search, so X can be up to a day old; a value older
 than 36 hours, or none, gives `tailx=0`. With `tailx` the diet buys a melange only
