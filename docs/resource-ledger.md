@@ -31,8 +31,8 @@ untradeable collectibles receive no invented liquidation price. The model is
 cross-checked against the installed garbo `AutumnAtonManager` and
 [libram's seasonal mapping](https://github.com/loathers/libram/blob/main/src/resources/2022/AutumnAton.ts).
 It is an expected quoted return per expedition, not a realised sale or a
-Museum allocation policy. Calibration against live returns is tracked in
-[#178](https://github.com/sachamm/KoL/issues/178). The combined economic suite passes 25 offline checks in r29462.
+Museum allocation policy. It has not been calibrated against
+live returns. The combined economic suite passes 25 offline checks in r29462.
 
 ## Decisions that change the allocation
 
@@ -682,7 +682,7 @@ The December 2 snapshot recorded what KoLmafia had observed. It did not prove ev
 
 ## What still needs current evidence
 
-The measurements and checks this ledger still needs are tracked in [#174](https://github.com/sachamm/KoL/issues/174)–[#180](https://github.com/sachamm/KoL/issues/180).
+The measurements and checks this ledger still needs are tracked in [#174](https://github.com/sachamm/KoL/issues/174) and [#177](https://github.com/sachamm/KoL/issues/177). [#175](https://github.com/sachamm/KoL/issues/175), [#176](https://github.com/sachamm/KoL/issues/176) and [#178](https://github.com/sachamm/KoL/issues/178)–[#180](https://github.com/sachamm/KoL/issues/180) are settled; their evidence and decisions are on the issues.
 
 ## Evidence and sources
 

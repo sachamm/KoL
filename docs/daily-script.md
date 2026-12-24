@@ -234,7 +234,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.garboLeaveTurns` | 10 | Adventures garbo leaves, and the fewest a turn-spending task may start with. |
 | `smm.daily.garboReserveTurns` | 30 | Adventures the Museum grinds leave for garbo, on top of the line above. |
 | `smm.daily.garboArgs` | | Extra arguments for garbo. |
-| `smm.daily.fenceItems` | inflammable leaf\|drum machine | Items closeted (taken off first, if worn) while garbo runs. Cincho de Mayo is added while Fiesta Exits remain. Special Seasoning is added when `smm.daily.garboNoDiet` is `false`, because garbo then eats and the game uses one with each food; with the default `nodiet`, `diet.ash` closets it itself before eating food it did not plan seasoning for. |
+| `smm.daily.fenceItems` | inflammable leaf\|drum machine | Items closeted (taken off first, if worn) while garbo runs. `data/smm-prefs.txt` adds magical sausage casing (#240). Cincho de Mayo is added while Fiesta Exits remain. Special Seasoning is added when `smm.daily.garboNoDiet` is `false`, because garbo then eats and the game uses one with each food; with the default `nodiet`, `diet.ash` closets it itself before eating food it did not plan seasoning for. |
 | `smm.daily.garboFence` | true | `false` closets nothing while garbo runs. |
 | `smm.daily.garboGuarded` | false | `true` runs garbo through the guarded worker `smmDailyGarbo` (Museum holds, price-cap and allowance holds); `false` (Sacha, 2026-11-30) runs plain garbo. |
 | `smm.daily.garboNoDiet` | true | Adds `nodiet` to every garbo run, so diet.ash owns the diet. `false` lets garbo eat, and the fence then takes Special Seasoning too (#436). |
@@ -329,10 +329,11 @@ Run `smmdaily settings` for the full list with current values.
 - `smm.IR.maxPaidTurns = 100` caps the IoTM route's paid turns.
 - The six prompt answers: `sea`, `useBanishers`, `highItem`, `dolphin`, `gingerbreadItems` true, `stopForBounty` false.
 - `smm.dailyGrind.beerLens = false`.
+- `smm.dailyGrind.marketShare = 0.15` (#169) and `smm.daily.fenceItems = inflammable leaf|drum machine|magical sausage casing` (#240), both Sacha's choices of 2026-12-24.
 
 ## Not built yet
 
-What the plan still has to build is tracked in [#167](https://github.com/sachamm/KoL/issues/167), [#168](https://github.com/sachamm/KoL/issues/168), [#169](https://github.com/sachamm/KoL/issues/169) and [#170](https://github.com/sachamm/KoL/issues/170).
+What the plan still has to build is tracked in [#168](https://github.com/sachamm/KoL/issues/168) and [#170](https://github.com/sachamm/KoL/issues/170).
 
 Known limits of what is built:
 
@@ -1143,8 +1144,8 @@ counter, early return, blocked reason, pending encounter or defeat leaves the
 task incomplete in the daily journal. It no longer ignores the delegated
 command's return value. Existing closed-quest/access readiness policy remains;
 this worker does not claim that an already-closed party can be reopened. The
-realm/workshed/party fixture passes 24 checks and task registration 702. Actual
-snack/booze hand-ins and DJ timing still need their existing live scenarios.
+realm/workshed/party fixture passes 24 checks and task registration 702. The
+December live days settled the hand-in and DJ timing (see "nep pacing" below).
 
 ## Observed grind endpoints (December 4)
 
@@ -1257,7 +1258,7 @@ cure before evaluating a task endpoint. Choice 855 restores in finally.
 Party food and booze quests now defer hand-in until the last free encounter,
 and stop at the free-turn limit if reaching the hand-in would require paid
 turns. The fixture covers an early eight-to-nine closure and the stop at ten.
-The revised policy still requires fresh-day acceptance.
+The stop at ten ran live on December 8 and 23 (#158).
 
 Tattoo discovery skips absent native coinmaster sellers instead of passing
 none to native recipe lookup; explicit leaf/TakerSpace recipes remain intact.
@@ -1470,8 +1471,17 @@ the free fights at most one paid fight runs, and only when the measured gain
 finishes the quest (`nepWootsMayDispatch`). Hard mode keeps its old flow.
 `nepGetQuest` asks for the quest on at most two visits and not at all once it
 was declined (`_questPartyFair` is `""`). The pacing has offline tests only; the
-megawoots a fight adds are read from the quest log, and a live woots day still
-has to confirm it (#158).
+megawoots a fight adds are read from the quest log, and no live woots day has
+confirmed it.
+
+**nep pacing, accepted as best effort (#158, Sacha, 2026-12-24).** A free snack
+or booze hand-in can't happen on a normal day: the noncombat on the eighth
+encounter is spent learning the item, and the next one is the sixteenth. Those
+days stop at ten free fights without a favor. The DJ and trash quests finish
+early whatever the pacing does: DJ fights pay the 1,000 cap even when dressed for
+items (four or five free fights lost on December 12 and 18), and trash days lose
+three or four. Both quests are still taken, because each one gives a Neverending
+Party favor for the Display Case.
 
 **garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
 

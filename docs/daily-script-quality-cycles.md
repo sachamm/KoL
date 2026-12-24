@@ -26,7 +26,7 @@ gameplay snapshot, inspected the leaf refusal and tattoo page, and fetched 86
 Museum rows (80 current top-ten matches, 55 first places). These inspections do
 not qualify as an unattended day or validate new combat workers. Login/logout
 hooks and automatic-login settings were restored and the account lease released.
-The remaining scenarios and measurements are tracked in GitHub issues: live acceptance in [#155](https://github.com/sachamm/KoL/issues/155) and [#156](https://github.com/sachamm/KoL/issues/156), and the measurement issues [#175](https://github.com/sachamm/KoL/issues/175)–[#179](https://github.com/sachamm/KoL/issues/179).
+The remaining scenarios and measurements are tracked in GitHub issues: live acceptance in [#155](https://github.com/sachamm/KoL/issues/155) and [#156](https://github.com/sachamm/KoL/issues/156), and the measurement issue [#177](https://github.com/sachamm/KoL/issues/177).
 
 ## Cycle 33: backlog after the November 27–28 runs
 
