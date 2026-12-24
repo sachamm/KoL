@@ -213,7 +213,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.garboFence` | true | `false` closets nothing while garbo runs. |
 | `smm.daily.garboGuarded` | false | `true` runs garbo through the guarded worker `smmDailyGarbo` (Museum holds, price-cap and allowance holds); `false` (Sacha, 2026-11-30) runs plain garbo. |
 | `smm.daily.garboNoDiet` | true | Adds `nodiet` to every garbo run, so diet.ash owns the diet. `false` lets garbo eat, and the fence then takes Special Seasoning too (#436). |
-| `smm.daily.meatReserve` | 0 | Meat left on hand by `crimbo.vapor`'s mall buy cap, the labyrinth's vapor mall headroom and the Crimbo-day diet budget cap. Not the same as `smm.spend.meatReserve` ([daily-spending.md](daily-spending.md)). |
+| `smm.daily.meatReserve` | 0 | Meat left on hand by `crimbo.vapor`'s mall buy cap, the labyrinth's vapor mall headroom, the Crimbo-day diet budget cap and the pickaxe ladder (`crimbo.pickaxe`, which keeps the larger of this and `smm.spend.meatReserve`). Not the same as `smm.spend.meatReserve` ([daily-spending.md](daily-spending.md)). |
 | `smm.daily.garboAutoConfirm` | true | Sacha approved garbo's documented defaults for unattended runs on 2026-12-03. The wrapper sets `garbo_autoUserConfirm` for garbo and restores its previous value afterwards. `false` retains interactive prompts. |
 | `smm.daily.garboValueItems` | | Items, separated by `\|`, whose liquid value is written to garbo's price overrides (`data/garbo_item_values.json`) before each garbo run: 0.9 x the average sale price, cut in proportion once the copies held exceed 180 days of what the market takes (20% of the daily volume). Empty writes `{}`, so garbo uses its own prices. garbo warns that overrides can change its diet and adventuring, so the list starts empty. |
 | `smm.daily.mpFloor` | 2000 | MP restored to after breakfast. |
@@ -1717,7 +1717,11 @@ with a wrong quantity (17 Dec: eight pickaxes that cost 9,720,000 were logged as
 out of operating spend (`smmDBookPurchaseLog`), the cost of pickaxes bought today
 and still held or listed is added back to the day's net (`smmSpendNet`), and the
 cost of an earlier day's pickaxe sold today is taken off it (only the margin is
-income). The day's buying budget is the same with or without the ladder, the
+income). `close.spend` saves the reconciled stock (in `act`, or while the ledger
+holds pickaxes) before it records the Meat the next day opens from, so a pickaxe
+whose sale is already in that Meat is not charged to the next day as well. The
+P&L's sales still come from the ladder's runs, so a sale seen only by the close
+is counted there the next day, without its cost. The day's buying budget is the same with or without the ladder, the
 close's shared-cap test ignores it, and it sets no financial hold
 (`smmDailyCrimboPickaxeTest` replays the eight Dec 17 lines).
 
