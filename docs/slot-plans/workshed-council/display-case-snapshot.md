@@ -85,7 +85,7 @@ Recheck the tenth place before placing the exact number, and sell the rest.
 | Piddles | 754 | 3,729 | 366,000 |
 | lavender candy heart | 778 | 3,815 | 374,000 |
 | pixellated candy heart | 764 | 4,299 | 422,000 |
-| sugar shard | 876 | 2,913 | 451,000 |
+| sugar shard | 876 | 2,913 | 451,000; waits if the quote is above 176 (999 sold at 200 on 12-24) |
 
 First place fails for all of these except the two marked. Place those two now. The others wait for the block, and their missing copies are bought by hand. The mall may not hold enough copies at the minimum price.
 
@@ -98,9 +98,10 @@ Polka Pop (791), pink (699) and green (619) candy hearts, Yummy Tummy bean (4,60
 For the block in section 6.2 of the plan, and then for [#579](https://github.com/sachamm/KoL/issues/579). The test: a product that the plan sells, burns or stops at the top ten, and whose next milestone fails the 700,000 rule. The Choir products are added until prices settle. No cost limit is used, because the step's allowance reached 35.5 million on 12-23. Run the test again when the list is made.
 
 - *Cabinet:* Extrovermectin, Homebodyl, Fleshazole, Fortifying, Smartifying, Limbering, Medical-Grade and Special Reserve Wine, prescription candy, anti-freeze, anti-burn, anti-odor and anti-pain creams.
+- *Now, in the first command:* Polka Pop, rum, toast, Sheolive bread and Manhabbadon.
 - *TakerSpace:* packaged luxury garment.
 - *Choir:* all 16 products.
-- *Train ores and booze:* velcro ore, cardboard ore, rum (at once), whiskey, vodka, tequila, and gin and boxed wine as soon as their top-ten numbers are placed.
+- *Train ores, food and booze:* velcro ore, cardboard ore, toast and rum (both at once), whiskey, vodka, tequila, and gin and boxed wine as soon as their top-ten numbers are placed.
 - *Train candies:* all 39 without a stored rank except cotton candy skoshe, plug, cone and pillow, candy brain and Bit O' Ectoplasm. The missing copies for a top ten that passes are bought by hand.
 
 Left to the step on purpose, because they have a stored rank and the plan only adds stored copies or does not touch them: chrome, linoleum, asbestos, bubblewrap and teflon ore, cottage cheese, and the 18 ranked train candies.

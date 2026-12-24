@@ -21,6 +21,7 @@
 | 17 | 9.7 | 9.7 | 9.7 | 9.7 | 10 | **9.76** |
 | 18 | 9.9 | 9.9 | 9.7 | 9.6 | 10 | **9.82** |
 | 19 | 9.8 | 10 | 9.8 | 9.6 | 10 | **9.84** |
+| 20 | 9.8 | 10 | 9.9 | 9.8 | 10 | **9.90** |
 
 ## Round 1
 
@@ -304,3 +305,15 @@ The author then listed every slot product in the 12-05 capture, to make sure tha
 | 3 | Polka Pop timing and fallback (efficiency, Museum) | Sold after the block has held for one run; `rankPass` as fallback with its cost (1, 6.2) |
 | 4 | Purchases by hand have no total and use allowance (efficiency) | 2.7 million for 14 places; one question to Sacha; cheapest first (6.2) |
 | 5 | Settings exist on one machine only (KoLmafia) | Stated (6.2) |
+
+## Round 20
+
+The council's mean reached 9.90, so the plan is approved. These findings were applied afterwards.
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Toast, Sheolive bread and Manhabbadon are exposed to sale purchases as rum is (efficiency, IoTM) | Added to the first block command (6.2, snapshot) |
+| 2 | The `rankPass` fallback does not stop purchases on sale (efficiency, KoLmafia, Museum) | `smm.spend.minDiscount` at 0.5 for rum and toast; Polka Pop sold on (6.2) |
+| 3 | Purchases by hand are cheaper after the day's last run (efficiency, Museum) | Timing and both costs given (6.2) |
+| 4 | The store restock can also deposit rum (KoLmafia) | Confirmed in the code; `keepItem` as soon as the block has held (6.2) |
+| 5 | Sugar shard may have to wait (Museum) | Marked (snapshot) |
