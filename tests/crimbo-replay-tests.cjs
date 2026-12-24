@@ -662,12 +662,12 @@ test('agent review 3: bare resistance_short, swapped/dup --fields, join/dead tel
 // writers' shapes; tests/ash/smmDailyCrimboPilesTest.ash rebuilds it from the
 // record and compares, so the columns here are the run's real columns.
 
-const WRITER_FIELDS = ['need', 'yieldHalf', 'outcome'];
+const WRITER_FIELDS = ['need', 'yieldHalf', 'outcome', 'tool', 'seenAge'];
 const writerText = read('smm-replay-writer-turns.txt');
 const writerFile = path.join(DIR, 'smm-replay-writer-turns.txt');
 
 test('#431: a failed vein, a second visit in one turn and a dead marker replay', () => withCli((tmp, lines) => {
-    for (const line of writerText.split(/\r?\n/).filter(Boolean)) assert.equal(line.split('\t').length, 21, 'the key and the 20 SmmDCLTurn fields');
+    for (const line of writerText.split(/\r?\n/).filter(Boolean)) assert.equal(line.split('\t').length, 23, 'the key and the 22 SmmDCLTurn fields');
     const rows = r.parseTurns(writerText, WRITER_FIELDS);
     const byKey = new Map(rows.map(x => [x.key, x]));
     const retry = byKey.get('20261222:1:1|102|50,60|2');

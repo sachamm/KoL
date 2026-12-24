@@ -1618,6 +1618,50 @@ void smmDCStoreGemNow(string task, item it, string name, int ask, int inShop) {
 	smmDLog(task, "NOTE", "listed " + list + " " + name + " at " + ask);
 }
 
+// Plan v5 2.3 (#471): the labyrinth closets every infernal chisel before a vein (a vein would use one
+// up for 3 gems; it sells for far more), and crimbo.store sells one a store run. Report-only by default
+// (plan 5.4): with smm.daily.crimboChiselSell false the run logs what it would list and lists nothing.
+// The ask is the store's rolling market ask (smmDCRollingAskFrom); none, nothing is taken out.
+boolean smmDCChiselSettings =
+	smmDDeclare("crimboChiselSell", "false", "plan v5 2.3 (#471): true = crimbo.store takes one closeted infernal chisel out and lists it at the rolling market ask, once a game day; false = report-only: the run logs what it would list");
+string kSmmDCChiselPlanKey = "_smm.daily.crimboChiselPlan";
+string kSmmDCChiselListedKey = "_smm.daily.crimboChiselListed";
+// What the store run does with the closeted chisels: "" (none closeted), "report", "list" or "skip: <why>".
+string smmDCChiselActionFrom(boolean sellOn, int closeted, int ask, string block, boolean listedToday) {
+	if (closeted <= 0) return "";
+	if (listedToday) return "skip: one was listed today";
+	if (ask <= 0) return "skip: no market ask" + (block != "" ? " (" + block + ")" : "");
+	return sellOn ? "list" : "report";
+}
+void smmDCStoreChiselNow(string task) {
+	item chisel = smmDCItem("infernal chisel");
+	if (chisel == $item[none] || !chisel.tradeable) return;
+	int closeted = closet_amount(chisel);
+	boolean listedToday = smmDGet(kSmmDCChiselListedKey) == smmDEpoch();
+	if (closeted <= 0) { if (!smmDReadOnly && !listedToday) smmDSet(kSmmDCChiselPlanKey, ""); return; } // keep today's listing note
+	int ask = 0;
+	string block = "";
+	if (!listedToday) { // pre-review: no market lookups once today's chisel is listed
+		SmmDCMarket m = smmDCMarket(chisel);
+		int price = smmDCListPrice(m, 0);
+		int mallPrice = mall_price(chisel);
+		block = price > 0 ? smmDCPriceBlock(price, mallPrice) : "no market price";
+		ask = smmDCRollingAskFrom(m, mallPrice);
+	}
+	boolean sellOn = smmDSettingBool("crimboChiselSell");
+	string act = smmDCChiselActionFrom(sellOn, closeted, ask, block, listedToday);
+	if (act == "list" && smmDReadOnly) act = "report"; // read-only never takes out or lists
+	string head = "infernal chisel: " + closeted + " in the closet";
+	string line;
+	if (act == "report") line = head + "; would take one out and list it at " + ask + (sellOn ? " (read-only run)" : " (report-only: smm.daily.crimboChiselSell is false)");
+	else if (act.starts_with("skip")) line = head + "; nothing listed: " + act.substring(6);
+	else if (!take_closet(1, chisel)) line = head + "; could not take one out of the closet";
+	else if (!put_shop(ask, 0, 1, chisel)) { line = head + "; could not list one at " + ask + " (it goes back to the closet before the next vein)"; }
+	else { smmDSet(kSmmDCChiselListedKey, smmDEpoch()); line = "listed 1 infernal chisel at " + ask + " (" + (closeted - 1) + " left in the closet)"; }
+	smmDLog(task, "NOTE", line);
+	if (!smmDReadOnly) smmDSet(kSmmDCChiselPlanKey, line);
+}
+
 void smmDCStore() {
 	string task = "crimbo.store";
 	smmDCNoteStoreClosedNow();
@@ -1698,5 +1742,6 @@ void smmDCStore() {
 		if (smmDCIsGem(name)) smmDCNoteGemShop(it, inShop, shop_amount(it));
 		smmDLog(task, "NOTE", "listed " + list + " " + name + " at " + price);
 	}
+	smmDCStoreChiselNow(task); // plan v5 2.3: report-only unless crimboChiselSell
 	smmDSet(kSmmDCStoreKey, smmDEpoch());
 }
