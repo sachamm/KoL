@@ -53,7 +53,7 @@ float smmClubRoll(monster foe, float itemDrop) {
 	foreach i, drop in item_drops_array(foe) {
 		if (drop.type != "" && drop.type != "n" && drop.type != "f") continue; // pickpocket-only, conditional and the like
 		float chance = drop.type == "f" ? drop.rate : drop.rate * (1.0 + itemDrop / 100.0);
-		total += min(1.0, chance / 100.0) * smmMeasurePrice(drop.drop);
+		total += max(0.0, min(1.0, chance / 100.0)) * smmMeasurePrice(drop.drop);
 	}
 	return total;
 }
@@ -68,9 +68,15 @@ monster smmClubBest(boolean [monster] offered, float itemDrop) {
 	return best;
 }
 
-// Takes `wanted` when it is offered, or else the best roll. Returns the
-// problem, "" when the menu was answered. An unknown menu is left open and a
-// copy, without the session hash, is kept for the next version of this code.
+// The monster to choose: the one asked for or nobody; the best roll when none was asked for.
+monster smmClubTarget(boolean [monster] offered, monster wanted, float itemDrop) {
+	if (wanted == $monster[none]) return smmClubBest(offered, itemDrop);
+	return offered contains wanted ? wanted : $monster[none];
+}
+
+// Answers the menu that follows an Across kill. Returns the problem, "" when
+// the menu was answered. A menu without `wanted` is left open. So is an unknown
+// one, and a copy of it is kept, without the session hash.
 string smmClubChoose(monster wanted, monster [int] chosen) {
 	string page;
 	if (choice_follows_fight() || handling_choice()) page = smmIRVisit("choice.php");
@@ -82,7 +88,8 @@ string smmClubChoose(monster wanted, monster [int] chosen) {
 		buffer_to_file(copy, "smm-measure-menu.html");
 		return "choice " + last_choice() + " is open and is not the menu expected (" + kSmmClubChoice + "); its page is in data/smm-measure-menu.html";
 	}
-	monster target = offered contains wanted ? wanted : smmClubBest(offered, item_drop_modifier());
+	monster target = smmClubTarget(offered, wanted, item_drop_modifier());
+	if (target == $monster[none]) return "the menu does not offer " + wanted;
 	run_choice(smmClubOption(page, target), "victim=" + target.to_int());
 	chosen[0] = target;
 	return handling_choice() ? "choice " + last_choice() + " stayed open after choosing " + target : "";
@@ -90,6 +97,14 @@ string smmClubChoose(monster wanted, monster [int] chosen) {
 
 // ---------------------------------------------------------------------------
 // One cast
+
+// The casts of `wanted` that the day, other tasks' reservations and, for
+// Across, the adventures left allow.
+int smmClubAllowed(string kind, int wanted) {
+	int casts = min(wanted, smmClubLeft(kind));
+	if (casts > 0) casts = min(casts, smmRPAllowedSkillUses(smmClubSkill(kind), casts));
+	return max(0, kind == "club.across" ? min(casts, my_adventures()) : casts);
+}
 
 // Why this monster should not be clubbed; "" when it is fine.
 string smmClubFoeProblem(monster foe, boolean [monster] here) {
@@ -146,13 +161,13 @@ SmmClubCast smmClubCastOnce(string kind, location zone, monster wanted, string s
 	int used = get_property(smmClubCounter(kind)).to_int();
 	int turns = my_turncount(); int meat = my_meat(); int mp = mp_cost(sk);
 	int [item] bag = get_inventory(); int [effect] buffs = my_effects();
-	string entry = "adventure.php?snarfblat=" + zone.to_int();
 	// Straight to the zone: adv1 would run the pre-adventure script and automate choices.
-	smmIRVisit(entry);
-	if (handling_choice() && last_choice() == 1562 && smmMobiusHandle()) smmIRVisit(entry);
+	smmIRVisit("adventure.php?snarfblat=" + zone.to_int());
+	// Whatever these two give is not part of the cast: come back with a clean start.
+	if (handling_choice() && last_choice() == 1562 && smmMobiusHandle()) return result;
 	if (handling_choice() && last_choice() == 1557) { // Peridot of Peril: "I choose peace"
 		run_choice(2, false);
-		if (current_round() < 1 && !handling_choice()) smmIRVisit(entry);
+		if (current_round() < 1 && !handling_choice()) return result;
 	}
 	if (handling_choice()) {
 		int choice = last_choice();
@@ -189,7 +204,7 @@ SmmClubCast smmClubCastOnce(string kind, location zone, monster wanted, string s
 	use.day = smmGameDate(); use.at = now_to_int() / 1000;
 	use.turns = max(0, my_turncount() - turns); use.meat = my_meat() - meat; use.mp = mp; use.source = source;
 	SmmMeasureUse [string] fresh;
-	fresh[kind + "." + use.day + "." + (used + 1)] = use;
+	fresh[kind + "." + use.day + "." + my_ascensions() + "." + (used + 1)] = use;
 	print("measure: " + sk + " on " + foe + (kind == "club.across" ? ", then " + chosen[0] : "") + ": " + use.turns + " turns, " + use.meat + " Meat, items worth "
 		+ round(smmMeasureUseValue(use, 0) - use.meat) + " Meat.", "blue");
 	if (smmMeasureAdd(fresh, use.at) != 1) result.problem = "the receipt could not be saved";

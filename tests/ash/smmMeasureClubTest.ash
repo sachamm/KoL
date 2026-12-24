@@ -39,6 +39,9 @@ void main() {
 	float low = smmClubRoll(garbage, 0);
 	check(low > 0 && smmClubRoll(garbage, 100) > low && smmClubRoll(angry, 0) < low, "a roll is worth more with more item drop: " + low);
 	check(smmClubBest(offered, 0) == garbage, "the best roll is chosen, not the first form");
+	check(smmClubTarget(offered, $monster[none], 0) == garbage && smmClubTarget(offered, angry, 0) == angry && smmClubTarget(offered, bunny, 0) == $monster[none],
+		"a monster asked for is chosen or nothing is; only an open request takes the best roll");
+	check(smmClubRoll(garbage, -300) == 0, "a large item drop penalty is worth nothing, not less");
 	boolean [monster] nobody;
 	check(smmClubBest(nobody, 0) == $monster[none], "nothing offered, nothing chosen");
 
@@ -69,6 +72,7 @@ void main() {
 	for i from 1 to 5 rows["r" + i].turns = 1;
 	check(smmClubForecast(rows, "club.backtime", now, 30, 4500) == 0, "casts that cost more than they return are left alone");
 
+	check(smmClubAllowed("club.backtime", 3) <= 3 && smmClubAllowed("club.backtime", 9) <= 5 && smmClubAllowed("club.across", 5) == 0, "casts stay within the request, the day and, for Across, the adventures left");
 	check(smmClubProblem("club.backtime", $location[The Dire Warren]) == "log in first", "logged out, nothing starts");
 	SmmIRWork work; work.kind = "club.measured"; work.counter = "club.backtime"; work.option = 5; work.zone = $location[The Dire Warren];
 	check(!smmIRClubDispatch(work), "the route's measured action refuses while logged out");

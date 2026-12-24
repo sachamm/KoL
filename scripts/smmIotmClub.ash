@@ -149,7 +149,7 @@ void smmIRGenerateMeasuredClub() {
  foreach kind in $strings[club.backtime,club.across] {
   float gain=smmClubForecast(uses,kind,now_to_int()/1000,smmIRClubMaxAge(),smmIRTurnValue());
   if (gain<=0 || smmClubProblem(kind,smmClubZone(kind))!="") continue;
-  int casts=smmClubLeft(kind);
+  int casts=smmClubAllowed(kind,kSmmClubDaily);
   int cost=max(0,mp_cost(smmClubSkill(kind)));
   if (cost>0) casts=min(casts,smmIRMPAvailable()/cost);
   if (kind=="club.across") casts=min(casts,smmIRPaidRemaining());

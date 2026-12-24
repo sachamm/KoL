@@ -52,7 +52,7 @@ string measureClubProblem(string kind, location zone) {
 void measureClub(string kind, boolean run, int wanted) {
 	location zone = smmClubZone(kind);
 	skill sk = smmClubSkill(kind);
-	int casts = min(wanted, smmClubLeft(kind));
+	int casts = smmClubAllowed(kind, wanted);
 	int cap = kind == "club.across" ? casts : 0;
 	string problem = measureClubProblem(kind, zone);
 	print(sk + ": " + casts + " casts at " + zone + " with your present familiar and outfit, and the club in place of " + equipped_item($slot[weapon]) + ".", "blue");

@@ -92,7 +92,7 @@ Add a number to cast fewer: `measure across run 1`.
 
 **Across** fights a Barf Mountain tourist. That fight costs a turn and pays its normal loot. KoLmafia's source gives the menu that follows: choice 1589, with each monster offered by its ID. The command picks the offered monster whose items should sell for the most.
 
-**It stops** when a fight or menu is not the expected one, when Back in Time uses a turn, when Across reaches one turn a cast, or when Meat falls by more than 1,000. A wanderer is fought normally, without the skill. An unknown menu is left open with a copy in `data/smm-measure-menu.html`. Finish it in the browser, then `iotmroute reset` puts the outfit and auto-attack back.
+**It stops** when a fight or menu is not the expected one, when Back in Time uses a turn, when Across reaches one turn a cast, or when Meat falls by more than 1,000. A wanderer is fought normally, without the skill, and is not counted. An unknown menu is left open with a copy in `data/smm-measure-menu.html`. Finish it in the browser, then `iotmroute reset` puts the outfit and auto-attack back.
 
 **Afterwards** the command prints the mean, its range and whether that is enough. Five casts are one day's limit, and can be enough.
 
