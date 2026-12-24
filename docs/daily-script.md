@@ -649,9 +649,14 @@ accessory requirements and exclusions take precedence, and unopened passes do
 not imply access. The candy cane sword cane stops occupying the weapon slot
 after the native daily reward flag for that location is set; the Daily Dungeon
 uses its ascension flag. Locations without a corresponding limited-use flag
-keep their existing behavior. Seven outfit cases cover daily and ascension
-exhaustion, independent locations, and temporary/permanent airport access
-(51 dressup cases total).
+keep their existing behavior. The Daily Dungeon grind (`grindDailyDungeon`)
+no longer names the sword in its own outfit string, which had bypassed that
+check: the Dec 14–23 session logs show it equipped for every Daily Dungeon
+run although `candyCaneSwordDailyDungeon` was already set for the ascension
+(its option only avoids a trap for stats). The dressup rule still adds it
+while the reward is unused, for example after an ascension. Seven outfit
+cases cover daily and ascension exhaustion, independent locations, and
+temporary/permanent airport access (51 dressup cases total).
 
 Pickpocket-enabling dressup now requires an actually appearing monster with
 pickpocket-only loot. An unknown location or ordinary stealable drops no longer
