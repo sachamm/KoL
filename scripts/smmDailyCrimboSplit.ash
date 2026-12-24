@@ -86,17 +86,21 @@ st.ok=st.phase!=""&&st.turns>=0&&st.k>=0&&st.k<=st.turns;return st;
 float kSmmDCSGemHaircutCap=0.30;float kSmmDCSVeinGems=4.0;
 float smmDCSGemHaircutFrom(int u,int s,float p,float cap){float c=max(0.0,min(1.0,cap));return u<=0?0.0:(s<=0?round(c*10000)/10000.0:round(min(c,max(0.0,p)*max(0.0,u.to_float()/s - 1.0))*10000)/10000.0);}
 string kSmmDCSGemShopKey="smm.crimbo.gemShop";
-record SmmDCSGemShop{int day;int shopAfter;int sales;};
+// #404: accrued = own sales between earlier store runs on the same game day, added to the next day's measurement.
+// An old 4-field entry reads as accrued 0; an entry is still written with 4 fields while accrued is 0.
+record SmmDCSGemShop{int day;int shopAfter;int sales;int accrued;};
 SmmDCSGemShop [int] smmDCSParseGemShopFrom(string r){
 SmmDCSGemShop [int] m;
-foreach i,en in split_string(r,";"){string [int] f=split_string(en,":");if (count(f)!=4) continue;boolean ok=true;foreach j,x in f if (!is_integer(x)||length(x)>=10) ok=false;if (ok&&f[0].to_int()>0) m[f[0].to_int()]=new SmmDCSGemShop(f[1].to_int(),max(0,f[2].to_int()),max(-1,f[3].to_int()));}
+foreach i,en in split_string(r,";"){string [int] f=split_string(en,":");if (count(f)!=4&&count(f)!=5) continue;boolean ok=true;foreach j,x in f if (!is_integer(x)||length(x)>=10) ok=false;if (ok&&f[0].to_int()>0) m[f[0].to_int()]=new SmmDCSGemShop(f[1].to_int(),max(0,f[2].to_int()),max(-1,f[3].to_int()),count(f)==5?max(0,f[4].to_int()):0);}
 return m;
 }
-string smmDCSFormatGemShop(SmmDCSGemShop [int] m){buffer o;foreach id,e in m{if (length(o)>0) o.append(";");o.append(id+":"+e.day+":"+e.shopAfter+":"+e.sales);}return o.to_string();}
+string smmDCSFormatGemShop(SmmDCSGemShop [int] m){buffer o;foreach id,e in m{if (length(o)>0) o.append(";");o.append(id+":"+e.day+":"+e.shopAfter+":"+e.sales);if (e.accrued>0) o.append(":"+e.accrued);}return o.to_string();}
 void smmDCSNoteGemShopFrom(SmmDCSGemShop [int] m,int id,int d,int b,int a){
-if (id<=0) return;if (!(m contains id)){m[id]=new SmmDCSGemShop(d,max(0,a),-1);return;}
-SmmDCSGemShop e=m[id];int el=d>e.day?d - e.day:(d<e.day&&e.day<96&&d>=0?d+96 - e.day:0);
-if (el>0&&e.shopAfter>0) e.sales=max(0,e.shopAfter - max(0,b))/el;e.day=d;e.shopAfter=max(0,a);
+if (id<=0) return;if (!(m contains id)){m[id]=new SmmDCSGemShop(d,max(0,a),-1,0);return;}
+SmmDCSGemShop e=m[id];int sold=max(0,e.shopAfter - max(0,b));
+if (d==e.day) e.accrued+=sold;
+else {int el=d>e.day?d - e.day:(d<e.day&&e.day<96&&d>=0?d+96 - e.day:0);if (el>0&&(e.shopAfter>0||e.accrued>0)) e.sales=(sold+e.accrued)/el;e.accrued=0;}
+e.day=d;e.shopAfter=max(0,a);
 }
 int smmDCSOwnSalesFrom(SmmDCSGemShop [int] m,int id){return (m contains id)?max(0,m[id].sales):0;}
 float smmDCSGemAskFrom(float pg,int mp,float ask,float hc){float lo=0.0;float [int] cs={0:pg,1:mp.to_float(),2:ask};foreach i,c in cs if (c>0.0&&(lo<=0.0||c<lo)) lo=c;return max(0.0,lo)*(1.0 - max(0.0,min(1.0,hc)));}
