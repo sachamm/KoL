@@ -623,7 +623,7 @@ for entry in "${VERIFY_ENTRIES[@]}"; do
 done
 
 ASH_TESTS=(
-	smmMuseumPolicyTest smmDailyBuyGuardBridgeTest smmDailyGarboWiringTest
+	smmMuseumPolicyTest smmSpendBoundaryTest
 	smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest
 	smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest
 	smmIotmPeridotTest smmIotmRouteGuardsTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
@@ -631,12 +631,8 @@ ASH_TESTS=(
 	smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest
 	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmHalloTest
 	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
-	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest smmDailyBuyGuardTest
+	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest
 	smmDailyCrimboGemAskTest
-	smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest
-	smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest
-	smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest
-	smmDailyGarboCraftTest smmDailyGarboPhasesTest smmDailyGarboDietTest
 	smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest
 	smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmSpendPortfolioTest smmDailyBreakfastTest
 	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmRedirectCastTest smmPlannerGateTest smmDietTest
@@ -645,7 +641,7 @@ ASH_TESTS=(
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyCrimboYieldTest smmDailyOrderTest
 	smmDailyCrimboPickaxeTest smmDailyCrimboTammyTest smmDailyCrimboTowerTest smmDailySafeFinishTest smmDailyStoreAfterLabTest
-	smmDailyCrimboCloseTest
+	smmDailyCrimboCloseTest smmDailyEudoraTest
 )
 
 TEST_SHARDS="$MAX_JOBS"
@@ -663,9 +659,6 @@ for t in "${TZ_TESTS[@]}"; do
 	batch_add tz "tz_$t" 'ash print("SMM_TZ " + now_to_string("Z"))' "try; $t"
 done
 
-batch_add aborts garbo_inactive 'try; smmDailyGarbo -10'
-batch_add aborts garbo_abort_ret 'try; smmDailyGarboAbortTest'; record_test smmDailyGarboAbortTest
-batch_add aborts garbo_abort_craft 'try; smmDailyGarboAbortTest craft'
 batch_add aborts journal_fail 'try; smmDailyJournalFailureTest'; record_test smmDailyJournalFailureTest
 batch_add aborts journal_gap 'try; smmDailyJournalGapTest'; record_test smmDailyJournalGapTest
 ROLLOVER_SCENARIOS=(start before body active journal checkpoint)
@@ -720,7 +713,7 @@ launch_post_worker() {
 		tz) launch_batch_worker tz Pacific/Chatham ;;
 		cmdfile)
 			launch_file_worker cmdfile cmdfile \
-				'try; smmDailyGarboAbortTest craft' \
+				'try; smmDailyHaltAbortTest' \
 				'else; ash print("SMM_DAILY_COMMAND_FAILED");' \
 				'ash print("SMM_ABORT_FILE_CONTINUED");' \
 				'try; ash print("SMM_SUCCESS_FIXTURE");' \
@@ -866,7 +859,7 @@ done
 
 # Every test file runs here unless it is listed with its reason. A new test
 # that nobody adds to the scheduled batches fails this check instead of never running.
-optional_tests="smmDailyStockConsistencyTest smmDailyGarboLoadTest" # need a login / an installed garbo bundle
+optional_tests="smmDailyStockConsistencyTest" # needs a login
 candidate_tests=()
 for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
 	[ -f "$f" ] || continue
@@ -882,7 +875,7 @@ else fail "test files that never run: $unrun"; fi
 # A test whose main takes a mode runs only the modes scheduled above, so a file
 # that runs can still hold modes that never do (#460). Every mode a file
 # compares its argument with must be scheduled, or listed here with its reason.
-optional_modes="|smmDailyGarboAbortTest native|smmDailyRolloverTest goodnight|" # needs a login / the start scenario runs the same checks
+optional_modes="|smmDailyRolloverTest goodnight|" # the start scenario runs the same checks
 unrun_modes=""
 mode_files=0
 for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
@@ -906,23 +899,8 @@ else fail "test modes that never run:$unrun_modes"; fi
 finish_worker aborts
 finish_worker cmdfile
 
-cf="$WORK_ROOT/cases/garbo_inactive.txt"
-if case_done garbo_inactive && grep -q 'guarded garbo requires a logged-in active daily run' "$cf"; then
-	pass "guarded garbo refuses a logged-out or inactive run before loading its worker"
-else fail "guarded garbo did not refuse the inactive run"; show_case_tail garbo_inactive aborts 12; fi
-
-cf="$WORK_ROOT/cases/garbo_abort_ret.txt"
-if case_done garbo_abort_ret && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q 'SMM_RETRIEVAL_FIXTURE_FENCED true' "$cf" && grep -q 'SMM_RETRIEVAL_FIXTURE_RESTORED true' "$cf" && ! grep -qE 'UNSAFE_(RETRIEVAL|BUY)_EXECUTED' "$cf"; then
-	pass "real ASH abort restores fixture retrieval settings before any transfer"
-else fail "retrieval ASH abort did not restore settings safely"; show_case_tail garbo_abort_ret aborts 12; fi
-
-cf="$WORK_ROOT/cases/garbo_abort_craft.txt"
-if case_done garbo_abort_craft && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q 'SMM_CRAFT_FIXTURE_FENCED true' "$cf" && grep -q 'SMM_CRAFT_FIXTURE_RESTORED true' "$cf" && ! grep -qE 'UNSAFE_(CRAFT|BUY)_EXECUTED' "$cf"; then
-	pass "real ASH abort restores all nine crafting settings before any action"
-else fail "crafting ASH abort did not restore settings safely"; show_case_tail garbo_abort_craft aborts 12; fi
-
 cf="$WORK_ROOT/cases/cmdfile.txt"
-if case_done cmdfile && grep -q 'SMM_RETRIEVAL_FIXTURE_ABORT' "$cf" && grep -q '^SMM_DAILY_COMMAND_FAILED' "$cf" && grep -q '^SMM_ABORT_FILE_CONTINUED' "$cf" && grep -q '^SMM_SUCCESS_FIXTURE' "$cf" && ! grep -q 'UNSAFE_FALSE_FAILURE_MARKER' "$cf"; then
+if case_done cmdfile && grep -q 'halt-abort fixture' "$cf" && grep -q '^SMM_DAILY_COMMAND_FAILED' "$cf" && grep -q '^SMM_ABORT_FILE_CONTINUED' "$cf" && grep -q '^SMM_SUCCESS_FIXTURE' "$cf" && ! grep -q 'UNSAFE_FALSE_FAILURE_MARKER' "$cf"; then
 	pass "command-file hard abort records failure and continues to final audit/exit without false failure on success"
 else fail "production command-file abort protocol did not preserve final reporting"; show_case_tail cmdfile cmdfile 16; fi
 
@@ -1154,7 +1132,7 @@ else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI run
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
@@ -1247,7 +1225,7 @@ prefs="$REPO/data/smm-prefs.txt"
 missing=0
 for line in "smm.TurnValue	4500" "smm.IR.maxPaidTurns	100" "smm.daily.garboNoDiet	true" "smm.dailyGrind.sea	true" "smm.dailyGrind.stopForBounty	false" \
 	"smm.dailyGrind.useBanishers	true" "smm.dailyGrind.highItem	true" "smm.dailyGrind.dolphin	true" "smm.dailyGrind.gingerbreadItems	true" \
-	"smm.dailyGrind.beerLens	false" "libramSkillsSoftcore	none" "smm.dailyGrind.marketShare	0.15" \
+	"smm.dailyGrind.beerLens	false" "libramSkillsSoftcore	none" "smm.dailyGrind.marketShare	0.15" "smm.daily.yachtzee	false" \
 	"smm.daily.fenceItems	inflammable leaf|drum machine|magical sausage casing"; do
 	grep -qxF "$line" "$prefs" || { fail "data/smm-prefs.txt is missing: $line"; missing=1; }
 done

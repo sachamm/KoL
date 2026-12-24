@@ -167,15 +167,6 @@ emit_cmd() {
 		'call diet.ash '*)
 			printf 'Stop point: 40\n'
 			;;
-		'smmDailyGarbo -10')
-			printf 'smmDaily: guarded garbo requires a logged-in active daily run\n'
-			;;
-		'smmDailyGarboAbortTest')
-			printf 'SMM_RETRIEVAL_FIXTURE_FENCED true\nSMM_RETRIEVAL_FIXTURE_ABORT\nSMM_RETRIEVAL_FIXTURE_RESTORED true\n'
-			;;
-		'smmDailyGarboAbortTest craft')
-			printf 'SMM_CRAFT_FIXTURE_FENCED true\nSMM_RETRIEVAL_FIXTURE_ABORT\nSMM_CRAFT_FIXTURE_RESTORED true\n'
-			;;
 		'smmDailyJournalFailureTest')
 			printf 'smmDaily: could not write data/smm-daily-0.txt (attempt 1 of 3); trying again.\nsmmDaily: could not write data/smm-daily-0.txt (attempt 2 of 3); trying again.\nsmmDaily: could not write the journal\nSMM_DAILY_HALT_IO file=data/smm-daily-0.txt\n'
 			;;
@@ -271,7 +262,7 @@ emit_cmd() {
 }
 
 if [ -n "$cli_file" ]; then
-	printf 'SMM_RETRIEVAL_FIXTURE_ABORT\nSMM_DAILY_COMMAND_FAILED\nSMM_ABORT_FILE_CONTINUED\nSMM_SUCCESS_FIXTURE\n'
+	printf 'halt-abort fixture\nSMM_DAILY_COMMAND_FAILED\nSMM_ABORT_FILE_CONTINUED\nSMM_SUCCESS_FIXTURE\n'
 	exit 0
 fi
 
