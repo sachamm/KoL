@@ -217,6 +217,54 @@ string smmDailyResourceState(int used, int limit, string blocked, string reserve
 	return "unspent: " + owner + " has no confirmed profitable use recorded";
 }
 
+// ---------------------------------------------------------------------------
+// The one liquidation model (maximize-daily-goals-plan.md 3.3 item 4, #546):
+// q, the copies a day our shop can expect to sell. Farming valuation, the
+// garbo price overrides and the surplus listings all read it.
+
+// The part of the whole mall's sales our one shop expects to make (Sacha,
+// 2026-12-24, #169). smm.econ.marketShare changes it.
+float kSmmEconMarketShare = 0.15;
+// Days of q a farmed copy may take to sell: 7, not the plan's 30 (Sacha,
+// 2026-12-24, #169). smm.dailyGrind.liquidationDays changes it.
+int kSmmLiquidHorizonDays = 7;
+int kSmmGlutDepositDays = 180; // days of q before a surplus counts as a glut
+int kSmmListingDays = 7;       // days of q our shop holds of one item
+
+// smm.dailyGrind.marketShare is the older name: read when the new one is unset.
+float smmEconMarketShareFrom(string econ, string dailyGrind) {
+	string setting = econ != "" ? econ : dailyGrind;
+	return setting == "" ? kSmmEconMarketShare : min(0.25, max(0.0, setting.to_float()));
+}
+float smmEconMarketShare() {
+	return smmEconMarketShareFrom(get_property("smm.econ.marketShare"), get_property("smm.dailyGrind.marketShare"));
+}
+
+int smmEconLiquidHorizonDaysFrom(string setting) {
+	return setting == "" ? kSmmLiquidHorizonDays : min(30, max(0, setting.to_int()));
+}
+int smmEconLiquidHorizonDays() { return smmEconLiquidHorizonDaysFrom(get_property("smm.dailyGrind.liquidationDays")); }
+
+// Whether 14 days of sales show a steady market: enough copies sold, on at
+// least three dates, with no single date above 80% of them.
+boolean smmLiquidMarketSteady(int volume14, int minSales, int activeDays, int largestDay) {
+	return volume14 > 0 && volume14 >= minSales && activeDays >= 3 && largestDay <= volume14 * 0.8;
+}
+
+// q. 0, so nothing is listed or valued above autosell, without a steady market.
+float smmLiquidDailyRate(int volume14, int minSales, int activeDays, int largestDay, float share) {
+	if (!smmLiquidMarketSteady(volume14, minSales, activeDays, largestDay)) return 0;
+	return min(0.25, max(0.0, share)) * volume14 / 14.0;
+}
+
+// Copies of a surplus to add to our shop: up to a week of q in all, counting
+// what is already listed. None when q is 0 or the shop's stock is unknown
+// (inShop below 0), so nothing is added to a glut.
+int smmListingTarget(float qDaily) { return qDaily > 0 ? max(1, ceil(qDaily * kSmmListingDays)) : 0; }
+int smmListingQuantity(int surplus, float qDaily, int inShop) {
+	return inShop < 0 ? 0 : min(max(0, surplus), max(0, smmListingTarget(qDaily) - inShop));
+}
+
 // Marginal sale capacity after existing stock, not the value of an unlimited
 // number of copies at one observed sale price. Never assumes market monopoly.
 int smmDailyLiquidCapacity(int marketVolume14Days, int horizonDays, float share) {
@@ -224,15 +272,14 @@ int smmDailyLiquidCapacity(int marketVolume14Days, int horizonDays, float share)
 }
 
 // Liquid value of one more copy (docs/daily-script-plan.md 4.2):
-// 0.9 x average sale price x L, where L = 1 while the surplus is within 180
-// days of what the market takes (q, 20% of the average daily volume), and
-// 180q / surplus beyond that. volume14 is the copies sold in 14 days.
-float smmLiquidUnitValue(float average, int volume14, int surplus) {
+// 0.9 x average sale price x L, where L = 1 while the surplus is within
+// kSmmGlutDepositDays of q (smmLiquidDailyRate), and that horizon / surplus
+// beyond it. Never under autosell; 0 when the average is unknown.
+float smmLiquidUnitValue(float average, float qDaily, int surplus, int autosell) {
 	if (average <= 0) return 0;
-	float q = 0.2 * max(0, volume14) / 14.0;
-	float horizon = 180.0 * q;
-	float l = surplus <= horizon ? 1.0 : (surplus <= 0 ? 1.0 : horizon / surplus);
-	return 0.9 * average * l;
+	float horizon = kSmmGlutDepositDays * max(0.0, qDaily);
+	float l = horizon <= 0 ? 0.0 : (surplus <= horizon ? 1.0 : horizon / surplus);
+	return max(to_float(max(0, autosell)), 0.9 * average * l);
 }
 
 int smmDailyLiquidValue(int quantity, int existingStock, int capacity, int salePrice, int autosell) {

@@ -1,0 +1,210 @@
+import <smmDailyTasks.ash>
+// #546: the Display Case portfolio's queues, sale checks and ceilings, and the
+// one liquidation rate q with its listing throttle.
+int checks;
+int failures;
+void check(boolean ok, string why) { checks += 1; if (!ok) { failures += 1; print("FAIL: " + why); } }
+
+// Candidates are numbered by item id, so the wanted order is easy to read.
+SmmSpendGap [int] gapList(int first, int last, int perCopy, boolean ten) {
+	SmmSpendGap [int] gaps;
+	for id from first to last {
+		SmmSpendGap g;
+		g.it = id.to_item(); g.quantity = 1; g.estimate = perCopy * id; g.toTen = ten;
+		gaps[count(gaps)] = g;
+	}
+	return gaps;
+}
+void append(SmmSpendGap [int] into, SmmSpendGap [int] more) { foreach i, g in more into[count(into)] = g; }
+int slots(SmmSpendSlot [int] queue, int first, int last) {
+	int n;
+	foreach i, look in queue if (look.id >= first && look.id <= last) n += 1;
+	return n;
+}
+int [int] laneIds(SmmSpendSlot [int] queue, int first, int last) {
+	int [int] ids;
+	foreach i, look in queue if (look.id >= first && look.id <= last) ids[count(ids)] = look.id;
+	return ids;
+}
+string joined(int [int] ids) {
+	string out;
+	foreach i, id in ids out += (out == "" ? "" : ",") + id;
+	return out;
+}
+SmmSpendQuote quoteOf(item it, int gap, float average, int price) {
+	SmmSpendQuote q;
+	q.it = it; q.gap = gap; q.average = average; q.price = price; q.toTen = true;
+	return q;
+}
+SmmSpendSale saleOf(int quantity, int limit) { SmmSpendSale s; s.quantity = quantity; s.limit = limit; return s; }
+
+void testQueues() {
+	// ids 100-199 priced top-ten gaps, 200-299 priced first-place gaps,
+	// 300-399 gaps with no stored price, 400-499 surplus.
+	SmmSpendGap [int] gaps = gapList(200, 299, 1, false);
+	append(gaps, gapList(100, 199, 1000, true));
+	append(gaps, gapList(300, 399, 0, true));
+	SmmSpendGap [int] surplus = gapList(400, 499, 10, false);
+	SmmSpendSlot [int] queue = smmSpendPortfolioQueue(gaps, surplus, 0, 0, 0, 60);
+	check(count(queue) == 60, "the queue uses all 60 lookups, got " + count(queue));
+	check(slots(queue, 100, 299) == 35 && slots(queue, 300, 399) == 10 && slots(queue, 400, 499) == 15, "35 priced gaps, 10 unpriced ones and 15 surplus items");
+	boolean [int] seen;
+	foreach i, look in queue seen[look.id] = true;
+	check(count(seen) == 60, "no item is quoted twice");
+	int [int] ranked = laneIds(queue, 100, 299);
+	check(ranked[0] == 100 && ranked[17] == 117, "top-ten gaps lead, cheapest first, however cheap the first-place gaps are: " + joined(ranked));
+	check(ranked[18] == 118 && ranked[34] == 134, "then the rotation takes the next ids without repeating a ranked one");
+	check(joined(laneIds(queue, 400, 499)).starts_with("499,498,497,496,495,494,493,492,400,401"), "surplus with the most Meat leads, then its own rotation");
+	check(joined(laneIds(queue, 300, 399)) == "300,301,302,303,304,305,306,307,308,309", "unpriced gaps only rotate");
+	int moves;
+	foreach i, look in queue {
+		string want = look.id >= 400 ? kSmmSpendSurplusCursorKey : (look.id >= 300 ? kSmmSpendDiscoveryCursorKey : kSmmSpendGapCursorKey);
+		if (look.cursor != "") { moves += 1; check(look.cursor == want, "each lane moves only its own cursor: " + look.id); }
+	}
+	check(moves == 17 + 10 + 7, "ranked candidates move no cursor");
+	check(queue[0].id == 100 && queue[1].id == 499 && queue[2].id == 300, "the lanes take turns, so an outage leaves none of them out");
+
+	queue = smmSpendPortfolioQueue(gaps, surplus, 150, 305, 450, 60);
+	ranked = laneIds(queue, 100, 299);
+	check(ranked[0] == 100 && ranked[18] == 151, "the rotation resumes after its cursor while the ranked half starts afresh");
+	check(laneIds(queue, 300, 399)[0] == 306 && laneIds(queue, 400, 499)[8] == 451, "so do the unpriced gaps and the surplus, each from its own cursor");
+	queue = smmSpendPortfolioQueue(gaps, surplus, 299, 399, 9999, 60);
+	check(laneIds(queue, 100, 299)[18] == 118 && laneIds(queue, 300, 399)[0] == 300 && laneIds(queue, 400, 499)[8] == 400, "a cursor past the end wraps round");
+
+	SmmSpendGap [int] none;
+	check(count(smmSpendPortfolioQueue(none, surplus, 0, 0, 0, 60)) == 60, "with no gap to buy, surplus uses every lookup");
+	queue = smmSpendPortfolioQueue(gaps, none, 0, 0, 0, 60);
+	check(count(queue) == 60 && slots(queue, 300, 399) == 13, "with no surplus, gaps use every lookup");
+	queue = smmSpendPortfolioQueue(gapList(300, 399, 0, true), gapList(400, 401, 10, false), 0, 0, 0, 60);
+	check(count(queue) == 60 && slots(queue, 400, 401) == 2 && slots(queue, 300, 399) == 58, "a lane that cannot fill its share leaves the rest to the others");
+	queue = smmSpendPortfolioQueue(gapList(100, 104, 5, true), gapList(400, 402, 10, false), 0, 0, 0, 60);
+	check(count(queue) == 8, "a short list is quoted once");
+	check(count(smmSpendPortfolioQueue(gaps, surplus, 0, 0, 0, 0)) == 0 && count(smmSpendPortfolioQueue(none, none, 0, 0, 0, 60)) == 0, "no lookups or no candidates: no queue");
+	foreach n in $ints[1, 2, 3, 4, 7, 45, 59, 61] check(count(smmSpendPortfolioQueue(gaps, surplus, 0, 0, 0, n)) == n, "never more than " + n + " lookups");
+	int [int] ids; ids[0] = 9; ids[1] = 5; ids[2] = 7;
+	check(joined(smmSpendRotateFrom(ids, 5)) == "7,9,5" && joined(smmSpendRotateFrom(ids, 6)) == "7,9,5", "a rotation goes on by item id even when its last item is gone");
+}
+
+void testCeilings() {
+	check(smmSpendSaleCap(1000.0, 0.2) == 800 && smmSpendSaleCap(1000.0, 0.0) == 800 && smmSpendSaleCap(1000.0, 0.3) == 700, "a sale is 20% or more under the average, never less");
+	check(smmSpendSaleCap(0.0, 0.2) == 0 && smmSpendSaleCap(-5.0, 0.2) == 0, "an unknown average has no sale ceiling");
+	check(smmSpendRankCap(1000.0, 0) == 1000 && smmSpendRankCap(999.9, 0) == 999 && smmSpendRankCap(1000.0, 5) == 1050, "a whole gap costs at most the average plus the setting");
+	check(smmSpendRankCap(1000.0, 50) == 1100 && smmSpendRankCap(1000.0, -50) == 1000, "the ceiling stays between the average and 10% over it");
+	check(smmSpendRankCap(0.0, 10) == 0, "an unknown average has no rank ceiling");
+	check(smmSpendRankCapPercentFrom("") == 0 && smmSpendRankCapPercentFrom("10") == 10 && smmSpendRankCapPercentFrom("25") == 10
+		&& smmSpendRankCapPercentFrom("-3") == 0 && smmSpendRankCapPercentFrom("junk") == 0, "rankCapPercent defaults to 0 and is clamped to 0-10");
+	check(smmSpendMaxSaleChecks() == 15, "15 sale checks a pass by default");
+}
+
+void testSaleChecks() {
+	SmmSpendQuote [int] quotes;
+	quotes[0] = quoteOf($item[seal tooth], 5, 1000.0, 1001);      // over 1.25 x 800
+	quotes[1] = quoteOf($item[helmet turtle], 5, 1000.0, 1000);   // near a sale
+	quotes[2] = quoteOf($item[spices], 5, 1000.0, 800);           // on sale
+	quotes[3] = quoteOf($item[ketchup], 5, 1000.0, 0);            // no price
+	quotes[4] = quoteOf($item[meat paste], 5, 0.0, 10);           // no average
+	quotes[5] = quoteOf($item[meat stack], 5, 1000.0, 900);       // near a sale
+	check(joined(smmSpendSaleChecks(quotes, 0.2, 15)) == "2,1,5", "quotes on sale are checked first, then near ones in queue order; no price or average means no check");
+	check(joined(smmSpendSaleChecks(quotes, 0.2, 2)) == "2,1" && count(smmSpendSaleChecks(quotes, 0.2, 0)) == 0, "maxSaleChecks bounds the searches");
+	SmmSpendQuote [int] many;
+	for i from 0 to 44 many[i] = quoteOf($item[seal tooth], 5, 1000.0, i % 2 == 0 ? 700 : 900);
+	check(count(smmSpendSaleChecks(many, 0.2, 15)) == 15, "45 candidates still make 15 searches");
+
+	SmmMallListing [int] tiers = smmSpendParseMallTiers("  2 @ 500 meat\n  3 @ 790 meat\n  40 @ 900 meat\n");
+	SmmSpendSale sale = smmSpendSaleFrom(tiers, 100, 800, 0, 0);
+	check(sale.quantity == 5 && sale.limit == 790, "only the copies listed at or under the cap count, at the dearest one's price");
+	sale = smmSpendSaleFrom(tiers, 2, 800, 0, 0);
+	check(sale.quantity == 2 && sale.limit == 500, "a small gap pays no more than the tier that fills it");
+	sale = smmSpendSaleFrom(tiers, 100, 800, 500, 2);
+	check(sale.quantity == 3 && sale.limit == 790, "our own listing is not for sale to us");
+	sale = smmSpendSaleFrom(tiers, 100, 800, 500, 50);
+	check(sale.quantity == 3, "our own stock never cancels other tiers");
+	check(smmSpendSaleFrom(tiers, 100, 400, 0, 0).quantity == 0 && smmSpendSaleFrom(smmSpendParseMallTiers(""), 100, 800, 0, 0).quantity == 0
+		&& smmSpendSaleFrom(tiers, 0, 800, 0, 0).quantity == 0, "nothing under the cap, a failed search or no gap: no sale");
+}
+
+void testOffers() {
+	SmmSpendQuote q = quoteOf($item[seal tooth], 100, 1000.0, 950);
+	SmmPortfolioOffer offer = smmSpendGapOffer(q, saleOf(4, 700), 0.2, true, 0);
+	check(offer.quantity == 4 && offer.limit == 700 && !offer.whole && offer.discount > 0.29 && smmPortfolioTier(offer) == 1, "a small lot is offered at its own size and price, in tier 1");
+	offer = smmSpendGapOffer(q, saleOf(500, 700), 0.2, true, 0);
+	check(offer.quantity == 100, "and never more than the gap");
+	offer = smmSpendGapOffer(q, saleOf(4, 800), 0.2, true, 0);
+	check(offer.limit == 800 && smmPortfolioTier(offer) == 1, "exactly 20% off is a sale");
+	offer = smmSpendGapOffer(q, saleOf(4, 801), 0.2, true, 0);
+	check(offer.whole && offer.limit == 1000, "a price above the sale cap is not");
+	offer = smmSpendGapOffer(q, saleOf(0, 0), 0.2, true, 0);
+	check(offer.whole && offer.quantity == 100 && offer.limit == 1000 && offer.discount == 0.0 && smmPortfolioTier(offer) == 3, "without copies on sale the gap is offered whole, up to the average");
+	q.price = 1001;
+	check(smmSpendGapOffer(q, saleOf(0, 0), 0.2, true, 0).quantity == 0, "a quote over the average buys nothing by default");
+	check(smmSpendGapOffer(q, saleOf(0, 0), 0.2, true, 10).limit == 1100, "rankCapPercent allows it");
+	q.price = 700;
+	check(smmSpendGapOffer(q, saleOf(0, 0), 0.2, false, 10).quantity == 0, "a low quote with no copies found is no sale, and rankPass = false buys only sales");
+	offer = smmSpendGapOffer(q, saleOf(0, 0), 0.2, true, 0);
+	check(offer.whole, "with rankPass it is bought whole or not at all, so its stock is checked first");
+	q.average = 0;
+	check(smmSpendGapOffer(q, saleOf(4, 1), 0.2, true, 10).quantity == 0, "an unknown average buys nothing");
+	q.average = 1000; q.price = 0;
+	check(smmSpendGapOffer(q, saleOf(4, 700), 0.2, true, 10).quantity == 0, "neither does an unknown price");
+
+	// Over-reservation: 100 copies wanted, 4 on sale, must leave budget for the next offer.
+	SmmPortfolioOffer [int] offers;
+	offers[0] = smmSpendGapOffer(quoteOf($item[seal tooth], 100, 1000.0, 950), saleOf(4, 700), 0.2, true, 0);
+	offers[1] = smmSpendGapOffer(quoteOf($item[helmet turtle], 10, 100.0, 90), saleOf(0, 0), 0.2, true, 0);
+	SmmPortfolioOffer [int] plan = smmPortfolioPlan(offers, 3800);
+	check(count(plan) == 2 && plan[0].quantity == 4 && plan[1].it == $item[helmet turtle] && plan[1].quantity == 10, "a four-copy sale reserves four copies' Meat, not the whole gap's");
+}
+
+void testRate() {
+	check(smmLiquidDailyRate(1400, 5, 14, 200, 0.15) == 15.0, "q is the share of the average day's sales");
+	check(smmLiquidDailyRate(4, 5, 4, 1, 0.15) == 0.0 && smmLiquidDailyRate(5, 5, 3, 3, 0.15) > 0.0, "too few copies sold: no q");
+	check(smmLiquidDailyRate(1400, 5, 2, 700, 0.15) == 0.0, "fewer than three selling dates: no q");
+	check(smmLiquidDailyRate(1000, 5, 5, 801, 0.15) == 0.0 && smmLiquidDailyRate(1000, 5, 5, 800, 0.15) > 0.0, "one date above 80% of the volume: no q");
+	check(smmLiquidDailyRate(0, 0, 14, 0, 0.15) == 0.0 && smmLiquidDailyRate(-5, -5, 14, 0, 0.15) == 0.0, "no volume: no q");
+	check(smmLiquidDailyRate(1400, 5, 14, 200, 0.0) == 0.0 && smmLiquidDailyRate(1400, 5, 14, 200, 1.0) == 25.0, "the share is clamped to 0-0.25");
+	check(smmEconMarketShareFrom("", "") == kSmmEconMarketShare && kSmmEconMarketShare == 0.15, "0.15 by default");
+	check(smmEconMarketShareFrom("0.2", "0.1") == 0.2 && smmEconMarketShareFrom("", "0.1") == 0.1, "smm.econ.marketShare wins over the older name");
+	check(smmEconMarketShareFrom("9", "") == 0.25 && smmEconMarketShareFrom("-1", "") == 0.0 && smmEconMarketShareFrom("junk", "") == 0.0, "out-of-range and unreadable shares never add capacity");
+	check(smmEconLiquidHorizonDaysFrom("") == 7 && smmEconLiquidHorizonDaysFrom("30") == 30 && smmEconLiquidHorizonDaysFrom("99") == 30 && smmEconLiquidHorizonDaysFrom("-1") == 0,
+		"the farming horizon is 7 days by default (#169)");
+	check(smmSpendDailyRate($item[none]) == 0.0, "no item has no q");
+}
+
+void testListing() {
+	check(smmListingTarget(15.0) == 105 && smmListingTarget(0.01) == 1 && smmListingTarget(0.0) == 0 && smmListingTarget(-1.0) == 0, "the shop holds a week of q, at least one copy, or none without a market");
+	check(smmListingQuantity(500, 15.0, 0) == 105 && smmListingQuantity(500, 15.0, 100) == 5 && smmListingQuantity(3, 15.0, 0) == 3, "a listing tops the shop up to its target from the surplus");
+	check(smmListingQuantity(500, 15.0, 105) == 0 && smmListingQuantity(500, 15.0, 6943) == 0, "a full shop gets nothing more, day after day");
+	check(smmListingQuantity(500, 0.0, 0) == 0, "no steady market: nothing is listed");
+	check(smmListingQuantity(500, 15.0, -1) == 0 && smmListingQuantity(-4, 15.0, 0) == 0, "unknown shop stock or no surplus: nothing is listed");
+}
+
+// The rate read end to end from a Pricegun answer.
+void testPricegunRate() {
+	item it = $item[seal tooth];
+	int today = now_to_int() / 86400000;
+	string history;
+	for d from 1 to 14 history += (history == "" ? "" : ",") + '{"date":"' + timestamp_to_date((today - d) * 86400000 + 43200000, "yyyy-MM-dd") + 'T00:00:00.000Z","volume":100}';
+	string sales = '"sales":[{"unitPrice":{"__decimal__":"1000"}}]';
+	smmSpendAverages[it] = 1000.0;
+	smmSpendMarketResponses[it] = '{"itemId":2,' + sales + ',"history":[' + history + ']}';
+	check(smmSpendDailyRate(it) == 15.0, "fourteen steady days give q = " + smmSpendDailyRate(it));
+	smmSpendMarketResponses[it] = '{"itemId":2,' + sales + ',"history":[]}';
+	check(smmSpendDailyRate(it) == 0.0, "an answer without history gives none");
+	smmSpendMarketResponses[it] = '{"itemId":2,"sales":[],"history":[' + history + ']}';
+	check(smmSpendDailyRate(it) == 0.0, "nor does one without sales");
+	smmSpendAverages[it] = 0.0;
+	check(smmSpendDailyRate(it) == 0.0, "nor does an unknown average");
+	remove smmSpendAverages[it]; remove smmSpendMarketResponses[it];
+}
+
+void main() {
+	testQueues();
+	testCeilings();
+	testSaleChecks();
+	testOffers();
+	testRate();
+	testListing();
+	testPricegunRate();
+	if (failures == 0) print("PASS smmSpendPortfolioTest: " + checks + " checks");
+	else print("FAILED smmSpendPortfolioTest: " + failures + " of " + checks);
+}

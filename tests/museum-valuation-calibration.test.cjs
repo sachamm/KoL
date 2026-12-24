@@ -123,8 +123,9 @@ test('liquidation policy helpers match scripts/smmDailyPolicy.ash parity', () =>
   assert.equal(cal.smmDailyLiquidCapacity(1400, 60, 0.9), 750); // clamped to 30d and 0.25
   assert.equal(cal.smmDailyLiquidValue(3, 68, 70, 800, 50), 1650);
   assert.equal(cal.smmDailyLiquidValue(10, 70000, 70, 800, 50), 500);
-  assert.equal(Math.round(cal.smmLiquidUnitValue(1000, 140, 100)), 900);
-  assert.equal(Math.round(cal.smmLiquidUnitValue(1000, 140, 720)), 450);
+  assert.equal(Math.round(cal.smmLiquidUnitValue(1000, 2, 100, 5)), 900);
+  assert.equal(Math.round(cal.smmLiquidUnitValue(1000, 2, 720, 5)), 450);
+  assert.equal(cal.smmLiquidUnitValue(1000, 0, 0, 5), 5);
 });
 
 test('calibrateLiquidation excludes unstocked items, reports unmatched sales, and flags zero-turnover and outliers', () => {

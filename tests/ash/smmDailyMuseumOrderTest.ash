@@ -8,12 +8,6 @@ SmmSpendGap gap(item it, int quantity, int estimate, int limit, boolean ten) {
  return g;
 }
 void main() {
-	int [int] rot; rot[0]=5; rot[1]=6; rot[2]=7; rot[3]=8; rot[4]=9;
-	float [int] stake; stake[6]=-100; stake[7]=5000; stake[8]=-20; stake[9]=900;
-	int [int] order=smmSpendPortfolioOrder(rot,stake,3);
-	check(count(order)==5 && order[0]==7 && order[1]==8 && order[2]==9 && order[3]==5 && order[4]==6,"the ranked head alternates the biggest sale and the cheapest gap, then the rotation follows without repeats");
-	check(count(smmSpendPortfolioOrder(rot,stake,0))==5 && smmSpendPortfolioOrder(rot,stake,0)[0]==5,"with nothing ranked the rotation order is kept");
-
  SmmSpendGap [int] candidates;
  candidates[0] = gap($item[seal tooth], 10, 10, 100, true);
  candidates[1] = gap($item[helmet turtle], 2, 4000, 10, true);
@@ -116,19 +110,19 @@ void main() {
  SmmMallSupply npcStock = smmSpendParseMallSupply($item[seal tooth], 25, 500, "  5 @ 100 meat\n  16,777,215 @ 200 meat\n");
  check(npcStock.known && npcStock.available == 16777220 && npcStock.totalCost == 5 * 100 + 20 * 200 && !smmSpendWholeGapBlocked(npcStock, 25), "NPC MAX_QUANTITY summary fills remaining gap without blocking");
  SmmMallSupply maybeTruncated = smmSpendParseMallSupply($item[seal tooth], 150, 500, "  100 @ 400 meat\n", 100);
- check(maybeTruncated.known && !maybeTruncated.complete && maybeTruncated.available == 100 && !smmSpendWholeGapBlocked(maybeTruncated, 150), "bounded sample hitting store limit without seeing above-ceiling tier does not falsely block");
+ check(maybeTruncated.known && !maybeTruncated.complete && maybeTruncated.available == 100 && smmSpendWholeGapBlocked(maybeTruncated, 150), "a bounded sample that shows too few copies is not marked complete, and the unknown rest buys nothing (#546)");
  SmmMallSupply truncatedPastMax = smmSpendParseMallSupply($item[seal tooth], 150, 500, "  100 @ 400 meat\n  10 @ 600 meat\n", 100);
  check(truncatedPastMax.known && truncatedPastMax.complete && truncatedPastMax.available == 100 && smmSpendWholeGapBlocked(truncatedPastMax, 150), "observing a Mall tier above ceiling on a non-NPC item proves sample exhausted listings under ceiling");
  SmmMallSupply npcAboveCeiling = smmSpendParseMallSupply($item[soda water], 150, 500, "  100 @ 400 meat\n  16,777,215 @ 600 meat\n", 100);
- check(npcAboveCeiling.known && !npcAboveCeiling.complete && npcAboveCeiling.available == 100 && !smmSpendWholeGapBlocked(npcAboveCeiling, 150), "injected NPC tier above ceiling does not mark a truncated Mall sample complete");
+ check(npcAboveCeiling.known && !npcAboveCeiling.complete && npcAboveCeiling.available == 100 && smmSpendWholeGapBlocked(npcAboveCeiling, 150), "injected NPC tier above ceiling does not mark a truncated Mall sample complete; the gap still waits");
  SmmMallSupply npcLimitedAboveCeiling = smmSpendParseMallSupply($item[soda water], 150, 500, "  100 @ 400 meat\n  10 @ 600 meat\n", 100);
- check(npcLimitedAboveCeiling.known && !npcLimitedAboveCeiling.complete && npcLimitedAboveCeiling.available == 100 && !smmSpendWholeGapBlocked(npcLimitedAboveCeiling, 150), "above-ceiling tier on an NPC-sold item stays incomplete when total hits sample limit");
+ check(npcLimitedAboveCeiling.known && !npcLimitedAboveCeiling.complete && npcLimitedAboveCeiling.available == 100 && smmSpendWholeGapBlocked(npcLimitedAboveCeiling, 150), "above-ceiling tier on an NPC-sold item stays incomplete when total hits sample limit");
  SmmMallSupply maxQtyAboveCeiling = smmSpendParseMallSupply($item[seal tooth], 150, 500, "  100 @ 400 meat\n  16,777,215 @ 600 meat\n", 100);
- check(maxQtyAboveCeiling.known && !maxQtyAboveCeiling.complete && maxQtyAboveCeiling.available == 100 && !smmSpendWholeGapBlocked(maxQtyAboveCeiling, 150), "MAX_QUANTITY tier above ceiling does not prove bounded Mall cutoff");
+ check(maxQtyAboveCeiling.known && !maxQtyAboveCeiling.complete && maxQtyAboveCeiling.available == 100 && smmSpendWholeGapBlocked(maxQtyAboveCeiling, 150), "MAX_QUANTITY tier above ceiling does not prove bounded Mall cutoff");
  SmmMallSupply wrongFormat = smmSpendParseMallSupply($item[seal tooth], 5, 500, "seal tooth (4 @ 400): Shop\n");
- check(!wrongFormat.known && !wrongFormat.complete && !smmSpendWholeGapBlocked(wrongFormat, 5), "non-summary listing format is not misparsed as searchmall output");
+ check(!wrongFormat.known && !wrongFormat.complete && smmSpendWholeGapBlocked(wrongFormat, 5), "non-summary listing format is not misparsed as searchmall output");
  SmmMallSupply noResults = smmSpendParseMallSupply($item[seal tooth], 5, 500, "Searching for \"seal tooth\"...\n\nRequests complete.\n");
- check(!noResults.known && !noResults.complete && !smmSpendWholeGapBlocked(noResults, 5), "empty or failed search stays unknown rather than inventing zero supply");
+ check(!noResults.known && !noResults.complete && smmSpendWholeGapBlocked(noResults, 5), "empty or failed search stays unknown rather than inventing zero supply");
  SmmMallSupply offline = smmSpendCheckMallSupply($item[seal tooth], 5, 500);
  check(!offline.known && !offline.complete && offline.listings == 0, "logged-out supply check returns unknown without querying");
  if (failures == 0) print("PASS smmDailyMuseumOrderTest: " + checks + " checks");
