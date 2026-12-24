@@ -440,6 +440,16 @@ void main() {
  check(!yDryGarbo.active && yDryGarbo.reason.contains_text("not pending"),
   "garbo=dry evaluates Yachtzee inactive so tickets are never bought and forced.nc is never deferred");
 
+ // #177: the shared setting is false. No ticket, no reserve, and forced.nc is not deferred even with the beach open.
+ fresh();
+ smmDSet("smm.daily.mode", "plan");
+ smmDSet("smm.daily.yachtzee", "false");
+ check(!smmDLYachtzeePlanNow().active && !smmDLYachtzeePlanNow(3).active && smmDTYachtzeeAccessReady() == "smm.daily.yachtzee is false"
+  && smmDTYachtzeeReservedCost() == 0, "yachtzee=false: yachtzee.access skips with that reason and reserves nothing");
+ smmDSet("_sleazeAirportToday", "true");
+ check(smmDTYachtzeeAccessDone() && !smmDLYachtzeeDeferForcedNc(smmDLYachtzeePlanNow().active, smmDTYachtzeeAccessDone()),
+  "yachtzee=false: forced.nc goes to the Shadow Rift even with Spring Break Beach open");
+
  // Structural checks: guarded ticket buy, explicit closet/storage withdrawal, and TakerSpace choice check
  string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
  check(contains_text(tasksSrc, "smmSpendGuardedBuy(1, ticket, buyCap, \"Spring Break Beach ticket for Yachtzee\")"),

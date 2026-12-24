@@ -644,6 +644,11 @@ void testDailyMetricsRowWiring() {
  SmmDailyMetricsRow activeRow = smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, 50000, 80000, 14, 3, ncLog, 310);
  check(activeRow.turnsGarbo == 200 && activeRow.garboTotalMeatPerTurn == 5000.0,
   "garboResultsTurns/Meat are used when _garboCompleted confirms garbo finished today");
+ // garbo's cash can be negative (20 Dec 2026: -75,095 over 11 turns): the ledger keeps the sign (#545)
+ smmDTestProps["garboResultsMeat"] = "-150000";
+ check(smmDTBuildMetricsRow(epoch, "COMPLETE", 900000, 50000, 80000, 14, 3, ncLog, 310).garboTotalMeatPerTurn == -750.0,
+  "a garbo run that cost Meat is recorded as a loss, not as 0");
+ smmDTestProps["garboResultsMeat"] = "1000000";
  check(activeRow.forcedNCUsed == 8,
   "confirmed Fiesta Exit + Sneakisol (1395/3) + Allied Radio sniper support (1561/1563) add to forcedNCUsed while unrelated choices are ignored (4 + 4 = 8)");
 

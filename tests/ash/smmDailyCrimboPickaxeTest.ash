@@ -382,14 +382,14 @@ void main() {
 	// Before the ladder: 30,000,000 liquid Meat; the day opened at 25,000,000; smmSpend
 	// bought 1,000,000. Then the eight Dec 17 purchases (9,720,000) and their listing.
 	string session = "buy 1 drum machine for 3400 each from shop #1733788 on 20261217\nYou acquire an item: drum machine\n" + dec17Log();
-	SmmDPurchaseBooking booked = smmDBookPurchaseLog(session, 0, 0, 0, 0, 0, true, "");
+	SmmDPurchaseBooking booked = smmDBookPurchaseLog(session, 0, 0, 0, 0, true, "");
 	check(booked.count == 1 && booked.total == 3400 && booked.operating == 3400, "the eight Uncle P lines are not operating spend; the drum machine is: " + booked.count + "/" + booked.total + "/" + booked.operating);
-	SmmDPurchaseBooking alone = smmDBookPurchaseLog(dec17Log(), 0, 0, 0, 0, 0, true, "");
+	SmmDPurchaseBooking alone = smmDBookPurchaseLog(dec17Log(), 0, 0, 0, 0, true, "");
 	check(alone.count == 0 && alone.operating == 0, "the Dec 17 lines alone book nothing (they booked 23,400,000 before)");
 	int netBefore = smmSpendNetFrom(30000000, 1000000, 25000000, 0);
 	int netAfter = smmSpendNetFrom(30000000 - 9720000, 1000000, 25000000, smmPXNetAdjustFrom("", "", smmPXLogCosts(session), 8, 0, 0, 20261217, 0));
 	check(netBefore == 6000000 && netAfter == netBefore, "the day's net is unchanged: " + netBefore + " -> " + netAfter);
-	int budgetBefore = smmSpendAllowance(netBefore, 1000000, smmDBookPurchaseLog("buy 1 drum machine for 3400 each from shop #1733788 on 20261217\n", 0, 0, 0, 0, 0, true, "").operating, 0, 0.5);
+	int budgetBefore = smmSpendAllowance(netBefore, 1000000, smmDBookPurchaseLog("buy 1 drum machine for 3400 each from shop #1733788 on 20261217\n", 0, 0, 0, 0, true, "").operating, 0, 0.5);
 	int budgetAfter = smmSpendAllowance(netAfter, 1000000, booked.operating, 0, 0.5);
 	check(budgetBefore == 1996600 && budgetAfter == budgetBefore, "the day's buying budget is unchanged: " + budgetBefore + " -> " + budgetAfter);
 	string warning = smmDBudgetProblem(netAfter, 1000000, booked.operating, 0, 0.5);
@@ -401,11 +401,11 @@ void main() {
 	string coupons = "> smmDaily pickaxe BEGIN 20261228-1-1\nbuy 1 post-holiday sale coupon for 20000 each from shop #555 on 20261228\nYou spent 20,000 Meat\n> smmDaily pickaxe END 20261228-1-1\n"
 		+ "buy 1 post-holiday sale coupon for 21000 each from shop #556 on 20261228\n"
 		+ "> smmDaily pickaxe BEGIN 20261228-2-3\nbuy 1 post-holiday sale coupon for 22000 each from shop #557 on 20261228\n";
-	SmmDPurchaseBooking c = smmDBookPurchaseLog(coupons, 0, 0, 0, 0, 0, true, "");
+	SmmDPurchaseBooking c = smmDBookPurchaseLog(coupons, 0, 0, 0, 0, true, "");
 	check(c.count == 2 && c.operating == 43000, "a coupon inside a matched ladder segment is the ladder's; one outside or in a segment with no END is operating spend: " + c.operating);
 	// KoLmafia's logprint writes " > smmDaily pickaxe BEGIN <id>" with a leading space (#304)
 	string realCoupons = " > smmDaily pickaxe BEGIN 20261228-1-1\nbuy 1 post-holiday sale coupon for 20000 each from shop #555 on 20261228\n > smmDaily pickaxe END 20261228-1-1\n";
-	SmmDPurchaseBooking rc = smmDBookPurchaseLog(realCoupons, 0, 0, 0, 0, 0, true, "");
+	SmmDPurchaseBooking rc = smmDBookPurchaseLog(realCoupons, 0, 0, 0, 0, true, "");
 	check(rc.count == 0 && rc.operating == 0, "a coupon inside a real logprint ladder segment is the ladder's: " + rc.operating);
 
 	// --- whole ladder runs against the stand-in ----------------------------------------

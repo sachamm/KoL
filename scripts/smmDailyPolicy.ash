@@ -132,10 +132,6 @@ boolean smmDailyOwnedCraftMethod(string method,int quantity,int paidTurns,int co
  return false;
 }
 
-int smmDailyCraftPurchaseLimit(int quantity, float inputValue, int configured) {
- return quantity > 0 && inputValue > 0 && configured > 0 ? max(0, min(configured, floor(inputValue / quantity))) : 0;
-}
-
 boolean smmDailyCombatItemReady(boolean reusable, int physical, int spare) {
  return physical > 0 && (reusable || spare > 0);
 }
@@ -146,14 +142,6 @@ boolean smmDailySourceUnavailable(boolean owned, int used, int limit) {
 
 int smmDailyDaycareBudget(int configured, int spent, int adventures) {
  return min(max(0, adventures), max(0, min(3, max(0, configured)) - max(0, spent)));
-}
-
-boolean smmDailyCanReconcileGarbo(string completed, string hold, boolean access, int stopAt) {
- if (hold == "" || !access || stopAt < 0) return false;
- matcher standard = create_matcher("^garbo(?: -([0-9]+)(?: nodiet)?| nodiet(?: -([0-9]+))?)?$", completed.to_lower_case());
- if (!standard.find()) return false;
- string leave = standard.group(1) + standard.group(2);
- return leave == "" || leave.to_int() <= stopAt;
 }
 
 // The most any buy may pay for one copy: the verified average sale price plus

@@ -1,4 +1,4 @@
-import <smmDailyGarboEvidence.ash>
+import <smmDailyTasks.ash>
 int checks; int failures;
 void check(boolean ok, string why) { checks += 1; if (!ok) { failures += 1; print("FAIL outcomes: " + why); } }
 void manualBooking() {
@@ -57,15 +57,9 @@ void main() {
  check(!smmDailyCraftMethod("Meatpasting",1,100,100),"unmodeled paste fee held");
  check(!smmDailyCraftMethod("Cooking, unknown requirement",1,100,100),"changed method metadata held");
  check(!smmDailyCraftMethod("Cooking",0,100,100),"invalid batch held");
- check(smmDailyCraftPurchaseLimit(2,200.9,1000)==100,"finished substitute cannot exceed ingredient opportunity cost per copy");
- check(smmDailyCraftPurchaseLimit(2,2000,50)==50,"configured buy ceiling stays tighter");
- check(smmDailyCraftPurchaseLimit(1,0,100)==0 && smmDailyCraftPurchaseLimit(0,200,100)==0,"unknown ingredient value and invalid quantity cannot buy");
- check(smmDailyCraftPurchaseLimit(1,200,0)==0,"normalized zero never becomes a default allowance");
  item worthless=$item[worthless trinket];
  check(!worthless.tradeable && dailyGrindItemValueFrom(false,999999999999,999999999999,autosell_price(worthless))==autosell_price(worthless),"untradeable sentinel cannot become proceeds");
  check(smmDailyLiquidValue(5,1000,2,999999999999,0)==0,"saturated backlog has no nominal quote premium");
- check(kDailyGrindNames contains "garbo.paid" && kDailyGrindNames contains "garbo.free" && kDailyGrindNames contains "garbo.copy","phase histories stay separate");
- check(smmGuardUsePreservesItem($item[seal tooth]),"native combat-reusable flag also preserves permanent tools");
  check(smmDailySourceUnavailable(false,0,10),"absent source needs no preparation");
  check(smmDailySourceUnavailable(true,10,10),"exhausted spinner needs no preparation");
  check(smmDailySourceUnavailable(true,11,10),"over-limit spinner cannot become available");
@@ -74,18 +68,6 @@ void main() {
  check(!smmDailySourceUnavailable(true,2,3),"remaining locket charge retains preparation");
  check(!smmDailySourceUnavailable(true,0,0),"unknown limit is not claimed exhausted");
  check(!smmDailySourceUnavailable(true,-1,10),"negative counter is not claimed exhausted");
- check(smmDailyCanReconcileGarbo("garbo","old access hold",true,10),"completed standard native run and real access supersede an old access hold");
- check(smmDailyCanReconcileGarbo("garbo nodiet","hold",true,10) && smmDailyCanReconcileGarbo("garbo -10 nodiet","hold",true,10)
-  && !smmDailyCanReconcileGarbo("garbo nodiet -11","hold",true,10),"nodiet preserves guarded leave counts in either order");
- check(smmDailyCanReconcileGarbo("garbo -10","hold",true,10),"matching standard stop point can reconcile");
- check(smmDailyCanReconcileGarbo("garbo -0","hold",true,10),"stricter completed stop point can reconcile");
- check(!smmDailyCanReconcileGarbo("garbo -11","hold",true,10),"leaving more turns cannot satisfy the configured stop point");
- check(!smmDailyCanReconcileGarbo("garbo -10 nobarf","hold",true,10),"partial daily-only completion cannot reconcile");
- check(!smmDailyCanReconcileGarbo("garbo farmingmethod=copperhead","hold",true,10),"custom strategy cannot silently clear automatic hold");
- check(!smmDailyCanReconcileGarbo("garbo","hold",false,10),"native completion without actual access is insufficient");
- check(!smmDailyCanReconcileGarbo("garbo","",true,10),"an absent hold needs no reconciliation");
- check(!smmDailyCanReconcileGarbo("unknown","hold",true,10),"unknown completion signature cannot reconcile");
- check(!smmDailyCanReconcileGarbo("garbo","hold",true,-1),"invalid configured stop point cannot reconcile");
  check(smmDailyDaycareBudget(0,0,20)==0,"unpriced paid Daycare investment is opt-in");
  check(smmDailyDaycareBudget(-1,0,20)==0,"negative Daycare allocation cannot spend turns");
  check(smmDailyDaycareBudget(100,0,20)==3,"explicit Daycare investment retains the original three-turn ceiling");
