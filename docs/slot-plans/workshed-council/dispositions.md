@@ -20,6 +20,7 @@
 | 16 | 9.7 | 9.9 | 9.4 | 9.6 | 10 | **9.72** |
 | 17 | 9.7 | 9.7 | 9.7 | 9.7 | 10 | **9.76** |
 | 18 | 9.9 | 9.9 | 9.7 | 9.6 | 10 | **9.82** |
+| 19 | 9.8 | 10 | 9.8 | 9.6 | 10 | **9.84** |
 
 ## Round 1
 
@@ -293,3 +294,13 @@ The author then listed every slot product in the 12-05 capture, to make sure tha
 | 4 | Candies with some to buy have no timing; one bubblewrap ore (Museum) | Done (6.2, snapshot) |
 | 5 | Feel Envy does not give very rare drops (KoL) | Corrected; Spacegate days and the attentive demon noted (6.3) |
 | 6 | The food and drink wishes repay unequally; two rounding errors (efficiency) | Done (1, 6.1, 6.3) |
+
+## Round 19
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | The step can buy "on sale" copies of rum, gin and wine in part, and rum is exposed today (Museum) | Confirmed in the code and prices. Rum is blocked at once, gin and wine after placing; small purchases of ranked ores accepted explicitly (1, 6.2, snapshot) |
+| 2 | The block's test can pass without testing anything (efficiency, KoLmafia, Museum) | The log line is required (6.2) |
+| 3 | Polka Pop timing and fallback (efficiency, Museum) | Sold after the block has held for one run; `rankPass` as fallback with its cost (1, 6.2) |
+| 4 | Purchases by hand have no total and use allowance (efficiency) | 2.7 million for 14 places; one question to Sacha; cheapest first (6.2) |
+| 5 | Settings exist on one machine only (KoLmafia) | Stated (6.2) |

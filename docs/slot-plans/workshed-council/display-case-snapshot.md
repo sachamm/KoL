@@ -100,7 +100,7 @@ For the block in section 6.2 of the plan, and then for [#579](https://github.com
 - *Cabinet:* Extrovermectin, Homebodyl, Fleshazole, Fortifying, Smartifying, Limbering, Medical-Grade and Special Reserve Wine, prescription candy, anti-freeze, anti-burn, anti-odor and anti-pain creams.
 - *TakerSpace:* packaged luxury garment.
 - *Choir:* all 16 products.
-- *Train ores and booze:* velcro ore, cardboard ore, whiskey, vodka, tequila.
+- *Train ores and booze:* velcro ore, cardboard ore, rum (at once), whiskey, vodka, tequila, and gin and boxed wine as soon as their top-ten numbers are placed.
 - *Train candies:* all 39 without a stored rank except cotton candy skoshe, plug, cone and pillow, candy brain and Bit O' Ectoplasm. The missing copies for a top ten that passes are bought by hand.
 
-Left to the step on purpose, because they have a stored rank and the plan only adds stored copies or does not touch them: chrome, linoleum, asbestos, bubblewrap and teflon ore, rum, gin and boxed wine (first place is out of reach), and the 18 ranked train candies.
+Left to the step on purpose, because they have a stored rank and the plan only adds stored copies or does not touch them: chrome, linoleum, asbestos, bubblewrap and teflon ore, cottage cheese, and the 18 ranked train candies.
