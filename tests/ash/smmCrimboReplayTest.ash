@@ -6,8 +6,10 @@
 // The fixtures are 20 Dec 2026 (447 labyrinth turns, 127 zero-turn piles);
 // see tests/fixtures/crimbo-replay/README.md.
 //
-// Lane B's O, X, P(e) and turn-split functions get their own lines here as
-// they land; until then the floor is today's max(crimboStopValue, 4,500).
+// The "floor" line is today's max(crimboStopValue, 4,500), the floor with the
+// turn split off. Lane B's P(e), O, X and turn-split functions (#392, #395)
+// have their own lines after the pages: shadow*, veinvalues, ranked, split*,
+// turns, extras and ticket.
 import <smmDailyTasks.ash>
 
 record SmmReplayPage {
@@ -23,6 +25,46 @@ record SmmReplayPage {
 void out(string line) { print("REPLAY|" + line); }
 
 string fmt(float v) { return round(v).to_string(); }
+
+boolean [string] kReplayElems = $strings[physical, hot, cold, stench, spooky, sleaze];
+
+// One P(e) case over the day's piles: how many are priced, their total and
+// per-element value, and the five best in rank order.
+void outShadow(string tag, SmmDCLPile [int] sh) {
+	float total = 0.0;
+	int priced = 0;
+	float [string] byElem;
+	foreach i, p in sh {
+		if (p.value < 0.0) continue;
+		priced += 1;
+		total += p.value;
+		byElem[p.element] += p.value;
+	}
+	out("shadow|" + tag + "|priced|" + priced + "|of|" + count(sh) + "|total|" + fmt(total));
+	foreach elem in kReplayElems if (byElem contains elem) out("shadowelem|" + tag + "|" + elem + "|" + fmt(byElem[elem]));
+	foreach i, p in sh {
+		if (i >= 5) break;
+		out("shadowtop|" + tag + "|" + i + "|" + p.pos + "|" + p.element + "|" + (p.giant ? "giant" : "pile") + "|" + fmt(p.value));
+	}
+}
+
+// One turn split: k, O, the objective, X (one more turn) and X5 (five more,
+// a fifth each), the ties at O, the floor it sets and the state string the
+// labyrinth stores (parsed back).
+void outSplit(string tag, float [int] ranked, int turns, float voa, float extras, float ticket) {
+	SmmDCSplit s = smmDCSTurnSplitFrom(ranked, turns, voa, extras, ticket);
+	float x = smmDCSExtraValueFrom(ranked, turns, voa, extras, ticket, 1);
+	float x5 = smmDCSExtraValueFrom(ranked, turns, voa, extras, ticket, 5);
+	int ties = smmDCSTiesFrom(ranked, s.k, s.outside);
+	out("split|" + tag + "|T|" + s.turns + "|k|" + s.k + "|garbo|" + (s.turns - s.k) + "|O|" + fmt(s.outside) + "|objective|" + fmt(s.objective)
+		+ "|X|" + fmt(x) + "|X5|" + fmt(x5) + "|ties|" + ties + "|garboProfitable|" + smmDCSGarboProfitableFrom(s.turns - s.k, s));
+	out("splitfloor|" + tag + "|" + fmt(smmDCSFloorFrom(true, true, s.outside, "", 0, round(voa)))
+		+ "|override6000|" + fmt(smmDCSFloorFrom(true, true, s.outside, "6000", 0, round(voa)))
+		+ "|overrides|" + smmDCSFloorOverrideFrom(true, true, s.outside, "6000", round(voa)));
+	string state = smmDCSFormatSplit("20261220:1:1", "labyrinth", s, x, x5, 0, ties);
+	SmmDCSplitState st = smmDCSParseSplitFrom(state, "20261220:1:1");
+	out("splitstate|" + tag + "|" + state + "|ok|" + st.ok + "|k|" + st.k + "|O|" + fmt(st.outside));
+}
 
 void main() {
 	smmDTestMode = true;
@@ -125,6 +167,109 @@ void main() {
 			got, 0, false, 1000, 0, false);
 		out("page|" + name + "|need|" + need + "|acquired|" + got + "|" + outcome);
 	}
+
+	// Lane B's P(e), O, X and turn split (#392, #395) on the same day.
+	// P(e) part (a) is the gem rule above. Part (c), a Museum need, and part
+	// (b), an approved sink, are made up for the replay: 40 hot gems missing
+	// from the Museum at a 1,500 replacement; a 3,000-gem sleaze sink worth 400
+	// a gem; a stench sink with no capacity left (so stench stays at (a)).
+	int [string] noNeed;
+	float [string] noRepl;
+	int [string] museumNeed = { "hot": 40 };
+	float [string] replacement = { "hot": 1500.0 };
+	int [string] sinkCap = { "sleaze": 3000, "stench": 0 };
+	float [string] sinkVal = { "sleaze": 400.0, "stench": 900.0 };
+	SmmDCLPile [int] shA = smmDCLPilesAtShadowPriceFrom(piles, gemValues, noNeed, noRepl);
+	SmmDCLPile [int] shC = smmDCLPilesAtShadowPriceFrom(piles, gemValues, museumNeed, replacement);
+	SmmDCLPile [int] shB = smmDCLPilesAtShadowPriceFrom(piles, gemValues, noNeed, noRepl, sinkCap, sinkVal);
+	SmmDCLPile [int] shBC = smmDCLPilesAtShadowPriceFrom(piles, gemValues, museumNeed, replacement, sinkCap, sinkVal);
+	outShadow("a", shA);
+	outShadow("c", shC);
+	outShadow("b", shB);
+	outShadow("bc", shBC);
+	// Plan test: P(e) falls to (a) once sink capacity is full.
+	float stenchA = 0.0;
+	float stenchB = 0.0;
+	foreach i, p in shA if (p.element == "stench" && p.value > 0.0) stenchA += p.value;
+	foreach i, p in shB if (p.element == "stench" && p.value > 0.0) stenchB += p.value;
+	out("shadowfull|stench|a|" + fmt(stenchA) + "|b|" + fmt(stenchB) + "|same|" + (fmt(stenchA) == fmt(stenchB)));
+
+	// Veins at P(e): 4 gems each, by the vein's element. The map sample has
+	// no vein elements (smmDCLVeinElemsFrom finds none), so the gem each vein
+	// gave in the day's turns stands in for it (the row key holds the position).
+	string [string] veinGem;
+	foreach key, t in turns {
+		if (!key.starts_with("20261220") || t.kind != "vein") continue;
+		string [int] got = split_string(t.items, ":");
+		string elem = count(got) == 2 ? smmDCLGemNameToElement(got[0]) : "";
+		string [int] keyParts = split_string(key, "\\|");
+		string vpos = t.pos != "" ? t.pos : (count(keyParts) >= 3 ? keyParts[2] : "");
+		if (elem != "" && vpos != "") veinGem[vpos] = elem;
+	}
+	string [int] veinElems = smmDCLVeinElemsFrom(veins);
+	int fromMap = 0;
+	foreach i, e in veinElems if (e != "") fromMap += 1;
+	foreach i, pos in veins if (veinElems[i] == "" && (veinGem contains pos)) veinElems[i] = veinGem[pos];
+	float [int] veinA = smmDCSVeinValuesFrom(veinElems, gemValues, noNeed, noRepl);
+	float [int] veinC = smmDCSVeinValuesFrom(veinElems, gemValues, museumNeed, replacement);
+	float veinTotalA = 0.0;
+	float veinTotalC = 0.0;
+	int veinPriced = 0;
+	foreach i, v in veinA if (v >= 0.0) { veinTotalA += v; veinPriced += 1; }
+	foreach i, v in veinC if (v >= 0.0) veinTotalC += v;
+	out("veinvalues|fromMap|" + fromMap + "|priced|" + veinPriced + "|of|" + count(veinElems) + "|a|" + fmt(veinTotalA) + "|c|" + fmt(veinTotalC));
+
+	// The ranked action values the split takes: piles at full P(e), one Giant
+	// Vein, the veins, capped at the day's turns.
+	float [int] pileVals;
+	boolean [int] pileGiant;
+	foreach i, p in shBC if (p.value >= 0.0) { int n = count(pileVals); pileVals[n] = p.value; pileGiant[n] = p.giant; }
+	float [int] noRooms;
+	int [int] noRoomCaps;
+	float [int] ranked = smmDCSRankedAtLeastFrom(smmDCSRankedFrom(pileVals, pileGiant, veinC, noRooms, noRoomCaps, dayTurns, dayTurns), 0.0);
+	float rankedSum = 0.0;
+	foreach i, v in ranked rankedSum += v;
+	out("ranked|" + count(ranked) + "|sum|" + fmt(rankedSum) + "|first|" + fmt(ranked[0]) + "|last|" + fmt(ranked[count(ranked) - 1]));
+
+	// The split at the day's turn count: VOA 4,500, extras 40,000, a Dinsey
+	// ticket at 120,000 without access and free with it, and extras 0 once
+	// garbo has already run today.
+	float ticket = smmDCSTicketFrom(false, false, 120000);
+	float noTicket = smmDCSTicketFrom(true, false, 120000);
+	outSplit("day", ranked, dayTurns, turnValue, 40000.0, ticket);
+	outSplit("dayaccess", ranked, dayTurns, turnValue, 40000.0, noTicket);
+	outSplit("dayextras0", ranked, dayTurns, turnValue, 0.0, ticket);
+	outSplit("day50", ranked, 50, turnValue, 40000.0, noTicket);
+	// The plan's Definitions cases.
+	float [int] defn = { 0: 50000.0, 1: 6000.0, 2: 4000.0, 3: 3000.0 };
+	outSplit("defn", defn, 4, 4500.0, 40000.0, 120000.0);
+	outSplit("defnaccess", defn, 4, 4500.0, 40000.0, 0.0);
+	// [50k, 20k, 6k] over O = 4.5k: all three taken; at a budget of 2 with a
+	// 120k ticket and 40k extras, X = 6k.
+	float [int] defnX = { 0: 50000.0, 1: 20000.0, 2: 6000.0 };
+	outSplit("defnx", defnX, 3, 4500.0, 0.0, 0.0);
+	outSplit("defnx2", defnX, 2, 4500.0, 40000.0, 120000.0);
+
+	// The turn count, extras, ticket and spend-down stop that feed it:
+	// adventures | stopAt | protected | sober -> T; the labyrinth stop for k.
+	string [int] turnCases = { 0: "120|30|10|1", 1: "20|30|10|1", 2: "120|30|10|0", 3: "447|0|0|1" };
+	foreach c, raw in turnCases {
+		string [int] f = split_string(raw, "\\|");
+		int a = f[0].to_int();
+		int stopAt = f[1].to_int();
+		int prot = f[2].to_int();
+		boolean sober = f[3] == "1";
+		int t = smmDCSTurnsFrom(a, stopAt, prot, sober);
+		int k = smmDCSTurnSplitFrom(ranked, t, turnValue, 40000.0, ticket).k;
+		int garboStop = smmDCSGarboStopFrom(stopAt, prot);
+		out("turns|" + a + "|" + stopAt + "|" + prot + "|" + sober + "|T|" + t + "|k|" + k
+			+ "|garboStop|" + garboStop + "|labyrinthStop|" + smmDCSLabyrinthStopFrom(a, garboStop, k));
+	}
+	// extras: configured | garbo.final pending | worker base known | base | worker turns
+	out("extras|" + fmt(smmDCSExtrasFrom(40000, true, true, 0, 0)) + "|" + fmt(smmDCSExtrasFrom(40000, true, true, 0, 25))
+		+ "|" + fmt(smmDCSExtrasFrom(40000, false, false, 0, 0)) + "|" + fmt(smmDCSExtrasFrom(40000, true, false, 0, 99)));
+	out("ticket|" + fmt(smmDCSTicketFrom(false, false, 120000)) + "|" + fmt(smmDCSTicketFrom(true, false, 120000))
+		+ "|" + fmt(smmDCSTicketFrom(false, true, 120000)) + "|" + (smmDCSTicketFrom(false, false, 0) > 100000000.0 ? "unpriced" : "priced"));
 
 	clear(smmDCLMapCache);
 	smmDCLMapLoaded = false;

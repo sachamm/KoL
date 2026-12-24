@@ -22,6 +22,13 @@ SmmDLine note(string task, string text) {
 	return l;
 }
 
+SmmDLine jl(string task, string event, int turns, string text) {
+	SmmDLine l = note(task, text);
+	l.event = event;
+	l.turns = turns;
+	return l;
+}
+
 void main() {
 	string epoch = "20261220:231:1";
 	SmmDCLTurn [string] log;
@@ -296,6 +303,121 @@ void main() {
 	check(smmDCPnlShouldReport(true, false, 0, 0) && smmDCPnlShouldReport(false, true, 0, 0)
 		&& smmDCPnlShouldReport(false, false, 1, 0) && smmDCPnlShouldReport(false, false, 0, 1),
 		"labyrinth, live map, shop or store activity reports");
+
+	// --- lane B's telemetry (#392, #395) -----------------------------------
+	// gems sold: the shop-log rows new since the opening book, Hell gems only
+	string [int] shopOpen = { 0: "1: 12/22/26 11:00:00 Fixture bought 3 (Hell ruby) for 2700 Meat." };
+	string [int] shopClose = {
+		0: "1: 12/23/26 10:05:00 Fixture bought 1 (Hell ruby) for 900 Meat.",
+		1: "2: 12/23/26 10:05:00 Fixture bought 1 (Hell ruby) for 900 Meat.",
+		2: "3: 12/23/26 10:00:00 Fixture bought 10 (Hell ruby) for 9000 Meat.",
+		3: "4: 12/23/26 09:00:00 Fixture bought 5 (Hell amethyst) for 2000 Meat.",
+		4: "5: 12/23/26 08:00:00 Fixture bought 1 (Crimbonium pickaxe) for 2000000 Meat.",
+		5: "6: 12/22/26 11:00:00 Fixture bought 3 (Hell ruby) for 2700 Meat." };
+	SmmIncomeShopBook bookOpen = smmIncomeShopBookFrom(shopOpen, true);
+	SmmIncomeShopBook bookClose = smmIncomeShopBookFrom(shopClose, true);
+	SmmDCPnlGemSales sold = smmDCPnlGemSalesFrom(true, bookOpen, bookClose);
+	check(sold.known && sold.complete && sold.copies["hot"] == 12 && sold.meat["hot"] == 10800 && sold.copies["sleaze"] == 5 && sold.meat["sleaze"] == 2000
+		&& count(sold.copies) == 2, "gems sold since the opening, two identical rows counted twice, the pickaxe and yesterday's row left out");
+	string soldLine = smmDCPnlGemSalesLine(sold, pe);
+	check(soldLine == "gems sold: hot 12 for 10800 Meat (900 a gem against 648 at (a)), sleaze 5 for 2000 Meat (400 a gem against 280 at (a))", soldLine);
+	check(smmDCPnlGemSalesLine(smmDCPnlGemSalesFrom(false, bookOpen, bookClose), pe) == "gems sold: unknown (no usable opening shop book)",
+		"no opening book: unknown, never 0");
+	SmmIncomeShopBook unreliable = smmIncomeShopBookFrom(shopOpen, false);
+	check(!smmDCPnlGemSalesFrom(true, unreliable, bookClose).known, "an unreliable opening book counts nothing");
+	string [int] noSales;
+	check(smmDCPnlGemSalesLine(smmDCPnlGemSalesFrom(true, bookOpen, bookOpen), pe) == "gems sold: none"
+		&& smmDCPnlGemSalesFrom(true, smmIncomeShopBookFrom(noSales, true), smmIncomeShopBookFrom(noSales, true)).known, "a day with no sales: none");
+
+	// P(e) at the close: (a) alone, then a Museum need (c) and a sink (b)
+	SmmDCPnlPe peA;
+	string peLineA = smmDCPnlPeLine(lab, pe, peA);
+	check(peLineA == "P(e): the day's gems worth " + round(lab.value) + " at full P(e) against " + round(lab.value)
+		+ " at (a); no Museum need or sink capacity left, so P(e) is (a)", peLineA);
+	SmmDCPnlPe peBC;
+	peBC.need["hot"] = 100;
+	peBC.replacement["hot"] = 1500.0;
+	peBC.sinkCap["sleaze", 0] = 2;
+	peBC.sinkVal["sleaze", 0] = 400.0;
+	peBC.sinkCap["stench", 0] = 0;
+	peBC.sinkVal["stench", 0] = 900.0;
+	string peLineBC = smmDCPnlPeLine(lab, pe, peBC);
+	check(peLineBC == "P(e): the day's gems worth " + round(lab.value + 100 * (1500.0 - 648.0) + 2 * (400.0 - 280.0)) + " at full P(e) against "
+		+ round(lab.value) + " at (a); hot: Museum needs 100 at 1500 (c); sleaze: sink capacity 2 at 400 (b)", peLineBC);
+	check(smmDCPnlSinkCapacity(peBC, "sleaze") == 2 && smmDCPnlSinkCapacity(peBC, "stench") == 0 && smmDCPnlSinkCapacity(peBC, "cold") == 0, "sink capacity by element");
+	// plan test: P(e) falls to (a) once sink capacity is full
+	SmmDCPnlPe peFull;
+	peFull.sinkCap["sleaze", 0] = 0;
+	peFull.sinkVal["sleaze", 0] = 400.0;
+	check(smmDCPnlFullValue(peFull, "sleaze", 3, 280.0) == 840.0 && smmDCPnlFullValue(peBC, "sleaze", 3, 280.0) == 1080.0
+		&& smmDCPnlFullValue(peBC, "hot", 702, 648.0) == 100 * 1500.0 + 602 * 648.0, "full P(e): Museum copies, then sink capacity, then the ask");
+
+	// the garbo.final turn split against what the task realised
+	SmmDLine [int] sj;
+	sj[1] = jl("crimbo.labyrinth", "NOTE", 990, "labyrinth turns today: 40");
+	sj[2] = jl("garbo.final", "BEGIN", 1000, "");
+	sj[3] = jl("garbo.final", "NOTE", 1000, "turn split (final): T=30 k=10 O=5200 plan=cautious X=4500 X5=4500 VOA=4500 ticket=0 extras=40000 obj=200000 n=50 top=60000");
+	sj[4] = jl("garbo.final", "NOTE", 1006, "labyrinth turns today: 46");
+	sj[5] = jl("garbo.final", "NOTE", 1006, "turn split (final): T=24 k=4 O=5300 plan=cautious X=4500 X5=4500 VOA=4500 ticket=0 extras=40000 obj=150000 n=40 top=50000");
+	sj[6] = jl("garbo.final", "NOTE", 1010, "labyrinth turns today: 50");
+	sj[7] = jl("garbo.final", "NOTE", 1010, "split: garbo.final takes 20 turns");
+	sj[8] = jl("garbo.final", "END", 1030, "");
+	SmmDLine otherDay = jl("garbo.final", "NOTE", 0, "turn split (final): T=99 k=99 O=1 plan=cautious X=0 X5=0 VOA=1 ticket=0 extras=0 obj=1");
+	otherDay.epoch = "20261219:231:1";
+	sj[0] = otherDay;
+	SmmDCPnlSplit sp = smmDCPnlSplitFrom(sj, epoch, "garbo.final");
+	check(sp.solved && sp.solves == 2 && sp.turns == 30 && sp.k == 10 && sp.outside == 5200 && sp.voa == 4500 && sp.ticket == 0 && sp.extras == 40000
+		&& sp.objective == 200000, "the first solve of the day is the decision, re-solves counted, another day's ignored");
+	check(sp.taskTurns == 30 && sp.labTurns == 10 && sp.outcome == "garbo.final takes 20 turns",
+		"task turns from BEGIN to END, spend-down from the labyrinth count's rise: " + sp.taskTurns + "/" + sp.labTurns + "/" + sp.outcome);
+	SmmDCPnlGarbo fg;
+	fg.turns = 20;
+	fg.barfTurns = 18;
+	fg.rawMeat = 100000;
+	fg.items["FunFunds&trade;"] = 1;
+	fg.itemCount = 1;
+	fg.spent = 3000;
+	float [string] fgSale = { "FunFunds&trade;": 2100.0 };
+	check(smmDCPnlGarboNet(fg, itemValues, fgSale) == 99100.0 && smmDCPnlGarboNet(fg, itemValues, noValues) == 100000.0, "garbo's net on the sale basis, else the market");
+	string spLine = smmDCPnlSplitLine("garbo.final", sp, true, fg, itemValues, fgSale);
+	check(spLine == "garbo.final split: solved T 30, k 10 to the labyrinth and 20 to garbo at O 5200 (VOA 4500, extras 40000 assumed, ticket 0; 1 re-solve)"
+		+ "; realised 30 turns in the task: spend-down 10, Barf 18, other garbo 2; garbo's net 99100 against 20 x VOA + extras = 130000, so extras realised 9100"
+		+ "; garbo.final takes 20 turns", spLine);
+	SmmDCPnlSplit none = smmDCPnlSplitFrom(sj, epoch, "diet.finish");
+	check(!none.solved && none.taskTurns == 0 && none.labTurns == 0 && none.outcome == "", "a task with no split NOTEs has none");
+	SmmDLine [int] allLab;
+	allLab[1] = jl("garbo.final", "BEGIN", 500, "");
+	allLab[2] = jl("garbo.final", "NOTE", 500, "turn split (final): T=12 k=12 O=6000 plan=cautious X=0 X5=0 VOA=4500 ticket=1000000000 extras=40000 obj=90000");
+	allLab[3] = jl("garbo.final", "NOTE", 512, "labyrinth turns today: 12");
+	allLab[4] = jl("garbo.final", "NOTE", 512, "split: all 12 turns to labyrinth (extras 40000)");
+	allLab[5] = jl("garbo.final", "END", 512, "");
+	SmmDCPnlGarbo noG;
+	string allLabLine = smmDCPnlSplitLine("garbo.final", smmDCPnlSplitFrom(allLab, epoch, "garbo.final"), false, noG, itemValues, noValues);
+	check(allLabLine == "garbo.final split: solved T 12, k 12 to the labyrinth and 0 to garbo at O 6000 (VOA 4500, extras 40000 assumed, ticket unpriced)"
+		+ "; realised 12 turns in the task: spend-down 12, Barf 0, other garbo 0; all 12 turns to labyrinth (extras 40000)", allLabLine);
+
+	// the extended report: P(e) after the labyrinth lines, the splits after garbo, the gems sold last
+	SmmDCPnlExtra ex;
+	ex.show = true;
+	ex.sales = sold;
+	ex.pe = peBC;
+	ex.splits["garbo.final"] = sp;
+	ex.splits["diet.finish"] = none;
+	SmmDCPnlGarbo [string] exGarbo;
+	exGarbo["garbo.final"] = fg;
+	string [int] exLines = smmDCPnlLines(epoch, lab, pe, 5175.0, exGarbo, itemValues, fgSale, 4, 7, ex);
+	string [int] plainLines = smmDCPnlLines(epoch, lab, pe, 5175.0, exGarbo, itemValues, fgSale, 4, 7);
+	check(count(exLines) == count(plainLines) + 3 && exLines[1] == plainLines[1] && exLines[2] == plainLines[2] && exLines[3] == peLineBC
+		&& exLines[4] == plainLines[3] && exLines[5] == spLine && exLines[6] == plainLines[4] && exLines[7] == soldLine,
+		"P(e) after the labyrinth lines, the split after garbo, the store and the gems sold last: " + count(exLines));
+	SmmDCPnlExtra exRooms;
+	exRooms.show = true;
+	string [int] exRoomLines = smmDCPnlLines(epoch, roomLab, pe, 5175.0, noGarbo, roomValues, noValues, 0, 0, exRooms);
+	check(exRoomLines[3] == roomLines[3] && exRoomLines[4].starts_with("P(e): ") && exRoomLines[count(exRoomLines) - 1] == "gems sold: unknown (no usable opening shop book)",
+		"with rooms the P(e) line follows the rooms line (close.report's NOTE keeps lines 1-3)");
+	SmmDCPnlExtra exOff;
+	string [int] offLines = smmDCPnlLines(epoch, lab, pe, 5175.0, exGarbo, itemValues, fgSale, 4, 7, exOff);
+	check(count(offLines) == count(plainLines) && offLines[count(offLines) - 1] == plainLines[count(plainLines) - 1], "an empty extra changes nothing");
 
 	if (failures == 0) print("PASS smmDailyCrimboPnlTest: " + checks + " checks");
 	else print("FAILED smmDailyCrimboPnlTest: " + failures + " of " + checks);

@@ -205,6 +205,11 @@ void smmIncomeOpen(int cash, int fundingBase, string log) {
 
 int smmIncomeLastShopProceeds;
 boolean smmIncomeLastShopAvailable;
+// The opening and closing shop books of the last report, so the Crimbo P&L can
+// count the day's gem sales without reading the shop log again (#393).
+boolean smmIncomeLastBooks;
+SmmIncomeShopBook smmIncomeLastBefore;
+SmmIncomeShopBook smmIncomeLastAfter;
 
 boolean smmIncomeShopDeltaUsable(SmmIncomeShopDelta delta) {
  return delta.available && delta.complete;
@@ -213,6 +218,7 @@ boolean smmIncomeShopDeltaUsable(SmmIncomeShopDelta delta) {
 void smmIncomeReport(int cash, string log) {
  smmIncomeLastShopProceeds = 0;
  smmIncomeLastShopAvailable = false;
+ smmIncomeLastBooks = false;
  string [string] saved = smmIncomeLoadOpening();
  if (!smmIncomeOpeningValid(saved)) {
   print("SMM_DAILY_INCOME_COVERAGE UNVERIFIED: opening snapshot missing, corrupt or conflicting");
@@ -231,6 +237,9 @@ void smmIncomeReport(int cash, string log) {
  if (shop) sales = get_shop_log();
  SmmIncomeShopBook after = smmIncomeShopBookFrom(sales, !shop || count(sales) > 0);
  SmmIncomeShopDelta delta = smmIncomeShopDiff(before, after);
+ smmIncomeLastBooks = true;
+ smmIncomeLastBefore = before;
+ smmIncomeLastAfter = after;
  smmIncomeLastShopAvailable = smmIncomeShopDeltaUsable(delta);
  smmIncomeLastShopProceeds = smmIncomeLastShopAvailable ? max(0, delta.proceeds) : 0;
  int offset = saved["meta:logOffset"].to_int();

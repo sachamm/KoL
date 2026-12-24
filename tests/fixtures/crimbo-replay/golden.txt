@@ -593,3 +593,80 @@ dietfinish	 effectvalue=4500 meatdrop=0 curve=401500:0.75,66000:0.75,63000:1.5,6
 page	collected	need	0	acquired	90	collected
 page	resistance_short	need	51	acquired	0	resistance_short
 page	unknown	need	0	acquired	0	unknown
+shadow	a	priced	412	of	412	total	10917928
+shadowelem	a	hot	2173010
+shadowelem	a	cold	1851753
+shadowelem	a	stench	1649394
+shadowelem	a	spooky	1877052
+shadowelem	a	sleaze	3366720
+shadowtop	a	0	465,-630	hot	giant	401450
+shadowtop	a	1	378,647	hot	pile	66045
+shadowtop	a	2	568,-621	hot	pile	62808
+shadowtop	a	3	550,-643	hot	pile	62808
+shadowtop	a	4	548,-628	hot	pile	62160
+shadow	c	priced	412	of	412	total	10952028
+shadowelem	c	hot	2207110
+shadowelem	c	cold	1851753
+shadowelem	c	stench	1649394
+shadowelem	c	spooky	1877052
+shadowelem	c	sleaze	3366720
+shadowtop	c	0	465,-630	hot	giant	435550
+shadowtop	c	1	378,647	hot	pile	66045
+shadowtop	c	2	568,-621	hot	pile	62808
+shadowtop	c	3	550,-643	hot	pile	62808
+shadowtop	c	4	548,-628	hot	pile	62160
+shadow	b	priced	412	of	412	total	11277928
+shadowelem	b	hot	2173010
+shadowelem	b	cold	1851753
+shadowelem	b	stench	1649394
+shadowelem	b	spooky	1877052
+shadowelem	b	sleaze	3726720
+shadowtop	b	0	465,-630	hot	giant	401450
+shadowtop	b	1	378,647	hot	pile	66045
+shadowtop	b	2	568,-621	hot	pile	62808
+shadowtop	b	3	550,-643	hot	pile	62808
+shadowtop	b	4	548,-628	hot	pile	62160
+shadow	bc	priced	412	of	412	total	11312028
+shadowelem	bc	hot	2207110
+shadowelem	bc	cold	1851753
+shadowelem	bc	stench	1649394
+shadowelem	bc	spooky	1877052
+shadowelem	bc	sleaze	3726720
+shadowtop	bc	0	465,-630	hot	giant	435550
+shadowtop	bc	1	378,647	hot	pile	66045
+shadowtop	bc	2	568,-621	hot	pile	62808
+shadowtop	bc	3	550,-643	hot	pile	62808
+shadowtop	bc	4	548,-628	hot	pile	62160
+shadowfull	stench	a	1649394	b	1649394	same	true
+veinvalues	fromMap	0	priced	162	of	162	a	652490	c	652490
+ranked	447	sum	11631902	first	435550	last	5828
+split	day	T	447	k	447	garbo	0	O	5828	objective	11631902	X	0	X5	0	ties	3	garboProfitable	false
+splitfloor	day	5828	override6000	6000	overrides	true
+splitstate	day	20261220:1:1	labyrinth	447	447	5827	0	0	120000	40000	0	11631902	3	ok	true	k	447	O	5827
+split	dayaccess	T	447	k	446	garbo	1	O	5828	objective	11670575	X	5828	X5	4766	ties	2	garboProfitable	true
+splitfloor	dayaccess	5828	override6000	6000	overrides	true
+splitstate	dayaccess	20261220:1:1	labyrinth	447	446	5827	5828	4766	0	40000	0	11670575	2	ok	true	k	446	O	5827
+split	dayextras0	T	447	k	447	garbo	0	O	5828	objective	11631902	X	0	X5	0	ties	3	garboProfitable	false
+splitfloor	dayextras0	5828	override6000	6000	overrides	true
+splitstate	dayextras0	20261220:1:1	labyrinth	447	447	5827	0	0	120000	0	0	11631902	3	ok	true	k	447	O	5827
+split	day50	T	50	k	49	garbo	1	O	42785	objective	2857508	X	42304	X5	42003	ties	5	garboProfitable	true
+splitfloor	day50	42785	override6000	42785	overrides	false
+splitstate	day50	20261220:1:1	labyrinth	50	49	42784	42304	42003	0	40000	0	2857508	5	ok	true	k	49	O	42784
+split	defn	T	4	k	4	garbo	0	O	3000	objective	63000	X	0	X5	0	ties	1	garboProfitable	false
+splitfloor	defn	3000	override6000	6000	overrides	true
+splitstate	defn	20261220:1:1	labyrinth	4	4	3000	0	0	120000	40000	0	63000	1	ok	true	k	4	O	3000
+split	defnaccess	T	4	k	2	garbo	2	O	6000	objective	105000	X	4500	X5	4500	ties	1	garboProfitable	true
+splitfloor	defnaccess	6000	override6000	6000	overrides	false
+splitstate	defnaccess	20261220:1:1	labyrinth	4	2	6000	4500	4500	0	40000	0	105000	1	ok	true	k	2	O	6000
+split	defnx	T	3	k	3	garbo	0	O	6000	objective	76000	X	4500	X5	4500	ties	1	garboProfitable	false
+splitfloor	defnx	6000	override6000	6000	overrides	false
+splitstate	defnx	20261220:1:1	labyrinth	3	3	6000	4500	4500	0	0	0	76000	1	ok	true	k	3	O	6000
+split	defnx2	T	2	k	2	garbo	0	O	20000	objective	70000	X	6000	X5	1200	ties	1	garboProfitable	false
+splitfloor	defnx2	20000	override6000	20000	overrides	false
+splitstate	defnx2	20261220:1:1	labyrinth	2	2	20000	6000	1200	120000	40000	0	70000	1	ok	true	k	2	O	20000
+turns	120	30	10	true	T	80	k	80	garboStop	40	labyrinthStop	40
+turns	20	30	10	true	T	0	k	0	garboStop	40	labyrinthStop	40
+turns	120	30	10	false	T	0	k	0	garboStop	40	labyrinthStop	120
+turns	447	0	0	true	T	447	k	447	garboStop	0	labyrinthStop	0
+extras	40000	0	0	40000
+ticket	120000	0	0	unpriced

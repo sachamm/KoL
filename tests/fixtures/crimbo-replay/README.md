@@ -13,6 +13,17 @@ Plan 5.2 replay harness (#390, lane C #393); copied read-only from runtime data 
 | `golden.txt`, `join-golden.txt` | Expected ASH replay and Node join output | Generated via `SMM_REPLAY_UPDATE=1 bash tests/smmdaily-tests.sh`. |
 | `smm-replay-writer-turns.txt` | 9 synthetic rows in the shapes the labyrinth writes since 22 Dec (21 columns): a listed pile, a shortfall and its retry keyed `|2` in the same turn, a vein with nothing to mine, a mined vein, a `dead` marker, a Giant Vein | `map_to_file` output of `SmmDCLTurn` rows; `tests/ash/smmDailyCrimboPilesTest.ash` rebuilds the rows and fails when the file differs (#431). Coordinates, values and the player are made up. |
 
+## Lane B lines (#392, #395)
+
+After the page classes the golden pins lane B's pure functions on the same day:
+
+- `shadow*`: the piles at P(e) with part (a) only, (c) a Museum need, (b) an approved sink, and both; the inputs for (b) and (c) are made up in `smmCrimboReplayTest.ash` (40 hot gems missing at 1,500; a 3,000-gem sleaze sink at 400; a stench sink with no capacity, which `shadowfull` shows falls back to (a)).
+- `veinvalues`: the 162 veins at 4 gems x P(e). The map sample has no vein elements, so each vein takes the element of the gem it gave in the turns rows.
+- `ranked`, `split*`: `smmDCSRankedFrom` over piles and veins at the day's 447 turns, then the split (k, O, objective, X, X5, ties, the floor and the stored state string) with and without Dinsey access, with extras 0, at 50 turns, and the plan's Definitions cases (T = 4 -> k = 4, k = 2 with access; X = 6k at budget 2).
+- `turns`, `extras`, `ticket`: `smmDCSTurnsFrom`, the garbo and labyrinth stops, `smmDCSExtrasFrom` and `smmDCSTicketFrom` over a few inputs.
+
+On 20 Dec at these prices every one of the 447 ranked values beats the turn value, so the split gives all 447 turns to the labyrinth (O 5,828); with Dinsey access it keeps one turn for garbo.
+
 ## Pages
 
 No raw pile pages are captured yet: `collected`, `resistance_short` (`requires 51 stench resistance`, have 48), and `unknown` are reconstructed from logs. Add `confirmed_spent` and raw captures once 2.1 logs them.
