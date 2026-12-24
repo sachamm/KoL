@@ -15,7 +15,7 @@ import <smmTrophies.ash>
 //                        locket lacks that no zone it may enter has, after
 //                        asking clan chat, and fights it at once: one turn.
 //
-// All three wear the locket and the Heartstone, so every fight of the phase
+// All four wear the locket and the Heartstone, so every fight of the phase
 // can add a locket monster and a Heartstone letter. They share one daily cap,
 // smm.daily.completionTurns.
 //
@@ -1892,6 +1892,7 @@ int smmCFaxFight(monster foe, int held) {
 	smmDSet(kSmmCActiveKey, smmCFormatActive(false, "locket", startTurns, startPhase, startMode, 1, startBudget, true, turnValue));
 	try {
 		if (!smmCWear("locket")) print("smmDaily: completion.fax could not put the combat lover's locket on, so " + foe + " was not fought.", "orange");
+		else if (get_property("_photocopyUsed").to_boolean()) print("smmDaily: completion.fax: the fax is already used today, so " + foe + " was not fought.", "orange");
 		else {
 			use(1, $item[photocopied monster]);
 			if (current_round() > 0) run_combat();
