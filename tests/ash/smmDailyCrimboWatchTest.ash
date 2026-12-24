@@ -76,6 +76,36 @@ void main() {
 	check(smmDCLSharedTrustFrom(3, 0, false) && !smmDCLSharedTrustFrom(3, 1, false) && !smmDCLSharedTrustFrom(3, 0, true) && !smmDCLSharedTrustFrom(0, 0, false),
 		"spentshared is trusted only after a night whose misses were all in it and whose take was not");
 
+	// --- 2.1: a visit's bookkeeping is for Giant Veins only (PR #504 review)
+	clear(smmDCLGiantSeenMap);
+	smmDCLGiantSeenLoaded = true;
+	clear(smmDCLSpentShared);
+	smmDCLSpentShared["7,7"] = true;
+	smmDCLSpentSharedLoaded = true;
+	remove smmDTestProps[kSmmDCLSharedTrustKey];
+	smmDCLRunReset();
+	SmmDCLPile gemPile = new SmmDCLPile("7,7", "hot", 9.9, false, 100.0, 5.0);
+	string note = smmDCLGiantBookkeep(gemPile, true, false, false, false); // crimboGiantNewest on, nothing taken, no turn
+	check(note == "" && count(smmDCLGiantSeenMap) == 0 && smmDCLGiantMissIn == 0 && smmDCLGiantMissOut == 0,
+		"a gem pile left untaken is not written to the seen file and counts no Giant Vein miss");
+	smmDCLGiantMissIn = 2;
+	note = smmDCLGiantBookkeep(new SmmDCLPile("8,8", "hot", 9.9, false, 100.0, 5.0), true, false, true, true);
+	check(note == "" && count(smmDCLGiantSeenMap) == 0 && smmDCLGiantMissIn == 2 && smmDCLGiantMissOut == 0 && smmDGet(kSmmDCLSharedTrustKey) == "",
+		"a gem pile taken outside spentshared does not make spentshared trusted");
+	smmDCLRunReset();
+	SmmDCLPile giantIn = new SmmDCLPile("7,7", "physical", 9.9, true, 5000.0, 0.0);
+	check(smmDCLGiantBookkeep(giantIn, true, true, false, false) == "" && count(smmDCLGiantSeenMap) == 0, "a Giant Vein the outfit fell short at is not a miss");
+	note = smmDCLGiantBookkeep(giantIn, true, false, false, false);
+	check(note.contains_text("in spentshared: yes") && smmDCLGiantMissIn == 1 && smmDCLGiantMissOut == 0 && smmDCLGiantSeenMap["7,7"].missed,
+		"a Giant Vein miss in spentshared is counted and remembered");
+	note = smmDCLGiantBookkeep(new SmmDCLPile("8,8", "physical", 9.9, true, 5000.0, 0.0), true, false, true, true);
+	check(note.contains_text("in spentshared: no") && smmDGet(kSmmDCLSharedTrustKey) == today && !(smmDCLGiantSeenMap contains "8,8"),
+		"a Giant Vein take outside spentshared after a night of misses in it makes spentshared trusted");
+	remove smmDTestProps[kSmmDCLSharedTrustKey];
+	clear(smmDCLSpentShared);
+	smmDCLSpentSharedLoaded = false;
+	smmDCLRunReset();
+
 	// --- 1.13: the zero-turn ceiling
 	check(!smmDCLZeroCapTripFrom(50, 49, 49) && smmDCLZeroCapTripFrom(50, 50, 50) && smmDCLZeroCapTripFrom(50, 3, 150) && !smmDCLZeroCapTripFrom(0, 500, 500), "50 in a row or 150 in a run; 0 = no ceiling");
 	smmDCLRunReset();
@@ -87,6 +117,12 @@ void main() {
 	visits = 0;
 	while (smmDGet(kSmmDCLStopKey) == "" && visits < 500) { visits += 1; smmDCLNoteVisitTurns(visits % 40 == 0); }
 	check(visits == 153 && smmDCLZeroRun == 150, "turns spent reset the run of zero-turn visits; 150 in a run still end it (got " + visits + ")");
+	remove smmDTestProps[kSmmDCLStopKey];
+	smmDTestProps[kSmmDCLStopKey] = "an earlier stop";
+	smmDCLRunReset();
+	boolean tripped = false;
+	for k from 1 to 60 tripped = smmDCLNoteVisitTurns(false);
+	check(tripped && smmDGet(kSmmDCLStopKey) == "an earlier stop", "once stopped, more zero-turn visits neither stop again nor replace the reason");
 	remove smmDTestProps[kSmmDCLStopKey];
 	smmDTestProps["smm.daily.crimboZeroTurnCap"] = "0";
 	smmDCLRunReset();

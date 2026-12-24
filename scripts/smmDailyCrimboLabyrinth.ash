@@ -685,6 +685,7 @@ boolean smmDCLNoteVisitTurns(boolean spentTurn) {
 	if (spentTurn) { smmDCLZeroConsec = 0; return false; }
 	smmDCLZeroConsec += 1; smmDCLZeroRun += 1;
 	if (!smmDCLZeroCapTripFrom(cap, smmDCLZeroConsec, smmDCLZeroRun)) return false;
+	if (smmDGet(kSmmDCLStopKey) != "") return true; // already stopped today: no second stop or log line
 	smmDCLStop("zero-turn ceiling: " + smmDCLZeroConsec + " zero-turn pile and vein visits in a row, " + smmDCLZeroRun
 		+ " this run (crimboZeroTurnCap " + cap + "); the map feed may have changed, the turns left go to garbo.final", true);
 	return true;
@@ -3475,6 +3476,30 @@ string smmDCLClassifyPile(string page, boolean opened, int choiceId, string opts
 	return smmDCLClassifyPile(page, opened, choiceId, optsText, need, have, acquiredCount, curRound, beatenUp, hp, hpFloor, false);
 }
 
+// Plan v5 2.1 (#471): a Giant Vein visit's bookkeeping, Giant Veins only (a gem
+// pile never touches the seen file, the miss counts or the trust key). Returns
+// the log note: first-seen age and spentshared; a miss is remembered in the
+// seen file; one night of misses all in spentshared and the take out of it
+// makes spentshared trusted.
+string smmDCLGiantBookkeep(SmmDCLPile pile, boolean giantNew, boolean isShort, boolean tried, boolean took) {
+	if (!pile.giant || !giantNew || isShort) return "";
+	SmmDCLGiantSeen [string] gs = smmDCLGiantSeenNow();
+	int age = (gs contains pile.pos) ? smmDCLDayAgeFrom(gs[pile.pos].day, smmGameDate()) : -1;
+	boolean inShared = smmDCLSpentSharedNow() contains pile.pos;
+	string note = "element " + pile.element + ", distance " + pile.distance.to_int() + ", first seen " + (age < 0 ? "unknown" : age + " day(s) ago") + ", in spentshared: " + (inShared ? "yes" : "no");
+	if (!tried) {
+		if (inShared) smmDCLGiantMissIn += 1; else smmDCLGiantMissOut += 1;
+		string sig = (smmDCLMapCache contains pile.pos) ? smmDCSRowSigFrom(smmDCLMapCache[pile.pos].poiKey, smmDCLMapCache[pile.pos].poiTitle, smmDCLMapCache[pile.pos].element) : "";
+		if (!(gs contains pile.pos)) gs[pile.pos] = new SmmDCLGiantSeen(smmGameDate(), sig, true);
+		else gs[pile.pos].missed = true;
+		smmDCLSaveGiantSeen();
+	} else if (took && smmDGet(kSmmDCLSharedTrustKey) == "" && smmDCLSharedTrustFrom(smmDCLGiantMissIn, smmDCLGiantMissOut, inShared)) {
+		smmDSet(kSmmDCLSharedTrustKey, smmGameDate());
+		smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: tonight's " + smmDCLGiantMissIn + " misses were all in spentshared and the take was not; its Giant Veins are left out from now on");
+	}
+	return note;
+}
+
 // Picks up one gem pile or mines the Giant Vein (#374, Workstream B.1/B.2).
 // Returns outcome: collected | resistance_short | confirmed_spent | unsafe | unknown.
 string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
@@ -3531,26 +3556,8 @@ string smmDCLPickPileOutcome(SmmDCLPile pile, int hpFloor) {
 	if (giantNew && !bonanzaUsed) bonanzaUsed = smmDCLBonanzaUsedPage(page);
 	boolean tried = smmDCLGiantTriedFrom(giantNew, looted || outcome == "collected", opened && !isShort, my_turncount() > before, bonanzaUsed);
 	if (pile.giant && !isShort && !tried) smmDCLGiantMisses += 1;
-	// plan v5 2.1 (#471): first-seen age and spentshared for the log; a miss is
-	// remembered in the seen file; one night of misses all in spentshared and the
-	// take out of it makes spentshared trusted.
-	string giantNote = "";
-	if (giantNew && !isShort) {
-		SmmDCLGiantSeen [string] gs = smmDCLGiantSeenNow();
-		int age = (gs contains pile.pos) ? smmDCLDayAgeFrom(gs[pile.pos].day, smmGameDate()) : -1;
-		boolean inShared = smmDCLSpentSharedNow() contains pile.pos;
-		giantNote = "element " + pile.element + ", distance " + pile.distance.to_int() + ", first seen " + (age < 0 ? "unknown" : age + " day(s) ago") + ", in spentshared: " + (inShared ? "yes" : "no");
-		if (!tried) {
-			if (inShared) smmDCLGiantMissIn += 1; else smmDCLGiantMissOut += 1;
-			string sig = (smmDCLMapCache contains pile.pos) ? smmDCSRowSigFrom(smmDCLMapCache[pile.pos].poiKey, smmDCLMapCache[pile.pos].poiTitle, smmDCLMapCache[pile.pos].element) : "";
-			if (!(gs contains pile.pos)) gs[pile.pos] = new SmmDCLGiantSeen(smmGameDate(), sig, true);
-			else gs[pile.pos].missed = true;
-			smmDCLSaveGiantSeen();
-		} else if ((looted || outcome == "collected") && smmDGet(kSmmDCLSharedTrustKey) == "" && smmDCLSharedTrustFrom(smmDCLGiantMissIn, smmDCLGiantMissOut, inShared)) {
-			smmDSet(kSmmDCLSharedTrustKey, smmGameDate());
-			smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: tonight's " + smmDCLGiantMissIn + " misses were all in spentshared and the take was not; its Giant Veins are left out from now on");
-		}
-	}
+	// plan v5 2.1 (#471): first-seen age, remembered misses and spentshared trust
+	string giantNote = smmDCLGiantBookkeep(pile, giantNew, isShort, tried, looted || outcome == "collected");
 	if (pile.giant && !isShort && smmDCLGiantDoneFrom(giantNew, tried, smmDCLGiantMisses)) {
 		smmDSet(kSmmDCLGiantKey, "true");
 		if (!tried) smmDLog("crimbo.labyrinth", "NOTE", "Giant Vein: " + smmDCLGiantMisses + " empty coordinates and no take; no more tries today");
@@ -4852,6 +4859,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 					if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
 					if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }
 					if (retryOut == "resistance_short") { shortHaveByKey[shortKey] = haveAfterFp; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
+					if (smmDGet(kSmmDCLStopKey) != "") return; // plan v5 1.13: the zero-turn ceiling
 					if (retryOut == "collected") collectedNow = true;
 				}
 			}
@@ -4988,6 +4996,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 				if (current_round() != 0 || handling_choice()) { smmDCLStop("leaving the pile at " + pile.pos + " left a fight or choice open", true); return; }
 				if (have_effect($effect[Beaten Up]) > 0 || my_hp() < hpFloor) { smmDCLStop("a gem pile left " + my_hp() + " HP" + (have_effect($effect[Beaten Up]) > 0 ? " and Beaten Up" : ""), true); return; }
 				if (retryOut == "resistance_short") { shortHaveByKey[shortKey] = haveAfterFp; shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element); }
+				if (smmDGet(kSmmDCLStopKey) != "") return; // plan v5 1.13: the zero-turn ceiling
 			}
 		}
 		if (smmDCLPileRefreshAfterFrom(smmDCLSplitOn(), finOut, pNeed0, smmDCLSplitOn() ? smmDCLMuseumNeedNow(pile.element) : 0)) break;
