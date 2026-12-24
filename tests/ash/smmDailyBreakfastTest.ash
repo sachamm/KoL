@@ -23,11 +23,30 @@ void main() {
  fresh(); smmDSet("breakfastCompleted", "false"); smmDTBreakfast();
  check(casts == 1 && smmDTaskProblem == "", "unfinished ordinary breakfast is repaired");
  fresh(); result = false; smmDSet("_smm.daily.breakfastDeferred", "true"); smmDTBreakfast();
- check(casts == 1 && smmDTaskProblem != "" && smmDGet("_smm.daily.breakfastDeferred") == "true", "false command result retains deferral and unfinished outcome");
+ check(casts == 1 && smmDTaskProblem == "" && smmDGet("_smm.daily.breakfastDeferred") == "true", "false command result retains deferral and is a shortfall, not a task problem (#419)");
+ check(!smmDTBreakfastConfirmed(), "and breakfast stays unconfirmed");
  fresh(); completed = false; smmDSet("_smm.daily.breakfastDeferred", "true"); smmDTBreakfast();
- check(casts == 1 && smmDTaskProblem != "" && smmDGet("_smm.daily.breakfastDeferred") == "true", "incomplete summons cannot clear deferral after a true command result");
+ check(casts == 1 && smmDTaskProblem == "" && smmDGet("_smm.daily.breakfastDeferred") == "true", "incomplete summons cannot clear deferral after a true command result, and are a shortfall (#419)");
  result = true; completed = true; smmDTaskProblem = ""; smmDTBreakfast();
  check(casts == 2 && smmDTaskProblem == "" && smmDGet("_smm.daily.breakfastDeferred") == "false", "explicit retry can confirm and settle breakfast");
+ fresh(); smmDTaskProblem = "an earlier problem"; result = false; smmDSet("breakfastCompleted", "false"); smmDTBreakfast();
+ check(smmDTaskProblem == "an earlier problem", "an unconfirmed breakfast neither adds a problem nor hides an earlier one");
+
+ // #419: mp.bootstrap is critical, but an unconfirmed breakfast is a shortfall: its done
+ // test stays false, so the task stays open and costs no attempt.
+ SmmDTask boot = smmDTasks[smmDTaskIndex["mp.bootstrap"]];
+ check(smmDIsCriticalTask(boot) && boot.done_fn == "smmDTBootstrapDone", "mp.bootstrap stays critical and has a done test");
+ fresh(); smmDSet("breakfastCompleted", "true");
+ check(!smmDTBootstrapDone(), "before it runs today, mp.bootstrap is not done, even with breakfast confirmed: the MP restore still runs");
+ smmDSet(kSmmDTBootstrapRanKey, smmDEpoch());
+ check(smmDTBootstrapDone(), "after it ran with breakfast confirmed, it is done");
+ smmDSet("_smm.daily.breakfastDeferred", "true");
+ check(!smmDTBootstrapDone(), "an unconfirmed (deferred) breakfast keeps it open");
+ smmDSet("_smm.daily.breakfastDeferred", "false"); smmDSet("breakfastCompleted", "false");
+ check(!smmDTBootstrapDone(), "an unfinished breakfast keeps it open");
+ smmDSet("breakfastCompleted", "true"); smmDSet(kSmmDTBootstrapRanKey, "19990101:0:0");
+ check(!smmDTBootstrapDone(), "a run marker from another day does not count");
+
  if (failures == 0) print("PASS smmDailyBreakfastTest: " + checks + " checks");
  else print("FAILED smmDailyBreakfastTest: " + failures + " of " + checks);
 }

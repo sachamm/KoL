@@ -141,9 +141,19 @@ boolean smmDTSettings =
 // Phase 1: MP before anything casts
 
 string smmDTTestBreakfast; // only used by the engine's offline test mode
+boolean smmDTBreakfastConfirmed() {
+ return smmDGet("breakfastCompleted") == "true" && smmDGet("_smm.daily.breakfastDeferred") != "true";
+}
+// A breakfast that does not confirm its summons is a shortfall, not a failure
+// (#419): mp.bootstrap stays open without spending a critical attempt (its
+// done test, smmDTBootstrapDone, is still false), and the next run repeats it.
+// Two unconfirmed summons used to exhaust mp.bootstrap and skip the day's
+// diet and garbo. A failed breakfast command is the same shortfall.
+string kSmmDTBreakfastShort = "breakfast did not confirm its configured summons; mp.bootstrap stays open and the next run repeats it (check MP and settings)";
 void smmDTBreakfast() {
- if (smmDGet("breakfastCompleted") == "true" && smmDGet("_smm.daily.breakfastDeferred") != "true") return;
+ if (smmDTBreakfastConfirmed()) return;
  smmDRequireActiveDay();
+ string problemBefore = smmDTaskProblem;
  boolean ok;
  if (smmDTestMode) {
   if (smmDTTestBreakfast == "") abort("breakfast test callback is required");
@@ -151,7 +161,10 @@ void smmDTBreakfast() {
  } else ok = smmDCommand("breakfast");
  smmDRequireActiveDay();
  if (ok && smmDGet("breakfastCompleted") == "true") smmDSet("_smm.daily.breakfastDeferred", "false");
- else if (smmDTaskProblem == "") smmDTaskProblem = "breakfast did not confirm its configured summons; retry after checking MP and settings";
+ else {
+  smmDTaskProblem = problemBefore; // not smmDCommand's "command failed": a shortfall
+  print("smmDaily: " + kSmmDTBreakfastShort, "orange");
+ }
 }
 
 // Run reserves: buy every item the run uses up to what one run uses, before
@@ -198,6 +211,14 @@ void smmDTReserveStock() {
 	if (missing != "") smmDTaskProblem = "run reserves still short (see the orange reserve.stock lines): " + missing;
 }
 
+// mp.bootstrap is done once it has run today and breakfast is confirmed. The
+// run marker keeps the done test false before the first run, so a breakfast
+// confirmed at login still gets its MP restore.
+string kSmmDTBootstrapRanKey = "_smm.daily.bootstrapRan";
+boolean smmDTBootstrapDone() {
+ return smmDGet(kSmmDTBootstrapRanKey) == smmDEpoch() && smmDTBreakfastConfirmed();
+}
+
 // Gear is left as it is: the floor is capped at the MP the current outfit
 // holds, and second breakfast dresses for the day straight afterwards.
 void smmDTBootstrap() {
@@ -213,6 +234,7 @@ void smmDTBootstrap() {
 	}
 	string note = "MP " + before + " to " + my_mp() + " (floor " + target + ", maximum " + my_maxmp() + "), breakfastCompleted=" + get_property("breakfastCompleted");
 	smmDLog("mp.bootstrap", "NOTE", note);
+	smmDSet(kSmmDTBootstrapRanKey, smmDEpoch());
 	if (!smmDMpWorthRestoring(my_maxmp()))
 		print("smmDaily: maximum MP is only " + my_maxmp() + ", so no free restore was spent. Something is holding it down: check the outfit and effects.", "orange");
 	else if (my_mp() < target)
@@ -1978,7 +2000,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
 	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
-	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "", "smmDTBootstrap", "", "nobuy", "on", "on");
+	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "smmDTBootstrapDone", "smmDTBootstrap", "", "nobuy", "on", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
 	smmDTAdd(1, "drip.prep", "drippy nugget and drippy wine, before the diet fills the organs", "smmDLDripPrepReady", "smmDNDripPrepDone", "smmDNDripPrep", "smmDLDripPrep", "", "legacy", "on");
 	smmDTAdd(1, "crimbo.grimoires", "read approved Crimbo 2026 sin grimoire copy #1 for its skill before diet (Gluttony +1 fullness, Sloth +5 rests)", "smmDCGrimoiresReady", "smmDCGrimoiresDone", "smmDCReadGrimoires", "", "nobuy", "off", "on");

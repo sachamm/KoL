@@ -65,7 +65,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `store.open` | `stockStore` | legacy | on |
 | | `ask.fax` | Asks now, in a dialog, whether `completion.fax` may later ask clan chat to change the clan fax to the monster the locket lacks; no answer within a minute is no. Every question comes at the start of the run | on | on |
 | | `ask.crimbo` | Crimbo 2026: asks whether to spend labyrinth turns today (no answer in a minute, or headless, takes `smm.daily.crimboTrialDefault`, yes) and, when a spare unread Grimoire of Wrath is held, whether to read it (no answer is no). Asks only what applies. See **Crimbo 2026** below | off | on |
-| breakfast | `mp.bootstrap` | Restores MP from free sources, then repeats breakfast if a summon failed | on | on |
+| breakfast | `mp.bootstrap` | Restores MP from free sources, then repeats breakfast if a summon failed. A summon breakfast still cannot confirm is a shortfall: the task stays open and the next run repeats it, without spending one of its two critical attempts (#419) | on | on |
 | | `breakfast.second` | `secondBreakfast`, `burnHP`, `burnMP` | legacy | on |
 | | `drip.prep` | Eats the drippy nugget and drinks the drippy wine, which give the Drip its turns, before the diet fills the organs | legacy | on |
 | | `diet` | `call diet.ash execute fillBase yes`: fills 100% of base organs and planned cleaners without leaving phase-3 gaps for garbo | on | on |
@@ -1367,9 +1367,19 @@ a grind that aborts after the labyrinth, or the labyrinth itself, is marked
 failed after two starts and the day goes on; an aborting labyrinth holds its
 grinds until then (both in `tests/ash/smmDailyAbortResumeTest.ash`).
 
-**Heal shortfalls (#378 follow-up).** `forced.nc` is a critical task. When it
-stops because the pre-fight heal fell short, that no longer exhausts the day as
-`CRITICAL_EXHAUSTED`: the task is skipped for the day like a non-critical one.
+**Heal shortfalls (#378 follow-up).** `forced.nc` was a critical task. When it
+stopped because the pre-fight heal fell short, that no longer exhausted the day as
+`CRITICAL_EXHAUSTED`: the task was skipped for the day like a non-critical one.
+
+**Critical tasks (#419).** Two failed starts of a critical task send the rest
+of the run to teardown (`CRITICAL_EXHAUSTED`). The critical tasks are `day.open`,
+`mp.bootstrap`, `diet`, `garbo`, `diet.turngen`, `garbo.final`, `diet.finish`
+and the teardown tasks (`goodnight`, `close.unfence`, `close.book`,
+`close.report`). Sacha decided on 2026-12-23 that `forced.nc` and
+`breakfast.second` are ordinary tasks: garbo needs neither, so two failures skip
+only that task for the day and the run goes on to the diet, garbo and the
+nightcap. `mp.bootstrap` stays critical, but a breakfast summon it cannot
+confirm is a shortfall that keeps it open and costs no attempt.
 
 **nep basement (#381).** The NEP woots choice sends the party to the basement
 only when an electronics kit is held, and otherwise fights. Choice 1328 is never
