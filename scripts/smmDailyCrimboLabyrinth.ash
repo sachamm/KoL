@@ -615,9 +615,11 @@ boolean smmDCLGiantDoneFrom(boolean newRule, boolean tried, int misses) { return
 // empty and missDay is the last of them. One miss leaves the row out for the
 // rest of that game day only (an empty or garbled page can be transient); a
 // miss on a second day sets missed, which leaves it out until the row changes.
-// sharedStale: the feed's spentshared already listed the position when this
-// row appeared, so that listing is an earlier vein's (the list only grows
-// within a day); it is cleared once a load shows the position out of the list.
+// sharedStale: the feed's spentshared already listed the position on the
+// load before this row appeared, so that listing is an earlier vein's (a
+// respawn; the list only grows within a day). A new vein that is listed only
+// from the load it first appears on was emptied by others in between, and is
+// not stale. The mark clears once a load shows the position out of the list.
 // A file written before these fields loads them as 0 / "" / false.
 record SmmDCLGiantSeen { string day; string sig; boolean missed; int misses; string missDay; boolean sharedStale; };
 string kSmmDCLGiantSeenFile = "smm-crimbo26-giant-seen.txt";
@@ -648,8 +650,9 @@ float smmDCLGiantOrderKey(string pos, float distance) {
 	return smmDCLGiantOrderKeyFrom((seen contains pos) ? seen[pos].day : "", smmGameDate(), distance);
 }
 // Seen file upkeep from one map load; true when it changed. shared is the
-// feed's spentshared as loaded with this map.
-boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] rows, string day, boolean [string] shared) {
+// feed's spentshared as loaded with this map, sharedBefore as it stood before
+// this fetch.
+boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] rows, string day, boolean [string] shared, boolean [string] sharedBefore) {
 	boolean changed = false;
 	foreach pos, row in rows {
 		boolean giant = row.poiKey == "gembonanza";
@@ -659,15 +662,17 @@ boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [s
 			if (seen[pos].sharedStale && !(shared contains pos)) { seen[pos].sharedStale = false; changed = true; }
 			continue;
 		}
-		seen[pos] = new SmmDCLGiantSeen(day, sig, false, 0, "", shared contains pos);
+		seen[pos] = new SmmDCLGiantSeen(day, sig, false, 0, "", sharedBefore contains pos);
 		changed = true;
 	}
 	return changed;
 }
 boolean smmDCLUpdateGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] rows, string day) {
 	boolean [string] noShared;
-	return smmDCLUpdateGiantSeenFrom(seen, rows, day, noShared);
+	return smmDCLUpdateGiantSeenFrom(seen, rows, day, noShared, noShared);
 }
+// spentshared as it stood before the latest fetch (read from the file before the fetch rewrites it).
+boolean [string] smmDCLSpentSharedBefore;
 // Positions no longer on the map at all (not merely spent) leave the seen
 // file; returns how many. An empty map (a failed read) prunes nothing.
 int smmDCLPruneGiantSeenFrom(SmmDCLGiantSeen [string] seen, SmmDCLMapRow [string] rows) {
@@ -788,7 +793,7 @@ string smmDCLVeinPrep() {
 	}
 	item chisel = "infernal chisel".to_item();
 	if (chisel == $item[none]) return wielded;
-	foreach sl in $slots[weapon, off-hand, acc1, acc2, acc3] if (equipped_item(sl) == chisel) {
+	foreach sl in $slots[weapon, off-hand, acc1, acc2, acc3, familiar] if (equipped_item(sl) == chisel) {
 		if (equip(sl, $item[none])) smmDCLVeinPrepUndressed = true;
 		else smmDLog("crimbo.labyrinth", "NOTE", "could not take off the infernal chisel in the " + sl + " slot");
 	}
@@ -1106,7 +1111,7 @@ void smmDCLApplyInvalidations() {
 		// like seeding from disk, it marks nothing stale: these veins did not appear after their listing
 		boolean pending = smmDCLGiantSeedPendingFrom(smmDCLGiantSeedPending, count(smmDCLMapCache));
 		if (pending) { if (smmDCLUpdateGiantSeenFrom(smmDCLGiantSeenNow(), smmDCLMapCache, smmDCLGiantStampDayFrom(true, smmGameDate()))) giantSeenChanged = true; }
-		else if (smmDCLUpdateGiantSeenFrom(smmDCLGiantSeenNow(), smmDCLMapCache, smmGameDate(), smmDCLSpentSharedNow())) giantSeenChanged = true;
+		else if (smmDCLUpdateGiantSeenFrom(smmDCLGiantSeenNow(), smmDCLMapCache, smmGameDate(), smmDCLSpentSharedNow(), smmDCLSpentSharedBefore)) giantSeenChanged = true;
 		if (pending) {
 			smmDCLGiantSeedPending = false;
 			giantSeenChanged = true;
@@ -1137,6 +1142,8 @@ boolean smmDCLRefreshMap(boolean full) {
 		int seeded = smmDCLGiantSeedStep(smmDCLGiantSeenNow(), onDisk, smmGameDate());
 		if (seeded > 0) { smmDCLSaveGiantSeen(); print("smmDaily: seeded " + kSmmDCLGiantSeenFile + " with " + seeded + " Giant Veins from the map on disk, as seen yesterday", "blue"); }
 	}
+	clear(smmDCLSpentSharedBefore); // plan v5 2.1: what a new Giant Vein's position was listed under before this fetch
+	if (smmDCLGiantNewOn()) foreach pos in smmDCLSpentSharedNow() smmDCLSpentSharedBefore[pos] = true;
 	cli_execute("call smmCrimboMap.js " + (needFull ? "full " : "incremental ") + epoch);
 	smmDCLMapLoaded = false;
 	clear(smmDCLMapCache);
@@ -3616,7 +3623,7 @@ boolean smmDCLMine(string pos, float rankedValue) {
 	string tool = smmDCLVeinPrep(); // plan v5 2.3: the vein tool wielded, any infernal chisel closeted
 	if (equipped_item($slot[weapon]) != weapon0 || smmDCLVeinPrepUndressed) smmDCLOutfitDone = ""; // the next pile or fight dresses again
 	if (smmDCLVeinPrepBlocked) { // #504 review: a vein would use up the chisel that could not be closeted
-		smmDCLStop("an infernal chisel could not be taken off or closeted, and a vein would use it up; veins stop for today (closet or sell it by hand)", false);
+		smmDCLStop("an infernal chisel could not be taken off or closeted, and a vein would use it up; the labyrinth stops for today (closet or sell it by hand)", false);
 		return false;
 	}
 	visit_url("crimbo26.php?action=poi&pos=" + pos, false);

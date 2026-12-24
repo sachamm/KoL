@@ -118,14 +118,17 @@ void main() {
 	SmmDCLMapRow [string] sm;
 	sm["6,6"] = giant(6.0, "physical");
 	sm["8,8"] = giant(8.0, "physical");
-	boolean [string] sh = { "6,6": true };
-	smmDCLUpdateGiantSeenFrom(st, sm, today, sh);
-	check(st["6,6"].sharedStale && !st["8,8"].sharedStale, "a row that appears at a position spentshared already lists is marked stale");
-	check(smmDCLGiantExcludeFrom(sm, st, sh, true, today) == 0 && !sm["6,6"].spent, "trusted spentshared does not leave out a vein that appeared after its listing (a respawn)");
+	boolean [string] sh = { "6,6": true, "8,8": true }; // this load's spentshared
+	boolean [string] shBefore = { "6,6": true };         // the load before: 6,6 was already listed
+	smmDCLUpdateGiantSeenFrom(st, sm, today, sh, shBefore);
+	check(st["6,6"].sharedStale && !st["8,8"].sharedStale, "a vein at a position listed on the load before is a respawn (stale); one listed only from its first load is not (agy pre-review)");
+	check(smmDCLGiantExcludeFrom(sm, st, sh, true, today) == 1 && !sm["6,6"].spent && sm["8,8"].spent,
+		"trusted spentshared leaves out a new vein others emptied before this character saw it, not a respawn");
+	sm["8,8"].spent = false;
 	boolean [string] shNone;
-	check(smmDCLUpdateGiantSeenFrom(st, sm, today, shNone) && !st["6,6"].sharedStale, "the stale mark clears once a load shows the position out of the list");
-	boolean [string] sh8 = { "8,8": true };
-	check(smmDCLGiantExcludeFrom(sm, st, sh8, true, today) == 1 && sm["8,8"].spent, "a listing that comes after the row appeared still leaves it out");
+	check(smmDCLUpdateGiantSeenFrom(st, sm, today, shNone, sh) && !st["6,6"].sharedStale, "the stale mark clears once a load shows the position out of the list");
+	boolean [string] sh6 = { "6,6": true };
+	check(smmDCLGiantExcludeFrom(sm, st, sh6, true, today) == 1 && sm["6,6"].spent, "a listing that comes after that leaves the vein out");
 	check(smmDCLSharedTrustFrom(3, 0, false) && !smmDCLSharedTrustFrom(3, 1, false) && !smmDCLSharedTrustFrom(3, 0, true) && !smmDCLSharedTrustFrom(0, 0, false),
 		"spentshared is trusted only after a night whose misses were all in it and whose take was not");
 
