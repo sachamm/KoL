@@ -15,7 +15,13 @@
      starts KoLmafia in CLI mode, logs in with the saved password (`login Tquilla`),
      runs `smmdaily run`, then `smmdaily status` and the journal tail, and exits.
   5. Writes a log and a status file (runlogs\daily\latest.json) listing anything
-     that looks like an error, for the scheduled check to report.
+     that looks like an error, for the scheduled check to report. Alerts (push/toast)
+     on an error, and on any other result when the run printed a guard-tower,
+     zero-turn ceiling or feed-watch line (#534).
+  Once the leases are held and before KoLmafia is closed, a Run lists new commits
+  to loathers/crimbo and libraryaddict/crimbo26 since the last run in a pre-run
+  alert (#534): one unauthenticated GitHub request a repository, the last commit
+  seen kept in runlogs\daily\upstream-state.json. It fails silently.
 
   No password is stored here: `login <name>` uses the password KoLmafia saved
   when "save password" was ticked in the GUI.
@@ -112,6 +118,7 @@ $status = [ordered]@{
   runId = $runId; evidenceFile = $evidenceFile; sourceDigest = $null; sourceStable = $null; candidateForLiveReview = $false
   customLoginCommands = ($AfterLoginCommands.Count -gt 0)
   username = $Username; gameDate = $null; dayResult = $null; haltKinds = @(); secondPass = $false; relaunch = $null; relaunchSkipped = $null; relaunchHungAtLogin = $false; alert = $null
+  upstream = $null; runAlertLines = @()
 }
 
 function Write-Log([string] $msg, [string] $level = 'INFO') {
@@ -316,6 +323,13 @@ catch { Write-Log "Runner ownership denied: $_" 'ERROR'; exit 2 }
 try {
   Save-Status
   Write-Log "Daily runner starting: mode $($status.mode), user $Username, root $MafiaRoot"
+  # #534 (plan v5 1.14): the pre-run alert lists new commits to the upstream Crimbo
+  # repositories since the last run. One unauthenticated request a repository; a
+  # timeout or a rate limit is only logged here and never blocks or fails the run.
+  if (-not $NoLogin -and $Mode -eq 'Run') {
+    $status.upstream = Invoke-KolDailyUpstreamAlert (Join-Path $logDir 'upstream-state.json') $logDir
+    try { Write-Log ('Upstream commits: ' + (@($status.upstream.repos.Keys | ForEach-Object { "$_ $($status.upstream.repos[$_])" }) -join ', ') + $(if ($status.upstream.message) { ". $($status.upstream.message)" } elseif ($status.upstream.alert) { "; $(@($status.upstream.alert) -join ', ')" } else { '.' })) } catch { }
+  }
   Stop-Mafia
 
   if ($SkipJarUpdate) { Write-Log 'Skipping the jar update.'; $status.jarUpdate = 'skipped'; $status.jarBefore = (Get-NewestJar).Name }
@@ -587,8 +601,22 @@ finally {
   $status.result = if ($status.errors.Count) { 'error' } elseif ($status.warnings.Count) { 'warning' } else { 'ok' }
   # Plan 1.6: push/toast on result=error (alert-latest.txt always; a toast where a desktop
   # session can show one; a push only when KOL_DAILY_ALERT_URL is set).
+  # #534: a run that did not end in error still alerts when it printed a guard-tower,
+  # zero-turn ceiling or feed-watch line (every attempt's output; the push names only
+  # the kinds). Quiet when there is none.
+  $runAlerts = @()
+  if (-not $NoLogin) {
+   try {
+    $runAlerts = Get-KolDailyRunAlertLines @(@($attempts) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.R.Text })
+    $status.runAlertLines = @($runAlerts | ForEach-Object { $_.Line })
+   } catch { Write-Log "Could not read the run's alert lines: $_" 'WARN' }
+  }
   if ($status.result -eq 'error' -and -not $NoLogin) {
    try { $status.alert = Send-KolDailyAlert 'KoL daily: error' (New-KolDailyAlertMessage $status.result $status.errors $logFile) $logDir -PushMessage (New-KolDailyPushMessage $status.result $status.errors.Count $logFile) }
+   catch { $status.alert = @("failed: $_") }
+  }
+  elseif ($runAlerts.Count -and -not $NoLogin) {
+   try { $status.alert = Send-KolDailyAlert "KoL daily: $($status.result), $((Get-KolDailyRunAlertKinds $runAlerts) -join ', ')" (New-KolDailyRunAlertMessage $status.result $runAlerts $logFile) $logDir -PushMessage (New-KolDailyRunAlertPushMessage $status.result $runAlerts $logFile) }
    catch { $status.alert = @("failed: $_") }
   }
   Write-Log "Daily runner finished: $($status.result) ($($status.errors.Count) error lines, $($status.warnings.Count) warnings)."
