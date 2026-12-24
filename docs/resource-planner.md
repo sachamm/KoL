@@ -48,7 +48,7 @@ uses left alone and why. `scripts/smmPlannerGate.ash` holds the checks KoLUtils
 has no call for: combat macros sent with `run_combat`, and daily pools spent by
 gCLI commands or page visits (wishes, nuns, free rests, Time-Spinner minutes,
 latte refills, camera copies). Fights are checked before they start, so a hold
-does not leave one open. While anything is reserved, the mood before a Crimbo
+rarely leaves one open. While anything is reserved, the mood before a Crimbo
 fight and in `smmHallo` is the bounded `moodExecute`, not KoLmafia's own.
 Direct ASH casts in the automation,
 consult, daily setup, FantasyRealm and unrestricted helpers now use the shared
