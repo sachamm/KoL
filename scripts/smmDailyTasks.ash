@@ -1004,17 +1004,99 @@ void smmDTWarnFenceExposure(boolean [item] items) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Plan v5 1.12, the safe finish (#523).
+
+// (a) Last call: garbo.final and diet.finish run "garbo <n>" for the turns that
+// end before the cutoff, at 9.2 seconds a turn after 200 seconds of setup, and
+// never past the stop point. n < 1: garbo is not called.
+int kSmmDTGarboSetupSeconds = 200;
+float kSmmDTGarboTurnSeconds = 9.2;
+int smmDTLastCallTurnsFrom(int adventures, int stopAt, int secondsToCutoff) {
+	int byTime = floor((secondsToCutoff - kSmmDTGarboSetupSeconds) / kSmmDTGarboTurnSeconds);
+	return min(max(0, adventures) - max(0, stopAt), byTime);
+}
+// garbo's own rollover stop for that call: crimboLastCallMin - 5 minutes.
+int smmDTLastCallGarboBufferFrom(int lastCallMin) { return lastCallMin > 5 ? lastCallMin - 5 : 0; }
+// "garbo <n>": a positive count is the turns to spend ("garbo 0" means no limit).
+string smmDTGarboTurnsCommand(string script, int turns, string args, boolean noDiet) {
+	string finalArgs = smmDTGarboNormalizeArgs(args, noDiet);
+	return script + " " + max(1, turns) + (finalArgs != "" ? " " + finalArgs : "");
+}
+
+// (b) garbo throws "Eep! It's a mere N seconds until rollover!" once rollover
+// is closer than garbo_rolloverBuffer minutes (safeInterrupt). A garbo run that
+// returns unfinished that close to rollover stopped there: a soft end, not a
+// failure, on every garbo call. Nothing is lost by the minute of slack: garbo
+// would have stopped at its next turn anyway.
+int smmDTGarboOwnBufferMin(string pref) { return is_integer(pref) && length(pref) < 9 ? max(0, pref.to_int()) : 5; }
+boolean smmDTGarboEepFrom(boolean finished, int secondsToRollover, int garboBufferMin) {
+	return !finished && secondsToRollover <= garboBufferMin * 60 + 60;
+}
+
+// (f) The ticket guard. Without Dinsey access a garbo call without nobarf buys
+// the day's ticket (110-149k on the Crimbo days). It is launched for fewer than
+// crimboGarboMinTurns turns only when the turn split priced the ticket in, or
+// when the turns cannot go to the labyrinth spend-down and the call reaches the
+// stop point, so the nightcap it unlocks pays for the ticket. Otherwise the
+// call is skipped: "run", "anyway" (under the minimum, run for the nightcap) or "skip".
+string smmDTTicketGuardFrom(boolean access, boolean noBarf, int turns, int minTurns, boolean splitPriced,
+		boolean spendDownCanTake, boolean reachesStop) {
+	if (access || noBarf || minTurns <= 0 || splitPriced || turns >= minTurns) return "run";
+	if (spendDownCanTake || !reachesStop) return "skip";
+	return "anyway";
+}
+boolean smmDTDinseyAccess() { return smmDGet("stenchAirportAlways") == "true" || smmDGet("_stenchAirportToday") == "true"; }
+string smmDTTicketGuardNow(string task, string args, int turns, boolean splitPriced, boolean spendDownCanTake, boolean reachesStop) {
+	int minTurns = smmDSettingInt("crimboGarboMinTurns");
+	string verdict = smmDTTicketGuardFrom(smmDTDinseyAccess(), smmDCSHasNoBarfFrom(args), turns, minTurns, splitPriced, spendDownCanTake, reachesStop);
+	if (verdict == "skip")
+		smmDLog(task, "NOTE", "ticket guard (plan v5 1.12 f): " + turns + " garbo turns, under smm.daily.crimboGarboMinTurns (" + minTurns
+			+ "), without Dinsey access: no garbo call and no ticket" + (reachesStop ? "; the turns are left to the spend-down" : "; the call would not reach the stop point"));
+	else if (verdict == "anyway")
+		smmDLog(task, "NOTE", "ticket guard (plan v5 1.12 f): " + turns + " garbo turns, under smm.daily.crimboGarboMinTurns (" + minTurns
+			+ "), without Dinsey access, but the spend-down cannot take them: garbo runs anyway, the nightcap they unlock is worth more than the ticket");
+	return verdict;
+}
+
+// (c) garbo.final's garbo run failed today (not a soft rollover stop).
+string kSmmDTGarboFinalFailedKey = "_smm.daily.garboFinalFailed";
+boolean smmDTGarboFinalFailedToday() { return smmDGet(kSmmDTGarboFinalFailedKey) == smmDEpoch() || smmDGet("_smm.daily.failed.garbo.final") == smmDEpoch(); }
+
+// (c), (e): which failures let a labyrinth day go on to the finish. A failure of
+// garbo.final or diet.finish does not stop the run (TASK_ABORT still lets the
+// runner's resume try it again); the exhaustion of a critical task before the
+// labyrinth, or of garbo.final, keeps crimbo.labyrinth and the finish.
+boolean [string] kSmmDTFinishOnFailure = $strings[garbo.final, diet.finish];
+boolean [string] kSmmDTFinishOnExhaustion = $strings[mp.bootstrap, diet, garbo, garbo.final];
+boolean smmDTFinishGoesOnFrom(string id, boolean exhausted, boolean labyrinthDay) {
+	if (!labyrinthDay) return false;
+	return exhausted ? (kSmmDTFinishOnExhaustion contains id) : (kSmmDTFinishOnFailure contains id);
+}
+boolean smmDTTestLabyrinthDay; // tests only: stands in for smmDCLabyrinthDay before the day is marked
+boolean smmDTFinishGoesOn(string id, boolean exhausted) {
+	boolean day = smmDLabyrinthDayMarked();
+	// before garbo has run the day is not marked yet: ask the labyrinth (diet or mp.bootstrap exhausted)
+	if (!day && exhausted && (kSmmDTFinishOnExhaustion contains id)) {
+		day = smmDTestMode ? smmDTTestLabyrinthDay : smmDCLabyrinthDay();
+		if (day) smmDMarkLabyrinthDay();
+	}
+	return smmDTFinishGoesOnFrom(id, exhausted, day);
+}
+
 // Every garbo start of the day: the fence, the guarded or plain worker, the
 // protected preferences and the BEGIN/END log markers that attribute garbo's
 // purchases. sink is the overdrunk excess burn's garbo sink (#416): a sink
 // that does not finish is not the day's garbo failing, since the caller then
 // tries the next sink, so it sets no stop and no task problem. Unreconciled
 // fenced items stop the run either way. Returns whether the command finished.
-boolean smmDTGarboRunFor(string task, string command, boolean sink) {
+// rolloverMin > 0 raises garbo_rolloverBuffer to it for this call (1.12 a).
+boolean smmDTGarboRunFor(string task, string command, boolean sink, int rolloverMin) {
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	int turnsBefore = total_turns_played();
 	boolean finished = false;
+	boolean eep = false;
 	string problemBefore = smmDTaskProblem;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
  string acquisitionBefore=smmAcquisitionBuyAdapter;
@@ -1028,6 +1110,7 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink) {
    smmDSet("_smm.daily.garboUnguarded", smmDEpoch());
   }
 		smmDGarboPrefsSave(autoConfirm);
+		if (rolloverMin > 0) smmDGarboRolloverSet(rolloverMin);
 		if (!smmDTestMode) smmDTGarboOverrides();
   // Only the guarded worker sets or clears the paid-farming hold; plain garbo
   // has none, so an old one must not keep the day's later tasks waiting.
@@ -1051,7 +1134,10 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink) {
 		// and the enclosing task header are not command-boundary evidence.
 		boolean logged = cli_execute("logprint smmDaily garbo BEGIN " + segment);
 		smmPricegunFlush();
-		try { finished = smmDCommand(command); }
+		try {
+			finished = smmDCommand(command);
+			eep = smmDTGarboEepFrom(finished, smmDSecondsToRollover(), smmDTGarboOwnBufferMin(smmDGet("garbo_rolloverBuffer")));
+		}
 		finally { logged = cli_execute("logprint smmDaily garbo END " + segment); }
 	} finally {
   int workerTurns = max(0, total_turns_played() - turnsBefore);
@@ -1074,16 +1160,26 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink) {
 		+ "; its own count: Meat " + get_property("garboResultsMeat")
 		+ ", items " + get_property("garboResultsItems") + ", turns " + get_property("garboResultsTurns"));
 	if (!finished) {
-		if (sink) smmDTaskProblem = problemBefore; // not smmDCommand's "command failed": the next sink is tried
-		else smmDStopRun = "garbo did not finish; smmdaily run starts it again";
+		if (eep) {
+			// (b): garbo's own rollover stop ("Eep!") is a soft end on every call
+			smmDTaskProblem = problemBefore;
+			smmDLog(task, "NOTE", "garbo stopped at its own rollover stop (\"Eep!\", " + smmDSecondsToRollover() + " seconds to rollover): a soft end, not a failure (plan v5 1.12 b)");
+		} else if (sink) smmDTaskProblem = problemBefore; // not smmDCommand's "command failed": the next sink is tried
+		else {
+			if (task == "garbo.final") smmDSet(kSmmDTGarboFinalFailedKey, smmDEpoch());
+			if (smmDTFinishGoesOn(task, false)) smmDLog(task, "NOTE", "garbo did not finish; on a labyrinth day the run goes on to the finish (plan v5 1.12 c)");
+			else smmDStopRun = "garbo did not finish; smmdaily run starts it again";
+		}
 	}
 	else if (total_turns_played() > turnsBefore || get_property("_garboCompleted") != "")
 		smmDSet("_smm.daily.garboRan", smmDEpoch());
+	if (finished && task == "garbo.final" && smmDGet(kSmmDTGarboFinalFailedKey) != "") smmDSet(kSmmDTGarboFinalFailedKey, ""); // a resumed garbo.final that finished
  if (!sink && finished && get_property("_smm.daily.garboPaidHold") != "")
   smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + get_property("_smm.daily.garboPaidHold");
  if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 	return finished;
 }
+boolean smmDTGarboRunFor(string task, string command, boolean sink) { return smmDTGarboRunFor(task, command, sink, 0); }
 void smmDTGarboRun(string task, string command) {
 	boolean unused = smmDTGarboRunFor(task, command, false);
 }
@@ -1101,13 +1197,29 @@ boolean smmDTIsGarboSinkCommand(string command) {
 string smmDTGarboSinkCommand(string script, string command) {
 	return script + command.substring(5);
 }
+// Plan v5 1.12 (#523): no sink starts inside last call (b), and the garbo sink
+// is subject to the ticket guard (f): a skipped burn lets the excess lapse and
+// the journal says how many.
+int smmDTSinkTurnsFrom(string command) {
+	matcher m = create_matcher("turns=([0-9]+)", command);
+	return m.find() ? m.group(1).to_int() : 0;
+}
 boolean smmDTOverdrunkSinkRun(string name, string command) {
 	if (smmDLExcessFenceBlocked()) {
 		print("smmDaily: " + name + " not started: fenced items remain unreconciled", "red");
 		return false;
 	}
-	if (!smmDTIsGarboSinkCommand(command)) return cli_execute(command);
 	string task = (smmDTaskIndex contains smmDLExcessTask) ? smmDLExcessTask : "goodnight";
+	if (smmDLastCallOn() && smmDSecondsToCutoff() < 0) {
+		smmDLog(task, "NOTE", name + " not started: inside last call (" + smmDSecondsToRollover() + " seconds to rollover; plan v5 1.12 b)");
+		return false;
+	}
+	if (!smmDTIsGarboSinkCommand(command)) return cli_execute(command);
+	int turns = smmDTSinkTurnsFrom(command);
+	if (smmDTTicketGuardNow(task, command, turns, false, false, false) == "skip") {
+		smmDLog(task, "NOTE", "the overdrunk burn's garbo sink is skipped: " + turns + " adventures over the rollover cap lapse unless another sink takes them");
+		return false;
+	}
 	return smmDTGarboRunFor(task, smmDTGarboSinkCommand(smmDTGarboScript(), command), true);
 }
 
@@ -1141,7 +1253,10 @@ void smmDTGarbo() {
 		noBarf = true;
 		smmDLog("garbo", "NOTE", "the labyrinth map is down on a Crimbo event day: garbo runs nobarf and leaves the turns for the labyrinth's and garbo.final's map retries");
 	}
-	if (noBarf) smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth spends the turns that beat the turn value and garbo.final the rest");
+	if (noBarf) {
+		smmDMarkLabyrinthDay(); // plan v5 1.12: last call and the labyrinth-day finish from here on
+		smmDLog("garbo", "NOTE", "Crimbo-first day: garbo runs nobarf; the labyrinth spends the turns that beat the turn value and garbo.final the rest");
+	}
 	int leave = smmDSettingInt("garboLeaveTurns") + extra;
 	int held = leave; // the protected turns are worked out only when they can matter
 	if (!noBarf && smmDTProtectingDeferred()) held = smmDTGarboLeaveFrom(leave, true, false, smmDTProtectedTurnsNow());
@@ -1166,9 +1281,17 @@ string smmDTHalloweenReadyFrom(string garboWhy, string garboMode, string hallowe
 	if (garboWhy != "" && garboMode != "off") return garboWhy;
 	return halloweenWhy;
 }
-// crimbo.labyrinth spends the adventures garbo left for it, so it waits for garbo too.
+// crimbo.labyrinth spends the adventures garbo left for it, so it waits for garbo too,
+// unless garbo is marked failed today or this run skipped garbo after a critical
+// task was exhausted (plan v5 1.12 e): then it spends what is there.
+boolean smmDTCrimboGarboWaitLiftedFrom(boolean garboFailedToday, boolean finishOnly) { return garboFailedToday || finishOnly; }
+string smmDTCrimboReadyFrom(string garboWhy, boolean garboFailedToday, boolean finishOnly, string garboMode, string labyrinthWhy) {
+	if (garboWhy != "" && smmDTCrimboGarboWaitLiftedFrom(garboFailedToday, finishOnly)) garboWhy = "";
+	return smmDTHalloweenReadyFrom(garboWhy, garboMode, labyrinthWhy);
+}
 string smmDTCrimboReady() {
-	return smmDTHalloweenReadyFrom(smmDTAfterGarboReady(), smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDCLReady());
+	return smmDTCrimboReadyFrom(smmDTAfterGarboReady(), smmDGet("_smm.daily.failed.garbo") == smmDEpoch(), smmDFinishOnly,
+		smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDCLReady());
 }
 string smmDTHalloweenReady() {
 	if (!isHalloween()) return "not Halloween today";
@@ -1213,6 +1336,32 @@ string smmDTGarboFinalCommand(string script, int stopAt, string args) {
 }
 string smmDTGarboFinalCommand(int stopAt, string args) {
 	return smmDTGarboFinalCommand(smmDTGarboScript(), stopAt, args, smmDSettingBool("garboNoDiet"));
+}
+// garbo.final's and diet.finish's own garbo call: on a last-call day "garbo <n>"
+// for the turns before the cutoff under garbo_rolloverBuffer = crimboLastCallMin - 5,
+// otherwise "garbo -<stop point>"; then the ticket guard. false: garbo not called.
+boolean smmDTFinishGarboRunAt(string task, int adventures, int stopAt, string args, boolean splitPriced) {
+	int over = max(0, adventures - max(0, stopAt));
+	int turns = over;
+	string command;
+	int rolloverMin = 0;
+	if (smmDLastCallOn()) {
+		turns = smmDTLastCallTurnsFrom(adventures, stopAt, smmDSecondsToCutoff());
+		if (turns < 1) {
+			smmDLog(task, "NOTE", "last call (plan v5 1.12 a): " + smmDSecondsToCutoff() + " seconds to the cutoff leave no garbo turn before it; garbo is not called");
+			return false;
+		}
+		command = smmDTGarboTurnsCommand(smmDTGarboScript(), turns, args, smmDSettingBool("garboNoDiet"));
+		rolloverMin = smmDTLastCallGarboBufferFrom(smmDSettingInt("crimboLastCallMin"));
+	} else command = smmDTGarboFinalCommand(stopAt, args);
+	// garbo.final's and diet.finish's own spend-down has run already, or cannot (map down, stopped, ceiling, no vein at or above the floor)
+	if (smmDTTicketGuardNow(task, args, turns, splitPriced, false, turns >= over) == "skip") return false;
+	if (smmDLastCallOn()) smmDLog(task, "NOTE", "last call (plan v5 1.12 a): garbo for " + turns + " of the " + over + " turns over the stop point, before the cutoff");
+	smmDTNoteBarfWorkerBase(args);
+	return smmDTGarboRunFor(task, command, false, rolloverMin);
+}
+boolean smmDTFinishGarboRun(string task, int stopAt, string args, boolean splitPriced) {
+	return smmDTFinishGarboRunAt(task, my_adventures(), stopAt, args, splitPriced);
 }
 
 string smmDTGarboFinalReady() {
@@ -1263,35 +1412,37 @@ boolean smmDTGarboFinalSpendDownNow() { return smmDTLabSpendDownNow("garbo.final
 int smmDTCrimboSplitProtectNow(boolean f){return f?smmDTMuseumTurnsRemainingNow():smmDTProtectedTurnsNow();}
 int smmDTCrimboSplitTurnsNow(boolean f){return smmDCSTurnsFrom(my_adventures(),smmDTStopPoint(get_property("_smm.diet.stopAt")),smmDTCrimboSplitProtectNow(f),my_inebriety()<=inebriety_limit());}
 void smmDTCrimboLabyrinthSolveNow(int t){if (smmDCLSplitOn()) smmDCLSolveSplitNow("crimbo.labyrinth","labyrinth",t);}
-void smmDTCrimboLabyrinth(){smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
+void smmDTCrimboLabyrinth(){smmDMarkLabyrinthDay();smmDTCrimboLabyrinthSolveNow(smmDTCrimboSplitTurnsNow(false));smmDCLabyrinth();}
 void smmDTGarboFinal() {
 	int stopAt = smmDTStopPoint(get_property("_smm.diet.stopAt"));
 	if (smmDHSpendDown("garbo.final", stopAt)) return; // Halloween: blocks instead, garbo for what they can't reach
 	if (smmDStopRun != "" || smmDTaskProblem != "") return; // freecandy failed: not garbo on top of it
 	boolean sdOk=smmDTGarboFinalSpendDownNow();boolean spOn=smmDCLSplitOn();
 	int garboStop=(spOn&&(sdOk||smmDCLSplitDayNow()))?smmDCSGarboStopFrom(stopAt,smmDTCrimboSplitProtectNow(true)):stopAt;
+	boolean priced=false; // the turn split chose garbo's count with the ticket priced in (1.12 f)
 	if (sdOk&&spOn){
+		priced=true;
 		SmmDCSplit sp=smmDCLSolveSplitNow("garbo.final","final",smmDTCrimboSplitTurnsNow(true));
 		boolean ok=sp.k<=0||smmDCLSpendDown("garbo.final",smmDCSLabyrinthStopFrom(my_adventures(),garboStop,sp.k),garboStop);
 		if (smmDStopRun!=""||smmDTaskProblem!="") return;
-		if (smmDSecondsToRollover()<smmDSettingInt("rolloverBufferMin")*60){smmDLog("garbo.final","NOTE","rollover buffer; skipping garbo fallback");return;}
+		if (smmDSecondsToRollover()<smmDRolloverBufferMinNow()*60){smmDLog("garbo.final","NOTE","rollover buffer; skipping garbo fallback");return;}
 		int remG=max(0,my_adventures() - garboStop);
 		if (my_adventures()<=stopAt||smmDCSGarboDoneFrom(my_adventures(),garboStop)){if (sp.k>=sp.turns&&sp.turns>0) smmDLog("garbo.final","NOTE","split: all "+sp.turns+" turns to labyrinth (extras "+round(sp.extras)+")");return;}
 		if (!smmDCSGarboProfitableFrom(remG,sp)){smmDLog("garbo.final","NOTE","split: "+remG+" turns < ticket; skipping garbo.final");return;}
 		if (ok&&sp.k<sp.turns) smmDLog("garbo.final","NOTE","split: garbo.final takes "+remG+" turns");
 	} else if (spOn&&smmDCLSplitDayNow()){
+		priced=true;
 		int remG=max(0,my_adventures() - garboStop);if (my_adventures()<=stopAt||smmDCSGarboDoneFrom(my_adventures(),garboStop)) return;
 		if (!smmDCLOutsideGarboProfitableNow(remG)){smmDLog("garbo.final","NOTE","split: "+remG+" turns < ticket (map down); skipping garbo.final");return;}
 	} else if (sdOk){
 		if (smmDCLSpendDown("garbo.final", stopAt)) return; // Crimbo labyrinth (C.1): spend late turns above stopAt before garbo
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
-		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 			smmDLog("garbo.final", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 			return;
 		}
 	}
-	string finalArgs = smmDSetting("garboArgs"); smmDTNoteBarfWorkerBase(finalArgs);
-	smmDTGarboRun("garbo.final", smmDTGarboFinalCommand(garboStop, finalArgs));
+	boolean unused = smmDTFinishGarboRun("garbo.final", garboStop, smmDSetting("garboArgs"), priced); // last call, the ticket guard (1.12 a, f)
 }
 
 boolean smmDTOverdrunk() {
@@ -1367,7 +1518,7 @@ void smmDTDietFinish() {
 			return;
 		}
 		// the engine's turn gate, which garbo.final passed and this task does not go through
-		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 			smmDLog("diet.finish", "NOTE", "finish wants garbo down to " + stopAt + ", but rollover is too close: left for the next run");
 			return;
 		}
@@ -1383,21 +1534,27 @@ void smmDTDietFinish() {
 		}
 		// Crimbo labyrinth spend-down (C.1) before garbo fallback, never while the map is down (#402)
 		boolean skipFinishGarbo=false;
+		boolean finPriced=false; // the turn split priced the ticket (1.12 f)
 		if (smmDTLabSpendDownNow("diet.finish")) {
 			boolean reached;
-			if (smmDCLSplitOn()){SmmDCSplit sp=smmDCLSolveSplitNow("diet.finish","finish",smmDCSTurnsFrom(my_adventures(),stopAt,0,my_inebriety()<=inebriety_limit()));reached=sp.k>0&&smmDCLSpendDown("diet.finish",smmDCSLabyrinthStopFrom(my_adventures(),stopAt,sp.k),stopAt)&&my_adventures()<=stopAt;if (!reached&&my_adventures()>stopAt&&!smmDCSGarboProfitableFrom(my_adventures() - stopAt,sp)) skipFinishGarbo=true;}
+			if (smmDCLSplitOn()){finPriced=true;SmmDCSplit sp=smmDCLSolveSplitNow("diet.finish","finish",smmDCSTurnsFrom(my_adventures(),stopAt,0,my_inebriety()<=inebriety_limit()));reached=sp.k>0&&smmDCLSpendDown("diet.finish",smmDCSLabyrinthStopFrom(my_adventures(),stopAt,sp.k),stopAt)&&my_adventures()<=stopAt;if (!reached&&my_adventures()>stopAt&&!smmDCSGarboProfitableFrom(my_adventures() - stopAt,sp)) skipFinishGarbo=true;}
 			else reached=smmDCLSpendDown("diet.finish",stopAt);
 			if (smmDStopRun != "" || smmDTaskProblem != "") return;
 			if (reached) {
 				spendDowns += 1;
 				continue;
 			}
-			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 				smmDLog("diet.finish", "NOTE", "labyrinth spend-down reached rollover buffer; skipping garbo fallback");
 				return;
 			}
-		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()&&my_adventures()>stopAt&&!smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) skipFinishGarbo=true;
+		} else if (smmDCLSplitOn()&&smmDCLSplitDayNow()){finPriced=true;if (my_adventures()>stopAt&&!smmDCLOutsideGarboProfitableNow(my_adventures() - stopAt)) skipFinishGarbo=true;}
 		if (skipFinishGarbo){smmDLog("diet.finish","NOTE","split: "+max(0,my_adventures() - stopAt)+" turns < ticket; skipping garbo fallback");return;}
+		// plan v5 1.12(c): after garbo.final failed on a labyrinth day the nightcap waits for the stop point; no garbo
+		if (smmDLabyrinthDayMarked() && smmDTGarboFinalFailedToday()) {
+			smmDLog("diet.finish", "NOTE", "garbo.final failed today: no garbo spend-down down to " + stopAt + " (plan v5 1.12 c); the nightcap waits for the stop point");
+			return;
+		}
 		// and garbo.final's own checks (garbo's arguments, valueOfAdventure)
 		string garboWhy = smmDTGarboReady();
 		if (garboWhy != "") {
@@ -1406,9 +1563,20 @@ void smmDTDietFinish() {
 		}
 		spendDowns += 1;
 		smmDLog("diet.finish", "NOTE", "finish's stop point is " + stopAt + " with " + my_adventures() + " adventures held: garbo down to it");
-		string finArgs = smmDSetting("garboArgs"); smmDTNoteBarfWorkerBase(finArgs);
-		smmDTGarboRun("diet.finish", smmDTGarboFinalCommand(stopAt, finArgs));
-		if (smmDStopRun != "") return;
+		if (!smmDTFinishGarboRun("diet.finish", stopAt, smmDSetting("garboArgs"), finPriced)) {
+			if (smmDStopRun != "" || smmDTaskProblem != "") return;
+			// garbo not called (no turn before the cutoff, or the ticket guard) or stopped softly
+			if (my_adventures() > stopAt) {
+				smmDLog("diet.finish", "NOTE", "garbo did not take the " + (my_adventures() - stopAt) + " adventures over the stop point: no nightcap this run");
+				return;
+			}
+		}
+		if (smmDStopRun != "" || smmDTaskProblem != "") return;
+		// last call (1.12 a): garbo ran only the turns before the cutoff; what is over the stop point waits
+		if (smmDLastCallOn() && my_adventures() > stopAt) {
+			smmDLog("diet.finish", "NOTE", "last call: " + (my_adventures() - stopAt) + " adventures over the stop point are left; no nightcap this run");
+			return;
+		}
 	}
 }
 
@@ -1422,7 +1590,7 @@ string smmDTOverdrunkReady() {
 string smmDTOverdrunkTurnsReady() {
 	string why = smmDTOverdrunkReady();
 	if (why != "") return why;
-	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return "too close to rollover to spend turns";
+	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return "too close to rollover to spend turns";
 	return "";
 }
 
@@ -1449,6 +1617,25 @@ void smmDTUnfence() {
 
 void smmDTBook() {
 	smmDBookPurchases(true);
+}
+
+// Plan v5 1.12(c) (#523): the rollover outfit goes on before any closing buy,
+// in every run that ends without the nightcap's goodnight (a cut day, a day
+// past last call, a failed garbo.final). It is a teardown task, allowed under
+// the diet's capacity lock, and runs at the end of every run (repeat); once
+// goodnight has finished it has dressed for rollover itself.
+string smmDTRolloverOutfitReadyFrom(boolean goodnightDone, boolean fenced) {
+	if (goodnightDone) return "goodnight has dressed for rollover";
+	if (fenced) return "fenced items remain unreconciled";
+	return "";
+}
+string smmDTRolloverOutfitReady() {
+	return smmDTRolloverOutfitReadyFrom(smmDTaskIndex contains "goodnight" && smmDTaskDone(smmDTasks[smmDTaskIndex["goodnight"]]),
+		smmDGet(kSmmDFencedKey) != "");
+}
+void smmDTRolloverOutfit() {
+	if (!smmGoodNightDressRollover()) smmDTaskProblem = "the rollover dress-up did not succeed";
+	else smmDLog("close.outfit", "NOTE", "dressed for rollover" + (smmDTOverdrunk() ? "" : " without the nightcap"));
 }
 
 // Daily resources that still have uses left. Each line is
@@ -2119,6 +2306,8 @@ boolean smmDTRegisterAll() {
  smmDTAdd(6, "goodnight", "good_night: rollover gear, free uses, budgeted buying", "smmDTOverdrunkReady", "", "smmDNGoodNight", "smmDLGoodNight", "", "legacy", "on");
 	// 7 close
 	smmDTAdd(7, "close.unfence", "take back anything still closeted from a garbo run", "", "smmDTUnfenceDone", "smmDTUnfence", "", "repeat nobuy", "on", "on");
+	// plan v5 1.12(c): before any closing buy, also on a day cut before the nightcap
+	smmDTAdd(7, "close.outfit", "the rollover outfit when the run ends without goodnight's (no nightcap, last call, a failed garbo.final)", "smmDTRolloverOutfitReady", "", "smmDTRolloverOutfit", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");
@@ -2132,6 +2321,7 @@ boolean smmDTRegisterAll() {
 	smmDHookDeferredAfter = "smmDTDeferredAfter";
 	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";
 	gOverdrunkSinkRunner = "smmDTOverdrunkSinkRun"; // #416: the excess burn's garbo sink
+	smmDHookFinishGoesOn = "smmDTFinishGoesOn"; // plan v5 1.12 (c), (e)
 	return true;
 }
 boolean smmDTRegistered = smmDTRegisterAll();

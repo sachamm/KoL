@@ -101,6 +101,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `halloween.leftover` | Halloween only, overdrunk, after the fax, Time-Spinner, locket and Daycare turns and before `goodnight.adv.excess`: every adventure left goes to `freecandy` blocks instead of rolling over, while a block beats the turn value | off | on |
 | | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures. It takes the Kramco sausage grinder off a familiar before making sausages, and goes on without new sausages if they can't be made (#506). When the excess goes to garbo (Drunkula's wineglass), here and in `goodnight.adv.excess`, garbo starts like every other garbo run of the day: fenced when `smm.daily.garboFence` is on, under the worker `smm.daily.garboGuarded` chooses, with its purchases marked as garbo's; a sink that does not finish falls to the next one, and fenced items that do not come back stop every later sink and leave the gear alone. Every rollover dress-up records its result in `_smm.daily.rolloverDressed`, and the task is done only when the last one succeeded: otherwise it stays unfinished, so the next run tries again and the runner's emergency dress-up still runs. The runner also dresses whenever `_smm.daily.rolloverDressed` is `false`, and records a success there | legacy | on |
 | close | `close.unfence` | Takes back anything still fenced | on | on |
+| | `close.outfit` | The rollover outfit (`maximize adventures, switch tot`) at the end of every run that has no finished `goodnight`: a day cut before the nightcap, past last call or after a failed `garbo.final`. A teardown task, allowed under the diet's capacity lock, never while fenced items are out. See **Crimbo 2026 safe finish** below | on | on |
 | | `close.book` | Books the day's purchases | on | on |
 | | `crimbo.shop.close` | Crimbo 2026: the 1-, 10- and 100-gem rows at A Demonic Store, made from spare gems once the day's gems are in, including chicken vapor from spare rubies. Each row runs up to the Museum gap plus the day's sales cap. See **Crimbo 2026** below | off | on |
 | | `crimbo.store` | Crimbo 2026: Display Case deposits up to the Museum target, then spare copies listed within the day's sales caps | off | on |
@@ -194,7 +195,7 @@ Its pure helpers, interrupted-attempt turn reconciliation, and opportunity-cost 
 
 **garbo.** The `garbo` task refuses to start unless `valueOfAdventure` is between 3,500 and 10,000. It always passes an explicit negative turn count, and refuses `ascend`, `workshed=`, `quick`, `nobarf` and a turn count in `smm.daily.garboArgs` (`nobarf` is added by smmdaily on a labyrinth day only; set by hand it would leave `garbo.final`'s turns unspent). While garbo runs, the items in `smm.daily.fenceItems` sit in the closet, with the Cincho de Mayo while Fiesta Exits remain and Special Seasoning when `garboNoDiet` is off (`smmDFenceEffectiveItems`). Two versioned files (`data/smm-daily-fence-<playerid>[-backup].txt`) record transfer intent before each request and confirm conserved inventory/closet changes afterwards; `smm.daily.fenced` is their compatibility cache. The finalizer attempts to return confirmed copies and restores temporary settings even if recovery fails. Missing copies stay recorded. At the start of every run, a cleanly settled fence left by an earlier run is unfenced automatically (`smmDFenceAutoRecover`, #427). The run still stops before any task when a transfer is pending, a fight or choice is open, or copies stay unaccounted for after that unfence. Inspect `smmdaily fence-status`, then use `smmdaily unfence` to reconcile conserved counts, or `smmdaily unfence accept-missing` once the missing copies are known to be gone. Ambiguous changes require manual investigation. Neither file should be deleted to bypass a pending transfer. **The Dinsey ticket.** garbo's Barf Mountain turns need the day's ticket to Dinseylandfill. Like every purchase it is held when the mall's price is more than 10% above the average sale price (the general price cap since 2026-11-30); the daily work still runs, but the paid turns and the nightcap then wait (on 2026-11-27 the ticket stood at 153,000 against an average of 152,142). `smm.daily.accessTolerancePercent` (0 to 10, default 0) raises the ceiling further for this one item, in the buy, the forecast and the closing price audit alike. A ticket garbo buys is garbo's to use: the Museum reserve of an item is frozen at its size before the run's first guarded buy of it, so a bought copy is never held back as collection stock (on 2026-11-30 a 150,000 Meat ticket was). A ticket the Museum already keeps does not count as access. **Garbo's diet.** With `garboNoDiet` (the default) garbo neither eats nor drinks. With it off, when a diet step finds no copy within the price cap, or the Museum guard holds the drink or food, garbo skips that step, records it in `_smm.daily.garboDietSkipped` and goes on with the rest of the diet and its turns. Before 2026-11-30 the refusal ended garbo with no turns run.
 
-**Turns.** The overdrunk nightcap steps check the rollover buffer themselves: `goodnight.adv` waits for the next run, `goodnight` still runs but leaves the adventures over the cap unspent, and `diet.finish` does not start its garbo spend-down. A task that spends turns does not start when overdrunk, within `smm.daily.rolloverBufferMin` minutes of rollover, or with `smm.daily.garboLeaveTurns` adventures or fewer left. A grind also needs enough adventures to finish, on top of those held back: 30 for a fresh FantasyRealm, 35 for PirateRealm, 20 for the Spacegate, Gingerbread City, the bounty and fishing, 15 for the Daily Dungeon and the Drip, 11 for the ghost costume and the champagne bottle, 9 for beer lenses. Today's code stops with an error when the adventures run out halfway, so a grind that cannot finish is not started. The Museum grinds share a cap of `smm.daily.museumTurns` paid turns, and leave `smm.daily.garboReserveTurns` more for garbo while the garbo task is on. Both are checked before a grind starts, not during it.
+**Turns.** On a labyrinth day the rollover buffer is last call, `smm.daily.crimboLastCallMin` (see **Crimbo 2026 safe finish**). The overdrunk nightcap steps check the rollover buffer themselves: `goodnight.adv` waits for the next run, `goodnight` still runs but leaves the adventures over the cap unspent, and `diet.finish` does not start its garbo spend-down. A task that spends turns does not start when overdrunk, within `smm.daily.rolloverBufferMin` minutes of rollover, or with `smm.daily.garboLeaveTurns` adventures or fewer left. A grind also needs enough adventures to finish, on top of those held back: 30 for a fresh FantasyRealm, 35 for PirateRealm, 20 for the Spacegate, Gingerbread City, the bounty and fishing, 15 for the Daily Dungeon and the Drip, 11 for the ghost costume and the champagne bottle, 9 for beer lenses. Today's code stops with an error when the adventures run out halfway, so a grind that cannot finish is not started. The Museum grinds share a cap of `smm.daily.museumTurns` paid turns, and leave `smm.daily.garboReserveTurns` more for garbo while the garbo task is on. Both are checked before a grind starts, not during it.
 
 **Stops.** The run stops if a task leaves a fight or a choice open. The IoTM route counts as done only when it came back clean: if it stopped in a fight, a choice or Beaten Up, or at `smm.IR.maxActions`, the next run picks it up again.
 
@@ -258,6 +259,8 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.crimboGiantNewest` | true | Plan v5 2.1 (#469, #471): a Giant Vein is valued at 620 gems (the mean of the nine takes on record) x its gem's P(e) (a), so the dearest gem's veins come first. **P(e) (a)** (plan v5 Definitions): at the start of an unbounded `crimbo.labyrinth` run with a live map, `refresh_shop()` once and one search a gem (`smmDCGemAskSearchNow`, six requests) give 3.3's ask (mall - 1 at the 2,000-unit tier, 200 for the diamond, the own lot out). The asks are kept for the game day in `_smm.daily.crimboPeAsk` (`epoch|elem=ask,...`), a spend-down later that day reuses them, and one `P(e) (a) for veins and the Giant Vein:` journal line gives each gem's value and source. Where there is no searched ask that game day (the diet and `ask.crimbo` run before the labyrinth), where 3.3 would list nothing for the gem (ask 0), or with `crimboGemAskMall = false` (no search is made), (a) is today's rule and the line says so: a gem is never valued at 0 because a search failed. With `crimboTurnSplit` on the Giant Vein keeps the split's shadow price (P6 owns it). Within a gem, veins first seen today come first, then yesterday's, farthest from 0,0 first within a day, then the rest farthest first. First-seen days are kept in `data/smm-crimbo26-giant-seen.txt` (position, day, row signature, found empty). When that file is absent it is seeded before the first map fetch from the map file on disk, with every Giant Vein there stamped as seen the day before. A row whose signature changes, or that the feed marks spent, is dropped and stamped again when it next appears. The day's tries end on a take, on a turn spent or on the page text "already experienced a bonanza". An emptied vein opens no choice and costs no turn. Up to 150 of those are passed over in a run, and each is remembered as found empty and left out on later loads. Each take and miss logs element, distance, first-seen age and "in spentshared: yes/no"; a take also logs its gem count. The feed's `spentshared` list is written by `smmCrimboMap.js` to `smm-crimbo26-spentshared-<id>.txt`. After one night whose misses were all in it and whose take was not, `smm.crimbo.spentsharedTrusted` is set and its Giant Veins are left out too. `false` restores 700 gems, nearest first, no stamps and no remembered misses, and three empty coordinates (or any opened choice) ending the tries. With `crimboTurnSplit` on, the split's own choice of one Giant Vein (nearest at equal value) and its rebuild limits still apply. |
 | `smm.daily.crimboZeroTurnCap` | 50 | Plan v5 1.13 (#471): this many zero-turn pile and vein visits in a row, or three times as many in one run, end pile and vein visiting for the run. It is a problem stop (FAIL, the task marked failed), and the turns left go to `garbo.final`. Giant Vein tries are counted under `crimboGiantNewest`, not here. With the ceiling on, an `unknown` position is not retried the same game day, and `smm.crimbo.unknownSeen` is written once, when the run ends. `0` restores no ceiling, the retry of an unknown position on a newer map, and a write on every note. |
 | `smm.daily.crimboVeinTool` | true | Plan v5 2.3 (#471): before every vein, any infernal chisel in inventory goes to the closet (a vein would use it up for 3 gems). Then the first owned and equippable of Mer-kin digpick, 7-Foot Dwarven mattock, cyber-mattock and dwarvish war mattock is wielded, from inventory only, never the Display Case. The run's checkpoint outfit is put back when the labyrinth ends. The mined-vein log line names the tool. Closeted chisels are not sold by the script yet: sell them by hand. `false` mines as dressed. |
+| `smm.daily.crimboLastCallMin` | 25 | Plan v5 1.12(a) (#523), last call: on a labyrinth day the rollover buffer is this many minutes (never shorter than `rolloverBufferMin`) at every site that reads it, and `garbo.final` and `diet.finish` run `garbo <n>` for the turns that end before it, under `garbo_rolloverBuffer` = this - 5. `0` restores `rolloverBufferMin` and `garbo -<stop point>` (1.15). See **Crimbo 2026 safe finish**. |
+| `smm.daily.crimboGarboMinTurns` | 40 | Plan v5 1.12(f) (#523), the ticket guard: without Dinsey access no garbo call without `nobarf` is launched for fewer turns unless the turn split priced the ticket in. `garbo.final` and `diet.finish` still run when their call reaches the stop point (the nightcap pays for the ticket); the overdrunk burn's garbo sink is skipped and the excess lapses. `0` = no guard. |
 | `smm.daily.crimboHotMaxHp` | 10000 | Hot rooms only with at least this maximum HP. |
 | `smm.daily.crimboHotStartHp` | 3200 | A hot fight starts at full HP and at least this. |
 | `smm.daily.crimboHpFloor` | 1600 | HP under this after a fight stops the day's labyrinth turns. |
@@ -401,6 +404,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 
 - on Halloween a block is valued with garbo's model, trick-or-treating runs only when a block beats five turns, garbo leaves all but its own 75 turns, spend-downs reach the stop point, the diet gets the block value, leftover adventures buy whole blocks, and the two tasks sit right after garbo and right before `goodnight.adv.excess` (`tests/ash/smmDailyHalloweenTest.ash`).
 - chicken vapor is taken the cheapest way that costs less than its 5 adventures, a sin grimoire is read only from spare copies for a skill not yet known, and both Crimbo tasks are free actions right after `deeds`; the grimoire needs a yes from `ask.crimbo`; the market rule, sales caps and listing price; room coordinates, place words, T/Q/U counts, the room model, garbo's leave and the day's budget, the macro guard, and the task order (`tests/ash/smmDailyCrimboTest.ash`). `tools/crimbo26_extract.py` is checked against `tests/fixtures/crimbo26-session-sample.txt`.
+- a labyrinth day's end is safe: last call, garbo's soft rollover stop, the outfit, gem shop and store after last call or a failed `garbo.final`, the labyrinth after a critical exhaustion and the ticket guard (`tests/ash/smmDailySafeFinishTest.ash`, plan v5 1.12).
 
 The tests cannot log in, so nothing that touches the game is exercised by them: the free MP restores, the fence moves, garbo and every legacy task are untested until the first live run. Start with `smmdaily plan` and `smmdaily dry`.
 
@@ -1380,8 +1384,10 @@ stopped because the pre-fight heal fell short, that no longer exhausted the day 
 **Critical tasks (#419).** Two failed starts of a critical task send the rest
 of the run to teardown (`CRITICAL_EXHAUSTED`). The critical tasks are `day.open`,
 `mp.bootstrap`, `diet`, `garbo`, `diet.turngen`, `garbo.final`, `diet.finish`
-and the teardown tasks (`goodnight`, `close.unfence`, `close.book`,
-`close.report`). Sacha decided on 2026-12-23 that `forced.nc` and
+and the critical teardown tasks (`goodnight`, `close.unfence`, `close.book`,
+`close.report`). Since #523 `close.outfit`, `crimbo.shop.close` and
+`crimbo.store` are teardown tasks too, and on a labyrinth day some exhaustions
+keep the labyrinth and the finish (**Crimbo 2026 safe finish** below). Sacha decided on 2026-12-23 that `forced.nc` and
 `breakfast.second` are ordinary tasks: garbo needs neither, so two failures skip
 only that task for the day and the run goes on to the diet, garbo and the
 nightcap. `mp.bootstrap` stays critical, but a breakfast summon it cannot
@@ -1752,3 +1758,86 @@ close's shared-cap test ignores it, and it sets no financial hold
 **P&L.** The close prints the ladder's buys, coupons, the sales seen at the day's
 ladder runs with their realised margin, and the position against the float.
 
+## Crimbo 2026 safe finish (issue #523, plan v5 1.12 a, b, c, e, f and 1.15)
+
+On 2026-12-22 a long labyrinth left garbo too little time: garbo hit its own
+rollover stop, `garbo.final` failed, about 45 turns went unspent, and the
+rollover outfit, the shop close and the listing of 26,529 gems were skipped. Plan
+v5 1.12 makes the end of a labyrinth day safe. Clause (d), `crimbo.store` straight
+after the labyrinth, is #524.
+
+**A labyrinth day** is marked (`_smm.daily.labyrinthDay`) when garbo runs
+`nobarf` for the labyrinth (or because the map is down on an event day), when
+`crimbo.labyrinth` starts, or when a critical task's exhaustion keeps the
+labyrinth (below). `smmdaily decisions` never marks it.
+
+**(a) Last call.** On a labyrinth day the rollover buffer is
+`smm.daily.crimboLastCallMin` (25) minutes, never shorter than
+`smm.daily.rolloverBufferMin`. Every site reads it through one reader,
+`smmDRolloverBufferMinNow`: the engine's gate for turn-spending tasks, the
+labyrinth's own stops, `garbo.final`'s and `diet.finish`'s fallbacks, the
+overdrunk tasks and `goodnight`'s burn. `garbo.final` and `diet.finish` run
+`garbo <n> nodiet` with n = min(adventures - stop point, floor((seconds to last
+call - 200) / 9.2)); with n < 1 garbo is not called. For that call
+`garbo_rolloverBuffer` is raised to `crimboLastCallMin` - 5 (never lowered); the
+old value is saved in `smm.daily.garboRolloverSaved` and put back after the call,
+or at the next run's start after a crash, unless it was changed by hand. When n
+stops short of the stop point the rest waits: no nightcap that run. The
+runner's relaunch window still uses `rolloverBufferMin` (no runner change).
+`crimboLastCallMin = 0` restores the old buffer and `garbo -<stop point>`.
+
+**(b) garbo's rollover stop.** garbo throws "Eep! It's a mere N seconds until
+rollover!" once rollover is closer than `garbo_rolloverBuffer`. A garbo run that
+returns unfinished within that buffer (plus a minute) is a soft end on every
+garbo call: no task problem, no stop, a journal note. The task stays open
+(`garbo.final` is a shortfall, not a failure). On a labyrinth day no overdrunk
+burn sink starts inside last call.
+
+**(c) After last call or a failed `garbo.final`.** `diet.finish` drinks the
+nightcap only at or under the stop point (its finish refuses above it; past last
+call it does not spend down). On a labyrinth day a failed `garbo.final` or
+`diet.finish` does not stop the run: `TASK_ABORT` is still recorded, so the
+runner's resume tries it again, and the run goes on to the finish. After a failed
+`garbo.final` (`_smm.daily.garboFinalFailed`) `diet.finish` runs no garbo
+spend-down. Either way `close.outfit` puts the rollover outfit on (when
+`goodnight` has not), before any closing buy, then `crimbo.shop.close` and
+`crimbo.store` run. All three are teardown tasks, and `close.outfit` is allowed
+under the capacity lock. A run stopped before the close phase is left to the
+runner's emergency dress-up, as before.
+
+**(e) The labyrinth after a critical exhaustion.** On a labyrinth day the
+exhaustion of `mp.bootstrap`, `diet` or `garbo` (the critical tasks before the
+labyrinth since #419) or of `garbo.final` sends the run to crimbo.labyrinth and
+the finish, every nightcap and close task, instead of teardown alone. When the day
+is not marked yet (the diet failed before garbo), the labyrinth's own test
+(`smmDCLabyrinthDay`) decides and marks it. The labyrinth stops waiting for garbo
+when garbo is marked failed, or when this run skipped garbo after an exhaustion.
+Tasks that wait for garbo (`garbo.final`, `diet.finish`, `close.spend`) still do.
+The day stays `CRITICAL_EXHAUSTED`.
+
+**(f) The ticket guard.** Without Dinsey access (`stenchAirportAlways`,
+`_stenchAirportToday`) no garbo call without `nobarf` is launched for fewer than
+`smm.daily.crimboGarboMinTurns` (40) turns, unless the turn split chose the count
+with the ticket priced in. It covers `garbo.final`, `diet.finish`'s own garbo call
+and the overdrunk burn's garbo sink (`goodnight.adv.excess` and `goodnight`).
+`garbo.final` and `diet.finish` call garbo after their labyrinth spend-down, so
+turns still over the stop point are ones the spend-down cannot take (map down,
+stopped, ceiling, no vein at or above the floor): garbo runs anyway when the call
+reaches the stop point, since the nightcap it unlocks is worth more than the
+ticket, and is skipped when last call cuts it short. A skipped burn lets the
+excess lapse (the next sink may still take it) and the journal says how many.
+2.7's rule (P5, #516) adds its own case later.
+
+**Off-settings (1.15).** `crimboLastCallMin = 0` (this PR); `crimboZeroTurnCap = 0`,
+`crimboGiantNewest`, `crimboVeinFloor` and `crimboVeinTool = false` (#471) and
+`crimboGemAskMall = false` (#472) are merged; `crimboLastCallNightcap` comes with
+2.7 (#516). `crimboGarboMinTurns = 0` also turns the ticket guard off. Clauses
+(b), (c) and (e) have no setting.
+
+**Tests.** `tests/ash/smmDailySafeFinishTest.ash`: the reader, n, the guard,
+the soft rollover stop through the real garbo runner, the overdrunk burn, and
+plan 1.12's four tests on the engine with stub tasks and a fixture clock:
+`garbo.final` cut with 6 minutes left and 44 adventures over the stop point (no
+nightcap, outfit on, `crimbo.store END`), the same at the stop point (nightcap,
+`goodnight`'s outfit, store), `garbo` failing twice (`crimbo.labyrinth BEGIN`
+follows), and 10 turns without Dinsey access (no garbo call, no ticket).

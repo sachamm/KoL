@@ -3059,7 +3059,7 @@ void smmDCFreeKills() {
 		int kills = 0;
 		while (my_adventures() > 0 && kills < 25) {
 			smmDRequireEpoch(epoch);
-			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 				smmDSet(kSmmDCLFkDoneKey, epoch);
 				smmDLog(task, "NOTE", "free kills stopped: within rollover buffer");
 				break;
@@ -3266,7 +3266,7 @@ int smmDCLDeferredVaporBootstrapBudgetNow(int budgetNow, int coords) {
 	item ruby = smmDCItem("Hell ruby");
 	if (vapor == $item[none] || ruby == $item[none]) return 0;
 	string mode = (smmDTaskIndex contains "crimbo.vapor") ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.vapor"]]) : "off";
-	boolean rolloverOk = smmDSecondsToRollover() >= smmDSettingInt("rolloverBufferMin") * 60;
+	boolean rolloverOk = smmDSecondsToRollover() >= smmDRolloverBufferMinNow() * 60;
 	boolean allowed = smmDCVaporDeferredRetryAllowed(smmDCVaporDeferredEpochNow(), smmDGet(kSmmDCVaporRetryDoneKey),
 		smmDGet(kSmmDCVaporAttemptKey), epoch, smmDSettingBool("crimboVapor"), mode,
 		smmDGet("_smm.daily.failed.crimbo.vapor") == epoch, my_inebriety() <= inebriety_limit(),
@@ -4086,7 +4086,7 @@ continue;
 if (count(rD)==0) continue;
 int sB=smmDCLActiveStepBudget(bnd,sAt);
 if (sB<=0){if (res&&prg[1]>0) smmDCLPotionFinish(task,el,pot.to_string(),prg[0],prg[1],prg[2],"resumed");continue;}
-if (smmDSecondsToRollover()<smmDSettingInt("rolloverBufferMin")*60) return true;
+if (smmDSecondsToRollover()<smmDRolloverBufferMinNow()*60) return true;
 int tL=smmDCLTieLimitNow();int tF=smmDCLFloorIntNow();int adm=min(max(0,3 - prg[0]),count(rD));
 if (spOn){float [int] cV;foreach j,pos in rD cV[j]=dV[pos];adm=smmDCSPotionAdmitCountFrom(cV,oV,pV,max(0,3 - prg[0]),sB,tF,tL,smmDCLTiesUsedNow());}
 if (adm<=0){
@@ -4134,7 +4134,7 @@ float pv1=(dV contains pos)?dV[pos]:-1.0;if (!smmDCSPotionPileEligibleFrom(pv1,s
 if (spOn){float [int] oC={0:pv1};if (smmDCSPotionAdmitCountFrom(oC,oV,pV,1,sN,tF,tL,smmDCLTiesUsedNow())<=0){aBl=true;break;}}
 boolean atT=tL>=0&&pv1<tF+1.0;if (atT&&smmDCLTiesUsedNow()>=tL){aBl=true;break;}
 smmDRequireEpoch(ep);
-if (smmDSecondsToRollover()<smmDSettingInt("rolloverBufferMin")*60){smmDCLStop("within rollover buffer",false);return false;}
+if (smmDSecondsToRollover()<smmDRolloverBufferMinNow()*60){smmDCLStop("within rollover buffer",false);return false;}
 if (have_effect($effect[Beaten Up])>0){smmDCLStop("Beaten Up before a potion-test pile",true);return false;}
 if (my_maxhp()<hpF){smmDCLDeferPos(pos,smmDCLFormatHpDefer(hpF,my_maxhp(),smmDCLHpCapabilityScore()));if (spOn){sAt=smmDCLRefreshSplitNow(task,bnd,sAt,0);sFl=smmDCLFloorNow();tF=smmDCLFloorIntNow();tL=smmDCLTieLimitNow();needAd=true;refd=true;} continue;}
 if (my_hp()<min(my_maxhp(),hpF*2)&&!smmSpendRestoreOwnedHP(min(my_maxhp(),hpF*2))){smmDCLStop("HP recovery before potion-test pile failed",true);return false;}
@@ -4309,7 +4309,7 @@ string smmDCLRetryPile(string task, string epoch, string pos, string elem, float
 	boolean atTie = tieLimit >= 0 && value < smmDCLFloorIntNow() + 1.0;
 	if (atTie && smmDCLTiesUsedNow() >= tieLimit) return "budget";
 	smmDRequireEpoch(epoch);
-	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return "stop"; }
+	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) { smmDCLStop("within rollover buffer", false); return "stop"; }
 	if (have_effect($effect[Beaten Up]) > 0) { smmDCLStop("Beaten Up before a boosted pile", true); return "stop"; }
 	if (my_maxhp() < hpFloor) {
 		smmDCLDeferPos(pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLHpCapabilityScore()));
@@ -4367,7 +4367,7 @@ SmmDCLBoostCand [int] smmDCLBoostCandidatesNow(string elem, float floor) {
 }
 boolean smmDCLBoostStepOk(string epoch, boolean bounded, int stopAt) {
 	if (smmDEpoch() != epoch) return false;
-	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) return false;
+	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) return false;
 	return smmDCLActiveStepBudget(bounded, stopAt) > 0;
 }
 boolean smmDCLResistBoosts(string task, boolean bounded, int stopAt, int hpFloor) {
@@ -4375,7 +4375,7 @@ boolean smmDCLResistBoosts(string task, boolean bounded, int stopAt, int hpFloor
 	float floor = smmDCLFloorNow();
 	foreach elem in $strings[hot, cold, stench, spooky, sleaze] {
 		smmDRequireEpoch(epoch);
-		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) { smmDCLStop("within rollover buffer", false); return false; }
 		string prior = smmDCLBoostStatusFor(elem);
 		item potion = smmDCItem(smmDCSResistPotion(elem));
 		if (smmDCSBoostBuyingFrom(prior)) {
@@ -4435,7 +4435,7 @@ boolean smmDCLResistBoosts(string task, boolean bounded, int stopAt, int hpFloor
 			if (out == "collected") collected += 1;
 		}
 		smmDRequireEpoch(epoch);
-		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) { smmDCLStop("within rollover buffer", false); return false; }
 		if (!smmDCLRenewResBuffs(elem)) return false;
 		cands = smmDCLBoostCandidatesNow(elem, floor);
 		turnsLeft = smmDCLActiveStepBudget(bounded, stopAt);
@@ -4466,7 +4466,7 @@ boolean smmDCLResistBoosts(string task, boolean bounded, int stopAt, int hpFloor
 					state = "bought-gone";
 				} else {
 					smmDRequireEpoch(epoch);
-					if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+					if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) { smmDCLStop("within rollover buffer", false); return false; }
 					if (!smmDCLBoostStepOk(epoch, bounded, stopAt)) state = "";
 					else {
 						smmDCLMarkBoost(elem, "using");
@@ -4481,7 +4481,7 @@ boolean smmDCLResistBoosts(string task, boolean bounded, int stopAt, int hpFloor
 					int cap = smmDSettingInt("crimboResistBoostCap");
 					int maxPrice = smmDCSBoostPriceCapFrom(unlockValue, incremental, 1.2, max(0, cap - spent));
 					smmDRequireEpoch(epoch);
-					if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+					if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) { smmDCLStop("within rollover buffer", false); return false; }
 					if (!smmDCLBoostStepOk(epoch, bounded, stopAt)) { smmDLog(task, "NOTE", "resistance boost (" + elem + "): no turns left before the purchase; not bought, left for a later run"); state = ""; }
 					else if (!smmDCSPotionAffordableFrom(price, spent, cap) || maxPrice < price) { smmDLog(task, "NOTE", "resistance boost (" + elem + "): " + potion + " at " + price + " does not fit the day's resistance budget"); state = "budget"; }
 					else {
@@ -4498,7 +4498,7 @@ boolean smmDCLResistBoosts(string task, boolean bounded, int stopAt, int hpFloor
 				}
 				if (ready) {
 					smmDRequireEpoch(epoch);
-					if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return false; }
+					if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) { smmDCLStop("within rollover buffer", false); return false; }
 				}
 				if (ready && !smmDCLBoostStepOk(epoch, bounded, stopAt)) { smmDLog(task, "NOTE", "resistance boost (" + elem + "): no turns left; " + potion + " kept, not used, left for a later run"); state = ""; }
 				else if (ready) {
@@ -4838,7 +4838,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		smmDCLPileTurnsCache = smmDCLWorthPiles(worthCheck, uFloor);
 		foreach ai, act in actions {
 			smmDRequireEpoch(epoch);
-			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) { smmDCLStop("within rollover buffer", false); return; }
+			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) { smmDCLStop("within rollover buffer", false); return; }
 			if (act.value < uFloor) break;
 			if (taintedElem contains act.element) continue;
 			boolean atTie = pileTieLimit >= 0 && act.value < tieTop;
@@ -4974,7 +4974,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	foreach i, pile in piles {
 		if (triedPiles contains pile.pos) continue;
 		smmDRequireEpoch(epoch);
-		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 			smmDCLStop("within rollover buffer", false);
 			return;
 		}
@@ -5094,7 +5094,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	if (rebuildPiles){if (smmDCLSplitOn()) stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,0);pileNoProg=smmDCSNoProgressNextFrom(pileNoProg,smmDCLSpent()>pileSpent0||count(triedPiles)>pileTried0);continue;}
 	if (smmDCLSplitOn()&&pileChanged){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,0);if (smmDCLActiveStepBudget(bounded,stopAt)>0){pileNoProg=smmDCSNoProgressNextFrom(pileNoProg,smmDCLSpent()>pileSpent0||count(triedPiles)>pileTried0);continue;}}
 	sBx[0]=stopAt;npB[0]=pileNoProg;pSt=smmDCLPotStepNow(task,bounded,sBx,hpFloor,false,npB);stopAt=sBx[0];pileNoProg=npB[0];if (pSt<0) return;if (pSt>0) continue;
-	if (smmDCLSplitOn()&&!vaporRetried&&!bounded&&smmDCLActiveStepBudget(bounded,stopAt)<=0&&(count(piles)>0||count(allPiles)>0||count(smmDCLWithPotionDuePilesNow(piles,true))>0)&&smmDSecondsToRollover()>=smmDSettingInt("rolloverBufferMin")*60){
+	if (smmDCLSplitOn()&&!vaporRetried&&!bounded&&smmDCLActiveStepBudget(bounded,stopAt)<=0&&(count(piles)>0||count(allPiles)>0||count(smmDCLWithPotionDuePilesNow(piles,true))>0)&&smmDSecondsToRollover()>=smmDRolloverBufferMinNow()*60){
 		int vr=smmDCLTryVaporStepNow(epoch,piles,0,smmDCLExecutableVeins(),0,pileFloor.to_float(),false);if (vr>0) vaporRetried=true;
 		if (vr==2){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,kSmmDCVaporAdventures);pileNoProg=0;continue;}
 	}
@@ -5123,7 +5123,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	string [int] veins = smmDCLExecutableVeins();
 	if (count(failedVeins)>0) veins=smmDCSFilterExcludedFrom(veins,failedVeins);
 	if (!vaporRetried&&!bounded&&count(veins)>0&&smmDCLActiveOtherBudget(bounded,stopAt)<=0&&current_round()==0&&!handling_choice()){
-		smmDRequireEpoch(epoch);if (smmDSecondsToRollover()<smmDSettingInt("rolloverBufferMin")*60){if (!usingLiveMap) smmDSet("smm.daily.crimboVeins",smmDCLFormatVeins(veins));smmDCLStop("within rollover buffer",false);return;}
+		smmDRequireEpoch(epoch);if (smmDSecondsToRollover()<smmDRolloverBufferMinNow()*60){if (!usingLiveMap) smmDSet("smm.daily.crimboVeins",smmDCLFormatVeins(veins));smmDCLStop("within rollover buffer",false);return;}
 		SmmDCLPile [int] noP;int vr=smmDCLTryVaporStepNow(epoch,noP,0,veins,0,pileFloor.to_float(),true);if (vr>0) vaporRetried=true;
 		if (vr==2){stopAt=smmDCLRefreshSplitNow(task,bounded,stopAt,kSmmDCVaporAdventures);pileFloor=smmDCLFloorIntNow();if (smmDCLSplitOn()&&smmDCLHasPilesNow()){restartFromPiles=true;break;}}
 	}
@@ -5146,7 +5146,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 	SmmDCLMapRow [string] veinRows;if (usingLiveMap&&smmDCLSplitOn()) veinRows=smmDCLMapRows();
 	foreach i, pos in veins {
 		smmDRequireEpoch(epoch);
-		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 			foreach j, rest in veins if (j >= i) left[count(left)] = rest;
 			if (!usingLiveMap) smmDSet("smm.daily.crimboVeins", smmDCLFormatVeins(left));
 			smmDCLStop("within rollover buffer", false);
@@ -5220,7 +5220,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			if (vaporRetried || bounded || usableLabTurns <= 0 || otherCapRem <= 0
 					|| !smmDCVaporDeferredPendingNow(epoch)) break;
 			smmDRequireEpoch(epoch);
-			if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+			if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 				smmDCLStop("within rollover buffer", false);
 				return;
 			}
@@ -5240,7 +5240,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			if (smmDCLActiveOtherBudget(bounded, stopAt) <= 0) break;
 		}
 		smmDRequireEpoch(epoch);
-		if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+		if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 			smmDCLStop("within rollover buffer", false);
 			return;
 		}

@@ -545,7 +545,7 @@ ASH_TESTS=(
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyOrderTest
-	smmDailyCrimboPickaxeTest
+	smmDailyCrimboPickaxeTest smmDailySafeFinishTest
 )
 
 TEST_SHARDS="$MAX_JOBS"

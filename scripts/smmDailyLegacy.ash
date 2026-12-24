@@ -900,7 +900,7 @@ void smmDLGoodNight() {
 	good_night();
 	if (forcedNcFailure != "") { smmDTaskProblem = forcedNcFailure; return; }
 	// spending the excess takes turns: not inside the rollover buffer
-	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
+	if (smmDSecondsToRollover() < smmDRolloverBufferMinNow() * 60) {
 		print("goodnight: too close to rollover to spend the adventures that would pass the cap", "orange");
 	} else {
 		int turnsBefore = total_turns_played();
