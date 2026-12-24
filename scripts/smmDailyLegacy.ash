@@ -418,6 +418,34 @@ int smmDLYachtzeeTurnBudgetNow() {
 	return smmDLYachtzeeTurnBudgetNow(smmDLYachtzeeInterveningTurnsNow(5));
 }
 
+// A Crimbo labyrinth day turns Yachtzee off (#174). garbo runs nobarf, so it
+// never reaches its end-of-day non-Barf turns, where its Yachtzee quest lives,
+// and the labyrinth split decides what garbo.final gets. On December 22 and 23
+// yachtzee.access bought a ticket (138,998 and 134,000 Meat) and forced.nc
+// deferred its forced noncombats, yet garbo met no Yachtzee on either day.
+SmmDLYachtzeePlan smmDLYachtzeeLabyrinthGate(SmmDLYachtzeePlan plan, boolean labyrinthDay) {
+	if (!plan.active || !labyrinthDay) return plan;
+	plan.active = false;
+	plan.needTicket = false;
+	plan.ticketCost = 0.0;
+	plan.netGain = 0.0;
+	plan.reason = "Crimbo labyrinth day: garbo runs nobarf, so its Yachtzee never runs";
+	return plan;
+}
+
+// The labyrinth's own test lives in smmDailyCrimboLabyrinth.ash, which this file
+// cannot import; smmDailyTasks.ash names it here (smmDLYachtzeeSetLabyrinthFn).
+string smmDLYachtzeeLabyrinthFn = "";
+boolean smmDLYachtzeeSetLabyrinthFn(string fn) {
+	smmDLYachtzeeLabyrinthFn = fn;
+	return true;
+}
+
+boolean smmDLYachtzeeLabyrinthDayNow() {
+	if (smmDLabyrinthDayMarked()) return true;
+	return smmDLYachtzeeLabyrinthFn != "" && smmDCallBool(smmDLYachtzeeLabyrinthFn);
+}
+
 SmmDLYachtzeePlan smmDLYachtzeePlanNow(int fromPhase) {
 	boolean enabled = smmDSettingBool("yachtzee");
 	boolean garboPending = smmDGarboPending();
@@ -441,8 +469,10 @@ SmmDLYachtzeePlan smmDLYachtzeePlanNow(int fromPhase) {
 		price = to_float(mall_price(ticket));
 		avg = smmSpendAveragePrice(ticket);
 	}
-	return smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, directForces, combatForces, fishy,
+	SmmDLYachtzeePlan plan = smmDLYachtzeeEvaluate(enabled, garboPending, accessPending, hasCharter, hasToday, directForces, combatForces, fishy,
 		turnBudget, breatheTurns, spares, buyAllowed, spendBudget, price, avg, smmDSettingInt("yachtzeeTicketCap"), to_float(smmDSettingInt("yachtzeeValue")), forcedNcRiftValue());
+	// Asked only of an active plan: the labyrinth's test values the whole map.
+	return smmDLYachtzeeLabyrinthGate(plan, plan.active && smmDLYachtzeeLabyrinthDayNow());
 }
 
 SmmDLYachtzeePlan smmDLYachtzeePlanNow() {

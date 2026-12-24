@@ -147,7 +147,7 @@ Finishing these can still pay for itself within a long ascension. That is a ques
 
 ## Not owned
 
-Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receiver Unit, New-You Club, Horsery, lucky Tam O'Shatner, wardrobe-o-matic, Allied Radio Backpack, Eternity Codpiece, Portable Laughing Stock. Nothing older than the Time-Spinner is owned, which also rules out the Snojo, the Chateau, the Source Terminal, Witchess, the elemental airports and the other older zones the goal names. Two subscriptions could not be told from files: Our Daily Candles and the Black and White Apron (946 meal kits are on hand, so the Apron is probably owned).
+Out of scope until bought. From the Time-Spinner onward: Beer Garden, Xi Receiver Unit, New-You Club, Horsery, lucky Tam O'Shatner, wardrobe-o-matic, Allied Radio Backpack, Eternity Codpiece, Portable Laughing Stock. Nothing older than the Time-Spinner is owned, which also rules out the Snojo, the Chateau, the Source Terminal, Witchess, the elemental airports and the other older zones the goal names. Without a charter an airport can still be opened for a day with a ticket: garbo buys Dinseylandfill tickets for Barf Mountain, and `yachtzee.access` buys Spring Break Beach tickets ([unlock availability](resource-ledger.md#unlock-availability-december-1323-2026)). Two subscriptions could not be told from files: Our Daily Candles and the Black and White Apron (946 meal kits are on hand, so the Apron is probably owned).
 
 ## Not covered, and what the phase needs next
 
