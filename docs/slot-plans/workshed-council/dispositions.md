@@ -19,6 +19,7 @@
 | 15 | 9.8 | 9.9 | 9.7 | 9.3 | 9.9 | **9.72** |
 | 16 | 9.7 | 9.9 | 9.4 | 9.6 | 10 | **9.72** |
 | 17 | 9.7 | 9.7 | 9.7 | 9.7 | 10 | **9.76** |
+| 18 | 9.9 | 9.9 | 9.7 | 9.6 | 10 | **9.82** |
 
 ## Round 1
 
@@ -281,3 +282,14 @@ The author then listed every slot product in the 12-05 capture, to make sure tha
 | 4 | `keepItem` needs headroom (KoLmafia) | 1,000,000 (6.2) |
 | 5 | The Polka Pop risk has no size or remedy (efficiency) | Up to 1.94 million; check, and pause rank buying if needed (6.2) |
 | 6 | Toast is not in the top ten (Museum) | Corrected (sources) |
+
+## Round 18
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | `rankPass` is the wrong brake; `smm.spend.portfolioMiss` can block one item today (KoLmafia, Museum) | Confirmed in the code. It now serves as the block for the whole list, tried on Polka Pop first (6.2) |
+| 2 | The 5 million limit is too low (Museum) | Dropped. The list holds everything the plan sells, burns or stops at the top ten whose next milestone fails; ranked ores stay with the step (6.2, snapshot) |
+| 3 | `keepItem` timing contradicts the "do not wait" list (KoLmafia) | One rule: only after the item is blocked (6.2) |
+| 4 | Candies with some to buy have no timing; one bubblewrap ore (Museum) | Done (6.2, snapshot) |
+| 5 | Feel Envy does not give very rare drops (KoL) | Corrected; Spacegate days and the attentive demon noted (6.3) |
+| 6 | The food and drink wishes repay unequally; two rounding errors (efficiency) | Done (1, 6.1, 6.3) |
