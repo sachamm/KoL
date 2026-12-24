@@ -809,7 +809,7 @@ also passed (43/45/37/18), as did four snapshot tests. KoLUtils passed 131
 checks after two additional layout regressions failed before its parser fix;
 the final daily and king-hook entry points compile with that utility revision.
 Logs and the isolated runtimes remain outside Git. These results establish
-offline behaviour, not the live acceptance or five-day milestone in [#155](https://github.com/sachamm/KoL/issues/155) and [#164](https://github.com/sachamm/KoL/issues/164).
+offline behaviour, not the live acceptance or five-day milestone in [#156](https://github.com/sachamm/KoL/issues/156) and [#164](https://github.com/sachamm/KoL/issues/164).
 
 ### Bastille leaderboard modes (December 3 follow-up)
 

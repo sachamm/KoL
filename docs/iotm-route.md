@@ -197,7 +197,7 @@ exact output increase and every input decrease. Partial outputs still count
 against the local cap before the failed action is blocked. Seventeen logged-out
 checks cover native recipe data, stale/invalid rows, missing stock and caps;
 these run in `tests/smmdaily-tests.sh`. Actual shop trades still need the live
-adapter acceptance tracked in [#155](https://github.com/sachamm/KoL/issues/155).
+adapter acceptance tracked in [#156](https://github.com/sachamm/KoL/issues/156).
 
 The toy Cupid bow now has a collection worker for familiars whose equipment
 has a known Museum gap. A sequence budgets all one-to-five remaining fights,
