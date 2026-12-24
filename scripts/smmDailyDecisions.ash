@@ -205,6 +205,11 @@ void smmDDecPickaxe() {
 	foreach i, line in smmDCPDecisionLines() smmDDecLine(line);
 }
 
+void smmDDecTammy() {
+	smmDDecHead("Tammy (crimbo.tammy, plan v5 3.4): stored state only");
+	foreach i, line in smmDCTDecisionLines() smmDDecLine(line);
+}
+
 void smmDDecGarbo() {
 	smmDDecHead("garbo");
 	string args = smmDSetting("garboArgs");
@@ -251,6 +256,7 @@ void smmDDecisionsBody() {
 	smmDDecSpendDown();
 	smmDDecStore();
 	smmDDecPickaxe();
+	smmDDecTammy();
 	smmDDecGarbo();
 	smmDDecSwitches();
 }
