@@ -55,9 +55,16 @@ SmmDCyberGear smmDCyberGearFrom(int total,int device,item [slot] worn,int [slot]
 		if (plan.monsterLevel<=0) break;
 		slot place=it.to_slot();
 		if (place==$slot[acc1]) {
-			// the accessory whose removal lowers Monster Level most, or raises it least
-			foreach other in $slots[acc2,acc3]
-				if (((plan.change contains other) ? 0 : gearLevel[other])>=((plan.change contains place) ? 0 : gearLevel[place])) place=other;
+			// A slot already emptied, or else the accessory that lowers Monster Level least.
+			// Positive ones are off by now, so no worn one beats an empty slot.
+			int best=-1000000;
+			foreach other in $slots[acc1,acc2,acc3] {
+				if ((plan.change contains other) && plan.change[other]!=$item[none]) continue;
+				int score=(plan.change contains other) || worn[other]==$item[none] ? 1 : gearLevel[other];
+				if (score<best) continue;
+				best=score;
+				place=other;
+			}
 		}
 		if (!(owned contains it) || (place==$slot[off-hand] && handsFull)) continue;
 		if ((plan.change contains place) && plan.change[place]!=$item[none]) continue;

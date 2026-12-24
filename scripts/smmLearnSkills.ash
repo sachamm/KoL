@@ -243,25 +243,24 @@ record SmmLRoute {
 	int cash;    // Meat to spend now
 	string why;  // when way is ""
 };
-// The cheaper route by value. The ceiling is on value; the total ceiling and
-// the Meat on hand are on cash.
+// Why a route can't be taken, "" when it can. The ceiling is on value; the
+// total ceiling and the Meat on hand are on cash.
+string smmLRouteProblem(SmmLRoute route, int ceiling, int groupLeft, int meat) {
+	if (route.way == "") return route.why;
+	if (route.value > ceiling) return "it costs " + route.value + " Meat, over the ceiling of " + ceiling;
+	if (route.cash > groupLeft) return "it needs " + route.cash + " Meat and only " + groupLeft + " is left under the group's total ceiling";
+	if (route.cash > meat) return "it needs " + route.cash + " Meat and only " + meat + " is on hand";
+	return "";
+}
+// The cheaper by value of the routes that can be taken.
 SmmLRoute smmLRouteFrom(SmmLRoute bought, SmmLRoute crafted, int ceiling, int groupLeft, int meat) {
-	SmmLRoute best;
-	if (bought.way != "" && (crafted.way == "" || bought.value <= crafted.value)) best = bought;
-	else if (crafted.way != "") best = crafted;
-	else {
-		best.why = "not bought: " + bought.why + "; not crafted: " + crafted.why;
-		return best;
-	}
-	string why;
-	if (best.value > ceiling) why = "the cheapest way costs " + best.value + " Meat, over its ceiling of " + ceiling;
-	else if (best.cash > groupLeft) why = "it needs " + best.cash + " Meat and only " + groupLeft + " is left under the group's total ceiling";
-	else if (best.cash > meat) why = "it needs " + best.cash + " Meat and only " + meat + " is on hand";
-	if (why != "") {
-		best.way = "";
-		best.why = why;
-	}
-	return best;
+	string noBuy = smmLRouteProblem(bought, ceiling, groupLeft, meat);
+	string noCraft = smmLRouteProblem(crafted, ceiling, groupLeft, meat);
+	if (noBuy == "" && (noCraft != "" || bought.value <= crafted.value)) return bought;
+	if (noCraft == "") return crafted;
+	SmmLRoute none;
+	none.why = "not bought: " + noBuy + "; not crafted: " + noCraft;
+	return none;
 }
 
 record SmmLPart {
@@ -363,7 +362,7 @@ boolean smmLBuy(string group, int quantity, item it, int limit) {
 		return false;
 	}
 	smmLConfirmed();
-	smmLSay("bought " + got + " " + it.name + " for " + spent + " Meat", "blue");
+	if (got > 0) smmLSay("bought " + got + " " + it.name + " for " + spent + " Meat", "blue");
 	return got == quantity;
 }
 
@@ -372,17 +371,25 @@ boolean smmLCraft(SmmLRow row) {
 	foreach i, part in smmLParts(row) {
 		int missing = part.wanted - smmLHand(part.it);
 		if (missing < 1) continue;
-		SmmLFill fill = smmLFillFrom(smmLListings(part.it), missing);
+		SmmMallListing [int] tiers = smmLListings(part.it);
+		SmmLFill fill = smmLFillFrom(tiers, missing);
 		int left = smmLTotalCeiling(row.group) - smmLSpent(row.group);
-		// The most this purchase can take, should the cheaper listings sell first
-		int most = missing * fill.limit;
-		if (!fill.enough || smmLSpent(row.group) - spentBefore + most > row.ceiling || most > min(left, smmLMeat())) {
+		int cost = smmLSpent(row.group) - spentBefore + fill.total;
+		if (!fill.enough || cost > row.ceiling || fill.total > min(left, smmLMeat())) {
 			smmLSay("skipped " + row.book.name + ": the price of " + part.it.name + " moved while buying its parts; what was bought is kept for the next run", "orange");
 			return false;
 		}
-		if (!smmLBuy(row.group, missing, part.it, fill.limit)) {
-			if (!smmLStop) smmLSay("skipped " + row.book.name + ": not every " + part.it.name + " could be bought; what was bought is kept for the next run", "orange");
-			return false;
+		// Each price is its own purchase, so the total can't pass what was quoted
+		// even if the cheaper listings sell first.
+		foreach j, tier in tiers {
+			if (missing < 1) break;
+			int take = min(missing, tier.quantity);
+			if (take < 1) continue;
+			if (!smmLBuy(row.group, take, part.it, tier.price)) {
+				if (!smmLStop) smmLSay("skipped " + row.book.name + ": not every " + part.it.name + " could be bought; what was bought is kept for the next run", "orange");
+				return false;
+			}
+			missing -= take;
 		}
 	}
 	int before = smmLHand(row.book);
@@ -558,6 +565,10 @@ void smmLCommand(string command) {
 		case "": case "preview": case "later": case "later preview": break;
 		case "run": case "later run": act = true; break;
 		case "reset":
+			if (my_id().to_int() < 1) {
+				print("smmLearnSkills: log in first.", "red"); // or it would look at the wrong settings
+				return;
+			}
 			print("Forgot the unconfirmed step: " + (get_property(kSmmLPendingKey) == "" ? "there was none" : get_property(kSmmLPendingKey)));
 			set_property(kSmmLPendingKey, "");
 			return;

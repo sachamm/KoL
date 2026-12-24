@@ -58,7 +58,7 @@ void main() {
 	check(plan.monsterLevel==0 && plan.change[$slot[weapon]]==$item[none],"gear that raises Monster Level comes off");
 	owned[$item[red badge]]=-25;
 	plan=smmDCyberGearFrom(20,0,worn,level,owned,false);
-	check(plan.monsterLevel==-20 && plan.change[$slot[acc3]]==$item[red badge],"an accessory goes in the third slot");
+	check(plan.monsterLevel==-20 && plan.change[$slot[acc2]]==$item[red badge] && !(plan.change contains $slot[acc3]),"an accessory goes in an empty slot");
 	worn[$slot[acc3]]=$item[red badge]; level[$slot[acc3]]=-25; level[$slot[weapon]]=0;
 	plan=smmDCyberGearFrom(5,0,worn,level,owned,false);
 	check(plan.monsterLevel==5,"gear already worn is not counted twice");
@@ -69,6 +69,9 @@ void main() {
 	worn[$slot[acc3]]=$item[ring of the Skeleton Lord]; level[$slot[acc3]]=-15; owned[$item[red badge]]=-25;
 	plan=smmDCyberGearFrom(20,0,worn,level,owned,false);
 	check(plan.monsterLevel==-5 && !(plan.change contains $slot[acc3]),"an accessory that already lowers Monster Level is kept");
+	worn[$slot[acc1]]=$item[&quot;I Voted!&quot; sticker]; worn[$slot[acc2]]=$item[ring of the Skeleton Lord]; level[$slot[acc3]]=0;
+	plan=smmDCyberGearFrom(20,0,worn,level,owned,false);
+	check(plan.change[$slot[acc1]]==$item[red badge] && count(plan.change)==1,"a slot already emptied is used first");
 	foreach i,it in kSmmDCyberLowML check(numeric_modifier(it,"Monster Level")<0 && (kSmmDCyberSlots contains it.to_slot()),it+" lowers Monster Level");
 	check(smmDCyberWandered(true,$monster[sausage goblin],2,2,2,2,0),"a free wanderer is not an error");
 	check(!smmDCyberWandered(true,$monster[sausage goblin],2,2,2,2,1),"a wanderer that cost a turn still stops the worker");

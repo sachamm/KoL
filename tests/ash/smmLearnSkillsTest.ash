@@ -106,7 +106,7 @@ void main() {
 	foreach i, row in smmLRows if (row.group == "now") check(smmLDone(row), "learned or held: " + smmLName(row));
 	check(did("read") == 18 && did("buy 1 8918") == 1, "one book is read for each skill");
 	check(did("craft") == 3 && did("buy 1 " + overclock.to_int()) == 0, "the chips and the tanktop are crafted when that is cheaper");
-	check(did("buy 256 11788") == 2 && did("buy 32 11788") == 1 && did("buy 64 11789") == 0, "ones are bought and held zeroes are used");
+	check(did("buy 200 11788 at 110") == 2 && did("buy 56 11788 at 123") == 2 && did("buy 32 11788 at 110") == 1 && did("buy 64 11789") == 0, "ones are bought and held zeroes are used");
 	check(smmLTestHeld["display", kSmmLOne] == 1598 && did("take display") == 0, "the Display Case is untouched");
 	check(smmLTestHeld["Hagnk's", $item[Maxing, Relaxing]] == 16 && smmLTestHeld["Hagnk's", $item[Asleep in the Cemetery]] == 24, "at most one copy is taken, and none when one is in hand");
 	check(spent("now") == 90000000 - smmLTestMeat && spent("now") > 4500000 && spent("now") <= 5400000, "the Meat spent is measured: " + spent("now"));
@@ -205,7 +205,7 @@ void main() {
 	SmmLRow chip = rowOf(overclock);
 	smmLTestHeld["inventory", schematic] = 1;
 	smmLTestHeld["inventory", kSmmLOne] = 100;
-	check(smmLCraft(chip) && did("buy") == 1 && did("buy 156 11788") == 1, "parts left from an earlier run are used, and only the rest is bought");
+	check(smmLCraft(chip) && did("buy") == 1 && did("buy 156 11788 at 110") == 1, "parts left from an earlier run are used, and only the rest is bought");
 	fresh();
 	smmLTestHeld["inventory", schematic] = 1;
 	clear(smmLTestMall[schematic]);
@@ -214,7 +214,15 @@ void main() {
 	fresh();
 	clear(smmLTestMall[kSmmLOne]);
 	list(kSmmLOne, 255, 100); list(kSmmLOne, 1, 300);
-	check(!smmLCraft(chip) && did("buy 256") == 0, "the ceiling holds even if the cheap listings sell first");
+	smmLGo("now", true, false);
+	check(did("buy 255 11788 at 100") == 2 && did("buy 1 11788 at 300") == 2 && did("craft " + overclock.to_int()) == 1, "each price is its own purchase, so one dear listing doesn't strand the schematic");
+	SmmLRoute mall;
+	mall.way = "buy"; mall.value = 100; mall.cash = 100;
+	SmmLRoute crafted;
+	crafted.way = "craft"; crafted.value = 110; crafted.cash = 40;
+	check(smmLRouteFrom(mall, crafted, 120, 1000, 1000).way == "buy", "the cheaper route by value is taken");
+	check(smmLRouteFrom(mall, crafted, 120, 50, 1000).way == "craft" && smmLRouteFrom(mall, crafted, 120, 1000, 50).way == "craft", "unless only the other one can be paid for");
+	check(smmLRouteFrom(mall, crafted, 99, 1000, 1000).way == "", "and neither above the ceiling");
 	fresh();
 	chip.ceiling = 60000;
 	check(!smmLCraft(chip) && did("buy") == 1 && did("craft") == 0, "a craft stops when its parts pass the row's ceiling");
