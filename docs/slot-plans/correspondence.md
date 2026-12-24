@@ -1,6 +1,6 @@
 # Correspondence (Eudora) slot plan
 
-**Status:** revised after council round 2 (mean 9.66); round 3 pending. See [council record](#council-record).
+**Status:** revised after council round 3 (mean 9.88); round 4 pending. See [council record](#council-record).
 **Tracking issue:** [#550](https://github.com/sachamm/KoL/issues/550).
 **Serves:** [aftercore goals](../aftercore-goals.md): the Museum first, then completionism.
 **Scope:** planning only. Nothing here logs in, switches the correspondent, eats, buys or deposits.
@@ -9,23 +9,29 @@
 
 One correspondent is active at a time and sends one delivery a day.
 
-1. **Make the New-You Club the default.** Its daily item is worth about 16,100 Meat, against about 9,100 for Our Daily Candles and about 150 for the Black and White Apron, the last one seen active. It is also the only owned one with permanent progress left, including a skill.
+1. **Make the New-You Club the default.** Its daily item is worth about 16,100 Meat, against about 9,100 for Our Daily Candles and about 150 for the Black and White Apron, the last one seen active. It is also the only owned one that can still add permanent progress, including a skill we lack.
 2. **Leave it there for now.** Switching to Candles on days when its best candle is predicted might add about 1,800 Meat a day. The prediction is untested, so [follow-up 5](#10-follow-up-issues) checks it first. Until then Candles is a one-day manual override.
 3. **Put the banked Apron meal kits in the Display Case.** There were 954 on 2026-12-05, and none are in the case. They would rank #5 at once.
 4. **Buy no missing correspondent.** The best one would take decades to pay for itself.
 
 ### What Sacha can do now, with no new code
 
-First open the game's Options page and find "Choose your Active Correspondent", under Eudora. If New-You Club is listed there, run all four lines in KoLmafia. If not, skip the first.
+First open the game's Options page and find "Choose your Active Correspondent", under Eudora. If New-You Club is listed there, run all three lines in KoLmafia. If not, skip the first.
 
 ```text
 eudora newyou
-dc refresh Black and White Apron Meal Kit
 dc --dry-run addall Black and White Apron Meal Kit
 dc addall Black and White Apron Meal Kit
 ```
 
-The first line matters most: each day's delay costs about 16,000 Meat. The rest place the kits, including those in Hagnk's. They also store the kit ranking, which lets the nightly spending step [buy more kits](#the-meal-kits).
+The first line matters most: each day's delay costs about 16,000 Meat. The rest place the kits, including those in Hagnk's.
+
+**Two cautions for the kits, until follow-up 2 is built:**
+
+- Run the `dc` lines after that day's `smmdaily` run has finished.
+- Do not run `dc refresh`, for the kits or for the whole case.
+
+Either would store a Museum ranking for the kits, and the nightly spending step [buys toward first place](#the-meal-kits) for any item with a stored ranking.
 
 The slot is small. New-You earns about 0.7% of a 540-turn Barf Mountain day, so automation should stay small too.
 
@@ -37,7 +43,7 @@ Ownership is an account flag, listed only on `account.php?tab=correspondence`. T
 |---|---|---|
 | Black and White Apron | **Yes** | Session log: form bought from Mr. Store and used on 2024-01-28. Kit stock rose by exactly one per game day across four state captures, 2026-11-27 to 2026-12-05. |
 | Our Daily Candles | **Yes** | A runed taper candle was wielded on days from 2022-04-19 to 2024-01-24. It is an untradeable quest item that vanishes at rollover and comes only from this subscription. |
-| New-You Club | **Yes, by inference** | The New-You tattoo is on the "tattoos you have unlocked" page saved 2026-12-03. The wiki says it needs 14 VIP points, which come only from quests in New-You messages. The [audit](../iotm-completion-audit.md#not-owned) listed it as not owned. |
+| New-You Club | **Yes, by inference** | The New-You tattoo is on the "tattoos you have unlocked" page saved 2026-12-03. The wiki says it needs 14 VIP points, which come only from quests in New-You messages. A 2022-05-24 session log also shows 1,299 Daily Affirmations in stock, 154 to 205 of each kind: years of deliveries. The [audit](../iotm-completion-audit.md#not-owned) listed it as not owned. |
 | My Own Pen Pal kit | Unknown | No conclusive evidence. Older than the oldest item the audit found owned. |
 | GameInformPowerDailyPro | Unknown | None found. Also older than that. |
 | Xi Receiver Unit | Probably not | KoLmafia shows no 5D printer recipe unlocked, and there is no printer or wrist-puter. The simcodes in Hagnk's prove nothing: a session log shows three wrist-puter simcodes coming from PirateRealm. |
@@ -71,6 +77,7 @@ How the figures are built:
 - Always be Collecting alone would have to fall from 60,063 to about 10,450 to erase it.
 - Think Win-Lose has had many sales near 100 Meat. At 100, New-You is still worth 12,452.
 - One copy of each affirmation a week is under 2% of recent sales volume, so our own sales should not move the price.
+- The equal-odds assumption fits our own history. Weighting today's prices by the 1,299 copies held in 2022 gives about 15,050 a day.
 
 ### The Museum side
 
@@ -102,7 +109,7 @@ Only 87 collections hold any kits. `dc` keeps one copy back, so 953 of the 954 c
 
 - **Place the 953 first.** It gives up at most about 125,000 Meat of sales.
 - **Then stop.** The goals accept any place in the top ten. If Sacha wants more, #3 is the good stopping point: 10,400 Meat for two places. #2 costs 42,500 more for one.
-- **The spending step may buy more without asking.** Once a ranking is stored, `smmSpend` aims at first place. When kits are on sale it can spend whatever is left of that day's collection budget on them. Copies past 1,315 gain no place until 46,601, and no setting excludes one item. Follow-up 2 adds that setting, with the kits on it. Until then this is a small risk: watch the nightly spending lines.
+- **Keep the spending step away from the kits.** `smmSpend` buys only items with a stored ranking, and then aims at first place. When kits are on sale it could spend hundreds of thousands of Meat for no place: copies past 1,315 gain nothing until 46,601. In mid-December it spent up to 1.38M Meat on one such purchase of another item. No setting excludes one item yet, so the kit ranking stays unstored until follow-up 2 adds that setting. That is why section 1 has no `dc refresh` line.
 
 **Should the kits be eaten instead?** No. A kit is size 3 and gives 12 adventures, plus 100 turns of one effect fixed by its seed, not chosen.
 
@@ -133,8 +140,9 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 
 - **Done means 30 points.** Later titles repeat the same reward.
 - **We have at least 14 points.** The exact number is unknown. Self-Esteem is not in the captured skills, but it arrives only with a New-You message, and none may have come this ascension.
-- **At most 16 quests remain,** possibly none. **At most 7 of them** lead to the skill.
-- **The cost is at least 80 to 640 turns,** or 0.36M to 2.88M Meat if all are paid. That counts casts. Only fights with the named monster count, so other monsters and noncombats in its zone add turns.
+- **Probably all 30 are already earned.** The 1,299 affirmations held in May 2022 mean about three and a half years of messages, each with a quest. A log from 2022-05-09 shows 292 Affirmation Cookies, which come mostly from finished quests, and the logs show no cookie purchase before late August 2022. This is strong evidence, not proof: purchases before April 2022 are not in the logs.
+- **If so, the likely quest cost is zero,** and the first message should bring back Self-Esteem with no paid turns.
+- **Worst case, 16 quests remain,** at most 7 of them before the skill. All 16 would cost at least 80 to 640 turns, or 0.36M to 2.88M Meat if all are paid. That counts casts. Only fights with the named monster count, so other monsters and noncombats in its zone add turns.
 - **Self-Esteem also pays.** It gives 50 turns a day of a random affirmation. At the configured rates the seven average 62.5 Meat a turn (Always be Collecting 400, Work For Hours a Week 37.5, the rest 0), so about 3,100 Meat a day, or 1.1M a year. Existing code already casts it when it is known.
 - **A cookie saves about 7,000 Meat,** since `diet.ash` already buys one when it pays.
 
@@ -143,7 +151,7 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 1. **Ride along first.** If the monster lives in a zone one of our own grinds visits that day, cast the skill there. Garbo's turns cannot do this, because it fights with its own macros.
 2. **Pay for a quest only when it passes the test the completion phase already uses:** the unlock value, shared over the points left, plus the cookie, must cover the turns.
    - **Count expected turns, not casts:** casts left ÷ the chance that a turn in that zone meets the monster. `smmCZoneScore` can work out that chance. For example, 5 casts against a monster met one turn in four take about 20 turns.
-   - **Limit:** today's unlock value is its maximum, 500,000. That allows about 17 expected turns a quest up to 21 points, and about 13 up to 30. At the minimum (50,000) it would allow about 3.
+   - **Limit:** share the unlock value over the whole stage, 7 quests from 14 to 21 points and 9 from 21 to 30, and keep that limit for the stage. Today's unlock value is its maximum, 500,000, so the limit is about 17 expected turns a quest up to 21 points and about 13 up to 30. At the minimum (50,000) it would be about 3. A fixed limit keeps a stage's paid turns under its value. Sharing over only the points left would let the limit climb to 40 turns for the last quest.
 3. **Pay only if the quest can be finished that day.** The message says "today" and KoLmafia resets its quest counters daily, so an unfinished quest may be lost.
 4. **Stay inside** `smm.daily.completionTurns` and `smm.completion.dailyBudget`. Skip any quest that needs a skill we do not have, a zone the completion phase excludes, a dangerous fight, or a displaced Sword or locket plan.
 
@@ -231,7 +239,7 @@ KoLmafia support (r29557):
 | Kits deposited, then wanted | They cost about 150 Meat each. The case is never emptied |
 | Automation costs more than it earns | Report first. Quests and measurement are separate, later issues |
 | VIP points are lost by switching | Not expected. Record the total before and after any switch |
-| The spending step buys too many kits | Follow-up 2 excludes them |
+| The spending step buys too many kits | The kit ranking stays unstored until follow-up 2 can exclude them |
 
 **Where the data comes from:** deliveries do not appear in session logs. The in-game message gives the VIP total and the quest, but the copy of its text we have does not name the item. So the first follow-up issue takes the item from the message's attachment if one is shown, and otherwise from the change in inventory. It saves the first raw message, outside the repository, before the parser is written.
 
@@ -239,7 +247,7 @@ KoLmafia support (r29557):
 
 1. **After the first rollover:** an affirmation arrived, and the VIP total is known.
 2. **After 30 days:** mean value a day against 16,147. Chance alone gives anything from about 9,000 to 23,000. Outside that, re-price and look at the odds.
-3. **Museum, every quarter:** places gained against the table in section 3 (4 to 5 a quarter), and all 18 ranks still in the top ten. The kits are confirmed in the case.
+3. **Museum, every quarter:** places gained against the table in section 3 (4 to 5 a quarter), and all 18 ranks still in the top ten. Count deliveries beside places, because `smmSpend` also buys affirmations. The kits are confirmed in the case.
 4. **Completionism:** VIP points gained, and paid turns spent on each.
 
 ## 9. Should a missing correspondent be bought?
@@ -261,13 +269,14 @@ To be filed when the plan is approved, in this order:
 1. **Read, set and record the correspondent.** An early `smmdaily` task (phase 1, so a day that stops later still sets it), with `smm.daily.eudora` as `off`, `report` or `act`, starting at `report`.
    - It reads the owned list by option number (1 to 6) and the current setting.
    - It applies the default from section 5, and confirms it at the next run.
-   - `smm.daily.eudoraOverride` names a correspondent for one day and then clears itself. Without it, `act` would undo a switch typed by hand.
-   - It records the day's item, VIP total and quest, as described in section 8.
+   - `smm.daily.eudoraOverride` chooses a correspondent in advance for one delivery, and clears once that delivery is confirmed. A switch typed by hand after the night's run also lasts one delivery, because the next run switches back. Use one or the other, not both.
+   - It records the day's item, VIP total and quest, as described in section 8. The recent events log announces the message. For the inventory method, it saves item counts at the end of each run, because the delivery arrives at login.
+   - Once a month it prints, without acting, each owned correspondent's value at current averages and the last 30 days' real mean. That is the monthly price check in section 5.
    - It moves to `act` after one night's report matches the Options page.
-2. **Find owned items with no stored ranking.** `dc refresh` covers only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way. The kits themselves need only the commands in section 1. Also add a setting that lists items `smmSpend` must not buy, starting with the kits.
+2. **Find owned items with no stored ranking.** `dc refresh` covers only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way. The kits themselves need only the commands in section 1. Also add a setting that lists items `smmSpend` must not buy, starting with the kits. Store the kit ranking only once that setting works.
 3. **New-You quests.** Read the quest from KoLmafia's preferences before the grinds start, cast through `smmConsult.ash`, ride along in our own grinds, and add `completion.newyou` ahead of `completion.locket` with the rules in section 4, counting expected turns. Start only if the first message shows fewer than 30 points.
 4. **Correct the records.** The audit's ownership rows, a New-You row in the audit and in `completion.read` (points known, next level, done at 30), Incredible Self-Esteem in the skill list of [#567](https://github.com/sachamm/KoL/issues/567), a correspondent entry in the ascension checklist, and Pen Pal's 22 products in `scripts/smmIotmItems.ash`, which lists none.
-5. **Optional: test the Candles days.** Measure what +1% items is worth in a collection block. Candles picks are predictable, so also test switching for Smoldering Clover days: 25,281 against 16,147, or about 1,800 a day (667,000 a year) on average at best. Each such day also gives up a New-You quest.
+5. **Optional: test the Candles days.** Measure what +1% items is worth in a collection block. Candles picks are reported to be predictable, so also test switching for Smoldering Clover days: 25,281 against 16,147, or about 1,800 a day (667,000 a year) on average at best. Each such day also gives up a New-You quest.
 
 ## 11. Sources
 
@@ -284,6 +293,7 @@ Five independent reviewers score each round: valuation, KoL game, KoLmafia/ASH, 
 |---|---|---:|
 | 1 | 8.8, 8.7, 8.1, 9.0, 9.2 | **8.76** |
 | 2 | 9.6, 9.6, 9.7, 9.7, 9.7 | **9.66** |
+| 3 | 9.9, 9.9, 9.8, 9.9, 9.9 | **9.88** |
 
 **Round 1 findings.** All five agreed with the main decision. Every must-fix finding was accepted.
 
@@ -317,3 +327,12 @@ One optional suggestion was declined: choosing the better of two *predicted* cor
 | The daily message may not name the item | Read from the attachment or the inventory change |
 
 The optional suggestions were taken too. Since round 2, the goals also ask for [every obtainable skill](../aftercore-goals.md#completionism), so section 4 now counts Incredible Self-Esteem as a target.
+
+**Round 3 findings.** Fresh reviewers again, each with one or two small findings. All were accepted.
+
+| Finding | What changed |
+|---|---|
+| The paid-quest limit rose as points were earned (two reviewers) | One fixed limit for each stage |
+| `dc refresh` in section 1 would switch on kit buying | Line removed; the ranking waits for follow-up 2 |
+| Old logs suggest all 30 VIP points are already earned | Evidence added; the quest cost is now a worst case |
+| The override's timing was wrong, and the monthly check had no owner | Both corrected in follow-up 1 |
