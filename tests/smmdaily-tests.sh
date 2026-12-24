@@ -616,6 +616,7 @@ VERIFY_ENTRIES=(
 	smmdaily.ash smmDailyMetrics.ash GodLobster.ash apriling.ash pr.ash
 	smmHallo.ash fr.ash gbc.ash smmRecovery.ash smmUnrestricted.ash dc.ash
 	targets.ash iotmroute.ash diet.ash smmConsult.ash resources.ash smmLearnSkills.ash
+	smmSweepChoice.ash
 )
 for entry in "${VERIFY_ENTRIES[@]}"; do
 	batch_add verify "verify_$entry" "try; verify $entry"
@@ -1131,7 +1132,7 @@ else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI run
 
 # --- 4. no prompts in the new code -------------------------------------------
 
-NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
+NEW="$REPO/scripts/smmdaily.ash $REPO/scripts/smmDailyCore.ash $REPO/scripts/smmDailyGate.ash $REPO/scripts/smmDailyFence.ash $REPO/scripts/smmDailyIncome.ash $REPO/scripts/smmDailyMetrics.ash $REPO/scripts/smmDailyTasks.ash $REPO/scripts/smmDailyCyber.ash $REPO/scripts/smmDailyEudora.ash $REPO/scripts/smmDailyHalloween.ash $REPO/scripts/smmDailyCrimbo.ash $REPO/scripts/smmDailyCrimboLabyrinth.ash $REPO/scripts/smmDailyCrimboPnl.ash $REPO/scripts/smmDailyCrimboPiles.ash $REPO/scripts/smmDailyCrimboPickaxe.ash $REPO/scripts/smmDailyCrimboTammy.ash $REPO/scripts/smmDailyCrimboTower.ash $REPO/scripts/smmPickaxeLedger.ash $REPO/scripts/smmDailyLegacy.ash $REPO/scripts/smmDailyRealms.ash $REPO/scripts/smmDailyNew.ash $REPO/scripts/smmCompletion.ash $REPO/scripts/smmSweepZones.ash $REPO/scripts/smmSweepChoice.ash $REPO/scripts/smmHeartstone.ash $REPO/scripts/smmDailyCrimboClose.ash $REPO/scripts/smmDailyCrimboCloseRules.ash"
 # One exception, asked for by Sacha on 2026-12-09: completion.fax may ask
 # whether to ask the clan about a fax change, with a one-minute timeout whose
 # default is "no", so an unattended run is never held and never says yes.
