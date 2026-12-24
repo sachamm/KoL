@@ -181,6 +181,7 @@ Value is pricegun's time-weighted average (3-day half-life, volume damped). Volu
 | Homebodyl | 2,021 | 5 | 12-14 |
 | Doc's Special Reserve Wine | 23,367 | 235 | 12-23 |
 | bowl of prescription candy | 5,458 | 24 | 12-21 |
+| anti-freeze / anti-burn / anti-odor / anti-goosebump cream | 149,469 / 27,091 / 6,632 / 8,826 | 13 / 38 / 119 / 40 | 11-09 to 12-24 |
 | star pop / frozen tofu pop / fishcake / bone broth | 1,690 / 939 / 391 / 186 | 2 / 258 / 46 / 4 | 12-03 to 12-24 |
 | anchor bomb | 10,836 | 267 | 12-24 |
 | packaged luxury garment | 12,456 | 17 | 12-22 |
@@ -220,7 +221,7 @@ Many items sit at the 100-Meat mall floor. Homebodyl, star pop, harpoon, groggle
   - **Switching:** `smmWorkshedSwitch` collects a pending TakerSpace delivery and tops up Driving Observantly to `smm.dailyGrind.asdonTurns` (600) when leaving the Asdon, then installs. It requires unchanged turns, adventures and Meat.
   - **Ownership check:** the values-file path counts only the train set, TakerSpace and Asdon; the allowed list also names the cabinet, pizza cube and Mayo Clinic.
 - **Shared preferences:** `data/smm-prefs.txt` has set `smm.workshed.target = model train set` since #337 (`4292cb3`, 2026-12-14): "Collect TakerSpace daily delivery, then swap workshed to model train set for Barf Meat Mine." Since then the daily `workshed` task (`scripts/smmDailyTasks.ash`, stage 3, after the morning free fights) has kept the train set installed.
-- **The workshed task:** `smmDTWorkshedDone()` is true only while the train set is installed. `scripts/smmUnrestricted.ash` calls the same switch.
+- **The workshed task:** The task has no done test in use (`smmDTWorkshedDone()` exists but nothing calls it). `scripts/smmUnrestricted.ash` calls the same switch.
 - **garbo arguments:** `smmDTGarboArgsProblem` refuses `workshed=` in `smm.daily.garboArgs` ("drains TakerSpace").
 - **TakerSpace worker:** `scripts/smmIotmRouteMore.ash` `smmIRGenerateTaker` collects the delivery and crafts only while the TakerSpace is installed, and saves supplies toward the best product per day of deliveries.
 - **Mayo Clinic:** `scripts/smmDiet.ash` and `smmDietOptimizer.ash` know the Mayo Clinic, which is not owned. No code knows the cabinet, pizza cube or Choir.
@@ -237,7 +238,7 @@ Derived from KoLmafia session logs, preferences and the 2026-12-05 state capture
 - **No Mayo Clinic.**
 - **Installed since 2026-12-17:** the train set. TakerSpace deliveries stopped then. Stored supplies in the preferences: 3 spice, 4 rum, 1,824 anchors, 0 mast, 0 silk, 0 gold.
 - **Genie bottle** owned (3 wishes used a day).
-- **Pills in Hagnk's storage (2026-12-05):** 133 Breathitin, 48 Extrovermectin, 4 Homebodyl, 1 Fleshazole. No later pull or sale was found in the logs.
+- **Cabinet goods in Hagnk's storage (2026-12-05):** 133 Breathitin, 48 Extrovermectin, 4 Homebodyl, 1 Fleshazole, 2 anti-freeze creams, 1 anti-burn cream, 47 anti-pain creams, 12 Medical-Grade Wines, 4 star pops, 59 tofu pops. No later pull or sale was found in the logs.
 - **Held on 2026-12-05:** one governor's daughter's pearl hairpin and one unopened packaged luxury garment. The Finery outfit tattoo (`govtat`) was still missing on 2026-12-23.
 
 ### Train set, measured 2026-12-17 to 12-23
