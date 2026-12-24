@@ -257,9 +257,9 @@ Completionism does not change this, because the goal covers owned items. Hundred
 
 ## 10. Follow-up issues
 
-To be filed when the plan is approved, in this order:
+Filed after the council approved the plan, in this order:
 
-1. **Read, set and record the correspondent.** An early `smmdaily` task (phase 1, so a day that stops later still sets it), with `smm.daily.eudora` as `off`, `report` or `act`, starting at `report`.
+1. **Read, set and record the correspondent** ([#578](https://github.com/sachamm/KoL/issues/578)). An early `smmdaily` task (phase 1, so a day that stops later still sets it), with `smm.daily.eudora` as `off`, `report` or `act`, starting at `report`.
    - It reads the owned list by option number (1 to 6) and the current setting.
    - It applies the default from section 5, and confirms it at the next run.
    - When it switches away from New-You with a quest open, it does so in a late task, after the completion phase, so the quest is finished first (section 6). If a run stops before that task, the next run reports the missed override.
@@ -267,13 +267,13 @@ To be filed when the plan is approved, in this order:
    - It records the day's item, VIP total and quest, as described in section 8. The recent events log announces the message. For the inventory method, it saves item counts at the end of each run, because the delivery arrives at login.
    - Once a month it prints, without acting, each owned correspondent's value at current averages and the last 30 days' real mean. That is the monthly price check in section 5.
    - It moves to `act` after one night's report matches the Options page.
-2. **Protect and place the kits, then find other unranked items.** In this order:
+2. **Protect and place the kits, then find other unranked items** ([#579](https://github.com/sachamm/KoL/issues/579)). In this order:
    - Add a setting that lists items `smmSpend` must not buy, starting with the kits.
    - Then deposit the kits with `dc addall`, which stores their ranking.
    - Then make `dc refresh` list owned items with no stored ranking, without looking them up, because each stored ranking lets `smmSpend` buy that item. Today it covers only the case and rankings already stored. That is why nearly a thousand kits went unnoticed, and other items may be hidden the same way.
-3. **New-You quests.** Load the quest log, then read the quest from KoLmafia's preferences before the grinds start (an empty skill or monster means no quest), cast through `smmConsult.ash`, ride along in our own grinds, and add `completion.newyou` ahead of `completion.locket` with the rules in section 4, counting expected turns. Start only if the first message shows fewer than 30 points.
-4. **Correct the records.** The audit's ownership rows, a New-You row in the audit and in `completion.read` (points known, next level, done at 30), Incredible Self-Esteem in the skill list of [#567](https://github.com/sachamm/KoL/issues/567), a correspondent entry in the ascension checklist, and Pen Pal's 22 products in `scripts/smmIotmItems.ash`, which lists none.
-5. **Optional: test the Candles days.** Measure what +1% items is worth in a collection block. Candles picks are reported to be predictable, so also test switching for Smoldering Clover days: 25,281 against 16,147, or about 1,800 a day (667,000 a year) on average at best. Each such day also gives up a New-You quest.
+3. **New-You quests** ([#580](https://github.com/sachamm/KoL/issues/580)). Load the quest log, then read the quest from KoLmafia's preferences before the grinds start (an empty skill or monster means no quest), cast through `smmConsult.ash`, ride along in our own grinds, and add `completion.newyou` ahead of `completion.locket` with the rules in section 4, counting expected turns. Start only if the first message shows fewer than 30 points.
+4. **Correct the records** ([#581](https://github.com/sachamm/KoL/issues/581)). The audit's ownership rows, a New-You row in the audit and in `completion.read` (points known, next level, done at 30), Incredible Self-Esteem in the skill list of [#567](https://github.com/sachamm/KoL/issues/567), a correspondent entry in the ascension checklist, and Pen Pal's 22 products in `scripts/smmIotmItems.ash`, which lists none.
+5. **Optional: test the Candles days** ([#582](https://github.com/sachamm/KoL/issues/582)). Measure what +1% items is worth in a collection block. Candles picks are reported to be predictable, so also test switching for Smoldering Clover days: 25,281 against 16,147, or about 1,800 a day (667,000 a year) on average at best. Each such day also gives up a New-You quest.
 
 ## 11. Sources
 
