@@ -2848,7 +2848,8 @@ boolean smmSynthesizeWithinCost(effect buff,int targetTurns,int ceiling) {
 // museumSafeUse took each use as spending the protected Display Case copy, and
 // with the purchase adapter attached (nep) it bought a "replacement" first:
 // about 1,000,000 Meat on each of 2026-12-18 to 12-21 (#168). A native use with
-// the copy in inventory acquires nothing.
+// the copy in inventory acquires nothing. smmRPMayConsume stays as the same
+// planner-reservation gate museumSafeUse applied (no organ or MP pool here).
 string smmOwnedDailyUseHook; // offline tests replace the native use
 boolean smmUseOwnedDailyItem(item it, boolean alreadyUsed, int inInventory) {
 	if (it == $item[none] || alreadyUsed || inInventory < 1 || !smmRPMayConsume(1, it)) return false;
