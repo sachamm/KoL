@@ -118,7 +118,7 @@ The grind figures count only a grind's own target. A second, all-source rate cou
 
 ## Not done yet
 
-Open work on the register is in [TODO.md](TODO.md#5-museum-and-collection).
+Open work on the register is tracked in [GitHub issues](https://github.com/sachamm/KoL/issues). The last open collection entry, partly filled gaps ([#171](https://github.com/sachamm/KoL/issues/171)), was closed as can't-fix on 2026-12-10.
 
 Production evidence is validated before reading it for rates or rewriting it.
 Malformed rows, negative counters, missing attempts, duplicate map keys and

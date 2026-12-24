@@ -987,7 +987,7 @@ void smmDTGarboOverrides() {
 		item it = name.to_item();
 		if (it == $item[none]) continue;
 		int surplus = item_amount(it) + closet_amount(it) + storage_amount(it) + shop_amount(it);
-		values[it] = smmLiquidUnitValue(smmSpendAveragePrice(it), smmSpendSalesVolume(it), surplus);
+		values[it] = smmLiquidUnitValue(smmSpendAveragePrice(it), smmSpendDailyRate(it), surplus, autosell_price(it));
 	}
 	string json = smmDTGarboOverridesJson(values);
 	buffer out;
@@ -1778,7 +1778,7 @@ void smmDTRolloverOutfit() {
 // values one use, in Meat: a number, price:<item> (its average sale price),
 // force (one forced noncombat at the Shadow Rift, smm.forcedNC.riftValue) or
 // force/N (that divided by N). Only measured or priced values are given;
-// the rest wait on the measurements in docs/TODO.md section 7.
+// the rest wait on the measurements tracked in KoL issue #177.
 // Limits are KoLmafia's dailylimits.txt (r29462) where it lists them. The
 // rest (Bastille, genie, monkey paw, NEP, God Lobster, Witchess, vote,
 // Speakeasy, Snojo, LOV, tentacle, fax, latte refills, Deck, Time-Spinner,

@@ -1,6 +1,7 @@
 import <smmUtils.ash>
 import <smmDailyPolicy.ash>
 import <smmHeartstone.ash>
+import <smmPlannerGate.ash>
 string __smm_consult_version = "0.1";
 
 /**
@@ -1363,7 +1364,7 @@ string startFight(monster foe) {
 	if (!inRonin()) {
 		// YELLOW RAY swarm of scarab beatles
 		if (item_amount($item[Yellow Rocket]) > 0 && have_effect($effect[Everything Looks Yellow]) == 0) {
-			if (foe == $monster[swarm of scarab beatles]) {
+			if (foe == $monster[swarm of scarab beatles] && smmConsultMuseumAllows("use yellow rocket;") && smmGateMay("color.yellow", "a yellow rocket")) {
 				// don't need to pickpocket, Disintegrate will get it all
 // 				smmRPUseSkill($skill[Disintegrate]);
 				throw_item($item[Yellow Rocket]);

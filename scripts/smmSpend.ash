@@ -17,6 +17,7 @@ import <smmNpcResale.ash>
 import <smmPortfolio.ash>
 import <smmPurchaseLog.ash>
 import <smmPickaxeLedger.ash>
+import <smmPlannerGate.ash>
 
 
 string kSmmSpendStartKey = "_smm.spend.startMeat";   // cleared at rollover
@@ -89,6 +90,16 @@ int smmSpendMaxLookups() {
 	string explicit = get_property("smm.spend.maxLookups");
 	return explicit == "" ? 60 : max(0, explicit.to_int());
 }
+
+// Mall searches a portfolio pass may make to look for copies on sale.
+int smmSpendMaxSaleChecks() {
+	string explicit = get_property("smm.spend.maxSaleChecks");
+	return explicit == "" ? 15 : max(0, explicit.to_int());
+}
+
+// How far above the average a whole gap that is not on sale may be paid.
+int smmSpendRankCapPercentFrom(string explicit) { return explicit == "" ? 0 : min(10, max(0, explicit.to_int())); }
+int smmSpendRankCapPercent() { return smmSpendRankCapPercentFrom(get_property("smm.spend.rankCapPercent")); }
 
 // ---------------------------------------------------------------------------
 // Ledger: what the day netted, and what this script has spent of it.
@@ -379,6 +390,17 @@ int smmSpendSalesVolume(item it) {
 	return avg > 0 ? smmSpendParseVolume(smmPricegunCachedResponse(it)) : 0;
 }
 
+// q, the copies a day our shop can expect to sell (smmLiquidDailyRate), from
+// the same request as the average. 0 without a steady market.
+float smmSpendDailyRate(item it) {
+	int average = floor(smmSpendAveragePrice(it));
+	if (average <= 0) return 0;
+	string response = (smmSpendMarketResponses contains it) ? smmSpendMarketResponses[it] : smmPricegunCachedResponse(it);
+	SmmNRMarket market = smmNRMarketFrom(response, average, now_to_int() / 86400000);
+	if (!market.valid) return 0;
+	return smmLiquidDailyRate(market.volume, smmSpendMinSales(), market.activeDays, market.largestDay, smmEconMarketShare());
+}
+
 // ---------------------------------------------------------------------------
 // Buying
 
@@ -528,6 +550,14 @@ boolean smmSpendRunOwnedOnly(string command) {
  return get_property("timesRested").to_int() == rested;
 }
 
+// The mood before a fight, with the same promise. While the planner holds
+// something it runs the bounded mood instead, which casts from MP on hand only.
+boolean smmSpendMood() {
+ string rested = get_property("timesRested");
+ if (smmGateMood()) return get_property("timesRested") == rested;
+ return smmSpendRunOwnedOnly("mood execute");
+}
+
 boolean smmSpendRestoreOwnedHP(int target) {
  if (my_id().to_int() < 1) return false;
  string [string] saved;
@@ -664,14 +694,14 @@ void smmSpendPositiveReturn() {
 
 // Candidates in id order, starting after the item examined last time, so that
 // a capped number of lookups a day still works through the whole list.
-int [int] smmSpendRotate(int [int] ids, string cursorKey) {
+int [int] smmSpendRotateFrom(int [int] ids, int cursor) {
 	int [int] ordered;
-	int cursor = get_property(cursorKey).to_int();
 	sort ids by value;
 	foreach i, id in ids if (id > cursor) ordered[count(ordered)] = id;
 	foreach i, id in ids if (id <= cursor) ordered[count(ordered)] = id;
 	return ordered;
 }
+int [int] smmSpendRotate(int [int] ids, string cursorKey) { return smmSpendRotateFrom(ids, get_property(cursorKey).to_int()); }
 
 // ---------------------------------------------------------------------------
 // NPC resale: a positive-return pass before collection purchases.
@@ -728,6 +758,7 @@ SmmSpendNPCJelly smmSpendNPCQuote() {
 	SmmSpendNPCJelly quote;
 	if (my_spleen_use() >= spleen_limit()) return quote;
 	item jelly = $item[sleaze jelly];
+	if (!smmRPMayConsume(1, jelly)) return quote; // another owner holds the spleen
 	boolean spare = item_amount(jelly) > 0 && smmMuseumSpareCopies(jelly) > 0;
 	int average = floor(smmSpendAveragePrice(jelly));
 	int price = mall_price(jelly);
@@ -745,6 +776,7 @@ boolean smmSpendNPCBuy(SmmSpendNPCOffer offer, item pants, boolean fiveFinger,
 	boolean canJelly, int jellyCash, int jellyValue) {
 	item it = offer.vendor.it;
 	item jelly = $item[sleaze jelly];
+	if (canJelly && !smmRPMayConsume(1, jelly)) canJelly = false; // held since the quote
 	int resale = offer.market.price;
 	if (shop_amount(it) > 0) resale = min(resale, shop_price(it));
 	int wanted = smmNRStockGap(offer.market.volume, smmSpendNPCDays(), smmSpendNPCShare(), smmSpendNPCHeld(it));
@@ -913,11 +945,10 @@ boolean smmSpendNPCResale() {
 }
 
 // Copies of an item still to acquire to reach the Museum top ten.
-int smmSpendTenGap(item it) {
-	SmmMuseumGoal goal = smmMuseumGoal(it);
-	if (!goal.known) return 0;
-	return max(0, goal.tenth - smmMuseumDisplay(it) - smmMuseumStock(it));
+int smmSpendTenGap(item it, SmmMuseumGoal goal) {
+	return goal.known ? max(0, goal.tenth - smmMuseumDisplay(it) - smmMuseumStock(it)) : 0;
 }
+int smmSpendTenGap(item it) { return smmSpendTenGap(it, smmMuseumGoal(it)); }
 
 void smmSpendDeposit(item it) {
  int deposit = smmMuseumDepositAmount(it);
@@ -939,8 +970,8 @@ void smmSpendDeposit(item it) {
 // whole gaps: to the top ten for every item before any toward first place,
 // the smallest quoted ceiling cost first within the bounded lookup pool.
 // Historical prices only seed discovery order, never purchase order or
-// affordability. Each copy is paid at most smmPriceCap(average), the average
-// sale price plus 10% (the general cap since 2026-11-30). Only gaps whose full
+// affordability. Each copy is paid at most smmSpendRankCap(average), the average
+// sale price plus smm.spend.rankCapPercent (default 0). Only gaps whose full
 // ceiling cost fits are attempted; limited listings can still cause partial
 // fills, which do not establish a place. (For context: a sale gap is paid at
 // most the lower of the quote and the average less smm.spend.minDiscount.)
@@ -995,9 +1026,9 @@ boolean smmSpendRankAffordable(SmmSpendGap gap, int budget) {
 	return gap.quantity > 0 && gap.limit > 0 && gap.quantity <= max(0, budget) / gap.limit;
 }
 
-// A ranked candidate whose quote came to nothing (no sales history, too few
-// sales, nothing listed at or under the average, or an action that did not go
-// through) is left for smm.spend.rankRetryDays days (default 3), so the same
+// A candidate whose quote came to nothing (no sales history, too few sales,
+// nothing listed at or under the ceiling, a glut in our shop, or an action that
+// did not go through) is left for smm.spend.rankRetryDays days (default 3), so the same
 // candidates cannot use up every lookup each day and keep the rest from ever
 // being looked at. Kept in smm.spend.portfolioMiss as id:day pairs.
 //
@@ -1188,33 +1219,162 @@ int smmSpendMallDepthPrice(item it, int depth, int ownPrice, int ownQty) {
 	return smmSpendMallDepthPriceFrom(smmSpendParseMallTiers(smmSpendSearchMallOutput(it)), depth, ownPrice, ownQty);
 }
 
+// A whole gap is bought only when the search shows every copy of it at or
+// under the ceiling. A failed search, or a bounded sample that shows too few,
+// leaves the stock unknown, so nothing is bought (#546).
 boolean smmSpendWholeGapBlocked(SmmMallSupply supply, int wanted) {
-	return supply.known && supply.complete && supply.available < max(0, wanted);
+	return !supply.known || supply.available < max(0, wanted);
+}
+
+// ---------------------------------------------------------------------------
+// Portfolio quotes: ceilings and copies on sale (plan 3.2 item 4, 3.3 item 2)
+
+// The most a sale (tiers 1 and 2) may be paid: the average less the discount.
+int smmSpendSaleCap(float average, float minDiscount) {
+	return average > 0 ? floor(average * (1.0 - min(0.95, max(0.2, minDiscount)))) : 0;
+}
+// The most a whole gap that is not on sale (tiers 3 and 4) may be paid.
+int smmSpendRankCap(float average, int percent) {
+	return average > 0 ? floor(average * (100 + min(10, max(0, percent))) / 100.0) : 0;
+}
+
+// A Museum gap with a verified average and mall quote.
+record SmmSpendQuote {
+	item it;
+	boolean toTen;
+	int gap;       // copies missing
+	float average;
+	int price;     // mall_price: the fifth-cheapest copy
+};
+
+// Which quotes get a mall search for copies on sale, at most maxChecks. First
+// those whose quote is itself under the sale cap, then those within 1.25 times
+// it, where one to four cheaper copies may be listed; each in queue order.
+int [int] smmSpendSaleChecks(SmmSpendQuote [int] quotes, float minDiscount, int maxChecks) {
+	int [int] picks;
+	foreach pass in $ints[1, 2] {
+		foreach i, q in quotes {
+			if (count(picks) >= maxChecks) return picks;
+			int cap = smmSpendSaleCap(q.average, minDiscount);
+			if (cap < 1 || q.price < 1 || q.gap < 1) continue;
+			boolean onSale = q.price <= cap;
+			if (pass == 1 ? onSale : (!onSale && q.price * 4 <= cap * 5)) picks[count(picks)] = i;
+		}
+	}
+	return picks;
+}
+
+record SmmSpendSale {
+	int quantity; // copies of the gap listed at or under the cap; 0 when none are known
+	int limit;    // the price of the dearest of them
+};
+
+// The copies of a gap on sale in a search's price tiers. Our own shop's copies
+// are taken out of the tier at their price: they cannot be bought.
+SmmSpendSale smmSpendSaleFrom(SmmMallListing [int] tiers, int gap, int cap, int ownPrice, int ownQty) {
+	SmmSpendSale sale;
+	foreach i, tier in tiers {
+		if (tier.price > cap || sale.quantity >= gap) break;
+		int others = tier.quantity - (tier.price == ownPrice ? min(tier.quantity, max(0, ownQty)) : 0);
+		if (others < 1) continue;
+		sale.quantity = min(gap, sale.quantity + others);
+		sale.limit = tier.price;
+	}
+	return sale;
+}
+
+// The purchase to offer for a quoted gap; quantity 0 for none. Copies known to
+// be on sale come first, no more of them than are listed, so the plan never
+// reserves budget for copies that are not there. Without any, the gap is
+// offered whole up to the rank ceiling.
+SmmPortfolioOffer smmSpendGapOffer(SmmSpendQuote q, SmmSpendSale sale, float minDiscount, boolean rankPass, int rankCapPercent) {
+	SmmPortfolioOffer offer;
+	if (q.average <= 0 || q.price <= 0 || q.gap <= 0) return offer;
+	offer.it = q.it; offer.toTen = q.toTen;
+	if (sale.quantity > 0 && sale.limit > 0 && sale.limit <= smmSpendSaleCap(q.average, minDiscount)) {
+		offer.quantity = min(q.gap, sale.quantity);
+		offer.limit = sale.limit;
+		// at the cap itself 1 - 800/1000.0 comes out just under 0.2
+		offer.discount = max(max(0.2, minDiscount), 1.0 - sale.limit / q.average);
+		return offer;
+	}
+	int cap = smmSpendRankCap(q.average, rankCapPercent);
+	if (!rankPass || q.price > cap) return offer;
+	offer.whole = true; offer.quantity = q.gap; offer.limit = cap;
+	return offer;
 }
 
 
-// The order the portfolio spends its daily Pricegun and mall quotes in. Half
-// the quotes go to the candidates with the most Meat at stake by KoLmafia's
-// free local estimate (historical_price, no request): the largest surplus
-// sales and the cheapest Museum gaps, alternately. The rest follow the
-// rotation, so every candidate is still reached over the days.
-// stake: id -> estimated Meat (sales positive, purchases negative cost).
-int [int] smmSpendPortfolioOrder(int [int] rotated, float [int] stake, int ranked) {
- int [int] sells; int [int] buys;
- foreach i, id in rotated {
-  if (!(stake contains id) || stake[id]==0) continue;
-  if (stake[id]>0) sells[count(sells)]=id; else buys[count(buys)]=id;
- }
- sort sells by -stake[value];
- sort buys by -stake[value]; // the cheapest purchase has the stake nearest 0
- int [int] ordered; boolean [int] taken;
- int s=0; int b=0;
- while (count(ordered)<ranked && (s<count(sells) || b<count(buys))) {
-  if (s<count(sells) && (count(ordered)%2==0 || b>=count(buys))) { ordered[count(ordered)]=sells[s]; taken[sells[s]]=true; s+=1; }
-  else { ordered[count(ordered)]=buys[b]; taken[buys[b]]=true; b+=1; }
- }
- foreach i, id in rotated if (!(taken contains id)) ordered[count(ordered)]=id;
- return ordered;
+// ---------------------------------------------------------------------------
+// The order the portfolio spends its Pricegun and mall quotes in (plan 3.3
+// item 1). Three lanes share smm.spend.maxLookups, 60 by default:
+//   - gaps with a stored price (35): to the top ten first, cheapest gap first;
+//   - gaps without one (10), so cheap items KoLmafia never priced are found;
+//   - surplus to list (15): most Meat first.
+// A lane that cannot fill its share leaves the rest to the others. Half of a
+// priced lane is its best candidates; the other half (all of the unpriced
+// lane) goes round by item id from the lane's cursor, so every candidate is
+// reached over the days however the prices move.
+string kSmmSpendGapCursorKey = "smm.spend.portfolioCursor";
+string kSmmSpendDiscoveryCursorKey = "smm.spend.discoveryCursor";
+string kSmmSpendSurplusCursorKey = "smm.spend.surplusCursor";
+
+record SmmSpendSlot {
+	int id;
+	string cursor; // the cursor this look moves; "" for a ranked candidate
+};
+
+SmmSpendSlot [int] smmSpendLane(int [int] ranked, int [int] rotated, int slots, string cursorKey) {
+	SmmSpendSlot [int] lane;
+	boolean [int] taken;
+	foreach i, id in ranked {
+		if (i >= (slots + 1) / 2) break;
+		lane[count(lane)] = new SmmSpendSlot(id, "");
+		taken[id] = true;
+	}
+	foreach i, id in rotated {
+		if (count(lane) >= slots) break;
+		if (!(taken contains id)) lane[count(lane)] = new SmmSpendSlot(id, cursorKey);
+	}
+	return lane;
+}
+
+int [int] smmSpendGapIds(SmmSpendGap [int] gaps) {
+	int [int] ids;
+	foreach i, gap in gaps ids[i] = gap.it.to_int();
+	return ids;
+}
+
+// gaps and surplus: one entry an item, estimate = copies x historical_price,
+// 0 when KoLmafia has no stored price. The lanes take turns, so a Pricegun
+// outage part-way does not leave one of them out.
+SmmSpendSlot [int] smmSpendPortfolioQueue(SmmSpendGap [int] gaps, SmmSpendGap [int] surplus, int gapCursor, int discoveryCursor, int surplusCursor, int lookups) {
+	SmmSpendGap [int] priced; int [int] unpriced;
+	foreach i, gap in gaps {
+		if (gap.estimate > 0) priced[count(priced)] = gap;
+		else unpriced[count(unpriced)] = gap.it.to_int();
+	}
+	int surplusSlots = min(count(surplus), max(lookups / 4, lookups - count(gaps)));
+	int gapSlots = min(count(gaps), lookups - surplusSlots);
+	int discoverySlots = min(gapSlots, min(count(unpriced), max(gapSlots * 10 / 45, gapSlots - count(priced))));
+	int [int] pricedRank = smmSpendGapIds(smmSpendRankOrder(priced, false));
+	int [int] pricedIds = smmSpendGapIds(priced);
+	SmmSpendGap [int] worth;
+	foreach i, gap in surplus if (gap.estimate > 0) worth[count(worth)] = gap;
+	sort worth by -value.estimate;
+	int [int] none;
+	SmmSpendSlot [int, int] lanes;
+	lanes[0] = smmSpendLane(pricedRank, smmSpendRotateFrom(pricedIds, gapCursor), gapSlots - discoverySlots, kSmmSpendGapCursorKey);
+	lanes[1] = smmSpendLane(smmSpendGapIds(worth), smmSpendRotateFrom(smmSpendGapIds(surplus), surplusCursor), surplusSlots, kSmmSpendSurplusCursorKey);
+	lanes[2] = smmSpendLane(none, smmSpendRotateFrom(unpriced, discoveryCursor), discoverySlots, kSmmSpendDiscoveryCursorKey);
+	SmmSpendSlot [int] queue;
+	int total = gapSlots + surplusSlots;
+	int turn = 0;
+	while (count(queue) < total && turn < total) {
+		foreach n in lanes if (lanes[n] contains turn) queue[count(queue)] = lanes[n][turn];
+		turn += 1;
+	}
+	return queue;
 }
 
 // Canonical Crimbo 2026 item list owned exclusively by crimbo.store for surplus
@@ -1276,69 +1436,92 @@ boolean smmSpendCrimboSellBlocked(item it) {
 string kSmmSpendPortfolioMissKey = "smm.spend.portfolioMiss";
 void smmSpendPortfolio() {
  if (!smmMuseumEnabled() || !have_display()) return;
- int [int] ids; float [int] stake;
- // A ranked candidate whose quote came to nothing waits rankRetryDays before
- // it can lead again (smm.spend.portfolioMiss), so the head does not re-quote
- // the same dead ends every day.
+ // What we already list decides what may be added, and is not for sale to us.
+ if (!refresh_shop()) { print("Spending: cannot refresh shop stock; skipping the Display Case portfolio.","orange"); return; }
+ // A candidate whose quote came to nothing waits rankRetryDays before it is
+ // quoted again (smm.spend.portfolioMiss), so the same dead ends do not take
+ // the lookups every day.
  int today=smmSpendToday(); int retryDays=smmSpendRankRetryDays();
  int [int] misses=smmSpendRankMisses(get_property(kSmmSpendPortfolioMissKey));
  // With nothing left to spend, only surplus to list is worth a quote.
  boolean canBuy=smmSpendCollectionBudget()>0;
+ SmmSpendGap [int] gaps; SmmSpendGap [int] surpluses;
  foreach it in $items[] {
   if (!it.tradeable || !is_displayable(it) || !smmMuseumStored(it)) continue;
+  if (!smmSpendRankDue(misses[it.to_int()],today,retryDays)) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (!goal.known) continue;
   int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
   int missing=smmMuseumMissing(it,goal);
   if (!smmSpendPortfolioCandidate(surplus,missing,canBuy)) continue;
-  ids[count(ids)]=it.to_int();
-  int estimate=historical_price(it);
-  if (estimate>0 && smmSpendRankDue(misses[it.to_int()],today,retryDays))
-   stake[it.to_int()]=surplus>0 ? estimate*surplus : -estimate*max(1,missing);
+  int tenGap=smmSpendTenGap(it,goal);
+  SmmSpendGap candidate;
+  candidate.it=it;
+  candidate.toTen=surplus<=0 && tenGap>0;
+  candidate.quantity=surplus>0 ? surplus : (tenGap>0 ? tenGap : missing);
+  candidate.estimate=max(0,historical_price(it))*candidate.quantity;
+  if (surplus>0) surpluses[count(surpluses)]=candidate; else gaps[count(gaps)]=candidate;
  }
  SmmPortfolioOffer [int] offers;
  int [item] gapCost; // quoted cost of each verified whole gap, for the fallback c*
- int lookups;
- int ranked=min(smmSpendMaxLookups()/2,count(stake));
- foreach i, id in smmSpendPortfolioOrder(smmSpendRotate(ids,"smm.spend.portfolioCursor"),stake,ranked) {
-  if (lookups>=smmSpendMaxLookups()) break; // a Pricegun outage stops at smmSpendQuoteStep (cached answers still count)
-  lookups+=1;
-  item it=id.to_item();
+ SmmSpendQuote [int] quotes;
+ float [item] dailyRate; int glutted;
+ foreach i, look in smmSpendPortfolioQueue(gaps,surpluses,get_property(kSmmSpendGapCursorKey).to_int(),
+   get_property(kSmmSpendDiscoveryCursorKey).to_int(),get_property(kSmmSpendSurplusCursorKey).to_int(),smmSpendMaxLookups()) {
+  item it=look.id.to_item();
   float average=smmSpendAveragePrice(it);
   SmmSpendQuoteStep step=smmSpendQuoteStep(smmPricegunAnswered(it),smmPricegunDown());
-  if (step.stop) break;
-  // Only the rotation moves the cursor; the ranked head is picked afresh each day.
-  if (step.moveCursor && !smmSpendDryRun() && i>=ranked) set_property("smm.spend.portfolioCursor",id);
+  if (step.stop) break; // a Pricegun outage (cached answers still count)
+  // Only the rotation moves a cursor; the ranked candidates are picked afresh each run.
+  if (step.moveCursor && look.cursor!="" && !smmSpendDryRun()) set_property(look.cursor,look.id);
   // No answer from Pricegun says nothing about the item: no miss is kept.
   if (!step.quote) continue;
-  if (i<ranked) misses[id]=today; // cleared below if its action goes through (smmSpendSettleMiss)
-  if (average<=0 || smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
-  int price=mall_price(it);
-  if (price<=0) continue;
+  misses[look.id]=today; // cleared below if its action goes through (smmSpendSettleMiss)
+  if (average<=0) continue;
   SmmMuseumGoal goal=smmMuseumGoal(it);
-  SmmPortfolioOffer offer;
-  offer.it=it;
   int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,true);
   if (surplus>0) {
-   offer.sell=true; offer.quantity=surplus;
+   dailyRate[it]=smmSpendDailyRate(it);
+   int quantity=smmListingQuantity(surplus,dailyRate[it],shop_amount(it));
+   if (quantity<=0) { glutted+=1; continue; }
+   int price=mall_price(it);
+   if (price<=0) continue;
+   SmmPortfolioOffer offer;
+   offer.it=it; offer.sell=true; offer.quantity=quantity;
    offer.limit=max(autosell_price(it)+1,min(price,floor(average)));
    if (shop_amount(it)>0) offer.limit=min(offer.limit,shop_price(it));
-  } else {
-   offer.toTen=smmSpendTenGap(it)>0;
-   offer.quantity=offer.toTen ? smmSpendTenGap(it) : smmMuseumMissing(it,goal);
-   offer.discount=1.0-price/average;
-   boolean sale=offer.discount>=smmSpendMinDiscount();
-   if (!sale && !smmSpendRankPassOn()) continue;
-   if (!sale) offer.discount=0;
-   offer.whole=!sale;
-   // A quoted sale uses its actual quote as ceiling: a larger purchase cannot
-   // silently fill higher listings at a smaller discount than was ranked.
-   offer.limit=sale ? min(price,floor(average*(1.0-smmSpendMinDiscount()))) : smmPriceCap(average);
-   if (price>offer.limit) continue;
-   if (offer.whole) gapCost[it]=offer.quantity*price;
+   offers[count(offers)]=offer;
+   continue;
   }
+  if (smmSpendSalesVolume(it)<smmSpendMinSales()) continue;
+  SmmSpendQuote quote;
+  quote.it=it; quote.average=average;
+  quote.toTen=smmSpendTenGap(it,goal)>0;
+  quote.gap=quote.toTen ? smmSpendTenGap(it,goal) : smmMuseumMissing(it,goal);
+  if (quote.gap<=0) continue;
+  quote.price=mall_price(it);
+  if (quote.price>0) quotes[count(quotes)]=quote;
+ }
+ // mall_price is the fifth-cheapest copy, so a few cheaper ones are only seen
+ // in a mall search, which also says how many there are to buy.
+ SmmSpendSale [int] sales;
+ int saleChecks; int onSale;
+ foreach n, i in smmSpendSaleChecks(quotes,smmSpendMinDiscount(),smmSpendMaxSaleChecks()) {
+  SmmSpendQuote quote=quotes[i];
+  saleChecks+=1;
+  sales[i]=smmSpendSaleFrom(smmSpendParseMallTiers(smmSpendSearchMallOutput(quote.it)),quote.gap,
+   smmSpendSaleCap(quote.average,smmSpendMinDiscount()),shop_price(quote.it),shop_amount(quote.it));
+  if (sales[i].quantity>0) onSale+=1;
+ }
+ foreach i, quote in quotes {
+  SmmSpendSale sale=(sales contains i) ? sales[i] : new SmmSpendSale(); // none checked: no copies known on sale
+  SmmPortfolioOffer offer=smmSpendGapOffer(quote,sale,smmSpendMinDiscount(),smmSpendRankPassOn(),smmSpendRankCapPercent());
+  if (offer.quantity<=0) continue;
+  if (offer.whole) gapCost[quote.it]=offer.quantity*quote.price;
   offers[count(offers)]=offer;
  }
+ print("Spending: portfolio sale checks "+saleChecks+" of at most "+smmSpendMaxSaleChecks()+", "+onSale+" with copies on sale; "
+  +glutted+" surplus items not listed (our shop holds a week of sales, or the market is not steady).","blue");
  SmmPortfolioOffer [int] plan=smmPortfolioPlan(offers,smmSpendCollectionBudget());
  print("Spending: portfolio selected "+count(plan)+" actions from "+count(offers)+" verified quotes; listings contribute no spending allowance.","blue");
  // A whole gap the plan left out is one the allowance could not cover.
@@ -1350,14 +1533,21 @@ void smmSpendPortfolio() {
   item it=choice.it;
   SmmMuseumGoal goal=smmMuseumGoal(it);
   if (choice.sell) {
-   int quantity=smmSpendCrimboSellBlocked(it) ? 0 : min(choice.quantity,smmSpendSurplus(it,goal.first,goal.known));
+   int surplus=smmSpendCrimboSellBlocked(it) ? 0 : smmSpendSurplus(it,goal.first,goal.known);
+   int inShop=shop_amount(it);
+   int quantity=min(choice.quantity,smmListingQuantity(surplus,dailyRate[it],inShop));
    if (quantity<=0) continue;
    boolean listed=false;
    int ask=smmMarketAsk(choice.limit,mall_price(it)); // never more than 10% under the market (#364)
    if (ask<=0) print("Spending"+(smmSpendDryRun()?" (dry run)":"")+": no mall price for "+it+"; surplus not listed","orange");
-   else if (smmSpendDryRun()) print("Spending (dry run): list "+quantity+" surplus "+it+" at "+ask,"blue");
-   else if (!put_shop(ask,shop_limit(it),quantity,it)) print("Spending: surplus listing failed for "+it,"orange");
-   else listed=true;
+   else {
+    print("Spending"+(smmSpendDryRun()?" (dry run)":"")+": list "+quantity+" of "+surplus+" surplus "+it+" at "+ask+" (shop "+inShop+", target "
+     +smmListingTarget(dailyRate[it])+", expected sales "+to_string(dailyRate[it],"%.2f")+" a day)","blue");
+    if (!smmSpendDryRun()) {
+     listed=put_shop(ask,shop_limit(it),quantity,it);
+     if (!listed) print("Spending: surplus listing failed for "+it,"orange");
+    }
+   }
    smmSpendSettleMiss(misses,it,listed);
    continue;
   }
@@ -1371,9 +1561,11 @@ void smmSpendPortfolio() {
   if (!choice.whole) buyOffer.quantity=min(buyOffer.quantity,collectionBudget/choice.limit);
   if (buyOffer.quantity<=0) continue;
   if (choice.whole) {
+   // The search counts our own shop's copies too: they are not for sale to us.
+   int own=shop_amount(it)>0 && shop_price(it)<=buyOffer.limit ? shop_amount(it) : 0;
    SmmMallSupply supply=smmSpendCheckMallSupply(it,buyOffer.quantity,buyOffer.limit);
-   if (smmSpendWholeGapBlocked(supply,buyOffer.quantity)) {
-    print("Spending: only "+supply.available+" of "+buyOffer.quantity+" "+it+" listed at or under "+buyOffer.limit+"; skipping partial portfolio gap","orange");
+   if (smmSpendWholeGapBlocked(supply,buyOffer.quantity+own)) {
+    print("Spending: "+(supply.known ? "only "+max(0,supply.available-own) : "no known supply")+" of "+buyOffer.quantity+" "+it+" listed at or under "+buyOffer.limit+"; skipping partial portfolio gap","orange");
     continue;
    }
   }

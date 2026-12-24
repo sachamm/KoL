@@ -724,6 +724,32 @@ test('#431: key suffixes and vein skips fail closed', () => {
     assert.equal(r.confirmedDead([...days, row('c', 'dead', '1,1', 'hot', '', { outcome: 'dead', have: 55 })]).size, 0);
 });
 
+test('plan v5 5.2: the 23 Dec post-pile day replays its P&L line and Acceptance 4', () => {
+    // smm-replay-postpile-*.txt (#393): the turns rows keep the columns the join reads
+    // (distance, poiType, elemRes, need, yieldHalf, outcome). The 23 Dec close-of-day
+    // P&L said: 623 turns (183 piles, 1 Giant Vein, 439 veins), 1 zero-turn pile visit;
+    // piles 12970 of 12949 gems (100%); Giant Vein 800; veins 1759 (4.0 a vein).
+    const ppTurns = r.parseTurns(read('smm-replay-postpile-turns.txt'), ['need', 'yieldHalf', 'outcome']);
+    const ppMap = r.parseMap(read('smm-replay-postpile-map.txt'));
+    assert.deepEqual([...new Set(ppTurns.map(t => t.day))], ['20261223']);
+    for (const t of ppTurns) assert.match(t.epoch, /^20261223:1:1$/);
+    const [d] = r.joinDays(ppTurns, ppMap);
+    assert.deepEqual([d.turns, d.piles, d.pileGems, d.pileModel, d.pileModelFromRow, d.pileWithin10, d.skips, d.giant.gems, d.veins.count, d.veins.gems],
+        [623, 183, 12970, 12949, 183, true, 1, 800, 439, 1759]);
+    assert.equal(d.staleUnder10, true, '1 zero-turn visit: under the Acceptance 3 limit');
+    // the one resistance_short visit (the raw page in smm-replay-pages.txt) offered 2 x 51
+    const short = ppTurns.filter(t => t.outcome === 'resistance_short');
+    assert.deepEqual(short.map(t => [t.pos, r.pileOfferFor(t, ppMap)]), [['255,550', 102]]);
+    // Acceptance 4 at the day's P(e) (the golden's "pp pe" lines) and floor 5,175: the
+    // optimum keeps the 183 piles and the Giant Vein and leaves the 439 veins under the floor.
+    const pe = {};
+    for (const g of golden) if (g[0] === 'pp' && g[1] === 'pe') pe[g[2]] = Number(g[3]);
+    assert.equal(Object.keys(pe).length, 6);
+    const o = r.optimumFor(ppTurns, pe, { floor: 5175, map: ppMap });
+    assert.deepEqual([o.turns, o.realised, o.optimum, o.optimumLabTurns, o.belowFloor, o.ratio, o.pass],
+        [623, 7401173, 7882787, 184, 439, 0.94, true]);
+});
+
 test('#433: piles are judged by what the run modelled, not by distance alone', () => {
     const rows = r.parseTurns(writerText, WRITER_FIELDS);
     const listed = rows.find(x => x.pos === '55,-30');

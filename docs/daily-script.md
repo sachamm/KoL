@@ -182,7 +182,7 @@ The `completion` phase serves the second goal in [aftercore-goals.md](aftercore-
   - **`completion.leprecondo`** adventures in the zone of a furniture piece KoLmafia does not list in `leprecondoDiscovered`. The first piece of a day takes 6 encounters in its zone and the game keeps that progress from day to day, so it spends up to 6 turns and stops for the day when a piece is found (the next would take 36). The piece with the most turns already behind it goes first. A piece not found after 18 turns is left for a look by hand (`smm.completion.leprecondoTried.<number>` holds the count; set it to 0 to try again).
   - **`completion.heartstone`** adventures where one turn is most likely to meet a monster whose middle letter continues a locked word (BOOM, GONE, STUN, LUCK, BUDS, BUFF). The consult script casts Steal Monster's Heart (once a fight, no MP) only in this phase's fights and only on such a monster, so no letter is ever wasted. Letters that begin no locked word (taken by hand) stop it. If a wanted monster is met twice in a day and the letters do not move, it stops and says so.
   - **`completion.locket`** gets the turns that are left. Before each turn it reads the locket again, scores every zone it may enter by the chance that one adventure meets a missing monster, and adventures once in the best one. It stops once the phase has added `smm.daily.completionLocketDaily` (2) new locket monsters that day: Sacha asked on 2026-12-09 for one or two a day, not many resources at once.
-- **`completion.fax`** (2026-12-09) is the fallback for a monster the sweep cannot reach. It picks the lowest-numbered monster the locket lacks that no zone the sweep may enter has and that a faxbot offers (`can_faxbot`). If the photocopy already held is a monster the locket lacks, it asks nobody and changes nothing, and fights that copy at once (below). The clan's rule is that a fax change is asked in clan chat first, so a dialog asks whether it may ask; no answer within a minute is "no", so an unattended run never changes the fax. Since 2026-12-11 the dialog is shown by `ask.fax` in phase 0, at the start of the run, and its answer kept in `_smm.completion.faxAllowed` (the monster, `no`, or `none` when there was no target then); `completion.fax` asks clan chat only for that same monster. Only a run of `completion.fax` alone, with no answer yet today, shows the dialog itself. A headless KoLmafia (`is_headless()`) is never asked, because its console prompt ignores the timeout; run `smmdaily run completion.fax` from the GUI instead. On "yes" it posts the question in clan chat and reads the clan channel (`newchatmessages.php`) for a minute. Any reply other than a clear ok ("ok", "sure", "go ahead", ...), a message it cannot read, or not seeing its own question come back (the character must be listening to the clan channel) leaves the fax alone. Otherwise it puts the held photocopy back, asks the faxbot for the monster and says so in clan chat. **Since 2026-12-24 (#166) it runs in phase 5, just before `garbo`, and fights the photocopy at once**, wearing the locket: one paid completion turn, counted like a locket sweep turn (`_smm.completion.turnsUsed`, `_smm.completion.locketTurns`, the completion Meat budget and the in-flight marker), and a new locket monster counts toward `smm.daily.completionLocketDaily`. It waits (not ready, not done) when no completion turn is left after the adventures kept for garbo, when the completion budget left is below one turn, or when HP is under a third or Beaten Up. It moved because garbo faxes in its own copy target every day (its `Discard Fax` and `Faxbot copytarget` steps send back any photocopy held, then fetch a Witchess piece from a faxbot): in phase 6 the fax was always used, which the session logs show on every game day from Dec 12 to Dec 23, 2026. Fought before garbo, `_photocopyUsed` is set and garbo leaves the fax alone, so garbo loses its fax copy-target fight on a day the fax changes. The 60-second dialog is still `ask.fax` in phase 0. Once a day (`_smm.completion.fax` holds the outcome); `smm.daily.completionLocketFax = false` turns it off. Tested offline only.
+- **`completion.fax`** (2026-12-09) is the fallback for a monster the sweep cannot reach. It picks the lowest-numbered monster the locket lacks that no zone the sweep may enter has and that a faxbot offers (`can_faxbot`). If the photocopy already held is a monster the locket lacks, it asks nobody and changes nothing, and fights that copy at once (below). The clan's rule is that a fax change is asked in clan chat first, so a dialog asks whether it may ask; no answer within a minute is "no", so an unattended run never changes the fax. Since 2026-12-11 the dialog is shown by `ask.fax` in phase 0, at the start of the run, and its answer kept in `_smm.completion.faxAllowed` (the monster, `no`, or `none` when there was no target then); `completion.fax` asks clan chat only for that same monster. Only a run of `completion.fax` alone, with no answer yet today, shows the dialog itself. A headless KoLmafia (`is_headless()`) is never asked, because its console prompt ignores the timeout; run `smmdaily run completion.fax` from the GUI instead. On "yes" it posts the question in clan chat and reads the clan channel (`newchatmessages.php`) for a minute. Any reply other than a clear ok ("ok", "sure", "go ahead", ...), a message it cannot read, or not seeing its own question come back (the character must be listening to the clan channel) leaves the fax alone. Otherwise it puts the held photocopy back, asks the faxbot for the monster and says so in clan chat. **Since 2026-12-24 (#166) it runs in phase 5, just before `garbo`, and fights the photocopy at once**, wearing the locket: one paid completion turn, counted like a locket sweep turn (`_smm.completion.turnsUsed`, `_smm.completion.locketTurns`, the completion Meat budget and the in-flight marker), and a new locket monster counts toward `smm.daily.completionLocketDaily`. It waits (not ready, not done) when no completion turn is left after the adventures kept for garbo, when the completion budget left is below one turn, or when HP is under a third or Beaten Up. It moved because garbo faxes in its own copy target every day (its `Discard Fax` and `Faxbot copytarget` steps send back any photocopy held, then fetch a Witchess piece from a faxbot): in phase 6, after garbo, the fax was already used. The session logs show garbo taking it on 11 of the 12 game days from Dec 12 to Dec 23, 2026; on Dec 16 a separate `burnFax` fight used it before phase 6. (On Dec 19 a run that stopped before garbo did reach `completion.fax` with the fax free, but the dialog's answer was no.) Fought before garbo, `_photocopyUsed` is set and garbo leaves the fax alone, so garbo loses its fax copy-target fight on a day the fax changes. `goodnight.adv.fax` fights only when neither has used the fax. The 60-second dialog is still `ask.fax` in phase 0. Once a day (`_smm.completion.fax` holds the outcome); `smm.daily.completionLocketFax = false` turns it off. Tested offline only.
   - Each stops at its cap, when the adventures kept for garbo and the end of the day would be touched, at low HP or Beaten Up, or when no zone qualifies.
 - **Zones they will not enter:** zones that also hold noncombat adventures (an unanswered choice stops the day; `smm.daily.completionNoncombatZones = true` allows them), underwater zones without Fishy, and the groups in `smm.daily.completionSkipZones` (daily-limited zones that belong to other tasks, clan dungeons, the filthworm orchard, event zones, and the Nemesis quest zones on the Volcano and in the Nemesis cave: on 2026-12-01 the Nemesis' Lair sent KoLmafia to a page it cannot adventure on and stopped the day). Zones KoLmafia would open by using up an item (Spaaace, the Suburbs of Dis, Wormwood, the Astral trips, the Rabbit Hole, Mt. Molehill, the Deep Machine Tunnels) are entered only while their effect is already running. A zone that refuses to start is left alone for the rest of the day. For the Leprecondo this leaves the frat house pieces and Megalo-City within reach; the chess set waits for a day with Fishy, and the Marinara Trench, wartime and clan pieces stay out.
 - **Cost and turn accounting.** Each paid turn is one not given to garbo, so the default 100-turn cap (`smm.daily.completionTurns = 100`) forgoes about 450,000 Meat at the 4,500 turn value (459,200 Meat at the six-day measured Barf cash value of 4,592 Meat/turn) and reduces the half-net daily spending allowance by about 225,000 Meat. Completionism buys nothing. Paid turns are counted in `_smm.completion.turnsUsed` (separate from the Museum grind cap) with per-task counters `_smm.completion.leprecondoTurns`, `_smm.completion.heartstoneTurns`, and `_smm.completion.locketTurns`; zero-turn free fights are counted separately in `_smm.completion.freeFights` and excluded from the paid cap. Each sweep records an in-flight baseline (`_smm.completion.activeAttempt`), persists new locket monsters to `_smm.completion.newMonsters` immediately, and reconciles uncharged turns in `finally` and on next-run interrupted-task recovery (`smmCOnInterrupted`), so an aborted or crashed attempt and retry neither under-reports charged turns nor double-charges turns already booked. Each sweep and `close.report` emit structured `SMM_COMPLETION_TASK` / `SMM_COMPLETION_SUMMARY` lines with per-task turns, free fights excluded, forgone garbo Meat, and spending-cap impact. Run `node tools/measure-completion-cost.cjs <session-log-or-journal...>` offline to measure actual completionism turns against session Barf Mountain Meat/turn. The Heartstone's 24 letters and the reachable furniture are finite; once they are done the locket has all the turns again. **Live gate:** the 100-turn cap is unchanged; measure a full 100-turn day's live cost to garbo before widening the sweep.
@@ -234,7 +234,7 @@ Run `smmdaily settings` for the full list with current values.
 | `smm.daily.garboLeaveTurns` | 10 | Adventures garbo leaves, and the fewest a turn-spending task may start with. |
 | `smm.daily.garboReserveTurns` | 30 | Adventures the Museum grinds leave for garbo, on top of the line above. |
 | `smm.daily.garboArgs` | | Extra arguments for garbo. |
-| `smm.daily.fenceItems` | inflammable leaf\|drum machine | Items closeted (taken off first, if worn) while garbo runs. Cincho de Mayo is added while Fiesta Exits remain. Special Seasoning is added when `smm.daily.garboNoDiet` is `false`, because garbo then eats and the game uses one with each food; with the default `nodiet`, `diet.ash` closets it itself before eating food it did not plan seasoning for. |
+| `smm.daily.fenceItems` | inflammable leaf\|drum machine | Items closeted (taken off first, if worn) while garbo runs. `data/smm-prefs.txt` adds magical sausage casing (#240). Cincho de Mayo is added while Fiesta Exits remain. Special Seasoning is added when `smm.daily.garboNoDiet` is `false`, because garbo then eats and the game uses one with each food; with the default `nodiet`, `diet.ash` closets it itself before eating food it did not plan seasoning for. |
 | `smm.daily.garboFence` | true | `false` closets nothing while garbo runs. |
 | `smm.daily.garboGuarded` | false | `true` runs garbo through the guarded worker `smmDailyGarbo` (Museum holds, price-cap and allowance holds); `false` (Sacha, 2026-11-30) runs plain garbo. |
 | `smm.daily.garboNoDiet` | true | Adds `nodiet` to every garbo run, so diet.ash owns the diet. `false` lets garbo eat, and the fence then takes Special Seasoning too (#436). |
@@ -329,10 +329,11 @@ Run `smmdaily settings` for the full list with current values.
 - `smm.IR.maxPaidTurns = 100` caps the IoTM route's paid turns.
 - The six prompt answers: `sea`, `useBanishers`, `highItem`, `dolphin`, `gingerbreadItems` true, `stopForBounty` false.
 - `smm.dailyGrind.beerLens = false`.
+- `smm.dailyGrind.marketShare = 0.15` (#169) and `smm.daily.fenceItems = inflammable leaf|drum machine|magical sausage casing` (#240), both Sacha's choices of 2026-12-24.
 
 ## Not built yet
 
-What the plan still has to build is listed in [TODO.md](TODO.md#4-the-daily-run-smmdaily).
+What the plan still has to build is tracked in [#168](https://github.com/sachamm/KoL/issues/168) and [#170](https://github.com/sachamm/KoL/issues/170).
 
 Known limits of what is built:
 
@@ -421,7 +422,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 | `scripts/smmDailyCrimboCloseRules.ash` | Crimbo 2026 close (plan v5 3.6, #527): the pure rules (the notice, the fallback dates, the Dec 30 cutoff, the top-up target, the D3 rows). Imported by `smmDailyCrimbo.ash`. |
 | `scripts/smmDailyCrimboClose.ash` | Crimbo 2026 close: `crimbo.notice`, `crimbo.close` and the D3 close list. |
 | `scripts/smmPickaxeLedger.ash` | The ladder's own ledger: its purchases kept out of operating spend and its stock added back to the day's net. |
-| `scripts/smmDailyCrimboPnl.ash` | Crimbo 2026: the close-of-day P&L. It covers the labyrinth's realised gems against the pile model and the floor, its room fights (turns, Meat, items and pickaxes, realised against modelled, #433), garbo's raw Meat and item gains from its session-log segments (the items also on the gems' 0.7 x basis), and what the store made and listed. Since #393's lane B follow-up the floor is O when the turn split is on, and it adds P(e) at the close (the Museum need and the approved sinks' remaining capacity, the day's gems at full P(e)), garbo.final's and diet.finish's turn split against their spend-down, Barf and other garbo turns (garbo's value against n x VOA + e(n), with the bone term the split assumed shown beside it, #526), and the Hell gems sold since the income report's opening shop book. |
+| `scripts/smmDailyCrimboPnl.ash` | Crimbo 2026: the close-of-day P&L. It covers the labyrinth's realised gems against the pile model and the floor, its room fights (turns, Meat, items and pickaxes, realised against modelled, #433), garbo's raw Meat, item gains and mall buys from its session-log segments (the items also on the gems' 0.7 x basis; each `buy N X for P each from ...` line is a finished purchase, as KoLmafia logs no delivery line after it, #393), and what the store made and listed. Since #393's lane B follow-up the floor is O when the turn split is on, and it adds P(e) at the close (the Museum need and the approved sinks' remaining capacity, the day's gems at full P(e)), garbo.final's and diet.finish's turn split against their spend-down, Barf and other garbo turns (garbo's value against n x VOA + e(n), with the bone term the split assumed shown beside it, #526), and the Hell gems sold since the income report's opening shop book. |
 | `data/smm-crimbo26-rooms.txt` | Labyrinth place word -> room item, with the 16 Dec fights and drops. |
 | `tools/crimbo26_extract.py` | Labyrinth turns and rates from session logs. |
 | `scripts/smmCompletion.ash` | The completionism phase: the checklist and the Leprecondo, Heartstone and locket sweeps. |
@@ -731,7 +732,7 @@ other zones were cleared. Automatic purchasing is disabled during execution;
 autoattack, the halfway choice and purchasing settings are restored in finally
 blocks, and the old shirt is restored after a resolved encounter. Twenty-seven
 offline checks cover readiness, counters, macro boundaries and registration.
-No live CyberRealm fight has been taken for acceptance yet (section 1 of TODO.md).
+No live CyberRealm fight has been taken for acceptance yet ([#156](https://github.com/sachamm/KoL/issues/156)).
 
 KoLUtils' Beaten Up helper explicitly preserves hot-tub soaks for Coated in
 Slime and other scarce cleanses. It now checks that Tongue of the Walrus is
@@ -782,7 +783,7 @@ unrelated active encounter prevent entry. A failed start that does not advance
 `_bastilleGames` stops the outer loop, and a day/ascension change stops it too.
 Twelve logged-out checks cover these command and boundary cases. The test
 harness now includes Bastille's declared Choice-Override dependency and cheese
-data. Leaderboard comparison remains the explicit research item in TODO.md;
+data. Leaderboard comparison remains part of [#156](https://github.com/sachamm/KoL/issues/156);
 no game or potion was spent to test this change.
 
 Legacy Bastille setup and good-night preparation now use the native locked
@@ -814,7 +815,7 @@ also passed (43/45/37/18), as did four snapshot tests. KoLUtils passed 131
 checks after two additional layout regressions failed before its parser fix;
 the final daily and king-hook entry points compile with that utility revision.
 Logs and the isolated runtimes remain outside Git. These results establish
-offline behaviour, not the live acceptance or five-day milestone in TODO.md.
+offline behaviour, not the live acceptance or five-day milestone in [#156](https://github.com/sachamm/KoL/issues/156) and [#164](https://github.com/sachamm/KoL/issues/164).
 
 ### Bastille leaderboard modes (December 3 follow-up)
 
@@ -1061,7 +1062,7 @@ KoLUtils passes 217 mechanics checks on both revisions. This verifies code and
 isolated fixtures, not live acceptance or realised profit. No game account was
 logged in or used. Both repositories' changes must be integrated together;
 these checks used the matching KoLUtils task branch. Residual work and live
-acceptance stay in [TODO.md](TODO.md).
+acceptance are tracked in [GitHub issues](https://github.com/sachamm/KoL/issues).
 
 ## Combat-carried measured targets (December 4)
 
@@ -1143,8 +1144,8 @@ counter, early return, blocked reason, pending encounter or defeat leaves the
 task incomplete in the daily journal. It no longer ignores the delegated
 command's return value. Existing closed-quest/access readiness policy remains;
 this worker does not claim that an already-closed party can be reopened. The
-realm/workshed/party fixture passes 24 checks and task registration 702. Actual
-snack/booze hand-ins and DJ timing still need their existing live scenarios.
+realm/workshed/party fixture passes 24 checks and task registration 702. The
+December live days settled the hand-in and DJ timing (see "nep pacing" below).
 
 ## Observed grind endpoints (December 4)
 
@@ -1257,7 +1258,7 @@ cure before evaluating a task endpoint. Choice 855 restores in finally.
 Party food and booze quests now defer hand-in until the last free encounter,
 and stop at the free-turn limit if reaching the hand-in would require paid
 turns. The fixture covers an early eight-to-nine closure and the stop at ten.
-The revised policy still requires fresh-day acceptance.
+The stop at ten ran live on December 8 and 23 (#158).
 
 Tattoo discovery skips absent native coinmaster sellers instead of passing
 none to native recipe lookup; explicit leaf/TakerSpace recipes remain intact.
@@ -1470,8 +1471,17 @@ the free fights at most one paid fight runs, and only when the measured gain
 finishes the quest (`nepWootsMayDispatch`). Hard mode keeps its old flow.
 `nepGetQuest` asks for the quest on at most two visits and not at all once it
 was declined (`_questPartyFair` is `""`). The pacing has offline tests only; the
-megawoots a fight adds are read from the quest log, and a live woots day still
-has to confirm it (#158).
+megawoots a fight adds are read from the quest log, and no live woots day has
+confirmed it.
+
+**nep pacing, accepted as best effort (#158, Sacha, 2026-12-24).** A free snack
+or booze hand-in can't happen on a normal day: the noncombat on the eighth
+encounter is spent learning the item, and the next one is the sixteenth. Those
+days stop at ten free fights without a favor. The DJ and trash quests finish
+early whatever the pacing does: DJ fights pay the 1,000 cap even when dressed for
+items (four or five free fights lost on December 12 and 18), and trash days lose
+three or four. Both quests are still taken, because each one gives a Neverending
+Party favor for the Display Case.
 
 **garbo arguments (1.8).** `smm.daily.garboArgs` refuses `nobarf`.
 
@@ -2157,9 +2167,12 @@ and #537:
 > drunkula's wineglass
 
 **The wineglass slot.** smmUtils' `overdrunkSinks()` (KoLUtils) values the
-wineglass sink at `smm.WineglassTurnValue` when set, else at garbo's
-`valueOfAdventure` (a whole farming turn: the off-hand is not taken off), else
-at 90% of `smm.TurnValue`. The diet corrects it (`smmDietCorrectSinks`):
+wineglass sink at `smm.WineglassTurnValue` when set, else at a farming turn
+(`valueOfAdventure`, else `smm.TurnValue`) less `smm.WineglassSlotValue` or its
+own estimate of the off-hand from Item Drop, Meat Drop and Familiar Weight
+(sachamm/KoLUtils#109; before that, a whole `valueOfAdventure`). The diet does
+not subtract from that figure but replaces it (`smmDietCorrectSinks`), so the
+off-hand is taken off once with either KoLUtils (#569):
 without `smm.WineglassTurnValue`, a wineglass turn is worth `valueOfAdventure`
 (else `smm.TurnValue`) less the slot cost, the turn value of the best owned
 off-hand it displaces: its valued modifiers (`smmDietEffectModifiers`, Meat Drop,
@@ -2217,8 +2230,10 @@ Agents changed no setting on the account.
 **Limits.** The diet values the sink with the wineglass even on a day the burn's
 garbo sink will be skipped by the ticket guard (no Dinsey access, under
 `crimboGarboMinTurns`); the burn then uses the Beach Comb. The burn's order of
-sinks is `overdrunkSinks()`'s, without the slot correction (the wineglass is
-first unless the off-hand is worth more than 3,500 a turn). A last-call finish
+sinks is `overdrunkSinks()`'s, whose estimate of the off-hand counts fewer
+modifiers than the diet's and does not see `wineslot=N`; at the default rates
+the two differ by at most a tenth of a farming turn. Before
+sachamm/KoLUtils#109 the burn did not take the off-hand off at all. A last-call finish
 counts no `good_night_adv` turns (fax, Time-Spinner, locket, Daycare); when they
 run before the burn they leave less to burn. Tested offline only.
 

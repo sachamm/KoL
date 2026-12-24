@@ -13,8 +13,8 @@ void seed(item it, int stock) {
 void main() {
  smmIRMarketTestMode=true;
  item it=$item[seal tooth]; int floorValue=max(0,autosell_price(it));
- seed(it,68);
- equal(smmIRSaleCapacity(it),70,"same seven-day, ten-percent completed-sale capacity as grind accounting");
+ seed(it,103);
+ equal(smmIRSaleCapacity(it),105,"same seven-day, fifteen-percent completed-sale capacity as grind accounting");
  equal(smmIRSurplusValue(it,3),1600+floorValue,"only two new copies get the market premium");
  equal(smmIRRewardValue(it,3),1600+floorValue,"met Museum goal does not add retained value");
  check(smmIRGainRun(it,10)==2,"production batch stops at the market tier boundary");

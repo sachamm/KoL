@@ -120,12 +120,14 @@ v5 2.7's last-call rule and #537. The whole rule, with smmdaily's side, is in
 [daily-script.md](daily-script.md#always-nightcap-and-the-wineglass-burn-issue-542).
 
 - **The wineglass sink, net of its slot** (`smmDietOverdrunkSink`,
-  `smmDietCorrectSinks`). KoLUtils' `overdrunkSinks()` values it at a whole
-  farming turn (garbo's `valueOfAdventure`) unless `smm.WineglassTurnValue` is
-  set. The diet takes off the slot cost: option `wineslot=N`, else
+  `smmDietCorrectSinks`). KoLUtils' `overdrunkSinks()` values it at a farming
+  turn (garbo's `valueOfAdventure`) less its own estimate of the off-hand
+  (sachamm/KoLUtils#109; a whole farming turn before that) unless
+  `smm.WineglassTurnValue` is set. The diet replaces that figure rather than
+  subtracting from it (#569), with a farming turn less its slot cost: option `wineslot=N`, else
   `smm.WineglassSlotValue`, else the best owned off-hand's valued modifiers less
   the wineglass's own (`smmDietWineglassSlotCost`). `smm.WineglassTurnValue`, when
-  set, is taken as it is. KoLUtils is not changed here.
+  set, is your own net figure and is taken as it is.
 - **Always an overdrink** (`alwaysNightcap`). In the late knapsack the overdrink
   may pass what the sink takes; those adventures lapse (`plan.lapse`) and are
   worth nothing, so the drink worth most net of that is chosen. The finish no
@@ -151,7 +153,7 @@ slot cost changes the drink chosen.
 The December 2 game-day journal confirms phase 1 buying and consuming a live
 plan: 288 adventures gained for 89,073 Meat, with zero turns spent. The later
 manual diet purchases and overdrunk state do not establish an unattended
-four-phase sequence. That acceptance check remains in TODO.md.
+four-phase sequence. That acceptance check was closed as completed in [#162](https://github.com/sachamm/KoL/issues/162).
 
 On a machine whose `scripts/` folder still has an old `diet.js` next to `diet.ash`, type `call diet.ash`. A bare `diet` is ambiguous there. smmdaily always uses `call diet.ash`.
 
@@ -202,6 +204,6 @@ Inside every `smmDaily garbo BEGIN`/`END` window (for example Dec 23, `Tquilla_2
 
 - **Class chocolates and essential tofu:** 2–3 chocolate turtle totems on each game day, and 1 essential tofu on Dec 19, 20, 22 and 23. diet.ash had declined both in `diet.pregarbo` under the price rule ("Not buying chocolate turtle totem: … verified average sale price 0"; "Not buying essential tofu: the mall price is 14,443, verified average sale price 12,725"). Neither was held for a later diet.ash phase. This is the accepted D2 residual: garbo stays unblocked and may use non-organ turngen that the price cap leaves behind.
 - **Magical sausages, Dec 17–22:** `diet.pregarbo` ate 23 of 23 on Dec 18–22 and 18 on Dec 17. Garbo ate the remaining 5 on Dec 17. Every day reached the cap of 23, so diet.ash lost nothing.
-- **Magical sausages, Dec 23 (open, #240):** #437 (in the installed main, merge of #505) stops diet.ash grinding a `magical sausage casing` the Museum still needs. Casings are untradeable and a #1 target, so `diet.pregarbo` and `diet.turngen` planned no sausages. Garbo then ground 23 of those casings: 1 in its main run (line 12623) and 22 in the overdrunk `garbo nodiet turns=6` sink of `goodnight.adv.excess` (`eat 22 magical sausage`, line 48885). That sink ran outside the fence until #416. `nodiet` does not stop garbo's sausage grinding, and the default fence does not hold casings. So since #437, garbo consumes the casings diet.ash holds back. The choice is between closeting casings while garbo runs (`smm.daily.fenceItems`, which covers the overdrunk sink since #416) and releasing them to the diet (`smm.IR.museumSpend.10059=true`). The fence closets the casings held when garbo starts. A casing that drops during a garbo run can still be ground in that run. That choice is Sacha's; see #240.
+- **Magical sausages, Dec 23 (#240):** #437 (in the installed main, merge of #505) stops diet.ash grinding a `magical sausage casing` the Museum still needs. Casings are untradeable and a #1 target, so `diet.pregarbo` and `diet.turngen` planned no sausages. Garbo then ground 23 of those casings: 1 in its main run (line 12623) and 22 in the overdrunk `garbo nodiet turns=6` sink of `goodnight.adv.excess` (`eat 22 magical sausage`, line 48885). That sink ran outside the fence until #416. `nodiet` does not stop garbo's sausage grinding, and the default fence does not hold casings. So since #437, garbo consumes the casings diet.ash holds back. Sacha chose on 2026-12-24 to closet casings while garbo runs: `data/smm-prefs.txt` adds them to `smm.daily.fenceItems`, which covers the overdrunk sink since #416. The fence closets the casings held when garbo starts. A casing that drops during a garbo run can still be ground in that run. One live day still has to confirm that no casing held before the run is ground.
 
 No organ space and no cleaner that diet.ash reserved went to garbo. Sausage casings held for the Museum are the one exception.

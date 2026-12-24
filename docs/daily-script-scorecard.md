@@ -76,7 +76,7 @@ The runner correctly returned **INCOMPLETE**, with no live-review candidate: **6
 
 The provisional code increase is **0.15**: daily resources **+0.05** for exhausted-source checks before preparation and shared phase dispositions; paid allocation **+0.05** for zero-default paid Daycare and separate phase evidence; spending **+0.05** for constrained crafting and standalone operating-cost coverage. These are behavior improvements, not points for assertion counts or assumed profit. Museum stays at 0.90: fresh-row verification improves evidence but does not itself produce a better placement. Whole-day, scarce allocation, safety and every live score stay unchanged.
 
-**Remaining work toward 9.9** is in [TODO.md](TODO.md) (sections 1, 4, 5 and 7). This manually played, resumed and financially flagged day cannot qualify retrospectively.
+**Remaining work toward 9.9** is tracked in GitHub issues: live acceptance ([#155](https://github.com/sachamm/KoL/issues/155), [#156](https://github.com/sachamm/KoL/issues/156), [#164](https://github.com/sachamm/KoL/issues/164)), the daily run ([#168](https://github.com/sachamm/KoL/issues/168), [#170](https://github.com/sachamm/KoL/issues/170)) and the measurement issue [#177](https://github.com/sachamm/KoL/issues/177). This manually played, resumed and financially flagged day cannot qualify retrospectively.
 
 ### Quality cycle 31: standalone spending books manual costs too
 
@@ -378,7 +378,7 @@ Commands: `tests/smmdaily-tests.sh` and `tests/kol-daily-diagnostics-tests.ps1`.
 
 ### What still limits the score
 
-The open items are listed in [TODO.md](TODO.md), mainly under "Check in the game first" and "Measurements". The next acceptance milestone is **five consecutive corrected live days that finish without intervention**, with no unexplained failed tasks, reconciled per-grind quantities and spending, and confirmed collection results. Re-score from those outcomes; do not award points merely because the tests pass.
+The open items are tracked in GitHub issues, mainly the live acceptance issues ([#155](https://github.com/sachamm/KoL/issues/155), [#156](https://github.com/sachamm/KoL/issues/156), [#164](https://github.com/sachamm/KoL/issues/164)) and the measurement issue [#177](https://github.com/sachamm/KoL/issues/177). The next acceptance milestone is **five consecutive corrected live days that finish without intervention**, with no unexplained failed tasks, reconciled per-grind quantities and spending, and confirmed collection results. Re-score from those outcomes; do not award points merely because the tests pass.
 
 ## Historical scores
 
