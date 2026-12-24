@@ -24,6 +24,8 @@ int journalSeq(string task, string event) {
 string bodyOf(string src, string signature) {
 	int at = src.index_of(signature);
 	if (at < 0) return "";
+	int eol = src.index_of("\n", at);
+	if (eol > at && src.substring(at, eol).ends_with("}")) return src.substring(at, eol); // a one-line function
 	int end = src.index_of("\n}", at);
 	return end < 0 ? "" : src.substring(at, end + 2);
 }
@@ -140,7 +142,7 @@ void testWiring() {
 	check(diet.contains_text("smmDTFinishGarboRun(\"diet.finish\"") && !diet.contains_text("smmDTGarboRun(") && diet.contains_text("smmDTGarboFinalFailedToday()"),
 		"diet.finish's own garbo goes through the same call, and none after a failed garbo.final");
 	// turns over the stop point that diet.finish's garbo call leaves go to plan 2.7's last-call finish (#516)
-	check(diet.contains_text("(!finGarboRan || smmDLastCallOn()) && smmDTAdventuresNow() > stopAt") && diet.contains_text("smmDTFinishShortfallEnds("),
+	check(diet.contains_text("(!finGarboRan || smmDTFinishCutByLastCall) && smmDTAdventuresNow() > stopAt") && diet.contains_text("smmDTFinishShortfallEnds("),
 		"diet.finish hands the turns its garbo call leaves (not called, soft stop, cut at last call) to the last-call finish");
 	freshProps();
 	smmDSet("smm.daily.crimboLastCallNightcap", "true");
@@ -232,6 +234,15 @@ void testRunner() {
 	same(hookBufferSeen, "20", "garbo's own rollover stop is crimboLastCallMin - 5 during the call");
 	same(smmDGet("garbo_rolloverBuffer"), "5", "and garbo_rolloverBuffer is restored after");
 	same(smmDGet(kSmmDGarboRolloverKey), "", "no saved record is left behind");
+	check(smmDTFinishCutByLastCall, "a count last call cut short is recorded as cut");
+
+	runnerFixture();
+	smmDMarkLabyrinthDay();
+	smmDSet("_stenchAirportToday", "true");
+	smmDTestSecondsToRollover = 4 * 3600; // hours before last call: the whole count
+	check(smmDTFinishGarboRunAt("diet.finish", 144, 100, "", false), "a last-call day hours before the cutoff: garbo ran");
+	same(hookCommand, "garbo 44 nodiet", "for every turn over the stop point");
+	check(!smmDTFinishCutByLastCall, "a full count is not a last-call cut, so turns it gains are spent down again");
 
 	runnerFixture();
 	smmDMarkLabyrinthDay();

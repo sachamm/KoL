@@ -1346,13 +1346,17 @@ string smmDTGarboFinalCommand(int stopAt, string args) {
 // garbo.final's and diet.finish's own garbo call: on a last-call day "garbo <n>"
 // for the turns before the cutoff under garbo_rolloverBuffer = crimboLastCallMin - 5,
 // otherwise "garbo -<stop point>"; then the ticket guard. false: garbo not called.
+// smmDTFinishCutByLastCall: last call cut this call's count short of the stop point.
+boolean smmDTFinishCutByLastCall;
 boolean smmDTFinishGarboRunAt(string task, int adventures, int stopAt, string args, boolean splitPriced) {
 	int over = max(0, adventures - max(0, stopAt));
 	int turns = over;
+	smmDTFinishCutByLastCall = false;
 	string command;
 	int rolloverMin = 0;
 	if (smmDLastCallOn()) {
 		turns = smmDTLastCallTurnsFrom(adventures, stopAt, smmDSecondsToCutoff());
+		smmDTFinishCutByLastCall = turns < over;
 		if (turns < 1) {
 			smmDLog(task, "NOTE", "last call (plan v5 1.12 a): " + smmDSecondsToCutoff() + " seconds to the cutoff leave no garbo turn before it; garbo is not called");
 			return false;
@@ -1362,7 +1366,7 @@ boolean smmDTFinishGarboRunAt(string task, int adventures, int stopAt, string ar
 	} else command = smmDTGarboFinalCommand(stopAt, args);
 	// garbo.final's and diet.finish's own spend-down has run already, or cannot (map down, stopped, ceiling, no vein at or above the floor).
 	// The split priced the ticket on every turn over the stop point: a count last call cuts short is not priced.
-	if (smmDTTicketGuardNow(task, args, turns, splitPriced && turns >= over, false, turns >= over) == "skip") return false;
+	if (over > 0 && smmDTTicketGuardNow(task, args, turns, splitPriced && turns >= over, false, turns >= over) == "skip") return false;
 	if (smmDLastCallOn()) smmDLog(task, "NOTE", "last call (plan v5 1.12 a): garbo for " + turns + " of the " + over + " turns over the stop point, before the cutoff");
 	smmDTNoteBarfWorkerBase(args);
 	return smmDTGarboRunFor(task, command, false, rolloverMin);
@@ -1612,9 +1616,10 @@ void smmDTDietFinish() {
 		boolean finGarboRan = smmDTFinishGarboRun("diet.finish", stopAt, smmDSetting("garboArgs"), finPriced);
 		if (smmDStopRun != "" || smmDTaskProblem != "") return;
 		// garbo not called (no turn before last call, or the ticket guard), stopped at
-		// its own rollover buffer, or cut at last call (1.12 a): the turns over the stop
-		// point cannot be spent down this run, so plan 2.7's last-call nightcap decides
-		if ((!finGarboRan || smmDLastCallOn()) && smmDTAdventuresNow() > stopAt) {
+		// its own rollover buffer, or its count cut at last call (1.12 a): the turns over
+		// the stop point cannot be spent down this run, so plan 2.7's last-call nightcap
+		// decides. A full count that left turns over (adventures gained) spends down again.
+		if ((!finGarboRan || smmDTFinishCutByLastCall) && smmDTAdventuresNow() > stopAt) {
 			if (smmDTFinishShortfallEnds(smmDTAdventuresNow() - stopAt)) return;
 			lastCall = true;
 			continue;
