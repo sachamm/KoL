@@ -761,7 +761,6 @@ int gGrindMeatMark;
 int [item] gGrindInventoryMark;
 int [item] gGrindResaleStockMark;
 int gGrindLogMark;
-string gGrindReceiptFileOverride;
 int gGrindCollectionLossMark;
 string gGrindTargetEpoch;
 
@@ -774,7 +773,7 @@ string dailyGrindSessionLog() {
 // inactive familiars). Ownership transfers must not manufacture income.
 string kGrindValueVersionKey = "smm.grind.valueVersion";
 string kGrindValueVersion = "6";
-boolean [string] kDailyGrindNames = $strings[oasis, beerLens, ghostCostume, spacegate, fantasyRealm, pirateRealm, dailyDungeon, drip, gingerbread, garbo.free, garbo.copy, garbo.paid];
+boolean [string] kDailyGrindNames = $strings[oasis, beerLens, ghostCostume, spacegate, fantasyRealm, pirateRealm, dailyDungeon, drip, gingerbread];
 
 void dailyGrindMigrateHistory() {
 	if (get_property(kGrindValueVersionKey) == kGrindValueVersion) return;
@@ -949,7 +948,6 @@ int [item] dailyGrindHoldings() {
 
 void dailyGrindBegin() {
  gGrindTargetEpoch=smmRPEpoch();
- gGrindReceiptFileOverride = "";
  dailyGrindMigrateHistory();
  gGrindTurnMark = total_turns_played();
  gGrindMeatMark = my_meat() + my_closet_meat() + my_storage_meat();
@@ -1072,8 +1070,7 @@ void dailyGrindEnd(string name, boolean completed) {
    if (goal.known) { museumGain = true; museumIds = it.to_int().to_string(); }
   }
  }
- string receiptFile = gGrindReceiptFileOverride != "" ? gGrindReceiptFileOverride
-  : "smm-grind-" + my_id() + "-" + smmGameDate() + "-" + name + "-" + gGrindTurnMark + ".txt";
+ string receiptFile = "smm-grind-" + my_id() + "-" + smmGameDate() + "-" + name + "-" + gGrindTurnMark + ".txt";
  if (!map_to_file(evidence, receiptFile))
   abort("dailyGrind: could not write the " + name + " item receipt; no further action is authorized");
  if (!completeLog) print("dailyGrind: session log shortened; native-drop classification is incomplete", "orange");

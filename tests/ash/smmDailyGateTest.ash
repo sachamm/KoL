@@ -109,7 +109,7 @@ void testGarboPurchaseSegments() {
 	check(p[0].garbo, "blanks around the \">\" are allowed");
 	p = smmDParsePurchases("x > smmDaily garbo BEGIN quoted\n" + buy + "x > smmDaily garbo END quoted\n");
 	check(!p[0].garbo, "a marker quoted inside other text is not a segment");
-	SmmDPurchaseBooking real = smmDBookPurchaseLog(buy + realBegin + realBuy + realEnd, 0, 0, 0, 0, 0, true, "");
+	SmmDPurchaseBooking real = smmDBookPurchaseLog(buy + realBegin + realBuy + realEnd, 0, 0, 0, 0, true, "");
 	check(real.garbo == 94250 && real.operating == 500, "a real logprint segment books into garbo, not operating: garbo " + real.garbo + ", operating " + real.operating);
 	p = smmDParsePurchases("smmDaily: garbo.final [on] - garbo\n" + buy);
 	check(!p[0].garbo, "legacy task headers alone never establish a garbo exemption");
@@ -206,7 +206,6 @@ void testGarboSpendCarveout() {
 		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
 		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
 		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "0";
 		smmSpendLogOffset = 0;
 		smmSpendLogPurchases = 0;
 		smmSpendOpenGarbo = 0;
@@ -344,7 +343,6 @@ void testGarboSpendCarveout() {
 		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
 		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
 		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "0";
 		smmSpendOpenGarbo = 0;
 		smmSpendOperatingTestLog = manualBuy; // 20,000
 		smmSpendRefreshOperating();
@@ -402,7 +400,6 @@ void testGarboSpendCarveout() {
 		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
 		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
 		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "0";
 		smmSpendOpenGarbo = 0;
 		smmSpendOperatingTestLog = "smmDaily garbo BEGIN 20261213:1|garbo|750\n"
 			+ "buy 1 crashed ticket for 100,000 each from shop #33 on 20261213\n"
@@ -411,59 +408,13 @@ void testGarboSpendCarveout() {
 		check(smmSpendOpenGarbo == 100000 && smmSpendEffectiveOperating() == 100000,
 			"an open segment's reserve leaves out smmSpend's own buys, which are already booked as spent");
 
-		// Pass 7: guarded garbo provisional _smm.spend.garboPending reconciles on close
-		// and folds into operating if the guarded segment is interrupted.
-		string guardedOpen = "smmDaily garbo BEGIN 20261213:1|garbo|800\n"
-			+ "buy 1 guarded ticket for 100,000 each from shop #31 on 20261213\n";
-		string guardedEnd = "smmDaily garbo END 20261213:1|garbo|800\n";
-		clear(smmSpendOperatingTestProperties);
-		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
-		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
-		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "100000"; // set by smmGuardBuy()
-		smmSpendOpenGarbo = 0;
-		smmSpendOperatingTestLog = guardedOpen;
-		smmSpendRefreshOperating();
-		check(smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 0
-			&& smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int() == 100000
-			&& smmSpendEffectiveOperating() == 100000,
-			"guarded open segment counts 100k provisionally once without sticking in operating");
-		smmSpendOperatingTestLog = guardedOpen + guardedEnd;
-		int guardedCloseOp = smmDBookPurchases(true);
-		check(guardedCloseOp == 0
-			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 100000
-			&& smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int() == 0
-			&& smmSpendEffectiveOperating() == 0,
-			"completed guarded segment reconciles provisional charge into garbo ledger with 0 operating");
-		// Interrupted guarded segment (even if log was truncated) commits pending into operating at close
-		clear(smmSpendOperatingTestProperties);
-		smmSpendOperatingTestProperties[kSmmSpendStartKey] = "1000000";
-		smmSpendOperatingTestProperties[kSmmSpendSpentKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendLogAdjustmentKey] = "0";
-		smmSpendOperatingTestProperties["_smm.diet.bought"] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "0";
-		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "100000";
-		smmSpendOpenGarbo = 0;
-		smmSpendOperatingTestLog = ""; // truncated after crash before END
-		int interruptedGuardOp = smmDBookPurchases(true);
-		check(interruptedGuardOp == 100000
-			&& smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int() == 0
-			&& smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 0,
-			"interrupted guarded segment folds provisional charge into operating on commit");
-
 		// Negative stored property values cannot reduce totals or produce negative spend
 		smmSpendOperatingTestProperties[kSmmSpendGarboKey] = "-500";
 		smmSpendOperatingTestProperties[kSmmSpendOperatingKey] = "-200";
-		smmSpendOperatingTestProperties[kSmmSpendGarboPendingKey] = "-100";
 		smmSpendOperatingTestLog = "";
 		smmSpendRefreshOperating();
 		check(smmSpendOperatingProperty(kSmmSpendGarboKey).to_int() == 0
-			&& smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 0
-			&& smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int() == 0,
+			&& smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int() == 0,
 			"negative stored spend properties clamp safely to 0");
 	} finally {
 		clear(smmSpendOperatingTestProperties);

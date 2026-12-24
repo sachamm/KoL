@@ -132,10 +132,6 @@ boolean smmDailyOwnedCraftMethod(string method,int quantity,int paidTurns,int co
  return false;
 }
 
-int smmDailyCraftPurchaseLimit(int quantity, float inputValue, int configured) {
- return quantity > 0 && inputValue > 0 && configured > 0 ? max(0, min(configured, floor(inputValue / quantity))) : 0;
-}
-
 boolean smmDailyCombatItemReady(boolean reusable, int physical, int spare) {
  return physical > 0 && (reusable || spare > 0);
 }
