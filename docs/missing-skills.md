@@ -34,7 +34,7 @@ KoLmafia records 1,959 banked karma. The first two tiers have 14 "karma" skills,
 | 1. Pays for itself | 4 | 4.3M | 4.3M | Get now, except Sloth: buy it around the Crimbo close |
 | 2. Under 250k each | 12 | 1.4M | 5.7M | Get now |
 | 3. 250k to 700k each | 12 | 4.9M | 10.6M | Next; grimoires around the Crimbo close |
-| 4. 700k to 1.6M each | 11 | 12.5M | 23.1M | As the daily budget allows |
+| 4. 700k to 1.6M each | 11 | 12.5M | 23.1M | As the daily budget allows; Greed around the Crimbo close |
 | 5. 2M to 3M each | 2 | 4.9M | 28.0M | After tier 4 |
 | 6. 9M to 32M each | 7 | 121.4M | 149.4M | Wait for a sale of 20% or more |
 | 7. Over 50M each | 7 | 1,457M | 1,607M | Don't buy now |
@@ -43,11 +43,11 @@ The daily cap is half the day's net Meat. From December 18 to 23 that half was b
 
 ### Tier 1: pays for itself
 
-| Skill | Cheapest way | Cost | Return | Payback |
-|---|---|---:|---|---|
-| Sloth Enthusiast + SLEEP(5) | Grimoire in the mall around the close; finished chip in the mall | 395k + 114k | One more Fiesta Exit a day, 15,000 Meat | about 34 days |
-| OVERCLOCK(10) | Craft the chip, and craft a zero-trust tanktop | 93k + 16k | 10 free fights a day, roughly 2,000 to 7,000 Meat | 2 to 8 weeks |
-| Steely-Eyed Squint | The Western Look in the mall (last sale 3.25M) | 3.7M | About 0.4 more spice melange a day, 70,000 to 85,000 Meat | about 7 weeks |
+| Skill | Cheapest way | Cost | Return | Payback | After ascension |
+|---|---|---:|---|---|---|
+| Sloth Enthusiast + SLEEP(5) | Grimoire in the mall around the close; finished chip in the mall | 395k + 114k | One more Fiesta Exit a day, 15,000 Meat | about 34 days | Sloth: reread; SLEEP(5): karma |
+| OVERCLOCK(10) | Craft the chip, and craft a zero-trust tanktop | 93k + 16k | 10 free fights a day, roughly 2,000 to 7,000 Meat | 2 to 8 weeks | karma |
+| Steely-Eyed Squint | The Western Look in the mall (last sale 3.25M) | 3.7M | About 0.4 more spice melange a day, 70,000 to 85,000 Meat | about 7 weeks | karma |
 
 **Steely-Eyed Squint** doubles item drops for one adventure, once a day. Garbo casts it, when known, for its free giant sandworm fights, and those take no adventures, so one cast can cover all of them.
 
@@ -56,7 +56,7 @@ The daily cap is half the day's net Meat. From December 18 to 23 that half was b
 - Eleven drops is a small sample, so payback could be anywhere from 5 to 11 weeks.
 - It leaves no reusable copy, so it should be first in line for karma.
 
-**Sloth Enthusiast and SLEEP(5)** each add 5 free rests. With 31 rests the Cincho gives 430 Cinch: 7 Fiesta Exits at 60 each, and 10 left over. An eighth needs 480, which takes both skills. One alone adds no Exit. The 15,000 Meat is the [measured Rift value](resource-ledger.md) of a forced noncombat, and it only applies on days when `forced.nc` gets the Cinch. On days when garbo takes it, the return is small.
+**Sloth Enthusiast and SLEEP(5)** each add 5 free rests. The 395k is the mall price, following D3 below; crafting Sloth was 351k that day. With 31 rests the Cincho gives 430 Cinch: 7 Fiesta Exits at 60 each, and 10 left over. An eighth needs 480, which takes both skills. One alone adds no Exit. The 15,000 Meat is the [measured Rift value](resource-ledger.md) of a forced noncombat, and it only applies on days when `forced.nc` gets the Cinch. On days when garbo takes it, the return is small.
 
 **OVERCLOCK(10)** needs more than the chip. `cyber.free` also requires:
 
@@ -141,7 +141,7 @@ The return is an estimate from KoLmafia's drop data (hacker items at 15% base, a
 | Holiday Weight Gain | A Crimbo Carol, Ch. 1 | Seal Clubber maximum HP buff | 23.9M | 2026-12-11 | reread |
 | Wrath Enthusiast | Grimoire of Wrath | instant kill, then 99 adventures of Everything Looks Red | 31.8M | 2026-12-24 | reread |
 
-The Crimbo Carols look class-limited, so read one only while playing its class. The evidence is Chapter 5: the used copy is held, but its Disco Bandit skill isn't known to a Turtle Tamer.
+The Crimbo Carols look class-limited, so read one only while playing its class. The evidence is Chapter 5: the used copy is held, but its Disco Bandit skill isn't known to a Turtle Tamer. If so, a used copy only works in that class, and keeping the skill for other classes takes karma.
 
 ### Tier 7: over 50M each
 
@@ -197,7 +197,7 @@ A Demonic Store sells six of the seven for 1,000 Hell gems each while the event 
 | **Total** | 6,071k | 3,511k | 3,728k |
 
 - **Buy them, around the close.** This follows decision D3 on [#469](https://github.com/sachamm/KoL/issues/469): the grimoires are bought in the mall, after the event if that is cheaper, and Sacha sets the ceilings after the January 1 preview.
-- **Greed is the one that is cheaper to craft**, by about 16% that day. If that still holds at the close, making that one by hand would be an exception to D3 for Sacha to approve.
+- **Greed and Sloth were cheaper to craft that day**, by about 16% (244k) and 11% (44k). If that still holds at the close, making either by hand would be an exception to D3 for Sacha to approve.
 - **Don't leave it for months.** Older one-off Crimbo books now cost far more.
 - **One ceiling covers all seven.** `smm.daily.crimboCloseGrimoireMax` also applies to Wrath (28–33M), so keep it well below that.
 - **Gluttony** does nothing with the current diet: no food of size 6 or more was eaten on the days checked from December 1 to 23.
