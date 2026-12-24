@@ -1773,7 +1773,8 @@ Definitions), in `smmDCSGarboValueFrom` (`smmDailyCrimboSplit.ash`):
   `smm.crimbo.garboBones`: the rise in `_knuckleboneDrops` over the call, the
   turns it played, and the familiar out when garbo returned. It logs
   `garbo bones: N in T turns (r=...), familiar ...`, adding "r is a lower bound"
-  when the day's 100 were reached. Until one is stored, r is 0 and there is no
+  when the day's 100 were reached. A call that starts with the day's 100 already
+  dropped stores nothing and keeps the stored r. Until one is stored, r is 0 and there is no
   bone term. Plan figures: 0.60 on Dec 22 (Skeleton of Crimbo Past), 0.09 on
   Dec 19 (Sword of S Words).
 - The day's room is 100 less `_knuckleboneDrops` when the split is solved.

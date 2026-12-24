@@ -117,12 +117,19 @@ ck(smmDSetting("crimboBoneValue")=="5000"&&lm0.on&&nr(lm0.bone,3000)&&lm0.rate==
 spT("_knuckleboneDrops","54");smmDCLNoteGarboBonesNow("garbo.final","garbo -40 nodiet",40,30);string stored=smmDGet(kSmmDCLGarboBonesKey);
 smmDCLNoteGarboBonesNow("garbo.final","garbo nobarf",80,0);smmDCLNoteGarboBonesNow("diet.finish","garbo -40",80,0);smmDCLNoteGarboBonesNow("garbo.final","garbo",12,0);
 SmmDCSGarboBones nb=smmDCSParseGarboBonesFrom(smmDGet(kSmmDCLGarboBonesKey));
-ck(stored==smmDGet(kSmmDCLGarboBonesKey)&&nb.ok&&nb.turns==40&&nb.bones==24&&nb.familiar!=""&&nb.day==split_string(smmDEpoch(),":")[0],"garbo.final of 40 turns stores r; nobarf, diet.finish and short calls do not: "+stored);
+spT("_knuckleboneDrops","100");smmDCLNoteGarboBonesNow("garbo.final","garbo -60 nodiet",60,100);
+ck(stored==smmDGet(kSmmDCLGarboBonesKey)&&nb.ok&&nb.turns==40&&nb.bones==24&&nb.familiar!=""&&nb.day==split_string(smmDEpoch(),":")[0],"garbo.final of 40 turns stores r; nobarf, diet.finish, short calls and a call begun at the day's 100 do not: "+stored);
+// The split line's supply: live piles only (not spent, not the Giant Vein, not excluded today)
+smmDCLMapLoaded=true;clear(smmDCLMapCache);mp("1,1","hot",10);mp("2,2","cold",20);smmDCLMapCache["3,3"]=mr(1,3,3,"hot",true,30);
+SmmDCLMapRow gvr=mr(1,4,4,"physical",false,40);gvr.poiKey="gembonanza";gvr.poiTitle="Giant Vein";smmDCLMapCache["4,4"]=gvr;mU("5,5","hot",50,10);
+int sup=smmDCLPileSupplyNow();smmDCLMapLoaded=false;int sup0=smmDCLPileSupplyNow();clear(smmDCLMapCache);
+ck(sup==2&&sup0==0,"pile supply: "+sup+" live of 5 rows, "+sup0+" without a map");
 // The split line's 2.4 fields
 SmmDCSplit ls=p6Split(post,300,0.6,149000);ls.k=290;
 string lg=smmDCSSplitBoneLogFrom(150,ls,lm,gb);string ln=smmDCSSplitBoneLogFrom(500,ls,new SmmDCSGarboModel(),new SmmDCSGarboBones());
 ck(lg==" supply=150 tail=150 b=5000 r=0.60 (garbo.final 20261222: 24 bones in 40 turns) garbo=10 bones=30000 room=70 familiar=Skeleton of Crimbo Past"
-&&ln==" supply=500 tail=0 b=0 r=0.00 (no garbo.final of 30+ turns stored) garbo=10 bones=0 room=0 familiar=unknown",lg+" / "+ln);
+&&ln==" supply=500 tail=0 b=0 r=0.00 (no bone model: garbo runs nobarf or the split is not solved) garbo=10 bones=0 room=0 familiar=unknown"
+&&smmDCSSplitBoneLogFrom(0,ls,smmDCSGarboModelFrom(3000,0,0,0),new SmmDCSGarboBones()).contains_text(" r=0.00 (no garbo.final of 30+ turns stored) garbo=10 bones=0 room=100 "),lg+" / "+ln);
 clear(smmDTestProps);smmDTestMode=false;smmDCSGarboNow=new SmmDCSGarboModel();
 }
 void main(){

@@ -4084,6 +4084,7 @@ SmmDCSGarboBones smmDCLGarboBonesNow(){return smmDCSParseGarboBonesFrom(smmDGet(
 SmmDCSGarboModel smmDCLGarboModelNow(){return smmDCSGarboModelFrom(max(0,smmDSettingInt("crimboBoneValue")).to_float(),smmDCSBoneRateFrom(smmDCLGarboBonesNow()),max(0,smmDGet("_knuckleboneDrops").to_int()),0);}
 void smmDCLNoteGarboBonesNow(string task,string command,int turns,int bonesBefore){
 if (!smmDCSBoneRateDueFrom(task,command,turns)) return;
+if (bonesBefore>=kSmmDCSBoneDailyCap){smmDLog(task,"NOTE","garbo bones: the day's 100 were reached before this call, so its "+turns+" turns say nothing of r; the stored r stays");return;}
 int after=max(0,smmDGet("_knuckleboneDrops").to_int());int bones=max(0,after - max(0,bonesBefore));
 string fam=my_familiar()==$familiar[none]?"none":my_familiar().to_string();
 smmDSet(kSmmDCLGarboBonesKey,smmDCSFormatGarboBones(split_string(smmDEpoch(),":")[0],turns,bones,fam));
@@ -4095,7 +4096,7 @@ boolean smmDCLHasTOut;SmmDCLOutside smmDCLTOut;
 SmmDCLOutside smmDCLOutsideNow(){
 if (smmDTestMode&&smmDCLHasTOut) return smmDCLTOut;
 boolean pd=!smmDCSHasNoBarfFrom(smmDSetting("garboArgs"));boolean ac=get_property("stenchAirportAlways")=="true"||get_property("_stenchAirportToday")=="true";
-if (pd) smmDCSGarboNow=smmDCLGarboModelNow();else smmDCSGarboNow=smmDCSGarboModelFrom(0.0,0.0,0,0);
+if (pd) smmDCSGarboNow=smmDCLGarboModelNow();else smmDCSGarboNow=new SmmDCSGarboModel(); // nobarf: no Barf turns, no bones
 return new SmmDCLOutside(pd,smmDCSOutsideVoaFrom(smmDCEffectiveTurnValue().to_float(),pd),smmDCSTicketFrom(ac,false,ac?0:mall_price($item[one-day ticket to Dinseylandfill])),pd?smmDCLSplitExtrasNow():0.0);
 }
 boolean smmDCLOutsideGarboProfitableNow(int rem){if (rem<=0) return false;SmmDCLOutside o=smmDCLOutsideNow();return !smmDCSMapDownSkipGarboFrom(true,rem,o.voa,o.extras,o.ticket);}

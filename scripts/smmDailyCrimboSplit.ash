@@ -57,7 +57,7 @@ boolean smmDCSBoneRateDueFrom(string task,string command,int turns){return task=
 string smmDCSSplitBoneLogFrom(int supply,SmmDCSplit s,SmmDCSGarboModel m,SmmDCSGarboBones g){
 int n=max(0,s.turns - s.k);
 return " supply="+max(0,supply)+" tail="+max(0,s.turns - max(0,supply))+" b="+(m.on?round(m.bone):0)+" r="+to_string(m.on?m.rate:0.0,"%.2f")
-+(g.ok?" (garbo.final "+g.day+": "+g.bones+" bones in "+g.turns+" turns)":" (no garbo.final of "+kSmmDCSBoneRateMinTurns+"+ turns stored)")
++(!m.on?" (no bone model: garbo runs nobarf or the split is not solved)":g.ok?" (garbo.final "+g.day+": "+g.bones+" bones in "+g.turns+" turns)":" (no garbo.final of "+kSmmDCSBoneRateMinTurns+"+ turns stored)")
 +" garbo="+n+" bones="+round(m.on?smmDCSBoneTermFrom(n,m.bone,m.rate,m.room):0.0)+" room="+(m.on?m.room:0)
 +" familiar="+(g.ok&&g.familiar!=""?g.familiar:"unknown");
 }
