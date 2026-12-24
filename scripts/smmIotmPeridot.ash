@@ -95,6 +95,12 @@ void smmIRGeneratePeridot() {
     }
 }
 
+// An ordinary choice KoLmafia has a decision for. The worker's own choices
+// (1557 Peridot, 1562 Mobius ring) are never automated this way.
+boolean smmIRChoiceConfigured(int choice, string setting) {
+    return choice>0 && choice!=1557 && choice!=1562 && setting!="" && setting!="0";
+}
+
 boolean smmIRPeridotDispatch(SmmIRWork work) {
     if (work.kind!="peridot.target" || work.allowed_turns!=1 || work.batch!=0 || current_round()>0 || handling_choice()
         || !smmIRPeridotReady(work.zone) || work.foe==$monster[none] || work.foe.boss || !work.foe.copyable
@@ -126,6 +132,14 @@ boolean smmIRPeridotDispatch(SmmIRWork work) {
     } finally {
         try {
             if (handling_choice() && last_choice()==1557) run_choice(2); // I choose peace
+            // The raw zone entry can also land on an ordinary choice noncombat,
+            // which nothing above resolves. Take the option KoLmafia is set to
+            // take, as adv1 would. An unconfigured choice stays open: the route
+            // stops on it and restores the saved outfit once it is resolved.
+            if (handling_choice() && smmIRChoiceConfigured(last_choice(),get_property("choiceAdventure"+last_choice()))) {
+                run_choice(-1);
+                if (current_round()>0) run_combat();
+            }
         } finally {
             set_property("choiceAdventure1557",choice); set_property("choiceAdventure1562",mobius); smmIRSetAutoAttack(autoattack);
         }

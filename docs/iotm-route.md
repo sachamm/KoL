@@ -76,7 +76,7 @@ Ordinary Interesting Coin purchases occur only above the reserve, never down to 
 
 The planner evaluates **Black Rose, Rock, Mushroom, Tall Grass, and Thanksgarden together**, using owned seeds and the actual installed crop. They are alternatives for one slot, not five simultaneous sources of daily income. Owned Pumpkin, Peppermint, Skeleton, Beer and Winter seeds are also evaluated using Mafia's native growth tables. They are not assumed owned from your stated date range. An unrecognized future crop is explicitly unpriced and retained. The Skeleton garden's day-six combat is not treated as a normal item harvest. Pumpkin growth between the huge and ginormous images uses the minimum age known from the current image, which can understate how near the next stage is.
 
-The default horizon is 14 days. Dynamic programming compares picking now against growing: cornucopia/megacopia schedules, three independent rock plots, Mushroom fertilization and harvest levels, and ordinary/very-tall grass yields. Ordinary grass and mature-grass outputs use conservative minimum documented reward prices because their probability distribution is unknown. Mushroom crop level persists while a different garden is installed; the model does not grow it passively during that absence. Piranha daily loot is counted only in the Mushroom alternative.
+The default horizon is 14 days. Dynamic programming compares picking now against growing: cornucopia/megacopia schedules, three independent rock plots, Mushroom fertilization and harvest levels, and ordinary/very-tall grass yields. Ordinary grass and mature-grass outputs use conservative minimum documented reward prices because their probability distribution is unknown. Mushroom crop level persists while a different garden is installed; the model does not grow it passively during that absence. Piranha daily loot is counted only in the Mushroom alternative. The Mushroom worker makes two adventures in one action: the day's free piranha plant fight, then the zero-turn Mushy Center choice (fertilize or pick). It is not generated while overdrunk.
 
 For an installed Black Rose, the actual known layout is extrapolated across the horizon, excluding already-taken nodes today. Unknown future maze growth is not credited. A new random maze is unpriced unless Future cash surplus is scored separately; finite Museum credit is applied to the first harvest batch only, not repeatedly over the horizon. `gardenDaily.black_rose` supplies a forecast; that forecast gets no income during its first ten growth days. Replacing an installed Black Rose includes ten days of observed daily income as a reset penalty, plus `gardenResetValue` for other progress. Automatic Black Rose replacement is disabled unless `allowRoseReset=true`.
 
@@ -158,7 +158,9 @@ The solver respects current-epoch reservations belonging to other scripts. Each 
 
 The dedicated `smm-iotm-route.ccs` invokes the existing damage/survival strategy through `smmIotmCombat.ash`. It bypasses the broader routine's optional replacements, banishes, item uses and instakills. A queued acorn/Sword intent is checked against the actual foe and current skill availability; queuing is never recorded as successful use.
 
-Workers restore equipment and familiar equipment when the encounter is finished. The outer route saves/restores CCS, battle action, autoattack, mood, adventure hooks, familiar script, recovery and automatic-purchase settings. Mall/NPC/coinmaster/stash/shop acquisition is disabled while workers run; existing preferences for retrieving owned closet/storage items are retained. Saved settings can be recovered with `reset` following a hard interruption. An unfinished encounter or defeat stops the route; gear restoration waits until that encounter can be resolved.
+Workers restore equipment and familiar equipment when the encounter is finished. The outer route saves/restores CCS, battle action, autoattack, mood, adventure hooks, familiar script, recovery and automatic-purchase settings. Mall/NPC/coinmaster/stash/shop acquisition is disabled while workers run; existing preferences for retrieving owned closet/storage items are retained. Saved settings can be recovered with `reset` following a hard interruption. An unfinished encounter or defeat stops the route; gear restoration waits until that encounter can be resolved. The next executing route call (or catalog close-out) then restores the saved outfit itself when no route is active and no encounter is open, so a worker that ended inside a choice does not block later calls; with an encounter still open it stops as before. The Peridot worker enters its zone with a direct request: when that lands on an ordinary choice, it takes the option KoLmafia is set to take and leaves an unconfigured choice open.
+
+Only a defeat during a worker counts as that worker's defeat (Beaten Up grew while it ran). Beaten Up left over from before the route is noted in the plan; candidates that can fight (a named monster or zone, or paid turns) are not generated until it is gone, and the other actions run.
 
 The receipt is Mafia's `data/smm-iotm-route-last.txt`: attempted action IDs, confirmed success, actual paid turns, direct Meat delta, adventures gained, and confirmed Display Case transfers. `REPLAN` lines give the reason for each new planning pass and the final `SUMMARY` line counts actions and passes. Loot may be retained/placed rather than sold, so direct Meat receipts do not equal avoided collection purchases or non-cash rank utility. Consult Mafia's session log for item drops. A failed worker is blocked for the rest of that invocation; it cannot loop indefinitely on a stale flag.
 
@@ -331,9 +333,11 @@ opposing rate effect leave the charge unused. `smm.IR.photoEffect` can select
 
 These are free contextual utility, with no invented cash return. Each claim
 requires an installed booth and VIP key, honors charge reservations, checks
-the context again, verifies exactly 50 additional effect turns and one native
-charge, and requires unchanged turns, adventures, Meat and MP. Changed effects
-force replanning. Eighteen Photo Booth checks pass offline; no live claim was
+the context again, verifies at least 50 additional effect turns and one native
+charge, and requires unchanged turns, adventures and Meat. The turn count is a
+minimum because KoLmafia's own count can trail the game's (an effect it had
+counted off may still hold a turn); MP is no cost of the claim and is not
+checked. Changed effects force replanning. Twenty-two Photo Booth checks pass offline; no live claim was
 made. Native command and effect mappings follow
 [PhotoBoothCommand](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/textui/command/PhotoBoothCommand.java)
 and [ChoiceAdventures](https://github.com/kolmafia/kolmafia/blob/main/src/main/java/net/sourceforge/kolmafia/session/ChoiceAdventures.java).
@@ -728,9 +732,13 @@ equipment displacement and timing. It is not realized income.
 `products` and `effects` declare numeric `id=minimum` receipt pairs; `meat` is a
 minimum direct gain. Execution validates exact ring grammar, current symbol
 availability and other owners' holds, then verifies every consumed symbol,
-clock adventures, chair rests, fur XP, declared reward minima, unchanged paid
-turns/MP and clean completion. Choice settings/scripts restore on every exit.
-A partial or mismatched run aborts without falling through to legacy choices.
+clock adventures, chair rests, fur XP (up to the 400-experience cap), declared
+reward minima, unchanged paid turns, MP (unchanged, or not lower when the plan
+uses the vessel) and clean completion. Choice settings/scripts restore on every
+exit. A partial run, or one that ends inside an encounter, aborts without
+falling through to legacy choices. Once every symbol is confirmed used, a
+receipt that does not match is reported and the run continues: nothing is left
+for the legacy choices to spend.
 Both optimized and established uses share a resource lease. The 13-case Mayam
 fixture covers full plans, repeated/wrong-ring symbols, partial baselines,
 shared holds, receipt formats and logged-out refusal. Native sources:

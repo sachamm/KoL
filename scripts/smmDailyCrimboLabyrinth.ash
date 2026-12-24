@@ -1,9 +1,11 @@
 // smmDaily in the Endless Hell Labyrinth (Crimbo 2026): the council plan's
 // P1 and P2 (docs/daily-script.md, "Crimbo 2026").
 //
-// The labyrinth is a JavaScript map (crimbo26.php). Its map pages are
-// compressed and nobody has saved one, so the rooms come from coordinates
-// Sacha sets after looking at the map:
+// The labyrinth is a JavaScript map (crimbo26.php). smmCrimboMap.js reads it
+// (piles, veins, the Giant Vein and rooms, with the ones this character has
+// used marked spent). When that live map is valid today it alone decides the
+// targets (smmDCLExecutableVeins / smmDCLExecutableRooms, #370). Only without
+// one are the coordinates Sacha sets by hand used, as a fallback:
 //   smm.daily.crimboRooms = X,Y|The Quiet Sacrifice Museum|physical;X,Y|...
 //   smm.daily.crimboVeins = X,Y;X,Y
 // A fight is crimbo26.php?action=adventure&pos=X,Y; a gem vein is
@@ -19,12 +21,15 @@
 // fights; physical rooms did no damage, hot rooms ~3,200 HP a fight (biggest
 // hit 1,568). Rooms are a bet on the pickaxe, so:
 //
-// - ask.crimbo asks at the start (default yes) whether to spend up to
-//   smm.daily.crimboTurns (50) turns here today; garbo leaves them (garbo -N)
-//   and crimbo.labyrinth, right after garbo, spends them: veins first, then
-//   rooms by modelled value. A stop, or turns not spent, fall to garbo.final.
+// - ask.crimbo asks at the start (default yes) whether to spend labyrinth
+//   turns today; garbo leaves them (garbo -N) and crimbo.labyrinth, right
+//   after garbo, spends them: gem piles and the Giant Vein first, then veins,
+//   then rooms by modelled value. Veins and rooms take at most
+//   smm.daily.crimboTurns (50) a day, a cap lifted on a Crimbo-first day
+//   (smm.daily.crimboFirst). A stop, or turns not spent, fall to garbo.final.
 // - Room value per fight = rate x item value + gems from T/Q/U monsters +
-//   pickaxe term (pooled: (finds + 1) / (fights + 425) x 2.6M) - heal cost.
+//   pickaxe term (pooled: (finds + 1) / (fights + kSmmDCLPickaxePriorFights,
+//   2000) x 2.6M) - heal cost.
 //   Under smm.daily.crimboStopValue (5,175) the day's labyrinth turns stop.
 // - Only physical and hot rooms; hot ones only with max HP >= crimboHotMaxHp
 //   and full HP. Healing never rests (smmSpendRestoreOwnedHP); free rests are
@@ -326,6 +331,15 @@ boolean smmDCLFreeKillWorth(boolean forLocket, float crimboEv, float garboBaseli
 // non-jackpot realized value is under 60% of modelled non-jackpot EV.
 boolean smmDCLYieldDriftTripped(int fights, float sumRealized, float sumExpected) {
 	return fights >= 20 && sumExpected > 0 && sumRealized < 0.60 * sumExpected;
+}
+
+// #432: one 20-fight window under 60% happens by chance (room items drop at
+// 10-30%: at 20%, 2 or fewer drops in 20 fights is about one window in five),
+// so the breaker trips only when two consecutive, disjoint windows both fall
+// short (about one in 25 per check at that rate; checked before each fight,
+// so a long room day still sees more than that).
+boolean smmDCLDriftTwoWindowsTripped(float olderRealized, float olderExpected, float newerRealized, float newerExpected) {
+	return smmDCLYieldDriftTripped(20, olderRealized, olderExpected) && smmDCLYieldDriftTripped(20, newerRealized, newerExpected);
 }
 
 // Dedicated free-kill macro validator: allowlists ONLY replica bat-oomerang
@@ -2726,7 +2740,6 @@ void smmDCFreeKills() {
 		smmDCLFkStop("locket monster list returned empty (unknown locket state)", false);
 		return;
 	}
-	boolean yachtzeeDefer = smmDGet("_smm.daily.yachtzeeDefer") == epoch;
 	if (smmDGet("_smm.daily.crimboLocketMissing") != epoch) { // #390 2.7: logged daily until 0
 		smmDSet("_smm.daily.crimboLocketMissing", epoch);
 		smmDLog(task, "NOTE", "locket: " + length(missing) + " labyrinth monsters still missing (one letter each)" + (missing != "" ? " (" + missing + ")" : ""));
@@ -2807,11 +2820,6 @@ void smmDCFreeKills() {
 				}
 				smmDSet(kSmmDCLFkDoneKey, epoch);
 				smmDLog(task, "NOTE", "no eligible combat room");
-				break;
-			}
-			if (!forLocket && yachtzeeDefer) {
-				smmDSet(kSmmDCLFkDoneKey, epoch);
-				smmDLog(task, "NOTE", "Yachtzee deferral active; post-locket free kills reserved for garbo");
 				break;
 			}
 			float ev = bestEv;
@@ -3515,23 +3523,25 @@ int smmDCLLogTurn(string key) {
 	return count(parts) >= 2 && parts[1].is_integer() ? parts[1].to_int() : 0;
 }
 
-// Check realized-yield drift over the most recent 20 paid fights in the
-// current epoch, sorted by numeric turn count (daily reset on new epoch, #370).
+// Check realized-yield drift over the most recent 40 paid fights in the
+// current epoch, as two disjoint 20-fight windows (#432), sorted by numeric
+// turn count (daily reset on new epoch, #370).
 boolean smmDCLDriftNow(string epoch) {
 	smmDCLReadLog();
 	string [int] keys;
 	string prefix = epoch + "|";
 	foreach k, t in smmDCLLog if (k.starts_with(prefix) && t.kind == "fight" && t.expectedEV > 0) keys[count(keys)] = k;
-	if (count(keys) < 20) return false;
+	if (count(keys) < 40) return false;
 	sort keys by smmDCLLogTurn(value);
-	float sumExp = 0.0;
-	float sumReal = 0.0;
-	for i from count(keys) - 20 to count(keys) - 1 {
+	float [int] sumExp = {0: 0.0, 1: 0.0};
+	float [int] sumReal = {0: 0.0, 1: 0.0};
+	for i from count(keys) - 40 to count(keys) - 1 {
 		SmmDCLTurn t = smmDCLLog[keys[i]];
-		sumExp += t.expectedEV;
-		sumReal += t.realizedValue;
+		int w = i < count(keys) - 20 ? 0 : 1;
+		sumExp[w] += t.expectedEV;
+		sumReal[w] += t.realizedValue;
 	}
-	return smmDCLYieldDriftTripped(20, sumReal, sumExp);
+	return smmDCLDriftTwoWindowsTripped(sumReal[0], sumExp[0], sumReal[1], sumExp[1]);
 }
 
 int smmDCLActiveStepBudget(boolean bounded, int stopAt) {
@@ -4561,7 +4571,8 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			if (pile.giant && smmDGet(kSmmDCLGiantKey) == "true") continue;
 			triedPiles[pile.pos] = true;
 			string shortKey = (pile.giant ? "giant:" : "") + pile.element;
-			if ((smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
+			int listNeed = pile.giant ? 0 : smmDCPNeed(pile.pos); // #432: the same #411 guards as the default loop
+			if (listNeed <= 0 && (smmDCLPileShort contains shortKey) && pile.distance >= smmDCLPileShort[shortKey]) {
 				int refHave = (shortHaveByKey contains shortKey) ? shortHaveByKey[shortKey] : numeric_modifier(pile.element + " Resistance").to_int();
 				if (!(shortCapByKey contains shortKey)) shortCapByKey[shortKey] = smmDCLResCapabilityScore(pile.element);
 				batchDeferred[pile.pos] = smmDCLFormatShortDefer(pile.element, refHave, shortCapByKey[shortKey]);
@@ -4570,6 +4581,12 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			}
 			if (!pile.giant && !smmDCLDress("pile", pile.element)) { if (!smmDCLCheckNoRestSpent("pile dress")) return; smmDLog(task, "NOTE", "the " + pile.element + " resistance maximize failed; picking up anyway"); }
 			if (!smmDCLCheckNoRestSpent("pile dress")) return;
+			int dressedRes = numeric_modifier(pile.element + " Resistance").to_int();
+			if (smmDCLListedShort(listNeed, dressedRes, smmDCLFeelPeacefulReady())) { // #411/#432: no visit, the page would only say no
+				batchDeferred[pile.pos] = smmDCLFormatResDefer(pile.element, listNeed, dressedRes, smmDCLResCapabilityScore(pile.element));
+				if (actionRounds < 20) { smmDCLDeferBatch(batchDeferred); clear(batchDeferred); stopAt = smmDCLRefreshSplitNow(task, bounded, stopAt, 0); rebuildActions = true; break; }
+				continue; // per pile: another pile of this element may list a lower need
+			}
 			if (have_effect($effect[Beaten Up]) > 0) { smmDCLStop("Beaten Up before a gem pile", true); return; }
 			if (my_maxhp() < hpFloor) {
 				smmDCLDeferPos(pile.pos, smmDCLFormatHpDefer(hpFloor, my_maxhp(), smmDCLHpCapabilityScore()));
@@ -4875,7 +4892,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 				return;
 			}
 			if (smmDCLDriftNow(epoch)) {
-				smmDCLStop("realized non-jackpot yield over last 20 fights fell under 60% of modelled EV", false);
+				smmDCLStop("realized non-jackpot yield fell under 60% of modelled EV in each of the last two 20-fight windows", false);
 				return;
 			}
 			vaporRetried = true;
@@ -4895,7 +4912,7 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 			return;
 		}
 		if (smmDCLDriftNow(epoch)) {
-			smmDCLStop("realized non-jackpot yield over last 20 fights fell under 60% of modelled EV", false);
+			smmDCLStop("realized non-jackpot yield fell under 60% of modelled EV in each of the last two 20-fight windows", false);
 			return;
 		}
 		SmmDCLRoom [int] rooms = smmDCLExecutableRooms();
@@ -4941,13 +4958,17 @@ void smmDCLRunCore(string task, boolean bounded, int stopAt) {
 		if (count(batchDeferred) > 0) smmDCLDeferBatch(batchDeferred);
 		smmDCLOutfitDone = "";
 		if (current_round() == 0 && !handling_choice() && !smmDCapacityLocked()) {
-			boolean restoreOk = smmDCLRestoreFamiliar(prevFam, prevFamEq);
-			if (!outfit("checkpoint")) restoreOk = false;
+			// #432: the checkpoint outfit goes on first, so the labyrinth's gear cannot
+			// block the familiar's item, and only then is the restore judged. A
+			// failure marks the task, never the whole run: garbo dresses itself.
+			boolean outfitOk = outfit("checkpoint");
+			boolean restoreOk = smmDCLRestoreFamiliar(prevFam, prevFamEq) && outfitOk;
 			if (!restoreOk) {
 				string msg = task + " failed to restore checkpoint outfit/familiar";
 				smmDLog(task, "FAIL", msg);
-				if (smmDTaskProblem == "") smmDTaskProblem = msg;
-				if (smmDStopRun == "") smmDStopRun = msg;
+				if (smmDCLStopChargesTaskFrom(true, smmDCLHostTask != "", false)) {
+					if (smmDTaskProblem == "") smmDTaskProblem = msg;
+				} else smmDLog(task, "NOTE", "checkpoint restore after the spend-down failed: charged to crimbo.labyrinth, " + smmDCLHostTask + " carries on (garbo dresses itself)");
 			}
 		} else {
 			smmDLog(task, "NOTE", "skipped checkpoint/familiar restore (combat/choice open or capacity lock active)");

@@ -63,6 +63,8 @@ jobs:
           git -C "$RUNNER_TEMP/kol-offline/ext/Bastille" checkout --quiet --detach 373d445019ea77e930fa34cc0fc7faff531d72dc
           git clone --quiet --no-checkout https://github.com/Ezandora/Choice-Override.git "$RUNNER_TEMP/kol-offline/ext/Choice-Override"
           git -C "$RUNNER_TEMP/kol-offline/ext/Choice-Override" checkout --quiet --detach a16a0a6ae4d424b52a69ec62de0f1b33d4e2a578
+      - name: Test the fixture harness itself
+        run: bash tests/smmdaily-harness-tests.sh
       - name: Run logged-out ASH and JavaScript fixtures
         run: bash tests/smmdaily-tests.sh
   runners:
@@ -94,14 +96,21 @@ jobs:
         with:
           node-version: 24.22.3
           package-manager-cache: false
-      - name: Test auto-merge gates
-        run: node --test .github/tests/auto-merge.test.cjs
-      - name: Snapshot fixtures
-        run: node --test tests/smmSnapshot-tests.cjs
+      # Every Node suite, by pattern, so a new file is run without a change here.
+      - name: Node test suites
+        shell: bash
+        run: node --test tests/*.cjs .github/tests/*.test.cjs
       - name: Windows runner fixtures
         shell: pwsh
         run: |-
           $ErrorActionPreference = 'Stop'
+          Get-ChildItem -LiteralPath tests -Filter 'kol-daily-*-tests.ps1' | Sort-Object Name | ForEach-Object { & $_.FullName }
+      # The scheduled tasks run powershell.exe (5.1); the PC has no pwsh.
+      - name: Windows runner fixtures under Windows PowerShell 5.1
+        shell: powershell
+        run: |-
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)" }
           Get-ChildItem -LiteralPath tests -Filter 'kol-daily-*-tests.ps1' | Sort-Object Name | ForEach-Object { & $_.FullName }
   gate:
     name: Repository CI

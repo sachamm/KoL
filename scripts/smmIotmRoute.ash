@@ -396,11 +396,12 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     SmmRPLease lease=smmRPBegin(smmIROwner);
     int turns=smmIRTurns(); int adv=my_adventures(); int meat=my_meat();
     int heads=item_amount($item[shrunken head])+equipped_amount($item[shrunken head]);
+    int beaten=have_effect($effect[Beaten Up]);
     try {
         result.attempted=true;
         result.success=smmIRDispatch(work);
         if (!result.success) result.reason="postcondition not confirmed; blocked for this run";
-        if (have_effect($effect[Beaten Up])>0 || handling_choice() || current_round()>0) {
+        if (smmIRNewDefeat(beaten,have_effect($effect[Beaten Up])) || handling_choice() || current_round()>0) {
             result.success=false; result.reason="unfinished encounter or defeat; route stopped";
         }
     } finally {
@@ -431,10 +432,13 @@ SmmIRResult smmIRExecute(SmmIRWork work) {
     return result;
 }
 
+void smmIRRecoverStaleGear(); // defined after smmIRRestoreSettings
+
 // Legacy close-out uses the same joint credit allocation as the route, even
 // when the full route is disabled. Reprice after each individual purchase.
 void smmIRSpendCatalogueCredits() {
     if (!smmIRCatalogueReady() || current_round()>0 || handling_choice()) return;
+    smmIRRecoverStaleGear();
     if (get_property("smm.IR.activeEpoch")!="" || get_property("smm.IR.pendingGear")!="")
         abort("Catalog close-out requires the active or interrupted IoTM route to be resolved first");
     for attempt from 1 to 3 {
@@ -631,6 +635,25 @@ void smmIRRestoreSettings() {
     set_property("smm.IR.savedSettings","");
 }
 
+// A worker that ends inside a choice or fight cannot have its gear restored
+// (smmIRExecute), and the run's cleanup clears only the active epoch. With no
+// route active and no encounter open, the saved outfit can belong to nothing
+// that is still running.
+boolean smmIRStaleGearLock(string active, string pending, boolean encounter) {
+    return active=="" && pending!="" && !encounter;
+}
+
+// Recover as iotmroute reset does, so one worker that ended inside an
+// encounter does not abort every later route call, on later days too. An open
+// encounter, or an outfit that cannot be put back, still stops the caller.
+void smmIRRecoverStaleGear() {
+    if (!smmIRStaleGearLock(get_property("smm.IR.activeEpoch"),get_property("smm.IR.pendingGear"),handling_choice() || current_round()>0)) return;
+    print("Restoring the outfit saved by an IoTM route action that ended inside an encounter.","orange");
+    if (!smmIRRestorePendingGear()) abort("Could not restore the outfit saved by an interrupted IoTM route action; inspect smm.IR.pendingGear, then use iotmroute reset.");
+    smmIRRestoreSettings();
+    set_property("smm.IR.combatSkill","");
+}
+
 SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
     if (!smmIREnabled()) { if (execute) smmIRGardenBreakfast(false); return new SmmRPPlan(); }
     if (inRonin() || my_path()!=$path[none]) { print("IoTM route requires unrestricted aftercore.","gray"); return new SmmRPPlan(); }
@@ -652,6 +675,7 @@ SmmRPPlan smmIRPrepareRoute(boolean free_only, boolean execute) {
         smmIRRestoreSettings();
         set_property("smm.IR.combatSkill",""); set_property("smm.IR.activeEpoch","");
     }
+    if (execute) smmIRRecoverStaleGear(); // plan calls stay read-only
     if (get_property("smm.IR.activeEpoch")!="") abort("IoTM route is already active, or was interrupted. Use iotmroute reset after resolving the encounter.");
     if (get_property("smm.IR.pendingGear")!="") abort("An interrupted IoTM outfit is waiting to be restored. Resolve the encounter and use iotmroute reset.");
     smmIRNoPaidTurns=free_only;
@@ -716,11 +740,12 @@ void smmIRRunPlan(SmmRPPlan plan) {
                 SmmRPContext valuation=new SmmRPContext(smmIROwner,smmIRTurnValue(),true,0,20000);
                 smmIRSelectedLoss=max(0.0,-smmRPEconomicValue(smmIRActions[next],valuation))*(work.kind=="farm" || smmIRBatchable(work.kind) ? units : 1);
                 string before=smmIRStateSignature();
+                int beaten=have_effect($effect[Beaten Up]);
                 SmmIRResult result=smmIRExecute(work); steps+=1;
                 log.append(next+"\t"+result.success+"\tpaid="+result.turns+"\tMeat="+result.meat_delta+"\tadventures gained="+result.adventures_gained+"\tdisplay="+result.displayed+"\t"+result.reason+"\n");
                 if (!result.success) { smmIRBlocked[next]=true; print("    NOT achieved ("+smmIRExpect[next]+") - "+result.reason,"orange"); }
                 else print("    achieved: "+smmIRExpect[next],"green");
-                if (handling_choice() || current_round()>0 || have_effect($effect[Beaten Up])>0
+                if (handling_choice() || current_round()>0 || smmIRNewDefeat(beaten,have_effect($effect[Beaten Up]))
                     || (get_property("smm.IR.clubPendingReview")!="" && get_property("clubEmNextWeekMonster")!="")) break;
                 // Real properties/inventory are read after every worker. When they
                 // match what the plan expected, the rest of the plan still stands.

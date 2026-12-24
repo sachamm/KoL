@@ -110,13 +110,26 @@ function New-KolDailyAuditCommand {
  'ash if (my_id().to_int() > 0 && get_property("_smm.daily.runnerAuditEpoch") == today_to_string() + ":" + my_ascensions() + ":" + my_id()) cli_execute("smmdaily audit"); else print("SMM_DAILY_AUDIT SKIPPED epoch/player changed");'
 }
 
+# Atomic: a temporary file replaces the target. Another process that holds the
+# target open without delete sharing (a status poller, Get-Content, an editor)
+# makes the replace fail, usually for a moment, so it is tried again briefly
+# (#422); what still fails is thrown for the caller to decide.
 function Write-KolDailyJson {
- param([string] $Path, $Value)
+ param([string] $Path, $Value, [int] $Attempts = 10, [int] $RetryMilliseconds = 200)
  $full = [IO.Path]::GetFullPath($Path)
  $temp = $full + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
  try {
   [IO.File]::WriteAllText($temp, ($Value | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding $false))
-  if ([IO.File]::Exists($full)) { [IO.File]::Replace($temp, $full, [NullString]::Value) }
-  else { [IO.File]::Move($temp, $full) }
+  for ($attempt = 1; ; $attempt++) {
+   try {
+    if ([IO.File]::Exists($full)) { [IO.File]::Replace($temp, $full, [NullString]::Value) }
+    else { [IO.File]::Move($temp, $full) }
+    break
+   } catch {
+    $cause = $_.Exception.GetBaseException()
+    if ($attempt -ge $Attempts -or -not ($cause -is [IO.IOException] -or $cause -is [UnauthorizedAccessException])) { throw }
+    Start-Sleep -Milliseconds $RetryMilliseconds
+   }
+  }
  } finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
 }

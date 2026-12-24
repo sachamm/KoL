@@ -6,47 +6,93 @@ name: Issue status
       - labeled
       - closed
       - reopened
+  # A close made with GITHUB_TOKEN starts no workflow, so an issue closed by a
+  # "Closes #N" PR that the Auto-merge PRs workflow merged never reaches the
+  # event above. Integration CI on main runs after every such merge; its
+  # completion, a daily timer and a manual run sweep the closed issues instead.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch: {}
 permissions:
   issues: write
 concurrency:
-  group: issue-status-${{ github.event.issue.number }}
+  group: issue-status-${{ github.event.issue.number || 'sweep' }}
   cancel-in-progress: false
 jobs:
   status:
+    # The script runs no repository code. A pull request's CI run is not a merge.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         with:
-          script: >
-            const statuses = ['status:backlog', 'status:ready', 'status:in-progress', 'status:review',
-            'status:blocked'];
+          script: |
+            const statuses = ['status:backlog', 'status:ready', 'status:in-progress', 'status:review', 'status:blocked'];
+            // Closed is the done state and carries no status label, status:done included.
+            const closedRemovals = [...statuses, 'status:done'];
+            const { owner, repo } = context.repo;
+            const labelNames = issue => (issue.labels || []).map(label => typeof label === 'string' ? label : label.name);
 
-            const params = {owner: context.repo.owner, repo: context.repo.repo, issue_number:
-            context.issue.number};
-
-            const {data: issue} = await github.rest.issues.get(params);
-
-            const names = issue.labels.map(label => typeof label === 'string' ? label : label.name);
-
-            if (names.includes('coordination')) return;
-
-            const selected = context.payload.label?.name;
-
-            let desired;
-
-            if (issue.state === 'closed') desired = null;
-
-            else if (context.payload.action === 'reopened') desired = 'status:backlog';
-
-            else if (statuses.includes(selected) && names.includes(selected)) desired = selected;
-
-            else desired = statuses.find(label => names.includes(label)) || 'status:backlog';
-
-            for (const name of statuses.filter(label => names.includes(label) && label !== desired)) {
-              try { await github.rest.issues.removeLabel({...params, name}); }
-              catch (error) { if (error.status !== 404) throw error; }
+            async function removeLabels(issueNumber, names) {
+              for (const name of names) {
+                try { await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name }); }
+                catch (error) { if (error.status !== 404) throw error; }
+              }
             }
 
-            if (desired && !names.includes(desired)) await github.rest.issues.addLabels({...params,
-            labels:[desired]});
+            if (context.eventName !== 'issues') {
+              const closed = new Map();
+              for (const name of closedRemovals) {
+                const found = await github.paginate(github.rest.issues.listForRepo,
+                  { owner, repo, state: 'closed', labels: name, per_page: 100 });
+                for (const issue of found) if (!issue.pull_request) closed.set(issue.number, issue);
+              }
+              let swept = 0;
+              for (const issue of closed.values()) {
+                const names = labelNames(issue);
+                if (issue.state !== 'closed' || names.includes('coordination')) continue;
+                const stale = closedRemovals.filter(label => names.includes(label));
+                await removeLabels(issue.number, stale);
+                swept++;
+                core.info(`#${issue.number} is closed: removed ${stale.join(', ')}.`);
+              }
+              core.info(`Swept ${swept} closed issue(s) that carried a status label.`);
+              return;
+            }
+
+            const params = { owner, repo, issue_number: context.issue.number };
+            const { data: issue } = await github.rest.issues.get(params);
+            const names = labelNames(issue);
+            if (names.includes('coordination')) return;
+            if (issue.state === 'closed') {
+              await removeLabels(issue.number, closedRemovals.filter(label => names.includes(label)));
+              return;
+            }
+
+            const present = statuses.filter(label => names.includes(label));
+            let desired;
+            if (context.payload.action === 'reopened') desired = 'status:backlog';
+            else if (present.length <= 1) desired = present[0] || 'status:backlog';
+            else {
+              // Runs for one issue can be superseded or start late, so this event's own label is
+              // not always the newest. Keep the status label that was added last.
+              const events = await github.paginate(github.rest.issues.listEvents, { ...params, per_page: 100 });
+              const added = events.filter(event => event.event === 'labeled' && present.includes(event.label?.name));
+              // The event list can lag behind the event that started this run, so count that one too.
+              const selected = context.payload.action === 'labeled' ? context.payload.label?.name : null;
+              if (present.includes(selected)) {
+                added.push({ id: Number.MAX_SAFE_INTEGER, created_at: context.payload.issue?.updated_at, label: { name: selected } });
+              }
+              added.sort((a, b) => (new Date(a.created_at) - new Date(b.created_at)) || (a.id - b.id));
+              desired = added.length ? added[added.length - 1].label.name : present[0];
+            }
+
+            // status:done means closed; an open issue never keeps it.
+            await removeLabels(issue.number, [...present.filter(label => label !== desired),
+              ...(names.includes('status:done') ? ['status:done'] : [])]);
+            if (!names.includes(desired)) await github.rest.issues.addLabels({ ...params, labels: [desired] });

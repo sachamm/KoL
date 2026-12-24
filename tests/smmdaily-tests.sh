@@ -147,6 +147,9 @@ mkdir -p "$STAGE_DIR/scripts" "$STAGE_DIR/data" "$STAGE_DIR/relay" \
 	|| { echo "Could not initialize work directory '$WORK_ROOT'."; exit 2; }
 SCHEDULED_TESTS_FILE="$WORK_ROOT/scheduled-tests.txt"
 : > "$SCHEDULED_TESTS_FILE"
+# Every "<test> <mode>" command a batch runs, for the mode check below (#460).
+SCHEDULED_MODES_FILE="$WORK_ROOT/scheduled-modes.txt"
+: > "$SCHEDULED_MODES_FILE"
 
 # Copies, not links: a JavaScript test that loads an ASH file through a link
 # fails with "Module not found" on Linux. Staging afresh into $STAGE_DIR avoids
@@ -236,6 +239,11 @@ batch_add() { # batch_add <worker> <case_id> <gCLI command>...
 		done
 		printf 'ash print("@@@SMM_END_%s_%s@@@");\n' "$RUN_ID" "$case_id"
 	} >> "$WORK_ROOT/batches/$worker.in"
+	for cmd in "$@"; do
+		case "$cmd" in
+			'try; '*Test' '*) printf '%s\n' "${cmd#try; }" >> "$SCHEDULED_MODES_FILE" ;;
+		esac
+	done
 }
 
 prepare_worker_dir() {
@@ -516,12 +524,13 @@ for entry in "${VERIFY_ENTRIES[@]}"; do
 done
 
 ASH_TESTS=(
+	smmMuseumPolicyTest smmDailyBuyGuardBridgeTest smmDailyGarboWiringTest
 	smmConfirmTest smmDcTransferTest smmRecoveryTest smmFundedPlanTest smmMayamTest
 	smmMuseumValuesTest smmConditionalDropsTest smmForcedNcValuesTest smmDailyRealmsTest
-	smmIotmPeridotTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
+	smmIotmPeridotTest smmIotmRouteGuardsTest smmIotmClubTest smmIotmBodyBudgetTest smmBackupCameraTest
 	smmIotmShopGearTest smmIotmCupidTest smmIotmCatalogueTest smmIotmPhotoTest
 	smmIotmMoreTest smmDailyBuffsTest smmPrismDayTest smmBastyTest smmIotmKiwiTest
-	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest
+	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmHalloTest
 	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
 	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest smmDailyBuyGuardTest
 	smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest
@@ -533,7 +542,7 @@ ASH_TESTS=(
 	smmDailyMappingTest smmDailyHealingTest smmDressupTest smmDietTest
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
-	smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
+	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
 	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyOrderTest
 )
 
@@ -567,10 +576,12 @@ for scenario in "${FORCES_SCENARIOS[@]}"; do
 	batch_add aborts "forces_$scenario" "try; smmDailyForcesFailureTest $scenario"
 done
 record_test smmDailyForcesFailureTest
-FENCE_SCENARIOS=(write garbo pending ambiguous corrupt conflict)
+FENCE_SCENARIOS=(write garbo pending ambiguous corrupt conflict recover-pending recover-combat recover-choice recover-missing effective-unknown)
 for scenario in "${FENCE_SCENARIOS[@]}"; do
 	batch_add aborts "fence_$scenario" "try; smmDailyFenceFailureTest $scenario"
 done
+# The D1a fence checks do not abort: they print a PASS verdict like any other test.
+batch_add aborts fence_d1a 'try; smmDailyFenceFailureTest d1a'
 record_test smmDailyFenceFailureTest
 batch_add aborts halt_abort 'try; smmDailyHaltAbortTest'; record_test smmDailyHaltAbortTest
 batch_add aborts choice_cleanup 'try; smmDailyChoiceCleanupAbortTest'; record_test smmDailyChoiceCleanupAbortTest
@@ -766,6 +777,29 @@ unrun="$(comm -23 <(printf '%s\n' "${candidate_tests[@]+"${candidate_tests[@]}"}
 if [ -z "$unrun" ]; then pass "every test file in tests/ash runs here or is listed as optional"
 else fail "test files that never run: $unrun"; fi
 
+# A test whose main takes a mode runs only the modes scheduled above, so a file
+# that runs can still hold modes that never do (#460). Every mode a file
+# compares its argument with must be scheduled, or listed here with its reason.
+optional_modes="|smmDailyGarboAbortTest native|smmDailyRolloverTest goodnight|" # needs a login / the start scenario runs the same checks
+unrun_modes=""
+mode_files=0
+for f in "$REPO"/tests/ash/*Test.ash "$REPO"/tests/ash/*Test.js; do
+	[ -f "$f" ] || continue
+	grep -qE '^(void main\((string|int) [A-Za-z_]+\)|exports\.main = function \([A-Za-z_]+\))' "$f" || continue
+	mode_files=$((mode_files + 1))
+	base="${f##*/}"
+	name="${base%.*}"
+	while IFS= read -r m; do
+		[ -n "$m" ] || continue
+		grep -qxF "$name $m" "$SCHEDULED_MODES_FILE" && continue
+		case "$optional_modes" in *"|$name $m|"*) continue ;; esac
+		unrun_modes="$unrun_modes $name:$m"
+	done < <(grep -oE '\b(mode|arg|scenario)[[:space:]]*===?[[:space:]]*"[^"]+"' "$f" | sed -E 's/^[^"]*"([^"]+)"$/\1/' | sort -u)
+done
+if [ "$mode_files" -eq 0 ]; then fail "the mode check found no test that takes a mode; it no longer recognises their main"
+elif [ -z "$unrun_modes" ]; then pass "every mode of the $mode_files tests that take one runs here or is listed as optional"
+else fail "test modes that never run:$unrun_modes"; fi
+
 # The expected abort proves intent must reach disk before a task can act.
 finish_worker aborts
 finish_worker cmdfile
@@ -827,19 +861,39 @@ done
 for scenario in "${FENCE_SCENARIOS[@]}"; do
 	cid="fence_$scenario"
 	cf="$WORK_ROOT/cases/$cid.txt"
+	halt="FENCE_TEST_HALT INVARIANT"
 	case "$scenario" in
 		write|garbo) expected="could not write the fence record"; moves=0 ;;
 		pending) expected="pending fence transfer"; moves=0 ;;
 		ambiguous) expected="ambiguous pending fence transfer"; moves=1 ;;
 		corrupt) expected="unreadable fence records"; moves=0 ;;
 		conflict) expected="conflicting fence records"; moves=0 ;;
+		# The startup auto-unfence refuses a pending transfer, an open fight or
+		# choice, and a closet short of the recorded copies (after one return move).
+		recover-pending) expected="pending fence transfer; inspect smmdaily fence-status"; moves=0 ;;
+		recover-combat|recover-choice) expected="cannot auto-unfence during an active fight or choice"; moves=0 ;;
+		recover-missing) expected="auto-unfence left fenced items unreconciled"; moves=1 ;;
+		# An unknown name in smm.daily.fenceItems aborts before any move. That
+		# abort is a plain one, so no halt kind is asked of it.
+		effective-unknown) expected="smm.daily.fenceItems names an unknown item: not a real kol item name"; moves=0; halt="FENCE_TEST_HALT" ;;
 	esac
-	if case_done "$cid" && grep -q "$expected" "$cf" && grep -q "FENCE_TEST_MOVES $moves" "$cf" && grep -q "FENCE_TEST_HALT INVARIANT" "$cf" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' "$cf"; then
+	if case_done "$cid" && grep -qF "$expected" "$cf" && grep -q "FENCE_TEST_MOVES $moves" "$cf" && grep -q "$halt" "$cf" && ! grep -qE 'UNSAFE_(TASK|GARBO)_EXECUTED' "$cf"; then
 		if [ "$scenario" != garbo ] || grep -q 'FENCE_TEST_RESTORED true fixture-original' "$cf"; then
 			pass "fence $scenario fails closed with correct cleanup"
 		else fail "garbo settings not restored on fence abort"; fi
 	else fail "fence $scenario did not stop safely"; show_case_tail "$cid" aborts 12; fi
 done
+
+# The D1a hardening checks: the effective item list, the saved garbo
+# preferences, the startup auto-unfence and the exposure warning (#315, #460).
+cf="$WORK_ROOT/cases/fence_d1a.txt"
+if case_done fence_d1a && extract_pass_verdict "$cf" "smmDailyFenceFailureTest d1a"; then
+	pass "$PASS_VERDICT"
+else
+	fail "smmDailyFenceFailureTest d1a"
+	[ -f "$cf" ] && grep "FAIL\|Expected\|undefined\|aborted" "$cf" | head -40
+	show_case_tail fence_d1a aborts 12
+fi
 
 # An operator halt on a task that aborts outright is recorded as HALT, so the
 # runner's bounded resume leaves the account stopped (#269).
@@ -977,7 +1031,8 @@ if command -v node >/dev/null; then
 	if out="$(node --test "$REPO/tests/crimbo-replay-tests.cjs" 2>&1)"; then
 		pass "crimbo-replay.cjs: the realised/modelled join, optimum and confirmed_dead replay ($(grep -oE '^(# |ℹ )pass [0-9]+' <<<"$out" | grep -oE '[0-9]+') tests)"
 	else fail "crimbo-replay.cjs tests"; printf '%s\n' "$out" | grep -E 'not ok|Error|expected|actual' | head -20; fi
-else echo "skip: no node for crimbo-replay.cjs"; fi
+elif [ -n "${GITHUB_ACTIONS:-}" ]; then fail "CI has no node for crimbo-replay.cjs"
+else echo "skip: no node here, so tools/crimbo-replay.cjs was not tested (CI runs it)"; fi
 
 # --- 4. no prompts in the new code -------------------------------------------
 

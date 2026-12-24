@@ -103,6 +103,17 @@ int [int] smmMayamReceiptAmounts(string specification) {
  return result;
 }
 
+// The vessel restores MP, so a plan that uses it may end with more MP than it
+// started with. No symbol spends MP: without the vessel it must be unchanged.
+boolean smmMayamMpConfirmed(string rings,int before,int after) {
+ boolean vessel=rings.starts_with("vessel ") || rings.contains_text(";vessel ");
+ return vessel ? after>=before : after==before;
+}
+
+// Fur adds familiar experience, which stops at 400 (20 pounds): a familiar at
+// or near that cap cannot show the whole gain.
+boolean smmMayamXpConfirmed(int before,int after,int gain) { return after>=min(400,before+gain); }
+
 boolean smmMayamOptimize(boolean clock) {
  string filename=get_property("smm.mayam.valuesFile");
  if (my_id()<1 || filename=="" || item_amount($item[Mayam Calendar])+equipped_amount($item[Mayam Calendar])<1) return false;
@@ -149,13 +160,16 @@ boolean smmMayamOptimize(boolean clock) {
   }
   if (handling_choice() && last_choice()==1527) visit_url("main.php");
   visit_url("familiar.php");
+  if (current_round()>0 || handling_choice()) abort("Mayam complete plan ended inside an unexpected encounter; no legacy fallback was attempted.");
   boolean confirmed=smmRPEpoch()==epoch && total_turns_played()==turns && my_adventures()==adventures+advGain
-      && my_meat()>=meat+row.meat && my_mp()==mp && get_property("_mayamRests").to_int()==rests+restGain
-      && my_familiar()==row.companion && my_familiar().experience>=xp+xpGain && current_round()==0 && !handling_choice();
+      && my_meat()>=meat+row.meat && smmMayamMpConfirmed(row.rings,mp,my_mp()) && get_property("_mayamRests").to_int()==rests+restGain
+      && my_familiar()==row.companion && smmMayamXpConfirmed(xp,my_familiar().experience,xpGain);
   foreach it, quantity in products if (item_amount(it.to_item())<beforeItems[it]+quantity) confirmed=false;
   foreach buff, duration in effects if (have_effect(buff.to_effect())<beforeEffects[buff]+duration) confirmed=false;
-  if (!confirmed) abort("Mayam complete plan did not match its native resource/reward receipts; no legacy fallback was attempted.");
-  print("Mayam: confirmed complete plan "+id+"; forecast "+row.net+" versus baseline "+rows["baseline"].net+". Observed rewards are separate from this forecast.","blue");
+  // Every symbol of the plan was confirmed used above, so nothing is left for
+  // the established choices and an abort here would only end the day's run.
+  if (!confirmed) print("Mayam: complete plan "+id+" used all its symbols, but its resource/reward receipts did not all match. Nothing more was attempted; compare the rewards with the plan's evidence.","orange");
+  else print("Mayam: confirmed complete plan "+id+"; forecast "+row.net+" versus baseline "+rows["baseline"].net+". Observed rewards are separate from this forecast.","blue");
   return true;
  } finally {
   if (handling_choice() && last_choice()==1527) visit_url("main.php");

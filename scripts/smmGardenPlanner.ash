@@ -222,6 +222,20 @@ void smmIRGardenEvaluate(boolean commit) {
         print("Garden "+type+": "+(model.known ? "forecast "+round(model.horizon_value)+", reset/switch cost "+round(model.switching_cost)+" objective units" : model.reason)+(model.installed ? " [installed]" : ""),"gray");
 }
 
+// The mushroom garden is a zone: it cannot be entered overdrunk, and the worker
+// carries no paid turns, so the route's overdrunk filter does not catch it.
+boolean smmIRMushroomReady(boolean visited, boolean overdrunk, int adventures, int mp, int hp, int maxhp) {
+    return !visited && !overdrunk && adventures>0 && mp>=30 && hp>=maxhp/3;
+}
+
+// The day's first adventure in the garden is only the free piranha plant
+// fight. The Mushy Center (choice 1410, fertilize or pick) is a second,
+// zero-turn adventure, owed once that fight is over: won cleanly, at no turn
+// cost, with the day's visit still unrecorded.
+boolean smmIRMushroomChoiceOwed(boolean visited, int fights, int turns_spent, boolean clean) {
+    return !visited && fights>=1 && turns_spent==0 && clean;
+}
+
 void smmIRGardenGenerate() {
     string current=my_garden_type();
     if (smmIRChosenGarden=="") smmIRChosenGarden=current;
@@ -246,7 +260,7 @@ void smmIRGardenGenerate() {
             SmmIRGardenYield yield=smmIRGardenYield(current,age,plot); work.product=yield.product; work.choice_id=yield.quantity;
             smmIRAdd("2026-10.01-harvest."+plot,"Harvest selected "+current+" garden"+(plots>1 ? " plot "+(plot+1) : ""),work,smmIRGardenHarvestValue(current,age,plot),0,"route.harvest."+plot,1);
         }
-    } else if (current=="mushroom" && !get_property("_mushroomGardenVisited").to_boolean() && my_adventures()>0 && my_mp()>=30 && my_hp()>=my_maxhp()/3) {
+    } else if (current=="mushroom" && smmIRMushroomReady(get_property("_mushroomGardenVisited").to_boolean(),my_inebriety()>inebriety_limit(),my_adventures(),my_mp(),my_hp(),my_maxhp())) {
         int level=max(1,get_property("mushroomGardenCropLevel").to_int());
         boolean pick=smmIRGardenShouldPick(current,level,0);
         SmmIRWork work=smmIRCombatLoadout($monster[piranha plant]); work.kind="garden.mushroom"; work.option=pick ? 2 : 1; work.expected_adventures=level; work.foe=$monster[piranha plant];
@@ -286,9 +300,18 @@ boolean smmIRGardenDispatch(SmmIRWork work) {
         return after<before;
     }
     if (work.kind=="garden.mushroom") {
-        if (my_garden_type()!="mushroom" || get_property("_mushroomGardenVisited").to_boolean()) return false;
+        if (my_garden_type()!="mushroom" || get_property("_mushroomGardenVisited").to_boolean() || my_inebriety()>inebriety_limit()) return false;
         string saved=get_property("choiceAdventure1410");
-        try { set_property("choiceAdventure1410",work.option); smmIRAdventure($location[Your Mushroom Garden]); }
+        int turns=smmIRTurns(); int beaten=have_effect($effect[Beaten Up]);
+        try {
+            set_property("choiceAdventure1410",work.option);
+            // At most two adventures: the free fight, then the Mushy Center.
+            // When the fight was already done today, the first is the choice.
+            if (smmIRAdventure($location[Your Mushroom Garden])
+                && smmIRMushroomChoiceOwed(get_property("_mushroomGardenVisited").to_boolean(),get_property("_mushroomGardenFights").to_int(),smmIRTurns()-turns,
+                    current_round()==0 && !handling_choice() && !smmIRNewDefeat(beaten,have_effect($effect[Beaten Up]))))
+                smmIRAdventure($location[Your Mushroom Garden]);
+        }
         finally { set_property("choiceAdventure1410",saved); }
         return get_property("_mushroomGardenVisited").to_boolean() && current_round()==0 && !handling_choice()
             && get_property("mushroomGardenCropLevel").to_int()==(work.option==2 ? 1 : min(11,work.expected_adventures+1));

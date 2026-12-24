@@ -76,6 +76,17 @@ void main() {
  dcCommand("iotm"); dcCommand("--dry-run"); dcCommand("info seal tooth");
  check(calls==0 && attemptedBuys==0,"argument-free IoTM listing, a bare dry-run option and the documented info alias finish without mutations");
  smmAcquisitionBuyAdapter="";
+ // #428: outside the fixture, dc holds back the route's Museum keep, smm.IR.keepItem.<id> included.
+ item gear=$item[helmet turtle];
+ dcTransferTestMode=false;
+ try {
+  check(dcSaveAmount(gear)==smmMuseumKeep(gear) && dcSaveAmount($item[gas can])==smmMuseumKeep($item[gas can]),"dc holds back the same copies as the route's Museum step");
+  check(dcSaveAmount($item[gas can])>=smmRunReserve($item[gas can]) && smmRunReserve($item[gas can])>0,"dc never displays a run reserve");
+ } finally { dcTransferTestMode=true; }
+ check(smmMuseumKeepFrom("",0,3)==3 && smmMuseumKeepFrom("",10,1)==10,"with no override the keep is the default keep or the run reserve, whichever is larger");
+ check(smmMuseumKeepFrom("5",0,3)==5 && smmMuseumKeepFrom("5",0,1)==5,"smm.IR.keepItem.<id> raises the copies held back from the Display Case");
+ check(smmMuseumKeepFrom("0",0,3)==0,"an explicit zero overrides the equipment category reserve");
+ check(smmMuseumKeepFrom("0",10,3)==10 && smmMuseumKeepFrom("-4",0,3)==0,"no override lowers the hold-back under the run reserve or below zero");
  if (failures==0) print("PASS smmDcTransferTest: "+checks+" checks");
  else print("FAILED smmDcTransferTest: "+failures+" of "+checks);
 }

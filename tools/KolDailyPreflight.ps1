@@ -127,6 +127,32 @@ function Get-KolDailyPreflightProblem {
  return ''
 }
 
+# Runs a program to its end or to a time limit, with stdin at end-of-file and
+# stdout and stderr captured to files apart (#422). Nothing the program prints
+# is an error here: under Windows PowerShell 5.1 `& exe 2>&1` with
+# $ErrorActionPreference = 'Stop' turns a single stderr line into a terminating
+# error, and has no time limit. A program still running at the limit is stopped.
+function Invoke-KolDailyBoundedProcess {
+ param([string] $FilePath, [string[]] $ArgumentList, [int] $TimeoutSeconds, [string] $WorkDirectory)
+ $base = Join-Path $WorkDirectory ('bounded-' + [guid]::NewGuid().ToString('N'))
+ $in = $base + '.in.txt'; $out = $base + '.out.txt'; $err = $base + '.err.txt'
+ try {
+  [IO.File]::WriteAllText($in, '')
+  $p = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -PassThru `
+        -RedirectStandardInput $in -RedirectStandardOutput $out -RedirectStandardError $err
+  $null = $p.Handle
+  $timedOut = -not $p.WaitForExit($TimeoutSeconds * 1000)
+  if ($timedOut) {
+   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+   $null = $p.WaitForExit(30000)
+  }
+  $read = { param($path) if (Test-Path -LiteralPath $path) { [string](Get-Content -LiteralPath $path -Raw) } else { '' } }
+  [pscustomobject]@{ TimedOut = $timedOut; ExitCode = $(if ($timedOut) { $null } else { $p.ExitCode }); Out = (& $read $out); Err = (& $read $err) }
+ } finally {
+  foreach ($file in $in, $out, $err) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+ }
+}
+
 # The halt line smmDJournalIoAbort prints, with the paths only the runner knows.
 function Get-KolDailyHaltIoDetails([AllowEmptyString()][string] $Text, [string] $CanonicalRoot) {
  $details = @()

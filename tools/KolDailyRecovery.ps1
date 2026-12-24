@@ -69,11 +69,17 @@ function Test-KolDailySupersededResult {
 # commands clear the halt kind, so a relaunch would run past it. Returns the
 # reason to relaunch, or '' with $Why naming why not. Never when the day is
 # already complete, when custom login commands would be replayed, or when
-# rollover passed while the first attempt ran.
+# rollover passed while the first attempt ran. Never when the session opened in
+# a choice or fight at login (#388: a relaunch stops at the same place), and
+# never with 30 minutes or less of the run's time limit left (#421: the first
+# attempt and the relaunch share -RunTimeoutMinutes, so a relaunch cannot
+# outlast the scheduled task).
 function Get-KolDailyRelaunchDecision {
  param([bool] $LoggedIn, [bool] $TimedOut, [bool] $BoundaryEnded, [string[]] $HaltKinds, [double] $MinutesToRollover,
        [int] $BufferMinutes, [bool] $AlreadyRelaunched, [string] $Mode = 'Run', [string] $DayResult = '',
-       [bool] $CustomCommands = $false, $StartedUtc = $null, $NowUtc = $null, [bool] $FinancialHold = $false)
+       [bool] $CustomCommands = $false, $StartedUtc = $null, $NowUtc = $null, [bool] $FinancialHold = $false,
+       [double] $BudgetMinutesLeft = [double]::PositiveInfinity, [bool] $LoginEncounter = $false)
+ $minimumBudget = 30
  # A run that reached its END boundary is over, even if KoLmafia then hung on
  # its way out (that is reported as a failed exit, never relaunched); the END
  # boundary wins over a missing login line.
@@ -87,12 +93,70 @@ function Get-KolDailyRelaunchDecision {
  elseif ($DayResult -eq 'COMPLETE') { $why = 'the day is already complete' }
  elseif ($Mode -ne 'Run') { $why = 'not a Run' }
  elseif ($AlreadyRelaunched) { $why = 'already relaunched once' }
+ elseif ($LoginEncounter) { $why = 'the session opened in a choice or fight at login; a relaunch would stop at the same place' }
  elseif ($CustomCommands) { $why = 'custom -AfterLoginCommands are not replayed' }
  elseif ($FinancialHold) { $why = 'a financial question is open (financial review or spending over the shared cap)' }
  elseif ($deliberate.Count) { $why = 'smmdaily stopped on purpose (' + ($deliberate -join ', ') + ')' }
  elseif ($null -ne $StartedUtc -and $null -ne $NowUtc -and (Get-KolDailyLastRolloverUtc ([datetime]$StartedUtc)) -ne (Get-KolDailyLastRolloverUtc ([datetime]$NowUtc))) { $why = 'rollover passed during the run; the next scheduled run takes the new day' }
  elseif ($MinutesToRollover -le ($BufferMinutes + 60)) { $why = "rollover is $MinutesToRollover minutes away (needs more than $($BufferMinutes + 60))" }
+ elseif (-not ($BudgetMinutesLeft -gt $minimumBudget)) {
+  # Also an unreadable (NaN) budget: no relaunch without a known limit left.
+  $left = if ([double]::IsNaN($BudgetMinutesLeft) -or $BudgetMinutesLeft -lt 0) { 0 } else { [math]::Floor($BudgetMinutesLeft) }
+  $why = "$left minutes of the run's time limit are left (needs more than $minimumBudget)"
+ }
  [pscustomobject]@{ Relaunch = ($reason -and -not $why); Reason = $reason; Why = $why }
+}
+
+# The minutes of -RunTimeoutMinutes left, counted from the runner's start (#421).
+# The first attempt and the relaunch share this one limit, which must stay below
+# the scheduled task's execution time limit (docs/daily-script.md, step 1.9).
+function Get-KolDailyRunMinutesLeft {
+ param([double] $RunTimeoutMinutes, [double] $ElapsedMinutes)
+ return [math]::Max([double]0, [double]($RunTimeoutMinutes - $ElapsedMinutes))
+}
+
+# What the output of a session that never printed the runner's logged-in line
+# shows (#388). On 2026-12-20 KoLmafia logged in inside choice 1328, printed
+# "charsheet.php: redirected to a choice page." and ran none of the command
+# file: SessionOpened, with Encounter 'choice' and that line. A session that
+# printed the logged-in line is not stalled, whatever else it printed.
+function Get-KolDailyLoginStall {
+ param([AllowEmptyString()][string] $Text)
+ $all = [string]$Text
+ $stall = [pscustomobject]@{ SessionOpened = $false; Encounter = ''; Line = '' }
+ if ($all -match 'DAILY-RUNNER: logged in as') { return $stall }
+ $stall.SessionOpened = [regex]::IsMatch($all, '(?m)^[\t >]*Initializing session for ')
+ $redirect = [regex]::Match($all, '(?m)^.*\bredirected to a (choice|fight) page\b.*$')
+ if ($stall.SessionOpened -and $redirect.Success) {
+  $stall.Encounter = $redirect.Groups[1].Value
+  $line = $redirect.Value.Trim()
+  $stall.Line = if ($line.Length -gt 200) { $line.Substring(0, 200) + '...' } else { $line }
+ }
+ return $stall
+}
+# The finding for an attempt that never printed the logged-in line.
+function Get-KolDailyLoginFailureFinding {
+ param([string] $Username, [AllowEmptyString()][string] $Text)
+ $stall = Get-KolDailyLoginStall $Text
+ if ($stall.Encounter) { return "KoLmafia logged in as $Username but the session opened in a $($stall.Encounter) (""$($stall.Line)""), so it ran none of the runner's commands. Finish or leave the $($stall.Encounter) by hand, then run again." }
+ if ($stall.SessionOpened) { return "KoLmafia opened a session for $Username but did not reach the runner's logged-in line (a login command aborted, or the session opened in a choice or fight)." }
+ return "Did not log in as $Username (saved password missing or rejected, the server was down, or the session opened in a choice or fight)."
+}
+
+# Why a running KoLmafia CLI process is stopped now, or ''. The minutes come
+# from monotonic stopwatches, never the wall clock (#422: a daylight-saving
+# change read one quiet poll as an hour of silence). $LoginIdleMinutes > 0 with
+# the output so far stops a session that opened but went silent before the
+# logged-in line, without waiting for the full idle limit (#388).
+function Get-KolDailyCliStopReason {
+ param([double] $ElapsedMinutes, [double] $SilentMinutes, [double] $TimeoutMinutes, [double] $IdleMinutes,
+       [double] $LoginIdleMinutes = 0, [AllowEmptyString()][string] $Text = '')
+ if ($ElapsedMinutes -gt $TimeoutMinutes) { return "still running after $TimeoutMinutes minutes" }
+ if ($SilentMinutes -ge $IdleMinutes) { return "silent for $IdleMinutes minutes (a command probably aborted and KoLmafia is waiting)" }
+ if ($LoginIdleMinutes -gt 0 -and $SilentMinutes -ge $LoginIdleMinutes -and (Get-KolDailyLoginStall $Text).SessionOpened) {
+  return "silent for $LoginIdleMinutes minutes after the session opened, before the runner's logged-in line (the command file stopped at login)"
+ }
+ return ''
 }
 # The close report printed a financial question: "financial review required"
 # or spending over the shared cap. Neither the second pass nor a relaunch runs.
@@ -220,6 +284,34 @@ function Get-KolDailyWatchdogVerdict {
  $lastDay = if (@('COMPLETE', 'INCOMPLETE') -ccontains [string]$last.dayResult) { [string]$last.dayResult } else { 'none' }
  $state = if ($lastResult -eq 'running' -and -not $last.finished) { 'still running or killed' } else { "result $lastResult" }
  return "no run since rollover reported a complete day ($($today.Count) run(s); the last: $state, day result $lastDay)"
+}
+
+# Catch-up and an operator's halt (#414). `smm.daily.halt = <task>` stops the day
+# on purpose and clears itself. The dated status records the halt kinds every
+# attempt of the run printed, in order, each once (haltKinds), for the operator.
+function Get-KolDailyStatusHaltKinds {
+ param([string[]] $Texts)
+ $kinds = @()
+ foreach ($text in @($Texts)) {
+  foreach ($kind in (Get-KolDailyHaltKinds ([string]$text))) { if ($kinds -cnotcontains $kind) { $kinds += $kind } }
+ }
+ return ,$kinds
+}
+# The catch-up's hold is decided in the session, not from status files: an
+# operator halt leaves `_smm.daily.haltKind` = HALT until the next `smmdaily run`
+# (which a manual resume in the GUI is, and which writes no runner status) or
+# rollover. A catch-up that finds it neither clears it nor starts smmdaily; the
+# resume attempts, the second pass and the rollover dress-up already skip on HALT.
+function New-KolDailyCatchUpResetCommand {
+ 'ash if (get_property("_smm.daily.haltKind") == "HALT") print("DAILY-RUNNER: catch-up held by an operator halt (smm.daily.halt)");' +
+ ' else { set_property("_smm.daily.resumeNeeded", ""); set_property("_smm.daily.haltKind", ""); set_property("_smm.daily.lastResult", ""); }'
+}
+function New-KolDailyCatchUpRunCommand {
+ 'try; ash if (get_property("_smm.daily.haltKind") != "HALT" && !cli_execute("smmdaily run")) abort("smmdaily run failed");'
+}
+function Test-KolDailyCatchUpHeld {
+ param([AllowEmptyString()][string] $Text)
+ return [regex]::IsMatch([string]$Text, '(?m)^[\t >]*DAILY-RUNNER: catch-up held by an operator halt \(smm\.daily\.halt\)\s*$')
 }
 
 # What the watchdog pushes off this PC: one fixed line, never the account name

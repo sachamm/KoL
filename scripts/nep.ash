@@ -36,13 +36,62 @@ void printHelp() {
 
 
 
+// The option to leave one of the party's choices (1324 to 1328) by when the
+// planned one was not offered: the lowest one the game does offer, -1 when
+// none is. In the four rooms (1325 to 1328) options 1 and 2 are a heal, stats
+// or a buff and need no item (KoLmafia r29462, ChoiceAdventures). 1324 picks
+// the room, so leaving it opens a room that is left in turn; its option 5
+// starts a fight and is never taken as an exit (#381, #455).
+int nepChoiceExitOption(int choice, boolean [int] offered) {
+	if (choice < 1324 || choice > 1328) return -1;
+	int pick = -1;
+	foreach option in offered {
+		if (option <= 0 || (choice == 1324 && option == 5)) continue;
+		if (pick < 0 || option < pick) pick = option;
+	}
+	return pick;
+}
+
+int nepBasementExitOption(boolean [int] offered) {
+	return nepChoiceExitOption(1328, offered);
+}
+
+// Leaves an open party choice by an offered option instead of leaving the
+// character inside it: on 2026-12-19 the run stopped in Basement Urges and the
+// rest of the day was lost.
+void nepLeaveOpenChoice() {
+	for tries from 1 to 2 {
+		if (!handling_choice()) return;
+		int choice = last_choice();
+		boolean [int] offered;
+		foreach option in available_choice_options() offered[option] = true;
+		int pick = nepChoiceExitOption(choice, offered);
+		if (pick < 0) return;
+		print("Neverending Party: leaving choice " + choice + " by option " + pick + " (the planned option was not offered)", "orange");
+		run_choice(pick);
+	}
+}
+
+// The party offers its quest (choice 1322) on the first visit of the day.
+// KoLmafia sets _questPartyFair to "unstarted" at rollover and to "" once the
+// offer is declined (choice 1322/2); after that every visit is a fight or
+// choice 1324 and no quest comes, so asking again only spends party
+// encounters, paid ones once the free turns are gone (#455). Two visits allow
+// for a wandering monster taking the first.
+int kNEPQuestOfferVisits = 2;
+boolean nepMayAskForQuest(string questName, string questStep, int visits) {
+	return questName == "" && questStep != "finished" && questStep != "" && visits < kNEPQuestOfferVisits;
+}
+
 // returns the quest we're on, getting the quest if we're not on it already
-// returns the empty string iff we've already finished the quest
+// returns the empty string when the quest is finished, was declined or was not offered
 // NOTE we're locked into normal vs hard the first time we go to the zone
 string nepGetQuest(boolean partyHard) {
 	string questString = "_questPartyFairQuest".get_property();
+	int visits = 0;
 
-	while (questString == "" && "_questPartyFair".get_property() != "finished") {
+	while (nepMayAskForQuest(questString, "_questPartyFair".get_property(), visits)) {
+		visits += 1;
 		if (partyHard)
 			equip($item[PARTY HARD T-shirt], $slot[shirt]);
 		else
@@ -51,6 +100,12 @@ string nepGetQuest(boolean partyHard) {
 		string pageString = advURLWithWanderingMonsterRedirect($location[The Neverending Party]);
 // 		string pageString = advURL($location[The Neverending Party]);
 		if (handling_choice()) {
+			if (last_choice() != 1322) {
+				// not the quest offer: its option 1 is something else
+				print("Neverending Party: choice " + last_choice() + " is not the quest offer; not answering it as one", "orange");
+				nepLeaveOpenChoice();
+				break;
+			}
 			run_choice(1);
 
 			clear_quest_log_cache();
@@ -59,6 +114,8 @@ string nepGetQuest(boolean partyHard) {
 		} else // we redirected
 			run_turn();
 	}
+	if (questString == "" && "_questPartyFair".get_property() != "finished")
+		print("Neverending Party: no quest today (it was declined, or was not offered in " + visits + " visits)", "orange");
 
 	print_quest(kNEPQuestString);
 	return questString;
@@ -129,6 +186,53 @@ boolean nepTrashMayDispatch(boolean paceTrash, string questStep, int remaining, 
 	return !paceTrash || questStep != "step1" || nepTrashKeepGoing(remaining, freeTurnsUsed, freeTurns, lastCleaned);
 }
 
+// Amp up the party (#455). The hype starts at 10 megawoots and the quest is
+// ready at 100; the next visit then ends the party, free turns and all. The
+// kit in the basement and the dress upstairs add 20 each at the noncombat,
+// which takes a free encounter without a fight (KoLmafia r29462, ChoiceControl
+// 1322, 1324, 1325 and 1328). A fight won adds megawoots too, more with the
+// cosmetic football on. KoLmafia does not know how many and re-reads the quest
+// log after every party fight, so _questPartyFairProgress is current. On
+// 2026-12-19 (#381) the football took the party to 94 by the noncombat and the
+// kit was sent for with free fights still left.
+// Pace it like the DJ's Meat: fight without the football while football
+// fights alone, from the next fight on, would still reach 100 by the last free
+// fight. lastGain is what the last football fight added today; while none
+// has been seen it is 0 and the football goes on, which measures it.
+string kNEPWootsLastGainKey = "_smm.nep.wootsLastGain";
+int kNEPWootsGoal = 100;
+int kNEPWootsBoost = 20;
+boolean nepWootsHold(int woots, int freeTurnsUsed, int freeTurns, int lastGain) {
+	int freeLeft = freeTurns - freeTurnsUsed;
+	int remaining = kNEPWootsGoal - woots;
+	if (lastGain <= 0 || freeLeft <= 1 || remaining <= 0) return false;
+	return remaining <= lastGain * (freeLeft - 1);
+}
+
+// The kit or the dress is worth its free encounter only when football fights
+// alone would fall short and the 20 megawoots close the gap.
+boolean nepWootsWantsBoost(int woots, int freeTurnsUsed, int freeTurns, int lastGain) {
+	int freeLeft = freeTurns - freeTurnsUsed;
+	int remaining = kNEPWootsGoal - woots;
+	if (lastGain <= 0 || freeLeft < 1 || remaining <= 0) return false;
+	return remaining > lastGain * freeLeft && remaining <= kNEPWootsBoost + lastGain * (freeLeft - 1);
+}
+
+// What a fight says about the football: its megawoots, when the football was
+// on and neither a kit nor a dress was used; 0 otherwise.
+int nepWootsFootballGain(boolean footballOn, boolean boostUsed, int wootsBefore, int wootsAfter) {
+	if (!footballOn || boostUsed || wootsAfter <= wootsBefore) return 0;
+	return wootsAfter - wootsBefore;
+}
+
+// Checked before every dispatch, as for the trash: after the free fights a
+// paid fight is worth it only when it finishes the quest. At step2 the party
+// is at 100 and the All Done visit still runs.
+boolean nepWootsMayDispatch(boolean paceWoots, string questStep, int woots, int freeTurnsUsed, int freeTurns, int lastGain) {
+	if (!paceWoots || questStep != "step1" || freeTurnsUsed < freeTurns) return true;
+	return lastGain > 0 && kNEPWootsGoal - woots <= lastGain;
+}
+
 void nepDressup(boolean partyHard) {
 	string partyQuest = "_questPartyFairQuest".get_property();
 
@@ -171,7 +275,13 @@ void nepDressup(boolean partyHard) {
 			break;
 
 		case kNEPAmpUp:
-			additionalString = maxStringAppend(additionalString, "equip cosmetic football");
+			// normal mode finishes early with the football on: pace it to the free fights left
+			if (!partyHard && nepWootsHold("_questPartyFairProgress".get_property().to_int(),
+					"_neverendingPartyFreeTurns".get_property().to_int(), 10,
+					kNEPWootsLastGainKey.get_property().to_int()))
+				additionalString = maxStringAppend(additionalString, "-equip cosmetic football");
+			else
+				additionalString = maxStringAppend(additionalString, "equip cosmetic football");
 			break;
 
 		case kNEPPayTheDJ:
@@ -292,10 +402,21 @@ void nepRestoreSavedChoices() {
 }
 
 
+// An item-gated party option is offered only with its item in inventory: the
+// kit for the basement lights (#381), the dress for the lamp and the gas can
+// for the trash (#455). Setting such an option without the item stops the
+// adventure on "Choice option is not available".
+boolean nepItemOptionOffered(int itemsHeld) {
+	return itemsHeld > 0;
+}
+
 void nepPrep(boolean partyHard) {
 	nepGetQuest(partyHard);
 
 	string partyQuest = "_questPartyFairQuest".get_property();
+	// no quest (declined, or not offered): stop before buffing for a party with nothing to do
+	if (partyQuest == "")
+		abort("Neverending Party: there is no quest to prepare for");
 
 	// do this first for the Hatter buff; normal trash wants less +item, not more
 	if (partyHard || partyQuest != kNEPCleanUp)
@@ -315,8 +436,13 @@ void nepPrep(boolean partyHard) {
 		case kNEPCleanUp:
 			if (partyHard && last_choice() != 1326) {
 				fullAcquire($item[gas can]);
-				nepSetChoice(1324, "2"); // kitchen
-				nepSetChoice(1326, "5"); // Burn some trash
+				if (nepItemOptionOffered(item_amount($item[gas can]))) {
+					nepSetChoice(1324, "2"); // kitchen
+					nepSetChoice(1326, "5"); // Burn some trash
+				} else {
+					print("Neverending Party: no gas can to burn the trash with; fighting instead", "orange");
+					nepSetChoice(1324, "5"); // fight
+				}
 			} else {
 				nepSetChoice(1324, "5"); // fight
 			}
@@ -333,9 +459,16 @@ void nepPrep(boolean partyHard) {
 			break;
 
 		case kNEPAmpUp:
-			fullAcquire($item[very small red dress]);
-			nepSetChoice(1324, "1"); // upstairs
-			nepSetChoice(1325, "5"); // toss red dress on the lamp
+			// normal mode paces the megawoots: nepQuestAutomation sends for the
+			// kit or the dress only when the fights would fall short
+			if (partyHard) fullAcquire($item[very small red dress]);
+			if (partyHard && nepItemOptionOffered(item_amount($item[very small red dress]))) {
+				nepSetChoice(1324, "1"); // upstairs
+				nepSetChoice(1325, "5"); // toss red dress on the lamp
+			} else {
+				if (partyHard) print("Neverending Party: no very small red dress for the lamp; fighting instead", "orange");
+				nepSetChoice(1324, "5"); // fight
+			}
 			break;
 
 		case kNEPPayTheDJ:
@@ -362,30 +495,34 @@ boolean nepItemQuestHasFreeTurn(string quest,int used,int limit) {
  return (quest!=kNEPSnack && quest!=kNEPBooze) || (used>=0 && limit>0 && used<limit);
 }
 
+// KoLmafia counts party encounters down to the next noncombat in
+// encountersUntilNEPChoice: 7 when the quest is taken and at each noncombat,
+// one less for each party fight (r29462, ChoiceControl 1322 and 1324,
+// FightRequest). At 0 the next party encounter is the noncombat. Anything
+// else, an unreadable value included, is not due.
+boolean nepNoncombatDue(string encountersUntilChoice) {
+	return is_integer(encountersUntilChoice) && encountersUntilChoice.to_int() <= 0;
+}
+
+// The snack and booze hand-in happens only at a noncombat on the last free
+// encounter. Buying the items earlier bought them on days the hand-in never
+// came: the noncombat is the eighth encounter and the next is seven fights
+// later, so two booze days on 2026-12-08 kept their 10 drinks (#454, #158).
+boolean nepHandInNow(int freeTurnsUsed, int freeTurns, boolean noncombatDue) {
+	return noncombatDue && !nepDelayTurnIn(freeTurnsUsed, freeTurns);
+}
+
+// Hand in only with all the items in inventory: option 4 is not offered
+// without them. A refused or short buy means fighting, not an abort that loses
+// the free fights left (#454; a refused acquire was seen on 2026-12-19, #381).
+boolean nepHandInReady(boolean handInNow, int needed, int held) {
+	return handInNow && needed > 0 && held >= needed;
+}
+
 // Amp up the party: Basement Urges (1328) offers option 4, "modify the living
 // room lights", only with an electronics kit in inventory (issue #381).
 boolean nepAmpUpUsesBasement(int kitsHeld) {
 	return kitsHeld > 0;
-}
-
-// The option to leave Basement Urges by when the planned one was not offered:
-// the lowest one the game does offer, -1 when none is.
-int nepBasementExitOption(boolean [int] offered) {
-	int pick = -1;
-	foreach option in offered if (option > 0 && (pick < 0 || option < pick)) pick = option;
-	return pick;
-}
-
-// Leaves Basement Urges by an offered option instead of leaving the character
-// inside it: on 2026-12-19 the run stopped there and the rest of the day was lost.
-void nepLeaveOpenChoice() {
-	if (!handling_choice() || last_choice() != 1328) return;
-	boolean [int] offered;
-	foreach option in available_choice_options() offered[option] = true;
-	int pick = nepBasementExitOption(offered);
-	if (pick < 0) return;
-	print("Neverending Party: leaving Basement Urges by option " + pick + " (the planned option was not offered)", "orange");
-	run_choice(pick);
 }
 
 
@@ -432,33 +569,61 @@ void nepQuestAutomation() {
 		case kNEPBooze:
 			// figure out which booze/food
 			if (questStage("_questPartyFair") >= 1) {
-				int [int] progress_split;
-				foreach key, v in get_property("_questPartyFairProgress").split_string(" ") {
-					if (v == "") continue;
-					progress_split.arrayAppend(v.to_int());
-				}
-				int amountNeeded = progress_split[0];
-				item itemNeeded = progress_split[1].to_item();
-				assert(itemNeeded != $item[none], "didn't get the snack/drink to acquire!");
-
-				print("acquiring " + amountNeeded + " " + itemNeeded + "@ " + mall_price(itemNeeded) + " for the Neverending Party");
-				assert(fullAcquire(itemNeeded, amountNeeded) >= amountNeeded, "could not acquire " + amountNeeded + " of " + itemNeeded);
-
-				nepSetChoice(1326, "4"); // return the food to Geraldine
-				nepSetChoice(1327, "4"); // return the booze to Gerald
-
 				// Handing the items over ends the party for the day, free turns
-				// and all. Fight at the noncombat until the last free encounter.
-				if (nepDelayTurnIn(partyTurn, 10))
-					nepSetChoice(1324, "5"); // fight
-				else
+				// and all. Fight at the noncombat until the last free encounter,
+				// and buy the items only when the hand-in is the next encounter.
+				boolean handInNow = nepHandInNow(partyTurn, 10, nepNoncombatDue(get_property("encountersUntilNEPChoice")));
+				int amountNeeded = 0;
+				item itemNeeded = $item[none];
+				if (handInNow) {
+					int [int] progress_split;
+					foreach key, v in get_property("_questPartyFairProgress").split_string(" ") {
+						if (v == "") continue;
+						progress_split.arrayAppend(v.to_int());
+					}
+					if (count(progress_split) >= 2) {
+						amountNeeded = progress_split[0];
+						itemNeeded = progress_split[1].to_item();
+					}
+					if (itemNeeded == $item[none] || amountNeeded < 1) {
+						amountNeeded = 0;
+						print("Neverending Party: could not read the snack or drink to hand in from \"" + get_property("_questPartyFairProgress") + "\"; fighting instead", "orange");
+					} else {
+						print("acquiring " + amountNeeded + " " + itemNeeded + "@ " + mall_price(itemNeeded) + " for the Neverending Party");
+						fullAcquire(itemNeeded, amountNeeded);
+						if (item_amount(itemNeeded) < amountNeeded)
+							print("Neverending Party: could not acquire " + amountNeeded + " of " + itemNeeded + " (" + item_amount(itemNeeded) + " held); fighting instead of handing in", "orange");
+					}
+				}
+
+				if (nepHandInReady(handInNow, amountNeeded, itemNeeded == $item[none] ? 0 : item_amount(itemNeeded))) {
+					nepSetChoice(1326, "4"); // return the food to Geraldine
+					nepSetChoice(1327, "4"); // return the booze to Gerald
 					nepSetChoice(1324, partyQuest == kNEPSnack ? "2" : "3"); // kitchen or back yard
+				} else
+					nepSetChoice(1324, "5"); // fight
 			}
 			break;
 
 		case kNEPAmpUp:
 			neededNEPChoices = 0;
-			if (partyTurn >= 2) {
+			if (!partyHard) {
+				// Normal mode paces the megawoots to the free fights (#455): the
+				// kit, or a dress already held, only when the fights would fall
+				// short, and the kit is bought only when the noncombat is next.
+				boolean boost = nepWootsWantsBoost("_questPartyFairProgress".get_property().to_int(), partyTurn, 10,
+					kNEPWootsLastGainKey.get_property().to_int());
+				if (boost && nepNoncombatDue(get_property("encountersUntilNEPChoice")))
+					fullAcquire($item[electronics kit]);
+				if (boost && nepAmpUpUsesBasement(item_amount($item[electronics kit]))) {
+					nepSetChoice(1324, "4"); // basement
+					nepSetChoice(1328, "4"); // modify living room lights
+				} else if (boost && nepItemOptionOffered(item_amount($item[very small red dress]))) {
+					nepSetChoice(1324, "1"); // upstairs
+					nepSetChoice(1325, "5"); // toss red dress on the lamp
+				} else
+					nepSetChoice(1324, "5"); // fight
+			} else if (partyTurn >= 2) {
 				fullAcquire($item[electronics kit]);
 				// Basement Urges offers "modify the living room lights" only with
 				// the kit in inventory; without it option 4 is missing and the
@@ -524,11 +689,37 @@ void grindNeverendingParty() {
 	boolean paceTrash = partyQuest == kNEPCleanUp && !partyHard;
 	string trashSelector = paceTrash ? nepTrashSelector(partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int()) : "";
 
+	// The megawoots are a bare count too; normal mode paces them to the free fights.
+	boolean paceWoots = partyQuest == kNEPAmpUp && !partyHard;
+	int woots = paceWoots ? "_questPartyFairProgress".get_property().to_int() : 0;
+	boolean wootsHold = paceWoots && nepWootsHold(woots, partyTurn, 10, kNEPWootsLastGainKey.get_property().to_int());
+	boolean wootsPaidFight = false;
+
 	try {
 		while (partyQuestStep != "finished" && nepItemQuestHasFreeTurn(partyQuest,partyTurn,10)) {
 			if (!nepTrashMayDispatch(paceTrash, partyQuestStep, partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int())) {
 				print("Neverending Party: the free fights are used and " + partyProgress + " trash is more than one fight cleans; leaving the quest unfinished", "orange");
 				break;
+			}
+			if (!nepWootsMayDispatch(paceWoots, partyQuestStep, woots, partyTurn, 10, kNEPWootsLastGainKey.get_property().to_int())) {
+				print("Neverending Party: the free fights are used and the party is at " + woots + " megawoots, more than one fight from 100; leaving the quest unfinished", "orange");
+				break;
+			}
+			if (paceWoots && partyQuestStep == "step1" && partyTurn >= 10) {
+				// one paid fight at most: a fight that adds nothing must not repeat
+				if (wootsPaidFight) {
+					print("Neverending Party: the paid fight left the party at " + woots + " megawoots; leaving the quest unfinished", "orange");
+					break;
+				}
+				wootsPaidFight = true;
+			}
+			if (paceWoots) {
+				boolean wanted = nepWootsHold(woots, partyTurn, 10, kNEPWootsLastGainKey.get_property().to_int());
+				if (wanted != wootsHold) {
+					print("Neverending Party: " + woots + " megawoots, " + (10 - partyTurn) + " free fights left; " + (wanted ? "taking the cosmetic football off" : "putting the cosmetic football on"), "blue");
+					wootsHold = wanted;
+					nepDressup(partyHard);
+				}
 			}
 			if (paceTrash) {
 				string wanted = nepTrashSelector(partyProgress, partyTurn, 10, kNEPTrashLastCleanedKey.get_property().to_int());
@@ -547,11 +738,20 @@ void grindNeverendingParty() {
 			}
 
 // 			unused = adv1($location[The Neverending Party], to_int(get_property("_neverendingPartyFreeTurns")) < 10 ? 0 : 1, "");
+			boolean footballOn = equipped_amount($item[cosmetic football]) > 0;
+			int boostsHeld = item_amount($item[electronics kit]) + item_amount($item[very small red dress]);
 			redirectAdventure($location[The Neverending Party], 1);
 			nepLeaveOpenChoice();
 
 			partyTurn = "_neverendingPartyFreeTurns".get_property().to_int();
 			partyQuestStep = get_property("_questPartyFair");
+			if (paceWoots) {
+				int wootsNow = "_questPartyFairProgress".get_property().to_int();
+				int gain = nepWootsFootballGain(footballOn,
+					item_amount($item[electronics kit]) + item_amount($item[very small red dress]) < boostsHeld, woots, wootsNow);
+				if (gain > 0) set_property(kNEPWootsLastGainKey, gain);
+				woots = wootsNow;
+			}
 			if (paceTrash) {
 				int trashLeft = "_questPartyFairProgress".get_property().to_int();
 				if (partyQuestStep == "step1" && trashLeft < partyProgress)
