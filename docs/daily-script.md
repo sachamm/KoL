@@ -83,7 +83,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `champagne`, `oasis` | As in `dailyGrind()` | legacy | off |
 | | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | on |
 | | `route.paid` | The IoTM route again, with paid turns | off | on |
-| completion | `completion.read` | Reads the completionism checklist from the game and prints it: the locket's missing monsters (also written to `data/smm-completion-live-<playerid>.txt`), Heartstone words and letters, Leprecondo furniture, Gingerbread City upgrades. Each row says what the phase does next. Spends nothing. | on | on |
+| completion | `completion.read` | Reads the completionism checklist from the game and prints it: the locket's missing monsters (also written to `data/smm-completion-live-<playerid>.txt`), the skills not known or not permanent (same file), Heartstone words and letters, Leprecondo furniture, Gingerbread City upgrades. Each row says what the phase does next. Spends nothing. | on | on |
 | | `completion.seamaps` | Buys the sea maps Big Brother sells for sand dollars (Marinara Trench first, then the Dive Bar, Madness Reef, Anemone Mine, the Skate Park), as far as the sand dollars go. Spends no turns. | on | on |
 | | `completion.leprecondo` | Looks for one undiscovered Leprecondo furniture piece in its zone: up to `smm.daily.completionLeprecondoTurns` paid turns | on | on |
 | | `completion.heartstone` | Steals Heartstone letters that spell a word still locked: up to `smm.daily.completionHeartstoneTurns` paid turns where monsters carry the next letter | on | on |
@@ -441,7 +441,7 @@ The 2026-12-01 run (the 9 PM run, then Sacha's reruns) confirmed:
 - every function a task names exists, and every KoLmafia preference the new files read exists in r29555;
 - the Day 0 settings are in `data/smm-prefs.txt` and `smm.daily.runner` is not.
 - `diet.ash` compiles, plans a day logged out, keeps its price rule, budget and adventure bounds (`tests/ash/smmDietTest.ash`), and has the same default budget as `smmDailyGate.ash`.
-- the completionism phase picks its targets, zones and turn budget correctly, reads a monster's middle letter, takes only letters that continue a locked Heartstone word, and orders the Leprecondo pieces (`tests/ash/smmCompletionTest.ash`);
+- the completionism phase picks its targets, zones and turn budget correctly, reads a monster's middle letter, takes only letters that continue a locked Heartstone word, orders the Leprecondo pieces, and writes the skills report's lines, also for an account with nothing missing (`tests/ash/smmCompletionTest.ash`);
 - NPC resale respects the fourteen-day demand window, one-year stock ceiling, remaining spending budget, jelly versus pants-only profit, exact vendor rows and receipt checks, and reconciles the NPC log's pants-only charge (`tests/ash/smmNpcResaleTest.ash`). See [daily-spending.md](daily-spending.md#npc-resale-batches).
 
 - on Halloween a block is valued with garbo's model, trick-or-treating runs only when a block beats five turns, garbo leaves all but its own 75 turns, spend-downs reach the stop point, the diet gets the block value, leftover adventures buy whole blocks, and the two tasks sit right after garbo and right before `goodnight.adv.excess` (`tests/ash/smmDailyHalloweenTest.ash`).

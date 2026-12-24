@@ -91,7 +91,26 @@ Nothing can be said about these from files.
 
 ### Live read
 
-`smmdaily run completion.read` is read-only. It opens the locket's reminisce page, which uses no charge, and writes `data/smm-completion-live-<player id>.txt`: the count held, and one line per missing copyable non-boss monster with the zones KoLmafia lists for it. It runs as part of every daily run. It has compiled offline and has not been run in game.
+`smmdaily run completion.read` is read-only. It opens the locket's reminisce page, which uses no charge, and writes `data/smm-completion-live-<player id>.txt`: the count held, and one line per missing copyable non-boss monster with the zones KoLmafia lists for it. If the locket can't be read, the file says `locket.unread` instead. The task runs as part of every daily run.
+
+The same file lists the skills ([#574](https://github.com/sachamm/KoL/issues/574)), from what KoLmafia already holds for the character. It reads no book and buys nothing. After the `captured` line with the game date, the fields are separated by tabs:
+
+| Line | Fields |
+|---|---|
+| `skills.known` | Permable skills known, permanent ones included |
+| `skills.permanent` | Skills already permanent, and how many of them in softcore only |
+| `skills.missing`, `skills.unobtainable`, `skills.notpermanent` | How many lines of each kind follow |
+| `skill.missing` | Id, name, then each item KoLmafia says teaches it with the copies held: `A Crimbo Carol, Ch. 5: 0 \| A Crimbo Carol, Ch. 5 (used): 1 (storage 1)` |
+| `skill.unobtainable` | Id, name, and why it can no longer be obtained |
+| `skill.notpermanent` | Id and name of a known skill that isn't permanent |
+
+- **Only skills KoLmafia marks as permable are counted.** It marks 444 in r29555.
+- **Copies** are counted in inventory, the closet, Hagnk's (`storage`) and the Display Case, not in the mall store. A "(used)" copy can teach its skill again, but some only while playing the skill's own class.
+- **An empty last field** on a `skill.missing` line means KoLmafia knows no item that teaches it. [Missing skills](missing-skills.md#no-tradeable-source) gives the other sources, and the cheapest one for each skill.
+- **Skills that can no longer be obtained** come from the table there, copied as `kSmmCSkillGone` in `scripts/smmCompletion.ash`; change both together. If a copy of the item is held, the skill counts as missing instead.
+- **`skills.unread`** means KoLmafia had no skills for the character, so nothing is called missing.
+
+The skill lines are tested offline. Their first logged-in run is part of [#567](https://github.com/sachamm/KoL/issues/567).
 
 ## Blocked or needing a decision
 
