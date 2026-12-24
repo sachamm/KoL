@@ -129,8 +129,9 @@ int smmMeasureAdd(SmmMeasureUse [string] fresh, int now) {
 	SmmMeasureUse [string] backup;
 	boolean primaryOk = smmMeasureRead(smmMeasureFile(), primary);
 	boolean backupOk = smmMeasureRead(smmMeasureBackupFile(), backup);
-	if (!primaryOk && !backupOk && smmMeasureDamaged() != "") {
-		print("measure: " + smmMeasureDamaged() + " cannot be read; nothing was written over it.", "orange");
+	string damaged = primaryOk || backupOk ? "" : smmMeasureDamaged();
+	if (damaged != "") {
+		print("measure: " + damaged + " cannot be read; nothing was overwritten.", "orange");
 		return -1;
 	}
 	SmmMeasureUse [string] rows = smmMeasureLoad();
