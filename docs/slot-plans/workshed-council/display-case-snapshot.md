@@ -15,6 +15,8 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 | bubblewrap ore | 205,000 | first place fails |
 | asbestos ore | 281,000 | 309 in Hagnk's; first place fails |
 | cottage cheese | 469,000 | first place fails |
+| boxed wine | nothing to buy | 12,650 of 13,441 held, 443,000 at autosell value; ranks from 11-23, only about 790 to spare |
+| gin | nothing to buy | 19,700 of 34,361 held, 688,000 at autosell value; ranks from 11-23 |
 
 **Passes for sole #1**
 
@@ -42,4 +44,4 @@ Input for follow-up 1 of the [workshed plan](../workshed.md), whose section 6.2 
 
 **Fails at both milestones, or already holds the top ten and fails for #1**
 
-Breathitin is already #1. Extrovermectin (10.4 million), Special Reserve Wine (3.3 million), prescription candy (917,000), Medical-Grade Wine (993,000), the three single-stat wines (2.5 to 9.7 million), Homebodyl (1.05 million), Fleshazole (1.96 million), anti-freeze (3.6 million), anti-burn (1.16 million), anti-odor (7.3 million) and anti-pain (1.94 million) creams, luxury garments (1.23 million), Polka Pop (59 million; the top ten costs about 1.8 million counting the 791 held), Mr. Mediocrebar, Senior Mints, Daffy Taffy, base booze, rolls and toast.
+Breathitin is already #1. Extrovermectin (10.4 million), Special Reserve Wine (3.3 million), prescription candy (917,000), Medical-Grade Wine (993,000), the three single-stat wines (2.5 to 9.7 million), Homebodyl (1.05 million), Fleshazole (1.96 million), anti-freeze (3.6 million), anti-burn (1.16 million), anti-odor (7.3 million) and anti-pain (1.94 million) creams, luxury garments (1.23 million), Polka Pop (59 million; the top ten costs about 1.8 million counting the 791 held), Mr. Mediocrebar, Senior Mints, Daffy Taffy, rolls and toast. Whiskey (1.01 million at autosell value for the top ten), vodka and tequila (neither held in sufficient number) and rum (#4 already) also fail; the plan uses them as fuel or sells them.

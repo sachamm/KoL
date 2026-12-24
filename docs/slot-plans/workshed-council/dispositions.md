@@ -13,6 +13,7 @@
 | 9 | 9.6 | 9.8 | 9.6 | 9.3 | 9.7 | **9.60** |
 | 10 | 9.7 | 9.9 | 9.7 | 9.5 | 9.6 | **9.68** |
 | 11 | 9.8 | 9.9 | 9.7 | 9.7 | 9.7 | **9.76** |
+| 12 | 9.8 | 9.7 | 9.8 | 9.0 | 9.7 | **9.60** |
 
 ## Round 1
 
@@ -204,3 +205,18 @@ The full list of purchases drew most of the findings of rounds 7 to 9, and belon
 | 5 | The food and drink wishes should wait for #579; three wished fights a day; ask about the box first (IoTM) | Done (1, 6.3) |
 | 6 | The yellow ray is usually blocked on Barf days (KoL) | Timing stated (6.3) |
 | 7 | Sale pace of the candies and anti-pain creams (efficiency) | Corrected (6.2) |
+
+## Round 12
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | About 186,000 bottles of base booze are held and not mentioned: Asdon fuel, two top-ten places, and a surplus (Museum) | Confirmed in the 12-05 capture. Asdon figures and horizon restated with fuel from stock; verdict row; follow-ups 1 and 4 (1, 3, 4, 6.2, 7, 8, 9) |
+| 2 | Booze ranks are a month old (Museum) | Read the pages before placing (6.2) |
+| 3 | The wishes are separate purchases, and under option (c) their order is unclear (efficiency, IoTM) | Three steps, each with Sacha's yes; the last waits for the box (1, 6.3, 6.4) |
+| 4 | The overdressed demon's wish has a deadline (IoTM) | Late on a labyrinth day, before about January 2 (6.3) |
+| 5 | The locket can repeat a wished demon daily; food income ignores the sales share (KoL) | Added (6.3, 6.4) |
+| 6 | More automatic refuelling paths, and a wrong price (KoLmafia, efficiency) | Corrected; one guard in the shared functions (4.3, follow-up 3) |
+| 7 | Two small costs missing from the Crimbo test (efficiency) | 100,000 to 155,000, break-even 45% (3.4, 5) |
+| 8 | Audit corrections not named (IoTM) | Named (follow-up 6) |
+
+The author then listed every slot product in the 12-05 capture, to make sure that no other held stock was missed. It added 52 groggles and 23 tankards of spiced Goldschlepper.

@@ -1,6 +1,6 @@
 # Workshed usage plan
 
-**Status:** in council review (2026-12-24). Round 1: mean 7.50. Round 2: mean 8.70. Round 3: mean 9.14. Round 4: mean 9.48. Round 5: mean 9.48. Round 6: mean 9.48. Round 7: mean 9.54. Round 8: mean 9.58. Round 9: mean 9.60. Round 10: mean 9.68. Round 11: mean 9.76. Scores, findings and what was done: [dispositions](workshed-council/dispositions.md).
+**Status:** in council review (2026-12-24). Round 1: mean 7.50. Round 2: mean 8.70. Round 3: mean 9.14. Round 4: mean 9.48. Round 5: mean 9.48. Round 6: mean 9.48. Round 7: mean 9.54. Round 8: mean 9.58. Round 9: mean 9.60. Round 10: mean 9.68. Round 11: mean 9.76. Round 12: mean 9.60. Scores, findings and what was done: [dispositions](workshed-council/dispositions.md).
 **Tracking issue:** [#548](https://github.com/sachamm/KoL/issues/548)
 **Serves:** [aftercore goals](../aftercore-goals.md).
 **Evidence:** the [source paper](workshed-council/sources.md) cites every mechanic, price and measurement used here. Labels: **measured** (Tquilla's own logs), **documented** (wiki, KoLmafia or library code), **estimate** (arithmetic on those), **untested** (needs a live check before anything relies on it).
@@ -12,19 +12,19 @@
 3. **First visitor: the Asdon Martin**, to load several days of Driving Observantly. The effect outlasts the swap, so one visit pays on every following Barf turn.
 4. **Other visits:** try the cold medicine cabinet, then the TakerSpace, and keep whichever measures better.
 5. **Crimbo exception, only until the labyrinth closes (about January 2):** labyrinth mining turns are not fights, so the train set earns nothing on them, but they should count toward the cabinet's timer. One two-day test decides whether to go on.
-6. **Before any of that, use the workshed goods already in Hagnk's storage** (section 6.2): 133 surplus Breathitin worth about 5.5 million Meat, 791 Polka Pop worth about 1.26 million, and copies that would fill Display Case gaps for nothing. This needs no workshed change.
-7. **The boxed Hell's Bell Choir is Sacha's decision** (section 6.4). It stays boxed until answered, and nothing else waits for it.
+6. **Before any of that, use the workshed goods already in Hagnk's storage** (section 6.2): 133 surplus Breathitin worth about 5.5 million Meat, 791 Polka Pop worth about 1.26 million, about 186,000 bottles of base booze that can fuel the Asdon, and copies that would fill Display Case gaps for nothing. This needs no workshed change.
+7. **The boxed Hell's Bell Choir is Sacha's decision** (section 6.4). It stays boxed until answered, and only some of the demon wishes in section 6.3 wait for it.
 
 **What Sacha can do now, with no new code**
 
 1. **Decide on the Crimbo test** (section 5). If yes, run it before anything else that uses the slot, as early as possible, so a success can be repeated on the next pair of days.
-2. **Use the stored goods** (section 6.2): place the free gap-fillers and the idle pizza cube (an exception to "prepared" that you can refuse), and start selling the surplus Breathitin and the Polka Pop.
+2. **Use the stored goods** (section 6.2): place the free gap-fillers and the idle pizza cube (an exception to "prepared" that you can refuse), and start selling the surplus Breathitin and the Polka Pop. Say whether the base booze is kept for anything else.
 3. **Make one TakerSpace visit by hand,** when no Crimbo test is running or due within two days. It earns about 22,000 Meat and settles two untested rules.
    - *Evening:* when the evening's `smmdaily` run has ended, with today's change unused and at least 15 minutes to rollover, install it, collect and craft.
    - *After rollover:* before starting `smmdaily`, collect and craft again and put the train set back. If a run starts first, it does this itself, but only after 40 to 106 fights, which costs 10,000 to 26,000.
    - If it works, repeat it on free pairs of days.
-4. **Load the Asdon the same way** when the labyrinth closes and that visit has worked. First fuel it with about 13 bottles of train booze (3 fuel each; one drive takes 37), read the gauge and drive once. If that fails, put the train set back by hand before any `smmdaily` run, because today's switch would buy about 740 fuel or abort. If it works, buy the rest: 3,000 turns of Driving Observantly cost 74,000 to 147,000 Meat of fuel and are worth about 195,000 to 330,000 net. There is no need to wait for the scheduler.
-5. **Answer the completion questions** in sections 6.1, 6.3 and 6.4: the pet rock and Cenobite set (about 40,000), the Artist quest with one garment (about 43,000 to 81,000), the vibrating demon's fax, about 300,000 of wishes, and the Choir box. Take the box first: opening it would make the fax, the wishes and the single Choir purchases unnecessary.
+4. **Load the Asdon the same way** when the labyrinth closes and that visit has worked. Fuel it with the base booze already held. Start with about 13 bottles (3 fuel each; one drive takes 37), read the gauge and drive once. If that fails, put the train set back by hand before any `smmdaily` run, because today's switch would buy about 740 fuel or abort. If it works, load the rest: 3,000 turns of Driving Observantly take about 1,234 bottles, worth 43,000 at autosell, and are worth about 300,000 to 360,000 net. There is no need to wait for the scheduler.
+5. **Answer the completion questions** in sections 6.1, 6.3 and 6.4: the pet rock and Cenobite set (about 40,000), the Artist quest with one garment (about 43,000 to 81,000), the vibrating demon's fax, the first demon wish (about 50,000, best made on a labyrinth day before about January 2), and the Choir box.
 
 ## 2. Rules that shape the slot
 
@@ -53,7 +53,7 @@ An ordinary Barf day has about 710 fights and 544 turns, 450 of them fights with
 | Option | As the daily keeper | As a two-day visit | Basis |
 |---|---|---|---|
 | **Model train set** | **about 174,000 cash**, plus 14,000 (autosell) to 63,000 (listed) in items | n/a | measured 245 Meat and 20–89 of items per fight |
-| **Asdon Martin** | 35,000–60,000 | **35,000–60,000 for each Barf day loaded** | section 3.1 |
+| **Asdon Martin** | 54,000–66,000 | **54,000–66,000 for each Barf day loaded** | section 3.1 |
 | **TakerSpace** | 11,000–12,000 | 22,000–24,000 | one anchor bomb (10,800) a delivery; gold is the limit |
 | **Cold medicine cabinet** | 24,000–45,000 | **about 18,000** from pills; perhaps more, section 3.2 | replay of logged fights |
 | **Hell's Bell Choir** (unopened) | unknown: depends on one drop rate | needs a block of fights, section 6.4 | |
@@ -69,9 +69,9 @@ These are alternatives for one slot. A keeper's value and a visit's value can be
 
 - **Gain:** Driving Observantly gives +50% Meat and +50% item drop. A Barf tourist has 250 base Meat, so +125 a fight, plus 13–39 of listed items.
 - **Share:** 450 tourist fights in 544 turns, and the effect burns on every turn: 103 cash and 11–32 of items per effect turn.
-- **Cost:** 37 fuel for 30 turns. Soda bread gives about 6 fuel and costs 240 Meat in the mall or about 120 made from NPC ingredients: 25–49 Meat a turn. The train set's own base booze costs about 12 Meat a fuel at autosell, or 30 if it really sells at mall price. A day's drops cover about 320 turns. Use whichever is cheapest at the time, and do not also count burned booze as train items.
-- **Net:** 65–110 a turn, or **35,000–60,000 per ordinary day** (45,000 used below).
-- **It loses money** when Barf fights are under roughly 20% to 40% of the turns, so it is not loaded for mining days.
+- **Cost:** 37 fuel for 30 turns. The base booze held (section 6.2) gives about 3 fuel a bottle and is worth 35 Meat at autosell: about 14 Meat a turn, with nothing to buy. A Barf day burns about 224 bottles, so tequila and whiskey alone last over 200 days, and the train adds more each day. Without that stock, soda bread costs 25–49 Meat a turn (about 6 fuel for 240 Meat in the mall, or 120 made from NPC ingredients). Do not also count burned booze as train items.
+- **Net:** 100–120 a turn, or **54,000–66,000 per ordinary day** (55,000 used below). With bought fuel it is 35,000–60,000.
+- **It loses money** when Barf fights are under about 10% of the turns, or 20% to 40% with bought fuel. It is not loaded for mining days.
 
 ### 3.2 What the cabinet might add
 
@@ -95,9 +95,9 @@ A pizza could give at best 100 turns of a +200% Meat effect, about 41,000 at Bar
 
 | Horizon | Train set alone | With this plan | Difference |
 |---|---|---|---|
-| Ordinary day | 174,000 | about 219,000 | +45,000: Asdon 45,000, other visits 4,000, less 4,000 for risk |
-| 30 ordinary days | 5.2M | 6.6M | +1.4M |
-| Crimbo, one two-day test | | | +105,000 to +160,000 if section 5 holds, up to −70,000 if not |
+| Ordinary day | 174,000 | about 229,000 | +55,000: Asdon 55,000, other visits 4,000, less 4,000 for risk |
+| 30 ordinary days | 5.2M | 6.9M | +1.65M |
+| Crimbo, one two-day test | | | +100,000 to +155,000 if section 5 holds, up to −70,000 if not |
 
 - Train figures are cash only. The Asdon figure is about 75–80% cash; the rest is listed items.
 - In December the evening conditions of section 4.1 held on 12 of 23 days, which allows three to four visits in ten days: two Asdon loads and one or two others at about 22,000.
@@ -135,7 +135,7 @@ Otherwise there is no visit that day.
 
 **Which visitor:**
 
-1. **Asdon**, when all of these hold: fewer than 2,200 turns of Driving Observantly remain (four days, because about half of the evenings allow no visit; the effect then covers about 98% of Barf turns); the days covered are expected to be Barf days; and the day's remaining allowance covers at least 1,200 turns of fuel at the quoted price. Add 3,000 turns, or what the allowance covers. Go to 6,000 if the first load runs as expected.
+1. **Asdon**, when all of these hold: fewer than 2,200 turns of Driving Observantly remain (four days, because about half of the evenings allow no visit; the effect then covers about 98% of Barf turns); the days covered are expected to be Barf days; and at least 1,200 turns of fuel are in stock, or can be bought within the day's remaining allowance. Add 3,000 turns, or what the fuel covers. Go to 6,000 if the first load runs as expected.
 2. **The other visitor with the best measured net.** Until both are measured: a cabinet visit first, to read all five offers, then a TakerSpace visit. Value both at recent completed market sales, whether the copies are sold or placed in the case. Count only copies that fill a passing gap (section 6.2) or would sell within about 30 days at our usual share, after the stock already held.
 3. **None**, when nothing is expected to clear 10,000 Meat.
 
@@ -146,7 +146,7 @@ The 10,000 floor is a risk charge: a lost train day costs 190,000 to 240,000 wit
 | Trigger | Action |
 |---|---|
 | Labyrinth mining is planned | Section 5 |
-| Barf fights are expected to be under 40% of turns | No Asdon load |
+| Barf fights are expected to be under 20% of turns (40% with bought fuel) | No Asdon load |
 | One day in 14 is lost to a missed return | Stop visits other than the Asdon until the cause is fixed |
 | Two days in 14 are lost | Stop all visits |
 | Another option is *forecast* above the train set from measured parts | Try it as keeper for one day, then decide |
@@ -162,7 +162,7 @@ One module, `scripts/smmWorksheds.ash`, decides every change. The `workshed` tas
 
 If a visitor is left in, garbo fuels and drives the Asdon or takes cabinet consults by itself. That wastes little, but it hides a missed return, so the run warns before garbo when the train set is not installed.
 
-KoLUtils also acts on a visitor. `postAdventure()` takes any ready cabinet consult, choosing by asking price, and `preAdventureChecks()` fills the Asdon to 150 fuel at any price and aborts if that fails. No fight falls between an evening install and the morning return, so ordinary visits are not affected. A scheduled visitor still needs a switch that keeps both off, for early installs, cold fights and missed returns (follow-up 3).
+KoLUtils also acts on a visitor. `postAdventure()` takes any ready cabinet consult, choosing by asking price, and `preAdventureChecks()` fills the Asdon to 150 fuel, at up to about 105 Meat a fuel, and aborts if that fails. Its free-kill, banish and yellow-ray helpers and this repository's Meat and item buff functions refuel in the same way. No fight falls between an evening install and the morning return, so ordinary visits are not affected. A scheduled visitor still needs a switch that keeps every automatic refuel, drive and consult off it, for early installs, cold fights and missed returns (follow-up 3).
 
 ## 5. Crimbo mining days: one test, then decide
 
@@ -190,7 +190,7 @@ KoLUtils also acts on a visitor. `postAdventure()` takes any ready cabinet consu
 2. If all five consults were taken on day A, the record was frozen, so the offer should be Breathitin again. If not, take whatever is best.
 3. Install the train set and play the day as usual.
 
-**Value of the test:** six Breathitins at 35,000 are 210,000, less 50,000 to 57,000 for step 3 and 0 to 47,000 of train income. That leaves **about 105,000 to 160,000**. If day B could mine 80 turns before its free fights, four more consults would add up to 140,000. That needs a change to the task order, so it is left out of the first test. **If a check fails, the test can lose up to about 70,000,** because step 3 is paid for before the first reading. It therefore needs a success chance of about 40% at worst; the turn counter of 12-20 makes that likely.
+**Value of the test:** six Breathitins at 35,000 are 210,000, less 50,000 to 57,000 for step 3 and 0 to 47,000 of train income. That leaves **about 100,000 to 155,000** with the optional cold fight. If day B could mine 80 turns before its free fights, four more consults would add up to 140,000. That needs a change to the task order, so it is left out of the first test. **If a check fails, the test can lose up to about 70,000,** because step 3 is paid for before the first reading. It therefore needs a success chance of about 45% at worst (counting a TakerSpace visit it may displace); the turn counter of 12-20 makes that likely.
 
 **Three checks, in order:** the offer after 11 underground fights; the timer on mining turns; the offer staying the same during mining. All are read on the cabinet's screen on day A. Take at least 20 more turns after the fifth consult, so that day B's consult does not depend on the wait clearing at rollover. That rule is checked on the first ordinary cabinet visit instead.
 
@@ -213,7 +213,7 @@ KoLUtils also acts on a visitor. `postAdventure()` takes any ready cabinet consu
 
 No script budget covers these, so follow-up 6 asks Sacha two separate questions:
 
-- *The pet rock and the Cenobite set,* about 40,000. They do not wait for the quest. If Sacha agrees to the wishes in section 6.3, see first whether the overdressed demon drops the set. It is wanted for the case anyway, so if the quest is declined or not done by 2027-01-31, place it.
+- *The pet rock and the Cenobite set,* about 40,000. They do not wait for the quest. If Sacha agrees to the first wish in section 6.3, see first whether that demon drops the set. It is wanted for the case anyway, so if the quest is declined or not done by 2027-01-31, place it.
 - *The Artist quest and one garment,* about 43,000 to 81,000. Buy the garment only with the quest.
 
 Hatch the pet rock and open the garments as soon as they are bought, before the next `smmdaily` run, because the route may otherwise put them in the case.
@@ -224,7 +224,7 @@ Hatch the pet rock and open the garments as soon as they are bought, before the 
 
 There are two milestones: a top-ten place, then sole #1. Take them in that order. Price the second as if the first were already filled.
 
-1. *Cost of a milestone* = the copies still to buy, at the higher of the average and the current quote but never above the price ceiling, plus what the copies already held outside the case would sell for.
+1. *Cost of a milestone* = the copies still to buy, at the higher of the average and the current quote but never above the price ceiling, plus what the copies already held outside the case would bring: the sale price for what our 15% share of sales takes, and autosell beyond that.
 2. *Under 700,000 Meat:* place the copies held, and let the rest be bought.
 3. *Otherwise:* keep only the copies that hold a top-ten place, as `smmMuseumSaleQuantity` does, and sell the rest. Copies between two milestones earn nothing.
 4. An item that has been started stays in until its cost is 20% over the line (840,000).
@@ -237,8 +237,9 @@ The price ceiling is the goals' own: the recent average plus 10%. A gap whose qu
 
 | Verdict | Items |
 |---|---|
-| **Sell all** | 133 Breathitin: the case holds 182 against a leader's 171, so all are surplus, about 5.5 million over two to five weeks. 791 Polka Pop: about 1.26 million over two to three weeks; both milestones are over the line. Last, if nothing uses them: 3,442 Senior Mints, 2,738 Daffy Taffy and 1,586 Mr. Mediocrebar, only about 55,000 a month, since few sell |
+| **Sell all** | 133 Breathitin: the case holds 182 against a leader's 171, so all are surplus, about 5.5 million over two to five weeks. 791 Polka Pop: about 1.26 million over two to three weeks; both milestones are over the line. 52 groggles and 23 tankards of spiced Goldschlepper (about 70,000) are also past the #1 target. Last, if nothing uses them: 3,442 Senior Mints, 2,738 Daffy Taffy and 1,586 Mr. Mediocrebar, only about 55,000 a month, since few sell |
 | **Sell all but the top-ten count** | 48 Extrovermectin (390,000), 47 anti-pain creams (165,000 over about three months), 7 of 12 Medical-Grade Wines (33,000), 4 Homebodyl, 1 Fleshazole, 1 anti-burn cream |
+| **Base booze** (inventory: 70,248 rum, 36,117 whiskey, 34,361 gin, 16,280 vodka, 15,570 tequila, 13,441 boxed wine) | *Unless Sacha keeps it for something else:* place about 19,700 gin and 12,650 boxed wine if they still reach the top ten. At autosell value they give up 688,000 and 443,000, so both pass with nothing to buy, but the ranks are from 11-23, so read the Museum pages first. Keep the tequila and whiskey as Asdon fuel. Offer the rest at the 100-Meat minimum: about 300 vodka sell a day at our share, and on 12-12 buyers took over 100,000 each of gin, vodka, rum and whiskey. Autosell (35 each, 6.5 million for the whole stock) is the floor |
 | **Place** | 5 Medical-Grade Wines (#9), 4 star pops (#6), 942 vinyl ore (#10), 3 chili powder cutlasses, 59 tofu pops and 1 anti-creep cream (gaps that pass), the pizza cube (tie for #1), the stored copies of the other ores, and, after #579 (see below), 2 anti-freeze creams (tie for #8, giving up 270,000), velcro and cardboard ore |
 
 **What the slot makes from now on**
@@ -250,7 +251,7 @@ The price ceiling is the goals' own: the recent average plus 10%. A gap whose qu
 
 - *Put these on the do-not-buy list of [#579](https://github.com/sachamm/KoL/issues/579):* Extrovermectin, Homebodyl, Fleshazole, Medical-Grade and Special Reserve Wine, prescription candy, anti-freeze, anti-burn, anti-odor and anti-pain creams, Polka Pop, velcro ore, cardboard ore, luxury garments, and all 16 Choir products. For these, first place fails the rule or is too early. Leaving their ranks unstored is not enough, because the daily close, the route and `dc refresh` look up ranks by themselves. Never look up the boxed Choir through the scripts.
 - *What waits for that list:* placing velcro ore, cardboard ore, the two anti-freeze creams and Choir goods, and every sale except Breathitin and Polka Pop. Those two are the large sums and their prices may fall, so they start at once. The step might buy some Polka Pop in the meantime, and that risk is accepted.
-- *One of each of the 16 Choir products* makes the top ten (Museum pages read on 12-24): about 116,000 at the latest sales or 170,000 at the averages. If Sacha agrees to the wishes in section 6.3, wait to see what they drop, then buy the rest by hand. First places wait until the leaders' counts and the prices settle.
+- *One of each of the 16 Choir products* makes the top ten (Museum pages read on 12-24): about 116,000 at the latest sales or 170,000 at the averages. Wait to see what the wishes in section 6.3 drop, then buy the rest by hand. First places wait until the leaders' counts and the prices settle.
 
 **Script settings**
 
@@ -268,10 +269,10 @@ The price ceiling is the goals' own: the recent average plus 10%. A gap whose qu
 All seven are missing from the locket, and each has a route:
 
 - **Vibrating demon (cannot be wished for): by fax.** The OnlyFax bot lists it. `completion.fax` can already ask for it, with its usual clan-chat question, but it takes the lowest monster number first and about 117 come before this one. So ask in clan chat, fetch its photocopy by hand, and fight it at once by hand, wearing the locket. Do not leave it for `smmdaily`, which may skip it, and garbo then sends it back. It costs at most one turn and that day's garbo Witchess fax.
-- **The other six: by wish**, about 300,000 with their turns. No faxbot lists them. Another player's photocopy or the Chest Mimic might be cheaper (both untested). The locket phase values a monster at 10,000 and adds at most two a day, so the wishes need a separate yes from Sacha.
-  - *They may pay for part of themselves.* The overdressed demon carries all ten equipment pieces, so one yellow ray might take them all. The two food and drink demons carry the other six products at 30% each, which +234% item drop makes certain. That is one of each Choir product, so the wishes might cost about 130,000 to 185,000 net. Whether a wished demon drops them without the Choir is untested.
-  - *So wish for the overdressed demon first,* with the locket on and a yellow ray ready. On a Barf day garbo keeps Everything Looks Yellow running, which blocks the ray, so do it on a day when that has lapsed. It also shows whether these demons can be wished for at all.
-  - *The food and drink demons* wait for the #579 list, because their products would get ranks stored. At most three wished fights fit in a day.
+- **The other six: by wish,** about 50,000 each with the turn, and at most three wished fights a day. No faxbot lists them. Another player's photocopy or the Chest Mimic might be cheaper (both untested). The locket phase values a monster at 10,000 and adds at most two a day, so each step needs Sacha's yes:
+  1. *The overdressed demon now,* with the locket on and a yellow ray ready. It carries all ten equipment pieces, so one ray might take them all (about 38,000), the Cenobite set included. Do it late on a labyrinth day, before about January 2: on Barf days garbo keeps Everything Looks Yellow running, which blocks the ray. This wish shows whether these demons can be wished for, and whether they drop anything without the Choir (both untested).
+  2. *If it drops its pieces, the food and drink demons,* once the #579 list exists. They carry the other six products at 30% each, which +234% item drop makes certain. The locket can then fight each of the three again once a day, for up to about 40,000 a day at today's falling prices, less the locket fights displaced. That should repay these wishes within weeks, whatever happens to the box.
+  3. *The knife-faced, collector and attentive demons,* about 150,000, give a locket entry and nothing reliable besides. They wait until the box is decided, since opening it gives all seven. If step 1 drops nothing, step 2 waits as well.
 
 ### 6.4 The Choir box (Sacha's decision)
 
@@ -281,8 +282,8 @@ One boxed Hell's Bell Choir was in inventory on 12-05. Boxes sell for about 58.4
 
 **What it earns**
 
-- *Foods and drinks:* three of each a day, 78,000–80,000 at the latest sales, and falling. They need the Choir in during two to five fights a day, so a visit must begin before the day's last fights and give up their train income. At 160,000 a visit with prices halving every three weeks, all future visits come to at most 2.5 million.
-- *Equipment:* the overdressed demon's ten pieces are worth about 45,000 a day at a 15% share of sales, or 22,000 if each demon costs a paid turn (estimate). That adds at most 1.4 million over all future visits. Foods, drinks and equipment together reach about 125,000 a day, still below the train set.
+- *Foods and drinks:* three of each a day, 78,000–80,000 at the latest sales, and falling. That is an upper limit: at a 15% share of sales it is about 18,000. They need the Choir in during two to five fights a day, so a visit must begin before the day's last fights and give up their train income. At 160,000 a visit with prices halving every three weeks, all future visits come to at most 2.5 million.
+- *Equipment:* the overdressed demon's ten pieces are worth about 45,000 a day at a 15% share of sales, or 22,000 if each demon costs a paid turn (estimate). That adds at most 1.4 million over all future visits. Foods, drinks and equipment together reach at most 125,000 a day, still below the train set. If the locket can repeat these demons (section 6.3), part of this income does not need the box.
 - *Black sunglasses case:* drop rate unknown ("very rarely"), and sales from 14 to 85 million in two weeks, 38.6 million on average. It is the only thing that could make the box pay. The table counts it alone, with 66 demons a day:
 
   | Case price | To match the train set as keeper | To repay the box in a year as well |
@@ -298,7 +299,7 @@ One boxed Hell's Bell Choir was in inventory on 12-05. Boxes sell for about 58.4
 
 **Precedent:** Sacha opened three boxed IoTMs on 2026-11-28 for the completionism goal.
 
-**Options:** (a) open it now; (b) keep it boxed as a recorded exception to the goal; (c) keep it boxed and decide on 2027-01-31, with or without a measured sunglasses rate; (d) sell it for the Museum, not before that date, because boxes of this month's item are probably at their cheapest now. **Recommendation: (c).** The tattoo and all seven demons can be had without it, so only a prepared Choir needs the box. If no rate is known by that date, the default is (b) until one is published.
+**Options:** (a) open it now; (b) keep it boxed as a recorded exception to the goal; (c) keep it boxed and decide on 2027-01-31, with or without a measured sunglasses rate; (d) sell it for the Museum, not before that date, because boxes of this month's item are probably at their cheapest now. **Recommendation: (c).** Meanwhile only the fax and the wishes that section 6.3 allows go ahead. The tattoo and all seven demons can be had without it, so only a prepared Choir needs the box. If no rate is known by that date, the default is (b) until one is published.
 
 ## 7. Interaction with other slots and selectors
 
@@ -312,7 +313,7 @@ One boxed Hell's Bell Choir was in inventory on 12-05. Boxes sell for about 58.4
 | Forced noncombats | None: they do not move the train |
 | `smm.workshed.target` | Stays `model train set`, meaning the keeper. Visits get their own setting |
 | `smm.workshed.valuesFile` | Not used: it compares one-off installs in an exact context, not two-day visits |
-| Spending cap | A 3,000-turn load costs 74,000–147,000 and counts against the day's half-of-net allowance |
+| Spending cap | A load from stock spends no Meat. With bought fuel, 3,000 turns cost 74,000–147,000 and count against the day's half-of-net allowance |
 
 ## 8. Risks
 
@@ -320,11 +321,11 @@ One boxed Hell's Bell Choir was in inventory on 12-05. Boxes sell for about 58.4
 |---|---|---|
 | The return is missed, or garbo is started by hand | Up to a day's train income | Run-start hook, stage 3 backstop, warning before garbo, stop rule |
 | The evening install lands after rollover | Day B's change is gone and the visitor stays all day | 15-minute margin and game-day check |
-| A step is refused after the nightcap | No evening visits as designed, and the +45,000 a day waits | First visit checks each step; the fallback is an install just before the nightcap drink |
+| A step is refused after the nightcap | No evening visits as designed, and the +55,000 a day waits | First visit checks each step; the fallback is an install just before the nightcap drink |
 | Supplies do not survive removal | Leftovers are lost | Craft in both halves of the visit; compare supplies next time |
 | No delivery on a late install, or the consult wait is not cleared overnight | That visit is worth half | Read both on the first visit, then revalue it |
 | Many mining or realm days follow a load | Prepaid turns burn at a loss | Load only for expected Barf days |
-| 600 soda breads move the price, or the allowance is spent | Dearer fuel, or none | Use the cheapest fuel, train booze included; quote fuel before choosing the Asdon; cap its price; accept a partial load |
+| The booze is gone, kept for something else, or gives less than 3 fuel | Fuel must be bought, at 25–49 Meat a turn, and 600 soda breads may move the price | Check stock and the first gauge reading; quote fuel before choosing the Asdon; cap its price; accept a partial load |
 | Prices of Breathitin, wine or Choir goods fall | Lower return | Reprice at each decision; sell no faster than the 15% share |
 | Holdings changed since 12-05 | A step finds nothing | Recheck stock before each first action |
 
@@ -337,7 +338,7 @@ Keep a separate visit ledger. The daily metrics file accepts exactly its present
 | Is the train set earning as expected? | Train Meat per fight over five ordinary days | Under 200: check the layout and the log before anything else |
 | Is Observantly active? | `meat_drop_modifier()` rises by 50 points. This shows presence only, since it reads KoLmafia's own data | If not, stop loading |
 | Does the game pay it? | The tourists' own Meat-drop line divided by (1 + Meat bonus), with and without the effect: both should be near 250. Whole-fight Meat is too noisy, with a daily spread of about 440 | About 2,000 tourist fights each way, with the Meat bonus logged when it changes. Logging starts on the first ordinary day, while the scheduler is still being built, and no load waits for it. The bonus is about 1,700% already, so an unpaid effect shows as a gap of only 2.8%. A gap over 1.4%: revalue section 3.1 |
-| Did the load pay? | 125 Meat × tourist fights covered, plus items, less fuel | Load again if the net is above 10,000 (section 4.1) and at least 40% of the turns were tourist fights |
+| Did the load pay? | 125 Meat × tourist fights covered, plus items, less fuel | Load again if the net is above 10,000 (section 4.1) and at least 20% of the turns were tourist fights (40% with bought fuel) |
 | Does a visit cost train fights? | Fights from the install to the return | More than 5: find out why |
 | Cabinet or TakerSpace? | Products at recent completed market sales, kept copies included, less costs such as buffs and missed train fights: one visit each, then the better one twice more | The better one becomes the default |
 | Does the mining-day cabinet work? | Section 5's three checks | Any failure ends it |
@@ -348,10 +349,10 @@ No ordinary day has been logged with the train set in, because the labyrinth beg
 
 To be filed when the council approves:
 
-1. **Workshed goods in Hagnk's:** recheck stock and ranks, run the rule in 6.2 again, then place and sell as it says. Breathitin and Polka Pop come first, the rest after #579. Buy the single Choir copies that the wishes of follow-up 6 did not supply, except the Cenobite set, which that follow-up buys. The [snapshot](workshed-council/display-case-snapshot.md) lists the purchases that pass, for the spending step or by hand.
+1. **Workshed goods in Hagnk's:** recheck stock and ranks, run the rule in 6.2 again, then place and sell as it says. Breathitin and Polka Pop come first, the rest after #579. Ask Sacha about the base booze, and find out why the route has not placed any of it. Buy the single Choir copies that the wishes of follow-up 6 did not supply, except the Cenobite set, which that follow-up buys. The [snapshot](workshed-council/display-case-snapshot.md) lists the purchases that pass, for the spending step or by hand.
 2. **Crimbo mining-day cabinet test:** one-off script or keyboard session, by 2026-12-30, with Sacha's agreement.
-3. **Visit scheduler:** one safe return for all callers, evening install, walk-away choices, finishing interrupted visits, failure reporting, visit setting, stop rule and visit ledger. It includes a KoLUtils change that keeps the two hooks in 4.3 off a scheduled visitor. The visits by hand in section 1 come first and settle its untested rules.
-4. **Asdon load:** size, Barf-day forecast, train booze then a named fuel with a price cap, allowance check, a small first load to prove the steps, its cost quoted before `goodnight` and held back from `smmSpendBudget()` until the load has run or is ruled out (`goodnight` already does the day's buying), a loader that stops softly instead of aborting, fuel and drive in batches with the gauge read between them (no tank limit is documented), payment check.
+3. **Visit scheduler:** one safe return for all callers, evening install, walk-away choices, finishing interrupted visits, failure reporting, visit setting, stop rule and visit ledger. It includes a KoLUtils change that keeps every automatic refuel, drive and consult off a scheduled visitor, with one guard in the shared fuel function and one in the consult function. The visits by hand in section 1 come first and settle its untested rules.
+4. **Asdon load:** size, Barf-day forecast, the held base booze as fuel, named, with `smm.IR.museumSpend.<id>` set to `true` for it (the present fuel helper considers only craftable items, and the Museum guard reserves every bottle). Only if fuel must be bought: a price cap, an allowance check, and its cost quoted before `goodnight` and held back from `smmSpendBudget()` until the load has run or is ruled out (`goodnight` already does the day's buying). Also a small first load to prove the steps, a loader that stops softly instead of aborting, fuel and drive in batches with the gauge read between them (no tank limit is documented), payment check.
 5. **Cabinet and TakerSpace visits:** read and record all five offers, then try cold damage for the anti-freeze cream (at most one paid fight, as the day's last fight, after those of `goodnight`: keep one adventure and wear Drunkula's wineglass, check the fight text for cold damage, then dress for rollover again; ignore the reading if a later fight does damage), the wine tie and last the staged Breathitin; craft in both halves; apply the 700,000 rule, protect goods for sale from the route's deposits, and list surplus that is short of #1 while keeping the top-ten count; settle the untested rules, including the overnight wait. If the wine or a cream works, try installing 20 turns earlier for one more consult (about 26 train fights).
-6. **Workshed completion steps that need no box:** first what does not wait for the quest: `smm.IR.keepItem.11703`, the pet rock, the vibrating demon by fax (then an ordering change so that monsters that cannot be wished for come first), the six wishes if Sacha agrees, and then the Cenobite set if they did not supply it. Then the Pretentious Artist quest, both tattoos, the garment, the Finery pieces and their register line. Section 6.1 gives the two questions for Sacha. Last, the audit corrections.
+6. **Workshed completion steps that need no box:** first what does not wait for the quest: `smm.IR.keepItem.11703`, the pet rock, the vibrating demon by fax (then an ordering change so that monsters that cannot be wished for come first), the wishes as 6.3 orders them, with daily repeat fights from the locket if the demons drop their goods, and then the Cenobite set if the first wish did not supply it. An abdominous demon fought just before the train's diner stop may give a second food. Then the Pretentious Artist quest, both tattoos, the garment, the Finery pieces and their register line. Section 6.1 gives the two questions for Sacha. Last, correct [iotm-completion-audit.md](../iotm-completion-audit.md): it still says that the TakerSpace is installed and the train set idle, and it lacks the pet rock, both tattoos and the boxed Choir.
 7. **Choir decision:** the four options in 6.4, for Sacha, after looking up the sunglasses rate.

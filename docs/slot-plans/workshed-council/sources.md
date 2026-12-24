@@ -306,7 +306,7 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
   | Medical-Grade Wine / Homebodyl / Fleshazole | 7 / 120 / 73 | leaders 197 / 637 / 293 | 5,202 / 2,021 / 8,881 |
   | anti-pain / anti-odor / anti-burn cream | 148 / 74 / 30 | leaders 642 / 1,169 / 72 | 3,915 / 6,632 / 27,091 |
 
-  The three single-stat wines (Fortifying, Smartifying, Limbering) cost 2.5 to 9.7 million to #1. Base booze, rolls and toast are beyond the line at both milestones or already in the top ten.
+  The three single-stat wines (Fortifying, Smartifying, Limbering) cost 2.5 to 9.7 million to #1. Rolls and toast are already in the top ten and beyond the line for #1.
 - **Outside the case on 2026-12-05 (council round 9):** 343 linoleum, 309 asbestos, 285 chrome and 89 teflon ore in Hagnk's; 847 piles of candy.
 - **Pretentious Artist's paint:** "after speaking to the Pretentious Artist, as a one-time adventure" (wiki, from a search excerpt, council round 9).
 - **Train items without horseradish (council round 10):** 44 diner passes copied jumping horseradish on days when garbo fought Witchess Knights, 24,000 of the 203,000 Meat listed. Without them items are worth about 89 Meat a step, or 63,000 a day. On such days garbo values the diner at the horseradish price.
@@ -314,3 +314,8 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - **Candies in inventory on 2026-12-05 (council round 10):** 3,442 Senior Mints, 2,738 Daffy Taffy, 1,586 Mr. Mediocrebar.
 - **Sale pace (council round 11):** 54 anti-pain creams sold from 12-11 to 12-23. A day sees about 35 Senior Mints, 3 Daffy Taffy and 100 Mr. Mediocrebar, all at the 100-Meat minimum.
 - **Yellow ray (council round 11):** Everything Looks Yellow was still running at the end of all six sampled Barf days, because garbo refires the Jurassic Parka's ray. The limit of three wished fights a day is general knowledge; KoLmafia counts them in `_genieFightsUsed`.
+- **Base booze in inventory on 2026-12-05 (council round 12, confirmed by the author):** 70,248 rum (94,131 more in the case), 36,117 whiskey, 34,361 gin, 16,280 vodka, 15,570 tequila, 13,441 boxed wine. Each autosells for 35 (`items.txt`). Tenth other collection on 11-23: gin 19,669, whiskey 28,828, boxed wine 12,648, vodka 26,788, tequila 27,382. The December logs show only a few bottles used, in crafting. Pricegun shows over 100,000 each of gin, vodka, rum and whiskey sold on 12-12.
+- **Surplus past the #1 target on 2026-12-05 (author):** 52 groggles, 23 tankards of spiced Goldschlepper.
+- **Refuelling paths (council round 12):** `asdonFuel()` in KoLUtils accepts only craftable fuel under 100 Meat an adventure. `chooseInstaKillSkill()`, `banishToUse()` and `prepForYellowRay()` there, and `buffForMeatDrop()` and `buffForItemDrop()` in `smmAutomation.ash`, also refuel an installed Asdon.
+- **Choir foods and drinks (council round 12):** all six together sold 23 copies in three days.
+- **Yellow ray on labyrinth days (council round 12):** on 12-21 and 12-23 one early ray was followed by 560 to 660 turns without another.
