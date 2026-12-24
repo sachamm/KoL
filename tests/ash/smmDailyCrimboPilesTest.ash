@@ -72,6 +72,9 @@ void main() {
 	log[p + "9|800,0"] = turn("skip", "800,0", 31, "");
 	used = smmDCLUsedFrom(log, "77");
 	check(count(used) == 3 && (used contains "800,0"), "a listed pile empty twice at enough resistance is used");
+	boolean [string] emptyTwice = { "stale": true };
+	check(count(smmDCLUsedFrom(log, "77", emptyTwice)) == 3 && count(emptyTwice) == 1 && (emptyTwice contains "800,0"),
+		"the three-argument form lists only the positions used because they gave nothing twice, not the taken ones (#471, the feed share)");
 	rows["20,0"] = row("20,0", 20.0, "vein", "A Gem Vein");
 	rows["10,0"] = row("10,0", 10.0, "", "");
 	check(smmDCLMarkUsed(rows, used) == 2 && rows["800,0"].spent && rows["20,0"].spent && !rows["10,0"].spent && !rows["100,0"].spent, "used points of interest are marked spent; a plain room is not");
