@@ -41,9 +41,10 @@ boolean smmDCTChrysalisRequest(string url) {
 	return url.to_lower_case().contains_text("chrysalis");
 }
 
-// The only request crimbo.tammy sends.
+// The only request crimbo.tammy sends, spelt out here so an edit to
+// kSmmDCTUrl cannot widen it.
 boolean smmDCTRequestAllowed(string url) {
-	return url == kSmmDCTUrl && !smmDCTChrysalisRequest(url);
+	return url == "place.php?whichplace=crimbo26&action=crimbo26_tammy" && !smmDCTChrysalisRequest(url);
 }
 
 // ---------------------------------------------------------------------------
@@ -72,7 +73,7 @@ string smmDCTSaidFrom(string page, int n) {
 // Gleaming Crystalline Chrysalis (2026)): "The chrysalis calls out to your
 // shards of Helletite (all X of them) and they merge with it".
 boolean smmDCTChrysalisTextFrom(string page) {
-	string text = page.to_lower_case();
+	string text = smmDCTPlainText(page).to_lower_case();
 	return text.contains_text("calls out to your shards") || text.contains_text("they merge with it");
 }
 
@@ -92,7 +93,7 @@ SmmDCTVisit smmDCTJudgeFrom(string page, int shardsBefore, int shardsAfter, bool
 	else if (inChoice) v.stop = "a choice opened";
 	if (v.stop != "") v.outcome = "stopped";
 	else if (page == "") v.outcome = "no page";
-	else if (!page.contains_text("Tammy")) v.outcome = "no Tammy";
+	else if (v.said == "") v.outcome = "no Tammy"; // in the page's text, not only in a tag
 	else v.outcome = "visited";
 	return v;
 }

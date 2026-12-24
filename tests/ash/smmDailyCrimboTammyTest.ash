@@ -86,6 +86,8 @@ void main() {
 	check(smmDCTJudgeFrom("", 1, 1, false, false).outcome == "no page" && smmDCTJudgeFrom("<html>Crimbo Island has gone</html>", 1, 1, false, false).outcome == "no Tammy",
 		"no page or no Tammy is recorded for the day and stops nothing");
 	check(smmDCTJudgeFrom("", 2, 3, false, false).stop == "", "a shard gained is not a loss");
+	check(smmDCTJudgeFrom("<html><img alt=\"Tammy\" title=\"Tammy\"></html>", 1, 1, false, false).outcome == "no Tammy", "Tammy only in a tag (the island map) is not a visit");
+	check(smmDCTChrysalisTextFrom("The chrysalis <b>calls out</b> to your\nshards of Helletite"), "the chrysalis text is found across tags and line breaks");
 
 	// ready
 	check(smmDCTReadyFrom(true, true, "", "") == "", "on, known, the event running, no stop: ready");
