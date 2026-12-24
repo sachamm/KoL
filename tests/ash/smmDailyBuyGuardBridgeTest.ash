@@ -55,9 +55,16 @@ void main() {
  got = smmGuardBuy(10, it, 100);
  check(got == 0 && smmGuardTestBuyCalls == 5 && smmGuardDeniedBuys[it] == 100, "a no-fill records the denied ceiling");
  check(!smmGuardMayTryBuy(it, 100) && smmGuardMayTryBuy(it, 101), "the same ceiling is not retried; a higher one may be");
+ // smmGuardBuy honours that memory (#497): the same or a lower ceiling sends no
+ // buy, even if the mall would now fill it.
  smmGuardTestFill = 3;
+ check(smmGuardBuy(10, it, 100) == 0, "the denied ceiling is not asked again");
+ buyIs(0, 5, 10, 100, "and sends no buy");
+ check(smmGuardBuy(10, it, 90) == 0, "a lower ceiling than the denied one is not asked either");
+ buyIs(0, 5, 10, 100, "and sends no buy");
+ check(smmGuardDeniedBuys[it] == 100, "a held retry leaves the denial memory as it was");
  got = smmGuardBuy(10, it, 105);
- buyIs(got, 6, 9, 105, "a partial fill is sent (1,000 Meat of allowance asks for 9 at 105)");
+ buyIs(got, 6, 9, 105, "a higher ceiling is sent as a partial fill (1,000 Meat of allowance asks for 9 at 105)");
  check(got == 3, "a partial fill returns the copies actually bought");
  check(!(smmGuardDeniedBuys contains it) && smmGuardMayTryBuy(it, 100), "a partial fill clears the item's denial memory");
 
