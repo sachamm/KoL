@@ -1029,8 +1029,11 @@ void main() {
 		check(smmDCLActiveDietDay(), "soft-stopped day keeps active diet budget guard");
 	smmDSet(kSmmDCLStopKey, "");
 	clear(smmDCLGemValues);
-	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
-	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");
+	// #500: meatReserve is declared (default 0, so the vapor, labyrinth and diet caps are unchanged);
+	// crimboOvenMax had no reader and is no longer declared. Then the Grimoire of Gluttony gate.
+	check(smmDSettings contains "meatReserve" && smmDSettings["meatReserve"].fallback == "0", "smm.daily.meatReserve is declared with default 0");
+	check(contains_text(smmDSettings["meatReserve"].about, "smm.spend.meatReserve"), "smm.daily.meatReserve's meaning tells it apart from smm.spend.meatReserve");
+	check(!(smmDSettings contains "crimboOvenMax"), "smm.daily.crimboOvenMax is not declared (no task reads it)");
 	check(smmDCGluttonyBuyEligible(true, false, 0, 1000, 775.0, 1000000), "Gluttony buy eligible when skill unknown, 0 held, >= 1,000 spare amethysts, and 1000*val <= mall");
 	check(!smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, 0) && !smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, -1), "Gluttony buy refuses when mall quote is unavailable (<= 0)");
 	check(!smmDCGluttonyBuyEligible(false, false, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when KoLmafia does not know item/skill");
