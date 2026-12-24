@@ -124,7 +124,7 @@ string smmDCTWinBlockFrom(string title, SmmDCTStats guard, SmmDCTStats ref, int 
 	if (guard.atk > ref.atk) return guard.name + " attacks harder than the labyrinth's monsters (" + guard.atk + " against " + ref.atk + ")";
 	if (guard.def > ref.def) return guard.name + " defends better than the labyrinth's monsters (" + guard.def + " against " + ref.def + ")";
 	if (guard.init > ref.init) return guard.name + " acts sooner than the labyrinth's monsters (initiative " + guard.init + " against " + ref.init + ")";
-	if (guard.dmg > ref.dmg && ref.dmg > 0) return guard.name + " hits harder than the labyrinth's monsters (" + guard.dmg + " against " + ref.dmg + " a hit)";
+	if (guard.dmg > ref.dmg) return guard.name + " hits harder than the labyrinth's monsters (" + guard.dmg + " against " + ref.dmg + " a hit)";
 	if (guard.dmg > 0 && maxHp < kSmmDCTHitsToSurvive * guard.dmg)
 		return "maximum HP " + maxHp + " does not take " + kSmmDCTHitsToSurvive + " of " + guard.name + "'s hits (" + guard.dmg + " each)";
 	return "";
@@ -257,6 +257,7 @@ string smmDCTPrep(string elem) {
 	string macro = smmDCLMacro();
 	if (!smmDCLMacroOk(macro)) return "smm.daily.crimboMacro uses an item or has an abort line";
 	if (current_round() != 0 || handling_choice()) return "a fight or choice is already open";
+	if (my_inebriety() > inebriety_limit()) return "overdrunk: the nightcap is in";
 	if (smmDCapacityLocked()) return "the liver-capacity lock is active";
 	string rested = get_property("timesRested");
 	smmDCLOutfitDone = "";
@@ -310,7 +311,9 @@ string smmDCTIo(string op, string arg) {
 			if (current_round() == 0 && !smmDCLWon(page) && !page.contains_text("fight.php")) {
 				boolean choice = handling_choice();
 				if (choice) smmDCLLeave();
-				return (choice ? "choice" : "nofight") + "|" + "|";
+				if (current_round() != 0 || handling_choice()) return "open||"; // the way out did not close it
+				if (have_effect($effect[Beaten Up]) > 0) return "lost||"; // beaten on the first page
+				return (choice ? "choice" : "nofight") + "||";
 			}
 			string mon = last_monster().to_string();
 			if (!(current_round() == 0 && smmDCLWon(page))) page += run_combat(smmDCLMacro()); // keeps round-0 drops
@@ -391,6 +394,7 @@ string smmDCTFightOne(string task, SmmDCTTower t) {
 	string where = t.title + " at " + t.pos;
 	smmDSet(kSmmDCTTriedKey, smmDCTListAdd(smmDGet(kSmmDCTTriedKey), t.pos)); // never twice a day, whatever happens next
 	string why = smmDCTIo("prep", t.element);
+	if (why == "") why = smmDCTVerdict(t, smmDCTIo("maxhp").to_int()); // again in the fight outfit: max HP and expected damage move with gear
 	if (why != "") {
 		smmDCTAlert(task, "guard tower standing, not fought: " + where + ": " + why);
 		return "notready";
@@ -472,7 +476,7 @@ void smmDCTFightRun() {
 			}
 			string outcome = smmDCTFightOne(task, t);
 			parts[count(parts)] = where + ": " + outcome;
-			if (outcome != "won") break; // one loss or surprise ends the step for today
+			if (outcome == "lost" || outcome == "open") break; // a loss or an open fight ends the step for today; other towers still get their alert next run
 		}
 	} finally {
 		if (checkpointed && smmDCTIo("restore") != "true") smmDCTNote(task, "the checkpoint outfit or familiar could not be put back (garbo dresses itself)");
@@ -518,8 +522,11 @@ void smmDCTBuyRun() {
 		// the cheap checks first: no price is read for an item already held
 		if (p.block == "" || p.block.starts_with("no verified average")) {
 			if (known && smmDCTIo("tradeable", name) != "true") p.block = "not tradeable";
-			else p = smmDCTBuyPlanFrom(name, known, held, before, ceiling, smmDCTIo("average", name).to_float(), smmDCTIo("mall", name).to_int(),
-				smmDCTIo("budget").to_int(), smmDCTIo("fenced") == "true");
+			else if (smmDCTIo("fenced") == "true") p.block = "the no-buy fence is up";
+			else {
+				float average = smmDCTIo("average", name).to_float();
+				p = smmDCTBuyPlanFrom(name, known, held, before, ceiling, average, average > 0 ? smmDCTIo("mall", name).to_int() : 0, smmDCTIo("budget").to_int(), false);
+			}
 		}
 		if (p.block != "") { parts[count(parts)] = name + ": " + p.block; continue; }
 		if (!act) { parts[count(parts)] = name + ": would buy 1 at up to " + p.limit + " (report mode)"; continue; }

@@ -13,6 +13,9 @@ string [int] fxCalls;
 string fxGuard;      // the "guard" answer
 string fxRef;        // the "ref" answer
 int fxMaxHp;
+int fxMaxHpAfterPrep; // 0: unchanged by the fight outfit
+boolean fxPrepped;
+string [string] fxPrepByElem; // per-element prep answer, when set
 int fxAdventures;
 string fxPrep;       // "" = ready
 string fxFight;      // outcome|monster|items
@@ -43,13 +46,13 @@ string fxIo(string op, string arg) {
 	switch (op) {
 		case "today": return "20261224";
 		case "adventures": return fxAdventures.to_string();
-		case "maxhp": return fxMaxHp.to_string();
+		case "maxhp": return (fxPrepped && fxMaxHpAfterPrep > 0 ? fxMaxHpAfterPrep : fxMaxHp).to_string();
 		case "map": return fxMap;
 		case "guard": return fxGuard;
 		case "ref": return fxRef;
 		case "checkpoint": return "true";
 		case "restore": return "true";
-		case "prep": return fxPrep;
+		case "prep": fxPrepped = true; return (fxPrepByElem contains arg) ? fxPrepByElem[arg] : fxPrep;
 		case "fight": return fxFight;
 		case "beatenup": return fxBeatenUp.to_string();
 		case "cure": return fxCured.to_string();
@@ -85,6 +88,8 @@ void fxReset() {
 	clear(smmDTestProps);
 	clear(fxHeld);
 	clear(fxKnown);
+	clear(fxPrepByElem);
+	fxMaxHpAfterPrep = 0; fxPrepped = false;
 	smmDTaskProblem = "";
 	// the 1-Horned Demon and the labyrinth's monsters are all Scale: 0 in r29555: the same numbers
 	fxGuard = smmDCTFormatStats(stats("1-Horned Demon", 900, 800, 800, -10000, 300, "Scale: 0 Init: -10000 P: demon"));
@@ -126,6 +131,9 @@ void main() {
 	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 300, "Phys: 50"), ref, 12000).contains_text("resists"), "not winnable: physical resistance");
 	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 0, 300, "Elem: 25"), ref, 12000).contains_text("resists"), "not winnable: elemental resistance");
 	check(smmDCTWinBlockFrom("T", guard, ref, 2999).contains_text("does not take 10"), "not winnable: max HP under 10 of its hits");
+	check(smmDCTWinBlockFrom("T", stats("x", 900, 800, 800, 10001, 300, ""), ref, 12000).contains_text("acts sooner"), "not winnable: a higher initiative than any labyrinth monster");
+	SmmDCTStats harmlessRef = stats("r", 900, 800, 800, 10000, 0, "");
+	check(smmDCTWinBlockFrom("T", guard, harmlessRef, 12000).contains_text("hits harder"), "a guard that hits when the labyrinth's monsters do not is not fought");
 	SmmDCTStats noRef;
 	check(smmDCTWinBlockFrom("T", guard, noRef, 12000).contains_text("no labyrinth monster"), "no reference, no fight");
 
@@ -225,6 +233,27 @@ void main() {
 		smmDCTFightRun();
 		check(fxCalled("cure") && smmDTaskProblem == "" && fxNoted("lost against 1-Horned Demon; no drop; Beaten Up cured; the tower is left for Sacha"), "a lost fight is soft: alert, cure, no task problem");
 		check(fxCalled("restore"), "the outfit is put back after a loss");
+
+		// the verdict again in the fight outfit: lower max HP there stops the fight
+		fxReset();
+		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
+		fxMaxHpAfterPrep = 2000;
+		smmDCTFightRun();
+		check(!fxCalled("fight") && fxNoted("not fought: One More Tower at -300,120: maximum HP 2000 does not take 10"), "the rule is checked again after dressing for the fight");
+
+		// two towers: the first not ready, the second still fought; a loss ends the step
+		fxReset();
+		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
+		smmDCLMapCache["-1,5"] = towerRow("One More Tower", "hot");
+		fxPrepByElem["hot"] = "maximum HP under the elemental floor";
+		smmDCTFightRun();
+		check(fxNoted("not fought: One More Tower at -1,5: maximum HP under the elemental floor") && fxCalled("fight:-300,120") && !fxCalled("fight:-1,5"), "a tower not ready is skipped with its alert and the next one is fought: " + smmDGet(kSmmDCTReportKey));
+		fxReset();
+		smmDTestProps["smm.daily.crimboTowerFight"] = "act";
+		smmDCLMapCache["-1,5"] = towerRow("One More Tower", "physical");
+		fxFight = "lost|1-Horned Demon|";
+		smmDCTFightRun();
+		check(fxCalled("fight:-1,5") && !fxCalled("fight:-300,120"), "after a loss no other tower is fought that day");
 
 		// a fight left open is the one hard stop
 		fxReset();

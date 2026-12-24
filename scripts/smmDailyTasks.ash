@@ -1171,11 +1171,6 @@ string smmDTHalloweenReadyFrom(string garboWhy, string garboMode, string hallowe
 string smmDTCrimboReady() {
 	return smmDTHalloweenReadyFrom(smmDTAfterGarboReady(), smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDCLReady());
 }
-// plan v5 2.6 / D5 (#515): the guard tower step runs after garbo, like the labyrinth it follows.
-string smmDTCrimboTowerReady() {
-	string after = smmDTAfterGarboReady();
-	return after != "" ? after : smmDCTFightReady();
-}
 string smmDTHalloweenReady() {
 	if (!isHalloween()) return "not Halloween today";
 	return smmDTHalloweenReadyFrom(smmDTAfterGarboReady(), smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDHReady());
@@ -1203,6 +1198,11 @@ string smmDTCrimboTowerBuyReady() {
 string smmDTSoberAfterGarboReady() {
 	if (my_inebriety() > inebriety_limit()) return "overdrunk: the nightcap is in";
 	return smmDTAfterGarboReady();
+}
+// plan v5 2.6 / D5 (#515): the guard tower step runs after garbo, like the labyrinth it follows, and never overdrunk.
+string smmDTCrimboTowerReady() {
+	string after = smmDTSoberAfterGarboReady(); // never while overdrunk
+	return after != "" ? after : smmDCTFightReady();
 }
 
 void smmDTDietTurngen() {
