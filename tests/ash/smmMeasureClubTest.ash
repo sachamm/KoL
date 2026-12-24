@@ -12,10 +12,12 @@ string menuForm(monster foe, string option) {
 		+ "<input type=\"hidden\" name=\"victim\" value=\"" + foe.to_int() + "\" /> <input type=\"submit\" class=\"button\" value=\"some monster\" /></form>";
 }
 
+string kGear = "0,0,11792,0,0,0,0,0,0,0,0";
+
 SmmMeasureUse cast(int at, int meat, int turns) {
 	SmmMeasureUse use;
 	use.kind = "club.backtime"; use.option = "fluffy bunny"; use.place = $location[The Dire Warren]; use.day = "20261224";
-	use.at = at; use.meat = meat; use.turns = turns; use.source = "fixture";
+	use.at = at; use.meat = meat; use.turns = turns; use.source = "fixture"; use.setup = kGear + "|100|500";
 	return use;
 }
 
@@ -65,15 +67,23 @@ void main() {
 	int now = 1800000000;
 	SmmMeasureUse [string] rows;
 	for i from 1 to 4 rows["r" + i] = cast(now - i, 800 + i, 0);
-	check(smmClubForecast(rows, "club.backtime", now, 30, 4500) == 0, "four casts do not start routine use");
+	check(smmClubForecast(rows, "club.backtime", kGear, now, 30, 4500) == 0, "four casts do not start routine use");
 	rows["r5"] = cast(now - 5, 805, 0);
-	check(smmClubForecast(rows, "club.backtime", now, 30, 4500) == 803, "five clear gains do: " + smmClubForecast(rows, "club.backtime", now, 30, 4500));
-	check(smmClubForecast(rows, "club.backtime", now + 31 * 86400, 30, 4500) == 0 && smmClubForecast(rows, "club.across", now, 30, 4500) == 0, "old casts and the other skill do not");
+	check(smmClubForecast(rows, "club.backtime", kGear, now, 30, 4500) == 803, "five clear gains do: " + smmClubForecast(rows, "club.backtime", kGear, now, 30, 4500));
+	check(smmClubForecast(rows, "club.backtime", kGear, now + 31 * 86400, 30, 4500) == 0 && smmClubForecast(rows, "club.across", kGear, now, 30, 4500) == 0, "old casts and the other skill do not");
+	string other = "0,0,11792,1,0,0,0,0,0,0,0";
+	check(smmClubForecast(rows, "club.backtime", other, now, 30, 4500) == 0 && smmClubForecast(rows, "club.backtime", "", now, 30, 4500) == 0, "casts in one set of gear say nothing about another");
+	rows["r5"].setup = other + "|100|500";
+	check(smmClubForecast(rows, "club.backtime", kGear, now, 30, 4500) == 0 && count(smmClubGears(rows, "club.backtime")) == 2, "casts in different gear are not added together");
+	rows["r5"].setup = kGear + "|100|500";
+	check(smmClubBonusesHold(rows, 95, 460) && !smmClubBonusesHold(rows, 80, 500) && !smmClubBonusesHold(rows, 100, 400), "bonuses well below the measured ones do not hold");
 	for i from 1 to 5 rows["r" + i].turns = 1;
-	check(smmClubForecast(rows, "club.backtime", now, 30, 4500) == 0, "casts that cost more than they return are left alone");
+	check(smmClubForecast(rows, "club.backtime", kGear, now, 30, 4500) == 0, "casts that cost more than they return are left alone");
 
 	check(smmClubAllowed("club.backtime", 3) <= 3 && smmClubAllowed("club.backtime", 9) <= 5 && smmClubAllowed("club.across", 5) == 0, "casts stay within the request, the day and, for Across, the adventures left");
 	check(smmClubProblem("club.backtime", $location[The Dire Warren]) == "log in first", "logged out, nothing starts");
+	check(count(smmClubGearNow().split_string(",")) == 11 && smmClubGear(smmClubSetupNow()) == smmClubGearNow() && smmClubCanWear(smmClubGearNow()), "the gear worn now is recorded in full and can be worn");
+	check(!smmClubCanWear(kGear) && !smmClubCanWear("1,2") && !smmClubCanWear(""), "gear that is not owned, or a cut-off record, is refused");
 	SmmIRWork work; work.kind = "club.measured"; work.counter = "club.backtime"; work.option = 5; work.zone = $location[The Dire Warren];
 	check(!smmIRClubDispatch(work), "the route's measured action refuses while logged out");
 

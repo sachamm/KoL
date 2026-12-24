@@ -6,7 +6,7 @@ The rule: a row is an observed use, with its source, day and number of uses. An 
 
 ## The recorder
 
-`scripts/smmMeasure.ash` keeps one ledger, `data/smm-measure-v1-<player id>.txt`, with a backup copy beside it. Each row is one use: the paid turns, Meat, MP, items and effects it returned.
+`scripts/smmMeasure.ash` keeps one ledger, `data/smm-measure-v2-<player id>.txt`, with a backup copy beside it. Each row is one use: the paid turns, Meat, MP, items and effects it returned.
 
 - **Passive.** At the close of a normal `smmdaily` run, `close.report` reads the day's session log and adds every Möbius choice and Mayam combination, whoever made it. Garbo makes nearly all of them. Reading a log twice adds nothing.
 - **From past logs.** `measure scan 30` reads the last 30 days of session logs (up to 120).
@@ -86,7 +86,7 @@ Both are one command. Look at the preview first; it changes nothing.
 
 Add a number to cast fewer: `measure across run 1`.
 
-**Before starting:** be sober, have at least one adventure left (Across: one a cast), and wear the familiar and outfit to be measured. The command only swaps the weapon for the club, and swaps it back afterwards.
+**Before starting:** be sober, have at least one adventure left (Across: one a cast), and wear the familiar and outfit to be measured. The command only swaps the weapon for the club, and swaps it back afterwards. Each cast is recorded with the familiar and gear worn, and only casts in the same gear are averaged, so use the same outfit if a second day is needed. Pick gear the account keeps: the route will put it on again.
 
 **Back in Time** fights the fluffy bunny at The Dire Warren: the zone's only monster, with 1 HP, and a zone without wanderers. The Meat and items destroyed are 8 Meat and a bunny liver, so what is left is what a free fight pays through the familiar and outfit.
 
@@ -96,5 +96,5 @@ Add a number to cast fewer: `measure across run 1`.
 
 **Afterwards** the command prints the mean, its range and whether that is enough. Five casts are one day's limit, and can be enough.
 
-- If the casts are a clear gain, the IoTM route makes them each day from then on (action `2026-01.club.backtime.measured` or `2026-01.club.across.measured`). It uses the same code, and every cast adds a row, so the value stays fresh. Across is counted after the value of its turn.
+- If the casts are a clear gain, the IoTM route makes them each day from then on (action `2026-01.club.backtime.measured` or `2026-01.club.across.measured`). It uses the same code, puts the measured familiar and gear on first and restores yours afterwards. Every cast adds a row, so the value stays fresh. Across is counted after the value of its turn, and also waits until the item and Meat bonuses are at least 90% of the measured ones.
 - If they are not, or the rows are older than 30 days, the route leaves the skill alone.

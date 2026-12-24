@@ -96,7 +96,68 @@ string smmClubChoose(monster wanted, monster [int] chosen) {
 }
 
 // ---------------------------------------------------------------------------
+// The outfit
+//
+// Much of what a cast returns comes from the familiar and the gear, so each
+// row keeps them, and the route wears the same set again. A setup is
+// "familiar,hat,...,familiar item|item drop|Meat drop"; the part before the
+// first bar is the gear.
+
+slot [int] kSmmClubSlots = {$slot[hat], $slot[weapon], $slot[off-hand], $slot[shirt], $slot[pants], $slot[back], $slot[acc1], $slot[acc2], $slot[acc3], $slot[familiar]};
+
+string smmClubGearNow() {
+	string gear = my_familiar().to_int();
+	foreach i, sl in kSmmClubSlots gear += "," + equipped_item(sl).to_int();
+	return gear;
+}
+string smmClubSetupNow() { return smmClubGearNow() + "|" + round(item_drop_modifier()) + "|" + round(meat_drop_modifier()); }
+string smmClubGear(string setup) { return setup.contains_text("|") ? setup.substring(0, setup.index_of("|")) : setup; }
+
+// The casts made in one set of gear.
+SmmMeasureUse [string] smmClubRows(SmmMeasureUse [string] rows, string kind, string gear) {
+	SmmMeasureUse [string] same;
+	foreach key, use in rows if (use.kind == kind && gear != "" && smmClubGear(use.setup) == gear) same[key] = use;
+	return same;
+}
+
+boolean smmClubCanWear(string gear) {
+	string [int] ids = gear.split_string(",");
+	if (count(ids) != count(kSmmClubSlots) + 1) return false;
+	familiar companion = ids[0].to_int().to_familiar();
+	if (companion != $familiar[none] && !have_familiar(companion)) return false;
+	int [item] needed;
+	foreach i, id in ids if (i > 0 && id.to_int() > 0) needed[id.to_int().to_item()] += 1;
+	foreach it, copies in needed if (available_amount(it) + (equipped_item($slot[familiar]) == it ? 1 : 0) < copies || (it.to_slot() != $slot[familiar] && !can_equip(it))) return false;
+	return true;
+}
+
+// Puts the recorded gear on, from what is owned. The caller restores the old outfit.
+boolean smmClubWear(string gear) {
+	if (!smmClubCanWear(gear)) return false;
+	string [int] ids = gear.split_string(",");
+	use_familiar(ids[0].to_int().to_familiar());
+	foreach i, sl in kSmmClubSlots {
+		item it = ids[i + 1].to_int().to_item();
+		if (equipped_item(sl) == it) continue;
+		if (it == $item[none]) equip(sl, it);
+		else if (smmIROwnedRetrieve(1, it)) equip(sl, it);
+	}
+	return smmClubGearNow() == gear;
+}
+
+// Whether the bonuses are at least 90% of those behind some recorded cast.
+boolean smmClubBonusesHold(SmmMeasureUse [string] rows, float itemDrop, float meatDrop) {
+	foreach key, use in rows {
+		string [int] parts = use.setup.split_string("\\|");
+		if (count(parts) == 3 && itemDrop >= parts[1].to_float() * 0.9 && meatDrop >= parts[2].to_float() * 0.9) return true;
+	}
+	return false;
+}
+
+// ---------------------------------------------------------------------------
 // One cast
+
+boolean smmClubOpen() { return current_round() > 0 || handling_choice() || choice_follows_fight() || in_multi_fight(); }
 
 // The casts of `wanted` that the day, other tasks' reservations and, for
 // Across, the adventures left allow.
@@ -133,7 +194,7 @@ string smmClubProblem(string kind, location zone) {
 	skill sk = smmClubSkill(kind);
 	if (my_id().to_int() < 1) return "log in first";
 	if (sk == $skill[none] || zone == $location[none]) return "unknown skill or zone";
-	if (current_round() > 0 || handling_choice() || choice_follows_fight() || in_multi_fight()) return "finish the open fight or choice first";
+	if (smmClubOpen()) return "finish the open fight or choice first";
 	if (available_amount(club) < 1 || !can_equip(club)) return "the legendary seal-clubbing club is not at hand or cannot be worn";
 	if (smmClubLeft(kind) < 1) return "all " + kSmmClubDaily + " casts are used today";
 	if (my_inebriety() > inebriety_limit()) return "too drunk to adventure";
@@ -141,7 +202,8 @@ string smmClubProblem(string kind, location zone) {
 	if (have_effect($effect[Beaten Up]) > 0) return "Beaten Up";
 	if (have_effect($effect[Lucky!]) > 0) return "Lucky! would be spent on this fight";
 	if (get_property("noncombatForcers") != "") return "a forced noncombat is waiting";
-	if (get_property("smm.IR.clubPendingReview") != "" && get_property("clubEmNextWeekMonster") != "") return "a Next Week copy still has to be resolved";
+	// Only Barf Mountain can meet a waiting copy; The Dire Warren has no wanderers.
+	if (get_property("clubEmNextWeekMonster") != "" && (kind == "club.across" || get_property("smm.IR.clubPendingReview") != "")) return "a Next Week copy still has to be resolved";
 	if (my_familiar() == $familiar[Sword of S Words]) return "the Sword of S Words would replace the monster's loot";
 	if (my_hp() < my_maxhp() / 3) return "HP is under a third";
 	if (smmIRMPAvailable() < mp_cost(sk)) return "not enough MP above the reserve";
@@ -160,7 +222,7 @@ SmmClubCast smmClubCastOnce(string kind, location zone, monster wanted, string s
 	skill sk = smmClubSkill(kind);
 	int used = get_property(smmClubCounter(kind)).to_int();
 	int turns = my_turncount(); int meat = my_meat(); int mp = mp_cost(sk);
-	int [item] bag = get_inventory(); int [effect] buffs = my_effects();
+	int [item] bag = get_inventory(); int [effect] buffs = my_effects(); string setup = smmClubSetupNow();
 	// Straight to the zone: adv1 would run the pre-adventure script and automate choices.
 	smmIRVisit("adventure.php?snarfblat=" + zone.to_int());
 	// Whatever these two give is not part of the cast: come back with a clean start.
@@ -175,7 +237,7 @@ SmmClubCast smmClubCastOnce(string kind, location zone, monster wanted, string s
 			run_choice(-1);
 			if (current_round() > 0) run_combat();
 		}
-		if (handling_choice() || current_round() > 0) result.problem = "choice " + choice + " is open and has no setting to answer it";
+		if (smmClubOpen()) result.problem = "choice " + choice + " is open and has no setting to answer it";
 		return result;
 	}
 	if (current_round() < 1) { result.problem = "no fight started in " + zone; return result; }
@@ -185,7 +247,7 @@ SmmClubCast smmClubCastOnce(string kind, location zone, monster wanted, string s
 	if (unfit != "") {
 		print("measure: met " + foe + " (" + unfit + "); fighting it normally, without the skill.", "orange");
 		run_combat();
-		if (current_round() > 0 || handling_choice() || choice_follows_fight() || in_multi_fight()) result.problem = "the fight with " + foe + " did not finish";
+		if (smmClubOpen()) result.problem = "the fight with " + foe + " did not finish";
 		return result;
 	}
 	string page = executeScript("skill " + sk.to_int() + ";");
@@ -197,12 +259,12 @@ SmmClubCast smmClubCastOnce(string kind, location zone, monster wanted, string s
 	monster [int] chosen;
 	if (kind == "club.across") result.problem = smmClubChoose(wanted, chosen);
 	if (result.problem != "") return result;
-	if (current_round() > 0 || handling_choice() || choice_follows_fight() || in_multi_fight()) { result.problem = "another encounter followed"; return result; }
+	if (smmClubOpen()) { result.problem = "another encounter followed"; return result; }
 
 	SmmMeasureUse use = smmClubReceipt(bag, get_inventory(), buffs, my_effects());
 	use.kind = kind; use.option = (kind == "club.across" ? chosen[0] : foe).to_string(); use.place = zone;
 	use.day = smmGameDate(); use.at = now_to_int() / 1000;
-	use.turns = max(0, my_turncount() - turns); use.meat = my_meat() - meat; use.mp = mp; use.source = source;
+	use.turns = max(0, my_turncount() - turns); use.meat = my_meat() - meat; use.mp = mp; use.source = source; use.setup = setup;
 	SmmMeasureUse [string] fresh;
 	fresh[kind + "." + use.day + "." + my_ascensions() + "." + (used + 1)] = use;
 	print("measure: " + sk + " on " + foe + (kind == "club.across" ? ", then " + chosen[0] : "") + ": " + use.turns + " turns, " + use.meat + " Meat, items worth "
@@ -213,12 +275,20 @@ SmmClubCast smmClubCastOnce(string kind, location zone, monster wanted, string s
 	return result;
 }
 
-// Up to `casts` casts. The caller saves and restores the outfit and auto-attack.
-// Returns why it stopped early, or "" when all were cast.
-string smmClubCasts(string kind, int casts, location zone, monster wanted, string source) {
+// Up to `casts` casts, in the present outfit when `gear` is "". Given the gear of
+// earlier casts, it wears that and, for Across, wants about the same bonuses.
+// The caller saves and restores the outfit and auto-attack. Returns why it stopped early, or "" when all were cast.
+string smmClubCasts(string kind, int casts, location zone, monster wanted, string gear, string source) {
 	int turns = my_turncount(); int meat = my_meat();
 	int turnCap = kind == "club.across" ? casts : 0;
 	int done; int entries;
+	if (gear != "") {
+		string early = smmClubProblem(kind, zone);
+		if (early != "") return early;
+		if (!smmClubWear(gear)) return "the outfit the casts were measured in is not at hand";
+		if (kind == "club.across" && !smmClubBonusesHold(smmClubRows(smmMeasureLoad(), kind, gear), item_drop_modifier(), meat_drop_modifier()))
+			return "the item or Meat bonus is well below the measured one";
+	}
 	while (done < casts) {
 		string problem = smmClubProblem(kind, zone);
 		if (problem != "") return problem;
@@ -237,9 +307,16 @@ string smmClubCasts(string kind, int casts, location zone, monster wanted, strin
 	return "";
 }
 
-// The mean of recent casts, after turns, when the evidence says it is a gain;
-// otherwise 0 and the route leaves the skill alone.
-float smmClubForecast(SmmMeasureUse [string] rows, string kind, int now, int ageDays, float turnValue) {
-	SmmMeasureStats stats = smmMeasureStatsFor(rows, kind, "", smmClubZone(kind).to_string(), now, ageDays, turnValue);
+// The mean of recent casts in one set of gear, after turns, when the evidence
+// says it is a gain; otherwise 0 and the route leaves the skill alone.
+float smmClubForecast(SmmMeasureUse [string] rows, string kind, string gear, int now, int ageDays, float turnValue) {
+	SmmMeasureStats stats = smmMeasureStatsFor(smmClubRows(rows, kind, gear), kind, "", smmClubZone(kind).to_string(), now, ageDays, turnValue);
 	return stats.enough && stats.low > 0 ? stats.mean : 0.0;
+}
+
+// Every set of gear the skill was cast in.
+boolean [string] smmClubGears(SmmMeasureUse [string] rows, string kind) {
+	boolean [string] gears;
+	foreach key, use in rows if (use.kind == kind && use.setup != "") gears[smmClubGear(use.setup)] = true;
+	return gears;
 }

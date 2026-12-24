@@ -28,8 +28,11 @@ void measureStatus() {
 		if (count(options) == 0) print(name + ": no uses recorded. `measure scan` reads them from past session logs.");
 		foreach option in options measureLine(name + ", " + option, smmMeasureStatsFor(rows, kind, option, "", now, 30, 0), now);
 	}
-	foreach kind in $strings[club.backtime, club.across]
-		measureLine(smmClubSkill(kind), smmMeasureStatsFor(rows, kind, "", smmClubZone(kind), now, smmIRClubMaxAge(), smmIRTurnValue()), now);
+	foreach kind in $strings[club.backtime, club.across] {
+		boolean [string] gears = smmClubGears(rows, kind);
+		if (count(gears) == 0) print(smmClubSkill(kind) + ": never recorded. Next: measure " + kind.substring(5) + " preview");
+		foreach gear in gears measureLine(smmClubSkill(kind) + ", with " + gear.split_string(",")[0].to_int().to_familiar() + " and that day's gear", smmMeasureStatsFor(smmClubRows(rows, kind, gear), kind, "", smmClubZone(kind), now, smmIRClubMaxAge(), smmIRTurnValue()), now);
+	}
 	print("Settled without a measurement (reasons in docs/measured-values.md): workshed, Fiesta Exit, Monodent wave, Monodent lightning, Club 'Em Into Next Week.", "gray");
 }
 
@@ -68,26 +71,27 @@ void measureClub(string kind, boolean run, int wanted) {
 	}
 	if (problem != "") abort("Not started: " + problem + ".");
 	int turns = my_turncount(); int meat = my_meat();
-	string stopped = "interrupted";
+	string stopped = "interrupted"; string gear;
 	smmIRStoreGear(smmIRSaveGear());
 	set_property("smm.IR.savedSettings", "routeAutoAttack=" + get_auto_attack());
 	try {
 		smmIRSetAutoAttack(0);
-		stopped = smmClubCasts(kind, casts, zone, $monster[none], "measure run");
+		stopped = smmClubCasts(kind, casts, zone, $monster[none], "", "measure run");
+		if (equipped_item($slot[weapon]) == $item[legendary seal-clubbing club]) gear = smmClubGearNow();
 	} finally {
 		smmIRAccountTurns(my_turncount() - turns);
 		print("Used " + (my_turncount() - turns) + " turns; Meat changed by " + (my_meat() - meat) + "." + (stopped == "" ? "" : " Stopped: " + stopped + "."), stopped == "" ? "green" : "orange");
 		// The same recovery as the route: an open encounter keeps the saved outfit for iotmroute reset.
-		if (current_round() > 0 || handling_choice() || choice_follows_fight() || in_multi_fight())
+		if (smmClubOpen())
 			print("An encounter is still open. Finish it in the browser, then use iotmroute reset to put your outfit and auto-attack back.", "red");
 		else {
 			smmIRRestoreSettings();
 			if (!smmIRRestorePendingGear()) print("Could not put your outfit back; use iotmroute reset.", "red");
 		}
 	}
-	SmmMeasureStats stats = smmMeasureStatsFor(smmMeasureLoad(), kind, "", zone, now_to_int() / 1000, smmIRClubMaxAge(), smmIRTurnValue());
-	measureLine(sk, stats, now_to_int() / 1000);
-	if (!stats.enough) print("Run it again tomorrow for more casts.");
+	SmmMeasureStats stats = smmMeasureStatsFor(smmClubRows(smmMeasureLoad(), kind, gear), kind, "", zone, now_to_int() / 1000, smmIRClubMaxAge(), smmIRTurnValue());
+	measureLine(sk + ", in this gear", stats, now_to_int() / 1000);
+	if (!stats.enough) print("Run it again tomorrow, in the same gear, for more casts.");
 	else if (stats.low > 0) print("That is a gain, so the IoTM route casts it from now on.", "green");
 	else print("That is not a gain, so the IoTM route leaves it alone.");
 }

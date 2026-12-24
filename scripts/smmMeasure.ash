@@ -24,6 +24,7 @@ record SmmMeasureUse {
 	string items;   // id=quantity,...
 	string effects; // id=turns,...
 	string source;
+	string setup;   // what the character wore, when the value depends on it
 };
 
 record SmmMeasureStats {
@@ -39,7 +40,7 @@ record SmmMeasureStats {
 	string buffs;    // effects received: no Meat value given
 };
 
-int kSmmMeasureTabs = 11; // the key and 11 fields
+int kSmmMeasureTabs = 12; // the key and 12 fields
 int kSmmMeasureKeepDays = 120;
 int kSmmMeasureMinUses = 5;
 float kSmmMeasureSpread = 2.8; // 95% two-sided t value for five uses; cautious for more
@@ -49,7 +50,7 @@ boolean smmMeasureTestMode;    // offline tests only: prices come from the map b
 float [item] smmMeasureTestPrices;
 
 string smmMeasureFile() {
-	return (smmMeasureFileOverride != "" ? smmMeasureFileOverride : "smm-measure-v1-" + my_id()) + ".txt";
+	return (smmMeasureFileOverride != "" ? smmMeasureFileOverride : "smm-measure-v2-" + my_id()) + ".txt";
 }
 string smmMeasureBackupFile() {
 	string name = smmMeasureFile();
@@ -131,6 +132,7 @@ int smmMeasureAdd(SmmMeasureUse [string] fresh, int now) {
 		use.option = smmMeasureClean(use.option);
 		use.place = smmMeasureClean(use.place);
 		use.source = smmMeasureClean(use.source);
+		use.setup = smmMeasureClean(use.setup);
 		if (rows contains key || !smmMeasureUseValid(key, use) || now - use.at > kSmmMeasureKeepDays * 86400) continue;
 		rows[key] = use;
 		added += 1;

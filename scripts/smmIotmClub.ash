@@ -141,13 +141,18 @@ boolean smmIRClubReady(string kind,SmmIRClubValue row) {
  return kind!="club.across" || (get_location_monsters(row.zone) contains row.target) && to_location(get_property("lastAdventure"))==row.zone;
 }
 
-// Club casts the ledger shows to be a gain (docs/measured-values.md). The
-// action wields the club itself, so it does not depend on the outfit worn.
+// Club casts the ledger shows to be a gain (docs/measured-values.md), in the
+// gear they were measured in: the action wears it, and smmIRExecute puts the
+// present outfit back.
 void smmIRGenerateMeasuredClub() {
  if (my_id()<1) return;
  SmmMeasureUse [string] uses=smmMeasureLoad();
  foreach kind in $strings[club.backtime,club.across] {
-  float gain=smmClubForecast(uses,kind,now_to_int()/1000,smmIRClubMaxAge(),smmIRTurnValue());
+  float gain; string gear;
+  foreach candidate in smmClubGears(uses,kind) {
+   float value=smmClubForecast(uses,kind,candidate,now_to_int()/1000,smmIRClubMaxAge(),smmIRTurnValue());
+   if (value>gain && smmClubCanWear(candidate)) { gain=value; gear=candidate; }
+  }
   if (gain<=0 || smmClubProblem(kind,smmClubZone(kind))!="") continue;
   int casts=smmClubAllowed(kind,kSmmClubDaily);
   int cost=max(0,mp_cost(smmClubSkill(kind)));
@@ -155,8 +160,8 @@ void smmIRGenerateMeasuredClub() {
   if (kind=="club.across") casts=min(casts,smmIRPaidRemaining());
   if (casts<1) continue;
   SmmIRWork work; work.kind="club.measured"; work.counter=kind; work.zone=smmClubZone(kind); work.cast=smmClubSkill(kind);
-  work.option=casts; work.allowed_turns=kind=="club.across" ? casts : 0;
-  work.why="Recorded casts returned "+round(gain)+" Meat each after their turns.";
+  work.option=casts; work.parameters=gear; work.allowed_turns=kind=="club.across" ? casts : 0;
+  work.why="Recorded casts in the same gear returned "+round(gain)+" Meat each after their turns.";
   work.expect=casts+" wins with "+work.cast+", "+(work.allowed_turns==0 ? "no" : "up to "+work.allowed_turns)+" paid turns, and a receipt for each";
   string id="2026-01."+kind+".measured";
   smmIRAdd(id,work.cast+" at "+work.zone+" x"+casts,work,gain*casts,0,smmRPSkillResource(work.cast),casts);
@@ -187,7 +192,7 @@ void smmIRGenerateClub() {
 boolean smmIRClubDispatch(SmmIRWork work) {
  if (my_id()<1 || work.batch!=0) return false;
  if (work.kind=="club.measured") {
-  string stopped=smmClubCasts(work.counter,work.option,work.zone,$monster[none],"IoTM route");
+  string stopped=smmClubCasts(work.counter,work.option,work.zone,$monster[none],work.parameters,"IoTM route");
   if (stopped!="") print("Measured club: stopped early: "+stopped+".","orange");
   return stopped=="";
  }
