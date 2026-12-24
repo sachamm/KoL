@@ -1590,6 +1590,19 @@ boolean smmToddlerXPWorthwhile(int shirtCharges,int monsterHP,int spareMP,int co
 		&& hp>0 && damageTaken>=0 && damageTaken<hp/2.0;
 }
 
+// The game allows 5 spikolodon spikes a day. Once they are gone it no longer
+// offers the skill, and naming it aborts the whole macro: on 2026-12-24 that
+// stopped an armed Avalanche from being cast (#637).
+string smmSpikeMacro(boolean armed, int spikesUsed) {
+	return armed && spikesUsed < 5 ? "skill Launch spikolodon spikes;" : "";
+}
+
+// A free fight may launch a spike along the way, but not when none is left, and
+// not beside an armed Avalanche: both would go on the same forced noncombat.
+boolean smmSpikeMayBeArmed(int spikesUsed, boolean avalancheArmed) {
+	return spikesUsed < 5 && !avalancheArmed;
+}
+
 boolean smmToddlerSuppressedByPendingForce(boolean spikolodonPending, boolean avalanchePending) {
 	return spikolodonPending || avalanchePending;
 }
@@ -1670,7 +1683,7 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 
 	// SPIKOLODON
 	if (kSpikolodonNextCombatKey.get_property().to_boolean()) {
-		scriptString += "skill Launch spikolodon spikes;";
+		scriptString += smmSpikeMacro(true, get_property("_spikolodonSpikeUses").to_int());
 		kSpikolodonNextCombatKey.set_property("false");
 	}
 

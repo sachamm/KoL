@@ -98,6 +98,10 @@ void main() {
 	check(smmToddlerXPMacro($monster[fluffy bunny],1000,"")=="","unlearned Army of Toddlers never emits a combat action");
 	check(!smmToddlerSuppressedByPendingForce(false,false),"Army of Toddlers is not suppressed when no forced noncombat is pending");
 	check(smmToddlerSuppressedByPendingForce(true,false),"pending spikolodon spikes suppress Army of Toddlers so it cannot kill the foe before launching");
+	check(smmSpikeMacro(true,4)=="skill Launch spikolodon spikes;" && smmSpikeMacro(false,0)=="","an armed spike is cast while one is left, and only when armed");
+	check(smmSpikeMacro(true,5)=="","a used-up spike never enters the macro, where it would abort the Avalanche behind it");
+	check(smmSpikeMayBeArmed(0,false) && smmSpikeMayBeArmed(4,false),"a free fight arms a spike while one is left");
+	check(!smmSpikeMayBeArmed(5,false) && !smmSpikeMayBeArmed(0,true),"a free fight arms no spike when all five are used or an Avalanche is armed");
 	check(smmToddlerSuppressedByPendingForce(false,true),"pending McHugeLarge Avalanche suppresses Army of Toddlers so it cannot kill the foe before launching");
 	check(!canStagger($monster[Naughty Sorceress]),"a boss is never planned around a stagger");
 	check(canStagger($monster[fluffy bunny]),"an ordinary monster at no added ML can be staggered");

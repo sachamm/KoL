@@ -1850,7 +1850,8 @@ void grindEldritchHorror(boolean useSweetSynthesis) {
 
 	dressup($location[none], "spell damage percent", "magic dragonfish", maxString + ", equip Jurassic Parka");
 	setParkaMode("spikolodon"); // dressup is changing the parka mode
-	set_property(kSpikolodonNextCombatKey, "true");
+	set_property(kSpikolodonNextCombatKey, smmSpikeMayBeArmed(get_property("_spikolodonSpikeUses").to_int(),
+		get_property(kAvalancheNextCombatKey).to_boolean()));
 	smmDRequestDebuffCleanup();
 	use_if_needed($item[crappy waiter disguise], $effect[Crappily Disguised as a Waiter], 1);
 	// The evocation logs a named Eldritch Tentacle (2026-12-11, encounter 384).
