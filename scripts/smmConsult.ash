@@ -1590,6 +1590,29 @@ boolean smmToddlerXPWorthwhile(int shirtCharges,int monsterHP,int spareMP,int co
 		&& hp>0 && damageTaken>=0 && damageTaken<hp/2.0;
 }
 
+// Whether a fight may be armed with spikolodon spikes: one of the day's 5 must
+// be left, and an Avalanche armed for the same fight comes first, because KoL
+// holds one forced noncombat at a time. On 2026-12-24 the Eldritch Horror armed
+// spent spikes on an Avalanche carrier; the macro stopped at the missing spikes
+// skill and the Avalanche was never cast (#636).
+boolean smmSpikesCanArm(int spikesUsed, boolean avalancheArmed) {
+	return spikesUsed < 5 && !avalancheArmed;
+}
+
+void smmArmSpikes() {
+	set_property(kSpikolodonNextCombatKey, smmSpikesCanArm(get_property("_spikolodonSpikeUses").to_int(),
+		get_property(kAvalancheNextCombatKey).to_boolean()));
+}
+
+// The macro for the armed force: one cast at most, and "if hasskill" so that a
+// skill the fight does not offer cannot stop the rest of the macro.
+string smmForceCastMacro(boolean spikesArmed, int spikesUsed, boolean avalancheArmed, boolean skiOn) {
+	if (avalancheArmed) return skiOn ? "if hasskill McHugeLarge Avalanche;skill McHugeLarge Avalanche;endif;" : "";
+	if (spikesArmed && smmSpikesCanArm(spikesUsed, avalancheArmed))
+		return "if hasskill Launch spikolodon spikes;skill Launch spikolodon spikes;endif;";
+	return "";
+}
+
 boolean smmToddlerSuppressedByPendingForce(boolean spikolodonPending, boolean avalanchePending) {
 	return spikolodonPending || avalanchePending;
 }
@@ -1668,18 +1691,13 @@ string doItemsAndBuffs(monster foe, int monsterHP, string scriptSoFar) {
 		scriptString += stealHeart;
 	}
 
-	// SPIKOLODON
-	if (kSpikolodonNextCombatKey.get_property().to_boolean()) {
-		scriptString += "skill Launch spikolodon spikes;";
-		kSpikolodonNextCombatKey.set_property("false");
-	}
-
-	// MCHUGELARGE AVALANCHE: forces the next noncombat, like the spikes
-	if (kAvalancheNextCombatKey.get_property().to_boolean()) {
-		if (have_equipped($item[McHugeLarge left ski]))
-			scriptString += "skill McHugeLarge Avalanche;";
-		kAvalancheNextCombatKey.set_property("false");
-	}
+	// SPIKOLODON SPIKES or MCHUGELARGE AVALANCHE: each forces the next noncombat
+	boolean spikesArmed = kSpikolodonNextCombatKey.get_property().to_boolean();
+	boolean avalancheArmed = kAvalancheNextCombatKey.get_property().to_boolean();
+	scriptString += smmForceCastMacro(spikesArmed, get_property("_spikolodonSpikeUses").to_int(),
+		avalancheArmed, have_equipped($item[McHugeLarge left ski]));
+	if (spikesArmed) kSpikolodonNextCombatKey.set_property("false");
+	if (avalancheArmed) kAvalancheNextCombatKey.set_property("false");
 
 	// SING ALONG
 	boolean shouldSingAlongWithBoomboxStats = get_property("boomBoxSong") == "Eye of the Giger" && canStagger;

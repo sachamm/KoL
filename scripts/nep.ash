@@ -654,7 +654,7 @@ void nepQuestAutomation() {
 	int futureChoices = neededNEPChoices - (canGetFreeChoice ? 1 : 0);
 	if (futureChoices > 0) {
 		tweakString = maxStringAppend(tweakString, "equip Jurassic Parka");
-		set_property(kSpikolodonNextCombatKey, "true");
+		smmArmSpikes();
 	}
 
 	dressup(tweakString);

@@ -847,9 +847,22 @@ void smmDLForcedNoncombats() {
 // ---------------------------------------------------------------------------
 // The nightcap, as run by hand until 2026-11-24
 
+// nightcap.before spends the forces an earlier, stopped forced.nc left. When it
+// has used up the last one, forced.nc has nothing left to do and its old error
+// must not keep the day INCOMPLETE (2026-12-24, #636).
+boolean smmDLForcedNcSettled(string earlierError, string failure, boolean nothingLeft) {
+	return earlierError != "" && failure == "" && nothingLeft;
+}
+
+void smmDLSettleForcedNc(boolean nothingLeft) {
+	if (!smmDLForcedNcSettled(smmDGet("_smm.daily.error.forced.nc"), forcedNcFailure, nothingLeft)) return;
+	smmDCheckpoint("forced.nc", "DONE", "every force was used by a later task", 0, true, false, smmDMuseumTurnsUsed(), "");
+}
+
 void smmDLBeforeOverdrunk() {
 	beforeOverdrunkGoodNight();
 	if (forcedNcFailure != "") smmDTaskProblem = forcedNcFailure;
+	smmDLSettleForcedNc(forcedNcNothingLeft());
 }
 
 // Each overdrunk activity has its own journal entry in smmdaily.

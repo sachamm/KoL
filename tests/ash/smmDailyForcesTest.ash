@@ -257,6 +257,19 @@ void main() {
  fresh(); forcedNcTestLaunch = "declineBeatenUpFixture"; postLaunchBeatenUp = 3;
  check(!forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && !forcedNcCarrierUnavailable && forcedNcFailure != "", "Beaten Up after a declined carrier blocks free-carrier reselection");
 
+ // --- A later task used up what a stopped forced.nc left (#636) -------------
+ fresh();
+ smmDCheckpoint("forced.nc", "END", "fixture stop", 1, false, false, 0, "McHugeLarge Avalanche was not confirmed");
+ smmDLSettleForcedNc(false);
+ check(smmDGet("_smm.daily.error.forced.nc") != "" && smmDGet("_smm.daily.done.forced.nc") == "", "forced.nc stays open while a force is left");
+ forcedNcFailure = "fixture failure"; smmDLSettleForcedNc(true);
+ check(smmDGet("_smm.daily.error.forced.nc") != "", "a later failure does not settle forced.nc");
+ forcedNcFailure = ""; smmDLSettleForcedNc(true);
+ check(smmDGet("_smm.daily.error.forced.nc") == "" && smmDGet("_smm.daily.done.forced.nc") == smmDEpoch(), "forced.nc is done once a later task has used every force");
+ smmDRecoverState();
+ check(smmDGet("_smm.daily.error.forced.nc") == "" && smmDGet("_smm.daily.done.forced.nc") == smmDEpoch(), "the settled state survives a journal recovery");
+ check(!smmDLForcedNcSettled("", "", true), "a forced.nc with no error is left alone");
+
  // --- Paid forced-NC carrier valuation and turns.paid gating (#276) ---------
  check(forcedNcPaidTurnsPerForce("") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("2") == 2 && forcedNcPaidTurnsPerForce("25") == 20, "paid turns per force defaults to kForcedNcPaidTurns and clamps to [1, 20]");
  check(kForcedNcPaidTurns == 1, "a paid force costs only the carrier fight by default (the forced boss and lodestone are free)");
