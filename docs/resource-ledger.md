@@ -651,14 +651,14 @@ The December 2 snapshot recorded what KoLmafia had observed. It did not prove ev
 | CyberRealm (`cyber.free`) | Zone open (`crAlways=true`) | Skipped on every day with "OVERCLOCK(10) is not learned" (31 journal rows), or "requires sober aftercore" after the nightcap. The free fights wait on learning that skill, not on access. |
 | Snojo | Not owned | `snojoAvailable=false`. The free-fight pool report leaves it out. |
 | The Drip (`drip`, `drip.prep`) | Not tested | Held back every day by `smm.dailyGrind.drip`, a control setting. `drippyJuice=0`. |
-| FantasyRealm, PirateRealm, Neverending Party | Permanent | `frAlways`, `prAlways` and `neverendingPartyAlways` are all true. The tasks finished on most days, and their encounters are in every session log. |
+| FantasyRealm, PirateRealm, Neverending Party | Permanent | `frAlways`, `prAlways` and `neverendingPartyAlways` are all true. The session logs show Neverending Party encounters on all 11 days, and FantasyRealm and PirateRealm encounters on every day except December 17. |
 | Tunnel of L.O.V.E., Boxing Daycare, Speakeasy, voting booth, Getaway Campsite | Permanent | 10 L.O.V.E. encounters and 5 Daycare encounters on each day from December 14. Speakeasy fights on 10 of the 11 days. `voteAlways`, `ownsSpeakeasy`, `daycareOpen` and `getawayCampsiteUnlocked` are all true. |
 | Gingerbread City | Permanent, with its retail district and sewers | `gingerbreadCityAvailable=true`. Civic Center turns on 9 of the 10 days from December 14. The task's skips are leaderboard policy, not access. |
 | Shadow Rifts | Open | 45 to 57 Rift encounters a day on 9 of the 10 days from December 14. Ingress is at the 8-Bit Realm. |
 | Sea zones | All five maps bought | The Marinara Trench was visited on December 13 and 23. `completion.seamaps` reports that all five maps are bought. |
 | Spacegate | Permanent | `spacegateAlways=true`, and the daily vaccine was taken. No Spacegate adventures were run in this window. |
 | Chateau, telegraph office, Horsery | Not owned | `chateauAvailable`, `telegraphOfficeAvailable` and `horseryAvailable` are all false. |
-| Leprecondo zones (`completion.leprecondo`) | Checked per zone with `can_adventure` | It searched on 8 of the 11 days. On the others it skipped with "no missing piece's zone can be searched now". The unreachable pieces are #165. |
+| Leprecondo zones (`completion.leprecondo`) | Checked per zone with `can_adventure` | It spent turns searching on December 13 (6) and 23 (5), both days with Marinara Trench visits, and finished with 0 turns spent on six other days. On December 17 it skipped for lack of adventures, and December 16 and 19 have no row for it. The unreachable pieces are #165. |
 
 ## What still needs current evidence
 
