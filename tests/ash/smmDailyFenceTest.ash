@@ -142,6 +142,15 @@ void testExcessSink() {
  same(sinkCommandSeen, "smmDailyGarbo nodiet turns=9", "but the guarded worker is still used");
  same(sinkClosetPrefSeen, "false", "and closet sourcing is still off while it runs");
 
+ // fenced items that did not come back stop every later sink (pre-review P2)
+ sinkFixture(true, false);
+ smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
+ check(!burnOverdrunkSinkRun("Drunkula's wineglass (garbo)", "garbo nodiet turns=17") && sinkRuns == 0 && smmDFenceTestMoves == 0,
+  "an unreconciled fence refuses a further garbo sink");
+ check(!burnOverdrunkSinkRun("Beach Comb", "ash print(\"UNSAFE_SINK_AFTER_FENCE\")"), "and any other sink: the Beach Comb is not started");
+ check(smmDLExcessFenceBlocked() && smmDStopRun.contains_text("fenced items remain unreconciled"), "the fence stop stays for the engine's invariant halt");
+ smmDStopRun = "";
+
  // every other sink runs as before
  sinkFixture(true, false);
  check(burnOverdrunkSinkRun("Beach Comb", "ash print(\"smmDailyFenceTest: a plain sink command\")") && sinkRuns == 0

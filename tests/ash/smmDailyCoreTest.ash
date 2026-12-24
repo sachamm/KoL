@@ -807,6 +807,8 @@ void killedRunFixture() {
 	smmDBuyFenceOn(); // as smmDRunTask does before a nobuy task
 	smmDSet(kSmmDGrindActiveKey, "fantasyRealm"); // as dailyGrindBegin does
 	smmDSet("_smm.grind.reserved.fantasyRealm", "90000");
+	smmDSet("_smm.grind.start.fantasyRealm", "100");
+	smmDSet("_smm.grind.limit.fantasyRealm", "20");
 	smmDSet("_smm.grind.startTurns", "100");
 	smmDSet("_smm.grind.turnLimit", "20");
 }
@@ -821,6 +823,8 @@ void testStaleRunState() {
 		"true,true,true,20000", "and puts the saved buying settings back, so play by hand can buy again");
 	same(smmDGet(kSmmDGrindActiveKey), "", "reset clears the stale collection-grind marker");
 	same(smmDGet("_smm.grind.reserved.fantasyRealm"), "90000", "but keeps the grind's paid-turn reservation for a retry");
+	same(smmDGet("_smm.grind.start.fantasyRealm") + "," + smmDGet("_smm.grind.limit.fantasyRealm") + "," + smmDGet("_smm.grind.startTurns") + "," + smmDGet("_smm.grind.turnLimit"),
+		"100,20,100,20", "and its turn limit");
 	smmDResetStaleRunState();
 	same(smmDGet("autoSatisfyWithMall") + "," + smmDGet("autoBuyPriceLimit"), "true,20000", "a second reset with nothing left changes nothing");
 	string resetCase = file_to_buffer("scripts/smmdaily.ash").to_string();

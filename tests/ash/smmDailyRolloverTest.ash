@@ -155,6 +155,9 @@ void checkGoodNightRollover() {
  gnCheck(dlResetPos >= 0 && dlResetPos < dlGoodNightPos, "smmDLGoodNight() should forget an earlier attempt's dressup result before good_night()");
  gnCheck(dlProblemPos > dlRedressPos, "smmDLGoodNight() should read the last dressup result after its final redress");
  gnCheck(index_of(dlBody, "smmDTaskProblem = dressProblem") > dlProblemPos, "smmDLGoodNight() should turn a failed last dressup into a task problem");
+ int dlFenceBlockPos = index_of(dlBody, "smmDLExcessFenceBlocked()");
+ gnCheck(dlFenceBlockPos > dlNeedsRedressPos && dlFenceBlockPos < dlRedressPos && index_of(dlBody, "smmGoodNightRecordDress(false)", dlFenceBlockPos) > dlFenceBlockPos,
+  "smmDLGoodNight() should leave the gear alone and record a failed dressup while fenced items remain unreconciled after the excess burn");
  int dlBufferReturn = index_of(dlBody, "return;", index_of(dlBody, "rolloverBufferMin"));
  gnCheck(dlBufferReturn < 0, "the rollover-buffer branch of smmDLGoodNight() must not return before the dressup result is checked");
  SmmDTask gnTask = smmDNewTask("goodnight", 6, "fixture");

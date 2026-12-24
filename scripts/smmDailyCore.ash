@@ -822,7 +822,7 @@ void smmDBuyFenceRestore() {
 // fight of an unrelated task later that day, naming a grind that was not
 // running. No grind is running when a run starts. Only the marker is cleared:
 // the grind's reservation and turn limit (_smm.grind.reserved.<name>,
-// .start.<name>, .limit.<name>) stay, and dailyGrindBegin sets the marker
+// .start.<name>, .limit.<name> and their startTurns/turnLimit copies) stay, and dailyGrindBegin sets the marker
 // again when the grind is retried.
 string kSmmDGrindActiveKey = "_smm.grind.active";
 void smmDClearStaleGrind() {

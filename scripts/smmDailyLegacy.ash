@@ -846,9 +846,17 @@ void smmDLGoodNightDaycare() { smmDailyBudgetedDaycare(); }
 // The task whose excess burn is running: the garbo sink's journal notes and
 // purchase markers carry it (smmDTOverdrunkSinkRun in smmDailyTasks.ash, #416).
 string smmDLExcessTask;
+// A garbo sink whose fenced items did not come back stops the run on an
+// invariant (smmDTGarboRunFor). Until that is resolved no further sink runs
+// and the gear is not changed, as the runner's emergency dress-up also refuses
+// while smm.daily.fenced is set.
+boolean smmDLExcessFenceBlocked() {
+	return smmDIsFenceProblem(smmDStopRun) || get_property(kSmmDFencedKey) != "";
+}
 void smmDLGoodNightExcess() {
 	smmDLExcessTask = "goodnight.adv.excess";
 	burnOverdrunkExcess();
+	smmDLExcessTask = "";
 }
 
 void smmDLGoodNightAdv() { smmDLGoodNightRoute(); }
@@ -900,8 +908,13 @@ void smmDLGoodNight() {
 		string outfitBefore = smmDLGoodNightOutfitKey();
 		smmDLExcessTask = "goodnight";
 		burnOverdrunkExcess();
+		smmDLExcessTask = "";
 		if (smmDLGoodNightNeedsRedress(turnsBefore, total_turns_played(), advBefore, my_adventures(), outfitBefore, smmDLGoodNightOutfitKey())) {
-			boolean unused = smmGoodNightDressRollover();
+			boolean unused;
+			if (smmDLExcessFenceBlocked()) {
+				print("goodnight: fenced items remain unreconciled after the excess burn, so the gear is left as it is", "red");
+				unused = smmGoodNightRecordDress(false);
+			} else unused = smmGoodNightDressRollover();
 		}
 	}
 	string dressProblem = smmDLGoodNightDressProblem(get_property(kSmmGoodNightDressedKey));

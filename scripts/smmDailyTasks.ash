@@ -1073,6 +1073,10 @@ string smmDTGarboSinkCommand(string script, string command) {
 	return script + command.substring(5);
 }
 boolean smmDTOverdrunkSinkRun(string name, string command) {
+	if (smmDLExcessFenceBlocked()) {
+		print("smmDaily: " + name + " not started: fenced items remain unreconciled", "red");
+		return false;
+	}
 	if (!smmDTIsGarboSinkCommand(command)) return cli_execute(command);
 	string task = (smmDTaskIndex contains smmDLExcessTask) ? smmDLExcessTask : "goodnight";
 	return smmDTGarboRunFor(task, smmDTGarboSinkCommand(smmDTGarboScript(), command), true);
