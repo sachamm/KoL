@@ -637,7 +637,7 @@ void main() {
 	string crossedPage = "<img src=\"/images/otherimages/clanhall/hobopolis/deeper.gif\">";
 	check(smmCClosedCause(sewers, sewers.zone, "", crossedPage).contains_text("already crossed") && smmCClosedCause(pld, pld.zone, "", "<html>").contains_text("not crossed"), "the sewers close once crossed, what lies behind them opens then");
 	check(smmCClosedCause(sewers, sewers.zone, "You are not allowed in there.", crossedPage).contains_text("does not let"), "the clan's own refusal comes first");
-	check(smmCClosedCause(sewers, sewers.zone, "<p>Somebody</p><img src=x/otherimages/a.gif><img src=x/otherimages/a.gif>", "<img src=x/otherimages/b/c.gif>").ends_with("which show a.gif b/c.gif"), "an unknown reason names each picture once and no words of the page");
+	check(smmCClosedCause(sewers, sewers.zone, "<p>Somebody</p><img src=x/otherimages/a.gif><img src=x/otherimages/a.gif>", "<img src=x/otherimages/b/c.gif>").ends_with("which show b/c.gif a.gif"), "an unknown reason names each picture once, Hobopolis first, and no words of the page");
 	check(smmCClosedCause(pld, pld.zone, "", "").ends_with("no pictures"), "an empty page is no reason");
 	check(smmCDaysBetween("20261224", "20261231") == 7 && smmCDaysBetween("20261231", "20270101") == 1 && smmCDaysBetween("20260301", "20260401") == 31 && smmCDaysBetween("", "20261224") == -1, "days are counted over a year's end and a clock change");
 	string closedList = smmCWithClosed("", sewers, "20261224", "a|b#c");

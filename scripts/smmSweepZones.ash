@@ -267,10 +267,10 @@ string smmCClosedCause(string name, string zone, string basement, string hobopol
 		if (name == "A Maze of Sewer Tunnels" && crossed) return "this character has already crossed the sewers";
 		if (name != "A Maze of Sewer Tunnels" && !crossed) return "this character has not crossed the sewers";
 	}
-	// Name the pictures on the page, so the next log shows what to look for.
+	// Name the pictures, Hobopolis first, so the next log shows what to look for.
 	string seen;
 	int shown = 0;
-	matcher pictures = create_matcher("otherimages/([A-Za-z0-9_/.-]+\\.gif)", basement + hobopolis);
+	matcher pictures = create_matcher("otherimages/([A-Za-z0-9_/.-]+\\.gif)", hobopolis + basement);
 	while (pictures.find() && shown < 8) {
 		string picture = pictures.group(1);
 		if ((" " + seen + " ").contains_text(" " + picture + " ")) continue;
