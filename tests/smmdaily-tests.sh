@@ -635,7 +635,7 @@ ASH_TESTS=(
 	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmHalloTest
 	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
 	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest
-	smmMeasureTest
+	smmMeasureTest smmMeasureClubTest
 	smmDailyCrimboGemAskTest
 	smmDailyOutcomesTest smmDailyDebuffTest smmDailyForcesTest
 	smmDailyRouteLiquidityTest smmDailyMuseumOrderTest smmSpendPortfolioTest smmDailyBreakfastTest

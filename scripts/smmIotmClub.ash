@@ -1,4 +1,5 @@
 import <smmIotmSea.ash>
+import <smmMeasureClub.ash>
 
 record SmmIRClubValue {
  location zone;
@@ -11,8 +12,6 @@ record SmmIRClubValue {
  string evidence;
  string context;
  boolean complete;
- int choice_id;
- string option_label;
 };
 
 record SmmIRClubChain {
@@ -54,12 +53,9 @@ string smmIRClubRejectReason(string kind,SmmIRClubValue row,string context,int n
  if (kind=="club.across") {
   if (row.horizon!=0) return "across horizon must be zero";
   if (row.target==$monster[none]) return "missing across target";
-  if (row.choice_id<=0 || row.choice_id==1557 || row.choice_id==1562) return "invalid across choice id";
-  if (row.option_label=="") return "missing across option label";
-  if (!entity_decode(row.option_label).to_lower_case().contains_text(row.target.to_string().to_lower_case())) return "across option label does not name target";
   return "";
  }
- if (row.target!=$monster[none] || row.choice_id!=0 || row.option_label!="") return "unexpected across fields";
+ if (row.target!=$monster[none]) return "unexpected across target";
  if (kind=="club.nextweek") return row.horizon>=8 && row.horizon<=20 ? "" : "nextweek horizon out of bounds";
  return row.horizon==0 ? "" : "backtime horizon must be zero";
 }
@@ -125,8 +121,10 @@ SmmIRClubValue [string] smmIRClubValues() {
  return rows;
 }
 string smmIRClubKey(SmmIRClubValue row) {
- return row.zone.to_int()+":"+row.carrier.to_int()+":"+row.target.to_int()+":"+row.horizon+":"+row.net+":"+row.mp+":"+row.measured+":"+url_encode(row.evidence)+":"+url_encode(row.context)+":"+row.complete+":"+row.choice_id+":"+url_encode(row.option_label);
+ return row.zone.to_int()+":"+row.carrier.to_int()+":"+row.target.to_int()+":"+row.horizon+":"+row.net+":"+row.mp+":"+row.measured+":"+url_encode(row.evidence)+":"+url_encode(row.context)+":"+row.complete;
 }
+
+int smmIRClubMaxAge() { return get_property("smm.IR.clubMaxAgeDays")=="" ? 30 : get_property("smm.IR.clubMaxAgeDays").to_int(); }
 
 boolean smmIRClubReady(string kind,SmmIRClubValue row) {
  skill sk=smmIRClubSkill(kind);
@@ -137,24 +135,42 @@ boolean smmIRClubReady(string kind,SmmIRClubValue row) {
      || my_familiar()==$familiar[Sword of S Words] || equipped_item($slot[weapon])!=$item[legendary seal-clubbing club]
      || equipped_amount($item[Peridot of Peril])<1 || !smmIRPeridotReady(row.zone) || row.zone.combat_percent<100
      || appearance_rates(row.zone)[row.carrier]<=0 || max(row.mp,mp_cost(sk))>smmIRMPAvailable()) return false;
- int age=get_property("smm.IR.clubMaxAgeDays")=="" ? 30 : get_property("smm.IR.clubMaxAgeDays").to_int();
- if (!smmIRClubFresh(kind,row,smmIRClubContext(row),now_to_int()/1000,age)
+ if (!smmIRClubFresh(kind,row,smmIRClubContext(row),now_to_int()/1000,smmIRClubMaxAge())
      || smmRPAllowedSkillUses(sk,1)<1 || smmIRPaidRemaining()<row.horizon+1) return false;
  if (kind=="club.nextweek" && get_property("clubEmNextWeekMonster")!="") return false;
  return kind!="club.across" || (get_location_monsters(row.zone) contains row.target) && to_location(get_property("lastAdventure"))==row.zone;
 }
 
-int smmIRClubOption(string [int] offered,string label,monster target) {
- if (label=="" || target==$monster[none]) return 0;
- int selected;
- foreach option, text in offered if (text==label && entity_decode(text).to_lower_case().contains_text(target.to_string().to_lower_case())) {
-  if (selected>0) return 0;
-  selected=option;
+// Club casts the ledger shows to be a gain (docs/measured-values.md), in the
+// gear they were measured in: the action wears it, and smmIRExecute puts the
+// present outfit back.
+void smmIRGenerateMeasuredClub() {
+ if (my_id()<1) return;
+ SmmMeasureUse [string] uses=smmMeasureLoad();
+ foreach kind in $strings[club.backtime,club.across] {
+  float gain; string gear;
+  foreach candidate in smmClubGears(uses,kind) {
+   float value=smmClubForecast(uses,kind,candidate,now_to_int()/1000,smmIRClubMaxAge(),smmIRTurnValue());
+   if (value>gain && smmClubCanWear(candidate)) { gain=value; gear=candidate; }
+  }
+  if (gain<=0 || smmClubProblem(kind,smmClubZone(kind))!="") continue;
+  int casts=smmClubAllowed(kind,kSmmClubDaily);
+  int cost=max(0,mp_cost(smmClubSkill(kind)));
+  if (cost>0) casts=min(casts,smmIRMPAvailable()/cost);
+  if (kind=="club.across") casts=min(casts,smmIRPaidRemaining());
+  if (casts<1) continue;
+  SmmIRWork work; work.kind="club.measured"; work.counter=kind; work.zone=smmClubZone(kind); work.cast=smmClubSkill(kind);
+  work.option=casts; work.parameters=gear; work.allowed_turns=kind=="club.across" ? casts : 0;
+  work.why="Recorded casts in the same gear returned "+round(gain)+" Meat each after their turns.";
+  work.expect=casts+" wins with "+work.cast+", "+(work.allowed_turns==0 ? "no" : "up to "+work.allowed_turns)+" paid turns, and a receipt for each";
+  string id="2026-01."+kind+".measured";
+  smmIRAdd(id,work.cast+" at "+work.zone+" x"+casts,work,gain*casts,0,smmRPSkillResource(work.cast),casts);
+  if (cost>0 && (smmIRActions contains id)) { smmIRActions[id].costs["mp.current"]=cost*casts; smmIRActions[id].costs["route.mp"]=cost*casts; }
  }
- return selected;
 }
 
 void smmIRGenerateClub() {
+ smmIRGenerateMeasuredClub();
  foreach id, row in smmIRClubValues() {
   string kind=smmIRClubKind(id);
   if (!smmRPIdentifier(id) || !smmIRClubReady(kind,row)) continue;
@@ -175,6 +191,11 @@ void smmIRGenerateClub() {
 
 boolean smmIRClubDispatch(SmmIRWork work) {
  if (my_id()<1 || work.batch!=0) return false;
+ if (work.kind=="club.measured") {
+  string stopped=smmClubCasts(work.counter,work.option,work.zone,$monster[none],work.parameters,smmIRClubMaxAge(),"IoTM route");
+  if (stopped!="") print("Measured club: stopped early: "+stopped+".","orange");
+  return stopped=="";
+ }
  SmmIRClubValue [string] rows=smmIRClubValues();
  if (!(rows contains work.counter)) return false;
  SmmIRClubValue row=rows[work.counter];
@@ -190,10 +211,10 @@ boolean smmIRClubDispatch(SmmIRWork work) {
   set_property("smm.IR.clubPendingReview",smmRPEpoch()+":"+my_id());
  }
  int used=get_property(smmIRClubCounter(work.kind)).to_int(); int turns=smmIRTurns(); int adventures=my_adventures();
- string choice=row.choice_id>0 ? get_property("choiceAdventure"+row.choice_id) : ""; string script=get_property("choiceAdventureScript");
+ string choice=get_property("choiceAdventure"+kSmmClubChoice); string script=get_property("choiceAdventureScript");
  boolean initial;
  try {
-  if (row.choice_id>0) set_property("choiceAdventure"+row.choice_id,0);
+  if (work.kind=="club.across") set_property("choiceAdventure"+kSmmClubChoice,0);
   set_property("choiceAdventureScript",""); set_property("smm.IR.clubTarget",row.carrier.to_int()); set_property("smm.IR.combatSkill",work.cast.to_int());
   set_property("smm.IR.lastWin","");
   SmmIRWork carrier=smmIRCopyWork(work); carrier.kind="peridot.target"; carrier.parameters=""; carrier.allowed_turns=1;
@@ -201,15 +222,13 @@ boolean smmIRClubDispatch(SmmIRWork work) {
   if (get_property(smmIRClubCounter(work.kind)).to_int()!=used+1 || get_property("smm.IR.lastWin")!=smmRPEpoch()+":"+row.carrier.to_int()
       || !smmIRPeridotUsed(row.zone,get_property("_perilLocations"))) return false;
   if (work.kind=="club.across") {
-   if (!handling_choice() || last_choice()!=row.choice_id) return false;
-   int option=smmIRClubOption(available_choice_options(),row.option_label,row.target);
-   if (option<1) return false;
-   run_choice(option);
-   return !handling_choice() && current_round()==0 && !in_multi_fight() && have_effect($effect[Beaten Up])==0 && smmIRTurns()-turns<=1;
+   monster [int] chosen;
+   if (smmClubChoose(row.target,chosen)!="" || chosen[0]!=row.target) return false;
+   return current_round()==0 && !in_multi_fight() && have_effect($effect[Beaten Up])==0 && smmIRTurns()-turns<=1;
   }
  } finally {
   set_property("smm.IR.combatSkill",""); set_property("smm.IR.clubTarget",""); set_property("choiceAdventureScript",script);
-  if (row.choice_id>0) set_property("choiceAdventure"+row.choice_id,choice);
+  if (work.kind=="club.across") set_property("choiceAdventure"+kSmmClubChoice,choice);
  }
  if (!initial) return false;
  if (work.kind=="club.backtime") return smmIRTurns()==turns && my_adventures()==adventures && current_round()==0 && !handling_choice() && have_effect($effect[Beaten Up])==0;

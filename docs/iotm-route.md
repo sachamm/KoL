@@ -600,7 +600,7 @@ requiring the club and Peridot already equipped, a named currently offered
 carrier and a fresh positive forecast. No account values or guessed drop-loss
 policy are installed. Set `smm.IR.clubValuesFile` to a tab-separated map with
 fields `id`, `zone`, `carrier`, `target`, `horizon`, `net`, `mp`, `measured`,
-`evidence`, `context`, `complete`, `choice_id`, `option_label`. IDs start with
+`evidence`, `context`, `complete`. IDs start with
 `across.`, `nextweek.` or `backtime.`. The exact context comes from
 `smmIRClubContext(row)` and includes epoch, gear/familiar modifiers, health/MP,
 Peridot/club counters, pending copy state and relevant loot stock/case counts.
@@ -615,11 +615,16 @@ known instant-kill immunity, Sword replacement, pending forces and uncertain
 setup are excluded. The selected instant kill executes before an ordinary kill
 forecast; failed eligibility or an unconfirmed instant kill stops the encounter.
 
-Across requires the server's last zone and an explicitly evidenced choice ID
-and exact offered label naming the loot target. It never assumes a shuffled
-option number or guesses an unknown menu's parameter. The carrier's actual win
-and one native use must be observed before choosing the current label. A clean
-choice confirms the roll, not a guaranteed item drop. Horizon is zero.
+Across requires the server's last zone. Its menu is choice 1589 ("Clubbed 'Em
+Into..." in KoLmafia's `ChoiceControl`), which offers monsters by ID in a
+`victim` field, so the worker picks the declared target by ID and refuses any
+other menu. The carrier's actual win and one native use must be observed first. A
+clean choice confirms the roll, not a guaranteed item drop. Horizon is zero.
+
+Back in Time and Across also have a second path that needs no values file:
+`measure backtime run` and `measure across run` record real casts, and once those
+show a gain the route casts the skill itself. See
+[measured-values.md](measured-values.md).
 
 Next Week requires no pre-existing pending copy and a declared 8–20-encounter
 landing block. Native tracking creates an eight-turn counter; the worker scopes
@@ -648,9 +653,7 @@ installing any synthetic account measurements or overrides:
 
 - **Offline full-chain valuation & diagnostics (`scripts/smmIotmClub.ash`)**:
   - `smmIRClubRejectReason()` validates every row before planning/dispatch and
-    returns an explicit reason on failure, including rejecting `club.across`
-    `option_label` values that do not name `row.target` and rejecting colliding
-    Peridot (`1557`) or Möbius (`1562`) choice IDs before a daily skill is spent.
+    returns an explicit reason on failure.
   - `smmIRClubEvaluateChain()` computes reproducible full-chain marginal net
     value from explicit measured inputs (`SmmIRClubChain`), enforcing `paid_turns >= 1`
     for Across, `horizon` in 8–20 with `paid_turns >= horizon + 1` and follow-up
@@ -680,23 +683,18 @@ installing any synthetic account measurements or overrides:
     block, and verifies clean post-combat completion.
 - **Offline test suite**: `tests/ash/smmIotmClubTest.ash` (wired into
   `tests/smmdaily-tests.sh`) verifies club kind/skill/counter mappings, all
-  `smmIRClubRejectReason` paths, Across menu matching, `smmIRClubEvaluateChain`,
+  `smmIRClubRejectReason` paths, `smmIRClubEvaluateChain`,
   `smmIRClubBest`, logged-out refusals for all three club workers, Skeleton
   valuation/dispatch guards, and Maiden blessing/safety/dispatch guards.
 - **Remaining live acceptance gates (required before live allocation)**:
-  1. **Across the Battlefield**: capture exact live choice ID and offered menu
-     labels, supply a fresh measured `smm.IR.clubValuesFile` row matching
-     `smmIRClubContext(row)`, and verify a sober live run confirming Peridot
-     selection, native `_clubEmBattlefieldUsed`, exact label choice, and clean
-     receipt.
+  1. **Across the Battlefield**: run `measure across run`
+     ([measured-values.md](measured-values.md)).
   2. **Next Week**: supply a fresh measured full-chain `smm.IR.clubValuesFile`
      row (including 8–20 landing turns and follow-up zone delta) and verify a
      sober live run confirming `_clubEmNextWeekUsed`, `clubEmNextWeekMonster`,
      and clean landing/marker clearance inside the bounded block.
-  3. **Back in Time**: supply a fresh measured full-chain `smm.IR.clubValuesFile`
-     row subtracting destroyed native carrier loot/Meat and verify a sober live
-     run confirming `_clubEmTimeUsed`, carrier win, and zero paid turns /
-     unchanged adventures.
+  3. **Back in Time**: run `measure backtime run`
+     ([measured-values.md](measured-values.md)).
   4. **Skeleton of Crimbo Past**: run a sober live `bones.buy` redemption
      confirming knucklebone debit, item receipt, daily flag flip, and clean
      exit (beyond the December 5 discovery cleanup).
