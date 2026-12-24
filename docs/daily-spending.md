@@ -25,13 +25,16 @@ This observation window begins after login, so it cannot reconstruct overnight i
 
 1. **Positive return.** Reads `data/unrestricted_buy_map.txt` (item, what one copy is worth, how many to keep on hand). It buys an item when the mall price is under that worth, never paying more than the average sale price plus 10%, best return per Meat first. When Pricegun has no verified average, it skips the purchase. It buys only the shortfall against copies on hand, and copies listed in our own shop count as held, so it never buys an item it is selling.
 2. **NPC resale.** Screens the installed KoLmafia NPC catalog for supported, accessible Meat shops. Compares pants-only batches with batches using one sleaze jelly, ranks profitable offers by projected profit per Meat committed, and recalculates quantity against the remaining daily budget immediately before buying. See the details below.
-3. **Display Case portfolio: quotes.** One pass (`smmSpendPortfolio`) prices Museum items, then makes a single allocation that covers both buying toward Display Case places and listing surplus copies. It looks at tradeable items with a stored Museum ranking that hold surplus beyond the buffered first-place target, or that are short of first place while the collection budget (step 4) is above 0. It quotes at most `smm.spend.maxLookups` items a run:
-   - **The ranked head:** half of them, the items with the most at stake at their historical price (surplus value, or the value of the gap).
-   - **The rotation:** the rest, taken in turn from `smm.spend.portfolioCursor`.
+3. **Display Case portfolio: quotes.** One pass (`smmSpendPortfolio`) prices Museum items, then makes a single allocation that covers both buying toward Display Case places and listing surplus copies. It looks at tradeable items with a stored Museum ranking that hold surplus beyond the buffered first-place target, or that are short of first place while the collection budget (step 4) is above 0. It quotes at most `smm.spend.maxLookups` items a run, in three lanes that take turns (figures for the default 60):
+   - **Gaps with a stored price (35):** to the top ten first, then by historical price times copies missing, cheapest first.
+   - **Gaps without a stored price (10):** so that cheap items KoLmafia has never priced are found too.
+   - **Surplus (15):** the most Meat at historical prices first.
 
-   An average sale price counts only when at least `smm.spend.minSales` copies sold. Nothing is bought to probe for a price. The quote is KoLmafia's `mall_price`, the fifth-cheapest listing, so a sale of only a few copies listed below it is not seen. A gap counts as one of two kinds:
-   - **on sale** when the quote is at least `smm.spend.minDiscount` (20%) under the average. It may be bought in part, paying no more than the lower of the quote and the average less that discount.
-   - **at the price cap** otherwise. It may be bought only whole, paying no more than `smmPriceCap(average)` (the average plus 10%, the general cap since 2026-11-30), and only while the quote is under that. `smm.spend.rankPass = false` turns these off, leaving only sales.
+   A lane that cannot fill its share leaves the rest to the others. Half of the first and third lanes is their best candidates, picked afresh each run. The other half, and all of the second lane, goes round by item id from the lane's own cursor (`smm.spend.portfolioCursor`, `smm.spend.surplusCursor`, `smm.spend.discoveryCursor`), so every candidate is reached over the days.
+
+   An average sale price counts for a purchase only when at least `smm.spend.minSales` copies sold. Nothing is bought to probe for a price. The quote is KoLmafia's `mall_price`, the fifth-cheapest copy. A gap is offered in one of two ways:
+   - **Copies on sale:** those listed at least `smm.spend.minDiscount` (20%) under the average. A read-only `searchmall` finds them and counts them, because the quote alone misses a sale of one to four copies. The pass makes at most `smm.spend.maxSaleChecks` such searches: first for quotes already under the sale price, then for quotes within 1.25 times it. Only the copies found are offered, never more than the gap, and at most the dearest one's price is paid. So a four-copy sale does not reserve the Meat for a hundred.
+   - **The whole gap:** when no copies are known to be on sale. It may be bought only whole, paying no more than the average plus `smm.spend.rankCapPercent` (default 0, at most 10), and only while the quote is under that. `smm.spend.rankPass = false` turns these off, leaving only sales.
 4. **Display Case portfolio: allocation.** Actions are ordered in tiers, and each item gets at most one action:
    1. surplus listings
    2. sale gaps toward the top ten
@@ -39,13 +42,15 @@ This observation window begins after login, so it cannot reconstruct overnight i
    4. other gaps toward the top ten
    5. other gaps toward first place
 
-   Within a tier, the biggest discount comes first, then the smallest quoted ceiling cost. Purchases spend the **collection budget**: the day's budget, but never more than the Meat on hand above `smm.spend.meatReserve` (default 0). The reserve applies only to this portfolio (`smmSpendCollectionBudget`), never to steps 1 and 2 or to other tasks' buys, so saving for a skillbook does not starve positive-return buys (#370). Copies bought go into the Display Case, and a whole gap bought records its price per place in `smm.museum.placePrice`. Surplus is listed at the lower of the quote and the average, and at least one Meat over the autosell price. An existing lower price in our own shop is kept, and the ask is then raised to at least 90% of the mall price (`smmMarketAsk`). Listings add nothing to the allowance until a copy sells.
+   Within a tier, the biggest discount comes first, then the smallest quoted ceiling cost. Purchases spend the **collection budget**: the day's budget, but never more than the Meat on hand above `smm.spend.meatReserve` (default 0). The reserve applies only to this portfolio (`smmSpendCollectionBudget`), never to steps 1 and 2 or to other tasks' buys, so saving for a skillbook does not starve positive-return buys (#370). Copies bought go into the Display Case, and a whole gap bought records its price per place in `smm.museum.placePrice`. Surplus is listed only up to a week of expected sales, counting the copies already in our shop (see [Expected sales](#expected-sales-q)), so nothing is added to a glut. It is listed at the lower of the quote and the average, and at least one Meat over the autosell price. An existing lower price in our own shop is kept, and the ask is then raised to at least 90% of the mall price (`smmMarketAsk`). Listings add nothing to the allowance until a copy sells.
 
-Every purchase rechecks the current gap and the remaining collection budget. A whole gap is attempted only when its entire ceiling cost fits, and only when a read-only `searchmall` pre-check does not confirm short supply at or under the ceiling. `searchmall` prints aggregated raw quantity/price summaries (`  <qty> @ <price> meat`, not filtered by `canPurchase()`) over a bounded 100-store sample, and it adds available NPC offers independently. So the pre-check blocks a whole gap only when the sample is complete up to the ceiling and the raw listed total under the ceiling is still short of the gap. The sample is complete when fewer than 100 copies came back in total, or when a non-NPC price tier above the ceiling was seen for an item with no accessible NPC store. Passing the pre-check does not certify complete buyable supply.
+Every purchase rechecks the current gap and the remaining collection budget. A whole gap is attempted only when its entire ceiling cost fits, and only when a read-only `searchmall` pre-check shows every missing copy at or under the ceiling. `searchmall` prints aggregated raw quantity/price summaries (`  <qty> @ <price> meat`, not filtered by `canPurchase()`) over a bounded 100-store sample, and it adds available NPC offers independently. Copies in our own shop are taken out of that total. The gap is skipped when the search fails, or when the sample shows too few copies, even if more might be listed beyond it: unknown stock buys nothing. Passing the pre-check does not certify complete buyable supply, so a purchase can still fill only part of a gap (#171).
 
-A ranked-head item whose quote leads to no purchase and no listing leaves the ranked head for `smm.spend.rankRetryDays` days (default 3, kept in `smm.spend.portfolioMiss`). That covers no usable average, too few sales, a quote over the ceiling, too little budget, and short supply. The rotation can still reach the item meanwhile. Any purchase or listing clears the miss, so a partly filled gap is quoted again on the next run. When Pricegun does not answer, nothing is recorded. On 2026-11-24 nine gaps (about 2.5M Meat for nine #1 places) were bought by hand; that is historical evidence, not a corrected unattended run.
+An item whose quote leads to no purchase and no listing is not quoted again for `smm.spend.rankRetryDays` days (default 3, kept in `smm.spend.portfolioMiss`). That covers no usable average, too few sales, a quote over the ceiling, too little budget, short supply and a glut in our shop. Any purchase or listing clears the miss, so a partly filled gap is quoted again on the next run. When Pricegun does not answer, nothing is recorded. On 2026-11-24 nine gaps (about 2.5M Meat for nine #1 places) were bought by hand; that is historical evidence, not a corrected unattended run.
 
-Every purchase is sized by the most it may pay per copy, so the budget cannot be exceeded. In a dry run nothing is bought or listed, the cursor does not move and no miss is saved.
+Every purchase is sized by the most it may pay per copy, so the budget cannot be exceeded. In a dry run nothing is bought or listed, no cursor moves and no miss is saved. The pass does nothing at all when KoLmafia cannot refresh our shop's stock.
+
+Each run prints `Spending: portfolio sale checks <made> of at most <cap>, <n> with copies on sale; <n> surplus items not listed (…)`, and each listing prints the shop's stock, its target and the expected sales a day.
 
 Price lookups are capped per pass per run. NPC resale and the portfolio rotation remember where they stopped and continue from there next run, so the lists are covered over several days. The collection purchase passes make no Museum requests; the NPC pass may look up the jelly's ranking to protect owned copies. Run `dc refresh` to store more rankings.
 
@@ -98,13 +103,38 @@ This replaces the old trigger in `secondBreakfast()` that ran `buyMallSpecials()
 | `smm.spend.minDiscount`    | 0.2                 | Discount that counts as a sale. Never under 0.2.                                                          |
 | `smm.spend.minSales`       | 5                   | Copies sold recently before an item's average sale price is trusted for NPC resale or Display Case sales. |
 | `smm.spend.maxLookups`     | 60                  | Items priced per pass per run.                                                                            |
-| `smm.spend.rankPass`       | true                | `false` stops the portfolio buying gaps that are not on sale (those paid up to the average plus 10%).    |
-| `smm.spend.rankRetryDays`  | 3                   | Days a ranked-head item whose quote led to nothing stays out of the ranked head (`smm.spend.portfolioMiss`). |
+| `smm.spend.maxSaleChecks`  | 15                  | Mall searches a portfolio pass may make to look for copies on sale. Zero buys no sales.                   |
+| `smm.spend.rankPass`       | true                | `false` stops the portfolio buying gaps that are not on sale.                                             |
+| `smm.spend.rankCapPercent` | 0                   | Percent above the average a gap that is not on sale may be paid, clamped to 0–10.                         |
+| `smm.spend.rankRetryDays`  | 3                   | Days before an item whose quote led to nothing is quoted again (`smm.spend.portfolioMiss`).              |
+| `smm.econ.marketShare`     | 0.15                | Our shop's expected share of the mall's sales, clamped to 0–0.25. See [Expected sales](#expected-sales-q). |
 | `smm.spend.meatReserve`    | 0                   | Meat the Display Case portfolio's purchases leave on hand. Only the portfolio uses it; see step 4.       |
 | `smm.spend.npcResale`      | false               | `true` turns on the NPC resale pass. Off by default since 2026-12-09 (see below).                         |
 | `smm.spend.npcBufferDays`  | 30                  | Total resale-stock horizon, clamped to 0–365 days. Zero disables restocking.                              |
 | `smm.spend.npcMarketShare` | 0.25                | Share of the mall's recent sales one shop expects to make, 0–1. Zero disables restocking.                 |
 | `smm.spend.npcSpleenValue` | `1.88 × turn value` | Opportunity cost per spleen spent on jelly, in Meat.                                                      |
+
+## Expected sales (q)
+
+One figure, `q`, says how many copies of an item our shop can expect to sell a
+day. It is `smm.econ.marketShare` (default 0.15, clamped to 0–0.25) times the
+item's sales over the last 14 complete UTC dates, divided by 14. It is 0 unless
+the market is steady: at least `smm.spend.minSales` copies sold, on at least
+three dates, with no single date above 80% of the copies. The code is
+`smmLiquidDailyRate` in `scripts/smmDailyPolicy.ash`. It replaced two models
+that disagreed, 7 days of a 10% share and 180 days of a 20% share.
+
+| Used for | Rule |
+| --- | --- |
+| Surplus listings | Our shop holds at most 7 days of q, and at least one copy when q is above 0. With q at 0, or a full shop, nothing is listed. |
+| Farming and route values | New copies are worth their sale price only within `smm.dailyGrind.liquidationDays` (default 7) days of q, after existing stock. |
+| garbo's price overrides (`smm.daily.garboValueItems`) | Full liquid value within 180 days of q, falling after that; never under autosell. |
+
+`smm.dailyGrind.marketShare` is the older name of the share. It still works when
+`smm.econ.marketShare` is not set.
+
+Sacha settled both figures on 2026-12-24 (#169): a 0.15 share, and a farming
+horizon that stays at 7 days instead of the 30 in the approved plan.
 
 ## The diet's purchases
 
@@ -143,9 +173,9 @@ These log lines are purchase requests, not proof of fills. Above-cap requests ar
 
 The version-4 grind ledger retains signed physical ownership changes across storage and equipment, session transactions and separate native-loot estimates. Consumed owned inputs count at Museum-aware opportunity value; selling reduces stock as well as adding Meat. Buying then consuming is charged through its cash cost. Equipment moves and reusable returns do not manufacture production.
 
-Future paid-turn selection and collection-loss settlement use a separate **marginal liquidation estimate**. Positive copies receive sale-price value only within `floor(14-day market volume / 14 × liquidationDays × marketShare)`, after subtracting existing non-Display-Case stock. Other positive copies receive only their autosell floor. The default horizon is 7 days, with a 10% market share; settings `smm.dailyGrind.liquidationDays` and `smm.dailyGrind.marketShare` clamp to 0–30 days and 0–25%. Zero gives autosell-only selection. The demand window, three selling-date requirement, spike rejection and conservative recent-price median reuse the NPC market parser; at least `smm.spend.minSales` units are required. Missing, stale or sparse demand gives no mall premium.
+Future paid-turn selection and collection-loss settlement use a separate **marginal liquidation estimate**. Positive copies receive sale-price value only within `floor(liquidationDays × q)` ([Expected sales](#expected-sales-q)), after subtracting existing non-Display-Case stock. Other positive copies receive only their autosell floor. The default horizon is 7 days, with a 15% market share; settings `smm.dailyGrind.liquidationDays` and `smm.econ.marketShare` clamp to 0–30 days and 0–25%. Zero gives autosell-only selection. The demand window, three selling-date requirement, spike rejection and conservative recent-price median reuse the NPC market parser; at least `smm.spend.minSales` units are required. Missing, stale or sparse demand gives no mall premium.
 
-The full signed inventory estimate remains diagnostic. Evidence records the marginal estimate, demand, capacity and existing stock for each changed item. Version-3 and older selection history is discarded once; selection needs fresh samples. This is a conservative planning estimate, not realized sale proceeds or a calibrated guarantee of our market share. It can understate slow valuable drops. It does not increase the cash spending budget or liquidate any items automatically. To compare these parameters (`smm.dailyGrind.liquidationDays`, `smm.dailyGrind.marketShare`) against exported realised shop receipts offline without mutating settings, run `tools/calibrate-museum-valuation.cjs` (see [collection-objective.md](collection-objective.md#offline-valuation-and-liquidation-calibration)).
+The full signed inventory estimate remains diagnostic. Evidence records the marginal estimate, demand, capacity and existing stock for each changed item. Version-3 and older selection history is discarded once; selection needs fresh samples. This is a conservative planning estimate, not realized sale proceeds or a calibrated guarantee of our market share. It can understate slow valuable drops. It does not increase the cash spending budget or liquidate any items automatically. To compare these parameters (`smm.dailyGrind.liquidationDays`, `smm.econ.marketShare`) against exported realised shop receipts offline without mutating settings, run `tools/calibrate-museum-valuation.cjs` (see [collection-objective.md](collection-objective.md#offline-valuation-and-liquidation-calibration)).
 
 The old exemption for any recently acquired untradeable item is replaced by a known gap for a named output and a funded collection-loss allocation. See the daily-script operational corrections for settings and interruption behavior. The 100-adventure Museum cap remains in addition to that allocation.
 
@@ -185,8 +215,8 @@ purchase probes before comparing items. Verified sale discounts come first
 (top-ten gaps before first-place gaps); other rank gaps are ordered by their
 full quoted ceiling cost. Non-sale gaps must fit in full. Sale quantities may
 use a smaller allocation, and every actual buy rechecks the live daily budget
-and the common average-price ceiling. Quote discovery rotates across stored
-Museum items using `smm.spend.portfolioCursor` and `smm.spend.maxLookups`.
+and its ceiling. Quote discovery rotates across stored Museum items, as step 3
+of [the spending step](#the-spending-step) describes.
 
 Only inventory beyond the buffered first-place target, operating stock and
 earmarked holds may be listed. For an item in the buy map the listing also

@@ -328,9 +328,7 @@ int smmIRResaleStock(item it) {
 int smmIRSaleCapacity(item it) {
     SmmNRMarket market=smmIRMarket(it);
     if (!market.valid) return 0;
-    string days=get_property("smm.dailyGrind.liquidationDays");
-    string share=get_property("smm.dailyGrind.marketShare");
-    return smmDailyLiquidCapacity(market.volume,days=="" ? 7 : days.to_int(),share=="" ? 0.1 : share.to_float());
+    return smmDailyLiquidCapacity(market.volume,smmEconLiquidHorizonDays(),smmEconMarketShare());
 }
 
 float smmIRSurplusValue(item it, int quantity) {

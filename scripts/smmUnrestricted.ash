@@ -1006,16 +1006,6 @@ int dailyGrindItemValue(item it) {
 	return dailyGrindItemValueFrom(true, historical_price(it), smmSpendAveragePrice(it), autosell_price(it));
 }
 
-int dailyGrindLiquidationDays() {
- string setting = get_property("smm.dailyGrind.liquidationDays");
- return setting == "" ? 7 : min(30, max(0, setting.to_int()));
-}
-
-float dailyGrindMarketShare() {
- string setting = get_property("smm.dailyGrind.marketShare");
- return setting == "" ? 0.1 : min(0.25, max(0.0, setting.to_float()));
-}
-
 SmmNRMarket dailyGrindMarket(item it) {
  if (!it.tradeable) return new SmmNRMarket();
  int average = floor(smmSpendAveragePrice(it));
@@ -1057,7 +1047,7 @@ void dailyGrindEnd(string name, boolean completed) {
   if (unpricedLoss) print("dailyGrind: " + name + " spent " + (-delta) + " " + it + " that the Museum still needs and nothing replaces; left out of its value per turn", "orange");
   int signedValue = delta > 0 ? delta * price : (unpricedLoss ? 0 : -ceil(ownedLoss));
   SmmNRMarket market = dailyGrindMarket(it);
-  int capacity = market.valid ? smmDailyLiquidCapacity(market.volume, dailyGrindLiquidationDays(), dailyGrindMarketShare()) : 0;
+  int capacity = market.valid ? smmDailyLiquidCapacity(market.volume, smmEconLiquidHorizonDays(), smmEconMarketShare()) : 0;
   int marginalValue = delta > 0 ? smmDailyLiquidValue(delta, gGrindResaleStockMark[it], capacity, market.price, autosell_price(it)) : signedValue;
   itemValue += signedValue;
   liquidValue += marginalValue;
@@ -1175,7 +1165,7 @@ void smmDailyIRefuseReport() {
   int gained = max(0, my_session_items(it));
   if (gained == 0) continue;
   SmmNRMarket market = dailyGrindMarket(it);
-  int capacity = market.valid ? smmDailyLiquidCapacity(market.volume, dailyGrindLiquidationDays(), dailyGrindMarketShare()) : 0;
+  int capacity = market.valid ? smmDailyLiquidCapacity(market.volume, smmEconLiquidHorizonDays(), smmEconMarketShare()) : 0;
   int stock = max(0, smmMuseumOwnedCopies(it) - display_amount(it) - gained);
   int value = smmDailyLiquidValue(gained, stock, capacity, market.price, max(0, autosell_price(it)));
   total += value;

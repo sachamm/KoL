@@ -26,7 +26,7 @@
  *     [--gaps <museum-gaps.json-or-tsv>] \
  *     [--budget <daily-collection-budget-meat>] \
  *     [--horizon <liquidation-days:7>] \
- *     [--share <current-market-share:0.10>] \
+ *     [--share <current-market-share:0.15>] \
  *     [--max-rank-age <days:7>] \
  *     [--min-sales <copies:5>] \
  *     [--json]
@@ -37,6 +37,7 @@ const fs = require('node:fs');
 const MAX_BOUND = 1000000000;
 const POLICY_MAX_HORIZON_DAYS = 30;
 const POLICY_MAX_MARKET_SHARE = 0.25;
+const POLICY_DEFAULT_MARKET_SHARE = 0.15; // kSmmEconMarketShare in scripts/smmDailyPolicy.ash
 const SPIKE_MAX_DAY_SHARE = 0.8;
 const MIN_ACTIVE_DAYS = 3;
 
@@ -679,12 +680,11 @@ function smmDailyLiquidValue(quantity, existingStock, capacity, salePrice, autos
 /**
  * Exact parity with scripts/smmDailyPolicy.ash::smmLiquidUnitValue
  */
-function smmLiquidUnitValue(average, volume14, surplus) {
+function smmLiquidUnitValue(average, qDaily, surplus, autosell) {
   if (!(average > 0)) return 0;
-  const q = (0.2 * Math.max(0, volume14)) / 14.0;
-  const horizon = 180.0 * q;
-  const l = surplus <= horizon ? 1.0 : surplus <= 0 ? 1.0 : horizon / surplus;
-  return 0.9 * average * l;
+  const horizon = 180.0 * Math.max(0, qDaily);
+  const l = horizon <= 0 ? 0.0 : surplus <= horizon ? 1.0 : horizon / surplus;
+  return Math.max(Math.max(0, autosell), 0.9 * average * l);
 }
 
 function quantile(sortedValues, p) {
@@ -744,7 +744,7 @@ function calibrateLiquidation(salesSummary, marketParsed, options = {}) {
   }
 
   const horizonRaw = options.horizonDays === undefined ? 7 : Number(options.horizonDays);
-  const shareRaw = options.currentShare === undefined ? 0.1 : Number(options.currentShare);
+  const shareRaw = options.currentShare === undefined ? POLICY_DEFAULT_MARKET_SHARE : Number(options.currentShare);
   if (!Number.isFinite(horizonRaw) || horizonRaw < 0 || horizonRaw > POLICY_MAX_HORIZON_DAYS) {
     return {
       valid: false,
@@ -1226,7 +1226,7 @@ function runCli(argv) {
     report.liquidation = calibrateLiquidation(report.sales, marketParsed, {
       observedDays: days,
       horizonDays: horizon === undefined ? 7 : horizon,
-      currentShare: share === undefined ? 0.1 : share,
+      currentShare: share === undefined ? POLICY_DEFAULT_MARKET_SHARE : share,
     });
   }
 
