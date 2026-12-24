@@ -7263,7 +7263,10 @@ void grindDailyDungeon() {
 	print("grindDailyDungeon", "green");
 	if (!to_boolean(get_property("dailyDungeonDone"))) {
 		setDefaultState();
-		automate_dressup($location[The Daily Dungeon], "mp regen", "default", "equip ring of detect boring doors, equip candy cane sword cane, -equip Kramco Sausage-o-Matic&trade;, -equip Everfull Dart Holster");
+		// No explicit candy cane sword cane: its Daily Dungeon option is once per
+		// ascension (candyCaneSwordDailyDungeon), and automated dressup adds it
+		// only while that reward is unused (smmCandyCaneRewardAvailable).
+		automate_dressup($location[The Daily Dungeon], "mp regen", "default", "equip ring of detect boring doors, -equip Kramco Sausage-o-Matic&trade;, -equip Everfull Dart Holster");
 		int roomsToDo = 15 - to_int(get_property("_lastDailyDungeonRoom"));
 		while (roomsToDo > 0 && my_adventures() > 0) {
 			smmDRequestDebuffCleanup();

@@ -944,6 +944,11 @@ else fail "redirect mood abort cleanup"; show_case_tail redirect_abort aborts 12
 redirect_cleanup="$(sed -n '/^string redirectAdventureHelper(/,/^}/p' "$REPO/scripts/smmAutomation.ash" | sed -n '/} finally {/,/postAdventure();/p')"
 if grep -q 'restoreRedirectMood();' <<<"$redirect_cleanup"; then pass "redirectAdventureHelper restores the mood in finally before abort-prone postAdventure and goal checks"
 else fail "redirectAdventureHelper does not restore the mood before postAdventure"; fi
+dd_grind="$(sed -n '/^void grindDailyDungeon(/,/^}/p' "$REPO/scripts/smmUnrestricted.ash" | grep 'automate_dressup(')"
+dd_rule="$(sed -n '/^string maximizerStringForDressup(/,/^}/p' "$REPO/scripts/smmAutomation.ash" | grep -A4 'smmCandyCaneRewardAvailable(advLocation)')"
+if [ -n "$dd_grind" ] && ! grep -qi 'candy cane sword cane' <<<"$dd_grind" && grep -q 'The Daily Dungeon' <<<"$dd_rule"; then
+	pass "the Daily Dungeon grind leaves the candy cane sword cane to the once-per-ascension dressup rule"
+else fail "the Daily Dungeon grind requests the candy cane sword cane outside smmCandyCaneRewardAvailable"; fi
 
 cf="$WORK_ROOT/cases/plan.txt"
 if case_done plan && grep -q "Phase 0: preflight" "$cf" && grep -q "close.report" "$cf"; then
