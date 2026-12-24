@@ -291,7 +291,7 @@ without mutating preferences or fabricating live values. The utility fixture
 passes 260 checks, including joint alternatives, owner holds, incomplete
 valuations, bounded search and immutable physical capacity. Live measurement
 calibration is tracked in [#170](https://github.com/sachamm/KoL/issues/170) and
-the measurement issues [#175](https://github.com/sachamm/KoL/issues/175)–[#179](https://github.com/sachamm/KoL/issues/179).
+the measurement issue [#177](https://github.com/sachamm/KoL/issues/177).
 
 ## Preparation before allocation (December 4)
 
