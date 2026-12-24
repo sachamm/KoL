@@ -382,6 +382,10 @@ void main() {
 		+ "> smmDaily pickaxe BEGIN 20261228-2-3\nbuy 1 post-holiday sale coupon for 22000 each from shop #557 on 20261228\n";
 	SmmDPurchaseBooking c = smmDBookPurchaseLog(coupons, 0, 0, 0, 0, 0, true, "");
 	check(c.count == 2 && c.operating == 43000, "a coupon inside a matched ladder segment is the ladder's; one outside or in a segment with no END is operating spend: " + c.operating);
+	// KoLmafia's logprint writes " > smmDaily pickaxe BEGIN <id>" with a leading space (#304)
+	string realCoupons = " > smmDaily pickaxe BEGIN 20261228-1-1\nbuy 1 post-holiday sale coupon for 20000 each from shop #555 on 20261228\n > smmDaily pickaxe END 20261228-1-1\n";
+	SmmDPurchaseBooking rc = smmDBookPurchaseLog(realCoupons, 0, 0, 0, 0, 0, true, "");
+	check(rc.count == 0 && rc.operating == 0, "a coupon inside a real logprint ladder segment is the ladder's: " + rc.operating);
 
 	// --- whole ladder runs against the stand-in ----------------------------------------
 	boolean oldTest = smmDTestMode;
