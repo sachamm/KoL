@@ -106,8 +106,8 @@ That is about 0.8 to 0.9 million Meat a year, before the 10% lost on selling. Ea
 
 One delivery, on a day the published table calls a Clover day:
 
-1. Open the wiki's candle spading page or the forum thread in a browser, and find the four candles for the coming seeds (38 + day). If the table stops before seed 907, stop here: the idea is dead without one.
+1. Open the wiki's candle spading page or the forum thread in a browser, and find the four candles for the coming seeds (38 + day). If the table stops at or before seed 907, stop here: the idea is dead without one.
 2. Before the rollover into a Smoldering Clover day, run `eudora candle`.
 3. After the next login, record all four candles, then run `eudora newyou`.
 
-All four must match. By luck that happens about 1 time in 250, so one delivery is enough. If the prediction is wrong, the day costs about 7,100 Meat on average. If it is right, the day gains about 9,100 and the override in [#578](https://github.com/sachamm/KoL/issues/578) can use the table.
+All four must match. By luck that happens about 1 time in 250, so one delivery is enough. If the prediction is wrong, the day costs about 7,100 Meat on average. If it is right, the day gains about 9,100, both before counting the weapon, and the override in [#578](https://github.com/sachamm/KoL/issues/578) can use the table.

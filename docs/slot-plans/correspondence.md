@@ -191,7 +191,7 @@ This table is quoted from the wiki ([source notes](correspondence-council/source
 
 Three of the five equipment candles are one-handed weapons with +25% items. The best one-handed weapon we own for items gives +13%, so the gain is +12%, on three days in five.
 
-The test is: item-farming turns × 0.6 × 12 × value of +1% items must exceed 7,088. [Measured in 554 days of logs](item-drop-value-and-candle-days.md) (#582):
+The test is: item-farming fights × 0.6 × 12 × value of +1% items must exceed 7,088. [Measured in 554 days of logs](item-drop-value-and-candle-days.md) (#582):
 
 | Value of +1% items | Fights a day needed to cover New-You's lead |
 |---|---:|
