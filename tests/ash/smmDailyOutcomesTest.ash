@@ -74,18 +74,6 @@ void main() {
  check(!smmDailySourceUnavailable(true,2,3),"remaining locket charge retains preparation");
  check(!smmDailySourceUnavailable(true,0,0),"unknown limit is not claimed exhausted");
  check(!smmDailySourceUnavailable(true,-1,10),"negative counter is not claimed exhausted");
- check(smmDailyCanReconcileGarbo("garbo","old access hold",true,10),"completed standard native run and real access supersede an old access hold");
- check(smmDailyCanReconcileGarbo("garbo nodiet","hold",true,10) && smmDailyCanReconcileGarbo("garbo -10 nodiet","hold",true,10)
-  && !smmDailyCanReconcileGarbo("garbo nodiet -11","hold",true,10),"nodiet preserves guarded leave counts in either order");
- check(smmDailyCanReconcileGarbo("garbo -10","hold",true,10),"matching standard stop point can reconcile");
- check(smmDailyCanReconcileGarbo("garbo -0","hold",true,10),"stricter completed stop point can reconcile");
- check(!smmDailyCanReconcileGarbo("garbo -11","hold",true,10),"leaving more turns cannot satisfy the configured stop point");
- check(!smmDailyCanReconcileGarbo("garbo -10 nobarf","hold",true,10),"partial daily-only completion cannot reconcile");
- check(!smmDailyCanReconcileGarbo("garbo farmingmethod=copperhead","hold",true,10),"custom strategy cannot silently clear automatic hold");
- check(!smmDailyCanReconcileGarbo("garbo","hold",false,10),"native completion without actual access is insufficient");
- check(!smmDailyCanReconcileGarbo("garbo","",true,10),"an absent hold needs no reconciliation");
- check(!smmDailyCanReconcileGarbo("unknown","hold",true,10),"unknown completion signature cannot reconcile");
- check(!smmDailyCanReconcileGarbo("garbo","hold",true,-1),"invalid configured stop point cannot reconcile");
  check(smmDailyDaycareBudget(0,0,20)==0,"unpriced paid Daycare investment is opt-in");
  check(smmDailyDaycareBudget(-1,0,20)==0,"negative Daycare allocation cannot spend turns");
  check(smmDailyDaycareBudget(100,0,20)==3,"explicit Daycare investment retains the original three-turn ceiling");

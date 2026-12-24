@@ -659,53 +659,41 @@ void testGarbo() {
 	check(floor(smmDCeilingAverage(dinseyTicket, 152142.0)) == 155184 && smmDCeilingAverage($item[bubblin' crude], 500.0) == 500.0, "only the Dinsey ticket carries the tolerance");
 	remove smmDTestProps["smm.daily.accessTolerancePercent"];
 	smmDTestMode = toleranceTestMode;
-	check(!smmDTGarboCompletion("", ""), "missing worker completion remains unfinished");
-	check(smmDTGarboCompletion("fixture completion", ""), "normal worker completion without a paid hold is usable");
-	check(!smmDTGarboCompletion("fixture completion", "ticket above ceiling"), "partial native completion cannot release the nightcap gate");
-	check(!smmDTGarboCompletion("", "ticket above ceiling"), "an interrupted partial worker remains held after restart");
 	// #415: a second garbo run (garbo.final, diet.finish) that ends unfinished
 	// leaves _garboCompleted blank with the garbo task already marked done.
-	check(smmDTGarboRanTodayFrom("", "", "day1", "day1"), "the engine's record of today's garbo task releases the tasks after garbo once a later garbo run has blanked _garboCompleted");
-	check(smmDTGarboRanTodayFrom("fixture completion", "", "", "day1"), "native completion alone still counts (garbo run by hand, or the task off)");
-	check(!smmDTGarboRanTodayFrom("", "", "", "day1") && !smmDTGarboRanTodayFrom("", "", "day0", "day1") && !smmDTGarboRanTodayFrom("", "", "", ""),
+	check(smmDTGarboRanTodayFrom("", "day1", "day1"), "the engine's record of today's garbo task releases the tasks after garbo once a later garbo run has blanked _garboCompleted");
+	check(smmDTGarboRanTodayFrom("fixture completion", "", "day1"), "native completion alone still counts (garbo run by hand, or the task off)");
+	check(!smmDTGarboRanTodayFrom("", "", "day1") && !smmDTGarboRanTodayFrom("", "day0", "day1") && !smmDTGarboRanTodayFrom("", "", ""),
 		"no completion and no record for this day (none, yesterday's, or no epoch) keeps the tasks after garbo waiting");
-	check(!smmDTGarboRanTodayFrom("", "ticket above ceiling", "day1", "day1") && !smmDTGarboRanTodayFrom("fixture completion", "ticket above ceiling", "day1", "day1"),
-		"a paid-farming hold still blocks the tasks after garbo, with or without the engine's record");
 	boolean ranTestMode = smmDTestMode;
 	smmDTestMode = true;
-	foreach key in $strings[_garboCompleted, _smm.daily.garboPaidHold, _smm.daily.done.garbo] remove smmDTestProps[key];
+	foreach key in $strings[_garboCompleted, _smm.daily.done.garbo] remove smmDTestProps[key];
 	check(smmDTAfterGarboReady() != "" && smmDTSoberAfterGarboReady() != "" && smmDTSpendReady() != "", "before garbo the nightcap chain and the spending step wait");
 	smmDTestProps["_smm.daily.done.garbo"] = smmDEpoch();
 	same(smmDTAfterGarboReady(), "", "nightcap.before, diet.turngen and diet.finish are ready again after an unfinished second garbo run");
 	same(smmDTSoberAfterGarboReady(), "", "and so is garbo.final's own after-garbo test, so the next run starts it again");
 	same(smmDTSpendReady(), "", "and the spending step");
 	check(!smmDTGarboDone() && !smmDTGarboFinalDone(), "the garbo task's own done test and garbo.final's still need native completion: an unfinished run is not recorded as finished");
-	smmDTestProps["_smm.daily.garboPaidHold"] = "ticket above ceiling";
-	check(smmDTAfterGarboReady() != "" && smmDTSpendReady() != "", "a paid hold keeps them waiting whatever the engine recorded");
-	remove smmDTestProps["_smm.daily.garboPaidHold"];
 	smmDTestProps["_smm.daily.done.garbo"] = "another day";
 	check(smmDTAfterGarboReady() != "", "another day's record does not count");
 	remove smmDTestProps["_smm.daily.done.garbo"];
 	smmDTestMode = ranTestMode;
-	same(smmDTGarboScript(false), "garbo", "plain garbo unless smm.daily.garboGuarded is true");
-	same(smmDTGarboScript(true), "smmDailyGarbo", "the guarded worker only on request");
 	check(smmDSettingBool("garboNoDiet"), "D2 single diet owner: smm.daily.garboNoDiet defaults to true");
-	same(smmDTGarboCommand("garbo", 10, ""), "garbo -10 nodiet", "plain garbo leaves N turns and injects nodiet by default");
-	same(smmDTGarboFinalCommand("garbo", 0, ""), "garbo nodiet", "plain garbo with nothing to hold injects nodiet by default");
-	same(smmDTGarboCommand("smmDailyGarbo", 10, ""), "smmDailyGarbo -10 nodiet", "garbo leaves N turns with nodiet");
-	same(smmDTGarboCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo -1 nodiet", "never 'garbo 0' or a bare 'garbo': those mean no limit");
-	same(smmDTGarboCommand("smmDailyGarbo", -5, ""), "smmDailyGarbo -1 nodiet", "a negative setting cannot become a positive turn count");
-	same(smmDTGarboCommand("smmDailyGarbo", 25, "nobarf"), "smmDailyGarbo -25 nobarf nodiet", "extra arguments follow the turn count before nodiet");
-	same(smmDTGarboCommand("garbo", 10, "nodiet"), "garbo -10 nodiet", "existing nodiet is not duplicated");
-	same(smmDTGarboCommand("garbo", 10, "nobarf NODIET"), "garbo -10 nobarf NODIET", "existing NODIET in any case is not duplicated");
-	same(smmDTGarboCommand("garbo", 10, "nodiet_custom"), "garbo -10 nodiet_custom nodiet", "nodiet deduplication matches whole tokens only");
-	same(smmDTGarboCommand("garbo", 10, "", false), "garbo -10", "explicit noDiet=false omits nodiet");
-	same(smmDTGarboCommand("garbo", 10, "nobarf", false), "garbo -10 nobarf", "explicit noDiet=false keeps other args without nodiet");
+	same(smmDTGarboCommand(10, ""), "garbo -10 nodiet", "plain garbo leaves N turns and injects nodiet by default");
+	same(smmDTGarboFinalCommand(0, ""), "garbo nodiet", "plain garbo with nothing to hold injects nodiet by default");
+	same(smmDTGarboCommand(0, ""), "garbo -1 nodiet", "never 'garbo 0' or a bare 'garbo': those mean no limit");
+	same(smmDTGarboCommand(-5, ""), "garbo -1 nodiet", "a negative setting cannot become a positive turn count");
+	same(smmDTGarboCommand(25, "nobarf"), "garbo -25 nobarf nodiet", "extra arguments follow the turn count before nodiet");
+	same(smmDTGarboCommand(10, "nodiet"), "garbo -10 nodiet", "existing nodiet is not duplicated");
+	same(smmDTGarboCommand(10, "nobarf NODIET"), "garbo -10 nobarf NODIET", "existing NODIET in any case is not duplicated");
+	same(smmDTGarboCommand(10, "nodiet_custom"), "garbo -10 nodiet_custom nodiet", "nodiet deduplication matches whole tokens only");
+	same(smmDTGarboCommand(10, "", false), "garbo -10", "explicit noDiet=false omits nodiet");
+	same(smmDTGarboCommand(10, "nobarf", false), "garbo -10 nobarf", "explicit noDiet=false keeps other args without nodiet");
 	boolean noDietTestMode = smmDTestMode;
 	smmDTestMode = true;
 	smmDTestProps["smm.daily.garboNoDiet"] = "false";
-	same(smmDTGarboCommand("garbo", 10, ""), "garbo -10", "smm.daily.garboNoDiet=false omits nodiet from garbo");
-	same(smmDTGarboFinalCommand("garbo", 0, ""), "garbo", "smm.daily.garboNoDiet=false omits nodiet from garbo.final");
+	same(smmDTGarboCommand(10, ""), "garbo -10", "smm.daily.garboNoDiet=false omits nodiet from garbo");
+	same(smmDTGarboFinalCommand(0, ""), "garbo", "smm.daily.garboNoDiet=false omits nodiet from garbo.final");
 	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf", "smm.daily.garboNoDiet=false omits nodiet from garbo.final with args");
 	remove smmDTestProps["smm.daily.garboNoDiet"];
 	smmDTestMode = noDietTestMode;
@@ -732,11 +720,10 @@ void testGarbo() {
  check(!smmDTGarboFinalCompletion(18,17,true,true),"a successful command above the stop point does not finish the final spend-down");
  check(!smmDTGarboFinalCompletion(0,0,false,true) && !smmDTGarboFinalCompletion(0,0,true,false),"zero adventures cannot hide missing garbo completion or an unfinished encounter");
  check(!smmDTGarboFinalCompletion(-1,0,true,true) && !smmDTGarboFinalCompletion(0,-1,true,true),"invalid endpoint readings cannot complete final garbo");
-	same(smmDTGarboFinalCommand("smmDailyGarbo", 0, ""), "smmDailyGarbo nodiet", "with nothing to hold, the last garbo run spends every adventure with nodiet");
-	same(smmDTGarboFinalCommand("smmDailyGarbo", 17, ""), "smmDailyGarbo -17 nodiet", "otherwise it leaves the stop point with nodiet");
-	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf nodiet", "extra arguments follow, and plain garbo with nodiet is the default");
-	same(smmDTGarboFinalCommand("garbo", 17, "nodiet"), "garbo -17 nodiet", "garbo.final does not duplicate nodiet");
-	same(smmDTGarboFinalCommand("garbo", 0, "", false), "garbo", "garbo.final omits nodiet when disabled");
+	same(smmDTGarboFinalCommand(17, ""), "garbo -17 nodiet", "with a stop point the last garbo run leaves it, with nodiet");
+	same(smmDTGarboFinalCommand(17, "nobarf"), "garbo -17 nobarf nodiet", "extra arguments follow, before nodiet");
+	same(smmDTGarboFinalCommand(17, "nodiet"), "garbo -17 nodiet", "garbo.final does not duplicate nodiet");
+	same(smmDTGarboFinalCommand(0, "", false), "garbo", "garbo.final omits nodiet when disabled");
 	same(smmDTDietCommand("execute"), "call diet.ash execute yes", "diet.ash is told yes: smmdaily never waits on a question");
 	same(smmDTDietCommand("execute fillBase"), "call diet.ash execute fillBase yes", "phase 1 diet fills base organs without leaving gaps for garbo");
 	same(smmDTDietCommand("turngen fillBase sweat"), "call diet.ash turngen fillBase sweat yes", "pre-garbo diet fills base organs, ready sweat and phase 2 turngen before garbo");
@@ -1046,7 +1033,7 @@ void testRegistry() {
 	check(smmDTaskIndex["day.open"] == 0, "the day opens first");
 	check(smmDTaskIndex["ask.fax"] < smmDTaskIndex["mp.bootstrap"] && smmDTaskIndex["ask.fax"] < smmDTaskIndex["completion.fax"], "the fax question is asked at the start of the run (Sacha, 2026-12-11)");
 	same(smmDHookBeforeTask, "smmDMpHook", "the MP check runs before each task");
-	same(smmDHookRunStart, "smmDTRunStart", "prompt setup and native-hold reconciliation share the run-start hook");
+	same(smmDHookRunStart, "smmDLRunStart", "prompt setup runs from the run-start hook");
 
 	check(count(smmDTSettingWarnings()) >= 1, "setting warnings can be computed logged out");
 }
