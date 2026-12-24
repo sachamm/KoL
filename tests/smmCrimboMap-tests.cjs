@@ -449,7 +449,7 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
         assert.equal(props['_smm.crimbo.mapRev'], '4');
         assert.equal(props['_smm.crimbo.mapSeq'], '5');
         assert.equal(props['_smm.crimbo.mapLastError'], '');
-        assert.deepEqual(writes, ['smm-crimbo26-map-1234.txt', 'smm-crimbo26-state-1234.json']);
+        assert.deepEqual(writes, ['smm-crimbo26-map-1234.txt', 'smm-crimbo26-spentshared-1234.txt', 'smm-crimbo26-state-1234.json']);
 
         // (b) the full fetch fails for a passing reason: the last good file stays live, nothing is
         // written, and the next call tries the same recovery again
@@ -496,4 +496,49 @@ test('applyUpdates merges towers/spent/towersused, rejects bad seq, decodeRoom f
     } finally {
         Module._load = origLoad;
     }
+});
+
+test('plan v5 1.14 and 2.1 (#471): feed watch on new keys and a missing spent list; spentshared recorded and formatted', () => {
+    const html = 'var LIVE = {"towers":{},"protos":{"1":{"k":"gembonanza"}}};\nvar WORDS = ' + JSON.stringify(SAMPLE_WORDS) + ';';
+    const gv = gridIndex(-3, -3);
+    const gv2 = gridIndex(5, -3);
+    // the feed as of 23 Dec: every key known, spent present, spentshared listing two Giant Veins
+    const known = {
+        'crimbo26.php': html,
+        'crimbo26.php?action=updates&since=0&mine=1': JSON.stringify({
+            seq: 3, more: false, rooms: [[gv, 1, roomCode(0, 0, 0), 1, 'A Giant Vein of Gems', 0, '']],
+            spent: [], towersused: [], acchidden: [], spentshared: [gv, gv2], i: 1, k: 2, n: 3
+        })
+    };
+    const ok = map.fetchMap((url) => known[url]);
+    assert.equal(ok.ok, true);
+    assert.equal(ok.fullFetch, true);
+    assert.deepEqual(map.feedWatchMessages(ok.state, ok.fullFetch), []);
+    assert.equal(map.formatSpentShared(ok.state), '-3,-3\ttrue\n5,-3\ttrue\n');
+
+    // a new key, and a whole-map fetch without spent (the 22 Dec change would have looked like this)
+    const changed = {
+        'crimbo26.php': html,
+        'crimbo26.php?action=updates&since=0&mine=1': JSON.stringify({ seq: 3, more: false, rooms: [], spentmine: [gv] })
+    };
+    const bad = map.fetchMap((url) => changed[url]);
+    assert.equal(bad.ok, true);
+    assert.deepEqual(map.feedWatchMessages(bad.state, bad.fullFetch), ['new feed key(s): spentmine', 'the whole-map fetch had no spent list']);
+
+    // an incremental update may leave spent out: no alert for that alone
+    const st = { words: SAMPLE_WORDS, rows: {}, protos: {}, towers: {}, spent: {}, towersUsed: {}, seq: 100 };
+    assert.equal(map.applyUpdates(st, { seq: 101, rooms: [] }), true);
+    assert.deepEqual(map.feedWatchMessages(st, false), []);
+    assert.deepEqual(map.feedWatchMessages(st, true), ['the whole-map fetch had no spent list']);
+
+    // a saved state keeps spentshared for the next incremental fetch
+    const saved = Object.assign({}, ok.state, { mine: true, epoch: 'e', seq: 100 });
+    const inc = {
+        ['crimbo26.php?action=updates&since=50&mine=1']: JSON.stringify({ seq: 104, more: false, rooms: [] })
+    };
+    const res = map.fetchMap((url) => inc[url], { savedState: saved, epoch: 'e' });
+    assert.equal(res.ok, true);
+    assert.equal(res.fullFetch, false);
+    assert.equal(map.formatSpentShared(res.state), '-3,-3\ttrue\n5,-3\ttrue\n');
+    assert.ok(map.KNOWN_FEED_KEYS.includes('spentshared'));
 });
