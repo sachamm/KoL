@@ -16,6 +16,7 @@ import <smmDailyCrimbo.ash>
 import <smmDailyCrimboLabyrinth.ash>
 import <smmDailyCrimboPnl.ash>
 import <smmDailyCrimboPickaxe.ash>
+import <smmDailyCrimboTower.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
@@ -1102,6 +1103,11 @@ string smmDTHalloweenReadyFrom(string garboWhy, string garboMode, string hallowe
 string smmDTCrimboReady() {
 	return smmDTHalloweenReadyFrom(smmDTAfterGarboReady(), smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDCLReady());
 }
+// plan v5 2.6 / D5 (#515): the guard tower step runs after garbo, like the labyrinth it follows.
+string smmDTCrimboTowerReady() {
+	string after = smmDTAfterGarboReady();
+	return after != "" ? after : smmDCTFightReady();
+}
 string smmDTHalloweenReady() {
 	if (!isHalloween()) return "not Halloween today";
 	return smmDTHalloweenReadyFrom(smmDTAfterGarboReady(), smmDConfiguredMode(smmDTasks[smmDTaskIndex["garbo"]]), smmDHReady());
@@ -1118,6 +1124,12 @@ string smmDTSpendReadyFrom(boolean garboDone, string garboMode, string override)
 
 string smmDTSpendReady() {
 	return smmDTSpendReadyFrom(smmDTGarboRanToday(), get_property("smm.daily.task.garbo"), get_property("smm.daily.spendBeforeGarbo"));
+}
+
+// D5 (#515): the one-time purchase waits for garbo, like close.spend: both draw on the shared allowance.
+string smmDTCrimboTowerBuyReady() {
+	string own = smmDCTBuyReady();
+	return own != "" ? own : smmDTSpendReady();
 }
 
 string smmDTSoberAfterGarboReady() {
@@ -2035,6 +2047,9 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "garbo", "fence, garbo -N, unfence", "smmDTGarboReady", "smmDTGarboDone", "smmDTGarbo", "", "turns", "on", "on");
 	smmDTAdd(5, "crimbo.labyrinth", "Crimbo 2026: spend the adventures garbo left (smm.daily.crimboTurns plus one a gem pile worth a turn) in the Endless Hell Labyrinth: gem piles and the Giant Vein, then veins, then rooms worth more than smm.daily.crimboStopValue (O with smm.daily.crimboTurnSplit); stops softly", "smmDTCrimboReady", "smmDCLDone", "smmDTCrimboLabyrinth", "", "turns", "off", "on");
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
+	// plan v5 2.6 / D5 (#515): right after the labyrinth (and the tasks the Crimbo day order moves behind it; halloween only runs on 31 Oct), so a lost
+	// fight or Beaten Up cannot cost the labyrinth its turns; garbo.final and the nightcap follow and recover on their own.
+	smmDTAdd(5, "crimbo.tower", "Crimbo 2026: a guard tower standing on the live map is fought once with the labyrinth's macro when the winnability rule passes, else the alert 'guard tower standing, not fought' (smm.daily.crimboTowerFight: off, report or act); a failure is soft", "smmDTCrimboTowerReady", "", "smmDCTFightRun", "", "turns", "off", "on");
 	// 6 nightcap
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
@@ -2055,6 +2070,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "smmDNStore", "smmDLStore", "repeat", "legacy", "on");
+	smmDTAdd(7, "crimbo.towerbuy", "D5: one demonhorn cap and one double-ended trumpet for inventory, once each, when none is held anywhere, at most smm.daily.crimboTowerCapCeiling / crimboTowerTrumpetCeiling and within the shared allowance (smm.daily.crimboTowerBuy: off, report or act)", "smmDTCrimboTowerBuyReady", "", "smmDCTBuyRun", "", "repeat", "off", "on");
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 

@@ -205,6 +205,11 @@ void smmDDecPickaxe() {
 	foreach i, line in smmDCPDecisionLines() smmDDecLine(line);
 }
 
+void smmDDecTower() {
+	smmDDecHead("Guard towers and their drops (crimbo.tower, crimbo.towerbuy; plan v5 2.6, D5): no request");
+	foreach i, line in smmDCTDecisionLines() smmDDecLine(line);
+}
+
 void smmDDecGarbo() {
 	smmDDecHead("garbo");
 	string args = smmDSetting("garboArgs");
@@ -251,6 +256,7 @@ void smmDDecisionsBody() {
 	smmDDecSpendDown();
 	smmDDecStore();
 	smmDDecPickaxe();
+	smmDDecTower();
 	smmDDecGarbo();
 	smmDDecSwitches();
 }

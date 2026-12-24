@@ -1240,8 +1240,17 @@ string [int] smmSpendCrimboItemNames() {
 	return names;
 }
 
+// Decision D5 (#515): the guard tower drops are held for inventory, not
+// cased. No script sells, lists, reprices or deposits them: crimbo.store skips
+// them and the surplus portfolio never offers them (smmSpendCrimboSellBlocked).
+boolean smmSpendHeldKeepFrom(string itemName) {
+	string n = itemName.to_lower_case();
+	return n == "demonhorn cap" || n == "double-ended trumpet";
+}
+
 boolean [string] smmSpendCrimboManagedCache;
 boolean smmSpendCrimboSellBlockedFrom(string itemName) {
+	if (smmSpendHeldKeepFrom(itemName)) return true;
 	if (count(smmSpendCrimboManagedCache) == 0) {
 		foreach i, name in smmSpendCrimboItemNames()
 			smmSpendCrimboManagedCache[name.to_lower_case()] = true;
