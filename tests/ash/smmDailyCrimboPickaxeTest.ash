@@ -1,0 +1,639 @@
+// The pickaxe ladder at Uncle P's Antiques (Crimbo 2026 plan v5 3.1, decision
+// D1, issue #473): its pure parts, its ledger, and whole ladder runs against a
+// stand-in for the game (smmDCPTestIo), so nothing here sends a request.
+//
+// THE UNCLE P PAGE BELOW IS RECONSTRUCTED, NOT SAVED. No copy of
+// shop.php?whichshop=unclep has been saved from this account. The rows follow
+// KoLmafia's own shop-row parser (ShopRow.java in r29555: one <tr rel="item">
+// a row, the name in <b>, the Meat price in the next <b>, the Buy button's
+// rel naming whichrow=N) and its data (npcstores.txt and shoprows.txt: row 1761
+// Crimbonium pickaxe 1,000,000 Meat, row 507 'Villa' document 100,000,000
+// Meat). Before smm.daily.crimboPickaxeResale is set to act, save the page as
+// the game sends it (game day start, no pickaxe bought yet) and replace
+// unclepPage() with it.
+import <smmDailyTasks.ash>
+int checks;
+int failures;
+void check(boolean ok, string why) { checks++; if (!ok) { failures++; print("FAIL: " + why); } }
+
+string unclepRow(int itemId, int descId, string image, string name, string price, int row) {
+	return "<tr rel=\"" + itemId + "\"><td valign=center></td><td><img src=\"https://d2uyhvukfffg5a.cloudfront.net/itemimages/" + image
+		+ "\" class=\"hand pop\" rel=\"desc_item.php?whichitem=" + descId + "\" onClick='javascript:descitem(" + descId + ")'></td>"
+		+ "<td valign=center><a onClick='javascript:descitem(" + descId + ")'><b>" + name + "</b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</a></td>"
+		+ "<td><img src=\"https://d2uyhvukfffg5a.cloudfront.net/itemimages/meat.gif\" width=30 height=30 onClick='javascript:alert(\"Meat\");' alt=\"Meat\" title=\"Meat\"></td>"
+		+ "<td><b>" + price + "</b>&nbsp;&nbsp;</td><td></td><td>&nbsp;&nbsp;</td><td></td><td>&nbsp;&nbsp;</td>"
+		+ "<td valign=center><input class=\"button doit multibuy \"  type=button rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=" + row
+		+ "&pwd=0123456789abcdef0123456789abcdef' value='Buy'></td></tr>";
+}
+
+// RECONSTRUCTED (see the top of this file): Uncle P's page with the pickaxe and
+// 'Villa' document prices given, as shown (after store discounts).
+string unclepPageWith(string pickaxeRow, string villaPrice) {
+	return "<html><head><title>Uncle P's Antiques</title></head><body><centeR><table width=95% cellspacing=0 cellpadding=0>"
+		+ "<tr><td style=\"color: white;\" align=center bgcolor=blue><b>Uncle P's Antiques</b></td></tr><tr><td style=\"padding: 5px; border: 1px solid blue;\">"
+		+ "<center><table><tr><td>Welcome to my shop! Everything in here is genuine. Genuinely old.</td></tr></table>"
+		+ "<table class=\"shop\">"
+		+ unclepRow(5045, 389263489, "tophat.gif", "fancy tophat", "900,000", 506)
+		+ unclepRow(783, 1261246, "guildapp.gif", "'Villa' document", villaPrice, 507)
+		+ pickaxeRow
+		+ unclepRow(9012, 221372718, "accordion.gif", "antique accordion", "2,250", 908)
+		+ "</table></center></td></tr></table></centeR></body></html>";
+}
+string unclepPage(int price, int villa) {
+	return unclepPageWith(unclepRow(12415, 202606721, "hellpick.gif", "Crimbonium pickaxe", to_string(price, "%,d"), 1761), to_string(villa, "%,d"));
+}
+
+// The eight Uncle P purchases of 17 Dec 2026, as KoLmafia wrote them in that
+// day's session log (a by-hand session; nothing personal in these lines). The
+// "buy" lines carry the price KoLmafia expected and a wrong quantity; "You
+// spent" is what the game charged.
+string dec17Log() {
+	return "\nequip pants designer sweatpants\nPreference lastAdventureTrail changed from Belowdecks to South of the Border\n"
+		+ "\nbuy 10 Crimbonium pickaxes for 900000 each from Uncle P's Antiques\nYou spent 900,000 Meat\nYou acquire an item: Crimbonium pickaxe\nPreference _concoctionDatabaseRefreshes changed from 364 to 365\n"
+		+ "\nbackoffice.php?pwd&ajax=1&action=prices&iid=12415\nAdding 1 Crimbonium pickaxe to store from inventory for 2,500,000 Meat with no limit\n"
+		+ "\nbuy 10 Crimbonium pickaxes for 900000 each from Uncle P's Antiques\nYou spent 990,000 Meat\nYou acquire an item: Crimbonium pickaxe\nPreference _concoctionDatabaseRefreshes changed from 366 to 367\n"
+		+ "\nbuy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent 1,080,000 Meat\nYou acquire an item: Crimbonium pickaxe\nPreference _concoctionDatabaseRefreshes changed from 367 to 368\n"
+		+ "\nbuy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent 1,170,000 Meat\nYou acquire an item: Crimbonium pickaxe\nPreference _concoctionDatabaseRefreshes changed from 368 to 369\n"
+		+ "\nbuy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent 1,260,000 Meat\nYou acquire an item: Crimbonium pickaxe\nPreference _concoctionDatabaseRefreshes changed from 369 to 370\n"
+		+ "\nbuy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent 1,350,000 Meat\nYou acquire an item: Crimbonium pickaxe\nPreference _concoctionDatabaseRefreshes changed from 370 to 371\n"
+		+ "\nbuy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent 1,440,000 Meat\nYou acquire an item: Crimbonium pickaxe\nPreference _concoctionDatabaseRefreshes changed from 371 to 372\n"
+		+ "\nbuy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent 1,530,000 Meat\nYou acquire an item: Crimbonium pickaxe\nPreference _concoctionDatabaseRefreshes changed from 372 to 373\n"
+		+ "\nbackoffice.php?pwd&ajax=1&action=prices&iid=12415\nAdding 7 Crimbonium pickaxe to store from inventory for 2,499,900 Meat with no limit\n";
+}
+
+string pricegunJson(string spec) {
+	buffer h;
+	foreach i, part in split_string(spec, ",") {
+		string d = part.substring(0, part.index_of("="));
+		string price = part.substring(part.index_of("=") + 1);
+		if (length(h) > 0) h.append(",");
+		h.append("{\"itemId\":12415,\"date\":\"" + d + "T00:00:00.000Z\",\"volume\":12000,\"price\":{\"__decimal__\":\"" + price + "\"}}");
+	}
+	return "{\"value\":{\"__decimal__\":\"1880000\"},\"sales\":[],\"history\":[" + h.to_string() + "]}";
+}
+
+// ---------------------------------------------------------------------------
+// The stand-in for the game: Uncle P's ladder, Meat, inventory, the shop and
+// the mall, with every call recorded.
+
+int fxToday = 20261228;
+int fxMeat;
+int fxHave;
+int fxInShop;
+int fxShopPrice;
+int fxRung;         // pickaxes bought today, by the game's count
+int fxVilla;        // the 'Villa' document price shown without Black Day
+boolean fxBlackDay;
+int fxMall;
+int fxCached;
+int fxDayAverage;
+string fxPricegun;
+int fxCouponPrice;
+int fxCouponHave;
+int fxReserve;
+int fxOvercharge;   // added to the price of purchase number fxOverchargeAt (1-based)
+int fxOverchargeAt;
+int fxBuys;
+boolean fxBrokenPage;
+boolean fxInertCoupon; // a coupon that is used but takes nothing off
+boolean fxForceDisabled; // the Buy button disabled whatever the Meat on hand
+boolean fxRefreshFails;  // refresh_shop() fails
+string fxSessionLog;
+string fxShopLog;
+string [int] fxCalls;
+
+int fxVillaNow() { return fxBlackDay ? fxVilla - 10000000 : fxVilla; }
+int fxPriceNow() { return smmDCPPriceAt(1000000 + 100000 * fxRung, fxVillaNow()); }
+
+string fxIo(string op, string arg) {
+	fxCalls[count(fxCalls)] = op + (arg != "" ? " " + arg : "");
+	switch (op) {
+		case "today": return fxToday.to_string();
+		case "refreshshop": return (!fxRefreshFails).to_string();
+		case "shop": {
+			if (fxBrokenPage) return "<html>The shop is closed.</html>";
+			string html = unclepPage(fxPriceNow(), fxVillaNow());
+			// the game greys the Buy button of a row the Meat on hand cannot pay for
+			if (fxForceDisabled || fxMeat < fxPriceNow()) html = html.replace_string("type=button rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761", "type=button disabled rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761");
+			return html;
+		}
+		case "buy": {
+			fxBuys += 1;
+			int price = fxPriceNow() + (fxBuys == fxOverchargeAt ? fxOvercharge : 0);
+			if (fxMeat < price) return "You can't afford that.";
+			fxMeat -= price;
+			fxHave += 1;
+			fxRung += 1;
+			fxBlackDay = false;
+			return "You acquire an item: <b>Crimbonium pickaxe</b>";
+		}
+		case "meat": return fxMeat.to_string();
+		case "have": return fxHave.to_string();
+		case "inshop": return fxInShop.to_string();
+		case "shopprice": return fxShopPrice.to_string();
+		case "mallcached": return fxCached.to_string();
+		case "mallsearch": return fxMall.to_string();
+		case "pricegun": return fxPricegun;
+		case "dayaverage": return fxDayAverage.to_string();
+		case "shoplog": return fxShopLog;
+		case "sessionlog": return fxSessionLog;
+		case "blackday": return fxBlackDay.to_string();
+		case "couponprice": return fxCouponPrice.to_string();
+		case "couponhave": return fxCouponHave.to_string();
+		case "couponbuy":
+			if (fxCouponPrice > arg.to_int()) return "0";
+			fxMeat -= fxCouponPrice;
+			fxCouponHave += 1;
+			return "1";
+		case "couponuse":
+			if (fxCouponHave <= 0) return "false";
+			fxCouponHave -= 1;
+			fxBlackDay = !fxInertCoupon;
+			return "true";
+		case "logmark": return "true";
+		case "list": {
+			string [int] parts = split_string(arg, ":");
+			int n = parts[0].to_int();
+			if (n > fxHave) return "false";
+			fxHave -= n;
+			fxInShop += n;
+			fxShopPrice = parts[1].to_int();
+			return "true";
+		}
+		case "reprice": fxShopPrice = arg.to_int(); return "true";
+		case "unmanage": return "true";
+		case "meatreserve": return fxReserve.to_string();
+	}
+	abort("fxIo: unknown operation " + op);
+	return "";
+}
+
+// A new game day at Uncle P's with a 10% store discount, the mall at 1.9M,
+// Pricegun's day average 1.85M (so the buy test's limit is 0.87 x 1.85M =
+// 1,609,500) and a flat week before.
+void fxNewDay(string mode) {
+	clear(smmDTestProps);
+	clear(fxCalls);
+	clear(smmDCPTestNotes);
+	smmDTestProps["smm.daily.crimboPickaxeResale"] = mode;
+	smmDTestProps["smm.daily.crimboEventEnd"] = "20270109";
+	fxMeat = 50000000;
+	fxHave = 0;
+	fxInShop = 0;
+	fxShopPrice = 0;
+	fxRung = 0;
+	fxVilla = 90000000;
+	fxBlackDay = false;
+	fxMall = 1900000;
+	fxCached = 1950000;
+	fxDayAverage = 1850000;
+	fxPricegun = pricegunJson("2026-12-24=1880000.0,2026-12-25=1870000.0,2026-12-26=1860000.0,2026-12-27=1870000.0");
+	fxCouponPrice = 60000; // not under 50,000: no coupons unless a test lowers it
+	fxCouponHave = 0;
+	fxReserve = 1000000;
+	fxOvercharge = 0;
+	fxOverchargeAt = 0;
+	fxBuys = 0;
+	fxBrokenPage = false;
+	fxInertCoupon = false;
+	fxForceDisabled = false;
+	fxRefreshFails = false;
+	fxSessionLog = "";
+	fxShopLog = "";
+}
+
+boolean fxCalled(string op) {
+	foreach i, c in fxCalls if (c == op || c.starts_with(op + " ")) return true;
+	return false;
+}
+boolean fxNoted(string part) {
+	foreach i, n in smmDCPTestNotes if (n.contains_text(part)) return true;
+	return false;
+}
+
+void main() {
+	// --- the page: price shown, 'Villa' document, full price, rung ---------------
+	SmmDCPPage p = smmDCPParsePage(unclepPage(900000, 90000000));
+	check(p.ok && p.price == 900000 && p.villa == 90000000 && p.full == 1000000 && p.rung == 0, "rung 0 at a 10% discount: " + p.problem + " " + p.price + "/" + p.villa + "/" + p.full + "/" + p.rung);
+	p = smmDCPParsePage(unclepPage(1530000, 90000000));
+	check(p.ok && p.full == 1700000 && p.rung == 7, "the eighth purchase of Dec 17 (1,530,000 at 10%) is F 1,700,000, j 7");
+	p = smmDCPParsePage(unclepPage(1045000, 95000000));
+	check(p.ok && p.full == 1100000 && p.rung == 1, "a 5% discount (Dec 22, setevik): 1,045,000 is F 1,100,000, j 1");
+	p = smmDCPParsePage(unclepPage(1360000, 80000000));
+	check(p.ok && p.full == 1700000 && p.rung == 7, "with a coupon (Villa 80,000,000) 1,360,000 is still F 1,700,000");
+	p = smmDCPParsePage(unclepPage(1000000, 100000000));
+	check(p.ok && p.full == 1000000 && p.rung == 0, "no discount at all");
+	check(smmDCPPriceAt(1100000, 93000000) == 1023000 && smmDCPPriceAt(1000001, 90000000) == 900001, "a discounted price is rounded up");
+	// fails closed: each one is a problem, never a guess
+	check(!smmDCPParsePage("").ok, "an empty page is not recognised");
+	check(!smmDCPParsePage("<html>The shop is closed.</html>").ok, "a page with no pickaxe row is not recognised");
+	string twoRows = unclepPageWith(unclepRow(12415, 202606721, "hellpick.gif", "Crimbonium pickaxe", "900,000", 1761) + unclepRow(12415, 202606721, "hellpick.gif", "Crimbonium pickaxe", "900,000", 1761), "90,000,000");
+	check(!smmDCPParsePage(twoRows).ok, "two pickaxe rows are not recognised");
+	string otherRow = unclepPageWith(unclepRow(12415, 202606721, "hellpick.gif", "Crimbonium pickaxe", "900,000", 17610), "90,000,000");
+	check(!smmDCPParsePage(otherRow).ok && smmDCPParsePage(otherRow).problem.contains_text("1761"), "a pickaxe row that is not row 1761 is not recognised: " + smmDCPParsePage(otherRow).problem);
+	string disabled = unclepPage(900000, 90000000).replace_string("type=button rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761", "type=button disabled rel='shop.php?whichshop=unclep&action=buyitem&quantity=1&whichrow=1761");
+	check(smmDCPParsePage(disabled).ok && smmDCPParsePage(disabled).buyDisabled && !smmDCPParsePage(unclepPage(900000, 90000000)).buyDisabled, "a disabled Buy button is recorded, not a parse problem (the game greys a row the Meat on hand cannot pay for)");
+	string noVilla = unclepPage(900000, 90000000).replace_string("'Villa' document", "'Vila' document");
+	check(!smmDCPParsePage(noVilla).ok && smmDCPParsePage(noVilla).problem.contains_text("Villa"), "no 'Villa' document row is not recognised");
+	check(!smmDCPParsePage(unclepPage(900000, 0)).ok && !smmDCPParsePage(unclepPage(900000, 110000000)).ok, "a 'Villa' price of 0 or over 100,000,000 is not recognised");
+	check(!smmDCPParsePage(unclepPage(905000, 90000000)).ok, "a price that is no whole-thousand full price at the discount (905,000 at 10%) is not recognised");
+	p = smmDCPParsePage(unclepPage(1050000, 100000000));
+	check(!p.ok && p.problem.contains_text("1,000,000 + 100,000 x j"), "a full price off the ladder (1,050,000) is not recognised: " + p.problem);
+	check(!smmDCPParsePage(unclepPage(900000, 90000000).replace_string("<b>900,000</b>", "<b>900.000</b>")).ok, "a price that is not a plain number is not recognised");
+
+	// --- the buy test: price shown <= 0.87 x the lowest of three ----------------
+	check(smmDCPReference(1900000, 1850000, 0) == 1850000 && smmDCPReference(1900000, 1850000, 1800000) == 1800000
+		&& smmDCPReference(1700000, 1850000, 1800000) == 1700000, "the reference is the lowest of the mall, the day average and the last realised sale (once there is one)");
+	check(smmDCPReference(0, 1850000, 1800000) == 0 && smmDCPReference(1900000, 0, 1800000) == 0, "no mall price or no day average: no reference");
+	check(smmDCPBuyOk(1609500, 1850000) && !smmDCPBuyOk(1609501, 1850000), "0.87 x 1,850,000 = 1,609,500 passes and a Meat more does not");
+	check(!smmDCPBuyOk(900000, 0) && !smmDCPBuyOk(0, 1850000), "no reference or no price: no purchase");
+	check(smmDCPRungOk(1700000, 90000000, 0, 1850000) && !smmDCPRungOk(1800000, 90000000, 0, 1850000), "at 10% the eighth rung (1,530,000) passes and the ninth (1,620,000) does not");
+	check(smmDCPRungOk(1400000, 90000000, 3, 1850000) && !smmDCPRungOk(1500000, 90000000, 3, 1850000), "with 3 unsold, a rung is bought only if the rung 3 higher passes (today's buys = rungs allowed less unsold)");
+
+	// --- the coupon rule -----------------------------------------------------------
+	// F 1,700,000 at 10%: shown 1,530,000; with a coupon 1,360,000. Reference 1,700,000 -> limit 1,479,000.
+	check(smmDCPCouponOk(false, false, 20000, 1700000, 90000000, 0, 1700000), "a 20,000 coupon whose expected price passes is used");
+	check(!smmDCPCouponOk(true, false, 20000, 1700000, 90000000, 0, 1700000), "never while Black Day is active");
+	check(!smmDCPCouponOk(false, true, 20000, 1700000, 90000000, 0, 1700000), "never once coupons are off for the day");
+	check(!smmDCPCouponOk(false, false, 50000, 1700000, 90000000, 0, 1700000) && smmDCPCouponOk(false, false, 49999, 1700000, 90000000, 0, 1700000), "a coupon must cost under 50,000");
+	check(!smmDCPCouponOk(false, false, 20000, 200000, 90000000, 0, 1700000), "a coupon must cost under F / 10");
+	check(!smmDCPCouponOk(false, false, 20000, 2100000, 90000000, 0, 1700000), "not when even the price with the coupon fails the buy test");
+	check(!smmDCPCouponOk(false, false, 0, 1700000, 90000000, 0, 1700000), "no coupon price: no coupon");
+	check(smmDCPCouponLimit(1000000) == 49999 && smmDCPCouponLimit(400000) == 39999, "the most a coupon may cost: under 50,000 and under F / 10");
+
+	// --- the float -----------------------------------------------------------------
+	check(smmDCPFloatOk(14000000, 9000000, 4100000, 900000) && !smmDCPFloatOk(14000000, 9000000, 4100001, 900000), "today's outlay + unsold at cost + the next price stays within 14,000,000");
+	check(!smmDCPFloatOk(14000000, 0, 0, 0), "no next price: nothing");
+
+	// --- stop on any mismatch after a purchase --------------------------------------
+	SmmDCPPage next = smmDCPParsePage(unclepPage(990000, 90000000));
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 0, 1, 1000000, next) == "", "Meat fell by the price shown, one pickaxe, next F + 100,000: carry on");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4090000, 0, 1, 1000000, next).contains_text("Meat fell by 910000"), "Meat fell by more than the price shown: stop");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 0, 0, 1000000, next).contains_text("0 pickaxes"), "no pickaxe arrived: stop");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 0, 2, 1000000, next).contains_text("2 pickaxes"), "two arrived: stop");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 0, 1, 1000000, smmDCPParsePage(unclepPage(1080000, 90000000))).contains_text("next full price is 1200000"), "the next F is not the previous + 100,000: stop");
+	check(smmDCPAfterBuyProblem(900000, 5000000, 4100000, 0, 1, 1000000, smmDCPParsePage("")).contains_text("not recognised"), "the page after the purchase not recognised: stop");
+
+	// --- the ask ---------------------------------------------------------------------
+	check(smmDCPAsk(1900000, 1950000, true) == 1950000 && smmDCPAsk(1900000, 1800000, true) == 1899999, "steady: max(mall - 1, yesterday's day average)");
+	check(smmDCPAsk(1900000, 1950000, false) == 1899999 && smmDCPAsk(0, 1950000, true) == 0, "falling: mall - 1; no mall price: no ask");
+	SmmDCPTrend t = smmDCPTrendFrom(pricegunJson("2026-12-24=2000000.0,2026-12-25=1900000.0,2026-12-26=1805000.0,2026-12-27=1714750.0,2026-12-28=1.0"), 20261228);
+	check(t.known && t.yesterday == 1714750 && !t.steady && t.meanChange < -0.0499 && t.meanChange > -0.0501, "5% a day down over three days is not steady (above -5% is), today's partial day left out: " + t.meanChange);
+	t = smmDCPTrendFrom(pricegunJson("2026-12-24=1880000.0,2026-12-25=1870000.0,2026-12-26=1860000.0,2026-12-27=1870000.0"), 20261228);
+	check(t.known && t.steady && t.yesterday == 1870000, "a flat week is steady; yesterday's average is the newest day before today");
+	t = smmDCPTrendFrom(pricegunJson("2026-12-26=1880000.0,2026-12-27=1870000.0"), 20261228);
+	check(!t.known && !t.steady && t.yesterday == 1870000, "fewer than four day averages: not steady, so the ask is mall - 1");
+	check(!smmDCPTrendFrom("", 20261228).known && smmDCPTrendFrom("", 20261228).yesterday == 0, "no Pricegun answer: nothing known");
+
+	// --- the day's rules: closing notice, last game day, a stop ---------------------
+	check(smmDCPDayBlock("", true, 12, false, 0, 1850000) == "", "an ordinary day may buy");
+	check(smmDCPDayBlock("", true, 12, true, 0, 1850000) == "" && smmDCPDayBlock("", true, 12, true, 2, 1850000).contains_text("closing notice"), "after the closing notice only when the previous day's sold out");
+	check(smmDCPDayBlock("", true, 1, false, 0, 1850000).contains_text("last game day") && smmDCPDayBlock("", true, 0, false, 0, 1850000) != "", "none on the last game day or after");
+	check(smmDCPDayBlock("", false, 0, false, 0, 1850000).contains_text("not a yyyyMMdd"), "an unreadable event end buys nothing");
+	check(smmDCPDayBlock("Meat fell by 1", true, 12, false, 0, 1850000).contains_text("stopped for the day"), "a stop holds for the rest of the day");
+	check(smmDCPDayBlock("", true, 12, false, 0, 0).contains_text("no mall price"), "no reference: nothing");
+	check(smmDCPModeFrom("Act") == "act" && smmDCPModeFrom("report") == "report" && smmDCPModeFrom("") == "off" && smmDCPModeFrom("yes") == "off", "the setting: off unless report or act");
+
+	// --- sales in the shop log --------------------------------------------------------
+	string [int] entries = {
+		0: "12: 12/28/26 06:00:00 Buyer Two bought 1 (Crimbonium pickaxe) for 1,899,999 Meat.",
+		1: "11: 12/28/26 05:00:00 Buyer One bought 2 (Crimbonium pickaxe) for 3,799,998 Meat.",
+		2: "10: 12/28/26 05:00:00 Buyer Three bought 10 (Hell ruby) for 6,000 Meat.",
+		3: "9: 12/27/26 23:00:00 Buyer Four bought 1 (Crimbonium pickaxe) for 1,880,000 Meat."
+	};
+	SmmDCPSales s = smmDCPSalesFrom(entries, "");
+	check(s.units == 0 && s.lastUnit == 1899999 && s.newestStamp == 261228060000, "never looked: nothing counted, only the marker and the last sale price");
+	s = smmDCPSalesFrom(entries, "261227230000:1");
+	check(s.units == 3 && s.meat == 5699997, "sales after the marker are counted, other items and the marked one left out: " + s.units + "/" + s.meat);
+	check(smmDCPSeenFrom(s, "261227230000:1") == "261228060000:1", "the marker moves to the newest sale");
+	// a sale in the same second as the marked one, after the look: the new one is counted, not the marked one (pre-review, #473)
+	string [int] sameSecond = {
+		0: "13: 12/28/26 07:00:00 Buyer Six bought 2 (Crimbonium pickaxe) for 3,800,000 Meat.",
+		1: "12: 12/28/26 07:00:00 Buyer Five bought 1 (Crimbonium pickaxe) for 1,899,999 Meat."
+	};
+	s = smmDCPSalesFrom(sameSecond, "261228070000:1");
+	check(s.units == 2 && s.meat == 3800000 && smmDCPSeenFrom(s, "261228070000:1") == "261228070000:2", "the log is newest first: the marked sale is the older of two in one second: " + s.units + "/" + s.meat);
+	string [int] none;
+	check(smmDCPSeenFrom(smmDCPSalesFrom(none, ""), "") == "", "an empty or failed shop log read moves no marker, so a later good read is not counted as all new");
+	string [int] rubies = {0: "10: 12/28/26 05:00:00 Buyer Three bought 10 (Hell ruby) for 6,000 Meat."};
+	check(smmDCPSeenFrom(smmDCPSalesFrom(rubies, ""), "") == "0:0", "a log with sales but no pickaxe sale starts counting from now");
+
+	// crimbo.store leaves pickaxes to the ladder while it is on or holds stock
+	check(!smmPXLadderOwnsListing("off", "") && smmPXLadderOwnsListing("report", "") && smmPXLadderOwnsListing("Act", "") && smmPXLadderOwnsListing("off", "20261227:1000000"),
+		"crimbo.store lists no pickaxe (one shop price for the item) while the ladder is on or holds stock");
+
+	// --- the ledger --------------------------------------------------------------------
+	int [int] costs = smmPXLogCosts(dec17Log());
+	check(count(costs) == 8 && smmPXSum(costs) == 9720000 && costs[0] == 900000 && costs[7] == 1530000, "the Dec 17 log: eight pickaxes that cost 9,720,000 (from 'You spent', not the 'buy' line)");
+	SmmDPurchase [int] all = smmDParsePurchases(dec17Log());
+	check(smmDPurchaseTotal(all) == 23400000 && smmDLadderPurchaseCount(all) == 8, "KoLmafia's own lines say 23,400,000, which is why they are on the ladder's ledger");
+	check(count(smmPXNewCosts(costs, smmPXParseCosts("900000,990000"))) == 6 && count(smmPXNewCosts(smmPXParseCosts("900000,900000"), smmPXParseCosts("900000"))) == 1, "purchases the ledger already holds are not taken twice; equal costs count apart");
+	SmmPXBook b = smmPXReconcile(smmPXParseLots(""), 8, 0, 0, costs, 20261217);
+	check(count(b.lots) == 8 && b.imported == 8 && b.held == 0 && b.assumed == 0 && smmPXCostOn(b.lots, 20261217) == 9720000, "eight bought and listed today: eight lots at their cost");
+	b = smmPXReconcile(smmPXParseLots("20261227:1500000|20261228:900000"), 0, 1, 1, smmPXParseCosts(""), 20261228);
+	check(count(b.lots) == 1 && b.gone == 1 && b.goneCarriedCost == 1500000 && b.held == 1, "first in, first out: yesterday's lot left the stock, today's is held");
+	b = smmPXReconcile(smmPXParseLots(""), 2, 5, 0, smmPXParseCosts(""), 20261228);
+	check(count(b.lots) == 2 && b.assumed == 2 && b.held == 0 && b.lots[0].day == 0 && b.lots[0].cost == 1000000, "pickaxes in the shop with no record: unsold at the assumed cost; inventory pickaxes (drops, tools) are not the ledger's");
+	check(smmPXFormatLots(smmPXParseLots("20261227:1500000|bad|0:1000000")) == "20261227:1500000|0:1000000" && smmPXFormatCosts(smmPXParseCosts("900000,x,990000")) == "900000,990000", "the stored forms round-trip and skip what they do not recognise");
+	check(smmPXNetAdjustFrom("", "", costs, 8, 0, 0, 20261217, 0) == 9720000, "the net gets back the cost of today's pickaxes still listed");
+	check(smmPXNetAdjustFrom("20261227:1500000|20261228:900000", "900000", smmPXParseCosts(""), 1, 0, 0, 20261228, 0) == 900000 - 1500000, "a pickaxe from an earlier day sold today: only its margin is income");
+	check(smmPXNetAdjustFrom("20261228:900000", "900000", smmPXParseCosts(""), 1, 0, 0, 20261228, 1500000) == 900000 - 1500000, "and once recorded it stays off");
+	// close.spend keeps the books (Codex review, #473): a pickaxe sold after the ladder's last run but
+	// before the close has its Meat in the next day's opening balance, so its cost is not taken off that day
+	string staleLots = "20261227:1500000|20261228:900000";
+	SmmPXClose pxClose = smmPXCloseFrom("act", staleLots, "900000", smmPXParseCosts(""), 1, 0, 0, 20261228, 0);
+	check(pxClose.write && pxClose.lots == "20261228:900000" && pxClose.held == 0 && pxClose.bought == "900000" && pxClose.carriedSold == 1500000,
+		"the close writes back the reconciled lots and records the sale: " + pxClose.lots + "/" + pxClose.carriedSold);
+	check(smmPXNetAdjustFrom(pxClose.lots, pxClose.bought, smmPXParseCosts(""), 1, 0, pxClose.held, 20261228, pxClose.carriedSold) == smmPXNetAdjustFrom(staleLots, "900000", smmPXParseCosts(""), 1, 0, 0, 20261228, 0),
+		"the sale day's net is the same before and after the close");
+	check(smmPXNetAdjustFrom(staleLots, "", smmPXParseCosts(""), 1, 0, 0, 20261229, 0) == -1500000 && smmPXNetAdjustFrom(pxClose.lots, "", smmPXParseCosts(""), 1, 0, pxClose.held, 20261229, 0) == 0,
+		"the next day: stale lots would charge the sold pickaxe again; the closed books charge nothing");
+	pxClose = smmPXCloseFrom("off", "20261228:900000", "900000", smmPXParseCosts(""), 0, 0, 0, 20261228, 0);
+	check(pxClose.write && pxClose.lots == "" && pxClose.carriedSold == 0 && smmPXNetAdjustFrom(pxClose.lots, "", smmPXParseCosts(""), 0, 0, 0, 20261229, 0) == 0,
+		"a pickaxe bought and sold the same day leaves the books at the close (off, with stock on record), so the next day takes nothing off");
+	pxClose = smmPXCloseFrom("act", "", "", costs, 8, 0, 0, 20261217, 0);
+	check(pxClose.write && count(smmPXParseLots(pxClose.lots)) == 8 && pxClose.bought == "900000,990000,1080000,1170000,1260000,1350000,1440000,1530000"
+		&& smmPXNetAdjustFrom(pxClose.lots, pxClose.bought, costs, 8, 0, pxClose.held, 20261217, 0) == 9720000, "purchases taken from the session log at the close are recorded once");
+	check(!smmPXCloseFrom("report", "", "", costs, 8, 0, 0, 20261217, 0).write && !smmPXCloseFrom("off", "", "", costs, 8, 0, 0, 20261217, 0).write,
+		"report or off with no stock on record: the close writes nothing, as the ladder's own run does");
+
+	// --- the Dec 17 fixture: budget unchanged, no spending warning, no financial hold ---
+	// Before the ladder: 30,000,000 liquid Meat; the day opened at 25,000,000; smmSpend
+	// bought 1,000,000. Then the eight Dec 17 purchases (9,720,000) and their listing.
+	string session = "buy 1 drum machine for 3400 each from shop #1733788 on 20261217\nYou acquire an item: drum machine\n" + dec17Log();
+	SmmDPurchaseBooking booked = smmDBookPurchaseLog(session, 0, 0, 0, 0, 0, true, "");
+	check(booked.count == 1 && booked.total == 3400 && booked.operating == 3400, "the eight Uncle P lines are not operating spend; the drum machine is: " + booked.count + "/" + booked.total + "/" + booked.operating);
+	SmmDPurchaseBooking alone = smmDBookPurchaseLog(dec17Log(), 0, 0, 0, 0, 0, true, "");
+	check(alone.count == 0 && alone.operating == 0, "the Dec 17 lines alone book nothing (they booked 23,400,000 before)");
+	int netBefore = smmSpendNetFrom(30000000, 1000000, 25000000, 0);
+	int netAfter = smmSpendNetFrom(30000000 - 9720000, 1000000, 25000000, smmPXNetAdjustFrom("", "", smmPXLogCosts(session), 8, 0, 0, 20261217, 0));
+	check(netBefore == 6000000 && netAfter == netBefore, "the day's net is unchanged: " + netBefore + " -> " + netAfter);
+	int budgetBefore = smmSpendAllowance(netBefore, 1000000, smmDBookPurchaseLog("buy 1 drum machine for 3400 each from shop #1733788 on 20261217\n", 0, 0, 0, 0, 0, true, "").operating, 0, 0.5);
+	int budgetAfter = smmSpendAllowance(netAfter, 1000000, booked.operating, 0, 0.5);
+	check(budgetBefore == 1996600 && budgetAfter == budgetBefore, "the day's buying budget is unchanged: " + budgetBefore + " -> " + budgetAfter);
+	string warning = smmDBudgetProblem(netAfter, 1000000, booked.operating, 0, 0.5);
+	check(warning == "", "no spending warning: " + warning);
+	check(smmDTFinancialHoldFrom("", warning, "20261217:1:1") == "", "_smm.daily.financialHold stays empty");
+	// and without the ladder's ledger the same day was over the shared cap (Dec 17: "exceeds the shared cap by 13040017")
+	check(smmDBudgetProblem(netAfter - 9720000, 1000000, smmDPurchaseTotal(smmDParsePurchases(session)), 0, 0.5) != "", "without its ledger the same log sets the hold");
+	// coupons: only those between the ladder's own markers are its own
+	string coupons = "> smmDaily pickaxe BEGIN 20261228-1-1\nbuy 1 post-holiday sale coupon for 20000 each from shop #555 on 20261228\nYou spent 20,000 Meat\n> smmDaily pickaxe END 20261228-1-1\n"
+		+ "buy 1 post-holiday sale coupon for 21000 each from shop #556 on 20261228\n"
+		+ "> smmDaily pickaxe BEGIN 20261228-2-3\nbuy 1 post-holiday sale coupon for 22000 each from shop #557 on 20261228\n";
+	SmmDPurchaseBooking c = smmDBookPurchaseLog(coupons, 0, 0, 0, 0, 0, true, "");
+	check(c.count == 2 && c.operating == 43000, "a coupon inside a matched ladder segment is the ladder's; one outside or in a segment with no END is operating spend: " + c.operating);
+
+	// --- whole ladder runs against the stand-in ----------------------------------------
+	boolean oldTest = smmDTestMode;
+	try {
+		smmDTestMode = true;
+		smmDCPTestIo = "fxIo";
+
+		// off: nothing at all
+		fxNewDay("off");
+		check(smmDCPReady().contains_text("is off") && smmDCPMode() == "off", "off by default: the task is not ready");
+
+		// off with stock still on the ledger: its books are kept until it sells, nothing else
+		fxNewDay("off");
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1500000";
+		smmDTestProps[kSmmDCPSaleSeenKey] = "0:0";
+		fxInShop = 0; // it sold
+		check(!smmDCPReady().contains_text("is off"), "off with stock on the ledger: the task runs to keep the books");
+		SmmDCPRun r = smmDCPLadder("off");
+		check(smmDGet(kSmmPXLotsKey) == "" && smmDGet(kSmmPXCarriedSoldKey) == "1500000" && !fxCalled("shop") && !fxCalled("mallsearch") && !fxCalled("buy") && !fxCalled("reprice") && !fxCalled("list"),
+			"off: the sale is recorded once and nothing is read, bought, repriced or listed: " + smmDGet(kSmmPXLotsKey) + "/" + smmDGet(kSmmPXCarriedSoldKey));
+		check(smmPXNetAdjustFrom(smmDGet(kSmmPXLotsKey), "", smmPXParseCosts(""), 0, 0, 0, 20261228, smmDGet(kSmmPXCarriedSoldKey).to_int()) == -1500000
+			&& smmPXNetAdjustFrom(smmDGet(kSmmPXLotsKey), "", smmPXParseCosts(""), 0, 0, 0, 20261229, 0) == 0, "the cost comes off the sale day's net once, and off no later day's");
+		clear(smmDTestProps);
+		smmDTestProps["smm.daily.crimboPickaxeResale"] = "off";
+		check(smmDCPReady().contains_text("is off"), "off with an empty ledger: the task does not run");
+
+		// report: decides and logs, sends no purchase request, uses no coupon, lists nothing
+		fxNewDay("report");
+		fxCouponPrice = 20000;
+		r = smmDCPLadder("report");
+		check(r.bought == 11 && r.coupons == 11 && r.rung == 0, "report with coupons: would buy 11 (the plan's '11 buys'): " + r.bought + "/" + r.coupons + " " + r.ended);
+		check(!fxCalled("buy") && !fxCalled("couponbuy") && !fxCalled("couponuse") && !fxCalled("list") && !fxCalled("reprice") && !fxCalled("logmark") && !fxCalled("unmanage"),
+			"report makes no purchase request, buys or uses no coupon, lists and reprices nothing");
+		check(fxMeat == 50000000 && fxHave == 0 && smmDGet(kSmmPXLotsKey) == "" && smmDGet(kSmmPXBoughtKey) == "" && smmDGet(kSmmDCPCarriedKey) == "", "report changes no Meat, stock or ledger");
+		check(smmDGet(kSmmDCPReportKey).contains_text("[report]") && smmDGet(kSmmDCPReportKey).contains_text("would buy 11"), "report leaves its line for smmdaily decisions: " + smmDGet(kSmmDCPReportKey));
+		check(fxNoted("mall price searched 1900000 (cached before the search: 1950000)"), "each run logs the price searched and the price cached before it");
+		fxNewDay("report");
+		r = smmDCPLadder("report");
+		check(r.bought == 8 && r.outlay == 9720000 && r.coupons == 0, "report without coupons: would buy 8 for 9,720,000 (Dec 17's eight)");
+
+		// act, no coupons: 8 purchases, each checked, all listed at the ask
+		fxNewDay("act");
+		r = smmDCPLadder("act");
+		check(r.bought == 8 && r.outlay == 9720000 && fxMeat == 50000000 - 9720000 && fxRung == 8, "act buys one at a time while the price shown <= 0.87 x 1,850,000: 8 for 9,720,000: " + r.bought + " " + r.ended);
+		check(r.ended.contains_text("1620000") && smmDGet(kSmmDCPStopKey) == "", "it ends at the ninth rung (1,620,000) with no stop");
+		check(r.listed == 8 && fxInShop == 8 && fxHave == 0 && fxShopPrice == 1899999 && r.ask == 1899999, "the eight are listed at the ask (mall - 1 over a flat week's 1,870,000)");
+		check(smmDGet(kSmmPXBoughtKey) == "900000,990000,1080000,1170000,1260000,1350000,1440000,1530000" && count(smmPXParseLots(smmDGet(kSmmPXLotsKey))) == 8 && smmDGet(kSmmPXHeldKey) == "0", "the ledger holds each purchase at what it cost");
+		int buys = 0;
+		foreach i, c in fxCalls if (c == "buy") buys += 1;
+		int reads = 0;
+		foreach i, c in fxCalls if (c == "shop") reads += 1;
+		check(buys == 8 && reads == 9, "the shop is read before every purchase (and once after the last): " + reads + " reads, " + buys + " buys");
+		check(smmDCPPnlLines()[0].contains_text("bought 8 for 9720000") && smmDCPPnlLines()[2].contains_text("float used 9720000 of 14000000"), "the P&L books the buys and the position: " + smmDCPPnlLines()[0] + " | " + smmDCPPnlLines()[2]);
+		// the same day again (the runner's second pass): nothing more to buy, nothing bought twice
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && r.rung == 8 && count(smmPXParseLots(smmDGet(kSmmPXLotsKey))) == 8, "a second run the same day carries on from rung 8 and buys nothing more");
+
+		// act with coupons: 11 purchases and 11 coupons inside the float
+		fxNewDay("act");
+		fxCouponPrice = 20000;
+		r = smmDCPLadder("act");
+		check(r.bought == 11 && r.coupons == 11 && r.couponMeat == 220000 && r.outlay == 13200000, "with coupons: 11 for 13,200,000 plus 220,000 of coupons: " + r.bought + "/" + r.coupons + "/" + r.outlay + " " + r.ended);
+		check(smmDGet(kSmmDCPCouponsKey) == "11:220000", "the coupons are on the ladder's ledger");
+		check(smmDCPPnlLines()[0].contains_text("coupons 11 for 220000") && smmDCPPnlLines()[2].contains_text("float used 13420000"), "the P&L books the coupons");
+
+		// the float counts coupons in report as in act (Codex review, #473): 11 pickaxes (13,200,000)
+		// and 11 coupons (220,000) do not fit in 13,300,000, so both stop at 10
+		fxNewDay("act");
+		fxCouponPrice = 20000;
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "13300000";
+		r = smmDCPLadder("act");
+		int actBought = r.bought;
+		fxNewDay("report");
+		fxCouponPrice = 20000;
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "13300000";
+		r = smmDCPLadder("report");
+		check(actBought == 10 && r.bought == actBought && r.coupons == 10, "report predicts what act buys when coupons meet the float: act " + actBought + ", report " + r.bought + "/" + r.coupons + " " + r.ended);
+
+		// Black Day already active at the first read: the first purchase uses it, the rest buy coupons (Codex review, #473)
+		fxNewDay("act");
+		fxCouponPrice = 20000;
+		fxBlackDay = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 11 && r.coupons == 10 && r.outlay == 13200000, "act with Black Day already on: 11 at the discounted prices, 10 coupons: " + r.bought + "/" + r.coupons + "/" + r.outlay + " " + r.ended);
+		fxNewDay("report");
+		fxCouponPrice = 20000;
+		fxBlackDay = true;
+		r = smmDCPLadder("report");
+		check(r.bought == 11 && r.coupons == 10 && r.outlay == 13200000, "report with Black Day already on: the same: " + r.bought + "/" + r.coupons + "/" + r.outlay + " " + r.ended);
+
+		// a coupon that takes nothing off: no more coupons today, one alert, the ladder carries on without
+		fxNewDay("act");
+		fxCouponPrice = 20000;
+		fxInertCoupon = true;
+		r = smmDCPLadder("act");
+		check(r.coupons == 1 && smmDGet(kSmmDCPCouponsOffKey).contains_text("Villa") && fxNoted("ALERT: a sale coupon did not take 10% off") && smmDGet(kSmmDCPStopKey) == "",
+			"a coupon that did not lower the Villa price turns coupons off for the day with an alert: " + smmDGet(kSmmDCPCouponsOffKey));
+		check(r.bought == 8 && r.outlay == 9720000, "and the ladder carries on without coupons: " + r.bought);
+
+		// a purchase that costs more than the price shown: stop for the day, with an alert
+		fxNewDay("act");
+		fxOvercharge = 10000;
+		fxOverchargeAt = 3;
+		r = smmDCPLadder("act");
+		check(r.bought == 3 && smmDGet(kSmmDCPStopKey).contains_text("Meat fell by 1090000") && r.ended.contains_text("purchase check failed"), "Meat fell by more than the price shown on the third purchase: the ladder stops: " + smmDGet(kSmmDCPStopKey));
+		check(fxNoted("ALERT"), "with one alert");
+		check(count(smmPXParseLots(smmDGet(kSmmPXLotsKey))) == 3 && smmDGet(kSmmPXBoughtKey) == "900000,990000,1090000", "what happened is recorded at what it cost");
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && r.ended.contains_text("stopped for the day") && fxRung == 3, "and buys nothing more that day");
+
+		// an unrecognised page: no purchase, a stop, an alert
+		fxNewDay("act");
+		fxBrokenPage = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("buy") && smmDGet(kSmmDCPStopKey).contains_text("not recognised") && fxNoted("ALERT"), "an unrecognised page fails closed: no purchase, one alert");
+
+		// the float: 5,000,000 allows four (900k + 990k + 1,080k + 1,170k = 4,140,000)
+		fxNewDay("act");
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "5000000";
+		r = smmDCPLadder("act");
+		check(r.bought == 4 && r.outlay == 4140000 && r.ended.contains_text("the float"), "the float caps today's outlay: " + r.bought + " " + r.ended);
+
+		// three unsold from an earlier day at 1,000,000 each: they are repriced first, the
+		// rung test looks three rungs up (5 buys), and the float counts their cost
+		fxNewDay("act");
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000|20261227:1000000|20261227:1000000";
+		smmDTestProps[kSmmDCPSaleSeenKey] = "0:0";
+		fxInShop = 3;
+		fxShopPrice = 2100000;
+		r = smmDCPLadder("act");
+		check(fxCalled("reprice 1899999") && fxCalls[0] != "buy", "unsold pickaxes are repriced to the ask first");
+		check(r.bought == 5 && r.outlay == 5400000, "today's buys = the rungs the test allows (8) less the unsold (3): " + r.bought + " " + r.ended);
+		check(smmDGet(kSmmDCPCarriedKey) == "3", "the unsold count at the day's first run is kept for the day");
+		// a lot at the price the search found (our own may be that unit) is not undercut by 1 each run
+		fxNewDay("act");
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
+		fxInShop = 1;
+		fxShopPrice = 1900000;
+		r = smmDCPLadder("act");
+		check(!fxCalled("reprice"), "a lot at the searched mall price is left alone");
+		// but an ask above the mall price (steady, yesterday's average higher) still reprices it (pre-review, #473)
+		fxNewDay("act");
+		fxPricegun = pricegunJson("2026-12-24=1950000.0,2026-12-25=1950000.0,2026-12-26=1950000.0,2026-12-27=1950000.0");
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
+		fxInShop = 1;
+		fxShopPrice = 1900000;
+		r = smmDCPLadder("act");
+		check(r.ask == 1950000 && fxCalled("reprice 1950000"), "a lot at the mall price goes up to an ask above it: " + r.ask);
+		// and a lot already at the ask is left as it is
+		fxNewDay("act");
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
+		fxInShop = 1;
+		fxShopPrice = 1899999;
+		r = smmDCPLadder("act");
+		check(!fxCalled("reprice") && fxNoted("already at the ask"), "a lot already at the ask is left alone");
+
+		// after the closing notice: only when the previous day's sold out
+		fxNewDay("act");
+		smmDTestProps["smm.daily.crimboPickaxeClosingNotice"] = "true";
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
+		fxInShop = 1;
+		fxShopPrice = 1899999;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("shop") && r.ended.contains_text("closing notice"), "after the closing notice with one unsold: nothing bought, Uncle P not read");
+		fxNewDay("act");
+		smmDTestProps["smm.daily.crimboPickaxeClosingNotice"] = "true";
+		r = smmDCPLadder("act");
+		check(r.bought == 8, "after the closing notice with yesterday's sold out: the ladder buys");
+
+		// the last game day: nothing
+		fxNewDay("act");
+		fxToday = 20270108;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("shop") && r.ended.contains_text("last game day"), "none on the last game day");
+		fxToday = 20261228;
+
+		// the first read carries on from the game's own rung (two bought by hand earlier today)
+		fxNewDay("act");
+		fxRung = 2;
+		r = smmDCPLadder("act");
+		check(r.rung == 2 && r.bought == 6 && fxNoted("rung j 2") && fxNoted("the two differ"), "the first read logs j and carries on from that rung: " + r.rung + "/" + r.bought);
+
+		// report checks the Meat reserve too (read only)
+		fxNewDay("report");
+		fxMeat = 3000000;
+		r = smmDCPLadder("report");
+		check(r.bought == 2 && fxMeat == 3000000 && r.ended.contains_text("Meat reserve"), "report stops where act would at the Meat reserve: " + r.bought + " " + r.ended);
+
+		// a listing that could not take every unlisted pickaxe keeps the rest on record
+		fxNewDay("act");
+		smmDTestProps[kSmmDCPUnlistedKey] = "3";
+		smmDTestProps[kSmmPXHeldKey] = "3";
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000|20261227:1000000|20261227:1000000";
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "1";
+		fxHave = 2;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && r.listed == 2 && smmDGet(kSmmDCPUnlistedKey) == "" && fxInShop == 2, "two in inventory of three on record: the third left the stock, so both are listed and none stays on record as unlisted: " + r.listed + "/" + smmDGet(kSmmDCPUnlistedKey));
+		// a stale unlisted count never lists a pickaxe bought by hand (pre-review, #473)
+		fxNewDay("act");
+		smmDTestProps[kSmmDCPUnlistedKey] = "2";
+		smmDTestProps[kSmmPXHeldKey] = "0";
+		smmDTestProps["smm.daily.crimboPickaxeFloat"] = "1";
+		fxSessionLog = "buy 1 Crimbonium pickaxe for 900000 each from Uncle P's Antiques\nYou spent 900,000 Meat\nYou acquire an item: Crimbonium pickaxe\n";
+		fxHave = 1;
+		r = smmDCPLadder("act");
+		check(r.listed == 0 && !fxCalled("list") && fxHave == 1 && smmDGet(kSmmDCPUnlistedKey) == "" && smmDGet(kSmmPXHeldKey) == "1", "the hand-bought pickaxe stays in inventory: " + r.listed + "/" + smmDGet(kSmmDCPUnlistedKey));
+		// no fresh shop read: the books are left alone and nothing is bought (pre-review, #473)
+		fxNewDay("act");
+		fxRefreshFails = true;
+		smmDTestProps[kSmmPXLotsKey] = "20261227:1000000";
+		fxInShop = 0;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("shop") && !fxCalled("shoplog") && smmDGet(kSmmPXLotsKey) == "20261227:1000000" && smmDGet(kSmmPXCarriedSoldKey) == "" && r.ended.contains_text("did not refresh"),
+			"a failed shop refresh leaves the books and buys nothing: " + r.ended);
+
+		// the Meat reserve: never under it
+		fxNewDay("act");
+		fxMeat = 3000000;
+		r = smmDCPLadder("act");
+		check(r.bought == 2 && fxMeat >= fxReserve && r.ended.contains_text("Meat reserve"), "the ladder keeps the Meat reserve: " + r.bought + " " + r.ended);
+
+		// a Buy button greyed because the Meat on hand cannot pay is no stop (pre-review, #473)
+		fxNewDay("act");
+		fxMeat = 3000000;
+		fxReserve = 0;
+		r = smmDCPLadder("act");
+		check(r.bought == 3 && fxMeat == 30000 && r.ended.contains_text("Meat reserve") && smmDGet(kSmmDCPStopKey) == "" && !fxNoted("ALERT"),
+			"the page after the last affordable purchase greys the next rung: the run ends there with no stop or alert: " + r.bought + " " + r.ended + " " + smmDGet(kSmmDCPStopKey));
+		fxNewDay("act");
+		fxMeat = 500000;
+		fxReserve = 0;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && r.rung == 0 && smmDGet(kSmmDCPStopKey) == "" && !fxNoted("ALERT"), "a first read greyed for want of Meat buys nothing and does not stop the day: " + r.ended);
+		fxNewDay("act");
+		fxForceDisabled = true;
+		r = smmDCPLadder("act");
+		check(r.bought == 0 && !fxCalled("buy") && smmDGet(kSmmDCPStopKey).contains_text("disabled") && fxNoted("ALERT"), "a Buy button disabled with the Meat to pay stops the day with an alert: " + smmDGet(kSmmDCPStopKey));
+
+		// a falling market: the ask is mall - 1 and the buy test uses the realised sale
+		fxNewDay("act");
+		fxShopLog = "9: 12/27/26 23:00:00 Buyer bought 1 (Crimbonium pickaxe) for 1,700,000 Meat.";
+		r = smmDCPLadder("act");
+		check(r.reference == 1700000 && r.bought == 7, "the last realised sale (1,700,000) is the lowest of the three: 0.87 x 1,700,000 = 1,479,000 allows 7 (up to 1,440,000): " + r.reference + "/" + r.bought);
+
+		// smmdaily decisions prints the stored state, read only
+		string [int] lines = smmDCPDecisionLines();
+		check(lines[0].contains_text("crimboPickaxeResale = act") && lines[1].contains_text("pickaxe ladder [act]") && lines[2].contains_text("stopped today: no"), "decisions shows the setting, the last run and any stop: " + lines[0] + " | " + lines[1]);
+	} finally {
+		smmDTestMode = oldTest;
+		smmDCPTestIo = "";
+	}
+
+	if (failures == 0) print("PASS smmDailyCrimboPickaxeTest: " + checks + " checks");
+	else print("FAILED smmDailyCrimboPickaxeTest: " + failures + " of " + checks);
+}

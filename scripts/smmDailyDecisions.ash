@@ -200,6 +200,11 @@ void smmDDecStore() {
 	smmDDecLine("store pricing against P(e) and arbitrage: not built yet (lane B, #392)");
 }
 
+void smmDDecPickaxe() {
+	smmDDecHead("Pickaxe ladder (crimbo.pickaxe, plan v5 3.1): stored state only");
+	foreach i, line in smmDCPDecisionLines() smmDDecLine(line);
+}
+
 void smmDDecGarbo() {
 	smmDDecHead("garbo");
 	string args = smmDSetting("garboArgs");
@@ -245,6 +250,7 @@ void smmDDecisionsBody() {
 	smmDDecVapor();
 	smmDDecSpendDown();
 	smmDDecStore();
+	smmDDecPickaxe();
 	smmDDecGarbo();
 	smmDDecSwitches();
 }

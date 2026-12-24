@@ -149,7 +149,7 @@ boolean smmDCoreSettings =
 	&& smmDDeclare("garboValueItems", "", "items whose liquid value (0.9 x average sale price, cut by how long the surplus takes to sell) is written to garbo's price overrides, data/garbo_item_values.json, before garbo runs; separated by |. Empty writes an empty file, so garbo uses its own prices")
 	&& smmDDeclare("garboAutoConfirm", "true", "use garbo's documented default answers while smmdaily runs it (Sacha approved 2026-12-03); false retains interactive questions")
 	&& smmDDeclare("garboNoDiet", "true", "inject nodiet into garbo, garbo.final and diet.finish spend-downs so diet.ash is the single diet owner (D2); false lets garbo manage diet")
-	&& smmDDeclare("meatReserve", "0", "Meat left on hand by three Crimbo readers: crimbo.vapor's mall buy cap, the labyrinth's vapor mall headroom and the Crimbo-day diet budget cap. Separate from smm.spend.meatReserve, which only the Display Case portfolio uses")
+	&& smmDDeclare("meatReserve", "0", "Meat left on hand by four Crimbo readers: crimbo.vapor's mall buy cap, the labyrinth's vapor mall headroom, the Crimbo-day diet budget cap and the pickaxe ladder (with smm.spend.meatReserve, the larger). Separate from smm.spend.meatReserve, which only the Display Case portfolio uses")
 	&& smmDDeclare("maxAttempts", "2", "times a task may start in one day before it is marked failed")
 	&& smmDDeclare("museumVerifyLookups", "10", "fresh Museum requests for changed case items at close, bounded to 20; unmatched or unqueried rows remain unverified")
 	&& smmDDeclare("daycarePaidTurns", "0", "opt-in paid Daycare investment; maximum 3 smmdaily turns a day, default 0 retains the free first scavenge without assuming a profitable stat return")
