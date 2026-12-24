@@ -653,6 +653,13 @@ boolean smmDTYachtzeeAccessDone() {
 	return smmDGet("sleazeAirportAlways") == "true" || smmDGet("_sleazeAirportToday") == "true";
 }
 
+// The Yachtzee plan's labyrinth-day test (smmDLYachtzeeLabyrinthGate, #174).
+boolean smmDTTestYachtzeeLabyrinthDay; // tests only: stands in for smmDCLabyrinthDay
+boolean smmDTYachtzeeLabyrinthDay() {
+	return smmDTestMode ? smmDTTestYachtzeeLabyrinthDay : smmDCLabyrinthDay();
+}
+boolean smmDTYachtzeeLabyrinthHook = smmDLYachtzeeSetLabyrinthFn("smmDTYachtzeeLabyrinthDay");
+
 // KoL starts no fight, free or not, with 0 adventures, and preAdventureChecks
 // aborts the run there (2026-12-17, after the day's turns were spent by hand
 // in the Crimbo labyrinth). Wait for adventures instead.

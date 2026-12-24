@@ -258,7 +258,9 @@ void main() {
  check(!forcedNcTryLaunch(fixtureKey, "fixture spike", fixturePref, "free", bad) && !forcedNcCarrierUnavailable && forcedNcFailure != "", "Beaten Up after a declined carrier blocks free-carrier reselection");
 
  // --- Paid forced-NC carrier valuation and turns.paid gating (#276) ---------
- check(forcedNcPaidTurnsPerForce("") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("2") == 2 && forcedNcPaidTurnsPerForce("25") == 20, "paid turns per force defaults to 3 and clamps to [1, 20]");
+ check(forcedNcPaidTurnsPerForce("") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("2") == 2 && forcedNcPaidTurnsPerForce("25") == 20, "paid turns per force defaults to kForcedNcPaidTurns and clamps to [1, 20]");
+ check(kForcedNcPaidTurns == 1, "a paid force costs only the carrier fight by default (the forced boss and lodestone are free)");
+ check(forcedNcPaidCarrierNetValue(true, 15000.0, kForcedNcPaidTurns, 4500.0, "", "", "", 1800000000, 30) == 10500.0, "default unmeasured paid force nets the Rift value less one 4500 turn");
  check(forcedNcPaidTurnsPerForce("0") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("-2") == kForcedNcPaidTurns && forcedNcPaidTurnsPerForce("3a") == kForcedNcPaidTurns, "invalid paid turns per force falls back to default");
  check(forcedNcSignedNumber("1500") && forcedNcSignedNumber(" -1500.5 ") && forcedNcSignedNumber("0") && !forcedNcSignedNumber("15k") && !forcedNcSignedNumber("-1000000001"), "signed numeric parser accepts bounded signed decimals only");
 
@@ -285,6 +287,9 @@ void main() {
  check(!forcedNcPaidFightAllowed("false", 10, 10, 14, 10, false, 15000.0, 3, 4500.0, "", "", "", now, 30), "smm.forcedNC.paidTurns=false refuses even before first Shadow Affinity");
  check(!forcedNcPaidFightAllowed("", 10, 15, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "overdrunk character refuses paid carrier");
  check(!forcedNcPaidFightAllowed("", 2, 10, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "fewer adventures than paidTurns refuses paid carrier");
+ check(!forcedNcPaidFightAllowed("", 1, 10, 14, 10, true, 15000.0, 1, 4500.0, "", "", "", now, 30), "one adventure left refuses a 1-turn paid carrier: the free boss and lodestone need an adventure to enter the Rift");
+ check(forcedNcPaidFightAllowed("", 2, 10, 14, 10, true, 15000.0, 1, 4500.0, "", "", "", now, 30), "two adventures left allow a 1-turn paid carrier");
+ check(!forcedNcPaidFightAllowed("", 3, 10, 14, 10, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "adventures equal to paidTurns refuse a paid carrier");
  check(!forcedNcPaidFightAllowed("", 10, 10, 14, 2, true, 15000.0, 3, 4500.0, "", "", "", now, 30), "resource planner turns.paid below paidTurns refuses paid carrier");
  check(!forcedNcPaidFightAllowed("", 10, 10, 14, 0, false, 15000.0, 3, 4500.0, "", "", "", now, 30), "turns.paid gate still applies before first Shadow Affinity");
 
@@ -337,21 +342,6 @@ void main() {
  check(!smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active, "yachtzee=false disables");
  check(!smmDLYachtzeeEvaluate(true, false, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000).active, "garbo off disables");
  check(!smmDLYachtzeeEvaluate(true, true, false, false, false, 14, 15, 4, 200000, 200000, 300000, 45000, 15000).active, "closed beach with access off refuses");
- // #176: garbo must actually run the chain (2026-12-22/23: "garbo nodiet", no garbo_yachtzeechain, two tickets, no Yacht visit).
- check(smmDLYachtzeeGarboChainProblem("", "", true).contains_text("nodiet"), "garboNoDiet blocks the garbo Yachtzee chain");
- check(smmDLYachtzeeGarboChainProblem("true", "", true).contains_text("nodiet"), "garbo_yachtzeechain=true does not survive nodiet");
- check(smmDLYachtzeeGarboChainProblem("true", "NoDiet", false).contains_text("nodiet"), "nodiet in garboArgs blocks the chain");
- check(smmDLYachtzeeGarboChainProblem("true", "nodiet=true", false).contains_text("nodiet"), "nodiet=true in garboArgs blocks the chain");
- check(smmDLYachtzeeGarboChainProblem("", "", false).contains_text("garbo_yachtzeechain"), "unset garbo_yachtzeechain blocks the chain");
- check(smmDLYachtzeeGarboChainProblem("false", "", false).contains_text("garbo_yachtzeechain"), "garbo_yachtzeechain=false blocks the chain");
- check(smmDLYachtzeeGarboChainProblem("true", "", false) == "" && smmDLYachtzeeGarboChainProblem("TRUE", "", false) == "", "garbo_yachtzeechain=true without nodiet allows the chain");
- check(smmDLYachtzeeGarboChainProblem("", "yachtzeechain", false) == "" && smmDLYachtzeeGarboChainProblem("", "nobarf yachtzeechain=true", false) == "", "yachtzeechain argument allows the chain");
- check(smmDLYachtzeeGarboChainProblem("true", "yachtzeechain=false", false) != "" && smmDLYachtzeeGarboChainProblem("true", "!yachtzeechain", false) != "", "a negated yachtzeechain argument blocks the chain");
- SmmDLYachtzeePlan yNoChain = smmDLYachtzeeEvaluate(true, true, smmDLYachtzeeGarboChainProblem("", "", true), true, false, false, 0, 8, 20, 16, 10000, 0, true, -1, 134000, 150000, 300000, 45000, 15000);
- check(!yNoChain.active && !yNoChain.needTicket && yNoChain.ticketCost == 0.0 && yNoChain.reason.contains_text("nodiet"), "Dec 23 shape: no ticket and no deferral when garbo will not chain");
- SmmDLYachtzeePlan yChain = smmDLYachtzeeEvaluate(true, true, smmDLYachtzeeGarboChainProblem("true", "", false), true, false, false, 0, 8, 20, 16, 10000, 0, true, -1, 134000, 150000, 300000, 45000, 15000);
- check(yChain.active && yChain.needTicket, "the same day activates once garbo will chain");
- check(!smmDLYachtzeeEvaluate(true, false, "garbo runs with nodiet", true, false, false, 0, 8, 20, 16, 10000, 0, true, -1, 134000, 150000, 300000, 45000, 15000).reason.contains_text("nodiet"), "garbo not pending is reported before the chain check");
 
  check(smmDLYachtzeeReservesFishy(true, 14, 10), "reserves Fishy when other Fishy < forces");
  check(!smmDLYachtzeeReservesFishy(true, 14, 40), "allows fishing when other Fishy covers forces");
@@ -359,6 +349,22 @@ void main() {
  check(smmDTaskIndex["yachtzee.access"] < smmDTaskIndex["forced.nc"] && smmDTaskIndex["forced.nc"] < smmDTaskIndex["garbo"]
   && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_plan == "on" && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_legacy == "off", "yachtzee.access precedes forced.nc and garbo");
  check(smmDLYachtzeeDeferForcedNc(true, true) && !smmDLYachtzeeDeferForcedNc(true, false) && !smmDLYachtzeeDeferForcedNc(false, true), "forced.nc defers only when beach open");
+ // #174: a Crimbo labyrinth day (garbo nobarf) bought tickets on Dec 22-23 for a Yachtzee garbo never ran.
+ SmmDLYachtzeePlan yLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), true);
+ check(!yLab.active && yLab.reason.contains_text("labyrinth day") && !smmDLYachtzeeDeferForcedNc(yLab.active, true)
+  && smmDTYachtzeeReservedCostFrom(false, "", 0, yLab.active, yLab.needTicket, yLab.ticketCost) == 0, "labyrinth day: no ticket, no reserve, forced.nc not deferred");
+ SmmDLYachtzeePlan yNoLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), false);
+ check(yNoLab.active && yNoLab.netGain == 210000.0, "ordinary day keeps the Yachtzee plan");
+ SmmDLYachtzeePlan yOffLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000), true);
+ check(!yOffLab.active && yOffLab.reason == "smm.daily.yachtzee is false", "labyrinth gate keeps an inactive plan's own reason");
+ check(smmDLYachtzeeLabyrinthFn == "smmDTYachtzeeLabyrinthDay", "smmDailyTasks.ash names the labyrinth-day test");
+ smmDTTestYachtzeeLabyrinthDay = true;
+ boolean labNow = smmDLYachtzeeLabyrinthDayNow();
+ boolean hookOn = smmDCallBool(smmDLYachtzeeLabyrinthFn);
+ smmDTTestYachtzeeLabyrinthDay = false;
+ boolean hookOff = smmDCallBool(smmDLYachtzeeLabyrinthFn);
+ check(labNow && hookOn && !hookOff && smmDLYachtzeeLabyrinthDayNow() == smmDLabyrinthDayMarked(), "labyrinth-day hook reads the labyrinth's test, or the day's mark");
+ check(!yLab.needTicket && yLab.ticketCost == 0.0 && yLab.netGain == 0.0, "labyrinth gate clears the ticket and gain");
 
  check(smmDLYachtzeeTicketBuyCap(200000, 300000, 7, 45000, 15000) == 209999, "buy cap clamps strictly below projected gain");
  check(smmDLYachtzeeTicketBuyCap(200000, 300000, 14, 45000, 15000) == 220000, "Pricegun cap governs when gain higher");
@@ -423,23 +429,6 @@ void main() {
  SmmDLYachtzeePlan yDryGarbo = smmDLYachtzeePlanNow();
  check(!yDryGarbo.active && yDryGarbo.reason.contains_text("not pending"),
   "garbo=dry evaluates Yachtzee inactive so tickets are never bought and forced.nc is never deferred");
-
- // #176: the live plan reads smm.daily.garboNoDiet before pricing a ticket
- fresh();
- smmDSet("smm.daily.mode", "plan");
- smmDSet("smm.daily.task.garbo", "on");
- smmDSet("smm.daily.garboNoDiet", "true");
- check(smmDGarboPending(), "garbo=on is pending in the fixture");
- SmmDLYachtzeePlan yNoDietNow = smmDLYachtzeePlanNow();
- check(!yNoDietNow.active && yNoDietNow.reason.contains_text("nodiet"),
-  "garboNoDiet evaluates Yachtzee inactive so no ticket is bought and forced.nc is not deferred");
- smmDSet("smm.daily.garboNoDiet", "false");
- check(smmDLYachtzeePlanNow().reason.contains_text("garbo_yachtzeechain"), "without nodiet the live plan still needs garbo_yachtzeechain");
- smmDSet("garbo_yachtzeechain", "true");
- string yChainNowWhy = smmDLYachtzeePlanNow().reason;
- check(!yChainNowWhy.contains_text("garbo_yachtzeechain") && !yChainNowWhy.contains_text("nodiet"), "garbo_yachtzeechain=true passes the chain check in the live plan (" + yChainNowWhy + ")");
- smmDSet("smm.daily.garboArgs", "nodiet=true");
- check(smmDLYachtzeePlanNow().reason.contains_text("nodiet"), "nodiet=true in smm.daily.garboArgs blocks the live plan");
 
  // Structural checks: guarded ticket buy, explicit closet/storage withdrawal, and TakerSpace choice check
  string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();

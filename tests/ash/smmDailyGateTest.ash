@@ -94,6 +94,23 @@ void testGarboPurchaseSegments() {
 	check(!p[0].garbo && p[1].garbo && !p[2].garbo, "a new BEGIN abandons a stale segment and permits a complete later command");
 	p = smmDParsePurchases("> smmDaily garbo BEGIN first\r\n" + buy + "> smmDaily garbo END first\r\n" + buy + begin + buy + finish);
 	check(p[0].garbo && !p[1].garbo && p[2].garbo, "multiple completed segments support CLI prefixes and CRLF");
+	// KoLmafia's logprint writes " > smmDaily garbo BEGIN <id>" (a space before the
+	// "> "), as in every session log from 14 to 23 Dec 2026 (#304).
+	string realBegin = " > smmDaily garbo BEGIN 20261223:231:2771003|garbo|1798076705041\n";
+	string realEnd = " > smmDaily garbo END 20261223:231:2771003|garbo|1798076705041\n";
+	string realBuy = "buy 29 drum machine for 3250 each from shop #1733788 on 20261223\n";
+	p = smmDParsePurchases(buy + realBegin + realBuy + "\n" + realEnd + buy);
+	check(count(p) == 3 && !p[0].garbo && p[1].garbo && !p[2].garbo, "a real logprint segment (leading space before \"> \") is matched");
+	p = smmDParsePurchases(realBegin + realBuy);
+	check(!p[0].garbo && p[0].openGarbo, "a real logprint BEGIN with no END is an open segment");
+	check(smmDHasOpenGarboSegment(realBegin + realBuy) && smmDOpenGarboSegmentStart(realBegin + realBuy) == length(realBegin) - 1, "the open real segment starts at the end of its BEGIN line");
+	check(!smmDHasOpenGarboSegment(realBegin + realBuy + realEnd) && smmDOpenGarboSegmentStart(realBegin + realBuy + realEnd) == -1, "a real END closes it");
+	p = smmDParsePurchases("\t>\tsmmDaily garbo BEGIN tab\n" + buy + "> smmDaily garbo END tab\n");
+	check(p[0].garbo, "blanks around the \">\" are allowed");
+	p = smmDParsePurchases("x > smmDaily garbo BEGIN quoted\n" + buy + "x > smmDaily garbo END quoted\n");
+	check(!p[0].garbo, "a marker quoted inside other text is not a segment");
+	SmmDPurchaseBooking real = smmDBookPurchaseLog(buy + realBegin + realBuy + realEnd, 0, 0, 0, 0, 0, true, "");
+	check(real.garbo == 94250 && real.operating == 500, "a real logprint segment books into garbo, not operating: garbo " + real.garbo + ", operating " + real.operating);
 	p = smmDParsePurchases("smmDaily: garbo.final [on] - garbo\n" + buy);
 	check(!p[0].garbo, "legacy task headers alone never establish a garbo exemption");
 }
