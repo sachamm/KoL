@@ -14,7 +14,7 @@ The rule: a row is an observed use, with its source, day and number of uses. An 
 
 Neither command uses turns or Meat, or changes the character. They may ask Pricegun for the price of the few items involved.
 
-A value counts as **enough** with at least five uses in the last 30 days and a 95% range that does not include zero. Items are priced when the ledger is read, at 90% of Pricegun's average sale. Effects are listed but given no Meat value. Rows are deleted after 120 days.
+A value counts as **enough** with at least five uses in the last 30 days and a 95% range that is all above zero, or all at or below it. Items are priced when the ledger is read, at 90% of Pricegun's average sale. Effects are listed but given no Meat value. Rows are deleted after 120 days.
 
 ## Where each chooser stands
 

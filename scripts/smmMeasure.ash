@@ -78,7 +78,7 @@ string smmMeasurePack(int [int] amounts) {
 
 boolean smmMeasureUseValid(string key, SmmMeasureUse row) {
 	int [int] parsed;
-	return key != "" && row.kind != "" && row.option != "" && row.source != "" && row.at > 0
+	return key != "" && key == smmMeasureClean(key) && row.kind != "" && row.kind == smmMeasureClean(row.kind) && row.option != "" && row.source != "" && row.at > 0
 		&& create_matcher("^[0-9]{8}$", row.day).find() && row.turns >= 0 && row.mp >= 0
 		&& smmMeasureAmounts(row.items, parsed) && smmMeasureAmounts(row.effects, parsed);
 }
@@ -199,9 +199,11 @@ SmmMeasureUse [string] smmMeasureParse(string log, string day, int at) {
 	int seen;
 	int pos = log.index_of(mark);
 	while (pos >= 0) {
-		string block = smmMeasureBlock(log, pos);
+		// Only at the start of a line: a chat or an echoed command can quote it.
+		boolean ownLine = pos == 0 || log.char_at(pos - 1) == "\n";
+		string block = ownLine ? smmMeasureBlock(log, pos) : "";
 		matcher taken = create_matcher("^Took choice 1562/[0-9]+: ([^\\r\\n]+)", block);
-		seen += 1;
+		if (ownLine) seen += 1;
 		if (taken.find() && taken.group(1) != "unknown") {
 			SmmMeasureUse use;
 			use.kind = "mobius"; use.option = taken.group(1); use.day = day; use.at = at; use.source = "session log";

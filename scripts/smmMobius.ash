@@ -91,8 +91,10 @@ boolean smmMobiusHandle() {
     string file=get_property("smm.IR.mobiusValuesFile");
     if (file!="") file_to_map(file,values);
     int age=get_property("smm.IR.mobiusMaxAgeDays")=="" ? 30 : max(1,get_property("smm.IR.mobiusMaxAgeDays").to_int());
-    smmMobiusMeasured(values,options,smmMeasureLoad(),paradox,adv,smmMobiusContext(),now_to_int()/1000,age);
-    string label=smmMobiusPick(options,values,paradox,adv,smmMobiusContext(),now_to_int()/1000,age);
+    int now=now_to_int()/1000; string context=smmMobiusContext();
+    smmMobiusMeasured(values,options,smmMeasureLoad(),paradox,adv,context,now,age);
+    smmPricegunFlush();
+    string label=smmMobiusPick(options,values,paradox,adv,context,now,age);
     int chosen=skip;
     if (label!="") foreach option, text in options if (text==label) chosen=option;
     SmmMobiusValue row=values[label];

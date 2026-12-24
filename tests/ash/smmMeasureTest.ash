@@ -45,8 +45,8 @@ void main() {
 	check(uses["mayam.20261213.1"].option == "fur,lightning,eyepatch,yam4", "a combination is named by the symbols it added");
 	check(uses["mayam.20261213.2"].option == "vessel,yam2,cheese,explosion" && uses["mayam.20261213.2"].items.contains_text($item[goat cheese].to_int() + "=1")
 		&& uses["mayam.20261213.2"].effects == $effect[Vessel of Magic].to_int() + "=100", "a later combination leaves out the symbols already used");
-	check(count(smmMeasureParse("", "20261213", now)) == 0 && count(smmMeasureParse("Took choice 1562/9: unknown\n", "20261213", now)) == 0,
-		"an empty log and an unnamed choice give no rows");
+	check(count(smmMeasureParse("", "20261213", now)) == 0 && count(smmMeasureParse("Took choice 1562/9: unknown\n> Took choice 1562/3: quoted\n", "20261213", now)) == 0,
+		"an empty log, an unnamed choice and a quoted line give no rows");
 	SmmMeasureUse several;
 	smmMeasureRewards("You acquire Milk Studs (2)\r\nYou acquire seal teeth (3)\r\nYou lose 40 Meat\r\n", several);
 	check(several.items.contains_text($item[Milk Studs].to_int() + "=2") && several.items.contains_text($item[seal tooth].to_int() + "=3") && several.meat == -40,
