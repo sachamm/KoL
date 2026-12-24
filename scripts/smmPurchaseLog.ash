@@ -26,6 +26,16 @@ record SmmDPurchaseBooking {
 	string openGarboCommitted; // "<segment start>:<Meat>" of a trailing open segment already committed to operating
 };
 
+// A "smmDaily <kind> BEGIN|END <id>" marker line. KoLmafia's logprint writes
+// it to the session log as " > smmDaily garbo BEGIN <id>", with a leading
+// space before the "> " prefix (every session log from 14 to 23 Dec 2026), so
+// the pattern takes optional blanks before and after the ">". A pattern that
+// required the line to start with ">" or the marker matched no real segment
+// and booked every garbo purchase as operating spend (#304).
+string smmDLogMarkerPattern(string kind) {
+	return "(?m-s)^[ \\t]*(?:>[ \\t]*)?smmDaily " + kind + " (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$";
+}
+
 // Plan v5 3.1 (#473): a Crimbonium pickaxe bought at Uncle P's Antiques to
 // sell again is on the pickaxe ladder's own ledger (smmPickaxeLedger.ash),
 // whoever bought it: KoLmafia's line for it carries the price it expected, not
@@ -46,7 +56,7 @@ boolean smmDInLadderSegment(string log, int at) {
 	string pending;
 	int pendingStart;
 	boolean inside = false;
-	matcher marker = create_matcher("(?m-s)^(?:> )?smmDaily pickaxe (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$", log);
+	matcher marker = create_matcher(smmDLogMarkerPattern("pickaxe"), log);
 	while (find(marker)) {
 		if (group(marker, 1) == "BEGIN") {
 			pending = group(marker, 2);
@@ -86,7 +96,7 @@ SmmDPurchase [int] smmDParsePurchases(string log) {
 	int [int] segmentEnd;
 	string pending;
 	int pendingStart;
-	matcher marker = create_matcher("(?m-s)^(?:> )?smmDaily garbo (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$", log);
+	matcher marker = create_matcher(smmDLogMarkerPattern("garbo"), log);
 	while (find(marker)) {
 		if (group(marker, 1) == "BEGIN") {
 			pending = group(marker, 2);
@@ -140,7 +150,7 @@ int smmDOpenGarboPurchaseTotal(SmmDPurchase [int] purchases) {
 
 boolean smmDHasOpenGarboSegment(string log) {
 	string pending;
-	matcher marker = create_matcher("(?m-s)^(?:> )?smmDaily garbo (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$", log);
+	matcher marker = create_matcher(smmDLogMarkerPattern("garbo"), log);
 	while (find(marker)) {
 		if (group(marker, 1) == "BEGIN") pending = group(marker, 2);
 		else pending = "";
@@ -154,7 +164,7 @@ boolean smmDHasOpenGarboSegment(string log) {
 int smmDOpenGarboSegmentStart(string log) {
 	string pending;
 	int pendingStart = -1;
-	matcher marker = create_matcher("(?m-s)^(?:> )?smmDaily garbo (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$", log);
+	matcher marker = create_matcher(smmDLogMarkerPattern("garbo"), log);
 	while (find(marker)) {
 		if (group(marker, 1) == "BEGIN") {
 			pending = group(marker, 2);
