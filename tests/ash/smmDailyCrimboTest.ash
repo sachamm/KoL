@@ -304,7 +304,7 @@ void main() {
 	float [int] empty;
 	check(smmDCMedian(odd) == 3 && smmDCMedian(even) == 2.5 && smmDCMedian(empty) == 0, "medians");
 	check(smmDCSalesCap(68, false) == 17 && smmDCSalesCap(48, false) == 12 && smmDCSalesCap(1, false) == 1 && smmDCSalesCap(0, false) == 1, "a quarter of the last day, at least 1");
-	check(smmDCSalesCap(56, true) == 3 && smmDCSalesCap(6, true) == 1, "store-made items at most 3");
+	check(smmDCSalesCap(56, true) == 14 && smmDCSalesCap(6, true) == 1, "store-made items: a quarter too, no longer at most 3 (plan v5 3.2)");
 	check(smmDCMakeToday(2, 3, 0) == 5 && smmDCMakeToday(0, 3, 2) == 1 && smmDCMakeToday(0, 1, 4) == 0, "store items to make: Museum gap plus the cap, less what was made");
 	check(smmDCListToday(10, 4, 1, 0) == 3 && smmDCListToday(2, 4, 0, 0) == 2 && smmDCListToday(5, 4, 9, 0) == 0, "listing: spare copies up to the day's cap");
 	check(smmDCListToday(10, 4, 0, 3) == 1 && smmDCListToday(10, 4, 0, 6) == 0, "unsold shop stock counts against the cap");
@@ -678,9 +678,12 @@ void main() {
 	smmDCLDeferPos("800,0", "43"); smmDCLMarkUnknown("810,0", 1, 0);
 	check(count(smmDCLPilesFrom(smmDCLMapCache, true, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow())) == 0
 		&& smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 1), "deferred & same-rev unknown excluded");
-	smmDSet(kSmmDCLMapRevKey, "2"); check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "mapRev advance unlocks 1 retry");
+	smmDSet(kSmmDCLMapRevKey, "2"); check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "plan v5 1.13: no same-day retry of an unknown position");
+	smmDTestProps["smm.daily.crimboZeroTurnCap"] = "0"; // the old retry rule below
+	check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "mapRev advance unlocks 1 retry");
 	smmDCLMarkUnknownRetried("810,0"); smmDSet(kSmmDCLMapRevKey, "3");
 	check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 3), "after 1 retry unknown stays excluded");
+	remove smmDTestProps["smm.daily.crimboZeroTurnCap"];
 	smmDCLGemValues["hot"] = 1500.0; smmDCLPileTurnsCache = -1; smmDSet("_smm.daily.done.garbo", smmDEpoch());
 	check(smmDCLMapTargetCount() == 0 && smmDCLDone(), "post-garbo deferred/unknown-only terminates cleanly");
 
@@ -739,7 +742,10 @@ void main() {
 		&& !smmDCLFeelPeacefulIncreased(true, 41, 41) && !smmDCLFeelPeacefulIncreased(false, 41, 43)
 		&& contains_text(labSrc, "preAttemptBudget - pileTurnsUsed") && contains_text(labSrc, "smmDCLItemValue("), "Feel Peaceful turn-delta gating & labyrinth item valuation");
 	SmmDCLUnknownEntry unkReady = new SmmDCLUnknownEntry(1, 0);
+	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "plan v5 1.13: no unknown retry the same day");
+	smmDTestProps["smm.daily.crimboZeroTurnCap"] = "0";
 	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "unknown retry gating");
+	remove smmDTestProps["smm.daily.crimboZeroTurnCap"];
 
 	check(smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 422, 500), "Phase 6 eligible");
 	check(!smmDCLSpendDownEligibleFrom("off", false, true, "", true, false, true, true, 422, 500)
@@ -1027,8 +1033,11 @@ void main() {
 		check(smmDCLActiveDietDay(), "soft-stopped day keeps active diet budget guard");
 	smmDSet(kSmmDCLStopKey, "");
 	clear(smmDCLGemValues);
-	// PR 3: crimboOvenMax default 0 (off) and Grimoire of Gluttony 1,000-amethyst eligibility gate
-	check(smmDSettingInt("crimboOvenMax") == 0, "smm.daily.crimboOvenMax defaults to 0 (off)");
+	// #500: meatReserve is declared (default 0, so the vapor, labyrinth and diet caps are unchanged);
+	// crimboOvenMax had no reader and is no longer declared. Then the Grimoire of Gluttony gate.
+	check(smmDSettings contains "meatReserve" && smmDSettings["meatReserve"].fallback == "0", "smm.daily.meatReserve is declared with default 0");
+	check(contains_text(smmDSettings["meatReserve"].about, "smm.spend.meatReserve"), "smm.daily.meatReserve's meaning tells it apart from smm.spend.meatReserve");
+	check(!(smmDSettings contains "crimboOvenMax"), "smm.daily.crimboOvenMax is not declared (no task reads it)");
 	check(smmDCGluttonyBuyEligible(true, false, 0, 1000, 775.0, 1000000), "Gluttony buy eligible when skill unknown, 0 held, >= 1,000 spare amethysts, and 1000*val <= mall");
 	check(!smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, 0) && !smmDCGluttonyBuyEligible(true, false, 0, 1200, 775.0, -1), "Gluttony buy refuses when mall quote is unavailable (<= 0)");
 	check(!smmDCGluttonyBuyEligible(false, false, 0, 1000, 775.0, 1000000), "Gluttony buy refuses when KoLmafia does not know item/skill");

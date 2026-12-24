@@ -533,6 +533,7 @@ ASH_TESTS=(
 	smmDailyCyberTest smmMpEconomyTest smmPirateRealmTest smmGbcTest smmHalloTest
 	smmConsultEconomyTest smmIotmLeavesTest smmDailyCoreTest smmDailyGateTest
 	smmDailyFenceTest smmDailyIncomeTest smmDailyMetricsTest smmDailyCrimboPnlTest smmDailyCrimboEventOverTest smmDailyBuyGuardTest
+	smmDailyCrimboGemAskTest
 	smmDailyGarboLimitsTest smmDailyGarboTest smmDailyGarboAccessTest
 	smmDailyGarboRoutesTest smmDailyGarboGardenTest smmDailyGarboSandwormTest
 	smmDailyGarboRetrieveTest smmDailyGarboConsumeTest smmDailyGarboMenuTest
@@ -543,7 +544,7 @@ ASH_TESTS=(
 	smmDailyReviewTest smmNpcResaleTest smmCompletionTest smmTargetsTest
 	smmUtilsMpTest smmNepTest smmFrTest smmSeaFamilyTest smmPricegunTest
 	smmSausageGrinderTest smmSwordLeftoverTest smmAuditCalibrationTest smmDailyHalloweenTest
-	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyOrderTest
+	smmDailyCrimboTest smmDailyCrimboOverrideTest smmDailyCrimboSplitTest smmDailyCrimboPilesTest smmDailyCrimboTailTest smmDailyCrimboWatchTest smmDailyOrderTest
 )
 
 TEST_SHARDS="$MAX_JOBS"

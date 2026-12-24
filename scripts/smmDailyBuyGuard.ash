@@ -102,6 +102,12 @@ int smmGuardBuy(int quantity, item it, int requested) {
   print("smmDaily: direct garbo buy held for " + it + "; no verified price or shared allowance", "orange");
   return 0;
  }
+ // The mall filled none at this ceiling or a higher one earlier in this worker:
+ // asking again sends the same request for the same answer (#497).
+ if (!smmGuardMayTryBuy(it, offer.limit)) {
+  print("smmDaily: direct garbo buy held for " + it + "; no fill at " + smmGuardDeniedBuys[it] + " Meat earlier in this worker", "orange");
+  return 0;
+ }
  // No Museum lookup here: without a stored ranking every owned copy counts as reserved.
  if (!(smmGuardReserveBeforeBuy contains it)) smmGuardReserveBeforeBuy[it] = smmMuseumReservedCopies(it, false);
  smmGuardReady(); // quote, ledger and Museum lookups may have made requests
