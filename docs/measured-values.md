@@ -32,7 +32,7 @@ A value counts as **enough** with at least five uses in the last 30 days and a 9
 
 ### Workshed
 
-The figures are in the workshed slot plan ([#548](https://github.com/sachamm/KoL/issues/548)): the model train set about 174,000 Meat a day, the Asdon Martin 54,000 to 66,000, the cold medicine cabinet 24,000 to 45,000, the TakerSpace 11,000 to 12,000. These are that plan's estimates, not measured rows, but the train set leads by more than twice any of the others' range, so no plausible error changes the choice. `smm.workshed.valuesFile` stays unset and `smm.workshed.target` decides.
+The figures are in the [workshed slot plan](slot-plans/workshed.md): the model train set about 174,000 Meat a day, the Asdon Martin 54,000 to 66,000, the cold medicine cabinet 24,000 to 45,000, the TakerSpace 11,000 to 12,000. These are that plan's estimates, not measured rows, but the train set leads by more than twice any of the others' range, so no plausible error changes the choice. `smm.workshed.valuesFile` stays unset and `smm.workshed.target` decides.
 
 ### Möbius
 

@@ -22,7 +22,6 @@ record SmmDPurchaseBooking {
 	int openGarbo;
 	boolean hasOpenGarbo;
 	int operating;
-	int garboPending;
 	string openGarboCommitted; // "<segment start>:<Meat>" of a trailing open segment already committed to operating
 };
 
@@ -208,9 +207,7 @@ int smmDOperatingFrom(int logTotal, int accountedElsewhere, int alreadyBooked) {
 // When commitOpen is false (mid-run refresh or status), purchases inside a
 // trailing open BEGIN segment stay in booking.openGarbo rather than raising the
 // monotonic operating floor, so closing END later never double-counts them.
-// Provisional guarded-garbo charges (alreadyGarboPending) reconcile cleanly when
-// the segment closes, or fold into operating when commitOpen is true.
-SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating, int alreadyGarboPending, boolean commitOpen, string alreadyOpenCommitted) {
+SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating, boolean commitOpen, string alreadyOpenCommitted) {
 	// the pickaxe ladder's purchases are on its own ledger (plan v5 3.1, #473)
 	SmmDPurchase [int] purchases = smmDNonLadderPurchases(smmDParsePurchases(log));
 	SmmDPurchaseBooking booking;
@@ -236,25 +233,13 @@ SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBou
 	else booking.openGarboCommitted = openCommitted > 0 ? openStart + ":" + openCommitted : "";
 	int elsewhere = max(0, loggedSpent) + max(0, dietBought) + booking.logGarbo + booking.openGarbo;
 	booking.operating = smmDOperatingFrom(booking.total, elsewhere, alreadyOperating);
-	int pending = max(0, alreadyGarboPending);
-	if (commitOpen) {
-		if (pending > 0 && (booking.hasOpenGarbo || (booking.logGarbo < pending && booking.operating < max(0, alreadyOperating) + pending)))
-			booking.operating = max(booking.operating, max(0, alreadyOperating) + pending);
-		booking.garboPending = 0;
-	} else if (booking.hasOpenGarbo) {
-		booking.garboPending = pending;
-	} else if (pending > 0 && (booking.logGarbo >= pending || booking.operating >= max(0, alreadyOperating) + pending)) {
-		booking.garboPending = 0;
-	} else {
-		booking.garboPending = pending;
-	}
 	return booking;
 }
 
-SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating, int alreadyGarboPending, boolean commitOpen) {
-	return smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, alreadyGarboPending, commitOpen, "");
+SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating, boolean commitOpen) {
+	return smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, commitOpen, "");
 }
 
 SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating) {
-	return smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, 0, false, "");
+	return smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, false, "");
 }

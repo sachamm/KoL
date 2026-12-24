@@ -9,6 +9,7 @@ import <smmDailyMetrics.ash>
 import <smmMeasure.ash>
 import <smmCompletion.ash>
 import <smmDailyCyber.ash>
+import <smmDailyEudora.ash>
 import <smmTargets.ash>
 import <smmAuditCalibration.ash>
 import <smmRunReserve.ash>
@@ -887,12 +888,6 @@ string smmDTGarboArgsProblem(string args) {
 	return "";
 }
 
-// Plain garbo unless smm.daily.garboGuarded is true. Sacha, 2026-11-30: garbo
-// always does its job; the guard held its Sacramento wine for the Museum and
-// garbo then ran no turns.
-string smmDTGarboScript(boolean guarded) { return guarded ? "smmDailyGarbo" : "garbo"; }
-string smmDTGarboScript() { return smmDTGarboScript(smmDSettingBool("garboGuarded")); }
-
 // Normalize extra garbo args and programmatically inject nodiet when
 // smm.daily.garboNoDiet is enabled (D2), without duplicating an existing nodiet.
 string smmDTGarboNormalizeArgs(string args, boolean noDiet) {
@@ -908,15 +903,12 @@ string smmDTGarboNormalizeArgs(string args, boolean noDiet) {
 }
 
 // Always an explicit negative number: "garbo 0" and a bare "garbo" mean no limit.
-string smmDTGarboCommand(string script, int leaveTurns, string args, boolean noDiet) {
+string smmDTGarboCommand(int leaveTurns, string args, boolean noDiet) {
 	string finalArgs = smmDTGarboNormalizeArgs(args, noDiet);
-	return script + " -" + max(1, leaveTurns) + (finalArgs != "" ? " " + finalArgs : "");
-}
-string smmDTGarboCommand(string script, int leaveTurns, string args) {
-	return smmDTGarboCommand(script, leaveTurns, args, smmDSettingBool("garboNoDiet"));
+	return "garbo -" + max(1, leaveTurns) + (finalArgs != "" ? " " + finalArgs : "");
 }
 string smmDTGarboCommand(int leaveTurns, string args) {
-	return smmDTGarboCommand(smmDTGarboScript(), leaveTurns, args, smmDSettingBool("garboNoDiet"));
+	return smmDTGarboCommand(leaveTurns, args, smmDSettingBool("garboNoDiet"));
 }
 
 string smmDTGarboReady() {
@@ -930,12 +922,8 @@ string smmDTGarboReady() {
 // garbo clears _garboCompleted when it starts and sets it when it finishes.
 // Few adventures left is not a sign that it ran: garbo eats and drinks the
 // day's diet first, which is where its adventures come from.
-boolean smmDTGarboCompletion(string completed, string paidHold) {
-	return completed != "" && paidHold == "";
-}
-
 boolean smmDTGarboDone() {
-	return smmDTGarboCompletion(get_property("_garboCompleted"), get_property("_smm.daily.garboPaidHold"));
+	return get_property("_garboCompleted") != "";
 }
 
 // What the tasks after garbo wait for: the garbo task has finished today. The
@@ -944,29 +932,14 @@ boolean smmDTGarboDone() {
 // ends unfinished leaves it blank with the garbo task already marked done, so
 // nothing set it again and the nightcap chain skipped for the rest of the day
 // (#415). The engine's own record of the garbo task for this day counts as
-// well. A paid-farming hold blocks either way. smmDTGarboDone stays the garbo
-// task's own done test and garbo.final's: a garbo run that ended unfinished is
-// never recorded as a finished one.
-boolean smmDTGarboRanTodayFrom(string completed, string paidHold, string doneMarker, string epoch) {
-	if (paidHold != "") return false;
+// well. smmDTGarboDone stays the garbo task's own done test and garbo.final's:
+// a garbo run that ended unfinished is never recorded as a finished one.
+boolean smmDTGarboRanTodayFrom(string completed, string doneMarker, string epoch) {
 	return completed != "" || (epoch != "" && doneMarker == epoch);
 }
 
 boolean smmDTGarboRanToday() {
-	return smmDTGarboRanTodayFrom(smmDGet("_garboCompleted"), smmDGet("_smm.daily.garboPaidHold"), smmDGet("_smm.daily.done.garbo"), smmDEpoch());
-}
-
-void smmDTRunStart() {
- smmDLRunStart();
- string completed = get_property("_garboCompleted");
- string hold = get_property("_smm.daily.garboPaidHold");
- boolean access = get_property("stenchAirportAlways") == "true" || get_property("_stenchAirportToday") == "true";
- if (!smmDailyCanReconcileGarbo(completed, hold, access, smmDSettingInt("garboLeaveTurns"))) return;
- // Current native completion plus actual access supersedes an earlier paid
- // access hold. Never clear native counters or call manual work unattended.
- smmDLog("garbo", "NOTE", "recognized standard native completion '" + completed + "' with paid access; prior/manual work is not unattended evidence");
- set_property("_smm.daily.garboPaidHold", "");
- print("smmDaily: recognized completed standard garbo with paid access; cleared the stale access hold. Prior/manual work is not unattended evidence.", "blue");
+	return smmDTGarboRanTodayFrom(smmDGet("_garboCompleted"), smmDGet("_smm.daily.done.garbo"), smmDEpoch());
 }
 
 // garbo's price overrides: data/garbo_item_values.json, read by garbo as
@@ -1037,9 +1010,9 @@ int smmDTLastCallTurnsFrom(int adventures, int stopAt, int secondsToCutoff) {
 // garbo's own rollover stop for that call: crimboLastCallMin - 5 minutes.
 int smmDTLastCallGarboBufferFrom(int lastCallMin) { return lastCallMin > 5 ? lastCallMin - 5 : 0; }
 // "garbo <n>": a positive count is the turns to spend ("garbo 0" means no limit).
-string smmDTGarboTurnsCommand(string script, int turns, string args, boolean noDiet) {
+string smmDTGarboTurnsCommand(int turns, string args, boolean noDiet) {
 	string finalArgs = smmDTGarboNormalizeArgs(args, noDiet);
-	return script + " " + max(1, turns) + (finalArgs != "" ? " " + finalArgs : "");
+	return "garbo " + max(1, turns) + (finalArgs != "" ? " " + finalArgs : "");
 }
 
 // (b) garbo throws "Eep! It's a mere N seconds until rollover!" once rollover
@@ -1102,8 +1075,7 @@ boolean smmDTFinishGoesOn(string id, boolean exhausted) {
 	return smmDTFinishGoesOnFrom(id, exhausted, day);
 }
 
-// Every garbo start of the day: the fence, the guarded or plain worker, the
-// protected preferences and the BEGIN/END log markers that attribute garbo's
+// Every garbo start of the day: the fence, the protected preferences and the BEGIN/END log markers that attribute garbo's
 // purchases. sink is the overdrunk excess burn's garbo sink (#416): a sink
 // that does not finish is not the day's garbo failing, since the caller then
 // tries the next sink, so it sets no stop and no task problem. Unreconciled
@@ -1123,17 +1095,14 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
  string castingBefore=smmRPCastAdapter;
  string unguardedBefore=smmDGet("_smm.daily.garboUnguarded");
 	try {
-		// Sacha's standing policy: garbo runs unguarded by default.
-		if (!smmDSettingBool("garboGuarded")) {
-   smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; smmRPCastAdapter="";
-   smmDSet("_smm.daily.garboUnguarded", smmDEpoch());
-  }
+		// Sacha's standing policy (2026-11-30): garbo runs unguarded, so the
+		// cooperative buy, craft and cast adapters are off while it runs. The
+		// fence below is what protects the Museum items garbo would spend.
+		smmAcquisitionBuyAdapter=""; smmAcquisitionCraftAdapter=""; smmRPCastAdapter="";
+		smmDSet("_smm.daily.garboUnguarded", smmDEpoch());
 		smmDGarboPrefsSave(autoConfirm);
 		if (rolloverMin > 0) smmDGarboRolloverSet(rolloverMin);
 		if (!smmDTestMode) smmDTGarboOverrides();
-  // Only the guarded worker sets or clears the paid-farming hold; plain garbo
-  // has none, so an old one must not keep the day's later tasks waiting.
-  if (!smmDSettingBool("garboGuarded")) set_property("_smm.daily.garboPaidHold", "");
 		// D1a selective fence: closet fenceItems and dynamically include Cincho de Mayo
 		// only while Fiesta Exits remain (unless Yachtzee is active with Beach access).
 		if (smmDSettingBool("garboFence")) {
@@ -1193,12 +1162,8 @@ boolean smmDTGarboRunFor(string task, string command, boolean sink, int rollover
 	}
 	else if (total_turns_played() > turnsBefore || get_property("_garboCompleted") != "")
 		smmDSet("_smm.daily.garboRan", smmDEpoch());
-	boolean paidHold = !sink && finished && smmDGet("_smm.daily.garboPaidHold") != "";
-	// (c): a garbo.final held from paid farming failed too; one that finished clears an earlier failure
-	if (task == "garbo.final" && paidHold) smmDSet(kSmmDTGarboFinalFailedKey, smmDEpoch());
-	else if (task == "garbo.final" && finished && smmDGet(kSmmDTGarboFinalFailedKey) != "") smmDSet(kSmmDTGarboFinalFailedKey, "");
- if (paidHold)
-  smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + smmDGet("_smm.daily.garboPaidHold");
+	// (c): a garbo.final that finished clears an earlier failure
+	if (task == "garbo.final" && finished && smmDGet(kSmmDTGarboFinalFailedKey) != "") smmDSet(kSmmDTGarboFinalFailedKey, "");
  if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
 	return finished;
 }
@@ -1210,15 +1175,11 @@ void smmDTGarboRun(string task, string command) {
 // The overdrunk excess burn (burnOverdrunkExcess, from goodnight.adv.excess and
 // goodnight) ran each sink's command with a bare cli_execute, so its garbo
 // sink ("garbo nodiet turns=N" with Drunkula's wineglass) started outside the
-// fence, the guarded worker and the purchase markers (#416). It now comes
-// here: a garbo command goes through smmDTGarboRunFor with the sink's own turn
-// count, under the worker smm.daily.garboGuarded chooses; any other sink runs
-// as before.
+// fence and the purchase markers (#416). It now comes here: a garbo command
+// goes through smmDTGarboRunFor with the sink's own turn count; any other sink
+// runs as before.
 boolean smmDTIsGarboSinkCommand(string command) {
 	return command == "garbo" || command.starts_with("garbo ");
-}
-string smmDTGarboSinkCommand(string script, string command) {
-	return script + command.substring(5);
 }
 // Plan v5 1.12 (#523): no sink starts inside last call (b), and the garbo sink
 // is subject to the ticket guard (f). #542: a skipped garbo sink leaves the
@@ -1245,7 +1206,7 @@ boolean smmDTOverdrunkSinkRun(string name, string command) {
 		smmDLog(task, "NOTE", "the overdrunk burn's garbo sink is skipped: " + turns + " adventures over the rollover cap go to the next sink that needs no ticket, or lapse");
 		return false;
 	}
-	return smmDTGarboRunFor(task, smmDTGarboSinkCommand(smmDTGarboScript(), command), true);
+	return smmDTGarboRunFor(task, command, true);
 }
 
 // On Halloween garbo also leaves the turns the halloween task spends on
@@ -1363,15 +1324,12 @@ int smmDTStopPoint(string stored) {
 	return stored.is_integer() ? max(0, stored.to_int()) : 0;
 }
 
-string smmDTGarboFinalCommand(string script, int stopAt, string args, boolean noDiet) {
+string smmDTGarboFinalCommand(int stopAt, string args, boolean noDiet) {
 	string finalArgs = smmDTGarboNormalizeArgs(args, noDiet);
-	return (stopAt > 0 ? script + " -" + stopAt : script) + (finalArgs != "" ? " " + finalArgs : "");
-}
-string smmDTGarboFinalCommand(string script, int stopAt, string args) {
-	return smmDTGarboFinalCommand(script, stopAt, args, smmDSettingBool("garboNoDiet"));
+	return (stopAt > 0 ? "garbo -" + stopAt : "garbo") + (finalArgs != "" ? " " + finalArgs : "");
 }
 string smmDTGarboFinalCommand(int stopAt, string args) {
-	return smmDTGarboFinalCommand(smmDTGarboScript(), stopAt, args, smmDSettingBool("garboNoDiet"));
+	return smmDTGarboFinalCommand(stopAt, args, smmDSettingBool("garboNoDiet"));
 }
 // garbo.final's and diet.finish's own garbo call: on a last-call day "garbo <n>"
 // for the turns before the cutoff under garbo_rolloverBuffer = crimboLastCallMin - 5,
@@ -1391,7 +1349,7 @@ boolean smmDTFinishGarboRunAt(string task, int adventures, int stopAt, string ar
 			smmDLog(task, "NOTE", "last call (plan v5 1.12 a): " + smmDSecondsToCutoff() + " seconds to the cutoff leave no garbo turn before it; garbo is not called");
 			return false;
 		}
-		command = smmDTGarboTurnsCommand(smmDTGarboScript(), turns, args, smmDSettingBool("garboNoDiet"));
+		command = smmDTGarboTurnsCommand(turns, args, smmDSettingBool("garboNoDiet"));
 		rolloverMin = smmDTLastCallGarboBufferFrom(smmDRolloverBufferMinNow()); // the cutoff in force, never shorter than rolloverBufferMin
 	} else command = smmDTGarboFinalCommand(stopAt, args);
 	// garbo.final's and diet.finish's own spend-down has run already, or cannot (map down, stopped, ceiling, no vein at or above the floor).
@@ -2233,7 +2191,8 @@ SmmDailyMetricsRow smmDTBuildMetricsRow(
 	row.allowanceRemaining = max(0, allowanceRemaining);
 
 	// Calibration signals (garboResults* are non-resetting prefs, so require a completed garbo run today)
-	int garboMeat = garboCompletedToday ? max(0, smmDGet("garboResultsMeat").to_int()) : 0;
+	// Signed: a run that cost Meat (its cash alone, items aside) is recorded as a loss, not as 0 (#545)
+	int garboMeat = garboCompletedToday ? smmDGet("garboResultsMeat").to_int() : 0;
 	row.garboTotalMeatPerTurn = smmDailyMetricsGarboMeatPerTurn(garboMeat, garboPrefTurns);
 	SmmBarfSample barf = smmDailyMetricsParseBarf(sessionLog);
 	row.barfRawMeatPerTurn = barf.rawMeatPerTurn;
@@ -2358,6 +2317,12 @@ void smmDTDCVapor() {
 	smmDCVaporWithReserve(smmDTYachtzeeReservedCost());
 }
 
+// The legacy clean-up must run even when the correspondent's counts cannot be saved.
+void smmDTRunEnd() {
+	try { smmDESaveCounts(); }
+	finally { smmDLRunEnd(); }
+}
+
 boolean smmDTRegisterAll() {
 	// 0 preflight
 	smmDTAdd(0, "day.open", "record the opening Meat and check the shared settings", "", "", "smmDTOpen", "", "", "on", "on");
@@ -2367,6 +2332,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(0, "crimbo.notice", "Crimbo 2026 close (plan v5 3.6): look for the closing notice (main.php, the island) until one is seen, and print the notice or the fallback in force", "smmDCCNoticeReady", "smmDCCNoticeDone", "smmDCCNotice", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
+	// first, before anything buys or uses a delivered item (#578)
+	smmDTAdd(1, "eudora", "the correspondent (smm.daily.eudora: off, report or act): read the owned list and the setting, record the delivery, VIP total and quest, and set the slot plan's default", "smmDEReady", "", "smmDERun", "", "nobuy", "off", "on");
 	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price, 2x the average sale price and any item cap", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
 	smmDTAdd(1, "mp.bootstrap", "restore MP from free sources, then repeat any breakfast summon that failed", "", "smmDTBootstrapDone", "smmDTBootstrap", "", "nobuy", "on", "on");
 	smmDTAdd(1, "breakfast.second", "second breakfast: collections, mood, outfit, daily buffs", "", "smmDLSecondBreakfastDone", "smmDNSecondBreakfast", "smmDLSecondBreakfast", "", "legacy", "on");
@@ -2429,6 +2396,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(5, "halloween", "on Halloween: freecandy spends on trick-or-treat blocks all the adventures garbo left (it keeps smm.daily.halloweenGarboTurns), when a block beats the turn value", "smmDTHalloweenReady", "smmDHDone", "smmDHalloween", "", "turns", "off", "on");
 	smmDTAdd(5, "crimbo.store.lab", "Crimbo 2026 (plan v5 1.12 d): right after the labyrinth (halloween, between them, runs only on Halloween), 3.2's conversion from owned spare gems, then crimbo.store's deposits and listings within the day's caps; the close runs both again", "smmDTStoreAfterLabReady", "", "smmDTStoreAfterLab", "", "nobuy", "off", "on");
 	// 6 nightcap
+	// after the completion phase, also on a day that runs it behind the labyrinth (#578)
+	smmDTAdd(6, "eudora.late", "the correspondent switch that waited for today's New-You quest, or that eudora could not make", "smmDELateReady", "", "smmDELate", "", "nobuy", "off", "on");
 	smmDTAdd(6, "nightcap.before", "beforeOverdrunkGoodNight: store, route, Oliver's Place, Shadow Rifts", "smmDTSoberAfterGarboReady", "", "smmDNBeforeOverdrunk", "smmDLBeforeOverdrunk", "turns", "legacy", "on");
 	smmDTAdd(6, "diet.turngen", "diet.ash: chocolates, sausages and other turn generation", "smmDTSoberAfterGarboReady", "", "smmDTDietTurngen", "", "", "on", "on");
 	// plan v5 2.6 / D5 (#515): after diet.turngen has made the day's late turns and before garbo.final spends them, so a
@@ -2458,8 +2427,8 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");
 
-	smmDHookRunStart = "smmDTRunStart";
-	smmDHookRunEnd = "smmDLRunEnd";
+	smmDHookRunStart = "smmDLRunStart";
+	smmDHookRunEnd = "smmDTRunEnd";
 	smmDHookInterrupted = "smmCOnInterrupted";
 	smmDHookDeferredAfter = "smmDTDeferredAfter";
 	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";
