@@ -293,3 +293,17 @@ The case has grown since: on 2026-12-23 it held 182 Breathitin (stored leader 17
 - KoLmafia records the Pretentious Artist quest (`questM02Artist`) as unstarted since the last ascension.
 - No Driving Observantly effect was gained in the logs since the train set went in.
 - The metrics file has no ordinary Barf day with the train set installed, because the labyrinth started on 2026-12-16.
+- **Verdict table in section 6.2 (author, 2026-12-24):** case file of 12-23, stored ranks (mostly 11-23 to 11-28, ores 12-21 and 12-23) and pricegun on 12-24.
+
+  | Item | Case | Tenth other / leader | Average |
+  |---|---|---|---|
+  | linoleum / asbestos / chrome / bubblewrap ore | 819 / 867 / 850 / 1,122 | 2,632 / 3,710 / 1,706 / 3,175 (tenth) | 100 / 111 / 100 / 100 |
+  | teflon ore | 837 | 557 / 2,952 | 150 |
+  | cottage cheese | 7,519 | 12,210 / 166,666 | 100 |
+  | profane parrot / currrse / harpoon | 124 / 24 / 965 | leaders 140 / 148 / 2,351 | 4,292 / 767 / 103 |
+  | cutlass / tamale / drawers | 1 / 11 / 153 | leaders 195 / 483 / 1,041 | 1,472 / 100 / 102 |
+  | bone broth / star pop / tofu pop | 17 / 7 / 223 | leaders 70 / 318 / 541 | 186 / 1,690 / 939 |
+  | Medical-Grade Wine / Homebodyl / Fleshazole | 7 / 120 / 73 | leaders 197 / 637 / 293 | 5,202 / 2,021 / 8,881 |
+  | anti-pain / anti-odor / anti-burn cream | 148 / 74 / 30 | leaders 642 / 1,169 / 72 | 3,915 / 6,632 / 27,091 |
+
+  The three single-stat wines (Fortifying, Smartifying, Limbering) cost 2.5 to 9.7 million to #1. Base booze, rolls and toast are beyond the line at both milestones or already in the top ten.

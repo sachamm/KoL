@@ -9,6 +9,7 @@
 | 5 | 9.7 | 9.7 | 9.6 | 9.2 | 9.2 | **9.48** |
 | 6 | 9.7 | 9.7 | 9.4 | 9.0 | 9.6 | **9.48** |
 | 7 | 9.7 | 9.7 | 9.5 | 9.2 | 9.6 | **9.54** |
+| 8 | 9.5 | 9.8 | 9.7 | 9.3 | 9.6 | **9.58** |
 
 ## Round 1
 
@@ -143,3 +144,18 @@ After round 5 the author also shortened section 6.2. Item-by-item buying belongs
 | 10 | Purchases for 6.1 could be put in the case (IoTM) | Hatch and open at once (6.1) |
 
 Section 6.2 was also reordered: the rule first, then the goods held, then the script settings.
+
+## Round 8
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Polka Pop has no decision (efficiency, Museum) | Sell (1, 6.2) |
+| 2 | The list of passing gaps is incomplete, and the rule never prices a top-ten place (efficiency, KoLmafia, Museum) | The rule now tests both milestones and counts the sale value of copies held. The author recomputed every tradeable workshed product from the case file, stored ranks and pricegun, and replaced the lists by one verdict table (6.2, sources) |
+| 3 | Refreshing the ore ranks starts purchases (KoLmafia) | Stated as intended (6.2) |
+| 4 | The visitor comparison can credit goods that will not sell (efficiency) | Limited to about 30 days of sales plus passing gaps (4.1) |
+| 5 | One paid fight for cold damage is safe and cheap (KoL) | Allowed, before the first consult (5, follow-up 5) |
+| 6 | The Artist quest has no cost (IoTM) | Estimate and combined figure added (1, 6.1) |
+| 7 | Opened Choir counted twice; cube exception missing in section 1; no timing for a sale (IoTM) | Done (1, 6.4) |
+| 8 | Milestone value misdescribed; single Choir foods have no owner (Museum) | Done (6.2) |
+
+By the new rule the anchor bombs (started) and anti-freeze creams have a verdict, so neither is left to Sacha any more.
