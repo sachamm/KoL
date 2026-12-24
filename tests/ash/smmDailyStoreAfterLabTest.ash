@@ -24,6 +24,10 @@ void testReady() {
 	check(smmDTStoreAfterLabReadyFrom("", true, true) == "crimbo.labyrinth has not finished today", "while the labyrinth is still to run, it waits");
 	check(smmDTStoreAfterLabReadyFrom("", false, false) == "not a labyrinth day", "outside a labyrinth day it waits (the close's crimbo.store lists)");
 	check(smmDTStoreAfterLabReadyFrom("smm.daily.crimboStore is false", true, false) == "smm.daily.crimboStore is false", "crimbo.store's own switch turns it off too");
+	check(smmDTStoreLabShopWhyFrom("on", "") == "", "the conversion runs when crimbo.shop.close is on and A Demonic Store is open");
+	check(smmDTStoreLabShopWhyFrom("off", "") == "crimbo.shop.close is off" && smmDTStoreLabShopWhyFrom("dry", "") == "crimbo.shop.close is dry",
+		"crimbo.shop.close off or dry: the store pass lists without converting");
+	check(smmDTStoreLabShopWhyFrom("on", "smm.daily.crimboShop is false") == "smm.daily.crimboShop is false", "and the shop's own switch is kept");
 }
 
 void testWiring() {

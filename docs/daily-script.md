@@ -2188,7 +2188,8 @@ follows), and 10 turns without Dinsey access (no garbo call, no ticket).
 **(d) The store after the labyrinth (#524).** `crimbo.store.lab` (phase 5) runs
 once a labyrinth day, as soon as `crimbo.labyrinth` is finished or failed for the
 day. It runs 3.2's conversion, the 1-, 10- and 100-gem rows of `crimbo.shop.close`
-from owned spare gems only (no mall gem is bought before the finish). Then it runs
+from owned spare gems only (no mall gem is bought before the finish), when
+`crimbo.shop.close` is on. Then it runs
 `crimbo.store`'s deposits and listings. It is registered after `halloween`, which
 runs only on Halloween, so in December it follows the labyrinth. On a Crimbo-order
 day the grinds moved behind the labyrinth run first. It never runs outside a

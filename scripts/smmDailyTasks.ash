@@ -1454,9 +1454,14 @@ string smmDTStoreAfterLabReadyFrom(string storeWhy, boolean labyrinthDay, boolea
 string smmDTStoreAfterLabReady() {
 	return smmDTStoreAfterLabReadyFrom(smmDCStoreReady(), smmDLabyrinthDayMarked(), smmDTaskPending("crimbo.labyrinth"));
 }
+// The conversion follows crimbo.shop.close's own mode: off or dry there, none here.
+string smmDTStoreLabShopWhyFrom(string shopMode, string shopReady) {
+	if (shopMode != "on") return "crimbo.shop.close is " + shopMode;
+	return shopReady;
+}
 void smmDTStoreAfterLab() {
 	string task = "crimbo.store.lab";
-	string shopWhy = smmDCShopReady();
+	string shopWhy = smmDTStoreLabShopWhyFrom(smmDTaskIndex contains "crimbo.shop.close" ? smmDConfiguredMode(smmDTasks[smmDTaskIndex["crimbo.shop.close"]]) : "off", smmDCShopReady());
 	if (shopWhy == "") smmDCShopRows(task, false); // owned spare gems only: no mall buying before the finish
 	else smmDLog(task, "NOTE", "no conversion before listing: " + shopWhy);
 	smmDCStoreAs(task);
