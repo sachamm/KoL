@@ -1017,6 +1017,16 @@ if case_done crimbo_replay && grep -q "SMM_REPLAY_DONE" "$cf"; then
 	for cls in collected resistance_short unknown; do
 		grep -q "^page	$cls	" "$replay_out" || replay_missing="$replay_missing page:$cls"
 	done
+	# The 23 Dec post-pile day (plan v5 5.2): its own "pp" sections and counts.
+	for sec in pe day map floor piles pile pilevalue veins vein veinvalues ranked tail; do
+		grep -q "^pp	$sec	" "$replay_out" || replay_missing="$replay_missing pp:$sec"
+	done
+	pp_piles="$(grep -c '^pp	pile	' "$replay_out" || true)"
+	pp_veins="$(grep -c '^pp	vein	' "$replay_out" || true)"
+	[ "$pp_piles" = "$(awk -F'\t' '$1=="pp" && $2=="piles"{print $3; exit}' "$replay_out")" ] || replay_missing="$replay_missing pp:pile-count"
+	[ "$pp_veins" = "$(awk -F'\t' '$1=="pp" && $2=="veins"{print $3; exit}' "$replay_out")" ] || replay_missing="$replay_missing pp:vein-count"
+	[ "$((pp_piles + pp_veins))" -eq 623 ] || replay_missing="$replay_missing pp:map-coverage($((pp_piles + pp_veins))!=623)"
+	grep -q "^split	ppday	" "$replay_out" || replay_missing="$replay_missing pp:split"
 	if [ "${SMM_REPLAY_UPDATE:-}" = 1 ]; then
 		if [ -z "$replay_missing" ]; then cp "$replay_out" "$REPLAY_DIR/golden.txt" && echo "note: rewrote tests/fixtures/crimbo-replay/golden.txt"
 		else echo "note: golden.txt not rewritten: the replay is missing$replay_missing"; fi

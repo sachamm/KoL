@@ -3,7 +3,8 @@
 // functions, and every decision is printed as a "REPLAY" line.
 // tests/smmdaily-tests.sh compares those lines with
 // tests/fixtures/crimbo-replay/golden.txt (SMM_REPLAY_UPDATE=1 rewrites it).
-// The fixtures are 20 Dec 2026 (447 labyrinth turns, 127 zero-turn piles);
+// The fixtures are 20 Dec 2026 (447 labyrinth turns, 127 zero-turn piles),
+// and 23 Dec 2026 for the post-pile "pp" lines at the end (replayPostPile);
 // see tests/fixtures/crimbo-replay/README.md.
 //
 // The "floor" line is today's max(crimboStopValue, 4,500), the floor with the
@@ -64,6 +65,110 @@ void outSplit(string tag, float [int] ranked, int turns, float voa, float extras
 	string state = smmDCSFormatSplit("20261220:1:1", "labyrinth", s, x, x5, 0, ties);
 	SmmDCSplitState st = smmDCSParseSplitFrom(state, "20261220:1:1");
 	out("splitstate|" + tag + "|" + state + "|ok|" + st.ok + "|k|" + st.k + "|O|" + fmt(st.outside));
+}
+
+// Plan v5 5.2 (#393): a post-pile day, 23 Dec 2026, on its own fixtures
+// (smm-replay-postpile-*.txt: 623 labyrinth turns, 183 piles, the Giant Vein
+// and 439 veins, 1 zero-turn visit). Its lines start "pp": the gem prices, the
+// day, the pile ranking and the vein tail the day lived on, their values at
+// P(e) part (a), the ranked values, how many sit under the floor and VOA, and
+// the split's k, O and X at the day's turns. Returns what failed to load ("" if
+// nothing): a fixture that did not load must not pass as a shorter golden.
+string replayPostPile(int turnValue) {
+	string day = "20261223";
+	string [int] pg;
+	file_to_map("smm-replay-postpile-pricegun.txt", pg);
+	float [string] gemValues;
+	foreach id, resp in pg {
+		matcher name = create_matcher("\"name\"\\s*:\\s*\"(Hell [a-z]+)\"", resp);
+		if (!name.find()) continue;
+		string elem = smmDCLGemNameToElement(name.group(1));
+		if (elem != "") gemValues[elem] = smmDCLabyrinthRuleValue(resp, id, 0, 0);
+	}
+	SmmDCLTurn [string] turns;
+	file_to_map("smm-replay-postpile-turns.txt", turns);
+	int dayTurns = 0;
+	int daySkips = 0;
+	string [string] veinGem; // the map has no vein elements: the gem each vein gave stands in
+	foreach key, t in turns {
+		if (!key.starts_with(day)) continue;
+		if (t.kind == "pile" || t.kind == "vein") dayTurns += 1;
+		else if (t.kind == "skip") daySkips += 1;
+		if (t.kind != "vein") continue;
+		string [int] got = split_string(t.items, ":");
+		string elem = count(got) == 2 ? smmDCLGemNameToElement(got[0]) : "";
+		if (elem != "" && t.pos != "") veinGem[t.pos] = elem;
+	}
+	SmmDCLMapRow [string] rows;
+	file_to_map("smm-replay-postpile-map.txt", rows);
+	// The counts are the fixtures' own (README); change them with the fixtures.
+	string missing = "";
+	if (count(gemValues) != 6) missing += " pp-pricegun";
+	if (dayTurns != 623 || daySkips != 1) missing += " pp-turns";
+	if (count(rows) != 623) missing += " pp-map";
+	if (missing != "") return missing;
+	smmDCLMapLoaded = true;
+	clear(smmDCLMapCache);
+	foreach pos, row in rows smmDCLMapCache[pos] = row;
+
+	foreach elem in kReplayElems out("pp|pe|" + elem + "|" + to_string(gemValues[elem], "%.4f"));
+	out("pp|day|" + day + "|turns|" + dayTurns + "|skips|" + daySkips);
+	out("pp|map|" + count(rows));
+	float floorValue = max(smmDSettingInt("crimboStopValue"), turnValue).to_float();
+	out("pp|floor|" + fmt(floorValue));
+	SmmDCLPile [int] piles = smmDCLPilesFrom(rows, false, gemValues);
+	out("pp|piles|" + count(piles) + "|worth|" + smmDCLWorthPiles(piles, floorValue));
+	float pileValue = 0.0;
+	foreach i, p in piles {
+		float gems = p.giant ? smmDCLGiantVeinGems() : smmDCLPileGems(p.pos, p.distance);
+		out("pp|pile|" + p.pos + "|" + p.element + "|" + (p.giant ? "giant" : "pile") + "|" + fmt(gems));
+		pileValue += p.value;
+	}
+	out("pp|pilevalue|" + fmt(pileValue));
+	string [int] veins = smmDCLExecutableVeins();
+	out("pp|veins|" + count(veins));
+	foreach i, pos in veins out("pp|vein|" + pos);
+	string [int] veinElems = smmDCLVeinElemsFrom(veins);
+	foreach i, pos in veins if (veinElems[i] == "" && (veinGem contains pos)) veinElems[i] = veinGem[pos];
+	int [string] noNeed;
+	float [string] noRepl;
+	float [int] veinA = smmDCSVeinValuesFrom(veinElems, gemValues, noNeed, noRepl);
+	float veinTotal = 0.0;
+	int veinPriced = 0;
+	foreach i, v in veinA if (v >= 0.0) { veinTotal += v; veinPriced += 1; }
+	out("pp|veinvalues|priced|" + veinPriced + "|of|" + count(veinElems) + "|a|" + fmt(veinTotal));
+
+	float [int] pileVals;
+	boolean [int] pileGiant;
+	foreach i, p in smmDCLPilesAtShadowPriceFrom(piles, gemValues, noNeed, noRepl)
+		if (p.value >= 0.0) { int n = count(pileVals); pileVals[n] = p.value; pileGiant[n] = p.giant; }
+	float [int] noRooms;
+	int [int] noRoomCaps;
+	float [int] ranked = smmDCSRankedAtLeastFrom(smmDCSRankedFrom(pileVals, pileGiant, veinA, noRooms, noRoomCaps, dayTurns, dayTurns), 0.0);
+	float rankedSum = 0.0;
+	int underFloor = 0;
+	int underVoa = 0;
+	foreach i, v in ranked {
+		rankedSum += v;
+		if (v < floorValue) underFloor += 1;
+		if (v < turnValue) underVoa += 1;
+	}
+	int last = count(ranked) - 1;
+	out("pp|ranked|" + count(ranked) + "|sum|" + fmt(rankedSum) + "|first|" + fmt(ranked[0]) + "|last|" + fmt(ranked[last]));
+	// The tail: the ranked values at each tenth of the day, and the count under the floor and VOA.
+	string tail = "pp|tail|underFloor|" + underFloor + "|underVOA|" + underVoa;
+	for d from 1 to 9 tail += "|" + d + "0%|" + fmt(ranked[min(last, (count(ranked) * d) / 10)]);
+	out(tail);
+	float ticket = smmDCSTicketFrom(false, false, 120000);
+	float noTicket = smmDCSTicketFrom(true, false, 120000);
+	outSplit("ppday", ranked, dayTurns, turnValue, 40000.0, ticket);
+	outSplit("ppdayaccess", ranked, dayTurns, turnValue, 40000.0, noTicket);
+	outSplit("ppdayextras0", ranked, dayTurns, turnValue, 0.0, ticket);
+	// Under the Definitions' G(n) (#526) at r 0.60 and a 149,000 ticket, as the P6 lines above.
+	smmDCSGarboNow = smmDCSGarboModelFrom(3000.0, 0.6, 0, 0);
+	outSplit("ppp6r0.60", ranked, dayTurns, turnValue, 50000.0, smmDCSTicketFrom(false, false, 149000));
+	smmDCSGarboNow = new SmmDCSGarboModel();
+	return "";
 }
 
 void main() {
@@ -296,6 +401,15 @@ void main() {
 		foreach x, v in ranked if (v >= turnValue) ki += 1;
 		ki = min(dayTurns, ki);
 		out("interim|" + tag + "|T|" + dayTurns + "|split|" + k + "|interim|" + ki + "|garbo|" + ((dayTurns - ki) >= 40) + "|same|" + (k == ki));
+	}
+
+	string ppMissing = replayPostPile(turnValue);
+	if (ppMissing != "") {
+		print("SMM_REPLAY_INCOMPLETE:" + ppMissing);
+		clear(smmDCLMapCache);
+		smmDCLMapLoaded = false;
+		smmDTestMode = false;
+		return;
 	}
 
 	clear(smmDCLMapCache);

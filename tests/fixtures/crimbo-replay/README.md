@@ -10,6 +10,9 @@ Plan 5.2 replay harness (#390, lane C #393); copied read-only from runtime data 
 | `smm-replay-pages.txt` | One page per pile outcome class | `resistance_short` is the raw capture of 23 Dec (`smm-crimbo26-page-20261223-<id>-1.txt`, the pile's body line, password hashes already redacted by the writer); `collected` and `unknown` are reconstructed from log text. |
 | `confirmed-dead-3day.json` | Plan 2.3/5.2 fixture (127 skips + 16 cold controls) | Real coordinates/elements; synthetic days and potion tests. |
 | `requirements.json` | 7 ++ stench piles naming resistance requirements | From 18-21 Dec `resistance_short` fingerprints (journal integer distance kept for provenance). |
+| `smm-replay-postpile-turns.txt` | 23 Dec turns, a post-pile day (624 rows: 623 turns, 183 piles, the Giant Vein, 439 veins, 1 zero-turn `resistance_short` visit) | Copied 24 Dec; epoch `20261223:1:1`, turns renumbered from 1; the columns the replay and the join read kept (kind, pos, element, items, distance, poiType, elemRes, need, yieldHalf, outcome), the rest blanked. |
+| `smm-replay-postpile-map.txt` | The 623 positions visited on 23 Dec, from that night's map file | `spent` reset to `false`; pile rows keep distance, `trial` and title, the Giant Vein its distance and element, veins only `vein`. |
+| `smm-replay-postpile-pricegun.txt` | The 23 Dec Pricegun answers for the 6 Hell gems | Kept the fields the gem rule reads (value, sales' unit price and quantity, history). |
 | `golden.txt`, `join-golden.txt` | Expected ASH replay and Node join output | Generated via `SMM_REPLAY_UPDATE=1 bash tests/smmdaily-tests.sh`. |
 | `smm-replay-writer-turns.txt` | 9 synthetic rows in the shapes the labyrinth writes since 22 Dec (21 columns): a listed pile, a shortfall and its retry keyed `|2` in the same turn, a vein with nothing to mine, a mined vein, a `dead` marker, a Giant Vein | `map_to_file` output of `SmmDCLTurn` rows; `tests/ash/smmDailyCrimboPilesTest.ash` rebuilds the rows and fails when the file differs (#431). Coordinates, values and the player are made up. |
 
@@ -24,6 +27,12 @@ After the page classes the golden pins lane B's pure functions on the same day:
 - `gn`, `p6r*`, `interim` (plan v5 2.4, #526): the Definitions' G(n) at b = 3,000, extras 50,000 and a 149,000 ticket with 30 bones dropped, for r 0.60, 0.09 and 0; the day's split and the Definitions case under it, with and without Dinsey access; and the split's k against the interim's (2.2 with 1.12(f)). The lines above them keep the pre-P6 G (no bone term, flat extras).
 
 On 20 Dec at these prices every one of the 447 ranked values beats the turn value, so the split gives all 447 turns to the labyrinth (O 5,828); with Dinsey access it keeps one turn for garbo.
+
+## The post-pile day (plan v5 5.2)
+
+The golden's `pp` lines replay 23 Dec, the first day after the shared list ran low (F1 of #469): the gem prices, the pile ranking (183 piles and the Giant Vein, 178 of the 184 worth more than the floor), the 439 veins in mining order, their values at P(e) part (a), the 623 ranked values with a tenth-by-tenth tail and the counts under the floor (445) and VOA (440), and the split at the day's 623 turns (`ppday`, `ppdayaccess`, `ppdayextras0`, `ppp6r0.60`). At these prices a vein is worth 4 x 1,017.7 = 4,071, under VOA, so the split gives the labyrinth k = 183 (the 182 piles worth more than VOA, and the Giant Vein; O 4,820) and garbo the other 440 turns, where the day mined all 439 veins under the 5,175 floor. `crimbo-replay-tests.cjs` replays the day's P&L line from the fixture (12,970 of 12,949 pile gems, the Giant Vein's 800, 1,759 gems from 439 veins) and Acceptance 4: realised 7,401,173 against an optimum of 7,882,787, ratio 0.94 (pass).
+
+The Dec 22 day of v5 5.2 (3,509 skips -> under 110 with the used list) cannot be replayed from archived data: the used list also reads the feed's `&mine=1` answer (#413), and Dec 22's was never kept (the map file is rewritten nightly). From the turns file alone, 717 of the 3,509 skips were at positions not taken on Dec 18-21 (the 400 piles taken by hand on Dec 17 predate the file). The live day after the fix is the better evidence: 23 Dec had 1 zero-turn visit. The Giant Vein's fourth attempt and the finish time are run behaviour, not pure functions.
 
 ## Pages
 
