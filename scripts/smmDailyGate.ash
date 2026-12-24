@@ -71,6 +71,7 @@ int smmDBookPurchases(boolean commitOpen) {
 	int alreadyGarbo = max(0, smmSpendOperatingProperty(kSmmSpendGarboKey).to_int());
 	int alreadyOperating = max(0, smmSpendOperatingProperty(kSmmSpendOperatingKey).to_int());
 	int alreadyPending = max(0, smmSpendOperatingProperty(kSmmSpendGarboPendingKey).to_int());
+	smmSpendPickaxeSeeLog(log); // the pickaxe ladder's purchases are on its own ledger (plan v5 3.1, #473)
 	SmmDPurchaseBooking booked = smmDBookPurchaseLog(log, loggedSpent, dietBought, alreadyGarbo, alreadyOperating, alreadyPending, commitOpen, smmSpendOperatingProperty(kSmmSpendOpenGarboCommittedKey));
 	smmSpendOpenGarbo = booked.openGarbo;
 	smmSpendSetOperatingProperty(kSmmSpendGarboKey, booked.garbo);

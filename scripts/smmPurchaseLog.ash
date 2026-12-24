@@ -11,6 +11,7 @@ record SmmDPurchase {
 	boolean mall;
 	boolean garbo;     // requested inside a completed smmDTGarboRun segment
 	boolean openGarbo; // requested inside a trailing open BEGIN segment (no END yet)
+	boolean ladder;    // the pickaxe ladder's own ledger (plan v5 3.1, #473): never operating spend
 };
 
 record SmmDPurchaseBooking {
@@ -24,6 +25,49 @@ record SmmDPurchaseBooking {
 	int garboPending;
 	string openGarboCommitted; // "<segment start>:<Meat>" of a trailing open segment already committed to operating
 };
+
+// Plan v5 3.1 (#473): a Crimbonium pickaxe bought at Uncle P's Antiques to
+// sell again is on the pickaxe ladder's own ledger (smmPickaxeLedger.ash),
+// whoever bought it: KoLmafia's line for it carries the price it expected, not
+// the price paid (17 Dec 2026: eight pickaxes that cost 9,720,000 Meat were
+// logged as 23,400,000), so booking it would empty the day's budget and set
+// the financial hold.
+boolean smmDLadderPickaxeLine(string name, string source) {
+	return source == "Uncle P's Antiques" && (name == "Crimbonium pickaxe" || name == "Crimbonium pickaxes");
+}
+// The ladder's sale coupons are the mall purchases it made between its own
+// matched "smmDaily pickaxe BEGIN <id>" and "smmDaily pickaxe END <id>" lines.
+// A coupon bought anywhere else, or inside a segment with no END, is booked
+// as any other purchase.
+boolean smmDLadderCouponName(string name) {
+	return name == "post-holiday sale coupon" || name == "post-holiday sale coupons";
+}
+boolean smmDInLadderSegment(string log, int at) {
+	string pending;
+	int pendingStart;
+	boolean inside = false;
+	matcher marker = create_matcher("(?m-s)^(?:> )?smmDaily pickaxe (BEGIN|END) ([^ \\t\\r\\n]+)[ \\t\\r]*$", log);
+	while (find(marker)) {
+		if (group(marker, 1) == "BEGIN") {
+			pending = group(marker, 2);
+			pendingStart = end(marker);
+		} else {
+			if (pending != "" && pending == group(marker, 2) && pendingStart < at && at < start(marker)) inside = true;
+			pending = "";
+		}
+	}
+	return inside;
+}
+SmmDPurchase [int] smmDNonLadderPurchases(SmmDPurchase [int] purchases) {
+	SmmDPurchase [int] rest;
+	foreach i, p in purchases if (!p.ladder) rest[count(rest)] = p;
+	return rest;
+}
+int smmDLadderPurchaseCount(SmmDPurchase [int] purchases) {
+	int n = 0;
+	foreach i, p in purchases if (p.ladder) n += 1;
+	return n;
+}
 
 // KoLmafia logs each purchase request as
 //   buy 3 drum machine for 3400 each from shop #1733788 on 20261123
@@ -69,6 +113,8 @@ SmmDPurchase [int] smmDParsePurchases(string log) {
 		while (segment < count(segmentEnd) && segmentEnd[segment] < start(line)) segment += 1;
 		p.garbo = segment < count(segmentEnd) && segmentStart[segment] < start(line) && start(line) < segmentEnd[segment];
 		p.openGarbo = !p.garbo && pending != "" && pendingStart < start(line);
+		p.ladder = smmDLadderPickaxeLine(p.name, p.source)
+			|| (p.mall && smmDLadderCouponName(p.name) && smmDInLadderSegment(log, start(line)));
 		if (p.quantity > 0 && p.price > 0) found[count(found)] = p;
 	}
 	return found;
@@ -155,7 +201,8 @@ int smmDOperatingFrom(int logTotal, int accountedElsewhere, int alreadyBooked) {
 // Provisional guarded-garbo charges (alreadyGarboPending) reconcile cleanly when
 // the segment closes, or fold into operating when commitOpen is true.
 SmmDPurchaseBooking smmDBookPurchaseLog(string log, int loggedSpent, int dietBought, int alreadyGarbo, int alreadyOperating, int alreadyGarboPending, boolean commitOpen, string alreadyOpenCommitted) {
-	SmmDPurchase [int] purchases = smmDParsePurchases(log);
+	// the pickaxe ladder's purchases are on its own ledger (plan v5 3.1, #473)
+	SmmDPurchase [int] purchases = smmDNonLadderPurchases(smmDParsePurchases(log));
 	SmmDPurchaseBooking booking;
 	booking.count = count(purchases);
 	booking.total = smmDPurchaseTotal(purchases);

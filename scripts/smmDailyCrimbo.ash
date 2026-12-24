@@ -41,7 +41,7 @@ boolean smmDCSettings =
 	&& smmDDeclare("crimboStore", "true", "Crimbo 2026: put Crimbo items in the Display Case up to the Museum target and list spare copies in the store within the daily sales caps")
 	&& smmDDeclare("crimboGemReserve", "0", "spare copies of each Hell gem kept in reserve for future high-tier Demonic Store unlocks (e.g. 1,000-gem rows)")
 	&& smmDDeclare("crimboFamiliarShackleSafe", "false", "set true only after verifying familiar shackle's blue-text downside does not impair combat familiars")
-	&& smmDDeclare("crimboSellPickaxe", "true", "auto-list spare Crimbonium pickaxe drops above the Museum target when mall_price >= 2,000,000")
+	&& smmDDeclare("crimboSellPickaxe", "true", "auto-list spare Crimbonium pickaxe drops above the Museum target at the rolling market ask (no 2,000,000 floor since plan v5 3.1)")
 	&& smmDDeclare("crimboEarlyLiquidity", "true", "during Days 1-5, raise the daily sales cap on non-store-made drops to at least 5 spare copies/day")
 	&& smmDDeclare("crimboManagedShop", "", "item IDs whose shop listings were created by crimbo.store and may be repriced automatically (| separated)")
 	&& smmDDeclare("crimboContinuesTomorrow", "false", "opt-in: value diet.finish rollover turns with the Crimbo curve instead of ordinary smm.TurnValue")
@@ -961,11 +961,6 @@ boolean smmDCCraftBeatsMall(int gemCount, float gemValue, int itemMallPrice) {
 	return gemCount * gemValue <= itemMallPrice;
 }
 
-// Auto-sell spare Crimbonium pickaxes above Museum target when mall >= 2M.
-boolean smmDCPickaxeListOk(boolean sellPickaxe, int mallPrice) {
-	return sellPickaxe && mallPrice >= 2000000;
-}
-
 // Copies of a store item to make today: the Museum still needs `gap`, and the
 // sales cap allows `cap` a day, less what was already made today.
 int smmDCMakeToday(int gap, int cap, int madeToday) {
@@ -1656,6 +1651,7 @@ void smmDCStore() {
 			if (deposit > 0 && !smmMuseumDeposit(it, deposit)) smmDLog(task, "NOTE", "could not put " + deposit + " " + name + " in the Display Case");
 		}
 		if (handSold contains name || !it.tradeable) continue;
+		if (name == "Crimbonium pickaxe" && smmPXLadderOwnsListing(smmDSetting("crimboPickaxeResale"), smmDGet(kSmmPXLotsKey))) continue; // the pickaxe ladder lists pickaxes (plan v5 3.1, #473)
 		if (gemAsk) { // plan v5 3.3: the ask searched at this store run, for a hand-made lot too
 			smmDCStoreGemNow(task, it, name, gemAsks[it].ask, inShop);
 			continue;
@@ -1670,7 +1666,6 @@ void smmDCStore() {
 		int price = smmDCListPrice(smmDCMarket(it), 0);
 		if (price <= 0) continue;
 		int mallPrice = mall_price(it);
-		if (name == "Crimbonium pickaxe" && !smmDCPickaxeListOk(sellPickaxe, mallPrice)) continue;
 		string block = smmDCPriceBlock(price, mallPrice);
 		if (block != "") {
 			smmDLog(task, "NOTE", "did not list/reprice " + name + " at " + price + ": " + block);
@@ -1689,7 +1684,6 @@ void smmDCStore() {
 			if (ask != price) smmDLog(task, "NOTE", name + " ask " + ask + " (3.2: own shop " + inShop + ", own sales " + ownSales + "/day, mall " + mallPrice + ")");
 			price = ask;
 		}
-		if (name == "Crimbonium pickaxe") price = max(2000000, price);
 		if (managedInShop && shop_price(it) != price) {
 			if (reprice_shop(price, it)) smmDLog(task, "NOTE", "repriced " + inShop + " " + name + " in shop to " + price);
 			else smmDLog(task, "NOTE", "could not reprice " + name + " in shop to " + price);
