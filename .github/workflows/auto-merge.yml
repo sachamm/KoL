@@ -326,6 +326,9 @@ jobs:
               }
               return pr;
             }
+            function isStackedMergeRefusal(error) {
+              return Number(error?.status) === 403 && /stacked/i.test(error?.message || '');
+            }
             const lastActiveStagingReviewScanByRepo = new Map();
             async function runAutoMerge({
               github,
@@ -700,6 +703,31 @@ jobs:
                   });
                 } catch (error) {
                   core.warning(`Could not record the merge-conflict notice for PR #${pullNumber}: ${error.message}`);
+                }
+              }
+              async function notifyMergeRefused(pullNumber, headSha, error, getComments) {
+                try {
+                  const comments = getComments ? await getComments() : [];
+                  const pattern = /<!--\s*agent-merge-refused-notice:v1\s+(\{[\s\S]*?\})\s*-->/;
+                  const alreadyNotified = comments.some(comment => {
+                    if (!trustedGateActors.has(comment.user?.login)) return false;
+                    const marker = comment.body?.match(pattern);
+                    if (!marker) return false;
+                    try { return JSON.parse(marker[1]).commit_sha === headSha; } catch { return false; }
+                  });
+                  if (alreadyNotified) return;
+                  const detail = String(error?.message || 'no message').replace(/[\r\n`<>]+/g, ' ').trim().slice(0, 300);
+                  await github.rest.issues.createComment({
+                    owner,
+                    repo,
+                    issue_number: pullNumber,
+                    body: `<!-- agent-merge-refused-notice:v1 ${JSON.stringify({ commit_sha: headSha, status: Number(error?.status) })} -->\n` +
+                      `Every auto-merge gate passed for this head, but GitHub refused the merge request (HTTP ${Number(error?.status)}: ${detail}). ` +
+                      `GitHub does not merge a PR in a stack through that endpoint, so the auto-merge gate leaves this PR open: ` +
+                      `merge it through its stack, or reopen it as a PR outside the stack.`,
+                  });
+                } catch (noticeError) {
+                  core.warning(`Could not record the merge-refused notice for PR #${pullNumber}: ${noticeError.message}`);
                 }
               }
               const BRANCH_UPDATE_SLOT_MS = 30 * 60 * 1000;
@@ -1415,6 +1443,11 @@ jobs:
                   } catch (error) {
                     if (error.status === 405 || error.status === 409) {
                       core.warning(`Could not merge PR #${pr.number} (status ${error.status}): ${error.message}`);
+                      continue;
+                    }
+                    if (isStackedMergeRefusal(error)) {
+                      core.warning(`GitHub refused to merge PR #${pr.number} (status ${error.status}): ${error.message}`);
+                      await notifyMergeRefused(pr.number, headSha, error, async () => finalComments);
                       continue;
                     }
                     throw error;
