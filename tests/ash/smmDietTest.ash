@@ -2237,6 +2237,124 @@ int melangeUnits(float melangePrice, float x, string spareFn) {
 	return n;
 }
 
+// --- #542: always nightcap, the wineglass slot, the excess burn ------------------
+
+// Two overdrinks: big (20 adventures for 10,000) and small (8 for 2,000), at
+// 5,000 an adventure, over an empty liver.
+DietResult nightcapMarket() {
+	clear(dietConsumables);
+	DietItem big = toy("big wine", 20, "booze", 0, 5, 0, 10000);
+	DietItem small = toy("small wine", 8, "booze", 0, 1, 0, 2000);
+	smmDietAdd(big); smmDietAdd(small);
+	DietResult res = new DietResult();
+	res.overdrinks[0] = councilRow("big wine", councilSpec(big, 0, 5, 0, 20), 20, 20 * 5000 - 10000);
+	res.overdrinks[1] = councilRow("small wine", councilSpec(small, 0, 1, 0, 8), 8, 8 * 5000 - 2000);
+	return res;
+}
+DietSettings nightcapSettings(boolean hasSink, int sinkValue) {
+	DietSettings s = toySettings(5000);
+	s.organs = dtoSize(0, 0, 0); s.base = dtoSize(0, 0, 0);
+	s.hasSink = hasSink; s.sinkName = kSmmDietWineSinkName; s.sinkValue = sinkValue;
+	s.alwaysNightcap = true;
+	return s;
+}
+// The wineglass sink's value from overdrunkSinks-like rows: gross 4,500 less slotCost.
+int wineSinkValue(int slotCost) {
+	OverdrunkSink [int] sinks;
+	sinks[0] = new OverdrunkSink(kSmmDietWineSinkName, 4500, "garbo nodiet turns=%d");
+	sinks[1] = new OverdrunkSink("Beach Comb", 1000, "combo %d");
+	OverdrunkSink [int] c = smmDietCorrectSinks(sinks, 4500, false, slotCost);
+	foreach i, sk in c if (sk.name == kSmmDietWineSinkName) return sk.value;
+	return -1;
+}
+
+void testAlwaysNightcap() {
+	// the slot correction of the wineglass sink
+	OverdrunkSink [int] sinks;
+	sinks[0] = new OverdrunkSink(kSmmDietWineSinkName, 4500, "garbo nodiet turns=%d");
+	sinks[1] = new OverdrunkSink("Beach Comb", 1000, "combo %d");
+	OverdrunkSink [int] c1 = smmDietCorrectSinks(sinks, 4500, false, 600);
+	check(c1[0].name == kSmmDietWineSinkName && c1[0].value == 3900 && c1[1].value == 1000, "#542 the wineglass sink is worth a farming turn less its off-hand (4,500 - 600)");
+	OverdrunkSink [int] c2 = smmDietCorrectSinks(sinks, 4500, false, 4000);
+	check(c2[0].name == "Beach Comb" && c2[1].value == 500, "#542 a dear enough off-hand puts the Beach Comb first");
+	OverdrunkSink [int] c3 = smmDietCorrectSinks(sinks, 6000, true, 4000);
+	check(c3[0].name == kSmmDietWineSinkName && c3[0].value == 4500, "#542 smm.WineglassTurnValue is your own figure, taken as it is");
+	OverdrunkSink [int] c4 = smmDietCorrectSinks(sinks, 4500, false, 9000);
+	check(c4[1].value == 0, "#542 the corrected value never goes below 0");
+	string [string] wo; wo["wineslot"] = "700";
+	check(smmDietWineglassSlotCost(wo, 4500) == 700, "#542 wineslot=N sets the slot cost");
+	// the slot cost from owned off-hands: the best one's valued modifiers less the wineglass's own
+	float [string] rates; rates["Item Drop"] = 10.0; rates["Meat Drop"] = 5.0; rates["Familiar Weight"] = 20.0;
+	boolean [item] offs; offs[$item[carnivorous potted plant]] = true; offs[$item[latte lovers member's mug]] = true;
+	float best = max(smmDietOffhandTurnValue($item[carnivorous potted plant], rates), smmDietOffhandTurnValue($item[latte lovers member's mug], rates));
+	int want = max(0, round(best - smmDietOffhandTurnValue($item[Drunkula's wineglass], rates)));
+	check(smmDietSlotCostFrom(offs, rates) == want, "#542 the slot cost is the best owned off-hand's turn value less the wineglass's (" + want + ")");
+	boolean [item] noOffs;
+	check(smmDietSlotCostFrom(noOffs, rates) == max(0, round(0 - smmDietOffhandTurnValue($item[Drunkula's wineglass], rates))), "#542 no off-hand owned: nothing displaced");
+	float [string] meatOnly; meatOnly["Meat Drop"] = 5.0;
+	near(smmDietOffhandTurnValue($item[Half a Purse], meatOnly), numeric_modifier($item[Half a Purse], "Meat Drop") * 5.0, "#542 an off-hand's turn value is its valued modifiers");
+
+	// the fixture where the slot cost flips the choice: room for 8 adventures
+	// (the stop point is 0), the rest goes to the wineglass sink
+	DietResult res = nightcapMarket();
+	DietPlan noSlot = smmDietLatePlan(res, nightcapSettings(true, wineSinkValue(0)), true, false, 8);
+	check(noSlot.hasOverdrink && noSlot.overdrink.name == "big wine" && noSlot.overflow == 12 && noSlot.lapse == 0,
+		"#542 a wineglass turn worth 4,500: big wine, 12 of its adventures burned overdrunk (" + noSlot.overdrink.name + ", over " + noSlot.overflow + ")");
+	DietPlan withSlot = smmDietLatePlan(res, nightcapSettings(true, wineSinkValue(4000)), true, false, 8);
+	check(withSlot.hasOverdrink && withSlot.overdrink.name == "small wine" && withSlot.overflow == 0,
+		"#542 net of a 4,000 off-hand the wineglass turn is worth 500: small wine, which fits (" + withSlot.overdrink.name + ")");
+
+	// always: a nightcap even when none is worth its overflow, and the most efficient one
+	DietSettings none = nightcapSettings(false, 0);
+	DietPlan forced = smmDietLatePlan(res, none, true, false, 0);
+	check(forced.hasOverdrink && forced.overdrink.name == "small wine" && forced.lapse == 8,
+		"#542 no sink and no room: the nightcap is still drunk, the cheapest loss (" + forced.overdrink.name + ", " + forced.lapse + " lapse)");
+	none.alwaysNightcap = false;
+	check(!smmDietLatePlan(res, none, true, false, 0).hasOverdrink, "without the rule nothing passes the cap: no nightcap (the old behaviour)");
+
+	// the time-limited burn: the sink takes 5 turns, the rest lapses
+	DietSettings capped = nightcapSettings(true, 4500); capped.sinkCapped = true; capped.sinkTurns = 5;
+	check(smmDietSinkRoom(capped, 0) == 5 && smmDietSinkRoom(capped, -3) == 2 && smmDietSinkRoom(capped, -9) == 0 && smmDietSinkRoom(nightcapSettings(true, 4500), -9) == -1,
+		"#542 the sink's room: the turns before the cutoff less those held past the cap");
+	DietPlan part = smmDietLatePlan(res, capped, true, false, 0);
+	check(part.hasOverdrink && part.overdrink.name == "small wine" && part.overflow == 8 && part.lapse == 3,
+		"#542 5 turns before the cutoff: small wine, 5 burned and 3 lapse (" + part.overdrink.name + ", lapse " + part.lapse + ")");
+	float sinkTurns = smmDietPlanSinkTurns(part, capped, 8.0);
+	near(sinkTurns, 5.0, "#542 only the burned turns earn the sink's value in the grid");
+
+	// end to end through the planner: a last call with 40 held and a gain of 160 has no room
+	clear(dietConsumables);
+	DietItem bigW = toy("big wine", 20, "booze", 0, 5, 0, 10000);
+	DietItem smallW = toy("small wine", 8, "booze", 0, 1, 0, 2000);
+	smmDietAdd(bigW); smmDietAdd(smallW);
+	DietSettings lcS = nightcapSettings(true, wineSinkValue(0)); lcS.ode = false; lcS.rolloverGain = 160; lcS.overdrunkTurns = 0;
+	lcS.lastCall = true; lcS.heldNow = 40;
+	DietPlan lcPlan = smmDietPlanDay(lcS, true);
+	check(lcPlan.hasOverdrink && lcPlan.overdrink.name == "big wine" && lcPlan.held == 40 && lcPlan.stopAt == 40 && lcPlan.overflow == 20,
+		"#542 last call, 40 held, gain 160: big wine, all 20 of it burned with the wineglass (" + lcPlan.overdrink.name + ", over " + lcPlan.overflow + ", held " + lcPlan.held + ")");
+	lcS.sinkValue = wineSinkValue(4000);
+	DietPlan lcSlot = smmDietPlanDay(lcS, true);
+	check(lcSlot.hasOverdrink && lcSlot.overdrink.name == "small wine", "#542 the same last call net of a 4,000 off-hand: small wine (" + lcSlot.overdrink.name + ")");
+	lcS.heldNow = 10;
+	DietPlan lcRoom = smmDietPlanDay(lcS, true);
+	check(lcRoom.hasOverdrink && lcRoom.overdrink.name == "big wine" && lcRoom.overflow == 0, "#542 10 held leave room for all of big wine: no burn");
+	// a plain finish (no last call) plans to the stop point and keeps the same rule
+	lcS.lastCall = false; lcS.heldNow = 0;
+	DietPlan plainPlan = smmDietPlanDay(lcS, true);
+	check(plainPlan.hasOverdrink && plainPlan.overdrink.name == "big wine" && plainPlan.stopAt == 200 - 160 - 20, "#542 a plain finish: the stop point, then big wine under the cap");
+	lcS.rolloverGain = 195;
+	DietPlan plainTrim = smmDietPlanDay(lcS, true);
+	check(plainTrim.hasOverdrink && plainTrim.overdrink.name == "small wine" && plainTrim.stopAt == 0,
+		"#542 a plain finish whose nightcap passes the cap: the same net-of-slot choice (" + plainTrim.overdrink.name + ")");
+	clear(dietConsumables);
+
+	// the last-call note
+	DietSettings ns = nightcapSettings(true, 3900); ns.sinkSlotCost = 600; ns.sinkCapped = true; ns.sinkTurns = 10;
+	string note = smmDietLastCallNote(60, 160, 8, 8, ns);
+	check(contains_text(note, "nightcap is drunk") && contains_text(note, "28 adventures pass 200 (20 held, 8 from the finish)") && contains_text(note, "net of 600")
+		&& contains_text(note, "at most 10 before the cutoff") && contains_text(note, "18 lapse"), "#542 the last-call note: " + note);
+}
+
 // Preflight of a finish, gain g, with a stop point of 10, phases 3-4 worth 30
 // adventures and 5 overdrunk turns (a plain finish's figures).
 string preflight(boolean lastCall, int held, int gain) {
@@ -2245,33 +2363,29 @@ string preflight(boolean lastCall, int held, int gain) {
 }
 
 void testLastCallAndD8() {
-	// last call (2.7's tests), gain 164: held + gain <= 198 drinks the nightcap
-	check(preflight(true, 20, 164) == "ok", "last call, gain 164, 20 held: nightcap");
-	check(preflight(true, 44, 164) == "need_spend_down", "last call, gain 164, 44 held: no nightcap");
-	check(preflight(true, 34, 164) == "ok", "last call, gain 164, 34 held (198): nightcap");
-	check(preflight(true, 35, 164) == "need_spend_down", "last call, gain 164, 35 held (199): no nightcap");
-	check(preflight(false, 20, 164) == "need_spend_down", "20 held with time left before last call: need_spend_down as today");
+	// #542 supersedes 2.7's test (held + gain <= 198): a last call always drinks
+	check(preflight(true, 20, 164) == "ok" && preflight(true, 34, 164) == "ok", "last call, gain 164, 20 or 34 held: nightcap");
+	check(preflight(true, 35, 164) == "ok" && preflight(true, 44, 164) == "ok" && preflight(true, 120, 164) == "ok",
+		"#542 last call, gain 164, 35, 44 or 120 held: still the nightcap (the excess is burned overdrunk)");
+	check(preflight(true, 51, 148) == "ok" && preflight(true, 33, 166) == "ok", "#542 whatever the projected gain");
+	check(preflight(false, 20, 164) == "need_spend_down", "20 held with time left before last call: spend them sober first");
 	check(preflight(true, 10, 164) == "ok", "spend-down unavailable with time left, 10 held: the nightcap with them unspent");
 	check(preflight(false, 10, 164) == "ok", "25 held after garbo down to the stop point: the nightcap as today");
-	// the projected gain, not a fixed 164 (148-166 seen Dec 18-22)
-	check(preflight(true, 50, 148) == "ok" && preflight(true, 51, 148) == "need_spend_down", "gain 148: 50 held drinks, 51 does not");
-	check(preflight(true, 32, 166) == "ok" && preflight(true, 33, 166) == "need_spend_down", "gain 166: 32 held drinks, 33 does not");
-	check(smmDietLastCallOk(-5, 300) == false && smmDietLastCallOk(0, 198) && !smmDietLastCallOk(0, 199), "the test is held + gain <= 198");
-	// a plain finish is unchanged
+	// a plain finish keeps its stop point, and no longer refuses a rollover loss
 	check(preflight(false, 44, 164) == "need_spend_down" && preflight(false, 5, 164) == "ok", "a plain finish keeps its stop point");
-	check(smmDietFinishPreflightFrom(false, 10, 10, 10, 40.0, 0.0, 0, false, 164) == "failed:rollover_loss", "a plain finish still refuses a rollover loss");
-	check(smmDietFinishPreflightFrom(true, 10, 10, 10, 40.0, 0.0, 0, false, 164) == "ok", "last call accepts the nightcap's own overflow when two of its adventures survive");
-	// the word: only with finish, and it plans with no overdrunk turns and no sink
-	string [string] lc = smmDietParseArgs("finish lastcall overdrunk=0 yes");
-	check(smmDietLastCall(lc) && lc["finish"] == "true" && lc["yes"] == "true", "finish lastcall parses as finish with the last-call word");
+	check(smmDietFinishPreflightFrom(false, 10, 10, 10, 40.0, 0.0, 0, false, 164) == "ok", "#542 a plain finish drinks even with a projected rollover loss (no sink)");
+	check(smmDietFinishPreflightFrom(true, 10, 10, 10, 40.0, 0.0, 0, false, 164) == "ok", "last call accepts the nightcap's own overflow");
+	// the word: only with finish; it plans with no overdrunk turns, and keeps the sink (#542)
+	string [string] lc = smmDietParseArgs("finish lastcall overdrunk=0 burnturns=12 yes");
+	check(smmDietLastCall(lc) && lc["finish"] == "true" && lc["yes"] == "true" && lc["burnturns"] == "12", "finish lastcall parses as finish with the last-call word and burnturns");
 	smmDietLastCallOpts(lc);
-	check(lc["overdrunk"] == "0" && lc["sinkvalue"] == "0", "last call plans with overdrunk=0 and no sink");
+	check(lc["overdrunk"] == "0" && !(lc contains "sinkvalue"), "#542 last call plans with overdrunk=0 and keeps the sink for the excess");
 	string [string] plain = smmDietParseArgs("finish pgtier=finish yes");
 	smmDietLastCallOpts(plain);
-	check(!smmDietLastCall(plain) && !(plain contains "overdrunk") && !(plain contains "sinkvalue"), "a plain diet.ash finish is unchanged");
+	check(!smmDietLastCall(plain) && !(plain contains "overdrunk") && !(plain contains "sinkvalue"), "a plain diet.ash finish keeps its options");
 	check(!smmDietLastCall(smmDietParseArgs("execute lastcall")), "lastcall means nothing without finish");
-	check(smmDietGridRolloverLoss(true, true, 7) == 0 && smmDietGridRolloverLoss(true, false, 7) == 7 && smmDietGridRolloverLoss(false, false, 7) == 0,
-		"the finish grid ignores the rollover loss only after last call");
+	check(smmDietGridRolloverLoss(true, true, 7) == 0 && smmDietGridRolloverLoss(true, false, 7) == 0 && smmDietGridRolloverLoss(false, false, 7) == 0,
+		"#542 no grid candidate is refused for a rollover loss");
 	SmmDietSpendDown lcSd = smmDietFinishSpendDownFor(true, 40, 10, true, 0.0, -1);
 	SmmDietSpendDown plSd = smmDietFinishSpendDownFor(false, 40, 10, true, 0.0, -1);
 	check(lcSd.retained == 40 && lcSd.labTurns == 0 && plSd.retained == 10 && plSd.labTurns == 30, "after last call nothing is spent down");
@@ -2340,6 +2454,7 @@ void main() {
 	testNightcapPreflightAndMuseumCredits();
 	testCouncilFixes();
 	testLastCallAndD8();
+	testAlwaysNightcap();
 	check(smmDietSkippable("cannot get Sacramento wine", false), "2026-12-06: an unbuyable fill drink is skipped, not a stop before the nightcap");
 	check(!smmDietSkippable("cannot get mulled berry wine", true), "the nightcap itself still stops the run");
 	check(!smmDietSkippable("organ capacity reserved for another task: x", false), "other errors still stop the run");

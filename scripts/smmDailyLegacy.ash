@@ -853,11 +853,18 @@ string smmDLExcessTask;
 boolean smmDLExcessFenceBlocked() {
 	return smmDIsFenceProblem(smmDStopRun) || get_property(kSmmDFencedKey) != "";
 }
-void smmDLGoodNightExcess() {
-	smmDLExcessTask = "goodnight.adv.excess";
+// #542: the burn spends only the turns that fit before the cutoff on a
+// last-call day (smmDBurnTurnsNow), and the journal records what lapses and why.
+void smmDLBurnExcess(string task) {
+	smmDLExcessTask = task;
+	gOverdrunkBurnMax = smmDBurnTurnsNow();
 	burnOverdrunkExcess();
+	gOverdrunkBurnMax = -1;
 	smmDLExcessTask = "";
+	if (gOverdrunkLapsed > 0)
+		smmDLog(task, "NOTE", gOverdrunkLapsed + " adventures over the rollover cap lapse: " + gOverdrunkLapseWhy + " (#542)");
 }
+void smmDLGoodNightExcess() { smmDLBurnExcess("goodnight.adv.excess"); }
 
 void smmDLGoodNightAdv() { smmDLGoodNightRoute(); }
 
@@ -906,9 +913,7 @@ void smmDLGoodNight() {
 		int turnsBefore = total_turns_played();
 		int advBefore = my_adventures();
 		string outfitBefore = smmDLGoodNightOutfitKey();
-		smmDLExcessTask = "goodnight";
-		burnOverdrunkExcess();
-		smmDLExcessTask = "";
+		smmDLBurnExcess("goodnight");
 		if (smmDLGoodNightNeedsRedress(turnsBefore, total_turns_played(), advBefore, my_adventures(), outfitBefore, smmDLGoodNightOutfitKey())) {
 			boolean unused;
 			if (smmDLExcessFenceBlocked()) {

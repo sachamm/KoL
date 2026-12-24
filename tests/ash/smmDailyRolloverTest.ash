@@ -127,7 +127,7 @@ void checkGoodNightRollover() {
  int dlTurnsBeforePos = index_of(dlBody, "total_turns_played()");
  int dlAdvBeforePos = index_of(dlBody, "my_adventures()");
  int dlOutfitBeforePos = index_of(dlBody, "smmDLGoodNightOutfitKey()");
- int dlBurnPos = index_of(dlBody, "burnOverdrunkExcess()");
+ int dlBurnPos = index_of(dlBody, "smmDLBurnExcess(\"goodnight\")"); // #542: burnOverdrunkExcess() within the time left
  int dlNeedsRedressPos = index_of(dlBody, "smmDLGoodNightNeedsRedress(");
  int dlRedressPos = index_of(dlBody, "smmGoodNightDressRollover()");
  gnCheck(dlGoodNightPos >= 0 && dlBurnPos > dlGoodNightPos, "smmDLGoodNight() should run burnOverdrunkExcess() after good_night()");

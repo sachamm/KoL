@@ -72,6 +72,12 @@ record DietSettings {
 	boolean hasSink;
 	string sinkName;
 	int sinkValue;
+	int sinkSlotCost;        // smm: per-turn value of the off-hand Drunkula's wineglass displaces, taken off its sink (#542)
+	boolean sinkCapped;      // smm: the sink can take at most sinkTurns turns (time to the cutoff, #542)
+	int sinkTurns;
+	boolean lastCall;        // smm: no sober turn follows the finish; heldNow adventures stay held (#542)
+	int heldNow;
+	boolean alwaysNightcap;  // smm: never plan the finish without an overdrink while one is a candidate (#542)
 	boolean saucemaven;
 	boolean pizzaLover;
 	boolean recall;

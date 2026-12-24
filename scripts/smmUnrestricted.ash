@@ -5895,24 +5895,57 @@ boolean burnOverdrunkSinkRun(string name, string command) {
 	if (gOverdrunkSinkRunner != "") return call boolean gOverdrunkSinkRunner(name, command);
 	return cli_execute(command);
 }
-void burnOverdrunkExcess() {
-	if (my_inebriety() <= inebriety_limit()) return; // only after the nightcap
-	int excess = my_adventures() + adventureGainAtRollover(true) - 200;
-	print("burnOverdrunkExcess: " + max(0, excess) + " adventures would pass 200 at rollover", "green");
-	foreach i, sink in overdrunkSinks() {
-		if (excess <= 0) break;
+// #542: gOverdrunkBurnMax caps the turns one burn may spend (-1: no limit).
+// smmdaily sets it to the turns that fit before last call. After a burn,
+// gOverdrunkLapsed holds the adventures still over the cap and
+// gOverdrunkLapseWhy the reason ("" when none lapse), for smmdaily's journal.
+// gOverdrunkTestAdventures (tests, >= 0) stands in for my_adventures().
+int gOverdrunkBurnMax = -1;
+int gOverdrunkLapsed;
+string gOverdrunkLapseWhy;
+int gOverdrunkTestAdventures = -1;
+int burnOverdrunkAdventures() { return gOverdrunkTestAdventures >= 0 ? gOverdrunkTestAdventures : my_adventures(); }
+
+// The burn itself, over `sinks` (best first) for `excess` adventures, at most
+// burnMax of them (-1: all). Each sink is tried in turn; one that fails or is
+// skipped (smmdaily's ticket guard on the garbo sink) leaves its turns to the
+// next. Returns the adventures still over the cap; gOverdrunkLapseWhy says why.
+int burnOverdrunkExcessFrom(int excess, OverdrunkSink [int] sinks, int burnMax, int freeCombsLeft) {
+	gOverdrunkLapseWhy = "";
+	if (excess <= 0) return 0;
+	int timeCut = burnMax >= 0 ? max(0, excess - burnMax) : 0;
+	int toBurn = excess - timeCut;
+	foreach i, sink in sinks {
+		if (toBurn <= 0) break;
 		if (sink.value <= 0) continue;
-		int amount = sink.name == "trick-or-treating" ? excess / 5 : excess; // ~5 adventures a block
+		int amount = sink.name == "trick-or-treating" ? toBurn / 5 : toBurn; // ~5 adventures a block
 		if (amount <= 0) continue;
 		// combo counts combs, including the remaining free daily walks.
-		if (sink.name == "Beach Comb") amount += max(0, 11 - get_property("_freeBeachWalksUsed").to_int());
-		int before = my_adventures();
-		print("spending " + excess + " overdrunk adventures on " + sink.name + " (" + sink.value + " meat each)", "blue");
+		if (sink.name == "Beach Comb") amount += max(0, freeCombsLeft);
+		int before = burnOverdrunkAdventures();
+		print("spending " + toBurn + " overdrunk adventures on " + sink.name + " (" + sink.value + " meat each)", "blue");
 		if (!burnOverdrunkSinkRun(sink.name, sink.how.replace_string("%d", amount.to_string())))
-			print(sink.name + " failed, trying the next way", "orange");
-		excess -= before - my_adventures();
+			print(sink.name + " failed or was skipped, trying the next way", "orange");
+		toBurn -= max(0, before - burnOverdrunkAdventures());
 	}
-	cprint(excess > 0, excess + " adventures will still pass 200 at rollover: no way left to spend them overdrunk", "red");
+	int left = max(0, toBurn) + timeCut;
+	if (left > 0) {
+		if (toBurn > 0 && timeCut > 0) gOverdrunkLapseWhy = timeCut + " past the turns that fit before the cutoff, " + toBurn + " that no sink with a positive value took";
+		else if (timeCut > 0) gOverdrunkLapseWhy = "the time to the cutoff leaves room for only " + burnMax + " turns";
+		else gOverdrunkLapseWhy = "no sink with a positive value took them";
+	}
+	return left;
+}
+
+void burnOverdrunkExcess() {
+	gOverdrunkLapsed = 0;
+	gOverdrunkLapseWhy = "";
+	if (my_inebriety() <= inebriety_limit()) return; // only after the nightcap
+	int excess = burnOverdrunkAdventures() + adventureGainAtRollover(true) - 200;
+	print("burnOverdrunkExcess: " + max(0, excess) + " adventures would pass 200 at rollover"
+		+ (gOverdrunkBurnMax >= 0 ? " (at most " + gOverdrunkBurnMax + " fit before the cutoff)" : ""), "green");
+	gOverdrunkLapsed = burnOverdrunkExcessFrom(excess, overdrunkSinks(), gOverdrunkBurnMax, 11 - get_property("_freeBeachWalksUsed").to_int());
+	cprint(gOverdrunkLapsed > 0, gOverdrunkLapsed + " adventures will still pass 200 at rollover: " + gOverdrunkLapseWhy, "red");
 }
 
 

@@ -623,6 +623,18 @@ int smmDRolloverBufferMinNow() {
 }
 // Seconds left before the cutoff (last call on a labyrinth day); negative once inside it.
 int smmDSecondsToCutoff() { return smmDSecondsToRollover() - smmDRolloverBufferMinNow() * 60; }
+// Plan v5 1.12(a): a garbo call takes 200 seconds to set up and 9.2 seconds a turn.
+int kSmmDTGarboSetupSeconds = 200;
+float kSmmDTGarboTurnSeconds = 9.2;
+// #542: overdrunk turns the excess burn may spend: none inside the cutoff
+// (1.12 b), on a last-call day those that fit before it at 1.12(a)'s rate, and
+// otherwise no limit (-1: garbo stops at its own rollover buffer).
+int smmDBurnTurnsFrom(int secondsToCutoff, boolean lastCallOn) {
+	if (secondsToCutoff < 0) return 0;
+	if (!lastCallOn) return -1;
+	return max(0, floor((secondsToCutoff - kSmmDTGarboSetupSeconds) / kSmmDTGarboTurnSeconds));
+}
+int smmDBurnTurnsNow() { return smmDBurnTurnsFrom(smmDSecondsToCutoff(), smmDLastCallOn()); }
 
 // Whether the implementation this task is set to run spends turns.
 boolean smmDSpendsTurns(SmmDTask t) {

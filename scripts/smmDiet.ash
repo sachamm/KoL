@@ -39,8 +39,10 @@
 //                  consume phases 1-2 (asks to confirm)
 //   finish         at the stop point: re-plan, then buy and consume everything
 //   (or nightcap)  left, phases 1 to 4 (asks to confirm). It does nothing if
-//                  you hold more adventures than the stop point, or if the
-//                  plan would lose any adventure at rollover. The organ gear
+//                  you hold more adventures than the stop point (spend them
+//                  sober first: they are worth more). It always drinks the
+//                  nightcap otherwise, even when an adventure passes the cap
+//                  with no sink to take it (#542). The organ gear
 //                  and Stooper stay on until the overdrink is in. Then run
 //                  good_night_adv for the overdrunk fights.
 //                  With designer sweatpants, it first casts Sweat Out Some
@@ -52,7 +54,14 @@
 //   overdrunk=N    adventures good_night_adv will spend after the overdrink
 //                  (default: smmUtils' goodNightAdvTurns)
 //   sinkvalue=N    meat per adventure spent overdrunk past the cap (default:
-//                  the best of smmUtils' overdrunkSinks; 0: none, trim instead)
+//                  the best of smmUtils' overdrunkSinks, the wineglass one net
+//                  of its off-hand slot; 0: none, trim instead)
+//   wineslot=N     meat per turn the off-hand Drunkula's wineglass displaces
+//                  is worth (default: smm.WineglassSlotValue, else the best
+//                  owned off-hand's valued modifiers); taken off the wineglass
+//                  sink unless smm.WineglassTurnValue sets that sink's value
+//   burnturns=N    the sink can take at most N overdrunk turns (smmdaily: the
+//                  turns that fit before the cutoff); the rest lapse
 //   organs=F,D,S   override remaining fullness,drunkenness,spleen (no gear counted)
 //   lucky=N        Lucky! adventures wanted from Lucky Lindy (default 1: Lucky!
 //                  does not stack; none while Lucky! is already active)
@@ -80,11 +89,12 @@
 //                  freed drunkenness now (not only at finish)
 //   yes            answer "yes" to the question before buying (for smmdaily,
 //                  which runs unattended); budgets and price caps still apply
-//   lastcall       with finish, after last call (smmdaily adds it): no turn
-//                  follows, so it plans with overdrunk=0 and no sink, and
-//                  drinks the nightcap whenever the adventures held plus the
-//                  rollover gain are at most 198, in place of the two refusals
-//                  above (plan v5 2.7, #516)
+//   lastcall       with finish, when no sober turn is left (smmdaily adds it):
+//                  plans with overdrunk=0 and the adventures held staying held,
+//                  and always drinks the nightcap: the one worth most when what
+//                  passes 200 is spent overdrunk on the best sink (the
+//                  wineglass, net of its slot) and what the sink cannot take
+//                  lapses (#542, superseding plan v5 2.7's 198 test, #516)
 //   tailx=N        on a Crimbo day (smmdaily adds it): X, the value of a turn
 //                  in the labyrinth's tail. A spice melange is then bought
 //                  only if X is above 5,900 and (its price + the fill it makes
@@ -1697,7 +1707,10 @@ record DietPlan {
 	int [string] dropped;
 	boolean hasOverdrink;
 	DietRow overdrink;
-	int overflow;
+	int overflow;            // adventures past the room: spent overdrunk on the sink, or lapsing (lapse)
+	int lapse;               // of those, adventures no sink takes: they pass the cap (#542)
+	boolean sinkCapped;      // the sink can take at most sinkRoom of the overflow (#542)
+	int sinkRoom;
 	float late;
 	float spread;
 	int stopAt;
@@ -1857,13 +1870,98 @@ int smmDietOverdrunkTurns(string [string] opts) {
 // wineglass, the Beach Comb). With one, the nightcap is only trimmed where
 // its adventures are worth less spent that way than the consumable costs.
 // Option sinkvalue=N overrides the value (0: plan with no sink).
+//
+// #542: Drunkula's wineglass takes the off-hand, so a turn farmed with it is
+// worth a normal farming turn less the best off-hand it displaces. smmUtils'
+// overdrunkSinks values that sink at smm.WineglassTurnValue when set (your own
+// figure for a wineglass turn, taken as it is), else at garbo's
+// valueOfAdventure -- a whole farming turn, the off-hand not taken off -- else
+// at 90% of smm.TurnValue. Without smm.WineglassTurnValue the diet values it
+// at valueOfAdventure (else smm.TurnValue) less the slot cost
+// (smmDietWineglassSlotCost), and picks the best sink again.
+string kSmmDietWineSinkName = "Drunkula's wineglass (garbo)";
+
+// What one turn with an off-hand item is worth: its valued modifiers
+// (smmDietEffectModifiers, at those rates).
+float smmDietOffhandTurnValue(item it, float [string] rates) {
+	float v = 0;
+	foreach name, rate in rates v += numeric_modifier(it, name) * rate;
+	return v;
+}
+
+// Owned off-hand items for the slot cost: a test can stand in for the account.
+boolean smmDietOffhandsTest = false;
+boolean [item] smmDietTestOffhands;
+boolean [item] smmDietOwnedOffhands() {
+	boolean [item] owned;
+	if (smmDietOffhandsTest) {
+		foreach it in smmDietTestOffhands owned[it] = true;
+		return owned;
+	}
+	foreach it in $items[] {
+		if (to_slot(it) != $slot[off-hand] || it == $item[Drunkula's wineglass]) continue;
+		if (available_amount(it) > 0 && can_equip(it)) owned[it] = true;
+	}
+	return owned;
+}
+
+// The slot cost from owned off-hands: the best one's turn value less the
+// wineglass's own, never below 0.
+int smmDietSlotCostFrom(boolean [item] offhands, float [string] rates) {
+	float best = 0;
+	foreach it in offhands best = max(best, smmDietOffhandTurnValue(it, rates));
+	return max(0, round(best - smmDietOffhandTurnValue($item[Drunkula's wineglass], rates)));
+}
+
+// Option wineslot=N, else preference smm.WineglassSlotValue, else the best
+// owned off-hand's valued modifiers at the rates a turn worth `gross` gives
+// (an off-hand worth more than its modifiers, like the Kramco's goblins, needs
+// the option or preference). Cached for the run: the Crimbo grid asks often.
+int smmDietSlotCostCache = -1;
+int smmDietWineglassSlotCost(string [string] opts, int gross) {
+	if (smmDietIsNumber(opts["wineslot"])) return max(0, round(smmDietNumber(opts["wineslot"])));
+	if (smmDietIsNumber(smmDietPref("smm.WineglassSlotValue"))) return max(0, round(smmDietNumber(smmDietPref("smm.WineglassSlotValue"))));
+	if (smmDietSlotCostCache < 0) {
+		string [string] none;
+		smmDietSlotCostCache = smmDietSlotCostFrom(smmDietOwnedOffhands(), smmDietEffectRates(none, gross));
+	}
+	return smmDietSlotCostCache;
+}
+
+// A wineglass turn's gross value when smm.WineglassTurnValue is not set.
+int smmDietWineGross() {
+	int voa = smmDietPrefInt("valueOfAdventure");
+	return voa > 0 ? voa : kTurnValue;
+}
+
+// The sinks with the wineglass one corrected for its slot, best first. With
+// wineUserSet the wineglass keeps its value (smm.WineglassTurnValue).
+OverdrunkSink [int] smmDietCorrectSinks(OverdrunkSink [int] sinks, int wineGross, boolean wineUserSet, int slotCost) {
+	OverdrunkSink [int] out;
+	foreach i, sink in sinks {
+		int v = sink.value;
+		if (sink.name == kSmmDietWineSinkName && !wineUserSet) v = max(0, wineGross - slotCost);
+		out[count(out)] = new OverdrunkSink(sink.name, v, sink.how);
+	}
+	sort out by -value.value;
+	return out;
+}
+
 void smmDietOverdrunkSink(string [string] opts, DietSettings s) {
 	s.hasSink = false;
-	foreach i, sink in overdrunkSinks() {
+	s.sinkSlotCost = 0;
+	OverdrunkSink [int] raw = overdrunkSinks();
+	boolean wine = false;
+	foreach i, sink in raw if (sink.name == kSmmDietWineSinkName) wine = true;
+	boolean wineUserSet = smmDietPref("smm.WineglassTurnValue") != "";
+	int gross = smmDietWineGross();
+	int slotCost = wine && !wineUserSet ? smmDietWineglassSlotCost(opts, gross) : 0;
+	foreach i, sink in smmDietCorrectSinks(raw, gross, wineUserSet, slotCost) {
 		if (sink.value <= 0) continue;
 		s.hasSink = true;
 		s.sinkName = sink.name;
 		s.sinkValue = sink.value;
+		if (sink.name == kSmmDietWineSinkName) s.sinkSlotCost = slotCost;
 		break;
 	}
 	if (opts contains "sinkvalue") {
@@ -2007,7 +2105,9 @@ void smmDietChooseLate(DietPlan plan, DietSettings settings, boolean [int] refus
 	boolean pickHasDrink = false;
 	DietRow pickDrink;
 	int pickOver = 0;
+	int pickLapse = 0;
 	plan.overflow = 0;  // adventures past the room, spent overdrunk on the sink
+	plan.lapse = 0;
 	if (unlimited) {
 		foreach d, od in drinks {
 			float sc = od.value + od.turns * eps;
@@ -2021,10 +2121,19 @@ void smmDietChooseLate(DietPlan plan, DietSettings settings, boolean [int] refus
 		int avail = max(0, floor(plan.room - fixed + eps));
 		// Adventures past the room: spent overdrunk on the best sink (each then
 		// worth its value instead of an adventure), or not allowed without one.
+		// #542: the sink may take only plan.sinkRoom of them (time to the
+		// cutoff). With alwaysNightcap the overdrink may still pass what the
+		// sink takes: those adventures lapse, worth nothing, and the overdrink
+		// worth most net of that is drunk even when none is worth drinking.
+		// Other units never lapse: they are dropped instead.
 		boolean sink = settings.hasSink;
 		float penalty = sink ? max(0.0, settings.advValue - settings.sinkValue) : 0;
+		int sinkCap = !sink ? 0 : (plan.sinkCapped ? max(0, plan.sinkRoom) : 1000000);
+		boolean force = settings.alwaysNightcap && count(drinks) > 0;
 		int capacity = avail;
-		if (sink) foreach u, unit in units capacity += unit.adv;
+		int unitAdv = 0;
+		if (sink) foreach u, unit in units unitAdv += unit.adv;
+		capacity += min(unitAdv, sinkCap);
 		// best[c]: the units worth most using at most c adventures
 		float [int] bestScore;
 		int [int, int] bestTake;
@@ -2044,7 +2153,7 @@ void smmDietChooseLate(DietPlan plan, DietSettings settings, boolean [int] refus
 		}
 		pickScore = -kSmmDietHuge;
 		for (int c = 0; c <= capacity; c++) {
-			for (int op = -1; op < count(drinks); op++) {
+			for (int op = force ? 0 : -1; op < count(drinks); op++) {
 				int need = 0;
 				float value = 0;
 				if (op >= 0) {
@@ -2052,8 +2161,10 @@ void smmDietChooseLate(DietPlan plan, DietSettings settings, boolean [int] refus
 					value = drinks[op].value + drinks[op].turns * eps;
 				}
 				int over = max(0, c + need - avail);
-				if (over > 0 && !sink) continue;  // its adventures would pass the cap
-				float score = bestScore[c] + value - (over > 0 ? over * penalty : 0);
+				int sunk = min(over, sinkCap);
+				int lapse = over - sunk;
+				if (lapse > 0 && !(force && op >= 0)) continue;  // its adventures would pass the cap
+				float score = bestScore[c] + value - sunk * penalty - lapse * settings.advValue;
 				if (score > pickScore + eps * eps) {
 					pickScore = score;
 					clear(pickTake);
@@ -2061,10 +2172,12 @@ void smmDietChooseLate(DietPlan plan, DietSettings settings, boolean [int] refus
 					pickHasDrink = op >= 0;
 					if (op >= 0) pickDrink = drinks[op];
 					pickOver = over;
+					pickLapse = lapse;
 				}
 			}
 		}
 		plan.overflow = pickOver;
+		plan.lapse = pickLapse;
 	}
 
 	boolean [int] keep;
@@ -2117,9 +2230,19 @@ boolean smmDietOverdrinkTooSmall(int drinkSize, int liverLeft) {
 
 int kSmmDietOverdrinkTries = 8;  // re-picks after an overdrink turned out too small
 
+// #542: how many of the finish's adventures past the cap the sink can take,
+// -1 for no limit. With settings.sinkCapped the sink takes sinkTurns turns in
+// all (the time to the cutoff), and adventures held past the cap already
+// (base < 0: held + rollover's gain over 200) take their share first.
+int smmDietSinkRoom(DietSettings settings, float base) {
+	if (!settings.sinkCapped) return -1;
+	return max(0, max(0, settings.sinkTurns) - max(0, ceil(-base - kDietEpsilon)));
+}
+
 // Phases split and nightcap chosen for room adventures at finish
 // (unlimited: nothing trimmed). plan.late: the adventures finish adds.
-DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finish, boolean unlimited, float room) {
+// sinkRoom: smmDietSinkRoom (-1: the sink takes any number).
+DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finish, boolean unlimited, float room, int sinkRoom) {
 	DietPlan plan;
 	boolean [int] refused;  // overdrink specs too small for the liver a pick left (#438)
 	for (int tries = 0; ; tries++) {
@@ -2130,6 +2253,8 @@ DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finis
 		plan.adv = smmDietPhaseAdventures(plan.rows, plan.parts);
 		plan.roomUnlimited = unlimited;
 		plan.room = room;
+		plan.sinkCapped = sinkRoom >= 0;
+		plan.sinkRoom = max(0, sinkRoom);
 		plan.roll = finish ? 1 : 3;
 		plan.value = 0;
 		foreach i, r in plan.rows plan.value += r.value;
@@ -2148,6 +2273,10 @@ DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finis
 	return plan;
 }
 
+DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finish, boolean unlimited, float room) {
+	return smmDietLatePlan(result, settings, finish, unlimited, room, smmDietSinkRoom(settings, room));
+}
+
 // Plan the day around the rollover cap. Everything consumed at finish (phases
 // 3-4, plus at finish any phase 1-2 leftovers) rolls over with the adventures
 // you still hold, less what good_night_adv spends overdrunk, plus what
@@ -2157,7 +2286,12 @@ DietPlan smmDietLatePlan(DietResult result, DietSettings settings, boolean finis
 // overdrink). Finish runs only with at most that many adventures held. When
 // the stop point is below 0 -- the nightcap alone passes the cap even with no
 // adventures held -- it is 0 and smmDietChooseLate trims the nightcap to what
-// fits. No plan loses an adventure at rollover.
+// fits. No plan loses an adventure at rollover, except what #542's
+// always-nightcap rule lets an overdrink pass when no sink can take it.
+// #542, last call (settings.lastCall): no adventure is spent before the
+// finish, so the room is the cap less the gain and the heldNow adventures
+// held; past it the finish's adventures go to the sink (plan.sinkRoom of them
+// at most) and the overdrink is the one worth most net of that.
 DietPlan smmDietPlanDayCore(DietSettings settings, boolean finish) {
 	float [int] savedBonus;
 	boolean [string] addedExclusions;
@@ -2180,17 +2314,20 @@ DietPlan smmDietPlanDayCore(DietSettings settings, boolean finish) {
 	try {
 		DietResult result = smmDietOptimize(settings);
 		float base = kSmmDietCap - settings.rolloverGain + settings.overdrunkTurns;
+		boolean lastCall = finish && settings.lastCall;
+		float room = lastCall ? base - max(0, settings.heldNow) : base;
 		plan = smmDietLatePlan(result, settings, finish, true, 0);
 		// plan for every consumable rolling the top of its adventure range
-		plan.stopAt = floor(base - plan.late - plan.spread + kDietEpsilon);
+		plan.stopAt = floor(room - plan.late - plan.spread + kDietEpsilon);
 		plan.trimmed = plan.stopAt < 0;
 		if (plan.trimmed) {
-			plan = smmDietLatePlan(result, settings, finish, false, base);  // as if you hold no adventures
+			plan = smmDietLatePlan(result, settings, finish, false, max(0.0, room), smmDietSinkRoom(settings, room));  // as if you hold no adventures (last call: those held)
 			plan.stopAt = 0;
 			plan.trimmed = true;
 		}
+		if (lastCall) plan.stopAt = max(0, settings.heldNow);  // nothing is spent before a last-call finish
 		plan.base = base;
-		plan.held = finish ? my_adventures() : 0;
+		plan.held = lastCall ? max(0, settings.heldNow) : (finish ? my_adventures() : 0);
 	} finally {
 		foreach c, b in savedBonus dietConsumables[c].bonusadv = b;
 		foreach name in addedExclusions remove settings.excluded[name];
@@ -2219,7 +2356,7 @@ boolean smmDietCanHoldRolloverEffect(boolean trimmed, int stopAt) {
 DietPlan smmDietPlanDayBase(DietSettings settings, boolean finish) {
 	DietPlan plan = smmDietPlanDayCore(settings, finish);
 	if (!smmDietRolloverEffectUncounted(plan, settings)) return plan;
-	if (smmDietCanHoldRolloverEffect(plan.trimmed, plan.stopAt)) {
+	if (!(finish && settings.lastCall) && smmDietCanHoldRolloverEffect(plan.trimmed, plan.stopAt)) {  // last call holds nothing back
 		// hold the +10 against the cap: stop that much lower
 		plan.stopAt -= kSmmDietThreeSheetsBonus;
 		plan.effectHeld = kSmmDietThreeSheetsBonus;
@@ -3436,6 +3573,11 @@ void smmDietPrintStopPoint(DietPlan plan, DietSettings settings, boolean finish)
 		+ (finish ? " from the rest of the diet" : " from phases 3-4") + " + the adventures you hold at finish - "
 		+ over + " good_night_adv spends overdrunk; at most " + kSmmDietCap + ".", "gray");
 	string at = finish ? " You hold " + plan.held + "." : "";
+	if (finish && settings.lastCall) {
+		print("Last call: no sober adventure is spent before the finish; the nightcap below is the one worth most with what passes " + kSmmDietCap
+			+ " spent overdrunk" + (settings.hasSink ? " on " + settings.sinkName : " (no sink: it lapses)") + "." + at, "blue");
+		return;
+	}
 	if (plan.trimmed && plan.overflow > 0)
 		print("Stop point: 0 adventures -- the whole nightcap passes " + kSmmDietCap + " even with none held, so spend them all; about "
 			+ plan.overflow + " adventures past it go to " + settings.sinkName + " overdrunk (" + smmDietFmt(settings.sinkValue)
@@ -4939,7 +5081,8 @@ float smmDietPlanTotalTurns(DietPlan plan, int lastPhase) {
 }
 float smmDietPlanTodayTurns(DietPlan plan) { int rs = plan.roll > 0 ? plan.roll : 3; return rs <= 1 ? 0.0 : smmDietPlanTotalTurns(plan, rs - 1); }
 float smmDietPlanOverflowTurns(DietPlan plan, float lateTurns) { return plan.overflow <= 0 ? 0.0 : min(max(0.0, lateTurns), to_float(plan.overflow)); }
-float smmDietPlanSinkTurns(DietPlan plan, DietSettings settings, float lateTurns) { return settings.hasSink ? smmDietPlanOverflowTurns(plan, lateTurns) : 0.0; }
+// the overflow less what lapses (#542): only those turns earn the sink's value
+float smmDietPlanSinkTurns(DietPlan plan, DietSettings settings, float lateTurns) { return settings.hasSink ? max(0.0, smmDietPlanOverflowTurns(plan, lateTurns) - max(0, plan.lapse)) : 0.0; }
 float smmDietPlanSinkBenefit(float sinkTurns, DietSettings settings) { return (settings.hasSink && sinkTurns > 0.0) ? sinkTurns * max(0.0, settings.sinkValue) : 0.0; }
 float smmDietPlanTotalCost(DietPlan plan, int lastPhase) {
 	float total = 0.0;
@@ -4993,48 +5136,71 @@ string smmDietExecuteBlockReason(boolean finish, boolean executing, boolean hasO
 	if (effectiveTermErr != "") return effectiveTermErr;
 	return fitOver ? "over_budget" : "";
 }
+// #542: the finish always drinks a nightcap (alwaysNightcap); burnturns=N caps
+// the turns the sink can take (smmdaily: the time to the cutoff); a last-call
+// finish counts the adventures held now as staying held.
+void smmDietNightcapSettings(string [string] opts, DietSettings s, int heldNow) {
+	s.alwaysNightcap = true;
+	s.sinkCapped = smmDietIsNumber(opts["burnturns"]);
+	s.sinkTurns = s.sinkCapped ? max(0, smmDietInt(opts["burnturns"])) : 0;
+	s.lastCall = smmDietOpt(opts, "finish") && smmDietOpt(opts, "lastcall");  // smmDietLastCall
+	s.heldNow = max(0, heldNow);
+}
 DietSettings smmDietInitSettings(string [string] opts, boolean overdrunkNow) {
 	DietSettings s = smmDietBuildSettings(opts);
 	s.rolloverGain = smmDietRolloverGain(opts); s.overdrunkTurns = overdrunkNow ? 0 : smmDietOverdrunkTurns(opts);
 	if (overdrunkNow) s.hasSink = false; else smmDietOverdrunkSink(opts, s);
+	smmDietNightcapSettings(opts, s, my_adventures());
 	return s;
 }
 
-// Plan v5 2.7 (#516): last call. smmdaily adds the word lastcall to the finish
-// only once rollover is too close to spend the adventures above the stop
-// point (or when garbo would not pay for them). No turn is spent after it, so
-// the finish plans with no overdrunk turns and no sink, and in place of its
-// usual exits (the stop point and the rollover loss) it drinks the nightcap
-// whenever the adventures held plus what rollover adds leave at least two of
-// the finish's adventures under the cap: held + gain <= 198. Those two count
-// with any leftover fill the finish consumes before the overdrink; the rest of
-// the nightcap may pass the cap and is not trimmed (plan v5 2.7 accepts that). The gain is the
-// projected one smmDietProjectedRolloverLoss uses. A plain finish is unchanged.
-int kSmmDietLastCallRoom = 2;
-boolean smmDietLastCallOk(int held, int rolloverGain) {
-	return max(0, held) + max(0, rolloverGain) <= kSmmDietCap - kSmmDietLastCallRoom;
-}
+// Last call (plan v5 2.7, #516; since #542 Sacha's rule of 2026-12-23: always
+// nightcap with the most efficient drink, and burn what would pass 200 with
+// Drunkula's wineglass). smmdaily adds the word lastcall to the finish once
+// rollover is too close to spend the adventures above the stop point sober,
+// or when garbo would not pay for them or cannot run. No sober turn follows:
+// the finish plans with no overdrunk turns (good_night_adv's fights may not
+// fit before rollover) and the adventures held stay held. It always drinks:
+// the nightcap is the overdrink worth most when the adventures past the cap
+// (held + rollover's gain + the finish's own, over 200) go to the best sink --
+// the wineglass, valued net of its slot -- and those past what the sink can
+// take before the cutoff (burnturns=N) lapse. goodnight.adv.excess then burns
+// them. The old test, held + gain <= 198, is gone.
 boolean smmDietLastCall(string [string] opts) { return smmDietOpt(opts, "finish") && smmDietOpt(opts, "lastcall"); }
 void smmDietLastCallOpts(string [string] opts) {
 	if (!smmDietLastCall(opts)) return;
 	opts["overdrunk"] = "0";
-	opts["sinkvalue"] = "0";
 }
-// The finish's read-only preflight: "ok" (buy and consume), "need_spend_down"
-// or "failed:rollover_loss". Last call replaces the three usual exits with
-// smmDietLastCallOk, counted with no overdrunk turns and no sink.
+// The finish's read-only preflight: "ok" (buy and consume) or
+// "need_spend_down" (spend the adventures over the stop point sober first:
+// they are worth more than overdrunk). #542: a last call is always "ok", and a
+// projected rollover loss no longer refuses the finish (the always-nightcap
+// rule: the loss is what no sink can take, and the plan values it at nothing).
 string smmDietFinishPreflightFrom(boolean lastCall, int held, int stopAt, int plannedHeld, float late, float spread,
 		int overdrunkTurns, boolean hasSink, int rolloverGain) {
-	if (lastCall) return smmDietLastCallOk(held, rolloverGain) ? "ok" : "need_spend_down";
-	if (smmDietProjectedRolloverLoss(plannedHeld, late, spread, overdrunkTurns, hasSink, rolloverGain) > 0) return "failed:rollover_loss";
+	if (lastCall) return "ok";
 	if (held - stopAt > 0) return "need_spend_down";
-	if (smmDietProjectedRolloverLoss(held, late, spread, overdrunkTurns, hasSink, rolloverGain) > 0) return "failed:rollover_loss";
 	return "ok";
 }
-int smmDietGridRolloverLoss(boolean finish, boolean lastCall, int projectedLoss) { return (finish && !lastCall) ? projectedLoss : 0; }
+// #542: no grid candidate is refused for a rollover loss either.
+int smmDietGridRolloverLoss(boolean finish, boolean lastCall, int projectedLoss) { return 0; }
 // After last call nothing is spent down: every adventure held stays held.
 SmmDietSpendDown smmDietFinishSpendDownFor(boolean lastCall, int held, int stopAt, boolean finish, float hallowFloor, int maxBlocks) {
 	return lastCall && finish ? new SmmDietSpendDown(max(0, held), 0, 0) : smmDietFinishSpendDown(held, stopAt, finish, hallowFloor, maxBlocks);
+}
+
+// #542: what a last-call finish does with the adventures past the cap.
+string smmDietLastCallNote(int held, int gain, int overflow, int lapse, DietSettings s) {
+	int heldOver = max(0, held + gain - kSmmDietCap);
+	string note = "Last call: " + held + " adventures held and " + gain + " from rollover; the nightcap is drunk (always, #542)";
+	if (heldOver + overflow <= 0) return note + ", and all of it fits under " + kSmmDietCap + ".";
+	note += ". About " + (heldOver + overflow) + " adventures pass " + kSmmDietCap + " (" + heldOver + " held, " + overflow + " from the finish)";
+	if (!s.hasSink) return note + ": no overdrunk sink, so they lapse.";
+	note += ": goodnight.adv.excess spends them on " + s.sinkName + " (" + smmDietFmt(s.sinkValue) + " meat a turn"
+		+ (s.sinkSlotCost > 0 ? ", net of " + smmDietFmt(s.sinkSlotCost) + " for the off-hand" : "") + ")";
+	if (s.sinkCapped) note += ", at most " + s.sinkTurns + " before the cutoff";
+	if (lapse > 0 || (s.sinkCapped && heldOver > s.sinkTurns)) note += "; about " + (lapse + max(0, heldOver - (s.sinkCapped ? s.sinkTurns : heldOver))) + " lapse";
+	return note + ".";
 }
 
 void smmDietMainBody(string [string] opts) {
@@ -5043,6 +5209,7 @@ void smmDietMainBody(string [string] opts) {
 	smmDietLastCallOpts(opts);
 	smmDietTailX = (opts contains "tailx") ? max(0.0, smmDietNumber(opts["tailx"])) : -1.0;
 	smmDietMelangeNoted = "";
+	smmDietSlotCostCache = -1;
 	smmDietAutoYes = smmDietOpt(opts, "yes");
 	boolean overdrunkNow = my_inebriety() > inebriety_limit();
 	dietSemirareValue = mall_price($item[11-leaf clover]);
@@ -5247,26 +5414,18 @@ void smmDietMainBody(string [string] opts) {
 		int plannedHeld = smmDietFinishSpendDown(plan.held, plan.stopAt, true, finishHallowFloor, finishHallowBlocks).retained;
 		string preflight = smmDietFinishPreflightFrom(lastCall, plan.held, plan.stopAt, plannedHeld, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
 		if (lastCall) {
-			if (preflight != "ok") {
-				print("Not finishing after last call: you hold " + plan.held + " adventures and rollover adds " + settings.rolloverGain
-					+ ", " + (plan.held + settings.rolloverGain) + " in all, over the " + (kSmmDietCap - kSmmDietLastCallRoom)
-					+ " that leaves two of the nightcap's adventures under the cap. Nothing is bought or consumed.", "red");
-				smmDietEmitFinishStatus(preflight);
-				return;
-			}
-			int lcLost = max(0, plan.held + settings.rolloverGain + round(plan.late) - kSmmDietCap);
-			print("Last call: " + plan.held + " adventures held and " + settings.rolloverGain + " from rollover leave room for the nightcap"
-				+ (lcLost > 0 ? " (about " + lcLost + " of its adventures pass the cap)" : "") + ".", "blue");
+			print(smmDietLastCallNote(plan.held, settings.rolloverGain, plan.overflow, plan.lapse, settings), "blue");
 		} else if (preflight != "ok") {
-			int lostPostSpend = smmDietProjectedRolloverLoss(plannedHeld, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
 			int excess = plan.held - plan.stopAt;
-			int lost = smmDietProjectedRolloverLoss(plan.held, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
-			if (lostPostSpend > 0) print("Not finishing: this plan would lose " + lostPostSpend + " adventures at rollover even after spending down.", "red");
-			else if (excess > 0) print("Not finishing: you hold " + plan.held + " adventures, " + excess + " more than the stop point (" + plan.stopAt
-				+ "), so the nightcap would lose " + excess + " at rollover. Spend " + excess + " more (call diet.ash turngen first if phase 2 is left), then run finish again.", "red");
-			else print("Not finishing: this plan would lose " + lost + " adventures at rollover.", "red");
+			print("Not finishing yet: you hold " + plan.held + " adventures, " + excess + " more than the stop point (" + plan.stopAt
+				+ "); they are worth more spent sober than overdrunk after the nightcap. Spend " + excess + " more (call diet.ash turngen first if phase 2 is left), then run finish again"
+				+ " (or finish lastcall when no sober turn is left: the nightcap is drunk and the excess burned overdrunk).", "red");
 			smmDietEmitFinishStatus(preflight);
 			return;
+		} else {
+			int lost = smmDietProjectedRolloverLoss(plan.held, plan.late, plan.spread, settings.overdrunkTurns, settings.hasSink, settings.rolloverGain);
+			if (lost > 0) print("The nightcap is drunk anyway (#542): about " + lost + " of its adventures pass " + kSmmDietCap
+				+ " at rollover, with no overdrunk sink to spend them on.", "orange");
 		}
 	} else if (execBlock != "") {
 		if (execBlock == "over_budget") print("Diet budget: this plan buys about " + smmDietFmt(fit.toBuy) + " meat of items, with " + smmDietFmt(spentToday) + " already spent today and a budget of " + smmDietFmt(budget) + " (smm.diet.budget, or budget=N). Nothing is bought or consumed.", "red");
