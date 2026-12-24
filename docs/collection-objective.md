@@ -27,6 +27,8 @@ Making a new copy always costs its inputs, even after #1: `smmItemValue` prices 
 
 Scripts outside the route spend items through the `museumSafeEat/Drink/Overdrink/Chew/Use/Create` wrappers in `smmUtils.ash` (and `consume()`, which checks the same rule). They behave like the built-ins but refuse to spend copies the Museum still needs; for tradeable items they first get fresh copies with `retrieve_item`. Crafting checks every ingredient, and `fullAcquire` only folds when every other owned form has a spare copy. Reusable items are not checked. A blocked spend prints why and names `smm.IR.museumSpend.<item ID>=true`, the per-item override.
 
+One narrow exemption: the locket sweep may use a grimstone mask the Museum reserves, at most 2 ever, while Rumpelstiltskin's zone still has missing locket monsters (`smmCMaskBlock`, #166; the reasons are in [daily-script.md](daily-script.md)). No other script may.
+
 Deliberately not guarded: installing IoTM workshed and campground items (model train set, Dramatic range, Queue Du Coq kit, saltwaterbed), which is how those items are used, and the IoTM route's own crafting, which already applies this policy through `smmMuseumInput`. Store stocking still protects only the top-ten threshold (`smmMuseumSaleQuantity`), because a sold tradeable copy can be bought back.
 
 ## Commands and controls

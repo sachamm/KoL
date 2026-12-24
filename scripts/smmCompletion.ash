@@ -28,6 +28,7 @@ import <smmDailyCore.ash>
 import <smmHeartstone.ash>
 import <smmTattoos.ash>
 import <smmSweepZones.ash>
+import <smmMuseumPolicy.ash>
 
 boolean smmCSettings =
 	smmDDeclare("completionTurns", "100", "most paid turns a day the completionism phase spends in all: Leprecondo furniture first, then Heartstone letters, and the rest on the combat lover's locket; 0 turns the phase's fights off")
@@ -38,6 +39,7 @@ boolean smmCSettings =
 	&& smmDDeclare("completionLocketFax", "true", "true lets completion.fax offer to change the clan fax to a monster the locket lacks that the sweep and the other completion steps cannot reach at a fair cost, hardest first. Clan rule: it asks in a dialog (cancel after 1 minute), then in clan chat, and changes the fax only if nobody objects within 1 minute")
 	&& smmDDeclare("completionNoncombatZones", "false", "true lets the locket sweep use every zone that also holds noncombat adventures. The default keeps to all-combat zones and the checked list in scripts/smmSweepZones.ash; the sweep leaves a choice without an answer and skips that zone from then on")
 	&& smmDDeclare("completionSafeMixedZones", "", "more mixed combat/noncombat zones the sweep may enter, besides the checked list in scripts/smmSweepZones.ash, separated by | (allowed even when completionNoncombatZones is false)")
+	&& smmDDeclare("completionGrimstoneMask", "true", "true lets the locket sweep use a grimstone mask already held to open Ye Olde Medievale Villagee (Rumpelstiltskin) while missing locket monsters live there, when no open zone is worth a turn: one per opening, never over another tale, never bought, and at most 2 ever (smm.completion.masksUsed). It may use masks the Museum rules reserve")
 	&& smmDDeclare("completionDailyBudget", "180000", "daily forgone-Meat budget for Tier 2-3 paid completion turns (overridden by smm.completion.dailyBudget when set; Tier 1 positive-ROI Heartstone unlocks are exempt)")
 	&& smmDDeclare("completionUnlockValue", "0", "permanent IoTM unlock value in Meat for Tier 2 admission (overridden by smm.completion.unlockValue when set; 0 derives clamp(0.5 * c*, 50000, 500000))")
 	&& smmDDeclare("completionLocketValue", "10000", "per-monster Combat Lover's Locket value in Meat for Tier 3 admission (overridden by smm.completion.locketValue when set; decoupled from raw c*)")
@@ -177,7 +179,8 @@ boolean smmCListed(string list, string name) {
 // Zone groups KoLmafia opens by using up an item when their effect is not
 // running (a transporter transponder for Spaaace, a devilish folio for the
 // Suburbs of Dis, and so on). The sweep only enters them while the effect is
-// already active, so it never spends an access item. "" for any other group.
+// already active, so it never spends one of these. (The one access item it does
+// use is a grimstone mask, smmCMaskOpen.) "" for any other group.
 string smmCAccessEffect(string zone) {
 	switch (zone) {
 		case "Astral": return "Half-Astral";
@@ -465,6 +468,37 @@ boolean smmCLocketAdmit(float locketScore, int locketValue, float heartScore, fl
 	return smmCLocketTurnEv(locketScore, locketValue, heartScore, letterValue, cupidBonus) >= tv;
 }
 
+record SmmCMaskPlan {
+	int monsters;  // new locket monsters to expect today
+	int turns;     // turns set aside for them
+	float net;     // their value less the turns and the mask, in Meat
+};
+
+// What opening the Villagee with a mask is worth today: monsters are worth
+// locketValue each, a turn costs turnValue, and each monster must fit in the
+// turns and the Meat left after paying for the mask. The Peridot of Peril gets
+// the first one in a turn. Later days are not counted, so this errs low.
+SmmCMaskPlan smmCMaskPlan(float [monster] rates, boolean [monster] missing, boolean peridot, int room, int turnsLeft,
+		int budgetLeft, int locketValue, int turnValue, int price) {
+	SmmCMaskPlan plan;
+	plan.net = -price;
+	int left = 0;
+	foreach foe, rate in rates if (foe != $monster[none] && rate > 0.0 && (missing contains foe)) left += 1;
+	if (left == 0) return plan;
+	float each = smmCZoneScore(rates, missing) / left;
+	while (plan.monsters < room && left > 0) {
+		float chance = peridot && plan.monsters == 0 ? 1.0 : min(1.0, each * left);
+		if (chance <= 0.0 || chance * locketValue < turnValue) break;
+		int need = ceil(1.0 / chance);
+		if (plan.turns + need > turnsLeft || (plan.turns + need) * turnValue > budgetLeft - price) break;
+		plan.turns += need;
+		plan.monsters += 1;
+		plan.net += locketValue - turnValue / chance;
+		left -= 1;
+	}
+	return plan;
+}
+
 // Tier-0 Toy Cupid Bow guard: never displace familiars on high-drop fights
 // (fax, locket, spinner, sword) or underwater unless the familiar can breathe.
 boolean smmCCupidBowAllowed(string fightKind, boolean underwater, boolean familiarBreathesUnderwater) {
@@ -637,6 +671,9 @@ string kSmmCDailyBudgetKey = "smm.completion.dailyBudget";
 string kSmmCUnlockValueKey = "smm.completion.unlockValue";
 string kSmmCLocketValueKey = "smm.completion.locketValue";
 string kSmmCBudgetSpentKey = "_smm.completion.budgetSpent";
+string kSmmCMaskTriedKey = "_smm.completion.maskTried"; // a grimstone mask was tried today
+string kSmmCMasksUsedKey = "smm.completion.masksUsed";  // kept: masks the sweep has used, at most kSmmCMaskLifetime
+string kSmmCMaskPageKey = "smm.completion.maskPage";    // kept: the mask's page was not the one expected
 
 string kSmmCPackages = "stocking full of bones|seal-clubbing club loot box|meat shield toddler";
 
@@ -832,6 +869,150 @@ int smmCKeepAdventures() {
 
 int smmCSweepTurnsLeft() {
 	return smmCTurnsLeft(smmDSettingInt("completionTurns"), smmDGet(kSmmCTurnsKey).to_int(), my_adventures(), smmCKeepAdventures());
+}
+
+// ---------------------------------------------------------------------------
+// The grimstone mask (#166)
+
+int smmCTurnValueNow();
+int smmCLocketValueNow();
+int smmCDailyBudgetNow();
+int smmCBudgetRemainingNow();
+int smmCBudgetSpentNow();
+
+int smmCMaskOwned() {
+	item mask = $item[grimstone mask];
+	return item_amount(mask) + closet_amount(mask) + storage_amount(mask);
+}
+
+// Turns used of the tale KoLmafia has on record; 30 when it is over.
+int smmCTaleTurns(string tale) {
+	switch (tale) {
+		case "gnome": return get_property("rumpelstiltskinTurnsUsed").to_int();
+		case "hare": return get_property("hareTurnsUsed").to_int();
+		case "wolf": return get_property("wolfTurnsUsed").to_int();
+		case "witch": return get_property("candyWitchTurnsUsed").to_int();
+		case "stepmother": return get_property("cinderellaMinutesToMidnight").to_int() > 0 ? 0 : kSmmCMaskTurns;
+	}
+	return 0; // a tale this script does not know counts as in progress
+}
+
+// Missing locket monsters that live in the Villagee.
+int smmCMaskWanted(boolean [monster] missing) {
+	int wanted = 0;
+	foreach foe, rate in smmCSweepRates(kSmmCMaskZone.to_location())
+		if (rate > 0.0 && (missing contains foe)) wanted += 1;
+	return wanted;
+}
+
+// Why the sweep may not use a mask, "" when it may. today = with what is left
+// of today's room; false asks for a fresh day (is the zone within reach?).
+//
+// The Museum's reserve is deliberately not checked here. Every mask held is
+// reserved for the Display Case (101 held, 371 for tenth place, 2026-12-24), so
+// smmMuseumMaySpend would never allow one. Sacha said yes to the sweep using a
+// mask by itself (#166, 2026-12-24). The exemption is this function's alone:
+// only for monsters still missing in the Villagee, at most kSmmCMaskLifetime
+// masks ever, and the normal operating copies (smmMuseumKeep) stay.
+string smmCMaskBlock(boolean [monster] missing, boolean today) {
+	item mask = $item[grimstone mask];
+	location place = kSmmCMaskZone.to_location();
+	if (!smmDSettingBool("completionGrimstoneMask")) return "smm.daily.completionGrimstoneMask is false";
+	if (smmCMaskWanted(missing) < 1) return "no monster there is missing";
+	int used = smmDGet(kSmmCMasksUsedKey).to_int();
+	if (used >= kSmmCMaskLifetime) return "the sweep has used " + used + " masks, its limit for good (" + kSmmCMasksUsedKey + ")";
+	if (smmDGet(kSmmCMaskPageKey) != "") return "the mask's page was not recognised (" + kSmmCMaskPageKey + ": " + smmDGet(kSmmCMaskPageKey) + ")";
+	if (today && smmDGet(kSmmCMaskTriedKey) != "") return "one was tried today";
+	if (my_id().to_int() < 1 || !can_interact() || my_class().to_int() < 1 || my_class().to_int() > 6) return "it needs aftercore and one of the six standard classes";
+	string skip = smmCZoneSkip(place, true, !today);
+	if (skip != "") return skip;
+	int keep = smmMuseumKeep(mask);
+	if (smmCMaskOwned() - keep < 1) return smmCMaskOwned() + " held, of which " + keep + " stay as operating copies";
+	int price = mall_price(mask);
+	if (price < 1) return "the mall has no price for one";
+	SmmCMaskPlan plan = smmCMaskPlan(smmCSweepRates(place), missing, today ? smmCPeridotReady(place) : smmCPeridotZone(place),
+		today ? smmCLocketDailyLeft() : smmDSettingInt("completionLocketDaily"),
+		today ? smmCSweepTurnsLeft() : smmDSettingInt("completionTurns"),
+		today ? smmCBudgetRemainingNow() : smmCDailyBudgetNow(), smmCLocketValueNow(), smmCTurnValueNow(), price);
+	if (plan.monsters < 1 || plan.net < 0.0)
+		return "with the turns, Meat and new monsters left it would not pay for the mask (" + price + " Meat)";
+	string tale = get_property("grimstoneMaskPath");
+	int materials = 0;
+	foreach it in $items[straw, leather, clay, filling, parchment, glass] materials += item_amount(it);
+	string held = smmCMaskPathBlock(tale, smmCTaleTurns(tale), materials);
+	if (held != "") return held;
+	if (current_round() > 0 || handling_choice()) return "a fight or a choice is open";
+	return smmCMaskWoodsBlock(visit_url("place.php?whichplace=woods"), tale);
+}
+
+void smmCMaskSay(string line, string colour) {
+	print("smmDaily: completion.locket: " + line, colour);
+	if (!smmDTestMode) logprint("smmDaily: completion.locket: " + line);
+	smmDLog("completion.locket", "NOTE", line);
+}
+
+// Uses one held mask for Rumpelstiltskin's zone when that is worth it. True
+// only when the zone is open afterwards. Tried once a day at most.
+boolean smmCMaskOpen(boolean [monster] missing) {
+	item mask = $item[grimstone mask];
+	location place = kSmmCMaskZone.to_location();
+	int wanted = smmCMaskWanted(missing);
+	if (wanted < 1 || can_adventure(place)) return false;
+	string why = smmCMaskBlock(missing, true);
+	if (why != "") {
+		print("smmDaily: completion.locket uses no grimstone mask for " + place + " (" + wanted + " missing): " + why + ".", "gray");
+		return false;
+	}
+	smmDSet(kSmmCMaskTriedKey, "true");
+	boolean reserved = smmMuseumReservedCopies(mask, false) > 0; // the stored ranking only: a lookup would let smmSpend buy masks
+	int price = mall_price(mask);
+	if (item_amount(mask) < 1) {
+		boolean closeted = closet_amount(mask) > 0;
+		boolean took = closeted ? take_closet(1, mask) : take_storage(1, mask);
+		if (!took || item_amount(mask) < 1) {
+			smmCMaskSay("could not take a grimstone mask out of " + (closeted ? "the closet" : "storage") + "; nothing was used.", "orange");
+			return false;
+		}
+	}
+	int before = item_amount(mask);
+	// By URL, so that the page is read before anything is chosen: use() would
+	// hand it to choiceAdventure829 or to whatever choice script is set.
+	visit_url("inv_use.php?pwd&which=3&whichitem=" + mask.to_int());
+	if (!handling_choice()) {
+		smmCMaskSay("the grimstone mask did not ask which tale to enter; " + max(0, before - item_amount(mask)) + " used.", "orange");
+		return false;
+	}
+	int choice = last_choice();
+	string [int] options = available_choice_options();
+	int option = smmCMaskOption(choice, options);
+	if (option == 0) {
+		string seen = "choice " + choice;
+		foreach n, text in options seen += "; " + n + " " + text;
+		smmDSet(kSmmCMaskPageKey, seen); // before leaving, so an abort cannot lose it
+		int leave = smmCMaskLeave(choice, options);
+		smmCMaskSay("the grimstone mask's page is not the one expected (" + seen + "); " + (leave > 0 ? "leaving by option " + leave : "no sure way out, so the run stops here")
+			+ ". The sweep uses no mask until " + kSmmCMaskPageKey + " is cleared.", "orange");
+		if (leave > 0) run_choice(leave, false);
+		return false;
+	}
+	// Counted before the choice, so an abort cannot lose it.
+	int used = smmDGet(kSmmCMasksUsedKey).to_int();
+	smmDSet(kSmmCMasksUsedKey, (used + 1).to_string());
+	// false: a plain request. The option redirects to the tale's map, and only a
+	// plain request follows it; without that KoLmafia misses the used mask and
+	// the tale (ChoiceManager.CHOICE_HANDLER does not follow redirects).
+	run_choice(option, false);
+	if (item_amount(mask) >= before) cli_execute("refresh inventory"); // KoLmafia may have missed it
+	if (item_amount(mask) >= before) {
+		smmDSet(kSmmCMasksUsedKey, used.to_string());
+		smmCMaskSay("option " + option + " used no grimstone mask; " + place + " stays closed.", "orange");
+		return false;
+	}
+	smmDSet(kSmmCBudgetSpentKey, (smmCBudgetSpentNow() + price).to_string());
+	boolean open = !handling_choice() && can_adventure(place);
+	smmCMaskSay("used a " + (reserved ? "Museum-reserved " : "") + "grimstone mask (" + price + " Meat; " + smmCMaskOwned() + " left, " + (used + 1) + " of " + kSmmCMaskLifetime
+		+ " the sweep may ever use) for " + wanted + " missing monster" + (wanted == 1 ? "" : "s") + " in " + place + (open ? "." : ", but KoLmafia does not see the zone as open; look at the Distant Woods by hand."), open ? "blue" : "orange");
+	return open;
 }
 
 // ---------------------------------------------------------------------------
@@ -1047,7 +1228,13 @@ void smmCReadCheckedZones(boolean [monster] missing) {
 		foreach foe, rate in smmCSweepRates(place) if (rate > 0.0 && (missing contains foe)) wanted += 1;
 		if (wanted == 0) continue;
 		string why = smmCZoneSkip(place, true);
-		if (why == "" && !can_adventure(place)) why = "the zone is not open";
+		if (why == "" && !can_adventure(place)) {
+			why = "the zone is not open";
+			if (name == kSmmCMaskZone) {
+				string mask = smmCMaskBlock(missing, false);
+				why += mask == "" ? "; the sweep may open it with a grimstone mask" : "; no grimstone mask: " + mask;
+			}
+		}
 		smmCRow("checked zone " + name, wanted + " missing monster" + (wanted == 1 ? "" : "s"), why == "" ? "open to the sweep" : why);
 	}
 }
@@ -1779,6 +1966,7 @@ void smmCSweep(string mode) {
 				}
 			}
 			if (place == $location[none]) {
+				if (mode == "locket" && smmCMaskOpen(missing)) continue; // the next round enters the zone it opened
 				print("smmDaily: " + smmCSweepName(mode) + " has no reachable zone for its next target (completion.read lists the checked zones and why each is closed).", "gray");
 				break;
 			}
@@ -1820,6 +2008,7 @@ void smmCSweep(string mode) {
 				boolean bowOk = rider != $familiar[none] && smmCCupidBowAllowed("completion", underwater, rider.underwater);
 				int cupidBonus = bowOk ? kSmmCCupidBowBonus : 0;
 				if (!smmCLocketAdmit(lScore, locketValue, hScore, heartLetterVal, cupidBonus, turnCost, remainingBudget)) {
+					if (smmCMaskOpen(missing)) continue;
 					print("smmDaily: completion.locket stops: " + place + " Tier-3 EV (" + round(smmCLocketTurnEv(lScore, locketValue, hScore, heartLetterVal, cupidBonus)) + " Meat) or remaining dailyBudget (" + remainingBudget + ") is below turn cost " + turnCost + ".", "gray");
 					break;
 				}
@@ -1865,6 +2054,7 @@ void smmCSweep(string mode) {
 			stepChargeBudget = chargeBudget;
 			stepTurnValue = turnValue;
 			smmDSet(kSmmCActiveKey, smmCFormatActive(false, mode, stepStartTurns, stepStartPhase, stepStartMode, stepMaxTurns, stepStartBudget, stepChargeBudget, stepTurnValue));
+			int choiceWas = last_choice(); // reading the locket above left its own number here
 			boolean went = adv1(place, -1, "");
 			int spent = max(0, total_turns_played() - before);
 			// The Peridot did not offer the pick and walked off: no fight, no turn.
@@ -1899,6 +2089,15 @@ void smmCSweep(string mode) {
 					set_property(seenKey, (smmCFurnitureEncountersHad(piece) + 1).to_string());
 					set_property(triedKey, (get_property(triedKey).to_int() + max(1, spent)).to_string());
 				}
+			}
+			if (mode == "locket" && place.to_string() == kSmmCMaskZone && spent == 0 && last_choice() == kSmmCPortalChoice && choiceWas != kSmmCPortalChoice) {
+				// Not known until it happens: the portal may bar the way every six turns.
+				// Its way back is a redirect KoLmafia does not follow, so look at a page
+				// to end the choice; if it is not over, the check below stops the run.
+				if (handling_choice()) visit_url("place.php?whichplace=woods");
+				smmCMaskSay("the portal to the parents came up instead of a fight in " + place + "; no turn there again today. Go through it by hand to go on.", "orange");
+				smmDSet(kSmmCBadZonesKey, smmCWithEntry(smmDGet(kSmmCBadZonesKey), place.to_string()));
+				if (!handling_choice()) continue;
 			}
 			if (current_round() > 0 || handling_choice()) break; // the engine stops the run and says why
 			if (mode == "leprecondo" && smmCFurnitureClanZone(place.to_string()) && smmCListed(kSmmCPldVan, get_property("lastEncounter"))) {
@@ -2066,17 +2265,18 @@ string smmCCrimboAllowedElements() {
 
 // Missing monsters the other completion steps get at a fair cost: the sweep in
 // a zone where a turn passes its own value test (alone, or by a Peridot pick on
-// one of the coming days), and the Leprecondo search, which wears the locket
-// for up to 6 turns in its zone. A monster in a zone the sweep would never pay
-// for is not reached. Live Crimbo 2026 monsters
+// one of the coming days, or once a grimstone mask it may use has opened it),
+// and the Leprecondo search, which wears the locket for up to 6 turns in its
+// zone. A monster in a zone the sweep would never pay for is not reached. Live Crimbo 2026 monsters
 // whose letters appear in executable sweep rooms are also marked reachable so
 // completion.fax never wastes a clan fax on a monster crimbo.freekills can
 // sweep, while leaving excluded-element/POI-only letters faxable (#370).
 boolean [monster] smmCReachable(boolean [monster] missing) {
 	boolean [monster] seen;
 	familiar rider = smmCBowNext();
+	boolean masked = smmCMaskWanted(missing) > 0 && !can_adventure(kSmmCMaskZone.to_location()) && smmCMaskBlock(missing, false) == "";
 	foreach place in $locations[] {
-		if (place == $location[none] || smmCZoneSkip(place, true, true) != "" || !can_adventure(place)) continue;
+		if (place == $location[none] || smmCZoneSkip(place, true, true) != "" || (!can_adventure(place) && !(masked && place.to_string() == kSmmCMaskZone))) continue;
 		float [monster] rates = smmCSweepRates(place);
 		float score = smmCSweepScore(rates, missing, smmCPeridotZone(place), place.combat_percent);
 		int bonus = rider != $familiar[none] && smmCCupidBowAllowed("completion", place.environment == "underwater", rider.underwater) ? kSmmCCupidBowBonus : 0;

@@ -627,6 +627,76 @@ void main() {
 	check(count(sewerAnswers) == 3 && sewerAnswers[197] == 2 && sewerAnswers[198] == 2 && sewerAnswers[199] == 2, "the sewers' three choices are all answered with a fight");
 	check(smmCCheckedAnswers("The F'c'le")[191] == 1 && count(smmCCheckedAnswers("Spring Bros. Solenoids")) == 0 && count(smmCCheckedAnswers("Noob Cave")) == 0, "answers come only from the list");
 
+	// The grimstone mask (#166): what it opens, when it pays, what it must not touch
+	location villagee = kSmmCMaskZone.to_location();
+	check(villagee.combat_percent == 100.0 && villagee.parent == "Grimstone" && smmCZoneSkip(villagee, true) == "" && smmCCheckedAnswers(kSmmCMaskZone)[844] == 3, "the Villagee is all combat, the sweep may enter it, and the portal's answer is back to the map");
+	float [monster] villageRates;
+	boolean [monster] villageLacks;
+	foreach foe in $monsters[Medieval dung peddler, Medieval leather mug salesman, Medieval mug apprentice, Medieval potter, Medieval strawman debator, Medieval stucco artisan] {
+		villageRates[foe] = 100.0 / 6;
+		if (foe != $monster[Medieval leather mug salesman]) villageLacks[foe] = true;
+	}
+	int villagers = 0;
+	foreach i, foe in get_monsters(villagee) if (villageRates contains foe) villagers += 1;
+	check(villagers == 6 && count(villageLacks) == 5, "KoLmafia lists the same six monsters there");
+	SmmCMaskPlan mask = smmCMaskPlan(villageRates, villageLacks, true, 2, 100, 180000, 10000, 4500, 2000);
+	check(mask.monsters == 2 && mask.turns == 3 && round(mask.net) == 6750, "five missing, a full day: two monsters in about three turns, worth the mask");
+	mask = smmCMaskPlan(villageRates, villageLacks, false, 2, 100, 180000, 10000, 4500, 2000);
+	check(mask.monsters == 2 && mask.turns == 4 && mask.net > 0.0, "without the Peridot it still pays");
+	check(smmCMaskPlan(villageRates, villageLacks, true, 0, 100, 180000, 10000, 4500, 2000).net == -2000.0, "today's new monsters are in: a mask would be wasted");
+	check(smmCMaskPlan(villageRates, villageLacks, true, 2, 0, 180000, 10000, 4500, 2000).monsters == 0, "no turns left: nothing to gain");
+	check(smmCMaskPlan(villageRates, villageLacks, true, 2, 100, 6400, 10000, 4500, 2000).monsters == 0 && smmCMaskPlan(villageRates, villageLacks, true, 2, 100, 6500, 10000, 4500, 2000).monsters == 1, "the mask's price comes out of the day's Meat first");
+	check(smmCMaskPlan(villageRates, villageLacks, true, 2, 100, 180000, 10000, 4500, 9000).net < 0.0, "a dear mask is not worth it");
+	boolean [monster] lastOne;
+	lastOne[$monster[Medieval potter]] = true;
+	check(smmCMaskPlan(villageRates, lastOne, true, 2, 100, 180000, 10000, 4500, 2000).net == 3500.0 && smmCMaskPlan(villageRates, lastOne, false, 2, 100, 180000, 10000, 4500, 2000).monsters == 0, "one missing monster pays only with the Peridot to pick it");
+	boolean [monster] allIn;
+	mask = smmCMaskPlan(villageRates, allIn, true, 2, 100, 180000, 10000, 4500, 2000);
+	check(mask.monsters == 0 && mask.net < 0.0, "nothing missing there: no mask");
+
+	// Another tale is never replaced
+	check(smmCMaskPathBlock("", 0, 0) == "", "no tale: a mask may be used");
+	check(smmCMaskPathBlock("gnome", 12, 0).contains_text("12 of 30") && smmCMaskPathBlock("wolf", 27, 0) != "" && smmCMaskPathBlock("gnome", 30, 0) == "", "a tale with turns left blocks a new mask, a finished one does not");
+	check(smmCMaskPathBlock("gnome", 30, 8).contains_text("8 crafting materials") && smmCMaskPathBlock("", 0, 1) != "", "materials a new mask would destroy block it too");
+	string woods = "<b>The Distant Woods</b><a href=place.php?whichplace=woods&action=woods_smokesignals>";
+	check(smmCMaskWoodsBlock("", "") != "" && smmCMaskWoodsBlock("<b>The Mountains</b>", "") != "" && smmCMaskWoodsBlock(woods, "") == "", "a map that could not be read blocks it");
+	check(smmCMaskWoodsBlock(woods + "<a href=place.php?whichplace=ioty2014_candy>", "") != "" && smmCMaskWoodsBlock(woods + "<a href=adventure.php?snarfblat=373>", "gnome") != "", "so does a tale on the map that KoLmafia missed");
+	check(smmCMaskWoodsBlock(woods + "<a href=place.php?whichplace=ioty2014_rumple>", "") != "" && smmCMaskWoodsBlock(woods + "<a href=place.php?whichplace=ioty2014_rumple>", "gnome") == "", "Rumpelstiltskin's zone stays on the map after its tale: only a known, finished one is passed over");
+
+	// The mask's page: option 4 when it is the page expected, else a way out that keeps the mask
+	string [int] tales;
+	tales[1] = "Wear the stepmother"; tales[2] = "Wear the wolf"; tales[3] = "Wear the witch"; tales[4] = "Wear the gnome"; tales[5] = "Wear the hare"; tales[6] = "None of them";
+	check(smmCMaskOption(829, tales) == 4 && smmCMaskLeave(829, tales) == 6, "the page expected: option 4 opens the gnome's tale, 6 keeps the mask");
+	check(smmCMaskOption(830, tales) == 0 && smmCMaskLeave(830, tales) == 0, "another choice number is not trusted, and no option is taken on a guess");
+	string [int] moved;
+	moved[1] = "Wear the gnome"; moved[4] = "Wear the hare"; moved[6] = "Wear the wolf"; moved[7] = "Walk away";
+	check(smmCMaskOption(829, moved) == 0 && smmCMaskLeave(829, moved) == 7, "options in another order: the mask is kept");
+	moved[6] = "Something new";
+	check(smmCMaskLeave(829, moved) == 7, "an option that says it leaves comes before KoLmafia's number");
+	moved[6] = "Wear the wolf";
+	remove moved[4]; remove moved[7];
+	check(smmCMaskOption(829, moved) == 0 && smmCMaskLeave(829, moved) == 0, "no sure way out: nothing is chosen");
+	string [int] unnamed;
+	unnamed[4] = "Put it on now"; unnamed[6] = "Put it away";
+	check(smmCMaskOption(829, unnamed) == 4 && smmCMaskLeave(829, unnamed) == 6, "wording that names no tale rests on KoLmafia's numbers");
+
+	// The limits checked before anything about the account is read
+	smmDSet("smm.daily.completionGrimstoneMask", "false");
+	check(smmCMaskBlock(villageLacks, true).contains_text("completionGrimstoneMask is false"), "the setting turns it off");
+	smmDSet("smm.daily.completionGrimstoneMask", "");
+	check(smmDSettingBool("completionGrimstoneMask"), "and it is on by default");
+	check(smmCMaskBlock(allIn, true) == "no monster there is missing", "with the five monsters in, the exemption from the Museum reserve is over");
+	smmDSet(kSmmCMasksUsedKey, kSmmCMaskLifetime.to_string());
+	check(smmCMaskBlock(villageLacks, true).contains_text("its limit for good"), "at the lifetime cap it stops and says so");
+	smmDSet(kSmmCMasksUsedKey, "");
+	smmDSet(kSmmCMaskPageKey, "choice 1; 1 x");
+	check(smmCMaskBlock(villageLacks, false).contains_text("not recognised"), "a page once not recognised uses no more masks");
+	smmDSet(kSmmCMaskPageKey, "");
+	smmDSet(kSmmCMaskTriedKey, "true");
+	check(smmCMaskBlock(villageLacks, true) == "one was tried today" && smmCMaskBlock(villageLacks, false) != "one was tried today", "one try a day, which says nothing about the days after");
+	smmDSet(kSmmCMaskTriedKey, "");
+	check(!smmCMaskOpen(allIn) && smmCMaskBlock(villageLacks, true).contains_text("aftercore"), "logged out nothing is opened");
+
 	// Leaving a choice nothing answers
 	string [int] stay;
 	check(smmCSafeExit(stay) == 0, "no options: nothing to take");
