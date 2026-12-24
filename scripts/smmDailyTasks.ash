@@ -573,9 +573,11 @@ void smmDTDeeds() {
 
 // ---------------------------------------------------------------------------
 // Phase 3: the workshed. The old code asserted twice, so a short fuel tank
-// aborted the whole day. Here a shortfall leaves the Asdon in place and the
-// task open, and the rest of the day goes on; done means the model train set
-// is in the workshed.
+// aborted the whole day. Here a shortfall leaves the installed workshed in
+// place and fails only this task (smmDLWorkshed sets a task problem, #418),
+// and the rest of the day goes on. The task has no done test of its own: the
+// preferred workshed comes from the owned-workshed comparison, not always the
+// model train set.
 
 int smmDTAsdonGoal(string setting) {
  return setting == "" ? 600 : max(1, setting.to_int());
@@ -954,11 +956,18 @@ void smmDTWarnFenceExposure(boolean [item] items) {
 	}
 }
 
-void smmDTGarboRun(string task, string command) {
+// Every garbo start of the day: the fence, the guarded or plain worker, the
+// protected preferences and the BEGIN/END log markers that attribute garbo's
+// purchases. sink is the overdrunk excess burn's garbo sink (#416): a sink
+// that does not finish is not the day's garbo failing, since the caller then
+// tries the next sink, so it sets no stop and no task problem. Unreconciled
+// fenced items stop the run either way. Returns whether the command finished.
+boolean smmDTGarboRunFor(string task, string command, boolean sink) {
 	int operatingBefore = smmDBookPurchases(true);
 	int garboBefore = smmDTGarboSpendSnapshot();
 	int turnsBefore = total_turns_played();
 	boolean finished = false;
+	string problemBefore = smmDTaskProblem;
 	boolean autoConfirm = smmDSettingBool("garboAutoConfirm");
  string acquisitionBefore=smmAcquisitionBuyAdapter;
  string craftingBefore=smmAcquisitionCraftAdapter;
@@ -1016,12 +1025,38 @@ void smmDTGarboRun(string task, string command) {
 		+ (operatingDelta > 0 ? " (plus " + operatingDelta + " Meat booked as operating)" : "")
 		+ "; its own count: Meat " + get_property("garboResultsMeat")
 		+ ", items " + get_property("garboResultsItems") + ", turns " + get_property("garboResultsTurns"));
-	if (!finished) smmDStopRun = "garbo did not finish; smmdaily run starts it again";
+	if (!finished) {
+		if (sink) smmDTaskProblem = problemBefore; // not smmDCommand's "command failed": the next sink is tried
+		else smmDStopRun = "garbo did not finish; smmdaily run starts it again";
+	}
 	else if (total_turns_played() > turnsBefore || get_property("_garboCompleted") != "")
 		smmDSet("_smm.daily.garboRan", smmDEpoch());
- if (finished && get_property("_smm.daily.garboPaidHold") != "")
+ if (!sink && finished && get_property("_smm.daily.garboPaidHold") != "")
   smmDTaskProblem = "garbo's daily worker returned, but paid farming remains held: " + get_property("_smm.daily.garboPaidHold");
  if (get_property(kSmmDFencedKey) != "") smmDStopRun = "fenced items remain unreconciled; resolve them before continuing";
+	return finished;
+}
+void smmDTGarboRun(string task, string command) {
+	boolean unused = smmDTGarboRunFor(task, command, false);
+}
+
+// The overdrunk excess burn (burnOverdrunkExcess, from goodnight.adv.excess and
+// goodnight) ran each sink's command with a bare cli_execute, so its garbo
+// sink ("garbo nodiet turns=N" with Drunkula's wineglass) started outside the
+// fence, the guarded worker and the purchase markers (#416). It now comes
+// here: a garbo command goes through smmDTGarboRunFor with the sink's own turn
+// count, under the worker smm.daily.garboGuarded chooses; any other sink runs
+// as before.
+boolean smmDTIsGarboSinkCommand(string command) {
+	return command == "garbo" || command.starts_with("garbo ");
+}
+string smmDTGarboSinkCommand(string script, string command) {
+	return script + command.substring(5);
+}
+boolean smmDTOverdrunkSinkRun(string name, string command) {
+	if (!smmDTIsGarboSinkCommand(command)) return cli_execute(command);
+	string task = (smmDTaskIndex contains smmDLExcessTask) ? smmDLExcessTask : "goodnight";
+	return smmDTGarboRunFor(task, smmDTGarboSinkCommand(smmDTGarboScript(), command), true);
 }
 
 // On Halloween garbo also leaves the turns the halloween task spends on
@@ -2033,6 +2068,7 @@ boolean smmDTRegisterAll() {
 	smmDHookInterrupted = "smmCOnInterrupted";
 	smmDHookDeferredAfter = "smmDTDeferredAfter";
 	smmDHookProtectedTurns = "smmDTDeferredProtectedTurns";
+	gOverdrunkSinkRunner = "smmDTOverdrunkSinkRun"; // #416: the excess burn's garbo sink
 	return true;
 }
 boolean smmDTRegistered = smmDTRegisterAll();

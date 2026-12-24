@@ -807,6 +807,31 @@ void smmDBuyFenceRestore() {
  smmDBuyFenceTask = "";
 }
 
+// What a killed run leaves behind that a `finally` would have cleared: the
+// no-buy fence, and the marker of the collection grind it died in. Both are
+// put right at the start of the next run and by `smmdaily reset` (#420).
+//
+// The grind marker (_smm.grind.active, set by dailyGrindBegin) makes
+// smmDCombatPrepare abort a fight once the grind's funded paid turns are
+// used. Left set by a KoLmafia that died inside a grind, it aborted the first
+// fight of an unrelated task later that day, naming a grind that was not
+// running. No grind is running when a run starts. Only the marker is cleared:
+// the grind's reservation and turn limit (_smm.grind.reserved.<name>,
+// .start.<name>, .limit.<name>) stay, and dailyGrindBegin sets the marker
+// again when the grind is retried.
+string kSmmDGrindActiveKey = "_smm.grind.active";
+void smmDClearStaleGrind() {
+	string grind = smmDGet(kSmmDGrindActiveKey);
+	if (grind == "") return;
+	print("smmDaily: cleared the stale collection-grind marker '" + grind + "' a stopped run left; its paid-turn reservation is kept.", "orange");
+	smmDSet(kSmmDGrindActiveKey, "");
+}
+
+void smmDResetStaleRunState() {
+	smmDBuyFenceRestore();
+	smmDClearStaleGrind();
+}
+
 void smmDBuyFenceOn() {
  smmDBuyFenceRestore(); // never save fenced values over the real ones
  string saved = "";
@@ -1157,7 +1182,7 @@ void smmDRun(string selector) {
 	if (!dry) {
 		smmDSetHaltKind("");
 		smmDRecoverState();
-		smmDBuyFenceRestore();
+		smmDResetStaleRunState();
 		smmDSet("_smm.daily.garboUnguarded", "");
 		smmDSet("_smm.daily.complete", "");
 		smmDCloseInterrupted();

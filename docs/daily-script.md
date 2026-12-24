@@ -42,7 +42,7 @@ Either way, `smmdaily run` again carries on from where the day stopped. A task t
 | `smmdaily unfence` | Takes fenced items back out of the closet. |
 | `smmdaily settings` | Every `smm.daily.*` setting with its value and meaning. |
 | `smmdaily decisions` | Read-only: what today's run would decide and why: the task order (including the Crimbo day order), turn values, the labyrinth budget, gem piles, veins and rooms, diet curves and commands, chicken vapor, the spend-down, the gem store, garbo's arguments, the labyrinth map's state, the kill switches (plan 1.7) and the other Crimbo settings. Changes nothing (the offline tests run it logged out). |
-| `smmdaily reset` | Clears the run lock left by a crashed run. Nothing else is cleared. |
+| `smmdaily reset` | Clears what a crashed or killed run left behind: the run lock, garbo's saved closet and confirmation settings, the no-buy fence (`smm.daily.buyFence`, with the automatic-buying settings it saved) and the collection-grind marker (`_smm.grind.active`; the grind's paid-turn reservation is kept). The start of the next real `smmdaily run` clears the same things. Finished tasks, daily counters, spending and closeted (fenced) items are not touched: use `smmdaily unfence` for those. |
 
 A killed run can leave its active marker behind after rollover. The pre-adventure
 hook then stops manual adventures with a game-day-changed message. Inspect the
@@ -74,7 +74,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `crimbo.grimoires` | Reads a spare sin grimoire (Grimoire of Wrath: Wrath Enthusiast) whose skill is not known yet, only after a yes from `ask.crimbo` today | off | on |
 | | `crimbo.shop` | The 1-gem items at A Demonic Store from spare gems (a missing gem from the mall at the price cap when the item is worth more), and chicken vapor from spare rubies, up to the Museum gap plus the day's sales cap | off | on |
 | grinds | `fishing`, `bounty`, `science`, `nep`, `pregrind`, `dolphin` | As in `dailyGrind()`. Handing in the snack or booze quest ends the party until rollover ("Party's Over", seen on 2026-11-26 and 2026-11-30), so `nep` fights at that noncombat instead while doing so loses more free turns than the paid turns it takes to reach the next one, and records any free turns lost after the quest in `_smm.nep.blocked`. | legacy | on |
-| | `workshed` | Fuels Driving Observantly to `smm.dailyGrind.asdonTurns` (600), then puts the model train set in the workshed. A short tank leaves the Asdon in place and the task open, where the old code aborted the run; done when the train set is installed | legacy | on |
+| | `workshed` | Fuels Driving Observantly to `smm.dailyGrind.asdonTurns` (600), then puts the model train set in the workshed. A switch that cannot be confirmed (a short tank, a failed TakerSpace collection or closet pull) leaves the installed workshed in place and fails only this task, which the next run tries again; the rest of the day goes on, where the old code aborted the run | legacy | on |
 | | `hold` | Stops the run after the bounty when `smm.dailyGrind.useBanishers` is `false`, or `highItem` is `false` with the champagne bottle still usable | legacy | on |
 | | `champagne`, `oasis` | As in `dailyGrind()` | legacy | off |
 | | `beerLens`, `ghostCostume`, `spacegate`, `fantasyRealm`, `pirateRealm`, `dailyDungeon`, `drip`, `gingerbread` | The Museum grinds, as in `dailyGrind()` | legacy | on |
@@ -96,7 +96,7 @@ Each task has a mode: `off`, `dry` (announce it, do nothing), `legacy` (today's 
 | | `diet.finish` | `call diet.ash finish yes`: the rest of the diet and the nightcap drink. When finish's stop point is lower than turngen's (Sweat Out Some Booze is counted only by finish), it runs garbo down to the new one and finishes again, at most twice. | on | on |
 | | `goodnight.adv` | `good_night_adv`: the overdrunk turns | legacy | on |
 | | `halloween.leftover` | Halloween only, overdrunk, after the fax, Time-Spinner, locket and Daycare turns and before `goodnight.adv.excess`: every adventure left goes to `freecandy` blocks instead of rolling over, while a block beats the turn value | off | on |
-| | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures | legacy | on |
+| | `goodnight` | `good_night`, then the rollover check again, since its free turn generation can add adventures. When the excess goes to garbo (Drunkula's wineglass), here and in `goodnight.adv.excess`, garbo starts like every other garbo run of the day: fenced when `smm.daily.garboFence` is on, under the worker `smm.daily.garboGuarded` chooses, with its purchases marked as garbo's; a sink that does not finish falls to the next one. Every rollover dress-up records its result in `_smm.daily.rolloverDressed`, and the task is done only when the last one succeeded: otherwise it stays unfinished, so the next run tries again and the runner's emergency dress-up still runs | legacy | on |
 | close | `close.unfence` | Takes back anything still fenced | on | on |
 | | `close.book` | Books the day's purchases | on | on |
 | | `crimbo.store` | Crimbo 2026: Display Case deposits up to the Museum target, then spare copies listed within the day's sales caps | off | on |

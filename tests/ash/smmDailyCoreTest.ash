@@ -795,6 +795,57 @@ void testNoBuy() {
 }
 
 
+// #420: what a KoLmafia that died inside a task leaves behind, with no
+// `finally` run: the no-buy fence and the collection-grind marker.
+void killedRunFixture() {
+	fresh();
+	smmDSet("autoSatisfyWithMall", "true");
+	smmDSet("autoSatisfyWithNPCs", "true");
+	smmDSet("autoSatisfyWithCoinmasters", "true");
+	smmDSet("autoBuyPriceLimit", "20000");
+	smmDSet("buyScript", "");
+	smmDBuyFenceOn(); // as smmDRunTask does before a nobuy task
+	smmDSet(kSmmDGrindActiveKey, "fantasyRealm"); // as dailyGrindBegin does
+	smmDSet("_smm.grind.reserved.fantasyRealm", "90000");
+	smmDSet("_smm.grind.startTurns", "100");
+	smmDSet("_smm.grind.turnLimit", "20");
+}
+
+void testStaleRunState() {
+	killedRunFixture();
+	check(smmDGet(kSmmDBuyFenceKey) != "" && smmDGet("autoSatisfyWithMall") == "false" && smmDGet("autoBuyPriceLimit") == "-1",
+		"fixture: a killed nobuy task leaves buying fenced off");
+	smmDResetStaleRunState(); // what `smmdaily reset` calls
+	same(smmDGet(kSmmDBuyFenceKey), "", "reset lifts the no-buy fence a killed run left");
+	same(smmDGet("autoSatisfyWithMall") + "," + smmDGet("autoSatisfyWithNPCs") + "," + smmDGet("autoSatisfyWithCoinmasters") + "," + smmDGet("autoBuyPriceLimit"),
+		"true,true,true,20000", "and puts the saved buying settings back, so play by hand can buy again");
+	same(smmDGet(kSmmDGrindActiveKey), "", "reset clears the stale collection-grind marker");
+	same(smmDGet("_smm.grind.reserved.fantasyRealm"), "90000", "but keeps the grind's paid-turn reservation for a retry");
+	smmDResetStaleRunState();
+	same(smmDGet("autoSatisfyWithMall") + "," + smmDGet("autoBuyPriceLimit"), "true,20000", "a second reset with nothing left changes nothing");
+	string resetCase = file_to_buffer("scripts/smmdaily.ash").to_string();
+	int resetAt = resetCase.index_of("case \"reset\":");
+	int resetEnd = resetAt < 0 ? -1 : resetCase.index_of("break;", resetAt);
+	check(resetAt >= 0 && resetEnd > resetAt && resetCase.substring(resetAt, resetEnd).contains_text("smmDResetStaleRunState()"),
+		"the smmdaily reset command calls smmDResetStaleRunState, as its messages promise");
+
+	// the start of the next real run does the same before any task
+	killedRunFixture();
+	smmDRun("t.a");
+	check(ran["a"] == 1, "the relaunched run goes on");
+	same(smmDGet(kSmmDGrindActiveKey), "", "a run clears the grind marker a killed run left, so smmDCombatPrepare cannot abort an unrelated fight on its old limit");
+	same(smmDGet(kSmmDBuyFenceKey), "", "and still lifts the no-buy fence");
+	same(smmDGet("_smm.grind.reserved.fantasyRealm"), "90000", "the reservation is still kept");
+
+	// a dry run changes nothing
+	killedRunFixture();
+	smmDForceDry = true;
+	smmDRun("t.a");
+	smmDForceDry = false;
+	same(smmDGet(kSmmDGrindActiveKey), "fantasyRealm", "a dry run leaves the grind marker alone");
+	check(smmDGet(kSmmDBuyFenceKey) != "", "and the no-buy fence record");
+}
+
 void main() {
 	smmDTestMode = true;
 	smmDJournalOverride = "smm-daily-test.txt";
@@ -834,6 +885,7 @@ void main() {
  testFaultContainment();
  testDurableRecovery();
  testNoBuy();
+ testStaleRunState();
 
  fresh();
  smmDSet("smm.daily.active", "20000101:0:0");

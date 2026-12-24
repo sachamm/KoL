@@ -766,8 +766,14 @@ string smmDLWorkshedReady() {
 	return smmWorkshedReady();
 }
 
+// A switch that cannot be confirmed (a short Asdon tank, a TakerSpace
+// collection or a closet pull that failed) fails this task and nothing else:
+// the installed workshed stays, the task is tried again on the next run, and
+// the rest of the day goes on. An assert here aborted the run before the diet
+// and garbo (#418).
+string kSmmDLWorkshedProblem = "couldn't confirm the preferred owned workshed installation";
 void smmDLWorkshed() {
-	assert(smmWorkshedSwitch(),"couldn't confirm the preferred owned workshed installation");
+	if (!smmWorkshedSwitch()) smmDTaskProblem = kSmmDLWorkshedProblem;
 }
 
 void smmDLGingerbread() {
@@ -837,7 +843,13 @@ void smmDLGoodNightLocket() {
  burnCombatLoversLocket();
 }
 void smmDLGoodNightDaycare() { smmDailyBudgetedDaycare(); }
-void smmDLGoodNightExcess() { burnOverdrunkExcess(); }
+// The task whose excess burn is running: the garbo sink's journal notes and
+// purchase markers carry it (smmDTOverdrunkSinkRun in smmDailyTasks.ash, #416).
+string smmDLExcessTask;
+void smmDLGoodNightExcess() {
+	smmDLExcessTask = "goodnight.adv.excess";
+	burnOverdrunkExcess();
+}
 
 void smmDLGoodNightAdv() { smmDLGoodNightRoute(); }
 
@@ -859,26 +871,41 @@ string smmDLGoodNightOutfitKey() {
 	return key.to_string();
 }
 
+// The last rollover dress-up of the goodnight task decides whether it is done
+// (#417): every dress-up records its result (kSmmGoodNightDressedKey), and a
+// last one that failed, was skipped or never ran is a task problem. The task
+// then stays unfinished, so the next run tries again and the runner's
+// emergency dress-up, which waits for _smm.daily.done.goodnight to be empty,
+// still runs.
+string smmDLGoodNightDressProblem(string recorded) {
+	if (recorded == "true") return "";
+	return "the last rollover dress-up did not succeed (" + kSmmGoodNightDressedKey + " = '" + recorded + "'); the character may not be dressed for rollover";
+}
+
 // good_night's burnFreeTurnGen (chocolates, essential tofu, the Mayam
 // calendar, the latte refill) can add adventures after good_night_adv's
 // rollover check, so check again. Any excess sink that spends a turn or
 // changes gear/familiar (such as garbo or smmHallo) requires re-dressing for
 // rollover afterwards so the rollover outfit is always the last outfit change.
 void smmDLGoodNight() {
+	set_property(kSmmGoodNightDressedKey, "");
 	good_night();
 	if (forcedNcFailure != "") { smmDTaskProblem = forcedNcFailure; return; }
 	// spending the excess takes turns: not inside the rollover buffer
 	if (smmDSecondsToRollover() < smmDSettingInt("rolloverBufferMin") * 60) {
 		print("goodnight: too close to rollover to spend the adventures that would pass the cap", "orange");
-		return;
+	} else {
+		int turnsBefore = total_turns_played();
+		int advBefore = my_adventures();
+		string outfitBefore = smmDLGoodNightOutfitKey();
+		smmDLExcessTask = "goodnight";
+		burnOverdrunkExcess();
+		if (smmDLGoodNightNeedsRedress(turnsBefore, total_turns_played(), advBefore, my_adventures(), outfitBefore, smmDLGoodNightOutfitKey())) {
+			boolean unused = smmGoodNightDressRollover();
+		}
 	}
-	int turnsBefore = total_turns_played();
-	int advBefore = my_adventures();
-	string outfitBefore = smmDLGoodNightOutfitKey();
-	burnOverdrunkExcess();
-	if (smmDLGoodNightNeedsRedress(turnsBefore, total_turns_played(), advBefore, my_adventures(), outfitBefore, smmDLGoodNightOutfitKey())) {
-		boolean unused = smmGoodNightDressRollover();
-	}
+	string dressProblem = smmDLGoodNightDressProblem(get_property(kSmmGoodNightDressedKey));
+	if (dressProblem != "" && smmDTaskProblem == "") smmDTaskProblem = dressProblem;
 }
 
 // ---------------------------------------------------------------------------
