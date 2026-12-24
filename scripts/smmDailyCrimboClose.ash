@@ -1,0 +1,452 @@
+// smmDaily during Crimbo 2026: the close (plan v5 3.6, D3 "buy it", issue
+// #527). See docs/daily-script.md, "Crimbo 2026 close". The dates and every
+// decision are pure functions in smmDailyCrimboCloseRules.ash.
+//
+// crimbo.notice (phase 0, every day of the event): reads main.php and the
+// island's page for the closing notice until one is seen, keeps the first in
+// smm.crimbo.closingNotice, and prints the notice or the fallback in force.
+//
+// crimbo.close (phase 7, after crimbo.store; smm.daily.crimboClose = off,
+// report (default) or act):
+// - before the close, once a day, a preview of the top-up from the stored
+//   rankings: nothing is refreshed, made, bought, deposited or listed;
+// - from the close's first day (the notice, or game day Jan 2), once a day:
+//   the Museum rankings of the six gems and the 1- and 10-gem store items
+//   refreshed, each topped up to the larger of +11 and 10% over the strongest
+//   other collector (inventory first, then made from spare gems or bought,
+//   the cheaper first, within smm.daily.crimboCloseTopUpMeat a day; repeated
+//   every day until the event ends, so the last game day is covered too);
+//   then, every run, every other spare Crimbo copy listed at the store's ask
+//   with no daily cap;
+// - after the final day (Jan 3, or the notice), any spare copy still held
+//   unlisted is named in an alert.
+// The account's own close list (D3: each sinner, the Hellish tattoo, the
+// grimoires not yet read, the chicken vapor stock) is bought, never made:
+// smm.daily.crimboCloseBuy = off, report (default) or act; act buys a row from
+// the final day on, only at or under its ceiling setting (0, the default,
+// never buys). It goes on after the event, while a row is still wanted.
+
+import <smmDailyCrimbo.ash>
+
+boolean smmDCCSettings =
+	smmDDeclare("crimboCloseTopUpMeat", "10000000", "plan v5 3.6: the most Meat crimbo.close spends a game day buying top-up copies (each copy also within the shared price cap and allowance)")
+	&& smmDDeclare("crimboCloseSinnerMax", "0", "D3: the most one sinner (each of the five) may cost in the mall; 0 never buys")
+	&& smmDDeclare("crimboCloseTattooMax", "0", "D3: the most the Hellish tattoo may cost in the mall; 0 never buys (the run cannot see a tattoo already unlocked)")
+	&& smmDDeclare("crimboCloseGrimoireMax", "0", "D3: the most one unread sin grimoire may cost in the mall; 0 never buys")
+	&& smmDDeclare("crimboCloseVaporMax", "0", "D3: the most one chicken vapor for the own-use stock may cost in the mall; 0 never buys");
+
+string kSmmDCCNoticeDoneKey = "_smm.daily.crimboNotice";        // epoch of today's check
+string kSmmDCCTopUpDoneKey = "_smm.daily.crimboCloseTopUp";     // epoch|kind of today's top-up (kind: preview, report or act)
+string kSmmDCCSpentKey = "_smm.daily.crimboCloseSpent";         // Meat the top-up spent today
+string kSmmDCCBuyDoneKey = "_smm.daily.crimboCloseBuy";         // epoch|mode of today's D3 rows, once none was fenced
+string kSmmDCCTattooSeenKey = "smm.crimbo.closeTattooSeen";     // game day a Hellish tattoo was first held or bought: never bought again
+string kSmmDCCReportKey = "_smm.daily.crimboCloseReport";       // the last run's summary, for smmdaily decisions
+
+string smmDCCMode() { return smmDCCModeFrom(smmDSetting("crimboClose")); }
+string smmDCCBuyMode() { return smmDCCModeFrom(smmDSetting("crimboCloseBuy")); }
+
+// ---------------------------------------------------------------------------
+// crimbo.notice
+
+// Tests only: page text per URL in place of visit_url.
+string [string] smmDCCTestPages;
+string smmDCCPage(string url) {
+	if (smmDTestMode) return smmDCCTestPages[url];
+	if (my_id().to_int() < 1) return "";
+	return visit_url(url);
+}
+string [int] smmDCCNoticeUrls() {
+	string [int] urls;
+	urls[0] = "main.php";
+	urls[1] = "place.php?whichplace=crimbo26";
+	return urls;
+}
+
+string smmDCCNoticeReady() {
+	if (smmDCItem("Hell ruby") == $item[none]) return "this KoLmafia does not know the Crimbo 2026 items (update it)";
+	if (smmDGet(kSmmDCStoreClosedKey) != "") return "Crimbo is over: A Demonic Store sold nothing on " + smmDGet(kSmmDCStoreClosedKey);
+	if (smmDCEventEnded()) return "Crimbo is over (smm.daily.crimboEventEnd)";
+	return "";
+}
+boolean smmDCCNoticeDone() { return smmDGet(kSmmDCCNoticeDoneKey) == smmDEpoch(); }
+
+// The phase line, with a reminder of crimboEventEnd once a notice is in force.
+string smmDCCPhaseLineNow() {
+	SmmDCCPhase p = smmDCCPhaseNow();
+	string text = smmDCSValidDateFrom(smmDSetting("crimboClosingNotice")) ? "" : smmDCCNoticeTextFrom(smmDGet(kSmmDCCNoticeKey)); // a date set by hand has no page text
+	string line = smmDCCPhaseLineFrom(p, smmDCCTodayNow(), text);
+	if (p.notice && smmDGet("smm.daily.crimboEventEnd") == "")
+		line += "; smm.daily.crimboEventEnd is still its estimate (" + smmDSetting("crimboEventEnd") + "): set it to the first game day the island is gone once the notice names it";
+	return line;
+}
+
+void smmDCCNotice() {
+	string task = "crimbo.notice";
+	string today = smmDCCTodayNow();
+	if (smmDGet(kSmmDCCNoticeKey) == "" && !smmDCSValidDateFrom(smmDSetting("crimboClosingNotice"))) {
+		string found = "";
+		if (smmDSettingBool("crimboPickaxeClosingNotice")) found = "smm.daily.crimboPickaxeClosingNotice is true";
+		else foreach i, url in smmDCCNoticeUrls() {
+			found = smmDCCNoticeFrom(smmDCCPage(url), !url.contains_text("crimbo26")); // main.php's sentence must name Crimbo or the island
+			if (found != "") break;
+		}
+		if (found != "") {
+			smmDSet(kSmmDCCNoticeKey, smmDCCNoticeRecordFrom(today, found));
+			smmDLog(task, "NOTE", "closing notice seen on game day " + today + ": " + found);
+		}
+	}
+	string line = smmDCCPhaseLineNow();
+	smmDLog(task, "NOTE", line);
+	print("smmDaily Crimbo close: " + line, smmDCCPhaseNow().closeOn ? "orange" : "blue");
+	smmDSet(kSmmDCCNoticeDoneKey, smmDEpoch());
+}
+
+// ---------------------------------------------------------------------------
+// The top-up
+
+// The six gems, then the 1-gem rows, then the 10-gem rows: gems go into the
+// case before any is spent making a row.
+string [int] smmDCCTopUpNames() {
+	string [int] names;
+	foreach i, gem in split_string("Hell ruby,Hell sapphire,Hell emerald,Hell hematite,Hell amethyst,Hell diamond", ",") names[count(names)] = gem;
+	foreach row in smmDCOneGemRows() names[count(names)] = row;
+	foreach row in smmDCTenGemRows() names[count(names)] = row;
+	return names;
+}
+// The gem a store row is made from ("" for a gem) and how many it takes.
+string smmDCCRowGem(string name) {
+	if (smmDCOneGemRows() contains name) return smmDCOneGemRows()[name];
+	if (smmDCTenGemRows() contains name) return smmDCTenGemRows()[name];
+	return "";
+}
+int smmDCCRowGemCount(string name) {
+	if (smmDCOneGemRows() contains name) return 1;
+	if (smmDCTenGemRows() contains name) return 10;
+	return 0;
+}
+
+// The strongest other collector from the stored ranking: 0 when nobody
+// displays it, -1 when there is no usable ranking.
+int smmDCCStrongestNow(item it) {
+	int strongest = smmDCCStrongestOtherFrom(smmMuseumCachedCollection(it), my_name());
+	if (strongest >= 0) return strongest;
+	return smmMuseumNobodyHas(it) ? 0 : -1;
+}
+
+// 0.5 where code can: one new Museum request an item.
+void smmDCCRefreshRankings(string task) {
+	int ok = 0;
+	string failed = "";
+	foreach i, name in smmDCCTopUpNames() {
+		item it = smmDCItem(name);
+		if (it == $item[none]) continue;
+		if (my_id().to_int() > 0 && smmMuseumFetch(it)) ok += 1;
+		else failed += (failed == "" ? "" : ", ") + name;
+		remove smmMuseumGoals[it];
+	}
+	smmDLog(task, "NOTE", "rankings refreshed for " + ok + " items" + (failed != "" ? "; not refreshed (the stored ranking is used): " + failed : ""));
+}
+
+boolean smmDCCDeposit(item it, int n) {
+	if (n <= 0) return true;
+	int before = display_amount(it);
+	return put_display(n, it) && display_amount(it) >= before + n;
+}
+
+// One item's top-up; returns the Meat it spent. Only `act` changes anything.
+int smmDCCTopUpItem(string task, string name, boolean act, int ceilingLeft) {
+	item it = smmDCItem(name);
+	if (it == $item[none] || !is_displayable(it)) return 0;
+	int strongest = smmDCCStrongestNow(it);
+	if (strongest < 0) {
+		smmDLog(task, "NOTE", "top-up " + name + ": no Museum ranking, so no target");
+		return 0;
+	}
+	int target = smmDCCTopUpTargetFrom(strongest);
+	item gem = smmDCItem(smmDCCRowGem(name));
+	int gemCount = smmDCCRowGemCount(name);
+	coinmaster store = "A Demonic Store".to_coinmaster();
+	int makeable = 0;
+	boolean makeFirst = false;
+	if (gem != $item[none] && gemCount > 0 && store != $coinmaster[none] && is_accessible(store) && sells_item(store, it)) {
+		makeable = smmDCGemsForMarket(gem) / gemCount;
+		makeFirst = smmDCCraftBeatsMall(gemCount, max(smmDCValue(gem), mall_price(gem).to_float()), mall_price(it));
+	}
+	int limitEach = smmPriceCap(smmSpendAveragePrice(it));
+	// the operating keep and tomorrow's vapor rubies (3.5) stay out of the case
+	int depositable = max(0, item_amount(it) - smmMuseumKeep(it) - (name == "Hell ruby" && smmDCHoldVaporRubies() ? kSmmDCRubiesPerVapor : 0));
+	SmmDCCTopUp u = smmDCCTopUpFrom(target, display_amount(it), depositable, makeable, smmDCCBuyableFrom(ceilingLeft, limitEach), makeFirst);
+	string line = smmDCCTopUpLineFrom(name, strongest, u, act);
+	if (!act) {
+		smmDLog(task, "NOTE", line + (u.buy > 0 ? " (at up to " + limitEach + " each)" : ""));
+		return 0;
+	}
+	int spent = 0;
+	string problem = "";
+	if (!smmDCCDeposit(it, u.deposit)) problem += "; the deposit of " + u.deposit + " was not confirmed";
+	int beforeAcquire = item_amount(it); // every copy made or bought goes in; the keep already held stays
+	if (u.make > 0) {
+		int before = item_amount(it);
+		if (!buy(store, u.make, it) || item_amount(it) < before + u.make) problem += "; A Demonic Store made " + (item_amount(it) - before) + " of " + u.make;
+	}
+	if (u.buy > 0) {
+		int meat = my_meat();
+		int got = smmSpendGuardedBuy(u.buy, it, limitEach, "Crimbo close top-up (plan v5 3.6)");
+		spent = max(0, meat - my_meat());
+		if (got < u.buy) problem += "; bought " + got + " of " + u.buy;
+	}
+	int more = min(max(0, item_amount(it) - beforeAcquire), max(0, target - display_amount(it)));
+	if (more > 0 && !smmDCCDeposit(it, more)) problem += "; the deposit of " + more + " made or bought was not confirmed";
+	smmDLog(task, "NOTE", line + ", spent " + spent + "; case now " + display_amount(it) + problem);
+	if (problem != "") smmDTaskProblem = "Crimbo close top-up of " + name + problem;
+	return spent;
+}
+
+void smmDCCTopUpAll(string task, boolean act) {
+	int ceiling = max(0, smmDSettingInt("crimboCloseTopUpMeat"));
+	int spent = max(0, smmDGet(kSmmDCCSpentKey).to_int());
+	foreach i, name in smmDCCTopUpNames() {
+		spent += smmDCCTopUpItem(task, name, act, max(0, ceiling - spent));
+		if (act) smmDSet(kSmmDCCSpentKey, spent.to_string());
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Everything else listed; nothing unconverted after the final day
+
+// The ask crimbo.store searched for a gem at its last run today (0: none).
+int smmDCCGemAskToday(item gem) {
+	string [int] parts = split_string(smmDGet(kSmmDCGemAskKey + gem.to_int()), "\\|");
+	return count(parts) >= 2 ? max(0, parts[1].to_int()) : 0;
+}
+
+// Spare copies crimbo.close lists (or would), and why one is kept instead.
+record SmmDCCListing { int spare; int price; string why; };
+SmmDCCListing smmDCCListingNow(item it, string name) {
+	SmmDCCListing l;
+	if (item_amount(it) <= 0) return l; // nothing in inventory: nothing to list (and no Museum lookup)
+	boolean gem = smmDCIsGem(name);
+	l.spare = max(0, (gem ? smmDCGemsForMarket(it) : min(item_amount(it), smmMuseumSpareCopies(it))) - smmDCCloseKeepNow(name));
+	if (l.spare <= 0) return l;
+	int inShop = shop_amount(it);
+	boolean managed = smmDCManagedShopSet() contains it.to_int().to_string();
+	boolean gemAsk = gem && smmDCGemAskMallOn();
+	if (inShop > 0 && gem && shop_price(it) >= kSmmDCGemParkedPrice) l.why = "its lot is parked (priced at " + kSmmDCGemParkedPrice + " or more)";
+	else if (inShop > 0 && !managed && !gemAsk) l.why = "a lot listed by hand is never added to";
+	else {
+		l.price = gemAsk ? smmDCCGemAskToday(it) : smmDCRollingAskFrom(smmDCMarket(it), mall_price(it));
+		if (l.price <= 0) l.why = gemAsk ? "crimbo.store has no ask for it today (see its gem ask line)" : "no market ask today";
+	}
+	return l;
+}
+boolean smmDCCListable(item it, string name, boolean [string] handSold) {
+	if (it == $item[none] || !it.tradeable || (handSold contains name)) return false;
+	return !(name == "Crimbonium pickaxe" && smmPXLadderOwnsListing(smmDSetting("crimboPickaxeResale"), smmDGet(kSmmPXLotsKey)));
+}
+
+int smmDCCListAll(string task, boolean act) {
+	boolean [string] handSold = smmDCHandSold();
+	int listed = 0;
+	foreach i, name in smmDCItemNames() {
+		item it = smmDCItem(name);
+		if (!smmDCCListable(it, name, handSold)) continue;
+		SmmDCCListing l = smmDCCListingNow(it, name);
+		if (l.spare <= 0) continue;
+		if (l.why != "") {
+			smmDLog(task, "NOTE", "close: kept " + l.spare + " " + name + " unlisted: " + l.why);
+			continue;
+		}
+		if (!act) {
+			smmDLog(task, "NOTE", "close: would list " + l.spare + " " + name + " at " + l.price);
+			continue;
+		}
+		if (!put_shop(l.price, 0, l.spare, it)) {
+			smmDLog(task, "NOTE", "close: could not list " + l.spare + " " + name + " at " + l.price);
+			continue;
+		}
+		smmDCSetManagedShop(it, true);
+		string listedKey = "_smm.daily.crimboListed." + it.to_int();
+		smmDSet(listedKey, (smmDGet(listedKey).to_int() + l.spare).to_string());
+		listed += l.spare;
+		smmDLog(task, "NOTE", "close: listed " + l.spare + " " + name + " at " + l.price + " (no daily cap at the close)");
+	}
+	return listed;
+}
+
+// After the final day: the spare copies still held unlisted, "" when none.
+string smmDCCUnconvertedNow() {
+	boolean [string] handSold = smmDCHandSold();
+	int [string] held;
+	foreach i, name in smmDCItemNames() {
+		item it = smmDCItem(name);
+		if (!smmDCCListable(it, name, handSold)) continue;
+		int spare = smmDCCListingNow(it, name).spare;
+		if (spare > 0) held[name] = spare;
+	}
+	return smmDCCUnconvertedFrom(held);
+}
+
+// ---------------------------------------------------------------------------
+// D3: the close list, bought
+
+// Copies the account holds for a D3 row: inventory, the closet and Hagnk's. A
+// copy in the store is for sale, not held (its row says so).
+int smmDCCHeld(item it) {
+	return it == $item[none] ? 0 : item_amount(it) + closet_amount(it) + storage_amount(it);
+}
+// The tattoo is bought at most once: the run cannot see it unlocked, so the
+// first game day one is held or bought is kept (smm.crimbo.closeTattooSeen).
+void smmDCCNoteTattooNow() {
+	item tattoo = smmDCItem("Hellish tattoo");
+	if (tattoo != $item[none] && smmDGet(kSmmDCCTattooSeenKey) == "" && smmDCCHeld(tattoo) > 0) smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
+}
+
+// Each row with what is still wanted; prices from the mall (cachedOnly: from
+// KoLmafia's cache, no request).
+SmmDCCBuyRow [int] smmDCCBuyRowsNow(SmmDCCPhase p, string mode, boolean cachedOnly) {
+	SmmDCCBuyRow [int] rows;
+	foreach i, name in split_string("flame-broiled sinner,flash-frozen sinner,bile-drowned sinner,oblivion-haunted sinner,lard-bound sinner,Hellish tattoo", ",") {
+		item it = smmDCItem(name);
+		if (it == $item[none]) continue;
+		boolean tattoo = name == "Hellish tattoo";
+		int want = (smmDCCHeld(it) > 0 || (tattoo ? smmDGet(kSmmDCCTattooSeenKey) != "" : smmDCCHaveFamiliarFrom(it))) ? 0 : 1;
+		rows[count(rows)] = smmDCCBuyRowFrom(name, tattoo ? "crimboCloseTattooMax" : "crimboCloseSinnerMax", want,
+			cachedOnly ? historical_price(it) : mall_price(it), smmDSettingInt(tattoo ? "crimboCloseTattooMax" : "crimboCloseSinnerMax"), mode, p);
+	}
+	foreach book, skillName in smmDCGrimoires() {
+		item it = smmDCItem(book);
+		skill sk = smmDCSkill(skillName);
+		if (it == $item[none] || sk == $skill[none]) continue;
+		int want = (have_skill(sk) || smmDCOwnedReadableCopies(it) > 0) ? 0 : 1;
+		rows[count(rows)] = smmDCCBuyRowFrom(book, "crimboCloseGrimoireMax", want, cachedOnly ? historical_price(it) : mall_price(it),
+			smmDSettingInt("crimboCloseGrimoireMax"), mode, p);
+	}
+	item vapor = smmDCItem("chicken vapor");
+	if (vapor != $item[none]) {
+		boolean prevCache = smmMuseumSetCacheOnly(cachedOnly || smmMuseumCacheOnly); // cachedOnly: no Museum request either
+		boolean unknown = smmMuseumEnabled() && is_displayable(vapor) && !smmMuseumGoal(vapor).known;
+		int spare = unknown ? 0 : smmMuseumSpareCopies(vapor) + closet_amount(vapor) + storage_amount(vapor);
+		smmMuseumSetCacheOnly(prevCache);
+		int want = max(0, smmDSettingInt("crimboCloseVaporStock") - spare);
+		SmmDCCBuyRow r = smmDCCBuyRowFrom("chicken vapor", "crimboCloseVaporMax", want, cachedOnly ? historical_price(vapor) : mall_price(vapor),
+			smmDSettingInt("crimboCloseVaporMax"), mode, p);
+		if (unknown && want > 0) { // the copies above the Museum's are not known, so none is bought on a guess
+			r.buy = 0;
+			r.verdict = "the Museum goal is not known today, so the stock held is not known: nothing bought";
+		}
+		rows[count(rows)] = r;
+	}
+	return rows;
+}
+int smmDCCBuyWantedNow() {
+	int n = 0;
+	foreach i, r in smmDCCBuyRowsNow(smmDCCPhaseNow(), "report", true) if (r.want > 0) n += 1;
+	return n;
+}
+
+void smmDCCBuyList(string task, SmmDCCPhase p) {
+	string mode = smmDCCBuyMode();
+	string done = smmDEpoch() + "|" + mode;
+	if (smmDGet(kSmmDCCBuyDoneKey) == done) return; // once a day a mode: a switch to act the same day still buys
+	boolean fencedAny = false;
+	int total = 0;
+	foreach i, r in smmDCCBuyRowsNow(p, mode, false) {
+		item rowItem = smmDCItem(r.name);
+		string line = smmDCCBuyLineFrom(r) + (r.name == "Hellish tattoo" && r.want > 0 ? " (the run cannot see a tattoo already unlocked: check it before setting a ceiling)" : "")
+			+ (rowItem != $item[none] && shop_amount(rowItem) > 0 && r.name != "chicken vapor" ? "; " + shop_amount(rowItem) + " in the store for sale (take one down by hand to keep it)" : "");
+		if (r.buy <= 0 || mode != "act") {
+			total += r.buy * r.price;
+			smmDLog(task, "NOTE", line);
+			continue;
+		}
+		if (smmDGet("smm.daily.buyFence") != "" || smmSpendDryRun()) {
+			fencedAny = true; // a later run the same day, once the fence clears, buys it
+			smmDLog(task, "NOTE", line + ": not bought (no-buy fence or spending dry run)");
+			continue;
+		}
+		item it = smmDCItem(r.name);
+		int meat = my_meat();
+		int quantity = smmDCCBuyQuantityFrom(r.buy, r.ceiling, meat, max(smmDSettingInt("meatReserve"), smmSpendMeatReserve()));
+		if (quantity <= 0) {
+			smmDLog(task, "NOTE", line + ": not bought (the Meat above the reserve does not pay one copy at the ceiling)");
+			continue;
+		}
+		int got = buy(quantity, it, r.ceiling);
+		if (got > 0 && r.name == "Hellish tattoo") smmDSet(kSmmDCCTattooSeenKey, smmDCCTodayNow());
+		total += max(0, meat - my_meat());
+		smmDLog(task, "NOTE", line + ": bought " + got + " for " + max(0, meat - my_meat()) + (r.name.contains_text("sinner") && got > 0 ? " (use it by hand to get the familiar)" : ""));
+		if (got < quantity) smmDTaskProblem = "D3 close list: bought " + got + " of " + quantity + " " + r.name;
+	}
+	smmDLog(task, "NOTE", "D3 close list (" + mode + "): " + (mode == "act" ? "spent " : "would spend ") + total + " today");
+	if (!fencedAny) smmDSet(kSmmDCCBuyDoneKey, done);
+}
+
+// ---------------------------------------------------------------------------
+// crimbo.close
+
+string smmDCCReady() {
+	if (smmDCCMode() == "off" && smmDCCBuyMode() == "off") return "smm.daily.crimboClose and smm.daily.crimboCloseBuy are off";
+	if (smmDCItem("Hell ruby") == $item[none]) return "this KoLmafia does not know the Crimbo 2026 items (update it)";
+	if (smmDCEventEnded() && (smmDCCBuyMode() == "off" || smmDCCBuyWantedNow() == 0)) return "Crimbo is over and the close list has nothing left to buy";
+	return "";
+}
+
+void smmDCCRun() {
+	string task = "crimbo.close";
+	SmmDCCPhase p = smmDCCPhaseNow();
+	string mode = smmDCCMode();
+	boolean ended = smmDCEventEnded();
+	boolean act = mode == "act" && p.closeOn;
+	int listed = 0;
+	string unconverted = "";
+	// once a day a kind: a preview or report earlier the same day does not stop act
+	string topUpDone = smmDEpoch() + "|" + smmDCCTopUpKindFrom(mode, p.closeOn);
+	smmDCCNoteTattooNow();
+	if (mode != "off" && !ended && smmDGet(kSmmDCCTopUpDoneKey) != topUpDone) {
+		if (!p.closeOn) smmDLog(task, "NOTE", "preview (the close starts on game day " + p.start + "; nothing is refreshed, made, bought, deposited or listed before it), from the stored rankings:");
+		else smmDCCRefreshRankings(task);
+		smmDCCTopUpAll(task, act); // re-planned from the case and inventory, so a rerun after an abort tops up only what is still missing
+		if (!act || (smmDGet("smm.daily.buyFence") == "" && !smmSpendDryRun())) smmDSet(kSmmDCCTopUpDoneKey, topUpDone); // fenced: a later run buys what was refused
+	}
+	if (mode != "off" && !ended && p.closeOn) listed = smmDCCListAll(task, mode == "act"); // after the event only D3 rows remain
+	if (mode != "off" && !ended && p.afterFinal) {
+		unconverted = smmDCCUnconvertedNow();
+		if (unconverted != "") {
+			string alert = "ALERT crimbo close: still held unlisted after the final day (" + p.finalDay + "): " + unconverted;
+			smmDLog(task, "NOTE", alert);
+			print("smmDaily " + alert, "red");
+		}
+	}
+	if (smmDCCBuyMode() != "off") smmDCCBuyList(task, p);
+	smmDSet(kSmmDCCReportKey, now_to_string("HH:mm") + "|crimboClose " + mode + ", crimboCloseBuy " + smmDCCBuyMode()
+		+ (p.closeOn ? "; the close is on" : "; before the close (" + p.start + ")") + "; listed " + listed + " this run"
+		+ (p.afterFinal ? "; unlisted after the final day: " + (unconverted == "" ? "none" : unconverted) : ""));
+}
+
+// ---------------------------------------------------------------------------
+// smmdaily decisions: stored state only (no request, no write)
+
+string [int] smmDCCDecisionLines() {
+	string [int] lines;
+	SmmDCCPhase p = smmDCCPhaseNow();
+	lines[count(lines)] = smmDCCPhaseLineNow();
+	lines[count(lines)] = "smm.daily.crimboClose = " + smmDCCMode() + ", crimboCloseBuy = " + smmDCCBuyMode()
+		+ "; top-up Meat a day " + max(0, smmDSettingInt("crimboCloseTopUpMeat")) + " (spent today " + max(0, smmDGet(kSmmDCCSpentKey).to_int()) + ")"
+		+ "; ceilings: sinner " + smmDSettingInt("crimboCloseSinnerMax") + ", tattoo " + smmDSettingInt("crimboCloseTattooMax")
+		+ ", grimoire " + smmDSettingInt("crimboCloseGrimoireMax") + ", vapor " + smmDSettingInt("crimboCloseVaporMax")
+		+ "; vapor stock " + smmDSettingInt("crimboCloseVaporStock");
+	string report = smmDGet(kSmmDCCReportKey);
+	lines[count(lines)] = "last crimbo.close run today: " + (report == "" ? "none" : report);
+	buffer targets;
+	foreach i, name in smmDCCTopUpNames() {
+		item it = smmDCItem(name);
+		if (it == $item[none]) continue;
+		int strongest = smmDCCStrongestNow(it);
+		if (length(targets) > 0) targets.append("; ");
+		targets.append(name + " " + display_amount(it) + (strongest < 0 ? "/no ranking" : "/" + smmDCCTopUpTargetFrom(strongest)));
+	}
+	lines[count(lines)] = "top-up, case/target from the stored rankings: " + (length(targets) > 0 ? targets.to_string() : "none known");
+	foreach i, r in smmDCCBuyRowsNow(p, smmDCCBuyMode(), true)
+		if (r.want > 0) lines[count(lines)] = smmDCCBuyLineFrom(r) + " (cached mall price)";
+	return lines;
+}
