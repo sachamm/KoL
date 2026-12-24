@@ -442,6 +442,12 @@ bound. None acquires, crafts, equips or executes anything.
 | `free-rest.N` (8) | `rest.free` (shared with the Cinch refill guard) | No more than the dwelling's own Base Resting MP, KoLmafia's resting total and 100 (the least a Getaway tent rest gives; 125 before [KoLUtils#114](https://github.com/sachamm/KoLUtils/pull/114), merged at `d9f96dc`). Variable bonuses, beds and percent boosts are never credited; a dwelling without base MP grants nothing. Bat-wing rests keep their own stage. | up to 10 | [KoLUtils#108](https://github.com/sachamm/KoLUtils/pull/108) at `f901570` |
 | `sip-sweat.N` (9) | `sweat.points`, priced per sweat point | 50 per cast, charging 5 sweat. KoLmafia records neither number, so the amount follows the KoL wiki (Data:Sip Some Sweat), as Sacha approved on [KoLUtils#106](https://github.com/sachamm/KoLUtils/issues/106). | up to 20 | [KoLUtils#111](https://github.com/sachamm/KoLUtils/pull/111) at `7e9f34f` |
 
+`rest.free` tracks the native free-rest allowance left after `timesRested`.
+Cincho refills preserve that pool's holds and refill enough points above other
+owners' `cinch.points` reservations. Each rest must confirm free-rest and Cinch
+progress with no cash/turn/adventure loss or epoch change before another request.
+This execution guard does not forecast a free-rest-to-Cinch conversion rate.
+
 ### Forecast amounts checked against session logs
 
 On 2026-12-24 all ten native MP amounts were compared with the MP gains and
@@ -471,9 +477,3 @@ Limits:
   for one is 125 MP.
 - The logs prove amounts and charges. They don't exercise `setup-plan` itself on
   the logged-in account, which has only run logged out.
-
-`rest.free` tracks the native free-rest allowance left after `timesRested`.
-Cincho refills preserve that pool's holds and refill enough points above other
-owners' `cinch.points` reservations. Each rest must confirm free-rest and Cinch
-progress with no cash/turn/adventure loss or epoch change before another request.
-This execution guard does not forecast a free-rest-to-Cinch conversion rate.
