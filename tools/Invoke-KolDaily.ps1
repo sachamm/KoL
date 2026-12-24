@@ -47,8 +47,14 @@ param(
   [string] $MafiaRoot = 'D:\Projects\runtime\kol\mafia',
   [string] $BackupRoot = 'D:\Projects\runtime\kol\backups',
   [string] $AccountLockRoot = 'D:\Projects\runtime\kol\account-locks',
+  # One limit for the whole run, counted from the runner's start: the first attempt and the
+  # relaunch share it (#421). Keep it below the scheduled task's execution time limit, with
+  # room for the closing work (docs/daily-script.md, step 1.9: 7 hours for the default 360).
   [int] $RunTimeoutMinutes = 360,
   [int] $IdleMinutes = 20,
+  # A session that opened and then went silent before the runner's logged-in line is stopped
+  # after this long, not after -IdleMinutes (#388: a login inside a choice or fight).
+  [int] $LoginIdleMinutes = 5,
   [switch] $SkipJarUpdate,
   [switch] $SkipGitUpdate,
   [switch] $NoLogin,
@@ -64,6 +70,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# Monotonic: -RunTimeoutMinutes is counted from here, whatever the wall clock does (#421, #422).
+$runnerClock = [Diagnostics.Stopwatch]::StartNew()
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 . (Join-Path $PSScriptRoot 'KolDailyPreflight.ps1')
@@ -108,10 +116,17 @@ function Write-Log([string] $msg, [string] $level = 'INFO') {
   if ($level -eq 'ERROR') { $script:status.errors += $msg }
   elseif ($level -eq 'WARN') { $script:status.warnings += $msg }
 }
+# The dated file is the record the watchdog and the catch-up read; latest.json is for the
+# scheduled check. Each is written on its own, and a write that still fails after
+# Write-KolDailyJson's retries (another process holds the file open) is logged, never
+# thrown: it must not end the night before login or skip the closing work (#422).
 function Save-Status {
-  Write-KolDailyJson (Join-Path $logDir "daily-$stamp.json") $script:status
-  Write-KolDailyJson $statusFile $script:status
+  foreach ($path in (Join-Path $logDir "daily-$stamp.json"), $statusFile) {
+    try { Write-KolDailyJson $path $script:status }
+    catch { try { Write-Log "Could not write the status file $path : $_" 'WARN' } catch { } }
+  }
 }
+function Get-RunMinutesLeft { Get-KolDailyRunMinutesLeft $RunTimeoutMinutes $script:runnerClock.Elapsed.TotalMinutes }
 
 function Get-JavaExe {
   # runtime\tools beside runtime\kol\mafia; java on PATH for a -NoLogin harness root elsewhere.
@@ -138,7 +153,7 @@ function Get-NewestJar {
 # stdin is an empty file, so once the file is done (or aborts) the CLI reads EOF and exits.
 # $timeoutLevel: the daily run passes WARN and reports the stop as a finding of
 # its attempt, so a relaunch that completes the day does not end in error.
-function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMinutes, [string] $timeoutLevel = 'ERROR') {
+function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMinutes, [string] $timeoutLevel = 'ERROR', [double] $loginIdleMinutes = 0) {
   $cmdName = "zz_daily_$name.txt"
   $cmdPath = Join-Path $MafiaRoot "scripts\$cmdName"
   Set-Content -Path $cmdPath -Value (($commands + 'exit') -join "`r`n") -Encoding ascii
@@ -155,14 +170,22 @@ function Invoke-MafiaCli([string] $name, [string[]] $commands, [int] $timeoutMin
         -RedirectStandardInput $empty -RedirectStandardOutput $out -RedirectStandardError $err
   $null = $p.Handle
   # When a command in the file aborts, KoLmafia stops reading the file but does not exit,
-  # so also stop it once its output has been silent for $IdleMinutes.
-  $deadline = (Get-Date).AddMinutes($timeoutMinutes)
-  $lastLen = -1; $lastChange = Get-Date; $timedOut = $false
+  # so also stop it once its output has been silent for $IdleMinutes. Both limits are
+  # measured with stopwatches, not the wall clock (#422). With $loginIdleMinutes, a session
+  # that opened and went silent before the runner's logged-in line is stopped sooner (#388);
+  # the output is read for that only until the line shows.
+  $running = [Diagnostics.Stopwatch]::StartNew(); $quiet = [Diagnostics.Stopwatch]::StartNew()
+  $lastLen = -1; $timedOut = $false; $why = ''; $watchLogin = $loginIdleMinutes -gt 0
   while (-not $p.WaitForExit(30000)) {
     $len = if (Test-Path $out) { (Get-Item $out).Length } else { 0 }
-    if ($len -ne $lastLen) { $lastLen = $len; $lastChange = Get-Date }
-    if ((Get-Date) -gt $deadline) { $timedOut = $true; $why = "still running after $timeoutMinutes minutes"; break }
-    if (((Get-Date) - $lastChange).TotalMinutes -ge $IdleMinutes) { $timedOut = $true; $why = "silent for $IdleMinutes minutes (a command probably aborted and KoLmafia is waiting)"; break }
+    if ($len -ne $lastLen) { $lastLen = $len; $quiet.Restart() }
+    $soFar = ''
+    if ($watchLogin -and $quiet.Elapsed.TotalMinutes -ge $loginIdleMinutes) {
+      $soFar = if (Test-Path $out) { [string](Get-Content $out -Raw) } else { '' }
+      if ($soFar -match 'DAILY-RUNNER: logged in as') { $watchLogin = $false }
+    }
+    $why = Get-KolDailyCliStopReason $running.Elapsed.TotalMinutes $quiet.Elapsed.TotalMinutes $timeoutMinutes $IdleMinutes $(if ($watchLogin) { $loginIdleMinutes } else { 0 }) $soFar
+    if ($why) { $timedOut = $true; break }
   }
   if ($timedOut) {
     Write-Log "KoLmafia CLI ($name) $why; stopping it." $timeoutLevel
@@ -232,9 +255,13 @@ function Update-Jar {
     if ($got -ne $want) { Remove-Item $tmp; throw "Downloaded jar SHA-256 $got does not match the release's $want." }
     Write-Log "SHA-256 matches the release digest."
   }
-  # Sanity check: the new jar must start and report its version.
-  $check = & (Get-JavaExe) -jar $tmp --CLI --Version 2>&1 | Out-String
-  if ($check -notmatch "r$newRev") { Remove-Item $tmp; throw "New jar did not report r$newRev : $check" }
+  # Sanity check: the new jar must start and report its version, within two minutes. Its
+  # output is captured to files, so a warning on stderr is not an error under Windows
+  # PowerShell 5.1 and a jar that hangs cannot hold the runner and its leases (#422).
+  $check = Invoke-KolDailyBoundedProcess (Get-JavaExe) @('-jar', ('"' + $tmp + '"'), '--CLI', '--Version') 120 $dlDir
+  $checkText = (($check.Out, $check.Err) | Where-Object { $_ }) -join "`n"
+  if ($check.TimedOut) { Remove-Item $tmp -ErrorAction SilentlyContinue; throw "New jar did not report its version within 120 seconds: $checkText" }
+  if ($checkText -notmatch "r$newRev") { Remove-Item $tmp; throw "New jar did not report r$newRev : $checkText" }
 
   $dest = Join-Path $MafiaRoot $asset.name
   Move-Item $tmp $dest -Force
@@ -403,7 +430,8 @@ try {
     # One KoLmafia process: its output, and what it found, without writing them
     # into the status yet (a relaunch decides whether they stay errors).
     function Invoke-DailyAttempt([string] $name) {
-      $r = Invoke-MafiaCli $name $cmds $RunTimeoutMinutes 'WARN'
+      # What is left of the one run limit (#421), and the shorter login limit (#388).
+      $r = Invoke-MafiaCli $name $cmds ([int][math]::Max(1, [math]::Floor((Get-RunMinutesLeft)))) 'WARN' $LoginIdleMinutes
       Add-Content $logFile "----- KoLmafia output ($name) -----`r`n$($r.Text)`r`n---------------------------" -Encoding utf8
       $findings = @()
       if (Test-Path $r.Err) { $errText = Get-Content $r.Err -Raw; if ($errText) { Add-Content $logFile "----- stderr ($name) -----`r`n$errText" -Encoding utf8
@@ -418,7 +446,7 @@ try {
         else { $findings += "[$name] $($lines[$i].Trim())" }
       }
       $loggedIn = $r.Text -match 'DAILY-RUNNER: logged in as'
-      if (-not $loggedIn) { $findings += "Did not log in as $Username (saved password missing or rejected, or the server was down)." }
+      if (-not $loggedIn) { $findings += (Get-KolDailyLoginFailureFinding $Username $r.Text) }
       elseif ($r.Text -notmatch 'DAILY-RUNNER: finished') { $findings += 'The run stopped before its last step (smmdaily aborted or KoLmafia exited early).' }
       if (Test-KolDailyCatchUpHeld $r.Text) { $findings += 'The catch-up found an operator halt (smm.daily.halt) still set in the session and did not start smmdaily. Run without -CatchUp, or smmdaily run by hand, to continue the day.' }
       [pscustomobject]@{ R = $r; Findings = $findings; LoggedIn = $loggedIn
@@ -437,7 +465,8 @@ try {
         -HaltKinds (Get-KolDailyHaltKinds $attempt.R.Text) -MinutesToRollover (Get-KolDailyMinutesToRollover ([datetime]::UtcNow)) `
         -BufferMinutes $RolloverBufferMinutes -AlreadyRelaunched $false -Mode $Mode -DayResult (Get-KolDailyDayResult $attempt.R.Text) `
         -CustomCommands ($AfterLoginCommands.Count -gt 0) -StartedUtc $attemptStartUtc -NowUtc ([datetime]::UtcNow) `
-        -FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text)
+        -FinancialHold (Test-KolDailyFinancialHold $attempt.R.Text) `
+        -BudgetMinutesLeft (Get-RunMinutesLeft) -LoginEncounter ([bool](Get-KolDailyLoginStall $attempt.R.Text).Encounter)
       if ($decision.Relaunch) {
         Write-Log "Relaunching KoLmafia once in a new process: $($decision.Reason)." 'WARN'
         $status.relaunch = $decision.Reason

@@ -4059,6 +4059,27 @@ float smmJellyMPCost(SmmJellyPlan plan,int extract,int glove,int meteor,int fini
  return plan.extracts*extract.to_float()+plan.glove*max(0,glove).to_float()+plan.meteor*max(0,meteor).to_float()+finish;
 }
 
+// Encounters a redirect or a wandering monster may take before the deed gives
+// up. They are due anyway and say nothing about the jelly zone (#507).
+int kSmmJellyMaxDetours = 8;
+
+// Whether the jelly deed may start another encounter: tries counts the ones
+// met in the jelly zone itself, detours the ones that went elsewhere.
+boolean smmJellyMayTry(int tries, int detours) {
+	return tries < 3 && detours < kSmmJellyMaxDetours;
+}
+
+// Whether the encounter that just opened was not the jelly zone's own.
+// choiceId is 0 without a choice. A June cleaver noncombat (choices 1467-1475)
+// can also fire in the jelly zone itself. When neither a choice nor a fight
+// opened, it counts as a try, so an unreachable zone ends the deed soon.
+boolean smmJellyIsDetour(boolean redirected, int choiceId, boolean fighting, boolean zoneMonster) {
+	if (choiceId == 0 && !fighting) return false;
+	if (redirected) return true;
+	if (choiceId > 0) return choiceId >= 1467 && choiceId <= 1475;
+	return !zoneMonster;
+}
+
 void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, item jellyType, boolean zeroTurns) {
 	print("grindJellyWithEnemyReplacement", "green");
 
@@ -4109,8 +4130,9 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
 
 	smmDRequestDebuffCleanup();
 
-	int tries = 3;
-	while ((jelliesDropped < kMinimumGoalJellies || gloveUsesAvailable > 0) && tries > 0) {
+	int tries = 0;
+	int detours = 0;
+	while ((jelliesDropped < kMinimumGoalJellies || gloveUsesAvailable > 0) && smmJellyMayTry(tries, detours)) {
 		if (zeroTurns) {
 			// A wandering encounter or an earlier kill may have spent a one-use
 			// source. Never reuse the stale selection or fall through to attacks.
@@ -4124,21 +4146,26 @@ void grindJellyWithEnemyReplacement(boolean usePowerglove, boolean useMacro, ite
 		assert(plan.glove==0 || willRedirect(gotoLo) || equipped_amount($item[powerful glove]) >= 1, "BEFORE: we should be wearing the powerful glove at this point");
 		string page = advURLWithWanderingMonsterRedirect(gotoLo);
 		assert(plan.glove==0 || my_location() != gotoLo || equipped_amount($item[powerful glove]) >= 1, "AFTER: we should be wearing the powerful glove at this point");
+		boolean zoneMonster = contains_monster(gotoLo, last_monster());
+		boolean detour = smmJellyIsDetour(my_location() != gotoLo, handling_choice() ? last_choice() : 0, current_round() > 0, zoneMonster);
 
 		if (handling_choice())
 			run_choice(-1);
-		else if (!contains_monster(gotoLo, last_monster())) // wandering monster
+		else if (!zoneMonster) // wandering monster
 			run_combat();
 		else {
 			executeScript(plan.setup);
 			executeScript(plan.finish);
 		}
 
-		tries--;
+		if (detour) detours++;
+		else tries++;
 		jelliesDropped = to_int(get_property("_spaceJellyfishDrops"));
 		macroUsesAvailable = 10 - to_int(get_property("_macrometeoriteUses"));
 		gloveUsesAvailable = usePowerglove && available_amount($item[Powerful Glove])>0 ? max(0,10 - ceil(to_int(get_property("_powerfulGloveBatteryPowerUsed")) / 10.0)) : 0;
 	}
+	if (jelliesDropped < kMinimumGoalJellies)
+		print("Jelly extraction ended with " + jelliesDropped + " jellies after " + tries + " encounters in " + gotoLo + " and " + detours + " elsewhere.", "orange");
 }
 
 void grindJellyWithEnemyReplacement() {
@@ -4548,14 +4575,18 @@ void burn_sausages(boolean doNotOvereat) {
 				set_property("autoSatisfyWithCoinmasters", "false");
 				set_property("buyScript", "");
 				set_property("autoBuyPriceLimit", "-1");
-				madeOk = cli_execute("make " + sausagesToMake + " magical sausage");
+				if (smmDailyReadyGrinder())
+					madeOk = cli_execute("make " + sausagesToMake + " magical sausage");
 			} finally {
 				foreach prop, value in savedBuy set_property(prop, value);
 				int sausageSpent = max(0, sausageMeatBefore - my_meat());
 				if (sausageSpent > 0 && smmSpendStarted())
 					set_property(kSmmSpendOperatingKey, smmSpendOperating() + sausageSpent);
 			}
-			if (!madeOk) abort("failed while MAKING sausages");
+			// Missing sausages must not cost the rest of the bedtime steps (#506),
+			// but an open choice would break them, so that still stops.
+			if (!madeOk && handling_choice()) abort("failed while MAKING sausages: a choice is still open");
+			if (!madeOk) print("burn_sausages: could not make " + sausagesToMake + " magical sausages; going on with the ones on hand", "red");
 		}
 		// Museum: only eat sausages beyond the Display Case reserve
 		sausagesToEat = min(sausagesToEat, max(0, smmMuseumOwnedCopies($item[magical sausage]) - smmMuseumReservedCopies($item[magical sausage])));

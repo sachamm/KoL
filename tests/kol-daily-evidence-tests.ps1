@@ -97,6 +97,25 @@ Write-KolDailyJson $jsonPath @{value='first'}
 Write-KolDailyJson $jsonPath @{value='second'}
 Assert-Evidence ((Get-Content $jsonPath -Raw | ConvertFrom-Json).value -eq 'second') 'Atomic JSON writing replaces an existing report'
 Assert-Evidence (@(Get-ChildItem $fixture -Filter '*.tmp').Count -eq 0) 'Atomic writing leaves no temporary files after success'
+# Another process that reads the report holds it open without delete sharing (#422).
+foreach ($share in [IO.FileShare]::Read, [IO.FileShare]::ReadWrite) {
+ # Held for a moment (a status poller, Get-Content): the write waits and succeeds.
+ $reader = [IO.File]::Open($jsonPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+ $release = [powershell]::Create().AddScript({ param($stream) Start-Sleep -Milliseconds 400; $stream.Dispose() }).AddArgument($reader)
+ $pending = $release.BeginInvoke()
+ try { Write-KolDailyJson $jsonPath @{value = "after $share"} }
+ finally { $null = $release.EndInvoke($pending); $release.Dispose(); $reader.Dispose() }
+ Assert-Evidence ((Get-Content $jsonPath -Raw | ConvertFrom-Json).value -eq "after $share") "A report held open for a moment (share $share) is written once it is free"
+ # Held throughout: the write gives up after its tries, throws, and leaves the old report and no temporary file.
+ $reader = [IO.File]::Open($jsonPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+ $threw = $false; $tries = [Diagnostics.Stopwatch]::StartNew()
+ try { Write-KolDailyJson $jsonPath @{value = 'never'} -Attempts 3 -RetryMilliseconds 50 } catch { $threw = $true } finally { $reader.Dispose() }
+ Assert-Evidence ($threw -and $tries.ElapsedMilliseconds -ge 90) "A report held throughout (share $share) fails after its retries"
+ Assert-Evidence ((Get-Content $jsonPath -Raw | ConvertFrom-Json).value -eq "after $share" -and @(Get-ChildItem $fixture -Filter '*.tmp').Count -eq 0) 'The old report stays whole and no temporary file is left'
+}
+$unwritable = $false; $tries = [Diagnostics.Stopwatch]::StartNew()
+try { Write-KolDailyJson (Join-Path $fixture 'no-such-folder\result.json') @{value = 'x'} -RetryMilliseconds 2000 } catch { $unwritable = $true }
+Assert-Evidence ($unwritable -and $tries.ElapsedMilliseconds -lt 1500) 'A report that cannot be written at all fails at once: only the replace is retried'
 
 # Execute the actual runner command construction, without a process or login.
 $tokens=$null; $errors=$null
