@@ -6,6 +6,7 @@
 | 2 | 9.1 | 8.6 | 8.8 | 8.1 | 8.9 | **8.70** |
 | 3 | 9.4 | 9.2 | 9.4 | 8.8 | 8.9 | **9.14** |
 | 4 | 9.7 | 9.3 | 9.6 | 9.2 | 9.6 | **9.48** |
+| 5 | 9.7 | 9.7 | 9.6 | 9.2 | 9.2 | **9.48** |
 
 ## Round 1
 
@@ -93,3 +94,17 @@
 | 11 | Payment baseline, horizon notes, soft loader, walk-away method, fuel batches, free fax fight (efficiency, KoLmafia, KoL) | Done (3.4, 4.1, 6.3, 9, 10) |
 
 Also changed by the author after round 4, from work merged the same day: sale pace follows Sacha's 15% market share (#169), and a stored rank makes the spending step buy that item, so lookups are by hand or wait for #579.
+
+## Round 5
+
+| # | Finding (reviewers) | Done |
+|---|---|---|
+| 1 | Both outfit tattoos need the Pretentious Artist quest (IoTM) | Confirmed in the stored preference and the script; added first in 6.1 and follow-up 6 |
+| 2 | The hand-made TakerSpace visit lacks its timing limits (KoL, KoLmafia) | Limits, cost of a late return and repeat rule added (1) |
+| 3 | A hand-made Asdon load need not wait for the scheduler (efficiency) | Added (1) |
+| 4 | The scripts' seven-day sales rule values the Crimbo pills at nothing (KoLmafia) | Both views stated; left to Sacha (5) |
+| 5 | Two listed gaps are already #1; most have ranks on file; thin items are skipped by the spending step (Museum) | List split into step and by-hand purchases (6.2, sources) |
+| 6 | The scripts buy 11 extra copies; kept gaps are never finished (Museum) | Line excludes the margin; kept gaps are bought down or not kept (6.2) |
+| 7 | The do-not-buy rule is too wide (Museum) | Two cabinet items and two Choir items only (6.2) |
+| 8 | The Asdon load should come before the day's buying (KoLmafia) | Follow-up 4 |
+| 9 | Star pop, Extrovermectin's price basis, zap days (efficiency, IoTM) | Corrected (6.1, 6.2) |
