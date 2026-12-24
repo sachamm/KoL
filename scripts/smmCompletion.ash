@@ -28,6 +28,7 @@ import <smmDailyCore.ash>
 import <smmHeartstone.ash>
 import <smmTattoos.ash>
 import <smmSweepZones.ash>
+import <smmFaxWatch.ash>
 import <smmMuseumPolicy.ash>
 
 boolean smmCSettings =
@@ -89,84 +90,6 @@ monster smmCFaxAllowedOf(monster [int] candidates, string allowed) {
 	foreach i, foe in candidates
 		if (foe.to_string().to_lower_case() == allowed.to_lower_case()) return foe;
 	return $monster[none];
-}
-
-// One chat message from newchatmessages.php?j=1 (KoL's JSON chat feed).
-record SmmCChat {
-	int who;
-	string name;
-	string type;
-	string channel;
-	string text;
-};
-
-string smmCChatField(string block, string field) {
-	matcher m = create_matcher("\"" + field + "\":\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|(-?\\d+))", block);
-	if (!m.find()) return "";
-	return m.group(1) != "" ? m.group(1) : m.group(2);
-}
-
-// The messages in one chat feed page. A message this cannot read comes back
-// as type "unreadable", so the caller treats it as an objection.
-SmmCChat [int] smmCChatMessages(string json) {
-	SmmCChat [int] out;
-	int list = json.index_of("\"msgs\":[");
-	if (list < 0) return out;
-	string rest = json.substring(list + 8);
-	int typed = 0;
-	matcher counter = create_matcher("\"type\":", rest);
-	while (counter.find()) typed += 1;
-	matcher m = create_matcher("\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)*\\}", rest);
-	int read = 0;
-	while (m.find()) {
-		string block = m.group(0);
-		if (!block.contains_text("\"type\":")) continue;
-		SmmCChat c;
-		c.type = smmCChatField(block, "type");
-		c.channel = smmCChatField(block, "channel");
-		c.text = smmCChatField(block, "msg");
-		matcher who = create_matcher("\"who\":\\{([^{}]*)\\}", block);
-		if (who.find()) {
-			c.who = smmCChatField(who.group(1), "id").to_int();
-			c.name = smmCChatField(who.group(1), "name");
-		}
-		out[count(out)] = c;
-		read += 1;
-	}
-	if (read != typed) {
-		SmmCChat bad;
-		bad.type = "unreadable";
-		out[count(out)] = bad;
-	}
-	return out;
-}
-
-// The feed's "last" value, to ask only for newer messages next time.
-string smmCChatLast(string json) {
-	matcher m = create_matcher("\"last\":\"?(\\d+)", json);
-	return m.find() ? m.group(1) : "";
-}
-
-// A reply that clearly agrees. Anything else from a clanmate holds the fax.
-boolean smmCChatAgrees(string text) {
-	string plain = replace_string(replace_string(replace_string(text, "&#39;", "'"), "&quot;", "\""), "&amp;", "&").to_string();
-	plain = create_matcher("<[^>]*>", plain).replace_all("");
-	return create_matcher("(?i)^\\s*(ok|okay|k|kk|sure|yes|yep|yeah|yup|go|go ahead|go for it|fine|fine by me|np|no problem|no prob|sounds good|all good|of course|ty|thanks)\\s*[.!]*\\s*$", plain).find();
-}
-
-// Whether the fax may change, from what clan chat showed during the minute:
-// "" when our own question came back and no clanmate objected; otherwise why not.
-string smmCFaxVerdict(SmmCChat [int] seen, int me) {
-	boolean echoed = false;
-	foreach i, c in seen {
-		if (c.type == "unreadable") return "a chat message could not be read";
-		string said = create_matcher("<[^>]*>", c.text).replace_all("");
-		if (c.type == "private" && c.who != me) return c.name + " sent a private message: " + said;
-		if (c.type != "public" || c.channel != "clan") continue;
-		if (c.who == me) { echoed = true; continue; }
-		if (!smmCChatAgrees(c.text)) return c.name + " answered: " + said;
-	}
-	return echoed ? "" : "our question did not show up in clan chat, so the answers could not be watched (listen to the clan channel: /listen clan)";
 }
 
 boolean smmCListed(string list, string name) {
@@ -1747,8 +1670,25 @@ int smmCReconcileInterrupted(string task, int beginTurns, int nowTurns) {
 	return 0;
 }
 
+// chatbotScript is completion.fax's hook only while it waits for the clan's
+// answer (scripts/smmFaxWatch.ash).
+void smmCChatWatchOff() {
+	if (smmDGet("chatbotScript") == kSmmCChatHook) smmDSet("chatbotScript", smmDGet(kSmmCChatWasKey));
+	smmDSet(kSmmCChatWasKey, "");
+	smmDSet(kSmmCHeardKey, "");
+}
+
+void smmCChatWatchOn() {
+	if (smmDGet("chatbotScript") != kSmmCChatHook) {
+		smmDSet(kSmmCChatWasKey, smmDGet("chatbotScript"));
+		smmDSet("chatbotScript", kSmmCChatHook);
+	}
+	smmDSet(kSmmCHeardKey, "on");
+}
+
 void smmCOnInterrupted(string task, int beginTurns, int nowTurns) {
 	if (smmDGet(kSmmCSweepZoneKey) != "" || smmDGet("choiceAdventureScript") == kSmmCHookScript) smmCHookOff();
+	if (smmDGet("chatbotScript") == kSmmCChatHook) smmCChatWatchOff();
 	int added = smmCReconcileInterrupted(task, beginTurns, nowTurns);
 	if (added > 0) {
 		string msg = "smmDaily: reconciled " + added + " uncharged completion turns from interrupted " + task + " (" + smmDGet(kSmmCTurnsKey).to_int() + " of " + smmDSettingInt("completionTurns") + " today).";
@@ -2361,23 +2301,84 @@ string smmDCompletionFaxReady() {
 	return smmCFaxTurnBlock(smmCSharedReady(), smmCBudgetRemainingNow(), smmCTurnValueNow(), my_hp(), my_maxhp(), have_effect($effect[Beaten Up]) > 0);
 }
 
-// Watches clan chat for a minute after asking. Returns smmCFaxVerdict's answer.
+// What KoL and KoLmafia said when clan chat was checked: counts and kinds only,
+// so the next failure explains itself without anybody's words or name.
+void smmCChatNote(string stage, string outcome, int listed, boolean me) {
+	string line = "SMM_FAX_CHAT stage=" + stage + " listed=" + listed + " me=" + me
+		+ " heard=" + smmDGet(kSmmCHeardKey) + " outcome=" + (outcome == "" ? "ok" : outcome);
+	print(line, "gray");
+	if (!smmDTestMode) logprint(line);
+	smmDLog("completion.fax", "NOTE", line);
+}
+
+// True once smmCChatReady opened KoLmafia's chat, so smmCChatDone closes it.
+boolean smmCChatOpened = false;
+
+boolean smmCInClanChat(boolean [string] there) {
+	foreach name in there
+		if (smmCChatName(name) == smmCChatName(my_name())) return true;
+	return false;
+}
+
+// Makes sure clan chat can be read before anything is said in it. "chat" opens
+// KoLmafia's chat, which is what hands messages to the hook; it does nothing
+// when that is open. KoL's list of who is in clan chat then shows that we are.
+// Returns "" when chat can be read, otherwise why not.
+string smmCChatReady() {
+	if (smmDGet("chatbotScript") == kSmmCChatHook) smmCChatWatchOff(); // left by a crash
+	boolean [string] earlier = who_clan();
+	cli_execute("chat");
+	smmCChatWatchOn();
+	chat_notify(kSmmCChatTest, "gray"); // local: shown in KoLmafia's chat window, sent to nobody
+	boolean hooked = smmCHasEntry(smmDGet(kSmmCHeardKey), "test");
+	boolean [string] there = who_clan();
+	for i from 1 to 5 {
+		if (!hooked || smmCInClanChat(there)) break;
+		wait(3);
+		there = who_clan();
+	}
+	boolean me = smmCInClanChat(there);
+	smmCChatOpened = me && count(earlier) > 0 && !smmCInClanChat(earlier);
+	string block = smmCChatBlock(hooked, count(there), me);
+	smmCChatNote("before asking", block, count(there), me);
+	return block;
+}
+
+// Puts chat back: the script set before, and closed again if this opened it.
+// "/exit" is taken by KoLmafia itself and closes its chat; nobody sees it.
+void smmCChatDone() {
+	smmCChatWatchOff();
+	if (smmCChatOpened) chat_clan("/exit");
+	smmCChatOpened = false;
+}
+
+// Asks, and listens for a minute. Returns "" when the fax may change, otherwise
+// why not. The last wait is one poll of KoLmafia's chat (at most 10 seconds
+// apart), after opening it again in case it was closed during the minute.
 string smmCAskClan(string question) {
-	string last = smmCChatLast(visit_url("newchatmessages.php?j=1&lasttime=0", false));
-	if (last == "") return "clan chat could not be read";
+	string block = smmCChatReady();
+	if (block != "") return block;
+	smmDSet(kSmmCHeardKey, "on"); // what was said before the question is no answer
 	chat_clan(question);
-	SmmCChat [int] seen;
 	for i from 1 to 12 {
 		wait(5);
-		string page = visit_url("newchatmessages.php?j=1&lasttime=" + last, false);
-		string next = smmCChatLast(page);
-		if (next == "" || !page.contains_text("\"msgs\":[")) return "clan chat stopped answering during the minute, so objections could not be watched";
-		last = next;
-		foreach j, c in smmCChatMessages(page) seen[count(seen)] = c;
-		string verdict = smmCFaxVerdict(seen, my_id().to_int());
-		if (verdict != "" && !verdict.starts_with("our question")) return verdict;
+		// KoL's reply to our own line shows it at once. Without it, stop here.
+		if (smmCFaxVerdict(smmDGet(kSmmCHeardKey)) != "") break;
 	}
-	return smmCFaxVerdict(seen, my_id().to_int());
+	boolean [string] there;
+	boolean me = false;
+	string verdict = smmCFaxVerdict(smmDGet(kSmmCHeardKey));
+	if (verdict == "") {
+		cli_execute("chat");
+		wait(12);
+		there = who_clan();
+		me = smmCInClanChat(there);
+		verdict = smmCChatBlock(smmDGet("chatbotScript") == kSmmCChatHook, count(there), me);
+		if (verdict == "") verdict = smmCFaxVerdict(smmDGet(kSmmCHeardKey));
+	}
+	smmCChatNote("after asking", verdict, count(there), me);
+	smmCChatWatchOff();
+	return verdict;
 }
 
 // Sacha, 2026-12-11: smmdaily asks every question at the start of the run, so
@@ -2476,6 +2477,41 @@ int smmCFaxFight(monster foe, int held) {
 	return gained;
 }
 
+// Asks the clan, and with no objection changes the fax and fights it. held =
+// the locket monsters now.
+void smmCFaxChange(monster target, int held) {
+	string verdict = smmCAskClan("Hi all, may I change the clan fax to " + target + " for my combat lover's locket? I'll wait a minute; any reply other than ok holds it.");
+	if (verdict != "") {
+		print("smmDaily: completion.fax: the fax stays as it is: " + verdict, "orange");
+		smmDSet(kSmmCFaxKey, "held back");
+		return;
+	}
+	// faxbot() needs empty hands, so the copy held goes into the machine. It is
+	// usually one left from an earlier day, but that is not checked, so a
+	// failure below says what the machine now holds.
+	monster putBack = $monster[none];
+	if (item_amount($item[photocopied monster]) > 0) {
+		putBack = get_property("photocopyMonster").to_monster();
+		if (!cli_execute("fax put") || item_amount($item[photocopied monster]) > 0) {
+			print("smmDaily: completion.fax: could not put the held photocopy (" + putBack + ") back, so the faxbot was not asked.", "orange");
+			chat_clan("Never mind, I could not clear my fax slot, so the fax is unchanged.");
+			smmDSet(kSmmCFaxKey, "fax put failed");
+			return;
+		}
+	}
+	boolean got = faxbot(target);
+	if (!got || item_amount($item[photocopied monster]) < 1 || get_property("photocopyMonster").to_monster() != target) {
+		print("smmDaily: completion.fax: the faxbot did not deliver " + target + ".", "orange");
+		chat_clan("The faxbot did not come through. " + (putBack == $monster[none] ? "I did not touch the fax." : "I put back " + putBack + ", the copy I had, before asking the faxbot."));
+		smmDSet(kSmmCFaxKey, "faxbot failed");
+		return;
+	}
+	chat_clan("Thanks, the fax is now " + target + ".");
+	print("smmDaily: completion.fax: the clan fax is now " + target + "; fighting it now with the locket on.", "blue");
+	smmDSet(kSmmCFaxKey, "faxed " + target);
+	smmCFaxFight(target, held);
+}
+
 void smmDCompletionFax() {
 	boolean [monster] have = smmCLocket();
 	if (count(have) == 0) { print("smmDaily: completion.fax could not read the locket.", "orange"); return; }
@@ -2506,34 +2542,9 @@ void smmDCompletionFax() {
 		smmDSet(kSmmCFaxKey, "not asked");
 		return;
 	}
-	string verdict = smmCAskClan("Hi all, may I change the clan fax to " + target + " for my combat lover's locket? I'll wait a minute; any reply other than ok holds it.");
-	if (verdict != "") {
-		print("smmDaily: completion.fax: the fax stays as it is: " + verdict, "orange");
-		smmDSet(kSmmCFaxKey, "held back");
-		return;
+	try {
+		smmCFaxChange(target, count(have));
+	} finally {
+		smmCChatDone();
 	}
-	// faxbot() needs empty hands, so the copy held goes into the machine. It is
-	// usually one left from an earlier day, but that is not checked, so a
-	// failure below says what the machine now holds.
-	monster putBack = $monster[none];
-	if (item_amount($item[photocopied monster]) > 0) {
-		putBack = get_property("photocopyMonster").to_monster();
-		if (!cli_execute("fax put") || item_amount($item[photocopied monster]) > 0) {
-			print("smmDaily: completion.fax: could not put the held photocopy (" + putBack + ") back, so the faxbot was not asked.", "orange");
-			chat_clan("Never mind, I could not clear my fax slot, so the fax is unchanged.");
-			smmDSet(kSmmCFaxKey, "fax put failed");
-			return;
-		}
-	}
-	boolean got = faxbot(target);
-	if (!got || item_amount($item[photocopied monster]) < 1 || get_property("photocopyMonster").to_monster() != target) {
-		print("smmDaily: completion.fax: the faxbot did not deliver " + target + ".", "orange");
-		chat_clan("The faxbot did not come through. " + (putBack == $monster[none] ? "I did not touch the fax." : "I put back " + putBack + ", the copy I had, before asking the faxbot."));
-		smmDSet(kSmmCFaxKey, "faxbot failed");
-		return;
-	}
-	chat_clan("Thanks, the fax is now " + target + ".");
-	print("smmDaily: completion.fax: the clan fax is now " + target + "; fighting it now with the locket on.", "blue");
-	smmDSet(kSmmCFaxKey, "faxed " + target);
-	smmCFaxFight(target, count(have));
 }

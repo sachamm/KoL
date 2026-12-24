@@ -356,29 +356,38 @@ void main() {
 	lacks[$monster[fluffy bunny]] = true;
 	cands = smmCFaxCandidates(lacks, none2);
 	check(count(cands) == 2 && cands[0].to_int() < cands[1].to_int(), "fax candidates come lowest id first");
-	string feed = '{"msgs":[{"msg":"Hi all, may I change the clan fax?","type":"public","mid":"1","who":{"name":"Tquilla","id":"2771003","color":"black"},"format":"0","channel":"clan","channelcolor":"green","time":"1"},'
-		+ '{"msg":"sure","type":"public","mid":"2","who":{"name":"Pal","id":"42","color":"black"},"format":"0","channel":"clan","channelcolor":"green","time":"2"},'
-		+ '{"msg":"lol","type":"public","mid":"3","who":{"name":"Other","id":43,"color":"black"},"format":"0","channel":"games","channelcolor":"green","time":"3"}],"last":"1234567","delay":3000}';
-	SmmCChat [int] msgs = smmCChatMessages(feed);
-	check(count(msgs) == 3 && msgs[0].who == 2771003 && msgs[0].channel == "clan" && msgs[0].type == "public" && msgs[1].name == "Pal" && msgs[2].who == 43, "the chat feed's messages, quoted and bare ids");
-	check(smmCChatLast(feed) == "1234567", "the feed's last value");
-	check(smmCFaxVerdict(msgs, 2771003) == "", "our echo, an ok and another channel's chatter: the fax may change");
-	check(smmCFaxVerdict(msgs, 1) != "", "without our own echo the answers were not watched");
 	check(smmCFaxRefusal("Knob Goblin Embezzler", $monster[Knob Goblin Embezzler]) == "" && smmCFaxRefusal("knob goblin embezzler", $monster[Knob Goblin Embezzler]) == "", "the monster allowed at the start may be asked for");
 	check(smmCFaxRefusal("no", $monster[Knob Goblin Embezzler]) != "" && smmCFaxRefusal("none", $monster[Knob Goblin Embezzler]) != "" && smmCFaxRefusal("", $monster[Knob Goblin Embezzler]) != "", "no, no target and no answer all hold the fax");
 	check(smmCFaxRefusal("Knob Goblin Embezzler", $monster[fluffy bunny]) != "", "a different target than the one allowed holds the fax");
-	string objection = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"no, I&#39;m using it","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
-	check(smmCFaxVerdict(smmCChatMessages(objection), 7).contains_text("Pal"), "a clanmate's objection holds the fax");
-	string hold = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"wait a sec","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
-	check(smmCFaxVerdict(smmCChatMessages(hold), 7) != "", "any reply that is not a clear ok holds the fax");
-	string braces = '{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"hmm {no}","type":"public","who":{"name":"Pal","id":"42"},"channel":"clan"}],"last":"9"}';
-	check(smmCFaxVerdict(smmCChatMessages(braces), 7) != "", "a message that cannot be read holds the fax");
-	check(count(smmCChatMessages('{"msgs":[],"last":"5"}')) == 0 && smmCChatLast('{"msgs":[],"last":"5"}') == "5", "an empty feed");
-	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"pls no","type":"private","who":{"name":"Pal","id":"42"},"for":{"name":"Me","id":"7"}}],"last":"9"}'), 7).contains_text("private"), "a private message during the minute holds the fax");
-	check(smmCChatAgrees("go&#39; ahead") == false && smmCChatAgrees("ok &amp; thanks") == false && smmCChatAgrees("&quot;ok&quot;") == false && smmCChatAgrees("ok!"), "entities are decoded before matching; anything but a plain ok holds");
-	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"<b>stop</b>","type":"public","channel":"clan"}],"last":"9"}'), 7) == " answered: stop", "a clan message with no sender holds the fax, and tags are stripped from what is printed");
-	check(smmCChatAgrees("go ahead!") && smmCChatAgrees("No problem") && !smmCChatAgrees("no") && !smmCChatAgrees("nope"), "what counts as a clear ok");
-	check(smmCFaxVerdict(smmCChatMessages('{"msgs":[{"msg":"q","type":"public","who":{"name":"Me","id":"7"},"channel":"clan"},{"msg":"Pal has gone idle","type":"event","channel":"clan"}],"last":"9"}'), 7) == "", "events are not answers");
+	// #166: visit_url() never sends a chat request, so the answers come from
+	// KoLmafia's chat through chatbotScript, by kind and without words or names.
+	check(smmCChatKind("TQuilla", "Hi all, may I change it?", "/clan", "Tquilla") == "echo" && smmCChatKind("Lord_Kobel", "x", "/clan", "lord kobel") == "echo", "our own clan line is the echo, whatever the case or underscores");
+	check(smmCChatKind("Pal", "sure", "/clan", "Tquilla") == "ok" && smmCChatKind("Pal", "<span style='color:red'>go ahead!</span>", "/clan", "Tquilla") == "ok", "a clear yes, chat effects and all");
+	check(smmCChatKind("Pal", "no, I&#39;m using it", "/clan", "Tquilla") == "hold" && smmCChatKind("Pal", "", "/clan", "Tquilla") == "hold", "anything else in clan chat holds");
+	check(smmCChatKind("Pal", "ok", "", "Tquilla") == "private" && smmCChatKind("Tquilla", "ok", "", "Tquilla") == "other", "a private message to us holds, even an ok");
+	check(smmCChatKind("Pal", "lol", "/hobopolis", "Tquilla") == "other" && smmCChatKind("", "Pal logged on.", "Events", "Tquilla") == "event", "other channels and events are not answers");
+	check(smmCChatKind("", "[clan] Pal: hmm", "Events", "Tquilla") == "unreadable", "a clan line KoLmafia could not take apart is unreadable");
+	check(smmCFaxVerdict("on|echo") == "" && smmCFaxVerdict("on|event|echo|ok|other") == "", "our question seen and no objection: the fax may change");
+	check(smmCFaxVerdict("on") != "" && smmCFaxVerdict("") != "" && smmCFaxVerdict("on|ok|event") != "", "without our own question the fax stays, whatever else was heard");
+	foreach kind in $strings[hold, private, unreadable] check(smmCFaxVerdict("on|echo|ok|" + kind) != "", kind + " holds the fax");
+	check(smmCChatBlock(true, 9, true) == "", "the hook works and KoL lists us: chat can be read");
+	check(smmCChatBlock(false, 9, true).contains_text("smmFaxChat.ash") && smmCChatBlock(true, 0, false).contains_text("no list") && smmCChatBlock(true, 9, false).contains_text("/listen clan"), "each way chat cannot be read says so, and nothing is asked");
+	check(!smmCChatAgrees("ok &amp; thanks") && !smmCChatAgrees("&quot;ok&quot;") && smmCChatAgrees("go ahead!") && smmCChatAgrees("No problem") && !smmCChatAgrees("no") && !smmCChatAgrees("nope"), "what counts as a clear ok");
+	string heard = smmCChatHeard("on", "Tquilla", "may I?", "/clan", "Tquilla");
+	heard = smmCChatHeard(heard, "Pal", "wait a sec", "/clan", "Tquilla");
+	heard = smmCChatHeard(heard, "Pal", "please", "/clan", "Tquilla");
+	check(heard == "on|echo|hold", "each kind is kept once, without words or names");
+	check(smmCChatHeard("", "Pal", "hello", "/clan", "Tquilla") == "", "nothing is noted outside the watch");
+	// chatbotScript goes on for the wait only
+	smmDSet("chatbotScript", "other.ash");
+	smmCChatWatchOn();
+	smmCChatWatchOn();
+	check(smmDGet("chatbotScript") == "smmFaxChat.ash" && smmDGet(kSmmCHeardKey) == "on" && smmDGet(kSmmCChatWasKey) == "other.ash", "the chat hook goes on, twice over too");
+	smmCOnInterrupted("completion.fax", 100, 100);
+	check(smmDGet("chatbotScript") == "other.ash" && smmDGet(kSmmCHeardKey) == "" && smmDGet(kSmmCChatWasKey) == "", "a crash's chat hook is turned off by the next run, and the script set before comes back");
+	smmCChatWatchOff();
+	check(smmDGet("chatbotScript") == "other.ash", "turning the chat hook off twice changes nothing");
+	smmDSet("chatbotScript", "");
 
 	// turn-cap accounting, interrupted-attempt reconciliation, and garbo opportunity cost
 	check(smmDHookInterrupted == "smmCOnInterrupted", "interrupted-task hook is registered for completionism reconciliation");
