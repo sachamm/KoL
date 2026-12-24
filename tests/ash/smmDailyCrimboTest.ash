@@ -673,9 +673,12 @@ void main() {
 	smmDCLDeferPos("800,0", "43"); smmDCLMarkUnknown("810,0", 1, 0);
 	check(count(smmDCLPilesFrom(smmDCLMapCache, true, gemValues, smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), smmDCLMapRevNow())) == 0
 		&& smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 1), "deferred & same-rev unknown excluded");
-	smmDSet(kSmmDCLMapRevKey, "2"); check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "mapRev advance unlocks 1 retry");
+	smmDSet(kSmmDCLMapRevKey, "2"); check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "plan v5 1.13: no same-day retry of an unknown position");
+	smmDTestProps["smm.daily.crimboZeroTurnCap"] = "0"; // the old retry rule below
+	check(!smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 2), "mapRev advance unlocks 1 retry");
 	smmDCLMarkUnknownRetried("810,0"); smmDSet(kSmmDCLMapRevKey, "3");
 	check(smmDCLPosExcluded("810,0", smmDCLInvalidSet(), smmDCLDeferredMap(), smmDCLUnknownMap(), 3), "after 1 retry unknown stays excluded");
+	remove smmDTestProps["smm.daily.crimboZeroTurnCap"];
 	smmDCLGemValues["hot"] = 1500.0; smmDCLPileTurnsCache = -1; smmDSet("_smm.daily.done.garbo", smmDEpoch());
 	check(smmDCLMapTargetCount() == 0 && smmDCLDone(), "post-garbo deferred/unknown-only terminates cleanly");
 
@@ -734,7 +737,10 @@ void main() {
 		&& !smmDCLFeelPeacefulIncreased(true, 41, 41) && !smmDCLFeelPeacefulIncreased(false, 41, 43)
 		&& contains_text(labSrc, "preAttemptBudget - pileTurnsUsed") && contains_text(labSrc, "smmDCLItemValue("), "Feel Peaceful turn-delta gating & labyrinth item valuation");
 	SmmDCLUnknownEntry unkReady = new SmmDCLUnknownEntry(1, 0);
+	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "plan v5 1.13: no unknown retry the same day");
+	smmDTestProps["smm.daily.crimboZeroTurnCap"] = "0";
 	check(!smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, false) && smmDCLShouldConsumeUnknownRetry(true, unkReady, 2, true), "unknown retry gating");
+	remove smmDTestProps["smm.daily.crimboZeroTurnCap"];
 
 	check(smmDCLSpendDownEligibleFrom("on", false, true, "", true, false, true, true, 422, 500), "Phase 6 eligible");
 	check(!smmDCLSpendDownEligibleFrom("off", false, true, "", true, false, true, true, 422, 500)
