@@ -350,20 +350,30 @@ void main() {
   && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_plan == "on" && smmDTasks[smmDTaskIndex["yachtzee.access"]].mode_legacy == "off", "yachtzee.access precedes forced.nc and garbo");
  check(smmDLYachtzeeDeferForcedNc(true, true) && !smmDLYachtzeeDeferForcedNc(true, false) && !smmDLYachtzeeDeferForcedNc(false, true), "forced.nc defers only when beach open");
  // #174: a Crimbo labyrinth day (garbo nobarf) bought tickets on Dec 22-23 for a Yachtzee garbo never ran.
- SmmDLYachtzeePlan yLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), true);
- check(!yLab.active && yLab.reason.contains_text("labyrinth day") && !smmDLYachtzeeDeferForcedNc(yLab.active, true)
+ SmmDLYachtzeePlan yLab = smmDLYachtzeeNobarfGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), kSmmDLYachtzeeLabyrinthWhy);
+ check(!yLab.active && yLab.reason == "Crimbo labyrinth day: garbo runs nobarf, so its Yachtzee never runs" && !smmDLYachtzeeDeferForcedNc(yLab.active, true)
   && smmDTYachtzeeReservedCostFrom(false, "", 0, yLab.active, yLab.needTicket, yLab.ticketCost) == 0, "labyrinth day: no ticket, no reserve, forced.nc not deferred");
- SmmDLYachtzeePlan yNoLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), false);
+ SmmDLYachtzeePlan yNoLab = smmDLYachtzeeNobarfGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), "");
  check(yNoLab.active && yNoLab.netGain == 210000.0, "ordinary day keeps the Yachtzee plan");
- SmmDLYachtzeePlan yOffLab = smmDLYachtzeeLabyrinthGate(smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000), true);
+ SmmDLYachtzeePlan yOffLab = smmDLYachtzeeNobarfGate(smmDLYachtzeeEvaluate(false, true, true, true, false, 14, 15, 0, 0, 0, 300000, 45000, 15000), kSmmDLYachtzeeLabyrinthWhy);
  check(!yOffLab.active && yOffLab.reason == "smm.daily.yachtzee is false", "labyrinth gate keeps an inactive plan's own reason");
- check(smmDLYachtzeeLabyrinthFn == "smmDTYachtzeeLabyrinthDay", "smmDailyTasks.ash names the labyrinth-day test");
+ // The live hook, one check for every way garbo runs nobarf (#174, #177)
+ check(smmDLYachtzeeNobarfFn == "smmDTYachtzeeNobarfWhy", "smmDailyTasks.ash names the nobarf test");
+ string savedGarboArgs = smmDGet("smm.daily.garboArgs"); string savedNoDiet = smmDGet("smm.daily.garboNoDiet"); string savedLabDay = smmDGet(kSmmDLabyrinthDayKey);
+ smmDSet("smm.daily.garboArgs", ""); smmDSet("smm.daily.garboNoDiet", "true"); smmDSet(kSmmDLabyrinthDayKey, "");
+ SmmDLYachtzeePlan yBarf = smmDLYachtzeeNobarfGate(smmDLYachtzeeEvaluate(true, true, true, false, false, 14, 15, 0, 210000, 200000, 300000, 45000, 15000), smmDLYachtzeeNobarfWhyNow());
+ check(yBarf.active && yBarf.needTicket && yBarf.ticketCost == 210000.0, "ordinary Barf day with garboNoDiet=true keeps the Yachtzee plan");
+ smmDSet("smm.daily.garboArgs", "nodiet");
+ check(smmDLYachtzeeNobarfWhyNow() == "", "nodiet in garboArgs keeps the Yachtzee plan");
+ smmDSet("smm.daily.garboArgs", "nobarf");
+ check(smmDLYachtzeeNobarfWhyNow() == kSmmDLYachtzeeArgsWhy, "nobarf in garboArgs turns Yachtzee off");
  smmDTTestYachtzeeLabyrinthDay = true;
- boolean labNow = smmDLYachtzeeLabyrinthDayNow();
- boolean hookOn = smmDCallBool(smmDLYachtzeeLabyrinthFn);
- smmDTTestYachtzeeLabyrinthDay = false;
- boolean hookOff = smmDCallBool(smmDLYachtzeeLabyrinthFn);
- check(labNow && hookOn && !hookOff && smmDLYachtzeeLabyrinthDayNow() == smmDLabyrinthDayMarked(), "labyrinth-day hook reads the labyrinth's test, or the day's mark");
+ check(smmDLYachtzeeNobarfWhyNow() == kSmmDLYachtzeeLabyrinthWhy, "a labyrinth day turns Yachtzee off, with #174's skip line");
+ smmDTTestYachtzeeLabyrinthDay = false; smmDTTestYachtzeeMapHold = true; smmDSet("smm.daily.garboArgs", "");
+ check(smmDLYachtzeeNobarfWhyNow() == kSmmDLYachtzeeLabyrinthWhy, "the map down on a labyrinth day turns Yachtzee off");
+ smmDTTestYachtzeeMapHold = false; smmDSet(kSmmDLabyrinthDayKey, smmDEpoch());
+ check(smmDLYachtzeeNobarfWhyNow() == (smmDEpoch() == "" ? "" : kSmmDLYachtzeeLabyrinthWhy), "the day's mark turns Yachtzee off");
+ smmDSet("smm.daily.garboArgs", savedGarboArgs); smmDSet("smm.daily.garboNoDiet", savedNoDiet); smmDSet(kSmmDLabyrinthDayKey, savedLabDay);
  check(!yLab.needTicket && yLab.ticketCost == 0.0 && yLab.netGain == 0.0, "labyrinth gate clears the ticket and gain");
 
  check(smmDLYachtzeeTicketBuyCap(200000, 300000, 7, 45000, 15000) == 209999, "buy cap clamps strictly below projected gain");

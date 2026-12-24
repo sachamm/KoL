@@ -1593,6 +1593,14 @@ boolean forcedNcPending() {
 	return pending != "" && get_property("noncombatForcers").contains_text(pending);
 }
 
+// A spike or Avalanche is waiting to be cast in the next fight. A redirect to a
+// noncombat would spend that turn without a cast: on 2026-12-22 a June cleaver
+// redirect took a paid Rift carrier, and the unconfirmed spike stopped the task
+// (#562). Redirects to real fights carry the cast and stay allowed.
+boolean forcedNcCastArmed() {
+	return get_property(kSpikolodonNextCombatKey).to_boolean() || get_property(kAvalancheNextCombatKey).to_boolean();
+}
+
 // returns the location we should go when we do a wandering-monster redirect
 // this should be the most important place to burn delay
 boolean smmRedirectFallbackAllowed(location zone) {
@@ -1955,9 +1963,16 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 		if (shouldPrep) print("advURLWithWanderingMonsterRedirect: not redirecting from " + aLocation + ": a forced noncombat (" + get_property(kForcedNcPendingKey) + ") is pending", "orange");
 	} else if (!inRonin()) { // no redirect in ronin, ever
 		location sotLoc = "_sotParcelLocation".get_property().to_location();
+		boolean castArmed = forcedNcCastArmed();
+		if (castArmed && shouldPrep) print("advURLWithWanderingMonsterRedirect: a spike or Avalanche cast is armed for the next fight: no June Cleaver or Lucky! redirect from " + aLocation, "orange");
+
+		// LUCKY! WITH A CAST ARMED -- a Lucky! adventure is not the fight the cast needs, and a wanderer
+		// redirect could meet one in its own zone, so stay here and keep Lucky! for a later turn
+		if (castArmed && have_effect($effect[Lucky!]) > 0) {
+			actualLocation = aLocation;
 
         // LUCKY!
-        if (have_effect($effect[Lucky!]) > 0) {
+        } else if (have_effect($effect[Lucky!]) > 0) {
             actualLocation = smmLuckyDestination(aLocation);
             assert(actualLocation!=$location[none],"No reachable supported Lucky destination is available");
 			redirectOutfitSelector = "mp regen";
@@ -1966,7 +1981,7 @@ location realAdvLocation(location aLocation, boolean shouldPrep) {
 
 
 		// JUNE CLEAVER -- these NC's generally don't advance delay() but they do for the Sot's quest
-		} else if (!"_sotParcelReturned".get_property().to_boolean() && "_juneCleaverFightsLeft".get_property().to_int() <= 0
+		} else if (!castArmed && !"_sotParcelReturned".get_property().to_boolean() && "_juneCleaverFightsLeft".get_property().to_int() <= 0
 			&& sotsRedirectAllowed(sotLoc)
 			&& (sotLoc != $location[The Neverending Party] || "_neverendingPartyFreeTurns".get_property().to_int() >= 9 || "_neverendingPartyToday".get_property().to_boolean())) {
 			actualLocation = sotLoc;
