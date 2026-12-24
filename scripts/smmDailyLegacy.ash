@@ -179,7 +179,7 @@ string smmDLYachtzeeGarboChainProblem(string garboChainPref, string garboArgs, b
 	foreach i, word in garboArgs.to_lower_case().split_string("\\s+") {
 		if (word == "yachtzeechain" || word == "yachtzeechain=true") argChain = true;
 		if (word == "!yachtzeechain" || word == "yachtzeechain=false") argNoChain = true;
-		if (word == "nodiet") argNoDiet = true;
+		if (word == "nodiet" || word == "nodiet=true") argNoDiet = true;
 	}
 	if (noDiet || argNoDiet) return "garbo runs with nodiet, which turns its Yachtzee chain off";
 	if (argNoChain) return "smm.daily.garboArgs turns garbo's Yachtzee chain off";
@@ -455,7 +455,7 @@ int smmDLYachtzeeTurnBudgetNow() {
 SmmDLYachtzeePlan smmDLYachtzeePlanNow(int fromPhase) {
 	boolean enabled = smmDSettingBool("yachtzee");
 	boolean garboPending = smmDGarboPending();
-	string garboChainProblem = smmDLYachtzeeGarboChainProblem(get_property("garbo_yachtzeechain"), smmDSetting("garboArgs"), smmDSettingBool("garboNoDiet"));
+	string garboChainProblem = smmDLYachtzeeGarboChainProblem(smmDGet("garbo_yachtzeechain"), smmDSetting("garboArgs"), smmDSettingBool("garboNoDiet"));
 	boolean accessPending = smmDTaskPending("yachtzee.access");
 	boolean hasCharter = smmDGet("sleazeAirportAlways") == "true";
 	boolean hasToday = smmDGet("_sleazeAirportToday") == "true";

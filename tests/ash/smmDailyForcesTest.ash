@@ -341,6 +341,7 @@ void main() {
  check(smmDLYachtzeeGarboChainProblem("", "", true).contains_text("nodiet"), "garboNoDiet blocks the garbo Yachtzee chain");
  check(smmDLYachtzeeGarboChainProblem("true", "", true).contains_text("nodiet"), "garbo_yachtzeechain=true does not survive nodiet");
  check(smmDLYachtzeeGarboChainProblem("true", "NoDiet", false).contains_text("nodiet"), "nodiet in garboArgs blocks the chain");
+ check(smmDLYachtzeeGarboChainProblem("true", "nodiet=true", false).contains_text("nodiet"), "nodiet=true in garboArgs blocks the chain");
  check(smmDLYachtzeeGarboChainProblem("", "", false).contains_text("garbo_yachtzeechain"), "unset garbo_yachtzeechain blocks the chain");
  check(smmDLYachtzeeGarboChainProblem("false", "", false).contains_text("garbo_yachtzeechain"), "garbo_yachtzeechain=false blocks the chain");
  check(smmDLYachtzeeGarboChainProblem("true", "", false) == "" && smmDLYachtzeeGarboChainProblem("TRUE", "", false) == "", "garbo_yachtzeechain=true without nodiet allows the chain");
@@ -432,6 +433,13 @@ void main() {
  SmmDLYachtzeePlan yNoDietNow = smmDLYachtzeePlanNow();
  check(!yNoDietNow.active && yNoDietNow.reason.contains_text("nodiet"),
   "garboNoDiet evaluates Yachtzee inactive so no ticket is bought and forced.nc is not deferred");
+ smmDSet("smm.daily.garboNoDiet", "false");
+ check(smmDLYachtzeePlanNow().reason.contains_text("garbo_yachtzeechain"), "without nodiet the live plan still needs garbo_yachtzeechain");
+ smmDSet("garbo_yachtzeechain", "true");
+ string yChainNowWhy = smmDLYachtzeePlanNow().reason;
+ check(!yChainNowWhy.contains_text("garbo_yachtzeechain") && !yChainNowWhy.contains_text("nodiet"), "garbo_yachtzeechain=true passes the chain check in the live plan (" + yChainNowWhy + ")");
+ smmDSet("smm.daily.garboArgs", "nodiet=true");
+ check(smmDLYachtzeePlanNow().reason.contains_text("nodiet"), "nodiet=true in smm.daily.garboArgs blocks the live plan");
 
  // Structural checks: guarded ticket buy, explicit closet/storage withdrawal, and TakerSpace choice check
  string tasksSrc = file_to_buffer("scripts/smmDailyTasks.ash").to_string();
