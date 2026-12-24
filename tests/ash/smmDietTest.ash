@@ -2281,6 +2281,17 @@ void testAlwaysNightcap() {
 	check(c3[0].name == kSmmDietWineSinkName && c3[0].value == 4500, "#542 smm.WineglassTurnValue is your own figure, taken as it is");
 	OverdrunkSink [int] c4 = smmDietCorrectSinks(sinks, 4500, false, 9000);
 	check(c4[1].value == 0, "#542 the corrected value never goes below 0");
+	// KoLUtils#109 hands the sink over net of the off-hand; an older KoLUtils, gross
+	OverdrunkSink [int] netSinks;
+	netSinks[0] = new OverdrunkSink(kSmmDietWineSinkName, 3900, "garbo nodiet turns=%d");
+	netSinks[1] = new OverdrunkSink("Beach Comb", 1000, "combo %d");
+	OverdrunkSink [int] c5 = smmDietCorrectSinks(netSinks, 4500, false, 600);
+	check(c5[0].name == kSmmDietWineSinkName && c5[0].value == 3900 && c5[0].value == c1[0].value, "#569 a wineglass sink already net of its off-hand does not lose it twice (4,500 - 600)");
+	OverdrunkSink [int] lowSinks;
+	lowSinks[0] = new OverdrunkSink("Beach Comb", 1000, "combo %d");
+	lowSinks[1] = new OverdrunkSink(kSmmDietWineSinkName, 500, "garbo nodiet turns=%d");
+	OverdrunkSink [int] c6 = smmDietCorrectSinks(lowSinks, 4500, false, 600);
+	check(c6[0].name == kSmmDietWineSinkName && c6[0].value == 3900, "#569 and the diet's own slot cost puts it back first, wherever KoLUtils ranked it");
 	string [string] wo; wo["wineslot"] = "700";
 	check(smmDietWineglassSlotCost(wo, 4500) == 700, "#542 wineslot=N sets the slot cost");
 	// (smm.WineglassSlotValue cannot be set logged out: user preferences need a character)

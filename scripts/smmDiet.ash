@@ -1874,11 +1874,13 @@ int smmDietOverdrunkTurns(string [string] opts) {
 // #542: Drunkula's wineglass takes the off-hand, so a turn farmed with it is
 // worth a normal farming turn less the best off-hand it displaces. smmUtils'
 // overdrunkSinks values that sink at smm.WineglassTurnValue when set (your own
-// figure for a wineglass turn, taken as it is), else at garbo's
-// valueOfAdventure -- a whole farming turn, the off-hand not taken off -- else
-// at 90% of smm.TurnValue. Without smm.WineglassTurnValue the diet values it
-// at valueOfAdventure (else smm.TurnValue) less the slot cost
-// (smmDietWineglassSlotCost), and picks the best sink again.
+// figure for a wineglass turn, net of the off-hand, taken as it is), else at a
+// farming turn net of its own estimate of the off-hand (KoLUtils#109; a whole
+// farming turn before that). Without smm.WineglassTurnValue the diet does not
+// use that figure: it values the sink afresh at valueOfAdventure (else
+// smm.TurnValue) less the slot cost (smmDietWineglassSlotCost), which knows
+// wineslot=N and every valued modifier, and picks the best sink again. So the
+// off-hand is taken off once, whichever KoLUtils is installed (#569).
 string kSmmDietWineSinkName = "Drunkula's wineglass (garbo)";
 
 // What one turn with an off-hand item is worth: its valued modifiers
@@ -1934,8 +1936,9 @@ int smmDietWineGross() {
 	return voa > 0 ? voa : kTurnValue;
 }
 
-// The sinks with the wineglass one corrected for its slot, best first. With
-// wineUserSet the wineglass keeps its value (smm.WineglassTurnValue).
+// The sinks with the wineglass one valued at wineGross less its slot, best
+// first. The value it came with may already be net, so it is replaced, never
+// reduced. With wineUserSet it keeps that value (smm.WineglassTurnValue).
 OverdrunkSink [int] smmDietCorrectSinks(OverdrunkSink [int] sinks, int wineGross, boolean wineUserSet, int slotCost) {
 	OverdrunkSink [int] out;
 	foreach i, sink in sinks {
