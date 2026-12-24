@@ -17,6 +17,7 @@ import <smmDailyCrimboLabyrinth.ash>
 import <smmDailyCrimboPnl.ash>
 import <smmDailyCrimboPickaxe.ash>
 import <smmDailyCrimboTammy.ash>
+import <smmDailyCrimboClose.ash>
 
 boolean smmDTPricegunSettings =
 	smmDDeclare("pricegunAuditReserve", "3", "minimum live Pricegun requests held for close.report's purchase audit (default 3)");
@@ -2074,6 +2075,7 @@ boolean smmDTRegisterAll() {
 	// Every question to Sacha comes first, so the rest of the run is unattended (Sacha, 2026-12-11).
 	smmDTAdd(0, "ask.fax", "ask now whether completion.fax may later ask clan chat to change the clan fax (dialog, no answer in a minute is no)", "smmDAskFaxReady", "", "smmDAskFax", "", "nobuy", "on", "on");
 	smmDTAdd(0, "ask.crimbo", "Crimbo 2026: ask now whether to spend labyrinth turns today (no answer in a minute is yes) and whether to read a spare Grimoire of Wrath (no answer is no)", "smmDCAskReady", "smmDCAskDone", "smmDCAsk", "", "repeat nobuy", "off", "on");
+	smmDTAdd(0, "crimbo.notice", "Crimbo 2026 close (plan v5 3.6): look for the closing notice (main.php, the island) until one is seen, and print the notice or the fallback in force", "smmDCCNoticeReady", "smmDCCNoticeDone", "smmDCCNotice", "", "repeat nobuy", "off", "on");
 	smmDTAdd(0, "store.open", "restock the store", "", "", "smmDNStore", "smmDLStore", "", "legacy", "on");
 	// 1 breakfast
 	smmDTAdd(1, "reserve.stock", "buy each item the run uses up to its run reserve (data/smm-run-reserve.txt), at most 2x the mall price, 2x the average sale price and any item cap", "", "smmRunReserveStocked", "smmDTReserveStock", "", "", "on", "on");
@@ -2154,6 +2156,7 @@ boolean smmDTRegisterAll() {
 	smmDTAdd(7, "close.book", "book the day's purchases from the session log as operating spend", "", "", "smmDTBook", "", "repeat nobuy", "on", "on");
 	smmDTAdd(7, "crimbo.shop.close", "Crimbo 2026: A Demonic Store 1/10/100-gem Museum & arbitrage crafts after today's gems and garbo Meat", "smmDCShopReady", "smmDCShopDone", "smmDCShop", "", "", "off", "on");
 	smmDTAdd(7, "crimbo.store", "Crimbo 2026: Display Case deposits up to the Museum target, spare copies listed within the daily sales caps", "smmDCStoreReady", "", "smmDCStore", "", "repeat nobuy", "off", "on");
+	smmDTAdd(7, "crimbo.close", "Crimbo 2026 close (plan v5 3.6, D3; smm.daily.crimboClose and crimboCloseBuy: off, report or act): from the notice or game day Jan 2, rankings refreshed, the gems and 1- and 10-gem store items topped up, everything else listed; the account's close list bought from the final day", "smmDCCReady", "", "smmDCCRun", "", "repeat", "off", "on");
 	smmDTAdd(7, "close.store", "restock the store", "", "", "smmDNStore", "smmDLStore", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.spend", "budgeted buying: positive-return items, then Display Case items on sale", "smmDTSpendReady", "", "smmDNSpend", "smmDLSpend", "repeat", "legacy", "on");
 	smmDTAdd(7, "close.report", "ledgers, price check and the daily resources still unused", "", "", "smmDTReport", "", "repeat nobuy", "on", "on");

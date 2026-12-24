@@ -893,7 +893,7 @@ void smmDPrintCapacityLock() {
 		print(line, i == 0 ? "orange" : "black");
 }
 boolean smmDCapacityLockAllowsTask(string taskId) {
-	return $strings[diet.finish, day.open, ask.fax, ask.crimbo, store.open, close.unfence, close.book, crimbo.shop.close, crimbo.store, close.store, close.spend, close.report] contains taskId;
+	return $strings[diet.finish, day.open, ask.fax, ask.crimbo, crimbo.notice, store.open, close.unfence, close.book, crimbo.shop.close, crimbo.store, crimbo.close, close.store, close.spend, close.report] contains taskId;
 }
 void smmDReleaseFinishReserveIfReal(string taskId, string taskEpoch) {
 	if (!smmDIsDryRun() && taskId == "diet.finish" && taskEpoch != "") smmDSet(kSmmDPGFinishReleasedKey, taskEpoch);

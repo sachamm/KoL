@@ -221,6 +221,11 @@ void smmDDecTammy() {
 	foreach i, line in smmDCTDecisionLines() smmDDecLine(line);
 }
 
+void smmDDecClose() {
+	smmDDecHead("Crimbo close (crimbo.notice, crimbo.close, plan v5 3.6 with D3): stored state only");
+	foreach i, line in smmDCCDecisionLines() smmDDecLine(line);
+}
+
 void smmDDecGarbo() {
 	smmDDecHead("garbo");
 	string args = smmDSetting("garboArgs");
@@ -269,6 +274,7 @@ void smmDDecisionsBody() {
 	smmDDecPickaxe();
 	smmDDecLabReports();
 	smmDDecTammy();
+	smmDDecClose();
 	smmDDecGarbo();
 	smmDDecSwitches();
 }
